@@ -109,7 +109,7 @@
                                ; arm is REL: a thumb branch holds its encoding with the -4 addend
                                ; baked in (the field counts from instr+4, the reloc's P from instr)
                                (elem k '(b bcc bl)) (patch-with be k off off w (fix-a x))
-                               ; movw16/movt16 (thumb2 la): zero imm16 here, bakemw fills it
+                               ; movw16/movt16 (thumb2 la): zero imm16 here, mw-at fills it
                                (elem k '(movw16 movt16)) (patch-with be k 0 off w (fix-a x))
                                ; movw16p/movt16p (thumb2 lap): the addend that counts P to the add's pc
                                (elem k '(movw16p movt16p)) (peep be 'lapa 0 k (fix-a x))
@@ -128,7 +128,16 @@
    (o-drop l n) (n < 1 || atom? l ? l (o-drop >l (n - 1)))
    ; splice pre-encoded bytes in at off
    (o-putbs bytes off bs) (catall [(o-take bytes off) bs (o-drop bytes (off + #bs))])
-   (o-put32 bytes off val) (o-putbs bytes off (le32 val))
+   ; lay fields (off bytes) over a section's bytes in one walk, a later field winning where two meet;
+   ; each lies wholly inside the section
+   (o-bake bytes fs)
+    (two? fs ?
+       (: n #bytes
+          _ (each fs (f \ <f + #(<>f) <= n || scare 'obj-field-past-end <f))
+          t (foldl (\ t f (foldl (\ t i (pin t (<f + i) (<>f i))) t ^(#(<>f)))) {} fs)
+          (go l i) (two? l ? (peep t i <l . go >l (i + 1)) ())
+          (go bytes 0))
+       bytes)
 
    ; a lane is one laid section: (name type flags align bytes relocs labels).
    ; o-wix: every label -> (shndx offset), 1-based, the first lane's that has it.
@@ -307,35 +316,26 @@
        (a32k k lbl aux) (x86 ? (xsl k lbl aux @ s [<s (<>s + aux)]) (a32loc lbl aux))
        ; a movw16/movt16 target -> (symidx addend); its aux is Rd, not an addend
        (mwloc lbl) (a32loc lbl 0)
-       ; bake each abs32/16/8 field (addend + any section offset) into the bytes..
-       (bakeabs bytes rs)
-        (: (go rs bs) (!(two? rs) ? bs
-                         (<rs @ r
-                            (go >rs (? (<>r == 'abs32 || <>r == 'abs32d) (a32k <>r <>>r <>>>r @ sl (o-put32 bs <r <>sl))
-                                       (<>r == 'dabs32) (o-where wx (<>>r) @ w (o-put32 bs <r (<>w + <>>>r)))
-                                       (<>r == 'abs16) (a32k <>r <>>r <>>>r @ sl (o-putbs bs <r (le16 <>sl)))
-                                       (<>r == 'abs8) (a32k <>r <>>r <>>>r @ sl (o-putbs bs <r [(<>sl & 255)]))
-                                       bs))))
-           (go rs bytes))
-       ; ..and a movw16/movt16's, scattered into the imm16 by patch-with
-       (bakemw bytes rs)
-        (:- (go rs bytes) (go rs bs)
-         (rs @- bs (r . u)
-          (go u (nelem <>r '(movw16 movt16) ? bs
-           (mwloc <>>r @ sl
-              (<>sl @ 0 bs (o-putbs bs <r (patch-with be <>r <>sl 0 4 <>>>r))))))))
+       ; the fields baked into the bytes, each (off bytes): an abs32/16/8's addend + any section offset..
+       (abs-at r)
+        (? (<>r == 'abs32 || <>r == 'abs32d) (a32k <>r <>>r <>>>r @ sl [<r (le32 <>sl)])
+           (<>r == 'dabs32) (o-where wx <>>r @ w [<r (le32 (<>w + <>>>r))])
+           (<>r == 'abs16) (a32k <>r <>>r <>>>r @ sl [<r (le16 <>sl)])
+           (<>r == 'abs8) (a32k <>r <>>r <>>>r @ sl [<r [(<>sl & 255)]])
+           ())
+       ; ..a movw16/movt16's, scattered into the imm16 by patch-with
+       (mw-at r) (nelem <>r '(movw16 movt16) ? () (mwloc <>>r @ sl (<>sl @ 0 () [<r (patch-with be <>r <>sl 0 4 <>>>r)])))
        ; ..and a pc-relative field's: S + A - P counts from the field's start, the fixup from
        ; its end, so A is aux less the width
        (pcf r) (<>(xsl <>r <>>r <>>>r) + <>>>r)
-       (bakepc bytes rs)
-        (: (go rs bs) (!(two? rs) ? bs
-                         (<rs @ r
-                            (go >rs (? (<>r == 'rel32 || <>r == 'pc32) (o-put32 bs <r (pcf r - 4))
-                                       (<>r == 'rel16) (o-putbs bs <r (le16 (pcf r - 2)))
-                                       (<>r == 'pc8) (o-putbs bs <r [((pcf r - 1) & 255)])
-                                       bs))))
-           (go rs bytes))
-       lbytes (map (l \ (ln-rl l @ rs (bakepc (bakemw (bakeabs (ln-bs l) rs) rs) rs))) lanes)
+       (pc-at r)
+        (? (<>r == 'rel32 || <>r == 'pc32) [<r (le32 (pcf r - 4))]
+           (<>r == 'rel16) [<r (le16 (pcf r - 2))]
+           (<>r == 'pc8) [<r [((pcf r - 1) & 255)]]
+           ())
+       ; in the order they land, so a later one wins where two meet
+       (fields rs) (filter two? (map abs-at rs + map mw-at rs + map pc-at rs))
+       lbytes (map (l \ o-bake (ln-bs l) (fields (ln-rl l))) lanes)
        symnames (map (s \ peep anames s s) (map (string * cap) locs + map cap labss + funcnames + globnames + map cap abss + map string exts))
        str (o-strtab symnames)
        strblob <str stroffs (o-rows <>str)
