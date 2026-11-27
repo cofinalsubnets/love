@@ -592,9 +592,11 @@
    (loma g ty o) (lowb o @ 0 (tal g ty) lb (min (tal g ty) lb))
    ; an lvalue at an a-aligned address: a struct short of it keeps a on its type, the rest ride 'u
    (loal g av ty off a)
-    (? !(mal? g && a < salk g (stru? ty || arr? ty ? (tal g ty) (tsz g ty))) ['a av ty off]
+    (? !(mal? g && a < salk g (stru? ty || arr? ty ? (tal g ty) (tsz g ty)) || lovfu? g ty a) ['a av ty off]
        (stru? ty) ['a av [<ty <>ty a] off]
        ['u av ty off a])
+   ; ..arm's vldr and vstr fault short of a word: a float there goes by words through a frame temp
+   (lovfu? g ty a) (t32vfp? g && lofl? ty && a < 4)
    ; ..a bitfield's unit its alignment where that falls short, else ()
    (lobfa g bt a) (mal? g && a < salk g (tsz g bt) ? a)
    ; ..an initializer's slot in the frame, its offset all it knows
@@ -602,10 +604,10 @@
    ; n bytes at b+off by the chunks a carries, and back
    (loga g b off n a) (loren2 g () 'r2 'long (ldal g 'r2 b off n a))
    (lostu g b off n a v) (loren2 g () 'r3 'long (stal g b off n a v) @ [_ _ fs] fs)
-   ; ..a float on v6-M, whose float file is soft: its bits by words through a frame temp
+   ; ..a float on v6-M, whose float file is soft, or arm's short of a word: its bits by words through a frame temp
    (lofws g ty) (filter (p \ p % 4 = 0) ^(tsz g ty))
    (loldu g [_ r fs] ty off a)
-    (? (lofl? ty && soft? g)
+    (? (lofl? ty && (soft? g || t32vfp? g))
         (ntmp g ty @ tm
            (foldl (acc \ p \ (loga g r (off + p) 4 a @ [_ t f2] (acc + f2 + [['st 'r4 (tm + p) t]]))) () (lofws g ty) @ f3
               (lomkf g @ w [ty w (fs + f3 + [[(ty = 'float ? 'ldss 'ldsd) w 'r4 tm]])])))
@@ -623,7 +625,7 @@
            (lotr g v ty @
               [_ c fs] (? (d128? ty) [(fs + lostu g b off 8 a <c + lostu g b (off + 8) 8 a <>c) [ty c ()]]
                           (pair? g ty) [(fs + lostu g b (plo g off) 4 a <c + lostu g b (phi g off) 4 a <>c) [ty c ()]]
-                          (lofl? ty && soft? g)
+                          (lofl? ty && (soft? g || t32vfp? g))
                            (ntmp g ty @ tm [(fs + [[(ty = 'float ? 'stss 'stsd) 'r4 tm c]]
                                              + catmap (p \ (lomk g @ t ([['ld t 'r4 (tm + p)]] + lostu g b (off + p) 4 a t))) (lofws g ty)) [ty c ()]])
                           (lofl? ty) (lomk g @ t [(fs + [[(ty = 'float ? 'movdrx 'movqrx) t c]] + lostu g b off (tsz g ty) a t) [ty c ()]])

@@ -758,6 +758,19 @@ pk_chunk() {
   echo "packed: a member's loads and stores go by bytes, -O0 -O2 -Os, and whole under -mno-strict-align"
 }
 case $tgt in rv64|rv32) pk_chunk ;; esac
+# arm and thumb2: vldr and vstr fault short of a word, so a packed float goes by words through the
+# frame: none off sp in 401-packed-float.c but ldq's, whose double a packed struct keeps word-aligned
+pk_vfp() {
+  command -v llvm-objdump > /dev/null 2>&1 || gate_skip "$name: no llvm-objdump for the packed float law"
+  for o in "" -O2 -Os; do
+    moonrun -t $tgt $o -c -o "$d/pv.o" test/cc/401-packed-float.c > "$d/pv.log" 2>&1 || { cat "$d/pv.log" >&2; fail "packed float: mooncc -t $tgt $o"; }
+    llvm-objdump -d --no-show-raw-insn --triple=thumbv7a-none-eabi "$d/pv.o" | awk '/^[0-9a-f]+ <.*>:/ { f = $2 } /vldr|vstr/ && !/\[sp/ { print f, $0 }' > "$d/pv.off"
+    grep -q '^<ldq>:' "$d/pv.off" || fail "packed float: $o ldq's word-aligned double left vldr"
+    ! grep -v '^<ldq>:' "$d/pv.off" >&2 || fail "packed float: $o a vldr or vstr off sp short of a word"
+  done
+  echo "packed float: vldr and vstr only at a word, -O0 -O2 -Os"
+}
+case $tgt in arm|thumb2) pk_vfp ;; esac
 case $tgt in
   i386) va_pair "gcc -m32"; fn_pair "gcc -m32" ;;
   rv64) [ -z "$GCC" ] || { va_pair "$GCC -mno-relax"; fn_pair "$GCC -mno-relax"; } ;;
