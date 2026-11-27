@@ -1500,15 +1500,11 @@
                    ^n)
          vs (cats rows)
          [[(gem-tray [(8 * #vs)] (cats vs)) (peep st 'bank-tris () @ () (: q (bank-tris n) (pin st 'bank-tris q, q)) q q)]])))
- ; --- the moon's shadows: its view round the eye, the land's depths in it kept until the eye
- ;     moves on a moon-snap, those of its faces turned from the moon, so none shades itself;
- ;     each ball's a round shade behind it, and none where a beam's spot outshines it; batches
- ;     eleven a vertex, the third of a batch 11 marking one so, or its name for the gpu as
- ;     [id x 11] ---
+ ; --- the moon's shadows: its view round the eye, the land's depths in it, mesh-sun-map's,
+ ;     kept until the eye moves on a moon-snap; each ball's a round shade behind it, and none
+ ;     where a beam's spot outshines it; batches eleven a vertex, the third of a batch 11
+ ;     marking one so, or its name for the gpu as [id x 11] ---
  moon-n 512 moon-half 24.0 moon-deep 60.0 moon-bias 0.15 moon-snap 4.0 moon-soft 2.0
- ; ..what lies a thickness behind the nearest land along it shaded, though its far side is
- ;   too thin to be seen
- moon-thick 1.5
  (wide? b) (#b > 2 && (b 2 = 11 || two? (b 2) && #(b 2) = 3 && b 2 2 = 11))
  ; ..the gpu's name for a batch: none for one only marked
  (gkey k) (? (k = 11) () (two? k && #k = 3 && k 2 = 11) [(k 0) (k 1)] k)
@@ -1523,18 +1519,11 @@
          _ (k = 1 ? (pin pk 'moon11 v) 0)
          [v (pk 'tris) 11])))
  (moon-sun st bs) (: ml (st 'lvl 'moonlight) e [(st 'px) (st 'py) (st 'pz)]
-   (sn x) (moon-snap * floor (x / moon-snap + 0.5)) c0 [(sn (e 0)) (sn (e 1)) (sn (e 2))]
-   ; ..and moved across the moon's view to a whole texel, so the land's shadows keep still as it
-   ;   moves on
-   s (ml 'd) R (unit (mag (s 1) < 0.99 ? (cross [0.0 1.0 0.0] s) [1.0 0.0 0.0])) U (cross s R) tx (2.0 * moon-half / moon-n)
-   (whole a) (: k (dot a c0) (tx * floor (k / tx + 0.5) - k))
-   c (c+ c0 (c+ (c* (whole R) R) (c* (whole U) U)))
+   (sn x) (moon-snap * floor (x / moon-snap + 0.5)) c (mesh-sun-snap {'sun (ml 'd)} [(sn (e 0)) (sn (e 1)) (sn (e 2))] moon-half moon-n)
    sv (mesh-sun-view {'sun (ml 'd)} c moon-half moon-deep) was (peep st 'moonmap ())
    land (? (tablet? was && was 'at = c) (was 'map)
            (: cs (filter (q \ tablet? (peep q 'pk ())) (st 'sc 'chunks))
-              bs (map (q \ moon-lit q 1) cs)
-              (draw f) (facets moon-n moon-n -1 sv (map (b \ b 0) bs) (map (b \ b 1) bs) () [(gem-tray [6] [0.0 0.0 0.0 0.0 0.0 f]) () ()])
-              m (min (draw 24.0) (draw 16.0 + moon-thick / moon-deep))
+              bs (map (q \ moon-lit q 1) cs) m (mesh-sun-map sv [(map (b \ b 0) bs) (map (b \ b 1) bs)] moon-n)
               (pin st 'moonmap {'at c 'map m}, m)))
    ; ..the place in the moon's view taken back to the world's: the view's rows A, its inverse's I
    A (map (i \ map (j \ sv (4 * i + j)) ^4) ^3) (ax i) (cross (A ((i + 1) % 3)) (A ((i + 2) % 3)))
@@ -1548,7 +1537,7 @@
            (map (_ \ 0.0) ^9))
    ; ..up to four balls, each its middle and its reach across and deep
    bl (take 4 bs)
-   [sv land (moon-bias / moon-deep) moon-soft (cats [spot [#bl] (catmap (b \ seen (b 0) + [(b 1 / moon-half) (b 1 / moon-deep)]) bl)])])
+   [sv land (moon-bias / moon-deep) moon-soft (mesh-sun-spread moon-half moon-deep moon-n) (cats [spot [#bl] (catmap (b \ seen (b 0) + [(b 1 / moon-half) (b 1 / moon-deep)]) bl)])])
  ; --- a beam: a bright circle high over its spot, searching the land along a slow figure round
  ;     the square until the roller rolls into it, then kept on it ---
  (land-under st x z) (foldl (\ a q (a = () ? (land-y q x z) a)) () (filter (q \ q 'land != ()) (st 'sc 'brushes)) @ () 0.0 y y)

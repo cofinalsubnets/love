@@ -53,7 +53,7 @@
 //                     glows as facets has them: a buf all glow turned to face
 //                     the eye, each vertex u along R and v along U; a glow seen as much as what is
 //                     behind it lies past it less LEAD, over SOFT, ZN ZF the view's near and far
-//   shade 30 OFF      floats from OFF: the next frames' spot and balls under the sun, as
+//   shade 31 OFF      floats from OFF: the next frames' spread, spot and balls under the sun, as
 //                     facets has them from its opts' 19th on
 //   frame W H OFF N AT
 //                     N floats from AT: CLEAR FR FG FB NEAR FAR TONE FLAGS M0 .. M15 ID ..;
@@ -216,7 +216,7 @@ struct helper {
  GLuint lf, lz; GLint u_cls;   // seen: the lenses' nearest depths
  GLuint zf, zt; GLint u_bb, u_br, u_bu, u_gz; float eye[10]; int epend;   // the glows' eye, and the depths they fade by
  GLuint sm; GLint u_lm, u_sun, u_bias, u_ss, u_soft; float lm[16], bias, soft; int sw, sh;   // the sun's view
- GLint u_shd; float shd[30];   // the spot and the balls, as shade laid them
+ GLint u_shd; float shd[31];   // the spread, the spot and the balls, as shade laid them
  GLint u_m, u_tx, u_ts, u_has, u_fog, u_fz, u_tone, u_mode, u_vp, u_off, u_uvo, u_li, u_ks;
  GLuint uprog, uc, ud, bc; int uw, uh, upend, bpend;   // the smaller frame laid first, the ground
  GLint uu_cs, uu_fs, uu_base;
@@ -300,7 +300,7 @@ static char const fsrc[] =
  "precision highp float; precision highp int; in vec2 uv; in vec3 col; in vec3 scol; in vec3 lp; in float w;\n"
  "uniform sampler2D tx; uniform vec2 ts; uniform int has; uniform vec3 fog; uniform vec2 fz; uniform float tone; uniform int mode;\n"
  "uniform highp sampler2D fbt; uniform highp sampler2D gbt; uniform int fg;\n"
- "uniform highp sampler2D lz; uniform int cls; uniform highp sampler2D sm; uniform int sun; uniform float bias; uniform ivec2 ss; uniform float soft; uniform float shd[30];\n"
+ "uniform highp sampler2D lz; uniform int cls; uniform highp sampler2D sm; uniform int sun; uniform float bias; uniform ivec2 ss; uniform float soft; uniform float shd[31];\n"
  "uniform highp sampler2D dz; uniform vec4 gz; uniform highp sampler2D ov5; uniform int sp;\n"
  "uniform highp sampler2D cm; uniform highp sampler2D am; uniform float kp[51]; uniform int skm;\n"
  // ..the sky down ray d, sky.l's sky-colour-at step for step: the cloud map bilinear and
@@ -341,28 +341,29 @@ static char const fsrc[] =
  "  float g = clamp(0.5 + (th - ed) / sqrt(0.0016 + 2.0 * sd * sd), 0.0, 1.0);\n"
  "  return smogby(mix(sky0, cd, clouded(g + 0.85 * hk * (hz - g))), sg); }\n"
  "float lit(int i, int j, float z) { return i < 0 || j < 0 || i >= ss.x || j >= ss.y || z <= texelFetch(sm, ivec2(i, j), 0).r ? 1.0 : 0.0; }\n"
- // ..four depths eased between, each against z carried along the plane g to it; then as facets
- // asks them, soft two rings round, the outer first, settled there if it agrees
- "float tap(vec2 s, float z, vec2 g) { vec2 f = floor(s), r = s - f; int i = int(f.x), j = int(f.y); float z0 = z - g.x * r.x - g.y * r.y;\n"
- "  float a = lit(i, j, z0), b = lit(i + 1, j, z0 + g.x), c = lit(i, j + 1, z0 + g.y), d = lit(i + 1, j + 1, z0 + g.x + g.y);\n"
- "  return mix(mix(a, b, r.x), mix(c, d, r.x), r.y); }\n"
- "float vis() { vec2 s = vec2((lp.x * 0.5 + 0.5) * float(ss.x) - 0.5, (0.5 - lp.y * 0.5) * float(ss.y) - 0.5), g = vec2(0.0);\n"
- "  if (soft > 0.0) { vec3 a = vec3(dFdx(s), dFdx(lp.z)), b = vec3(dFdy(s), dFdy(lp.z)); float det = a.x * b.y - b.x * a.y, l = 64.0 / float(max(ss.x, ss.y));\n"
- "   if (abs(det) > 1e-12) g = clamp(vec2(a.z * b.y - b.z * a.y, b.z * a.x - a.z * b.x) / det, -l, l); }\n"
- "  float z = lp.z - bias;\n"
- "  if (!(soft > 0.0)) return tap(s, z, g);\n"
-  "  float h = 0.5 * soft, d = 0.70710678 * soft;\n"
- "  float c = tap(s + vec2(d, d), z + d * g.x + d * g.y, g) + tap(s + vec2(-d, d), z - d * g.x + d * g.y, g)\n"
- "          + tap(s + vec2(d, -d), z + d * g.x - d * g.y, g) + tap(s + vec2(-d, -d), z - d * g.x - d * g.y, g);\n"
+ // ..four depths eased between; then as facets asks them, soft two rings round, the outer first,
+ // settled there if it agrees, or as wide as what shades the place lies behind it
+ "float tap(vec2 s, float z) { vec2 f = floor(s), r = s - f; int i = int(f.x), j = int(f.y);\n"
+ "  return mix(mix(lit(i, j, z), lit(i + 1, j, z), r.x), mix(lit(i, j + 1, z), lit(i + 1, j + 1, z), r.x), r.y); }\n"
+ "const vec2 seek[13] = vec2[13](vec2(0.0), vec2(0.2357, 0.2357), vec2(-0.2357, 0.2357), vec2(0.2357, -0.2357), vec2(-0.2357, -0.2357), vec2(1.0, 0.0), vec2(-1.0, 0.0),\n"
+ "  vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071), vec2(-0.7071, -0.7071));\n"
+ "float rings(vec2 s, float z, float k) { float h = 0.5 * k, d = 0.70710678 * k;\n"
+ "  float c = tap(s + vec2(d, d), z) + tap(s + vec2(-d, d), z) + tap(s + vec2(d, -d), z) + tap(s + vec2(-d, -d), z);\n"
  "  if (c == 4.0 || c == 0.0) return 0.25 * c;\n"
- "  return (c + tap(s, z, g) + tap(s + vec2(h, 0.0), z + h * g.x, g) + tap(s - vec2(h, 0.0), z - h * g.x, g)\n"
- "          + tap(s + vec2(0.0, h), z + h * g.y, g) + tap(s - vec2(0.0, h), z - h * g.y, g)) / 9.0; }\n"
+ "  return (c + tap(s, z) + tap(s + vec2(h, 0.0), z) + tap(s - vec2(h, 0.0), z) + tap(s + vec2(0.0, h), z) + tap(s - vec2(0.0, h), z)) / 9.0; }\n"
+ "float vis() { vec2 s = vec2((lp.x * 0.5 + 0.5) * float(ss.x) - 0.5, (0.5 - lp.y * 0.5) * float(ss.y) - 0.5); float z = lp.z - bias;\n"
+ "  if (shd[0] > 0.0) { float far = 0.0; int n = 0, m = 0;\n"
+ "   for (int i = 0; i < 13; i++) { ivec2 q = ivec2(floor(s + seek[i] * 8.0 + 0.5));\n"
+ "    if (q.x < 0 || q.y < 0 || q.x >= ss.x || q.y >= ss.y) continue; m++; float d = texelFetch(sm, q, 0).r; if (d < z) { far += z - d; n++; } }\n"
+ "   if (n == 0) return 1.0; if (n == m) return 0.0;\n"
+ "   return rings(s, z, clamp(shd[0] * far / float(n), soft, 8.0)); }\n"
+ "  return soft > 0.0 ? rings(s, z, soft) : tap(s, z); }\n"
  // ..and the balls' shade and the spot's light, as facets's
- "float moon(float v) { for (int i = 0; i < 4; i++) { if (float(i) >= shd[9]) break; int o = 10 + 5 * i;\n"
+ "float moon(float v) { for (int i = 0; i < 4; i++) { if (float(i) >= shd[10]) break; int o = 11 + 5 * i;\n"
  "  float d = length((lp.xy - vec2(shd[o], shd[o + 1])) / shd[o + 3]), t = (lp.z - shd[o + 2]) / shd[o + 4], w = 0.08 + 0.02 * t;\n"
  "  if (d >= 1.0 + w || (d < 1.0 && t * t <= 1.0 - d * d + 0.02) || t <= 0.0) continue;\n"
  "  v *= smoothstep(0.0, 1.0, (d - (1.0 - w)) / (2.0 * w)); }\n"
- " if (shd[0] > 0.0) { vec4 l = vec4(lp, 1.0); float x = dot(vec4(shd[1], shd[2], shd[3], shd[4]), l), z = dot(vec4(shd[5], shd[6], shd[7], shd[8]), l);\n"
+ " if (shd[1] > 0.0) { vec4 l = vec4(lp, 1.0); float x = dot(vec4(shd[2], shd[3], shd[4], shd[5]), l), z = dot(vec4(shd[6], shd[7], shd[8], shd[9]), l);\n"
  "  v += (1.0 - v) * smoothstep(0.0, 1.0, 2.0 * (1.25 - length(vec2(x, z)))); }\n"
  " return v; }\n"
  "#if defined(FETCH_EXT)\n"
@@ -937,9 +938,9 @@ static void cmd_glow(struct helper *H, int n, size_t off) {
  dprintf(H->out, "ok\n"); }
 
 static void cmd_shade(struct helper *H, int n, size_t off) {
- float const *p = n == 30 ? (float const*) bytes(H, off, 120) : NULL;
+ float const *p = n == 31 ? (float const*) bytes(H, off, 124) : NULL;
  if (!p) { dprintf(H->out, "err shade args\n"); return; }
- memcpy(H->shd, p, 120);
+ memcpy(H->shd, p, 124);
  dprintf(H->out, "ok\n"); }
 
 static void cmd_drop(struct helper *H, int id) {
@@ -1163,7 +1164,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
  int const sun = ((int) v[10] & 256) && H->sm;
  glUniform1i(H->u_sun, sun);
  if (sun) {
-  glUniformMatrix4fv(H->u_lm, 1, 1, H->lm); glUniform1f(H->u_bias, H->bias); glUniform2i(H->u_ss, H->sw, H->sh); glUniform1f(H->u_soft, H->soft); glUniform1fv(H->u_shd, 30, H->shd);
+  glUniformMatrix4fv(H->u_lm, 1, 1, H->lm); glUniform1f(H->u_bias, H->bias); glUniform2i(H->u_ss, H->sw, H->sh); glUniform1f(H->u_soft, H->soft); glUniform1fv(H->u_shd, 31, H->shd);
   glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, H->sm); glActiveTexture(GL_TEXTURE0); }
  lap(H, T_SETUP);
  // ..seen: the lenses' nearest depths, each alone, before all; else none, as far as can be

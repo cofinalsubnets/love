@@ -301,8 +301,8 @@
    (atom? ps ? () (gpu-place (s 'g) (map (p \ [(p 0) (p 1)]) ps) @ () (each ps (p \ pin (s 'placed) (p 0) (p 1)), ()) e e)))
  ; ..the eye the glows face and the depths they fade by, facets's opts past 8, each frame
  (glow! s o) (? (#o < 18) () (tell (s 'g) "glow" (map (i \ o (8 + i)) ^10)))
- ; ..the spot and the balls under the sun, facets's opts past 18, each frame it has a sun
- (shade! s o) (tell (s 'g) "shade" (map (i \ peep o (19 + i) 0.0) ^30))
+ ; ..the spread, the spot and the balls under the sun, facets's opts past 18, each frame it has a sun
+ (shade! s o) (tell (s 'g) "shade" (map (i \ peep o (19 + i) 0.0) ^31))
  ; ..the textures, each laid again only when it is not the one laid
  (texs! s texs) (? (alike (s 'texs) texs) ()
    (: o (s 'texs) all (!(two? o) || #o != #texs)

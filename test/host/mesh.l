@@ -258,7 +258,7 @@
    vd (mesh-view 40 24 [0.0 5.0 0.0] 0.0 -1.5 1.4 0.1 100.0)
    ; ..x z taken from the sun's view as x 5 lx and z -5 ly; the ball at 2 -0.3 0, half a metre
    none (map (_ \ 0.0) ^9) ball [1 0.4 0.0 0.06 0.1 0.1] spot [1.0 6.25 0.0 0.0 -2.5 0.0 -6.25 0.0 0.0]
-   (fr xs) (mesh-frame vd [(shs 0) (shs 1) [sv mp 0.02 0.0 xs]] () [0 0 0 0.0 0.0] 0 0.0 7)
+   (fr xs) (mesh-frame vd [(shs 0) (shs 1) [sv mp 0.02 0.0 0.0 xs]] () [0 0 0 0.0 0.0] 0 0.0 7)
    fno (fr (none + [0])) fb (fr (none + ball)) fsp (fr (spot + ball))
    dk (filter (i \ fb i != fno i) ^(40 * 24))
  (test (dk != ()) (all (i \ fb i < fno i) dk) (all (i \ (i % 40) > 20) dk) (all (i \ fsp i = fno i) ^(40 * 24))))
