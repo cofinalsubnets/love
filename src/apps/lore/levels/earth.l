@@ -1,6 +1,6 @@
 ; `love play src/apps/lore/levels/earth.l`, and `love play edit` the same
 (borrow 'scenery)
-(borrow '(vec mesh))                   ; for the herald
+(borrow '(vec mesh))                   ; for the herald and the grav shafts
 
 ; the textures, their layers listed at the top of src/apps/lore/swatch.l. (tiles n m a b
 ; grout): square tiles, two a side in n texels m metres across, a and b by turns, in grout
@@ -508,6 +508,53 @@
       {'key 'herald 'step step 'frame frame}))
 ; ..one placed: size across, waiting at at till the eye is within reach
 (: (herald-at at size reach t file nm) (play herald-feat at {'size (1.0 * size) 'reach (1.0 * reach) 'tex t 'file file 'entry nm}))
+
+; --- a grav shaft: a column of air over the plan between two corners, from the lower's floor
+;     to a room's height over the upper's, lit from foot, middle and head, motes of light
+;     streaming through it; who stands in it is carried 'up to the upper floor or 'down to
+;     the lower, gathering speed and easing in ---
+(: grav-feat
+   (: speed 2.8 n 60 ms 0.03 lace (cite 'lore 'lace)
+      (box q) (q 'data)
+      (carry E st dt) (: x (st 'px) z (st 'pz) fl (st 'py - E 'eye-h) q (E 'mine st 'grav) v (peep q 'v 0.0)
+        in (filter (g \ E 'in-plan g x z) (map box (E 'placed st 'grav)))
+        (two? in
+         ? (: g <in d ((g 'dir @ 'up (g 'hi 1) (g 'lo 1)) - fl)
+              want ((d < 0.0 ? -1.0 1.0) * speed * sat (mag d / 0.8 + 0.08)) v2 (v + (want - v) * sat (3.0 * dt))
+              m (v2 * dt) step (mag m > mag d ? d m)
+              (pins (pin q 'v v2, st) 'py (fl + step + E 'eye-h) 'held 1 'aloft (g 'lo 1 + 0.05 < fl + step ? 1 0)))
+           (pin q 'v 0.0, st)))
+      ; ..its motes: each a speck of three crossed squares, both ways round, a glow; its own
+      ; height, speed, and turn about the middle, from its number
+      (motes-of g) (: s ms o 0.0
+        cs [[-s -s o] [s -s o] [s s o] [-s s o]
+            [o -s -s] [o -s s] [o s s] [o s -s]
+            [-s o -s] [s o -s] [s o s] [-s o s]] lo (g 'lo) hi (g 'hi) R (0.4 * min (hi 0 - lo 0) (hi 2 - lo 2))
+        (r k) (gem-tray [n] (map (i \ hash01 (i + 101 * k)) ^n))
+        C (iota (12 * n)) ci (C // n)
+        (cor k) (gem-tray [12] (map (c \ c k) cs) ci)
+        ts (catmap (q \ (: (v c) ((4 * q + c) * n) (catmap (i \ [[(v 0 + i) (v 1 + i) (v 2 + i) -2] [(v 0 + i) (v 2 + i) (v 1 + i) -2]
+                                                                [(v 0 + i) (v 2 + i) (v 3 + i) -2] [(v 0 + i) (v 3 + i) (v 2 + i) -2]]) ^n))) ^3)
+        {'x (0.5 * (lo 0 + hi 0)) 'z (0.5 * (lo 2 + hi 2)) 'y0 (lo 1) 'H (hi 1 + 2.8 - lo 1) 'up (g 'dir @ 'up 1.0 -1.0)
+         'h (r 0) 'rad (R * sqrt (r 1)) 'a (tau * r 2) 'sp (0.6 + 0.8 * r 3) 'w (0.3 + 0.6 * r 4)
+         'ix (C % n) 'ox (cor 0) 'oy (cor 1) 'oz (cor 2) 'tris (star-tray [(4 * #ts)] (cats ts))})
+      ; ..where they have got to at mt, brightest midway along the shaft
+      (motes-at m mt) (: u (m 'h + m 'up * m 'sp * speed * mt / m 'H) f (u - floor u)
+        an (m 'a + m 'w * mt) X (m 'x + m 'rad * cos an) Z (m 'z + m 'rad * sin an) Y (m 'y0 + m 'H * f)
+        b (0.9 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
+        [(lace [(g X + m 'ox) (g Y + m 'oy) (g Z + m 'oz) 0.0 0.0 (0.45 * B) (0.75 * B) B]) (m 'tris)])
+      (frame E st) (: q (E 'mine st 'grav)
+        ms (peep q 'motes () @ () (: l (map (motes-of * box) (E 'placed st 'grav)) (pin q 'motes l, l)) l l)
+        (map (m \ motes-at m (st 'mt)) ms))
+      {'key 'grav 'carry carry 'frame frame}))
+(: (grav lo hi dir) (: a (map (k \ min (lo k) (hi k)) ^3) b (map (k \ max (lo k) (hi k)) ^3)
+     x (0.5 * (a 0 + b 0)) z (0.5 * (a 2 + b 2)) c [0.3 0.65 1.0]
+   [(room a [(b 0) (b 1 + 3.0) (b 2)])
+    (light-from [x (a 1 + 0.05) z] [0 1 0] c 5.0 0.4)
+    (light-from [x (0.5 * (a 1 + b 1 + 3.0)) z] () c (0.5 * (b 1 - a 1) + 2.5) 0.6)
+    (light-from [x (b 1 + 2.9) z] [0 -1 0] c 5.0 0.4)
+    (play grav-feat a {'lo a 'hi b 'dir dir})
+    (shape 'grav "pp_" 'square)]))
 
 ; the pieces, each standing with its top at y: a floor slab w by d, and the furniture
 (: (slab x y z w d) (skin {'floor carpet 'walls cast 'ceiling cast}

@@ -10,7 +10,7 @@
 (module (world scene-key scene-sweep scene-bound scene-made scene-by world-run world-walk world-main world-new world-at world-size world-step world-tap world-binds world-pick world-span world-scene
          edit-new edit-events edit-paint edit-lay edit-main edit-outline world-ray world-cast
          world-move near-bs column-at world-mouse world-winds? world-walks? world-lean world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
-         world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen motes-at fps eye-h body-r grav-n)
+         world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r)
 (borrow '(rove quay cli))
 (borrow 'spans)                         ; the level's text read with where each form sits
 (borrow 'horn)                          ; pad, for the bottom row
@@ -53,7 +53,6 @@
  door-v 1.4 door-near 2.4 door-t 0.03 swing-wide 1.75  ; the doors: their pace, how near opens one, half their thickness, how wide one by hand swings
  swing-v 0.6                              ; an iron gate's pace, the way open a second
  kneel-h 1.12 kneel-gap 0.85 dlg-pause 1.0  ; the eye kneeling at a grave, how far before it, the pause before its choices come back
- grav-v 2.8 grav-n 60                    ; a grav shaft: how fast it carries, its motes
  car-t 0.08 car-wait 0.6 car-hold 1.5 car-acc 1.2  ; a car: its walls' thickness, the seconds before its door
                                                   ; opens and after it shuts, how fast it gathers speed
  chunk-m 8.0 cell 0.25 cell-top 2.0                   ; how fine the surfaces are cut near a lamp, for the
@@ -555,13 +554,11 @@
                  + map (sconce-light lv) (lv 'sconces)
                  + map (sign-light lv) (lv 'signs) + map (flame-light lv) (lv 'flames)
                  + catmap (i \ door-lights lv i (lv 'doors i)) ^#(lv 'doors)
-                 + map (grav-light lv) (lv 'gravs)
+                 + map (bare-light lv) (peep lv 'lights-from ())
                 + (atom? (lv 'embers) ? () [(ember-light lv (lv 'embers))]))
- ; ..a grav shaft's glow, up from its foot, all round from its middle and down from its head
- (grav-light lv g) (: lo (g 'lo) hi (g 'hi) x (0.5 * (lo 0 + hi 0)) z (0.5 * (lo 2 + hi 2)) k (inside (room-at lv x z)) c [0.3 0.65 1.0]
-   (light [{'at [[x (lo 1 + 0.05) z]] 'n [0.0 1.0 0.0] 'c c 'r 5.0 'soft 0.4 'keep k}
-           {'at [[x (0.5 * (lo 1 + hi 1 + 3.0)) z]] 'c c 'r (0.5 * (hi 1 - lo 1) + 2.5) 'soft 0.6 'keep k}
-           {'at [[x (hi 1 + 2.9) z]] 'n [0.0 -1.0 0.0] 'c c 'r 5.0 'soft 0.4 'keep k}] () () ()))
+ ; ..a bare light, scenery's light-from, kept to the room it is in
+ (bare-light lv q) (: p (q 'at) l {'at [p] 'c (q 'c) 'r (q 'r) 'soft (q 'soft) 'keep (inside (room-at lv (p 0) (p 2)))}
+   (light [(q 'n = () ? l (pin l 'n (q 'n)))] () () ()))
  ; ..how bright a light is at mt seconds, the doors open by ds: steady; a strip failing,
  ; mostly on and now and then stammering off; a tube's buzz; a bulb breathing; a beacon, every one in time; a door's
  ; lamp by its door; one the loop lights, on while mu is 1 or 2; one given a thing, as it is
@@ -1287,8 +1284,7 @@
                                                        (balled {'pk (q 0) 'ts (q 1) 'end (amax (q 1)) 'tree i 'lit (lit-of k (q 0))}))
                                          ())))
                              ^#(lv 'trees)))
-   (celled outer dp sf (\ k f (kept [k (vals (lv 'surface))] f)) (bent-scene sf {'motes (map motes-of (lv 'gravs))
-    'panes (map (p \ (: k ['pane (vals p) tt] pk (kept k (_ \ mesh-pack (pane-mesh p tt))) {'pk pk 'lit (lit-of k pk)})) (lv 'panes))
+   (celled outer dp sf (\ k f (kept [k (vals (lv 'surface))] f)) (bent-scene sf {'panes (map (p \ (: k ['pane (vals p) tt] pk (kept k (_ \ mesh-pack (pane-mesh p tt))) {'pk pk 'lit (lit-of k pk)})) (lv 'panes))
     'sheets (map (d \ (: k ['sheet (vals d) tt] pk (kept k (_ \ mesh-pack (drape-mesh d tt))) t (tt (tix tt (d 'tex)))
                        {'pk pk 'lit (lit-of k pk) 'seen (peep d 'seen 0) 'flow (map (j \ t 1 / t 3 * d 'flow j) ^2) 'wh [(t 1) (t 2)]}))
                  (filter sheet? (lv 'drapes)))
@@ -1457,27 +1453,6 @@
       lt (pins (sky-lit up (sk 'wx) (sk 'sim) cs) 'sun s 'turn (sf 'axes x y z))
       {'lt lt 'wx (sk 'wx) 'sim (sk 'sim) 'k (0.75 * lt 'expo)
        'ss (pins (foldl (\ t k (pin t k (ss k))) {} (keys ss)) 'x (w 0) 'y (w 1) 'z (w 2) 'b (ss 'b0))}))
- ; --- a grav shaft's motes: each a speck of three crossed squares, both ways round, a glow;
- ;     its own height, speed, and turn about the middle, from its number ---
- (hash01 i) (: h (sin (i * 12.9898 + 78.233) * 43758.5453) (h - floor h))
- mote-s 0.03
- (motes-of g) (: s mote-s o 0.0 n grav-n
-   cs [[-s -s o] [s -s o] [s s o] [-s s o]
-       [o -s -s] [o -s s] [o s s] [o s -s]
-       [-s o -s] [s o -s] [s o s] [-s o s]] I (iota n) lo (g 'lo) hi (g 'hi) R (0.4 * min (hi 0 - lo 0) (hi 2 - lo 2))
-   (r k) (gem-tray [n] (map (i \ hash01 (i + 101 * k)) ^n))
-   C (iota (12 * n)) ci (C // n)
-   (cor k) (gem-tray [12] (map (c \ c k) cs) ci)
-   ts (catmap (q \ (: (v c) ((4 * q + c) * n) (catmap (i \ [[(v 0 + i) (v 1 + i) (v 2 + i) -2] [(v 0 + i) (v 2 + i) (v 1 + i) -2]
-                                                                     [(v 0 + i) (v 2 + i) (v 3 + i) -2] [(v 0 + i) (v 3 + i) (v 2 + i) -2]]) ^n))) ^3)
-   {'x (0.5 * (lo 0 + hi 0)) 'z (0.5 * (lo 2 + hi 2)) 'y0 (lo 1) 'H (hi 1 + 2.8 - lo 1) 'up (g 'dir @ 'up 1.0 -1.0)
-    'h (r 0) 'rad (R * sqrt (r 1)) 'a (tau * r 2) 'sp (0.6 + 0.8 * r 3) 'w (0.3 + 0.6 * r 4)
-    'ix (C % n) 'ox (cor 0) 'oy (cor 1) 'oz (cor 2) 'tris (star-tray [(4 * #ts)] (cats ts))})
- ; ..where they have got to at mt: [verts tris], brightest midway along the shaft
- (motes-at m mt) (: u (m 'h + m 'up * m 'sp * grav-v * mt / m 'H) f (u - floor u)
-   an (m 'a + m 'w * mt) X (m 'x + m 'rad * cos an) Z (m 'z + m 'rad * sin an) Y (m 'y0 + m 'H * f)
-   b (0.9 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
-   [(lace [(g X + m 'ox) (g Y + m 'oy) (g Z + m 'oz) 0.0 0.0 (0.45 * B) (0.75 * B) B]) (m 'tris)])
  ; --- a mist's banks: each a glow facing the eye, an oval twice as wide as tall, thickest in
  ;     its middle and gone at its rim; laid where it has drifted to round the surface, the
  ;     copy nearest the eye, on the land under it, and thinning as the eye comes into it ---
@@ -1845,14 +1820,14 @@
    vines (catmap (q \ (: n (net (q 'ts <= st 'mt - peep st 'vined 1e9))
                          (n @ 0 () (: b (relit (q 'pk) (q 'lit)) [(named (q 'pk) (n = #(q 'ts) ? b [(b 0) (b 1 (iota (4 * n)))]) [(mesh-lit-ks (q 'pk) dk) n])]))))
                     (filter seen? (sc 'vines)))
-   tears (tears-of st @ () () b [b]) hds (feats-frame st)
+   tears (tears-of st @ () () b [b]) fs (feats-frame st)
    gates (map (i \ (: q (sc 'gates i) g (lv 'gates i) (gate-swung (relit (q 'pk) (q 'lit)) (q 'pk) g (gate-an g (st 'gates i))))) ^#(lv 'gates))
    ; ..what moves laid on a surface frame by frame, what stands laid with the scene
    (bd l) (tablet? sf ? (map (bent-tris sf) l) l)
-   pre (bd orbs + bd hds + bd balls + bd cars + bd lifts + bd gates + bd tears + fences + vines + bd doors)
+   pre (bd orbs + bd balls + bd cars + bd lifts + bd gates + bd tears + fences + vines + bd doors)
    sp (bd spins) gz (bd glazed) cp (bd cpanes)
    all (pre + hall + sheets + (sg ? () (by 'shine)) + sp + glass + gz + cp + (sg ? () (by 'glow))
-        + bd (map (m \ motes-at m (st 'mt)) (sc 'motes)) + bd (strings-at st) + bd (banks-at st) + bd (beam-at st (#tx - 1)))
+        + bd fs + bd (strings-at st) + bd (banks-at st) + bd (beam-at st (#tx - 1)))
    ; ..a mist's banks met by the land behind them over metres, not a hair
    _ (tablet? (peep lv 'banks ()) ? (pin v 'soft (0.25 * lv 'banks 'r)) 0)
    ; ..the frame kept for a feed's next
@@ -1964,7 +1939,7 @@
  ; ..a jump from the ground, or a moment after leaving it; one pressed a moment before
  ; landing is kept for the landing
  coyote-t 0.12 jq-t 0.15
- (can-jump? st) (!(hoisting? st) && peep st 'gv 0.0 = 0.0 && st 'mt - peep st 'gt -9.0 <= coyote-t)
+ (can-jump? st) (!(hoisting? st) && peep st 'held 0 = 0 && st 'mt - peep st 'gt -9.0 <= coyote-t)
  (jump! st) (pins st 'fv jump-v 'gt -9.0 'jq -9.0)
  mantle-h 0.6                             ; how far over the feet a ledge is hoisted onto
  (put! st x z) (walk-slide st x z world-free?)
@@ -2069,7 +2044,7 @@
    k (fly-v * dt / max 1.0 n) cp (cos ph)
    _ (? (n > 0) (pins st 'px (st 'px + k * (f * cp * sin th + s * cos th)) 'py (st 'py + k * (f * sin ph + u))
                          'pz (st 'pz + k * (f * cp * cos th - s * sin th))))
-   (pins st 'mf 0 'ms 0 'mu 0 'vx 0.0 'vz 0.0 'fv 0.0 'gv 0.0))
+   (pins st 'mf 0 'ms 0 'mu 0 'vx 0.0 'vz 0.0 'fv 0.0))
  ; a frame's motion: the shots in turn, each for its seconds, and nothing else moving till
  ; they are done; the frame of the cut already the level's
  (world-move st) (: cut (st 'cut) dt (peep st 'dt (1.0 / fps)) ct (peep st 'ct 0.0 + dt)
@@ -2094,7 +2069,7 @@
              want (d 'hand @ 1 (peep (peep st 'opened {}) i 0 @ 1 1.0 0.0) (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0))
              (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt))))
    _ (pins st 'mt (st 'mt + dt) 'doors (map go ^#(lv 'doors)))
-   _ (fly || rl ? st (grav-step st dt))
+   _ (pins st 'held 0 'aloft 0) _ (fly || rl ? st (feats-carry st dt))
    _ (foldl (\ st i (lift-step st (lv 'lifts i) (st 'lifts i) dt)) st ^#(lv 'lifts))
    _ (drops! st dt)
    _ (resolve! st)
@@ -2127,17 +2102,8 @@
  ; ..the body's frame, on foot or not: a foot down sounds as the floor does
  (gait! st dt on) (: v (on ? (sqrt (2 (peep st 'vx 0.0) + 2 (peep st 'vz 0.0))) 0.0) _ (gesture-gait st dt v (running? st))
    (st 'foot = 1 && on ? (: k (foot-next (peep st 'stepv 0) (st 'sw)) (pin st 'stepv k, mix-cry st ("step " + show (feel-under st) + " " + show k) ())) st))
- ; ..a grav shaft carries who stands in it toward its floor, gathering speed and easing in; 'aloft 1 off that floor
- (grav-step st dt) (: x (st 'px) z (st 'pz) fl (st 'py - eye-h) v (peep st 'gv 0.0)
-   in (filter (g \ g 'lo 0 < x && x < g 'hi 0 && g 'lo 2 < z && z < g 'hi 2) (st 'lvl 'gravs))
-   (two? in
-    ? (: g <in d ((g 'dir @ 'up (g 'hi 1) (g 'lo 1)) - fl)
-         want ((d < 0.0 ? -1.0 1.0) * grav-v * sat (mag d / 0.8 + 0.08)) v2 (v + (want - v) * sat (3.0 * dt))
-         m (v2 * dt) step (mag m > mag d ? d m)
-         (pins st 'py (fl + step + eye-h) 'gv v2 'aloft (g 'lo 1 + 0.05 < fl + step ? 1 0)))
-      (pins st 'gv 0.0 'aloft 0)))
  ; ..what the feet stand on: a step up climbed, a step down or an edge fallen from to what
- ; is under, a jump flown till it comes down on something; not in a grav shaft nor on a
+ ; is under, a jump flown till it comes down on something; not while a feat holds it nor on a
  ; car's track, whose floors are their own
  climb-v 2.5 fall-g 9.8 fall-max 40.0 head-h 1.75
  ; ..how hard the level pulls at height y: straight between its gravity's points, held past
@@ -2174,8 +2140,7 @@
    (up i) (? (i > 7) fl (air? (fl + 0.05 * i) ? (top (fl + 0.05 * (i - 1)) (fl + 0.05 * i)) (up (i + 1))))
    (air? (fl - 0.01) && air? (fl + 0.01) ? (dn 1) (up 1)))
  (floor-step st dt) (: x (st 'px) z (st 'pz) fl (st 'py - eye-h) lv (st 'lvl)
-   shaft (any (g \ g 'lo 0 < x && x < g 'hi 0 && g 'lo 2 < z && z < g 'hi 2) (lv 'gravs))
-   (? (shaft || any (c \ car-track? c x z) (lv 'cars)) (pins st 'fv 0.0 'gt (st 'mt))
+   (? (peep st 'held 0 = 1 || any (c \ car-track? c x z) (lv 'cars)) (pins st 'fv 0.0 'gt (st 'mt))
       (: bss (map (q \ [(column-at st (q 0) (q 1)) (q 0) (q 1)]) ([x z] . body-ring x z (tread st 'feet))) bs (bss 0 0)
          ; ..the floor under the middle, or under the feet's edge where that is a step higher
          (num? y) (charm? y || gem? y)
@@ -2418,14 +2383,20 @@
  ;     scenery's play and met through these hooks alone. a feat {'key K 'step .. 'frame ..}
  ;     keeps its state under st's K, let go when the level is read again, and a hook it has
  ;     not is not asked. each hook is handed E, feat-words', the world's words a feat may use:
- ;     'step (E st) a frame on; 'frame (E st) meshes drawn with what moves ---
- (feat-words _) {'fps fps 'eye-at eye-at 'go go! 'placed placed 'tex feat-tex}
+ ;     'step (E st) a frame on; 'frame (E st) meshes drawn with what moves; 'carry (E st dt)
+ ;     the body moved, before its feet: set 'held 1 the floor is not stood on nor a jump
+ ;     taken, and 'aloft 1 the feet are still, each frame anew ---
+ (feat-words _) {'fps fps 'eye-h eye-h 'eye-at eye-at 'go go! 'placed placed 'tex feat-tex 'mine mine 'in-plan in-plan}
+ ; ..a feat's own tablet under st's k, made the first time; x z within a box's plan, its 'lo and 'hi
+ (mine st k) (peep st k () @ () (: t {} (pin st k t, t)) t t)
+ (in-plan b x z) (b 'lo 0 < x && x < b 'hi 0 && b 'lo 2 < z && z < b 'hi 2)
  ; ..where a level placed its own K, each {'at 'data}; a texture's [index w h] by name
  (placed st k) (filter (q \ q 'key = k) (peep (st 'lvl) 'plays ()))
  (feat-tex st nm) (: tt (map (t \ [(t 'name) (t 'w) (t 'h)]) (textures (st 'lvl))) i (tix tt nm) [i (tt i 1) (tt i 2)])
  (feats-in lv) (foldl (\ a q (elem (q 'key) (map (f \ f 'key) a) ? a (a + [(q 'feat)]))) () (peep lv 'plays ()))
  (feats-of lv k) (filter (f \ peep f k () != ()) (feats-in lv))
  (feats-step st) (foldl (\ st f (f 'step (feat-words ()) st)) st (feats-of (st 'lvl) 'step))
+ (feats-carry st dt) (foldl (\ st f (f 'carry (feat-words ()) st dt)) st (feats-of (st 'lvl) 'carry))
  (feats-frame st) (catmap (f \ f 'frame (feat-words ()) st) (feats-of (st 'lvl) 'frame))
  (wind-k st) (st 'wind @ () 0.0 t0 (min 1.0 ((st 'mt - t0) / wind-t)))
  ; ..where the hands hold it: out before the feet, so let fall it is not kicked, high as the
@@ -2452,7 +2423,7 @@
  ; was run off since, but for a jump made since
  (world-poised st) (can-jump? st)
  (world-hop st p) (? (two? (st 'cut) || flying? st || !(world-walks? st)) (world-step st 'jump)
-                     (p && !(hoisting? st) && peep st 'gv 0.0 = 0.0 && peep st 'gt -9.0 > -9.0) (jump! st)
+                     (p && !(hoisting? st) && peep st 'held 0 = 0 && peep st 'gt -9.0 > -9.0) (jump! st)
                      (world-step st 'jump))
  ; ..whether a held touch is the button: a thing in hand, and the walk's
  (world-winds? st) (any (b \ peep b 'held 0 = 1) (st 'balls) && world-walks? st)
@@ -3056,7 +3027,7 @@
  (world-words st) ([["tp" "tp x y z: stand there" (\ x y z (pins st 'px (1.0 * x) 'py (y + eye-h) 'pz (1.0 * z) 'vy 0.0, where st))]
                     ["at" "where you stand" (where st)]
                     ["tread" "tread 'K V: how walking feels, K accel stop air-stop (seconds, accel 0 off) or feet (metres)" (k \ v \ (pin (peep st 'tread () @ () (: t {} (pin st 'tread t, t)) t t) k (1.0 * v), v))]
-                    ["noclip" "noclip (): fly through walls, or walk again" (_ \ (pins st 'fly (1 - peep st 'fly 0) 'mu 0 'fv 0.0 'gv 0.0 'hoist (), st 'fly))]
+                    ["noclip" "noclip (): fly through walls, or walk again" (_ \ (pins st 'fly (1 - peep st 'fly 0) 'mu 0 'fv 0.0 'hoist (), st 'fly))]
                     ["warp" "warp file entry: to another level beside this one, entry () its start" (go! st)]]
    + (two? (st 'lvl 'decks) ? [["loop-end" "loop-end (): the loop worn all away, begun if it is not" (con-loop st)]] ()))
  (world-console st ln) (con-eval world-words st ln)
@@ -3167,10 +3138,14 @@
            'ball "p" 'bulb "p_" 'rod "pp___" 'cut "pppP" 'spinner "p____" 'decal "pvv___" 'ad "pvv___"
            'neon "pv___" 'sconce "pvv__" 'sign "p___" 'poster "p___" 'flames "_s" 'prism "_s" 'drape "_r"
            'coarse "_P" 'whole "P" 'skin "_P" 'solid "P" 'air "P" 'box "pp" 'room "pp" 'street "pp"
-           'window "pp_" 'grav "pp_" 'door "p__" 'strip-light "p" 'bin "p_____"
+           'window "pp_" 'door "p__" 'strip-light "p" 'bin "p_____"
            'furnish "_pb_" 'sweep "s___" 'lathe "p___" 'rock "p__" 'plant "p__" 'produce "p__" 'pile "_pb__"}
- rw-square ['box 'room 'street 'window 'grav 'door 'strip-light]
+ rw-square ['box 'room 'street 'window 'door 'strip-light]
  rw-still ['bin 'lathe 'rock 'plant 'produce]
+ ; ..those with a level's own words, by scenery's shape
+ (rw-shapes lv) (: sh (peep lv 'shapes {}) ns (sort (keys sh)) (of w) (filter (n \ sh n 'swing = w) ns)
+   {'args (foldl (\ t n (pin t n (sh n 'args))) (foldl (\ t k (pin t k (rw-kinds k))) {} (keys rw-kinds)) ns)
+    'square (rw-square + of 'square) 'still (rw-still + of 'still)})
  ; ..a swing of d degrees, a quarter's exact, shifted by t
  (rw-op d t) (: q (floor (d / 90.0 + 0.5)) e (d - 90.0 * q) sq (-1e-9 < e && e < 1e-9) qn ((q % 4 + 4) % 4)
    {'deg d 'sq sq 'qn qn 'co (sq ? (qn @ 0 1.0 1 0.0 2 -1.0 3 0.0) (cos (d * pi / 180.0)))
@@ -3193,44 +3168,44 @@
  (rw-nums t k n) (t (k 0) @ 91 (: vs (map (rw-read t) (sx-kids t (k 0))) (#vs = n && !(elem () vs) ? vs ())) ())
  (rw-join es) (any (e \ e = 'no) es ? 'no (cats es))
  ; ..one argument k of kind c
- (rw-arg t op c k) (? (c = 95) ()
+ (rw-arg K t op c k) (? (c = 95) ()
    (c = 112) (rw-nums t k 3 @ () 'no p [[(k 0) (k 1) (rw-vec (rw-pt op p))]])
    (c = 118) (rw-nums t k 3 @ () 'no v (rw-still? op ? () [[(k 0) (k 1) (rw-vec (rw-way op v))]]))
    (c = 98) (rw-read t k @ () 'no b (rw-still? op ? () [[(k 0) (k 1) (rw-deg (b + op 'deg))]]))
-   (c = 115) (t (k 0) @ 91 (rw-join (map (rw-arg t op 112) (sx-kids t (k 0)))) 'no)
-   (c = 114) (t (k 0) @ 91 (rw-join (map (q \ t (q 0) = 91 ? (rw-arg t op 115 q) (snip t (q 0) (q 1) @ "()" () 'no)) (sx-kids t (k 0)))) 'no)
-   (c = 80) (t (k 0) @ 91 (rw-join (map (rw-form t op) (sx-kids t (k 0)))) 40 (rw-form t op k) 'no)
+   (c = 115) (t (k 0) @ 91 (rw-join (map (rw-arg K t op 112) (sx-kids t (k 0)))) 'no)
+   (c = 114) (t (k 0) @ 91 (rw-join (map (q \ t (q 0) = 91 ? (rw-arg K t op 115 q) (snip t (q 0) (q 1) @ "()" () 'no)) (sx-kids t (k 0)))) 'no)
+   (c = 80) (t (k 0) @ 91 (rw-join (map (rw-form K t op) (sx-kids t (k 0)))) 40 (rw-form K t op k) 'no)
    'no)
  ; ..a (move ..) or (turn ..) w round one form: the two laid into that form and the wrapper
  ; gone, or 'no; and its parts each given the op as they see it, the wrapper kept
- (rw-flat t op k w ps) (: es (#ps = 1 && t (ps 0 0) = 40 ? (rw-form t (rw-then op w) (ps 0)) 'no)
+ (rw-flat K t op k w ps) (: es (#ps = 1 && t (ps 0 0) = 40 ? (rw-form K t (rw-then op w) (ps 0)) 'no)
    (es @ 'no 'no ([[(k 0) (ps 0 0) ""] [(ps 0 1) (k 1) ""]] + es)))
- (rw-group t op w ps) (rw-join (map (q \ rw-arg t (rw-then (rw-inv w) (rw-then op w)) 80 q) ps))
+ (rw-group K t op w ps) (rw-join (map (q \ rw-arg K t (rw-then (rw-inv w) (rw-then op w)) 80 q) ps))
  ; ..the form k, by its head
- (rw-form t op k) (: ks (sx-kids t (k 0)) hd (two? ks && t (k 0) = 40 ? (snip t (ks 0 0) (ks 0 1)) "") as >ks h (sounds hd @ l (two? l ? <l ()))
+ (rw-form K t op k) (: ks (sx-kids t (k 0)) hd (two? ks && t (k 0) = 40 ? (snip t (ks 0 0) (ks 0 1)) "") as >ks h (sounds hd @ l (two? l ? <l ()))
    (? (rw-none? op) ()
       (hd = "move") (rw-nums t (as 0) 3 @ () 'no o
-         (: w (rw-shift o) es (rw-flat t op k w >as)
+         (: w (rw-shift o) es (rw-flat K t op k w >as)
             ; ..else a group shifted: its move's on further
             (? (es != 'no) es (rw-still? op) [[(as 0 0) (as 0 1) (rw-vec [(o 0 + op 'tx) (o 1 + op 'ty) (o 2 + op 'tz)])]]
-               (rw-group t op w >as))))
+               (rw-group K t op w >as))))
       (hd = "turn") (: d (rw-read t (as 0)) c (rw-nums t (as 1) 2)
          (? (d = () || c = ()) 'no
-            (: w (rw-turn d c) es (rw-flat t op k w (drop 2 as)) a (rw-then op w) f (rw-pt a [(c 0) 0.0 (c 1)])
+            (: w (rw-turn d c) es (rw-flat K t op k w (drop 2 as)) a (rw-then op w) f (rw-pt a [(c 0) 0.0 (c 1)])
                ; ..else swung about its own middle: its turn's degrees on further
                (? (es != 'no) es (mag (f 0 - c 0) < 1e-6 && mag (f 2 - c 1) < 1e-6 && mag (a 'ty) < 1e-9) [[(as 0 0) (as 0 1) (rw-deg (a 'deg))]]
-                  (rw-group t op w (drop 2 as))))))
+                  (rw-group K t op w (drop 2 as))))))
       (hd = "repeat") (rw-nums t (as 1) 3 @ () 'no o
-         (rw-join ((rw-still? op ? () [[(as 1 0) (as 1 1) (rw-vec (rw-way op o))]]) . map (rw-arg t op 80) (drop 2 as))))
+         (rw-join ((rw-still? op ? () [[(as 1 0) (as 1 1) (rw-vec (rw-way op o))]]) . map (rw-arg K t op 80) (drop 2 as))))
       (elem hd ["mirror-x" "mirror-z"]) (? (!(rw-still? op)) 'no
-         (: c (rw-read t (as 0)) (c @ () 'no (rw-join ([[(as 0 0) (as 0 1) (rw-num (c + op (hd @ "mirror-x" 'tx 'tz)))]] . map (rw-arg t op 80) >as)))))
+         (: c (rw-read t (as 0)) (c @ () 'no (rw-join ([[(as 0 0) (as 0 1) (rw-num (c + op (hd @ "mirror-x" 'tx 'tz)))]] . map (rw-arg K t op 80) >as)))))
       (hd = "across") (? (#as != 1) 'no
-         (: es (rw-form t (pin (rw-then op (rw-shift [0.0 0.0 0.0])) 'nf 1) (as 0)) flip (op 'qn % 2 = 1)
+         (: es (rw-form K t (pin (rw-then op (rw-shift [0.0 0.0 0.0])) 'nf 1) (as 0)) flip (op 'qn % 2 = 1)
             (es = 'no || !flip ? es ([[(k 0) (as 0 0) ""] [(as 0 1) (k 1) ""]] + es))))
-      !(elem h (keys rw-kinds)) 'no
-      (!(rw-still? op) && (elem h rw-still || (!(op 'sq) && elem h rw-square))) 'no
-      (: cs (rw-kinds h) (#as < #cs ? 'no
-         (: es (rw-join (map (i \ rw-arg t op (cs i) (as i)) ^#cs))
+      (peep (K 'args) h () = ()) 'no
+      (!(rw-still? op) && (elem h (K 'still) || (!(op 'sq) && elem h (K 'square)))) 'no
+      (: cs (K 'args h) (#as < #cs ? 'no
+         (: es (rw-join (map (i \ rw-arg K t op (cs i) (as i)) ^#cs))
             (es != 'no && h = 'strip-light && op 'qn % 2 = 1 && peep op 'nf 0 = 0 ? ([[(k 0) (k 0) "(across "] [(k 1) (k 1) ")"]] + es) es))))))
  ; ..the op o on the form at path p, lifted through every (move ..) or (turn ..) holding it
  ; alone, so those go too: [path op] for the outermost
@@ -3242,7 +3217,7 @@
               ())
          (tablet? w ? (rw-lift t q (rw-then w (rw-then o (rw-inv w)))) [p o]))))
  ; ..the op o laid into the form at path p, the edits and the path the form ends at, or 'no
- (rw-at t p o) (: l (rw-lift t p o) sp (world-span t (l 0)) es (atom? sp ? 'no (rw-form t (l 1) sp))
+ (rw-at K t p o) (: l (rw-lift t p o) sp (world-span t (l 0)) es (atom? sp ? 'no (rw-form K t (l 1) sp))
    (es @ 'no 'no [es (l 0)]))
  ; ..the edits laid into t, the last first
  (rw-lay t es) (foldl (\ s e (snip s 0 (e 0) + e 2 + snip s (e 1) #s)) t (rev (sort es)))
@@ -3251,7 +3226,7 @@
  ; vi's text that, undoably, and the scene read again
  (edit-drop ed) (: g (ed 'drag) off (xf-from (peep g 'xf xf-id) (g 'off)) t (ed 'text) sp (world-span t (ed 'sel))
    _ (pin ed 'drag ())
-   r (atom? sp ? 'no (rw-at t (ed 'sel) (rw-shift off)))
+   r (atom? sp ? 'no (rw-at (rw-shapes (ed 'st 'lvl)) t (ed 'sel) (rw-shift off)))
    (? (all (i \ off i = 0.0) ^3 || atom? sp) ed
       (r != 'no) (edit-put (pin ed 'sel (r 1)) (rw-lay t (r 0)) ("moved by " + edit-vec off))
       (: a (sp 0) b (sp 1) ks (sx-kids t a) hd (two? ks ? (snip t (ks 0 0) (ks 0 1)) "")
@@ -3328,7 +3303,7 @@
  ; they cannot all be, in a (turn ..), or its turn's degrees on further, or out of it where
  ; they come round to nothing
  (edit-spin ed dl cl) (: t (ed 'text) sp (world-span t (ed 'sel)) _ (pin ed 'drag ())
-   r (atom? sp ? 'no (rw-at t (ed 'sel) (rw-turn dl cl)))
+   r (atom? sp ? 'no (rw-at (rw-shapes (ed 'st 'lvl)) t (ed 'sel) (rw-turn dl cl)))
    (? (atom? sp || mag dl < 1e-9) ed
       (r != 'no) (edit-put (pin ed 'sel (r 1)) (rw-lay t (r 0)) ("turned by " + edit-num dl))
       (: a (sp 0) b (sp 1) tn (edit-turned t sp) v ((two? tn ? (tn 0) 0.0) + dl) dg (v - 360.0 * floor ((v + 180.0) / 360.0))
@@ -3559,7 +3534,7 @@
  ; ..the scene's own keys: f flies through walls or walks again, c sinks while flying, space rises
  edit-binds {102 'fly 99 'sink}
  (edit-fly ed) (: st (ed 'st) f (1 - peep st 'fly 0)
-   (pins st 'fly f 'mu 0 'fv 0.0 'gv 0.0 'hoist (),
+   (pins st 'fly f 'mu 0 'fv 0.0 'hoist (),
     (ed 'vi) 'vmsg (ed 'vs) (f @ 1 "flying: through walls, space up, c down, f to walk" "walking"), ed))
  ; ..the editor on a window, over vi's state vs; its scene's pictures from dir
  (edit-new win vs dir) (: vi (cite 'vi) fc (vi 'vi-face vs {}) wh (window-size win)
