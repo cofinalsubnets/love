@@ -46,6 +46,3 @@ layout ldouble.sizeof 8 16
 layout ldouble.align 8 16
 layout ea.sizeof 8 16
 layout ea.align 8 16
-layout pkm5.sizeof 8 5
-layout pkm5.align 4 1
-layout pkm5.b 4 1
