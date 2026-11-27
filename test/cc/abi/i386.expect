@@ -11,15 +11,9 @@ pass al16m
 wrong ldouble
 wrong ea
 vawrong ldouble
-wrong pkm5
 vapass al16
 vapass al16m
 varight empty
 vawrong ea
-vawrong pkm5
-layout cdouble.align 8 4
 layout ea.sizeof 8 12
 layout ldouble.sizeof 8 12
-layout pkm5.align 4 1
-layout pkm5.b 4 1
-layout pkm5.sizeof 8 5
