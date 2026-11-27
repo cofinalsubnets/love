@@ -563,6 +563,25 @@
     (: pc '(: (keep? rules nom) (? (elem nom rules) 0 1) (pick s n) (? (elem n s) cap cup) zz '(a b)
               [(map (keep? zz) '(a q)) (pick zz 'a '(1 2))])
        (= (base-ev (autospec pc)) '((0 1) 1)))
+    ; autospec's binders, each held to base-ev: a computed head, a binder at the call site of a name the unfold reads, a static
+    ; name rebound there, a `:` in the body rebinding a param
+    (tv '(: (vis st) st (at ws pc) (({16 5} pc) 2) m4 'x (k u) (at m4 16) (k 0)) 32)
+    (tv '(: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0)) 19)
+    (tv '(: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)) 0)
+    (tv '(: (vis st) st (at ws pc) (: pc (+ u0 1) (+ pc 1)) u0 5 m4 'x (k u) (at m4 16) (k 0)) 7)
+    ; ... and autospec alone, unlowered, where no renaming of ev's runs first, held to base-ev's answer or scare: a lambda, a
+    ; define and a `:` rebinding a param, a def's param named as a static, a value reading its own or a later name
+    (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
+     (all (s \ o s = o (autospec s))
+         '((: (vis st) st (at ws pc) (map (\ pc (+ pc 1)) (list pc 1)) m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) (: (q pc) (+ pc 1) (q 5)) m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) (: pc (+ u0 1) (+ pc 1)) u0 5 m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at m4 pc) (? (= m4 'x) pc (k2 m4)) (k2 w) (? (= w 'y) 1 2) m4 'y (k u) (at u 16) (k 'z))
+           (: (vis st) st (at ws pc) (: a (+ pc 1) pc 7 (+ a pc)) m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) (: a (+ pc b) b 7 (+ a b)) b 3 m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
+           (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
     ; the descent guard: a static-list recursion on a counter shrinks its static weight each level, so it terminates
     (: sd '(: (f s n) (? (< n 1) s (f (cup s) (- n 1))) zz '(aa bb cc dd) (f zz 1))
        (tv sd '(bb cc dd)))
