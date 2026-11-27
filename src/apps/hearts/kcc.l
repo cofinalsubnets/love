@@ -38,7 +38,8 @@
           (quit 1)))
    ; the target as mooncc's -t, a line naming none being a64
    arch (? (atom? tgt) "a64" (<tgt = "--target=aarch64-linux-gnu") "a64" (<tgt = "--target=x86_64-linux-gnu") "x64"
-              (<tgt = "--target=arm-linux-gnueabi") "arm" ())
+              (<tgt = "--target=arm-linux-gnueabi") "thumb2" ())
+   tsel (arch = "thumb2" ? ["-t" arch "-os" "linux"] ["-t" arch])   ; the hosted profile is thumb2 with its kernel named
    (moon? _) ((elem "-c" av || elem "-S" av) && two? srcs && string? tg && string? arch)
    ; mooncc names no compiler family, and the kernel refuses one it does not know: it is lent the
    ; clang's the .config was made for ($HEARTS_CLANG_VERSION, hk-cc's; else the pinned 22.1.8). it
@@ -85,8 +86,8 @@
        _ (string? f ? (run ["sh" "-c" "cat > \"$1\"" "kcc" f]) 0)
        (strip l) (? (atom? l) () (elem <l ["-S" "-"] && string? f || <l = "-S") (strip >l)
                     (<l = "-x" && string? f && two? >l) (strip >>l) (<l . strip >l))
-       rc (? (elem "-E" av) (run ([love "mooncc" "-t" arch] + ident + spell av () + (string? tg ? ["-o" tg] ())))
-             (run ([love "mooncc" "-t" arch "-c"] + ident + spell (strip av) () + ["-o" lay] + (string? f ? [f] ()))))
+       rc (? (elem "-E" av) (run (([love "mooncc"] + tsel) + ident + spell av () + (string? tg ? ["-o" tg] ())))
+             (run (([love "mooncc"] + tsel + ["-c"]) + ident + spell (strip av) () + ["-o" lay] + (string? f ? [f] ()))))
        _ (string? f ? (hark ["rm" "-f" f]) 0)
        (quit (rc = 0 ? 0 1)))
    (? (elem "--version" av) (: _ (say out ("mooncc, as clang version " + join "." cv + "\n")) _ (flush out) (quit 0))
@@ -94,12 +95,12 @@
       (probe && string? arch && (elem "-c" av || elem "-S" av || elem "-E" av)) (probed 0)
       probe (quit 1)                                  ; a link asked of the compiler: kcc links nothing
       (cpp? 0)
-       (: r (hark (["sh" "-c" "\"$@\" 2>&1" "kcc" love "timeout" "900" love "mooncc" "-t" arch] + filter (a \ !(drop? a)) av))
+       (: r (hark (["sh" "-c" "\"$@\" 2>&1" "kcc" love "timeout" "900" love "mooncc"] + tsel + filter (a \ !(drop? a)) av))
           (? (two? r && <r = 0) (quit 0)
              (clang 1 ("-E rc " + show (two? r ? <r -1) + " " + first (two? r ? >r "")))))
       !(moon? 0) (clang (lays? 0) (why 0))
       (: sp (abs <srcs)
-         r (hark (["sh" "-c" "\"$@\" 2>&1" "kcc" love "timeout" "900" love "mooncc" "-t" arch (elem "-S" av ? "-S" "-c")]
+         r (hark (["sh" "-c" "\"$@\" 2>&1" "kcc" love "timeout" "900" love "mooncc"] + tsel + [(elem "-S" av ? "-S" "-c")]
                   + ident + spell av () + ["-o" tg sp]))
          (? (two? r && <r = 0) (quit 0)
             (clang 1 (? (two? r && <r = 124) "timeout 900s"
