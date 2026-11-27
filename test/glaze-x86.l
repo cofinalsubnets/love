@@ -7,7 +7,7 @@
 (: assemble (cite 'holo 'assemble)
    bcat (ps \ foldl (a \ b \ a + b) () ps)
    G (cite 'glaze)
-   anat-defs (G 'anat-defs)  autogroup (G 'autogroup)  autonat (G 'autonat)  autospec (G 'autospec)
+   anat-defs (G 'anat-defs)  autogroup (G 'autogroup)  autonat (G 'autonat)  autospec (G 'autospec)  dehof (G 'dehof)
    base-ev (G 'base-ev)  castbuild (G 'castbuild)  cggir (G 'cggir)  cggvir (G 'cggvir)
    consir (G 'consir)  coreir (G 'coreir)  delet (G 'delet)  deoptir (G 'deoptir)
    emit (G 'emit)  fbits (G 'fbits)  fr (G 'fr)  grok (G 'grok)
@@ -582,6 +582,12 @@
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
            (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
+    ; dehof leaves a hof const bound when an inner binder takes its name: a named loop, a lambda param, a fn in a row
+    (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
+     (all (s \ o s = o (dehof s) && o s = o (ev s))
+         '((: (b a) a c 3 (go y) (y) (+ (* c (- 0 c)) (: (go i a) (? (< i 3) (go (+ i 1) (+ a 5)) a) (go 0 0))))
+           (: (go y) (y 1) (+ (go (\ v (* v 2))) ((\ go (go 5)) 4)))
+           (: (go y) (y 1) h (: (go i) (+ i 1) (go 4)) (+ (go (\ v (* v 2))) h)))))
     ; the descent guard: a static-list recursion on a counter shrinks its static weight each level, so it terminates
     (: sd '(: (f s n) (? (< n 1) s (f (cup s) (- n 1))) zz '(aa bb cc dd) (f zz 1))
        (tv sd '(bb cc dd)))

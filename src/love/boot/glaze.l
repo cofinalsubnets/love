@@ -2289,7 +2289,8 @@
           lamc? (pr \ (: nd (dehead pr) (ho-lamb? >nd && !(dcount <nd >nd) && ho? <nd)))   ; a non-recursive higher-order const
           lamcs0 (map dehead (filter lamc? pairs))
           ; a lamc named in another lamc's body stays bound: the fold substitutes each value as written, so inlining both would leave the dropped binding dangling
-          lamcs (filter (q \ !(ho-any (r \ <r != <q && occurs? <q >r) lamcs0)) lamcs0)
+          ; subst-sym knows no scope, so a lamc whose name an inner binder takes stays bound too
+          lamcs (filter (q \ !(ho-any (r \ <r != <q && occurs? <q >r) lamcs0) && !(any (rebinds? [<q]) (body . map cup pairs))) lamcs0)
           (atom? lamcs ? form                                                                  ; leave the form for the other lanes (dsimp mangles string/cask/loop forms)
              (: sub (\ ps e (dsimp (foldl (\ b pr (elem <pr ps ? b (subst-sym <pr >pr b))) e lamcs)))   ; inline each lamc the pair does not shadow, then beta-collapse
                 hasbody (1 = #>form % 2)
