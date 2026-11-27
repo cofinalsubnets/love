@@ -86,8 +86,102 @@ for t in x64 a64 i386; do
   if [ -n "$dd" ]; then
     n=`"$dd" --debug-frame "$d/e.$t.o" | grep -c ' FDE '`
     [ "$n" = 2 ] || { echo "FAIL $name: $t -Os has $n of 2 fdes"; exit 1; }
+    # compiled C saves what it writes: no row of its own says a register is lost
+    "$dd" --debug-frame "$d/e.$t.o" | grep -q '=undefined' && { echo "FAIL $name: $t -Os loses a register: `"$dd" --debug-frame "$d/e.$t.o" | grep -m1 '=undefined'`"; exit 1; }
   fi
 done
+# x64's rec saves rbx past its first branch, and its fde says so
+for fl in -O2 -Os; do
+  mc -t x64 -os linux $fl -g -c "$d/e.c" -o "$d/w.x64.o"
+  if [ -n "$dd" ]; then
+    n=`"$dd" --debug-frame "$d/w.x64.o" | awk '/ FDE /{f++} f==1 && /DW_CFA_offset: RBX/{n++} END{print n+0}'`
+    [ "$n" -gt 0 ] || { echo "FAIL $name: x64 $fl rec's fde has no save of rbx"; exit 1; }
+  fi
+done
+# the walk past the first branch, by asm on each isa that has it: a save, a written register
+# stored, one written on one path, a restore and a second save, a save on one path meeting
+# none (undefined at mk5), a byte over the save (undefined at mk6), a restore then a write (the slot
+# still at mk7). R the register's name
+hx() { awk -v s="$1" 'BEGIN { s = tolower(s); v = 0; for (i = 1; i <= length(s); i++) v = v * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; print v }'; }
+rows() { "$dd" --debug-frame "$1" | awk '
+  function h(s,  i, v) { v = 0; s = tolower(s); for (i = 1; i <= length(s); i++) v = v * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; return v }
+  / FDE / { split($0, a, "pc="); split(a[2], b, "\\.\\.\\."); lo = h(b[1]) }
+  /^  0x[0-9a-f]+: CFA=/ { x = $1; sub(/^0x/, "", x); sub(/:$/, "", x); $1 = ""; print lo, h(x), $0 }'; }
+sym() { hx `llvm-nm "$1" | awk -v n="$2" '$3 == n { print $1 }'`; }
+fn() { awk -v lo=`sym "$1" $2` '$1 == lo' "$1.rows"; }
+at() { awk -v p=`sym "$1" $2` '$2 <= p { r = $0 } END { print r }' "$1.rows"; }
+walk() {
+  t=$1 R=$2 o=$d/walk.$1.o
+  case $t in
+  x64) A='sub $16, %rsp' S='mov %r13, 8(%rsp)' S2='mov %r13, (%rsp)' W='mov %rdi, %r13'
+       L='mov 8(%rsp), %r13' L2='mov (%rsp), %r13' F='add $16, %rsp' N='movb $0, 8(%rsp)' ;;
+  i386) A='sub $16, %esp' S='mov %edi, 8(%esp)' S2='mov %edi, (%esp)' W='mov %eax, %edi'
+       L='mov 8(%esp), %edi' L2='mov (%esp), %edi' F='add $16, %esp' N='movb $0, 8(%esp)' ;;
+  a64) A='sub sp, sp, #16' S='str x28, [sp, #8]' S2='str x28, [sp]' W='mov x28, x0'
+       L='ldr x28, [sp, #8]' L2='ldr x28, [sp]' F='add sp, sp, #16' N='strb wzr, [sp, #8]' ;;
+  rv64) A='addi sp, sp, -16' S='sd s11, 8(sp)' S2='sd s11, 0(sp)' W='mv s11, a0'
+       L='ld s11, 8(sp)' L2='ld s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
+  rv32) A='addi sp, sp, -16' S='sw s11, 8(sp)' S2='sw s11, 0(sp)' W='mv s11, a0'
+       L='lw s11, 8(sp)' L2='lw s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
+  thumb2) A='sub sp, sp, #16' S='str r10, [sp, #8]' S2='str r10, [sp]' W='mov r10, r0'
+       L='ldr r10, [sp, #8]' L2='ldr r10, [sp]' F='add sp, sp, #16' N='mov r12, sp\n\t.short 0xF88C\n\t.short 0x0008' ;;
+  thumb1) A='sub sp, #16' S='str r6, [sp, #8]' S2='str r6, [sp]' W='mov r6, r0'
+       L='ldr r6, [sp, #8]' L2='ldr r6, [sp]' F='add sp, #16' N='mov r1, sp\n\t.short 0x7208' ;;
+  esac
+  cat > "$d/walk.$t.c" <<C
+long g(long);
+#define A(s) __asm__ volatile (s)
+long f1(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L\n\t$F"); return g(n) + 1; }
+long f2(long n) { if (n < 2) return n; A("$W"); A("$A\n\t$S"); A("$L\n\t$F"); return g(n) + 1; }
+long f3(long n) { if (n < 2) return n; if (n & 1) A("$W"); A("$A\n\t$S"); A("$L\n\t$F"); return g(n) + 1; }
+long f4(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L"); A("$S2"); A("$W"); A("$L2\n\t$F"); return g(n) + 1; }
+long f5(long n) { if (n < 2) return n; A("$A"); if (n & 1) A("$S\n\t$W"); A(".globl mk5\\nmk5:"); A("$F"); return g(n) + 1; }
+long f6(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$N"); A(".globl mk6\\nmk6:"); A("$L\n\t$F"); return g(n) + 1; }
+long f7(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L"); A("$W"); A(".globl mk7\\nmk7:"); A("$L\n\t$F"); return g(n) + 1; }
+C
+  mc -t $t -os linux -g -c "$d/walk.$t.c" -o "$o"
+  [ -n "$dd" ] || return 0
+  rows "$o" > "$o.rows"
+  fn "$o" f1 | grep -q " $R=\[CFA" || fail "$t: no save of $R past the branch"
+  fn "$o" f2 | grep -q " $R=\[CFA" && fail "$t: a written $R stored is taken for its save"
+  fn "$o" f3 | grep -q " $R=\[CFA" && fail "$t: $R written on one path, stored past the merge, is taken for its save"
+  n=`fn "$o" f4 | grep -o " $R=\[CFA[-+0-9]*\]" | sort -u | wc -l`
+  [ $n -ge 2 ] || fail "$t: $n of $R's 2 saves, past a restore"
+  at "$o" mk5 | grep -q " $R=undefined" || fail "$t: a path that saved $R meets one that never did: `at "$o" mk5`"
+  at "$o" mk6 | grep -q " $R=undefined" || fail "$t: a store over $R's save: `at "$o" mk6`"
+  at "$o" mk7 | grep -q " $R=\[CFA" || fail "$t: $R restored, then written, loses its slot: `at "$o" mk7`"
+}
+if command -v llvm-nm > /dev/null 2>&1; then
+  for tr in "x64 R13" "i386 EDI" "a64 W28" "rv64 X27" "rv32 X27" "thumb2 R10" "thumb1 R6"; do walk $tr; done
+  # a pushf moves the cfa
+  cat > "$d/pf.c" <<'EOF'
+long f7(long n) { if (n < 2) return n; __asm__ volatile ("push %r13\n\tmov %rdi, %r13\n\t.globl pf7\npf7:\n\tpop %r13"); return n + 1; }
+long f8(long n) { if (n < 2) return n; __asm__ volatile ("pushf\n\tpush %r13\n\tmov %rdi, %r13\n\t.globl pf8\npf8:\n\tpop %r13\n\tpopf"); return n + 1; }
+EOF
+  mc -t x64 -os linux -g -c "$d/pf.c" -o "$d/pf.o"
+  if [ -n "$dd" ]; then
+    rows "$d/pf.o" > "$d/pf.o.rows"
+    a=`at "$d/pf.o" pf7 | sed -n 's/.*R13=\[CFA-\([0-9]*\)\].*/\1/p'`
+    b=`at "$d/pf.o" pf8 | sed -n 's/.*R13=\[CFA-\([0-9]*\)\].*/\1/p'`
+    [ -n "$a" ] && [ -n "$b" ] && [ "$b" -eq `expr $a + 8` ] || fail "x64: r13 at cfa-$a, and past a pushf at cfa-$b"
+  fi
+  # i386: an x87 store lays its own width, an fxsave its 512 bytes, and compiled C loses nothing
+  cat > "$d/x87.c" <<'EOF'
+long g(long);
+long h1(long n) { if (n < 2) return n; __asm__ volatile ("sub $16, %%esp\n\tmov %%edi, 8(%%esp)\n\tmov %%eax, %%edi\n\tlea -8(%%esp), %%esp\n\tfstpl (%%esp)\n\t.globl x1\nx1:\n\tlea 8(%%esp), %%esp\n\tmov 8(%%esp), %%edi\n\tadd $16, %%esp" ::: "memory"); return g(n) + 1; }
+long h2(long n) { if (n < 2) return n; __asm__ volatile ("sub $608, %%esp\n\tmov %%edi, 100(%%esp)\n\tmov %%eax, %%edi\n\tfxsave (%%esp)\n\t.globl x2\nx2:\n\tmov 100(%%esp), %%edi\n\tadd $608, %%esp" ::: "memory"); return g(n) + 1; }
+EOF
+  mc -t i386 -os linux -g -c "$d/x87.c" -o "$d/x87.o"
+  mc -t i386 -os linux -Os -g -c "$d/e.c" -o "$d/e.i386.o"
+  if [ -n "$dd" ]; then
+    rows "$d/x87.o" > "$d/x87.o.rows"
+    at "$d/x87.o" x1 | grep -q " EDI=\[CFA" || fail "i386: an fstpl below edi's save ends it: `at "$d/x87.o" x1`"
+    at "$d/x87.o" x2 | grep -q " EDI=undefined" || fail "i386: an fxsave over edi's save leaves it: `at "$d/x87.o" x2`"
+    "$dd" --debug-frame "$d/e.i386.o" | grep -q '=undefined' && fail "i386 -Os loses a register: `"$dd" --debug-frame "$d/e.i386.o" | grep -m1 '=undefined'`"
+  fi
+else gate_partly "$name: no llvm-nm, the walk's cases skipped"; fi
+# mips has no inline asm: its cases over words
+cat test/00-init.l test/law/ehwalk.l | sh test/gate/run.sh ehwalk "$ho/love" "test/law/ehwalk:" > "$d/ehwalk.out" || { cat "$d/ehwalk.out"; fail "mips's walk"; }
 
 # types and globals: a struct that points at itself and a pair that point at each other, each
 # compile held to 1 GB and a minute, so a walk that never ends fails here and takes no more
