@@ -419,7 +419,9 @@
  ; metres as what is behind it comes within glow-lead of it
  glow-lead 0.1 glow-soft 0.25
  ; a frame, a flat w*h colour tray: sc [verts tris] or [verts tris sun], sun () or [view
- ; depths bias]; fog [r g b near far] 0 to 255; gain sky-tone's, 0 none; bare a colour,
+ ; depths bias], then soft how many texels round a place its depths are asked, then shade a
+ ; spot and balls as facets's opts past 18; fog [r g b near far] 0 to 255; gain sky-tone's, 0
+ ; none; bare a colour,
  ; (\ v S ..) for bare pixels S, or [base over]: (base v) drawn under, (over v f B) finishes; a
  ; bare pixel below -1 keeps a glow, -1 less its colour, put on what fills it, and one at or
  ; below -2^25 a glass's tint and sheen, -2^25 less tint + 2^24 sheen / 4, what fills it seen
@@ -432,8 +434,9 @@
  (mesh-frame v sc texs fog flags gain bare) (: B0 (two? bare ? (<bare v) -1) B (v 'under @ () B0 u [B0 (u 0) (u 1)])
    sun (#sc < 3 ? () (sc 2)) bias (two? sun ? (sun 2) 0.0)
    er (v 'r) eu (v 'u)
-   o (gem-tray [18] [(1.0 * fog 0) (1.0 * fog 1) (1.0 * fog 2) (1.0 * fog 3) (1.0 * fog 4) (1.0 * (flags | 64)) (1.0 * gain) bias
-                     (er 0) (er 1) (er 2) (eu 0) (eu 1) (eu 2) (v 'near) (v 'far) glow-lead glow-soft])
+   xs (two? sun && #sun > 4 ? (map (* 1.0) (sun 4)) [])
+   o (gem-tray [(19 + #xs)] ([(1.0 * fog 0) (1.0 * fog 1) (1.0 * fog 2) (1.0 * fog 3) (1.0 * fog 4) (1.0 * (flags | 64)) (1.0 * gain) bias
+                     (er 0) (er 1) (er 2) (eu 0) (eu 1) (eu 2) (v 'near) (v 'far) glow-lead (peep v 'soft glow-soft) (two? sun && #sun > 3 ? (sun 3) 0.0)] + xs))
    os (#sc < 3 ? o [o (two? sun ? (sun 0) ()) (two? sun ? (sun 1) ())])
    gp (peep v 'gpu ()) sk (tablet? gp && two? bare && #bare = 3 ? (bare 2 0 v) ())
    c [v B0 bare (two? sk)] q (tablet? gp ? (gpu-facets gp (v 'w) (v 'h) B (v 'cam) (sc 0) (sc 1) texs os (peep v 'keys ()) sk c) ())

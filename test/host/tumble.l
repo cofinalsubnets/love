@@ -154,5 +154,17 @@
  (test (mag (bC 0 'v 0 - 1.0) < 0.02) (bC 0 'p 0 > 0.3) (0.25 < wC 0 'v 0) (wC 0 'v 0 < 0.5) (wC 0 'p 0 > 0.1)
        (gap bL bC < 1e-9) (gap wL wC < 1e-9)))
 
+; --- a push at a ball's top, along the ground: force f through its middle and torque r up x f.
+; on the flat it rolls on at 10/7 f/m, and up a slope while sin of it is under 2 f/(m g),
+; back down one steeper; and C answers as love does ---
+(: m 1.0 r 0.3 F (0.25 * 9.81)
+   (pushed e th) (: n [(0.0 - sin th) (cos th) 0.0] u [(cos th) (sin th) 0.0]
+     b (pins (tb-sphere (c* r n) r m) 'roll 0.0 'mu 1.0 'f (c* F u) 'tq (c* (r * F) (cross n u)))
+     W (pins (tb-world [b] [(tb-floor n 0.0)]) 'engine e) (tb-step W 1.0, dot (b 'v) u))
+   flat (pushed 'c 0.0) up (pushed 'c (pi / 9.0)) steep (pushed 'c (2.0 * pi / 9.0))
+   gap (mag (pushed 'love (pi / 9.0) - up))
+ (test (mag (flat - 10.0 / 7.0 * F) < 0.02) (mag (up - (10.0 * F - 5.0 * 9.81 * sin (pi / 9.0)) / 7.0) < 0.02)
+       (up > 0.0) (steep < 0.0) (gap < 1e-9)))
+
 (test_fin ())
 (puts "tumble: ok\n")

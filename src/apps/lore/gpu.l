@@ -28,7 +28,7 @@
 ;                                of gr it sees there, nearest first, but where its light is out
 ;                                or its mark down
 ;   (gpu-vis g ms ks)            kept: mark m down where ms m is 0, and ks the lights' strengths
-;   (gpu-sun g sv sd bias)       the sun's view kept: its matrix sv and depths sd, facets's
+;   (gpu-sun g sv sd bias soft)  the sun's view kept: its matrix sv and depths sd, facets's
 ;   (gpu-drop g id)
 ;   (gpu-place g ps)             each [id [x y z u v]] of ps: buf id drawn moved by x y z and its
 ;                                texels by u v, 0 unless given, until laid again
@@ -191,8 +191,8 @@
  (gpu-vis g ms ks) (: m (tray? ms ? (1.0 * ms) (gem-tray [#ms] (map (x \ 1.0 * x) ms))) k (gem-tray [#ks] (map (x \ 1.0 * x) ks))
    c (cask (4 * (#m + #k))) _ ((cite 'guts 'pinf) c 0 4 m) _ ((cite 'guts 'pinf) c (4 * #m) 4 k)
    (put! g c @ o (post g "vis \(show #m) \(show #k) \(show o)")))
- (gpu-sun g sv sd bias) (: c (cask (4 * #sd)) _ ((cite 'guts 'pinf) c 0 4 sd)
-    (put! g c @ o (post g ("sun \(show (shape sd 1)) \(show (shape sd 0)) \(show o) " + unwords (map num (bias . map (i \ sv i) ^16))))))
+ (gpu-sun g sv sd bias soft) (: c (cask (4 * #sd)) _ ((cite 'guts 'pinf) c 0 4 sd)
+    (put! g c @ o (post g ("sun \(show (shape sd 1)) \(show (shape sd 0)) \(show o) " + unwords (map num (bias . map (i \ sv i) ^16 + [soft]))))))
  (gpu-drop g id) (post g "drop \(show id)")
  (gpu-place g ps) (tell g "place" (catmap (p \ (p 0 . p 1 + map (_ \ 0.0) ^(5 - #(p 1)))) ps))
  ; ..spots [S C] for the next frame w by h, laid in its sky
@@ -257,8 +257,8 @@
    (pins s 'bufs (foldl (\ t k (pin t k (b k))) {} ks) 'used (foldl (\ t k (pin t k (u k))) {} ks) 'wt {}
          'lamped (kept (s 'lamped)) 'placed (kept (s 'placed))))
  ; ..the sun's view, laid again only when it moves
- (sun! s sv sd b) (? (s 'sv == sv && s 'sd == sd && s 'sb = b) ()
-   (gpu-sun (s 'g) sv sd b @ r (string? r ? r (pins s 'sv sv 'sd sd 'sb b, ()))))
+ (sun! s sv sd b k) (? (s 'sv == sv && s 'sd == sd && s 'sb = b && s 'sk = k) ()
+   (gpu-sun (s 'g) sv sd b k @ r (string? r ? r (pins s 'sv sv 'sd sd 'sb b 'sk k, ()))))
  ; ..the sky, laid again only as its mesh is new, drawn from the eye each frame, and the spots
  ; in it a frame w by h asks
  ; ..or, sk 5 [nums map air], asked a pixel at a time: the map and the air's table sent as they are new, the numbers each frame
@@ -301,6 +301,8 @@
    (atom? ps ? () (gpu-place (s 'g) (map (p \ [(p 0) (p 1)]) ps) @ () (each ps (p \ pin (s 'placed) (p 0) (p 1)), ()) e e)))
  ; ..the eye the glows face and the depths they fade by, facets's opts past 8, each frame
  (glow! s o) (? (#o < 18) () (tell (s 'g) "glow" (map (i \ o (8 + i)) ^10)))
+ ; ..the spot and the balls under the sun, facets's opts past 18, each frame it has a sun
+ (shade! s o) (tell (s 'g) "shade" (map (i \ peep o (19 + i) 0.0) ^30))
  ; ..the textures, each laid again only when it is not the one laid
  (texs! s texs) (? (alike (s 'texs) texs) ()
    (: o (s 'texs) all (!(two? o) || #o != #texs)
@@ -317,7 +319,7 @@
         ; ..the frame sent before taken first, before anything is laid where it lies
         (: pr (s 'pend @ () () p (p 0 = w && p 1 = h ? (take s p) (drain s)))
            _ (pin s 'fr (s 'fr + 1)) V (tray? vs ? [vs] vs) T (tray? ts ? [ts] ts)
-           tx (texs! s texs @ () (sun ? (sun! s sv sd (o 7)) ()) r r)
+           tx (texs! s texs @ () (sun ? (sun! s sv sd (o 7) (#o > 18 ? (o 18) 0.0) @ () (shade! s o) r r) ()) r r)
            bs (string? tx ? () (map (i \ batch s i (V i) (T i) (two? ks ? (ks i) ()) st) ^#V))
            (? (string? pr || string? tx || any string? bs) (gone s <(filter string? ([pr tx] + bs)))
               (: _ (s 'fr % 60 = 0 ? (sweep s) 0)

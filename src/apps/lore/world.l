@@ -1114,10 +1114,19 @@
    ; ..the ambient by a face's facing, so planes part: all of it on a floor, three quarters on
    ; a wall across z, less across x, half on a ceiling
    (facing pk) (: c (pk 'cols) (0.75 + 0.25 * c 6 - 0.1 * c 5 * c 5))
+   ; ..a moonlight's on what faces it, out of the dark rooms
+   ml (peep lv 'moonlight ())
+   (moonlit pk) (: c (pk 'cols) z (c 0 * 0.0) (? (tablet? ml) (: d (ml 'd) k ((1.0 - dark pk) * amax0 (c 5 * d 0 + c 6 * d 1 + c 7 * d 2)) (map (j \ k * ml 'c j) ^3)) [z z z]))
+   (amax0 t) (t * (t > 0.0))
    ; ..and 'sun the sun's own of its base, () none
-   (lit pk) (: b (lamp-lights (pk 'cols) (c+ amb (tablet? sk && two? ob ? (daylit pk) (c+ (c* ((1.0 - dark pk) * facing pk) la) (c* 0.0 (pk 'cols 0 @ z [z z z]))))) (map LR still))
-             {'base b 'chs (map (ch pk) dyn) 'sun (peep pk 'sun ())})
+   (lit pk) (: b (lamp-lights (pk 'cols) (c+ (c+ amb (moonlit pk)) (tablet? sk && two? ob ? (daylit pk) (c+ (c* ((1.0 - dark pk) * facing pk) la) (c* 0.0 (pk 'cols 0 @ z [z z z]))))) (map LR still))
+             {'base b 'chs (map (ch pk) dyn) 'sun (peep pk 'sun ()) 'moon (moonlit pk)})
    {'lit lit 'la la 'ob ob 'DB DB 'up up 'dyn dyn 'still still})
+ ; a beam's pool's glass: what lies under it dimmed by as much as pool-dim toward the middle, along a
+ ;   ramp of pool-n texels, and the beam's own light added, so the moon's light, and its shadows,
+ ;   fade where the beam outshines it
+ pool-n 64 pool-dim 0.8 pool-glow 0.24
+ (pool-ramp _) (mesh-pic pool-n 4 (\ i _ (: t (1.0 - pool-dim * i / (pool-n - 1.0)) [t t t])))
  (scene lv dir was tk) (: ps (lv 'posters) (tick w p) (tk @ () () f (f w p))
    ; ..what the scenes before made, kept where it would be made the same, by a key saying
    ; all it was made of; and a number for each key, never another's. kept on from scene to
@@ -1287,14 +1296,14 @@
                           {'pk pk 'lit (kept ['lit (idof (c 0)) (litk lo hi)] (_ \ lit pk)) 'lo lo 'hi hi 'mid (map (k \ 0.5 * (lo k + hi k)) ^3)
                            'deep (hi 1 > pocket-cut lv && (dp 'deep?) lo hi) 'rad (0.5 * sqrt (net (map (k \ sq (hi k - lo k)) ^3)))})) cks)
     'doors drs 'doors-lit (map (i \ lit-of ['door (vals (lv 'doors i)) tt] (drs i)) ^#drs) 'doors-swung (map swung-lit ^#drs) 'cars cars 'lifts lifts 'gates gates 'fences fences 'vines vines 'lights ls 'dyn dyn 'brushes bs 'sky sk 'open ob
-    'ball (two? (lv 'balls) ? (ball-mesh ()) ()) 'wisp (two? (lv 'wisps) ? (wisp-mesh ()) ()) 'lit lit
+    'ball (two? (lv 'balls) ? (ball-mesh ()) ()) 'roller-c (lv 'roller @ () () o (o 'c)) 'roller (lv 'roller @ () () o (roller-mesh (o 'r) (o 'c @ c (: y (0.2126 * c 0 + 0.7152 * c 1 + 0.0722 * c 2) [y y y])))) 'wisp (two? (lv 'wisps) ? (wisp-mesh ()) ()) 'lit lit
     'plushes (map (u \ (: f (file-of dir u) (kept ['plush (u 'toy) f (stamp f)] (_ \ plush-of (u 'toy) f)))) (lv 'plushes))
     'spins (map (s \ spin-mesh s tt) (lv 'spins))
     'heralds (map (h \ (: i (tix tt (h 'tex)) [i (tt i 1) (tt i 2)])) (lv 'heralds))
     'orbs (map (o \ (: k ['orb (o 'at) (o 'r) (o 'tex) (o 'turns) (o 'coarse) (peep o 'in 0) tt] pk (kept k (_ \ mesh-pack (orb-mesh o tt)))
                        {'pk pk 'lit (lit-of k pk) 'round (2.0 * tt (tix tt (o 'tex)) 1)}))
                (lv 'orbs))
-    'texs (map (t \ kept ['tex (t 'w) (t 'h) (t 'layers)] (_ \ swatch (t 'w) (t 'h) (t 'layers))) txs + ptex) 'feeds (feeds-of lv tt)
+    'texs (map (t \ kept ['tex (t 'w) (t 'h) (t 'layers)] (_ \ swatch (t 'w) (t 'h) (t 'layers))) txs + ptex + (lv 'beam = () ? () [(pool-ramp ())])) 'feeds (feeds-of lv tt)
     'memo memo 'surf sf 'deep-g (dp 'g) 'ports (dp 'ports)})))
  ; --- the scenes kept: a level's first scene, stowed and zstd-packed, rides
  ;     <nest>/cache/lore/<sha256>.scene, keyed by the binary's bytes, the level as read and the
@@ -1401,8 +1410,8 @@
                 'bend (\ x y z [0.0 0.0]) 'chart (\ p p)}
  ; ..a packed mesh laid on it, and a frame's [verts tris], 8 a vertex
  (bent sf pk) (: c (pk 'cols) {'n (pk 'n) 'tris (pk 'tris) 'cols (sf 'at (c 0) (c 1) (c 2) + drop 3 c)})
- (bent-tris sf b) (: v (b 0) i (iota (#v // 8) * 8) (g k) (v (i + k)) p (sf 'at (g 0) (g 1) (g 2))
-   [(foldl (\ u k (pin u (i + k) (p k))) (v + 0.0) ^3) (b 1)])
+ (bent-tris sf b) (: w (wide? b ? 11 8) v (b 0) i (iota (#v // w) * w) (g k) (v (i + k)) p (sf 'at (g 0) (g 1) (g 2))
+   ([(foldl (\ u k (pin u (i + k) (p k))) (v + 0.0) ^3) (b 1)] + drop 2 b))
  ; ..the scene's still meshes laid on it once, each chunk's ball where it is laid, and the
  ; lights' fittings
  (balled q) (: c (q 'pk 'cols) lo (map (amin * c) ^3) hi (map (amax * c) ^3)
@@ -1469,6 +1478,151 @@
    an (m 'a + m 'w * mt) X (m 'x + m 'rad * cos an) Z (m 'z + m 'rad * sin an) Y (m 'y0 + m 'H * f)
    b (0.9 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
    [(lace [(g X + m 'ox) (g Y + m 'oy) (g Z + m 'oz) 0.0 0.0 (0.45 * B) (0.75 * B) B]) (m 'tris)])
+ ; --- a mist's banks: each a glow facing the eye, an oval twice as wide as tall, thickest in
+ ;     its middle and gone at its rim; laid where it has drifted to round the surface, the
+ ;     copy nearest the eye, on the land under it, and thinning as the eye comes into it ---
+ bank-k 12
+ (bank-tris n) (: k bank-k m (1 + 2 * k)
+   (one i) (: o (i * m) (r j) (1 + j % k) (s j) (1 + k + j % k)
+     (catmap (j \ [[o (o + r j) (o + r (j + 1)) -2] [(o + r j) (o + s j) (o + s (j + 1)) -2] [(o + r j) (o + s (j + 1)) (o + r (j + 1)) -2]]) ^k))
+   (star-tray [(4 * 3 * k * n)] (cats (catmap one ^n))))
+ (banks-at st) (: b (peep (st 'lvl) 'banks ()) sf (st 'sc 'surf)
+   (? (!(tablet? b) || !(tablet? sf)) ()
+      (: n (b 'n) r (b 'r) w (b 'wind) t (st 'mt) lx (sf 'lx) lz (sf 'lz) k bank-k
+         e [(st 'px) (st 'py) (st 'pz)] ls (filter (q \ q 'land != ()) (st 'sc 'brushes))
+         (near v c l) (v + l * floor ((c - v) / l + 0.5))
+         (ground x z) (foldl (\ a q (a = () ? (land-y q x z) a)) () ls @ () 0.0 y y)
+         rows (map (i \ (: X (near (hash01 (i + 7) * lx + w 0 * t) (e 0) lx) Z (near (hash01 (i + 31) * lz + w 1 * t) (e 2) lz)
+                           s (0.6 + 0.8 * hash01 (i + 57)) R (r * s) Y (ground X Z + 0.15 * R)
+                           d (sqrt (sq (X - e 0) + sq (Y - e 1) + sq (Z - e 2))) u (min 1.0 (max 0.0 ((d - 0.3 * R) / (0.7 * R)))) a (s * 2 u * (3.0 - 2.0 * u)) c (b 'c)
+                           (ring q f) (map (j \ (: an (tau * j / k) [X Y Z (q * 0.5 * R * cos an) (q * 0.25 * R * sin an) (f * a * c 0) (f * a * c 1) (f * a * c 2)])) ^k)
+                           ([[X Y Z 0.0 0.0 (a * c 0) (a * c 1) (a * c 2)]] + ring 0.5 0.6 + ring 1.0 0.0)))
+                   ^n)
+         vs (cats rows)
+         [[(gem-tray [(8 * #vs)] (cats vs)) (peep st 'bank-tris () @ () (: q (bank-tris n) (pin st 'bank-tris q, q)) q q)]])))
+ ; --- the moon's shadows: its view round the eye, the land's depths in it kept until the eye
+ ;     moves on a moon-snap, those of its faces turned from the moon, so none shades itself;
+ ;     each ball's a round shade behind it, and none where a beam's spot outshines it; batches
+ ;     eleven a vertex, the third of a batch 11 marking one so, or its name for the gpu as
+ ;     [id x 11] ---
+ moon-n 512 moon-half 24.0 moon-deep 60.0 moon-bias 0.15 moon-snap 4.0 moon-soft 2.0
+ ; ..what lies a thickness behind the nearest land along it shaded, though its far side is
+ ;   too thin to be seen
+ moon-thick 1.5
+ (wide? b) (#b > 2 && (b 2 = 11 || two? (b 2) && #(b 2) = 3 && b 2 2 = 11))
+ ; ..the gpu's name for a batch: none for one only marked
+ (gkey k) (? (k = 11) () (two? k && #k = 3 && k 2 = 11) [(k 0) (k 1)] k)
+ ; ..one eight a vertex widened, none of its light the moon's, named still if it was
+ (widen b) (: v (b 0) I (iota (#v // 8) * 8) z (v I * 0.0) k (#b > 2 ? (b 2) ())
+   (cats [[(lace (map (j \ v (I + j)) ^8 + [z z z])) (b 1) (two? k && #k = 2 ? [(k 0) (k 1) 11] 11)] (drop 3 b)]))
+ ; ..a mesh lit, its moon's light apart; kept on it if k, as a still chunk's
+ (moon-lit c k) (: pk (c 'pk) q (peep pk 'moon11 ())
+   (? (tray? q) [q (pk 'tris) 11]
+      (: cl (pk 'cols) l (c 'lit) b (l 'base) m (peep l 'moon [0.0 0.0 0.0])
+         v (lace (map cl ^5 + map (j \ cl (8 + j) * (b j - m j)) ^3 + map (j \ cl (8 + j) * m j) ^3))
+         _ (k = 1 ? (pin pk 'moon11 v) 0)
+         [v (pk 'tris) 11])))
+ (moon-sun st bs) (: ml (st 'lvl 'moonlight) e [(st 'px) (st 'py) (st 'pz)]
+   (sn x) (moon-snap * floor (x / moon-snap + 0.5)) c0 [(sn (e 0)) (sn (e 1)) (sn (e 2))]
+   ; ..and moved across the moon's view to a whole texel, so the land's shadows keep still as it
+   ;   moves on
+   s (ml 'd) R (unit (mag (s 1) < 0.99 ? (cross [0.0 1.0 0.0] s) [1.0 0.0 0.0])) U (cross s R) tx (2.0 * moon-half / moon-n)
+   (whole a) (: k (dot a c0) (tx * floor (k / tx + 0.5) - k))
+   c (c+ c0 (c+ (c* (whole R) R) (c* (whole U) U)))
+   sv (mesh-sun-view {'sun (ml 'd)} c moon-half moon-deep) was (peep st 'moonmap ())
+   land (? (tablet? was && was 'at = c) (was 'map)
+           (: cs (filter (q \ tablet? (peep q 'pk ())) (st 'sc 'chunks))
+              bs (map (q \ moon-lit q 1) cs)
+              (draw f) (facets moon-n moon-n -1 sv (map (b \ b 0) bs) (map (b \ b 1) bs) () [(gem-tray [6] [0.0 0.0 0.0 0.0 0.0 f]) () ()])
+              m (min (draw 24.0) (draw 16.0 + moon-thick / moon-deep))
+              (pin st 'moonmap {'at c 'map m}, m)))
+   ; ..the place in the moon's view taken back to the world's: the view's rows A, its inverse's I
+   A (map (i \ map (j \ sv (4 * i + j)) ^4) ^3) (ax i) (cross (A ((i + 1) % 3)) (A ((i + 2) % 3)))
+   det (dot (A 0) (ax 0)) I (map (k \ map (j \ ax j k / det) ^3) ^3) (back k) (I k + [-(dot (I k) (map (j \ A j 3) ^3))])
+   (seen p) (map (i \ dot (A i) p + A i 3) ^3)
+   ; ..the spot as x and z off its middle over its reach
+   bm (peep (st 'lvl) 'beam ()) bt (peep st 'beam ()) sf (st 'sc 'surf)
+   spot (? (tablet? bm && tablet? bt && tablet? sf)
+           (: r (bm 'r) S [(near-to (bt 'p 0) (e 0) (sf 'lx)) (near-to (bt 'p 1) (e 2) (sf 'lz))] X (back 0) Z (back 2)
+              (cats [[1.0] (map (j \ X j / r) ^3) [((X 3 - S 0) / r)] (map (j \ Z j / r) ^3) [((Z 3 - S 1) / r)]]))
+           (map (_ \ 0.0) ^9))
+   ; ..up to four balls, each its middle and its reach across and deep
+   bl (take 4 bs)
+   [sv land (moon-bias / moon-deep) moon-soft (cats [spot [#bl] (catmap (b \ seen (b 0) + [(b 1 / moon-half) (b 1 / moon-deep)]) bl)])])
+ ; --- a beam: a bright circle high over its spot, searching the land along a slow figure round
+ ;     the square until the roller rolls into it, then kept on it ---
+ (land-under st x z) (foldl (\ a q (a = () ? (land-y q x z) a)) () (filter (q \ q 'land != ()) (st 'sc 'brushes)) @ () 0.0 y y)
+ (wrapped v l) (v - l * floor (v / l))
+ (near-to v c l) (v + l * floor ((c - v) / l + 0.5))
+ beam-chase 15.0 beam-drift 0.6
+ ; ..across the shaft, as far out as it goes and as bright, falling softly to nothing at its rims
+ bell [[-1.0 0.0] [-0.7 0.08] [-0.4 0.4] [0.0 1.0] [0.4 0.4] [0.7 0.08] [1.0 0.0]]
+ ; ..each triangle laid both ways round, so the cull keeps it from either side
+ (two-faced ts) (ts + map ([a b c t] \ [a c b t]) ts)
+ ; ..how far into the spot a place is, 1 well in it and 0 out past its rim
+ (spot-k r d) (: u (min 1.0 (max 0.0 ((1.25 * r - d) / (0.5 * r)))) (2 u * (3.0 - 2.0 * u)))
+ (beam-step! st dt) (: bm (peep (st 'lvl) 'beam ()) sf (st 'sc 'surf)
+   (? (!(tablet? bm) || !(tablet? sf)) st
+      (: lx (sf 'lx) lz (sf 'lz) s (peep st 'beam () @ () (: s {'t 0.0 'lock 0 'p [(0.5 * lx) (0.84 * lz)]} (pin st 'beam s, s)) s s)
+         t (s 't + dt) _ (pin s 't t) r (bm 'r) b (player-of st)
+         u (t * bm 'v / (2.5 * lx))
+         p (? (s 'lock = 1 && tablet? b)
+              (: q (s 'p) dx (near-to (b 'p 0) (q 0) lx - q 0) dz (near-to (b 'p 2) (q 1) lz - q 1) d (sqrt (2 dx + 2 dz)) m (min 1.0 (beam-chase * dt / max 1e-6 d))
+                 [(q 0 + m * dx) (q 1 + m * dz)])
+              [(lx * (0.5 + 0.42 * sin (tau * 0.7 * u))) (lz * (0.5 + 0.42 * sin (tau * u + 1.0)))])
+         pw [(wrapped (p 0) lx) (wrapped (p 1) lz)] _ (pin s 'p pw)
+         ; ..the circle drifting after the spot, so the beam leans as it hurries and stands as it rests
+         o (peep s 'o pw) k (min 1.0 (beam-drift * dt))
+         _ (pin s 'o [(wrapped (o 0 + k * (near-to (pw 0) (o 0) lx - o 0)) lx) (wrapped (o 1 + k * (near-to (pw 1) (o 1) lz - o 1)) lz)])
+         (? (!(tablet? b)) st
+            (: d (sqrt (2 (near-to (b 'p 0) (pw 0) lx - pw 0) + 2 (near-to (b 'p 2) (pw 1) lz - pw 1))) k (spot-k r d)
+               _ (pins b 'beam-k k 'beam-c (map (j \ 1.2 * bm 'c j) ^3) 'pk ())
+               (d < 0.8 * r ? (pin s 'lock 1, st) st))))))
+ (beam-at st wt) (: bm (peep (st 'lvl) 'beam ()) sf (st 'sc 'surf) s (peep st 'beam ())
+   (? (!(tablet? bm) || !(tablet? sf) || !(tablet? s)) ()
+      (: lx (sf 'lx) lz (sf 'lz) e [(st 'px) (st 'py) (st 'pz)] r (bm 'r) c (bm 'c) h (bm 'h) rd (0.04 * h)
+         S (: x (near-to (s 'p 0) (e 0) lx) z (near-to (s 'p 1) (e 2) lz) [x (land-under st x z) z])
+         O (peep s 'o (s 'p)) D [(near-to (O 0) (S 0) lx) h (near-to (O 1) (S 2) lz)]
+         hd (sqrt (2 (D 0 - e 0) + 2 (D 2 - e 2))) kd (1.0 - min 1.0 (max 0.0 ((hd - 30.0) / 16.0)))
+         (vx p u v k) [(p 0) (p 1) (p 2) u v (k * c 0) (k * c 1) (k * c 2)]
+         ; ..the circle, a hole in the dark the sky shows through, laid two metres off along its way so
+         ;   the mist never takes it, as big as it looks
+         dv (c- D e) L (sqrt (dot dv dv)) Q (c+ e (c* (2.0 / L) dv)) rr (rd * 2.0 / L) n 24
+         (ring q f) (map (j \ (: a (tau * j / n) (vx Q (q * rr * cos a) (q * rr * sin a) (f * kd)))) ^n)
+         dvs ([(vx Q 0.0 0.0 (0.9 * kd))] + ring 0.8 0.9 + ring 0.95 0.6 + ring 1.05 0.2 + ring 1.2 0.0)
+         (fan o i) [o (1 + o + i) (1 + o + (i + 1) % n) -2]
+         (band a b i) [[(a + i) (b + i) (b + (i + 1) % n) -2] [(a + i) (b + (i + 1) % n) (a + (i + 1) % n) -2]]
+         dts (map (fan 0) ^n + catmap (j \ catmap (band (1 + j * n) (1 + (j + 1) * n)) ^n) ^3)
+         ; ..the shaft down to the spot, brightest along its middle; what of it lies deep in the
+         ;   mist drawn no farther off than bd, as big as it looks, and brighter by what the mist
+         ;   takes there, so the mist dims it, not hides it; and gone by the time it comes to the land,
+         ;   so it meets no slope edge on, its rows closer the lower
+         ms (peep (st 'lvl) 'mist ()) mn (tablet? ms ? (ms 'near) 30.0) mf (tablet? ms ? (ms 'far) 60.0) bd (0.7 * mf)
+         (fogged l) (min 0.75 (max 0.0 ((l - mn) / (mf - mn))))
+         m 24 svs (catmap (i \ (: f (1.0 - 2 (1.0 - i / (m - 1.0))) P (c+ D (c* f (c- S D))) lo (min 1.0 (max 0.0 ((P 1 - S 1 - 0.3) / 3.5))) w (rd * 0.9 + f * (0.8 * r - rd * 0.9))
+                                   o (c- P e) l (sqrt (dot o o)) q (min 1.0 (bd / max 1e-3 l)) P (c+ e (c* q o)) w (q * w)
+                                   a (2 lo * (3.0 - 2.0 * lo) * (0.025 + 0.05 * f) * exp (-0.015 * max 0.0 (l - bd)) / (1.0 - fogged (q * l)))
+                                  (map ([x y] \ vx P (x * w) 0.0 (y * a)) bell)))
+                       ^m)
+         k #bell (quad a b) [[a b (b + 1) -2] [a (b + 1) (a + 1) -2]]
+         sts (two-faced (catmap (i \ catmap (j \ quad (k * i + j) (k * i + k + j)) ^(k - 1)) ^(m - 1)))
+         ; ..the spot, a pool of light laid on the land, gone soft at its rim; a roller in it shadows
+         ;   the land under it, as wide as it, the pool laid round it then so its shadow keeps round
+         b (player-of st) br (tablet? b ? (b 'r) 0.0) bx (tablet? b ? (near-to (b 'p 0) (S 0) lx) 0.0) bz (tablet? b ? (near-to (b 'p 2) (S 2) lz) 0.0)
+         bd (sqrt (2 (bx - S 0) + 2 (bz - S 2))) on (br > 0.0 && bd < 1.25 * r + br)
+         C (on ? [bx bz] [(S 0) (S 2)]) R (1.25 * r + (on ? bd 0.0))
+         (lit x z) (? !on 1.0 (: u (min 1.0 (max 0.0 ((sqrt (2 (x - bx) + 2 (z - bz)) - 0.85 * br) / (0.3 * br)))) (2 u * (3.0 - 2.0 * u))))
+         (pool x z) (spot-k r (sqrt (2 (x - S 0) + 2 (z - S 2))) * lit x z)
+         (pv x z) (: k (pool x z) (vx [x (land-under st x z + 0.04) z] (0.5 + (pool-n - 1) * k) 0.5 (pool-glow * k)))
+         qs ((on ? (map (* br) [0.6 0.9 1.0 1.1 1.25 1.5]) [])
+             @ q (q + map (j \ (: q0 (q = () ? 0.0 (q (#q - 1))) (q0 + (R - q0) * (j + 1) / 12.0))) ^12))
+         nr #qs ns 32
+         gvs ([(pv (C 0) (C 1))] + catmap (q \ map (i \ (: a (tau * i / ns) (pv (C 0 + q * cos a) (C 1 + q * sin a)))) ^ns) qs)
+         g (-3 - wt) (gfan i) [0 (1 + i) (1 + (i + 1) % ns) g]
+         (gband j i) (: a (1 + j * ns) b (a + ns) [[(a + i) (b + i) (b + (i + 1) % ns) g] [(a + i) (b + (i + 1) % ns) (a + (i + 1) % ns) g]])
+         gts (two-faced (map gfan ^ns + catmap (j \ catmap (gband j) ^ns) ^(nr - 1)))
+         (bt vs ts) [(gem-tray [(8 * #vs)] (cats vs)) (star-tray [(4 * #ts)] (cats ts))]
+         [(bt gvs gts) (bt svs sts) (bt dvs dts)])))
  ; --- the frame: the rooms and doors lit by the lights as bright as they are now, then
  ;     what shines, then the glows; out as half blocks or kitty's pixels ---
  fov 1.5
@@ -1521,7 +1675,9 @@
  (world-ray st x y) (: dm (mesh-dims st) w <dm h (dm 1) e [(st 'px) (st 'py) (st 'pz)]
    v (mesh-eye w h e (st 'th) (st 'ph) 0.0 fov 0.05 60.0) [e (mesh-dirs v (y * w + x)) v])
  ; ..what is seen: the shot under way, if any, else the player's eye
- (world-pens st) (: sh (st 'cut @ () () c <c)
+ ; ..a roller's eye laid again as it is drawn, behind the ball the way it looks now, so a
+ ; turn between steps never looks from where the last step left it
+ (world-pens st) (: sh (st 'cut @ () () c <c) _ (atom? sh && roller? st ? (surf-wrap! (cam! st)) st)
    (tablet? sh && tablet? (sh 'sky) ? (sky-pens st sh) (level-pens st sh)))
  ; ..a sky alone, its clock running from the cut
  (sky-pens st sh) (: k (peep st 'kp 1) dm (mesh-dims st) w <dm h (dm 1) sk (sky-of sh) e [0.0 eye-h 0.0]
@@ -1547,7 +1703,11 @@
    sf (sc 'surf) fr (tablet? sf ? 300.0 (out ? 150.0 60.0))
    vl (mesh-eye w h e th ph (tablet? sh ? (peep sh 'ro 0.0) (peep st 'ro 0.0 + hb 3)) (cam? ? (peep sh 'fov fov) fov) 0.05 fr) v (tablet? sf ? (bent-view sf vl) vl)
    _ (!cam? && tablet? (mesh-gpu st) ? (pin v 'gpu (st 'gpu)))
-   fog (out ? (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 50.0) fr]) [0.0 0.0 0.0 30.0 60.0])
+   ; ..or the level's mist, its colour as the frame's tone will show it
+   ms (peep lv 'mist ()) (untone x) (-255.0 / gain * log (1.0 - min 0.99 x))
+   fog (? (tablet? ms) [(untone (ms 'c 0)) (untone (ms 'c 1)) (untone (ms 'c 2)) (ms 'near) (ms 'far)]
+          out (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 50.0) fr])
+          [0.0 0.0 0.0 30.0 60.0])
    ; ..the sky asked about every sky-k pixels a 160 across, or a kitty column, however shown
    sk0 (tablet? sk ? (mesh-sky (sk 'ss) (sk 'lt) (sk 'wx) e sim (st 'mt) (max k (w // 160) @ 1 1 q (sky-k * q)) (cam? ? (sh 'memo) (mesh-sky-memo st))) 0)
    sky (? (!(tablet? sf) || charm? sk0) sk0 (two? sk0) [(_ \ <sk0 vl) (\ _ f B (sk0 1 vl f B))] (\ _ S (sk0 vl S)))
@@ -1560,7 +1720,8 @@
               t (2.0 * c / max g 1e-6) x (e 0 + t * pr 0 * d 0) z (e 2 + t * pr 1 * d 2)
               (up * (b 0 0 <= x) * (x <= b 1 0) * (b 0 2 <= z) * (z <= b 1 2)))
      (iota (foldl (\ m b (max m (on b))) (d 1 * 0) (sc 'open) = 0)))
-   bare (? (out || charm? sky) sky
+   bare (? (tablet? ms) (: (b8 x) (int (255.0 * x + 0.5)) (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2)))
+           (out || charm? sky) sky
            (two? sky) [(sky 0) (\ v f B (: g ((sky 1) v f B) S (iota (f < 0)) (pin g (peep S (shut S) 0) 0)))]
            (\ v S (pin (sky v S) (shut S) 0)))
    dk (map ks (sc 'dyn))
@@ -1579,6 +1740,9 @@
    cs (cells-seen sc v e) (cut? i) (tablet? cs && peep cs i 0 = 0)
    ; ..what relit or shine-at keep on a mesh, named for the gpu by the mesh and what it was
    ; made of: they write it again only as that changes
+   ; ..under a moonlight, what it lights shadowed by what stands between: the frame's batches
+   ;   eleven a vertex, the land's and the roller's with the moon's light apart
+   sm (tablet? (peep lv 'moonlight ()) && roller? st)
    gk (!cam? && tablet? (st 'gpu)) (named pk b x) (gk ? [(b 0) (b 1) [(gpu-name st pk) x]] b)
    ; ..and one relit, by the ks of the lamps that reach it: a far lamp's breath sends it not
    (lit-named pk b) (named pk b (mesh-lit-ks pk dk))
@@ -1593,7 +1757,7 @@
    ; marked down while they do not; but one lit here frame by frame, which it sees and lays
    ; with the rest; and with them each light's shines and glows at full strength, which it
    ; takes as strong as the light
-   sg (gk && st 'gpu 'g != () && #dk <= 128 && #ks <= 1024)
+   sg (gk && !sm && st 'gpu 'g != () && #dk <= 128 && #ks <= 1024)
    mo (sg && !(tablet? sf))
    (kept? c) (: pk (c 'pk) lv (peep pk 'live () @ () (: _ (relit pk (c 'lit)) (pk 'live)) l l)
                (atom? (lv 'r) || two? (mesh-lamp-slots pk)))
@@ -1616,7 +1780,9 @@
                                   b (map (k \ 0.5 * (lo k + hi k)) ^3 + [(0.5 * sqrt (net (map (k \ sq (hi k - lo k)) ^3)))])
                                 (pin pk 'ball b, b))
                  b b)
-   hall (map (q \ hall-of (cks (q 1)))
+   ; ..a chunk's, its moon's light apart, named for the gpu as that
+   (moon-named c) (: b (moon-lit c 1) (gk ? [(b 0) (b 1) [(gpu-name st (c 'pk)) 'moon 11]] b))
+   hall (map (q \ sm ? (moon-named (cks (q 1))) (hall-of (cks (q 1))))
              (sort (map (i \ [(far (cks i)) i]) (filter (i \ !(peep ht i 0) && seen? (cks i)) can))))
    ; ..each door slid open along its wall into the wall's thickness, or one opened by hand
    ; swung on its hinge away from who opened it
@@ -1662,8 +1828,14 @@
    sheets (map sheet
                (sc 'sheets))
    ; ..each ball where it is, made again only once it has moved
-   balls (map (b \ (: d (tablet? (b 'pk) ? (b 'pk) (: d (ball-pk sc b) (pin b 'pk d, d))) (b 'kind = 'wisp ? (mesh-shine (d 'pk) (wisp-k st b)) (relit (d 'pk) (d 'lit)))))
-              (st 'balls))
+   ; ..each where the eye is nearest it, round a wrapping surface
+   wf (sc 'surf) (near v e l) (v + l * floor ((e - v) / l + 0.5))
+   (seen-at p) (tablet? wf ? [(near (p 0) (st 'px) (wf 'lx)) (p 1) (near (p 2) (st 'pz) (wf 'lz))] p)
+   bds (map (b \ (: q (seen-at (b 'p)) d (? (q != b 'p) (ball-pk sc b q) (tablet? (b 'pk)) (b 'pk) (: d (ball-pk sc b q) (pin b 'pk d, d)))
+                     w (b 'kind = 'wisp)
+                     [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0) (relit (d 'pk) (d 'lit))) (w ? () [q (b 'r)])]))
+            (st 'balls))
+   balls (map (x \ x 0) bds) casts (filter two? (map (x \ x 1) bds))
    spins (catmap (i \ spin-at (lv 'spins i) (sc 'spins i) (st 'mt)) ^#(lv 'spins))
    ; ..the orbs, those drawn coarse apart at the coarsest's k, under the rest
    (orb i) (orb-at (lv 'orbs i) (sc 'orbs i) (st 'mt) @ q (peep (lv 'orbs i) 'glow 0 @ 1 (mesh-shine (q 0) 1.0) (relit (q 0) (q 1))))
@@ -1691,13 +1863,16 @@
    pre (bd orbs + bd hds + bd balls + bd cars + bd lifts + bd gates + bd tears + fences + vines + bd doors)
    sp (bd spins) gz (bd glazed) cp (bd cpanes)
    all (pre + hall + sheets + (sg ? () (by 'shine)) + sp + glass + gz + cp + (sg ? () (by 'glow))
-        + bd (map (m \ motes-at m (st 'mt)) (sc 'motes)) + bd (strings-at st))
-   _ (gk ? (pins v 'keys (map (b \ b 2) all) 'lamps (map (b \ #b > 3 ? (b 3) ()) all) 'dks dk 'offs (map (b \ #b > 4 ? (b 4) ()) all)
+        + bd (map (m \ motes-at m (st 'mt)) (sc 'motes)) + bd (strings-at st) + bd (banks-at st) + bd (beam-at st (#tx - 1)))
+   ; ..a mist's banks met by the land behind them over metres, not a hair
+   _ (tablet? (peep lv 'banks ()) ? (pin v 'soft (0.25 * lv 'banks 'r)) 0)
+   ; ..the frame kept for a feed's next
+   fw (sm ? (map (b \ wide? b ? b (widen b)) all) all) fv (map (b \ b 0) fw) ft (map (b \ b 1) fw)
+   _ (gk ? (pins v 'keys (map (b \ #b > 2 ? (gkey (b 2)) ()) fw) 'lamps (map (b \ #b > 3 ? (b 3) ()) fw) 'dks dk 'offs (map (b \ #b > 4 ? (b 4) ()) fw)
                  'scene (sg ? {'key [#held (gpu-name st (cks 0 'pk))] 'make scene 'vis vis 'kb ks
                                'at [(#pre + #hall) (#pre + #hall + #sheets + #sp + #glass + #gz + #cp)]}
                              ())) 0)
-   ; ..the frame kept for a feed's next
-   (mesh-frame v [(map (b \ b 0) all) (map (b \ b 1) all)] tx fog (atom? sheets ? 8 136) (tablet? sf && out ? (gain * sk 'k) gain) bare
+   (mesh-frame v (sm ? [fv ft (moon-sun st casts)] [fv ft]) tx fog (atom? sheets ? 8 136) (tablet? sf && out ? (gain * sk 'k) gain) bare
     @ f (tray? f && !cam? ? (pin st 'framed f, f) f)))
  ; ..a frame, and under it the bottom row's word: what a reload found wrong, or for a few
  ; seconds that it read the level again
@@ -1922,15 +2097,15 @@
  (cue st) (: _ (each (st 'cars) (s \ s 'ph = 'wait ? (pin s 't car-wait))) (pins st 'cut () 'ct 0.0))
  ; ..then the clock, each door toward open while the player is near it, or one opened by
  ; hand while it is, and the cars
- (play-move st) (: dt (peep st 'dt (1.0 / fps)) fly (flying? st) up (hoisting? st) kn (peep st 'eye 'walk != 'walk)
+ (play-move st) (: dt (peep st 'dt (1.0 / fps)) rl (roller? st) fly (flying? st) up (hoisting? st) kn (rl || peep st 'eye 'walk != 'walk)
    _ (fly || up || kn ? st (climb! st dt))
    _ (fly || up || kn || peep st 'cling 0 = 1 ? (pin st 'hv [0.0 0.0]))
-   _ (? kn (kneel-play st dt) fly (fly! st dt) up (hoisting! st dt) (walk! st dt)) _ (surf-wrap! st) _ (fly || kn ? st (pocket-cross! st)) lv (st 'lvl) x (st 'px) z (st 'pz)
+   _ (? rl (roll! st dt) kn (kneel-play st dt) fly (fly! st dt) up (hoisting! st dt) (walk! st dt)) _ (rl ? st (surf-wrap! st)) _ (fly || kn ? st (pocket-cross! st)) lv (st 'lvl) x (st 'px) z (st 'pz)
    (go i) (: d (lv 'doors i) o (st 'doors i) p (P (d 'ax) (d 'c) 0.0 (0.5 * (d 'a + d 'b)))
              want (d 'hand @ 1 (peep (peep st 'opened {}) i 0 @ 1 1.0 0.0) (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0))
              (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt))))
    _ (pins st 'mt (st 'mt + dt) 'doors (map go ^#(lv 'doors)))
-   _ (fly ? st (grav-step st dt))
+   _ (fly || rl ? st (grav-step st dt))
    _ (foldl (\ st i (lift-step st (lv 'lifts i) (st 'lifts i) dt)) st ^#(lv 'lifts))
    _ (drops! st dt)
    _ (resolve! st)
@@ -1940,7 +2115,26 @@
    _ (gait! st dt !(fly || kn || hoisting? st || peep st 'cling 0 = 1 || peep st 'fv 0.0 != 0.0 || peep st 'aloft 0 = 1))
    _ (wake-moved! st)
    _ (each (st 'balls) (b \ ball-step st b dt))
+   _ (rl ? (surf-wrap! (cam! st)) st)
+   _ (beam-step! st dt)
    (foldl (\ st i (car-step st (lv 'cars i) (st 'cars i) dt)) st ^#(lv 'cars)))
+ ; ..a roller's: the ball pushed level at its top the way the eye faces, the force through its
+ ; middle and its torque about it, no harder than roller-w watts at the speed it goes that
+ ; way; and the eye drawn after it, cam-d behind on its line. the air and the watts hold a
+ ; roller of radius 0.35 to some 7 metres a second on the flat
+ cam-up 0.5                      ; how far over the land under it the eye keeps
+ roller-m 3.8 roller-w 37.0 roller-e 0.15 roller-roll 0.1 cam-d 3.2
+ (roller? st) (tablet? (peep (st 'lvl) 'roller ()))
+ (player-of st) (filter (b \ b 'kind = 'player) (st 'balls) @ () () l <l)
+ (roll! st dt) (: b (player-of st) f (peep st 'mf 0) s (peep st 'ms 0) n (sqrt (2 f + 2 s)) th (st 'th)
+   u (n > 0 ? [((f * sin th + s * cos th) / n) 0.0 ((f * cos th - s * sin th) / n)] [0.0 0.0 0.0])
+   F (n > 0 ? (min 1.0 n * min (st 'lvl 'roller 'push * roller-m * grav-at (st 'lvl) (b 'p 1)) (roller-w / max 1e-3 (dot (b 'v) u))) 0.0)
+   _ (? (tablet? b) (: _ (pins b 'f (c* F u) 'tq (c* (b 'r * F) (cross [0.0 1.0 0.0] u)))
+                      (n > 0 ? (: _ (pin b 'rest 0) (tablet? (peep b 'tb ()) ? (tb-wake (b 'tb)) 0)) 0)))
+   (pins st 'mf 0 'ms 0))
+ (cam! st) (: b (player-of st) (? (tablet? b) (: p (b 'p) e (c- p (c* cam-d (look-way st)))
+                                               (pins st 'px (e 0) 'py (max (e 1) (max (p 1 + 0.25) (land-under st (e 0) (e 2) + cam-up))) 'pz (e 2) 'vx (b 'v 0) 'vz (b 'v 2)))
+                                    st))
  ; ..the body's frame, on foot or not: a foot down sounds as the floor does
  (gait! st dt on) (: v (on ? (sqrt (2 (peep st 'vx 0.0) + 2 (peep st 'vz 0.0))) 0.0) _ (gesture-gait st dt v (running? st))
    (st 'foot = 1 && on ? (: k (foot-next (peep st 'stepv 0) (st 'sw)) (pin st 'stepv k, mix-cry st ("step " + show (feel-under st) + " " + show k) ())) st))
@@ -2032,7 +2226,9 @@
                  + map (p \ {'kind 'wisp 'r wisp-r 'p [(p 0) (p 1 + wisp-r) (p 2)] 'v [0.0 0.0 0.0] 'q [1.0 0.0 0.0 0.0] 'kt -9.0 'rest 1 'pk ()}) (lv 'wisps)
                  + map (i \ (: u (lv 'plushes i) a (u 'at) h (0.5 * u 'deg * pi / 180.0) r (sc 'plushes i 'r)
                               {'kind 'plush 'i i 'r r 'p [(a 0) (a 1 + r) (a 2)] 'v [0.0 0.0 0.0] 'q [(cos h) 0.0 (sin h) 0.0] 'kt -9.0 'rest 1 'pk ()}))
-                       ^#(lv 'plushes))
+                       ^#(lv 'plushes)
+                 + (lv 'roller @ () () o (: s (lv 'start) r (o 'r)
+                                          [{'kind 'player 'r r 'p [(s 'at 0) (s 'y + r) (s 'at 1)] 'v [0.0 0.0 0.0] 'q [1.0 0.0 0.0 0.0] 'kt -9.0 'rest 0 'pk ()}])))
  (ball-step st b dt) (? (peep b 'held 0 = 1) (: h (0.5 * (st 'th + pi)) (pins b 'p (hand-at st b) 'pk () 'q (b 'kind @ 'plush [(cos h) 0.0 (sin h) 0.0] (b 'q))))
                         (b 'kind != 'wisp) (ball-wrap! (ball-loose st b dt) b)
                         (peep b 'in () = ()) (bowl! (ball-wrap! (ball-loose st b dt) b) b)
@@ -2061,7 +2257,7 @@
                 ^(int (hold-reach / 0.05)))
    (filter (i \ !(elem i taken) && hit (bs i)) ^#bs @ () () l <l))
  (ball-loose st b dt) (: p (b 'p) r (b 'r) fl (st 'py - eye-h) dx (p 0 - st 'px) dz (p 2 - st 'pz) d (sqrt (2 dx + 2 dz))
-   kick (b 'kind != 'wisp && d < body-r + r && p 1 - r < fl + 0.5 && st 'mt - b 'kt > 0.25)
+   kick (!(roller? st) && b 'kind != 'wisp && d < body-r + r && p 1 - r < fl + 0.5 && st 'mt - b 'kt > 0.25)
    _ (? kick (: th (st 'th) n (d > 0.001 ? [(dx / d) (dz / d)] [(sin th) (cos th)])
                 k (ball-kick + 1.3 * max 0.0 (peep st 'vx 0.0 * n 0 + peep st 'vz 0.0 * n 1))
                 (pins b 'v [(k * n 0) (1.0 + 0.3 * k) (k * n 1)] 'kt (st 'mt) 'rest 0,
@@ -2344,11 +2540,13 @@
  ; the level pulls at its height, and heard where it comes off something hard. a ball is a
  ; ball, a wisp one that hardly bounces and soon stops, a plush a box as wide as it reaches
  ; and as high as it stands, soft and slow to slide, landing as it stands
- ball-m 0.6 ball-mu 0.6
+ ball-m 0.6 ball-mu 0.6 ball-roll 0.05
+ air-k (0.5 * 1.2 * 0.47)                ; half the air's density times a ball's drag
  (thing-of st b) (b 'kind @ 'plush (: w (st 'sc 'plushes (b 'i) 'w) o (tb-box (b 'p) [w (b 'r) w] 0.3)
                                     (pins o 'e plush-e 'mu 0.9 'ii [(0.001 * o 'ii 0) (o 'ii 1) (0.001 * o 'ii 2)]))   ; ..hard to tip, so its corners share its weight
                        'wisp (pins (tb-sphere (b 'p) (b 'r) 0.1) 'e plush-e 'mu 0.8 'roll 0.3)
-                       (pins (tb-sphere (b 'p) (b 'r) ball-m) 'e ball-e 'mu ball-mu))
+                       'player (pins (tb-sphere (b 'p) (b 'r) roller-m) 'e roller-e 'mu 1.0 'roll roller-roll)
+                       (pins (tb-sphere (b 'p) (b 'r) ball-m) 'e ball-e 'mu ball-mu 'roll ball-roll))
  ; ..the land's triangles over the cell's box, as faces: each solid under, none where a later
  ; brush carves under it, so a well through the land is open
  (land-faces bs x z) (: i (floor (x / near-g)) j (floor (z / near-g))
@@ -2409,7 +2607,13 @@
    (key = W 'ws ? W (pins W 'ws key 'brushes (W 'pb + map wall-slab ws + map (q \ trunk-planes (q 0) (q 1)) tk + map (q \ box-planes (q 0) (q 1)) lb + map (f \ face-slab (f 0) (0.5 * car-t)) cf) 'bv bv 'P ())))
  (ball-tumble st b dt) (: W (ball-faces st b) p (b 'p) g (grav-at (st 'lvl) (p 1)) v0 (b 'v)
    o (peep b 'tb () @ () (: o (thing-of st b) (pin b 'tb o, o)) o o)
-   _ (pins o 'p p 'v v0 'q (b 'q) 'w (peep b 'w [0.0 0.0 0.0]) 'still 0 'idle (peep o 'idle 0.0))
+   ; ..the air holding it back, as hard as the square of its speed across its middle; none in a
+   ; car, whose air goes with it
+   lv (st 'lvl) (in? q) (all (k \ q 0 k < p k && p k < q 1 k) ^3)
+   car? (any (i \ in? (car-box (lv 'cars i) (st 'cars i))) ^#(peep lv 'cars ()))
+   dr (car? ? 0.0 (0.0 - air-k * pi * sq (b 'r) * mag3 v0))
+   _ (pins o 'p p 'v v0 'q (b 'q) 'w (peep b 'w [0.0 0.0 0.0]) 'still 0 'idle (peep o 'idle 0.0)
+           'f (c+ (peep b 'f [0.0 0.0 0.0]) (c* dr v0)) 'tq (peep b 'tq [0.0 0.0 0.0]))
    _ (ball-walls! st W p)
    _ (pins W 'bodies [o] 'g [0.0 (0.0 - g) 0.0])
    _ (tb-step W dt)
@@ -2443,6 +2647,14 @@
      (dot (cross (c+ (take 3 c) (c* -1.0 e)) (c+ (take 3 b) (c* -1.0 e))) (c+ e (c+ (take 3 b) (take 3 c))) < 0.0
       ? [(t 0) (t 2) (t 1) (t 3)] t))
    (mesh-pack (mesh vs (map out (bt + btris o1 + btris o2 + btris o3 + btris o4)))))
+ ; ..a roller's: a ball of radius r all one colour c; drawn grey as bright as its own, its
+ ; colour kept for what lights it true
+ (roller-mesh r c) (: nl 12 nm 24
+   vs (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm) n [(cos a * sin o) (sin a) (cos a * cos o)]
+                  [(r * n 0) (r * n 1) (r * n 2) 0.0 0.0 (n 0) (n 1) (n 2) (c 0) (c 1) (c 2)]))
+           ^((nl + 1) * (nm + 1)))
+   (at i j) (i * (nm + 1) + j)
+   (mesh-pack (mesh vs (catmap (k \ (: i (k // nm) j (k % nm) [[(at i j) (at (i + 1) (j + 1)) (at i (j + 1)) -1] [(at i j) (at (i + 1) j) (at (i + 1) (j + 1)) -1]])) ^(nl * nm)))))
  ; ..the ball's mesh turned and moved to where it is, lit there
  ; ..a plush's model, made by name or read from its file, its origin set on the floor under
  ; it: r half its height, w as far as it reaches across; a ball where there is none
@@ -2451,14 +2663,22 @@
       (: vs (m 0) ys (map (v \ v 1) vs) lo (foldl min <ys ys) r (max 0.02 (0.5 * (foldl max <ys ys - lo)))
          {'pk (mesh-pack (mesh-move m [0.0 (-lo - r) 0.0] 0.0)) 'r r
           'w (foldl max 0.0 (map (v \ max (abs (v 0)) (abs (v 2))) vs))})))
- (ball-pk sc b) (: pk (b 'kind @ 'plush (sc 'plushes (b 'i) 'pk) 'wisp (sc 'wisp) (sc 'ball)) c (pk 'cols) p (b 'p) q (b 'q) w (q 0) x (q 1) y (q 2) z (q 3)
+ (ball-pk sc b p) (: pk (b 'kind @ 'plush (sc 'plushes (b 'i) 'pk) 'wisp (sc 'wisp) 'player (sc 'roller) (sc 'ball)) c (pk 'cols) q (b 'q) w (q 0) x (q 1) y (q 2) z (q 3)
    R [[(1.0 - 2.0 * (2 y + 2 z)) (2.0 * (x * y - w * z)) (2.0 * (x * z + w * y))]
       [(2.0 * (x * y + w * z)) (1.0 - 2.0 * (2 x + 2 z)) (2.0 * (y * z - w * x))]
       [(2.0 * (x * z - w * y)) (2.0 * (y * z + w * x)) (1.0 - 2.0 * (2 x + 2 y))]]
    (rot k o) (R k 0 * c o + R k 1 * c (o + 1) + R k 2 * c (o + 2))
+   ; ..a roller in a beam's spot as far as k says: its own colour, and the beam's light from over it
+   k (b 'kind = 'player ? (peep b 'beam-k 0.0) 0.0) tc (peep sc 'roller-c ())
+   (hue j) (k > 0.0 && two? tc ? (c (8 + j) * (1.0 - k) + tc j * k) (c (8 + j)))
    pk2 {'n (pk 'n) 'tris (pk 'tris)
-        'cols [(rot 0 0 + p 0) (rot 1 0 + p 1) (rot 2 0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (c 8) (c 9) (c 10)]}
-   {'pk pk2 'lit (b 'kind = 'wisp ? () (sc 'lit pk2))})
+        'cols [(rot 0 0 + p 0) (rot 1 0 + p 1) (rot 2 0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (hue 0) (hue 1) (hue 2)]}
+   ; ..lit as from its middle, each point by its facing, so none under the floor it rests on is buried
+   pkm {'n (pk 'n) 'tris (pk 'tris) 'cols [(c 0 * 0.0 + p 0) (c 1 * 0.0 + p 1) (c 2 * 0.0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (c 8) (c 9) (c 10)]}
+   l (b 'kind = 'wisp ? () (sc 'lit pkm))
+   _ (k > 0.0 ? (: up (pkm 'cols 6) f (up * (up > 0.0)) bc (peep b 'beam-c [1.0 1.0 1.0])
+                 (pin l 'base (map (j \ l 'base j + k * bc j * (0.25 + 0.75 * f)) ^3))) 0)
+   {'pk pk2 'lit l})
  ; ..a wisp's: a pale gold ball, both faces of each triangle
  (wisp-mesh _) (: r wisp-r nl 6 nm 10 c [1.0 0.88 0.6] (at i j) (i * (nm + 1) + j)
    vs (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm) p [(cos a * sin o) (sin a) (cos a * cos o)]
@@ -2839,7 +3059,7 @@
                ls (#(lv 'lifts) = #(st 'lifts) ? (st 'lifts) (lifts-new lv))
                gs (#(lv 'gates) = #(st 'gates) ? (st 'gates) (gates-new lv))
                sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
-               bl (#(lv 'balls) + #(lv 'wisps) + #(lv 'plushes) = #(st 'balls) ? (st 'balls) (balls-new lv sc))
+               bl (#(lv 'balls) + #(lv 'wisps) + #(lv 'plushes) + (lv 'roller = () ? 0 1) = #(st 'balls) ? (st 'balls) (balls-new lv sc))
                _ (each bl (b \ pins b 'pk () 'r (b 'kind @ 'plush (sc 'plushes (b 'i) 'r) (b 'r))))
                (seen-by (pins st 'hum () 'lvl lv 'sc sc 'doors ds 'cars cs 'lifts ls 'gates gs 'balls bl 'msg ("read " + st 'path + " again")
                                'err 0 'msg-t (st 'mt)) now))))))

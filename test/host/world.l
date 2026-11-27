@@ -1372,5 +1372,44 @@
    bad (catmap (f \ filter (n \ two? (src "src/apps/lore/\(n).l") && !(elem n (map string exempt)) && !(elem "src/apps/lore/\(n).l" scene-by)) (bors f)) (filter (f \ snip f 0 13 = "src/apps/lore") scene-by))
  (test (elem "neon" (bors "src/apps/lore/world.l")) (string? ka) (ka = kb) (ka != kc) (ka != kx) (kr = ka) (s1 != s2) (string? m0) (m0 != m1) (m2 = 0 || m2 = ())
        (bad = ())))
+; a roller pushed up a slope: up one of 15 degrees, the tangent of its half under the push, and
+; back down one of 40; the eye drawn behind it, cam-d back along the way it looks; on the flat
+; the air and its watts hold it under 8 metres a second, near 7 after half a minute
+(: (slope a l) (: t (tan (a * pi / 180.0)) (world-read ("(: t (texture 8 8 1 '((fill (rgb 1 1 1))))) (level \"t\" (void [-2 -3 -4] [" + show (l + 4) + " 20 4]) (start [1 "
+                                                  + show (1.2 * t) + " 0] 90 0) (roller 0.35 (rgb 1 0.5 0.7) 0.25) (land t [[[0 0 -3] [" + show l + " " + show (l * t)
+                                                  + " -3]] [[0 0 3] [" + show l + " " + show (l * t) + " 3]]]))")))
+   (pushed a l n) (: st (world-new 8 8 (slope a l) "") b (st 'balls 0) _ (each ^n (_ \ (pins st 'dt (1.0 / 30.0) 'mf 1, world-move st)))
+     [(b 'p 0) (b 'kind) (mag (st 'px - (b 'p 0 - 3.2 * sin (st 'th) * cos (st 'ph)))) (b 'v 0)])
+   gentle (pushed 15.0 20 90) steep (pushed 40.0 20 90) flat (pushed 0.0 240 900)
+ (test (gentle 1 = 'player) (gentle 0 > 3.0) (steep 0 < 1.0) (gentle 2 < 1e-6) (6.0 < flat 3) (flat 3 < 8.0)))
+; a moonlight: its way made unit, and a word not so said
+(: m (lv "(room [0 0 0] [4 4 4]) (start [1 0 1] 0 0) (moonlight [0 3 4] (rgb 0.5 0.5 0.5))")
+ (test (m 'moonlight 'd = [0.0 0.6 0.8]) (m 'moonlight 'c = [0.5 0.5 0.5])
+       (has? (lv "(room [0 0 0] [4 4 4]) (moonlight [0 1 0] 2)") "(moonlight [x y z] (rgb r g b))")))
+; a mist: far land drawn as its colour, which fills where nothing is, so no edge shows
+(: ml (world-read "(: t (texture 8 8 1 '((fill (rgb 1 1 1))))) (level \"t\" (void [-200 -2 -200] [200 10 200]) (start [0 0 0] 0 0) (mist (rgb 0.2 0.3 0.4) 1 20) (land t [[[-200 0 -200] [200 0 -200]] [[-200 0 200] [200 0 200]]]))")
+   ms (world-new 64 40 ml "") _ (pins ms 'cut () 'ph -0.05) f (: _ (world-pens ms) _ (world-pens ms) (ms 'framed))
+   sky (f (64 * 2 + 32)) far (f (64 * 20 + 32))
+ (test (ml 'mist 'near = 1.0) (sky = 51 * 65536 + 77 * 256 + 102) (mag ((far >> 16 & 255) - 51) <= 2) (mag ((far & 255) - 102) <= 2)
+       (has? (lv "(room [0 0 0] [4 4 4]) (mist (rgb 0 0 0) 5 2)") "(mist (rgb r g b) near far)")))
+; banks of mist: said, and drawn as a glow over the land where they lie, none where none are
+(: (bl b) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 10 44]) (start [20 0 20] 0 -10) " + b
+                       + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   (lit l) (: st (world-new 64 40 l "") _ (pins st 'cut () 'mt 3.0) _ (world-pens st) _ (world-pens st) f (st 'framed)
+     (net (map (i \ f i >> 8 & 255) ^(64 * 40))))
+   with (bl "(banks 30 12 (rgb 0.3 0.3 0.3) [0.5 0])") bare (bl "")
+ (test (with 'banks 'n = 30) (with 'banks 'wind = [0.5 0.0]) (lit with > lit bare)
+       (has? (lv "(room [0 0 0] [4 4 4]) (banks 0 1 (rgb 0 0 0) [0 0])") "(banks n r (rgb r g b) [x z])")))
+; a beam: said; its spot, searching, come onto the roller keeps to it and shows its colour and
+; lights it; one far off searches on
+(: (bw b z) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 " + show z + "] 0 -10) "
+                         + "(roller 0.35 (rgb 1 0 0) 0.25) " + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   bm "(beam 30 3 1.5 (rgb 1 1 1))"
+   (run l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (each ^30 (_ \ (pins st 'dt (1.0 / 30.0) 'mf 0, world-move st)))
+     _ (world-pens st) _ (world-pens st) b (filter (b \ b 'kind = 'player) (st 'balls) @ l <l)
+     [(peep (peep st 'beam {}) 'lock 0) (peep b 'beam-k 0.0) (net (map (i \ st 'framed i >> 8 & 255) ^(64 * 40)))])
+   on (run (bw bm 34)) off (run (bw bm 20)) bare (run (bw "" 34))
+ (test ((bw bm 34) 'beam 'r = 3.0) (on 0 = 1) (on 1 > 0.99) (off 0 = 0) (off 1 < 0.01) (on 2 > bare 2)
+       (has? (lv "(room [0 0 0] [4 4 4]) (beam 30 0 1 (rgb 1 1 1))") "(beam h r speed (rgb r g b))")))
 (test_fin ())
 (puts "world: ok\n")
