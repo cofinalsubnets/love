@@ -494,7 +494,7 @@ if [ $tgt = rv32 ]; then
     for b in $nolibc; do
       f=test/cc/$b.c
       moonrun -t rv32 -o "$d/$b.h" "$f" > "$d/$b.hlog" 2>&1 || { cat "$d/$b.hlog" >&2; fail "$b: a hosted rv32 link failed"; }
-      moonrun -t arm -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
+      moonrun -t thumb2 -os linux -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
       { timeout 60 qemu-riscv32 "$d/$b.h"; echo "rc $?"; } > "$d/$b.hout" 2>&1
       { timeout 60 qemu-arm "$d/$b.ha"; echo "rc $?"; } > "$d/$b.haout" 2>&1
       cmp -s "$d/$b.hout" "$d/$b.haout" || { diff "$d/$b.haout" "$d/$b.hout" | head -10 >&2; fail "$b: hosted rv32 and arm disagree"; }
@@ -514,7 +514,7 @@ if [ $tgt = mips ]; then
     for b in $nolibc $mlibc; do
       f=test/cc/$b.c; [ -f "$f" ] || f=test/libc/$b.c
       moonrun -t mips -os linux -Itest/libc -o "$d/$b.h" "$f" > "$d/$b.hlog" 2>&1 || { cat "$d/$b.hlog" >&2; fail "$b: a hosted mips link failed"; }
-      moonrun -t arm -Itest/libc -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
+      moonrun -t thumb2 -os linux -Itest/libc -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
       { timeout 120 qemu-mips -cpu 24Kc "$d/$b.h"; echo "rc $?"; } > "$d/$b.hout" 2>&1
       { timeout 120 qemu-arm "$d/$b.ha"; echo "rc $?"; } > "$d/$b.haout" 2>&1
       cmp -s "$d/$b.hout" "$d/$b.haout" || { diff "$d/$b.haout" "$d/$b.hout" | head -10 >&2; fail "$b: hosted mips and arm disagree"; }
@@ -758,6 +758,19 @@ pk_chunk() {
   echo "packed: a member's loads and stores go by bytes, -O0 -O2 -Os, and whole under -mno-strict-align"
 }
 case $tgt in rv64|rv32) pk_chunk ;; esac
+# arm and thumb2: vldr and vstr fault short of a word, so a packed float goes by words through the
+# frame: none off sp in 401-packed-float.c but ldq's, whose double a packed struct keeps word-aligned
+pk_vfp() {
+  command -v llvm-objdump > /dev/null 2>&1 || gate_skip "$name: no llvm-objdump for the packed float law"
+  for o in "" -O2 -Os; do
+    moonrun -t $tgt $o -c -o "$d/pv.o" test/cc/401-packed-float.c > "$d/pv.log" 2>&1 || { cat "$d/pv.log" >&2; fail "packed float: mooncc -t $tgt $o"; }
+    llvm-objdump -d --no-show-raw-insn --triple=thumbv7a-none-eabi "$d/pv.o" | awk '/^[0-9a-f]+ <.*>:/ { f = $2 } /vldr|vstr/ && !/\[sp/ { print f, $0 }' > "$d/pv.off"
+    grep -q '^<ldq>:' "$d/pv.off" || fail "packed float: $o ldq's word-aligned double left vldr"
+    ! grep -v '^<ldq>:' "$d/pv.off" >&2 || fail "packed float: $o a vldr or vstr off sp short of a word"
+  done
+  echo "packed float: vldr and vstr only at a word, -O0 -O2 -Os"
+}
+case $tgt in arm|thumb2) pk_vfp ;; esac
 case $tgt in
   i386) va_pair "gcc -m32"; fn_pair "gcc -m32" ;;
   rv64) [ -z "$GCC" ] || { va_pair "$GCC -mno-relax"; fn_pair "$GCC -mno-relax"; } ;;
@@ -793,7 +806,7 @@ EOF
   done
   if [ $tgt = arm ]; then
     for o in "" -O2 -Os; do
-      moonrun -t arm $o -o "$d/vwt" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: the fixed ones, $o"; }
+      moonrun -t thumb2 -os linux $o -o "$d/vwt" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: the fixed ones, $o"; }
       timeout 60 qemu-arm "$d/vwt"; a=$?
       [ $a -eq 42 ] || fail "va128: $o a fixed or unprototyped __int128 (got $a want 42)"
     done
@@ -863,7 +876,7 @@ if [ "$tgt" = arm ]; then
 #include <unistd.h>
 int main(void) { return kill(getpid(), SIGSYS) == -1 && errno == ENOSYS ? 42 : 1; }
 EOF
-  moonrun -t arm -o "$d/refused" "$d/.refused.c" > "$d/refused.log" 2>&1 \
+  moonrun -t thumb2 -os linux -o "$d/refused" "$d/.refused.c" > "$d/refused.log" 2>&1 \
     || { cat "$d/refused.log" >&2; fail "refused: mooncc could not build it"; }
   qemu-arm "$d/refused"; a=$?
   [ $a -eq 42 ] || fail "refused: a trapped call did not answer ENOSYS (got $a want 42)"
@@ -874,8 +887,8 @@ int twice(int x) { return hook(x) * 2; }
 static int (*tab[2])(int) = {hook, twice};
 int via(int x) { return tab[1](tab[0](x)); }
 EOF
-  moonrun -t arm -fpic -shared -o "$d/libso.so" "$d/.so.c" > "$d/so.log" 2>&1 \
-    || { cat "$d/so.log" >&2; fail "shared: mooncc -t arm -shared"; }
+  moonrun -t thumb2 -os linux -fpic -shared -o "$d/libso.so" "$d/.so.c" > "$d/so.log" 2>&1 \
+    || { cat "$d/so.log" >&2; fail "shared: mooncc -t thumb2 -os linux -shared"; }
   so=$(arm-none-eabi-readelf -hdr "$d/libso.so")
   for w in "ELF32" "DYN (" "(REL)" "R_ARM_GLOB_DAT" "R_ARM_RELATIVE"; do
     case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
@@ -895,17 +908,17 @@ int main(void) {
 EOF
   printf 'int g_val = 40;\nint g_arr[4];\nint bump(int x) { return x + 1; }\n' > "$d/.gb.c"
   for o in "" -O2; do
-    moonrun -t arm -fpic $o -o "$d/got" "$d/.ga.c" "$d/.gb.c" > "$d/got.log" 2>&1 \
-      || { cat "$d/got.log" >&2; fail "got: mooncc -t arm -fpic $o"; }
+    moonrun -t thumb2 -os linux -fpic $o -o "$d/got" "$d/.ga.c" "$d/.gb.c" > "$d/got.log" 2>&1 \
+      || { cat "$d/got.log" >&2; fail "got: mooncc -t thumb2 -os linux -fpic $o"; }
     qemu-arm "$d/got"; a=$?
     [ $a -eq 42 ] || fail "got: -fpic $o through a relaxed got load (got $a want 42)"
   done
-  moonrun -t arm -fpic -c -o "$d/ga.o" "$d/.ga.c" > "$d/got.log" 2>&1 || { cat "$d/got.log" >&2; fail "got: mooncc -c"; }
+  moonrun -t thumb2 -os linux -fpic -c -o "$d/ga.o" "$d/.ga.c" > "$d/got.log" 2>&1 || { cat "$d/got.log" >&2; fail "got: mooncc -c"; }
   case $(arm-none-eabi-readelf -r "$d/ga.o") in *R_ARM_GOT_PREL*) ;; *) fail "got: no R_ARM_GOT_PREL in the object" ;; esac
   # ..and an executable the system's loader runs: a pie by default, its import's address the
   # got's, no relocation in its text; the phone is the oracle for the run
-  moonrun -t arm -O2 -dynamic-linker /system/bin/linker -o "$d/dx" "$d/.ga.c" "$d/.gb.c" -l:libc.so > "$d/dx.log" 2>&1 \
-    || { cat "$d/dx.log" >&2; fail "dx: mooncc -t arm -dynamic-linker"; }
+  moonrun -t thumb2 -os linux -O2 -dynamic-linker /system/bin/linker -o "$d/dx" "$d/.ga.c" "$d/.gb.c" -l:libc.so > "$d/dx.log" 2>&1 \
+    || { cat "$d/dx.log" >&2; fail "dx: mooncc -t thumb2 -os linux -dynamic-linker"; }
   dx=$(arm-none-eabi-readelf -hlrd "$d/dx")
   for w in "DYN (" "interpreter: /system/bin/linker" "R_ARM_GLOB_DAT    00000000   stderr" "Shared library: [libc.so]"; do
     case $dx in *"$w"*) ;; *) fail "dx: no $w in the executable" ;; esac
@@ -938,21 +951,45 @@ EOF
     arm-none-eabi-gcc -c -O2 -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp -o "$d/fp.o" "$d/.fp.c" \
       || fail "softfp: arm-none-eabi-gcc could not build the reference"
     for o in "" -O2 -Os; do
-      moonrun -t arm $o -mfloat-abi=softfp -nostdlib -o "$d/fpt" "$d/.fpm.c" "$d/fp.o" > "$d/fp.log" 2>&1 \
-        || { cat "$d/fp.log" >&2; fail "softfp: mooncc -t arm -mfloat-abi=softfp $o"; }
+      moonrun -t thumb2 -os linux $o -mfloat-abi=softfp -nostdlib -o "$d/fpt" "$d/.fpm.c" "$d/fp.o" > "$d/fp.log" 2>&1 \
+        || { cat "$d/fp.log" >&2; fail "softfp: mooncc -t thumb2 -os linux -mfloat-abi=softfp $o"; }
       qemu-arm "$d/fpt"; a=$?
       [ $a -eq 42 ] || fail "softfp: $o against gcc's softfp object (got $a want 42)"
     done
     case $(arm-none-eabi-readelf -h "$d/fpt") in *soft-float*) ;; *) fail "softfp: the header does not say soft-float" ;; esac
     va_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp" -mfloat-abi=softfp -nostdlib
   fi
-  moonrun -t arm -mfloat-abi=softfp -o "$d/fpr" "$d/.ga.c" "$d/.gb.c" > "$d/fpr.log" 2>&1 \
+  moonrun -t thumb2 -os linux -mfloat-abi=softfp -o "$d/fpr" "$d/.ga.c" "$d/.gb.c" > "$d/fpr.log" 2>&1 \
     && fail "softfp: a link that pulls moonlibc, which is hard-float, was taken"
   grep -q "softfp links with" "$d/fpr.log" || fail "softfp: the refusal: $(cat "$d/fpr.log")"
   # a static link says its stack is not executable: without pt_gnu_stack a 32-bit arm
   # kernel maps every read as exec too, for it and all it execs (selinux then refuses a gpu)
   case $(arm-none-eabi-readelf -lW "$d/got") in *"GNU_STACK"*" RW  "*) ;; *) fail "static: no PT_GNU_STACK rw" ;; esac
   echo "arm: a trapped call answers ENOSYS, -shared lays a REL object, -fpic loads through the got, -dynamic-linker lays a pie, softfp is gcc's, the stack is not exec"
+  # the hosted profile's other spelling: -t thumb2 -os linux lays -t arm's bytes, object and
+  # link; with no kernel named, or -os none, thumb2 stays a board's
+  ns=0
+  for b in 150-alloc 160-rangeinit 348-libcmore; do
+    f=test/cc/$b.c
+    for o in -O0 -O2 -g "-fpic -Os"; do
+      moonrun -t arm $o -c -o "$d/sp.a.o" "$f" || fail "spelling: $b -t arm $o"
+      moonrun -t thumb2 -os linux $o -c -o "$d/sp.t.o" "$f" || fail "spelling: $b -t thumb2 -os linux $o"
+      cmp -s "$d/sp.a.o" "$d/sp.t.o" || fail "spelling: $b $o: -t thumb2 -os linux is not -t arm's object"
+      ns=$((ns + 1))
+    done
+    moonrun -t arm -o "$d/sp.a" "$f" || fail "spelling: $b links by -t arm"
+    moonrun -t thumb2 -os linux -o "$d/sp.t" "$f" || fail "spelling: $b links by -t thumb2 -os linux"
+    cmp -s "$d/sp.a" "$d/sp.t" || fail "spelling: $b: the links differ"
+    timeout 60 qemu-arm "$d/sp.t" > /dev/null 2>&1; [ $? -lt 124 ] || fail "spelling: $b by -t thumb2 -os linux does not run"
+  done
+  moonrun -t thumb2 -os none -c -o "$d/sp.n.o" test/cc/150-alloc.c || fail "spelling: -t thumb2 -os none"
+  moonrun -t thumb2 -c -o "$d/sp.b.o" test/cc/150-alloc.c || fail "spelling: -t thumb2"
+  for o in sp.n.o sp.b.o; do
+    case $(arm-none-eabi-readelf -A "$d/$o") in *Microcontroller*) ;; *) fail "spelling: $o is not an M-profile object" ;; esac
+  done
+  moonrun -t thumb2 -o "$d/sp.b" test/cc/150-alloc.c > "$d/sp.b.log" 2>&1 && fail "spelling: -t thumb2 linked with no -Ttext"
+  grep -q "bare link needs -Ttext" "$d/sp.b.log" || fail "spelling: the bare refusal: $(cat "$d/sp.b.log")"
+  echo "arm: -t thumb2 -os linux lays -t arm's bytes ($ns objects, 3 links that run); thumb2 with no kernel named stays bare"
 fi
 
 [ $n -gt 0 ] || fail "no programs ran from test/cc/"

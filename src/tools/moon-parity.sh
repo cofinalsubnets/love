@@ -16,7 +16,7 @@
 # test_cts and the cross gates say that.
 # thumb2sp is its own column: its SP-only FPU (the Playdate's STM32F746) softens f64 to
 # __aeabi_* where thumb2's fpv5-d16 does it in hardware. arm is thumb2's code hosted on
-# linux (-t arm), its own column for the lanes a hosted link alone reaches.
+# linux (-t thumb2 -os linux, or -t arm), its own column for the lanes a hosted link alone reaches.
 #
 # usage: moon-parity.sh [table | check | why]
 #   table  (default) the markdown table, ready to paste into doc/misc/moon-c-gaps.md

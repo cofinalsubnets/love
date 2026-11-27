@@ -18,7 +18,7 @@ Instructions for any coding agent in this tree.
 ;
 ; mooncc builds statically linked executables that run on linux, freebsd,
 ; netbsd and macos, using a built in custom libc, for x64, a64 and rv64,
-; with thumb1, thumb2, arm, i386 and wasm as further targets.
+; with thumb1, thumb2, i386 and wasm as further targets.
 ;
 ; kore includes sh, make, vi, as, nc, gzip/gunzip, and lots of other
 ; utilities.

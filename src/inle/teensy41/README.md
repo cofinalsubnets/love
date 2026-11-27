@@ -12,7 +12,7 @@ cd src/inle/teensy41 && make            # -> $R/out/teensy41/love.bin, love.hex
 make flash                           # love src/tools/halfkay.l write out/teensy41/love.bin
 ```
 
-Compiled end to end by **mooncc**: `kern.c` and the drivers with `-t arm` (Thumb-2,
+Compiled end to end by **mooncc**: `kern.c` and the drivers with `-t thumb2 -os linux` (Thumb-2,
 the linux EABI), linked with the root's `xa=arm` love objects, so the image an arm love
 bakes under qemu-arm is the one the board wakes. `mkboot.l` lays the ROM-facing
 FlexSPI/IVT/vector blocks, crt0 and the barrier helpers from holo IR -- there is no `.S`.
