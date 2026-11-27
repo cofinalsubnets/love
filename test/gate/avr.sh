@@ -4,7 +4,7 @@
 # llvm-mc assembles and llvm-objdump reads back as decode.l does; test/holo/avrqemu.l runs one image in
 # the interpreter and on qemu's uno, whose bytes out the uart must agree; kore's objdump -d reads
 # clang's object as llvm-objdump does; test/holo/avrobj.l lays an object
-# whose relocations are llvm-mc's, which lld links alike
+# whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -129,4 +129,85 @@ EOF
   [ "$(printf '%d' $(cat "$d/$f.our.fl"))" = "$(( $(cat "$d/$f.ref.fl") & 127 ))" ] || fail "$f e_flags $(cat "$d/$f.our.fl") against $(cat "$d/$f.ref.fl")"
 done
 [ -z "$ob" ] && ob="; objects as llvm-mc's, linked alike by lld" || { gate_partly "$name: objects unchecked ($ob)"; ob=""; }
-echo "$name: the interpreter's flags and refusals by the manual$co$qe$kr$ob"
+
+# holo's link against lld's: each kind with its target either side of every edge, text at 0 and data in ram.
+# where lld links, the same text, data and symbols; where it refuses, ours refuses as out of reach
+lk=""
+for t in llvm-mc ld.lld llvm-objcopy llvm-nm; do command -v $t > /dev/null 2>&1 || lk="no $t"; done
+nk=0
+# one case: family, chip, data address, the assembly
+both() {
+  printf '%s\n' "$4" > "$d/k.s"
+  llvm-mc --triple=avr --mcpu=$2 -filetype=obj "$d/k.s" -o "$d/k.o" || fail "llvm-mc refused: $4"
+  rm -f "$d/k.ll" "$d/k.hl"
+  ld.lld --image-base=0 -Ttext=0 -Tdata=$3 -e f "$d/k.o" -o "$d/k.ll" > /dev/null 2>&1; l=$?
+  nk=$((nk + 1))
+  if [ $l -ne 0 ]; then
+    AVR_IN="$d/k.o" AVR_DATA=$3 AVR_REFUSE=link-range $love test/holo/avrlink.l > "$d/k.log" 2>&1 \
+      || { cat "$d/k.log"; fail "$1: lld refuses, ours links or scares otherwise: $4"; }
+    return
+  fi
+  AVR_IN="$d/k.o" AVR_DATA=$3 AVR_OUT="$d/k.hl" $love test/holo/avrlink.l > "$d/k.log" 2>&1 \
+    || { cat "$d/k.log"; fail "$1: lld links, ours refuses: $4"; }
+  for x in ll hl; do
+    for q in text data; do llvm-objcopy -O binary -j .$q "$d/k.$x" "$d/k.$x.$q" || fail "llvm-objcopy"; done
+    llvm-nm --defined-only "$d/k.$x" | sort > "$d/k.$x.nm"
+  done
+  for q in text data nm; do cmp -s "$d/k.ll.$q" "$d/k.hl.$q" || { diff "$d/k.ll.$q" "$d/k.hl.$q" | head -5; fail "$1: $q not lld's: $4"; }; done
+}
+# INSN reaching g, N bytes ahead of it or N behind
+fwd() { both $1 $2 $3 ".text
+.global f
+f: $4
+ .fill $5, 1, 0
+g: ret
+.data
+h: .byte 1"; }
+back() { both $1 $2 $3 ".text
+g: ret
+ .fill $5, 1, 0
+.global f
+f: $4"; }
+# INSN on h, N bytes into data
+dat() { both $1 $2 $3 ".text
+.global f
+f: $4
+.data
+ .fill $5, 1, 0
+h: .byte 1"; }
+if [ -z "$lk" ]; then
+  for p in avr5:atmega32u4:0x800100 avr25:attiny85:0x800060; do
+    f=${p%%:*}; r=${p#*:}; c=${r%%:*}; ram=${r#*:}
+    for n in 124 125 126 127 128; do fwd $f $c $ram "breq g" $n; done
+    for n in 122 123 124 125 126 127; do back $f $c $ram "brne g" $n; done
+    for n in 4092 4093 4094 4095 4096 8190; do fwd $f $c $ram "rjmp g" $n; done
+    for n in 4090 4092 4093 4094; do back $f $c $ram "rcall g" $n; done
+    for n in 0 1 510; do fwd $f $c $ram ".word pm(g)" $n; fwd $f $c $ram "ldi r30, pm_lo8(g)" $n; fwd $f $c $ram "ldi r31, pm_hi8(g)" $n; done
+    for n in 0 1 250 300; do fwd $f $c $ram ".byte g" $n; fwd $f $c $ram ".word g" $n; done
+    # n0 puts h+5 on a 256 boundary, where a negated hi8 borrows from nothing
+    n0=$(( (256 - ((ram + 5) & 255)) & 255 ))
+    for n in 0 255 256 1000 $n0; do
+      for i in "ldi r24, lo8(h+5)" "ldi r25, hi8(h+5)" "ldi r24, lo8(-(h+5))" "ldi r25, hi8(-(h+5))" ".word h" ".long h" ".byte h" ".word h+0x10000"; do dat $f $c $ram "$i" $n; done
+    done
+    if [ $f = avr5 ]; then
+      for n in 0 1 0x10000; do fwd $f $c $ram "call g" $n; fwd $f $c $ram "jmp g+0x400000" $n; done
+    fi
+    # the object corpus, holo's and llvm-mc's, with data where the corpus's .byte reaches it
+    [ -s "$d/$f.ref.o" ] && [ -s "$d/ext.s" ] || continue
+    for x in our ref; do
+      llvm-mc --triple=avr --mcpu=$c -filetype=obj "$d/ext.s" -o "$d/ext.o"
+      AVR_IN="$d/$f.$x.o $d/ext.o" AVR_DATA=0x80 AVR_OUT="$d/$f.$x.hl" $love test/holo/avrlink.l > "$d/k.log" 2>&1 || { cat "$d/k.log"; fail "holo's link refused the $f $x corpus"; }
+      ld.lld --image-base=0 -Ttext=0 -Tdata=0x80 -e f "$d/$f.$x.o" "$d/ext.o" -o "$d/$f.$x.elf" || fail "lld refused $f $x"
+      for q in text data; do llvm-objcopy -O binary -j .$q "$d/$f.$x.hl" "$d/$f.$x.hl.$q"; llvm-objcopy -O binary -j .$q "$d/$f.$x.elf" "$d/$f.$x.ll.$q"
+        cmp -s "$d/$f.$x.hl.$q" "$d/$f.$x.ll.$q" || fail "the $f $x corpus's $q is not lld's"; done
+      [ "$(llvm-readelf -h "$d/$f.$x.hl" | sed -n 's/.*Flags: *\(0x[0-9a-fA-F]*\).*/\1/p')" = "$(cat "$d/$f.our.fl")" ] || fail "$f image's e_flags"
+    done
+  done
+  # one family to a link
+  [ -s "$d/ext.s" ] && llvm-mc --triple=avr --mcpu=attiny85 -filetype=obj "$d/ext.s" -o "$d/ext25.o"
+  [ -s "$d/ext25.o" ] && { AVR_IN="$d/avr5.ref.o $d/ext25.o" AVR_DATA=0x80 AVR_REFUSE=link-avr-family $love test/holo/avrlink.l > "$d/k.log" 2>&1 || { cat "$d/k.log"; fail "avr5 linked with avr25"; }; }
+  lk="; links as lld's, $nk cases either side of each reach"
+else
+  gate_partly "$name: links unchecked ($lk)"; lk=""
+fi
+echo "$name: the interpreter's flags and refusals by the manual$co$qe$kr$ob$lk"
