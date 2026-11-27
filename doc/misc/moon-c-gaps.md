@@ -644,7 +644,7 @@ gate compiling clang at `tco=1`, which is what caught it.
 ## target asymmetries
 
 Seven targets: **x64, a64, rv64, thumb2, thumb2sp, thumb1, arm** -- arm is thumb2's code
-hosted on linux (`-t arm`, armv7-a and up). The 32-bit ones carry most of the live gaps, but
+hosted on linux (`-t thumb2 -os linux`, armv7-a and up). The 32-bit ones carry most of the live gaps, but
 not all of them. Everything here is a **loud scare,
 never silent**.
 

@@ -77,11 +77,13 @@
    ;   'rela       target index -> [(off kind sym addend) ..] in file order, the addend ()
    ;               on a REL; 'rels the same as [(target . entries) ..] in header order.
    ;               rels? 2 keeps 'relz target index -> a decoder instead, read by ld-relas
+   ; the ELF32 machines whose relocations are RELA: rv32, xtensa, mips as holo lays it, avr
+   ld-rela32 '(243 94 8 83)
    ; a big-endian file reads as its swap: its tables little-endian, its sections as they were
    (ld-obj id s0 rels?)
     (: _ (#s0 > 52 && s0 0 = 127 && s0 1 = 69 && s0 2 = 76 && s0 3 = 70 ? 0 (scare 'link-not-elf id))
        s (s0 5 = 2 ? (elf-swap s0) s0)
-       fs (? (s 4 = 2) elf64f (s 4 = 1) (elem (rle16 s 18) '(243 94 8) ? elf32rf elf32f) (scare 'link-elf-class id))
+       fs (? (s 4 = 2) elf64f (s 4 = 1) (elem (rle16 s 18) ld-rela32 ? elf32rf elf32f) (scare 'link-elf-class id))
        (f b r) (: i (b + <r) w <>r (? (w = 4) (rle32 s i) (w = 8) (rle64 s i) (w = 2) (rle16 s i) (rdle s i w)))
        (fx nm) (ld-row fs nm)
        shoff (ld-f fs s 0 'e-shoff) shnum (ld-f fs s 0 'e-shnum)
@@ -196,6 +198,9 @@
             ; the thumb bit rides in S (st_value's bit 0) and every branch field drops bit 0, so
             ; ((S+A)|T) falls out of S+A; one image may mix cores, so the widest arm32 backend
             40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
+            ; every avr field but 32's is avr.l's to write
+            83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
+                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
             3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or
@@ -331,7 +336,7 @@
    ;   'dsecs / 'drelas    a debug section's index -> (name off size align flags), and its relas
    ; layout pins 'base later, section index -> load address; ld-dbg 'dbase, -> its offset
    (ld-read id s mach)
-    (: r (ld-obj id s 1) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) '(243 94 8)) 4 9)
+    (: r (ld-obj id s 1) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
        _ (r 'type = 1 && r 'mach = mach ? 0 (scare 'link-machine id))
        secs {} lanes {} drops {} dsecs {}
        ; 'pic: a mips object laid pic (e_flags bit 1), each function's gp from $t9
@@ -1859,6 +1864,10 @@
                           acc (ld-lanes + <os 'named))))
        (go objs ()))
 
+   ; an avr image's e_flags, its objects' family: one family to a link, the relaxable bit clear
+   (ld-avrflags objs)
+    (foldl (\ f ob (rle32 (ob 'src) 36 & 127 @ g (f = () || f = g ? g (scare 'link-avr-family [f g]))))
+           () objs)
    ; which 32-bit reloc patcher a machine's objects take: i386's, arm's (1), or none
    (ld-rel32 mach) (? (mach = 3) 'i386 (mach = 40) 1 ())
    (ldbare32 target runs srcs pns rel?)
@@ -2005,7 +2014,7 @@
                                                 (reloffs i) #(relbs i)
                                                 (nl + 1) (peep lanesx l 0) 4 8))
                              rlanes))
-       hdr (elf32-hdrn 2 ent mach (elf32-eflags target) [shto (nl + 4 + nr) (nl + 3)]
+       hdr (elf32-hdrn 2 ent mach (mach = 83 ? (ld-avrflags objs) (elf32-eflags target)) [shto (nl + 4 + nr) (nl + 3)]
                        (map (g \ elf32-phdr 1 (g 5) (g 2) <g (g 1) (g 3) (g 4) 4096) segs))
        (elf-order mach
         (hdr . ([(ld-zeros (foff - hdrsz))] + pieces

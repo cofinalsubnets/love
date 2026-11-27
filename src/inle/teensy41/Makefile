@@ -38,7 +38,7 @@ define te_flat
 endef
 # kmain over these drivers, linked from the arm love's own objects (the root's xa=arm
 # lane), so the image that love bakes is the one this wakes
-k_cc = $(MOONCC) -t arm -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
+k_cc = $(MOONCC) -t thumb2 -os linux -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
 k_hdr = $(addprefix $(R)/out/lib/,baked.h distlist.h korelist.h crewlist.h seat.h tasks.h)
 k_inle = kmain sys hda
 k_ih = $(wildcard $(S)/inle/*.h)                  # kboot.h lays the record kern.c fills
@@ -69,7 +69,7 @@ k_xo = $(R)/out/x-arm/o.list $(R)/out/x-arm/o/love/noblob.o
 $(R)/$(o)/baker: $(k_xo) $(lv)
 	@echo MOON	$@
 	@mkdir -p $(dir $@)
-	@cd $(R) && $(MOONCC) -t arm $$(cat out/x-arm/o.list) out/x-arm/o/love/noblob.o -o $(o)/baker
+	@cd $(R) && $(MOONCC) -t thumb2 -os linux $$(cat out/x-arm/o.list) out/x-arm/o/love/noblob.o -o $(o)/baker
 $(R)/$(o)/love.img: $(R)/$(o)/baker $(R)/$(k_cat)
 	@echo BAKE	$@ "(qemu-arm)"
 	@cd $(R) && LOVE_NO_IMAGE=1 LOVE_NO_GLAZE=1 qemu-arm $(o)/baker bake -l $(k_cat) $(o)/love.img > $(o)/bake.log 2>&1 \
