@@ -138,7 +138,15 @@
    fl2 (mesh-pack (mesh-sheet [-2.0 0.0 -2.0] [4.0 0.0 0.0] [0.0 0.0 4.0] 4 4 [0.0 1.0 0.0] (p \ [0.0 0.0]) -1 white))
    b3 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 1.0] 1.0) _ (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 1.0] 1.0)
    c3 (peep (b3 0) (mid * 8 + 5) 0.0) b4 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 5.0] 1.0) k4 (mesh-lit-ks fl2 [1.0 5.0]) l4 (fl2 'live 'ks)
+   s4 (show (b4 0))
    b5 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [2.0 5.0] 1.0)
+   ; ..its one pin lays what a pin a colour did, a strength past all number too, and on a tray of its
+   ; own: the one before is as it was
+   l5 (fl2 'live) nan (1.0 / 0.0)
+   (three v ks) (foldl (\ v j (pin v (l5 'ix + 5 + j) (1.0 * l5 'c8 j * foldl (\ a i (a + ks i * l5 'chs i j)) (l5 'base j) ^#(l5 'chs)))) v ^3)
+   e5 (three (b4 0) [2.0 5.0]) s5 (show (b5 0))
+   b7 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [nan 5.0] 1.0) e7 (three (b5 0) [nan 5.0])
+   _ (test (s5 = show e5) (show (b4 0) = s4) (s5 != s4) (show (b7 0) = show e7) (show (b5 0) = s5) (has? (show (b7 0)) "infinity"))
    ; ..its lamps' slots for a gpu: each slot's light where that lamp is, 0 past them and where none reaches
    fl3 (mesh-pack (mesh-sheet [-2.0 0.0 -2.0] [4.0 0.0 0.0] [0.0 0.0 4.0] 4 4 [0.0 1.0 0.0] (p \ [(p 0) (3.0 + p 2)]) -1 [0.5 1.0 0.25]))
    cd (mesh-lamp fl3 {'at [[-2.0 1.0 -2.0]] 'c [0.2 0.7 0.4] 'r 2.0}) cu (mesh-lamp fl3 {'at [[0.0 1.0 0.0]] 'c [1.0 0.5 0.3] 'r 1.5})
