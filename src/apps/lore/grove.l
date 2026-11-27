@@ -20,7 +20,7 @@
  (rr g lo hi) (lo + (hi - lo) * rnd g)
  (num? v) (charm? v || gem? v)
  ; d turned off by ang toward a thrown bearing round it
- (spread g d ang) (turn d (turn (side d) d (rr g 0.0 tau)) ang)
+ (spread g d ang) (swivel d (swivel (side d) d (rr g 0.0 tau)) ang)
  (grove-new p) (: g (rnd-new (p 'seed)) segs {'n 0} pts {'n 0}
    inside (peep p 'inside 1) keep? (peep p 'keep? 0) crown-y (peep p 'crown 0.0)
    ; ..the leaf and the fruit, as a species gives them: a number, or [lo hi] thrown

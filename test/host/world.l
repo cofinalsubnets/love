@@ -1125,19 +1125,22 @@
    (dce k) (: y (decay-at dc0 (dct + k * dcl)) (sqrt (net (y * y) / 4000.0))))
  (test (dcl > 5.0) (decay-at (decay-new 0.25) (dct + 0.0) = decay-at dc0 dct) (dce 0 > 0.05) (dce 150 < 0.3 * dce 0)
        (dce (int (dc0 'gone / dcl + 0.5) + 1) = 0.0) (0.0 < dce (int (dc0 'gone / dcl + 0.5) - 2)) (0.0 < dc0 'gone <= 902 * dcl))
-; the way between levels: a herald within its reach makes for the eye and meeting it leaves
-; for its file, by the level's own folder; a bed tapped is lain on, then left for its entry;
-; and one come to by a bed's entry wakes on it and stands beside it, on its left
+; the way between levels: a level's own feat, played where a move puts it, its texture among
+; the level's, leaves for its file by the level's own folder once the eye is within its reach;
+; a bed tapped is lain on, then left for its entry; and one come to by a bed's entry wakes on
+; it and stands beside it, on its left
 (: wtx "(: face (texture 4 4 1 '((fill (rgb 1 1 0)))))"
-   way (world-read (wtx + "(level \"w\" (room [-6 0 -6] [6 4 6]) (start [0 0 -5] 0 0)
-                          (herald [0 2 3] 1 2.5 face \"next.l\" 'in) (sleep-bed [3 0 -3] 0 \"back.l\" ())
+   ltx """(: lead {'key 'lead 'step (\ E st (: q <(E 'placed st 'lead) e (E 'eye-at st) (net (map (k \ 2 (e k - q 'at k)) ^3) < 2 (q 'data 'reach) ? (E 'go st (q 'data 'file) (q 'data 'entry)) st)))})"""
+   way (world-read (wtx + ltx + "(level \"w\" (room [-6 0 -6] [6 4 6]) (start [0 0 -5] 0 0)
+                          (move [0 0 1] [(play lead [0 2 2] {'reach 2.5 'file \"next.l\" 'entry 'in 'tex face})]) (sleep-bed [3 0 -3] 0 \"back.l\" ())
                           (wake-bed 'up [-3 0 -3] 0) (entry 'door [0 0 5] 180 0))"))
    (frames st n) (? (n < 1 || st 'done) st (: _ (pin st 'dt 0.05) _ (world-move st) (frames st (n - 1))))
    far (frames (world-new 16 8 way "lv/") 20)
    near (frames (pins (world-new 16 8 way "lv/") 'pz 1.0) 40)
    bed (world-new 16 8 way "lv/") _ (pins bed 'px 2.0 'pz -2.0 'py 1.6 'th (pi / 2.0) 'ph -1.0)
    lie (frames (world-step bed 'tap) 200) at (world-at 16 8 way "lv/" 'door) up (world-at 16 8 way "lv/" 'up) ue (up 'eye) uy (up 'py) woke (frames up 100)
- (test (!(far 'done)) (peep far 'goto () = ()) (near 'done) (near 'goto = ["lv/next.l" 'in])
+ (test (way 'plays 0 'at = [0.0 2.0 3.0]) (charm? (way 'plays 0 'data 'tex)) (way 'plays 0 'data 'tex < #(way 'textures))
+       (!(far 'done)) (peep far 'goto () = ()) (near 'done) (near 'goto = ["lv/next.l" 'in])
        (lie 'eye = 'lie) (lie 'goto = ["lv/back.l" ()]) (lie 'py < 0.6)
        (at 'pz = 5.0) (abs (at 'th - pi) < 1e-9) (ue = 'move) (uy < 0.6)
        (woke 'eye = 'walk) (abs (woke 'py - 1.6) < 0.01) (woke 'px < -3.9) (!(woke 'done))))

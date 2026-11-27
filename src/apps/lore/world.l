@@ -1299,7 +1299,6 @@
     'ball (two? (lv 'balls) ? (ball-mesh ()) ()) 'roller-c (lv 'roller @ () () o (o 'c)) 'roller (lv 'roller @ () () o (roller-mesh (o 'r) (o 'c @ c (: y (0.2126 * c 0 + 0.7152 * c 1 + 0.0722 * c 2) [y y y])))) 'wisp (two? (lv 'wisps) ? (wisp-mesh ()) ()) 'lit lit
     'plushes (map (u \ (: f (file-of dir u) (kept ['plush (u 'toy) f (stamp f)] (_ \ plush-of (u 'toy) f)))) (lv 'plushes))
     'spins (map (s \ spin-mesh s tt) (lv 'spins))
-    'heralds (map (h \ (: i (tix tt (h 'tex)) [i (tt i 1) (tt i 2)])) (lv 'heralds))
     'orbs (map (o \ (: k ['orb (o 'at) (o 'r) (o 'tex) (o 'turns) (o 'coarse) (peep o 'in 0) tt] pk (kept k (_ \ mesh-pack (orb-mesh o tt)))
                        {'pk pk 'lit (lit-of k pk) 'round (2.0 * tt (tix tt (o 'tex)) 1)}))
                (lv 'orbs))
@@ -1331,7 +1330,8 @@
                      @ h (string? h ? (scene-put f h, h))))))
  ; ..the level by its stowed bytes, for show takes seconds over a big one, less where it is come
  ; to, but on a surface, whose sun stands over the start
- (scene-of lv) (tablet? (peep lv 'surface ()) ? lv (foldl (\ t k (pin t k (lv k))) {} (filter (!= 'start) (keys lv))))
+ ; ..and never what a level plays, whose feats are its code and make no scene
+ (scene-of lv) (: sf (tablet? (peep lv 'surface ())) (foldl (\ t k (pin t k (lv k))) {} (filter (k \ k != 'plays && (sf || k != 'start)) (keys lv))))
  (scene-key d lv dir) (scene-id d @ id
    (string? id && sha256 (cats (["lore-scene 3\n" id "\n" (stow-canon (scene-of lv) @ b (string? b ? b (show lv))) "\n"]
                                 + map (f \ uread f @ r "\(f)\n\(two? r ? <>r "")\n") (scene-files lv dir)))))
@@ -1845,7 +1845,7 @@
    vines (catmap (q \ (: n (net (q 'ts <= st 'mt - peep st 'vined 1e9))
                          (n @ 0 () (: b (relit (q 'pk) (q 'lit)) [(named (q 'pk) (n = #(q 'ts) ? b [(b 0) (b 1 (iota (4 * n)))]) [(mesh-lit-ks (q 'pk) dk) n])]))))
                     (filter seen? (sc 'vines)))
-   tears (tears-of st @ () () b [b]) hds (heralds-of st)
+   tears (tears-of st @ () () b [b]) hds (feats-frame st)
    gates (map (i \ (: q (sc 'gates i) g (lv 'gates i) (gate-swung (relit (q 'pk) (q 'lit)) (q 'pk) g (gate-an g (st 'gates i))))) ^#(lv 'gates))
    ; ..what moves laid on a surface frame by frame, what stands laid with the scene
    (bd l) (tablet? sf ? (map (bent-tris sf) l) l)
@@ -2073,7 +2073,7 @@
  ; a frame's motion: the shots in turn, each for its seconds, and nothing else moving till
  ; they are done; the frame of the cut already the level's
  (world-move st) (: cut (st 'cut) dt (peep st 'dt (1.0 / fps)) ct (peep st 'ct 0.0 + dt)
-   (? (atom? cut) (falls! (heralds! (play-steps st))) (ct < <cut 'secs) (pin st 'ct ct)
+   (? (atom? cut) (falls! (feats-step (play-steps st))) (ct < <cut 'secs) (pin st 'ct ct)
       (atom? >cut) (play-steps (cue st)) (pins st 'cut >cut 'ct 0.0)))
  ; ..a slow frame moved in steps no longer than a twenty-fifth, each the frame's ways, so a long
  ; one strides little further at once than a quick one, and a frame a hair late is still one step
@@ -2366,28 +2366,9 @@
         (: b (bed-of {'at (e 'foot) 'deg (e 'deg)} -1.0) h (b 'head)
            _ (pins st 'px (h 0) 'pz (h 1) 'py (b 'top + 0.18) 'th (b 'th) 'ph 1.45)
            (gesture-begin st (gesture-wake b (e 'y + eye-h)))))))
- ; --- a herald: once the eye comes within its reach it makes for the eye, faster and
- ;     faster, and meeting it goes on where it leads. drawn flat, facing the eye ---
- herald-a 14.0 herald-meet 0.45
- (heralds! st) (: hs (st 'lvl 'heralds) dt (peep st 'dt (1.0 / fps)) e (eye-at st)
-   ss (st 'hs @ () (: l (map (h \ {'p (h 'at) 'on 0 'v 0.0}) hs) (pin st 'hs l, l)) l l)
-   (step i) (: h (hs i) q (ss i) d (c- e (q 'p)) n (sqrt (dot d d))
-     (? (st 'done) st
-        (n < herald-meet && q 'on) (go! st (h 'file) (h 'entry))
-        (!(q 'on)) (n < h 'reach ? (pin q 'on 1) q)
-        (: v (q 'v + herald-a * dt) (pins q 'v v 'p (c+ (q 'p) (c* (min 1.0 (v * dt / n)) d))))))
-   (#hs = #ss ? (each ^#hs step) (pin st 'hs ()), st))
  ; ..a fall: once the feet are below a level's fall's height, it is left
  (falls! st) (: fs (st 'lvl 'falls)
    (? (atom? fs || peep st 'done 0) st (st 'py - eye-h < <fs 'y) (go! st (<fs 'file) (<fs 'entry)) st))
- (heralds-of st) (: hs (st 'hs) ts (st 'sc 'heralds) th (st 'th) ph (st 'ph)
-   r [(cos th) 0.0 -(sin th)] u [-(sin th * sin ph) (cos ph) -(cos th * sin ph)]
-   (one i) (: q (hs i) t (ts i) z (0.5 * st 'lvl 'heralds i 'size) p (q 'p) W (t 1) H (t 2)
-     (at a b x y) (c+ p (c+ (c* (a * z) r) (c* (b * z) u)) @ c [(c 0) (c 1) (c 2) x y 0.0 1.0 0.0 1.0 1.0 1.0])
-     (mesh-shine (mesh-pack (mesh [(at -1.0 1.0 0.0 0.0) (at 1.0 1.0 W 0.0) (at 1.0 -1.0 W H) (at -1.0 -1.0 0.0 H)]
-                                  [[0 1 2 (t 0)] [0 2 3 (t 0)] [0 2 1 (t 0)] [0 3 2 (t 0)]]))
-                 1.0))
-   (#hs = #ts ? (map one (filter (i \ hs i 'on) ^#hs)) ()))
  ; ..tears: one from under the eye as it weeps, falling till it meets the ground, and there
  ; a dark patch soaking in, dried from its edge in a few seconds
  tear-c [0.26 0.33 0.46] wet-c [0.02 0.035 0.02] tear-dry 1.5 tear-gone 5.0
@@ -2433,6 +2414,19 @@
    (pin f ix ((((v >> 16 & 255) * 2 // 5) << 16) | (((v >> 8 & 255) * 2 // 5) << 8) | ((v & 255) * 2 // 5))))
  (look-way st) (: th (st 'th) ph (st 'ph) [(sin th * cos ph) (sin ph) (cos th * cos ph)])
  (eye-at st) [(st 'px) (st 'py) (st 'pz)]
+ ; --- the feats: what a level makes of its own past its rooms, doors and lights, placed by
+ ;     scenery's play and met through these hooks alone. a feat {'key K 'step .. 'frame ..}
+ ;     keeps its state under st's K, let go when the level is read again, and a hook it has
+ ;     not is not asked. each hook is handed E, feat-words', the world's words a feat may use:
+ ;     'step (E st) a frame on; 'frame (E st) meshes drawn with what moves ---
+ (feat-words _) {'fps fps 'eye-at eye-at 'go go! 'placed placed 'tex feat-tex}
+ ; ..where a level placed its own K, each {'at 'data}; a texture's [index w h] by name
+ (placed st k) (filter (q \ q 'key = k) (peep (st 'lvl) 'plays ()))
+ (feat-tex st nm) (: tt (map (t \ [(t 'name) (t 'w) (t 'h)]) (textures (st 'lvl))) i (tix tt nm) [i (tt i 1) (tt i 2)])
+ (feats-in lv) (foldl (\ a q (elem (q 'key) (map (f \ f 'key) a) ? a (a + [(q 'feat)]))) () (peep lv 'plays ()))
+ (feats-of lv k) (filter (f \ peep f k () != ()) (feats-in lv))
+ (feats-step st) (foldl (\ st f (f 'step (feat-words ()) st)) st (feats-of (st 'lvl) 'step))
+ (feats-frame st) (catmap (f \ f 'frame (feat-words ()) st) (feats-of (st 'lvl) 'frame))
  (wind-k st) (st 'wind @ () 0.0 t0 (min 1.0 ((st 'mt - t0) / wind-t)))
  ; ..where the hands hold it: out before the feet, so let fall it is not kicked, high as the
  ; look, drawn back and down as it winds
@@ -3049,6 +3043,7 @@
                gs (#(lv 'gates) = #(st 'gates) ? (st 'gates) (gates-new lv))
                sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
                bl (#(lv 'balls) + #(lv 'wisps) + #(lv 'plushes) + (lv 'roller = () ? 0 1) = #(st 'balls) ? (st 'balls) (balls-new lv sc))
+               _ (each (feats-in lv) (f \ pin st (f 'key) ()))
                _ (each bl (b \ pins b 'pk () 'r (b 'kind @ 'plush (sc 'plushes (b 'i) 'r) (b 'r))))
                (seen-by (pins st 'hum () 'lvl lv 'sc sc 'doors ds 'cars cs 'lifts ls 'gates gs 'balls bl 'msg ("read " + st 'path + " again")
                                'err 0 'msg-t (st 'mt)) now))))))

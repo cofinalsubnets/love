@@ -347,7 +347,7 @@
     ; ..and the long ones sweeping out low off the long limb, twigs off them, leaves at every end
     _ (each ^(int (rr 2.0 3.99))   ; how many
         (j \ (: o (lerp (up 2) (up 3) (rr 0.0 1.0)) a (rr -0.5 0.3)   ; from where, turned how far
-                d (unit (c+ (turn (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] a) [0.0 0.6 0.0]))   ; their way
+                d (unit (c+ (swivel (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] a) [0.0 0.6 0.0]))   ; their way
                 sw (branch! o d (rr 2.6 3.8) 7 0.06 0.022 0.35 0.07)
                 (each [2 3 3 4 4 5 5 6 6] (i \ (: d2 (unit (c+ (spread (dir (sw (i - 1)) (sw i)) (rr 0.5 1.1)) [0.0 -0.4 0.0]))
                                         tw2 (branch! (sw i) d2 (rr 0.4 1.0) 2 0.018 0.01 0.4 0.15)
@@ -389,7 +389,7 @@
    ; ..a fork that would reach into the trunk goes the other way
    (fork a b r c fz k) (: p (lerp a b (rr 0.4 0.75)) ax (c+ b (c* -1.0 a))
      ang ((rr 0.0 1.0 < 0.5 ? -1.0 1.0) * rr 0.4 0.9) ln (rr 0.3 0.55 * sqrt (dot ax ax))
-     (tip g) (keep (c+ p (c* ln (unit (turn (unit ax) [0.0 1.0 0.0] (g * ang))))))
+     (tip g) (keep (c+ p (c* ln (unit (swivel (unit ax) [0.0 1.0 0.0] (g * ang))))))
      q (tip 1.0 @ q (from q < 0.3 + r ? (tip -1.0) q) @ q [(q 0) (max (0.55 * r) (q 1 + rr -0.1 0.05)) (q 2)])
      rd [p q (0.55 * r) c fz]
      (0 < k && rr 0.0 1.0 < 0.5 ? (rd . fork p q (0.55 * r) c fz (k - 1)) [rd]))

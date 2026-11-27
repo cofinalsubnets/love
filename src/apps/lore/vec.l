@@ -2,7 +2,7 @@
 ; for one pixel or for a whole screen of them, and the arithmetic of each. and the hash's
 ; value noise, eased between its lattice, for any texture a scene lays; the dice a scene
 ; throws; and points as a camera tablet sees them ('e 'f 'r 'u the eye and its axes, 'w 'h 'foc).
-(module (vec sat sq mag frac c* cm c+ c- cmix dot unit cross lerp turn side vn rnd rnd-new sight spot)
+(module (vec sat sq mag frac c* cm c+ c- cmix dot unit cross lerp swivel side vn rnd rnd-new sight spot)
 (borrow 'view)                          ; the hash, flo, over
 (:
  (sat v) (min 1.0 (max 0.0 v))
@@ -19,7 +19,7 @@
  (cross a b) [(a 1 * b 2 - a 2 * b 1) (a 2 * b 0 - a 0 * b 2) (a 0 * b 1 - a 1 * b 0)]
  (lerp a b f) (c+ a (c* f (c+ b (c* -1.0 a))))
  ; d turned by ang about the unit axis k, and a unit square to d
- (turn d k ang) (: c (cos ang) sn (sin ang)
+ (swivel d k ang) (: c (cos ang) sn (sin ang)
                    (c+ (c+ (c* c d) (c* sn (cross k d))) (c* (dot k d * (1.0 - c)) k)))
  (side d) (unit (cross d (mag (d 1) < 0.95 ? [0.0 1.0 0.0] [1.0 0.0 0.0])))
  ; value noise: the hash on a lattice, eased between

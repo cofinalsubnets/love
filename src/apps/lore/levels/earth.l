@@ -1,5 +1,6 @@
 ; `love play src/apps/lore/levels/earth.l`, and `love play edit` the same
 (borrow 'scenery)
+(borrow '(vec mesh))                   ; for the herald
 
 ; the textures, their layers listed at the top of src/apps/lore/swatch.l. (tiles n m a b
 ; grout): square tiles, two a side in n texels m metres across, a and b by turns, in grout
@@ -481,6 +482,32 @@
                               (noise 6 0.1) (grid 16 16 1 (shade 0.7)))))
 (: smiley (texture 64 64 1 '((fill hole) (disc 32 32 30 (rgb 1 0.86 0.2)) (disc 32 36 20 (rgb 0.2 0.12 0.08)) (disc 32 31 20 (rgb 1 0.86 0.2))
                              (disc 22 24 5 (rgb 0.2 0.12 0.08)) (disc 42 24 5 (rgb 0.2 0.12 0.08)))))
+; ..the face a herald: once the eye comes within its reach it makes for the eye, faster and
+; faster, and meeting it goes on to FILE at ENTRY. drawn flat, facing the eye, both sides. the
+; level's own, met by world through its feat's hooks
+(: herald-feat
+   (: accel 14.0 meet 0.45
+      ; ..each still till the eye is within its reach, then after it
+      (step E st) (: hs (E 'placed st 'herald) dt (peep st 'dt (1.0 / E 'fps)) e (E 'eye-at st)
+        ss (peep st 'herald () @ () (: l (map (h \ {'p (h 'at) 'on 0 'v 0.0 'tex (E 'tex st (h 'data 'tex))}) hs) (pin st 'herald l, l)) l l)
+        (one i) (: h (hs i 'data) q (ss i) d (c- e (q 'p)) n (sqrt (dot d d))
+          (? (st 'done) st
+             (n < meet && q 'on) (E 'go st (h 'file) (h 'entry))
+             (!(q 'on)) (n < h 'reach ? (pin q 'on 1) q)
+             (: v (q 'v + accel * dt) (pins q 'v v 'p (c+ (q 'p) (c* (min 1.0 (v * dt / n)) d))))))
+        (#hs = #ss ? (each ^#hs one) (pin st 'herald ()), st))
+      ; ..and those on their way drawn
+      (frame E st) (: hs (E 'placed st 'herald) ss (peep st 'herald ()) th (st 'th) ph (st 'ph)
+        r [(cos th) 0.0 -(sin th)] u [-(sin th * sin ph) (cos ph) -(cos th * sin ph)]
+        (one i) (: q (ss i) t (q 'tex) z (0.5 * hs i 'data 'size) p (q 'p) W (t 1) H (t 2)
+          (at a b x y) (c+ p (c+ (c* (a * z) r) (c* (b * z) u)) @ c [(c 0) (c 1) (c 2) x y 0.0 1.0 0.0 1.0 1.0 1.0])
+          (mesh-shine (mesh-pack (mesh [(at -1.0 1.0 0.0 0.0) (at 1.0 1.0 W 0.0) (at 1.0 -1.0 W H) (at -1.0 -1.0 0.0 H)]
+                                       [[0 1 2 (t 0)] [0 2 3 (t 0)] [0 2 1 (t 0)] [0 3 2 (t 0)]]))
+                      1.0))
+        (#hs = #ss ? (map one (filter (i \ ss i 'on) ^#ss)) ()))
+      {'key 'herald 'step step 'frame frame}))
+; ..one placed: size across, waiting at at till the eye is within reach
+(: (herald-at at size reach t file nm) (play herald-feat at {'size (1.0 * size) 'reach (1.0 * reach) 'tex t 'file file 'entry nm}))
 
 ; the pieces, each standing with its top at y: a floor slab w by d, and the furniture
 (: (slab x y z w d) (skin {'floor carpet 'walls cast 'ceiling cast}
@@ -1150,7 +1177,7 @@
     (telescope scope-at (aim 'deg) (aim 'pitch) (rgb 0.9 0.9 0.87))
     (coarse 4 (glow (orb orb-at 6 pinkorb 0.06)))
     (coarse 4 (glow (inward (orb orb-at 5.95 pinkin 0.06))))
-    (herald orb-at 1.6 5.9 smiley "ring.l" ())])
+    (herald-at orb-at 1.6 5.9 smiley "ring.l" ())])
   (poster [-4.7 -7.8 6.4] 0.7 1.0 ())
   ; inside the easternmost block, a room no one can reach: a window in its west face onto the
   ; chamber beside it, and a door in its east wall
