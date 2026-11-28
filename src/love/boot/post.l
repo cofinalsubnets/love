@@ -144,6 +144,25 @@
                (prior m))
       b))
 
+; --- borrow said with names: (borrow world (vec c+ c*) (posix (open posix-open))) takes world
+; whole, of vec only c+ and c*, of posix its open as posix-open. a module or a member missing
+; scares. nothing is evaluated: a module chosen as the program runs is borrow-of's, as are a
+; path given as a string and, while the tree still says them, 'name and '(name ..)
+(: borrow-of borrow
+   ; the members ps of m, each [name as], in a layer of their own, a macro by its name too
+   (borrow-pick m ps) (: M (cite m) _ (tablet? M ? 0 (scare 'no-module m)) ks (keys M) ms (peep M 0 {})
+     t (foldl (\ t p (? (elem (p 0) ks) (pin t (p 1) (M (p 0)))
+                        (tablet? ms && elem (p 0) (keys ms)) (: mt (peep t 0 {}) (pin mt (p 1) (ms (p 0)), pin t 0 mt))
+                        (scare 'no-member [m (p 0)])))
+              {} ps)
+     (borrow-of t)))
+(:: 'borrow (l \ (: (pick? e) (two? e && nom? <e && two? >e && all (x \ (nom? x || (two? x && #x = 2 && all nom? x))) >e)
+                    (one e) (? (nom? e) ['borrow-of ['\ e]]
+                               (string? e || (two? e && <e = '\)) ['borrow-of e]
+                               (pick? e) ['borrow-pick ['\ <e] ['\ (map (x \ nom? x ? [x x] x) >e)]]
+                               (scare 'not-a-borrow e))
+                   (. 'do (map one l)))))
+
 ; a module's macros (its key 0) into the head layer, without its names: ks names them, ()
 ; takes all. the way to get macros from a module reached by `cite`.
 (: (transcribe m ks)

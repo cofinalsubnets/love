@@ -11,8 +11,8 @@
 ;   (foot-next v sw)        which of six takes a foot makes next, v the last and sw the stride
 ;   (step-sound f v)        take v of a foot on feel f, a string: [samples rate]
 (module (mixer mix-cry mix-new snd-noise snd-soft foot-next step-sound)
-(borrow 'rove)
-(borrow 'horn)                          ; song-rate
+(borrow rove)
+(borrow horn)                          ; song-rate
 (:
  ; ..noise from a hash of each sample's time, about -1..1
  (snd-noise t) (: h (sin (t * 12345.678 + 0.5) * 43758.5453) (2.0 * (h - floor h) - 1.0))

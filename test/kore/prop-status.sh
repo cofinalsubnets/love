@@ -5,7 +5,7 @@
 # every main answers its status rather than quitting, so a caller in the image survives a
 # failing tool. one image, four tools answering 1, 2 (a deep udie), 0, 0: the run reaches the
 # last say with exactly those charms
-LOVE_NO_IMAGE= "$m" -e '(: _ (borrow (name "kore")) a (kore-main (list "false"))
+LOVE_NO_IMAGE= "$m" -e '(: _ (borrow kore) a (kore-main (list "false"))
                                     b (kore-main (list "test" "(" "x"))
                                     c (kore-main (list "true"))
                                     d (kore-main (list "echo" "alive"))
@@ -15,7 +15,7 @@ r=$?
 [ $r -eq 0 ] || fail "kore in-image: the process did not survive four tools (exit $r)"
 [ "$(tail -1 "$o")" = "1 2 0 0" ] || fail "kore in-image statuses: $(tail -1 "$o")"
 # ..and an unknown tool is no program of kore's: () and nothing ends
-LOVE_NO_IMAGE= "$m" -e '(: _ (borrow (name "kore")) r (kore-main (list "nosuchtool"))
+LOVE_NO_IMAGE= "$m" -e '(: _ (borrow kore) r (kore-main (list "nosuchtool"))
                                     _ (say out ("after " + show r + "\n")) (quit 0))' > "$o" 2>/dev/null
 [ "$(tail -1 "$o")" = "after ()" ] || fail "kore in-image unknown tool: $(tail -1 "$o")"
 echo "kore: the status charm (mains answer, the image survives, the seat quits) ok"
