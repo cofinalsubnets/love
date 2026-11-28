@@ -143,9 +143,9 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ;   accessor is cap -- and love orders across kinds, so the misread answers 0 in silence
 ; - 3 / 2 = 1.5 && 3 // 2 = 1: / returns a float, use // for int
 ; - (-17 % 8) = -1: % and // truncate toward zero; hand-roll floor-mod
-; - (: a b  b 5 ..) is ";; missing b": a value binding sees only EARLIER siblings, a
-;   lambda body sees later ones too. same split when a module file bakes -- `name value`
-;   runs at bake, `(name args)` defers
+; - (: a b  b 5 ..) is ";; missing b": a value binding sees the EARLIER siblings and the
+;   let's function rows, under a lambda too; a function row and the body see every sibling.
+;   same split when a module file bakes -- `name value` runs at bake, `(name args)` defers
 ; - a mid-letrec check must bind: `_ (test ..)`. bare `(test ..)` is define-sugar,
 ;   so a false one never runs and passes in silence. `test` is the harness macro
 ;   (test/00-init.l: records and carries on); `assert` is post.l's, and it scares

@@ -29,8 +29,8 @@
 (: court-kb (view-bind view-binds court-binds))
 (: (up hr) (: st (pins (at hr) 'px 0.0 'pz 0.0 'ph 1.5 'wx (sky-weather 0)) c (mesh-flat (court-pens st))
               l (c 0 + c 1 + c 2) w (st 'w) n #l b (net l / n * 4.0 + 0.05 < l) i (iota n)
-              (at k) (peep b k 0)
-              [(net b) (net (b * (at (i + 1) + at (i - 1) + at (i + w) + at (i - w) = 0)))])
+              (px k) (peep b k 0)
+              [(net b) (net (b * (px (i + 1) + px (i - 1) + px (i + w) + px (i - w) = 0)))])
    night (up 23.0) day (up 13.0)
  (test (5 < night 1) (day 0 = 0)))
 
