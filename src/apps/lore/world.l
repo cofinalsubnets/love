@@ -1525,7 +1525,7 @@
  ; ..each triangle laid both ways round, so the cull keeps it from either side
  (two-faced ts) (ts + map ([a b c t] \ [a c b t]) ts)
  ; ..how far into the spot a place is, 1 well in it and 0 out past its rim
- (spot-k r d) (: u (min 1.0 (max 0.0 ((1.25 * r - d) / (0.5 * r)))) (2 u * (3.0 - 2.0 * u)))
+ (spot-k r d) (smooth ((1.25 * r - d) / (0.5 * r)))
  (beam-step! st dt) (: bm (peep (st 'lvl) 'beam ()) sf (st 'sc 'surf)
    (? (!(tablet? bm) || !(tablet? sf)) st
       (: lx (sf 'lx) lz (sf 'lz) s (peep st 'beam () @ () (: s {'t 0.0 'lock 0 'p [(0.5 * lx) (0.84 * lz)]} (pin st 'beam s, s)) s s)
@@ -1566,7 +1566,7 @@
          (fogged l) (min 0.75 (max 0.0 ((l - mn) / (mf - mn))))
          m 24 svs (catmap (i \ (: f (1.0 - 2 (1.0 - i / (m - 1.0))) P (c+ D (c* f (c- S D))) lo (min 1.0 (max 0.0 ((P 1 - S 1 - 0.3) / 3.5))) w (rd * 0.9 + f * (0.8 * r - rd * 0.9))
                                    o (c- P e) l (sqrt (dot o o)) q (min 1.0 (bd / max 1e-3 l)) P (c+ e (c* q o)) w (q * w)
-                                   a (2 lo * (3.0 - 2.0 * lo) * (0.025 + 0.05 * f) * exp (-0.015 * max 0.0 (l - bd)) / (1.0 - fogged (q * l)))
+                                   a (smooth lo * (0.025 + 0.05 * f) * exp (-0.015 * max 0.0 (l - bd)) / (1.0 - fogged (q * l)))
                                   (map ([x y] \ vx P (x * w) 0.0 (y * a)) bell)))
                        ^m)
          k #bell (quad a b) [[a b (b + 1) -2] [a (b + 1) (a + 1) -2]]
@@ -1576,7 +1576,7 @@
          b (player-of st) br (tablet? b ? (b 'r) 0.0) bx (tablet? b ? (near-to (b 'p 0) (S 0) lx) 0.0) bz (tablet? b ? (near-to (b 'p 2) (S 2) lz) 0.0)
          bd (sqrt (2 (bx - S 0) + 2 (bz - S 2))) on (br > 0.0 && bd < 1.25 * r + br)
          C (on ? [bx bz] [(S 0) (S 2)]) R (1.25 * r + (on ? bd 0.0))
-         (lit x z) (? !on 1.0 (: u (min 1.0 (max 0.0 ((sqrt (2 (x - bx) + 2 (z - bz)) - 0.85 * br) / (0.3 * br)))) (2 u * (3.0 - 2.0 * u))))
+         (lit x z) (? !on 1.0 (smooth ((sqrt (2 (x - bx) + 2 (z - bz)) - 0.85 * br) / (0.3 * br))))
          (pool x z) (spot-k r (sqrt (2 (x - S 0) + 2 (z - S 2))) * lit x z)
          (pv x z) (: k (pool x z) (vx [x (land-under st x z + 0.04) z] (0.5 + (pool-n - 1) * k) 0.5 (pool-glow * k)))
          qs ((on ? (map (* br) [0.6 0.9 1.0 1.1 1.25 1.5]) [])
@@ -1810,7 +1810,7 @@
    _ (two? cos ? (pin v 'under (mesh-coarse v [(map (b \ b 0) cos) (map (b \ b 1) cos)] tx fog 8 gain ck)))
    ; ..a lift's platform where it has got to, each leaf of its gates swung out as far as it
    ; is open, its pad and tether
-   lifts (catmap (i \ (: q (sc 'lifts i) s (st 'lifts i) c (lv 'lifts i) f (q 'fix) u (1.0 - s 'g) w (2 u * (3.0 - 2.0 * u))
+   lifts (catmap (i \ (: q (sc 'lifts i) s (st 'lifts i) c (lv 'lifts i) f (q 'fix) w (smooth (1.0 - s 'g))
                             ([(lit-shifted (relit (q 'pk) (q 'lit)) (q 'pk) 1 (s 'o)) (relit (f 'pk) (f 'lit))]
                              + map (k \ (: l (q 'leaves k) (leaf-swung (relit (l 'pk) (l 'lit)) (l 'pk) c (lift-leaves k) w (s 'o))))
                                    ^#lift-leaves)))
@@ -2739,13 +2739,12 @@
  (aboard? st c s) (in-pocket? st && lift-in? c (lift-off st c (st 'px) (st 'pz)) && mag (st 'py - eye-h - lift-top st c s) < 0.5)
  (riding? st) (: ls (st 'lvl 'lifts) (any (i \ aboard? st (ls i) (st 'lifts i)) ^#ls))
  (lift-step st c s dt) (: t (s 't + dt) T (max 3.0 (1.5 * c 'rise / lift-v)) at [(c 'at 0) (c 'at 2)] g (s 'g)
-   (ease u) (: k (min 1.0 (max 0.0 u)) (2 k * (3.0 - 2.0 * k)))
    (down _) (g > 0.0 ? (pin s 'g (max 0.0 (g - gate-v * dt)), st) st)
    (up _) (g < 1.0 ? (pin s 'g (min 1.0 (g + gate-v * dt)), st) st)
    (s 'ph @ 'foot (sealed? st c ? (up ()) (down ())) 'head (down ())
             'shut (g < 1.0 ? (pin s 'g (min 1.0 (g + gate-v * dt)), st) (pins s 'ph (s 'to) 't 0.0, lift-cry st at (s 'to)))
-            'up (t < T ? (pins s 't t 'o (c 'rise * ease (t / T)), st) (pins s 'ph 'head 'o (c 'rise) 't 0.0, lift-cry st at 'land))
-            'down (t < T ? (pins s 't t 'o (c 'rise * (1.0 - ease (t / T))), st) (pins s 'ph 'foot 'o 0.0 't 0.0, lift-cry st at 'land))
+            'up (t < T ? (pins s 't t 'o (c 'rise * smooth (t / T)), st) (pins s 'ph 'head 'o (c 'rise) 't 0.0, lift-cry st at 'land))
+            'down (t < T ? (pins s 't t 'o (c 'rise * (1.0 - smooth (t / T))), st) (pins s 'ph 'foot 'o 0.0 't 0.0, lift-cry st at 'land))
             st))
  ; ..its switch, on its middle post, the eye's line meeting it within reach from on the lift
  (switch-at st) (: e (eye-at st) d (look-way st) ls (st 'lvl 'lifts)
