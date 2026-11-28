@@ -1676,7 +1676,8 @@
                     (<a = "-l") (two? >a ?                     ; a preload named for me: the shebang's lane
                                  (mine? ws <>a ? (<>a . >>a) (seatof ws >>a)))
                     (mine? ws <a) (<a . >a))
-   (fire ws)   (ros 'rising ? () (seatof ws (elem 'cmdline (names ()) ? >cmdline)))
+   (fire ws)   (ros 'rising ? () (seatof ws (cmd? () ? >cmdline)))
+   (cmd? _)    (elem 'cmdline (names ()))   ; a bake pins none
 
    ; --- the roster. a bake's cat marks each file ahead of its forms, and a mark lays the verbs
    ; and modules added since the last at the file they came from; (mark ()) closes the cat.
@@ -1685,11 +1686,7 @@
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
    ; its modules, and the units it borrows from.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
-   (unit p) (#p @ n
-               (9 < n && snip p 0 9 = "src/apps/" ?
-                  (: (go i) (? (n <= i) (snip p 9 (n - 2)) (p i = 47) (snip p 9 i) (go (i + 1)))
-                     (go 9))
-                  p))
+   (unit p) (p @ ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
                 (each (keys tab) (k \ (string? (prov k) ? 0 (pin prov k c))),
                  each (keys (lib ())) (k \ (nom? k && !(string? (mods k)) ? (pin mods k c) 0))))
@@ -1769,7 +1766,7 @@
    ; name order. a pack never pins over a verb already laid, and a bake reads none
    (pk-root _) (cite 'path 'nest 0 + "/pack")
    ; a pack's files, () for a name that is no folder of .l files
-   (pk-files n) (? (!(elem 'cmdline (names ())) || 0 = #n || n 0 = 46 || elem 47 (chars n)) ()
+   (pk-files n) (? (!(cmd? ()) || 0 = #n || n 0 = 46 || elem 47 (chars n)) ()
                    ((cite 'posix 'readdir) (pk-root () + "/" + n) @ l
                       (two? l ? (sort (filter (f \ dotl? f && f 0 != 46) l)))))
    ; read pack n once a session; 1 when it was read
