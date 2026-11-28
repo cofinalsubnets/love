@@ -109,7 +109,7 @@
                                ; arm is REL: a thumb branch holds its encoding with the -4 addend
                                ; baked in (the field counts from instr+4, the reloc's P from instr)
                                (elem k '(b bcc bl)) (patch-with be k off off w (fix-a x))
-                               ; movw16/movt16 (thumb2 la): zero imm16 here, bakemw fills it
+                               ; movw16/movt16 (thumb2 la): zero imm16 here, mw-at fills it
                                (elem k '(movw16 movt16)) (patch-with be k 0 off w (fix-a x))
                                ; movw16p/movt16p (thumb2 lap): the addend that counts P to the add's pc
                                (elem k '(movw16p movt16p)) (peep be 'lapa 0 k (fix-a x))
@@ -128,7 +128,16 @@
    (o-drop l n) (n < 1 || atom? l ? l (o-drop >l (n - 1)))
    ; splice pre-encoded bytes in at off
    (o-putbs bytes off bs) (catall [(o-take bytes off) bs (o-drop bytes (off + #bs))])
-   (o-put32 bytes off val) (o-putbs bytes off (le32 val))
+   ; lay fields (off bytes) over a section's bytes in one walk, a later field winning where two meet;
+   ; each lies wholly inside the section
+   (o-bake bytes fs)
+    (two? fs ?
+       (: n #bytes
+          _ (each fs (f \ <f + #(<>f) <= n || scare 'obj-field-past-end <f))
+          t (foldl (\ t f (foldl (\ t i (pin t (<f + i) (<>f i))) t ^(#(<>f)))) {} fs)
+          (go l i) (two? l ? (peep t i <l . go >l (i + 1)) ())
+          (go bytes 0))
+       bytes)
 
    ; a lane is one laid section: (name type flags align bytes relocs labels).
    ; o-wix: every label -> (shndx offset), 1-based, the first lane's that has it.
@@ -183,10 +192,8 @@
 
    ; -- ELF32, EM_ARM (the thumb backends) and EM_386: objsecsn's shape with a 52-byte header,
    ; 16-byte symbols, and REL rather than RELA: the addend rides in the field. --
-   arm32-targets '(thumb1 thumb2 thumb2sp arm)
-   (arm32? t) (elem t arm32-targets)
    (i386? t) (elem t '(i386 i386m16))
-   (elf32? t) (arm32? t || i386? t)
+   (elf32? t) (thumb? t || i386? t)
    r-386-32 1                                       ; R_386_32    S + A
    r-386-pc32 2                                     ; R_386_PC32  S + A - P
    r-386-pc16 21                                    ; R_386_PC16  S + A - P in two bytes (a 16-bit jump)
@@ -238,7 +245,7 @@
        ; -g's sections: their words reach a section and an offset, so a function's has no thumb bit
        lanes (lanes0 + (5 < #ax && two? (ax 5) ?
                           (map ([nm t f al bs rs lb] \ [nm t f al bs (map ([o k l a p] \ [o 'dabs32 l a p]) rs) lb])
-                               ((elem target '(thumb1 thumb2 thumb2sp) ? (o-eh lanes0 (funcnames + loc0) target 1 @ e (two? e ? [e] ())) ())
+                               ((thumb? target || target = 'i386 ? (o-eh lanes0 (funcnames + loc0) target 1 @ e (two? e ? [e] ())) ())
                                 + o-dwarf lanes0 (ax 5) (funcnames + loc0) funcnames target))
                           ()))
        nsec #lanes
@@ -309,35 +316,26 @@
        (a32k k lbl aux) (x86 ? (xsl k lbl aux @ s [<s (<>s + aux)]) (a32loc lbl aux))
        ; a movw16/movt16 target -> (symidx addend); its aux is Rd, not an addend
        (mwloc lbl) (a32loc lbl 0)
-       ; bake each abs32/16/8 field (addend + any section offset) into the bytes..
-       (bakeabs bytes rs)
-        (: (go rs bs) (!(two? rs) ? bs
-                         (<rs @ r
-                            (go >rs (? (<>r == 'abs32 || <>r == 'abs32d) (a32k <>r <>>r <>>>r @ sl (o-put32 bs <r <>sl))
-                                       (<>r == 'dabs32) (o-where wx (<>>r) @ w (o-put32 bs <r (<>w + <>>>r)))
-                                       (<>r == 'abs16) (a32k <>r <>>r <>>>r @ sl (o-putbs bs <r (le16 <>sl)))
-                                       (<>r == 'abs8) (a32k <>r <>>r <>>>r @ sl (o-putbs bs <r [(<>sl & 255)]))
-                                       bs))))
-           (go rs bytes))
-       ; ..and a movw16/movt16's, scattered into the imm16 by patch-with
-       (bakemw bytes rs)
-        (:- (go rs bytes) (go rs bs)
-         (rs @- bs (r . u)
-          (go u (nelem <>r '(movw16 movt16) ? bs
-           (mwloc <>>r @ sl
-              (<>sl @ 0 bs (o-putbs bs <r (patch-with be <>r <>sl 0 4 <>>>r))))))))
+       ; the fields baked into the bytes, each (off bytes): an abs32/16/8's addend + any section offset..
+       (abs-at r)
+        (? (<>r == 'abs32 || <>r == 'abs32d) (a32k <>r <>>r <>>>r @ sl [<r (le32 <>sl)])
+           (<>r == 'dabs32) (o-where wx <>>r @ w [<r (le32 (<>w + <>>>r))])
+           (<>r == 'abs16) (a32k <>r <>>r <>>>r @ sl [<r (le16 <>sl)])
+           (<>r == 'abs8) (a32k <>r <>>r <>>>r @ sl [<r [(<>sl & 255)]])
+           ())
+       ; ..a movw16/movt16's, scattered into the imm16 by patch-with
+       (mw-at r) (nelem <>r '(movw16 movt16) ? () (mwloc <>>r @ sl (<>sl @ 0 () [<r (patch-with be <>r <>sl 0 4 <>>>r)])))
        ; ..and a pc-relative field's: S + A - P counts from the field's start, the fixup from
        ; its end, so A is aux less the width
        (pcf r) (<>(xsl <>r <>>r <>>>r) + <>>>r)
-       (bakepc bytes rs)
-        (: (go rs bs) (!(two? rs) ? bs
-                         (<rs @ r
-                            (go >rs (? (<>r == 'rel32 || <>r == 'pc32) (o-put32 bs <r (pcf r - 4))
-                                       (<>r == 'rel16) (o-putbs bs <r (le16 (pcf r - 2)))
-                                       (<>r == 'pc8) (o-putbs bs <r [((pcf r - 1) & 255)])
-                                       bs))))
-           (go rs bytes))
-       lbytes (map (l \ (ln-rl l @ rs (bakepc (bakemw (bakeabs (ln-bs l) rs) rs) rs))) lanes)
+       (pc-at r)
+        (? (<>r == 'rel32 || <>r == 'pc32) [<r (le32 (pcf r - 4))]
+           (<>r == 'rel16) [<r (le16 (pcf r - 2))]
+           (<>r == 'pc8) [<r [((pcf r - 1) & 255)]]
+           ())
+       ; in the order they land, so a later one wins where two meet
+       (fields rs) (filter two? (map abs-at rs + map mw-at rs + map pc-at rs))
+       lbytes (map (l \ o-bake (ln-bs l) (fields (ln-rl l))) lanes)
        symnames (map (s \ peep anames s s) (map (string * cap) locs + map cap labss + funcnames + globnames + map cap abss + map string exts))
        str (o-strtab symnames)
        strblob <str stroffs (o-rows <>str)
@@ -501,7 +499,7 @@
    ; then (tag value) uleb128 pairs, a string value NUL-terminated; all here are under 128.
    ; vfp 0 is -mfloat-abi=soft: floats pass in core registers, base aapcs
    (armattrs t vfp)
-    (: t1 (t == 'thumb1) a? (t == 'arm)                       ; linux's arm: the fpv5 set is armv8's aarch32
+    (: t1 (t == 'thumb1) a? (aprofile? t)                      ; linux's arm: the fpv5 set is armv8's aarch32
        pairs ('(5) + o-strbytes (? t1 "6-M" a? "8-A" "7E-M") + '(0)   ; Tag_CPU_name
               + [6 (? t1 11 a? 14 13)]                         ; Tag_CPU_arch: v6-M | v8 | v7E-M
               + [7 (a? ? 65 77)]                               ; Tag_CPU_arch_profile: 'A' | 'M'
@@ -539,13 +537,12 @@
    ; -- a64's .eh_frame, as clang lays it under -fasynchronous-unwind-tables: one CIE, then an
    ; FDE per function named, its rows read off the laid words. a walk from the entry along the
    ; branches gives every word a frame state, and a row opens wherever the state changes.
-   ; a state is (reg off sp fp saves ra pro): the cfa is reg+off; sp and fp how far the cfa
+   ; a state is (reg off sp fp saves ra track): the cfa is reg+off; sp and fp how far the cfa
    ; sits above each, () unknown; saves ((dwreg slot) ..), slots cfa-relative; ra 1 while lr
-   ; is signed; pro what the entry's straight line has written, or 'body past its first branch
-   ; or call, where a store saves nothing --
+   ; is signed; the last (t6 . [w k]), o-wk's, t6 unused here --
    ; "zR", code factor 1, data -4, ra x30, pointers pcrel sdata4; the cfa sp+0
    o-cie [16 0 0 0 0 0 0 0 1 122 82 0 1 124 30 1 27 12 31 0]
-   o-st0 [31 0 0 () () 0 ()]
+   o-st0 [31 0 0 () () 0 [() () ()]]
    (o-sx v n) (v >= 1 << (n - 1) ? (v - (1 << n)) v)
    (o-w32 s o) (s o | (s (o + 1) << 8) | (s (o + 2) << 16) | (s (o + 3) << 24))
    (o-flat l) (catmap (x \ (string? x ? (map x ^#x) [x])) l)
@@ -555,11 +552,11 @@
    (o-ehst st w nm)
     (@ st [cb co sd fd sv ra pw]
        (: rt (w & 31) rn ((w >> 5) & 31) rt2 ((w >> 10) & 31)
-          pro (pw != 'body)
           (mk cb co sd fd sv ra pw) [cb co sd fd sv ra pw]
+          (sz r) 8
           ; where a base register points, cfa-relative
           (at r) (? (r = 31) (sd = () ? () (0 - sd)) (r = 29) (fd = () ? () (0 - fd)) ())
-          (wrote st r) (@ st [cb co sd fd sv ra pw] (mk cb co sd fd sv ra (pro ? (r . pw) pw)))
+          (wrote st r) (o-wrote o-cs? st r)
           ; x29 written: a cfa on it moves to sp
           (fpw st f)
            (@ st [cb co sd fd sv ra pw]
@@ -567,21 +564,18 @@
                  (sd = ()) (scare 'obj-eh-fp nm)
                  (mk 31 sd sd f sv ra pw)))
           (spw st d)
-           (@ st [cb co sd fd sv ra pw]
-              (? (cb != 31) (mk cb co d fd sv ra pw)
-                 (d = ()) (scare 'obj-eh-sp nm)
-                 (mk 31 d d fd sv ra pw)))
-          (wr st r) (wrote (r = 29 ? (fpw st ()) st) r)
-          ; a store of a register the entry still holds is its save
-          (sav st r a)
-           (@ st [cb co sd fd sv ra pw]
-              (? (pro && a != () && o-cs? r && (nelem r pw) && !(any (p \ <p = r) sv))
-                 (mk cb co sd fd (sort ([r a] . sv)) ra pw)
-                 st))
+           (o-rise (@ st [cb co sd fd sv ra pw]
+                      (? (cb != 31) (mk cb co d fd sv ra pw)
+                         (d = ()) (scare 'obj-eh-sp nm)
+                         (mk 31 d d fd sv ra pw)))
+                   d)
+          (fx st r) (r = 29 ? (fpw st ()) st)
+          (wr st r) (wrote (fx st r) r)
+          ; n bytes of r stored at a: a save where whole and still the entry's, else they end what they cover
+          (sav st r a n) (o-save o-cs? sz st r a n)
           ; a load back from its slot restores it
-          (rst st r a) (@ st [cb co sd fd sv ra pw] (wr (mk cb co sd fd (filter (p \ p != [r a]) sv) ra pw) r))
+          (rst st r a) (o-load o-cs? (fx st r) r a)
           (wb st r d) (? (r = 31) (spw st (sd = () ? () (sd - d))) (r = 29) (fpw st (fd = () ? () (fd - d))) st)
-          (body st) (@ st [cb co sd fd sv ra pw] (mk cb co sd fd sv ra 'body))
           (? ; a pair: stp/ldp, writeback or not
              ((w & 0x3A000000) = 0x28000000)
               (: opc (w >> 30) v ((w >> 26) & 1) md ((w >> 23) & 3) ld ((w >> 22) & 1)
@@ -591,9 +585,11 @@
                  wide (v = 0 && opc = 2 || v = 1 && opc = 1)
                  (dw r) (v = 1 ? (64 + r) r)
                  e2 (ea = () ? () (ea + 8))
-                 s2 (? (ld = 0) (wide ? (sav (sav st (dw rt) ea) (dw rt2) e2) st)
-                       (rst (rst st (dw rt) (wide ? ea)) (dw rt2) (wide ? e2)))
-                 (md = 1 || md = 3 ? (wb s2 rn imm) s2))
+                 ; a pre-index moves sp first, so its slots are at or above it
+                 s1 (md = 3 ? (wb st rn imm) st)
+                 s2 (? (ld = 0) (sav (sav s1 (dw rt) ea sc) (dw rt2) (ea = () ? () (ea + sc)) sc)
+                       (rst (rst s1 (dw rt) (wide ? ea)) (dw rt2) (wide ? e2)))
+                 (md = 1 ? (wb s2 rn imm) s2))
              ; one register, an unsigned offset, or nine signed bits (plain, post, pre)
              ((w & 0x3B000000) = 0x39000000 || (w & 0x3B200000) = 0x38000000)
               (: sz (w >> 30) v ((w >> 26) & 1) opc ((w >> 22) & 3)
@@ -604,10 +600,11 @@
                  a (at rn) ea (a = () || ix = 1 ? a (a + off))
                  wide (sz = 3 && (v = 0 || opc < 2))
                  r (v = 1 ? (64 + rt) rt)
-                 s2 (? (ix = 2 && !u) (opc = 0 ? st (wr st r))         ; unprivileged
-                       (opc = 0 || v = 1 && opc = 2) (wide ? (sav st r ea) st)
-                       (rst st r (wide ? ea)))
-                 (ix = 1 || ix = 3 ? (wb s2 rn off) s2))
+                 s1 (ix = 3 ? (wb st rn off) st)
+                 s2 (? (ix = 2 && !u) (opc = 0 ? (sav s1 () ea sc) (wr s1 r))         ; unprivileged
+                       (opc = 0 || v = 1 && opc = 2) (sav s1 r ea sc)
+                       (rst s1 r (wide ? ea)))
+                 (ix = 1 ? (wb s2 rn off) s2))
              ; add/sub immediate: sp and x29 as either end
              ((w & 0x1F800000) = 0x11000000)
               (: s ((w >> 29) & 1) v (((w >> 10) & 4095) << (((w >> 22) & 1) * 12))
@@ -631,7 +628,7 @@
              ; a branch or a call ends the entry's straight line; mrs writes its rt
              ((w & 0x7C000000) = 0x14000000 || (w & 0x7C000000) = 0x34000000 || (w & 0xFF000010) = 0x54000000
               || (w & 0xFE000000) = 0xD6000000)
-              ((w & 0xFC000000) = 0x94000000 || (w & 0xFFFFFC1F) = 0xD63F0000 ? (body (wrote st 30)) (body st))
+              ((w & 0xFC000000) = 0x94000000 || (w & 0xFFFFFC1F) = 0xD63F0000 ? (wrote st 30) st)
              ((w & 0xFFF00000) = 0xD5300000) (wr st rt)
              ((w & 0x1C000000) = 0x14000000) st
              ; anything else writing rd: data processing, fp/simd, a literal or exclusive load
@@ -643,8 +640,9 @@
                        ((w & 0x7F200000) = 0x1E000000) (op < 2)
                        ((w & 0xBFE08400) = 0x0E000400) (elem ((w >> 11) & 15) '(5 7)))
                  (gp ? (wr st rt) (wrote st (64 + rt))))
+             ; another load or store: one writes its rt, the other ends what it may cover, up to a structure's 64 bytes
              ((w & 0x0A000000) = 0x08000000)
-              (? ((w >> 22) & 1 = 0 && (w & 0x3B000000) != 0x18000000) st
+              (? ((w >> 22) & 1 = 0 && (w & 0x3B000000) != 0x18000000) (sav st () (at rn) 64)
                  ((w >> 26) & 1 = 1) (wrote st (64 + rt))
                  (wr st rt))
              st)))
@@ -662,84 +660,122 @@
    ; data -8, ra rip (16), pointers pcrel sdata4; the cfa rsp+8, rip at cfa-8. a state's
    ; registers are dwarf's: rsp 7, rbp 6 --
    x-cie [20 0 0 0 0 0 0 0 1 122 82 0 1 120 16 1 27 12 7 8 144 1 0 0]
-   x-st0 [7 8 8 () () 0 ()]
+   x-st0 [7 8 8 () () 0 [() () ()]]
    x-dw [0 2 1 3 7 6 4 5 8 9 10 11 12 13 14 15]          ; an encoding's dwarf number
    (x-cs? r) (elem r '(3 6 12 13 14 15))                  ; rbx rbp r12-r15
+   ; i386's: esp 4, ebp 5, the numbers the encoding's, data -4, ra 8, the cfa esp+4
+   i3-dcie [16 0 0 0 255 255 255 255 1 0 1 124 8 12 4 4 136 1 0 0]
+   i3-st0 [4 4 4 () () 0 [() () ()]]
+   (i3-cs? r) (elem r '(3 5 6 7))                         ; ebx ebp esi edi
+   ; the bytes an x87 or state store lays, by mnemonic; an f.. not here only reads its memory
+   (x-stn mn) (? (elem mn '(fists fistps fisttps fnstcw fnstsw)) 2
+                 (elem mn '(fsts fstps fistl fistpl fisttpl stmxcsr)) 4
+                 (elem mn '(fstl fstpl fistpll fisttpll)) 8
+                 (elem mn '(fstpt fbstp)) 10
+                 (mn = 'fnstenv) 28 (mn = 'fnsave) 108 (elem mn '(fxsave fxsave64)) 512
+                 ())
    x-jcc '(jo jno jb jae je jne jbe ja js jns jp jnp jl jge jle jg)   ; decode.l's sixteen
    ; an instruction's effect on the state, it its decoded (op mn w operands)
-   (x-ehst st it nm)
+   ; z: a word's bytes, 8 x64's and 4 i386's
+   (x-ehst z st it nm)
     (@ st [cb co sd fd sv ra pw]
        (: mn (it 1) os (it 3)
-          pro (pw != 'body)
+          sp (z = 8 ? 7 4) fp (z = 8 ? 6 5)
+          (dw k) (z = 8 ? (x-dw k) k)
+          (cs? r) (z = 8 ? (x-cs? r) (i3-cs? r))
+          (sz r) z
           (mk cb co sd fd sv pw) [cb co sd fd sv ra pw]
           (neg v) (v = () ? () (0 - v))
-          (at st r) (? (r = 7) (neg (st 2)) (r = 6) (neg (st 3)) ())
-          (wrote st r) (@ st [cb co sd fd sv _ pw] (mk cb co sd fd sv (pro ? (r . pw) pw)))
+          (plus a k) (a = () ? () (a + k))
+          (at st r) (? (r = sp) (neg (st 2)) (r = fp) (neg (st 3)) ())
           (fpw st f)
            (@ st [cb co sd fd sv _ pw]
-              (? (cb != 6) (mk cb co sd f sv pw)
+              (? (cb != fp) (mk cb co sd f sv pw)
                  (sd = ()) (scare 'obj-eh-fp nm)
-                 (mk 7 sd sd f sv pw)))
+                 (mk sp sd sd f sv pw)))
           (spw st d)
-           (@ st [cb co sd fd sv _ pw]
-              (? (cb != 7) (mk cb co d fd sv pw)
-                 (d = ()) (scare 'obj-eh-sp nm)
-                 (mk 7 d d fd sv pw)))
-          (wr st r) (wrote (? (r = 6) (fpw st ()) (r = 7) (spw st ()) st) r)
-          (sav st r a)
-           (@ st [cb co sd fd sv _ pw]
-              (? (pro && a != () && x-cs? r && (nelem r pw) && !(any (p \ <p = r) sv))
-                 (mk cb co sd fd (sort ([r a] . sv)) pw)
-                 st))
-          (rst st r a) (@ st [cb co sd fd sv _ pw] (wr (mk cb co sd fd (filter (p \ p != [r a]) sv) pw) r))
+           (o-rise (@ st [cb co sd fd sv _ pw]
+                      (? (cb != sp) (mk cb co d fd sv pw)
+                         (d = ()) (scare 'obj-eh-sp nm)
+                         (mk sp d d fd sv pw)))
+                   d)
+          ; what a write moves beside the register: the cfa off fp, sp's height
+          (fx st r) (? (r = fp) (fpw st ()) (r = sp) (spw st ()) st)
+          (wr st r) (o-wrote cs? (fx st r) r)
+          (rst st r a) (o-load cs? (fx st r) r a)
           (down st d) (spw st (st 2 = () ? () (st 2 + d)))                   ; rsp lowered by d
-          (from st r) (? (r = 7) (st 2) (r = 6) (st 3) ())                    ; how far the cfa sits above r
-          (body st) (@ st [cb co sd fd sv _ _] (mk cb co sd fd sv 'body))
-          (q o) (o @ ['rg k 8] (x-dw k) _ ())                                 ; a whole register's number
-          (anyr o) (o @ ['rg k w] (? (w = 16) () (k < 16) (x-dw k) (x-dw (k - 20))) _ ())   ; ..any width's, ah-bh too; no xmm
-          (mb o) (o @ ['mem mbr -1 _ mdk] (0 <= mbr < 16 ? [(x-dw mbr) mdk] ()) _ ())   ; a plain base and displacement
+          (from st r) (? (r = sp) (st 2) (r = fp) (st 3) ())                    ; how far the cfa sits above r
+          (q o) (o @ ['rg k w] (w = z || w = 8 ? (dw k) ()) _ ())                                 ; a whole register's number
+          (anyr o) (o @ ['rg k w] (? (w = 16) () (k < 16) (dw k) (dw (k - 20))) _ ())   ; ..any width's, ah-bh too; no xmm
+          (mb o) (o @ ['mem mbr -1 _ mdk] (0 <= mbr < 16 ? [(dw mbr) mdk] ()) _ ())   ; a plain base and displacement
+          (ea st o) (mb o @ [b k] (plus (at st b) k) _ ())
+          ; one push or pop's bytes
+          pn (it 2 = 2 ? 2 z)
           ; mov rbp, rsp over the pushed rbp: the cfa rides rbp
-          (link st) (@ st [cb co sd fd sv _ pw] (cb = 7 && fd != () && any (p \ <p = 6) sv ? (mk 6 fd sd fd sv pw) st))
+          (link st) (@ st [cb co sd fd sv _ pw] (cb = sp && fd != () && any (p \ <p = fp) sv ? (mk fp fd sd fd sv pw) st))
           d (two? os ? <os) s2 (two? os && two? >os ? <>os)
-          (? (elem mn '(call jmp ret)) (body st)
-             (elem mn x-jcc) (body st)
-             (mn = 'push) (: r (q d) a (at st 7) s1 (down st 8)
-                             (r != () ? (sav s1 r (a = () ? () (a - 8))) s1))
-             (mn = 'pop) (: r (q d) a (at st 7) s1 (down st -8)
-                            (r != () ? (rst s1 r a) (anyr d @ k (k != () ? (wr s1 k) s1))))
-             (mn = 'leave) (: s1 (spw st (st 3)) a (at s1 7) (rst (down s1 -8) 6 a))
-             (elem mn '(sub add) && q d = 7 && two? s2 && <s2 = 'im)
+          ; a store's bytes: the instruction's width, else the vector register's
+          ; one of no known width covers all above it
+          n (? (it 2 > 0) (it 2) (elem mn '(movsd movq movlps movlpd movhps movhpd)) 8 (elem mn '(movss movd)) 4
+               (x-stn mn != ()) (x-stn mn) (s2 @ ['rg _ w] (max w 16) _ (1 << 30)))
+          (? (elem mn '(call jmp ret)) st
+             (elem mn x-jcc) st
+             ; a push stores at sp lowered; a whole register's the entry still holds is its save
+             (mn = 'push) (: s1 (down st pn) (o-save cs? sz s1 (q d) (at s1 sp) pn))
+             (mn = 'pushf) (: s1 (down st pn) (o-over sz s1 (at s1 sp) pn))
+             (mn = 'popf) (down st (0 - pn))
+             ; a pop loads before sp rises past its slot
+             (mn = 'pop)
+              (: a (at st sp)
+                 (? (q d != ()) (down (rst st (q d) a) (0 - pn))
+                    (anyr d != ()) (down (wr st (anyr d)) (0 - pn))
+                    (: s1 (down st (0 - pn)) (o-over sz s1 (ea s1 d) n))))
+             (mn = 'leave) (: s1 (spw st (st 3)) (down (rst s1 fp (at s1 sp)) (0 - z)))
+             (elem mn '(sub add) && q d = sp && two? s2 && <s2 = 'im)
               (down st (mn = 'sub ? <>s2 (0 - <>s2)))
-             (mn = 'mov && q d = 6 && q s2 = 7) (link (wrote (fpw st (st 2)) 6))
-             (mn = 'mov && q d = 7 && q s2 = 6) (spw st (st 3))
-             (mn = 'lea && q d = 7 && mb s2 != ()) (mb s2 @ [b k] (from st b @ f (spw st (f = () ? () (f - k)))))
-             (mn = 'lea && q d = 6 && mb s2 != ())
-              (mb s2 @ [b k] (from st b @ f (link (wrote (fpw st (f = () ? () (f - k))) 6))))
-             ; a whole register stored to a frame slot is its save, loaded back its restore
-             (mn = 'mov && mb d != () && q s2 != ()) (mb d @ [b k] (at st b @ a (sav st (q s2) (a = () ? () (a + k)))))
-             (mn = 'mov && q d != () && mb s2 != ()) (mb s2 @ [b k] (at st b @ a (rst st (q d) (a = () ? () (a + k)))))
-             (mn = 'xchg) (foldl (\ st o (anyr o @ k (k != () ? (wr st k) st))) st os)
+             (mn = 'mov && q d = fp && q s2 = sp) (link (o-wrote cs? (fpw st (st 2)) fp))
+             (mn = 'mov && q d = sp && q s2 = fp) (spw st (st 3))
+             (mn = 'lea && q d = sp && mb s2 != ()) (mb s2 @ [b k] (from st b @ f (spw st (f = () ? () (f - k)))))
+             (mn = 'lea && q d = fp && mb s2 != ())
+              (mb s2 @ [b k] (from st b @ f (link (o-wrote cs? (fpw st (f = () ? () (f - k))) fp))))
+             ; a whole register stored to a frame slot is its save, loaded back its restore; any other store ends what it covers
+             (mn = 'mov && mb d != ()) (o-save cs? sz st (q s2) (ea st d) n)
+             (mn = 'mov && q d != () && mb s2 != ()) (rst st (q d) (ea st s2))
+             (mn = 'xchg) (foldl (\ st o (anyr o @ k (k != () ? (wr st k) (o-over sz st (ea st o) n)))) st os)
              (mn = 'cpuid) (foldl wr st '(0 1 2 3))
-             (elem mn '(cmp test bt nop)) st
-             (anyr d @ k (k != () ? (wr st k) st)))))
+             (elem mn '(cmp test bt nop prefetcht0 prefetcht1 prefetcht2 prefetchnta prefetchw clflush clflushopt clwb)) st
+             (x-stn mn = () && (show mn) 0 = 102) st
+             (anyr d @ k (k != () ? (wr st k) (o-over sz st (ea st d) n))))))
+   ; an instruction of i386's, as x64's decoder reads it but where the two part: (length . items)
+   (i3-ehdec s pc)
+    (: c (s pc) (op n mn w os) (n . [['op mn w os]]) w1 (102 = c && 64 <= s (pc + 1) && s (pc + 1) <= 79)
+       (w1 ? (op 2 'inc 2 [['rg (s (pc + 1) & 7) 2]])
+        64 <= c && c <= 79 ? (op 1 'inc 4 [['rg (c & 7) 4]])
+        160 <= c && c <= 161 ? (op 5 'mov 4 [['rg 0 4] ['im 0]])
+        162 <= c && c <= 163 ? (op 5 'nop 4 ())
+        (x64-decode s pc)))
    ; the instruction at pc: [state successors indirect?]; one decode.l cannot read refuses
-   (x-ehstep s pc st nm lo hi rl)
-    (: d (x64-decode s pc) n <d it (last >d)
+   (x-ehstep z s pc st nm lo hi rl)
+    (: d (z = 8 ? (x64-decode s pc) (i3-ehdec s pc)) n <d it (last >d)
        (!(two? it) || <it != 'op ? (scare 'obj-eh-x64 [nm pc])
           (: mn (it 1) os (it 3) nx (pc + n < hi ? [(pc + n)] ())
              t (two? os ? (<os @ ['lbl t] t _ ()))
              ; a branch the linker patches is to another function: a tail call, no successor here
-             to (? (t = () || elem (pc + n - 4) rl) () (lo <= t && t < hi) [t] ())
+             to (? (t = () || elem (pc + n - 4) rl || z = 4 && (elem (pc + n - 2) rl || elem (pc + n - 1) rl)) () (lo <= t && t < hi) [t] ())
              ind (mn = 'jmp && two? os && two? <os && <<os = 'ind)
-             [(x-ehst st it nm)
+             ; i386's pic base is a call to the next instruction, popped; a callee that pops its hidden pointer has sub $4, %esp after
+             pic (z = 4 && mn = 'call && t = pc + n && !(elem (pc + n - 4) rl))
+             popd (z = 4 && mn = 'call && pc + n + 2 < hi && s (pc + n) = 131 && s (pc + n + 1) = 236 && s (pc + n + 2) = 4)
+             st2 (x-ehst z st it nm)
+             [(pic ? (x-ehst z st2 ['op 'sub 4 [['rg 4 4] ['im 4 4]]] nm) popd ? (x-ehst z st2 ['op 'add 4 [['rg 4 4] ['im 4 4]]] nm) st2)
               (? (elem mn '(ret ud2)) () (mn = 'jmp) to (elem mn x-jcc) (nx + to) nx)
               ind])))
    ; -- rv64's, over a reading of each instruction. .debug_frame only: code factor 1, data -8, ra
-   ; x1, the cfa sp+0. a state is as above but its sixth slot, unused, and its last, (t6 . pro):
-   ; t6 ('k n) a constant, ('a n) an address, cfa-relative, else () --
+   ; x1, the cfa sp+0. a state is as above but its sixth slot, unused, and its last's t6 what the
+   ; scratch holds: ('k n) a constant, ('a n) an address, cfa-relative, else () --
    rv-dcie [12 0 0 0 255 255 255 255 1 0 1 120 1 12 2 0]
    rv32-dcie [12 0 0 0 255 255 255 255 1 0 1 124 1 12 2 0]
-   rv-st0 [2 0 0 () () 0 '(() . ())]
+   rv-st0 [2 0 0 () () 0 [() () ()]]
    ; rv64.l's r0.. and f0.., dwarf's numbers
    rv-dwr [10 11 12 13 14 15 16 17 5 6 7 28 29 18 19 9 0 0 0 20 21 22 23 24 25 26 27]
    rv-dwf [42 43 44 45 46 47 48 49 32 33 34 35 36 37 38 39 60 61 62 63]
@@ -762,7 +798,8 @@
                      f3 = 3 ? (x32 ? ['no] ['ld (pr 2) (pr 7) o8])
                      f3 = 6 && x32 ? ['sd (pr 2) (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6))]
                      f3 = 5 ? ['sd (32 + pr 2) (pr 7) o8]
-                     f3 = 7 && !x32 ? ['sd (pr 2) (pr 7) o8] ['no]))
+                     f3 = 7 && !x32 ? ['sd (pr 2) (pr 7) o8]
+                     f3 = 6 || f3 = 7 ? ['st (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6)) 4] ['no]))
              1 (f3 = 0 ? ['addi rd rd im6]
                 f3 = 1 ? (x32 ? ['jal 1 cj] ['addiw rd rd im6])
                 f3 = 2 ? ['addi rd 0 im6]
@@ -776,7 +813,8 @@
               f3 = 2 ? (x32 ? ['ld rd 2 ((bt 12 1 << 5) | (bt 4 3 << 2) | (bt 2 2 << 6))] ['wr rd])
               f3 = 6 && x32 ? ['sd r2 2 ((bt 9 4 << 2) | (bt 7 2 << 6))]
               f3 = 3 && x32 ? ['no]
-              f3 = 7 && x32 ? ['no]
+              f3 = 7 && x32 ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
+              f3 = 6 ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
               f3 = 3 ? ['ld rd 2 ((bt 12 1 << 5) | (bt 5 2 << 3) | (bt 2 3 << 6))]
               f3 = 4 ? (bt 12 1 = 0 ? (r2 = 0 ? ['jalr 0 rd] ['add rd 0 r2])
                         rd = 0 ? ['trap] r2 = 0 ? ['jalr 1 rd] ['add rd rd r2])
@@ -792,8 +830,9 @@
                0x37 ['lui d (o-sx (w & 0xFFFFF000) 32)]
                0x03 (g3 = (x32 ? 2 3) ? ['ld d a i] ['wr d])
                0x07 (g3 = 3 ? ['ld (32 + d) a i] ['wr (32 + d)])
-               0x23 (g3 = (x32 ? 2 3) ? ['sd b a si] ['no])
-               0x27 (g3 = 3 ? ['sd (32 + b) a si] ['no])
+               0x23 (g3 = (x32 ? 2 3) ? ['sd b a si] g3 < 4 ? ['st a si (1 << g3)] ['no])
+               ; an fp store, else a vector's: no offset, up to 8 registers of 128 bytes
+               0x27 (g3 = 3 ? ['sd (32 + b) a si] g3 = 2 || g3 = 1 ? ['st a si (1 << g3)] ['st a 0 1024])
                0x6F ['jal d (o-sx (((w >> 31) << 20) | (((w >> 12) & 255) << 12) | (((w >> 20) & 1) << 11) | (((w >> 21) & 1023) << 1)) 21)]
                0x67 ['jalr d a]
                0x63 ['br (o-sx (((w >> 31) << 12) | (((w >> 7) & 1) << 11) | (((w >> 25) & 63) << 5) | (((w >> 8) & 15) << 1)) 13)]
@@ -804,20 +843,21 @@
                0x73 (w = 0x100073 || w = 0xC0001073 ? ['trap] ['wr d])
                _ ['wr d])))))
    (mips-cs? r) (16 <= r <= 23 || r = 30 || r = 31)
-   ; an instruction's effect, it as read; mp: whose registers, 0 rv's 1 mips's 2 thumb2's 3 thumb1's: sp, fp, the scratch and what a callee saves
+   ; an instruction's effect, it as read; mp: whose registers, 0 rv64's 1 mips's 2 thumb2's 3 thumb1's
+   ; 4 rv32's: sp, fp, the scratch, what a callee saves and its slot's bytes
    (rv-ehst mp st it nm)
     (@ st [cb co sd fd sv _ (t6 . pw)]
-       (: sp ([2 29 13 13] mp) fp ([8 30 11 7] mp) sc ([31 1 12 4] mp)
-          (cs? r) (mp = 0 ? (rv-cs? r) (mp = 1) (mips-cs? r) (t-cs? r))
-          pro (pw != 'body)
+       (: sp ([2 29 13 13 2] mp) fp ([8 30 11 7 8] mp) sc ([31 1 12 4 31] mp)
+          (cs? r) (? (mp = 0 || mp = 4) (rv-cs? r) (mp = 1) (mips-cs? r) (t-cs? r))
+          (sz r) (? (mp = 0) 8 (mp = 1) 4 (r >= 32) 8 4)
           (mk cb co sd fd sv t6 pw) [cb co sd fd sv 0 (t6 . pw)]
           (neg v) (v = () ? () (0 - v))
           ; what a scratch register holds: an address ['a n] or a constant ['k n]. thumb1's are the low ones, by register
           (sc? r) (mp = 3 ? (r < 7) (r = sc))
           (val r) (? (!(sc? r)) () (mp = 3) (filter (p \ <p = r) t6 @ (p . _) (p 1) _ ()) t6)
           (at r) (? (r = sp) (neg sd) (r = fp) (neg fd) (val r @ ['a n] n _ ()))
-          (konst r) (? (mp < 2 && r = 0) 0 (val r @ ['k n] n _ ()))
-          (wrote st r) (@ st [cb co sd fd sv _ (t6 . pw)] (mk cb co sd fd sv t6 (pro ? (r . pw) pw)))
+          (konst r) (? (zero? r) 0 (val r @ ['k n] n _ ()))
+          (wrote st r) (o-wrote cs? st r)
           (fpw st f)
            (@ st [cb co sd fd sv _ (t6 . pw)]
               (? (cb != fp) (mk cb co sd f sv t6 pw)
@@ -825,21 +865,21 @@
                  (mk sp sd sd f sv t6 pw)))
           ; a slot sp rises past is gone
           (spw st d)
-           (@ st [cb co sd fd sv0 _ (t6 . pw)]
-              (: sv (d = () ? sv0 (filter ([_ l] \ 0 - d <= l) sv0))
-                 (? (cb != sp) (mk cb co d fd sv t6 pw)
-                    (d = ()) (scare 'obj-eh-sp nm)
-                    (mk sp d d fd sv t6 pw))))
+           (o-rise (@ st [cb co sd fd sv _ (t6 . pw)]
+                      (? (cb != sp) (mk cb co d fd sv t6 pw)
+                         (d = ()) (scare 'obj-eh-sp nm)
+                         (mk sp d d fd sv t6 pw)))
+                   d)
           (t6w st r v) (@ st [cb co sd fd sv _ (t6 . pw)]
              (mk cb co sd fd sv (mp = 3 ? ((v = () ? () [[r v]]) + filter (p \ <p != r) t6) v) pw))
-          (wr st r) (? (mp < 2 && r = 0) st (wrote (? (r = fp) (fpw st ()) (r = sp) (spw st ()) (sc? r) (t6w st r ()) st) r))
-          (sav st r a)
-           (@ st [cb co sd fd sv _ (t6 . pw)]
-              (? (pro && a != () && cs? r && nelem r pw && !(any (p \ <p = r) sv))
-                 (mk cb co sd fd (sort ([r a] . sv)) t6 pw)
-                 st))
-          (rst st r a) (@ st [cb co sd fd sv _ (t6 . pw)] (wr (mk cb co sd fd (filter (p \ p != [r a]) sv) t6 pw) r))
-          (body st) (@ st [cb co sd fd sv _ (t6 . _)] (mk cb co sd fd sv (mp = 3 ? (filter (p \ <p = 4) t6) ()) 'body))
+          (zero? r) ((mp = 0 || mp = 1 || mp = 4) && r = 0)
+          (fx st r) (? (r = fp) (fpw st ()) (r = sp) (spw st ()) (sc? r) (t6w st r ()) st)
+          (wr st r) (zero? r ? st (wrote (fx st r) r))
+          ; n bytes of r stored at a: a save where whole and still the entry's, else they end what they cover
+          (sav st r a n) (o-save cs? sz st r a (n = () ? (sz r) n))
+          (rst st r a) (zero? r ? st (o-load cs? (fx st r) r a))
+          ; past a branch or a call what a scratch held is not known, but thumb1's frame base r4
+          (body st) (@ st [cb co sd fd sv _ (t6 . pw)] (mk cb co sd fd sv (mp = 3 ? (filter (p \ <p = 4) t6) ()) pw))
           ; rd = a cfa-relative address, or () for one unknown; mv s0, sp over the saved s0: the cfa rides s0
           (aset rd a)
            (? (rd = sp) (spw st (neg a))
@@ -856,7 +896,9 @@
                 ['add d a b] (at a = () ? (aset d (plus (at b) (konst a))) (aset d (plus (at a) (konst b))))
                 ['sub d a b] (aset d (plus (at a) (neg (konst b))))
                 ['shl d a i] (sc? d && konst a != () ? (wrote (t6w st d ['k ((konst a << i) & 0xFFFFFFFF)]) d) (wr st d))
-                ['sd r a i] (sav st r (plus (at a) i))
+                ['sd r a i] (sav st r (plus (at a) i) ())
+                ['st a i n] (sav st () (plus (at a) i) n)
+                ['stw r a i n] (wr (sav st () (plus (at a) i) n) r)
                 ['ld r a i] (rst st r (plus (at a) i))
                 ['wr r] (wr st r)
                 (('jal || 'jalr) . d . _) (body (wr st d))
@@ -867,7 +909,7 @@
    (rv-ehstep x32 s pc st nm lo hi rl)
     (: d (rv-ehdec x32 s pc) n <d it >d nx (pc + n < hi ? [(pc + n)] ())
        (to v) (elem pc rl ? () (pc + v @ t (lo <= t && t < hi ? [t] ())))
-       [(rv-ehst 0 st it nm)
+       [(rv-ehst (x32 ? 4 0) st it nm)
         (it @ ['jal 0 v] (to v)
               ['jalr 0 _] ()
               ['br v] (nx + to v)
@@ -877,7 +919,7 @@
    ; -- mips's, the same effects over its words, big-endian: ra x31, sp x29, fp x30, at the scratch. a
    ; branch's delay slot is the nop moon lays, part of it --
    mips-dcie [0 0 0 12 255 255 255 255 1 0 1 124 31 12 29 0]
-   mips-st0 [29 0 0 () () 0 '(() . ())]
+   mips-st0 [29 0 0 () () 0 [() () ()]]
    (mips-ehdec w)
     (: op (w >> 26) a ((w >> 21) & 31) b ((w >> 16) & 31) d ((w >> 11) & 31) f (w & 63)
        i (o-sx (w & 65535) 16) u (w & 65535) to (i * 4 + 4)
@@ -894,8 +936,10 @@
              28 ['wr d] 31 (f = 32 ? ['wr d] ['wr b])
              35 ['ld b a i] 43 ['sd b a i]
              (32 || 33 || 34 || 36 || 37 || 38 || 48) ['wr b]
-             (40 || 41 || 42 || 46 || 49 || 51 || 53 || 57 || 61) ['no]
-             56 ['wr b]
+             ; sb sh, swl swr's word either side, swc1 sdc1, sc storing then writing its rt
+             40 ['st a i 1] 41 ['st a i 2] (42 || 46) ['st a (i - 3) 7] 57 ['st a i 4] 61 ['st a i 8]
+             (49 || 51 || 53) ['no]
+             56 ['stw b a i 4]
              _ ['wr b]))
    (mips-ehstep s pc st nm lo hi rl)
     (: (rd k) ((s k << 24) | (s (k + 1) << 16) | (s (k + 2) << 8) | s (k + 3))
@@ -914,7 +958,7 @@
    ; -- thumb's, the same effects: ra r14, sp r13, fp r11 (thumb2) or r7 (thumb1, whose r4 holds the frame's
    ; low end). a reading: (bytes items to), items the effects in order, to a branch's target --
    t-dcie [12 0 0 0 255 255 255 255 1 0 1 124 14 12 13 0]
-   t-st0 [13 0 0 () () 0 '(() . ())]
+   t-st0 [13 0 0 () () 0 [() () ()]]
    (t-cs? r) (4 <= r && r <= 11 || r = 14 || 264 <= r && r <= 271)
    (t-list m) (filter (r \ m >> r & 1) ^16)
    ; a register list at an address: stores, or loads with r13's own move after
@@ -944,7 +988,7 @@
           (h < 0x6000) (one (3 <= (h >> 9 & 7) ? ['wr a] ['no]))
           (h < 0x6800) (one ['sd a b i5])
           (h < 0x7000) (one ['ld a b i5])
-          (h < 0x9000) (one (h & 0x0800 ? ['wr a] ['no]))
+          (h < 0x9000) (one (? (h & 0x0800) ['wr a] (h < 0x8000) ['st b (h >> 6 & 31) 1] ['st b ((h >> 6 & 31) * 2) 2]))
           (h < 0x9800) (one ['sd d 13 i8])
           (h < 0xA000) (one ['ld d 13 i8])
           (h < 0xA800) (one ['wr d])
@@ -956,7 +1000,7 @@
           (h & 0xFE00 = 0xBC00) (: rs (t-list (h & 255 | (h & 256) << 7)) [2 (t-pop rs (4 * #rs)) ()])
           (h < 0xBB00) (one (h & 0xF600 = 0xB600 ? ['no] ['wr a]))
           (h < 0xC000) (one ['no])
-          (h < 0xC800) (one ['wr d])
+          (h < 0xC800) [2 [['st d 0 (4 * #(t-list (h & 255)))] ['wr d]] ()]
           (h < 0xD000) [2 (t-wrs (d . t-list (h & 255))) ()]
           (h < 0xDE00) [2 [['br]] (4 + o-sx (h & 255) 8 * 2)]
           (h < 0xDF00) (one ['trap])
@@ -978,13 +1022,17 @@
           (h = 0xE92D) (: rs (t-list k) (all (t-push rs (4 * #rs))))
           (h = 0xE8BD) (: rs (t-list k) (all (t-pop rs (4 * #rs))))
           (h & 0xFFF0 = 0xE8D0 && k & 0xFFE0 = 0xF000) (one ['jump])
-          (h & 0xFF70 = 0xE940) (all [['sd rt a (4 * sgn (h & 128))] ['sd rd a (4 * sgn (h & 128))]])
+          (h & 0xFF70 = 0xE940) (all [['sd rt a (4 * sgn (h & 128))] ['sd rd a (4 * sgn (h & 128) + 4)]])
           (h & 0xFE00 = 0xE800)
            (? (h & 0x0040 = 0) (h & 16 ? (all (t-wrs (t-list k + (h & 32 ? [a] ()))))
-                                  (one (h & 32 ? ['wr a] ['no])))
+                                  ; stmia, stmdb below rn
+                                  (: n (4 * #(t-list k)) (all (['st a (h & 0x0100 ? (0 - n) 0) n] . (h & 32 ? [['wr a]] ())))))
               ; a pair or an exclusive: what it may write
               (h & 16) (all (t-wrs [rt rd] + (h & 32 ? [['wr a]] ())))
-              (all (t-wrs ((h & 32 ? [a] ()) + (h & 0xFFF0 = 0xE840 ? [rd] h & 0xFFF0 = 0xE8C0 ? [(k & 15)] ())))))
+              ; strex at an offset, strexb..d at rn, else strd before or after its writeback
+              (: st (? (h & 0xFFF0 = 0xE840) ['st a (4 * i8) 4] (h & 0xFFF0 = 0xE8C0) ['st a 0 8]
+                       ['st a (h & 0x0100 ? (4 * sgn (h & 128)) 0) 8])
+                 (all (st . t-wrs ((h & 32 ? [a] ()) + (h & 0xFFF0 = 0xE840 ? [rd] h & 0xFFF0 = 0xE8C0 ? [(k & 15)] ()))))))
           (h & 0xFFEF = 0xEA4F && k & 0x70F0 = 0) (one ['addi rd (k & 15) 0])
           (h & 0xFE00 = 0xEA00)
            (? (rd = 15) (one ['no])
@@ -994,7 +1042,11 @@
           (h & 0xFF30 = 0xED10 && k & 0x0F00 = 0x0B00) (one ['ld (256 + (rt | (h >> 2 & 16))) a (4 * sgn (h & 128))])
           (h & 0xFC00 = 0xEC00)
            (? (h & 0xFFE0 = 0xEC40) (h & 16 ? (all (t-wrs [rt a])) (one ['no]))
-              (h & 0xFE00 = 0xEC00 || h & 0xFF00 = 0xED00) (one (h & 32 ? ['wr a] ['no]))
+              (h & 0xFE00 = 0xEC00 || h & 0xFF00 = 0xED00)
+               (? (h & 16) (one (h & 32 ? ['wr a] ['no]))
+                  ; vstr of an s register, else vstm: imm8 words, below rn for db
+                  (h & 0x0120 = 0x0100) (one ['st a (4 * sgn (h & 128)) (k & 0x0100 ? 8 4)])
+                  (: n (4 * i8) (all (['st a (h & 0x0100 ? (0 - n) 0) n] . (h & 32 ? [['wr a]] ())))))
               (h & 0xFF10 = 0xEE10 && k & 0x10 && rt != 15) (one ['wr rt])
               (one ['no]))
           ; add and sub of an immediate, plain and modified
@@ -1011,11 +1063,12 @@
                     off (? (h & 128) i12 (k & 0x0F00 = 0x0C00) (0 - i8) ())
                     up (k & 0x0900 = 0x0900 && !(h & 128) ? 1)
                     mv (k & 0x0200 ? i8 (0 - i8))
-                    ac (off @ () (ld ? ['wr rt] ['no]) (? (word && a != 15) [(ld ? 'ld 'sd) rt a off] ld ['wr rt] ['no]))
+                    n (1 << (h >> 5 & 3))
+                    ac (off @ () (ld ? ['wr rt] ['no]) (? (word && a != 15) [(ld ? 'ld 'sd) rt a off] ld ['wr rt] ['st a off n]))
                     (? (ld && rt = 15) (all (word && up && a = 13 ? (['ld 15 13 0] . [['addi 13 13 mv] ['ret]]) [['jump]]))
                        (up && word && k & 0x0400) (all [['addi a a mv] [(ld ? 'ld 'sd) rt a 0]])
                        (up && word) (all [[(ld ? 'ld 'sd) rt a 0] ['addi a a mv]])
-                       up (all ((ld ? [['wr rt]] ()) + [['wr a]]))
+                       up (all ((ld ? [['wr rt]] [['st a (k & 0x0400 ? mv 0) n]]) + [['wr a]]))
                        (one ac)))
                 (h & 0xFF80 = 0xFB80) (all (t-wrs [rt rd]))
                 (one ['wr rd])))))
@@ -1031,15 +1084,21 @@
              [(foldl (\ st i (rv-ehst mp st (ef i) nm)) st is)
               (? (elem k '(ret jump trap)) () (k = 'jmp) to (k = 'br) (nx + to) nx)
               (k = 'jump ? 1 0)])))
-   ; what a row shows of a state: the cfa, the saves, ra
-   (o-ehvis st) [(st 0) (st 1) (st 4) (st 5)]
+   ; what a row shows of a state: the cfa, the saves, ra. a register written with no slot left
+   ; holding the entry's value is lost to the caller: ['u]
+   (o-ehvis st)
+    (@ >(st 6) [w k]
+       (: sv (st 4) (has r) (any (p \ <p = r) sv)
+          ex (map (r \ (filter (p \ <p = r) k @ (p . _) p _ [r 'u])) (filter (r \ !(has r)) w))
+          [(st 0) (st 1) (sort (sv + ex)) (st 5)]))
    ; a row's dwarf from the last one's; df the CIE's data factor, as a slot's size
    (o-ehops df a b)
     (@ a [cb co sv ra]
        (@ b [cb2 co2 sv2 ra2]
           (: cfa (? (cb != cb2) ([12 cb2] + uleb co2) (co != co2) (14 . uleb co2) ())
-             rs (catmap ([r l] \ (elem [r l] sv2 ? () (r < 64 ? [(192 + r)] (6 . uleb r)))) sv)
+             rs (catmap ([r l] \ (any (p \ <p = r) sv2 ? () (r < 64 ? [(192 + r)] (6 . uleb r)))) sv)
              os (catmap ([r l] \ (elem [r l] sv ? ()
+                                    (l = 'u) (7 . uleb r)
                                     (l % df != 0) (scare 'obj-eh-slot l)
                                     (r < 64 && l <= 0) ((128 + r) . uleb (l // (0 - df)))
                                     ([17] + uleb r + sleb (l // (0 - df)))))
@@ -1051,26 +1110,58 @@
    ; one step of a walk: the state after the word or instruction at pc, its successors, and
    ; whether it is an indirect jump. x: the isa
    (o-ehstep x s pc st nm lo hi rl)
-    (? (x = 'x64) (x-ehstep s pc st nm lo hi rl)
-       (x = 'thumb2 || x = 'thumb2sp) (t-ehstep 2 s pc st nm lo hi rl)
+    (? (x = 'x64) (x-ehstep 8 s pc st nm lo hi rl)
+       (x = 'i386) (x-ehstep 4 s pc st nm lo hi rl)
+       (thumb2? x) (t-ehstep 2 s pc st nm lo hi rl)
        (x = 'thumb1) (t-ehstep 3 s pc st nm lo hi rl)
        (x = 'mips) (mips-ehstep s pc st nm lo hi rl)
        (x = 'rv64 || x = 'rv32) (rv-ehstep (x = 'rv32) s pc st nm lo hi rl)
        (: w (o-w32 s pc) [(o-ehst st w nm) (o-ehnx w pc lo hi rl) ((w & 0xFFFFFC1F) = 0xD61F0000)]))
-   ; paths that meet while the cfa rides fp: sp's height is lost where they differ. past the entry's
-   ; straight line a save one path lacks was restored there, its slot, above fp or sp, still the entry's: kept. else ()
-   (o-ehjoin a b sp)
-    (: (pk st) [(st 0) (st 1) (st 3) (st 5)]
-       (past st) (: p (st 6) (p = 'body || two? p && >p = 'body))
-       both (uniq (sort (a 4 + b 4)))
-       low (a 2 = () || b 2 = () ? (a 3) (max (a 3) (min (a 2) (b 2))))
-       sv (? (a 4 = b 4) [(a 4)]
-             (past a && past b && !(any ([_ l] \ l < 0 - low) both)) [both] ())
-       (a 0 != sp && pk a = pk b && two? sv ? [(a 0) (a 1) (a 2 = b 2 ? (a 2) ()) (a 3) <sv (a 5) (a 6)] ()))
-   ; one function's rows: s its lane's bytes, lo..hi its code, labs the lane's labels
-   (o-ehrows x s lo hi rl labs nm)
+   ; paths that meet: sp's height is lost where they differ and the cfa rides fp. written on either
+   ; path is written; a slot holds the entry's value only where it does on both, a save where either
+   ; path still keeps it; a scratch's value only where both agree. () where the cfa differs
+   (o-ehjoin a b sp x)
+    (@ (a 6) [ta wa ka]
+       (@ (b 6) [tb wb kb]
+          (: (pk st) [(st 0) (st 1) (st 3) (st 5)]
+             va (a 4 + ka) vb (b 4 + kb)
+             ok (filter (p \ elem p va && elem p vb) (uniq (sort (va + vb))))
+             sv (foldl (\ acc p (elem p (a 4 + b 4) && !(any (q \ <q = <p) acc) ? (acc + [p]) acc)) () ok)
+             t6 (? (ta = tb) ta (x = 'thumb1) (filter (p \ elem p tb) ta) ())
+             ((a 0 != sp || a 2 = b 2) && pk a = pk b
+                ? [(a 0) (a 1) (a 2 = b 2 ? (a 2) ()) (a 3) sv (a 5) [t6 (uniq (sort (wa + wb))) (filter (p \ !(elem p sv)) ok)]] ()))))
+   ; the saves' bookkeeping, every isa's: a state's last slot is (t6 . [w k]), w the callee-saved
+   ; registers written since the entry, k the saves a load gave back, their slots still the entry's.
+   ; cs? a callee's register, sz r its slot's bytes
+   (o-wk st sv w k) (@ st [cb co sd fd _ ra [t6 _ _]] [cb co sd fd sv ra [t6 w k]])
+   (o-wrote cs? st r) (@ (st 6) [_ w k] (cs? r && nelem r w ? (o-wk st (st 4) (sort (r . w)) k) st))
+   ; n bytes stored at a, cfa-relative: the slots they cover hold the entry's values no more
+   (o-over sz st a n)
+    (? (a = ()) st
+       (@ (st 6) [_ w k]
+          (: (off p) (@ p [r l] !(l < a + n && a < l + sz r)) (o-wk st (filter off (st 4)) w (filter off k)))))
+   ; r stored whole at a, at or above sp: its save, where r still holds the entry's value and has none
+   (o-save cs? sz st r a n)
+    (: s1 (o-over sz st a n)
+       (@ (s1 6) [_ w k]
+          (a != () && r != () && cs? r && n = sz r && nelem r w && !(any (p \ <p = r) (s1 4))
+             && (st 2 = () || 0 - st 2 <= a)
+             ? (o-wk s1 (sort ([r a] . s1 4)) w (filter (p \ <p != r) k)) s1)))
+   ; r loaded whole from a: from its save the entry's value is back, else r is written
+   (o-load cs? st r a)
+    (@ (st 6) [_ w k]
+       (? (a != () && elem [r a] (st 4)) (o-wk st (filter (p \ p != [r a]) (st 4)) (filter (q \ q != r) w) (sort ([r a] . k)))
+          (a != () && elem [r a] k) (o-wk st (st 4) (filter (q \ q != r) w) k)
+          (o-wrote cs? st r)))
+   ; sp risen to d below the cfa: a slot under it may be lost
+   (o-rise st d)
+    (? (d = ()) st
+       (@ (st 6) [_ w k] (: (up p) (0 - d <= p 1) (o-wk st (filter up (st 4)) w (filter up k)))))
+   ; one function's states by address, and its entry's, [sts st0]: s its lane's bytes, lo..hi
+   ; its code, labs the lane's labels
+   (o-ehsts x s lo hi rl labs nm)
     (: sts {}
-       st0 (x @ 'x64 x-st0 ('rv64 || 'rv32) rv-st0 'mips mips-st0 ('thumb1 || 'thumb2 || 'thumb2sp) t-st0 _ o-st0)
+       st0 (x @ 'x64 x-st0 'i386 i3-st0 ('rv64 || 'rv32) rv-st0 'mips mips-st0 (_ && thumb? x) t-st0 _ o-st0)
        (s6 st) (take 6 st)
        ; jst: the state at a br that is no tail call, which a table's targets share
        (walk stk jst)
@@ -1079,10 +1170,10 @@
               (o-ehstep x s pc st nm lo hi rl @ [st2 nxs ind]
                  (walk (foldl (\ k t (: o (sts t)
                                          (? (o = ()) (pin sts t st2, t . k)
-                                            (s6 o = s6 st2) k
-                                            (o-ehjoin o st2 (st0 0) @ m
+                                            (o = st2) k
+                                            (o-ehjoin o st2 (st0 0) x @ m
                                                (? (m = ()) (scare 'obj-eh-merge [nm t])
-                                                  (s6 m = s6 o) k
+                                                  (m = o) k
                                                   (pin sts t m, t . k))))))
                               >stk nxs)
                        (ind && s6 st != s6 st0 ? st2 jst)))))
@@ -1091,17 +1182,21 @@
        ; a label no branch reached, by address: a jump table's case, in the state of its br. -g's marks are none's target
        _ (two? jst ? (filter (t \ lo < t && t < hi && sts t = ()) (map labs (filter (k \ !(starts? (show k) ".dl")) (keys labs))) @ left
                          (foldl (\ _ t (sts t = () ? (pin sts t jst, walk [t] ()) ())) () (uniq (sort left)))) 0)
-       pcs (sort (keys sts))
+       [sts st0])
+   ; its rows
+   (o-ehrows x s lo hi rl labs nm)
+    (@ (o-ehsts x s lo hi rl labs nm) [sts st0]
+       (: pcs (sort (keys sts))
        (foldl (\ acc pc (@ acc [cur at bs]
                           (o-ehvis (sts pc) @ n (n = cur ? acc [n pc (bs + o-ehadv x (pc - at) + o-ehops (elem x '(x64 rv64) ? 8 4) cur n)]))))
-              [(o-ehvis st0) lo ()] pcs @ r (r 2)))
+              [(o-ehvis st0) lo ()] pcs @ r (r 2))))
    ; the .eh_frame lane for the functions uw names, () where none is laid; x: the isa.
    ; df: the same rows as .debug_frame, for -g: no augmentation, each fde's cie and pc relocated
    x-dcie [20 0 0 0 255 255 255 255 1 0 1 120 16 12 7 8 144 1 0 0 0 0 0 0]
    o-dcie [12 0 0 0 255 255 255 255 1 0 1 124 30 12 31 0]
    (o-eh lanes uw x df)
     (: (at1 l) (: lb (l 6) s (string (o-flat (l 4)))
-                  rl (map cap (filter (r \ elem (r 1) (x @ 'x64 '(rel32) ('rv64 || 'rv32) '(j21 cj b13 cb pcrel) 'mips '(mj26 mb16) ('thumb1 || 'thumb2 || 'thumb2sp) '(b bcc bl b16 b8 cbz) _ '(b26 b19 b14))) (l 5)))
+                  rl (map cap (filter (r \ elem (r 1) (x @ 'x64 '(rel32) 'i386 '(rel32 rel8 rel16 pc8) ('rv64 || 'rv32) '(j21 cj b13 cb pcrel) 'mips '(mj26 mb16) (_ && thumb? x) '(b bcc bl b16 b8 cbz) _ '(b26 b19 b14))) (l 5)))
                   ; by address, one record where names alias
                   fs (sort (filter two? (map (nm \ (: k (name nm) e (fn-end nm)
                                                     (o-has? lb k && o-has? lb e ? [(lb k) k (lb e) s rl lb] ())))
@@ -1122,7 +1217,7 @@
                           (: n (13 + #ins) pad ((4 - n % 4) % 4)
                              [(bs + le32 (n + pad) + le32 (fo + 4) + le32 0 + le32 (hi - lo) + [0] + ins + o-zeros pad)
                               ([(fo + 8) 'secrel32 k 0 0] . rs)])))))
-             r (foldl one [(? df (x @ 'x64 x-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie ('thumb1 || 'thumb2 || 'thumb2sp) t-dcie _ o-dcie) (x = 'x64 ? x-cie o-cie)) ()] fns)
+             r (foldl one [(? df (x @ 'x64 x-dcie 'i386 i3-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie (_ && thumb? x) t-dcie _ o-dcie) (x = 'x64 ? x-cie o-cie)) ()] fns)
              (? df [".debug_frame" 1 0 8 <r (rev <>r) {(name ".dbg.frame") 0}]
                 [".eh_frame" 1 2 8 <r (rev <>r) {}]))))
 
@@ -1263,9 +1358,10 @@
        (dwreg r) (show r @ s (: i (read (snip s 1 #s))
                                 (? (isa = 'rv64 || isa = 'rv32) ((s 0 = 102 ? rv-dwf rv-dwr) i)
                                    (isa = 'mips) ([2 3 4 5 6 7 8 9 16 17 18 19] i)
-                                   (elem isa '(thumb1 thumb2 thumb2sp)) (? (s 0 = 102) (i < 16 ? (256 + i) (33 + 2 * i)) i)
-                                   (s 0 = 102) (i + (isa = 'a64 ? 64 17))
+                                   (thumb? isa) (? (s 0 = 102) (i < 16 ? (256 + i) (33 + 2 * i)) i)
+                                   (s 0 = 102) (i + (isa @ 'a64 64 'i386 21 17))
                                    (isa = 'a64) i
+                                   (isa = 'i386) ([0 1 2 3 5 6 7] i)
                                    ([0 2 1 3 6 4 5 8 9 10 11 12 13 14 15] i))))
        (hexp h) (h @ ['r r] (: d (dwreg r) (? (d < 32) [(80 + d)] (144 . uleb d))) ['f o] ([145] + sleb o))
        ; a function's states by vreg: each (from to home), in order, one run joined
@@ -1330,10 +1426,12 @@
            (@ f [f0 k n nm fl ex lb rows]
               (: sg (peep (dt 2) nm [() ()])
                  sl (peep (dt 3) nm [() ()])
-                 scs <sl
+                 ; a body's own name that is a param's is the param, copied at the entry
+                 pn (map cap (sg 1)) (cp? s b) (<s = 0 && elem <b pn)
+                 scs (map (s \ (<s . s 1 . filter (b \ !(cp? s b)) (s 2) . >>>s)) <sl)
                  (by i) (foldl (t \ s \ pin t (s i) (s . peep t (s i) ())) {} (rev scs))
                  fr [f0 k lb [(by 0) (by 1)] (sort (catmap ([i s] \ (peep lb (name ".dls.\(i)") () @ a (charm? a ? [[a i s]] ()))) (sl 1)) @ l (: k0 (foldl (\ m r (min m (r 1))) (? (two? l) (<l 1) 0) l) (hidx (map ([a i s] \ [(i = k0 ? f0 a) s]) l) (f0 + n)))) (f0 + n) rows]
-                 ph (catmap (s \ <s = -1 ? (s 2) ()) scs)
+                 ph (catmap (s \ <s = -1 ? (s 2) (filter (b \ cp? s b) (s 2))) <sl)
                  (par acc p) (: h (filter (b \ <b = <p) ph @ (b . _) (b 1) ())
                                 (@ acc [bs rs]
                                    (@ (homef fr h (str <p + ref (p 1)) [6 23 26]) [b r2]

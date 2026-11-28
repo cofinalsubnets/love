@@ -173,7 +173,9 @@
            [v (pk 'tris)])
       ; ..and nothing written while the lamps stand where they stood
       b (: lv (pk 'live) kr (map ks (lv 'r)) [(#(lv 'ix) = 0 || lv 'ks = kr ? b
-                           (: _ (pin lv 'ks kr) v (pins3 b (lv 'ix) (lit (lv 'c8) (lv 'base) (lv 'chs))) (pin pk 'buf v, v)))
+                           (: _ (pin lv 'ks kr) l (lit (lv 'c8) (lv 'base) (lv 'chs))    ; one pin: each copies the tray
+                              i3 (peep lv 'i3 () @ () (: i (int (lace (map (k \ lv 'ix + 5 + k) ^3))) (pin lv 'i3 i, i)) i i)
+                              v (pin b i3 (lace (map l ^3))) (pin pk 'buf v, v)))
                           (pk 'tris)])))
  ; ..the ks of the lamps that reach a mesh mesh-lamps! keeps, all of them before it has
  (mesh-lit-ks pk ks) (pk 'live @ () ks lv (map ks (lv 'r)))

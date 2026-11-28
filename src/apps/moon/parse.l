@@ -334,7 +334,7 @@
    ; one `aligned` ask, the tokens after the word -> (N rest): bare is the target's widest,
    ; a constant expression folds, one that will not fold asks nothing
    (palask ps ts)
-    (!(peekp ts "(") ? [(elem (ps 'tgt) '(thumb2 thumb2sp arm thumb1) ? 8 16) ts]   ; AAPCS32's 8; i386's SSE asks 16
+    (!(peekp ts "(") ? [(t32? ps ? 8 16) ts]   ; AAPCS32's 8; i386's SSE asks 16
        (thenw (pexpr ps >ts) ")" @ er
           (atom? er ? [0 ts]
              (cfold (ptm ps) <er @ v [(charm? v ? v 0) <>er]))))
@@ -457,8 +457,8 @@
                  pin (t 'sigs) "__builtin_ffs" '(int (int) ()),
                  pin (t 'sigs) "__builtin_ffsl" '(int (long) ()),
                  pin (t 'sigs) "__builtin_ffsll" '(int (llong) ()),
-                ; C99 _Complex as two-member structs, the tags canon maps onto
-                 pin (t 'stag) "__cplx_double" '((("re" 0 double) ("im" 8 double)) 16 8),
+                ; C99 _Complex as two-member structs, the tags canon maps onto; i386 aligns a double's at 4
+                 pin (t 'stag) "__cplx_double" [[["re" 0 'double] ["im" 8 'double]] 16 (elem tgt '(i386 i386m16) ? 4 8)],
                  pin (t 'stag) "__cplx_float" '((("re" 0 float) ("im" 4 float)) 8 4),
                  pin t 'vlan 0,                   ; the VLA decl-site counter
                  pin t 'alias {},         ; alias("t"): name -> its target
@@ -475,11 +475,11 @@
    (tyat? ps ts) (tkbty? ps <(pquals ts))              ; a type begins at ts, past its qualifiers
    (ptyat? ps ts) (peekp ts "(" && tyat? ps >ts)       ; ..inside a `(`: a cast, a type-name operand
    ; -- the type floor (floor.l, shared with gen) takes the word and the tag table from ps --
-   (pvaby? ps) (ps 'tgt @ ('thumb1 || 'thumb2 || 'thumb2sp || 'arm) 'struct ('i386 || 'i386m16 || 'rv32 || 'rv64 || 'mips) 'ptr _ 0)
+   (pvaby? ps) (? (t32? ps) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips)) 'ptr 0)
    (pvap ps e) (pvaby? ps = 0 ? e ['addr e])          ; the list's address, as the va builtins take it
    ; char is three types (C11 6.2.5p15): 'schar, 'uchar, and plain char -- 'char where the ABI
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
-   (paapcs? ps) (elem (ps 'tgt) '(a64 thumb1 thumb2 thumb2sp arm))   ; bit-fields laid by AAPCS
+   (paapcs? ps) (ps 'tgt = 'a64 || t32? ps)   ; bit-fields laid by AAPCS
    (pchar ps) (ps 'uch @ 1 'cchar 0 'char (elem (ps 'tgt) '(a64 rv64 rv32 xtensa thumb1 thumb2 thumb2sp arm) ? 'cchar 'char))   ; -f[un]signed-char's, else the ABI's
    (ptm ps) (tmof (ps 'tgt))                       ; the target's type model
    (psword ps) (tmptr (ptm ps))
@@ -777,11 +777,13 @@
                 (peekp ts2 ";" ?                   ; an anonymous struct/union member
                    (stru? (qbare bty) ? (pmembers ps >ts2 ([() bty] . acc)))
                    (: sa (specasks ps ts)   ; an ask among the specifiers, every declarator's
-                      ; (name ty () ask td): td stands in for ty's own alignment, a typedef's
-                      (asked m a)
+                      ; (name ty () ask td): td stands in for ty's own alignment, a typedef's;
+                      ; (name ty W ask td 1) a packed member, W its width or ()
+                      (asked m a p)
                        (: n (max <sa a)
                           td (0 < <>sa && tdbase? <>m bty ? <>sa 0)
-                          (? (0 < td) (m + [() n td]) (0 < n) (m + [() n]) m))
+                          (? ((sa 2) | p) (m + [() n td 1]) (0 < td) (m + [() n td]) (0 < n) (m + [() n]) m))
+                      (pkbf m w p) ((sa 2) | p ? (m + [w 0 0 1]) (m + [w]))
                       (dfin mem2 toks acc2)          ; after a declarator (+ optional bitfield): , or ;
                        (peekp toks "," ? (dts >toks (mem2 . acc2))
                           (want toks ";" @ rest
@@ -790,14 +792,14 @@
                        ; an anonymous bitfield is a declarator of the list: `u32 : 31, invalid : 1;`
                        (peekp ts3 ":" ?
                           (pbits ps ts3 @ bw
-                             (atom? bw ? () (dfin [() bty <bw] (pattr <>bw) acc2)))
+                             (atom? bw ? () (dfin (pkbf [() bty] <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
                        (pdtor ps ts3 bty @ dr
                           (? (atom? dr) ()
                              (peekp <>dr ":")        ; a bitfield: append the width
                               (pbits ps <>dr @ bw
-                                 (atom? bw ? () (dfin (<dr + [<bw]) (pattr <>bw) acc2)))
+                                 (atom? bw ? () (dfin (pkbf <dr <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
                              ; a trailing __attribute__((..)): its own ask
-                             (dfin (asked <dr (pattpk ps <>dr 2)) (pattr <>dr) acc2))))
+                             (pattpk ps <>dr @ pa (dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
                       r (dts ts2 ())
                       ; <r and acc are both reversed (pmembers revs at "}"): prepend as is
                       (two? r ? (pmembers ps <>r (<r + acc)))))))))
@@ -827,8 +829,10 @@
    (incty? ps ty) (? (arr? ty) (incty? ps <>ty) (stru? ty) (atom? (peep (ps 'stag) <>ty 0)) ())
    ; a member's alignment: an ask outranks packed, as gcc has it
    (memal ps m pk)
-    (: own (two? (drop 4 m) ? (m 4) (talign ps (qbare <>m)))
-       (max (pk ? 1 (packcap ps own)) (two? >>>m ? (m 3) 0)))
+    (: own (two? (drop 4 m) && 0 < m 4 ? (m 4) (talign ps (qbare <>m)))
+       (max (pk || mpk? m ? 1 (packcap ps own)) (two? >>>m ? (m 3) 0)))
+   ; a member packed on its own: (name ty W ask td 1)
+   (mpk? m) (two? (drop 5 m) && m 5 = 1)
    ; #pragma pack's cap on a member's alignment
    (packcap ps x) (peep ps 'pack 0 @ cap (0 < cap && cap < x ? cap x))
    ; the members whose alignment is not their type's, __alignof__'s; an anonymous one's come with it
@@ -856,12 +860,12 @@
                     (go >l bit mx ([name at ['arr 'char 0]] . acc)))
                  (bfmem? m)                          ; a bitfield member: (name ty width)
                  (: w <>>m
-                    usz (tsz ps ty) ubits (usz * 8) a (talign ps ty)
+                    usz (tsz ps ty) ubits (usz * 8) a (talign ps ty) bpk (pk || mpk? m)
                     _ (w > ubits && pin ps 'widebf 1)             ; wider than its type: C's constraint
                     ; the struct's alignment: an unnamed field asks none but under AAPCS, and #pragma pack outranks packed
-                    nmx (max mx (? !(name || paapcs? ps) 1  (0 < cap) (capa a)  pk 1  a))
+                    nmx (max mx (? !(name || paapcs? ps) 1  (0 < cap) (capa a)  bpk 1  a))
                     ; packed or under any #pragma pack: the bits run on from the cursor; the unit is the n bytes they touch
-                    run (pk || 0 < cap)
+                    run (bpk || 0 < cap)
                     pn (((& bit 7) + w + 7) >> 3)
                     ; `:0` aligns the cursor off a union; AAPCS also raises the struct's alignment
                     za (paapcs? ps && mx < a ? a mx)
@@ -996,7 +1000,7 @@
                                (-32768 <= lo && hi <= 32767) 'short
                                'int)
                      ty0 (? wide wide
-                            (elem (ps 'tgt) '(thumb1 thumb2 thumb2sp arm) || pk) narrow   ; AAPCS32's short enums; the rest say int
+                            (t32? ps || pk) narrow   ; AAPCS32's short enums; the rest say int
                             pos 'uint 'int)
                      ; mode(M): M's width, signedness kept; refused if an enumerator won't fit
                      ty (? (m = ()) ty0
@@ -1125,20 +1129,20 @@
    ; an array or function in an rvalue's place: its pointer, an array's elements its access's mask
    (edecay ps e ty) (? (arr? ty) (pmk <>ty 0 (accq ps e)) (fn? ty) ['ptr ty] ty)
    (pdecay ty) (? (arr? ty) ['ptr <>ty] (fn? ty) ['ptr ty] ty)
-   ; a specifier run's alignments -> (ask td): the widest aligned or
-   ; _Alignas among the specifiers, and the alignment its typedef name carries; 0 for none
+   ; a specifier run's alignments -> (ask td packed): the widest aligned or _Alignas among the
+   ; specifiers, the alignment its typedef name carries (0 for none), and a packed among them
    (specasks ps ts)
-    (: (go l sawty a td)
-        (atom? l ? [a td]
+    (: (go l sawty a td pk)
+        (atom? l ? [a td pk]
            (<l @ t
-              (? (tkk t = 'kw && (elem (tkv t) qualkw || elem (tkv t) tyspec)) (go >l (sawty || elem (tkv t) tyspec) a td)
-                 (tkk t != 'id) [a td]
-                 (tkv t = "__attribute__") (pattpk ps l @ r (go <>r sawty (max a (r 2)) td))
-                 (tkv t = "_Alignas") (go (qskip l) sawty (max a (alignat? ps l @ n (n ? n 0))) td)
-                 (elem (tkv t) qualid) (go (qskip l) sawty a td)
-                 sawty [a td]
-                 (go >l 1 a (peep (ps 'tdask) (tkv t) 0)))))
-       (go ts () 0 0))
+              (? (tkk t = 'kw && (elem (tkv t) qualkw || elem (tkv t) tyspec)) (go >l (sawty || elem (tkv t) tyspec) a td pk)
+                 (tkk t != 'id) [a td pk]
+                 (tkv t = "__attribute__") (pattpk ps l @ r (go <>r sawty (max a (r 2)) td (pk | <r)))
+                 (tkv t = "_Alignas") (go (qskip l) sawty (max a (alignat? ps l @ n (n ? n 0))) td pk)
+                 (elem (tkv t) qualid) (go (qskip l) sawty a td pk)
+                 sawty [a td pk]
+                 (go >l 1 a (peep (ps 'tdask) (tkv t) 0) pk))))
+       (go ts () 0 0 0))
    ; the widest ask in a specifier run, a typedef's alignment counted as one; 0 for none
    (specask ps ts) (specasks ps ts @ r (max <r <>r))
    ; what a typedef's run gives it: its own ask, which may lower, else its typedef name's

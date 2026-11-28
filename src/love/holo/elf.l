@@ -90,7 +90,7 @@
         '(127 69 76 70 1 1 1 0 0 0 0 0 0 0 0 0)               ; e_ident: \x7fELF, 32-bit LSB SysV
         (le16 etype) (le16 machine) (le32 1)                   ; e_type (2 EXEC / 3 DYN), e_machine, version 1
         (le32 (arm? ? (entry | 1) entry)) (le32 52) (le32 shoff)    ; e_entry, e_phoff=52, e_shoff
-        (le32 (arm? || machine = 243 ? eflags 0)) (le16 52) (le16 32)   ; e_flags (arm-eflags; rv32 RVC), e_ehsize=52, e_phentsize=32
+        (le32 (arm? || elem machine '(243 83) ? eflags 0)) (le16 52) (le16 32)   ; e_flags (arm-eflags; rv32 RVC; avr its family), e_ehsize=52, e_phentsize=32
         (le16 #phs) (le16 (two? sh ? 40 0)) (le16 shnum) (le16 shstrx)
         (catall phs)]))
 
@@ -101,7 +101,7 @@
 
    ;; e_flags for an EM_ARM executable: eabi 5 (0x05000000), plus ABI_FLOAT_HARD (0x400) for
    ;; a target with an fpu, mooncc having no softfp lane. a .o carries plain 0x05000000.
-   (arm-eflags target) (elem target '(thumb2 thumb2sp arm) ? 83887104 83886080)
+   (arm-eflags target) (thumb2? target ? 83887104 83886080)
    ; an ELF32 link's e_flags: rv32's RVC, xtensa's xt_insn | xt_lit, mips32r2 o32 noreorder, else arm's
    (elf32-eflags target) (target @ 'rv32 1 'xtensa 768 'mips 0x70001001 _ (arm-eflags target))
 

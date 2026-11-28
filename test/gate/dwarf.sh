@@ -34,6 +34,7 @@ int twice(int v) {
 }
 EOF
 
+fail() { echo "FAIL $name: $*"; exit 1; }
 mc() { "$ho/love" mooncc "$@" || { echo "FAIL $name: mooncc $*"; exit 1; }; }
 for t in x64 a64 rv64 rv32; do
   mc -t $t -g -c "$d/t.c" -o "$d/t.$t.o"
@@ -54,8 +55,8 @@ for t in x64 a64 rv64 rv32; do
 done
 [ -n "$dd" ] || gate_partly "$name: no llvm-dwarfdump, --verify skipped"
 # .debug_frame under -g, an fde for each function: raster.c's, past jump tables, restores and d29
-for t in x64 a64 rv64 rv32 thumb2 thumb2sp; do
-  case $t in thumb*) os=;; *) os='-os linux'
+for t in x64 a64 rv64 rv32 thumb2 thumb2sp arm; do
+  case $t in thumb*) os=;; arm) os='-os linux';; *) os='-os linux'
     [ -z "$dd" ] || "$dd" --debug-frame "$d/two.$t" | grep -q ' FDE ' || { echo "FAIL $name: $t has no fde"; exit 1; };; esac
   mc -t $t $os -g -Isrc/love -Isrc/inle -Iout -Iout/lib -I. -c src/love/raster.c -o "$d/raster.o"
   if [ -n "$dd" ]; then
@@ -65,6 +66,122 @@ for t in x64 a64 rv64 rv32 thumb2 thumb2sp; do
     [ -s "$d/r.fns" ] && [ "$n" = 0 ] || { echo "FAIL $name: $t raster.c: $n of `wc -l < "$d/r.fns"` functions without an fde"; exit 1; }
   fi
 done
+# under -Os paths that restored and paths that need not share a tail: each function still has an fde
+cat > "$d/e.c" <<'EOF'
+long opq(long);
+long rec(long n) {
+  if (n < 2) return n;
+  long a = rec(n - 1);
+  if (a > 40) return a;
+  return a + rec(n - 2); }
+long many(long a, long b, long c, long d, long e) {
+  long x = opq(a), y = opq(b), z = opq(c);
+  if (x > y) return opq(x + z) + d + x;
+  if (y > z) return y + e + a;
+  if (x == 7) return z;
+  return opq(x * y + z) + b + c + d + e + x; }
+EOF
+for t in x64 a64 i386; do
+  mc -t $t -os linux -Os -g -c "$d/e.c" -o "$d/e.$t.o"
+  if [ -n "$dd" ]; then
+    n=`"$dd" --debug-frame "$d/e.$t.o" | grep -c ' FDE '`
+    [ "$n" = 2 ] || { echo "FAIL $name: $t -Os has $n of 2 fdes"; exit 1; }
+    # compiled C saves what it writes: no row of its own says a register is lost
+    "$dd" --debug-frame "$d/e.$t.o" | grep -q '=undefined' && { echo "FAIL $name: $t -Os loses a register: `"$dd" --debug-frame "$d/e.$t.o" | grep -m1 '=undefined'`"; exit 1; }
+  fi
+done
+# x64's rec saves rbx past its first branch, and its fde says so
+for fl in -O2 -Os; do
+  mc -t x64 -os linux $fl -g -c "$d/e.c" -o "$d/w.x64.o"
+  if [ -n "$dd" ]; then
+    n=`"$dd" --debug-frame "$d/w.x64.o" | awk '/ FDE /{f++} f==1 && /DW_CFA_offset: RBX/{n++} END{print n+0}'`
+    [ "$n" -gt 0 ] || { echo "FAIL $name: x64 $fl rec's fde has no save of rbx"; exit 1; }
+  fi
+done
+# the walk past the first branch, by asm on each isa that has it: a save, a written register
+# stored, one written on one path, a restore and a second save, a save on one path meeting
+# none (undefined at mk5), a byte over the save (undefined at mk6), a restore then a write (the slot
+# still at mk7). R the register's name
+hx() { awk -v s="$1" 'BEGIN { s = tolower(s); v = 0; for (i = 1; i <= length(s); i++) v = v * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; print v }'; }
+rows() { "$dd" --debug-frame "$1" | awk '
+  function h(s,  i, v) { v = 0; s = tolower(s); for (i = 1; i <= length(s); i++) v = v * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; return v }
+  / FDE / { split($0, a, "pc="); split(a[2], b, "\\.\\.\\."); lo = h(b[1]) }
+  /^  0x[0-9a-f]+: CFA=/ { x = $1; sub(/^0x/, "", x); sub(/:$/, "", x); $1 = ""; print lo, h(x), $0 }'; }
+sym() { hx `llvm-nm "$1" | awk -v n="$2" '$3 == n { print $1 }'`; }
+fn() { awk -v lo=`sym "$1" $2` '$1 == lo' "$1.rows"; }
+at() { awk -v p=`sym "$1" $2` '$2 <= p { r = $0 } END { print r }' "$1.rows"; }
+walk() {
+  t=$1 R=$2 o=$d/walk.$1.o
+  case $t in
+  x64) A='sub $16, %rsp' S='mov %r13, 8(%rsp)' S2='mov %r13, (%rsp)' W='mov %rdi, %r13'
+       L='mov 8(%rsp), %r13' L2='mov (%rsp), %r13' F='add $16, %rsp' N='movb $0, 8(%rsp)' ;;
+  i386) A='sub $16, %esp' S='mov %edi, 8(%esp)' S2='mov %edi, (%esp)' W='mov %eax, %edi'
+       L='mov 8(%esp), %edi' L2='mov (%esp), %edi' F='add $16, %esp' N='movb $0, 8(%esp)' ;;
+  a64) A='sub sp, sp, #16' S='str x28, [sp, #8]' S2='str x28, [sp]' W='mov x28, x0'
+       L='ldr x28, [sp, #8]' L2='ldr x28, [sp]' F='add sp, sp, #16' N='strb wzr, [sp, #8]' ;;
+  rv64) A='addi sp, sp, -16' S='sd s11, 8(sp)' S2='sd s11, 0(sp)' W='mv s11, a0'
+       L='ld s11, 8(sp)' L2='ld s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
+  rv32) A='addi sp, sp, -16' S='sw s11, 8(sp)' S2='sw s11, 0(sp)' W='mv s11, a0'
+       L='lw s11, 8(sp)' L2='lw s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
+  thumb2) A='sub sp, sp, #16' S='str r10, [sp, #8]' S2='str r10, [sp]' W='mov r10, r0'
+       L='ldr r10, [sp, #8]' L2='ldr r10, [sp]' F='add sp, sp, #16' N='mov r12, sp\n\t.short 0xF88C\n\t.short 0x0008' ;;
+  thumb1) A='sub sp, #16' S='str r6, [sp, #8]' S2='str r6, [sp]' W='mov r6, r0'
+       L='ldr r6, [sp, #8]' L2='ldr r6, [sp]' F='add sp, #16' N='mov r1, sp\n\t.short 0x7208' ;;
+  esac
+  cat > "$d/walk.$t.c" <<C
+long g(long);
+#define A(s) __asm__ volatile (s)
+long f1(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L\n\t$F"); return g(n) + 1; }
+long f2(long n) { if (n < 2) return n; A("$W"); A("$A\n\t$S"); A("$L\n\t$F"); return g(n) + 1; }
+long f3(long n) { if (n < 2) return n; if (n & 1) A("$W"); A("$A\n\t$S"); A("$L\n\t$F"); return g(n) + 1; }
+long f4(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L"); A("$S2"); A("$W"); A("$L2\n\t$F"); return g(n) + 1; }
+long f5(long n) { if (n < 2) return n; A("$A"); if (n & 1) A("$S\n\t$W"); A(".globl mk5\\nmk5:"); A("$F"); return g(n) + 1; }
+long f6(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$N"); A(".globl mk6\\nmk6:"); A("$L\n\t$F"); return g(n) + 1; }
+long f7(long n) { if (n < 2) return n; A("$A\n\t$S"); A("$W"); A("$L"); A("$W"); A(".globl mk7\\nmk7:"); A("$L\n\t$F"); return g(n) + 1; }
+C
+  mc -t $t -os linux -g -c "$d/walk.$t.c" -o "$o"
+  [ -n "$dd" ] || return 0
+  rows "$o" > "$o.rows"
+  fn "$o" f1 | grep -q " $R=\[CFA" || fail "$t: no save of $R past the branch"
+  fn "$o" f2 | grep -q " $R=\[CFA" && fail "$t: a written $R stored is taken for its save"
+  fn "$o" f3 | grep -q " $R=\[CFA" && fail "$t: $R written on one path, stored past the merge, is taken for its save"
+  n=`fn "$o" f4 | grep -o " $R=\[CFA[-+0-9]*\]" | sort -u | wc -l`
+  [ $n -ge 2 ] || fail "$t: $n of $R's 2 saves, past a restore"
+  at "$o" mk5 | grep -q " $R=undefined" || fail "$t: a path that saved $R meets one that never did: `at "$o" mk5`"
+  at "$o" mk6 | grep -q " $R=undefined" || fail "$t: a store over $R's save: `at "$o" mk6`"
+  at "$o" mk7 | grep -q " $R=\[CFA" || fail "$t: $R restored, then written, loses its slot: `at "$o" mk7`"
+}
+if command -v llvm-nm > /dev/null 2>&1; then
+  for tr in "x64 R13" "i386 EDI" "a64 W28" "rv64 X27" "rv32 X27" "thumb2 R10" "thumb1 R6"; do walk $tr; done
+  # a pushf moves the cfa
+  cat > "$d/pf.c" <<'EOF'
+long f7(long n) { if (n < 2) return n; __asm__ volatile ("push %r13\n\tmov %rdi, %r13\n\t.globl pf7\npf7:\n\tpop %r13"); return n + 1; }
+long f8(long n) { if (n < 2) return n; __asm__ volatile ("pushf\n\tpush %r13\n\tmov %rdi, %r13\n\t.globl pf8\npf8:\n\tpop %r13\n\tpopf"); return n + 1; }
+EOF
+  mc -t x64 -os linux -g -c "$d/pf.c" -o "$d/pf.o"
+  if [ -n "$dd" ]; then
+    rows "$d/pf.o" > "$d/pf.o.rows"
+    a=`at "$d/pf.o" pf7 | sed -n 's/.*R13=\[CFA-\([0-9]*\)\].*/\1/p'`
+    b=`at "$d/pf.o" pf8 | sed -n 's/.*R13=\[CFA-\([0-9]*\)\].*/\1/p'`
+    [ -n "$a" ] && [ -n "$b" ] && [ "$b" -eq `expr $a + 8` ] || fail "x64: r13 at cfa-$a, and past a pushf at cfa-$b"
+  fi
+  # i386: an x87 store lays its own width, an fxsave its 512 bytes, and compiled C loses nothing
+  cat > "$d/x87.c" <<'EOF'
+long g(long);
+long h1(long n) { if (n < 2) return n; __asm__ volatile ("sub $16, %%esp\n\tmov %%edi, 8(%%esp)\n\tmov %%eax, %%edi\n\tlea -8(%%esp), %%esp\n\tfstpl (%%esp)\n\t.globl x1\nx1:\n\tlea 8(%%esp), %%esp\n\tmov 8(%%esp), %%edi\n\tadd $16, %%esp" ::: "memory"); return g(n) + 1; }
+long h2(long n) { if (n < 2) return n; __asm__ volatile ("sub $608, %%esp\n\tmov %%edi, 100(%%esp)\n\tmov %%eax, %%edi\n\tfxsave (%%esp)\n\t.globl x2\nx2:\n\tmov 100(%%esp), %%edi\n\tadd $608, %%esp" ::: "memory"); return g(n) + 1; }
+EOF
+  mc -t i386 -os linux -g -c "$d/x87.c" -o "$d/x87.o"
+  mc -t i386 -os linux -Os -g -c "$d/e.c" -o "$d/e.i386.o"
+  if [ -n "$dd" ]; then
+    rows "$d/x87.o" > "$d/x87.o.rows"
+    at "$d/x87.o" x1 | grep -q " EDI=\[CFA" || fail "i386: an fstpl below edi's save ends it: `at "$d/x87.o" x1`"
+    at "$d/x87.o" x2 | grep -q " EDI=undefined" || fail "i386: an fxsave over edi's save leaves it: `at "$d/x87.o" x2`"
+    "$dd" --debug-frame "$d/e.i386.o" | grep -q '=undefined' && fail "i386 -Os loses a register: `"$dd" --debug-frame "$d/e.i386.o" | grep -m1 '=undefined'`"
+  fi
+else gate_partly "$name: no llvm-nm, the walk's cases skipped"; fi
+# mips has no inline asm: its cases over words
+cat test/00-init.l test/law/ehwalk.l | sh test/gate/run.sh ehwalk "$ho/love" "test/law/ehwalk:" > "$d/ehwalk.out" || { cat "$d/ehwalk.out"; fail "mips's walk"; }
 
 # types and globals: a struct that points at itself and a pair that point at each other, each
 # compile held to 1 GB and a minute, so a walk that never ends fails here and takes no more
@@ -257,9 +374,37 @@ if [ -n "$gdb" ] && [ "`uname -m`" = x86_64 ]; then
 else
   gate_partly "$name: no gdb on x64 here, its session skipped"
 fi
-# the same on a64, rv64, rv32 and mips, under qemu's user stub
-for t in a64 rv64 rv32 mips; do
-  case $t in a64) q=qemu-aarch64;; rv64) q=qemu-riscv64;; rv32) q=qemu-riscv32;; *) q=qemu-mips;; esac
+cat > "$d/fd.c" <<'EOF'
+__attribute__((noinline)) int lf(int x) { return x + 1; }
+int (*volatile lp)(int) = lf;
+__attribute__((noinline)) double mid(double a, double b, int n) {
+  volatile int q[3] = {11, 22, 33};
+  int u = n + 1, v = n * 3, w = n ^ 5, x = n - 7, y = n | 64, z = n << 2;
+  double s = a, t = b;
+  for (int i = 0; i < 2; i++) { s += lp((int)t); t += s * b; u += lp(v); v += lp(w); w += x; x += lp(y); y += z; z += lp(u); }
+  return s + t + u + v + w + x + y + z + q[n & 1]; }
+__attribute__((noinline)) double top(double a, int n) {
+  int u = lp(n), v = lp(u * 3), w = lp(v * 5), x = lp(w + 7), y = lp(x + u), z = lp(y + v);
+  double k = a * lp(2), j = k * 5, r = mid(a, 2, n);
+  return r + k + j + lp(u) + v + lp(w) + x + lp(y) + z + u + w + y; }
+int main(void) { return (int)top(1.5, 9); }
+EOF
+# top's callee-saved registers, in lf under mid, are those at mid's entry, and mid's local reads: regs RUN DIR TARGET REGS..
+regs() {
+  run=$1; b=$2; t=$3; shift 3; r="$*"
+  pr=; for x in $r; do pr="$pr -ex p/x\$$x"; done
+  $run fd gdbd -ex 'break *mid' -ex continue -ex 'delete' -ex 'echo A\n' $pr -ex 'break *lf' -ex continue -ex 'up' -ex 'echo Q\n' -ex 'print q[1]' -ex 'up' -ex 'echo B\n' $pr -ex 'info symbol $pc'
+  sed -n '/^A$/,/^Q$/ s/^\$[0-9]* = //p' "$b/gdbd" > "$b/ra"; sed -n '/^B$/,$ s/^\$[0-9]* = //p' "$b/gdbd" > "$b/rb"
+  l=`sed -n '/^Q$/,/^B$/ s/^\$[0-9]* = //p' "$b/gdbd"`
+  [ "$l" = 22 ] || { cat "$b/gdbd"; fail "$t's local in a frame that saves registers: $l"; }
+  n=`sort -u "$b/ra" | wc -l`
+  [ $n -ge 4 ] || { cat "$b/gdbd"; fail "$t's callee-saved registers are alike, $n values"; }
+  [ `wc -l < "$b/ra"` = `echo $r | wc -w` ] && cmp -s "$b/ra" "$b/rb" && grep -q '^top + ' "$b/gdbd" \
+    || { cat "$b/gdbd"; fail "$t's callee-saved registers through mid's frame"; }
+}
+# the same on a64, rv64, rv32, mips, arm and i386, under qemu's user stub
+for t in a64 rv64 rv32 mips arm i386; do
+  case $t in a64) q=qemu-aarch64;; rv64) q=qemu-riscv64;; rv32) q=qemu-riscv32;; arm) q=qemu-arm;; i386) q=qemu-i386;; *) q=qemu-mips;; esac
   [ -f "$d/two.$t" ] || mc -t $t -os linux -g "$d/t.c" "$d/u.c" -o "$d/two.$t"
   if [ -z "$gdb" ] || ! command -v $q > /dev/null 2>&1 || ! "$gdb" -q -batch -nx -ex "file $d/two.$t" -ex 'info line main' 2>/dev/null | grep -q 'Line 9'; then
     gate_partly "$name: no gdb or $q for $t, its session skipped"; continue
@@ -281,25 +426,13 @@ for t in a64 rv64 rv32 mips; do
       -ex 'break *al' -ex 'break l.c:19' -ex continue -ex 'echo D\n' -ex 'print b' -ex continue -ex 'echo E\n' -ex 'print p' -ex kill
   l=`sed -n 's/^\([A-E]\)$/\1/p; s/^\$[0-9]* = //p' "$d/gdbl.$t" | tr '\n' ' '`
   [ "$l" = 'A 200 "abc" 22 5 100 0 B 9 41 5 C 5 77 22 D 7 E 42 ' ] || { cat "$d/gdbl.$t"; echo "FAIL $name: $t's gdb's locals: $l"; exit 1; }
+  case $t in arm) r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15';; i386) r='ebx ebp esi edi';; *) continue;; esac
+  mc -t $t -os linux -g "$d/fd.c" -o "$d/fd.$t"; mkdir -p "$d/$t"
+  user() { sp=$1; so=$2; shift 2; ses $sp.$t $t/$so "$@" -ex kill; }
+  regs user "$d/$t" $t $r
 done
 # the thumbs, on a board under qemu-system-arm: by line, bt, finish and the locals, and d8-d15 given back to the caller
-cat > "$d/fd.c" <<'EOF'
-__attribute__((noinline)) int lf(int x) { return x + 1; }
-int (*volatile lp)(int) = lf;
-__attribute__((noinline)) double mid(double a, double b, int n) {
-  volatile int q[3] = {11, 22, 33};
-  int u = n + 1, v = n * 3, w = n ^ 5, x = n - 7, y = n | 64, z = n << 2;
-  double s = a, t = b;
-  for (int i = 0; i < 2; i++) { s += lp((int)t); t += s * b; u += lp(v); v += lp(w); w += x; x += lp(y); y += z; z += lp(u); }
-  return s + t + u + v + w + x + y + z + q[n & 1]; }
-__attribute__((noinline)) double top(double a, int n) {
-  int u = lp(n), v = lp(u * 3), w = lp(v * 5), x = lp(w + 7), y = lp(x + u), z = lp(y + v);
-  double k = a * lp(2), j = k * 5, r = mid(a, 2, n);
-  return r + k + j + lp(u) + v + lp(w) + x + lp(y) + z + u + w + y; }
-int run(void) { return (int)top(1.5, 9); }
-EOF
 have() { command -v $1 > /dev/null 2>&1; }
-fail() { echo "FAIL $name: $*"; exit 1; }
 . test/gate/thumbrt.sh
 if [ -n "$gdb" ] && have arm-none-eabi-gcc && have arm-none-eabi-ld && have qemu-system-arm \
    && "$gdb" -q -batch -nx -ex 'set architecture armv7e-m' 2>&1 | grep -q 'set to "armv7e-m"'; then
@@ -328,19 +461,10 @@ if [ -n "$gdb" ] && have arm-none-eabi-gcc && have arm-none-eabi-ld && have qemu
       -ex 'break *al' -ex 'break l.c:19' -ex continue -ex 'echo D\n' -ex 'print b' -ex continue -ex 'echo E\n' -ex 'print p'
     l=`sed -n 's/^\([A-E]\)$/\1/p; s/^\$[0-9]* = //p' "$b/gdbl" | tr '\n' ' '`
     [ "$l" = 'A 200 "abc" 22 5 100 0 B 9 41 5 C 5 77 22 D 7 E 42 ' ] || { cat "$b/gdbl"; fail "$t's gdb's locals: $l"; }
-    # in lf, under mid: top's callee-saved registers are those at mid's entry
     [ $t = thumb1 ] && r='r4 r5 r6 r7' || r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15'
-    pr=; for x in $r; do pr="$pr -ex p/x\$$x"; done
-    board fd gdbd -ex 'break *mid' -ex continue -ex 'delete' -ex 'echo A\n' $pr -ex 'break *lf' -ex continue -ex 'up' -ex 'echo Q\n' -ex 'print q[1]' -ex 'up' -ex 'echo B\n' $pr -ex 'info symbol $pc'
-    sed -n '/^A$/,/^Q$/ s/^\$[0-9]* = //p' "$b/gdbd" > "$b/ra"; sed -n '/^B$/,$ s/^\$[0-9]* = //p' "$b/gdbd" > "$b/rb"
-    l=`sed -n '/^Q$/,/^B$/ s/^\$[0-9]* = //p' "$b/gdbd"`
-    [ "$l" = 22 ] || { cat "$b/gdbd"; fail "$t's local in a frame that saves registers: $l"; }
-    n=`sort -u "$b/ra" | wc -l`
-    [ $n -ge 4 ] || { cat "$b/gdbd"; fail "$t's callee-saved registers are alike, $n values"; }
-    [ `wc -l < "$b/ra"` = `echo $r | wc -w` ] && cmp -s "$b/ra" "$b/rb" && grep -q '^top + ' "$b/gdbd" \
-      || { cat "$b/gdbd"; fail "$t's callee-saved registers through mid's frame"; }
+    regs board "$b" $t $r
   done
 else
   gate_partly "$name: no gdb for arm, arm-none-eabi toolchain or qemu-system-arm, the thumbs' sessions skipped"
 fi
-echo "dwarf: two units on x64 a64 rv64 rv32 verified, gdb breaks by line in each and unwinds, reads types, globals, locals and inlined copies; on mips and the thumbs' boards too, less the copies; every function of raster.c has an fde"
+echo "dwarf: two units on x64 a64 rv64 rv32 verified, gdb breaks by line in each and unwinds, reads types, globals, locals and inlined copies; on mips, arm, i386 and the thumbs' boards too, less the copies; every function of raster.c has an fde"

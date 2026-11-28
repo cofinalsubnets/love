@@ -514,7 +514,7 @@
 ;     streaming through it; who stands in it is carried 'up to the upper floor or 'down to
 ;     the lower, gathering speed and easing in ---
 (: grav-feat
-   (: speed 2.8 n 60 ms 0.03
+   (: speed 2.8 n 60 mr 0.06                ; how fast it carries, its motes, a mote's radius
       (box q) (q 'data)
       (carry st dt) (: x (st 'px) z (st 'pz) fl (st 'py - eye-h) q (mine st 'grav) v (peep q 'v 0.0)
         in (filter (g \ in-plan g x z) (map box (placed st 'grav)))
@@ -524,25 +524,23 @@
               m (v2 * dt) step (mag m > mag d ? d m)
               (pins (pin q 'v v2, st) 'py (fl + step + eye-h) 'held 1 'aloft (g 'lo 1 + 0.05 < fl + step ? 1 0)))
            (pin q 'v 0.0, st)))
-      ; ..its motes: each a speck of three crossed squares, both ways round, a glow; its own
-      ; height, speed, and turn about the middle, from its number
-      (motes-of g) (: s ms o 0.0
-        cs [[-s -s o] [s -s o] [s s o] [-s s o]
-            [o -s -s] [o -s s] [o s s] [o s -s]
-            [-s o -s] [s o -s] [s o s] [-s o s]] lo (g 'lo) hi (g 'hi) R (0.4 * min (hi 0 - lo 0) (hi 2 - lo 2))
+      ; ..its motes: each a round glow turned to face the eye, a square round it that facets
+      ; lights as a bell from its middle; its own height, speed, and turn about the middle,
+      ; from its number
+      (motes-of g) (: vs [[-1.0 -1.0] [1.0 -1.0] [1.0 1.0] [-1.0 1.0]] m #vs rg (4194304 + int (1000 * mr))   ; a round glow, its radius in mm
+        lo (g 'lo) hi (g 'hi) R (0.4 * min (hi 0 - lo 0) (hi 2 - lo 2))
         (r k) (gem-tray [n] (map (i \ hash01 (i + 101 * k)) ^n))
-        C (iota (12 * n)) ci (C // n)
-        (cor k) (gem-tray [12] (map (c \ c k) cs) ci)
-        ts (catmap (q \ (: (v c) ((4 * q + c) * n) (catmap (i \ [[(v 0 + i) (v 1 + i) (v 2 + i) -2] [(v 0 + i) (v 2 + i) (v 1 + i) -2]
-                                                                [(v 0 + i) (v 2 + i) (v 3 + i) -2] [(v 0 + i) (v 3 + i) (v 2 + i) -2]]) ^n))) ^3)
+        C (iota (m * n)) ci (C // n)
+        (cor k) (gem-tray [m] (map (c \ c k) vs) ci)
+        ts (catmap (t \ map (i \ [(t 0 * n + i) (t 1 * n + i) (t 2 * n + i) rg]) ^n) [[0 1 2] [0 2 3]])
         {'x (0.5 * (lo 0 + hi 0)) 'z (0.5 * (lo 2 + hi 2)) 'y0 (lo 1) 'H (hi 1 + 2.8 - lo 1) 'up (g 'dir @ 'up 1.0 -1.0)
          'h (r 0) 'rad (R * sqrt (r 1)) 'a (tau * r 2) 'sp (0.6 + 0.8 * r 3) 'w (0.3 + 0.6 * r 4)
-         'ix (C % n) 'ox (cor 0) 'oy (cor 1) 'oz (cor 2) 'tris (star-tray [(4 * #ts)] (cats ts))})
+         'ix (C % n) 'u (mr * cor 0) 'v (mr * cor 1) 'tris (star-tray [(4 * #ts)] (cats ts))})
       ; ..where they have got to at mt, brightest midway along the shaft
       (motes-at m mt) (: u (m 'h + m 'up * m 'sp * speed * mt / m 'H) f (u - floor u)
         an (m 'a + m 'w * mt) X (m 'x + m 'rad * cos an) Z (m 'z + m 'rad * sin an) Y (m 'y0 + m 'H * f)
-        b (0.9 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
-        [(lace [(g X + m 'ox) (g Y + m 'oy) (g Z + m 'oz) 0.0 0.0 (0.45 * B) (0.75 * B) B]) (m 'tris)])
+        b (2.2 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
+        [(lace [(g X) (g Y) (g Z) (m 'u) (m 'v) (0.45 * B) (0.75 * B) B]) (m 'tris)])
       (frame st) (: q (mine st 'grav)
         ms (peep q 'motes () @ () (: l (map (motes-of * box) (placed st 'grav)) (pin q 'motes l, l)) l l)
         (map (m \ motes-at m (st 'mt)) ms))
