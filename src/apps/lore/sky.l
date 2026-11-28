@@ -351,7 +351,7 @@
  (sky-drops wx lt e sec) (: f (sky-fall wx)
    (f = 0 ? ()
       (: n (f @ 1 rain-n snow-n) i (iota n) R fall-r H fall-h
-         (rnd k) (frac (sin (i * 12.9898 + k * 78.233) * 43758.5453))
+         (rnd k) (hash3 i k 0)
          v (f @ 1 7.5 1.1) sway (f @ 1 0.0 0.25)
          (wrap w0 c) (c + 2.0 * R * (frac ((w0 - c) / (2.0 * R)) - 0.5))
          X (wrap (2.0 * R * rnd 1 + sway * sin (sec * 0.7 + 6.3 * rnd 4)) (e 0))
