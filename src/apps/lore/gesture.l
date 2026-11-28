@@ -38,8 +38,8 @@
 ;                                         'then once it is over
 (module (gesture gesture-curve gesture-at gesture-breath gesture-gait gesture-body gesture-kneel gesture-stand gesture-lie gesture-wake gesture-act gesture-acts
          gesture-begin gesture-play)
-(borrow 'view)                          ; wrap, clamp
-(borrow 'vec)
+(borrow view)                          ; wrap, clamp
+(borrow vec)
 (:
  stride 0.7                             ; a step, in metres
  pace 0.9                               ; the walk to a kneel, a second

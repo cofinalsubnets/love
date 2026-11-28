@@ -12,12 +12,12 @@
          wade-size wade-song-new wade-song-feed moon-at swell rings-at tree-of rw sp loop fps
          slendro song-chunk arc-z morph-z lamp-z lamp-near done-ms settle-ms wade-aim wade-settle
          texts texts-at)
-(borrow '(rove horn cli))
-(borrow 'view)                          ; the screen, its rays, the pens
-(borrow 'flicker)                       ; the flame's breath
-(borrow 'walk)                          ; the rail
-(borrow 'gamelan)                       ; the song
-(borrow 'posix)    ; close, for the horn
+(borrow rove horn cli)
+(borrow view)                          ; the screen, its rays, the pens
+(borrow flicker)                       ; the flame's breath
+(borrow walk)                          ; the rail
+(borrow gamelan)                       ; the song
+(borrow posix)    ; close, for the horn
 (:
  eh 1.2 rw 5.0                        ; the eye above the water, waist deep; the river's half width
  sp 3.0 loop 64                       ; a tree every so far along a bank; the bank repeats

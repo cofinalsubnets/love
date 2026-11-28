@@ -15,7 +15,7 @@
 (module '(play harp-main harp-usage harp-wav harp-horn harp-print harp-read harp-run
          harp-scale harp-chunk mkvoice cyc-voices mixdown echoed pack song-out
          ln2-12 venv vnum vnoise vphase instr vname mkvoice held-ops)
-(borrow ((cite 'harp) @ m (m ? m "src/apps/harp/harp.l")))
+(borrow-of ((cite 'harp) @ m (m ? m "src/apps/harp/harp.l")))
 (borrow '(bytes horn cli))
 (borrow 'ops)                           ; the voices' operators, run by tones
 (:

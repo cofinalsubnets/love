@@ -7,7 +7,7 @@
 ;                    the ways they face
 ;   (seams-say f)    a finding as a line
 (module (seams seams seams-say seams-main)
-(borrow '(brush world))
+(borrow brush world)
 (:
  (class n) (? (0.7 < n 1) 'floor (n 1 < -0.7) 'ceiling 'wall)
  (inside p b) (all (k \ b 0 k <= p k && p k <= b 1 k) ^3)

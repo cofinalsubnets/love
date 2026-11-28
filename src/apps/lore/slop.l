@@ -9,12 +9,12 @@
          slop-tune slop-song-speed slop-song-edge slop-song-vol slop-song-wave
          slop-song-new slop-song-feed song-wave-of frame-due?
          slop-shore slop-sand slop-wet? slop-drift slop-pal slop-ramp slop-ramp-pen slop-under slop-face)
-(borrow '(rove horn cli))
+(borrow rove horn cli)
 ; borrowing harp shadows prel's rev and every, so the list reverse here is lrev
-(borrow '(harp play))
+(borrow harp play)
 ; posix is optional: the wasm build links none of it and runs this file. borrow, never
 ; splice: a spliced absent module scares, a borrowed one's tty names just go missing
-(borrow 'posix)
+(borrow posix)
 (:
  ; the skin: four drifting sines (one a radial ripple) over an r by c grid, by tray
  ; broadcast. field(t dy) is a 2r by c tray, dy rows down: a cell's upper half at [2y x],

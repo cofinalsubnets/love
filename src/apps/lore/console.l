@@ -4,8 +4,8 @@
 ; terminal's), shows its picture in the scene's pane and con-box beside it, and evaluates by
 ; (con-task (_ \ con-eval words st line) stop?).
 (module (console con-new con-up con-open con-keyed? con-lay con-key con-box con-cells con-shift con-task con-show con-eval con-event con-term con-events con-stop)
-(borrow '(cli slip window))
-(borrow '(rove horn text))
+(borrow cli slip window)
+(borrow rove horn text)
 (:
  esc (string 27)
  ; what it takes by place in a window

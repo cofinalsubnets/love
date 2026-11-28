@@ -9,7 +9,7 @@
 ;   (flicker-tv t key k)                 a room lit by a television, k of it the screen;
 ;                                        key keeps two screens apart
 (module (flicker flicker-stammer flicker-buzz flicker-pulse flicker-blink flicker-tv)
-(borrow 'view)                          ; throw, clamp, flo
+(borrow view)                          ; throw, clamp, flo
 (:
  (flicker-stammer t sd) (: s (int (t * 12.0)) burst (throw (int (t / 3.0)) sd 151 5 = 0)
    (burst && throw s (sd + 2) 157 3 != 0 ? (0.05 * throw s 3 163 4) (throw s (sd + 4) 167 90 @ 0 0.3 1.0)))

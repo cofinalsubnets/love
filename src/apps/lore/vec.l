@@ -2,8 +2,8 @@
 ; for one pixel or for a whole screen of them, and the arithmetic of each. and the hash's
 ; value noise, eased between its lattice, for any texture a scene lays; the dice a scene
 ; throws; and points as a camera tablet sees them ('e 'f 'r 'u the eye and its axes, 'w 'h 'foc).
-(module (vec sat sq mag frac c* cm c+ c- cmix dot unit cross lerp turn side vn rnd rnd-new sight spot)
-(borrow 'view)                          ; the hash, flo, over
+(module (vec sat sq mag frac c* cm c+ c- cmix dot unit cross lerp swivel side vn rnd rnd-new hash01 sight spot)
+(borrow view)                          ; the hash, flo, over
 (:
  (sat v) (min 1.0 (max 0.0 v))
  (sq v) (2 v)
@@ -19,7 +19,7 @@
  (cross a b) [(a 1 * b 2 - a 2 * b 1) (a 2 * b 0 - a 0 * b 2) (a 0 * b 1 - a 1 * b 0)]
  (lerp a b f) (c+ a (c* f (c+ b (c* -1.0 a))))
  ; d turned by ang about the unit axis k, and a unit square to d
- (turn d k ang) (: c (cos ang) sn (sin ang)
+ (swivel d k ang) (: c (cos ang) sn (sin ang)
                    (c+ (c+ (c* c d) (c* sn (cross k d))) (c* (dot k d * (1.0 - c)) k)))
  (side d) (unit (cross d (mag (d 1) < 0.95 ? [0.0 1.0 0.0] [1.0 0.0 0.0])))
  ; value noise: the hash on a lattice, eased between
@@ -32,6 +32,8 @@
  ; the dice: an lcg on g's 's, each throw in [0 1)
  (rnd-new seed) {'s (seed % 2147483647 + 1)}
  (rnd g) (: s ((g 's * 1103515245 + 12345) % 2147483648) (pin g 's s, s / 2147483648.0))
+ ; ..and one with no state, i to a number in [0 1), the same each time
+ (hash01 i) (: h (sin (i * 12.9898 + 78.233) * 43758.5453) (h - floor h))
  ; points X Y Z as [qx qy qz dist idx]: q from the eye, idx each one's pixel, -1 behind
  ; the near plane or off the screen
  (sight cam X Y Z) (: e (cam 'e) f (cam 'f) rt (cam 'r) uv (cam 'u) w (cam 'w) h (cam 'h) foc (cam 'foc)

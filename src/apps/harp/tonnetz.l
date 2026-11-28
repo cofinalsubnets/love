@@ -11,7 +11,7 @@
 
 (module '(tonnetz
   triad ttones tflip twalk tchord tvoice common lpath pinv ptrans otonal utonal)
-(borrow ((cite 'just) @ m (m ? m "src/apps/harp/just.l")))
+(borrow-of ((cite 'just) @ m (m ? m "src/apps/harp/just.l")))
 (:
    ; a triad is [root-point kind], kind 'maj or 'min
    (triad p k) [p k]

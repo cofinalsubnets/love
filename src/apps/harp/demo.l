@@ -7,7 +7,7 @@
 ;
 ; the second line is the same shape from the shell, less the transforms: a bare
 ; argument is mini-notation, and several arguments stack.
-(borrow ((cite 'harp) @ m (m ? m "src/apps/harp/harp.l")))
+(borrow-of ((cite 'harp) @ m (m ? m "src/apps/harp/harp.l")))
 (borrow "src/apps/harp/play.l")
 (:
    ; every fourth cycle the kick doubles up -- `every` takes the transform, so the

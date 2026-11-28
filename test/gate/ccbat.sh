@@ -967,7 +967,7 @@ EOF
   case $(arm-none-eabi-readelf -lW "$d/got") in *"GNU_STACK"*" RW  "*) ;; *) fail "static: no PT_GNU_STACK rw" ;; esac
   echo "arm: a trapped call answers ENOSYS, -shared lays a REL object, -fpic loads through the got, -dynamic-linker lays a pie, softfp is gcc's, the stack is not exec"
   # the hosted profile's other spelling: -t thumb2 -os linux lays -t arm's bytes, object and
-  # link; with no kernel named, or -os none, thumb2 stays a board's
+  # link; with no kernel named thumb2 is a board's
   ns=0
   for b in 150-alloc 160-rangeinit 348-libcmore; do
     f=test/cc/$b.c
@@ -987,9 +987,19 @@ EOF
   for o in sp.n.o sp.b.o; do
     case $(arm-none-eabi-readelf -A "$d/$o") in *Microcontroller*) ;; *) fail "spelling: $o is not an M-profile object" ;; esac
   done
+  # the profile follows the kernel named, under either spelling: arm with none is a board's,
+  # thumb2 with a BSD is hosted
+  moonrun -t arm -os none -c -o "$d/sp.an.o" test/cc/150-alloc.c || fail "spelling: -t arm -os none"
+  cmp -s "$d/sp.an.o" "$d/sp.n.o" || fail "spelling: -t arm -os none is not -t thumb2 -os none's object"
+  for k in freebsd netbsd; do
+    moonrun -t arm -os $k -c -o "$d/sp.ak.o" test/cc/150-alloc.c || fail "spelling: -t arm -os $k"
+    moonrun -t thumb2 -os $k -c -o "$d/sp.tk.o" test/cc/150-alloc.c || fail "spelling: -t thumb2 -os $k"
+    cmp -s "$d/sp.ak.o" "$d/sp.tk.o" || fail "spelling: -t thumb2 -os $k is not -t arm -os $k's object"
+    case $(arm-none-eabi-readelf -A "$d/sp.tk.o") in *Application*) ;; *) fail "spelling: -t thumb2 -os $k is not an A-profile object" ;; esac
+  done
   moonrun -t thumb2 -o "$d/sp.b" test/cc/150-alloc.c > "$d/sp.b.log" 2>&1 && fail "spelling: -t thumb2 linked with no -Ttext"
   grep -q "bare link needs -Ttext" "$d/sp.b.log" || fail "spelling: the bare refusal: $(cat "$d/sp.b.log")"
-  echo "arm: -t thumb2 -os linux lays -t arm's bytes ($ns objects, 3 links that run); thumb2 with no kernel named stays bare"
+  echo "arm: -t thumb2 -os linux lays -t arm's bytes ($ns objects, 3 links that run); with no kernel named, or -os none, either spelling is bare; with a BSD named, hosted"
 fi
 
 [ $n -gt 0 ] || fail "no programs ran from test/cc/"
