@@ -1466,9 +1466,8 @@
    (? (!(tablet? b) || !(tablet? sf)) ()
       (: n (b 'n) r (b 'r) w (b 'wind) t (st 'mt) lx (sf 'lx) lz (sf 'lz) k bank-k
          e [(st 'px) (st 'py) (st 'pz)] ls (filter (q \ q 'land != ()) (st 'sc 'brushes))
-         (near v c l) (v + l * floor ((c - v) / l + 0.5))
          (ground x z) (foldl (\ a q (a = () ? (land-y q x z) a)) () ls @ () 0.0 y y)
-         rows (map (i \ (: X (near (hash01 (i + 7) * lx + w 0 * t) (e 0) lx) Z (near (hash01 (i + 31) * lz + w 1 * t) (e 2) lz)
+         rows (map (i \ (: X (near-to (hash01 (i + 7) * lx + w 0 * t) (e 0) lx) Z (near-to (hash01 (i + 31) * lz + w 1 * t) (e 2) lz)
                            s (0.6 + 0.8 * hash01 (i + 57)) R (r * s) Y (ground X Z + 0.15 * R)
                            d (sqrt (sq (X - e 0) + sq (Y - e 1) + sq (Z - e 2))) u (min 1.0 (max 0.0 ((d - 0.3 * R) / (0.7 * R)))) a (s * 2 u * (3.0 - 2.0 * u)) c (b 'c)
                            (ring q f) (map (j \ (: an (tau * j / k) [X Y Z (q * 0.5 * R * cos an) (q * 0.25 * R * sin an) (f * a * c 0) (f * a * c 1) (f * a * c 2)])) ^k)
@@ -1794,8 +1793,8 @@
                (sc 'sheets))
    ; ..each ball where it is, made again only once it has moved
    ; ..each where the eye is nearest it, round a wrapping surface
-   wf (sc 'surf) (near v e l) (v + l * floor ((e - v) / l + 0.5))
-   (seen-at p) (tablet? wf ? [(near (p 0) (st 'px) (wf 'lx)) (p 1) (near (p 2) (st 'pz) (wf 'lz))] p)
+   wf (sc 'surf)
+   (seen-at p) (tablet? wf ? [(near-to (p 0) (st 'px) (wf 'lx)) (p 1) (near-to (p 2) (st 'pz) (wf 'lz))] p)
    bds (map (b \ (: q (seen-at (b 'p)) d (? (q != b 'p) (ball-pk sc b q) (tablet? (b 'pk)) (b 'pk) (: d (ball-pk sc b q) (pin b 'pk d, d)))
                      w (b 'kind = 'wisp)
                      [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0) (relit (d 'pk) (d 'lit))) (w ? () [q (b 'r)])]))
