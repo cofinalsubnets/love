@@ -1,4 +1,4 @@
-// the thumb1 boards' battery: what mooncc lowers on a v6-M core, every divide, float and
+// the t16 boards' battery: what mooncc lowers on a v6-M core, every divide, float and
 // double a libcall, told over serial_putc. BATTERY1_LM adds the lm math floor's seven, for a
 // board with room for lm.o. run answers the tally, or 100 + n at the first miss
 #pragma once

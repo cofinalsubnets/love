@@ -14,7 +14,7 @@
    (mksys-rv32 dst) (mksys-as 'rv32 dst)
    (mksys-mips dst) (mksys-as 'mips dst)
    (mksys-i386 dst) (mksys-as 'i386 dst)
-   (mksys-arm dst) (mksys-as 'arm dst)
+   (mksys-t32 dst) (mksys-as 't32a dst)   ; a t32 love's, hosted
    (mksys-freebsd dst) (mksys-as 'x64 dst)   ; one object serves both kernels
    (mksys-as arch dst) (write-bytes dst (mksys-bytes arch))
    ; netbsd/a64 reads the syscall number from the svc immediate only, with no indirect
@@ -437,10 +437,10 @@
          (ret))
 
          ; -- the bare isas: no kernel, so no mask; the jump alone, the rest nosys.c's.
-         ;    thumb2 (and its sp fpu, whose d8-d15 are s16-s31) as arm's jmp_buf, with CONTROL
+         ;    t32 (and its sp fpu, whose d8-d15 are s16-s31) as arm's jmp_buf, with CONTROL
          ;    where the mask was: d8-d15 go only when FPCA says an fp instruction ran here, so
          ;    a core whose fpu is off (or absent) never meets one
-         (elem arch '(thumb2 thumb2sp))
+         (elem arch '(t32 t32sp))
          '(
          (label __sigsetjmp)
          (st r0 0 r4) (st r0 4 r5) (st r0 8 r6) (st r0 12 r7)
@@ -477,7 +477,7 @@
          (jmpr lr))
 
          ; v6-m stores low registers alone: r8-r11, sp and lr pass through r1
-         (arch = 'thumb1)
+         (arch = 't16)
          '(
          (label __sigsetjmp)
          (st r0 0 r4) (st r0 4 r5) (st r0 8 r6) (st r0 12 r7)
@@ -522,7 +522,7 @@
          (mov r0 r1)
          (ret))
 
-         (arch = 'arm)
+         (arch = 't32a)
          ; arm: linux reads r0-r5, number in r7; freebsd r0-r3 + the stack, number in r7;
          ; netbsd number in r0, first arg in ip, svc #255. a BSD errors by carry, linux keeps
          ; the flags. jmp_buf: [0..28] r4-r11, [32] sp, [36] lr, [40..103] d8-d15, [104] mask
@@ -1437,7 +1437,7 @@
                   (arch = 'a64)
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret"
                     "__love_nb_sigtramp" "__love_nbp20" "__love_nbp202" "__love_clone" "__love_tp")
-                  (arch = 'arm)
+                  (arch = 't32a)
                   '("__love_sys" "__love_sysw" "__love_sys8" "__love_fbfork" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_nb_sigtramp" "__love_clone" "__love_tp")
                   (arch = 'i386)
                   '("__love_sys" "__love_sysw" "__love_sys8" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_sigret0" "__love_nb_sigtramp" "__love_clone" "__love_tp")
@@ -1445,7 +1445,7 @@
                   '("__love_sys" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_clone" "__love_tp" "__love_fencei")
                   (arch = 'mips)
                   '("__love_sys" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_clone" "__love_tp")
-                  (elem arch '(thumb1 thumb2 thumb2sp xtensa))
+                  (elem arch '(t16 t32 t32sp xtensa))
                   '("__sigsetjmp" "siglongjmp")
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret"
                     "__love_nb_sigtramp" "__love_nbp20" "__love_nbp202" "__love_clone" "__love_tp" "__love_fencei"))

@@ -904,19 +904,19 @@
           (fence) (wfi) (sfence zr zr) (sfence r0 r1) (li r0 5) (mov r1 r0) (add sp sp -16) (ld r2 sp 8) (st sp 0 r2)
           (cmp r0 r1) (br eq l1.1) (jmp l2.1) (label l1.1) (ret) (label l2.1) (nop))
         (gas-text 'rv64 "csrr a0, time\n csrw stvec, a0\n csrs sie, a0\n csrsi sstatus, 2\n csrci sstatus, 2\n ecall\n ebreak\n unimp\n fence\n wfi\n sfence.vma\n sfence.vma a0, a1\n li a0, 5\n mv a1, a0\n addi sp, sp, -16\n ld a2, 8(sp)\n sd a2, 0(sp)\n beq a0, a1, 1f\n j 2f\n1:\n ret\n2:\n nop"))
-   (gt-bare fs) (map (f \ (<f = 'asis ? (f 1) f)) fs)   ; gas's thumb2 forms, unwrapped
+   (gt-bare fs) (map (f \ (<f = 'asis ? (f 1) f)) fs)   ; gas's t32 forms, unwrapped
    _ (chk-eq "gas.thumb"
         '((trap) (brk 3) (nop) (wfi) (li r0 5) (add r0 r0 r1) (ld r1 r0 4) (ret))
-        (gt-bare (gas-text 'thumb2 "bkpt #0\n bkpt #3\n nop\n wfi\n mov r0, #5\n add r0, r0, r1\n ldr r1, [r0, #4]\n bx lr")))
+        (gt-bare (gas-text 't32 "bkpt #0\n bkpt #3\n nop\n wfi\n mov r0, #5\n add r0, r0, r1\n ldr r1, [r0, #4]\n bx lr")))
    ;; ..the A-profile system lane: barrier options (none is sy), svc's old name, a coprocessor read
    _ (chk-eq "gas.thumb.sys"
         '((dmb ish) (dsb sy) (yield) (sys) (sys) (mrrc p15 1 r4 r5 c14))
-        (gt-bare (gas-text 'arm "dmb ish\n dsb\n yield\n svc #0\n swi #0\n mrrc p15, 1, r4, r5, c14")))
+        (gt-bare (gas-text 't32a "dmb ish\n dsb\n yield\n svc #0\n swi #0\n mrrc p15, 1, r4, r5, c14")))
    ;; ..its register lists, conditional branches, shifted operands and flag-setting forms
    _ (chk-eq "gas.thumb.wide"
         '((pushm (r4 r5 r6 lr)) (br ne l1.1) (alush or r0 r1 r2 shl 3) (adcs r0 r0 1) (umlal r0 r1 r2 r3)
           (lsl r0 r1 r2) (lsr r0 r1 3) (ubfx r0 r1 20 11) (bic r0 r0 1048576) (label l1.1) (popm (r4 r5 r6 pc)))
-        (gt-bare (gas-text 'thumb2 "push {r4-r6, lr}\n bne 1f\n orr r0, r1, r2, lsl #3\n adcs r0, r0, #1\n umlal r0, r1, r2, r3\n lsl r0, r1, r2\n lsr r0, r1, #3\n ubfx r0, r1, #20, #11\n bic r0, r0, #0x100000\n1:\n pop {r4-r6, pc}")))
+        (gt-bare (gas-text 't32 "push {r4-r6, lr}\n bne 1f\n orr r0, r1, r2, lsl #3\n adcs r0, r0, #1\n umlal r0, r1, r2, r3\n lsl r0, r1, r2\n lsr r0, r1, #3\n ubfx r0, r1, #20, #11\n bic r0, r0, #0x100000\n1:\n pop {r4-r6, pc}")))
    ;; ..and the spellings substitution hands a template: a register at a width (GNU's modifier
    ;; letter), an immediate, a memory operand, and back from a clobber's name
    _ (chk-eq "gas.spell.x64" '("%rax" "%r8d" "%dx" "%al" "%r11w" "%rsp" "$3" "3" "(%r11)")
@@ -924,12 +924,12 @@
          (gas-reg 'x64 'r10 8 119) (gas-reg 'x64 'sp 8 0) (gas-imm 'x64 3 0) (gas-imm 'x64 3 99) (gas-mem 'x64 'r10)])
    _ (chk-eq "gas.spell.arm" '("x0" "w9" "x9" "sp" "a0" "t0" "r3" "3" "#3" "[x1]" "0(a1)")
         [(gas-reg 'a64 'r0 8 0) (gas-reg 'a64 'r9 4 0) (gas-reg 'a64 'r9 4 120) (gas-reg 'a64 'sp 8 0)
-         (gas-reg 'rv64 'r0 8 0) (gas-reg 'rv64 'r8 8 0) (gas-reg 'thumb2 'r3 4 0)
-         (gas-imm 'a64 3 0) (gas-imm 'thumb2 3 0) (gas-mem 'a64 'r1) (gas-mem 'rv64 'r1)])
+         (gas-reg 'rv64 'r0 8 0) (gas-reg 'rv64 'r8 8 0) (gas-reg 't32 'r3 4 0)
+         (gas-imm 'a64 3 0) (gas-imm 't32 3 0) (gas-mem 'a64 'r1) (gas-mem 'rv64 'r1)])
    _ (chk-eq "gas.regname" '(r0 r14 r2 sp () r9 r0 r7 () r5)
         [(gas-regname 'x64 "rax") (gas-regname 'x64 "r15") (gas-regname 'x64 "edx") (gas-regname 'x64 "rsp")
          (gas-regname 'x64 "nope") (gas-regname 'a64 "x9") (gas-regname 'a64 "x0") (gas-regname 'rv64 "a7")
-         (gas-regname 'rv64 "t6") (gas-regname 'thumb2 "r5")])
+         (gas-regname 'rv64 "t6") (gas-regname 't32 "r5")])
 
    ;; -- the ELF linker (src/love/holo/elf.l): a well-formed static executable --
    elfprog '((li r0 60) (li r6 0) (sys))
@@ -944,7 +944,7 @@
    ;; ..and elf32: 52-byte header, 32-byte phdr, p_flags seventh (at 76, where elf64 has
    ;; p_offset), e_entry with the thumb bit
    t32prog '((li r0 42) (li r7 1) (sys))
-   e32     (elf32 'thumb2 (a \ t32prog) ())
+   e32     (elf32 't32 (a \ t32prog) ())
    e32img  (peep e32 'bytes 0)
    _ (chk-eq "elf32.class"      1  (e32img 4))          ; elfclass32
    _ (chk-eq "elf32.machine"    40 (e32img 18))         ; EM_ARM
@@ -954,11 +954,11 @@
    _ (chk-eq "elf32.phentsize"  32 (e32img 42))
    _ (chk-eq "elf32.p-offset"   0  (e32img 56))         ; the 64-bit order would put p_flags here
    _ (chk-eq "elf32.p-flags"    7  (e32img 76))         ; ..and it sits here instead
-   _ (chk-eq "elf32.size" (84 + #(holo-bytes 'thumb2 t32prog)) #e32img)
+   _ (chk-eq "elf32.size" (84 + #(holo-bytes 't32 t32prog)) #e32img)
 
    ;; -- `refix`, the linker's door onto the encoders. arm is rel: the field carries the addend
-   ;; and the aux the encoding hides. the four thumb2 kinds, one law each --
-   t2be (peep backends 'thumb2 ())
+   ;; and the aux the encoding hides. the four t32 kinds, one law each --
+   t2be (peep backends 't32 ())
    (rfx k bs t s) (hexs (refix-with t2be k bs t s 4))
    ;; .o placeholders: branches hold the base encoding with the -4 addend baked in (fff7feff
    ;; for `bl sym`), movw/movt hold rd and a zero imm16
@@ -1199,7 +1199,7 @@
       ("a64.sar128v"  "f00301cb5020d09a1124c19a310210aa3f0000f11100919a300001d15028d09a3f0001f10022919a51fc7f934228c19a2222829a" ((sar128v))))
    _ (foldl (_ \ t \ chk2 (t 0) (t 1) 'a64 (t 2)) 0 a64tests)
 
-   ;; -- the thumb2 backend: armv7e-m, mixed 16/32-bit, a 32-bit word laid hi-halfword first.
+   ;; -- the t32 backend: armv7e-m, mixed 16/32-bit, a 32-bit word laid hi-halfword first.
    ;; goldens from llvm-mc --triple=thumbv7em-none-eabi; the s/j1/j2 scrambling checked over
    ;; spans across the imm11 boundary --
    t2tests '(
@@ -1404,10 +1404,10 @@
       ;; MRS: the two stack pointers, which a fault handler reads to find the frame
       ("t2.mrsmsp"  "eff30880"          ((mrs r0 msp)))               ; mrs r0, msp
       ("t2.mrspsp"  "eff30983"          ((mrs r3 psp))))               ; mrs r3, psp
-   _ (foldl (_ \ t \ chk2 (t 0) (t 1) 'thumb2 (t 2)) 0 t2tests)
-   ;; -- laylax on thumb2: an in-reach b or bcc goes narrow (b t2 +-2KB, bcc t1 +-256), judged at
+   _ (foldl (_ \ t \ chk2 (t 0) (t 1) 't32 (t 2)) 0 t2tests)
+   ;; -- laylax on t32: an in-reach b or bcc goes narrow (b t2 +-2KB, bcc t1 +-256), judged at
    ;; the all-wide layout; goldens from llvm-mc --filetype=obj --
-   tx-be (peep backends 'thumb2 ())
+   tx-be (peep backends 't32 ())
    (tx prog longs) (laylax prog tx-be 0 {} longs @ p (resolve <p >p tx-be 0))
    (txn op n) (#(tx ([op] + map (_ \ '(nop)) ^n + ['(label far)]) {}))
    _ (chk-eq "t2.rlx.loop" "00bf01d000bffbe77047"
@@ -1448,7 +1448,7 @@
         (hexs (tx '((asis (cmp r0 0)) (br eq far) (nop) (label far) (ret)) {})))
    _ (chk-eq "t2.asis.add" "00f204007047" (hexs (tx '((asis (add r0 r0 4)) (ret)) {})))
    _ (chk-eq "t2.asis.gas" "002800d000bf7047"
-        (hexs (tx (gas-text 'thumb2 "cmp r0, #0\n beq 1f\n nop\n1:\n bx lr") {})))
+        (hexs (tx (gas-text 't32 "cmp r0, #0\n beq 1f\n nop\n1:\n bx lr") {})))
    ;; lal loads its pool word past the align: ldr (t1) near, ldr.w for a high register or within
    ;; 4 KB, else the movw/movt pair it stands for
    (txl d x n) (tx ([['lal d x 'p]] + map (_ \ '(nop)) ^n + '((align 4) (label p) (raw (1 2 3 4)))) {})
@@ -1464,7 +1464,7 @@
    _ (chk-eq "t2.rlx.lalp.far.len" 4216 (#(txp 'r0 2100)))
    _ (chk-eq "t2.rlx.lalp.far.hi" "41f26c08c0f20008f844d8f80080" (snip (hexs (txp 'r8 2100)) 0 28))
 
-   ;; -- the thumb1 backend: armv6-m, 16-bit, two-address, low registers, no movw/movt (`li`
+   ;; -- the t16 backend: armv6-m, 16-bit, two-address, low registers, no movw/movt (`li`
    ;; byte-builds), no wide alu, no it (`set` branches over), no divide. goldens from llvm-mc
    ;; --triple=thumbv6m-none-eabi --
    t1tests '(
@@ -1567,7 +1567,7 @@
                  ((div r1 r1 r0)))                                    ; |a|,|b| ; qsign=sa^sb ; core ; refix
       ("t1.rem"  "ca17c3175140891a5840c01a04b40022202349005241824201d3121a491c5b1ef7d108bc11005940c91a"
                  ((rem r1 r1 r0 r3))))                                ; |a|,|b| ; core ; sign=sa ; refix
-   _ (foldl (_ \ t \ chk2 (t 0) (t 1) 'thumb1 (t 2)) 0 t1tests)
+   _ (foldl (_ \ t \ chk2 (t 0) (t 1) 't16 (t 2)) 0 t1tests)
 
    ;; -- the riscv backend: rv64imfd, no flags register: cmp/test/ucomisd emit nothing (or an
    ;; immediate into x30) and br/set fuse them, so flag goldens pair the compare with its

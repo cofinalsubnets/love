@@ -23,7 +23,7 @@ void hardfault_report(uint32_t *frame) {
 
 // mkboot.l's cstartup falls in here
 void cmain(void) {
-  // the fpu on before any float code: thumb2sp rides the S registers
+  // the fpu on before any float code: t32sp rides the S registers
   REG(CPACR_ADDR) |= (0xFu << 20);
   arm_dsb_isb();
   crt0(8);

@@ -77,9 +77,9 @@
        [['raw [(nm + rt-zerostr (16 - #nm) "") (ref + rt-zerostr (16 - #ref) "")]]
         ['raw (rt-le8 n 0 ())]
         ['raw [s (rt-zerostr pad "")]]])
-   ; the kin a frame shares most with, each a step past x64's: thumb2 is arm's code without
-   ; linux, thumb2sp thumb2's with its f64 softened
-   rt-refs {"thumb2" "arm" "thumb2sp" "thumb2"}
+   ; the kin a frame shares most with, each a step past x64's: t32 is t32a's code without
+   ; a kernel, t32sp t32's with its f64 softened
+   rt-refs {"t32" "t32a" "t32sp" "t32"}
    (rt-zerostr k acc) (k < 1 ? acc (rt-zerostr (k - 1) (string 0 + acc)))
    ; a raw item's byte count: a list of numbers, or of strings laid whole
    (rt-rawlen r) (foldl (a \ x \ a + (string? x ? #x 1)) 0 r)

@@ -1,4 +1,4 @@
-// micro:bit v2 firmware, all mooncc -t thumb2sp (single-precision FPU, f64 through __aeabi_*).
+// micro:bit v2 firmware, all mooncc -t t32sp (single-precision FPU, f64 through __aeabi_*).
 // not love (128 KB SRAM): the toolchain on silicon, the boards' battery over the daplink's
 // vcp; the matrix after it is lore's savers, slop's drift all green, matrix rain a miss, and a
 // ble beacon names the result and the die's temperature. held, button A shows the moon's

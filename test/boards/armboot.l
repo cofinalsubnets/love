@@ -1,4 +1,4 @@
-; test/boards/armboot.l -- boot.o for the thumb2 boards, laid from holo IR: the vector table,
+; test/boards/armboot.l -- boot.o for the t32 boards, laid from holo IR: the vector table,
 ; crt0, the fault shim and the helpers C cannot say. a board's mkboot.l calls
 ;
 ;   (armboot DST SECURE TAIL TEXT NAMES)
@@ -6,7 +6,7 @@
 ; SECURE puts the v8-M SecureFault at vector 7, TAIL is bytes laid behind the table, TEXT and
 ; NAMES more code and its exported names. vectors take addend 0, since obj.l sets the thumb bit
 ; on every FUNC symbol; sp arrives through a general register (MOVW/MOVT cannot name it). runs
-; after holo/{elf,obj}.l with the thumb2 backend spliced into holo
+; after holo/{elf,obj}.l with the t32 backend spliced into holo
 (: (armboot dst secure tail more names)
    (: (zeros n) (n < 1 ? () (0 . zeros (n - 1)))
       (wsym l) [['fix 4 'abs32 l 0]]           ; a word the linker fills: (S + A) | T
@@ -43,7 +43,7 @@
 
       ;; ALLOC for the table (2), ALLOC|EXEC for the code (6)
       (write-bytes dst
-       (objsecs32 'thumb2sp
+       (objsecs32 't32sp
         [[".vectors" 1 2 4 [['label 'vectors] ['raw (vecs + tail)]]]
          [".startup" 1 6 4 startup]
          [".text"    1 6 4 text]]

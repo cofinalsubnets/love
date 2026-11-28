@@ -1,4 +1,4 @@
-# micro:bit v2 build -- firmware compiled end to end by mooncc -t thumb2sp (the nrf52833's
+# micro:bit v2 build -- firmware compiled end to end by mooncc -t t32sp (the nrf52833's
 # cortex-m4 has the single-precision FPU; f64 softens to __aeabi_* calls, which rt.o
 # answers). boot.o is laid by mkboot.l, xlink.l links over holo's ldbare32 at flash 0, and
 # ocopy.l flattens to the .hex the daplink's drive takes.
@@ -6,12 +6,12 @@
 # `make` builds firm.hex (and .bin) and verifies the boot surface; that is what
 # `make test_microbit` gates. `make flash` copies firm.hex onto the daplink's drive,
 # mounted at MICROBIT_DRIVE.
-p_tgt = thumb2sp
-p_be  = thumb2
+p_tgt = t32sp
+p_be  = t32
 include ../../../src/inle/port.mk
 
 MICROBIT_DRIVE ?= /run/media/$(USER)/MICROBIT
-mb_cc = $(MOONCC) -t thumb2sp -D __STDC_HOSTED__=0 -I.
+mb_cc = $(MOONCC) -t t32sp -D __STDC_HOSTED__=0 -I.
 
 objs = $(R)/$(o)/microbit.o $(R)/$(o)/main.o $(R)/$(o)/song.o $(R)/$(o)/tonerun.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o
 

@@ -9,7 +9,7 @@
    ; caller-saved; a64 keeps r4 out (a4ize reads it as the frame base), x15 to the callr park, x16-x18
    ; to holo and the platform, d8-d15 for their saves; riscv keeps r4 out likewise and t4 (r12) to the
    ; park, and its float file is caller-saved whole; t32 keeps r4 out, r12 to the park and holo, d15
-   ; to holo's scratch, and takes d8-d14 last, callee-saved; thumb2 takes r4 last, by a name of
+   ; to holo's scratch, and takes d8-d14 last, callee-saved; t32 takes r4 last, by a name of
    ; its own, q4, that a4ize spells r4 once the frame's r4 is fp
    (ragp g) (? (a64? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28)
                (rv? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26)
@@ -17,7 +17,7 @@
                (mp? g) '(r0 r1 r2 r3 r5 r6 r8 r9 r10 r11)
                (v6m? g) '(r0 r1 r2 r3 r5 r6)
                (t2c? g && !(abl? g 't2q4)) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 q4)
-               (t32? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10)
+               (aa32? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10)
                (ia32? g) '(r0 r1 r2 r5 r6 r3)
                '(r0 r1 r2 r5 r6 r7 r8 r9 r10 r3 r11 r12 r13 r14))
    (ragf g) (? (a64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31)
@@ -25,13 +25,13 @@
                (rv64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
                (v6m? g) ()
                (sp64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30)
-               (t32? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14)
+               (aa32? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14)
                (ia32? g) '(f0 f1 f2 f3 f4 f5 f6 f7)
                '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15))
    (rapool g) (ragp g + ragf g)
    ; what a call clobbers: the caller-saved gp file and every float register the pool takes, but t32's d8 up
    ; and their odd halves
-   (racl g) (lvgp g + (t32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g)))
+   (racl g) (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g)))
    ; the vregs lo.l mints: %nK on the gp file, %wK on the float file
    (lomk g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%n\(k)"))
    (lomkf g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%w\(k)"))
@@ -50,7 +50,7 @@
    ; the three-address ops, and those of them that commute
    raalu '(add sub and or xor imul)
    racomm '(add and or xor imul)
-   ; the ops a double rides: on thumb2sp their float vregs keep a whole d
+   ; the ops a double rides: on t32sp their float vregs keep a whole d
    rawide '(movapd movsd movupd ldsd stsd ldsdx stsdx ldsdl movqrr movrrq movqxr movqrx cvtss2sd cvtsd2ss cvtsi2sd
             cvtui2sd cvttsd2si cvttsd2ui addsd subsd mulsd divsd minsd maxsd ucomisd sqrtsd xorpd andpd)
    rafmv '(movapd movsd movss negss cvtss2sd cvtsd2ss cvtsi2sd cvtsi2ss cvtui2sd cvtui2ss movqxr movdxr cvttsd2si cvttss2si cvttsd2ui cvttss2ui movqrx movdrx)
@@ -197,7 +197,7 @@
                cu {}
                (past l p) (l @ ([_ e] . u) (e < p && two? u ? (past u p) l) _ l)
                (ovl? x y) (raovl (rg x) (past (cu y @ () (rg y) c c) (lo x) @ l (pin cu y l, l)))
-               ; thumb2sp: a vreg a double op names is wide, takes an even single, and holds its odd
+               ; t32sp: a vreg a double op names is wide, takes an even single, and holds its odd
                ; half too; any other single takes either. two singles at one d's halves clash only
                ; when one of them is wide
                wv {}
@@ -252,7 +252,7 @@
                                                  [[(id a) (id b) (vwt spn i @ v (max (v / 16) (min v (fqw i))))]] _ ())) ^n))
                _ (map (c \ (c @ [x y _] (join x y) _ 0)) cw)
                vs2 (sortby (a \ b \ lo a < lo b || lo a = lo b && a < b) (filter (x \ rep x = ()) vs))
-               ; the others w's register would still clash with: on thumb2sp a wide one evicts the
+               ; the others w's register would still clash with: on t32sp a wide one evicts the
                ; singles at its odd half too, when each may spill
                (mates x w act) (filter (y \ y != w && clash? x (loc w) y) act)
                (held? x w act) (mates x w act @ () 0 ys (!(sp64? g && wid? x) || any (y \ nosp (nms y)) ys))
@@ -306,7 +306,7 @@
    ; a spilled vreg: a slot, stored after each write and reloaded before a read, a temp holding it
    ; until a label or a call ends the run (the last nk kept). x64's and a64's one-def wide literal or
    ; address takes no slot and is made again at each read; a literal 0 might write the flags.
-   ; thumb2's literal likewise, which keeps the flags. one split before keeps its split's slot, ssl,
+   ; t32's literal likewise, which keeps the flags. one split before keeps its split's slot, ssl,
    ; and its copies to and from it go
    (raspill g fs sp nosp nk ssl)
     (: w (x64? g || a64? g)
@@ -328,11 +328,11 @@
                (['ld p 'r4 (sl v)] . go u c)
               ; t32's odd s-register goes by r12 with the float file full: to and from its slot straight,
               ; a store through s30, as a far slot wants r12 for its address
-              ((['movdxr v 'r12] && t32? g && elem v sp) . u)
+              ((['movdxr v 'r12] && aa32? g && elem v sp) . u)
                (['movdxr 'f15 'r12] . ['stss 'r4 (sl v) 'f15] . go u (filter (e \ <e != v) c))
-              ((['movdxr v r] && t32? g && elem v sp) . u)
+              ((['movdxr v r] && aa32? g && elem v sp) . u)
                (['st 'r4 (sl v) r] . go u (filter (e \ <e != v) c))
-              ((['movdrx r v] && t32? g && elem v sp && !(lovr? r) && raget c v = ()) . u)
+              ((['movdrx r v] && aa32? g && elem v sp && !(lovr? r) && raget c v = ()) . u)
                (['ld r 'r4 (sl v)] . go u c)
               (f . u)
                (: c0 (f @ ((_ . _) && dlab? f) c (('label || 'call || 'callr) . _) () _ c)

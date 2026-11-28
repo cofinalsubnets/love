@@ -14,9 +14,9 @@
 # the symbols come from `love nm -u` (holo's ELF reader), one wake over every object.
 # a cell is a compile, not a run: `ok` says the lane exists, not that it is right --
 # test_cts and the cross gates say that.
-# thumb2sp is its own column: its SP-only FPU (the Playdate's STM32F746) softens f64 to
-# __aeabi_* where thumb2's fpv5-d16 does it in hardware. arm is thumb2's code hosted on
-# linux (-t thumb2 -os linux, or -t arm), its own column for the lanes a hosted link alone reaches.
+# t32sp is its own column: its SP-only FPU (the Playdate's STM32F746) softens f64 to
+# __aeabi_* where t32's fpv5-d16 does it in hardware. t32a is t32's code hosted on
+# linux (-t t32 -os linux), its own column for the lanes a hosted link alone reaches.
 #
 # usage: moon-parity.sh [table | check | why]
 #   table  (default) the markdown table, ready to paste into doc/misc/moon-c-gaps.md
@@ -37,7 +37,7 @@ d=${TMPDIR:-/tmp}/moon-parity.$$
 mkdir -p "$d"
 trap 'rm -rf "$d"' EXIT
 
-targets='x64 a64 rv64 thumb2 thumb2sp thumb1 arm'
+targets='x64 a64 rv64 t32 t32sp t16 t32a'
 
 # p LABEL SOURCE [DECLARED..] -- one feature, compiled on every target. LABEL is the
 # doc's row spelling and the join key; keep the two identical or `check` reports drift
@@ -118,14 +118,14 @@ fi
 cell() { v=$(cat "$d/p$1.$2.v"); [ "$v" = ok ] && printf '✓' || printf '%s' "$v"; }
 
 emit_table() {
-  echo '| lane | x64 | a64 | rv64 | thumb2 | thumb2sp | thumb1 | arm |'
+  echo '| lane | x64 | a64 | rv64 | t32 | t32sp | t16 | t32a |'
   echo '|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|'
   i=0
   while [ $i -lt $n ]; do
     i=$((i+1))
     printf '| %s | %s | %s | %s | %s | %s | %s | %s |\n' "$(cat "$d/p$i.label")" \
       "$(cell $i x64)" "$(cell $i a64)" "$(cell $i rv64)" \
-      "$(cell $i thumb2)" "$(cell $i thumb2sp)" "$(cell $i thumb1)" "$(cell $i arm)"
+      "$(cell $i t32)" "$(cell $i t32sp)" "$(cell $i t16)" "$(cell $i t32a)"
   done
 }
 

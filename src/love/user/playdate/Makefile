@@ -3,7 +3,7 @@
 # ($n.pdx at the top). Requires PLAYDATE_SDK_PATH for the C_API headers, the
 # simulator, and pdc, which bundles the .pdx.
 #
-# NOTHING FOREIGN COMPILES OR LINKS THE DEVICE HALF. mooncc -t thumb2sp builds
+# NOTHING FOREIGN COMPILES OR LINKS THE DEVICE HALF. mooncc -t t32sp builds
 # every object, pdglue.c included -- it owns pd_api.h and flattens the SDK to a
 # word-only seam -- and our own linker binds them: -Ttext 0 because link_map.ld
 # names no address at all, --emit-relocs so the ABS32 sites survive for a loader
@@ -40,18 +40,18 @@ CCACHE ?= $(shell command -v ccache 2>/dev/null)
 # link error here rather than a device this seat could ever reach.
 # love_horn_rate: the rate the song plays at, horn-rate's answer: a quarter of the SDK's 44.1k,
 # which pdglue.c lays four times
-mc_flags = -t thumb2sp -D tco=1 -D __STDC_HOSTED__=0 -D TARGET_PLAYDATE=1 -D TARGET_EXTENSION=1 -D data_section=0 -D love_horn_seat=1 -D love_horn_rate=11025 -D inf_heap=1 \
+mc_flags = -t t32sp -D tco=1 -D __STDC_HOSTED__=0 -D TARGET_PLAYDATE=1 -D TARGET_EXTENSION=1 -D data_section=0 -D love_horn_seat=1 -D love_horn_rate=11025 -D inf_heap=1 \
   -Isrc/love/user/playdate -Iout/playdate -I. -Isrc/love -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include -I$(pd_sdk)/C_API
 # our own link. -Ttext 0 is where link_map.ld puts .text, which is the only thing
 # that script says about placement; --emit-relocs keeps the R_ARM_ABS32 sites so
 # the loader can slide them; -nostdlib makes an owed nom past our own runtime a
 # diagnostic rather than a hunt for a libc this seat would not want.
-mc_ld = -t thumb2sp -Ttext 0 -nostdlib --emit-relocs
+mc_ld = -t t32sp -Ttext 0 -nostdlib --emit-relocs
 # the same link at a second base. test_playdate diffs the two images and holds the
 # relocation table to being exactly the words that moved -- complete and minimal, which
 # is the whole of what a loader placing this image somewhere else leans on. Nothing
 # else builds it, and it never rides the pdx.
-mc_ld_alt = -t thumb2sp -Ttext 0x100000 -nostdlib --emit-relocs
+mc_ld_alt = -t t32sp -Ttext 0x100000 -nostdlib --emit-relocs
 
 # the lcat lib headers this frontend bakes (produced by the root's rules on
 # love0, delegated below so a standalone make works from a clean tree)

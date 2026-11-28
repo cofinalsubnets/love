@@ -296,7 +296,7 @@ Three deliberate deviations, all in the compiler's favor of honesty:
 six targets). Saying an absence out loud is what makes it *conforming* rather than a hole, and
 it lets a portable source take its other lane instead of hitting a parse error:
 `__STDC_NO_ATOMICS__` and `__STDC_NO_THREADS__` everywhere, `__STDC_NO_COMPLEX__` off x64,
-a64, thumb2 and arm, `__STDC_NO_VLA__` off x64, a64, thumb2, thumb2sp and arm — each row tracking the parity table below, because claiming an
+a64, t32 and arm, `__STDC_NO_VLA__` off x64, a64, t32, t32sp and arm — each row tracking the parity table below, because claiming an
 absence we do not have sends a consumer down a fallback for nothing. `__STDC_UTF_16__` and
 `__STDC_UTF_32__` are the positive twins: `u""` is UTF-16 and `U""` UTF-32, which is exactly
 what those two assert.
@@ -643,12 +643,12 @@ gate compiling clang at `tco=1`, which is what caught it.
 
 ## target asymmetries
 
-Seven targets: **x64, a64, rv64, thumb2, thumb2sp, thumb1, arm** -- arm is thumb2's code
-hosted on linux (`-t thumb2 -os linux`, armv7-a and up). The 32-bit ones carry most of the live gaps, but
+Seven targets: **x64, a64, rv64, t32, t32sp, t16, arm** -- arm is t32's code
+hosted on linux (`-t t32 -os linux`, armv7-a and up). The 32-bit ones carry most of the live gaps, but
 not all of them. Everything here is a **loud scare,
 never silent**.
 
-| lane | x64 | a64 | rv64 | thumb2 | thumb2sp | thumb1 | arm |
+| lane | x64 | a64 | rv64 | t32 | t32sp | t16 | arm |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `__int128` | ✓ | ✓ | ✓ | rt.c | rt.c | — | rt.c |
 | `_Complex` arithmetic | ✓ | ✓ | ✓ | ✓ | rt.c | rt.c | ✓ |
@@ -676,28 +676,28 @@ these refusals arrive as `cannot compile 'f' (cause unnamed)` rather than a name
 `__int128` and every composite-argument row among them. The refusal is real either way; what is
 missing is the sentence naming it.
 
-**`__int128` on thumb2's family wears `rt.c` for its product and its 128/64 divide.** the wide kit
+**`__int128` on t32's family wears `rt.c` for its product and its 128/64 divide.** the wide kit
 rides four words there, r0:r1:r2:r3 lo first, a binop's left in a 16-byte cell: add, subtract,
-compare, negate, step and the shifts are thumb2.l's own forms, a variable shift a bit at a time
+compare, negate, step and the shifts are t32.l's own forms, a variable shift a bit at a time
 counted in r12; the product and the divide call `__moon_m128`/`__moon_dv128`/`__moon_rm128`, whose
 aapcs arguments are the kit's own (the right in r0-r3, the left the cell, the answer back through
 it). aapcs32 has no `__int128`, so its argument lane is ours: r0-r3 whole from an empty file, else
 the 8-aligned stack. `__SIZEOF_INT128__` stays off there, as gcc leaves it on 32-bit arm.
 
 **`rt.c` is a cell value, and the two targets wearing it call out for different reasons.**
-thumb1 (v6-M) has no UMULL, no long shifts and no FPU, so 64-bit `*`/shifts/divide, int↔double
+t16 (v6-M) has no UMULL, no long shifts and no FPU, so 64-bit `*`/shifts/divide, int↔double
 conversion and *all* float and double arithmetic lower to `__aeabi_*` calls (`gen.l`'s `v6m?`
-lanes). thumb2sp calls out for one row only — it is ARMv7E-M with an **SP-only** FPU (the
-Playdate's STM32F746), so `float` rides the hardware and `double` softens, where thumb2's
+lanes). t32sp calls out for one row only — it is ARMv7E-M with an **SP-only** FPU (the
+Playdate's STM32F746), so `float` rides the hardware and `double` softens, where t32's
 fpv5-d16 does both. The answers are `src/apps/moon/lib/rt.c`, the tree's own compiler runtime;
 gcc's libgcc.a answered them until 2026-09-10 and rides no board link now. A call-out is a
 LINK-time dependency, invisible to a compile: it shows up as an undefined `__aeabi_*` in the
 object, which is how the table finds it. Everywhere else the lane is ours or there is no lane.
 
 **The two struct rows do not move together, and t32 inverts them.** AAPCS32 returns a
-struct over 4 bytes through memory (`sretm?`) -- every one on v6-M, and on thumb2/thumb2sp
+struct over 4 bytes through memory (`sretm?`) -- every one on v6-M, and on t32/t32sp
 every one that is no VFP HFA (at most four of one float type, which the s/d file carries) --
-so t32 takes both composite returns. the composite *argument* rides thumb2's family as core
+so t32 takes both composite returns. the composite *argument* rides t32's family as core
 words -- r0-r3, an 8-aligned one from an even register, else the stack with the gp file closed,
 split at r3 while the stack is still empty (C.5) -- and v6-M refuses it. a64 and
 rv64 (and wasm, on rv64's lanes) pass a composite past 16 bytes by reference both ways
@@ -713,10 +713,10 @@ overflow block on x64 (SysV's rule; the param side already bound it there, and t
 other register file, and c-testsuite's 00204 is the probe.
 **a64, rv64 and t32 take the gp case by different rules:**
 AAPCS64 closes the gp file behind a stack composite (C.13), rv64 SPLITS one across the
-register/stack seam, and thumb2's family splits at r3 only while the stack is empty (the
+register/stack seam, and t32's family splits at r3 only while the stack is empty (the
 caller and callee above). Three rules; do not fold them.
 
-**A by-value composite NAMED in a variadic parameter list rides x64, a64, rv64 and thumb2's family**
+**A by-value composite NAMED in a variadic parameter list rides x64, a64, rv64 and t32's family**
 (on t32 every named param is read in place off the pushed r0-r3 and the caller's block, the base
 pcs's rule), and wasm and v6-M too.
 that is a different shape from *passing* a composite at a variadic call site, which rv64
@@ -726,36 +726,36 @@ also takes — probe the one you mean.
 x64 from the gp save area while gp_offset + its size stays ≤ 48, else whole from the overflow area,
 and a MEMORY-class one from there; a64 from the x save area, else `__stack` with the gp file closed
 behind it, and its memory class through the slot's pointer; rv64 walks `__ap`. an SSE-touching one
-on x64, an HFA on a64, one aligned past 8, and v6-M refuse; thumb2's family walks `__ap`, a
+on x64, an HFA on a64, one aligned past 8, and v6-M refuse; t32's family walks `__ap`, a
 composite at its own alignment and a double or pair 8-aligned. the a64 caller lays a 9..16B gp composite
 the registers no longer hold on the stack and closes the file (C.13); rv64's caller splits that
 straddle, and 266 sits on wasm's unsupported list.
 
-- **register-exhausted stack HFAs on thumb2** (9+ double args), and doubles, pairs and structs
+- **register-exhausted stack HFAs on t32** (9+ double args), and doubles, pairs and structs
   across a VARIADIC seam on v6-M.
 - **signed 64-bit `/` and `%` on t32** call out to the runtime's own `__divdi3`/`__moddi3`
   (src/apps/moon/lib/rt.c) on all three targets.
-- **the `__sync` spin-lock pair on thumb1** — `no lane for <name> on thumb1`: v6-M has no
-  LDREX/STREX. thumb2's family takes the pair through them, a dmb behind; `bswap64` and
+- **the `__sync` spin-lock pair on t16** — `no lane for <name> on t16`: v6-M has no
+  LDREX/STREX. t32's family takes the pair through them, a dmb behind; `bswap64` and
   `popcountll` ride every target, a 32-bit one a word at a time.
-- **a packed member at an odd address on thumb1** faults (v6-M has no unaligned `ldrh`/`ldr`):
+- **a packed member at an odd address on t16** faults (v6-M has no unaligned `ldrh`/`ldr`):
   a load reads the member's width whatever its alignment, a packed bit-field's unit too.
   every other lane takes the unaligned access in hardware. `-mstrict-align`'s chunks are
   a64's word (8) and its argument cells, so they do not carry over as they stand.
 
-What **thumb2** carries, so it is not re-derived (thumb1 reaches src/apps/moon/lib/rt.c, the
+What **t32** carries, so it is not re-derived (t16 reaches src/apps/moon/lib/rt.c, the
 compiler runtime, for most of this — the above): 64-bit `long long` as register pairs (lo:hi on r0:r1, r2:r3 the shuttle) with +, -,
 ×(UMULL/MLA), unsigned `/` and `%` (a self-contained 64-step restoring expansion — no
 helper call at all), all shifts across the word
 boundary, every relation (SUBS/SBCS, exact at the 2^53 tie), widen/narrow, `__builtin_clzll`,
 pair args (AAPCS32 even-odd pairs, 8-aligned stack slots) and pair returns, pair
-globals/locals/members/derefs. VFP doubles on thumb2 (fpv5-d16 scalar, f0..f15 → d0..d15, d15
+globals/locals/members/derefs. VFP doubles on t32 (fpv5-d16 scalar, f0..f15 → d0..d15, d15
 the reserved converter scratch; VCMP+VMRS for NaN-honest flags), with `lm.c` running
-BIT-IDENTICAL to the host on the M7. By-value composites + varargs on thumb2 (a {double,double}
+BIT-IDENTICAL to the host on the M7. By-value composites + varargs on t32 (a {double,double}
 HFA rides d-pairs per the AAPCS32-VFP rule; va_list is gcc's one running pointer). `la` on
-thumb2 lowers to the MOVW/MOVT absolute pair, and `leax` to `ADD.W Rd,Rn,Rm,LSL#n`.
+t32 lowers to the MOVW/MOVT absolute pair, and `leax` to `ADD.W Rd,Rn,Rm,LSL#n`.
 
-**AAPCS-VFP floats landed 2026-09-10** on thumb2 and thumb2sp. gen keeps every float widened
+**AAPCS-VFP floats landed 2026-09-10** on t32 and t32sp. gen keeps every float widened
 to a double in a register, as it always has; what changed is the SEAM. A float argument now
 rides one of s0..s15, taking the lowest free slot, so it back-fills the hole a double left
 (`f(float, double, float)` is s0, d1, s1 — gcc's exact placement); a float result rides s0;
@@ -788,9 +788,9 @@ R_ARM_ABS32 sites in `.rel.<lane>` sections, so a loader placing it at a base of
 slide them — the 32-bit twin of what `ldlink -pie` already does for the 64-bit seats through
 `love_rela`. Each entry names symbol 0, whose `st_value` is 0 by ELF's rule, so a loader that
 recomputes `S + A` reads back the address already in the field and lands where one that simply
-adds its load delta does. It refuses on plain **thumb2**, whose `la` is a MOVW/MOVT pair — an
+adds its load delta does. It refuses on plain **t32**, whose `la` is a MOVW/MOVT pair — an
 absolute carried as two split immediates that no loader slides by adding to a word;
-thumb1 and thumb2sp route `la` through a pooled ABS32 word and can answer. That refusal, and
+t16 and t32sp route `la` through a pooled ABS32 word and can answer. That refusal, and
 the one for a 64-bit seat (which carries its own table under `-pie`), are the driver's, said
 before the link runs — a flag the seat cannot answer is a usage error, not a linker fault.
 `test_reloc32` links one source twice 64K apart and holds the table to being exactly the words
@@ -876,7 +876,7 @@ carried:
 - `__atomic_*_n`, the fetch/op pairs, `test_and_set`, `clear`, the fences and the lock-free
   queries, and all of `__sync_*`, with `__ATOMIC_*`, `__GCC_ATOMIC_*_LOCK_FREE` and
   `__GCC_HAVE_SYNC_COMPARE_AND_SWAP_N` as each target lays them: a read-modify-write is one
-  exclusive loop (x64 `lock cmpxchg`, a64 `ldaxr`/`stlxr`, rv64 `lr`/`sc`, thumb2
+  exclusive loop (x64 `lock cmpxchg`, a64 `ldaxr`/`stlxr`, rv64 `lr`/`sc`, t32
   `ldrex`/`strex`), every order laid as seq_cst or stronger, and wasm's one thread takes the
   plain operations (test/cc/265-atomics.c)
 - `mremap` (moonlibc), which a `_GNU_SOURCE` source reaches for on Linux -- sqlite defines
@@ -916,7 +916,7 @@ owed, each refusing loudly today (an undeclared builtin, or a parse error):
 | construct | |
 |---|---|
 | `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` (the generic forms, operands by address) | refused by name; each `_n` form is carried |
-| a 1- or 2-byte atomic read-modify-write on rv64 (`__atomic_test_and_set` among them); every one on thumb1 | refused by name: lr/sc are word-wide, armv6-m has no exclusives (gcc calls libatomic there) |
+| a 1- or 2-byte atomic read-modify-write on rv64 (`__atomic_test_and_set` among them); every one on t16 | refused by name: lr/sc are word-wide, armv6-m has no exclusives (gcc calls libatomic there) |
 | `__builtin_classify_type` | |
 | gcc's old `field:` initializer, nested functions | |
 
@@ -1498,7 +1498,7 @@ below, 251 of those 332 re-run so far: **145 compile**, and the rest refuse by n
   struct's alignment too, packed or not, where SysV leaves it. mooncc had raised it on every
   target and never when packed (`struct { char c; int : 0; char d; }` was 8 bytes on x64,
   gcc's 5; packed on a64, 5 where gcc's is 8). Law test/cc/279-packed-bitfield.c, its answers
-  gcc's at -O0 to -O2 on x64, i386, rv64, a64, thumb1 and thumb2.
+  gcc's at -O0 to -O2 on x64, i386, rv64, a64, t16 and t32.
 - **the rest of `-mstrict-align` through a packed struct**: a bit-field and a 128-bit member by
   their chunks (both had refused by name, and the bit-field's struct, aligned 4, was read whole);
   an array member indexed through its decayed pointer, and a struct member passed or returned by

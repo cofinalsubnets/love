@@ -1,4 +1,4 @@
-// thumb2sp's odd singles: more live floats than d registers, float args in odd s slots, a double
+// t32sp's odd singles: more live floats than d registers, float args in odd s slots, a double
 // among them that wants a whole d, and calls the odd halves must survive
 #include <stdint.h>
 

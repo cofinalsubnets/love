@@ -28,19 +28,19 @@ rm -rf "$d"; mkdir -p "$d"
 echo "OBJCOPY $d"
 
 { echo "(borrow 'holo)"
-  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/thumb2.l \
+  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/t32.l \
       src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l src/love/holo/copy.l
   echo "((cite 'holo 'objcopy) >argv)"; } > "$d/ocopy.l"
 
 # the fixtures, ours end to end: mkfix.l lays one object and links it three ways
 { echo "(borrow 'holo)"
-  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/thumb2.l \
+  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/t32.l \
       src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l test/gate/objcopy.l
   echo "(mkfix \"$d\")"; } | "$ho/love" || { echo "FAIL objcopy fixtures"; exit 1; }
 
-# ldbare32 and obj.l past a board link: i386 relocs, and a thumb2 bcc across sections
+# ldbare32 and obj.l past a board link: i386 relocs, and a t32 bcc across sections
 { cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/holo.l src/love/holo/i386.l \
-      src/love/holo/thumb2.l src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l test/gate/ldbare.l
+      src/love/holo/t32.l src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l test/gate/ldbare.l
 } | "$ho/love" 2>&1 | grep -q 'ldbare: ok' || { echo "FAIL objcopy: test/gate/ldbare.l"; exit 1; }
 
 n=0
@@ -63,8 +63,8 @@ done
 # and the two refusals, where the oracles part company: gnu objcopy errors on an ELF
 # with no section headers, llvm-objcopy writes a ZERO-BYTE image and says nothing. we
 # error, and a firmware build that would have shipped empty stops instead.
-if [ -f "$ho/elf32/thumb2.elf" ]; then
-  "$ho/love" "$d/ocopy.l" -O binary "$ho/elf32/thumb2.elf" "$d/mine.out" 2>/dev/null \
+if [ -f "$ho/elf32/t32.elf" ]; then
+  "$ho/love" "$d/ocopy.l" -O binary "$ho/elf32/t32.elf" "$d/mine.out" 2>/dev/null \
     && { echo "FAIL objcopy took a section-header-less ELF"; exit 1; }
 fi
 "$ho/love" "$d/ocopy.l" -O binary test/gate/objcopy.sh "$d/mine.out" 2>/dev/null \
@@ -112,4 +112,4 @@ EOF2
   ecmp "$ho/love" --remove-section='.love.[ir]*' --remove-section='!.love.rela' -R .comment -w --strip-unneeded-symbol='lv_*'
 fi
 
-echo "$name: $n flattens byte-identical to $oc, $m elf rewrites to llvm's, two refusals held, i386 and a thumb2 bcc linked bare"
+echo "$name: $n flattens byte-identical to $oc, $m elf rewrites to llvm's, two refusals held, i386 and a t32 bcc linked bare"

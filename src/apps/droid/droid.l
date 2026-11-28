@@ -335,7 +335,7 @@
     (: c (carried "src/apps/lore/glhelp.c") a64 (abi = "arm64-v8a")
        src (tmp + "/glhelp.c") so (tmp + "/libglhelp-" + abi + ".so")
        (string? c && uwrite src c
-        && (cite 'moon 'moon-run) ((a64 ? ["-t" "a64"] ["-t" "thumb2" "-os" "linux" "-fpic"])
+        && (cite 'moon 'moon-run) ((a64 ? ["-t" "a64"] ["-t" "t32" "-os" "linux" "-fpic"])
                                    + ["-O2" "-dynamic-linker" (a64 ? "/system/bin/linker64" "/system/bin/linker") "-o" so src "-l:libc.so" "-l:libdl.so"]) = 0
         ? (uread so @ r (two? r ? <>r)) ()))
 

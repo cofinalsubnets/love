@@ -2,7 +2,7 @@
 ; blocks and the instructions C cannot say. the ROM reads the FlexSPI config block at 0x000, the
 ; image vector table at 0x1000 and the boot data after it, so tlink.l's map places each section.
 ; vectors take addend 0: obj.l sets the thumb bit on every FUNC symbol. sp arrives through r0.
-; runs after src/love/holo/{elf,obj}.l with the thumb2 backend spliced into holo.
+; runs after src/love/holo/{elf,obj}.l with the t32 backend spliced into holo.
 (: (mkboot dst)
    (: (zeros n) (n < 1 ? () (0 . zeros (n - 1)))
       (wsym l) [['fix 4 'abs32 l 0]]           ; a word the linker fills: (S + A) | T
@@ -77,7 +77,7 @@
 
       ;; ALLOC (2) for the data blocks, ALLOC|EXEC (6) for code; PROGBITS throughout
       (write-bytes dst
-       (objsecs32 'thumb2
+       (objsecs32 't32
         [[".flashconfig" 1 2 4 [['raw (fcfb-lay fcfb-words 0)]]]
          [".ivt"         1 2 4 [['label 'image_vector_table] ['raw ivt]]]
          [".bootdata"    1 2 4 [['label 'boot_data] ['raw bdata]]]

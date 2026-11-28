@@ -1,4 +1,4 @@
-// xiao nrf52840 firmware, all mooncc -t thumb2sp (single-precision FPU, f64 through __aeabi_*).
+// xiao nrf52840 firmware, all mooncc -t t32sp (single-precision FPU, f64 through __aeabi_*).
 // not love (256 KB SRAM): the toolchain on silicon, the boards' battery over the chip's own usb
 // serial port, from sram, where loader.c puts it. the battery runs once a host opens the port,
 // and each host that opens it gets the report; the LED shows slow green all green, fast red a

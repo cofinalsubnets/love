@@ -1,4 +1,4 @@
-# Raspberry Pi Pico (RP2040) build -- Cortex-M0+ / ARMv6-M, compiled by mooncc -t thumb1.
+# Raspberry Pi Pico (RP2040) build -- Cortex-M0+ / ARMv6-M, compiled by mooncc -t t16.
 # No Pico SDK, no CMake, no vendor headers. `make -C test/boards/rp2040` from the project root.
 #
 # NOTHING FOREIGN TOUCHES THIS IMAGE -- no file, no tool. Every .o is mooncc's or holo's
@@ -11,12 +11,12 @@
 # boot surface (the boot2 CRC, the vector table's SP and reset entry) -- the three words a
 # bricked-looking Pico always traces back to. it builds probe.uf2 too, the swd probe
 # (probe.c, usb.c) packed by src/tools/uf2.l for the rom's drive. `make objs` compiles only.
-p_tgt      = thumb1
-p_be       = thumb1
-p_link_be  = thumb1 thumb2
+p_tgt      = t16
+p_be       = t16
+p_link_be  = t16 t32
 include ../../../src/inle/port.mk
 
-rp_cc = $(MOONCC) -t thumb1 -D __STDC_HOSTED__=0 -I.
+rp_cc = $(MOONCC) -t t16 -D __STDC_HOSTED__=0 -I.
 
 objs = $(R)/$(o)/boot2.o $(R)/$(o)/rp2040.o $(R)/$(o)/main.o $(R)/$(o)/busb.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o
 robjs = $(filter-out %/boot2.o,$(objs))

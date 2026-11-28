@@ -109,9 +109,9 @@
                                ; arm is REL: a thumb branch holds its encoding with the -4 addend
                                ; baked in (the field counts from instr+4, the reloc's P from instr)
                                (elem k '(b bcc bl)) (patch-with be k off off w (fix-a x))
-                               ; movw16/movt16 (thumb2 la): zero imm16 here, mw-at fills it
+                               ; movw16/movt16 (t32 la): zero imm16 here, mw-at fills it
                                (elem k '(movw16 movt16)) (patch-with be k 0 off w (fix-a x))
-                               ; movw16p/movt16p (thumb2 lap): the addend that counts P to the add's pc
+                               ; movw16p/movt16p (t32 lap): the addend that counts P to the add's pc
                                (elem k '(movw16p movt16p)) (peep be 'lapa 0 k (fix-a x))
                                ; gotprel: the word's addend, REL, counting P to the add's pc
                                (k == 'gotprel) (le32 (fix-a x % 4294967296))
@@ -201,14 +201,14 @@
    r-386-8 22                                       ; R_386_8     S + A in one byte
    r-386-pc8 23                                     ; R_386_PC8   S + A - P in one byte
    r-thm-call 10                                    ; R_ARM_THM_CALL   ((S+A)|T) - P  (a thumb BL to a symbol)
-   r-thm-jump24 30                                  ; R_ARM_THM_JUMP24 same math      (a thumb2 B.W tail-jump)
-   r-thm-jump19 51                                  ; R_ARM_THM_JUMP19 same math      (a thumb2 Bcc.W)
+   r-thm-jump24 30                                  ; R_ARM_THM_JUMP24 same math      (a t32 B.W tail-jump)
+   r-thm-jump19 51                                  ; R_ARM_THM_JUMP19 same math      (a t32 Bcc.W)
    r-arm-abs32 2                                     ; R_ARM_ABS32      S + A           (la's pooled address word)
    r-arm-rel32 3                                     ; R_ARM_REL32      S + A - P       (a word over two labels)
    r-arm-gotprel 96                                  ; R_ARM_GOT_PREL   GOT(S) + A - P  (a pie's address of an import)
-   r-thm-movw 47                                    ; R_ARM_THM_MOVW_ABS_NC  (S+A)|T, low 16   (thumb2 la)
+   r-thm-movw 47                                    ; R_ARM_THM_MOVW_ABS_NC  (S+A)|T, low 16   (t32 la)
    r-thm-movt 48                                    ; R_ARM_THM_MOVT_ABS     S+A, high 16
-   r-thm-movwp 49                                   ; R_ARM_THM_MOVW_PREL_NC ((S+A)|T) - P, low 16   (thumb2 lap)
+   r-thm-movwp 49                                   ; R_ARM_THM_MOVW_PREL_NC ((S+A)|T) - P, low 16   (t32 lap)
    r-thm-movtp 50                                   ; R_ARM_THM_MOVT_PREL    S+A - P, high 16
    ; an 8-byte rel entry (the symbols are elf.l's elf-sym32, st_size 0).
    (o-rel32 offset symidx typ) (catall [(le32 offset) (le32 (symidx * 256 + typ))])
@@ -499,13 +499,13 @@
    ; then (tag value) uleb128 pairs, a string value NUL-terminated; all here are under 128.
    ; vfp 0 is -mfloat-abi=soft: floats pass in core registers, base aapcs
    (armattrs t vfp)
-    (: t1 (t == 'thumb1) a? (aprofile? t)                      ; linux's arm: the fpv5 set is armv8's aarch32
+    (: t1 (t == 't16) a? (aprofile? t)                      ; linux's arm: the fpv5 set is armv8's aarch32
        pairs ('(5) + o-strbytes (? t1 "6-M" a? "8-A" "7E-M") + '(0)   ; Tag_CPU_name
               + [6 (? t1 11 a? 14 13)]                         ; Tag_CPU_arch: v6-M | v8 | v7E-M
               + [7 (a? ? 65 77)]                               ; Tag_CPU_arch_profile: 'A' | 'M'
               + [9 (t1 ? 1 2)]                                 ; Tag_THUMB_ISA_use: 1 | 2
-              + (? (t == 'thumb2 || a?) '(10 8)                ; Tag_FP_arch: FPv5/FP-D16
-                   (t == 'thumb2sp) '(10 6 27 1) ())           ; ..VFPv4-D16, and SP only
+              + (? (t == 't32 || a?) '(10 8)                ; Tag_FP_arch: FPv5/FP-D16
+                   (t == 't32sp) '(10 6 27 1) ())           ; ..VFPv4-D16, and SP only
               + '(18 4)                                        ; Tag_ABI_PCS_wchar_t
               + '(23 3)                                        ; Tag_ABI_FP_number_model: IEEE 754
               + '(26 1)                                        ; Tag_ABI_enum_size: small
@@ -843,7 +843,7 @@
                0x73 (w = 0x100073 || w = 0xC0001073 ? ['trap] ['wr d])
                _ ['wr d])))))
    (mips-cs? r) (16 <= r <= 23 || r = 30 || r = 31)
-   ; an instruction's effect, it as read; mp: whose registers, 0 rv64's 1 mips's 2 thumb2's 3 thumb1's
+   ; an instruction's effect, it as read; mp: whose registers, 0 rv64's 1 mips's 2 t32's 3 t16's
    ; 4 rv32's: sp, fp, the scratch, what a callee saves and its slot's bytes
    (rv-ehst mp st it nm)
     (@ st [cb co sd fd sv _ (t6 . pw)]
@@ -852,7 +852,7 @@
           (sz r) (? (mp = 0) 8 (mp = 1) 4 (r >= 32) 8 4)
           (mk cb co sd fd sv t6 pw) [cb co sd fd sv 0 (t6 . pw)]
           (neg v) (v = () ? () (0 - v))
-          ; what a scratch register holds: an address ['a n] or a constant ['k n]. thumb1's are the low ones, by register
+          ; what a scratch register holds: an address ['a n] or a constant ['k n]. t16's are the low ones, by register
           (sc? r) (mp = 3 ? (r < 7) (r = sc))
           (val r) (? (!(sc? r)) () (mp = 3) (filter (p \ <p = r) t6 @ (p . _) (p 1) _ ()) t6)
           (at r) (? (r = sp) (neg sd) (r = fp) (neg fd) (val r @ ['a n] n _ ()))
@@ -878,7 +878,7 @@
           ; n bytes of r stored at a: a save where whole and still the entry's, else they end what they cover
           (sav st r a n) (o-save cs? sz st r a (n = () ? (sz r) n))
           (rst st r a) (zero? r ? st (o-load cs? (fx st r) r a))
-          ; past a branch or a call what a scratch held is not known, but thumb1's frame base r4
+          ; past a branch or a call what a scratch held is not known, but t16's frame base r4
           (body st) (@ st [cb co sd fd sv _ (t6 . pw)] (mk cb co sd fd sv (mp = 3 ? (filter (p \ <p = 4) t6) ()) pw))
           ; rd = a cfa-relative address, or () for one unknown; mv s0, sp over the saved s0: the cfa rides s0
           (aset rd a)
@@ -955,7 +955,7 @@
               ['trap] ()
               _ nx)
         (it @ ['jalr 0 a] (a != 31) _ 0)])
-   ; -- thumb's, the same effects: ra r14, sp r13, fp r11 (thumb2) or r7 (thumb1, whose r4 holds the frame's
+   ; -- thumb's, the same effects: ra r14, sp r13, fp r11 (t32) or r7 (t16, whose r4 holds the frame's
    ; low end). a reading: (bytes items to), items the effects in order, to a branch's target --
    t-dcie [12 0 0 0 255 255 255 255 1 0 1 124 14 12 13 0]
    t-st0 [13 0 0 () () 0 [() () ()]]
@@ -1078,7 +1078,7 @@
        (@ it [n is v]
           (: nx (pc + n < hi ? [(pc + n)] ())
              to (v = () || elem pc rl ? () (pc + v @ t (lo <= t && t < hi ? [t] ())))
-             ; thumb1's far jump is a bl, its target in the function and not its start
+             ; t16's far jump is a bl, its target in the function and not its start
              k (: c <(last is) (c != 'bl ? c mp = 3 && two? to && <to != lo ? 'jmp 'call))
              (ef i) (i @ (('call || 'bl) . _) ['jal 14 ()] ['br] ['br 0] _ i)
              [(foldl (\ st i (rv-ehst mp st (ef i) nm)) st is)
@@ -1112,8 +1112,8 @@
    (o-ehstep x s pc st nm lo hi rl)
     (? (x = 'x64) (x-ehstep 8 s pc st nm lo hi rl)
        (x = 'i386) (x-ehstep 4 s pc st nm lo hi rl)
-       (thumb2? x) (t-ehstep 2 s pc st nm lo hi rl)
-       (x = 'thumb1) (t-ehstep 3 s pc st nm lo hi rl)
+       (t32? x) (t-ehstep 2 s pc st nm lo hi rl)
+       (x = 't16) (t-ehstep 3 s pc st nm lo hi rl)
        (x = 'mips) (mips-ehstep s pc st nm lo hi rl)
        (x = 'rv64 || x = 'rv32) (rv-ehstep (x = 'rv32) s pc st nm lo hi rl)
        (: w (o-w32 s pc) [(o-ehst st w nm) (o-ehnx w pc lo hi rl) ((w & 0xFFFFFC1F) = 0xD61F0000)]))
@@ -1127,7 +1127,7 @@
              va (a 4 + ka) vb (b 4 + kb)
              ok (filter (p \ elem p va && elem p vb) (uniq (sort (va + vb))))
              sv (foldl (\ acc p (elem p (a 4 + b 4) && !(any (q \ <q = <p) acc) ? (acc + [p]) acc)) () ok)
-             t6 (? (ta = tb) ta (x = 'thumb1) (filter (p \ elem p tb) ta) ())
+             t6 (? (ta = tb) ta (x = 't16) (filter (p \ elem p tb) ta) ())
              ((a 0 != sp || a 2 = b 2) && pk a = pk b
                 ? [(a 0) (a 1) (a 2 = b 2 ? (a 2) ()) (a 3) sv (a 5) [t6 (uniq (sort (wa + wb))) (filter (p \ !(elem p sv)) ok)]] ()))))
    ; the saves' bookkeeping, every isa's: a state's last slot is (t6 . [w k]), w the callee-saved
