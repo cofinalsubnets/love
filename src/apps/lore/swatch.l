@@ -17,11 +17,11 @@
 ; (swatch-fine k l) is l for a picture k times as wide and high, () where it has art.
 ; (swatch-fault l) is () or [Q USAGE]; (swatch-texel w h l) is (\ x y colour-or-()).
 (module (swatch swatch swatch-fault swatch-fine swatch-texel swatch-plan)
-(borrow 'vec)                           ; vn, cmix, c*
-(borrow 'mesh)                          ; mesh-pic
-(borrow 'view)                          ; throw
-(borrow 'lore)                          ; swatch-pic, in C
-(borrow 'posix)                         ; getpid, art's seed for the run
+(borrow vec)                           ; vn, cmix, c*
+(borrow mesh)                          ; mesh-pic
+(borrow view)                          ; throw
+(borrow lore)                          ; swatch-pic, in C
+(borrow posix)                         ; getpid, art's seed for the run
 (:
  (num? v) (charm? v || gem? v)
  (f v) (1.0 * v)

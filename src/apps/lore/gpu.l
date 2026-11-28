@@ -67,7 +67,7 @@
 ;                                then it once more
 ;   (gpu-state g)                s for a helper g: the bufs it holds, each by what it holds
 (module (gpu unwords gpu-said gpu-open gpu-win gpu-show gpu-tex gpu-buf gpu-verts gpu-lamps gpu-suns gpu-scene gpu-vis gpu-sun gpu-drop gpu-place gpu-under gpu-frame gpu-send gpu-take gpu-close gpu-how gpu-state gpu-facets)
-(borrow '(posix hashes))
+(borrow posix hashes)
 (:
  (dir? p) (stat p @ s (two? s && 16384 = 61440 & <>>s))
  (up p) (#p @ n (: (go i) (i < 0 ? "." (p i = 47 ? (i ? (snip p 0 i) "/") (go (i - 1)))) (go (n - 1))))

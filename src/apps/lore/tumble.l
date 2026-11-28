@@ -14,8 +14,8 @@
 ; (tb-step W dt) on in substeps no longer than tb-h, by tumble-step in C (src/love/tumble.c), or
 ;   here where W's 'engine is 'love; (tb-energy W) kinetic plus height's
 (module (tumble tb-sphere tb-box tb-floor tb-world tb-faces tb-step tb-energy tb-wake tb-rot tb-corners tb-h qaxis qmul)
-(borrow 'vec)
-(borrow 'lore)                          ; tumble-step, in C
+(borrow vec)
+(borrow lore)                          ; tumble-step, in C
 (:
  tb-h (1.0 / 240.0)                      ; the longest substep
  tb-iters 30                             ; passes over the contacts each substep: fewer, and a box

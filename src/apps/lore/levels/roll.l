@@ -5,7 +5,7 @@
 ; banks of it drifting low over the dunes. the ball starts at the bottom of a hollow whose sides
 ; it cannot climb straight, only by rocking back and forth up them. high overhead a bright
 ; circle sends down a beam whose spot searches the land, and keeps to the ball once it finds it
-(borrow 'scenery)
+(borrow scenery)
 
 (: lx 96.0 lz 96.0)                     ; the square, round each way
 ; the dunes: two long swells crossing and a short one on them, each a whole number of times

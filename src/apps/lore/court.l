@@ -8,15 +8,15 @@
          court-opts court-wx-pick court-fall-pick court-month court-pens court-maps
          tree-grow top-h block-h crown-y runs boxes strands wall-of wall-texel stars windows
          fps yard-a yard-b floor-h floors wall-h eye-h body-r lat paces crate-of plate-of plate-r)
-(borrow '(rove cli))
-(borrow 'view)                          ; the screen, the pens, the hash, the loop
-(borrow 'vec)                           ; triples, and the noise
-(borrow 'sky)                           ; the sun, its light, the sky's colour
-(borrow 'lore)                          ; lace, in C
-(borrow 'grove)                         ; the tree of heaven
-(borrow 'flicker)                       ; a television's flicker
-(borrow 'walk)                          ; the keys
-(borrow 'mesh)                          ; the triangles, lit and drawn
+(borrow rove cli)
+(borrow view)                          ; the screen, the pens, the hash, the loop
+(borrow vec)                           ; triples, and the noise
+(borrow sky)                           ; the sun, its light, the sky's colour
+(borrow lore)                          ; lace, in C
+(borrow grove)                         ; the tree of heaven
+(borrow flicker)                       ; a television's flicker
+(borrow walk)                          ; the keys
+(borrow mesh)                          ; the triangles, lit and drawn
 (:
  fps 20
  ; --- the yard, in metres: x east, z north, y up, the sump at the origin; the long walls at

@@ -3,7 +3,7 @@
 ; value noise, eased between its lattice, for any texture a scene lays; the dice a scene
 ; throws; and points as a camera tablet sees them ('e 'f 'r 'u the eye and its axes, 'w 'h 'foc).
 (module (vec sat sq mag frac c* cm c+ c- cmix dot unit cross lerp swivel side vn rnd rnd-new hash01 sight spot)
-(borrow 'view)                          ; the hash, flo, over
+(borrow view)                          ; the hash, flo, over
 (:
  (sat v) (min 1.0 (max 0.0 v))
  (sq v) (2 v)

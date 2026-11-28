@@ -10,33 +10,34 @@
 (module (world scene-key scene-sweep scene-bound scene-made scene-by world-run world-walk world-main world-new world-at world-size world-step world-tap world-binds world-pick world-span world-scene
          edit-new edit-events edit-paint edit-lay edit-main edit-outline world-ray world-cast
          world-move near-bs column-at world-mouse world-winds? world-walks? world-lean world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
-         world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r)
-(borrow '(rove quay cli))
-(borrow 'spans)                         ; the level's text read with where each form sits
-(borrow 'horn)                          ; pad, for the bottom row
-(borrow 'posix)                         ; open, close and stat, for the level and its pictures
-(borrow 'view)                          ; the screen, the pens, the hash, the loop
-(borrow 'window)                        ; the editor's own window
-(borrow '(slip console))                ; and its panes
-(borrow 'vec)                           ; triples
-(borrow 'mesh)                          ; the triangles, the lamps, the frame
-(borrow 'gpu)                           ; the frame on the system's gpu, with LORE_GPU=1
-(borrow 'lore)                          ; lamp-open and its kin, lace and frame-paint, in C
-(borrow 'neon)                          ; the signs, and the poster's letters
-(borrow 'stow)                          ; a scene to bytes and back, for the scenes kept
-(borrow 'zstd)                          ; and those bytes packed, a tenth the size
-(borrow '(hashes path))                 ; sha256 and the nest, for their keys
-(borrow 'brush)                         ; the world, carved and filled
-(borrow 'swatch)                        ; the textures, from their recipes
-(borrow 'flicker)                       ; how the lights stammer, buzz and breathe
-(borrow 'walk)                          ; the keys, and a step slid along a wall
-(borrow 'mixer)                         ; the sounds, mixed into the horn
-(borrow 'sky)                           ; the sun, its light, the sky's colour
-(borrow 'bough)                         ; a tree grown, its wood and leaves drawn
-(borrow 'toys)                          ; the plushes, made
-(borrow 'decay)                         ; the loop a deck plays
-(borrow 'gesture)                       ; the eye kneeling at a grave, weeping, rising
-(borrow 'tumble)                        ; a ball's fall, bounce and roll
+         world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r
+         eye-at go! placed feat-tex mine in-plan)
+(borrow rove quay cli)
+(borrow spans)                         ; the level's text read with where each form sits
+(borrow horn)                          ; pad, for the bottom row
+(borrow posix)                         ; open, close and stat, for the level and its pictures
+(borrow view)                          ; the screen, the pens, the hash, the loop
+(borrow window)                        ; the editor's own window
+(borrow slip console)                ; and its panes
+(borrow vec)                           ; triples
+(borrow mesh)                          ; the triangles, the lamps, the frame
+(borrow gpu)                           ; the frame on the system's gpu, with LORE_GPU=1
+(borrow lore)                          ; lamp-open and its kin, lace and frame-paint, in C
+(borrow neon)                          ; the signs, and the poster's letters
+(borrow stow)                          ; a scene to bytes and back, for the scenes kept
+(borrow zstd)                          ; and those bytes packed, a tenth the size
+(borrow hashes path)                 ; sha256 and the nest, for their keys
+(borrow brush)                         ; the world, carved and filled
+(borrow swatch)                        ; the textures, from their recipes
+(borrow flicker)                       ; how the lights stammer, buzz and breathe
+(borrow walk)                          ; the keys, and a step slid along a wall
+(borrow mixer)                         ; the sounds, mixed into the horn
+(borrow sky)                           ; the sun, its light, the sky's colour
+(borrow bough)                         ; a tree grown, its wood and leaves drawn
+(borrow toys)                          ; the plushes, made
+(borrow decay)                         ; the loop a deck plays
+(borrow gesture)                       ; the eye kneeling at a grave, weeping, rising
+(borrow tumble)                        ; a ball's fall, bounce and roll
 (:
  fps 30
  eye-h 1.6 body-r 0.25
@@ -2382,11 +2383,10 @@
  ; --- the feats: what a level makes of its own past its rooms, doors and lights, placed by
  ;     scenery's play and met through these hooks alone. a feat {'key K 'step .. 'frame ..}
  ;     keeps its state under st's K, let go when the level is read again, and a hook it has
- ;     not is not asked. each hook is handed E, feat-words', the world's words a feat may use:
- ;     'step (E st) a frame on; 'frame (E st) meshes drawn with what moves; 'carry (E st dt)
- ;     the body moved, before its feet: set 'held 1 the floor is not stood on nor a jump
- ;     taken, and 'aloft 1 the feet are still, each frame anew ---
- (feat-words _) {'fps fps 'eye-h eye-h 'eye-at eye-at 'go go! 'placed placed 'tex feat-tex 'mine mine 'in-plan in-plan}
+ ;     not is not asked: 'step (st) a frame on; 'frame (st) meshes drawn with what moves;
+ ;     'carry (st dt) the body moved, before its feet: set 'held 1 the floor is not stood on
+ ;     nor a jump taken, and 'aloft 1 the feet are still, each frame anew. a feat borrows
+ ;     what it uses of world: these, eye-at, go!, fps and eye-h ---
  ; ..a feat's own tablet under st's k, made the first time; x z within a box's plan, its 'lo and 'hi
  (mine st k) (peep st k () @ () (: t {} (pin st k t, t)) t t)
  (in-plan b x z) (b 'lo 0 < x && x < b 'hi 0 && b 'lo 2 < z && z < b 'hi 2)
@@ -2395,9 +2395,9 @@
  (feat-tex st nm) (: tt (map (t \ [(t 'name) (t 'w) (t 'h)]) (textures (st 'lvl))) i (tix tt nm) [i (tt i 1) (tt i 2)])
  (feats-in lv) (foldl (\ a q (elem (q 'key) (map (f \ f 'key) a) ? a (a + [(q 'feat)]))) () (peep lv 'plays ()))
  (feats-of lv k) (filter (f \ peep f k () != ()) (feats-in lv))
- (feats-step st) (foldl (\ st f (f 'step (feat-words ()) st)) st (feats-of (st 'lvl) 'step))
- (feats-carry st dt) (foldl (\ st f (f 'carry (feat-words ()) st dt)) st (feats-of (st 'lvl) 'carry))
- (feats-frame st) (catmap (f \ f 'frame (feat-words ()) st) (feats-of (st 'lvl) 'frame))
+ (feats-step st) (foldl (\ st f (f 'step st)) st (feats-of (st 'lvl) 'step))
+ (feats-carry st dt) (foldl (\ st f (f 'carry st dt)) st (feats-of (st 'lvl) 'carry))
+ (feats-frame st) (catmap (f \ f 'frame st) (feats-of (st 'lvl) 'frame))
  (wind-k st) (st 'wind @ () 0.0 t0 (min 1.0 ((st 'mt - t0) / wind-t)))
  ; ..where the hands hold it: out before the feet, so let fall it is not kicked, high as the
  ; look, drawn back and down as it winds

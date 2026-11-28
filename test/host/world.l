@@ -493,9 +493,10 @@
 ; its floor and from a jump, up its box to the head, and out north is street level; a foot
 ; makes no sound while a feat holds it aloft, and does on the floor; and the editor's quarter
 ; turn lays into a word's own numbers by its shape, and round one without
-(: ctx """(: up {'key 'up 'carry (\ E st dt (: x (st 'px) z (st 'pz) fl (st 'py - E 'eye-h)
-             in (filter (q \ E 'in-plan (q 'data) x z) (E 'placed st 'up))
-             (two? in ? (: b (<in 'data) n (min (b 'hi 1) (fl + 2.0 * dt)) (pins st 'py (n + E 'eye-h) 'held 1 'aloft (n > b 'lo 1 + 0.05 ? 1 0))) st)))})"""
+(: ctx """(borrow (world eye-h placed in-plan))
+          (: up {'key 'up 'carry (\ st dt (: x (st 'px) z (st 'pz) fl (st 'py - eye-h)
+             in (filter (q \ in-plan (q 'data) x z) (placed st 'up))
+             (two? in ? (: b (<in 'data) n (min (b 'hi 1) (fl + 2.0 * dt)) (pins st 'py (n + eye-h) 'held 1 'aloft (n > b 'lo 1 + 0.05 ? 1 0))) st)))})"""
    (cv s) (world-read (ctx + "(level \"t\" " + s + ")"))
    cl (cv "(room [0 0 0] [8 3 4]) (start [2 0 2] 0 0)
            (move [0 0 0.3] [(play up [1 0 4] {'lo [3 6 6] 'hi [1 0 4]})]) (room [1 0 4.3] [3 9 6.3]) (air (box [1.2 0 3.9] [2.8 2.5 4.4]))
@@ -1141,7 +1142,7 @@
 ; a bed tapped is lain on, then left for its entry; and one come to by a bed's entry wakes on
 ; it and stands beside it, on its left
 (: wtx "(: face (texture 4 4 1 '((fill (rgb 1 1 0)))))"
-   ltx """(: lead {'key 'lead 'step (\ E st (: q <(E 'placed st 'lead) e (E 'eye-at st) (net (map (k \ 2 (e k - q 'at k)) ^3) < 2 (q 'data 'reach) ? (E 'go st (q 'data 'file) (q 'data 'entry)) st)))})"""
+   ltx """(borrow (world eye-at go! placed)) (: lead {'key 'lead 'step (\ st (: q <(placed st 'lead) e (eye-at st) (net (map (k \ 2 (e k - q 'at k)) ^3) < 2 (q 'data 'reach) ? (go! st (q 'data 'file) (q 'data 'entry)) st)))})"""
    way (world-read (wtx + ltx + "(level \"w\" (room [-6 0 -6] [6 4 6]) (start [0 0 -5] 0 0)
                           (move [0 0 1] [(play lead [0 2 2] {'reach 2.5 'file \"next.l\" 'entry 'in 'tex face})]) (sleep-bed [3 0 -3] 0 \"back.l\" ())
                           (wake-bed 'up [-3 0 -3] 0) (entry 'door [0 0 5] 180 0))"))

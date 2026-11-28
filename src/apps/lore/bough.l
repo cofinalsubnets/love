@@ -13,9 +13,9 @@
 ;   (bough-burnt seed tex ts pl)       that drawn, each cut closed by a face on the plane
 ;   (bough-edges seed pl)              the cut's edge: each piece's segments on the plane
 (module (bough bough-grow bough-solid bough-mesh bough-sheared bough-burnt bough-edges)
-(borrow 'vec)                           ; triples
-(borrow 'mesh)                          ; the mesh it makes
-(borrow 'grove)                         ; the tree of heaven
+(borrow vec)                           ; triples
+(borrow mesh)                          ; the mesh it makes
+(borrow grove)                         ; the tree of heaven
 (:
  ; its habit: the trunk a little crooked to a fork near 7 m, and off the fork two limbs up,
  ; their heads, and long branches sweeping out, twigs and leaves at the ends

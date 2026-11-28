@@ -8,12 +8,12 @@
          view-binds view-bind view-walking view-repeat view-listed view-help view-help-say view-help-bands
          view-pen view-band
          view-rescale view-scaled view-gauge view-gauged view-loading view-busy view-spin view-tick view-corner? view-middle? view-tap view-lean view-base)
-(borrow '(rove cli))
-(borrow 'horn)                          ; the pacer, the horn's lead, the keys drained
-(borrow '(slip console))                ; the console's pane beside the scene's
-(borrow 'window)                        ; a level in a window of its own, its keys held
-(borrow 'lore)                          ; frame-paint, in C
-(borrow 'posix)    ; close, for the horn
+(borrow rove cli)
+(borrow horn)                          ; the pacer, the horn's lead, the keys drained
+(borrow slip console)                ; the console's pane beside the scene's
+(borrow window)                        ; a level in a window of its own, its keys held
+(borrow lore)                          ; frame-paint, in C
+(borrow posix)    ; close, for the horn
 (:
  esc (string 27)
  pi 3.141592653589793

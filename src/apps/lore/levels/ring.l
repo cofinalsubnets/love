@@ -8,7 +8,7 @@
 ; the vines the loop grows on it. over it all a pink orb hangs in the ring's middle, a lift
 ; up to it from the tube's inside, and in it a shipping container where the hall's stereo
 ; is heard too
-(borrow 'scenery)
+(borrow scenery)
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is

@@ -1,6 +1,6 @@
 ; `love play src/apps/lore/levels/earth.l`, and `love play edit` the same
-(borrow 'scenery)
-(borrow '(vec mesh))                   ; for the herald and the grav shafts
+(borrow scenery)
+(borrow vec mesh (lore lace) (world fps eye-h eye-at go! placed feat-tex mine in-plan))   ; for the herald and the grav shafts
 
 ; the textures, their layers listed at the top of src/apps/lore/swatch.l. (tiles n m a b
 ; grout): square tiles, two a side in n texels m metres across, a and b by turns, in grout
@@ -488,16 +488,16 @@
 (: herald-feat
    (: accel 14.0 meet 0.45
       ; ..each still till the eye is within its reach, then after it
-      (step E st) (: hs (E 'placed st 'herald) dt (peep st 'dt (1.0 / E 'fps)) e (E 'eye-at st)
-        ss (peep st 'herald () @ () (: l (map (h \ {'p (h 'at) 'on 0 'v 0.0 'tex (E 'tex st (h 'data 'tex))}) hs) (pin st 'herald l, l)) l l)
+      (step st) (: hs (placed st 'herald) dt (peep st 'dt (1.0 / fps)) e (eye-at st)
+        ss (peep st 'herald () @ () (: l (map (h \ {'p (h 'at) 'on 0 'v 0.0 'tex (feat-tex st (h 'data 'tex))}) hs) (pin st 'herald l, l)) l l)
         (one i) (: h (hs i 'data) q (ss i) d (c- e (q 'p)) n (sqrt (dot d d))
           (? (st 'done) st
-             (n < meet && q 'on) (E 'go st (h 'file) (h 'entry))
+             (n < meet && q 'on) (go! st (h 'file) (h 'entry))
              (!(q 'on)) (n < h 'reach ? (pin q 'on 1) q)
              (: v (q 'v + accel * dt) (pins q 'v v 'p (c+ (q 'p) (c* (min 1.0 (v * dt / n)) d))))))
         (#hs = #ss ? (each ^#hs one) (pin st 'herald ()), st))
       ; ..and those on their way drawn
-      (frame E st) (: hs (E 'placed st 'herald) ss (peep st 'herald ()) th (st 'th) ph (st 'ph)
+      (frame st) (: hs (placed st 'herald) ss (peep st 'herald ()) th (st 'th) ph (st 'ph)
         r [(cos th) 0.0 -(sin th)] u [-(sin th * sin ph) (cos ph) -(cos th * sin ph)]
         (one i) (: q (ss i) t (q 'tex) z (0.5 * hs i 'data 'size) p (q 'p) W (t 1) H (t 2)
           (at a b x y) (c+ p (c+ (c* (a * z) r) (c* (b * z) u)) @ c [(c 0) (c 1) (c 2) x y 0.0 1.0 0.0 1.0 1.0 1.0])
@@ -514,15 +514,15 @@
 ;     streaming through it; who stands in it is carried 'up to the upper floor or 'down to
 ;     the lower, gathering speed and easing in ---
 (: grav-feat
-   (: speed 2.8 n 60 ms 0.03 lace (cite 'lore 'lace)
+   (: speed 2.8 n 60 ms 0.03
       (box q) (q 'data)
-      (carry E st dt) (: x (st 'px) z (st 'pz) fl (st 'py - E 'eye-h) q (E 'mine st 'grav) v (peep q 'v 0.0)
-        in (filter (g \ E 'in-plan g x z) (map box (E 'placed st 'grav)))
+      (carry st dt) (: x (st 'px) z (st 'pz) fl (st 'py - eye-h) q (mine st 'grav) v (peep q 'v 0.0)
+        in (filter (g \ in-plan g x z) (map box (placed st 'grav)))
         (two? in
          ? (: g <in d ((g 'dir @ 'up (g 'hi 1) (g 'lo 1)) - fl)
               want ((d < 0.0 ? -1.0 1.0) * speed * sat (mag d / 0.8 + 0.08)) v2 (v + (want - v) * sat (3.0 * dt))
               m (v2 * dt) step (mag m > mag d ? d m)
-              (pins (pin q 'v v2, st) 'py (fl + step + E 'eye-h) 'held 1 'aloft (g 'lo 1 + 0.05 < fl + step ? 1 0)))
+              (pins (pin q 'v v2, st) 'py (fl + step + eye-h) 'held 1 'aloft (g 'lo 1 + 0.05 < fl + step ? 1 0)))
            (pin q 'v 0.0, st)))
       ; ..its motes: each a speck of three crossed squares, both ways round, a glow; its own
       ; height, speed, and turn about the middle, from its number
@@ -543,8 +543,8 @@
         an (m 'a + m 'w * mt) X (m 'x + m 'rad * cos an) Z (m 'z + m 'rad * sin an) Y (m 'y0 + m 'H * f)
         b (0.9 * sin (pi * f)) ix (m 'ix) (g t) (t ix) B (g b)
         [(lace [(g X + m 'ox) (g Y + m 'oy) (g Z + m 'oz) 0.0 0.0 (0.45 * B) (0.75 * B) B]) (m 'tris)])
-      (frame E st) (: q (E 'mine st 'grav)
-        ms (peep q 'motes () @ () (: l (map (motes-of * box) (E 'placed st 'grav)) (pin q 'motes l, l)) l l)
+      (frame st) (: q (mine st 'grav)
+        ms (peep q 'motes () @ () (: l (map (motes-of * box) (placed st 'grav)) (pin q 'motes l, l)) l l)
         (map (m \ motes-at m (st 'mt)) ms))
       {'key 'grav 'carry carry 'frame frame}))
 (: (grav lo hi dir) (: a (map (k \ min (lo k) (hi k)) ^3) b (map (k \ max (lo k) (hi k)) ^3)
