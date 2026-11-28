@@ -1226,12 +1226,21 @@
                (as (? (!ll || fits (tmlong tm)) 'long
                       (!dec && ufits (tmlong tm)) 'ulong
                       'llong)))))
+   ; a wide literal's element: u char16_t, U char32_t, L wchar_t (int, uint on arm, ushort under
+   ; -fshort-wchar)
+   (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) 'uint (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
+   ; a prefixed char constant takes its prefix's type (C11 6.4.4.4) -> the literal | ()
+   (pwch ps t)
+    (: sp (t 4)
+       (tkk t = 'num && string? sp && 2 < #sp && sp 1 = 39 && elem (sp 0) '(117 85 76) ?
+          ['cast (pwel ps (sp 0 @ 117 'str16 85 'str32 _ 'wstr)) ['num (tkv t)]]))
    ; primary := num | str | id (an enum constant folds here) | ( expr )
    (pprim ps ts)
     (atom? (mark ts) ? ()         ; a bad operand reports itself
        (<ts @ t
           (? (tkk t = 'num && pchar ps = 'char && chq? t && 127 < tkv t && tkv t < 256)   ; 'c' is (int) (char) c
               [['num (tkv t - 256)] >ts]
+             (pwch ps t) [(pwch ps t) >ts]
              (elem (tkk t) '(num unum ulnum ullnum llnum lnum)) [(plit (ptm ps) t) >ts]
              (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
@@ -1240,13 +1249,10 @@
              (tkk t = 'iflo)
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
              (tkk t = 'str) [['str (tkv t)] >ts]
-             ; a wide literal is a bounded compound literal of its element type. L -> wchar
-             ; (int, uint on arm), u -> char16 (ushort, surrogate pairs), U -> char32 (uint)
+             ; a wide literal is a bounded compound literal of its element type, char16's
+             ; surrogate pairs
              (elem (tkk t) '(wstr str16 str32))
-              (: ety (? (tkk t = 'str16 || ps 'swch) 'ushort
-                        (tkk t = 'str32) 'uint
-                        (wchu? (ps 'tgt)) 'uint
-                        'int)
+              (: ety (pwel ps (tkk t))
                  (s16 l) (? (atom? l) ()
                             (65536 <= <l) (<l - 65536 @ v
                                              (55296 + (v >> 10) . 56320 + (v & 1023) . s16 >l))
