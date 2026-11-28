@@ -7,8 +7,8 @@
          garage-bar garage-lay garage-face garage-stride garage-stir rat-interaction
          car-cells bay-w bay-d bed-h rat-glyph garage-tune garage-song-new garage-song-feed
          song-chunk song-cps)
-(borrow '(posix rove horn cli))
-(borrow 'play)                          ; the voices, the mix
+(borrow posix rove horn cli)
+(borrow play)                          ; the voices, the mix
 (:
  esc (string 27)
  ; --- the garage: tiles in a cask, (x y) indexed. 0 concrete wall, 1 the floor, 2 a column,

@@ -237,12 +237,16 @@
       (i < #ns ? (add (cell x) sh <b . x . >b) (frame x (n - 1 - i) frs sh b))))
     (frame x e fs sh b) (fs @
      ([rows base m] . u) (? (base + m <= e) (add x sh <b . x . >b)             ; bound nearer than this let
-                            (base <= e) (: p (assoc x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
+                            (base <= e) (: p (urow x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
                             (frame x e u sh b))
      (add x sh <b . x . >b))
-    rt (firsts rs {})
-    rows (foldl (a \ p \ (lambp >p && !(two? (ct <p)) ? ((<p . <(foldl (b \ e \ res <e >>e b) (() . ()) (rev >(rt <p)))) . a) a)) () (rev ds))   ; reads in source order: the row's slot order
-    wt (firsts rows {})
+    ; per lambda row, by place: a let may bind one name twice. reads in source order, the row's slot order
+    (rowsof ds rs) (? (atom? ds) ()
+     (: p <ds w (rowsof >ds >rs)
+        (lambp >p && !(two? (ct <p)) ? ((<p . <(foldl (b \ e \ res <e >>e b) (() . ()) (rev ><rs))) . w) w)))
+    rows (rowsof ds rs)
+    ; a call reaches the binding compiled before it, else the last: it captures for any of them
+    wt (foldl (t \ r \ pin t <r (urow <r rows)) {} rows)
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
@@ -910,6 +914,10 @@
         (pin up 'l ((hq && nm == 0 ? ([exp (two? os ? >>os 0) r] . ic 'l) (ic 'l)) + up 'l)))
    r)
   (lamsco c) (!c ? 0 (: t (peep c 'inl 0) (t == 0 ? (lamsco (c 'par)) t)))
+  ; a name's rows as one, (x . every import of each), or () for none
+  (urow x rows) (foldl (a \ r \ (<r == x ? (x . foldl (b \ v \ (elem v b ? b (v . b))) >a >r) a)) () rows)
+  ; a closure whose compile captures other than its census row: ev disagrees with itself
+  (ev-odd n im cm) (scare 'ev-inconsistent [n 'compile-captures im 'census-row cm])
   ; every enclosing letrec's lambda siblings, the nearest first: an outer sibling is called as a
   ; near one is, off its cell and the imports the caller carries
   (lamsup c) (!c ? () (: l (peep c 'lam ()) r (lamsup (c 'par)) (two? l ? (l + r) r)))
@@ -937,28 +945,31 @@
       (farof >ps (pin t k (0 < a ? a 0)))))
     _ (pin q 'far (farof <cb {}))
     ; closures: a cell per lambda sibling, (0 . imports) off its census row, so no closure is
-    ; built to learn its captures
-    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr rows))) . a) a)) () prs)
+    ; built to learn its captures. a name bound twice shares its last's cell: a site compiled
+    ; between takes the earlier code, a backpatch the last
+    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr (rev rows)))) . a) a)) () prs)
 
    (wire prs body even lams) (:
     ; weave: emit the binding defs left-to-right; a top-level body-less let's name is defglob'd
-    (weave nds) (atom? nds ? id
-     (: nd <nds n <nd d >nd
-        d (?- d (lambp d) (: cls (assoc n lams)
-                             x (ala q >(cof cls) >d n 1)
+    ; rs: the census rows still to weave, in place; nxt finds n's next, (row . the rest)
+    (nxt n rs) (? (atom? rs) (() . rs) (<<rs == n) rs (nxt n >rs))
+    (weave nds rs) (atom? nds ? id
+     (: nd <nds n <nd d >nd l (lambp d) m (l ? (nxt n rs) rs)
+        d (?- d l (: cls (assoc n lams) im ><m
+                             x (ala q im >d n 1)
                              ; the import row is frozen: every compiled ref site applied
-                             ; (cup (cof cls)), so growth would under-apply them
-                           (#>x != #>(cof cls) ? (scare 'imports-grew n),
+                             ; its census row, so a compile that captures otherwise would misapply them
+                           (>x != im ? (ev-odd n >x im),
                             cput cls x)))
         f (ana c d)
         g (?- id (even && !(c 'par) && !(mint? n)) (em2 lvm_defglob n))  ; a `_` row (opfix's fresh nom) never reaches the book
         h (sput c n,
-           weave >nds)
+           weave >nds (l ? >m rs))
         (f * g * h)))
     s (pin q 'lam lams,
        c 'sn)
     g (sput c 0,
-       weave prs)
+       weave prs rows)
     ; closures final -> backpatch each recorded recursive-fn ref
     f (each (q 'sites) (s \ poke 0 <(cof <s) (peep >s 0 0)),
        pin q 'sites 0,

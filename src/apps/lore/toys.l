@@ -1,7 +1,7 @@
 ; toys -- the stuffed toys a level lays about, made rather than modelled: (toy-mesh name) the
 ; toy's mesh, its nose toward z, the floor somewhere under it, or () where none is so named
 (module (toys toy-mesh)
-(borrow '(mesh vec))
+(borrow mesh vec)
 (:
  ; a surface nu round by nv along, (f i j) each corner [x y z], (o i j p) the way out at p
  (skin nu nv f o col)

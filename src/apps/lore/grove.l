@@ -12,15 +12,15 @@
 ; the season rides on the tree, each 0..1: 'share of the crown in leaf (default 1), 'turn
 ; green to yellow, 'seeds of the clusters hanging, 'ripe green through red to tan
 (module (grove grove-new grove-habit grove-bark grove-wood grove-dots grove-twigs)
-(borrow '(view vec))
-(borrow 'sky)                           ; the light a sky casts
-(borrow 'mesh)                          ; the tubes
-(borrow 'lore)                          ; lace, in C
+(borrow view vec)
+(borrow sky)                           ; the light a sky casts
+(borrow mesh)                          ; the tubes
+(borrow lore)                          ; lace, in C
 (:
  (rr g lo hi) (lo + (hi - lo) * rnd g)
  (num? v) (charm? v || gem? v)
  ; d turned off by ang toward a thrown bearing round it
- (spread g d ang) (turn d (turn (side d) d (rr g 0.0 tau)) ang)
+ (spread g d ang) (swivel d (swivel (side d) d (rr g 0.0 tau)) ang)
  (grove-new p) (: g (rnd-new (p 'seed)) segs {'n 0} pts {'n 0}
    inside (peep p 'inside 1) keep? (peep p 'keep? 0) crown-y (peep p 'crown 0.0)
    ; ..the leaf and the fruit, as a species gives them: a number, or [lo hi] thrown

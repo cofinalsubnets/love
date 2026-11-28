@@ -43,6 +43,12 @@
         (test (c = pinw c 1 77) (77 = peepw c 1)
               (() = peepw c 2) (() = peepw c 2305843009213693953) (() = pinw c -1 5)))
 
+   ; c0's boxfix, kept under nomop: an inner let's value row reads x past its own later x, so the
+   ; outer x it reads is a later row a lambda reads, and it boxes
+   bq "(: bf (cite 'guts 'boxfix) fs '((f a) (: z (a + x) x 9 z) x 5 (f 1)) r (bf fs) _ (putx [(? (r = fs) 0 1) (ev (': . r))]) (quit 0))"
+   bl (hark ["env" "LOVE_NO_IMAGE=1" "LOVE_NO_MOP=1" "out/love" "-e" bq])
+   _ (test (two? bl) (<bl = 0) (>bl = "(1 6)"))
+
    ; unbaked: LOVE_NO_MOP keeps the doors, and without it they mop as baked
    ask "(: G (cite 'guts) _ (putx [(? (G 'peek) 1 0) (? (G 'setstack) 1 0) (? (elem 'poke (names ())) 1 0) (? (elem 'calloutdrive (names ())) 1 0)]) (quit 0))"
    kept (hark ["env" "LOVE_NO_IMAGE=1" "LOVE_NO_MOP=1" "out/love" "-e" ask])

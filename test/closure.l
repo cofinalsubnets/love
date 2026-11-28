@@ -1,12 +1,12 @@
-; recursive bindings in `:`. functions resolve lazily per call; a recursive value is
-; boxed through a heap cell, since closures capture by value at creation
+; recursive bindings in `:`. functions resolve lazily per call; a value row never sees itself,
+; and a read before its row is set is boxed through a heap cell, since closures capture by value
 
 (:
  (nfac n) (n < 1 ? 1 (n * nfac (n - 1)))
  ; the eta-expanded factory idiom
  (mkconst z) (n \ n < 1 ? z (kconst (n - 1)))
  kconst (mkconst 7)
- ; memoizing fixpoint, for the recursive-value fib below
+ ; memoizing fixpoint, for the memoized fib below
  (memo f) (: m {} (x \ (: c (peep m x 0) (c ? c (: y (f x) (pin m x y, y))))))
  (test
   (120 = nfac 5)
@@ -28,9 +28,12 @@
             (mkb z) (n \ n < 1 ? z (ka (n - 1)))
             ka (mka 7) kb (mkb 9) (ka 1)))
 
-  ; --- memoized fib: fib is a recursive value (its init closes over fib) ---
-  (55 = (: fib (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10)))
-  (6765 = (: fib (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 20)))
+  ; --- a value row never sees itself: a recursive value scares; a function row sees every row ---
+  ; (under ev, which c0 would refuse at compile)
+  ('(missing fib) = trap (_ \ ev '(: (memo f) (: m {} (x \ (: c (peep m x 0) (c ? c (: y (f x) (pin m x y, y))))))
+                                     fib (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10))) 0 (a \ b \ [a b]))
+  (55 = (: (fib n) (mf n) mf (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10)))
+  (6765 = (: (fib n) (mf n) mf (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 20)))
 
   ; --- shadowing: an inner lambda rebinds the boxed name; left untouched ---
   (7 = (: (mk z) (n \ n < 1 ? z (self (n - 1))) self (mk 7) g (self \ self) (g (self 1))))
@@ -105,8 +108,9 @@
 ; --- a body-less top-level `:` defines after its def is built, so a nested lambda
 ; naming it reads the book when it runs ---
 (: closure-fct (: (h n acc) (n < 1 ? acc (h (n - 1) (acc * n))) (n \ h n 1)))
-(: (tl1 _) (: walk (: (kid k) (two? k ? (walk >k) k) kid) (walk '(1 2 3)))
-   (test (120 = closure-fct 5) !(tl1 ())))
+(: tl1 '(: kwalk (: (kid k) (two? k ? (kwalk >k) k) kid) (kwalk '(1 2 3)))
+   (tl2 _) (: (walk k) ((: (kid k) (two? k ? (walk >k) k) kid) k) (walk '(1 2 3)))
+   (test (120 = closure-fct 5) ('(missing kwalk) = trap (_ \ ev tl1) 0 (a \ b \ [a b])) !(tl2 ())))
 
 ; --- a value's lambda reaches a later lambda sibling, which no sibling's frame holds for it,
 ; so the sibling is boxed: named or defined, glazed or not, as rsv resolves it ---

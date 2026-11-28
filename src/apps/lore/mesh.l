@@ -2,13 +2,13 @@
 ; for facets; a camera; textures; the frame out as half blocks, kitty's pixels, or a window.
 ; the world is lore's: x right, y up, z ahead when 'th is 0, 'th turning toward x.
 (module (mesh mesh mesh-join mesh-move mesh-quad mesh-box mesh-grid mesh-lathe mesh-sheet mesh-rod mesh-dots mesh-halo mesh-normals
-         mesh-keep mesh-keep-all mesh-pack mesh-bake mesh-bake-sun mesh-sun-view mesh-sun-map mesh-open
+         mesh-keep mesh-keep-all mesh-pack mesh-bake mesh-bake-sun mesh-sun-view mesh-sun-snap mesh-sun-map mesh-sun-spread mesh-open
          mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
          mesh-view mesh-eye mesh-aim mesh-dirs mesh-spot mesh-step mesh-sky mesh-sky-memo mesh-haze mesh-frame mesh-gpu mesh-coarse mesh-flat
          mesh-cells mesh-kitty mesh-kitty? mesh-kitty-del mesh-mode mesh-size mesh-dims mesh-sway mesh-show mesh-win mesh-paint mesh-gone
          mesh-glb mesh-glb-of)
-(borrow '(view window vec sky json gpu quay))
-(borrow 'lore)                          ; lamp-light, facets, lace and the frame's layouts, in C
+(borrow view window vec sky json gpu quay)
+(borrow lore)                          ; lamp-light, facets, lace and the frame's layouts, in C
 (:
  ; a mesh: [vs ts], each vertex [x y z u v nx ny nz r g b], each triangle [a b c tex], tex -1 none
  (mesh vs ts) [vs ts]
@@ -118,13 +118,31 @@
    (lit k) (gain * c (8 + k) * sun * sc k)
    [(lace [(c 0) (c 1) (c 2) (c 3) (c 4) (sky 0) (sky 1) (sky 2) (lit 0) (lit 1) (lit 2)]) (pk 'tris)])
  ; the sun's view matrix round c: half metres either side, deep along the light
- (mesh-sun-view lt c half deep) (: s (lt 'sun)
-   r (unit (mag (s 1) < 0.99 ? (cross [0.0 1.0 0.0] s) [1.0 0.0 0.0])) u (cross s r)
+ (mesh-sun-view lt c half deep) (: s (lt 'sun) a (sun-axes s)
    (row a k) [(a 0 / k) (a 1 / k) (a 2 / k) -(dot a c / k)]
-   (gem-tray [16] (row r half + row u half + row (c- [0.0 0.0 0.0] s) deep + [0.0 0.0 0.0 1.0])))
- ; ..and its n by n depth tray of a sun-apart scene, for mesh-frame's sun
- (mesh-sun-map sv sc n)
-   (facets n n -1 sv (sc 0) (sc 1) () [(gem-tray [6] [0.0 0.0 0.0 0.0 0.0 16.0]) () ()])
+   (gem-tray [16] (row (a 0) half + row (a 1) half + row (c- [0.0 0.0 0.0] s) deep + [0.0 0.0 0.0 1.0])))
+ ; ..its right and up
+ (sun-axes s) (: r (unit (mag (s 1) < 0.99 ? (cross [0.0 1.0 0.0] s) [1.0 0.0 0.0])) [r (cross s r)])
+ ; ..c moved across it to a whole texel of an n by n map half either side, so what the map
+ ;   shades keeps still as c moves on
+ (mesh-sun-snap lt c half n) (: a (sun-axes (lt 'sun)) tx (2.0 * half / n)
+   (whole v) (: k (dot v c) (tx * floor (k / tx + 0.5) - k))
+   (c+ c (c+ (c* (whole (a 0)) (a 0)) (c* (whole (a 1)) (a 1)))))
+ ; ..and its n by n depth tray of a sun-apart scene, for mesh-frame's sun: the depths of its
+ ;   faces turned from the sun, so nothing lit shades itself, and of its nearest a sun-thick
+ ;   behind, so a face too thin to cover a texel still shades what lies well past it
+ sun-thick 1.5
+ ; ..and how its shadows soften: half the sun's breadth, in texels of an n by n map half
+ ;   either side for each of the depths of one deep, so a shadow is as sharp as it lies near
+ ;   what casts it
+ sun-reach 0.00465
+ (mesh-sun-spread half deep n) (sun-reach * deep * n / (2.0 * half))
+ ; ..or from the view and its depths alone; and the soft no shadow is sharper than, in texels
+ (sun-spread sv sd) (: (len i) (sqrt (sv i * sv i + sv (i + 1) * sv (i + 1) + sv (i + 2) * sv (i + 2)))
+   (mesh-sun-spread (1.0 / len 0) (1.0 / len 8) (shape sd 1)))
+ sun-soft 2.0
+ (mesh-sun-map sv sc n) (: (draw f) (facets n n -1 sv (sc 0) (sc 1) () [(gem-tray [6] [0.0 0.0 0.0 0.0 0.0 f]) () ()])
+   (min (draw 24.0) (draw 16.0 + sun-thick * sqrt (sv 8 * sv 8 + sv 9 * sv 9 + sv 10 * sv 10))))
  ; ..the light for a level with nothing to cast a shadow
  (mesh-open c) [1.0 (0.6 + 0.4 * c 6) ()]
  ; --- lamps: {'at points 'c [r g b] 'r reach}, optional 'n a facing, 'soft, 'wrap, and
@@ -421,7 +439,11 @@
  ; metres as what is behind it comes within glow-lead of it
  glow-lead 0.1 glow-soft 0.25
  ; a frame, a flat w*h colour tray: sc [verts tris] or [verts tris sun], sun () or [view
- ; depths bias]; fog [r g b near far] 0 to 255; gain sky-tone's, 0 none; bare a colour,
+ ; depths bias], then soft the fewest texels round a place its depths are asked, sun-soft if
+ ; not said, then a spread, mesh-sun-spread's, the soft widening with how far behind what
+ ; shades it a place lies, the sun's own if not said, then shade a spot and balls as
+ ; facets's opts past 19; fog [r g b near far] 0 to 255; gain sky-tone's, 0 none; bare a
+ ; colour,
  ; (\ v S ..) for bare pixels S, or [base over]: (base v) drawn under, (over v f B) finishes; a
  ; bare pixel below -1 keeps a glow, -1 less its colour, put on what fills it, and one at or
  ; below -2^25 a glass's tint and sheen, -2^25 less tint + 2^24 sheen / 4, what fills it seen
@@ -434,8 +456,9 @@
  (mesh-frame v sc texs fog flags gain bare) (: B0 (two? bare ? (<bare v) -1) B (v 'under @ () B0 u [B0 (u 0) (u 1)])
    sun (#sc < 3 ? () (sc 2)) bias (two? sun ? (sun 2) 0.0)
    er (v 'r) eu (v 'u)
-   o (gem-tray [18] [(1.0 * fog 0) (1.0 * fog 1) (1.0 * fog 2) (1.0 * fog 3) (1.0 * fog 4) (1.0 * (flags | 64)) (1.0 * gain) bias
-                     (er 0) (er 1) (er 2) (eu 0) (eu 1) (eu 2) (v 'near) (v 'far) glow-lead glow-soft])
+   xs ((two? sun ? [(#sun > 4 ? (1.0 * sun 4) (sun-spread (sun 0) (sun 1)))] [0.0]) + (two? sun && #sun > 5 ? (map (* 1.0) (sun 5)) []))
+   o (gem-tray [(19 + #xs)] ([(1.0 * fog 0) (1.0 * fog 1) (1.0 * fog 2) (1.0 * fog 3) (1.0 * fog 4) (1.0 * (flags | 64)) (1.0 * gain) bias
+                     (er 0) (er 1) (er 2) (eu 0) (eu 1) (eu 2) (v 'near) (v 'far) glow-lead (peep v 'soft glow-soft) (two? sun ? (#sun > 3 ? (sun 3) sun-soft) 0.0)] + xs))
    os (#sc < 3 ? o [o (two? sun ? (sun 0) ()) (two? sun ? (sun 1) ())])
    gp (peep v 'gpu ()) sk (tablet? gp && two? bare && #bare = 3 ? (bare 2 0 v) ())
    c [v B0 bare (two? sk)] q (tablet? gp ? (gpu-facets gp (v 'w) (v 'h) B (v 'cam) (sc 0) (sc 1) texs os (peep v 'keys ()) sk c) ())

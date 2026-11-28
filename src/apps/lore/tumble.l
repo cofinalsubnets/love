@@ -5,15 +5,17 @@
 ; no harder than it must, friction across it no more than mu times that, a bounce kept only
 ; from a real blow, and a body still a while sleeps until something wakes it.
 ; (tb-sphere p r m) (tb-box p h m) a body at p, radius r or half its sides h, of mass m; then
-;   pins for 'e (bounce) 'mu (friction) 'roll (rolling drag) 'q 'v 'w
+;   pins for 'e (bounce) 'mu (friction) 'roll (rolling drag: a solid sphere touching slowed as by a
+;   torque roll m g r, to rest at last) 'q 'v 'w, and 'f a force through its
+;   middle and 'tq a torque, both in the world, held on through a step
 ; (tb-floor n d) a half-space brush; (tb-world bodies brushes) {'bodies 'brushes 'g}, and W's 'bv
 ;   {i u} brush i moving at u, still where none; (tb-faces W fs)
 ;   the world's faces, each [ps n], a convex polygon facing n with solid behind it
 ; (tb-step W dt) on in substeps no longer than tb-h, by tumble-step in C (src/love/tumble.c), or
 ;   here where W's 'engine is 'love; (tb-energy W) kinetic plus height's
 (module (tumble tb-sphere tb-box tb-floor tb-world tb-faces tb-step tb-energy tb-wake tb-rot tb-corners tb-h qaxis qmul)
-(borrow 'vec)
-(borrow 'lore)                          ; tumble-step, in C
+(borrow vec)
+(borrow lore)                          ; tumble-step, in C
 (:
  tb-h (1.0 / 240.0)                      ; the longest substep
  tb-iters 30                             ; passes over the contacts each substep: fewer, and a box
@@ -39,7 +41,8 @@
  (iw b R v) (mv R (cm (b 'ii) (mtv R v)))
  ; --- bodies ---
  (body sh p m ii more) (foldl (\ t k (pin t k (more k))) {'shape sh 'm m 'im (1.0 / m) 'ii ii 'p p 'q [1.0 0.0 0.0 0.0]
-                                                       'v [0.0 0.0 0.0] 'w [0.0 0.0 0.0] 'e 0.5 'mu 0.5 'roll 0.0 'idle 0.0 'still 0}
+                                                       'v [0.0 0.0 0.0] 'w [0.0 0.0 0.0] 'e 0.5 'mu 0.5 'roll 0.0 'idle 0.0 'still 0
+                                                       'f [0.0 0.0 0.0] 'tq [0.0 0.0 0.0]}
                               (keys more))
  (tb-sphere p r m) (: k (2.5 / (m * r * r)) (body 'sphere p m [k k k] {'r r 'roll 0.02}))
  (tb-box p h m) (: (k a b) (3.0 / (m * (2 (h a) + 2 (h b)))) (body 'box p m [(k 1 2) (k 0 2) (k 0 1)] {'h h}))
@@ -209,7 +212,7 @@
  ; --- a substep of h ---
  (sub W h) (: all (W 'bodies) _ (each all (b \ pin b 'R (tb-rot (b 'q)))) g (W 'g)
    bs (filter (b \ b 'still = 0) all)
-   _ (each bs (b \ pin b 'v (c+ (b 'v) (c* h g))))
+   _ (each bs (b \ pins b 'v (c+ (b 'v) (c* h (c+ g (c* (b 'im) (b 'f))))) 'w (c+ (b 'w) (c* h (iw b (b 'R) (b 'tq))))))
    cs (catmap (b \ catmap (i \ contacts b (W 'brushes i) (bvel W i)) ^#(W 'brushes) + face-contacts b (peep W 'F ())) bs + pairs all)
    _ (each ^tb-iters (_ \ each cs solve1))
    ; ..each body's contacts, counted once: its share of a sinking taken back, and touching at all
@@ -218,7 +221,7 @@
    _ (unsink! cs)
    ; ..a sphere touching drags its roll, then all move and turn
    _ (each bs (b \ (: touch (b 'nc > 0)
-                    (touch && b 'roll > 0.0 ? (pin b 'w (c* (max 0.0 (1.0 - b 'roll * 9.81 * h / (b 'r))) (b 'w))) 0,
+                    (touch && b 'roll > 0.0 ? (: l (mag3 (b 'w)) (pin b 'w (c* (l > 0.0 ? (max 0.0 (1.0 - 2.5 * b 'roll * 9.81 * h / (b 'r * l))) 0.0) (b 'w)))) 0,
                      pins b 'p (c+ (b 'p) (c* h (b 'v)))
                             'q (qnorm (map (k \ b 'q k + 0.5 * h * qmul (0.0 . b 'w) (b 'q) k) ^4)),
                      ; ..and sleeps once slow and touching long enough
@@ -230,10 +233,10 @@
  (mag3 v) (sqrt (dot v v))
  (tb-step W dt) (peep W 'engine 'c = 'love ? (: n (max 1 (int (dt / tb-h + 0.999))) (each ^n (_ \ sub W (dt / n)), W))
                    (c-step W dt))
- ; ..the bodies as rows of 28 for C, the brushes' planes as rows of 5 with their brush's number
+ ; ..the bodies as rows of 34 for C, the brushes' planes as rows of 8, their brush's number and velocity
  (row b) (: s (b 'shape = 'sphere ? [(b 'r) 0.0 0.0] (b 'h))
    (map (x \ 1.0 * x) ([(b 'shape = 'sphere ? 0 1) (b 'm) (b 'im)] + b 'ii + b 'p + b 'q + b 'v + b 'w
-                       + [(b 'e) (b 'mu) (b 'roll)] + s + [(b 'idle) (b 'still) 0])))
+                       + [(b 'e) (b 'mu) (b 'roll)] + s + [(b 'idle) (b 'still) 0] + b 'f + b 'tq)))
  (planes W) (peep W 'P () @ () (: P (gem-tray [(8 * net (map (B \ #B) (W 'brushes)))]
                                           (catmap (i \ catmap (pl \ map (x \ 1.0 * x) (pl 0 + [(pl 1) i] + bvel W i)) (W 'brushes i)) ^#(W 'brushes)))
                                   (pin W 'P P, P))
@@ -246,10 +249,10 @@
                                       (pin W 'FT T, T))
                            T T)
  (c-step W dt) (: bs (W 'bodies) g (W 'g)
-   r (tumble-step (gem-tray [(28 * #bs)] (catmap row bs)) (planes W) (gem-tray [4] [(g 0) (g 1) (g 2) (1.0 * dt)]) (face-tray W))
-   (slice i a n) (map (k \ r (28 * i + a + k)) ^n)
+   r (tumble-step (gem-tray [(34 * #bs)] (catmap row bs)) (planes W) (gem-tray [4] [(g 0) (g 1) (g 2) (1.0 * dt)]) (face-tray W))
+   (slice i a n) (map (k \ r (34 * i + a + k)) ^n)
    _ (each ^#bs (i \ pins (bs i) 'p (slice i 6 3) 'q (slice i 9 4) 'v (slice i 13 3) 'w (slice i 16 3)
-                            'idle (r (28 * i + 25)) 'still (int (r (28 * i + 26)))))
+                            'idle (r (34 * i + 25)) 'still (int (r (34 * i + 26)))))
    (pin W 't (W 't + dt)))
  ; --- energy: of motion, turning, and height against g ---
  (tb-energy W) (net (map (b \ (: R (tb-rot (b 'q)) wb (mtv R (b 'w))
