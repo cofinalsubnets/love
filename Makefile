@@ -127,6 +127,11 @@ hotprof: $(prof_raw) $(ho)/.dist-cat.l
 	@sh src/tools/hotbake.sh -c $(prof_raw) src/tools/hot.calls $(ho)/.dist-cat.l
 	@sh src/tools/hotbake.sh -p $(prof_raw) src/tools/hot.prof $(ho)/.dist-cat.l
 
+.PHONY: rostermap
+# the roster an egg lays (verbs' egg), every file left out; test_bakerep fails while it is stale
+rostermap: $(ho)/love
+	@$(ho)/love -e '((cite (quote roster) (quote roster-map)) out, flush out, quit 0)' > src/tools/roster.map.tmp && mv src/tools/roster.map.tmp src/tools/roster.map
+
 .PHONY: candidate
 candidate: $(ho)/love.cand
 

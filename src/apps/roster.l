@@ -8,7 +8,7 @@
 ;   love bake --pick [-o OUT]                          the same bake, chosen on a checklist
 ; main.c hands these to the bake verb; a plain bake stays its own
 ; a unit's needs are the units whose modules its files borrowed as the bake read them
-(module '(roster roster-main roster-units roster-needs roster-lay pick-new pick-step pick-flags pick-args pick-frame)
+(module '(roster roster-main roster-units roster-needs roster-lay roster-map pick-new pick-step pick-flags pick-args pick-frame)
 (borrow '(posix cli))
 (: V (cite 'verbs)
    kore "src/apps/kore/kore.l"
@@ -40,10 +40,12 @@
                      (say o "\n(cite (quote verbs) (quote mark) \(show p))\n", say o (slurp1 p))
                      (: u (V 'unit p)
                         ns (seen u ? () (pin seen u 1, roster-needs u us))
-                        (say o "\n(cite (quote verbs) (quote lazy) \(show p) \(q (filter (k \ P k = p) (keys P))) \(q (filter (k \ M k = p) (keys M))) \(q ns))\n"))))
+                        (say o "\n(cite (quote verbs) (quote lazy) \(show p) \(q (map show (sort (filter (k \ P k = p) (keys P))))) \(q (map show (sort (filter (k \ M k = p) (keys M))))) \(q ns))\n"))))
        (each (fs ()) one,
         each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite (quote verbs) (quote carried)) \(show p) 1)\n"),
         say o "\n(cite (quote verbs) (quote mark) ())\n"))
+   ; the whole roster left out, for an egg to lay (verbs' egg): src/tools/roster.map
+   (roster-map o) (roster-lay o (_ \ 0) (foldl (a \ x \ (unit x @ u (elem u a ? a (a + [u])))) () (fs ())))
    (die s) (say err ("bake: " + s + "\n"), 2)
    (commas s) (filter (w \ 0 < #w) (split "," s))
    (list-units _)

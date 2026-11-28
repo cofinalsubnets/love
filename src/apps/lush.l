@@ -1452,7 +1452,7 @@
    (sh-selfplain? S w) (sh-selfok? S w && sh-bootsame? 0 && 1 = cite 'verbs 'trait (name w) 'self)
    ; a verb that wants a fresh process says so ('exec, verbs' traits), asked of this call
    ; under the name its word runs as -- a path to this binary is `love`
-   (sh-exec? av) (: V (cite 'verbs) (V 'holds (name (V 'bn <av)) 'exec >av))
+   (sh-exec? av) (cite 'verbs 'holds (name (cite 'path 'pbase <av)) 'exec >av)
    (sh-forkok? S av fdmap)
      (? (sh-exec? av) 0
         !(sh-bootsame? 0) 0

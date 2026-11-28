@@ -1,0 +1,558 @@
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/text.l" (quote ()) (quote ("kore")) (quote ("nc" "ssh" "cook" "vi" "gz" "xz" "bz2" "zstd" "tar" "cpio")))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/u.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/core.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/fs.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/sum.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/re.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/lex.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/yacc.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/sed.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/awk.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/expr.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/bc.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/proc.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/top.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/less.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/libra/lint.l" (quote ()) (quote ("lint")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tui.l" (quote ()) (quote ("tui")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/config.l" (quote ()) (quote ("vi")) (quote ("kore" "libra" "tui")))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/hue.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/hues.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/core.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/vi.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/ed.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/diff.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/patch.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/dns.l" (quote ()) (quote ("dns")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/nc.l" (quote ()) (quote ("nc")) (quote ("dns")))
+
+(cite (quote verbs) (quote lazy) "src/apps/lush.l" (quote ("lush" "sh")) (quote ()) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/find.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/cook.l" (quote ("cook")) (quote ("cook")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/asbook.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/man.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/lens.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/x64.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/a64.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/thumb2.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/rv64.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/thumb1.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/i386.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/reach.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/wasm.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/wasmfn.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/xtensa.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/mips.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/avr.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/text.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/dialect.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/decode.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/gas.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/elf.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/obj.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/lds.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/link.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/macho.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/copy.l" (quote ()) (quote ()) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/love/holo/ld.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/floor.l" (quote ()) (quote ("moon")) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/ctab.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/lex.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/cpp.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/parse.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/cgram.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/val.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/gen.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/ra.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/nm.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/lo.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/lib/mksys.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/moon/moon.l" (quote ("cc" "mooncc")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/gz.l" (quote ("gunzip" "gzip" "zcat")) (quote ("gzcmd")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tar.l" (quote ("tar")) (quote ("tar" "tarcmd")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/xz.l" (quote ("lzcat" "unlzma" "unxz" "xz" "xzcat")) (quote ("xzcmd")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/bz2.l" (quote ("bunzip2" "bzcat" "bzip2")) (quote ("bz2cmd")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/zstd.l" (quote ("unzstd" "zstd" "zstdcat")) (quote ("zstdcmd")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/cpio.l" (quote ("cpio")) (quote ("cpio" "cpiocmd")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/tls/bytes.l" (quote ()) (quote ()) (quote ("dns")))
+
+(cite (quote verbs) (quote lazy) "src/apps/tls/verify.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tls/client.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tls/p256.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tls/cert.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/sha512.l" (quote ()) (quote ()) (quote ("dns")))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/ed25519.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/aes.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/bcrypt.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/client.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/server.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/ssh/cli.l" (quote ()) (quote ("ssh-cli")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/png.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/jpeg.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/gif.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/webp.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/pnm.l" (quote ()) (quote ("pnm")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/bmp.l" (quote ()) (quote ("bmp")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/qoi.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/wget.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/openssl.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/im.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/www.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/net.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kore/kore.l" (quote ("[" "ar" "arch" "as" "ascii" "awk" "b2sum" "base32" "base64" "basename" "basenc" "bc" "cal" "cat" "chgrp" "chmod" "chown" "chroot" "cksum" "clear" "cmp" "column" "comm" "cp" "crc32" "cut" "date" "dc" "dd" "df" "diff" "dir" "dircolors" "dirname" "dnsdomainname" "dos2unix" "du" "echo" "ed" "egrep" "env" "ex" "expand" "expr" "factor" "false" "fgrep" "find" "fold" "free" "fsync" "getopt" "gifcat" "gifless" "grep" "groups" "hd" "head" "hexdump" "hostid" "hostname" "html2text" "httpd" "id" "im" "imless" "install" "join" "jpegcat" "jpegless" "kill" "killall" "ld" "less" "lex" "lift" "link" "ln" "logname" "ls" "mac2unix" "make" "man" "markdown" "md5sum" "microcom" "mkdir" "mkfifo" "mknod" "mkswap" "mktemp" "more" "mount" "mountpoint" "mv" "nc" "nice" "nl" "nm" "nohup" "nproc" "nslookup" "objcopy" "objdump" "od" "openssl" "paste" "patch" "pathchk" "pgrep" "pidof" "ping" "ping6" "pinky" "pkill" "pngcat" "pngless" "printenv" "printf" "ps" "pwd" "pwdx" "ranlib" "readelf" "readlink" "realpath" "renice" "reset" "rev" "rm" "rmdir" "scp" "sed" "seq" "setsid" "sha1sum" "sha224sum" "sha256sum" "sha384sum" "sha3sum" "sha512sum" "shred" "shuf" "size" "sleep" "sort" "split" "ssh" "ssh-copy-id" "ssh-keygen" "ssh-keyscan" "sshd" "stat" "strings" "strip" "stty" "sum" "swapoff" "swapon" "sync" "tac" "tail" "tee" "telnet" "telnetd" "test" "time" "timeout" "top" "touch" "tr" "traceroute" "traceroute6" "true" "truncate" "ts" "tsort" "tty" "umount" "uname" "unexpand" "uniq" "unix2dos" "unlink" "uptime" "users" "usleep" "uudecode" "uuencode" "vdir" "vi" "watch" "wc" "wget" "which" "who" "whoami" "www" "xargs" "xxd" "yacc" "yes")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/json.l" (quote ()) (quote ("json")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sb/merge.l" (quote ()) (quote ("sb")) (quote ("kore" "dns")))
+
+(cite (quote verbs) (quote lazy) "src/apps/sb/http.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sb/sb.l" (quote ("sb")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kiosko/kiosko.l" (quote ()) (quote ("kiosko")) (quote ("libra" "vi" "lapiz")))
+
+(cite (quote verbs) (quote lazy) "src/apps/fat.l" (quote ("fat" "mkdosfs" "mkfs.vfat")) (quote ("fat" "fatcmd")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/source.l" (quote ("nest" "seed" "source" "src")) (quote ("source")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/lapiz.l" (quote ()) (quote ("lapiz")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/libra/salt.l" (quote ()) (quote ("salt")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/libra/spans.l" (quote ()) (quote ("spans")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/libra/libra.l" (quote ("libra")) (quote ("libra")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/vi/hueweb.l" (quote ()) (quote ("hueweb")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kiosko/site.l" (quote ("site")) (quote ("site")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/harp.l" (quote ()) (quote ("harp")) (quote ("window" "mitty")))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/ops.l" (quote ()) (quote ("ops")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/play.l" (quote ("harp")) (quote ("play")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/opl.l" (quote ()) (quote ("opl")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/mus.l" (quote ()) (quote ("mus")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/score.l" (quote ()) (quote ("score")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/just.l" (quote ()) (quote ("just")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/drift.l" (quote ()) (quote ("drift")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/tonnetz.l" (quote ()) (quote ("tonnetz")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/phrases.l" (quote ()) (quote ("phrases")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/horn.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/x11.l" (quote ("x11")) (quote ("x11")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/wire.l" (quote ()) (quote ("xwire")) (quote ("mitty" "libra")))
+
+(cite (quote verbs) (quote lazy) "src/apps/window.l" (quote ()) (quote ("window")) (quote ("lux")))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/lore.l" (quote ("lore" "play")) (quote ()) (quote ("x11" "mitty" "window" "harp" "json" "stow" "libra" "pom")))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/wharf.l" (quote ()) (quote ("wharf")) (quote ("window" "font" "seek")))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/slip.l" (quote ()) (quote ("slip")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/rove.l" (quote ()) (quote ("rove")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/console.l" (quote ()) (quote ("console")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/view.l" (quote ()) (quote ("view")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/flicker.l" (quote ()) (quote ("flicker")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/walk.l" (quote ()) (quote ("walk")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/mixer.l" (quote ()) (quote ("mixer")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/gamelan.l" (quote ()) (quote ("gamelan")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/vec.l" (quote ()) (quote ("vec")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/gesture.l" (quote ()) (quote ("gesture")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/starmap.l" (quote ()) (quote ("starmap")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/sky.l" (quote ()) (quote ("sky")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/said.l" (quote ()) (quote ("said")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/gpu.l" (quote ()) (quote ("gpu")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/mesh.l" (quote ()) (quote ("mesh")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/swatch.l" (quote ()) (quote ("swatch")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/neon.l" (quote ()) (quote ("neon")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/brush.l" (quote ()) (quote ("brush")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/grove.l" (quote ()) (quote ("grove")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/meadow.l" (quote ()) (quote ("meadow")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/tower.l" (quote ()) (quote ("tower")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/story.l" (quote ()) (quote ("story")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/design.l" (quote ()) (quote ("design")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/slop.l" (quote ()) (quote ("slop")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/grass.l" (quote ()) (quote ("grass")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/grass99.l" (quote ()) (quote ("grass99")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/wade.l" (quote ()) (quote ("wade")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/apartment.l" (quote ()) (quote ("apartment")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/dusk.l" (quote ()) (quote ("dusk")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/garage.l" (quote ()) (quote ("garage")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/shaft.l" (quote ()) (quote ("shaft")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/court.l" (quote ()) (quote ("court")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/bough.l" (quote ()) (quote ("bough")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/decay.l" (quote ()) (quote ("decay")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/stow.l" (quote ()) (quote ("stow")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/scenery.l" (quote ()) (quote ("scenery")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/stones.l" (quote ()) (quote ("stones")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/toys.l" (quote ()) (quote ("toys")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/tumble.l" (quote ()) (quote ("tumble")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/world.l" (quote ()) (quote ("world")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/wad.l" (quote ()) (quote ("wad")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/harp/synth.l" (quote ("synth")) (quote ("synth")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/wav.l" (quote ("aplay")) (quote ("wav")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/flac.l" (quote ("flac" "metaflac")) (quote ()) (quote ("wav")))
+
+(cite (quote verbs) (quote lazy) "src/apps/icy.l" (quote ()) (quote ("icy")) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/ogg.l" (quote ()) (quote ()) (quote ("wav")))
+
+(cite (quote verbs) (quote lazy) "src/apps/mp3.l" (quote ("mpg123")) (quote ()) (quote ("wav")))
+
+(cite (quote verbs) (quote lazy) "src/apps/av.l" (quote ()) (quote ("av")) (quote ("wav")))
+
+(cite (quote verbs) (quote lazy) "src/apps/player/bus.l" (quote ()) (quote ("bus")) (quote ("seek")))
+
+(cite (quote verbs) (quote lazy) "src/apps/player/core.l" (quote ("player")) (quote ("pcore")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/seek.l" (quote ()) (quote ("seek")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/player/tui.l" (quote ()) (quote ("ptui")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/limn.l" (quote ()) (quote ("limn")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/mooring.l" (quote ()) (quote ("mooring")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/font.l" (quote ()) (quote ("font")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/mitty.l" (quote ("mitty")) (quote ("mitty")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/pier.l" (quote ("pier")) (quote ("pier")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/doom.l" (quote ("doom")) (quote ("doom")) (quote ("lux")))
+
+(cite (quote verbs) (quote lazy) "src/apps/droid/droid.l" (quote ("aab" "apk")) (quote ("droid")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/open.l" (quote ("open")) (quote ("open")) (quote ("droid")))
+
+(cite (quote verbs) (quote lazy) "src/apps/hexedit.l" (quote ("hexedit")) (quote ("hexedit")) (quote ("tui")))
+
+(cite (quote verbs) (quote lazy) "src/apps/mc.l" (quote ("mc")) (quote ("mc")) (quote ("tui" "seek")))
+
+(cite (quote verbs) (quote lazy) "src/apps/help.l" (quote ("help")) (quote ("help")) (quote ("seek")))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/benc.l" (quote ()) (quote ("benc")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/metainfo.l" (quote ()) (quote ("metainfo")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/tracker.l" (quote ()) (quote ("tracker")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/peerwire.l" (quote ()) (quote ("peerwire")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/swarm.l" (quote ()) (quote ("swarm")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/torrent/torrent.l" (quote ("torrent" "torrent-show")) (quote ("torrent")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/pom.l" (quote ("pom")) (quote ("pom")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/crypt.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/login.l" (quote ("login")) (quote ("login")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lore/saver.l" (quote ()) (quote ("saver")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/greet.l" (quote ("greet")) (quote ("greet")) (quote ("login" "lore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/opens.l" (quote ("opens")) (quote ("opens")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tuner.l" (quote ("tuner")) (quote ("tuner")) (quote ("window")))
+
+(cite (quote verbs) (quote lazy) "src/apps/mitty/hud.l" (quote ()) (quote ("hud")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/locks.l" (quote ()) (quote ("locks")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/hosts.l" (quote ()) (quote ("hosts")) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/lanemap.l" (quote ()) (quote ("lanemap")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/hive.l" (quote ()) (quote ("hive")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/bee.l" (quote ("bee")) (quote ("bee")) (quote ("json")))
+
+(cite (quote verbs) (quote lazy) "src/apps/roster.l" (quote ("bake")) (quote ("roster")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/kanren.l" (quote ()) (quote ("kanren" "overlay")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/uu.l" (quote ()) (quote ("uu")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/helm/unit.l" (quote ()) (quote ("helm")) (quote ("tar")))
+
+(cite (quote verbs) (quote lazy) "src/apps/helm/sup.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/helm/moor.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/helm/helm.l" (quote ("helm")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sat/sat.l" (quote ()) (quote ("sat")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sat/dimacs.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sat/flat.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/sat/cli.l" (quote ("sat")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/manifest/manifest.l" (quote ("manifest")) (quote ("manifest")) (quote ("tui")))
+
+(cite (quote verbs) (quote lazy) "src/apps/chucho/mime.l" (quote ()) (quote ("mime")) (quote ("tui")))
+
+(cite (quote verbs) (quote lazy) "src/apps/chucho/box.l" (quote ()) (quote ("mailbox")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/chucho/smtp.l" (quote ()) (quote ("smtp")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/chucho/imap.l" (quote ()) (quote ("imap")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/chucho/chucho.l" (quote ("chucho")) (quote ("chucho")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/pic/grap.l" (quote ()) (quote ("pic")) (quote ("kore")))
+
+(cite (quote verbs) (quote lazy) "src/apps/pic/gpic.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/pic/chem.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/pic/cli.l" (quote ("chem" "grap" "pic")) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/tfm.l" (quote ()) (quote ("tfm")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/caja/box.l" (quote ()) (quote ("caja-box")) (quote ("tfm" "lapiz")))
+
+(cite (quote verbs) (quote lazy) "src/apps/caja/par.l" (quote ()) (quote ("caja-par")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/caja/page.l" (quote ()) (quote ("caja-page")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/caja/doc.l" (quote ()) (quote ("caja-doc")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/caja/cell.l" (quote ()) (quote ("caja-cell")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/core.l" (quote ()) (quote ("lux")) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/layout.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/ewmh.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/manage.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/keys.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/config.l" (quote ()) (quote ()) (quote ()))
+
+(cite (quote verbs) (quote lazy) "src/apps/lux/lux.l" (quote ("lux")) (quote ()) (quote ()))
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/caja/box.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/caja/cell.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/caja/doc.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/caja/page.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/caja/par.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/chucho/box.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/chucho/chucho.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/chucho/imap.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/chucho/mime.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/chucho/smtp.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/helm/helm.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/helm/moor.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/helm/sup.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/helm/unit.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/kanren.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/config.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/core.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/ewmh.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/keys.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/layout.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/lux.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/lux/manage.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/manifest/manifest.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/pic/chem.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/pic/cli.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/pic/gpic.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/pic/grap.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/sat/cli.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/sat/dimacs.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/sat/flat.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/sat/sat.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/tfm.l" 1)
+
+(pin (cite (quote verbs) (quote carried)) "src/apps/uu.l" 1)
+
+(cite (quote verbs) (quote mark) ())
