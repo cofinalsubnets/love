@@ -2,8 +2,8 @@
 // two answer alike to rounding: bodies against brushes and each other, the contacts solved by
 // impulses, what is left sunk taken back, the awake moved and turned, the still a while asleep.
 // (tumble-step B P O F) answers B a step on:
-//  B  tb-nb numbers a body: shape (0 sphere, 1 box) m im ii3 p3 q4 v3 w3 e mu roll size3 idle still
-//     (size a sphere's radius, else a box's half sides)
+//  B  tb-nb numbers a body: shape (0 sphere, 1 box) m im ii3 p3 q4 v3 w3 e mu roll size3 idle still 0 f3 tq3
+//     (size a sphere's radius, else a box's half sides; f a force through its middle, tq a torque)
 //  P  8 numbers a plane, n3 d, its brush's number and the brush's velocity u3, a brush's planes
 //     together; a contact on a brush is taken against how it moves
 //  O  gx gy gz dt
@@ -12,7 +12,7 @@
 #include "love.h"
 #include <stdlib.h>
 
-enum { tb_nb = 28, tb_iters = 30 };
+enum { tb_nb = 34, tb_iters = 30 };
 #define tb_h (1.0 / 240.0)
 #define tb_slop 0.002
 #define tb_fixk 0.4
@@ -22,7 +22,7 @@ enum { tb_nb = 28, tb_iters = 30 };
 #define tb_wakev 0.3
 
 typedef flo_t v3[3];
-struct tbody { flo_t shape, m, im, ii[3], p[3], q[4], v[3], w[3], e, mu, roll, s[3], idle, still, R[3][3]; };
+struct tbody { flo_t shape, m, im, ii[3], p[3], q[4], v[3], w[3], e, mu, roll, s[3], idle, still, f[3], tq[3], R[3][3]; };
 struct tcon { struct tbody *a, *b; v3 n, ra, rb, t1, t2, u; flo_t d, kn, k1, k2, jn, j1, j2, mu, bias; };
 struct tpt { v3 n, x; flo_t d; };
 struct tset { struct tcon *c; uintptr_t n, cap; int bad; };
@@ -438,7 +438,9 @@ static void tb_unsink(struct tset *S, struct tbody const *bs, uintptr_t const *c
 static int tb_sub(struct tbody *bs, uintptr_t n, flo_t const *P, uintptr_t np, struct tface const *Fs, uintptr_t nf, v3 const g, flo_t h, struct tset *S, struct tgrid *G, char *awake, uintptr_t *cn) {
  S->n = 0;
  for (uintptr_t i = 0; i < n; i++) tb_rot(bs + i), awake[i] = bs[i].still != 1;
- for (uintptr_t i = 0; i < n; i++) if (awake[i]) for (int k = 0; k < 3; k++) bs[i].v[k] += h * g[k];
+ for (uintptr_t i = 0; i < n; i++) if (awake[i]) {
+  v3 t; tb_iw(t, bs + i, bs[i].tq);
+  for (int k = 0; k < 3; k++) bs[i].v[k] += h * (g[k] + bs[i].im * bs[i].f[k]), bs[i].w[k] += h * t[k]; }
  for (uintptr_t i = 0; i < n; i++) if (awake[i]) {
   for (uintptr_t a = 0, z; a < np; a = z) {
    for (z = a + 1; z < np && P[8 * z + 4] == P[8 * a + 4]; z++);
@@ -455,7 +457,9 @@ static int tb_sub(struct tbody *bs, uintptr_t n, flo_t const *P, uintptr_t np, s
   if (!awake[i]) continue;
   struct tbody *b = bs + i;
   int const touch = cn[i] > 0;
-  if (touch && b->roll > 0.0) { flo_t const f = tb_fmax2(0.0, 1.0 - b->roll * 9.81 * h / b->s[0]); for (int k = 0; k < 3; k++) b->w[k] *= f; }
+  if (touch && b->roll > 0.0) {
+   flo_t const l = tb_len3(b->w), f = l > 0.0 ? tb_fmax2(0.0, 1.0 - 2.5 * b->roll * 9.81 * h / (b->s[0] * l)) : 0.0;
+   for (int k = 0; k < 3; k++) b->w[k] *= f; }
   for (int k = 0; k < 3; k++) b->p[k] += h * b->v[k];
   flo_t const w0 = 0.0, w1 = b->w[0], w2 = b->w[1], w3 = b->w[2], *q = b->q,
               d[4] = { w0 * q[0] - w1 * q[1] - w2 * q[2] - w3 * q[3], w0 * q[1] + w1 * q[0] + w2 * q[3] - w3 * q[2],
@@ -476,7 +480,8 @@ static void tb_load(struct tbody *b, flo_t const *r) {
  b->shape = r[0], b->m = r[1], b->im = r[2];
  for (int k = 0; k < 3; k++) b->ii[k] = r[3 + k], b->p[k] = r[6 + k], b->v[k] = r[13 + k], b->w[k] = r[16 + k], b->s[k] = r[22 + k];
  for (int k = 0; k < 4; k++) b->q[k] = r[9 + k];
- b->e = r[19], b->mu = r[20], b->roll = r[21], b->idle = r[25], b->still = r[26]; }
+ b->e = r[19], b->mu = r[20], b->roll = r[21], b->idle = r[25], b->still = r[26];
+ for (int k = 0; k < 3; k++) b->f[k] = r[28 + k], b->tq[k] = r[31 + k]; }
 static void tb_keep(flo_t *r, struct tbody const *b) {
  for (int k = 0; k < 3; k++) r[6 + k] = b->p[k], r[13 + k] = b->v[k], r[16 + k] = b->w[k];
  for (int k = 0; k < 4; k++) r[9 + k] = b->q[k];

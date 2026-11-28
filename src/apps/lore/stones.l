@@ -6,18 +6,18 @@
 (module (stones stones-run stones-walk stones-main stones-new stones-tap menu-top stones-size stones-detail stones-step stones-look stones-binds stones-move acts ghost-on? post-batch stones-light
          stones-frame stones-pens stones-steps stones-opts stones-field stones-ground stones-blocks slot-x
          fps eye-h zc floor-r row-w row-h rows rim-r exit-z lat)
-(borrow 'console)
-(borrow '(rove cli))
-(borrow 'view)                          ; the screen, the pens, the hash, the loop
-(borrow 'vec)                           ; triples, and the noise
-(borrow 'flicker)                       ; the ghost's pulse
-(borrow 'walk)                          ; the keys, and the frame's time
-(borrow 'sky)                           ; the sun, its light, the sky's colour
-(borrow 'mesh)                          ; the triangles, lit and drawn
-(borrow 'gesture)                       ; the eye's kneel, its acts, its rise
-(borrow 'mixer)                         ; a foot's sound
-(borrow 'horn)                          ; song-rate
-(borrow 'window)                        ; how big a tap's window is
+(borrow console)
+(borrow rove cli)
+(borrow view)                          ; the screen, the pens, the hash, the loop
+(borrow vec)                           ; triples, and the noise
+(borrow flicker)                       ; the ghost's pulse
+(borrow walk)                          ; the keys, and the frame's time
+(borrow sky)                           ; the sun, its light, the sky's colour
+(borrow mesh)                          ; the triangles, lit and drawn
+(borrow gesture)                       ; the eye's kneel, its acts, its rise
+(borrow mixer)                         ; a foot's sound
+(borrow horn)                          ; song-rate
+(borrow window)                        ; how big a tap's window is
 (:
  fps 20
  lat (37.0 * pi / 180.0)               ; the colorado plateau

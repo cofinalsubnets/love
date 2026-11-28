@@ -13,9 +13,9 @@
 ;   (bough-burnt seed tex ts pl)       that drawn, each cut closed by a face on the plane
 ;   (bough-edges seed pl)              the cut's edge: each piece's segments on the plane
 (module (bough bough-grow bough-solid bough-mesh bough-sheared bough-burnt bough-edges)
-(borrow 'vec)                           ; triples
-(borrow 'mesh)                          ; the mesh it makes
-(borrow 'grove)                         ; the tree of heaven
+(borrow vec)                           ; triples
+(borrow mesh)                          ; the mesh it makes
+(borrow grove)                         ; the tree of heaven
 (:
  ; its habit: the trunk a little crooked to a fork near 7 m, and off the fork two limbs up,
  ; their heads, and long branches sweeping out, twigs and leaves at the ends
@@ -33,7 +33,7 @@
    ot (branch! fk (unit (c+ (c+ [0.0 1.6 0.0] (c* -0.9 cdir)) (c* (rr -0.6 -0.2) lh))) (rr 2.6 3.2) 5 0.15 0.08 0.3 0.0)
    _ (head! ot 3 (int (rr 9.0 12.99)))
    ; ..and long ones sweeping out off both, twigs off them, leaves at every end
-   (sweep b) (: o (lerp (b 2) (b 3) (rr 0.0 1.0)) d (unit (c+ (turn (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] (rr 0.0 tau)) [0.0 0.5 0.0]))
+   (sweep b) (: o (lerp (b 2) (b 3) (rr 0.0 1.0)) d (unit (c+ (swivel (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] (rr 0.0 tau)) [0.0 0.5 0.0]))
      sw (branch! o d (rr 2.6 3.8) 7 0.06 0.022 0.35 0.07)
      (each [2 3 3 4 4 5 5 6 6] (i \ (: d2 (unit (c+ (spread (dir (sw (i - 1)) (sw i)) (rr 0.5 1.1)) [0.0 -0.4 0.0]))
                                    tw (branch! (sw i) d2 (rr 0.4 1.0) 2 0.018 0.01 0.4 0.15)

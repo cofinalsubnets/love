@@ -31,7 +31,13 @@
 //         and the eye's right and up, its near and far, a lead and a soft (view depth): a batch
 //         all glow then turned to face the eye, each vertex u along its right and v along its
 //         up, and a glow seen as much as what is behind it lies past it less the lead, over
-//         soft, none at all lead in front of it
+//         soft, none at all lead in front of it; and how far round a place the sun's view is
+//         asked, in its texels, 0 the place alone; and a spread, 0 none, the texels that reach
+//         widens by for each of the sun's depths between a place and what shades it, from soft
+//         up to 8; and a spot, 1 or 0, then 8 numbers taking the place in the sun's view to x
+//         and z off its middle over its reach, the sun's shadows fading inside 1.25 to none
+//         inside 0.75; and up to 4 balls, a count then each its middle in the sun's view and its
+//         reach across and deep there, shading behind it
 //         or a list (opts sun depth): the verts then 11 a vertex, the r g b of the light
 //         from everywhere but the sun and then the sun's, which a pixel takes as much of as
 //         sun, 16 numbers, and depth, a depth answer through sun, say it sees past
@@ -49,7 +55,9 @@ struct rz {
  intptr_t W, H, flags, stride, add, glass;
  flo_t rq;             // a round glow's one over its radius squared, 0 none
  flo_t const *m;
- flo_t lm[16], bias;     // the sun's view, when there is one, and its depth answer
+ flo_t lm[16], bias, soft;   // the sun's view, when there is one, and its depth answer; soft its taps' reach, in texels
+ flo_t spread, sp[9], bl[4][5];   // how the soft widens behind what shades; a spot the sun is outshone in; balls
+ intptr_t nb;
  flo_t const *sm;
  intptr_t SW, SH;
  flo_t fog[5], tone,
@@ -101,17 +109,62 @@ static intptr_t rz_ch(flo_t c, int d) {
  k = k < 0 ? 0 : k > 255 ? 255 : k;
  return d ? (k & 0xf8) | (k >> 5) : k; }
 
-// how much sun a place gets: four sun depths about it, eased between; off the edge, all
+// how much sun a place gets: a sun depth against z; off the edge, all
 static flo_t rz_lit(struct rz const *r, intptr_t i, intptr_t j, flo_t z) {
  return i < 0 || j < 0 || i >= r->SW || j >= r->SH || z <= r->sm[j * r->SW + i] ? 1 : 0; }
+// ..four depths about sx sy eased between
+static flo_t rz_tap(struct rz const *r, flo_t sx, flo_t sy, flo_t z) {
+ flo_t const fi = love_floor(sx), fj = love_floor(sy), fx = sx - fi, fy = sy - fj;
+ intptr_t const i = (intptr_t) fi, j = (intptr_t) fj;
+ flo_t const a = rz_lit(r, i, j, z), t0 = a + (rz_lit(r, i + 1, j, z) - a) * fx,
+             b = rz_lit(r, i, j + 1, z), t1 = b + (rz_lit(r, i + 1, j + 1, z) - b) * fx;
+ return t0 + (t1 - t0) * fy; }
+// ..one tap, or with a soft reach eight more round it, two rings; or, spread, a reach as wide
+// as what shades the place lies behind it, soft at the least. the sun's view holds the faces
+// turned from it, so a place lit is never in it and needs no plane to keep from shading itself
+enum { rz_pr = 8 };   // the widest reach a spread has, in texels
+static flo_t const rz_seek[26] = {   // where what shades is sought: the place, four a third out, eight all the way
+ 0, 0, 0.2357, 0.2357, -0.2357, 0.2357, 0.2357, -0.2357, -0.2357, -0.2357,
+ 1, 0, -1, 0, 0, 1, 0, -1, 0.7071, 0.7071, -0.7071, 0.7071, 0.7071, -0.7071, -0.7071, -0.7071 };
+// ..the two rings, k texels round: the outer first, all lit or all dark, the place is too
+static flo_t rz_rings(struct rz const *r, flo_t sx, flo_t sy, flo_t z, flo_t k) {
+ flo_t const h = k * (flo_t) 0.5, d = k * (flo_t) 0.7071067811865476,
+             c = rz_tap(r, sx + d, sy + d, z) + rz_tap(r, sx - d, sy + d, z) + rz_tap(r, sx + d, sy - d, z) + rz_tap(r, sx - d, sy - d, z);
+ if (c == 4 || c == 0) return c / 4;
+ return (c + rz_tap(r, sx, sy, z) + rz_tap(r, sx + h, sy, z) + rz_tap(r, sx - h, sy, z) + rz_tap(r, sx, sy + h, z) + rz_tap(r, sx, sy - h, z)) / 9; }
+// ..how far behind what shades it a place lies, sought round it: none, lit; everywhere, dark
+static flo_t rz_spread(struct rz const *r, flo_t sx, flo_t sy, flo_t z, flo_t k) {
+ flo_t far = 0; int n = 0, m = 0;
+ for (int i = 0; i < 13; i++) {
+  intptr_t const a = (intptr_t) love_floor(sx + rz_seek[2 * i] * rz_pr + (flo_t) 0.5), b = (intptr_t) love_floor(sy + rz_seek[2 * i + 1] * rz_pr + (flo_t) 0.5);
+  if (a < 0 || b < 0 || a >= r->SW || b >= r->SH) continue;
+  flo_t const d = r->sm[b * r->SW + a];
+  m++;
+  if (d < z) far += z - d, n++; }
+ if (!n) return 1;
+ if (n == m) return 0;
+ flo_t const w = r->spread * far / n;
+ return rz_rings(r, sx, sy, z, w < k ? k : w > rz_pr ? rz_pr : w); }
 love_noinline static flo_t rz_vis(struct rz const *r, flo_t lx, flo_t ly, flo_t lz) {
  flo_t const sx = (lx * (flo_t) 0.5 + (flo_t) 0.5) * (flo_t) r->SW - (flo_t) 0.5,
-             sy = ((flo_t) 0.5 - ly * (flo_t) 0.5) * (flo_t) r->SH - (flo_t) 0.5,
-             fi = love_floor(sx), fj = love_floor(sy), fx = sx - fi, fy = sy - fj, z = lz - r->bias;
- intptr_t const i = (intptr_t) fi, j = (intptr_t) fj;
- flo_t const t0 = rz_lit(r, i, j, z) + (rz_lit(r, i + 1, j, z) - rz_lit(r, i, j, z)) * fx,
-             t1 = rz_lit(r, i, j + 1, z) + (rz_lit(r, i + 1, j + 1, z) - rz_lit(r, i, j + 1, z)) * fx;
- return t0 + (t1 - t0) * fy; }
+             sy = ((flo_t) 0.5 - ly * (flo_t) 0.5) * (flo_t) r->SH - (flo_t) 0.5, k = r->soft, z = lz - r->bias;
+ return r->spread > 0 ? rz_spread(r, sx, sy, z, k) : k > 0 ? rz_rings(r, sx, sy, z, k) : rz_tap(r, sx, sy, z); }
+
+// ..and then the balls' shade, each a round shadow behind it; and the spot's light, where the
+// sun counts for less and its shadows fade: sp a flag, then x and z off the spot's middle over
+// its reach, each four along the sun's view, and bl a ball's middle and its reach across and deep
+static flo_t rz_moon(struct rz const *r, flo_t lx, flo_t ly, flo_t lz, flo_t v) {
+ for (intptr_t i = 0; i < r->nb && v > 0; i++) {
+  flo_t const *b = r->bl[i], dx = (lx - b[0]) / b[3], dy = (ly - b[1]) / b[3], d = love_sqrt(dx * dx + dy * dy),
+              t = (lz - b[2]) / b[4], w = (flo_t) 0.08 + (flo_t) 0.02 * t;
+  if (d >= 1 + w || (d * d < 1 && t * t <= 1 - d * d + (flo_t) 0.02) || t <= 0) continue;   // ..beside it, before it, or on it
+  flo_t const u = (d - (1 - w)) / (2 * w);
+  v *= u <= 0 ? 0 : u * u * (3 - 2 * u); }
+ if (r->sp[0] > 0) {
+  flo_t const x = r->sp[1] * lx + r->sp[2] * ly + r->sp[3] * lz + r->sp[4], z = r->sp[5] * lx + r->sp[6] * ly + r->sp[7] * lz + r->sp[8],
+              u = 2 * ((flo_t) 1.25 - love_sqrt(x * x + z * z)), k = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+  v += (1 - v) * k; }
+ return v; }
 
 // the first row from y on that is this worker's
 static love_inline intptr_t rz_own(struct rz const *r, intptr_t y) {
@@ -253,7 +306,7 @@ love_noinline static void rz_row(struct rz *r, struct rz_plane const *t, struct 
   if (a[0] >= -1 && a[0] <= 1   // inside all three edges: the run is exact
       && z < dz[x] && !(under && o[x] >= 0) && (!cls || (cls == 1 ? gz && z > gz[x] : !gz || z < gz[x]))) {
   flo_t const w = 1 / a[1], s = persp ? w : 1,
-              sun = shade ? rz_vis(r, a[10] * s, a[11] * s, a[12] * s) : edge ? rz_unit((flo_t) 0.5 + a[2] * s) : 1;
+              sun = shade ? rz_moon(r, a[10] * s, a[11] * s, a[12] * s, rz_vis(r, a[10] * s, a[11] * s, a[12] * s)) : edge ? rz_unit((flo_t) 0.5 + a[2] * s) : 1;
   flo_t c[3] = { (a[4] + a[7] * sun) * s * 255, (a[5] + a[8] * sun) * s * 255, (a[6] + a[9] * sun) * s * 255 };
   int hole = 0;
   flo_t tint[3] = { 1, 1, 1 };
@@ -272,6 +325,7 @@ love_noinline static void rz_row(struct rz *r, struct rz_plane const *t, struct 
     f = f < 0 ? 0 : f > 1 ? 1 : f;
     for (int k = 0; k < 3; k++)
      if (glass) c[k] -= c[k] * f, tint[k] += (1 - tint[k]) * f;
+     else if (add) c[k] -= c[k] * f;   // a glow fades to nothing, the fog behind it already there
      else c[k] += (fog[k] - c[k]) * f; }
    if (tone > 0) for (int k = 0; k < 3; k++) {
     flo_t const x = tone * c[k] * (flo_t) 0.12549019607843137;
@@ -678,6 +732,11 @@ love_noinline static struct g *host_raster(struct g *g) {
  if (galaxyp(sv) && tray_nelem(tray(sv)) >= 16 && galaxyp(sd) && tray(sd)->rank == 2 && tray(sd)->type == love_R) {
   for (uintptr_t i = 0; i < 16; i++) r.lm[i] = tray_get_flo(tray(sv), i);
   r.sm = tray_data(tray(sd)), r.SH = (intptr_t) tray(sd)->shape[0], r.SW = (intptr_t) tray(sd)->shape[1]; }
+ r.soft = rz_opt(o, 18, 0);
+ r.spread = rz_opt(o, 19, 0);
+ for (uintptr_t i = 0; i < 9; i++) r.sp[i] = rz_opt(o, 20 + i, 0);
+ r.nb = (intptr_t) rz_opt(o, 29, 0), r.nb = r.nb < 0 ? 0 : r.nb > 4 ? 4 : r.nb;
+ for (intptr_t i = 0; i < r.nb; i++) for (uintptr_t j = 0; j < 5; j++) r.bl[i][j] = rz_opt(o, 30 + 5 * (uintptr_t) i + j, 1);
  flo_t m[16];
  for (uintptr_t i = 0; i < 16; i++) m[i] = tray_get_flo(tray(a[3]), i);
  r.m = m;

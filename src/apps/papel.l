@@ -18,8 +18,8 @@
    ; else by name off the registry
    (want nm f) (cite nm ? 1
                   (open (root + f) "r" @ q
-                     (hot? q ? (close q, borrow (root + f), 1)
-                        (borrow nm, 1))))
+                     (hot? q ? (close q, borrow-of (root + f), 1)
+                        (borrow-of nm, 1))))
    _ (want 'lapiz "lapiz.l")
    _ (want 'cook "cook.l")
    _ (want 'hueweb "vi/hueweb.l"))

@@ -33,9 +33,10 @@
 //   under CW CH OFF   for the next frame alone, a smaller frame laid first: CW x CH colours
 //                     (32-bit 0x00rrggbb) from OFF, then as many depths (floats, ndc z, 2 none),
 //                     rows top first, each pixel the one over it where it drew
-//   sun SW SH OFF BIAS L0 .. L15
+//   sun SW SH OFF BIAS L0 .. L15 [SOFT]
 //                     the sun's view, kept: its depths, SW x SH floats from OFF rows top first,
-//                     2 none, and its matrix, row-major, the depths asked less BIAS
+//                     2 none, and its matrix, row-major, the depths asked less BIAS; SOFT how
+//                     many texels round a place they are asked, 0 the place alone
 //   cloud N OFF       the sky's cloud map, kept: N by N floats from OFF, rows first
 //   air W H OFF       the sky's air table, kept: W by H colours of three floats, rows first
 //   skyp N OFF        N floats from OFF: the next frames' sky asked a pixel at a time, as sky.l's
@@ -52,6 +53,8 @@
 //                     glows as facets has them: a buf all glow turned to face
 //                     the eye, each vertex u along R and v along U; a glow seen as much as what is
 //                     behind it lies past it less LEAD, over SOFT, ZN ZF the view's near and far
+//   shade 31 OFF      floats from OFF: the next frames' spread, spot and balls under the sun, as
+//                     facets has them from its opts' 19th on
 //   frame W H OFF N AT
 //                     N floats from AT: CLEAR FR FG FB NEAR FAR TONE FLAGS M0 .. M15 ID ..;
 //                     the bufs drawn through clip = M * [x y z 1] (row-major), linear fog to
@@ -215,7 +218,8 @@ struct helper {
  GLuint mk; int sky, spend; float stone, soff[3]; GLint u_fg;   // the sky drawn under the bare, over a copy of the frame's marks
  GLuint lf, lz; GLint u_cls;   // seen: the lenses' nearest depths
  GLuint zf, zt; GLint u_bb, u_br, u_bu, u_gz, u_rq; float eye[10]; int epend;   // the glows' eye, and the depths they fade by
- GLuint sm; GLint u_lm, u_sun, u_bias, u_ss; float lm[16], bias; int sw, sh;   // the sun's view
+ GLuint sm; GLint u_lm, u_sun, u_bias, u_ss, u_soft; float lm[16], bias, soft; int sw, sh;   // the sun's view
+ GLint u_shd; float shd[31];   // the spread, the spot and the balls, as shade laid them
  GLint u_m, u_tx, u_ts, u_has, u_fog, u_fz, u_tone, u_mode, u_vp, u_off, u_uvo, u_li, u_ks;
  GLuint uprog, uc, ud, bc; int uw, uh, upend, bpend;   // the smaller frame laid first, the ground
  GLint uu_cs, uu_fs, uu_base;
@@ -299,7 +303,7 @@ static char const fsrc[] =
  "precision highp float; precision highp int; in vec2 uv; in vec3 col; in vec3 scol; in vec3 lp; in float w;\n"
  "uniform sampler2D tx; uniform vec2 ts; uniform int has; uniform vec3 fog; uniform vec2 fz; uniform float tone; uniform int mode;\n"
  "uniform highp sampler2D fbt; uniform highp sampler2D gbt; uniform int fg;\n"
- "uniform highp sampler2D lz; uniform int cls; uniform highp sampler2D sm; uniform int sun; uniform float bias; uniform ivec2 ss;\n"
+ "uniform highp sampler2D lz; uniform int cls; uniform highp sampler2D sm; uniform int sun; uniform float bias; uniform ivec2 ss; uniform float soft; uniform float shd[31];\n"
  "uniform highp sampler2D dz; uniform vec4 gz; uniform float rq; uniform highp sampler2D ov5; uniform int sp;\n"
  "uniform highp sampler2D cm; uniform highp sampler2D am; uniform float kp[51]; uniform int skm;\n"
  // ..the sky down ray d, sky.l's sky-colour-at step for step: the cloud map bilinear and
@@ -340,10 +344,31 @@ static char const fsrc[] =
  "  float g = clamp(0.5 + (th - ed) / sqrt(0.0016 + 2.0 * sd * sd), 0.0, 1.0);\n"
  "  return smogby(mix(sky0, cd, clouded(g + 0.85 * hk * (hz - g))), sg); }\n"
  "float lit(int i, int j, float z) { return i < 0 || j < 0 || i >= ss.x || j >= ss.y || z <= texelFetch(sm, ivec2(i, j), 0).r ? 1.0 : 0.0; }\n"
- "float vis() { float sx = (lp.x * 0.5 + 0.5) * float(ss.x) - 0.5, sy = (0.5 - lp.y * 0.5) * float(ss.y) - 0.5, fi = floor(sx), fj = floor(sy),\n"
- "  fx = sx - fi, fy = sy - fj, z = lp.z - bias; int i = int(fi), j = int(fj);\n"
- "  float t0 = lit(i, j, z) + (lit(i + 1, j, z) - lit(i, j, z)) * fx, t1 = lit(i, j + 1, z) + (lit(i + 1, j + 1, z) - lit(i, j + 1, z)) * fx;\n"
- "  return t0 + (t1 - t0) * fy; }\n"
+ // ..four depths eased between; then as facets asks them, soft two rings round, the outer first,
+ // settled there if it agrees, or as wide as what shades the place lies behind it
+ "float tap(vec2 s, float z) { vec2 f = floor(s), r = s - f; int i = int(f.x), j = int(f.y);\n"
+ "  return mix(mix(lit(i, j, z), lit(i + 1, j, z), r.x), mix(lit(i, j + 1, z), lit(i + 1, j + 1, z), r.x), r.y); }\n"
+ "const vec2 seek[13] = vec2[13](vec2(0.0), vec2(0.2357, 0.2357), vec2(-0.2357, 0.2357), vec2(0.2357, -0.2357), vec2(-0.2357, -0.2357), vec2(1.0, 0.0), vec2(-1.0, 0.0),\n"
+ "  vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071), vec2(-0.7071, -0.7071));\n"
+ "float rings(vec2 s, float z, float k) { float h = 0.5 * k, d = 0.70710678 * k;\n"
+ "  float c = tap(s + vec2(d, d), z) + tap(s + vec2(-d, d), z) + tap(s + vec2(d, -d), z) + tap(s + vec2(-d, -d), z);\n"
+ "  if (c == 4.0 || c == 0.0) return 0.25 * c;\n"
+ "  return (c + tap(s, z) + tap(s + vec2(h, 0.0), z) + tap(s - vec2(h, 0.0), z) + tap(s + vec2(0.0, h), z) + tap(s - vec2(0.0, h), z)) / 9.0; }\n"
+ "float vis() { vec2 s = vec2((lp.x * 0.5 + 0.5) * float(ss.x) - 0.5, (0.5 - lp.y * 0.5) * float(ss.y) - 0.5); float z = lp.z - bias;\n"
+ "  if (shd[0] > 0.0) { float far = 0.0; int n = 0, m = 0;\n"
+ "   for (int i = 0; i < 13; i++) { ivec2 q = ivec2(floor(s + seek[i] * 8.0 + 0.5));\n"
+ "    if (q.x < 0 || q.y < 0 || q.x >= ss.x || q.y >= ss.y) continue; m++; float d = texelFetch(sm, q, 0).r; if (d < z) { far += z - d; n++; } }\n"
+ "   if (n == 0) return 1.0; if (n == m) return 0.0;\n"
+ "   return rings(s, z, clamp(shd[0] * far / float(n), soft, 8.0)); }\n"
+ "  return soft > 0.0 ? rings(s, z, soft) : tap(s, z); }\n"
+ // ..and the balls' shade and the spot's light, as facets's
+ "float moon(float v) { for (int i = 0; i < 4; i++) { if (float(i) >= shd[10]) break; int o = 11 + 5 * i;\n"
+ "  float d = length((lp.xy - vec2(shd[o], shd[o + 1])) / shd[o + 3]), t = (lp.z - shd[o + 2]) / shd[o + 4], w = 0.08 + 0.02 * t;\n"
+ "  if (d >= 1.0 + w || (d < 1.0 && t * t <= 1.0 - d * d + 0.02) || t <= 0.0) continue;\n"
+ "  v *= smoothstep(0.0, 1.0, (d - (1.0 - w)) / (2.0 * w)); }\n"
+ " if (shd[1] > 0.0) { vec4 l = vec4(lp, 1.0); float x = dot(vec4(shd[2], shd[3], shd[4], shd[5]), l), z = dot(vec4(shd[6], shd[7], shd[8], shd[9]), l);\n"
+ "  v += (1.0 - v) * smoothstep(0.0, 1.0, 2.0 * (1.25 - length(vec2(x, z)))); }\n"
+ " return v; }\n"
  "#if defined(FETCH_EXT)\n"
  "inout vec4 o; vec4 o1;\n"
  "#define LAST o\n"
@@ -358,11 +383,11 @@ static char const fsrc[] =
  "void main(){ vec3 C = col, S = scol; float E = uv.x;\n"
  " if (mode == 5 && skm != 0) { float U = (gl_FragCoord.x - 0.5 * kp[48]) / kp[46], V = (0.5 * kp[49] - gl_FragCoord.y) / kp[46];\n"
  "  C = skyc(normalize(vec3(kp[43], kp[44], kp[45]) + U * vec3(kp[37], kp[38], kp[39]) + V * vec3(kp[40], kp[41], kp[42]))), S = vec3(0.0); }\n"
- " vec3 c = (C + S * (sun != 0 ? vis() : mode == 5 ? clamp(0.5 + E, 0.0, 1.0) : 1.0)) * 255.0, t = vec3(1.0); bool gl = mode >= 2;\n"
+ " vec3 c = (C + S * (sun != 0 ? moon(vis()) : mode == 5 ? clamp(0.5 + E, 0.0, 1.0) : 1.0)) * 255.0, t = vec3(1.0); bool gl = mode >= 2;\n"
  " if (cls != 0) { float d = texelFetch(lz, ivec2(gl_FragCoord.xy), 0).r, z = gl_FragCoord.z;\n"
  "  if (cls == 1 ? !(d < 1.0 && z > d) : !(d >= 1.0 || z < d)) discard; }\n"
  " if (has != 0) { vec4 k = texture(tx, uv / ts); if (k.a < 0.5) discard; if (gl) t = k.rgb; else c *= k.rgb; }\n"
- " if (fz.y > 0.0) { float f = clamp((w - fz.x) * fz.y, 0.0, 1.0); if (gl) c -= c * f, t += (1.0 - t) * f; else c += (fog - c) * f; }\n"
+ " if (fz.y > 0.0) { float f = clamp((w - fz.x) * fz.y, 0.0, 1.0); if (gl) c -= c * f, t += (1.0 - t) * f; else if (mode == 1) c -= c * f; else c += (fog - c) * f; }\n"
  " if (tone > 0.0) c = 255.0 * (1.0 - exp(-tone * c / 255.0));\n"
  " if (mode == 1 && rq > 0.0) { float q = max(1.0 - dot(uv, uv) * rq, 0.0); c *= q * q * q * q; }\n"
  " if (mode == 1 && gz.w > 0.0) { float d = texelFetch(dz, ivec2(gl_FragCoord.xy), 0).r * 2.0 - 1.0;\n"
@@ -532,7 +557,8 @@ static int setup(struct helper *H, int x) {
  glUniform1i(glGetUniformLocation(H->prog, "sm"), 3);
  glUniform1i(glGetUniformLocation(H->prog, "fbt"), 4); glUniform1i(glGetUniformLocation(H->prog, "gbt"), 5);
  H->u_fg = glGetUniformLocation(H->prog, "fg");
- H->u_lm = glGetUniformLocation(H->prog, "lm"); H->u_sun = glGetUniformLocation(H->prog, "sun");
+ H->u_lm = glGetUniformLocation(H->prog, "lm"); H->u_sun = glGetUniformLocation(H->prog, "sun"); H->u_soft = glGetUniformLocation(H->prog, "soft");
+ H->u_shd = glGetUniformLocation(H->prog, "shd");
  H->u_bias = glGetUniformLocation(H->prog, "bias"); H->u_ss = glGetUniformLocation(H->prog, "ss");
  H->u_bb = glGetUniformLocation(H->prog, "bb"); H->u_br = glGetUniformLocation(H->prog, "br");
  H->u_bu = glGetUniformLocation(H->prog, "bu"); H->u_gz = glGetUniformLocation(H->prog, "gz"); H->u_rq = glGetUniformLocation(H->prog, "rq");
@@ -858,8 +884,9 @@ static void cmd_base(struct helper *H, int w, int h, size_t off) {
 static int words(char *s, double *v, int max);
 
 static void cmd_sun(struct helper *H, char *args) {
- double v[20];
- if (words(args, v, 20) != 20 || v[0] < 1 || v[1] < 1) { dprintf(H->out, "err sun args\n"); return; }
+ double v[21];
+ int const n = words(args, v, 21);
+ if ((n != 20 && n != 21) || v[0] < 1 || v[1] < 1) { dprintf(H->out, "err sun args\n"); return; }
  int const w = (int) v[0], h = (int) v[1];
  unsigned char const *p = bytes(H, (size_t) v[2], 4 * (size_t) w * h);
  if (!p) { dprintf(H->out, "err sun bytes\n"); return; }
@@ -867,7 +894,7 @@ static void cmd_sun(struct helper *H, char *args) {
   glGenTextures(1, &H->sm); glBindTexture(GL_TEXTURE_2D, H->sm);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); }
  glBindTexture(GL_TEXTURE_2D, H->sm); glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, w, h, 0, GL_RED, GL_FLOAT, p);
- H->sw = w, H->sh = h, H->bias = (float) v[3];
+ H->sw = w, H->sh = h, H->bias = (float) v[3], H->soft = n > 20 ? (float) v[20] : 0;
  for (int i = 0; i < 16; i++) H->lm[i] = (float) v[4 + i];
  dprintf(H->out, "ok\n"); }
 
@@ -912,6 +939,12 @@ static void cmd_glow(struct helper *H, int n, size_t off) {
  if (!p) { dprintf(H->out, "err glow args\n"); return; }
  memcpy(H->eye, p, 40);
  H->epend = p[7] > p[6] && p[9] > 0;
+ dprintf(H->out, "ok\n"); }
+
+static void cmd_shade(struct helper *H, int n, size_t off) {
+ float const *p = n == 31 ? (float const*) bytes(H, off, 124) : NULL;
+ if (!p) { dprintf(H->out, "err shade args\n"); return; }
+ memcpy(H->shd, p, 124);
  dprintf(H->out, "ok\n"); }
 
 static void cmd_drop(struct helper *H, int id) {
@@ -1135,7 +1168,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
  int const sun = ((int) v[10] & 256) && H->sm;
  glUniform1i(H->u_sun, sun);
  if (sun) {
-  glUniformMatrix4fv(H->u_lm, 1, 1, H->lm); glUniform1f(H->u_bias, H->bias); glUniform2i(H->u_ss, H->sw, H->sh);
+  glUniformMatrix4fv(H->u_lm, 1, 1, H->lm); glUniform1f(H->u_bias, H->bias); glUniform2i(H->u_ss, H->sw, H->sh); glUniform1f(H->u_soft, H->soft); glUniform1fv(H->u_shd, 31, H->shd);
   glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, H->sm); glActiveTexture(GL_TEXTURE0); }
  lap(H, T_SETUP);
  // ..seen: the lenses' nearest depths, each alone, before all; else none, as far as can be
@@ -1326,6 +1359,7 @@ static int serve(struct helper *H, char const *file, int x) {
    cmd_sky(H, id, tone, e); }
   else if (!strncmp(l, "spots ", 6) && sscanf(l + 6, "%d %d %d %ld", &a, &b, &c, &off) == 4) cmd_spots(H, a, b, c, (size_t) off);
   else if (!strncmp(l, "glow ", 5) && sscanf(l + 5, "%d %ld", &a, &off) == 2) cmd_glow(H, a, (size_t) off);
+  else if (!strncmp(l, "shade ", 6) && sscanf(l + 6, "%d %ld", &a, &off) == 2) cmd_shade(H, a, (size_t) off);
   else if (!strncmp(l, "drop ", 5) && sscanf(l + 5, "%d", &id) == 1) cmd_drop(H, id);
   else if (!strncmp(l, "under ", 6) && sscanf(l + 6, "%d %d %ld", &a, &b, &off) == 3) cmd_under(H, a, b, (size_t) off);
   else if (!strncmp(l, "base ", 5) && sscanf(l + 5, "%d %d %ld", &a, &b, &off) == 3) cmd_base(H, a, b, (size_t) off);
