@@ -1263,7 +1263,7 @@ test_kernel_rpi3:
 else
 test_kernel_rpi3: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 kb=pi $(ko)/love-a64pi.img
-	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3b: the mini uart, headless, TCG, ceiling 1800s)"
+	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 1800s)"
 	@$m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
 endif
 
