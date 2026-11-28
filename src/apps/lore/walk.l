@@ -9,7 +9,7 @@
 ;   (walk-rail st a facing move)  on a rail: turns within facing of ahead, 'forward by
 ;                            (move st d), never back; 'stroll toggles 'walk; none once 'done
 (module (walk walk-key walk-look walk-slide walk-dt walk-rail walk-binds walk-listed)
-(borrow 'view)                          ; wrap, clamp
+(borrow view)                          ; wrap, clamp
 (:
  (walk-key st a g put) (: th (st 'th)
    (step d) (put st (st 'px + d * sin th) (st 'pz + d * cos th))

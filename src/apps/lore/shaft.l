@@ -16,11 +16,11 @@
          climb-h coyote ladders ladder-w hatches hatch-w door-s door-w door-h light-h light-period light-on
          light-drift gap-l
          flash-v0 flash-span done-ms turn-step song-chunk)
-(borrow '(rove horn cli))
-(borrow 'view)                          ; the screen, its rays, the pens
-(borrow 'flicker)                       ; the lights' blink
-(borrow 'play)                          ; the voices, the mix
-(borrow 'posix)    ; close, for the horn
+(borrow rove horn cli)
+(borrow view)                          ; the screen, its rays, the pens
+(borrow flicker)                       ; the lights' blink
+(borrow play)                          ; the voices, the mix
+(borrow posix)    ; close, for the horn
 (:
  fps 30
  ; --- the shaft: x and z across, y up, the floor's middle the origin. s runs round the walls

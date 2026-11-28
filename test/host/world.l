@@ -488,25 +488,41 @@
  (test (ksd ks1 = ksd (world-scene (ksl ksb) "" ())) (ksd ks2 = ksd (world-scene (ksl ksc) "" ()))
        (ksd ks3 = ksd (world-scene (ksl ksd0) "" ())) (ksd ks4 = ksd (world-scene (ksl kse) "" ())) (ksd ks5 = ksd ks0)
        (ksd ks1 != ksd ks0) (0 < #(keys (ks2 'memo 'v)))))
-; a grav shaft: walked into, it carries up to its head, eased in, and out north is street level;
-; its twin carries down; motes stream through each the way it goes
-(: gl (lv "(room [0 0 0] [8 3 4]) (start [2 0 2] 0 0)
-          (grav [1 0 4.3] [3 6 6.3] 'up) (air (box [1.2 0 3.9] [2.8 2.5 4.4]))
-          (grav [5 0 4.3] [7 6 6.3] 'down) (air (box [5.2 0 3.9] [6.8 2.5 4.4]))
-          (room [0 6 6.6] [8 9 9]) (air (box [1.2 6 6.2] [2.8 8.5 6.7])) (air (box [5.2 6 6.2] [6.8 8.5 6.7]))")
+; a level's own: a played box moved as a room is and swung only by quarters, a bare light
+; where it is put and facing as swung, a word's shape kept; a feat's carry holds the body off
+; its floor and from a jump, up its box to the head, and out north is street level; a foot
+; makes no sound while a feat holds it aloft, and does on the floor; and the editor's quarter
+; turn lays into a word's own numbers by its shape, and round one without
+(: ctx """(borrow (world eye-h placed in-plan))
+          (: up {'key 'up 'carry (\ st dt (: x (st 'px) z (st 'pz) fl (st 'py - eye-h)
+             in (filter (q \ in-plan (q 'data) x z) (placed st 'up))
+             (two? in ? (: b (<in 'data) n (min (b 'hi 1) (fl + 2.0 * dt)) (pins st 'py (n + eye-h) 'held 1 'aloft (n > b 'lo 1 + 0.05 ? 1 0))) st)))})"""
+   (cv s) (world-read (ctx + "(level \"t\" " + s + ")"))
+   cl (cv "(room [0 0 0] [8 3 4]) (start [2 0 2] 0 0)
+           (move [0 0 0.3] [(play up [1 0 4] {'lo [3 6 6] 'hi [1 0 4]})]) (room [1 0 4.3] [3 9 6.3]) (air (box [1.2 0 3.9] [2.8 2.5 4.4]))
+           (room [0 6 6.6] [8 9 9]) (air (box [1.2 6 6.2] [2.8 8.5 6.7]))
+           (light-from [4 2 2] [0 -1 0] [1 1 1] 3 0.4) (turn 90 [4 2] [(light-from [5 2 2] [1 0 0] [1 1 1] 3 0.4)]) (shape 'bump \"pp\" 'square)")
    (feet st) (st 'py - eye-h) (moves st n) (each ^n (_ \ world-move st), st)
-   g0 (world-new 40 24 gl "") fu (feet (moves (steps g0 107 32) 40)) ft (feet (moves g0 160))
-   fo (feet (steps g0 107 25)) oz (g0 'pz)
-   dn (moves (pins (world-new 40 24 gl "") 'px 6.0 'pz 5.3 'py (6.0 + eye-h)) 200)
-   ms (g0 'sc 'motes) m0 (motes-at (ms 0) 0.0) m1 (motes-at (ms 0) 0.2) m2 (motes-at (ms 1) 0.2)
-   (ys m) (peep (m 0) (iota grav-n * 8 + 1) 0.0)
- (test (#(gl 'gravs) = 2) (gl 'gravs 0 'dir = 'up) (has? (lv "(room [0 0 0] [1 1 1]) (grav [0 0 0] [1 1 1] 'sideways)") "(grav [x y z] [x y z] DIR)")
-       (0.5 < fu < 6.0) (mag (ft - 6.0) < 1e-6) (fo = ft) (oz > 6.6)
-       (mag (feet dn) < 1e-6) (#ms = 2)
-       (#(m0 0) = 8 * 4 * grav-n) (#(m0 1) = 4 * 2 * grav-n) (all (t \ peep (m0 1) (4 * t + 3) 0 = 4194364) ^(2 * grav-n))
-       ; ..each a square round its middle, as wide as the round glow it is
-       (: (g k) (peep (m0 0) (iota (4 * grav-n) * 8 + k) 0.0) (all (k \ amax (g k) = 0.06 && amin (g k) = -0.06 && net (g k > 0.0) = 2 * grav-n) [3 4]))
-       (net (ys m1 > ys m0) > grav-n // 2) (net (ys m2 < ys (motes-at (ms 1) 0.0)) > grav-n // 2)))
+   g0 (world-new 40 24 cl "") fu (feet (moves (steps g0 107 32) 40)) hp (world-poised g0) ft (feet (moves g0 160))
+   fo (feet (steps g0 107 25)) oz (g0 'pz) lf (cl 'lights-from)
+   gs (cv "(room [0 0 0] [8 3 8]) (start [2 0 2] 0 0) (play up [1 0 3] {'lo [1 0 3] 'hi [3 3 5]})")
+   (stepping x y) (: st (pins (world-new 8 8 gs "") 'px x 'pz 3.5 'py (y + eye-h) 'sw 3.1)
+     _ (each ^4 (_ \ (world-step st 'forward, pin st 'dt (1.0 / 30.0), world-move st)))
+     (any (q \ snip (q 0) 0 5 = "step ") (peep st 'sfx ())))
+   (spun d) (: tv ((cite 'vi) 'vi-open "")
+     _ ((cite 'vi) 'vload tv [("(: (bump lo hi) [(solid (box lo hi))" + d + "])") "(level \"t\"" "  (room [0 0 0] [8 3 6])" "  (bump [3 0 3] [5 1 4])" "  (start [4 0 0.5] 0 0))"] "t.l")
+     te (edit-new {'w 320 'h 160 'paper (cask (320 * 160 * 4))} tv "")
+     _ (edit-events te [['down 29] ['down 17] ['text "w"] ['up 17] ['up 29] ['down 17] ['text "w"] ['up 17] ['press 1 80 100] ['release 1 80 100]])
+     (edit-events te [['down 52] ['text ">"] ['up 52]], tv 'lines 3))
+ (test (cl 'plays 0 'data 'lo = [1.0 0.0 4.3]) (cl 'plays 0 'data 'hi = [3.0 6.0 6.3]) (cl 'plays 0 'at = [1.0 0.0 4.3])
+       (lf 0 'at = [4.0 2.0 2.0]) (lf 0 'n = [0.0 -1.0 0.0]) (mag (lf 1 'at 2 - 1.0) < 1e-9) (mag (lf 1 'n 2 + 1.0) < 1e-9)
+       (cl 'shapes 'bump 'args = "pp") (cl 'shapes 'bump 'swing = 'square) (#(world-new 8 8 (cv "(room [0 0 0] [8 3 4]) (start [2 0 2] 0 0) (light-from [4 2 2] () [1 1 1] 3 0.4)") "" 'sc 'lights)
+        = 1 + #(world-new 8 8 (cv "(room [0 0 0] [8 3 4]) (start [2 0 2] 0 0)") "" 'sc 'lights))
+       (has? (cv "(room [0 0 0] [1 1 1]) (turn 45 [0 0] [(play up [0 0 0] {'lo [0 0 0] 'hi [1 1 1]})])") "a quarter at a time")
+       (has? (cv "(room [0 0 0] [1 1 1]) (light-from [0 0 0] () [1 -1 0] 1 0)") "(light-from [x y z] DIR [r g b] reach soft)")
+       (has? (cv "(room [0 0 0] [1 1 1]) (shape 'bump \"pp\" 'sideways)") "(shape NAME ARGS SWING)")
+       (0.5 < fu < 6.0) !hp (mag (ft - 6.0) < 1e-6) (fo = ft) (oz > 6.6) (stepping 6.0 0.0) !(stepping 2.0 1.0)
+       (spun " (shape 'bump \"pp\" 'square)" = "  (bump [3.5 0 4.5] [4.5 1 2.5])") (spun "" = "  (turn 90 [4 3.5] (bump [3 0 3] [5 1 4]))")))
 ;; a street: no face over it, the sky drawn there and none under a ceiling; its walls lit by
 ; the sun on the side it shines on; the sky's hour and cover, a wrong cover refused
 (: sl (lv "(sky 17 'clear) (room [0 0 0] [4 3 4]) (street [0 0 4.3] [10 12 14]) (air (box [1 0 3.9] [3 2.5 4.4])) (start [2 0 2] 0 0)")
@@ -713,12 +729,6 @@
  (test (lq 2 3.0 < 0.008) (0.012 < lq 10 3.0) (lq 90 3.0 < 0.001)
        (eb = [0.0 0.0 0.0 0.0]) (5 < sl 'slide 0 < 15) (-40 < sl 'slide 1 < -30) (nb = wb)
        (mesh-sway {'scale 8 'win 0} wb 1.5 240 = wb)))
-;; a foot makes no sound carried in a grav shaft, and does on its floor
-(: gs "(level \"t\" (room [0 0 0] [8 3 8]) (start [2 0 2] 0 0) (grav [1 0 3] [3 3 5] 'down))"
-   (stepping y) (: st (pins (world-new 8 8 (world-read gs) "") 'pz 3.5 'py (y + eye-h) 'sw 3.1)
-     _ (each ^4 (_ \ (world-step st 'forward, pin st 'dt (1.0 / 30.0), world-move st)))
-     (any (q \ snip (q 0) 0 5 = "step ") (peep st 'sfx ())))
- (test (stepping 0.0) !(stepping 2.0)))
 ;; a headstone stands, and is no grave
 (: hs (world-read "(: t (texture 8 8 1 '((fill (rgb 1 1 1))))) (level \"t\" (room [0 0 0] [4 3 4]) (start [2 0 1] 0 0) (headstone [2 0 3] 45 t))")
  (test (#(hs 'brushes) > 1) (peep hs 'graves () = ())))
@@ -1127,19 +1137,22 @@
    (dce k) (: y (decay-at dc0 (dct + k * dcl)) (sqrt (net (y * y) / 4000.0))))
  (test (dcl > 5.0) (decay-at (decay-new 0.25) (dct + 0.0) = decay-at dc0 dct) (dce 0 > 0.05) (dce 150 < 0.3 * dce 0)
        (dce (int (dc0 'gone / dcl + 0.5) + 1) = 0.0) (0.0 < dce (int (dc0 'gone / dcl + 0.5) - 2)) (0.0 < dc0 'gone <= 902 * dcl))
-; the way between levels: a herald within its reach makes for the eye and meeting it leaves
-; for its file, by the level's own folder; a bed tapped is lain on, then left for its entry;
-; and one come to by a bed's entry wakes on it and stands beside it, on its left
+; the way between levels: a level's own feat, played where a move puts it, its texture among
+; the level's, leaves for its file by the level's own folder once the eye is within its reach;
+; a bed tapped is lain on, then left for its entry; and one come to by a bed's entry wakes on
+; it and stands beside it, on its left
 (: wtx "(: face (texture 4 4 1 '((fill (rgb 1 1 0)))))"
-   way (world-read (wtx + "(level \"w\" (room [-6 0 -6] [6 4 6]) (start [0 0 -5] 0 0)
-                          (herald [0 2 3] 1 2.5 face \"next.l\" 'in) (sleep-bed [3 0 -3] 0 \"back.l\" ())
+   ltx """(borrow (world eye-at go! placed)) (: lead {'key 'lead 'step (\ st (: q <(placed st 'lead) e (eye-at st) (net (map (k \ 2 (e k - q 'at k)) ^3) < 2 (q 'data 'reach) ? (go! st (q 'data 'file) (q 'data 'entry)) st)))})"""
+   way (world-read (wtx + ltx + "(level \"w\" (room [-6 0 -6] [6 4 6]) (start [0 0 -5] 0 0)
+                          (move [0 0 1] [(play lead [0 2 2] {'reach 2.5 'file \"next.l\" 'entry 'in 'tex face})]) (sleep-bed [3 0 -3] 0 \"back.l\" ())
                           (wake-bed 'up [-3 0 -3] 0) (entry 'door [0 0 5] 180 0))"))
    (frames st n) (? (n < 1 || st 'done) st (: _ (pin st 'dt 0.05) _ (world-move st) (frames st (n - 1))))
    far (frames (world-new 16 8 way "lv/") 20)
    near (frames (pins (world-new 16 8 way "lv/") 'pz 1.0) 40)
    bed (world-new 16 8 way "lv/") _ (pins bed 'px 2.0 'pz -2.0 'py 1.6 'th (pi / 2.0) 'ph -1.0)
    lie (frames (world-step bed 'tap) 200) at (world-at 16 8 way "lv/" 'door) up (world-at 16 8 way "lv/" 'up) ue (up 'eye) uy (up 'py) woke (frames up 100)
- (test (!(far 'done)) (peep far 'goto () = ()) (near 'done) (near 'goto = ["lv/next.l" 'in])
+ (test (way 'plays 0 'at = [0.0 2.0 3.0]) (charm? (way 'plays 0 'data 'tex)) (way 'plays 0 'data 'tex < #(way 'textures))
+       (!(far 'done)) (peep far 'goto () = ()) (near 'done) (near 'goto = ["lv/next.l" 'in])
        (lie 'eye = 'lie) (lie 'goto = ["lv/back.l" ()]) (lie 'py < 0.6)
        (at 'pz = 5.0) (abs (at 'th - pi) < 1e-9) (ue = 'move) (uy < 0.6)
        (woke 'eye = 'walk) (abs (woke 'py - 1.6) < 0.01) (woke 'px < -3.9) (!(woke 'done))))
@@ -1374,5 +1387,44 @@
    bad (catmap (f \ filter (n \ two? (src "src/apps/lore/\(n).l") && !(elem n (map string exempt)) && !(elem "src/apps/lore/\(n).l" scene-by)) (bors f)) (filter (f \ snip f 0 13 = "src/apps/lore") scene-by))
  (test (elem "neon" (bors "src/apps/lore/world.l")) (string? ka) (ka = kb) (ka != kc) (ka != kx) (kr = ka) (s1 != s2) (string? m0) (m0 != m1) (m2 = 0 || m2 = ())
        (bad = ())))
+; a roller pushed up a slope: up one of 15 degrees, the tangent of its half under the push, and
+; back down one of 40; the eye drawn behind it, cam-d back along the way it looks; on the flat
+; the air and its watts hold it under 8 metres a second, near 7 after half a minute
+(: (slope a l) (: t (tan (a * pi / 180.0)) (world-read ("(: t (texture 8 8 1 '((fill (rgb 1 1 1))))) (level \"t\" (void [-2 -3 -4] [" + show (l + 4) + " 20 4]) (start [1 "
+                                                  + show (1.2 * t) + " 0] 90 0) (roller 0.35 (rgb 1 0.5 0.7) 0.25) (land t [[[0 0 -3] [" + show l + " " + show (l * t)
+                                                  + " -3]] [[0 0 3] [" + show l + " " + show (l * t) + " 3]]]))")))
+   (pushed a l n) (: st (world-new 8 8 (slope a l) "") b (st 'balls 0) _ (each ^n (_ \ (pins st 'dt (1.0 / 30.0) 'mf 1, world-move st)))
+     [(b 'p 0) (b 'kind) (mag (st 'px - (b 'p 0 - 3.2 * sin (st 'th) * cos (st 'ph)))) (b 'v 0)])
+   gentle (pushed 15.0 20 90) steep (pushed 40.0 20 90) flat (pushed 0.0 240 900)
+ (test (gentle 1 = 'player) (gentle 0 > 3.0) (steep 0 < 1.0) (gentle 2 < 1e-6) (6.0 < flat 3) (flat 3 < 8.0)))
+; a moonlight: its way made unit, and a word not so said
+(: m (lv "(room [0 0 0] [4 4 4]) (start [1 0 1] 0 0) (moonlight [0 3 4] (rgb 0.5 0.5 0.5))")
+ (test (m 'moonlight 'd = [0.0 0.6 0.8]) (m 'moonlight 'c = [0.5 0.5 0.5])
+       (has? (lv "(room [0 0 0] [4 4 4]) (moonlight [0 1 0] 2)") "(moonlight [x y z] (rgb r g b))")))
+; a mist: far land drawn as its colour, which fills where nothing is, so no edge shows
+(: ml (world-read "(: t (texture 8 8 1 '((fill (rgb 1 1 1))))) (level \"t\" (void [-200 -2 -200] [200 10 200]) (start [0 0 0] 0 0) (mist (rgb 0.2 0.3 0.4) 1 20) (land t [[[-200 0 -200] [200 0 -200]] [[-200 0 200] [200 0 200]]]))")
+   ms (world-new 64 40 ml "") _ (pins ms 'cut () 'ph -0.05) f (: _ (world-pens ms) _ (world-pens ms) (ms 'framed))
+   sky (f (64 * 2 + 32)) far (f (64 * 20 + 32))
+ (test (ml 'mist 'near = 1.0) (sky = 51 * 65536 + 77 * 256 + 102) (mag ((far >> 16 & 255) - 51) <= 2) (mag ((far & 255) - 102) <= 2)
+       (has? (lv "(room [0 0 0] [4 4 4]) (mist (rgb 0 0 0) 5 2)") "(mist (rgb r g b) near far)")))
+; banks of mist: said, and drawn as a glow over the land where they lie, none where none are
+(: (bl b) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 10 44]) (start [20 0 20] 0 -10) " + b
+                       + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   (lit l) (: st (world-new 64 40 l "") _ (pins st 'cut () 'mt 3.0) _ (world-pens st) _ (world-pens st) f (st 'framed)
+     (net (map (i \ f i >> 8 & 255) ^(64 * 40))))
+   with (bl "(banks 30 12 (rgb 0.3 0.3 0.3) [0.5 0])") bare (bl "")
+ (test (with 'banks 'n = 30) (with 'banks 'wind = [0.5 0.0]) (lit with > lit bare)
+       (has? (lv "(room [0 0 0] [4 4 4]) (banks 0 1 (rgb 0 0 0) [0 0])") "(banks n r (rgb r g b) [x z])")))
+; a beam: said; its spot, searching, come onto the roller keeps to it and shows its colour and
+; lights it; one far off searches on
+(: (bw b z) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 " + show z + "] 0 -10) "
+                         + "(roller 0.35 (rgb 1 0 0) 0.25) " + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   bm "(beam 30 3 1.5 (rgb 1 1 1))"
+   (run l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (each ^30 (_ \ (pins st 'dt (1.0 / 30.0) 'mf 0, world-move st)))
+     _ (world-pens st) _ (world-pens st) b (filter (b \ b 'kind = 'player) (st 'balls) @ l <l)
+     [(peep (peep st 'beam {}) 'lock 0) (peep b 'beam-k 0.0) (net (map (i \ st 'framed i >> 8 & 255) ^(64 * 40)))])
+   on (run (bw bm 34)) off (run (bw bm 20)) bare (run (bw "" 34))
+ (test ((bw bm 34) 'beam 'r = 3.0) (on 0 = 1) (on 1 > 0.99) (off 0 = 0) (off 1 < 0.01) (on 2 > bare 2)
+       (has? (lv "(room [0 0 0] [4 4 4]) (beam 30 0 1 (rgb 1 1 1))") "(beam h r speed (rgb r g b))")))
 (test_fin ())
 (puts "world: ok\n")

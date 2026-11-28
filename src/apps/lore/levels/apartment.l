@@ -3,7 +3,7 @@
 ; the sky it is sand, and the river's bed is dry. far to the west a living room open
 ; to the plain, its back yard under glass, a burnt tree in it whose shadow falls through to
 ; the station
-(borrow 'scenery)
+(borrow scenery)
 
 ; the textures: what is there, sand, and mud for the yard's banked sides
 (: sand (feel 'sand (texture 64 64 3

@@ -16,7 +16,7 @@
 ; headless; only mc-run ties the tty.
 (module (mc mc-main mc-run mc-new mc-key mc-frame mc-read mc-pane mc-at mc-goto mc-cell mc-vis)
 (borrow '(posix tui cli))
-(borrow ((cite 'seek) @ m (m ? m "src/apps/seek.l")))
+(borrow-of ((cite 'seek) @ m (m ? m "src/apps/seek.l")))
 (:
  mc-kitkeys "i=7,p=1,C=1,"          ; image 7, placement 1, cursor stays
  (mc-rfind s b) (: (go k) (? (k < 0) (0 - 1) (s k = b) k (go (k - 1))) (go (#s - 1)))

@@ -9,9 +9,9 @@
 ; 'sheer 1 no walls, and one 'whole 1 is never cut on the grid. brush-land's is solid under a
 ; sheet through rows of points, as a drape lies, and has no faces: its sheet is drawn apart.
 (module (brush brush brush-box brush-land land-g land-y brush-prism brush-cut brush-cuts brush-move brush-mirror brush-medium brush-ray brush-mesh brush-chunks chunks-kept brush-faces)
-(borrow 'vec)                           ; triples
-(borrow 'mesh)
-(borrow 'lore)                          ; poly-* and lace, in C
+(borrow vec)                           ; triples
+(borrow mesh)
+(borrow lore)                          ; poly-* and lace, in C
 (:
  (side pl p) (dot (pl 0) p - pl 1)        ; above 0 outside the plane's brush
  (plane n p) (: u (unit n) [u (dot u p)])
