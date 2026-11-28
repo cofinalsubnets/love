@@ -1039,7 +1039,7 @@ lvm(lvm_apn) {
  size_t n = getcharm(Ip[1].x);
  union u *r = Ip + 2;
  if (!apn_ok(Sp[n], n)) { Pack(g), g->scare = ScareApply; Raise(help_scare_k) }
- Ip = cell(Sp[n]) + 2;                    // FIXME: past the cur; the compiler should skip it
+ Ip = cell(Sp[n]) + 2;
  Sp[n] = word(r);
  YieldCheck();
  love_musttail return Continue(); }
@@ -1186,7 +1186,6 @@ lvm(lvm_cur) {
  union u *k = (union u*) Hp, *j = k;
  Hp += S;
  size_t n = getcharm(Ip[1].x);
- // FIXME: not always a runtime check
  if (n > 2) Hp += 2,
             j += 2,
             k[0].ap = lvm_cur,
