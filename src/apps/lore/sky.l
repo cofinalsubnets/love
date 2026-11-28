@@ -14,7 +14,7 @@
 ; horizon too: sky-lit's csun then sky-orb-cloud's
 (module (sky thick-n thick-t air-earth air-of air-at air-base air-amb air-sunc air-hue air-own sky-sun sky-body sky-light sky-lit sky-orb-cloud sky-maps sky-weather turns lap sky-cover sky-cloud sky-colour-of sky-colour-at sky-ends sky-near sky-rays sky-colour-rays sky-thick-rays sky-colour-thick sky-tone
          sky-irr sky-gpu sky-stars sky-stars! sky-covers sky-says sky-falls sky-fall sky-drops sky-round sky-rest bil cloud-n day-secs rgb)
-(borrow '(view vec starmap lore))      ; lore: air.c's tables, in C
+(borrow view vec starmap lore)      ; lore: air.c's tables, in C
 (:
  (day-secs s) (s - 86400.0 * floor (s / 86400.0))
  ; the sun as [east up north], a unit vector, by solar time and the day of the year

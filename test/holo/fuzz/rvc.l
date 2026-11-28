@@ -8,7 +8,7 @@
 (reads (open "src/love/holo/holo.l" "r"))
 (reads (open "src/love/holo/rv64.l" "r"))
 
-(: _ (borrow (name "holo"))
+(: _ (borrow holo)
    ; the rv64 backend's test door: the squeeze, the fixup writer and the cb base
    parts (peep (peep backends 'rv64 ()) 'parts ())
    _ (tablet? parts ? 0

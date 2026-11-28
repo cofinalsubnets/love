@@ -8,15 +8,15 @@
          court-opts court-wx-pick court-fall-pick court-month court-pens court-maps
          tree-grow top-h block-h crown-y runs boxes strands wall-of wall-texel stars windows
          fps yard-a yard-b floor-h floors wall-h eye-h body-r lat paces crate-of plate-of plate-r)
-(borrow '(rove cli))
-(borrow 'view)                          ; the screen, the pens, the hash, the loop
-(borrow 'vec)                           ; triples, and the noise
-(borrow 'sky)                           ; the sun, its light, the sky's colour
-(borrow 'lore)                          ; lace, in C
-(borrow 'grove)                         ; the tree of heaven
-(borrow 'flicker)                       ; a television's flicker
-(borrow 'walk)                          ; the keys
-(borrow 'mesh)                          ; the triangles, lit and drawn
+(borrow rove cli)
+(borrow view)                          ; the screen, the pens, the hash, the loop
+(borrow vec)                           ; triples, and the noise
+(borrow sky)                           ; the sun, its light, the sky's colour
+(borrow lore)                          ; lace, in C
+(borrow grove)                         ; the tree of heaven
+(borrow flicker)                       ; a television's flicker
+(borrow walk)                          ; the keys
+(borrow mesh)                          ; the triangles, lit and drawn
 (:
  fps 20
  ; --- the yard, in metres: x east, z north, y up, the sump at the origin; the long walls at
@@ -347,7 +347,7 @@
     ; ..and the long ones sweeping out low off the long limb, twigs off them, leaves at every end
     _ (each ^(int (rr 2.0 3.99))   ; how many
         (j \ (: o (lerp (up 2) (up 3) (rr 0.0 1.0)) a (rr -0.5 0.3)   ; from where, turned how far
-                d (unit (c+ (turn (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] a) [0.0 0.6 0.0]))   ; their way
+                d (unit (c+ (swivel (unit (c+ lh (c* 0.3 cdir))) [0.0 1.0 0.0] a) [0.0 0.6 0.0]))   ; their way
                 sw (branch! o d (rr 2.6 3.8) 7 0.06 0.022 0.35 0.07)
                 (each [2 3 3 4 4 5 5 6 6] (i \ (: d2 (unit (c+ (spread (dir (sw (i - 1)) (sw i)) (rr 0.5 1.1)) [0.0 -0.4 0.0]))
                                         tw2 (branch! (sw i) d2 (rr 0.4 1.0) 2 0.018 0.01 0.4 0.15)
@@ -389,7 +389,7 @@
    ; ..a fork that would reach into the trunk goes the other way
    (fork a b r c fz k) (: p (lerp a b (rr 0.4 0.75)) ax (c+ b (c* -1.0 a))
      ang ((rr 0.0 1.0 < 0.5 ? -1.0 1.0) * rr 0.4 0.9) ln (rr 0.3 0.55 * sqrt (dot ax ax))
-     (tip g) (keep (c+ p (c* ln (unit (turn (unit ax) [0.0 1.0 0.0] (g * ang))))))
+     (tip g) (keep (c+ p (c* ln (unit (swivel (unit ax) [0.0 1.0 0.0] (g * ang))))))
      q (tip 1.0 @ q (from q < 0.3 + r ? (tip -1.0) q) @ q [(q 0) (max (0.55 * r) (q 1 + rr -0.1 0.05)) (q 2)])
      rd [p q (0.55 * r) c fz]
      (0 < k && rr 0.0 1.0 < 0.5 ? (rd . fork p q (0.55 * r) c fz (k - 1)) [rd]))
@@ -605,8 +605,9 @@
    (corner k) [(X + sz * cos (2.1 * k)) (Y + (1.0 - up) * sz * sin (2.1 * k)) (Z + up * sz * sin (2.1 * k))]
    (mesh-dots [(corner 0) (corner 1) (corner 2)] (cm base (c* 0.42 (lt 'amb))) (cm base (c* (0.9 * face * lt 'sunk) (lt 'sunc))) -1))
  ; --- the scene lit, kept with the tree until two sky minutes pass or the snow or season
- ; moves: [verts tris] lists, and the sun's view [view depths bias], () while it is down ---
- sun-n 1024 sun-half 10.0 sun-deep 30.0 sun-bias 0.06
+ ; moves: [verts tris] lists, and the sun's view [view depths bias], () while it is down; its
+ ; depths reach a kilometre toward the sun, so a low sun still finds the houses' roofs ---
+ sun-n 1024 sun-half 10.0 sun-deep 1000.0 sun-bias 0.06
  (scene st lt) (: was (st 'tree 'scene) sim (st 'sim) sea (court-season st) sn (st 'snow)
    key [(int (sn * 20.0)) (int (sea 'ground * 50.0)) (int (sea 'share * 50.0)) (int (sea 'turn * 50.0)) (int (sea 'seeds * 50.0))]
    (tablet? was && mag (sim - was 'at) < 120.0 && was 'key = key ? was
@@ -619,7 +620,8 @@
          gd [(dots (st 'litter 'pts) lt sn 0.008) (tablet? lv ? (dots lv lt sn 0.012) ())]
          gd2 (filter two? gd)
          tr (tree-of st sea) td (grove-dots tr lt [(st 'px) eye-h (st 'pz)] (st 't) 0.001)
-         stand [[(wl 0) (rd 0) (bx 0) (td 0)] [(wl 1) (rd 1) (bx 1) (td 1)]]
+         ld (mesh-bake-sun (court-lid ()) lt (c \ [1.0 1.0 ()]) 1.0)
+         stand [[(wl 0) (rd 0) (bx 0) (td 0) (ld 0)] [(wl 1) (rd 1) (bx 1) (td 1) (ld 1)]]
          sv (mesh-sun-view lt [0.0 7.0 0.0] sun-half sun-deep)
          sun (0.0 < lt 'sunk * lt 'sun 1 ? [sv (mesh-sun-map sv stand sun-n) (sun-bias / sun-deep)] ())
          s2 {'at sim 'key key 'sun sun
@@ -627,6 +629,14 @@
          (pin (st 'tree) 'scene s2, s2))))
  ; the walls and the floor, packed once a process
  (court-shell _) (maps 'shell @ () (: m (shell ()) (pin maps 'shell m, m)) m m)
+ ; ..and for the sun alone, the houses round the yard: a lid at the wall tops as far as the
+ ; sun's depths reach, so what the soft taps find past a wall's foot or a corner is a roof
+ (court-lid _) (maps 'lid @ () (: a yard-a b yard-b o sun-deep
+                                  (lid x0 z0 x1 z1) (face [[x0 wall-h z0] [x1 wall-h z0] [x1 wall-h z1] [x0 wall-h z1]]
+                                                          [[0.0 0.0] [1.0 0.0] [1.0 1.0] [0.0 1.0]] 4 [0.0 -1.0 0.0])
+                                  m (mesh-pack (mesh-join [(lid -o -o -a o) (lid a -o o o) (lid -a b a o) (lid -a -o a -b)]))
+                                  (pin maps 'lid m, m))
+                         m m)
  ; the tree in its season
  (tree-of st sea) (pins (st 'tree) 'share (sea 'share) 'turn (sea 'turn) 'seeds (sea 'seeds) 'ripe (sea 'ripe))
  ; ..each window's glass in six panes a hair off the wall, as trays: each corner's place, its

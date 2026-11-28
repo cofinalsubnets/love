@@ -44,7 +44,7 @@
    made {}
    (lastsl p) ((: (g i) (i < 0 ? -1 (p i = 47 ? i (g (i - 1))))) (#p - 1))
    (dir p) (lastsl p @ k (k <= 0 ? "." (snip p 0 k)))
-   _ (borrow (dir (argv 1) + "/kbuild.l"))
+   _ (borrow-of (dir (argv 1) + "/kbuild.l"))
    _ (borrow 'hearts-kbuild)
    _ (borrow 'posix)
    K (getenv "HEARTS_SRC" || "")

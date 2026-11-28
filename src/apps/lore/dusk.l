@@ -8,11 +8,11 @@
          dusk-frame dusk-tables dusk-song-new dusk-song-feed sun-at bush-of garage-top
          bed-w gz gw gh hole-w hole-h arc-z end-z done-ms sp loop fps pelog song-chunk
          sun-pens sky-ramp mang)
-(borrow '(rove horn cli))
-(borrow 'view)                          ; the screen, its rays, the pens
-(borrow 'walk)                          ; the rail
-(borrow 'gamelan)                       ; the song
-(borrow 'posix)    ; close, for the horn
+(borrow rove horn cli)
+(borrow view)                          ; the screen, its rays, the pens
+(borrow walk)                          ; the rail
+(borrow gamelan)                       ; the song
+(borrow posix)    ; close, for the horn
 (:
  eh 1.6                               ; the eye above the bed, standing
  bed-w 2.6                            ; the bed's half width, its banks wandering a little either side

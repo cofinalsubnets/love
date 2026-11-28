@@ -63,6 +63,20 @@
 ;   (ambient (rgb r g b))              light everywhere under a roof at once, over the
 ;                                      world's own dim
 ;   (skylight (rgb r g b))             light out under the sky at any hour, over the sky's own
+;   (mist (rgb r g b) near far)        a mist that colour, thin from near metres off and whole
+;                                      by far, and that colour where nothing is drawn, so the
+;                                      land fades into it with no edge; none, the dark
+;   (banks n r (rgb r g b) [x z])      n banks of mist r metres across lying low on a surface's
+;                                      land, drifting x z metres a second, that colour added
+;                                      where they are thickest, soft to their edges
+;   (beam h r speed (rgb r g b))       a bright circle in the sky h metres up, sending down a
+;                                      beam that colour whose spot, r across, searches a
+;                                      surface's land at speed metres a second, the circle
+;                                      drifting after it;
+;                                      in it the roller shows its colour, and once it rolls
+;                                      into it the spot keeps on it
+;   (moonlight [x y z] (rgb r g b))    light coming from the way x y z, as from a moon too far
+;                                      to see, on what faces it and casting no shadow
 ;   (hum SOUND [x y z] [x y z])        a sound always going, heard between two corners and
 ;                                      fading out a little past them: 'fluorescent, the
 ;                                      tubes' buzz, louder under each strip light; 'wind and
@@ -143,13 +157,13 @@
 ;                                      the other, each w wide (a number or [lo hi]), as
 ;                                      many as fit: (MAKE [x y z] bearing seed w), facing
 ;                                      across the line
-;   (grav [x y z] [x y z] DIR)         a grav shaft: a column of air over the plan between the
-;                                      corners, from the lower's floor to a room's height over
-;                                      the upper's, motes of light streaming through it; who
-;                                      stands in it is carried 'up to the upper floor or 'down
-;                                      to the lower
 ;   (ball [x y z])                     a basketball standing at x y z, kicked by walking into it
 ;   (wisp [x y z])                     a light orb resting at x y z, taken and thrown as a ball
+;   (roller r COLOUR push)             the player a ball of radius r and COLOUR, at the
+;                                      start, seen from behind and rolled by a push at its
+;                                      top push times its weight, level: up a slope while
+;                                      the tangent of half its angle is under push, back down
+;                                      a steeper one
 ;                                      is; let fall on a brazier it rests in its bowl
 ;   (brazier [x y z] SKIN)             a stone goblet, the middle of its foot at x y z, its bowl
 ;                                      a metre up: solid, a wisp let fall on it kept in its bowl
@@ -284,10 +298,17 @@
 ;                                      turns a second about the up through it, lit where it is
 ;   (glow ORB)                         an orb as bright as its own colours, lit or not
 ;   (inward ORB)                       an orb facing in, seen only from inside it
-;   (herald [x y z] size reach TEXTURE FILE ENTRY)  a picture size across always facing
-;                                      the eye, waiting at x y z: once the eye is within
-;                                      reach of it, it comes for the eye fast, and at the
-;                                      touch the level is left for FILE at ENTRY, as sleep's
+;   (play FEAT [x y z] {DATA})          a thing of the level's own making, placed at x y z:
+;                                      FEAT {'key K 'step .. 'frame ..} as world's feats say,
+;                                      DATA plain, its textures among the level's by name,
+;                                      its 'lo and 'hi, given both, a box moved as a room is
+;   (light-from [x y z] DIR [r g b] reach soft)  a bare light at x y z, facing DIR [x y z]
+;                                      or () all round, as bright as r g b, reaching so far
+;                                      and soft at its edge by soft
+;   (shape NAME ARGS SWING)            how the editor moves and swings a level's own word
+;                                      NAME: ARGS a letter an argument, p a point, v a way,
+;                                      b a bearing, s points, P parts, _ left be; SWING 'any,
+;                                      'square for quarters only or 'still for none
 ;   (coarse k ORB)                     an orb drawn k times coarser than the world round it, k
 ;                                      2 4 or 8, its pixels k by k of the world's
 ;   (across LIGHT)                     a strip turned across, along x
@@ -356,14 +377,14 @@
 ;   (turn degrees [x z] PARTS)         the parts swung degrees clockwise from above about
 ;                                      the upright through x z, a bearing turned as far; a
 ;                                      box swung off the square a prism, and a room, street,
-;                                      door, window, grav, train or strip light swung only
-;                                      a quarter at a time
+;                                      door, window, train, strip light or played box swung
+;                                      only a quarter at a time
 ;   (mirror-x c PARTS) (mirror-z c PARTS)  the parts, and again reflected where x or z is c
 ;
 ; a word given what it does not take stops the level, saying what it takes.
-(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance sealed ambient skylight hum lull air solid box prism cut whole land door by-hand glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone grav ball plush smog smog-hue dye atmosphere gradient twinkle ad feed camera missing watch cards stamp spinner orb glow inward herald tether playing switched fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
+(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist banks beam sealed ambient skylight hum lull air solid box prism cut whole land door by-hand glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle ad feed camera missing watch cards stamp spinner orb glow inward play tether playing switched fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
          across troffer unlit stammer buzz breathe blink given beacon ripple dim texture fine feel laid skin textures repeat move turn mirror-x mirror-z rgb)
-(borrow '(view swatch stow))
+(borrow view swatch stow)
 (:
  (num? v) (charm? v || gem? v)
  (f v) (1.0 * v)
@@ -444,12 +465,14 @@
  (door at w h) (: u "(door [x y z] width height)" (part 'door [['at (P at u)] ['w (N w u)] ['h (N h u)]]))
  (train lo hi d leave) (: u "(train [x y z] [x y z] (door [x y z] width height) leave)"
    (kind? d ['door] ? (part 'car [['lo (P lo u)] ['hi (P hi u)] ['door d] ['leave (N leave u)]]) (no u d)))
- ; ..a grav shaft: its column, a room, and which way it carries
- grav-head 3.0
- (grav lo hi dir) (: u "(grav [x y z] [x y z] DIR)" a (lo2 (P lo u) (P hi u)) b (hi2 (P lo u) (P hi u))
-   (elem dir ['up 'down] ? [(room a [(b 0) (b 1 + grav-head) (b 2)]) (part 'grav [['lo a] ['hi b] ['dir dir]])] (no u dir)))
  (ball at) (: u "(ball [x y z])" (part 'ball [['at (P at u)]]))
  (wisp at) (: u "(wisp [x y z])" (part 'wisp [['at (P at u)]]))
+ (mist c a b) (: u "(mist (rgb r g b) near far)" (colour? c && num? a && num? b && 0 <= a && a < b ? (part 'mist [['c c] ['near (f a)] ['far (f b)]]) (no u [c a b])))
+ (banks n r c w) (: u "(banks n r (rgb r g b) [x z])"
+   (charm? n && n > 0 && num? r && r > 0 && colour? c && two? w && #w = 2 && all num? w ? (part 'banks [['n n] ['r (f r)] ['c c] ['wind (map f w)]]) (no u [n r c w])))
+ (beam h r v c) (: u "(beam h r speed (rgb r g b))" (num? h && num? r && r > 0 && num? v && colour? c ? (part 'beam [['h (f h)] ['r (f r)] ['v (f v)] ['c c]]) (no u [h r v c])))
+ (moonlight d c) (: u "(moonlight [x y z] (rgb r g b))" (colour? c ? (part 'moonlight [['d (P d u)] ['c c]]) (no u c)))
+ (roller r c push) (: u "(roller r COLOUR push)" (colour? c ? (part 'roller [['r (N r u)] ['c c] ['push (N push u)]]) (no u c)))
  ; ..a brazier: a goblet turned, foot, stem and bowl
  (brazier at t) (: u "(brazier [x y z] SKIN)" p (P at u)
    [(lathe p [[0.34 0.0] [0.3 0.1] [0.13 0.2] [0.1 0.62] [0.18 0.72] [0.42 0.9] [0.46 1.0]] 12 t) (part 'brazier [['at p]])])
@@ -773,9 +796,16 @@
       [(headstone at deg t) (part 'grave [['at p] ['deg (N deg u)] ['name nm]])]))
  (glow o) (kind? o ['orb] ? (with o 'glow 1) (no "(glow ORB)" o))
  (inward o) (kind? o ['orb] ? (with o 'in 1) (no "(inward ORB)" o))
- (herald at size reach t file nm) (: u "(herald [x y z] size reach TEXTURE FILE ENTRY)"
-   (? (!(texture? t)) (no u t)
-      (part 'herald ([['at (P at u)] ['size (N size u)] ['reach (N reach u)] ['tex t]] + way-to u file nm))))
+ (play F at d) (: u "(play FEAT [x y z] {DATA})"
+   (tablet? F && nom? (peep F 'key ()) && tablet? d
+    ? (part 'play ([['feat F] ['at (P at u)] ['data d]] + (all (k \ peep d k () != ()) ['lo 'hi] ? [['lo (P (d 'lo) u)] ['hi (P (d 'hi) u)]] ())))
+      (no u F)))
+ (light-from at n c r s) (: u "(light-from [x y z] DIR [r g b] reach soft)"
+   (? (!(two? c && #c = 3 && all (x \ num? x && x >= 0) c)) (no u c) (!(n = () || two? n && #n = 3 && all num? n)) (no u n)
+      (!(num? r && r > 0)) (no u r) (!(num? s && s >= 0)) (no u s)
+      (part 'light-from [['at (P at u)] ['n (n = () ? () (map f n))] ['c (map f c)] ['r (f r)] ['soft (f s)]])))
+ (shape nm as sw) (: u "(shape NAME ARGS SWING)"
+   (nom? nm && string? as && elem sw ['any 'square 'still] ? (part 'shape [['name nm] ['args as] ['swing sw]]) (no u [nm as sw])))
  (coarse k o) (: u "(coarse k ORB)"
    (? (!(elem k [2 4 8])) (no u k) (kind? o ['orb]) (with o 'coarse k) (no u o)))
  (across s) (kind? s ['strip] ? (with s 'across 1) (no "(across (strip-light ..))" s))
@@ -1340,9 +1370,9 @@
      (foldl (\ t k (elem k ['lo 'hi 'kind] ? t (pin t k (b k)))) {'kind 'prism 'h (z 1 - a 1)
             'pts [[(a 0) (a 1) (a 2)] [(z 0) (a 1) (a 2)] [(z 0) (a 1) (z 2)] [(a 0) (a 1) (z 2)]]} (keys b)))
    (one p) (: k (p 'kind)
-     (? (!sq && elem k ['room 'door 'pane 'grav 'car 'strip]) (no (u + ", a room, street, door, window, grav, train or strip light a quarter at a time") d)
+     (? (!sq && (elem k ['room 'door 'pane 'car 'strip] || k = 'play && peep p 'lo () != ())) (no (u + ", a room, street, door, window, train, strip light or played box a quarter at a time") d)
         (: p1 (!sq && k = 'box ? (prism-of p) p) p2 (k = 'strip && qn % 2 = 1 ? (with p1 'across (1 - p1 'across)) p1)
-           p3 (k = 'sign && elem 'n (keys p2) ? (with p2 'n (sw (p2 'n))) p2)
+           p3 (elem k ['sign 'light-from] && two? (peep p2 'n ()) ? (with p2 'n (sw (p2 'n))) p2)
            (xf-on xf (re g (b \ b + d) p3)))))
    (map one (flat ps)))
  ; ..a mirror turns a drape over, so its rows run back to keep its front
@@ -1355,7 +1385,7 @@
  (shape-of b) (? (b 'kind = 'prism) (: y0 (b 'pts 0 1) {'prism [y0 (y0 + b 'h) (map (p \ [(p 0) (p 2)]) (b 'pts))]})
                  {'box [(lo2 (b 'lo) (b 'hi)) (hi2 (b 'lo) (b 'hi))]})
  ; textures named: the defaults by their place, every other by its number
- (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'grav 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'ambient 'skylight 'hum 'lull 'ad 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'herald])) l)
+ (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'light-from 'shape 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'roller 'moonlight 'mist 'banks 'beam 'ambient 'skylight 'hum 'lull 'ad 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'play])) l)
    (of k) (filter (p \ p 'kind = k) l)
    bs (filter brush? l)
    dflt (foldl (\ t p (foldl (\ t k (pin t k (p 'set k))) t (keys (p 'set)))) {} (of 'textures))
@@ -1365,7 +1395,8 @@
    used0 (foldl (\ a t (: k (texkey t) (peep a k () = () ? (pin (pin a k 1) 'l (t . a 'l)) a))) {'l ()} (catmap (b \ map (bare * b 'skin) (sort (keys (b 'skin)))) bs
                                                      + map (d \ d 'tex) (of 'decal + of 'drape + of 'pane + of 'ad + of 'tree) + catmap (d \ peep d 'feed () + (peep d 'cards () @ () () c (c 0))) (of 'ad)
                                                      + map (d \ d 'glass) (filter (d \ peep d 'glass () != ()) (of 'door + of 'car))
-                                                     + catmap (s \ [(s 't1) (s 't2)]) (of 'spin) + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence + of 'herald)))
+                                                     + catmap (s \ [(s 't1) (s 't2)]) (of 'spin) + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence)
+                                                     + catmap (q \ filter texture? (map (q 'data) (sort (keys (q 'data))))) (of 'play)))
    used (rev (used0 'l)) usedn (foldl (\ t i (pin t (texkey (used i)) i)) {} ^#used)
    (tname t) (peep usedn (texkey t) ())
    (skin-of b) (: s (b 'skin) (catmap (k \ (: (e c) ([c (tname (bare (s k)))] + lay (s k)) (k @ 'all (map e ['wall 'floor 'ceiling]) [(e (k @ 'walls 'wall k))])))
@@ -1381,9 +1412,18 @@
        'entries (map (e \ (: a (e 'at) {'name (e 'name) 'at [(a 0) (a 2)] 'y (a 1) 'deg (e 'deg) 'pitch (e 'pitch) 'bed (peep e 'bed 0) 'foot a}))
                      (of 'entry))
        'winded (two? (of 'winded) ? 1 0)
+       'roller (of 'roller @ () () r {'r (<r 'r) 'c (<r 'c) 'push (<r 'push)})
+       'beam (of 'beam @ () () b {'h (<b 'h) 'r (<b 'r) 'v (<b 'v) 'c (<b 'c)})
+       'banks (of 'banks @ () () b {'n (<b 'n) 'r (<b 'r) 'c (<b 'c) 'wind (<b 'wind)})
+       'mist (of 'mist @ () () m {'c (<m 'c) 'near (<m 'near) 'far (<m 'far)})
+       'moonlight (of 'moonlight @ () () m (: d (<m 'd) l (sqrt (d 0 * d 0 + d 1 * d 1 + d 2 * d 2)) {'d (map (x \ x / l) d) 'c (<m 'c)}))
        'sleeps (map (q \ {'at (q 'at) 'deg (q 'deg) 'file (q 'file) 'entry (q 'entry)}) (of 'sleep))
        'falls (map (q \ {'y (q 'y) 'file (q 'file) 'entry (q 'entry)}) (of 'fall))
-       'heralds (map (h \ {'at (h 'at) 'size (h 'size) 'reach (h 'reach) 'tex (tname (h 'tex)) 'file (h 'file) 'entry (h 'entry)}) (of 'herald))
+       'plays (map (q \ {'key (q 'feat 'key) 'feat (q 'feat) 'at (q 'at)
+                         'data (: d (foldl (\ t k (pin t k (q 'data k @ v (texture? v ? (tname v) v)))) {} (keys (q 'data)))
+                                 (peep q 'lo () = () ? d (pins d 'lo (lo2 (q 'lo) (q 'hi)) 'hi (hi2 (q 'lo) (q 'hi)))))}) (of 'play))
+       'lights-from (map (q \ {'at (q 'at) 'n (q 'n) 'c (q 'c) 'r (q 'r) 'soft (q 'soft)}) (of 'light-from))
+       'shapes (foldl (\ t q (pin t (q 'name) {'args (q 'args) 'swing (q 'swing)})) {} (of 'shape))
        'shots (map (s \ (: k (s 'sky)
                          {'secs (s 'secs) 'deg (s 'deg) 'pitch (s 'pitch)
                           'at (tablet? k ? () (s 'at)) 'sky (tablet? k ? {'hour (k 'hour) 'cover (k 'cover) 'smog 0.0 'twinkle 1.0} ())}))
@@ -1406,7 +1446,6 @@
        'sconces (map (q \ {'at (q 'at) 'np (q 'np) 'up (q 'up) 'len (q 'len) 'how (q 'how)}) (of 'sconce))
        'flames (map (q \ {'pts (q 'pts) 'c (q 'c) 'how (q 'how)}) (of 'flame))
        'posters (map (p \ (: a (p 'at) {'at [(a 0) (a 2) (a 1) (p 'w) (p 'h)] 'file (p 'file)})) (of 'poster))
-       'gravs (map (g \ {'lo (g 'lo) 'hi (g 'hi) 'dir (g 'dir)}) (of 'grav))
        'balls (map (b \ b 'at) (of 'ball))
        'wisps (map (b \ b 'at) (of 'wisp))
        'braziers (map (b \ b 'at) (of 'brazier))

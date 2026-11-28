@@ -5,7 +5,7 @@
 ;
 ; LEAN is signed: 1 follows the phrases up the lattice, -1 leans away, 0 moves only
 ; on what the kernel carries. HOME pulls the center back against the drift.
-(borrow (cite 'harp || "src/apps/harp/harp.l"))
+(borrow-of (cite 'harp || "src/apps/harp/harp.l"))
 (borrow "src/apps/harp/play.l")
 (borrow "src/apps/harp/just.l")
 (borrow "src/apps/harp/drift.l")
