@@ -206,6 +206,8 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet,alloc}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
 - `src/love/boot/glaze.l` -> `test_inle`, whose kernels run the glaze too
 - a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again (bakerep fails while it is stale)
+- `src/love/boot/*.l`, `src/love/holo/holo.l`, `src/love/holo/x64.l`, `src/love/holo/a64.l`, `src/love/holo/rv64.l`, `src/love/holo/thumb2.l` -> `test_fixpoint` `test_bakerep`
+- `src/love/boot/glaze.l` -> `test_glaze`
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_ccarm` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_ccthumb1` `test_ccthumb2` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz` `test_inle`
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh` -> `test_dwarf` `test_dwarfcode`
