@@ -92,5 +92,28 @@
                         !(av-has? fam <rs) (scare 'avr-lacks [fam mn])
                         (av-long? <rs) (le16 (w >> 16) + le16 (w & 0xffff))
                         (le16 w))))
-       (go (peep avr-byname mn ()))))
+       (go (peep avr-byname mn ())))
+
+   ;; the linker's field writer: kind, the field's bytes, S + A, P -> the bytes, () out of reach. as lld
+   ;; has them: a branch counts from P + 2, wants an even S + A - P, and only breq's kind checks its reach;
+   ;; a pm kind wants an even target, and 16 keeps the low half, so data at 0x800000 up reads as its ram address
+   (av-set w m q) ((w & (0xffffffff ^ m)) | av-put m q)
+   (avr-refix k bs t0 p w)
+    (: t (s64 t0) v (t - p - 2) o (bs 0 | (bs 1 << 8)) ev (t % 2 = 0) evv (v % 2 = 0)
+       (ldi x) (le16 (av-set o 0xf0f (x & 255)))
+       (? (k == 'av7) (evv && -128 <= v <= 126 ? (le16 (av-set o 0x3f8 ((v // 2) & 127))))
+          (k == 'av13) (evv ? (le16 (av-set o 0xfff ((v // 2) & 0xfff))))
+          (k == 'avcall) (ev ? (t32 (av-set ((o << 16) | bs 2 | (bs 3 << 8)) 0x1f1ffff ((t // 2) & 0x3fffff))))
+          (k == 'av16pm) (ev ? (le16 (t // 2)))
+          (k == 'av16) (le16 t)
+          (k == 'av8) (0 <= t <= 255 ? [t])
+          (k == 'avlo8) (ldi t)
+          (k == 'avhi8) (ldi (t >> 8))
+          (k == 'avlo8neg) (ldi (0 - t))
+          (k == 'avhi8neg) (ldi ((0 - t) >> 8))
+          (k == 'avlo8pm) (ev ? (ldi (t // 2)))
+          (k == 'avhi8pm) (ev ? (ldi ((t // 2) >> 8)))
+          (scare 'avr-refix k)))
+   ;; what the linker asks of the avr: its field writer. the compiler's backend joins it in step 2
+   _ (defbackend 'avr {'refix avr-refix}))
 ) ; module 'holo

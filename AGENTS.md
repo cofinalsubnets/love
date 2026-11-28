@@ -18,7 +18,7 @@ Instructions for any coding agent in this tree.
 ;
 ; mooncc builds statically linked executables that run on linux, freebsd,
 ; netbsd and macos, using a built in custom libc, for x64, a64 and rv64,
-; with thumb1, thumb2, arm, i386 and wasm as further targets.
+; with thumb1, thumb2, i386 and wasm as further targets.
 ;
 ; kore includes sh, make, vi, as, nc, gzip/gunzip, and lots of other
 ; utilities.
@@ -208,7 +208,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again (bakerep fails while it is stale)
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_ccarm` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_ccthumb1` `test_ccthumb2` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz` `test_inle`
-- what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh` -> `test_dwarf` `test_dwarfcode`
+- what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
 - what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_ccarm` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_ccthumb1` `test_ccthumb2` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
 - calls between compilers on x64, i386 and a64, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64`
 - `src/love/holo/a64.l` -> `test_moon` `test_cca64` `test_abi_a64`
