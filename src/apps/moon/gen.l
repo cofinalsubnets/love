@@ -277,7 +277,8 @@
    (fnty g nm) (g 'sigs nm @ sig        ; return, params and the `...` riding when sig'd
                 (two? sig ? (sig 2 ? ['fn <sig <>sig 'va] ['fn <sig <>sig]) '(fn)))
    ; the eightbyte classes of a by-value aggregate (its value is its address in r0): '(int) /
-   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag or >16 (memory)
+   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag, >16 or a scalar leaf
+   ; off its own alignment (memory); a bitfield keeps its unit, packed or not
    (aclass g ty)
     (!(stru? ty) || ia32? g ? ()                     ; i386 classes nothing: every aggregate is memory
        (peep (g 'stag) <>ty 0 @ se
@@ -289,19 +290,19 @@
                 (mark o c) (: i (o >> 3) old (cls i)
                               (pin cls i (old = 'int || c = 'int ? 'int 'sse)))
                 (walk o mty)
-                 (? (flo? mty) (mark o 'sse)
+                 (? (two? mty && <mty = 'bitfield) (mark o 'int)
                     (arr? mty)
                      (: esz (tsz g <>mty) (each ^(<>>mty) (i \ walk (o + i * esz) <>mty), 1))
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (fields o <e2)))
-                    (mark o 'int))
+                    (0 < o % tal g mty ? (pin cls 'mis 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
                 (fields 0 <se,
-                 <>se <= 8 ? [(peep cls 0 'int)]
-                   [(peep cls 0 'int) (peep cls 1 'int)])))))
+                 cls 'mis ? ()
+                   (<>se <= 8 ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
    ; the HFA base: the one float type of every scalar leaf, else (). AAPCS-VFP aligns a candidate
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)

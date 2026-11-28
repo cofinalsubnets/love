@@ -31,16 +31,12 @@ vapass al16m
 varight empty
 wrong ldouble
 wrong ea
-wrong pk9
-wrong pk3
-wrong pkm5
 vawrong ldouble
-vawrong pk9
-vawrong pk3
-vawrong pkm5
 split flex gcc
+split pka clang
 split flexl gcc
 vasplit flex gcc
+vasplit pka clang
 vasplit flexl gcc
 layout ldouble.sizeof 8 16
 layout ldouble.align 8 16
