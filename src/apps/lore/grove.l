@@ -17,7 +17,7 @@
 (borrow mesh)                          ; the tubes
 (borrow lore)                          ; lace, in C
 (:
- (rr g lo hi) (lo + (hi - lo) * rnd g)
+ (rr g lo hi) (lo + (hi - lo) * rnd g)            ; a throw takes a : row of its own: operand order is unspecified
  (num? v) (charm? v || gem? v)
  ; d turned off by ang toward a thrown bearing round it
  (spread g d ang) (swivel d (swivel (side d) d (rr g 0.0 tau)) ang)
@@ -74,16 +74,17 @@
    ; a cluster of seeds hanging under q: a loose drooping head of winged seeds, each turned
    ; its own way
    (seeds! q) (: c (c+ q [0.0 (rr g -0.25 -0.15) 0.0]) ph (rr g 0.0 tau) n (int (lr fr 'n 25.0 45.0))
-     (each ^n (i \ (: o [(rr g -0.11 0.11) (rr g -0.12 0.08) (rr g -0.11 0.11)]
-                     ax (unit [(rr g -1.0 1.0) (rr g -1.0 0.3) (rr g -1.0 1.0)])
+     (each ^n (i \ (: ox (rr g -0.11 0.11) oy (rr g -0.12 0.08) oz (rr g -0.11 0.11) o [ox oy oz]
+                     ux (rr g -1.0 1.0) uy (rr g -1.0 0.3) uz (rr g -1.0 1.0) ax (unit [ux uy uz])
                      (pt! (c+ c o) (c* 0.035 ax) (c* 0.006 (side ax)) 3 (rr g 0.8 1.1) 0.0 ph)))))
    ; a spray: a crooked bare twig off q forking n times more, shorter each time, a tuft at
    ; one in lf of its ends; a sprig is one, bare, what a twig end shows in winter
    (spray! q d len n lf) (: sp (branch! q d len 2 (0.004 + 0.006 * n) (0.003 + 0.005 * n) 0.6 0.05)
-     (n > 0 ? (each [1 2] (i \ (rnd g < 0.8 ? (spray! (sp i) (unit (c+ (spread g (dir (sp (i - 1)) (sp i)) (rr g 0.4 0.9)) [0.0 0.1 0.0]))
-                                                       (len * rr g 0.5 0.75) (n - 1) lf))))
+     (n > 0 ? (each [1 2] (i \ (rnd g < 0.8 ? (: w (unit (c+ (spread g (dir (sp (i - 1)) (sp i)) (rr g 0.4 0.9)) [0.0 0.1 0.0]))
+                                                 l (len * rr g 0.5 0.75)
+                                                 (spray! (sp i) w l (n - 1) lf)))))
               (rnd g < lf ? (tuft! (sp 2) (dir (sp 1) (sp 2))))))
-   (sprig! q d) (spray! q (unit (c+ (spread g d (rr g 0.5 1.2)) [0.0 0.2 0.0])) (rr g 0.4 0.9) 2 0.0)
+   (sprig! q d) (: w (unit (c+ (spread g d (rr g 0.5 1.2)) [0.0 0.2 0.0])) l (rr g 0.4 0.9) (spray! q w l 2 0.0))
    ; a twig end: a few short twigs, each with a leaf or three off its end; and on some, seeds
    (tuft! q d) (each ^(int (rr g 3.0 5.99))
                  (j \ (: td (unit (c+ (spread g d (rr g 0.3 1.0)) [0.0 0.15 0.0])) e (inside (c+ q (c* (rr g 0.12 0.35) td)))
@@ -96,7 +97,7 @@
      (each ^n (j \ (: o (b (int (rr g (1.0 * i0) (k + 0.99)))) d (unit (c+ (spread g ld (rr g 0.6 1.5)) [0.0 0.15 0.0]))
                      st (branch! o d (rr g 0.3 0.8) 2 0.05 0.035 0.6 0.0) e (dir (st 1) (st 2))   ; a stub
                      (tuft! (st 2) e,
-                      each ^(int (rr g 2.0 3.99)) (i \ spray! (st 2) (unit (c+ (spread g e (rr g 0.2 0.8)) [0.0 0.2 0.0])) (rr g 0.8 1.3) 2 0.55))))))   ; its twigs, a tuft at 0.55 of their ends
+                      each ^(int (rr g 2.0 3.99)) (i \ (: w (unit (c+ (spread g e (rr g 0.2 0.8)) [0.0 0.2 0.0])) l (rr g 0.8 1.3) (spray! (st 2) w l 2 0.55))))))))   ; its twigs, a tuft at 0.55 of their ends
    ; the kit a scene's habit grows the wood with; the habit answers the fork
    kit {'rr (rr g) 'spread (spread g) 'dir dir 'seg seg! 'branch branch! 'head head! 'spray spray!
         'sprig sprig! 'tuft tuft! 'leaf leaf!}
@@ -117,7 +118,7 @@
    (end! q d) (peep sp 'ends 'tuft @ 'tuft (k 'tuft q d) 'sprig (k 'sprig q d) 'spray (k 'spray q d (rr 0.8 1.3) 2 0.55) ())
    h (th sp 'height 0.0) hh (max h 0.05) tn (peep sp 'pieces 5) gr (peep sp 'girth [0.2 0.1]) cr (peep sp 'crook 0.0)
    b (rr 0.0 tau) ln (th sp 'lean 0.0) top [(ln * hh * cos b) hh (ln * hh * sin b)]
-   tq (map (i \ (: p (c* (i / (1.0 * tn)) top) (0 < i < tn ? (c+ p [(rr (0.0 - cr) cr) 0.0 (rr (0.0 - cr) cr)]) p))) ^(tn + 1))
+   tq (map (i \ (: p (c* (i / (1.0 * tn)) top) (0 < i < tn ? (: cx (rr (0.0 - cr) cr) cz (rr (0.0 - cr) cr) (c+ p [cx 0.0 cz])) p))) ^(tn + 1))
    _ (h > 0.05 ? (each ^tn (i \ seg! (tq i) (tq (i + 1)) (gr 0 + (gr 1 - gr 0) * i / tn))))
    ; ..a point t of the way along joints js, and the way they run there
    (on js t) (: m (#js - 1) x (t * m) i (min (m - 1) (int x)) [(lerp (js i) (js (i + 1)) (x - i)) (dir (js i) (js (i + 1)))])
@@ -125,12 +126,14 @@
      (: L <ls al (peep L 'along [0.5 1.0]) r (peep L 'r [0.05 0.02]) cn (peep L 'cone 0.0) hd (peep L 'head ()) tw (peep L 'twigs ())
         (each ^(int (th L 'n 3.0 + 0.5))
           (j \ (: t (rr (al 0) (al 1)) a (on js t)
-                  d (unit (c+ (spread (a 1) (th L 'out 0.5 * 1.5708)) [0.0 (th L 'up 0.0) 0.0]))
-                  bb (branch! (a 0) d (th L 'len 1.0 * (1.0 - cn * t)) (peep L 'pieces 4) (r 0) (r 1) (th L 'bend 0.3) (th L 'droop 0.0))
+                  sd (spread (a 1) (th L 'out 0.5 * 1.5708)) du (th L 'up 0.0) d (unit (c+ sd [0.0 du 0.0]))
+                  bl (th L 'len 1.0 * (1.0 - cn * t)) bn (th L 'bend 0.3) dr (th L 'droop 0.0)
+                  bb (branch! (a 0) d bl (peep L 'pieces 4) (r 0) (r 1) bn dr)
                   ((two? hd ? (head! bb 1 (int (rr (hd 0) (hd 1 + 0.99))))),
                    (each (drop 1 ^#bb) (i \ (: e (dir (bb (i - 1)) (bb i)) (each ^(int (th L 'leaves 0.0 + 0.5)) (_ \ leaf! (bb i) (spread e (rr 0.4 1.2))))))),
                    (two? tw ? (each (drop 2 ^#bb) (i \ (: e (dir (bb (i - 1)) (bb i))
-                                                          tb (branch! (bb i) (unit (c+ (spread e (rr 0.5 1.1)) [0.0 -0.4 0.0])) (rr (tw 0) (tw 1)) 2 0.018 0.01 0.4 0.15)
+                                                          td (unit (c+ (spread e (rr 0.5 1.1)) [0.0 -0.4 0.0])) tl (rr (tw 0) (tw 1))
+                                                          tb (branch! (bb i) td tl 2 0.018 0.01 0.4 0.15)
                                                           (end! (tb 2) (dir (tb 1) (tb 2))))))),
                    grow bb >ls))))))
    cl (peep sp 'clump ()) lv (peep sp 'levels ())

@@ -91,7 +91,7 @@
    (in? k lim) (aall (mag (t1 k) <= lim + 0.0001 + 99.0 * (wall-h <= t1 'y)))
    st (pins (at 12.0) 'px -2.0 'pz -3.5 'th 0.6 'ph 0.9)
    f1 (court-frame st) f2 (court-frame (pin st 'tree (tree-grow 7 @ tr (pins tr 'segs () 'kind (tr 'kind * 0.0 - 1.0) 'x (tr 'x * 0.0 - 99.0)))))
- (test (show (t1 'segs) = show (t2 'segs)) (aall (t1 'x = t2 'x)) (show (t1 'segs) != show (t3 'segs))
+ (test (show (t1 'segs) = show (t2 'segs)) (all (k \ aall (t1 k = t2 k)) '(x y z ax ay az sx sy sz kind)) (show (t1 'segs) != show (t3 'segs))
        (0.0 < bs 0) (0.0 < bs 2) (fork 0 < bs 0) (fork 2 < bs 2)
        (7.0 < fork 1 < 9.0) (8 < #segs) (5000 < n)
        (in? 'x (yard-a - 0.1)) (in? 'z (yard-b - 0.1)) (aall (0.0 < t1 'y))
