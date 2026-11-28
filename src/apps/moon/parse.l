@@ -404,6 +404,7 @@
                  pin t 'tags {},          ; a block tag's spelling -> its stag key
                  pin t 'utag {},          ; the union tags
                  pin t 'tunion {},        ; ..and the transparent_union ones
+                 pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
@@ -799,7 +800,11 @@
                               (pbits ps <>dr @ bw
                                  (atom? bw ? () (dfin (pkbf <dr <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
                              ; a trailing __attribute__((..)): its own ask
-                             (pattpk ps <>dr @ pa (dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
+                             (pattpk ps <>dr @ pa (famck <dr ts3 <>dr, dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
+                      ; a count-0 array member spelled `[]` is flexible, its struct's finish pins it
+                      (famck m ts rest)
+                       (qbare <>m @ ty (arr? ty && <>>ty = 0 && emptyb? ts (#ts - #rest) ? (pin ps 'famseen 1)))
+                      (emptyb? ts n) (0 < n && (peekp ts "[" && peekp >ts "]" || emptyb? >ts (n - 1)))
                       r (dts ts2 ())
                       ; <r and acc are both reversed (pmembers revs at "}"): prepend as is
                       (two? r ? (pmembers ps <>r (<r + acc)))))))))
@@ -978,6 +983,7 @@
                               pin ps 'tagdef 1,
                               uni ? (pin (ps 'utag) tag2 1) 0,
                               tu ? (pin (ps 'tunion) tag2 1) 0,
+                              ps 'famseen ? (pin (ps 'famtag) tag2 1, pin ps 'famseen ()) 0,
                               [['struct tag2] <>pa])))))
                     (tag ? [['struct (tagref ps tag)] ts3])))
              (tkw? t 'enum)
@@ -2953,7 +2959,7 @@
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
                          [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why

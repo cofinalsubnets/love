@@ -64,8 +64,10 @@
           (st "bf3" "II" [[".a" "l"] [".b" "#7"]] "{ long a; unsigned b : 7; }")
           (un "uif" "I" [[".a" "i"]] "{ int a; float b; }") (un "udl" "I" [[".a" "d"]] "{ double a; long b; }")
           (un "ufd" "S" [[".a" "d"]] "{ double a; float b; }") (un "u12" "II" (arr ".a" 3 "i") "{ int a[3]; float b; }")
-          (st "empty" "" [] "{ }") (st "flex" "I" [[".a" "i"]] "{ int a; char b[]; }")
-          (st "flexl" "II" [[".a" "l"] [".b" "i"]] "{ long a; int b; char c[]; }")]
+          (st "empty" "" [] "{ }") (st "flex" "M" [[".a" "i"]] "{ int a; char b[]; }")
+          (st "flexl" "M" [[".a" "l"] [".b" "i"]] "{ long a; int b; char c[]; }")
+          (st "flexn" "M" [[".a" "i"] [".in.c" "i"]] "{ int a; struct { int c; char d[]; } in; }")
+          (st "zlen" "I" [[".a" "i"]] "{ int a; char b[0]; }")]
    byname {}
    _ (each kinds (x \ pin byname (x 'nm) x))
 
