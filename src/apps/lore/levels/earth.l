@@ -264,7 +264,7 @@
 ; ..bouquets and wreaths stood in a drift, n tried by seed sd over its x a to b and z c to
 ; d; each bouquet a picture turned roughly to the street, leaning by s, each wreath leant
 ; back into the heap
-(: (rnd i) (: v (sin (i * 12.9898 + 78.233) * 43758.5453) (v - floor v)))
+(: rnd hash01)
 (: blooms [posies lilies roses])
 (: (strew x y z s sd) (: t (rnd (sd + 0.61)) b (blooms (int (floor (2.99 * rnd (sd + 0.29)))))
    (? (t < 0.12) [(decal [x (y + 0.4) z] [0 0.45 -0.89] [0 0.89 0.45] 0.95 0.95 wreath)]

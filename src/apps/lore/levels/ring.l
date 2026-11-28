@@ -8,7 +8,7 @@
 ; the vines the loop grows on it. over it all a pink orb hangs in the ring's middle, a lift
 ; up to it from the tube's inside, and in it a shipping container where the hall's stereo
 ; is heard too
-(borrow scenery)
+(borrow scenery (vec hash3))
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is
@@ -42,7 +42,7 @@
 ; ceiling; each asked of x a number or a tray of them
 (: (span v) (max v -v))
 ; ..a die for a and b, 0 to 1
-(: (h01 a b) (: s (sin (a * 12.9898 + b * 78.233 + 0.5) * 43758.5453) (s - floor s)))
+(: (h01 a b) (hash3 a b 0.5))
 (: (swell x z) (: a (tau * x / lx) b (tau * z / lz)
    (0.9 * (0.5 + 0.5 * sin (5.0 * a + 0.3)) * (0.5 + 0.5 * sin (3.0 * b + 1.1)) + 0.3 * sin (11.0 * a - 4.0 * b))))
 ; ..the river: wn times round the tube for once round the ring, 0 the tube's inside all

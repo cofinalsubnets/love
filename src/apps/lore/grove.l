@@ -146,7 +146,7 @@
  ; the bark, a texture a centimetre a texel, tiling round and along: dark, faintly mottled,
  ; thin pale streaks running down and fading; a share of the wood's own colour
  (grove-bark _) (: w 32 h 128
-   (hash x k) (frac (sin (x * 12.9898 + k * 78.233) * 43758.5453))
+   (hash x k) (hash3 x k 0)
    (mesh-pic w h (\ x y (: u (tau * x / w) v (tau * y / h)
                          mot (0.04 * sin (u * 2.0 + v * 3.0) * sin (v * 5.0 - u))
                          s0 (hash x 1) s1 (hash x 2) ln (8.0 + 50.0 * hash x 3)   ; a streak's column, top and run
