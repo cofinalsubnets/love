@@ -50,13 +50,12 @@ static struct g
  *sset(struct g *g, word s, int k, word v);
 static word
  assq(struct g *g, word l, word k),
- eget(struct g *g, struct env *e, int k),
+ eget(struct env *e, int k),
  lget(struct g *g, word y, int k),
  memq(struct g *g, word l, word k),
  sget(struct g *g, word s, int k);
 // ev
 static love_noinline struct g *c0(struct g *g, lvm_t *y);
-struct g *eval(struct g *g);
 
 // a function's compile state. fars: a let's binding names, pinned before its lambdas compile
 enum { EStack, EArgs, EImps, ELams, EBranch, EExit, ESites, EFars, EN };
@@ -65,7 +64,6 @@ struct env {
  word len,        // thread length: a fixnum, so no store to it needs a barrier
   v[EN]; };       // the mutable scope, as ev.l's (c 'stk) (c 'imp)
 
-static Ana(ana_2, word, word);
 static Cata(pull) { return ok(g) ? ((cata*) pop1(g))(g, c) : g; }
 
 static love_inline struct g *c0_ix(struct g *g, struct env **c, lvm_t *i, word x) {
@@ -74,7 +72,7 @@ static love_inline struct g *c0_ix(struct g *g, struct env **c, lvm_t *i, word x
 static love_inline struct g *c0_i(struct g *g, struct env **c, lvm_t *i) {
  return incl(*c, 1), push(g, 2, c1_i, i); }
 
-static love_inline word eget(struct g *g, struct env *e, int k) { return e->v[k]; }
+static love_inline word eget(struct env *e, int k) { return e->v[k]; }
 static struct g *eset(struct g *g, struct env **c, int k, word v) {
  if (ok(g)) (*c)->v[k] = v, gen_wb_cell(g, (*c)->v + k, v);
  return g; }
@@ -117,7 +115,6 @@ static struct g *enscope(struct g *g, struct env *par, word args, word imps) {
  c->v[EArgs] = g->sp[1], c->v[EImps] = g->sp[2];
  g->sp += 2, g->sp[0] = (word) tagthread((union u*) c, Width(struct env));
  return g; }
-
 
 static word memq(struct g *g, word l, word k) {
  for (; chainp(l); l = B(l)) if (eql(g, k, A(l))) return l;
@@ -185,7 +182,7 @@ static Cata(c1) {
 static Cata(c1_yield) { return g; }
 
 static Cata(c1_cond_pop_exit) { return
- g = eset(g, c, EExit, B(eget(g, *c, EExit))),
+ g = eset(g, c, EExit, B(eget(*c, EExit))),
  pull(g, c); }
 
 static Cata(c1_apn) {
@@ -197,7 +194,6 @@ static Cata(c1_apn) {
   if (Kp[0].ap == lvm_ret) Kp -= 1, Kp[0].ap = lvm_tapn, Kp[1].x = arity;
   else Kp -= 2, Kp[0].ap = lvm_apn, Kp[1].x = arity; }
  return pull(g, c); }
-
 
 static Cata(c1_i) {
  lvm_t *i = (void*) pop1(g);
@@ -237,21 +233,21 @@ static Cata(c1_ar, lvm_t *i, word ar) { return
 
 static Cata(c1_cur) {
  struct env *e = (void*) pop1(g);
- uintptr_t ar = llen(eget(g, e, EArgs)) + llen(eget(g, e, EImps));
+ uintptr_t ar = llen(eget(e, EArgs)) + llen(eget(e, EImps));
  return ar == 1 ? pull(g, c) : c1_ar(g, c, lvm_cur, ar); }
 
 static Cata(c1_ret) {
  struct env *e = (struct env*) pop1(g);
- uintptr_t ar = llen(eget(g, e, EArgs)) + llen(eget(g, e, EImps));
+ uintptr_t ar = llen(eget(e, EArgs)) + llen(eget(e, EImps));
  return c1_ar(g, c, lvm_ret, ar); }
 
-cata1(c1_cond_push_branch, g = gxl(push(g, 2, Kp, eget(g, *c, EBranch))), g = eset(g, c, EBranch, ok(g) ? pop1(g) : zero))
-cata1(c1_cond_push_exit, g = gxl(push(g, 2, Kp, eget(g, *c, EExit))), g = eset(g, c, EExit, ok(g) ? pop1(g) : zero))
-cata1(c1_cond_pop_branch, Kp -= 2, Kp[0].ap = lvm_cond, Kp[1].x = A(eget(g, (*c), EBranch)),   // Kp[1] = a same-thread address: no cross-gen edge
-      g = eset(g, c, EBranch, B(eget(g, *c, EBranch))))
+cata1(c1_cond_push_branch, g = gxl(push(g, 2, Kp, eget(*c, EBranch))), g = eset(g, c, EBranch, ok(g) ? pop1(g) : zero))
+cata1(c1_cond_push_exit, g = gxl(push(g, 2, Kp, eget(*c, EExit))), g = eset(g, c, EExit, ok(g) ? pop1(g) : zero))
+cata1(c1_cond_pop_branch, Kp -= 2, Kp[0].ap = lvm_cond, Kp[1].x = A(eget(*c, EBranch)),   // Kp[1] = a same-thread address: no cross-gen edge
+      g = eset(g, c, EBranch, B(eget(*c, EBranch))))
 
 static Cata(c1_cond_exit) {
- union u *a = cell(A(eget(g, (*c), EExit)));
+ union u *a = cell(A(eget(*c, EExit)));
  if (a->ap == lvm_ret || a->ap == lvm_tap)
   Kp = memcpy(Kp - 2, a, 2 * sizeof(*Kp));
  else if (a->ap == lvm_tapn)
@@ -264,7 +260,6 @@ lvm(_lvm_yieldk) { return
  Ip = Ip[1].m,
  Pack(g),
  encode(g, status_yield); }
-
 
 // no fault handler, by design: a hardware fault is a crash whose core names the site
 struct g *eval(struct g *g) {
@@ -293,12 +288,12 @@ static word es_idx(struct g *g, word x, word s) {     // the slots above x's
  for (; chainp(s); i += (word) es_n(A(s)), s = B(s)) if (eql(g, x, A(s))) return i;
  return -1; }
 static struct g *es_push(struct g *g, struct env **c) {   // one operand slot more
- word s = eget(g, *c, EStack);
+ word s = eget(*c, EStack);
  bool run = chainp(s) && charmp(A(s)) && getcharm(A(s)) > 0;
  g = gxl(push(g, 2, putcharm(run ? getcharm(A(s)) + 1 : 1), run ? B(s) : s));
  return ok(g) ? eset(g, c, EStack, pop1(g)) : g; }
 static struct g *es_pop(struct g *g, struct env **c, uintptr_t k) {   // k slots fewer
- word s = eget(g, *c, EStack);
+ word s = eget(*c, EStack);
  for (; k && chainp(s); s = B(s)) {
   uintptr_t n = es_n(A(s));
   if (n > k) {
@@ -307,6 +302,13 @@ static struct g *es_pop(struct g *g, struct env **c, uintptr_t k) {   // k slots
   k -= n; }
  return eset(g, c, EStack, s); }
 
+// x onto *c's imports, so c1_var's offset holds; x re-read from there, since the push can GC
+static struct g *ana_imp(struct g *g, struct env **c, word *x) {
+ g = gxl(push(g, 2, *x, eget(*c, EImps)));
+ g = eset(g, c, EImps, ok(g) ? pop1(g) : zero);
+ *x = ok(g) ? A(eget(*c, EImps)) : zero;
+ return g; }
+
 static Ana(ana_v) {
  word y;
  if (!ok(g)) return g;
@@ -314,14 +316,11 @@ static Ana(ana_v) {
   if (zerop(d)) {
    if ((y = stacklook(g, 0, x))) return ana_q(g, c, y);
    // an undefined global, lvm_index's at run time; captured only when nested, since at top
-   // level imps would alias an uninitialized arg slot. x re-read: the push can GC
-   if (!zerop((*c)->par))
-    g = gxl(push(g, 2, x, eget(g, *c, EImps))),
-    g = eset(g, c, EImps, ok(g) ? pop1(g) : zero),
-    x = ok(g) ? A(eget(g, *c, EImps)) : zero;
+   // level imps would alias an uninitialized arg slot
+   if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
    return c0_ix(g, c, lvm_index, x); }
   // a let's lambda
-  if ((y = assq(g, eget(g, d, ELams), x))) {
+  if ((y = assq(g, eget(d, ELams), x))) {
    // not built yet: a backpatch site on d, the lams-owning scope
    word site = zero;
    if (zerop(lget(g, y, LThread))) {
@@ -330,7 +329,7 @@ static Ana(ana_v) {
     if (ok(g)) g = sset(g, g->sp[0], SEntry, y);    // re-read sp0: a grow moves it
     if (ok(g)) g = sset(g, g->sp[0], SCell, zero);
     if (ok(g)) {
-     g = gxl(push(g, 2, g->sp[0], eget(g, d, ESites)));
+     g = gxl(push(g, 2, g->sp[0], eget(d, ESites)));
      if (ok(g)) g = eset(g, &d, ESites, pop1(g)), site = pop1(g); }
     um(g), um(g); }
    incl(*c, 2);
@@ -338,32 +337,25 @@ static Ana(ana_v) {
     g = ana_ap(g, c, lget(g, g->sp[1], LImps));
    return g; }
   // a let binding in this scope: a direct stack slot
-  if (d == *c && memq(g, eget(g, d, EStack), x)) return
-    c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(g, d, EStack))));
+  if (d == *c && memq(g, eget(d, EStack), x)) return
+    c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack))));
   // the shadow guard: d's let binds x (fars) before it is a lams entry or a slot, so the walk
   // must not escape to an enclosing binding of the same spelling
-  if (!zerop(eget(g, d, EFars)) && memq(g, eget(g, d, EFars), x) &&
-      !(!zerop(d->par) && memq(g, eget(g, d->par, EStack), x))) {
-   if (!zerop((*c)->par))
-    g = gxl(push(g, 2, x, eget(g, *c, EImps))),
-    g = eset(g, c, EImps, ok(g) ? pop1(g) : zero),
-    x = ok(g) ? A(eget(g, *c, EImps)) : zero;
+  if (!zerop(eget(d, EFars)) && memq(g, eget(d, EFars), x) &&
+      !(!zerop(d->par) && memq(g, eget(d->par, EStack), x))) {
+   if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
    return c0_ix(g, c, lvm_index, x); }
   // a let binding, closure var or arg; from an enclosing scope, imported so c1_var's offset holds
-  if (memq(g, eget(g, d, EStack), x) || memq(g, eget(g, d, EImps), x) || memq(g, eget(g, d, EArgs), x)) {
+  if (memq(g, eget(d, EStack), x) || memq(g, eget(d, EImps), x) || memq(g, eget(d, EArgs), x)) {
    incl(*c, 2);
-   if (d != *c)
-    g = gxl(push(g, 2, x, eget(g, *c, EImps))),
-    g = eset(g, c, EImps, ok(g) ? pop1(g) : zero),
-    x = ok(g) ? A(eget(g, *c, EImps)) : zero;
-   return push(g, 3, c1_var, x, eget(g, *c, EStack)); } } }
-
+   if (d != *c) g = ana_imp(g, c, &x);
+   return push(g, 3, c1_var, x, eget(*c, EStack)); } } }
 
 static Cata(c1_var) {
  word v = pop1(g), i = (word) es_len(pop1(g)); // stack inset
- for (word l = eget(g, (*c), EImps); !zerop(l); l = B(l), i++)
+ for (word l = eget(*c, EImps); !zerop(l); l = B(l), i++)
   if (eql(g, v, A(l))) goto out;
- for (word l = eget(g, (*c), EArgs); !zerop(l); l = B(l), i++)
+ for (word l = eget(*c, EArgs); !zerop(l); l = B(l), i++)
   if (eql(g, v, A(l))) break;
 out:
  return Kp -= 2,
@@ -389,7 +381,6 @@ static love_noinline Ana(analyze) {
   if (a == g->nom[RnDef]) return ana_d(g, c, b);
   if (a == g->nom[RnCond]) return ana_c(g, c, b); }
  return ana_2(g, c, x, a, b); }
-
 
 // nom p -> m over x, quoted data kept -> the result on sp0
 static struct g *subst1(struct g *g, word x, word p, word m) {
@@ -419,8 +410,8 @@ static struct g *c0_lambda(struct g *g, struct env **c, intptr_t imps, intptr_t 
    word p = A(e), hit = 0; struct str *nm;
    if (!nomp(p) || ((nm = nom_str(g, p)) && len(nm) == 1 && *txt(nm) == '_')) continue;
    for (struct env *d2 = *c; !hit && !zerop(d2); d2 = d2->par)
-    hit = memq(g, eget(g, d2, EArgs), p) || memq(g, eget(g, d2, EFars), p)
-       || memq(g, eget(g, d2, EStack), p);
+    hit = memq(g, eget(d2, EArgs), p) || memq(g, eget(d2, EFars), p)
+       || memq(g, eget(d2, EStack), p);
    if (!hit) continue;
    mm(g, &p);
    g = have(g, Width(struct mint));
@@ -436,7 +427,7 @@ static struct g *c0_lambda(struct g *g, struct env **c, intptr_t imps, intptr_t 
 
  if (ok(g)) {
   d = (struct env*) pop1(g);
-  exp = eget(g, d, EArgs);
+  exp = eget(d, EArgs);
   int n = 0;
   for (; chainp(B(exp)); exp = B(exp), n++) g = push(g, 1, A(exp));
   for (g = push0(g); n--; g = gxr(g));
@@ -452,7 +443,7 @@ static struct g *c0_lambda(struct g *g, struct env **c, intptr_t imps, intptr_t 
     ip = g->ip,
     avec(g, ip, g = c1(g, &d)); }
 
- if (ok(g)) k = g->ip, g->ip = ip, g = gxl(push(g, 2, k, eget(g, d, EImps)));
+ if (ok(g)) k = g->ip, g->ip = ip, g = gxl(push(g, 2, k, eget(d, EImps)));
 
  return um(g), um(g), um(g), g; }
 
@@ -471,8 +462,6 @@ static Ana(c0_cond_r) { return
   g = push(g, 1, c1_cond_push_branch),
   g = c0_cond_r(g, c, BB(x))), g); }
 
-
-static struct g *ana_ap_r2l(struct g *g, struct env **c, word x);
 static struct g *ana_ap(struct g *g, struct env **c, intptr_t x) {
  if (!ok(g)) return g;
  // the quoted cell is read as a nif's code, so it must be a static nif, never heap: on wasm a
@@ -521,7 +510,6 @@ static struct g *ana_ap(struct g *g, struct env **c, intptr_t x) {
 
  return g; }
 
-
 static struct g *ana_ap_r2l(struct g *g, struct env **c, word x) {
  if (ok(g) && c0_deep(g)) return c0_scare(g);
  if (chainp(x)) {
@@ -542,14 +530,12 @@ static struct g *rev(struct g *g, word l) {          // -> the reversed copy, pu
  for (; ok(g) && chainp(l); l = B(l)) g = gxl(push(g, 1, A(l)));
  return forget(); }
 
-static struct g *ldels(struct g *g, word lam, word l);
-
 // a lexically bound nom shadows a macro (ev.l's wx/cprop twin); binders only, since imps
 // may record undefined globals
 static bool lexbound(struct g *g, struct env *d, word x) {
  for (; !zerop(d); d = d->par)
-  if (memq(g, eget(g, d, EArgs), x) || memq(g, eget(g, d, EStack), x) ||
-      memq(g, eget(g, d, EFars), x) || assq(g, eget(g, d, ELams), x)) return true;
+  if (memq(g, eget(d, EArgs), x) || memq(g, eget(d, EStack), x) ||
+      memq(g, eget(d, EFars), x) || assq(g, eget(d, ELams), x)) return true;
  return false; }
 
 static love_inline Ana(ana_2, word a, word b) {
@@ -571,12 +557,11 @@ static love_inline Ana(ana_2, word a, word b) {
  return avec(g, b, g = analyze(g, c, a)),
         ana_ap(g, c, b); }
 
-love_inline Ana(ana_q) { return c0_ix(g, c, lvm_quote, x); }
+static love_inline Ana(ana_q) { return c0_ix(g, c, lvm_quote, x); }
 static love_inline Ana(ana_l) {
-  if (!chainp(B(x))) return ana_q(g, c, A(x)); // one operand, no params: quote
-  return g = c0_lambda(g, c, zero, x),
-         analyze(g, c, ok(g) ? pop1(g) : 0); }
-static Ana(c0_cond_r);
+ if (!chainp(B(x))) return ana_q(g, c, A(x)); // one operand, no params: quote
+ return g = c0_lambda(g, c, zero, x),
+        analyze(g, c, ok(g) ? pop1(g) : 0); }
 static love_inline Ana(ana_c) {
  return !chainp(B(x)) ? analyze(g, c, A(x)) :
     (g = push(g, 2, x, c1_cond_pop_exit),
@@ -593,7 +578,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
   if (bf && evenp(bf)) {
    g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, exp, zero, zero, bf)))))));
    if (ok(g)) exp = pop1(g); } }
- g = enscope(g, *b, eget(g, (*b), EArgs), eget(g, (*b), EImps));
+ g = enscope(g, *b, eget(*b, EArgs), eget(*b, EImps));
  if (!ok(g)) return forget();
  struct env *q = (struct env*) pop1(g), **c = &q;
  word nom = zero, def = zero, ndef = zero, lam = zero,
@@ -605,13 +590,13 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  // enclosing sibling and under-applies (ev.l avb's 'far guard)
  for (d = exp; chainp(d) && chainp(B(d)); d = BB(d)) {
   for (e = A(d); chainp(e) && !nomp(e); e = A(e)); // (f x..) define-sugar to the name
-  g = gxl(push(g, 2, e, eget(g, q, EFars)));
+  g = gxl(push(g, 2, e, eget(q, EFars)));
   if (!ok(g)) return forget();
   g = eset(g, &q, EFars, pop1(g)); }
 
  // vars and defs, each earlier binding exposed on the enclosing stack so a sibling ref
  // captures rather than reading a same-named global; restored before emission
- os = eget(g, *b, EStack);
+ os = eget(*b, EStack);
  while (chainp(exp) && chainp(B(exp))) {
   for (d = A(exp), e = AB(exp); chainp(d) && !nomp(d); e = pop1(g), d = A(d)) {  // a named sym is a chain: stop at it
    g = gxl(push(g, 2, e, zero));
@@ -626,14 +611,14 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
    g = gxl(gxr(lbox(c0_lambda(g, c, zero, B(e)))));
    if (!ok(g)) return forget();
    lam = pop1(g); }
-  g = gxl(push(g, 2, d, eget(g, *b, EStack)));
+  g = gxl(push(g, 2, d, eget(*b, EStack)));
   g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
   exp = BB(exp); }
  g = eset(g, b, EStack, os);
 
  intptr_t l = llen(nom);
  bool oddp = chainp(exp),
-      globp = !oddp && zerop(eget(g, (*b), EArgs)); // top level: global bindings
+      globp = !oddp && zerop(eget(*b, EArgs)); // top level: global bindings
  if (!oddp) { // no body: the last definition's name
   g = gxl(push(g, 2, A(nom), zero));
   if (!ok(g)) return forget();
@@ -693,7 +678,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!ok(g)) return forget();
 
  // closures final: backpatch each recursive ref
- for (d = eget(g, (*c), ESites); chainp(d); d = B(d)) {
+ for (d = eget(*c, ESites); chainp(d); d = B(d)) {
   union u *hole = cell(sget(g, A(d), SCell));
   hole->x = lget(g, sget(g, A(d), SEntry), LThread), gen_wb_cell(g, hole, hole->x); }
  g = eset(g, c, ESites, zero);
@@ -702,12 +687,12 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!ok(g)) return forget();
  nom = pop1(g);
  g = analyze(g, b, exp);
- g = gxl(push(g, 2, zero, e = eget(g, *b, EStack)));
+ g = gxl(push(g, 2, zero, e = eget(*b, EStack)));
  g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  for (def = ndef; chainp(nom); nom = B(nom), def = B(def))
   g = analyze(g, b, A(def)),
   g = globp && !mintp(A(nom)) ? c0_ix(g, b, lvm_defglob, A(nom)) : g,   // a `_` row (opfix's fresh nom) never reaches the book
-  g = gxl(push(g, 2, A(nom), eget(g, *b, EStack))),
+  g = gxl(push(g, 2, A(nom), eget(*b, EStack))),
   g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  return
   g = eset(g, b, EStack, e),
@@ -849,7 +834,7 @@ lvm(lvm_sortby) {
  if (nomp(l) || !chainp(l) || !chainp(B(l))) love_musttail return Push(l);   // under two elements: the list itself
  LvmResume(g, sortby_setup) }
 
-// a raise calls (help a b) through help_drive; help_ret_more hands the result to the raise site's
+// a raise calls (help a b) through numap_drive; help_ret_more hands the result to the raise site's
 // [resume a b], so (scare a b) and `missing` resume; any other is observed, then escapes to C
 static lvm(help_ret_more) {   // [result resume a b ..] -> resume sees result
  Ip = cell(Sp[1]);
@@ -860,8 +845,6 @@ static lvm(help_ret_scare) {  // result ignored: scares are not (yet) resumable
  return Pack(g), encode(g, status_scare); }
 static union u const help_more_k[] = { {help_ret_more} };
 static union u const help_scare_k[] = { {help_ret_scare} };
-static union u const help_drive[] =
- { {lvm_ap}, {.ap = ap_next}, {.ap = lvm_ret0} };
 
 // a scare's two words, for its help and the exit face
 void scare_args(struct g *c, word *a, word *b) {
@@ -872,7 +855,7 @@ void scare_args(struct g *c, word *a, word *b) {
  *b = s >= 0 ? putcharm(s) : s == ScareDeep ? putcharm(c0_room()) : zero; }
 
 // with nothing heard, or still too tight after a collect, the scare goes back to C. callers
-// Pack first and enter help_drive through Raise, whose jump keeps a caught scare off the C stack; help_more_k's raise has [resume a b] on the stack, any other names its case
+// Pack first and enter numap_drive through Raise, whose jump keeps a caught scare off the C stack; help_more_k's raise has [resume a b] on the stack, any other names its case
 love_noinline static struct g *love_raise(struct g *c, union u const *K) {
  word h = *task_help(c), a, b;
  if (h != ZeroPoint && avail(c) < 4) {
@@ -887,8 +870,8 @@ love_noinline static struct g *love_raise(struct g *c, union u const *K) {
   sp[0] = a, sp[1] = h;
   sp[2] = b;
   sp[3] = word(K);
-  c->ip = (union u*) help_drive;
-  return c;                       // ok-g: the raise site dispatches help_drive, in tail
+  c->ip = (union u*) numap_drive;
+  return c;                       // ok-g: the raise site dispatches numap_drive, in tail
  }
  if (K == help_more_k) c->scare = ScareRuntime;   // only now: a handled scare leaves the reason be
  return encode(c, status_scare);
@@ -1184,8 +1167,6 @@ lvm(lvm_callk) {
  Sp[1] = f_val;
  love_musttail return Ap(lvm_ap, g); }
 
-
-
 lvm(lvm_jump) { Ip = Ip[1].m; love_musttail return Continue(); }
 // the only compiled truthiness branch (`?`, `&&`, `||`): a compound is measured
 lvm(lvm_cond) {
@@ -1227,9 +1208,9 @@ lvm(lvm_quote) {
 
 // a port applied answers 1, as 0 does; the cask's twin body, kept apart by noicf
 lvm(lvm_port_io) {
-  Ip = cell(*++Sp);
-  *Sp = putcharm(1);
-  love_musttail return Continue(); }
+ Ip = cell(*++Sp);
+ *Sp = putcharm(1);
+ love_musttail return Continue(); }
 
 lvm(lvm_arg) {
  Have1();
