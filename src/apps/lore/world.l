@@ -2580,15 +2580,16 @@
  ; ..its mesh about its middle: orange, its seams standing just proud, two round it crossing
  ; square and about either pole of the first a curved one: 52 degrees out where the second
  ; crosses it, pinched to 82 toward the first, every triangle's front outward
+ ; ..a ball of radius r, nl rows of nm, all colour c: its corners, and each cell's four
+ (globe r nl nm c) (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm) n [(cos a * sin o) (sin a) (cos a * cos o)]
+                              [(r * n 0) (r * n 1) (r * n 2) 0.0 0.0 (n 0) (n 1) (n 2) (c 0) (c 1) (c 2)]))
+                       ^((nl + 1) * (nm + 1)))
+ (globe-cells nl nm) (: (at i j) (i * (nm + 1) + j)
+   (map (k \ (: i (k // nm) j (k % nm) [(at i j) (at i (j + 1)) (at (i + 1) (j + 1)) (at (i + 1) j)])) ^(nl * nm)))
  (ball-mesh _) (: r ball-r nl 8 nm 16 skin [0.85 0.33 0.08] seam [0.07 0.04 0.03]
    (vx p k col) [(k * p 0) (k * p 1) (k * p 2) 0.0 0.0 (p 0) (p 1) (p 2) (col 0) (col 1) (col 2)]
-   body (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm)
-                    (vx [(cos a * sin o) (sin a) (cos a * cos o)] r skin)))
-             ^((nl + 1) * (nm + 1)))
-   (at i j) (i * (nm + 1) + j)
-   bt (catmap (k \ (: i (k // nm) j (k % nm) a (at i j) b (at i (j + 1)) c (at (i + 1) (j + 1)) d (at (i + 1) j)
-                        [[a b c -1] [a c d -1]]))
-                 ^(nl * nm))
+   body (globe r nl nm skin)
+   bt (catmap ([a b c d] \ [[a b c -1] [a c d -1]]) (globe-cells nl nm))
    m 48
    (band u v w g) (catmap (j \ (: t (tau * j / m) c (c+ (c* (cos t) u) (c* (sin t) v)) (e h) (c+ (c* (sin h) c) (c* (cos h) w))
                                     [(vx (e (g t - 0.035)) (1.015 * r) seam) (vx (e (g t + 0.035)) (1.015 * r) seam)]))
@@ -2603,12 +2604,7 @@
    (mesh-pack (mesh vs (map out (bt + btris o1 + btris o2 + btris o3 + btris o4)))))
  ; ..a roller's: a ball of radius r all one colour c; drawn grey as bright as its own, its
  ; colour kept for what lights it true
- (roller-mesh r c) (: nl 12 nm 24
-   vs (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm) n [(cos a * sin o) (sin a) (cos a * cos o)]
-                  [(r * n 0) (r * n 1) (r * n 2) 0.0 0.0 (n 0) (n 1) (n 2) (c 0) (c 1) (c 2)]))
-           ^((nl + 1) * (nm + 1)))
-   (at i j) (i * (nm + 1) + j)
-   (mesh-pack (mesh vs (catmap (k \ (: i (k // nm) j (k % nm) [[(at i j) (at (i + 1) (j + 1)) (at i (j + 1)) -1] [(at i j) (at (i + 1) j) (at (i + 1) (j + 1)) -1]])) ^(nl * nm)))))
+ (roller-mesh r c) (mesh-pack (mesh (globe r 12 24 c) (catmap ([a b c d] \ [[a c b -1] [a d c -1]]) (globe-cells 12 24))))
  ; ..the ball's mesh turned and moved to where it is, lit there
  ; ..a plush's model, made by name or read from its file, its origin set on the floor under
  ; it: r half its height, w as far as it reaches across; a ball where there is none
@@ -2634,14 +2630,8 @@
                  (pin l 'base (map (j \ l 'base j + k * bc j * (0.25 + 0.75 * f)) ^3))) 0)
    {'pk pk2 'lit l})
  ; ..a wisp's: a pale gold ball, both faces of each triangle
- (wisp-mesh _) (: r wisp-r nl 6 nm 10 c [1.0 0.88 0.6] (at i j) (i * (nm + 1) + j)
-   vs (map (q \ (: a (pi * (q // (nm + 1) / nl - 0.5)) o (tau * (q % (nm + 1)) / nm) p [(cos a * sin o) (sin a) (cos a * cos o)]
-                  [(r * p 0) (r * p 1) (r * p 2) 0.0 0.0 (p 0) (p 1) (p 2) (c 0) (c 1) (c 2)]))
-           ^((nl + 1) * (nm + 1)))
-   ts (catmap (k \ (: i (k // nm) j (k % nm) a (at i j) b (at i (j + 1)) c (at (i + 1) (j + 1)) d (at (i + 1) j)
-                      [[a b c -1] [a c d -1] [a c b -1] [a d c -1]]))
-              ^(nl * nm))
-   (mesh-pack (mesh vs ts)))
+ (wisp-mesh _) (mesh-pack (mesh (globe wisp-r 6 10 [1.0 0.88 0.6])
+                                (catmap ([a b c d] \ [[a b c -1] [a c d -1] [a c b -1] [a d c -1]]) (globe-cells 6 10))))
  ; ..a car's next moment: the door opens as the level starts and stays open while any of the
  ; player is in its track; once they are out it shuts, opening again if they come back
  ; before it is home; held shut a moment, the car gathers speed along its track and is gone
