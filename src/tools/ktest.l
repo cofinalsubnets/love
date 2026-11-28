@@ -75,7 +75,7 @@
    ; KTEST_CORPUS: a lane's own roster; KTEST_INITRD: a file the kernel shows at /proc/initrd.
    ; qemu loads -initrd only for a linux kernel: the virts' elf takes it over fw_cfg
    media (? img? (: d (iso + ".dtb")
-                    _ (uwrite d (fdt 0x20000000))
+                    _ (uwrite d (fdt 0x1c000000))       ; 448M, as the firmware hands the arm: the rest is the gpu's
                     ; the pi's firmware leads the line with its own k=v words (~230 bytes): more here
                     ["-kernel" iso "-dtb" d "-append"
                      (join " " (map (k \ "bcm2709.k\(show k)=0x\(show (k * 1234567))") ^16)
@@ -106,7 +106,7 @@
                (d + ["-device" "virtio-blk-device,drive=d0"
                      "-global" "virtio-mmio.force-legacy=false"])
                (d + ["-device" "virtio-blk-pci,drive=d0"])))
-   ; raspi3ap: the zero 2 w's bcm2837 and 512M, 64M of it the gpu's. its console is
+   ; raspi3ap: the zero 2 w's bcm2837 and 512M, the dtb's 448M of it inle's. its console is
    ; the mini uart, serial1. KTEST_MEM: a lane's own
    mem  (env-of "KTEST_MEM" @ m (string? m ? m (pi? ? "512M" "1536M")))
    qemu (["timeout" ceil ("qemu-system-" + arch-mach (intern (pi? ? "a64" arch))) "-m" mem]
