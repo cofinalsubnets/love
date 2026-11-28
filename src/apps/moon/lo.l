@@ -46,8 +46,8 @@
    ; ..what a helper's call clobbers there: riscv's caller-saved file
    (lokc g) (w32s? g ? (racl g) lokl)
    ; a pair's low and high word in memory at o: big-endian lays the high word first
-   (plo g o) (mp? g ? (o + 4) o)
-   (phi g o) (mp? g ? o (o + 4))
+   (plo g o) (mp? g ? (o + wsize g) o)
+   (phi g o) (mp? g ? o (o + wsize g))
    ; a value as a pair -> [fs lo hi]: a word widens by its source's signedness
    (lop g v)
     (v @ ([vt [l h] fs] && pair? g vt) [fs l h]
@@ -55,7 +55,7 @@
          [vt r fs] (: n (rev fs @ (['li x k] . _) (x = r && cint? k ? k) _ ())
                       (lomk g @ l (lomk g @ h [(fs + [['mov l r]] + (? (usg? vt || ptr? vt || charm? n && 0 <= n) [['li h 0]]
                                                                         (charm? n) [['li h -1]]
-                                                                        [['mov h l] ['sar h 31]])) l h]))))
+                                                                        [['mov h l] ['sar h (wbits g - 1)]])) l h]))))
    ; to or from a pair: the float file through kits, a word its low half
    (lotrp g [vt r fs] ty)
     (? (pair? g ty && pair? g vt) [ty r fs]
@@ -103,17 +103,18 @@
           [(scc (op = 'gt ? 'lt 'ge) u) (lopcy g 'subs 'sbcs t k bl bh al ah)])))
    ; a pair by a literal count
    (lopshk g op rt fa al ah k)
-    (lomk g @ l (lomk g @ h
+    (: w (wbits g)
+     (lomk g @ l (lomk g @ h
        [rt [l h] (fa +
           (? (k < 1) [['mov l al] ['mov h ah]]
-             (63 < k && op != 'sar) [['li l 0] ['li h 0]]
+             (2 * w - 1 < k && op != 'sar) [['li l 0] ['li h 0]]
              (op = 'shl)
-              (32 <= k ? ([['mov h al]] + (k = 32 ? () [['shl h (k - 32)]]) + [['li l 0]])
-                 (lomk g @ c [['mov c al] ['shr c (32 - k)] ['mov h ah] ['shl h k] ['or h h c] ['mov l al] ['shl l k]]))
-             (32 <= k)
-              ([['mov l ah]] + (k = 32 ? () [[op l (min 31 (k - 32))]]) +
-               (op = 'shr ? [['li h 0]] [['mov h ah] ['sar h 31]]))
-             (lomk g @ c [['mov c ah] ['shl c (32 - k)] ['mov l al] ['shr l k] ['or l l c] ['mov h ah] [op h k]])))]))
+              (w <= k ? ([['mov h al]] + (k = w ? () [['shl h (k - w)]]) + [['li l 0]])
+                 (lomk g @ c [['mov c al] ['shr c (w - k)] ['mov h ah] ['shl h k] ['or h h c] ['mov l al] ['shl l k]]))
+             (w <= k)
+              ([['mov l ah]] + (k = w ? () [[op l (min (w - 1) (k - w))]]) +
+               (op = 'shr ? [['li h 0]] [['mov h ah] ['sar h (w - 1)]]))
+             (lomk g @ c [['mov c ah] ['shl c (w - k)] ['mov l al] ['shr l k] ['or l l c] ['mov h ah] [op h k]])))])))
    (lopsh g op a b kb)
     (: ta (vty a) kd (op = 'shl ? 'shl (usg? ta ? 'shr 'sar))
        (? !(pair? g ta) (lotr g b 'int @ b2 (lobin g op a b2 kb))
@@ -125,7 +126,7 @@
                                             ['mov l 'r0] ['mov h 'r1]])])))))))
    ; widened by its source's signedness: the high half's last form says
    (lozx? fs h) (rev fs @ (['li x 0] . _) (x = h) _ ())
-   (losx? fs h) (rev fs @ (['sar x 31] . _) (x = h) _ ())
+   (losx? g fs h) (rev fs @ (['sar x k] . _) (x = h && k = wbits g - 1) _ ())
    (lopbin g op a b kb)
     (: ta (vty a) tb (vty b) rt (rbin g ta tb) u (cmpu g ta tb)
        (? (elem op '(shl shr)) (lopsh g op a b kb)
@@ -151,7 +152,7 @@
                                                                                ['raw (m16b g + [247 226])] '(add r1 r2 r3)]]
                                                     ['mov l 'r0] ['mov h 'r1]])]
                                   (lozx? fa ah && lozx? fb bh) [rt [l h] (fs + [['umull l h al bl]])]
-                                  (losx? fa ah && losx? fb bh) [rt [l h] (fs + [['smull l h al bl]])]
+                                  (losx? g fa ah && losx? g fb bh) [rt [l h] (fs + [['smull l h al bl]])]
                                   (lomk g @ t (lomk g @ k
                                      [rt [l h] (fs + [['imul t al bh] ['imul k ah bl] ['umull l h al bl] ['add h h t] ['add h h k]])])))
                             ('& || '| || '^)
@@ -612,7 +613,7 @@
            (foldl (acc \ p \ (loga g r (off + p) 4 a @ [_ t f2] (acc + f2 + [['st 'r4 (tm + p) t]]))) () (lofws g ty) @ f3
               (lomkf g @ w [ty w (fs + f3 + [[(ty = 'float ? 'ldss 'ldsd) w 'r4 tm]])])))
        (d128? ty) (loga g r off 8 a @ [_ l fl] (loga g r (off + 8) 8 a @ [_ h fh] [ty [l h] (fs + fl + fh)]))
-       (pair? g ty) (loga g r (plo g off) 4 a @ [_ l fl] (loga g r (phi g off) 4 a @ [_ h fh] [ty [l h] (fs + fl + fh)]))
+       (pair? g ty) (loga g r (plo g off) (wsize g) a @ [_ l fl] (loga g r (phi g off) (wsize g) a @ [_ h fh] [ty [l h] (fs + fl + fh)]))
        (lofl? ty) (loga g r off (tsz g ty) a @ [_ t f2] (lomkf g @ w [ty w (fs + f2 + [[(ty = 'float ? 'movdxr 'movqxr) w t]])]))
        (loga g r off (tsz g ty) a @ [_ t f2] [ty t (fs + f2 + cvt ty t)]))
    ; a store of v (converted) to an lvalue -> [forms value] | 'bad
@@ -624,7 +625,7 @@
           ['u [_ b _] ty off a]
            (lotr g v ty @
               [_ c fs] (? (d128? ty) [(fs + lostu g b off 8 a <c + lostu g b (off + 8) 8 a <>c) [ty c ()]]
-                          (pair? g ty) [(fs + lostu g b (plo g off) 4 a <c + lostu g b (phi g off) 4 a <>c) [ty c ()]]
+                          (pair? g ty) [(fs + lostu g b (plo g off) (wsize g) a <c + lostu g b (phi g off) (wsize g) a <>c) [ty c ()]]
                           (lofl? ty && (soft? g || t32vfp? g))
                            (ntmp g ty @ tm [(fs + [[(ty = 'float ? 'stss 'stsd) 'r4 tm c]]
                                              + catmap (p \ (lomk g @ t ([['ld t 'r4 (tm + p)]] + lostu g b (off + p) 4 a t))) (lofws g ty)) [ty c ()]])

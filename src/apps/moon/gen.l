@@ -213,6 +213,7 @@
    (acw g w) (m16? g ? (w @ 4 [102] ()) (w @ 2 [102] 8 [72] ()))   ; a cmpxchg's width prefix: a 16-bit segment reads 16 bits bare
    (gtm g) (tmof (peep g 'tgt 'x64))                ; the target's type model
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
+   (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register
    (llp? g) (wsize g < tmll (gtm g))                ; a long long is wider than a register
    (dp? g) (wsize g < tmdbl (gtm g))                ; a double's bits are
@@ -517,9 +518,9 @@
    ; 8 mod 16 across the inner call, so a whole 16-byte cell
    (spush r) ['(sub sp sp 16) ['st 'sp 0 r]]
    (spop r)  [['ld r 'sp 0] '(add sp sp 16)]
-   ; the pair kit (ilp32 llong/ullong): a 64-bit value rides r0 (lo) : r1 (hi). pairs never enter
+   ; the pair kit, an integer twice the word (ilp32's llong): it rides r0 (lo) : r1 (hi). pairs never enter
    ; the pool or the immediate lanes: every pair op runs the shuttle, r2:r3 the popped left, r12 the scratch
-   (pair? g ty) (llp? g && llt? ty)
+   (pair? g ty) (wsize g < 8 && elem ty '(long ulong llong ullong) && tsz g ty = 2 * wsize g)
    ; a pair shift by a variable count in r2 (0..63): count >= 32 moves one word across, else the
    ; carry composes through r12 (count 0 skips: a 32-c shift at 0 is unpredictable). v6-M and rv32 call the helper
    (pshiftv g kind)
