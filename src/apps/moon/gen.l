@@ -278,8 +278,8 @@
    (fnty g nm) (g 'sigs nm @ sig        ; return, params and the `...` riding when sig'd
                 (two? sig ? (sig 2 ? ['fn <sig <>sig 'va] ['fn <sig <>sig]) '(fn)))
    ; the eightbyte classes of a by-value aggregate (its value is its address in r0): '(int) /
-   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag, >16 or a scalar leaf
-   ; off its own alignment (memory); a bitfield keeps its unit, packed or not
+   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag, >16 or, on x64, a
+   ; scalar leaf off its own alignment (memory); a bitfield keeps its unit. riscv's eightbytes ignore alignment
    (aclass g ty)
     (!(stru? ty) || ia32? g ? ()                     ; i386 classes nothing: every aggregate is memory
        (peep (g 'stag) <>ty 0 @ se
@@ -297,7 +297,7 @@
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (fields o <e2)))
-                    (0 < o % tal g mty ? (pin cls 'mis 1), mark o (flo? mty ? 'sse 'int)))
+                    (x64? g && 0 < o % tal g mty ? (pin cls 'mis 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
