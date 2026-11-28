@@ -173,6 +173,7 @@
    (foldl (\ b r (gap r < gap b || (gap r = gap b && area r < area b) ? r b)) <rs >rs))
  ; ..a room's box in plan, a little past its walls: what its lamps reach
  (inside r) [(r 0 - 0.11) (r 1 - 0.11) (r 2 + 0.11) (r 3 + 0.11)]
+ (kept lv p) (inside (room-at lv (p 0) (p 2)))
  ; ..and the room round x y z of those holding height y, where one does, and its box floor to
  ; ceiling as well
  (room-in lv x y z) (: rs (filter (r \ r 5 - 0.3 <= y && y <= r 4 + 0.3) (lv 'rooms))
@@ -511,10 +512,10 @@
    p0 (pt 0.02 0.0 (-0.5 * L + 0.04)) p1 (pt (s - 0.02) 0.012 (0.5 * L - 0.04)) m (pt (0.5 * s) 0.1 0.0)
    face (slab (map (i \ min (p0 i) (p1 i)) ^3) (map (i \ max (p0 i) (p1 i)) ^3) (_ \ [0.0 0.0]) -1 white)
    (light [{'at (map (j \ pt (0.5 * s) 0.06 ((j + 0.5) / 4.0 * L - 0.5 * L)) ^4) 'n d 'c [1.9 1.8 1.6] 'r 7.5 'soft 0.3
-            'keep (inside (room-at lv (m 0) (m 2)))}]
+            'keep (kept lv m)}]
           (q 'how) [[(mesh-pack face) 3.0]] ()))
  ; ..candle flames, each a little upright tongue and a glow, one lamp among them all
- (flame-light lv q) (: ps (q 'pts) c (q 'c) k (inside (room-at lv (ps 0 0) (ps 0 2)))
+ (flame-light lv q) (: ps (q 'pts) c (q 'c) k (kept lv (ps 0))
    (tip p) (c+ p [0.0 0.03 0.0])
    (tongue p) (mesh-join [(slab (c+ p [-0.009 0.0 -0.009]) (c+ p [0.009 0.04 0.009]) (_ \ [0.0 0.0]) -1 (cmix c white 0.5))
                           (slab (c+ p [-0.005 0.04 -0.005]) (c+ p [0.005 0.06 0.005]) (_ \ [0.0 0.0]) -1 c)])
@@ -522,7 +523,7 @@
           [[(mesh-pack (mesh-join (map tongue ps))) 3.0]] [[(mesh-pack (mesh-halo (map tip ps) 0.12 c)) 0.7]]))
  ; ..the cuts' rims smouldering: a band of embers just in from each edge, glowing and breathing
  ember-c [1.0 0.36 0.08]
- (ember-light lv es) (: p (es 0 'qs 0 0) k (inside (room-at lv (p 0) (p 2)))
+ (ember-light lv es) (: p (es 0 'qs 0 0) k (kept lv p)
    (band e) (: qs (e 'qs) n (e 'n) (v x) (c+ x (c* 0.004 n) + [0.0 0.0] + n + ember-c)
      (mesh (catmap (map v) qs)
            (catmap (j \ (: a (4 * j) b (a + 1) ia (a + 2) ib (a + 3) [[a b ib -1] [a ib ia -1] [a ib b -1] [a ia ib -1]])) ^#qs)))
@@ -545,7 +546,7 @@
    (cats (map (q \ spill q (d 'a - 0.3)) (dark-at (d 'b + 0.15)) + map (q \ spill q (d 'b + 0.3)) (dark-at (d 'a - 0.15)))))
  (door-lights lv i d) (? (d 'hand = 1 || d 'glass != ()) (door-spill lv i d) (door-lit lv i d + door-spill lv i d))
  (door-lit lv i d) (: ax (d 'ax) at (d 'c + 0.5 * d 'w + 0.25)
-   (side ac off) (: p (P ax at (d 'y + 1.5) (ac + off)) k (inside (room-at lv (p 0) (p 2)))
+   (side ac off) (: p (P ax at (d 'y + 1.5) (ac + off)) k (kept lv p)
      [(light [{'at [p] 'c [0.08 0.006 0.003] 'r 1.6 'soft 0.2 'keep k}] [['shut i]]
              [[(mesh-pack (nub p 0.035 [1.0 0.1 0.05])) 2.5]] ())
       (light [{'at [p] 'c [0.006 0.07 0.015] 'r 1.6 'soft 0.2 'keep k}] [['open i]]
@@ -558,7 +559,7 @@
                  + map (bare-light lv) (peep lv 'lights-from ())
                 + (atom? (lv 'embers) ? () [(ember-light lv (lv 'embers))]))
  ; ..a bare light, scenery's light-from, kept to the room it is in
- (bare-light lv q) (: p (q 'at) l {'at [p] 'c (q 'c) 'r (q 'r) 'soft (q 'soft) 'keep (inside (room-at lv (p 0) (p 2)))}
+ (bare-light lv q) (: p (q 'at) l {'at [p] 'c (q 'c) 'r (q 'r) 'soft (q 'soft) 'keep (kept lv p)}
    (light [(q 'n = () ? l (pin l 'n (q 'n)))] () () ()))
  ; ..how bright a light is at mt seconds, the doors open by ds: steady; a strip failing,
  ; mostly on and now and then stammering off; a tube's buzz; a bulb breathing; a beacon, every one in time; a door's
@@ -746,7 +747,7 @@
  ad-shine 1.3
  (ad-light lv txs tt d) (: a (d 'at) n (unit (c+ (d 'np) (c* -1.0 a))) p (c+ a (c* 0.8 n))
    (light [{'at [p] 'n n 'c (c* 2.2 (avg-col txs (d 'tex))) 'r (0.9 * max (d 'w) (d 'h) + 6.0) 'soft 1.5 'wrap 0.3
-            'keep (inside (room-at lv (p 0) (p 2)))}]
+            'keep (kept lv p)}]
           (peep d 'music 0 = 1 ? ['music] (screen-of d)) [[(mesh-pack (decal-mesh d tt)) ad-shine]] ()))
  ; ..a switched screen's key among the screens on, its place; else ()
  (screen-of d) (peep d 'switch 0 = 1 ? ['switch (show (d 'at))] ())
@@ -847,7 +848,7 @@
  (carded q) (: c (q 'cs (q 'k)) (ch k) ((c >> k & 255) * q 'wt >> 8) ((ch 16 << 16) | (ch 8 << 8) | ch 0))
  (spin-light lv txs s) (: p (c+ (s 'at) [0.0 (0.5 * s 'h) 0.0])
    (light [{'at [p] 'c (c* 1.25 (c+ (avg-col txs (s 't1)) (avg-col txs (s 't2)))) 'r (s 'w + 10.0) 'soft 2.0
-            'keep (inside (room-at lv (p 0) (p 2)))}]
+            'keep (kept lv p)}]
           () () ()))
  ; ..a glowing orb lights what is round it, far, in the colour it comes to
  orb-shine 10.0
