@@ -1611,8 +1611,9 @@
 (module '(verbs call carried carry enlist fills fire get holds lazy lift mark mods need prov ros seat seatof tab trait unit word)
 (: tab {}   ; nil? when empty: ask it with peep, not by testing it
    ; the roster's, below: 'files (path . baked) newest first, 'rising while a unit loads,
-   ; 'stowed the carried paths read this bake; verb -> path, module -> path, unit -> the
-   ; units it borrows from, unit -> 1 once raised, path -> 1 when carried
+   ; 'stowed the carried paths read this bake, 'egg once an egg laid the map; verb -> path,
+   ; module -> path, unit -> the units it borrows from, unit -> 1 once raised, path -> 1 when
+   ; carried
    ros {'cur "src/love/boot"}
    prov {} mods {} need {} up {} carried {}
    ; the packs read this session, by name (below)
@@ -1634,7 +1635,7 @@
                 (lit? v ? v
                  (fill 'f @ f
                     (lit? f ? (pin fill 'f (), f (), tab k)
-                       (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k)))))))
+                       (egg () ? (get k) (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k))))))))
    ; register a verb: ts a list of trait words, or (word . f) with f a function of the args
    (enlist k f ts) (pin tab k f,
                     pin traits k (foldl (\ t x (two? x ? (pin t <x >x) (pin t x 1))) {} ts))
@@ -1684,7 +1685,7 @@
    ; a carried file is read too, and at the close set aside: its verbs stubs that
    ; raise its unit off /love at the first call, its modules out of the registry.
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
-   ; its modules, and the units it borrows from.
+   ; its modules, and the units it borrows from, each spelled.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
    (unit p) (p @ ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
@@ -1701,7 +1702,7 @@
               (two? ps ?
                  (pin ros 'stowed (),
                   (two? ((cite 'posix 'readdir) "/love/src") ?
-                     (each (sow ps) (r \ r @ [p vs ms ns] (map name ms @ mn (each mn (m \ pull (lib ()) m 0), lazy p (map name vs) mn ns))))),
+                     (each (sow ps) (r \ r @ [p vs ms ns] (each ms (m \ pull (lib ()) (name m) 0), lazy p vs ms ns)))),
                   pin ros 'cur ())))
    ; [p verbs modules needs] for each of ps, names spelled: read in a forked child, so the image
    ; keeps none of their code, or here, code and all, where nothing forks. a unit's needs ride
@@ -1725,11 +1726,12 @@
                      (: _ (cl >pp)
                         t (fdopen <pp @ r (slurp r @ t (cl r, t)))
                         (wait k = 0 ? (sound t @ (x . _) x (scare 'carry-read ps)) (scare 'carry-read ps)))))))
-   (lazy p vs ms ns) (settle (), pin ros 'cur p,
-                      each ms (m \ pin mods m p),
-                      each vs (v \ pin prov v p),
-                      unit p @ u (pin need u (foldl (a \ w \ (elem w a ? a (a + [w]))) (need u) ns)),
-                      leave p vs)
+   (lazy p vs ms ns) (: ws (map name vs)
+                      (settle (), pin ros 'cur p,
+                       each ms (m \ pin mods (name m) p),
+                       each ws (v \ pin prov v p),
+                       unit p @ u (pin need u (foldl (a \ w \ (elem w a ? a (a + [w]))) (need u) ns)),
+                       leave p ws))
    (leave p vs) (pin ros 'files ((p . 0) . ros 'files),
                  each vs (v \ pin tab v (stub v)))
    ; p left out; a unit u with a file left out
@@ -1741,7 +1743,13 @@
                  (mods m @ q (unit c @ u
                     (string? q && unit q != u && !(elem (unit q) (need u)) ? (pin need u (need u + [(unit q)])) 0)))))
    ; a module, raised with its unit when a left-out file holds it; () when none does
-   (lift m) (lib () m @ M (tablet? M ? M (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m)))))
+   (lift m) (lib () m @ M (tablet? M ? M (egg () ? (lift m) (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m))))))
+   ; an egg wakes no roster: at its first miss it lays the carried tree's, every file left out
+   ; (make rostermap). 1 when it did
+   (egg _) (ros 'egg || two? (ros 'files) || !(cmd? ()) ? 0
+             (: _ (pin ros 'egg 1)
+                ((cite 'posix 'open) "/love/src/tools/roster.map" "r" @ q
+                   (hot? q ? (reads q, cite 'posix 'close q, 1) 0))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)
