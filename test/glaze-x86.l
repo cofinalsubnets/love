@@ -583,6 +583,8 @@
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
            (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
+    ; dren scopes a value row as ev does: its lambda's b is the outer one, never the later row's
+    (3 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (list (\ y b)) b 7 ((cap a) 0)))])
     ; dehof leaves a hof const bound when an inner binder takes its name: a named loop, a lambda param, a fn in a row
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
      (all (s \ o s = o (dehof s) && o s = o (ev s))
