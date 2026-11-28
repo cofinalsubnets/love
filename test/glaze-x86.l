@@ -579,7 +579,7 @@
            (: (vis st) st (at ws pc) (: pc (+ u0 1) (+ pc 1)) u0 5 m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at m4 pc) (? (= m4 'x) pc (k2 m4)) (k2 w) (? (= w 'y) 1 2) m4 'y (k u) (at u 16) (k 'z))
            (: (vis st) st (at ws pc) (: a (+ pc 1) pc 7 (+ a pc)) m4 'x (k u) (at m4 16) (k 0))
-           ; HELD until the boxfix row lands (rule 2; base-ev then answers 26): (: (vis st) st (at ws pc) (: a (+ pc b) b 7 (+ a b)) b 3 m4 'x (k u) (at m4 16) (k 0))
+           (: (vis st) st (at ws pc) (: a (+ pc b) b 7 (+ a b)) b 3 m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
            (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))

@@ -2319,7 +2319,7 @@
    (sreify p) (: v <>p (sstat? p && !(constellation? v) ? (sqv v) v))  ; non-number static -> quoted
    (sstatval? p v) (sstat? p && v = spval p)
    (szipenv ps apv) (atom? ps ? () ([<ps <apv] . szipenv >ps >apv))
-   (slook env k) (? (atom? env) (sdyn k) (k = <<env && <<><env != 'l) <><env (slook >env k))  ; unbound -> dynamic
+   (slook env k) (? (atom? env) (sdyn k) (k = <<env) <><env (slook >env k))  ; unbound -> dynamic
    (sdeflook nm defs) (? (atom? defs) () (nm = <<defs) <defs (sdeflook nm >defs))
    (sprim? h) (elem h '(* - + ! < <= > >= = cap cup caap caup cuap cuup ==))   ; arith, comparisons, static AST navigation
    (ssimp1 h a b)
@@ -2373,29 +2373,26 @@
                                      (sdyn (sreify (spe h env seen defs) . args 0)))))))   ; a computed head is walked like an operand
    ; spe's binders: each takes a fresh name, bound dynamic in env, so a substitution can neither reach a rebinding nor be
    ; captured by one. a form spe cannot keep exact declines the whole call: a residual call is missing work, never a wrong one
-   (sin? env k) (? (atom? env) 0 (k = <<env && <<><env != 'l) 1 (sin? >env k))
-   ; a value row's later siblings: bound ['l v], read only under a \ -- a bare read reaches the outer name, as ev binds it
-   (slate rn env) (map (r \ [<r ['l (sdyn <>r)]]) rn + env)
-   (sopen env) (map (b \ <<>b = 'l ? [<b <><>b] b) env)
+   (sin? env k) (? (atom? env) 0 (k = <<env) 1 (sin? >env k))
    (sren ps) (map (p \ [p (nom 0)]) ps)
    (sbind rn env) (map (r \ [<r (sdyn <>r)]) rn + env)
    (sdecl _) (scare 'sdecline ())
    (spelam x env seen defs) (: ps (init >x) rn (sren ps)
       (all nom? ps || sdecl 0,
-       sdyn ('\ . map (r \ <>r) rn + [(sreify (spe (last x) (sbind rn (sopen env)) seen defs))])))
+       sdyn ('\ . map (r \ <>r) rn + [(sreify (spe (last x) (sbind rn env) seen defs))])))
    ; a `:`'s rows [binder value] and its body, [b] or 0 for none
    (slrows bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . slrows >>bs))
    (slend bs) (? (atom? bs) 0 (atom? >bs) [<bs] (slend >>bs))
-   ; each row takes a fresh name. a value row sees dvis's rows and, under a \, the rest; a define and the body see all.
+   ; each row takes a fresh name. a value row sees dvis's rows, under a \ too; a define and the body see all.
    ;   a body-less `:` exports its names: it stays whole, the static env substituted through dren
    (spelet bs env seen defs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
        _ (any (r \ !(all nom? (dkps <r))) rows && sdecl 0)                        ; a param that is no name: malformed
-       (end == 0 ? (sdyn (: (se en) (map (b \ <b . sreify <>b) (filter (b \ <<>b != 'l) en)) (dren (se env) (se (sopen env)) (': . bs))))
+       (end == 0 ? (sdyn (: e2 (map (b \ <b . sreify <>b) env) (dren e2 e2 (': . bs))))
           (: rn (sren ns) full (sbind rn env)
              (row k r) (: f <>(rn k)
                 (two? <r ? (: qs (sren (dkps <r)) [(dkre <r f (map (q \ <q . <>q) qs)) (sreify (spe <>r (sbind qs full) seen defs))])
-                   [f (sreify (spe <>r (sbind (dvis rows k rn) (slate (dhid rows k rn) env)) seen defs))]))
+                   [f (sreify (spe <>r (sbind (dvis rows k rn) env) seen defs))]))
              (sdyn (': . catmap (k \ row k (rows k)) (jot #rows) + [(sreify (spe <end full seen defs))])))))
    ; the residual-size gate: a param's residual lands at every occurrence, so nested unfolds share a DAG whose tree reading is
    ; exponential, and every downstream walker reads trees: an over-budget residual is a hang. stsz walks with a step budget, 0 = blown
@@ -2414,7 +2411,7 @@
                        (atom? e || dquote? e) ()
                        (<e = '\) (: b2 (init >e + lb) (sfree (last e) b2 b2))
                        (<e = ':) (: rows (slrows >e) ns (map (r \ dkname <r) rows) end (slend >e) l2 (ns + lb)
-                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (sfree <>r (dvis rows k ns + bnd) l2)))))
+                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (: v (dvis rows k ns) (sfree <>r (v + bnd) (v + lb)))))))
                                        (end == 0 ? () (sfree <end (ns + bnd) l2)) (jot #rows)))
                        (foldl (a \ x \ a + sfree x bnd lb) () e))
    ; the call-site walk. a binder of a name an unfold reads -- a def, a static, a def's free name, all hot -- is renamed
@@ -2477,14 +2474,13 @@
        full (rev rn + drm ns le)                                                ; the last row of a name wins
        (row k r) (: kk <r v <>r
           (two? kk ? (: pr (dfresh (dkps kk)) e2 (pr + drm (dkps kk) full) [(dkre kk >(rn k) pr) (dren e2 e2 v)])
-             [>(rn k) (dren (rev (dvis rows k rn) + drm (dvis rows k ns) e) full v)]))
+             [>(rn k) (: (vw l) (rev (dvis rows k rn) + drm (dvis rows k ns) l) (dren (vw e) (vw le) v))]))
        (': . catmap (k \ row k (rows k)) (jot #rows) + (end == 0 ? () [(dren (rev rn + drm ns e) full <end)])))
    (dsub old new B) (dren [(old . new)] [(old . new)] B)
-   ; a value row k's bare reads see the rows before it and every lambda row, as ev's census binds them; dvis picks
-   ;   those of l, a list in row order, dhid the rest
+   ; a value row k's reads, under a \ too, see the rows before it and every lambda row, as ev binds them; dvis picks
+   ;   those of l, a list in row order
    (dlam? r) (two? <r || (two? <>r && <<>r = '\ && two? >><>r))
    (dvis rows k l) (catmap (j \ j < k || dlam? (rows j) ? [(l j)] ()) (jot #rows))
-   (dhid rows k l) (catmap (j \ j < k || dlam? (rows j) ? () [(l j)]) (jot #rows))
    ; a row (k . v) of a `:` whose body sees every row: a define's params bound over v alone
    (dsubrow env pr) (: k <pr (two? k ? (: ps (dkps k) fr (dfresh ps) e2 (fr + drm ps env) (dkre k (dkname k) fr . dren e2 e2 >pr))
                                  (k . dren env env >pr)))
