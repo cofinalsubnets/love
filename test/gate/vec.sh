@@ -88,6 +88,46 @@ else
       esac
     done
   done
+
+  # a64: the receiver keeps reading. lines typed a byte a write, each waited for its echo, so
+  # bytes land while the handler drains; one whose interrupt is lost stops the console for good
+  if [ "$arch" = a64 ]; then
+    : > "$work/out"
+    rm -f "$work/in"; mkfifo "$work/in"
+    # shellcheck disable=SC2086
+    $qemu $mach -m 768M -serial stdio -display none -no-reboot \
+          -kernel "$elf" -append love < "$work/in" > "$work/out" 2>/dev/null &
+    qp=$!
+    exec 3> "$work/in"
+    i=0
+    while [ $i -lt 3000 ] && ! grep -qa -e '^> ' -e 'm> ' "$work/out"; do
+      kill -0 $qp 2>/dev/null || break
+      sleep 0.1; i=$((i + 1))
+    done
+    l=0 stuck=0
+    while [ $l -lt 300 ] && [ $stuck = 0 ]; do
+      n0=$(wc -c < "$work/out")
+      printf 7 >&3; printf '\n' >&3
+      i=0
+      while [ "$(wc -c < "$work/out")" -lt $((n0 + 40)) ]; do
+        [ $i -lt 300 ] || { stuck=1; break; }
+        sleep 0.01; i=$((i + 1))
+      done
+      l=$((l + 1))
+    done
+    [ $stuck = 0 ] && printf '(fault 6)\n' >&3
+    i=0
+    while [ $stuck = 0 ] && [ $i -lt 300 ] && ! said; do
+      kill -0 $qp 2>/dev/null || break
+      sleep 0.1; i=$((i + 1))
+    done
+    exec 3>&-
+    kill $qp 2>/dev/null
+    wait $qp 2>/dev/null
+    [ $stuck = 0 ] || fail "the console stopped reading at typed line $l of 300"
+    [ $stuck = 1 ] || said || fail "(fault 6) after 300 typed lines produced no exception report"
+    ! grep -qa 'input lost' "$work/out" || fail "the paced typing overran the console's queue"
+  fi
 fi
 
 # the stubs no boot reaches
