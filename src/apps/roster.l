@@ -30,22 +30,20 @@
    (named T u) (sort (filter (k \ (T k @ p (string? p && V 'unit p = u))) (keys T)))
    (slurp1 p) (open ("/love/" + p) "r" @ q (hot? q ? (slurp q @ t (close q, t)) ""))
    (roster-needs u us) (filter (w \ elem w us) (V 'need u))
-   (q l) ("(quote " + show l + ")")
-   ; the cat: each file baked? keeps behind its mark, each other a lazy form with its
-   ; verbs, modules, and on the unit's first, its needs
+   ; a left-out file's lazy args: path, verbs, modules, and on its unit's first file its needs
+   (lazy-args seen us p) (: (q l) ("'" + show l) (ks T) (q (map show (sort (filter (k \ T k = p) (keys T)))))
+                            "\(show p) \(ks (V 'prov)) \(ks (V 'mods)) \(q (unit p @ u (seen u ? () (pin seen u 1, roster-needs u us))))")
+   ; the cat: each file baked? keeps behind its mark, each other a lazy form
    (roster-lay o baked? us)
-    (: P (V 'prov) M (V 'mods) seen {}
-       (one x) (<x @ p
-                  (baked? x ?
-                     (say o "\n(cite (quote verbs) (quote mark) \(show p))\n", say o (slurp1 p))
-                     (: u (V 'unit p)
-                        ns (seen u ? () (pin seen u 1, roster-needs u us))
-                        (say o "\n(cite (quote verbs) (quote lazy) \(show p) \(q (map show (sort (filter (k \ P k = p) (keys P))))) \(q (map show (sort (filter (k \ M k = p) (keys M))))) \(q ns))\n"))))
+    (: seen {}
+       (one x) (baked? x ? (say o "\n(cite 'verbs 'mark \(show <x))\n", say o (slurp1 <x))
+                  (say o "\n(cite 'verbs 'lazy \(lazy-args seen us <x))\n"))
        (each (fs ()) one,
-        each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite (quote verbs) (quote carried)) \(show p) 1)\n"),
-        say o "\n(cite (quote verbs) (quote mark) ())\n"))
-   ; the whole roster left out, for an egg to lay (verbs' egg): src/tools/roster.map
-   (roster-map o) (roster-lay o (_ \ 0) (foldl (a \ x \ (unit x @ u (elem u a ? a (a + [u])))) () (fs ())))
+        each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite 'verbs 'carried) \(show p) 1)\n"),
+        say o "\n(cite 'verbs 'mark ())\n"))
+   ; the whole roster left out, one form, for a run with no image (verbs' read-map): src/tools/roster.map
+   (roster-map o) (: us (uniq (map unit (fs ()))) seen {}
+     (say o "(: L (cite 'verbs 'lazy)\n   (\(join ",\n    " (map (x \ "L " + lazy-args seen us <x) (fs ()))),\n    pins (cite 'verbs 'carried)\(join "" (map (p \ "\n      \(show p) 1") (sort (keys (V 'carried)))))))\n"))
    (die s) (say err ("bake: " + s + "\n"), 2)
    (commas s) (filter (w \ 0 < #w) (split "," s))
    (list-units _)
