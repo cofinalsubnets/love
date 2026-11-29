@@ -9,7 +9,7 @@ qemu's M7 by src/inle/mps2 (`imgpds`) and rides the pdx.
     make -C src/love/user/playdate        # out/playdate/love.pdx (device + simulator)
     make -C src/love/user/playdate sim    # run it in the Playdate Simulator
 
-**nothing foreign compiles or links the device half.** mooncc `-t thumb2sp`
+**nothing foreign compiles or links the device half.** mooncc `-t t32sp`
 builds every object, pdglue.c included -- it owns pd_api.h and flattens the SDK
 to a word-only seam, and it stands in for the SDK's setup.c (the entry and the
 malloc trio) -- and our own linker binds them: `-Ttext 0` because link_map.ld
@@ -17,7 +17,7 @@ names no address at all, `--emit-relocs` so the ABS32 sites survive for the
 loader to slide, `-nostdlib` because six moonlibc members and rt.c beside them
 are the whole runtime this seat wants. The STM32F746's FPU is single-precision,
 so f64 arithmetic softens to the `__aeabi_*` calls rt.c answers, gated bit-exact
-by `make test_thumb2sp`; `la` rides pooled ABS32 words, which is what makes the
+by `make test_t32sp`; `la` rides pooled ABS32 words, which is what makes the
 relocation table complete (a MOVW/MOVT pair is an absolute no loader slides by
 adding to a word). PLAYDATE_SDK_PATH is wanted for the C_API headers and for
 pdc, which bundles the .pdx. The simulator pdex.so stays a host gcc shared

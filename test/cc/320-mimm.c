@@ -1,4 +1,4 @@
-/* a constant mask or compare against the same constant read through memory: thumb2 lays the
+/* a constant mask or compare against the same constant read through memory: t32 lays the
  * first as a modified immediate (a byte, 00XY00XY, XY00XY00, XYXYXYXY, a rotated byte), and/or
  * the complement's as bic/orn, cmp/cmn either sign; the second stays a register */
 typedef unsigned u32;

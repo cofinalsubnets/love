@@ -1,4 +1,4 @@
-// raspberry pi pico (RP2040) firmware, mooncc -t thumb1, no SDK. not love: 264 KB is under
+// raspberry pi pico (RP2040) firmware, mooncc -t t16, no SDK. not love: 264 KB is under
 // any bake's arena, so this runs the toolchain's battery on silicon (test_mps2_t1's ISA) --
 // LED slow blink all green, fast a miss. console UART0 on GPIO0/1 at 115200 8N1; the chip's
 // own usb serial port gives each host that opens it the report, and 134 baud there reboots it
@@ -19,7 +19,7 @@ int main(void) {
   // first light before anything else
   gpio_init(LED_PIN); gpio_set_dir(LED_PIN, 1); gpio_put(LED_PIN, 1);
   serial_init();
-  puts_("\n; mooncc/rp2040 (cortex-m0+, thumb1)\n");
+  puts_("\n; mooncc/rp2040 (cortex-m0+, t16)\n");
   char const *at = ((uintptr_t) main >> 28 == 2u ? "; from sram\n" : "; from flash\n");   // where this code runs
   puts_(at);
   int r = run();
@@ -33,7 +33,7 @@ int main(void) {
   for (;;) {
     usb_poll(); (void) usb_rx_ready();
     if (usb_up() && !told) {
-      for (const char *m = "\n; mooncc/rp2040 (cortex-m0+, thumb1)\n"; *m; m++) usb_putc(*m);
+      for (const char *m = "\n; mooncc/rp2040 (cortex-m0+, t16)\n"; *m; m++) usb_putc(*m);
       for (const char *m = at; *m; m++) usb_putc(*m);
       for (const char *m = r <= 100 ? "; all " : "; FAILED at "; *m; m++) usb_putc(*m);
       bput_n(usb_putc, (uint32_t)(r <= 100 ? r : r - 100), 10);

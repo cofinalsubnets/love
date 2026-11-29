@@ -338,3 +338,28 @@
            (: top (2 ** (8 * row 'word - 2))
               (test (charm? (top - 1)) !(charm? top) (charm? -top) !(charm? (-top - 1))))))
    0)
+; a float grid past its registers still glazes: a constant past f7 loads where it is read (seven and eight of
+; them here), and a dry pool spills to the stack (five fvars with binop updates against three free registers)
+(: G (cite 'glaze)
+   (gzk-c t u) ['(mand cx cy zx zy it) ['? ['&& '(< it 40) ['<= ['+ '(* 0.25 zx) ['+ 'zx t]] 4.0]] ['mand 'cx 'cy 'zy ['+ 2.0 ['- u '(* 0.5 zx)]] '(+ it 1)] 'it]
+                '(row px acc) '(? (< px 9) (row (+ px 1) (+ acc (mand (+ (- 0 2.0) (* px 0.125)) 0.25 0.0 0.0 0))) acc) '(row 0 0)]
+   gzk-ps [(': . gzk-c 0.25 2.0) (': . gzk-c 0.1 2.0) (': . gzk-c 0.375 3.0)
+           '(: (mand cx a b c d e it) (? (&& (< it 20) (<= (+ a b) 4.0)) (mand cx (+ (* a 0.5) cx) (+ b cx) (+ c a) (+ d b) (* e 0.5) (+ it 1)) it)
+               (row px acc) (? (< px 8) (row (+ px 1) (+ acc (mand (* px 0.125) 0.0 0.0 0.0 0.0 0.0 0))) acc) (row 0 0))]
+   (gzk-gl? x) (: l ((G 'canon) ((G 'ev-lower) x)) w ((G 'twolow) ((G 'castbuild) l)) (show ((G 'autonat) w) != show w))
+   (? G (test (map ev gzk-ps = [18 18 18 83]) (map (G 'base-ev) gzk-ps = [18 18 18 83])
+              (!(G 'targets love-arch 'float) || map gzk-gl? >gzk-ps = [1 1 1]))
+      0))
+; a grid's writeback is a parallel move: an update naming an fvar another update writes reads it first, in
+; the packed kernel (two loops, an even inner trip, on x64) and the scalar one (an odd trip), and a swap lays
+(: G (cite 'glaze)
+   gwb-m ['(mand cx cy zx zy it) '(? (&& (< it 20) (<= (+ zx (* zy 2.0)) 4.0)) (mand cx cy (+ zy cy) zx (+ it 1)) it)]
+   (gwb-2 n) (': . gwb-m + ['(col px py acc) ['? ['< 'py n] '(col px (+ py 1) (+ acc (mand (* px 0.125) (* py 0.125) 0.0 0.0 0))) 'acc]
+                         '(grid px acc) '(? (< px 4) (grid (+ px 1) (+ acc (col px 0 0))) acc) '(grid 0 0)])
+   (gwb-1 zs) ['(mand cx zx zy it) ['? '(&& (< it 20) (<= (+ zx (* zy 2.0)) 4.0)) (['mand 'cx] + zs + ['(+ it 1)]) 'it]
+                '(row px acc) '(? (< px 9) (row (+ px 1) (+ acc (mand (* px 0.125) 0.0 0.0 0))) acc) '(row 0 0)]
+   gwb-ps [(gwb-2 4) (gwb-2 5) (': . gwb-1 '((+ zy cx) zx)) (': . gwb-1 '(zy zx))]
+   (gwb-gl? x) (: l ((G 'canon) ((G 'ev-lower) x)) w ((G 'twolow) ((G 'castbuild) l)) (show ((G 'autonat) w) != show w))
+   (? G (test (map ev gwb-ps = [240 264 83 180]) (map (G 'base-ev) gwb-ps = [240 264 83 180])
+              (!(G 'targets love-arch 'float) || map gwb-gl? gwb-ps = [1 1 1 1]))
+      0))

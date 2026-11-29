@@ -1,6 +1,6 @@
 // bbc micro:bit v2 (nrf52833) register map, only what this port touches: values from the
 // nrf52833 product specification, board facts from the v2 schematic. a single-precision
-// FPU, so `mooncc -t thumb2sp`: f64 arithmetic softens to __aeabi_* calls
+// FPU, so `mooncc -t t32sp`: f64 arithmetic softens to __aeabi_* calls
 #pragma once
 #include <stdint.h>
 

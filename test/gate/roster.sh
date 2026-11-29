@@ -80,4 +80,10 @@ grep -q '^torrent  *baked ' "$w/u2" || fail "torrent did not come back: $(cat "$
 grep -q '^hexedit  *left ' "$w/u2" || fail "hexedit came back unasked"
 grep -q '^helm  *baked ' "$w/u2" || fail "helm left unasked"
 [ "$("$w/l2" -e "(? (elem 'benc (cite ())) 1 0)")" = 1 ] || fail "torrent's modules are not baked"
-echo "roster: a unit left out, raised, and baked back; a carried one baked in; a configured binary reseeded"
+# an egg wakes no roster: a name it misses is a file, as before any bake
+raw=${love%/*}/love.raw
+if [ -x "$raw" ]; then
+  (cd "$w" && LOVE_NO_IMAGE=1 "$raw" echo hi) > "$w/egg" 2>&1
+  grep -q '^love: cannot open echo$' "$w/egg" || fail "an egg answered echo: $(head -3 "$w/egg")"
+fi
+echo "roster: a unit left out, raised, and baked back; a carried one baked in; a configured binary reseeded; an egg misses as a file"

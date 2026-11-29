@@ -1,15 +1,15 @@
 # test/gate/thumbrt.sh -- a cortex-m board for a gate under qemu-system-arm, dotted after cclib.sh.
 # no libc: the exit is semihosted, and every qemu reads </dev/null, or -nographic blocks without a tty
-#   thumb1    cortex-m0  (v6-m, no fpu)     -M microbit
-#   thumb2    cortex-m7  (v7e-m, fpv5-d16)  -M mps2-an500
-#   thumb2sp  cortex-m4  (v7e-m, fpv4-sp)   -M mps2-an386
+#   t16    cortex-m0  (v6-m, no fpu)     -M microbit
+#   t32    cortex-m7  (v7e-m, fpv5-d16)  -M mps2-an500
+#   t32sp  cortex-m4  (v7e-m, fpv4-sp)   -M mps2-an386
 # thumb_board TARGET DIR: skips without the tools, sets cpu mach lg, lays DIR/start.o and DIR/link.ld
 thumb_board() {
   case $1 in
-    thumb1)   cpu="-mcpu=cortex-m0 -mthumb"; acpu=cortex-m0; afpu=; mach=microbit; vfp=0 ;;
-    thumb2)   cpu="-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16"
+    t16)   cpu="-mcpu=cortex-m0 -mthumb"; acpu=cortex-m0; afpu=; mach=microbit; vfp=0 ;;
+    t32)   cpu="-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16"
               acpu=cortex-m7; afpu=fpv5-d16; mach=mps2-an500; vfp=1 ;;
-    thumb2sp) cpu="-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16"
+    t32sp) cpu="-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16"
               acpu=cortex-m4; afpu=fpv4-sp-d16; mach=mps2-an386; vfp=1 ;;
     *) echo "thumbrt.sh: unknown target $1" >&2; exit 1 ;;
   esac

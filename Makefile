@@ -51,14 +51,14 @@ note = if cmp -s $$tf $@ 2>/dev/null; then rm -f $$tf; else mv $$tf $@; echo '$(
 # half-written one away when a generator dies, which is the whole of the guarantee.
 # the baked source: one header, one love0 run. src/tools/lcat.l carries the roster -- which
 # files, in which blobs, with what glue -- so a roster change edits a file this depends on.
-baked_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/thumb2.l
+baked_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l
 out/lib/baked.h: $(baked_l) src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@$(lcat_love) src/tools/lcat.l > $@
 # one file as one literal: the ports and test/front paste these in expression position
 lib_h = $(patsubst src/love/boot/%.l,out/lib/%.h,$(wildcard src/love/boot/*.l))
-holo_h = out/lib/holo.h out/lib/x64.h out/lib/a64.h out/lib/rv64.h out/lib/thumb2.h
+holo_h = out/lib/holo.h out/lib/x64.h out/lib/a64.h out/lib/rv64.h out/lib/t32.h
 $(lib_h): out/lib/%.h: src/love/boot/%.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
@@ -288,7 +288,7 @@ endef
 moon_d = $(ho)/moon
 $(eval $(call moonlane,moon,moon_d,moonc,hosta))
 mksys_l = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-          src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/thumb2.l \
+          src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l \
           src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
 .PHONY: force_dist_list
 force_dist_list: ;
@@ -345,8 +345,8 @@ kore_head = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/core.l src/apps
   src/apps/kore/diff.l src/apps/kore/patch.l src/apps/dns.l src/apps/nc.l $(lushfiles) \
   src/apps/kore/find.l src/apps/cook.l src/apps/kore/asbook.l src/apps/kore/man.l src/apps/kore/lens.l
 # the backends: one file per ISA, then the text faces they share
-holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/thumb2.l src/love/holo/rv64.l \
-  src/love/holo/thumb1.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
+holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l src/love/holo/rv64.l \
+  src/love/holo/t16.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
   src/love/holo/mips.l src/love/holo/avr.l src/love/holo/text.l src/love/holo/dialect.l
 # the object floor every reader of a backend goes out through
 holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l src/love/holo/macho.l
@@ -523,7 +523,7 @@ rt_lib = src/apps/moon/lib/moonlibc
 rt_h = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h $(rt_lib)/*.h $(rt_lib)/*/*.h)
 # the one roster: mkrt.l lays a frame per isa its groups name, and runtime-ar finds it by name.
 # wasm alone lays no mksys leaves: its jumps are wasmfn's
-rt_isas ?= x64 a64 rv64 i386 arm rv32 mips wasm thumb1 thumb2 thumb2sp xtensa
+rt_isas ?= x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
 rt_nosys = wasm
 rt_groups = sys-af sys-gl sys-mr sys-sz top net string signal fmt stdio math ctype mem proc dirent env search
 rt_sysrange = $(filter $(foreach c,$(1),$(rt_lib)/sys/$c%),$(wildcard $(rt_lib)/sys/*.c))
@@ -535,7 +535,7 @@ rt_src_top = $(wildcard $(rt_lib)/*.c) src/apps/moon/lib/mksys.l
 rt_src = $(if $(rt_src_$(1)),$(rt_src_$(1)),$(wildcard $(rt_lib)/$(1)/*.c))
 # the 32-bit isas have no 64-bit divide: their rosters carry rt.c's helpers too
 rt_src_rt = src/apps/moon/lib/rt.c
-$(foreach i,i386 arm rv32 mips thumb1 thumb2 thumb2sp xtensa,$(eval rt_groups_$i = $$(rt_groups) rt))
+$(foreach i,i386 t32a rv32 mips t16 t32 t32sp xtensa,$(eval rt_groups_$i = $$(rt_groups) rt))
 rt_gs = $(if $(rt_groups_$(1)),$(rt_groups_$(1)),$(rt_groups))
 rt_a = $(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),out/rt/$i/$g.a))
 define rtgroup
@@ -545,10 +545,10 @@ out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
 $(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
-# arm's, for a port whose own linker pulls members (teensy41's kernel)
-rt_arm_a = $(foreach g,$(rt_groups_arm),out/rt/arm/$g.a)
-out/rt/arm.list: force_dist_list $(rt_arm_a)
-	@mkdir -p out/rt; tf=$@.$$$$.tmp; echo '$(rt_arm_a)' > $$tf; \
+# hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
+rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)
+out/rt/t32a.list: force_dist_list $(rt_t32a_a)
+	@mkdir -p out/rt; tf=$@.$$$$.tmp; echo '$(rt_t32a_a)' > $$tf; \
 	 $(note)
 # the roster as a noted list, so a config.mk that drops an isa lays the join again
 out/rt/.isas.list: force_dist_list
@@ -563,10 +563,12 @@ xqemu_a64 = qemu-aarch64
 xqemu_rv64 = qemu-riscv64
 # a kernel built for another arch on the roster is that arch's lane: its love is the one
 # transposed. wasm is no lane's
-xa ?= $(if $(filter x64 a64 rv64 arm,$(filter-out $(hosta),$a)),$a,$(if $(filter a64,$a),x64,a64))
+xa ?= $(if $(filter x64 a64 rv64 t32,$(filter-out $(hosta),$a)),$a,$(if $(filter a64,$a),x64,a64))
+# arm is t32's old spelling
+override xa := $(patsubst arm,t32,$(xa))
 xqemu  = $(xqemu_$(xa))
-ifeq ($(filter $(xa),x64 a64 rv64 arm),)
-$(error x-lane: no such arch `$(xa)' -- the roster carries x64 a64 rv64 arm)
+ifeq ($(filter $(xa),x64 a64 rv64 t32),)
+$(error x-lane: no such arch `$(xa)' -- the roster carries x64 a64 rv64 t32)
 endif
 xd = out/x-$(xa)
 # the objects mirror the source tree, and this lane links its binary to $(xd)/love --
@@ -576,21 +578,23 @@ xod = $(xd)/o
 # the answer on every hosted seat, and no answer at all on inle, where we ARE the kernel.
 # a seed from such a seat names one (src/apps/source.l) and it rides in here.
 xos ?=
-moonx = $(moon0) -t $(xa) $(if $(xos),-os $(xos))
+# a lane's love is hosted: t32's objects are its hosted key's, and the tools below take the key
+xkey = $(if $(filter t32,$(xa)),t32a,$(xa))
+moonx = $(moon0) -t $(xkey) $(if $(xos),-os $(xos))
 $(eval $(call moonlane,x,xod,moonx,xa))
 
 $(xd)/src.o: $(src_tree) src/tools/mksrc.l $(holocat_dep) $(love0)
 	@echo 'HOLO	'$@
-	@$(love0) $(holocat) src/tools/mksrc.l $(src_tree) $@ $(xa)
+	@$(love0) $(holocat) src/tools/mksrc.l $(src_tree) $@ $(xkey)
 $(xd)/rootfs.o: out/rootfs.tar src/tools/mkblob.l $(holocat_dep) $(love0)
 	@echo 'HOLO	'$@
-	@LOVE_NO_IMAGE= $(love0) $(holocat) src/tools/mkblob.l $< $@ rootfs $(xa)
+	@LOVE_NO_IMAGE= $(love0) $(holocat) src/tools/mkblob.l $< $@ rootfs $(xkey)
 $(xd)/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0)
 	@echo 'HOLO	'$@
-	@$(rtlove) src/tools/mkrt.l $@ $(xa) $(rt_a)
+	@$(rtlove) src/tools/mkrt.l $@ $(xkey) $(rt_a)
 $(xd)/love: $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o
 	@echo 'MOON	'$@
-	@$(moonx) -rt out/rt $(if $(filter arm,$(xa)),,-pie) $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o -o $@
+	@$(moonx) -rt out/rt $(if $(filter t32,$(xa)),,-pie) $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o -o $@
 # baked where it runs, so a kernel transposed from it wakes as the host lane's does
 $(xd)/love.baked: $(xd)/love $(ho)/.dist-cat.l src/tools/xbake.sh $(ho)/love
 	@echo 'BAKE	'$@

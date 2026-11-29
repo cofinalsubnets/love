@@ -1,5 +1,5 @@
 // an swd probe on any rp2040 board (the xiao rp2040's d8 d9 d10, a pico's gp2 gp4 gp3), mooncc
-// -t thumb1, or an rp2350's (-D RP2350, thumb2sp), no sdk: src/apps/swd.l's transfer-level wire, over usb.c's cdc-acm. the core
+// -t t16, or an rp2350's (-D RP2350, t32sp), no sdk: src/apps/swd.l's transfer-level wire, over usb.c's cdc-acm. the core
 // clocks the bits on sio; the host batches commands and reads each answer at a length it
 // can predict. every multi-byte field is little-endian
 //   'T' rq [w32]   a transfer, w32 when rq's RnW bit is clear: answers ack, then on a read

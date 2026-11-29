@@ -24,7 +24,7 @@
     (catall [(le32 nm) (le32 ty) (le32 fl) (le32 ad) (le32 off) (le32 sz)
              (le32 lk) (le32 inf) (le32 al) (le32 es)])
    elf-machines {'x64 62 'a64 183                              ; canonical keys only (prel.l's arch-canon)
-                 'thumb1 40 'thumb2 40 'thumb2sp 40 'arm 40    ; EM_ARM
+                 't16 40 't32 40 't32sp 40 't32a 40    ; EM_ARM
                  'i386 3 'i386m16 3                            ; EM_386, the 16-bit face's code too
                  'rv64 243 'rv32 243                         ; EM_RISCV
                  'xtensa 94                                    ; EM_XTENSA
@@ -101,7 +101,7 @@
 
    ;; e_flags for an EM_ARM executable: eabi 5 (0x05000000), plus ABI_FLOAT_HARD (0x400) for
    ;; a target with an fpu, mooncc having no softfp lane. a .o carries plain 0x05000000.
-   (arm-eflags target) (thumb2? target ? 83887104 83886080)
+   (arm-eflags target) (t32? target ? 83887104 83886080)
    ; an ELF32 link's e_flags: rv32's RVC, xtensa's xt_insn | xt_lit, mips32r2 o32 noreorder, else arm's
    (elf32-eflags target) (target @ 'rv32 1 'xtensa 768 'mips 0x70001001 _ (arm-eflags target))
 

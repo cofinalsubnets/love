@@ -1,4 +1,4 @@
-; thumb1 -- the armv6-M (Cortex-M0/M0+, RP2040) backend for holo: 16-bit Thumb-1, not thumb2.l's
+; t16 -- the armv6-M (Cortex-M0/M0+, RP2040) backend for holo: 16-bit Thumb-1, not t32.l's
 ; wide Thumb-2. most ops are two-address on r0..r7; r8..r15 only by MOV/ADD/CMP-hi, BX/BLX, push lr/pop pc.
 ; what v6-M lacks:
 ;   * MOVW/MOVT  -> li byte-builds the constant (MOVS + LSLS/ADDS); la loads from a literal pool
@@ -304,7 +304,7 @@
    ;; pc reads as site + 4; branch fields count halfwords.
    ;;   b   0xe000 | imm11               +-2046
    ;;   bcc 0xd000 | cond<<8 | imm8      +-254, cond in aux
-   ;;   bl  S:J1:J2:imm10:imm11 as thumb2.l, I1=~(J1^S), I2=~(J2^S)
+   ;;   bl  S:J1:J2:imm10:imm11 as t32.l, I1=~(J1^S), I2=~(J2^S)
    (t1-patch kind target site width aux)
       (target - (site + 4) @ o
          (kind @ 'b
@@ -319,8 +319,8 @@
             (scare 'badfix kind)))
 
    ;; no refix: rel field formats are the ABI's, shared with v7-M, so the one arm32 re-encoder
-   ;; lives in thumb2.l and link.l finds it by family
+   ;; lives in t32.l and link.l finds it by family
 
    t1 {'lower t1-lower 'patch t1-patch 'nop '(0 191)}  ; nop bf00
-   (defbackend 'thumb1 t1))
+   (defbackend 't16 t1))
 ) ; module 'holo

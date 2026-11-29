@@ -4,7 +4,7 @@
 ; vendor W25Q080 sequence) is zero-padded to 252, stamped, and handed to holo as one section.
 ; CRC-32/MPEG-2, not zlib's: poly 0x04c11db7, init 0xffffffff, no reflection, xorout 0.
 ; boot2.bin checksums to 0x7a4eb274.
-; runs after src/love/holo/{elf,obj}.l in a cat with the thumb1 backend spliced into the sealed
+; runs after src/love/holo/{elf,obj}.l in a cat with the t16 backend spliced into the sealed
 ; holo module (test/boards/rp2040/Makefile).
 (: m32 4294967295
    (crc-step c) (c << 1 & m32 @ c2 (0 < c & 2147483648 ? (c2 ^ 79764919) c2))
@@ -23,4 +23,4 @@
        bs (map (i \ (#s <= i ? 0 (s i))) ^252 + le32 crc)
        ir [['label 'boot2] ['raw bs]]
        ; PROGBITS, ALLOC (read-only -- it is flash), on its own 256-byte grain
-       (write-bytes dst (objsecs32 'thumb1 [[".boot2" 1 2 256 ir]] () '("boot2") ()))))
+       (write-bytes dst (objsecs32 't16 [[".boot2" 1 2 256 ir]] () '("boot2") ()))))

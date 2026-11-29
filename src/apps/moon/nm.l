@@ -17,8 +17,8 @@
    nmcc {'eq (a \ b \ a = b) 'ne (a \ b \ a != b) 'lt (a \ b \ a < b) 'le (a \ b \ a <= b)
          'gt (a \ b \ b < a) 'ge (a \ b \ b <= a) 'below (a \ b \ nmu a < nmu b) 'be (a \ b \ nmu a <= nmu b)
          'above (a \ b \ nmu b < nmu a) 'ae (a \ b \ nmu b <= nmu a)}
-   (nmxop g op) (t32? g ? (nmxl32 op) (nmxld op @ () () xo (? (x86? g) xo (rvx? g) (elem xo '(ldx ldxb ldxh) ? xo) (nelem xo '(ldxw ldxsw) ? xo))))
-   (nmxsop g op) (? (v6m? g) () (t32? g) (nmxs32 op) (nmxst op @ () () xo (rvx? g && nelem xo '(stx stxb) ? () xo)))
+   (nmxop g op) (aa32? g ? (nmxl32 op) (nmxld op @ () () xo (? (x86? g) xo (rvx? g) (elem xo '(ldx ldxb ldxh) ? xo) (nelem xo '(ldxw ldxsw) ? xo))))
+   (nmxsop g op) (? (v6m? g) () (aa32? g) (nmxs32 op) (nmxst op @ () () xo (rvx? g && nelem xo '(stx stxb) ? () xo)))
    ; a64 lays these through x16, so their displacement has to encode in the one instruction
    nmxw {'ldxh 2 'stx 8 'stxb 1 'stsdx 8 'stssx 4 'ldsdx 8 'ldssx 4}
    (nmxfar g xo o) (a64? g && cint? o && (nmxw xo @ () 0 w !(-256 <= o <= 255 || 0 <= o <= w * 4095 && o % w = 0)))
@@ -42,7 +42,7 @@
    ; a branch over a lone jump is the jump's branch; thumb's short branches stay put, and only
    ; x64's reaches a symbol
    (nminv g fs)
-    (t32? g ? fs
+    (aa32? g ? fs
        (: labs (map (f \ f 1) (filter (f \ two? f && <f = 'label) fs))
           (go l) (l @ ((['br cc L] . ['jmp X] . u) && nmnext? u L && elem cc '(eq ne lt le gt ge below be above ae s ns) && (x64? g || elem X labs))
                        (['br (negcc cc) X] . go u)
@@ -342,7 +342,7 @@
                 _ (nmxop g op @ () f xo (idx b o @ [b2 i s o2] (nmxfar g xo o2 ? f [xo d b2 i s o2]) _ f)))
             ([op b o v] && elem op (gstops + fstops))
              (base b o @ [b2 o2] [op b2 o2 v]
-                _ (nmxsop g op @ () f xo (idx b o @ ([b2 i s o2] && (o2 = 0 || !(t32? g))) (nmxfar g xo o2 ? f [xo b2 i s o2 v]) _ f)))
+                _ (nmxsop g op @ () f xo (idx b o @ ([b2 i s o2] && (o2 = 0 || !(aa32? g))) (nmxfar g xo o2 ? f [xo b2 i s o2 v]) _ f)))
             ([op d b o] && elem op leaops)
              (base b o @ [b2 o2] [op d b2 o2]
                 _ (<f = 'lea && o = 0 && lovr? b ? ['mov d b] f))                 ; no offset is a copy
@@ -351,7 +351,7 @@
             ([op d b i s o] && elem op (xops + fxops))
              (base b o @ ([b2 o2] && !(nmxfar g op o2) && !(a64? g && b2 = 'r4) && (o2 = 0 || !(v6m? g))) [op d b2 i s o2] _ f)
             ([op b i s o v] && elem op (stxops + fstxops))
-             (base b o @ ([b2 o2] && !(nmxfar g op o2) && !(a64? g && b2 = 'r4) && (o2 = 0 || !(t32? g))) [op b2 i s o2 v] _ f)
+             (base b o @ ([b2 o2] && !(nmxfar g op o2) && !(a64? g && b2 = 'r4) && (o2 = 0 || !(aa32? g))) [op b2 i s o2 v] _ f)
             ([op b o v] && elem op siops) (base b o @ [b2 o2] [op b2 o2 v] _ f)
             ; an add of a literal onto a literal's sum is one add
             (['add d a k] && cint? k && lovr? a) (base a k @ ([b2 o2] && lovr? b2) ['add d b2 o2] _ f)
@@ -521,7 +521,7 @@
        (go () fs))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsf g (nmfwd g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (t32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsf g (nmfwd g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a

@@ -96,7 +96,7 @@
        (pin g 'dlv ([nm (map ([k par bs in sp] \ [k par (map (b \ (<b . home b)) bs) in sp]) (g 'dlsc))
                   (map ([k st] \ [k (map ([v h] \ [v (h @ ['f o] ['f (at o)] _ h)]) st)]) (g 'dlst))] . g 'dlv)))
    ; the frame base's distance under the cfa, () where no cfa is described
-   (dlcfa g) (g 'tgt @ 'x64 16 ('a64 || 'rv64 || 'rv32 || 'mips) 32 'thumb1 12 'i386 8 (t && thumb2? t) 8 _ ())
+   (dlcfa g) (g 'tgt @ 'x64 16 ('a64 || 'rv64 || 'rv32 || 'mips) 32 't16 12 'i386 8 (t && t32? t) 8 _ ())
    argregs '(r6 r5 r2 r1 r7 r8)                      ; the SysV integer/pointer arg registers
    argregs-a64 '(r0 r1 r2 r3 r4 r5 r6 r7)           ; AAPCS64: x0..x7
    argregs-t32 '(r0 r1 r2 r3)                        ; AAPCS32: r0..r3
@@ -171,11 +171,11 @@
    ; the target seam: g 'tgt picks the ABI shapes; the IR stays neutral. the arm family retargets
    ; the frame base to fp at the end of build (a4ize)
    (a64? {'tgt 'a64}) 1
-   (sp64? {'tgt 'thumb2sp}) 1       ; armv7e-m with an sp-only fpu: f64 arithmetic softens
-   (v6m? {'tgt 'thumb1}) 1          ; armv6-M: narrower immediates, no imm-mul, soft-divide, pop-pc epilogue
-   (t32f? g) (t32? g && !(v6m? g))  ; with an fpu: the float file computes
+   (sp64? {'tgt 't32sp}) 1       ; armv7e-m with an sp-only fpu: f64 arithmetic softens
+   (v6m? {'tgt 't16}) 1          ; armv6-M: narrower immediates, no imm-mul, soft-divide, pop-pc epilogue
+   (t32f? g) (aa32? g && !(v6m? g))  ; with an fpu: the float file computes
    (t2? g) (t2c? g && !(aprofile? (g 'tgt)))   ; armv7e-m itself, past linux's arm and v6-M
-   (t2c? g) (thumb2? (g 'tgt))   ; thumb2's code, linux's arm with it: the list frame, q4, the literal's respill
+   (t2c? g) (t32? (g 'tgt))   ; t32's code, linux's arm with it: the list frame, q4, the literal's respill
    (rv64? g) (elem (g 'tgt) '(rv64 wasm))   ; rv64imfd (LP64): 64-bit, 8 gp args, hard doubles, the lr/fp frame
    (rv32? {'tgt 'rv32}) 1          ; rv32imac (ILP32, soft-float): riscv's instructions at the 32-bit word
    (rv? g) (rv64? g || rv32? g)      ; the riscv instruction family
@@ -194,18 +194,18 @@
                  (catmap (f \ (two? f && <f = 'label && hd <>f ? [['align 16] f] [f])) r))
    (a8? g) (a64? g || rv64? g)                        ; a64 + riscv share the AAPCS64 shapes
    (gchar g) (drop 6 (peep g 'mo ()) @ r (two? r && charm? <r ? (<r = 1 ? 'cchar 'char)   ; plain char, as parse.l's pchar: the driver's
-                (elem (peep g 'tgt 'x64) '(a64 rv64 rv32 xtensa thumb1 thumb2 thumb2sp arm) ? 'cchar 'char)))
-   (arm? g) (a64? g || t32? g || rv? g || xt? g || mp? g)   ; the lr-push / fp-base frame family (riscv, xtensa and mips ride it whole)
+                (elem (peep g 'tgt 'x64) '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char)))
+   (arm? g) (a64? g || aa32? g || rv? g || xt? g || mp? g)   ; the lr-push / fp-base frame family (riscv, xtensa and mips ride it whole)
    (rvx? g) (rv? g || xt? g || mp? g)               ; riscv's frame and reach: a framed push, a tail call through the park
    ; the 32-bit x86 seats (SysV i386, cdecl; i386m16 its 16-bit face): thumb's word and pair,
    ; x64's instructions, and every argument on the stack
    (ia32? g) (elem (g 'tgt) '(i386 i386m16))
    (x86? g) (x64? g || ia32? g)
-   (ilp32? g) (t32? g || ia32? g || w32s? g)      ; the 32-bit word: a long and a pointer one register, a long long the r0:r1 pair
+   (ilp32? g) (aa32? g || ia32? g || w32s? g)      ; the 32-bit word: a long and a pointer one register, a long long the r0:r1 pair
    (soft? g) (v6m? g || w32s? g)                 ; no float file: every float op a helper call
    ; where a float rides a call: the words with no float file or under -mfloat-abi=softfp (the
    ; float file still computes), else AAPCS-VFP's s0..s15
-   (sfa? g) (soft? g || t32? g && xkask? g 'sfp)
+   (sfa? g) (soft? g || aa32? g && xkask? g 'sfp)
    (t32vfp? g) (t32f? g && !(xkask? g 'sfp))
    (m16? g) (g 'tgt = 'i386m16)
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
@@ -218,15 +218,15 @@
    (llp? g) (wsize g < tmll (gtm g))                ; a long long is wider than a register
    (dp? g) (wsize g < tmdbl (gtm g))                ; a double's bits are
    (no128? g) (wsize g < 8)                         ; no __int128
-   (argr g) (? (a8? g || rv32? g) argregs-a64 (xt? g) argregs-xt (mp? g) argregs-mp (t32? g) argregs-t32 (ia32? g) (take (rpn g) '(r0 r2 r1)) argregs)   ; riscv a0..a7 map onto the same r0..r7; i386 -mregparm's eax edx ecx
+   (argr g) (? (a8? g || rv32? g) argregs-a64 (xt? g) argregs-xt (mp? g) argregs-mp (aa32? g) argregs-t32 (ia32? g) (take (rpn g) '(r0 r2 r1)) argregs)   ; riscv a0..a7 map onto the same r0..r7; i386 -mregparm's eax edx ecx
    ; [lo hi] of a pair in argument words i and i+1, and of a returned pair: big-endian o32 lays the high word first
    (ap g i) (mp? g ? [(argr g (i + 1)) (argr g i)] [(argr g i) (argr g (i + 1))])
    (rp g) (mp? g ? '(r1 r0) '(r0 r1))
-   (ngp g) (? (a8? g || rv32? g) 8 (t32? g || mp? g) 4 (ia32? g) (rpn g) 6)
+   (ngp g) (? (a8? g || rv32? g) 8 (aa32? g || mp? g) 4 (ia32? g) (rpn g) 6)
    ; i386's hidden result pointer: eax under -mregparm (a variadic call keeps every word on the stack), else the first stack word
    (srreg? g va) (ia32? g && 0 < rpn g && !va)
-   (pkr g) (? (a64? g) 'r15 (t32? g) 'r12 (rv? g) 'r12 (xt? g) 'r8 (mp? g) 'r7 'r3)   ; the callr park (rbx / x15 / IP / t4 / a11 / t1), clear of the arg registers
-   (ovb g) (? (a8? g || w32s? g) 32 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; thumb2 lr+fp=8; v6m lr+fp+r4=12
+   (pkr g) (? (a64? g) 'r15 (aa32? g) 'r12 (rv? g) 'r12 (xt? g) 'r8 (mp? g) 'r7 'r3)   ; the callr park (rbx / x15 / IP / t4 / a11 / t1), clear of the arg registers
+   (ovb g) (? (a8? g || w32s? g) 32 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; t32 lr+fp=8; v6m lr+fp+r4=12
    ; the callee-saved pools residency may borrow: saved by the prologue (g 'cssv), reloaded on every
    ; exit. no r4 in an arm pool (a4ize renames a base-slot r4 to fp), no r7 in v6m's (fp there);
    ; riscv leads with s1 (r15), the rvc window's one callee-saved register
@@ -238,7 +238,7 @@
                  (xt? g) '(r9 r10 r11)                ; a12..a14; a15 is fp
                  (mp? g) '(r8 r9 r10 r11)             ; s0..s3
                  (v6m? g) '(r5 r6)                    ; the 16-bit str/ldr reach r0-r7 only, and r7 is fp
-                 (t32? g) '(r5 r6 r7 r8 r9 r10)
+                 (aa32? g) '(r5 r6 r7 r8 r9 r10)
                  (ia32? g) '(r5 r6)   ; esi edi, and ebx where nothing parks there (cgfn); ebp the frame
                  (arm? g) ()
                  csx64)
@@ -258,12 +258,12 @@
        (v6m? g)
         (cls @ 'addsub (-255 <= n <= 255)             ; imm8 (a negative flips)
                'cmp (0 <= n <= 255))                  ; cmp imm8 only -- no cmn-imm on v6-M, so materialize negatives
-       (t32? g)
+       (aa32? g)
         (cls @ 'addsub (-4095 <= n <= 4095)           ; addw/subw imm12
                'cmp (-2147483648 < n < 2147483648 && t2imm? (abs n))   ; cmp/cmn, a modified immediate
                'log (-2147483648 <= n < 4294967296 && t2imm? n))      ; and/or/xor/tst
        (fits32 n))
-   ; a thumb2 modified immediate: a byte, a byte laid 00XY00XY / XY00XY00 / XYXYXYXY, or eight
+   ; a t32 modified immediate: a byte, a byte laid 00XY00XY / XY00XY00 / XYXYXYXY, or eight
    ; bits anywhere above
    (t2imm? n)
     (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
@@ -272,7 +272,7 @@
    (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
                        ('add || 'sub) (immok g 'addsub n)
                        'cmp (immok g 'cmp n)
-                       (immok g 'log n || t32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
+                       (immok g 'log n || aa32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
                         && (t2imm? (-1 - n) || op = 'and && 0 < n && 0 = n & (n + 1))))   ; bic, orn, a low run's ubfx
    (uldop sz) (sz @ 1 'ldu1 2 'ldu2 4 'ldu4 'ld)
    (fnty g nm) (g 'sigs nm @ sig        ; return, params and the `...` riding when sig'd
@@ -287,7 +287,7 @@
           (? !(two? se) ()
              (16 < <>se) ()
              ; AAPCS64: an aggregate not of one float base rides gp registers alone
-             ((a64? g || t32? g) && !(flo? (hfab g ty))) (<>se <= 8 ? '(int) '(int int))
+             ((a64? g || aa32? g) && !(flo? (hfab g ty))) (<>se <= 8 ? '(int) '(int int))
              (: cls {}
                 (mark o c) (: i (o >> 3) old (cls i)
                               (pin cls i (old = 'int || c = 'int ? 'int 'sse)))
@@ -325,12 +325,12 @@
    (ipair? g ty) (acls2 g ty 'int 'int)      ; both INT: rax:rdx (return/result lanes)
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
    ; the memory class: an aggregate past 16 bytes, passed wholly on the stack (x64 only; AAPCS64 differs)
-   (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(t32? g))
+   (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(aa32? g))
    (asalign g ty) (peep (g 'stag) <>ty 0 @ e (two? e ? <>>e 8))        ; a struct tag's alignment
    (aslots g ty) (aup (tsz g ty) 8 >> 3)                              ; its eightbyte count
    ; a memory-class return: a hidden pointer as the first gp arg, filled and answered by the callee.
    ; AAPCS32 past 4 bytes (but a VFP seat's HFA, carried in s/d), SysV past 16
-   (sretm? g ty) (stru? ty && !(cxf32? g ty) && (t32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
+   (sretm? g ty) (stru? ty && !(cxf32? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
    (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
@@ -410,7 +410,7 @@
    (irop op) (op @ '+ 'add '- 'sub '* 'imul '& 'and '| 'or '^ 'xor 'no) ; C op -> IR mnemonic; not one of the six -> 'no
    (negrel op) (op @ 'eq 'ne 'ne 'eq 'lt 'ge 'ge 'lt 'le 'gt 'le)   ; negated: branch-if-false
    (tsz g ty) (tysz (gtm g) (g 'stag) ty)
-   (tal g ty) (tyalign (gtm g) (? (ia32? g) 4 (t32? g) 8 16) (g 'stag) ty)
+   (tal g ty) (tyalign (gtm g) (? (ia32? g) 4 (aa32? g) 8 16) (g 'stag) ty)
    ; a member's (offset ty) off a struct type, | 'bad
    (fmem g ty name)
     (!(stru? ty) ? 'bad
@@ -481,7 +481,7 @@
           ((x < 0.0) * 2147483648 + m)))
    ; the native single lane: a 'float value rides its f-register as binary32 (C's FLT_EVAL_METHOD 0);
    ; elsewhere a float widens on load and every value is a double
-   (f32v? g) (x64? g || a8? g || t32? g || ia32? g || w32s? g)
+   (f32v? g) (x64? g || a8? g || aa32? g || ia32? g || w32s? g)
    (n32? g ty) (ty = 'float && f32v? g)
    ; the double constant pool: one rodata block per distinct pattern, named by the pattern
    ; itself so a label is stable across the build's retries and shared across the unit
@@ -608,8 +608,8 @@
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
    (x64t? g) !(arm? g)
-   (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, thumb2's r0-r3
-   (t32w? g) (t32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
+   (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
+   (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta tb)                ; a word side converts to the wide side's type
    ; a fresh n-byte frame cell -> its (negative) offset; every cell registers in g 'slots
@@ -621,7 +621,7 @@
    ; ..one aligned for a type that asks more than the word: the frame base holds 16 (8 under
    ; AAPCS32, -mstack-alignment=8 and i386, whose ebp sits 8 past the boundary; 4 under i386's =4),
    ; so a cell's offset rounds to the ask up to that; past it no fixed offset can
-   (fbal g) (? (sa4? g) 4 (t32? g || ia32? g || x86k? g 'sa8) 8 16)
+   (fbal g) (? (sa4? g) 4 (aa32? g || ia32? g || x86k? g 'sa8) 8 16)
    (naslot g n a)
     (: fb (fbal g) a2 (min a fb)
        (a2 <= 8 ? (nslot g n)
@@ -652,9 +652,9 @@
               (!ll ? '((call __clzsi2))
                  ['(cmp r1 0) ['br 'eq lz] '(mov r0 r1) '(call __clzsi2) ['jmp ld]
                   ['label lz] '(call __clzsi2) '(add r0 r0 32) ['label ld]]))
-          (t32? g && !ll)              ; one word: clz or __clzsi2
+          (aa32? g && !ll)              ; one word: clz or __clzsi2
            (v6m? g ? '((call __clzsi2)) '((clz r0 r0)))
-          (t32? g)                     ; the pair: clz(hi), or 32 + clz(lo) when hi is 0
+          (aa32? g)                     ; the pair: clz(hi), or 32 + clz(lo) when hi is 0
            (: lz (nlab g ".cz") ld (nlab g ".czd")
               (v6m? g ?   ; no clz on v6-M
                  ['(cmp r1 0) ['br 'eq lz] '(mov r0 r1) '(call __clzsi2) ['jmp ld]
@@ -680,7 +680,7 @@
               ['(cmp r0 0) ['br 'eq lz] ['raw tz] ['jmp ld]
                ['label lz] '(mov r0 r1) ['raw tz] '(add r0 r0 32) ['label ld]]))
        (w32s? g && !(mp? g)) '((call __ctzsi2))
-       (t32? g || mp? g)
+       (aa32? g || mp? g)
         (v6m? g ? '((call __ctzsi2))
            '((li r1 0) (sub r1 r1 r0) (and r0 r0 r1)     ; x & -x, then 31 - clz
              (clz r0 r0) (li r1 31) (sub r0 r1 r0)))
@@ -737,7 +737,7 @@
               (mov r3 r2) (sar r3 31) (call __aeabi_lmul)
               (mov r2 r0) (sar r2 31) (subs r1 r1 r2) (set ne r1)) +
             spop 'r3)
-          (t32? g)                          ; smull, then hi vs lo>>31
+          (aa32? g)                          ; smull, then hi vs lo>>31
            '((smull r0 r2 r0 r1) (mov r12 r0) (sar r12 31)
              (subs r1 r2 r12) (set ne r1))
           (: lo (nlab g ".vo") l2 (nlab g ".vd")
@@ -772,7 +772,7 @@
                  (o + "_and_fetch") (aop o @ k (k = () ? () ['rmw k 'new]))
                  ())
           ())
-   ; the bytes of a little-endian word, and a thumb2 32-bit instruction (its high halfword first)
+   ; the bytes of a little-endian word, and a t32 32-bit instruction (its high halfword first)
    (le2 x) [(x & 255) (x >> 8 & 255)]
    (le4 x) (le2 (x & 65535) + le2 (x >> 16))
    (tw x) (le2 (x >> 16) + le2 (x & 65535))
@@ -900,7 +900,7 @@
        (rv? g)
         [['raw (w @ 4 '(47 165 165 12) '(47 181 165 12))]]      ; amoswap.w/d.aq a0,a0,(a1)
        (mp? g) (mploop [(mpll 4) (mpr 0x21 6 2 0) (mpsc 6)] + '((mov r0 r2)))   ; ll a0; sc a copy of v0
-       (t32? g)                                                 ; ldrex r2 / strex r3, r0, [r1] until it holds, dmb
+       (aa32? g)                                                 ; ldrex r2 / strex r3, r0, [r1] until it holds, dmb
         (: body (tw 0xE8512F00 + tw 0xE8410300 + le2 0x2B00)    ; cmp r3, #0
            [['raw (body + le2 (0xD100 | (256 - (#body + 4) // 2) & 255) + tw 0xF3BF8F5F)]
             '(mov r0 r2)])
@@ -908,7 +908,7 @@
    ; a lock's release: zero in r0, pointer r1
    (arel g w)
     (? (a64? g) [['raw (w @ 4 '(32 252 159 136) '(32 252 159 200))]]   ; stlr w0/x0, [x1]
-       (t32? g) ([['raw (tw 0xF3BF8F5F)]] + [['st4 'r1 0 'r0]])                ; dmb sy, then the store
+       (aa32? g) ([['raw (tw 0xF3BF8F5F)]] + [['st4 'r1 0 'r0]])                ; dmb sy, then the store
        (wasm? g) [[(w @ 4 'st4 'st) 'r1 0 'r0]]
        (rv? g) ('((raw (15 0 16 3))) +                                       ; fence rw,w
                   [[(w = 4 ? 'st4 'st) 'r1 0 'r0]])
@@ -972,7 +972,7 @@
    ; a64: lr pushed before fp, no rbx slot; the sp hop rides lea since mov to/from sp is ORR (31 is xzr)
    pro-a64 '((push lr) (push fp) (lea fp sp 0))
    epi-a64 '((lea sp fp 0) (pop fp) (pop lr) (ret))
-   ; thumb2 vararg: drops the r0-r3 block the prologue pushed
+   ; t32 vararg: drops the r0-r3 block the prologue pushed
    epi-t32va '((lea sp fp 0) (pop fp) (pop lr) (add sp sp 16) (ret))
    epi-rv-va '((lea sp fp 0) (pop fp) (pop lr) (add sp sp 64) (ret))                   ; drop the a0-a7 block
    epi-rv32va '((lea sp fp 0) (pop fp) (pop lr) (add sp sp 32) (ret))                  ; ..at four bytes a word
@@ -1009,8 +1009,8 @@
    ; replaces read them, so one lookup answers where up to forty tests ran. laid once a unit
    ; (g 'rdarms): the arms call fns the book lays later, which a bake-time value cannot
    (rg1 x) (charm? x ? () [x])
-   (snm k) (0 = k & 1 ? (xmmreg (k // 2)) (name "f\(16 + k // 2)"))   ; thumb2sp's single S[k] by name
-   ; thumb2sp's odd singles f16..f31, f(16+n) the high half of fN, and each one's other half
+   (snm k) (0 = k & 1 ? (xmmreg (k // 2)) (name "f\(16 + k // 2)"))   ; t32sp's single S[k] by name
+   ; t32sp's odd singles f16..f31, f(16+n) the high half of fN, and each one's other half
    (rafo g r) (peep (g 'rafo @ () (foldl (t \ i \ (pin t (name "f\(16 + i)") (name "f\(i)"), pin t (name "f\(i)") (name "f\(16 + i)"))) {} ^16 @ t (pin g 'rafo t, t))
                        t t) r ())
    (lofo? x) (nom? x && elem x '(f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31))
@@ -1071,7 +1071,7 @@
        ; arm and riscv pair the dest and a rem's temp, v6m's loop r0..r3
        _ (arm divops (g \ f \ [(rg1 <>>f + rg1 <>>>f)
                                (? (x86? g) [<>f 'r0]
-                                  (a64? g || rv? g || t32? g && !(v6m? g)) (<>f . (#f = 5 ? [(f 4)] ()))
+                                  (a64? g || rv? g || aa32? g && !(v6m? g)) (<>f . (#f = 5 ? [(f 4)] ()))
                                   '(r0 r1 r2 r3))
                                ()]))
        _ (arm wmops (g \ f \ [[(f 3) (f 4)] [<>f <>>f] 1]))
@@ -1101,7 +1101,7 @@
     (: t (g 'rdarms @ () (: t9 (rdmk 0) _ (pin g 'rdarms t9) t9) t8 t8)
        (peep t <f 'bar @ 'bar 'bar a (a g f)))
    ; a64 renames by position: x4 is also an arg register, so only the base slot's r4 becomes fp;
-   ; then thumb2's q4 is r4
+   ; then t32's q4 is r4
    a4base (: t (foldl (t \ o \ pin t o 2) {} (ldops9 + fldops + xops + fxops + leaops + '(cmprm)))
            t (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
          (pin t 'alurm 4))
@@ -1165,7 +1165,7 @@
        ; ejx, not epi-a64: a cs-granted build pins its restores into g 'epi, and t32's vararg epilogue adds 16
        (a64? g) (butret ejx + '((jmpr r15)))                   ; the a64 epilogue never touches x15
        (rvx? g) (butret (peep g 'epi epi-a64) + [['jmpr (pkr g)]])     ; riscv: the park (t4) survives the epilogue
-       (t32? g) (butret ejx + [['jmpr (pkr g)]])             ; thumb2: the park r12 survives the epilogue
+       (aa32? g) (butret ejx + [['jmpr (pkr g)]])             ; t32: the park r12 survives the epilogue
        (ia32? g) ('((mov r1 r3)) + butret ejx + '((jmpr r1)))    ; i386: ecx, caller-saved and no result's
        (<>f = 'r10) (butret ejx + '((jmpr r10)))              ; lo.l's park, clear of the epilogue
        ('((mov r10 r3)) + butret ejx + '((jmpr r10))))            ; park first: the x64 epilogue reloads r3
@@ -1256,20 +1256,20 @@
    a64tw {'shl 'lsl 'shr 'lsr 'sar 'asr 'not 'mvn 'zx1 'uxtb 'zx2 'uxth 'zx4 'uxtw 'sx1 'sxtb 'sx2 'sxth 'sx4 'sxtw}
    t2tw {'shl 'lsl 'shr 'lsr 'sar 'asr 'not 'mvn 'zx1 'uxtb 'zx2 'uxth 'sx1 'sxtb 'sx2 'sxth}
    (twmv g fs)
-    (cz g 'twmv fs (? (!(a64? g || t32? g && !(v6m? g)) || abl? g 'twmv) fs
+    (cz g 'twmv fs (? (!(a64? g || aa32? g && !(v6m? g)) || abl? g 'twmv) fs
        (: tws (a64? g ? a64tw t2tw)
           (go l acc)
            (? !(two? l) (rev acc)
               (: f <l h (two? >l ? <>l ())
                  tw (two? h ? (peep tws <h ()) ())
-                 ; thumb2: a move or load into a register that only passes it on lands where it goes
-                 cp (? !(t32? g && two? f && two? h && <h = 'mov && #h = 3 && h 2 = f 1 && h 1 != f 1) ()
+                 ; t32: a move or load into a register that only passes it on lands where it goes
+                 cp (? !(aa32? g && two? f && two? h && <h = 'mov && #h = 3 && h 2 = f 1 && h 1 != f 1) ()
                        !(atom? (h 1) && !(charm? (h 1)) && h 1 != 'sp) ()
                        !(<f = 'mov && #f = 3 && atom? (f 2) && !(charm? (f 2)) || elem <f ldops9) ()
                        (dies? g (f 1) >>l) (<f . (h 1) . >>f))
-                 ; thumb2: a right shift masked to a low run is one ubfx; a mask the shift already
+                 ; t32: a right shift masked to a low run is one ubfx; a mask the shift already
                  ; cleared goes. bf is the shift's (source count)
-                 bf (? !(t32? g && two? f && <f = 'and && #f = 4 && f 1 = f 2 && charm? (f 3) && two? acc) ()
+                 bf (? !(aa32? g && two? f && <f = 'and && #f = 4 && f 1 = f 2 && charm? (f 3) && two? acc) ()
                        (: a <acc m (f 3)
                           (? !(0 < m && 0 = m & (m + 1) && two? a && a 1 = f 1) ()
                              (<a = 'lsr && #a = 4 && charm? (a 3) && 0 < a 3 < 32) [(a 2) (a 3)]
@@ -1284,7 +1284,7 @@
                     (go >l (f . acc)))))
           (go fs ()))))
    ; a word's zx4/sx4 lays nothing on a 32-bit arm: gone before the folds, so they part no pair
-   (t2nx g fs) (cz g 't2nx fs (t32? g ? (filter (f \ !(two? f && elem <f '(zx4 sx4))) fs) fs))
+   (t2nx g fs) (cz g 't2nx fs (aa32? g ? (filter (f \ !(two? f && elem <f '(zx4 sx4))) fs) fs))
    ; the x64 frame prologue heads fs
    (pro4? fs) (epim? >fs pro4)
    ; riscv: a body naming no sp, fp or lr and making no call (wasm: may call) drops its prologue
@@ -1582,7 +1582,7 @@
    ; (jmp J) (label E) (li|mov r x) (label J) -> (li|mov r x) (cmp ..) (br cc J) then (label J). the
    ; then must write r before any read of it or any exit, and E have no other reader
    (kelse g fs)
-    (cz g 'kelse fs (t32? g ? fs
+    (cz g 'kelse fs (aa32? g ? fs
        (: (cnt t x) (? (two? x) (foldl cnt t x) (atom? x) (pin t x (peep t x 0 + 1)) t)
           refs (foldl (t \ f \ (two? f && <f = 'label ? t (cnt t f))) {} fs)
           (mv? f) (f @ ('li r _) (nelem r '(sp fp)) ('mov r s) (nelem r '(sp fp)) _ ())
@@ -1616,7 +1616,7 @@
    ; an else behind its then's (jmp J) lays last too when it looks the colder: a call the then has none
    ; of, or twice the then's length. the then then falls into J, the else jumps back
    (tailarm g fs)
-    (cz g 'tailarm fs (t32? g ? fs                                            ; thumb's short branches stay put
+    (cz g 'tailarm fs (aa32? g ? fs                                            ; thumb's short branches stay put
        (: hot (g 'hot) cold (g 'cold)
           labs (map (f \ f 1) (filter (f \ two? f && <f = 'label) fs))
           (term? f) (two? f && elem <f '(jmp jmpr jmpm ret))
@@ -1680,7 +1680,7 @@
           (lone? f) (two? f && elem <f '(push pop) && elem <>f '(fp lr))
           r (go fs ())
           (any lone? r ? (nolane g "a frame record split\(ontgt g)") r))))
-   ; thumb2's frame by register list: the saves and the frame record push as one, each exit pops them
+   ; t32's frame by register list: the saves and the frame record push as one, each exit pops them
    ; with pc. the saves sit just under fp (a free one pads them to an even count), so every negative fp offset
    ; moves down past them; sp-relative ones hold. a fn whose fp or exits read any other way keeps its frame
    (t2pm g fs)
@@ -1986,7 +1986,7 @@
                  (rv? g) '(r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26)
                  (xt? g) '(r9 r10 r11)
                  (mp? g) '(r8 r9 r10 r11)
-                 (t32? g) '(r4 r5 r6 r7 r8 r9 r10)
+                 (aa32? g) '(r4 r5 r6 r7 r8 r9 r10)
                  (ia32? g) '(r3 r4 r5 r6)             ; ebx ebp esi edi
                  ('(r3 r4) + csx64))
 
@@ -1996,13 +1996,13 @@
                (rv? g) '(r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12)
                (xt? g) '(r0 r1 r2 r3 r4 r5 r6 r7 r8)
                (mp? g) '(r0 r1 r2 r3 r4 r5 r6 r7)
-               (t32? g) '(r0 r1 r2 r3 r12)
+               (aa32? g) '(r0 r1 r2 r3 r12)
                (ia32? g) '(r0 r1 r2)
                '(r0 r1 r2 r5 r6 r7 r8 r9 r10))       ; caller-saved gp: no save owed, but none may span a call
    lvquiet '(label align ud2 br jmp)
    ; what an exit owes back beside the cs file; r2 only where a wide return rides it
    (lvret g) (? (t32w? g && d128? <(peep (g 'sigs) (g 'fn) ['long ()])) '(r0 r1 r2 r3)   ; a wide return's four words
-                (t32? g || w32s? g) '(r0 r1)
+                (aa32? g || w32s? g) '(r0 r1)
                 (ia32? g) '(r0 r1 r2)                          ; a pair leaves as edx:eax, moved there at the exit
                 (<(peep (g 'sigs) (g 'fn) ['long ()]) @ rt       ; r2: a wide return's high half, x64's int pair's
                    (w128? g && (d128? rt || x64? g && ipair? g rt) ? '(r0 r1 r2 f0 f1) '(r0 r1 f0 f1))))
@@ -2022,7 +2022,7 @@
    ; what a call writes: x64's whole file; a64 keeps v8..v15's low half
    (fcalld g) (? (a64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31)
                  (sp64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f15 f16 f17 f18 f19 f20 f21 f22 f23 f31)
-                 (t32? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f15)   ; d8-d14 callee-saved, d15 the scratch its user saves
+                 (aa32? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f15)   ; d8-d14 callee-saved, d15 the scratch its user saves
                  fregs16)
    (fnm? g x) (nom? x && elem x fall9)
    (frd g f)                                          ; -> [reads defs] of the float file | 'bar
@@ -2131,7 +2131,7 @@
            fb (fbase g)
            fcs (? (a64? g || t32f? g) '(f8 f9 f10 f11 f12 f13 f14 f15) ())
            ; wasm's registers are the function's own locals: a call leaves them, none is saved
-           ; thumb2sp: an odd single's d is saved whole, by its even name
+           ; t32sp: an odd single's d is saved whole, by its even name
            ; t32's float to int converters go through s30, which no form names: they name f15 here
            (named? r f) (names r f || sp64? g && elem r fcs && names (rafo g r) f
                          || r = 'f15 && t32f? g && two? f && elem <f '(cvttsd2si cvttsd2ui cvttss2si cvttss2ui))
@@ -2272,7 +2272,7 @@
                      (xt? g) '(r6 r7 r8)
                      (mp? g) '(r6 r7)
                      (ia32? g) '(r0 r1 r2)
-                     (t32? g) ()
+                     (aa32? g) ()
                      '(r0 r9 r10))
    ; a jump's target is a function (a sibcall) when its spelling has no dot: gen's own labels lead
    ; with one, and a C label is spelled fn.label (a goto) -- neither is an exit
@@ -2283,7 +2283,7 @@
     (two? f ?
        (rdsp g f @ rs
           (? (rs = 'bar)
-              (? (retx? f) (rd != 'r0 && !((t32? g || w32s? g) && rd = 'r1))
+              (? (retx? f) (rd != 'r0 && !((aa32? g || w32s? g) && rd = 'r1))
                  (elem <f '(call callr callm)) (elem rd (doors g 0))
                  (<f = 'jmp && fsym? <>f) (elem rd (doors g 1))
                  ())
@@ -3106,7 +3106,7 @@
        ; immediate, ('f reg expr 1 cond) a flag output, ('k sp expr 8) the stack pointer as it stands
        (pinof k e) (k @ 'pick ((g 'lovpin) g env e @ p (nom? p ? p k)) k)
        ; a 64-bit register operand on thumb rides a pair, %Q its low register and %R its high
-       (pr? e2) (t32? g && elem <e2 '(o x i) && e2 3 = 8)
+       (pr? e2) (aa32? g && elem <e2 '(o x i) && e2 3 = 8)
        ; i386's A: a 64-bit value rides edx:eax, a narrower one eax
        (apw k e) (k = 'apair && asmw g env e < 8 ? 'r0 k)
        ; x64's memory operand at an address constant is `sym+k(%rip)`, as gcc spells it, and takes no
@@ -4866,7 +4866,7 @@
        vararg (two? sig ? (sig 2))
        ; the epilogue is per-fn: a vararg t32/rv fn drops its push block on the way out; where the
        ; frame hangs off its top, the restores are csframe's (rests)
-       _ (pin g 'epi ((? (vararg && t32? g) (v6m? g ? epi-t16va epi-t32va)
+       _ (pin g 'epi ((? (vararg && aa32? g) (v6m? g ? epi-t16va epi-t32va)
                         ; an i386 struct return pops its hidden pointer: ret $4 (66 ahead of it in a 16-bit segment)
                         (ia32? g && two? sig && sretm? g <sig && !(srreg? g vararg))
                          ('((mov sp r4) (pop r4)) + [['raw ((g 'tgt = 'i386m16 ? [102] ()) + [194 4 0])]])

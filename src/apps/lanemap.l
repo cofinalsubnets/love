@@ -35,8 +35,8 @@
 (module (lanemap lanes-rules lanes-heavy lanes-cost lanes-chains lanes-alone lanes-early lanes-byname lanes-place lanes-doc lanes-map
                  lanes-covers lanes-plan lanes-held lanes-lines)
 
-(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_ccarm" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccwasm"
-               "test_ccthumb1" "test_ccthumb2" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
+(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccwasm"
+               "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
    lanes-rules
     [["" ["src/apps/kore/*"] ["test_kore" "test_hostnif"] ""]
      ["" ["test/kore/*"] ["test_kore"] ", whose recipe names its scripts by a loop's variable"]
@@ -76,8 +76,8 @@
      ["" ["test/gate/a64run.sh"] ["test_abi_a64"] ""]
      ["" ["src/love/holo/rv64.l"] ["test_moon" "test_ccrv64" "test_ccrv32"] ""]
      ["" ["src/love/holo/i386.l"] ["test_moon" "test_cci386" "test_cci386m16" "test_abi_i386"] ""]
-     ["" ["src/love/holo/thumb1.l"] ["test_moon" "test_ccthumb1"] ""]
-     ["" ["src/love/holo/thumb2.l"] ["test_moon" "test_ccthumb2" "test_ccarm"] ""]
+     ["" ["src/love/holo/t16.l"] ["test_moon" "test_cct16"] ""]
+     ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a"] ""]
      ["" ["src/love/holo/wasm.l" "src/love/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
      ["" ["src/love/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
      ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh"] ["test_avr"] ""]
@@ -106,9 +106,9 @@
    lanes-byname ["test_teensy41_board" "test_ch32v203_board" "test_mips_router"]
 
    lanes-place {"test_roster" "source" "test_holofuzz" "source" "test_moon" "source"
-                "test_ccarm" "source" "test_ccwasm" "source" "test_ccport" "source"
+                "test_cct32a" "source" "test_ccwasm" "source" "test_ccport" "source"
                 "test_cts_wasm" "source" "test_as" "source" "test_sb" "source"
-                "test_ccthumb1" "source" "test_ccthumb2" "source" "test_cca64" "source"
+                "test_cct16" "source" "test_cct32" "source" "test_cca64" "source"
                 "test_ccrv64" "source" "test_tools" "source" "test_moonfuzz" "source"
                 "test_refuzz" "source" "test_clay" "source"
                 "test_bakerep" "exact" "test_envimage" "exact" "test_wake" "exact"}

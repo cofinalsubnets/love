@@ -9,8 +9,7 @@
 
 (module '(drift dmoves dkernel dopts dopt minby dflat tension ptones drift-new drift-step
           drift-walk drift-cents drift-pick drift-compose tune phrase-pat drift-song compose-song)
-(borrow-of (cite 'just || "src/apps/harp/just.l"))
-(borrow-of (cite 'harp || "src/apps/harp/harp.l"))
+(borrow just harp)
 (:
    dzero [0.0 0.0 0.0]
    ; stay, fifths, major thirds, minor thirds (6/5 and inverse), harmonic sevenths

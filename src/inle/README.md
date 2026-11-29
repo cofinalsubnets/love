@@ -20,8 +20,8 @@ test_uefi (OVMF), test_kernel_a64, test_kernel_rv64, test_uefi_a64.
 ## mps2/
 
 The qemu Cortex-M reference machine (ARM MPS2 boards): love compiled WHOLE by
-mooncc boots and bakes its egg on-device. Three faces: thumb2 on the M7
-(test_mps2), thumb1 -- the ARMv6-M/RP2040 ISA (test_mps2_t1), and the
+mooncc boots and bakes its egg on-device. Three faces: t32 on the M7
+(test_mps2), t16 -- the ARMv6-M/RP2040 ISA (test_mps2_t1), and the
 build-time image bake that a different binary wakes (test_mps2_wake). No
 silicon; this is where the thumb backends verify.
 
@@ -33,7 +33,7 @@ Its image still bakes here, on mps2's baker (`make -C src/inle/mps2 imgpds`).
 ## teensy41/
 
 The inle kernel on the Teensy 4.1 (NXP i.MX RT1062, Cortex-M7 @ 600 MHz): an all-mooncc
-`-t thumb2 -os linux` (Thumb-2) build, XIP boot from the 8 MB FlexSPI NOR behind the config block and
+`-t t32 -os linux` (Thumb-2) build, XIP boot from the 8 MB FlexSPI NOR behind the config block and
 IVT, the shell on the usb cdc and LPUART6, the PSRAM as RAM, the microSD as the disk, the
 board's pins through the gpio words, and an image baked under qemu-arm. `make` / `make
 flash` (src/tools/halfkay.l). See teensy41/README.md.

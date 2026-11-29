@@ -56,7 +56,7 @@
            "rv64"
            ["-M" "virt"]
            "a64pi"
-           ["-M" "raspi3b"]
+           ["-M" "raspi3ap"]
            ["-M" "q35" "-device" "isa-debug-exit,iobase=0xf4,iosize=0x04"
             ; the sound card, silent: test/horn.l drives hda.c against it
             "-device" "intel-hda" "-device" "hda-output,audiodev=snd" "-audiodev" "none,id=snd"])
@@ -75,7 +75,7 @@
    ; KTEST_CORPUS: a lane's own roster; KTEST_INITRD: a file the kernel shows at /proc/initrd.
    ; qemu loads -initrd only for a linux kernel: the virts' elf takes it over fw_cfg
    media (? img? (: d (iso + ".dtb")
-                    _ (uwrite d (fdt 0x20000000))
+                    _ (uwrite d (fdt 0x1c000000))       ; 448M, as the firmware hands the arm: the rest is the gpu's
                     ; the pi's firmware leads the line with its own k=v words (~230 bytes): more here
                     ["-kernel" iso "-dtb" d "-append"
                      (join " " (map (k \ "bcm2709.k\(show k)=0x\(show (k * 1234567))") ^16)
@@ -94,7 +94,7 @@
            (two? (stat "/dev/kvm") && arch = "x64" && has? >mach? "x86_64") ["-enable-kvm" "-cpu" "host"]
            ())
    ; tcg on a shared box runs ~300s quiet, past 420s loaded; rv64 tcg ~950s, past 1200s loaded, the
-   ; pi's raspi3b ~800s quiet. KTEST_CEIL: a lane's own, for one that bakes inside the boot
+   ; pi's raspi3ap ~800s quiet. KTEST_CEIL: a lane's own, for one that bakes inside the boot
    ceil (env-of "KTEST_CEIL" @ c (string? c ? c (two? kvm ? "420" ((arch = "rv64" || pi?) ? "1800" "900"))))
    ; the scratch disk: truncate leaves an existing image's bytes alone, so the
    ; persistence gate's two boots share it (test/kernel/disk.l). force-legacy=false
@@ -106,9 +106,9 @@
                (d + ["-device" "virtio-blk-device,drive=d0"
                      "-global" "virtio-mmio.force-legacy=false"])
                (d + ["-device" "virtio-blk-pci,drive=d0"])))
-   ; raspi3b: the zero 2 w's bcm2837 with 1G, since the corpus outgrows 512M. its console is
+   ; raspi3ap: the zero 2 w's bcm2837 and 512M, the dtb's 448M of it inle's. its console is
    ; the mini uart, serial1. KTEST_MEM: a lane's own
-   mem  (env-of "KTEST_MEM" @ m (string? m ? m (pi? ? "1G" "1536M")))
+   mem  (env-of "KTEST_MEM" @ m (string? m ? m (pi? ? "512M" "1536M")))
    qemu (["timeout" ceil ("qemu-system-" + arch-mach (intern (pi? ? "a64" arch))) "-m" mem]
          + mach + kvm + (pi? ? () dargs)               ; the pi has no virtio: its card is rung 6's
          + (pi? ? ["-serial" "null" "-serial" "stdio"] ["-serial" "stdio"])

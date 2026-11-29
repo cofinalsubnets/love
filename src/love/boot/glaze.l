@@ -45,7 +45,7 @@
                    'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1}
             'rv64 {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
                    'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 14 'packed 0 'word 8 'group 1 'float 1}
-            'arm  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
+            't32  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
                    'loop '(r6 r7 r8) 'args () 'ovf () 'slot 4 'link 1 'kept 4 'packed 0 'word 4 'group 0 'float 0 'save 1}}
    letc (cite 'guts 'letc)                 ; (letc rows . binds): the hook's twin carries it where a surface is missing
    threadir (cite 'guts 'threadir)
@@ -1182,7 +1182,8 @@
    ; the float spill uses slotsz (a64's sp alignment), so deoptbody's slotsz*d unwind matches
    (xpushir tgt) [['sub 'sp 'sp (slotsz tgt)] '(stsd sp 0 f0)]
    (xpop1ir tgt) ['(ldsd f1 sp 0) ['add 'sp 'sp (slotsz tgt)]]
-   (fconst tgt c) (: A (greg tgt 'acc) [['li A (fbits c)] ['movqxr 'f0 A]])
+   (fconst tgt c) (fconstr tgt c 'f0)
+   (fconstr tgt c f) (: A (greg tgt 'acc) [['li A (fbits c)] ['movqxr f A]])
    (fbinop op) (op @ '+ '((addsd f0 f1))                       ; two-address: f0 = f1 op f0
                      '* '((mulsd f0 f1))
                      '- '((subsd f1 f0) (movsd f0 f1))
@@ -1237,9 +1238,10 @@
                              (dadd [<e <ra <rb] <>rb))            ; a binop: (op vn-a vn-b)
                           (dadd ['L e 0] dag))                    ; a leaf: (L datum 0)
    (vnall rs dag acc) (two? rs ? (: r (vnum <rs dag) (vnall >rs <>r (snoc acc <r))) [acc dag])
-   (binop? dag v) (<(dag v) != 'L)
+   (binop? dag v) (<(dag v) != 'L)                                       ; a K, a constant with no register, dies like a binop
+   (opnode? d) !(elem <d '(L K))                                         ; reads operands: a leaf's datum is no index
    (luse v dag rv n) ((: (go i ds best) (atom? ds ? (elem v rv ? n best)         ; the last index using v (roots live to n)
-       (go (i + 1) >ds (binop? dag i && (v = <><ds || v = <>><ds) ? i best)))) 0 dag -1)
+       (go (i + 1) >ds (opnode? <ds && (v = <><ds || v = <>><ds) ? i best)))) 0 dag -1)
    (dies? v i dag rv n) (binop? dag v && luse v dag rv n = i && !(elem v rv))
    (rgof leaf env) (: e (clook leaf env) (two? e ? <>e (scare 'glaze-leaf leaf)))
    (bcat ps) (cats ps)
@@ -1257,6 +1259,14 @@
    ; and the arg ignored
    (rangeL a b) (a < b ? (a . rangeL (a + 1) b) ())
    (map2 f a b) (two? a ? (f <a <b . map2 f >a >b) ())
+   ; a parallel move: each [d s] writes d from s, each (r n) or (m k); a move whose d no pending s reads
+   ; goes first, and a cycle saves one d to tmp. answers the moves in order
+   (pmove ms tmp) (: (reads d ps) (any (m \ <>m = d) ps)
+      (go ps acc) (? (atom? ps) (rev acc)
+         (: ok (filter (m \ !(reads <m ps)) ps)
+            (two? ok ? (go (filter (m \ !(m = <ok)) ps) (<ok . acc))
+               (: d <<ps (go (map (m \ [<m (<>m = d ? tmp <>m)]) ps) ([tmp d] . acc))))))
+      (go (filter (m \ !(<m = <>m)) ms) ()))
    ; cgFd: a derive expr over the counters and hoisted consts, spilling to [sp], never an f8.. local
    (cgFd tgt ht ce e) (? (gem? e)   (hcon tgt e ht)
                      (whole? e) (hcon tgt (e + 0.0) ht)
@@ -1289,15 +1299,23 @@
        zerof (foldl (\ a j (a + [['xorpd (fr (8 + M + j)) (fr (8 + M + j))]])) () (rangeL 0 N))   ; fvar j -> f(8+M+j) = 0
        aenv (efold fenv 8 + ht)
        pool ([0 1] + rangeL (8 + M + N) 16)
-       AR (vnall (testexpr . updates) () ())  rootv <AR  dag <>AR  nn #dag
-       AL (allocp dag rootv aenv nn pool 'movsd sseops)  bodyc <AL  rg <>AL
+       AR (vnall (testexpr . updates) () ())  rootv <AR  nn #(<>AR)
+       dag (map (d \ <d = 'L && !(two? (clook <>d aenv)) && (gem? <>d || whole? <>d) ? ['K (<>d + 0.0) 0] d) <>AR)   ; a constant past f7
+       W (slotsz tgt)
+       AL (allocp dag rootv aenv nn pool 'movsd sseops W (\ v f (fconstr tgt v f)))  bodyc <AL  rg <>AL
        magr (peep rg <rootv 0)  breg (fr (hlook bound ht))
-       wb (foldl (\ a j (a + [['movsd (fr (8 + M + j)) (fr (peep rg (rootv (1 + j)) 0))]])) () (rangeL 0 N))
+       (wsrc x) (two? x ? x ['r x])
+       wbm (pmove (map (j \ [['r (8 + M + j)] (wsrc (peep rg (rootv (1 + j)) 0))]) (rangeL 0 N)) ['m (AL 2)])   ; a cycle's tmp: one slot past the spills
+       (wb1 m) (: d <m s <>m (? (<d = 'm) [['stsd 'sp ((d 1) * W) (fr (s 1))]]
+                                (<s = 'm) [['ldsd (fr (d 1)) 'sp ((s 1) * W)]]
+                                [['movsd (fr (d 1)) (fr (s 1))]]))
+       wb (foldl (\ a m (a + wb1 m)) () wbm)
+       F (W * (AL 2 + (any (m \ <<m = 'm) wbm ? 1 0)))  fsub (0 < F ? [['sub 'sp 'sp F]] ())  fadd (0 < F ? [['add 'sp 'sp F]] ())   ; the spill frame
        iter (['(label itop) ['cmp 'r7 lim] '(br ge iesc)]                   ; while k<lim and (cmp mag bound)
              + bodyc + [['ucomisd (fr magr) breg] ['br (ucmpx cmpop) 'iesc]]
              + wb + '((inc r7) (jmp itop) (label iesc)))
        popsv (foldl (\ a r (a + [['pop (gr r)]])) () (rev saved))
-       accb (['(adds r8 r8 r7) '(br vc cont)] + popsv + gdeopt tgt 0 ar + '((label cont)))
+       accb (['(adds r8 r8 r7) '(br vc cont)] + fadd + popsv + gdeopt tgt 0 ar + '((label cont)))
        cell (derives + zerof + '((li r7 0)) + iter + accb)
        (loop-nest ci body) (: cr (gr (cregs ci))  b (dims ci)                 ; outer->inner, single-step
           tp (intern ("lt" + show ci))  en (intern ("le" + show ci))
@@ -1306,7 +1324,7 @@
        pushsv (foldl (\ a r (a + [['push (gr r)]])) () saved)
        popsv2 (foldl (\ a r (a + [['pop (gr r)]])) () (rev saved))
        preload (foldl (\ a e (a + [['li SCR (fbits <e)] ['movqxr (fr <>e) SCR]])) () ht)
-       (gridargs tgt ar + pushsv + preload + gridacc tgt ar + loop-nest 0 cell + popsv2 + [['mov SCR 'r8]]))
+       (gridargs tgt ar + pushsv + fsub + preload + gridacc tgt ar + loop-nest 0 cell + fadd + popsv2 + [['mov SCR 'r8]]))
    ; --- the 2-wide packed grid kernel ---
    ; the innermost dim two cells at a time, lanes [c, c+1] packed per xmm; the escape test ands a
    ; per-lane mask into a sticky alive and `psubq count,alive` counts it (alive = -1). x86 only (sse2)
@@ -1315,21 +1333,45 @@
    (sseop op)  (op @ '+ 'addpd  '* 'mulpd  '- 'subpd  '/ 'divpd  'movupd)
    (sseops op) (op @ '+ 'addsd  '* 'mulsd  '- 'subsd  '/ 'divsd  'movsd)
    (ucmpx op) (op @ '<= 'above  '< 'ae  '>= 'be  '> 'below  ())             ; the exit cc after ucomisd: the inverse of the continue cmp
-   ; allocp: cse plus linear scan, emitting through mv and opmap so one walk serves both kernels
-   (allocp dag rv env n pool mv opmap)
-    (: rg {} pl (pin {} 'p pool)
+   ; allocp: cse plus linear scan, emitting through mv and opmap so one walk serves both kernels. a K leaf loads by kl
+   ; where it is read; a dry pool spills the live value read furthest on to a W-byte slot at sp, or with W 0 answers ().
+   ; answers [forms rg slots], a node in a slot held in rg as (m k)
+   (allocp dag rv env n pool mv opmap W kl)
+    (: rg {} own {} pl (pin {} 'p pool) sl (pin (pin {} 'f ()) 'n 0) dry (pin {} 0 0)
        (pop u) (: p (pl 'p) _ (pin pl 'p >p) <p)
        (push r) (pin pl 'p (r . pl 'p))
+       (claim r i) (pin own r i, pin rg i r, r)
+       (free r) (pin own r -1, push r)
+       (nuse v i) (: (go j) (? (n <= j) (elem v rv ? n -1)
+                               (: d (dag j) (opnode? d && (v = <>d || v = <>>d))) j
+                               (go (j + 1)))
+                     (go (i + 1)))
+       (slot u) (: f (sl 'f) (two? f ? (pin sl 'f >f, <f) (: k (sl 'n) (pin sl 'n (k + 1), k))))
+       ; a register for node i: the pool's, else the one whose value is read furthest on, that value to a slot; av stays
+       (take av i) (? (two? (pl 'p)) [(pop 0) ()]
+                      (W = 0) (pin dry 0 1, [<pool ()])
+                      (: rs (filter (r \ -1 < peep own r -1 && !(elem r av)) (sort (keys own)))
+                         r (foldl (\ b r (nuse (own r) i > nuse (own b) i ? r b)) <rs >rs)
+                         k (slot 0)
+                         _ (pin rg (own r) ['m k])
+                         [r [['stsd 'sp (k * W) (fr r)]]]))
+       ; v back in a register when a slot holds it
+       (rl v av i) (rg v @ ('m k) (: t (take av i) _ (pin sl 'f (k . sl 'f)) _ (claim <t v) (<>t + [['ldsd (fr <t) 'sp (k * W)]])) ())
+       (inreg v) (: x (rg v) (charm? x ? [x] ()))
        forms ((: (go i acc) (i = n ? acc
           (: nd (dag i)
-             (<nd = 'L ? (pin rg i (rgof <>nd env), go (i + 1) acc)
-                (: op <nd a <>nd b <>>nd ra (peep rg a 0) rb (peep rg b 0)
+             (? (<nd = 'L) (pin rg i (rgof <>nd env), go (i + 1) acc)
+                (<nd = 'K) (: t (take () i) _ (claim <t i) (go (i + 1) (acc + <>t + kl <>nd (fr <t))))
+                (: op <nd a <>nd b <>>nd
+                   ca (rl a (inreg b) i)  cb (rl b (inreg a) i)
+                   ra (rg a) rb (rg b)
                    adie (dies? a i dag rv n) bdie (dies? b i dag rv n)
-                   dst (adie ? ra (pop 0))
-                   _ (bdie && !(rb = dst) ? (push rb) 0) _ (pin rg i dst)
+                   t (adie ? [ra ()] (take [ra rb] i))  dst <t
+                   _ (bdie && !(rb = dst) ? (free rb) 0) _ (claim dst i)
                    mvc (dst = ra ? () [[mv (fr dst) (fr ra)]])
-                   (go (i + 1) (acc + mvc + [[(opmap op) (fr dst) (fr rb)]]))))))) 0 ())
-       [forms rg])
+                   (go (i + 1) (acc + ca + cb + <>t + mvc + [[(opmap op) (fr dst) (fr rb)]]))))))) 0 ())
+       tail (rl <rv () n)                                                       ; the test root is read from a register
+       (dry 0 ? () [(forms + tail) rg (sl 'n)]))
    (cmppd-imm op) (op @ '<= 2  '< 1  ())                                    ; the cmppd predicate: le / lt
    (grid2-ok? dims starts invs fvars updates testexpr cmpop bound)                       ; D<=2, M+N<=4 (f8..f11), <=2 inner consts (f2,f3), an even innermost trip
     (elem cmpop '(< <=) && #dims < 3 && whole? (last starts)
@@ -1353,9 +1395,10 @@
        aenv (efold fenv 8 + ht)
        pool ([0 1] + rangeL (8 + M + N) 16)
        AR (vnall (testexpr . updates) () ())  rootv <AR  dag <>AR  nn #dag
-       AL (allocp dag rootv aenv nn pool 'movupd sseop)  bodyc <AL  rg <>AL
+       AL (allocp dag rootv aenv nn pool 'movupd sseop 0 ())  bodyc <AL  rg <>AL   ; no packed spill: a dry pool answers (), the scalar kernel's
        magr (peep rg <rootv 0)
-       wb (foldl (\ a j (a + [['movupd (fr (8 + M + j)) (fr (peep rg (rootv (1 + j)) 0))]])) () (rangeL 0 N))
+       wbm (pmove (map (j \ [['r (8 + M + j)] ['r (peep rg (rootv (1 + j)) 0)]]) (rangeL 0 N)) '(r 6))   ; f6 is free past maskc
+       wb (foldl (\ a m (a + [['movupd (fr (<m 1)) (fr (<>m 1))]])) () wbm)
        maskc [['movupd 'f6 (fr magr)] ['cmppd 'f6 breg pred] '(andpd f5 f6) '(psubq f4 f5) '(movmskpd r0 f5)]
        iter (['(label itop) ['cmp 'r7 lim] '(br ge iesc)] + bodyc + maskc             ; while k<lim and any lane alive
              + '((test r0 r0) (br eq iesc)) + wb + '((inc r7) (jmp itop) (label iesc)))
@@ -1369,7 +1412,7 @@
           step  (ci = D - 1 ? [['add cr cr 2]] [['inc cr]])
           (gridstart 'x64 ar starts ci cr + [['label tp] ['cmp cr b] ['br 'ge en]] + inner + step + [['jmp tp] ['label en]]))
        preload (foldl (\ a e (a + [['li 'r0 (fbits <e)] ['movqxr (fr <>e) 'r0] ['unpcklpd (fr <>e) (fr <>e)]])) () ht)   ; broadcast each const [c,c]
-       (gridargs 'x64 ar + preload + gridacc 'x64 ar + loop-nest 0 cell + '((mov r0 r8))))
+       (atom? AL ? () (gridargs 'x64 ar + preload + gridacc 'x64 ar + loop-nest 0 cell + '((mov r0 r8)))))
    ; jitfgridn: the packed kernel where the shape fits (x86 only: neon has no movmskpd), else scalar; () where
    ; nif declines, answering its twin
    (jitfgridn lam cnames dims starts ar invs invd fvars updates testexpr cmpop bound lim tgt)

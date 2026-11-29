@@ -1,4 +1,4 @@
-# Nucleo-F446RE build -- firmware compiled END TO END by mooncc -t thumb2sp (the F446's
+# Nucleo-F446RE build -- firmware compiled END TO END by mooncc -t t32sp (the F446's
 # Cortex-M4 has the single-precision FPv4 FPU: the playdate's exact target -- f64 softens
 # to __aeabi_* calls, and rt.o answers those, so no foreign file rides the link either).
 # boot.o is laid from holo IR by mkboot.l, nlink.l links over holo's ldbare32 and ocopy.l
@@ -10,11 +10,11 @@
 # gates: mooncc compiled every C file and the boot image is valid. `make smoke` builds the
 # -D QSMOKE twin that leaves through qemu semihosting with the self-check tally -- boot it
 # by hand on netduinoplus2 and expect 28 -- `make test_nucleo446_smoke` does it.
-p_tgt = thumb2sp
-p_be  = thumb2
+p_tgt = t32sp
+p_be  = t32
 include ../../../src/inle/port.mk
 
-nu_cc = $(MOONCC) -t thumb2sp -D __STDC_HOSTED__=0 -I.
+nu_cc = $(MOONCC) -t t32sp -D __STDC_HOSTED__=0 -I.
 
 objs  = $(R)/$(o)/nucleo446.o $(R)/$(o)/main.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o
 qobjs = $(R)/$(o)/nucleo446-q.o $(R)/$(o)/main-q.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o

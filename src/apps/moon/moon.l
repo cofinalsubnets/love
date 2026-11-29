@@ -119,10 +119,10 @@
                                          "_MIPS_ISA=_MIPS_ISA_MIPS32" "_MIPS_ISA_MIPS32=32" "_ABIO32=1" "_MIPS_SIM=_ABIO32" "__mips_o32"
                                          "_MIPS_SZINT=32" "_MIPS_SZLONG=32" "_MIPS_SZPTR=32" "__mips_soft_float" "__ILP32__")
           'wasm                        '("__wasm__" "__wasm64__")   ; plain char signed, as wasm's C conventions (emcc)
-          'thumb2                      '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=14")   ; gcc's fpu bits: half, single, double
-          'thumb2sp                    '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=6")    ; no double: it is soft
-          'arm                         '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_EABI__" "__thumb__" "__thumb2__" "__ARM_FP=14")
-          'thumb1                      '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ARM_ARCH_6M__" "__ILP32__")   ; gcc's for -mcpu=cortex-m0
+          't32                         '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=14")   ; gcc's fpu bits: half, single, double
+          't32sp                       '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=6")    ; no double: it is soft
+          't32a                        '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_EABI__" "__thumb__" "__thumb2__" "__ARM_FP=14")
+          't16                         '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ARM_ARCH_6M__" "__ILP32__")   ; gcc's for -mcpu=cortex-m0
           ('i386 || 'i386m16)          '("__i386__" "__i386" "__ILP32__")
                                           '("__x86_64__" "__x86_64" "__amd64__" "__amd64"))
    ; __CHAR_UNSIGNED__ follows the target and -f[un]signed-char
@@ -156,9 +156,9 @@
    ; what -mbranch-protection lays, as acle names it (gen.l's bprot): the a key, non-leaf
    (bpdefs bp) ((elem 'bti bp ? '("__ARM_FEATURE_BTI_DEFAULT=1")) + (elem 'pac bp ? '("__ARM_FEATURE_PAC_DEFAULT=1")))
    ; gcc's atomic predefines: a width's lock-free answer as gen lays it, 2 or 0 (rv64 has no
-   ; sub-word rmw, thumb2 no doubleword, thumb1 no exclusives)
+   ; sub-word rmw, t32 no doubleword, t16 no exclusives)
    (atomdefs tgt sw)
-    (: ws (tgt @ ('thumb1 || 'xtensa || 'mips) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && thumb2? tgt) '(1 2 4) '(1 2 4 8))
+    (: ws (tgt @ ('t16 || 'xtensa || 'mips) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
        tm (tmof tgt)
        (lf n) (elem n ws ? "2" "0")
        ('("__ATOMIC_RELAXED=0" "__ATOMIC_CONSUME=1" "__ATOMIC_ACQUIRE=2" "__ATOMIC_RELEASE=3"
@@ -171,8 +171,8 @@
    (featdefs tgt)
     ('("__STDC_NO_ATOMICS__=1" "__STDC_NO_THREADS__=1"
        "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
-     + (elem tgt '(x64 i386 i386m16 a64 thumb2 arm) ? () '("__STDC_NO_COMPLEX__=1"))
-     + (elem tgt '(x64 a64 i386 i386m16 thumb2 thumb2sp arm) ? () '("__STDC_NO_VLA__=1")))
+     + (elem tgt '(x64 i386 i386m16 a64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
+     + (elem tgt '(x64 a64 i386 i386m16 t32 t32sp t32a) ? () '("__STDC_NO_VLA__=1")))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
    ; value on that target. __LDBL_* answer double's: there is no long double here. a -D wins.
    stdcommon
@@ -528,13 +528,13 @@
            (elem <f '(ld ld1 ld2 ld4 ldu1 ldu2 ldu4) && elem (f 1) gp) [['lar (f 1) (sym f)] (sw f (f 1))]
            (aside f (sym f) (t \ sw f t)))
        (catmap one fs))
-   ; thumb2 (sp too) and arm, absolute: (la Rd L) becomes (lal Rd L P), P a word of L in its fn's pool, laid
+   ; t32 (sp too) and arm, absolute: (la Rd L) becomes (lal Rd L P), P a word of L in its fn's pool, laid
    ; before the fn's end label, and so does an li that wants a movt; holo loads it pc-relative
-   ; where it reaches, else lays movw/movt. thumb2's (fli f g k) becomes (flal f g k P) alike, and
-   ; its pools lay after each jmp too, so a vldr's 1020 bytes reach one. thumb2sp's la is (lalp Rd L
+   ; where it reaches, else lays movw/movt. t32's (fli f g k) becomes (flal f g k P) alike, and
+   ; its pools lay after each jmp too, so a vldr's 1020 bytes reach one. t32sp's la is (lalp Rd L
    ; P), whose far form loads P from the pc: its loader moves abs32 words, never a movw/movt pair
    (lpool tgt pc fs)
-    (? (pc || !(thumb2? tgt) || elem 'lpool (ablenv 0)) (tgt = 'thumb2sp ? (t16la fs) fs)
+    (? (pc || !(t32? tgt) || elem 'lpool (ablenv 0)) (tgt = 't32sp ? (t16la fs) fs)
        (: (onto a xs) (foldl (\ b x (x . b)) a xs)
           (word x) (charm? x ? (map (i \ (x >> 8 * i & 255)) ^4) [['fix 4 'abs32 x 0]])
           (flush ps a) (two? ps ? (onto a ('(align 4) . catall (map (e \ [['label <e] ['raw (word >e)]]) (rev ps)))) a)
@@ -549,7 +549,7 @@
                              (go >l (pin ix (f 3) q) ((q . f 3) . ps) (n + 1) (['flal (f 1) (f 2) (f 3) q] . a)))))
                     (two? f && (<f = 'la && #f = 3 || big? f))
                     (peep ix (f 2) 0 @ p
-                       (: k (tgt = 'thumb2sp && <f = 'la ? 'lalp 'lal)
+                       (: k (tgt = 't32sp && <f = 'la ? 'lalp 'lal)
                           (p != 0 ? (go >l ix ps n ([k (f 1) (f 2) p] . a))
                              (name ".lp\(n)" @ q
                                 (go >l (pin ix (f 2) q) ((q . f 2) . ps) (n + 1) ([k (f 1) (f 2) q] . a))))))
@@ -1163,7 +1163,7 @@
              (runtime-ar nm @ a
                 (string? a && 8 <= #a && snip a 0 8 = "!<arch>\n" ? a ())))))
    ; the isas no kernel runs on, whose leaves are nosys.c's
-   (rtbare? tgt) (elem tgt '(thumb1 thumb2 thumb2sp xtensa))
+   (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
    ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
    ; (mkrt.l -m), cut under linux like the carried ones and refused where those are. served
    ; only whole, in roster order; a roster member short, and the cache answers, said once.
@@ -1222,7 +1222,7 @@
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin
        (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
-        + (elem tgt '(x64 a64 rv64 i386 arm rv32 mips thumb1 thumb2 thumb2sp xtensa) ? [["mksys.o" "" ()]] ())))
+        + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ())))
    ; the members compile under the link's os (impl.h's table opens on it)
    (rtflags tgt os vb is) (pins (fseed tgt 'moon) 'os os 'is is 'vb vb)
    ; one roster member, compiled -> [name bytes]
@@ -1368,8 +1368,8 @@
                          (udie 2 "cc: not a .c/.s/.o/.a input: \(f)")))
                  (filter (f \ !(dota? f)) ins))
        ; a thumb link is a board's: the image lays at the address the core boots from, and
-       ; no crt0 rides first: the first text byte is the vector table. -t arm is linux's,
-       ; hosted as i386 is. rv32 and mips under -os none are a board's too, entered at _start; xtensa links
+       ; no crt0 rides first: the first text byte is the vector table. t32 with a kernel named is
+       ; hosted, as i386 is. rv32 and mips under -os none are a board's too, entered at _start; xtensa links
        ; only so, moonlibc not yet speaking its syscalls
        arm? (rtbare? tgt || elem tgt '(rv32 mips) && os = 'none)
        _ (arm? && pie && udie 2 "cc: -pie needs an MMU; a bare link is bare metal")
@@ -1382,10 +1382,10 @@
        _ (dx && (so || static || mac? || arm?) && udie 2 "cc: -dynamic-linker lays a hosted executable: no -shared, -static or bare link")
        bionic (dx && starts? ip "/system/")
        _ (dx && !(elem tgt '(x64 a64 rv64) || bionic && thumb-hosted? tgt) && udie 1 "cc: -dynamic-linker links on x64, a64 and rv64, and arm under /system")
-       ; the two --emit-relocs cannot answer: 64-bit has its own table under -pie, and thumb2's
+       ; the two --emit-relocs cannot answer: 64-bit has its own table under -pie, and t32's
        ; `la` splits an address across MOVW/MOVT
        _ (relo && !arm? && udie 2 "cc: --emit-relocs is the arm32 lane's; a 64-bit link carries its own table under -pie")
-       _ (relo && tgt = 'thumb2 && udie 2 "cc: --emit-relocs cannot answer -t thumb2: its `la` splits an address across MOVW/MOVT, which no loader can slide -- -t thumb2sp pools it")
+       _ (relo && tgt = 't32 && udie 2 "cc: --emit-relocs cannot answer -t t32: its `la` splits an address across MOVW/MOVT, which no loader can slide -- -t t32sp pools it")
        ; the board's map: -Ttext alone is one region (code and data share a memory); -Tdata
        ; splits it as an xip mcu wants -- .data stored after the code, copied off __data_load__;
        ; xtensa's instruction memory takes words alone, so its constants go with the data
@@ -1414,7 +1414,7 @@
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|thumb2] [-os linux|none|freebsd|netbsd|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32] [-os linux|none|freebsd|netbsd|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s
@@ -1769,7 +1769,7 @@
     (: sd (std-take as)
        dia <sd
        as9 <>sd                                    ; the line with -std= lifted off it
-       ntv (elem love-arch '(x64 a64 rv64 arm) ? love-arch 'x64)     ; unknown grounds keep x64
+       ntv (love-arch @ 't32 't32a a (elem a '(x64 a64 rv64) ? a 'x64))   ; a hosted t32 is its key; unknown grounds keep x64
        f (flags as9 (fseed ntv dia))       ; the flag set, seeded whole
        ; -I dirs want a trailing slash: normalised in the tablet, before anything reads
        _ (pin f 'is (map dirn (f 'is + f 'isy) + (two? (f 'ia) ? (oursinc () + map dirn (f 'ia)) ())))
@@ -1780,10 +1780,11 @@
        _ (f 'tgt = 'wasm && !(f 'os) && pin f 'os 'linux)
        ; on macos an x64 link is a mach-o unless -os names another kernel: it meets no ELF
        _ (f 'tgt = 'x64 && !(f 'os) && elem 'love-os (names ()) && host-os 0 = 'macos && pin f 'os 'macos)
-       ; thumb-2 with a kernel named is the hosted profile, keyed arm, and with none a board's:
-       ; arm unnamed is linux's, thumb2 unnamed bare
-       _ (f 'tgt = 'arm && (f 'os ? (f 'os = 'none && pin f 'tgt 'thumb2) (pin f 'os 'linux)))
-       _ (f 'tgt = 'thumb2 && f 'os && f 'os != 'none && pin f 'tgt 'arm)
+       ; t32 with a kernel named is the hosted profile, keyed t32a, and with none a board's.
+       ; the hosted key unnamed takes the kernel under a t32 love, else linux
+       _ (f 'tgt = 't32a && (f 'os ? (f 'os = 'none && pin f 'tgt 't32)
+                                  (pin f 'os (love-arch = 't32 && elem 'love-os (names ()) && elem (host-os 0) '(freebsd netbsd) ? (host-os 0) 'linux))))
+       _ (f 'tgt = 't32 && f 'os && f 'os != 'none && pin f 'tgt 't32a)
        _ (f 'sal = 1 && !(elem (f 'tgt) '(a64 rv64 rv32)) &&
           udie 2 "cc: -mstrict-align lays on a64, rv64 and rv32 only")
        _ (two? (f 'bp) && f 'tgt != 'a64 && udie 2 "cc: -mbranch-protection lays on a64 only")
@@ -1796,7 +1797,7 @@
        _ (f 'pfe && !(elem (f 'tgt) '(x64 i386 a64 rv64 rv32)) && udie 2 "cc: -fpatchable-function-entry -- no nop pad on \(f 'tgt)")
        a32x (filter (a \ !(? (a = "-mabi=aapcs-linux") (thumb-hosted? (f 'tgt)) (thumb? (f 'tgt)))) (f 'a32))
        _ (two? a32x && udie 2 "cc: \(<a32x) -- an arm ask; no lane on \(f 'tgt)")
-       _ (f 'pic && !(elem (f 'tgt) '(x64 a64 rv64 wasm arm i386)) && udie 2 "cc: \(f 'pic) -- mooncc's code is absolute on \(f 'tgt)")
+       _ (f 'pic && !(elem (f 'tgt) '(x64 a64 rv64 wasm t32a i386)) && udie 2 "cc: \(f 'pic) -- mooncc's code is absolute on \(f 'tgt)")
        _ (f 'ssp && pin f 'sspg (sspguard f))
        ; i386 keeps three: no al to skip, an 8-aligned stack realigned as 4's, and floats in eax where
        ; -msoft-float lets none be

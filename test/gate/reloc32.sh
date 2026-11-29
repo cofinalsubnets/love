@@ -8,9 +8,9 @@
 # (it touches nothing that does not) -- and it is checked here against the image
 # itself rather than against another toolchain's opinion of what a relocation is.
 #
-# thumb2 is deliberately not a lane. Its `la` is a MOVW/MOVT pair, an absolute
+# t32 is deliberately not a lane. Its `la` is a MOVW/MOVT pair, an absolute
 # carried as two split immediates that no loader slides by adding to a word, so
-# the driver refuses --emit-relocs there before the link runs. thumb1 and thumb2sp
+# the driver refuses --emit-relocs there before the link runs. t16 and t32sp
 # route `la` through a pooled ABS32 word instead, which is why they can answer.
 # Both refusals are rows here: a silently short table is the failure that would
 # actually cost, and a refusal spelled as an internal error reads as a bug.
@@ -83,18 +83,18 @@ lane() { # lane TGT
   echo "  $t: $n ABS32 sites slide by $delta, no other byte differs"
 }
 
-lane thumb1
-lane thumb2sp
+lane t16
+lane t32sp
 
 # and the refusal, which is the other half of the contract
-LOVE_NO_IMAGE= "$m" mooncc -t thumb2 -D __STDC_HOSTED__=0 -Ttext 0x0 \
+LOVE_NO_IMAGE= "$m" mooncc -t t32 -D __STDC_HOSTED__=0 -Ttext 0x0 \
   --emit-relocs -o "$d/no.elf" "$d/rel.c" > "$d/no.err" 2>&1 \
-  && fail "thumb2 took --emit-relocs; its MOVW/MOVT absolutes cannot be slid"
+  && fail "t32 took --emit-relocs; its MOVW/MOVT absolutes cannot be slid"
 grep -q "MOVW/MOVT" "$d/no.err" \
-  || fail "thumb2 refused for the wrong reason: $(cat "$d/no.err")"
+  || fail "t32 refused for the wrong reason: $(cat "$d/no.err")"
 grep -q "internal error" "$d/no.err" \
-  && fail "thumb2 refused as an internal error, not as a flag it cannot answer"
-echo "  thumb2: --emit-relocs refused up front, naming the split immediate"
+  && fail "t32 refused as an internal error, not as a flag it cannot answer"
+echo "  t32: --emit-relocs refused up front, naming the split immediate"
 
 # ..and the 64-bit seats, where the flag has no meaning at all: ldlink carries its
 # own table under -pie. Silence there would have looked like a table that was laid.

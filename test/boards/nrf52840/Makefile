@@ -1,4 +1,4 @@
-# xiao nrf52840 build -- firmware compiled end to end by mooncc -t thumb2sp (the nrf52840's
+# xiao nrf52840 build -- firmware compiled end to end by mooncc -t t32sp (the nrf52840's
 # cortex-m4 has nucleo446's single-precision FPU; f64 softens to __aeabi_* calls, which rt.o
 # answers). boot.o is laid by mkboot.l, xlink.l links over holo's ldbare32, ocopy.l
 # flattens, and src/tools/uf2.l packs the flat loader for the board's uf2 bootloader.
@@ -7,12 +7,12 @@
 # with firm-ram.pkt, the bytes loader.c takes, and verifies both; that is what `make
 # test_nrf52840` gates. `make flash` copies loader.uf2 onto the bootloader's drive (134 baud
 # on the loader's port, or a double tap of reset, brings it up), mounted at UF2_DRIVE.
-p_tgt = thumb2sp
-p_be  = thumb2
+p_tgt = t32sp
+p_be  = t32
 include ../../../src/inle/port.mk
 
 UF2_DRIVE ?= /run/media/$(USER)/XIAO-SENSE
-nrf_cc = $(MOONCC) -t thumb2sp -D __STDC_HOSTED__=0 -I.
+nrf_cc = $(MOONCC) -t t32sp -D __STDC_HOSTED__=0 -I.
 
 objs  = $(R)/$(o)/nrf52840.o $(R)/$(o)/main.o $(R)/$(o)/usb.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o
 lobjs = $(R)/$(o)/nrf52840.o $(R)/$(o)/loader.o $(R)/$(o)/usbl.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o

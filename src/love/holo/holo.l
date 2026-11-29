@@ -40,7 +40,7 @@
 ;   (addsd/mulsd/subsd/divsd d s) etc.         ; reg-reg packed/scalar double ops (see x64-sse)
 ;   (ucomisd a b)                              ; compare doubles, set flags
 ;   (cvtsi2sd f g) (movqxr f g) (movqrx g f)   ; int->double ; gp<->xmm bit moves
-;   (movqrr f lo hi) (movrrq lo hi f)          ; thumb2's double through any two gp registers
+;   (movqrr f lo hi) (movrrq lo hi f)          ; t32's double through any two gp registers
 ;   (stsd base disp f) (ldsd f base disp)      ; movsd [base+disp]<->xmm  (spill / box store)
 ;   (ldsdx f base index scale disp) (stsdx base index scale disp f)   ; the indexed twins (ldssx/stssx single)
 ;   (ldsdl f label)                            ; xmm <- the double at a label (pc-relative, a rodata constant)
@@ -48,12 +48,12 @@
 ;   (minsd d s) (maxsd d s)                    ; d <- d < s ? d : s  /  d > s ? d : s (a NaN takes s)
 ;   (addss .. ucomiss minss maxss) (cvtsi2ss cvtui2ss f g) (cvttss2si cvttss2ui g f)   ; the single twins
 ;   (movdxr f g) (movdrx g f)                  ; gp<->f bit moves of a single's 32 bits
-;   (fimm f k) (ucom0 f)                       ; thumb2: f <- the single of bits k, an 8-bit vfp
+;   (fimm f k) (ucom0 f)                       ; t32: f <- the single of bits k, an 8-bit vfp
 ;                                              ;   immediate; compare a single against +0.0
-;   (addss3 d n m) .. (divss3 d n m)           ; thumb2: d <- n op m, a single's three-operand op
-;   (fli f g k) (flal f g k p)                 ; thumb2: f <- the single of bits k, g a scratch; flal's
+;   (addss3 d n m) .. (divss3 d n m)           ; t32: d <- n op m, a single's three-operand op
+;   (fli f g k) (flal f g k p)                 ; t32: f <- the single of bits k, g a scratch; flal's
 ;                                              ;   word sits at p, a pool ahead, for the hook to load
-;   (ldsspi f p) (stsspi p f) (ldpi4 g p) (stpi4 p g)   ; thumb2: a single or a word at p, then p += 4
+;   (ldsspi f p) (stsspi p f) (ldpi4 g p) (stpi4 p g)   ; t32: a single or a word at p, then p += 4
 ;   (cmov cond d s)                            ; d <- s when cond holds, off the last cmp (x86-64)
 ;
 ; a register operand is a symbol (r0..), an immediate a number, so the ALU ops take either in
@@ -88,7 +88,7 @@
    (blank? c) (c = 32 || c = 9)                      ; a newline ends the line, so not blank
    (fits8  n) (n >= -128 && n <= 127)
    (fits32 n) (n >= -2147483648 && n <= 2147483647)
-   ;; IR condition -> the 4-bit arm cond field, one encoding for a64, thumb2 and thumb1.
+   ;; IR condition -> the 4-bit arm cond field, one encoding for a64, t32 and t16.
    ;; p/np (x86 parity: ucomisd's unordered bit) alias vs/vc: fcmp parks unordered in V
    arm-cc {'eq 0 'ne 1 'ae 2 'below 3 's 4 'ns 5 'vs 6 'vc 7 'p 6 'np 7
            'above 8 'be 9 'ge 10 'lt 11 'gt 12 'le 13}
@@ -167,7 +167,7 @@
              'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
              'asis 1 'la 2 'lal 3 'lalp 3 'lap 2 'laa 3 'lar 2 'lia 2 'ldseg 2 'pushl 1 'stseg 2 'segst 3 'segld 3 'pushseg 2 'popseg 2 'clz 2
              'shl 2 'shr 2 'sar 2 'rol 2 'ror 2 'ror4 2
-             'lsl 3 'lsr 3 'asr 3 'mvn 2 'uxtb 2 'uxth 2 'uxtw 2 'sxtb 2 'sxth 2 'sxtw 2 'ubfx 4   ; the three-register twins, thumb2's ubfx
+             'lsl 3 'lsr 3 'asr 3 'mvn 2 'uxtb 2 'uxth 2 'uxtw 2 'sxtb 2 'sxth 2 'sxtw 2 'ubfx 4   ; the three-register twins, t32's ubfx
              'shlv 2 'shrv 2 'sarv 2 'rorv 2 'rorv4 2
              'movupd 2 'movsd 2 'movss 2 'negss 2 'movapd 2 'movhlps 2 'unpcklpd 2
              'mulpd 2 'addpd 2 'subpd 2 'divpd 2
@@ -183,7 +183,7 @@
              'adds 3 'subs 3 'adc 3 'adcs 3 'sbc 3 'sbcs 3 'ors 3
              'ands 3 'eors 3 'bic 3 'bics 3 'orn 3 'rsb 3 'rsbs 3
              'lsls 3 'lsrs 3 'asrs 3 'muls 3 'mvns 2
-             'alush 6 'pushm 1 'popm 1   ; thumb2's shifted-register operand and register lists
+             'alush 6 'pushm 1 'popm 1   ; t32's shifted-register operand and register lists
              'div 3 'udiv 3
              'ld 3 'st 3 'lea 3 'lean 3
              'cas 3 'cas4 3
@@ -221,10 +221,10 @@
    backends {}
    (defbackend name be) (pin backends name be)
    ; the arm family's questions of a target name
-   (thumb? t) (elem t '(thumb1 thumb2 thumb2sp arm))   ; thumb code, AAPCS32, EM_ARM
-   (thumb2? t) (elem t '(thumb2 thumb2sp arm))         ; ..in thumb-2
-   (thumb-hosted? t) (t = 'arm)                        ; ..with a kernel under it
-   (aprofile? t) (t = 'arm)                            ; ..on an A-profile core
+   (thumb? t) (elem t '(t16 t32 t32sp t32a))   ; thumb code, AAPCS32, EM_ARM
+   (t32? t) (elem t '(t32 t32sp t32a))         ; ..in thumb-2
+   (thumb-hosted? t) (t = 't32a)               ; ..with a kernel under it
+   (aprofile? t) (t = 't32a)                   ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
    (patch-with be k t s w aux) (peep be 'patch 0 k t s w aux)
    ;; the linker's door onto the same encoders: a rel relocation keeps its addend (and a

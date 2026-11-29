@@ -55,8 +55,8 @@ for t in x64 a64 rv64 rv32; do
 done
 [ -n "$dd" ] || gate_partly "$name: no llvm-dwarfdump, --verify skipped"
 # .debug_frame under -g, an fde for each function: raster.c's, past jump tables, restores and d29
-for t in x64 a64 rv64 rv32 thumb2 thumb2sp arm; do
-  case $t in thumb*) os=;; arm) os='-os linux';; *) os='-os linux'
+for t in x64 a64 rv64 rv32 t32 t32sp t32a; do
+  case $t in t32|t32sp) os=;; t32a) os='-os linux';; *) os='-os linux'
     [ -z "$dd" ] || "$dd" --debug-frame "$d/two.$t" | grep -q ' FDE ' || { echo "FAIL $name: $t has no fde"; exit 1; };; esac
   mc -t $t $os -g -Isrc/love -Isrc/inle -Iout -Iout/lib -I. -c src/love/raster.c -o "$d/raster.o"
   if [ -n "$dd" ]; then
@@ -123,9 +123,9 @@ walk() {
        L='ld s11, 8(sp)' L2='ld s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
   rv32) A='addi sp, sp, -16' S='sw s11, 8(sp)' S2='sw s11, 0(sp)' W='mv s11, a0'
        L='lw s11, 8(sp)' L2='lw s11, 0(sp)' F='addi sp, sp, 16' N='sb zero, 8(sp)' ;;
-  thumb2) A='sub sp, sp, #16' S='str r10, [sp, #8]' S2='str r10, [sp]' W='mov r10, r0'
+  t32) A='sub sp, sp, #16' S='str r10, [sp, #8]' S2='str r10, [sp]' W='mov r10, r0'
        L='ldr r10, [sp, #8]' L2='ldr r10, [sp]' F='add sp, sp, #16' N='mov r12, sp\n\t.short 0xF88C\n\t.short 0x0008' ;;
-  thumb1) A='sub sp, #16' S='str r6, [sp, #8]' S2='str r6, [sp]' W='mov r6, r0'
+  t16) A='sub sp, #16' S='str r6, [sp, #8]' S2='str r6, [sp]' W='mov r6, r0'
        L='ldr r6, [sp, #8]' L2='ldr r6, [sp]' F='add sp, #16' N='mov r1, sp\n\t.short 0x7208' ;;
   esac
   cat > "$d/walk.$t.c" <<C
@@ -152,7 +152,7 @@ C
   at "$o" mk7 | grep -q " $R=\[CFA" || fail "$t: $R restored, then written, loses its slot: `at "$o" mk7`"
 }
 if command -v llvm-nm > /dev/null 2>&1; then
-  for tr in "x64 R13" "i386 EDI" "a64 W28" "rv64 X27" "rv32 X27" "thumb2 R10" "thumb1 R6"; do walk $tr; done
+  for tr in "x64 R13" "i386 EDI" "a64 W28" "rv64 X27" "rv32 X27" "t32 R10" "t16 R6"; do walk $tr; done
   # a pushf moves the cfa
   cat > "$d/pf.c" <<'EOF'
 long f7(long n) { if (n < 2) return n; __asm__ volatile ("push %r13\n\tmov %rdi, %r13\n\t.globl pf7\npf7:\n\tpop %r13"); return n + 1; }
@@ -319,7 +319,7 @@ done
 
 # the 32-bit targets, linked: addresses of 4 bytes in the target's order, a unit whose range is its code,
 # and no thumb bit in either
-for t in rv32 mips arm i386; do
+for t in rv32 mips t32a i386; do
   mc -t $t -os linux -g "$d/y.c" -o "$d/y.$t"
   mc -t $t -os linux -g "$d/l.c" -o "$d/l.$t"
   if [ -n "$dd" ]; then
@@ -328,7 +328,7 @@ for t in rv32 mips arm i386; do
       "$dd" --debug-info "$d/$f.$t" > "$d/i$f.$t" 2>&1
       grep -q 'addr_size = 0x04' "$d/i$f.$t" || { echo "FAIL $name: $t's addresses are not 4 bytes"; exit 1; }
       m=`"$ho/love" nm "$d/$f.$t" | awk '$3 == "main" {print $1}' | sed 's/^0*//'`
-      [ $t = arm ] && m=`printf %x $(( 0x$m / 2 * 2 ))`
+      [ $t = t32a ] && m=`printf %x $(( 0x$m / 2 * 2 ))`
       r=`sed -n '/DW_AT_ranges/,/)$/ s/.*\[0x0*\([0-9a-f]*\), 0x0*\([0-9a-f]*\)).*/\1 \2/p' "$d/i$f.$t" | head -1`
       lo=${r% *} hi=${r#* }
       [ -n "$m" ] && [ -n "$lo" ] && [ `printf %d 0x$lo` -le `printf %d 0x$m` ] && [ `printf %d 0x$m` -lt `printf %d 0x$hi` ] \
@@ -403,8 +403,8 @@ regs() {
     || { cat "$b/gdbd"; fail "$t's callee-saved registers through mid's frame"; }
 }
 # the same on a64, rv64, rv32, mips, arm and i386, under qemu's user stub
-for t in a64 rv64 rv32 mips arm i386; do
-  case $t in a64) q=qemu-aarch64;; rv64) q=qemu-riscv64;; rv32) q=qemu-riscv32;; arm) q=qemu-arm;; i386) q=qemu-i386;; *) q=qemu-mips;; esac
+for t in a64 rv64 rv32 mips t32a i386; do
+  case $t in a64) q=qemu-aarch64;; rv64) q=qemu-riscv64;; rv32) q=qemu-riscv32;; t32a) q=qemu-arm;; i386) q=qemu-i386;; *) q=qemu-mips;; esac
   [ -f "$d/two.$t" ] || mc -t $t -os linux -g "$d/t.c" "$d/u.c" -o "$d/two.$t"
   if [ -z "$gdb" ] || ! command -v $q > /dev/null 2>&1 || ! "$gdb" -q -batch -nx -ex "file $d/two.$t" -ex 'info line main' 2>/dev/null | grep -q 'Line 9'; then
     gate_partly "$name: no gdb or $q for $t, its session skipped"; continue
@@ -426,7 +426,7 @@ for t in a64 rv64 rv32 mips arm i386; do
       -ex 'break *al' -ex 'break l.c:19' -ex continue -ex 'echo D\n' -ex 'print b' -ex continue -ex 'echo E\n' -ex 'print p' -ex kill
   l=`sed -n 's/^\([A-E]\)$/\1/p; s/^\$[0-9]* = //p' "$d/gdbl.$t" | tr '\n' ' '`
   [ "$l" = 'A 200 "abc" 22 5 100 0 B 9 41 5 C 5 77 22 D 7 E 42 ' ] || { cat "$d/gdbl.$t"; echo "FAIL $name: $t's gdb's locals: $l"; exit 1; }
-  case $t in arm) r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15';; i386) r='ebx ebp esi edi';; *) continue;; esac
+  case $t in t32a) r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15';; i386) r='ebx ebp esi edi';; *) continue;; esac
   mc -t $t -os linux -g "$d/fd.c" -o "$d/fd.$t"; mkdir -p "$d/$t"
   user() { sp=$1; so=$2; shift 2; ses $sp.$t $t/$so "$@" -ex kill; }
   regs user "$d/$t" $t $r
@@ -436,7 +436,7 @@ have() { command -v $1 > /dev/null 2>&1; }
 . test/gate/thumbrt.sh
 if [ -n "$gdb" ] && have arm-none-eabi-gcc && have arm-none-eabi-ld && have qemu-system-arm \
    && "$gdb" -q -batch -nx -ex 'set architecture armv7e-m' 2>&1 | grep -q 'set to "armv7e-m"'; then
-  for t in thumb1 thumb2 thumb2sp; do
+  for t in t16 t32 t32sp; do
     b=$d/$t; mkdir -p "$b"; thumb_board $t "$b"
     for p in two l fd; do
       case $p in two) c="$d/t.c $d/u.c";; *) c=$d/$p.c;; esac
@@ -461,7 +461,7 @@ if [ -n "$gdb" ] && have arm-none-eabi-gcc && have arm-none-eabi-ld && have qemu
       -ex 'break *al' -ex 'break l.c:19' -ex continue -ex 'echo D\n' -ex 'print b' -ex continue -ex 'echo E\n' -ex 'print p'
     l=`sed -n 's/^\([A-E]\)$/\1/p; s/^\$[0-9]* = //p' "$b/gdbl" | tr '\n' ' '`
     [ "$l" = 'A 200 "abc" 22 5 100 0 B 9 41 5 C 5 77 22 D 7 E 42 ' ] || { cat "$b/gdbl"; fail "$t's gdb's locals: $l"; }
-    [ $t = thumb1 ] && r='r4 r5 r6 r7' || r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15'
+    [ $t = t16 ] && r='r4 r5 r6 r7' || r='r4 r5 r6 r7 r8 r9 r10 d8 d9 d10 d11 d12 d13 d14 d15'
     regs board "$b" $t $r
   done
 else
