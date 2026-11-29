@@ -812,4 +812,14 @@
                 (mkhir 'a64 '(pm3) 'pm3 '(x l) '(? (two? l) (? (= x (cap l)) 1 (pm3 x (cup l))) 0))])) 'bytes 0)))
    (say err "glaze emit: the point-= grammar -- elem group-native, admission + both deopt lanes ok\n"))
 
+; a float grid past its registers lays on every float target: seven constants (one loads where read), a dry
+; pool (five fvars against three free registers, it spills), and a swap whose writeback cycles through a tmp
+(: LC (G 'loopcode-gridn)
+   (lay args tgt) (foldl (f \ a \ f a) LC (args + [tgt]))
+   g7 [[9] ['arg] 2 '(px) '(cx cy) ['(+ -2.0 (* px 0.125)) 0.25] '(zx zy) '(zy (+ 2.0 (- 2.0 (* 0.5 zx)))) '(+ (* 0.25 zx) (+ zx 0.1)) '<= 4.0 40]
+   gd [[8] ['arg] 2 '(px) '(cx) ['(* px 0.125)] '(a b c d e) '((+ (* a 0.5) cx) (+ b cx) (+ c a) (+ d b) (* e 0.5)) '(+ a b) '<= 4.0 20]
+   gs [[9] ['arg] 2 '(px) '(cx) ['(* px 0.125)] '(zx zy) '(zy zx) '(- zx zy) '<= 0.5 20]
+   (assert (all (t \ all (g \ 0 < #(peep (assemble t (lay g t)) 'bytes ())) [g7 gd gs]) '(x64 a64 rv64)),
+    say err "glaze emit: a grid past its registers -- constants loaded where read, a dry pool spilled, a swap through a tmp, on x64 a64 rv64 ok\n"))
+
 (say err "test/glaze-x86: emit + auto + ir native codegen ok\n")

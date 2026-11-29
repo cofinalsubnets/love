@@ -5,7 +5,7 @@
 ; 264 KB SRAM; .data is stored in flash and runs in SRAM (the `copy` run). -ram lays it all in
 ; SRAM for the rom's warm entry, with no boot2: code from its base, .data copied up to
 ; 0x20020000, clear of the rom's own scratch at the top
-(boardld 'thumb1 0x20042000
+(boardld 't16 0x20042000
  [['at 0x10000000 '(flags 5) (intern ".boot2")]
   ['at 0x10000100 (intern ".vectors") 'text 'rodata]
   ['copy 0x20000000 'data 'bss]]

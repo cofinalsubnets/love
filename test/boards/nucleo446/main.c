@@ -1,4 +1,4 @@
-// Nucleo-F446RE firmware, all mooncc -t thumb2sp (single-precision FPU, f64 through __aeabi_*).
+// Nucleo-F446RE firmware, all mooncc -t t32sp (single-precision FPU, f64 through __aeabi_*).
 // not love (128 KB SRAM): the toolchain on silicon, a self-check battery on USART1.
 // -D QSMOKE exits through qemu semihosting with the tally (100+n the first miss, 98 a fault),
 // booted by hand (`make -C test/boards/nucleo446 smoke`); the device blinks slow green, fast a miss

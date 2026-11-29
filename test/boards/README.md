@@ -7,14 +7,14 @@ verifies the boot image, test_<board>_board runs the battery on a host with the 
 A board lane runs the battery from SRAM wherever the chip allows it, so it never writes flash;
 each battery says `; from sram` or `; from flash`, and a RAM image's lane wants the first.
 The arm boards share three files: boardld.l links over holo's ldbare32, each board's map a
-call to it; armboot.l lays the thumb2 boards' vector table and fault shim from holo IR, each
-board's mkboot.l a call to it; crt0.h is the C start they all make, and the thumb1 boards'
+call to it; armboot.l lays the t32 boards' vector table and fault shim from holo IR, each
+board's mkboot.l a call to it; crt0.h is the C start they all make, and the t16 boards'
 vector table.
 
 ## nucleo446/
 
 ST Nucleo-F446RE (STM32F446RE, Cortex-M4F @ 180 MHz, 128 KB SRAM -- firmware
-only, no love). All C through `mooncc -t thumb2sp`: cold boot, 180 MHz PLL
+only, no love). All C through `mooncc -t t32sp`: cold boot, 180 MHz PLL
 with bounded ready-waits falling back to HSI, USART1 console on PA9/PA10 (the headers,
 D8/D2), and a 28-check on-silicon battery (soft doubles, 64-bit, lm math,
 composites). `make flash` via st-flash; gate test_nucleo446 boots the
@@ -27,7 +27,7 @@ Seeed XIAO nRF52840 Sense (Cortex-M4F @ 64 MHz, 256 KB SRAM -- firmware only, no
 love). No swd on the board and a UF2 bootloader that only writes flash, so the flash holds
 loader.c once, linked at 0x27000 above the bootloader's softdevice and packed by
 src/tools/uf2.l (family 0xADA52840): over its own usb serial port it takes firm-ram.pkt,
-nucleo446's battery through `mooncc -t thumb2sp` for SRAM's base, and runs it. usb.c is the
+nucleo446's battery through `mooncc -t t32sp` for SRAM's base, and runs it. usb.c is the
 nRF52's usbd under src/inle/usbcdc.h, both images' console; 134 baud on an image resets into the
 loader, on the loader brings up the UF2 drive. `make flash` copies loader.uf2 there; gate
 test_nrf52840 verifies both images, and test_nrf52840_board runs the battery from SRAM on a host
@@ -37,7 +37,7 @@ with nrf52840-loader. qemu has no nRF52 machine.
 
 BBC micro:bit v2 (nRF52833, Cortex-M4F @ 64 MHz, 128 KB SRAM -- firmware only, no
 love). The battery (../battery.h, nucleo446's and nrf52840's too) through `mooncc -t
-thumb2sp`, linked at flash 0: no bootloader on the target, the DAPLink beside it writes
+t32sp`, linked at flash 0: no bootloader on the target, the DAPLink beside it writes
 flash. UART0 console on P0.06/P1.08, the DAPLink's VCP; after the battery the 5x5 matrix shows
 lore's savers, slop's drift all green and matrix rain a miss, and a ble beacon (the radio
 driven bare, ADV_NONCONN_IND) names the result and the die's temperature, `mb 28/28 23.25C`,
@@ -68,7 +68,7 @@ ROM's warm entry, a watchdog reset that keeps SRAM.
 ## rp2350/
 
 Raspberry Pi Pico 2 (RP2350 on its Cortex-M33s @ 150 MHz, 520 KB SRAM, the
-single-precision FPU): mooncc -t thumb2sp end to end, the nucleo's battery
+single-precision FPU): mooncc -t t32sp end to end, the nucleo's battery
 (../battery.h) on v8-M. No boot2: the ROM sets up flash itself and wants an
 image definition in the first 4 KB, which mkboot.l lays behind the vector
 table. The console is the chip's own usb, ../rp2040/usb.c built against
@@ -110,7 +110,7 @@ src/tools/wchisp.l and the mask rom's USB ISP, which shows only with BOOT held o
 ## trinkey/
 
 Adafruit NeoKey Trinkey M0 (ATSAMD21E18, Cortex-M0+ @ 48 MHz, 32 KB SRAM -- firmware only,
-no love). ../battery1.h, the RP2040's thumb1 checks without lm, through `mooncc -t thumb1`,
+no love). ../battery1.h, the RP2040's t16 checks without lm, through `mooncc -t t16`,
 its USB CDC console ours (usb.c under src/inle/usbcdc.h) on a crystalless 48 MHz: the DFLL
 locks to the host's start of frame. SRAM only, in two stages, since the UF2 bootloader holds
 SRAM's low 12 KB while it loads: its SAM-BA (test/gate/samba.sh) puts the first stage (crt0,

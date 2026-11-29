@@ -12,7 +12,7 @@
 #   skip    not held to anything here: assumes a 64-bit long, or no witness
 #   nogcc   held to x86-64 alone
 #   gnopie  an address as an "i" operand: gcc wants no pie
-# usage: ccbat.sh TARGET OUTDIR LOVE   (TARGET: a64 rv64 rv32 xtensa mips wasm arm i386 i386m16 thumb1 thumb2)
+# usage: ccbat.sh TARGET OUTDIR LOVE   (TARGET: a64 rv64 rv32 xtensa mips wasm t32a i386 i386m16 t16 t32)
 . test/gate/skip.sh
 . test/gate/a64run.sh
 . test/gate/cclib.sh
@@ -95,7 +95,7 @@ case $tgt in
     # aligned_alloc keeps C11's size rule, its __divsc3 isn't libgcc's
     nogcc="268-overflow-p 298-malloc-wrap 300-aligned-alloc 280-cxf-fuzz"
     gref() { "$GCC" -sMEMORY64=1 -O0 -w -o "$1" "$2"; } ;;
-  arm)
+  t32a)
     need arm-none-eabi-gcc qemu-arm
     a64_qemu=qemu-arm
     GCC=arm-none-eabi-gcc
@@ -269,9 +269,9 @@ case $tgt in
       moonrun -t rv32 -os none -Dmain=cc_main -c -o "$1.o" "$2" \
         && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o"
     } ;;
-  thumb1|thumb2)
+  t16|t32)
     thumb_board $tgt "$d"
-    if [ $tgt = thumb1 ]; then
+    if [ $tgt = t16 ]; then
       refuse="68-static-assert $int128s 364-w128float 129-sync 161-enumwide"
     else
       refuse="68-static-assert 364-w128float 161-enumwide"
@@ -298,7 +298,7 @@ esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in
-  arm|i386)
+  t32a|i386)
     printf '#include <stdio.h>\nint main(void){puts("ok");return 0;}\n' > "$d/probe.c"
     gref "$d/probe" "$d/probe.c" > /dev/null 2>&1 && [ "$($a64_qemu "$d/probe")" = ok ] \
       || gate_skip "$name: skipped ($GCC cannot build and run a hello here)" ;;
@@ -488,13 +488,13 @@ if [ $tgt = rv32 ]; then
   [ "$(cat "$r/res/bssb.t.rc")" -eq 42 ] || { cat "$r/res/bssb.t.out" >&2; fail "bss: a bare rv32 link answers $(cat "$r/res/bssb.t.rc") for its .bss brackets"; }
   echo "bss: a bare rv32 link brackets its own .bss with __bss_start__/__bss_end__"
   # the hosted leg: what the board cannot link runs over moonlibc on linux, held to the arm
-  # build (ilp32 and an unsigned char too, itself held to gcc by test_ccarm)
+  # build (ilp32 and an unsigned char too, itself held to gcc by test_cct32a)
   if have qemu-arm; then
     nh=0
     for b in $nolibc; do
       f=test/cc/$b.c
       moonrun -t rv32 -o "$d/$b.h" "$f" > "$d/$b.hlog" 2>&1 || { cat "$d/$b.hlog" >&2; fail "$b: a hosted rv32 link failed"; }
-      moonrun -t thumb2 -os linux -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
+      moonrun -t t32 -os linux -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
       { timeout 60 qemu-riscv32 "$d/$b.h"; echo "rc $?"; } > "$d/$b.hout" 2>&1
       { timeout 60 qemu-arm "$d/$b.ha"; echo "rc $?"; } > "$d/$b.haout" 2>&1
       cmp -s "$d/$b.hout" "$d/$b.haout" || { diff "$d/$b.haout" "$d/$b.hout" | head -10 >&2; fail "$b: hosted rv32 and arm disagree"; }
@@ -514,7 +514,7 @@ if [ $tgt = mips ]; then
     for b in $nolibc $mlibc; do
       f=test/cc/$b.c; [ -f "$f" ] || f=test/libc/$b.c
       moonrun -t mips -os linux -Itest/libc -o "$d/$b.h" "$f" > "$d/$b.hlog" 2>&1 || { cat "$d/$b.hlog" >&2; fail "$b: a hosted mips link failed"; }
-      moonrun -t thumb2 -os linux -Itest/libc -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
+      moonrun -t t32 -os linux -Itest/libc -o "$d/$b.ha" "$f" > "$d/$b.halog" 2>&1 || { cat "$d/$b.halog" >&2; fail "$b: the arm witness failed to build"; }
       { timeout 120 qemu-mips -cpu 24Kc "$d/$b.h"; echo "rc $?"; } > "$d/$b.hout" 2>&1
       { timeout 120 qemu-arm "$d/$b.ha"; echo "rc $?"; } > "$d/$b.haout" 2>&1
       cmp -s "$d/$b.hout" "$d/$b.haout" || { diff "$d/$b.haout" "$d/$b.hout" | head -10 >&2; fail "$b: hosted mips and arm disagree"; }
@@ -758,7 +758,7 @@ pk_chunk() {
   echo "packed: a member's loads and stores go by bytes, -O0 -O2 -Os, and whole under -mno-strict-align"
 }
 case $tgt in rv64|rv32) pk_chunk ;; esac
-# arm and thumb2: vldr and vstr fault short of a word, so a packed float goes by words through the
+# arm and t32: vldr and vstr fault short of a word, so a packed float goes by words through the
 # frame: none off sp in 401-packed-float.c but ldq's, whose double a packed struct keeps word-aligned
 pk_vfp() {
   command -v llvm-objdump > /dev/null 2>&1 || gate_skip "$name: no llvm-objdump for the packed float law"
@@ -770,18 +770,18 @@ pk_vfp() {
   done
   echo "packed float: vldr and vstr only at a word, -O0 -O2 -Os"
 }
-case $tgt in arm|thumb2) pk_vfp ;; esac
+case $tgt in t32a|t32) pk_vfp ;; esac
 case $tgt in
   i386) va_pair "gcc -m32"; fn_pair "gcc -m32" ;;
   rv64) [ -z "$GCC" ] || { va_pair "$GCC -mno-relax"; fn_pair "$GCC -mno-relax"; } ;;
   rv32) va_pair "clang $rvf"; fn_pair "clang $rvf -DSOFT" -DSOFT ;;
   mips) va_pair "clang $mpf" -os linux; fn_pair "clang $mpf -DSOFT" -os linux -DSOFT ;;
-  arm) ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || fn_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard" -nostdlib ;;
+  t32a) ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || fn_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard" -nostdlib ;;
 esac
-[ $tgt != arm ] || cs_file "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -Wa,-mimplicit-it=thumb"
+[ $tgt != t32a ] || cs_file "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -Wa,-mimplicit-it=thumb"
 # arm's __int128 has no place past the named parameters: the va_arg and the call refuse by name;
 # a fixed one, and one to an unprototyped callee, pass
-case $tgt in arm|thumb2)
+case $tgt in t32a|t32)
   printf '%s\n' 'int f(int n, ...) { __builtin_va_list a; __builtin_va_start(a, n); __int128 x = __builtin_va_arg(a, __int128); __builtin_va_end(a); return (int) x; }' > "$d/.vwa.c"
   printf '%s\n' 'int f(int n, ...); int g(__int128 x) { return f(1, x); }' > "$d/.vwc.c"
   cat > "$d/.vwf.c" <<'EOF'
@@ -794,19 +794,19 @@ int main(void) {
   return p(1, v, 42) && q(1, v, 42) && old(1, v, 42) ? 42 : 1; }
 int old(int n, __int128 x, int y) { return fx(n, x, y); }
 EOF
-  for tw in $tgt $([ $tgt = thumb2 ] && echo thumb1 thumb2sp); do
+  for tw in $tgt $([ $tgt = t32 ] && echo t16 t32sp); do
     for o in "" -O2 -Os; do
       for w in vwa vwc; do
         moonrun -t $tw $o -c -o "$d/vw.o" "$d/.$w.c" > "$d/vw.log" 2>&1 && fail "va128: mooncc -t $tw $o took a variadic __int128 ($w)"
         grep -q 'no lane for' "$d/vw.log" || { cat "$d/vw.log" >&2; fail "va128: -t $tw $o $w refused without naming it"; }
-        [ $tw = thumb1 ] || grep -q 'a variadic __int128' "$d/vw.log" || { cat "$d/vw.log" >&2; fail "va128: -t $tw $o $w refused for another reason"; }
+        [ $tw = t16 ] || grep -q 'a variadic __int128' "$d/vw.log" || { cat "$d/vw.log" >&2; fail "va128: -t $tw $o $w refused for another reason"; }
       done
-      [ $tw = thumb1 ] || moonrun -t $tw $o -c -o "$d/vwf.o" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: -t $tw $o a fixed __int128"; }
+      [ $tw = t16 ] || moonrun -t $tw $o -c -o "$d/vwf.o" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: -t $tw $o a fixed __int128"; }
     done
   done
-  if [ $tgt = arm ]; then
+  if [ $tgt = t32a ]; then
     for o in "" -O2 -Os; do
-      moonrun -t thumb2 -os linux $o -o "$d/vwt" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: the fixed ones, $o"; }
+      moonrun -t t32 -os linux $o -o "$d/vwt" "$d/.vwf.c" > "$d/vw.log" 2>&1 || { cat "$d/vw.log" >&2; fail "va128: the fixed ones, $o"; }
       timeout 60 qemu-arm "$d/vwt"; a=$?
       [ $a -eq 42 ] || fail "va128: $o a fixed or unprototyped __int128 (got $a want 42)"
     done
@@ -868,7 +868,7 @@ for b in $progs; do
   rm -f "${r:?}/${b:?}".* "${r:?}/res/${b:?}".* "${d:?}/${b:?}".*
 done
 
-if [ "$tgt" = arm ]; then
+if [ "$tgt" = t32a ]; then
   # a call an android filter traps answers ENOSYS; qemu has no filter, so the signal comes by hand
   cat > "$d/.refused.c" <<'EOF'
 #include <errno.h>
@@ -876,7 +876,7 @@ if [ "$tgt" = arm ]; then
 #include <unistd.h>
 int main(void) { return kill(getpid(), SIGSYS) == -1 && errno == ENOSYS ? 42 : 1; }
 EOF
-  moonrun -t thumb2 -os linux -o "$d/refused" "$d/.refused.c" > "$d/refused.log" 2>&1 \
+  moonrun -t t32 -os linux -o "$d/refused" "$d/.refused.c" > "$d/refused.log" 2>&1 \
     || { cat "$d/refused.log" >&2; fail "refused: mooncc could not build it"; }
   qemu-arm "$d/refused"; a=$?
   [ $a -eq 42 ] || fail "refused: a trapped call did not answer ENOSYS (got $a want 42)"
@@ -887,8 +887,8 @@ int twice(int x) { return hook(x) * 2; }
 static int (*tab[2])(int) = {hook, twice};
 int via(int x) { return tab[1](tab[0](x)); }
 EOF
-  moonrun -t thumb2 -os linux -fpic -shared -o "$d/libso.so" "$d/.so.c" > "$d/so.log" 2>&1 \
-    || { cat "$d/so.log" >&2; fail "shared: mooncc -t thumb2 -os linux -shared"; }
+  moonrun -t t32 -os linux -fpic -shared -o "$d/libso.so" "$d/.so.c" > "$d/so.log" 2>&1 \
+    || { cat "$d/so.log" >&2; fail "shared: mooncc -t t32 -os linux -shared"; }
   so=$(arm-none-eabi-readelf -hdr "$d/libso.so")
   for w in "ELF32" "DYN (" "(REL)" "R_ARM_GLOB_DAT" "R_ARM_RELATIVE"; do
     case $so in *"$w"*) ;; *) fail "shared: no $w in the object" ;; esac
@@ -908,17 +908,17 @@ int main(void) {
 EOF
   printf 'int g_val = 40;\nint g_arr[4];\nint bump(int x) { return x + 1; }\n' > "$d/.gb.c"
   for o in "" -O2; do
-    moonrun -t thumb2 -os linux -fpic $o -o "$d/got" "$d/.ga.c" "$d/.gb.c" > "$d/got.log" 2>&1 \
-      || { cat "$d/got.log" >&2; fail "got: mooncc -t thumb2 -os linux -fpic $o"; }
+    moonrun -t t32 -os linux -fpic $o -o "$d/got" "$d/.ga.c" "$d/.gb.c" > "$d/got.log" 2>&1 \
+      || { cat "$d/got.log" >&2; fail "got: mooncc -t t32 -os linux -fpic $o"; }
     qemu-arm "$d/got"; a=$?
     [ $a -eq 42 ] || fail "got: -fpic $o through a relaxed got load (got $a want 42)"
   done
-  moonrun -t thumb2 -os linux -fpic -c -o "$d/ga.o" "$d/.ga.c" > "$d/got.log" 2>&1 || { cat "$d/got.log" >&2; fail "got: mooncc -c"; }
+  moonrun -t t32 -os linux -fpic -c -o "$d/ga.o" "$d/.ga.c" > "$d/got.log" 2>&1 || { cat "$d/got.log" >&2; fail "got: mooncc -c"; }
   case $(arm-none-eabi-readelf -r "$d/ga.o") in *R_ARM_GOT_PREL*) ;; *) fail "got: no R_ARM_GOT_PREL in the object" ;; esac
   # ..and an executable the system's loader runs: a pie by default, its import's address the
   # got's, no relocation in its text; the phone is the oracle for the run
-  moonrun -t thumb2 -os linux -O2 -dynamic-linker /system/bin/linker -o "$d/dx" "$d/.ga.c" "$d/.gb.c" -l:libc.so > "$d/dx.log" 2>&1 \
-    || { cat "$d/dx.log" >&2; fail "dx: mooncc -t thumb2 -os linux -dynamic-linker"; }
+  moonrun -t t32 -os linux -O2 -dynamic-linker /system/bin/linker -o "$d/dx" "$d/.ga.c" "$d/.gb.c" -l:libc.so > "$d/dx.log" 2>&1 \
+    || { cat "$d/dx.log" >&2; fail "dx: mooncc -t t32 -os linux -dynamic-linker"; }
   dx=$(arm-none-eabi-readelf -hlrd "$d/dx")
   for w in "DYN (" "interpreter: /system/bin/linker" "R_ARM_GLOB_DAT    00000000   stderr" "Shared library: [libc.so]"; do
     case $dx in *"$w"*) ;; *) fail "dx: no $w in the executable" ;; esac
@@ -951,55 +951,62 @@ EOF
     arm-none-eabi-gcc -c -O2 -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp -o "$d/fp.o" "$d/.fp.c" \
       || fail "softfp: arm-none-eabi-gcc could not build the reference"
     for o in "" -O2 -Os; do
-      moonrun -t thumb2 -os linux $o -mfloat-abi=softfp -nostdlib -o "$d/fpt" "$d/.fpm.c" "$d/fp.o" > "$d/fp.log" 2>&1 \
-        || { cat "$d/fp.log" >&2; fail "softfp: mooncc -t thumb2 -os linux -mfloat-abi=softfp $o"; }
+      moonrun -t t32 -os linux $o -mfloat-abi=softfp -nostdlib -o "$d/fpt" "$d/.fpm.c" "$d/fp.o" > "$d/fp.log" 2>&1 \
+        || { cat "$d/fp.log" >&2; fail "softfp: mooncc -t t32 -os linux -mfloat-abi=softfp $o"; }
       qemu-arm "$d/fpt"; a=$?
       [ $a -eq 42 ] || fail "softfp: $o against gcc's softfp object (got $a want 42)"
     done
     case $(arm-none-eabi-readelf -h "$d/fpt") in *soft-float*) ;; *) fail "softfp: the header does not say soft-float" ;; esac
     va_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=softfp" -mfloat-abi=softfp -nostdlib
   fi
-  moonrun -t thumb2 -os linux -mfloat-abi=softfp -o "$d/fpr" "$d/.ga.c" "$d/.gb.c" > "$d/fpr.log" 2>&1 \
+  moonrun -t t32 -os linux -mfloat-abi=softfp -o "$d/fpr" "$d/.ga.c" "$d/.gb.c" > "$d/fpr.log" 2>&1 \
     && fail "softfp: a link that pulls moonlibc, which is hard-float, was taken"
   grep -q "softfp links with" "$d/fpr.log" || fail "softfp: the refusal: $(cat "$d/fpr.log")"
   # a static link says its stack is not executable: without pt_gnu_stack a 32-bit arm
   # kernel maps every read as exec too, for it and all it execs (selinux then refuses a gpu)
   case $(arm-none-eabi-readelf -lW "$d/got") in *"GNU_STACK"*" RW  "*) ;; *) fail "static: no PT_GNU_STACK rw" ;; esac
   echo "arm: a trapped call answers ENOSYS, -shared lays a REL object, -fpic loads through the got, -dynamic-linker lays a pie, softfp is gcc's, the stack is not exec"
-  # the hosted profile's other spelling: -t thumb2 -os linux lays -t arm's bytes, object and
-  # link; with no kernel named thumb2 is a board's
+  # the hosted profile's other spelling: -t t32 -os linux lays -t arm's bytes, object and
+  # link; with no kernel named t32 is a board's
   ns=0
   for b in 150-alloc 160-rangeinit 348-libcmore; do
     f=test/cc/$b.c
     for o in -O0 -O2 -g "-fpic -Os"; do
       moonrun -t arm $o -c -o "$d/sp.a.o" "$f" || fail "spelling: $b -t arm $o"
-      moonrun -t thumb2 -os linux $o -c -o "$d/sp.t.o" "$f" || fail "spelling: $b -t thumb2 -os linux $o"
-      cmp -s "$d/sp.a.o" "$d/sp.t.o" || fail "spelling: $b $o: -t thumb2 -os linux is not -t arm's object"
+      moonrun -t t32 -os linux $o -c -o "$d/sp.t.o" "$f" || fail "spelling: $b -t t32 -os linux $o"
+      cmp -s "$d/sp.a.o" "$d/sp.t.o" || fail "spelling: $b $o: -t t32 -os linux is not -t arm's object"
       ns=$((ns + 1))
     done
     moonrun -t arm -o "$d/sp.a" "$f" || fail "spelling: $b links by -t arm"
-    moonrun -t thumb2 -os linux -o "$d/sp.t" "$f" || fail "spelling: $b links by -t thumb2 -os linux"
+    moonrun -t t32 -os linux -o "$d/sp.t" "$f" || fail "spelling: $b links by -t t32 -os linux"
     cmp -s "$d/sp.a" "$d/sp.t" || fail "spelling: $b: the links differ"
-    timeout 60 qemu-arm "$d/sp.t" > /dev/null 2>&1; [ $? -lt 124 ] || fail "spelling: $b by -t thumb2 -os linux does not run"
+    timeout 60 qemu-arm "$d/sp.t" > /dev/null 2>&1; [ $? -lt 124 ] || fail "spelling: $b by -t t32 -os linux does not run"
   done
-  moonrun -t thumb2 -os none -c -o "$d/sp.n.o" test/cc/150-alloc.c || fail "spelling: -t thumb2 -os none"
-  moonrun -t thumb2 -c -o "$d/sp.b.o" test/cc/150-alloc.c || fail "spelling: -t thumb2"
+  moonrun -t t32 -os none -c -o "$d/sp.n.o" test/cc/150-alloc.c || fail "spelling: -t t32 -os none"
+  moonrun -t t32 -c -o "$d/sp.b.o" test/cc/150-alloc.c || fail "spelling: -t t32"
   for o in sp.n.o sp.b.o; do
     case $(arm-none-eabi-readelf -A "$d/$o") in *Microcontroller*) ;; *) fail "spelling: $o is not an M-profile object" ;; esac
   done
   # the profile follows the kernel named, under either spelling: arm with none is a board's,
-  # thumb2 with a BSD is hosted
+  # t32 with a BSD is hosted
   moonrun -t arm -os none -c -o "$d/sp.an.o" test/cc/150-alloc.c || fail "spelling: -t arm -os none"
-  cmp -s "$d/sp.an.o" "$d/sp.n.o" || fail "spelling: -t arm -os none is not -t thumb2 -os none's object"
+  cmp -s "$d/sp.an.o" "$d/sp.n.o" || fail "spelling: -t arm -os none is not -t t32 -os none's object"
   for k in freebsd netbsd; do
     moonrun -t arm -os $k -c -o "$d/sp.ak.o" test/cc/150-alloc.c || fail "spelling: -t arm -os $k"
-    moonrun -t thumb2 -os $k -c -o "$d/sp.tk.o" test/cc/150-alloc.c || fail "spelling: -t thumb2 -os $k"
-    cmp -s "$d/sp.ak.o" "$d/sp.tk.o" || fail "spelling: -t thumb2 -os $k is not -t arm -os $k's object"
-    case $(arm-none-eabi-readelf -A "$d/sp.tk.o") in *Application*) ;; *) fail "spelling: -t thumb2 -os $k is not an A-profile object" ;; esac
+    moonrun -t t32 -os $k -c -o "$d/sp.tk.o" test/cc/150-alloc.c || fail "spelling: -t t32 -os $k"
+    cmp -s "$d/sp.ak.o" "$d/sp.tk.o" || fail "spelling: -t t32 -os $k is not -t arm -os $k's object"
+    case $(arm-none-eabi-readelf -A "$d/sp.tk.o") in *Application*) ;; *) fail "spelling: -t t32 -os $k is not an A-profile object" ;; esac
   done
-  moonrun -t thumb2 -o "$d/sp.b" test/cc/150-alloc.c > "$d/sp.b.log" 2>&1 && fail "spelling: -t thumb2 linked with no -Ttext"
+  moonrun -t t32 -o "$d/sp.b" test/cc/150-alloc.c > "$d/sp.b.log" 2>&1 && fail "spelling: -t t32 linked with no -Ttext"
   grep -q "bare link needs -Ttext" "$d/sp.b.log" || fail "spelling: the bare refusal: $(cat "$d/sp.b.log")"
-  echo "arm: -t thumb2 -os linux lays -t arm's bytes ($ns objects, 3 links that run); with no kernel named, or -os none, either spelling is bare; with a BSD named, hosted"
+  # the old words stay: each lays its new one's bytes
+  for p in "thumb2:t32" "thumb2sp:t32sp" "thumb1:t16" "armv7l:t32 -os linux" "t32a:t32 -os linux"; do
+    old=${p%%:*} new=${p#*:}
+    moonrun -t $old -c -o "$d/sp.o1.o" test/cc/150-alloc.c || fail "spelling: -t $old"
+    moonrun -t $new -c -o "$d/sp.o2.o" test/cc/150-alloc.c || fail "spelling: -t $new"
+    cmp -s "$d/sp.o1.o" "$d/sp.o2.o" || fail "spelling: -t $old is not -t $new's object"
+  done
+  echo "t32a: -t t32 -os linux lays -t arm's bytes ($ns objects, 3 links that run); with no kernel named, or -os none, either spelling is bare; with a BSD named, hosted; thumb2, thumb2sp, thumb1 and armv7l lay t32's, t32sp's, t16's and the hosted t32's"
 fi
 
 [ $n -gt 0 ] || fail "no programs ran from test/cc/"

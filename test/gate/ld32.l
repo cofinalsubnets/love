@@ -4,7 +4,7 @@
 ; the 32-bit ones, and unexercised rows rot in silence.
 ; test_mps2_t1 binds a whole v6-M image through the back half; this names what a
 ; miss is -- the thumb bit on a func symbol, the two kinds, the empty addend slot.
-; run: cat src/love/holo/{thumb1,elf,obj,link}.l + the kore lay, then (ld32-check "<o>").
+; run: cat src/love/holo/{t16,elf,obj,link}.l + the kore lay, then (ld32-check "<o>").
 (: (ld32-check p)
    (: r (uread p)
       _ (two? r ? 0 (scare 'ld32-no-object p))
@@ -28,7 +28,7 @@
       w (swalk 0 0 0)
       _ (0 < <w ? 0 (scare 'ld32-no-funcs p))
       _ (0 < <>w ? 0 (scare 'ld32-no-undefs p))          ; lm.c calls __aeabi_*
-      ; the only two kinds a thumb1 object mints -- and the addend slot empty on
+      ; the only two kinds a t16 object mints -- and the addend slot empty on
       ; every one, because a rel keeps its addend in the field. a kind outside the
       ; set means the writer grew one the reader was never told about.
       (each ts m)

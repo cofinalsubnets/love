@@ -1,7 +1,7 @@
 #!/bin/sh
 # test/gate/playdate.sh -- the Playdate build gate.
 #
-# The device half is ours end to end: mooncc -t thumb2sp compiles every object,
+# The device half is ours end to end: mooncc -t t32sp compiles every object,
 # pdglue.c (the one file that includes pd_api.h) included, and ldbare32 binds them
 # -- no arm-none-eabi-gcc, no ld, no linker script. The SDK is wanted for its C_API
 # headers and for pdc, which bundles the .pdx.

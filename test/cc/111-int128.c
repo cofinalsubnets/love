@@ -1,4 +1,4 @@
-/* __int128 / unsigned __int128 (x64, a64, thumb2's family), one check per op: 64x64 widening and 128x128
+/* __int128 / unsigned __int128 (x64, a64, t32's family), one check per op: 64x64 widening and 128x128
  * products, carries, compares as values and branches, constant and variable shifts,
  * u128/u64 divide, negation, truth, casts, ++/--, compound assigns, a returned pair.
  * targets without the lane refuse this file. each check adds 1: the exit code is the pass count. */

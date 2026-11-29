@@ -1,5 +1,5 @@
 # Raspberry Pi Pico 2 (RP2350, Arm) build -- Cortex-M33 with the single-precision FPU, compiled
-# END TO END by mooncc -t thumb2sp. No Pico SDK, no CMake, no vendor headers.
+# END TO END by mooncc -t t32sp. No Pico SDK, no CMake, no vendor headers.
 #
 # boot.o (the vector table, the image definition, crt0, the fault shim) is laid from holo IR by
 # mkboot.l, rlink.l links over holo's ldbare32, ocopy.l flattens, and src/tools/uf2.l packs the
@@ -9,11 +9,11 @@
 # Faces: `make` builds firm.uf2 (the battery) and probe.uf2 (../rp2040/probe.c) and verifies the boot surface (the vector table's SP and reset
 # entry, the image definition inside the first 4 KB) -- what a board that sits in bootsel
 # always traces back to.
-p_tgt = thumb2sp
-p_be  = thumb2
+p_tgt = t32sp
+p_be  = t32
 include ../../../src/inle/port.mk
 
-rp_cc = $(MOONCC) -t thumb2sp -D __STDC_HOSTED__=0 -D RP2350 -I.
+rp_cc = $(MOONCC) -t t32sp -D __STDC_HOSTED__=0 -D RP2350 -I.
 
 objs = $(R)/$(o)/rp2350.o $(R)/$(o)/main.o $(R)/$(o)/usb.o $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o
 pobjs = $(R)/$(o)/rp2350.o $(R)/$(o)/probe.o $(R)/$(o)/pusb.o $(R)/$(o)/rt.o $(R)/$(o)/boot.o

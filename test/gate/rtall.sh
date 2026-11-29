@@ -27,8 +27,8 @@ carried=$(cd "$w" && printf '%s\n' "(borrow 'tree)" "(map (s \\ puts (s + \" \")
 served() { (cd "$w" && printf '%s\n' "(borrow 'moon)" "(puts (string? (rtcarried () '$1 'linux) ? \"yes\" \"no\"))" | LOVE_NO_IMAGE= "$m"); }
 
 # a bare link lays at an address and takes no crt0
-hosted="x64 a64 rv64 i386 arm rv32 wasm"
-bare="thumb1 thumb2 thumb2sp xtensa"
+hosted="x64 a64 rv64 i386 t32a rv32 wasm"
+bare="t16 t32 t32sp xtensa"
 n=0 nc=0
 for t in $hosted $bare; do
   case " $bare " in *" $t "*) org="-Ttext 0x10000" ;; *) org= ;; esac

@@ -1,5 +1,5 @@
 // a call through a parameter from a frame past the short offsets, a value live across it: on
-// thumb2 the park (r12) is also a far store's address, so no store may sit between the two
+// t32 the park (r12) is also a far store's address, so no store may sit between the two
 #include <stdio.h>
 #include <string.h>
 

@@ -1,6 +1,6 @@
 // seeed xiao nrf52840 (sense) register map, only what this port touches: values from the
 // nrf52840 product specification, board facts from the xiao schematic. a single-precision
-// FPU, so `mooncc -t thumb2sp`: f64 arithmetic softens to __aeabi_* calls
+// FPU, so `mooncc -t t32sp`: f64 arithmetic softens to __aeabi_* calls
 #pragma once
 #include <stdint.h>
 

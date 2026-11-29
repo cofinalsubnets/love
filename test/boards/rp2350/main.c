@@ -1,4 +1,4 @@
-// pico 2 (RP2350, Arm) firmware, all mooncc -t thumb2sp (the M33's single-precision FPU, f64
+// pico 2 (RP2350, Arm) firmware, all mooncc -t t32sp (the M33's single-precision FPU, f64
 // through __aeabi_*). not love: the toolchain on silicon, ../battery.h over the chip's own usb
 // serial port. the battery runs once at boot; each host that opens the port gets its report,
 // and 134 baud reboots it into the rom's drive

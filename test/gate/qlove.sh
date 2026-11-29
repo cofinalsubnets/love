@@ -2,7 +2,7 @@
 # test/gate/qlove.sh -- a cross-built artifact under qemu-user: the corpus over the egg, its
 # own bake, the corpus on the wake, the hook's laws, and the glaze against the interpreter.
 #
-# usage: qlove.sh ARCH OUTDIR XLOVE CAT CORPUS.l ..   (ARCH: rv64 arm)
+# usage: qlove.sh ARCH OUTDIR XLOVE CAT CORPUS.l ..   (ARCH: rv64 t32)
 . test/gate/skip.sh
 set -u
 
@@ -13,7 +13,7 @@ cat=$4
 shift 4
 name=test_love_$xa
 fail() { echo "FAIL $name: $*" >&2; exit 1; }
-case $xa in rv64) qe=qemu-riscv64 t=1800 ;; arm) qe=qemu-arm t=5400 ;; *) fail "no qemu for $xa" ;; esac   # arm's corpus runs about an hour
+case $xa in rv64) qe=qemu-riscv64 t=1800 ;; t32) qe=qemu-arm t=5400 ;; *) fail "no qemu for $xa" ;; esac   # t32's corpus runs about an hour
 command -v $qe >/dev/null || gate_skip "$name: skipped (no $qe)"
 
 r=$ho/${xa}love

@@ -689,14 +689,14 @@
    ; what moon emits through owes moon's lanes: x64's encoder all of them, another's its own target
    (lp-of p) (map cap ((cite 'lanemap 'lanes-plan) [p] () lp-cov))
    lp-x (lp-of "src/love/holo/x64.l")
-   lp-t2 (lp-of "src/love/holo/thumb2.l")
+   lp-t2 (lp-of "src/love/holo/t32.l")
    lp-dec (lp-of "src/love/holo/decode.l")
    ; a kore smoke owes the kore lane, though its recipe spells no path, and not the host laws'
    lp-ks (lp-of "test/kore/procfs.sh")
    lp-cli (hark [cr-love cr-app "--lanes" "HEAD" "HEAD"])
    _ (test
       (all (l \ elem l lp-x) ["test_moon" "test_clay" "test_cca64" "test_ccwasm" "test_ccport" "test_moonfuzz" "test_holo"])
-      (all (l \ elem l lp-t2) ["test_moon" "test_ccthumb2" "test_ccarm" "test_holo"])
+      (all (l \ elem l lp-t2) ["test_moon" "test_cct32" "test_cct32a" "test_holo"])
       !(elem "test_cca64" lp-t2)
       (elem "test_holo" lp-dec)
       !(elem "test_moon" lp-dec)

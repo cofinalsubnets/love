@@ -9,9 +9,7 @@
           hstage hpty? hpane hshow hsoil hrelay hframe hmoor hsplit hsteer hwm hshut
           hfeed hkey oars hsize htide htick hswim hquick? hcopy hpaste hclip-text hscreen-text
           hseq hmouse hpeer hpasted hfaces hgo hcycle hfresh hsub? hswap hpicker pier-launch pier-switch pier-hive pier-queues pier-barx hin hout hlive? hgreet hbye hattach hdetach pier-lush pier-here pier-serve pier-attach pier-sock pier-dir pier-ls pier-size hname hlr hbarat hdrag hmice hbarline hbarface hbartick hnote pier-window pier-main)
-(borrow-of ((cite 'wharf) @ m (m ? m "src/apps/mitty/wharf.l")))   ; the baked module, else the tree's file
-(borrow-of ((cite 'limn) @ m (m ? m "src/apps/mitty/limn.l")))
-(borrow-of ((cite 'seek) @ m (m ? m "src/apps/seek.l")))
+(borrow wharf limn seek)
 (borrow 'mooring)                       ; hopen moor waitfor
 (borrow '(posix bytes window quay cli))
 (borrow 'mitty)                         ; mw-face, for pier-window

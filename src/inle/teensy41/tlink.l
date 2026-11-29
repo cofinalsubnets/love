@@ -23,11 +23,11 @@
       ars (filter tar? ins)
       _ (two? objs ? 0 (scare 'tlink-no-objects out))
       set (map tread objs)
-      lib (set + ldarch set (map tread ars) 'thumb2)
+      lib (set + ldarch set (map tread ars) 't32)
       runs (ram ? [['at 0x70000000 (intern ".vectors") 'text 'rodata 'image]
                    ['copy 0x20200000 'data 'nifs 'bss]]
                   [['at 0x60000000 (intern ".flashconfig")]
                    ['at 0x60001000 (intern ".ivt") (intern ".bootdata") (intern ".vectors")
                                    'text 'rodata 'image]
                    ['copy 0x20200000 'data 'nifs 'bss]])
-      (ld-write out (ldbare32 'thumb2 runs lib [["__stack_top__" ocram2-top]] ()), 0)))
+      (ld-write out (ldbare32 't32 runs lib [["__stack_top__" ocram2-top]] ()), 0)))

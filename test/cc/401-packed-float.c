@@ -1,6 +1,6 @@
 /* packed floats and doubles at every offset: in frame locals far from the base, in arrays, through
  * pointers; and a double a packed struct keeps at word alignment. arm's vldr and vstr fault short
- * of a word, so ccbat holds arm and thumb2 to none of them off sp but in ldq */
+ * of a word, so ccbat holds arm and t32 to none of them off sp but in ldq */
 struct __attribute__((packed)) S { char c[2]; double x; char e; };
 struct __attribute__((packed)) V { float x; double d; char c; };
 struct __attribute__((packed)) W { char c; float f; short s; double d; };

@@ -5,8 +5,8 @@
   moon-bzip2 moon-bzip2-a64 moon-bzip2-rv64 moon-gzip moon-gzip-a64 moon-gzip-rv64 \
   moon-bison moon-flex moon-perl moon-lua moon-lua-a64 moon-lua-rv64 moon-m4 moon-m4-a64 moon-m4-rv64 moon-sqlite \
   moon-sqlite-a64 moon-sqlite-rv64 moon-tar moon-tar-a64 moon-tar-rv64 mx nettest test \
-  test_as test_asmops test_bakerep test_big test_boards test_cca64 test_cci386 test_cci386m16 test_ccarm test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_ccthumb1 \
-  test_ccthumb2 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
+  test_as test_asmops test_bakerep test_big test_boards test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_cct16 \
+  test_cct32 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
   test_forge test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gc test_gcheck test_gcstress test_gcstress_full \
@@ -14,10 +14,10 @@
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
   test_mps2_build test_mps2_wake test_mx test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
-  test_objcopy test_playdate test_proof test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_arm \
+  test_objcopy test_playdate test_proof test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_thumb1 \
-  test_thumb2 test_thumb2sp test_xtensa test_mips test_avr test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
+  test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_t32 test_t32sp test_xtensa test_mips test_avr test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
   uuvallaw uuwm vmret waits test_doomx test_doomx-run test_doomwasm-run test_gcstress_bake test_kernel_uproc test_web test_wgetnet
@@ -40,8 +40,8 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
 	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_raw_bake test_drat \
-	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_ccarm test_ccthumb1 test_ccthumb2 \
-	test_cts_rv64 test_cts_wasm test_thumb1 test_thumb2 test_thumb2sp
+	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_cct32a test_cct16 test_cct32 \
+	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
 test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm \
 	test_uukind test_gc test_gcheck test_gcstress test_extract test_big test_mx \
@@ -53,9 +53,9 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
-	test_cca64 test_cci386 test_cci386m16 test_ccarm test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_ccthumb1 test_ccthumb2 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
-	test_raw_a64 test_raw_rv64 test_love_a64 test_love_rv64 test_love_arm \
-	test_virt test_thumb1 test_thumb2 test_thumb2sp test_xtensa test_mips test_avr \
+	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
+	test_raw_a64 test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
+	test_virt test_t16 test_t32 test_t32sp test_xtensa test_mips test_avr \
 	test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke test_rp2040_board test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32_board test_esp32s3_board test_esp32c6_board test_links \
 	test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
 	test_inle
@@ -487,7 +487,7 @@ test_forge: host
 	@echo TEST test/gate/forge.l "(forge: love IR -> holo -> nif -> differential)"
 	@LOVE_NO_IMAGE=1 $m -l test/gate/forge.l < /dev/null
 # every test/cc/*.c by `mooncc -t $*`, plain and -Os, held to its references; the table is in ccbat.sh
-test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_cci386 test_cci386m16 test_ccarm test_ccwasm test_ccthumb1 test_ccthumb2: test_cc%: host
+test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_cci386 test_cci386m16 test_ccwasm test_cct16 test_cct32 test_cct32a: test_cc%: host
 	@$(gsh) test/gate/ccbat.sh $* $(ho) $m
 # c-testsuite held to its shipped stdout, misses rostered in cts.sh
 test_cts: host
@@ -587,11 +587,11 @@ test_fat: dist-fat
 	@sh test/gate/fat.sh $(fat) $a $(xa) $(xqemu) "$(love0)" $(ho) $(xd) $(uname_$(xa))
 # one binary answers every kernel alike, on a bee host with cap freebsd-x64/netbsd-x64 (-a64, -rv64,
 # -arm, -i386 likewise) (or FBSD_SSH/NBSD_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1 adds `love seed` there
-.PHONY: test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_arm test_netbsd_arm test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
+.PHONY: test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
 # test_OS_ISA: the local half under qemu-user; rv64 hosts are riscv64 guests (the doors are each
 # kernel's number register: linux a7, freebsd t0, netbsd t6), arm and i386 the 64-bit boxes' 32-bit lanes
 test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
-test_freebsd_arm test_netbsd_arm test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
+test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
 	@$(gsh) test/gate/osbox.sh $(ho) $(love0) $(subst _, ,$(@:test_%=%))
 # macos: a mach-o for the box (cap macos-x64) beside each leg's ELF, the two answering alike
 test_macos: host $(love0) $(ho)/mooncc0.image
@@ -610,8 +610,8 @@ test_raw_rv64: host
 test_raw_a64: host
 	@$(raw_env) gate_sentinel='test/a64/callout:.* ok' \
 	  $(gsh) test/gate/raw.sh a64 $(ho) $m $t test/a64/callout.l
-# test_love_rv64, test_love_arm -- the cross-built artifact under qemu-user
-test_love_rv64 test_love_arm: host $(ho)/.dist-cat.l
+# test_love_rv64, test_love_t32 -- the cross-built artifact under qemu-user
+test_love_rv64 test_love_t32: host $(ho)/.dist-cat.l
 	@$(MAKE) -s xa=$(@:test_love_%=%) out/x-$(@:test_love_%=%)/love
 	@$(gsh) test/gate/qlove.sh $(@:test_love_%=%) $(ho) out/x-$(@:test_love_%=%)/love $(ho)/.dist-cat.l $t
 # test_envimage -- an unbaked love keeping its image at LOVE_IMAGE, as an android app does
@@ -628,7 +628,7 @@ test_love_a64:
 endif
 # the ELF32/EM_ARM writer and 32-bit model: cross-object BL, soft divide, `la`, a gcc struct,
 # a pointer table in a named section; ld32.l reads it back.
-#   thumb2sp the SP-only FPU: f64 softens, qemu's mps2-an386 faults on any that slip
+#   t32sp the SP-only FPU: f64 softens, qemu's mps2-an386 faults on any that slip
 # holo's xtensa backend, its law laid as one linux program on qemu-xtensa
 test_xtensa: host
 	@$(gsh) test/gate/xtensa.sh "$m" $(ho)
@@ -642,20 +642,19 @@ test_avr: host
 test_mips_router: test_ccmips
 	@$(gsh) test/gate/mipsrouter.sh $(ho)/love $(ho)
 # lane j links the leaves and longjmp out of the isa's own archives
-test_thumb1 test_thumb2 test_thumb2sp: test_%: host out/rt/%/top.a out/rt/%/proc.a
+test_t16 test_t32 test_t32sp: test_%: host out/rt/%/top.a out/rt/%/proc.a
 	@$(gsh) test/gate/thumb.sh $* $(ho)
 # love on the metal by mooncc and our linker; exit 42 = laws held, 98 = a trap.
-#   virt the bare rv64 hart; mps2 the M7, -t thumb2; mps2_t1 the same at -t thumb1
+#   virt the bare rv64 hart; mps2 the M7, -t t32; mps2_t1 the same at -t t16
 #   mps2_wake a differently offset arena wakes the baked heap
 #   nucleo446_smoke the QSMOKE twin on qemu's M4, the only lane running crt0 and the fault
 #             vectors. qemu only: a bkpt with no debugger locks up silicon
 test_virt test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke: test_%: host
 	@$(gsh) test/gate/boot.sh $* "$(MAKE)"
-# test_playdate -- mooncc -t thumb2sp and ldbare32, nothing foreign; the SDK gives headers and pdc
+# test_playdate -- mooncc -t t32sp and ldbare32, nothing foreign; the SDK gives headers and pdc
 test_playdate: host
 	@$(gsh) test/gate/playdate.sh "$(MAKE)" $m
-# test_teensy41 -- the inle kernel: kmain over the board's drivers and the arm love's objects (-t arm,
-# thumb-2), the lib image baked under qemu-arm, tlink.l, mkimg.l, ocopy.l, the boot image verified;
+# test_teensy41 -- the inle kernel: kmain over the board's drivers and the t32 love's objects (-t t32 -os linux), the lib image baked under qemu-arm, tlink.l, mkimg.l, ocopy.l, the boot image verified;
 # beside it the flash's loader and the same kernel linked for the psram, each layout verified
 test_teensy41: host
 	@echo TEST out/teensy41/love.hex
@@ -669,12 +668,12 @@ test_nucleo446: host
 	@if ! command -v arm-none-eabi-gcc >/dev/null 2>&1; then \
 	   sh test/gate/skip.sh gate-skip "test_nucleo446: no arm-none-eabi toolchain, skipped"; exit $$?; fi; \
 	  $(MAKE) -C test/boards/nucleo446 || { echo "FAIL nucleo446 build (the boot-image verify is inside)"; exit 1; }; \
-	  echo "test_nucleo446: firmware (all-mooncc thumb2sp), OUR linker and flatten, no linker script, boot image verified"
+	  echo "test_nucleo446: firmware (all-mooncc t32sp), OUR linker and flatten, no linker script, boot image verified"
 # test_nrf52840 -- the xiao nrf52840: mooncc, xlink.l, ocopy.l, uf2.l; the flash's loader and the sram battery
 test_nrf52840: host
 	@echo TEST out/nrf52840/loader.uf2 out/nrf52840/firm-ram.pkt
 	@$(MAKE) -C test/boards/nrf52840 || { echo "FAIL nrf52840 build (the image verifies are inside)"; exit 1; }
-	@echo "test_nrf52840: the loader and the sram battery (all-mooncc thumb2sp, its usb cdc ours), OUR linker, flatten and uf2, both verified"
+	@echo "test_nrf52840: the loader and the sram battery (all-mooncc t32sp, its usb cdc ours), OUR linker, flatten and uf2, both verified"
 test_nrf52840_board: test_nrf52840
 	@echo TEST out/nrf52840/firm-ram.bin "(on silicon, from sram)"
 	@$(gsh) test/gate/mcuboard.sh $(ho) $@ nrf52840-loader out/nrf52840/firm-ram.bin
@@ -684,30 +683,30 @@ test_microbit: host
 	@if ! command -v arm-none-eabi-gcc >/dev/null 2>&1; then \
 	   sh test/gate/skip.sh gate-skip "test_microbit: no arm-none-eabi toolchain, skipped"; exit $$?; fi; \
 	  $(MAKE) -C test/boards/microbit || { echo "FAIL microbit build (the boot-image verify is inside)"; exit 1; }; \
-	  echo "test_microbit: firmware (all-mooncc thumb2sp), OUR linker and flatten, boot image verified"
+	  echo "test_microbit: firmware (all-mooncc t32sp), OUR linker and flatten, boot image verified"
 # test_rp2040 -- the Pico, no .S: boot2 by mkboot2.l, verified; builds only, test_mps2_t1 runs its isa.
 # the swd probe (probe.c, usb.c) beside it, packed as a uf2
 test_rp2040: host
 	@echo TEST out/rp2040/love.bin
 	@$(MAKE) -C test/boards/rp2040 || { echo "FAIL rp2040 build (the boot-image verify is inside)"; exit 1; }
-	@echo "test_rp2040: firmware and swd probe (all-mooncc thumb1, boot2 laid by holo, no .S), OUR linker, flatten, runtime and uf2 -- no foreign file, flash R|X, boot surface verified"
+	@echo "test_rp2040: firmware and swd probe (all-mooncc t16, boot2 laid by holo, no .S), OUR linker, flatten, runtime and uf2 -- no foreign file, flash R|X, boot surface verified"
 # the boards' batteries on silicon, run from sram on a host with the board's cap: the flash untouched
 test_rp2040_board: test_rp2040
 	@echo TEST out/rp2040/love-ram.bin "(on silicon, from sram)"
 	@$(gsh) test/gate/mcuboard.sh $(ho) $@ rp2040-swd out/rp2040/love-ram.bin
-# test_trinkey -- the neokey trinkey m0 (samd21), all-mooncc thumb1, two sram stages, their layout verified
+# test_trinkey -- the neokey trinkey m0 (samd21), all-mooncc t16, two sram stages, their layout verified
 test_trinkey: host
 	@echo TEST out/trinkey/firm-ram.bin
 	@$(MAKE) -C test/boards/trinkey || { echo "FAIL trinkey build (the layout verify is inside)"; exit 1; }
-	@echo "test_trinkey: firmware (all-mooncc thumb1, its usb cdc ours), OUR linker and flatten, two sram stages laid around the bootloader's, verified"
+	@echo "test_trinkey: firmware (all-mooncc t16, its usb cdc ours), OUR linker and flatten, two sram stages laid around the bootloader's, verified"
 test_trinkey_board: test_trinkey
 	@echo TEST out/trinkey/firm-ram.bin "(on silicon, from sram)"
 	@$(gsh) test/gate/mcuboard.sh $(ho) $@ trinkey-samba out/trinkey/firm-ram.bin
-# test_rp2350 -- the pico 2 (arm), all-mooncc thumb2sp: its battery and the swd probe, image defs verified
+# test_rp2350 -- the pico 2 (arm), all-mooncc t32sp: its battery and the swd probe, image defs verified
 test_rp2350: host
 	@echo TEST out/rp2350/firm.uf2
 	@$(MAKE) -C test/boards/rp2350 || { echo "FAIL rp2350 build (the boot-image verify is inside)"; exit 1; }
-	@echo "test_rp2350: battery and swd probe (all-mooncc thumb2sp, the image definition laid by holo, no sdk), OUR linker, flatten and uf2 -- boot surface verified"
+	@echo "test_rp2350: battery and swd probe (all-mooncc t32sp, the image definition laid by holo, no sdk), OUR linker, flatten and uf2 -- boot surface verified"
 test_rp2350_board: test_rp2350
 	@echo TEST out/rp2350/firm-ram.uf2 "(on silicon, from sram)"
 	@$(gsh) test/gate/mcuboard.sh $(ho) $@ rp2350-uf2 out/rp2350/firm-ram.uf2
@@ -851,8 +850,8 @@ test_gpic test_grap test_chem: test_%: host
 # the kernel link's laws, and the ELF byte order (beorder.sh)
 test_holo: host
 	@echo TEST test/holo/golden.l
-	@cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/thumb2.l \
-	    src/love/holo/rv64.l src/love/holo/thumb1.l src/love/holo/i386.l src/love/holo/text.l src/love/holo/dialect.l src/love/holo/gas.l src/love/holo/elf.l \
+	@cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l \
+	    src/love/holo/rv64.l src/love/holo/t16.l src/love/holo/i386.l src/love/holo/text.l src/love/holo/dialect.l src/love/holo/gas.l src/love/holo/elf.l \
 	    src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/golden.l | $(gsh) test/gate/run.sh holo "$m" ", 0 failed"
 	@cat test/00-init.l test/law/lds.l | $(gsh) test/gate/run.sh lds "$m" "test/law/lds:"
 	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
@@ -1264,7 +1263,7 @@ test_kernel_rpi3:
 else
 test_kernel_rpi3: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 kb=pi $(ko)/love-a64pi.img
-	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3b: the mini uart, headless, TCG, ceiling 1800s)"
+	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 1800s)"
 	@$m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
 endif
 

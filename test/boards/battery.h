@@ -1,4 +1,4 @@
-// the boards' battery: 28 checks of what mooncc lowers on a thumb2sp core (soft doubles, the
+// the boards' battery: 28 checks of what mooncc lowers on a t32sp core (soft doubles, the
 // fpu's floats, 64-bit pairs, the lm floor, composites, varargs), told over serial_putc.
 // run answers the tally, or 100 + n at the first miss
 #pragma once
@@ -55,7 +55,7 @@ static int run(void) {
   CK(ff * ff == 2.25f);
   CK((double)ff == 1.5);
   CK(ff + ff == 3.0f);
-  // 64-bit pairs; no signed 64 divide: thumb2's open refusal
+  // 64-bit pairs; no signed 64 divide: t32's open refusal
   CK(u64 % 1000ULL == 720ULL);
   CK(-p64 == -1250999896491LL);
   CK(p64 * 3 == 3752999689473LL);

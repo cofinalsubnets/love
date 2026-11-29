@@ -106,8 +106,8 @@ compiler or these sources but make's order, so by hand an old `DIR` links old co
 A `-D` prepends a `#define` line to the source text before the one lex, so a function-like
 `-DF(x)=..` rides the normal macro path (and diagnostics under `-D` skew by the define count).
 
-Targets: `x64`/`x64`, `a64`/`a64`, `rv64`, `thumb2`/`cortex-m7`,
-`thumb1`/`cortex-m0`, `thumb2sp`/`playdate`.
+Targets: `x64`/`x64`, `a64`/`a64`, `rv64`, `t32`/`cortex-m7`,
+`t16`/`cortex-m0`, `t32sp`/`playdate`.
 
 **`-std=` is a rail, not an advisory.** It is the one flag that says what *language* the
 input is, so an unknown value refuses the compile rather than riding through ignored.
@@ -543,7 +543,7 @@ never a bare `mooncc`, until `make install` refreshes the PATH binary.
   edged only when it is READ: five of its lines had gone stale by 2026-08-16 — four already
   fixed, and 00219 filed as a refusal when the truth was a live miscompile, which is what
   a gate nobody runs without an opt-in corpus buys you.
-* Cross targets get their own gates (`test_cca64`, `test_ccrv64`, `test_thumb*`), and
+* Cross targets get their own gates (`test_cca64`, `test_ccrv64`, `test_t16`, `test_t32`), and
   doc/mooncc-differentials records why a package on a cross target beats a test suite on one.
 * The corpus itself is the deepest oracle: `test_raw` runs it over a gcc-free build,
   `test_fixpoint` pins the compile byte-for-byte.

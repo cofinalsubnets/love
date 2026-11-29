@@ -1,14 +1,14 @@
 # adafruit neokey trinkey m0 (atsamd21e18) build -- cortex-m0+ / armv6-m, compiled by mooncc -t
-# thumb1, linked by tlink.l over holo's ldbare32 into sram, flattened by ocopy.l. `make -C
+# t16, linked by tlink.l over holo's ldbare32 into sram, flattened by ocopy.l. `make -C
 # test/boards/trinkey` from the project root builds the two stages and verifies their layout:
 # firm-ram.bin, what the uf2 bootloader's sam-ba writes high in sram and starts, and stage2.pkt,
 # what a host then sends that first stage for sram's base. the flash is never written
-p_tgt      = thumb1
-p_be       = thumb1
-p_link_be  = thumb1 thumb2
+p_tgt      = t16
+p_be       = t16
+p_link_be  = t16 t32
 include ../../../src/inle/port.mk
 
-tk_cc = $(MOONCC) -t thumb1 -D __STDC_HOSTED__=0 -I.
+tk_cc = $(MOONCC) -t t16 -D __STDC_HOSTED__=0 -I.
 
 # the second stage's objects, their sections .s2-prefixed for tlink.l's map
 s1objs = $(R)/$(o)/samd21.o $(R)/$(o)/main.o $(R)/$(o)/usb.o

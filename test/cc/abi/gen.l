@@ -50,6 +50,13 @@
           (st "pk9" "M" [[".a" "c"] [".b" "l"]] "{ signed char a; long b; } __attribute__((packed))")
           (st "pk3" "M" [[".a" "c"] [".b" "s"]] "{ signed char a; short b; } __attribute__((packed))")
           (st "pkm5" "M" [[".a" "c"] [".b" "i"]] "{ signed char a; int b __attribute__((packed)); }")
+          (st "pkd" "M" [[".a" "c"] [".d" "d"]] "{ signed char a; double d; } __attribute__((packed))")
+          (st "pkal" "I" (fs ["a" "b"] "i") "{ int a, b; } __attribute__((packed))")
+          (st "pkn" "M" [[".a" "s"] [".p.c" "c"] [".p.s" "s"]] "{ short a; struct { signed char c; short s; } __attribute__((packed)) p; }")
+          (un "pku" "M" [[".p.a" "c"] [".p.b" "s"]] "{ struct { signed char a; short b; } __attribute__((packed)) p; int i; }")
+          (st "pkbf" "I" [[".a" "c"] [".x" "#-20"]] "{ signed char a; int x : 20; } __attribute__((packed))")
+          (st "pka" "M" [[".a" "c"] [".b[0].c" "c"] [".b[0].s" "s"] [".b[1].c" "c"] [".b[1].s" "s"]]
+              "{ signed char a; struct { signed char c; short s; } __attribute__((packed)) b[2]; }")
           (st "al16" "II" [[".a" "l"] [".b" "i"]] "{ long a; int b; } __attribute__((aligned(16)))")
           (st "al16m" "M" (fs ["a" "b" "c"] "l") "{ long a, b, c; } __attribute__((aligned(16)))")
           (st "bf1" "I" [[".a" "#5"] [".b" "#-3"] [".c" "#20"]] "{ unsigned a : 5; int b : 3; unsigned c : 20; }")

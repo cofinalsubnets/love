@@ -1,5 +1,5 @@
 // adafruit neokey trinkey m0 (atsamd21e18, cortex-m0+ at 48 MHz, 32 KB sram) firmware, mooncc
-// -t thumb1, from sram only, and in two stages, since the uf2 bootloader holds sram's low 12 KB
+// -t t16, from sram only, and in two stages, since the uf2 bootloader holds sram's low 12 KB
 // while it loads: its sam-ba puts this first stage high and starts it, and the first host to open
 // its usb serial port sends the second (bat.c and rt.o) to sram's base. the flash is never written.
 // the battery then runs, each host that opens the port gets its report, and 134 baud there
@@ -46,7 +46,7 @@ int main(void) {
   for (;;) {
     while (!usb_up()) tend();
     if (r < 0) r = take() ? battery() : 0;
-    puts_("\n; mooncc/trinkey (samd21, cortex-m0+, thumb1)\n; core 48 MHz\n");
+    puts_("\n; mooncc/trinkey (samd21, cortex-m0+, t16)\n; core 48 MHz\n");
     puts_((uintptr_t) main >> 28 == 2u ? "; from sram\n" : "; from flash\n");   // where this code runs
     if (!r) puts_("; the second stage came short or summed wrong\n");
     else {

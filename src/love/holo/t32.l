@@ -1,4 +1,4 @@
-; thumb2 -- the armv7e-m (Cortex-M7) backend for holo, also 'thumb2sp and 'arm. mixed 16/32-bit
+; t32 -- the armv7e-m (Cortex-M7) backend for holo, also 't32sp and 't32a. mixed 16/32-bit
 ; Thumb-2; a 32-bit word (hw1<<16)|hw2 lays as le16(hw1) ++ le16(hw2), not le32 (t32 does it).
 ; data-processing is wide but on low registers, where holo frees the flags for the 16-bit twins.
 ; immediates: add/sub take addw/subw #imm12 (a negative flips the op); cmp/cmn, tst and and/or/xor
@@ -696,7 +696,7 @@
    ;; a compiled tail or indirect call, or a pop into the pc: aapcs keeps no flags across any
    (thumb-flagend ins) (elem <ins '(jmpr callr callm) || <ins = 'popm && elem 'pc (ins 1))
 
-   thumb2 {'lower thumb-lower
+   t32-be {'lower thumb-lower
            'short thumb-short
            'fuse thumb-fuse
            'flagend thumb-flagend
@@ -708,7 +708,7 @@
            'refix thumb-refix
            'lapa thumb-lapa
            'nop '(0 191)}                ; nop bf00
-   (defbackend 'thumb2 thumb2,
-    defbackend 'thumb2sp thumb2,    ; single-precision fpu (playdate): gen softens f64
-    defbackend 'arm thumb2))        ; linux armv7-a and up, in thumb-2
+   (defbackend 't32 t32-be,
+    defbackend 't32sp t32-be,    ; single-precision fpu (playdate): gen softens f64
+    defbackend 't32a t32-be))        ; linux armv7-a and up, in thumb-2
 ) ; module 'holo

@@ -75,7 +75,7 @@
       (say out ("\"" + string (row s i (e - 1) ()) + "\"\n"), zrows s e n)))
 
    ; the boot files by name; holo's live beside src/love/boot
-   home {'holo "src/love/holo/" 'x64 "src/love/holo/" 'a64 "src/love/holo/" 'rv64 "src/love/holo/" 'thumb2 "src/love/holo/"}
+   home {'holo "src/love/holo/" 'x64 "src/love/holo/" 'a64 "src/love/holo/" 'rv64 "src/love/holo/" 't32 "src/love/holo/"}
    (path n) (peep home n "src/love/boot/" + show n + ".l")
    (slurp-file p) (: q (open p "r") _ (!q ? (die ("cannot open " + p))) s (slurp q) (close q, s))
    ; a file's minified text, once: post and holo ride five blobs
@@ -99,7 +99,7 @@
      "#elif defined(__riscv)"
      ['cat_post_z ['post " " 'holo " " 'rv64]]
      "#elif defined(__arm__) && defined(__unix__)"
-     ['cat_post_z ['post " " 'holo " " 'thumb2 " " 'scan]]
+     ['cat_post_z ['post " " 'holo " " 't32 " " 'scan]]
      ; wasm is gen's rv64 lane under another writer, so its holo machine is rv64's
      "#elif defined(__wasm__)"
      ['cat_post_z ['post " " 'holo " " 'rv64]]
@@ -111,7 +111,7 @@
      "#ifdef LvGlazed"
      ; holo again under the hook, so it is glazed, and the glaze assembles with it
      "#if defined(__arm__)"
-     ['src_glaze_z ['glaze 'holo 'x64 'a64 'thumb2 repin]]
+     ['src_glaze_z ['glaze 'holo 'x64 'a64 't32 repin]]
      "#elif defined(__riscv)"
      ['src_glaze_z ['glaze 'holo 'x64 'a64 'rv64 repin]]
      "#else"

@@ -6,8 +6,8 @@
 # the build checks the boot image: the fcfb tag at 0, the ivt at 0x1000, a thumb-bit entry.
 # `make loader` builds loader.c, a flash image that takes the kernel into the psram over usb,
 # and `make ram` that kernel, love-ram.pkt: the same objects linked at the psram's base
-p_tgt = thumb2
-p_be  = thumb2
+p_tgt = t32
+p_be  = t32
 include ../port.mk
 
 .PHONY: kernel flash psramtest flashpsram loader ram flashloader
@@ -36,9 +36,9 @@ define te_flat
 	  print('boot image: FCFB@0 %08x IVT@1000 %08x entry %08x --'%(fcfb,ivt,entry), 'ok' if ok else 'BAD'); \
 	  sys.exit(0 if ok else 1)" || { echo "FAIL boot image layout"; exit 1; }
 endef
-# kmain over these drivers, linked from the arm love's own objects (the root's xa=arm
+# kmain over these drivers, linked from the t32 love's own objects (the root's xa=t32
 # lane), so the image that love bakes is the one this wakes
-k_cc = $(MOONCC) -t thumb2 -os linux -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
+k_cc = $(MOONCC) -t t32 -os linux -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
 k_hdr = $(addprefix $(R)/out/lib/,baked.h distlist.h korelist.h crewlist.h seat.h tasks.h)
 k_inle = kmain sys hda
 k_ih = $(wildcard $(S)/inle/*.h)                  # kboot.h lays the record kern.c fills
@@ -46,9 +46,9 @@ k_brd = kern teensy41 usb sd psram
 k_objs = $(k_inle:%=$(R)/$(o)/%.o) $(k_brd:%=$(R)/$(o)/%.o) $(R)/$(o)/boot.o $(R)/$(o)/love-img.o
 $(foreach u,$(k_inle),$(eval $(call p_obj,$u,src/inle/$u.c,$(S)/inle/$u.c $(k_ih) $(mc) $(k_hdr),$(k_cc))))
 $(foreach u,$(k_brd),$(eval $(call p_obj,$u,src/inle/teensy41/$u.c,$u.c teensy41.h psram.h $(k_ih) $(mc),$(k_cc))))
-$(k_hdr) $(R)/out/rt/arm.list $(R)/out/x-arm/o.list $(R)/out/x-arm/o/love/noblob.o $(R)/out/.kore-cat.l $(R)/out/.lush-cat.l: FORCE
-	@$(MAKE) --no-print-directory -C $(R) xa=arm $(patsubst $(R)/%,%,$@)
-# the image: the arm love relinked over noblob.o, as the kernel is, so the carried-c digests
+$(k_hdr) $(R)/out/rt/t32a.list $(R)/out/x-t32/o.list $(R)/out/x-t32/o/love/noblob.o $(R)/out/.kore-cat.l $(R)/out/.lush-cat.l: FORCE
+	@$(MAKE) --no-print-directory -C $(R) xa=t32 $(patsubst $(R)/%,%,$@)
+# the image: the t32 love relinked over noblob.o, as the kernel is, so the carried-c digests
 # agree; it bakes a cat under qemu-arm: kore's, so lush and the tools are there at boot
 # (k_src=out/teensy41/lib-cat.l bakes the lib alone). baked under LOVE_NO_GLAZE: a cortex-m has
 # no a32 state, so it cannot enter an arm native's stub, and the cat's last form refuses a bake
@@ -65,11 +65,11 @@ $(R)/$(k_cat): $(R)/$(k_src) Makefile
 $(R)/$(o)/r-cat.l: $(R)/out/.lush-cat.l Makefile
 	@mkdir -p $(dir $@)
 	@{ cat $(R)/out/.lush-cat.l; $(k_end); } > $@
-k_xo = $(R)/out/x-arm/o.list $(R)/out/x-arm/o/love/noblob.o
+k_xo = $(R)/out/x-t32/o.list $(R)/out/x-t32/o/love/noblob.o
 $(R)/$(o)/baker: $(k_xo) $(lv)
 	@echo MOON	$@
 	@mkdir -p $(dir $@)
-	@cd $(R) && $(MOONCC) -t thumb2 -os linux $$(cat out/x-arm/o.list) out/x-arm/o/love/noblob.o -o $(o)/baker
+	@cd $(R) && $(MOONCC) -t t32 -os linux $$(cat out/x-t32/o.list) out/x-t32/o/love/noblob.o -o $(o)/baker
 $(R)/$(o)/love.img: $(R)/$(o)/baker $(R)/$(k_cat)
 	@echo BAKE	$@ "(qemu-arm)"
 	@cd $(R) && LOVE_NO_IMAGE=1 LOVE_NO_GLAZE=1 qemu-arm $(o)/baker bake -l $(k_cat) $(o)/love.img > $(o)/bake.log 2>&1 \
@@ -83,10 +83,10 @@ $(R)/$(o)/love-ram.img: $(R)/$(o)/baker $(R)/$(o)/r-cat.l
 $(eval $(call p_lay,love-ram-img,mkimg,"$(o)/love-ram.img" "$(o)/love-ram-img.o"))
 $(R)/$(o)/love-ram-img.o: $(R)/$(o)/love-ram.img
 kernel: $(R)/$(o)/love.hex
-$(R)/$(o)/love.elf: $(k_objs) $(R)/out/rt/arm.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
+$(R)/$(o)/love.elf: $(k_objs) $(R)/out/rt/t32a.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
 	@echo HOLO	$@
-	@cd $(R) && out/love $(o)/tlink.l $(o)/love.elf $(k_objs:$(R)/%=%) $$(cat out/x-arm/o.list) \
-	   out/x-arm/o/love/noblob.o $$(cat out/rt/arm.list) $$(cat out/rt/arm.list)
+	@cd $(R) && out/love $(o)/tlink.l $(o)/love.elf $(k_objs:$(R)/%=%) $$(cat out/x-t32/o.list) \
+	   out/x-t32/o/love/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
 $(R)/$(o)/love.hex: $(R)/$(o)/love.elf $(R)/$(o)/ocopy.l
 	$(call te_flat,love)
 
@@ -110,10 +110,10 @@ flashloader: $(R)/$(o)/loader.hex
 # the check: a stack in ocram2, a thumb entry inside the bytes, and under 4 MB of them
 ram: $(R)/$(o)/love-ram.pkt
 r_objs = $(patsubst %/love-img.o,%/love-ram-img.o,$(k_objs))
-$(R)/$(o)/love-ram.elf: $(r_objs) $(R)/out/rt/arm.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
+$(R)/$(o)/love-ram.elf: $(r_objs) $(R)/out/rt/t32a.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
 	@echo HOLO	$@
-	@cd $(R) && out/love $(o)/tlink.l -ram $(o)/love-ram.elf $(r_objs:$(R)/%=%) $$(cat out/x-arm/o.list) \
-	   out/x-arm/o/love/noblob.o $$(cat out/rt/arm.list) $$(cat out/rt/arm.list)
+	@cd $(R) && out/love $(o)/tlink.l -ram $(o)/love-ram.elf $(r_objs:$(R)/%=%) $$(cat out/x-t32/o.list) \
+	   out/x-t32/o/love/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
 $(R)/$(o)/love-ram.pkt: $(R)/$(o)/love-ram.elf $(R)/$(o)/ocopy.l
 	@echo LOVE	$@
 	@cd $(R) && out/love $(o)/ocopy.l -O binary $(o)/love-ram.elf $(o)/love-ram.bin

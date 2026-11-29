@@ -2,7 +2,7 @@
 // nvic's first n words of interrupts off and none pending, .data in from where it is stored,
 // .bss zeroed, the vector table moved. .data is stored straight after .rodata's last byte, at
 // any address, so it is copied bytewise: a v6-M word load off a word faults.
-// CRT0_V6M adds the thumb1 boards' vector table, whose reset is the board's reset_handler
+// CRT0_V6M adds the t16 boards' vector table, whose reset is the board's reset_handler
 #pragma once
 #include <stdint.h>
 
