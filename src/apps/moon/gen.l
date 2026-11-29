@@ -278,7 +278,9 @@
    (fnty g nm) (g 'sigs nm @ sig        ; return, params and the `...` riding when sig'd
                 (two? sig ? (sig 2 ? ['fn <sig <>sig 'va] ['fn <sig <>sig]) '(fn)))
    ; the eightbyte classes of a by-value aggregate (its value is its address in r0): '(int) /
-   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag or >16 (memory)
+   ; '(sse) at <=8 bytes, two symbols at 9..16, () for a scalar, an unsized tag, >16 or, on x64, a
+   ; scalar leaf off its own alignment or a flexible array at any depth, as clang (memory); a bitfield
+   ; keeps its unit. riscv's eightbytes ignore alignment
    (aclass g ty)
     (!(stru? ty) || ia32? g ? ()                     ; i386 classes nothing: every aggregate is memory
        (peep (g 'stag) <>ty 0 @ se
@@ -290,19 +292,19 @@
                 (mark o c) (: i (o >> 3) old (cls i)
                               (pin cls i (old = 'int || c = 'int ? 'int 'sse)))
                 (walk o mty)
-                 (? (flo? mty) (mark o 'sse)
+                 (? (two? mty && <mty = 'bitfield) (mark o 'int)
                     (arr? mty)
                      (: esz (tsz g <>mty) (each ^(<>>mty) (i \ walk (o + i * esz) <>mty), 1))
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
-                        (!(two? e2) ? 1 (fields o <e2)))
-                    (mark o 'int))
+                        (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
+                    (x64? g && 0 < o % tal g mty ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
-                (fields 0 <se,
-                 <>se <= 8 ? [(peep cls 0 'int)]
-                   [(peep cls 0 'int) (peep cls 1 'int)])))))
+                (x64? g && (g 'famt) <>ty ? (pin cls 'mem 1), fields 0 <se,
+                 cls 'mem ? ()
+                   (<>se <= 8 ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
    ; the HFA base: the one float type of every scalar leaf, else (). AAPCS-VFP aligns a candidate
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
@@ -5062,6 +5064,7 @@
           'mo (two? xtra && 10 < #xtra ? (xtra 10) [() () () () () () () () () () () () () () () () () ()])   ; the asks: [strict-align branch-protection regparm pre-686 -Os no-float unsigned-char no-jump-tables no-builtin align-functions no-sibcalls auto-var-zero ibt wrapv patchable-entry stack-guard x86-kernel no-pie]
           'pfes (two? xtra && 11 < #xtra ? (xtra 11) {})   ; fn name -> its own patchable_function_entry (N M)
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
+          'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never

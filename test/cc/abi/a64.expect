@@ -2,7 +2,8 @@
 # varefuse KIND      a va_arg of it is refused: "no lane for this va_arg on a64"
 # pass, vapass KIND  refused by value: "no lane for" in the caller, and the callee where it takes one, fixed or variadic
 # wrong, vawrong     every pairing across compilers goes wrong, each with itself is right
-# split, vasplit     gcc and clang disagree, and ours is right both ways with the peer named
+# split, vasplit     gcc and clang disagree, and ours is right both ways with the peer named: clang,
+#                    the judge (llvm.sh abi's pinned build); gcc is a witness
 # varight KIND       right as a va_arg, though not as a fixed argument
 # layout WORD OURS THEIRS
 pass w1
