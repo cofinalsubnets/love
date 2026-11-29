@@ -8,7 +8,7 @@
 (:
    jprimes [2 3 5 7]
    jaxes   [3 5 7]
-   (jparts r) (coin? r ? (load r) [r 1])         ; (num den), den 1 for a whole one
+   (jparts r) (coin? r ? (melt r) [r 1])         ; (num den), den 1 for a whole one
    (ipow b e) (e < 1 ? 1 (b * ipow b (e - 1)))
    (rinv r)   (jparts r @ p (<>p /// <p))
 

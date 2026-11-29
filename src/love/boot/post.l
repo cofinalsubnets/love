@@ -318,7 +318,7 @@
         z))
    (kinds k) (name? k ? (kreg 0 k @ e (two? e ? >e))
                         (kreg 0 @ r (map (p \ <>p) (sort (map (n \ [<(r n) n]) (keys r))))))
-   (lift z f) (\ a b (z (f (load a) (load b)))))
+   (lift z f) (\ a b (z (f (melt a) (melt b)))))
 
 ;;; FIXME help/io setters below here. redesign the API with more structure
 ; binary?: may f take two operands? an n-ary closure by its arity, any other lambda takes one;
@@ -898,7 +898,7 @@
 
   ; --- coins show as (name 'payload), which evals back where the name is a bound ctor; a
   ; chain or nom payload is quoted. a rational shows as (n /// d).
-  (pcoin o x sn) (load x @ p
+  (pcoin o x sn) (melt x @ p
                     (kind x = '/// && two? p ? (put o 40, px o <p sn, say o " /// ", px o <>p sn, put o 41)
                        (put o 40, px o (kind x) sn,
                      put o 32, two? p || nom? p ? (put o 39) 0,
@@ -1062,19 +1062,19 @@
          (0 = n ? [0 1]                           ; gcd out, sign on num, den > 0
           (: g (gcd (abs n) (abs d)) s (d < 0 ? -1 1)
            [(s * n // g) (s * d // g)]))
-        (arg v) (? (coin? v) (load v) (two? v) v [v 1])       ; an operand as (n d): a bare star is n/1
+        (arg v) (? (coin? v) (melt v) (two? v) v [v 1])       ; an operand as (n d): a bare star is n/1
         ; a plain number, never a coin: atom? first, a chain's net is a rational whose '= asks this again
         (pnum? v) (atom? v && (nil? * coin?) v && v = +v)
         ; a component is an exact integer: a float or a twin has no gcd to reduce by
         (nstar? v) (pnum? v && !(gem? v || twin? v))
         (ok? v) (nstar? v || two? v && all nstar? v)
         (q p) (1 = <>p ? <p (c p))                          ; a reduced (n d): the integer when d is 1, else struck
-        (measure c) (: p (load c) q (<p / <>p)                ; n/d; a quotient lost to underflow
+        (measure c) (: p (melt c) q (<p / <>p)                ; n/d; a quotient lost to underflow
                       (? (<p = 0) 0                             ; keeps its sign, which is its truth
                          (q = 0) ((<p < 0) = (<>p < 0) ? 1e-37 -1e-37)
                          q))
-        (val v) (coin? v && ok? (load v) ? (measure v) v)   ; a rational as its measure, anything else itself
-        (num? v) (nstar? v || coin? v && ok? (load v))      ; a number or a rational, never a text or a list
+        (val v) (coin? v && ok? (melt v) ? (measure v) v)   ; a rational as its measure, anything else itself
+        (num? v) (nstar? v || coin? v && ok? (melt v))      ; a number or a rational, never a text or a list
         ; an exact (n d) against a float, exactly: -1 0 1, () for a nan. the floor q first, then
         ; the fraction's binary digits against the float's; doubling and less 1.0 never round
         (rqf x f) (: n <x d <>x t (n // d) q (n < 0 && t * d != n ? (t - 1) t) r (n - q * d)
@@ -1099,8 +1099,8 @@
                 (ok? x && gem? b) (0 = rqf x b)
                 (gem? a && ok? y) (0 = rqf y a)
                 (val a = val b))))
-         'int (c \ (load c @ p (<p // <>p)))                 ; toward zero
-         'ceil (c \ (: p (load c) k (<p // <>p)                ; d > 1, so the quotient is never whole:
+         'int (c \ (melt c @ p (<p // <>p)))                 ; toward zero
+         'ceil (c \ (: p (melt c) k (<p // <>p)                ; d > 1, so the quotient is never whole:
                      (0 < <p ? (k + 1) k)))                  ; up from a positive trunc
          '+ (\ a b (: x (arg a) y (arg b)
              (ok? x && ok? y ?

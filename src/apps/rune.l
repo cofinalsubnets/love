@@ -13,7 +13,7 @@
    (mkey m) >m
    ; an integer-valued coin demotes to its numerator, so = stays structural across Z and Q
    ; and the zero-drop is the plain (c = 0). never ! a coefficient: a red one nets nothing
-   (cnorm c) (!(coin? c) ? c (load c @ p (1 = <>p ? <p c)))
+   (cnorm c) (!(coin? c) ? c (melt c @ p (1 = <>p ? <p c)))
    (keylt a b) (? (0 = #a) 0 (<a < <b) 1 (<b < <a) 0 (keylt >a >b))   ; the lex key order
    (padd p1 p2) (? (0 = #p1) p2
                    (0 = #p2) p1
@@ -45,7 +45,7 @@
                                       (padd (sg = 1 ? t (pneg t)) (go >r0 (j + 1) -sg)))))))
 
 ; --- gcd & squarefree factorization: euclid in Q[x], answers monic ----------
-; univariate, arity-1 keys. pgcd and psff load, so raw monomial lists and poly coins alike
+; univariate, arity-1 keys. pgcd and psff melt, so raw monomial lists and poly coins alike
 ; arrive; answers are raw.
 (: (cinv c) (coin? c ? (-1 c) (1 /// c))     ; the exact reciprocal of a coefficient star
    (pdeg p) <(mkey <p)
@@ -59,11 +59,11 @@
                   (pdeg a < pdeg b) ()
                   (pquo a b @ t
                      (padd t (pquot (psub a (pmul t b)) b))))
-   (pgcd a b) (: x (load a) y (load b)       ; monic is unique in Q[x]: the units divide out
+   (pgcd a b) (: x (melt a) y (melt b)       ; monic is unique in Q[x]: the units divide out
                (0 = #y ? (pmonic x) (pgcd y (pmod x y))))
    ; yun: the ascending (a1 a2 ..) with monic p = a1^1 * a2^2 * .., empty slots holding the
    ; 1 poly. a constant has no factors
-   (psff p) (: f (pmonic (load p))
+   (psff p) (: f (pmonic (melt p))
                (go w y) (0 != pdeg w ?
                          (: z (psub y (pd w 0))
                             a (pgcd w z)
@@ -96,7 +96,7 @@
                 (go r acc) (#r @ 0 acc (go >r (mgcd acc (mcof p <r))))
                 (go >es (mcof p <es)))
    (mpp p) (mdiv p (mlift (mcont p) 0))   ; the primitive half
-   (mgcd a b) (: x (load a) y (load b)
+   (mgcd a b) (: x (melt a) y (melt b)
                  (go f g) (mprem f g @ r
                              (? (0 = #r) g
                                 (0 = pdeg r) (pconst #(mkey <g) 1)   ; coprime in x
@@ -110,7 +110,7 @@
 ; --- rational roots: factorization's first rung ------------------------------
 ; the rational root theorem over the squarefree split. a rootless remainder of degree 2 or 3
 ; is irreducible over Q; from degree 4 it only has no rational roots.
-(: (pden c) (coin? c ? <>(load c) 1)
+(: (pden c) (coin? c ? <>(melt c) 1)
    (pint f) (filter (m \ coin? (mco m)) f @ cs ; clears denominators: roots are scale-blind
              (#cs @ 0 f (pint (pmul [(pden (mco <cs) . '(0))] f))))
    (divs n) (: m (n < 0 ? -n n)
@@ -138,7 +138,7 @@
                           (go >cs (pquot h (plin <cs)) (<cs . acc))
                           (go >cs h acc))
                        (sort (go cds g ())))))
-   (proots p) (: fs (psff (load p))   ; ascending, with multiplicity: psff carries it
+   (proots p) (: fs (psff (melt p))   ; ascending, with multiplicity: psff carries it
                  (go i r) (#r ?  (flat (map (x \ i (. x) ()) (rroots <r)) + go (i + 1) >r))
                (sort (go 1 fs))))
 
@@ -476,7 +476,7 @@
                 cst (cnorm (mco <x * cinv (lcs out)))
                 (cst = 1 ? out
                    (pconst #(mkey <x) cst . out)))
-   (pfac p2) (load p2 @ x ; dispatch on arity; anything it cannot split it keeps whole
+   (pfac p2) (melt p2 @ x ; dispatch on arity; anything it cannot split it keeps whole
                 (? (0 = #x) ()
                    (1 = #(mkey <x)) (0 = pdeg x ? [x] (ufac x))
                    (2 != #(mkey <x)) (kz1? x ? [x] (mfacn x))
@@ -487,7 +487,7 @@
 ; --- the poly coin: polynomials first-class under the generic ops ----------
 ; + - * run padd/psub/pmul through the die; 'net is the monomial count, so ! reads "is the
 ; zero polynomial"; 'star lets a numeral power one by its own *. pd/pdet work the raw layer:
-; (load p) down, (poly ..) back. the zero polynomial is the coin over (), never bare (),
+; (melt p) down, (poly ..) back. the zero polynomial is the coin over (), never bare (),
 ; which + and * treat as the do-nothing unit.
 
 ; a red star is a coefficient, not nothing: test the zero point by identity and value,
@@ -498,13 +498,13 @@
    (plift v w) (polyish? v ? v (pconst (arity w) v))   ; a star lifts to the other side's arity
    ; a method owns its domain: against the zero poly the arity is unknowable, so + and -
    ; answer () there, as does anything else it cannot type
-   (pmeth z f) (a \ b \ (: x (load a) y (load b)
+   (pmeth z f) (a \ b \ (: x (melt a) y (melt b)
                          (pok? x y && pok? y x ? (z (f (plift x y) (plift y x))))))
    (zface v w) (star? v ? (polyish? w ? (0 = #w) 0) 0)   ; c times the zero poly is the zero poly: * needs no lift
-   mk (coin 'poly (z \ {'net (c \ #(load c)) 'star 1
+   mk (coin 'poly (z \ {'net (c \ #(melt c)) 'star 1
                           '+ (pmeth z padd)
                           '* (pmeth z pmul @ mulm
-                               (a \ b \ (: x (load a) y (load b)
+                               (a \ b \ (: x (melt a) y (melt b)
                                           (? (zface x y) (z ())
                                              (zface y x) (z ())
                                              (mulm a b)))))
@@ -529,7 +529,7 @@
    (psum pp syms) (? (0 = #pp) 0
                      (1 = #pp) (mterm <pp syms)
                      ['+ (mterm <pp syms) (psum >pp syms)])
-   (pemit p syms) (psum (load p) syms)
+   (pemit p syms) (psum (melt p) syms)
    (snocl l x) (0 = #l ? [x] (<l . snocl >l x))
    (pfn p syms) (ev ('\ . snocl syms (pemit p syms))))
 
