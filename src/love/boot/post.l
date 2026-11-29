@@ -372,7 +372,8 @@
                'i386 'i386  'i686 'i386  'ia32 'i386  'x86 'i386
                'i386m16 'i386m16
                'mips 'mips  'mipsbe 'mips
-               'xtensa 'xtensa  'esp32 'xtensa}
+               'xtensa 'xtensa  'esp32 'xtensa
+               'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
    ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels

@@ -102,6 +102,7 @@
    argregs-t32 '(r0 r1 r2 r3)                        ; AAPCS32: r0..r3
    argregs-xt '(r0 r1 r2 r3 r4 r5)                   ; xtensa call0: a2..a7
    argregs-mp '(r2 r3 r4 r5)                         ; mips o32: a0..a3
+   argregs-av '(r0 r1 r2 r3)                         ; avr: r25:r24 r23:r22 r21:r20 r19:r18
    (xmmreg i) (name "f\(i)")                ; the SysV double args f0..f7
    ; the AAPCS-VFP arg slots (t32f) s0..s15: a float takes one, a double an aligned pair, each the
    ; lowest free run. the state is a 16-bit mask; a miss fills it
@@ -183,6 +184,7 @@
    (rvm? g) (elem (g 'tgt) '(rv64 rv32))   ; ..on riscv itself, wasm aside
    (xt? {'tgt 'xtensa}) 1          ; the esp32's lx6 on the call0 abi (ILP32, soft-float): six word args a2..a7
    (mp? {'tgt 'mips}) 1             ; mips32r2 o32, big-endian, soft-float: four word args a0..a3
+   (av? {'tgt 'avr}) 1              ; avr-gcc's abi: a 16-bit word, each register a pair, soft-float, r25:r24 down
    (w32s? g) (rv32? g || xt? g || mp? g)   ; the soft 32-bit word without a carry flag, rv32's shapes
    (wasm? {'tgt 'wasm}) 1          ; ..which wasm rides whole; it differs only where its machine lacks an op
    (gtgt g) (wasm? g ? 'rv64 (peep g 'tgt 'x64))   ; the ABI name the asm dialect and the lane rosters read
@@ -196,14 +198,14 @@
    (a8? g) (a64? g || rv64? g)                        ; a64 + riscv share the AAPCS64 shapes
    (gchar g) (drop 6 (peep g 'mo ()) @ r (two? r && charm? <r ? (<r = 1 ? 'cchar 'char)   ; plain char, as parse.l's pchar: the driver's
                 (elem (peep g 'tgt 'x64) '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char)))
-   (arm? g) (a64? g || aa32? g || rv? g || xt? g || mp? g)   ; the lr-push / fp-base frame family (riscv, xtensa and mips ride it whole)
-   (rvx? g) (rv? g || xt? g || mp? g)               ; riscv's frame and reach: a framed push, a tail call through the park
+   (arm? g) (a64? g || aa32? g || rv? g || xt? g || mp? g || av? g)   ; the lr-push / fp-base frame family (riscv, xtensa and mips ride it whole)
+   (rvx? g) (rv? g || xt? g || mp? g || av? g)               ; riscv's frame and reach: a framed push, a tail call through the park
    ; the 32-bit x86 seats (SysV i386, cdecl; i386m16 its 16-bit face): thumb's word and pair,
    ; x64's instructions, and every argument on the stack
    (ia32? g) (elem (g 'tgt) '(i386 i386m16))
    (x86? g) (x64? g || ia32? g)
    (ilp32? g) (aa32? g || ia32? g || w32s? g)      ; the 32-bit word: a long and a pointer one register, a long long the r0:r1 pair
-   (soft? g) (v6m? g || w32s? g)                 ; no float file: every float op a helper call
+   (soft? g) (v6m? g || w32s? g || av? g)                 ; no float file: every float op a helper call
    ; where a float rides a call: the words with no float file or under -mfloat-abi=softfp (the
    ; float file still computes), else AAPCS-VFP's s0..s15
    (sfa? g) (soft? g || aa32? g && xkask? g 'sfp)
@@ -216,18 +218,20 @@
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
    (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register
+   (wty g) (wsize g < tmlong (gtm g) ? 'int 'long)   ; the word's own type: past a 16-bit word long is a pair
+   (uwty g) (wsize g < tmlong (gtm g) ? 'uint 'ulong)
    (llp? g) (wsize g < tmll (gtm g))                ; a long long is wider than a register
    (dp? g) (wsize g < tmdbl (gtm g))                ; a double's bits are
    (no128? g) (wsize g < 8)                         ; no __int128
-   (argr g) (? (a8? g || rv32? g) argregs-a64 (xt? g) argregs-xt (mp? g) argregs-mp (aa32? g) argregs-t32 (ia32? g) (take (rpn g) '(r0 r2 r1)) argregs)   ; riscv a0..a7 map onto the same r0..r7; i386 -mregparm's eax edx ecx
+   (argr g) (? (a8? g || rv32? g) argregs-a64 (xt? g) argregs-xt (mp? g) argregs-mp (av? g) argregs-av (aa32? g) argregs-t32 (ia32? g) (take (rpn g) '(r0 r2 r1)) argregs)   ; riscv a0..a7 map onto the same r0..r7; i386 -mregparm's eax edx ecx
    ; [lo hi] of a pair in argument words i and i+1, and of a returned pair: big-endian o32 lays the high word first
-   (ap g i) (mp? g ? [(argr g (i + 1)) (argr g i)] [(argr g i) (argr g (i + 1))])
-   (rp g) (mp? g ? '(r1 r0) '(r0 r1))
-   (ngp g) (? (a8? g || rv32? g) 8 (aa32? g || mp? g) 4 (ia32? g) (rpn g) 6)
+   (ap g i) (mp? g || av? g ? [(argr g (i + 1)) (argr g i)] [(argr g i) (argr g (i + 1))])   ; avr too: its pair's low word the lower register
+   (rp g) (mp? g || av? g ? '(r1 r0) '(r0 r1))
+   (ngp g) (? (a8? g || rv32? g) 8 (aa32? g || mp? g || av? g) 4 (ia32? g) (rpn g) 6)
    ; i386's hidden result pointer: eax under -mregparm (a variadic call keeps every word on the stack), else the first stack word
    (srreg? g va) (ia32? g && 0 < rpn g && !va)
-   (pkr g) (? (a64? g) 'r15 (aa32? g) 'r12 (rv? g) 'r12 (xt? g) 'r8 (mp? g) 'r7 'r3)   ; the callr park (rbx / x15 / IP / t4 / a11 / t1), clear of the arg registers
-   (ovb g) (? (a8? g || w32s? g) 32 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; t32 lr+fp=8; v6m lr+fp+r4=12
+   (pkr g) (? (a64? g) 'r15 (aa32? g) 'r12 (rv? g) 'r12 (xt? g) 'r8 (mp? g || av? g) 'r7 'r3)   ; the callr park (rbx / x15 / IP / t4 / a11 / t1), clear of the arg registers
+   (ovb g) (? (a8? g || w32s? g) 32 (av? g) 5 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; t32 lr+fp=8; v6m lr+fp+r4=12
    ; the callee-saved pools residency may borrow: saved by the prologue (g 'cssv), reloaded on every
    ; exit. no r4 in an arm pool (a4ize renames a base-slot r4 to fp), no r7 in v6m's (fp there);
    ; riscv leads with s1 (r15), the rvc window's one callee-saved register
@@ -238,6 +242,7 @@
                  (rv? g) '(r15 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26)
                  (xt? g) '(r9 r10 r11)                ; a12..a14; a15 is fp
                  (mp? g) '(r8 r9 r10 r11)             ; s0..s3
+                 (av? g) '(r8 r9 r10 r11 r13 r14 r15 r16)   ; r17:r16 down to r3:r2
                  (v6m? g) '(r5 r6)                    ; the 16-bit str/ldr reach r0-r7 only, and r7 is fp
                  (aa32? g) '(r5 r6 r7 r8 r9 r10)
                  (ia32? g) '(r5 r6)   ; esi edi, and ebx where nothing parks there (cgfn); ebp the frame
@@ -263,6 +268,7 @@
         (cls @ 'addsub (-4095 <= n <= 4095)           ; addw/subw imm12
                'cmp (-2147483648 < n < 2147483648 && t2imm? (abs n))   ; cmp/cmn, a modified immediate
                'log (-2147483648 <= n < 4294967296 && t2imm? n))      ; and/or/xor/tst
+       (av? g) (-32768 <= n <= 65535)                ; any word: the pairs take ldi or subi/sbci
        (fits32 n))
    ; a t32 modified immediate: a byte, a byte laid 00XY00XY / XY00XY00 / XYXYXYXY, or eight
    ; bits anywhere above
@@ -270,7 +276,7 @@
     (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
        (u < 256 || u = b * 65537 || u = c * 16777472 || u = b * 16843009 || u // (u & (0 - u)) < 256))
    ; may this op take n as its immediate? (the sweeps ask before rewriting a reg-reg form)
-   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
+   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
                        ('add || 'sub) (immok g 'addsub n)
                        'cmp (immok g 'cmp n)
                        (immok g 'log n || aa32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
@@ -349,6 +355,7 @@
    (ubin tm ta tb)
     (puac tm ta tb @ c
        (? (llt? ta || llt? tb) (tusg? c ? 'ullong 'llong)
+          (tmptr tm < tmlong tm && trank c < 2) (tusg? c ? 'uint 'int)   ; a 16-bit word: an int op an int, a long a pair
           (tusg? c) 'ulong 'long))
    ; a 32-bit unsigned result wraps in C and not in a 64-bit register: rbin types every uint binary
    ; op 'uint (so a later op sees the narrow operand) and + - * << also re-narrow. 64-bit only: t32's word is 32
@@ -386,14 +393,15 @@
      (ty @ 'bool [(n != 0) ty]
            ('uchar || 'cchar) [(n & 255) ty]
            'ushort [(n & 65535) ty]
-           'uint [(n & 4294967295) ty]
+           'uint [(n & (i16? g ? 65535 4294967295)) ty]
            ('char || 'schar || 'short || 'int)
-            (: w (ty @ ('char || 'schar) 8 'short 16 32)
+            (: w (ty @ ('char || 'schar) 8 'short 16 (8 * tmint (gtm g)))
                r (n & ((1 << w) - 1))
                s (r < 1 << (w - 1) ? r (r - (1 << w)))
              [s ty])
            ('long || 'ulong) (tmlong (gtm g) < 8 ? () [n ty])))
-   (knum g e) (e @ ('num n) [n (numty n)] (cnum g e))
+   (knum g e) (e @ ('num n) [n (i16? g ? (numty16 n) (numty n))] (cnum g e))
+   (numty16 n) (? (-32768 <= n && n <= 32767) 'int (-2147483648 <= n && n <= 2147483647) 'long (0 <= n && n <= 4294967295) 'ulong 'llong)
    ; a compare or divide takes the common converted type's signedness (puac); a pointer compares
    ; as the unsigned word. znrw: int meets uint at uint, so the 64-bit targets also owe the 32-bit narrow
    (cmpu g ta tb)
@@ -411,7 +419,7 @@
    (irop op) (op @ '+ 'add '- 'sub '* 'imul '& 'and '| 'or '^ 'xor 'no) ; C op -> IR mnemonic; not one of the six -> 'no
    (negrel op) (op @ 'eq 'ne 'ne 'eq 'lt 'ge 'ge 'lt 'le 'gt 'le)   ; negated: branch-if-false
    (tsz g ty) (tysz (gtm g) (g 'stag) ty)
-   (tal g ty) (tyalign (gtm g) (? (ia32? g) 4 (aa32? g) 8 16) (g 'stag) ty)
+   (tal g ty) (tyalign (gtm g) (? (ia32? g) 4 (aa32? g) 8 (av? g) 1 16) (g 'stag) ty)
    ; a member's (offset ty) off a struct type, | 'bad
    (fmem g ty name)
     (!(stru? ty) ? 'bad
@@ -422,28 +430,30 @@
    (lg2 n) (: (go k v) (v <= 1 ? k (go (k + 1) (v >> 1))) (go 0 n))   ; floor log2, uncapped
    (homable? pty) (ptr? pty || elem pty '(long ulong))       ; an 8-byte gp scalar: what a register home can carry
    ; a home carries narrow gp scalars too, canonically extended (every def re-narrows through cvt,
-   ; a param's entry cvt canonicalizes the arrival), so reads are zero forms; a bool home holds 0/1
+   ; a param's entry cvt g canonicalizes the arrival), so reads are zero forms; a bool home holds 0/1
    (lhomable? ty) (homable? ty || elem ty '(int uint short ushort char schar cchar uchar bool))
    (fsel? g) ((x64? g || a64? g || rv64? g) && !(abl? g 'fsel))   ; the targets whose double lane rides the float file
-   (ldop ty) (ty @ ('char || 'schar) 'ld1 'short 'ld2 'int 'ld4
-                   ('uchar || 'cchar || 'bool) 'ldu1 'ushort 'ldu2 'uint 'ldu4 'ld)
-   (stop ty) (ty @ ('char || 'schar || 'cchar || 'uchar || 'bool) 'st1 ('short || 'ushort) 'st2
-                   ('int || 'uint) 'st4 'st)
+   (i16? g) (tmint (gtm g) = 2)                    ; a 16-bit int
+   (ldop g ty) (ty @ ('char || 'schar) 'ld1 'short 'ld2 'int (i16? g ? 'ld2 'ld4)
+                   ('uchar || 'cchar || 'bool) 'ldu1 'ushort 'ldu2 'uint (i16? g ? 'ldu2 'ldu4) 'ld)
+   (stop g ty) (ty @ ('char || 'schar || 'cchar || 'uchar || 'bool) 'st1 ('short || 'ushort) 'st2
+                   ('int || 'uint) (i16? g ? 'st2 'st4) 'st)
    ; does every value of integer type a fit b? (a canonical a is then already a canonical b)
-   (irng ty) (ty @ 'bool [0 1] ('char || 'schar) [-128 127] ('uchar || 'cchar) [0 255] 'short [-32768 32767] 'ushort [0 65535]
-                   'int [-2147483648 2147483647] 'uint [0 4294967295] ())
-   (irfit? a b) (: ra (irng a) rb (irng b)
+   (irng g ty) (ty @ 'bool [0 1] ('char || 'schar) [-128 127] ('uchar || 'cchar) [0 255] 'short [-32768 32767] 'ushort [0 65535]
+                   'int (i16? g ? [-32768 32767] [-2147483648 2147483647]) 'uint (i16? g ? [0 65535] [0 4294967295]) ())
+   (irfit? g a b) (: ra (irng g a) rb (irng g b)
                    (? !(two? rb) 1 !(two? ra) () (<rb <= <ra && >ra <= >rb)))
-   ; bool's cvt converts (any nonzero -> 1): every write site runs cvt before its store, so a
+   ; bool's cvt g converts (any nonzero -> 1): every write site runs cvt g before its store, so a
    ; bool object holds 0/1 and loads ride a plain ldu1
-   (cvt ty r) (ty @ ('char || 'schar) [['sx1 r]] 'short [['sx2 r]] 'int [['sx4 r]]
-                    ('uchar || 'cchar) [['zx1 r]] 'ushort [['zx2 r]] 'uint [['zx4 r]]
+   ; a 16-bit word holds a short or an int whole
+   (cvt g ty r) (ty @ ('char || 'schar) [['sx1 r]] ('short || 'int) (i16? g ? () (ty = 'int ? [['sx4 r]] [['sx2 r]]))
+                    ('uchar || 'cchar) [['zx1 r]] ('ushort || 'uint) (i16? g ? () (ty = 'uint ? [['zx4 r]] [['zx2 r]]))
                     'bool [['cmp r 0] ['set 'ne r]])
    ; a narrow integer answer from a call: SysV and AAPCS64 leave the bits above it to the caller,
    ; so it extends here; lp64's callee sign-extends even an unsigned, which ours reads zero-extended
    (rext g ty) (? (!(x86? g || a64? g || rvx? g) || abl? g 'rext) ()
                   (ty = 'bool) [['zx1 'r0]]
-                  (elem ty '(char schar cchar uchar short ushort int uint)) (cvt ty 'r0)
+                  (elem ty '(char schar cchar uchar short ushort int uint)) (cvt g ty 'r0)
                   ())
    ints9 '(char schar cchar uchar short ushort int uint long ulong llong ullong)
    ; the double lane: a 'double value lives in f0 as a 64-bit double; a float slot is 4 bytes,
@@ -780,13 +790,13 @@
    (be4 x) [(x >> 24 & 255) (x >> 16 & 255) (x >> 8 & 255) (x & 255)]
    ; the widths an exclusive loop lays: riscv's lr/sc are word and doubleword only, armv7-m has
    ; no doubleword exclusive, armv6-m none at all (gcc calls libatomic there); wasm is one thread
-   (awidths g) (? (wasm? g) '(1 2 4 8) (v6m? g || xt? g) () (rv32? g || mp? g) '(4) (rv64? g) '(4 8) (ilp32? g) '(1 2 4) '(1 2 4 8))
+   (awidths g) (? (wasm? g) '(1 2 4 8) (v6m? g || xt? g || av? g) () (rv32? g || mp? g) '(4) (rv64? g) '(4 8) (ilp32? g) '(1 2 4) '(1 2 4 8))
    (amw g pt) (? (ptr? pt) (wsize g) (elem pt '(char schar cchar uchar bool)) 1 (elem pt '(short ushort)) 2
-                 (elem pt '(int uint)) 4 (elem pt '(long ulong llong ullong)) (tsz g pt) ())
+                 (elem pt '(int uint long ulong llong ullong)) (tsz g pt) ())
    ; a full fence, and a compiler-only one (a raw form nothing moves across)
-   (afence g) (? (wasm? g) () (x86? g) [['raw '(15 174 240)]] (a64? g) [['raw (le4 0xD5033BBF)]]
+   (afence g) (? (wasm? g || av? g) () (x86? g) [['raw '(15 174 240)]] (a64? g) [['raw (le4 0xD5033BBF)]]
                  (rv? g) [['raw (le4 0x0330000F)]] (xt? g) [['raw '(192 32 0)]] (mp? g) [['raw '(0 0 0 15)]] [['raw (tw 0xF3BF8F5F)]])   ; xtensa memw, mips sync
-   (abar g) (? (wasm? g) () (x86? g) [['raw '(144)]] (a64? g) [['raw (le4 0xD503201F)]]
+   (abar g) (? (wasm? g) () (av? g) [['raw '(0 0)]] (x86? g) [['raw '(144)]] (a64? g) [['raw (le4 0xD503201F)]]
                (rv? g) [['raw (le4 19)]] (xt? g) [['raw '(240 32 0)]] (mp? g) [['raw '(0 0 0 0)]] [['raw (le2 0xBF00)]])
    (stw w) (w @ 1 'st1 2 'st2 4 'st4 'st)
    ; mips's ll/sc loops, a word apiece and each branch's delay slot a nop: base $3 (r1); a
@@ -981,6 +991,12 @@
    ; r0-r3 (above sp: an irq frame owns below); moon stages doubles only in f0/f1/f15
    sf-bin {'addsd '__aeabi_dadd 'subsd '__aeabi_dsub
            'mulsd '__aeabi_dmul 'divsd '__aeabi_ddiv}
+   ; avr: libgcc's single helpers over r25:r22 and r21:r18, a double the same single
+   avr-fbin {'addss '__addsf3 'subss '__subsf3 'mulss '__mulsf3 'divss '__divsf3
+             'addsd '__addsf3 'subsd '__subsf3 'mulsd '__mulsf3 'divsd '__divsf3}
+   ; cc -> (helper sense) over its signed byte in r24, unordered as sf-cc has it
+   (avr-fcc cc) (cc @ 'gt '(__gtsf2 gt) 'ge '(__gesf2 ge) 'eq '(__eqsf2 eq) 'ne '(__nesf2 ne)
+                      'le '(__gtsf2 le) 'lt '(__gesf2 lt))
    ; v6-M singles too (r0, r1 the right); sp64's fpu keeps them native
    sf-bin1 {'addss '__aeabi_fadd 'subss '__aeabi_fsub 'mulss '__aeabi_fmul 'divss '__aeabi_fdiv}
    ; cc -> (helper sense): 'eq negates (le = !(a>b), lt = !(a>=b), unordered-true like the flags)
@@ -1160,7 +1176,8 @@
    (butret es) (two? >es ? (<es . butret >es))          ; the epilogue minus its ret
    (sibjmp g f ejx)                                 ; ejx: the epilogue this tail owes
     ; riscv's jal reaches only +-1MB, xtensa's j and mips's b 128K: the tail call goes by la into the park, after the restores
-    (? (rvx? g && <f = 'call)
+    (? (av? g && <f = 'call) (butret (peep g 'epi epi-a64) + [['jmp <>f]])   ; avr5's jmp reaches the whole flash
+       (rvx? g && <f = 'call)
        (butret (peep g 'epi epi-a64) + [['la (pkr g) <>f] ['jmpr (pkr g)]])
        (<f = 'call) (butret ejx + [['jmp <>f]])
        ; ejx, not epi-a64: a cs-granted build pins its restores into g 'epi, and t32's vararg epilogue adds 16
@@ -1889,7 +1906,7 @@
    ; -fpatchable-function-entry's pad: N nops, M of them ahead of the entry, the rest behind
    ; it (and its landing pad); each pad's start is a word in __patchable_function_entries
    (pfeof g nm) (peep (g 'pfes) nm (drop 14 (g 'mo) @ r (two? r ? <r ())) @ p (two? p && 0 < <p ? p ()))
-   (pnops g k) (map (_ \ (? (x64t? g) '(raw (144)) (a64? g) '(raw (31 32 3 213)) '(raw (19 0 0 0)))) ^k)
+   (pnops g k) (map (_ \ (? (x64t? g) '(raw (144)) (a64? g) '(raw (31 32 3 213)) (av? g) '(raw (0 0)) '(raw (19 0 0 0)))) ^k)
    (pfelab nm) (name ".pfe.\(nm)")
    (pfepre g nm pf) (two? pf ? (pin g 'pfel (pfelab nm . g 'pfel), ['label (pfelab nm)] . pnops g (pf 1)))
    (pfepost g nm pf fs)
@@ -1987,6 +2004,7 @@
                  (rv? g) '(r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26)
                  (xt? g) '(r9 r10 r11)
                  (mp? g) '(r8 r9 r10 r11)
+                 (av? g) '(r8 r9 r10 r11 r13 r14 r15 r16)
                  (aa32? g) '(r4 r5 r6 r7 r8 r9 r10)
                  (ia32? g) '(r3 r4 r5 r6)             ; ebx ebp esi edi
                  ('(r3 r4) + csx64))
@@ -1997,13 +2015,14 @@
                (rv? g) '(r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12)
                (xt? g) '(r0 r1 r2 r3 r4 r5 r6 r7 r8)
                (mp? g) '(r0 r1 r2 r3 r4 r5 r6 r7)
+               (av? g) '(r0 r1 r2 r3 r7 r12)             ; r25..r18, Z, X
                (aa32? g) '(r0 r1 r2 r3 r12)
                (ia32? g) '(r0 r1 r2)
                '(r0 r1 r2 r5 r6 r7 r8 r9 r10))       ; caller-saved gp: no save owed, but none may span a call
    lvquiet '(label align ud2 br jmp)
    ; what an exit owes back beside the cs file; r2 only where a wide return rides it
    (lvret g) (? (t32w? g && d128? <(peep (g 'sigs) (g 'fn) ['long ()])) '(r0 r1 r2 r3)   ; a wide return's four words
-                (aa32? g || w32s? g) '(r0 r1)
+                (aa32? g || w32s? g || av? g) '(r0 r1)
                 (ia32? g) '(r0 r1 r2)                          ; a pair leaves as edx:eax, moved there at the exit
                 (<(peep (g 'sigs) (g 'fn) ['long ()]) @ rt       ; r2: a wide return's high half, x64's int pair's
                    (w128? g && (d128? rt || x64? g && ipair? g rt) ? '(r0 r1 r2 f0 f1) '(r0 r1 f0 f1))))
@@ -2141,10 +2160,11 @@
            cs (filter (r \ !(r3 && r = 'r3)) nm)
            n #cs
            b0 (g 'sspf ? 16 8)
-           d (g 'slal ? (aup (8 * n) (fbal g)) (8 * n))       ; an over-aligned object keeps its alignment
+           sw (av? g ? 2 8) fa (av? g ? 2 16)              ; avr: a register's two bytes, the frame byte aligned
+           d (g 'slal ? (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
            hw (foldl (a \ s \ max a (0 - <s)) b0 (g 'slots))
-           dk (aup (hw + d) 16 - aup hw 16)               ; what rides under the slots keeps its room
-           offs (map (k \ 0 - (b0 + 8 * (k + 1))) ^n)
+           dk (aup (hw + d) fa - aup hw fa)               ; what rides under the slots keeps its room
+           offs (map (k \ 0 - (b0 + sw * (k + 1))) ^n)
            _ (pin g 'dlfd [b0 d])
            sv ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n)
            (rs S) (catmap (k \ ((cs k) @ r
@@ -2189,7 +2209,7 @@
                            (i = ki) (['sub 'sp 'sp (<l 3 + dk)] . lay >l (i + 1) ds)
                            ((0 < d ? (reb <l) <l) . lay >l (i + 1) ds))
            (0 < n && !(charm? ki) ? (scare 'csframe-no-frame (g 'fn))
-              (pin g 'slots (map (o \ [o 8]) offs + map (s \ (down 0 <s . >s)) (g 'slots)),
+              (pin g 'slots (map (o \ [o sw]) offs + map (s \ (down 0 <s . >s)) (g 'slots)),
                lay fs 0 dts)))))
    (cskeep g fs)                                    ; answers fs; a breach scares, naming fn + reg
     (cz g 'cskeep fs (: (rawy? (f . l)) (two? f && <f = 'raw ? 1 (rawy? l))
@@ -2452,6 +2472,8 @@
        [items ()])
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
+   ; an address's word: avr's function address is a word address, not laid yet
+   (imfix g r) (av? g && g 'fns (string <r) ? 'bad [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
@@ -2593,7 +2615,17 @@
    ; an unsigned int subtree reads mod 2^width: icfold keeps a word's pattern, and (ulong)-1 is no -1.0
    (ffold e) (ffoldw tm-lp64 e)
    (nan? v) (elem v '(nan -nan))                    ; ffoldw's nan, with its sign
-   (ffoldw tm e) (atom? e ? 'bad
+   ; avr's double is a single: each folded value rounds there, as the helpers would answer it
+   (ffoldw tm e) (tmdbl tm = 4 ? (fsgl (ffoldw8 tm e)) (ffoldw8 tm e))
+   ; v rounded to binary32, as a double; past its range 'bad, which folds nothing
+   (fsgl v)
+    (? (bad? v || nan? v || v = 0.0) v
+       (fbits32 v @ b
+          (: e (b >> 23 & 255) m (b & 8388607) sg (b >> 31 = 1 ? -1.0 1.0)
+             (? (e = 255) 'bad
+                (e = 0) (sg * m / (2.0 ** 149))
+                (sg * (8388608 + m) * (e < 150 ? (1.0 / (2.0 ** (150 - e))) (2.0 ** (e - 150))))))))
+   (ffoldw8 tm e) (atom? e ? 'bad
      ; an int const subtree floats ((double)(1 << N))
      (icfold e @ iv
         (iv != 'no ? (0.0 + (uwid tm e @ w (? !w iv (: m (1 << w) r (iv % m) (r < 0 ? (r + m) r)))))
@@ -2624,7 +2656,7 @@
             ('cond _ a b) (both a b)
             ()))
    (uwid tm e) (icty tm e @ 'uint 32 'ulong (8 * tmlong tm) 'ullong 64 ())
-   (fim g ty v) ((mp? g ? rev 1) (fim0 ty v))       ; a float value's IEEE image as ty, in the target's byte order
+   (fim g ty v) ((mp? g ? rev 1) (fim0 (av? g && ty = 'double ? 'float ty) v))   ; a float value's IEEE image as ty, in the target's byte order
    (fim0 ty v)                                      ; ..little-endian: 4 single bytes | 8 double bytes
     (? (nan? v) (: neg (v = '-nan) (ty = 'float ? (les 4 (neg ? 4290772992 2143289344)) (les 8 (neg ? -2251799813685248 9221120237041090560))))
        (ty = 'float) (les 4 (fbits32 v))
@@ -2664,13 +2696,13 @@
      (<ini = 'clit && !(aggish? <>ini) && two? >>ini)
       (<>>ini @ ('init (e . _)) (cgimage g ty e) (cgimage g ty <>>ini))
      (ptr? ty) (imaddr g ini @ r                    ; a data pointer: a constant address (word-sized abs label+offset),
-                   (r != 'no ? [['fix (wsize g) (wsize g = 4 ? 'abs32 'abs64) <r <>r]]      ; or a constant integer ((int*)0x1000, a null)
+                   (r != 'no ? (imfix g r)      ; or a constant integer ((int*)0x1000, a null)
                       (icfold ini @ v (v @ 'no 'bad (imnum g ty v)))))
      ; a label cast to a word-sized integer ((intptr_t)f) is still its address, and so is one
      ; plus or minus a constant ((unsigned long)&init_stack + 16384)
      (elem <ini '(cast bin) && !(aggish? ty) && !(flo? ty) && tsz g ty = wsize g)
       (imaddr g ini @ r
-         (? (r != 'no) [['fix (wsize g) (wsize g = 4 ? 'abs32 'abs64) <r <>r]]
+         (? (r != 'no) (imfix g r)
             (<ini = 'bin) (imcexp g ty ini)
             (icfold ini @ v (v @ 'no (imgbytes g ty <>>ini) (imnum g ty v)))))
      (!(aggish? ty) && !(flo? ty) && elem <ini '(bin un cast)) (imcexp g ty ini)
@@ -5377,7 +5409,7 @@
                     (lt fs) (foldl (t \ f \ (two? f && <f = 'label ? (pin t (<>f) 1) t)) {} fs)
                     (pfsec fs) (lt fs @ t (foldl (a \ L \ (t L && !(elem L a) ? (L . a) a)) () (<r 'pfel) @ ls
                                   (two? ls ? [["__patchable_function_entries"
-                                               (['align w] . map (L \ ['raw [['fix w (w = 4 ? 'abs32 'abs64) L 0]]]) ls) 'lo]])))
+                                               (['align w] . map (L \ ['raw [['fix w (w @ 2 'abs16 4 'abs32 _ 'abs64) L 0]]]) ls) 'lo]])))
                     (pfsec <>r + catmap (x \ pfsec (x 1)) xfns))
              [1 <>r <dat fnames gnames
                 <>dat <>>dat (lnames + lvars + lals) (<>>>dat + pfs) <>>>>dat <>>>>>dat
