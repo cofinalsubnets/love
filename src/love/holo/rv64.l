@@ -705,6 +705,10 @@
             (rvcb-fits? rb ? 0 (scare 'rv-cb-range rb),
              le16 (aux | rvce-op 'cb rb))
             (kind = 'abs64) (le64 (target + aux))
+            ; -fno-pie's absolute pair: lui's hi20, then an I or S type's lo12
+            (kind = 'hi20) (le32 (aux & 4095 | rve-op 'u20 ((target - rv-lo12 target) // 4096)))
+            (kind = 'lo12i) (le32 (aux & 1048575 | rve-op 'i12 (rv-lo12 target)))
+            (kind = 'lo12s) (rv-lo12 target @ lo (le32 (aux & 33550463 | rv-fb lo 11 5 25 | rv-fb lo 4 0 7)))
             (scare 'badfix kind)))
 
    ;; the linker's door. rela: bs holds the base words (two for pcrel). () past the field's reach
@@ -713,6 +717,7 @@
        rb (target - site) hi ((rb - rv-lo12 rb) // 4096)
        (? (kind = 'j21 && !(-1048576 <= rb <= 1048575)) ()
           (kind = 'pcrel && !(-524288 <= hi <= 524287)) ()
+          (kind = 'hi20 && !(-524288 <= (target - rv-lo12 target) // 4096 <= 524287)) ()
           (rv-patch kind target site width (kind = 'pcrel ? (w 0 + w 4 * 4294967296) (w 0)))))
 
    rv {}

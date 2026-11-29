@@ -62,6 +62,7 @@
           (st "bf1" "I" [[".a" "#5"] [".b" "#-3"] [".c" "#20"]] "{ unsigned a : 5; int b : 3; unsigned c : 20; }")
           (st "bf2" "II" [[".a" "#33"] [".b" "#31"] [".c" "c"]] "{ unsigned long long a : 33, b : 31; signed char c; }")
           (st "bf3" "II" [[".a" "l"] [".b" "#7"]] "{ long a; unsigned b : 7; }")
+          (st "bff" "I" [[".a" "f"] [".b" "#-8"]] "{ float a; int b : 8; }") (st "bfb" "I" [[".b" "#-8"] [".a" "f"]] "{ int b : 8; float a; }")
           (un "uif" "I" [[".a" "i"]] "{ int a; float b; }") (un "udl" "I" [[".a" "d"]] "{ double a; long b; }")
           (un "ufd" "S" [[".a" "d"]] "{ double a; float b; }") (un "u12" "II" (arr ".a" 3 "i") "{ int a[3]; float b; }")
           (st "empty" "" [] "{ }") (st "flex" "M" [[".a" "i"]] "{ int a; char b[]; }")
