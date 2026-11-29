@@ -80,10 +80,18 @@ grep -q '^torrent  *baked ' "$w/u2" || fail "torrent did not come back: $(cat "$
 grep -q '^hexedit  *left ' "$w/u2" || fail "hexedit came back unasked"
 grep -q '^helm  *baked ' "$w/u2" || fail "helm left unasked"
 [ "$("$w/l2" -e "(? (elem 'benc (cite ())) 1 0)")" = 1 ] || fail "torrent's modules are not baked"
-# an egg wakes no roster: a name it misses is a file, as before any bake
+# an egg lays the carried roster: a verb runs from its left-out unit, and an open module (tls
+# over five files and a C half, ssh likewise) answers as the image's, every file of it raised
 raw=${love%/*}/love.raw
 if [ -x "$raw" ]; then
-  (cd "$w" && LOVE_NO_IMAGE=1 "$raw" echo hi) > "$w/egg" 2>&1
-  grep -q '^love: cannot open echo$' "$w/egg" || fail "an egg answered echo: $(head -3 "$w/egg")"
+  [ "$(cd "$w" && LOVE_NO_IMAGE=1 "$raw" echo hi 2>&1)" = hi ] || fail "an egg's echo: $(cd "$w" && LOVE_NO_IMAGE=1 "$raw" echo hi 2>&1 | head -3)"
+  q='(: S (cite (quote ssh)) T (cite (quote tls)) (puts (show [(tally (S (quote ed-pub) ((T (quote bytes)) 32 (i \ i)))) (T (quote p25519)) (tally (keys T)) (tally (keys S))])))'
+  e=$(LOVE_NO_IMAGE=1 "$raw" -e "$q" 2>&1) i=$("$love" -e "$q" 2>&1)
+  [ "$e" = "$i" ] || fail "an egg's tls and ssh are not the image's: egg $e, image $i"
+  case $e in "(32 5789"*) ;; *) fail "ed-pub or p25519: $e" ;; esac
 fi
-echo "roster: a unit left out, raised, and baked back; a carried one baked in; a configured binary reseeded; an egg misses as a file"
+# ..and the map names each file opening a module with it
+for f in bytes verify client p256 cert; do
+  grep -q "\"src/apps/tls/$f.l\" '[^ ]* '([^)]*\"tls\"" src/tools/roster.map || fail "roster.map: tls/$f.l opens no tls"
+done
+echo "roster: a unit left out, raised, and baked back; a carried one baked in; a configured binary reseeded; an egg lays the roster, open modules whole"
