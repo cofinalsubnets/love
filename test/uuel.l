@@ -17,6 +17,7 @@
 ; paths: reflexivity up to computation, symmetry, change
 (test
  (elq 'tl-refl '(paths nat (add 2 1) 3) '(by reflexivity))
+ ('(idpath (the nat 3)) = ELT 'tl-refl)
  (elq 'tl-sym '(pi a nat b nat e (paths nat a b) (paths nat b a)) '(by (intro a b e) symmetry (exact e)))
  (elq 'tl-chg '(paths nat (succ 1) 2) '(by (change (paths nat 2 2)) reflexivity))
  ('tac-refl-differs = tl-why (_ \ elq 'tl-no4 '(paths nat 1 2) '(by reflexivity)))
@@ -65,6 +66,17 @@
  ('tac-rewrite-nothing = tl-why (_ \ elq 'tl-no13 '(pi e (paths nat 1 2) (paths nat 3 3)) '(by (intro e) (rewrite e) reflexivity)))
  ('tac-rewrite-needs-paths = tl-why (_ \ elq 'tl-no14 '(pi n nat (paths nat n n)) '(by (intro n) (rewrite n) reflexivity))))
 
+; a recursor with a script in a method checks it by the motive; one without passes as laid
+(test
+ (elq 'tl-nrec '(pi n nat (paths nat (add n 0) n))
+   '(lam n (nat_rect (lam q (paths nat (add q 0) q)) (by reflexivity) (lam j ih (by (rewrite ih) reflexivity)) n)))
+ (elq 'tl-brec '(pi b bool (paths bool (negb (negb b)) b))
+   '(lam b (bool_rect (lam c (paths bool (negb (negb c)) c)) (by reflexivity) (by reflexivity) b)))
+ (elq 'tl-raw '(pi n nat nat) '(lam n (nat_rect (lam q nat) 0 (lam j ih ih) n)))
+ ('(lam n (nat_rect (lam q nat) 0 (lam j (lam ih ih)) n)) = ELT 'tl-raw)
+ ('tac-refl-differs = tl-why (_ \ elq 'tl-no21 '(pi b bool (paths bool (negb b) b))
+   '(lam b (bool_rect (lam c (paths bool (negb c) c)) (by reflexivity) (by reflexivity) b)))))
+
 ; tacticals, and a script with terms inside
 (test
  (elq 'tl-or '(pi A UU x A A) '(by (intro A x) (orelse reflexivity assumption)))
@@ -81,4 +93,4 @@
 (test
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
- (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19)))
+ (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21)))

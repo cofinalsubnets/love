@@ -789,7 +789,15 @@
    (el-fam v u) (el-res v @ ['na f a] (el-fam f (a . u)) ['nv nm] (charm? nm ? () [nm u]) ())
 
    (el-inf cx en d t) (el-inq cx en d t 0)
-   (el-inq cx en d t G) (two? t && !(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) ? (el cx en d t G) t)
+   (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
+   ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
+   (el-by? t) (two? t && (<t == 'by || el-by? <t || el-by? >t))
+   (el-rec? t) (two? t && memq <t '(nat_rect bool_rect) && el-by? t)
+   (el-rec cx en d t)
+   (: M (x \ vof [['M (el-vof en x)]])
+    (t @ ['nat_rect P z s w] ['nat_rect P (el cx en d z (M P '(M 0))) (el cx en d s (M P '(pi j nat (pi ih (M j) (M (succ j))))))
+                               (el cx en d w 'nat)]
+         ['bool_rect P a b w] ['bool_rect P (el cx en d a (M P '(M true))) (el cx en d b (M P '(M false))) (el cx en d w 'bool)]))
 
    ; --- check against the goal ---
    (el cx en d t G)
@@ -845,6 +853,7 @@
      ['el-raw u] u
      ('by . ts) (tclose ts [cx en d G])
      (? (atom? t) t
+        (el-rec? t) (el-rec cx en d t)
         (memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) t
         (Sp t))))
 
@@ -891,7 +900,7 @@
     (: (go c) (c @ ([x A] . u) (conv d A G ? x (go u)) ())
      (go cx @ x (x == () ? (tfail 'tac-assumption () g) (tdone x)))))
    (trefl g)
-   (g @ [_ en d G] (G @ ['paths _ a b] (conv d a b ? (tdone ['idpath (el-rb en 0 d a)]) (tfail 'tac-refl-differs () g))
+   (g @ [_ en d G] (G @ ['paths A a b] (conv d a b ? (tdone ['idpath ['the (el-rb en 0 d A) (el-rb en 0 d a)]]) (tfail 'tac-refl-differs () g))
                         (tfail 'tac-refl-needs-paths () g)))
    (tsym g)
    (g @ [cx en d G] (: R (el-rb en 0 d)
