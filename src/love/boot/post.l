@@ -26,18 +26,23 @@
    zero? nil?
    ; the roster's ear: while a cat is laid, verbs pins at 0 what hears each borrow and cite
    ear {}
+   ; a module some of whose files are left out though it is here (its C half, an egg's): name ->
+   ; those files. 'unread until verbs has asked once whether a roster map is to be read
+   grows {'unread 1}
+   (grown? m) (: _ (peep grows 'unread () && (lib () 'verbs @ V (tablet? V ? (V 'read-map ()))))
+                 (two? (peep grows m ())))
    ; splice a module just below the head: its names resolve but never shadow yours. a miss
    ; raises the left-out unit that holds it, else scares rather than splicing (): a book the
    ; walk cannot read faults in map_probe.
    (borrow m)    (: _ (tablet? m ? 0 (ear 0 @ f (lit? f ? (f m) 0)))
                     b (tablet? m ? m
-                    (lib () m @ r (r ? r
+                    (lib () m @ r (r && !(grown? m) ? r
                        ((lib () 'verbs @ V (tablet? V ? (V 'lift m))) @ l (tablet? l ? l (scare 'no-module m))))))
                (tablet? b ? (setstack (<(stack ()) . b . >(stack ()))) b))
    ; a module's tablet, curried to a member: (cite 'holo 'assemble). (cite ()) lists the
    ; registry; a miss raises the left-out unit as borrow does, else answers ()
    (cite k)   (k ? (: _ (ear 0 @ f (lit? f ? (f k) 0))
-                      (lib () k @ M (M ? M (lib () 'verbs @ V (tablet? V ? (V 'lift k))))))
+                      (lib () k @ M (M && !(grown? k) ? M (lib () 'verbs @ V (tablet? V ? (V 'lift k))))))
                  (keys (lib ()))))
 
 ; a board that links no posix.c has no tty: () answers as one, (() 1) being (), so the
@@ -1608,13 +1613,14 @@
 ;             script of the same name
 ;   (seat p)  argv[0], by its basename
 ; a verb takes the args after its name and answers a status charm.
-(module '(verbs call carried carry enlist fills fire get holds lazy lift mark mods need prov ros seat seatof tab trait unit word)
+(module '(verbs call carried carry enlist fills fire get holds lazy lift mark mods need prov read-map ros seat seatof tab trait unit uses word)
 (: tab {}   ; nil? when empty: ask it with peep, not by testing it
    ; the roster's, below: 'files (path . baked) newest first, 'rising while a unit loads,
-   ; 'stowed the carried paths read this bake; verb -> path, module -> path, unit -> the
-   ; units it borrows from, unit -> 1 once raised, path -> 1 when carried
+   ; 'stowed the carried paths read this bake, 'mapped once roster.map was read; verb -> path,
+   ; module -> path, unit -> the units it borrows from, unit -> the modules it borrows, unit
+   ; -> 1 once raised, path -> 1 when carried
    ros {'cur "src/love/boot"}
-   prov {} mods {} need {} up {} carried {}
+   prov {} mods {} need {} uses {} up {} carried {}
    ; the packs read this session, by name (below)
    pks {}
    ; what a verb says of itself -- name -> {trait v}, v 1 or a function of the call's args:
@@ -1634,7 +1640,7 @@
                 (lit? v ? v
                  (fill 'f @ f
                     (lit? f ? (pin fill 'f (), f (), tab k)
-                       (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k)))))))
+                       (read-map () ? (get k) (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k))))))))
    ; register a verb: ts a list of trait words, or (word . f) with f a function of the args
    (enlist k f ts) (pin tab k f,
                     pin traits k (foldl (\ t x (two? x ? (pin t <x >x) (pin t x 1))) {} ts))
@@ -1727,7 +1733,7 @@
                         (wait k = 0 ? (sound t @ (x . _) x (scare 'carry-read ps)) (scare 'carry-read ps)))))))
    (lazy p vs ms ns) (: ws (map name vs)
                       (settle (), pin ros 'cur p,
-                       each ms (m \ pin mods (name m) p),
+                       each ms (m \ name m @ n (pin mods n p, tablet? (lib () n) ? (pin grows n (p . peep grows n ())) 0)),
                        each ws (v \ pin prov v p),
                        unit p @ u (pin need u (foldl (a \ w \ (elem w a ? a (a + [w]))) (need u) ns)),
                        leave p ws))
@@ -1736,13 +1742,22 @@
    ; p left out; a unit u with a file left out
    (left? p) (elem (p . 0) (ros 'files))
    (leaves? u) (any (f \ >f = 0 && unit <f = u) (ros 'files))
-   ; a borrow or cite while a file is laid: m's unit, when another's, joins the file's unit's needs
+   ; a borrow or cite while a file is laid: m joins the file's unit's uses, and m's unit, when
+   ; another's, its needs
    (used m) (ros 'cur @ c
               (string? c ?
-                 (mods m @ q (unit c @ u
-                    (string? q && unit q != u && !(elem (unit q) (need u)) ? (pin need u (need u + [(unit q)])) 0)))))
+                 (unit c @ u
+                    (: _ (elem m (uses u) || pin uses u (uses u + [m]))
+                       (mods m @ q (string? q && unit q != u && !(elem (unit q) (need u)) ? (pin need u (need u + [(unit q)])) 0))))))
    ; a module, raised with its unit when a left-out file holds it; () when none does
-   (lift m) (lib () m @ M (tablet? M ? M (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m)))))
+   (lift m) (lib () m @ M (tablet? M ? (peep grows m () @ ps (two? ps ? (pin grows m (), each (uniq (map unit ps)) rise, lib () m) M))
+                                 (read-map () ? (lift m) (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m))))))
+   ; a run with no image has no roster: at its first miss, borrow or cite it reads
+   ; src/tools/roster.map, every file left out (make rostermap). 1 when it did
+   (read-map _) (ros 'mapped || two? (ros 'files) && (pin grows 'unread (), 1) || !(cmd? ()) ? 0
+                  (: _ (pin ros 'mapped 1) _ (pin grows 'unread ())
+                     ((cite 'posix 'open) "/love/src/tools/roster.map" "r" @ q
+                        (hot? q ? (reads q, cite 'posix 'close q, 1) 0))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)

@@ -77,6 +77,11 @@ else
   cmp -s "$w/p1" src/tools/hot.prof || fail "src/tools/hot.prof is stale for this tree: make hotprof"
 fi
 
+# ..and the roster an egg lays is this tree's
+"$ho/love" -e '((cite (quote roster) (quote roster-map)) out, flush out, quit 0)' > "$w/map" 2>&1 \
+  || { cat "$w/map"; fail "the roster map failed"; }
+cmp -s "$w/map" src/tools/roster.map || fail "src/tools/roster.map is stale for this tree: make rostermap"
+
 # ..and the heap is the crew's, not the carried source's: prof_raw differs from love.raw only in
 # the profiles it carries, so their images by one profile are one byte string -- the header's
 # fingerprint and carried-C digest included, which a binary's address would break. a table keyed
