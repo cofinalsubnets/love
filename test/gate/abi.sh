@@ -1,7 +1,7 @@
 #!/bin/sh
-# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386 or a64, both ways, by test/cc/abi/gen.l.
+# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64 or rv64, both ways, by test/cc/abi/gen.l.
 # the peers linked by theirs (glibc) and one set by ours (moonlibc); objects call f*, ck and keep only.
-# every binary is linked first and run as one batch: here, or for a64 on an a64 host, else qemu (a64run.sh).
+# every binary is linked first and run as one batch: here, rv64 under qemu, a64 on an a64 host, else qemu (a64run.sh).
 # what mooncc is known to do otherwise is TARGET.expect, held line for line: a new one or a lost one is red.
 # usage: abi.sh OUTDIR LOVE TARGET [N] [SEED]
 . test/gate/skip.sh
@@ -12,12 +12,13 @@ src=test/cc/abi d=$1/abi-$t
 # the judge is clang as llvm.sh abi builds it: a distro's clang moves with its updates
 cv=23.1.6 cl=${ABI_CLANG:-$HOME/.cache/abi/llvm-$cv}/bin/clang
 case $t in
-  x64) name=test_abi gcc=gcc clang=$cl ld="gcc -no-pie" nm=nm tf= ;;
-  i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" ;;
-  a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="$cl --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" ;;
+  x64) name=test_abi gcc=gcc clang=$cl ld="gcc -no-pie" nm=nm tf= run= ;;
+  i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" run= ;;
+  a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="$cl --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" run= ;;
+  rv64) name=test_abi_rv64 gcc=riscv64-linux-gnu-gcc clang="$cl --target=riscv64-linux-gnu --sysroot=/usr/riscv64-linux-gnu" ld="riscv64-linux-gnu-gcc -no-pie" nm=riscv64-linux-gnu-nm tf="-t rv64" run="qemu-riscv64 -L /usr/riscv64-linux-gnu" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac
-for c in ${gcc%% *} $nm; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
+for c in ${gcc%% *} $nm ${run%% *}; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
 [ -x "$cl" ] || { echo "FAIL $name: no clang at $cl -- build it with src/tools/llvm.sh abi"; exit 1; }
 [ "`$cl --version | head -n1`" = "clang version $cv" ] || { echo "FAIL $name: $cl is not clang $cv"; exit 1; }
 [ "`uname -m`" = x86_64 ] || gate_skip "$name: not an x64 box, skipped"
@@ -29,6 +30,8 @@ fi
 rm -rf "$d"; mkdir -p "$d/b" "$d/res"; d=`cd "$d" && pwd`
 echo "ABI $d${a64_via:+ (run by $a64_via)}"
 fl="-w -Wno-psabi -O2 -fno-pie -fno-stack-protector"
+# our link takes no relaxation and no unwind table's add/sub pairs
+[ $t = rv64 ] && fl="$fl -mno-relax -fno-asynchronous-unwind-tables -fno-unwind-tables"
 die() { echo "FAIL $name: $*"; exit 1; }
 # a peer needs its target's libc
 echo 'int main(void) { return 0; }' > $d/probe.c
@@ -50,7 +53,7 @@ runall() {
     a64_run $d/a64 || die "the a64 batch"
     cp $d/a64/res/*.out $d/a64/res/*.rc $d/res/
   else
-    for j in $jobs; do ( cd $d/b && timeout 20 ./$j < /dev/null > $d/res/$j.out 2>&1; echo $? > $d/res/$j.rc ); done
+    for j in $jobs; do ( cd $d/b && timeout 20 $run ./$j < /dev/null > $d/res/$j.out 2>&1; echo $? > $d/res/$j.rc ); done
   fi
 }
 ok() { [ "`cat $d/res/$1.rc 2>/dev/null`" = 0 ]; }

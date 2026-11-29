@@ -178,6 +178,7 @@
    (t2? g) (t2c? g && !(aprofile? (g 'tgt)))   ; armv7e-m itself, past linux's arm and v6-M
    (t2c? g) (t32? (g 'tgt))   ; t32's code, linux's arm with it: the list frame, q4, the literal's respill
    (rv64? g) (elem (g 'tgt) '(rv64 wasm))   ; rv64imfd (LP64): 64-bit, 8 gp args, hard doubles, the lr/fp frame
+   (rvhf? {'tgt 'rv64}) 1          ; riscv's hard-float convention, lp64d, per leaf: wasm keeps the eightbyte classes
    (rv32? {'tgt 'rv32}) 1          ; rv32imac (ILP32, soft-float): riscv's instructions at the 32-bit word
    (rv? g) (rv64? g || rv32? g)      ; the riscv instruction family
    (rvm? g) (elem (g 'tgt) '(rv64 rv32))   ; ..on riscv itself, wasm aside
@@ -5097,6 +5098,7 @@
           'pfes (two? xtra && 11 < #xtra ? (xtra 11) {})   ; fn name -> its own patchable_function_entry (N M)
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
+          'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never

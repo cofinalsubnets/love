@@ -1581,7 +1581,7 @@
                    ; the hidden pointer: SysV's first arg, AAPCS64's x8
                    pl (ms ? [0 0 (map (i \ [('(r1 r2 r7 r8) i) (vreg (vs i))]) ^(min 4 #vs))
                              (map (i \ ['w (vs i) 8]) (filter (i \ 3 < i) ^#vs)) ()]
-                          (ilp32? g || av? g ? (lo32place g (hv + vs) va) (loplace g (a64? g ? vs (hv + vs)))))
+                          (ilp32? g || av? g ? (lo32place g (hv + vs) va) (loplace g (a64? g ? vs (hv + vs)) (va && two? ptys ? (#hv + #ptys) 1000000000))))
                    sh (? ms 32 (mp? g) 16 0)       ; ms_abi's shadow, o32's home words
                    nf (pl 1) rg (pl 2 + (a64? g && sret ? [['r8 (vreg <hv)]])) sk (pl 3) pre (pl 4) rs (map lorgnm rg)
                    d (d128? rt ? (lomkw g) (lomkv g rt))
@@ -1628,9 +1628,9 @@
    ; the args to their registers in order, each file its own count; an aggregate's eightbytes take
    ; registers only all together, else it goes whole to the block -> [nf rg sk pre]: rg [reg vreg]..,
    ; sk ['w v 8] | ['s v bytes].., pre the eightbyte loads
-   (loplace g vs)
-    (foldl (s \ v \ (s @ [gi fi rg sk pre]
-              (: ty (vty v) x (vreg v)
+   (loplace g vs nv)
+    (foldl (s \ i \ (s @ [gi fi rg sk pre]
+              (: v (vs i) ty (vty v) x (vreg v)
                  (? (pair? g ty)
                      (aup gi 2 @ ge
                         (ge + 2 <= ngp g ? [(ge + 2) fi (rg + [[(argr g ge) <x] [(argr g (ge + 1)) <>x]]) sk pre]
@@ -1649,7 +1649,7 @@
                                 (: cp (loesc g 'r4, locopya g x 'r4 off (tsz g ty) (tal g (vty v)) + [['lea p 'r4 off]])
                                    (gi < ngp g ? [(gi + 1) fi (rg + [[(argr g gi) p]]) sk (pre + cp)]
                                       [gi fi rg (sk + [['w ['long p ()] 8]]) (pre + cp)]))))
-                        pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
+                        p0 (rvfit g ty p0 gi fi (nv <= i) @ pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
                                (? (two? pcs && gi + ng <= ngp g && fi + nx <= 8)
                                   (foldl (t \ p \ (t @ [gi fi rg sk pre]
                                             (p @ [c o n] (loeba g c x o n (tal g (vty v)) @ [w fs]
@@ -1662,11 +1662,15 @@
                                       (loeb g 'int x 8 ((pcs 1) 2) @ [w1 f1]
                                          [(ngp g) fi (rg + [[(argr g gi) w0]]) (sk + [['w ['long w1 ()] 8]]) (pre + f0 + f1)]))
                                   ; whole to the block; AAPCS64 then closes the file it wanted
-                                  [(a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) rg (sk + [['s v (8 * aslots g ty)]]) pre])))
-                    (lofr? x) (fi < 8 ? [gi (fi + 1) (rg + [[(xmmreg fi) x]]) sk pre] [gi fi rg (sk + [['w v 8]]) pre])
+                                  [(a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) rg (sk + [['s v (8 * aslots g ty)]]) pre]))))
+                    ; ..riscv's float past fa7 takes the next a register, its bits
+                    (lofr? x) (? (fi < 8) [gi (fi + 1) (rg + [[(xmmreg fi) x]]) sk pre]
+                                 (rvhf? g && gi < ngp g)
+                                  (lomk g @ t [(gi + 1) fi (rg + [[(argr g gi) t]]) sk (pre + [[(ty = 'float ? 'movdrx 'movqrx) t x]])])
+                                 [gi fi rg (sk + [['w v 8]]) pre])
                     (gi < ngp g) [(gi + 1) fi (rg + [[(argr g gi) x]]) sk pre]
                     [gi fi rg (sk + [['w v (wsize g)]]) pre]))))
-           [0 0 () () ()] vs)
+           [0 0 () () ()] ^#vs)
    ; -- AAPCS32's places: a float its lowest free s slot, a double the lowest free d, an HFA its run,
    ; and past a miss the float file is full; a word the next register, a pair or 8-aligned composite an
    ; even one, closing the file behind what goes to the stack, a composite split at r3 while the stack
@@ -1855,7 +1859,29 @@
           (mp? g) 'ref                                     ; o32: every aggregate answers in memory
           (w32s? g) (? (8 < sz) 'ref (sz <= 4) [['int 0 sz]] [['int 0 4] ['int 4 (sz - 4)]])
           (rv64? g && 16 < sz) 'ref
+          (rvhf? g) (rvfl g ty @ () (rvint g ty) p p)
           (aclass g ty @ () () cls (map (i \ [(cls i) (8 * i) (min 8 (sz - 8 * i))]) ^#cls))))
+   ; riscv's integer rule: every eightbyte a gp register
+   (rvint g ty) (: sz (tsz g ty) (map (k \ ['int (8 * k) (min 8 (sz - 8 * k))]) ^(aslots g ty)))
+   ; riscv's float leaves -> pieces, when they ride the float file: one float, two, or a float and an
+   ; integer (a bitfield one of its type), none past eight bytes, in member order; a union never, else ()
+   (rvfl g ty)
+    (: (walk o mty acc)
+        (? (acc = 'no) 'no
+           (two? mty && <mty = 'bitfield) (['int o (tsz g (mty 1))] . acc)
+           (arr? mty) (: esz (tsz g <>mty) (foldl (a \ i \ walk (o + i * esz) <>mty a) acc ^(<>>mty)))
+           (stru? mty) (? ((g 'utag) <>mty) 'no
+                          (peep (g 'stag) <>mty 0 @ e2 (!(two? e2) ? 'no (fields o <e2 acc))))
+           (8 < tsz g mty) 'no
+           ([(flo? mty ? 'sse 'int) o (tsz g mty)] . acc))
+       (fields o fs acc) (!(two? fs) ? acc (<fs @ f (fields o >fs (walk (o + <>f) <>>f acc))))
+       (walk 0 ty () @ 'no ()
+          l (0 < #(filter (p \ <p = 'sse) l) && #l <= 2 ? (rev l) ())))
+   ; ..and the integer rule for pieces past the registers left, or an unnamed argument's
+   (rvfit g ty pcs gi fi un)
+    (!(rvhf? g) || !(any (p \ <p = 'sse) pcs) ? pcs
+       (: ng #(filter (p \ <p = 'int) pcs)
+          (un || ngp g < gi + ng || 8 < fi + #pcs - ng ? (rvint g ty) pcs)))
    ; a return in memory: SysV's memory class, AAPCS64's by-reference size
    (losr? g ty) (stru? ty && (lopcs g ty @ 'ref 1 () 1 _ ()))
    ; the return registers of pieces pcs: ints rax then rdx (x0 then x1 on a64, a0 a1 on riscv), floats from f0
@@ -1866,10 +1892,11 @@
      (foldl (s \ p \ (s @ [gs xs acc] (<p = 'sse ? [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
            [(a8? g || w32s? g ? '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs))
    ; a piece stored from register r at b+off, as wide as its class reads
-   (lopst p b off r) (p @ [c o n] [(c = 'sse ? (n = 4 ? 'stss 'stsd) 'st) b (off + o) r])
+   ; ..riscv's integer leaf as wide as itself, so a float beside it stands
+   (lopst g p b off r) (p @ [c o n] [(? (c = 'sse) (n = 4 ? 'stss 'stsd) (rvhf? g && elem n [1 2 4]) (n @ 1 'st1 2 'st2 'st4) 'st) b (off + o) r])
    ; ..the return registers stored whole into the 8-aligned temp at b+off
    (loebst g pcs b off)
-    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) r [(lopst (pcs i) b off r)])) ^#pcs))
+    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) r [(lopst g (pcs i) b off r)])) ^#pcs))
 
    ; AAPCS64's va_list {__stack, __gr_top, __vr_top, __gr_offs, __vr_offs}: a scalar from its file's
    ; saves while the offs is negative, else from __stack
@@ -1898,7 +1925,7 @@
    ; whole slots, its value their address
    (lovaargrv g p fs ty)
     (: (at n8) (loren2 g [['r0 p]] 'r2 (wty g) ['(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3)] @ [_ a f2] [a (fs + f2)])
-       (? (stru? ty && asalign g ty <= 8 && (aone g ty = 'int || ipair? g ty)) (at (8 * aslots g ty) @ [a f2] [ty a f2])
+       (? (stru? ty && asalign g ty <= 8 && (rvhf? g && tsz g ty <= 16 || aone g ty = 'int || ipair? g ty)) (at (8 * aslots g ty) @ [a f2] [ty a f2])
           (ty = 'float || !(losv? ty)) (lono g ['vaarg ty])
           (at 8 @ [a f2] (lomkt g ty @ d [ty d (f2 + [(lofl? ty ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 
@@ -2344,12 +2371,12 @@
                         'ref (gi < ngp g ?
                                 (nslot g 8 @ po (go u (gi + 1) fi ov ([nm 'p po ty] . env) (acc + [['st 'r4 po (argr g gi)]]) post))
                                 (go u gi fi (ov + 1) ([nm 'p (ovo + 8 * ov) ty] . env) acc post))
-                        pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
+                        p0 (rvfit g ty p0 gi fi () @ pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
                                (two? pcs && gi + ng <= ngp g && fi + nx <= 8 ?
                                   (ntmp g ty @ off
                                      (foldl (t \ p \ (t @ [gi fi fs]
-                                               (<p = 'sse ? [gi (fi + 1) (fs + [(lopst p 'r4 off (xmmreg fi))])]
-                                                  [(gi + 1) fi (fs + [(lopst p 'r4 off (argr g gi))])])))
+                                               (<p = 'sse ? [gi (fi + 1) (fs + [(lopst g p 'r4 off (xmmreg fi))])]
+                                                  [(gi + 1) fi (fs + [(lopst g p 'r4 off (argr g gi))])])))
                                             [gi fi ()] pcs @
                                       [g2 f2 fs] (go u g2 f2 ov ([nm 'm off ty] . env) (acc + fs) post)))
                                   (? (rv64? g && nx = 0 && ng = 2 && gi + 1 = ngp g)
@@ -2358,7 +2385,13 @@
                                          (go u (ngp g) fi (ov + 1) ([nm 'm off ty] . env)
                                              (acc + [['st 'r4 off (argr g gi)] ['ld t 'r4 (ovo + 8 * ov)] ['st 'r4 (off + 8) t]]) post)))
                                      (go u (a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) (ov + aslots g ty)
-                                         ((nm . ovm ty ov) . env) acc post)))))
+                                         ((nm . ovm ty ov) . env) acc post))))))
+                    ; ..riscv's float past fa7 rides the next a register, its bits
+                    (rvhf? g && lofl? ty && 8 <= fi && gi < ngp g)
+                     (: A (argr g gi)
+                        (lotk? g nm ?
+                           (ntmp g ty @ off (go u (gi + 1) fi ov ([nm 'm off ty] . env) (acc + [[(ty = 'float ? 'st4 'st) 'r4 off A]]) post))
+                           (lomkt g ty @ r (go u (gi + 1) fi ov ([nm 'v r ty] . env) (acc + [[(ty = 'float ? 'movdxr 'movqxr) r A]]) post))))
                     (lofl? ty ? (8 <= fi) (ngp g <= gi)) (go u gi fi (ov + 1) ((nm . ovm ty ov) . env) acc post)
                     (: fl (lofl? ty) A (fl ? (xmmreg fi) (argr g gi)) g2 (fl ? gi (gi + 1)) f2 (fl ? (fi + 1) fi)
                        (lotk? g nm ?
