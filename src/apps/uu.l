@@ -593,7 +593,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} ELM {} ELH {} el-count {}
+(: ELT {} ELM {} ELH {} ELP {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vof [['f f] ['a a]] '(f a))
@@ -659,6 +659,10 @@
    (v @ ['nv j] (charm? j && d0 <= j && j < d)
         ('clo . f . _) (el-esc d0 d (e + 1) (f ['nv e]))
         (two? v && (el-esc d0 d e <v || el-esc d0 d e >v)))
+   ; a head's pattern is built once, its metavariables cleared for each match
+   (el-patc t f T)
+   (: c (peep ELP t ())
+    (two? c ? (each (c 1) (m \ pin ELM (m 1) 0), c) (el-pat f T @ r (pin ELP t r, r))))
    (el-pat f T)
    (: (go f T i ms)
       (T @ ['pi _ q] (: m ['nv (intern ("er" + show i))]
@@ -675,7 +679,7 @@
    (: (go cs)
       (cs @ ([t f T tag _] . u)
        (? (two? v && <v == tag)
-          (el-pat f T @ [p ms]
+          (el-patc t f T @ [p ms]
            (? (el-m en d d p v && !(two? (filter (m \ el-meta? (el-res m)) ms)) && !(el-hides s d v ms))
               [(ms @ () t (el-cat (two? t ? t [t]) (map R (map el-res ms))))]
               (go u)))
@@ -712,6 +716,7 @@
                      'tt 'unit
                      ('true || 'false) 'bool
                      (assq t cx @ (_ A) A (GLOB t @ (g . _) g (scare 'uu-unbound t))))
+       (atom? t) (scare 'uu-unbound t)
        (t @
         ['pr1 w] (T w @ ['sig A _] A (scare 'el-pr1 t))
         ['pr2 w] (T w @ ['sig _ q] (capp q (V ['pr1 w])) (scare 'el-pr2 t))
@@ -923,7 +928,8 @@
    (g @ [cx en d G]
     (: e2 (el-inf cx en d e) R (el-rb en 0 d)
      (el-ty cx en d e2 @ ['paths A x y]
-      (: M (el-motive en d G x) Mv (el-vof en M)
+      (: _ (el-has d x G ? 1 (tfail 'tac-rewrite-nothing e g))
+         M (el-motive en d G x) Mv (el-vof en M)
          _ (M @ ['lam z b] (reads? z b ? 1 (tfail 'tac-rewrite-nothing e g)) 0)
        (tone [cx en d (el-app Mv y)] (h \ ['transportf (R A) M (R y) (R x) ['pathsinv0 (R A) (R x) (R y) e2] h])))
       (tfail 'tac-rewrite-needs-paths e g))))
@@ -1033,7 +1039,10 @@
            ['orelse a b] (trap (_ \ tstep a g) 0 (_ \ _ \ tstep b g))
            ['try a] (trap (_ \ tstep a g) 0 (_ \ _ \ tid g))
            ['repeat a] (trepeat a 0 g)
+           ('simp . es) (es == () ? (tid g) (trepeat (tsimpf es) 0 g))
            (tfail 'tac-unknown t g)))
+   ; simp: rewrite by any of es while one applies
+   (tsimpf es) (#es < 2 ? ['rewrite <es] ['orelse ['rewrite <es] (tsimpf >es)])
    (tzip bs gs) (gs @ (h . w) (: r (tseq <bs h) (r . tzip >bs w)) ())   ; each branch a run
    (trepeat a n g)
    (n > 999 ? (tfail 'tac-repeat-bound a g)

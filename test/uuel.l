@@ -64,7 +64,13 @@
  ('tac-induction-indexed = tl-why (_ \ elq 'tl-no11 '(pi e (tl-ev 2) unit) '(by (intro e) (induction e))))
  ('tac-induction-type = tl-why (_ \ elq 'tl-no12 '(pi A UU x A A) '(by (intro A x) (induction x))))
  ('tac-rewrite-nothing = tl-why (_ \ elq 'tl-no13 '(pi e (paths nat 1 2) (paths nat 3 3)) '(by (intro e) (rewrite e) reflexivity)))
- ('tac-rewrite-needs-paths = tl-why (_ \ elq 'tl-no14 '(pi n nat (paths nat n n)) '(by (intro n) (rewrite n) reflexivity))))
+ ('tac-rewrite-needs-paths = tl-why (_ \ elq 'tl-no14 '(pi n nat (paths nat n n)) '(by (intro n) (rewrite n) reflexivity)))
+ ; simp rewrites by any of its paths while one applies, and none is no step
+ (elq 'tl-simp '(pi a nat b nat e1 (paths nat b 3) e2 (paths nat a b) (paths nat (add a 1) 4))
+   '(by (intro a b e1 e2) (simp e1 e2) reflexivity))
+ (elq 'tl-simp0 '(paths nat 2 2) '(by (simp) reflexivity))
+ ('uu-unbound = tl-why (_ \ elq 'tl-no23 '(paths nat 2 2) '(by (rewrite ()) reflexivity)))
+ ('tac-refl-differs = tl-why (_ \ elq 'tl-no22 '(pi a nat e (paths nat a 1) (paths nat a 2)) '(by (intro a e) (simp e) reflexivity))))
 
 ; a recursor with a script in a method checks it by the motive; one without passes as laid
 (test
@@ -93,4 +99,4 @@
 (test
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
- (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21)))
+ (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23)))
