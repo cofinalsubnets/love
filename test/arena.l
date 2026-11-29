@@ -5,8 +5,9 @@
 ; -- each span handed back whole, merged with its neighbours, the bump retracted. a churn that
 ; outruns the bump chunk maps another, and the old one's tail joins the free list: the live bytes
 ; are where they began, with one span more. which churn outruns it rides on where mmap lays the
-; chunks, so the law runs again with the chunk left less room than its peak. where a lambda does
-; not compile when made (love0, LOVE_NO_GLAZE, a hot-calls count) this stands down.
+; chunks, so the law runs again with the chunk left less room than its peak: a peak the free list
+; held, or a fill that maps a chunk, leaves no such room, and the second run stands down. where a
+; lambda does not compile when made (love0, LOVE_NO_GLAZE, a hot-calls count) this stands down.
 (: (arz-src k i) (: (go j b) (j = 0 ? b (go (j - 1) ['+ b ['* 'x (i + j)]])) ['\ 'x (go k 'x)])
    (arz-mk i) (ev (arz-src (1 + (i * 7) % 13) i))
    (arz-round r live) (: (go i l) (i = 120 ? l (: f (arz-mk (r * 1000 + i)) (go (i + 1) (f 1, take 40 (f . l))))) (go 0 live))
@@ -23,10 +24,12 @@
                    (k = 0 ? (a0 = e) (k = 1 && arz-live a0 = arz-live e && e 3 <= a0 3 + 1))
                    (most 1) k])
    (arz-now? _) (: b (arz-live (arena 0)) f (arz-mk 1) (nat? f && b < arz-live (arena 0)))
-   ; live fillers to just under g of room: big ones to near the mark, then small ones
+   ; live fillers to just under g of room: big ones to near the mark, then small ones; 'miss
+   ; when one maps a chunk
    (arz-gap _) (arena 0 0 - arena 0 1)
-   (arz-fill g keep) (: d (arz-gap 0 - g) (d <= 0 ? keep (arz-fill g (ev (arz-src (d > 4096 ? 60 1) #keep) . keep))))
+   (arz-fill g m keep) (: d (arz-gap 0 - g)
+                          (arena 0 0 > m ? 'miss (d <= 0 ? keep (arz-fill g m (ev (arz-src (d > 4096 ? 60 1) #keep) . keep)))))
    (test (4 = tally (arena 0))
-         (arz-now? 0 ? (: r (arz-law 0) keep (arz-fill (r 2 - 64) ()) t (arz-law 0)
-                          (r 0 && r 1 && t 0 && t 1))
+         (arz-now? 0 ? (: r (arz-law 0) keep (r 2 > 1024 ? (arz-fill (r 2 - 64) (arena 0 0) ()) 'miss)
+                          (r 0 && r 1 && (keep = 'miss || (arz-law 0 @ t (t 0 && t 1 && keep != 'miss)))))
             1)))
