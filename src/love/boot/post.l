@@ -1552,10 +1552,11 @@
 
 ) ; module grid
 
-; the reader's words, beside show: a string's first form, a port's forms run, and its forms read
-(: (read s) (sound (hot? s ? (flow s) s) @ (x . _) (ev 'ev x)))
+; the reader's words, beside show, each over a text or a port: its first form, parsed and
+; never run (read); its forms run, each as it is parsed (load); its forms parsed (reads)
+(: (read s) (sound (hot? s ? (flow s) s) @ (x . _) x))
 ; (ev 'ev a) late-binds: post is evaluated before the glaze rebinds ev (and LOVE_NO_GLAZE re-pins it)
-(: (reads p)
+(: (load p)
    (: (walk cl z) (sound cl @ 'torn (scare 'unfinished-form p)
                               (a . b) (walk b (ev 'ev a))
                               z)
@@ -1599,12 +1600,12 @@
            inhand p ? (pin box 0 #pre, step (cat pre (feed ())) 0 z)
                       (walk (cat pre (trickle p)) z)))
       ; `in` folded at compile: a rebound `in` fails this in silence
-      (p = in ? (start () 0) (walk (flow p) 0))))
-(: (forms p)
+      (p = in ? (start () 0) (walk (hot? p ? (flow p) p) 0))))
+(: (reads p)
    ((: (g cl acc) (sound cl @ 'torn (scare 'unfinished-form p)
                               (a . b) (g b (a . acc))
                               (rev acc)))
-    (flow p) ()))
+    (hot? p ? (flow p) p) ()))
 
 ; verbs -- the registry behind `love mooncc ..` and a `sed` symlink onto the artifact: one
 ; name-keyed tablet, (cite 'verbs 'tab) the real one, mutated by `pin`. never spliced, or
@@ -1757,7 +1758,7 @@
    (read-map _) (ros 'mapped || two? (ros 'files) && (pin grows 'unread (), 1) || !(cmd? ()) ? 0
                   (: _ (pin ros 'mapped 1) _ (pin grows 'unread ())
                      ((cite 'posix 'open) "/love/src/tools/roster.map" "r" @ q
-                        (hot? q ? (reads q, cite 'posix 'close q, 1) 0))))
+                        (hot? q ? (load q, cite 'posix 'close q, 1) 0))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)
@@ -1775,7 +1776,7 @@
                    pin ros 'rising ())))
    (rise1 p) (load1 ("/love/" + p))
    (load1 p) ((cite 'posix 'open) p "r" @ q
-               (hot? q ? (reads q, cite 'posix 'close q) (scare 'no-source p)))
+               (hot? q ? (load q, cite 'posix 'close q) (scare 'no-source p)))
 
    ; --- packs: apps and libraries outside the tree, a folder each under the nest's pack/. the
    ; folder's name is the key: a miss on verb or module NAME reads pack NAME, its .l files in
@@ -2478,7 +2479,7 @@
             (: (cli-leave c) (scare 'cli-leave c)
                ; hot?, not truth: a refused open answers a nom, which is truthy
                (load1 p) (cite 'posix 'open p "r" @ q
-                            (hot? q ? (reads q) (say err "love: cannot open \(p)\n", cli-leave 1)))
+                            (hot? q ? (load q) (say err "love: cannot open \(p)\n", cli-leave 1)))
                (eval1 s) (sounds s @ 'torn (say err "love: -e: unfinished form\n", cli-leave 2)
                                     (d @ (a . u)) (ev 'ev (atom? u ? a d)))   ; many datums fold to one application
                v-msg "\(love-build 0)\n"
@@ -2538,7 +2539,7 @@
                                        (cli-leave $ charm0 r))
                              'file  (load1 <>p, 0)
                              'none  0
-                             (reads in, 0)))
+                             (load in, 0)))
                [av run]))
        () door)
  (charm? cli2 ? cli2                  ; a leave in pre: the status is the answer
@@ -2555,7 +2556,7 @@
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
                  (two? >ln) (cli-rail ln)
                  tty        (shell 0)
-                 (reads in, 0))))         ; non-tty stdin: the stream face drinks the in port
+                 (load in, 0))))         ; non-tty stdin: the stream face drinks the in port
 
  ; `love` is a verb too, so a shell with nothing to exec reaches the repl by name
  _ (cite 'verbs 'enlist 'love

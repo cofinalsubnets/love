@@ -1,7 +1,7 @@
 ; lush: its pure parts, the job-control nifs, and the built shell driven end to end
 ; through out/love (never PATH's love); the interactive loop on a pty
 ; run: cat test/00-init.l test/host/sh.l | out/love
-(reads (open "src/apps/lush.l" "r"))
+(load (open "src/apps/lush.l" "r"))
 (borrow 'lush)
 ; a scratch nest for the whole file: no shell here reads or writes the user's rc or history
 (: sh-nest (cwd 0 + "/out/.lush-nest-" + show (getpid 0)))

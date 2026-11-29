@@ -11,7 +11,7 @@
                     'defind ((K 'defind) (e 1) (e 2) (e 3) (drop 4 e))
                     ((K <e) (e 1) (e 2) (e 3))))
 ; run checks and quits before the dump's code is read: that code live in the heap doubled a run
-(argv 1 = "run" ? (: es (forms (open (argv 2) "r")) _ (each es kcall) (puts (show #es), putc 10, quit 0)) 0)
+(argv 1 = "run" ? (: es (reads (open (argv 2) "r")) _ (each es kcall) (puts (show #es), putc 10, quit 0)) 0)
 
 (:: 'test (l \ (. 'assert l)))
 (: (pb-die s) (puts "proofbench: \(s)\n", quit 1)
@@ -33,7 +33,7 @@
 
    ; an entry is the kernel call that certified it: [kind nm T t], [axm nm T], or the defind form
    (pb-dump dir)
-    (: _ (each loads (f \ reads (open f "r")))
+    (: _ (each loads (f \ load (open f "r")))
        bs (intern "\\") sugar (cite 'uu 'sugar) vcs-of (cite 'uu 'vcs-of) ELT (ev 'ELT)
        (unq x) (two? x && <x = bs ? (x 1) x)
        (ent c) (<c @ 'defn ['defn (unq (c 1)) (sugar (unq (c 2))) (sugar (unq (c 3)))]
@@ -47,7 +47,7 @@
                       (two? c) (ent c @ e (two? e ? (e . acc) acc))
                       acc)
        (top F acc) (two? F && <F = 'test ? (foldl (flip one) acc >F) (one F acc))
-       fe (map (f \ [f (rev (foldl (flip top) () (forms (open f "r"))))]) gathers)
+       fe (map (f \ [f (rev (foldl (flip top) () (reads (open f "r"))))]) gathers)
        ents (catmap (x \ x 1) fe)
        src (foldl (t \ x \ (each (x 1) (e \ pin t (e 1) <x), t)) {} fe)
 

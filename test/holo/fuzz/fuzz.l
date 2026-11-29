@@ -4,10 +4,10 @@
 ; knobs: FUZZ_N (per class, 8), FUZZ_SEED, FUZZ_ARCH (x64|a64|rv64|rv32). out/love test/holo/fuzz/fuzz.l
 
 (borrow 'posix)
-(reads (open "src/love/holo/holo.l" "r"))
-(reads (open "src/love/holo/x64.l" "r"))
-(reads (open "src/love/holo/a64.l" "r"))
-(reads (open "src/love/holo/rv64.l" "r"))
+(load (open "src/love/holo/holo.l" "r"))
+(load (open "src/love/holo/x64.l" "r"))
+(load (open "src/love/holo/a64.l" "r"))
+(load (open "src/love/holo/rv64.l" "r"))
 ; reading the source registers module 'holo
 (borrow 'holo)
 

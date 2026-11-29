@@ -3,10 +3,10 @@
 ; SYSDIFF_ARCH=x64|a64|rv64 narrows, default all three; exit 1 on any disagreement
 
 (borrow 'posix)
-(reads (open "src/love/holo/holo.l" "r"))
-(reads (open "src/love/holo/x64.l" "r"))
-(reads (open "src/love/holo/a64.l" "r"))
-(reads (open "src/love/holo/rv64.l" "r"))
+(load (open "src/love/holo/holo.l" "r"))
+(load (open "src/love/holo/x64.l" "r"))
+(load (open "src/love/holo/a64.l" "r"))
+(load (open "src/love/holo/rv64.l" "r"))
 ; reading the source registers module 'holo; the names come through the door
 (borrow 'holo)
 
