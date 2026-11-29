@@ -118,6 +118,9 @@
           'mips                        '("__mips__" "__mips" "mips" "__mips=32" "__mips_isa_rev=2" "__MIPSEB__" "__MIPSEB" "_MIPSEB"
                                          "_MIPS_ISA=_MIPS_ISA_MIPS32" "_MIPS_ISA_MIPS32=32" "_ABIO32=1" "_MIPS_SIM=_ABIO32" "__mips_o32"
                                          "_MIPS_SZINT=32" "_MIPS_SZLONG=32" "_MIPS_SZPTR=32" "__mips_soft_float" "__ILP32__")
+          ; avr5, as clang lays it for -mmcu=atmega32u4 bar the device's own name: plain char signed
+          'avr                         '("__AVR" "__AVR__" "AVR" "__AVR_ARCH__=5" "__AVR_2_BYTE_PC__" "__AVR_HAVE_JMP_CALL__"
+                                         "__AVR_HAVE_LPMX__" "__AVR_HAVE_MOVW__" "__AVR_HAVE_MUL__")
           'wasm                        '("__wasm__" "__wasm64__")   ; plain char signed, as wasm's C conventions (emcc)
           't32                         '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=14")   ; gcc's fpu bits: half, single, double
           't32sp                       '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ILP32__" "__ARM_FP=6")    ; no double: it is soft
@@ -125,6 +128,11 @@
           't16                         '("__arm__" "__arm" "__CHAR_UNSIGNED__" "__ARM_ARCH_6M__" "__ILP32__")   ; gcc's for -mcpu=cortex-m0
           ('i386 || 'i386m16)          '("__i386__" "__i386" "__ILP32__")
                                           '("__x86_64__" "__x86_64" "__amd64__" "__amd64"))
+   ; an avr chip's own name as clang spells it: AT, then a letter past a digit upper case
+   (avrdevdefs mc)
+    (: d (string (mc || 'atmega32u4))
+       (up i) (: c (d i) (0 < i && 48 <= d (i - 1) <= 57 && 97 <= c <= 122 ? (c - 32) c))
+       [("__AVR_AT" + (string (map up (drop 2 ^#d))) + "__")])
    ; __CHAR_UNSIGNED__ follows the target and -f[un]signed-char
    (uchar? tgt uc) (uc @ 'u 1 's 0 (elem "__CHAR_UNSIGNED__" (archdefs tgt) ? 1 0))
    ; gcc's spelling of the -fstack-protector level
@@ -158,7 +166,7 @@
    ; gcc's atomic predefines: a width's lock-free answer as gen lays it, 2 or 0 (rv64 has no
    ; sub-word rmw, t32 no doubleword, t16 no exclusives)
    (atomdefs tgt sw)
-    (: ws (tgt @ ('t16 || 'xtensa || 'mips) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
+    (: ws (tgt @ ('t16 || 'xtensa || 'mips || 'avr) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
        tm (tmof tgt)
        (lf n) (elem n ws ? "2" "0")
        ('("__ATOMIC_RELAXED=0" "__ATOMIC_CONSUME=1" "__ATOMIC_ACQUIRE=2" "__ATOMIC_RELEASE=3"
@@ -305,7 +313,44 @@
              "__UINT_FAST8_TYPE__=unsigned char" "__UINT_FAST8_MAX__=0xff" "__BIGGEST_ALIGNMENT__=16")
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) stdt32 + own))
+   ; avr as clang lays it: int and pointer 16 bits, long 32, double and long double a float's,
+   ; every alignment a byte
+   ; avr as clang lays it: int and pointer 16 bits, long 32, double and long double a float's,
+   ; every alignment a byte
+   stdavr
+    (: own '("__INT16_TYPE__=int" "__UINT16_TYPE__=unsigned int" "__INT16_MAX__=0x7fff" "__UINT16_MAX__=0xffffU"
+             "__INT16_C(c)=c" "__UINT16_C(c)=c ## U"
+             "__INT32_TYPE__=long int" "__UINT32_TYPE__=long unsigned int" "__INT32_MAX__=0x7fffffffL" "__UINT32_MAX__=0xffffffffUL"
+             "__INT32_C(c)=c ## L" "__UINT32_C(c)=c ## UL"
+             "__INT_LEAST16_TYPE__=int" "__UINT_LEAST16_TYPE__=unsigned int" "__INT_LEAST16_MAX__=0x7fff" "__UINT_LEAST16_MAX__=0xffffU"
+             "__INT_LEAST32_TYPE__=long int" "__UINT_LEAST32_TYPE__=long unsigned int"
+             "__INT_LEAST32_MAX__=0x7fffffffL" "__UINT_LEAST32_MAX__=0xffffffffUL"
+             "__INT_FAST8_TYPE__=signed char" "__UINT_FAST8_TYPE__=unsigned char" "__INT_FAST8_MAX__=0x7f" "__UINT_FAST8_MAX__=0xff" "__INT_FAST8_WIDTH__=8"
+             "__INT_FAST16_TYPE__=int" "__UINT_FAST16_TYPE__=unsigned int" "__INT_FAST16_MAX__=0x7fff" "__UINT_FAST16_MAX__=0xffffU" "__INT_FAST16_WIDTH__=16"
+             "__INT_FAST32_TYPE__=long int" "__UINT_FAST32_TYPE__=long unsigned int"
+             "__INT_FAST32_MAX__=0x7fffffffL" "__UINT_FAST32_MAX__=0xffffffffUL" "__INT_FAST32_WIDTH__=32"
+             "__WINT_TYPE__=int" "__WINT_MAX__=0x7fff" "__WINT_MIN__=(-__WINT_MAX__ - 1)" "__WINT_WIDTH__=16" "__SIZEOF_WINT_T__=2"
+             "__WCHAR_TYPE__=int" "__WCHAR_MAX__=0x7fff" "__WCHAR_MIN__=(-__WCHAR_MAX__ - 1)" "__WCHAR_WIDTH__=16" "__SIZEOF_WCHAR_T__=2"
+             "__SIZEOF_LONG_DOUBLE__=4" "__DECIMAL_DIG__=9" "__BIGGEST_ALIGNMENT__=1"
+             "__DBL_MANT_DIG__=24" "__DBL_DIG__=6" "__DBL_DECIMAL_DIG__=9" "__DBL_MIN_EXP__=(-125)"
+             "__DBL_MIN_10_EXP__=(-37)" "__DBL_MAX_EXP__=128" "__DBL_MAX_10_EXP__=38"
+             "__DBL_MIN__=1.17549435082228750796873653722224568e-38"
+             "__DBL_EPSILON__=1.19209289550781250000000000000000000e-7"
+             "__DBL_DENORM_MIN__=1.40129846432481707092372958328991613e-45"
+             "__DBL_NORM_MAX__=3.40282346638528859811704183484516925e+38" "__DBL_HAS_DENORM__=1"
+             "__DBL_HAS_INFINITY__=1" "__DBL_HAS_QUIET_NAN__=1"
+             "__LDBL_MANT_DIG__=24" "__LDBL_DIG__=6" "__LDBL_DECIMAL_DIG__=9" "__LDBL_MIN_EXP__=(-125)"
+             "__LDBL_MIN_10_EXP__=(-37)" "__LDBL_MAX_EXP__=128" "__LDBL_MAX_10_EXP__=38"
+             "__LDBL_MIN__=1.17549435082228750796873653722224568e-38L"
+             "__LDBL_EPSILON__=1.19209289550781250000000000000000000e-7L"
+             "__LDBL_DENORM_MIN__=1.40129846432481707092372958328991613e-45L"
+             "__LDBL_NORM_MAX__=3.40282346638528859811704183484516925e+38L" "__LDBL_HAS_DENORM__=1"
+             "__LDBL_HAS_INFINITY__=1" "__LDBL_HAS_QUIET_NAN__=1"
+             "__LDBL_MAX__=3.40282346638528859811704183484516925e+38L")
+       (key d) <(usplit 61 d)
+       (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
    (stddefs tgt sw)
+    (tgt = 'avr ? (modeldefs (tmof tgt) + stdavr + (sw ? (wchdefs tgt sw)))
     (modeldefs (tmof tgt) +
      (? (i386? tgt)
        (stdi386 + (sw ? (wchdefs tgt sw)
@@ -313,7 +358,7 @@
                         "__WCHAR_WIDTH__=32" "__SIZEOF_WCHAR_T__=4"))
         + stdcommon)
        (tgt = 'mips) (stdmips + wchdefs tgt sw + map (d \ peep stdbe d d) stdcommon)
-       ((thumb? tgt || elem tgt '(rv32 xtensa) ? stdt32 stdlp64) + wchdefs tgt sw + stdcommon)))
+       ((thumb? tgt || elem tgt '(rv32 xtensa) ? stdt32 stdlp64) + wchdefs tgt sw + stdcommon))))
    ; a gripe prints "cc: <file>:<line>:<col>: msg" (no file: the source; no line/col: elided);
    ; anything else prints plain. both exit 1
    (ccdie val src plain)
@@ -386,8 +431,8 @@
    gnudefs '("__GNUC__=8" "__GNUC_MINOR__=1" "__GNUC_PATCHLEVEL__=0" "__GNUC_STDC_INLINE__=1")
    ; bool/true/false bare, as C23; an iso -std keeps them plain names
    (booldefs dia) (dia != 'c && '("bool=_Bool" "true=1" "false=0"))
-   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp})
-    (un ? (stddefs tgt sw + booldefs dia) (chdefs tgt uc + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + stddefs tgt sw
+   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc})
+    (un ? (stddefs tgt sw + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + stddefs tgt sw
                  ; our libc carries its whole surface on every kernel: a source asks it, not the kernel
                  + '("LvMoonlibc=1")
                  + (dia = 'moon && '("__moon__=1"))       ; the dialect's own macro: extensions on
@@ -1414,7 +1459,7 @@
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32] [-os linux|none|freebsd|netbsd|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|none|freebsd|netbsd|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s
@@ -1508,7 +1553,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu ()}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1679,6 +1724,10 @@
           ; -undef: none of the system's or the compiler's predefines, only the standard's
           ("-undef" . r) (flags r (pin t 'undef 1))
           ; a64 and riscv: no access its alignment cannot carry (gen.l)
+          ; -mmcu: an avr5 chip holo knows, its predefine its own
+          (("-mmcu=" + w) . r) (: n (name w) (cite 'holo 'avr-devs n @ ('avr5 . _) (flags r (pin t 'mmcu n))
+                                                                    () (udie 2 "cc: unknown avr chip \(w)")
+                                                                    _ (udie 2 "cc: -mmcu=\(w) -- only avr5's chips yet")))
           ("-mstrict-align" . r) (flags r (pin t 'sal 1))
           ("-mno-strict-align" . r) (flags r (pin t 'sal -1))
           ; gcc's x86 widths: -m32 the i386 ABI, -m16 its 16-bit face, -m64 x86-64
