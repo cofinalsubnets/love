@@ -650,8 +650,9 @@
    ; ?f a: ?f is y with a abstracted, as a motive is
    (el-mho en d0 d g a y)
    (: z (el-fresh d)
+      was (peep ELH 2 0)
       t (pin ELH 2 1, el-rb en [a z] (d + 1) y)
-      v (pin ELH 2 0, el-vof (el-env en d) ['lam z t])
+      v (pin ELH 2 was, el-vof (el-env en d) ['lam z t])
     (el-esc d0 d d v ? 0 (el-solve g v)))
    (el-env en d) (: (go j) (j < d ? ([(el-fresh j) ['nv j]] . go (j + 1)) en) (go 0))
    ; a level the match went under may not leave it
@@ -923,32 +924,42 @@
    (g @ [cx en d G]
     (: _ (tfresh x g) Tv (el-vof en T) fr ['nv d]
      [[[cx en d Tv] [([x Tv] . cx) ([x fr] . en) (d + 1) G]] (ps \ ['let x ['the T <ps] (ps 1)])]))
+   ; a motive abstracting a term some type reads is ill typed: the kernel says, and the tactic fails
+   (tmot M A t g) (g @ [cx en d _] (trap (_ \ chk cx en d M (vof [['A A]] '(pi z A UU))) 0 (_ \ _ \ tfail 'tac-motive t g)))
    ; e : x = y turns a goal of x into one of y; (sym e) the other way
    (trw e g)
    (g @ [cx en d G]
     (: e2 (el-inf cx en d e) R (el-rb en 0 d)
      (el-ty cx en d e2 @ ['paths A x y]
-      (: _ (el-has d x G ? 1 (tfail 'tac-rewrite-nothing e g))
+      (: _ (!(conv d x y) && el-has d x G ? 1 (tfail 'tac-rewrite-nothing e g))
          M (el-motive en d G x) Mv (el-vof en M)
          _ (M @ ['lam z b] (reads? z b ? 1 (tfail 'tac-rewrite-nothing e g)) 0)
+         _ (tmot M A e g)
        (tone [cx en d (el-app Mv y)] (h \ ['transportf (R A) M (R y) (R x) ['pathsinv0 (R A) (R x) (R y) e2] h])))
       (tfail 'tac-rewrite-needs-paths e g))))
 
-   ; a case on a bool b, each branch given h : b = true or false and the goal with b laid by
-   ; its value: (bool_rect P m1 m2 b) applied to (idpath b)
-   (tcase b h g)
+   ; a case on b, a bool or a coprod, each branch given h : b = what it is there (and x, the
+   ; coprod's part) and the goal with b laid by; its value is b's recursor applied to (idpath b)
+   (tcase b h xs g)
    (g @ [cx en d G]
-    (: b2 (el-inf cx en d b)
-       _ (el-ty cx en d b2 == 'bool ? 1 (tfail 'tac-case-needs-bool b g))
-       M (el-motive en d G (el-vof en b2))
-       P (M @ ['lam z B] ['lam z ['pi h ['paths 'bool b2 z] B]] 0)
-       Pv (el-vof en P)
-       r (tcat [(tintro [h] [cx en d (el-app Pv 'true)]) (tintro [h] [cx en d (el-app Pv 'false)])])
-     [<r (ps \ (: ms ((r 1) ps) [['bool_rect P <ms (ms 1) b2] ['idpath b2]]))]))
+    (: b2 (el-inf cx en d b) R (el-rb en 0 d)
+       T (el-ty cx en d b2)
+       (mot BT) (el-motive en d G (el-vof en b2) @ ['lam z B] ['lam z ['pi h ['paths BT b2 z] B]])
+       (go P ws k) (: _ (tmot P T b g) Pv (el-vof en P) r (tcat (map (w \ tintro (xs + [h]) [cx en d (w Pv)]) ws))
+                    [<r (ps \ [(k P ((r 1) ps)) ['idpath ['the (R T) b2]]])])
+     (T @ 'bool (xs == () ? (go (mot 'bool) [(Pv \ el-app Pv 'true) (Pv \ el-app Pv 'false)]
+                                (P \ ms \ ['bool_rect P <ms (ms 1) b2]))
+                            (tfail 'tac-case-name xs g))
+          ['coprod A B] (#xs = 1 ? (go (mot (R T)) [(Pv \ vof [['A A] ['P Pv]] '(pi a A (P (ii1 a))))
+                                                   (Pv \ vof [['B B] ['P Pv]] '(pi b B (P (ii2 b))))]
+                                       (P \ ms \ ['coprod_rect P <ms (ms 1) b2]))
+                                   (tfail 'tac-case-name xs g))
+          (tfail 'tac-case-type b g))))
    ; induction on h: the motive is the goal with h abstracted, each method a goal
    (tind h g)
    (g @ [cx en d G]
     (: h2 (el-inf cx en d h) M (el-motive en d G (el-vof en h2)) Mv (el-vof en M)
+       _ (tmot M (el-ty cx en d h2) h g)
        (sub T) [cx en d T]
        (tgs ms k) [(map sub ms) (ps \ k ps)]
      (el-ty cx en d h2 @
@@ -1028,7 +1039,8 @@
            ['exact u] (texact u g)
            ['apply f] (tapply f g)
            ['induction h] (tind h g)
-           ['case b h] (tcase b h g)
+           ['case b h] (tcase b h () g)
+           ['case b h x] (tcase b h [x] g)
            ['rewrite e] (trw e g)
            ['exists u] (texists u g)
            ['change T] (tchange T g)
@@ -1055,7 +1067,13 @@
                                              (tfail 'tac-no-goal t g))))
                   st)
     (go ts (tid g)))
-   (tclose ts g) (tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))
+   ; a script reads its goals back unfolded: a refold matches by value, blind to type, and an
+   ; unfolding deep in a goal meets the heads whose type it is not
+   (tclose ts g)
+   (: was (peep ELH 2 0)
+      r (trap (_ \ (pin ELH 2 1, tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0
+              (a \ b \ (pin ELH 2 was, scare a b)))
+    (pin ELH 2 was, r))
 )
 
 ; --- arity guards: curried defn/defq/axm given too few operands would answer a truthy

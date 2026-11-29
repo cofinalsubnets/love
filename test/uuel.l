@@ -56,7 +56,11 @@
    '(by (intro f n) (case (f n) h) left reflexivity right reflexivity))
  (elq 'tl-case2 '(pi f (pi n nat bool) n nat e (paths bool (f n) false) (paths nat (bool_rect (lam c nat) 1 0 (f n)) 0))
    '(by (intro f n e) (case (f n) h) (exact (absurd (nopathstruetofalse (trans (sym h) e)))) reflexivity))
- ('tac-case-needs-bool = tl-why (_ \ elq 'tl-no20 '(pi n nat (paths nat n n)) '(by (intro n) (case n h) reflexivity)))
+ (elq 'tl-case3 '(pi A UU B UU w (coprod A B) (coprod B A)) '(by (intro A B w) (case w h x) right (exact x) left (exact x)))
+ (elq 'tl-case4 '(pi w (coprod unit unit) (paths nat (coprod_rect (lam c nat) (lam u 1) (lam u 1) w) 1))
+   '(by (intro w) (case w h u) reflexivity reflexivity))
+ ('tac-case-type = tl-why (_ \ elq 'tl-no20 '(pi n nat (paths nat n n)) '(by (intro n) (case n h) reflexivity)))
+ ('tac-case-name = tl-why (_ \ elq 'tl-no24 '(pi w (coprod unit unit) unit) '(by (intro w) (case w h) (exact tt) (exact tt))))
  (defind tl-list (A UU) () (tl-nil () (tl-list A)) (tl-cons (x A l (tl-list A)) (tl-list A)))
  (elq 'tl-lst '(pi A UU l (tl-list A) (coprod (paths (tl-list A) l (tl-nil A)) unit))
    '(by (intro A l) (induction l) left reflexivity (intro x t ih) right (exact tt)))
@@ -83,6 +87,13 @@
  ('tac-refl-differs = tl-why (_ \ elq 'tl-no21 '(pi b bool (paths bool (negb b) b))
    '(lam b (bool_rect (lam c (paths bool (negb c) c)) (by reflexivity) (by reflexivity) b)))))
 
+; a script reads its goals back unfolded, never through a head of another type, and a rewrite
+; whose motive is ill typed fails, as the kernel would refuse it
+(test
+ (elq 'tl-unf '(pi v (nvec 1) l nlist (paths nat (add (pr1 v) (nlen l)) (add (pr1 v) (nlen l)))) '(by (intro v l) reflexivity))
+ ('tac-motive = tl-why (_ \ elq 'tl-no25 '(pi n nat v (nvec n) e (paths nat n 1) (paths (nvec n) v v))
+   '(by (intro n v e) (rewrite e) reflexivity))))
+
 ; tacticals, and a script with terms inside
 (test
  (elq 'tl-or '(pi A UU x A A) '(by (intro A x) (orelse reflexivity assumption)))
@@ -99,4 +110,4 @@
 (test
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
- (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23)))
+ (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23 tl-no24 tl-no25)))
