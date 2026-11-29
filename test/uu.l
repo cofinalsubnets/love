@@ -4,7 +4,8 @@
    capp (uu 'capp) conv (uu 'conv)
    rejects (uu 'rejects)                    ; not defn/defq/axm: a bound head hides its macro,
                                             ; and the macro is what quotes their operands
-   lof (uu 'lof) bridge (uu 'bridge) univ (uu 'univ) kof (uu 'kof))
+   lof (uu 'lof) bridge (uu 'bridge) univ (uu 'univ) kof (uu 'kof)
+   elq (uu 'elq) elfold (uu 'elfold) ELT (uu 'ELT))
 ; ..so hoist the three macros here, in a form of their own: c0 compiles a whole form at once
 (: _ (transcribe 'uu '(defn defq defvc defvcs axm defcx defind)))
 
