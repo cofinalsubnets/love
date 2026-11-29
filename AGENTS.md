@@ -205,7 +205,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*` -> `test_gcstress`, in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it
 - what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet,alloc}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
 - `src/love/boot/glaze.l` -> `test_inle`, whose kernels run the glaze too
-- a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)
+- a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again (bakerep fails while it is stale)
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz` `test_inle`
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`

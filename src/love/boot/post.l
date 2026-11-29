@@ -1611,9 +1611,8 @@
 (module '(verbs call carried carry enlist fills fire get holds lazy lift mark mods need prov ros seat seatof tab trait unit word)
 (: tab {}   ; nil? when empty: ask it with peep, not by testing it
    ; the roster's, below: 'files (path . baked) newest first, 'rising while a unit loads,
-   ; 'stowed the carried paths read this bake, 'mapped once roster.map was read; verb -> path,
-   ; module -> path, unit -> the units it borrows from, unit -> 1 once raised, path -> 1 when
-   ; carried
+   ; 'stowed the carried paths read this bake; verb -> path, module -> path, unit -> the
+   ; units it borrows from, unit -> 1 once raised, path -> 1 when carried
    ros {'cur "src/love/boot"}
    prov {} mods {} need {} up {} carried {}
    ; the packs read this session, by name (below)
@@ -1635,7 +1634,7 @@
                 (lit? v ? v
                  (fill 'f @ f
                     (lit? f ? (pin fill 'f (), f (), tab k)
-                       (read-map () ? (get k) (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k))))))))
+                       (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k)))))))
    ; register a verb: ts a list of trait words, or (word . f) with f a function of the args
    (enlist k f ts) (pin tab k f,
                     pin traits k (foldl (\ t x (two? x ? (pin t <x >x) (pin t x 1))) {} ts))
@@ -1743,13 +1742,7 @@
                  (mods m @ q (unit c @ u
                     (string? q && unit q != u && !(elem (unit q) (need u)) ? (pin need u (need u + [(unit q)])) 0)))))
    ; a module, raised with its unit when a left-out file holds it; () when none does
-   (lift m) (lib () m @ M (tablet? M ? M (read-map () ? (lift m) (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m))))))
-   ; a run with no image has no roster: at its first miss it reads src/tools/roster.map, every
-   ; file left out (make rostermap). 1 when it did
-   (read-map _) (ros 'mapped || two? (ros 'files) || !(cmd? ()) ? 0
-                  (: _ (pin ros 'mapped 1)
-                     ((cite 'posix 'open) "/love/src/tools/roster.map" "r" @ q
-                        (hot? q ? (reads q, cite 'posix 'close q, 1) 0))))
+   (lift m) (lib () m @ M (tablet? M ? M (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m)))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)

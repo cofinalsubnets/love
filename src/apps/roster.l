@@ -8,7 +8,7 @@
 ;   love bake --pick [-o OUT]                          the same bake, chosen on a checklist
 ; main.c hands these to the bake verb; a plain bake stays its own
 ; a unit's needs are the units whose modules its files borrowed as the bake read them
-(module '(roster roster-main roster-units roster-needs roster-lay roster-map pick-new pick-step pick-flags pick-args pick-frame)
+(module '(roster roster-main roster-units roster-needs roster-lay pick-new pick-step pick-flags pick-args pick-frame)
 (borrow '(posix cli))
 (: V (cite 'verbs)
    kore "src/apps/kore/kore.l"
@@ -41,9 +41,6 @@
        (each (fs ()) one,
         each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite 'verbs 'carried) \(show p) 1)\n"),
         say o "\n(cite 'verbs 'mark ())\n"))
-   ; the whole roster left out, one form, for a run with no image (verbs' read-map): src/tools/roster.map
-   (roster-map o) (: us (uniq (map unit (fs ()))) seen {}
-     (say o "(: L (cite 'verbs 'lazy)\n   (\(join ",\n    " (map (x \ "L " + lazy-args seen us <x) (fs ()))),\n    pins (cite 'verbs 'carried)\(join "" (map (p \ "\n      \(show p) 1") (sort (keys (V 'carried)))))))\n"))
    (die s) (say err ("bake: " + s + "\n"), 2)
    (commas s) (filter (w \ 0 < #w) (split "," s))
    (list-units _)
