@@ -114,6 +114,197 @@
           (k == 'avlo8pm) (ev ? (ldi (t // 2)))
           (k == 'avhi8pm) (ev ? (ldi ((t // 2) >> 8)))
           (scare 'avr-refix k)))
-   ;; what the linker asks of the avr: its field writer. the compiler's backend joins it in step 2
-   _ (defbackend 'avr {'refix avr-refix}))
+
+   ;; -- the compiler's backend: each IR register a pair, its low register's number here. r0 is
+   ;; holo's scratch byte and r1 its zero; Z (r30:r31) its scratch pair; Y (r28:r29) the frame.
+   ;; the IR's sp is SP + 1, the lowest byte in use; a call pushes the return address the IR's
+   ;; lr cell stands for, so lr's push and pop lay nothing. every reach stays a relocation:
+   ;; a branch skips a jmp, a call is a call --
+   avr-preg {'r0 24 'r1 22 'r2 20 'r3 18 'r7 26 'r12 26 'r8 16 'r9 14 'r10 12 'r11 10
+             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28}
+   (ap r) (look avr-preg r 'avr-badreg)
+   (ao mn ops) (avr-bytes 'avr5 mn ops)
+   (aR n) ['r n]
+   (aK n) ['im n]
+   (a2 mn d s) (ao mn [(aR d) (aR s)])
+   (a1 mn d) (ao mn [(aR d)])
+   (au16 k) (k & 65535)
+   ;; SP from Z, interrupts held over the two halves; the IR's sp is one above it
+   (av-wsp _) (catall [(ao 'in [(aR 0) (aK 63)]) (ao 'cli ()) (ao 'out [(aK 62) (aR 31)]) (ao 'out [(aK 63) (aR 0)]) (ao 'out [(aK 61) (aR 30)])])
+   (av-rsp _) (catall [(ao 'in [(aR 30) (aK 61)]) (ao 'in [(aR 31) (aK 62)])])
+   ;; a byte k into register d: ldi reaches r16 up, the rest through r30; 0 is r1's copy
+   (ab-li d k) (? (k & 255 = 0) (a2 'mov d 1)
+                  (16 <= d) (ao 'ldi [(aR d) (aK (k & 255))])
+                  (catall [(ao 'ldi [(aR 30) (aK (k & 255))]) (a2 'mov d 30)]))
+   (aw-li d k) (catall [(ab-li d k) (ab-li (d + 1) (k >> 8))])
+   (aw-mov d s) (d = s ? () (a2 'movw d s))
+   (avr-li d k) (aw-li (ap d) (au16 k))
+   (avr-mov d s) (? (s = 'sp) (catall [(ao 'in [(aR (ap d)) (aK 61)]) (ao 'in [(aR (ap d + 1)) (aK 62)]) (aw-addk (ap d) 1)])
+                    (d = 'sp) (catall [(aw-mov 30 (ap s)) (aw-addk 30 -1) (av-wsp 0)])
+                    (aw-mov (ap d) (ap s)))
+   ;; d += k: adiw on r24 up for 1..63, subi and sbci from r16, else k through Z
+   (aw-addk d k0)
+    (: k (au16 k0) n (au16 (0 - k))
+       (? (k = 0) ()
+          (elem d '(24 26 28 30) && k < 64) (ao 'adiw [(aR d) (aK k)])
+          (elem d '(24 26 28 30) && n < 64) (ao 'sbiw [(aR d) (aK n)])
+          (16 <= d) (catall [(ao 'subi [(aR d) (aK (n & 255))]) (ao 'sbci [(aR (d + 1)) (aK (n >> 8))])])
+          (catall [(aw-li 30 k) (a2 'add d 30) (a2 'adc (d + 1) 31)])))
+   ;; b op k as a register: Z holds an immediate
+   (aw-src b) (reg? b ? [() (ap b)] [(aw-li 30 (au16 b)) 30])
+   ;; the two-byte op: lo then hi, op1 on the low byte, op2 the carry's
+   (aw-op2 o1 o2 d s) (catall [(a2 o1 d s) (a2 o2 (d + 1) (s + 1))])
+   ;; d = a o b for a commutative o
+   (aw-comm o1 o2 d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (aw-src b @ [bs bn]
+          (? (d = bn) (catall [bs (aw-op2 o1 o2 d a)])
+             (catall [bs (aw-mov d a) (aw-op2 o1 o2 d bn)]))))
+   ;; d = a o b, o not commuting: d may be b, so through Z
+   (aw-ncomm o1 o2 d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (aw-src b @ [bs bn]
+          (? (d = bn && d != a) (catall [bs (aw-mov 30 a) (aw-op2 o1 o2 30 bn) (aw-mov d 30)])
+             (catall [bs (aw-mov d a) (aw-op2 o1 o2 d bn)]))))
+   (avr-add d a b) (reg? b ? (aw-comm 'add 'adc d a b) (catall [(aw-mov (ap d) (ap a)) (aw-addk (ap d) b)]))
+   (avr-sub d a b) (reg? b ? (aw-ncomm 'sub 'sbc d a b) (avr-add d a (0 - b)))
+   ;; and and or take their immediates from r16, eor never
+   (avr-log o oi d a b)
+    (? (reg? b || !oi || ap d < 16) (aw-comm o o d a b)
+       (: dn (ap d) k (au16 b)
+          (catall [(aw-mov dn (ap a)) (ao oi [(aR dn) (aK (k & 255))]) (ao oi [(aR (dn + 1)) (aK (k >> 8))])])))
+   ;; d = a * b's low word: three byte products into Z, then r1 cleared
+   (avr-mul d a0 b0)
+    (: a (ap a0) (aw-src b0 @ [bs b0n]
+       (: b (b0n = 30 ? 26 b0n)
+          (catall [bs (b0n = 30 ? (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (aw-mov 26 30)]) ())
+                   (a2 'mul a b) (aw-mov 30 0) (a2 'mul a (b + 1)) (a2 'add 31 0) (a2 'mul (a + 1) b) (a2 'add 31 0)
+                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)]))))
+
+   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]
+   (av-at base off n)
+    (? (base = 'sp) [(catall [(av-rsp 0) (aw-addk 30 (off + 1))]) 30 0]
+       (: b (ap base)
+          (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
+             [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
+   (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])
+   (av-stb p q s) (ao 'std [['dsp (p = 28 ? 'Y 'Z) q] (aR s)])
+   ;; a word load: through Z when the base is the destination's own low register
+   (avr-ld d base off)
+    (av-at base off 2 @ [bs p q]
+       (: dn (ap d) (catall [bs (av-ldb dn p q) (av-ldb (dn + 1) p (q + 1))])))
+   (avr-ld1 sx d base off)
+    (av-at base off 1 @ [bs p q]
+       (: dn (ap d) (catall [bs (av-ldb dn p q) (sx ? (aw-sx1 dn) (a2 'mov (dn + 1) 1))])))
+   (aw-sx1 dn) (catall [(a2 'mov (dn + 1) dn) (a1 'lsl (dn + 1)) (a2 'sbc (dn + 1) (dn + 1))])
+   (avr-st base off s)
+    (av-at base off 2 @ [bs p q]
+       (: sn (ap s) (catall [bs (av-stb p q sn) (av-stb p (q + 1) (sn + 1))])))
+   (avr-st1 base off s) (av-at base off 1 @ [bs p q] (catall [bs (av-stb p q (ap s))]))
+   (avr-lea d base off)
+    (: dn (ap d)
+       (? (base = 'sp) (catall [(ao 'in [(aR dn) (aK 61)]) (ao 'in [(aR (dn + 1)) (aK 62)]) (aw-addk dn (off + 1))])
+          (d = 'sp) (catall [(aw-mov 30 (ap base)) (aw-addk 30 (off - 1)) (av-wsp 0)])
+          (catall [(aw-mov dn (ap base)) (aw-addk dn off)])))
+   (avr-lead d base off) (d = 'sp ? (catall [(aw-mov 30 (ap base)) (aw-addk 30 (off - 1)) (av-wsp 0)]) (avr-lea d base off))
+   ;; sp moved by k, a frame's allocation
+   (avr-spk k) (catall [(av-rsp 0) (aw-addk 30 k) (av-wsp 0)])
+   (avr-addsp op d a b) (? (d = 'sp && a = 'sp && !(reg? b)) (avr-spk (op = 'add ? b (0 - b)))
+                           (d = 'sp || a = 'sp) (scare 'avr-sp [op d a b])
+                           (op = 'add ? (avr-add d a b) (avr-sub d a b)))
+   ;; Z = base + index * scale + disp
+   (av-ea base index scale disp)
+    (: sh (scale @ 1 0 2 1 4 2 8 3 (scare 'avr-badscale scale))
+       (catall [(aw-mov 30 (ap index)) (catall (map (_ \ (catall [(a1 'lsl 30) (a1 'rol 31)])) ^sh))
+                (base = 'sp ? (scare 'avr-spx base) (aw-op2 'add 'adc 30 (ap base))) (aw-addk 30 disp)]))
+   (avr-ldx w d base index scale disp)
+    (: dn (ap d) (catall [(av-ea base index scale disp) (av-ldb dn 30 0)
+                          (w = 1 ? (a2 'mov (dn + 1) 1) (av-ldb (dn + 1) 30 1))]))
+   (avr-stx w base index scale disp s)
+    (: sn (ap s) (catall [(av-ea base index scale disp) (av-stb 30 0 sn) (w = 1 ? () (av-stb 30 1 (sn + 1)))]))
+   (avr-leax d base index scale disp) (catall [(av-ea base index scale disp) (aw-mov (ap d) 30)])
+
+   (avr-push s) (s = 'lr ? () (: n (ap s) (catall [(ao 'push [(aR (n + 1))]) (ao 'push [(aR n)])])))
+   (avr-pop d) (d = 'lr ? () (: n (ap d) (catall [(ao 'pop [(aR n)]) (ao 'pop [(aR (n + 1))])])))
+   (avr-neg d) (: n (ap d) (catall [(a1 'com n) (a1 'com (n + 1)) (ao 'sec ()) (a2 'adc n 1) (a2 'adc (n + 1) 1)]))
+   (avr-not d) (: n (ap d) (catall [(a1 'com n) (a1 'com (n + 1))]))
+   (avr-sx w d) (w = 1 ? (aw-sx1 (ap d)) ())
+   (avr-zx w d) (w = 1 ? (a2 'mov (ap d + 1) 1) ())
+
+   ;; shifts: a byte's move at 8 and up, then one bit a turn
+   (av-sh1 op n) (op @ 'shl (catall [(a1 'lsl n) (a1 'rol (n + 1))])
+                        'shr (catall [(a1 'lsr (n + 1)) (a1 'ror n)])
+                        'sar (catall [(a1 'asr (n + 1)) (a1 'ror n)]))
+   (avr-shift op d c)
+    (: n (ap d) k (c & 15)
+       (? (k < 8) (catall (map (_ \ av-sh1 op n) ^k))
+          (catall [(op @ 'shl (catall [(a2 'mov (n + 1) n) (a2 'mov n 1)])
+                         'shr (catall [(a2 'mov n (n + 1)) (a2 'mov (n + 1) 1)])
+                         'sar (catall [(a2 'mov n (n + 1)) (a1 'lsl (n + 1)) (a2 'sbc (n + 1) (n + 1))]))
+                   (catall (map (_ \ (op @ 'shl (a1 'lsl (n + 1)) 'shr (a1 'lsr n) 'sar (a1 'asr n))) ^(k - 8)))])))
+   ;; by a count in c: r0 counts down, the body skipped into at its test
+   (avr-shiftv op d c)
+    (: n (ap d) body (av-sh1 op n) m #body
+       (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (0 - m - 4)]])]))
+
+   ;; compares: cp and cpc leave Z, C and S for the pair; test the and's against zero
+   (avr-cmp a b)
+    (: an (ap a)
+       (? (reg? b) (aw-op2 'cp 'cpc an (ap b))
+          (au16 b = 0) (catall [(a2 'cp an 1) (a2 'cpc (an + 1) 1)])
+          (catall [(aw-li 30 (au16 b)) (aw-op2 'cp 'cpc an 30)])))
+   (avr-test a b)
+    (catall [(aw-mov 30 (ap a))
+             (reg? b ? (aw-op2 'and 'and 30 (ap b)) (catall [(ao 'andi [(aR 30) (aK (au16 b & 255))]) (ao 'andi [(aR 31) (aK (au16 b >> 8))])]))
+             (a2 'cp 30 1) (a2 'cpc 31 1)])
+   ;; a condition as [one-branch or two]: (br n) its short branch skipping n bytes when it fails
+   av-inv {'eq 'brne 'ne 'breq 'lt 'brge 'ge 'brlt 'below 'brsh 'ae 'brlo 's 'brpl 'ns 'brmi}
+   (av-skip cond n)
+    (? (peep av-inv cond ()) (ao (av-inv cond) [['rel n]])
+       (cond @ 'gt (catall [(ao 'breq [['rel (n + 2)]]) (ao 'brlt [['rel n]])])
+               'above (catall [(ao 'breq [['rel (n + 2)]]) (ao 'brlo [['rel n]])])
+               'le (catall [(ao 'breq [['rel 2]]) (ao 'brge [['rel n]])])
+               'be (catall [(ao 'breq [['rel 2]]) (ao 'brsh [['rel n]])])
+               (scare 'avr-badcc cond)))
+   (av-jmp label) [(fix 4 'avcall label 0x940c0000)]
+   (avr-br cond label) (catall [(av-skip cond 4) (av-jmp label)])
+   (avr-set cond d) (: n (ap d) (catall [(a2 'mov n 1) (a2 'mov (n + 1) 1) (av-skip cond 2) (a1 'inc n)]))
+   (avr-call label) [(fix 4 'avcall label 0x940e0000)]
+   (avr-callr d) (catall [(aw-mov 30 (ap d)) (ao 'icall ())])
+   (avr-jmpr d) (catall [(aw-mov 30 (ap d)) (ao 'ijmp ())])
+   ;; la: ldi's low and high halves, into r16 up or through Z
+   (av-ldiw r) (ao 'ldi [(aR r) (aK 0)] @ [lo hi] (lo | hi << 8))
+   (avr-la d label)
+    (: n (ap d) t (16 <= n ? n 30)
+       (catall [[(fix 2 'avlo8 label (av-ldiw t)) (fix 2 'avhi8 label (av-ldiw (t + 1)))] (aw-mov n t)]))
+   ;; the pair kit's carry ops: two-byte ops whose carry runs through
+   (avr-cy o1 o2 d a b) (aw-ncomm o1 o2 d a b)
+   (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
+
+   avr-emitters (emsof
+        [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmp) ('test . avr-test)
+          ('add . avr-addsp 'add) ('sub . avr-addsp 'sub)
+          ('and . avr-log 'and 'andi) ('or . avr-log 'or 'ori) ('xor . avr-log 'eor ())
+          ('imul . avr-mul)
+          ('adds . avr-cy 'add 'adc) ('adc . avr-cy 'adc 'adc) ('adcs . avr-cy 'adc 'adc)
+          ('subs . avr-cy 'sub 'sbc) ('sbc . avr-cy 'sbc 'sbc) ('sbcs . avr-cy 'sbc 'sbc) ('ors . avr-ors)
+          ('ld . avr-ld) ('ld2 . avr-ld) ('ldu2 . avr-ld) ('st . avr-st) ('st2 . avr-st)
+          ('ld1 . avr-ld1 1) ('ldu1 . avr-ld1 ()) ('st1 . avr-st1)
+          ('sx1 . avr-sx 1) ('sx2 . avr-sx 2) ('sx4 . avr-sx 4)
+          ('zx1 . avr-zx 1) ('zx2 . avr-zx 2) ('zx4 . avr-zx 4)
+          ('shl . avr-shift 'shl) ('shr . avr-shift 'shr) ('sar . avr-shift 'sar)
+          ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
+          ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
+          ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)
+          ('push . avr-push) ('pop . avr-pop) ('neg . avr-neg) ('not . avr-not)
+          ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
+          ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
+          ('jmpr . avr-jmpr) ('callr . avr-callr) ('la . avr-la)
+          ('raw . 1)
+          ('ret . (ao 'ret ()))
+          ('nop . (le16 0))
+          ('trap . (ao 'break ()))])
+   (avr-lower ins) (lower-via @ f (lit? f ? (f avr-emitters ins) (scare 'holo-bake-stale 'lower-via)))
+   (avr-patch kind target site width aux) (scare 'avr-patch kind)
+   _ (defbackend 'avr {'lower avr-lower 'patch avr-patch 'refix avr-refix 'nop (le16 0) 'eflags (avr-fam 'avr5 2)}))
 ) ; module 'holo
