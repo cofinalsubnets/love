@@ -1296,6 +1296,15 @@ int (*__ctclass(char const *nm, size_t n))(int);
 int __ctname(char const *nm, size_t n);            /* wctype's index for a name not nul-ended */
 int __ctwide(int t, unsigned w);                    /* class t past ascii, whatever the locale */
 int __utf8(char const *s, size_t n, unsigned *w);   /* one whole utf-8 character -> its length | -1 */
+/* a lead byte: its length and payload, 0 for none; a tail byte after it, owe still owed */
+static inline unsigned __mblead(unsigned c, unsigned *v) {
+  if (c < 0xc2 || c > 0xfd) return 0;
+  unsigned len = c < 0xe0 ? 2 : c < 0xf0 ? 3 : c < 0xf8 ? 4 : c < 0xfc ? 5 : 6;
+  *v = c & (0x7fu >> len);
+  return len; }
+/* the second byte also says no overlong and no surrogate */
+static inline int __mbtail(unsigned len, unsigned owe, unsigned v, unsigned c) {
+  return (c & 0xc0) == 0x80 && !(owe == len - 1 && ((!v && c < (0x80u | 0x40u >> (len - 2))) || (len == 3 && v == 13 && c >= 0xa0))); }
 
 /* the three standard streams' storage: core.c's entry wires stdout's buffer, and
  * the stream table is named by whoever opens one. */
