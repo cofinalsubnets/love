@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/gate/dwarfcode.sh -- -g leaves mooncc's code alone: love's own C on x64, and some on thumb2, compiled
+# test/gate/dwarfcode.sh -- -g leaves mooncc's code alone: love's own C on x64, and some on t32, compiled
 # with and without -g, the same .text. one compile at a time, each held to a budget.
 # usage: dwarfcode.sh OUTDIR
 . test/gate/skip.sh
@@ -29,7 +29,7 @@ for f in src/love/*.c; do
 done
 for f in src/love/arr.c src/love/gc.c src/love/raster.c src/love/vfs.c src/apps/moon/lib/moonlibc/math/lm.c; do
   b=`basename $f .c`
-  cd0 $f "-t thumb2" "$d/g/$b.t.o" && cd0 $f "-t thumb2 -g" "$d/g/$b.tg.o" || { echo "FAIL $name: mooncc -t thumb2 $f"; exit 1; }
-  [ -s "$d/g/$b.t.o.text" ] && cmp -s "$d/g/$b.t.o.text" "$d/g/$b.tg.o.text" || { echo "FAIL $name: -g changes $b.c's code on thumb2"; exit 1; }
+  cd0 $f "-t t32" "$d/g/$b.t.o" && cd0 $f "-t t32 -g" "$d/g/$b.tg.o" || { echo "FAIL $name: mooncc -t t32 $f"; exit 1; }
+  [ -s "$d/g/$b.t.o.text" ] && cmp -s "$d/g/$b.t.o.text" "$d/g/$b.tg.o.text" || { echo "FAIL $name: -g changes $b.c's code on t32"; exit 1; }
 done
-echo "dwarfcode: -g leaves the code of love's C alone, `ls src/love/*.c | wc -l` files, and five on thumb2"
+echo "dwarfcode: -g leaves the code of love's C alone, `ls src/love/*.c | wc -l` files, and five on t32"

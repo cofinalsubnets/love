@@ -131,9 +131,9 @@ fi
 if command -v readelf >/dev/null 2>&1; then
   printf 'int x = 3;\nstatic int y;\nint f(void) { return x + y; }\nint main(void) { return f(); }\n' > "$ho/.kore-re.c"
   fs="$m"
-  for t in x64 a64 rv64 thumb2; do
+  for t in x64 a64 rv64 t32; do
     moonc -t $t -c "$ho/.kore-re.c" -o "$ho/.kore-re-$t.o" >/dev/null 2>&1 && fs="$fs $ho/.kore-re-$t.o"
-    [ $t = thumb2 ] || { moonc -t $t "$ho/.kore-re.c" -o "$ho/.kore-re-$t.elf" >/dev/null 2>&1 && fs="$fs $ho/.kore-re-$t.elf"; }
+    [ $t = t32 ] || { moonc -t $t "$ho/.kore-re.c" -o "$ho/.kore-re-$t.elf" >/dev/null 2>&1 && fs="$fs $ho/.kore-re-$t.elf"; }
   done
   for f in $fs; do
     for op in -h -S "-S -W" -l "-l -W" -s "-s -W" -e; do
@@ -154,9 +154,9 @@ if command -v llvm-nm >/dev/null 2>&1 && command -v llvm-readelf >/dev/null 2>&1
   printf 'static int dup(void) { volatile int z = 2; return z * 3; }\nint b(void) { return dup(); }\nint a(void);\nint main(void) { return a() + b(); }\n' > "$ho/.kore-tw2.c"
   moonc "$ho/.kore-tw1.c" "$ho/.kore-tw2.c" -o "$ho/.kore-tw.elf" >/dev/null 2>&1 || fail "kore nm: mooncc twins"
   fs="$ho/.kore-tw.elf"
-  for t in x64 a64 rv64 thumb2; do
+  for t in x64 a64 rv64 t32; do
     moonc -t $t -c "$ho/.kore-re.c" -o "$ho/.kore-ll-$t.o" >/dev/null 2>&1 && fs="$fs $ho/.kore-ll-$t.o"
-    [ $t = thumb2 ] || { moonc -t $t "$ho/.kore-re.c" -o "$ho/.kore-ll-$t.elf" >/dev/null 2>&1 && fs="$fs $ho/.kore-ll-$t.elf"; }
+    [ $t = t32 ] || { moonc -t $t "$ho/.kore-re.c" -o "$ho/.kore-ll-$t.elf" >/dev/null 2>&1 && fs="$fs $ho/.kore-ll-$t.elf"; }
   done
   for f in $fs; do
     for op in "" -n -S; do

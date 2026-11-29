@@ -5,7 +5,7 @@
 #
 # NOTHING FOREIGN WRITES A BYTE: no as, no ld, no libc, no arm-none-eabi at all -- qemu-arm
 # is an emulated cpu, not a toolchain. That is the point of the lane, and the reason it runs
-# on boxes where test_thumb1/2 skip.
+# on boxes where test_t16 and test_t32 skip.
 #
 # usage: elf32.sh OUTDIR
 . test/gate/skip.sh
@@ -21,7 +21,7 @@ echo "ELF32 $ho/elf32"
 d=$ho/elf32
 mkdir -p "$d"
 
-for tgt in thumb1 thumb2; do
+for tgt in t16 t32; do
   { cat src/love/holo/holo.l "src/love/holo/$tgt.l" src/love/holo/elf.l test/gate/elf32.l
     echo "(elf32-write '$tgt \"$d/$tgt.elf\")"; } | "$ho/love" || fail "elf32-write $tgt"
   chmod +x "$d/$tgt.elf"
@@ -33,4 +33,4 @@ for tgt in thumb1 thumb2; do
   esac
 done
 
-echo "$name: thumb1 + thumb2 ELF32 executables loaded, ran and left with 42 -- ok"
+echo "$name: t16 + t32 ELF32 executables loaded, ran and left with 42 -- ok"

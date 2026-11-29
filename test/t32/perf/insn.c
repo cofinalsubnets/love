@@ -1,4 +1,4 @@
-// test/thumb2/perf/insn.c -- a qemu plugin: the guest instructions a run executes, to stderr at exit.
+// test/t32/perf/insn.c -- a qemu plugin: the guest instructions a run executes, to stderr at exit.
 // load it with qemu's -plugin; perf.sh meter builds it
 #include <qemu-plugin.h>
 #include <stdio.h>

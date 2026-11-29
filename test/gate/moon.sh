@@ -216,7 +216,7 @@ for t in x64 i386; do
 done
 # a word over two labels on arm's two lanes is pc-relative, relocs from clang; other widths refuse, as clang
 printf '.text\nf: nop\n.long ext - f\n.long z - f\n.data\nx: .long 0\n.long 0\nz: .long 0\n' > "$ho/.a3p.S"
-for t in thumb2 arm; do
+for t in t32 t32a; do
   moonrun -t $t -c "$ho/.a3p.S" -o "$ho/.a3p.o" || fail "mooncc -t $t: a word over two labels"
   [ "$(readelf -rW "$ho/.a3p.o" | awk '$3 ~ /^R_/ {print $3}' | tr '\n' ' ')" = "R_ARM_REL32 R_ARM_REL32 " ] || fail "a word over two labels on $t is no R_ARM_REL32"
   for d in short byte quad; do
@@ -313,7 +313,7 @@ moonrun -t a64 -c "$ho/.wkla.c" -o "$ho/.wkla.o" || fail "mooncc -t a64: an abse
 # alloca lays its block on the stack: no symbol names it on any ISA (the kernel links no alloca).
 # one where an operand is parked on the stack refuses by name
 printf '#include <alloca.h>\nint g(char *);\nint f(int n) { char *p = alloca(n); int r = g(alloca(n)); return r + g(p); }\n' > "$ho/.alc.c"
-for t in x64 a64 rv64 arm i386; do
+for t in x64 a64 rv64 t32a i386; do
   moonrun -t $t -c "$ho/.alc.c" -o "$ho/.alc.o" || fail "mooncc -t $t: alloca"
   readelf -sW "$ho/.alc.o" | awk '$8 ~ /alloca/' | grep -q . && fail "alloca reached the symtab on $t"
 done
@@ -517,7 +517,7 @@ moonrun -Os -o "$ho/.f32" test/cc/278-f32-fuzz.c > /dev/null 2>&1 || fail "moonc
 "$ho/.f32"; a=$?
 [ $a -eq $b ] || fail "float arithmetic -Os: ours $a gcc $b"
 
-# -Os asks for less: a frame with exits and a helper called three times, thumb2, against plain
+# -Os asks for less: a frame with exits and a helper called three times, t32, against plain
 cat > "$ho/.osz.c" <<'EOF'
 int g(int);
 static int h(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += b * i; else s ^= a - i; } return s; }
@@ -527,22 +527,22 @@ int f(int a, int b, int c, int d) {
  int z = g(c + y); if (z < d) return z + y + x;
  return h(x, y) + h(y, z) + h(z, x) + z; }
 EOF
-moonrun -t thumb2 -c -o "$ho/.osz2.o" "$ho/.osz.c" > /dev/null 2>&1 || fail "mooncc -t thumb2 the size probe"
-moonrun -t thumb2 -Os -c -o "$ho/.oszs.o" "$ho/.osz.c" > /dev/null 2>&1 || fail "mooncc -t thumb2 -Os the size probe"
+moonrun -t t32 -c -o "$ho/.osz2.o" "$ho/.osz.c" > /dev/null 2>&1 || fail "mooncc -t t32 the size probe"
+moonrun -t t32 -Os -c -o "$ho/.oszs.o" "$ho/.osz.c" > /dev/null 2>&1 || fail "mooncc -t t32 -Os the size probe"
 a=$(wc -c < "$ho/.oszs.o"); b=$(wc -c < "$ho/.osz2.o")
-[ "$a" -lt "$b" ] || fail "thumb2 -Os no smaller: $a bytes against $b"
+[ "$a" -lt "$b" ] || fail "t32 -Os no smaller: $a bytes against $b"
 
-# a frame array read by index keeps thumb2's register-list frame, its slots off sp: no lone
+# a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
 printf 'int h(int *p, int n);\nint k(int *a, int n) { int t[100]; for (int i = 0; i < 100; i++) t[i] = a[i] + n; int s = 0; for (int i = 0; i < n; i++) s += h(t, i) * a[i]; return s + t[n %% 100]; }\n' > "$ho/.t2x.c"
-moonrun -t thumb2 -c -o "$ho/.t2x.o" "$ho/.t2x.c" > /dev/null 2>&1 || fail "mooncc -t thumb2 a frame array by index"
-[ "$(readelf -x .text "$ho/.t2x.o" | awk '/^  0x/ {print $2; exit}')" != "4df804ed" ] || fail "thumb2: a frame array by index keeps the old frame"
+moonrun -t t32 -c -o "$ho/.t2x.o" "$ho/.t2x.c" > /dev/null 2>&1 || fail "mooncc -t t32 a frame array by index"
+[ "$(readelf -x .text "$ho/.t2x.o" | awk '/^  0x/ {print $2; exit}')" != "4df804ed" ] || fail "t32: a frame array by index keeps the old frame"
 
 # a bl past its reach refuses the link, naming the callee: flash at 0x10000000 calling a function
 # kept in ram at 0x20000000, as a board's xlink lays them, on both thumb cores
 printf 'int far(void);\nint f(void) { return far() + 1; }\n' > "$ho/.farbl.c"
 printf '__attribute__((section(".data"))) int far(void) { return 7; }\n' > "$ho/.farbr.c"
-for t in thumb1 thumb2; do
+for t in t16 t32; do
   moonrun -t $t -c -o "$ho/.farbl.o" "$ho/.farbl.c" > /dev/null 2>&1 && moonrun -t $t -c -o "$ho/.farbr.o" "$ho/.farbr.c" > /dev/null 2>&1 \
     || fail "mooncc -t $t the far call"
   r=$(echo "(borrow 'holo) (: ps [\"$ho/.farbl.o\" \"$ho/.farbr.o\"] (puts (show (trap (_ \\ ldbare32 '$t [['at 0x10000000 'text 'rodata] ['at 0x20000000 'data 'bss]] (map (p \\ [p <>(uread p)]) ps) () () @ _ 'linked) 0 (a \\ b \\ [a b])))))" | "$m" 2>&1)
@@ -863,7 +863,7 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carri
 printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c"
 moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a 1-byte object on rv64" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
-moonrun -t thumb1 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a 4-byte object on thumb1" || fail "an atomic add was laid on thumb1"
+moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a 4-byte object on t16" || fail "an atomic add was laid on t16"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"
@@ -1179,16 +1179,16 @@ objdump -d "$ho/.ibt.o" | grep -q endbr32 || fail "-fcf-protection on i386 laid 
 # the arm asks lay on arm alone, and a soft float abi refuses float code as -msoft-float does
 # and tells the linker base aapcs (a vfp one makes ld.lld mark the link hard-float)
 printf 'extern int d __attribute__((visibility("hidden")));\nstatic int f(int x) { return x + 1; }\nint (*g(void))(int) { return f; }\nint *h(void) { return &d; }\nextern int e;\nint *k(void) { return &e; }\n' > "$ho/.apic.c"
-moonrun -t thumb2 -os linux -fPIC -mthumb -mabi=aapcs-linux -mfloat-abi=soft -c -o "$ho/.apic.o" "$ho/.apic.c" > /dev/null 2>&1 || fail "-t thumb2 -os linux -fPIC -mthumb -mabi=aapcs-linux -mfloat-abi=soft compile"
-[ "$(readelf -rW "$ho/.apic.o" | grep -c 'R_ARM_THM_MOV[WT]_PREL')" = 4 ] || fail "-t thumb2 -os linux -fPIC: an address is not a movw/movt PREL pair"
-[ "$(readelf -rW "$ho/.apic.o" | grep -c 'R_ARM_GOT_PREL .* e$')" = 1 ] || fail "-t thumb2 -os linux -fPIC: an extern's address is not a got load"
-readelf -rW "$ho/.apic.o" | grep -q 'R_ARM_THM_MOV[WT]_ABS' && fail "-t thumb2 -os linux -fPIC laid an absolute movw/movt"
+moonrun -t t32 -os linux -fPIC -mthumb -mabi=aapcs-linux -mfloat-abi=soft -c -o "$ho/.apic.o" "$ho/.apic.c" > /dev/null 2>&1 || fail "-t t32 -os linux -fPIC -mthumb -mabi=aapcs-linux -mfloat-abi=soft compile"
+[ "$(readelf -rW "$ho/.apic.o" | grep -c 'R_ARM_THM_MOV[WT]_PREL')" = 4 ] || fail "-t t32 -os linux -fPIC: an address is not a movw/movt PREL pair"
+[ "$(readelf -rW "$ho/.apic.o" | grep -c 'R_ARM_GOT_PREL .* e$')" = 1 ] || fail "-t t32 -os linux -fPIC: an extern's address is not a got load"
+readelf -rW "$ho/.apic.o" | grep -q 'R_ARM_THM_MOV[WT]_ABS' && fail "-t t32 -os linux -fPIC laid an absolute movw/movt"
 readelf -A "$ho/.apic.o" | grep -q 'Tag_ABI_VFP_args: VFP registers' && fail "-mfloat-abi=soft still says Tag_ABI_VFP_args: VFP registers"
 printf 'double m(double a) { return a * 2; }\n' > "$ho/.asf.c"
-moonrun -t thumb2 -os linux -mfloat-abi=soft -c -o "$ho/.asf.o" "$ho/.asf.c" > /dev/null 2>&1 && fail "-mfloat-abi=soft took float code"
+moonrun -t t32 -os linux -mfloat-abi=soft -c -o "$ho/.asf.o" "$ho/.asf.c" > /dev/null 2>&1 && fail "-mfloat-abi=soft took float code"
 moonrun -mthumb -c -o "$ho/.asf.o" "$ho/.apic.c" > /dev/null 2>&1 && fail "-mthumb laid on x64"
-moonrun -t thumb2 -mabi=aapcs-linux -c -o "$ho/.asf.o" "$ho/.apic.c" > /dev/null 2>&1 && fail "-mabi=aapcs-linux laid on m-profile"
-echo "mooncc: -t thumb2 -os linux -fpic lays pc-relative movw/movt, and the arm asks keep to arm ok"
+moonrun -t t32 -mabi=aapcs-linux -c -o "$ho/.asf.o" "$ho/.apic.c" > /dev/null 2>&1 && fail "-mabi=aapcs-linux laid on m-profile"
+echo "mooncc: -t t32 -os linux -fpic lays pc-relative movw/movt, and the arm asks keep to arm ok"
 # i386 under -fpic: every address is call/pop/lea pc-relative, a word read through it, a switch
 # compares; the text holds no absolute word, and the program answers as without
 cat > "$ho/.ipic.c" <<'EOF'
@@ -1314,7 +1314,7 @@ if command -v llvm-objdump > /dev/null; then
   [ "$(pfe f 3)" = "bti nop nop " ] || fail "-fpatchable-function-entry=2 on a64: f opens on $(pfe f 3), not bti nop nop"
 fi
 moonrun -t rv64 -fpatchable-function-entry=2 -c -o /dev/null "$ho/.pfe.c" > /dev/null 2>&1 || fail "-fpatchable-function-entry on rv64"
-moonrun -t thumb2 -fpatchable-function-entry=2 -c -o /dev/null "$ho/.pfe.c" > /dev/null 2>&1 && fail "-fpatchable-function-entry taken on thumb2"
+moonrun -t t32 -fpatchable-function-entry=2 -c -o /dev/null "$ho/.pfe.c" > /dev/null 2>&1 && fail "-fpatchable-function-entry taken on t32"
 moonrun -fpatchable-function-entry=1,2 -c -o /dev/null "$ho/.pfe.c" > /dev/null 2>&1 && fail "-fpatchable-function-entry=1,2 taken"
 echo "mooncc: -fpatchable-function-entry lays each fn's nop pad and its word, the attribute per fn"
 
@@ -1467,12 +1467,12 @@ c11feat() {                        # TGT MACRO want(1 present | 0 absent)
   if [ "$3" = 1 ]; then b="#ifndef $2"; else b="#ifdef $2"; fi
   cok "$1" "$b\n#error no\n#endif\nint m(void){return 0;}\n" "C11 feature macro $2 on $1 (want present=$3)"
 }
-for t in x64 a64 rv64 thumb2 thumb2sp thumb1 arm; do
+for t in x64 a64 rv64 t32 t32sp t16 t32a; do
   for mac in __STDC_NO_ATOMICS__ __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
-  case $t in x64|a64|thumb2|thumb2sp|arm) c11feat "$t" __STDC_NO_VLA__ 0 ;; *) c11feat "$t" __STDC_NO_VLA__ 1 ;; esac
-  case $t in x64|a64|thumb2|arm)          c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
+  case $t in x64|a64|t32|t32sp|t32a) c11feat "$t" __STDC_NO_VLA__ 0 ;; *) c11feat "$t" __STDC_NO_VLA__ 1 ;; esac
+  case $t in x64|a64|t32|t32a)          c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
 done
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
@@ -1512,7 +1512,7 @@ taref() {
 }
 taref 'asm(".stabs 1");\n' x64 "gas-directive" "an unread directive was not refused"
 taref 'asm(".data\\na: .long a - b\\n.text\\nb:");\n' x64 "gas-data" "a label difference across sections was not refused"
-taref 'int f(void){return 0;}\nasm(".data\\n.long f - .");\n' thumb2 "gas-data-pcrel" "a pc-relative word on arm32 was not refused"
+taref 'int f(void){return 0;}\nasm(".data\\n.long f - .");\n' t32 "gas-data-pcrel" "a pc-relative word on arm32 was not refused"
 taref 'asm(".data\\n.byte 1");\n' wasm "no wasm lane" "the wasm lane took a file-scope asm"
 # an "i" operand must be constant: not a local, nor a global a local shadows
 taref 'int f(int b){asm("# %%0" : : "i"(b)); return 0;}\n' x64 "not a constant" "a local as an \"i\" operand was not refused"
@@ -2546,8 +2546,8 @@ echo "mooncc: the warm compiler (moon-run answers, the image compiles on past a 
 # -- a program that names nothing of libc's still gets the runtime's startup: crt0's
 # __love_start is weak, so the link must owe the real one, which runs the constructors
 printf 'static int hit;\n__attribute__((constructor)) static void c(void) { hit = 42; }\nint main(void) { return hit; }\n' > "$ho/.bare-start.c"
-for a in x64 i386 arm; do
-  case $a in x64) q=;; i386) q=qemu-i386;; arm) q=qemu-arm;; esac
+for a in x64 i386 t32a; do
+  case $a in x64) q=;; i386) q=qemu-i386;; t32a) q=qemu-arm;; esac
   [ -z "$q" ] || command -v $q > /dev/null || { gate_partly "  (the startup of a libc-free $a program skipped: no $q)"; continue; }
   "$m" cc -t $a -o "$ho/.bare-start" "$ho/.bare-start.c" || fail "startup: a libc-free $a program does not link"
   $q "$ho/.bare-start"; r=$?
@@ -2558,7 +2558,7 @@ echo "mooncc: a program that names nothing of libc's starts through the runtime'
 # -- the carried runtime is kernel-neutral
 # every hosted kernel takes the carried archive; a warm cache hides a refusal, so ask
 # the binary what it carries, then drop the cache so the clock means something
-for a in x64 a64 rv64 i386 arm rv32 wasm; do
+for a in x64 a64 rv64 i386 t32a rv32 wasm; do
   n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$a\")))) 0)" | head -1)
   case $n in ''|*[!0-9]*) n=0;; esac
   [ "$n" -gt 100000 ] \

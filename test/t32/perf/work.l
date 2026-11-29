@@ -1,4 +1,4 @@
-; test/thumb2/perf/work.l -- what perf.sh meter counts past boot: float-bound love on a board. facets'
+; test/t32/perf/work.l -- what perf.sh meter counts past boot: float-bound love on a board. facets'
 ; frames, plain and toned, tray kernels as the drone runs them, scalar floats, bignums' true quotient, a sort
 (borrow 'lore)
 (: fb-n 500 fb-w 160 fb-h 120

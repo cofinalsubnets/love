@@ -303,10 +303,10 @@
        _ (string? exe ? (seed-drive exe) 0)
        (lane x) (: s (src-run exe ["make" "-j" "xa=\(x)" "out/x-\(x)/love"]) st (two? s ? <s s)
                    (0 != st ? (src-die "the \(x) build failed (exit \(st))")))
-       _ (lane "arm") _ (lane "a64")
+       _ (lane "t32") _ (lane "a64")
        made "out/love.\(fmt)"
        s (src-run exe ([fmt "-n" "love" "-p" "pics.salt.love" "-s" "-P" "RECORD_AUDIO" "-o" made
-                        "-L" "out/x-arm/love" "-L" "out/x-a64/love"]
+                        "-L" "out/x-t32/love" "-L" "out/x-a64/love"]
                        + flags + ["src/apps/droid/lush.l"]))
        st (two? s ? <s s)
        _ (0 != st ? (src-die "the \(fmt) did not pack (exit \(st))"))

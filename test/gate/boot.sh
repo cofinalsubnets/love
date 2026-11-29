@@ -5,8 +5,8 @@
 # code. 42 means the seat check held on-device; 98 is a fault, 1 is a failed check. These
 # are the gates that prove a whole runtime -- not a codegen lane -- survives on a board.
 #
-#   mps2             Cortex-M7,  all-mooncc thumb2         42
-#   mps2_t1          Cortex-M0,  all-mooncc thumb1 (RP2040 ISA)  42
+#   mps2             Cortex-M7,  all-mooncc t32         42
+#   mps2_t1          Cortex-M0,  all-mooncc t16 (RP2040 ISA)  42
 #   mps2_wake        the IMAGE lane: baked on qemu's M7, woken in a DIFFERENT binary  42
 #   nucleo446_smoke  Cortex-M4, the -D QSMOKE self-check tally  28
 #   rvboot           rv64 inle bring-up: sv39 + the tree door, S-mode under SBI  42
@@ -32,12 +32,12 @@ case $gate in
              elf=out/mps2/love.elf                    ; tmo=300 ; want=42
              qemu="qemu-system-arm -M mps2-an500 -semihosting -nographic"
              why="love-on-M7 boot"
-             done_msg="love (all-mooncc thumb2) boots on qemu Cortex-M7 -- egg baked on-device, laws hold, exit 42" ;;
+             done_msg="love (all-mooncc t32) boots on qemu Cortex-M7 -- egg baked on-device, laws hold, exit 42" ;;
   mps2_t1)   banner="MPS2T1 out/mps2/love-t1.elf"     ; need=$arm
              elf=out/mps2/love-t1.elf                 ; tmo=600 ; want=42
              qemu="qemu-system-arm -M mps2-an500 -semihosting -nographic"
              why="love-on-v6M boot"
-             done_msg="love (all-mooncc thumb1/ARMv6-M, the RP2040 ISA) boots -- egg baked on-device, laws hold, exit 42" ;;
+             done_msg="love (all-mooncc t16/ARMv6-M, the RP2040 ISA) boots -- egg baked on-device, laws hold, exit 42" ;;
   mps2_wake) banner="MPS2WAKE out/mps2/waker.elf"     ; need=$arm
              elf=out/mps2/waker.elf                   ; tmo=300 ; want=42
              qemu="qemu-system-arm -M mps2-an500 -semihosting -nographic"

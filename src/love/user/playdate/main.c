@@ -1,7 +1,7 @@
 // the playdate frontend: lore's stones. the console is a 50x30 quay cb blitted over the lcd
 // each frame, stdout and stderr both; each update fires (pd-frame ()), whose picture (lcd ..)
 // dithers under the console
-// mooncc -t thumb2sp on device (f64 softens to __aeabi_*); the SDK is behind pdglue.c
+// mooncc -t t32sp on device (f64 softens to __aeabi_*); the SDK is behind pdglue.c
 #include "../../love.h"
 #include "quay.h"
 #include "pdglue.h"

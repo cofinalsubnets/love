@@ -6,7 +6,7 @@
 ; section's size need not be a multiple of four. vectors take addend 0: obj.l sets the thumb bit on
 ; every FUNC symbol. CPACR must open CP10/CP11 before any VFP instruction or the core locks up, so
 ; it is the first thing _start does and the barriers after it are load-bearing.
-; runs after src/love/holo/{elf,obj}.l in a cat with the thumb2 backend spliced into the sealed
+; runs after src/love/holo/{elf,obj}.l in a cat with the t32 backend spliced into the sealed
 ; holo module (src/inle/mps2/Makefile).
 (: (mkstart dst)
    (: cpacr 0xE000ED88  cp1011 0xF00000
@@ -39,5 +39,5 @@
             ;; the fault tail: hand the stacked frame to C, which prints pc/lr and exits 98
            ['label '_fault] ['mov 'r0 'sp] ['call 'fault_report]
            ['label 'spin2] ['jmp 'spin2]]
-      (write-bytes dst (objsecs32 'thumb2 [[".text" 1 6 4 txt]]
+      (write-bytes dst (objsecs32 't32 [[".text" 1 6 4 txt]]
                                   '("_start" "sh_call") () ()))))

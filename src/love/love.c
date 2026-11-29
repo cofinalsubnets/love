@@ -220,7 +220,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
 #elif defined(__riscv)
   #define LvArch "rv64"
 #elif defined(__arm__) && defined(__unix__)
-  #define LvArch "arm"
+  #define LvArch "t32"
 #elif defined(__wasm__)
   #define LvArch "wasm"
 #else

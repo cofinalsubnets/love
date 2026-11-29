@@ -30,20 +30,17 @@
    (named T u) (sort (filter (k \ (T k @ p (string? p && V 'unit p = u))) (keys T)))
    (slurp1 p) (open ("/love/" + p) "r" @ q (hot? q ? (slurp q @ t (close q, t)) ""))
    (roster-needs u us) (filter (w \ elem w us) (V 'need u))
-   (q l) ("(quote " + show l + ")")
-   ; the cat: each file baked? keeps behind its mark, each other a lazy form with its
-   ; verbs, modules, and on the unit's first, its needs
+   ; a left-out file's lazy args: path, verbs, modules, and on its unit's first file its needs
+   (lazy-args seen us p) (: (q l) ("'" + show l) (ks T) (q (map show (sort (filter (k \ T k = p) (keys T)))))
+                            "\(show p) \(ks (V 'prov)) \(ks (V 'mods)) \(q (unit p @ u (seen u ? () (pin seen u 1, roster-needs u us))))")
+   ; the cat: each file baked? keeps behind its mark, each other a lazy form
    (roster-lay o baked? us)
-    (: P (V 'prov) M (V 'mods) seen {}
-       (one x) (<x @ p
-                  (baked? x ?
-                     (say o "\n(cite (quote verbs) (quote mark) \(show p))\n", say o (slurp1 p))
-                     (: u (V 'unit p)
-                        ns (seen u ? () (pin seen u 1, roster-needs u us))
-                        (say o "\n(cite (quote verbs) (quote lazy) \(show p) \(q (filter (k \ P k = p) (keys P))) \(q (filter (k \ M k = p) (keys M))) \(q ns))\n"))))
+    (: seen {}
+       (one x) (baked? x ? (say o "\n(cite 'verbs 'mark \(show <x))\n", say o (slurp1 <x))
+                  (say o "\n(cite 'verbs 'lazy \(lazy-args seen us <x))\n"))
        (each (fs ()) one,
-        each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite (quote verbs) (quote carried)) \(show p) 1)\n"),
-        say o "\n(cite (quote verbs) (quote mark) ())\n"))
+        each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite 'verbs 'carried) \(show p) 1)\n"),
+        say o "\n(cite 'verbs 'mark ())\n"))
    (die s) (say err ("bake: " + s + "\n"), 2)
    (commas s) (filter (w \ 0 < #w) (split "," s))
    (list-units _)

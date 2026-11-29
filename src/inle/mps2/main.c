@@ -1,5 +1,5 @@
 // qemu MPS2+ AN500 (Cortex-M7) frontend: console and clock over ARM semihosting. all C is
-// mooncc -t thumb2; only start.S and the final ld are arm-none-eabi. exit 42 = the laws hold
+// mooncc -t t32; only start.S and the final ld are arm-none-eabi. exit 42 = the laws hold
 #include "../../love/love.h"
 #include "../bput.h"
 

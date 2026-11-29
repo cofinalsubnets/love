@@ -25,7 +25,7 @@ void hardfault_report(uint32_t *frame) {
 
 // mkboot.l's cstartup falls in here
 void cmain(void) {
-  // FPU on before any float code: thumb2sp still rides the S/D registers
+  // FPU on before any float code: t32sp still rides the S/D registers
   REG(SCB_CPACR) |= (0xFu << 20);
   arm_dsb_isb();
   // .data and .bss before clocks, so no read of a global races the copy

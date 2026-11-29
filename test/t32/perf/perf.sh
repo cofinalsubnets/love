@@ -1,29 +1,29 @@
-# test/thumb2/perf/perf.sh -- mooncc's thumb2sp codegen against gcc's, on qemu's M4. from the tree's root:
-#   sh test/thumb2/perf/perf.sh count [moon|libgcc|gcc]   instructions per dmul, dadd, sin call, stepped by gdb
+# test/t32/perf/perf.sh -- mooncc's t32sp codegen against gcc's, on qemu's M4. from the tree's root:
+#   sh test/t32/perf/perf.sh count [moon|libgcc|gcc]   instructions per dmul, dadd, sin call, stepped by gdb
 #        moon: mooncc's bench and lm.c over src rt.c; libgcc: the same over libgcc; gcc: gcc -O2 throughout
-#   sh test/thumb2/perf/perf.sh diff [REV]                 src rt.c against REV's (HEAD), 160k cases bit for bit
-#   sh test/thumb2/perf/perf.sh probe                      kit.c and kit2.c on thumb2sp and thumb2; 0 = held
-#   sh test/thumb2/perf/perf.sh meter [TARGET] [DIR]       love on qemu's M7 (thumb2sp unless named): the instructions its boot
+#   sh test/t32/perf/perf.sh diff [REV]                 src rt.c against REV's (HEAD), 160k cases bit for bit
+#   sh test/t32/perf/perf.sh probe                      kit.c and kit2.c on t32sp and t32; 0 = held
+#   sh test/t32/perf/perf.sh meter [TARGET] [DIR]       love on qemu's M7 (t32sp unless named): the instructions its boot
 #        and work.l execute, counted by insn.c, and .text; DIR keeps a build apart for a compare
-# wants out/love, arm-none-eabi-{gcc,ld,gdb}, qemu-system-arm, and test_thumb2sp's out/thumb2sp (start.o, link.ld)
-p=test/thumb2/perf
-o=out/thumb2perf
-d=out/thumb2sp
+# wants out/love, arm-none-eabi-{gcc,ld,gdb}, qemu-system-arm, and test_t32sp's out/t32sp (start.o, link.ld)
+p=test/t32/perf
+o=out/t32perf
+d=out/t32sp
 cpu="-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16"
 lmi="-Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include"
 lm=src/apps/moon/lib/moonlibc/math/lm.c
 mkdir -p $o
-[ -s $d/start.o ] || { echo "perf: no $d/start.o -- make test_thumb2sp first"; exit 1; }
+[ -s $d/start.o ] || { echo "perf: no $d/start.o -- make test_t32sp first"; exit 1; }
 lg=$(arm-none-eabi-gcc $cpu -print-libgcc-file-name)
 mc() { LOVE_NO_IMAGE= out/love mooncc "$@"; }
 
 # entry to return: a breakpoint on each fn's first instruction, then stepi until pc is lr's
 count() {
   case ${1:-moon} in
-  moon)   mc -t thumb2sp -c $p/sfbench.c $o/b.o && mc -t thumb2sp $lmi -c $lm $o/lm.o \
-            && mc -t thumb2sp -c src/apps/moon/lib/rt.c $o/rt.o \
+  moon)   mc -t t32sp -c $p/sfbench.c $o/b.o && mc -t t32sp $lmi -c $lm $o/lm.o \
+            && mc -t t32sp -c src/apps/moon/lib/rt.c $o/rt.o \
             && arm-none-eabi-ld -T $d/link.ld $d/start.o $o/b.o $o/rt.o $o/lm.o -o $o/b.elf || exit 2 ;;
-  libgcc) mc -t thumb2sp -c $p/sfbench.c $o/b.o && mc -t thumb2sp $lmi -c $lm $o/lm.o \
+  libgcc) mc -t t32sp -c $p/sfbench.c $o/b.o && mc -t t32sp $lmi -c $lm $o/lm.o \
             && arm-none-eabi-ld -T $d/link.ld $d/start.o $o/b.o $o/lm.o $lg -o $o/b.elf || exit 2 ;;
   gcc)    arm-none-eabi-gcc $cpu -O2 -ffreestanding -c $p/sfbench.c -o $o/b.o \
             && arm-none-eabi-gcc $cpu -O2 -ffreestanding $lmi -c $lm -o $o/lm.o \
@@ -52,7 +52,7 @@ count() {
 rtobj() { # rtobj SRC PREFIX OUT
   ren=""
   for f in dmul dadd dsub ddiv llsl llsr lasr lmul dcmpeq dcmplt dcmple dcmpge dcmpgt dcmpun i2d ui2d d2iz d2uiz l2d d2lz f2d d2f; do ren="$ren --redefine-sym __aeabi_$f=$2_$f"; done
-  mc -t thumb2sp -c $1 $3.o || exit 2
+  mc -t t32sp -c $1 $3.o || exit 2
   arm-none-eabi-objcopy $ren $3.o $3.l.o
   for s in $(arm-none-eabi-nm $3.l.o | awk '$2 == "T" && ($3 ~ /^__/) {print $3}'); do
     arm-none-eabi-objcopy --localize-symbol=$s $3.l.o
@@ -69,7 +69,7 @@ diff1() {
 
 # the stones baker's objects carry facets, and its text is ours: an empty one counts the boot, work.l the work
 meter() {
-  t=${1:-thumb2sp}; m=$o/${2:-$t}
+  t=${1:-t32sp}; m=$o/${2:-$t}
   mkdir -p $m out/mps2
   gcc -shared -fPIC -O2 $(pkg-config --cflags glib-2.0) -o $o/insn.so $p/insn.c || exit 2
   one() { # one STONES.H -> the instructions the baker executes
@@ -89,10 +89,10 @@ meter() {
 
 probe() {
   rc=0
-  for t in thumb2sp thumb2; do
+  for t in t32sp t32; do
     case $t in
-    thumb2sp) c="-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16"; m=mps2-an386; sd=out/thumb2sp ;;
-    thumb2)   c="-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16"; m=mps2-an500; sd=out/thumb2 ;;
+    t32sp) c="-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16"; m=mps2-an386; sd=out/t32sp ;;
+    t32)   c="-mcpu=cortex-m7 -mthumb -mfloat-abi=hard -mfpu=fpv5-d16"; m=mps2-an500; sd=out/t32 ;;
     esac
     [ -s $sd/start.o ] || { echo "perf: no $sd/start.o -- make test_$t first"; exit 1; }
     arm-none-eabi-gcc $c -c $p/kh.c -o $o/kh.o || exit 3

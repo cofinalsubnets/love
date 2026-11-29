@@ -360,16 +360,16 @@
                'rv64 'rv64  'riscv 'rv64  'riscv64 'rv64
                'rv32 'rv32  'riscv32 'rv32
                'wasm 'wasm  'wasm64 'wasm
-               'thumb1 'thumb1  'cortex-m0 'thumb1
-               'thumb2 'thumb2  'cortex-m7 'thumb2
-               'arm 'arm  'armv7l 'arm  'armv8l 'arm  'armhf 'arm
-               'thumb2sp 'thumb2sp  'playdate 'thumb2sp
+               't16 't16  'cortex-m0 't16  'thumb1 't16
+               't32 't32  'cortex-m7 't32  'thumb2 't32
+               't32a 't32a  'arm 't32a  'armv7l 't32a  'armv8l 't32a  'armhf 't32a
+               't32sp 't32sp  'playdate 't32sp  'thumb2sp 't32sp
                'i386 'i386  'i686 'i386  'ia32 'i386  'x86 'i386
                'i386m16 'i386m16
                'mips 'mips  'mipsbe 'mips
                'xtensa 'xtensa  'esp32 'xtensa}
    ; uname's machine and a gnu triple's head; () for the embedded targets
-   arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 'arm "armv7l"}
+   arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
    ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels
    os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'macos "Darwin" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
@@ -1608,14 +1608,13 @@
 ;             script of the same name
 ;   (seat p)  argv[0], by its basename
 ; a verb takes the args after its name and answers a status charm.
-(module '(verbs any? bn call carried carry dash enlist fills fire get holds lazy lift mark mods need prov ros seat seatof tab trait unit used word)
+(module '(verbs call carried carry enlist fills fire get holds lazy lift mark mods need prov ros seat seatof tab trait unit word)
 (: tab {}   ; nil? when empty: ask it with peep, not by testing it
    ; the roster's, below: 'files (path . baked) newest first, 'rising while a unit loads,
    ; 'stowed the carried paths read this bake; verb -> path, module -> path, unit -> the
-   ; units it borrows from, unit -> 1 once raised, unit -> 1 when it has a left-out file,
-   ; path -> 1 when left out, path -> 1 when carried
+   ; units it borrows from, unit -> 1 once raised, path -> 1 when carried
    ros {'cur "src/love/boot"}
-   prov {} mods {} need {} up {} lefts {} lazies {} carried {}
+   prov {} mods {} need {} up {} carried {}
    ; the packs read this session, by name (below)
    pks {}
    ; what a verb says of itself -- name -> {trait v}, v 1 or a function of the call's args:
@@ -1635,7 +1634,7 @@
                 (lit? v ? v
                  (fill 'f @ f
                     (lit? f ? (pin fill 'f (), f (), tab k)
-                       (string k @ u (lefts u && !(up u) ? (rise u, tab k) (packed k)))))))
+                       (string k @ u (leaves? u && !(up u) ? (rise u, tab k) (packed k)))))))
    ; register a verb: ts a list of trait words, or (word . f) with f a function of the args
    (enlist k f ts) (pin tab k f,
                     pin traits k (foldl (\ t x (two? x ? (pin t <x >x) (pin t x 1))) {} ts))
@@ -1646,8 +1645,7 @@
    (call k as) (get k @ f (lit? f ? (urun f as)))
    bn (cite 'path 'pbase)
    (dotl? w) (#w @ n (2 < n && snip w (n - 2) n = ".l"))
-   (sl? w)   (: n #w (go i) (? (n <= i) 0 (w i = 47) 1 (go (i + 1))) (go 0))
-   (word w)  (sl? w || dotl? w ? () (get (name w)))
+   (word w)  (elem 47 (chars w) || dotl? w ? () (get (name w)))
    ; never for argv[0] `love`. a dash-led name (login(1)'s mark) finds the verb past the
    ; dash, which hears --login first when it says 'login
    (seat p)  (bn p @ b (dash b @ w
@@ -1661,13 +1659,8 @@
                     (each (G 'lay (map (n \ (n . #n)) ns) (G 'screen 1) 1)
                           (l \ (puts l, putc 10)))
                     (each ns (n \ (puts n, putc 10)))))
-   ; sorted: a tablet's key order is unstable
-   (vsort ws) (ws @- ws (p . s)
-               (: r (vsort s)
-                (ins x l) (l @- [x] (a . u) (string x < string a ? (x . l) (a . ins x u)))
-                (ins p r)))
    _ (pin tab 'verbs
-        (as \ (? (atom? as) (vlist (vsort (keys tab)), flush out)
+        (as \ (? (atom? as) (vlist (sort (keys tab)), flush out)
                  (<as = "--help")
                   (puts "usage: verbs   (the names this artifact answers to)\n", flush out, 0)
                  (say err "verbs: unknown option \(<as)\n", flush err, 2))))
@@ -1678,26 +1671,22 @@
    ;   (seatof ws a)  the same over a list handed in
    ; a bake pins no `cmdline`, so there nothing matches. ask the answer with two?.
    (dash w)    (0 < #w && w 0 = 45 ? (snip w 1 #w) w)   ; -sh: login(1)'s mark
-   (any? w (a . u)) (a = w || any? w u)
-   (mine? ws w) (any? (dash (bn w)) ws)
+   (mine? ws w) (elem (dash (bn w)) ws)
    (seatof ws a) (? (atom? a) ()
                     (<a = "-l") (two? >a ?                     ; a preload named for me: the shebang's lane
                                  (mine? ws <>a ? (<>a . >>a) (seatof ws >>a)))
                     (mine? ws <a) (<a . >a))
-   (fire ws)   (ros 'rising ? () (seatof ws (elem 'cmdline (names ()) ? >cmdline)))
+   (fire ws)   (ros 'rising ? () (seatof ws (cmd? () ? >cmdline)))
+   (cmd? _)    (elem 'cmdline (names ()))   ; a bake pins none
 
    ; --- the roster. a bake's cat marks each file ahead of its forms, and a mark lays the verbs
    ; and modules added since the last at the file they came from; (mark ()) closes the cat.
    ; a carried file is read too, and at the close set aside: its verbs stubs that
    ; raise its unit off /love at the first call, its modules out of the registry.
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
-   ; its modules, and the units it borrows from.
+   ; its modules, and the units it borrows from, each spelled.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
-   (unit p) (#p @ n
-               (9 < n && snip p 0 9 = "src/apps/" ?
-                  (: (go i) (? (n <= i) (snip p 9 (n - 2)) (p i = 47) (snip p 9 i) (go (i + 1)))
-                     (go 9))
-                  p))
+   (unit p) (p @ ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
                 (each (keys tab) (k \ (string? (prov k) ? 0 (pin prov k c))),
                  each (keys (lib ())) (k \ (nom? k && !(string? (mods k)) ? (pin mods k c) 0))))
@@ -1712,7 +1701,7 @@
               (two? ps ?
                  (pin ros 'stowed (),
                   (two? ((cite 'posix 'readdir) "/love/src") ?
-                     (each (sow ps) (r \ r @ [p vs ms ns] (map name ms @ mn (each mn (m \ pull (lib ()) m 0), lazy p (map name vs) mn ns))))),
+                     (each (sow ps) (r \ r @ [p vs ms ns] (each ms (m \ pull (lib ()) (name m) 0), lazy p vs ms ns)))),
                   pin ros 'cur ())))
    ; [p verbs modules needs] for each of ps, names spelled: read in a forked child, so the image
    ; keeps none of their code, or here, code and all, where nothing forks. a unit's needs ride
@@ -1736,36 +1725,38 @@
                      (: _ (cl >pp)
                         t (fdopen <pp @ r (slurp r @ t (cl r, t)))
                         (wait k = 0 ? (sound t @ (x . _) x (scare 'carry-read ps)) (scare 'carry-read ps)))))))
-   (lazy p vs ms ns) (settle (), pin ros 'cur p,
-                      each ms (m \ pin mods m p),
-                      each vs (v \ pin prov v p),
-                      unit p @ u (pin need u (foldl (a \ w \ (elem w a ? a (a + [w]))) (need u) ns)),
-                      leave p vs)
+   (lazy p vs ms ns) (: ws (map name vs)
+                      (settle (), pin ros 'cur p,
+                       each ms (m \ pin mods (name m) p),
+                       each ws (v \ pin prov v p),
+                       unit p @ u (pin need u (foldl (a \ w \ (elem w a ? a (a + [w]))) (need u) ns)),
+                       leave p ws))
    (leave p vs) (pin ros 'files ((p . 0) . ros 'files),
-                 pin lefts (unit p) 1,
-                 pin lazies p 1,
                  each vs (v \ pin tab v (stub v)))
+   ; p left out; a unit u with a file left out
+   (left? p) (elem (p . 0) (ros 'files))
+   (leaves? u) (any (f \ >f = 0 && unit <f = u) (ros 'files))
    ; a borrow or cite while a file is laid: m's unit, when another's, joins the file's unit's needs
    (used m) (ros 'cur @ c
               (string? c ?
                  (mods m @ q (unit c @ u
                     (string? q && unit q != u && !(elem (unit q) (need u)) ? (pin need u (need u + [(unit q)])) 0)))))
    ; a module, raised with its unit when a left-out file holds it; () when none does
-   (lift m) (lib () m @ M (tablet? M ? M (mods m @ p (string? p && lazies p ? (rise (unit p), lib () m) (pk-lift m)))))
+   (lift m) (lib () m @ M (tablet? M ? M (mods m @ p (string? p && left? p ? (rise (unit p), lib () m) (pk-lift m)))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)
                                 (say err "love: \(v): its unit \(unit (prov v)) did not register it\n", 1))))
    ; raise u and the left-out units it needs: their files in cat order, read off /love into
    ; the session. their fire lines stay quiet, since a load is not a run
-   (rise u) (: (cl s w) (elem w s || up w || !(lefts w) ? s (foldl cl (w . s) (need w)))
+   (rise u) (: (cl s w) (elem w s || up w || !(leaves? w) ? s (foldl cl (w . s) (need w)))
                us (cl () u)
-               fs (filter (f \ >f = 0 && elem (unit <f) us) (rev (ros 'files)))
+               fs (map cap (filter (f \ >f = 0 && elem (unit <f) us) (rev (ros 'files))))
                (two? us ?
                   (each us (w \ pin up w 1),
-                   each (keys prov) (k \ (lazies (prov k) && elem (unit (prov k)) us ? (pin tab k ()) 0)),
+                   each (keys prov) (k \ (elem (prov k) fs ? (pin tab k ()) 0)),
                    pin ros 'rising 1,
-                   trap (_ \ each fs (f \ rise1 <f)) () (\ a b (pin ros 'rising (), scare a b)),
+                   trap (_ \ each fs rise1) () (\ a b (pin ros 'rising (), scare a b)),
                    pin ros 'rising ())))
    (rise1 p) (load1 ("/love/" + p))
    (load1 p) ((cite 'posix 'open) p "r" @ q
@@ -1776,7 +1767,7 @@
    ; name order. a pack never pins over a verb already laid, and a bake reads none
    (pk-root _) (cite 'path 'nest 0 + "/pack")
    ; a pack's files, () for a name that is no folder of .l files
-   (pk-files n) (? (!(elem 'cmdline (names ())) || 0 = #n || n 0 = 46 || elem 47 (chars n)) ()
+   (pk-files n) (? (!(cmd? ()) || 0 = #n || n 0 = 46 || elem 47 (chars n)) ()
                    ((cite 'posix 'readdir) (pk-root () + "/" + n) @ l
                       (two? l ? (sort (filter (f \ dotl? f && f 0 != 46) l)))))
    ; read pack n once a session; 1 when it was read
@@ -1796,7 +1787,7 @@
    (pk-list _) (: r (pk-root ())
                   ns ((cite 'posix 'readdir) r @ l (two? l ? (sort (filter (n \ two? (pk-files n)) l))))
                   ((? (atom? ns) (puts "pack: none under \(r)\n")
-                      (each ns (n \ puts (n + (lit? (tab (name n)) || lefts n ? " (the table wins)" "") + "\n")))),
+                      (each ns (n \ puts (n + (lit? (tab (name n)) || leaves? n ? " (the table wins)" "") + "\n")))),
                    flush out))
    _ (pin tab 'pack
         (as \ (? (atom? as || <as = "--list") (pk-list (), 0)

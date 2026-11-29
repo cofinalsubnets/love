@@ -38,8 +38,8 @@
           (quit 1)))
    ; the target as mooncc's -t, a line naming none being a64
    arch (? (atom? tgt) "a64" (<tgt = "--target=aarch64-linux-gnu") "a64" (<tgt = "--target=x86_64-linux-gnu") "x64"
-              (<tgt = "--target=arm-linux-gnueabi") "thumb2" ())
-   tsel (arch = "thumb2" ? ["-t" arch "-os" "linux"] ["-t" arch])   ; the hosted profile is thumb2 with its kernel named
+              (<tgt = "--target=arm-linux-gnueabi") "t32" ())
+   tsel (arch = "t32" ? ["-t" arch "-os" "linux"] ["-t" arch])   ; the hosted profile is t32 with its kernel named
    (moon? _) ((elem "-c" av || elem "-S" av) && two? srcs && string? tg && string? arch)
    ; mooncc names no compiler family, and the kernel refuses one it does not know: it is lent the
    ; clang's the .config was made for ($HEARTS_CLANG_VERSION, hk-cc's; else the pinned 22.1.8). it

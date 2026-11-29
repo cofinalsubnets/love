@@ -86,7 +86,7 @@ override HCC := $(filter-out 0,$(HCC))
 # binary), 0 = the trampoline loop. the host runs $(tco); the kernel lane and the wasm seat take
 # src/love/love.h's own default of 1, wasm's return_call being worth 1.31x. love0 takes its own
 # cc's answer (l0tco). PINNED to 0 on love0's twins (out/00 and out/gcs0, the trampoline's
-# coverage) and the two seats with no sibcall, mps2's thumb1 face and the playdate simulator.
+# coverage) and the two seats with no sibcall, mps2's t16 face and the playdate simulator.
 tco ?= 1
 # ..but what $(CC) compiles of the vm (liblove.a: out/front, an HCC love) takes it only where
 # $(CC) has musttail (gcc 15+, clang): an older gcc gets the trampoline, mooncc's

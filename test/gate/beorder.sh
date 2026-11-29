@@ -12,7 +12,7 @@ rm -rf "$d"; mkdir -p "$d/be"
 
 srcs="test/cc/01-arith.c test/cc/16-call.c test/cc/49-global-init.c test/cc/53-str-global.c test/cc/54-global-ptr.c"
 names=
-for tgt in x64 a64 rv64 rv32 xtensa arm thumb1 i386; do
+for tgt in x64 a64 rv64 rv32 xtensa t32a t16 i386; do
   for f in $srcs; do
     n=$tgt-$(basename "$f" .c).o
     "$love" mooncc -c -t $tgt -o "$d/$n" "$f" > "$d/cc.log" 2>&1 || { cat "$d/cc.log"; fail "mooncc -t $tgt $f"; }
@@ -36,7 +36,7 @@ else
 fi
 
 # a link reads the turned objects as the originals
-for tgt in x64 rv32 arm i386; do
+for tgt in x64 rv32 t32a i386; do
   "$love" mooncc -t $tgt -o "$d/$tgt.elf" "$d/$tgt-54-global-ptr.o" > "$d/ld.log" 2>&1 || { cat "$d/ld.log"; fail "link $tgt"; }
   "$love" mooncc -t $tgt -o "$d/be/$tgt.elf" "$d/be/$tgt-54-global-ptr.o" > "$d/ld.log" 2>&1 || { cat "$d/ld.log"; fail "link $tgt, turned"; }
   cmp -s "$d/$tgt.elf" "$d/be/$tgt.elf" || fail "$tgt: a link of the turned object differs"

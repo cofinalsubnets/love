@@ -589,7 +589,7 @@
    (ld-patchr lk oi si from to base acc)
     (: ob (lk 'ot oi) r (ob 'sec si) s (ob 'src) o0 (r 3) sz to
        mach (peep lk 'mach 183) abs (peep lk 'abs 257)
-       be (backends (mach @ 62 'x64 40 'thumb2 'a64))
+       be (backends (mach @ 62 'x64 40 't32 'a64))
        ; a weak undefined: a branch falls to the next instruction, a pc-relative field reads
        ; the place, an absolute one the addend
        (weak k p a) (? (elem k '(279 280 282 283)) (p + 4 + a) (elem k '(260 261 273 274 275)) (p + a) a)
@@ -1543,7 +1543,7 @@
                                 (d < (hex ? 16 10) ? (go (i + 1) (a * (hex ? 16 10) + d)) ())))
                  (#t @ 0 () (go (hex ? 2 0) 0)))
    (ld-emu m) (? (elem m '("aarch64elf" "aarch64linux")) 'a64 (elem m '("elf_x86_64")) 'x64 (m = "elf_i386") 'i386
-                 (elem m '("elf64lriscv")) 'rv64 (elem m '("armelf" "armelf_linux_eabi")) 'arm ())
+                 (elem m '("elf64lriscv")) 'rv64 (elem m '("armelf" "armelf_linux_eabi")) 't32a ())
    (ld-args as)
     (: o {'ins () 'emu () 'apply 0 'discard 'default 'orphan "place" 'whole 0 'relro 1 'reloc 0
           'shared 0 'symbolic 0 'a53 0 'nmagic 0 'bti 0 'relr 0 'strip 0 'ver 0 'bid 0 'pie 0 'tgt () 'und () 'ehh 0 'erel 0 'notext 0}

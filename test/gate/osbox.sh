@@ -3,7 +3,7 @@
 # box with the same text and status, leg by leg; *_SEED=1 adds `love seed` on the box.
 # macos meets no ELF: each leg links a mach-o twin for the box, and the two answer alike.
 # the box: *_SSH, else bee's host with the cap OS-ARCH; skips without one
-# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|macos [x64|a64|rv64|arm|i386]
+# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|macos [x64|a64|rv64|t32|i386]
 . test/gate/skip.sh
 set -u
 
@@ -11,6 +11,8 @@ ho=$1
 love0=$2
 os=${3:-freebsd}
 arch=${4:-x64}
+# the default lane's flags: a hosted t32 names its kernel, linux's as the rest default to
+mt="-t $arch"; [ "$arch" != t32 ] || mt="-t t32 -os linux"
 case "$os-$arch" in
   netbsd-x64)    box=${NBSD_SSH:-};       sd=${NBSD_SEED:-} ;;
   freebsd-x64)   box=${FBSD_SSH:-};       sd=${FBSD_SEED:-} ;;
@@ -18,17 +20,17 @@ case "$os-$arch" in
   netbsd-a64)  box=${NBSD_ARM64_SSH:-}; sd=${NBSD_ARM64_SEED:-} ;;
   freebsd-rv64) box=${FBSD_RV64_SSH:-}; sd= ;;    # the trophy ships an x64 love; none for rv64 yet
   netbsd-rv64)  box=${NBSD_RV64_SSH:-}; sd= ;;
-  freebsd-arm) box=${FBSD_ARM_SSH:-${FBSD_ARM64_SSH:-}}; sd= ;;
-  netbsd-arm)  box=${NBSD_ARM_SSH:-${NBSD_ARM64_SSH:-}}; sd= ;;
+  freebsd-t32) box=${FBSD_ARM_SSH:-${FBSD_ARM64_SSH:-}}; sd= ;;
+  netbsd-t32)  box=${NBSD_ARM_SSH:-${NBSD_ARM64_SSH:-}}; sd= ;;
   freebsd-i386) box=${FBSD_I386_SSH:-${FBSD_SSH:-}}; sd= ;;
   netbsd-i386)  box=${NBSD_I386_SSH:-${NBSD_SSH:-}}; sd= ;;
   macos-x64)    box=${MAC_SSH:-}; sd= ;;
   *) echo "osbox: no box is defined for $os on $arch" >&2; exit 1 ;;
 esac
 [ -n "$box" ] || box=$("$ho/love" bee --on "$os-$arch" --ssh 2>/dev/null) || box=
-# an arm64 BSD runs armv7 binaries in its 32-bit lane, so an a64 box answers for arm too, and
+# an arm64 BSD runs armv7 binaries in its 32-bit lane, so an a64 box answers for t32 too, and
 # an amd64 one for i386
-[ -n "$box" ] || [ "$arch" != arm ] || box=$("$ho/love" bee --on "$os-a64" --ssh 2>/dev/null) || box=
+[ -n "$box" ] || [ "$arch" != t32 ] || box=$("$ho/love" bee --on "$os-a64" --ssh 2>/dev/null) || box=
 [ -n "$box" ] || [ "$arch" != i386 ] || box=$("$ho/love" bee --on "$os-x64" --ssh 2>/dev/null) || box=
 t=test_$os; [ "$arch" = x64 ] || t=test_${os}_${arch}
 d=$ho/$os-$arch
@@ -44,7 +46,7 @@ if [ "$arch" = a64 ]; then
 elif [ "$arch" = rv64 ]; then
   command -v qemu-riscv64 > /dev/null || gate_skip "$t: skipped (no qemu-riscv64 for the local half)"
   run() { qemu-riscv64 "$@"; }
-elif [ "$arch" = arm ]; then
+elif [ "$arch" = t32 ]; then
   command -v qemu-arm >/dev/null 2>&1 || gate_skip "$t: skipped (no qemu-arm for the local half)"
   run() { qemu-arm "$@"; }
 else
@@ -179,7 +181,7 @@ int main(int argc, char **argv) {
   write(1, m, strlen(m));
   return 42; }
 EOF
-moon0 -t "$arch" "$d/uv1.c" -o "$d/uv1" || fail "uv1: the default-lane compile"
+moon0 $mt "$d/uv1.c" -o "$d/uv1" || fail "uv1: the default-lane compile"
 twin uv1 uv1 || fail "uv1: the mach-o compile"
 [ "$(dd if="$d/uv1" bs=1 skip=7 count=1 2>/dev/null | od -An -tu1 | tr -d ' ')" = 9 ] \
   || fail "uv1: not born branded EI_OSABI=9"
@@ -235,7 +237,7 @@ fi
 echo "$t: UV1 -- ONE default-lane binary answered both kernels the same"
 
 # uv2: rung2.c -- open flags, stat, dirent, mmap, signals, fork, translated at runtime
-moon0 -t "$arch" "$d/rung2.c" -o "$d/uv2" || fail "uv2: the default-lane compile"
+moon0 $mt "$d/rung2.c" -o "$d/uv2" || fail "uv2: the default-lane compile"
 twin rung2 uv2 || fail "uv2: the mach-o compile"
 l2=$(run "$d/uv2" < /dev/null; echo "rc=$?")   # rung2.c asserts isatty(0)==0
 f2=$($box 'cat > /tmp/uv2 && chmod +x /tmp/uv2 && /tmp/uv2; echo "rc=$?"' < "$(boxbin uv2)") \
@@ -354,7 +356,7 @@ int main(void) {
   return 42;
 }
 EOF
-moon0 -t "$arch" "$d/uvnet.c" -o "$d/uvnet" || fail "uvnet: the default-lane compile"
+moon0 $mt "$d/uvnet.c" -o "$d/uvnet" || fail "uvnet: the default-lane compile"
 twin uvnet uvnet || fail "uvnet: the mach-o compile"
 ln=$(run "$d/uvnet" < /dev/null; echo "rc=$?")
 fn=$($box 'cat > /tmp/uvnet && chmod +x /tmp/uvnet && /tmp/uvnet; echo "rc=$?"' < "$(boxbin uvnet)") \
@@ -423,7 +425,7 @@ int main(void) {
   return 42;
 }
 EOF
-moon0 -t "$arch" "$d/uvsig.c" -o "$d/uvsig" || fail "uvsig: the default-lane compile"
+moon0 $mt "$d/uvsig.c" -o "$d/uvsig" || fail "uvsig: the default-lane compile"
 twin uvsig uvsig || fail "uvsig: the mach-o compile"
 ls2=$(run "$d/uvsig" < /dev/null; echo "rc=$?")
 fs2=$($box 'cat > /tmp/uvsig && chmod +x /tmp/uvsig && /tmp/uvsig; echo "rc=$?"' < "$(boxbin uvsig)") \
@@ -467,7 +469,7 @@ int main(void) {
   return 42;
 }
 EOF
-moon0 -t "$arch" "$d/uvpty.c" -o "$d/uvpty" || fail "uvpty: the default-lane compile"
+moon0 $mt "$d/uvpty.c" -o "$d/uvpty" || fail "uvpty: the default-lane compile"
 twin uvpty uvpty || fail "uvpty: the mach-o compile"
 lp=$(run "$d/uvpty" < /dev/null; echo "rc=$?")
 fp=$($box 'cat > /tmp/uvpty && chmod +x /tmp/uvpty && /tmp/uvpty; echo "rc=$?"' < "$(boxbin uvpty)") \
@@ -562,7 +564,7 @@ int main(void) {
   write(1, m, strlen(m));
   return 42; }
 EOF
-moon0 -t "$arch" "$d/uvsi.c" -o "$d/uvsi" || fail "uvsi: the default-lane compile"
+moon0 $mt "$d/uvsi.c" -o "$d/uvsi" || fail "uvsi: the default-lane compile"
 twin uvsi uvsi || fail "uvsi: the mach-o compile"
 lout=$(run "$d/uvsi"; echo "rc=$?")
 fout=$($box 'cat > /tmp/uvsi && chmod +x /tmp/uvsi && /tmp/uvsi; echo "rc=$?"' < "$(boxbin uvsi)") \
@@ -632,7 +634,7 @@ int main(void) {
   printf("uvth: count=%d sum=%ld distinct=%d timedout=%d\n", count, sum, distinct, to == ETIMEDOUT);
   return 42; }
 EOF
-moon0 -t "$arch" "$d/uvth.c" -o "$d/uvth" || fail "uvth: the default-lane compile"
+moon0 $mt "$d/uvth.c" -o "$d/uvth" || fail "uvth: the default-lane compile"
 lout=$(run "$d/uvth"; echo "rc=$?")
 fout=$($box 'cat > /tmp/uvth && chmod +x /tmp/uvth && /tmp/uvth; echo "rc=$?"' < "$d/uvth") \
   || fail "uvth: the box could not take or run it"
