@@ -92,11 +92,12 @@ void serial_putc(int c) {
   for (int i = 0; i < 100000 && (mmio_rd(UART_PHYS, UARTFR) & FR_TXFF); i++) {}
   mmio_wr(UART_PHYS, UARTDR, (uint8_t) c); }
 
-// from k_irq: drain, then clear receive and receive-timeout
+// from k_irq: clear receive and receive-timeout, then drain. the clear comes first, so a byte
+// landing after the last look at the FIFO raises its own interrupt
 static void k_uart(void) {
+  mmio_wr(UART_PHYS, UARTICR, (1u<<4) | (1u<<6));
   while (!(mmio_rd(UART_PHYS, UARTFR) & FR_RXFE))
-    kq(mmio_rd(UART_PHYS, UARTDR) & 0xff);
-  mmio_wr(UART_PHYS, UARTICR, (1u<<4) | (1u<<6)); }
+    kq(mmio_rd(UART_PHYS, UARTDR) & 0xff); }
 
 // GICv2
 #define GICD_CTLR       0x000          // distributor control

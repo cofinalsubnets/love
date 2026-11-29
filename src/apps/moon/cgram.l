@@ -43,15 +43,13 @@
    (cx-num ps t)
     (: k (tkk t) v (tkv t)
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
+          (pwch ps t) (pwch ps t)
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
           (k = 'flo) ['flo (cflo v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
           ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo v)]]]]))
    (cx-wstr ps t)
-    (: ety (? (tkk t = 'str16 || ps 'swch) 'ushort
-              (tkk t = 'str32) 'uint
-              (wchu? (ps 'tgt)) 'uint
-              'int)
+    (: ety (pwel ps (tkk t))
        (s16 l) (? (atom? l) ()
                   (65536 <= <l) (<l - 65536 @ v
                                    (55296 + (v >> 10) . 56320 + (v & 1023) . s16 >l))

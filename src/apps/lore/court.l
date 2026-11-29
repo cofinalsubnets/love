@@ -329,7 +329,7 @@
     ; the trunk: leaning straight on, a little crooked, to the fork
     hf (rr 7.6 8.6) lean (rr 1.3 1.6)   ; the fork's height and how far it stands off the foot
     (tp f) (c+ (c+ base (c* (lean * f) cdir)) [0.0 (hf * f) 0.0])
-    tq (map (f \ (0.0 < f < 1.0 ? (c+ (tp f) [(rr -0.1 0.1) 0.0 (rr -0.1 0.1)]) (tp f))) [0.0 0.2 0.4 0.6 0.8 1.0])   ; its crook
+    tq (map (f \ (0.0 < f < 1.0 ? (: cx (rr -0.1 0.1) cz (rr -0.1 0.1) (c+ (tp f) [cx 0.0 cz])) (tp f))) [0.0 0.2 0.4 0.6 0.8 1.0])   ; its crook
     _ (each ^5 (i \ seg! (tq i) (tq (i + 1)) (0.22 - 0.08 * i / 5.0)))   ; its girth, foot to fork
     fk (tq 5)
     ; ..the fork: a long limb steep off to the lean's left, a short one up and back; ways weighed
@@ -337,13 +337,15 @@
     lh [-(cdir 2) 0.0 (cdir 0)]
     up (branch! fk (unit (c+ (c+ [0.0 2.0 0.0] (c* 1.6 cdir)) (c* 1.1 lh))) (rr 3.2 3.8) 6 0.12 0.07 0.3 0.0)   ; the long limb
     _ (head! up 4 (int (rr 10.0 13.99)))   ; its head: from joint 4, the stubs
-    ot (branch! fk (unit (c+ (c+ [0.0 1.6 0.0] (c* 0.4 cdir)) (c* (rr -0.3 -0.1) lh))) (rr 2.4 3.0) 5 0.12 0.08 0.3 0.0)   ; the short limb
+    ow (rr -0.3 -0.1) ol (rr 2.4 3.0)
+    ot (branch! fk (unit (c+ (c+ [0.0 1.6 0.0] (c* 0.4 cdir)) (c* ow lh))) ol 5 0.12 0.08 0.3 0.0)   ; the short limb
     _ (head! ot 3 (int (rr 9.0 12.99)))
     ; ..and off the long one, low, a limb or two out to the side with twigs of their own
     _ (each [2 3] (i \ (: d (spread (dir (up (i - 1)) (up i)) (rr 0.9 1.4))   ; off joints 2 and 3
                           st (branch! (up i) d (rr 1.5 2.6) 3 0.05 0.025 0.4 0.05)
                           (tuft! (st 3) (dir (st 2) (st 3)),
-                           each [1 2 3] (m \ spray! (st m) (unit (c+ (spread (dir (st (m - 1)) (st m)) (rr 0.3 0.9)) [0.0 0.2 0.0])) (rr 0.5 0.9) 2 0.3)))))
+                           each [1 2 3] (m \ (: w (unit (c+ (spread (dir (st (m - 1)) (st m)) (rr 0.3 0.9)) [0.0 0.2 0.0])) l (rr 0.5 0.9)
+                                                (spray! (st m) w l 2 0.3)))))))
     ; ..and the long ones sweeping out low off the long limb, twigs off them, leaves at every end
     _ (each ^(int (rr 2.0 3.99))   ; how many
         (j \ (: o (lerp (up 2) (up 3) (rr 0.0 1.0)) a (rr -0.5 0.3)   ; from where, turned how far
@@ -356,7 +358,7 @@
                  tuft! (sw 7) (dir (sw 6) (sw 7))))))
     fk)
  (tree-grow seed) (: g (rnd-new seed) (rr lo hi) (lo + (hi - lo) * rnd g)
-                     base [(rr 1.75 2.05) 0.0 (rr 1.2 1.5)]   ; its foot, x east and z north
+                     bx (rr 1.75 2.05) bz (rr 1.2 1.5) base [bx 0.0 bz]   ; its foot, x east and z north
                      (grove-new {'seed seed 'base base 'habit (tree-habit base) 'crown crown-y
                                  'inside inside 'keep? (p \ !(in-wall? p))}))
  ; --- the litter, laid once a run from the tree's seed: the heap at the trunk's foot, twigs,
@@ -385,10 +387,10 @@
    (round a d y) (keep [(bs 0 + d * cos a) y (bs 2 + d * sin a)])
    (from q) (sqrt (sq (q 0 - bs 0) + sq (q 2 - bs 2)))
    (mound d) (0.2 * sat (1.0 - (d - 0.25) / 0.7))
-   (bark _) (c* (rr 0.85 1.15) (barks (int (rr 0.0 4.99))))
+   (bark _) (: s (rr 0.85 1.15) j (int (rr 0.0 4.99)) (c* s (barks j)))
    ; ..a fork that would reach into the trunk goes the other way
    (fork a b r c fz k) (: p (lerp a b (rr 0.4 0.75)) ax (c+ b (c* -1.0 a))
-     ang ((rr 0.0 1.0 < 0.5 ? -1.0 1.0) * rr 0.4 0.9) ln (rr 0.3 0.55 * sqrt (dot ax ax))
+     sg (rr 0.0 1.0 < 0.5 ? -1.0 1.0) ang (sg * rr 0.4 0.9) ln (rr 0.3 0.55 * sqrt (dot ax ax))
      (tip g) (keep (c+ p (c* ln (unit (swivel (unit ax) [0.0 1.0 0.0] (g * ang))))))
      q (tip 1.0 @ q (from q < 0.3 + r ? (tip -1.0) q) @ q [(q 0) (max (0.55 * r) (q 1 + rr -0.1 0.05)) (q 2)])
      rd [p q (0.55 * r) c fz]
@@ -396,11 +398,11 @@
    (branch _) (: a (rr 0.0 tau) r (rr 0.022 0.06) c (bark 0) fz (rr 0.15 0.35)
      (lift q) [(q 0) (r + rr 0.0 1.0 * mound (from q)) (q 2)]
      ends (rr 0.0 1.0 < 0.35
-           ? [(lift (round a (0.27 + r) 0.0)) (lift (round (a + rr -0.15 0.15) (rr 0.6 1.1) 0.0))]
+           ? (: e0 (lift (round a (0.27 + r) 0.0)) da (rr -0.15 0.15) dl (rr 0.6 1.1) e1 (lift (round (a + da) dl 0.0)) [e0 e1])
            (: dv (rr -0.45 0.45) d ((0.27 + r + sq (rr 0.0 1.0) * 0.4) / cos dv)
               m (round a d 0.0) yaw (a + pi / 2.0 + dv) hl (rr 0.3 0.8)
               (end k) (lift (keep [(m 0 + k * hl * cos yaw) 0.0 (m 2 + k * hl * sin yaw)]))
-              [(end -1.0) (end 1.0)]))
+              e0 (end -1.0) e1 (end 1.0) [e0 e1]))
      rd [(ends 0) (ends 1) r c fz]
      (rr 0.0 1.0 < 0.6 ? (rd . fork (ends 0) (ends 1) r c fz 1) [rd]))
    ; ..each twig lies flat a little way out from the heap: two rows of points
@@ -409,7 +411,7 @@
                 cz (clamp (bs 2 + rad * sin a) (0.3 - yard-b) (yard-b - 0.3))
                 yaw (rr 0.0 tau) ln (rr 0.15 0.35) k (int (ln / 0.008))
                 cy (cos yaw) sy (sin yaw) th (rr 0.012 0.02)
-                c (c* (rr 0.75 1.15) (rr 0.0 1.0 < 0.3 ? [0.42 0.38 0.33] [0.34 0.24 0.15]))
+                cs (rr 0.75 1.15) c (c* cs (rr 0.0 1.0 < 0.3 ? [0.42 0.38 0.33] [0.34 0.24 0.15]))
                 ; ..three strands wide and three high, the top one the lightest
                 (catmap (j \ (: u (((j + 0.5) / k - 0.5) * ln)
                               (catmap (v \ (map (m \ [(cx + u * cy - v * sy) (0.01 + m * th) (cz + u * sy + v * cy)
@@ -419,7 +421,7 @@
    ; ..each leaf under one of the crown's, blown a little way off, kept off the walls
    (leaf _) (: i (pick 40 0) x (clamp (X i + rr -0.4 0.4) (0.08 - yard-a) (yard-a - 0.08))
                z (clamp (Z i + rr -0.4 0.4) (0.08 - yard-b) (yard-b - 0.08))
-               ang (rr 0.0 tau) c (c* (rr 0.8 1.1) (hues (int (rr 0.0 3.99))))
+               ang (rr 0.0 tau) cs (rr 0.8 1.1) c (c* cs (hues (int (rr 0.0 3.99))))
                (lying x z ang c))
    hi (filter (i \ K i = 2.0 && top - 1.5 < Y i) ^n)
    tops (two? hi ? (map (q \ hi (int (rr 0.0 (#hi - 0.5))) @ i [(X i) (Y i) (Z i)]) ^120) ())

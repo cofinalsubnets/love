@@ -15,12 +15,13 @@
    jitgroupir (G 'jitgroupir)  jitgroupirm (G 'jitgroupirm)  jitgroupirx (G 'jitgroupirx)  jitir (G 'jitir)  jitloop-n (G 'jitloop-n)  jitn (G 'jitn)
    jitnir (G 'jitnir)  jitsum (G 'jitsum)  jitcalloutsum (G 'jitcalloutsum)  jitcalloutx (G 'jitcalloutx)  calloutir (G 'calloutir)  calloutframeir (G 'calloutframeir)  loopcode (G 'loopcode)
    thloop (G 'thloop)  thcount (G 'thcount)  threadir (G 'threadir)  mkhir (G 'mkhir)  mkouterir (G 'mkouterir)
-   occurs? (G 'occurs?)  plift (G 'plift)  qualfr (G 'qualfr)  twolow (G 'twolow)  canon (G 'canon)
+   occurs? (G 'occurs?)  lift (G 'lift)  plift (G 'plift)  qualfr (G 'qualfr)  twolow (G 'twolow)  canon (G 'canon)
    nif (G 'nif)                                  ; the C install seam, a glaze member: every boot pulls it off the book
    (tloop f) (thloop (threadir (base-ev f) 0))     ; a written loop, as the hook's thread lane reads what ev made of it
    (anlow s) (canon ((G 'ev-lower) s)))             ; auto-ev's front: what autonat and twolow read
 (assert (lit? base-ev) (lit? autogroup) (lit? jitgroupir) (lit? assemble))
 (: tw twin)                                            ; a synonym, for canon's law below
+(: z_r {0 1})                                          ; a global spelled like a split twin's half, for twolow's law below
 
 (base-ev '(: ev base-ev
 (: (isum n) ((: (go i a) (? (< i n) (go (+ i 1) (+ a (* i 7))) a)) 0 0)
@@ -433,7 +434,7 @@
                 (hash-run 30))
        pl (plift rpl)
        (&& !(= pl rpl) (900 = (base-ev rpl)) (900 = (base-ev pl))                       ; fired + source->source semantic equivalence
-           (elem 'hash-run_scan (map (\ pr (? (two? (cap pr)) (caap pr) (cap pr))) (cap (anat-defs (cup pl)))))))   ; scan hoisted to a top-level sibling
+           (#(cap (anat-defs (cup pl))) > #(cap (anat-defs (cup rpl))))))   ; scan and bump hoisted to top-level siblings
     ; map lane: a read-only map probe glazes; h is bound to a tablet, so the fact makes m a map
     (ag '(: (msum m i acc) (? (< i 5) (msum m (+ i 1) (+ acc (peep m (+ 1 (* 97 i)) 0))) acc)
                 h (tablet 0) _ (pin h 1 10) _ (pin h 98 20) _ (pin h 195 30) _ (pin h 292 40) _ (pin h 389 50)
@@ -582,12 +583,40 @@
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
            (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
+    ; dren scopes a value row as ev does: its lambda's b is the outer one, never the later row's
+    (3 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (list (\ y b)) b 7 ((cap a) 0)))])
     ; dehof leaves a hof const bound when an inner binder takes its name: a named loop, a lambda param, a fn in a row
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
      (all (s \ o s = o (dehof s) && o s = o (ev s))
          '((: (b a) a c 3 (go y) (y) (+ (* c (- 0 c)) (: (go i a) (? (< i 3) (go (+ i 1) (+ a 5)) a) (go 0 0))))
            (: (go y) (y 1) (+ (go (\ v (* v 2))) ((\ go (go 5)) 4)))
            (: (go y) (y 1) h (: (go i) (+ i 1) (go 4)) (+ (go (\ v (* v 2))) h)))))
+    ; a pass's new names are mints and it substitutes through dren, so no user name is taken or captured: a hoisted loop
+    ;   named like a user def, a cask fill, a split twin, an inner loop shadowing the hoisted one, a value reading a later
+    ;   row. each holds to base-ev through ev and alone, on ev's lowered form or, for castbuild, the raw one
+    (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
+       (held p raw s) (: l (raw ? s (anlow s)) r (p l) (o s = o (ev s) && o s = o r && r != l))
+       grid '((mand c z it) (? (&& (< it 30) (<= (+ (* (re z) (re z)) (* (im z) (im z))) 4.0)) (mand c (+ (* z z) c) (+ it (z_r 0))) it)
+              (col px py acc) (? (< py 8) (col px (+ py 1) (+ acc (mand (twin (+ -2.0 (* px 0.25)) (+ -1.5 (* py 0.25))) (twin 0.0 0.0) 0))) acc)
+              (grid px acc) (? (< px 8) (grid (+ px 1) (+ acc (col px 0 0))) acc)
+              (grid 0 0))
+     (all (c \ held (c 0) (c 1) (c 2))
+        [[lift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a i)) a) (go 0 0)) (f_go x) (* x 100) (+ (f 3) (f_go 1)))]
+         [lift 0 '(: (f_go x) (* x 100) (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a i)) a) (go 0 0)) (+ (f 3) (f_go 1)))]
+         [plift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a i)) a) (go 0 0)) (f_go x) (* x 100) (+ (f 3) (f_go 1)))]
+         [lift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a ((: (go j k) (? (< j 1) k (go (- j 1) (+ k 2)))) i 0))) a) (go 0 0)) (f 3))]
+         [lift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a (: b (? (< i 1) 0 1) go 7 (+ b go)))) a) (go 0 0)) (f 3))]
+         [dehof 0 '(: (go y) (y 2) (+ (: a (go (\ v (+ v 1))) go 5 (+ a go)) (go (\ v v))))]
+         [castbuild 1 '(: (build-fill x) (* x 1000) (build n) (: (go i s) (? (< i n) (go (+ i 1) (+ s (string (+ 48 (% i 10))))) s) (go 0 "")) (+ (tally (build 100)) (build-fill 1)))]
+         [twolow 0 (': . grid)]]))
+    ; ... a lifted loop's helper named like it, called with the other arity, through native code
+    (: s '(: (f m) (: k (6) (lp i a) (? (< i 1) (lp (+ i 1) (+ a 1)) a) (lp 0 3)) (f_lp y) y (f 2))
+       (4 = base-ev s && 4 = ev s))
+    ; ... and the hoisted names themselves are mints
+    (: s '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a i)) a) (go 0 0)) (f 3))
+       (nm form) (map (pr \ two? <pr ? <<pr <pr) <(anat-defs >form))
+       (: new (filter (n \ !(elem n (nm s))) (nm (lift (anlow s))))
+          (two? new && all mint? new && all mint? ((G 'pnames) 3))))
     ; the descent guard: a static-list recursion on a counter shrinks its static weight each level, so it terminates
     (: sd '(: (f s n) (? (< n 1) s (f (cup s) (- n 1))) zz '(aa bb cc dd) (f zz 1))
        (tv sd '(bb cc dd)))
@@ -630,7 +659,7 @@
     (tr '(: (g n) (? (< n 1) 0 (+ n (g (- n 1)))) (f n) (? (|| (g n) (< n 0)) 1 0) (f 5))) ; (|| g(5)=15 ..) truthy -> 1, interpreted (g still glazes)
     ; || and abs nested in a loop accumulator
     (agt '(: (f n) ((: (go i a) (? (< i n) (go (+ i 1) (+ a (? (|| (< i 100) (> i 900)) (abs (- i 500)) 0))) a)) 0 0) (f 1000))) ; native == interp on the nested ||/abs loop
-    ; a lowered helper called by a loop sibling: clamp glazes as a group fn, run_go calls it native
+    ; a lowered helper called by a loop sibling: clamp glazes as a group fn, run's hoisted loop calls it native
     (agt '(: (clamp i) (? (|| (< i 100) (> i 900)) (abs (- i 500)) 0)
                   (run n) ((: (go i a) (? (< i n) (go (+ i 1) (+ a (clamp i))) a)) 0 0) (run 1000))
        ))                ; native == interp; clamp a glazed sibling

@@ -60,7 +60,9 @@
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
      ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
      ["a crewfiles member, or anything else baked" ["baked"] ["test_fixpoint" "test_bakerep"]
-      ", and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again (bakerep fails while it is stale)"]
+      ", and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)"]
+     ["" ["src/love/boot/*.l" "src/love/holo/holo.l" "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
+     ["" ["src/love/boot/glaze.l"] ["test_glaze"] ""]
      ["" ["src/apps/moon/*"] moon-lanes ""]
      ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz" "test_inle"] ""]
      ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"

@@ -9,13 +9,17 @@ set -u
 
 ho=$1 m=$2 t=$3 n=${4:-200} seed=${5:-1}
 src=test/cc/abi d=$1/abi-$t
+# the judge is clang as llvm.sh abi builds it: a distro's clang moves with its updates
+cv=23.1.6 cl=${ABI_CLANG:-$HOME/.cache/abi/llvm-$cv}/bin/clang
 case $t in
-  x64) name=test_abi gcc=gcc clang=clang ld="gcc -no-pie" nm=nm tf= ;;
-  i386) name=test_abi_i386 gcc="gcc -m32" clang="clang -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" ;;
-  a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="clang --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" ;;
+  x64) name=test_abi gcc=gcc clang=$cl ld="gcc -no-pie" nm=nm tf= ;;
+  i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" ;;
+  a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="$cl --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac
-for c in ${gcc%% *} clang $nm; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
+for c in ${gcc%% *} $nm; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
+[ -x "$cl" ] || { echo "FAIL $name: no clang at $cl -- build it with src/tools/llvm.sh abi"; exit 1; }
+[ "`$cl --version | head -n1`" = "clang version $cv" ] || { echo "FAIL $name: $cl is not clang $cv"; exit 1; }
 [ "`uname -m`" = x86_64 ] || gate_skip "$name: not an x64 box, skipped"
 if [ $t = a64 ]; then
   . test/gate/a64run.sh

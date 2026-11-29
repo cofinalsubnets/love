@@ -8,7 +8,7 @@
 ;   love bake --pick [-o OUT]                          the same bake, chosen on a checklist
 ; main.c hands these to the bake verb; a plain bake stays its own
 ; a unit's needs are the units whose modules its files borrowed as the bake read them
-(module '(roster roster-main roster-units roster-needs roster-lay pick-new pick-step pick-flags pick-args pick-frame)
+(module '(roster roster-main roster-units roster-needs roster-lay roster-map pick-new pick-step pick-flags pick-args pick-frame)
 (borrow '(posix cli))
 (: V (cite 'verbs)
    kore "src/apps/kore/kore.l"
@@ -31,16 +31,24 @@
    (slurp1 p) (open ("/love/" + p) "r" @ q (hot? q ? (slurp q @ t (close q, t)) ""))
    (roster-needs u us) (filter (w \ elem w us) (V 'need u))
    ; a left-out file's lazy args: path, verbs, modules, and on its unit's first file its needs
-   (lazy-args seen us p) (: (q l) ("'" + show l) (ks T) (q (map show (sort (filter (k \ T k = p) (keys T)))))
-                            "\(show p) \(ks (V 'prov)) \(ks (V 'mods)) \(q (unit p @ u (seen u ? () (pin seen u 1, roster-needs u us))))")
+   (lazy-args seen nd md p) (: (q l) ("'" + show l) (ks T) (map show (sort (filter (k \ T k = p) (keys T))))
+                               "\(show p) \(q (ks (V 'prov))) \(q (md p (ks (V 'mods)))) \(q (unit p @ u (seen u ? () (pin seen u 1, nd u))))")
    ; the cat: each file baked? keeps behind its mark, each other a lazy form
    (roster-lay o baked? us)
     (: seen {}
        (one x) (baked? x ? (say o "\n(cite 'verbs 'mark \(show <x))\n", say o (slurp1 <x))
-                  (say o "\n(cite 'verbs 'lazy \(lazy-args seen us <x))\n"))
+                  (say o "\n(cite 'verbs 'lazy \(lazy-args seen (u \ roster-needs u us) (p \ ms \ ms) <x))\n"))
        (each (fs ()) one,
         each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite 'verbs 'carried) \(show p) 1)\n"),
         say o "\n(cite 'verbs 'mark ())\n"))
+   ; the whole roster left out, one form, for a run with no image (verbs' read-map): src/tools/roster.map.
+   ; an open module, (module 'm ..) over several files, is the image's at its first, so a unit
+   ; also needs each unit whose files open a module it borrows
+   (opened t) (t @ (_ + "(module '" + r) (<(split ")" <(split "\n" <(split " " r))) @ n (0 < #n && n 0 != 40 ? (n . opened r) (opened r))) ())
+   (roster-map o) (: us (uniq (map unit (fs ()))) seen {}
+     op (foldl (\ t x (foldl (\ t n (pin t n (unit <x . peep t n ()))) t (opened (slurp1 <x)))) {} (fs ()))
+     (nd u) (uniq (roster-needs u us + filter (w \ w != u && elem w us) (catmap (m \ peep op (show m) ()) (V 'uses u))))
+     (say o "(: L (cite 'verbs 'lazy)\n   (\(join ",\n    " (map (x \ "L " + lazy-args seen nd (p \ ms \ sort (uniq (ms + opened (slurp1 p)))) <x) (fs ()))),\n    pins (cite 'verbs 'carried)\(join "" (map (p \ "\n      \(show p) 1") (sort (keys (V 'carried)))))))\n"))
    (die s) (say err ("bake: " + s + "\n"), 2)
    (commas s) (filter (w \ 0 < #w) (split "," s))
    (list-units _)

@@ -404,6 +404,7 @@
                  pin t 'tags {},          ; a block tag's spelling -> its stag key
                  pin t 'utag {},          ; the union tags
                  pin t 'tunion {},        ; ..and the transparent_union ones
+                 pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
@@ -799,7 +800,11 @@
                               (pbits ps <>dr @ bw
                                  (atom? bw ? () (dfin (pkbf <dr <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
                              ; a trailing __attribute__((..)): its own ask
-                             (pattpk ps <>dr @ pa (dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
+                             (pattpk ps <>dr @ pa (famck <dr ts3 <>dr, dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
+                      ; a count-0 array member spelled `[]` is flexible, its struct's finish pins it
+                      (famck m ts rest)
+                       (qbare <>m @ ty (arr? ty && <>>ty = 0 && emptyb? ts (#ts - #rest) ? (pin ps 'famseen 1)))
+                      (emptyb? ts n) (0 < n && (peekp ts "[" && peekp >ts "]" || emptyb? >ts (n - 1)))
                       r (dts ts2 ())
                       ; <r and acc are both reversed (pmembers revs at "}"): prepend as is
                       (two? r ? (pmembers ps <>r (<r + acc)))))))))
@@ -978,6 +983,7 @@
                               pin ps 'tagdef 1,
                               uni ? (pin (ps 'utag) tag2 1) 0,
                               tu ? (pin (ps 'tunion) tag2 1) 0,
+                              ps 'famseen ? (pin (ps 'famtag) tag2 1, pin ps 'famseen ()) 0,
                               [['struct tag2] <>pa])))))
                     (tag ? [['struct (tagref ps tag)] ts3])))
              (tkw? t 'enum)
@@ -1226,12 +1232,21 @@
                (as (? (!ll || fits (tmlong tm)) 'long
                       (!dec && ufits (tmlong tm)) 'ulong
                       'llong)))))
+   ; a wide literal's element: u char16_t, U char32_t, L wchar_t (int, uint on arm, ushort under
+   ; -fshort-wchar)
+   (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) 'uint (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
+   ; a prefixed char constant takes its prefix's type (C11 6.4.4.4) -> the literal | ()
+   (pwch ps t)
+    (: sp (t 4)
+       (tkk t = 'num && string? sp && 2 < #sp && sp 1 = 39 && elem (sp 0) '(117 85 76) ?
+          ['cast (pwel ps (sp 0 @ 117 'str16 85 'str32 _ 'wstr)) ['num (tkv t)]]))
    ; primary := num | str | id (an enum constant folds here) | ( expr )
    (pprim ps ts)
     (atom? (mark ts) ? ()         ; a bad operand reports itself
        (<ts @ t
           (? (tkk t = 'num && pchar ps = 'char && chq? t && 127 < tkv t && tkv t < 256)   ; 'c' is (int) (char) c
               [['num (tkv t - 256)] >ts]
+             (pwch ps t) [(pwch ps t) >ts]
              (elem (tkk t) '(num unum ulnum ullnum llnum lnum)) [(plit (ptm ps) t) >ts]
              (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
@@ -1240,13 +1255,10 @@
              (tkk t = 'iflo)
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
              (tkk t = 'str) [['str (tkv t)] >ts]
-             ; a wide literal is a bounded compound literal of its element type. L -> wchar
-             ; (int, uint on arm), u -> char16 (ushort, surrogate pairs), U -> char32 (uint)
+             ; a wide literal is a bounded compound literal of its element type, char16's
+             ; surrogate pairs
              (elem (tkk t) '(wstr str16 str32))
-              (: ety (? (tkk t = 'str16 || ps 'swch) 'ushort
-                        (tkk t = 'str32) 'uint
-                        (wchu? (ps 'tgt)) 'uint
-                        'int)
+              (: ety (pwel ps (tkk t))
                  (s16 l) (? (atom? l) ()
                             (65536 <= <l) (<l - 65536 @ v
                                              (55296 + (v >> 10) . 56320 + (v & 1023) . s16 >l))
@@ -2953,7 +2965,7 @@
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
                          [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why

@@ -16,6 +16,8 @@
 ; a body-having `:` is one scope; an empty special form reads its head (the zero point).
 (test
  (3 = (: a 1 b 2 (a + b)))                       ; `:` binds in source order; the last form is the result
+ ('(1 2) = (: n {'k 0} (r u) (pin n 'k (n 'k + 1), n 'k) a (r 0) b (r 0) [a b]))   ; argument and operand order is
+                                                 ; unspecified, native and interpreted apart even in one run: a draw takes its own row
  (7 = ((x \ y \ x + y) 3 4))                     ; `\ args.. body` -- a lambda, auto-curried
  ('(1 2) = (\ (1 2)))                            ; one operand: `\` is quote, so 'x is just (\ x)
  ('big = (? 0 'a (1 < 2) 'big 'else)))           ; `?` -- t/result pairs, then a final else
