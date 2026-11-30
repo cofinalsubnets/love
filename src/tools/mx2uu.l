@@ -12,7 +12,7 @@
 ; load the table first, in its own top-level form: the next form's bare mx-* references
 ; resolve at its compile.
 (borrow 'posix)
-(reads (open "src/love/mx.l" "r"), ())
+(load (open "src/love/mx.l" "r"), ())
 
 (:
    (join l) (foldl (+) "" l)

@@ -2392,7 +2392,7 @@ void kmain(void) {
    "   (kslurp p) (: h (open (+ \"/love/\" p) \"r\") s (slurp h) _ (close h) s)"
    "   (kcat l) (? (two? l) (+ (kslurp (cap l)) (kcat (cup l))) \"\")"
    "   korecat (kcat (kwords korelist 0 0 ())))");
-  r = evals_(r, "(reads (tap ((: (g i) (? (< i (tally korecat)) (. (peep korecat i 0) (g (+ 1 i))))) 0)))");
+  r = evals_(r, "(load (tap ((: (g i) (? (< i (tally korecat)) (. (peep korecat i 0) (g (+ 1 i))))) 0)))");
   }
   // the crew off the registry's miss, every boot: the load is idempotent, its source row the guard
   r = evals_(r, "((cite 'verbs 'fills) crewload)");

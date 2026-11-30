@@ -12,7 +12,7 @@
 ; paths are from the tree's top, mounted at /love
 (chdir "/love")
 (: (feed p) (open p "r" @ q
-                 (port? q ? (reads q, close q) (scare 'no-corpus-member p)))
+                 (port? q ? (load q, close q) (scare 'no-corpus-member p)))
    ; the host corpus is common.mk's `t`, held back where `t` holds back, plus zz-fin.l at the foot.
    ; a file a kernel cannot run guards itself in its own text, never in this roster
    apart '("00-init.l" "spec.l" "uu.l" "glaze-x86.l" "glaze-hook.l" "glaze-tail.l" "zz-fin.l")

@@ -11,7 +11,7 @@
    smp (sm 2)
    smq (sm 3)
    ; nets by tally, not content
-   cnt (coin 'cnt {'net (c \ #(load c))})
+   cnt (coin 'cnt {'net (c \ #(melt c))})
    (tail-from k l) (? (atom? l) () (<l = k) l (tail-from k >l))
    (test
     ; --- what a coin is ---
@@ -20,8 +20,8 @@
     !(coin? "s")
     !(coin? (x \ x))         ; it shares the hot row
     !(coin? sin)
-    (3 = load a)
-    (7 = load 7)           ; a non-coin loads itself
+    (3 = melt a)
+    (7 = melt 7)           ; a non-coin melts to itself
     (kind a = kind (z5 3))
     !(kinds (kind 5))      ; a built-in kind has no table
 

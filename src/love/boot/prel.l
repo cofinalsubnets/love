@@ -152,7 +152,7 @@
               (coin? x) (: t (ktab x) f (t 'net)
                            (? (= 1 (t 'star)) x                 ; starred: the fixpoint
                               (lit? f) (f x)                    ; the kind's own measure
-                              (net (load x))))
+                              (net (melt x))))
               (saturate x))
    (measure x) (? (coin? x) (: f (ktab x 'net) (? (lit? f) (f x) (net x)))
                   (net x))

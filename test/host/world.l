@@ -724,7 +724,7 @@
        (1000 < #(world-sound "land grass 0" 0))))
 ;; --sway swells from nothing as speed changes, and settles; a window's coarsest pixels take
 ;; a body's sway as a slide of the picture, where its server can
-(: lq (\ n v (: st {'sway 1} _ (each ^n (i \ gesture-gait st (1.0 / 60.0) (i = 0 ? 0.0 v) 0)) (st 'lean)))
+(: lq (\ n v (: st {'sway 1} _ (each ^n (i \ gesture-sway st (1.0 / 60.0) (i = 0 ? 0.0 v) 0)) (st 'lean)))
    wb [0.01 0.02 0.03 0.04] sl {'scale 8 'win {'how 'x 'rd {}}} eb (mesh-sway sl wb 1.5 240) nb (mesh-sway {'scale 4 'win {'how 'x 'rd {}}} wb 1.5 240)
  (test (lq 2 3.0 < 0.008) (0.012 < lq 10 3.0) (lq 90 3.0 < 0.001)
        (eb = [0.0 0.0 0.0 0.0]) (5 < sl 'slide 0 < 15) (-40 < sl 'slide 1 < -30) (nb = wb)

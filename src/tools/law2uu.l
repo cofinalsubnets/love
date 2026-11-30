@@ -17,7 +17,7 @@
 (borrow 'posix)
 ; the files read below spell their laws `test`; here a false law must stop the build, so assert.
 (:: 'test (\ l (. 'assert l)))
-(jug 0 @ j (wear [in j err], reads (open "test/uu.l" "r"), reads (open "test/uuval.l" "r"),
+(jug 0 @ j (wear [in j err], load (open "test/uu.l" "r"), load (open "test/uuval.l" "r"),
             wear (), ()))
 
 (:
@@ -167,7 +167,7 @@
    (checks? nm ty tm) ('accepted = rejects (\ z (dq nm ty tm)))
 
    ; --- the rows ---
-   fs (forms (open "test/law.l" "r"))
+   fs (reads (open "test/law.l" "r"))
    (findb l) (? !(two? l) () (<l = 'law-rows) (l 1) (findb >l))
    rows >(findb >(<fs))
    (qstrip s) (: (go i) (i = #s ? ""

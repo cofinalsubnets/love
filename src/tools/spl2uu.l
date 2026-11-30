@@ -16,7 +16,7 @@
 ; BUILD, and stdout is the artifact -- so bind assert's instead: silent on success,
 ; and a false law stops the run rather than printing a dot into the output.
 (:: 'test (\ l (. 'assert l)))
-(jug 0 @ j (wear [in j err], reads (open "test/proto/spl.l" "r"), wear (), ()))
+(jug 0 @ j (wear [in j err], load (open "test/proto/spl.l" "r"), wear (), ()))
 
 (: ops '((pushk 0) (pusha 1) (pushl 2) (pushs 3) (setl 4) (sets 5) (add 6) (emit 7))
    (opc o) (assoc o ops @ e (two? e ? <>e (scare 'spl2uu-op o)))

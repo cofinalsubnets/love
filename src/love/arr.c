@@ -492,7 +492,7 @@ static int eqv_at(struct g *g, word a, word b, word *base, word *top) {
   switch (eqv_leaf(g, a, b)) {
    case eq_no: goto out;
    case eq_yes: break;
-   case eq_coin: a = coin_load(a), b = coin_load(b); continue;
+   case eq_coin: a = coin_melt(a), b = coin_melt(b); continue;
    case eq_chain:
     eqv_room(2);
     *w++ = B(a), *w++ = B(b), a = A(a), b = A(b);

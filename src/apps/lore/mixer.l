@@ -9,8 +9,9 @@
 ;                           {'near 'far 'fps 'gain 'bus}: whole within near, gone past far; 'bus
 ;                           (st n), if given, answers n frames more to lay under them, (left . right)
 ;   (foot-next v sw)        which of six takes a foot makes next, v the last and sw the stride
+;   (mix-footfall st nm)        a foot come down (st 'foot) heard, on the floor (nm st) names
 ;   (step-sound f v)        take v of a foot on feel f, a string: [samples rate]
-(module (mixer mix-cry mix-new snd-noise snd-soft foot-next step-sound)
+(module (mixer mix-cry mix-new snd-noise snd-soft foot-next mix-footfall step-sound)
 (borrow rove)
 (borrow horn)                          ; song-rate
 (:
@@ -20,6 +21,7 @@
  (snd-soft t hz) (: u (t * hz) i (floor u) f (u - i) a (snd-noise (i / hz)) (a + (snd-noise ((i + 1.0) / hz) - a) * f))
  ; ..never the last: the stride's own fraction shuffles it
  (foot-next v sw) ((v + 1 + int (5000.0 * sw) % 5) % 6)
+ (mix-footfall st nm) (st 'foot = 1 ? (: k (foot-next (peep st 'stepv 0) (st 'sw)) (pin st 'stepv k, mix-cry st ("step " + nm st + " " + show k) ())) st)
  ; ..a foot on each feel, v which of six: no two alike in pitch, weight, length or grain. what
  ; gives underfoot rises gently and rolls heel to toe; what does not is struck
  step-rate 22050

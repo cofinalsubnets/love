@@ -1332,7 +1332,7 @@ static intptr_t cmp3leaf(struct g *g, word *pa, word *pb, int *go) {
  if (strp(a)) return bytes_cmp(txt(a), len(a), txt(b), len(b));
  if (chainp(a)) return *go = CmpChain, 0;
  if (coinp(a) && coinp(b)) {
-  if (coin_kind(a) == coin_kind(b)) return *pa = coin_load(a), *pb = coin_load(b), *go = CmpCoin, 0;   // by payload
+  if (coin_kind(a) == coin_kind(b)) return *pa = coin_melt(a), *pb = coin_melt(b), *go = CmpCoin, 0;   // by payload
   word sa = kind_serial(g, a), sb = kind_serial(g, b);
   if (charmp(sa) && charmp(sb) && sa != sb) return getcharm(sa) < getcharm(sb) ? -1 : 1; }
  if (tabp(a) && tabp(b)) { uint64_t sa = map_serial(a), sb = map_serial(b);    // mutable: its identity
@@ -1363,7 +1363,7 @@ intptr_t love_cmp3(struct g *g, word a, word b) { return cmp3(g, a, b); }
 
 // (tally x): how many, never how much -- charms, links, cells, keys, a symbol's spelling
 intptr_t love_count(struct g *g, word l) {
- while (coinp(l)) l = coin_load(l);
+ while (coinp(l)) l = coin_melt(l);
  if (strp(l)) return (intptr_t) len(l);
  if (caskp(l)) return (intptr_t) len(cask(l)->str);
  if (tabp(l)) return (intptr_t) map_len(l);

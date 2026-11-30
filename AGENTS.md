@@ -164,7 +164,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ; - charm? is number predicate; (show 'sym) spells a symbol
 ; - no module is ambient: a file borrows what it names, (borrow 'm) or (borrow '(a b ..)) in
 ;   order. the door, tty and line editor words (udoor uopt ttytake sgr edln ..) are cli's;
-;   read/reads/forms are base, beside show
+;   read/reads parse (a first form, every form) and load runs a port's forms; all base, beside show
 ; - cap/cup are total: <() = >() = (); (= a b) across types answers 0, never dies
 ; - trays (@(..), iota): every numeric word is elementwise with broadcast, = and != too;
 ;   a whole question is a reduction -- aall/aany of a mask, net/prod/amax/amin of a tray --
