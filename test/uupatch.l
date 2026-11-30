@@ -802,19 +802,66 @@
       (ncons 1 (ncons 2 (ncons 3 (ncons 4 nnil)))))) =
    (vof 0 '(ncons 7 (ncons 8 (ncons 2 (ncons 9 (ncons 4 nnil))))))))
 (test
- (elq 'hcommute-sound
-   '(pi p hunk q hunk q2 hunk p2 hunk s nlist
-       h (paths (coprod hpair unit) (hcommute p q) (ii1 (tpair q2 p2)))
-       hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-       hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-       hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
-       hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
-         (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
-   '(by (intro p q q2 p2 s) (case (natgtb (hi q) (add (hi p) (nlen (hn p)))) g)
-     (intro h hb1 hc1 hb2 hc2) (exact (trans (splice-after-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g hb1 hc1 hb2 hc2) (maponpaths (coprod hpair unit) nlist (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz)) _ _ h)))
-     (case (natgtb (hi p) (add (hi q) (nlen (ho q)))) g2)
-     (intro h hb1 hc1 hb2 hc2) (exact (trans (splice-before-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g2 hb1 hc1 hc2) (maponpaths (coprod hpair unit) nlist (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz)) _ _ h)))
-     (intro h) (exact (fromempty _ (transportf (coprod hpair unit) hcmside (ii2 tt) (ii1 (tpair q2 p2)) h tt))))))
+ (defq hcommute-sound
+   (pi p hunk q hunk q2 hunk p2 hunk s nlist
+      h (paths (coprod hpair unit) (hcommute p q) (ii1 (tpair q2 p2)))
+      hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+      hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+      hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
+      hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
+        (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
+   (lam p q q2 p2 s (coprod_rect
+     (lam c (pi h (paths (coprod hpair unit)
+         (coprod_rect (lam cc (coprod hpair unit))
+           (lam g9 (ii1 (tpair (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q)) p)))
+           (lam g9 (coprod_rect (lam cc (coprod hpair unit))
+             (lam g8 (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))))
+             (lam g8 (ii2 tt))
+             (natgthorleh (hi p) (add (hi q) (nlen (ho q))))))
+           c)
+         (ii1 (tpair q2 p2))) hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+        hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+        hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
+        hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
+          (paths nlist (hap (hap s p) q) (hap (hap s q2) p2))))
+     (lam g h hb1 hc1 hb2 hc2 (pathscomp0 nlist (hap (hap s p) q)
+       (hap (hap s (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q))) p)
+       (hap (hap s q2) p2)
+       (splice-after-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g hb1 hc1 hb2 hc2)
+       (maponpaths (coprod hpair unit) nlist
+         (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz))
+         (ii1 (tpair (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q)) p))
+         (ii1 (tpair q2 p2))
+         h)))
+     (lam g h ((coprod_rect
+        (lam c2 (pi h2 (paths (coprod hpair unit)
+            (coprod_rect (lam cc (coprod hpair unit))
+              (lam g8 (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))))
+              (lam g8 (ii2 tt))
+              c2)
+            (ii1 (tpair q2 p2))) hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+           hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+           hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
+           hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
+             (paths nlist (hap (hap s p) q) (hap (hap s q2) p2))))
+        (lam g2 h2 hb1 hc1 hb2 hc2 (pathscomp0 nlist (hap (hap s p) q)
+          (hap (hap s q) (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))
+          (hap (hap s q2) p2)
+          (splice-before-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g2 hb1 hc1 hc2)
+          (maponpaths (coprod hpair unit) nlist
+            (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz))
+            (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p))))
+            (ii1 (tpair q2 p2))
+            h2)))
+        (lam g2 h2 (fromempty
+          (pi hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+             hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+             hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
+             hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
+               (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
+          (transportf (coprod hpair unit) hcmside (ii2 tt) (ii1 (tpair q2 p2)) h2 tt)))
+        (natgthorleh (hi p) (add (hi q) (nlen (ho q))))) h))
+     (natgthorleh (hi q) (add (hi p) (nlen (hn p))))))))
 (test
  (defq hfold-swap
    (pi p hunk q hunk q2 hunk p2 hunk s nlist post hlist
@@ -2064,20 +2111,73 @@
      (X x g (transportf slist (lam y (paths (coprod nat unit) (sasq x y) (ii1 g))) (scons (tpair x g) s) sf
      (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 (scons (tpair x g) s)) c9)) (ii1 (scons (tpair x g) s)) (ii1 sf) e)
      (maponpaths bool (coprod nat unit) (lam c9 (bool_rect (lam c8 (coprod nat unit)) (ii1 g) (sasq x s) c9)) (nateqb x x) true (nateqbrefl x))))))))
- (elq 'mtch-sound-ext
-   '(pi d nat p (tm d) g nat s slist sf slist
-       e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) s2 slist
-       X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-              (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst d p s2) g))
-   '(by (intro d) (induction d) (intro p g s sf e s2 X) (exact (mleaf-sound p g s sf e s2 X))
-     (intro k IH p g s sf) (induction p) (intro w e s2 X) (exact (mleaf-sound w g s sf e s2 X))
-     (intro w) (case (nateqb (upa g) 2) hg) (case (mtch k (pr1 w) (upa (upb g)) s) hc so)
-     (intro e s2 X)
-     (exact (trans (cong (lam y (npair 2 (npair y (inst k (pr2 w) s2)))) (IH (pr1 w) (upa (upb g)) s so hc s2 (lam v t h3 (X v t (mtch-mono k (pr2 w) (upb (upb g)) so sf e v t h3)))))
-     (trans (cong (lam y (npair 2 (npair (upa (upb g)) y))) (IH (pr2 w) (upb (upb g)) so sf e s2 X))
-     (trans (cong (lam y (npair 2 y)) (npairunpair (upb g))) (trans (cong (lam y (npair y (upb g))) (sym (nateqbtopaths (upa g) 2 hg))) (npairunpair g))))))
-     (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-     (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))))
+ (defq mtch-sound-ext
+   (pi d nat p (tm d) g nat s slist sf slist
+      e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) s2 slist
+      X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+             (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst d p s2) g))
+   (lam d (nat_rect
+     (lam q (pi p (tm q) g nat s slist sf slist
+        e (paths (coprod slist unit) (mtch q p g s) (ii1 sf)) s2 slist
+        X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+               (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst q p s2) g)))
+     (lam p g s sf e s2 X (mleaf-sound p g s sf e s2 X))
+     (lam k IH p g s sf (coprod_rect
+       (lam c (pi e (paths (coprod slist unit) (mtch (succ k) c g s) (ii1 sf)) s2 slist
+          X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+                 (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst (succ k) c s2) g)))
+       (lam w e s2 X (mleaf-sound w g s sf e s2 X))
+       (lam w ((bool_rect
+          (lam cb (pi hg (paths bool (nateqb (upa g) 2) cb)
+             e (paths (coprod slist unit)
+                 (bool_rect (lam c2 (coprod slist unit))
+                   (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
+                     (lam u (ii2 tt))
+                     (mtch k (pr1 w) (upa (upb g)) s))
+                   (ii2 tt)
+                   cb)
+                 (ii1 sf)) s2 slist
+             X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+                    (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst (succ k) (ii2 w) s2) g)))
+          (lam hg ((coprod_rect
+             (lam cc (pi hc (paths (coprod slist unit) (mtch k (pr1 w) (upa (upb g)) s) cc)
+                e (paths (coprod slist unit)
+                    (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
+                      (lam u (ii2 tt))
+                      cc)
+                    (ii1 sf)) s2 slist
+                X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+                       (paths (coprod nat unit) (sasq v s2) (ii1 t)))
+                  (paths nat (inst (succ k) (ii2 w) s2) g)))
+             (lam so hc e s2 X (pathscomp0 nat
+               (npair 2 (npair (inst k (pr1 w) s2) (inst k (pr2 w) s2)))
+               (npair 2 (npair (upa (upb g)) (inst k (pr2 w) s2)))
+               g
+               (maponpaths nat nat (lam y (npair 2 (npair y (inst k (pr2 w) s2)))) (inst k (pr1 w) s2)
+                 (upa (upb g))
+                 (IH (pr1 w) (upa (upb g)) s so hc s2
+                   (lam v t h3 (X v t (mtch-mono k (pr2 w) (upb (upb g)) so sf e v t h3)))))
+               (pathscomp0 nat (npair 2 (npair (upa (upb g)) (inst k (pr2 w) s2)))
+                 (npair 2 (npair (upa (upb g)) (upb (upb g))))
+                 g
+                 (maponpaths nat nat (lam y (npair 2 (npair (upa (upb g)) y))) (inst k (pr2 w) s2)
+                   (upb (upb g))
+                   (IH (pr2 w) (upb (upb g)) so sf e s2 X))
+                 (pathscomp0 nat (npair 2 (npair (upa (upb g)) (upb (upb g)))) (npair 2 (upb g)) g
+                   (maponpaths nat nat (lam y (npair 2 y)) (npair (upa (upb g)) (upb (upb g))) (upb g)
+                     (npairunpair (upb g)))
+                   (pathscomp0 nat (npair 2 (upb g)) (npair (upa g) (upb g)) g
+                     (maponpaths nat nat (lam y (npair y (upb g))) 2 (upa g)
+                       (pathsinv0 nat (upa g) 2 (nateqbtopaths (upa g) 2 hg)))
+                     (npairunpair g))))))
+             (lam u hc e s2 X (fromempty (paths nat (inst (succ k) (ii2 w) s2) g)
+               (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+             (mtch k (pr1 w) (upa (upb g)) s)) (idpath (mtch k (pr1 w) (upa (upb g)) s))))
+          (lam hg e s2 X (fromempty (paths nat (inst (succ k) (ii2 w) s2) g)
+            (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+          (nateqb (upa g) 2)) (idpath (nateqb (upa g) 2))))
+       p))
+     d)))
  (defq mtch-sound
    (pi d nat p (tm d) g nat sf slist e (paths (coprod slist unit) (mtch d p g snil) (ii1 sf))
         (paths nat (inst d p sf) g))
