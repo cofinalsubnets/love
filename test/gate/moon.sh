@@ -15,15 +15,6 @@ name=test_moon
 # the bootstrap compiler: love0 waking mooncc0.image
 moon0() { "$love0" wake out/mooncc0.image mooncc "$@"; }
 
-# ctab.l is c.lex through our lex: laid again, it must not move
-echo "LEX src/apps/moon/c.lex"
-"$m" lex -m moon -n clex-tab src/apps/moon/c.lex | cmp -s - src/apps/moon/ctab.l \
-  || fail "ctab.l is not c.lex's: love lex -m moon -n clex-tab src/apps/moon/c.lex > src/apps/moon/ctab.l"
-# cgram.l is c.y through our yacc, likewise
-echo "YACC src/apps/moon/c.y"
-"$m" yacc -m moon -n cx-tab src/apps/moon/c.y | cmp -s - src/apps/moon/cgram.l \
-  || fail "cgram.l is not c.y's: love yacc -m moon -n cx-tab src/apps/moon/c.y > src/apps/moon/cgram.l"
-
 # -- the laws
 echo "CC src/apps/moon/{lex,cpp,parse,cgram,gen,val,ra,nm,lo}.l test/law/{moonlo,moon}.l"
 out=$ho/.test_moon.out

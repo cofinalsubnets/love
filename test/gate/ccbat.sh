@@ -139,7 +139,7 @@ case $tgt in
     mflags="-os none -Dmain=cc_main -c"
     refuse="$int128s 364-w128float 297-frameaddr 395-asmwide"
     wide="68-static-assert 120-bfinit 161-enumwide"
-    narrow="105-fneg 144-gnubuiltins 266-vaarg-struct"
+    narrow="105-fneg 144-gnubuiltins"
     # no libc on the board, and no libgcc: what a link of either side cannot close
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr

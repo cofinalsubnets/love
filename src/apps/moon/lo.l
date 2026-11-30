@@ -1677,6 +1677,8 @@
    ; is empty. a variadic's floats ride the words. -> ['f slot n base] | ['r reg words] | ['x reg regs words] | ['m off] --
    (lo32words g ty) (? (stru? ty) ((aup (tsz g ty) 4) // 4) (d128? ty) 4 (ty = 'double || pair? g ty) 2 1)
    (lo32al8 g ty) (? (ia32? g) () (rv32? g) (8 <= tal g ty) (stru? ty) (8 <= asalign g ty) (2 <= lo32words g ty))
+   ; riscv carries an aggregate past 8 bytes by its copy's address, placed as a pointer
+   (rvref? g t) (rv32? g && stru? t && 8 < tsz g t)
    ; cdecl: words up the stack; -mregparm's run eax edx ecx, a whole value or none, a variadic none
    (lo386cl g ts va)
     (: (go l gi ov acc)
@@ -1707,9 +1709,7 @@
                            (0 <= k ? (go u gi (vfpm m k sl) ov (['f k n b] . acc))
                               ((w = 8 ? (aup ov 8) ov) @ o (go u gi vfpx (o + w * n) (['m o] . acc))))))
                     (word u ty gi m ov acc))))
-       ; riscv carries an aggregate past 8 bytes by its copy's address, placed as a pointer
-       (rvref? t) (rv32? g && stru? t && 8 < tsz g t)
-       ((go (map (t \ rvref? t ? '(ptr void) t) ts) 0 0 0 ()) @ cs (map (i \ rvref? (ts i) ? ['ref (cs i)] (cs i)) ^#cs))))
+       ((go (map (t \ rvref? g t ? '(ptr void) t) ts) 0 0 0 ()) @ cs (map (i \ rvref? g (ts i) ? ['ref (cs i)] (cs i)) ^#cs))))
    ; a slot's register, and a slot read into a float vreg: an odd one has no name and bounces off r12
    (lo32sn k) (xmmreg (k // 2))
    ; ..on t32sp every slot is a register: an odd one f(16+k/2), a single read by its own copy
@@ -1823,10 +1823,11 @@
    (lo32vaarg g p fs ty)
     (d128? ty ? (lono g 'vaw)
     (lomk g @ a (lomk g @ n
-       (: sz (4 * lo32words g ty)
-          af (fs + [['ld a p 0]] + (lo32al8 g ty ? (lomk g @ k [['add a a 7] ['li k -8] ['and a a k]]) ()) +
+       (: sz (rvref? g ty ? 4 (4 * lo32words g ty))
+          af (fs + [['ld a p 0]] + (!(rvref? g ty) && lo32al8 g ty ? (lomk g @ k [['add a a 7] ['li k -8] ['and a a k]]) ()) +
               [['mov n a] ['add n n sz] ['st p 0 n]])
-          (? (stru? ty) [ty a af]
+          (? (rvref? g ty) (lomk g @ r [ty r (af + [['ld r a 0]])])
+             (stru? ty) [ty a af]
              (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (af + [['ld l a (plo g 0)] ['ld h a (phi g 0)]])]))
              (lofl? ty) (lomkf g @ d [ty d (af + [['ldsd d a 0]])])
              (lomk g @ d [ty d (af + [[(ldop g ty) d a 0]])]))))))
