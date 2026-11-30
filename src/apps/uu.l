@@ -593,7 +593,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} ELM {} ELH {} ELP {} el-count {}
+(: ELT {} ELM {} ELH {} ELP {} ELC {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vof [['f f] ['a a]] '(f a))
@@ -609,11 +609,15 @@
        (? (two? fd) <fd
        (: 
          (under c) (el-rb en s (d + 1) (c ['nv d]))
+         ; a binder of known type, held for a checked refold under it
+         (underA A c) (: bs (peep ELC 2 ())
+                       (trap (_ \ (pin ELC 2 ([(el-fresh d) A d] . bs), under c @ r (pin ELC 2 bs, r))) 0
+                             (a \ b \ (pin ELC 2 bs, scare a b))))
        (v @
         ['nv k] (charm? k ? (el-nm en k) (peep ELM k 0 @ m (two? m ? (R <m) k)))
         ['lam c] ['lam (el-fresh d) (under (capp c))]
-        ['pi A q] ['pi (el-fresh d) (R A) (under (capp q))]
-        ['sig A q] ['total2 (el-fresh d) (R A) (under (capp q))]
+        ['pi A q] ['pi (el-fresh d) (R A) (underA A (capp q))]
+        ['sig A q] ['total2 (el-fresh d) (R A) (underA A (capp q))]
         ['coprod A B] ['coprod (R A) (R B)]
         ['paths A a b] ['paths (R A) (R a) (R b)]
         ['succ n] ['succ (R n)]
@@ -682,11 +686,20 @@
        (? (two? v && <v == tag)
           (el-patc t f T @ [p ms]
            (? (el-m en d d p v && !(two? (filter (m \ el-meta? (el-res m)) ms)) && !(el-hides s d v ms))
-              [(ms @ () t (el-cat (two? t ? t [t]) (map R (map el-res ms))))]
+              (: ft (ms @ () t (el-cat (two? t ? t [t]) (map R (map el-res ms))))
+               (el-tyok en d ft ? [ft] (go u)))
               (go u)))
           (go u))
        ())
     (go (peep ELH 0 ())))
+   ; under ELH 2 = 2 a refold stands only if it infers in the goal's context and the binders read
+   ; back under it; a level of no known type refuses it
+   (el-tyok en d t)
+   (peep ELH 2 0 != 2 ||
+    (peep ELC 1 0 == en &&
+     (: bs (peep ELC 2 ())
+      (trap (_ \ (inf (el-cat (map (b \ [<b (b 1)]) bs) (peep ELC 0 ())) (el-cat (map (b \ [<b ['nv (b 2)]]) bs) en) d t, 1))
+            0 (_ \ _ \ 0)))))
    (el-cand t)
    (two? (peep GLOB (two? t ? <t t) 0) ?
     (: f (vof 0 t) T (el-ty 0 0 0 t)
@@ -879,7 +892,7 @@
 
    ; --- tactics: a goal is [cx en d G], a tactic answers [goals just], just the goal's term from
    ; --- its goals' terms in order. untrusted as the rest: (by t ..) is a term el lays for defq
-   (tg-show g) (g @ [_ en d G] (el-rb en 0 d G))
+   (tg-show g) (g @ [cx en d G] (pin ELC 0 cx, pin ELC 1 en, el-rb en 0 d G))
    (tfail nm t g) (scare nm [t (tg-show g)])
    (tdone t) [() (_ \ t)]
    (tone g j) [[g] (ps \ j <ps)]
@@ -1032,6 +1045,7 @@
 
    ; a tactic form on one goal; a list of them runs each on the first goal open
    (tstep t g)
+   (: _ (g @ [cx en _ _] (pin ELC 0 cx, pin ELC 1 en))
    (? (nom? t) (t @ 'assumption (tassum g) 'reflexivity (trefl g) 'symmetry (tsym g)
                     'left (tside 1 g) 'right (tside 2 g) 'idtac (tid g) (tfail 'tac-unknown t g))
       (two? t && two? <t) (tseq t g)
@@ -1052,7 +1066,7 @@
            ['try a] (trap (_ \ tstep a g) 0 (_ \ _ \ tid g))
            ['repeat a] (trepeat a 0 g)
            ('simp . es) (es == () ? (tid g) (trepeat (tsimpf es) 0 g))
-           (tfail 'tac-unknown t g)))
+           (tfail 'tac-unknown t g))))
    ; simp: rewrite by any of es while one applies
    (tsimpf es) (#es < 2 ? ['rewrite <es] ['orelse ['rewrite <es] (tsimpf >es)])
    (tzip bs gs) (gs @ (h . w) (: r (tseq <bs h) (r . tzip >bs w)) ())   ; each branch a run
@@ -1067,11 +1081,11 @@
                                              (tfail 'tac-no-goal t g))))
                   st)
     (go ts (tid g)))
-   ; a script reads its goals back unfolded: a refold matches by value, blind to type, and an
-   ; unfolding deep in a goal meets the heads whose type it is not
+   ; a script's refolds are checked: one matches by value, blind to type, and an unfolding deep in
+   ; a goal meets the heads whose type it is not
    (tclose ts g)
    (: was (peep ELH 2 0)
-      r (trap (_ \ (pin ELH 2 1, tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0
+      r (trap (_ \ (pin ELH 2 2, tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0
               (a \ b \ (pin ELH 2 was, scare a b)))
     (pin ELH 2 was, r))
 )

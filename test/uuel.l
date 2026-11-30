@@ -87,10 +87,11 @@
  ('tac-refl-differs = tl-why (_ \ elq 'tl-no21 '(pi b bool (paths bool (negb b) b))
    '(lam b (bool_rect (lam c (paths bool (negb c) c)) (by reflexivity) (by reflexivity) b)))))
 
-; a script reads its goals back unfolded, never through a head of another type, and a rewrite
-; whose motive is ill typed fails, as the kernel would refuse it
+; a script's goal reads back through a head only where the head's term checks: nlen folds on a list,
+; never on a vector. a rewrite whose motive is ill typed fails, as the kernel would refuse it
 (test
  (elq 'tl-unf '(pi v (nvec 1) l nlist (paths nat (add (pr1 v) (nlen l)) (add (pr1 v) (nlen l)))) '(by (intro v l) reflexivity))
+ ('(lam v (lam l (idpath (the nat (add (pr1 v) (nlen l)))))) = ELT 'tl-unf)
  ('tac-motive = tl-why (_ \ elq 'tl-no25 '(pi n nat v (nvec n) e (paths nat n 1) (paths (nvec n) v v))
    '(by (intro n v e) (rewrite e) reflexivity))))
 
