@@ -1943,7 +1943,7 @@
    (up u) (pin st 'mu (peep st 'mu 0 + u))
    (? (two? (st 'cut)) (cue st) (charm? (st 'dlg)) (grave-key st a) (peep st 'eye 'walk != 'walk) (kneeling-key st a)
       (fly && a = 'jump) (up 1)
-      (walk-press st a (body 0) @ ()
+      (mover (st 'lvl) 'press st a @ ()
         (a @ 'sink (fly ? (up -1) st)
              'tap (tap! st)
              x (walk-key st a {'turn (turn-v * dt) 'walk (walk-v * dt) 'tilt (tilt-v * dt) 'up 1.3 'down -1.2} put!
@@ -2041,6 +2041,10 @@
  cam-up 0.5                      ; how far over the land under it the eye keeps
  roller-m 3.8 roller-w 37.0 roller-e 0.15 roller-roll 0.1 cam-d 3.2
  (roller? st) (tablet? (peep (st 'lvl) 'roller ()))
+ ; ..what moves the body, by the level: the actions it takes, those held to repeat, and a
+ ; press of one, () for any other. the rolling ball takes the walk's ways but sprints
+ (mover lv) (? (lv 'roller = ()) {'acts walk-acts 'held walk-held 'press (\ st a (walk-press st a (body 0)))}
+              (: ms (filter (m \ m 3 = 0) walk-moves) hs (map (m \ m 0) ms) {'acts hs 'held hs 'press (\ st a (walk-push st a ms))}))
  (player-of st) (filter (b \ b 'kind = 'player) (st 'balls) @ () () l <l)
  (roll! st dt) (: b (player-of st) f (peep st 'mf 0) s (peep st 'ms 0) n (sqrt (2 f + 2 s)) th (st 'th)
    u (n > 0 ? [((f * sin th + s * cos th) / n) 0.0 ((f * cos th - s * sin th) / n)] [0.0 0.0 0.0])
@@ -2160,13 +2164,18 @@
    (filter hit ^#ds @ () () l <l))
  ; ..what a tap does: a door opened by hand swung the other way; () where it meets none
  (touch st) (? (charm? (st 'dlg)) (pick! st (st 'dlg)) (peep st 'eye 'walk != 'walk) st (touch-at st))
- (touch-at st) (door-at st @ () (deck-at st @ () (switch-at st @ () (gate-at st @ () (grave-at st @ () (sleep-at st @ () (screen-at st @ () () k (screen! st k)) i (sleep! st i)) i (kneel! st i)) i (swing! st i)) i (send! st i)) _ (play! st))
-   i (: o (peep st 'opened {}) q (st 'lvl 'doors i) m (0.5 * (q 'a + q 'b)) p (P (q 'ax) (q 'c) 0.0 m)
+ ; ..what a tap can use, first found first: [the level's things, the one looked at, its use]
+ (taps _) [['doors door-at open-door] ['decks deck-at (\ st _ (play! st))] ['lifts switch-at send!] ['gates gate-at swing!]
+           ['graves grave-at kneel!] ['sleeps sleep-at sleep!] ['ads screen-at screen!]]
+ ; ..whether a level has anything a tap uses, or takes in hand
+ (taps? lv) (any (k \ two? (peep lv k ())) (map (t \ t 0) (taps 0) + ['balls 'wisps 'plushes]))
+ (touch-at st) (: (try l) (l @ () () (t . r) (t 1 st @ () (try r) i (t 2 st i))) (try (taps 0)))
+ (open-door st i) (: o (peep st 'opened {}) q (st 'lvl 'doors i) m (0.5 * (q 'a + q 'b)) p (P (q 'ax) (q 'c) 0.0 m)
         (copy t) (foldl (\ u k (pin u k (t k))) {} (keys t)) opening (peep o i 0 = 0)
         ; ..opened its way out, or with none away from the eye, the way it swung kept as it shuts
         ac (q 'ax @ 'z (st 'pz) (st 'px)) w (opening ? (q 'out @ 0.0 (ac > m ? -1.0 1.0) (q 'out)) (peep (peep st 'swing {}) i 1.0))
         _ (pin st 'swing (pin (copy (peep st 'swing {})) i w))
-        (mix-cry (pin st 'opened (pin (copy o) i (opening ? 1 0))) "thud" [(p 0) (p 2)])))
+        (mix-cry (pin st 'opened (pin (copy o) i (opening ? 1 0))) "thud" [(p 0) (p 2)]))
  ; ..a deck the eye's line meets within reach; tapped, the loop begun afresh, or stopped.
  ; the loop is made from a die cast by the clock as the level loads, so the tap waits on
  ; nothing
@@ -2961,9 +2970,9 @@
                                (world-watch (world-size st w (h // 2)))))
                'stick [119 115 97 100 87] 'tap world-tap 'winds world-winds? 'leans world-walks? 'lean world-lean 'hop world-hop 'poised world-poised
                'size world-size 'frame world-frame 'key world-step 'look world-look 'mouse world-mouse
-               'binds (view-bind view-binds world-binds) 'listed (view-listed ['sprint 'sprint-back 'sprint-left 'sprint-right 'strafe-left 'strafe-right 'jump 'tap 'where 'finer 'coarser 'auto 'console])
+               'binds (view-bind view-binds world-binds) 'listed (view-listed (mover lv 'acts + (taps? lv ? ['tap] ()) + ['where]))
                'words world-words
-               'walking (view-walking + ['sprint 'strafe-left 'strafe-right 'sprint-back 'sprint-left 'sprint-right]) 'repeat [0 0] 'held (st \ peep st 'eye 'walk = 'walk)
+               'walking (view-walking + mover lv 'held) 'repeat [0 0] 'held (st \ peep st 'eye 'walk = 'walk)
                'tick (st \ (walk-dt st,
                             world-move st,
                             (st 't % watch-every @ 0 (world-watch st))))

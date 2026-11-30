@@ -624,8 +624,8 @@
                                (scene st, mesh-gpu st, st)))
                'stick [119 115 97 100 87] 'tap stones-tap
                'size stones-size 'frame stones-frame 'key stones-step 'look stones-look
-               'binds (view-bind view-binds stones-binds) 'listed (view-listed ['sprint 'strafe-left 'strafe-right 'jump 'kneel 'finer 'coarser 'more 'less])
-               'walking (view-walking + ['sprint 'strafe-left 'strafe-right 'sprint-back 'sprint-left 'sprint-right]) 'repeat [0 0]
+               'binds (view-bind view-binds stones-binds) 'listed (view-listed (walk-acts + ['kneel 'more 'less]))
+               'walking (view-walking + walk-held) 'repeat [0 0]
                ; ..a click, the mouse held, on the altar near and ahead kneels there
                'mouse (\ st ev bt (ev = 'press && bt = 1 && st 'eye = 'walk && !(charm? (st 'dlg)) && altar-near? st && altar-seen? st 0.5 0.5 ? (stones-step st 'kneel) st))
                ; ..the frame's own time, kept for the next frame's keys: a slow frame steps further

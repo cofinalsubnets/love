@@ -10,7 +10,8 @@
 ;                            (move st d), never back; 'stroll toggles 'walk; none once 'done
 (module (walk walk-key walk-look walk-slide walk-dt walk-rail walk-binds walk-listed
          walk-body walk-ring walk-press walk-run? walk-afoot? walk-jump? walk-jump walk-move walk-ground walk-land walk-dip
-         walk-hoist walk-hoisting? walk-pull-up walk-substeps walk-pace)
+         walk-hoist walk-hoisting? walk-pull-up walk-substeps walk-pace
+         walk-moves walk-held walk-acts walk-push)
 (borrow view)                          ; wrap, clamp
 (:
  (walk-key st a g put) (: th (st 'th)
@@ -45,13 +46,17 @@
  (walk-body o) (: (put t u) (foldl (\ t k (pin t k (u k))) t (keys u)) (put (put {} walk-body0) o))
  ; ..eight points r round x z
  (walk-ring x z r) (map (k \ (: a (k * pi / 4.0) [(x + r * cos a) (z + r * sin a)])) ^8)
+ ; ..the actions a body on its feet takes: ways for the frame's walk, [action ahead right
+ ; sprint], each repeating as held, and a jump
+ walk-moves [['forward 1 0 0] ['back -1 0 0] ['sprint 1 0 1] ['sprint-back -1 0 1] ['sprint-left 0 -1 1]
+             ['sprint-right 0 1 1] ['strafe-left 0 -1 0] ['strafe-right 0 1 0]]
+ walk-held (map (m \ m 0) walk-moves)
+ walk-acts (walk-held + ['jump])
+ ; ..a's way in moves added to the frame's walk; () where moves has none
+ (walk-push st a moves) (filter (m \ m 0 = a) moves @ () ()
+   l (: m <l _ (m 3 = 1 ? (pin st 'run-at (st 'mt))) (pins st 'mf (peep st 'mf 0 + m 1) 'ms (peep st 'ms 0 + m 2))))
  ; ..a walking key's way for the frame, or a jump, at once or kept for the landing; else ()
- (walk-press st a bd) (: (go f s) (pins st 'mf (peep st 'mf 0 + f) 'ms (peep st 'ms 0 + s))
-   (run st) (pin st 'run-at (st 'mt))
-   (a @ 'forward (go 1 0) 'sprint (run (go 1 0)) 'back (go -1 0) 'strafe-left (go 0 -1) 'strafe-right (go 0 1)
-        'sprint-back (run (go -1 0)) 'sprint-left (run (go 0 -1)) 'sprint-right (run (go 0 1))
-        'jump (walk-jump? st bd ? (walk-jump st bd) (pin st 'jq (st 'mt)))
-        ()))
+ (walk-press st a bd) (a = 'jump ? (walk-jump? st bd ? (walk-jump st bd) (pin st 'jq (st 'mt))) (walk-push st a walk-moves))
  (walk-run? st) (st 'mt - peep st 'run-at -9.0 < 0.2)
  ; ..the frame's strides, the feet on: 'gv the speed over the ground, 'sw the stride's phase, pi
  ; a step, and 'foot 1 as a foot comes down

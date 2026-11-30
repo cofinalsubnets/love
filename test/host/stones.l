@@ -172,9 +172,9 @@
    n (aloft 0) heard (peep ja 'sfx ()) _ (keys! ja (map (i \ 107) ^20)) after (peep ja 'sfx ())
  (test (5 < n) (n < 40) (heard = ()) (two? after)))
 
-; the help lists walking, kneel, help and quit; the choices are the dialog's own, unlisted
+; the help lists walking, kneel, view's own keys, help and quit; the choices are the dialog's own, unlisted
 (: hl (view-help stones-kb (view-listed ['kneel]))
- (test (#hl = 9) (hl 6 = "enter  kneel") (hl 8 = "esc q  quit")
+ (test (#hl = 13) (hl 6 = "enter  kneel") (hl 9 = "0      auto") (hl 12 = "esc q  quit")
        !(any (l \ 1 < #(split "bleed" l) || 1 < #(split "choose" l)) hl)))
 
 ; w steps as k does and d strafes square to the facing; the mouse turns and tilts the eye
