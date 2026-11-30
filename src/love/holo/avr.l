@@ -277,6 +277,10 @@
    (avr-la d label)
     (: n (ap d) t (16 <= n ? n 30)
        (catall [[(fix 2 'avlo8 label (av-ldiw t)) (fix 2 'avhi8 label (av-ldiw (t + 1)))] (aw-mov n t)]))
+   ;; lapm: a function's word address, as gs() lays it
+   (avr-lapm d label)
+    (: n (ap d) t (16 <= n ? n 30)
+       (catall [[(fix 2 'avlo8pm label (av-ldiw t)) (fix 2 'avhi8pm label (av-ldiw (t + 1)))] (aw-mov n t)]))
    ;; the pair kit's carry ops: two-byte ops whose carry runs through
    (avr-cy o1 o2 d a b) (aw-ncomm o1 o2 d a b)
    (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
@@ -299,7 +303,7 @@
           ('push . avr-push) ('pop . avr-pop) ('neg . avr-neg) ('not . avr-not)
           ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
           ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
-          ('jmpr . avr-jmpr) ('callr . avr-callr) ('la . avr-la)
+          ('jmpr . avr-jmpr) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
           ('raw . 1)
           ('ret . (ao 'ret ()))
           ('nop . (le16 0))
