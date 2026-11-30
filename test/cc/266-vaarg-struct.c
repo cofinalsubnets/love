@@ -53,6 +53,27 @@ static int spill(int n, ...)
 	return r;
 }
 
+/* an 8-aligned struct past two words: ilp32 sends its address, a word the cursor takes unrounded */
+struct sl { long long a; int b; };
+
+static int wide(int n, ...)
+{
+	va_list ap;
+	struct sl x, y;
+	int r = 0, g;
+
+	va_start(ap, n);
+	x = va_arg(ap, struct sl);
+	g = va_arg(ap, int);
+	y = va_arg(ap, struct sl);
+	r += x.a == 5 && x.b == 6;
+	r += g == 7;
+	r += y.a == -3 && y.b == 4;
+	r += va_arg(ap, int) == n;
+	va_end(ap);
+	return r;
+}
+
 /* a struct read in a loop, the way a format walker reads it */
 static long sum(int n, ...)
 {
@@ -76,10 +97,12 @@ int main(void)
 	struct s8 d = { 6, 7 }, q[6] = { {1, 2}, {3, 4}, {5, 6}, {7, 8}, {9, 0}, {2, 1} };
 	struct s12 b = { 1, 2, 3 };
 	struct s16 e = { 1L << 40, -5 }, h = { 8, 9 };
+	struct sl w = { 5, 6 }, z = { -3, 4 };
 	int r = 0;
 
 	r += regs(77, a, b, c, 77);
 	r += spill(55, a, b, e, d, h, c, 11L, 55);
+	r += wide(9, w, 7, z, 9);
 	r += sum(6, q[0], q[1], q[2], q[3], q[4], q[5]) == 12 + 34 + 56 + 78 + 90 + 21;
 	return r;
 }

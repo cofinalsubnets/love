@@ -27,11 +27,11 @@
 export LOVE_GLAZE_HOT = eager
 
 # the three gates: test (fast), test_slow (merge), test_extra (qemu, cross-arch, boards)
-test_phases = test_host test_love0 test_love0_tco0
+test_phases = test_moontab test_host test_love0 test_love0_tco0
 test:
 	@$(MAKE) --no-print-directory $(test_phases)
 
-test_slow: test_host test_love0 test_love0_tco0 vmret test_bakerep test_stdinbuf test_stdincorpus test_seat test_cli test_nest test_spin test_cookdiff test_glazebench test_dist test_seed test_roster test_moon test_as test_links test_kernel_wasm test_harp
+test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep test_stdinbuf test_stdincorpus test_seat test_cli test_nest test_spin test_cookdiff test_glazebench test_dist test_seed test_roster test_moon test_as test_links test_kernel_wasm test_harp
 
 # the core's gate: test_extra's local, unheavy lanes
 test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm test_uukind \
@@ -116,6 +116,14 @@ test_stdinbuf: $(ho)/love
 	  b=`$m -e "$$p (exec [\"cat\"]))" < out/.test_stdinbuf4.in`; \
 	  { [ "$$a" = abcdefghij ] && [ -z "$$b" ]; } \
 	    || { echo "FAIL unchug is not in the inherited fd offset (with=[$$a] without=[$$b])"; exit 1; }
+# ctab.l is c.lex through our lex and cgram.l is c.y through our yacc: laid again, neither may move
+test_moontab: $(ho)/love
+	@echo LEX src/apps/moon/c.lex
+	@$m lex -m moon -n clex-tab src/apps/moon/c.lex | cmp -s - src/apps/moon/ctab.l \
+	  || { echo "ctab.l is not c.lex's: love lex -m moon -n clex-tab src/apps/moon/c.lex > src/apps/moon/ctab.l"; exit 1; }
+	@echo YACC src/apps/moon/c.y
+	@$m yacc -m moon -n cx-tab src/apps/moon/c.y | cmp -s - src/apps/moon/cgram.l \
+	  || { echo "cgram.l is not c.y's: love yacc -m moon -n cx-tab src/apps/moon/c.y > src/apps/moon/cgram.l"; exit 1; }
 # test_host cats the corpus to a file: faster than stdin, and one global scope
 test_host: $(ho)/love
 	@echo TEST $m
