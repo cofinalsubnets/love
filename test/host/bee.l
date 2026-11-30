@@ -693,6 +693,10 @@
    lp-dec (lp-of "src/love/holo/decode.l")
    ; a kore smoke owes the kore lane, though its recipe spells no path, and not the host laws'
    lp-ks (lp-of "test/kore/procfs.sh")
+   ; the corpus, a .l directly in test/, owes the lanes that run it; a file below test/ does not
+   lp-co (lp-of "test/arena.l")
+   lp-kc (lp-of "test/kernel/fs.l")
+   lp-dc (lp-of "test/cc/x.l")
    lp-cli (hark [cr-love cr-app "--lanes" "HEAD" "HEAD"])
    _ (test
       (all (l \ elem l lp-x) ["test_moon" "test_clay" "test_cca64" "test_ccwasm" "test_ccport" "test_moonfuzz" "test_holo"])
@@ -700,6 +704,9 @@
       !(elem "test_cca64" lp-t2)
       (elem "test_holo" lp-dec)
       !(elem "test_moon" lp-dec)
+      (all (l \ elem l lp-co) ["test_raw" "test_raw_a64" "test_raw_rv64" "test_love_t32" "test_love_rv64" "test_inle" "test_kernel_rpi3"])
+      (all (l \ elem l lp-kc) ["test_inle" "test_kernel_rpi3"]) !(elem "test_raw" lp-kc)
+      !(elem "test_raw" lp-dc) !(elem "test_inle" lp-dc)
       (lp-cov "test_core" = ["test_clay" "test_x" "test_y"])
       (lp-cov "test_inle" = ["test_disk"])
       (lp-cov "test_a" = ["test_disk"])
