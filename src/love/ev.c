@@ -147,6 +147,20 @@ static uintptr_t c0_room(void) {
  return room; }
 
 // noinline so callers can tail call
+// a name some `:` in x binds twice, else 0; `_` binds nothing and a quote is data
+static word rebound(struct g *g, word x) {
+ if (!chainp(x) || (A(x) == g->nom[RnQuote] && chainp(B(x)) && !chainp(BB(x)))) return 0;
+ if (A(x) == g->nom[RnDef])
+  for (word p = B(x); chainp(p) && chainp(B(p)); p = BB(p)) {
+   word k = A(p), j; struct str *nm;
+   for (; chainp(k) && !nomp(k); k = A(k));    // (f x..) define-sugar to the name
+   if (!nomp(k) || ((nm = nom_str(g, k)) && len(nm) == 1 && *txt(nm) == '_')) continue;
+   for (word q = BB(p); chainp(q) && chainp(B(q)); q = BB(q)) {
+    for (j = A(q); chainp(j) && !nomp(j); j = A(j));
+    if (j == k) return k; } }
+ for (word r; chainp(x); x = B(x)) if ((r = rebound(g, A(x)))) return r;
+ return 0; }
+
 static love_noinline struct g *c0(struct g *g, lvm_t *y) {
  // the opfix prepass; a chain headed by a top is a constructed application, never source,
  // and skipping it ends the recursion through eval
@@ -157,6 +171,14 @@ static love_noinline struct g *c0(struct g *g, lvm_t *y) {
      g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, x0, zero, zero, of)))))));
      if (!ok(g)) return g;
      g->sp[1] = g->sp[0], g->sp += 1; } } }
+ // a name bound twice in one `:` compiles to (scare 'rebound name), so a trap around ev hears it
+ { word k = rebound(g, g->sp[0]);
+   if (k) {
+    g = gxr(push0(gxl(pushq(gxl(push(g, 2, k, zero))))));           // ((\ k))
+    g = gxl(gxl(pushq(gxr(push0(intern(strof(g, "rebound")))))));  // ((\ rebound) (\ k))
+    g = gxl(intern(strof(g, "scare")));                             // (scare ..)
+    if (!ok(g)) return g;
+    g->sp[1] = g->sp[0], g->sp += 1; } }
  if (!ok(g = enscope(g, (struct env*) zero, zero, zero))) return g;
  struct env *c = (void*) ptr(pop1(g));
  word x = g->sp[0];
@@ -572,6 +594,16 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!chainp(B(exp))) return analyze(g, b, A(exp));
  struct love_r *mm0 = core_of(g)->root;
  mm(g, &exp);
+ // a local body-less let (under a lambda, a let body counted) answers its last row: that name
+ // is its body, so it scopes whole
+ if (!zerop(eget(*b, EArgs)) && llen(exp) % 2 == 0) {
+  word p = exp, k;
+  while (chainp(BB(p))) p = BB(p);
+  for (k = A(p); chainp(k) && !nomp(k); k = A(k));  // (f x..) define-sugar to the name
+  g = gxl(push(g, 2, k, zero));
+  g = append(push(g, 1, exp));
+  if (!ok(g)) return forget();
+  exp = pop1(g); }
  // the letrec*-value rewrite is prel.l's boxfix once it exists, shared with ev.l's feel
  if (ok(g = intern(strof(g, "boxfix")))) {
   word bf = stacklook(g, 0, pop1(g));

@@ -2426,7 +2426,7 @@
    ; a `:`'s rows [binder value] and its body, [b] or 0 for none
    (slrows bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . slrows >>bs))
    (slend bs) (? (atom? bs) 0 (atom? >bs) [<bs] (slend >>bs))
-   ; each row takes a fresh name. a value row sees dvis's rows, under a \ too; a define and the body see all.
+   ; each row takes a fresh name; every row and the body see every row.
    ;   a body-less `:` exports its names: it stays whole, the static env substituted through dren
    (spelet bs env seen defs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
@@ -2435,7 +2435,7 @@
           (: rn (sren ns) full (sbind rn env)
              (row k r) (: f <>(rn k)
                 (two? <r ? (: qs (sren (dkps <r)) [(dkre <r f (map (q \ <q . <>q) qs)) (sreify (spe <>r (sbind qs full) seen defs))])
-                   [f (sreify (spe <>r (sbind (dvis rows k rn) env) seen defs))]))
+                   [f (sreify (spe <>r full seen defs))]))
              (sdyn (': . catmap (k \ row k (rows k)) (jot #rows) + [(sreify (spe <end full seen defs))])))))
    ; the residual-size gate: a param's residual lands at every occurrence, so nested unfolds share a DAG whose tree reading is
    ; exponential, and every downstream walker reads trees: an over-budget residual is a hang. stsz walks with a step budget, 0 = blown
@@ -2454,7 +2454,7 @@
                        (atom? e || dquote? e) ()
                        (<e = '\) (: b2 (init >e + lb) (sfree (last e) b2 b2))
                        (<e = ':) (: rows (slrows >e) ns (map (r \ dkname <r) rows) end (slend >e) l2 (ns + lb)
-                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (: v (dvis rows k ns) (sfree <>r (v + bnd) (v + lb)))))))
+                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (sfree <>r (ns + bnd) l2)))))
                                        (end == 0 ? () (sfree <end (ns + bnd) l2)) (jot #rows)))
                        (foldl (a \ x \ a + sfree x bnd lb) () e))
    ; the call-site walk. a binder of a name an unfold reads -- a def, a static, a def's free name, all hot -- is renamed
@@ -2495,8 +2495,8 @@
    (dquote? x) (two? x && <x = '\ && 2 = #x)
    (drm ks env) (filter (p \ !(elem <p ks)) env)
    ; dren: capture-avoiding multi-substitution, every binder ev binds renamed to a mint: a \'s params, a `:`'s rows, plain
-   ;   or define, curried too. as ev scopes them: a value row's bare reads see dvis's rows, any other name the outer one,
-   ;   and reads under a \ every row. e serves bare reads, le reads under a \. a body-less `:` exports its names, kept
+   ;   or define, curried too, every row seeing every row. e serves bare reads, le reads under a \. a body-less `:`
+   ;   exports its names, kept
    (dlook env n) (: c (assoc n env) (two? c ? >c n))
    (dfresh ps) (map (p \ p . (p = '_ ? p (nom 0))) ps)
    (dkname k) (two? k ? (dkname <k) k)                                            ; a define row's name, (f a) or ((f a) b)
@@ -2514,16 +2514,12 @@
    (dlet e le bs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
        rn (end == 0 ? (map (n \ n . n) ns) (dfresh ns))
-       full (rev rn + drm ns le)                                                ; the last row of a name wins
+       full (rev rn + drm ns le)
        (row k r) (: kk <r v <>r
           (two? kk ? (: pr (dfresh (dkps kk)) e2 (pr + drm (dkps kk) full) [(dkre kk >(rn k) pr) (dren e2 e2 v)])
-             [>(rn k) (: (vw l) (rev (dvis rows k rn) + drm (dvis rows k ns) l) (dren (vw e) (vw le) v))]))
+             [>(rn k) (dren (rev rn + drm ns e) full v)]))
        (': . catmap (k \ row k (rows k)) (jot #rows) + (end == 0 ? () [(dren (rev rn + drm ns e) full <end)])))
    (dsub old new B) (dren [(old . new)] [(old . new)] B)
-   ; a value row k's reads, under a \ too, see the rows before it and every lambda row, as ev binds them; dvis picks
-   ;   those of l, a list in row order
-   (dlam? r) (two? <r || (two? <>r && <<>r = '\ && two? >><>r))
-   (dvis rows k l) (catmap (j \ j < k || dlam? (rows j) ? [(l j)] ()) (jot #rows))
    ; a row (k . v) of a `:` whose body sees every row: a define's params bound over v alone
    (dsubrow env pr) (: k <pr (two? k ? (: ps (dkps k) fr (dfresh ps) e2 (fr + drm ps env) (dkre k (dkname k) fr . dren e2 e2 >pr))
                                  (k . dren env env >pr)))

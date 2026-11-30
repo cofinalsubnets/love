@@ -28,8 +28,8 @@
     (2 = ((a \ (: go (b \ b + a) (: a 9 (go 1)))) 1))
     (11 = ((a \ (: v (a + 1) go (b \ b + v) h (v \ go v) (h 9))) 1))
     (4 = ((a \ (: (f y) (y * 2) g (f \ f 3) (g (z \ z + a)))) 1))
-    ; let*: a pre-pin read sees the outer
-    (43 = ((p \ (: p (p + 1) p)) 42))
+    ; every row sees every row: a read before its row has run is missing, never the outer
+    ('(missing p) = trap (_ \ ((p \ (: p (p + 1) p)) 42)) 0 (a \ b \ [a b]))
     ; a sugared head's param shadowing a value sibling of the same `:`, both orders, and the lambda spelling
     (3 = (: (x f) f  f 2  (x 3)))
     (7 = (: (x f y) (f + y)  f 2  (x 3 4)))
@@ -46,49 +46,25 @@
    lr-t ((cite 'guts 'threadir) lr-f 0)
  (test (16384 = lr-f 0) (lr-nodes (lr-t 1) < 1000)))
 
-; a let binding one name twice: the later binding is the name's, and each compiles with its
-; own captures -- the first reads k and the second does not
-(test (2 = ((\ k (: (f x) (x + k)  (f x) 2  (f 0))) 5))
-      (5 = ((\ k (: (f x) 2  (f x) (x + k)  (f 0))) 5)))
-; a rebinding's body calls the earlier binding; one before both calls the latest, one between the earlier
-(test (1 = ((\ k (: (f n) k  (f n) (n < 1 ? 7 (f (n - 1)))  (f 2))) 1))
-      (2 = ((\ k (: (g x) (f x)  (f x) k  (f x) 2  (g 0))) 1))
-      (1 = ((\ k (: (f x) k  (g x) (f x)  (f x) 2  (g 0))) 1)))
-; an inner let's value reads the outer name its later sibling rebinds: the capture is the outer's
-(test (6 = (: x 5 (f a) (: z (a + x) x z) (f 1)))
-      (6 = (: x 5 f (a \ (: z (a + x) x z)) (f 1)))
-      (2 = (: x 5 (f a) (: y (a + x) x y q 2) (f 1)))
-      (10 = (: x 5 (f a) (: g (b \ b + x) x 9 (g a)) (f 1))))   ; a lambda def sees the later one
-; ..and stays unbound or the outer's when the let inlines: a later binder never captures it
-(test (6 = ev '(: x 5 (f a) (: z (a + x) x 9 z) (f 1)))
-      ('(missing y) = trap (_ \ ev '(: (f a) (: z (a + y) y 30 z) (f 1))) 0 (a \ b \ [a b]))
-      (4 = ev '(: (f a) (: z (a + 1) y (z * 2) y) (f 1))))
-; ..nor when a local loop's helper values inline into it
-(test ('(missing b) = trap (_ \ ev '(: (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) (F 0))) 0 (a \ b \ [a b]))
-      (101 = ev '(: b 100 (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) (F 0)))
-      (4 = ev '(: (F a) (: b 3 k (b + 1) (g x) (x + k) (g a)) (F 0))))
-; ..and when the outer name is a later row the lambda sees: the outer's, never a farther one past it
-(test (6 = (: (f a) (: z (a + x) x 9 z) x 5 (f 1)))
-      (6 = ev '(: (f a) (: z (a + x) x 9 z) x 5 (f 1)))
-      (6 = ((\ x (: (f a) (: z (a + x) x 9 z) x 5 (f 1))) 100))
-      (6 = ((\ x (: x 5 (f a) (: z (a + x) x 9 z) (f 1))) 100))
-      (13 = ((\ x (: (f a) (: z (a + x) x 7 (z + x)) x 5 (f 1))) 100))
-      (101 = ev '(: (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) b 100 (F 0))))
+; a name binds once per `:`: a second binding scares `rebound`, a function row's too
+(test ('(rebound f) = trap (_ \ ev '((\ k (: (f x) (x + k)  (f x) 2  (f 0))) 5)) 0 (a \ b \ [a b]))
+      ('(rebound f) = trap (_ \ ev '(: (f n) 1  (f n) (n < 1 ? 7 (f (n - 1)))  (f 2))) 0 (a \ b \ [a b]))
+      ('(rebound x) = trap (_ \ ev '(: x 1 x [(\ y x)] ((x 0) 0))) 0 (a \ b \ [a b]))
+      ('(rebound s) = trap (_ \ ev '(: (f q) (: (s n) (+ n 1) (s n) (+ n 2) (s q)) (f 5))) 0 (a \ b \ [a b])))
+; an inner let's names cover all of it: a read before the row is missing, and no outer binding answers
+(test ('(missing x) = trap (_ \ ev '(: x 5 (f a) (: z (a + x) x z) (f 1))) 0 (a \ b \ [a b]))
+      ('(missing x) = trap (_ \ ev '(: x 5 (f a) (: z (a + x) x 9 z) (f 1))) 0 (a \ b \ [a b]))
+      ('(missing b) = trap (_ \ ev '(: b 100 (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) (F 0))) 0 (a \ b \ [a b]))
+      ('(missing x) = trap (_ \ ev '((\ x (: (f a) (: z (a + x) x 9 z) x 5 (f 1))) 100)) 0 (a \ b \ [a b]))
+      (10 = (: x 5 (f a) (: g (b \ b + x) x 9 (g a)) (f 1)))     ; a lambda def reads the inner one, called past its pin
+      (4 = (: (F a) (: b 3 k (b + 1) (g x) (x + k) (g a)) (F 0))))
 
-; a value row sees the rows before it and the function rows, under a lambda too, never itself
+; a value row's closure reads a later row once that row is pinned; an eager read before the pin is missing
 (: bxn 1)
-(test (6 = (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5)))
-      (6 = ((\ _ (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5))) 0))
-      ([6] = (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs))
-      ([6] = ((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0))
-      (1 = (: x 1 x [(\ y x)] ((x 0) 0))))
-
-; a name bound twice: each function row captures for its own body, and a call takes the
-; binding compiled before it, else the last
-(test (7 = (: (s n) (+ n 1) (s n) (+ n 2) (s 5)))
-      (8 = ((\ k j (: (f q) (: (s n) (+ n k) (t n) (s n) (s n) (+ n j) (t q)) (f 5))) 3 4))
-      (9 = ((\ k j (: (f q) (: (s n) (+ n k) (s n) (+ n j) (t n) (s n) (t q)) (f 5))) 3 4))
-      (22 = (: (f q) (: s (k1 + 0) (s n) (+ n k2) (s q)) k1 10 k2 20 (f 2))))
+(test (15 = (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5)))
+      (15 = ((\ _ (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5))) 0))
+      ('(missing bxn) = trap (_ \ ev '(: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0 (a \ b \ [a b]))
+      ('(missing bxn) = trap (_ \ ev '((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0)) 0 (a \ b \ [a b])))
 
 ; (f x) body and f (\ x body) are one function row: generated lets, each run in both spellings
 (: (bxsp x) (? (atom? x) x (<x == ': ? (': . bxrows >x) (map bxsp x)))
@@ -97,15 +73,15 @@
                   (<bs . bxsp <>bs . bxrows >>bs))
    (bxo x) (trap (_ \ ev x) 0 (a \ b \ a))
    bxl [
-     [6135320 '((\ a ((\ g ((\ f ((\ y ((\ b ((\ x (: a (f (: (f a) 0 a y x x (g x) x 8)) (g x) x x (+ a (+ (* y 7) ((\ x x) y))) (* (? (< 0 6) y (cap (map (\ y y) (list a)))) x))) 706)) 520)) 815)) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 571)]
+     ['missing '((\ a ((\ g ((\ f ((\ y ((\ b ((\ x (: a (f (: (f a) 0 a y x x (g x) x 8)) (g x) x x (+ a (+ (* y 7) ((\ x x) y))) (* (? (< 0 6) y (cap (map (\ y y) (list a)))) x))) 706)) 520)) 815)) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 571)]
      [1 '((\ g ((\ b ((\ y ((\ f ((\ a (: x (* (f a) (: b a 3)) 1)) 243)) (\ z (+ z 1000)))) 542)) 570)) (\ z (+ z 1000)))]
      [1001 '((\ g ((\ a ((\ y ((\ f ((\ x ((\ b (: x (cap (map (\ x (f 3)) (list (? (< 0 (* y a)) a (* y x))))) (g (: (g y) x (f a) b b 1 b)))) 651)) 529)) (\ z (+ z 1000)))) 506)) 391)) (\ z (+ z 1000)))]
      [1007 '((\ f ((\ b ((\ x ((\ g (: (g y) ((\ a (f b)) (g (- y 7))) (cap (map (\ y ((\ a (f 7)) (cap (map (\ a a) (list y))))) (list x))))) (\ z (+ z 1000)))) 179)) 162)) (\ z (+ z 1000)))]
      [9 '((\ b ((\ g ((\ y ((\ f ((\ x ((\ a (: (g a) (cap (map (\ y (* (: x b x) x)) (list (: (g y) 2 (f y) x a x x b x)))) 9)) 847)) 162)) (\ z (+ z 1000)))) 705)) (\ z (+ z 1000)))) 304)]
-     [405 '((\ x ((\ b ((\ a ((\ g (: (g a) (g ((\ a x) (g a))) a (? (< 0 6) a (cap (map (\ y (: (f a) 5 a a 5)) (list (: b x a))))) b)) (\ z (+ z 1000)))) 775)) 405)) 360)]
-     [10836 '((\ g ((\ a ((\ b ((\ f ((\ y ((\ x (: (g a) x (* (: (g a) 3 b b x) (* ((\ a 7) x) (? (< 0 2) 9 5))))) 172)) 205)) (\ z (+ z 1000)))) 730)) 338)) (\ z (+ z 1000)))]
+     ['missing '((\ x ((\ b ((\ a ((\ g (: (g a) (g ((\ a x) (g a))) a (? (< 0 6) a (cap (map (\ y (: (f a) 5 a a 5)) (list (: b x a))))) b)) (\ z (+ z 1000)))) 775)) 405)) 360)]
+     ['missing '((\ g ((\ a ((\ b ((\ f ((\ y ((\ x (: (g a) x (* (: (g a) 3 b b x) (* ((\ a 7) x) (? (< 0 2) 9 5))))) 172)) 205)) (\ z (+ z 1000)))) 730)) 338)) (\ z (+ z 1000)))]
      [24 '((\ b ((\ g ((\ y ((\ a ((\ x ((\ f (: (g x) ((\ a (f (+ 4 4))) a) (: x (* 6 4) (g y) x b y ((\ a a) x)))) (\ z (+ z 1000)))) 289)) 865)) 659)) (\ z (+ z 1000)))) 121)]
-     [8 '((\ b ((\ a ((\ f ((\ y (: x (cap (map (\ x 3) (list b))) a (? (< 0 (f (f 7))) (- (* x 2) x) 4) b (cap (map (\ x 2) (list 7))) (: (g x) (g 0) (f a) (- y y) x (: a 5 1) a x (+ x 7)))) 512)) (\ z (+ z 1000)))) 652)) 845)]
+     ['missing '((\ b ((\ a ((\ f ((\ y (: x (cap (map (\ x 3) (list b))) a (? (< 0 (f (f 7))) (- (* x 2) x) 4) b (cap (map (\ x 2) (list 7))) (: (g x) (g 0) (f a) (- y y) x (: a 5 1) a x (+ x 7)))) 512)) (\ z (+ z 1000)))) 652)) 845)]
      [609 '((\ x ((\ a ((\ f ((\ g ((\ y (: (f y) 7 x)) 852)) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 225)) 609)]
      [137 '((\ x ((\ b ((\ g ((\ a ((\ f (: (g x) 2 a)) (\ z (+ z 1000)))) 137)) (\ z (+ z 1000)))) 493)) 412)]
      [0 '((\ y ((\ b ((\ a ((\ g ((\ x ((\ f (: a (g b) 0)) (\ z (+ z 1000)))) 179)) (\ z (+ z 1000)))) 419)) 735)) 289)]

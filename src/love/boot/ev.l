@@ -182,6 +182,9 @@
   ; feel: source->source pre-pass before `ana` -- expands macros, constant-folds, and marks applies
   ; with their n-ary-vs-l2r strategy. tail position is untracked; kap detects it at analysis.
   (feel c x lo) (:
+   ; under a lambda, a let's body counted: a body-less let there is local, elsewhere it binds globals
+   dp {'n (tablet? c && c 'par ? 1 0)}
+   (deeper f) (: _ (pin dp 'n (dp 'n + 1)) v (f 0) _ (pin dp 'n (dp 'n - 1)) v)
    (wx x bnd)
     (: h <x (h @
      ^x x
@@ -189,7 +192,9 @@
      '? (atom? >x ? '? (keep x (mapi (e \ wx e bnd) >x) '?))
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
-           (: cr (census (lflat >x) bnd) bs <cr rows >cr    ; boxfix rides the census
+           ; a local body-less let answers its last row: that name is its body, so it scopes whole
+           (: fs (lflat >x) fs1 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+              cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
               (letc . rows . wxb bs (ns + bnd) [rows #bnd #ns])))   ; a let's names all shadow throughout
      ; no macro lane: cprop's output is macro-free
@@ -213,15 +218,12 @@
      (nom? x) (x != () && 0 <= peep vt x -1 && !(elem x sh) ? ((x . u . sh) . acc) acc)
      (atom? x) acc
      (<x == '\) (atom? >>x ? acc (: r (lp x) (rd >r (<r + sh) 1 acc)))
-     (<x == ':) (rdl >x (ln >x) (lnl >x) sh u acc)
+     (<x == ':) (rdl >x (ln >x) sh u acc)
      (foldl (a \ e \ rd e sh u a) acc x))
-    ; an inner let's names shadow as ana binds them: its body and lambda defs see them all, a
-    ; value def its lambda siblings and the names before it (vs)
-    (rdl bs ns vs sh u acc) (? (atom? bs) acc
+    ; an inner let's names shadow throughout it: every def and its body see them all
+    (rdl bs ns sh u acc) (? (atom? bs) acc
      (atom? >bs) (rd <bs (ns + sh) u acc)
-     (: nd (dsug <bs <>bs) (rdl >>bs ns (<nd . vs) sh u (rd >nd ((lambp >nd ? ns vs) + sh) u acc))))
-    (lnl bs) (? (atom? bs) () (atom? >bs) ()
-     (: nd (dsug <bs <>bs) (lambp >nd ? (<nd . lnl >>bs) (lnl >>bs))))
+     (: nd (dsug <bs <>bs) (rdl >>bs ns sh u (rd >nd (ns + sh) u acc))))
     (pairs bs) (atom? >bs ? () (dsug <bs <>bs . pairs >>bs))
     ds (pairs bs)
     rs (map (p \ <p . rd >p () 0 ()) ds)                                            ; per def, its reads
@@ -250,11 +252,11 @@
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
-   (wxl1 c x r bnd) (wxl2 c x (relam x r (wx >r (<r + bnd))))
+   (wxl1 c x r bnd) (wxl2 c x (relam x r (deeper (_ \ wx >r (<r + bnd)))))
    (wxl2 c x lam) (push c 'src (>lam . x), lam)            ; surface src for ala, stashed even on identity to keep the assoc order
    (wxb bs bnd fr) (?
     (atom? bs) bs
-    (atom? >bs) (keep1 bs (wx <bs bnd))
+    (atom? >bs) (keep1 bs (deeper (_ \ wx <bs bnd)))
     (: nd (dsug <bs <>bs)               ; desugar (f a..) so wx's \ adds params to bnd
      (keep3 bs <nd (wxd >nd bnd fr) (wxb >>bs bnd fr))))
    (wxd d bnd fr) (!(lambp d) ? (wx d bnd)                        ; a lambda def walks under its let's frame
@@ -736,7 +738,7 @@
   (burn fl) (: b >fl _ (pin b 0 (left fl - peep b 'z 0)) ((<fl - 1) . b))
   (nsz y) (? (two? y) (nsz <y + nsz >y) 1)
   ; lower: cprop then jotin. bnd seeds (), not 0: `list + 0` would carry 0 into every binder set
-  (lower y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ())
+  (lower y) (: _ (rebounds y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ()))
   ; a bare symbol is a variable reference, except (), a literal: as a variable it would become a
   ; spurious import. the test is `!= ()`, not nil?: boxfix's cell names are nameless mints, also
   ; nil?, and must still reach ava.
