@@ -318,7 +318,7 @@
         z))
    (kinds k) (name? k ? (kreg 0 k @ e (two? e ? >e))
                         (kreg 0 @ r (map (p \ <>p) (sort (map (n \ [<(r n) n]) (keys r))))))
-   (lift z f) (\ a b (z (f (load a) (load b)))))
+   (lift z f) (\ a b (z (f (melt a) (melt b)))))
 
 ;;; FIXME help/io setters below here. redesign the API with more structure
 ; binary?: may f take two operands? an n-ary closure by its arity, any other lambda takes one;
@@ -372,7 +372,8 @@
                'i386 'i386  'i686 'i386  'ia32 'i386  'x86 'i386
                'i386m16 'i386m16
                'mips 'mips  'mipsbe 'mips
-               'xtensa 'xtensa  'esp32 'xtensa}
+               'xtensa 'xtensa  'esp32 'xtensa
+               'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
    ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels
@@ -898,7 +899,7 @@
 
   ; --- coins show as (name 'payload), which evals back where the name is a bound ctor; a
   ; chain or nom payload is quoted. a rational shows as (n /// d).
-  (pcoin o x sn) (load x @ p
+  (pcoin o x sn) (melt x @ p
                     (kind x = '/// && two? p ? (put o 40, px o <p sn, say o " /// ", px o <>p sn, put o 41)
                        (put o 40, px o (kind x) sn,
                      put o 32, two? p || nom? p ? (put o 39) 0,
@@ -1062,19 +1063,19 @@
          (0 = n ? [0 1]                           ; gcd out, sign on num, den > 0
           (: g (gcd (abs n) (abs d)) s (d < 0 ? -1 1)
            [(s * n // g) (s * d // g)]))
-        (arg v) (? (coin? v) (load v) (two? v) v [v 1])       ; an operand as (n d): a bare star is n/1
+        (arg v) (? (coin? v) (melt v) (two? v) v [v 1])       ; an operand as (n d): a bare star is n/1
         ; a plain number, never a coin: atom? first, a chain's net is a rational whose '= asks this again
         (pnum? v) (atom? v && (nil? * coin?) v && v = +v)
         ; a component is an exact integer: a float or a twin has no gcd to reduce by
         (nstar? v) (pnum? v && !(gem? v || twin? v))
         (ok? v) (nstar? v || two? v && all nstar? v)
         (q p) (1 = <>p ? <p (c p))                          ; a reduced (n d): the integer when d is 1, else struck
-        (measure c) (: p (load c) q (<p / <>p)                ; n/d; a quotient lost to underflow
+        (measure c) (: p (melt c) q (<p / <>p)                ; n/d; a quotient lost to underflow
                       (? (<p = 0) 0                             ; keeps its sign, which is its truth
                          (q = 0) ((<p < 0) = (<>p < 0) ? 1e-37 -1e-37)
                          q))
-        (val v) (coin? v && ok? (load v) ? (measure v) v)   ; a rational as its measure, anything else itself
-        (num? v) (nstar? v || coin? v && ok? (load v))      ; a number or a rational, never a text or a list
+        (val v) (coin? v && ok? (melt v) ? (measure v) v)   ; a rational as its measure, anything else itself
+        (num? v) (nstar? v || coin? v && ok? (melt v))      ; a number or a rational, never a text or a list
         ; an exact (n d) against a float, exactly: -1 0 1, () for a nan. the floor q first, then
         ; the fraction's binary digits against the float's; doubling and less 1.0 never round
         (rqf x f) (: n <x d <>x t (n // d) q (n < 0 && t * d != n ? (t - 1) t) r (n - q * d)
@@ -1099,8 +1100,8 @@
                 (ok? x && gem? b) (0 = rqf x b)
                 (gem? a && ok? y) (0 = rqf y a)
                 (val a = val b))))
-         'int (c \ (load c @ p (<p // <>p)))                 ; toward zero
-         'ceil (c \ (: p (load c) k (<p // <>p)                ; d > 1, so the quotient is never whole:
+         'int (c \ (melt c @ p (<p // <>p)))                 ; toward zero
+         'ceil (c \ (: p (melt c) k (<p // <>p)                ; d > 1, so the quotient is never whole:
                      (0 < <p ? (k + 1) k)))                  ; up from a positive trunc
          '+ (\ a b (: x (arg a) y (arg b)
              (ok? x && ok? y ?
@@ -1552,10 +1553,11 @@
 
 ) ; module grid
 
-; the reader's words, beside show: a string's first form, a port's forms run, and its forms read
-(: (read s) (sound (hot? s ? (flow s) s) @ (x . _) (ev 'ev x)))
+; the reader's words, beside show, each over a text or a port: its first form, parsed and
+; never run (read); its forms run, each as it is parsed (load); its forms parsed (reads)
+(: (read s) (sound (hot? s ? (flow s) s) @ (x . _) x))
 ; (ev 'ev a) late-binds: post is evaluated before the glaze rebinds ev (and LOVE_NO_GLAZE re-pins it)
-(: (reads p)
+(: (load p)
    (: (walk cl z) (sound cl @ 'torn (scare 'unfinished-form p)
                               (a . b) (walk b (ev 'ev a))
                               z)
@@ -1599,12 +1601,12 @@
            inhand p ? (pin box 0 #pre, step (cat pre (feed ())) 0 z)
                       (walk (cat pre (trickle p)) z)))
       ; `in` folded at compile: a rebound `in` fails this in silence
-      (p = in ? (start () 0) (walk (flow p) 0))))
-(: (forms p)
+      (p = in ? (start () 0) (walk (hot? p ? (flow p) p) 0))))
+(: (reads p)
    ((: (g cl acc) (sound cl @ 'torn (scare 'unfinished-form p)
                               (a . b) (g b (a . acc))
                               (rev acc)))
-    (flow p) ()))
+    (hot? p ? (flow p) p) ()))
 
 ; verbs -- the registry behind `love mooncc ..` and a `sed` symlink onto the artifact: one
 ; name-keyed tablet, (cite 'verbs 'tab) the real one, mutated by `pin`. never spliced, or
@@ -1757,7 +1759,7 @@
    (read-map _) (ros 'mapped || two? (ros 'files) && (pin grows 'unread (), 1) || !(cmd? ()) ? 0
                   (: _ (pin ros 'mapped 1) _ (pin grows 'unread ())
                      ((cite 'posix 'open) "/love/src/tools/roster.map" "r" @ q
-                        (hot? q ? (reads q, cite 'posix 'close q, 1) 0))))
+                        (hot? q ? (load q, cite 'posix 'close q, 1) 0))))
    ; a stub raises its unit, then runs what the unit pinned in its place
    (stub v) (as \ (rise (unit (prov v)),
                    tab v @ f (lit? f ? (f as)
@@ -1775,7 +1777,7 @@
                    pin ros 'rising ())))
    (rise1 p) (load1 ("/love/" + p))
    (load1 p) ((cite 'posix 'open) p "r" @ q
-               (hot? q ? (reads q, cite 'posix 'close q) (scare 'no-source p)))
+               (hot? q ? (load q, cite 'posix 'close q) (scare 'no-source p)))
 
    ; --- packs: apps and libraries outside the tree, a folder each under the nest's pack/. the
    ; folder's name is the key: a miss on verb or module NAME reads pack NAME, its .l files in
@@ -2478,7 +2480,7 @@
             (: (cli-leave c) (scare 'cli-leave c)
                ; hot?, not truth: a refused open answers a nom, which is truthy
                (load1 p) (cite 'posix 'open p "r" @ q
-                            (hot? q ? (reads q) (say err "love: cannot open \(p)\n", cli-leave 1)))
+                            (hot? q ? (load q) (say err "love: cannot open \(p)\n", cli-leave 1)))
                (eval1 s) (sounds s @ 'torn (say err "love: -e: unfinished form\n", cli-leave 2)
                                     (d @ (a . u)) (ev 'ev (atom? u ? a d)))   ; many datums fold to one application
                v-msg "\(love-build 0)\n"
@@ -2538,7 +2540,7 @@
                                        (cli-leave $ charm0 r))
                              'file  (load1 <>p, 0)
                              'none  0
-                             (reads in, 0)))
+                             (load in, 0)))
                [av run]))
        () door)
  (charm? cli2 ? cli2                  ; a leave in pre: the status is the answer
@@ -2555,7 +2557,7 @@
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
                  (two? >ln) (cli-rail ln)
                  tty        (shell 0)
-                 (reads in, 0))))         ; non-tty stdin: the stream face drinks the in port
+                 (load in, 0))))         ; non-tty stdin: the stream face drinks the in port
 
  ; `love` is a verb too, so a shell with nothing to exec reaches the repl by name
  _ (cite 'verbs 'enlist 'love

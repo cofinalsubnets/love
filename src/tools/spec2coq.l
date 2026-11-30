@@ -528,7 +528,7 @@
      "Definition lamp  v := match v with Vmap => true | _ => false end.\n"   ; among modeled kinds only Vmap is lit?
      "Definition vband v : Z := match v with Vsym => 0 | Vstr => 1 | Vz|Vflo|Vcx|Varr => 2 | Vpair => 3 | Vmap => 4 | Vunit|Vbot => 9 end.\n\n"]))
    _ (say err "spec2coq: UNMODELED asserts (seen but never proved) --\n")
-   _ (walk (forms (open "test/spec.l" "r")))
+   _ (walk (reads (open "test/spec.l" "r")))
    _ (dot ("\n(* " + show (peep nt 0 0) + " theorems generated from " + show (peep ns 0 0) + " asserts seen *)\n"))
    _ (say err $ "spec2coq: " + show (peep nt 0 0) + " translated, "
                 + show (peep ns 0 0 - peep nt 0 0) + " UNMODELED, of "

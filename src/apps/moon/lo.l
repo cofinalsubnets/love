@@ -13,14 +13,17 @@
    (lomkt g ty) (lofl? ty ? (lomkf g) (lomk g))
    ; a double's bits into the float file, and out: a 32-bit target's two words any two registers
    (lobits g d bits)
-    (dp? g ? (u64 bits @ u (lomk g @ l (lomk g @ h [['li l (u % 4294967296)] ['li h (u // 4294967296)] ['movqrr d l h]])))
+    (? (av? g) (bits & 4294967295 @ u (lomk g @ l (lomk g @ h [['li l (u % 65536)] ['li h (u // 65536)] ['movqrr d l h]])))   ; a single's
+       (dp? g) (u64 bits @ u (lomk g @ l (lomk g @ h [['li l (u % 4294967296)] ['li h (u // 4294967296)] ['movqrr d l h]])))
        (lomk g @ t [['li t bits] ['movqxr d t]]))
+   ; a constant float tree folded as the target's doubles answer it
+   (lofold g e) (av? g ? (ffoldw (gtm g) e) (ffold e))
    ; a zero of ty: riscv reads a single whose upper word is not all ones as a nan
    (lofz g d ty) (rv64? g && ty = 'float ? (lomk g @ t [['li t 0] ['movdxr d t]]) (lobits g d 0))
    (lomv d s) (lofr? d ? (lofo? d || lofo? s ? ['movss d s] ['movapd d s]) ['mov d s])
    ; a pointer's step: the pointee's size, void and functions one byte
    (lostep g ty) (<>ty @ 'void 1 ('fn . _) 1 ('varr . _) 'bad t (tsz g t))
-   (lok g e) (knum g e @ ((k . _) && fits32 k) [k] ())
+   (lok g e) (knum g e @ ((k . _) && fits32 k && !(i16? g && !(-32768 <= k && k <= 32767))) [k] ())
    ; d op= k, and lork3 d = a op k: the literal an immediate where the target takes it, else a register
    (lork g op d k) (lork3 g op d d k)
    (lork3 g op d a k) (imma g op k ? [[op d a k]] (lomk g @ t [['li t k] [op d a t]]))
@@ -35,11 +38,12 @@
    ; a value converted to ty, copied when the conversion writes
    (lotr g [vt r fs] ty)
     (? (no128? g && (d128? ty || d128? vt)) (t32w? g ? (lowtr g [vt r fs] ty) (lono g ['wide ty], [ty r fs]))
+       (av? g && vt != ty && (lofl? ty || lofl? vt)) (loavf g [vt r fs] ty)   ; a long's pair the helpers' word pair
        (pair? g ty || pair? g vt) (lotrp g [vt r fs] ty)
        (gcplx? ty || gcplx? vt) (locxsame? vt ty ? [vt r fs] (locvt g [vt r fs] ty))
        (d128? ty || d128? vt) (lowtr g [vt r fs] ty)
        (lofl? ty || lofl? vt) (lotrf g [vt r fs] ty)
-       (two? (cvt ty 'r0) && !(irfit? vt ty)) (lomk g @ t [ty t (fs + [['mov t r]] + cvt ty t)])
+       (two? (cvt g ty 'r0) && !(irfit? g vt ty)) (lomk g @ t [ty t (fs + [['mov t r]] + cvt g ty t)])
        [ty r fs])
    ; -- the 32-bit pair: a value [ty [lo hi] fs], a local two registers, the carry in the flags --
    lokl '(r0 r1 r2 r3 r12 f0 f1)
@@ -79,7 +83,7 @@
            [ty d (fs + [['mov 'r0 <r] ['mov 'r1 <>r] ['fix '(r0 r1) (lokc g) (cvtlld g (usg? vt) (ty = 'float))]
                         [(ty = 'float ? 'cvtsd2ss 'movapd) d 'f0]])])
        (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
-       (lotr g ['ulong <r fs] ty))
+       (lotr g [(uwty g) <r fs] ty))
    ; a low op and the high one its carry feeds. i386 keeps two addresses, its copies ahead of
    ; the flags: a zero one folds to lays an xor
    (lopcy g lo hi dl dh al ah bl bh)
@@ -130,7 +134,7 @@
    (lopbin g op a b kb)
     (: ta (vty a) tb (vty b) rt (rbin g ta tb) u (cmpu g ta tb)
        (? (elem op '(shl shr)) (lopsh g op a b kb)
-          (ptr? ta || ptr? tb) (lobin g op (ptr? ta ? a (lotr g a 'long)) (ptr? tb ? b (lotr g b 'long)) kb)
+          (ptr? ta || ptr? tb) (lobin g op (ptr? ta ? a (lotr g a (wty g))) (ptr? tb ? b (lotr g b (wty g))) kb)
           !(losc? ta && losc? tb) (lono g ['bin op ta tb])
           (lop g a @ [fa al ah] (lop g b @ [fb bl bh]
              (: fs (fa + fb)
@@ -139,7 +143,10 @@
                    (lomk g @ l (lomk g @ h
                       (op @ '+ [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)]
                             '- [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)]
-                            '* (? (rv32? g || mp? g)
+                            '* (? (av? g)   ; libgcc's __mulsi3 over r25:r22 and r21:r18
+                                   [rt [l h] (fs + (ap g 0 @ [a b] (ap g 2 @ [c e] [['mov a al] ['mov b ah] ['mov c bl] ['mov e bh] ['cuse a b c e]]))
+                                                 + [['call '__mulsi3]] + (rp g @ [a b] [['mov l a] ['mov h b]]))]
+                                  (rv32? g || mp? g)
                                    (lomk g @ t (lomk g @ k
                                       [rt [l h] (fs + [['imul t al bh] ['imul k ah bl] ['umulh h al bl] ['imul l al bl] ['add h h t] ['add h h k]])]))
                                   ; xtensa's muluh is the esp32's, past qemu's cores: the helper
@@ -163,8 +170,9 @@
                                                  ['call (op = '/ ? (usg? rt ? '__udivdi3 '__divdi3) (usg? rt ? '__umoddi3 '__moddi3))]
                                                  ['add 'sp 'sp 16] ['mov l 'r0] ['mov h 'r2]])]
                               [rt [l h] (fs + (ap g 0 @ [a b] (ap g 2 @ [c e] [['mov a al] ['mov b ah] ['mov c bl] ['mov e bh] ['cuse a b c e]]))
-                                              + [['call (op = '/ ? (usg? rt ? '__udivdi3 '__divdi3) (usg? rt ? '__umoddi3 '__moddi3))]]
-                                              + (rp g @ [a b] [['mov l a] ['mov h b]]))])
+                                              ; avr's divmod answers the quotient in r21:r18, the remainder in r25:r22
+                                              + [['call (? (av? g) (usg? rt ? '__udivmodsi4 '__divmodsi4) (op = '/) (usg? rt ? '__udivdi3 '__divdi3) (usg? rt ? '__umoddi3 '__moddi3))]]
+                                              + ((av? g && op = '/ ? (ap g 2) (rp g)) @ [a b] [['mov l a] ['mov h b]]))])
                             (lono g ['bin op]))))))))))
    ; -- the wide value: [ty parts fs], low part first, two registers or t32's four; a local in memory.
    ; the kit's ops work rax:rdx or r0-r3, each in a fix over the registers it reads and writes --
@@ -380,6 +388,7 @@
    (lofneg g ty d r)
     (lomk g @ t (lomk g @ k
        (? (ty = 'float && t32f? g) [['negss d r]]
+          (av? g) (lomk g @ h [['movrrq t h r] ['li k 32768] ['xor h h k] ['movqrr d t h]])   ; a single's sign, its high word's top
           (ty = 'float || !(dp? g))
           (: s (ty = 'float) [[(s ? 'movdrx 'movqrx) t r] ['li k (s ? 2147483648 -9223372036854775808)] ['xor t t k]
                               [(s ? 'movdxr 'movqxr) d t]])
@@ -390,6 +399,7 @@
    ; a conversion through the float file: the 64-bit forms, ulong by a kit
    (lotrf g [vt r fs] ty)
     (? (vt = ty) [ty r fs]
+       (av? g && (lofl? vt || lofl? ty)) (loavf g [vt r fs] ty)
        (lofl? vt && lofl? ty) (lomkf g @ t [ty t (fs + [[(ty = 'float ? 'cvtsd2ss 'cvtss2sd) t r]])])
        (lofl? ty && ilp32? g && (usg? vt || ptr? vt)) (lomkf g @ t [ty t (fs + [[(ty = 'float ? 'cvtui2ss 'cvtui2sd) t r]])])
        (ilp32? g && lofl? vt && usg? ty && 4 = tsz g ty) (lomk g @ t [ty t (fs + [[(vt = 'float ? 'cvttss2ui 'cvttsd2ui) t r]])])
@@ -405,7 +415,21 @@
        (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
        (elem ty '(ulong ullong))
         (lotrf g [vt r fs] 'double @ [_ d f1] (loren2 g [['f0 d]] 'r0 ty (dtoul g) @ [_ x f2] [ty x (f1 + f2)]))
-       (lomk g @ t [ty t (fs + [[(vt = 'float ? 'cvttss2si 'cvttsd2si) t r]] + cvt ty t)]))
+       (lomk g @ t [ty t (fs + [[(vt = 'float ? 'cvttss2si 'cvttsd2si) t r]] + cvt g ty t)]))
+   ; avr: a conversion is libgcc's over a long's registers, a float and a double one single
+   (loavf g [vt r fs] ty)
+    (? (lofl? vt && lofl? ty) [ty r fs]
+       (llt? vt || llt? ty) (lono g ['avr 'llong])
+       (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
+       (lofl? ty)
+        (: u (usg? vt || ptr? vt || vt = 'bool) d (lomkf g)
+           ws (pair? g vt ? [r ()] (lomk g @ h [[r h] (u ? [['li h 0]] [['mov h r] ['sar h 15]])]))
+           [ty d (fs + ws 1 + (ap g 0 @ [a b] (<ws @ [l h] [['mov a l] ['mov b h] ['cuse a b]]))
+                  + [['call (u ? '__floatunsisf '__floatsisf)]] + (rp g @ [a b] [['movqrr d a b]]))])
+       (: cl (ap g 0 @ [a b] [['movrrq a b r] ['cuse a b] ['call (usg? ty ? '__fixunssfsi '__fixsfsi)]])
+          (rp g @ [a b]
+             (? (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (fs + cl + [['mov l a] ['mov h b]])]))
+                (lomk g @ t [ty t (fs + cl + [['mov t a]] + cvt g ty t)])))))
    ; a scalar's truth as an int 0/1: a float against 0.0, a NaN true
    (lotest g [vt r fs])
     (? (d128? vt || pair? g vt) (lomk g @ d ['int d (fs + [['mov d <r]] + map (x \ ['or d d x]) >r + [['cmp d 0] ['set 'ne d]])])
@@ -445,10 +469,10 @@
    (lolv g env e)
     (e @ ['var nm]
           (lovar g env nm @ ['v r ty] ['v r ty]
-                            ['m off ty] ['a ['long 'r4 ()] ty off]
+                            ['m off ty] ['a [(wty g) 'r4 ()] ty off]
                             ; a VLA: its block's address in a cell
-                            ['p po ty] (lomk g @ t ['a ['long t [['ld t 'r4 po]]] ty 0])
-                            ['g lbl ty] (lomk g @ t ['a ['long t [['la t lbl]]] ty 0])
+                            ['p po ty] (lomk g @ t ['a [(wty g) t [['ld t 'r4 po]]] ty 0])
+                            ['g lbl ty] (lomk g @ t ['a [(wty g) t [['la t lbl]]] ty 0])
                             (lono g ['var nm]))
          ['deref p]
           ; a pointer's third slot, where it is not 0, the alignment its pointee's address carries
@@ -469,13 +493,13 @@
                  (lox g env x @ 'bad 'bad
                     vx (lox g env y @ 'bad 'bad
                           vy (lotr g vx b @ [_ re fx] (lotr g vy b @ [_ im fy]
-                                (lopack g ty b [(fx + fy) re im] @ [_ t fs] ['a ['long t fs] ty 0])))))))
+                                (lopack g ty b [(fx + fy) re im] @ [_ t fs] ['a [(wty g) t fs] ty 0])))))))
              (gcplx? ty && (ini @ ['init (_ . _ . _)] 1 _ ())) (lono g 'complex)
              (ntmp g ty @ off
                 (aggish? ty && !(gcplx? ty) ?
-                   (lofill g env off ty ini @ 'bad 'bad fs ['a ['long 'r4 (lozfill g off (aup (tsz g ty) 8) fs)] ty off])
+                   (lofill g env off ty ini @ 'bad 'bad fs ['a [(wty g) 'r4 (lozfill g off (aup (tsz g ty) 8) fs)] ty off])
                    (lox g env (ini @ ['init (x . _)] x ['init ()] ['num 0] _ ini) @ 'bad 'bad
-                      v (lost g ['a ['long 'r4 ()] ty off] v @ [fs _] ['a ['long 'r4 fs] ty off] 'bad)))))
+                      v (lost g ['a [(wty g) 'r4 ()] ty off] v @ [fs _] ['a [(wty g) 'r4 fs] ty off] 'bad)))))
          ; a struct rvalue (a call's, a cond's): its address
          (lox g env e @ ([ty r fs] && stru? ty) ['a [ty r fs] ty 0] 'bad 'bad _ (lono g ['lval <e])))
    ; the type of e without its forms (arrays undecayed), every accumulator handed back: peekty over a lo env
@@ -519,7 +543,7 @@
    ; a scalar load from an address
    (loload g [_ r fs] ty off)
     (? (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (fs + [['ld l r (plo g off)] ['ld h r (phi g off)]])]))
-       (losc? ty) (lomk g @ t [ty t (fs + [[(ldop ty) t r off]])])
+       (losc? ty) (lomk g @ t [ty t (fs + [[(ldop g ty) t r off]])])
        (lofl? ty) (lomkf g @ t [ty t (fs + [[(ty = 'float ? 'ldss 'ldsd) t r off]])])
        (d128? ty) (lomkw g @ ws [ty ws (fs + map (k \ ['ld (ws k) r (off + k * lowd g)]) ^#ws)])
        (lono g ['load ty]))
@@ -537,13 +561,13 @@
           ; ..big-endian: the first eight bytes carry the field's high bits, the ninth its low ones
           (['b [_ r fs] bt off a] && 8 < tsz g bt && mp? g)
            (lobf9be bt @ [fa fb n]
-              (lotr g (lorv g ['b ['long r ()] fa off a]) 'ullong @ x
-                 (lorv g ['b ['long r ()] fb (off + 8) a] @ y
+              (lotr g (lorv g ['b [(wty g) r ()] fa off a]) 'ullong @ x
+                 (lorv g ['b [(wty g) r ()] fb (off + 8) a] @ y
                     (lobf9v g bt (lobin g '| y (lobfk g 'shl x n) ()) @ [t d f2] [t d (fs + f2)]))))
           (['b [_ r fs] bt off a] && 8 < tsz g bt)
            (lobf9 bt @ [fl fh nl]
-              (lorv g ['b ['long r ()] fl off a] @ l
-                 (lotr g (lorv g ['b ['long r ()] fh (off + 8) a]) 'ullong @ h
+              (lorv g ['b [(wty g) r ()] fl off a] @ l
+                 (lotr g (lorv g ['b [(wty g) r ()] fh (off + 8) a]) 'ullong @ h
                     (lobf9v g bt (lobin g '| l (lobfk g 'shl h nl) ()) @ [t d f2] [t d (fs + f2)]))))
           ; a bitfield: its unit, then two shifts (sar signed, shr unsigned; a bool never sign-extends)
           (['b [_ r fs] bt off a] && wsize g < tsz g bt)
@@ -561,10 +585,10 @@
    ; chunks when packed, their scratch renamed
    (lobfld g bt b off a)
     (bfpk? bt || a ? (loga g b off (tsz g bt) (lobfal g a))
-       (lomk g @ t ['long t [[(uldop (tsz g bt)) t b off]]]))
+       (lomk g @ t [(wty g) t [[(uldop (tsz g bt)) t b off]]]))
    (lobfst g bt b off u a)
     (bfpk? bt || a ? (lostu g b off (tsz g bt) (lobfal g a) u)
-       [[(stop <>bt) b off u]])
+       [[(stop g <>bt) b off u]])
    ; what a packed unit's chunks may assume: v6-M, xtensa, mips and riscv take no word off its alignment
    (lobfal g a) (a ? a (v6m? g || xt? g || mp? g || rvm? g && mal? g ? 1 8))
    ; a unit past the word, as two: 8 bytes as its type says, or a packed one's chunks
@@ -601,10 +625,10 @@
    ; ..a bitfield's unit its alignment where that falls short, else ()
    (lobfa g bt a) (mal? g && a < salk g (tsz g bt) ? a)
    ; ..an initializer's slot in the frame, its offset all it knows
-   (loelv g ty off) (loal g ['long 'r4 ()] ty off (lowb off @ 0 16 b b))
+   (loelv g ty off) (loal g [(wty g) 'r4 ()] ty off (lowb off @ 0 16 b b))
    ; n bytes at b+off by the chunks a carries, and back
-   (loga g b off n a) (loren2 g () 'r2 'long (ldal g 'r2 b off n a))
-   (lostu g b off n a v) (loren2 g () 'r3 'long (stal g b off n a v) @ [_ _ fs] fs)
+   (loga g b off n a) (loren2 g () 'r2 (wty g) (ldal g 'r2 b off n a))
+   (lostu g b off n a v) (loren2 g () 'r3 (wty g) (stal g b off n a v) @ [_ _ fs] fs)
    ; ..a float on v6-M, whose float file is soft, or arm's short of a word: its bits by words through a frame temp
    (lofws g ty) (filter (p \ p % 4 = 0) ^(tsz g ty))
    (loldu g [_ r fs] ty off a)
@@ -615,11 +639,11 @@
        (d128? ty) (loga g r off 8 a @ [_ l fl] (loga g r (off + 8) 8 a @ [_ h fh] [ty [l h] (fs + fl + fh)]))
        (pair? g ty) (loga g r (plo g off) (wsize g) a @ [_ l fl] (loga g r (phi g off) (wsize g) a @ [_ h fh] [ty [l h] (fs + fl + fh)]))
        (lofl? ty) (loga g r off (tsz g ty) a @ [_ t f2] (lomkf g @ w [ty w (fs + f2 + [[(ty = 'float ? 'movdxr 'movqxr) w t]])]))
-       (loga g r off (tsz g ty) a @ [_ t f2] [ty t (fs + f2 + cvt ty t)]))
+       (loga g r off (tsz g ty) a @ [_ t f2] [ty t (fs + f2 + cvt g ty t)]))
    ; a store of v (converted) to an lvalue -> [forms value] | 'bad
    (lost g lv v)
     (lv @ ['v r ty] (lotr g v ty @ [_ c fs] [(fs + lomvs r c) [ty r ()]])
-          (['a [_ b _] ty off] && losc? ty && !(pair? g ty)) (lotr g v ty @ [_ c fs] [(fs + [[(stop ty) b off c]]) [ty c ()]])
+          (['a [_ b _] ty off] && losc? ty && !(pair? g ty)) (lotr g v ty @ [_ c fs] [(fs + [[(stop g ty) b off c]]) [ty c ()]])
           (['a [_ b _] ty off] && lofl? ty) (lotr g v ty @ [_ c fs] [(fs + [[(ty = 'float ? 'stss 'stsd) b off c]]) [ty c ()]])
           ; a bitfield: read-modify-write its unit, the truncated value answers
           ['u [_ b _] ty off a]
@@ -636,15 +660,15 @@
            (lobf9be bt @ [fa fb n]
               (lotr g v 'ullong @ u
                  (['ullong (vreg u) ()] @ c
-                    (lost g ['b ['long b ()] fb (off + 8) a] c @ [f1 _]
-                       (lost g ['b ['long b ()] fa off a] (lobfk g 'shr c n) @ [f2 _]
+                    (lost g ['b [(wty g) b ()] fb (off + 8) a] c @ [f1 _]
+                       (lost g ['b [(wty g) b ()] fa off a] (lobfk g 'shr c n) @ [f2 _]
                           (lobf9v g bt c @ [t d f3] [(vfs u + f1 + f2 + f3) [t d ()]]))))))
           (['b [_ b _] bt off a] && 8 < tsz g bt)
            (lobf9 bt @ [fl fh nl]
               (lotr g v 'ullong @ u
                  (['ullong (vreg u) ()] @ c
-                    (lost g ['b ['long b ()] fl off a] c @ [f1 _]
-                       (lost g ['b ['long b ()] fh (off + 8) a] (lobfk g 'shr c nl) @ [f2 _]
+                    (lost g ['b [(wty g) b ()] fl off a] c @ [f1 _]
+                       (lost g ['b [(wty g) b ()] fh (off + 8) a] (lobfk g 'shr c nl) @ [f2 _]
                           (lobf9v g bt c @ [t d f3] [(vfs u + f1 + f2 + f3) [t d ()]]))))))
           (['b [_ b _] bt off a] && wsize g < tsz g bt)
            (: w (bt 3) wm ((1 << w) - 1) fm (wm << bt 2) (lo32 x) (x % 4294967296) (hi32 x) (x // 4294967296)
@@ -659,10 +683,10 @@
                               (lobfwv g bt al ah ())]))))))))
           ['b [_ b _] bt off a]
            (: uty <>bt bitoff <>>bt width <>>>bt mask ((1 << width) - 1) cmask (0 - (mask << bitoff) - 1)
-              (lotr g v (pair? g uty ? 'ulong uty) @ [_ c fs]
+              (lotr g v (pair? g uty ? (uwty g) uty) @ [_ c fs]
                  (: k (lomk g) m (lomk g) u (lomk g) x (lomk g)
                     (lobfld g bt b off a @ [_ u fu]
-                       [(fs + [['mov m c] ['li k (cfit g 'long mask)] ['and m m k]] + fu + [['li k (cfit g 'long cmask)] ['and u u k]
+                       [(fs + [['mov m c] ['li k (cfit g (wty g) mask)] ['and m m k]] + fu + [['li k (cfit g (wty g) cmask)] ['and u u k]
                                ['mov x m]] + (0 < bitoff ? [['shl x bitoff]]) + [['or u u x]] + lobfst g bt b off u a +
                          ; the field's value, a signed one's top bit its sign
                          (usg? uty || uty = 'bool || 8 * wsize g <= width ? () [['shl m (8 * wsize g - width)] ['sar m (8 * wsize g - width)]]))
@@ -735,7 +759,7 @@
                            'bad (lono g 'field)
                            fe (? (bitf? (fe 2))
                                   (lox g env (elval it) @ 'bad 'bad
-                                     v (lost g ['b ['long 'r4 ()] (fe 2) (off + fe 1) (lobfa g (fe 2) (lowb (off + fe 1)))] v @
+                                     v (lost g ['b [(wty g) 'r4 ()] (fe 2) (off + fe 1) (lobfa g (fe 2) (lowb (off + fe 1)))] v @
                                           [f2 _] (go u (fnext g fields ci) (acc + f2))
                                           'bad))
                                  (loelt g env (off + fe 1) (fe 2) (elval it) @ 'bad 'bad
@@ -754,7 +778,7 @@
 
    ; a pointer to a VLA steps by its row's bytes, the dim evaluated at the step: p +- i, i + p, p - q
    ; as the char arithmetic they are -> an expression | ()
-   (lovrow g ty) (ty @ ('ptr . ('varr . el . n . _) . _) ['bin '* ['cast 'long n] ['num (tsz g el)]] _ ())
+   (lovrow g ty) (ty @ ('ptr . ('varr . el . n . _) . _) ['bin '* ['cast (wty g) n] ['num (tsz g el)]] _ ())
    (lovstep g op a b va vb)
     (: ra (lovrow g (vty va)) rb (lovrow g (vty vb)) (cp x) ['cast ['ptr 'char] x]
        (? !(elem op '(+ -)) ()
@@ -785,7 +809,7 @@
              (? (q != 'no) q
                 (u && pow2? n) 'no
                 (pow2? n) (loz g a b @ [_ x fx] (lodivp g rem x fx rt n bw))
-                (aa32? g || wasm? g || xt? g || n < 3 || !(n < 1 << (u ? bw (bw - 1)))) 'no
+                (aa32? g || wasm? g || xt? g || av? g || n < 3 || !(n < 1 << (u ? bw (bw - 1)))) 'no
                 (loz g a b @ [_ x fx] (lodivm g rem u x fx rt n bw))))
          _ 'no)
    ; a literal by a literal: C's answer, truncated toward zero; an unsigned negative one only at the word
@@ -914,7 +938,7 @@
                  (lostep g ta @ 'bad 'bad
                     sz (lomk g @ d
                           (: fs (vfs a + vfs b + [['mov d (vreg a)] ['sub d d (vreg b)]])
-                             ['long d (? (sz = 1) fs
+                             [(wty g) d (? (sz = 1) fs
                                          (sz & (sz - 1) = 0) (fs + [['sar d (lolog sz)]])
                                          (lomk g @ k (fs + [['li k sz] ['div d d k]])))]))))
              (elem op '(+ -) && (ptr? ta || op = '+ && ptr? tb))
@@ -924,7 +948,7 @@
                           [(vty p) d (vfs a + vfs b + (sz = 1 ? [['mov s (vreg i)]] (lork3 g 'imul s (vreg i) sz)) +
                                       [['mov d (vreg p)] [(irop op) d d s]])]))))
              (elem op '(+ - * & | ^))
-              (: nar (nar32 g op ta tb 1) rt (lonrw op a b (rbin g ta tb))
+              (: nar (nar32 g op ta tb 1) rt (lonrw g op a b (rbin g ta tb))
                  ; a literal right side rides as the immediate
                  (b @ ([_ t [['li t2 k]]] && t = t2 && imma g (irop op) k) (lomk g @ d [rt d (vfs a + [['mov d (vreg a)] [(irop op) d d k]] + (nar ? [[nar d]]))])
                       _ (lomk g @ d [rt d (vfs a + vfs b + [['mov d (vreg a)] [(irop op) d d (vreg b)]] + (nar ? [[nar d]]))])))
@@ -936,10 +960,10 @@
                     [(rbin g ta tb) d (fx + fy + [(io @ ('rem || 'urem) [io d x y (x86? g ? 'r0 t)] [io d x y])])])))))))
              (lono g ['bin op]))))
    ; a value's range: a lone literal its own, else its type's | ()
-   (lorng v) (v @ ([_ t [['li t2 k]]] && t = t2 && cint? k) [k k] [ty _ _] (irng ty) _ ())
+   (lorng g v) (v @ ([_ t [['li t2 k]]] && t = t2 && cint? k) [k k] [ty _ _] (irng g ty) _ ())
    ; a widened + - * whose operands' ranges keep it within int is an int, sign-extended already
-   (lonrw op a b rt)
-    (: ra (lorng a) rb (lorng b)
+   (lonrw g op a b rt)
+    (: ra (lorng g a) rb (lorng g b)
        (? !(rt = 'long && two? ra && two? rb && elem op '(+ - *))  rt
           (: cs (op @ '+ [(<ra + <rb) (ra 1 + rb 1)] '- [(<ra - rb 1) (ra 1 - <rb)]
                       (map (x \ <x * <>x) [[<ra <rb] [<ra (rb 1)] [(ra 1) <rb] [(ra 1) (rb 1)]]))
@@ -972,7 +996,7 @@
        u32 (op = 'shl && u32? g ta)
        s32 (s32bin? g ta 'int)
        ; a signed shift right keeps an int-ranged value in range
-       rt (? (u32? g ta) 'uint s32 'int uL 'ulong (op = 'shr && irfit? ta 'int) 'int 'long)
+       rt (? (u32? g ta) 'uint s32 'int uL (uwty g) (op = 'shr && irfit? g ta 'int) 'int (wty g))
        iop (op = 'shl ? 'shl (uL ? 'shr 'sar))
        vop (op = 'shl ? 'shlv (uL ? 'shrv 'sarv))
        d (lomk g)
@@ -995,6 +1019,7 @@
 
    ; -- branches: to L when e's truth is sense --
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
+   lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable")
    lobi32 '("__builtin_expect" "__builtin_prefetch" "__builtin_inf" "__builtin_nan" "__builtin_nanf"
             "__builtin_trap" "__builtin_unreachable" "__builtin_return_address" "__builtin_frame_address"
             "__builtin_clz" "__builtin_clzl" "__builtin_clzll" "__builtin_ctz" "__builtin_ctzl" "__builtin_ctzll"
@@ -1058,6 +1083,7 @@
    (lox g env e)
     (lox0 g env e @ ((ty . _) && no128? g && d128? ty && !(lo128? g)) (lono g ['wide ty])
                     ((ty . r . _) && pair? g ty && !(two? r)) (lono g ['pairleak ty])
+                    ((ty . _) && av? g && (llt? ty || gcplx? ty)) (lono g ['avr ty])   ; avr's long long and complex wait
                     v v)
    ; a tree of double literals, which folds as the runtime would answer: a float inside rounds first
    (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (a @ ['num _] (lokd? b) _ 0))) ['cast 'double x] (lokn? x) 0)
@@ -1065,8 +1091,13 @@
    (lox0 g env e)
     (e @ () ['void () ()]
          ['lov v] v                                 ; a value already lowered
-         ((('bin || 'un) . _) && lokd? e && gem? (ffold e)) (lox g env ['flo (ffold e)])
-         (['cast 'float x] && <x != 'flo && lokd? x && gem? (ffold x)) (lox g env ['cast 'float ['flo (ffold x)]])
+         ((('bin || 'un) . _) && lokd? e && gem? (lofold g e)) (lox g env ['flo (lofold g e)])
+         (['cast 'float x] && <x != 'flo && lokd? x && gem? (lofold g x)) (lox g env ['cast 'float ['flo (lofold g x)]])
+         ; avr: past an int a long's pair, past that long long's, which waits
+         (['num v] && av? g && !(-32768 <= v && v <= 32767))
+          (? (-2147483648 <= v && v <= 4294967295)
+              ((v < 0 ? (v + 4294967296) v) @ u (lomk g @ l (lomk g @ h [(2147483647 < v ? 'ulong 'long) [l h] [['li l (u % 65536)] ['li h (u // 65536)]]])))
+             (lono g ['avr 'llong]))
          (['num v] && ilp32? g && 2147483647 < v && v <= 4294967295) (lomk g @ t ['ulong t [['li t v]]])
          (['num v] && ilp32? g && !(-2147483648 <= v && v <= 2147483647) && -9223372036854775808 <= v <= 18446744073709551615)
           (u64 v @ u (lomk g @ l (lomk g @ h [(v < 0 ? 'llong 'ullong) [l h] [['li l (u % 4294967296)] ['li h (u // 4294967296)]]])))
@@ -1080,26 +1111,25 @@
          ; sizeof a VLA local: its stashed bytes; a VLA type: its dim times its row
          ['szof e2]
           (lopeek g env e2 @
-             ('varr . _ . _ . k . _) (g 'vslots k @ [_ so] (lomk g @ t ['ulong t [['ld t 'r4 so]]]) _ (lono g 'vla))
-             ('varr . el . n . _) (lox g env ['cast 'ulong ['bin '* ['cast 'long n] ['num (tsz g el)]]])
+             ('varr . _ . _ . k . _) (g 'vslots k @ [_ so] (lomk g @ t [(uwty g) t [['ld t 'r4 so]]]) _ (lono g 'vla))
+             ('varr . el . n . _) (lox g env ['cast (uwty g) ['bin '* ['cast (wty g) n] ['num (tsz g el)]]])
              'bad 'bad
-             ty (lomk g @ t ['ulong t [['li t (tsz g ty)]]]))
+             ty (lomk g @ t [(uwty g) t [['li t (tsz g ty)]]]))
          ; gcc's &&L
          ['laddr nm] (wasm? g ? (lono g e) (lomk g @ t [['ptr 'void] t [['la t (name "\(g 'fn).\(nm)")]]]))
          ['flo v] (lomkf g @ w
                     ['double w (? (x64? g && fsel? g) [['ldsdl w (dblab g v)]]
                                   ((a64? g || rv64? g) && fsel? g) (lomk g @ t [['la t (dblab g v)] ['ldsd w t 0]])
-                                  (lobits g w (fbits v)))])
+                                  (lobits g w (av? g ? (fbits32 v) (fbits v))))])
          ['str s]
           (nlab g ".S" @ lbl
              (pin g 'strs ([lbl s] . g 'strs),
               lomk g @ t [['ptr (gchar g)] t [['la t lbl]]]))
          ['var nm]
-          (lovar g env nm @ 'bad (g 'fns nm ? (lomk g @ t [['ptr (fnty g nm)] t [['la t (name nm)]]]) (lono g ['var nm]))
+          (lovar g env nm @ 'bad (g 'fns nm ? (lofna g nm) (lono g ['var nm]))
                             _ (lorv g (lolv g env e)))
          (['deref _] || ['dot _ _] || ['clit _ _]) (lorv g (lolv g env e))
-         (['addr ['var nm]] && bad? (lovar g env nm) && g 'fns nm)
-          (lomk g @ t [['ptr (fnty g nm)] t [['la t (name nm)]]])
+         (['addr ['var nm]] && bad? (lovar g env nm) && g 'fns nm) (lofna g nm)
          ['addr lv]
           (lolv g env lv @ (('a || 'u) . [_ r fs] . ty . off . _) (lomk g @ t (loesc g r, [['ptr ty] t (fs + [['lea t r off]])])) 'bad)
          ['asn dst rhs]
@@ -1136,7 +1166,7 @@
          ['cast ('fn . ft) x]
           (lox g env x @ ([vt r fs] && ptr? vt) [(vt @ ('ptr . ('fn . _) . _) vt _ ['ptr ('fn . ft)]) r fs]
                          v v)
-         ['cast 'float ['flo v]] (lomk g @ t (lomkf g @ w ['float w [['li t (fbits32 v)] ['movdxr w t]]]))
+         ['cast 'float ['flo v]] (lomk g @ t (lomkf g @ w ['float w (av? g ? (lobits g w (fbits32 v)) [['li t (fbits32 v)] ['movdxr w t]])]))
          ; a float of a wide value: a constant only, folded exactly
          (['cast ty x] && lofl? ty && d128? (lopeek g env x))
           (cfold tm-lp64 x @ (v && cint? v) (lox g env ['cast ty ['flo (0.0 + v)]]) _ (lox g env x @ 'bad 'bad v2 (lotr g v2 ty)))
@@ -1148,7 +1178,7 @@
                          ([vt r fs] && (gcplx? ty || gcplx? vt) && (losv? ty || gcplx? ty)) (lotr g [vt r fs] ty)
                          ([vt r fs] && (d128? ty || d128? vt) && (losv? ty || d128? ty) && (losv? vt || d128? vt)) (lotr g [vt r fs] ty)
                          ([vt r fs] && losc? ty && losc? vt)
-                          (two? (cvt ty r) ? (locp g [vt r fs] @ [_ t f2] [ty t (f2 + cvt ty t)]) [ty r fs])
+                          (two? (cvt g ty r) ? (locp g [vt r fs] @ [_ t f2] [ty t (f2 + cvt g ty t)]) [ty r fs])
                          ([vt r fs] && losv? ty && losv? vt) (lotr g [vt r fs] ty)
                          ; gcc's cast of a struct to its own type
                          ([vt r fs] && stru? ty && stru? vt && tsz g ty = tsz g vt) [ty r fs]
@@ -1162,7 +1192,7 @@
                          ([ty r fs] && (lofl? ty || d128? ty)) (lotest g [ty r fs] @ [_ t f2] (lomk g @ d ['int d (f2 + [['cmp t 0] ['set 'eq d]])]))
                          'bad)
          ; a float literal's negation is its image with the sign flipped
-         ['un 'neg ['cast 'float ['flo v]]] (lomk g @ t (lomkf g @ w ['float w [['li t (fbits32 v ^ 2147483648)] ['movdxr w t]]]))
+         ['un 'neg ['cast 'float ['flo v]]] (lomk g @ t (lomkf g @ w ['float w (av? g ? (lobits g w (fbits32 v ^ 2147483648)) [['li t (fbits32 v ^ 2147483648)] ['movdxr w t]])]))
          (['un op x] && elem op '(neg bnot))
           (lox g env x @ ([ty [l h] fs] && pair? g ty)
                           (lomk g @ l2 (lomk g @ h2
@@ -1174,11 +1204,12 @@
                                           (lokit g ty fs (lowin g ws) (lokr g) (lokr g) '((n128))))
                              (lomkw g @ ds [ty ds (fs + catmap (k \ [['mov (ds k) (ws k)] ['not (ds k)]]) ^#ds)]))
                          ([ty r fs] && losc? ty)
-             (: uty (usg? ty && !(elem ty '(uchar cchar ushort)))
+             (: uty (usg? ty && !(elem ty '(uchar cchar ushort)) || ty = 'ushort && i16? g)   ; avr's ushort promotes to uint
+                ty (ty = 'ushort && i16? g ? 'uint ty)
                 sty (op = 'neg && !uty && s32bin? g ty 'int)
                 (locp g [ty r fs] @ [_ d f2]
-                   [(? uty ty sty 'int 'long) d
-                    (f2 + [[(op = 'neg ? 'neg 'not) d]] + (? uty (ty @ 'uint [['zx4 d]] ()) sty [['sx4 d]] ()))]))
+                   [(? uty ty sty 'int (wty g)) d
+                    (f2 + [[(op = 'neg ? 'neg 'not) d]] + (? uty (ty = 'uint && !(i16? g) ? [['zx4 d]] ()) sty [['sx4 d]] ()))]))
              ; a float's sign flips through the gp file
              ([ty r fs] && lofl? ty && op = 'neg)
               (lomkf g @ d [ty d (fs + lofneg g ty d r)])
@@ -1277,7 +1308,7 @@
        ovs (n8 \ ['(ld r2 r0 8) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 8 r3)])
        walk ([['ld4 'r1 'r0 foff] ['cmp 'r1 lim] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
               ['add 'r1 'r1 step] ['st4 'r0 foff 'r1] ['jmp ld] ['label lov]] + ovs 8 + [['label ld]])
-       (at w) (loren2 g [['r0 p]] 'r2 'long w @ [_ a f2] [a (fs + f2)])
+       (at w) (loren2 g [['r0 p]] 'r2 (wty g) w @ [_ a f2] [a (fs + f2)])
        (? (ty = 'float || d128? ty || gcplx? ty) (lono g ['vaarg ty])
           (stru? ty)
            (: n8 (8 * aslots g ty)
@@ -1289,7 +1320,7 @@
                    [a f2] [ty a f2])
                  (lono g ['vaarg ty])))
           !(losv? ty) (lono g ['vaarg ty])
-          (at walk @ [a f2] (lomkt g ty @ d [ty d (f2 + [(fl ? ['ldsd d a 0] [(ldop ty) d a 0])])]))))
+          (at walk @ [a f2] (lomkt g ty @ d [ty d (f2 + [(fl ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 
    ; a call: the first six gp scalars in registers, the rest in a 16-aligned block at sp. a
    ; direct callee is a known fn, an indirect one a pointer value read after the args
@@ -1313,14 +1344,14 @@
                'bad 'bad
                (ty . _) (lono g ['callee ty])))
    ; a snippet over r0..r3 renamed onto fresh vregs, r0 the operand in and the answer out
-   (loren g v fs) (loren2 g [['r0 v]] 'r0 'long fs)
+   (loren g v fs) (loren2 g [['r0 v]] 'r0 (wty g) fs)
    ; ..and over f0..f3 too: ins [register value].. copied in, the answer out of o
    (loren2 g ins o ty fs)
     (foldl (t \ r \ pin t r (lofr? r ? (lomkf g) (lomk g))) {} '(r0 r1 r2 r3 f0 f1 f2 f3) @
      t [ty (t o) (map (p \ lomv (t <p) <>p) ins + map (f \ map (x \ peep t x x) f) fs)])
    ; forms on fixed registers: the operand in r0, the answer out of it, ds what it writes
    (lofix g v ds fs)
-    (lomk g @ d ['long d [['mov 'r0 v] ['fix '(r0) ds fs] ['mov d 'r0]]])
+    (lomk g @ d [(wty g) d [['mov 'r0 v] ['fix '(r0) ds fs] ['mov d 'r0]]])
    ; ..a pair's operand in r0:r1, to a word in r0 or a pair in r0:r1
    (lofixp g v pr fs)
     (lotr g v 'llong @
@@ -1329,7 +1360,7 @@
       (: b [['mov 'r0 l] ['mov 'r1 h] ['fix '(r0 r1) (lokc g) fs]]
          (lomk g @ d
             (pr ? (lomk g @ e ['ullong [d e] (f0 + b + [['mov d 'r0] ['mov e 'r1]])])
-               ['long d (f0 + b + [['mov d 'r0]])]))))
+               [(wty g) d (f0 + b + [['mov d 'r0]])]))))
    ; one scalar operand -> [ty r fs] | 'bad
    (lobi1 g env e)
     (lox g env e @ ([vt r fs] && losc? vt) [vt r fs]
@@ -1342,7 +1373,7 @@
    (lobi g env nm as)
     (: (one f) (lobi1 g env <as @ 'bad 'bad [vt r fs] (f r @ 'bad 'bad [t d fs2] [t d (fs + fs2)]))
        ll (elem nm '("__builtin_clzll" "__builtin_clzl" "__builtin_ctzll" "__builtin_ctzl"))
-       (? (ilp32? g && nelem nm lobi32) (lono g ['call nm])
+       (? (ilp32? g && nelem nm lobi32 || av? g && nelem nm lobi16) (lono g ['call nm])
           (elem nm '("__builtin_expect" "__builtin_prefetch")) (lobi1 g env <as)
        ; the _p forms: the plain one, storing to a fresh temp of the third operand's type
        (elem nm '("__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p"))
@@ -1351,7 +1382,7 @@
               'bad 'bad
               ty (ntmp g ty @ off
                     (lox g env (as 2) @ 'bad 'bad
-                       v (lost g ['a ['long 'r4 ()] ty off] v @
+                       v (lost g ['a [(wty g) 'r4 ()] ty off] v @
                             [f0 _] (lobi g ([".ovp" 'm off ty] . env) (snip nm 0 (#nm - 2)) [<as <>as ['addr ['var ".ovp"]]] @
                                       [vt r fs] [vt r (f0 + fs)]
                                       _ 'bad)
@@ -1375,16 +1406,16 @@
            (lotr g [vt r f0] 'double @ [_ w fs]
               (dp? g ?
                  (lomk g @ l (lomk g @ h (lomk g @ k (lomk g @ d
-                    ['long d (fs + [['movrrq l h w] ['li k 2147483647] ['and h h k] ['li k 2146435072]
+                    [(wty g) d (fs + [['movrrq l h w] ['li k 2147483647] ['and h h k] ['li k 2146435072]
                                     ['xor h h k] ['or h h l] ['cmp h 0] ['set 'eq d]])]))))
                  (lomk g @ t (lomk g @ k (lomk g @ d
-                    ['long d (fs + [['movqrx t w] ['shl t 1] ['li k 18437736874454810624] ['cmp t k] ['set 'eq d]])])))))
+                    [(wty g) d (fs + [['movqrx t w] ['shl t 1] ['li k 18437736874454810624] ['cmp t k] ['set 'eq d]])])))))
            _ (lono g ['call nm]))
        ; an infinity, a quiet NaN (the tag ignored): their bits
        (elem nm '("__builtin_inf" "__builtin_nan" "__builtin_nanf"))
-        (lomkf g @ w ['double w (lobits g w (nm = "__builtin_inf" ? 9218868437227405312 9221120237041090560))])
+        (lomkf g @ w ['double w (lobits g w (? (av? g) (nm = "__builtin_inf" ? 2139095040 2143289344) (nm = "__builtin_inf") 9218868437227405312 9221120237041090560))])
           (elem nm '("__builtin_trap" "__builtin_unreachable"))
-           (lomk g @ d ['long d [['fix () () [[(x86? g ? 'ud2 'trap)]]] ['li d 0]]])
+           (lomk g @ d [(wty g) d [['fix () () [[(x86? g ? 'ud2 'trap)]]] ['li d 0]]])
           (nm = "__builtin_alloca")
            (? (g 'abad) (lono g ['call nm])
               (one (v \ (: t (lomk g) u (lomk g) d (lomk g)
@@ -1445,8 +1476,8 @@
        (lx u d fs) (fx u (t2c? g && !(abl? g 't2q4) ? ('q4 . d) d) (aa32? g || mp? g ? ('(li r4 0) . fs) fs))
        (? (bad? mo) 'bad
           (kind = 'generic) (nolane g "\(nm) is not carried out (its _n form is)")
-          (kind = 'fence) (lomk g @ d ['long d (<>mo + (<mo = 0 ? () [(fx () () (afence g))]) + [['li d 0]])])
-          (kind = 'sfence) (lomk g @ d ['long d (<>mo + [(fx () () (abar g))] + [['li d 0]])])
+          (kind = 'fence) (lomk g @ d [(wty g) d (<>mo + (<mo = 0 ? () [(fx () () (afence g))]) + [['li d 0]])])
+          (kind = 'sfence) (lomk g @ d [(wty g) d (<>mo + [(fx () () (abar g))] + [['li d 0]])])
           (kind = 'lockfree)
            (cfold (gtm g) <as @ n
               (charm? n ? (lomk g @ d ['int d [['li d (elem n (awidths g) ? 1 0)]]]) (lono g ['call nm])))
@@ -1457,25 +1488,25 @@
                  ; a fence ahead of a store or a load's read, and after one
                  fa (mo0 \ (mo0 = 0 || x86? g ? () [(fx () () (afence g))]))
                  fb (mo0 \ (mo0 = 5 && !(x86? g) ? [(fx () () (afence g))]))
-                 (? (llp? g && w = 8) (lowno g nm w)
+                 (? (llp? g && w = 8 || av? g && 1 < w) (lowno g nm w)    ; avr: a wider load is two, an interrupt between
                     (elem kind '(rmw cas vcas bcas tas lock) && !(elem (kind = 'tas ? 1 w) (awidths g))) (lowno g nm (kind = 'tas ? 1 w))
                     (kind = 'lock)
                      (? (nm = "__sync_lock_release")
                          (? !(elem w (ilp32? g ? '(4) '(4 8))) (lowno g nm w)
                             !(x86? g)
-                             ['long z (pf + [['mov 'r1 p] ['li 'r0 0] ['fix '(r0 r1) '(r0 r1) (arel g w)] ['li z 0]])]
-                            ['long z (pf + [['li z 0] [(stw w) p 0 z]])])
+                             [(wty g) z (pf + [['mov 'r1 p] ['li 'r0 0] ['fix '(r0 r1) '(r0 r1) (arel g w)] ['li z 0]])]
+                            [(wty g) z (pf + [['li z 0] [(stw w) p 0 z]])])
                         (lobi1 g env (as 1) @
                            'bad 'bad
                            [_ v vf] (? !(elem w (ilp32? g ? '(4) '(4 8))) (lowno g nm w)
                                        (lomk g @ d
                                           [pt d (pf + vf + [['mov 'r0 v] ['mov 'r1 p]
                                                             (fx '(r0 r1) (x86? g ? '(r0) '(r0 r2 r3)) (axchg g w))
-                                                            ['mov d 'r0]] + cvt pt d)]))))
+                                                            ['mov d 'r0]] + cvt g pt d)]))))
                     (kind = 'load)
-                     (lomk g @ d [pt d (<>mo + pf + fb (<mo) + [[(ldop pt) d p 0]] + fa (<mo))])
+                     (lomk g @ d [pt d (<>mo + pf + fb (<mo) + [[(ldop g pt) d p 0]] + fa (<mo))])
                     (kind = 'clear)
-                     ['long z (<>mo + pf + [['li z 0]] + (<mo = 0 || x86? g ? () [(fx () () (afence g))]) + [['st1 p 0 z]]
+                     [(wty g) z (<>mo + pf + [['li z 0]] + (<mo = 0 || x86? g ? () [(fx () () (afence g))]) + [['st1 p 0 z]]
                                + (<mo = 5 ? [(fx () () (afence g))]))]
                     (kind = 'tas)
                      (: o (lomk g) d (lomk g)
@@ -1495,11 +1526,11 @@
                     (lobi1 g env (as 1) @
                        'bad 'bad
                        [_ v vf]
-                        (? (kind = 'store) ['long z (<>mo + pf + vf + fa (<mo) + [[(stop pt) p 0 v]] + (<mo = 5 ? [(fx () () (afence g))]))]
+                        (? (kind = 'store) [(wty g) z (<>mo + pf + vf + fa (<mo) + [[(stop g pt) p 0 v]] + (<mo = 5 ? [(fx () () (afence g))]))]
                            (kind = 'rmw)
                             (lomk g @ d
                                [pt d (<>mo + pf + vf + [['mov 'r1 p] ['mov 'r2 v] (lx '(r1 r2) '(r0 r3) (armw g w (k 1)))
-                                                        ['mov d (k 2 = 'new ? 'r3 'r0)]] + cvt pt d)])
+                                                        ['mov d (k 2 = 'new ? 'r3 'r0)]] + cvt g pt d)])
                            (elem kind '(vcas bcas))
                             (lobi1 g env (as 2) @ 'bad 'bad
                                [_ nv nf]
@@ -1507,7 +1538,7 @@
                                    (kind = 'vcas ?
                                       [pt d (pf + vf + nf + [['mov 'r0 v]] + aexp g w + [['mov 'r1 p] ['mov 'r2 nv]
                                                              (lx '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r0]]
-                                                    + cvt pt d)]
+                                                    + cvt g pt d)]
                                       ['int d (pf + vf + nf + [['mov 'r0 v]] + aexp g w + [['mov 'r1 p] ['mov 'r2 nv]
                                                               (lx '(r0 r1 r2) '(r0 r2 r3) (acas g w)) ['mov d 'r2]])])))
                            (lono g ['call nm])))))
@@ -1522,6 +1553,7 @@
        ; past SysV and AAPCS64 a pair has no lane
        (!(lo128? g) && (ms || d128? rt || any d128? ptys)) (lono g 'abi)
        (ilp32? g && !(lot32sig g (rt . ptys))) (lono g 'abi)
+       (av? g && !(lo16sig? g rt ptys va)) (lono g 'abi)
        (: (arg e pt)
            (lox g env e @ ([vt r fs] && !(lo128? g) && d128? vt) (lono g ['abi vt])
                           ([vt r fs] && (losv? vt || d128? vt))
@@ -1549,7 +1581,7 @@
                    ; the hidden pointer: SysV's first arg, AAPCS64's x8
                    pl (ms ? [0 0 (map (i \ [('(r1 r2 r7 r8) i) (vreg (vs i))]) ^(min 4 #vs))
                              (map (i \ ['w (vs i) 8]) (filter (i \ 3 < i) ^#vs)) ()]
-                          (ilp32? g ? (lo32place g (hv + vs) va) (loplace g (a64? g ? vs (hv + vs)))))
+                          (ilp32? g || av? g ? (lo32place g (hv + vs) va) (loplace g (a64? g ? vs (hv + vs)) (va && two? ptys ? (#hv + #ptys) 1000000000))))
                    sh (? ms 32 (mp? g) 16 0)       ; ms_abi's shadow, o32's home words
                    nf (pl 1) rg (pl 2 + (a64? g && sret ? [['r8 (vreg <hv)]])) sk (pl 3) pre (pl 4) rs (map lorgnm rg)
                    d (d128? rt ? (lomkw g) (lomkv g rt))
@@ -1596,9 +1628,9 @@
    ; the args to their registers in order, each file its own count; an aggregate's eightbytes take
    ; registers only all together, else it goes whole to the block -> [nf rg sk pre]: rg [reg vreg]..,
    ; sk ['w v 8] | ['s v bytes].., pre the eightbyte loads
-   (loplace g vs)
-    (foldl (s \ v \ (s @ [gi fi rg sk pre]
-              (: ty (vty v) x (vreg v)
+   (loplace g vs nv)
+    (foldl (s \ i \ (s @ [gi fi rg sk pre]
+              (: v (vs i) ty (vty v) x (vreg v)
                  (? (pair? g ty)
                      (aup gi 2 @ ge
                         (ge + 2 <= ngp g ? [(ge + 2) fi (rg + [[(argr g ge) <x] [(argr g (ge + 1)) <>x]]) sk pre]
@@ -1617,7 +1649,7 @@
                                 (: cp (loesc g 'r4, locopya g x 'r4 off (tsz g ty) (tal g (vty v)) + [['lea p 'r4 off]])
                                    (gi < ngp g ? [(gi + 1) fi (rg + [[(argr g gi) p]]) sk (pre + cp)]
                                       [gi fi rg (sk + [['w ['long p ()] 8]]) (pre + cp)]))))
-                        pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
+                        p0 (rvfit g ty p0 gi fi (nv <= i) @ pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
                                (? (two? pcs && gi + ng <= ngp g && fi + nx <= 8)
                                   (foldl (t \ p \ (t @ [gi fi rg sk pre]
                                             (p @ [c o n] (loeba g c x o n (tal g (vty v)) @ [w fs]
@@ -1630,11 +1662,15 @@
                                       (loeb g 'int x 8 ((pcs 1) 2) @ [w1 f1]
                                          [(ngp g) fi (rg + [[(argr g gi) w0]]) (sk + [['w ['long w1 ()] 8]]) (pre + f0 + f1)]))
                                   ; whole to the block; AAPCS64 then closes the file it wanted
-                                  [(a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) rg (sk + [['s v (8 * aslots g ty)]]) pre])))
-                    (lofr? x) (fi < 8 ? [gi (fi + 1) (rg + [[(xmmreg fi) x]]) sk pre] [gi fi rg (sk + [['w v 8]]) pre])
+                                  [(a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) rg (sk + [['s v (8 * aslots g ty)]]) pre]))))
+                    ; ..riscv's float past fa7 takes the next a register, its bits
+                    (lofr? x) (? (fi < 8) [gi (fi + 1) (rg + [[(xmmreg fi) x]]) sk pre]
+                                 (rvhf? g && gi < ngp g)
+                                  (lomk g @ t [(gi + 1) fi (rg + [[(argr g gi) t]]) sk (pre + [[(ty = 'float ? 'movdrx 'movqrx) t x]])])
+                                 [gi fi rg (sk + [['w v 8]]) pre])
                     (gi < ngp g) [(gi + 1) fi (rg + [[(argr g gi) x]]) sk pre]
                     [gi fi rg (sk + [['w v (wsize g)]]) pre]))))
-           [0 0 () () ()] vs)
+           [0 0 () () ()] ^#vs)
    ; -- AAPCS32's places: a float its lowest free s slot, a double the lowest free d, an HFA its run,
    ; and past a miss the float file is full; a word the next register, a pair or 8-aligned composite an
    ; even one, closing the file behind what goes to the stack, a composite split at r3 while the stack
@@ -1751,7 +1787,7 @@
                                        (ty = 'double) (ap g i @ [a b] [['movqrr r a b]])
                                        (ty = 'float) [['movdxr r (argr g i)]]
                                        [['mov r (argr g i)]]))
-                             (post + (two? r ? () (cvt ty r))) ([nm 'v r ty] . env)]))
+                             (post + (two? r ? () (cvt g ty r))) ([nm 'v r ty] . env)]))
                      ['x i rn nw]
                       (ntmp g ty @ off (lomk g @ t
                          [odd (acc + map (j \ ['st 'r4 (off + 4 * j) (argr g (i + j))]) ^rn)
@@ -1793,13 +1829,13 @@
           (? (stru? ty) [ty a af]
              (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (af + [['ld l a (plo g 0)] ['ld h a (phi g 0)]])]))
              (lofl? ty) (lomkf g @ d [ty d (af + [['ldsd d a 0]])])
-             (lomk g @ d [ty d (af + [[(ldop ty) d a 0]])]))))))
+             (lomk g @ d [ty d (af + [[(ldop g ty) d a 0]])]))))))
    ; eightbyte n bytes at a+off into a fresh vreg of class c -> [vreg forms]: exact widths, the
    ; odd ones by the old chunk arm
    (loeb g c a off n)
     (? (c = 'sse) (lomkf g @ w [w [[(n <= 4 ? 'ldss 'ldsd) w a off]]])
        (lomk g @ t [t (n @ 8 [['ld t a off]] 4 [['ldu4 t a off]] 2 [['ldu2 t a off]] 1 [['ldu1 t a off]]
-                         _ (loren2 g () 'r2 'long (ldal g 'r2 a off n 8) @ [_ y fs] (fs + [['mov t y]])))]))
+                         _ (loren2 g () 'r2 (wty g) (ldal g 'r2 a off n 8) @ [_ y fs] (fs + [['mov t y]])))]))
    ; ..no wider than al where -mstrict-align holds it, a float's bits through a word
    (loeba g c a off n al)
     (? !(sal? g && al < salk g n) (loeb g c a off n)
@@ -1823,7 +1859,29 @@
           (mp? g) 'ref                                     ; o32: every aggregate answers in memory
           (w32s? g) (? (8 < sz) 'ref (sz <= 4) [['int 0 sz]] [['int 0 4] ['int 4 (sz - 4)]])
           (rv64? g && 16 < sz) 'ref
+          (rvhf? g) (rvfl g ty @ () (rvint g ty) p p)
           (aclass g ty @ () () cls (map (i \ [(cls i) (8 * i) (min 8 (sz - 8 * i))]) ^#cls))))
+   ; riscv's integer rule: every eightbyte a gp register
+   (rvint g ty) (: sz (tsz g ty) (map (k \ ['int (8 * k) (min 8 (sz - 8 * k))]) ^(aslots g ty)))
+   ; riscv's float leaves -> pieces, when they ride the float file: one float, two, or a float and an
+   ; integer (a bitfield one of its type), none past eight bytes, in member order; a union never, else ()
+   (rvfl g ty)
+    (: (walk o mty acc)
+        (? (acc = 'no) 'no
+           (two? mty && <mty = 'bitfield) (['int o (tsz g (mty 1))] . acc)
+           (arr? mty) (: esz (tsz g <>mty) (foldl (a \ i \ walk (o + i * esz) <>mty a) acc ^(<>>mty)))
+           (stru? mty) (? ((g 'utag) <>mty) 'no
+                          (peep (g 'stag) <>mty 0 @ e2 (!(two? e2) ? 'no (fields o <e2 acc))))
+           (8 < tsz g mty) 'no
+           ([(flo? mty ? 'sse 'int) o (tsz g mty)] . acc))
+       (fields o fs acc) (!(two? fs) ? acc (<fs @ f (fields o >fs (walk (o + <>f) <>>f acc))))
+       (walk 0 ty () @ 'no ()
+          l (0 < #(filter (p \ <p = 'sse) l) && #l <= 2 ? (rev l) ())))
+   ; ..and the integer rule for pieces past the registers left, or an unnamed argument's
+   (rvfit g ty pcs gi fi un)
+    (!(rvhf? g) || !(any (p \ <p = 'sse) pcs) ? pcs
+       (: ng #(filter (p \ <p = 'int) pcs)
+          (un || ngp g < gi + ng || 8 < fi + #pcs - ng ? (rvint g ty) pcs)))
    ; a return in memory: SysV's memory class, AAPCS64's by-reference size
    (losr? g ty) (stru? ty && (lopcs g ty @ 'ref 1 () 1 _ ()))
    ; the return registers of pieces pcs: ints rax then rdx (x0 then x1 on a64, a0 a1 on riscv), floats from f0
@@ -1834,10 +1892,11 @@
      (foldl (s \ p \ (s @ [gs xs acc] (<p = 'sse ? [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
            [(a8? g || w32s? g ? '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs))
    ; a piece stored from register r at b+off, as wide as its class reads
-   (lopst p b off r) (p @ [c o n] [(c = 'sse ? (n = 4 ? 'stss 'stsd) 'st) b (off + o) r])
+   ; ..riscv's integer leaf as wide as itself, so a float beside it stands
+   (lopst g p b off r) (p @ [c o n] [(? (c = 'sse) (n = 4 ? 'stss 'stsd) (rvhf? g && elem n [1 2 4]) (n @ 1 'st1 2 'st2 'st4) 'st) b (off + o) r])
    ; ..the return registers stored whole into the 8-aligned temp at b+off
    (loebst g pcs b off)
-    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) r [(lopst (pcs i) b off r)])) ^#pcs))
+    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) r [(lopst g (pcs i) b off r)])) ^#pcs))
 
    ; AAPCS64's va_list {__stack, __gr_top, __vr_top, __gr_offs, __vr_offs}: a scalar from its file's
    ; saves while the offs is negative, else from __stack
@@ -1849,26 +1908,26 @@
              '(ld r2 r0 0) '(mov r3 r2) '(add r3 r3 8) '(st r0 0 r3) ['label ld]]
        ; a gp composite: whole, from the save area while it fits, else the stack, closing the file;
        ; past 16 bytes a slot holding its copy's address
-       (? (refm? g ty) (loren2 g [['r0 p]] 'r2 'long walk @ [_ a f2]
+       (? (refm? g ty) (loren2 g [['r0 p]] 'r2 (wty g) walk @ [_ a f2]
                           (lomk g @ d [ty d (fs + f2 + [['ld d a 0]])]))
           (stru? ty && asalign g ty <= 8 && !(hfab g ty @ b (flo? b)))
            (: n8 (8 * aslots g ty)
-              (loren2 g [['r0 p]] 'r2 'long
+              (loren2 g [['r0 p]] 'r2 (wty g)
                  [['ld4 'r1 'r0 24] '(cmp r1 0) ['br 'ge lov] '(mov r3 r1) ['add 'r3 'r3 n8] ['st4 'r0 24 'r3]
                   '(cmp r3 1) ['br 'ge lov] '(ld r2 r0 8) '(add r2 r2 r1) ['jmp ld] ['label lov]
                   '(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3) ['label ld]]
                @ [_ a f2] [ty a (fs + f2)]))
           (ty = 'float || !(losv? ty)) (lono g ['vaarg ty])
-          (loren2 g [['r0 p]] 'r2 'long walk @ [_ a f2]
-             (lomkt g ty @ d [ty d (fs + f2 + [(fl ? ['ldsd d a 0] [(ldop ty) d a 0])])]))))
+          (loren2 g [['r0 p]] 'r2 (wty g) walk @ [_ a f2]
+             (lomkt g ty @ d [ty d (fs + f2 + [(fl ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 
    ; riscv's va_list is a cursor over 8-byte slots, doubles riding gp ones and a gp composite
    ; whole slots, its value their address
    (lovaargrv g p fs ty)
-    (: (at n8) (loren2 g [['r0 p]] 'r2 'long ['(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3)] @ [_ a f2] [a (fs + f2)])
-       (? (stru? ty && asalign g ty <= 8 && (aone g ty = 'int || ipair? g ty)) (at (8 * aslots g ty) @ [a f2] [ty a f2])
+    (: (at n8) (loren2 g [['r0 p]] 'r2 (wty g) ['(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3)] @ [_ a f2] [a (fs + f2)])
+       (? (stru? ty && asalign g ty <= 8 && (rvhf? g && tsz g ty <= 16 || aone g ty = 'int || ipair? g ty)) (at (8 * aslots g ty) @ [a f2] [ty a f2])
           (ty = 'float || !(losv? ty)) (lono g ['vaarg ty])
-          (at 8 @ [a f2] (lomkt g ty @ d [ty d (f2 + [(lofl? ty ? ['ldsd d a 0] [(ldop ty) d a 0])])]))))
+          (at 8 @ [a f2] (lomkt g ty @ d [ty d (f2 + [(lofl? ty ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 
    (lodl g pfx l f) (peep g 'dln 0 @ k (pin g 'dln (k + 1), name "\(pfx).\(k):\(l):\(f || "")"))
    ; a local's C spelling, its respells and unrolled copies' (nm`2, nm`u1) cut, an inlined copy's
@@ -1931,7 +1990,7 @@
             ; clay's (ret e PRE), a musttail: its call marked for the sibcall that must jump it
             ['ret e _] (lost1 g env ['ret e] @ 'bad 'bad fs (lomust g fs))
             ['ret e]
-             (: rt <(peep (g 'sigs) (g 'fn) ['long ()]) epj (peep g 'epi epi)
+             (: rt <(peep (g 'sigs) (g 'fn) [(wty g) ()]) epj (peep g 'epi epi)
                 (lox g env (losv? rt && d128? (lopeek g env e) || gcplx? rt ? ['cast rt e] e) @ 'bad 'bad
                    ([_ _ fs] && rt = 'void) (fs + epj)
                    ; an int's upper half is the caller's to extend; lp64 has it leave sign-extended, unsigned too
@@ -1940,7 +1999,7 @@
                    ([vt r fs] && lofl? rt && losv? vt && sfa? g)
                     (lotr g [vt r fs] rt @ [_ c f2] (f2 + [(rt = 'float ? ['movdrx 'r0 c] (rp g @ [a b] ['movrrq a b c]))] + epj))
                    ([vt r fs] && losv? rt && losv? vt)
-                    (lotr g [vt r fs] (elem rt '(int uint) && losc? vt ? (g 'tgt = 'rv64 ? 'int 'long) rt) @ [_ c f2] (f2 + [(lomv (lofl? rt ? 'f0 'r0) c)]
+                    (lotr g [vt r fs] (elem rt '(int uint) && losc? vt ? (g 'tgt = 'rv64 ? 'int (wty g)) rt) @ [_ c f2] (f2 + [(lomv (lofl? rt ? 'f0 'r0) c)]
                                                                                                                + (ia32? g && lofl? rt ? [['fix '(f0) lokl [['raw (x87raw g (rt = 'float) ())]]]])
                                                                                                                + epj))
                    ([vt r fs] && d128? rt && (losv? vt || d128? vt))
@@ -2001,7 +2060,7 @@
    ; one fix form reading the inputs' and writing the outputs' and the clobbers', the outputs stored
    ; a narrow integer out of a register asm leaves: its own width, the bits above it unsaid
    (lonar g ty t)
-    (!(charm? (tsz g ty)) || lofl? ty || ty = 'bool ? () (cvt ty t))
+    (!(charm? (tsz g ty)) || lofl? ty || ty = 'bool ? () (cvt g ty t))
    (loasm g env s)
     (asmplan g env s @
        'bad (lono g ['asm (g 'nolane)])
@@ -2026,7 +2085,7 @@
               'bad 'bad
               ; a struct or union a register holds whole stores as the integer its size is
               (['a av ty off] && stru? ty && <o = 'o && !(freg? a) && elem (tsz g ty) [1 2 4 8])
-               (st1 o a ['a av (tsz g ty @ 1 'uchar 2 'ushort 4 'uint _ 'ulong) off])
+               (st1 o a ['a av (tsz g ty @ 1 'uchar 2 'ushort 4 (iword? g && wsize g = 2 ? 'ulong 'uint) _ 'ulong) off])
               lv (st1 o a lv))
           (st1 o a lv)
            (lv 2 @ ty
@@ -2155,7 +2214,7 @@
    ; default -> forms | ()
    (lojt g r tab ks dl)
     (: n #ks lo (two? ks ? <ks 0) span (two? ks ? (ks (n - 1) - lo + 1) 0)
-       (? (n < 6 || 4096 < span || span > 3 * n || two? (tab 'rng) || abl? g 'jtab || njt? g || ilp32? g || wasm? g || !(fits32 lo)) ()
+       (? (n < 6 || 4096 < span || span > 3 * n || two? (tab 'rng) || abl? g 'jtab || njt? g || ilp32? g || av? g || wasm? g || !(fits32 lo)) ()
           (nlab g ".J" @ tl (lomk g @ i (lomk g @ t
              (: labs (foldl (l \ k \ elem (tab k) l ? l (tab k . l)) [dl] ks)
                 (pin g 'jtabs ([tl (catall (map (j \ [['fix 4 'rel32 (peep tab (lo + j) dl) 0]]) ^span))] . g 'jtabs),
@@ -2181,7 +2240,7 @@
     ; -mstack-alignment=8 holds no element that asks 16
     (? (x86k? g 'sa8 && 8 < tal g (varel ty)) (lono g 'vla)
     (lox g env (varn ty) @ ([nt r0 f0] && losc? nt)
-       (lotr g [nt r0 f0] 'long @ [_ n fs]
+       (lotr g [nt r0 f0] (wty g) @ [_ n fs]
           (lomk g @ t (lomk g @ q (lomk g @ z (nlab g ".vla" @ lf
              (: es (tsz g (varel ty)) (up r) [['add r r 15] ['shr r 4] ['shl r 4]]
                 (pins g 'fesc 1 'hasasm 1,
@@ -2245,7 +2304,7 @@
                           (? (init = ()) (go u e2 (acc + (avz? g ? (lozero g off (aup (tsz g ty) 8)))))
                              (losv? ty || d128? ty)
                               (lox g e2 init @ 'bad 'bad
-                                 v (lost g ['a ['long 'r4 ()] ty off] v @ [fs _] (go u e2 (acc + fs)) 'bad))
+                                 v (lost g ['a [(wty g) 'r4 ()] ty off] v @ [fs _] (go u e2 (acc + fs)) 'bad))
                              ((init @ ('init . _) 1 ()) || arr? ty && (init @ ('str . _) 1 ()) || clarr? ty init)
                               (lofill g e2 off ty init @ 'bad 'bad fs (go u e2 (acc + lozfill g off (aup (tsz g ty) 8) fs)))
                              (stru? ty) (loelt g e2 off ty init @ 'bad 'bad fs (go u e2 (acc + fs)))
@@ -2256,6 +2315,10 @@
    ; -- the fn: params home off their registers, then the body -> forms over vregs | 'bad --
    ; MOON_LOLOG=1 names each fn, and why it refused
    ; the t32 signatures this path takes yet
+   ; what avr takes yet: words and pairs in r25 down to r18, no variadic, no float or aggregate
+   (lo16sig? g rt ts va) (!va && all (t \ t = 'void || losc? t && !(llt? t)) (rt . ts) && +(map (t \ pair? g t ? 2 1) ts) <= ngp g)
+   ; a function's address; avr's is a word address its own relocations lay
+   (lofna g nm) (av? g ? (lono g ['fnaddr nm]) (lomk g @ t [['ptr (fnty g nm)] t [['la t (name nm)]]]))
    (lot32sig g ts) (all (t \ t = 'void || losv? t || loarg? g t || d128? t && t32w? g) ts)
    (lofn g f params sig)
     ((pins g 'lopeek lopeek 'lovpin lovpin 'lopins {}, lofn1 g f params sig) @ r
@@ -2265,7 +2328,8 @@
             !(g 'abad) &&
             ; past SysV and AAPCS64 a pair has no lane
             (lo128? g || !(d128? rt || any (p \ d128? <>p) params)) &&
-            !(ilp32? g && !(lot32sig g (rt . map (p \ <>p) params))))
+            !(ilp32? g && !(lot32sig g (rt . map (p \ <>p) params))) &&
+            !(av? g && !(lo16sig? g rt (map (p \ <>p) params) va)))
        ; a returned aggregate of the memory class: its address comes in rdi and goes back in rax
        (: sret (losr? g rt)
           _ (pins g 'lon 0 'dlb () 'dlis () 'dlik () 'dlsc () 'dltw () 'dlal () 'dlst () 'dlfd [0 0] 'dlpm 0)
@@ -2307,12 +2371,12 @@
                         'ref (gi < ngp g ?
                                 (nslot g 8 @ po (go u (gi + 1) fi ov ([nm 'p po ty] . env) (acc + [['st 'r4 po (argr g gi)]]) post))
                                 (go u gi fi (ov + 1) ([nm 'p (ovo + 8 * ov) ty] . env) acc post))
-                        pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
+                        p0 (rvfit g ty p0 gi fi () @ pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
                                (two? pcs && gi + ng <= ngp g && fi + nx <= 8 ?
                                   (ntmp g ty @ off
                                      (foldl (t \ p \ (t @ [gi fi fs]
-                                               (<p = 'sse ? [gi (fi + 1) (fs + [(lopst p 'r4 off (xmmreg fi))])]
-                                                  [(gi + 1) fi (fs + [(lopst p 'r4 off (argr g gi))])])))
+                                               (<p = 'sse ? [gi (fi + 1) (fs + [(lopst g p 'r4 off (xmmreg fi))])]
+                                                  [(gi + 1) fi (fs + [(lopst g p 'r4 off (argr g gi))])])))
                                             [gi fi ()] pcs @
                                       [g2 f2 fs] (go u g2 f2 ov ([nm 'm off ty] . env) (acc + fs) post)))
                                   (? (rv64? g && nx = 0 && ng = 2 && gi + 1 = ngp g)
@@ -2321,19 +2385,25 @@
                                          (go u (ngp g) fi (ov + 1) ([nm 'm off ty] . env)
                                              (acc + [['st 'r4 off (argr g gi)] ['ld t 'r4 (ovo + 8 * ov)] ['st 'r4 (off + 8) t]]) post)))
                                      (go u (a64? g && 0 < ng ? (ngp g) gi) (a64? g && 0 < nx ? 8 fi) (ov + aslots g ty)
-                                         ((nm . ovm ty ov) . env) acc post)))))
+                                         ((nm . ovm ty ov) . env) acc post))))))
+                    ; ..riscv's float past fa7 rides the next a register, its bits
+                    (rvhf? g && lofl? ty && 8 <= fi && gi < ngp g)
+                     (: A (argr g gi)
+                        (lotk? g nm ?
+                           (ntmp g ty @ off (go u (gi + 1) fi ov ([nm 'm off ty] . env) (acc + [[(ty = 'float ? 'st4 'st) 'r4 off A]]) post))
+                           (lomkt g ty @ r (go u (gi + 1) fi ov ([nm 'v r ty] . env) (acc + [[(ty = 'float ? 'movdxr 'movqxr) r A]]) post))))
                     (lofl? ty ? (8 <= fi) (ngp g <= gi)) (go u gi fi (ov + 1) ((nm . ovm ty ov) . env) acc post)
                     (: fl (lofl? ty) A (fl ? (xmmreg fi) (argr g gi)) g2 (fl ? gi (gi + 1)) f2 (fl ? (fi + 1) fi)
                        (lotk? g nm ?
                           (ntmp g ty @ off
                              (go u g2 f2 ov ([nm 'm off ty] . env)
                                  ; a narrow store narrows on its own
-                                 (acc + [[(fl ? (ty = 'float ? 'stss 'stsd) (stop ty)) 'r4 off A]]) post))
-                          (lomkt g ty @ r (go u g2 f2 ov ([nm 'v r ty] . env) (acc + [(lomv r A)]) (post + (fl ? () (cvt ty r))))))))
+                                 (acc + [[(fl ? (ty = 'float ? 'stss 'stsd) (stop g ty)) 'r4 off A]]) post))
+                          (lomkt g ty @ r (go u g2 f2 ov ([nm 'v r ty] . env) (acc + [(lomv r A)]) (post + (fl ? () (cvt g ty r))))))))
                 [gi fi ov (acc + post) env])
           ; each VLA site's size cell reads 0 until its decl runs
           vz (keys (g 'vslots) @ () () ks (lomk g @ z (['li z 0] . map (k \ ['st 'r4 (g 'vslots k 1) z]) (sort ks))))
-          ((ilp32? g ? (lo32par g params va sret vz sr) (go params (sret && !(a64? g) ? 1 0) 0 0 () (sret ? [['mov sr (srreg g)]]) vz)) @ [gi fi ov pe env]
+          ((ilp32? g || av? g ? (lo32par g params va sret vz sr) (go params (sret && !(a64? g) ? 1 0) 0 0 () (sret ? [['mov sr (srreg g)]]) vz)) @ [gi fi ov pe env]
              (pins g 'vagp gi 'vaxmm fi 'vaov ov,
               (va ? (lovasave g)) @ vs
               (loitems g env (f 3 @ ['blk items] items x [x]) @ 'bad 'bad
@@ -2362,10 +2432,26 @@
         (sf-cc c @ [h k] [['call h] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
        (fcc c tail9 u)
         (sf-cc c @ [h k] [['call (sf-ccs h)] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
+       ; avr: a single either way, two words over ap and rp, a compare's answer a signed byte
+       (acc c tail9 u)
+        (avr-fcc c @ [h k] [['call h] '(sx1 r0) '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
+       (av2 x y) (ap g 0 @ [a b] (ap g 2 @ [c e] [(ga x a b) (ga y c e) ['cuse a b c e]]))
        (go l)
         (!(two? l) ? l
            (: f <l r >l
-              (f @ ([op d y] && soft? g && sf-bin1 op)
+              (f @ ([op d y] && av? g && avr-fbin op) (av2 d y + [['call (avr-fbin op)] (ansd d)] + go r)
+                   ([('ucomiss || 'ucomisd) a b] && av? g)
+                    (av2 a b + (r @ (['set 'eq _] . ['set 'np _] . ['mov d _] . ['and _ _ _] . u)
+                                     (acc 'eq (k \ ['set k d]) u + go u)
+                                   (['set 'ne _] . ['set 'p _] . ['mov d _] . ['or _ _ _] . u)
+                                     (acc 'ne (k \ ['set k d]) u + go u)
+                                   (['br c L] . u) (acc c (k \ ['br k L]) u + go u)
+                                   (['set c d] . u) (acc c (k \ ['set k d]) u + go u)
+                                   _ (lono g ['softcc (two? r ? <r)], [])))
+                   ([('cvtss2sd || 'cvtsd2ss) d x] && av? g) ([['movapd d x]] + go r)
+                   ((op . _) && av? g && elem op '(cvtsi2ss cvtui2ss cvtsi2sd cvtui2sd cvttss2si cvttss2ui cvttsd2si cvttsd2ui))
+                    (lono g ['softop op], [])
+                   ([op d y] && soft? g && sf-bin1 op)
                     ([['movdrx (A 0) d] ['movdrx (A 1) y] ['cuse (A 0) (A 1)] ['call (sf-bin1 op)] ['movdxr d 'r0]] + go r)
                    ([('cvtsi2ss || 'cvtui2ss) d x] && soft? g)
                     ([['mov (A 0) x] ['cuse (A 0)] ['call (<f = 'cvtsi2ss ? '__aeabi_i2f '__aeabi_ui2f)] ['movdxr d 'r0]] + go r)
@@ -2409,6 +2495,16 @@
        (prop _) (foldl (c \ f \ (f @ ['movapd d s] (hi s && !(hi d) ? (pin hi d 1, c + 1) c) _ c)) 0 fs @ 0 0 _ (prop 0))
        _ (prop 0)
        (dv op d a b) [['mov 'r0 a] ['mov 'r1 b] ['fix '(r0 r1) '(r0 r1 r2 r3) [op]] ['mov d 'r0]]
+       ; avr: every float is a single in two words; a move through one register holds half of it
+       (avs f)
+        (f @ (['movapd d s] || ['movss d s]) [['mov (l d) (l s)] ['mov (h d) (h s)]]
+             (['ldsd d b o] || ['ldss d b o]) [['ld (l d) b (plo g o)] ['ld (h d) b (phi g o)]]
+             (['stsd b o s] || ['stss b o s]) [['st b (plo g o) (l s)] ['st b (phi g o) (h s)]]
+             ['movqrr d a b] [['mov (l d) a] ['mov (h d) b]]
+             ['movrrq a b s] [['mov a (l s)] ['mov b (h s)]]
+             (('cdef || 'cuse) . xs) [(<f . catmap (x \ (lovr? x && lofr? x ? [(l x) (h x)] [x])) xs)]
+             ((_ . _) && any (x \ lovr? x && lofr? x) f) (lono g ['softop <f], [f])
+             _ (sp f))
        (sp f)
         (f @ ['movapd d s] ([['mov (l d) (l s)]] + (hi s ? [['mov (h d) (h s)]]))
              ['movss d s] [['mov (l d) (l s)]]
@@ -2421,11 +2517,15 @@
              ['movdxr d r] [['mov (l d) r]]
              ['movdrx r s] [['mov r (l s)]]
              ([('div || 'udiv) d a b] && v6m? g) (dv [<f 'r0 'r0 'r1] d a b)
+             ; avr: libgcc's divmod, the quotient in r23:r22 and the remainder in r25:r24
+             ((op . d . a . b . _) && av? g && elem op divops)
+              [['mov 'r0 a] ['mov 'r1 b] ['fix '(r0 r1) '(r0 r1 r2 r12) [['call (elem op '(div rem) ? '__divmodhi4 '__udivmodhi4)]]]
+               ['mov d (elem op '(div udiv) ? 'r1 'r0)]]
              ([('rem || 'urem) d a b _] && v6m? g) (dv [<f 'r0 'r0 'r1 'r2] d a b)
              (('cdef || 'cuse) . xs) [(<f . catmap (x \ (lovr? x && lofr? x ? (hi x ? [(l x) (h x)] [(l x)]) [x])) xs)]
              ((_ . _) && any (x \ lovr? x && lofr? x) f) (lono g ['softop <f], [f])
              _ [f])
-       (catmap sp fs))
+       (catmap (av? g ? avs sp) fs))
 
    ; allocated, then framed: the link, the frame, the saves marker csframe lays out
    (lobuild g f fs9)
@@ -2434,7 +2534,7 @@
        ; ret to the allocator, laid back after it
        (ret4? f) (f @ ['raw ([194 4 0] || [102 194 4 0])] 1 ['jmpr 'r3] 1 _ 0)
        ret4 (filter ret4? fs9 @ (x . _) x _ ())
-       fs0 (? (sp64? g) (losoft g fs9) (w32s? g) (lov6 g (losoft g fs9)) (v6m? g) (map (f \ ret4? f ? '(ret) f) (lov6 g (losoft g fs9))) (ia32? g) (map (f \ ret4? f ? '(ret) f) fs9) fs9)
+       fs0 (? (sp64? g) (losoft g fs9) (w32s? g || av? g) (lov6 g (losoft g fs9)) (v6m? g) (map (f \ ret4? f ? '(ret) f) (lov6 g (losoft g fs9))) (ia32? g) (map (f \ ret4? f ? '(ret) f) fs9) fs9)
        (leak? f) (two? f && !(elem <f '(fix jmpt)) && any two? >f)
        (? (llp? g && (g 'lowhy || any leak? fs0)) (lono g ['pairleak (filter leak? fs0 @ (x . _) x _ ())])
     (mprof 'ra0 (_ \ raentry g (t2nx g fs0 @ fs1 ((sp64? g ? (t2mov g) 1) ((t32f? g ? (t2fimm g) 1) (li32 (getenv "MOON_NONM" @ () (mprof 'nm (_ \ nmall g fs1)) _ (radce g fs1))))))) @ fs
@@ -2448,7 +2548,7 @@
          ; x64: a frame load only a compare reads becomes the compare's memory operand
          (mprof 'rasub (_ \ raunmark (radrl g (rakeep g (dlout g (rasubk (dlstates g f2 loc) loc)))) @ b0 (? (x64? g) (lo32op (lofuse g (cmpfuse g b0))) ret4 (map (f \ f = '(ret) ? ret4 f) b0) b0))) @ body
          ((getenv "MOON_LOLOG" @ "2" (puts ";; allocated\n", map (x \ (putx x, putc 10)) body) 0),
-             (: F (aup (peep g 'off 0) 16 + (? (ia32? g) 8 (v6m? g) 4 0))
+             (: F (aup (peep g 'off 0) (av? g ? 2 16) + (? (ia32? g) 8 (v6m? g) 4 0))
                 (rvx? g ? (lorvf g (g 'sigs <>f @ s (two? s && s 2)) (a4ize (sibcall g ([['label (name <>f)] '(push lr) '(push fp) ['sub 'sp 'sp F] '(lea fp sp 0) '(saves)] + body))))
                    (((a64? g || aa32? g) ? a4ize 1) (sibcall g ([['label (name <>f)]] + (aa32? g && (g 'sigs <>f @ s (two? s && s 2)) ? '((push r3) (push r2) (push r1) (push r0))) + (v6m? g ? ['(push lr) '(push fp) '(push r4) '(lea fp sp 0) ['sub 'sp 'sp F] '(lea r4 sp 0)] (a64? g || aa32? g ? pro-a64 pro4) + [['sub 'sp 'sp F]]) + ['(saves)] + body)))))))))))
    ; riscv links last, so fp is the frame's bottom: the saves laid, each fp slot rebased by the

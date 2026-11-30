@@ -748,7 +748,7 @@
                                        w (h // 2)))
                'stick [119 115 97 100] 'tap wad-tap
                'size wad-size 'frame wad-frame 'key wad-step 'look wad-look 'mouse wad-mouse
-               'binds (view-bind view-binds wad-binds) 'listed (view-listed ['use 'fire 'strafe-left 'strafe-right 'run 'gun1 'gun2 'gun3 'gun4 'gun5 'gun6 'finer 'coarser])
+               'binds (view-bind view-binds wad-binds) 'listed (view-listed ['use 'fire 'strafe-left 'strafe-right 'run 'gun1 'gun2 'gun3 'gun4 'gun5 'gun6])
                'tick wad-tick 'repeat [30 30] 'walking (view-walking + ['strafe-left 'strafe-right])
                'fps fps 'linger 0 'next () 'song (hn \ (hn ? (wad-mixer hn (o 'wad)) ())) 'win (o 'win)})
  ; ..a file's wad and map, or why not

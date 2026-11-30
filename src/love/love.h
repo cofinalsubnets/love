@@ -785,7 +785,7 @@ lvm_t lvm_kcall,
  lvm_seal, lvm_heard, lvm_worn, lvm_myself,
  lvm_nilp, lvm_intern,
  lvm_saturate, lvm_ceil, lvm_peep, lvm_nifnom, lvm_cask, lvm_bcopy, lvm_xlat,
- lvm_coin, lvm_coinmk, lvm_load, lvm_coinp, lvm_kind, lvm_sub_coin, lvm_quot_coin,
+ lvm_coin, lvm_coinmk, lvm_melt, lvm_coinp, lvm_kind, lvm_sub_coin, lvm_quot_coin,
  lvm_charmp, lvm_tabp, lvm_band, lvm_bor, lvm_gem, lvm_gemp,
  lvm_sin, lvm_cos, lvm_tan, lvm_atan, lvm_asin, lvm_acos, lvm_atan2, lvm_exp, lvm_sqrt, lvm_log, lvm_pow,
  lvm_twin, lvm_twinp, lvm_re, lvm_im, lvm_conj, lvm_abs, lvm_norm, lvm_carg,
@@ -1169,7 +1169,7 @@ union u *map_fill_back(union u*, uintptr_t);
 struct coin { lvm_t *ap; word kind; word payload; };
 static love_inline bool coinp(word _) { return evenp(_) && cell(_)->ap == lvm_coin; }
 static love_inline word coin_kind(word x) { return ((struct coin*) x)->kind; }
-static love_inline word coin_load(word x) { return ((struct coin*) x)->payload; }
+static love_inline word coin_melt(word x) { return ((struct coin*) x)->payload; }
 // the kind table's keys: closures run in the VM. absent, net is the payload's, < and = the
 // coin band then the payload (a map key or sort reads the payload regardless), int and ceil
 // the measure's. star truthy: a numeral powers through its *. KnLambda on: `kind`'s answers

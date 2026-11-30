@@ -19,7 +19,7 @@
        (has? f "38;5;") (has? deep "38;2;")))
 ; ..the keys named on the bottom row at the start, gone a while in; one synchronised update
 (: st (at 12.0 7) f (stones-frame st) g (stones-frame (pin (at 12.0 7) 'mt 30.0))
- (test (row-of f "h/j/k/l move" = 23) (has? f "space kneels") !(has? g "h/j/k/l")
+ (test (row-of f "h/j/k/l move" = 23) (has? f "enter kneels") !(has? g "h/j/k/l")
        !(has? f "\e[24;1H") (snip f 0 8 = "\e[?2026h") (snip f (#f - 8) #f = "\e[?2026l")))
 ; ..the choices a third of the way up, the marked one first
 (: st (pin (at 12.0 7) 'dlg 0) f (stones-frame st) d (stones-frame (pin (at 12.0 7) 'deep 1 @ s (pin s 'dlg 1)))
@@ -74,7 +74,7 @@
 ; walking: the slot's walls stop you and you slide along them; the eye rides the ground
 (: st (at 12.0 7) z0 (st 'pz) th0 (st 'th)
    _ (keys! st [107 107 107]) z1 (st 'pz)
-   _ (keys! st [106]) z2 (st 'pz)
+   _ (keys! st [106 106 106 106 106]) z2 (st 'pz)
    _ (keys! st [108 108]) th1 (st 'th)
    st2 (pins (at 12.0 7) 'th (pi / 2.0)) _ (keys! st2 (map (i \ 107) ^200)) x2 (st2 'px)
    _ (keys! st (map (i \ 117) ^100)) up (st 'ph)
@@ -95,11 +95,11 @@
    _ (keys! st (map (i \ 107) ^700)) z (st 'pz)
    _ (keys! st [107 107])
  (test (st 'done = 1) (z < exit-z) (st 'pz = z)))
-; the altar: space near it goes to it and kneels, facing it, with no jump between frames; walking keys
+; the altar: enter near it goes to it and kneels, facing it, with no jump between frames; walking keys
 ; go unheard; space again stands it up where it knelt
 (: st (at 15.5 7) z0 (zc - 2.6) g0 (stones-ground 0.8 z0)
    _ (pins st 'px 0.8 'pz z0 'th 0.25 'ph 0.0 'py (g0 + eye-h) 'dt 0.05)
-   _ (stones-step st (stones-kb 32)) began (st 'eye)
+   _ (stones-step st (stones-kb 13)) began (st 'eye)
    ; ..ticks until the move is done: the most the eye went in one, up and round
    (run n jy jt) (: y (st 'py) t (st 'th) _ (stones-move st)
                     jy2 (max jy (mag (st 'py - y))) jt2 (max jt (mag (wrap (st 'th - t))))
@@ -112,11 +112,11 @@
        (k 1 < 0.06) (k 2 < 0.12) (u 1 < 0.06) (stood = 'walk)
        (mag (st 'py - stones-ground (st 'px) (st 'pz) - eye-h) < 0.01)))
 
-; ..and away from it space kneels where the eye stands, facing on; the choices never come,
+; ..and away from it enter kneels where the eye stands, facing on; the choices never come,
 ; and space stands it again
 (: st (at 15.5 7) x0 (st 'px) z0 (st 'pz) th0 (st 'th) _ (pin st 'dt 0.05)
    (until f n) (stones-move st, f () || 400 < n ? n (until f (n + 1)))
-   _ (stones-step st (stones-kb 32)) began (st 'eye)
+   _ (stones-step st (stones-kb 13)) began (st 'eye)
    n (until (_ \ st 'eye != 'move) 0) knelt (st 'eye)
    _ (until (_ \ charm? (st 'dlg)) 0) asked (st 'dlg)
    _ (stones-step st (stones-kb 32)) _ (until (_ \ st 'eye != 'move) 0)
@@ -128,7 +128,7 @@
 ; puts them away and stays knelt, till a walking key stands the eye up
 (: st (at 15.5 7) z0 (zc - 2.6)
    _ (pins st 'px 0.3 'pz z0 'th 0.0 'ph 0.0 'py (stones-ground 0.3 z0 + eye-h) 'dt 0.05)
-   _ (stones-step st (stones-kb 32))
+   _ (stones-step st (stones-kb 13))
    (until f n) (stones-move st, f () || 400 < n ? n (until f (n + 1)))
    _ (until (_ \ charm? (st 'dlg)) 0) shown (st 'dlg)
    _ (stones-step st (stones-kb 106)) marked (st 'dlg)
@@ -144,21 +144,21 @@
 ; the slot is no step; at night, half an hour waited, the missing stone glows till you stand
 (: st (at 15.5 7) z0 (zc - 2.6)
    _ (pins st 'px 0.3 'pz z0 'th 0.0 'ph 0.0 'py (stones-ground 0.3 z0 + eye-h) 'dt 0.05)
-   _ (stones-step st (stones-kb 32))
+   _ (stones-step st (stones-kb 13))
    (until s f n) (stones-move s, f () || 400 < n ? n (until s f (n + 1)))
    _ (until st (_ \ charm? (st 'dlg)) 0)
    _ (stones-step st (stones-kb 32)) spaced [(st 'dlg) (st 'eye)]
    ; ..knelt again, and waited
    w (at 15.5 7) _ (pins w 'px 0.3 'pz z0 'th 0.0 'ph 0.0 'py (stones-ground 0.3 z0 + eye-h) 'dt 0.05)
-   _ (stones-step w (stones-kb 32)) _ (until w (_ \ charm? (w 'dlg)) 0) _ (stones-step w (stones-kb 53))
+   _ (stones-step w (stones-kb 13)) _ (until w (_ \ charm? (w 'dlg)) 0) _ (stones-step w (stones-kb 53))
    post (post-batch w (stones-light w))
    ; ..the rows beside the slot, stepping toward it
    x0 3.2 rz 95.0 g0 (stones-ground x0 rz)
    e (at 15.5 7) _ (pins e 'px x0 'pz rz 'th (0.0 - pi / 2.0) 'py (g0 + eye-h) 'dt 0.05)
-   _ (each ^12 (_ \ stones-step e (stones-kb 107)))
+   _ (keys! e (map (i \ 107) ^12))
    ; ..the same wait at night, half an hour on
    n (at 23.0 7) _ (pins n 'px 0.3 'pz z0 'th 0.0 'ph 0.0 'py (stones-ground 0.3 z0 + eye-h) 'dt 0.05)
-   _ (stones-step n (stones-kb 32)) _ (until n (_ \ charm? (n 'dlg)) 0) _ (stones-step n (stones-kb 53))
+   _ (stones-step n (stones-kb 13)) _ (until n (_ \ charm? (n 'dlg)) 0) _ (stones-step n (stones-kb 53))
    early (ghost-on? n (stones-light n))
    _ (pin n 'wait-at (n 'mt - 1900.0)) late (ghost-on? n (stones-light n))
    _ (stones-step n (stones-kb 107)) gone (ghost-on? n (stones-light n))
@@ -166,16 +166,22 @@
        (0 < g0) (mag (stones-ground (e 'px) (e 'pz) - g0) < 0.9)
        (early = 0) (late = 1) (gone = 0)))
 
-; the help lists walking, kneel, help and quit; the choices are the dialog's own, unlisted
+; space jumps, and in the air the feet neither step nor sound, walking on or not; down again they do
+(: ja (at 12.0 7) _ (pin ja 'dt 0.05) _ (keys! ja (map (i \ 107) ^10)) _ (stones-step ja (stones-kb 32)) _ (pin ja 'sfx ())
+   (aloft n) (: _ (keys! ja [107]) (n < 40 && peep ja 'fv 0.0 != 0.0 ? (aloft (n + 1)) n))
+   n (aloft 0) heard (peep ja 'sfx ()) _ (keys! ja (map (i \ 107) ^20)) after (peep ja 'sfx ())
+ (test (5 < n) (n < 40) (heard = ()) (two? after)))
+
+; the help lists walking, kneel, view's own keys, help and quit; the choices are the dialog's own, unlisted
 (: hl (view-help stones-kb (view-listed ['kneel]))
- (test (#hl = 9) (hl 6 = "space  kneel") (hl 8 = "esc q  quit")
+ (test (#hl = 13) (hl 6 = "enter  kneel") (hl 9 = "0      auto") (hl 12 = "esc q  quit")
        !(any (l \ 1 < #(split "bleed" l) || 1 < #(split "choose" l)) hl)))
 
 ; w steps as k does and d strafes square to the facing; the mouse turns and tilts the eye
 ; while walking, and not while kneeling
-(: sw (at 12.0 7) _ (pin sw 'th 0.0) x0 (sw 'px) z0 (sw 'pz)
-   _ (stones-step sw (stones-kb 119)) z1 (sw 'pz) x1 (sw 'px)
-   _ (stones-step sw (stones-kb 100)) x2 (sw 'px) z2 (sw 'pz)
+(: sw (at 12.0 7) _ (pins sw 'th 0.0 'tread {'feet 0.0 'accel 0.0}) x0 (sw 'px) z0 (sw 'pz)
+   _ (keys! sw [119]) z1 (sw 'pz) x1 (sw 'px)
+   _ (keys! sw [100]) x2 (sw 'px) z2 (sw 'pz)
    _ (stones-look sw 40 -20) th (sw 'th) ph (sw 'ph)
    _ (pin sw 'eye 'kneel) _ (stones-look sw 40 -20)
  (test (z1 > z0) (mag (x1 - x0) < 1e-9) (x2 > x1) (mag (z2 - z1) < 1e-9)
@@ -193,7 +199,7 @@
    _ (pin st 'eye 'kneel) up (stones-tap st 320 100) _ (pins st 'eye 'walk 'win ())
    tall ((stones-size (pins st 'kitty 1 'scale 2) 45 47) 'kp)
    wide ((stones-size (pins st 'kitty 1 'scale 2) 80 24) 'kp)
-   (test (lq = [113]) (rq = [113]) (top = ()) (foot = [32]) (on = [32]) (air = ()) (side = ()) (up = [32]) (tap1 = [49]) (tap5 = [53]) (off = ())
+   (test (lq = [113]) (rq = [113]) (top = ()) (foot = [13]) (on = [13]) (air = ()) (side = ()) (up = [13]) (tap1 = [49]) (tap5 = [53]) (off = ())
          (tall = 3) (wide = 4)))
 
 (test_fin ())

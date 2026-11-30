@@ -1,7 +1,7 @@
 ; kanren-count -- SAT model-counting that falls out of love's generic ring, as an expressiveness
 ; demo (NOT the solver -- see sat.l for the real CDCL engine; NOT a bench -- it's love-only and
 ; exponential). a cnf formula is literally a product of sums of unification literals: `*` is the
-; semiring product (conjunction), `+` the sum (disjunction), over kanren's `===`/`var`/`load`
+; semiring product (conjunction), `+` the sum (disjunction), over kanren's `===`/`var`/`melt`
 ; (a registered module: src/love/boot/post.l). The solution stream is counted tail-recursively (scount), never
 ; materialized, so ram stays flat; the count carries search multiplicity (a model re-derived once
 ; per clause that justifies it -- the stream is a semiring, not a set). The point is that #SAT
@@ -17,6 +17,6 @@
      bools (map boolean vs)
      clauses (map (i \ (vs i === 1) + (vs ((i + 1) % n) === 1)) (jot n))
      formula (foldl (*) 1 (bools + clauses))
-     (scount (load formula st0)))
+     (scount (melt formula st0)))
  _ (assert (6726 = sat 10))
  _ (puts "kanren-count: #SAT-with-multiplicity of the cyclic n=10 CNF = ") _ (putn (sat 10)) _ (putc 10))

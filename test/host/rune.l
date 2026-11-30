@@ -62,12 +62,12 @@
  (pgcd g1 () = g1)                             ; the zero poly absorbs, either side
  (pgcd () g1 = g1)
  (pgcd () () = ())
- (pgcd (poly (pmul g1 g2)) (poly (pmul g1 g3)) = g1)   ; the coin faces load
+ (pgcd (poly (pmul g1 g2)) (poly (pmul g1 g3)) = g1)   ; the coin faces melt
  (pgcd gm (pd gm 0) = gc 1))                 ; m is squarefree: gcd(m, m') = 1
 
 ; --- squarefree factorization: yun's algorithm over the gcd
 ; (psff p) = (a1 a2 ..), each monic squarefree, with monic p = a1^1 * a2^2 * ..
-(: (rebuild fs) (: (go i r) (0 = tally r ? (gc 1) (pmul (load (i (poly <r))) (go (i + 1) >r)))
+(: (rebuild fs) (: (go i r) (0 = tally r ? (gc 1) (pmul (melt (i (poly <r))) (go (i + 1) >r)))
                    (go 1 fs)))
 (test
  (psff (pmul g1 g2) = [(pmul g1 g2)])
@@ -347,7 +347,7 @@
 ; C's collision point. a mixed evaluation lands a coin, so zero reads (0 /// 1)
 (: xyz '(x y z)
    ef1 (pfn pp1 xyz)                       ; x+y, from the coin face
-   ef2 (pfn (pd (load pp2) 0) xyz)         ; d(x-2y)/dx = 1
+   ef2 (pfn (pd (melt pp2) 0) xyz)         ; d(x-2y)/dx = 1
    ef3 (pfn (pmul (pmul rx rx) ry) xyz)    ; x^2 y: a power, ('** x 2)
    efd (pfn (pdet jrows) xyz)              ; det J F compiles to const -2
    efz (pfn (poly ()) xyz)                 ; the zero poly compiles to 0

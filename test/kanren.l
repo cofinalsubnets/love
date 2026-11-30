@@ -84,15 +84,15 @@
   (diverges a b) (((a === 'spermatophytes) * (b === 'angiosperms))
                 + ((a === 'angiosperms)    * (b === 'monocots))
                 + ((a === 'angiosperms)    * (b === 'eudicots)))
-  (descends a c) (rel (\\\ b (load ((diverges a b) * (diverges b c)))))    ; two splits down
+  (descends a c) (rel (\\\ b (melt ((diverges a b) * (diverges b c)))))    ; two splits down
   (boolean x) ((x === 0) + (x === 1))
   (test
-   (unord_eq '((k monocots) (k eudicots)) (query 0 '(k) (\\\ k (load (diverges 'angiosperms k)))))
-   (unord_eq '((g monocots) (g eudicots)) (query 0 '(g) (\\\ g (load (descends 'spermatophytes g)))))
+   (unord_eq '((k monocots) (k eudicots)) (query 0 '(k) (\\\ k (melt (diverges 'angiosperms k)))))
+   (unord_eq '((g monocots) (g eudicots)) (query 0 '(g) (\\\ g (melt (descends 'spermatophytes g)))))
    ; a clade is not its own daughter
-   (unord_eq '((k eudicots)) (query 0 '(k) (\\\ k (load ((diverges 'angiosperms k) * (k =/= 'monocots))))))
+   (unord_eq '((k eudicots)) (query 0 '(k) (\\\ k (melt ((diverges 'angiosperms k) * (k =/= 'monocots))))))
    ; sat: (x|y)&(!x|z) as a product of sums
-   (query 0 '(x y z) (\\\ x y z (load
+   (query 0 '(x y z) (\\\ x y z (melt
       ((boolean x) * (boolean y) * (boolean z)
         * ((x === 1) + (y === 1))
         * ((x === 0) + (z === 1))))) @ sat

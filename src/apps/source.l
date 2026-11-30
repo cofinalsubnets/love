@@ -445,7 +445,7 @@
        cat ("(borrow 'holo)"
             + "(: kb (peep (cite 'verbs 'tab) 'macho-in 0)"
             + "   (write-bytes (peep kb 'out 0) (macho-of-elf (peep kb 'pie 0) \"love.raw\")))")
-       (reads (tap ((: (g i) (i < #cat ? (peep cat i 0 . g (1 + i)))) 0)),
+       (load (tap ((: (g i) (i < #cat ? (peep cat i 0 . g (1 + i)))) 0)),
         pull vt 'macho-in 0,
         chmod out 493,
         puts ";; wrote \(out), this binary as a mach-o: run `love seed` on the mac to prove it\n",
@@ -480,7 +480,7 @@
             + "(: kb (peep (cite 'verbs 'tab) 'kern-in 0)"
             + "   bb (string (cask (lay-boot-bytes (peep kb 'arch 0))))"
             + "   (transpose (peep kb 'pie 0) bb (peep kb 'out 0) (peep kb 'arch 0) (peep kb 'kobs 0)))")
-       (reads (tap ((: (g i) (i < #cat ? (peep cat i 0 . g (1 + i)))) 0)),
+       (load (tap ((: (g i) (i < #cat ? (peep cat i 0 . g (1 + i)))) 0)),
         pull vt 'kern-in 0,
         puts ";; wrote \(out) (\(arch))\n",
         0))

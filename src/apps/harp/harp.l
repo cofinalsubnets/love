@@ -29,7 +29,7 @@
    (qneg a)   (qzero - a)
    (qmin a b) (a < b ? a b)
    (qmax a b) (a < b ? b a)
-   (qparts a) (coin? a ? (load a) [a 1])                    ; (num den), den 1 for a whole one
+   (qparts a) (coin? a ? (melt a) [a 1])                    ; (num den), den 1 for a whole one
    (qdiv a b) (qparts b @ p (a * (<>p /// <p)))             ; exact: `/` on two integers is a float
    ; // truncates toward zero: step down by hand for a negative cycle
    (qfl a)    (: p (qparts a)  n <p  d <>p  t (n // d)

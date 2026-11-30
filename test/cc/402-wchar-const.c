@@ -13,7 +13,7 @@ int main(void)
 	if (!_Generic(U'a', c32: 1, default: 0)) return 5;
 	if (!_Generic(L'a', wch: 1, default: 0)) return 6;
 	if (u'ä' != 0xe4 || U'\U0001F600' != 0x1F600 || L'ä' != 0xe4) return 7;
-	if (!(u'a' - 98 < 0)) return 8;                    /* char16_t promotes to int */
+	if ((sizeof(int) > sizeof(c16)) != (u'a' - 98 < 0)) return 8;  /* char16_t promotes to int, or unsigned where int is no wider */
 	if (U'a' - 98 < 0) return 9;                       /* char32_t is unsigned and wide: it wraps */
 	if (_Generic('a', int: 0, default: 1)) return 10;  /* the plain constant stays int */
 	static const unsigned short t[] = { u'x', U'y', L'z' };

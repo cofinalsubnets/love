@@ -7,7 +7,7 @@
 // noblob.c links beside this; no moonlibc, so __love_osv is love.c's weak 0
 
 #include "boot0.h"                                   // src0_<name>[]: one literal per boot file, laid by sed
-static char const runner[] = "(reads(tap(s2cl tests)))";   // the stream shell (src/love/boot/post.l) drinks the corpus
+static char const runner[] = "(load tests)";   // post.l's load runs the corpus text, form by form
 // each group joins into one text, read and run form by form
 static char const *const mods0[] = { src0_holo, src0_x64, src0_a64, NULL };
 // the corpus's carried units, which love0 has no tree to lift from
@@ -44,8 +44,7 @@ struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
   g = evals0(g, fresh0);
   g = evals_(g,
     "(borrow '(uu kanren posix))"
-    "(: (s2cl s) ((: (g i) (? (< i (tally s)) (. (peep s i 0) (g (+ 1 i))))) 0)"
-    "   (c0read p) (: q (open p \"r\")"
+    "(: (c0read p) (: q (open p \"r\")"
     "               (? q (: s (slurp q) _ (close q) s)"
     "                  (: _ (say err (\"love0: corpus: cannot open \" + p)) _ (put err 10) (quit 1))))"
     "   (c0split s) (: n (tally s)"

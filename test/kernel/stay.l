@@ -4,7 +4,7 @@
 ; volume, and test/kernel/c/efihello.c started, answering 42
 (borrow 'posix)
 (chdir "/love")
-(: (feed p) (open p "r" @ q (port? q ? (reads q, close q) (scare 'no-corpus-member p))))
+(: (feed p) (open p "r" @ q (port? q ? (load q, close q) (scare 'no-corpus-member p))))
 (each ["test/00-init.l" "src/inle/uefi/menu.l"] feed)
 
 ; --- boot.l as rows: the defaults, the shell row last, what is not an entry passed over

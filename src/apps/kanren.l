@@ -91,9 +91,9 @@
    slist (sfold (.) ())
    (scount s) (: (go a s) (sfire s @ m (two? m ? (go (a + 1) >m) a)) (go 0 s))
 
-   ; --- goals. &&& ||| and the coin's * + are conj2/disj2; `load` takes a bare or rel-wrapped goal
-   (conj2 a b) (: g (load a) h (load b) (st \ (s_star (g st) h)))
-   (disj2 a b) (: g (load a) h (load b) (st \ (s_plus (g st) (h st))))
+   ; --- goals. &&& ||| and the coin's * + are conj2/disj2; `melt` takes a bare or rel-wrapped goal
+   (conj2 a b) (: g (melt a) h (melt b) (st \ (s_star (g st) h)))
+   (disj2 a b) (: g (melt a) h (melt b) (st \ (s_plus (g st) (h st))))
    yea sun                               ; the goal that holds, once
    nay ()                                ; the goal that never does
    (est u v st) (unify <st u v @ r
