@@ -17,7 +17,8 @@
    ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said
    tm-lp64 '(4 8 8 8 8)
    tm-ilp32 '(4 4 8 8 4)
-   (tmof tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 tm-lp64)
+   tm-ip16 '(2 4 8 4 2)                  ; avr: a 16-bit int and pointer, double a float's 4 bytes
+   (tmof tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 (tgt = 'avr) tm-ip16 tm-lp64)
    (wchu? tgt) (elem tgt '(a64 t32 t32sp t32a t16))   ; wchar_t is unsigned int
    thumbt? (cite 'holo 'thumb?)
    (aa32? g) (thumbt? (g 'tgt))            ; AAPCS32: armv7e-m, linux's arm, armv6-M; g a parse or a gen state

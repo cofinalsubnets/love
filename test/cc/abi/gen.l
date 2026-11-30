@@ -1,5 +1,5 @@
 ; test/cc/abi/gen.l -- calls between two compilers, drawn from a seed: a caller and a callee.
-;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386 or a64; EXPECT names the kinds mooncc refuses or lays otherwise
+;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64 or rv64; EXPECT names the kinds mooncc refuses or lays otherwise
 ; every kind is swept through each place first, so coverage does not rest on the seed.
 ; DIR/GROUP-caller.c GROUP-callee.c, layout.c, report.c (the names) and kinds
 (borrow 'posix)
@@ -62,6 +62,7 @@
           (st "bf1" "I" [[".a" "#5"] [".b" "#-3"] [".c" "#20"]] "{ unsigned a : 5; int b : 3; unsigned c : 20; }")
           (st "bf2" "II" [[".a" "#33"] [".b" "#31"] [".c" "c"]] "{ unsigned long long a : 33, b : 31; signed char c; }")
           (st "bf3" "II" [[".a" "l"] [".b" "#7"]] "{ long a; unsigned b : 7; }")
+          (st "bff" "I" [[".a" "f"] [".b" "#-8"]] "{ float a; int b : 8; }") (st "bfb" "I" [[".b" "#-8"] [".a" "f"]] "{ int b : 8; float a; }")
           (un "uif" "I" [[".a" "i"]] "{ int a; float b; }") (un "udl" "I" [[".a" "d"]] "{ double a; long b; }")
           (un "ufd" "S" [[".a" "d"]] "{ double a; float b; }") (un "u12" "II" (arr ".a" 3 "i") "{ int a[3]; float b; }")
           (st "empty" "" [] "{ }") (st "flex" "M" [[".a" "i"]] "{ int a; char b[]; }")
@@ -118,12 +119,12 @@
    (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
 
    ; where the psABI puts each: reg, last (its file's last register), spill (too few left,
-   ; one still free), stack; i386 passes all on the stack, a64 counts x64's classes on eight integer registers.
+   ; one still free), stack; i386 passes all on the stack, a64 and rv64 count x64's classes on eight integer registers.
    ; a name for the report and the floor, nothing is laid by it
    tgt {}
    (count c s) (tally (filter (x \ x = c) (bytes s)))
    (bytes s) (map (i \ s i) ^(#s))
-   (placed ks) (: gi (tgt 0 = "a64" ? 8 6)
+   (placed ks) (: gi (elem (tgt 0) ["a64" "rv64"] ? 8 6)
                   (go l ni ns) (? (nil? l) ()
                      (: cl (<l 'cls) i (count 73 cl) f (count 83 cl)
                         (? (cl = "") ("none" . go >l ni ns)
@@ -188,7 +189,7 @@
               + map (l \ [(l 0) ("(long)&((" + kd 'ty + " *)0)->" + snip (l 0) 1 #(l 0))]) (filter (l \ member? (l 0) && !(l 1 0 = 35)) (kd 'lv)))
    (main a)
     (: t (a 1) _ (pin tgt 0 t)
-       _ (elem t ["x64" "i386" "a64"] || (say out ("abi: no target " + t + nl), quit 1))
+       _ (elem t ["x64" "i386" "a64" "rv64"] || (say out ("abi: no target " + t + nl), quit 1))
        _ (t = "i386" ? (pin wid "l" 8, pin wid "ul" 8) 0)
        ex (map (l \ split " " l) (filter (l \ !(l 0 = 35)) (lines (slurpf (a 2)))))
        (exp w) (map (l \ l 1) (filter (l \ <l = w) ex))
@@ -210,7 +211,7 @@
        plain (filter (x \ !(odd? x)) kt)
        (fsig rt ks) (sig rt ks #ks)
        ; the integer registers less two, and less one, so a pair lands last and straddles
-       gi (t = "a64" ? 8 6)
+       gi (elem t ["a64" "rv64"] ? 8 6)
        (sweep x) [(fsig x (reps (gi - 2) lng + [x lng lng x ch x]))
                   (fsig x (reps 7 dbl + [x dbl x ch x]))
                   (fsig x (reps (gi - 1) lng + reps 6 dbl + [x lng dbl ch x int x]))]

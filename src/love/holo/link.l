@@ -188,7 +188,7 @@
                           (549 4 tphi12) (550 4 tplo12) (551 4 tplo12nc) (553 4 tpst0) (555 4 tpst1)
                           (557 4 tpst2) (559 4 tpst3) (571 4 tpst4) (541 4 gottprel21) (542 4 gottprel12)))
             ; call_plt spans the auipc pair
-            243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel)))
+            243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)))
             ; slot0 is a j's or a call0's offset, the opcode in the field says which
             94 (ld-cls '((1 4 abs32) (20 3 slot0)))
             ; big-endian: the word's own kind, not abs32's little-endian one

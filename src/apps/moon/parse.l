@@ -488,7 +488,7 @@
    (szty ps) (tmsz (ptm ps))                     ; size_t
    (tsz ps ty) (tysz (ptm ps) (ps 'stag) ty)
    (talign ps ty) (tyalign (ptm ps) (psacap ps) (ps 'stag) ty)
-   (psacap ps) (? (elem (ps 'tgt) '(i386 i386m16)) 4 (psword ps < 8) 8 16)   ; the widest scalar alignment
+   (psacap ps) (? (elem (ps 'tgt) '(i386 i386m16)) 4 (ps 'tgt = 'avr) 1 (psword ps < 8) 8 16)   ; the widest scalar alignment: avr's every type a byte's
 
    ; -- parse-time expr typer (for sizeof folding): the undecayed type of an expr, () when
    ; unknown (gen sizes a deferred 'szof then). sizeof of an array is its span.
@@ -1234,7 +1234,7 @@
                       'llong)))))
    ; a wide literal's element: u char16_t, U char32_t, L wchar_t (int, uint on arm, ushort under
    ; -fshort-wchar)
-   (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) 'uint (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
+   (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) (ps 'tgt = 'avr ? 'ulong 'uint) (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
    ; a prefixed char constant takes its prefix's type (C11 6.4.4.4) -> the literal | ()
    (pwch ps t)
     (: sp (t 4)
@@ -2965,7 +2965,7 @@
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
                          [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why
