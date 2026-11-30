@@ -209,9 +209,8 @@
    ; from its end, pushed while its lambda defs walk (wxd): the innermost binder of a name decides.
    ; answers (the boxfixed binding list . rows).
    (census bs bnd) (: ns (ln bs) vis (ns + bnd) n #vis frs (c 'fr)
-    ; the lists below, as tablets of their first members: a name's place, a key's entry
+    ; a name's place, as a tablet
     (at l i t) (atom? l ? t (at >l (i + 1) (peep t <l -1 < 0 ? (pin t <l i) t)))
-    (firsts l t) (atom? l ? t (firsts >l (two? (t <<l) ? t (pin t <<l <l))))
     vt (at vis 0 {})
     ; rd: every read of a covered name, (x u . sh): u 1 under a \, sh the binders over the read
     (rd x sh u acc) (?
@@ -229,7 +228,8 @@
     rs (map (p \ <p . rd >p () 0 ()) ds)                                            ; per def, its reads
     (own? x) (0 <= peep vt x -1 < #ns)                                              ; one of this let's names
     es (map (r \ <r . foldl (a \ e \ (own? <e ? ((<e . <>e) . a) a)) () >r) rs)  ; the sibling reads, for boxfix
-    bf (boxfix-es bs es) cs >bf ct (firsts cs {})
+    (tab l) (foldl (t \ r \ pin t <r r) {} l)                                      ; rows by name
+    bf (boxfix-es bs es) cs >bf ct (tab cs)
     (cell v) (: p (ct v) (two? p ? <>p v))
     (add y sh acc) (elem y sh || elem y acc ? acc (y . acc))
     ; res: a read into (row . seen). a name resolves the same at every read but one an outer
@@ -239,16 +239,16 @@
       (i < #ns ? (add (cell x) sh <b . x . >b) (frame x (n - 1 - i) frs sh b))))
     (frame x e fs sh b) (fs @
      ([rows base m] . u) (? (base + m <= e) (add x sh <b . x . >b)             ; bound nearer than this let
-                            (base <= e) (: p (urow x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
+                            (base <= e) (: p (assoc x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
                             (frame x e u sh b))
      (add x sh <b . x . >b))
-    ; per lambda row, by place: a let may bind one name twice. reads in source order, the row's slot order
+    ; per lambda row: reads in source order, the row's slot order
     (rowsof ds rs) (? (atom? ds) ()
      (: p <ds w (rowsof >ds >rs)
         (lambp >p && !(two? (ct <p)) ? ((<p . <(foldl (b \ e \ res <e >>e b) (() . ()) (rev ><rs))) . w) w)))
     rows (rowsof ds rs)
-    ; a call reaches the binding compiled before it, else the last: it captures for any of them
-    wt (foldl (t \ r \ pin t <r (urow <r rows)) {} rows)
+    ; a call to a sibling captures what it captures
+    wt (tab rows)
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
@@ -916,8 +916,6 @@
         (pin up 'l ((hq && nm == 0 ? ([exp (two? os ? >>os 0) r] . ic 'l) (ic 'l)) + up 'l)))
    r)
   (lamsco c) (!c ? 0 (: t (peep c 'inl 0) (t == 0 ? (lamsco (c 'par)) t)))
-  ; a name's rows as one, (x . every import of each), or () for none
-  (urow x rows) (foldl (a \ r \ (<r == x ? (x . foldl (b \ v \ (elem v b ? b (v . b))) >a >r) a)) () rows)
   ; a closure whose compile captures other than its census row: ev disagrees with itself
   (ev-odd n im cm) (scare 'ev-inconsistent [n 'compile-captures im 'census-row cm])
   ; every enclosing letrec's lambda siblings, the nearest first: an outer sibling is called as a
@@ -939,25 +937,22 @@
                            (collect (nd . prs) <rest <>rest >>rest)))
     cb (collect 0 a <b >b)
     ; far: {name -> arity} for the lambda siblings, syntactic (binder count off the \-expr); a
-    ; value binding or rebound name pins 0, an unknown the optimistic apply. pinned before the
+    ; value binding pins 0, an unknown the optimistic apply. pinned before the
     ; closures analyze their bodies, so falook sees it.
     (farof ps t) (?- t (two? ps)
      (: pr <ps k <pr d >pr
-        a (-1 = peep t k -1 && lambp d ? (#>d - 1) 0)
+        a (lambp d ? (#>d - 1) 0)
       (farof >ps (pin t k (0 < a ? a 0)))))
     _ (pin q 'far (farof <cb {}))
     ; closures: a cell per lambda sibling, (0 . imports) off its census row, so no closure is
-    ; built to learn its captures. a name bound twice shares its last's cell: a site compiled
-    ; between takes the earlier code, a backpatch the last
-    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr (rev rows)))) . a) a)) () prs)
+    ; built to learn its captures
+    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr rows))) . a) a)) () prs)
 
    (wire prs body even lams) (:
     ; weave: emit the binding defs left-to-right; a top-level body-less let's name is defglob'd
-    ; rs: the census rows still to weave, in place; nxt finds n's next, (row . the rest)
-    (nxt n rs) (? (atom? rs) (() . rs) (<<rs == n) rs (nxt n >rs))
-    (weave nds rs) (atom? nds ? id
-     (: nd <nds n <nd d0 >nd l (lambp d0) m (l ? (nxt n rs) rs)
-        d (?- d0 l (: cls (assoc n lams) im ><m
+    (weave nds) (atom? nds ? id
+     (: nd <nds n <nd d0 >nd l (lambp d0)
+        d (?- d0 l (: cls (assoc n lams) im >(assoc n rows)
                              x (ala q im >d0 n 1)
                              ; the import row is frozen: every compiled ref site applied
                              ; its census row, so a compile that captures otherwise would misapply them
@@ -966,12 +961,12 @@
         f (ana c d)
         g (?- id (even && !(c 'par) && !(mint? n)) (em2 lvm_defglob n))  ; a `_` row (opfix's fresh nom) never reaches the book
         h (sput c n,
-           weave >nds (l ? >m rs))
+           weave >nds)
         (f * g * h)))
     s (pin q 'lam lams,
        c 'sn)
     g (sput c 0,
-       weave prs rows)
+       weave prs)
     ; closures final -> backpatch each recorded recursive-fn ref
     f (each (q 'sites) (s \ poke 0 <(cof <s) (peep >s 0 0)),
        pin q 'sites 0,
