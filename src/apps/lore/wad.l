@@ -292,7 +292,7 @@
  (sky-of st) (: S (st 'sc 'sky)
    (\ v I (tray? S
            ? (: w (v 'w) h (v 'h) sw (shape S 1) sh (shape S 0) foc (w / 2.0 / tan (fov / 2.0))
-                a (v 'th + atan ((I % w + 0.5 - w / 2.0) / foc)) u (((floor (a * 1024.0 / tau)) % sw) + sw) % sw
+                a (v 'th + atan ((I % w + 0.5 - w / 2.0) / foc)) u ((((floor (a * 1024.0 / tau)) % sw) + sw) % sw)
                 y (min ((I // w) * 200 // h) (sh - 1))
                 (peep S (y * sw + u) 0))
              (I * 0))))
