@@ -11,7 +11,7 @@
 (module (walk walk-key walk-look walk-slide walk-dt walk-rail walk-binds walk-listed
          walk-body walk-ring walk-press walk-run? walk-afoot? walk-jump? walk-jump walk-move walk-ground walk-land walk-dip
          walk-hoist walk-hoisting? walk-pull-up walk-substeps walk-pace
-         walk-moves walk-held walk-acts walk-push)
+         walk-moves walk-held walk-acts walk-push walk-lean walk-hop)
 (borrow view)                          ; wrap, clamp
 (:
  (walk-key st a g put) (: th (st 'th)
@@ -57,6 +57,11 @@
    l (: m <l _ (m 3 = 1 ? (pin st 'run-at (st 'mt))) (pins st 'mf (peep st 'mf 0 + m 1) 'ms (peep st 'ms 0 + m 2))))
  ; ..a walking key's way for the frame, or a jump, at once or kept for the landing; else ()
  (walk-press st a bd) (a = 'jump ? (walk-jump? st bd ? (walk-jump st bd) (pin st 'jq (st 'mt))) (walk-push st a walk-moves))
+ ; ..a touch's stick as it leans: x right and y ahead, 1 a key's; past its rim a sprint
+ (walk-lean st x y run) (pins st 'mf (peep st 'mf 0 + y) 'ms (peep st 'ms 0 + x), run ? (pin st 'run-at (st 'mt)) st)
+ ; ..a jump by a touch, p whether one could be had as it came down: good yet though a ledge
+ ; was run off since, but for a jump made since
+ (walk-hop st p bd) (p && !(walk-hoisting? st) && peep st 'held 0 = 0 && peep st 'gt -9.0 > -9.0 ? (walk-jump st bd) (walk-press st 'jump bd))
  (walk-run? st) (st 'mt - peep st 'run-at -9.0 < 0.2)
  ; ..the frame's strides, the feet on: 'gv the speed over the ground, 'sw the stride's phase, pi
  ; a step, and 'foot 1 as a foot comes down
