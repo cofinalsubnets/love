@@ -43,10 +43,6 @@
  eye-h 1.6 body-r 0.25
  mattress-w 0.99 mattress-l 1.905 mattress-h 0.25    ; scenery's
  walk-v 3.4 turn-v 2.0 tilt-v 1.2         ; metres, and radians, a second
- ; ..what a state's 'tread may say instead, each a console's word: the seconds from rest to full
- ; speed, 0 at once, to a stop on the ground and in the air, and how far the feet reach
- tread0 {'accel 0.1 'stop 0.06 'air-stop 0.4 'feet 0.12}
- (tread st k) (peep (peep st 'tread {}) k (tread0 k))
  run-k 1.65                               ; how much faster a sprint
  ball-r 0.12 ball-e 0.72 ball-kick 2.6    ; a ball: its radius, its bounce, the least kick
  wisp-r 0.13                              ; a wisp's radius
@@ -1656,7 +1652,7 @@
    w <dm h (dm 1) sc (st 'sc) lv (st 'lvl)
    ds (st 'doors) ks (world-ks sc (st 'mt) ds (world-loop st) (peep st 'screens {}))
    hb (tablet? sh ? [0.0 0.0 0.0 0.0] (mesh-sway st (gesture-body st) fov w))
-   e (tablet? sh ? [(sh 'at 0) (sh 'at 1 + eye-h) (sh 'at 2)] [(st 'px + hb 1 * cos (st 'th)) (st 'py + dip st + hb 0) (st 'pz - hb 1 * sin (st 'th))])
+   e (tablet? sh ? [(sh 'at 0) (sh 'at 1 + eye-h) (sh 'at 2)] [(st 'px + hb 1 * cos (st 'th)) (st 'py + walk-dip st (body 0) + hb 0) (st 'pz - hb 1 * sin (st 'th))])
    th (tablet? sh ? (sh 'deg * pi / 180.0) (st 'th)) ph (tablet? sh ? (sh 'pitch * pi / 180.0) (st 'ph + hb 2))
    ; ..under a sky, the sky where nothing is drawn; out in a street, seen further, its haze
    ; for fog
@@ -1891,15 +1887,13 @@
                           && min (c 'side) w <= ac && ac <= max (c 'side) w))))
  ; ..where a body may stand: nothing in its way there; or, one already caught in something, a
  ; way out less caught than it is, or as caught and away from what holds it, its middle clear
- ; ..eight points r round x z
- (body-ring x z r) (map (k \ (: a (k * pi / 4.0) [(x + r * cos a) (z + r * sin a)])) ^8)
- (world-free? st x z) (: c (caught st x z) n <c
+  (world-free? st x z) (: c (caught st x z) n <c
    (n = 0 || (n < 50 && (: h (caught st (st 'px) (st 'pz))
                             (n < <h || n = <h && (x - st 'px) * h 1 + (z - st 'pz) * h 2 < 0.0)))))
  ; ..how much of a body at x z is in the way: its points, 50 more for its middle, 99 a shut door;
  ; and the way to those caught, summed
  (caught st x z) (: r body-r lv (st 'lvl) bs (near-bs st x z) cs (lv 'cars)
-   pts ([x z] . body-ring x z r)
+   pts ([x z] . walk-ring x z r)
    (shut? i) (: d (lv 'doors i) al (d 'ax @ 'z x z) ac (d 'ax @ 'z z x)
      (st 'doors i < 0.85 && mag (al - d 'c) < 0.5 * d 'w + r && d 'a - r < ac && ac < d 'b + r))
    ; ..the feet as they will be there, a step up taken at once, so a stair shallower than a body
@@ -1936,28 +1930,7 @@
  ; ..how far q [x z] is from the line s, between its ends
  (seg-gap s q) (: dx (s 2 - s 0) dz (s 3 - s 1) k (max 0.0 (min 1.0 (((q 0 - s 0) * dx + (q 1 - s 1) * dz) / max 1e-9 (2 dx + 2 dz))))
    (sqrt (sq (q 0 - s 0 - k * dx) + sq (q 1 - s 1 - k * dz))))
- jump-v 4.237                             ; up 0.92 of a metre
- ; ..a jump from the ground, or a moment after leaving it; one pressed a moment before
- ; landing is kept for the landing
- coyote-t 0.12 jq-t 0.15
- (can-jump? st) (!(hoisting? st) && peep st 'held 0 = 0 && st 'mt - peep st 'gt -9.0 <= coyote-t)
- (jump! st) (pins st 'fv jump-v 'gt -9.0 'jq -9.0)
- mantle-h 0.6                             ; how far over the feet a ledge is hoisted onto
  (put! st x z) (walk-slide st x z world-free?)
- hoist-s 0.35                             ; seconds a pull up takes
- ; ..in the air against a ledge no more than mantle-h over the feet, a pull up onto it where
- ; a body fits: the ledge looked for a body's breadth on the way, and stood on as far in
- (hoist! st x z) (: fl (st 'py - eye-h) dx (x - st 'px) dz (z - st 'pz) d (max 1e-9 (sqrt (2 dx + 2 dz)))
-   cx (x + body-r * dx / d) cz (z + body-r * dz / d) t (floor-at (column-at st cx cz) cx cz (fl + mantle-h)) y0 (st 'py)
-   (? (!(charm? t || gem? t) || t <= fl + 0.001 || t > fl + mantle-h + 0.001) 0
-      (: _ (pin st 'py (t + eye-h)) ok (world-free? st cx cz) _ (pin st 'py y0)
-         (ok ? (: _ (pins st 'fv 0.0 'hoist {'y0 y0 'y1 (t + eye-h) 'x0 (st 'px) 'z0 (st 'pz) 'x1 cx 'z1 cz 'k 0.0}) 1) 0))))
- ; ..the pull up under way: up first, then in over the edge, eased at both ends
- (hoisting! st dt) (: h (st 'hoist) k (min 1.0 (h 'k + dt / hoist-s)) (e a b u) (a + (b - a) * u * u * (3.0 - 2.0 * u))
-   a (min 1.0 (k / 0.7)) b (max 0.0 ((k - 0.4) / 0.6))
-   _ (pins st 'py (e (h 'y0) (h 'y1) a) 'px (e (h 'x0) (h 'x1) b) 'pz (e (h 'z0) (h 'z1) b) 'fv 0.0 'mf 0 'ms 0 'vx 0.0 'vz 0.0)
-   (pin st 'hoist (k >= 1.0 ? () (pin h 'k k))))
- (hoisting? st) (tablet? (st 'hoist))
  ; ..the mouse's motion, as far as a pixel turns
  mouse-k 0.0025
  (world-look st dx dy) (two? (st 'cut) || peep st 'eye 'walk != 'walk ? st (walk-look st dx dy {'mouse mouse-k 'up 1.3 'down -1.2}))
@@ -1967,38 +1940,18 @@
  ; ..each action as far as the time since the last frame, 'dt, carries it; a step is a
  ; way to go, summed for the frame's walk. any key during the shots skips them
  (world-step st a) (: dt (peep st 'dt (1.0 / fps)) fly (flying? st)
-   (go f s) (pins st 'mf (peep st 'mf 0 + f) 'ms (peep st 'ms 0 + s))
    (up u) (pin st 'mu (peep st 'mu 0 + u))
    (? (two? (st 'cut)) (cue st) (charm? (st 'dlg)) (grave-key st a) (peep st 'eye 'walk != 'walk) (kneeling-key st a)
-      (a @ 'forward (go 1 0) 'sprint (pin (go 1 0) 'run-at (st 'mt)) 'back (go -1 0) 'strafe-left (go 0 -1) 'strafe-right (go 0 1)
-           'sprint-back (pin (go -1 0) 'run-at (st 'mt)) 'sprint-left (pin (go 0 -1) 'run-at (st 'mt)) 'sprint-right (pin (go 0 1) 'run-at (st 'mt))
-      'jump (? fly (up 1) (can-jump? st) (jump! st) (pin st 'jq (st 'mt)))
-      'sink (fly ? (up -1) st)
-      'tap (tap! st)
-      x (walk-key st a {'turn (turn-v * dt) 'walk (walk-v * dt) 'tilt (tilt-v * dt) 'up 1.3 'down -1.2} put!
-         @ () (a @ 'where (pin st 'pos (1 - peep st 'pos 0)) st)
-           s s))))
- ; ..the frame's walk: the ways summed, no faster for two at once, and how fast it went; while
- ; a kick off a void's wall lasts, none of the walk into the wall, and the kick's own way
- (walk! st dt) (: f (peep st 'mf 0) s (peep st 'ms 0) n (sqrt (2 f + 2 s)) th (st 'th) x0 (st 'px) z0 (st 'pz)
-   k (walk-v * dt / max 1.0 n * (running? st ? run-k 1.0)) dx (k * (f * sin th + s * cos th)) dz (k * (f * cos th - s * sin th)) b (kick st)
-   ; ..the velocity drawn to the wish's, which the feet take
-   acc (tread st 'accel) top (walk-v * (running? st ? run-k 1.0)) air (peep st 'fv 0.0 != 0.0) h0 (peep st 'hv [0.0 0.0])
-   h1 (acc <= 0.0 ? [0.0 0.0]
-       (: w [(dx / dt) (dz / dt)] e [(w 0 - h0 0) (w 1 - h0 1)] l (sqrt (2 (e 0) + 2 (e 1)))
-          r (top * dt / max 1e-3 (n > 0 ? acc (tread st (air ? 'air-stop 'stop))))
-          (l <= r ? w [(h0 0 + e 0 * r / l) (h0 1 + e 1 * r / l)])))
-   mv (acc > 0.0 ? [(0.5 * dt * (h0 0 + h1 0)) (0.5 * dt * (h0 1 + h1 1))] [dx dz]) dx (mv 0) dz (mv 1)
-   d (surf-step st (atom? b ? [dx dz] (: e (min 0.0 (dx * b 0 + dz * b 1)) w (e - b 2 * dt) [(dx - w * b 0) (dz - w * b 1)])))
-   x (x0 + d 0) z (z0 + d 1)
-   _ (? (n > 0 || two? b || dx != 0.0 || dz != 0.0) (: _ (peep st 'fv 0.0 != 0.0 && !(world-free? st x z) && hoist! st x z ? st (put! st x z))
-                             (st 'px != x || st 'pz != z ? (ward! st x z dt) st)))
-   ; ..and what it met takes of the velocity
-   _ (? (acc > 0.0) (pin st 'hv (atom? b && abs (st 'px - x) + abs (st 'pz - z) > 1e-9 ? (tablet? (st 'sc 'surf) ? [0.0 0.0] [((st 'px - x0) / dt) ((st 'pz - z0) / dt)]) h1)))
-   (pins st 'mf 0 'ms 0 'vx ((st 'px - x0) / dt) 'vz ((st 'pz - z0) / dt)))
+      (fly && a = 'jump) (up 1)
+      (mover (st 'lvl) 'press st a @ ()
+        (a @ 'sink (fly ? (up -1) st)
+             'tap (tap! st)
+             x (walk-key st a {'turn (turn-v * dt) 'walk (walk-v * dt) 'tilt (tilt-v * dt) 'up 1.3 'down -1.2} put!
+                @ () (a @ 'where (pin st 'pos (1 - peep st 'pos 0)) st)
+                  s s))
+        s s)))
  ; ..stopped going past a void's edge it rings there, and not again for a moment; in the air
  ; the way into the wall turns back out of it, kick-e as fast and a hop up, dying away
- (running? st) (st 'mt - peep st 'run-at -9.0 < 0.2)
  ward-near 0.05 ward-t 0.7 kick-t 0.8 kick-e 0.8 kick-up 2.0
  (kick st) (st 'kick @ () () q (: v (q 2 * exp ((q 3 - st 'mt) / kick-t)) (v < 0.2 ? () [(q 0) (q 1) v])))
  (ward! st x z dt) (: fl (st 'py - eye-h) r (body-r + ward-near)
@@ -2051,21 +2004,17 @@
  (world-move st) (: cut (st 'cut) dt (peep st 'dt (1.0 / fps)) ct (peep st 'ct 0.0 + dt)
    (? (atom? cut) (falls! (feats-step (play-steps st))) (ct < <cut 'secs) (pin st 'ct ct)
       (atom? >cut) (play-steps (cue st)) (pins st 'cut >cut 'ct 0.0)))
- ; ..a slow frame moved in steps no longer than a twenty-fifth, each the frame's ways, so a long
- ; one strides little further at once than a quick one, and a frame a hair late is still one step
+ ; ..a slow frame moved in steps no longer than a twenty-fifth
  step-dt 0.04
- (play-steps st) (: dt (peep st 'dt (1.0 / fps)) m (max 1 (int (ceil (dt / step-dt - 1e-6))))
-   f (peep st 'mf 0) s (peep st 'ms 0) u (peep st 'mu 0)
-   (? (m = 1) (play-move st)
-      (: _ (pin st 'dt (dt / m)) _ (each ^m (_ \ (pins st 'mf f 'ms s 'mu u, play-move st))) (pin st 'dt dt))))
+ (play-steps st) (walk-substeps st step-dt (1.0 / fps) play-move)
  ; ..the shots done: a waiting car's door opens on the cut, with its chime
  (cue st) (: _ (each (st 'cars) (s \ s 'ph = 'wait ? (pin s 't car-wait))) (pins st 'cut () 'ct 0.0))
  ; ..then the clock, each door toward open while the player is near it, or one opened by
  ; hand while it is, and the cars
- (play-move st) (: dt (peep st 'dt (1.0 / fps)) rl (roller? st) fly (flying? st) up (hoisting? st) kn (rl || peep st 'eye 'walk != 'walk)
+ (play-move st) (: dt (peep st 'dt (1.0 / fps)) rl (roller? st) fly (flying? st) up (walk-hoisting? st) kn (rl || peep st 'eye 'walk != 'walk)
    _ (fly || up || kn ? st (climb! st dt))
    _ (fly || up || kn || peep st 'cling 0 = 1 ? (pin st 'hv [0.0 0.0]))
-   _ (? rl (roll! st dt) kn (kneel-play st dt) fly (fly! st dt) up (hoisting! st dt) (walk! st dt)) _ (rl ? st (surf-wrap! st)) _ (fly || kn ? st (pocket-cross! st)) lv (st 'lvl) x (st 'px) z (st 'pz)
+   _ (? rl (roll! st dt) kn (kneel-play st dt) fly (fly! st dt) up (walk-pull-up st dt (body 0)) (walk-move st dt (body 0))) _ (rl ? st (surf-wrap! st)) _ (fly || kn ? st (pocket-cross! st)) lv (st 'lvl) x (st 'px) z (st 'pz)
    (go i) (: d (lv 'doors i) o (st 'doors i) p (P (d 'ax) (d 'c) 0.0 (0.5 * (d 'a + d 'b)))
              want (d 'hand @ 1 (peep (peep st 'opened {}) i 0 @ 1 1.0 0.0) (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0))
              (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt))))
@@ -2076,8 +2025,10 @@
    _ (resolve! st)
    _ (each (st 'gates) (s \ pin s 'g (s 'want < s 'g ? (max 0.0 (s 'g - swing-v * dt)) (min (1.0 * s 'want) (s 'g + swing-v * dt)))))
    _ (fly || kn ? st (lift-ride st))
-   _ (fly || kn || hoisting? st || peep st 'cling 0 = 1 || riding? st ? st (floor-step st dt))
-   _ (gait! st dt !(fly || kn || hoisting? st || peep st 'cling 0 = 1 || peep st 'fv 0.0 != 0.0 || peep st 'aloft 0 = 1))
+   _ (fly || kn || walk-hoisting? st || peep st 'cling 0 = 1 || riding? st ? st (walk-ground st dt (body 0)))
+   ; ..the strides on foot, the eye swayed by them, and a foot down sounding as the floor does
+   _ (: on !(fly || kn || !(walk-afoot? st) || peep st 'cling 0 = 1 || peep st 'aloft 0 = 1)
+        _ (walk-pace st dt on (body 0)) _ (gesture-sway st dt (st 'gv) (walk-run? st)) (mix-footfall st (st \ show (feel-under st))))
    _ (wake-moved! st)
    _ (each (st 'balls) (b \ ball-step st b dt))
    _ (rl ? (surf-wrap! (cam! st)) st)
@@ -2090,6 +2041,10 @@
  cam-up 0.5                      ; how far over the land under it the eye keeps
  roller-m 3.8 roller-w 37.0 roller-e 0.15 roller-roll 0.1 cam-d 3.2
  (roller? st) (tablet? (peep (st 'lvl) 'roller ()))
+ ; ..what moves the body, by the level: the actions it takes, those held to repeat, and a
+ ; press of one, () for any other. the rolling ball takes the walk's ways but sprints
+ (mover lv) (? (lv 'roller = ()) {'acts walk-acts 'held walk-held 'press (\ st a (walk-press st a (body 0)))}
+              (: ms (filter (m \ m 3 = 0) walk-moves) hs (map (m \ m 0) ms) {'acts hs 'held hs 'press (\ st a (walk-push st a ms))}))
  (player-of st) (filter (b \ b 'kind = 'player) (st 'balls) @ () () l <l)
  (roll! st dt) (: b (player-of st) f (peep st 'mf 0) s (peep st 'ms 0) n (sqrt (2 f + 2 s)) th (st 'th)
    u (n > 0 ? [((f * sin th + s * cos th) / n) 0.0 ((f * cos th - s * sin th) / n)] [0.0 0.0 0.0])
@@ -2100,13 +2055,7 @@
  (cam! st) (: b (player-of st) (? (tablet? b) (: p (b 'p) e (c- p (c* cam-d (look-way st)))
                                                (pins st 'px (e 0) 'py (max (e 1) (max (p 1 + 0.25) (land-under st (e 0) (e 2) + cam-up))) 'pz (e 2) 'vx (b 'v 0) 'vz (b 'v 2)))
                                     st))
- ; ..the body's frame, on foot or not: a foot down sounds as the floor does
- (gait! st dt on) (: v (on ? (sqrt (2 (peep st 'vx 0.0) + 2 (peep st 'vz 0.0))) 0.0) _ (gesture-gait st dt v (running? st))
-   (st 'foot = 1 && on ? (: k (foot-next (peep st 'stepv 0) (st 'sw)) (pin st 'stepv k, mix-cry st ("step " + show (feel-under st) + " " + show k) ())) st))
- ; ..what the feet stand on: a step up climbed, a step down or an edge fallen from to what
- ; is under, a jump flown till it comes down on something; not while a feat holds it nor on a
- ; car's track, whose floors are their own
- climb-v 2.5 fall-g 9.8 fall-max 40.0 head-h 1.75
+ fall-g 9.8                               ; the pull where a level says none
  ; ..how hard the level pulls at height y: straight between its gravity's points, held past
  ; their ends
  (grav-at lv y) (: ps (lv 'gravity) n #ps
@@ -2140,37 +2089,19 @@
    (dn i) (? (i > 12) () (air? (fl - 0.05 * i) ? (dn (i + 1)) (top (fl - 0.05 * i) (fl - 0.05 * (i - 1)))))
    (up i) (? (i > 7) fl (air? (fl + 0.05 * i) ? (top (fl + 0.05 * (i - 1)) (fl + 0.05 * i)) (up (i + 1))))
    (air? (fl - 0.01) && air? (fl + 0.01) ? (dn 1) (up 1)))
- (floor-step st dt) (: x (st 'px) z (st 'pz) fl (st 'py - eye-h) lv (st 'lvl)
-   (? (peep st 'held 0 = 1 || any (c \ car-track? c x z) (lv 'cars)) (pins st 'fv 0.0 'gt (st 'mt))
-      (: bss (map (q \ [(column-at st (q 0) (q 1)) (q 0) (q 1)]) ([x z] . body-ring x z (tread st 'feet))) bs (bss 0 0)
-         ; ..the floor under the middle, or under the feet's edge where that is a step higher
-         (num? y) (charm? y || gem? y)
-         (top l) (: m <l r (foldl (\ a y (num? y && !(num? a && a >= y) ? y a)) () >l)
-                   (num? r && !(num? m && r <= m + 0.05) ? r m))
-         f (top (map (c \ floor-at (c 0) (c 1) (c 2) fl) bss)) v (peep st 'fv 0.0) got (num? f)
-         (? (got && v <= 0.0 && f > fl + 0.001) (pins st 'py (min f (fl + climb-v * dt) + eye-h) 'fv 0.0 'gt (st 'mt))
-            (got && v <= 0.0 && f >= fl - 0.001) (pins st 'fv 0.0 'gt (st 'mt))
-            (: v2 (max -fall-max (v - grav-at lv fl * dt)) n (fl + 0.5 * (v + v2) * dt)   ; the step's mean speed: the arc the same at any step
-               ; ..rising, the head stops at what is over it; falling, the feet at the first
-               ; floor on the way
-               g (v2 < 0.0 && !(got && n <= f) ? (top (map (c \ landing (c 0) (c 1) (c 2) fl n) bss)) ())
-               (? (v2 > 0.0 && brush-medium bs [x (n + head-h) z] != 1) (pin st 'fv 0.0)
-                  (got && n <= f) (land! (pin st 'py (f + eye-h)) v2)
-                  (num? g) (land! (pin st 'py (g + eye-h)) v2)
-                  (pins st 'py (n + eye-h) 'fv v2)))))))
- ; ..come down at v: the eye sunk as hard as it hit and sprung back, a thump as the floor
- ; sounds, and a jump kept for it taken
- land-min 2.2 land-k 0.008 land-dip 0.18 dip-t 0.07
- (land! st v) (: s -v _ (pins st 'fv 0.0 'gt (st 'mt)) a (min land-dip (land-k * s))
-   _ (? (s >= land-min) (mix-cry (a > 0.0 - dip st ? (pin st 'dip [a (st 'mt)]) st) (land-cry st s) ()))
-   (st 'mt - peep st 'jq -9.0 <= jq-t ? (jump! st) st))
- ; ..how far the eye is sunk: down to the dip's depth at dip-t, and eased back
- (dip st) (st 'dip @ () 0.0 d (: u ((st 'mt - d 1) / dip-t) (u > 8.0 ? 0.0 -(d 0 * u * exp (1.0 - u)))))
  ; ..what the floor under the feet is: the brush the way down meets, its floor's texture's feel
  (feel-under st) (: bs (column-at st (st 'px) (st 'pz)) fl (st 'py - eye-h) h (brush-ray bs [(st 'px) (fl + 0.05) (st 'pz)] [0.0 -1.0 0.0])
    e (tablet? h ? (foldl (\ a e (e 0 @ 'floor e a)) () (bs (h 'b) 'skin)) ()) nm (two? e ? (e 1) 'floor)
    (foldl (\ a t (t 'name = nm ? (peep t 'feel 'hard) a)) 'hard (st 'lvl 'textures)))
  (land-cry st s) ("land " + show (feel-under st) + " " + show (? (s < 5.5) 0 (s < 10.0) 1 2))
+ ; the body on its feet (walk.l's), over the brushes: made each ask, so none is kept
+ (body _) (walk-body {'walk-v walk-v 'run-k run-k 'eye-h eye-h 'body-r body-r
+                 'at (\ st x z [(column-at st x z) x z]) 'floor (\ p fl (floor-at (p 0) (p 1) (p 2) fl))
+                 'landing (\ p a n (landing (p 0) (p 1) (p 2) a n)) 'head? (\ p y (brush-medium (p 0) [(p 1) y (p 2)] != 1))
+                 'free world-free? 'put put! 'grav (\ st y (grav-at (st 'lvl) y))
+                 'surf surf-step 'surfed? (st \ tablet? (st 'sc 'surf)) 'kick kick 'ward ward!
+                 'thump (\ st s (mix-cry st (land-cry st s) ()))
+                 'pinned? (st \ peep st 'held 0 = 1 || any (c \ car-track? c (st 'px) (st 'pz)) (st 'lvl 'cars))})
  ; ..a ball's next moment: met by the player's feet it is kicked away along the line between,
  ; the harder as they came; then it falls, bounces off what is solid a little less each
  ; time, and rolls along the ground to a stop. a plush is taken for a ball of its size that
@@ -2233,13 +2164,18 @@
    (filter hit ^#ds @ () () l <l))
  ; ..what a tap does: a door opened by hand swung the other way; () where it meets none
  (touch st) (? (charm? (st 'dlg)) (pick! st (st 'dlg)) (peep st 'eye 'walk != 'walk) st (touch-at st))
- (touch-at st) (door-at st @ () (deck-at st @ () (switch-at st @ () (gate-at st @ () (grave-at st @ () (sleep-at st @ () (screen-at st @ () () k (screen! st k)) i (sleep! st i)) i (kneel! st i)) i (swing! st i)) i (send! st i)) _ (play! st))
-   i (: o (peep st 'opened {}) q (st 'lvl 'doors i) m (0.5 * (q 'a + q 'b)) p (P (q 'ax) (q 'c) 0.0 m)
+ ; ..what a tap can use, first found first: [the level's things, the one looked at, its use]
+ (taps _) [['doors door-at open-door] ['decks deck-at (\ st _ (play! st))] ['lifts switch-at send!] ['gates gate-at swing!]
+           ['graves grave-at kneel!] ['sleeps sleep-at sleep!] ['ads screen-at screen!]]
+ ; ..whether a level has anything a tap uses, or takes in hand
+ (taps? lv) (any (k \ two? (peep lv k ())) (map (t \ t 0) (taps 0) + ['balls 'wisps 'plushes]))
+ (touch-at st) (: (try l) (l @ () () (t . r) (t 1 st @ () (try r) i (t 2 st i))) (try (taps 0)))
+ (open-door st i) (: o (peep st 'opened {}) q (st 'lvl 'doors i) m (0.5 * (q 'a + q 'b)) p (P (q 'ax) (q 'c) 0.0 m)
         (copy t) (foldl (\ u k (pin u k (t k))) {} (keys t)) opening (peep o i 0 = 0)
         ; ..opened its way out, or with none away from the eye, the way it swung kept as it shuts
         ac (q 'ax @ 'z (st 'pz) (st 'px)) w (opening ? (q 'out @ 0.0 (ac > m ? -1.0 1.0) (q 'out)) (peep (peep st 'swing {}) i 1.0))
         _ (pin st 'swing (pin (copy (peep st 'swing {})) i w))
-        (mix-cry (pin st 'opened (pin (copy o) i (opening ? 1 0))) "thud" [(p 0) (p 2)])))
+        (mix-cry (pin st 'opened (pin (copy o) i (opening ? 1 0))) "thud" [(p 0) (p 2)]))
  ; ..a deck the eye's line meets within reach; tapped, the loop begun afresh, or stopped.
  ; the loop is made from a die cast by the clock as the level loads, so the tap waits on
  ; nothing
@@ -2421,9 +2357,9 @@
  (world-lean st x y run) (pins st 'mf (peep st 'mf 0 + y) 'ms (peep st 'ms 0 + x), run ? (pin st 'run-at (st 'mt)) st)
  ; ..whether a jump may be had now, and a touch's: p what that said as it came down, good yet though a ledge
  ; was run off since, but for a jump made since
- (world-poised st) (can-jump? st)
+ (world-poised st) (walk-jump? st (body 0))
  (world-hop st p) (? (two? (st 'cut) || flying? st || !(world-walks? st)) (world-step st 'jump)
-                     (p && !(hoisting? st) && peep st 'held 0 = 0 && peep st 'gt -9.0 > -9.0) (jump! st)
+                     (p && !(walk-hoisting? st) && peep st 'held 0 = 0 && peep st 'gt -9.0 > -9.0) (walk-jump st (body 0))
                      (world-step st 'jump))
  ; ..whether a held touch is the button: a thing in hand, and the walk's
  (world-winds? st) (any (b \ peep b 'held 0 = 1) (st 'balls) && world-walks? st)
@@ -3034,9 +2970,9 @@
                                (world-watch (world-size st w (h // 2)))))
                'stick [119 115 97 100 87] 'tap world-tap 'winds world-winds? 'leans world-walks? 'lean world-lean 'hop world-hop 'poised world-poised
                'size world-size 'frame world-frame 'key world-step 'look world-look 'mouse world-mouse
-               'binds (view-bind view-binds world-binds) 'listed (view-listed ['sprint 'sprint-back 'sprint-left 'sprint-right 'strafe-left 'strafe-right 'jump 'tap 'where 'finer 'coarser 'auto 'console])
+               'binds (view-bind view-binds world-binds) 'listed (view-listed (mover lv 'acts + (taps? lv ? ['tap] ()) + ['where]))
                'words world-words
-               'walking (view-walking + ['sprint 'strafe-left 'strafe-right 'sprint-back 'sprint-left 'sprint-right]) 'repeat [0 0] 'held (st \ peep st 'eye 'walk = 'walk)
+               'walking (view-walking + mover lv 'held) 'repeat [0 0] 'held (st \ peep st 'eye 'walk = 'walk)
                'tick (st \ (walk-dt st,
                             world-move st,
                             (st 't % watch-every @ 0 (world-watch st))))

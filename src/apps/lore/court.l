@@ -738,7 +738,7 @@
                'size court-size 'frame court-frame 'key court-step 'look court-look
                'tick (st \ (walk-dt st, court-move st))
                'binds (view-bind view-binds court-binds)
-               'listed (view-listed ['strafe-left 'strafe-right 'hour-back 'hour-on 'pace 'clouds 'fall 'finer 'coarser])
+               'listed (view-listed ['strafe-left 'strafe-right 'hour-back 'hour-on 'pace 'clouds 'fall])
                'fps fps 'song (hn \ ()) 'linger 0 'next () 'win (opt 'win)}))
  ; ..and kitty's picture taken down after, where it was put up
  (court-run o) (view-stage o court-walk (_ \ (say out mesh-gone, flush out)))

@@ -63,13 +63,15 @@
        (gw (_ \ 10) 5.0 1 300 = gw (_ \ 10) 5.0 0 300) (worst (gw (_ \ 10) 5.0 1 300) = 3)
        (worst (gw (_ \ 30) 2.0 1 300) > 1)))
 
-; a level's bindings over view's: its own win, () unbinds, view's untouched; help in list order
+; a level's bindings over view's: its own win, () unbinds, view's untouched; help in list order,
+; view's own keys after the level's
 (: wb (view-bind view-binds {112 'where 104 () 108 'spin})
    hl (view-help wb (view-listed ['spin 'where 'nowhere]))
  (test (wb 112 = 'where) (wb 104 = ()) (wb 108 = 'spin) (wb -2 = 'turn-right) (wb -1 = 'turn-left)
        (view-binds 104 = 'turn-left) (view-binds 108 = 'turn-right) (view-binds 112 = ())
        (view-binds 43 = 'finer) (view-binds 61 = 'finer) (view-binds 45 = 'coarser)
-       (#hl = 10) (hl 0 = "↑ k    forward") (hl 1 = "↓ j    back") (hl 2 = "←      turn-left")
-       (hl 6 = "l      spin") (hl 7 = "p      where") (hl 8 = "?      help") (hl 9 = "esc q  quit")))
+       (#hl = 14) (hl 0 = "↑ k    forward") (hl 1 = "↓ j    back") (hl 2 = "←      turn-left")
+       (hl 6 = "l      spin") (hl 7 = "p      where") (hl 8 = "+ =    finer") (hl 10 = "0      auto")
+       (hl 11 = "` ~    console") (hl 12 = "?      help") (hl 13 = "esc q  quit")))
 (test_fin ())
 (puts "walk: ok\n")

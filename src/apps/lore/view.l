@@ -190,8 +190,9 @@
  ;     its name; one b binds no key to is left out ---
  (view-key-name k) (k @ -1 "←" -2 "→" -8 "↑" -9 "↓" 32 "space" 27 "esc" 13 "enter" 10 "enter" 9 "tab"
                      (32 < k && k < 127 ? (string k) ("#" + show k)))
- ; ..the listed a level that says none has: the walking ones, then its own, then help and quit
- (view-listed own) (view-walking + own + ['help 'quit])
+ ; ..the listed a level that says none has: the walking ones, then its own, then view's own
+ ; every level has, help and quit
+ (view-listed own) (view-walking + filter (a \ !(elem a view-walking)) own + ['finer 'coarser 'auto 'console 'help 'quit])
  (view-help b listed) (: cs (sort (filter (k \ b k != ()) (keys b)))
    acts (filter (a \ elem a (map b cs)) listed)
    (names a) (join " " (uniq (map view-key-name (filter (k \ b k = a) cs))))

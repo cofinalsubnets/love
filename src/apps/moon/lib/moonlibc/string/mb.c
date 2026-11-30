@@ -9,28 +9,6 @@ wint_t btowc(int c) { return c >= 0 && c < 128 ? (wint_t) c : WEOF; }
 int wctob(wint_t w) { return w < 128 ? (int) w : EOF; }
 int mbsinit(mbstate_t const *ps) { return !ps || !ps->count; }
 
-/* a lead byte: its length and payload, 0 for none; a tail byte after it, owe still owed */
-static unsigned lead(unsigned c, unsigned *v) {
-  if (c < 0xc2 || c > 0xfd) return 0;
-  unsigned len = c < 0xe0 ? 2 : c < 0xf0 ? 3 : c < 0xf8 ? 4 : c < 0xfc ? 5 : 6;
-  *v = c & (0x7fu >> len);
-  return len; }
-/* the second byte also says no overlong and no surrogate */
-static int tail(unsigned len, unsigned owe, unsigned v, unsigned c) {
-  return (c & 0xc0) == 0x80 && !(owe == len - 1 && ((!v && c < (0x80u | 0x40u >> (len - 2))) || (len == 3 && v == 13 && c >= 0xa0))); }
-
-/* one whole utf-8 character at s[0..n) whatever the locale -> its length, -1 for none */
-int __utf8(char const *s, size_t n, unsigned *w) {
-  unsigned c = n ? (unsigned char) *s : 0, v, len;
-  if (!n) return -1;
-  if (c < 128) { *w = c; return 1; }
-  if (!(len = lead(c, &v)) || n < len) return -1;
-  for (unsigned k = 1; k < len; k++) {
-    if (!tail(len, len - k, v, (unsigned char) s[k])) return -1;
-    v = v << 6 | ((unsigned char) s[k] & 0x3f); }
-  *w = v;
-  return (int) len; }
-
 size_t mbrtowc(wchar_t *pw, char const *s, size_t n, mbstate_t *ps) {
   static mbstate_t own;
   if (!ps) ps = &own;
@@ -41,11 +19,11 @@ size_t mbrtowc(wchar_t *pw, char const *s, size_t n, mbstate_t *ps) {
   if (!owe) {
     unsigned c = (unsigned char) s[k++];
     if (c < 128) { if (pw) *pw = (wchar_t) c; return c ? 1 : 0; }
-    if (!__love_utf8 || !(len = lead(c, &v))) return (size_t) ill();
+    if (!__love_utf8 || !(len = __mblead(c, &v))) return (size_t) ill();
     owe = len - 1; }
   for (; owe && k < n; k++, owe--) {
     unsigned c = (unsigned char) s[k];
-    if (!tail(len, owe, v, c)) { ps->count = 0; return (size_t) ill(); }
+    if (!__mbtail(len, owe, v, c)) { ps->count = 0; return (size_t) ill(); }
     v = v << 6 | (c & 0x3f); }
   if (owe) { ps->count = (int) (len << 4 | owe); ps->value = v; return (size_t) -2; }
   ps->count = 0;
