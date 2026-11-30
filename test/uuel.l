@@ -61,6 +61,12 @@
    '(by (intro w) (case w h u) reflexivity reflexivity))
  ('tac-case-type = tl-why (_ \ elq 'tl-no20 '(pi n nat (paths nat n n)) '(by (intro n) (case n h) reflexivity)))
  ('tac-case-name = tl-why (_ \ elq 'tl-no24 '(pi w (coprod unit unit) unit) '(by (intro w) (case w h) (exact tt) (exact tt))))
+ ; split cases on the first recursor the goal is stuck on, under its pis and outside its lambdas
+ (elq 'tl-split '(pi n nat (paths nat (coprod_rect (lam c nat) (lam a 2) (lam b 2) (natgthorleh n 3)) 2))
+   '(by (intro n) (split h) reflexivity reflexivity))
+ (elq 'tl-split2 '(pi w (coprod unit unit) e (paths nat (coprod_rect (lam c nat) (lam u 1) (lam u 1) w) 1) (paths nat 1 1))
+   '(by (intro w) (split h u) (intro e) (exact e) (intro e) (exact e)))
+ ('tac-split-none = tl-why (_ \ elq 'tl-no26 '(pi n nat (paths nat n n)) '(by (intro n) (split h) reflexivity)))
  (defind tl-list (A UU) () (tl-nil () (tl-list A)) (tl-cons (x A l (tl-list A)) (tl-list A)))
  (elq 'tl-lst '(pi A UU l (tl-list A) (coprod (paths (tl-list A) l (tl-nil A)) unit))
    '(by (intro A l) (induction l) left reflexivity (intro x t ih) right (exact tt)))
@@ -111,4 +117,4 @@
 (test
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
- (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23 tl-no24 tl-no25)))
+ (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23 tl-no24 tl-no25 tl-no26)))

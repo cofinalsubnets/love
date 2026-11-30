@@ -968,6 +968,15 @@
                                        (P \ ms \ ['coprod_rect P <ms (ms 1) b2]))
                                    (tfail 'tac-case-name xs g))
           (tfail 'tac-case-type b g))))
+   ; split: a case on the first recursor the goal is stuck on, outside its lambdas
+   (tsplit h xs g) (g @ [_ en d G] (el-stuck d G @ r (two? r ? (tcase (el-rb en 0 d <r) h xs g) (tfail 'tac-split-none () g))))
+   (el-stuck d v)
+   (? (atom? v || <v = 'clo) ()
+      (v @ ['ncr _ _ _ w] (el-stuck d w @ r (two? r ? r [w]))
+           ['nbr _ _ _ w] (el-stuck d w @ r (two? r ? r [w]))
+           ['pi A q] (el-stuck d A @ r (two? r ? r (el-stuck (d + 1) (capp q ['nv d]) @ r2
+                                                    (two? r2 && !(el-esc d (d + 1) (d + 1) <r2) ? r2 ()))))
+           (: (go l) (l @ (x . u) (el-stuck d x @ r (two? r ? r (go u))) ()) (go >v))))
    ; induction on h: the motive is the goal with h abstracted, each method a goal
    (tind h g)
    (g @ [cx en d G]
@@ -1055,6 +1064,8 @@
            ['induction h] (tind h g)
            ['case b h] (tcase b h () g)
            ['case b h x] (tcase b h [x] g)
+           ['split h] (tsplit h () g)
+           ['split h x] (tsplit h [x] g)
            ['rewrite e] (trw e g)
            ['exists u] (texists u g)
            ['change T] (tchange T g)
@@ -1083,11 +1094,16 @@
     (go ts (tid g)))
    ; a script's refolds are checked: one matches by value, blind to type, and an unfolding deep in
    ; a goal meets the heads whose type it is not
+   ; a script reads back through the heads it names besides its statement's, each unfolding
+   ; larger than a projection's
+   (el-scand ts cs)
+   (foldl (l \ c \ el-ins c l) cs
+    (filter (c \ c 4 > 30) (catmap el-cand (filter (h \ !(any (c \ <c == h) cs)) (el-uniq (el-heads ts))))))
    (tclose ts g)
-   (: was (peep ELH 2 0)
-      r (trap (_ \ (pin ELH 2 2, tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0
-              (a \ b \ (pin ELH 2 was, scare a b)))
-    (pin ELH 2 was, r))
+   (: was (peep ELH 2 0) cs (peep ELH 0 ())
+      r (trap (_ \ (pin ELH 2 2, pin ELH 0 (el-scand ts cs), tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0
+              (a \ b \ (pin ELH 2 was, pin ELH 0 cs, scare a b)))
+    (pin ELH 2 was, pin ELH 0 cs, r))
 )
 
 ; --- arity guards: curried defn/defq/axm given too few operands would answer a truthy
