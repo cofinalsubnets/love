@@ -76,7 +76,7 @@ for f in test/caja/initex/*.tex; do
   [ -s "$i/tex/$n/$n.log" ] || fail "TeX wrote no log for initex/$n"
   jobs="$jobs $i/caja/$n"
 done
-"$L" test/caja/initex.l "$r" "${tdirs#:}" $jobs || fail "initex.l died"
+"$L" test/caja/initex.l "${tdirs#:}" $jobs || fail "initex.l died"
 stats='s/^[0-9]* strings of total length [0-9]*$/# strings/; s/^[0-9]* memory locations dumped; current usage is [0-9]*&[0-9]*$/# memory/'
 ni=0 nd=0
 for d in $jobs; do
@@ -110,8 +110,8 @@ for s in tex caja; do cp test/caja/trip/trip.tex "$t/trip.tfm" "$t/$s/"; done
 ( cd "$t/tex" && export max_print_line=72 error_line=64 half_error_line=32 &&
   { tex -ini '\input trip' </dev/null >tripin.fot 2>&1 || true; } && mv trip.log tripin.log &&
   { tex -ini '&trip  trip ' </dev/null >trip.fot 2>&1 || true; } ) || fail "TeX could not run trip"
-( cd "$t/caja" && "$L" "$r/test/caja/trip.l" "$r" "$t/caja" 1 </dev/null >tripin.fot 2>&1 && mv trip.log tripin.log &&
-  "$L" "$r/test/caja/trip.l" "$r" "$t/caja" 2 </dev/null >trip.fot 2>&1 ) || fail "trip.l died"
+( cd "$t/caja" && "$L" "$r/test/caja/trip.l" "$t/caja" 1 </dev/null >tripin.fot 2>&1 && mv trip.log tripin.log &&
+  "$L" "$r/test/caja/trip.l" "$t/caja" 2 </dev/null >trip.fot 2>&1 ) || fail "trip.l died"
 tripmask() {
   awk 'k { k = 0; next } /^Memory usage before: / { print "# memory"; k = length($0) >= 72; next } { print }' |
     sed 's/^ (preloaded format=trip [0-9.]*)$/# format/; s/^ [0-9]* strings out of [0-9]*$/# strings/

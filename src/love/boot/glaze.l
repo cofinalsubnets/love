@@ -2111,7 +2111,7 @@
           (': . (hasbody ? (unpair allpairs body) (cbflat allpairs)))))
    ; --- plift: hoist a read-only self-loop out of a nested `:` to the top level, its captures as leading params -- the case
    ;     lift can't reach, a read loop among allocating siblings that stay interpreted. no roalloc head, no sibling call
-   roalloc '(pin pull . tablet hash cask say pour jug tap put puts putc putn putx flush dot see sip slurp sound read reads rand randf twirl catch scare ev)   ; a `_`-bound one is an effect that must not be dropped or hoisted
+   roalloc '(pin pull . tablet hash cask say pour jug tap put puts putc putn putx flush dot see sip slurp sound read reads load rand randf twirl catch scare ev)   ; a `_`-bound one is an effect that must not be dropped or hoisted
    (uses-head? hs e) (two? e ? (elem <e hs || foldl (a \ x \ a || uses-head? hs x) 0 >e) 0)
    (fnpair? pr) (: nf <pr (two? nf && nom? <nf && 1 < #nf && all nom? >nf && distinctp >nf))  ; (g q..) define-sugar
    (roloop? pr sibs) (: g <<pr body >pr

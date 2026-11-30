@@ -441,7 +441,7 @@ static struct g *bake_eval_file(struct g *g, char const *path) {
   g = evals_(g,
     "(: open (cite 'posix 'open) close (cite 'posix 'close)"    // the fs doors are a module's
     "   q (open bake-load \"r\")"
-    " (? q (: _ (reads q) (close q))"
+    " (? q (: _ (load q) (close q))"
     "      (: _ (say err (\"love: bake: cannot open \" + bake-load)) _ (put err 10) (quit 1))))");
   return ok(g) ? evals_(g, "(: bake-load ())") : g; }
 

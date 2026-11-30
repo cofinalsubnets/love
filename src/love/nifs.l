@@ -155,7 +155,7 @@
       (nif_turn          "turn"          1 lvm_turn)
       (nif_turnf         "turnf"         1 lvm_turnf)
       (nif_coinmk        "strike"        2 lvm_coinmk)
-      (nif_load          "load"          1 lvm_load)
+      (nif_melt          "melt"          1 lvm_melt)
       (nif_kind          "kind"          1 lvm_kind)
       (nif_coinp         "coin?"         1 lvm_coinp)
       (nif_calloutdrive  "calloutdrive"  1 lvm_calloutdrive)

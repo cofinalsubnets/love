@@ -997,9 +997,9 @@ lvm(lvm_coinmk) {
  ((struct coin*) k)->payload = Sp[1];
  tagthread(k, Width(struct coin));
  love_musttail return Push(word(k)); }
-// (load x) -> a coin's payload, else x
-lvm(lvm_load) {
- Sp[0] = coinp(Sp[0]) ? coin_load(Sp[0]) : Sp[0];
+// (melt x) -> a coin's payload, else x
+lvm(lvm_melt) {
+ Sp[0] = coinp(Sp[0]) ? coin_melt(Sp[0]) : Sp[0];
  love_musttail return Next(1); }
 // (kind x) -> the kind's nom, refined in the hot row: a coin's own name or coin,
 // else lambda, cask, port

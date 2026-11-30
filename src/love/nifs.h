@@ -147,7 +147,7 @@
  P(390, "turn", lvm_turn, 0) \
  P(392, "turnf", lvm_turnf, 0) \
  C(394, 2, "strike", lvm_coinmk, 0) \
- P(398, "load", lvm_load, 0) \
+ P(398, "melt", lvm_melt, 0) \
  P(400, "kind", lvm_kind, 0) \
  P(402, "coin?", lvm_coinp, 0) \
  P(404, "calloutdrive", lvm_calloutdrive, 0) \

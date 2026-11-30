@@ -11,7 +11,7 @@
 ; dest.l's laws are spelled `test`, the corpus recorder; here stdout is the artifact, so
 ; bind assert's: silent on success, and a false law stops the run
 (:: 'test (. 'assert))
-(jug 0 @ j (wear [in j err], reads (open "test/proto/dest.l" "r"), wear (), ()))
+(jug 0 @ j (wear [in j err], load (open "test/proto/dest.l" "r"), wear (), ()))
 
 (: regs '((r0 0) (r1 1) (r2 2) (r3 3) (r4 4) (r5 5) (r6 6) (r7 7)
           (r8 8) (r9 9) (r10 10) (r11 11) (sp 12))

@@ -1,15 +1,15 @@
 ; test/host/overlay.l -- the lux type overlay (src/apps/lux/sigs.l) and the baked uu book, end to end
 ; run: cat test/00-init.l test/host/overlay.l | out/love
 
-(reads (open "src/apps/lux/sigs.l" "r"))
-(reads (open "src/apps/lux/core.l" "r"))
+(load (open "src/apps/lux/sigs.l" "r"))
+(load (open "src/apps/lux/core.l" "r"))
 (borrow 'lux)
 (: overlay (cite 'overlay) uu (cite 'uu))
 
 (:    chk1 (overlay 'ov-check)
    ; opfix then unglue: a glued sigil factors to a value, which no checker matches by name
    (fix1 f) (unglue (opfix f))
-   (sweep path) (foldl (a \ f \ (cat a (chk1 lux-dom lux-sigs (fix1 f)))) () (lux-peel (forms (open path "r"))))
+   (sweep path) (foldl (a \ f \ (cat a (chk1 lux-dom lux-sigs (fix1 f)))) () (lux-peel (reads (open path "r"))))
 
  ; leg 1: the shipped sources check clean...
  _ (test !(sweep "src/apps/lux/core.l")
@@ -37,10 +37,10 @@
 (hear 0)
 
 ; leg 4: the uu corpus, re-certified here, run against core.l on concrete stacks
-(reads (open "test/uu.l" "r"))
-(reads (open "test/uulay.l" "r"))
-(reads (open "test/uuwm.l" "r"))
-(reads (open "test/uuwmlaw.l" "r"))
+(load (open "test/uu.l" "r"))
+(load (open "test/uulay.l" "r"))
+(load (open "test/uuwm.l" "r"))
+(load (open "test/uuwmlaw.l" "r"))
 (: (encl l) (two? l ? ['ncons <l (encl >l)] 'nnil)
    (encz z) ['zmk <z (encl <>z) (encl <>>z)]
    (decl v) (: (go vv acc) (two? vv ? (go (vv 2) (vv 1 . acc)) (rev acc))
@@ -101,8 +101,8 @@
 
 ; leg 6: src/tools/wm2uu.l translates core.l's ops to uu terms, certified in gens' order,
 ; which must answer the fuzz exactly as core.l does
-(reads (open "src/tools/wm2uu.l" "r"))
-(:    cforms (map (f \ unglue (opfix f)) (lux-peel (forms (open "src/apps/lux/core.l" "r"))))   ; the surface factored to the core, as above
+(load (open "src/tools/wm2uu.l" "r"))
+(:    cforms (map (f \ unglue (opfix f)) (lux-peel (reads (open "src/apps/lux/core.l" "r"))))   ; the surface factored to the core, as above
    gens (wm2uu cforms lux-sigs)
  _ (test (10 = #gens))
  _ (map (g \ (uu 'defn) <g (g 1) (g 2)) gens)   ; the function: these args are computed
@@ -165,7 +165,7 @@
 
 ; leg 7: test/uulay.l's tiling ledger vs layout.l's rt-tile on seeded rows: the placed
 ; windows, rtwins, and the row must be one list (rtwinsrow); geometry is not checked here
-(reads (open "src/apps/lux/layout.l" "r"))
+(load (open "src/apps/lux/layout.l" "r"))
 (: (rnd s) ((s * 1103515245 + 12345) % 2147483648)
    (encl l) (two? l ? ['ncons <l (encl >l)] 'nnil)
    (decl v) (: (go vv acc) (two? vv ? (go (vv 2) (vv 1 . acc)) (rev acc))

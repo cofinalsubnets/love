@@ -62,7 +62,7 @@
    (k2-op km ps pr resty ty) [(k2-pi ps resty) (k2-lams ps (k2-tx km (pr 1) ty))]
 
    ; --- drive: read kinds.l, lift num? and join ---
-   fs (forms (open "test/proto/kinds.l" "r"))
+   fs (reads (open "test/proto/kinds.l" "r"))
    big <(filter (\ f (two? f && <f = ':)) fs)
    ps (k2-pairs >big)
    km0 (k2-rankmap (k2-find 'rank ps 1))

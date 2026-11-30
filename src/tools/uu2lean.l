@@ -12,40 +12,40 @@
 (borrow 'posix)
 ; stdout names the modules, so the files' `test` laws run as assert: silent, a false one stops
 (:: 'test (. 'assert))
-(: _ (reads (open "test/uu.l" "r"))
-   _ (reads (open "test/uuhom.l" "r"))
-   _ (reads (open "test/uuhomgen.l" "r"))
-   _ (reads (open "test/uuhomlaw.l" "r"))
-   _ (reads (open "test/uuinf.l" "r"))
-   _ (reads (open "test/uuinfvc.l" "r"))
-   _ (reads (open "test/uuzb.l" "r"))
-   _ (reads (open "test/uuzbvc.l" "r"))
-   _ (reads (open "test/uumag.l" "r"))
-   _ (reads (open "test/uumagvc.l" "r"))
-   _ (reads (open "test/uuzx.l" "r"))
-   _ (reads (open "test/uuzxvc.l" "r"))
-   _ (reads (open "test/uusplgen.l" "r"))
-   _ (reads (open "test/uuspllaw.l" "r"))
-   _ (reads (open "test/uulay.l" "r"))
-   _ (reads (open "test/uuel.l" "r"))
-   _ (reads (open "test/uugc.l" "r"))
-   _ (reads (open "test/uuind.l" "r"))
-   _ (reads (open "test/uupatch.l" "r"))
-   _ (reads (open "test/uuwm.l" "r"))
-   _ (reads (open "test/uuwmlaw.l" "r"))
-   _ (reads (open "test/uukind.l" "r"))
-   _ (reads (open "test/uumx.l" "r"))
-   _ (reads (open "test/uumxlaw.l" "r"))
-   _ (reads (open "test/uuval.l" "r"))
-   _ (reads (open "test/uuvalband.l" "r"))
-   _ (reads (open "test/uuvallaw.l" "r"))
-   _ (reads (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
+(: _ (load (open "test/uu.l" "r"))
+   _ (load (open "test/uuhom.l" "r"))
+   _ (load (open "test/uuhomgen.l" "r"))
+   _ (load (open "test/uuhomlaw.l" "r"))
+   _ (load (open "test/uuinf.l" "r"))
+   _ (load (open "test/uuinfvc.l" "r"))
+   _ (load (open "test/uuzb.l" "r"))
+   _ (load (open "test/uuzbvc.l" "r"))
+   _ (load (open "test/uumag.l" "r"))
+   _ (load (open "test/uumagvc.l" "r"))
+   _ (load (open "test/uuzx.l" "r"))
+   _ (load (open "test/uuzxvc.l" "r"))
+   _ (load (open "test/uusplgen.l" "r"))
+   _ (load (open "test/uuspllaw.l" "r"))
+   _ (load (open "test/uulay.l" "r"))
+   _ (load (open "test/uuel.l" "r"))
+   _ (load (open "test/uugc.l" "r"))
+   _ (load (open "test/uuind.l" "r"))
+   _ (load (open "test/uupatch.l" "r"))
+   _ (load (open "test/uuwm.l" "r"))
+   _ (load (open "test/uuwmlaw.l" "r"))
+   _ (load (open "test/uukind.l" "r"))
+   _ (load (open "test/uumx.l" "r"))
+   _ (load (open "test/uumxlaw.l" "r"))
+   _ (load (open "test/uuval.l" "r"))
+   _ (load (open "test/uuvalband.l" "r"))
+   _ (load (open "test/uuvallaw.l" "r"))
+   _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
    bs (intern "\\")
    b8 "⟨"  b9 "⟩"
    sugar (cite 'uu 'sugar)
    vcs-of (cite 'uu 'vcs-of)
    indsig (cite 'uu 'indsig)
-   (unq x) (two? x && <x = bs ? (x 1) x)   ; strip one ' (reads shows quote as (\ ..))
+   (unq x) (two? x && <x = bs ? (x 1) x)   ; strip one ' (load shows quote as (\ ..))
    (lines l) (foldl (a \ s \ a + s + "\n") "" l)
    (cat l) (foldl (+) "" l)
 
@@ -72,7 +72,7 @@
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
    (app2 a b) (two? a ? (<a . app2 >a b) b)   ; not `cat` -- the local cat is the string fold
-   ents (gather (app2 (forms (open "test/uu.l" "r")) (app2 (forms (open "test/uuind.l" "r")) (app2 (forms (open "test/uuhom.l" "r")) (app2 (forms (open "test/uuhomgen.l" "r")) (app2 (forms (open "test/uuhomlaw.l" "r")) (app2 (app2 (forms (open "test/uuinf.l" "r")) (app2 (forms (open "test/uuinfvc.l" "r")) (app2 (forms (open "test/uuzb.l" "r")) (app2 (forms (open "test/uuzbvc.l" "r")) (app2 (forms (open "test/uumag.l" "r")) (app2 (forms (open "test/uumagvc.l" "r")) (app2 (forms (open "test/uuzx.l" "r")) (forms (open "test/uuzxvc.l" "r"))))))))) (app2 (forms (open "test/uusplgen.l" "r")) (app2 (forms (open "test/uuspllaw.l" "r")) (app2 (forms (open "test/uulay.l" "r")) (app2 (forms (open "test/uugc.l" "r")) (app2 (forms (open "test/uupatch.l" "r")) (app2 (forms (open "test/uuwm.l" "r")) (app2 (forms (open "test/uuwmlaw.l" "r")) (app2 (forms (open "test/uukind.l" "r")) (app2 (forms (open "test/uukindlaw.l" "r")) (app2 (forms (open "test/uumx.l" "r")) (app2 (forms (open "test/uumxlaw.l" "r")) (app2 (forms (open "test/uuval.l" "r")) (app2 (forms (open "test/uuvalband.l" "r")) (forms (open "test/uuvallaw.l" "r"))))))))))))))))))))) ())
+   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open "test/uuinfvc.l" "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open "test/uuzbvc.l" "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open "test/uumagvc.l" "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open "test/uuzxvc.l" "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (reads (open "test/uuvallaw.l" "r"))))))))))))))))))))) ())
 
    ; a def must be whole (a paren slip reads () as its term) and pinned (a partial defn is a
    ; truthy closure that pins nothing). `= ()`, not `!`: a term of 0 is a legal def
@@ -142,11 +142,12 @@
      'tpair     ("(total2.tpair " + u2l <>t + " " + u2l <>>t + ")")
      'pr1       ("(total2.pr1 " + u2l <>t + ")")
      'pr2       ("(total2.pr2 " + u2l <>t + ")")
-     ; coprod -> Sum; ii1/ii2 -> Sum.inl/inr; the eliminator -> Sum.rec (A B as _)
+     ; coprod -> Sum; ii1/ii2 -> Sum.inl/inr; the eliminator -> sum_rect_s, Sum.rec with the
+     ; target first, so its sides are known before a method's untyped binders
      'coprod    ("(Sum " + u2l <>t + " " + u2l <>>t + ")")
      'ii1       ("(Sum.inl " + u2l <>t + ")")
      'ii2       ("(Sum.inr " + u2l <>t + ")")
-     'coprod_rect ("(@Sum.rec _ _ " + u2l <>t + " " + u2l <>>t + " " + u2l (t 3) + " " + u2l (t 4) + ")")
+     'coprod_rect ("(sum_rect_s " + u2l (t 4) + " " + u2l <>t + " " + u2l <>>t + " " + u2l (t 3) + ")")
      ; (the T t) is a type ascription
      'the       ("(" + u2l <>>t + " : " + u2l <>t + ")")
      ; full path induction (J): uu (paths_rect P pr e) -> paths.rec, based J (a fixed)
@@ -238,6 +239,10 @@
       "  tpair ::"
       "  pr1 : A"
       "  pr2 : B pr1"
+      "/- Sum.rec, the target first: its sides are fixed before the methods are elaborated -/"
+      "@[reducible] noncomputable def sum_rect_s.{a, b, c} {A : Type a} {B : Type b} (s : Sum A B)"
+      "    (P : Sum A B -> Sort c) (f : (x : A) -> P (Sum.inl x)) (g : (y : B) -> P (Sum.inr y)) : P s :="
+      "  Sum.rec (motive := P) f g s"
       "/- the bridge shim: a Type-valued path eliminates into Prop's = -/"
       "theorem paths_to_eq {A : Type u} {a b : A} (p : paths a b) : a = b := by cases p; rfl"]))])
    ; ..CERTIFY, never run: defs use bare recursors the code generator rejects

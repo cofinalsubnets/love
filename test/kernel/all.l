@@ -2,9 +2,8 @@
 ; ordering: 00-init, spec and uu first as common.mk's `t` has them, each kernel file after what
 ; it depends on (kore0.l pins `quit`)
 
-; layers only the corpus asserts on: borrowed here, not spliced at boot. kanren is carried: an
-; image lifts it off /love, a bare egg reads the tree's
-(borrow-of ((cite 'kanren) @ m (m ? m "/love/src/apps/kanren.l")))
+; layers only the corpus asserts on: borrowed here, not spliced at boot
+(borrow kanren)
 
 ; the driver reads the roster before it feeds 00-init.l, so the corpus's splice is not standing yet
 (borrow 'posix)
@@ -13,7 +12,7 @@
 ; paths are from the tree's top, mounted at /love
 (chdir "/love")
 (: (feed p) (open p "r" @ q
-                 (port? q ? (reads q, close q) (scare 'no-corpus-member p)))
+                 (port? q ? (load q, close q) (scare 'no-corpus-member p)))
    ; the host corpus is common.mk's `t`, held back where `t` holds back, plus zz-fin.l at the foot.
    ; a file a kernel cannot run guards itself in its own text, never in this roster
    apart '("00-init.l" "spec.l" "uu.l" "glaze-x86.l" "glaze-hook.l" "glaze-tail.l" "zz-fin.l")

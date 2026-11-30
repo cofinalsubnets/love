@@ -237,6 +237,9 @@
     L "src/apps/caja/page.l" '() '("caja-page") '(),
     L "src/apps/caja/doc.l" '() '("caja-doc") '(),
     L "src/apps/caja/cell.l" '() '("caja-cell") '(),
+    L "src/apps/caja/mouth.l" '() '("caja-tex") '(),
+    L "src/apps/caja/build.l" '() '("caja-tex") '(),
+    L "src/apps/caja/exec.l" '() '("caja-tex") '(),
     L "src/apps/lux/core.l" '() '("lux") '(),
     L "src/apps/lux/layout.l" '() '("lux") '(),
     L "src/apps/lux/ewmh.l" '() '("lux") '(),
@@ -246,8 +249,11 @@
     L "src/apps/lux/lux.l" '("lux") '("lux") '(),
     pins (cite 'verbs 'carried)
       "src/apps/caja/box.l" 1
+      "src/apps/caja/build.l" 1
       "src/apps/caja/cell.l" 1
       "src/apps/caja/doc.l" 1
+      "src/apps/caja/exec.l" 1
+      "src/apps/caja/mouth.l" 1
       "src/apps/caja/page.l" 1
       "src/apps/caja/par.l" 1
       "src/apps/chucho/box.l" 1
