@@ -24,10 +24,10 @@
    mon (fdopen >pi)
    ; the serial text with CSI, APC/OSC/DCS strings and CRs gone
    (csi s i) (? (#s <= i) i (64 <= s i <= 126) (i + 1) (csi s (i + 1)))
-   (st s i) (? (#s <= i) i (s i = 7) (i + 1) (s i = 27) (i + 2) (st s (i + 1)))
+   (st s i) (? (#s <= i) i (s i = 7) (i + 1) (s i = 27) (i + 2) (st' s (i + 1)))
    (skip s i) (? (#s <= i + 1) (i + 1)
                  (s (i + 1) = 91) (csi s (i + 2))
-                 (elem (s (i + 1)) '(80 93 95)) (st s (i + 2))
+                 (elem (s (i + 1)) '(80 93 95)) (st' s (i + 2))
                  (i + 2))
    (strip1 s i j) (? (#s <= i) (slurp j)
                      (s i = 27) (strip1 s (skip s i) j)
@@ -46,13 +46,13 @@
    _ (keys ["e" "x" "i" "t" "ret"])
    ok3 (seen? ";3 love" 300)                           ; the last pane ended: the console shell
    _ (keys ["shift-9" "r" "e" "s" "e" "t" "spc" "0" "shift-0" "ret"])
-   st (wait p)
-   self (charm? st && st != 124)                       ; timeout's 124 is the ceiling's
+   st' (wait p)
+   self (charm? st' && st' != 124)                       ; timeout's 124 is the ceiling's
    _ (close mon)
    tail (text 0 @ t (snip t (max 0 (#t - 600)) #t))
    _ (hark ["rm" "-rf" dir])
    (ok1 && bar && ok2 && ok3 && self
     ? (puts "kpier: ok -- the console came up a pier, lush ran in its pane, exit gave the shell, reset ended the machine\n")
     (say err ("test_kpier FAILED: prompt " + show ok1 + " bar " + show bar + " answer " + show ok2
-              + " shell " + show ok3 + " exit " + show st + "\n-- the console's last words:\n" + tail + "\n"),
+              + " shell " + show ok3 + " exit " + show st' + "\n-- the console's last words:\n" + tail + "\n"),
      quit 1)))

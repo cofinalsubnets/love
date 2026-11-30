@@ -243,7 +243,7 @@
              x-w32 s a-wt, x-w32 s 4, x-w8 s 32, x-w8 s 0, x-w16 s 0,
              x-w32 s 1, x-w32 s a-dl,
         x-map s wid, x-flush s)
-      (mstf u) <(x-attrs s wf)
+      (mstf u) <(x-attrs s wf')
       (actw u) (x-getprop-atoms s root a-aw @ a (two? a ? <a -1))          ; _net_active_window: what a taskbar highlights
       _ (mkdlg wf)
       _ (waitp "wf-floated" (u \ 200 = x-getgeom s wf 2) 100)          ; a float keeps its own size; a tile would be stretched
@@ -300,22 +300,22 @@
       _ (must "moor-standing" (i0 = ask chidx))
 
       ; 6a. fullscreen, then sunk: the client hears it left the state, and can ask again
-      wf (w1 + 30)
+      wf' (w1 + 30)
       (fs? w) (any (= a-fs) (x-getprop-atoms s w a-st))
       (floating? w) ("1" = ask ("(wsfloating? (cap (lux-st ())) " + show w + ")"))
-      _ (mkwin s wf root)
-      _ (waitp "fs-managed" (u \ "1" = ask ("(wsknownw? (cap (lux-st ())) " + show wf + ")")) 50)
-      _ (cmsg wf a-st 1 a-fs 0)
-      _ (waitp "fs-floats" (u \ floating? wf) 50)
-      _ (must "fs-stamped" (fs? wf))
-      _ (ask ("(sink! " + show wf + ")"), nudge ())
-      _ (waitp "fs-sunk-unstamped" (u \ !(fs? wf)) 50)
-      _ (cmsg wf a-st 1 a-fs 0)
-      _ (waitp "fs-floats-again" (u \ floating? wf && fs? wf) 50)
-      _ (cmsg wf a-st 0 a-fs 0)
-      _ (waitp "fs-removed" (u \ !(floating? wf) && !(fs? wf)) 50)
+      _ (mkwin s wf' root)
+      _ (waitp "fs-managed" (u \ "1" = ask ("(wsknownw? (cap (lux-st ())) " + show wf' + ")")) 50)
+      _ (cmsg wf' a-st 1 a-fs 0)
+      _ (waitp "fs-floats" (u \ floating? wf') 50)
+      _ (must "fs-stamped" (fs? wf'))
+      _ (ask ("(sink! " + show wf' + ")"), nudge ())
+      _ (waitp "fs-sunk-unstamped" (u \ !(fs? wf')) 50)
+      _ (cmsg wf' a-st 1 a-fs 0)
+      _ (waitp "fs-floats-again" (u \ floating? wf' && fs? wf') 50)
+      _ (cmsg wf' a-st 0 a-fs 0)
+      _ (waitp "fs-removed" (u \ !(floating? wf') && !(fs? wf')) 50)
       _ (x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wf, x-flush s)
-      _ (waitp "fs-gone" (u \ "0" = ask ("(wsknownw? (cap (lux-st ())) " + show wf + ")")) 50)
+      _ (waitp "fs-gone" (u \ "0" = ask ("(wsknownw? (cap (lux-st ())) " + show wf' + ")")) 50)
 
       ; 6b. a layout is the tag's own: flip on tag 1, view tag 2 (the configured stack), tag 1 kept its flip
       _ (ask "(msg! 'next-layout)")

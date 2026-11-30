@@ -1575,21 +1575,21 @@
       !(sp? gf)                                   ; no frame: i rides a register too
       (0 = (splds gf)))
    ; if (__builtin_expect(c, 0)): the call drops and the arm is cold, laid past the ret
-   irX (cgn "long f3(long *s, long x) { if (__builtin_expect(x & 1, 0)) { s[1] = 2; } return x + s[3]; }\nint main() { long a[4] = {0}; return (int) f3(a, 2); }")
-   xf (fnf 'f3 <>irX)
+   irX' (cgn "long f3(long *s, long x) { if (__builtin_expect(x & 1, 0)) { s[1] = 2; } return x + s[3]; }\nint main() { long a[4] = {0}; return (int) f3(a, 2); }")
+   xf' (fnf 'f3 <>irX')
    _ (test
-      (two? irX)
-      !(foldl (a \ f \ a || (two? f && <f = 'call)) () xf)   ; no call: the hint is gone
-      (<(rev xf) @ ('jmp _) 1 ())                            ; the arm lays last and jumps back
-      (elem '(ret) xf))
+      (two? irX')
+      !(foldl (a \ f \ a || (two? f && <f = 'call)) () xf')   ; no call: the hint is gone
+      (<(rev xf') @ ('jmp _) 1 ())                            ; the arm lays last and jumps back
+      (elem '(ret) xf'))
    ; shrink-wrap: the path that never touches the frame runs without it
-   irW (cgn "long slow9(long);\nlong kw(long *s, long x) { if (x & 1) return s[x >> 1]; long d = slow9(x); return d > 0 ? s[1] : s[2]; }\nint main() { long a[4] = {0}; return (int) kw(a, 2); }")
-   wf (fnf 'kw <>irW)
+   irW' (cgn "long slow9(long);\nlong kw(long *s, long x) { if (x & 1) return s[x >> 1]; long d = slow9(x); return d > 0 ? s[1] : s[2]; }\nint main() { long a[4] = {0}; return (int) kw(a, 2); }")
+   wf' (fnf 'kw <>irW')
    _ (test
-      (two? irW)
-      (<wf @ (('sub || 'lea) 'sp 'sp _) () 1)                ; no frame at the entry
-      (foldl (a \ f \ a || (f @ ('lea 'sp 'sp _) 1 ())) () wf)   ; ..but one on the call's path, by lea: flags pass
-      (elem '(ret) wf))
+      (two? irW')
+      (<wf' @ (('sub || 'lea) 'sp 'sp _) () 1)                ; no frame at the entry
+      (foldl (a \ f \ a || (f @ ('lea 'sp 'sp _) 1 ())) () wf')   ; ..but one on the call's path, by lea: flags pass
+      (elem '(ret) wf'))
    ; memfw: a word just stored rides its register, its reload through another base goes --
    ; only where the unit names no volatile
    (cgv src vol) (cparse <>(clex src) @ r

@@ -80,20 +80,20 @@
    ; a call pushes its return's low byte first, so the high byte is the lower: from 0x8ff down
    s (p5 ['(call ((abs 8))) brk '(nop ()) brk])
    _ (ck 'call (s 'pc = 10 && s 'sp = 0x8fd && ar-rd s 0x8ff = 2 && ar-rd s 0x8fe = 0))
-   s (p5 ['(rcall ((rel 4))) ['ldi '((r 17) (im 9))] brk ['ldi '((r 16) (im 7))] ['ret ()]])
-   _ (says 'ret s '((16 7) (17 9)))
-   _ (ck 'sp (s 'sp = 0x8ff))
+   s' (p5 ['(rcall ((rel 4))) ['ldi '((r 17) (im 9))] brk ['ldi '((r 16) (im 7))] ['ret ()]])
+   _ (says 'ret s' '((16 7) (17 9)))
+   _ (ck 'sp (s' 'sp = 0x8ff))
    ; a post-increment and a pre-decrement step x by one around the access
-   s (p5 ['(ldi ((r 26) (im 0))) '(ldi ((r 27) (im 2))) '(ldi ((r 16) (im 5))) '(st ((ptr "X+") (r 16)))
+   s'' (p5 ['(ldi ((r 26) (im 0))) '(ldi ((r 27) (im 2))) '(ldi ((r 16) (im 5))) '(st ((ptr "X+") (r 16)))
           '(ld ((r 17) (ptr "-X"))) '(st ((ptr "X+") (r 17))) brk])
-   _ (says 'ptr s '((26 1) (27 2) (17 5) (0x200 5)))
+   _ (says 'ptr s'' '((26 1) (27 2) (17 5) (0x200 5)))
    ; a skip passes a two-word instruction whole
-   s (p5 ['(ldi ((r 17) (im 3))) '(sbrs ((r 17) (im 0))) '(sts ((abs 0xe015) (r 16))) brk])   ; 0xe015 is ldi r17, 5
-   _ (says 'skip s '((17 3)))
+   s''' (p5 ['(ldi ((r 17) (im 3))) '(sbrs ((r 17) (im 0))) '(sts ((abs 0xe015) (r 16))) brk])   ; 0xe015 is ldi r17, 5
+   _ (says 'skip s''' '((17 3)))
    ; a 16-bit subtract's z is both halves'
-   s (p5 ['(ldi ((r 16) (im 0))) '(ldi ((r 17) (im 1))) '(subi ((r 16) (im 1))) '(sbci ((r 17) (im 0)))
+   s'''' (p5 ['(ldi ((r 16) (im 0))) '(ldi ((r 17) (im 1))) '(subi ((r 16) (im 1))) '(sbci ((r 17) (im 0)))
           '(cpi ((r 16) (im 255))) brk])
-   _ (says 'sbci s '((16 255) (17 0)))
+   _ (says 'sbci s'''' '((16 255) (17 0)))
    (scares f) (trap (\ _ (f 0, 0)) 0 (a \ b \ [a b]))
    (refuse what f tag) (: e (scares f) (ck what (two? e && <e = tag)))
    (lacks mn ops)
@@ -115,15 +115,15 @@
        each '((elpm () 0x95d8) (elpm ((r 1) (ptr "Z")) 0x9016) (elpm ((r 1) (ptr "Z+")) 0x9017) (eijmp () 0x9419) (eicall () 0x9519))
          (i \ none <i (i 1) (i 2) <p (p 1))))
    ; io bits: sbi sets one, cbi clears one, sbic and sbis skip by one, over a two-word sts
-   s (p5 ['(ldi ((r 16) (im 0x81))) '(out ((im 5) (r 16))) '(sbi ((im 5) (im 3))) '(cbi ((im 5) (im 0))) '(in ((r 18) (im 5)))
+   s''''' (p5 ['(ldi ((r 16) (im 0x81))) '(out ((im 5) (r 16))) '(sbi ((im 5) (im 3))) '(cbi ((im 5) (im 0))) '(in ((r 18) (im 5)))
           '(ldi ((r 17) (im 3))) '(sbic ((im 5) (im 0))) '(sts ((abs 0xe015) (r 16))) '(sbis ((im 5) (im 3))) '(sts ((abs 0xe016) (r 16)))
           '(sbic ((im 5) (im 3))) '(ldi ((r 19) (im 1))) '(sbis ((im 5) (im 0))) '(ldi ((r 20) (im 1))) brk])
-   _ (says 'iobit s '((18 0x88) (17 3) (19 1) (20 1)))
+   _ (says 'iobit s''''' '((18 0x88) (17 3) (19 1) (20 1)))
    ; jmp, ijmp and icall by word address, reti sets i
-   s (p5 ['(ldi ((r 30) (im 6))) '(ldi ((r 31) (im 0))) '(icall ()) '(jmp ((abs 20))) brk '(ldi ((r 16) (im 7))) '(reti ()) brk brk
+   s'''''' (p5 ['(ldi ((r 30) (im 6))) '(ldi ((r 31) (im 0))) '(icall ()) '(jmp ((abs 20))) brk '(ldi ((r 16) (im 7))) '(reti ()) brk brk
           '(ldi ((r 30) (im 14))) '(ijmp ()) brk brk '(ldi ((r 17) (im 8))) brk])
-   _ (says 'far s '((16 7) (17 8) (0x5f 128)))
-   _ (ck 'farsp (s 'sp = 0x8ff))
+   _ (says 'far s'''''' '((16 7) (17 8) (0x5f 128)))
+   _ (ck 'farsp (s'''''' 'sp = 0x8ff))
    _ (each '((ldi ((r 5) (im 1))) (ldi ((r 16) (im 256))) (adiw ((r 22) (im 1))) (adiw ((r 24) (im 64))) (ldd ((r 1) (dsp Y 64)))
              (brne ((rel 128))) (brne ((rel -130))) (rjmp ((rel 1))) (rjmp ((rel 4096))) (movw ((r 1) (r 2))) (in ((r 1) (im 64))) (frob ()))
        (i \ refuse i (_ \ avr-bytes 'avr5 <i (i 1)) 'avr-enc))

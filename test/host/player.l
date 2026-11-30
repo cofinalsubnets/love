@@ -175,9 +175,9 @@
    _ (core-close c)
    ; served: one core, two clients, each seeing the other's changes; kill ends it
    _ (setenv "PLAYER_RUN" (dir + "/run"))
-   sc (core-new "s") sp (dir + "/run/s.sock")
-   srv2 (twirl (_ \ core-serve sc sp) 0)
-   (pl-reach n) (core-attach sp @ () (? (n = 0) () (rest 20, pl-reach (n - 1))) r r)
+   sc (core-new "s") sp' (dir + "/run/s.sock")
+   srv2 (twirl (_ \ core-serve sc sp') 0)
+   (pl-reach n) (core-attach sp' @ () (? (n = 0) () (rest 20, pl-reach (n - 1))) r r)
    r1 (pl-reach 100) r2 (pl-reach 100)
    ev2 {}
    _ (core-watch r2 (m \ pin ev2 'l (m . peep ev2 'l ())))

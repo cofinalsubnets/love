@@ -88,7 +88,7 @@
 
    ; drawn: the barrel ahead in the middle, the red wall beside it, the sky above, the floor below
    f (wad-pens st)
-   (px x y) (peep f (y * 64 + x) -1)
+   (px x y) (peep f''' (y * 64 + x) -1)
    (rgb c) [((c >> 16) & 255) ((c >> 8) & 255) (c & 255)]
    (most c k) (: v (rgb c) (all (j \ j = k || v j < v k) ^3))
    _ (test (#f = 64 * 40) (aall (f != -1)))
@@ -115,8 +115,8 @@
    ; ..frames a quarter second long owe more tics than one frame runs: the rest dropped, none kept to run fast after
    slow (foldl (\ s _ (wad-tick (pin s 'wall (clock 0 - 1000)))) (wad-new 64 40 wd M) ^10)
    _ (test (peep slow 'frac 9.0 < 1.0))
-   s (foldl (\ s _ (wad-tics (wad-step s 'forward) 1)) (pins (wad-new 64 40 wd M) 'dt 0.25 'px 40.0) ^40)
-   _ (test (s 'pz > 200.0) (s 'pz < 241.0))
+   s' (foldl (\ s _ (wad-tics (wad-step s 'forward) 1)) (pins (wad-new 64 40 wd M) 'dt 0.25 'px 40.0) ^40)
+   _ (test (s' 'pz > 200.0) (s' 'pz < 241.0))
 
    ; the door: the bonus taken on the way to it, the door shut, the zombieman behind it asleep
    _ (rng-set (wheel 3))
@@ -126,18 +126,18 @@
    d (pins (wad-new 64 40 wd M2) 'w 64 'h 40 'kp 1 'dt 0.25)
    (zom s) <(filter (o \ o 't = 3004) (s 'objs))
    _ (test (#(d 'objs) = 2) (zom d 'st = 'idle) (d 'hp = 100) (d 'bul = 50))
-   d (wad-tics (foldl (\ s _ (wad-tics (wad-step s 'forward) 1)) d ^40) 35)
-   _ (test (d 'hp = 101) (d 'pz > 200.0) (d 'pz < 241.0) (zom d 'st = 'idle))
+   d' (wad-tics (foldl (\ s _ (wad-tics (wad-step s 'forward) 1)) d ^40) 35)
+   _ (test (d' 'hp = 101) (d' 'pz > 200.0) (d' 'pz < 241.0) (zom d' 'st = 'idle))
    ; ..used, it opens to its neighbour's ceiling less 4, and the zombieman wakes to the player
-   d (wad-tics (wad-step d 'use) 70)
+   d'' (wad-tics (wad-step d' 'use) 70)
    (heard s) (map (f \ f 0) (s 'sfx))
-   _ (test (d 'M 'secs 1 1 = 124) (wad-free? d 128.0 300.0) (elem "DOROPN" (heard d)) (elem "ITEMUP" (heard d)))
-   d (wad-tics d 24)
-   _ (test (zom d 'st != 'idle) (any (n \ elem n ["POSIT1" "POSIT2" "POSIT3"]) (heard d)))
+   _ (test (d'' 'M 'secs 1 1 = 124) (wad-free? d'' 128.0 300.0) (elem "DOROPN" (heard d'')) (elem "ITEMUP" (heard d'')))
+   d''' (wad-tics d'' 24)
+   _ (test (zom d''' 'st != 'idle) (any (n \ elem n ["POSIT1" "POSIT2" "POSIT3"]) (heard d''')))
    ; ..heard: the mixer takes what was asked and writes 16-bit pairs, the shot's square wave in them
    snd ("out/.wad-snd-" + show (getpid 0) + ".raw")
-   _ (open snd "w" @ p (: fd (wad-mixer p wd) _ (fd d) _ (test (d 'sfx = ()))
-                          d1 (wad-step d 'fire) _ (test (elem "PISTOL" (heard d1)))
+   _ (open snd "w" @ p (: fd (wad-mixer p wd) _ (fd d''') _ (test (d''' 'sfx = ()))
+                          d1 (wad-step d''' 'fire) _ (test (elem "PISTOL" (heard d1)))
                           (fd d1, fd d1, close p)))
    pcm (uread snd @ r (two? r ? (r 1) ""))
    _ (test (#pcm > 0) (#pcm % 4 = 0) (any (i \ pcm i != 0) ^#pcm))
@@ -145,7 +145,7 @@
    mu (wad-new 64 40 wd M)
    _ (open snd "w" @ p (: fd (wad-mixer p wd) (fd mu, close p)))
    pcm2 (uread snd @ r (two? r ? (r 1) ""))
-   _ (test (tablet? (mu 'mus)) (d 'mus = ()) (mu 'sfx = ()) (any (i \ pcm2 i != 0) ^#pcm2))
+   _ (test (tablet? (mu 'mus)) (d''' 'mus = ()) (mu 'sfx = ()) (any (i \ pcm2 i != 0) ^#pcm2))
    ; ..the mixer alone, in metres: a tone east of a listener facing north sounds in the right ear
    ;   more, and one past far not at all
    (wad-t-mix at) (: q ("out/.wad-mix-" + show (getpid 0) + ".raw")
@@ -168,50 +168,50 @@
            (wad-t-paced (map (_ \ ()) ^30) = 48000))
    ; ..and the pistol puts it down, a bullet a shot
    (shoot s k) (k = 0 || zom s 'st = 'die ? s (shoot (wad-tics (wad-step s 'fire) 15) (k - 1)))
-   d (shoot d 12)
-   _ (test (zom d 'st = 'die) (d 'bul < 50) (d 'hp > 0))
+   d'''' (shoot d''' 12)
+   _ (test (zom d'''' 'st = 'die) (d'''' 'bul < 50) (d'''' 'hp > 0))
    ; ..the mouse looks, up to the limit, and the left button held goes on firing until let go
-   l (wad-look (pins d 'th 0.0 'ph 0.0) 400 -4000)
+   l (wad-look (pins d'''' 'th 0.0 'ph 0.0) 400 -4000)
    _ (test (abs (l 'th - 1.0) < 0.001) (l 'ph = 1.3))
-   _ (test (wad-mouse d 'press 3 'trig = ()))
-   b0 (d 'bul)
-   _ (wad-tics (wad-mouse d 'press 1) 40)
-   b1 (d 'bul)
-   _ (wad-tics (wad-mouse d 'release 1) 40)
-   _ (test (b1 < b0 - 1) (d 'bul = b1))
+   _ (test (wad-mouse d'''' 'press 3 'trig = ()))
+   b0 (d'''' 'bul)
+   _ (wad-tics (wad-mouse d'''' 'press 1) 40)
+   b1 (d'''' 'bul)
+   _ (wad-tics (wad-mouse d'''' 'release 1) 40)
+   _ (test (b1 < b0 - 1) (d'''' 'bul = b1))
 
    ; a rocket instead, into the zombieman behind the door: a burst, a rocket the fewer
    r (wad-tics (wad-step (pins (wad-new 64 40 wd (wad-map wd "E1M2")) 'px 128.0 'pz 230.0) 'use) 70)
-   r (wad-tics (wad-step (pins r 'has [0 1 4] 'rkt 2 'gun 4) 'fire) 20)
-   _ (test (zom r 'st = 'die) (r 'rkt = 1) (any (o \ o 'proj = 1 && o 'boom > 0) (r 'objs)))
-   _ (test (elem "RLAUNC" (heard r)) (elem "BAREXP" (heard r)) (any (n \ elem n ["PODTH1" "PODTH2" "PODTH3"]) (heard r)))
+   r' (wad-tics (wad-step (pins r 'has [0 1 4] 'rkt 2 'gun 4) 'fire) 20)
+   _ (test (zom r' 'st = 'die) (r' 'rkt = 1) (any (o \ o 'proj = 1 && o 'boom > 0) (r' 'objs)))
+   _ (test (elem "RLAUNC" (heard r')) (elem "BAREXP" (heard r')) (any (n \ elem n ["PODTH1" "PODTH2" "PODTH3"]) (heard r')))
 
    ; the body: a push glides and slows; a strafe goes sideways; a gun changed comes down, then up.
    ; (one tablet ticked in place: read what to compare first)
    ; ..a press drives three tics, doom's thrust of 25/32 a tic, then friction slows it
    g (wad-tics (wad-step (wad-new 64 40 wd M) 'forward) 1) z1 (g 'pz) v1 (g 'vz)
-   g (wad-tics g 2) v3 (g 'vz) z3 (g 'pz)
-   g (wad-tics g 20)
-   _ (test (z1 > 64.0) (v3 > v1) (g 'pz - z3 > 8.0) (g 'vz < v3 / 2.0))
-   g (wad-tics (wad-step (pins (wad-new 64 40 wd M) 'px 40.0) 'strafe-right) 4)
-   _ (test (g 'px > 42.0) (g 'pz = 64.0))
+   g' (wad-tics g 2) v3 (g' 'vz) z3 (g' 'pz)
+   g'' (wad-tics g' 20)
+   _ (test (z1 > 64.0) (v3 > v1) (g'' 'pz - z3 > 8.0) (g'' 'vz < v3 / 2.0))
+   g''' (wad-tics (wad-step (pins (wad-new 64 40 wd M) 'px 40.0) 'strafe-right) 4)
+   _ (test (g''' 'px > 42.0) (g''' 'pz = 64.0))
    ; ..a turn key held turns 640 of 65536 a tic, then 1280 past the sixth
-   g (foldl (\ s _ (wad-tics (wad-step s 'turn-right) 1)) (wad-new 64 40 wd M) ^10)
-   _ (test (abs (g 'th - (6 * 640 + 4 * 1280) * tau / 65536.0) < 1e-6))
-   g (wad-tics (wad-step (wad-new 64 40 wd M) 'gun1) 8)
-   _ (test (g 'gun = 1) (g 'gy > 0))
-   g (wad-tics g 40)
-   _ (test (g 'gun = 0) (g 'gy = 0))
+   g'''' (foldl (\ s _ (wad-tics (wad-step s 'turn-right) 1)) (wad-new 64 40 wd M) ^10)
+   _ (test (abs (g'''' 'th - (6 * 640 + 4 * 1280) * tau / 65536.0) < 1e-6))
+   g''''' (wad-tics (wad-step (wad-new 64 40 wd M) 'gun1) 8)
+   _ (test (g''''' 'gun = 1) (g''''' 'gy > 0))
+   g'''''' (wad-tics g''''' 40)
+   _ (test (g'''''' 'gun = 0) (g'''''' 'gy = 0))
 
    ; the floor and the light, by the sector's type: 7 hurts 5 each 32 tics, 9 is a secret, 3 a slow strobe
    (typed k) (: m (wad-map wd "E1M1") (pins m 'secs [[0 128 "FLR" "F_SKY1" 255 k 0]]))
-   f (wad-tics (wad-new 64 40 wd (typed 7)) 70)
-   _ (test (f 'hp = 90))
-   f (wad-tics (wad-new 64 40 wd (typed 9)) 1)
-   _ (test (f 'secrets = 1) (f 'msg = "a secret") (f 'M 'secs 0 5 = 0))
-   f (wad-new 64 40 wd (typed 3))
-   seen (keys (foldl (\ t v (pin t v 1)) {} (map (_ \ (: _ (wad-tics f 1) (peep (wad-pens f) (20 * 64 + 8) -1))) ^40)))
-   ((test (#(f 'lights) = 1) (#seen >= 2)),
+   f' (wad-tics (wad-new 64 40 wd (typed 7)) 70)
+   _ (test (f' 'hp = 90))
+   f'' (wad-tics (wad-new 64 40 wd (typed 9)) 1)
+   _ (test (f'' 'secrets = 1) (f'' 'msg = "a secret") (f'' 'M 'secs 0 5 = 0))
+   f''' (wad-new 64 40 wd (typed 3))
+   seen (keys (foldl (\ t v (pin t v 1)) {} (map (_ \ (: _ (wad-tics f''' 1) (peep (wad-pens f''') (20 * 64 + 8) -1))) ^40)))
+   ((test (#(f''' 'lights) = 1) (#seen >= 2)),
     unlink path, unlink snd,
     test_fin (),
     puts "wad: ok\n"))
