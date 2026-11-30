@@ -409,67 +409,17 @@
 ; --- (L2) in range and matching, apply-then-unpull is the identity; the bound keeps
 ; --- an out-of-range insert honest ---
 (test
- (defq hinv-roundtrip
-   (pi s nlist p hunk hb (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-      hc (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-        (paths nlist (hap (hap s p) (hinv p)) s))
-   (lam s p hb hc
-      (let A (ltake (hi p) s)
-      (let W (ldrop (add (hi p) (nlen (ho p))) s)
-      (let HA (ltakelen (hi p) s
-          (istransnatleh (hi p) (add (hi p) (nlen (ho p))) (nlen s) (natlehnplusnm (hi p) (nlen (ho p))) hb))
-      (let Hs (pathscomp0 nlist s (lapp A (ldrop (hi p) s)) (lapp A (lapp (ho p) W))
-          (pathsinv0 nlist (lapp A (ldrop (hi p) s)) s (lapptakedrop (hi p) s))
-          (maponpaths nlist nlist (lam t (lapp A t)) (ldrop (hi p) s) (lapp (ho p) W)
-            (pathscomp0 nlist (ldrop (hi p) s)
-              (lapp (ltake (nlen (ho p)) (ldrop (hi p) s)) (ldrop (nlen (ho p)) (ldrop (hi p) s)))
-              (lapp (ho p) W)
-              (pathsinv0 nlist
-                (lapp (ltake (nlen (ho p)) (ldrop (hi p) s)) (ldrop (nlen (ho p)) (ldrop (hi p) s)))
-                (ldrop (hi p) s)
-                (lapptakedrop (nlen (ho p)) (ldrop (hi p) s)))
-              (pathscomp0 nlist
-                (lapp (ltake (nlen (ho p)) (ldrop (hi p) s)) (ldrop (nlen (ho p)) (ldrop (hi p) s)))
-                (lapp (ho p) (ldrop (nlen (ho p)) (ldrop (hi p) s)))
-                (lapp (ho p) W)
-                (maponpaths nlist nlist (lam t (lapp t (ldrop (nlen (ho p)) (ldrop (hi p) s))))
-                  (ltake (nlen (ho p)) (ldrop (hi p) s))
-                  (ho p)
-                  hc)
-                (maponpaths nlist nlist (lam t (lapp (ho p) t)) (ldrop (nlen (ho p)) (ldrop (hi p) s)) W
-                  (ldropdrop (hi p) (nlen (ho p)) s))))))
-      (let T1 (pathscomp0 nlist (ltake (hi p) (lapp A (lapp (hn p) W)))
-          (ltake (nlen A) (lapp A (lapp (hn p) W)))
-          A
-          (maponpaths nat nlist (lam w (ltake w (lapp A (lapp (hn p) W)))) (hi p) (nlen A)
-            (pathsinv0 nat (nlen A) (hi p) HA))
-          (ltakelenapp A (lapp (hn p) W)))
-      (let T2 (pathscomp0 nlist (ldrop (add (hi p) (nlen (hn p))) (lapp A (lapp (hn p) W)))
-          (ldrop (add (nlen A) (nlen (hn p))) (lapp A (lapp (hn p) W)))
-          W
-          (maponpaths nat nlist (lam w (ldrop (add w (nlen (hn p))) (lapp A (lapp (hn p) W)))) (hi p) (nlen A)
-            (pathsinv0 nat (nlen A) (hi p) HA))
-          (pathscomp0 nlist (ldrop (add (nlen A) (nlen (hn p))) (lapp A (lapp (hn p) W)))
-            (ldrop (nlen (hn p)) (lapp (hn p) W))
-            W
-            (ldropplusapp A (nlen (hn p)) (lapp (hn p) W))
-            (ldroplenapp (hn p) W)))
-      (pathscomp0 nlist (hap (hap s p) (hinv p)) (lapp A (lapp (ho p) W)) s
-        (pathscomp0 nlist
-          (lapp (ltake (hi p) (lapp A (lapp (hn p) W)))
-            (lapp (ho p) (ldrop (add (hi p) (nlen (hn p))) (lapp A (lapp (hn p) W)))))
-          (lapp A (lapp (ho p) (ldrop (add (hi p) (nlen (hn p))) (lapp A (lapp (hn p) W)))))
-          (lapp A (lapp (ho p) W))
-          (maponpaths nlist nlist
-            (lam t (lapp t (lapp (ho p) (ldrop (add (hi p) (nlen (hn p))) (lapp A (lapp (hn p) W))))))
-            (ltake (hi p) (lapp A (lapp (hn p) W)))
-            A
-            T1)
-          (maponpaths nlist nlist (lam t (lapp A (lapp (ho p) t)))
-            (ldrop (add (hi p) (nlen (hn p))) (lapp A (lapp (hn p) W)))
-            W
-            T2))
-        (pathsinv0 nlist s (lapp A (lapp (ho p) W)) Hs))))))))))
+ (elq 'hinv-roundtrip
+   '(pi s nlist p hunk hb (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+       hc (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+         (paths nlist (hap (hap s p) (hinv p)) s))
+   '(by (intro s p hb hc)
+     (exact (trans (trans (cong (lam t (lapp t (lapp (ho p) (ldrop (add (hi p) (nlen (hn p))) (lapp (ltake (hi p) s) (lapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s)))))))
+     (trans (maponpaths nat nlist (lam w (ltake w (lapp (ltake (hi p) s) (lapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s))))) _ _ (sym (ltakelen (hi p) s (istransnatleh (hi p) (add (hi p) (nlen (ho p))) (nlen s) (natlehnplusnm (hi p) (nlen (ho p))) hb)))) (ltakelenapp (ltake (hi p) s) (lapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s)))))
+     (cong (lam t (lapp (ltake (hi p) s) (lapp (ho p) t))) (trans (maponpaths nat nlist (lam w (ldrop (add w (nlen (hn p))) (lapp (ltake (hi p) s) (lapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s))))) _ _ (sym (ltakelen (hi p) s (istransnatleh (hi p) (add (hi p) (nlen (ho p))) (nlen s) (natlehnplusnm (hi p) (nlen (ho p))) hb))))
+     (trans (ldropplusapp (ltake (hi p) s) (nlen (hn p)) (lapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s))) (ldroplenapp (hn p) (ldrop (add (hi p) (nlen (ho p))) s))))))
+     (sym (trans (sym (lapptakedrop (hi p) s)) (cong (lam t (lapp (ltake (hi p) s) t)) (trans (sym (lapptakedrop (nlen (ho p)) (ldrop (hi p) s)))
+     (trans (cong (lam t (lapp t (ldrop (nlen (ho p)) (ldrop (hi p) s)))) hc) (cong (lam t (lapp (ho p) t)) (ldropdrop (hi p) (nlen (ho p)) s)))))))))))
  ; and it computes: lay a hunk, unpull it, the state is home
  ((vof 0 '(ncons 1 (ncons 2 (ncons 3 nnil)))) =
    (vof 0 '
@@ -557,430 +507,157 @@
          (after-drop s i o1 n1 j g hb1)))
      hc2)))
  ; q's window, in range past the gap
- (defq after-bk
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-        (paths bool (natgtb (add (natminus j (add i (nlen n1))) (nlen o2)) (nlen (ldrop (add i (nlen o1)) s)))
-          false))
-   (lam s i o1 n1 j o2 g hb1 hb2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let HA (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))
-      (pathscomp0 bool (natgtb (add kk (nlen o2)) (nlen W))
-        (natgtb (add (add i (nlen n1)) (add kk (nlen o2))) (add (add i (nlen n1)) (nlen W)))
-        false
-        (pathsinv0 bool (natgtb (add (add i (nlen n1)) (add kk (nlen o2))) (add (add i (nlen n1)) (nlen W)))
-          (natgtb (add kk (nlen o2)) (nlen W))
-          (natgtbplusl (add i (nlen n1)) (add kk (nlen o2)) (nlen W)))
-        (pathscomp0 bool (natgtb (add (add i (nlen n1)) (add kk (nlen o2))) (add (add i (nlen n1)) (nlen W)))
-          (natgtb (add j (nlen o2)) (add (add i (nlen n1)) (nlen W)))
-          false
-          (maponpaths nat bool (lam w (natgtb w (add (add i (nlen n1)) (nlen W))))
-            (add (add i (nlen n1)) (add kk (nlen o2)))
-            (add j (nlen o2))
-            (pathscomp0 nat (add (add i (nlen n1)) (add kk (nlen o2)))
-              (add (add (add i (nlen n1)) kk) (nlen o2))
-              (add j (nlen o2))
-              (pathsinv0 nat (add (add (add i (nlen n1)) kk) (nlen o2))
-                (add (add i (nlen n1)) (add kk (nlen o2)))
-                (natplusassoc (add i (nlen n1)) kk (nlen o2)))
-              (maponpaths nat nat (lam w (add w (nlen o2))) (add (add i (nlen n1)) kk) j
-                (pathscomp0 nat (add (add i (nlen n1)) kk) (add kk (add i (nlen n1))) j
-                  (natpluscomm (add i (nlen n1)) kk)
-                  (natminusplusnmm j (add i (nlen n1)) (natlthtoleh (add i (nlen n1)) j g))))))
-          (pathscomp0 bool (natgtb (add j (nlen o2)) (add (add i (nlen n1)) (nlen W)))
-            (natgtb (add j (nlen o2)) (nlen (lapp A (lapp n1 W))))
-            false
-            (maponpaths nat bool (lam w (natgtb (add j (nlen o2)) w)) (add (add i (nlen n1)) (nlen W))
-              (nlen (lapp A (lapp n1 W)))
-              (pathscomp0 nat (add (add i (nlen n1)) (nlen W)) (add i (add (nlen n1) (nlen W)))
-                (nlen (lapp A (lapp n1 W)))
-                (natplusassoc i (nlen n1) (nlen W))
-                (pathscomp0 nat (add i (add (nlen n1) (nlen W))) (add (nlen A) (add (nlen n1) (nlen W)))
-                  (nlen (lapp A (lapp n1 W)))
-                  (maponpaths nat nat (lam w (add w (add (nlen n1) (nlen W)))) i (nlen A)
-                    (pathsinv0 nat (nlen A) i HA))
-                  (pathsinv0 nat (nlen (lapp A (lapp n1 W))) (add (nlen A) (add (nlen n1) (nlen W)))
-                    (pathscomp0 nat (nlen (lapp A (lapp n1 W))) (add (nlen A) (nlen (lapp n1 W)))
-                      (add (nlen A) (add (nlen n1) (nlen W)))
-                      (lapplen A (lapp n1 W))
-                      (maponpaths nat nat (lam w (add (nlen A) w)) (nlen (lapp n1 W)) (add (nlen n1) (nlen W))
-                        (lapplen n1 W)))))))
-            hb2))))))))))
+ (elq 'after-bk
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+         (paths bool (natgtb (add (natminus j (add i (nlen n1))) (nlen o2)) (nlen (ldrop (add i (nlen o1)) s)))
+           false))
+   '(by (intro s i o1 n1 j o2 g hb1 hb2)
+     (exact (trans (sym (natgtbplusl (add i (nlen n1)) (add (natminus j (add i (nlen n1))) (nlen o2)) (nlen (ldrop (add i (nlen o1)) s))))
+     (trans (maponpaths nat bool (lam w (natgtb w (add (add i (nlen n1)) (nlen (ldrop (add i (nlen o1)) s))))) _ _
+     (trans (sym (natplusassoc (add i (nlen n1)) (natminus j (add i (nlen n1))) (nlen o2))) (cong (lam w (add w (nlen o2))) (trans (natpluscomm (add i (nlen n1)) (natminus j (add i (nlen n1)))) (natminusplusnmm j (add i (nlen n1)) (natlthtoleh (add i (nlen n1)) j g))))))
+     (trans (maponpaths nat bool (lam w (natgtb (add j (nlen o2)) w)) _ _
+     (trans (natplusassoc i (nlen n1) (nlen (ldrop (add i (nlen o1)) s)))
+     (trans (cong (lam w (add w (add (nlen n1) (nlen (ldrop (add i (nlen o1)) s))))) (sym (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))
+     (sym (trans (lapplen (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))) (cong (lam w (add (nlen (ltake i s)) w)) (lapplen n1 (ldrop (add i (nlen o1)) s))))))))
+     hb2)))))))
 
 ; --- the re-aimed index, the four take/drop reads, and the assembly ---
 (test
- (defq after-j2v
-   (pi s nlist i nat o1 nlist n1 nlist j nat
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-        (paths nat (natminus (add j (nlen o1)) (nlen n1))
-          (add (nlen (ltake i s)) (add (nlen o1) (natminus j (add i (nlen n1)))))))
-   (lam s i o1 n1 j g hb1
-      (let A (ltake i s)
-      (let kk (natminus j (add i (nlen n1)))
-      (pathscomp0 nat (natminus (add j (nlen o1)) (nlen n1))
-        (natminus (add (add (nlen A) (add (nlen o1) kk)) (nlen n1)) (nlen n1))
-        (add (nlen A) (add (nlen o1) kk))
-        (maponpaths nat nat (lam w (natminus w (nlen n1))) (add j (nlen o1))
-          (add (add (nlen A) (add (nlen o1) kk)) (nlen n1))
-          (pathsinv0 nat (add (add (nlen A) (add (nlen o1) kk)) (nlen n1)) (add j (nlen o1))
-            (pathscomp0 nat (add (add (nlen A) (add (nlen o1) kk)) (nlen n1))
-              (add (add (add (nlen A) (nlen o1)) kk) (nlen n1))
-              (add j (nlen o1))
-              (maponpaths nat nat (lam w (add w (nlen n1))) (add (nlen A) (add (nlen o1) kk))
-                (add (add (nlen A) (nlen o1)) kk)
-                (pathsinv0 nat (add (add (nlen A) (nlen o1)) kk) (add (nlen A) (add (nlen o1) kk))
-                  (natplusassoc (nlen A) (nlen o1) kk)))
-              (pathscomp0 nat (add (add (add (nlen A) (nlen o1)) kk) (nlen n1))
-                (add (add (add (nlen A) (nlen o1)) (nlen n1)) kk)
-                (add j (nlen o1))
-                (natplusswap (add (nlen A) (nlen o1)) kk (nlen n1))
-                (pathscomp0 nat (add (add (add (nlen A) (nlen o1)) (nlen n1)) kk)
-                  (add (add (add (nlen A) (nlen n1)) (nlen o1)) kk)
-                  (add j (nlen o1))
-                  (maponpaths nat nat (lam w (add w kk)) (add (add (nlen A) (nlen o1)) (nlen n1))
-                    (add (add (nlen A) (nlen n1)) (nlen o1))
-                    (natplusswap (nlen A) (nlen o1) (nlen n1)))
-                  (pathscomp0 nat (add (add (add (nlen A) (nlen n1)) (nlen o1)) kk)
-                    (add (add (add (nlen A) (nlen n1)) kk) (nlen o1))
-                    (add j (nlen o1))
-                    (natplusswap (add (nlen A) (nlen n1)) (nlen o1) kk)
-                    (pathscomp0 nat (add (add (add (nlen A) (nlen n1)) kk) (nlen o1))
-                      (add (add (nlen A) (add (nlen n1) kk)) (nlen o1))
-                      (add j (nlen o1))
-                      (maponpaths nat nat (lam w (add w (nlen o1))) (add (add (nlen A) (nlen n1)) kk)
-                        (add (nlen A) (add (nlen n1) kk))
-                        (natplusassoc (nlen A) (nlen n1) kk))
-                      (maponpaths nat nat (lam w (add w (nlen o1))) (add (nlen A) (add (nlen n1) kk)) j
-                        (pathsinv0 nat j (add (nlen A) (add (nlen n1) kk)) (after-j s i o1 n1 j g hb1))))))))))
-        (natpluscancelminus (add (nlen A) (add (nlen o1) kk)) (nlen n1)))))))
- (defq after-u1
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ltake (natminus (add j (nlen o1)) (nlen n1)) s)
-          (lapp (ltake i s) (lapp o1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))))))
-   (lam s i o1 n1 j o2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (pathscomp0 nlist (ltake (natminus (add j (nlen o1)) (nlen n1)) s)
-        (ltake (add (nlen A) (add (nlen o1) kk)) s)
-        (lapp A (lapp o1 M))
-        (maponpaths nat nlist (lam w (ltake w s)) (natminus (add j (nlen o1)) (nlen n1))
-          (add (nlen A) (add (nlen o1) kk))
-          (after-j2v s i o1 n1 j g hb1))
-        (pathscomp0 nlist (ltake (add (nlen A) (add (nlen o1) kk)) s)
-          (ltake (add (nlen A) (add (nlen o1) kk)) (lapp A (lapp o1 (lapp M (lapp o2 Z)))))
-          (lapp A (lapp o1 M))
-          (maponpaths nlist nlist (lam t (ltake (add (nlen A) (add (nlen o1) kk)) t)) s
-            (lapp A (lapp o1 (lapp M (lapp o2 Z))))
-            (pathscomp0 nlist s (lapp A (lapp o1 W)) (lapp A (lapp o1 (lapp M (lapp o2 Z))))
-              (seams s i o1 hb1 hc1)
-              (maponpaths nlist nlist (lam t (lapp A (lapp o1 t))) W (lapp M (lapp o2 Z))
-                (seams W kk o2 (after-bk s i o1 n1 j o2 g hb1 hb2) (after-c2 s i o1 n1 j o2 g hb1 hc2)))))
-          (pathscomp0 nlist (ltake (add (nlen A) (add (nlen o1) kk)) (lapp A (lapp o1 (lapp M (lapp o2 Z)))))
-            (lapp A (ltake (add (nlen o1) kk) (lapp o1 (lapp M (lapp o2 Z)))))
-            (lapp A (lapp o1 M))
-            (ltakeplusapp A (add (nlen o1) kk) (lapp o1 (lapp M (lapp o2 Z))))
-            (pathscomp0 nlist (lapp A (ltake (add (nlen o1) kk) (lapp o1 (lapp M (lapp o2 Z)))))
-              (lapp A (lapp o1 (ltake kk (lapp M (lapp o2 Z)))))
-              (lapp A (lapp o1 M))
-              (maponpaths nlist nlist (lam t (lapp A t))
-                (ltake (add (nlen o1) kk) (lapp o1 (lapp M (lapp o2 Z))))
-                (lapp o1 (ltake kk (lapp M (lapp o2 Z))))
-                (ltakeplusapp o1 kk (lapp M (lapp o2 Z))))
-              (pathscomp0 nlist (lapp A (lapp o1 (ltake kk (lapp M (lapp o2 Z)))))
-                (lapp A (lapp o1 (ltake (nlen M) (lapp M (lapp o2 Z)))))
-                (lapp A (lapp o1 M))
-                (maponpaths nat nlist (lam w (lapp A (lapp o1 (ltake w (lapp M (lapp o2 Z)))))) kk (nlen M)
-                  (pathsinv0 nat (nlen M) kk
-                    (ltakelen kk W
-                      (istransnatleh kk (add kk (nlen o2)) (nlen W) (natlehnplusnm kk (nlen o2))
-                        (after-bk s i o1 n1 j o2 g hb1 hb2)))))
-                (maponpaths nlist nlist (lam t (lapp A (lapp o1 t))) (ltake (nlen M) (lapp M (lapp o2 Z))) M
-                  (ltakelenapp M (lapp o2 Z)))))))))))))))
- (defq after-u2
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ldrop (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2)) s)
-          (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))
-   (lam s i o1 n1 j o2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (pathscomp0 nlist (ldrop (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2)) s)
-        (ldrop (add (nlen A) (add (nlen o1) (add kk (nlen o2)))) s)
-        Z
-        (maponpaths nat nlist (lam w (ldrop w s)) (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2))
-          (add (nlen A) (add (nlen o1) (add kk (nlen o2))))
-          (pathscomp0 nat (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2))
-            (add (add (nlen A) (add (nlen o1) kk)) (nlen o2))
-            (add (nlen A) (add (nlen o1) (add kk (nlen o2))))
-            (maponpaths nat nat (lam w (add w (nlen o2))) (natminus (add j (nlen o1)) (nlen n1))
-              (add (nlen A) (add (nlen o1) kk))
-              (after-j2v s i o1 n1 j g hb1))
-            (pathscomp0 nat (add (add (nlen A) (add (nlen o1) kk)) (nlen o2))
-              (add (nlen A) (add (add (nlen o1) kk) (nlen o2)))
-              (add (nlen A) (add (nlen o1) (add kk (nlen o2))))
-              (natplusassoc (nlen A) (add (nlen o1) kk) (nlen o2))
-              (maponpaths nat nat (lam w (add (nlen A) w)) (add (add (nlen o1) kk) (nlen o2))
-                (add (nlen o1) (add kk (nlen o2)))
-                (natplusassoc (nlen o1) kk (nlen o2))))))
-        (pathscomp0 nlist (ldrop (add (nlen A) (add (nlen o1) (add kk (nlen o2)))) s)
-          (ldrop (add (nlen A) (add (nlen o1) (add kk (nlen o2)))) (lapp A (lapp o1 (lapp M (lapp o2 Z)))))
-          Z
-          (maponpaths nlist nlist (lam t (ldrop (add (nlen A) (add (nlen o1) (add kk (nlen o2)))) t)) s
-            (lapp A (lapp o1 (lapp M (lapp o2 Z))))
-            (pathscomp0 nlist s (lapp A (lapp o1 W)) (lapp A (lapp o1 (lapp M (lapp o2 Z))))
-              (seams s i o1 hb1 hc1)
-              (maponpaths nlist nlist (lam t (lapp A (lapp o1 t))) W (lapp M (lapp o2 Z))
-                (seams W kk o2 (after-bk s i o1 n1 j o2 g hb1 hb2) (after-c2 s i o1 n1 j o2 g hb1 hc2)))))
-          (pathscomp0 nlist
-            (ldrop (add (nlen A) (add (nlen o1) (add kk (nlen o2)))) (lapp A (lapp o1 (lapp M (lapp o2 Z)))))
-            (ldrop (add (nlen o1) (add kk (nlen o2))) (lapp o1 (lapp M (lapp o2 Z))))
-            Z
-            (ldropplusapp A (add (nlen o1) (add kk (nlen o2))) (lapp o1 (lapp M (lapp o2 Z))))
-            (pathscomp0 nlist (ldrop (add (nlen o1) (add kk (nlen o2))) (lapp o1 (lapp M (lapp o2 Z))))
-              (ldrop (add kk (nlen o2)) (lapp M (lapp o2 Z)))
-              Z
-              (ldropplusapp o1 (add kk (nlen o2)) (lapp M (lapp o2 Z)))
-              (pathscomp0 nlist (ldrop (add kk (nlen o2)) (lapp M (lapp o2 Z)))
-                (ldrop (add (nlen M) (nlen o2)) (lapp M (lapp o2 Z)))
-                Z
-                (maponpaths nat nlist (lam w (ldrop (add w (nlen o2)) (lapp M (lapp o2 Z)))) kk (nlen M)
-                  (pathsinv0 nat (nlen M) kk
-                    (ltakelen kk W
-                      (istransnatleh kk (add kk (nlen o2)) (nlen W) (natlehnplusnm kk (nlen o2))
-                        (after-bk s i o1 n1 j o2 g hb1 hb2)))))
-                (pathscomp0 nlist (ldrop (add (nlen M) (nlen o2)) (lapp M (lapp o2 Z)))
-                  (ldrop (nlen o2) (lapp o2 Z))
-                  Z
-                  (ldropplusapp M (nlen o2) (lapp o2 Z))
-                  (ldroplenapp o2 Z))))))))))))))
- (defq after-l1p
-   (pi s nlist i nat o1 nlist n1 nlist j nat
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-        (paths nlist (ltake j (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))
-          (lapp (ltake i s) (lapp n1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))))))
-   (lam s i o1 n1 j g hb1
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (pathscomp0 nlist (ltake j (lapp A (lapp n1 W)))
-        (ltake (add (nlen A) (add (nlen n1) kk)) (lapp A (lapp n1 W)))
-        (lapp A (lapp n1 (ltake kk W)))
-        (maponpaths nat nlist (lam w (ltake w (lapp A (lapp n1 W)))) j (add (nlen A) (add (nlen n1) kk))
-          (after-j s i o1 n1 j g hb1))
-        (pathscomp0 nlist (ltake (add (nlen A) (add (nlen n1) kk)) (lapp A (lapp n1 W)))
-          (lapp A (ltake (add (nlen n1) kk) (lapp n1 W)))
-          (lapp A (lapp n1 (ltake kk W)))
-          (ltakeplusapp A (add (nlen n1) kk) (lapp n1 W))
-          (maponpaths nlist nlist (lam t (lapp A t)) (ltake (add (nlen n1) kk) (lapp n1 W))
-            (lapp n1 (ltake kk W))
-            (ltakeplusapp n1 kk W)))))))))
- (defq after-l2p
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-        (paths nlist (ldrop (add j (nlen o2)) (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))
-          (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))
-   (lam s i o1 n1 j o2 g hb1
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (pathscomp0 nlist (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))
-        (ldrop (add (nlen A) (add (nlen n1) (add kk (nlen o2)))) (lapp A (lapp n1 W)))
-        (ldrop (add kk (nlen o2)) W)
-        (maponpaths nat nlist (lam w (ldrop w (lapp A (lapp n1 W)))) (add j (nlen o2))
-          (add (nlen A) (add (nlen n1) (add kk (nlen o2))))
-          (pathscomp0 nat (add j (nlen o2)) (add (add (nlen A) (add (nlen n1) kk)) (nlen o2))
-            (add (nlen A) (add (nlen n1) (add kk (nlen o2))))
-            (maponpaths nat nat (lam w (add w (nlen o2))) j (add (nlen A) (add (nlen n1) kk))
-              (after-j s i o1 n1 j g hb1))
-            (pathscomp0 nat (add (add (nlen A) (add (nlen n1) kk)) (nlen o2))
-              (add (nlen A) (add (add (nlen n1) kk) (nlen o2)))
-              (add (nlen A) (add (nlen n1) (add kk (nlen o2))))
-              (natplusassoc (nlen A) (add (nlen n1) kk) (nlen o2))
-              (maponpaths nat nat (lam w (add (nlen A) w)) (add (add (nlen n1) kk) (nlen o2))
-                (add (nlen n1) (add kk (nlen o2)))
-                (natplusassoc (nlen n1) kk (nlen o2))))))
-        (pathscomp0 nlist (ldrop (add (nlen A) (add (nlen n1) (add kk (nlen o2)))) (lapp A (lapp n1 W)))
-          (ldrop (add (nlen n1) (add kk (nlen o2))) (lapp n1 W))
-          (ldrop (add kk (nlen o2)) W)
-          (ldropplusapp A (add (nlen n1) (add kk (nlen o2))) (lapp n1 W))
-          (ldropplusapp n1 (add kk (nlen o2)) W)))))))))
+ (elq 'after-j2v
+   '(pi s nlist i nat o1 nlist n1 nlist j nat
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+         (paths nat (natminus (add j (nlen o1)) (nlen n1))
+           (add (nlen (ltake i s)) (add (nlen o1) (natminus j (add i (nlen n1)))))))
+   '(by (intro s i o1 n1 j g hb1)
+     (exact (trans (maponpaths nat nat (lam w (natminus w (nlen n1))) _ _ (sym
+     (trans (cong (lam w (add w (nlen n1))) (sym (natplusassoc (nlen (ltake i s)) (nlen o1) (natminus j (add i (nlen n1))))))
+     (trans (natplusswap (add (nlen (ltake i s)) (nlen o1)) (natminus j (add i (nlen n1))) (nlen n1))
+     (trans (cong (lam w (add w (natminus j (add i (nlen n1))))) (natplusswap (nlen (ltake i s)) (nlen o1) (nlen n1)))
+     (trans (natplusswap (add (nlen (ltake i s)) (nlen n1)) (nlen o1) (natminus j (add i (nlen n1))))
+     (trans (cong (lam w (add w (nlen o1))) (natplusassoc (nlen (ltake i s)) (nlen n1) (natminus j (add i (nlen n1)))))
+     (cong (lam w (add w (nlen o1))) (sym (after-j s i o1 n1 j g hb1))))))))))
+     (natpluscancelminus (add (nlen (ltake i s)) (add (nlen o1) (natminus j (add i (nlen n1))))) (nlen n1))))))
+ (elq 'after-u1
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ltake (natminus (add j (nlen o1)) (nlen n1)) s)
+           (lapp (ltake i s) (lapp o1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))))))
+   '(by (intro s i o1 n1 j o2 g hb1 hc1 hb2 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ltake w s)) _ _ (after-j2v s i o1 n1 j g hb1))
+     (trans (maponpaths nlist nlist (lam t (ltake (add (nlen (ltake i s)) (add (nlen o1) (natminus j (add i (nlen n1))))) t)) _ _
+     (trans (seams s i o1 hb1 hc1) (cong (lam t (lapp (ltake i s) (lapp o1 t))) (seams (ldrop (add i (nlen o1)) s) (natminus j (add i (nlen n1))) o2 (after-bk s i o1 n1 j o2 g hb1 hb2) (after-c2 s i o1 n1 j o2 g hb1 hc2)))))
+     (trans (ltakeplusapp (ltake i s) (add (nlen o1) (natminus j (add i (nlen n1)))) (lapp o1 (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))
+     (maponpaths nlist nlist (lam t (lapp (ltake i s) t)) _ _ (trans (ltakeplusapp o1 (natminus j (add i (nlen n1))) (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))
+     (maponpaths nlist nlist (lam t (lapp o1 t)) _ _ (trans (maponpaths nat nlist (lam w (ltake w (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))) (natminus j (add i (nlen n1))) (nlen (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)))
+     (sym (ltakelen (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s) (istransnatleh (natminus j (add i (nlen n1))) (add (natminus j (add i (nlen n1))) (nlen o2)) (nlen (ldrop (add i (nlen o1)) s)) (natlehnplusnm (natminus j (add i (nlen n1))) (nlen o2)) (after-bk s i o1 n1 j o2 g hb1 hb2)))))
+     (ltakelenapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))))))))
+ (elq 'after-u2
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ldrop (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2)) s)
+           (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))
+   '(by (intro s i o1 n1 j o2 g hb1 hc1 hb2 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ldrop w s)) _ _
+     (trans (cong (lam w (add w (nlen o2))) (after-j2v s i o1 n1 j g hb1))
+     (trans (natplusassoc (nlen (ltake i s)) (add (nlen o1) (natminus j (add i (nlen n1)))) (nlen o2)) (cong (lam w (add (nlen (ltake i s)) w)) (natplusassoc (nlen o1) (natminus j (add i (nlen n1))) (nlen o2))))))
+     (trans (maponpaths nlist nlist (lam t (ldrop (add (nlen (ltake i s)) (add (nlen o1) (add (natminus j (add i (nlen n1))) (nlen o2)))) t)) _ _
+     (trans (seams s i o1 hb1 hc1) (cong (lam t (lapp (ltake i s) (lapp o1 t))) (seams (ldrop (add i (nlen o1)) s) (natminus j (add i (nlen n1))) o2 (after-bk s i o1 n1 j o2 g hb1 hb2) (after-c2 s i o1 n1 j o2 g hb1 hc2)))))
+     (trans (ldropplusapp (ltake i s) (add (nlen o1) (add (natminus j (add i (nlen n1))) (nlen o2))) (lapp o1 (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))
+     (trans (ldropplusapp o1 (add (natminus j (add i (nlen n1))) (nlen o2)) (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))
+     (trans (maponpaths nat nlist (lam w (ldrop (add w (nlen o2)) (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))) (natminus j (add i (nlen n1))) (nlen (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)))
+     (sym (ltakelen (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s) (istransnatleh (natminus j (add i (nlen n1))) (add (natminus j (add i (nlen n1))) (nlen o2)) (nlen (ldrop (add i (nlen o1)) s)) (natlehnplusnm (natminus j (add i (nlen n1))) (nlen o2)) (after-bk s i o1 n1 j o2 g hb1 hb2)))))
+     (trans (ldropplusapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (nlen o2) (lapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))) (ldroplenapp o2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))))))
+ (elq 'after-l1p
+   '(pi s nlist i nat o1 nlist n1 nlist j nat
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+         (paths nlist (ltake j (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))
+           (lapp (ltake i s) (lapp n1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))))))
+   '(by (intro s i o1 n1 j g hb1)
+     (exact (trans (maponpaths nat nlist (lam w (ltake w (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))) _ _ (after-j s i o1 n1 j g hb1))
+     (trans (ltakeplusapp (ltake i s) (add (nlen n1) (natminus j (add i (nlen n1)))) (lapp n1 (ldrop (add i (nlen o1)) s))) (cong (lam t (lapp (ltake i s) t)) (ltakeplusapp n1 (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))))))))
+ (elq 'after-l2p
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+         (paths nlist (ldrop (add j (nlen o2)) (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))
+           (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))
+   '(by (intro s i o1 n1 j o2 g hb1)
+     (exact (trans (maponpaths nat nlist (lam w (ldrop w (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))) _ _
+     (trans (cong (lam w (add w (nlen o2))) (after-j s i o1 n1 j g hb1))
+     (trans (natplusassoc (nlen (ltake i s)) (add (nlen n1) (natminus j (add i (nlen n1)))) (nlen o2)) (cong (lam w (add (nlen (ltake i s)) w)) (natplusassoc (nlen n1) (natminus j (add i (nlen n1))) (nlen o2))))))
+     (trans (ldropplusapp (ltake i s) (add (nlen n1) (add (natminus j (add i (nlen n1))) (nlen o2))) (lapp n1 (ldrop (add i (nlen o1)) s))) (ldropplusapp n1 (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))
 
 ; --- the re-aimed state's normal form; both orders land A ++ n1 ++ M ++ n2 ++ Z ---
 (test
- (defq after-nf2
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2)
-          (lapp (ltake i s)
-            (lapp o1
-              (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))
-                (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))
-   (lam s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (let j2 (natminus (add j (nlen o1)) (nlen n1))
-      (pathscomp0 nlist (splice s j2 (nlen o2) n2) (lapp (lapp A (lapp o1 M)) (lapp n2 Z))
-        (lapp A (lapp o1 (lapp M (lapp n2 Z))))
-        (pathscomp0 nlist (lapp (ltake j2 s) (lapp n2 (ldrop (add j2 (nlen o2)) s)))
-          (lapp (lapp A (lapp o1 M)) (lapp n2 (ldrop (add j2 (nlen o2)) s)))
-          (lapp (lapp A (lapp o1 M)) (lapp n2 Z))
-          (maponpaths nlist nlist (lam t (lapp t (lapp n2 (ldrop (add j2 (nlen o2)) s)))) (ltake j2 s)
-            (lapp A (lapp o1 M))
-            (after-u1 s i o1 n1 j o2 g hb1 hc1 hb2 hc2))
-          (maponpaths nlist nlist (lam t (lapp (lapp A (lapp o1 M)) (lapp n2 t))) (ldrop (add j2 (nlen o2)) s)
-            Z
-            (after-u2 s i o1 n1 j o2 g hb1 hc1 hb2 hc2)))
-        (pathscomp0 nlist (lapp (lapp A (lapp o1 M)) (lapp n2 Z)) (lapp A (lapp (lapp o1 M) (lapp n2 Z)))
-          (lapp A (lapp o1 (lapp M (lapp n2 Z))))
-          (lappassoc A (lapp o1 M) (lapp n2 Z))
-          (maponpaths nlist nlist (lam t (lapp A t)) (lapp (lapp o1 M) (lapp n2 Z))
-            (lapp o1 (lapp M (lapp n2 Z)))
-            (lappassoc o1 M (lapp n2 Z)))))))))))))
- (defq after-v1
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ltake i (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2)) (ltake i s)))
-   (lam s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (let j2 (natminus (add j (nlen o1)) (nlen n1))
-      (pathscomp0 nlist (ltake i (splice s j2 (nlen o2) n2)) (ltake (nlen A) (splice s j2 (nlen o2) n2)) A
-        (maponpaths nat nlist (lam w (ltake w (splice s j2 (nlen o2) n2))) i (nlen A)
-          (pathsinv0 nat (nlen A) i
-            (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))
-        (pathscomp0 nlist (ltake (nlen A) (splice s j2 (nlen o2) n2))
-          (ltake (nlen A) (lapp A (lapp o1 (lapp M (lapp n2 Z)))))
-          A
-          (maponpaths nlist nlist (lam t (ltake (nlen A) t)) (splice s j2 (nlen o2) n2)
-            (lapp A (lapp o1 (lapp M (lapp n2 Z))))
-            (after-nf2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))
-          (ltakelenapp A (lapp o1 (lapp M (lapp n2 Z))))))))))))))
- (defq after-v2
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ldrop (add i (nlen o1)) (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2))
-          (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))
-            (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))
-   (lam s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (let j2 (natminus (add j (nlen o1)) (nlen n1))
-      (pathscomp0 nlist (ldrop (add i (nlen o1)) (splice s j2 (nlen o2) n2))
-        (ldrop (add (nlen A) (nlen o1)) (splice s j2 (nlen o2) n2))
-        (lapp M (lapp n2 Z))
-        (maponpaths nat nlist (lam w (ldrop (add w (nlen o1)) (splice s j2 (nlen o2) n2))) i (nlen A)
-          (pathsinv0 nat (nlen A) i
-            (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))
-        (pathscomp0 nlist (ldrop (add (nlen A) (nlen o1)) (splice s j2 (nlen o2) n2))
-          (ldrop (add (nlen A) (nlen o1)) (lapp A (lapp o1 (lapp M (lapp n2 Z)))))
-          (lapp M (lapp n2 Z))
-          (maponpaths nlist nlist (lam t (ldrop (add (nlen A) (nlen o1)) t)) (splice s j2 (nlen o2) n2)
-            (lapp A (lapp o1 (lapp M (lapp n2 Z))))
-            (after-nf2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))
-          (pathscomp0 nlist (ldrop (add (nlen A) (nlen o1)) (lapp A (lapp o1 (lapp M (lapp n2 Z)))))
-            (ldrop (nlen o1) (lapp o1 (lapp M (lapp n2 Z))))
-            (lapp M (lapp n2 Z))
-            (ldropplusapp A (nlen o1) (lapp o1 (lapp M (lapp n2 Z))))
-            (ldroplenapp o1 (lapp M (lapp n2 Z))))))))))))))
- (defq splice-after-comm
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g (paths bool (natgtb j (add i (nlen n1))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
-          (splice (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2) i (nlen o1) n1)))
-   (lam s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let kk (natminus j (add i (nlen n1)))
-      (let M (ltake kk W)
-      (let Z (ldrop (add kk (nlen o2)) W)
-      (let j2 (natminus (add j (nlen o1)) (nlen n1))
-      (pathscomp0 nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
-        (lapp A (lapp n1 (lapp M (lapp n2 Z))))
-        (splice (splice s j2 (nlen o2) n2) i (nlen o1) n1)
-        (pathscomp0 nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
-          (lapp (lapp A (lapp n1 M)) (lapp n2 Z))
-          (lapp A (lapp n1 (lapp M (lapp n2 Z))))
-          (pathscomp0 nlist
-            (lapp (ltake j (lapp A (lapp n1 W))) (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))))
-            (lapp (lapp A (lapp n1 M)) (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))))
-            (lapp (lapp A (lapp n1 M)) (lapp n2 Z))
-            (maponpaths nlist nlist (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W))))))
-              (ltake j (lapp A (lapp n1 W)))
-              (lapp A (lapp n1 M))
-              (after-l1p s i o1 n1 j g hb1))
-            (maponpaths nlist nlist (lam t (lapp (lapp A (lapp n1 M)) (lapp n2 t)))
-              (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))
-              Z
-              (after-l2p s i o1 n1 j o2 g hb1)))
-          (pathscomp0 nlist (lapp (lapp A (lapp n1 M)) (lapp n2 Z)) (lapp A (lapp (lapp n1 M) (lapp n2 Z)))
-            (lapp A (lapp n1 (lapp M (lapp n2 Z))))
-            (lappassoc A (lapp n1 M) (lapp n2 Z))
-            (maponpaths nlist nlist (lam t (lapp A t)) (lapp (lapp n1 M) (lapp n2 Z))
-              (lapp n1 (lapp M (lapp n2 Z)))
-              (lappassoc n1 M (lapp n2 Z)))))
-        (pathsinv0 nlist (splice (splice s j2 (nlen o2) n2) i (nlen o1) n1)
-          (lapp A (lapp n1 (lapp M (lapp n2 Z))))
-          (pathscomp0 nlist
-            (lapp (ltake i (splice s j2 (nlen o2) n2))
-              (lapp n1 (ldrop (add i (nlen o1)) (splice s j2 (nlen o2) n2))))
-            (lapp A (lapp n1 (ldrop (add i (nlen o1)) (splice s j2 (nlen o2) n2))))
-            (lapp A (lapp n1 (lapp M (lapp n2 Z))))
-            (maponpaths nlist nlist
-              (lam t (lapp t (lapp n1 (ldrop (add i (nlen o1)) (splice s j2 (nlen o2) n2)))))
-              (ltake i (splice s j2 (nlen o2) n2))
-              A
-              (after-v1 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))
-            (maponpaths nlist nlist (lam t (lapp A (lapp n1 t)))
-              (ldrop (add i (nlen o1)) (splice s j2 (nlen o2) n2))
-              (lapp M (lapp n2 Z))
-              (after-v2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))))))))))))))
+ (elq 'after-nf2
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2)
+           (lapp (ltake i s)
+             (lapp o1
+               (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))
+                 (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))
+   '(by (intro s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)
+     (exact (trans (trans (cong (lam t (lapp t (lapp n2 (ldrop (add (natminus (add j (nlen o1)) (nlen n1)) (nlen o2)) s)))) (after-u1 s i o1 n1 j o2 g hb1 hc1 hb2 hc2))
+     (cong (lam t (lapp (lapp (ltake i s) (lapp o1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)))) (lapp n2 t))) (after-u2 s i o1 n1 j o2 g hb1 hc1 hb2 hc2)))
+     (trans (lappassoc (ltake i s) (lapp o1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))) (cong (lam t (lapp (ltake i s) t)) (lappassoc o1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))))))
+ (elq 'after-v1
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ltake i (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2)) (ltake i s)))
+   '(by (intro s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ltake w (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2))) _ _ (sym (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))
+     (trans (cong (lam t (ltake (nlen (ltake i s)) t)) (after-nf2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)) (ltakelenapp (ltake i s) (lapp o1 (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))))))))
+ (elq 'after-v2
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ldrop (add i (nlen o1)) (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2))
+           (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))
+             (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s))))))
+   '(by (intro s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ldrop (add w (nlen o1)) (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2))) _ _ (sym (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))
+     (trans (cong (lam t (ldrop (add (nlen (ltake i s)) (nlen o1)) t)) (after-nf2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))
+     (trans (ldropplusapp (ltake i s) (nlen o1) (lapp o1 (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))) (ldroplenapp o1 (lapp (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))))))))
+ (elq 'splice-after-comm
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g (paths bool (natgtb j (add i (nlen n1))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hb2 (paths bool (natgtb (add j (nlen o2)) (nlen (splice s i (nlen o1) n1))) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
+           (splice (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2) i (nlen o1) n1)))
+   '(by (intro s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)
+     (exact (trans (trans (trans (cong (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))))) (after-l1p s i o1 n1 j g hb1))
+     (cong (lam t (lapp (lapp (ltake i s) (lapp n1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)))) (lapp n2 t))) (after-l2p s i o1 n1 j o2 g hb1)))
+     (trans (lappassoc (ltake i s) (lapp n1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s))) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))) (cong (lam t (lapp (ltake i s) t)) (lappassoc n1 (ltake (natminus j (add i (nlen n1))) (ldrop (add i (nlen o1)) s)) (lapp n2 (ldrop (add (natminus j (add i (nlen n1))) (nlen o2)) (ldrop (add i (nlen o1)) s)))))))
+     (sym (trans (cong (lam t (lapp t (lapp n1 (ldrop (add i (nlen o1)) (splice s (natminus (add j (nlen o1)) (nlen n1)) (nlen o2) n2))))) (after-v1 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2))
+     (cong (lam t (lapp (ltake i s) (lapp n1 t))) (after-v2 s i o1 n1 j o2 n2 g hb1 hc1 hb2 hc2)))))))))
 
 ; --- the before branch: q aims ahead of p, so p slides forward by q's delta ---
 (test
@@ -1008,105 +685,46 @@
        (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1)))
      (natlthtoleh (add j (nlen o2)) i g2))))
  ; q's context re-read on A's front: peel the appended tail twice
- (defq before-hca
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
-      g2 (paths bool (natgtb i (add j (nlen o2))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ltake (nlen o2) (ldrop j (ltake i s))) o2))
-   (lam s i o1 n1 j o2 g2 hb1 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (pathscomp0 nlist (ltake (nlen o2) (ldrop j A)) (ltake (nlen o2) (lapp (ldrop j A) (lapp n1 W))) o2
-        (pathsinv0 nlist (ltake (nlen o2) (lapp (ldrop j A) (lapp n1 W))) (ltake (nlen o2) (ldrop j A))
-          (ltakeprefix (nlen o2) (ldrop j A) (lapp n1 W)
-            (pathscomp0 bool (natgtb (nlen o2) (nlen (ldrop j A))) (natgtb (nlen o2) (natminus i j)) false
-              (maponpaths nat bool (lam w (natgtb (nlen o2) w)) (nlen (ldrop j A)) (natminus i j)
-                (pathscomp0 nat (nlen (ldrop j A)) (natminus (nlen A) j) (natminus i j) (ldroplen j A)
-                  (maponpaths nat nat (lam w (natminus w j)) (nlen A) i
-                    (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1)))))
-              (pathscomp0 bool (natgtb (nlen o2) (natminus i j))
-                (natgtb (natminus (add j (nlen o2)) j) (natminus i j))
-                false
-                (maponpaths nat bool (lam w (natgtb w (natminus i j))) (nlen o2)
-                  (natminus (add j (nlen o2)) j)
-                  (pathsinv0 nat (natminus (add j (nlen o2)) j) (nlen o2) (natpluslcancelminus j (nlen o2))))
-                (natlehandminusl (add j (nlen o2)) i j (natlthtoleh (add j (nlen o2)) i g2))))))
-        (pathscomp0 nlist (ltake (nlen o2) (lapp (ldrop j A) (lapp n1 W)))
-          (ltake (nlen o2) (ldrop j (lapp A (lapp n1 W))))
-          o2
-          (maponpaths nlist nlist (lam t (ltake (nlen o2) t)) (lapp (ldrop j A) (lapp n1 W))
-            (ldrop j (lapp A (lapp n1 W)))
-            (pathsinv0 nlist (ldrop j (lapp A (lapp n1 W))) (lapp (ldrop j A) (lapp n1 W))
-              (ldropprefix j A (lapp n1 W) (before-leh-ja s i o1 j o2 g2 hb1))))
-          hc2)))))))
+ (elq 'before-hca
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist
+       g2 (paths bool (natgtb i (add j (nlen o2))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ltake (nlen o2) (ldrop j (ltake i s))) o2))
+   '(by (intro s i o1 n1 j o2 g2 hb1 hc2)
+     (exact (trans (sym (ltakeprefix (nlen o2) (ldrop j (ltake i s)) (lapp n1 (ldrop (add i (nlen o1)) s))
+     (trans (maponpaths nat bool (lam w (natgtb (nlen o2) w)) _ _ (trans (ldroplen j (ltake i s))
+     (cong (lam w (natminus w j)) (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1)))))
+     (trans (maponpaths nat bool (lam w (natgtb w (natminus i j))) _ _ (sym (natpluslcancelminus j (nlen o2))))
+     (natlehandminusl (add j (nlen o2)) i j (natlthtoleh (add j (nlen o2)) i g2))))))
+     (trans (cong (lam t (ltake (nlen o2) t)) (sym (ldropprefix j (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s)) (before-leh-ja s i o1 j o2 g2 hb1)))) hc2))))))
 
 ; --- the slid index, all nat (named lengths, so conv never re-walks a take/drop tower) ---
 (test
- (defq before-i2v
-   (pi i nat j nat o2 nlist n2 nlist g2 (paths bool (natgtb i (add j (nlen o2))) true)
-        (paths nat (natminus (add i (nlen n2)) (nlen o2))
-          (add j (add (nlen n2) (natminus i (add j (nlen o2)))))))
-   (lam i j o2 n2 g2
-      (let cc (natminus i (add j (nlen o2)))
-      (pathscomp0 nat (natminus (add i (nlen n2)) (nlen o2))
-        (natminus (add (add j (add (nlen n2) cc)) (nlen o2)) (nlen o2))
-        (add j (add (nlen n2) cc))
-        (maponpaths nat nat (lam w (natminus w (nlen o2))) (add i (nlen n2))
-          (add (add j (add (nlen n2) cc)) (nlen o2))
-          (pathsinv0 nat (add (add j (add (nlen n2) cc)) (nlen o2)) (add i (nlen n2))
-            (pathscomp0 nat (add (add j (add (nlen n2) cc)) (nlen o2))
-              (add (add (add j (nlen n2)) cc) (nlen o2))
-              (add i (nlen n2))
-              (maponpaths nat nat (lam w (add w (nlen o2))) (add j (add (nlen n2) cc))
-                (add (add j (nlen n2)) cc)
-                (pathsinv0 nat (add (add j (nlen n2)) cc) (add j (add (nlen n2) cc))
-                  (natplusassoc j (nlen n2) cc)))
-              (pathscomp0 nat (add (add (add j (nlen n2)) cc) (nlen o2))
-                (add (add (add j (nlen n2)) (nlen o2)) cc)
-                (add i (nlen n2))
-                (natplusswap (add j (nlen n2)) cc (nlen o2))
-                (pathscomp0 nat (add (add (add j (nlen n2)) (nlen o2)) cc)
-                  (add (add (add j (nlen o2)) (nlen n2)) cc)
-                  (add i (nlen n2))
-                  (maponpaths nat nat (lam w (add w cc)) (add (add j (nlen n2)) (nlen o2))
-                    (add (add j (nlen o2)) (nlen n2))
-                    (natplusswap j (nlen n2) (nlen o2)))
-                  (pathscomp0 nat (add (add (add j (nlen o2)) (nlen n2)) cc)
-                    (add (add (add j (nlen o2)) cc) (nlen n2))
-                    (add i (nlen n2))
-                    (natplusswap (add j (nlen o2)) (nlen n2) cc)
-                    (maponpaths nat nat (lam w (add w (nlen n2))) (add (add j (nlen o2)) cc) i
-                      (pathscomp0 nat (add (add j (nlen o2)) cc) (add cc (add j (nlen o2))) i
-                        (natpluscomm (add j (nlen o2)) cc)
-                        (natminusplusnmm i (add j (nlen o2)) (natlthtoleh (add j (nlen o2)) i g2))))))))))
-        (natpluscancelminus (add j (add (nlen n2) cc)) (nlen o2))))))
- (defq before-nfs2
-   (pi s nlist i nat o1 nlist j nat o2 nlist n2 nlist
-      g2 (paths bool (natgtb i (add j (nlen o2))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-        (paths nlist (splice s j (nlen o2) n2)
-          (lapp (ltake j (ltake i s))
-            (lapp n2 (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s)))))))
-   (lam s i o1 j o2 n2 g2 hb1 hc1
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let B (ltake j A)
-      (let C (ldrop (add j (nlen o2)) A)
-      (pathscomp0 nlist (lapp (ltake j s) (lapp n2 (ldrop (add j (nlen o2)) s)))
-        (lapp B (lapp n2 (ldrop (add j (nlen o2)) s)))
-        (lapp B (lapp n2 (lapp C (lapp o1 W))))
-        (maponpaths nlist nlist (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) s)))) (ltake j s) B
-          (pathscomp0 nlist (ltake j s) (ltake j (lapp A (lapp o1 W))) B
-            (maponpaths nlist nlist (lam t (ltake j t)) s (lapp A (lapp o1 W)) (seams s i o1 hb1 hc1))
-            (ltakeprefix j A (lapp o1 W) (before-leh-ja s i o1 j o2 g2 hb1))))
-        (maponpaths nlist nlist (lam t (lapp B (lapp n2 t))) (ldrop (add j (nlen o2)) s) (lapp C (lapp o1 W))
-          (pathscomp0 nlist (ldrop (add j (nlen o2)) s) (ldrop (add j (nlen o2)) (lapp A (lapp o1 W)))
-            (lapp C (lapp o1 W))
-            (maponpaths nlist nlist (lam t (ldrop (add j (nlen o2)) t)) s (lapp A (lapp o1 W))
-              (seams s i o1 hb1 hc1))
-            (ldropprefix (add j (nlen o2)) A (lapp o1 W) (before-leh-jo s i o1 j o2 g2 hb1)))))))))))
+ (elq 'before-i2v
+   '(pi i nat j nat o2 nlist n2 nlist g2 (paths bool (natgtb i (add j (nlen o2))) true)
+         (paths nat (natminus (add i (nlen n2)) (nlen o2))
+           (add j (add (nlen n2) (natminus i (add j (nlen o2)))))))
+   '(by (intro i j o2 n2 g2)
+     (exact (trans (maponpaths nat nat (lam w (natminus w (nlen o2))) _ _ (sym
+     (trans (cong (lam w (add w (nlen o2))) (sym (natplusassoc j (nlen n2) (natminus i (add j (nlen o2))))))
+     (trans (natplusswap (add j (nlen n2)) (natminus i (add j (nlen o2))) (nlen o2)) (trans (cong (lam w (add w (natminus i (add j (nlen o2))))) (natplusswap j (nlen n2) (nlen o2)))
+     (trans (natplusswap (add j (nlen o2)) (nlen n2) (natminus i (add j (nlen o2))))
+     (cong (lam w (add w (nlen n2))) (trans (natpluscomm (add j (nlen o2)) (natminus i (add j (nlen o2)))) (natminusplusnmm i (add j (nlen o2)) (natlthtoleh (add j (nlen o2)) i g2))))))))))
+     (natpluscancelminus (add j (add (nlen n2) (natminus i (add j (nlen o2))))) (nlen o2))))))
+ (elq 'before-nfs2
+   '(pi s nlist i nat o1 nlist j nat o2 nlist n2 nlist
+       g2 (paths bool (natgtb i (add j (nlen o2))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+         (paths nlist (splice s j (nlen o2) n2)
+           (lapp (ltake j (ltake i s))
+             (lapp n2 (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s)))))))
+   '(by (intro s i o1 j o2 n2 g2 hb1 hc1)
+     (exact (trans (cong (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) s))))
+     (trans (maponpaths nlist nlist (lam t (ltake j t)) _ _ (seams s i o1 hb1 hc1)) (ltakeprefix j (ltake i s) (lapp o1 (ldrop (add i (nlen o1)) s)) (before-leh-ja s i o1 j o2 g2 hb1))))
+     (cong (lam t (lapp (ltake j (ltake i s)) (lapp n2 t)))
+     (trans (maponpaths nlist nlist (lam t (ldrop (add j (nlen o2)) t)) _ _ (seams s i o1 hb1 hc1)) (ldropprefix (add j (nlen o2)) (ltake i s) (lapp o1 (ldrop (add i (nlen o1)) s)) (before-leh-jo s i o1 j o2 g2 hb1))))))))
  (defq before-clen
    (pi s nlist i nat o1 nlist j nat o2 nlist
       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
@@ -1117,188 +735,53 @@
      (ldroplen (add j (nlen o2)) (ltake i s))
      (maponpaths nat nat (lam w (natminus w (add j (nlen o2)))) (nlen (ltake i s)) i
        (ltakelen i s (istransnatleh i (add i (nlen o1)) (nlen s) (natlehnplusnm i (nlen o1)) hb1))))))
- (defq before-v1
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g2 (paths bool (natgtb i (add j (nlen o2))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ltake (natminus (add i (nlen n2)) (nlen o2)) (splice s j (nlen o2) n2))
-          (lapp (ltake j (ltake i s)) (lapp n2 (ldrop (add j (nlen o2)) (ltake i s))))))
-   (lam s i o1 n1 j o2 n2 g2 hb1 hc1 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let B (ltake j A)
-      (let C (ldrop (add j (nlen o2)) A)
-      (let cc (natminus i (add j (nlen o2)))
-      (pathscomp0 nlist (ltake (natminus (add i (nlen n2)) (nlen o2)) (splice s j (nlen o2) n2))
-        (ltake (add j (add (nlen n2) cc)) (splice s j (nlen o2) n2))
-        (lapp B (lapp n2 C))
-        (maponpaths nat nlist (lam w (ltake w (splice s j (nlen o2) n2)))
-          (natminus (add i (nlen n2)) (nlen o2))
-          (add j (add (nlen n2) cc))
-          (before-i2v i j o2 n2 g2))
-        (pathscomp0 nlist (ltake (add j (add (nlen n2) cc)) (splice s j (nlen o2) n2))
-          (ltake (add (nlen B) (add (nlen n2) (nlen C))) (splice s j (nlen o2) n2))
-          (lapp B (lapp n2 C))
-          (pathscomp0 nlist (ltake (add j (add (nlen n2) cc)) (splice s j (nlen o2) n2))
-            (ltake (add (nlen B) (add (nlen n2) cc)) (splice s j (nlen o2) n2))
-            (ltake (add (nlen B) (add (nlen n2) (nlen C))) (splice s j (nlen o2) n2))
-            (maponpaths nat nlist (lam w (ltake (add w (add (nlen n2) cc)) (splice s j (nlen o2) n2))) j
-              (nlen B)
-              (pathsinv0 nat (nlen B) j (ltakelen j A (before-leh-ja s i o1 j o2 g2 hb1))))
-            (maponpaths nat nlist (lam w (ltake (add (nlen B) (add (nlen n2) w)) (splice s j (nlen o2) n2)))
-              cc
-              (nlen C)
-              (pathsinv0 nat (nlen C) cc (before-clen s i o1 j o2 hb1))))
-          (pathscomp0 nlist (ltake (add (nlen B) (add (nlen n2) (nlen C))) (splice s j (nlen o2) n2))
-            (ltake (add (nlen B) (add (nlen n2) (nlen C))) (lapp B (lapp n2 (lapp C (lapp o1 W)))))
-            (lapp B (lapp n2 C))
-            (maponpaths nlist nlist (lam t (ltake (add (nlen B) (add (nlen n2) (nlen C))) t))
-              (splice s j (nlen o2) n2)
-              (lapp B (lapp n2 (lapp C (lapp o1 W))))
-              (before-nfs2 s i o1 j o2 n2 g2 hb1 hc1))
-            (pathscomp0 nlist
-              (ltake (add (nlen B) (add (nlen n2) (nlen C))) (lapp B (lapp n2 (lapp C (lapp o1 W)))))
-              (lapp B (ltake (add (nlen n2) (nlen C)) (lapp n2 (lapp C (lapp o1 W)))))
-              (lapp B (lapp n2 C))
-              (ltakeplusapp B (add (nlen n2) (nlen C)) (lapp n2 (lapp C (lapp o1 W))))
-              (pathscomp0 nlist (lapp B (ltake (add (nlen n2) (nlen C)) (lapp n2 (lapp C (lapp o1 W)))))
-                (lapp B (lapp n2 (ltake (nlen C) (lapp C (lapp o1 W)))))
-                (lapp B (lapp n2 C))
-                (maponpaths nlist nlist (lam t (lapp B t))
-                  (ltake (add (nlen n2) (nlen C)) (lapp n2 (lapp C (lapp o1 W))))
-                  (lapp n2 (ltake (nlen C) (lapp C (lapp o1 W))))
-                  (ltakeplusapp n2 (nlen C) (lapp C (lapp o1 W))))
-                (maponpaths nlist nlist (lam t (lapp B (lapp n2 t))) (ltake (nlen C) (lapp C (lapp o1 W))) C
-                  (ltakelenapp C (lapp o1 W)))))))))))))))
- (defq before-v2
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g2 (paths bool (natgtb i (add j (nlen o2))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))
-          (ldrop (add i (nlen o1)) s)))
-   (lam s i o1 n1 j o2 n2 g2 hb1 hc1 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let B (ltake j A)
-      (let C (ldrop (add j (nlen o2)) A)
-      (let cc (natminus i (add j (nlen o2)))
-      (pathscomp0 nlist
-        (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))
-        (ldrop (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1)))) (splice s j (nlen o2) n2))
-        W
-        (maponpaths nat nlist (lam w (ldrop w (splice s j (nlen o2) n2)))
-          (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1))
-          (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-          (pathscomp0 nat (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1))
-            (add (add j (add (nlen n2) cc)) (nlen o1))
-            (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-            (maponpaths nat nat (lam w (add w (nlen o1))) (natminus (add i (nlen n2)) (nlen o2))
-              (add j (add (nlen n2) cc))
-              (before-i2v i j o2 n2 g2))
-            (pathscomp0 nat (add (add j (add (nlen n2) cc)) (nlen o1))
-              (add j (add (add (nlen n2) cc) (nlen o1)))
-              (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-              (natplusassoc j (add (nlen n2) cc) (nlen o1))
-              (pathscomp0 nat (add j (add (add (nlen n2) cc) (nlen o1)))
-                (add j (add (nlen n2) (add cc (nlen o1))))
-                (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-                (maponpaths nat nat (lam w (add j w)) (add (add (nlen n2) cc) (nlen o1))
-                  (add (nlen n2) (add cc (nlen o1)))
-                  (natplusassoc (nlen n2) cc (nlen o1)))
-                (pathscomp0 nat (add j (add (nlen n2) (add cc (nlen o1))))
-                  (add (nlen B) (add (nlen n2) (add cc (nlen o1))))
-                  (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-                  (maponpaths nat nat (lam w (add w (add (nlen n2) (add cc (nlen o1))))) j (nlen B)
-                    (pathsinv0 nat (nlen B) j (ltakelen j A (before-leh-ja s i o1 j o2 g2 hb1))))
-                  (maponpaths nat nat (lam w (add (nlen B) (add (nlen n2) (add w (nlen o1))))) cc (nlen C)
-                    (pathsinv0 nat (nlen C) cc (before-clen s i o1 j o2 hb1))))))))
-        (pathscomp0 nlist
-          (ldrop (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1)))) (splice s j (nlen o2) n2))
-          (ldrop (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-            (lapp B (lapp n2 (lapp C (lapp o1 W)))))
-          W
-          (maponpaths nlist nlist (lam t (ldrop (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1)))) t))
-            (splice s j (nlen o2) n2)
-            (lapp B (lapp n2 (lapp C (lapp o1 W))))
-            (before-nfs2 s i o1 j o2 n2 g2 hb1 hc1))
-          (pathscomp0 nlist
-            (ldrop (add (nlen B) (add (nlen n2) (add (nlen C) (nlen o1))))
-              (lapp B (lapp n2 (lapp C (lapp o1 W)))))
-            (ldrop (add (nlen n2) (add (nlen C) (nlen o1))) (lapp n2 (lapp C (lapp o1 W))))
-            W
-            (ldropplusapp B (add (nlen n2) (add (nlen C) (nlen o1))) (lapp n2 (lapp C (lapp o1 W))))
-            (pathscomp0 nlist (ldrop (add (nlen n2) (add (nlen C) (nlen o1))) (lapp n2 (lapp C (lapp o1 W))))
-              (ldrop (add (nlen C) (nlen o1)) (lapp C (lapp o1 W)))
-              W
-              (ldropplusapp n2 (add (nlen C) (nlen o1)) (lapp C (lapp o1 W)))
-              (pathscomp0 nlist (ldrop (add (nlen C) (nlen o1)) (lapp C (lapp o1 W)))
-                (ldrop (nlen o1) (lapp o1 W))
-                W
-                (ldropplusapp C (nlen o1) (lapp o1 W))
-                (ldroplenapp o1 W)))))))))))))
- (defq splice-before-comm
-   (pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
-      g2 (paths bool (natgtb i (add j (nlen o2))) true)
-      hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
-      hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
-        (paths nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
-          (splice (splice s j (nlen o2) n2) (natminus (add i (nlen n2)) (nlen o2)) (nlen o1) n1)))
-   (lam s i o1 n1 j o2 n2 g2 hb1 hc1 hc2
-      (let A (ltake i s)
-      (let W (ldrop (add i (nlen o1)) s)
-      (let B (ltake j A)
-      (let C (ldrop (add j (nlen o2)) A)
-      (pathscomp0 nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
-        (lapp B (lapp n2 (lapp C (lapp n1 W))))
-        (splice (splice s j (nlen o2) n2) (natminus (add i (nlen n2)) (nlen o2)) (nlen o1) n1)
-        (pathscomp0 nlist
-          (lapp (ltake j (lapp A (lapp n1 W))) (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))))
-          (lapp B (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))))
-          (lapp B (lapp n2 (lapp C (lapp n1 W))))
-          (maponpaths nlist nlist (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) (lapp A (lapp n1 W))))))
-            (ltake j (lapp A (lapp n1 W)))
-            B
-            (ltakeprefix j A (lapp n1 W) (before-leh-ja s i o1 j o2 g2 hb1)))
-          (maponpaths nlist nlist (lam t (lapp B (lapp n2 t))) (ldrop (add j (nlen o2)) (lapp A (lapp n1 W)))
-            (lapp C (lapp n1 W))
-            (ldropprefix (add j (nlen o2)) A (lapp n1 W) (before-leh-jo s i o1 j o2 g2 hb1))))
-        (pathsinv0 nlist
-          (splice (splice s j (nlen o2) n2) (natminus (add i (nlen n2)) (nlen o2)) (nlen o1) n1)
-          (lapp B (lapp n2 (lapp C (lapp n1 W))))
-          (pathscomp0 nlist
-            (splice (splice s j (nlen o2) n2) (natminus (add i (nlen n2)) (nlen o2)) (nlen o1) n1)
-            (lapp (lapp B (lapp n2 C)) (lapp n1 W))
-            (lapp B (lapp n2 (lapp C (lapp n1 W))))
-            (pathscomp0 nlist
-              (lapp (ltake (natminus (add i (nlen n2)) (nlen o2)) (splice s j (nlen o2) n2))
-                (lapp n1
-                  (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))))
-              (lapp (lapp B (lapp n2 C))
-                (lapp n1
-                  (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))))
-              (lapp (lapp B (lapp n2 C)) (lapp n1 W))
-              (maponpaths nlist nlist
-                (lam t (lapp t
-                  (lapp n1
-                    (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2)))))
-                (ltake (natminus (add i (nlen n2)) (nlen o2)) (splice s j (nlen o2) n2))
-                (lapp B (lapp n2 C))
-                (before-v1 s i o1 n1 j o2 n2 g2 hb1 hc1 hc2))
-              (maponpaths nlist nlist (lam t (lapp (lapp B (lapp n2 C)) (lapp n1 t)))
-                (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))
-                W
-                (before-v2 s i o1 n1 j o2 n2 g2 hb1 hc1 hc2)))
-            (pathscomp0 nlist (lapp (lapp B (lapp n2 C)) (lapp n1 W)) (lapp B (lapp (lapp n2 C) (lapp n1 W)))
-              (lapp B (lapp n2 (lapp C (lapp n1 W))))
-              (lappassoc B (lapp n2 C) (lapp n1 W))
-              (maponpaths nlist nlist (lam t (lapp B t)) (lapp (lapp n2 C) (lapp n1 W))
-                (lapp n2 (lapp C (lapp n1 W)))
-                (lappassoc n2 C (lapp n1 W))))))))))))))
+ (elq 'before-v1
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g2 (paths bool (natgtb i (add j (nlen o2))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ltake (natminus (add i (nlen n2)) (nlen o2)) (splice s j (nlen o2) n2))
+           (lapp (ltake j (ltake i s)) (lapp n2 (ldrop (add j (nlen o2)) (ltake i s))))))
+   '(by (intro s i o1 n1 j o2 n2 g2 hb1 hc1 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ltake w (splice s j (nlen o2) n2))) _ _
+     (trans (before-i2v i j o2 n2 g2) (trans (cong (lam w (add w (add (nlen n2) (natminus i (add j (nlen o2)))))) (sym (ltakelen j (ltake i s) (before-leh-ja s i o1 j o2 g2 hb1))))
+     (cong (lam w (add (nlen (ltake j (ltake i s))) (add (nlen n2) w))) (sym (before-clen s i o1 j o2 hb1))))))
+     (trans (cong (lam t (ltake (add (nlen (ltake j (ltake i s))) (add (nlen n2) (nlen (ldrop (add j (nlen o2)) (ltake i s))))) t)) (before-nfs2 s i o1 j o2 n2 g2 hb1 hc1))
+     (trans (ltakeplusapp (ltake j (ltake i s)) (add (nlen n2) (nlen (ldrop (add j (nlen o2)) (ltake i s)))) (lapp n2 (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s)))))
+     (cong (lam t (lapp (ltake j (ltake i s)) t)) (trans (ltakeplusapp n2 (nlen (ldrop (add j (nlen o2)) (ltake i s))) (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s)))) (cong (lam t (lapp n2 t)) (ltakelenapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s))))))))))))
+ (elq 'before-v2
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g2 (paths bool (natgtb i (add j (nlen o2))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))
+           (ldrop (add i (nlen o1)) s)))
+   '(by (intro s i o1 n1 j o2 n2 g2 hb1 hc1 hc2)
+     (exact (trans (maponpaths nat nlist (lam w (ldrop w (splice s j (nlen o2) n2))) _ _
+     (trans (cong (lam w (add w (nlen o1))) (before-i2v i j o2 n2 g2)) (trans (natplusassoc j (add (nlen n2) (natminus i (add j (nlen o2)))) (nlen o1))
+     (trans (cong (lam w (add j w)) (natplusassoc (nlen n2) (natminus i (add j (nlen o2))) (nlen o1)))
+     (trans (cong (lam w (add w (add (nlen n2) (add (natminus i (add j (nlen o2))) (nlen o1))))) (sym (ltakelen j (ltake i s) (before-leh-ja s i o1 j o2 g2 hb1))))
+     (cong (lam w (add (nlen (ltake j (ltake i s))) (add (nlen n2) (add w (nlen o1))))) (sym (before-clen s i o1 j o2 hb1))))))))
+     (trans (cong (lam t (ldrop (add (nlen (ltake j (ltake i s))) (add (nlen n2) (add (nlen (ldrop (add j (nlen o2)) (ltake i s))) (nlen o1)))) t)) (before-nfs2 s i o1 j o2 n2 g2 hb1 hc1))
+     (trans (ldropplusapp (ltake j (ltake i s)) (add (nlen n2) (add (nlen (ldrop (add j (nlen o2)) (ltake i s))) (nlen o1))) (lapp n2 (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s)))))
+     (trans (ldropplusapp n2 (add (nlen (ldrop (add j (nlen o2)) (ltake i s))) (nlen o1)) (lapp (ldrop (add j (nlen o2)) (ltake i s)) (lapp o1 (ldrop (add i (nlen o1)) s))))
+     (trans (ldropplusapp (ldrop (add j (nlen o2)) (ltake i s)) (nlen o1) (lapp o1 (ldrop (add i (nlen o1)) s))) (ldroplenapp o1 (ldrop (add i (nlen o1)) s))))))))))
+ (elq 'splice-before-comm
+   '(pi s nlist i nat o1 nlist n1 nlist j nat o2 nlist n2 nlist
+       g2 (paths bool (natgtb i (add j (nlen o2))) true)
+       hb1 (paths bool (natgtb (add i (nlen o1)) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen o1) (ldrop i s)) o1)
+       hc2 (paths nlist (ltake (nlen o2) (ldrop j (splice s i (nlen o1) n1))) o2)
+         (paths nlist (splice (splice s i (nlen o1) n1) j (nlen o2) n2)
+           (splice (splice s j (nlen o2) n2) (natminus (add i (nlen n2)) (nlen o2)) (nlen o1) n1)))
+   '(by (intro s i o1 n1 j o2 n2 g2 hb1 hc1 hc2)
+     (exact (trans (trans (cong (lam t (lapp t (lapp n2 (ldrop (add j (nlen o2)) (lapp (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s))))))) (ltakeprefix j (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s)) (before-leh-ja s i o1 j o2 g2 hb1)))
+     (cong (lam t (lapp (ltake j (ltake i s)) (lapp n2 t))) (ldropprefix (add j (nlen o2)) (ltake i s) (lapp n1 (ldrop (add i (nlen o1)) s)) (before-leh-jo s i o1 j o2 g2 hb1))))
+     (sym (trans (trans (cong (lam t (lapp t (lapp n1 (ldrop (add (natminus (add i (nlen n2)) (nlen o2)) (nlen o1)) (splice s j (nlen o2) n2))))) (before-v1 s i o1 n1 j o2 n2 g2 hb1 hc1 hc2))
+     (cong (lam t (lapp (lapp (ltake j (ltake i s)) (lapp n2 (ldrop (add j (nlen o2)) (ltake i s)))) (lapp n1 t))) (before-v2 s i o1 n1 j o2 n2 g2 hb1 hc1 hc2)))
+     (trans (lappassoc (ltake j (ltake i s)) (lapp n2 (ldrop (add j (nlen o2)) (ltake i s))) (lapp n1 (ldrop (add i (nlen o1)) s))) (cong (lam t (lapp (ltake j (ltake i s)) t)) (lappassoc n2 (ldrop (add j (nlen o2)) (ltake i s)) (lapp n1 (ldrop (add i (nlen o1)) s))))))))))))
 
 ; --- (L3a) a successful hcommute witnesses order-freedom (p belongs on s, q after p);
 ; --- (L3b) the frontier is one maponpaths ---
@@ -1319,66 +802,19 @@
       (ncons 1 (ncons 2 (ncons 3 (ncons 4 nnil)))))) =
    (vof 0 '(ncons 7 (ncons 8 (ncons 2 (ncons 9 (ncons 4 nnil))))))))
 (test
- (defq hcommute-sound
-   (pi p hunk q hunk q2 hunk p2 hunk s nlist
-      h (paths (coprod hpair unit) (hcommute p q) (ii1 (tpair q2 p2)))
-      hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-      hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-      hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
-      hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
-        (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
-   (lam p q q2 p2 s (coprod_rect
-     (lam c (pi h (paths (coprod hpair unit)
-         (coprod_rect (lam cc (coprod hpair unit))
-           (lam g9 (ii1 (tpair (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q)) p)))
-           (lam g9 (coprod_rect (lam cc (coprod hpair unit))
-             (lam g8 (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))))
-             (lam g8 (ii2 tt))
-             (natgthorleh (hi p) (add (hi q) (nlen (ho q))))))
-           c)
-         (ii1 (tpair q2 p2))) hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-        hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-        hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
-        hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
-          (paths nlist (hap (hap s p) q) (hap (hap s q2) p2))))
-     (lam g h hb1 hc1 hb2 hc2 (pathscomp0 nlist (hap (hap s p) q)
-       (hap (hap s (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q))) p)
-       (hap (hap s q2) p2)
-       (splice-after-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g hb1 hc1 hb2 hc2)
-       (maponpaths (coprod hpair unit) nlist
-         (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz))
-         (ii1 (tpair (mkh (natminus (add (hi q) (nlen (ho p))) (nlen (hn p))) (ho q) (hn q)) p))
-         (ii1 (tpair q2 p2))
-         h)))
-     (lam g h ((coprod_rect
-        (lam c2 (pi h2 (paths (coprod hpair unit)
-            (coprod_rect (lam cc (coprod hpair unit))
-              (lam g8 (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))))
-              (lam g8 (ii2 tt))
-              c2)
-            (ii1 (tpair q2 p2))) hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-           hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-           hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
-           hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
-             (paths nlist (hap (hap s p) q) (hap (hap s q2) p2))))
-        (lam g2 h2 hb1 hc1 hb2 hc2 (pathscomp0 nlist (hap (hap s p) q)
-          (hap (hap s q) (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p)))
-          (hap (hap s q2) p2)
-          (splice-before-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g2 hb1 hc1 hc2)
-          (maponpaths (coprod hpair unit) nlist
-            (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz))
-            (ii1 (tpair q (mkh (natminus (add (hi p) (nlen (hn q))) (nlen (ho q))) (ho p) (hn p))))
-            (ii1 (tpair q2 p2))
-            h2)))
-        (lam g2 h2 (fromempty
-          (pi hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
-             hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
-             hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
-             hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
-               (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
-          (transportf (coprod hpair unit) hcmside (ii2 tt) (ii1 (tpair q2 p2)) h2 tt)))
-        (natgthorleh (hi p) (add (hi q) (nlen (ho q))))) h))
-     (natgthorleh (hi q) (add (hi p) (nlen (hn p))))))))
+ (elq 'hcommute-sound
+   '(pi p hunk q hunk q2 hunk p2 hunk s nlist
+       h (paths (coprod hpair unit) (hcommute p q) (ii1 (tpair q2 p2)))
+       hb1 (paths bool (natgtb (add (hi p) (nlen (ho p))) (nlen s)) false)
+       hc1 (paths nlist (ltake (nlen (ho p)) (ldrop (hi p) s)) (ho p))
+       hb2 (paths bool (natgtb (add (hi q) (nlen (ho q))) (nlen (hap s p))) false)
+       hc2 (paths nlist (ltake (nlen (ho q)) (ldrop (hi q) (hap s p))) (ho q))
+         (paths nlist (hap (hap s p) q) (hap (hap s q2) p2)))
+   '(by (intro p q q2 p2 s) (case (natgtb (hi q) (add (hi p) (nlen (hn p)))) g)
+     (intro h hb1 hc1 hb2 hc2) (exact (trans (splice-after-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g hb1 hc1 hb2 hc2) (maponpaths (coprod hpair unit) nlist (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz)) _ _ h)))
+     (case (natgtb (hi p) (add (hi q) (nlen (ho q)))) g2)
+     (intro h hb1 hc1 hb2 hc2) (exact (trans (splice-before-comm s (hi p) (ho p) (hn p) (hi q) (ho q) (hn q) g2 hb1 hc1 hc2) (maponpaths (coprod hpair unit) nlist (lam cz (coprod_rect (lam cy nlist) (lam z (hap (hap s (pr1 z)) (pr2 z))) (lam uz nnil) cz)) _ _ h)))
+     (intro h) (exact (fromempty _ (transportf (coprod hpair unit) hcmside (ii2 tt) (ii1 (tpair q2 p2)) h tt))))))
 (test
  (defq hfold-swap
    (pi p hunk q hunk q2 hunk p2 hunk s nlist post hlist
@@ -1788,89 +1224,22 @@
           (IH (pr2 v) k3)))
         k2))
       (pr1 l)) (pr2 l) k)))
- (defq occlayin
-   (pi l nlist k nat x nat h (paths bool (natgtb (nlen l) k) true)
-      hne (paths bool (nateqb (lget k l) x) false) (paths nat (occ x (lay l k x)) (succ (occ x l))))
-   (lam l k x ((nat_rect
-      (lam q (pi v (nvec q) k2 nat h (paths bool (natgtb q k2) true)
-         hne (paths bool (nateqb (lget k2 (tpair q v)) x) false)
-           (paths nat (occ x (lay (tpair q v) k2 x)) (succ (occ x (tpair q v))))))
-      (lam v k2 h hne (fromempty
-        (paths nat (occ x (lay (tpair 0 v) k2 x)) (succ (occ x (tpair 0 v))))
-        (nopathsfalsetotrue h)))
-      (lam m IH v k2 (nat_rect
-        (lam kq (pi h (paths bool (natgtb (succ m) kq) true)
-           hne (paths bool (nateqb (lget kq (tpair (succ m) v)) x) false)
-             (paths nat (occ x (lay (tpair (succ m) v) kq x)) (succ (occ x (tpair (succ m) v))))))
-        (lam h hne (pathscomp0 nat (occ x (ncons x (tpair m (pr2 v)))) (succ (occ x (tpair m (pr2 v))))
-          (succ (occ x (tpair (succ m) v)))
-          (maponpaths bool nat (lam c (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v)))))
-            (nateqb x x)
-            true
-            (nateqbrefl x))
-          (pathsinv0 nat (succ (occ x (tpair (succ m) v))) (succ (occ x (tpair m (pr2 v))))
-            (maponpaths bool nat (lam c (succ (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v))))))
-              (nateqb (pr1 v) x)
-              false
-              hne))))
-        (lam k3 r h hne (pathscomp0 nat
-          (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (lay (tpair m (pr2 v)) k3 x)))
-          (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (succ (occ x (tpair m (pr2 v)))))
-          (succ (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (tpair m (pr2 v)))))
-          (maponpaths nat nat (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) z))
-            (occ x (lay (tpair m (pr2 v)) k3 x))
-            (succ (occ x (tpair m (pr2 v))))
-            (IH (pr2 v) k3 h hne))
-          (natplusnsm (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (tpair m (pr2 v))))))
-        k2))
-      (pr1 l)) (pr2 l) k)))
- (defq occlayout
-   (pi l nlist k nat x nat w nat h (paths bool (natgtb (nlen l) k) true)
-      he (paths nat (lget k l) x) hne (paths bool (nateqb w x) false)
-        (paths nat (occ x l) (succ (occ x (lay l k w)))))
-   (lam l k x w ((nat_rect
-      (lam q (pi v (nvec q) k2 nat h (paths bool (natgtb q k2) true)
-         he (paths nat (lget k2 (tpair q v)) x) hne (paths bool (nateqb w x) false)
-           (paths nat (occ x (tpair q v)) (succ (occ x (lay (tpair q v) k2 w))))))
-      (lam v k2 h he hne (fromempty
-        (paths nat (occ x (tpair 0 v)) (succ (occ x (lay (tpair 0 v) k2 w))))
-        (nopathsfalsetotrue h)))
-      (lam m IH v k2 (nat_rect
-        (lam kq (pi h (paths bool (natgtb (succ m) kq) true) he (paths nat (lget kq (tpair (succ m) v)) x)
-           hne (paths bool (nateqb w x) false)
-             (paths nat (occ x (tpair (succ m) v)) (succ (occ x (lay (tpair (succ m) v) kq w))))))
-        (lam h he hne (pathscomp0 nat (occ x (tpair (succ m) v))
-          (add (bool_rect (lam c2 nat) 1 0 (nateqb x x)) (occ x (tpair m (pr2 v))))
-          (succ (occ x (ncons w (tpair m (pr2 v)))))
-          (maponpaths nat nat
-            (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb z x)) (occ x (tpair m (pr2 v)))))
-            (pr1 v)
-            x
-            he)
-          (pathscomp0 nat (add (bool_rect (lam c2 nat) 1 0 (nateqb x x)) (occ x (tpair m (pr2 v))))
-            (succ (occ x (tpair m (pr2 v))))
-            (succ (occ x (ncons w (tpair m (pr2 v)))))
-            (maponpaths bool nat (lam c (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v)))))
-              (nateqb x x)
-              true
-              (nateqbrefl x))
-            (pathsinv0 nat (succ (occ x (ncons w (tpair m (pr2 v))))) (succ (occ x (tpair m (pr2 v))))
-              (maponpaths bool nat
-                (lam c (succ (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v))))))
-                (nateqb w x)
-                false
-                hne)))))
-        (lam k3 r h he hne (pathscomp0 nat
-          (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (tpair m (pr2 v))))
-          (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (succ (occ x (lay (tpair m (pr2 v)) k3 w))))
-          (succ (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (lay (tpair m (pr2 v)) k3 w))))
-          (maponpaths nat nat (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) z))
-            (occ x (tpair m (pr2 v)))
-            (succ (occ x (lay (tpair m (pr2 v)) k3 w)))
-            (IH (pr2 v) k3 h he hne))
-          (natplusnsm (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (lay (tpair m (pr2 v)) k3 w)))))
-        k2))
-      (pr1 l)) (pr2 l) k)))
+ (elq 'occlayin
+   '(pi l nlist k nat x nat h (paths bool (natgtb (nlen l) k) true)
+       hne (paths bool (nateqb (lget k l) x) false) (paths nat (occ x (lay l k x)) (succ (occ x l))))
+   '(by (intro l) (induction l) (intro n) (induction n) (intro v k x h hne) (exact (fromempty _ (nopathsfalsetotrue h)))
+     (intro m IH v k) (induction k) (intro x h hne)
+     (exact (trans (cong (lam c (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v))))) (nateqbrefl x)) (sym (maponpaths bool nat (lam c (succ (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v)))))) (nateqb (pr1 v) x) false hne))))
+     (intro k3 r x h hne) (exact (trans (cong (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) z)) (IH (pr2 v) k3 x h hne)) (natplusnsm (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (tpair m (pr2 v))))))))
+ (elq 'occlayout
+   '(pi l nlist k nat x nat w nat h (paths bool (natgtb (nlen l) k) true)
+       he (paths nat (lget k l) x) hne (paths bool (nateqb w x) false)
+         (paths nat (occ x l) (succ (occ x (lay l k w)))))
+   '(by (intro l) (induction l) (intro n) (induction n) (intro v k x w h he hne) (exact (fromempty _ (nopathsfalsetotrue h)))
+     (intro m IH v k) (induction k) (intro x w h he hne)
+     (exact (trans (cong (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb z x)) (occ x (tpair m (pr2 v))))) he) (trans (cong (lam c (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v))))) (nateqbrefl x))
+     (sym (maponpaths bool nat (lam c (succ (add (bool_rect (lam c2 nat) 1 0 c) (occ x (tpair m (pr2 v)))))) (nateqb w x) false hne)))))
+     (intro k3 r x w h he hne) (exact (trans (cong (lam z (add (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) z)) (IH (pr2 v) k3 x w h he hne)) (natplusnsm (bool_rect (lam c2 nat) 1 0 (nateqb (pr1 v) x)) (occ x (lay (tpair m (pr2 v)) k3 w)))))))
  (defq ffindlay
    (pi l nlist k nat x nat h0 (paths nat (occ x l) 0) h (paths bool (natgtb (nlen l) k) true)
         (paths nat (ffind x (lay l k x)) k))
@@ -2645,266 +2014,70 @@
 
 ; --- bindings only grow: what a match step bound stays bound, unchanged ---
 (test
- (defq mleaf-mono
-   (pi p tmleaf g nat s slist sf slist e (paths (coprod slist unit) (mleaf p g s) (ii1 sf))
-      v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-        (paths (coprod nat unit) (sasq v sf) (ii1 t)))
-   (lam p g s sf (coprod_rect
-     (lam c (pi e (paths (coprod slist unit) (mleaf c g s) (ii1 sf)) v nat t nat
-        ha (paths (coprod nat unit) (sasq v s) (ii1 t)) (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-     (lam n ((bool_rect
-        (lam cb (pi hv (paths bool (nateqb (npair 0 n) g) cb)
-           e (paths (coprod slist unit) (bool_rect (lam c3 (coprod slist unit)) (ii1 s) (ii2 tt) cb)
-               (ii1 sf)) v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-             (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-        (lam hv e v t ha (transportf slist
-          (lam y (paths (coprod nat unit) (sasq v y) (ii1 t)))
-          s
-          sf
-          (maponpaths (coprod slist unit) slist
-            (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9))
-            (ii1 s)
-            (ii1 sf)
-            e)
-          ha))
-        (lam hv e v t ha (fromempty (paths (coprod nat unit) (sasq v sf) (ii1 t))
-          (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-        (nateqb (npair 0 n) g)) (idpath (nateqb (npair 0 n) g))))
-     (lam x ((coprod_rect
-        (lam cc (pi hc (paths (coprod nat unit) (sasq x s) cc)
-           e (paths (coprod slist unit)
-               (coprod_rect (lam c3 (coprod slist unit))
-                 (lam ti (bool_rect (lam c4 (coprod slist unit)) (ii1 s) (ii2 tt) (nateqb ti g)))
-                 (lam ui (ii1 (scons (tpair x g) s)))
-                 cc)
-               (ii1 sf)) v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-             (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-        (lam t0 hc ((bool_rect
-           (lam cb (pi hv (paths bool (nateqb t0 g) cb)
-              e (paths (coprod slist unit) (bool_rect (lam c3 (coprod slist unit)) (ii1 s) (ii2 tt) cb)
-                  (ii1 sf)) v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-                (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-           (lam hv e v t ha (transportf slist
-             (lam y (paths (coprod nat unit) (sasq v y) (ii1 t)))
-             s
-             sf
-             (maponpaths (coprod slist unit) slist
-               (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9))
-               (ii1 s)
-               (ii1 sf)
-               e)
-             ha))
-           (lam hv e v t ha (fromempty (paths (coprod nat unit) (sasq v sf) (ii1 t))
-             (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-           (nateqb t0 g)) (idpath (nateqb t0 g))))
-        (lam u hc e v t ha (transportf slist
-          (lam y (paths (coprod nat unit) (sasq v y) (ii1 t)))
-          (scons (tpair x g) s)
-          sf
-          (maponpaths (coprod slist unit) slist
-            (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 (scons (tpair x g) s)) c9))
-            (ii1 (scons (tpair x g) s))
-            (ii1 sf)
-            e)
-          ((bool_rect
-             (lam cb (pi hv (paths bool (nateqb x v) cb)
-               (paths (coprod nat unit) (bool_rect (lam c4 (coprod nat unit)) (ii1 g) (sasq v s) cb) (ii1 t))))
-             (lam hv (fromempty (paths (coprod nat unit) (ii1 g) (ii1 t))
-               (transportf (coprod nat unit) sqside (ii2 u) (ii1 t)
-                 (pathscomp0 (coprod nat unit) (ii2 u) (sasq x s) (ii1 t)
-                   (pathsinv0 (coprod nat unit) (sasq x s) (ii2 u) hc)
-                   (transportf nat (lam y (paths (coprod nat unit) (sasq y s) (ii1 t))) v x
-                     (pathsinv0 nat x v (nateqbtopaths x v hv))
-                     ha))
-                 u)))
-             (lam hv ha)
-             (nateqb x v)) (idpath (nateqb x v)))))
-        (sasq x s)) (idpath (sasq x s))))
-     p)))
- (defq mtch-mono
-   (pi d nat p (tm d) g nat s slist sf slist
-      e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) v nat t nat
-      ha (paths (coprod nat unit) (sasq v s) (ii1 t)) (paths (coprod nat unit) (sasq v sf) (ii1 t)))
-   (lam d (nat_rect
-     (lam q (pi p (tm q) g nat s slist sf slist
-        e (paths (coprod slist unit) (mtch q p g s) (ii1 sf)) v nat t nat
-        ha (paths (coprod nat unit) (sasq v s) (ii1 t)) (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-     (lam p g s sf e v t ha (mleaf-mono p g s sf e v t ha))
-     (lam k IH p g s sf (coprod_rect
-       (lam c (pi e (paths (coprod slist unit) (mtch (succ k) c g s) (ii1 sf)) v nat t nat
-          ha (paths (coprod nat unit) (sasq v s) (ii1 t)) (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-       (lam w e v t ha (mleaf-mono w g s sf e v t ha))
-       (lam w ((bool_rect
-          (lam cb (pi hg (paths bool (nateqb (upa g) 2) cb)
-             e (paths (coprod slist unit)
-                 (bool_rect (lam c2 (coprod slist unit))
-                   (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
-                     (lam u (ii2 tt))
-                     (mtch k (pr1 w) (upa (upb g)) s))
-                   (ii2 tt)
-                   cb)
-                 (ii1 sf)) v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-               (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-          (lam hg ((coprod_rect
-             (lam cc (pi hc (paths (coprod slist unit) (mtch k (pr1 w) (upa (upb g)) s) cc)
-                e (paths (coprod slist unit)
-                    (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
-                      (lam u (ii2 tt))
-                      cc)
-                    (ii1 sf)) v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
-                  (paths (coprod nat unit) (sasq v sf) (ii1 t))))
-             (lam so hc e v t ha (IH (pr2 w) (upb (upb g)) so sf e v t
-               (IH (pr1 w) (upa (upb g)) s so hc v t ha)))
-             (lam u hc e v t ha (fromempty
-               (paths (coprod nat unit) (sasq v sf) (ii1 t))
-               (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-             (mtch k (pr1 w) (upa (upb g)) s)) (idpath (mtch k (pr1 w) (upa (upb g)) s))))
-          (lam hg e v t ha (fromempty (paths (coprod nat unit) (sasq v sf) (ii1 t))
-            (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-          (nateqb (upa g) 2)) (idpath (nateqb (upa g) 2))))
-       p))
-     d))))
+ (elq 'mleaf-mono
+   '(pi p tmleaf g nat s slist sf slist e (paths (coprod slist unit) (mleaf p g s) (ii1 sf))
+       v nat t nat ha (paths (coprod nat unit) (sasq v s) (ii1 t))
+         (paths (coprod nat unit) (sasq v sf) (ii1 t)))
+   '(by (intro p g s sf) (induction p)
+     (intro n) (case (nateqb (npair 0 n) g) hv)
+     (intro e v t ha) (rewrite (sym (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9)) _ _ e))) (exact ha)
+     (intro e v t ha) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro x) (case (sasq x s) hc t0) (case (nateqb t0 g) hv)
+     (intro e v t ha) (rewrite (sym (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9)) _ _ e))) (exact ha)
+     (intro e v t ha) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro e v t ha)
+     (rewrite (sym (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 (scons (tpair x g) s)) c9)) _ _ e)))
+     (case (nateqb x v) hv)
+     (exact (fromempty _ (transportf (coprod nat unit) sqside (ii2 t0) (ii1 t)
+     (trans (sym hc) (transportf nat (lam y (paths (coprod nat unit) (sasq y s) (ii1 t))) v x (sym (nateqbtopaths x v hv)) ha)) t0)))
+     (exact ha)))
+ (elq 'mtch-mono
+   '(pi d nat p (tm d) g nat s slist sf slist
+       e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) v nat t nat
+       ha (paths (coprod nat unit) (sasq v s) (ii1 t)) (paths (coprod nat unit) (sasq v sf) (ii1 t)))
+   '(by (intro d) (induction d) (intro p g s sf e v t ha) (exact (mleaf-mono p g s sf e v t ha))
+     (intro k IH p g s sf) (induction p) (intro w e v t ha) (exact (mleaf-mono w g s sf e v t ha))
+     (intro w) (case (nateqb (upa g) 2) hg) (case (mtch k (pr1 w) (upa (upb g)) s) hc so)
+     (intro e v t ha) (exact (IH (pr2 w) (upb (upb g)) so sf e v t (IH (pr1 w) (upa (upb g)) s so hc v t ha)))
+     (intro e v t ha) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro e v t ha) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt))))))
 
 ; --- matching is sound under any extension of its bindings (so the cell case rides mtch-mono),
 ; --- then the headline at the empty substitution ---
 (test
- (defq mleaf-sound
-   (pi p tmleaf g nat s slist sf slist e (paths (coprod slist unit) (mleaf p g s) (ii1 sf))
-      s2 slist
-      X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-             (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf p s2) g))
-   (lam p g s sf (coprod_rect
-     (lam c (pi e (paths (coprod slist unit) (mleaf c g s) (ii1 sf)) s2 slist
-        X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-               (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf c s2) g)))
-     (lam n ((bool_rect
-        (lam cb (pi hv (paths bool (nateqb (npair 0 n) g) cb)
-           e (paths (coprod slist unit) (bool_rect (lam c3 (coprod slist unit)) (ii1 s) (ii2 tt) cb)
-               (ii1 sf)) s2 slist
-           X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                  (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf (ii1 n) s2) g)))
-        (lam hv e s2 X (nateqbtopaths (npair 0 n) g hv))
-        (lam hv e s2 X (fromempty (paths nat (ileaf (ii1 n) s2) g)
-          (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-        (nateqb (npair 0 n) g)) (idpath (nateqb (npair 0 n) g))))
-     (lam x ((coprod_rect
-        (lam cc (pi hc (paths (coprod nat unit) (sasq x s) cc)
-           e (paths (coprod slist unit)
-               (coprod_rect (lam c3 (coprod slist unit))
-                 (lam ti (bool_rect (lam c4 (coprod slist unit)) (ii1 s) (ii2 tt) (nateqb ti g)))
-                 (lam ui (ii1 (scons (tpair x g) s)))
-                 cc)
-               (ii1 sf)) s2 slist
-           X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                  (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf (ii2 x) s2) g)))
-        (lam t0 hc ((bool_rect
-           (lam cb (pi hv (paths bool (nateqb t0 g) cb)
-              e (paths (coprod slist unit) (bool_rect (lam c3 (coprod slist unit)) (ii1 s) (ii2 tt) cb)
-                  (ii1 sf)) s2 slist
-              X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                     (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf (ii2 x) s2) g)))
-           (lam hv e s2 X (pathscomp0 nat (ileaf (ii2 x) s2) t0 g
-             (maponpaths (coprod nat unit) nat
-               (lam c9 (coprod_rect (lam c8 nat) (lam ti ti) (lam ui (npair 1 x)) c9))
-               (sasq x s2)
-               (ii1 t0)
-               (X x t0
-                 (transportf slist (lam y (paths (coprod nat unit) (sasq x y) (ii1 t0))) s sf
-                   (maponpaths (coprod slist unit) slist
-                     (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9))
-                     (ii1 s)
-                     (ii1 sf)
-                     e)
-                   hc)))
-             (nateqbtopaths t0 g hv)))
-           (lam hv e s2 X (fromempty (paths nat (ileaf (ii2 x) s2) g)
-             (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-           (nateqb t0 g)) (idpath (nateqb t0 g))))
-        (lam u hc e s2 X (maponpaths (coprod nat unit) nat
-          (lam c9 (coprod_rect (lam c8 nat) (lam ti ti) (lam ui (npair 1 x)) c9))
-          (sasq x s2)
-          (ii1 g)
-          (X x g
-            (transportf slist (lam y (paths (coprod nat unit) (sasq x y) (ii1 g))) (scons (tpair x g) s) sf
-              (maponpaths (coprod slist unit) slist
-                (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 (scons (tpair x g) s)) c9))
-                (ii1 (scons (tpair x g) s))
-                (ii1 sf)
-                e)
-              (maponpaths bool (coprod nat unit)
-                (lam c9 (bool_rect (lam c8 (coprod nat unit)) (ii1 g) (sasq x s) c9))
-                (nateqb x x)
-                true
-                (nateqbrefl x))))))
-        (sasq x s)) (idpath (sasq x s))))
-     p)))
- (defq mtch-sound-ext
-   (pi d nat p (tm d) g nat s slist sf slist
-      e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) s2 slist
-      X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-             (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst d p s2) g))
-   (lam d (nat_rect
-     (lam q (pi p (tm q) g nat s slist sf slist
-        e (paths (coprod slist unit) (mtch q p g s) (ii1 sf)) s2 slist
-        X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-               (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst q p s2) g)))
-     (lam p g s sf e s2 X (mleaf-sound p g s sf e s2 X))
-     (lam k IH p g s sf (coprod_rect
-       (lam c (pi e (paths (coprod slist unit) (mtch (succ k) c g s) (ii1 sf)) s2 slist
-          X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                 (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst (succ k) c s2) g)))
-       (lam w e s2 X (mleaf-sound w g s sf e s2 X))
-       (lam w ((bool_rect
-          (lam cb (pi hg (paths bool (nateqb (upa g) 2) cb)
-             e (paths (coprod slist unit)
-                 (bool_rect (lam c2 (coprod slist unit))
-                   (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
-                     (lam u (ii2 tt))
-                     (mtch k (pr1 w) (upa (upb g)) s))
-                   (ii2 tt)
-                   cb)
-                 (ii1 sf)) s2 slist
-             X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                    (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst (succ k) (ii2 w) s2) g)))
-          (lam hg ((coprod_rect
-             (lam cc (pi hc (paths (coprod slist unit) (mtch k (pr1 w) (upa (upb g)) s) cc)
-                e (paths (coprod slist unit)
-                    (coprod_rect (lam c3 (coprod slist unit)) (lam so (mtch k (pr2 w) (upb (upb g)) so))
-                      (lam u (ii2 tt))
-                      cc)
-                    (ii1 sf)) s2 slist
-                X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
-                       (paths (coprod nat unit) (sasq v s2) (ii1 t)))
-                  (paths nat (inst (succ k) (ii2 w) s2) g)))
-             (lam so hc e s2 X (pathscomp0 nat
-               (npair 2 (npair (inst k (pr1 w) s2) (inst k (pr2 w) s2)))
-               (npair 2 (npair (upa (upb g)) (inst k (pr2 w) s2)))
-               g
-               (maponpaths nat nat (lam y (npair 2 (npair y (inst k (pr2 w) s2)))) (inst k (pr1 w) s2)
-                 (upa (upb g))
-                 (IH (pr1 w) (upa (upb g)) s so hc s2
-                   (lam v t h3 (X v t (mtch-mono k (pr2 w) (upb (upb g)) so sf e v t h3)))))
-               (pathscomp0 nat (npair 2 (npair (upa (upb g)) (inst k (pr2 w) s2)))
-                 (npair 2 (npair (upa (upb g)) (upb (upb g))))
-                 g
-                 (maponpaths nat nat (lam y (npair 2 (npair (upa (upb g)) y))) (inst k (pr2 w) s2)
-                   (upb (upb g))
-                   (IH (pr2 w) (upb (upb g)) so sf e s2 X))
-                 (pathscomp0 nat (npair 2 (npair (upa (upb g)) (upb (upb g)))) (npair 2 (upb g)) g
-                   (maponpaths nat nat (lam y (npair 2 y)) (npair (upa (upb g)) (upb (upb g))) (upb g)
-                     (npairunpair (upb g)))
-                   (pathscomp0 nat (npair 2 (upb g)) (npair (upa g) (upb g)) g
-                     (maponpaths nat nat (lam y (npair y (upb g))) 2 (upa g)
-                       (pathsinv0 nat (upa g) 2 (nateqbtopaths (upa g) 2 hg)))
-                     (npairunpair g))))))
-             (lam u hc e s2 X (fromempty (paths nat (inst (succ k) (ii2 w) s2) g)
-               (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-             (mtch k (pr1 w) (upa (upb g)) s)) (idpath (mtch k (pr1 w) (upa (upb g)) s))))
-          (lam hg e s2 X (fromempty (paths nat (inst (succ k) (ii2 w) s2) g)
-            (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
-          (nateqb (upa g) 2)) (idpath (nateqb (upa g) 2))))
-       p))
-     d)))
+ (elq 'mleaf-sound
+   '(pi p tmleaf g nat s slist sf slist e (paths (coprod slist unit) (mleaf p g s) (ii1 sf))
+       s2 slist
+       X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+              (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (ileaf p s2) g))
+   '(by (intro p g s sf) (induction p)
+     (intro n) (case (nateqb (npair 0 n) g) hv) (intro e s2 X) (exact (nateqbtopaths (npair 0 n) g hv)) (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro x) (case (sasq x s) hc t0) (case (nateqb t0 g) hv)
+     (intro e s2 X)
+     (exact (trans (maponpaths (coprod nat unit) nat (lam c9 (coprod_rect (lam c8 nat) (lam ti ti) (lam ui (npair 1 x)) c9)) (sasq x s2) (ii1 t0)
+     (X x t0 (transportf slist (lam y (paths (coprod nat unit) (sasq x y) (ii1 t0))) s sf
+     (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 s) c9)) (ii1 s) (ii1 sf) e) hc)))
+     (nateqbtopaths t0 g hv)))
+     (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro e s2 X)
+     (exact (maponpaths (coprod nat unit) nat (lam c9 (coprod_rect (lam c8 nat) (lam ti ti) (lam ui (npair 1 x)) c9)) (sasq x s2) (ii1 g)
+     (X x g (transportf slist (lam y (paths (coprod nat unit) (sasq x y) (ii1 g))) (scons (tpair x g) s) sf
+     (maponpaths (coprod slist unit) slist (lam c9 (coprod_rect (lam c8 slist) (lam y9 y9) (lam u9 (scons (tpair x g) s)) c9)) (ii1 (scons (tpair x g) s)) (ii1 sf) e)
+     (maponpaths bool (coprod nat unit) (lam c9 (bool_rect (lam c8 (coprod nat unit)) (ii1 g) (sasq x s) c9)) (nateqb x x) true (nateqbrefl x))))))))
+ (elq 'mtch-sound-ext
+   '(pi d nat p (tm d) g nat s slist sf slist
+       e (paths (coprod slist unit) (mtch d p g s) (ii1 sf)) s2 slist
+       X (pi v nat t nat h3 (paths (coprod nat unit) (sasq v sf) (ii1 t))
+              (paths (coprod nat unit) (sasq v s2) (ii1 t))) (paths nat (inst d p s2) g))
+   '(by (intro d) (induction d) (intro p g s sf e s2 X) (exact (mleaf-sound p g s sf e s2 X))
+     (intro k IH p g s sf) (induction p) (intro w e s2 X) (exact (mleaf-sound w g s sf e s2 X))
+     (intro w) (case (nateqb (upa g) 2) hg) (case (mtch k (pr1 w) (upa (upb g)) s) hc so)
+     (intro e s2 X)
+     (exact (trans (cong (lam y (npair 2 (npair y (inst k (pr2 w) s2)))) (IH (pr1 w) (upa (upb g)) s so hc s2 (lam v t h3 (X v t (mtch-mono k (pr2 w) (upb (upb g)) so sf e v t h3)))))
+     (trans (cong (lam y (npair 2 (npair (upa (upb g)) y))) (IH (pr2 w) (upb (upb g)) so sf e s2 X))
+     (trans (cong (lam y (npair 2 y)) (npairunpair (upb g))) (trans (cong (lam y (npair y (upb g))) (sym (nateqbtopaths (upa g) 2 hg))) (npairunpair g))))))
+     (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))
+     (intro e s2 X) (exact (fromempty _ (transportf (coprod slist unit) mvside (ii2 tt) (ii1 sf) e tt)))))
  (defq mtch-sound
    (pi d nat p (tm d) g nat sf slist e (paths (coprod slist unit) (mtch d p g snil) (ii1 sf))
         (paths nat (inst d p sf) g))

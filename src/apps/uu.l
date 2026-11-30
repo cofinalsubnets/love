@@ -610,9 +610,18 @@
        (: 
          (under c) (el-rb en s (d + 1) (c ['nv d]))
          ; a binder of known type, held for a checked refold under it
-         (underA A c) (: bs (peep ELC 2 ())
-                       (trap (_ \ (pin ELC 2 ([(el-fresh d) A d] . bs), under c @ r (pin ELC 2 bs, r))) 0
-                             (a \ b \ (pin ELC 2 bs, scare a b))))
+         (underA A c) (el-bind (el-fresh d) A ['nv d] (_ \ under c))
+         ; a method's binders typed by its recursor, so a fold under them can be checked
+         (lamA A f) (? (two? A && peep ELH 2 0 = 2) (f @ ['lam c] ['lam (el-fresh d) (underA A (capp c))] (R f)) (R f))
+         (stepA P c)
+         (? (peep ELH 2 0 = 2)
+            (c @ ['lam c1]
+             ['lam (el-fresh d) (el-bind (el-fresh d) 'nat ['nv d] (_ \ capp c1 ['nv d] @
+               ['lam c2] ['lam (el-fresh (d + 1)) (el-bind (el-fresh (d + 1)) (el-app P ['nv d]) ['nv (d + 1)]
+                                                    (_ \ el-rb en s (d + 2) (capp c2 ['nv (d + 1)])))]
+               c2 (el-rb en s (d + 1) c2)))]
+             (R c))
+            (R c))
        (v @
         ['nv k] (charm? k ? (el-nm en k) (peep ELM k 0 @ m (two? m ? (R <m) k)))
         ['lam c] ['lam (el-fresh d) (under (capp c))]
@@ -628,10 +637,11 @@
         ['na f a] (el-res f @ ['lam _] (R (el-app (el-res f) a)) [(R f) (R a)])
         ['np1 w] (el-res w @ ['chain a _] (R a) ['pr1 (R w)])
         ['np2 w] (el-res w @ ['chain _ b] (R b) ['pr2 (R w)])
-        ['nnr P z c m] ['nat_rect (R P) (R z) (R c) (R m)]
-        ['nbr P x y w] ['bool_rect (R P) (R x) (R y) (R w)]
+        ['nnr P z c m] ['nat_rect (lamA 'nat P) (R z) (stepA P c) (R m)]
+        ['nbr P x y w] ['bool_rect (lamA 'bool P) (R x) (R y) (R w)]
         ['nur P x w] ['unit_rect (R P) (R x) (R w)]
-        ['ncr P f g w] ['coprod_rect (R P) (R f) (R g) (R w)]
+        ['ncr P f g w] (el-vty en d w @ ['coprod A B] ['coprod_rect (lamA ['coprod A B] P) (lamA A f) (lamA B g) (R w)]
+                         ['coprod_rect (R P) (R f) (R g) (R w)])
         ['ner P w] ['empty_rect (R P) (R w)]
         ['njr P r e] ['paths_rect (R P) (R r) (R e)]
         ['U l] ['UU l]
@@ -695,11 +705,11 @@
    ; under ELH 2 = 2 a refold stands only if it infers in the goal's context and the binders read
    ; back under it; a level of no known type refuses it
    (el-tyok en d t)
-   (peep ELH 2 0 != 2 ||
-    (peep ELC 1 0 == en &&
-     (: bs (peep ELC 2 ())
-      (trap (_ \ (inf (el-cat (map (b \ [<b (b 1)]) bs) (peep ELC 0 ())) (el-cat (map (b \ [<b ['nv (b 2)]]) bs) en) d t, 1))
-            0 (_ \ _ \ 0)))))
+   (peep ELH 2 0 != 2 || (peep ELC 1 0 == en && (trap (_ \ (el-inf2 en d t, 1)) 0 (_ \ _ \ 0))))
+   (el-inf2 en d t) (: bs (peep ELC 2 ()) (inf (el-cat (map (b \ [<b (b 1)]) bs) (peep ELC 0 ())) (el-cat (map (b \ [<b (b 2)]) bs) en) d t))
+   ; a neutral's type, where a script can say: its readback inferred in the goal's context
+   (el-vty en d v)
+   (? (peep ELH 2 0 = 2 && peep ELC 1 0 == en) (trap (_ \ el-inf2 en d (el-rb en 0 d v)) 0 (_ \ _ \ ())) ())
    (el-cand t)
    (two? (peep GLOB (two? t ? <t t) 0) ?
     (: f (vof 0 t) T (el-ty 0 0 0 t)
@@ -715,11 +725,18 @@
       (atom? t) ()
       (catmap el-heads t))
    (el-uniq l) (l @ (x . u) (: w (el-uniq u) (memq x w ? w (x . w))) ())
+   ; x by t in u; the readback names a binder by its depth, so none shadows x
+   (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
 
    ; the goal with s read as a fresh binder: the motive of an eliminator of s
    (el-motive en d G s)
    (: z (el-fresh d) ['lam z (el-rb en [s z] (d + 1) G)])
+   ; ..and in a script, s of type A, a fold under the binder checked by it
+   (el-motA en d G s A) (: z (el-fresh d) ['lam z (el-bind z A s (_ \ el-rb en [s z] (d + 1) G))])
+   (el-bind x A v th) (: bs (peep ELC 2 ())
+                       (trap (_ \ (pin ELC 2 ([x A v] . bs), th 0 @ r (pin ELC 2 bs, r))) 0
+                             (a \ b \ (pin ELC 2 bs, scare a b))))
 
    ; --- the type of an elaborated term ---
    (el-ty cx en d t)
@@ -945,7 +962,7 @@
     (: e2 (el-inf cx en d e) R (el-rb en 0 d)
      (el-ty cx en d e2 @ ['paths A x y]
       (: _ (!(conv d x y) && el-has d x G ? 1 (tfail 'tac-rewrite-nothing e g))
-         M (el-motive en d G x) Mv (el-vof en M)
+         M (el-motA en d G x A) Mv (el-vof en M)
          _ (M @ ['lam z b] (reads? z b ? 1 (tfail 'tac-rewrite-nothing e g)) 0)
          _ (tmot M A e g)
        (tone [cx en d (el-app Mv y)] (h \ ['transportf (R A) M (R y) (R x) ['pathsinv0 (R A) (R x) (R y) e2] h])))
@@ -957,7 +974,7 @@
    (g @ [cx en d G]
     (: b2 (el-inf cx en d b) R (el-rb en 0 d)
        T (el-ty cx en d b2)
-       (mot BT) (el-motive en d G (el-vof en b2) @ ['lam z B] ['lam z ['pi h ['paths BT b2 z] B]])
+       (mot BT) (el-motA en d G (el-vof en b2) T @ ['lam z B] ['lam z ['pi h ['paths BT b2 z] B]])
        (go P ws k) (: _ (tmot P T b g) Pv (el-vof en P) r (tcat (map (w \ tintro (xs + [h]) [cx en d (w Pv)]) ws))
                     [<r (ps \ [(k P ((r 1) ps)) ['idpath ['the (R T) b2]]])])
      (T @ 'bool (xs == () ? (go (mot 'bool) [(Pv \ el-app Pv 'true) (Pv \ el-app Pv 'false)]
@@ -980,7 +997,7 @@
    ; induction on h: the motive is the goal with h abstracted, each method a goal
    (tind h g)
    (g @ [cx en d G]
-    (: h2 (el-inf cx en d h) M (el-motive en d G (el-vof en h2)) Mv (el-vof en M)
+    (: h2 (el-inf cx en d h) M (el-motA en d G (el-vof en h2) (el-ty cx en d h2)) Mv (el-vof en M)
        _ (tmot M (el-ty cx en d h2) h g)
        (sub T) [cx en d T]
        (tgs ms k) [(map sub ms) (ps \ k ps)]
@@ -991,6 +1008,13 @@
       'empty (tdone ['empty_rect M h2])
       ['coprod A B] (tgs [(vof [['A A] ['M Mv]] '(pi a A (M (ii1 a)))) (vof [['B B] ['M Mv]] '(pi b B (M (ii2 b))))]
                          (ps \ ['coprod_rect M <ps (ps 1) h2]))
+      ; a pair by its parts: the goal at (tpair a b) is the goal at h by eta
+      ['sig A q] (: T (vof [['A A] ['Q ['lam q]] ['M Mv]] '(pi a A (pi b (Q a) (M (tpair a b)))))
+                    x (intern ("ep" + show d)) y (intern ("eq" + show d))
+                    S ['the (el-rb en 0 d ['sig A q]) ['tpair x y]]
+                    Ty (M @ ['lam z B] ['pi x (el-rb en 0 d A) ['pi y (el-subst (el-fresh d) x (el-rb en 0 (d + 1) (capp q ['nv d])))
+                                                                 (el-subst z S B)]])
+                  (tgs [T] (ps \ [['the Ty <ps] ['pr1 h2] ['pr2 h2]])))
       Th (el-fam Th () @ [nm vs] (tfam nm vs h2 M Mv g) (tfail 'tac-induction-type h g)))))
    ; a declared family's recursor: params, motive, a goal per method, the target. the params
    ; end where a pi's domain is a motive, a pi per index and the target to a universe; an
@@ -1094,11 +1118,11 @@
     (go ts (tid g)))
    ; a script's refolds are checked: one matches by value, blind to type, and an unfolding deep in
    ; a goal meets the heads whose type it is not
-   ; a script reads back through the heads it names besides its statement's, each unfolding
-   ; larger than a projection's
+   ; a script reads back through the heads it and its statement name and those their definitions
+   ; are made of, but projections
    (el-scand ts cs)
    (foldl (l \ c \ el-ins c l) cs
-    (filter (c \ c 4 > 30) (catmap el-cand (filter (h \ !(any (c \ <c == h) cs)) (el-uniq (el-heads ts))))))
+    (filter (c \ !(memq (c 3) '(np1 np2))) (catmap el-cand (filter (h \ !(any (c \ <c == h) cs)) (: hs (el-heads ts) (el-uniq (el-cat hs (catmap (n \ peep SRC n () @ (t) (el-heads t) ()) (el-cat hs (map (c \ <c) cs))))))))))
    (tclose ts g)
    (: was (peep ELH 2 0) cs (peep ELH 0 ())
       r (trap (_ \ (pin ELH 2 2, pin ELH 0 (el-scand ts cs), tseq ts g @ [gs j] (gs @ () (j ()) (scare 'tac-unsolved (map tg-show gs))))) 0

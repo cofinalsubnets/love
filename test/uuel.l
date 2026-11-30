@@ -52,6 +52,7 @@
  (elq 'tl-cop '(pi A UU B UU w (coprod A B) (coprod B A))
    '(by (intro A B w) (induction w) (intro a) right (exact a) (intro b) left (exact b)))
  (elq 'tl-empty '(pi e empty (paths nat 0 1)) '(by (intro e) (induction e)))
+ (elq 'tl-sig '(pi v (total2 n nat (paths nat n n)) (paths nat (pr1 v) (pr1 v))) '(by (intro v) (induction v) (intro n t) reflexivity))
  (elq 'tl-case '(pi f (pi n nat bool) n nat (coprod (paths bool (f n) true) (paths bool (f n) false)))
    '(by (intro f n) (case (f n) h) left reflexivity right reflexivity))
  (elq 'tl-case2 '(pi f (pi n nat bool) n nat e (paths bool (f n) false) (paths nat (bool_rect (lam c nat) 1 0 (f n)) 0))
@@ -98,6 +99,11 @@
 (test
  (elq 'tl-unf '(pi v (nvec 1) l nlist (paths nat (add (pr1 v) (nlen l)) (add (pr1 v) (nlen l)))) '(by (intro v l) reflexivity))
  ('(lam v (lam l (idpath (the nat (add (pr1 v) (nlen l)))))) = ELT 'tl-unf)
+ ; a recursor's method binders take their types from it, so a fold under one is checked too
+ (elq 'tl-meth '(pi w (coprod nlist nlist) (paths nat (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)
+                                            (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)))
+   '(by (intro w) reflexivity))
+ ('(lam w (idpath (the nat (coprod_rect (lam ez1 nat) (lam ez1 (nlen ez1)) (lam ez1 (nlen ez1)) w)))) = ELT 'tl-meth)
  ('tac-motive = tl-why (_ \ elq 'tl-no25 '(pi n nat v (nvec n) e (paths nat n 1) (paths (nvec n) v v))
    '(by (intro n v e) (rewrite e) reflexivity))))
 
