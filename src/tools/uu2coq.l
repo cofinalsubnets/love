@@ -121,11 +121,12 @@
            'tpair     ("(tpair " + (u2c (t 1)) + " " + (u2c (t 2)) + ")")
            'pr1       ("(pr1 " + (u2c (t 1)) + ")")
            'pr2       ("(pr2 " + (u2c (t 1)) + ")")
-           ; coprod -> sum, ii1/ii2 -> inl/inr, the eliminator -> sum_rect
+           ; coprod -> sum, ii1/ii2 -> inl/inr, the eliminator -> sum_rect_s, sum_rect with the
+           ; target first, so its sides are known before a method's untyped binders
            'coprod    ("(sum " + (u2c (t 1)) + " " + (u2c (t 2)) + ")")
            'ii1       ("(inl " + (u2c (t 1)) + ")")
            'ii2       ("(inr " + (u2c (t 1)) + ")")
-           'coprod_rect ("(sum_rect " + (u2c (t 1)) + " " + (u2c (t 2)) + " " + (u2c (t 3)) + " " + (u2c (t 4)) + ")")
+           'coprod_rect ("(sum_rect_s " + (u2c (t 4)) + " " + (u2c (t 1)) + " " + (u2c (t 2)) + " " + (u2c (t 3)) + ")")
            ; (the T t) is a type ascription -- emit it as one
            'the       ("(" + (u2c (t 2)) + " : " + (u2c (t 1)) + ")")
            ; path induction (J) -> a match on paths
@@ -199,7 +200,10 @@
       "(* uu's paths is the Type-valued identity type (UniMath's `paths`), NOT Prop's eq:\n"
       "   a path can be a Sigma CARRIER (an element of UU), as in the hProp-valued nat order.\n"
       "   paths_to_eq (below) bridges it back to Coq's = for the Nat.* headline laws. *)\n"
-      "Inductive paths {A : Type} (a : A) : A -> Type := idpath : paths a a.\n\n"]))
+      "Inductive paths {A : Type} (a : A) : A -> Type := idpath : paths a a.\n"
+      "(* sum_rect, the target first: elaborated left to right, so its sides are fixed before the methods *)\n"
+      "Definition sum_rect_s {A B : Type} (s : sum A B) (P : sum A B -> Type)\n"
+      "  (f : forall a : A, P (inl a)) (g : forall b : B, P (inr b)) : P s := sum_rect P f g s.\n\n"]))
    _ (map (e \ (dot (emit e))) exports)
    ; --- the bridge: uu's nat ops restated on Nat.* (spec.v's vocabulary), tactic proofs ---
    _ (dot (cat ["\n"

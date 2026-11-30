@@ -96,7 +96,7 @@
 (: tap (_ \ [['finger 1 0 320 10] ['finger 1 1 320 10]]) back (_ \ [['down 362] ['up 362]]) path ("/tmp/lorewin-face-" + show (getpid 0)) ls (listen ['unix path])
    srv (twirl (_ \ (: _ (await ls) c (accept ls) (slurp c))) ()) line (connect ['unix path])
    con {0 [['finger 1 0 100 200] ['finger 1 1 100 200]] 2 (tap 0) 4 [['press 1 320 10] ['release 1 320 10]] 6 (tap 0) 8 [['down 1] ['up 1]]
-       9 (back 0) 10 (tap 0) 12 (back 0) 14 [['finger 1 0 10 10] ['finger 1 1 10 10]]}
+       9 (back 0) 10 (tap 0) 12 (back 0) 14 [['close]]}
    win {'how 'droid 's line 'w 640 'h 400 'H 400 'row 0 'held () 'paper (cask (640 * 400 * 4)) 'said (con 0)}
    st (view-walk {'new (w \ h \ {'w w 'h h 't 0 'win win 'sizes () 'typing () 'thumbs () 'gpu ()}) 'size (st \ w \ r \ pins st 'w w 'h (2 * r) 'sizes ([w r] . st 'sizes))
                   'frame (_ \ "") 'key (st \ a \ st)
@@ -129,7 +129,7 @@
        (tp = ()) (dg = ()) (sk = ()) (em = ())))
 ; a phone's touches where they lean: the base walks by where the thumb is, at once, and past it
 ; runs; one far from it looks; a short right tap hops on its lift with what it could as it came down, a
-; second finger there at once; a left tap is the level's tap; a drag, a long press are none. a corner is
+; second finger there at once, but where the level's tap claims it; a left tap is the level's tap; a drag, a long press are none. a corner is
 ; no way out, and Back is one the second time
 (: gh {'split ()}
    (run fs n) (: path ("/tmp/lorewin-ctl-" + show (getpid 0)) _ (unlink path) ls (listen ['unix path])
@@ -139,7 +139,7 @@
                      'key (st \ a \ pin st 'lg ([a (st 't)] . st 'lg))
                      'tick (st \ (pin win 'said (peep fs (st 't + 1) ()), (n < st 't ? (pin st 'done 1) st)))
                      'look (st \ x \ y \ pin st 'lg ([ 'look (st 't)] . st 'lg)) 'leans (_ \ 1) 'lean (st \ x \ y \ r \ pin st 'lg ([ 'lean (st 't) x y r] . st 'lg))
-                     'poised (st \ 7) 'hop (st \ p \ pin st 'lg ([ 'hop (st 't) p] . st 'lg)) 'tap (st \ x \ y \ [101])
+                     'poised (st \ 7) 'hop (st \ p \ pin st 'lg ([ 'hop (st 't) p] . st 'lg)) 'tap (st \ x \ y \ (x < 320 || 380 < y ? [101] ()))
                      'stick [119 115 97 100 87] 'binds (view-bind view-binds {101 'act}) 'fps 100 'linger 0 'next () 'song (_ \ ()) 'win win})
       _ (close line, catch srv, close ls, unlink path) [(rev (st 'lg)) (st 't) (peep st 'ov {})])
    dn (i \ x \ y \ [['finger i 0 x y]]) up (i \ x \ y \ [['finger i 1 x y]]) mv (i \ x \ y \ [['finger i 2 x y]])
@@ -153,6 +153,7 @@
    out (run {2 (dn 1 (int (b 0)) (int (b 1 - b 2 - 20))) 40 (up 1 (int (b 0)) (int (b 1 - b 2 - 20)))} 50)
    in (run {2 (dn 1 (int (b 0)) (int (b 1 - 0.1 * 400))) 40 (up 1 (int (b 0)) (int (b 1 - 0.1 * 400)))} 50)
    corner (run {2 (dn 1 630 10) 4 (up 1 630 10)} 30)
+   claim (run {2 (dn 1 500 390) 6 (up 1 500 390)} 30)
    back (d \ run {2 [['down 362] ['up 362]] (2 + d) [['down 362] ['up 362]]} 300)
    ; ..a helper's split of a slow frame is taken by the walk, the once
    _ (pin gh 'split "uploads 1") _ (run {} 5) took (gh 'split = ())
@@ -165,7 +166,7 @@
        !(elem 'lean (kinds far)) (elem 'look (kinds far))
        (two? (leans out)) (last out 4) (last out 3 > 0.9) (last out 2 * last out 2 < 0.01)
        (two? (leans in)) !(last in 4) (last in 3 < 0.8) (0.3 < last in 3)
-       (30 < corner 1) (#(corner 0) = 1) (corner 0 0 0 = 'hop)
+       (30 < corner 1) (#(corner 0) = 1) (corner 0 0 0 = 'hop) (elem 'act (kinds claim)) !(elem 'hop (kinds claim))
        (back 400 1 > 290) (back 20 1 < 60) took
        ; ..Back's asking on the bottom row and across it; the base halfway up, and nothing laid for it
        (keys (bk 2) = [24]) (bk 2 24 0 = 0) (#(bk 2 24 1) = 80) (b 1 = 200.0) (view-base 400 640 1 = 496.0) (keys (tap 2) = ())))
