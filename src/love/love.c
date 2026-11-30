@@ -916,10 +916,9 @@ static lvm(lvm_mint) {
  struct mint *y = (struct mint*) Hp;
  Hp += Width(struct mint);
  ini_missing(y, ++g->next_serial);
- return
-  Sp[0] = word(y),
-  Ip += 1,
-  Continue(); }
+ Sp[0] = word(y);
+ Ip += 1;
+ love_musttail return Continue(); }
 
 // (nom n): the name a string spells, a name itself, a fresh mint for anything else
 static lvm(lvm_nomctor) {

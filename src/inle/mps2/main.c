@@ -83,7 +83,7 @@ struct port_vt const love_fd_port_vt = { fd_flush, fd_writen, fd_readn, NULL };
 // (m7exit code): code becomes qemu's exit status
 static lvm(m7exit) {
   m7_exit(getcharm(Sp[0]));
-  return Continue(); }                       // unreached
+  love_musttail return Continue(); }                       // unreached
 
 static union u const nif_m7exit[] = {{m7exit}, {lvm_ret0}};
 static struct def defs[] = { {"m7exit", {.k = nif_m7exit}} };

@@ -80,7 +80,7 @@ struct port_vt const love_fd_port_vt = { fd_flush, fd_writen, fd_readn, NULL };
 // (vexit code): code becomes qemu's exit status
 static lvm(vexit) {
   v_exit(getcharm(Sp[0]));
-  return Continue(); }                       // unreached
+  love_musttail return Continue(); }                       // unreached
 
 static union u const nif_vexit[] = {{vexit}, {lvm_ret0}};
 static struct def defs[] = { {"vexit", {.k = nif_vexit}} };
