@@ -864,20 +864,19 @@
                  (pin c 'sn (c 'sn - 1),
                   p * q))
   (ava c x) (avw c c x)
-  (shadowed? c d x) (: far (d 'far)
-   (tablet? far && 0 <= peep far x -1 && sat (d 'par) x < 0))
   (avw c d x)
    (!d ?
     (: y (gv x gone) (y == gone ? (em2 lvm_index x) (rowpin c x y, kim y)))   ; ==, not the pin: see gv
     (: lfd (assq x (d 'lam)) home (d == c)
      (? (two? lfd) (lz c lfd d)
-        (!home && shadowed? c d x)
-         (c 'par ? (push c 'imp x), em2 lvm_index x)
         (: (stki d2) (lidx x (d2 'imp + d2 'arg))
            (q i j m) (karg (i + stki c) j m)
          (?- (avw c (d 'par) x)
           (0 <= sat d x) (home ? (karg (sidx c x))
                          (c 'par ? (push c 'imp x), q (c 'sn)))
+          ; a name a let binds with no slot: boxfix leaves no read before its row, and the census
+          ; imports every sibling a lambda reads, so ev disagrees with itself
+          (elem x (d 'lets)) (scare 'ev-inconsistent [x 'no-slot])
           (stki d >= 0) (home ? (q (c 'sn))
                          (c 'par ? (push c 'imp x), q (c 'sn))))))))
   ; lambda analyzer
@@ -928,6 +927,7 @@
         a (lambp d ? (#>d - 1) 0)
       (farof >ps (pin t k (0 < a ? a 0)))))
     _ (pin q 'far (farof <cb {}))
+    _ (pin q 'lets (map cap <cb))                ; every name in scope before any row compiles
     ; closures: a cell per lambda sibling, (0 . imports) off its census row, so no closure is
     ; built to learn its captures
     (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr rows))) . a) a)) () prs)
@@ -949,12 +949,17 @@
         (f * g * h)))
     s (pin q 'lam lams,
        c 'sn)
-    g (sput c 0,
+    ; the values run in c, which sees a local let's names: a read takes its slot. a global let's
+    ; value reads a later name as the global
+    ol (c 'lets)
+    g (even && !(c 'par) || pin c 'lets (map cap prs + ol),
+       sput c 0,
        weave prs)
     ; closures final -> backpatch each recorded recursive-fn ref
     f (each (q 'sites) (s \ poke 0 <(cof <s) (peep >s 0 0)),
        pin q 'sites 0,
        pin c 'sn s,
+       pin c 'lets ol,
        ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites)
        ana c ('\ . revcat (map cap prs) [body]))
     h (kap #prs)

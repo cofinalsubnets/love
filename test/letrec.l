@@ -93,3 +93,9 @@
      ['missing '((\ a ((\ f (: a ((\ a (cap (map (\ x (cap (map (\ a 9) (list a)))) (list 9)))) x) (: a (? (< 0 4) x 2) (g y) 5 (+ b 4)))) (\ z (+ z 1000)))) 429)]
      ]
    (test (all (c \ (: r (bxo (c 1)) (r = c 0 && r = bxo (bxsp (c 1))))) bxl)))
+; --- a let's names scope at once: from its own lambdas, an inner name hides an outer one of its spelling ---
+(test
+    (3 = (: (go n) (n < 1 ? 0 (go (n - 1)))  (walk xs) (: (go a k) (two? a ? (go >a (k + 1)) k) (go xs 0))  (walk [1 2 3])))
+    (3 = ((x \ (: f (y \ x)  x 3  (f 0))) 9))                    ; a lambda reads the later row, never the param
+    (4 = ((x \ (: (g u) x  x 4  (g 0))) 9))
+    (1 = (: (f a b) (a + b)  k (y \ y)  h (x \ (: f k (f x 1)))  (h 2))))   ; the inner f's arity, not the outer's
