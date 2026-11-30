@@ -124,3 +124,14 @@
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
  (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23 tl-no24 tl-no25 tl-no26)))
+
+; a refold matches by its pattern's holes alone: a script's hole for a family, applied to a
+; successor and met in a goal it reads back, stays open and the script fails, where it once
+; solved itself and spun. which operand fails first is unspecified
+(test
+ (elq 'tl-l4 '(pi P (pi n nat hProp) h (isaprop (pi n nat (pr1 (P (succ n))))) (isaprop (pi n nat (pr1 (P (succ n))))))
+      '(by (intro P h) (exact h)))
+ (elem (tl-why (_ \ elq 'tl-no27 '(pi Q (pi n nat hProp) k (isaprop (pi n nat (pr1 (Q (succ n))))) (isaprop (pi n nat (pr1 (Q (succ n))))))
+                     '(by (intro Q k) (exact (tl-l4 _ k)))))
+       '(el-hole el-stuck))
+ (peep GLOB 'tl-no27 0 == 0))

@@ -653,11 +653,11 @@
    (: x (el-res p) y (el-res v)
     (x @ ['na f a] (el-res f @
            ['lam _] (el-m en d0 d (el-app (el-res f) a) y)
-           g (el-meta? g ? (el-mho en d0 d g a y) (el-mst en d0 d x y)))
+           g (el-pm? g ? (el-mho en d0 d g a y) (el-mst en d0 d x y)))
          (el-mst en d0 d x y)))
    (el-mst en d0 d x y)
    (? (el-same? x y) 1
-      (el-meta? x) (el-esc d0 d d y ? 0 (el-solve x y))
+      (el-pm? x) (el-esc d0 d d y ? 0 (el-solve x y))
       (two? x && two? y) (<x == <y && (<x = 'clo ? (el-m en d0 (d + 1) (<>x ['nv d]) (<>y ['nv d]))
                                         (: (go u w) (? (two? u && two? w) (el-m en d0 d <u <w && go >u >w) (u == w)) (go >x >y))))
       (x == y))
@@ -766,6 +766,8 @@
 
    ; --- metavariables: neutrals with a name, solved in ELM ---
    (el-meta? v) (v @ ['nv k] (nom? k && peep ELM k 1 = 0) 0)
+   ; a match solves only its pattern's own: a hole solved by matching itself is a cycle
+   (el-pm? v) (el-meta? v && (show (v 1) @ ("er" + _) 1 0))
    (el-res v) (v @ ['nv k] (nom? k ? (peep ELM k 0 @ m (two? m ? (el-res <m) v)) v) v)
    (el-solve v w) (v @ ['nv k] (pin ELM k [w], 1) 0)
    (el-same? x y) (x @ ['nv k] (y @ ['nv j] (k = j) 0) 0)
