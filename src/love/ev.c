@@ -332,13 +332,6 @@ static struct g *ana_imp(struct g *g, struct env **c, word *x) {
  *x = ok(g) ? A(eget(*c, EImps)) : zero;
  return g; }
 
-// (scare 'ev-inconsistent 'x), compiled in x's place
-static struct g *c0_odd(struct g *g, struct env **c, word x) {
- g = gxr(push0(gxl(pushq(gxl(push(g, 2, x, zero))))));                    // ((\ x))
- g = gxl(gxl(pushq(gxr(push0(intern(strof(g, "ev-inconsistent")))))));   // ((\ ev-inconsistent) (\ x))
- g = gxl(intern(strof(g, "scare")));
- return analyze(g, c, ok(g) ? pop1(g) : 0); }
-
 static Ana(ana_v) {
  word y;
  if (!ok(g)) return g;
@@ -355,9 +348,8 @@ static Ana(ana_v) {
     incl(*c, 2);
     g = ana_imp(g, c, &x);
     return push(g, 3, c1_var, x, eget(*c, EStack)); }
-   if (memq(g, eget(d, EStack), x)) return
-     c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack))));
-   return c0_odd(g, c, x); }   // boxfix leaves no read before its row: ev disagrees with itself
+   if (!memq(g, eget(d, EStack), x)) __builtin_trap();   // a read before its row: boxfix leaves none
+   return c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack)))); }
   if (y) {
    // not built yet: a backpatch site on d, the lets-owning scope
    word site = zero;

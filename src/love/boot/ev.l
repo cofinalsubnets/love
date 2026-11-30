@@ -874,9 +874,7 @@
          (?- (avw c (d 'par) x)
           (0 <= sat d x) (home ? (karg (sidx c x))
                          (c 'par ? (push c 'imp x), q (c 'sn)))
-          ; a name a let binds with no slot: boxfix leaves no read before its row, and the census
-          ; imports every sibling a lambda reads, so ev disagrees with itself
-          (elem x (d 'lets)) (scare 'ev-inconsistent [x 'no-slot])
+          (elem x (d 'lets)) (scare 'ev-inconsistent [x 'no-slot])   ; a read before its row, or one the census missed
           (stki d >= 0) (home ? (q (c 'sn))
                          (c 'par ? (push c 'imp x), q (c 'sn))))))))
   ; lambda analyzer
