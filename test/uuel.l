@@ -135,3 +135,18 @@
                      '(by (intro Q k) (exact (tl-l4 _ k)))))
        '(el-hole el-stuck))
  (peep GLOB 'tl-no27 0 == 0))
+
+; a hole applied to distinct binders is a pattern: it solves by abstracting them, so a family
+; impred_isaprop needs is left to the goal. a solution naming a binder made after its hole is refused
+(test
+ (elq 'tl-pat1 '(pi X UU P (pi x X hProp) (isaprop (pi x X (pr1 (P x)))))
+      '(by (intro X P) (exact (impred_isaprop X _ (lam x (pr2 (P x)))))))
+ ('(lam X (lam P (impred_isaprop X (lam ez2 (pr1 (P ez2))) (lam x (pr2 (P x)))))) = ELT 'tl-pat1)
+ (elq 'tl-pat2 '(pi X UU R (hrel X) (isaprop (pi x1 X x2 X (pr1 (R x1 x2)))))
+      '(by (intro X R) (exact (impred_isaprop X _ (lam x1 (impred_isaprop X _ (lam x2 (pr2 (R x1 x2)))))))))
+ (elq 'tl-kk '(pi A UU P (pi a A UU) h (pi a A (P a)) (pi a A (pi b A (P a))))
+      '(by (intro A P h a b) (exact (h a))))
+ (elem (tl-why (_ \ elq 'tl-no28 '(pi X UU Q (pi x X (pi y X UU)) k (pi x X (pi y X (Q x y))) (pi x X (pi y X (Q x y))))
+                     '(by (intro X Q k) (exact (tl-kk X _ _)))))
+       '(el-hole el-stuck))
+ (peep GLOB 'tl-no28 0 == 0))

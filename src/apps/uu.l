@@ -593,7 +593,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} ELM {} ELH {} ELP {} ELC {} el-count {}
+(: ELT {} ELM {} ELD {} ELH {} ELP {} ELC {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vof [['f f] ['a a]] '(f a))
@@ -778,11 +778,30 @@
     (? (el-same? x y) 1
        (el-meta? x) (el-solve x y)
        (el-meta? y) (el-solve y x)
-       (el-flex? x || el-flex? y) 0
+       (el-flex? x || el-flex? y) (el-flex? x && el-pu d x y || el-flex? y && el-pu d y x)
        (two? x && two? y && <x == <y)
         (<x = 'clo ? (el-uni (d + 1) (<>x ['nv d]) (<>y ['nv d]))
           (: (go u w) (two? u && two? w ? (el-uni d <u <w, go >u >w) 0) (go >x >y)))
        0))
+   ; ?m x1 .. xn, the xs distinct levels: ?m is y with the xs abstracted, if y names no level
+   ; past ?m's own and not ?m itself
+   (el-spn v) (el-res v @ ['na f a] (el-spn f @ [m as] [m (el-cat as [a])] ()) g (el-meta? g ? [g ()] ()))
+   (el-occ k t) (? (atom? t) (t == k) (any (el-occ k) t))
+   (el-pu d x y)
+   (el-spn x @ [m as]
+    (: js (map (a \ el-res a @ ['nv j] (charm? j ? j -1) -1) as)
+       dm (peep ELD (m 1) -1)
+       zs (map (i \ intern ("ew" + show i)) (jot #js))
+       (dist l) (l @ (j . u) (j >= 0 && !(elem j u) && dist u) 1)
+       (lams u t) (u @ (z . w) ['lam z (lams w t)] t)
+       (bind u w) (u @ (z . r) ([z ['nv <w]] . bind r >w) ())
+     (? (dm < 0 || !(dist js)) 0
+        (: was (peep ELH 2 0)
+           t (pin ELH 2 1, el-rb (el-cat (bind zs js) (el-env () dm)) 0 d y)
+           _ (pin ELH 2 was)
+         (? (el-occ (m 1) t || any (j \ !(elem j js) && el-occ (el-fresh j) t) (map (+ dm) (jot (d - dm)))) 0
+            (el-solve m (el-vof (el-env () dm) (lams zs t)))))))
+    0)
    ; a term still naming an open metavariable reads it as that neutral
    (el-metas t) (? (nom? t) (peep ELM t 1 = 0 ? [[t ['nv t]]] ())
                    (two? t) (catmap el-metas t)
@@ -796,7 +815,7 @@
    ; --- is known, and one that needs a goal waits for a later argument to give it ---
    (el-spine cx en d t G)
    (: h (el-inf cx en d <t) Ht (el-ty cx en d h) as >t
-      ms (map (_ \ (intern ("em" + show (el-tick 0))) @ k (pin ELM k 0, ['nv k])) as)
+      ms (map (_ \ (intern ("em" + show (el-tick 0))) @ k (pin ELM k 0, pin ELD k d, ['nv k])) as)
       (at T vs) (vs @ (v . u) (T @ ['pi A q] (u @ () [A (capp q v)] (at (capp q v) u))
                                  (scare 'el-not-a-pi t)) T)
       (dom i) (: (go T vs j) (T @ ['pi A q] (j = i ? A (go (capp q <vs) >vs (j + 1))) (scare 'el-not-a-pi t))
@@ -1047,7 +1066,7 @@
        hd (sp ? <f f) gv (sp ? >f ())
        h (el-inf cx en d hd) Ht (el-ty cx en d h) R (el-rb en 0 d)
        (tat k)
-       (: ms (map (_ \ (intern ("em" + show (el-tick 0))) @ m (pin ELM m 0, ['nv m])) (jot k))
+       (: ms (map (_ \ (intern ("em" + show (el-tick 0))) @ m (pin ELM m 0, pin ELD m d, ['nv m])) (jot k))
           (go T vs ds) (vs @ (v . u) (T @ ['pi A q] (go (capp q v) u (A . ds)) 'nopi) [T (rev ds)])
         ; el-uni solves what it can; the codomain with its solutions laid must then be the goal
         (go Ht ms () @ r (r == 'nopi ? r
