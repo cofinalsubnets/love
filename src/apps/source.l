@@ -131,15 +131,15 @@
           (: b1 (cask 65536)
              b2 (cask 65536)
              (go r1 r2)
-              (: r1 (#r1 ? r1 (src-chunk q1 b1))
-                 r2 (#r2 ? r2 (src-chunk q2 b2))
-                 n1 #r1
-                 n2 #r2
+              (: r1' (#r1 ? r1 (src-chunk q1 b1))
+                 r2' (#r2 ? r2 (src-chunk q2 b2))
+                 n1 #r1'
+                 n2 #r2'
                  m (n1 < n2 ? n1 n2)
                  (? (0 = m) (n1 + n2 @ 0 1 0)      ; both ended, same place
-                    (n1 = n2) (r1 = r2 ? (go "" "") 0)   ; the even case: no snip at all
-                    (snip r1 0 m != snip r2 0 m) 0
-                    (go (snip r1 m n1) (snip r2 m n2))))
+                    (n1 = n2) (r1' = r2' ? (go "" "") 0)   ; the even case: no snip at all
+                    (snip r1' 0 m != snip r2' 0 m) 0
+                    (go (snip r1' m n1) (snip r2' m n2))))
              v (go "" "")
              (close q1,
               close q2,

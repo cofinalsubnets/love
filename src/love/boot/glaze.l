@@ -569,21 +569,21 @@
     (: ps (init >s)  M (: m (last >s) (two? m && <m = letc ? (': . >>m) m))   ; a walked let at the top reads as its surface
        lp (amble-loop M)
        go   (lp ? <lp 0)     vars0 (lp ? <>lp ())
-       GB0  (lp ? (lp 2) 0)  inits (lp ? (lp 3) ())
+       GB0  (lp ? (lp 2) 0)  inits0 (lp ? (lp 3) ())
        shad (filter (v \ elem v ps) vars0)
        ren  (map (v \ [v (nom 0)]) shad)
        vars (map (v \ (: r (assoc v ren) (r ? <>r v))) vars0)
        st   {}                                                 ; 'l = the inner-lambda entries, in site order (the marker's index)
        GB   (lp ? (foldl (b \ pr \ asub <pr <>pr b) (ainl GB0 inl st) ren) 0)   ; the sites first, so a shadowing loop var renames their imports too
        k    #vars
-       body (lp ? GB (ainl M inl st))
+       body0 (lp ? GB (ainl M inl st))
        env  (vars + ps)
        ; shd = the op words this frame or an enclosing letrec (farq) rebinds; adesug, amble-ok?, asafe
        ; and acg all mask through it, since env alone cannot see the enclosing binder
        shd  (filter (nm \ elem nm env || farq nm) aopnames)
        denv (env + shd)
-       body (adesug denv ti ta body)
-       inits (map (i \ adesug denv ti ta (ainl i inl st)) inits)
+       body (adesug denv ti ta body0)
+       inits (map (i \ adesug denv ti ta (ainl i inl st)) inits0)
        ins  (st 'l)
        nin  #ins
        ; self: the letrec name (ala's nm, 0 when anonymous). a saturated tail self-call jumps the body

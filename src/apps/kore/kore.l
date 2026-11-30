@@ -331,19 +331,19 @@
                   + upad 7 (show d) + "\t" + upad 7 (radix d 16) + "\t" + nm + "\n")))
        ; the status is the last trouble's: 1 a file not there, 3 one not an object
        (add a s) [(a 0 + s 0) (a 1 + s 1) (a 2 + s 2) (0 < s 3 ? (s 3) (a 3))]
-       (bad c m) (say err ("size: " + m + "\n"), [0 0 0 c])
+       (bad' c m) (say err ("size: " + m + "\n"), [0 0 0 c])
        (one a f)
         (uread f @ r
-           (atom? r ? (add a (bad 1 ("'" + f + "': No such file")))
+           (atom? r ? (add a (bad' 1 ("'" + f + "': No such file")))
             (: b <>r ms (ar-mems b)
                (? (bu-elf? b) (bu-berk b @ s
                                  (row s f, add a (s + [0])))
                   (two? ms)
                    (foldl (\ a2 m (bu-elf? <>m ? (bu-berk <>m @ s
                                                     (row s (<m + " (ex " + f + ")"), add a2 (s + [0])))
-                                   (add a2 (bad 3 (<m + ": file format not recognized")))))
+                                   (add a2 (bad' 3 (<m + ": file format not recognized")))))
                           a ms)
-                  (add a (bad 3 (f + ": file format not recognized")))))))
+                  (add a (bad' 3 (f + ": file format not recognized")))))))
        tot (foldl one [0 0 0 0] fs)
        (t? ? (row tot "(TOTALS)") 0,
         flush out,

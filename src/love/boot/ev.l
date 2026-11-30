@@ -954,9 +954,9 @@
     ; rs: the census rows still to weave, in place; nxt finds n's next, (row . the rest)
     (nxt n rs) (? (atom? rs) (() . rs) (<<rs == n) rs (nxt n >rs))
     (weave nds rs) (atom? nds ? id
-     (: nd <nds n <nd d >nd l (lambp d) m (l ? (nxt n rs) rs)
-        d (?- d l (: cls (assoc n lams) im ><m
-                             x (ala q im >d n 1)
+     (: nd <nds n <nd d0 >nd l (lambp d0) m (l ? (nxt n rs) rs)
+        d (?- d0 l (: cls (assoc n lams) im ><m
+                             x (ala q im >d0 n 1)
                              ; the import row is frozen: every compiled ref site applied
                              ; its census row, so a compile that captures otherwise would misapply them
                            (>x != im ? (ev-odd n >x im),

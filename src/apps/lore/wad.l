@@ -329,8 +329,8 @@
    f3 (st 'hp > 0 ? (gun-over st f2 w h vh) f2)
    f4 (said st f3 w h vh)
    f5 (bh @ 0 f4 (pin (pin (iota (w * h) * 0) (iota (w * vh)) f4) (iota (w * bh) + w * vh) (bar-px st w bh)))
-   k (flash st) T (sc 'tints k)
-   (k > 0 && two? T ? (tinted f5 T) f5))
+   k' (flash st) T (sc 'tints k')
+   (k' > 0 && two? T ? (tinted f5 T) f5))
  ; --- the status bar: STBAR's 320 by 32 and what lies over it, placed by eye: ammo 0-46,
  ;     health 48-104, arms 104-143, face 143-178, armor 178-236, keys 236-249 ---
  (bar? st) (string? (lump (st 'wd) "STBAR"))

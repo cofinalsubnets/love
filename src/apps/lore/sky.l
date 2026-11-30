@@ -189,9 +189,9 @@
  ; ..the sky's table by the sun's height, a painted one's colours as they are
  (air-of wx sy) (: K (kit wx) k (int (floor (sy * 2048.0 + 0.5))) t (peep K k ())
    (tray? t ? t
-    (: t (air-raw wx air-w air-h (k / 2048.0)) t (K 'p = () ? (air-seen t) t)
+    (: t (air-raw wx air-w air-h (k / 2048.0)) t' (K 'p = () ? (air-seen t) t)
        _ (air-kept < #(keys K) ? (each (filter charm? (keys K)) (k \ pin K k ())) 0)
-       (pin K k t, t))))
+       (pin K k t', t'))))
  (air-seen t) (: l (net t / #t) i (iota #t // 3 * 3) m (max 1e-9 (0.3 * t i + 0.6 * t (i + 1) + 0.1 * t (i + 2)))
    (t * (m ** -air-q * (air-gain * (max l 1e-9 / air-noon) ** -air-p))))
  ; ..down rays, the sun's height and bearing, t under a 'turn

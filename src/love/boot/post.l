@@ -388,7 +388,7 @@
    ; a nom or string -> the canonical nom, () for an unknown one
    archof (arch-canon * name)
    ; total: an unknown spelling passes through as its nom, for the refuser to name
-   (arch-nom s) (: s (name s) (peep arch-canon s s))
+   (arch-nom s) (: s' (name s) (peep arch-canon s' s'))
    arch-mach arch-uname)
 
 (: car cap cdr cup cons .

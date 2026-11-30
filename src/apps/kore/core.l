@@ -419,11 +419,11 @@
             1 #(show tb))
        ; GNU's column order: lines words characters bytes, the widest line
        (fmt cnt) (: a (x? ? [(upad wdt (show (cnt 4)))])
-                    a (c? ? (upad wdt (show (c3 cnt)) . a) a)
-                    a (m? ? (upad wdt (show (c4 cnt)) . a) a)
-                    a (w? ? (upad wdt (show <>cnt) . a) a)
-                    a (l? ? (upad wdt (show <cnt) . a) a)
-                    (ujoin a))
+                    a' (c? ? (upad wdt (show (c3 cnt)) . a) a)
+                    a'' (m? ? (upad wdt (show (c4 cnt)) . a') a')
+                    a''' (w? ? (upad wdt (show <>cnt) . a'') a'')
+                    a'''' (l? ? (upad wdt (show <cnt) . a''') a''')
+                    (ujoin a''''))
        (emit rs) (two? rs ?
                     (<rs @ row
                      (say out (fmt <>row),

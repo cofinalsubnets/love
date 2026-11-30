@@ -1120,8 +1120,8 @@
    ; a64 renames by position: x4 is also an arg register, so only the base slot's r4 becomes fp;
    ; then t32's q4 is r4
    a4base (: t (foldl (t \ o \ pin t o 2) {} (ldops9 + fldops + xops + fxops + leaops + '(cmprm)))
-           t (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
-         (pin t 'alurm 4))
+           t' (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
+         (pin t' 'alurm 4))
    (a4ize fs)
     (: (go (f . u))
         (: bp (two? f ? (peep a4base <f -1) -1)
@@ -1219,10 +1219,10 @@
    ; frame elision (frees rbp, the glaze's Ip): slots re-address off sp at off + K9 + D, K9 = K + the
    ; link bytes, so a call at a 16-multiple D keeps push r4's alignment; scan proves D at every label
    uoff (: t (foldl (t \ o \ pin t o 3) {} (ldops9 + fldops + leaops + '(cmprm)))
-           t (foldl (t \ o \ pin t o 5) t (xops + fxops))
-           t (foldl (t \ o \ pin t o 2) t (stops9 + siops + '(cmpm)))
-           t (foldl (t \ o \ pin t o 4) t (stxops + fstxops))
-         (pin t 'alurm 5))
+           t' (foldl (t \ o \ pin t o 5) t (xops + fxops))
+           t'' (foldl (t \ o \ pin t o 2) t' (stops9 + siops + '(cmpm)))
+           t''' (foldl (t \ o \ pin t o 4) t'' (stxops + fstxops))
+         (pin t''' 'alurm 5))
    ; rebuild f with operand i9 replaced
    (reop f i9 v) (: (go (a . u) i) ((i = i9 ? v a) . go u (i + 1)) (go f 0))
    ; riscv slot rebase: fp links at the frame bottom (c.ld/c.sd want unsigned offsets), so fp-relative
@@ -4446,8 +4446,8 @@
                                       dn >l (<x = 'decl && two? >><l ? (<l . a) a)))
                          (dn ps c9))
                      c9)
-              c8 (cen <x c8)
-              (cen >x c8)))
+              c8' (cen <x c8)
+              (cen >x c8')))
        cds (cen items ())
        ; ..and what an immediate local's initializer names is one too, so a spliced
        ; `char *k = &((char *)key)[branch]` folds once key's own address has
@@ -4840,7 +4840,7 @@
    (cgfn g f)                                       ; ('fn name params ('blk items)) -> forms | 'bad
     ; ..and once more past the prune: an arm it dropped may have been a name's other value
     (: _ (pin g 'ainln {'k 0})
-       f (bcpfin g (: k0 (kprop g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f)))))))))))
+       f' (bcpfin g (: k0 (kprop g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f)))))))))))
                       u0 (unrl g k0 @ u9 (u9 = k0 ? u9 (kinl g u9)))
                       k1 (srs g (sra g (u0 = k0 ? k0 (kprop g u0))))
                       (ovfold g k1 @ k2 (two? k2 ? (kprop g k2) k1)))
@@ -4848,12 +4848,12 @@
        ; the tree passes probe addresses (kprop's, an asm operand's) before every constant has
        ; arrived; a name such a probe could not resolve is no refusal's cause
        _ (pin g 'undecl ())
-       params <>>f
-       _ (: (has? x) (? (atom? x) () (<x = 'ssp) 1 (any has? x)) (pin g 'sspf (has? (f 3))))   ; a canary keeps its cell
+       params <>>f'
+       _ (: (has? x) (? (atom? x) () (<x = 'ssp) 1 (any has? x)) (pin g 'sspf (has? (f' 3))))   ; a canary keeps its cell
        _ (fnreset g)                                 ; the whole per-fn pin record wiped
        ; -- VLA prep: each site takes a pointer slot + a size slot, the size zeroed after the param
        ; spill (the decl lane reads 0 = never allocated) --
-       _ (pins g 'fn <>f 'vslots {})
+       _ (pins g 'fn <>f' 'vslots {})
        ; an alloca must run where no operand is parked on the stack: under a statement, a cast,
        ; a comma, a ?: or a plain variable's assignment, as another alloca's size, or left of an
        ; operator, which compiles first (| aside: gather may reorder its terms)
@@ -4866,7 +4866,7 @@
                       (<e = 'decl) (any (d \ two? d && two? >d && two? >>d && xs <>>d) <>e)
                       (e @ ('cast _ x) (xs x) ('comma a b) (xs a || xs b) ('asn ('var _) r) (xs r)
                            ('cond c a b) (xs c || xs a || xs b) ('bin o a b && o != '|) (xs a || un b) (un e)))
-            (pin g 'abad (xs (f 3))))
+            (pin g 'abad (xs (f' 3))))
        ; the labels whose address the body takes; a computed goto may land on any of them, so
        ; homing stands off as for an asm (every name is live at the jump). a call that returns
        ; twice does the same: the second return restores callee-saved registers, not memory
@@ -4877,7 +4877,7 @@
                            (pins g 'hasasm 1 'twice 1, lt >x (lt <x acc))
                           (lt >x (lt <x acc)))
             twice twicefns
-            (pin g 'ltaken (rev (lt (f 3) ()))))
+            (pin g 'ltaken (rev (lt (f' 3) ()))))
        _ (: (dscan prs a2)
                (atom? prs ? a2
                   (<><prs @ ty9
@@ -4888,14 +4888,14 @@
                   (<x == 'decl && two? >x) (dscan <>x acc)
                   (vlist x acc))
               (vlist l acc) (atom? l ? acc (vlist >l (vscan <l acc)))
-              idxs (vscan (f 3) ())
+              idxs (vscan (f' 3) ())
               (mk l a2)
                (!(two? l) ? a2
                   (: po (ntmp g 'long) so (ntmp g 'long)
                      (pin (g 'vslots) <l [po so],
                       mk >l (a2 + [['st 'r4 so 'r0]]))))
               (two? idxs ? ('((li r0 0)) + mk idxs ())))
-       sig (g 'sigs <>f)
+       sig (g 'sigs <>f')
        vararg (two? sig ? (sig 2))
        ; the epilogue is per-fn: a vararg t32/rv fn drops its push block on the way out; where the
        ; frame hangs off its top, the restores are csframe's (rests)
@@ -4907,9 +4907,9 @@
                         (v6m? g) epi-t16 (arm? g) epi-a64 epi)
              @ e9 (cstop? g ? ('((rests)) + e9) e9)))
        ; lo.l lays after this file: its names resolve at the call
-       (mprof 'lo (_ \ (cite 'moon 'lofn) g f params sig) @
+       (mprof 'lo (_ \ (cite 'moon 'lofn) g f' params sig) @
          'bad ((cite 'moon 'lorefuse) g)
-         fs (dlin g (mprof 'lotail (_ \ (cite 'moon 'lotail) g fs)) @ r (g 'dlcur && dlfin g <>f, r))))
+         fs (dlin g (mprof 'lotail (_ \ (cite 'moon 'lotail) g fs)) @ r (g 'dlcur && dlfin g <>f', r))))
 
    ; the data tail -> (dataforms nifforms imgforms extras bssforms rodataforms) | 'bad, extras ((name forms
    ; ro?) ..) per other named section in declaration order. love_nifs packs for the linker's __start_/__stop_
@@ -5210,8 +5210,8 @@
                      ; on xtensa, whose call0 reaches words alone
                      an (peep (g 'aligns) nm 2 @ a (max (max a (xt? g || mp? g ? 4 2)) (falgn g)))
                      pf (pfeof g nm)
-                     r (x64? g ? (lheads r) r)
-                     fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r) r)
+                     r' (x64? g ? (lheads r) r)
+                     fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r') r')
                           + (wasm? g ? () (catmap (a \ [['label (fn-end a)] ['label (fn-type a)]]) (nm . map (f \ <>f) al2))))   ; elf's size and type
                      ; a fn that named its section leaves .text for that stream, its align riding out as the section's grain
                      sc (peep (g 'sects) nm ())

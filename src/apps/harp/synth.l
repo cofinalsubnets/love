@@ -358,8 +358,8 @@
  (synth-keys st w h) (st 'fc ? (slip-box (st 'ps) 'keys) [0 0 w h])
  ; the strip's key at x y, its index of 32 from c an octave under middle c, else ()
  (synth-cell st w h x y)
-  (: b (synth-keys st w h) w (b 2) x (x - b 0) y (y - b 1) cw (w // 32) y0 (min synth-trows (b 3 // 16) * 16 + 16) kh (min 96 (b 3 - y0 - 8))
-     (? (x < 0 || 32 * cw <= x || y < y0 || y0 + kh <= y) () (x // cw)))
+  (: b (synth-keys st w h) w' (b 2) x' (x - b 0) y' (y - b 1) cw (w' // 32) y0 (min synth-trows (b 3 // 16) * 16 + 16) kh (min 96 (b 3 - y0 - 8))
+     (? (x' < 0 || 32 * cw <= x' || y' < y0 || y0 + kh <= y') () (x' // cw)))
  ; a finger on the strip: down holds its key's note, a slide takes the next, up lets it go
  (wtouch st i) (: s (12.0 * st 'oct + i - 12)
    (pin st 'tk i, st 'latch ? (synth-drone st s) (synth-hold st 'touch s)))
