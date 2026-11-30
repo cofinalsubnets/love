@@ -560,13 +560,16 @@
   (rmkeys ps env) (filter (p \ !(elem <p ps)) env)                         ; drop shadowed substitutions
   (colnms bs) (atom? >bs ? ()                                                  ; a :'s binder noms, a define's head too
                (: n <(dsug <bs 0) (nom? n ? (n . colnms >>bs) (colnms >>bs))))
+  ; ps over env: a mint for a name some value substituted under it reads, else the name kept
+  (occn v e) (? (e == v) 1 (atom? e) 0 (occn v <e || occn v >e))
+  (bfresh ps env) (: vs (map cup (rmkeys ps env)) (map (p \ p . (p != '_ && any (occn p) vs ? (nom 0) p)) ps))
   (bsub env x) (?                                                                     ; capture-avoiding substitution
    (nom? x) (assq x env @ (_ . x) x x)
    (atom? x) x
    (<x == '\) (atom? >>x ? x
-      (: r (lp x) ps <r ren (map (p \ p . nom 0) ps)                      ; rename binders fresh -> no capture
+      (: r (lp x) ps <r ren (bfresh ps env)                                ; a binder renames only where it would capture
          ('\ . (map cup ren + [(bsub (ren + rmkeys ps env) (last x))]))))
-   (<x == ':) (: y (': . dsrows >x) nms (colnms >y) ren (map (p \ p . nom 0) nms)   ; whole-form, so an entangled : never reaches here (entg?)
+   (<x == ':) (: y (': . dsrows >x) nms (colnms >y) ren (bfresh nms env)   ; whole-form: every row and the body see every row
       (map (e \ bsub (ren + rmkeys nms env) e) y))
    (map (e \ bsub env e) x))
   (dsrows bs) (atom? >bs ? bs (dsug <bs <>bs @ (n . d) (n . d . dsrows >>bs)))   ; (f a) B as f (\ a B), so the renaming sees f
@@ -610,30 +613,13 @@
            (cprop (two? rest ? (f2 . rest) f2) se (burn fl) op bnd pb))
         (keep2 x h2 as)))))                                                     ; a lambda body escaping at a value position -> decline (the escape law)
   ; a param that shadows an enclosing lambda param or let name renames to a fresh mint (with its
-  ; like-named inners: one cluster, so a pre-pin read still sees the outer) -- ana's letrec loads
+  ; like-named inners: one cluster) -- ana's letrec loads
   ; a sibling's captures by name at each reference site, and a shadow would hand it its own value.
   (cplam x se fl op bnd pb) (atom? >>x ? x                                       ; (\ v) quote -> leave
    (: r (lp x)
     (any (p \ p != '_ && elem p pb) <r ?
        (cplam (foldl (\ z p (p != '_ && elem p pb ? (sub1 z p (nom 0)) z)) x <r) se fl op bnd pb)
        (relam x r (cprop >r (sehide <r se) fl 0 (<r + bnd) (<r + pb))))))          ; the body is a value -> op 0
-  ; eager reads see let*, closures letrec*: bsub renames a :'s binders over the whole form, but
-  ; a bare read before its name's pin reads the outer binding, and the rename would capture it.
-  ; so a body with such an entangled : declines beta and the splice. over-approximate: any
-  ; not-yet-pinned sibling name in a def flags.
-  (occn v e) (? (e == v) 1 (atom? e) 0 (occn v <e || occn v >e))
-  (entg? x) (?
-   (atom? x) 0
-   (<x == '\) (atom? >>x ? 0 (entg? (last x)))
-   (<x == ':) (: nms (colnms >x)
-      (walk bs pn) (?
-       (atom? bs) 0
-       (atom? >bs) (entg? <bs)
-       (? (any (v \ !(elem v pn) && occn v <>bs) nms) 1
-          (entg? <>bs) 1
-          (walk >>bs (<bs . pn))))
-      (walk >x ()))
-   (any entg? x))
   ; se is the let's own scope, its names hidden on the way in: each binding pins its name as it
   ; goes, so a value sees the bindings before it and the body sees them all
   (cpbinds bs se fl op bnd pb) (?
@@ -683,9 +669,7 @@
                (two? hr && 2 = #hr && dch? <hr (>hr + as) bnd se fl)
                  (cprop (dch-ap <>hr <hr as) se fl op bnd pb)                                     ; ((N f) x ..)
                (lambp hr && two? as && fuel? fl hr)
-                (? (entg? (last hr))                   ; an entangled : in the body -> no bsub lane is sound
-                    (keep2 x h2 as)
-                   (allp as se)
+                (? (allp as se)
                     (: red (cprop (beta hr as) se (burn fl) op bnd pb)                         ; known lambda -> beta, re-cprop (fuel-bounded)
                      (op || !(lambp red) ? red (keep2 x h2 as)))                    ; escaping lambda result -> keep the closure
                    (bspl x h h2 hr as se fl op bnd pb))
