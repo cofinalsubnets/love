@@ -57,8 +57,9 @@ static word
 // ev
 static love_noinline struct g *c0(struct g *g, lvm_t *y);
 
-// a function's compile state. fars: a let's binding names, pinned before its lambdas compile
-enum { EStack, EArgs, EImps, ELams, EBranch, EExit, ESites, EFars, EN };
+// a function's compile state. lets: every name a let binds, (name . box) once its lambda is
+// built, else (name . 0), all in scope before any row compiles
+enum { EStack, EArgs, EImps, ELets, EBranch, EExit, ESites, EN };
 struct env {
  struct env *par; // enclosing scope
  word len,        // thread length: a fixnum, so no store to it needs a barrier
@@ -331,6 +332,13 @@ static struct g *ana_imp(struct g *g, struct env **c, word *x) {
  *x = ok(g) ? A(eget(*c, EImps)) : zero;
  return g; }
 
+// (scare 'ev-inconsistent 'x), compiled in x's place
+static struct g *c0_odd(struct g *g, struct env **c, word x) {
+ g = gxr(push0(gxl(pushq(gxl(push(g, 2, x, zero))))));                    // ((\ x))
+ g = gxl(gxl(pushq(gxr(push0(intern(strof(g, "ev-inconsistent")))))));   // ((\ ev-inconsistent) (\ x))
+ g = gxl(intern(strof(g, "scare")));
+ return analyze(g, c, ok(g) ? pop1(g) : 0); }
+
 static Ana(ana_v) {
  word y;
  if (!ok(g)) return g;
@@ -341,9 +349,17 @@ static Ana(ana_v) {
    // level imps would alias an uninitialized arg slot
    if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
    return c0_ix(g, c, lvm_index, x); }
-  // a let's lambda
-  if ((y = assq(g, eget(d, ELams), x))) {
-   // not built yet: a backpatch site on d, the lams-owning scope
+  // a name a let binds: its lambda once built, else a slot here or an import from beneath
+  if ((y = assq(g, eget(d, ELets), x)) && zerop(B(y))) {
+   if (d != *c) {
+    incl(*c, 2);
+    g = ana_imp(g, c, &x);
+    return push(g, 3, c1_var, x, eget(*c, EStack)); }
+   if (memq(g, eget(d, EStack), x)) return
+     c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack))));
+   return c0_odd(g, c, x); }   // boxfix leaves no read before its row: ev disagrees with itself
+  if (y) {
+   // not built yet: a backpatch site on d, the lets-owning scope
    word site = zero;
    if (zerop(lget(g, y, LThread))) {
     mm(g, &d), mm(g, &y);
@@ -361,12 +377,6 @@ static Ana(ana_v) {
   // a let binding in this scope: a direct stack slot
   if (d == *c && memq(g, eget(d, EStack), x)) return
     c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack))));
-  // the shadow guard: d's let binds x (fars) before it is a lams entry or a slot, so the walk
-  // must not escape to an enclosing binding of the same spelling
-  if (!zerop(eget(d, EFars)) && memq(g, eget(d, EFars), x) &&
-      !(!zerop(d->par) && memq(g, eget(d->par, EStack), x))) {
-   if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
-   return c0_ix(g, c, lvm_index, x); }
   // a let binding, closure var or arg; from an enclosing scope, imported so c1_var's offset holds
   if (memq(g, eget(d, EStack), x) || memq(g, eget(d, EImps), x) || memq(g, eget(d, EArgs), x)) {
    incl(*c, 2);
@@ -432,7 +442,7 @@ static struct g *c0_lambda(struct g *g, struct env **c, intptr_t imps, intptr_t 
    word p = A(e), hit = 0; struct str *nm;
    if (!nomp(p) || ((nm = nom_str(g, p)) && len(nm) == 1 && *txt(nm) == '_')) continue;
    for (struct env *d2 = *c; !hit && !zerop(d2); d2 = d2->par)
-    hit = memq(g, eget(d2, EArgs), p) || memq(g, eget(d2, EFars), p)
+    hit = memq(g, eget(d2, EArgs), p) || assq(g, eget(d2, ELets), p)
        || memq(g, eget(d2, EStack), p);
    if (!hit) continue;
    mm(g, &p);
@@ -557,7 +567,7 @@ static struct g *rev(struct g *g, word l) {          // -> the reversed copy, pu
 static bool lexbound(struct g *g, struct env *d, word x) {
  for (; !zerop(d); d = d->par)
   if (memq(g, eget(d, EArgs), x) || memq(g, eget(d, EStack), x) ||
-      memq(g, eget(d, EFars), x) || assq(g, eget(d, ELams), x)) return true;
+      assq(g, eget(d, ELets), x)) return true;
  return false; }
 
 static love_inline Ana(ana_2, word a, word b) {
@@ -614,21 +624,20 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!ok(g)) return forget();
  struct env *q = (struct env*) pop1(g), **c = &q;
  word nom = zero, def = zero, ndef = zero, lam = zero,
-      v = zero, d = zero, e = zero, os = zero;
+      v = zero, d = zero, e = zero, lets = zero;
  mm(g, &nom), mm(g, &def), mm(g, &ndef), mm(g, &lam);
- mm(g, &d); mm(g, &e); mm(g, &v); mm(g, &q); mm(g, &os);
+ mm(g, &d); mm(g, &e); mm(g, &v); mm(g, &q); mm(g, &lets);
 
- // the binding names pinned before any lambda compiles, or a walk resolves an inner nom to an
- // enclosing sibling and under-applies (ev.l avb's 'far guard)
+ // every name in scope before any row compiles: a lambda reads a sibling as an import, never
+ // an outer binding of its spelling
  for (d = exp; chainp(d) && chainp(B(d)); d = BB(d)) {
   for (e = A(d); chainp(e) && !nomp(e); e = A(e)); // (f x..) define-sugar to the name
-  g = gxl(push(g, 2, e, eget(q, EFars)));
+  g = gxl(gxl(push(g, 3, e, zero, lets)));
   if (!ok(g)) return forget();
-  g = eset(g, &q, EFars, pop1(g)); }
+  lets = pop1(g); }
+ g = eset(g, &q, ELets, lets);
 
- // vars and defs, each earlier binding exposed on the enclosing stack so a sibling ref
- // captures rather than reading a same-named global; restored before emission
- os = eget(*b, EStack);
+ // vars and defs
  while (chainp(exp) && chainp(B(exp))) {
   for (d = A(exp), e = AB(exp); chainp(d) && !nomp(d); e = pop1(g), d = A(d)) {  // a named sym is a chain: stop at it
    g = gxl(push(g, 2, e, zero));
@@ -643,10 +652,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
    g = gxl(gxr(lbox(c0_lambda(g, c, zero, B(e)))));
    if (!ok(g)) return forget();
    lam = pop1(g); }
-  g = gxl(push(g, 2, d, eget(*b, EStack)));
-  g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
   exp = BB(exp); }
- g = eset(g, b, EStack, os);
 
  intptr_t l = llen(nom);
  bool oddp = chainp(exp),
@@ -673,7 +679,8 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
   g = ldels(g, lam, lget(g, A(e), LImps));
   if (ok(g)) g = lset(g, A(e), LImps, pop1(g)); }
 
- g = eset(g, c, ELams, lam);
+ g = append(push(g, 2, lam, lets));
+ g = eset(g, c, ELets, ok(g) ? pop1(g) : zero);
  g = append(gxl(pushq(push(g, 2, nom, exp))));
 
  if (!ok(g)) return forget();
@@ -684,20 +691,16 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  for (d = lam; ok(g) && chainp(d); d = B(d)) g = lset(g, A(d), LThread, zero);
 
  // ndef: def with each closure for its source, consed over the reversed def into literal order.
- // lam runs in that order too, matched by place: a let may bind one name twice
+ // lam runs in that order too, matched by place
  word dl = lam;
  mm(g, &dl);
  for (e = nom, v = def; ok(g) && chainp(e); e = B(e), v = B(v)) {
   word nv;
   if (lambp(g, A(v))) {
    d = A(dl);
-   // a name this binding's body calls is its latest binding before this one, else the latest
-   g = append(push(g, 2, B(dl), lam));
-   if (ok(g)) g = eset(g, c, ELams, pop1(g));
    dl = B(dl);
    size_t nb = llen(lget(g, d, LImps)); // frozen: sites already applied it
    g = c0_lambda(g, c, lget(g, d, LImps), BA(v));
-   if (ok(g)) g = eset(g, c, ELams, lam);
    if (!ok(g)) return forget();
    g = lset(g, d, LThread, A(g->sp[0]));        // the pair stays on the stack: either
    if (ok(g)) g = lset(g, d, LImps, B(g->sp[0]));   // put can move it
@@ -719,6 +722,10 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!ok(g)) return forget();
  nom = pop1(g);
  g = analyze(g, b, exp);
+ // the values run in the enclosing scope, which sees a local let's names: a read takes its
+ // slot. a global let's value reads a later name as the global
+ v = eget(*b, ELets);
+ if (!globp) g = append(push(g, 2, lets, v)), g = eset(g, b, ELets, ok(g) ? pop1(g) : zero);
  g = gxl(push(g, 2, zero, e = eget(*b, EStack)));
  g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  for (def = ndef; chainp(nom); nom = B(nom), def = B(def))
@@ -728,6 +735,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
   g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  return
   g = eset(g, b, EStack, e),
+  g = eset(g, b, ELets, v),
   incl(*b, 2),
   g = push(g, 2, c1_apn, putcharm(l)),
   forget(); }
