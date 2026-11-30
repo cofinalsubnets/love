@@ -1120,8 +1120,8 @@
    ; a64 renames by position: x4 is also an arg register, so only the base slot's r4 becomes fp;
    ; then t32's q4 is r4
    a4base (: t (foldl (t \ o \ pin t o 2) {} (ldops9 + fldops + xops + fxops + leaops + '(cmprm)))
-           t' (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
-         (pin t' 'alurm 4))
+           t1 (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
+         (pin t1 'alurm 4))
    (a4ize fs)
     (: (go (f . u))
         (: bp (two? f ? (peep a4base <f -1) -1)
@@ -1219,10 +1219,10 @@
    ; frame elision (frees rbp, the glaze's Ip): slots re-address off sp at off + K9 + D, K9 = K + the
    ; link bytes, so a call at a 16-multiple D keeps push r4's alignment; scan proves D at every label
    uoff (: t (foldl (t \ o \ pin t o 3) {} (ldops9 + fldops + leaops + '(cmprm)))
-           t' (foldl (t \ o \ pin t o 5) t (xops + fxops))
-           t'' (foldl (t \ o \ pin t o 2) t' (stops9 + siops + '(cmpm)))
-           t''' (foldl (t \ o \ pin t o 4) t'' (stxops + fstxops))
-         (pin t''' 'alurm 5))
+           t1 (foldl (t \ o \ pin t o 5) t (xops + fxops))
+           t2 (foldl (t \ o \ pin t o 2) t1 (stops9 + siops + '(cmpm)))
+           t3 (foldl (t \ o \ pin t o 4) t2 (stxops + fstxops))
+         (pin t3 'alurm 5))
    ; rebuild f with operand i9 replaced
    (reop f i9 v) (: (go (a . u) i) ((i = i9 ? v a) . go u (i + 1)) (go f 0))
    ; riscv slot rebase: fp links at the frame bottom (c.ld/c.sd want unsigned offsets), so fp-relative
