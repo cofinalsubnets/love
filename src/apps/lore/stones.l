@@ -22,21 +22,21 @@
  fps 20
  lat (37.0 * pi / 180.0)               ; the colorado plateau
  eye-h 1.6 body-r 0.25
- walk-v 2.6 turn-v 1.6 tilt-v 1.2 run-k 1.65  ; metres, and radians, a second; how much faster a sprint
+ walk-v 2.6 turn-v 1.6 tilt-v 1.2       ; metres, and radians, a second
  kneel-h 1.12                             ; the eye kneeling
  reach 2.2                                ; how near the altar a kneel goes to it
  dlg-pause 1.0                            ; seconds after an act before the choices come back
  help-t 12.0                              ; seconds the keys are named at the start
  thumb-text "left thumb walks  ·  right thumb looks  ·  tap the altar or the bottom to kneel  ·  a top corner leaves, the top's middle the console"
- help-text "h/j/k/l move  ·  u/n look up/down  ·  space kneels  ·  ? keys"
+ help-text "h/j/k/l move  ·  u/n look up/down  ·  space jumps  ·  enter kneels  ·  ? keys"
  ; the choices at the altar, and the keys that stand a kneeler up once they are put away
  acts ["Breathe" "Weep" "Bleed" "Beg" "Wait"]
  ; ..the stones' own keys, over view's
  (help-of st) (st 'win && string? (getenv "LOVE_FACE") ? thumb-text help-text)
- stones-binds {87 'sprint 75 'sprint 93 'more 91 'less 32 'kneel 13 'choose 10 'choose 49 'breathe 50 'weep 51 'bleed 52 'beg 53 'wait
-               119 'forward 115 'back 97 'strafe-left 100 'strafe-right}
+ stones-binds {87 'sprint 75 'sprint 83 'sprint-back 74 'sprint-back 65 'sprint-left 68 'sprint-right 93 'more 91 'less 32 'jump 13 'kneel 10 'kneel
+               49 'breathe 50 'weep 51 'bleed 52 'beg 53 'wait 119 'forward 115 'back 97 'strafe-left 100 'strafe-right}
  picks ['breathe 'weep 'bleed 'beg 'wait]                ; acts', as actions
- rise-acts ['kneel 'forward 'back 'strafe-left 'strafe-right 'turn-left 'turn-right 'look-up 'look-down]
+ rise-acts ['kneel 'jump 'forward 'back 'strafe-left 'strafe-right 'turn-left 'turn-right 'look-up 'look-down]
  ; ..the mouse's motion, as far as a pixel turns: only while walking, the moves' eye their own
  mouse-k 0.0025
  (stones-look st dx dy) (st 'eye = 'walk && !(charm? (st 'dlg)) ? (walk-look st dx dy {'mouse mouse-k 'up 1.45 'down -1.2}) st)
@@ -449,7 +449,7 @@
  (stones-new w h now sd) (: bs (stones-blocks sd)
    st {'px (slot-x 0.0) 'pz 0.0 'py eye-h 'th 0.32 'ph 0.0 'sim (now 0) 'dst (now 1)
        'wx (sky-weather (cover-of sd)) 't 0 'deep 0 'kitty 0 'kp 1 'done 0 'eye 'walk 'mt 0.0 'ro 0.0
-       'dlg () 'sel 0 'dlg-at () 'drops () 'splats () 'nd 0
+       'dlg () 'sel 0 'dlg-at () 'drops () 'splats () 'nd 0 'tread {'feet 0.0}
        'blocks bs 'bpk (blocks-pack detail-max bs)}
    (stones-size st w (h // 2)))
  ; the screen w cells by r rows, two pixels a row, and its dither; as kitty's, 'kp times
@@ -458,7 +458,7 @@
  ; --- moving: over the sand and up and down the rows, not up the rock, off a sheer drop or
  ; through a block; out past the mouth the run is done ---
  (free? st x z) (: g (stones-ground x z) g0 (stones-ground (st 'px) (st 'pz))
-   (g < g0 + 0.7 && g0 - 0.9 < g && g < rows * row-h + 0.3
+   (g < st 'py - eye-h + 0.7 && g0 - 0.9 < g && g < rows * row-h + 0.3
     && !(any (b \ (: c (cos (b 3)) sn (sin (b 3)) qx (x - b 0) qz (z - b 2)
                      u (qx * c - qz * sn) w (qx * sn + qz * c)
                      (mag u < b 4 + body-r && mag w < b 6 + body-r))) (st 'blocks))))
@@ -473,6 +473,11 @@
          k (min 0.0 (dx * nx + dz * nz) - 0.05 * sqrt (2 dx + 2 dz))
          sx (x0 + dx - k * nx) sz (z0 + dz - k * nz)
          (? (free? st sx sz) (pins st 'px sx 'pz sz) (free? st x z0) (pin st 'px x) (free? st x0 z) (pin st 'pz z) st))))
+ ; ..the body on its feet (walk.l's): the ground a height at each place, the rows' risers
+ ; climbed at a walk's pace
+ body (walk-body {'walk-v walk-v 'climb-v 5.0 'eye-h eye-h 'body-r body-r 'free free? 'put put! 'at (\ st x z [x z])
+                  'floor (\ p fl (: g (stones-ground (p 0) (p 1)) (g <= fl ? (fl - g <= 0.6 ? g ()) (g - fl <= 0.7 ? g fl))))
+                  'landing (\ p a n (: g (stones-ground (p 0) (p 1)) (g >= n ? g ())))})
  ; ..each action as far as the time since the last frame, 'dt, carries it
  (stones-step st a) (: dt (peep st 'dt (1.0 / fps))
    (? (elem a ['more 'less]) (stones-detail st (peep st 'detail detail-max + (a @ 'more 1 -1)))
@@ -480,11 +485,8 @@
       (charm? (st 'dlg)) (dialog-key st a)
       (st 'eye = 'kneel) (elem a rise-acts ? (rise! st) st)
       (st 'eye != 'walk) st
-      (a = 'kneel) (move! st (altar-near? st ? (kneel-move st) (kneel-here st)))
-      (a = 'sprint) (walk-key (pin st 'run-at (peep st 'mt 0.0)) 'forward {'walk (run-k * walk-v * dt)} put! @ () st s s)
-      (elem a ['strafe-left 'strafe-right]) (: d ((a @ 'strafe-right 1.0 -1.0) * walk-v * dt) th (st 'th)
-                                               (put! st (st 'px + d * cos th) (st 'pz - d * sin th)))
-      (walk-key st a {'turn (turn-v * dt) 'walk (walk-v * dt) 'tilt (tilt-v * dt) 'up 1.45 'down -1.2} put! @ () st s s)))
+      (a = 'kneel) (peep st 'fv 0.0 != 0.0 ? st (move! st (altar-near? st ? (kneel-move st) (kneel-here st))))
+      (walk-press st a body @ () (walk-key st a {'turn (turn-v * dt) 'tilt (tilt-v * dt) 'up 1.45 'down -1.2} put! @ () st s s) s s)))
  ; ..the feet asked for since the last frame, voices of the song from here on
  (stones-steps s st) (: fx (st 'sfx) at (s 'fpos)
    (foot f) (: q (step-sound "sand" (f 0 (#(f 0) - 1) - 48)) a (q 0) r (1.0 * q 1 / song-rate)
@@ -496,18 +498,17 @@
    dt (peep st 'dt (1.0 / fps))
    _ (pins st 'sim (st 'sim + 1.0 / fps) 'mt mt)
    _ (drops! st dt)
-   ; ..the body, from how far the keys carried it since the last
-   _ (: x (st 'px) z (st 'pz) dx (x - peep st 'ox x) dz (z - peep st 'oz z)
-        (gesture-gait (pins st 'ox x 'oz z) dt (st 'eye = 'walk ? (sqrt (2 dx + 2 dz) / dt) 0.0) (mt - peep st 'run-at -9.0 < 0.2),
-         st 'foot = 1 ? (: k (foot-next (peep st 'stepv 0) (st 'sw)) (pin st 'stepv k, mix-cry st ("step sand " + show k) ()))))
+   ; ..the strides on foot, the eye swayed by them, and a foot down sounding on the sand
+   _ (walk-pace st dt (st 'eye = 'walk && walk-afoot? st) body) _ (gesture-sway st dt (st 'gv) (walk-run? st)) _ (mix-footfall st (_ \ "sand"))
    (? (st 'eye = 'move) (: mv (st 'mv) _ (gesture-play st dt spawn!)
                            ; ..and the choices after, a pause on from the move's end
                            (pin st 'dlg-at (st 'eye != 'move && peep mv 'dlg 0 ? (mt + dlg-pause) (st 'dlg-at))))
       ; ..the choices back, once the pause after a move is up
       (st 'eye = 'kneel && gem? (st 'dlg-at) && st 'dlg-at <= mt) (pins st 'dlg (st 'sel) 'dlg-at ())
       (st 'eye = 'walk)
-       (pins st 'py (g + eye-h - y @ dy (mag dy < 0.002 ? (g + eye-h) (y + 0.35 * dy))) 'ro 0.0
-                'done (st 'pz < exit-z ? 1 0))
+       (: _ (walk-substeps st 0.04 (1.0 / fps) (st \ (: dt (st 'dt) _ (walk-hoisting? st ? (walk-pull-up st dt body) (walk-move st dt body))
+                                                    (walk-hoisting? st ? st (walk-ground st dt body)))))
+          (pins st 'ro 0.0 'done (st 'pz < exit-z ? 1 0)))
       st))
  (move! st mv) (gesture-begin st mv)
  ; the altar: near enough to kneel at, and in sight
@@ -528,8 +529,8 @@
    (? (charm? (pick 0)) (choose! st (pick 0))
       (a = 'forward) (pin st 'dlg ((c + n - 1) % n))
       (a = 'back) (pin st 'dlg ((c + 1) % n))
-      (a = 'choose) (choose! st c)
-      (a = 'kneel) (rise! st)
+      (a = 'kneel) (choose! st c)
+      (a = 'jump) (rise! st)
       st))
  (choose! st i) (: _ (pins st 'dlg () 'sel i)
    (i = #acts - 1 ? (pins st 'waited 1 'wait-at (st 'mt)) (move! st (act-move st i))))
@@ -623,8 +624,10 @@
                                (scene st, mesh-gpu st, st)))
                'stick [119 115 97 100 87] 'tap stones-tap
                'size stones-size 'frame stones-frame 'key stones-step 'look stones-look
-               'binds (view-bind view-binds stones-binds) 'listed (view-listed ['sprint 'strafe-left 'strafe-right 'kneel 'finer 'coarser 'more 'less])
-               'walking (view-walking + ['sprint 'strafe-left 'strafe-right]) 'repeat [0 0]
+               'binds (view-bind view-binds stones-binds) 'listed (view-listed ['sprint 'strafe-left 'strafe-right 'jump 'kneel 'finer 'coarser 'more 'less])
+               'walking (view-walking + ['sprint 'strafe-left 'strafe-right 'sprint-back 'sprint-left 'sprint-right]) 'repeat [0 0]
+               ; ..a click, the mouse held, on the altar near and ahead kneels there
+               'mouse (\ st ev bt (ev = 'press && bt = 1 && st 'eye = 'walk && !(charm? (st 'dlg)) && altar-near? st && altar-seen? st 0.5 0.5 ? (stones-step st 'kneel) st))
                ; ..the frame's own time, kept for the next frame's keys: a slow frame steps further
                'tick (st \ (walk-dt st,
                             stones-move st))
@@ -633,13 +636,12 @@
                'held (st \ !(charm? (st 'dlg)))
                ; ..to apartment's music box and its drone, a foot's sound laid in
                'song (hn \ ((hn ? ((cite 'apartment 'apartment-song-new) hn (wheel (clock 0)))) @ s (s ? (st \ (stones-steps s st, (cite 'apartment 'apartment-song-feed) s)))))})
- ; ..a tap: a choice where the choices are up, else what space does
  ; ..a tap: on the choices, the one it lands on; a top corner leaves; kneeling, it stands; else
  ; the bottom of the screen, or the altar where it is seen, kneels
  (stones-tap st x y) (? (charm? (st 'dlg)) (y // 16 - menu-top st - 1 @ i (0 <= i < #acts ? [(49 + i)] ()))
                         (: ws (window-size (st 'win)) u (1.0 * x / <ws) v (1.0 * y / ws 1)
                            (? (view-corner? st x y) [113]
-                              (st 'eye != 'walk || 0.88 < v || altar-seen? st u v) [32]
+                              (st 'eye != 'walk || 0.88 < v || altar-seen? st u v) [13]
                               ())))
  ; ..whether u v, fractions of the window, lie within the altar as the eye sees it
  (altar-seen? st u v) (: al <(st 'blocks) dm (mesh-dims st) e [(st 'px) (st 'py) (st 'pz)]
@@ -653,7 +655,7 @@
     && foldl min 9.0 (map caup qs) - m <= v && v <= foldl max -9.0 (map caup qs) + m))
  ; ..and kitty's picture taken down after, where it was put up
  (stones-run o) (view-stage o stones-walk (_ \ (say out mesh-gone, flush out)))
- stones-usage "usage: love play stones [--time HH:MM] [--kitty|--cells|-w|--window] [--scale 1|2|4|8] [--sway]   (w a s d or k j step and strafe, W or K sprint, h l turn, u n look, in a window a click holds the mouse to look and esc lets it go, space kneels, and at the altar 1 to 5 or k j and space choose; a walking key or space stands again; ? the keys; q or esc leaves, or walk back out of the canyon)"
+ stones-usage "usage: love play stones [--time HH:MM] [--kitty|--cells|-w|--window] [--scale 1|2|4|8] [--sway]   (w a s d or k j step and strafe, with shift a sprint, h l turn, u n look, space jumps, in a window a click holds the mouse to look and esc lets it go, enter or a click on the altar kneels, and there 1 to 5 or k j and enter choose; a walking key or space stands again; ? the keys; q or esc leaves, or walk back out of the canyon)"
  ; the words, as a tablet for stones-run, or () where one is wrong or said twice
  (stones-opts as)
   (: (num w) (0 < #w && all (c \ 48 <= c <= 57) (chars w) ? <(sound w))
