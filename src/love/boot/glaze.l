@@ -595,7 +595,7 @@
        self (? (nm = 0) 0  (elem nm ps) 0  (elem nm vars0) 0  (nm = go) 0
                (elem nm '(? two? cap cup == + - * < <= > >= = || tally list &&)) 0
                (simp != take ni ps) 0
-               (1 < #(filter (l \ two? l && <l = nm) lams)) 0         ; a name the `:` binds twice: a call to it may be another binding's
+               (1 < #(filter (l \ two? l && <l = nm) lams)) 0         ; a name two enclosing lets bind: a call to it may be the other's
                nm)
        sfq  (self != 0)
        ; the value lets ride slots past the spills, one flat namespace (alets declined any rebind)
@@ -2073,7 +2073,6 @@
                               && two? >>nl && atom? >>>nl               ; (: (g q..) GBODY), body-less (one binding)
                               && #>e = #>gnf)))))                       ; inits arity == g's arity
    (subst-sym nm val e) (? (e = nm) val (dquote? e) e (two? e) (map (x \ subst-sym nm val x) e) e)   ; symbol nm -> val in e; a quote is data
-   (hname h) (two? h ? (hname <h) h)
    ; norm-let: (: aux.. (g q..) GBODY (g inits..)) -> the named-let ((: (g q..) GBODY[aux inlined]) inits..) lift handles. the
    ; aux values close against each other left to right and every use is a copy, so only a dcheap? value goes: a call would recompute per use
    (auxclose aps) (foldl (\ acc ap ((<ap . dren acc acc >ap) . acc)) () aps)      ; each value closed over the auxes before it
@@ -2723,17 +2722,13 @@
    (srcdrop _) (map (k \ pin srcreg k 0) (keys srcreg))                                ; the bake's last word: what it recorded stays out of the image
    (swfnpair? pr) (: nf <pr (two? nf && 1 < #nf < 6 && all nom? >nf && distinctp >nf))
    (srcrec form0)
-    (two? form0 && <form0 = ': && !(atom? >form0) && 0 = #>form0 % 2 ?                                   ; body-less `:` only
+    (two? form0 && <form0 = ': && !(atom? >form0) && 0 = #>form0 % 2 && !(dupbind? form0) ?              ; body-less `:` only, none rebinding
      ({'form form0} @ cell (foldl (\ _ n (pin srcreg n cell)) () (swbnds form0))))
-   ; a pair naming or reading a name the form binds twice, as lowered or as written, or holding a `:`
-   ; that binds one twice, is not recorded
    (swlow c) (peep c 'low 0 ? 0
       (: _ (pin c 'low 1)
-         f (c 'form)  dn (dupnames f)  ops <(anat-defs >f)
-         (taint? e) (any (n \ occurs? n e) dn)
-         (swok? pr) !(taint? pr || any (o \ hname <o = <<pr && (taint? o || dupbind? >o)) ops)
+         f (c 'form)
          low (plift (lift (delet (loopclose (autospec (deabs (dehof f)))))))   ; autogroup's full lowering
-         (foldl (\ _ pr (swfnpair? pr && swok? pr && (: cur (peep srcreg <<pr 0) (cur = 0 || (cur = c))) ?
+         (foldl (\ _ pr (swfnpair? pr && (: cur (peep srcreg <<pr 0) (cur = 0 || (cur = c))) ?
                             (pin srcreg <<pr (><pr . >pr)) ())) () <(anat-defs >low))))
    (swsrc h) (: d (peep srcreg h 0)                                                   ; a recorded global's lowered pair, or 0
     (? (d == 0) 0
@@ -2742,12 +2737,11 @@
         (: d2 (peep srcreg h 0) (tablet? d2 ? (pin srcreg h 0, 0) d2)))))
    (swuniq l) (? (atom? l) () (elem <l >l) (swuniq >l) (<l . swuniq >l))
    (swbnds e) (map (p \ two? <p ? <<p <p) <(anat-defs >e))                       ; a `:`'s binding names
-   ; a `:` anywhere in e binding one name twice (`_` aside, never read): a rebinding shadows the
-   ; earlier one past it, but the passes below key bindings by name, so it is left to the interpreter
+   ; a `:` anywhere in e binding one name twice (`_` aside, never read): ev scares it, and the passes below key
+   ; bindings by name, so it is left whole
    (dupbind? e) (? (atom? e || aquote? e) 0
                    (<e = ':) (!(distinctp (filter (n \ n != '_) (swbnds e))) || any dupbind? >e)
                    (any dupbind? e))
-   (dupnames e) (: ns (filter (n \ n != '_) (swbnds e)) (filter (n \ 1 < #(filter (= n) ns)) ns))   ; the names e's own `:` binds twice
    ; collect call heads, skipping a `\` subform whole (its params never leak). the walk reads lowered source, so an infix
    ; operand never masquerades as a head; bnd = the `:` names + params that filter local heads
    (swwalk e bnd acc) (? (atom? e) acc  (two? e && <e = '\) acc
@@ -2775,7 +2769,7 @@
        ; only a few one-line integer predicates survive grpfix there, so the whole file would pay the lifting. srcrec still lowers these for the swallow
        (0 = #>form0 % 2) form0
        (memo-leak? form0) form0                                                                ; a `:`-sibling map memo (fact/bell) -> interp, sound
-       (dupbind? form0) form0                                                                  ; a name bound twice in one `:` -> interp
+       (dupbind? form0) form0                                                                  ; a name bound twice in one `:` -> ev scares it
        (: form (plift (lift (delet (loopclose (autospec (deabs (dehof form0)))))))
           parsed (anat-defs >form) pairs <parsed
           fns0 (filter (p \ (: nf <p (two? nf && 1 < #nf < 6 && all nom? >nf && distinctp >nf))) pairs)   ; (name p..), 1..4 distinct sym params
