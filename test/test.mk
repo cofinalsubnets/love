@@ -654,35 +654,37 @@ test_mips_router: test_ccmips
 # lane j links the leaves and longjmp out of the isa's own archives
 test_t16 test_t32 test_t32sp: test_%: host out/rt/%/top.a out/rt/%/proc.a
 	@$(gsh) test/gate/thumb.sh $* $(ho)
+# a port's make, told the lane's host prerequisite already built out/love
+pmake = $(MAKE) lv_ready=1
 # love on the metal by mooncc and our linker; exit 42 = laws held, 98 = a trap.
 #   virt the bare rv64 hart; mps2 the M7, -t t32; mps2_t1 the same at -t t16
 #   mps2_wake a differently offset arena wakes the baked heap
 #   nucleo446_smoke the QSMOKE twin on qemu's M4, the only lane running crt0 and the fault
 #             vectors. qemu only: a bkpt with no debugger locks up silicon
 test_virt test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke: test_%: host
-	@$(gsh) test/gate/boot.sh $* "$(MAKE)"
+	@$(gsh) test/gate/boot.sh $* "$(pmake)"
 # test_playdate -- mooncc -t t32sp and ldbare32, nothing foreign; the SDK gives headers and pdc
 test_playdate: host
-	@$(gsh) test/gate/playdate.sh "$(MAKE)" $m
+	@$(gsh) test/gate/playdate.sh "$(pmake)" $m
 # test_teensy41 -- the inle kernel: kmain over the board's drivers and the t32 love's objects (-t t32 -os linux), the lib image baked under qemu-arm, tlink.l, mkimg.l, ocopy.l, the boot image verified;
 # beside it the flash's loader and the same kernel linked for the psram, each layout verified
 test_teensy41: host
 	@echo TEST out/teensy41/love.hex
 	@if ! command -v qemu-arm >/dev/null 2>&1; then \
 	   sh test/gate/skip.sh gate-skip "test_teensy41: no qemu-arm to bake the kernel's image, skipped"; exit $$?; fi; \
-	  $(MAKE) -C src/inle/teensy41 kernel loader ram || { echo "FAIL teensy41 kernel build (the boot-image verifies are inside)"; exit 1; }; \
+	  $(pmake) -C src/inle/teensy41 kernel loader ram || { echo "FAIL teensy41 kernel build (the boot-image verifies are inside)"; exit 1; }; \
 	  echo "test_teensy41: the inle kernel (all-mooncc thumb-2), its image baked under qemu-arm, OUR linker -- nothing foreign"
 # test_nucleo446 -- mooncc, nlink.l, ocopy.l; arm-none-eabi-gcc only for its libgcc.a
 test_nucleo446: host
 	@echo TEST out/nucleo446/firm.hex
 	@if ! command -v arm-none-eabi-gcc >/dev/null 2>&1; then \
 	   sh test/gate/skip.sh gate-skip "test_nucleo446: no arm-none-eabi toolchain, skipped"; exit $$?; fi; \
-	  $(MAKE) -C test/boards/nucleo446 || { echo "FAIL nucleo446 build (the boot-image verify is inside)"; exit 1; }; \
+	  $(pmake) -C test/boards/nucleo446 || { echo "FAIL nucleo446 build (the boot-image verify is inside)"; exit 1; }; \
 	  echo "test_nucleo446: firmware (all-mooncc t32sp), OUR linker and flatten, no linker script, boot image verified"
 # test_nrf52840 -- the xiao nrf52840: mooncc, xlink.l, ocopy.l, uf2.l; the flash's loader and the sram battery
 test_nrf52840: host
 	@echo TEST out/nrf52840/loader.uf2 out/nrf52840/firm-ram.pkt
-	@$(MAKE) -C test/boards/nrf52840 || { echo "FAIL nrf52840 build (the image verifies are inside)"; exit 1; }
+	@$(pmake) -C test/boards/nrf52840 || { echo "FAIL nrf52840 build (the image verifies are inside)"; exit 1; }
 	@echo "test_nrf52840: the loader and the sram battery (all-mooncc t32sp, its usb cdc ours), OUR linker, flatten and uf2, both verified"
 test_nrf52840_board: test_nrf52840
 	@echo TEST out/nrf52840/firm-ram.bin "(on silicon, from sram)"
@@ -692,13 +694,13 @@ test_microbit: host
 	@echo TEST out/microbit/firm.hex
 	@if ! command -v arm-none-eabi-gcc >/dev/null 2>&1; then \
 	   sh test/gate/skip.sh gate-skip "test_microbit: no arm-none-eabi toolchain, skipped"; exit $$?; fi; \
-	  $(MAKE) -C test/boards/microbit || { echo "FAIL microbit build (the boot-image verify is inside)"; exit 1; }; \
+	  $(pmake) -C test/boards/microbit || { echo "FAIL microbit build (the boot-image verify is inside)"; exit 1; }; \
 	  echo "test_microbit: firmware (all-mooncc t32sp), OUR linker and flatten, boot image verified"
 # test_rp2040 -- the Pico, no .S: boot2 by mkboot2.l, verified; builds only, test_mps2_t1 runs its isa.
 # the swd probe (probe.c, usb.c) beside it, packed as a uf2
 test_rp2040: host
 	@echo TEST out/rp2040/love.bin
-	@$(MAKE) -C test/boards/rp2040 || { echo "FAIL rp2040 build (the boot-image verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/rp2040 || { echo "FAIL rp2040 build (the boot-image verify is inside)"; exit 1; }
 	@echo "test_rp2040: firmware and swd probe (all-mooncc t16, boot2 laid by holo, no .S), OUR linker, flatten, runtime and uf2 -- no foreign file, flash R|X, boot surface verified"
 # the boards' batteries on silicon, run from sram on a host with the board's cap: the flash untouched
 test_rp2040_board: test_rp2040
@@ -707,7 +709,7 @@ test_rp2040_board: test_rp2040
 # test_trinkey -- the neokey trinkey m0 (samd21), all-mooncc t16, two sram stages, their layout verified
 test_trinkey: host
 	@echo TEST out/trinkey/firm-ram.bin
-	@$(MAKE) -C test/boards/trinkey || { echo "FAIL trinkey build (the layout verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/trinkey || { echo "FAIL trinkey build (the layout verify is inside)"; exit 1; }
 	@echo "test_trinkey: firmware (all-mooncc t16, its usb cdc ours), OUR linker and flatten, two sram stages laid around the bootloader's, verified"
 test_trinkey_board: test_trinkey
 	@echo TEST out/trinkey/firm-ram.bin "(on silicon, from sram)"
@@ -715,7 +717,7 @@ test_trinkey_board: test_trinkey
 # test_rp2350 -- the pico 2 (arm), all-mooncc t32sp: its battery and the swd probe, image defs verified
 test_rp2350: host
 	@echo TEST out/rp2350/firm.uf2
-	@$(MAKE) -C test/boards/rp2350 || { echo "FAIL rp2350 build (the boot-image verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/rp2350 || { echo "FAIL rp2350 build (the boot-image verify is inside)"; exit 1; }
 	@echo "test_rp2350: battery and swd probe (all-mooncc t32sp, the image definition laid by holo, no sdk), OUR linker, flatten and uf2 -- boot surface verified"
 test_rp2350_board: test_rp2350
 	@echo TEST out/rp2350/firm-ram.uf2 "(on silicon, from sram)"
@@ -724,7 +726,7 @@ test_rp2350_board: test_rp2350
 # code at iram and data at dram, nothing foreign
 test_esp32: host
 	@echo TEST out/esp32/firm.elf out/esp32/firm-s3.elf
-	@$(MAKE) -C test/boards/esp32 || { echo "FAIL esp32 build (the image verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/esp32 || { echo "FAIL esp32 build (the image verify is inside)"; exit 1; }
 	@echo "test_esp32: the esp32's and the s3's firmware (all-mooncc xtensa call0, soft float), linked by mooncc at iram and dram, images verified"
 test_esp32_board: test_esp32
 	@echo TEST test/holo/xtrun.l out/esp32/firm.elf "(on the esp32, from ram)"
@@ -735,7 +737,7 @@ test_esp32s3_board: test_esp32
 # test_esp32c6 -- the esp32-c6's battery: mooncc -t rv32 compiles and links it at hp sram, nothing foreign
 test_esp32c6: host
 	@echo TEST out/esp32c6/firm.elf
-	@$(MAKE) -C test/boards/esp32c6 || { echo "FAIL esp32c6 build (the image verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/esp32c6 || { echo "FAIL esp32c6 build (the image verify is inside)"; exit 1; }
 	@echo "test_esp32c6: firmware (all-mooncc rv32imac, soft float), linked by mooncc at hp sram, image verified"
 test_esp32c6_board: test_esp32c6
 	@echo TEST out/esp32c6/firm.elf "(on the esp32-c6, from ram)"
@@ -743,7 +745,7 @@ test_esp32c6_board: test_esp32c6
 # test_ch32v203 -- the qt py ch32v203's blink: mooncc -t rv32 compiles and links it at flash 0
 test_ch32v203: host
 	@echo TEST out/ch32v203/firm.bin
-	@$(MAKE) -C test/boards/ch32v203 || { echo "FAIL ch32v203 build (the image verify is inside)"; exit 1; }
+	@$(pmake) -C test/boards/ch32v203 || { echo "FAIL ch32v203 build (the image verify is inside)"; exit 1; }
 	@echo "test_ch32v203: the blink (all-mooncc rv32imac), linked by mooncc at flash 0, image verified"
 # ..by hand, not in test_extra: each run wants a person holding BOOT over a reset
 test_ch32v203_board: test_ch32v203
@@ -770,7 +772,7 @@ test_boards: test_mps2_build test_virt_build test_rp2040 test_rp2350 test_nucleo
 	@echo "test_boards: thirteen ports build and link -- mooncc and our linker, no emulator"
 test_mps2_build test_virt_build: test_%_build: host
 	@echo TEST out/$*/love.elf '(build)'
-	@$(MAKE) -C src/inle/$* || { echo "FAIL $* build"; exit 1; }
+	@$(pmake) -C src/inle/$* || { echo "FAIL $* build"; exit 1; }
 # test_links -- every link topology, nothing run, plus test/gate/lay.l's law over what a loader maps
 .PHONY: test_links
 test_links: host $(ho)/front $(ho)/frontseat $(love0)
