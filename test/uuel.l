@@ -1,7 +1,8 @@
 ; test/uuel.l -- uu's elaborator and tactics (src/apps/uu.l): each tactic proves a goal it fits
 ; through defq, and on one it does not fails with its own scare. a wrong term reaches the kernel,
 ; which refuses it: a tactic adds no trust
-(: (tl-why th) (trap th 0 (a \ b \ a)))
+(: (tl-why th) (trap th 0 (a \ b \ a))
+   (tl-has t x) (t = x || (two? t && (tl-has <t x || tl-has >t x))))
 
 ; intro, exact, assumption, and a lemma held under the rest
 (test
@@ -103,7 +104,14 @@
  (elq 'tl-meth '(pi w (coprod nlist nlist) (paths nat (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)
                                             (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)))
    '(by (intro w) reflexivity))
- ('(lam w (idpath (the nat (coprod_rect (lam ez1 nat) (lam ez1 (nlen ez1)) (lam ez1 (nlen ez1)) w)))) = ELT 'tl-meth)
+ ; ..though a goal as written reads back as written
+ ('(lam w (idpath (the nat (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)))) = ELT 'tl-meth)
+ ; past a rewrite the goal has no written form, and the fold under the binder is the check's
+ (elq 'tl-meth2 '(pi w (coprod nlist nlist) n nat e (paths nat n 0)
+                   (paths nat (add n (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w))
+                              (add n (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w))))
+   '(by (intro w n e) (rewrite e) reflexivity))
+ (tl-has (ELT 'tl-meth2) '(lam ez3 (nlen ez3)))
  ('tac-motive = tl-why (_ \ elq 'tl-no25 '(pi n nat v (nvec n) e (paths nat n 1) (paths (nvec n) v v))
    '(by (intro n v e) (rewrite e) reflexivity))))
 
@@ -124,3 +132,54 @@
  ('tac-unsolved = tl-why (_ \ elq 'tl-no18 '(paths nat 0 1) '(by (repeat (orelse reflexivity (orelse assumption left))))))
  ('uu-idpath-mismatch = tl-why (_ \ elq 'tl-no19 '(paths nat 0 1) '(by (exact (idpath 0)))))
  (all (n \ peep GLOB n 0 == 0) '(tl-no1 tl-no4 tl-no9 tl-no13 tl-no18 tl-no19 tl-no21 tl-no22 tl-no23 tl-no24 tl-no25 tl-no26)))
+
+; a refold matches by its pattern's holes alone: a script's hole for a family, applied to a
+; successor and met in a goal it reads back, stays open and the script fails, where it once
+; solved itself and spun. which operand fails first is unspecified
+(test
+ (elq 'tl-l4 '(pi P (pi n nat hProp) h (isaprop (pi n nat (pr1 (P (succ n))))) (isaprop (pi n nat (pr1 (P (succ n))))))
+      '(by (intro P h) (exact h)))
+ (elem (tl-why (_ \ elq 'tl-no27 '(pi Q (pi n nat hProp) k (isaprop (pi n nat (pr1 (Q (succ n))))) (isaprop (pi n nat (pr1 (Q (succ n))))))
+                     '(by (intro Q k) (exact (tl-l4 _ k)))))
+       '(el-hole el-stuck))
+ (peep GLOB 'tl-no27 0 == 0))
+
+; a hole applied to distinct binders is a pattern: it solves by abstracting them, so a family
+; impred_isaprop needs is left to the goal. a solution naming a binder made after its hole is refused
+(test
+ (elq 'tl-pat1 '(pi X UU P (pi x X hProp) (isaprop (pi x X (pr1 (P x)))))
+      '(by (intro X P) (exact (impred_isaprop X _ (lam x (pr2 (P x)))))))
+ ('(lam X (lam P (impred_isaprop X (lam ez2 (pr1 (P ez2))) (lam x (pr2 (P x)))))) = ELT 'tl-pat1)
+ (elq 'tl-pat2 '(pi X UU R (hrel X) (isaprop (pi x1 X x2 X (pr1 (R x1 x2)))))
+      '(by (intro X R) (exact (impred_isaprop X _ (lam x1 (impred_isaprop X _ (lam x2 (pr2 (R x1 x2)))))))))
+ (elq 'tl-kk '(pi A UU P (pi a A UU) h (pi a A (P a)) (pi a A (pi b A (P a))))
+      '(by (intro A P h a b) (exact (h a))))
+ (elem (tl-why (_ \ elq 'tl-no28 '(pi X UU Q (pi x X (pi y X UU)) k (pi x X (pi y X (Q x y))) (pi x X (pi y X (Q x y))))
+                     '(by (intro X Q k) (exact (tl-kk X _ _)))))
+       '(el-hole el-stuck))
+ (peep GLOB 'tl-no28 0 == 0))
+
+; caseq keeps the goal whole and gives each arm only the scrutinee's value: an arm's term about
+; the scrutinee as it stands fits, where case would have laid the value in the goal
+(test
+ (elq 'tl-cq '(pi b bool P (pi x bool UU) t (pi e (paths bool b true) (P b)) f (pi e (paths bool b false) (P b)) (P b))
+      '(by (intro b P t f) (caseq b e) (exact (t e)) (exact (f e))))
+ (tl-why (_ \ elq 'tl-no30 '(pi b bool P (pi x bool UU) t (pi e (paths bool b true) (P b)) f (pi e (paths bool b false) (P b)) (P b))
+               '(by (intro b P t f) (case b e) (exact (t e)) (exact (f e)))))
+ (peep GLOB 'tl-no30 0 == 0)
+ (elq 'tl-cq2 '(pi A UU B UU s (coprod A B) C UU f (pi a A h (paths (coprod A B) s (ii1 a)) C)
+                 g (pi b B h (paths (coprod A B) s (ii2 b)) C) C)
+      '(by (intro A B s C f g) (caseq s h x) (exact (f x h)) (exact (g x h)))))
+
+; a goal keeps its written form: induction on a hypothesis abstracts it from the goal as written,
+; not from its normal form, where add on a numeral has computed away
+(test
+ (elq 'tl-wmot '(pi x nat (paths nat (add 2 x) (succ (succ x))))
+      '(by (intro x) (induction x) reflexivity (intro k IH) reflexivity))
+ (tl-has (ELT 'tl-wmot) '(lam ez1 (paths nat (add 2 ez1) (succ (succ ez1))))))
+
+; a lemma keeps its statement as written: a trans through it meets the middle as the lemma says it
+(test
+ (elq 'tl-wst '(pi y nat (paths nat (succ (succ y)) (succ (succ y))))
+      '(by (intro y) (exact (trans (sym (tl-wmot y)) (tl-wmot y)))))
+ (tl-has (ELT 'tl-wst) '(add 2 y)))
