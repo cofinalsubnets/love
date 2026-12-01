@@ -278,7 +278,7 @@ static int inf_stfeed(struct inf_rd *r, struct inf_ms *s, uint8_t const *in, uin
  r->n = nin;
  if (nin <= 1u << lh) r->cap = (nin << 1 << 1) + (1u << 12);
  else r->cap = 1u << lh;
- r->out = alloc(0, r->cap);
+ r->out = love_realloc(0, r->cap);
  if (!r->out) return -2;
  while (1) {
   x = inf_ststep(r, s);
@@ -286,10 +286,10 @@ static int inf_stfeed(struct inf_rd *r, struct inf_ms *s, uint8_t const *in, uin
   if (1u << lim <= r->cap) break;
   if (r->cap < (1u << lim) - r->cap) ncap = r->cap << 1;
   else ncap = 1u << lim;
-  nb = alloc(0, ncap);
+  nb = love_realloc(0, ncap);
   if (!nb) break;
   memcpy(nb + 0, r->out + 0, r->op);
-  alloc(r->out, 0);
+  love_realloc(r->out, 0);
   r->out = nb;
   r->cap = ncap; }
  inf_stkeep(r, s);

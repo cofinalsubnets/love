@@ -5099,6 +5099,7 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
+          'ldtag (two? xtra && 15 < #xtra ? (xtra 15) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never

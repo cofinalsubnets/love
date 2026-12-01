@@ -37,12 +37,12 @@ int image_lay_elf(int src, int dst, void const *buf, uintptr_t len, char *win) {
   if (!(bl.found && bi.found)) return -5;
   uint64_t lenoff = bl.off, imgoff = bi.off;
   nsh = eh.e_shnum, nph = eh.e_phnum;
-  sh = alloc(NULL, nsh * sizeof *sh), ph = alloc(NULL, nph * sizeof *ph);
+  sh = love_realloc(NULL, nsh * sizeof *sh), ph = love_realloc(NULL, nph * sizeof *ph);
   if (!sh || !ph) { rc = -6; goto out; }
   if (pread(src, sh, nsh * sizeof *sh, (off_t) eh.e_shoff) != (ssize_t)(nsh * sizeof *sh)
       || pread(src, ph, nph * sizeof *ph, (off_t) eh.e_phoff) != (ssize_t)(nph * sizeof *ph))
     { rc = -6; goto out; }
-  if (!(str = alloc(NULL, sh[eh.e_shstrndx].sh_size + 1))) { rc = -6; goto out; }
+  if (!(str = love_realloc(NULL, sh[eh.e_shstrndx].sh_size + 1))) { rc = -6; goto out; }
   if (pread(src, str, sh[eh.e_shstrndx].sh_size, (off_t) sh[eh.e_shstrndx].sh_offset)
       != (ssize_t) sh[eh.e_shstrndx].sh_size) { rc = -6; goto out; }
   str[sh[eh.e_shstrndx].sh_size] = 0;
@@ -86,5 +86,5 @@ int image_lay_elf(int src, int dst, void const *buf, uintptr_t len, char *win) {
       || pwrite(dst, &eh, sizeof eh, 0) != (ssize_t) sizeof eh
       || pwrite(dst, &len, sizeof len, (off_t) lenoff) != (ssize_t) sizeof len) rc = -6;   // baked_image_len: what main.c hands the codec
  out:
-  alloc(sh, 0), alloc(ph, 0), alloc(str, 0);
+  love_realloc(sh, 0), love_realloc(ph, 0), love_realloc(str, 0);
   return rc; }

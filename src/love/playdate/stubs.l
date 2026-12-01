@@ -1,4 +1,4 @@
-; src/love/user/playdate/stubs.l -- the host modules the lore libraries borrow; nothing the
+; src/love/playdate/stubs.l -- the host modules the lore libraries borrow; nothing the
 ; stones reach on this seat calls them
 (module 'posix 0)
 (module 'window 0)

@@ -1,7 +1,7 @@
 #!/bin/sh
 # test/gate/standalone.sh -- zstd.c, bz2.c and xz.c built outside love (each one's _STANDALONE
 # guard leaves the nifs out) by mooncc: a stream each packs it unpacks, love unpacks, and a
-# stream love packs it unpacks. the includer gives alloc and the driver, nothing else
+# stream love packs it unpacks. the includer gives love_realloc and the driver, nothing else
 # usage: standalone.sh LOVE
 set -e
 
@@ -16,7 +16,7 @@ cat > "$w/pre.h" <<'EOF'
 #include <stdlib.h>
 #include <stdint.h>
 #include <stddef.h>
-void *alloc(void *p, size_t n) { if (!n) { free(p); return 0; } return realloc(p, n); }
+#define love_realloc realloc
 static uint8_t s[1 << 22];
 EOF
 cat > "$w/zstd.c" <<'EOF'
@@ -67,9 +67,9 @@ int main(int argc, char **argv) {
  uint32_t dict = 1 << 20, wmask = ~(uint32_t) 0;
  if (argv[1][0] == 'c') {
   if (n > dict) { while (sz < dict) sz <<= 1; wmask = (uint32_t) (sz - 1); } else sz = n ? n : 1;
-  struct xe_arena *a = alloc(NULL, sizeof *a);
-  uint32_t *son = alloc(NULL, 2 * sz * sizeof *son);
-  uint8_t *o = alloc(NULL, cap);
+  struct xe_arena *a = love_realloc(NULL, sizeof *a);
+  uint32_t *son = love_realloc(NULL, 2 * sz * sizeof *son);
+  uint8_t *o = love_realloc(NULL, cap);
   int64_t k = xe_go(s, n, dict, o, cap, a, son, wmask, 0);
   if (k < 0) return 2;
   fwrite(o, 1, (size_t) k, stdout); return 0; }

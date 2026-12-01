@@ -927,10 +927,10 @@ static union u const no_entry[1];
 lvm(lvm_index) {
  Have1();                          // may GC: no live local yet
  word v = stacklook(g, word(no_entry), Ip[1].x);
- if (v != word(no_entry)) return
-  *--Sp = v,
-  Ip += 2,
-  Continue();
+ if (v != word(no_entry)) {
+  *--Sp = v;
+  Ip += 2;
+  love_musttail return Continue(); }
  Have(3);                          // a collect here re-dispatches the op
  Sp -= 3;
  Sp[0] = word(Ip + 2), Sp[1] = g->nom[NomMissing], Sp[2] = Ip[1].x;   // help_more_k's layout
@@ -1159,11 +1159,11 @@ lvm(lvm_ret) {
  word n = getcharm(Ip[1].x) + 1;
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }
 
-lvm(lvm_ret0) { return
- Ip = cell(Sp[1]),
- Sp[1] = Sp[0],
- Sp += 1,
- Continue(); }
+lvm(lvm_ret0) {
+ Ip = cell(Sp[1]);
+ Sp[1] = Sp[0];
+ Sp += 1;
+ love_musttail return Continue(); }
 // [result, charm(bb - entry), entry]: the result to Sp[0], then the blob's resume label.
 // Ip is dead across a call-out, the blobs keep theirs in a Sp slot
 static lvm(lvm_resume) {
@@ -1222,13 +1222,12 @@ lvm(lvm_cur) {
             j += 2,
             k[0].ap = lvm_cur,
             k[1].x = putcharm(n - 1);
- return
-  j[0].ap = lvm_unc,
-  j[1].x = *Sp++,
-  j[2].m = Ip + 2,
-  Ip = cell(*Sp),
-  Sp[0] = (word) tagthread(k, j + 3 - k),
-  Continue(); }
+ j[0].ap = lvm_unc;
+ j[1].x = *Sp++;
+ j[2].m = Ip + 2;
+ Ip = cell(*Sp);
+ Sp[0] = (word) tagthread(k, j + 3 - k);
+ love_musttail return Continue(); }
 
 lvm(lvm_quote) {
  Have1();
@@ -1350,7 +1349,8 @@ static love_inline bool termp(struct g *g, word x) {
 
 lvm(lvm_trim) {
  if (evenp(Sp[0])) clip(g, cell(Sp[0]));
- return Ip++, Continue(); }
+ Ip++;
+ love_musttail return Continue(); }
 
 // (seek i v): the cell i away, or () past the object. up crosses out at a terminator; down,
 // where the object below may not be a thread, is held to v's own head
@@ -1364,29 +1364,33 @@ lvm(lvm_seek) {
    union u *p = i < 0 ? e : b + 1, *q = i < 0 ? b : e + 1;
    while (p < q && !termp(g, p->x)) p++;
    if (p == q && (i >= 0 || e >= tag_head(ttag(g, b)))) r = word(e); } }
- return Sp[1] = r, Sp++, Ip++, Continue(); }
+ Sp[1] = r, Sp++, Ip++;
+ love_musttail return Continue(); }
 
 // (stem v): the head of v's object, which a lambda's value hides behind a leading source
 // cell. (span v): the cells from v to the terminator. both () off the heap
-lvm(lvm_stem) { return
- Sp[0] = evenp(Sp[0]) && in_heap(g, Sp[0]) ? word(tag_head(ttag(g, cell(Sp[0])))) : ZeroPoint,
- Ip++, Continue(); }
+lvm(lvm_stem) {
+ Sp[0] = evenp(Sp[0]) && in_heap(g, Sp[0]) ? word(tag_head(ttag(g, cell(Sp[0])))) : ZeroPoint;
+ Ip++;
+ love_musttail return Continue(); }
 
-lvm(lvm_span) { return
+lvm(lvm_span) {
  Sp[0] = evenp(Sp[0]) && in_heap(g, Sp[0])
-  ? putcharm(cell(ttag(g, cell(Sp[0]))) - cell(Sp[0])) : ZeroPoint,
- Ip++, Continue(); }
+  ? putcharm(cell(ttag(g, cell(Sp[0]))) - cell(Sp[0])) : ZeroPoint;
+ Ip++;
+ love_musttail return Continue(); }
 
 lvm(lvm_peek) {
  word w = evenp(Sp[1]) ? (cell(Sp[1]) + getcharm(Sp[0]))->x : ZeroPoint;
- return Sp[1] = cellval(g, w), Sp++, Ip++, Continue(); }
+ Sp[1] = cellval(g, w), Sp++, Ip++;
+ love_musttail return Continue(); }
 
 // (pick i v): the instruction at cell i as its op index, () where a value sits
 lvm(lvm_pick) {
  word w = evenp(Sp[1]) ? (cell(Sp[1]) + getcharm(Sp[0]))->x : ZeroPoint;
  intptr_t j = op_index((intptr_t) w);
- return Sp[1] = j < 0 ? ZeroPoint : putcharm(j),
- Sp++, Ip++, Continue(); }
+ Sp[1] = j < 0 ? ZeroPoint : putcharm(j), Sp++, Ip++;
+ love_musttail return Continue(); }
 
 lvm(lvm_poke) {
  if (!evenp(Sp[2])) { *(Sp += 2) = ZeroPoint; love_musttail return Next(1); }

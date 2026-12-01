@@ -6,21 +6,6 @@
 #                    the judge (llvm.sh abi's pinned build); gcc is a witness
 # varight KIND       right as a va_arg, though not as a fixed argument
 # layout WORD OURS THEIRS
-varefuse i128
-varefuse cfloat
-varefuse cdouble
-varefuse f1
-varefuse f2
-varefuse f3
-varefuse f4
-varefuse d1
-varefuse d2
-varefuse di
-varefuse ld
-varefuse ifd
-varefuse ffi
-varefuse cfs
-varefuse ufd
 varefuse ea
 pass w1
 pass al16
