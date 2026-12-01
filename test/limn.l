@@ -176,13 +176,19 @@
                 (sub? f "x\u{4e16}" 0)
                 (sub? f ("\e[2X\e7" + fam + "\e8\e[2Cy") 0)))
 
-; --- a selected cell wears the reverse face ---
+; --- a selected cell wears the reverse face: said alone, the pen known; its end from zero ---
    _ (: s (mkscr 1 4)
         _ (scribe s "abcd")
         plain (paint s 1 4 0 0)
         _ (select s 1 2 0)
         chosen (paint s 1 4 0 0)
-        _ (test !(sub? plain ";7;" 0) (sub? chosen ";7;" 0)))
+        _ (test !(sub? plain "7m" 0) (sub? chosen "a\e[7mbc\e[0;39;49md" 0)))
+
+; --- a known pen changes by what changed: a colour alone, a face added alone ---
+   _ (: s (mkscr 1 4)
+        _ (scribe s "\e[31ma\e[32mb\e[1mc")
+        f (paint s 1 4 0 0)
+        _ (test (sub? f "\e[0;38;5;1;49ma\e[38;5;2mb\e[1mc" 0)))
 
 ; --- an empty bar list paints nothing, and a zero-row pane paints nothing ---
    _ (jug 0 @ j (limn-bars j (), (test ("" = slurp j))))
