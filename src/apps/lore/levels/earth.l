@@ -195,8 +195,8 @@
                        ['rect (min x (x + 2 * dx)) (min y (y + 12 * dy)) (max x (x + 2 * dx)) (max y (y + 12 * dy)) camwhite]])
 (: camover (texture 192 104 13
                   ([['fill 'hole]] + corner 6 6 1 1 + corner 186 6 -1 1 + corner 6 98 1 -1 + corner 186 98 -1 -1)))
-(: camfeed [camover])
-(: nosignal (texture 192 104 13 ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75))))
+(: nosignal ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75)))
+(: streetcam (texture 192 104 13 (nosignal + [['view 'eye] ['gain] ['scan] ['cycle [camover] 1] ['clock [120 12] 2 dots (rgb 0.92 0.92 0.92)]])))
 ; ..a black board, a radio mast on it in neon green: two legs braced across and crossed, a
 ; mast and its tip
 (: admast (fine 4 (texture 128 128 9
@@ -344,8 +344,8 @@
                 (disc 32 18 4 (rgb 0.75 0.95 1)) (disc 20 39 4 (rgb 0.75 0.95 1)) (disc 44 39 4 (rgb 0.75 0.95 1)))))
 (: (shaft-pane x y) (window [(x - 0.7) y 15.9] [(x + 0.7) (y + 1.3) 16.4] glass @ (a p) [(skin {'all concrete} a) p]))
 (: (shaft x) [(skin {'walls cabling 'floor shaftplate 'ceiling shaftplate} (room [(x - 1) -9 16.3] [(x + 1) 12 18.3]))
-              (decal [x -8.99 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravring) (ad [x -8.98 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravlamps)
-              (decal [x 11.99 17.3] [0 -1 0] [0 0 1] 1.6 1.6 gravring) (ad [x 11.98 17.3] [0 -1 0] [0 0 1] 1.6 1.6 gravlamps)
+              (decal [x -8.99 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravring) (glow (decal [x -8.98 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravlamps))
+              (decal [x 11.99 17.3] [0 -1 0] [0 0 1] 1.6 1.6 gravring) (glow (decal [x 11.98 17.3] [0 -1 0] [0 0 1] 1.6 1.6 gravlamps))
               (shaft-pane x -3.9) (shaft-pane x -1.78) (shaft-pane x 0.34) (shaft-pane x 2.46)])
 ;; ..a window in a wall across x, its corners cut c off: the air carved to an octagon and
 ; the pane set back into the wall, its own corners hidden there
@@ -361,7 +361,7 @@
 (: (wallscreen at n) (: x (at 0) y (at 1) z (at 2) nx (n 0) nz (n 2)
    a [(x + nz * 0.45) (y + 0.85) (z - nx * 0.45)] b [(x - nz * 0.45 + nx * 0.06) (y + 2.6) (z + nx * 0.45 + nz * 0.06)]
    [(skin {'all bezel} (solid (box (map (i \ min (a i) (b i)) ^3) (map (i \ max (a i) (b i)) ^3))))
-    (ad [(x + nx * 0.065) (y + 1.725) (z + nz * 0.065)] n [0 1 0] 0.82 1.67 screenface)]))
+    (glow (decal [(x + nx * 0.065) (y + 1.725) (z + nz * 0.065)] n [0 1 0] 0.82 1.67 screenface))]))
 ;; ..a buttress the width of a back block's face about x: flying up from that face at z 8,
 ; level with the head of the lowest shaft pane, south two thirds across, then 4 deep under
 ; the ceiling to the front block's face at z 4
@@ -1019,8 +1019,8 @@
   (rod [-41.05 9.2 12.72] [-41.05 9.62 12.72] 0.012 6 steelk)
   (whole (skin {'all darkmetal} (solid (box [-39.6 8.95 12.25] [-38.9 9.1 12.7]))))
   (whole (skin {'all darkmetal} (solid (box [-39.45 9.1 12.5] [-39.05 9.4 12.56]))))
-  (ad [-39.25 9.25 12.565] [0 0 1] [0 1 0] 0.34 0.24 regscreen)
-  (ad [-39.25 9.25 12.495] [0 0 -1] [0 1 0] 0.34 0.24 cashscreen)
+  (glow (decal [-39.25 9.25 12.565] [0 0 1] [0 1 0] 0.34 0.24 regscreen))
+  (glow (decal [-39.25 9.25 12.495] [0 0 -1] [0 1 0] 0.34 0.24 cashscreen))
   ; ..behind it the kitchen: the range under its hood and a prep table along the west wall,
   ; an island, and at the back the dish room's sinks, machine and table; a doorway in the
   ; south east corner
@@ -1066,10 +1066,10 @@
   (skin {'all darkmetal} (solid (box [-39.2 22.5 16.8] [-38.8 25 17.2])))
   (spinner [-39 25 17] 5 3.5 spin1 spin2)
   ; ..across that block's face a security monitor showing the street what the eye sees
-  (stamp [120 12] 2 dots (rgb 0.92 0.92 0.92) (feed camfeed (ad [-26.5 19 11.83] [0 0 1] [0 1 0] 13 7 nosignal)))
+  (glow (decal [-26.5 19 11.83] [0 0 1] [0 1 0] 13 7 streetcam))
   ; ..and high on the east wall over the road a square black board, a green radio mast on it sending three
   ; rings of magenta waves out each side in turn, GTX in orange neon under it
-  (ad [44.97 28 25] [-1 0 0] [0 1 0] 9 9 admast)
+  (glow (decal [44.97 28 25] [-1 0 0] [0 1 0] 9 9 admast))
   (map (i \ (: r (0.7 + 0.55 * i) h (1.6 * r) e (r - h / 6.0) y (30.81 - 0.5 * h)
               [(ripple 1.5 0.45 (0.25 * i) (neon [44.95 y (25 + e)] [-1 0 0] h "(" (rgb 1 0.15 0.85)))
                (ripple 1.5 0.45 (0.25 * i) (neon [44.95 y (25 - e)] [-1 0 0] h ")" (rgb 1 0.15 0.85)))])) ^3)

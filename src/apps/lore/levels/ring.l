@@ -283,7 +283,7 @@
      (decal [x 0.79 (z - 0.381)] [0 0 -1] [0 1 0] 0.78 0.13 tapeface)
      (rod [(x + 0.25) 0.63 (z - 0.38)] [(x + 0.25) 0.63 (z - 0.4)] 0.025 8 alu)
      (rod [(x + 0.32) 0.63 (z - 0.38)] [(x + 0.32) 0.63 (z - 0.4)] 0.018 8 alu)
-     (playing (ad [(x - 0.15) 0.565 (z - 0.381)] [0 0 -1] [0 1 0] 0.3 0.06 lcd))]
+     (playing (glow (decal [(x - 0.15) 0.565 (z - 0.381)] [0 0 -1] [0 1 0] 0.3 0.06 lcd)))]
     + cabinet [(x - 1.25) 0 z] [0 -1] + cabinet [(x + 1.25) 0 z] [0 -1])))
 ; ..and four round the tree, at its corners, each facing it: its box built square and
 ; swung, its front laid facing the tree as it is
@@ -436,17 +436,20 @@
                        ['rect (min x (x + 2 * dx)) (min y (y + 12 * dy)) (max x (x + 2 * dx)) (max y (y + 12 * dy)) camwhite]])
 (: camover (texture 192 104 13
                   ([['fill 'hole]] + corner 6 6 1 1 + corner 186 6 -1 1 + corner 6 98 1 -1 + corner 186 98 -1 -1)))
-(: camfeed [camover])
-(: nosignal (texture 192 104 13 ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75))))
+(: nosignal ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75)))
 ; ..a card: its words in capitals, as many to a line as fit in n, each line in the middle
 (: (lines ws n) (foldl (\ a w (? (atom? a) [w] (#<a + 1 + #w <= n) (<a + " " + w . >a) (w . a))) () ws @ l (rev l)))
 (: (card t c) (: ls (lines (words (upper t)) 22) y0 ((104 - (14 * #ls - 4)) // 2)
    (texture 192 104 13 ([['fill c]] + catmap (k \ (: l (ls k) (type ((192 - (8 * #l - 2)) // 2) (y0 + 14 * k) 2 l camwhite))) ^#ls))))
-(: slates [(card "the patient operation of the overpowering rationality of conceptual harmonization" '(rgb 0.08 0.14 0.5))])
+(: slate (card "the patient operation of the overpowering rationality of conceptual harmonization" '(rgb 0.08 0.14 0.5)))
 ; ..the monitor across the waiting room's far wall, its chairs facing it
+; ..its screen: the ball seen from somewhere round it, the camera's corners and the time on it,
+; for half a minute or so; then snow, the slate, snow, and the ball from somewhere else
+(: screen (: shot [['view ['round [sx hub 0] orb-r [75 95] 60]] ['gain] ['scan] ['cycle [camover] 1] ['clock [112 84] 2 dots (rgb 0.92 0.92 0.92)]]
+             snow [['snow] ['scan]]
+   (texture 192 104 13 (nosignal + [['sequence [[shot [21 39]] [snow 0.5 "hiss"] [[slate ['scan]] 5] [snow 0.3 "hiss"]]]]))))
 (: tv (: i ti j tj x (cx * (i + 0.5)) z (cz * (j + 1) - wt - 0.02)
-   (stamp [112 84] 2 dots (rgb 0.92 0.92 0.92)
-          (cards slates 30 5 (watch [sx hub 0] orb-r [75 95] 60 (feed camfeed (ad [x 1.45 z] [0 0 -1] [0 1 0] 5.0 2.7 nosignal)))))))
+   (glow (decal [x 1.45 z] [0 0 -1] [0 1 0] 5.0 2.7 screen))))
 ; ..a room of filing cabinets stood round a television as stones.l stands its stones round
 ; the altar: eight places a turn round, half a place short of +x, the fourth left empty, so
 ; none stands between the -z doorway and the set, each facing it; the set facing the doorway,
@@ -462,7 +465,7 @@
    (map one (filter (k \ k != 3) ^8)
     + [(furnish 'table [x 0 z] 180 {'w 0.7 'd 0.5 'h 0.55})
        (skin {'all casing} (solid (box [(x - 0.3) 0.55 (z - 0.22)] [(x + 0.3) 1.0 (z + 0.22)])))
-       (ad [x 0.775 (z - 0.225)] [0 0 -1] [0 1 0] 0.48 0.33 bars)])))
+       (glow (decal [x 0.775 (z - 0.225)] [0 0 -1] [0 1 0] 0.48 0.33 bars))])))
 ; ..the wisps: one at the bottom of the maze's pool, one in the far closet, one on the
 ; grass just downhill of brazier IV, as if set there and rolled off, and one in the graveyard's empty plot
 (: wisps (: b (hearth-at [4 0]) xm (cx * (zi + 0.5)) z1 (cz * (zj + 1) - wt)
