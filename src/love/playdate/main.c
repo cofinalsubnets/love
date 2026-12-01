@@ -2,7 +2,7 @@
 // each frame, stdout and stderr both; each update fires (pd-frame ()), whose picture (lcd ..)
 // dithers under the console
 // mooncc -t t32sp on device (f64 softens to __aeabi_*); the SDK is behind pdglue.c
-#include "../../love.h"
+#include "../love.h"
 #include "quay.h"
 #include "pdglue.h"
 
@@ -43,7 +43,7 @@ struct fio love_stdout = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_
 struct fio love_stderr = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_buf = putcharm(EOF) }, .fd = putcharm(1) };
 struct port_vt const love_fd_port_vt = { _flush, fd_writen, fd_readn, NULL };
 
-#include "../../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
+#include "../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
 
 // (crank ())     -- the crank angle 0..359, or () docked
 // (pushed ())    -- this frame's fresh button bits (left 1 right 2 up 4
@@ -191,8 +191,8 @@ void love_init(void) {
     if (ib) pdg_realloc(ib, 0); }
   int woke = g0 != NULL;
   pdg_log(woke ? "love: image awake" : "love: no image -- baking the egg");
-  for (char const *s = woke ? "; src/love/user/playdate -- image awake"
-                            : "; src/love/user/playdate -- baking the egg"; *s; s++)
+  for (char const *s = woke ? "; src/love/playdate -- image awake"
+                            : "; src/love/playdate -- baking the egg"; *s; s++)
     cb_putc(kcb, *s);
   blit();
   struct g *g = defn(woke ? g0 : ini(), defs, countof(defs));

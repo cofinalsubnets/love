@@ -79,7 +79,7 @@ $(foreach u,raster lamp air pool mem,$(eval $(call p_obj,$u,src/love/$u.c,$(S)/l
 $(eval $(call p_obj,horn,src/love/horn.c,$(S)/love/horn.c $(love_dep),$(mps2_cc) -D love_horn_seat=1 -D love_horn_rate=11025))
 FORCE:
 $(R)/out/playdate/stones.h: FORCE
-	@$(MAKE) --no-print-directory -C $(S)/love/user/playdate ../../../../out/playdate/stones.h
+	@$(MAKE) --no-print-directory -C $(S)/love/playdate ../../../out/playdate/stones.h
 pdsmainc = main.c $(S)/love/love.h $(S)/inle/bput.h $(S)/inle/ffalloc.h $(addprefix $(R)/,$(lib_h)) $(R)/out/playdate/stones.h $(mc)
 $(eval $(call p_obj,main-baker-pds,src/inle/mps2/main.c,$(pdsmainc),$(mps2_cc) -D BAKER -D BAKER_STONES -Iout/playdate))
 $(eval $(call p_obj,main-waker-pds,src/inle/mps2/main.c,$(pdsmainc),$(mps2_cc) -D WAKER -D BAKER_STONES -Iout/playdate))

@@ -28,7 +28,7 @@ lv=$2
 fail() { echo "FAIL playdate: $*" >&2; exit 1; }
 
 echo "TEST out/playdate/main.o (the device main, no SDK)"
-$mk -C src/love/user/playdate probe || fail "the device main does not compile"
+$mk -C src/love/playdate probe || fail "the device main does not compile"
 
 # the stones want no SDK either: baked on qemu's M7, woken, ten frames walked with the song fed
 echo "TEST out/mps2/love-pds.img (the stones, no SDK)"
@@ -43,8 +43,8 @@ if [ -z "${PLAYDATE_SDK_PATH:-}" ]; then
   gate_skip "test_playdate: the device main compiles; no PLAYDATE_SDK_PATH, the pdx half skipped"
 fi
 
-$mk -C src/love/user/playdate || fail "build"
-$mk -C src/love/user/playdate alt || fail "the second-base link"
+$mk -C src/love/playdate || fail "build"
+$mk -C src/love/playdate alt || fail "the second-base link"
 
 e=out/playdate/pdex.elf
 u=$(llvm-readelf -s $e | grep -c "UND [a-zA-Z_]")

@@ -1,9 +1,9 @@
 // the SDK half, the only file that includes pd_api.h: every crossing flattens to ints and
 // pointers, so the seam stays word-only (logToConsole's `...` needs that); floats pass straight
 #include "pd_api.h"
-#include "../../love.h"
+#include "../love.h"
 #include "pdglue.h"
-#include "../../hornring.h"
+#include "../hornring.h"
 
 _Static_assert(PDG_ROWSIZE == LCD_ROWSIZE, "LCD rowsize drifted");
 _Static_assert(PDG_ROWS == LCD_ROWS, "LCD rows drifted");
@@ -73,7 +73,7 @@ void pdg_horn_close(void) { h_ring.rd = h_ring.wr = 0; }
 // small blocks off the bottom, so none lands in the hole a pool left. the simulator takes the
 // host's heap: its realloc holds the device's 16 MB, which 64-bit words outgrow
 #if TARGET_PLAYDATE
-#include "../../../inle/ffalloc.h"
+#include "../../inle/ffalloc.h"
 #define PDG_SDK_KEEP (512u << 10)
 static struct mem *pd_free;
 static int pd_heap(void) {
