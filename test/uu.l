@@ -1433,14 +1433,13 @@
 (test
  (defq natplusl0 (pi n nat (paths nat (add 0 n) n))
    (lam n (idpath n)))
- (defq natplusnsm
-   (pi n nat m nat (paths nat (add n (succ m)) (add (succ n) m)))
-   (lam n m
-      (nat_rect (lam q (paths nat (add q (succ m)) (add (succ q) m)))
-        (idpath (succ m))
-        (lam k IH (maponpaths nat nat (lam w (succ w))
-                 (add k (succ m)) (add (succ k) m) IH))
-        n)))
+ (elq 'natplusnsm
+   '(pi n nat m nat (paths nat (add n (succ m)) (add (succ n) m)))
+   '(by (intro n m)
+     (induction n)
+     (exact (idpath (succ m)))
+     (intro k IH)
+     (exact (cong (lam w (succ w)) IH))))
  (elq 'natpluscomm
    '(pi n nat m nat (paths nat (add n m) (add m n)))
    '(by (intro n m)
@@ -1448,26 +1447,24 @@
      (exact (sym (natplusr0 m)))
      (intro k IH)
      (exact (trans (cong (lam w (succ w)) IH) (sym (natplusnsm m k))))))
- (defq natplusassoc
-   (pi n nat m nat k nat (paths nat (add (add n m) k) (add n (add m k))))
-   (lam n m k
-      (nat_rect (lam q (paths nat (add (add q m) k) (add q (add m k))))
-        (idpath (add m k))
-        (lam j IH (maponpaths nat nat (lam w (succ w))
-                 (add (add j m) k) (add j (add m k)) IH))
-        n)))
+ (elq 'natplusassoc
+   '(pi n nat m nat k nat (paths nat (add (add n m) k) (add n (add m k))))
+   '(by (intro n m k)
+     (induction n)
+     (exact (idpath (add m k)))
+     (intro j IH)
+     (exact (cong (lam w (succ w)) IH))))
  (defn mul (pi n nat m nat nat)
    (lam n m (nat_rect (lam q nat) 0 (lam p pm (add pm m)) n)))
  (defq natmult0n (pi n nat (paths nat (mul 0 n) 0))
    (lam n (idpath 0)))
- (defq natmultn0 (pi n nat (paths nat (mul n 0) 0))
-   (lam n
-      (nat_rect (lam q (paths nat (mul q 0) 0))
-        (idpath 0)
-        (lam p IH
-          (pathscomp0 nat (add (mul p 0) 0) (mul p 0) 0
-            (natplusr0 (mul p 0)) IH))
-        n)))
+ (elq 'natmultn0
+   '(pi n nat (paths nat (mul n 0) 0))
+   '(by (intro n)
+     (induction n)
+     (exact (idpath 0))
+     (intro p IH)
+     (exact (trans (natplusr0 (mul p 0)) IH))))
  (defq hinhfun
    (pi X UU Y UU f (pi x X Y) w (ishinh_UU X) (ishinh_UU Y))
    (lam X Y f w P g (w P (lam x (g (f x))))))
@@ -1510,11 +1507,10 @@
    '(by (intro n m k) (induction n) reflexivity (intro j IH) (exact (trans (natrdistr (mul j m) m k) (cong (lam w (add w (mul m k))) IH)))))
  (defq natmultl1 (pi n nat (paths nat (mul 1 n) n))
    (lam n (idpath n)))
- (defq natmultr1 (pi n nat (paths nat (mul n 1) n))
-   (lam n
-      (pathscomp0 nat (mul n 1) (mul 1 n) n
-        (natmultcomm n 1)
-        (natmultl1 n)))))
+ (elq 'natmultr1
+   '(pi n nat (paths nat (mul n 1) n))
+   '(by (intro n)
+     (exact (trans (natmultcomm n 1) (natmultl1 n))))))
 
 ; spec.v's numeral lane: uu-app n x = x^n
 (test
@@ -1699,14 +1695,14 @@
 
 ; monotonicity: the strict order meets the monoids, every succ step on its own IH
 (test
- (defq natgthandplusl
-   (pi n nat m nat k nat g (paths bool (natgtb n m) true)
+ (elq 'natgthandplusl
+   '(pi n nat m nat k nat g (paths bool (natgtb n m) true)
       (paths bool (natgtb (add k n) (add k m)) true))
-   (lam n m k g
-      (nat_rect (lam q (paths bool (natgtb (add q n) (add q m)) true))
-        g
-        (lam p IH IH)
-        k)))
+   '(by (intro n m k g)
+     (induction k)
+     (exact g)
+     (intro p IH)
+     (exact IH)))
  (elq 'natgthandplusr
    '(pi n nat m nat k nat g (paths bool (natgtb n m) true)
        (paths bool (natgtb (add n k) (add m k)) true))
@@ -1765,13 +1761,11 @@
 
 ; natleh <-> not natgth: the bool tautology (b = false) <-> not (b = true), no induction
 (test
- (defq natlehtonegnatgth
-   (pi n nat m nat p (paths bool (natgtb n m) false)
+ (elq 'natlehtonegnatgth
+   '(pi n nat m nat p (paths bool (natgtb n m) false)
       q (paths bool (natgtb n m) true) empty)
-   (lam n m p q
-      (nopathstruetofalse
-        (pathscomp0 bool true (natgtb n m) false
-          (pathsinv0 bool (natgtb n m) true q) p))))
+   '(by (intro n m p q)
+     (exact (nopathstruetofalse (trans (sym q) p)))))
  (defq negnatgthtoleh
    (pi n nat m nat ng (pi q (paths bool (natgtb n m) true) empty)
       (paths bool (natgtb n m) false))

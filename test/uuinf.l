@@ -370,21 +370,19 @@
              g)))))
        (lam e e)
        (natgthorleh (inf-div8 x) 7))))
- (defq inf-swap3 (pi a nat b nat c nat (paths nat (add (add a b) c) (add (add a c) b)))
-   (lam a b c (pathscomp0 nat (add (add a b) c) (add a (add b c)) (add (add a c) b)
-     (natplusassoc a b c)
-     (pathscomp0 nat (add a (add b c)) (add a (add c b)) (add (add a c) b)
-       (maponpaths nat nat (lam w (add a w)) (add b c) (add c b) (natpluscomm b c))
-       (pathsinv0 nat (add (add a c) b) (add a (add c b)) (natplusassoc a c b))))))
+ (elq 'inf-swap3
+   '(pi a nat b nat c nat (paths nat (add (add a b) c) (add (add a c) b)))
+   '(by (intro a b c)
+     (exact
+     (trans (natplusassoc a b c) (trans (cong (lam w (add a w)) (natpluscomm b c)) (sym (natplusassoc a c b)))))))
  ; the invariant is carry + (by8 ip) = cons + bc: what came before these bytes, read, consumed,
  ; buffered. a stream read at one go carries 0
  (defn inf-bits-inv (pi carry nat ip nat cons nat bc nat UU)
    (lam carry ip cons bc (paths nat (add carry (inf-by8 ip)) (add cons bc))))
- (defq inf-carry (pi b nat x nat y nat c nat i (paths nat (add b x) c) (paths nat (add b (add x y)) (add c y)))
-   (lam b x y c i
-     (pathscomp0 nat (add b (add x y)) (add (add b x) y) (add c y)
-       (pathsinv0 nat (add (add b x) y) (add b (add x y)) (natplusassoc b x y))
-       (maponpaths nat nat (lam z (add z y)) (add b x) c i))))
+ (elq 'inf-carry
+   '(pi b nat x nat y nat c nat i (paths nat (add b x) c) (paths nat (add b (add x y)) (add c y)))
+   '(by (intro b x y c i)
+     (exact (trans (sym (natplusassoc b x y)) (cong (lam z (add z y)) i)))))
  ; TAKE
  (elq 'inf-take
    '(pi carry nat ip nat cons nat bc nat k nat g (inf-le k bc) i (inf-bits-inv carry ip cons bc)
@@ -458,13 +456,12 @@
    (lam a b p h g
      (inf-lelt (add a b) (add a 1) p (inf-addl a b 1 h)
        (inf-lttrans (add a 1) (add a 2) p (inf-ltaddl a 1 2 (idpath true)) g))))
- (defq inf-two (pi y nat (paths nat (add (add y 1) (add y 1)) (add (add y y) 2)))
-   (lam y (pathscomp0 nat (add (add y 1) (add y 1)) (add y (succ (add y 1))) (add (add y y) 2)
-     (natplusassoc y 1 (add y 1))
-     (pathscomp0 nat (add y (succ (add y 1))) (add y (add y 2)) (add (add y y) 2)
-       (maponpaths nat nat (lam w (add y w)) (succ (add y 1)) (add y 2)
-         (pathsinv0 nat (add y 2) (succ (add y 1)) (natplusnsm y 1)))
-       (pathsinv0 nat (add (add y y) 2) (add y (add y 2)) (natplusassoc y y 2))))))
+ (elq 'inf-two
+   '(pi y nat (paths nat (add (add y 1) (add y 1)) (add (add y y) 2)))
+   '(by (intro y)
+     (exact
+     (trans (natplusassoc y 1 (add y 1))
+     (trans (cong (lam w (add y w)) (sym (natplusnsm y 1))) (sym (natplusassoc y y 2)))))))
  (defq inf-wsh (pi a nat b nat p nat h (inf-le b 1) g (inf-le (add a 2) p)
      (inf-le (add (add (add a b) (add a b)) 2) (add p p)))
    (lam a b p h g
@@ -677,11 +674,10 @@
    (lam x n g (inf-letr (succ x) (add x 1) n (pathsinv0 nat (add x 1) (succ x) (inf-add1 x)) (inf-ltsu x n g))))
  (defq inf-lesl (pi a nat b nat g (inf-le (succ a) b) (inf-lt a b))
    (lam a b g (inf-lttrans a (succ a) b (inf-ltself a) g)))
- (defq inf-addcong (pi a nat b nat c nat d nat e (paths nat a b) f (paths nat c d) (paths nat (add a c) (add b d)))
-   (lam a b c d e f
-     (pathscomp0 nat (add a c) (add b c) (add b d)
-       (maponpaths nat nat (lam z (add z c)) a b e)
-       (maponpaths nat nat (lam z (add b z)) c d f))))
+ (elq 'inf-addcong
+   '(pi a nat b nat c nat d nat e (paths nat a b) f (paths nat c d) (paths nat (add a c) (add b d)))
+   '(by (intro a b c d e f)
+     (exact (trans (cong (lam z (add z c)) e) (cong (lam z (add b z)) f)))))
  (defq inf-ant (pi a nat b nat g (inf-le a b) h (inf-le b a) (paths nat a b))
    (lam a (nat_rect (lam q (pi b nat g (inf-le q b) h (inf-le b q) (paths nat q b)))
      (lam b (nat_rect (lam z (pi g (inf-le 0 z) h (inf-le z 0) (paths nat 0 z)))
@@ -741,14 +737,14 @@
            (maponpaths nat nat (lam z (inf-count L z i)) (L i) k (inf-eqp (L i) k e))))))
      (lam e (a2 k)))))
  ; counts past length 0, once the loop has seen every symbol
- (defq inf-hk (pi Cn (pi k nat nat) L (pi i nat nat) i nat n nat a1 (inf-le i n) ni (inf-le n i)
+ (elq 'inf-hk
+   '(pi Cn (pi k nat nat) L (pi i nat nat) i nat n nat a1 (inf-le i n) ni (inf-le n i)
      a2 (pi k nat (paths nat (Cn k) (inf-count L k i))) k nat g (inf-le 1 k)
      (paths nat (inf-upd Cn 0 0 k) (inf-count L k n)))
-   (lam Cn L i n a1 ni a2 k g
-     (pathscomp0 nat (inf-upd Cn 0 0 k) (Cn k) (inf-count L k n)
-       (maponpaths bool nat (lam b (bool_rect (lam z nat) 0 (Cn k) b)) (inf-eqb 0 k) false (inf-gtne 0 k (inf-le1 k g)))
-       (pathscomp0 nat (Cn k) (inf-count L k i) (inf-count L k n) (a2 k)
-         (maponpaths nat nat (lam z (inf-count L k z)) i n (inf-ant i n a1 ni))))))
+   '(by (intro Cn L i n a1 ni a2 k g)
+     (exact
+     (trans (cong (lam b (bool_rect (lam z nat) 0 (Cn k) b)) (inf-gtne 0 k (inf-le1 k g)))
+     (trans (a2 k) (cong (lam z (inf-count L k z)) (inf-ant i n a1 ni)))))))
  (defq inf-sumcong (pi f (pi k nat nat) g (pi k nat nat) h (pi k nat p (inf-le 1 k) (paths nat (f k) (g k))) o nat l nat p (inf-le 1 l)
      (paths nat (inf-sum f o l) (inf-sum g o l)))
    (lam f g h o (nat_rect (lam q (pi l nat p (inf-le 1 l) (paths nat (inf-sum f q l) (inf-sum g q l))))
@@ -904,14 +900,13 @@
      p)))
  (defq inf-masklt (pi x nat k nat (inf-lt (inf-mod (inf-pow k) x) (inf-pow k)))
    (lam x k (inf-modpos (inf-pow k) x (inf-powpos k))))
- (defq inf-fill1b (pi carry nat ip nat cons nat bc nat i (inf-bits-inv carry ip cons bc)
+ (elq 'inf-fill1b
+   '(pi carry nat ip nat cons nat bc nat i (inf-bits-inv carry ip cons bc)
      (inf-bits-inv carry (add ip 1) cons (add bc 8)))
-   (lam carry ip cons bc i
-     (pathscomp0 nat (add carry (inf-by8 (add ip 1))) (add carry (add (inf-by8 ip) 8)) (add cons (add bc 8))
-       (maponpaths nat nat (lam z (add carry z)) (inf-by8 (add ip 1)) (add (inf-by8 ip) 8) (inf-by8add ip 1))
-       (pathscomp0 nat (add carry (add (inf-by8 ip) 8)) (add (add cons bc) 8) (add cons (add bc 8))
-         (inf-carry carry (inf-by8 ip) 8 (add cons bc) i)
-         (natplusassoc cons bc 8)))))
+   '(by (intro carry ip cons bc i)
+     (exact
+     (trans (cong (lam z (add carry z)) (inf-by8add ip 1))
+     (trans (inf-carry carry (inf-by8 ip) 8 (add cons bc) i) (natplusassoc cons bc 8))))))
  (defq inf-subfall1 (pi n nat l nat g (inf-lt l n) (inf-lt (natminus n (add l 1)) (natminus n l)))
    (lam n l g
      (inf-lttr (natminus n (succ l)) (natminus n (add l 1)) (natminus n l)
@@ -1054,14 +1049,13 @@
      (inf-letrans c (add c bc) (add carry (inf-by8 n)) (inf-leaddr c bc)
        (inf-letr (add carry (inf-by8 ip)) (add c bc) (add carry (inf-by8 n)) i (inf-addl carry (inf-by8 ip) (inf-by8 n) (inf-by8mono ip n g)))))))
  ; a stored run skips the buffer: k bytes read, 8k bits consumed
- (defq inf-advb (pi carry nat ip nat cons nat bc nat k nat i (inf-bits-inv carry ip cons bc)
+ (elq 'inf-advb
+   '(pi carry nat ip nat cons nat bc nat k nat i (inf-bits-inv carry ip cons bc)
      (inf-bits-inv carry (add ip k) (add cons (inf-by8 k)) bc))
-   (lam carry ip cons bc k i
-     (pathscomp0 nat (add carry (inf-by8 (add ip k))) (add carry (add (inf-by8 ip) (inf-by8 k))) (add (add cons (inf-by8 k)) bc)
-       (maponpaths nat nat (lam z (add carry z)) (inf-by8 (add ip k)) (add (inf-by8 ip) (inf-by8 k)) (inf-by8add ip k))
-       (pathscomp0 nat (add carry (add (inf-by8 ip) (inf-by8 k))) (add (add cons bc) (inf-by8 k)) (add (add cons (inf-by8 k)) bc)
-         (inf-carry carry (inf-by8 ip) (inf-by8 k) (add cons bc) i)
-         (inf-swap3 cons bc (inf-by8 k))))))
+   '(by (intro carry ip cons bc k i)
+     (exact
+     (trans (cong (lam z (add carry z)) (inf-by8add ip k))
+     (trans (inf-carry carry (inf-by8 ip) (inf-by8 k) (add cons bc) i) (inf-swap3 cons bc (inf-by8 k)))))))
  (defq inf-dec1 (pi n nat g (inf-lt 0 n) (inf-lt (natminus n 1) n))
    (lam n g (transportf nat (lam x (inf-lt (natminus n 1) x)) (natminus n 0) n (natminusn0 n) (inf-subfall n 0 g))))
  ; a table's fact, over its whole domain: none of them answers true, which the kernel can run

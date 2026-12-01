@@ -430,13 +430,12 @@
  ; numbers add, by the measure's own monoid
  (defq uv-vadd-num (pi a msr b msr (paths val (vadd (vnum a) (vnum b)) (vnum (madd a b))))
    (lam a b (idpath (vnum (madd a b)))))
- (defq uv-vadd-num-assoc
-   (pi a msr b msr c msr
+ (elq 'uv-vadd-num-assoc
+   '(pi a msr b msr c msr
       (paths val (vadd (vadd (vnum a) (vnum b)) (vnum c))
                  (vadd (vnum a) (vadd (vnum b) (vnum c)))))
-   (lam a b c
-      (maponpaths msr val (lam w (vnum w))
-         (madd (madd a b) c) (madd a (madd b c)) (uv-madd-assoc a b c))))
+   '(by (intro a b c)
+     (exact (cong (lam w (vnum w)) (uv-madd-assoc a b c)))))
  ; a mixed band degenerates: the chain answers whole and the number is gone
  (defq uv-vadd-degen-l
    (pi m msr a val b val (paths val (vadd (vnum m) (vlink a b)) (vlink a b)))

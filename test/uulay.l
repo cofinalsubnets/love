@@ -197,10 +197,8 @@
              (natgtb (succ m) nm)))
          (pr1 row))
        (pr2 row))))
- (defq rtwinsane
-   (pi nm nat fr nlist r nat row nlist hs (paths bool (nodupb row) true)
+ (elq 'rtwinsane
+   '(pi nm nat fr nlist r nat row nlist hs (paths bool (nodupb row) true)
       (paths bool (nodupb (rtwins nm fr r row)) true))
-   (lam nm fr r row hs
-      (pathscomp0 bool (nodupb (rtwins nm fr r row)) (nodupb row) true
-        (maponpaths nlist bool (lam t (nodupb t)) (rtwins nm fr r row) row (rtwinsrow nm fr r row))
-        hs))))
+   '(by (intro nm fr r row hs)
+     (exact (trans (cong (lam t (nodupb t)) (rtwinsrow nm fr r row)) hs)))))

@@ -43,13 +43,10 @@
    (lam z (idpath z)))
  (defn zfocins (pi w nat z stk (paths nat (zfoc (zins w z)) w))
    (lam w z (idpath w)))
- (defq zcountins
-   (pi w nat z stk (paths nat (zcount (zins w z)) (succ (zcount z))))
-   (lam w z
-      (maponpaths nat nat (lam q (succ q))
-        (add (nlen (zup z)) (succ (nlen (zdn z))))
-        (succ (add (nlen (zup z)) (nlen (zdn z))))
-        (natplusnsm (nlen (zup z)) (nlen (zdn z))))))
+ (elq 'zcountins
+   '(pi w nat z stk (paths nat (zcount (zins w z)) (succ (zcount z))))
+   '(by (intro w z)
+     (exact (cong (lam q (succ q)) (natplusnsm (nlen (zup z)) (nlen (zdn z)))))))
  (defq zinsane
    (pi w nat z stk hm (paths bool (memb w (zrow z)) false)
       hs (paths bool (zsane z) true)

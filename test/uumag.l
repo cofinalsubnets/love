@@ -10,11 +10,11 @@
  (4 = vof 0 '(un-div 5 21))
  (0 = vof 0 '(un-div 5 4))
  ; the two steps: the remainder grows, or wraps to 0 as the quotient grows
- (defq un-dmup (pi p nat d nat r nat k nat e (paths nat (add (mul (succ p) d) r) k)
+ (elq 'un-dmup
+   '(pi p nat d nat r nat k nat e (paths nat (add (mul (succ p) d) r) k)
      (paths nat (add (mul (succ p) d) (succ r)) (succ k)))
-   (lam p d r k e (pathscomp0 nat (add (mul (succ p) d) (succ r)) (succ (add (mul (succ p) d) r)) (succ k)
-     (natplusnsm (mul (succ p) d) r)
-     (maponpaths nat nat (lam z (succ z)) (add (mul (succ p) d) r) k e))))
+   '(by (intro p d r k e)
+     (exact (trans (natplusnsm (mul (succ p) d) r) (cong (lam z (succ z)) e)))))
  (elq 'un-dmwrap
    '(pi p nat d nat r nat e (paths bool (natgtb (succ p) (succ r)) false) h (inf-lt r (succ p))
       (paths nat (add (mul (succ p) (succ d)) 0) (add (mul (succ p) d) (succ r))))
@@ -129,13 +129,11 @@
      (rewrite f) (rewrite (natrdistr t c P)) (rewrite (natpluscomm (mul t P) (mul c P))) (rewrite (sym (natplusassoc X (mul c P) (mul t P))))
      (rewrite e) reflexivity))
  ; two arrays' next terms, gathered: (a + x P) + (b + y P) = (a + b) + (x + y) P
- (defq un-gather (pi a nat x nat b nat y nat P nat
+ (elq 'un-gather
+   '(pi a nat x nat b nat y nat P nat
      (paths nat (add (add a (mul x P)) (add b (mul y P))) (add (add a b) (mul (add x y) P))))
-   (lam a x b y P
-     (pathscomp0 nat (add (add a (mul x P)) (add b (mul y P))) (add (add a b) (add (mul x P) (mul y P))) (add (add a b) (mul (add x y) P))
-       (un-swap4 a (mul x P) b (mul y P))
-       (maponpaths nat nat (lam z (add (add a b) z)) (add (mul x P) (mul y P)) (mul (add x y) P)
-         (pathsinv0 nat (mul (add x y) P) (add (mul x P) (mul y P)) (natrdistr x y P)))))))
+   '(by (intro a x b y P)
+     (exact (trans (un-swap4 a (mul x P) b (mul y P)) (cong (lam z (add (add a b) z)) (sym (natrdistr x y P))))))))
 
 ; --- mag_add's step: what r holds and the carry, against what a and b hold ---
 (test
@@ -190,12 +188,11 @@
 ; --- the same with b spent: Vm what b held, whole ---
 (test
  ; (a + v) + x = (a + x) + v
- (defq un-swap3 (pi a nat v nat x nat (paths nat (add (add a v) x) (add (add a x) v)))
-   (lam a v x (pathscomp0 nat (add (add a v) x) (add a (add v x)) (add (add a x) v)
-     (natplusassoc a v x)
-     (pathscomp0 nat (add a (add v x)) (add a (add x v)) (add (add a x) v)
-       (maponpaths nat nat (lam z (add a z)) (add v x) (add x v) (natpluscomm v x))
-       (pathsinv0 nat (add (add a x) v) (add a (add x v)) (natplusassoc a x v))))))
+ (elq 'un-swap3
+   '(pi a nat v nat x nat (paths nat (add (add a v) x) (add (add a x) v)))
+   '(by (intro a v x)
+     (exact
+     (trans (natplusassoc a v x) (trans (cong (lam z (add a z)) (natpluscomm v x)) (sym (natplusassoc a x v)))))))
  (elq 'un-addstep1
    '(pi B nat h (inf-lt 0 B) R (pi j nat nat) A (pi j nat nat) Vm nat i nat c nat
       e (paths nat (add (un-val B R i) (mul c (uu-app i B))) (add (un-val B A i) Vm))
@@ -301,13 +298,11 @@
      (inf-letr (add A P) (add P A) _ (natpluscomm A P) (inf-addl A P (mul (succ k) P) (inf-leaddl P (mul k P)))))
      (inf-eqle _ _ (sym e))))))
  ; so r + v = a
- (defq un-bdone (pi P nat X nat V nat A nat c nat e (paths nat (add X V) (add A (mul c P))) gx (inf-lt X P) gv (inf-le V A)
+ (elq 'un-bdone
+   '(pi P nat X nat V nat A nat c nat e (paths nat (add X V) (add A (mul c P))) gx (inf-lt X P) gv (inf-le V A)
      (paths nat (add X V) A))
-   (lam P X V A c e gx gv
-     (pathscomp0 nat (add X V) (add A (mul c P)) A e
-       (pathscomp0 nat (add A (mul c P)) (add A 0) A
-         (maponpaths nat nat (lam z (add A (mul z P))) c 0 (un-bzero P X V A c e gx gv))
-         (natplusr0 A)))))
+   '(by (intro P X V A c e gx gv)
+     (exact (trans e (trans (cong (lam z (add A (mul z P))) (un-bzero P X V A c e gx gv)) (natplusr0 A))))))
  (elq 'un-ltne2
    '(pi x nat l nat g (inf-lt x l) (paths bool (inf-eqb x l) false))
    '(by (intro x) (induction x) (intro l) (induction l) (intro g) (exact (fromempty _ (nopathsfalsetotrue g))) (intro j u g) reflexivity
@@ -446,11 +441,10 @@
      (pathscomp0 nat (add Y b) (add X a) (add a X) (pathsinv0 nat (add X a) (add Y b) e) (natpluscomm X a))
      (inf-ltaddl Y a b h)))))
  ; x + (a + t) = y + (b + t): x + a = y + b
- (defq un-cancmid (pi X nat a nat Y nat b nat t nat e (paths nat (add X (add a t)) (add Y (add b t))) (paths nat (add X a) (add Y b)))
-   (lam X a Y b t e (un-cancr (add X a) (add Y b) t
-     (pathscomp0 nat (add (add X a) t) (add X (add a t)) (add (add Y b) t) (natplusassoc X a t)
-       (pathscomp0 nat (add X (add a t)) (add Y (add b t)) (add (add Y b) t) e
-         (pathsinv0 nat (add (add Y b) t) (add Y (add b t)) (natplusassoc Y b t)))))))
+ (elq 'un-cancmid
+   '(pi X nat a nat Y nat b nat t nat e (paths nat (add X (add a t)) (add Y (add b t))) (paths nat (add X a) (add Y b)))
+   '(by (intro X a Y b t e)
+     (exact (un-cancr (add X a) (add Y b) t (trans (natplusassoc X a t) (trans e (sym (natplusassoc Y b t))))))))
  ; a <= b, a != b: a < b
  (defq un-lene (pi a nat b nat g (inf-le a b) n (pi e (paths nat a b) empty) (inf-lt a b))
    (lam a b g n (inf-case (natgtb b a) (lam y (paths bool y true))
@@ -461,18 +455,16 @@
  (defq un-01 (pi P UU g (paths nat 0 1) P)
    (lam P g (fromempty P (nopathsfalsetotrue (maponpaths nat bool (lam z (natgtb z 0)) 0 1 g)))))
  ; the normaliser's swaps: x + (y + r) = y + (x + r), and as products
- (defq un-pswap (pi x nat y nat r nat (paths nat (add x (add y r)) (add y (add x r))))
-   (lam x y r (pathscomp0 nat (add x (add y r)) (add (add x y) r) (add y (add x r))
-     (pathsinv0 nat (add (add x y) r) (add x (add y r)) (natplusassoc x y r))
-     (pathscomp0 nat (add (add x y) r) (add (add y x) r) (add y (add x r))
-       (maponpaths nat nat (lam z (add z r)) (add x y) (add y x) (natpluscomm x y))
-       (natplusassoc y x r)))))
- (defq un-mswap (pi x nat y nat r nat (paths nat (mul x (mul y r)) (mul y (mul x r))))
-   (lam x y r (pathscomp0 nat (mul x (mul y r)) (mul (mul x y) r) (mul y (mul x r))
-     (pathsinv0 nat (mul (mul x y) r) (mul x (mul y r)) (natmultassoc x y r))
-     (pathscomp0 nat (mul (mul x y) r) (mul (mul y x) r) (mul y (mul x r))
-       (maponpaths nat nat (lam z (mul z r)) (mul x y) (mul y x) (natmultcomm x y))
-       (natmultassoc y x r)))))
+ (elq 'un-pswap
+   '(pi x nat y nat r nat (paths nat (add x (add y r)) (add y (add x r))))
+   '(by (intro x y r)
+     (exact
+     (trans (sym (natplusassoc x y r)) (trans (cong (lam z (add z r)) (natpluscomm x y)) (natplusassoc y x r))))))
+ (elq 'un-mswap
+   '(pi x nat y nat r nat (paths nat (mul x (mul y r)) (mul y (mul x r))))
+   '(by (intro x y r)
+     (exact
+     (trans (sym (natmultassoc x y r)) (trans (cong (lam z (mul z r)) (natmultcomm x y)) (natmultassoc y x r))))))
  ; --- divstep's lemmas ---
  ; a limb written under B keeps every limb under B
  (defq un-updlt (pi B nat R (pi j nat nat) k nat x nat g (pi j nat (inf-lt (R j) B)) gx (inf-lt x B)
@@ -571,12 +563,10 @@
      (intro a ia b ib) (exact (trans (un-add2 _ _ _ _ ia ib) (sym (rex-padd-ok e (rex-norm a) (rex-norm b)))))
      (intro a ia b ib) (exact (trans (un-mul2 _ _ _ _ ia ib) (sym (rex-pmul-ok e (rex-norm a) (rex-norm b)))))))
  ; two regroupings of one sum of products are equal by their normal forms
- (defq rex-eq (pi e rexl x rex y rex h (paths rexp (rex-norm x) (rex-norm y)) (paths nat (rex-ev e x) (rex-ev e y)))
-   (lam e x y h
-     (pathscomp0 nat (rex-ev e x) (rex-pev e (rex-norm x)) (rex-ev e y) (rex-sound e x)
-       (pathscomp0 nat (rex-pev e (rex-norm x)) (rex-pev e (rex-norm y)) (rex-ev e y)
-         (maponpaths rexp nat (rex-pev e) (rex-norm x) (rex-norm y) h)
-         (pathsinv0 nat (rex-ev e y) (rex-pev e (rex-norm y)) (rex-sound e y)))))))
+ (elq 'rex-eq
+   '(pi e rexl x rex y rex h (paths rexp (rex-norm x) (rex-norm y)) (paths nat (rex-ev e x) (rex-ev e y)))
+   '(by (intro e x y h)
+     (exact (trans (rex-sound e x) (trans (cong (rex-pev e) h) (sym (rex-sound e y))))))))
 
 (test
  ; a regrouping proved by its normal forms, and one that is not a regrouping refused

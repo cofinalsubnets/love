@@ -201,24 +201,22 @@
        (maponpaths nat bool (lam w (natgtb w (add b c))) (add a c) (add c a) (natpluscomm a c))
        (maponpaths nat bool (lam w (natgtb (add c a) w)) (add b c) (add c b) (natpluscomm b c)))
      (natgtbplusl c a b))))
- (defq natpluscancelminus (pi a nat b nat (paths nat (natminus (add a b) b) a))
-   (lam a b (nat_rect (lam q (paths nat (natminus (add a q) q) a))
-     (pathscomp0 nat (natminus (add a 0) 0) (add a 0) a (natminusn0 (add a 0)) (natplusr0 a))
-     (lam k IH (pathscomp0 nat (natminus (add a (succ k)) (succ k)) (natminus (add (succ a) k) (succ k))
-       a
-       (maponpaths nat nat (lam w (natminus w (succ k))) (add a (succ k)) (add (succ a) k) (natplusnsm a k))
-       IH))
-     b)))
+ (elq 'natpluscancelminus
+   '(pi a nat b nat (paths nat (natminus (add a b) b) a))
+   '(by (intro a b)
+     (induction b)
+     (exact (trans (natminusn0 (add a 0)) (natplusr0 a)))
+     (intro k IH)
+     (exact (trans (cong (lam w (natminus w (succ k))) (natplusnsm a k)) IH))))
  (defq natpluslcancelminus (pi c nat x nat (paths nat (natminus (add c x) c) x))
    (lam c x (pathscomp0 nat (natminus (add c x) c) (natminus (add x c) c) x
      (maponpaths nat nat (lam w (natminus w c)) (add c x) (add x c) (natpluscomm c x))
      (natpluscancelminus x c))))
- (defq natplusswap (pi a nat b nat c nat (paths nat (add (add a b) c) (add (add a c) b)))
-   (lam a b c (pathscomp0 nat (add (add a b) c) (add a (add b c)) (add (add a c) b)
-     (natplusassoc a b c)
-     (pathscomp0 nat (add a (add b c)) (add a (add c b)) (add (add a c) b)
-       (maponpaths nat nat (lam w (add a w)) (add b c) (add c b) (natpluscomm b c))
-       (pathsinv0 nat (add (add a c) b) (add a (add c b)) (natplusassoc a c b))))))
+ (elq 'natplusswap
+   '(pi a nat b nat c nat (paths nat (add (add a b) c) (add (add a c) b)))
+   '(by (intro a b c)
+     (exact
+     (trans (natplusassoc a b c) (trans (cong (lam w (add a w)) (natpluscomm b c)) (sym (natplusassoc a c b)))))))
  ; the computed face
  (vof 0 'false = vof 0 '(natgtb 4 (add 4 3)))
  (vof 0 '5 = vof 0 '(natminus (add 5 3) 3)))
@@ -852,48 +850,44 @@
        (pathscomp0 nat (add (add b 0) (tri (add b 0))) (add b (tri b)) (add (tri b) b)
          (maponpaths nat nat (lam w (add w (tri w))) (add b 0) b (natplusr0 b))
          (natpluscomm b (tri b)))))))
- (defq npairdiag (pi a nat b nat (paths nat (npair a (succ b)) (succ (npair (succ a) b))))
-   (lam a b (pathscomp0 nat (npair a (succ b)) (add (tri (add (succ a) b)) (succ b))
-     (succ (npair (succ a) b))
-     (maponpaths nat nat (lam w (add (tri w) (succ b))) (add a (succ b)) (add (succ a) b) (natplusnsm a b))
-     (maponpaths nat nat (lam w (succ w)) (add (add (add a b) (tri (add a b))) (succ b))
-       (add (succ (add (add a b) (tri (add a b)))) b)
-       (natplusnsm (add (add a b) (tri (add a b))) b)))))
+ (elq 'npairdiag
+   '(pi a nat b nat (paths nat (npair a (succ b)) (succ (npair (succ a) b))))
+   '(by (intro a b)
+     (exact
+     (trans (cong (lam w (add (tri w) (succ b))) (natplusnsm a b))
+     (cong (lam w (succ w)) (natplusnsm (add (add a b) (tri (add a b))) b))))))
  (defq npairstep (pi x nat y nat (paths nat (npair (una x y) (unb x y)) (succ (npair x y))))
    (lam x y (nat_rect (lam q (paths nat (npair (una q y) (unb q y)) (succ (npair q y)))) (npairhead y)
      (lam k IH (npairdiag k y))
      x)))
- (defq npairunpair (pi n nat (paths nat (npair (upa n) (upb n)) n))
-   (lam n (nat_rect (lam q (paths nat (npair (upa q) (upb q)) q)) (idpath 0)
-     (lam k IH (pathscomp0 nat (npair (una (upa k) (upb k)) (unb (upa k) (upb k)))
-       (succ (npair (upa k) (upb k)))
-       (succ k)
-       (npairstep (upa k) (upb k))
-       (maponpaths nat nat (lam w (succ w)) (npair (upa k) (upb k)) k IH)))
-     n)))
+ (elq 'npairunpair
+   '(pi n nat (paths nat (npair (upa n) (upb n)) n))
+   '(by (intro n)
+     (induction n)
+     (exact (idpath 0))
+     (intro k IH)
+     (exact (trans (npairstep (upa k) (upb k)) (cong (lam w (succ w)) IH)))))
  ; the round trip computes both ways on closed nats
  (vof 0 '9 = vof 0 '(npair (upa 9) (upb 9))))
 
 ; --- the beta ladder: unpair undoes npair, by double induction ---
 (test
- (defq unpbheadu
-   (pi d nat ha (paths nat (upa (npair 0 d)) 0) hb (paths nat (upb (npair 0 d)) d)
+ (elq 'unpbheadu
+   '(pi d nat ha (paths nat (upa (npair 0 d)) 0) hb (paths nat (upb (npair 0 d)) d)
         (paths nat (upa (npair (succ d) 0)) (succ d)))
-   (lam d ha hb (pathscomp0 nat (upa (npair (succ d) 0)) (upa (succ (npair 0 d))) (succ d)
-     (maponpaths nat nat (lam w (upa w)) (npair (succ d) 0) (succ (npair 0 d)) (npairhead d))
-     (pathscomp0 nat (una (upa (npair 0 d)) (upb (npair 0 d))) (una 0 (upb (npair 0 d))) (succ d)
-       (maponpaths nat nat (lam w (una w (upb (npair 0 d)))) (upa (npair 0 d)) 0 ha)
-       (maponpaths nat nat (lam w (una 0 w)) (upb (npair 0 d)) d hb)))))
+   '(by (intro d ha hb)
+     (exact
+     (trans (cong (lam w (upa w)) (npairhead d))
+     (trans (cong (lam w (una w (upb (npair 0 d)))) ha) (cong (lam w (una 0 w)) hb))))))
  (defq unpbheadb (pi d nat ha (paths nat (upa (npair 0 d)) 0) (paths nat (upb (npair (succ d) 0)) 0))
    (lam d ha (pathscomp0 nat (upb (npair (succ d) 0)) (upb (succ (npair 0 d))) 0
      (maponpaths nat nat (lam w (upb w)) (npair (succ d) 0) (succ (npair 0 d)) (npairhead d))
      (maponpaths nat nat (lam w (unb w (upb (npair 0 d)))) (upa (npair 0 d)) 0 ha))))
- (defq unpbdiagu
-   (pi a nat b nat ha (paths nat (upa (npair (succ a) b)) (succ a))
+ (elq 'unpbdiagu
+   '(pi a nat b nat ha (paths nat (upa (npair (succ a) b)) (succ a))
         (paths nat (upa (npair a (succ b))) a))
-   (lam a b ha (pathscomp0 nat (upa (npair a (succ b))) (upa (succ (npair (succ a) b))) a
-     (maponpaths nat nat (lam w (upa w)) (npair a (succ b)) (succ (npair (succ a) b)) (npairdiag a b))
-     (maponpaths nat nat (lam w (una w (upb (npair (succ a) b)))) (upa (npair (succ a) b)) (succ a) ha))))
+   '(by (intro a b ha)
+     (exact (trans (cong (lam w (upa w)) (npairdiag a b)) (cong (lam w (una w (upb (npair (succ a) b)))) ha)))))
  (elq 'unpbdiagb
    '(pi a nat b nat ha (paths nat (upa (npair (succ a) b)) (succ a))
       hb (paths nat (upb (npair (succ a) b)) b) (paths nat (upb (npair a (succ b))) (succ b)))
@@ -1045,12 +1039,11 @@
  (defn ekids (pi t etree nlist) (lam t (ldec (upb t) (upb t))))
  (defq elabelbeta (pi l nat ks nlist (paths nat (elabel (enode l ks)) l))
    (lam l ks (upabeta l (lcode ks))))
- (defq ekidsbeta (pi l nat ks nlist (paths nlist (ekids (enode l ks)) ks))
-   (lam l ks (pathscomp0 nlist (ldec (upb (npair l (lcode ks))) (upb (npair l (lcode ks))))
-     (ldec (lcode ks) (lcode ks))
-     ks
-     (maponpaths nat nlist (lam w (ldec w w)) (upb (npair l (lcode ks))) (lcode ks) (upbbeta l (lcode ks)))
-     (ldeccode ks (lcode ks) (isreflnatleh (lcode ks))))))
+ (elq 'ekidsbeta
+   '(pi l nat ks nlist (paths nlist (ekids (enode l ks)) ks))
+   '(by (intro l ks)
+     (exact
+     (trans (cong (lam w (ldec w w)) (upbbeta l (lcode ks))) (ldeccode ks (lcode ks) (isreflnatleh (lcode ks)))))))
  (defq etreeeta (pi t etree (paths etree (enode (elabel t) (ekids t)) t))
    (lam t (pathscomp0 nat (npair (upa t) (lcode (ldec (upb t) (upb t)))) (npair (upa t) (upb t)) t
      (maponpaths nat nat (lam w (npair (upa t) w)) (lcode (ldec (upb t) (upb t))) (upb t)
@@ -2021,14 +2014,12 @@
 ; --- the re-aim at address grain: prefix surgery from the olds address to the news, and back ---
 (test
  (defn reaim (pi a nlist b nlist p nlist nlist) (lam a b p (lapp b (ldrop (nlen a) p))))
- (defq reaim-involutive
-   (pi a nlist b nlist w nlist (paths nlist (reaim b a (reaim a b (lapp a w))) (lapp a w)))
-   (lam a b w (pathscomp0 nlist (lapp a (ldrop (nlen b) (lapp b (ldrop (nlen a) (lapp a w)))))
-     (lapp a (ldrop (nlen b) (lapp b w)))
-     (lapp a w)
-     (maponpaths nlist nlist (lam y (lapp a (ldrop (nlen b) (lapp b y)))) (ldrop (nlen a) (lapp a w)) w
-       (ldroplenapp a w))
-     (maponpaths nlist nlist (lam y (lapp a y)) (ldrop (nlen b) (lapp b w)) w (ldroplenapp b w)))))
+ (elq 'reaim-involutive
+   '(pi a nlist b nlist w nlist (paths nlist (reaim b a (reaim a b (lapp a w))) (lapp a w)))
+   '(by (intro a b w)
+     (exact
+     (trans (cong (lam y (lapp a (ldrop (nlen b) (lapp b y)))) (ldroplenapp a w))
+     (cong (lam y (lapp a y)) (ldroplenapp b w))))))
  ; the re-aim computes both ways
  ((vof 0 '(reaim (ncons 1 nnil) (ncons 5 (ncons 6 nnil)) (ncons 1 (ncons 9 nnil)))) =
    (vof 0 '(ncons 5 (ncons 6 (ncons 9 nnil)))))

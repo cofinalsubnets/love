@@ -206,13 +206,11 @@
                     (lam u (coprod_rect (lam w bool) (lam v true) (lam m false) b))
                     (lam m (coprod_rect (lam w bool) (lam v false) (lam n (meqb m n)) b))
                     a)))
- (defq uv-andb2
-   (pi a bool b bool p (paths bool a true) q (paths bool b true)
+ (elq 'uv-andb2
+   '(pi a bool b bool p (paths bool a true) q (paths bool b true)
       (paths bool (andb a b) true))
-   (lam a b p q
-      (pathscomp0 bool (andb a b) (andb true b) true
-         (maponpaths bool bool (lam z (andb z b)) a true p)
-         (maponpaths bool bool (lam z (andb true z)) b true q))))
+   '(by (intro a b p q)
+     (exact (trans (cong (lam z (andb z b)) p) (cong (lam z (andb true z)) q)))))
  (defq uv-orbl (pi a bool b bool p (paths bool a true) (paths bool (orb a b) true))
    (lam a b p (maponpaths bool bool (lam z (orb z b)) a true p)))
  (defq uv-orbr (pi a bool b bool q (paths bool b true) (paths bool (orb a b) true))
@@ -238,14 +236,12 @@
 
 ; --- ..and each reflects, true handing back the path: = is an equivalence
 (test
- (defq uv-pairpath
-   (pi A UU B UU a1 A a2 A b1 B b2 B
+ (elq 'uv-pairpath
+   '(pi A UU B UU a1 A a2 A b1 B b2 B
       p (paths A a1 a2) q (paths B b1 b2)
          (paths (total2 x A B) (tpair a1 b1) (tpair a2 b2)))
-   (lam A B a1 a2 b1 b2 p q
-      (pathscomp0 (total2 x A B) (tpair a1 b1) (tpair a2 b1) (tpair a2 b2)
-         (maponpaths A (total2 x A B) (lam w (tpair w b1)) a1 a2 p)
-         (maponpaths B (total2 x A B) (lam w (tpair a2 w)) b1 b2 q))))
+   '(by (intro A B a1 a2 b1 b2 p q)
+     (exact (trans (cong (lam w (tpair w b1)) p) (cong (lam w (tpair a2 w)) q)))))
  (elq 'uv-nateqb-paths
    '(pi n nat m nat h (paths bool (nateqb n m) true) (paths nat n m))
    '(by (intro n) (induction n) (intro m) (induction m) (intro h) reflexivity (intro k s h) (exact (fromempty _ (nopathsfalsetotrue h)))
@@ -288,13 +284,10 @@
      (intro m h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro m) (induction b) (intro x h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro n h) (exact (cong (lam y (ii2 y)) (uv-meqb-paths m n h)))))
  ; a path back into an answer; the leaf's equality is an equivalence
- (defq uv-aeqb-of
-   (pi a atm b atm p (paths atm a b) (paths bool (aeqb a b) true))
-   (lam a b p
-      (pathscomp0 bool (aeqb a b) (aeqb a a) true
-         (pathsinv0 bool (aeqb a a) (aeqb a b)
-            (maponpaths atm bool (lam x (aeqb a x)) a b p))
-         (uv-aeqb-refl a))))
+ (elq 'uv-aeqb-of
+   '(pi a atm b atm p (paths atm a b) (paths bool (aeqb a b) true))
+   '(by (intro a b p)
+     (exact (trans (sym (cong (lam x (aeqb a x)) p)) (uv-aeqb-refl a)))))
  (defq uv-aeqb-trans
    (pi a atm b atm c atm h1 (paths bool (aeqb a b) true)
       h2 (paths bool (aeqb b c) true) (paths bool (aeqb a c) true))
@@ -458,12 +451,10 @@
 
 ; --- the congruence: down a pad, across by the hypothesis, up the other pad
 (test
- (defq uv-veq-of (pi u val w val p (paths val u w) (paths bool (veq u w) true))
-   (lam u w p
-      (pathscomp0 bool (veq u w) (veq u u) true
-         (pathsinv0 bool (veq u u) (veq u w)
-            (maponpaths val bool (lam x (veq u x)) u w p))
-         (uv-veq-refl u))))
+ (elq 'uv-veq-of
+   '(pi u val w val p (paths val u w) (paths bool (veq u w) true))
+   '(by (intro u w p)
+     (exact (trans (sym (cong (lam x (veq u x)) p)) (uv-veq-refl u)))))
  (elq 'uv-veq-link
    '(pi a val b val c val d val
        ha (paths bool (veq a c) true)
@@ -496,14 +487,12 @@
 
 ; --- what the pin costs: the pad must not move the height
 (test
- (defq uv-mx2-cong
-   (pi a nat a2 nat b nat b2 nat
+ (elq 'uv-mx2-cong
+   '(pi a nat a2 nat b nat b2 nat
       p (paths nat a a2) q (paths nat b b2)
          (paths nat (mx2 a b) (mx2 a2 b2)))
-   (lam a a2 b b2 p q
-      (pathscomp0 nat (mx2 a b) (mx2 a2 b) (mx2 a2 b2)
-         (maponpaths nat nat (lam w (mx2 w b)) a a2 p)
-         (maponpaths nat nat (lam w (mx2 a2 w)) b b2 q))))
+   '(by (intro a a2 b b2 p q)
+     (exact (trans (cong (lam w (mx2 w b)) p) (cong (lam w (mx2 a2 w)) q)))))
  (defq uv-pht-leafat (pi d nat m atm (paths nat (pht d (leafat d m)) 0))
    (lam d (nat_rect (lam q (pi m atm (paths nat (pht q (leafat q m)) 0)))
              (lam m (idpath 0))
@@ -553,14 +542,12 @@
          (uv-ptightirr (pr1 w)
             (transportf val ptight (pr1 u) (pr1 w) e (pr2 u))
             (pr2 w)))))
- (defq uv-plink-cong
-   (pi u pval u2 pval w pval w2 pval
+ (elq 'uv-plink-cong
+   '(pi u pval u2 pval w pval w2 pval
       p (paths pval u u2) q (paths pval w w2)
          (paths pval (plink u w) (plink u2 w2)))
-   (lam u u2 w w2 p q
-      (pathscomp0 pval (plink u w) (plink u2 w) (plink u2 w2)
-         (maponpaths pval pval (lam x (plink x w)) u u2 p)
-         (maponpaths pval pval (lam x (plink u2 x)) w w2 q))))
+   '(by (intro u u2 w w2 p q)
+     (exact (trans (cong (lam x (plink x w)) p) (cong (lam x (plink u2 x)) q)))))
  (defq uv-pnet-cong
    (pi u pval w pval p (paths pval u w) (paths msr (pnet u) (pnet w)))
    (lam u w p (maponpaths pval msr pnet u w p))))
@@ -723,14 +710,12 @@
    (lam v (maponpaths bool nat (lam z (nbit z)) (veq v v) true (uv-veq-refl v)))))
 ; --- pin is a homomorphism, so a law crosses the bridge without re-proof
 (test
- (defq uv-madd2
-   (pi a msr a2 msr b msr b2 msr
+ (elq 'uv-madd2
+   '(pi a msr a2 msr b msr b2 msr
       p (paths msr a a2) q (paths msr b b2)
          (paths msr (madd a b) (madd a2 b2)))
-   (lam a a2 b b2 p q
-      (pathscomp0 msr (madd a b) (madd a2 b) (madd a2 b2)
-         (maponpaths msr msr (lam w (madd w b)) a a2 p)
-         (maponpaths msr msr (lam w (madd a2 w)) b b2 q))))
+   '(by (intro a a2 b b2 p q)
+     (exact (trans (cong (lam w (madd w b)) p) (cong (lam w (madd a2 w)) q)))))
  (elq 'uv-netd-padl
    '(pi a nat b nat t (vtre a)
        (paths msr (netd (mx2 a b) (padl a b t)) (netd a t)))
@@ -774,13 +759,11 @@
 
 ; --- the six laws again over paths, each the bridge applied to the veq law above it
 (test
- (defq uv-orbfalse
-   (pi a bool b bool h (paths bool a false) g (paths bool (orb a b) true)
+ (elq 'uv-orbfalse
+   '(pi a bool b bool h (paths bool a false) g (paths bool (orb a b) true)
       (paths bool b true))
-   (lam a b h g
-      (pathscomp0 bool b (orb a b) true
-         (pathsinv0 bool (orb a b) b (maponpaths bool bool (lam z (orb z b)) a false h))
-         g)))
+   '(by (intro a b h g)
+     (exact (trans (sym (cong (lam z (orb z b)) h)) g))))
  (defq uv-pcap-total
    (pi v val h (paths bool (vtwo v) false) (paths pval (pin v) (pin (vcap v))))
    (lam v h (uv-veq-paths v (vcap v)
