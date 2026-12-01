@@ -232,6 +232,8 @@
                         (['li x k] && one? x && cint? k && fits32 k) (pin kc x k)
                         _ 0)) fs)
        [cp kc])
+   ; a literal as a word narrower than 32 bits holds it, sign-extended; a wider word's as it is
+   (nmw g n) (wsize g < 4 && cint? n ? (: m (2 ** (8 * wsize g)) r ((n % m + m) % m) (r < m // 2 ? r (r - m))) n)
    ; two literals under an op, the bitwise ones over naturals only | ()
    (nmk op x y) (op @ 'add (x + y) 'sub (x - y) 'imul (x * y)
                       _ (x < 0 || y < 0 ? () (op @ 'and (x & y) 'or (x | y) _ (x ^ y))))
@@ -240,11 +242,11 @@
    (nmsub g fs cp kc dn)
     (: (r x) (cp x @ () x y (r y))
        (lit d n) ((lovr? d && peep dn d 0 = 1 ? (pin kc d n)), ['li d n])
-       (k x) (kc (r x))
-       (kv x) (cint? x ? x (k x))
+       (k x) (kc (r x) @ () () n (nmw g n))
+       (kv x) (cint? x ? (nmw g x) (k x))
        (imm f) (f @ ([op d a b] && elem op raalu)
                      (: x (kv a) y (kv b) n (cint? x && cint? y ? (nmk op x y))
-                        (? (cint? n && fits32 n) (lit d n)
+                        (? (cint? n && (wsize g < 4 || fits32 n)) (lit d (nmw g n))
                            (cint? y && imma g op y) [op d a y]
                            (cint? x && elem op racomm && imma g op x) [op d b x]
                            f))
@@ -259,7 +261,7 @@
                    _ ())
        ; a compare of two known values decides its branch or select, lo.l laying a compare before each. in a
        ; block a value of more defs is known too, from its last literal
-       (kb t x) (cint? x ? x (peep t x () @ () (k x) n n))
+       (kb t x) (cint? x ? (nmw g x) (peep t x () @ () (k x) n n))
        (kbr l t)
         (l @ ((['cmp a b] . ['br cc L] . u) && cint? (kb t a) && cint? (kb t b) && peep nmcc cc ())
               (nmcc cc (kb t a) (kb t b) ? (['jmp L] . kbr u t) (kbr u t))
@@ -268,7 +270,7 @@
              (f . u)
               (f . kbr u (f @ ((_ . _) && dlab? f) t
                               ('label . _) {}
-                              ['li d n] (pin t d n)
+                              ['li d n] (pin t d (nmw g n))
                               ['mov d y] (kb t y @ () (pin t d ()) n (pin t d n))
                               _ (raops g f @ [_ ds] (foldl (t2 \ d \ pin t2 d ()) t ds) _ t)))
              _ ())
@@ -293,7 +295,7 @@
                       (op = 'shr) [((k < 0 ? (k + h + h) k) >> n)]
                       (k * n 2 @ r (0 - h <= r && r < h ? [r])))
        (go fs)
-        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t ((nmun op) k)] . u))
+        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t (nmw g ((nmun op) k))] . u))
               ((['li t k] . [op t2 n] . u) && t = t2 && cint? k && cint? n && elem op '(shl shr sar) && two? (sh op k n))
                (go (['li t <(sh op k n)] . u))
               ; a count lo.l copied to r1 for the one shift after it, known: the immediate shift
