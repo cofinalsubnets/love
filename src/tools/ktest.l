@@ -44,10 +44,10 @@
            (16384 = m & 61440))
    ; x64 quits through isa-debug-exit; the virts reset through PSCI/SBI and -no-reboot
    ; makes that the exit. a lane boots under kvm on a bee host with the lane's cap
-   ; (kvm-a64 for a64, or KTEST_CAP); a slot is the host's lock, so lanes never crowd a
-   ; box past its memory. no host: it boots here
+   ; (kvm-a64 for a64 and the pi, or KTEST_CAP); a slot is the host's lock, so lanes never
+   ; crowd a box past its memory. no host: it boots here
    (env-of k) (getenv k @ v (string? v && 0 < #v ? v ()))
-   cap  (env-of "KTEST_CAP" @ c (string? c ? c (arch = "a64" ? "kvm-a64" ())))
+   cap  (env-of "KTEST_CAP" @ c (string? c ? c ((arch = "a64" || pi?) ? "kvm-a64" ())))
    hosts (? (string? cap) ((cite 'hosts 'hosts-live) ((cite 'hosts 'hosts-with) cap ())) ())
    slot (two? hosts ? ((cite 'hosts 'hosts-take) hosts (getpid 0) ("ktest " + iso)) ())
    far  (two? slot)
@@ -90,7 +90,9 @@
    ; kvm where the host backs it (~7x); x64-on-x64 only, since an arm host whose gic
    ; cannot back v2 refuses. without /dev/kvm it is tcg; the verdict never rides on this.
    mach? (hark ["uname" "-m"])
-   kvm  (? far (arch = "x64" ? ["-enable-kvm" "-cpu" "host"] ["-enable-kvm"])   ; -cpu host hands the guest VT-x
+   ; raspi3ap is tcg only, on a far host too
+   kvm  (? pi? ()
+           far (arch = "x64" ? ["-enable-kvm" "-cpu" "host"] ["-enable-kvm"])   ; -cpu host hands the guest VT-x
            (two? (stat "/dev/kvm") && arch = "x64" && has? >mach? "x86_64") ["-enable-kvm" "-cpu" "host"]
            ())
    ; tcg on a shared box runs ~300s quiet, past 420s loaded; rv64 tcg ~950s, past 1200s loaded, the
@@ -124,6 +126,7 @@
                                (string? rd ? (replace z rd (base rd)) z))) qemu)
               _ (hark ["mkdir" "-p" d]) _ (hark ["cp" "-R" iso (d + "/" + b)])
               _ (dir? ? (hark ["cp" ovmf (d + "/" + base ovmf)]) 0)
+              _ (img? ? (hark ["cp" (iso + ".dtb") (d + "/" + b + ".dtb")]) 0)
               _ (string? rd ? (hark ["cp" rd (d + "/" + base rd)]) 0)
               x (hark ["sh" "-c" ((cite 'hosts 'hosts-line) <slot d
                                     ["sh" "-c" ("truncate -s 35840000 " + b + ".disk && exec"
