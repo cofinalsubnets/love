@@ -55,9 +55,9 @@
      ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
       ["src/love/*.c" "src/love/*.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]
       ", in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it"]
-     ["what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet,alloc}.c` and the glaze"
+     ["what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet}.c` and the glaze"
       ["src/love/gc.c" "src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/macho.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
-       "src/love/map.c" "src/love/tablet.c" "src/love/alloc.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
+       "src/love/map.c" "src/love/tablet.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
      ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
      ["the corpus, a `.l` directly in `test/`" ["corpus"]

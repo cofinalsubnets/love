@@ -203,7 +203,7 @@ static const uint8_t wl_clord[19] = { 17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 
 struct wp_mem { void *p[48]; int n; };
 static void *wp_new(struct wp_mem *m, uintptr_t n) {
  if (m->n == 48) return NULL;
- void *p = alloc(NULL, n ? n : 1);
+ void *p = love_realloc(NULL, n ? n : 1);
  if (p) m->p[m->n++] = p;
  return p; }
 static void *wp_zero(struct wp_mem *m, uintptr_t n) {
@@ -211,8 +211,8 @@ static void *wp_zero(struct wp_mem *m, uintptr_t n) {
  return p ? memset(p, 0, n) : p; }
 static void wp_drop(struct wp_mem *m, void *p) {
  for (int i = 0; i < m->n; i++)
-  if (m->p[i] == p) { alloc(p, 0), m->p[i] = m->p[--m->n]; return; } }
-static void wp_free(struct wp_mem *m) { while (m->n) alloc(m->p[--m->n], 0); }
+  if (m->p[i] == p) { love_realloc(p, 0), m->p[i] = m->p[--m->n]; return; } }
+static void wp_free(struct wp_mem *m) { while (m->n) love_realloc(m->p[--m->n], 0); }
 
 static int wp_big(uint64_t w, uint64_t h) { return w * h > (1u << 28); }
 

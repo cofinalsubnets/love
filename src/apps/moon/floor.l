@@ -14,11 +14,16 @@
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
    (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float"))   ; a seeded complex
 
-   ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said
+   ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said,
+   ; then the type a long double lays as
    tm-lp64 '(4 8 8 8 8)
    tm-ilp32 '(4 4 8 8 4)
    tm-ip16 '(2 4 8 4 2)                  ; avr: a 16-bit int and pointer, double a float's 4 bytes
-   (tmof tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 (tgt = 'avr) tm-ip16 tm-lp64)
+   (tmrow tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 (tgt = 'avr) tm-ip16 tm-lp64)
+   ; a long double lays as a double everywhere yet. clang's: a double on arm, mips, xtensa, avr and
+   ; apple's a64; x87 on x64 and i386; binary128 on a64, rv64, rv32 and wasm
+   (tmldof tgt os) 'double
+   (tmof tgt os) (tmrow tgt + [(tmldof tgt os)])
    (wchu? tgt) (elem tgt '(a64 t32 t32sp t32a t16))   ; wchar_t is unsigned int
    thumbt? (cite 'holo 'thumb?)
    (aa32? g) (thumbt? (g 'tgt))            ; AAPCS32: armv7e-m, linux's arm, armv6-M; g a parse or a gen state
@@ -27,6 +32,9 @@
    (tmll tm) (tm 2)
    (tmdbl tm) (tm 3)
    (tmptr tm) (tm 4)
+   (tmld tm) (tm 5)
+   ; a type as the code lays it: a long double its model's type, every other type itself
+   (tlay tm ty) (ty = 'ldouble ? tmld tm ty)
 
    (tmsz tm) (tmptr tm = tmint tm ? 'uint 'ulong)   ; size_t; ptrdiff_t is its signed twin
    (tmwll? tm) (tmlong tm < tmll tm)                ; a long long is wider than a long
@@ -44,6 +52,7 @@
              ('int || 'uint) (tmint tm)
              ('llong || 'ullong) (tmll tm)
              'double (tmdbl tm)
+             'ldouble (tysz tm stag (tmld tm))
              ('i128 || 'u128) 16
              ('long || 'ulong) (tmlong tm)
              (tmptr tm)))
@@ -59,7 +68,7 @@
    ; on ilp32 long meets uint at ulong, on LP64 at long.
    (parith? ty) (bitf? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
-                                 llong ullong i128 u128 float double)))
+                                 llong ullong i128 u128 float double ldouble)))
    (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
    (tusg? ty) (elem ty '(cchar uchar ushort uint ulong ullong u128))
    (tusg ty) (ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
@@ -70,7 +79,8 @@
                  (elem ty '(bool char schar cchar uchar short ushort)) 'int
                  ty)
    (puac tm ta tb)
-    (? (ta = 'double || tb = 'double) 'double
+    (? (ta = 'ldouble || tb = 'ldouble) 'ldouble
+       (ta = 'double || tb = 'double) 'double
        (ta = 'float || tb = 'float) 'float
      (: a (pprom tm ta) b (pprom tm tb)
       (a = b ? a
@@ -80,5 +90,7 @@
             (? (trank s <= trank u) u     ; unsigned rank >= signed: unsigned wins
                (tw tm u < tw tm s) s    ; signed strictly wider: it represents all of u
                (tusg s))))))))            ; same width: the signed one's unsigned twin
-   (tdecay ty) (arr? ty ? ['ptr <>ty] ty))
+   (tdecay ty) (arr? ty ? ['ptr <>ty] ty)
+   ; a long double, or a struct or array holding one
+   (ldin? stag ty) (? (ty = 'ldouble) 1 (stru? ty) (any (f \ ldin? stag (f 2)) <(stag <>ty)) (arr? ty) (ldin? stag <>ty) 0))
 ) ; module 'moon

@@ -83,7 +83,7 @@ struct port_vt const love_fd_port_vt = { fd_flush, fd_writen, fd_readn, NULL };
 // (m7exit code): code becomes qemu's exit status
 static lvm(m7exit) {
   m7_exit(getcharm(Sp[0]));
-  return Continue(); }                       // unreached
+  love_musttail return Continue(); }                       // unreached
 
 static union u const nif_m7exit[] = {{m7exit}, {lvm_ret0}};
 static struct def defs[] = { {"m7exit", {.k = nif_m7exit}} };
@@ -100,11 +100,9 @@ static struct mem *freelist;
 #define POOL ((uint8_t*) 0x60000000u)
 #define POOL_BYTES ((16u << 20) - 64)   // a one-past read at the edge stays inside PSRAM
 
-static void *mallocw(uintptr_t n) { return ff_alloc(&freelist, n); }
-
-void *malloc(size_t n) { return mallocw(b2w(n)); }
-
-void free(void *p) { ff_free(&freelist, p); }
+void *realloc(void *p, size_t n) { return ff_realloc(&freelist, p, n); }
+void *malloc(size_t n) { return realloc(NULL, n); }
+void free(void *p) { realloc(p, 0); }
 
 #ifdef BAKER_STONES
 // the device's horn.c rides the baker and the waker for its rows; qemu has no speaker, so one that

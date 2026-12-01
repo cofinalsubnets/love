@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdarg.h>
+#include <stdlib.h>
 
 struct g; union u;
 
@@ -592,8 +593,8 @@ int64_t nclock(void); // ns; the null seat degrades to ms
 extern long __love_osv;
 void love_sleep(uintptr_t ticks); // at most ticks (0 forever), no input wakeup; default no-op
 
-// the one door to the heap: every pool and scratch block. the seat's (alloc.c)
-void *alloc(void *p, size_t n);  // n>0 reserve (p ignored), n==0 free p; -> block or NULL
+// the one door to the heap, every pool and scratch block: realloc, and 0 n frees on any libc
+static love_inline void *love_realloc(void *p, size_t n) { return n ? realloc(p, n) : (free(p), NULL); }
 
 // --- the runtime's entry ---
 // egg applies boot/egg.l to the corpus: the compiler by c0, then the corpus through itself as `ev`

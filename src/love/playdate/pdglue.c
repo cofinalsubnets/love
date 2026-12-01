@@ -1,9 +1,9 @@
 // the SDK half, the only file that includes pd_api.h: every crossing flattens to ints and
 // pointers, so the seam stays word-only (logToConsole's `...` needs that); floats pass straight
 #include "pd_api.h"
-#include "../../love.h"                   // alloc, the runtime's one heap door
+#include "../love.h"
 #include "pdglue.h"
-#include "../../hornring.h"
+#include "../hornring.h"
 
 _Static_assert(PDG_ROWSIZE == LCD_ROWSIZE, "LCD rowsize drifted");
 _Static_assert(PDG_ROWS == LCD_ROWS, "LCD rows drifted");
@@ -68,13 +68,12 @@ int pdg_horn_lag(void) { return (int) hring_lag(&h_ring); }
 // the source stays added, playing silence: never removed from under a mid-buffer callback
 void pdg_horn_close(void) { h_ring.rd = h_ring.wr = 0; }
 
-// the SDK's realloc is the whole heap, so alloc is defined here and alloc.c not linked. on
-// device this file replaces setup.c (the entry and the malloc trio); the simulator keeps it,
-// and takes the host's heap: its realloc holds the device's 16 MB, which 64-bit words outgrow
+// on device this file replaces setup.c (the entry and the malloc trio): one block from the SDK
+// at the first ask, less a margin the SDK keeps, laid out by ffalloc: the pools off the top,
+// small blocks off the bottom, so none lands in the hole a pool left. the simulator takes the
+// host's heap: its realloc holds the device's 16 MB, which 64-bit words outgrow
 #if TARGET_PLAYDATE
-// one block taken at the first ask, less a margin the SDK keeps, laid out by ffalloc: the
-// pools off the top, small blocks off the bottom, so none lands in the hole a pool left
-#include "../../../inle/ffalloc.h"
+#include "../../inle/ffalloc.h"
 #define PDG_SDK_KEEP (512u << 10)
 static struct mem *pd_free;
 static int pd_heap(void) {
@@ -86,12 +85,9 @@ static int pd_heap(void) {
   if (!b) return 0;
   pd_free = (struct mem *) b, pd_free->next = NULL, pd_free->len = n / sizeof(uintptr_t);
   return 1; }
-void *alloc(void *p, size_t n) {
-  if (!n) return ff_free(&pd_free, p), NULL;
-  return pd_free || pd_heap() ? ff_alloc(&pd_free, b2w(n)) : NULL; }
-#else
-#include <stdlib.h>
-void *alloc(void *p, size_t n) { return n ? malloc(n) : (free(p), NULL); }
+void *realloc(void *p, size_t n) { return pd_free || !n || pd_heap() ? ff_realloc(&pd_free, p, n) : NULL; }
+void *malloc(size_t n) { return realloc(NULL, n); }
+void free(void *p) { realloc(p, 0); }
 #endif
 
 static int pd_event(PlaydateAPI *pd, PDSystemEvent event, uint32_t arg) {
@@ -106,9 +102,6 @@ int eventHandlerShim(PlaydateAPI *pd, PDSystemEvent event, uint32_t arg) {
 // ldbare32 enters at _start, the SDK's link script names eventHandlerShim: both hold
 int _start(PlaydateAPI *pd, PDSystemEvent event, uint32_t arg) {
   return eventHandlerShim(pd, event, arg); }
-void *malloc(size_t n) { return pdg_realloc(NULL, n); }
-void *realloc(void *p, size_t n) { return pdg_realloc(p, n); }
-void free(void *p) { if (p) pdg_realloc(p, 0); }
 #else
 int eventHandler(PlaydateAPI *pd, PDSystemEvent event, uint32_t arg) {
   return pd_event(pd, event, arg); }

@@ -83,7 +83,7 @@
    (kwv? ('kw . v . _) s) (v = s)
 
    ; -- the spelling of a token, for ## paste and # stringize --
-   numks '(num unum lnum ulnum llnum ullnum flo flof iflo)
+   numks '(num unum lnum ulnum llnum ullnum flo flof flol iflo)
    (spell t) (: k (kof t) s (sof t)
                 (? (0 < #s) s                            ; the spelling the lexer kept
                    (elem k numks) (show (vof t))           ; ..or a cpp-minted decimal

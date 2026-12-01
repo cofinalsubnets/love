@@ -11,7 +11,7 @@
 // opened at the first ask; the carried tree never changes, so a process-wide static stands
 static struct lovefs { struct vfs v; bool tried, ok; } lovefs;
 
-static void *lovefs_grab(uintptr_t n) { return alloc(NULL, n); }
+static void *lovefs_grab(uintptr_t n) { return love_realloc(NULL, n); }
 static void lovefs_drop(void *p) { (void) p; }
 // a dateless row reads as the moment the tree opened: one clock read, so two stats agree
 static uintptr_t lovefs_now(void) {
