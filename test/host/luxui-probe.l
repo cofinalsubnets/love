@@ -314,7 +314,7 @@
       _ (waitp "fs-floats-again" (u \ floating? wf' && fs? wf') 50)
       _ (cmsg wf' a-st 0 a-fs 0)
       _ (waitp "fs-removed" (u \ !(floating? wf') && !(fs? wf')) 50)
-      _ (x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wf, x-flush s)
+      _ (x-w8 s 4, x-w8 s 0, x-w16 s 2, x-w32 s wf', x-flush s)
       _ (waitp "fs-gone" (u \ "0" = ask ("(wsknownw? (cap (lux-st ())) " + show wf' + ")")) 50)
 
       ; 6b. a layout is the tag's own: flip on tag 1, view tag 2 (the configured stack), tag 1 kept its flip
