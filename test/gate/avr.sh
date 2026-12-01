@@ -5,6 +5,7 @@
 # the interpreter and on qemu's uno, whose bytes out the uart must agree; kore's objdump -d reads
 # clang's object as llvm-objdump does; test/holo/avrobj.l lays an object
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
+# and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -210,4 +211,47 @@ if [ -z "$lk" ]; then
 else
   gate_partly "$name: links unchecked ($lk)"; lk=""
 fi
-echo "$name: the interpreter's flags and refusals by the manual$co$qe$kr$ob$lk"
+
+# mooncc's avr link: crt0 and the runtime (src/apps/moon/lib/avr) under test/avr/rt.c, whose checksum
+# the 328p's uart answers as the host's build prints it, in the interpreter, and on qemu's uno when
+# there is one; clang's object of it over our runtime alike; an image past the chip's room refused;
+# the soft float held to the host's binary32
+cat $src test/holo/avrrun.l test/avr/run.l > "$d/run.l"
+arun() { AVR_BIN=$1 AVR_MAX=20000000 $love "$d/run.l" 2>&1 | tail -1; }
+$love mooncc -O2 -DHOST test/avr/rt.c -o "$d/rth" || fail "mooncc could not build test/avr/rt.c for the host"
+want=$("$d/rth")
+$love mooncc -t avr -mmcu=atmega328p -O2 test/avr/rt.c -o "$d/rt.elf" || fail "mooncc could not link test/avr/rt.c for the 328p"
+$love objcopy -O binary "$d/rt.elf" "$d/rt.bin" || fail "objcopy could not lay rt.elf's flash"
+got=$(arun "$d/rt.bin")
+[ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "$want" ] || fail "rt.c on the 328p: $got, the host $want"
+rt="; mooncc's avr link answers as the host"
+if command -v qemu-system-avr > /dev/null 2>&1; then
+  rm -f "$d/rt.got"
+  qemu-system-avr -M uno -display none -monitor none -serial "file:$d/rt.got" -bios "$d/rt.bin" < /dev/null > "$d/rtq.log" 2>&1 &
+  q=$!; n=0
+  while [ $n -lt 60 ] && { [ ! -e "$d/rt.got" ] || [ "$(wc -c < "$d/rt.got")" -lt 4 ]; }; do sleep 1; n=$((n + 1)); done
+  sleep 1
+  kill $q 2> /dev/null; wait $q 2> /dev/null
+  qg="($(od -An -tu1 "$d/rt.got" | tr -s ' \n' '  ' | sed 's/^ //; s/ $//'))"
+  [ "$qg" = "$want" ] || { cat "$d/rtq.log"; fail "rt.c on qemu's uno: $qg, the host $want"; }
+  rt="$rt, on qemu's uno too"
+fi
+if command -v clang > /dev/null 2>&1; then
+  clang --target=avr -mmcu=atmega328p -O2 -ffreestanding -w -c test/avr/rt.c -o "$d/rtc.o" || fail "clang could not lay rt.c"
+  $love mooncc -t avr -mmcu=atmega328p "$d/rtc.o" -o "$d/rtc.elf" || fail "mooncc could not link clang's rt.o"
+  $love objcopy -O binary "$d/rtc.elf" "$d/rtc.bin" || fail "objcopy could not lay rtc.elf's flash"
+  got=$(arun "$d/rtc.bin")
+  [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "$want" ] || fail "clang's rt.o over our runtime: $got, the host $want"
+  rt="$rt, clang's object over our runtime alike"
+else
+  gate_partly "$name: clang's object over our runtime unchecked (no clang)"
+fi
+for k in FLASH RAM; do
+  $love mooncc -t avr -mmcu=atmega328p -D$k test/avr/big.c -o "$d/big.elf" > "$d/big.log" 2>&1 && fail "big.c -D$k linked past the 328p's room"
+  grep -q "overfills atmega328p's" "$d/big.log" || { cat "$d/big.log"; fail "big.c -D$k refused otherwise than by its room"; }
+done
+$love mooncc -O2 test/avr/sfhw.c -o "$d/sfhw" || fail "mooncc could not build test/avr/sfhw.c"
+"$d/sfhw" > "$d/sfhw.log" || { cat "$d/sfhw.log"; fail "the avr soft float parts from the host's binary32"; }
+rt="$rt, past its room refused, its soft float the host's"
+
+echo "$name: the interpreter's flags and refusals by the manual$co$qe$kr$ob$lk$rt"

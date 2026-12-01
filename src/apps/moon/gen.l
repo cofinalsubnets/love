@@ -534,8 +534,9 @@
    ; the pair kit, an integer twice the word (ilp32's llong): it rides r0 (lo) : r1 (hi). pairs never enter
    ; the pool or the immediate lanes: every pair op runs the shuttle, r2:r3 the popped left, r12 the scratch
    (pair? g ty) (wsize g < 8 && elem ty '(long ulong llong ullong) && tsz g ty = 2 * wsize g)
-   ; a pair shift by a variable count in r2 (0..63): count >= 32 moves one word across, else the
-   ; carry composes through r12 (count 0 skips: a 32-c shift at 0 is unpredictable). v6-M and rv32 call the helper
+   ; a pair shift by a variable count in r2, under the pair's bits: a count of a word's bits or more
+   ; moves one word across, else the carry composes through r12 (count 0 skips: a word-c shift at 0
+   ; is unpredictable). v6-M and rv32 call the helper
    (pshiftv g kind)
     (? (mp? g)                     ; o32: the pair high word first in a0:a1, the count in a2, the answer high first
        ['(mov r4 r2) '(mov r3 r0) '(mov r2 r1) ['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]
@@ -543,18 +544,18 @@
        (v6m? g || w32s? g)
        [['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]]
        (ia32? g) (pshiftv-ia32 g kind)
-    (: lb (nlab g ".pb") ld (nlab g ".pd")
+    (: lb (nlab g ".pb") ld (nlab g ".pd") wb (8 * wsize g)
        one (kind @ 'shl '((mov r1 r0) (shlv r1 r2) (li r0 0))
                    'shr '((mov r0 r1) (shrv r0 r2) (li r1 0))
-                        '((mov r0 r1) (sarv r0 r2) (sar r1 31)))
+                        ['(mov r0 r1) '(sarv r0 r2) ['sar 'r1 (wb - 1)]])
        sm (kind @ 'shl
-             '((mov r12 r0) (li r3 32) (sub r3 r3 r2) (shrv r12 r3)
-                (shlv r1 r2) (or r1 r1 r12) (shlv r0 r2))
+             [['mov 'r12 'r0] ['li 'r3 wb] '(sub r3 r3 r2) '(shrv r12 r3)
+              '(shlv r1 r2) '(or r1 r1 r12) '(shlv r0 r2)]
              (: hop (kind @ 'shr 'shrv 'sarv)
-                ['(mov r12 r1) '(li r3 32) '(sub r3 r3 r2) '(shlv r12 r3)
-                   '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
-       (['(cmp r2 32) ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
-        + sm + [['jmp ld] ['label lb] '(sub r2 r2 32)]
+                [['mov 'r12 'r1] ['li 'r3 wb] '(sub r3 r3 r2) '(shlv r12 r3)
+                 '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
+       ([['cmp 'r2 wb] ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
+        + sm + [['jmp ld] ['label lb] ['sub 'r2 'r2 wb]]
         + one + [['label ld]])))
    ; the i386 twin: x86 counts in cl, the pair's hi -- so hi parks in r3 and the count takes r1. the
    ; carry word composes through r2 at the complement count, flipped into cl between the two shifts

@@ -514,7 +514,7 @@ out/rootfs.o: out/rootfs.tar src/tools/mkblob.l $(holocat_dep) $(love0)
 # stamped with an identity hashed over include/ and lib/ ENTIRE, so a source file the roster
 # misses leaves a stamp no link can match, and every link falls to member-compiling.
 rt_slice = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h \
-                      src/apps/moon/lib/*.l src/apps/moon/lib/*.c \
+                      src/apps/moon/lib/*.l src/apps/moon/lib/*.c src/apps/moon/lib/avr/*.c src/apps/moon/lib/avr/*.h \
                       src/apps/moon/lib/moonlibc/*.c src/apps/moon/lib/moonlibc/*.h \
                       src/apps/moon/lib/moonlibc/*/*.c src/apps/moon/lib/moonlibc/*/*.h \
                       src/apps/moon/lib/moonlibc/math/*.c)
