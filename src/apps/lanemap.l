@@ -37,7 +37,7 @@
                  lanes-covers lanes-plan lanes-held lanes-lines)
 
 (: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccwasm"
-               "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
+               "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc"]
    lanes-rules
     [["" ["src/apps/kore/*"] ["test_kore" "test_hostnif"] ""]
      ["" ["test/kore/*"] ["test_kore"] ", whose recipe names its scripts by a loop's variable"]
@@ -69,7 +69,14 @@
      ["" ["src/love/boot/*.l" "src/love/holo/holo.l" "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
      ["" ["src/love/boot/glaze.l"] ["test_glaze"] ""]
      ["" ["src/apps/moon/*"] moon-lanes ""]
-     ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz" "test_inle"] ""]
+     ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
+     ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
+      ["src/apps/moon/lex.l" "src/apps/moon/ctab.l" "src/apps/moon/c.lex" "src/apps/moon/cpp.l" "src/apps/moon/parse.l" "src/apps/moon/cgram.l" "src/apps/moon/c.y"
+       "src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
+       "src/apps/moon/lib/*" "src/apps/moon/include/*"
+       "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
+       "src/love/holo/decode.l" "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "src/love/holo/pe.l"]
+      ["test_inle"] ""]
      ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
       ["src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
        "src/love/holo/obj.l" "src/love/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]
