@@ -88,7 +88,7 @@
 
    ; drawn: the barrel ahead in the middle, the red wall beside it, the sky above, the floor below
    f (wad-pens st)
-   (px x y) (peep f3 (y * 64 + x) -1)
+   (px x y) (peep f (y * 64 + x) -1)
    (rgb c) [((c >> 16) & 255) ((c >> 8) & 255) (c & 255)]
    (most c k) (: v (rgb c) (all (j \ j = k || v j < v k) ^3))
    _ (test (#f = 64 * 40) (aall (f != -1)))

@@ -24,10 +24,10 @@
    mon (fdopen >pi)
    ; the serial text with CSI, APC/OSC/DCS strings and CRs gone
    (csi s i) (? (#s <= i) i (64 <= s i <= 126) (i + 1) (csi s (i + 1)))
-   (st s i) (? (#s <= i) i (s i = 7) (i + 1) (s i = 27) (i + 2) (st' s (i + 1)))
+   (st s i) (? (#s <= i) i (s i = 7) (i + 1) (s i = 27) (i + 2) (st s (i + 1)))
    (skip s i) (? (#s <= i + 1) (i + 1)
                  (s (i + 1) = 91) (csi s (i + 2))
-                 (elem (s (i + 1)) '(80 93 95)) (st' s (i + 2))
+                 (elem (s (i + 1)) '(80 93 95)) (st s (i + 2))
                  (i + 2))
    (strip1 s i j) (? (#s <= i) (slurp j)
                      (s i = 27) (strip1 s (skip s i) j)

@@ -243,7 +243,7 @@
              x-w32 s a-wt, x-w32 s 4, x-w8 s 32, x-w8 s 0, x-w16 s 0,
              x-w32 s 1, x-w32 s a-dl,
         x-map s wid, x-flush s)
-      (mstf u) <(x-attrs s wf')
+      (mstf u) <(x-attrs s wf)
       (actw u) (x-getprop-atoms s root a-aw @ a (two? a ? <a -1))          ; _net_active_window: what a taskbar highlights
       _ (mkdlg wf)
       _ (waitp "wf-floated" (u \ 200 = x-getgeom s wf 2) 100)          ; a float keeps its own size; a tile would be stretched
