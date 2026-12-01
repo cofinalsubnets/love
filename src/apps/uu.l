@@ -762,7 +762,8 @@
         ['pr2 w] (T w @ ['sig _ q] (capp q (V ['pr1 w])) (scare 'el-pr2 t))
         ['succ _] 'nat
         ['the A _] (V A)
-        ['idpath a] (V a @ v ['paths (T a) v v])
+        ; a part with no type of its own to infer takes a metavariable, which the goal solves
+        ['idpath a] (V a @ v ['paths (two? a && memq <a '(lam tpair ii1 ii2) ? (el-hole d) (T a)) v v])
         ['let x a b] (el-ty ([x (T a)] . cx) ([x (V a)] . en) d b)
         ['nat_rect P _ _ w] (el-app (V P) (V w))
         ['bool_rect P _ _ w] (el-app (V P) (V w))
@@ -775,6 +776,7 @@
 
    ; --- metavariables: neutrals with a name, solved in ELM ---
    (el-meta? v) (v @ ['nv k] (nom? k && peep ELM k 1 = 0) 0)
+   (el-hole d) (intern ("em" + show (el-tick 0)) @ k (pin ELM k 0, pin ELD k d, ['nv k]))
    ; a match solves only its pattern's own: a hole solved by matching itself is a cycle
    (el-pm? v) (el-meta? v && (show (v 1) @ ("er" + _) 1 0))
    (el-res v) (v @ ['nv k] (nom? k ? (peep ELM k 0 @ m (two? m ? (el-res <m) v)) v) v)

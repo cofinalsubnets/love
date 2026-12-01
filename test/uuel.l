@@ -64,7 +64,10 @@
  (elq 'tl-rsn '(pi n nat (paths nat n n))
    '(lam n (nat_rect (lam m (paths nat m m)) (trans (idpath 0) (idpath 0)) (lam k ih (cong (lam x (succ x)) ih)) n)))
  (elq 'tl-rsc '(pi A UU w (coprod A A) (paths (coprod A A) w w))
-   '(lam A w (coprod_rect (lam c (paths (coprod A A) c c)) (lam a (sym (idpath (ii1 a)))) (lam b (sym (sym (idpath (ii2 b))))) w)))
+   '(lam A w (coprod_rect (lam c (paths (coprod A A) c c)) (lam a (sym (idpath (ii1 a)))) (lam b (trans (idpath (ii2 b)) (idpath (ii2 b)))) w)))
+ ; a part whose type is not inferred takes the goal's: trans's middle point is open
+ (elq 'tl-rsi '(pi A UU B UU a A b B (paths (total2 x A B) (tpair a b) (tpair a b)))
+   '(lam A B a b (trans (idpath (tpair a b)) (sym (idpath (tpair a b))))))
  (elq 'tl-rsu '(pi u unit (paths unit u u)) '(lam u (unit_rect (lam v (paths unit v v)) (sym (idpath tt)) u)))
  (elq 'tl-rsp '(pi A UU a A b A e (paths A a b) (paths A b a))
    '(lam A a b e (paths_rect (lam y q (paths A y a)) (sym (idpath a)) e))))
