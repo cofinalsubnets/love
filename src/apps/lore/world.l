@@ -118,9 +118,9 @@
                (? (r 1 <= z <= r 3) (filter (w \ mag (w - x) < 0.5) [(r 0) (r 2)]) ())]
  (doors-of lv) (: (place d) (: x (d 0) z (d 1) hs (map (r \ hits r x z) (lv 'rooms))
                                  zs (catmap cap hs) xs (catmap caup hs)
-                                 hd (#d > 5 ? (d 5) 0) gl (#d > 6 ? (d 6) ()) ln (#d > 7 ? (d 7) ())
-                                 (? (#zs = 2) {'ax 'z 'c x 'a (min (zs 0) (zs 1)) 'b (max (zs 0) (zs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln}
-                                    (#xs = 2) {'ax 'x 'c z 'a (min (xs 0) (xs 1)) 'b (max (xs 0) (xs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln}
+                                 hd (#d > 5 ? (d 5) 0) gl (#d > 6 ? (d 6) ()) ln (#d > 7 ? (d 7) ()) rg (#d > 8 ? (d 8) ())
+                                 (? (#zs = 2) {'ax 'z 'c x 'a (min (zs 0) (zs 1)) 'b (max (zs 0) (zs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg}
+                                    (#xs = 2) {'ax 'x 'c z 'a (min (xs 0) (xs 1)) 'b (max (xs 0) (xs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg}
                                     "a door must sit in the wall between two rooms: \(show ('door . d))"))
    ps (map (q \ string? q ? q (pin q 'out (outward lv q))) (map place (lv 'doors)))
    (any string? ps ? <(filter string? ps) ps))
@@ -233,12 +233,6 @@
  ; ..a packed mesh turned an about the upright through x z, and moved o: its facings with it
  (turned-pk pk x z an o) (: c (pk 'cols) t (turn an (c 0 - x) (c 2 - z)) n (turn an (c 5) (c 7))
    {'n (pk 'n) 'tris (pk 'tris) 'cols (map (k \ k @ 0 (x + o 0 + t 0) 1 (c 1 + o 1) 2 (z + o 2 + t 1) 5 (n 0) 7 (n 1) _ (c k)) ^#c)})
- ; ..a door's hinge, at its end toward lower x or z, and its turn an from above as [x z an]
- (door-hinge d an) (: l (d 'c - 0.5 * d 'w) m (0.5 * (d 'a + d 'b)) (d 'ax = 'z ? [l m -an] [m l an]))
- ; ..a door's lit mesh swung an about its hinge
- (swung b pk d an) (: h (door-hinge d an) (swing-about b pk (h 0) (h 1) (h 2) ()))
- ; ..and a packed door swung so
- (swung-pk pk d an) (: h (door-hinge d an) (turned-pk pk (h 0) (h 1) (h 2) [0.0 0.0 0.0]))
  ; ..one opened by hand a plain leaf, a knob either side of it away from its hinge; a glazed one
  ; a pane in a frame
  (door-mesh d tt) (: ax (d 'ax) m (0.5 * (d 'a + d 'b)) l0 (d 'c - 0.5 * d 'w) w (d 'w) h (d 'h)
@@ -425,11 +419,33 @@
  ; ..whether a tree may be climbed: a vined one once its vines have reached the fork
  (vine-up? st i) (: v (filter (q \ q 'tree = i) (st 'sc 'vines))
    (peep (st 'lvl 'trees i) 'vine 0 = 0 || two? v && st 'mt - peep st 'vined 1e9 >= <v 'end))
- ; ..how far it has swung about its hinge, eased as it goes
- (gate-an g s) (: u (s 'g) (g 'swing * pi / 180.0 * u * u * (3.0 - 2.0 * u)))
- ; ..and in the plan where it hangs, [x0 z0 x1 z1 top foot]
- (gate-seg g s) (: a (g 'a) b (g 'b) t (turn (gate-an g s) (b 0 - a 0) (b 2 - a 2))
-   [(a 0) (a 2) (a 0 + t 0) (a 2 + t 1) (max (a 1) (b 1) + g 'h) (min (a 1) (b 1))])
+ ; --- a leaf on a hinge: a door opened by hand or an iron gate, hung at 'a with its latch at
+ ;     'b, from 'foot to 'top, swinging 'lo to 'hi radians clockwise from above at 'pace of
+ ;     the way a second: a level's (swing LO HI ..), else a gate its degrees and a door 1.75
+ ;     either way, or only toward the dark it opens on. tapped shut, it opens to the end away
+ ;     from who tapped it, or its one end; it stops where it would meet the body ---
+ (leaves lv) (: (range r e) (r @ () (e = 0.0 ? [(0.0 - swing-wide) swing-wide] [(min 0.0 e) (max 0.0 e)]) _ (map (x \ x * pi / 180.0) r))
+   (door i) (: d (lv 'doors i) l (d 'c - 0.5 * d 'w) m (0.5 * (d 'a + d 'b)) r (range (peep d 'range ()) ((d 'ax @ 'z -1.0 1.0) * d 'out * swing-wide))
+              {'door i 'a (P (d 'ax) l (d 'y) m) 'b (P (d 'ax) (l + d 'w) (d 'y) m) 'foot (d 'y) 'top (d 'y + d 'h) 'lo (r 0) 'hi (r 1) 'pace door-v})
+   (gate i) (: g (lv 'gates i) a (g 'a) b (g 'b) r (range (peep g 'range ()) (g 'swing * pi / 180.0))
+              {'gate i 'a a 'b b 'foot (min (a 1) (b 1)) 'top (max (a 1) (b 1) + g 'h) 'lo (r 0) 'hi (r 1) 'pace swing-v})
+   (map door (filter (i \ lv 'doors i 'hand = 1) ^#(lv 'doors)) + map gate ^#(peep lv 'gates ())))
+ (leaves-new lv) (map (_ \ {'want 0 'g 0.0 'end 0.0}) (leaves lv))
+ ; ..how far one has swung, eased as it goes
+ (leaf-an s) (: u (s 'g) (s 'end * u * u * (3.0 - 2.0 * u)))
+ ; ..and in the plan where it hangs, swung an, [x0 z0 x1 z1 top foot]
+ (leaf-seg L an) (: a (L 'a) b (L 'b) t (turn an (b 0 - a 0) (b 2 - a 2))
+   [(a 0) (a 2) (a 0 + t 0) (a 2 + t 1) (L 'top) (L 'foot)])
+ ; ..each where it has got to
+ (leaf-segs st) (: ls (leaves (st 'lvl)) (map (j \ leaf-seg (ls j) (leaf-an (st 'leaves j))) ^#ls))
+ ; ..each a moment on toward open or shut, held where it would come nearer the body than a
+ ; hand; a door's leaf how open the door is
+ (leaves-step! st dt) (: ls (leaves (st 'lvl)) f (st 'py - eye-h) q [(st 'px) (st 'pz)]
+   (gap L s g) (: x (leaf-seg L (s 'end * g * g * (3.0 - 2.0 * g))) (x 5 < f + 1.7 && f < x 4 ? (seg-gap x q) 9.0))
+   (each ^#ls (j \ (: L (ls j) s (st 'leaves j) g (s 'g) u (s 'want < g ? (max 0.0 (g - L 'pace * dt)) (min (1.0 * s 'want) (g + L 'pace * dt)))
+                     n (gap L s u) (n < body-r + 0.13 && n < gap L s g ? st (pin s 'g u))))))
+ ; ..the one hung by door i's state
+ (door-leaf st i) (: ls (leaves (st 'lvl)) (filter (j \ ls j 'door = i) ^#ls @ () () l (st 'leaves <l)))
  ; ..the pad at its foot, and the tether it climbs from under the pad up through its middle
  ; to its 'tether over its head
  (lift-tether c tt) (: p (c 'at) x (p 0) y (p 1) z (p 2) bot (y - 0.5) top (y + c 'rise + peep c 'tether 0.0)
@@ -1254,9 +1270,10 @@
    (litk-of pk) (litk (map (amin * pk 'cols) ^3) (map (amax * pk 'cols) ^3))
    ; ..a packed mesh's light, kept by what made it, k, and what lights its box
    (lit-of k pk) (: lo (map (amin * pk 'cols) ^3) hi (map (amax * pk 'cols) ^3) (kept ['lit k (litk lo hi)] (_ \ lit pk)))
-   ; ..a door opened by hand lit where it stands wide open, either way, each [pk lit]
-   (swung-lit i) (: d (lv 'doors i)
-     (d 'hand @ 1 (map (w \ (: pk (swung-pk (drs i) d (w * swing-wide)) [pk (lit-of ['door-open (vals d) tt w] pk)])) [1.0 -1.0]) ()))
+   ; ..a door opened by hand lit where it stands wide open at each end of its swing, [pk lit]
+   lf (leaves lv)
+   (swung-lit i) (: d (lv 'doors i) L (filter (L \ L 'door = i) lf @ () () l <l)
+     (tablet? L ? (map (e \ (: pk (turned-pk (drs i) (L 'a 0) (L 'a 2) e [0.0 0.0 0.0]) [pk (lit-of ['door-open (vals d) tt e] pk)])) [(L 'lo) (L 'hi)]) ()))
    (clit lp pk k) (: l (lit-of k pk) {'base (c+ (l 'base) (mesh-lamp pk lp)) 'chs (l 'chs)})
    ; ..a mesh made by f, packed and lit, kept by k: {'pk 'lit}
    (packed k f) (: pk (kept k (_ \ mesh-pack (f ()))) {'pk pk 'lit (lit-of k pk)})
@@ -1746,13 +1763,12 @@
    hall (map (q \ sm ? (moon-named (cks (q 1))) (hall-of (cks (q 1))))
              (sort (map (i \ [(far (cks i)) i]) (filter (i \ !(peep ht i 0) && seen? (cks i)) can))))
    ; ..each door slid open along its wall into the wall's thickness, or one opened by hand
-   ; swung on its hinge away from who opened it
-   sw (peep st 'swing {})
-   ; ..one opened by hand its light the shut door's and the open's, mixed as it swings
-   (hinged b pk d i) (: w (peep sw i 1.0) t (ds i) o (sc 'doors-swung i (w > 0.0 ? 0 1)) ob (relit (o 0) (o 1))
-     c (iota (pk 'n) * 8 + 5)
-     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (b 0) ^3)
-     (swung [v (b 1)] pk d (w * t * swing-wide)))
+   ; swung on its hinge, its light the shut door's and the open's, mixed as it swings
+   lf (leaves lv)
+   (hinged b pk d i) (: s (door-leaf st i) L (filter (L \ L 'door = i) lf @ () () l <l) an (leaf-an s) e (s 'end)
+     (e = 0.0 ? b (: t (an / e) o (sc 'doors-swung i (e < 0.0 ? 0 1)) ob (relit (o 0) (o 1)) c (iota (pk 'n) * 8 + 5)
+                     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (b 0) ^3)
+                     (swing-about [v (b 1)] pk (L 'a 0) (L 'a 2) an ()))))
    (door i) (: pk (sc 'doors i) b (relit pk (sc 'doors-lit i)) d (lv 'doors i) A (d 'ax @ 'z 0 2)
               (d 'hand @ 1 (hinged b pk d i) (lit-shifted b pk A (ds i * (d 'w - 0.05)))))
    ; ..a glazed one with the glass, after what is seen through it
@@ -1816,7 +1832,7 @@
                          (n @ 0 () (: b (relight q) [(named (q 'pk) (n = #(q 'ts) ? b [(b 0) (b 1 (iota (4 * n)))]) [(mesh-lit-ks (q 'pk) dk) n])]))))
                     (filter seen? (sc 'vines)))
    tears (tears-of st @ () () b [b]) fs (feats-frame st)
-   gates (map (i \ (: q (sc 'gates i) g (lv 'gates i) (swing-about (relight q) (q 'pk) (g 'a 0) (g 'a 2) (gate-an g (st 'gates i)) ()))) ^#(lv 'gates))
+   gates (catmap (j \ (: L (lf j) (L 'gate @ () () i (: q (sc 'gates i) [(swing-about (relight q) (q 'pk) (L 'a 0) (L 'a 2) (leaf-an (st 'leaves j)) ())])))) ^#lf)
    ; ..what moves laid on a surface frame by frame, what stands laid with the scene
    (bd l) (tablet? sf ? (map (bent-tris sf) l) l)
    pre (bd orbs + bd balls + bd cars + bd lifts + bd gates + bd tears + fences + vines + bd doors)
@@ -1860,16 +1876,20 @@
  ; ..ld () or (_ \ tick), a fresh tick for each time the scene is made, kept to make it again
  (loader st) (st 'load @ () () f (f ()))
  (state-new w h lv dir ld) (: s (lv 'start) tk (ld @ () () f (f ())) sc (view-busy tk (_ \ scene-kept lv dir tk))
-   (world-size {'px (s 'at 0) 'pz (s 'at 1) 'py (s 'y + eye-h) 'th (s 'deg * pi / 180.0) 'ph (s 'pitch * pi / 180.0) 't 0 'mt 0.0 'gt 0.0
-                   'lvl lv 'sc sc 'load ld 'dir dir 'doors (map (_ \ 0.0) (lv 'doors)) 'cars (cars-new lv) 'lifts (lifts-new lv) 'gates (gates-new lv) 'balls (balls-new lv sc) 'loop (two? (lv 'decks) ? (loop-new ()) ()) 'cut () 'ct 0.0 'deep 0 'kitty 0 'kp 1
-                   'done 0 'msg () 'msg-t 0.0 'err 0}
+   (world-size (movers! {'px (s 'at 0) 'pz (s 'at 1) 'py (s 'y + eye-h) 'th (s 'deg * pi / 180.0) 'ph (s 'pitch * pi / 180.0) 't 0 'mt 0.0 'gt 0.0
+                   'lvl lv 'sc sc 'load ld 'dir dir 'loop (two? (lv 'decks) ? (loop-new ()) ()) 'cut () 'ct 0.0 'deep 0 'kitty 0 'kp 1
+                   'done 0 'msg () 'msg-t 0.0 'err 0} lv sc ())
                   w (h // 2)))
  (world-size st w r) (mesh-size st w r)
  ; ..a car's state: 'ph waiting, its door opening, shutting, held shut, going and gone; 't the
  ; seconds in it, 'door how open, 'o how far along its track, 'v how fast
  (cars-new lv) (map (_ \ {'ph 'wait 't 0.0 'door 0.0 'o 0.0 'v 0.0}) (lv 'cars))
- ; ..an iron gate's: 'want it open or shut, 'g how far open
- (gates-new lv) (map (_ \ {'want 0 'g 0.0}) (lv 'gates))
+ ; ..st's doors, cars, lifts, leaves and loose things for lv and its scene sc, each kind as it
+ ; was in was while lv has as many of it
+ (movers! st lv sc was) (: (kept k f) (: x (f lv) (tablet? was && #(peep was k ()) = #x ? (was k) x))
+   bl (kept 'balls (lv \ balls-new lv sc))
+   _ (each bl (b \ pins b 'pk () 'r (b 'kind @ 'plush (sc 'plushes (b 'i) 'r) (b 'r))))
+   (pins st 'doors (kept 'doors (lv \ map (_ \ 0.0) (lv 'doors))) 'cars (kept 'cars cars-new) 'lifts (kept 'lifts lifts-new) 'leaves (kept 'leaves leaves-new) 'balls bl))
  ; --- moving: where the body's round, at its feet and at its head, is all air, and not
  ;     through a door that is not open. a car's track is its own: its inside while it
  ;     stands, its doorway while the door is open, and nowhere else, so the platform's edge
@@ -1893,7 +1913,7 @@
  (caught st x z) (: r body-r lv (st 'lvl) bs (near-bs st x z) cs (lv 'cars)
    pts ([x z] . walk-ring x z r)
    (shut? i) (: d (lv 'doors i) al (d 'ax @ 'z x z) ac (d 'ax @ 'z z x)
-     (st 'doors i < 0.85 && mag (al - d 'c) < 0.5 * d 'w + r && d 'a - r < ac && ac < d 'b + r))
+     (d 'hand != 1 && st 'doors i < 0.85 && mag (al - d 'c) < 0.5 * d 'w + r && d 'a - r < ac && ac < d 'b + r))
    ; ..the feet as they will be there, a step up taken at once, so a stair shallower than a body
    ; is walked and not bumped
    f0 (st 'py - eye-h) g (floor-at (column bs x z) x z f0) fl ((charm? g || gem? g) && g > f0 && g <= f0 + 0.3 ? g f0)
@@ -1913,7 +1933,7 @@
    (trunk? q) (any (y \ two? (filter (c \ c 2 < 0.0) (trunk-at lv (q 0) (q 1) y))) [(fl + 0.3) (fl + 1.0) (fl + 1.7)])
    ; ..a lift's rails, and its shaft where it is not
    ls (lv 'lifts) (lift? q) (any (i \ lift-bad? st (ls i) (st 'lifts i) q f0) ^#ls)
-   ; ..a fence's runs, an iron gate's leaf where it hangs, a headstone: lines in the plan a body
+   ; ..a fence's runs, a leaf on its hinge where it hangs, a headstone: lines in the plan a body
    ; keeps a hand from, from their foot to their top
    ws (walls-near st x z) (wall? q) (any (s \ s 5 < fl + 1.7 && fl < s 4 && seg-gap s q < 0.13) ws)
    (bad q) (!(air q) || pane? q || trunk? q || lift? q || wall? q)
@@ -1923,7 +1943,7 @@
  (walls-of st) (: lv (st 'lvl)
    (runs f) (: p (f 'pts) (map (i \ (: a (p i) b (p (i + 1)) [(a 0) (a 2) (b 0) (b 2) (max (a 1) (b 1) + f 'h) (min (a 1) (b 1) - 0.2)])) ^(#p - 1)))
    (stone g) (: a (g 'deg * pi / 180.0) c (0.19 * cos a) s (0.19 * sin a) p (g 'at) [(p 0 - c) (p 2 + s) (p 0 + c) (p 2 - s) (p 1 + 0.38) (p 1 - 0.1)])
-   (catmap runs (lv 'fences) + map stone (lv 'graves) + map (i \ gate-seg (lv 'gates i) (st 'gates i)) ^#(lv 'gates)))
+   (catmap runs (lv 'fences) + map stone (lv 'graves) + leaf-segs st))
  (walls-near st x z) (filter (s \ min (s 0) (s 2) - 1.0 < x && x < max (s 0) (s 2) + 1.0 && min (s 1) (s 3) - 1.0 < z && z < max (s 1) (s 3) + 1.0) (walls-of st))
  ; ..how far q [x z] is from the line s, between its ends
  (seg-gap s q) (: dx (s 2 - s 0) dz (s 3 - s 1) k (max 0.0 (min 1.0 (((q 0 - s 0) * dx + (q 1 - s 1) * dz) / max 1e-9 (2 dx + 2 dz))))
@@ -2014,14 +2034,14 @@
    _ (fly || up || kn || peep st 'cling 0 = 1 ? (pin st 'hv [0.0 0.0]))
    _ (? rl (roll! st dt) kn (kneel-play st dt) fly (fly! st dt) up (walk-pull-up st dt (body 0)) (walk-move st dt (body 0))) _ (rl ? st (surf-wrap! st)) _ (fly || kn ? st (pocket-cross! st)) lv (st 'lvl) x (st 'px) z (st 'pz)
    (go i) (: d (lv 'doors i) o (st 'doors i) p (P (d 'ax) (d 'c) 0.0 (0.5 * (d 'a + d 'b)))
-             want (d 'hand @ 1 (peep (peep st 'opened {}) i 0 @ 1 1.0 0.0) (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0))
-             (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt))))
+             want (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0)
+             (d 'hand @ 1 (door-leaf st i 'g) (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt)))))
+   _ (leaves-step! st dt)
    _ (pins st 'mt (st 'mt + dt) 'doors (map go ^#(lv 'doors)))
    _ (pins st 'held 0 'aloft 0) _ (fly || rl ? st (feats-carry st dt))
    _ (foldl (\ st i (lift-step st (lv 'lifts i) (st 'lifts i) dt)) st ^#(lv 'lifts))
    _ (drops! st dt)
    _ (resolve! st)
-   _ (each (st 'gates) (s \ pin s 'g (s 'want < s 'g ? (max 0.0 (s 'g - swing-v * dt)) (min (1.0 * s 'want) (s 'g + swing-v * dt)))))
    _ (fly || kn ? st (lift-ride st))
    _ (fly || kn || walk-hoisting? st || peep st 'cling 0 = 1 || riding? st ? st (walk-ground st dt (body 0)))
    ; ..the strides on foot, the eye swayed by them, and a foot down sounding as the floor does
@@ -2149,28 +2169,23 @@
  ; winds a throw, half a second to the hardest, and let go it flies; the right button lets
  ; it fall where it is
  reach 2.2 throw-lo 3.0 throw-hi 11.0 wind-t 0.5
- ; ..a door opened by hand the eye's line meets within reach, its number
- (door-at st) (: ds (st 'lvl 'doors)
-   ; ..the leaf where it stands, swung an about its hinge, a knob's reach either side of it
-   (in? q an p) (: A (q 'ax @ 'z 0 2) m (0.5 * (q 'a + q 'b)) l (q 'c - 0.5 * q 'w)
-     t (turn an (p A - l) (p (2 - A) - m)) u (t 0) v (t 1)
-     (0.0 <= u && u <= q 'w && -0.12 <= v && v <= 0.12 && q 'y <= p 1 && p 1 <= q 'y + q 'h))
-   (looked-at st #ds reach (i \ (: q (ds i) an (peep (peep st 'swing {}) i 1.0 * peep (st 'doors) i 0.0 * swing-wide)
-                                  (q 'hand = 1 ? (in? q an) ())))))
- ; ..what a tap does: a door opened by hand swung the other way; () where it meets none
+ ; ..a leaf the eye's line meets within reach, or passes just over, its number among them all
+ (leaf-at st k) (: ls (leaves (st 'lvl)) ss (leaf-segs st)
+   (looked-at st #ls reach (j \ peep (ls j) k () = () ? () (: s (ss j) (p \ s 5 <= p 1 && p 1 <= s 4 + 0.2 && seg-gap s [(p 0) (p 2)] < 0.12)))))
+ ; ..tapped: shut, swung open to the end away from the eye; else shut again the way it came
+ (swing! st j) (: L (leaves (st 'lvl) j) s (st 'leaves j) a (L 'a) b (L 'b)
+   side ((st 'px - a 0) * (b 2 - a 2) - (st 'pz - a 2) * (b 0 - a 0))
+   e (? (s 'g > 0.0) (s 'end) (L 'hi = 0.0) (L 'lo) (L 'lo = 0.0) (L 'hi) (side > 0.0) (L 'lo) (L 'hi))
+   _ (pins s 'want (1 - s 'want) 'end e)
+   (L 'door = () ? st (mix-cry st "thud" [(a 0) (a 2)])))
+ ; ..what a tap does; () where it meets none
  (touch st) (? (charm? (st 'dlg)) (pick! st (st 'dlg)) (peep st 'eye 'walk != 'walk) st (touch-at st))
  ; ..what a tap can use, first found first: [the level's things, the one looked at, its use]
- (taps _) [['doors door-at open-door] ['decks deck-at (\ st _ (play! st))] ['lifts switch-at send!] ['gates gate-at swing!]
+ (taps _) [['doors (st \ leaf-at st 'door) swing!] ['decks deck-at (\ st _ (play! st))] ['lifts switch-at send!] ['gates (st \ leaf-at st 'gate) swing!]
            ['graves grave-at kneel!] ['sleeps sleep-at sleep!] ['ads screen-at screen!]]
  ; ..whether a level has anything a tap uses, or takes in hand
  (taps? lv) (any (k \ two? (peep lv k ())) (map (t \ t 0) (taps 0) + ['balls 'wisps 'plushes]))
  (touch-at st) (: (try l) (l @ () () (t . r) (t 1 st @ () (try r) i (t 2 st i))) (try (taps 0)))
- (open-door st i) (: o (peep st 'opened {}) q (st 'lvl 'doors i) m (0.5 * (q 'a + q 'b)) p (P (q 'ax) (q 'c) 0.0 m)
-        (copy t) (foldl (\ u k (pin u k (t k))) {} (keys t)) opening (peep o i 0 = 0)
-        ; ..opened its way out, or with none away from the eye, the way it swung kept as it shuts
-        ac (q 'ax @ 'z (st 'pz) (st 'px)) w (opening ? (q 'out @ 0.0 (ac > m ? -1.0 1.0) (q 'out)) (peep (peep st 'swing {}) i 1.0))
-        _ (pin st 'swing (pin (copy (peep st 'swing {})) i w))
-        (mix-cry (pin st 'opened (pin (copy o) i (opening ? 1 0))) "thud" [(p 0) (p 2)]))
  ; ..a deck the eye's line meets within reach; tapped, the loop begun afresh, or stopped.
  ; the loop is made from a die cast by the clock as the level loads, so the tap waits on
  ; nothing
@@ -2183,11 +2198,6 @@
  ; ..the loop: 0 not playing, 1 playing, 2 playing on with all of it worn away
  (world-loop st) (: m (st 'music) (? (!(tablet? m)) 0.0 (m 'n < song-rate * m 'd 'gone) 1.0 2.0))
  (loop-new _) (decay-new (clock 0 % 1000003 * 0.00731 + 0.5))
- ; ..an iron gate's leaf the eye's line meets within reach, or passes just over, its number;
- ; tapped, it swings the other way
- (gate-at st) (: gs (st 'lvl 'gates)
-   (looked-at st #gs reach (i \ (: s (gate-seg (gs i) (st 'gates i)) (p \ s 5 <= p 1 && p 1 <= s 4 + 0.2 && seg-gap s [(p 0) (p 2)] < 0.08)))))
- (swing! st i) (: s (st 'gates i) _ (pin s 'want (1 - s 'want)) st)
  ; --- a grave: its headstone tapped, a slow walk to before its face and down on the knees,
  ;     facing it, the gaze settling on it; then its name and the choices, to weep or to
  ;     leave. k j or w s go between them, 1 or 2, enter or a tap take one, and a walking
@@ -2371,15 +2381,13 @@
    _ (pins b 'held 0 'rest 0 'kt (st 'mt) 'p p 'pk ()
            'v (c+ (c* v (look-way st)) [(peep st 'vx 0.0) 0.0 (peep st 'vz 0.0)]))
    (pin st 'wind ()))
- ; ..each door's leaf as a wall in the plan [x0 z0 x1 z1 top foot]: slid along its wall as
- ; far as it is open, or one opened by hand swung on its hinge away from who opened it
- (door-segs st) (: lv (st 'lvl) sw (peep st 'swing {})
-   (map (i \ (: d (lv 'doors i) t (st 'doors i) w (d 'w) l0 (d 'c - 0.5 * w) m (0.5 * (d 'a + d 'b))
-               (xz al ac) (d 'ax @ 'z [al ac] [ac al])
-               ab (? (d 'hand = 1) (: an (peep sw i 1.0 * t * swing-wide) [(xz l0 m) (xz (l0 + w * cos an) (m + w * sin an))])
-                     (: o (t * (w - 0.05)) [(xz (l0 + o) m) (xz (l0 + o + w) m)]))
+ ; ..each sliding door's leaf as a wall in the plan [x0 z0 x1 z1 top foot], slid along its
+ ; wall as far as it is open
+ (door-segs st) (: lv (st 'lvl)
+   (map (i \ (: d (lv 'doors i) w (d 'w) l0 (d 'c - 0.5 * w) m (0.5 * (d 'a + d 'b)) o (st 'doors i * (w - 0.05))
+               (xz al ac) (d 'ax @ 'z [al ac] [ac al]) ab [(xz (l0 + o) m) (xz (l0 + o + w) m)]
                [(ab 0 0) (ab 0 1) (ab 1 0) (ab 1 1) (d 'y + d 'h) (d 'y)]))
-        ^#(lv 'doors)))
+        (filter (i \ lv 'doors i 'hand != 1) ^#(lv 'doors))))
  ; ..a flat face of corners ps as a slab t either side of it, walled along each edge
  (face-slab ps t) (: n (unit (cross (c- (ps 2) (ps 0)) (c- (ps 1) (ps 0)))) k #ps
    m (c* (1.0 / k) (foldl c+ [0.0 0.0 0.0] ps))
@@ -2399,13 +2407,13 @@
  (car-box c s) (: u (along (c 'ax)) d (s 'o) (P2 a y ac) (c+ (P (c 'ax) a y ac) (c* d u))
    lo (P2 (c 'a0) (c 'y0) (c 'c0)) hi (P2 (c 'a1) (c 'y1) (c 'c1))
    [(map (k \ min (lo k) (hi k) - 0.3) ^3) (map (k \ max (lo k) (hi k) + 0.3) ^3)])
- ; ..what in the level moves, each a box [lo hi] in the same order frame to frame: the gates'
- ; and doors' leaves, the lifts' parts and the cars. one that moved since the last frame wakes what rests where it
+ ; ..what in the level moves, each a box [lo hi] in the same order frame to frame: the leaves
+ ; on hinges, the sliding doors, the lifts' parts and the cars. one that moved since the last frame wakes what rests where it
  ; was or is, so the rest falls or is pushed as anywhere; a new kind of thing that moves lists
  ; its boxes here and nothing else
  (moving-boxes st) (: lv (st 'lvl)
    (seg-box q) [[(min (q 0) (q 2)) (q 5) (min (q 1) (q 3))] [(max (q 0) (q 2)) (q 4) (max (q 1) (q 3))]]
-   (map (i \ seg-box (gate-seg (lv 'gates i) (st 'gates i))) ^#(lv 'gates) + map seg-box (door-segs st)
+   (map seg-box (leaf-segs st + door-segs st)
     + catmap (i \ lift-boxes (lv 'lifts i) (st 'lifts i)) ^#(peep lv 'lifts ())
     + map (i \ car-box (lv 'cars i) (st 'cars i)) ^#(peep lv 'cars ())))
  (wake-moved! st) (: now (moving-boxes st) was (peep st 'mvb ()) _ (pin st 'mvb now)
@@ -2923,15 +2931,9 @@
       (all (q \ stamp (q 0) = q 1) was) st
       (: now (stamps st) lv (world-load (st 'path))
          (? (string? lv) (pins (pin st 'stamps now) 'msg lv 'err 1 'msg-t (st 'mt))
-            (: ds (#(lv 'doors) = #(st 'lvl 'doors) ? (st 'doors) (map (_ \ 0.0) (lv 'doors)))
-               cs (#(lv 'cars) = #(st 'cars) ? (st 'cars) (cars-new lv))
-               ls (#(lv 'lifts) = #(st 'lifts) ? (st 'lifts) (lifts-new lv))
-               gs (#(lv 'gates) = #(st 'gates) ? (st 'gates) (gates-new lv))
-               sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
-               bl (#(lv 'balls) + #(lv 'wisps) + #(lv 'plushes) + (lv 'roller = () ? 0 1) = #(st 'balls) ? (st 'balls) (balls-new lv sc))
+            (: sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
                _ (each (feats-in lv) (f \ pin st (f 'key) ()))
-               _ (each bl (b \ pins b 'pk () 'r (b 'kind @ 'plush (sc 'plushes (b 'i) 'r) (b 'r))))
-               (seen-by (pins st 'hum () 'lvl lv 'sc sc 'doors ds 'cars cs 'lifts ls 'gates gs 'balls bl 'msg ("read " + st 'path + " again")
+               (seen-by (pins (movers! st lv sc st) 'hum () 'lvl lv 'sc sc 'msg ("read " + st 'path + " again")
                                'err 0 'msg-t (st 'mt)) now))))))
  (dir-of p) (: (go i) (i < 0 ? "" (p i @ 47 (snip p 0 (i + 1)) (go (i - 1)))) (go (#p - 1)))
  ; --- the walk, on view's loop; world-run raises the stage. o 'loading draws the loading
@@ -3016,9 +3018,8 @@
    (? (t = ed 'text) ed
       (: lv (world-read t)
          (? (string? lv) (vi 'vmsg vs ("scene: " + lv), pins ed 'text t 'dirty 1)
-            (: ds (#(lv 'doors) = #(st 'lvl 'doors) ? (st 'doors) (map (_ \ 0.0) (lv 'doors)))
-               sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
-               _ (pins st 'lvl lv 'sc sc 'doors ds 'cars (cars-new lv) 'lifts (lifts-new lv) 'gates (gates-new lv) 'balls (balls-new lv sc))
+            (: sc (loader st @ tk (view-busy tk (_ \ scene lv (st 'dir) (st 'sc) tk)))
+               _ (pins (movers! st lv sc st) 'lvl lv 'sc sc)
                (vi 'vmsg vs "scene read again", pins ed 'text t 'dirty 1))))))
  ; ..vi's cursor on the text's offset a, its line a third of the way down the pane
  (edit-at ed a) (: t (ed 'text) vs (ed 'vs) (bol i) (i < 0 || t i = 10 ? (i + 1) (bol (i - 1))) l0 (bol (a - 1))
