@@ -319,36 +319,13 @@
 (test
  (defq uv-vadd-lunit (pi v val (paths val (vadd vnilv v) v)) (lam v (idpath v)))
  ; the right unit is a veq law: () + () answers at height 0 where the left may not be
- (defq uv-vadd-runit (pi v val (paths bool (veq (vadd v vnilv) v) true))
-   (lam v ((nat_rect
-              (lam d (pi t (vtre d) (paths bool (veq (vadd (tpair d t) vnilv) (tpair d t))
-                                                true)))
-              (lam t (coprod_rect
-                        (lam w (paths bool (veq (vadd (tpair 0 w) vnilv) (tpair 0 w)) true))
-                        (lam u (unit_rect
-                                  (lam y (paths bool (veq (vadd (tpair 0 (ii1 y)) vnilv)
-                                                          (tpair 0 (ii1 y))) true))
-                                  (uv-veq-refl vnilv) u))
-                        (lam m (uv-veq-refl (tpair 0 (ii2 m))))
-                        t))
-              (lam k IH t
-                 (coprod_rect
-                    (lam w (paths bool (veq (vadd (tpair (succ k) w) vnilv)
-                                            (tpair (succ k) w)) true))
-                    (lam a (coprod_rect
-                              (lam y (paths bool (veq (vadd (tpair (succ k) (ii1 y)) vnilv)
-                                                      (tpair (succ k) (ii1 y))) true))
-                              (lam u (unit_rect
-                                        (lam y (paths bool
-                                                  (veq (vadd (tpair (succ k) (ii1 (ii1 y)))
-                                                             vnilv)
-                                                       (tpair (succ k) (ii1 (ii1 y)))) true))
-                                        (idpath true) u))
-                              (lam m (uv-veq-refl (tpair (succ k) (ii1 (ii2 m)))))
-                              a))
-                    (lam p (uv-veq-refl (tpair (succ k) (ii2 p))))
-                    t))
-              (pr1 v)) (pr2 v))))
+ (elq 'uv-vadd-runit
+   '(pi v val (paths bool (veq (vadd v vnilv) v) true))
+   '(by (intro v) (induction v) (intro n0 v0) (revert v0) (induction n0) (intro t) (induction t) (intro u)
+     (induction u) (exact (uv-veq-refl vnilv)) (intro m) (exact (uv-veq-refl (tpair 0 (ii2 m))))
+     (intro k IH t) (induction t) (intro a) (induction a) (intro u) (induction u) (exact (idpath true))
+     (intro m) (exact (uv-veq-refl (tpair (succ k) (ii1 (ii2 m))))) (intro p)
+     (exact (uv-veq-refl (tpair (succ k) (ii2 p))))))
  ; numbers add, by the measure's own monoid
  (defq uv-vadd-num (pi a msr b msr (paths val (vadd (vnum a) (vnum b)) (vnum (madd a b))))
    (lam a b (idpath (vnum (madd a b)))))

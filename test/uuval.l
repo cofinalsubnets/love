@@ -237,17 +237,10 @@
    '(pi n nat m nat h (paths bool (nateqb n m) true) (paths nat n m))
    '(by (intro n) (induction n) (intro m) (induction m) (intro h) reflexivity (intro k s h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro j IH m) (induction m) (intro h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro k s h) (exact (cong (lam x (succ x)) (IH k h)))))
- (defq uv-beqb-paths
-   (pi a bool b bool h (paths bool (beqb a b) true) (paths bool a b))
-   (lam a b (bool_rect (lam x (pi h (paths bool (beqb x b) true) (paths bool x b)))
-                    (lam h (pathsinv0 bool b true h))
-                    (lam h ((bool_rect (lam y (pi g (paths bool (negb y) true)
-                                                 (paths bool false y)))
-                               (lam g (fromempty (paths bool false true)
-                                         (nopathsfalsetotrue g)))
-                               (lam g (idpath false))
-                               b) h))
-                    a)))
+ (elq 'uv-beqb-paths
+   '(pi a bool b bool h (paths bool (beqb a b) true) (paths bool a b))
+   '(by (intro a b) (induction a) (intro h) (exact (sym h)) (intro h) (revert h) (induction b) (intro g)
+     (exact (fromempty (paths bool false true) (nopathsfalsetotrue g))) (intro g) (exact (idpath false))))
  (elq 'uv-zeqb-paths
    '(pi a zed b zed h (paths bool (zeqb a b) true) (paths zed a b))
    '(by (intro a b) (induction a) (intro p) (induction b) (intro q h) (exact (cong (lam x (ii1 x)) (uv-nateqb-paths p q h)))

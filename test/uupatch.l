@@ -161,18 +161,14 @@
       (lam k IH v t1 t2 hp (IH (pr2 v) (apon t1 (pr1 v)) (apon t2 (pr1 v))
         (apon-ext t1 t2 (pr1 v) hp)))
       (pr1 l)) (pr2 l))))
- (defq applall-swap
-   (pi p patch q patch ne (pi e (paths nat (pk p) (pk q)) empty) pre plist post plist
+ (elq 'applall-swap
+   '(pi p patch q patch ne (pi e (paths nat (pk p) (pk q)) empty) pre plist post plist
       t tree r nat
         (paths nat (applall (papp pre (pcons p (pcons q post))) t r)
           (applall (papp pre (pcons q (pcons p post))) t r)))
-   (lam p q ne pre post ((nat_rect
-      (lam n (pi v (pvec n) t tree r nat
-           (paths nat (applall (papp (tpair n v) (pcons p (pcons q post))) t r)
-             (applall (papp (tpair n v) (pcons q (pcons p post))) t r))))
-      (lam v t (applall-ext post (apon (apon t p) q) (apon (apon t q) p) (apon-comm p q ne t)))
-      (lam k IH v t (IH (pr2 v) (apon t (pr1 v))))
-      (pr1 pre)) (pr2 pre))))
+   '(by (intro p q ne pre post) (induction pre) (intro n0 v0) (revert v0) (induction n0) (intro v t)
+     (exact (applall-ext post (apon (apon t p) q) (apon (apon t q) p) (apon-comm p q ne t))) (intro k IH v t)
+     (exact (IH (pr2 v) (apon t (pr1 v))))))
  ; the fold computes, and the frontier agrees either order
  (2 = (vof 0 '(applall (pcons (chg 3 0 1) (pcons (chg 5 0 2) pnil)) (lam k 0) 5)))
  ((vof 0 '(applall (pcons (chg 3 0 1) (pcons (chg 5 0 2) pnil)) (lam k 0) 3)) =
@@ -222,13 +218,10 @@
 (test
  (defq ldropnil (pi k nat (paths nlist (ldrop k nnil) nnil))
    (lam k (nat_rect (lam q (paths nlist (ldrop q nnil) nnil)) (idpath nnil) (lam j IH (idpath nnil)) k)))
- (defq lapplen (pi a nlist b nlist (paths nat (nlen (lapp a b)) (add (nlen a) (nlen b))))
-   (lam a b ((nat_rect (lam q (pi v (nvec q) (paths nat (nlen (lapp (tpair q v) b)) (add q (nlen b)))))
-      (lam v (idpath (nlen b)))
-      (lam k IH v (maponpaths nat nat (lam w (succ w)) (nlen (lapp (tpair k (pr2 v)) b))
-        (add k (nlen b))
-        (IH (pr2 v))))
-      (pr1 a)) (pr2 a))))
+ (elq 'lapplen
+   '(pi a nlist b nlist (paths nat (nlen (lapp a b)) (add (nlen a) (nlen b))))
+   '(by (intro a b) (induction a) (intro n0 v0) (revert v0) (induction n0) (intro v) (exact (idpath (nlen b)))
+     (intro k IH v) (exact (cong (lam w (succ w)) (IH (pr2 v))))))
  (defq lappassoc (pi a nlist b nlist c nlist (paths nlist (lapp (lapp a b) c) (lapp a (lapp b c))))
    (lam a b c ((nat_rect
       (lam q (pi v (nvec q) (paths nlist (lapp (lapp (tpair q v) b) c) (lapp (tpair q v) (lapp b c)))))
@@ -238,97 +231,52 @@
         (lapp (tpair k (pr2 v)) (lapp b c))
         (IH (pr2 v))))
       (pr1 a)) (pr2 a))))
- (defq ltakelenapp (pi a nlist b nlist (paths nlist (ltake (nlen a) (lapp a b)) a))
-   (lam a b ((nat_rect (lam q (pi v (nvec q) (paths nlist (ltake q (lapp (tpair q v) b)) (tpair q v))))
-      (lam v (pathsinv0 nlist (tpair 0 v) nnil (lnil0 v)))
-      (lam k IH v (maponpaths nlist nlist (lam t (ncons (pr1 v) t))
-        (ltake k (lapp (tpair k (pr2 v)) b))
-        (tpair k (pr2 v))
-        (IH (pr2 v))))
-      (pr1 a)) (pr2 a))))
+ (elq 'ltakelenapp
+   '(pi a nlist b nlist (paths nlist (ltake (nlen a) (lapp a b)) a))
+   '(by (intro a b) (induction a) (intro n0 v0) (revert v0) (induction n0) (intro v) (exact (sym (lnil0 v)))
+     (intro k IH v) (exact (cong (lam t (ncons (pr1 v) t)) (IH (pr2 v))))))
  (defq ldroplenapp (pi a nlist b nlist (paths nlist (ldrop (nlen a) (lapp a b)) b))
    (lam a b ((nat_rect (lam q (pi v (nvec q) (paths nlist (ldrop q (lapp (tpair q v) b)) b)))
       (lam v (idpath b))
       (lam k IH v (IH (pr2 v)))
       (pr1 a)) (pr2 a))))
- (defq ldropplusapp
-   (pi a nlist m nat b nlist (paths nlist (ldrop (add (nlen a) m) (lapp a b)) (ldrop m b)))
-   (lam a m b ((nat_rect
-      (lam q (pi v (nvec q) (paths nlist (ldrop (add q m) (lapp (tpair q v) b)) (ldrop m b))))
-      (lam v (idpath (ldrop m b)))
-      (lam k IH v (IH (pr2 v)))
-      (pr1 a)) (pr2 a))))
- (defq ltakeplusapp
-   (pi a nlist m nat b nlist (paths nlist (ltake (add (nlen a) m) (lapp a b)) (lapp a (ltake m b))))
-   (lam a m b ((nat_rect
-      (lam q (pi v (nvec q)
-        (paths nlist (ltake (add q m) (lapp (tpair q v) b)) (lapp (tpair q v) (ltake m b)))))
-      (lam v (idpath (ltake m b)))
-      (lam k IH v (maponpaths nlist nlist (lam t (ncons (pr1 v) t))
-        (ltake (add k m) (lapp (tpair k (pr2 v)) b))
-        (lapp (tpair k (pr2 v)) (ltake m b))
-        (IH (pr2 v))))
-      (pr1 a)) (pr2 a))))
- (defq ltakeprefix
-   (pi j nat a nlist b nlist h (paths bool (natgtb j (nlen a)) false)
+ (elq 'ldropplusapp
+   '(pi a nlist m nat b nlist (paths nlist (ldrop (add (nlen a) m) (lapp a b)) (ldrop m b)))
+   '(by (intro a m b) (induction a) (intro n0 v0) (revert v0) (induction n0) (intro v)
+     (exact (idpath (ldrop m b))) (intro k IH v) (exact (IH (pr2 v)))))
+ (elq 'ltakeplusapp
+   '(pi a nlist m nat b nlist (paths nlist (ltake (add (nlen a) m) (lapp a b)) (lapp a (ltake m b))))
+   '(by (intro a m b) (induction a) (intro n0 v0) (revert v0) (induction n0) (intro v)
+     (exact (idpath (ltake m b))) (intro k IH v) (exact (cong (lam t (ncons (pr1 v) t)) (IH (pr2 v))))))
+ (elq 'ltakeprefix
+   '(pi j nat a nlist b nlist h (paths bool (natgtb j (nlen a)) false)
         (paths nlist (ltake j (lapp a b)) (ltake j a)))
-   (lam j ((nat_rect
-      (lam q (pi a nlist b nlist h (paths bool (natgtb q (nlen a)) false)
-           (paths nlist (ltake q (lapp a b)) (ltake q a))))
-      (lam a b h (idpath nnil))
-      (lam j2 IH a b ((nat_rect
-         (lam r (pi v (nvec r) h (paths bool (natgtb (succ j2) r) false)
-              (paths nlist (ltake (succ j2) (lapp (tpair r v) b)) (ltake (succ j2) (tpair r v)))))
-         (lam v h (fromempty
-           (paths nlist (ltake (succ j2) (lapp (tpair 0 v) b)) (ltake (succ j2) (tpair 0 v)))
-           (nopathstruetofalse h)))
-         (lam k u v h (maponpaths nlist nlist (lam t (ncons (pr1 v) t))
-           (ltake j2 (lapp (tpair k (pr2 v)) b))
-           (ltake j2 (tpair k (pr2 v)))
-           (IH (tpair k (pr2 v)) b h)))
-         (pr1 a)) (pr2 a)))
-      j))))
- (defq ldropprefix
-   (pi j nat a nlist b nlist h (paths bool (natgtb j (nlen a)) false)
+   '(by (intro j) (induction j) (intro a b h) (exact (idpath nnil)) (intro j2 IH a b) (induction a)
+     (intro n0 v0) (revert v0) (induction n0) (intro v h)
+     (exact
+     (fromempty (paths nlist (ltake (succ j2) (lapp (tpair 0 v) b)) (ltake (succ j2) (tpair 0 v)))
+     (nopathstruetofalse h)))
+     (intro k u v h) (exact (cong (lam t (ncons (pr1 v) t)) (IH (tpair k (pr2 v)) b h)))))
+ (elq 'ldropprefix
+   '(pi j nat a nlist b nlist h (paths bool (natgtb j (nlen a)) false)
         (paths nlist (ldrop j (lapp a b)) (lapp (ldrop j a) b)))
-   (lam j ((nat_rect
-      (lam q (pi a nlist b nlist h (paths bool (natgtb q (nlen a)) false)
-           (paths nlist (ldrop q (lapp a b)) (lapp (ldrop q a) b))))
-      (lam a b h (idpath (lapp a b)))
-      (lam j2 IH a b ((nat_rect
-         (lam r (pi v (nvec r) h (paths bool (natgtb (succ j2) r) false)
-              (paths nlist (ldrop (succ j2) (lapp (tpair r v) b)) (lapp (ldrop (succ j2) (tpair r v)) b))))
-         (lam v h (fromempty
-           (paths nlist (ldrop (succ j2) (lapp (tpair 0 v) b)) (lapp (ldrop (succ j2) (tpair 0 v)) b))
-           (nopathstruetofalse h)))
-         (lam k u v h (IH (tpair k (pr2 v)) b h))
-         (pr1 a)) (pr2 a)))
-      j))))
- (defq ldropdrop (pi i nat c nat s nlist (paths nlist (ldrop c (ldrop i s)) (ldrop (add i c) s)))
-   (lam i c ((nat_rect (lam q (pi s nlist (paths nlist (ldrop c (ldrop q s)) (ldrop (add q c) s))))
-      (lam s (idpath (ldrop c s)))
-      (lam i2 IH s ((nat_rect
-         (lam r (pi v (nvec r)
-           (paths nlist (ldrop c (ldrop (succ i2) (tpair r v))) (ldrop (succ (add i2 c)) (tpair r v)))))
-         (lam v (ldropnil c))
-         (lam k u v (IH (tpair k (pr2 v))))
-         (pr1 s)) (pr2 s)))
-      i))))
- (defq ltakelen
-   (pi i nat s nlist h (paths bool (natgtb i (nlen s)) false) (paths nat (nlen (ltake i s)) i))
-   (lam i ((nat_rect
-      (lam q (pi s nlist h (paths bool (natgtb q (nlen s)) false) (paths nat (nlen (ltake q s)) q)))
-      (lam s h (idpath 0))
-      (lam i2 IH s ((nat_rect
-         (lam r (pi v (nvec r) h (paths bool (natgtb (succ i2) r) false)
-              (paths nat (nlen (ltake (succ i2) (tpair r v))) (succ i2))))
-         (lam v h (fromempty (paths nat (nlen (ltake (succ i2) (tpair 0 v))) (succ i2))
-           (nopathstruetofalse h)))
-         (lam k u v h (maponpaths nat nat (lam w (succ w)) (nlen (ltake i2 (tpair k (pr2 v))))
-           i2
-           (IH (tpair k (pr2 v)) h)))
-         (pr1 s)) (pr2 s)))
-      i))))
+   '(by (intro j) (induction j) (intro a b h) (exact (idpath (lapp a b))) (intro j2 IH a b) (induction a)
+     (intro n0 v0) (revert v0) (induction n0) (intro v h)
+     (exact
+     (fromempty (paths nlist (ldrop (succ j2) (lapp (tpair 0 v) b)) (lapp (ldrop (succ j2) (tpair 0 v)) b))
+     (nopathstruetofalse h)))
+     (intro k u v h) (exact (IH (tpair k (pr2 v)) b h))))
+ (elq 'ldropdrop
+   '(pi i nat c nat s nlist (paths nlist (ldrop c (ldrop i s)) (ldrop (add i c) s)))
+   '(by (intro i c) (induction i) (intro s) (exact (idpath (ldrop c s))) (intro i2 IH s) (induction s)
+     (intro n0 v0) (revert v0) (induction n0) (intro v) (exact (ldropnil c)) (intro k u v)
+     (exact (IH (tpair k (pr2 v))))))
+ (elq 'ltakelen
+   '(pi i nat s nlist h (paths bool (natgtb i (nlen s)) false) (paths nat (nlen (ltake i s)) i))
+   '(by (intro i) (induction i) (intro s h) (exact (idpath 0)) (intro i2 IH s) (induction s) (intro n0 v0)
+     (revert v0) (induction n0) (intro v h)
+     (exact (fromempty (paths nat (nlen (ltake (succ i2) (tpair 0 v))) (succ i2)) (nopathstruetofalse h)))
+     (intro k u v h) (exact (cong (lam w (succ w)) (IH (tpair k (pr2 v)) h)))))
  ; the fused faces compute
  ((vof 0 '(ncons 7 (ncons 9 nnil))) =
    (vof 0 '(ltake (nlen (ncons 7 (ncons 9 nnil))) (lapp (ncons 7 (ncons 9 nnil)) (ncons 4 nnil)))))
@@ -891,56 +839,28 @@
      (exact
      (trans (cong (lam w (upb w)) (npairdiag a b))
      (trans (cong (lam w (unb w (upb (npair (succ a) b)))) ha) (cong (lam w (succ w)) hb))))))
- (defq unpairbeta
-   (pi d nat a nat b nat e (paths nat (add a b) d)
+ (elq 'unpairbeta
+   '(pi d nat a nat b nat e (paths nat (add a b) d)
         (total2 zz (paths nat (upa (npair a b)) a) (paths nat (upb (npair a b)) b)))
-   (lam d (nat_rect
-     (lam dq (pi a nat b nat e (paths nat (add a b) dq)
-          (total2 zz (paths nat (upa (npair a b)) a) (paths nat (upb (npair a b)) b))))
-     (lam a (nat_rect
-       (lam aq (pi b nat e (paths nat (add aq b) 0)
-            (total2 zz (paths nat (upa (npair aq b)) aq) (paths nat (upb (npair aq b)) b))))
-       (lam b e (transportf nat
-         (lam w (total2 zz (paths nat (upa (npair 0 w)) 0) (paths nat (upb (npair 0 w)) w)))
-         0
-         b
-         (pathsinv0 nat b 0 e)
-         (tpair (idpath 0) (idpath 0))))
-       (lam k IH b e (fromempty
-         (total2 zz (paths nat (upa (npair (succ k) b)) (succ k)) (paths nat (upb (npair (succ k) b)) b))
-         (negpathssx0 (add k b) e)))
-       a))
-     (lam d2 IHd a b e ((nat_rect
-        (lam bq (pi a2 nat e2 (paths nat (add a2 bq) (succ d2))
-             (total2 zz (paths nat (upa (npair a2 bq)) a2) (paths nat (upb (npair a2 bq)) bq))))
-        (lam a2 e2 (transportf nat
-          (lam w (total2 zz (paths nat (upa (npair w 0)) w) (paths nat (upb (npair w 0)) 0)))
-          (succ d2)
-          a2
-          (pathsinv0 nat a2 (succ d2)
-            (pathscomp0 nat a2 (add a2 0) (succ d2) (pathsinv0 nat (add a2 0) a2 (natplusr0 a2)) e2))
-          (tpair (unpbheadu d2 (pr1 (IHd 0 d2 (idpath d2))) (pr2 (IHd 0 d2 (idpath d2))))
-            (unpbheadb d2 (pr1 (IHd 0 d2 (idpath d2)))))))
-        (lam b2 IHW a2 e2 (tpair
-          (unpbdiagu a2 b2
-            (pr1
-              (IHW (succ a2)
-                (pathscomp0 nat (add (succ a2) b2) (add a2 (succ b2)) (succ d2)
-                  (pathsinv0 nat (add a2 (succ b2)) (add (succ a2) b2) (natplusnsm a2 b2))
-                  e2))))
-          (unpbdiagb a2 b2
-            (pr1
-              (IHW (succ a2)
-                (pathscomp0 nat (add (succ a2) b2) (add a2 (succ b2)) (succ d2)
-                  (pathsinv0 nat (add a2 (succ b2)) (add (succ a2) b2) (natplusnsm a2 b2))
-                  e2)))
-            (pr2
-              (IHW (succ a2)
-                (pathscomp0 nat (add (succ a2) b2) (add a2 (succ b2)) (succ d2)
-                  (pathsinv0 nat (add a2 (succ b2)) (add (succ a2) b2) (natplusnsm a2 b2))
-                  e2))))))
-        b) a e))
-     d)))
+   '(by (intro d) (induction d) (intro a) (induction a) (intro b e)
+     (exact
+     (transportf nat (lam w (total2 zz (paths nat (upa (npair 0 w)) 0) (paths nat (upb (npair 0 w)) w))) 0 b
+     (sym e) (tpair (idpath 0) (idpath 0))))
+     (intro k IH b e)
+     (exact
+     (fromempty (total2 zz (paths nat (upa (npair (succ k) b)) (succ k)) (paths nat (upb (npair (succ k) b)) b))
+     (negpathssx0 (add k b) e)))
+     (intro d2 IHd a b e) (revert a e) (induction b) (intro a2 e2)
+     (exact
+     (transportf nat (lam w (total2 zz (paths nat (upa (npair w 0)) w) (paths nat (upb (npair w 0)) 0)))
+     (succ d2) a2 (sym (trans (sym (natplusr0 a2)) e2))
+     (tpair (unpbheadu d2 (pr1 (IHd 0 d2 (idpath d2))) (pr2 (IHd 0 d2 (idpath d2))))
+     (unpbheadb d2 (pr1 (IHd 0 d2 (idpath d2)))))))
+     (intro b2 IHW a2 e2)
+     (exact
+     (tpair (unpbdiagu a2 b2 (pr1 (IHW (succ a2) (trans (sym (natplusnsm a2 b2)) e2))))
+     (unpbdiagb a2 b2 (pr1 (IHW (succ a2) (trans (sym (natplusnsm a2 b2)) e2)))
+     (pr2 (IHW (succ a2) (trans (sym (natplusnsm a2 b2)) e2))))))))
  (defq upabeta (pi a nat b nat (paths nat (upa (npair a b)) a))
    (lam a b (pr1 (unpairbeta (add a b) a b (idpath (add a b))))))
  (defq upbbeta (pi a nat b nat (paths nat (upb (npair a b)) b))
@@ -963,46 +883,23 @@
      (lam f2 IH m (bool_rect (lam c nlist) nnil (ncons (upa (npred m)) (IH (upb (npred m))))
        (niszero m)))
      f)))
- (defq ldeccode
-   (pi l nlist f nat h (paths bool (natgtb (lcode l) f) false) (paths nlist (ldec f (lcode l)) l))
-   (lam l ((nat_rect
-      (lam q (pi v (nvec q) f nat h (paths bool (natgtb (lcode (tpair q v)) f) false)
-           (paths nlist (ldec f (lcode (tpair q v))) (tpair q v))))
-      (lam v f (nat_rect
-        (lam fq (pi h (paths bool (natgtb (lcode (tpair 0 v)) fq) false)
-          (paths nlist (ldec fq (lcode (tpair 0 v))) (tpair 0 v))))
-        (lam h (pathsinv0 nlist (tpair 0 v) nnil (lnil0 v)))
-        (lam f2 IHf h (pathsinv0 nlist (tpair 0 v) nnil (lnil0 v)))
-        f))
-      (lam k IH v f (nat_rect
-        (lam fq (pi h (paths bool (natgtb (lcode (tpair (succ k) v)) fq) false)
-          (paths nlist (ldec fq (lcode (tpair (succ k) v))) (tpair (succ k) v))))
-        (lam h (fromempty (paths nlist (ldec 0 (lcode (tpair (succ k) v))) (tpair (succ k) v))
-          (nopathstruetofalse h)))
-        (lam f2 IHf h (pathscomp0 nlist
-          (ncons (upa (npair (pr1 v) (lcode (tpair k (pr2 v)))))
-            (ldec f2 (upb (npair (pr1 v) (lcode (tpair k (pr2 v)))))))
-          (ncons (pr1 v) (ldec f2 (upb (npair (pr1 v) (lcode (tpair k (pr2 v)))))))
-          (tpair (succ k) v)
-          (maponpaths nat nlist (lam w (ncons w (ldec f2 (upb (npair (pr1 v) (lcode (tpair k (pr2 v))))))))
-            (upa (npair (pr1 v) (lcode (tpair k (pr2 v)))))
-            (pr1 v)
-            (upabeta (pr1 v) (lcode (tpair k (pr2 v)))))
-          (pathscomp0 nlist (ncons (pr1 v) (ldec f2 (upb (npair (pr1 v) (lcode (tpair k (pr2 v)))))))
-            (ncons (pr1 v) (ldec f2 (lcode (tpair k (pr2 v)))))
-            (tpair (succ k) v)
-            (maponpaths nat nlist (lam w (ncons (pr1 v) (ldec f2 w)))
-              (upb (npair (pr1 v) (lcode (tpair k (pr2 v)))))
-              (lcode (tpair k (pr2 v)))
-              (upbbeta (pr1 v) (lcode (tpair k (pr2 v)))))
-            (maponpaths nlist nlist (lam w (ncons (pr1 v) w)) (ldec f2 (lcode (tpair k (pr2 v))))
-              (tpair k (pr2 v))
-              (IH (pr2 v) f2
-                (istransnatleh (lcode (tpair k (pr2 v))) (npair (pr1 v) (lcode (tpair k (pr2 v)))) f2
-                  (npairgeb (pr1 v) (lcode (tpair k (pr2 v))))
-                  h))))))
-        f))
-      (pr1 l)) (pr2 l))))
+ (elq 'ldeccode
+   '(pi l nlist f nat h (paths bool (natgtb (lcode l) f) false) (paths nlist (ldec f (lcode l)) l))
+   '(by (intro l) (induction l) (intro n0 v0) (revert v0) (induction n0) (intro v f) (induction f) (intro h)
+     (exact (sym (lnil0 v))) (intro f2 IHf h) (exact (sym (lnil0 v))) (intro k IH v f) (induction f)
+     (intro h)
+     (exact
+     (fromempty (paths nlist (ldec 0 (lcode (tpair (succ k) v))) (tpair (succ k) v)) (nopathstruetofalse h)))
+     (intro f2 IHf h)
+     (exact
+     (trans
+     (cong (lam w (ncons w (ldec f2 (upb (npair (pr1 v) (lcode (tpair k (pr2 v))))))))
+     (upabeta (pr1 v) (lcode (tpair k (pr2 v)))))
+     (trans (cong (lam w (ncons (pr1 v) (ldec f2 w))) (upbbeta (pr1 v) (lcode (tpair k (pr2 v)))))
+     (cong (lam w (ncons (pr1 v) w))
+     (IH (pr2 v) f2
+     (istransnatleh (lcode (tpair k (pr2 v))) (npair (pr1 v) (lcode (tpair k (pr2 v)))) f2
+     (npairgeb (pr1 v) (lcode (tpair k (pr2 v)))) h))))))))
  (defq lcodedec (pi f nat m nat h (paths bool (natgtb m f) false) (paths nat (lcode (ldec f m)) m))
    (lam f (nat_rect
      (lam fq (pi m nat h (paths bool (natgtb m fq) false) (paths nat (lcode (ldec fq m)) m)))
