@@ -146,13 +146,13 @@
 ; --- the charm ceiling: $ keeps a net that fits, clamps the negative half to 0, lands on the
 ; edge past chmax; hypothesis-free via (nmin chmax n) and (add chmax n)
 (test
- (elq 'uv-nmin-idem
-   '(pi a nat b nat (paths nat (nmin a (nmin a b)) (nmin a b)))
-   '(by (intro a) (induction a) (intro b) (exact (idpath 0)) (intro j IH b) (induction b) (exact (idpath 0))
+ (elq uv-nmin-idem
+   (pi a nat b nat (paths nat (nmin a (nmin a b)) (nmin a b)))
+   (by (intro a) (induction a) (intro b) (exact (idpath 0)) (intro j IH b) (induction b) (exact (idpath 0))
      (intro k s) (exact (cong (lam z (succ z)) (IH k)))))
- (elq 'uv-nmin-add
-   '(pi a nat n nat (paths nat (nmin a (add a n)) a))
-   '(by (intro a) (induction a) (intro n) (exact (idpath 0)) (intro j IH n)
+ (elq uv-nmin-add
+   (pi a nat n nat (paths nat (nmin a (add a n)) a))
+   (by (intro a) (induction a) (intro n) (exact (idpath 0)) (intro j IH n)
      (exact (cong (lam z (succ z)) (IH n)))))
  (defq uv-satc-keeps
    (pi n nat (paths nat (zsatc (nzed (nmin chmax n))) (nmin chmax n)))
@@ -197,10 +197,10 @@
                     (lam u (coprod_rect (lam w bool) (lam v true) (lam m false) b))
                     (lam m (coprod_rect (lam w bool) (lam v false) (lam n (meqb m n)) b))
                     a)))
- (elq 'uv-andb2
-   '(pi a bool b bool p (paths bool a true) q (paths bool b true)
+ (elq uv-andb2
+   (pi a bool b bool p (paths bool a true) q (paths bool b true)
       (paths bool (andb a b) true))
-   '(by (intro a b p q)
+   (by (intro a b p q)
      (exact (trans (cong (lam z (andb z b)) p) (cong (lam z (andb true z)) q)))))
  (defq uv-orbl (pi a bool b bool p (paths bool a true) (paths bool (orb a b) true))
    (lam a b p (maponpaths bool bool (lam z (orb z b)) a true p)))
@@ -227,23 +227,23 @@
 
 ; --- ..and each reflects, true handing back the path: = is an equivalence
 (test
- (elq 'uv-pairpath
-   '(pi A UU B UU a1 A a2 A b1 B b2 B
+ (elq uv-pairpath
+   (pi A UU B UU a1 A a2 A b1 B b2 B
       p (paths A a1 a2) q (paths B b1 b2)
          (paths (total2 x A B) (tpair a1 b1) (tpair a2 b2)))
-   '(by (intro A B a1 a2 b1 b2 p q)
+   (by (intro A B a1 a2 b1 b2 p q)
      (exact (trans (cong (lam w (tpair w b1)) p) (cong (lam w (tpair a2 w)) q)))))
- (elq 'uv-nateqb-paths
-   '(pi n nat m nat h (paths bool (nateqb n m) true) (paths nat n m))
-   '(by (intro n) (induction n) (intro m) (induction m) (intro h) reflexivity (intro k s h) (exact (fromempty _ (nopathsfalsetotrue h)))
+ (elq uv-nateqb-paths
+   (pi n nat m nat h (paths bool (nateqb n m) true) (paths nat n m))
+   (by (intro n) (induction n) (intro m) (induction m) (intro h) reflexivity (intro k s h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro j IH m) (induction m) (intro h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro k s h) (exact (cong (lam x (succ x)) (IH k h)))))
- (elq 'uv-beqb-paths
-   '(pi a bool b bool h (paths bool (beqb a b) true) (paths bool a b))
-   '(by (intro a b) (induction a) (intro h) (exact (sym h)) (intro h) (revert h) (induction b) (intro g)
+ (elq uv-beqb-paths
+   (pi a bool b bool h (paths bool (beqb a b) true) (paths bool a b))
+   (by (intro a b) (induction a) (intro h) (exact (sym h)) (intro h) (revert h) (induction b) (intro g)
      (exact (fromempty (paths bool false true) (nopathsfalsetotrue g))) (intro g) (exact (idpath false))))
- (elq 'uv-zeqb-paths
-   '(pi a zed b zed h (paths bool (zeqb a b) true) (paths zed a b))
-   '(by (intro a b) (induction a) (intro p) (induction b) (intro q h) (exact (cong (lam x (ii1 x)) (uv-nateqb-paths p q h)))
+ (elq uv-zeqb-paths
+   (pi a zed b zed h (paths bool (zeqb a b) true) (paths zed a b))
+   (by (intro a b) (induction a) (intro p) (induction b) (intro q h) (exact (cong (lam x (ii1 x)) (uv-nateqb-paths p q h)))
      (intro q h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro p) (induction b) (intro q h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro q h) (exact (cong (lam x (ii2 x)) (uv-nateqb-paths p q h)))))
  (defq uv-reqb-paths
@@ -262,15 +262,15 @@
             (andbtruel (reqb (pr1 a) (pr1 b)) (reqb (pr2 a) (pr2 b)) h))
          (uv-reqb-paths (pr2 a) (pr2 b)
             (andbtruer (reqb (pr1 a) (pr1 b)) (reqb (pr2 a) (pr2 b)) h)))))
- (elq 'uv-aeqb-paths
-   '(pi a atm b atm h (paths bool (aeqb a b) true) (paths atm a b))
-   '(by (intro a b) (induction a) (intro u) (induction b) (intro x h) (exact (cong (lam y (ii1 y)) (trans (uu-unitpath u) (sym (uu-unitpath x)))))
+ (elq uv-aeqb-paths
+   (pi a atm b atm h (paths bool (aeqb a b) true) (paths atm a b))
+   (by (intro a b) (induction a) (intro u) (induction b) (intro x h) (exact (cong (lam y (ii1 y)) (trans (uu-unitpath u) (sym (uu-unitpath x)))))
      (intro m h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro m) (induction b) (intro x h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro n h) (exact (cong (lam y (ii2 y)) (uv-meqb-paths m n h)))))
  ; a path back into an answer; the leaf's equality is an equivalence
- (elq 'uv-aeqb-of
-   '(pi a atm b atm p (paths atm a b) (paths bool (aeqb a b) true))
-   '(by (intro a b p)
+ (elq uv-aeqb-of
+   (pi a atm b atm p (paths atm a b) (paths bool (aeqb a b) true))
+   (by (intro a b p)
      (exact (trans (sym (cong (lam x (aeqb a x)) p)) (uv-aeqb-refl a)))))
  (defq uv-aeqb-trans
    (pi a atm b atm c atm h1 (paths bool (aeqb a b) true)
@@ -365,31 +365,31 @@
 
 ; --- veq is reflexive
 (test
- (elq 'uv-veq-refl
-   '(pi v val (paths bool (veq v v) true))
-   '(by (intro v) (induction v) (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro a) (exact (uv-aeqb-refl a))
+ (elq uv-veq-refl
+   (pi v val (paths bool (veq v v) true))
+   (by (intro v) (induction v) (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro a) (exact (uv-aeqb-refl a))
      (intro p) (exact (uv-andb2 _ _ (IH (vfst k p)) (IH (vsnd k p)))))))
 
 ; --- ..and transitive. each arm cases on the middle's index and tree (veqd reduces only on
 ; a head); where the middle shows a head the left does not, ex falso
 (test
  ; the leaf case, shared by base and step
- (elq 'uv-leaf-trans
-   '(pi a atm e nat s (vtre e) w val
+ (elq uv-leaf-trans
+   (pi a atm e nat s (vtre e) w val
        h1 (paths bool (andb (negb (vtwo (tpair e s))) (aeqb a (vleaf (tpair e s)))) true)
        h2 (paths bool (veqd e s w) true)
           (paths bool (andb (negb (vtwo w)) (aeqb a (vleaf w))) true))
-   '(by (intro a e) (induction e) (intro s w h1 h2)
+   (by (intro a e) (induction e) (intro s w h1 h2)
      (exact (uv-andb2 _ _ (andbtruel _ _ h2) (uv-aeqb-trans a s (vleaf w) h1 (andbtruer _ _ h2))))
      (intro j IHe s) (induction s) (intro x w h1 h2)
      (exact (uv-andb2 _ _ (andbtruel _ _ h2) (uv-aeqb-trans a x (vleaf w) h1 (andbtruer _ _ h2))))
      (intro pp w h1 h2) (exact (fromempty _ (nopathsfalsetotrue h1)))))
- (elq 'uv-veqd-trans
-   '(pi d nat t (vtre d) e nat s (vtre e) w val
+ (elq uv-veqd-trans
+   (pi d nat t (vtre d) e nat s (vtre e) w val
        h1 (paths bool (veqd d t (tpair e s)) true)
        h2 (paths bool (veqd e s w) true)
           (paths bool (veqd d t w) true))
-   '(by (intro d) (induction d) (intro t) (exact (uv-leaf-trans t))
+   (by (intro d) (induction d) (intro t) (exact (uv-leaf-trans t))
      (intro k IH t) (induction t) (intro x) (exact (uv-leaf-trans x))
      (intro p e) (induction e) (intro s w h1 h2) (exact (fromempty _ (nopathsfalsetotrue h1)))
      (intro j IHe s) (induction s) (intro x w h1 h2) (exact (fromempty _ (nopathsfalsetotrue h1)))
@@ -405,46 +405,46 @@
 ; --- padding is invisible: a value and its padded self answer veq alike. induction on the
 ; pad's index; both argument orders, as a law names its sides in its own order
 (test
- (elq 'uv-padl-fwd
-   '(pi a nat b nat t (vtre a)
+ (elq uv-padl-fwd
+   (pi a nat b nat t (vtre a)
        (paths bool (veqd a t (tpair (mx2 a b) (padl a b t))) true))
-   '(by (intro a) (induction a) (intro b t) (induction b) (exact (uv-aeqb-refl t)) (intro k s) (exact (uv-aeqb-refl t))
+   (by (intro a) (induction a) (intro b t) (induction b) (exact (uv-aeqb-refl t)) (intro k s) (exact (uv-aeqb-refl t))
      (intro j IH b) (induction b) (intro t) (exact (uv-veq-refl (tpair (succ j) t)))
      (intro k s t) (induction t) (intro mm) (exact (uv-aeqb-refl mm))
      (intro p) (exact (uv-andb2 _ _ (IH k (vfst j p)) (IH k (vsnd j p))))))
- (elq 'uv-padl-bwd
-   '(pi a nat b nat t (vtre a)
+ (elq uv-padl-bwd
+   (pi a nat b nat t (vtre a)
        (paths bool (veqd (mx2 a b) (padl a b t) (tpair a t)) true))
-   '(by (intro a) (induction a) (intro b t) (induction b) (exact (uv-aeqb-refl t)) (intro k s) (exact (uv-aeqb-refl t))
+   (by (intro a) (induction a) (intro b t) (induction b) (exact (uv-aeqb-refl t)) (intro k s) (exact (uv-aeqb-refl t))
      (intro j IH b) (induction b) (intro t) (exact (uv-veq-refl (tpair (succ j) t)))
      (intro k s t) (induction t) (intro mm) (exact (uv-aeqb-refl mm))
      (intro p) (exact (uv-andb2 _ _ (IH k (vfst j p)) (IH k (vsnd j p))))))
  ; the right pad's a=0 corner: (mx2 0 b) is b and (padr 0 b t) is t, one reflexivity
- (elq 'uv-padr-fwd
-   '(pi a nat b nat t (vtre b)
+ (elq uv-padr-fwd
+   (pi a nat b nat t (vtre b)
        (paths bool (veqd b t (tpair (mx2 a b) (padr a b t))) true))
-   '(by (intro a) (induction a) (intro b t) (exact (uv-veq-refl (tpair b t)))
+   (by (intro a) (induction a) (intro b t) (exact (uv-veq-refl (tpair b t)))
      (intro j IH b) (induction b) (intro t) (exact (uv-aeqb-refl t)) (intro k s t) (induction t) (intro mm) (exact (uv-aeqb-refl mm))
      (intro p) (exact (uv-andb2 _ _ (IH k (vfst k p)) (IH k (vsnd k p))))))
- (elq 'uv-padr-bwd
-   '(pi a nat b nat t (vtre b)
+ (elq uv-padr-bwd
+   (pi a nat b nat t (vtre b)
        (paths bool (veqd (mx2 a b) (padr a b t) (tpair b t)) true))
-   '(by (intro a) (induction a) (intro b t) (exact (uv-veq-refl (tpair b t)))
+   (by (intro a) (induction a) (intro b t) (exact (uv-veq-refl (tpair b t)))
      (intro j IH b) (induction b) (intro t) (exact (uv-aeqb-refl t)) (intro k s t) (induction t) (intro mm) (exact (uv-aeqb-refl mm))
      (intro p) (exact (uv-andb2 _ _ (IH k (vfst k p)) (IH k (vsnd k p)))))))
 
 ; --- the congruence: down a pad, across by the hypothesis, up the other pad
 (test
- (elq 'uv-veq-of
-   '(pi u val w val p (paths val u w) (paths bool (veq u w) true))
-   '(by (intro u w p)
+ (elq uv-veq-of
+   (pi u val w val p (paths val u w) (paths bool (veq u w) true))
+   (by (intro u w p)
      (exact (trans (sym (cong (lam x (veq u x)) p)) (uv-veq-refl u)))))
- (elq 'uv-veq-link
-   '(pi a val b val c val d val
+ (elq uv-veq-link
+   (pi a val b val c val d val
        ha (paths bool (veq a c) true)
        hb (paths bool (veq b d) true)
           (paths bool (veq (vlink a b) (vlink c d)) true))
-   '(by (intro a b c d ha hb)
+   (by (intro a b c d ha hb)
      (exact (uv-andb2 _ _
      (uv-veqd-trans _ _ (pr1 c) (pr2 c) (tpair (mx2 (pr1 c) (pr1 d)) (padl (pr1 c) (pr1 d) (pr2 c)))
      (uv-veqd-trans _ _ (pr1 a) (pr2 a) c (uv-padl-bwd (pr1 a) (pr1 b) (pr2 a)) ha) (uv-padl-fwd (pr1 c) (pr1 d) (pr2 c)))
@@ -471,36 +471,36 @@
 
 ; --- what the pin costs: the pad must not move the height
 (test
- (elq 'uv-mx2-cong
-   '(pi a nat a2 nat b nat b2 nat
+ (elq uv-mx2-cong
+   (pi a nat a2 nat b nat b2 nat
       p (paths nat a a2) q (paths nat b b2)
          (paths nat (mx2 a b) (mx2 a2 b2)))
-   '(by (intro a a2 b b2 p q)
+   (by (intro a a2 b b2 p q)
      (exact (trans (cong (lam w (mx2 w b)) p) (cong (lam w (mx2 a2 w)) q)))))
- (elq 'uv-pht-leafat
-   '(pi d nat m atm (paths nat (pht d (leafat d m)) 0))
-   '(by (intro d) (induction d) (intro m) (exact (idpath 0)) (intro k IH m) (exact (idpath 0))))
- (elq 'uv-pht-padl
-   '(pi a nat b nat t (vtre a)
+ (elq uv-pht-leafat
+   (pi d nat m atm (paths nat (pht d (leafat d m)) 0))
+   (by (intro d) (induction d) (intro m) (exact (idpath 0)) (intro k IH m) (exact (idpath 0))))
+ (elq uv-pht-padl
+   (pi a nat b nat t (vtre a)
        (paths nat (pht (mx2 a b) (padl a b t)) (pht a t)))
-   '(by (intro a) (induction a) (intro b m) (exact (uv-pht-leafat b m))
+   (by (intro a) (induction a) (intro b m) (exact (uv-pht-leafat b m))
      (intro j IH b) (induction b) (intro t) reflexivity (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (cong (lam x (succ x)) (uv-mx2-cong _ _ _ _ (IH k (vfst j p)) (IH k (vsnd j p)))))))
- (elq 'uv-pht-padr
-   '(pi a nat b nat t (vtre b)
+ (elq uv-pht-padr
+   (pi a nat b nat t (vtre b)
        (paths nat (pht (mx2 a b) (padr a b t)) (pht b t)))
-   '(by (intro a) (induction a) (intro b t) reflexivity
+   (by (intro a) (induction a) (intro b t) reflexivity
      (intro j IH b) (induction b) (intro m) (exact (uv-pht-leafat (succ j) m)) (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (cong (lam x (succ x)) (uv-mx2-cong _ _ _ _ (IH k (vfst k p)) (IH k (vsnd k p))))))))
 
 ; --- the pinned link, vlink one level down
 (test
- (elq 'uv-ptight-link
-   '(pi a nat b nat t (vtre a) s (vtre b)
+ (elq uv-ptight-link
+   (pi a nat b nat t (vtre a) s (vtre b)
        h1 (paths nat (pht a t) a) h2 (paths nat (pht b s) b)
           (paths nat (pht (succ (mx2 a b)) (ii2 (tpair (padl a b t) (padr a b s))))
                      (succ (mx2 a b))))
-   '(by (intro a b t s h1 h2) (exact (cong (lam x (succ x)) (uv-mx2-cong _ _ _ _ (trans (uv-pht-padl a b t) h1) (trans (uv-pht-padr a b s) h2))))))
+   (by (intro a b t s h1 h2) (exact (cong (lam x (succ x)) (uv-mx2-cong _ _ _ _ (trans (uv-pht-padl a b t) h1) (trans (uv-pht-padr a b s) h2))))))
  (defn plink (pi u pval w pval pval)
    (lam u w (tpair (vlink (pr1 u) (pr1 w))
                         (uv-ptight-link (pr1 (pr1 u)) (pr1 (pr1 w))
@@ -524,11 +524,11 @@
          (uv-ptightirr (pr1 w)
             (transportf val ptight (pr1 u) (pr1 w) e (pr2 u))
             (pr2 w)))))
- (elq 'uv-plink-cong
-   '(pi u pval u2 pval w pval w2 pval
+ (elq uv-plink-cong
+   (pi u pval u2 pval w pval w2 pval
       p (paths pval u u2) q (paths pval w w2)
          (paths pval (plink u w) (plink u2 w2)))
-   '(by (intro u u2 w w2 p q)
+   (by (intro u u2 w w2 p q)
      (exact (trans (cong (lam x (plink x w)) p) (cong (lam x (plink u2 x)) q)))))
  (defq uv-pnet-cong
    (pi u pval w pval p (paths pval u w) (paths msr (pnet u) (pnet w)))
@@ -545,19 +545,19 @@
                                       t))
              d)))
  (defn pin (pi v val pval) (lam v (ppin (pr1 v) (pr2 v))))
- (elq 'uv-negbtrue
-   '(pi b bool h (paths bool (negb b) true) (paths bool b false))
-   '(by (intro b) (induction b) (intro h) (exact (fromempty (paths bool true false) (nopathsfalsetotrue h)))
+ (elq uv-negbtrue
+   (pi b bool h (paths bool (negb b) true) (paths bool b false))
+   (by (intro b) (induction b) (intro h) (exact (fromempty (paths bool true false) (nopathsfalsetotrue h)))
      (intro h) (exact (idpath false))))
  ; no head pins to its atom, a head to the link of its limbs, by computation
- (elq 'uv-ppin-leaf
-   '(pi w val h (paths bool (vtwo w) false) (paths pval (pin w) (pleaf (vleaf w))))
-   '(by (intro w) (induction w) (intro d) (induction d) (intro t h) reflexivity (intro k IH t) (induction t) (intro m h) reflexivity
+ (elq uv-ppin-leaf
+   (pi w val h (paths bool (vtwo w) false) (paths pval (pin w) (pleaf (vleaf w))))
+   (by (intro w) (induction w) (intro d) (induction d) (intro t h) reflexivity (intro k IH t) (induction t) (intro m h) reflexivity
      (intro p h) (exact (fromempty _ (nopathsfalsetotrue (sym h))))))
- (elq 'uv-ppin-two
-   '(pi w val h (paths bool (vtwo w) true)
+ (elq uv-ppin-two
+   (pi w val h (paths bool (vtwo w) true)
        (paths pval (pin w) (plink (pin (vcap w)) (pin (vcup w)))))
-   '(by (intro w) (induction w) (intro d) (induction d) (intro t h) (exact (fromempty _ (nopathsfalsetotrue h)))
+   (by (intro w) (induction w) (intro d) (induction d) (intro t h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro k IH t) (induction t) (intro m h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro p h) reflexivity)))
 
 ; --- the bridge: love's = answers true exactly when two values pin alike, so veq decides
@@ -575,28 +575,28 @@
             (uv-ppin-leaf w
                (uv-negbtrue (vtwo w)
                   (andbtruel (negb (vtwo w)) (aeqb a (vleaf w)) h)))))))
- (elq 'uv-veqd-pin
-   '(pi d nat t (vtre d) w val h (paths bool (veqd d t w) true)
+ (elq uv-veqd-pin
+   (pi d nat t (vtre d) w val h (paths bool (veqd d t w) true)
        (paths pval (ppin d t) (pin w)))
-   '(by (intro d) (induction d) (intro t) (exact (uv-leaf-pin t)) (intro k IH t) (induction t) (intro a) (exact (uv-leaf-pin a))
+   (by (intro d) (induction d) (intro t) (exact (uv-leaf-pin t)) (intro k IH t) (induction t) (intro a) (exact (uv-leaf-pin a))
      (intro p w h)
      (exact (trans (uv-plink-cong _ _ _ _ (IH (vfst k p) (vcap w) (andbtruel _ _ (andbtruer _ _ h)))
      (IH (vsnd k p) (vcup w) (andbtruer _ _ (andbtruer _ _ h)))) (sym (uv-ppin-two w (andbtruel _ _ h)))))))
  ; ..and back: a value and its normal form answer veq alike both ways; a path between
  ; normal forms carries across by transitivity
- (elq 'uv-pinback-fwd
-   '(pi d nat t (vtre d) (paths bool (veqd d t (pr1 (ppin d t))) true))
-   '(by (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m))
+ (elq uv-pinback-fwd
+   (pi d nat t (vtre d) (paths bool (veqd d t (pr1 (ppin d t))) true))
+   (by (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m))
      (intro p)
      (exact (uv-andb2 _ _
      (uv-veqd-trans k (vfst k p) (pr1 (pr1 (ppin k (vfst k p)))) (pr2 (pr1 (ppin k (vfst k p)))) _ (IH (vfst k p))
      (uv-padl-fwd (pr1 (pr1 (ppin k (vfst k p)))) (pr1 (pr1 (ppin k (vsnd k p)))) (pr2 (pr1 (ppin k (vfst k p))))))
      (uv-veqd-trans k (vsnd k p) (pr1 (pr1 (ppin k (vsnd k p)))) (pr2 (pr1 (ppin k (vsnd k p)))) _ (IH (vsnd k p))
      (uv-padr-fwd (pr1 (pr1 (ppin k (vfst k p)))) (pr1 (pr1 (ppin k (vsnd k p)))) (pr2 (pr1 (ppin k (vsnd k p))))))))))
- (elq 'uv-pinback-bwd
-   '(pi d nat t (vtre d)
+ (elq uv-pinback-bwd
+   (pi d nat t (vtre d)
        (paths bool (veqd (pr1 (pr1 (ppin d t))) (pr2 (pr1 (ppin d t))) (tpair d t)) true))
-   '(by (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m))
+   (by (intro d) (induction d) (intro t) (exact (uv-aeqb-refl t)) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m))
      (intro p)
      (exact (uv-andb2 _ _
      (uv-veqd-trans _ _ (pr1 (pr1 (ppin k (vfst k p)))) (pr2 (pr1 (ppin k (vfst k p)))) (tpair k (vfst k p))
@@ -642,9 +642,9 @@
  (defn vcolq (pi z zed h bool bool)
    (lam z h (beqb (natbit (zsat (rceil (rmk z h))))
                        (andb (zgreen z) (negb (andb (zblue z) (negb h)))))))
- (elq 'uv-colq
-   '(pi z zed h bool (paths bool (vcolq z h) true))
-   '(by (intro z) (induction z) (intro n) (induction n) (intro h) (induction h) reflexivity reflexivity (intro k s h) (induction h) reflexivity reflexivity
+ (elq uv-colq
+   (pi z zed h bool (paths bool (vcolq z h) true))
+   (by (intro z) (induction z) (intro n) (induction n) (intro h) (induction h) reflexivity reflexivity (intro k s h) (induction h) reflexivity reflexivity
      (intro n) (induction n) (intro h) (induction h) reflexivity reflexivity (intro k s h) (induction h) reflexivity reflexivity))
  (defq uv-truth-positive-green
    (pi v val (paths bool (beqb (vbit v) (andb (vgreen v) (negb (vblue v)))) true))
@@ -653,23 +653,23 @@
 ; --- laws stated as test/law.l states them; law2uu.l picks them up by name,
 ; so a moved row stops the lemma applying
 (test
- (elq 'uv-cap-total-d
-   '(pi d nat t (vtre d)
+ (elq uv-cap-total-d
+   (pi d nat t (vtre d)
        (paths bool (orb (vtwod d t) (veq (tpair d t) (vcapd d t))) true))
-   '(by (intro d) (induction d) (intro t) (exact (uv-veq-refl (tpair 0 t))) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m)) (intro p) reflexivity))
+   (by (intro d) (induction d) (intro t) (exact (uv-veq-refl (tpair 0 t))) (intro k IH t) (induction t) (intro m) (exact (uv-aeqb-refl m)) (intro p) reflexivity))
  (defq uv-cap-total (pi v val (paths bool (orb (vtwo v) (veq v (vcap v))) true))
    (lam v (uv-cap-total-d (pr1 v) (pr2 v))))
- (elq 'uv-cup-total-d
-   '(pi d nat t (vtre d)
+ (elq uv-cup-total-d
+   (pi d nat t (vtre d)
        (paths bool (orb (vtwod d t) (veq vnilv (vcupd d t))) true))
-   '(by (intro d) (induction d) (intro t) (exact (uv-veq-refl vnilv)) (intro k IH t) (induction t) (intro m) (exact (uv-veq-refl vnilv)) (intro p) reflexivity))
+   (by (intro d) (induction d) (intro t) (exact (uv-veq-refl vnilv)) (intro k IH t) (induction t) (intro m) (exact (uv-veq-refl vnilv)) (intro p) reflexivity))
  (defq uv-cup-total (pi v val (paths bool (orb (vtwo v) (veq vnilv (vcup v))) true))
    (lam v (uv-cup-total-d (pr1 v) (pr2 v))))
- (elq 'uv-link-back-d
-   '(pi d nat t (vtre d)
+ (elq uv-link-back-d
+   (pi d nat t (vtre d)
        (paths bool (orb (negb (vtwod d t))
                         (veq (tpair d t) (vlink (vcapd d t) (vcupd d t)))) true))
-   '(by (intro d) (induction d) (intro t) reflexivity (intro k IH t) (induction t) (intro m) reflexivity
+   (by (intro d) (induction d) (intro t) reflexivity (intro k IH t) (induction t) (intro m) reflexivity
      (intro p) (exact (uv-andb2 _ _ (uv-padl-fwd k k (vfst k p)) (uv-padr-fwd k k (vsnd k p))))))
  (defq uv-link-back
    (pi v val (paths bool (orb (negb (vtwo v)) (veq v (vlink (vcap v) (vcup v)))) true))
@@ -691,34 +691,34 @@
    (lam v (maponpaths bool nat (lam z (nbit z)) (veq v v) true (uv-veq-refl v)))))
 ; --- pin is a homomorphism, so a law crosses the bridge without re-proof
 (test
- (elq 'uv-madd2
-   '(pi a msr a2 msr b msr b2 msr
+ (elq uv-madd2
+   (pi a msr a2 msr b msr b2 msr
       p (paths msr a a2) q (paths msr b b2)
          (paths msr (madd a b) (madd a2 b2)))
-   '(by (intro a a2 b b2 p q)
+   (by (intro a a2 b b2 p q)
      (exact (trans (cong (lam w (madd w b)) p) (cong (lam w (madd a2 w)) q)))))
- (elq 'uv-netd-padl
-   '(pi a nat b nat t (vtre a)
+ (elq uv-netd-padl
+   (pi a nat b nat t (vtre a)
        (paths msr (netd (mx2 a b) (padl a b t)) (netd a t)))
-   '(by (intro a) (induction a) (intro b t) (induction b) reflexivity (intro k s) reflexivity
+   (by (intro a) (induction a) (intro b t) (induction b) reflexivity (intro k s) reflexivity
      (intro j IH b) (induction b) (intro t) reflexivity (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (uv-madd2 _ _ _ _ (IH k (vfst j p)) (IH k (vsnd j p))))))
- (elq 'uv-netd-padr
-   '(pi a nat b nat t (vtre b)
+ (elq uv-netd-padr
+   (pi a nat b nat t (vtre b)
        (paths msr (netd (mx2 a b) (padr a b t)) (netd b t)))
-   '(by (intro a) (induction a) (intro b t) reflexivity
+   (by (intro a) (induction a) (intro b t) reflexivity
      (intro j IH b) (induction b) (intro t) reflexivity (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (uv-madd2 _ _ _ _ (IH k (vfst k p)) (IH k (vsnd k p))))))
- (elq 'uv-ppin-padl
-   '(pi a nat b nat t (vtre a)
+ (elq uv-ppin-padl
+   (pi a nat b nat t (vtre a)
        (paths pval (ppin (mx2 a b) (padl a b t)) (ppin a t)))
-   '(by (intro a) (induction a) (intro b t) (induction b) reflexivity (intro k s) reflexivity
+   (by (intro a) (induction a) (intro b t) (induction b) reflexivity (intro k s) reflexivity
      (intro j IH b) (induction b) (intro t) reflexivity (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (uv-plink-cong _ _ _ _ (IH k (vfst j p)) (IH k (vsnd j p))))))
- (elq 'uv-ppin-padr
-   '(pi a nat b nat t (vtre b)
+ (elq uv-ppin-padr
+   (pi a nat b nat t (vtre b)
        (paths pval (ppin (mx2 a b) (padr a b t)) (ppin b t)))
-   '(by (intro a) (induction a) (intro b t) reflexivity
+   (by (intro a) (induction a) (intro b t) reflexivity
      (intro j IH b) (induction b) (intro t) reflexivity (intro k s t) (induction t) (intro m) reflexivity
      (intro p) (exact (uv-plink-cong _ _ _ _ (IH k (vfst k p)) (IH k (vsnd k p))))))
  (defq uv-pin-link
@@ -730,9 +730,9 @@
       (uv-ppin-padr (pr1 a) (pr1 b) (pr2 b)))))
  (defq uv-pin-num (pi m msr (paths pval (pin (vnum m)) (pnum m))) (lam m (idpath (pnum m))))
  (defq uv-pin-nil (paths pval (pin vnilv) pnilv) (idpath pnilv))
- (elq 'uv-pin-net
-   '(pi v val (paths msr (pnet (pin v)) (vnet v)))
-   '(by (intro v) (induction v) (intro d) (induction d) (intro t) reflexivity (intro k IH t) (induction t) (intro m) reflexivity
+ (elq uv-pin-net
+   (pi v val (paths msr (pnet (pin v)) (vnet v)))
+   (by (intro v) (induction v) (intro d) (induction d) (intro t) reflexivity (intro k IH t) (induction t) (intro m) reflexivity
      (intro p)
      (exact (uv-madd2 _ _ _ _
      (trans (uv-netd-padl (pr1 (pr1 (ppin k (vfst k p)))) (pr1 (pr1 (ppin k (vsnd k p)))) (pr2 (pr1 (ppin k (vfst k p))))) (IH (vfst k p)))
@@ -740,10 +740,10 @@
 
 ; --- the six laws again over paths, each the bridge applied to the veq law above it
 (test
- (elq 'uv-orbfalse
-   '(pi a bool b bool h (paths bool a false) g (paths bool (orb a b) true)
+ (elq uv-orbfalse
+   (pi a bool b bool h (paths bool a false) g (paths bool (orb a b) true)
       (paths bool b true))
-   '(by (intro a b h g)
+   (by (intro a b h g)
      (exact (trans (sym (cong (lam z (orb z b)) h)) g))))
  (defq uv-pcap-total
    (pi v val h (paths bool (vtwo v) false) (paths pval (pin v) (pin (vcap v))))

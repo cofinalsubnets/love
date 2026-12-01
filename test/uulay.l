@@ -75,9 +75,9 @@
 (test
  (defq lnil0 (pi v (nvec 0) (paths nlist (tpair 0 v) nnil))
    (lam v (maponpaths unit nlist (lam u (tpair 0 u)) v tt (uu-unitpath v))))
- (elq 'ldroplen
-   '(pi k nat l nlist (paths nat (nlen (ldrop k l)) (natminus (nlen l) k)))
-   '(by (intro k) (induction k) (intro l) (exact (sym (natminusn0 (nlen l)))) (intro j IH l) (induction l)
+ (elq ldroplen
+   (pi k nat l nlist (paths nat (nlen (ldrop k l)) (natminus (nlen l) k)))
+   (by (intro k) (induction k) (intro l) (exact (sym (natminusn0 (nlen l)))) (intro j IH l) (induction l)
      (intro n0 v0) (revert v0) (induction n0) (intro v) (exact (idpath 0)) (intro m u v)
      (exact (IH (tpair m (pr2 v))))))
  (defq lzipltake
@@ -121,9 +121,9 @@
            (IH (pr2 v) (tl0 f))))
       (pr1 a))
      (pr2 a) fr)))
- (elq 'lapptakedrop
-   '(pi k nat l nlist (paths nlist (lapp (ltake k l) (ldrop k l)) l))
-   '(by (intro k) (induction k) (intro l) (exact (idpath l)) (intro j IH l) (induction l) (intro n0 v0)
+ (elq lapptakedrop
+   (pi k nat l nlist (paths nlist (lapp (ltake k l) (ldrop k l)) l))
+   (by (intro k) (induction k) (intro l) (exact (idpath l)) (intro j IH l) (induction l) (intro n0 v0)
      (revert v0) (induction n0) (intro v) (exact (sym (lnil0 v))) (intro m u v)
      (exact (cong (lam t (ncons (pr1 v) t)) (IH (tpair m (pr2 v))))))))
 
@@ -177,8 +177,8 @@
              (natgtb (succ m) nm)))
          (pr1 row))
        (pr2 row))))
- (elq 'rtwinsane
-   '(pi nm nat fr nlist r nat row nlist hs (paths bool (nodupb row) true)
+ (elq rtwinsane
+   (pi nm nat fr nlist r nat row nlist hs (paths bool (nodupb row) true)
       (paths bool (nodupb (rtwins nm fr r row)) true))
-   '(by (intro nm fr r row hs)
+   (by (intro nm fr r row hs)
      (exact (trans (cong (lam t (nodupb t)) (rtwinsrow nm fr r row)) hs)))))

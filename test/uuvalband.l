@@ -4,47 +4,47 @@
 
 ; --- zsucc and zpred are inverse; the sign crosses at zpred (ii1 0) and zsucc (ii2 0) ---
 (test
- (elq 'uv-zsucc-pred
-   '(pi z zed (paths zed (zsucc (zpred z)) z))
-   '(by (intro z) (induction z) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k r)
+ (elq uv-zsucc-pred
+   (pi z zed (paths zed (zsucc (zpred z)) z))
+   (by (intro z) (induction z) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k r)
      (exact (idpath (ii1 (succ k)))) (intro n) (exact (idpath (ii2 n)))))
- (elq 'uv-zpred-succ
-   '(pi z zed (paths zed (zpred (zsucc z)) z))
-   '(by (intro z) (induction z) (intro n) (exact (idpath (ii1 n))) (intro n) (induction n)
+ (elq uv-zpred-succ
+   (pi z zed (paths zed (zpred (zsucc z)) z))
+   (by (intro z) (induction z) (intro n) (exact (idpath (ii1 n))) (intro n) (induction n)
      (exact (idpath (ii2 0))) (intro k r) (exact (idpath (ii2 (succ k)))))))
 
 ; --- a step on +'s right argument comes out front, by definitional equations alone ---
 (test
- (elq 'uv-zadd-succ
-   '(pi a zed b zed (paths zed (zadd a (zsucc b)) (zsucc (zadd a b))))
-   '(by (intro a b) (induction b) (intro n) (exact (idpath (zsucc (zadd a (ii1 n))))) (intro n) (induction n)
+ (elq uv-zadd-succ
+   (pi a zed b zed (paths zed (zadd a (zsucc b)) (zsucc (zadd a b))))
+   (by (intro a b) (induction b) (intro n) (exact (idpath (zsucc (zadd a (ii1 n))))) (intro n) (induction n)
      (exact (sym (uv-zsucc-pred a))) (intro k r) (exact (sym (uv-zsucc-pred (zadd a (ii2 k)))))))
- (elq 'uv-zadd-pred
-   '(pi a zed b zed (paths zed (zadd a (zpred b)) (zpred (zadd a b))))
-   '(by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zpred a))) (intro k r)
+ (elq uv-zadd-pred
+   (pi a zed b zed (paths zed (zadd a (zpred b)) (zpred (zadd a b))))
+   (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zpred a))) (intro k r)
      (exact (sym (uv-zpred-succ (zadd a (ii1 k))))) (intro n) (exact (idpath (zpred (zadd a (ii2 n))))))))
 
 ; --- ..and so + associates, by induction on the right argument alone ---
 (test
- (elq 'uv-zadd-assoc
-   '(pi a zed b zed c zed (paths zed (zadd (zadd a b) c) (zadd a (zadd b c))))
-   '(by (intro a b c) (induction c) (intro n) (induction n) (exact (idpath (zadd a b))) (intro k IH)
+ (elq uv-zadd-assoc
+   (pi a zed b zed c zed (paths zed (zadd (zadd a b) c) (zadd a (zadd b c))))
+   (by (intro a b c) (induction c) (intro n) (induction n) (exact (idpath (zadd a b))) (intro k IH)
      (exact (trans (cong (lam x (zsucc x)) IH) (sym (uv-zadd-succ a (zadd b (ii1 k)))))) (intro n)
      (induction n) (exact (sym (uv-zadd-pred a b))) (intro k IH)
      (exact (trans (cong (lam x (zpred x)) IH) (sym (uv-zadd-pred a (zadd b (ii2 k))))))))
  ; ..and 0 is its unit on both sides
  (defq uv-zadd-runit (pi a zed (paths zed (zadd a zzero) a)) (lam a (idpath a)))
- (elq 'uv-zadd-lunit
-   '(pi b zed (paths zed (zadd zzero b) b))
-   '(by (intro b) (induction b) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k IH)
+ (elq uv-zadd-lunit
+   (pi b zed (paths zed (zadd zzero b) b))
+   (by (intro b) (induction b) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k IH)
      (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n) (exact (idpath (ii2 0))) (intro k IH)
      (exact (cong (lam x (zpred x)) IH)))))
 
 ; --- a step on the left argument comes out front too: the half bit's carry needs it ---
 (test
- (elq 'uv-zadd-lsucc
-   '(pi a zed b zed (paths zed (zadd (zsucc a) b) (zsucc (zadd a b))))
-   '(by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zsucc a))) (intro k IH)
+ (elq uv-zadd-lsucc
+   (pi a zed b zed (paths zed (zadd (zsucc a) b) (zsucc (zadd a b))))
+   (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zsucc a))) (intro k IH)
      (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n)
      (exact (trans (uv-zpred-succ a) (sym (uv-zsucc-pred a)))) (intro k IH)
      (exact
@@ -53,20 +53,20 @@
 
 ; --- the three integer shapes the carry asks for, named once ---
 (test
- (elq 'uv-zsl
-   '(pi p zed q zed r zed
+ (elq uv-zsl
+   (pi p zed q zed r zed
       (paths zed (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))))
-   '(by (intro p q r)
+   (by (intro p q r)
      (exact (trans (cong (lam x (zsucc x)) (uv-zadd-assoc p q r)) (sym (uv-zadd-succ p (zadd q r)))))))
- (elq 'uv-zls
-   '(pi p zed q zed r zed
+ (elq uv-zls
+   (pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))))
-   '(by (intro p q r)
+   (by (intro p q r)
      (exact (trans (uv-zadd-lsucc (zadd p q) r) (cong (lam x (zsucc x)) (uv-zadd-assoc p q r))))))
- (elq 'uv-zlr
-   '(pi p zed q zed r zed
+ (elq uv-zlr
+   (pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))))
-   '(by (intro p q r)
+   (by (intro p q r)
      (exact (trans (uv-zls p q r) (sym (uv-zadd-succ p (zadd q r))))))))
 
 ; --- ..and the half-integers associate: eight cases on the three half bits ---
@@ -214,10 +214,10 @@
 ; --- append associates modulo veq: appending on the left pads what appending on the
 ; --- right does not; the pad is invisible to append ---
 (test
- (elq 'uv-vapp-padl
-   '(pi a nat b nat t (vtre a) w val
+ (elq uv-vapp-padl
+   (pi a nat b nat t (vtre a) w val
       (paths bool (veq (vappd (mx2 a b) (padl a b t) w) (vappd a t w)) true))
-   '(by (intro a)
+   (by (intro a)
      (induction a)
      (intro b t w)
      (induction b)
@@ -236,10 +236,10 @@
      (lam pp
      (uv-veq-link (tpair (mx2 j k) (padl j k (vfst j pp))) (vappd (mx2 j k) (padl j k (vsnd j pp)) w)
      (tpair j (vfst j pp)) (vappd j (vsnd j pp) w) (uv-padl-bwd j k (vfst j pp)) (IH k (vsnd j pp) w))) t))))
- (elq 'uv-vapp-padr
-   '(pi a nat b nat t (vtre b) w val
+ (elq uv-vapp-padr
+   (pi a nat b nat t (vtre b) w val
       (paths bool (veq (vappd (mx2 a b) (padr a b t) w) (vappd b t w)) true))
-   '(by (intro a)
+   (by (intro a)
      (induction a)
      (intro b t w)
      (exact (uv-veq-refl (vappd b t w)))
@@ -319,9 +319,9 @@
 (test
  (defq uv-vadd-lunit (pi v val (paths val (vadd vnilv v) v)) (lam v (idpath v)))
  ; the right unit is a veq law: () + () answers at height 0 where the left may not be
- (elq 'uv-vadd-runit
-   '(pi v val (paths bool (veq (vadd v vnilv) v) true))
-   '(by (intro v) (induction v) (intro n0 v0) (revert v0) (induction n0) (intro t) (induction t) (intro u)
+ (elq uv-vadd-runit
+   (pi v val (paths bool (veq (vadd v vnilv) v) true))
+   (by (intro v) (induction v) (intro n0 v0) (revert v0) (induction n0) (intro t) (induction t) (intro u)
      (induction u) (exact (uv-veq-refl vnilv)) (intro m) (exact (uv-veq-refl (tpair 0 (ii2 m))))
      (intro k IH t) (induction t) (intro a) (induction a) (intro u) (induction u) (exact (idpath true))
      (intro m) (exact (uv-veq-refl (tpair (succ k) (ii1 (ii2 m))))) (intro p)
@@ -329,11 +329,11 @@
  ; numbers add, by the measure's own monoid
  (defq uv-vadd-num (pi a msr b msr (paths val (vadd (vnum a) (vnum b)) (vnum (madd a b))))
    (lam a b (idpath (vnum (madd a b)))))
- (elq 'uv-vadd-num-assoc
-   '(pi a msr b msr c msr
+ (elq uv-vadd-num-assoc
+   (pi a msr b msr c msr
       (paths val (vadd (vadd (vnum a) (vnum b)) (vnum c))
                  (vadd (vnum a) (vadd (vnum b) (vnum c)))))
-   '(by (intro a b c)
+   (by (intro a b c)
      (exact (cong (lam w (vnum w)) (uv-madd-assoc a b c)))))
  ; a mixed band degenerates: the chain answers whole and the number is gone
  (defq uv-vadd-degen-l
