@@ -121,32 +121,11 @@
  ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
  ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
  (hglaze hb) (pins hb 'seen {} 'barl ())
- ; a pane's rows, said only where they differ from what the glass shows there. a pane the
- ; full width whose rows moved by d is scrolled first, in a margin of its own rows, so a
- ; scroll says the rows that came in, not all of them
+ ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
  (hpaint j hb b s pk)
-  (: id (wharf-id b) r (wharf-rows b) c (wharf-cols b) row0 (wharf-row b) col0 (wharf-col b)
-     v (gaze s 8)
-     at [row0 col0 r c pk]
-     nw (foldl (t \ i \ pin t i (limn-line s c (i - v) pk)) {} ^r)
+  (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
      seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
-     o (peep seen id ())
-     ot (two? o && <o = at ? <>o {})
-     (hits t d) (foldl (n \ i \ (nw i = peep t (i + d) () ? (n + 1) n)) 0 ^r)
-     h0 (hits ot 0)
-     ; the shift that keeps the most rows, tried only where row 0 or the old row 0 went
-     d (? (r - h0 < 3 || col0 != 0 || c != hb 'cols) 0
-           (: ds (filter (d \ d != 0 && (0 < d ? (peep ot d () = nw 0) (nw (0 - d) = peep ot 0 ())))
-                         (catmap (k \ [k (0 - k)]) (map (+ 1) ^(r - 1))))
-              (foldl (a \ d \ (hits ot d @ h (<>a < h ? [d h] a))) [0 (h0 + 2)] ds @ a <a)))
-     (reps k e) (0 < k ? (e + reps (k - 1) e) "")
-     st (? (d = 0) ot
-           (: _ (say j ("\e[\(row0 + 1);\(row0 + r)r"
-                       + (0 < d ? (limn-go (row0 + r - 1) 0 + reps d "\eD") (limn-go row0 0 + reps (0 - d) "\eM"))
-                       + "\e[r"))
-              (foldl (t \ i \ pin t i (peep ot (i + d) ())) {} ^r)))
-     (each ^r (i \ (nw i = peep st i () ? 0 (say j (limn-go (row0 + i) col0 + nw i)))),
-      pin seen id [at nw]))
+     (pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk (peep seen id ()))))
  ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
  ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
  (hfree j hb)
@@ -198,10 +177,8 @@
          (ct = hb 'c52 ? 0 (pin hb 'c52 ct, 0 < #ct ? (peep hb 'own () @ f (() = f ? (say j ("\e]52;c;" + b64e ct 1 + "\a")) (f ct))) 0))),
       (: p (hpane hb (hb 'focus)) b (hfind (hb 'lay) (hb 'focus))
          (two? p && two? b ?
-            (: s (peep (hbox p) () 0) w (gaze s 0) c (gaze s 2) f (gaze s 3)
-               cr (w // c + gaze s 8)                      ; the cursor's row, under the view
-               _ (say j (limn-go (wharf-row b + min cr (wharf-rows b - 1)) (wharf-col b + w % c)))
-               _ (1 & f && cr < wharf-rows b ? (say j "\e[?25h") 0)     ; the guest's cursor wish
+            (: s (peep (hbox p) () 0) f (gaze s 3)
+               _ (say j (limn-cursor s (wharf-row b) (wharf-col b) (wharf-rows b)))
                m (hmice hb f)
                (m = peep hb 'mice "" ? 0 (pin hb 'mice m, say j m)))
             0)),

@@ -15,7 +15,7 @@
 ; every key is a pure step on the state and every frame a pure lay, so the tool gates
 ; headless; only mc-run ties the tty.
 (module (mc mc-main mc-run mc-new mc-key mc-frame mc-read mc-pane mc-at mc-goto mc-cell mc-vis)
-(borrow '(posix tui cli))
+(borrow '(posix cli))
 (borrow seek)
 (:
  mc-kitkeys "i=7,p=1,C=1,"          ; image 7, placement 1, cursor stays
@@ -54,7 +54,7 @@
   (: es (p 'es) m #es
      c (? (i < 0) 0 (m <= i) (m ? (m - 1) 0) i)
      t (p 'top)
-     t2 (tui-settle c t n)
+     t2 (stage-settle c t n)
      (pins p 'cur c 'top (t2 < 0 ? 0 t2)))
 ; an unreadable directory keeps the pane where it was
  (mc-cd p d) (mc-read d @ es (two? es ? (pins p 'dir d 'es es 'cur 0 'top 0) p))
