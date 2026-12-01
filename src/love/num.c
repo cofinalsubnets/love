@@ -1302,8 +1302,8 @@ static word kind_serial(struct g *g, word x) {
  word e = mapget(g, zero, kind_get(g, coin_kind(x), KnName), core_of(g)->kreg);
  return chainp(e) ? A(e) : zero; }
 // the order sort and < share, a coin by payload (its kind's '< is for cmp_ord and sortby). cdrs
-// wait on a worklist in the gap; spent, cmp_torn with the room it wanted in g->walk, carried
-// up for each caller's op to run again
+// wait on a worklist; a grow refused, cmp_torn with its ask in g->b, for each caller's op to
+// raise
 #define cmp_torn INTPTR_MIN
 enum { CmpSettled, CmpChain, CmpCoin };                    // what a step leaves the walk
 static intptr_t cmp3leaf(struct g *g, word *pa, word *pb, int *go) {
@@ -1341,20 +1341,21 @@ static intptr_t cmp3leaf(struct g *g, word *pa, word *pb, int *go) {
  return ha < hb ? -1 : ha > hb ? 1 : 0; }
 
 static intptr_t cmp3w(struct g *g, word a, word b) {
- word *hi, *base = gap(g, &hi), *w = base, *hp0 = g->hp;
- int go;
- for (;;) {
-  g->hp = w;                                               // a hash's walk takes the gap past ours
-  intptr_t c = cmp3leaf(g, &a, &b, &go);
-  g->hp = hp0;
-  if (g->walk) return cmp_torn;                            // a walk under it spent the gap
+ word st[WalkStack];
+ struct wbuf wb;
+ word *w = wb_open(&wb, st, WalkStack);
+ intptr_t c;
+ for (int go;;) {
+  c = cmp3leaf(g, &a, &b, &go);
   if (go == CmpCoin) continue;
   if (go == CmpChain) {                                    // the cars first
-   if ((uintptr_t) (hi - w) < 2) return walk_short(g, base, hi, 2), cmp_torn;
+   if (wb.hi - w < 2 && !(w = wb_grow(g, &wb, w, 2))) { c = cmp_torn; break; }
    *w++ = B(a), *w++ = B(b), a = A(a), b = A(b);
    continue; }
-  if (c || w == base) return c;
-  b = *--w, a = *--w; } }
+  if (c || w == wb.lo) break;
+  b = *--w, a = *--w; }
+ wb_close(&wb);
+ return c; }
 
 // for arr.c's equality lane
 bool numband(struct g *g, word x) { return cmp_rank(g, x) == 2; }
@@ -1398,12 +1399,11 @@ lvm(lvm_sort) {
  l = Sp[0];
  struct chain *spine = (struct chain*) Hp;
  Hp += n * Width(struct chain);                   // the spine only
- word *a = (word*) Hp, *b = a + n, *end = b + n;   // scratch in the uncommitted gap
+ word *a = (word*) Hp, *b = a + n;               // scratch in the uncommitted gap
  uintptr_t i = 0;
  for (word p = l; chainp(p); p = B(p)) a[i++] = A(p);
  for (i = 0; i < n; i++) if (!charmp(a[i])) break;
  bool allfix = i == n;                               // a tagged charm orders as a signed word
- if (!allfix) Pack(g), g->hp = end;                  // cmp3's walks take the gap past the scratch
  if (allfix && n >= 64) {                            // LSD radix, a byte a pass over the key span
   intptr_t lo = (intptr_t) a[0], hi = lo;
   for (i = 1; i < n; i++) { intptr_t v = (intptr_t) a[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -1422,7 +1422,7 @@ lvm(lvm_sort) {
    if (allfix) while (x < m && y < hi) b[o++] = (intptr_t) a[y] < (intptr_t) a[x] ? a[y++] : a[x++];
    else        while (x < m && y < hi) {
     intptr_t c = cmp3(g, a[y], a[x]);
-    if (c == cmp_torn) { Hp = (word*) spine; WalkAgain(); Pack(g); love_musttail return Ap(_lvm_raise, g); }   // the spine unlaid first
+    if (c == cmp_torn) { Hp = (word*) spine; WalkOom() }   // the spine unlaid first
     b[o++] = c < 0 ? a[y++] : a[x++]; }
    while (x < m) b[o++] = a[x++];
    while (y < hi) b[o++] = a[y++]; }
@@ -1467,9 +1467,8 @@ static lvm(lvm_cmp_ord) {
  int ra = cmp_rank(g, a), rb = cmp_rank(g, b);
  if (ra != rb) r = vcmp_int(op, ra, rb);
  else if (!(isnum(a) || twinp(a))) {
-  Pack(g);                                                 // cmp3's walks take the gap
   intptr_t c = cmp3(g, a, b);
-  if (c == cmp_torn) { WalkAgain(); Pack(g); love_musttail return Ap(_lvm_raise, g); }
+  if (c == cmp_torn) WalkOom()
   r = vcmp_int(op, c, 0); }
  else if (twinp(a) || twinp(b)) {
   flo_t ar = twinp(a) ? twin_re(a) : toflo(a), br = twinp(b) ? twin_re(b) : toflo(b);
@@ -1491,9 +1490,8 @@ static lvm(lvm_extreme2) {
  word a = Sp[0], b = Sp[1];
  if (trayp(a) || trayp(b)) { g->b = (word) (ismax ? vop_max : vop_min); love_musttail return Ap(lvm_vbin, g); }
  if ((coinp(a) || coinp(b)) && coin_lt(g, a, b)) { g->b = (word) (4 | ismax); love_musttail return Ap(lvm_coin_cmp, g); }   // max asks b < a, min a < b
- Pack(g);
  intptr_t c = cmp3(g, a, b);
- if (c == cmp_torn) { WalkAgain(); Pack(g); love_musttail return Ap(_lvm_raise, g); }
+ if (c == cmp_torn) WalkOom()
  love_musttail return Push((ismax ? c >= 0 : c <= 0) ? a : b); }
 lvm(lvm_max2) { g->b = (word) 1; love_musttail return Ap(lvm_extreme2, g); }
 lvm(lvm_min2) { g->b = (word) 0; love_musttail return Ap(lvm_extreme2, g); }
