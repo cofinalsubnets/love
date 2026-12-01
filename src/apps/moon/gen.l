@@ -214,7 +214,7 @@
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix
    (acw g w) (m16? g ? (w @ 4 [102] ()) (w @ 2 [102] 8 [72] ()))   ; a cmpxchg's width prefix: a 16-bit segment reads 16 bits bare
-   (gtm g) (tmof (peep g 'tgt 'x64))                ; the target's type model
+   (gtm g) (tmrow (peep g 'tgt 'x64))               ; the target's type model: parse lays every long double
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
    (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register

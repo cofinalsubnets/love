@@ -76,14 +76,12 @@
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
    tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
-   ; long double lays as double: ldseen notes one for the struct or typedef being read
-   (canon ps specs) (elem 'long specs && elem 'double specs ? (pin ps 'ldseen 1), canon1 ps specs)
-   (canon1 ps specs)
+   (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (elem 'float specs ? '(struct "__cplx_float") '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
-       (elem 'double specs) 'double
+       (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
@@ -184,8 +182,8 @@
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
        w (m @ ("QI" || "byte") 1 "HI" 2 "SI" 4 "DI" 8 "TI" 16 ("word" || "pointer") (psword ps) 0)
-       (? (m = "SF" && elem ty '(float double)) 'float
-          (m = "DF" && elem ty '(float double)) 'double
+       (? (m = "SF" && elem ty '(float double ldouble)) 'float
+          (m = "DF" && elem ty '(float double ldouble)) 'double
           (w < 1) "__attribute__((mode(\(m)))) is not carried out"
           !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
            "__attribute__((mode(\(m)))) on a non-integer type is not carried out"
@@ -407,8 +405,7 @@
                  pin t 'utag {},          ; the union tags
                  pin t 'tunion {},        ; ..and the transparent_union ones
                  pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
-                 pin t 'ldtag {},         ; ..and the ones holding a long double, laid as a double
-                 pin t 'ldtd {},          ; the typedef names of a long double, or of a type holding one
+                 pin t 'ldtag {},         ; ..and the ones holding a long double, as ldlay finds them
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
@@ -487,7 +484,7 @@
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
    (paapcs? ps) (ps 'tgt = 'a64 || aa32? ps)   ; bit-fields laid by AAPCS
    (pchar ps) (ps 'uch @ 1 'cchar 0 'char (elem (ps 'tgt) '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char))   ; -f[un]signed-char's, else the ABI's
-   (ptm ps) (tmof (ps 'tgt))                       ; the target's type model
+   (ptm ps) (peep ps 'tm () @ tm (two? tm ? tm (tmof (ps 'tgt) 'linux)))   ; the target's type model
    (psword ps) (tmptr (ptm ps))
    (psll? ps) (tmwll? (ptm ps))
    (szty ps) (tmsz (ptm ps))                     ; size_t
@@ -601,6 +598,7 @@
              (k = 'bcp) 'int
              (k = 'flo) 'double
              (k = 'flof) 'float
+             (k = 'flol) 'ldouble
              ; arithmetic: ptr - ptr is ptrdiff_t, ptr +- int the decayed pointer, both
              ; arithmetic their puac, so sizeof(c + x) folds to 4. unknown defers to gen
              (k = 'bin && elem <>e '(+ - * / % & ^ |))
@@ -973,8 +971,6 @@
                  (peekp ts3 "{" ?
                     ; the key binds before the body: `struct T { struct T *n; }` means itself
                     (: tag2 (tag ? (ptagkey ps tag) (panon ps))
-                       ld0 (ps 'ldseen)        ; an enclosing struct's, kept while this body reads its own
-                       _ (pin ps 'ldseen ())
                        mr (pmembers ps >ts3 ())
                        (atom? mr ? ()
                           (: pa (pattpk ps <>mr)       ; a trailing packed lays align-1
@@ -991,8 +987,6 @@
                               uni ? (pin (ps 'utag) tag2 1) 0,
                               tu ? (pin (ps 'tunion) tag2 1) 0,
                               ps 'famseen ? (pin (ps 'famtag) tag2 1, pin ps 'famseen ()) 0,
-                              ps 'ldseen || any (f \ ldty? ps (f 2)) <lay ? (pin (ps 'ldtag) tag2 1) 0,
-                              pin ps 'ldseen (ld0 || ps 'ldseen),
                               [['struct tag2] <>pa])))))
                     (tag ? [['struct (tagref ps tag)] ts3])))
              (tkw? t 'enum)
@@ -1064,7 +1058,7 @@
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
                      [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
              (tkk t = 'id && (peep (ps 'types) (tkv t) 0 ? 1))
-              ((ps 'ldtd) (tkv t) ? (pin ps 'ldseen 1), [(peep (ps 'types) (tkv t) 0) >ts])
+              [(peep (ps 'types) (tkv t) 0) >ts]
              ; __auto_type NAME = init: the initializer's type, the cursor left at the name.
              ; attributes may stand before the = (linux's scoped guards)
              (tkk t = 'id && tkv t = autoid)
@@ -1200,7 +1194,7 @@
    ; single-eval clit, so gen's complex lane only meets complex operands
    (cxwrap ty x) ['clit ty ['init [x '(flo 0.0)]]]
    ; the complex type two operands meet at: double if either side is, else float
-   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || elem 'double [ta tb] ?
+   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb]) ?
                     '(struct "__cplx_double") '(struct "__cplx_float"))
    ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 on
    ; the four parts, an impure operand parked first
@@ -1260,6 +1254,7 @@
              (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
+             (tkk t = 'flol) (pin ps 'ldany 1, [['cast 'ldouble ['flo (cflo (tkv t))]] >ts])   ; an l suffix: a long double
              ; an imaginary literal is {0, v}, complex-double (complex floats compute as doubles)
              (tkk t = 'iflo)
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
@@ -1564,8 +1559,6 @@
    ; rest: a scalar one, an aggregate its members, a union its first, a char array a string.
    ; an incomplete tag or a [0] bound takes nothing, which stops the caller's walk
    (uni? ps ty) (stru? ty && peep (ps 'utag) <>ty 0)
-   ; a type holding a long double: a marked struct, or an array of one
-   (ldty? ps ty) (? (stru? ty) (peep (ps 'ldtag) <>ty 0) (arr? ty) (ldty? ps <>ty) 0)
    (chart? ty) (elem ty '(char schar cchar uchar))
    (fills ps ty items)
     (? (atom? items) items
@@ -1725,7 +1718,7 @@
        (cfold tm e @ iv
           (? (cint? iv) (0.0 + iv)
              (<e = 'flo) (0.0 + <>e)
-             (<e = 'cast) (elem <>e '(double float) ? (fcfold tm <>>e) 'bad)
+             (<e = 'cast) (elem <>e '(double float ldouble) ? (fcfold tm <>>e) 'bad)
              (<e = 'un) (fcfold tm <>>e @ v
                            (? (v = 'bad) 'bad (<>e = 'neg) (0.0 - v) 'bad))
              (<e = 'bin)
@@ -2277,7 +2270,6 @@
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
              _ (pin (ps 'types) nm (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty))))
-             _ (ps 'ldseen ? (pin (ps 'ldtd) nm 1))
              sh2 (['types nm old] . sh)
              af (patt <>dr)                ; glibc's trailing __attribute__
              (? (peekp af ",") (btdefs ps base >af sh2 ra)
@@ -2700,7 +2692,7 @@
                                     (initless? >prs))
                  (initless? <><r ? [['xdecl <><r] <>r] r))))
        (tkw? <ts 'typedef)
-        (pin ps 'ldseen (), pbty ps >ts @ br
+        (pbty ps >ts @ br
            (atom? br ? () (tdeflist ps <br <>br (tdrun ps >ts))))
        (pin ps 'tagdef (), pbty ps ts @ br
           (atom? br ? ()
@@ -2875,7 +2867,8 @@
                        (tally (keys eh) @ m (n < m ? (go m lz) r))))
        (go 0 (opts 'lazy)))
    (cparse-h ts tgt dia opts eh lz)
-    (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz)
+    (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz
+                'tm (tmof tgt (peep opts 'os 'linux)))
        toks (fsbody ts) spans (fspans ts)
        _ (? (opts 'dbg) (pins ps 'dbg 1 'dtoks toks 'dspans spans 'dcur [toks 0] 'cxls ()))
        ; a unit with no `mode(M)` or `__mode__(M)` has no mode attribute, so modeat's walk
@@ -2975,7 +2968,7 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         [1 (ldlay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
                             (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'ldtag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
@@ -2984,6 +2977,16 @@
                     (why ? (gripe (filat spans (#toks - #ts2)) (<>><ts2) () why)
                        ; a bare (tdef) after the form stands for the tag body it carried
                        (note <r, msren ps <r . acc @ a2 (tops <>r (peep ps 'tagmark () ? ('(tdef) . a2) a2))))))))
+   ; the seam: past parse a long double is its model's type, so gen never meets one. a unit that
+   ; named one has its program and the tables gen reads laid, the struct tags holding one noted first
+   (ldlay ps prog)
+    (? !(ps 'ldany) prog
+       (: k (tmld (ptm ps))
+          (lay x) (? (x = 'ldouble) k (two? x) (lay <x . lay >x) x)
+          st (ps 'stag)
+          _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          (lay prog)))
    ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, and NAME is a
    ; trampoline (msasm) carrying the ms caller's words over and keeping what ms keeps
    (msname nm) "__msabi_\(nm)"

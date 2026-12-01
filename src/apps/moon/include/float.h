@@ -1,5 +1,5 @@
 #pragma once
-/* ieee-754 binary32 and binary64; mooncc's long double is double, so LDBL_ restates DBL_ */
+/* ieee-754 binary32 and binary64; mooncc's long double lays as a double, so LDBL_ restates DBL_ */
 #define FLT_RADIX        2
 #define FLT_ROUNDS       1     /* round to nearest */
 #define FLT_EVAL_METHOD  0     /* each type at its own width */
