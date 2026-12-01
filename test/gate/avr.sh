@@ -5,7 +5,8 @@
 # the interpreter and on qemu's uno, whose bytes out the uart must agree; kore's objdump -d reads
 # clang's object as llvm-objdump does; test/holo/avrobj.l lays an object
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
-# and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it
+# and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it; test/avr/isr.c's interrupt
+# handlers fire on qemu's uno through work that answers as the host's
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -235,7 +236,28 @@ if command -v qemu-system-avr > /dev/null 2>&1; then
   qg="($(od -An -tu1 "$d/rt.got" | tr -s ' \n' '  ' | sed 's/^ //; s/ $//'))"
   [ "$qg" = "$want" ] || { cat "$d/rtq.log"; fail "rt.c on qemu's uno: $qg, the host $want"; }
   rt="$rt, on qemu's uno too"
+  # test/avr/isr.c: timer1's handlers firing through main's passes, which answer as the host's one
+  $love mooncc -O2 -DHOST test/avr/isr.c -o "$d/isrh" || fail "mooncc could not build test/avr/isr.c for the host"
+  iw=$("$d/isrh")
+  $love mooncc -t avr -mmcu=atmega328p -O2 test/avr/isr.c -o "$d/isr.elf" || fail "mooncc could not link test/avr/isr.c for the 328p"
+  $love objcopy -O binary "$d/isr.elf" "$d/isr.bin" || fail "objcopy could not lay isr.elf's flash"
+  rm -f "$d/isr.got"
+  qemu-system-avr -M uno -display none -monitor none -serial "file:$d/isr.got" -bios "$d/isr.bin" < /dev/null > "$d/isrq.log" 2>&1 &
+  q=$!; n=0
+  while [ $n -lt 60 ] && { [ ! -e "$d/isr.got" ] || [ "$(wc -c < "$d/isr.got")" -lt 5 ]; }; do sleep 1; n=$((n + 1)); done
+  sleep 1
+  kill $q 2> /dev/null; wait $q 2> /dev/null
+  qg="($(od -An -tu1 "$d/isr.got" | tr -s ' \n' '  ' | sed 's/^ //; s/ $//'))"
+  [ "$qg" = "$iw" ] || { cat "$d/isrq.log"; fail "isr.c on qemu's uno: $qg, the host $iw"; }
+  rt="$rt, its interrupt handlers keeping main's registers"
 fi
+printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
+$love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
+grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
+printf 'void g(void);\nvoid __vector_3(void) __attribute__((signal));\nvoid __vector_3(void) { __attribute__((musttail)) return g(); }\n' > "$d/mt.c"
+$love mooncc -t avr -O2 -c "$d/mt.c" -o "$d/mt.o" > "$d/mt.log" 2>&1 && fail "a handler's musttail laid, past its reti"
+grep -q 'a musttail call in an interrupt handler' "$d/mt.log" || { cat "$d/mt.log"; fail "a handler's musttail refused otherwise than by name"; }
+rt="$rt, signal refused off avr and a musttail in a handler"
 if command -v clang > /dev/null 2>&1; then
   clang --target=avr -mmcu=atmega328p -O2 -ffreestanding -w -c test/avr/rt.c -o "$d/rtc.o" || fail "clang could not lay rt.c"
   $love mooncc -t avr -mmcu=atmega328p "$d/rtc.o" -o "$d/rtc.elf" || fail "mooncc could not link clang's rt.o"

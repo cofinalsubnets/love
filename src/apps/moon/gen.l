@@ -1212,6 +1212,8 @@
    ; a musttail is its author's word nothing reads the frame past the jump, so a value escape
    ; still jumps; a frame address laid as an arg still refuses (lw), best-effort
    (sibcall g fs) (? (nsib? g) (anymust? fs ? (nolane g "a musttail call, and -fno-optimize-sibling-calls") fs)
+                     ; an interrupt handler leaves by its own reti
+                     (peep (g 'isrs) (g 'fn) ()) (anymust? fs ? (nolane g "a musttail call in an interrupt handler") fs)
                      (g 'fesc || g 'fescv && abl? g 'fescv || v6m? g)   ; v6m's pop-pc epilogue can't restore lr for a jmp
                       (anymust? fs ? (scare 'musttail-escape (g 'fn)), fs)
                      (peep g 'epi epi @ ej
@@ -5100,6 +5102,7 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
+          'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never
