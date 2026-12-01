@@ -2,7 +2,7 @@
 ; doors, walls, reload on change, the car, the sign, the shots.
 ; not in the corpus: a crew module. run: cat test/00-init.l test/host/world.l | out/love
 
-(borrow '(world mesh neon posix bough gesture sky))
+(borrow '(world mesh neon posix bough gesture sky walk))
 ; a nest that is not there, so no scene is kept in the user's or read from it
 (setenv "LOVE_NEST" (cwd 0 + "/out/.world-nest-" + show (getpid 0)))
 (borrow 'view)     ; pi
@@ -296,7 +296,7 @@
 ; its dead middle nothing
 (: (wk n f) (: st (world-new 160 100 (world-read "(level \"t\" (room [0 0 0] [40 5 40]) (start [5 0 5] 0 0))") "")
       _ (each ^n (_ \ (f st, pin st 'dt 0.05, world-move st))) [(st 'px) (st 'pz) (peep st 'vx 0.0) (peep st 'vz 0.0)])
-   (ln dx dy) (: v (view-lean dx dy 720) (\ st (v 0 != 0.0 || v 1 != 0.0 ? (world-lean st (v 0) (v 1) (v 2)) st)))
+   (ln dx dy) (: v (view-lean dx dy 720) (\ st (v 0 != 0.0 || v 1 != 0.0 ? (walk-lean st (v 0) (v 1) (v 2)) st)))
    key (a \ st \ world-step st a) still (wk 1 (key 'none)) full (wk 20 (ln 0 -120)) run (wk 20 (ln 0 -200)) half (wk 20 (ln 0 -58)) slow (wk 20 (ln 0 -16)) creep (wk 20 (ln 10 -8))
  (test (full = wk 20 (key 'forward)) (run = wk 20 (key 'sprint)) (wk 20 (ln 120 0) = wk 20 (key 'strafe-right)) (wk 20 (ln 0 200) = wk 20 (key 'sprint-back))
        (creep 0 = still 0) (creep 1 = still 1) (still 1 < slow 1) (slow 1 < half 1) (half 1 < full 1) (full 1 < run 1)
@@ -1357,9 +1357,11 @@
  (test (#kf = 1) (os h1 = ["o3.scene" "o4.scene" "o5.scene"]) (#h1 = 10) (os h2 = ["o5.scene"]) (h3 = ["z0.scene"]) (scene-bound () 5 = 1073741824) (scene-bound 5000000000 1000 = 500000100) (scene-bound 50000000000 0 = 1073741824) (scene-bound 0 0 = 0) (tablet? (ka 'memo 'v)) (kb 'memo 'v = ()) (sort (keys kb) = sort (keys ka))
        (all (k \ show (canon (ka k)) = show (canon (kb k))) ks)
        (two? (trunk ta)) (show (trunk tb) = show (trunk ta)) (#(tb 'lvl 'brushes) = #(ta 'lvl 'brushes))))
-; a phone's tap acts wherever it is, its corners and its bottom too
-(: t (world-tap {'win {'w 900 'h 400}})
- (test (all (q \ t (q 0) (q 1) = [101]) [[450 390] [10 10] [890 10] [450 200]])))
+; a phone's tap acts on the left half, its corner and its bottom too; on the right, on foot, it is
+; the jump's, and in a dialog it acts there too
+(: t (world-tap {'win {'w 900 'h 400}}) d (world-tap {'win {'w 900 'h 400} 'dlg 0})
+ (test (all (q \ t (q 0) (q 1) = [101]) [[10 10] [10 390] [440 200]]) (all (q \ t (q 0) (q 1) = ()) [[450 390] [890 10]])
+       (d 890 10 = [101])))
 ; a jump by a touch: what it could be as the touch came down holds though a ledge was run off since, but
 ; not once jumped since, and one come down in the air is kept for the landing
 (: (lvl _) (: s (world-new 160 100 (world-read "(level \"t\" (room [0 0 0] [10 9 14]) (start [5 0 1.5] 0 0))") "") _ (each ^3 (_ \ (pin s 'dt 0.05, world-move s))) s)

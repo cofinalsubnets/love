@@ -431,7 +431,8 @@
                  pin t 'gqs {},           ; file-scope name -> its mask, likewise
                 ; gcc's builtin va_list: gen bakes the offsets, only size/align/decay ride here
                  pin (t 'stag) "__va_list_tag"
-                     (? (psword t = 4) '((("__ap" 0 (ptr void))) 4 4)
+                     (? (tgt = 'avr) '((("__ap" 0 (ptr void))) 2 2)
+                        (psword t = 4) '((("__ap" 0 (ptr void))) 4 4)
                         (tgt = 'rv64) '((("__ap" 0 (ptr void))) 8 8)   ; LP64: one walking pointer, 8-byte slots
                         (tgt = 'a64)
                          '((("__stack" 0 (ptr void)) ("__gr_top" 8 (ptr void)) ("__vr_top" 16 (ptr void))
@@ -480,7 +481,7 @@
    (tyat? ps ts) (tkbty? ps <(pquals ts))              ; a type begins at ts, past its qualifiers
    (ptyat? ps ts) (peekp ts "(" && tyat? ps >ts)       ; ..inside a `(`: a cast, a type-name operand
    ; -- the type floor (floor.l, shared with gen) takes the word and the tag table from ps --
-   (pvaby? ps) (? (aa32? ps) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips)) 'ptr 0)
+   (pvaby? ps) (? (aa32? ps) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips avr)) 'ptr 0)
    (pvap ps e) (pvaby? ps = 0 ? e ['addr e])          ; the list's address, as the va builtins take it
    ; char is three types (C11 6.2.5p15): 'schar, 'uchar, and plain char -- 'char where the ABI
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own

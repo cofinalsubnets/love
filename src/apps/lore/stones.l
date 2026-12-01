@@ -27,7 +27,7 @@
  reach 2.2                                ; how near the altar a kneel goes to it
  dlg-pause 1.0                            ; seconds after an act before the choices come back
  help-t 12.0                              ; seconds the keys are named at the start
- thumb-text "left thumb walks  ·  right thumb looks  ·  tap the altar or the bottom to kneel  ·  a top corner leaves, the top's middle the console"
+ thumb-text "left thumb walks  ·  right thumb looks  ·  tap the altar or the bottom to kneel, elsewhere on the right to jump  ·  Back twice leaves, the top's middle the console"
  help-text "h/j/k/l move  ·  u/n look up/down  ·  space jumps  ·  enter kneels  ·  ? keys"
  ; the choices at the altar, and the keys that stand a kneeler up once they are put away
  acts ["Breathe" "Weep" "Bleed" "Beg" "Wait"]
@@ -622,7 +622,8 @@
                                ; ..the land built and lit before the first frame, and the gpu's helper,
                                ; which the song's pace and the gauge would otherwise take for the frames'
                                (scene st, mesh-gpu st, st)))
-               'stick [119 115 97 100 87] 'tap stones-tap
+               'stick [119 115 97 100 87] 'tap stones-tap 'leans (st \ st 'eye = 'walk && !(charm? (st 'dlg))) 'lean walk-lean
+               'poised (st \ walk-jump? st body) 'hop (\ st p (walk-hop st p body))
                'size stones-size 'frame stones-frame 'key stones-step 'look stones-look
                'binds (view-bind view-binds stones-binds) 'listed (view-listed (walk-acts + ['kneel 'more 'less]))
                'walking (view-walking + walk-held) 'repeat [0 0]
@@ -636,13 +637,11 @@
                'held (st \ !(charm? (st 'dlg)))
                ; ..to apartment's music box and its drone, a foot's sound laid in
                'song (hn \ ((hn ? ((cite 'apartment 'apartment-song-new) hn (wheel (clock 0)))) @ s (s ? (st \ (stones-steps s st, (cite 'apartment 'apartment-song-feed) s)))))})
- ; ..a tap: on the choices, the one it lands on; a top corner leaves; kneeling, it stands; else
- ; the bottom of the screen, or the altar where it is seen, kneels
+ ; ..a tap: on the choices, the one it lands on; kneeling, it stands; else the bottom of the
+ ; screen, or the altar where it is seen, kneels
  (stones-tap st x y) (? (charm? (st 'dlg)) (y // 16 - menu-top st - 1 @ i (0 <= i < #acts ? [(49 + i)] ()))
                         (: ws (window-size (st 'win)) u (1.0 * x / <ws) v (1.0 * y / ws 1)
-                           (? (view-corner? st x y) [113]
-                              (st 'eye != 'walk || 0.88 < v || altar-seen? st u v) [13]
-                              ())))
+                           (st 'eye != 'walk || 0.88 < v || altar-seen? st u v ? [13] ())))
  ; ..whether u v, fractions of the window, lie within the altar as the eye sees it
  (altar-seen? st u v) (: al <(st 'blocks) dm (mesh-dims st) e [(st 'px) (st 'py) (st 'pz)]
    c (mesh-eye <dm (dm 1) e (st 'th) (st 'ph) 0.0 fov 0.05 900.0) fx (1.0 / tan (fov / 2.0)) fy (fx * <dm / dm 1)
