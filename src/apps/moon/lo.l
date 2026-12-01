@@ -1019,7 +1019,7 @@
 
    ; -- branches: to L when e's truth is sense --
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
-   lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable")
+   lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli")
    lobi32 '("__builtin_expect" "__builtin_prefetch" "__builtin_inf" "__builtin_nan" "__builtin_nanf"
             "__builtin_trap" "__builtin_unreachable" "__builtin_return_address" "__builtin_frame_address"
             "__builtin_clz" "__builtin_clzl" "__builtin_clzll" "__builtin_ctz" "__builtin_ctzl" "__builtin_ctzll"
@@ -1416,6 +1416,9 @@
         (lomkf g @ w ['double w (lobits g w (? (av? g) (nm = "__builtin_inf" ? 2139095040 2143289344) (nm = "__builtin_inf") 9218868437227405312 9221120237041090560))])
           (elem nm '("__builtin_trap" "__builtin_unreachable"))
            (lomk g @ d [(wty g) d [['fix () () [[(x86? g ? 'ud2 'trap)]]] ['li d 0]]])
+          ; avr-gcc's gate words: a fix, so no memory value is carried across one
+          (av? g && elem nm '("__builtin_avr_sei" "__builtin_avr_cli"))
+           (lomk g @ d [(wty g) d [['fix () () [['raw ((cite 'holo 'avr-bytes) 'avr5 (nm = "__builtin_avr_sei" ? 'sei 'cli) ())]]] ['li d 0]]])
           (nm = "__builtin_alloca")
            (? (g 'abad) (lono g ['call nm])
               (one (v \ (: t (lomk g) u (lomk g) d (lomk g)
@@ -2574,7 +2577,8 @@
          (mprof 'rasub (_ \ raunmark (radrl g (rakeep g (dlout g (rasubk (dlstates g f2 loc) loc)))) @ b0 (? (x64? g) (lo32op (lofuse g (cmpfuse g b0))) ret4 (map (f \ f = '(ret) ? ret4 f) b0) b0))) @ body
          ((getenv "MOON_LOLOG" @ "2" (puts ";; allocated\n", map (x \ (putx x, putc 10)) body) 0),
              (: F (aup (peep g 'off 0) (av? g ? 2 16) + (? (ia32? g) 8 (v6m? g) 4 0))
-                (rvx? g ? (lorvf g (g 'sigs <>f @ s (two? s && s 2)) (a4ize (sibcall g ([['label (name <>f)] '(push lr) '(push fp) ['sub 'sp 'sp F] '(lea fp sp 0) '(saves)] + body))))
+                (rvx? g ? (sibcall g ([['label (name <>f)] '(push lr) '(push fp) ['sub 'sp 'sp F] '(lea fp sp 0) '(saves)] + body) @ 'bad 'bad
+                              s9 (lorvf g (g 'sigs <>f @ s (two? s && s 2)) (a4ize s9)))
                    (((a64? g || aa32? g) ? a4ize 1) (sibcall g ([['label (name <>f)]] + (aa32? g && (g 'sigs <>f @ s (two? s && s 2)) ? '((push r3) (push r2) (push r1) (push r0))) + (v6m? g ? ['(push lr) '(push fp) '(push r4) '(lea fp sp 0) ['sub 'sp 'sp F] '(lea r4 sp 0)] (a64? g || aa32? g ? pro-a64 pro4) + [['sub 'sp 'sp F]]) + ['(saves)] + body)))))))))))
    ; riscv links last, so fp is the frame's bottom: the saves laid, each fp slot rebased by the
    ; frame they leave, then a variadic fn's a0-a7 block ahead of the link (avr's ride the stack)
@@ -2659,8 +2663,20 @@
    (lov6s g fs) (!(v6m? g) ? fs (filter (f \ f @ ('sub 'sp 'sp k) (charm? k) _ ()) fs @ ((_ _ _ k) . _) (t16slots fs k) _ fs))
    ; xtensa's literal pool goes last, ahead of the fn's label, where no pass reads the head
    (xtpool g fs) (xt? g ? (xtla g fs) fs)
+   ; an avr interrupt handler: r0, r1 and SREG, then every call-clobbered pair, kept around the
+   ; fn's own frame, r1 zeroed; interrupt opens the gate again (sei) once they are kept; each ret a reti
+   (loisr g fs)
+    (peep (g 'isrs) (g 'fn) () @ (() || (_ && !(two? fs))) fs
+     k (: ab (cite 'holo 'avr-bytes) (a mn ops) (ab 'avr5 mn ops)
+          cs [18 19 20 21 22 23 24 25 26 27 30 31]
+          (ps mn l) (catall (map (n \ a mn [['r n]]) l))
+          in ['raw (catall [(ps 'push [0 1]) (a 'in [['r 0] ['im 0x3f]]) (ps 'push [0]) (a 'eor [['r 1] ['r 1]])
+                            (ps 'push cs) (k = 'interrupt ? (a 'sei ()) ())])]
+          out ['raw (catall [(ps 'pop (rev cs)) (ps 'pop [0]) (a 'out [['im 0x3f] ['r 0]]) (ps 'pop [1 0]) (a 'reti ())])]
+          (go l) (l @ (f . u) (? (f = '(ret)) (out . go u) (f @ ('label _) (f . in . map (x \ x = '(ret) ? out x) u) (f . go u))) _ ())
+          (go fs)))
    ; the frame and emit tail
    (lotail g ir)
-    (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
-     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir))))))))))))))))))))))))))
+    (ir = 'bad ? 'bad (loisr g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
+     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir))))))))))))))))))))))))))))
 )) ; module 'moon

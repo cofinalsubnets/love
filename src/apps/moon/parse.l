@@ -364,7 +364,8 @@
            "patchable_function_entry" 1 "__patchable_function_entry__" 1
            "no_stack_protector" 1 "__no_stack_protector__" 1 "stack_protect" 1 "__stack_protect__" 1
            "no_profile_instrument_function" 1 "__no_profile_instrument_function__" 1
-           "constructor" 1 "__constructor__" 1 "destructor" 1 "__destructor__" 1}
+           "constructor" 1 "__constructor__" 1 "destructor" 1 "__destructor__" 1
+           "signal" 1 "__signal__" 1 "interrupt" 1 "__interrupt__" 1}
    ; a word counts inside an __attribute__((..)) group (a at the depth it opened, else -1), never
    ; as a parameter's name: `int used` is no attribute. _Alignas is a keyword, counted anywhere
    (hdhits ts)
@@ -392,6 +393,7 @@
                  pin t 'ainl (),                  ; always_inline function names
                  pin t 'noinl (),                 ; noinline function names
                  pin t 'nopro (),                 ; no_profile_instrument_function names: clang splices only always_inline into them
+                 pin t 'isrs {},          ; avr's interrupt handlers: name -> signal | interrupt
                  pin t 'enums {},         ; enum constant -> value
                  pin t 'declaring {},     ; the names being declared now (C11 6.2.1p7)
                  pin t 'labs {},          ; the function's labels (C11 6.8.1p3)
@@ -2662,6 +2664,8 @@
      (peep ps 'curnopro () ? ()
         (hwin hw "no_profile_instrument_function" "__no_profile_instrument_function__" ? (pin ps 'curnopro 1))),
      (peep ps 'curused () ? () (hwin hw "used" "__used__" ? (pin ps 'curused 1))),
+     (peep ps 'curisr () ? ()
+        (? (hwin hw "interrupt" "__interrupt__") (pin ps 'curisr 'interrupt) (hwin hw "signal" "__signal__") (pin ps 'curisr 'signal))),
      (peep ps 'curctor () ? ()
         (hwin hw "constructor" "__constructor__" || hwin hw "destructor" "__destructor__" ? (pin ps 'curctor (ctorat? ts)))),
      (peep ps 'curalign () ? ()
@@ -2924,6 +2928,8 @@
               (pin ps 'noinl (<>f . ps 'noinl)),
             peep ps 'curnopro () && fnp ?
               (pin ps 'nopro (<>f . ps 'nopro)),
+            ; interrupt outranks signal, whichever declaration says it
+            peep ps 'curisr () @ k (k && fnp && peep (ps 'isrs) <>f () != 'interrupt ? (pin (ps 'isrs) <>f k)),
             ; C11 6.7.4p7: a function every file-scope declaration of which says plain `inline`
             ; has no external definition here
             fnp ? (pin (ps 'c99inl) <>f (peep (ps 'c99inl) <>f 'inl = 'inl && ps 'curlink = 'inl ? 'inl 'ext)),
@@ -2936,6 +2942,7 @@
             pin ps 'curinl (),
             pin ps 'curnoinl (),
             pin ps 'curnopro (),
+            pin ps 'curisr (),
             pin ps 'curused (),
             pin ps 'curctor (),
             pin ps 'curalign (),
@@ -2966,7 +2973,7 @@
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
                          [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why
@@ -3010,10 +3017,10 @@
                                    "\tadd $168,%rsp\n\tpop %rsi\n\tpop %rdi\n\tret\n"
                                    "\t.size \(nm),.-\(nm)\n\t.popsection\n"])])))
          (rev (peep ps 'msdefs ())))
-       (attrbad toks spans @ ab (gripe? ab ? ab (two? ent ? (psgive ps (ent 2), tops kt (ent 3)) (tops toks ())))))
+       (attrbad tgt toks spans @ ab (gripe? ab ? ab (two? ent ? (psgive ps (ent 2), tops kt (ent 3)) (tops toks ())))))
    ; an __attribute__ whose skip would change the code (cpp.l's gnuattrs 'no) refuses where
    ; written, each item read by its first word. -> a gripe | ()
-   (attrbad toks spans)
+   (attrbad tgt toks spans)
     (: ; inside __attribute__((, at paren depth d; w: the next word names an item
        ; (the opening or a `,` at its depth), so an argument never passes for one
        (item l i d w)
@@ -3024,7 +3031,7 @@
                  (d = 2 && tp? t ",") (item >l (i + 1) d 1)
                  (w && elem (tkk t) '(id kw))
                   (: nm (tkk t = 'kw ? show (tkv t) (tkv t))
-                     (attrdoes nm = 'no ?
+                     (attrdoes nm @ d (d = 'no || d = 'avr && tgt != 'avr) ?
                         (gripe (filat spans i) (<>>t) () "__attribute__((\(attrname nm))) is not carried out")
                         (item >l (i + 1) d ())))
                  (item >l (i + 1) d ()))))

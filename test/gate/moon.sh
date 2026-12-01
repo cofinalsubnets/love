@@ -1010,6 +1010,12 @@ fnm() { fdis "$@" > /dev/null; nm "$ho/.fl.o" | grep -c ' U memset$'; }
 [ "$(fnm -fno-builtin-memset)" = 1 ] || fail "-fno-builtin-memset spliced memset"
 fdis | grep -A12 '<tail>:' | grep -q 'call' && fail "tail laid a call to begin with"
 fdis -fno-optimize-sibling-calls | grep -A12 '<tail>:' | grep -q 'call' || fail "-fno-optimize-sibling-calls jumped to g"
+# ..and a musttail under it is refused by name, on the riscv-framed targets too, never an empty fn
+printf 'int g(int);\nint mt(int x) { __attribute__((musttail)) return g(x); }\n' > "$ho/.mt.c"
+for t in x64 rv64 mips avr; do
+  moonrun -t $t -fno-optimize-sibling-calls -c -o /dev/null "$ho/.mt.c" > "$ho/.mt.log" 2>&1 && fail "-fno-optimize-sibling-calls let a musttail through on $t"
+  grep -q 'a musttail call, and -fno-optimize-sibling-calls' "$ho/.mt.log" || { cat "$ho/.mt.log"; fail "a musttail under -fno-optimize-sibling-calls on $t refused otherwise than by name"; }
+done
 moonrun -falign-functions=64 -c -o "$ho/.fl.o" "$ho/.fl.c" > /dev/null 2>&1 || fail "-falign-functions compile"
 for a in $(nm "$ho/.fl.o" | awk '$2 == "T" { print $1 }'); do
   [ $((0x$a % 64)) -eq 0 ] || fail "-falign-functions=64 left a fn at 0x$a"
