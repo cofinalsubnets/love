@@ -7,7 +7,7 @@
          view-deep? view-words view-flag view-window view-arg view-scale view-main view-song view-stage view-set1
          view-binds view-bind view-walking view-repeat view-listed view-help view-help-say view-help-bands
          view-pen view-band
-         view-rescale view-scaled view-gauge view-gauged view-loading view-busy view-spin view-tick view-corner? view-middle? view-tap view-lean view-base)
+         view-rescale view-scaled view-gauge view-gauged view-loading view-busy view-spin view-tick view-middle? view-lean view-base)
 (borrow rove cli)
 (borrow horn)                          ; the pacer, the horn's lead, the keys drained
 (borrow slip console)                ; the console's pane beside the scene's
@@ -227,11 +227,11 @@
  ; [module walk] or (), 'song (hn) a feeder of (st), hn () with no horn, fed every frame;
  ; optional 'words (st) the console's, [[name doc value] ..], 'binds 'listed 'win 'repeat ([pause gap] ms), 'walking the actions that repeat
 ; and 'held (st) to stop a repeat; 'stick [ahead back left right], those keys for a phone's
-; thumbs, 'tap (st x y) the keys a tap at pixel x y is, view-tap unless said, and 'winds (st)
+; thumbs, 'tap (st x y) the keys a tap at pixel x y is, none unless said, and 'winds (st)
 ; whether a looking thumb held still is the left button, down till it lifts; 'lean (st x y run),
 ; where 'leans (st), the stick as it leans instead of its keys: view-lean's, each frame, from a
-; base of its own, its landing already leaning; 'hop (st p) a jump by a right tap,
-; where 'leans: p what 'poised (st) said as it came down, or by a second finger there at once.
+; base of its own, its landing already leaning; 'hop (st p) a jump by a right tap 'tap
+; answers no keys for, where 'leans: p what 'poised (st) said as it came down, or by a second finger there at once.
  ; help shows in a terminal until the next key, which does nothing else; in a window while
  ; held. in a window the frame paints itself (mesh-show) and a cell is 8 by 16 pixels
  (view-walk lv) (:
@@ -287,7 +287,7 @@
      (i \ (winds st ? (pin (fg i) 'btn 1, mouse st 'press 1))))
    leans (peep lv 'leans (_ \ 0))
    (base _) (window-size win @ s (view-base (s 0) (s 1)))
-   hop (peep lv 'hop ()) poised (peep lv 'poised (_ \ 0))
+   hop (peep lv 'hop ()) poised (peep lv 'poised (_ \ 0)) tap (peep lv 'tap (\ st x y ()))
    (based? x y) (: b (base ()) (sqrt (2 (x - b 0) + 2 (y - b 1)) <= 2.0 * b 2))
    (leaning now) (: on (leans st)
      (on ? (each (filter (i \ tablet? (fg i) && fg i 'walk) (keys fg) @ () () l [<l])
@@ -320,8 +320,8 @@
         (: mid (phone && !(f 'far) && view-middle? st x y) _ (mid ? (con-up con 1) 0)
            short (clock 0 - f 't <= view-tap-ms) ln (leans st && hop != ())
            ks (? (f 'far || mid || ln && !short) ()
-                 (ln && !(f 'left)) (hop st (f 'p), ())
-                 (peep lv 'tap view-tap st x y))
+                 (ln && !(f 'left)) (tap st x y @ () (hop st (f 'p), ()) k k)
+                 (tap st x y))
            ((f 'walk ? (pins held 'stick-x () 'stick-y ())),
             pin fg id (),
             ks))))
@@ -446,12 +446,8 @@
                              mind (_ \ walk (pins o 'md 'window 'win win)) () (_ \ (window-close win, side 0)), 0)
               asked (side 0, say err ("lore: no window (" + show win + ")\n"), flush err, 1)
               (side 0, tty ())))))
- ; ..whether pixel x y is a top corner of st's window, and the tap that leaves by one
- (view-corner? st x y) (: ws (window-size (st 'win)) u (1.0 * x / <ws) v (1.0 * y / ws 1)
-                          (v < 0.15 && (u < 0.15 || 0.85 < u)))
  ; ..the top's middle, a phone's console
  (view-middle? st x y) (: ws (window-size (st 'win)) u (1.0 * x / <ws) v (1.0 * y / ws 1) (v < 0.15 && 0.4 < u && u < 0.6))
- (view-tap st x y) (view-corner? st x y ? [113] ())
  ; --- a loading screen while a level is made: (view-loading win box draw) answers a tick,
  ;     (tick what part), for the making to call as it goes, what it is at and () or how far
  ;     through, 0.0 to 1.0. once the making has taken view-load-wait ms, and no oftener than

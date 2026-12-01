@@ -142,11 +142,12 @@
      'tpair     ("(total2.tpair " + u2l <>t + " " + u2l <>>t + ")")
      'pr1       ("(total2.pr1 " + u2l <>t + ")")
      'pr2       ("(total2.pr2 " + u2l <>t + ")")
-     ; coprod -> Sum; ii1/ii2 -> Sum.inl/inr; the eliminator -> Sum.rec (A B as _)
+     ; coprod -> Sum; ii1/ii2 -> Sum.inl/inr; the eliminator -> sum_rect_s, Sum.rec with the
+     ; target first, so its sides are known before a method's untyped binders
      'coprod    ("(Sum " + u2l <>t + " " + u2l <>>t + ")")
      'ii1       ("(Sum.inl " + u2l <>t + ")")
      'ii2       ("(Sum.inr " + u2l <>t + ")")
-     'coprod_rect ("(@Sum.rec _ _ " + u2l <>t + " " + u2l <>>t + " " + u2l (t 3) + " " + u2l (t 4) + ")")
+     'coprod_rect ("(sum_rect_s " + u2l (t 4) + " " + u2l <>t + " " + u2l <>>t + " " + u2l (t 3) + ")")
      ; (the T t) is a type ascription
      'the       ("(" + u2l <>>t + " : " + u2l <>t + ")")
      ; full path induction (J): uu (paths_rect P pr e) -> paths.rec, based J (a fixed)
@@ -238,6 +239,10 @@
       "  tpair ::"
       "  pr1 : A"
       "  pr2 : B pr1"
+      "/- Sum.rec, the target first: its sides are fixed before the methods are elaborated -/"
+      "@[reducible] noncomputable def sum_rect_s.{a, b, c} {A : Type a} {B : Type b} (s : Sum A B)"
+      "    (P : Sum A B -> Sort c) (f : (x : A) -> P (Sum.inl x)) (g : (y : B) -> P (Sum.inr y)) : P s :="
+      "  Sum.rec (motive := P) f g s"
       "/- the bridge shim: a Type-valued path eliminates into Prop's = -/"
       "theorem paths_to_eq {A : Type u} {a b : A} (p : paths a b) : a = b := by cases p; rfl"]))])
    ; ..CERTIFY, never run: defs use bare recursors the code generator rejects

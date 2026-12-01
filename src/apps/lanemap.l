@@ -30,7 +30,8 @@
 ;                   plan: [[lane why] ..] by name
 ;   (lanes-lines plan)  the plan as `lane light|heavy cost why` lines (love bee --lanes)
 ;
-; a glob's `*` crosses `/`; "baked" is the crew roster ($(ho)/.dist.list), not a glob. every
+; a glob's `*` crosses `/`; "baked" is the crew roster ($(ho)/.dist.list), and "corpus" a file
+; directly in test/ ending .l, not globs. every
 ; change owes `make test` besides, and test_slow runs last on the tree that lands
 (module (lanemap lanes-rules lanes-heavy lanes-cost lanes-chains lanes-alone lanes-early lanes-byname lanes-place lanes-doc lanes-map
                  lanes-covers lanes-plan lanes-held lanes-lines)
@@ -59,6 +60,10 @@
        "src/love/map.c" "src/love/tablet.c" "src/love/alloc.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
      ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
+     ["the corpus, a `.l` directly in `test/`" ["corpus"]
+      ["test_raw" "test_raw_a64" "test_raw_rv64" "test_love_rv64" "test_love_t32" "test_love_a64" "test_inle" "test_kernel_rpi3"]
+      ", whose recipes read it as common.mk's `$t`, the kernels' through `test/kernel/all.l`"]
+     ["" ["test/kernel/*"] ["test_inle" "test_kernel_rpi3"] ""]
      ["a crewfiles member, or anything else baked" ["baked"] ["test_fixpoint" "test_bakerep"]
       ", and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)"]
      ["" ["src/love/boot/*.l" "src/love/holo/holo.l" "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
@@ -137,7 +142,9 @@
        (? (#ps = 1) (g = s)
           (#s < #a + #z || !(starts? s a) || !(ends? s z)) 0
           (lm-mid s (take (#ps - 2) >ps) #a (#s - #z))))
-   (lm-hit? baked p g) (g = "baked" ? (elem p baked) (lm-glob? g p))
+   (lm-hit? baked p g) (? (g = "baked") (elem p baked)
+                          (g = "corpus") (starts? p "test/" && ends? p ".l" && #(split "/" p) = 2)
+                          (lm-glob? g p))
 
    (lm-tests s) (filter (w \ starts? w "test_") (words s))
    ; a recipe's word as a path in the tree: quotes and a shell's punctuation off its ends, and

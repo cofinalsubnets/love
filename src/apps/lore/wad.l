@@ -738,10 +738,8 @@
  mouse-k 0.0025
  (wad-look st dx dy) (walk-look st dx dy {'mouse mouse-k 'up 1.3 'down -1.2})
  (wad-mouse st ev bt) (bt = 1 ? (pin st 'trig (ev = 'press ? 1 0)) st)
- ; ..a phone's tap fires, at the bottom uses, and a top corner leaves
- (wad-tap st x y) (? (view-corner? st x y) [113]
-                     (0.88 * window-size (st 'win) 1 < y) [32]
-                     [102])
+ ; ..a phone's tap fires, at the bottom uses
+ (wad-tap st x y) (0.88 * window-size (st 'win) 1 < y ? [32] [102])
  (wad-walk o M)
    (view-walk {'new (w \ h \ (wad-size (pins (wad-new w h (o 'wad) M) 'deep (o 'md = 'window || view-deep? ()) 'kitty (mesh-mode (o 'md))
                                              'win (o 'win) 'scale (peep o 'scale 2))
