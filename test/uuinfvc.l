@@ -74,7 +74,7 @@
   (inf-le (add (add index (Cn l)) (inf-sum Cn (natminus 16 (succ l)) (succ l))) n) (inf-sumnext Cn 16 l index n w1 i5)
   (inf-lt (natminus 16 (succ l)) (natminus 16 l)) (inf-subfall 16 l w1)
  )
- (defcx inf-build (Ln (pi k nat nat)) (nsym nat) (root nat) (q nat) (u nat) (w nat) (hl (pi k nat g (inf-lt k nsym) (inf-le (Ln k) 15))) (gn (inf-lt nsym q)) (gu (inf-le (inf-by16 q) u)) (gv (inf-le u (inf-pow w))) (gr (inf-le root 15)) (gw (inf-le 32 w)) (gc (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w)))) )
+ (defcx inf-build (Ln (pi k nat nat)) (nsym nat) (root nat) (q nat) (u nat) (w nat) (hl (pi k nat g (inf-lt k nsym) (inf-le (Ln k) 15))) (gn (inf-lt nsym q)) (gu (inf-le (inf-by16 q) u)) (gv (inf-le u (inf-pow w))) (gr (inf-le root 15)) (gw (inf-le 32 w)) (gc (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w)))) (g16 (inf-le u (inf-pow 16))) )
  (defvcs inf-vc-build-d0 1 inf-build ()
   (inf-lt root 32) (inf-lelt root 15 32 gr (idpath true))
   (inf-lt (inf-pow root) (inf-pow w)) (inf-powlt root w ((inf-lelt root 15 w gr (inf-lttrans 15 16 w (idpath true) ((istransnatleh 16 32 w (idpath false) gw))))))
@@ -619,7 +619,7 @@
  (defcx inf-fixed-c5 inf-fixed-c4 (vj3 nat) (b3 (inf-le vj3 15)) )
  (defvcs inf-vc-fixed-s4 1 inf-fixed-c5 ()
   (inf-lt i 320) (inf-lttrans i 288 320 w1 (idpath false))
-  (inf-lt vj3 (inf-pow w)) (inf-wlit vj3 w gw (inf-letrans vj3 15 63 b3 (idpath false)))
+  (inf-lt vj3 16) (inf-wlit vj3 w gw (inf-letrans vj3 15 63 b3 (idpath false)))
  )
  (defvcs inf-vc-fixed-w1b 1 inf-fixed-c5 ()
   (inf-lt (succ i) (inf-pow w)) (inf-lelt (succ i) 288 (inf-pow w) (inf-ltsu i 288 w1) (inf-wfit288 w gw))
@@ -635,6 +635,7 @@
   (inf-le LROOT 15) gl
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-fixed-c1 inf-fixed-w1 (w1 (inf-le 288 i)) (Lcc1 (pi j nat nat)) (Lsc1 (pi j nat nat)) (Ltc1 (pi j nat nat)) (c1e1 (pi z nat (inf-lt (Lcc1 z) (inf-pow h)))) (c1e2 (pi z nat (inf-lt (Lsc1 z) (inf-pow h)))) (c1e3 (inf-le (inf-sum Lcc1 15 1) 288)) )
  (defvcs inf-vc-fixed-w2e 1 inf-fixed-c1 ()
@@ -644,7 +645,7 @@
  (defcx inf-fixed-c1-w2 inf-fixed-c1 (i nat) (Lz (pi j nat nat)) (a3 (inf-le i 30)) (a4 (pi k nat (inf-le (Lz k) 15))) )
  (defvcs inf-vc-fixed-s5 1 inf-fixed-c1-w2 (w2 (inf-lt i 30))
   (inf-lt i 320) (inf-lttrans i 30 320 w2 (idpath false))
-  (inf-lt 5 (inf-pow w)) (inf-wlit 5 w gw (idpath false))
+  (inf-lt 5 16) (idpath true)
  )
  (defvcs inf-vc-fixed-w2b 1 inf-fixed-c1-w2 (w2 (inf-lt i 30))
   (inf-lt (succ i) (inf-pow w)) (inf-wlit (succ i) w gw (inf-letrans (succ i) 30 63 (inf-ltsu i 30 w2) (idpath false)))
@@ -660,6 +661,7 @@
   (inf-le DROOT 15) gd
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-fixed-c2 inf-fixed-c1-w2 (w2 (inf-le 30 i)) (Dcc2 (pi j nat nat)) (Dsc2 (pi j nat nat)) (Dtc2 (pi j nat nat)) (c2e1 (pi z nat (inf-lt (Dcc2 z) (inf-pow h)))) (c2e2 (pi z nat (inf-lt (Dsc2 z) (inf-pow h)))) (c2e3 (inf-le (inf-sum Dcc2 15 1) 30)) )
  (defvcs inf-vc-fixed-end 1 inf-fixed-c2 ()
@@ -731,7 +733,7 @@
  (defvcs inf-vc-dyn-s4 1 inf-dyn-c17 ()
   (inf-lt i 19) (inf-lttrans i ((add xt3 4)) 19 w1 a3)
   (inf-lt (Ob i) 19) (hord i (inf-lttrans i ((add xt3 4)) 19 w1 a3))
-  (inf-lt xt4 (inf-pow w)) (inf-lttrans xt4 8 (inf-pow w) t4e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+  (inf-lt xt4 16) (inf-lttrans xt4 8 (inf-pow w) t4e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
  )
  (defvcs inf-vc-dyn-w1b 1 inf-dyn-c17 ()
   (inf-lt (succ i) (inf-pow w)) (inf-wlit (succ i) w gw (inf-letrans (succ i) 19 63 (inf-ltsu i 19 (inf-lttrans i ((add xt3 4)) 19 w1 a3)) (idpath false)))
@@ -752,6 +754,7 @@
   (inf-le CROOT 15) gc
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-dyn-c4 inf-dyn-c3-w1 (w1 (inf-le (add xt3 4) i)) (Ccc2 (pi j nat nat)) (Csc2 (pi j nat nat)) (Ctc2 (pi j nat nat)) (c2e1 (pi z nat (inf-lt (Ccc2 z) (inf-pow h)))) (c2e2 (pi z nat (inf-lt (Csc2 z) (inf-pow h)))) (c2e3 (inf-le (inf-sum Ccc2 15 1) 19)) )
  (defvcs inf-vc-dyn-k1 1 inf-dyn-c4 ()
@@ -901,7 +904,7 @@
  (defvcs inf-vc-dyn-s13 1 inf-dyn-c7-w3 (w3 (inf-lt k rrj1))
   (inf-lt (add i k) (inf-pow w)) (inf-lelt (add i k) 458 (inf-pow w) ((inf-add2 i 320 k 138 ((inf-letrans i (add ((add xt1 257)) ((add xt2 1))) 320 (inf-ltle i (add ((add xt1 257)) ((add xt2 1))) w2) ((inf-add2 ((add xt1 257)) 288 ((add xt2 1)) 32 ((inf-addr xt1 31 257 (inf-ltsle xt1 31 t1e7))) ((inf-addr xt2 31 1 (inf-ltsle xt2 31 t2e7))))))) (inf-letrans k rrj1 138 (inf-ltle k rrj1 w3) f7))) ((inf-lelt 458 512 (inf-pow w) (idpath false) ((inf-wnine w gw)))))
   (inf-lt (add i k) 320) (inf-lttrans (add i k) (add i rrj1) 320 (inf-ltaddl i k rrj1 w3) (inf-letrans (add i rrj1) (add ((add xt1 257)) ((add xt2 1))) 320 g5 ((inf-add2 ((add xt1 257)) 288 ((add xt2 1)) 32 ((inf-addr xt1 31 257 (inf-ltsle xt1 31 t1e7))) ((inf-addr xt2 31 1 (inf-ltsle xt2 31 t2e7)))))))
-  (inf-lt vj1 (inf-pow w)) (inf-wlit vj1 w gw (inf-letrans vj1 15 63 f8 (idpath false)))
+  (inf-lt vj1 16) (inf-wlit vj1 w gw (inf-letrans vj1 15 63 f8 (idpath false)))
  )
  (defvcs inf-vc-dyn-w3b 1 inf-dyn-c7-w3 (w3 (inf-lt k rrj1))
   (inf-lt (succ k) (inf-pow w)) (inf-lelt (succ k) 138 (inf-pow w) ((inf-letrans (succ k) rrj1 138 (inf-ltsu k rrj1 w3) f7)) ((inf-lelt 138 512 (inf-pow w) (idpath false) ((inf-wnine w gw)))))
@@ -935,6 +938,7 @@
   (inf-le LROOT 15) gl
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-dyn-c13 inf-dyn-c5-w2 (w2 (inf-le (add (add xt1 257) (add xt2 1)) i)) (g10 (inf-lt 0 (Lz 256))) (Lcc4 (pi j nat nat)) (Lsc4 (pi j nat nat)) (Ltc4 (pi j nat nat)) (c4e1 (pi z nat (inf-lt (Lcc4 z) (inf-pow h)))) (c4e2 (pi z nat (inf-lt (Lsc4 z) (inf-pow h)))) (c4e3 (inf-le (inf-sum Lcc4 15 1) (add xt1 257))) )
  (defvcs inf-vc-dyn-c5 1 inf-dyn-c13 ()
@@ -945,6 +949,7 @@
   (inf-le DROOT 15) gd
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-dyn-c14 inf-dyn-c13 (Dcc5 (pi j nat nat)) (Dsc5 (pi j nat nat)) (Dtc5 (pi j nat nat)) (c5e1 (pi z nat (inf-lt (Dcc5 z) (inf-pow h)))) (c5e2 (pi z nat (inf-lt (Dsc5 z) (inf-pow h)))) (c5e3 (inf-le (inf-sum Dcc5 15 1) (add xt2 1))) )
  (defvcs inf-vc-dyn-k2 1 inf-dyn-c14 ()
@@ -1961,7 +1966,7 @@
  (defvcs inf-vc-stcl-s1 1 inf-stcl-c1 ()
   (inf-lt i 19) ((inf-lttrans i hclen 19 w1 g0))
   (inf-lt (Ob i) 19) (hord i ((inf-lttrans i hclen 19 w1 g0)))
-  (inf-lt xt1 (inf-pow w)) (inf-lttrans xt1 8 (inf-pow w) t1e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+  (inf-lt xt1 16) (inf-lttrans xt1 8 (inf-pow w) t1e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
  )
  (defvcs inf-vc-stcl-s2 1 inf-stcl-c1 ()
   (inf-lt (add i 1) (inf-pow w)) (inf-wlit (add i 1) w gw (inf-letrans (add i 1) 19 63 (inf-lt1 i 19 ((inf-lttrans i hclen 19 w1 g0))) (idpath false)))
@@ -1982,6 +1987,7 @@
   (inf-le CROOT 15) gc
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-stcl-c2 inf-stcl-w1 (w1 (inf-le hclen i)) (Ccc1 (pi j nat nat)) (Csc1 (pi j nat nat)) (Ctc1 (pi j nat nat)) (c1e1 (pi z nat (inf-lt (Ccc1 z) (inf-pow h)))) (c1e2 (pi z nat (inf-lt (Csc1 z) (inf-pow h)))) (c1e3 (inf-le (inf-sum Ccc1 15 1) 19)) )
  (defvcs inf-vc-stcl-k1 1 inf-stcl-c2 ()
@@ -2313,7 +2319,7 @@
  (defvcs inf-vc-stln-s8 1 inf-stln-c2-w3 (w3 (inf-lt k rrj1))
   (inf-lt (add i k) (inf-pow w)) (inf-lelt (add i k) 458 (inf-pow w) ((inf-add2 i 320 k 138 ((inf-letrans i (add hlit hdist) 320 (inf-ltle i (add hlit hdist) w1) ((inf-letrans (add hlit hdist) 316 320 ((inf-add2 hlit 286 hdist 30 g0 g00)) (idpath false))))) (inf-letrans k rrj1 138 (inf-ltle k rrj1 w3) f7))) ((inf-lelt 458 512 (inf-pow w) (idpath false) ((inf-wnine w gw)))))
   (inf-lt (add i k) 320) (inf-lttrans (add i k) (add i rrj1) 320 (inf-ltaddl i k rrj1 w3) (inf-letrans (add i rrj1) (add hlit hdist) 320 g7 ((inf-letrans (add hlit hdist) 316 320 ((inf-add2 hlit 286 hdist 30 g0 g00)) (idpath false)))))
-  (inf-lt vj1 (inf-pow w)) (inf-wlit vj1 w gw (inf-letrans vj1 15 63 f8 (idpath false)))
+  (inf-lt vj1 16) (inf-lelts vj1 15 f8)
  )
  (defvcs inf-vc-stln-w3b 1 inf-stln-c2-w3 (w3 (inf-lt k rrj1))
   (inf-lt (succ k) (inf-pow w)) (inf-lelt (succ k) 138 (inf-pow w) ((inf-letrans (succ k) rrj1 138 (inf-ltsu k rrj1 w3) f7)) ((inf-lelt 138 512 (inf-pow w) (idpath false) ((inf-wnine w gw)))))
@@ -2363,6 +2369,7 @@
   (inf-le LROOT 15) gl
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-stln-c9 inf-stln-w1 (w1 (inf-le (add hlit hdist) i)) (g9 (inf-lt 0 (Lz 256))) (Lcc4 (pi j nat nat)) (Lsc4 (pi j nat nat)) (Ltc4 (pi j nat nat)) (c4e1 (pi z nat (inf-lt (Lcc4 z) (inf-pow h)))) (c4e2 (pi z nat (inf-lt (Lsc4 z) (inf-pow h)))) (c4e3 (inf-le (inf-sum Lcc4 15 1) hlit)) )
  (defvcs inf-vc-stln-c5 1 inf-stln-c9 ()
@@ -2373,6 +2380,7 @@
   (inf-le DROOT 15) gd
   (inf-le 32 w) gw
   (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))) gk
+  (inf-le (inf-pow h) (inf-pow 16)) (inf-letrans (inf-pow h) (inf-pow 16) (inf-pow 16) (inf-powle h 16 gh) (inf-refl (inf-pow 16)))
  )
  (defcx inf-stln-c10 inf-stln-c9 (Dcc5 (pi j nat nat)) (Dsc5 (pi j nat nat)) (Dtc5 (pi j nat nat)) (c5e1 (pi z nat (inf-lt (Dcc5 z) (inf-pow h)))) (c5e2 (pi z nat (inf-lt (Dsc5 z) (inf-pow h)))) (c5e3 (inf-le (inf-sum Dcc5 15 1) hdist)) )
  (defvcs inf-vc-stln-k1 1 inf-stln-c10 ()

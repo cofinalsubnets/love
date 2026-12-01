@@ -1453,6 +1453,7 @@
 
    mag-specs [add sub mas rows offs dnorm ddn shl shr top ord qhat ge divstep]
    mag-h (cats ["// mag_gen.h -- laid by src/love/mag.l, `make mx`. edit that file.\n"
+               (len-checks mag-specs () ())
                 (cats (map (s \ clay-show (cl-fn s)) mag-specs))])
    mag-ledger
     [["limbs" "every limb a magnitude holds is under B = 2^L" "love_limb is L bits: L = limb_bits"]

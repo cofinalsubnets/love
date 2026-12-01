@@ -1,16 +1,10 @@
 // inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
-_Static_assert(sizeof ((struct inf_tabs *) 0)->lit.cnt / sizeof ((struct inf_tabs *) 0)->lit.cnt[0] == 16, "inf_tabs.lit.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->ltab / sizeof ((struct inf_tabs *) 0)->ltab[0] == (1u << LROOT), "inf_tabs.ltab: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dst.cnt / sizeof ((struct inf_tabs *) 0)->dst.cnt[0] == 16, "inf_tabs.dst.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dtab / sizeof ((struct inf_tabs *) 0)->dtab[0] == (1u << DROOT), "inf_tabs.dtab: its spec's length");
-_Static_assert(sizeof ((struct inf_ms *) 0)->cl / sizeof ((struct inf_ms *) 0)->cl[0] == 19, "inf_ms.cl: its spec's length");
-_Static_assert(sizeof ((struct inf_ms *) 0)->lens / sizeof ((struct inf_ms *) 0)->lens[0] == 320, "inf_ms.lens: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->cl.cnt / sizeof ((struct inf_tabs *) 0)->cl.cnt[0] == 16, "inf_tabs.cl.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->csym / sizeof ((struct inf_tabs *) 0)->csym[0] == 19, "inf_tabs.csym: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->ctab / sizeof ((struct inf_tabs *) 0)->ctab[0] == (1u << CROOT), "inf_tabs.ctab: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->lsym / sizeof ((struct inf_tabs *) 0)->lsym[0] >= 288, "inf_tabs.lsym: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dsym / sizeof ((struct inf_tabs *) 0)->dsym[0] >= 32, "inf_tabs.dsym: its spec's length");
-_Static_assert(sizeof ((struct inf_ms *) 0)->hist / sizeof ((struct inf_ms *) 0)->hist[0] == (1u << 16), "inf_ms.hist: its spec's length");
+_Static_assert(sizeof ((struct inf_ms *) 0)->cl / sizeof ((struct inf_ms *) 0)->cl[0] == 19, "inf_ms.cl's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_ms *) 0)->cl[0]), "inf_ms.cl's element");
+_Static_assert(sizeof ((struct inf_ms *) 0)->lens / sizeof ((struct inf_ms *) 0)->lens[0] == 320, "inf_ms.lens's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->cl.cnt / sizeof ((struct inf_tabs *) 0)->cl.cnt[0] == 16, "inf_tabs.cl.cnt's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_ms *) 0)->lens[0]), "inf_ms.lens's element");
+_Static_assert(sizeof ((struct inf_ms *) 0)->hist / sizeof ((struct inf_ms *) 0)->hist[0] == (1ull << 16), "inf_ms.hist's length");
 
 static inline int inf_sy1(struct inf_rd *r, struct inf_code const *c, uint16_t const *t, unsigned int root) {
  int x;

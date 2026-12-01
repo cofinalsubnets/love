@@ -9,15 +9,16 @@ static const uint8_t gz_clord[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 1
 #define DROOT 9
 #define CROOT 7
 #include "inf_types.h"
-_Static_assert(sizeof ((struct inf_code *) 0)->cnt / sizeof ((struct inf_code *) 0)->cnt[0] == 16, "inf_code.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->lit.cnt / sizeof ((struct inf_tabs *) 0)->lit.cnt[0] == 16, "inf_tabs.lit.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->ltab / sizeof ((struct inf_tabs *) 0)->ltab[0] == (1u << LROOT), "inf_tabs.ltab: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dst.cnt / sizeof ((struct inf_tabs *) 0)->dst.cnt[0] == 16, "inf_tabs.dst.cnt: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dtab / sizeof ((struct inf_tabs *) 0)->dtab[0] == (1u << DROOT), "inf_tabs.dtab: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->csym / sizeof ((struct inf_tabs *) 0)->csym[0] == 19, "inf_tabs.csym: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->ctab / sizeof ((struct inf_tabs *) 0)->ctab[0] == (1u << CROOT), "inf_tabs.ctab: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->lsym / sizeof ((struct inf_tabs *) 0)->lsym[0] >= 288, "inf_tabs.lsym: its spec's length");
-_Static_assert(sizeof ((struct inf_tabs *) 0)->dsym / sizeof ((struct inf_tabs *) 0)->dsym[0] >= 32, "inf_tabs.dsym: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lit.cnt / sizeof ((struct inf_tabs *) 0)->lit.cnt[0] == 16, "inf_tabs.lit.cnt's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ltab / sizeof ((struct inf_tabs *) 0)->ltab[0] == (1ull << LROOT), "inf_tabs.ltab's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dst.cnt / sizeof ((struct inf_tabs *) 0)->dst.cnt[0] == 16, "inf_tabs.dst.cnt's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dtab / sizeof ((struct inf_tabs *) 0)->dtab[0] == (1ull << DROOT), "inf_tabs.dtab's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) (uint8_t) -1, "lens's element");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) (uint8_t) -1, "cl's element");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->csym / sizeof ((struct inf_tabs *) 0)->csym[0] == 19, "inf_tabs.csym's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ctab / sizeof ((struct inf_tabs *) 0)->ctab[0] == (1ull << CROOT), "inf_tabs.ctab's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lsym / sizeof ((struct inf_tabs *) 0)->lsym[0] >= 288, "inf_tabs.lsym's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dsym / sizeof ((struct inf_tabs *) 0)->dsym[0] >= 32, "inf_tabs.dsym's length");
 
 static inline int inf_whole(struct inf_code const *c) {
  unsigned int l, left = 1;

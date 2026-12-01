@@ -1,5 +1,9 @@
 // inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
-_Static_assert(sizeof ((struct inf_code *) 0)->cnt / sizeof ((struct inf_code *) 0)->cnt[0] == 16, "inf_code.cnt: its spec's length");
+_Static_assert(sizeof ((struct inf_code *) 0)->cnt / sizeof ((struct inf_code *) 0)->cnt[0] == 16, "inf_code.cnt's length");
+_Static_assert((uint64_t) ((1ull << 16)) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_code *) 0)->cnt[0]), "inf_code.cnt's element");
+_Static_assert((uint64_t) ((1ull << 32)) - 1 <= (uint64_t) (unsigned) -1, "ofs's element");
+_Static_assert((uint64_t) ((1ull << 16)) - 1 <= (uint64_t) (uint16_t) -1, "sym's element");
+_Static_assert((uint64_t) ((1ull << 16)) - 1 <= (uint64_t) (uint16_t) -1, "tab's element");
 static inline int inf_walk(struct inf_code const *c, uint64_t bb) {
  int code = 0, first = 0, index = 0, cnt;
  unsigned int l;

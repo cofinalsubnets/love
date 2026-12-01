@@ -510,7 +510,7 @@
                   "#include \"bz_types.h\"\n"])
    bz-specs [bwbyte fill get past tbuild sym dhead dsyms dlink dblock dwalk]
    bz-h (cats ["// bz_gen.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
-               bz-head (len-checks bz-specs ())
+               bz-head (len-checks bz-specs () ())
                (cats (map (s \ clay-show (cl-fn s)) bz-specs))])
    bz-ledger
     [["pointers" "bz_dblock's d and r, bz_dwalk's d and w" "bz2.c hands them over whole, d from alloc or its state, r over the string, w from its caller"]

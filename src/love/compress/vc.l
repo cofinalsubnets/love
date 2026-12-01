@@ -684,10 +684,12 @@
          ['blk (map (d \ cl-decl sp <d >d) (sp 'decls) + map (cl-stmt sp) (said (sp 'body)))]
          (sp 'ret) (sp 'attrs)]
 
-   ; --- a struct's arrays, held to the spec where the C compiles ----------------------------------
-   ; an array a spec reads in a struct is as long as the spec says: a length the decls or a C constant
-   ; in cs pin is the field's own, one the requires bound the field holds at least. a length neither
-   ; pins is a pointer's, its callers'
+   ; --- what the C's arrays hold, held to the spec ------------------------------------------------
+   ; a spec's array is as long as it says: a length the decls or a C constant in cs pin is the array's
+   ; own, one the requires bound the array holds at least, and one neither pins a pointer's, its
+   ; callers'. an element a write the walk models stores holds its bound, 2^32 where it names none,
+   ; and a clear covers the array. a struct's arrays are checked where the C compiles, as
+   ; _Static_asserts; a local's or a parameter's here, from the spec's own types
    (dpin sp x)
     (foldl (a \ d \ a != () ? a
               (lk (filter (b \ two? b && two? >b) >d) x @ [('raw ('num k))] (show k) [('raw ('var c))] c _ ()))
@@ -695,7 +697,7 @@
    (lenc sp cs t)
     (t @ (k && charm? k) (show k)
          (x && name? x) (elem x cs ? (string x) (dpin sp x))
-         ('inf-pow e) (lenc sp cs e @ () () c "(1u << \(c))")
+         ('inf-pow e) (lenc sp cs e @ () () c "(1ull << \(c))")
          ('add a b) (: p (lenc sp cs a) q (lenc sp cs b) (p == () || q == () ? () "(\(p) + \(q))"))
          _ ())
    (lbound sp cs x)
@@ -704,18 +706,56 @@
                     [('inf-lt (y && y == x) k)] (lenc sp cs k @ () () c "\(c) - 1")
                     _ ()))
            () (sp 'requires))
+   ; a length or bound as C: pinned, or at most its bound
+   (atmost sp cs t) (lenc sp cs t @ () (name? t ? (lbound sp cs t @ () () b ['ge b]) ()) c ['eq c])
    (pstruct sp p)
     (p = 't ? "inf_tabs"
      (lk '((f "c") (r "r") (s "s") (d "d")) p
       @ [v] (filter (q \ <q = v) (sp 'params) @ [[_ ('ptr ('const ('struct n)))]] n [[_ ('ptr ('struct n))]] n _ ())
         _ ()))
+   (ctype t) (t @ 'uint "unsigned" 'int "int" ('named n) n ('const x) (ctype x) _ ())
+   (signed? c) (elem c ["int" "int64_t" "intptr_t" "int32_t"])
+   (cmax c) (signed? c ? "(((uint64_t) 1 << (8 * sizeof (\(c)) - 1)) - 1)" "(uint64_t) (\(c)) -1")
+   ; a local's or a parameter's element type and, a local's, its length
+   (vtype sp n)
+    (: ps (filter (q \ <q = n) (sp 'params))
+       ds (foldl (a \ d \ a + map (x \ [<d x]) (filter (x \ two? x && string <x = n) >d)) () (sp 'decls))
+     (ps @ [[_ ('ptr x)]] [(ctype x) ()]
+           _ (ds @ [[('arr x k) _]] [(ctype x) k] _ ())))
+   ; what the walk reads back: an aset's array, with its value, and a clear's, with its size
+   (stmts t) (two? t ? (t @ (_ . ('aset || 'clear || 'poke) . _) [t] _ (cats (map stmts t))) ())
+   (said-of sp op) (filter (s \ s 1 = op) (stmts (sp 'body)))
    (lcheck sp cs a)
-    (a @ (_ . [p f] . n . _)
-         (: S (pstruct sp p) F "((struct \(S) *) 0)->\(f)" E "sizeof \(F) / sizeof \(F)[0]"
-          (S == () ? ()
-           (lenc sp cs n @ () (name? n ? (lbound sp cs n @ () () b [["\(E) >= \(b)" "\(S).\(f)"]]) ())
-                         c [["\(E) == \(c)" "\(S).\(f)"]])))
-         _ ())
-   (len-checks specs cs)
-    (: ls (uniq (foldl (a \ sp \ a + foldl (b \ x \ b + lcheck sp cs x) () (sp 'arrays)) () specs))
-     (cats (map (l \ l @ [c m] "_Static_assert(\(c), \"\(m): its spec's length\");\n") ls))))
+    (: A <a p <(a 1) f (a 1 1) n (a 2) b (two? >>>a ? (a 3) ['inf-pow 32])
+       asets (said-of sp 'aset) clears (said-of sp 'clear)
+       wr (any (s \ s 2 = A) asets)
+       bc (atmost sp cs b)
+       ; a clear's size is its array's: the whole object, or the spec's length of its element
+       (cleared s) (: sz (s 3) B (base sp A)
+          (sz @ ('szof (x && x = B)) 1
+                ('bin '* ('cast _ N) ('szof ('deref (x && x = B)))) (N = ['var (string n)] || cl-let sp N n)
+                (quit-on "vc: \(sp 'short) clears \(A) by \(show sz), not its length")))
+       _ (all cleared (filter (s \ s 2 = A) clears) ? 0 0)
+       ; a limb array's poke stores a limb: lo's, lc's, a zero or another limb
+       _ ((elem A (peep sp 'vals ()) && !(all (s \ s 4 @ (('lo || 'lc) _) 1 0 1 ('at _ _) 1 _ 0) (filter (s \ s 2 = A) (said-of sp 'poke))))
+          ? (quit-on "vc: \(sp 'short) pokes \(A) with what may not be a limb") 0)
+       _ ((wr && bc == ()) ? (quit-on "vc: \(sp 'short) writes \(A) under a bound with no C") 0)
+       (p = 'v
+        ? (vtype sp f @ () ()
+            [ty k] (: _ ((k != () && (atmost sp cs n @ ['eq c] (c != show k) _ 1)) ? (quit-on "vc: \(sp 'short)'s \(A) is \(show k) long, not its spec's") 0)
+                    (wr ? [["(uint64_t) (\(<>bc)) - 1 <= \(cmax ty)" "\(f)'s element"]] ())))
+        (: S (pstruct sp p) F "((struct \(S) *) 0)->\(f)" E "sizeof \(F) / sizeof \(F)[0]"
+         (S == () ? ()
+          (atmost sp cs n @ () ()
+                            ['ge c] [["\(E) >= \(c)" "\(S).\(f)'s length"]]
+                            ['eq c] [["\(E) == \(c)" "\(S).\(f)'s length"]])
+          + (wr ? [["(uint64_t) (\(<>bc)) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof \(F)[0])" "\(S).\(f)'s element"]] ())))))
+   ; a size the body lets: n is what it names
+   (cl-let sp N n)
+    (N @ ['var x] (any (s \ s @ (_ 'let _ ds) (any (d \ string <d = x && cl-same sp (d 1) n) ds) _ 0) (sp 'body)) _ 0)
+   (cl-same sp e n) (e @ ('pow k) (n @ ['inf-pow m] (k = m) _ 0) _ (e = n))
+   ; the checks a header lays, past those another already lays
+   (len-checks specs skip cs)
+    (: (ls ss) (uniq (foldl (a \ sp \ a + foldl (b \ x \ b + lcheck sp cs x) () (sp 'arrays)) () ss))
+       had (ls skip)
+     (cats (map (l \ l @ [c m] "_Static_assert(\(c), \"\(m)\");\n") (filter (l \ !(elem l had)) (ls specs))))))
