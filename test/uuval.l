@@ -146,23 +146,14 @@
 ; --- the charm ceiling: $ keeps a net that fits, clamps the negative half to 0, lands on the
 ; edge past chmax; hypothesis-free via (nmin chmax n) and (add chmax n)
 (test
- (defq uv-nmin-idem (pi a nat b nat (paths nat (nmin a (nmin a b)) (nmin a b)))
-   (lam a (nat_rect (lam q (pi b nat (paths nat (nmin q (nmin q b)) (nmin q b))))
-             (lam b (idpath 0))
-             (lam j IH b
-                (nat_rect (lam r (paths nat (nmin (succ j) (nmin (succ j) r))
-                                             (nmin (succ j) r)))
-                   (idpath 0)
-                   (lam k s (maponpaths nat nat (lam z (succ z))
-                                    (nmin j (nmin j k)) (nmin j k) (IH k)))
-                   b))
-             a)))
- (defq uv-nmin-add (pi a nat n nat (paths nat (nmin a (add a n)) a))
-   (lam a (nat_rect (lam q (pi n nat (paths nat (nmin q (add q n)) q)))
-             (lam n (idpath 0))
-             (lam j IH n (maponpaths nat nat (lam z (succ z))
-                                      (nmin j (add j n)) j (IH n)))
-             a)))
+ (elq 'uv-nmin-idem
+   '(pi a nat b nat (paths nat (nmin a (nmin a b)) (nmin a b)))
+   '(by (intro a) (induction a) (intro b) (exact (idpath 0)) (intro j IH b) (induction b) (exact (idpath 0))
+     (intro k s) (exact (cong (lam z (succ z)) (IH k)))))
+ (elq 'uv-nmin-add
+   '(pi a nat n nat (paths nat (nmin a (add a n)) a))
+   '(by (intro a) (induction a) (intro n) (exact (idpath 0)) (intro j IH n)
+     (exact (cong (lam z (succ z)) (IH n)))))
  (defq uv-satc-keeps
    (pi n nat (paths nat (zsatc (nzed (nmin chmax n))) (nmin chmax n)))
    (lam n (uv-nmin-idem chmax n)))
@@ -493,11 +484,9 @@
          (paths nat (mx2 a b) (mx2 a2 b2)))
    '(by (intro a a2 b b2 p q)
      (exact (trans (cong (lam w (mx2 w b)) p) (cong (lam w (mx2 a2 w)) q)))))
- (defq uv-pht-leafat (pi d nat m atm (paths nat (pht d (leafat d m)) 0))
-   (lam d (nat_rect (lam q (pi m atm (paths nat (pht q (leafat q m)) 0)))
-             (lam m (idpath 0))
-             (lam k IH m (idpath 0))
-             d)))
+ (elq 'uv-pht-leafat
+   '(pi d nat m atm (paths nat (pht d (leafat d m)) 0))
+   '(by (intro d) (induction d) (intro m) (exact (idpath 0)) (intro k IH m) (exact (idpath 0))))
  (elq 'uv-pht-padl
    '(pi a nat b nat t (vtre a)
        (paths nat (pht (mx2 a b) (padl a b t)) (pht a t)))
@@ -563,11 +552,10 @@
                                       t))
              d)))
  (defn pin (pi v val pval) (lam v (ppin (pr1 v) (pr2 v))))
- (defq uv-negbtrue (pi b bool h (paths bool (negb b) true) (paths bool b false))
-   (lam b (bool_rect (lam x (pi h (paths bool (negb x) true) (paths bool x false)))
-             (lam h (fromempty (paths bool true false) (nopathsfalsetotrue h)))
-             (lam h (idpath false))
-             b)))
+ (elq 'uv-negbtrue
+   '(pi b bool h (paths bool (negb b) true) (paths bool b false))
+   '(by (intro b) (induction b) (intro h) (exact (fromempty (paths bool true false) (nopathsfalsetotrue h)))
+     (intro h) (exact (idpath false))))
  ; no head pins to its atom, a head to the link of its limbs, by computation
  (elq 'uv-ppin-leaf
    '(pi w val h (paths bool (vtwo w) false) (paths pval (pin w) (pleaf (vleaf w))))

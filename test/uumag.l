@@ -225,10 +225,9 @@
 
 ; --- the borrow's step, which mag_sub takes: d = (a' + B) - (v' + c) split at B ---
 (test
- (defq un-cancr (pi x nat y nat k nat e (paths nat (add x k) (add y k)) (paths nat x y))
-   (lam x y k e (inf-addcan k x y
-     (pathscomp0 nat (add k x) (add x k) (add k y) (natpluscomm k x)
-       (pathscomp0 nat (add x k) (add y k) (add k y) e (natpluscomm y k))))))
+ (elq 'un-cancr
+   '(pi x nat y nat k nat e (paths nat (add x k) (add y k)) (paths nat x y))
+   '(by (intro x y k e) (exact (inf-addcan k x y (trans (natpluscomm k x) (trans e (natpluscomm y k)))))))
  ; q at most 1: q + (1 - q) = 1
  (defq un-one (pi q nat h (inf-le q 1) (paths nat (add q (natminus 1 q)) 1))
    (lam q h (inf-addsub q 1 h)))
@@ -358,13 +357,10 @@
         (succ (natminus B 1)) B (inf-addsub 1 B (inf-ltsu 0 B h)) (un-mfit3p (natminus B 1) a x r c))
       ga gx gr gc)))
  ; B^(i+j) is B^i B^j
- (defq un-appadd (pi B nat i nat j nat (paths nat (uu-app (add i j) B) (mul (uu-app i B) (uu-app j B))))
-   (lam B i j (nat_rect (lam q (paths nat (uu-app (add q j) B) (mul (uu-app q B) (uu-app j B))))
-     (idpath (uu-app j B))
-     (lam q IH (pathscomp0 nat (mul B (uu-app (add q j) B)) (mul B (mul (uu-app q B) (uu-app j B))) (mul (mul B (uu-app q B)) (uu-app j B))
-       (maponpaths nat nat (lam z (mul B z)) (uu-app (add q j) B) (mul (uu-app q B) (uu-app j B)) IH)
-       (pathsinv0 nat (mul (mul B (uu-app q B)) (uu-app j B)) (mul B (mul (uu-app q B) (uu-app j B))) (natmultassoc B (uu-app q B) (uu-app j B)))))
-     i)))
+ (elq 'un-appadd
+   '(pi B nat i nat j nat (paths nat (uu-app (add i j) B) (mul (uu-app i B) (uu-app j B))))
+   '(by (intro B i j) (induction i) (exact (idpath (uu-app j B))) (intro q IH)
+     (exact (trans (cong (lam z (mul B z)) IH) (sym (natmultassoc B (uu-app q B) (uu-app j B)))))))
  ; x + c P = t under P: the carry was 0
  (defq un-czero (pi X nat c nat P nat T nat e (paths nat (add X (mul c P)) T) g (inf-lt T P) (paths nat X T))
    (lam X c P T e g ((nat_rect (lam q (pi e (paths nat (add X (mul q P)) T) (paths nat X T)))

@@ -1657,19 +1657,15 @@
  (defq negnatgth0n
    (pi n nat g (paths bool (natgtb 0 n) true) empty)
    (lam n g (nopathsfalsetotrue g)))
- (defq natgthsnn (pi n nat (paths bool (natgtb (succ n) n) true))
-   (lam n (nat_rect (lam q (paths bool (natgtb (succ q) q) true))
-      (idpath true)
-      (lam k IH IH)
-      n)))
+ (elq 'natgthsnn
+   '(pi n nat (paths bool (natgtb (succ n) n) true))
+   '(by (intro n) (induction n) (exact (idpath true)) (intro k IH) (exact IH)))
  (defq natgthsn0 (pi n nat (paths bool (natgtb (succ n) 0) true))
    (lam n (idpath true)))
- (defq negnatgth0tois0
-   (pi n nat ng (pi g (paths bool (natgtb n 0) true) empty) (paths nat n 0))
-   (lam n (nat_rect (lam q (pi ng (pi g (paths bool (natgtb q 0) true) empty) (paths nat q 0)))
-      (lam ng (idpath 0))
-      (lam k IH ng (fromempty (paths nat (succ k) 0) (ng (natgthsn0 k))))
-      n)))
+ (elq 'negnatgth0tois0
+   '(pi n nat ng (pi g (paths bool (natgtb n 0) true) empty) (paths nat n 0))
+   '(by (intro n) (induction n) (intro ng) (exact (idpath 0)) (intro k IH ng)
+     (exact (fromempty (paths nat (succ k) 0) (ng (natgthsn0 k))))))
  (defq nat1gthtois0
    (pi n nat g (paths bool (natgtb 1 n) true) (paths nat n 0))
    (lam n (nat_rect (lam q (pi g (paths bool (natgtb 1 q) true) (paths nat q 0)))
@@ -1681,12 +1677,9 @@
        h (paths bool (natgtb m k) true) (paths bool (natgtb n k) true))
    '(by (intro n) (induction n) (intro m k g h) (exact (fromempty _ (negnatgth0n m g))) (intro p IHn m) (induction m) (intro k g h) (exact (fromempty _ (negnatgth0n k h)))
      (intro q u k) (induction k) (intro g h) reflexivity (intro j v g h) (exact (IHn q j g h))))
- (defq isirreflnatgth
-   (pi n nat g (paths bool (natgtb n n) true) empty)
-   (lam n (nat_rect (lam q (pi g (paths bool (natgtb q q) true) empty))
-      (lam g (negnatgth0n 0 g))
-      (lam k IH IH)
-      n)))
+ (elq 'isirreflnatgth
+   '(pi n nat g (paths bool (natgtb n n) true) empty)
+   '(by (intro n) (induction n) (intro g) (exact (negnatgth0n 0 g)) (intro k IH) (exact IH)))
  (defq isasymmnatgth
    (pi n nat m nat g (paths bool (natgtb n m) true)
       h (paths bool (natgtb m n) true) empty)
@@ -1810,28 +1803,15 @@
       (idpath 0)
       (lam k IH IH)
       n)))
- (defq natlehsucc
-   (pi a nat k nat g (paths bool (natgtb a k) false) (paths bool (natgtb a (succ k)) false))
-   (lam a (nat_rect
-      (lam q (pi k nat g (paths bool (natgtb q k) false) (paths bool (natgtb q (succ k)) false)))
-      (lam k g (idpath false))
-      (lam a' IH
-        k (nat_rect
-           (lam r (pi g (paths bool (natgtb (succ a') r) false) (paths bool (natgtb (succ a') (succ r)) false)))
-           (lam g (fromempty (paths bool (natgtb (succ a') (succ 0)) false) (nopathstruetofalse g)))
-           (lam k' u g (IH k' g))
-           k))
-      a)))
- (defq natminusleh
-   (pi n nat m nat (paths bool (natgtb (natminus n m) n) false))
-   (lam n (nat_rect (lam q (pi m nat (paths bool (natgtb (natminus q m) q) false)))
-      (lam m (idpath false))
-      (lam k IHn
-        m (nat_rect (lam r (paths bool (natgtb (natminus (succ k) r) (succ k)) false))
-           (isreflnatleh k)
-           (lam j u (natlehsucc (natminus k j) k (IHn j)))
-           m))
-      n)))
+ (elq 'natlehsucc
+   '(pi a nat k nat g (paths bool (natgtb a k) false) (paths bool (natgtb a (succ k)) false))
+   '(by (intro a) (induction a) (intro k g) (exact (idpath false)) (intro a' IH k) (induction k) (intro g)
+     (exact (fromempty (paths bool (natgtb (succ a') (succ 0)) false) (nopathstruetofalse g))) (intro k' u g)
+     (exact (IH k' g))))
+ (elq 'natminusleh
+   '(pi n nat m nat (paths bool (natgtb (natminus n m) n) false))
+   '(by (intro n) (induction n) (intro m) (exact (idpath false)) (intro k IHn m) (induction m)
+     (exact (isreflnatleh k)) (intro j u) (exact (natlehsucc (natminus k j) k (IHn j)))))
  (vof 0 '2 = vof 0 '(natminus 5 3))
  (vof 0 '0 = vof 0 '(natminus 2 5)))
 
@@ -1968,43 +1948,30 @@
 
 ; --- what an orb/andb/negb verdict tells of its operands, by bool_rect ---
 (test
- (defq orbfalsel (pi a bool b bool h (paths bool (orb a b) false) (paths bool a false))
-   (lam a (bool_rect (lam a2 (pi b bool h (paths bool (orb a2 b) false) (paths bool a2 false)))
-       (lam b h h)
-       (lam b h (idpath false))
-       a)))
- (defq orbfalser (pi a bool b bool h (paths bool (orb a b) false) (paths bool b false))
-   (lam a (bool_rect (lam a2 (pi b bool h (paths bool (orb a2 b) false) (paths bool b false)))
-       (lam b h (fromempty (paths bool b false) (nopathstruetofalse h)))
-       (lam b h h)
-       a)))
- (defq andbtruel (pi a bool b bool h (paths bool (andb a b) true) (paths bool a true))
-   (lam a (bool_rect (lam a2 (pi b bool h (paths bool (andb a2 b) true) (paths bool a2 true)))
-       (lam b h (idpath true))
-       (lam b h (fromempty (paths bool false true) (nopathstruetofalse (pathsinv0 bool false true h))))
-       a)))
- (defq andbtruer (pi a bool b bool h (paths bool (andb a b) true) (paths bool b true))
-   (lam a (bool_rect (lam a2 (pi b bool h (paths bool (andb a2 b) true) (paths bool b true)))
-       (lam b h h)
-       (lam b h (fromempty (paths bool b true) (nopathstruetofalse (pathsinv0 bool false true h))))
-       a)))
+ (elq 'orbfalsel
+   '(pi a bool b bool h (paths bool (orb a b) false) (paths bool a false))
+   '(by (intro a) (induction a) (intro b h) (exact h) (intro b h) (exact (idpath false))))
+ (elq 'orbfalser
+   '(pi a bool b bool h (paths bool (orb a b) false) (paths bool b false))
+   '(by (intro a) (induction a) (intro b h) (exact (fromempty (paths bool b false) (nopathstruetofalse h)))
+     (intro b h) (exact h)))
+ (elq 'andbtruel
+   '(pi a bool b bool h (paths bool (andb a b) true) (paths bool a true))
+   '(by (intro a) (induction a) (intro b h) (exact (idpath true)) (intro b h)
+     (exact (fromempty (paths bool false true) (nopathstruetofalse (sym h))))))
+ (elq 'andbtruer
+   '(pi a bool b bool h (paths bool (andb a b) true) (paths bool b true))
+   '(by (intro a) (induction a) (intro b h) (exact h) (intro b h)
+     (exact (fromempty (paths bool b true) (nopathstruetofalse (sym h))))))
  (defq negbtrue (pi t bool h (paths bool (negb t) true) (paths bool t false))
    (lam t (bool_rect (lam t2 (pi h (paths bool (negb t2) true) (paths bool t2 false)))
        (lam h (fromempty (paths bool true false) (nopathstruetofalse (pathsinv0 bool false true h))))
        (lam h (idpath false))
        t)))
- (defq nateqbsymm (pi n nat m nat (paths bool (nateqb n m) (nateqb m n)))
-   (lam n (nat_rect
-      (lam q (pi m nat (paths bool (nateqb q m) (nateqb m q))))
-      (lam m (nat_rect (lam j (paths bool (nateqb 0 j) (nateqb j 0)))
-               (idpath true)
-               (lam j r (idpath false))
-               m))
-      (lam k IH m (nat_rect (lam j (paths bool (nateqb (succ k) j) (nateqb j (succ k))))
-               (idpath false)
-               (lam j r (IH j))
-               m))
-      n))))
+ (elq 'nateqbsymm
+   '(pi n nat m nat (paths bool (nateqb n m) (nateqb m n)))
+   '(by (intro n) (induction n) (intro m) (induction m) (exact (idpath true)) (intro j r) (exact (idpath false))
+     (intro k IH m) (induction m) (exact (idpath false)) (intro j r) (exact (IH j)))))
 
 ; --- the middle-insert lemmas, by induction on the front list: every step a conversion ---
 (test
