@@ -310,9 +310,9 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
    // a pool that holds the worst case keeps its size
    if (need <= g->major_len && to_len < g->major_len) to_len = g->major_len; } }
  // short of that block, the tight sizes, then a scare
- word *to = alloc(NULL, to_len * sizeof(word));
- if (!to && to_len > need_step) to_len = need_step, to = alloc(NULL, need_step * sizeof(word));
- if (!to && need < to_len) to_len = need, to = alloc(NULL, need * sizeof(word));
+ word *to = love_realloc(NULL, to_len * sizeof(word));
+ if (!to && to_len > need_step) to_len = need_step, to = love_realloc(NULL, need_step * sizeof(word));
+ if (!to && need < to_len) to_len = need, to = love_realloc(NULL, need * sizeof(word));
  if (!to) return encode(g, status_scare);
  if (tight) *tight = to_len < free_len;
  g->major_hp = to, X.cp = to;
@@ -335,7 +335,7 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  if (nl > to_len) {
   nl = to_len;
   if (tight) *tight = true; }
- alloc(g->major_base, 0);
+ love_realloc(g->major_base, 0);
  g->major_len = nl;
  g->major_base = to;
  g->hp = g->end;
@@ -356,7 +356,7 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
 struct g *gen_grow(struct g *g, uintptr_t len1) {
  if (g->hp != g->end) __builtin_trap();
  if (len1 > words_max || (g->budget && len1 > g->budget)) return encode(g, status_scare);   // the stack rides this pool
- struct g *h = alloc(NULL, len1 * sizeof(word));
+ struct g *h = love_realloc(NULL, len1 * sizeof(word));
  if (!h) return encode(g, status_scare);
  uintptr_t sh = (uintptr_t) (ptr(g) + g->len - g->sp);
  memcpy(h, g, sizeof(struct g));
@@ -364,7 +364,7 @@ struct g *gen_grow(struct g *g, uintptr_t len1) {
  memcpy(h->sp, g->sp, sh * sizeof(word));
  h->n_resize += 1;
  if (h->len > h->max_len) h->max_len = h->len;
- alloc(g, 0);
+ love_realloc(g, 0);
  return h; }
 
 // the survivors' room: none at the budget's edge, where the pools keep gcsize.v's bounds;
@@ -414,15 +414,15 @@ static struct g *please_(struct g *g, uintptr_t req0) {
   uintptr_t want = sv_size(g), sl = g->sv2_len;
   word *sto = g->sv2_base;
   if (sl != want) {
-   if (sto) alloc(sto, 0);
-   sto = want ? alloc(NULL, want * sizeof(word)) : NULL, sl = sto ? want : 0;
+   if (sto) love_realloc(sto, 0);
+   sto = want ? love_realloc(NULL, want * sizeof(word)) : NULL, sl = sto ? want : 0;
    g->sv2_base = NULL, g->sv2_len = 0; }
   word *ytop = g->hp;
   bool over = gen_minor(g, sto, sl, before, ytop);
   // a block that ran out tenures whole, its overflow rescanned for the edges back into it
   // the first pass emptied the old survivors' block into sto; the second leaves sto the spare
   if (over) {
-   if (g->sv2_base) alloc(g->sv2_base, 0);
+   if (g->sv2_base) love_realloc(g->sv2_base, 0);
    g->sv2_base = NULL, g->sv2_len = 0;
    gen_minor(g, NULL, 0, before, ytop), g->rem_miss = 0; }
   uintptr_t su = (uintptr_t)(g->sv_hp - g->sv_base);

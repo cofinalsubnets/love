@@ -42,11 +42,11 @@ enum status fin(struct g *g) {
  if ((g = core_of(g))) {
    for (struct fz *fz = g->fz; fz; fz->fn(g, fz->p), fz = fz->next); // run finalizers
    code_fin(g);                                 // ..then the native arena they hand blobs back to
-   if (g->rem) alloc(g->rem, 0);
-   if (g->major_base) image_drop(g->major_base), alloc(g->major_base, 0);
-   if (g->sv_base) alloc(g->sv_base, 0);
-   if (g->sv2_base) alloc(g->sv2_base, 0);
-   alloc(g, 0); }                       // ..the pool is g, so it goes last
+   if (g->rem) love_realloc(g->rem, 0);
+   if (g->major_base) image_drop(g->major_base), love_realloc(g->major_base, 0);
+   if (g->sv_base) love_realloc(g->sv_base, 0);
+   if (g->sv2_base) love_realloc(g->sv2_base, 0);
+   love_realloc(g, 0); }                       // ..the pool is g, so it goes last
  return s; }
 
 // pushes the map a row binds into: the book, or its module's tablet, minted into g->lib on first sight
@@ -149,10 +149,10 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
  for (int i = 0; i < hook_n; i++) g->hook[i] = zero;   // unsealed: hot_hook traps until (seal-hook) fills them
  g->hp = g->end, g->sp = (word*) g + len0, g->ip = (union u*) yield_c;
  g->major_len = love_major0;
- g->rem = alloc(NULL, LvRemCap * sizeof(word) + LvRemIx * sizeof(uint16_t));
+ g->rem = love_realloc(NULL, LvRemCap * sizeof(word) + LvRemIx * sizeof(uint16_t));
  if (g->rem) memset(g->rem + LvRemCap, 0xff, LvRemIx * sizeof(uint16_t));
- g->major_base = g->rem ? alloc(NULL, g->major_len * sizeof(word)) : NULL;
- if (!g->major_base) { if (g->rem) alloc(g->rem, 0); return encode(g, status_scare); }
+ g->major_base = g->rem ? love_realloc(NULL, g->major_len * sizeof(word)) : NULL;
+ if (!g->major_base) { if (g->rem) love_realloc(g->rem, 0); return encode(g, status_scare); }
  g->major_hp = g->major_base, g->budget = love_budget_boot;
  g->minor0 = love_minor0, g->major0 = love_major0, g->ratio = gc_ratio;   // the live knobs; `tune` moves them
  g->next_wait_events = wait_in;
@@ -281,7 +281,7 @@ uintptr_t love_budget_boot = love_budget;
 struct g *ini(void) {
  if (!love_once()) return encode(NULL, status_scare);
  uintptr_t const len0 = love_minor0;
- struct g *g = alloc(NULL, len0 * sizeof(word));
+ struct g *g = love_realloc(NULL, len0 * sizeof(word));
  if (g == NULL) return encode(g, status_scare);
  g = ini_0(g, len0);
  return g; }
@@ -708,27 +708,27 @@ static void code_release(struct g *g, char *p, size_t n) {
  if (c == b && p + n == c->base + c->used) {                     // the bump's top: retract, and past a span below it
   c->used -= n;
   for (struct cfree **l = &g->cfree, *f; (f = *l); l = &f->next)
-   if (f->p + f->n == c->base + c->used) { c->used -= f->n, *l = f->next, alloc(f, 0); break; }
+   if (f->p + f->n == c->base + c->used) { c->used -= f->n, *l = f->next, love_realloc(f, 0); break; }
   return; }
  struct cfree *pre = NULL, *nx = g->cfree;
  while (nx && nx->p < p) pre = nx, nx = nx->next;
  int lo = pre && pre->p >= c->base && pre->p + pre->n == p, hi = nx && nx->p == p + n && nx->p < c->base + c->len;
- if (lo && hi) pre->n += n + nx->n, pre->next = nx->next, alloc(nx, 0);
+ if (lo && hi) pre->n += n + nx->n, pre->next = nx->next, love_realloc(nx, 0);
  else if (lo) pre->n += n;
  else if (hi) nx->p = p, nx->n += n;
  else {
-  struct cfree *f = alloc(NULL, sizeof *f);
+  struct cfree *f = love_realloc(NULL, sizeof *f);
   if (!f) return;                                                  // no node: the span stays, unreachable
   f->p = p, f->n = n, f->next = nx;
   if (pre) pre->next = f; else g->cfree = f; } }
 static struct code *code_chunk(struct g *g, size_t need) {
  size_t ps = code_page(), len = (need > CodeChunk ? need : CodeChunk);
  len = (len + ps - 1) & ~(ps - 1);
- char *own = __love_osv < 0 ? alloc(NULL, len) : NULL;
+ char *own = __love_osv < 0 ? love_realloc(NULL, len) : NULL;
  void *b = own ? code_window(own) : __love_osv < 0 ? MAP_FAILED : mmap(0, len, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
  if (b == MAP_FAILED) return NULL;
- struct code *c = alloc(NULL, sizeof *c), *o = code_bump(g);
- if (!c) { if (own) alloc(own, 0); else munmap(b, len); return NULL; }
+ struct code *c = love_realloc(NULL, sizeof *c), *o = code_bump(g);
+ if (!c) { if (own) love_realloc(own, 0); else munmap(b, len); return NULL; }
  if (o && o->used < o->len) {                                     // the old bump's tail is free space now
   char *t = o->base + o->used;
   size_t tn = o->len - o->used;
@@ -748,7 +748,7 @@ char *code_install(struct g *g, char const *src, size_t n) {
   if ((*l)->n >= need) {
    struct cfree *f = *l; p = f->p;
    if (f->n - need >= 32) f->p += need, f->n -= need;
-   else span = f->n, *l = f->next, alloc(f, 0);                  // taken whole: the blob owns the rest
+   else span = f->n, *l = f->next, love_realloc(f, 0);                  // taken whole: the blob owns the rest
    break; }
  if (!p) {
   struct code *c = code_bump(g);
@@ -788,16 +788,16 @@ love_door_user(code_window)
 // the image's segment, a fixed chunk written through *w. inle's hhdm is NX and mprotect cannot
 // lift it off a shared 2 MiB entry, so there the block runs through code_window's low map
 static struct code *code_region(struct g *g, size_t n, char **w) {
- struct code *c = alloc(NULL, sizeof *c);
+ struct code *c = love_realloc(NULL, sizeof *c);
  if (!c) return NULL;
  if (__love_osv < 0) {
-  char *b = alloc(NULL, n);
-  if (!b) { alloc(c, 0); return NULL; }
+  char *b = love_realloc(NULL, n);
+  if (!b) { love_realloc(c, 0); return NULL; }
   c->base = code_window(b), c->own = *w = b, c->len = c->used = n; }
  else {
   size_t ps = code_page(), len = (n + ps - 1) & ~(ps - 1);
   void *b = mmap(0, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (b == MAP_FAILED) { alloc(c, 0); return NULL; }
+  if (b == MAP_FAILED) { love_realloc(c, 0); return NULL; }
   c->base = *w = b, c->own = NULL, c->len = c->used = len; }       // the tail is nobody's
  c->fixed = 1, c->lz = NULL, c->next = g->code, g->code = c;
  return c; }
@@ -805,7 +805,7 @@ static struct code *code_region(struct g *g, size_t n, char **w) {
 static int code_wopen(struct code *c, char *p, size_t n, int seal) {
  return c->own ? 0 : code_open(p, n, seal ? PROT_READ | PROT_EXEC : PROT_READ | PROT_WRITE); }
 static void code_drop(struct g *g, struct code *c) {
- if (c->own) alloc(c->own, 0); else munmap(c->base, c->len); }
+ if (c->own) love_realloc(c->own, 0); else munmap(c->base, c->len); }
 // a byte a chunk, shared across fork: which chunks any process of this image has seated
 static unsigned char *code_wants(size_t n) {
  void *b = __love_osv < 0 ? MAP_FAILED : mmap(0, n, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -817,11 +817,11 @@ int code_in(struct g *g, uintptr_t v) { return 0; }
 size_t code_len(char *code) { return 0; }
 void code_free(struct g *g, char *code) { }
 uintptr_t code_stat(struct g *g, int i) { return 0; }
-static void code_drop(struct g *g, struct code *c) { alloc(c->own, 0); }
+static void code_drop(struct g *g, struct code *c) { love_realloc(c->own, 0); }
 static struct code *code_region(struct g *g, size_t n, char **w) {
- struct code *c = alloc(NULL, sizeof *c);
- char *b = c ? alloc(NULL, n) : NULL;
- if (!b) { if (c) alloc(c, 0); return NULL; }
+ struct code *c = love_realloc(NULL, sizeof *c);
+ char *b = c ? love_realloc(NULL, n) : NULL;
+ if (!b) { if (c) love_realloc(c, 0); return NULL; }
  c->base = c->own = *w = b, c->len = c->used = n, c->fixed = 1, c->lz = NULL, c->next = g->code, g->code = c;
  return c; }
 static int code_wopen(struct code *c, char *p, size_t n, int seal) { return 0; }
@@ -844,7 +844,7 @@ static int code_seat1(struct code *c, uintptr_t k) {
  struct lazy *l = c->lz;
  if (l->seated[k]) return 0;
  if (l->dz) {                                   // the first seat inflates dic and builds its tables
-  if (inflate_raw(l->dz, l->ndz, l->dic, l->nd) != (intptr_t) l->nd || !(l->zt = alloc(NULL, zstd_dict_size()))
+  if (inflate_raw(l->dz, l->ndz, l->dic, l->nd) != (intptr_t) l->nd || !(l->zt = love_realloc(NULL, zstd_dict_size()))
       || !zstd_dict_load(l->zt, l->dic, l->nd)) return -1;
   l->dz = NULL; }
  uintptr_t a = (uintptr_t) l->tab[2 * k], b = k + 1 < l->nch ? (uintptr_t) l->tab[2 * k + 2] : l->n,
@@ -861,7 +861,7 @@ char *code_lazy(struct g *g, size_t n, unsigned char const *z, size_t nz, unsign
                 unsigned char const *dz, size_t ndz, size_t nd, int kept) {
  char *w;
  struct code *c = code_region(g, n, &w);
- struct lazy *l = c ? alloc(NULL, sizeof *l + nch * (3 * sizeof(uint64_t) + 1) + nd) : NULL;
+ struct lazy *l = c ? love_realloc(NULL, sizeof *l + nch * (3 * sizeof(uint64_t) + 1) + nd) : NULL;
  if (!l) return NULL;
  l->z = z, l->w = w, l->n = n, l->nz = nz, l->nch = nch, l->sum = l->tab + 2 * nch;
  l->seated = (unsigned char*)(l->sum + nch), l->dic = l->seated + nch, l->nd = nd, l->dz = nd ? dz : NULL, l->ndz = ndz;
@@ -894,9 +894,9 @@ void code_warm(struct g *g) {
 void code_fin(struct g *g) {
  for (struct code *c = g->code, *n; c; c = n) {
   n = c->next, code_drop(g, c);
-  if (c->lz) { code_unwant(c->lz->want, c->lz->nch); if (c->lz->zt) alloc(c->lz->zt, 0); alloc(c->lz, 0); }
-  alloc(c, 0); }
- for (struct cfree *f = g->cfree, *n; f; f = n) n = f->next, alloc(f, 0);
+  if (c->lz) { code_unwant(c->lz->want, c->lz->nch); if (c->lz->zt) love_realloc(c->lz->zt, 0); love_realloc(c->lz, 0); }
+  love_realloc(c, 0); }
+ for (struct cfree *f = g->cfree, *n; f; f = n) n = f->next, love_realloc(f, 0);
  g->code = NULL, g->cfree = NULL; }
 
 // ===== sym =====

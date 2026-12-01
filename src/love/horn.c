@@ -354,17 +354,17 @@ static intptr_t aq_open(int rate, int *err) {
   lib ? (int (*)(aq_fmt const *, void (*)(void *, void *, aq_buf *), void *, void *, void *, uint32_t, void **)) __ls_dlsym(lib, "AudioQueueNewOutput") : NULL;
  int (*mkbuf)(void *, uint32_t, aq_buf **) = lib ? (int (*)(void *, uint32_t, aq_buf **)) __ls_dlsym(lib, "AudioQueueAllocateBuffer") : NULL;
  int (*start)(void *, void const *) = lib ? (int (*)(void *, void const *)) __ls_dlsym(lib, "AudioQueueStart") : NULL;
- struct aq *a = mk && mkbuf && start ? alloc(NULL, sizeof *a) : NULL;
+ struct aq *a = mk && mkbuf && start ? love_realloc(NULL, sizeof *a) : NULL;
  if (!a) return *err = ENODEV, -1;
  memset(a, 0, sizeof *a);
  a->enqueue = (int (*)(void *, aq_buf *, uint32_t, void const *)) __ls_dlsym(lib, "AudioQueueEnqueueBuffer");
  a->dispose = (int (*)(void *, unsigned char)) __ls_dlsym(lib, "AudioQueueDispose");
  aq_fmt f = { rate, 0x6c70636d, 12, 4, 1, 4, 2, 16, 0 };          // lpcm, signed and packed: s16 stereo
- if (!a->enqueue || !a->dispose || mk(&f, aq_fill, a, NULL, NULL, 0, &a->q)) return alloc(a, 0), *err = ENODEV, -1;
+ if (!a->enqueue || !a->dispose || mk(&f, aq_fill, a, NULL, NULL, 0, &a->q)) return love_realloc(a, 0), *err = ENODEV, -1;
  for (int i = 0; i < aq_nbuf; i++) {
   aq_buf *b;
   if (!mkbuf(a->q, aq_frames * 4, &b)) aq_fill(a, a->q, b); }
- if (start(a->q, NULL)) return a->dispose(a->q, 1), alloc(a, 0), *err = EIO, -1;
+ if (start(a->q, NULL)) return a->dispose(a->q, 1), love_realloc(a, 0), *err = EIO, -1;
  return (intptr_t) a; }
 
 static intptr_t aq_land(intptr_t p, unsigned char const *src, uintptr_t n) {
@@ -387,7 +387,7 @@ static uintptr_t aq_lag(intptr_t p) {
 static void aq_shut(intptr_t p) {
  struct aq *a = (struct aq*) p;
  a->dispose(a->q, 1);
- alloc(a, 0); }
+ love_realloc(a, 0); }
 #else
 #define horn_mac 0
 static intptr_t aq_open(int rate, int *err) { return *err = ENODEV, -1; }

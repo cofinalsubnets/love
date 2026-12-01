@@ -523,10 +523,10 @@
                bz-head
                (cats (map (s \ clay-show (cl-fn s)) bz-specs))])
    bz-ledger
-    [["pointers" "bz_dblock's d and r, bz_dwalk's d and w" "bz2.c hands them over whole, d from alloc or its state, r over the string, w from its caller"]
+    [["pointers" "bz_dblock's d and r, bz_dwalk's d and w" "bz2.c hands them over whole, d from love_realloc or its state, r over the string, w from its caller"]
      ["sink" "w's p holds oc bytes" "w is all zero, or bz2_into's out and cap (srctree.c)"]
      ["reader" "br_get from bz_dec and bz_step" "n + 9 fits, i <= n + 9, k <= 64: bz2.c's framing; bz_dblock checks them for itself"]
-     ["alloc" "NULL or the bytes asked for" "alloc.c, as inflate's ledger has it"]
+     ["love_realloc" "NULL or the bytes asked for" "love.h, as inflate's ledger has it"]
      ["word" "oc fits its word, and a word read back fits" "the C type; `havw` states the second"]
      ["widths" "tn <= 2^lim, ms fits" "bz-ok checks the numbers, bz.l's one binding"]]
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))

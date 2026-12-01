@@ -84,13 +84,13 @@ static love_noinline struct g *host_inflate_feed(struct g *g) {
  if (x == 1) {                                   // the rest: whole bytes still buffered, then the feed's tail
   S->r.bb >>= S->r.bc & 7, S->r.bc -= S->r.bc & 7;
   for (; S->r.bc; S->r.bb >>= 8, S->r.bc -= 8) tail[rn++] = (uint8_t) S->r.bb; }
- if (x < 0) { alloc(b, 0); return g->sp[1] = x == -2 ? putcharm(1) : ZeroPoint, g->sp += 1, g; }
+ if (x < 0) { love_realloc(b, 0); return g->sp[1] = x == -2 ? putcharm(1) : ZeroPoint, g->sp += 1, g; }
  uintptr_t tn = x == 1 ? rn + (n - ip) : 0,
            need = str_width(on) + (x == 1 ? str_width(tn) + Width(struct chain) : 0);
- if (!ok(g = have(g, need))) { alloc(b, 0); return g; }
+ if (!ok(g = have(g, need))) { love_realloc(b, 0); return g; }
  struct str *o = ini_str(bump(g, str_width(on)), on);
  memcpy(o->bytes, b, on);
- alloc(b, 0);
+ love_realloc(b, 0);
  if (x != 1) return g->sp[1] = word(o), g->sp += 1, g;
  struct str *t = ini_str(bump(g, str_width(tn)), tn);
  memcpy(t->bytes, tail, rn), memcpy(t->bytes + rn, txt(g->sp[1]) + ip, n - ip);   // re-read: have may move it
@@ -103,7 +103,7 @@ LvDef("inflate-new", inflate_new, 1, "gz");
 LvDef("inflate-feed", inflate_feed, 2, "gz");
 
 // (deflate s) -> the raw stream | (): gz-deflate's twin to the byte (test/host/gzdeflate.l's
-// gz-deflatel states it, gzc.l holds them equal). scratch is one alloc block; count, str0 the
+// gz-deflatel states it, gzc.l holds them equal). scratch is one love_realloc block; count, str0 the
 // answer, emit again, as str0 moves the source
 #define DF_WSIZE 32768u
 #define DF_WMASK 32767u
@@ -448,12 +448,12 @@ static uint64_t df_gcost(struct df_ar *a, const uint32_t *cnt, const uint64_t *x
 static int df_omatch(const uint8_t *s, uintptr_t n, uintptr_t i, uintptr_t B, struct df_opt *o) {
  uintptr_t nm = 0;
  for (uintptr_t j = 0; j < B; j++) {
-  if (o->capm - nm < 258) {                      // alloc keeps nothing: grown by a copy
+  if (o->capm - nm < 258) {                      // grown by a copy
    uintptr_t c2 = o->capm * 2 + 4096;
-   uint16_t *l2 = alloc(NULL, c2 * sizeof *l2), *d2 = l2 ? alloc(NULL, c2 * sizeof *d2) : NULL;
-   if (!d2) { if (l2) alloc(l2, 0); return 0; }
+   uint16_t *l2 = love_realloc(NULL, c2 * sizeof *l2), *d2 = l2 ? love_realloc(NULL, c2 * sizeof *d2) : NULL;
+   if (!d2) { if (l2) love_realloc(l2, 0); return 0; }
    if (nm) memcpy(l2, o->ml, nm * sizeof *l2), memcpy(d2, o->md, nm * sizeof *d2);
-   if (o->ml) alloc(o->ml, 0), alloc(o->md, 0);
+   if (o->ml) love_realloc(o->ml, 0), love_realloc(o->md, 0);
    o->ml = l2, o->md = d2, o->capm = c2; }
   o->mo[j] = (uint32_t) nm;
   uintptr_t left = n - i - j;
@@ -477,7 +477,7 @@ static uintptr_t df_oblock(const uint8_t *s, uintptr_t n, uintptr_t i, struct df
  df_opass(s, i, 0, B, o, a, &bk, &bxb);
  // the grid: running counts every g tokens
  unsigned g = bk / DF_OGRID > DF_OSTEP ? bk / DF_OGRID : DF_OSTEP, G = (bk + g - 1) / g;
- uint32_t *cnt = alloc(NULL, (uintptr_t) (G + 1) * 316 * sizeof *cnt + (G + 1) * (sizeof(uint64_t) + sizeof(uintptr_t))
+ uint32_t *cnt = love_realloc(NULL, (uintptr_t) (G + 1) * 316 * sizeof *cnt + (G + 1) * (sizeof(uint64_t) + sizeof(uintptr_t))
                              + 2 * (G + 1) * sizeof(unsigned));
  if (!cnt) { t->err = 1; return n; }
  uint64_t *xbp = (uint64_t*) (cnt + (uintptr_t) (G + 1) * 316);
@@ -523,7 +523,7 @@ static uintptr_t df_oblock(const uint8_t *s, uintptr_t n, uintptr_t i, struct df
   memset(a->fl, 0, 286 * sizeof *a->fl), memset(a->fd, 0, 30 * sizeof *a->fd), pxb = 0;
   df_ocount(o->best, pk, a->fl, a->fd, &pxb);
   df_flush(t, a, o->best, pk, pxb, s, i + pos[ga], i + pos[gb], gb == G && e >= n); }
- alloc(cnt, 0);
+ love_realloc(cnt, 0);
  return e; }
 
 static void df_fixed(struct df_ar *a) {
@@ -536,14 +536,14 @@ static void df_fixed(struct df_ar *a) {
 #define DF_ONB (((DF_OBLOCK + 1) * (3 * sizeof(uint32_t) + 3 * sizeof(uint16_t)) + DF_OBLOCK * sizeof(uint32_t) + 3) & ~(uintptr_t) 3)
 #define DF_ONF ((3u << 16) + 2 * DF_WSIZE)
 static struct df_opt *df_onew(void) {
- struct df_opt *o = alloc(NULL, sizeof *o);
- uint8_t *b = o ? alloc(NULL, DF_ONB + DF_ONF * sizeof(uint32_t)) : NULL;
- if (!b) { if (o) alloc(o, 0); return NULL; }
+ struct df_opt *o = love_realloc(NULL, sizeof *o);
+ uint8_t *b = o ? love_realloc(NULL, DF_ONB + DF_ONF * sizeof(uint32_t)) : NULL;
+ if (!b) { if (o) love_realloc(o, 0); return NULL; }
  o->price = (uint32_t*) b, o->mo = o->price + DF_OBLOCK + 1, o->tok = o->mo + DF_OBLOCK + 1,
  o->best = o->tok + DF_OBLOCK + 1, o->len = (uint16_t*) (o->best + DF_OBLOCK),
  o->dist = o->len + DF_OBLOCK + 1, o->ml = o->md = NULL, o->capm = 0;
  return o; }
-static void df_ofree(struct df_opt *o) { alloc(o->ml, 0), alloc(o->md, 0), alloc(o->price, 0), alloc(o, 0); }
+static void df_ofree(struct df_opt *o) { love_realloc(o->ml, 0), love_realloc(o->md, 0), love_realloc(o->price, 0), love_realloc(o, 0); }
 // the finder empty over s, its window s[0..i0)
 static void df_oseek(struct df_opt *o, const uint8_t *s, uintptr_t n, uintptr_t i0) {
  uint32_t *h = (uint32_t*) ((uint8_t*) o->price + DF_ONB);
@@ -669,7 +669,7 @@ static intptr_t df_st_feed(struct df_st *S, const uint8_t *in, uintptr_t n, int 
     df_tok(buf, S->n, 1, z, &a), last = S->n <= z->i;
     df_flush(&t, &a, a.tok, z->k, z->xb, buf, z->i0, z->i, last); }
   df_align(&t), S->magic = 0; }
- if (S->o.ml) alloc(S->o.ml, 0), alloc(S->o.md, 0), S->o.ml = S->o.md = NULL;
+ if (S->o.ml) love_realloc(S->o.ml, 0), love_realloc(S->o.md, 0), S->o.ml = S->o.md = NULL;
  S->acc = t.acc, S->nb = t.nb;
  if (t.err) return S->magic = 0, -1;
  return (intptr_t) t.op; }
@@ -677,20 +677,20 @@ static intptr_t df_st_feed(struct df_st *S, const uint8_t *in, uintptr_t n, int 
 // the image lane, no twin: into the caller's buffer, the optimal parse
 intptr_t deflate_raw(struct g *g, unsigned char const *in, uintptr_t n,
                         unsigned char *out, uintptr_t cap) {
- uint8_t *m = alloc(NULL, DF_ARENA);
+ uint8_t *m = love_realloc(NULL, DF_ARENA);
  int64_t got;
  if (!m) return -1;
  got = df_go(in, 0, n, out, cap, m, 1);
- alloc(m, 0);
+ love_realloc(m, 0);
  return (intptr_t) got; }
 // against a preset dictionary, inflate_dict's dic
 intptr_t deflate_dict(struct g *g, unsigned char const *in, uintptr_t n,
                          unsigned char const *dic, uintptr_t nd, unsigned char *out, uintptr_t cap) {
- uint8_t *m = alloc(NULL, DF_ARENA), *s = m ? alloc(NULL, nd + n) : NULL;
+ uint8_t *m = love_realloc(NULL, DF_ARENA), *s = m ? love_realloc(NULL, nd + n) : NULL;
  int64_t got = -1;
  if (s) memcpy(s, dic, nd), memcpy(s + nd, in, n), got = df_go(s, nd, nd + n, out, cap, m, 1);
- if (s) alloc(s, 0);
- if (m) alloc(m, 0);
+ if (s) love_realloc(s, 0);
+ if (m) love_realloc(m, 0);
  return (intptr_t) got; }
 
 // nh chunks raw[end[j] .. end[j + 1]) under one code: tab a block of no tokens that states it, and
@@ -700,9 +700,9 @@ intptr_t deflate_dict(struct g *g, unsigned char const *in, uintptr_t n,
 intptr_t deflate_hot(struct g *g, unsigned char const *raw, uintptr_t const *end, uintptr_t nh,
                      unsigned char *z, uintptr_t cap, uintptr_t *zend,
                      unsigned char *tab, uintptr_t tcap) {
- uint8_t *m = alloc(NULL, DF_ARENA);
+ uint8_t *m = love_realloc(NULL, DF_ARENA);
  struct df_opt *o = m ? df_onew() : NULL;
- uint32_t *tk = o ? alloc(NULL, (end[nh] - end[0]) * sizeof *tk) : NULL, *kn = tk ? alloc(NULL, nh * sizeof *kn) : NULL;
+ uint32_t *tk = o ? love_realloc(NULL, (end[nh] - end[0]) * sizeof *tk) : NULL, *kn = tk ? love_realloc(NULL, nh * sizeof *kn) : NULL;
  intptr_t got = -1;
  struct df_ar a;
  if (!kn) goto out;
@@ -746,23 +746,23 @@ intptr_t deflate_hot(struct g *g, unsigned char const *raw, uintptr_t const *end
   w += kn[j], zend[j + 1] = t.op; }
  if (t.err) got = -1;
 out:
- if (kn) alloc(kn, 0);
- if (tk) alloc(tk, 0);
+ if (kn) love_realloc(kn, 0);
+ if (tk) love_realloc(tk, 0);
  if (o) df_ofree(o);
- if (m) alloc(m, 0);
+ if (m) love_realloc(m, 0);
  return got; }
 
 love_noinline static struct g *host_deflate(struct g *g) {
  word sw = g->sp[0];
- uint8_t *m = strp(sw) ? alloc(NULL, DF_ARENA) : NULL;
+ uint8_t *m = strp(sw) ? love_realloc(NULL, DF_ARENA) : NULL;
  int64_t want, got;
  if (!m) { g->sp[0] = ZeroPoint; return g; }
  want = df_go((const uint8_t*) txt(sw), 0, len(sw), 0, (uintptr_t) -1, m, 0);
- if (want < 0) { alloc(m, 0); g->sp[0] = ZeroPoint; return g; }
- if (!ok(g = str0(g, (uintptr_t) want))) return alloc(m, 0), g;   // the source is re-read off the stack: str0 may move it
+ if (want < 0) { love_realloc(m, 0); g->sp[0] = ZeroPoint; return g; }
+ if (!ok(g = str0(g, (uintptr_t) want))) return love_realloc(m, 0), g;   // the source is re-read off the stack: str0 may move it
  got = df_go((const uint8_t*) txt(g->sp[1]), 0, len(g->sp[1]),
              (uint8_t*) txt(g->sp[0]), (uintptr_t) want, m, 0);
- alloc(m, 0);
+ love_realloc(m, 0);
  g->sp[1] = got != want ? ZeroPoint : g->sp[0];
  return g->sp++, g; }
 
@@ -771,11 +771,11 @@ love_noinline static struct g *host_deflate_best(struct g *g) {
  word sw = g->sp[0];
  if (!strp(sw)) return g->sp[0] = ZeroPoint, g;
  uintptr_t n = len(sw), cap = n + n / 1024 + 64;
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *out = love_realloc(NULL, cap);
  intptr_t got = out ? deflate_raw(g, (const uint8_t*) txt(sw), n, out, cap) : -1;
- if (got < 0) { if (out) alloc(out, 0); return g->sp[0] = ZeroPoint, g; }
+ if (got < 0) { if (out) love_realloc(out, 0); return g->sp[0] = ZeroPoint, g; }
  if (ok(g = str0(g, (uintptr_t) got))) memcpy(txt(g->sp[0]), out, (uintptr_t) got), g->sp[1] = g->sp[0], g->sp++;
- alloc(out, 0);
+ love_realloc(out, 0);
  return g; }
 
 // (deflate-new best) -> a coder, deflate's or with best deflate-best's | (). (deflate-feed st b)
@@ -803,13 +803,13 @@ static struct g *df_lay(struct g *g, int end) {
  if (!cs || (!end && !strp(g->sp[1]))) return g->sp[ar] = ZeroPoint, g->sp += ar, g;
  struct df_st *S = (struct df_st*) cs->bytes;
  uintptr_t n = end ? 0 : len(g->sp[1]), cap = df_st_room(S, n, end);
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *out = love_realloc(NULL, cap);
  intptr_t got = out ? df_st_feed(S, end ? (const uint8_t*) "" : (const uint8_t*) txt(g->sp[1]), n, end, out, cap) : -1;
  if (got >= 0 && ok(g = str0(g, (uintptr_t) got))) {   // pushes: out over the args
   memcpy(txt(g->sp[0]), out, (uintptr_t) got);
   g->sp[ar + 1] = g->sp[0], g->sp += ar + 1; }
  else if (ok(g)) g->sp[ar] = ZeroPoint, g->sp += ar;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 love_noinline static struct g *host_deflate_feed(struct g *g) { return df_lay(g, 0); }
 love_noinline static struct g *host_deflate_end(struct g *g) { return df_lay(g, 1); }

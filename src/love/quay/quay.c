@@ -1,8 +1,6 @@
 #include "quay.h"
 #include "cp437.h"
 #include "../../apps/moon/lib/moonlibc/ctype/ucd.h"
-#include <stddef.h>
-void *alloc(void *p, size_t n);  // the runtime's heap (alloc.c, or the seat's own)
 
 // *e <- cp in the current pen; a cleared cell is cp 0 in it too, so erased ground keeps
 // the program's background (BCE)
@@ -266,12 +264,12 @@ static void cb_oscq(struct cb *c) {
     else if (c->ob[1] == '1') cb_say(c, "\033]11;rgb:0000/0000/0000\a"); } }
 
 void cb_unclip(struct cb *c) {
-  if (c->clip) alloc(c->clip, 0);
+  if (c->clip) love_realloc(c->clip, 0);
   c->clip = 0, c->cn = 0, c->cst = 0; }
 
 // an osc 52 body begins: the buffer is taken now, and with none to take the body is refused
 static void cb_clipopen(struct cb *c) {
-  if (!c->clip) c->clip = alloc(0, cb_clipn);
+  if (!c->clip) c->clip = love_realloc(0, cb_clipn);
   c->esc = 18, c->cn = 0, c->cst = c->clip ? 1 : 2; }
 
 // osc 52's end: a whole body waits for its reader, a refused one goes
