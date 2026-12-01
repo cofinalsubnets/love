@@ -12,9 +12,9 @@ ls $s/*.o > /dev/null 2>&1 || { echo "test/holo/a64gas: no a64codec objects, not
 rm -rf $d && mkdir -p $d
 at="--no-show-raw-insn --no-leading-addr"
 ma=+lse,+crc,+aes,+sha2
-# the instruction lines of an object, as llvm writes them
+# the instruction lines of objects, as llvm writes them
 lines() { llvm-objdump -d --mattr=$ma "$@" | grep -P '^ *\t' | sed 's/^ *\t//'; }
-for o in $s/*.o; do lines $at $o; done \
+lines $at $s/*.o \
   | grep -vP '^(b|bl|b\.[a-z]+|cbn?z|tbn?z|adrp?|udf)\t' | grep -v '<' | grep -vP '^\s*\.' | sort -u > $d/want
 { echo "  .text"; echo "f:"; sed 's/^/  /' $d/want; } > $d/t.S
 $love cc -t a64 -c -o $d/ours.o $d/t.S || { echo "test/holo/a64gas: mooncc refused the lines"; exit 1; }
