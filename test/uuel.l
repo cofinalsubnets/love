@@ -44,6 +44,31 @@
  ; pathscomp0's middle point is read by both its paths: neither can be a goal alone
  ('tac-apply-dependent = tl-why (_ \ elq 'tl-no10 '(pi a nat c nat (paths nat a c)) '(by (intro a c) (apply pathscomp0)))))
 
+; revert lays a hypothesis back in the goal: a vector by induction on its length over every tail.
+; induction on a path to a hypothesis abstracts both
+(test
+ (defn tl-vec (pi n nat UU) (lam n (nat_rect (lam q UU) unit (lam k r (total2 h nat r)) n)))
+ (defn tl-vlen (pi l (total2 n nat (tl-vec n)) nat)
+   (lam l ((nat_rect (lam q (pi v (tl-vec q) nat)) (lam v 0) (lam k IH v (succ (IH (pr2 v)))) (pr1 l)) (pr2 l))))
+ (elq 'tl-vlen1 '(pi l (total2 n nat (tl-vec n)) (paths nat (tl-vlen l) (pr1 l)))
+   '(by (intro l) (induction l) (intro n v) (revert v) (induction n)
+        (intro v) reflexivity (intro k IH v) (exact (cong (lam m (succ m)) (IH (pr2 v))))))
+ ('tac-revert-needed = tl-why (_ \ elq 'tl-no31 '(pi A UU x A (paths A x x)) '(by (intro A x) (revert A) (intro B y) reflexivity)))
+ ('tac-revert-name = tl-why (_ \ elq 'tl-no32 '(pi A UU x A (paths A x x)) '(by (intro A x) (revert z) reflexivity)))
+ (elq 'tl-pind '(pi A UU a A b A e (paths A a b) (paths A b a)) '(by (intro A a b e) (induction e) reflexivity))
+ (tl-has (ELT 'tl-pind) 'paths_rect)
+ (elq 'tl-ptr '(pi A UU P (pi x A UU) a A b A e (paths A a b) p (P a) (P b))
+   '(by (intro A P a b e p) (revert p) (induction e) (intro p) (exact p)))
+ ('tac-induction-paths = tl-why (_ \ elq 'tl-no33 '(pi x nat e (paths nat 0 (succ x)) empty) '(by (intro x e) (induction e))))
+ ; a recursor laid whole may name sym, trans and cong in its methods
+ (elq 'tl-rsn '(pi n nat (paths nat n n))
+   '(lam n (nat_rect (lam m (paths nat m m)) (trans (idpath 0) (idpath 0)) (lam k ih (cong (lam x (succ x)) ih)) n)))
+ (elq 'tl-rsc '(pi A UU w (coprod A A) (paths (coprod A A) w w))
+   '(lam A w (coprod_rect (lam c (paths (coprod A A) c c)) (lam a (sym (idpath (ii1 a)))) (lam b (sym (sym (idpath (ii2 b))))) w)))
+ (elq 'tl-rsu '(pi u unit (paths unit u u)) '(lam u (unit_rect (lam v (paths unit v v)) (sym (idpath tt)) u)))
+ (elq 'tl-rsp '(pi A UU a A b A e (paths A a b) (paths A b a))
+   '(lam A a b e (paths_rect (lam y q (paths A y a)) (sym (idpath a)) e))))
+
 ; induction, by the kernel's recursors and a declared family's; a case kept as a path; rewrite
 (test
  (elq 'tl-plusr0 '(pi n nat (paths nat (add n 0) n))

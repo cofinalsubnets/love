@@ -857,13 +857,22 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (<t == 'by || el-by? <t || el-by? >t))
-   (el-rec? t) (two? t && memq <t '(nat_rect bool_rect) && el-by? t)
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw) || el-by? <t || el-by? >t))
+   (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
+      (Mw P e) (vof (el-cat [['M (el-vof en P)]] e))
+      (tyof w) (: w2 (el-inf cx en d w) [w2 (el-ty cx en d w2)])
     (t @ ['nat_rect P z s w] ['nat_rect P (el cx en d z (M P '(M 0))) (el cx en d s (M P '(pi j nat (pi ih (M j) (M (succ j))))))
                                (el cx en d w 'nat)]
-         ['bool_rect P a b w] ['bool_rect P (el cx en d a (M P '(M true))) (el cx en d b (M P '(M false))) (el cx en d w 'bool)]))
+         ['bool_rect P a b w] ['bool_rect P (el cx en d a (M P '(M true))) (el cx en d b (M P '(M false))) (el cx en d w 'bool)]
+         ['unit_rect P a w] ['unit_rect P (el cx en d a (M P '(M tt))) (el cx en d w 'unit)]
+         ['coprod_rect P f g w]
+          (tyof w @ [w2 ['coprod A B]] ['coprod_rect P (el cx en d f (Mw P [['A A]] '(pi a A (M (ii1 a)))))
+                                                       (el cx en d g (Mw P [['B B]] '(pi b B (M (ii2 b))))) w2]
+                    (scare 'el-rec t))
+         ['paths_rect P r e]
+          (tyof e @ [e2 ['paths _ a _]] ['paths_rect P (el cx en d r (Mw P [['a a]] '(M a (idpath a)))) e2] (scare 'el-rec t))))
 
    ; --- check against the goal ---
    (el cx en d t G)
@@ -1089,7 +1098,8 @@
                                                     (two? r2 && !(el-esc d (d + 1) (d + 1) <r2) ? r2 ()))))
            (: (go l) (l @ (x . u) (el-stuck d x @ r (two? r ? r (go u))) ()) (go >v))))
    ; induction on h: the motive is the goal with h abstracted, each method a goal
-   (tind h g)
+   (tind h g) (g @ [cx en d _ _] (: h2 (el-inf cx en d h) (el-ty cx en d h2 @ ['paths A a b] (tpind A a b h2 g) _ (tind0 h g))))
+   (tind0 h g)
    (g @ [cx en d G [Wg Wh]]
     (: h2 (el-inf cx en d h) Th (el-ty cx en d h2) z (el-fresh d)
        MW (Wg != () && nom? h2 && two? (assq h2 cx) ? (wtry (_ \ (: m ['lam z (wsub h2 z Wg)] _ (tmot m Th h g) m))) ())
@@ -1115,6 +1125,27 @@
                                                                  (el-subst z S B)]])
                   (tgs [T] (ps \ [['the Ty <ps] ['pr1 h2] ['pr2 h2]])))
       Tf (el-fam Tf () @ [nm vs] (tfam nm vs h2 M Mv g) (tfail 'tac-induction-type h g)))))
+   ; induction on e : a = y, e and y hypotheses: the motive abstracts both, the one method is the
+   ; goal at a and rfl
+   (tpind A a b e g)
+   (g @ [cx en d G [Wg Wh]]
+    (: R (el-rb en 0 d) y (R b) ar (R a)
+       _ (nom? e && two? (assq e cx) && nom? y && y != e && two? (assq y cx) && !(el-has d b a) ? 1 (tfail 'tac-induction-paths e g))
+       y2 (intern ("eb" + show d)) e2 (intern ("ec" + show d))
+       M ['lam y2 ['lam e2 (el-subst e e2 (el-subst y y2 (R G)))]]
+       _ (trap (_ \ chk cx en d M (vof [['A A] ['a a]] '(pi b A (pi e (paths A a b) UU)))) 0 (_ \ _ \ tfail 'tac-motive e g))
+       W2 (Wg == () ? () (wtry (_ \ wsub e ['idpath ar] (wsub y ar Wg))))
+     (tone [cx en d (el-app (el-app (el-vof en M) a) ['refl a]) [W2 Wh]] (h \ ['paths_rect M h e]))))
+   ; revert x: the goal over x, x gone from the context; the proof is applied to x
+   (trev1 x g)
+   (g @ [cx en d G [Wg Wh]]
+    (: A (assq x cx @ (_ A) A (tfail 'tac-revert-name x g))
+       xv (assq x en 1) R (el-rb en 0 d)
+       _ (any (c \ <c != x && el-has d xv (c 1)) cx ? (tfail 'tac-revert-needed x g) 1)
+       T ['pi x (R A) (R G)]
+       (out l) (filter (c \ <c != x) l)
+       W2 (Wg == () ? () ['pi x (assq x Wh @ (_ Tw) Tw (R A)) Wg])
+     (tone [(out cx) (out en) d (el-vof en T) [W2 (out Wh)]] (h \ [h x]))))
    ; a declared family's recursor: params, motive, a goal per method, the target. the params
    ; end where a pi's domain is a motive, a pi per index and the target to a universe; an
    ; indexed family's motive abstracts its indices too, which one abstraction does not give
@@ -1185,6 +1216,7 @@
            ['exact u] (texact u g)
            ['apply f] (tapply f g)
            ['induction h] (tind h g)
+           ('revert . xs) (#xs = 1 ? (trev1 <xs g) (tseq (map (x \ ['revert x]) (rev xs)) g))
            ['case b h] (tcase b h () g)
            ['case b h x] (tcase b h [x] g)
            ['caseq b h] (tcase0 0 b h () g)
