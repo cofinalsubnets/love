@@ -93,6 +93,13 @@
         f (paint s 1 4 0 0)
         _ (test (sub? f "z   " 0)))
 
+; --- a tail of four or more plain blanks is erased where it starts; a reversed one is written ---
+   _ (: s (mkscr 2 10)
+        _ (scribe s "ab\r\n\e[7mcd    \e[m")
+        r0 (<(limned s 0 10 -1 0 0))
+        r1 (<(limned s 10 10 -1 0 0))
+        _ (test ("\e[0;39;49mab\e[8X" = r0) (sub? r1 "cd    \e[0;39;49m\e[4X" 0)))
+
 ; --- limn-rows answers its last pen, and a run in one pen says its sgr once ---
    _ (: s (mkscr 1 6)
         _ (scribe s "aaaaaa")

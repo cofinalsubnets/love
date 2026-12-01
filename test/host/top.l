@@ -53,9 +53,9 @@
       (has? t1 "load average:")
       !(has? t1 "\e[?1006h"))               ; no mouse
 
-   ; a repaint key draws without waiting out the delay
+   ; a repaint key draws without waiting out the delay: a frame each, as the sync marks tell
    r2 (run ["r" "r"] ["-P"])
-   _ (test (0 = r2 1) (2 < cnt <r2 "PID USER"))
+   _ (test (0 = r2 1) (2 < cnt <r2 "\e[?2026h"))
 
    ; the rich face, the default; its exit puts the mouse, cursor and screen back
    r3 (run [] [])

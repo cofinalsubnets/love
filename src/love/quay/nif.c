@@ -36,7 +36,7 @@
 //                                by paint.c; font () for the built-in 8x16; cur -1 for none
 //   (limned scr k n f fg bg) -> (s took f fg bg)   cells k..k+n-1 as an outer terminal's
 //                                escapes (mitty/limn.l's row), the pen threaded in and out,
-//                                stopping at a picture's tile
+//                                stopping at a picture's tile; a tail of 4+ plain blanks is ECH
 //   (fontrow f cp r)     -> n    row r of cp's glyph in font f (as font.l lays it), the
 //                                leftmost pixel bit 15; () for no font or no cp
 //   misuse answers () throughout
@@ -462,7 +462,15 @@ static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t
  static uint8_t const bit[8] = { cb_bold, cb_dim, cb_ital, cb_under, cb_blink, cb_rev, cb_hide, cb_strike };
  static char const *const on[8] = { ";1", ";2", ";3", ";4", ";5", ";7", ";8", ";9" };
  uintptr_t at = 0;
- intptr_t i = 0;
+ intptr_t i = 0, ts = n;
+ // a tail of plain blanks on one ground, four or more, is erased (ECH) where it starts
+ for (; ts > 0; ts--) {
+  struct cb_cell const *e = cb_at(c, k + ts - 1), *z = cb_at(c, k + n - 1);
+  if (!e || cb_clu(c, e->g) || e->bg != z->bg) break;
+  uint32_t g = e->g;
+  if (c->sel0 <= k + ts - 1 && k + ts - 1 < c->sel1) g ^= (uint32_t) cb_rev << 24;
+  if ((cb_cp(g) && cb_cp(g) != ' ') || g & 0x00e00000u || (g >> 24) & (cb_rev | cb_under | cb_strike)) break; }
+ if (n - ts < 4) ts = n;
  for (; i < n; i++) {
   struct cb_cell const *e = cb_at(c, k + i);
   if (!e) continue;
@@ -485,6 +493,7 @@ static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t
    at = limn_ink(o, limn_s(o, at, ";"), 38, (uint32_t) fg);
    at = limn_s(o, limn_ink(o, limn_s(o, at, ";"), 48, (uint32_t) bg), "m");
    pn[0] = fa, pn[1] = fg, pn[2] = bg; }
+  if (i == ts) { at = limn_s(o, limn_n(o, limn_s(o, at, "\033["), (uint32_t) (n - ts)), "X"); i = n; break; }
   int const vs = cb_wide(g) == cb_lead && v && cb_cp(v[1]);
   if (vs) at = limn_s(o, at, "\033[2X\0337");
   at = limn_u8(o, at, cb_cp(g));

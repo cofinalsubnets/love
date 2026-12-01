@@ -119,13 +119,13 @@
  (design-run p) (: lvl (load-level p @ l (l ? l (level p 1 1 ["#####" "#...#" "#####"] {} {})))
                    d (design-new lvl p)
                    vi (cite 'vi 'vi-main)
-                   ; vi on the level's file and a play of the level are stages of their own:
-                   ; each leaves the screen and the tty as it found them, so this one re-arms
-                   (visit f) (save d, f (), ttytake ())
+                   ; vi on the level's file and a play of the level are stages of their own,
+                   ; run away from this one
+                   (visit f) (save d, d 'stage 'away f)
                    (step c) (design-key d c,
                              d 'want @ 'vi (pin d 'want (), vi ? (visit (_ \ vi [p]), reload d) (tell d "no editor"))
                                        'play (pin d 'want (), visit (_ \ story-run (d 'lvl))))
-                   (stage (w \ h \ design-frame d w h) step (_ \ (d 'over))))
+                   (stage-run ({'show (w \ h \ design-frame d w h) 'step step 'over? (_ \ (d 'over))} @ g (pin d 'stage g, g))))
  design-usage "usage: love play edit LEVEL.l   (a story level; also love play design [LEVEL.l])"
  ; the one operand is a level file -- a dash word would be opened as one
  (design-main as)

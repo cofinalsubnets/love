@@ -1,8 +1,8 @@
 ; src/apps/mitty/limn.l -- to limn is to paint: cb cells onto an outer terminal, as escapes.
 ; cb says what is in a grid, wharf.l where the rectangle is, limn its cells at an origin.
 ; it takes a grid and an origin, never a pane or a mitty; the bars come as wharf-bars' list.
-; nothing is erased: a caller whose panes and bars tile its wharf writes every cell every
-; frame. a caller that leaves gaps owns them.
+; a row's tail of plain blanks is erased (ECH), the rest written: a caller whose panes and
+; bars tile its wharf covers every cell every frame. a caller that leaves gaps owns them.
 ; host-only (`glass` is cb's nif), so not in the corpus; test/limn.l is its gate.
 (module '(limn limn-across limn-bars limn-down limn-glyph limn-glyphs limn-go limn-half limn-ink
           limn-cursor limn-fresh limn-line limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr
