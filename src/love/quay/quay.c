@@ -1,3 +1,4 @@
+#include "../love.h"
 #include "quay.h"
 #include "cp437.h"
 #include "../../apps/moon/lib/moonlibc/ctype/ucd.h"
