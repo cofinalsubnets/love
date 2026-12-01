@@ -6,8 +6,8 @@ is the glue; main.c is the love frontend (the console is a quay cb, 50x30 cells
 of the 8x8 CGA font, laid over the dithered 1-bit frame). the image is baked on
 qemu's M7 by src/inle/mps2 (`imgpds`) and rides the pdx.
 
-    make -C src/love/user/playdate        # out/playdate/love.pdx (device + simulator)
-    make -C src/love/user/playdate sim    # run it in the Playdate Simulator
+    make -C src/love/playdate        # out/playdate/love.pdx (device + simulator)
+    make -C src/love/playdate sim    # run it in the Playdate Simulator
 
 **nothing foreign compiles or links the device half.** mooncc `-t t32sp`
 builds every object, pdglue.c included -- it owns pd_api.h and flattens the SDK

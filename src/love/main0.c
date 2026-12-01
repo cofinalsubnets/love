@@ -1,4 +1,4 @@
-// src/love/user/main0.c -- love0's boot, the ambient-cc bootstrap: a build tool with args, the
+// src/love/main0.c -- love0's boot, the ambient-cc bootstrap: a build tool with args, the
 // corpus self-test without. common.mk keeps it out of host_c; the Makefile names it into love0_o
 #include "love.h"
 #include <stdlib.h>

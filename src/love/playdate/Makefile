@@ -1,5 +1,5 @@
-# Playdate build. Run from the project root via `make -C src/love/user/playdate`, or
-# directly via `cd src/love/user/playdate && make`. Output lands in $(R)/out/playdate/
+# Playdate build. Run from the project root via `make -C src/love/playdate`, or
+# directly via `cd src/love/playdate && make`. Output lands in $(R)/out/playdate/
 # ($n.pdx at the top). Requires PLAYDATE_SDK_PATH for the C_API headers, the
 # simulator, and pdc, which bundles the .pdx.
 #
@@ -18,7 +18,7 @@
 #
 # Both halves bake the same program: the egg bootstrap (out/lib lcat headers,
 # delegated to the root) and lore's stones (stones.h, laid here). See main.c + pdglue.c.
-R := ../../../..
+R := ../../..
 include $(R)/common.mk
 
 hd = $(R)/out/playdate
@@ -41,7 +41,7 @@ CCACHE ?= $(shell command -v ccache 2>/dev/null)
 # love_horn_rate: the rate the song plays at, horn-rate's answer: a quarter of the SDK's 44.1k,
 # which pdglue.c lays four times
 mc_flags = -t t32sp -D tco=1 -D __STDC_HOSTED__=0 -D TARGET_PLAYDATE=1 -D TARGET_EXTENSION=1 -D data_section=0 -D love_horn_seat=1 -D love_horn_rate=11025 -D inf_heap=1 \
-  -Isrc/love/user/playdate -Iout/playdate -I. -Isrc/love -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include -I$(pd_sdk)/C_API
+  -Isrc/love/playdate -Iout/playdate -I. -Isrc/love -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include -I$(pd_sdk)/C_API
 # our own link. -Ttext 0 is where link_map.ld puts .text, which is the only thing
 # that script says about placement; --emit-relocs keeps the R_ARM_ABS32 sites so
 # the loader can slide them; -nostdlib makes an owed nom past our own runtime a
@@ -162,7 +162,7 @@ $(o)/Source/pdex.%: $(o)/pdex.%
 $(o)/main.o: main.c pdglue.h $(pd_h) | $(m)
 	@echo MOON	$@
 	@mkdir -p $(o)
-	@cd $(R) && LOVE_NO_IMAGE= out/love mooncc $(mc_flags) -c src/love/user/playdate/main.c $(or)/main.o
+	@cd $(R) && LOVE_NO_IMAGE= out/love mooncc $(mc_flags) -c src/love/playdate/main.c $(or)/main.o
 $(o)/%.o: $(S)/%.c $(pd_h) | $(m)
 	@echo MOON	$@
 	@mkdir -p $(dir $@)
@@ -173,7 +173,7 @@ $(o)/%.o: $(S)/%.c $(pd_h) | $(m)
 $(o)/pdglue.o: pdglue.c pdglue.h | $(m)
 	@echo MOON	$@
 	@mkdir -p $(o)
-	@cd $(R) && LOVE_NO_IMAGE= out/love mooncc $(mc_flags) -c src/love/user/playdate/pdglue.c $(or)/pdglue.o
+	@cd $(R) && LOVE_NO_IMAGE= out/love mooncc $(mc_flags) -c src/love/playdate/pdglue.c $(or)/pdglue.o
 
 $(o)/pdex.elf: $(pd_o) | $(m)
 	@echo MOON	$@
