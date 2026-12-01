@@ -195,7 +195,7 @@ hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
 hostnif_tests += test/host/pack.l   # directory packs: a verb runs, the table wins, a bad manifest refused
 hostnif_tests += test/host/grap.l test/host/chem.l   # grap and chem without plan 9 or groff
 hostnif_tests += test/host/tumble.l   # rigid bodies: rest, roll, friction, energy
-# test/host/sh.l drives out/lush via out/love, not PATH's love
+# test/host/sh.l drives lush through out/love, not PATH's love
 hostnif_tests += test/host/deflate.l   # deflate streams off the format's description, through every decoder
 hostnif_tests += test/host/xz.l test/host/bz2.l test/host/zstd.l   # the xz, bzip2 and zstd pulls against their whole-string reads
 hostnif_tests += test/host/crypt.l   # the shadow hashes, against drepper's vectors and libxcrypt
@@ -221,7 +221,7 @@ hostnif_tests += test/host/halfkay.l   # halfkay's reports to the byte, and its 
 # hostnif_j gates at once, longest first, a log shown only on failure; a parent's jobserver wins
 hostnif_j = 4
 hostnif_first = test/host/sh.l test/host/bee.l test/host/cook.l test/host/beeq.l test/host/court.l
-test_hostnif: host out$(hsuf)/lush
+test_hostnif: host
 	@rm -rf out$(hsuf)/hostnif && mkdir -p out$(hsuf)/hostnif
 	@$(MAKE) -s $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(hostnif_j)) hsuf=$(hsuf) \
 	   $(patsubst test/host/%.l,hostnif-%,$(filter $(hostnif_tests),$(hostnif_first)) $(filter-out $(hostnif_first),$(hostnif_tests)))
@@ -897,8 +897,8 @@ PORT ?= 7390
 nettest: host
 	@echo TEST $m "(127.0.0.1:$(PORT))"
 	@sh $R/test/net/loopback.sh $m $(PORT)
-# the tool gates (src/tools/Makefile); lush is needed by test/host/cook.l's SHELL pair
-test_tools: host out$(hsuf)/lush
+# the tool gates (src/tools/Makefile)
+test_tools: host
 	@$(MAKE) -C src/tools
 # test_gcheck: LvGcCheck traps a re-driven minor that copies again. GCDBG, not EXTRA_CFLAGS; shared
 # prerequisites named here so two sub-makes never race to write them

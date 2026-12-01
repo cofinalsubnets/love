@@ -404,9 +404,8 @@ helmfiles = src/apps/helm/unit.l src/apps/helm/sup.l src/apps/helm/moor.l src/ap
 # the sat solver, one module: the reference engines, the dimacs reader, the flat engine, the verb
 satfiles = src/apps/sat/sat.l src/apps/sat/dimacs.l src/apps/sat/flat.l src/apps/sat/cli.l
 $(ho)/sb: $(sbfiles)
-$(ho)/lush: $(lushfiles)
 $(ho)/helm: $(helmfiles)
-$(ho)/sb $(ho)/lush $(ho)/helm:
+$(ho)/sb $(ho)/helm:
 	@echo '$(t_cat)	'$@
 	@mkdir -p $(dir $@)
 	@{ echo '#!/usr/bin/env -S love'; cat $^; } > $@
@@ -1205,16 +1204,11 @@ $d/bin/cook $d/bin/libra:
 	@mkdir -p $(@D)
 	@$(call instool,$<,$@)
 
-# sb 🌱 and lush 🐚, each its own catted script: their sources carry no shebangs, so the
-# interpreter line then a plain cat. Each SEAT fires on the installed name -- lush's on its
-# basename, so `sh` through a symlink lands too.
-$d/bin/sb: $(sbfiles)
-$d/bin/lush: $(lushfiles)
-$d/bin/sb $d/bin/lush:
-	@echo '$(t_cat)	'$(abspath $@)
-	@install -d $(dir $@)
-	@{ echo '#!/usr/bin/env -S $(BIN)'; cat $^; } > $@
-	@chmod 755 $@
+# sb 🌱 and lush 🐚 ride the binary, which starts each by the name it is run under: a link
+# beside it, as the nest lays them
+$d/bin/sb $d/bin/lush: $d/bin/$(BIN)
+	@echo '$(t_ln)	'$(abspath $@)
+	@ln -sf $(BIN) $@
 
 # mooncc: the same verb-shim shape -- the compiler is the installed binary's own verb,
 # its layer woken by the picker (~ms, the whole-cat re-eval long gone). the home comes

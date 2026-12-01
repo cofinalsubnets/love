@@ -1,6 +1,5 @@
 ; lush: its pure parts, the job-control nifs, and the built shell driven end to end
-; through out/love (never PATH's love); the interactive loop on a pty. most runs take the
-; baked `love lush`, warm; a few take the assembled out/lush, which compiles at each start
+; through out/love (never PATH's love); the interactive loop on a pty
 ; run: cat test/00-init.l test/host/sh.l | out/love
 (load (open "src/apps/lush.l" "r"))
 (borrow 'lush)
@@ -174,7 +173,7 @@
   ["exec nosuchcmd123; echo after" "" 127]   ; a missing word ends the script (POSIX)
   ["exec echo hi | cat; echo end" "hi\nend\n"] ; in a stage it replaces only the stage
   ; a trap's blocked mask does not ride the exec: its own INT kills it (130)
-  ["trap 'echo T' INT; exec out/love out/lush -c 'kill -INT $$; echo NOT'" "" 130]
+  ["trap 'echo T' INT; exec out/love lush -c 'kill -INT $$; echo NOT'" "" 130]
   ["type exec" "exec is a shell builtin\n"]
   ; in a $( ) it replaces only the subshell, its status the substitution's
   ["x=$(exec echo hi); echo \"got $x\"" "got hi\n" 0]
@@ -347,10 +346,10 @@
 ; a cwd removed under us: pwd and the cd that leaves keep its path, as $PWD has it;
 ; a parent's stale $PWD is never what that falls back to
 (: d (cwd 0 + "/out/t-lushcwd")
-   lv (cwd 0 + "/out/love") ls (cwd 0 + "/out/lush")
+   lv (cwd 0 + "/out/love")
    _ (test (t-lush ("rm -rf " + d + "; mkdir -p " + d + "/e; cd " + d + "/e; rmdir ../e; pwd; cd ..; pwd; echo $OLDPWD")
             = (d + "/e\n" + d + "\n" + d + "/e\n")))
-   _ (test (t-lush ("mkdir -p " + d + "/f; cd " + d + "/f; PWD=/stale " + lv + " " + ls + " -c 'rmdir ../f; pwd'")
+   _ (test (t-lush ("mkdir -p " + d + "/f; cd " + d + "/f; PWD=/stale " + lv + " lush -c 'rmdir ../f; pwd'")
             = (d + "/f\n")))
    (t-lush ("rm -rf " + d)))
 ; ..and on a pty the prompt keeps it
@@ -843,7 +842,7 @@
    r1 (sh1 "printf '0:a\\n3:b\\n6:c|d\\n' | while IFS=: read -r v w; do echo \"$w\" | tr '|' '\\n' | while read -r x; do echo \"$v $x\"; done; done")
    r2 (sh1 "printf 'one\\ntwo\\nthree\\n' | { read a; cat; read c; echo \"a=$a c=$c\"; }")
    r3 (sh1 "printf 'p\\nq\\n' | { read a; exec 0< /dev/null; read b; echo \"a=$a b=[$b]\"; }")
-   r4 (sh1 "printf 'printf \"x\\\\n\" | while read b; do echo b=$b; done\\necho end\\n' | out/love out/lush")
+   r4 (sh1 "printf 'printf \"x\\\\n\" | while read b; do echo b=$b; done\\necho end\\n' | out/love lush")
    (test ("0 a\n3 b\n6 c\n6 d\n" = >r1)
          ("two\nthree\na=one c=\n" = >r2)
          ("a=p b=[]\n" = >r3)
@@ -856,7 +855,7 @@
    _ (say p "a=$(ls /proc/$$/fd); b=$(x=$(ls /proc/$$/fd); echo $x); echo $a $b\n")
    _ (close p)
    ; /bin/sh sheds the gate's own fds first
-   r (hark ["/bin/sh" "-c" "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec out/love timeout 20 out/love out/lush \"$0\""
+   r (hark ["/bin/sh" "-c" "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec out/love timeout 20 out/love lush \"$0\""
             (d + "/fd.sh")])
    _ (hark ["rm" "-rf" d])
    s (" " + snip >r 0 (#>r - 1) + " ")
