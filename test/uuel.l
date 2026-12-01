@@ -177,3 +177,9 @@
  (elq 'tl-wmot '(pi x nat (paths nat (add 2 x) (succ (succ x))))
       '(by (intro x) (induction x) reflexivity (intro k IH) reflexivity))
  (tl-has (ELT 'tl-wmot) '(lam ez1 (paths nat (add 2 ez1) (succ (succ ez1))))))
+
+; a lemma keeps its statement as written: a trans through it meets the middle as the lemma says it
+(test
+ (elq 'tl-wst '(pi y nat (paths nat (succ (succ y)) (succ (succ y))))
+      '(by (intro y) (exact (trans (sym (tl-wmot y)) (tl-wmot y)))))
+ (tl-has (ELT 'tl-wst) '(add 2 y)))

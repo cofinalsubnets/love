@@ -15,7 +15,8 @@
 
 ; --- the kernel: values, evaluation, conversion, checking ---
 (module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ vcs-of vof)
-(: GLOB {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {})
+; STM: each statement as written; only the elaborator's readback reads it, never a check
+(: GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {})
 
 (: (vsucc v) (charm? v ? (v + 1) ['succ v])
 
@@ -390,13 +391,13 @@
     (chk 0 0 0 u Tv,
      upoly nm T (ucommit nm),
      pin GLOB nm [Tv (vof 0 u)],
-     pin SRC nm [t],
+     pin SRC nm [t], pin STM nm [(sugar T0)],
      nm))
    (axm nm T0)
    (: _ (gnew nm) T (ulabs (sugar T0))
     (usort 0 0 0 T,
      upoly nm T (ucommit nm),
-     pin GLOB nm [(vof 0 T) ['nv nm]],
+     pin GLOB nm [(vof 0 T) ['nv nm]], pin STM nm [(sugar T0)],
      nm))
    ; Qed: checked like defn, then sealed with its own neutral as value, so applying the proof
    ; never builds its beta-normal form
@@ -404,7 +405,7 @@
    (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (usort 0 0 0 T, vof 0 T)
     (chk 0 0 0 u Tv,
      upoly nm T (ucommit nm),
-     pin GLOB nm [Tv ['nv nm]],
+     pin GLOB nm [Tv ['nv nm]], pin STM nm [(sugar T0)],
      nm))
    ; an obligation no one cites: checked, its type not kept. the mark tells the exporters it
    ; ran, and a cite of it is unbound
@@ -606,7 +607,7 @@
    (? (two? s && two? v && conv d v <s) (s 1)
       (atom? v) v
       (: R (x \ el-rb en s d x)
-         wf (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold d v) ())
+         wf (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
          fd (two? wf || peep ELH 2 0 = 1 ? () (el-refold en R s d v))
        (? (two? wf) <wf
           (two? fd) <fd
@@ -708,9 +709,9 @@
    ; under ELH 2 = 2 a refold stands only if it infers in the goal's context and the binders read
    ; back under it; a level of no known type refuses it
    ; a written term of the goal or a hypothesis, convertible to v: the smallest reads for it
-   (el-wfold d v)
+   (el-wfold en d v)
    (: tg (two? v ? <v v)
-      (go cs) (cs @ ([t w g _] . u) (g == tg && conv d v w ? [t] (go u)) ())
+      (go cs) (cs @ ([t w g _] . u) (g == tg && wtry (_ \ conv d v w && el-tyok en d t) ? [t] (go u)) ())
     (go (peep ELC 3 ())))
    (el-tyok en d t)
    (peep ELH 2 0 != 2 || (peep ELC 1 0 == en && (trap (_ \ (el-inf2 en d t, 1)) 0 (_ \ _ \ 0))))
@@ -962,10 +963,30 @@
                            (? (wbind? t) (: ps >>t (el-cat (catmap (p \ go p bs) (rev >(rev ps))) (go <(rev ps) ((t 1) . bs))))
                               (catmap (k \ go k bs) >t))))
     (go t ()))
-   (wcands en W)
+   ; a lambda laid in a head position is reduced, as the kernel infers no bare lambda
+   (wbeta t) (? (atom? t) t
+                (map wbeta t @ u (two? u && two? <u && <<u == 'lam && two? >u ? (: x (<u 1) b (<u 2) a <>u r >>u (wbeta (r == () ? (wsub x a b) ((wsub x a b) . r)))) u)))
+   (winst T as) (as @ (a . r) (T @ ['pi x _ B] (winst (wbeta (wsub x a B)) r) ()) T)
+   (wty Wh t)
+   (wtry (_ \ (? (nom? t) (assq t Wh @ (_ T) T (peep STM t () @ (T) T ()))
+      (two? t) (t @
+        ['sym p] (wty Wh p @ ['paths A x y] ['paths A y x] ())
+        ['trans p q] (wty Wh p @ ['paths A x _] (wty Wh q @ ['paths _ _ z] ['paths A x z] ()) ())
+        ['cong ['lam m b] p] (wty Wh p @ ['paths _ x y] ['paths '_ (wbeta (wsub m x b)) (wbeta (wsub m y b))] ())
+        (f . as) (nom? f ? (wty Wh f @ T (T == () ? () (winst T as))) ())
+        ())
+      ())))
+   ; written types of t's parts naming no binder of t's own
+   (wtys Wh t)
+   (: (go t bs) (? (atom? t) ()
+                   (el-cat (any (b \ wfree b t) bs ? () (wty Wh t @ T (T == () ? () [T])))
+                           (? (wbind? t) (: ps >>t (el-cat (catmap (p \ go p bs) (rev >(rev ps))) (go <(rev ps) ((t 1) . bs))))
+                              (catmap (k \ go k bs) >t))))
+    (go t ()))
+   (wcands en W t)
    (W @ [Wg Wh]
-    (: ts (el-uniq (el-cat (Wg == () ? () (wsubs Wg)) (catmap (h \ wsubs (h 1)) Wh)))
-       cs (catmap (t \ wtry (_ \ (: v (el-vof en t) [[t v (two? v ? <v v) (el-size 0 t)]]))) ts)
+    (: ts (el-uniq (el-cat (Wg == () ? () (wsubs Wg)) (el-cat (catmap (h \ wsubs (h 1)) Wh) (catmap wsubs (wtys Wh (two? t ? (map (u \ wtry (_ \ sugar u)) t) t))))))
+       cs (catmap (t \ wfree '_ t ? () (wtry (_ \ (: v (el-vof en t) [[t v (two? v ? <v v) (el-size 0 t)]])))) ts)
      (sort (map (c \ [(c 3) c]) cs) @ l (map (p \ p 1) l)))
     ())
    ; a written goal no longer the goal is dropped
@@ -1156,7 +1177,7 @@
 
    ; a tactic form on one goal; a list of them runs each on the first goal open
    (tstep t g0)
-   (: g (wok g0) _ (g @ [cx en _ _ W] (pin ELC 0 cx, pin ELC 1 en, pin ELC 3 (wcands en W)))
+   (: g (wok g0) _ (g @ [cx en _ _ W] (pin ELC 0 cx, pin ELC 1 en, pin ELC 3 (wcands en W t)))
    (? (nom? t) (t @ 'assumption (tassum g) 'reflexivity (trefl g) 'symmetry (tsym g)
                     'left (tside 1 g) 'right (tside 2 g) 'idtac (tid g) (tfail 'tac-unknown t g))
       (two? t && two? <t) (tseq t g)
