@@ -509,8 +509,8 @@
              command -v nosuchtool; echo st=$?
              type pwd nosuchtool 2>/dev/null; echo st=$?" "st=1\nst=1\npwd is a shell builtin\nst=1\n"]])
 ; ..and the mode: under -a an empty PATH answers the binary sh-spawnv would exec
-(: r (hark ["out/love" "out/lush" "-a" "-c"
-            "PATH=/nonexistent
+(: r (hark ["out/love" "lush" "-a" "-c"
+            "PATH=/nonexistent; ev -n \"(borrow 'posix)\"
              a=$(which tr); b=$(ev '(selfpath 0)')
              [ \"$a\" = \"$b\" ] && echo seat || echo other
              c=$(type tr); [ \"$c\" = \"tr is a verb of $b\" ] && echo verb || echo other
@@ -526,8 +526,8 @@
             "p=$PATH; PATH=/nonexistent; which tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
    (test ("st=1\n" = >r)))
 ; ..and -g answers this binary where PATH finds nothing
-(: r (hark ["out/love" "out/lush" "-g" "-c"
-            "p=$PATH; PATH=/nonexistent; a=$(which tr); PATH=$p; b=$(ev '(selfpath 0)'); [ \"$a\" = \"$b\" ] && echo seat || echo other"])
+(: r (hark ["out/love" "lush" "-g" "-c"
+            "p=$PATH; PATH=/nonexistent; a=$(which tr); PATH=$p; ev -n \"(borrow 'posix)\"; b=$(ev '(selfpath 0)'); [ \"$a\" = \"$b\" ] && echo seat || echo other"])
    (test ("seat\n" = >r)))
 ; the in-image lane: tools that answer a status rather than quit
 (test (all (\ w (two? (sh-imgfn shS w)))
