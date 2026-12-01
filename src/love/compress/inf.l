@@ -788,7 +788,6 @@
      'proofs
       {"w1e-2" '(lam k (idpath false))
        "s4-1" '(inf-lttrans i 288 320 w1 (idpath false))
-       "s4-2" '(inf-wlit vj3 w gw (inf-letrans vj3 15 63 b3 (idpath false)))
        "w1b-1" '(inf-lelt (succ i) 288 (inf-pow w) (inf-ltsu i 288 w1) (inf-wfit288 w gw))
        "w1b-2" '(inf-ltsu i 288 w1)
        "w1b-3" '(inf-updle Lz i vj3 15 a2 b3)
@@ -916,7 +915,7 @@
        "w1e-7" 'C3
        "s4-1" '(inf-lttrans i Hc 19 w1 a3)
        "s4-2" '(hord i (inf-lttrans i Hc 19 w1 a3))
-       "s4-3" '(inf-lttrans xt4 8 (inf-pow w) t4e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+       "s4-3" '(inf-lttrans xt4 8 16 t4e7 (idpath false))
        "w1b-1" '(inf-wlit (succ i) w gw (inf-letrans (succ i) 19 63 (inf-ltsu i 19 (inf-lttrans i Hc 19 w1 a3)) (idpath false)))
        "w1b-2" '(inf-ltsu i Hc w1)
        "w1b-3" '(inf-updle Cl (Ob i) xt4 15 a2 (inf-letrans xt4 8 15 (inf-ltle xt4 8 t4e7) (idpath false)))
@@ -948,7 +947,6 @@
        "i2-1" '(inf-lelt (add i rrj1) 458 (inf-pow w) (inf-add2 i 320 rrj1 138 Ti f7) W4)
        "s13-1" '(inf-lelt (add i k) 458 (inf-pow w) Ik W4)
        "s13-2" '(inf-lttrans (add i k) (add i rrj1) 320 (inf-ltaddl i k rrj1 w3) (inf-letrans (add i rrj1) (add H Hd) 320 g5 T3))
-       "s13-3" '(inf-wlit vj1 w gw (inf-letrans vj1 15 63 f8 (idpath false)))
        "w3b-1" '(inf-lelt (succ k) 138 (inf-pow w) Rk W1)
        "w3b-2" '(inf-ltsu k rrj1 w3)
        "w3b-3" '(inf-updle Lz (add i k) vj1 15 c2 f8)
@@ -1821,7 +1819,7 @@
      'proofs
       {"s1-1" 'Hi
        "s1-2" '(hord i Hi)
-       "s1-3" '(inf-lttrans xt1 8 (inf-pow w) t1e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+       "s1-3" '(inf-lttrans xt1 8 16 t1e7 (idpath false))
        "s2-1" '(inf-wlit (add i 1) w gw (inf-letrans (add i 1) 19 63 (inf-lt1 i 19 Hi) (idpath false)))
        "w1b-1" '(inf-updle Cl (Ob i) xt1 15 a2 (inf-letrans xt1 8 15 (inf-ltle xt1 8 t1e7) (idpath false)))
        "w1b-6" '(inf-subfall1 hclen i w1)
