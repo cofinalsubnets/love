@@ -29,7 +29,7 @@ static int macho_sign(int src, int dst, char *cmds, uint32_t ncb, long li, struc
       || ld32be(cd) != 0xfade0c02u || ld32be(cd + 24) || cd[37] != 2 || cd[39] != 12) return 1;
   uint32_t ho = ld32be(cd + 16), ns = (at + 4095) / 4096, cdsz = ho + 32 * ns,
            ssz = (20 + cdsz + 15) & ~15u;
-  if (ho < sizeof cd || ho > 4096 || !(blob = alloc(NULL, ssz))) goto out;
+  if (ho < sizeof cd || ho > 4096 || !(blob = love_realloc(NULL, ssz))) goto out;
   rc = -6;
   memset(blob, 0, ssz);
   memcpy(blob, sb, sizeof sb);
@@ -46,7 +46,7 @@ static int macho_sign(int src, int dst, char *cmds, uint32_t ncb, long li, struc
     sha256_of(win, n, blob + 20 + ho + 32 * k); }
   rc = pwrite(dst, blob, ssz, at) == (ssize_t) ssz ? 0 : -6;
  out:
-  alloc(blob, 0);
+  love_realloc(blob, 0);
   return rc; }
 static int macho_slideof(struct dl_phdr_info *in, size_t sz, void *d) {
   return *(uintptr_t*) d = in->dlpi_addr, 1; }
@@ -61,7 +61,7 @@ int image_lay_macho(int src, int dst, void const *buf, uintptr_t len, char *win)
   long si = -1, li = -1, ci = -1;
   uint32_t sfrom = 0;
   int rc = -6;
-  char *cmds = alloc(NULL, h[5]);
+  char *cmds = love_realloc(NULL, h[5]);
   if (!cmds || pread(src, cmds, h[5], 32) != (ssize_t) h[5]) goto out;
   for (uint32_t i = 0, at = 0, c[2]; i < h[4] && at + 8 <= h[5]; i++, at += c[1]) {
     memcpy(c, cmds + at, sizeof c);
@@ -106,5 +106,5 @@ int image_lay_macho(int src, int dst, void const *buf, uintptr_t len, char *win)
       || pwrite(dst, &len, sizeof len, (off_t) lenoff) != (ssize_t) sizeof len) rc = -6;
   if (!rc && ci >= 0) rc = macho_sign(src, dst, cmds, h[5], li, &ls, ci, sfrom, (uint8_t*) win);
  out:
-  alloc(cmds, 0);
+  love_realloc(cmds, 0);
   return rc; }

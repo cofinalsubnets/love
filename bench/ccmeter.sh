@@ -28,7 +28,7 @@ raster() {
 zstd() {
  printf '#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <stddef.h>\n' > "$W/zm.c"
  cat >> "$W/zm.c" <<'EOF'
-void *alloc(void *p, size_t n) { if (!n) { free(p); return 0; } return realloc(p, n); }
+#define love_realloc realloc
 #define ZS_STANDALONE
 #include "src/love/compress/zstd.c"
 static uint8_t s[1 << 24];

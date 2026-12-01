@@ -79,3 +79,12 @@ static love_inline void ff_free(struct mem **fl, void *p) {
          m->next = (*fl)->next;
     *fl = m;
     if (!r) return; } }
+
+// realloc over the list: a block big enough stays, else a copy; 0 frees
+static love_inline void *ff_realloc(struct mem **fl, void *p, size_t n) {
+  uintptr_t had = p ? ((uintptr_t*) p)[-1] - 1 : 0;
+  if (n && b2w(n) <= had) return p;
+  void *q = n ? ff_alloc(fl, b2w(n)) : NULL;
+  if (q && p) memcpy(q, p, had * sizeof(uintptr_t));
+  if (q || !n) ff_free(fl, p);
+  return q; }

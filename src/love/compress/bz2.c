@@ -195,19 +195,19 @@ static void bz_block(struct bz_e *e, struct bz_w *w, uintptr_t n, uint32_t crc) 
 
 static void bz_efree(struct bz_e *e) {
  void *p[] = {e->blk, e->sa, e->rk, e->tmp, e->cnt, e->mtf};
- for (unsigned i = 0; i < sizeof p / sizeof *p; i++) if (p[i]) alloc(p[i], 0);
- alloc(e, 0); }
+ for (unsigned i = 0; i < sizeof p / sizeof *p; i++) if (p[i]) love_realloc(p[i], 0);
+ love_realloc(e, 0); }
 
 // the coder's scratch for a level, its block blk when given (the caller's, never freed) | NULL
 static struct bz_e *bz_eopen(unsigned level, uint8_t *blk) {
  uintptr_t bn = level * 100000u - 19 + 8;
- struct bz_e *e = alloc(NULL, sizeof *e);
+ struct bz_e *e = love_realloc(NULL, sizeof *e);
  if (!e) return NULL;
  memset(e, 0, sizeof *e);
- e->blk = blk ? blk : alloc(NULL, bn);
- e->sa = alloc(NULL, bn * 4), e->rk = alloc(NULL, bn * 4);
- e->tmp = alloc(NULL, bn * 4), e->cnt = alloc(NULL, (bn > 256 ? bn : 256) * 4);
- e->mtf = alloc(NULL, (bn + 2) * 2);
+ e->blk = blk ? blk : love_realloc(NULL, bn);
+ e->sa = love_realloc(NULL, bn * 4), e->rk = love_realloc(NULL, bn * 4);
+ e->tmp = love_realloc(NULL, bn * 4), e->cnt = love_realloc(NULL, (bn > 256 ? bn : 256) * 4);
+ e->mtf = love_realloc(NULL, (bn + 2) * 2);
  if (e->blk && e->sa && e->rk && e->tmp && e->cnt && e->mtf) return bz_crcs(e->crct), e;
  if (blk) e->blk = NULL;
  return bz_efree(e), NULL; }
@@ -273,7 +273,7 @@ static int bz_es_close(struct bz_es *S, struct bz_w *w) {
 // n bytes of in, and with end the last block and the stream's crc -> 0, the bytes in *w | -1
 static int bz_es_feed(struct bz_es *S, const uint8_t *in, uintptr_t n, int end, struct bz_w *w) {
  uintptr_t m = S->nc + n, i = 0, lim = S->level * 100000u - 19;
- uint8_t *s = alloc(NULL, m ? m : 1), *blk = (uint8_t*) S + BZ_EHEAD;
+ uint8_t *s = love_realloc(NULL, m ? m : 1), *blk = (uint8_t*) S + BZ_EHEAD;
  if (!s) return -1;
  memcpy(s, S->carry, S->nc), memcpy(s + S->nc, in, n);
  w->acc = S->acc, w->k = S->bits;
@@ -287,7 +287,7 @@ static int bz_es_feed(struct bz_es *S, const uint8_t *in, uintptr_t n, int end, 
  rc = rc || w->bad;
  if (!rc) S->nc = m - i, memcpy(S->carry, s + i, S->nc);
  S->acc = w->acc, S->bits = w->k;
- alloc(s, 0);
+ love_realloc(s, 0);
  if (rc) S->magic = 0;
  return rc ? -1 : 0; }
 
@@ -295,7 +295,7 @@ static uintptr_t br_used(struct bz_r *r) { return r->i * 8 - r->k; }  // bits co
 
 // every stream in s[0..n) -> 0 | an error; -1 out of memory
 static int bz_dec(const uint8_t *s, uintptr_t n, struct bz_w *w) {
- struct bz_d *d = alloc(NULL, sizeof *d);
+ struct bz_d *d = love_realloc(NULL, sizeof *d);
  if (!d) return -1;
  bz_crcs(d->crct);
  struct bz_r r = { s, 0, n, 0, 0 };
@@ -323,7 +323,7 @@ static int bz_dec(const uint8_t *s, uintptr_t n, struct bz_w *w) {
    else { rc = 2; break; } }
   if (rc) break; }
  if (rc == 2 && br_past(&r)) rc = 3;      // nonsense read off the end is a short stream
- alloc(d, 0);
+ love_realloc(d, 0);
  return w->bad ? -1 : rc; }
 
 // bz_dec's walk cut at its blocks, and a block's bytes at BZ_ROOM; a block running past what the
@@ -380,7 +380,7 @@ love_noinline static struct g *host_bz2e(struct g *g) {
   memcpy(txt(g->sp[0]), w.p, w.on);
   g->sp[2] = g->sp[0], g->sp += 2; }
  else if (ok(g)) g->sp[1] = ZeroPoint, g->sp += 1;
- if (w.p) alloc(w.p, 0);
+ if (w.p) love_realloc(w.p, 0);
  return g; }
 
 // for a C caller with no g (srctree.c): exactly cap bytes into out -> cap, else -1
@@ -399,7 +399,7 @@ love_noinline static struct g *host_bz2d(struct g *g) {
  else if (ok(g = str0(g, w.on))) {
   if (w.on) memcpy(txt(g->sp[0]), w.p, w.on);
   g->sp[1] = g->sp[0], g->sp++; }
- if (w.p) alloc(w.p, 0);
+ if (w.p) love_realloc(w.p, 0);
  return g; }
 
 #define BZ_STSIZE (sizeof(struct bz_st) + sizeof(struct bz_d))
@@ -421,15 +421,15 @@ love_noinline static struct g *host_bz2_step(struct g *g) {
  struct bz_w w = {0};
  int rc = bz_step(S, d, (const uint8_t*) txt(g->sp[1]), len(g->sp[1]), oddp(g->sp[2]) && getcharm(g->sp[2]), &w);
  if (rc) {
-  if (w.p) alloc(w.p, 0);
+  if (w.p) love_realloc(w.p, 0);
   return g->sp[2] = rc == BZ_MORE ? putcharm(-1) : rc == BZ_DONE ? putcharm(0) : rc < 0 ? ZeroPoint : putcharm(rc),
          g->sp += 2, g; }
  uintptr_t k = S->bit / 8;                       // the bytes behind it, for the caller to drop
  S->bit -= 8 * k;
- if (!ok(g = have(g, str_width(w.on) + Width(struct chain)))) { if (w.p) alloc(w.p, 0); return g; }
+ if (!ok(g = have(g, str_width(w.on) + Width(struct chain)))) { if (w.p) love_realloc(w.p, 0); return g; }
  struct str *o = ini_str(bump(g, str_width(w.on)), w.on);
  if (w.on) memcpy(o->bytes, w.p, w.on);
- if (w.p) alloc(w.p, 0);
+ if (w.p) love_realloc(w.p, 0);
  struct chain *c = ini_chain(bump(g, Width(struct chain)), (intptr_t) o, putcharm((intptr_t) k));
  return g->sp[2] = word(c), g->sp += 2, g; }
 
@@ -458,7 +458,7 @@ static struct g *bz_lay(struct g *g, int end) {
   if (w.on) memcpy(txt(g->sp[0]), w.p, w.on);
   g->sp[ar + 1] = g->sp[0], g->sp += ar + 1; }
  else if (ok(g)) g->sp[ar] = ZeroPoint, g->sp += ar;
- if (w.p) alloc(w.p, 0);
+ if (w.p) love_realloc(w.p, 0);
  return g; }
 love_noinline static struct g *host_bz2e_feed(struct g *g) { return bz_lay(g, 0); }
 love_noinline static struct g *host_bz2e_end(struct g *g) { return bz_lay(g, 1); }

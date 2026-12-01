@@ -119,9 +119,9 @@ static struct g *lp_light(struct g *g, word cl, uintptr_t ib, uintptr_t il, bool
   for (word q = one ? ls : A(ls); chainp(q); q = B(q), nl++) {
    if (!lp_row(A(q))) return g->sp[0] = ZeroPoint, g;
    npt += llen(A(A(q))); }
- struct lamp *ls = alloc(NULL, (nl + 1) * sizeof *ls);
- uintptr_t *at = alloc(NULL, (nlt + 1) * sizeof *at);
- flo_t *pts = alloc(NULL, (3 * npt + 1) * sizeof *pts);
+ struct lamp *ls = love_realloc(NULL, (nl + 1) * sizeof *ls);
+ uintptr_t *at = love_realloc(NULL, (nlt + 1) * sizeof *at);
+ flo_t *pts = love_realloc(NULL, (3 * npt + 1) * sizeof *pts);
  struct lit t = {.nv = nv};
  flo_t lo[3], hi[3];
  bool good = ls && at && pts;
@@ -146,9 +146,9 @@ static struct g *lp_light(struct g *g, word cl, uintptr_t ib, uintptr_t il, bool
   for (int m = 3; m--; ) l = word(ini_chain(bump(g, chain_req), (intptr_t) r[m], (intptr_t) l));
   g->sp[0] = l; }
  else if (ok(g)) g->sp[0] = ZeroPoint;
- if (ls) alloc(ls, 0);
- if (at) alloc(at, 0);
- if (pts) alloc(pts, 0);
+ if (ls) love_realloc(ls, 0);
+ if (at) love_realloc(at, 0);
+ if (pts) love_realloc(pts, 0);
  return g; }
 love_noinline static struct g *host_lamp_light(struct g *g) { return lp_light(g, g->sp[0], 0, 1, 1); }
 love_noinline static struct g *host_lamp_lights(struct g *g) { return lp_light(g, g->sp[0], 1, 2, 0); }
@@ -264,7 +264,7 @@ love_noinline static struct g *host_lamp_open(struct g *g) {
   if (k < 3 && k && tray_nelem(tray(x)) != nv) return g->sp[0] = ZeroPoint, g;
   if (!k) nv = tray_nelem(tray(x)); }
  uintptr_t const nmax = tray_nelem(tray(g->sp[3])) / 8 + 1, w = b2w(tray_bytes(love_R, 1, nv));
- struct dbr *bs = alloc(NULL, nmax * sizeof *bs);
+ struct dbr *bs = love_realloc(NULL, nmax * sizeof *bs);
  struct day t = {.nv = nv};
  for (int k = 0; k < 3; k++) t.x[k] = tray_data(tray(g->sp[k]));
  bool const good = bs && dy_read(g->sp[3], &t, bs, nmax);
@@ -280,7 +280,7 @@ love_noinline static struct g *host_lamp_open(struct g *g) {
   for (int m = 3; m--; ) l = word(ini_chain(bump(g, chain_req), (intptr_t) r[m], (intptr_t) l));
   g->sp[0] = l; }
  else if (ok(g)) g->sp[0] = ZeroPoint;
- if (bs) alloc(bs, 0);
+ if (bs) love_realloc(bs, 0);
  return g; }
 // the brushes of db v meeting the box lo hi, laid into o where there is one, those from the
 // first walked marked so; their length, or -1 where db is not as it says
@@ -323,8 +323,8 @@ love_noinline static struct g *host_lamp_varies(struct g *g) {
  for (uintptr_t i = 0; i < nc; i++) {
   flo_t const *p = ps + 3 * i, *q = ps + 3 * ((i + 1) % nc), d[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]};
   nv += (uintptr_t) (love_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / gap) + 1; }
- flo_t *x = alloc(NULL, 3 * nv * sizeof *x);
- struct dbr *bs = alloc(NULL, nmax * sizeof *bs);
+ flo_t *x = love_realloc(NULL, 3 * nv * sizeof *x);
+ struct dbr *bs = love_realloc(NULL, nmax * sizeof *bs);
  struct day t = {.nv = nv};
  bool good = x && bs;
  if (good) {
@@ -345,8 +345,8 @@ love_noinline static struct g *host_lamp_varies(struct g *g) {
   flo_t const s = w[0] * (1 - w[1]) + w[2], m = s < 1 ? s : 1, o = m + (flo_t) 0.5 * (w[0] * w[1] * (1 - m));
   lo = i && lo < o ? lo : o, hi = i && o < hi ? hi : o; }
  bool const on = good && hi - lo > step;
- if (x) alloc(x, 0);
- if (bs) alloc(bs, 0);
+ if (x) love_realloc(x, 0);
+ if (bs) love_realloc(bs, 0);
  return g->sp[0] = good ? putcharm(on) : ZeroPoint, g; }
 static lvm(lvm_lamp_light) { LvmCallp(g, 1, host_lamp_light) }
 static lvm(lvm_lamp_lights) { LvmCallp(g, 2, host_lamp_lights) }

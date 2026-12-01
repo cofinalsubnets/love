@@ -453,8 +453,8 @@ struct bake_prof { int mode; char const *calls; struct image_opt o; uint64_t *ho
 static unsigned char *bake_read(char const *p, uintptr_t *n) {
   FILE *f = fopen(p, "rb");
   long l = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
-  unsigned char *b = l >= 0 && !fseek(f, 0, SEEK_SET) ? alloc(NULL, (uintptr_t) l + 1) : NULL;
-  if (b && fread(b, 1, (size_t) l, f) != (size_t) l) alloc(b, 0), b = NULL;
+  unsigned char *b = l >= 0 && !fseek(f, 0, SEEK_SET) ? love_realloc(NULL, (uintptr_t) l + 1) : NULL;
+  if (b && fread(b, 1, (size_t) l, f) != (size_t) l) love_realloc(b, 0), b = NULL;
   if (f) fclose(f);
   return *n = b ? (uintptr_t) l : 0, b; }
 
@@ -468,12 +468,12 @@ static int bake_prof_open(struct bake_prof *b) {
   if (h) b->hot = image_nums(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh / 2;
   if (c) {                                        // "index count" rows -> glaze.l's akeep, spaced
     uint64_t *r = image_nums(c, cn, &nc);
-    char *w = b->keep = alloc(NULL, 21 * (nc / 2) + 1);
+    char *w = b->keep = love_realloc(NULL, 21 * (nc / 2) + 1);
     if (w) *w = 0;
     for (uintptr_t j = 0; w && j + 1 < nc; j += 2)
       if (r[j + 1] >= 1024) w += sprintf(w, w == b->keep ? "%lu" : " %lu", (unsigned long) r[j]);
-    if (r) alloc(r, 0); }
-  if (cf) alloc(cf, 0);
+    if (r) love_realloc(r, 0); }
+  if (cf) love_realloc(cf, 0);
   return 1; }
 
 // FIXME too much code in string literals

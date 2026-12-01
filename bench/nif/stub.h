@@ -18,7 +18,6 @@
 
 const struct mint mint_zero = {0, 0};
 
-#include "../../src/love/alloc.c"               // a real allocator: deflate's arena asks it at run time
 
 struct g *strof(struct g *g, const char *s) { return g; }
 struct g *str0(struct g *g, uintptr_t n) { return g; }
