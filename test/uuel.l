@@ -150,3 +150,15 @@
                      '(by (intro X Q k) (exact (tl-kk X _ _)))))
        '(el-hole el-stuck))
  (peep GLOB 'tl-no28 0 == 0))
+
+; caseq keeps the goal whole and gives each arm only the scrutinee's value: an arm's term about
+; the scrutinee as it stands fits, where case would have laid the value in the goal
+(test
+ (elq 'tl-cq '(pi b bool P (pi x bool UU) t (pi e (paths bool b true) (P b)) f (pi e (paths bool b false) (P b)) (P b))
+      '(by (intro b P t f) (caseq b e) (exact (t e)) (exact (f e))))
+ (tl-why (_ \ elq 'tl-no30 '(pi b bool P (pi x bool UU) t (pi e (paths bool b true) (P b)) f (pi e (paths bool b false) (P b)) (P b))
+               '(by (intro b P t f) (case b e) (exact (t e)) (exact (f e)))))
+ (peep GLOB 'tl-no30 0 == 0)
+ (elq 'tl-cq2 '(pi A UU B UU s (coprod A B) C UU f (pi a A h (paths (coprod A B) s (ii1 a)) C)
+                 g (pi b B h (paths (coprod A B) s (ii2 b)) C) C)
+      '(by (intro A B s C f g) (caseq s h x) (exact (f x h)) (exact (g x h)))))

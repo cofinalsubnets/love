@@ -991,11 +991,14 @@
 
    ; a case on b, a bool or a coprod, each branch given h : b = what it is there (and x, the
    ; coprod's part) and the goal with b laid by; its value is b's recursor applied to (idpath b)
-   (tcase b h xs g)
+   (tcase b h xs g) (tcase0 1 b h xs g)
+   ; caseq: the goal kept whole, each arm given only b's value as h
+   (tcase0 dep b h xs g)
    (g @ [cx en d G]
     (: b2 (el-inf cx en d b) R (el-rb en 0 d)
        T (el-ty cx en d b2)
-       (mot BT) (el-motA en d G (el-vof en b2) T @ ['lam z B] ['lam z ['pi h ['paths BT b2 z] B]])
+       (mot BT) (? dep (el-motA en d G (el-vof en b2) T @ ['lam z B] ['lam z ['pi h ['paths BT b2 z] B]])
+                   (: z (el-fresh d) ['lam z ['pi h ['paths BT b2 z] (R G)]]))
        (go P ws k) (: _ (tmot P T b g) Pv (el-vof en P) r (tcat (map (w \ tintro (xs + [h]) [cx en d (w Pv)]) ws))
                     [<r (ps \ [(k P ((r 1) ps)) ['idpath ['the (R T) b2]]])])
      (T @ 'bool (xs == () ? (go (mot 'bool) [(Pv \ el-app Pv 'true) (Pv \ el-app Pv 'false)]
@@ -1109,6 +1112,8 @@
            ['induction h] (tind h g)
            ['case b h] (tcase b h () g)
            ['case b h x] (tcase b h [x] g)
+           ['caseq b h] (tcase0 0 b h () g)
+           ['caseq b h x] (tcase0 0 b h [x] g)
            ['split h] (tsplit h () g)
            ['split h x] (tsplit h [x] g)
            ['rewrite e] (trw e g)
