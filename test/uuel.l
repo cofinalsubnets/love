@@ -1,7 +1,8 @@
 ; test/uuel.l -- uu's elaborator and tactics (src/apps/uu.l): each tactic proves a goal it fits
 ; through defq, and on one it does not fails with its own scare. a wrong term reaches the kernel,
 ; which refuses it: a tactic adds no trust
-(: (tl-why th) (trap th 0 (a \ b \ a)))
+(: (tl-why th) (trap th 0 (a \ b \ a))
+   (tl-has t x) (t = x || (two? t && (tl-has <t x || tl-has >t x))))
 
 ; intro, exact, assumption, and a lemma held under the rest
 (test
@@ -103,7 +104,14 @@
  (elq 'tl-meth '(pi w (coprod nlist nlist) (paths nat (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)
                                             (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)))
    '(by (intro w) reflexivity))
- ('(lam w (idpath (the nat (coprod_rect (lam ez1 nat) (lam ez1 (nlen ez1)) (lam ez1 (nlen ez1)) w)))) = ELT 'tl-meth)
+ ; ..though a goal as written reads back as written
+ ('(lam w (idpath (the nat (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w)))) = ELT 'tl-meth)
+ ; past a rewrite the goal has no written form, and the fold under the binder is the check's
+ (elq 'tl-meth2 '(pi w (coprod nlist nlist) n nat e (paths nat n 0)
+                   (paths nat (add n (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w))
+                              (add n (coprod_rect (lam c nat) (lam a (nlen a)) (lam b (nlen b)) w))))
+   '(by (intro w n e) (rewrite e) reflexivity))
+ (tl-has (ELT 'tl-meth2) '(lam ez3 (nlen ez3)))
  ('tac-motive = tl-why (_ \ elq 'tl-no25 '(pi n nat v (nvec n) e (paths nat n 1) (paths (nvec n) v v))
    '(by (intro n v e) (rewrite e) reflexivity))))
 
@@ -162,3 +170,10 @@
  (elq 'tl-cq2 '(pi A UU B UU s (coprod A B) C UU f (pi a A h (paths (coprod A B) s (ii1 a)) C)
                  g (pi b B h (paths (coprod A B) s (ii2 b)) C) C)
       '(by (intro A B s C f g) (caseq s h x) (exact (f x h)) (exact (g x h)))))
+
+; a goal keeps its written form: induction on a hypothesis abstracts it from the goal as written,
+; not from its normal form, where add on a numeral has computed away
+(test
+ (elq 'tl-wmot '(pi x nat (paths nat (add 2 x) (succ (succ x))))
+      '(by (intro x) (induction x) reflexivity (intro k IH) reflexivity))
+ (tl-has (ELT 'tl-wmot) '(lam ez1 (paths nat (add 2 ez1) (succ (succ ez1))))))
