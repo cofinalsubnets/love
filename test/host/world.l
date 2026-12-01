@@ -946,17 +946,17 @@
        (cells-seen csc (mesh-eye 40 24 [1.0 1.6 10.0] 0.0 0.0 0.0 1.5 0.05 60.0) [1.0 1.6 10.0] = ())
        (map (c \ map (w \ w 0) (c 'ways)) (cwr 'sc 'cells 'cells) = [[1] [0]])))
 ; a door opened by hand: shut however near one stands, open once tapped looking at it, shut
-; again at the next; one into a dark room swung out of it whoever opens it, and shut by a tap
-; on its leaf where it stands; a dark room lit by its lamps alone, none of the ambient
+; again at the next; one into a dark room swung out of it whoever opens it, held by the body
+; till it steps back, and shut by a tap on its leaf where it stands; a dark room lit by its lamps alone, none of the ambient
 (: hdl (lv "(room [0 0 0] [2 2 2]) (room [0 0 2.2] [2 2 4]) (by-hand (door [1 0 2.1] 0.9 2)) (start [1 0 1.4] 0 0)")
    hds (world-new 8 8 hdl "") (idle st n) (each ^n (_ \ world-move st))
    _ (idle hds 30) d0 (hds 'doors 0) _ (steps hds 101 1) _ (idle hds 30) d1 (hds 'doors 0) _ (pin hds 'th -0.435) _ (steps hds 101 1) _ (idle hds 30) d2 (hds 'doors 0)
    hdk (lv "(room [0 0 0] [2 2 2]) (dark (room [0 0 2.2] [2 2 4])) (by-hand (door [1 0 2.1] 0.9 2)) (start [1 0 1.4] 0 0)")
-   hks (world-new 8 8 hdk "") _ (steps hks 101 1) _ (idle hks 30) k1 (hks 'doors 0) kw (peep (hks 'swing) 0 ())
-   _ (pins hks 'px 1.4 'pz 1.66 'th (1.5 * pi) 'ph -0.3) _ (steps hks 101 1) _ (idle hks 30) k2 (hks 'doors 0)
+   hks (world-new 8 8 hdk "") _ (steps hks 101 1) _ (pin hks 'pz 0.5) _ (idle hks 30) k1 (hks 'doors 0) kw (hks 'leaves 0 'end)
+   _ (pins hks 'px 1.4 'pz 1.66 'th (1.5 * pi) 'ph -0.3) _ (steps hks 101 1) k1h (hks 'leaves 0 'want) _ (pin hks 'pz 0.5) _ (idle hks 30) k2 (hks 'doors 0)
    dkl (lv "(ambient (rgb 1 1 1)) (dark (room [0 0 0] [2 2 2])) (room [10 0 0] [12 2 2]) (start [1 0 1] 0 0)")
    (glow x) (: st (pins (world-new 16 10 dkl "") 'px x 'pz 1.0) f (world-pens st) (foldl (\ a i (a + lum (peep f i 0))) 0 ^(16 * 10)))
- (test (hdl 'doors 0 'hand = 1) (d0 = 0.0) (d1 = 1.0) (d2 = 0.0) (hdk 'doors 0 'out = -1.0) (k1 = 1.0) (kw = -1.0) (k2 = 0.0) (dkl 'darks = [[[0.0 0.0 0.0] [2.0 2.0 2.0]]])
+ (test (hdl 'doors 0 'hand = 1) (d0 = 0.0) (d1 = 1.0) (d2 = 0.0) (hdk 'doors 0 'out = -1.0) (k1 = 1.0) (kw = 1.75) (k1h = 0) (k2 = 0.0) (dkl 'darks = [[[0.0 0.0 0.0] [2.0 2.0 2.0]]])
        (glow 1.0 * 4 < glow 11.0) (has? (lv "(dark (street [0 0 0] [2 2 2]))") "(dark (room ..))")))
 
 ; a tree climbed out of a well as a ladder: forward facing its trunk climbs it, held there
@@ -1082,7 +1082,7 @@
    ys (world-new 80 48 yl "") (ygo a n) (each ^n (_ \ (? (a != ()) (world-step ys a), pin ys 'dt (1.0 / 30.0), world-move ys)))
    _ (ygo 'forward 60) y0 (ys 'px) _ (pin ys 'pz 8.0) _ (ygo 'forward 30) y1 (ys 'px) _ (pins ys 'px 7.0 'pz 5.0)
    _ (ygo 'forward 60) _ (pin ys 'ph -1.0) _ (world-step ys 'tap) _ (pin ys 'ph 0.0)
-   _ (ygo () 60) yg (ys 'gates 0 'g) _ (ygo 'forward 60) y2 (ys 'px)
+   _ (ygo () 60) yg (ys 'leaves 0 'g) _ (ygo 'forward 60) y2 (ys 'px)
    _ (pin ys 'ph -1.2) _ (world-step ys 'tap) k0 (peep ys 'eye ()) _ (ygo () 150)
    k1 [(ys 'eye) (peep ys 'dlg ()) (ys 'py)] fr (world-frame ys)
    _ (world-step ys 'weep) _ (ygo () 30) k2 [(ys 'eye) (peep ys 'dlg ())] _ (ygo () 45) kt (#(peep ys 'drops ()) + #(peep ys 'splats ())) _ (ygo () 285) k3 (peep ys 'dlg ())
@@ -1091,6 +1091,19 @@
        (k0 = 'move) (k1 0 = 'kneel) (k1 1 = 0) (mag (k1 2 - 1.12) < 0.05) (has? fr "Yuki") (has? fr "1  weep") (has? fr "2  leave")
        (k2 0 = 'move) (k2 1 = ()) (kt > 0) (k3 = 0) (k4 0 = 'walk) (mag (k4 1 - eye-h) < 0.05) (k5 > k4 2 + 0.3)
        (has? (lv ("(grave [0 0 0] 0 'x " + yi + ")")) "(grave [x y z] bearing NAME TEXTURE)")))
+; a gate swung toward the body stops where it would meet it, and swings on once the body
+; steps back; one free to swing either way opens away from who taps it, from either side
+(: yi "(texture 8 8 1 '((fill 0.1)))"
+   (yl g at) (lv ("(void [0 -1 0] [10 4 10]) (solid (box [0 -1 0] [10 0 10])) " + g + " (start " + at + " 90 0)"))
+   gt ("(gate [5 0 6] [5 0 4] 1 90 " + yi + ")")
+   (ys l) (world-new 40 24 l "") (ygo s n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
+   (tap s th) (: _ (pins s 'th th 'ph -0.6) (world-step s 'tap))
+   sb (ys (yl gt "[4.4 0 5]")) _ (tap sb (0.5 * pi)) _ (ygo sb 60) b0 [(sb 'leaves 0 'g) (sb 'px)]
+   _ (pin sb 'px 2.0) _ (ygo sb 60) b1 (sb 'leaves 0 'g)
+   (opened at th) (: s (ys (yl ("(swing -90 90 " + gt + ")") at)) _ (tap s th) _ (ygo s 60) (s 'leaves 0 'end))
+ (test (b0 0 > 0.05) (b0 0 < 0.9) (b0 1 = 4.4) (b1 = 1.0) (opened "[4.4 0 5]" (0.5 * pi) < 0.0) (opened "[5.6 0 5]" (1.5 * pi) > 0.0)
+       (has? (lv ("(swing 10 90 " + gt + ")")) "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))")
+       (has? (lv "(swing -90 90 (door [1 0 2.1] 0.9 2))") "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))")))
 ; a ball thrown at the fence comes back off it, and off the gate while it is shut
 (: yi "(texture 8 8 1 '((fill 0.1)))"
    (yb z) (: l (lv ("(void [0 -1 0] [10 4 10]) (solid (box [0 -1 0] [10 0 10])) (fence [[5 0 6] [5 0 9.5]] 1 " + yi + ") (fence [[5 0 0.5] [5 0 4]] 1 " + yi
@@ -1118,7 +1131,7 @@
 ; a ball thrown at a door comes back off its leaf while it is shut, and goes through once it
 ; is open: slid into its wall as the body comes near, or one opened by hand swung on its hinge
 (: (dshot d at op) (: l (lv ("(room [0 0 0] [6 2 2]) (room [0 0 2.2] [6 2 4]) " + d + " (ball [1 0 1.2]) (start " + at + " 0 0)"))
-      s (world-new 40 24 l "") _ (op ? (pins s 'opened {0 1} 'swing {0 1.0}) 0) (go n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
+      s (world-new 40 24 l "") _ (op ? (pins (s 'leaves 0) 'want 1 'g 1.0 'end -1.75) 0) (go n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
       _ (go 40) b (s 'balls 0) _ (pins b 'p [1.0 0.5 1.2] 'v [0.0 1.0 4.0] 'rest 0) _ (go 30) (b 'p 2))
    dr "(door [1 0 2.1] 0.9 2)" dh "(by-hand (door [1 0 2.1] 0.9 2))"
  (test (dshot dr "[5.5 0 0.5]" 0 < 2.0) (dshot dr "[1.5 0 1.0]" 0 > 2.3) (dshot dh "[5.5 0 0.5]" 0 < 2.0) (dshot dh "[5.5 0 0.5]" 1 > 2.3)))
