@@ -291,9 +291,14 @@ static bool at_share(struct g *g) {
 // the allocation that could not be served; *tight says the pool got less than it asked for
 struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  struct gcx X = { .p0 = g->major_base, .t0 = g->major_hp };
+ // the room the copy leaves for what is laid after it: the intern map at its old count, which
+ // its rebuild may double, and a node for each finalizer
+ uintptr_t nf = 0, sc = map_min_cap, sn = g->symbols ? map_len(g->symbols) : 0;
+ for (struct fz *f = g->fz; f; f = f->next) nf++;
+ while ((sn + 1) * 4 >= sc * 3) sc *= 2;
  uintptr_t used = (uintptr_t)(g->major_hp - g->major_base), young = (uintptr_t)(g->hp - (word*) g->end),
            svu = (uintptr_t)(g->sv_hp - g->sv_base),
-           need = used + young + svu,
+           need = used + young + svu + (g->symbols ? map_back_words(sc) + tab_req : 0) + nf * Width(struct fz),
  // the to-space (gcsize.v's lone block): the worst case and a promotion past it, or the
  // last survivors' target where that is more
            step = g->major0, nr = (uintptr_t) g->len + req0,
@@ -329,6 +334,9 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  while (X.cp < g->major_hp) (datp(X.cp) ? evac_data : evac_thread)(g, &X);
  g->symbols = major_symbols_rebuild(g, &X, om);
  major_run_finalizers(g, &X);
+#ifdef LvGcCheck
+ if (g->major_hp > to + to_len) __builtin_trap();
+#endif
  image_drop(X.p0);                                         // a lazy image in the from-space wakes whole
  // the pool from what survived, never past its block; no block is held between majors
  uintptr_t nl = gc_target(nr, (uintptr_t) (g->major_hp - to), step);
@@ -425,6 +433,9 @@ static struct g *please_(struct g *g, uintptr_t req0) {
    if (g->sv2_base) alloc(g->sv2_base, 0);
    g->sv2_base = NULL, g->sv2_len = 0;
    gen_minor(g, NULL, 0, before, ytop), g->rem_miss = 0; }
+#ifdef LvGcCheck
+  if (g->major_hp > g->major_base + g->major_len) __builtin_trap();   // the promotion overran its pool
+#endif
   uintptr_t su = (uintptr_t)(g->sv_hp - g->sv_base);
   // grown when it ran out, halved after eight minors mostly empty, never under the floor
   if (over) g->sv_want = 2 * (sl ? sl : g->minor0), g->sv_idle = 0;
