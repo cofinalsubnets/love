@@ -2137,11 +2137,9 @@
  (pluck! st e) (pin st 'plucks (peep st 'plucks () + [e]))
  ; ..a brazier no wisp holds the eye's line meets within hold-reach, its number
  hold-reach 3.0
- (brazier-at st) (: e (eye-at st) d (look-way st) bs (st 'lvl 'braziers) taken (map (w \ peep w 'in ()) (st 'balls))
-   (hit q) (any (j \ (: p (c+ e (c* (0.05 * j) d)) dx (p 0 - q 0) dz (p 2 - q 2)
-                       (2 dx + 2 dz < 0.36 && q 1 - 0.1 < p 1 && p 1 < q 1 + bowl-h + 0.6)))
-                ^(int (hold-reach / 0.05)))
-   (filter (i \ !(elem i taken) && hit (bs i)) ^#bs @ () () l <l))
+ (brazier-at st) (: bs (st 'lvl 'braziers) taken (map (w \ peep w 'in ()) (st 'balls))
+   (on? q p) (: dx (p 0 - q 0) dz (p 2 - q 2) (2 dx + 2 dz < 0.36 && q 1 - 0.1 < p 1 && p 1 < q 1 + bowl-h + 0.6))
+   (looked-at st #bs hold-reach (i \ elem i taken ? () (on? (bs i)))))
  (ball-loose st b dt) (: p (b 'p) r (b 'r) fl (st 'py - eye-h) dx (p 0 - st 'px) dz (p 2 - st 'pz) d (sqrt (2 dx + 2 dz))
    kick (!(roller? st) && b 'kind != 'wisp && d < body-r + r && p 1 - r < fl + 0.5 && st 'mt - b 'kt > 0.25)
    _ (? kick (: th (st 'th) n (d > 0.001 ? [(dx / d) (dz / d)] [(sin th) (cos th)])
@@ -2154,14 +2152,13 @@
  ; it fall where it is
  reach 2.2 throw-lo 3.0 throw-hi 11.0 wind-t 0.5
  ; ..a door opened by hand the eye's line meets within reach, its number
- (door-at st) (: e (eye-at st) d (look-way st) ds (st 'lvl 'doors)
+ (door-at st) (: ds (st 'lvl 'doors)
    ; ..the leaf where it stands, swung an about its hinge, a knob's reach either side of it
    (in? q an p) (: A (q 'ax @ 'z 0 2) m (0.5 * (q 'a + q 'b)) l (q 'c - 0.5 * q 'w) ca (cos an) sa (sin an)
      x (p A - l) y (p (2 - A) - m) u (x * ca + y * sa) v (y * ca - x * sa)
      (0.0 <= u && u <= q 'w && -0.12 <= v && v <= 0.12 && q 'y <= p 1 && p 1 <= q 'y + q 'h))
-   (hit i) (: q (ds i) an (peep (peep st 'swing {}) i 1.0 * peep (st 'doors) i 0.0 * swing-wide)
-     (q 'hand = 1 && any (j \ in? q an (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05))))
-   (filter hit ^#ds @ () () l <l))
+   (looked-at st #ds reach (i \ (: q (ds i) an (peep (peep st 'swing {}) i 1.0 * peep (st 'doors) i 0.0 * swing-wide)
+                                  (q 'hand = 1 ? (in? q an) ())))))
  ; ..what a tap does: a door opened by hand swung the other way; () where it meets none
  (touch st) (? (charm? (st 'dlg)) (pick! st (st 'dlg)) (peep st 'eye 'walk != 'walk) st (touch-at st))
  ; ..what a tap can use, first found first: [the level's things, the one looked at, its use]
@@ -2179,8 +2176,8 @@
  ; ..a deck the eye's line meets within reach; tapped, the loop begun afresh, or stopped.
  ; the loop is made from a die cast by the clock as the level loads, so the tap waits on
  ; nothing
- (deck-at st) (: e (eye-at st) d (look-way st) (in? b p) (all (k \ b 0 k - 0.03 <= p k && p k <= b 1 k + 0.03) ^3)
-   (filter (b \ any (j \ in? b (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05))) (st 'lvl 'decks) @ () () l <l))
+ (deck-at st) (: ds (st 'lvl 'decks) (in? b p) (all (k \ b 0 k - 0.03 <= p k && p k <= b 1 k + 0.03) ^3)
+   (looked-at st #ds reach (i \ in? (ds i)) @ () () i (ds i)))
  (play! st) (: m (st 'music) _ (? (!(tablet? m) && st 'vined = ()) (pin st 'vined (st 'mt)))
    (mix-cry (? (tablet? m) (pin st 'music ())
                (: d (st 'loop @ () (: d (loop-new ()) (pin st 'loop d, d)) d d) (pin st 'music {'d d 'n 0 'g 0.0})))
@@ -2190,10 +2187,8 @@
  (loop-new _) (decay-new (clock 0 % 1000003 * 0.00731 + 0.5))
  ; ..an iron gate's leaf the eye's line meets within reach, or passes just over, its number;
  ; tapped, it swings the other way
- (gate-at st) (: e (eye-at st) d (look-way st) gs (st 'lvl 'gates)
-   (hit i) (: s (gate-seg (gs i) (st 'gates i))
-             (any (j \ (: p (c+ e (c* (0.05 * j) d)) (s 5 <= p 1 && p 1 <= s 4 + 0.2 && seg-gap s [(p 0) (p 2)] < 0.08))) ^(int (reach / 0.05))))
-   (filter hit ^#gs @ () () l <l))
+ (gate-at st) (: gs (st 'lvl 'gates)
+   (looked-at st #gs reach (i \ (: s (gate-seg (gs i) (st 'gates i)) (p \ s 5 <= p 1 && p 1 <= s 4 + 0.2 && seg-gap s [(p 0) (p 2)] < 0.08)))))
  (swing! st i) (: s (st 'gates i) _ (pin s 'want (1 - s 'want)) st)
  ; --- a grave: its headstone tapped, a slow walk to before its face and down on the knees,
  ;     facing it, the gaze settling on it; then its name and the choices, to weep or to
@@ -2201,11 +2196,10 @@
  ;     key or space stands again ---
  grave-acts ["weep" "leave"]
  ; ..a headstone, or the air just over it, the eye's line meets within reach, its number
- (grave-at st) (: e (eye-at st) d (look-way st) gs (st 'lvl 'graves)
+ (grave-at st) (: gs (st 'lvl 'graves)
    (on? g p) (: a (g 'deg * pi / 180.0) q (g 'at) dx (p 0 - q 0) dz (p 2 - q 2) u (dx * cos a - dz * sin a) v (dx * sin a + dz * cos a)
      (mag u < 0.21 && mag v < 0.15 && q 1 - 0.1 <= p 1 && p 1 <= q 1 + 0.65))
-   (hit i) (any (j \ on? (gs i) (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05)))
-   (filter hit ^#gs @ () () l <l))
+   (looked-at st #gs reach (i \ on? (gs i))))
  ; ..the ground the eye kneels on, found from where its feet stood
  (grave-ground st) (: f (peep st 'kf (st 'py - eye-h)) bs (st 'sc 'brushes)
    (\ x z (: g (floor-at (column bs x z) x z f) (charm? g || gem? g ? g f))))
@@ -2239,17 +2233,16 @@
  ; ..a bed to sleep in the eye's line meets within reach, its number; tapped, the eye lies
  ; down on it from the side it stands, then goes on where the bed leads
  ; ..a switched screen the eye's line meets within reach, its key; tapped, turned on or off
- (screen-at st) (: e (eye-at st) d (look-way st) ss (filter (a \ peep a 'switch 0 = 1) (st 'lvl 'ads))
+ (screen-at st) (: ss (filter (a \ peep a 'switch 0 = 1) (st 'lvl 'ads))
    (in? a p) (: n (unit (c- (a 'np) (a 'at))) u (unit (c- (a 'up) (a 'at))) r (cross n u) q (c- p (a 'at))
      (abs (dot q n) <= 0.1 && abs (dot q u) <= 0.5 * a 'h + 0.05 && abs (dot q r) <= 0.5 * a 'w + 0.05))
-   (filter (a \ any (j \ in? a (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05))) ss @ () () l (show (<l 'at))))
+   (looked-at st #ss reach (i \ in? (ss i)) @ () () i (show (ss i 'at))))
  (screen! st k) (: o (peep st 'screens {}) (copy t) (foldl (\ u j (pin u j (t j))) {} (keys t))
    (mix-cry (pin st 'screens (pin (copy o) k (1 - peep o k 0))) "click" ()))
- (sleep-at st) (: e (eye-at st) d (look-way st) qs (st 'lvl 'sleeps)
+ (sleep-at st) (: qs (st 'lvl 'sleeps)
    (on? q p) (: a (q 'at) t (q 'deg * pi / 180.0) dx (p 0 - a 0) dz (p 2 - a 2) u (dx * cos t - dz * sin t) v (dx * sin t + dz * cos t)
      (abs u <= 0.5 * mattress-w && 0.0 <= v && v <= mattress-l && a 1 <= p 1 && p 1 <= a 1 + mattress-h + 0.05))
-   (hit i) (any (j \ on? (qs i) (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05)))
-   (filter hit ^#qs @ () () l <l))
+   (looked-at st #qs reach (i \ on? (qs i))))
  (sleep! st i) (: q (st 'lvl 'sleeps i) a (q 'at) t (q 'deg * pi / 180.0)
    s ((st 'px - a 0) * cos t - (st 'pz - a 2) * sin t < 0.0 ? -1.0 1.0)
    _ (pins st 'sleep i 'mf 0 'ms 0 'vx 0.0 'vz 0.0 'fv 0.0)
@@ -2316,6 +2309,10 @@
    (pin f ix ((((v >> 16 & 255) * 2 // 5) << 16) | (((v >> 8 & 255) * 2 // 5) << 8) | ((v & 255) * 2 // 5))))
  (look-way st) (: th (st 'th) ph (st 'ph) [(sin th * cos ph) (sin ph) (cos th * cos ph)])
  (eye-at st) [(st 'px) (st 'py) (st 'pz)]
+ ; ..the first of n things the eye's line meets within r, its number, or (): (at i) a test of a
+ ; point, or () where thing i is not to be met, tried every 5 cm out from the eye
+ (looked-at st n r at) (: e (eye-at st) d (look-way st) k (int (r / 0.05))
+   (filter (i \ at i @ () 0 f (any (j \ f (c+ e (c* (0.05 * j) d))) ^k)) ^n @ () () l <l))
  ; --- the feats: what a level makes of its own past its rooms, doors and lights, placed by
  ;     scenery's play and met through these hooks alone. a feat {'key K 'step .. 'frame ..}
  ;     keeps its state under st's K, let go when the level is read again, and a hook it has
@@ -2669,11 +2666,10 @@
             'down (t < T ? (pins s 't t 'o (c 'rise * (1.0 - smooth (t / T))), st) (pins s 'ph 'foot 'o 0.0 't 0.0, lift-cry st at 'land))
             st))
  ; ..its switch, on its middle post, the eye's line meeting it within reach from on the lift
- (switch-at st) (: e (eye-at st) d (look-way st) ls (st 'lvl 'lifts)
+ (switch-at st) (: ls (st 'lvl 'lifts)
    (in? c s p) (: h (0.5 * c 'w) q (lift-off st c (p 0) (p 2)) y (p 1 - lift-top st c s)
      (mag (q 0) <= 0.16 && mag (q 1) <= 0.16 && y >= 0.9 && y <= pole-h + 0.06))
-   (hit i) (: c (ls i) s (st 'lifts i) (aboard? st c s && any (j \ in? c s (c+ e (c* (0.05 * j) d))) ^(int (reach / 0.05))))
-   (filter hit ^#ls @ () () l <l))
+   (looked-at st #ls reach (i \ (: c (ls i) s (st 'lifts i) (aboard? st c s ? (in? c s) ())))))
  (sealed? st c) (peep c 'seal 0 = 1 && !(whole? st))
  ; ..its chime setting off and landing; where a loop is, notes of its chord instead: a fifth
  ; rising going up and falling going down, and landing the third, the seventh, the octave
