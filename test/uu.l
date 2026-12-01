@@ -773,16 +773,12 @@
       (lam z (pr1 z))
       (lam z (pr1 (pr2 z)))
       (idpath (lam t t)))))
- (defq funextfun
-   (pi X UU Y UU f1 (pi x X Y) f2 (pi x X Y)
+ (elq 'funextfun
+   '(pi X UU Y UU f1 (pi x X Y) f2 (pi x X Y)
       e (pi x X (paths Y (f1 x) (f2 x)))
         (paths (pi x X Y) f1 f2))
-   (lam X Y f1 f2 e
-      (maponpaths (pi z (pathsspace Y) Y) (pi x X Y)
-        (lam g x (g (tpair (f1 x) (tpair (f2 x) (e x)))))
-        (lam z (pr1 z))
-        (lam z (pr1 (pr2 z)))
-        (apathpr1toprUAH Y))))
+   '(by (intro X Y f1 f2 e)
+     (exact (cong (lam g x (g (tpair (f1 x) (tpair (f2 x) (e x))))) (apathpr1toprUAH Y)))))
  (defn funextempty
    (pi X UU f (pi x X empty) g (pi x X empty) (paths (pi x X empty) f g))
    (lam X f g
@@ -984,25 +980,20 @@
    (lam Flse f b n
       ((wfs_wf_wfp_shift Flse f b n)
        (domi Flse (f (succ n)) (f n) (b n)))))
- (defq wfs_wf_wfp_compshift
-   (pi Flse UU f (pi n nat (wfs Flse))
+ (elq 'wfs_wf_wfp_compshift
+   '(pi Flse UU f (pi n nat (wfs Flse))
       b (pi n nat (wfs_wf_uord Flse (f (succ n)) (f n)))
         n nat x (uset Flse (f n)) y (uset Flse (f n))
           p (uord Flse (f n) x y)
             (uord Flse (f 0)
               ((wfs_wf_wfp_shift Flse f b n) x)
               ((wfs_wf_wfp_shift Flse f b n) y)))
-   (lam Flse f b n
-      (nat_rect (lam m (pi x (uset Flse (f m)) y (uset Flse (f m))
-                   p (uord Flse (f m) x y)
-                     (uord Flse (f 0)
-                       ((wfs_wf_wfp_shift Flse f b m) x)
-                       ((wfs_wf_wfp_shift Flse f b m) y))))
-        (lam x y p p)
-        (lam m IH x y p
-          (IH ((pr1 (b m)) x) ((pr1 (b m)) y)
-              (homo Flse (f (succ m)) (f m) (b m) x y p)))
-        n)))
+   '(by (intro Flse f b n)
+     (induction n)
+     (intro x y p)
+     (exact p)
+     (intro m IH x y p)
+     (exact (IH ((pr1 (b m)) x) ((pr1 (b m)) y) (homo Flse (f (succ m)) (f m) (b m) x y p)))))
  (defq wfs_wf_wfp_desc
    (pi Flse UU f (pi n nat (wfs Flse))
       b (pi n nat (wfs_wf_uord Flse (f (succ n)) (f n)))
@@ -1450,16 +1441,13 @@
         (lam k IH (maponpaths nat nat (lam w (succ w))
                  (add k (succ m)) (add (succ k) m) IH))
         n)))
- (defq natpluscomm
-   (pi n nat m nat (paths nat (add n m) (add m n)))
-   (lam n m
-      (nat_rect (lam q (paths nat (add q m) (add m q)))
-        (pathsinv0 nat (add m 0) m (natplusr0 m))
-        (lam k IH
-          (pathscomp0 nat (add (succ k) m) (add (succ m) k) (add m (succ k))
-            (maponpaths nat nat (lam w (succ w)) (add k m) (add m k) IH)
-            (pathsinv0 nat (add m (succ k)) (add (succ m) k) (natplusnsm m k))))
-        n)))
+ (elq 'natpluscomm
+   '(pi n nat m nat (paths nat (add n m) (add m n)))
+   '(by (intro n m)
+     (induction n)
+     (exact (sym (natplusr0 m)))
+     (intro k IH)
+     (exact (trans (cong (lam w (succ w)) IH) (sym (natplusnsm m k))))))
  (defq natplusassoc
    (pi n nat m nat k nat (paths nat (add (add n m) k) (add n (add m k))))
    (lam n m k

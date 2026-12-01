@@ -386,16 +386,13 @@
        (pathsinv0 nat (add (add b x) y) (add b (add x y)) (natplusassoc b x y))
        (maponpaths nat nat (lam z (add z y)) (add b x) c i))))
  ; TAKE
- (defq inf-take (pi carry nat ip nat cons nat bc nat k nat g (inf-le k bc) i (inf-bits-inv carry ip cons bc)
+ (elq 'inf-take
+   '(pi carry nat ip nat cons nat bc nat k nat g (inf-le k bc) i (inf-bits-inv carry ip cons bc)
      (inf-bits-inv carry ip (add cons k) (natminus bc k)))
-   (lam carry ip cons bc k g i
-     (pathscomp0 nat (add carry (inf-by8 ip)) (add cons bc) (add (add cons k) (natminus bc k))
-       i
-       (pathscomp0 nat (add cons bc) (add cons (add k (natminus bc k))) (add (add cons k) (natminus bc k))
-         (maponpaths nat nat (lam w (add cons w)) bc (add k (natminus bc k))
-           (pathsinv0 nat (add k (natminus bc k)) bc (inf-addsub k bc g)))
-         (pathsinv0 nat (add (add cons k) (natminus bc k)) (add cons (add k (natminus bc k)))
-           (natplusassoc cons k (natminus bc k)))))))
+   '(by (intro carry ip cons bc k g i)
+     (exact
+     (trans i
+     (trans (cong (lam w (add cons w)) (sym (inf-addsub k bc g))) (sym (natplusassoc cons k (natminus bc k))))))))
  ; bc + 8 * (7 - (bc >> 3)) is 56 + (bc & 7), which is bc | 56
  (elq 'inf-fillw56
    '(pi bc nat g (inf-le bc 63)
@@ -515,16 +512,14 @@
      (inf-lttrans (add j (inf-pow l)) (add (inf-pow r) (inf-pow l)) (add (inf-pow r) (inf-pow r))
        (inf-ltaddr j (inf-pow r) (inf-pow l) g)
        (inf-addl (inf-pow r) (inf-pow l) (inf-pow r) (inf-powle l r h)))))
- (defq inf-bstep (pi cnt (pi l nat nat) n nat k nat l nat idx nat
+ (elq 'inf-bstep
+   '(pi cnt (pi l nat nat) n nat k nat l nat idx nat
      g (inf-le (add idx (inf-sum cnt (succ k) l)) n)
        (inf-le (add (add idx (cnt l)) (inf-sum cnt k (succ l))) n))
-   (lam cnt n k l idx g
-     (inf-letr (add idx (add (cnt l) (inf-sum cnt k (succ l))))
-       (add (add idx (cnt l)) (inf-sum cnt k (succ l))) n
-       (pathsinv0 nat (add (add idx (cnt l)) (inf-sum cnt k (succ l)))
-         (add idx (add (cnt l) (inf-sum cnt k (succ l))))
-         (natplusassoc idx (cnt l) (inf-sum cnt k (succ l))))
-       g)))
+   '(by (intro cnt n k l idx g)
+     (exact
+     (inf-letr (add idx (add (cnt l) (inf-sum cnt k (succ l)))) (add (add idx (cnt l)) (inf-sum cnt k (succ l)))
+     n (sym (natplusassoc idx (cnt l) (inf-sum cnt k (succ l)))) g))))
  (defq inf-updle (pi f (pi j nat nat) k nat v nat B nat g (pi j nat (inf-le (f j) B)) h (inf-le v B)
      j nat (inf-le (inf-upd f k v j) B))
    (lam f k v B g h j
@@ -632,29 +627,24 @@
      s)))
  (defq inf-by16low (pi s nat (paths nat (inf-mod 16 (inf-by16 s)) 0))
    (lam s (inf-timeslow 15 s)))
- (defq inf-by16add (pi a nat b nat (paths nat (inf-by16 (add a b)) (add (inf-by16 a) (inf-by16 b))))
-   (lam a b (nat_rect (lam q (paths nat (inf-by16 (add q b)) (add (inf-by16 q) (inf-by16 b))))
-     (idpath (inf-by16 b))
-     (lam k IH
-       (pathscomp0 nat (add 16 (inf-by16 (add k b))) (add 16 (add (inf-by16 k) (inf-by16 b)))
-         (add (add 16 (inf-by16 k)) (inf-by16 b))
-         (maponpaths nat nat (lam x (add 16 x)) (inf-by16 (add k b)) (add (inf-by16 k) (inf-by16 b)) IH)
-         (pathsinv0 nat (add (add 16 (inf-by16 k)) (inf-by16 b)) (add 16 (add (inf-by16 k) (inf-by16 b)))
-           (natplusassoc 16 (inf-by16 k) (inf-by16 b)))))
-     a)))
- (defq inf-by16pow (pi k nat (paths nat (inf-by16 (inf-pow k)) (inf-pow (add 4 k))))
-   (lam k (nat_rect (lam q (paths nat (inf-by16 (inf-pow q)) (inf-pow (add 4 q))))
-     (idpath 16)
-     (lam j IH
-       (pathscomp0 nat (inf-by16 (add (inf-pow j) (inf-pow j)))
-         (add (inf-by16 (inf-pow j)) (inf-by16 (inf-pow j)))
-         (add (inf-pow (add 4 j)) (inf-pow (add 4 j)))
-         (inf-by16add (inf-pow j) (inf-pow j))
-         (transportf nat
-           (lam y (paths nat (add (inf-by16 (inf-pow j)) (inf-by16 (inf-pow j))) (add y y)))
-           (inf-by16 (inf-pow j)) (inf-pow (add 4 j)) IH
-           (idpath (add (inf-by16 (inf-pow j)) (inf-by16 (inf-pow j)))))))
-     k)))
+ (elq 'inf-by16add
+   '(pi a nat b nat (paths nat (inf-by16 (add a b)) (add (inf-by16 a) (inf-by16 b))))
+   '(by (intro a b)
+     (induction a)
+     (exact (idpath (inf-by16 b)))
+     (intro k IH)
+     (exact (trans (cong (lam x (add 16 x)) IH) (sym (natplusassoc 16 (inf-by16 k) (inf-by16 b)))))))
+ (elq 'inf-by16pow
+   '(pi k nat (paths nat (inf-by16 (inf-pow k)) (inf-pow (add 4 k))))
+   '(by (intro k)
+     (induction k)
+     (exact (idpath 16))
+     (intro j IH)
+     (exact
+     (trans (inf-by16add (inf-pow j) (inf-pow j))
+     (transportf nat (lam y (paths nat (add (inf-by16 (inf-pow j)) (inf-by16 (inf-pow j))) (add y y)))
+     (inf-by16 (inf-pow j)) (inf-pow (add 4 j)) IH
+     (idpath (add (inf-by16 (inf-pow j)) (inf-by16 (inf-pow j)))))))))
  ; (s << 4) | l for s of h bits, h at most 16: it fits any int of 31 bits or more
  (defq inf-by16or (pi x nat b nat h nat w nat g (inf-lt x (inf-pow h)) i (inf-lt b 16)
      j (inf-le h 16) k (inf-le 31 w) (inf-lt (add (inf-by16 x) b) (inf-pow w)))
@@ -766,16 +756,16 @@
      (lam k IH l p (inf-addcong (f l) (g l) (inf-sum f k (succ l)) (inf-sum g k (succ l)) (h l p) (IH (succ l) (idpath false))))
      o)))
  ; ofs[l] + cnt[l] is the sum through l, which the offsets hold
- (defq inf-sumlast (pi C (pi k nat nat) Of (pi k nat nat) l nat b1 (inf-le 1 l)
+ (elq 'inf-sumlast
+   '(pi C (pi k nat nat) Of (pi k nat nat) l nat b1 (inf-le 1 l)
      b3 (pi o nat g (inf-lt o l) (paths nat (Of (succ o)) (inf-sum C o 1)))
      (paths nat (add (Of l) (C l)) (inf-sum C l 1)))
-   (lam C Of l (nat_rect (lam q (pi b1 (inf-le 1 q) b3 (pi o nat g (inf-lt o q) (paths nat (Of (succ o)) (inf-sum C o 1)))
-                                  (paths nat (add (Of q) (C q)) (inf-sum C q 1))))
-     (lam b1 b3 (fromempty (paths nat (add (Of 0) (C 0)) 0) (nopathstruetofalse b1)))
-     (lam m u b1 b3 (pathscomp0 nat (add (Of (succ m)) (C (succ m))) (add (inf-sum C m 1) (C (succ m))) (inf-sum C (succ m) 1)
-       (maponpaths nat nat (lam z (add z (C (succ m)))) (Of (succ m)) (inf-sum C m 1) (b3 m (inf-ltself m)))
-       (pathsinv0 nat (inf-sum C (succ m) 1) (add (inf-sum C m 1) (C (succ m))) (inf-snoc C m 1))))
-     l)))
+   '(by (intro C Of l)
+     (induction l)
+     (intro b1 b3)
+     (exact (fromempty (paths nat (add (Of 0) (C 0)) 0) (nopathstruetofalse b1)))
+     (intro m u b1 b3)
+     (exact (trans (cong (lam z (add z (C (succ m)))) (b3 m (inf-ltself m))) (sym (inf-snoc C m 1))))))
  (defq inf-ltne (pi o nat l nat g (inf-le o l) e (paths bool (inf-eqb l o) false) (inf-lt o l))
    (lam o (nat_rect (lam q (pi l nat g (inf-le q l) e (paths bool (inf-eqb l q) false) (inf-lt q l)))
      (lam l (nat_rect (lam z (pi g (inf-le 0 z) e (paths bool (inf-eqb z 0) false) (inf-lt 0 z)))
@@ -956,16 +946,13 @@
      (pathscomp0 nat (inf-mod 8 (natminus x (inf-mod 8 x))) (inf-mod 8 (inf-by8 (inf-div8 x))) 0
        (maponpaths nat nat (inf-mod 8) (natminus x (inf-mod 8 x)) (inf-by8 (inf-div8 x)) (inf-bytes x))
        (inf-by8low (inf-div8 x))))))
- (defq inf-dropinv (pi ip nat cons nat bc nat i (inf-bits-inv 0 ip cons bc)
+ (elq 'inf-dropinv
+   '(pi ip nat cons nat bc nat i (inf-bits-inv 0 ip cons bc)
      (inf-bits-inv 0 ip (add cons (inf-mod 8 bc)) (inf-by8 (inf-div8 (natminus bc (inf-mod 8 bc))))))
-   (lam ip cons bc i
-     (pathscomp0 nat (inf-by8 ip) (add (add cons (inf-mod 8 bc)) (natminus bc (inf-mod 8 bc)))
-       (add (add cons (inf-mod 8 bc)) (inf-by8 (inf-div8 (natminus bc (inf-mod 8 bc)))))
-       (inf-take 0 ip cons bc (inf-mod 8 bc) (inf-modle8 bc) i)
-       (maponpaths nat nat (lam z (add (add cons (inf-mod 8 bc)) z))
-         (natminus bc (inf-mod 8 bc)) (inf-by8 (inf-div8 (natminus bc (inf-mod 8 bc))))
-         (pathsinv0 nat (inf-by8 (inf-div8 (natminus bc (inf-mod 8 bc)))) (natminus bc (inf-mod 8 bc))
-           (inf-dropwhole bc))))))
+   '(by (intro ip cons bc i)
+     (exact
+     (trans (inf-take 0 ip cons bc (inf-mod 8 bc) (inf-modle8 bc) i)
+     (cong (lam z (add (add cons (inf-mod 8 bc)) z)) (sym (inf-dropwhole bc)))))))
  ; pos = ip - q reads no bit consumed: byte pos, in bits, is what was consumed
  (elq 'inf-posb
    '(pi ip nat cons nat q nat i (inf-bits-inv 0 ip cons (inf-by8 q))
@@ -1160,17 +1147,17 @@
      (maponpaths bool nat (lam b (bool_rect (lam c nat) (f x)
          (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) (natgtb (add i n) x)) b))
        (natgtb i x) true h)))
- (defq inf-blkin (pi f (pi j nat nat) i nat g (pi j nat nat) s nat n nat x nat a (inf-le i x) h (inf-lt x (add i n))
+ (elq 'inf-blkin
+   '(pi f (pi j nat nat) i nat g (pi j nat nat) s nat n nat x nat a (inf-le i x) h (inf-lt x (add i n))
      (paths nat (inf-blk f i g s n x) (g (add s (natminus x i)))))
-   (lam f i g s n x a h
-     (pathscomp0 nat (inf-blk f i g s n x)
-       (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) (natgtb (add i n) x))
-       (g (add s (natminus x i)))
-       (maponpaths bool nat (lam b (bool_rect (lam c nat) (f x)
-           (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) (natgtb (add i n) x)) b))
-         (natgtb i x) false a)
-       (maponpaths bool nat (lam b (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) b))
-         (natgtb (add i n) x) true h))))
+   '(by (intro f i g s n x a h)
+     (exact
+     (trans
+     (cong
+     (lam b
+     (bool_rect (lam c nat) (f x)
+     (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) (natgtb (add i n) x)) b)) a)
+     (cong (lam b (bool_rect (lam c nat) (g (add s (natminus x i))) (f x) b)) h)))))
  (defq inf-blkhi (pi f (pi j nat nat) i nat g (pi j nat nat) s nat n nat x nat h (inf-le (add i n) x)
      (paths nat (inf-blk f i g s n x) (f x)))
    (lam f i g s n x h
@@ -1201,17 +1188,15 @@
  (defq inf-subadd (pi a nat b nat (paths nat (natminus (add a b) a) b))
    (lam a b (inf-addcan a (natminus (add a b) a) b (inf-addsub a (add a b) (inf-leaddr a b)))))
  ; (a - c) + (b - a) = b - c
- (defq inf-subsum (pi a nat b nat c nat g (inf-le c a) h (inf-le a b)
+ (elq 'inf-subsum
+   '(pi a nat b nat c nat g (inf-le c a) h (inf-le a b)
      (paths nat (add (natminus a c) (natminus b a)) (natminus b c)))
-   (lam a b c g h
+   '(by (intro a b c g h)
+     (exact
      (inf-addcan c (add (natminus a c) (natminus b a)) (natminus b c)
-       (pathscomp0 nat (add c (add (natminus a c) (natminus b a))) (add (add c (natminus a c)) (natminus b a)) (add c (natminus b c))
-         (pathsinv0 nat (add (add c (natminus a c)) (natminus b a)) (add c (add (natminus a c) (natminus b a))) (natplusassoc c (natminus a c) (natminus b a)))
-         (pathscomp0 nat (add (add c (natminus a c)) (natminus b a)) b (add c (natminus b c))
-           (pathscomp0 nat (add (add c (natminus a c)) (natminus b a)) (add a (natminus b a)) b
-             (maponpaths nat nat (lam z (add z (natminus b a))) (add c (natminus a c)) a (inf-addsub c a g))
-             (inf-addsub a b h))
-           (pathsinv0 nat (add c (natminus b c)) b (inf-addsub c b (inf-letrans c a b g h))))))))
+     (trans (sym (natplusassoc c (natminus a c) (natminus b a)))
+     (trans (trans (cong (lam z (add z (natminus b a))) (inf-addsub c a g)) (inf-addsub a b h))
+     (sym (inf-addsub c b (inf-letrans c a b g h)))))))))
  ; x - d < y when x < y + d
  (defq inf-subltr (pi x nat y nat d nat g (inf-le d x) h (inf-lt x (add y d)) (inf-lt (natminus x d) y))
    (lam x y d g h

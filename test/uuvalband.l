@@ -131,40 +131,21 @@
 
 ; --- the three integer shapes the carry asks for, named once ---
 (test
- (defq uv-zsl
-   (pi p zed q zed r zed
+ (elq 'uv-zsl
+   '(pi p zed q zed r zed
       (paths zed (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zsucc (zadd (zadd p q) r))
-         (zsucc (zadd p (zadd q r)))
-         (zadd p (zsucc (zadd q r)))
-         (maponpaths zed zed (lam x (zsucc x))
-            (zadd (zadd p q) r) (zadd p (zadd q r)) (uv-zadd-assoc p q r))
-         (pathsinv0 zed (zadd p (zsucc (zadd q r))) (zsucc (zadd p (zadd q r)))
-            (uv-zadd-succ p (zadd q r))))))
- (defq uv-zls
-   (pi p zed q zed r zed
+   '(by (intro p q r)
+     (exact (trans (cong (lam x (zsucc x)) (uv-zadd-assoc p q r)) (sym (uv-zadd-succ p (zadd q r)))))))
+ (elq 'uv-zls
+   '(pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zadd (zsucc (zadd p q)) r)
-         (zsucc (zadd (zadd p q) r))
-         (zsucc (zadd p (zadd q r)))
-         (uv-zadd-lsucc (zadd p q) r)
-         (maponpaths zed zed (lam x (zsucc x))
-            (zadd (zadd p q) r) (zadd p (zadd q r)) (uv-zadd-assoc p q r)))))
- (defq uv-zlr
-   (pi p zed q zed r zed
+   '(by (intro p q r)
+     (exact (trans (uv-zadd-lsucc (zadd p q) r) (cong (lam x (zsucc x)) (uv-zadd-assoc p q r))))))
+ (elq 'uv-zlr
+   '(pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zadd (zsucc (zadd p q)) r)
-         (zsucc (zadd p (zadd q r)))
-         (zadd p (zsucc (zadd q r)))
-         (uv-zls p q r)
-         (pathsinv0 zed (zadd p (zsucc (zadd q r))) (zsucc (zadd p (zadd q r)))
-            (uv-zadd-succ p (zadd q r)))))))
+   '(by (intro p q r)
+     (exact (trans (uv-zls p q r) (sym (uv-zadd-succ p (zadd q r))))))))
 
 ; --- ..and the half-integers associate: eight cases on the three half bits ---
 (test
@@ -311,67 +292,47 @@
 ; --- append associates modulo veq: appending on the left pads what appending on the
 ; --- right does not; the pad is invisible to append ---
 (test
- (defq uv-vapp-padl
-   (pi a nat b nat t (vtre a) w val
+ (elq 'uv-vapp-padl
+   '(pi a nat b nat t (vtre a) w val
       (paths bool (veq (vappd (mx2 a b) (padl a b t) w) (vappd a t w)) true))
-   (lam a (nat_rect
-             (lam q (pi b nat t (vtre q) w val
-                       (paths bool (veq (vappd (mx2 q b) (padl q b t) w)
-                                        (vappd q t w)) true)))
-             (lam b t w
-                (nat_rect (lam r (paths bool
-                             (veq (vappd (mx2 0 r) (padl 0 r t) w) (vappd 0 t w)) true))
-                   (uv-veq-refl w)
-                   (lam k sk (uv-veq-refl w))
-                   b))
-             (lam j IH b
-                (nat_rect (lam r (pi t (vtre (succ j)) w val
-                             (paths bool (veq (vappd (mx2 (succ j) r) (padl (succ j) r t) w)
-                                              (vappd (succ j) t w)) true)))
-                   (lam t w (uv-veq-refl (vappd (succ j) t w)))
-                   (lam k sk t w
-                      (coprod_rect (lam z (paths bool
-                                     (veq (vappd (succ (mx2 j k)) (padl (succ j) (succ k) z) w)
-                                          (vappd (succ j) z w)) true))
-                         (lam m (uv-veq-refl w))
-                         (lam pp (uv-veq-link
-                                    (tpair (mx2 j k) (padl j k (vfst j pp)))
-                                    (vappd (mx2 j k) (padl j k (vsnd j pp)) w)
-                                    (tpair j (vfst j pp))
-                                    (vappd j (vsnd j pp) w)
-                                    (uv-padl-bwd j k (vfst j pp))
-                                    (IH k (vsnd j pp) w)))
-                         t))
-                   b))
-             a)))
- (defq uv-vapp-padr
-   (pi a nat b nat t (vtre b) w val
+   '(by (intro a)
+     (induction a)
+     (intro b t w)
+     (induction b)
+     (exact (uv-veq-refl w))
+     (intro k sk)
+     (exact (uv-veq-refl w))
+     (intro j IH b)
+     (induction b)
+     (intro t w)
+     (exact (uv-veq-refl (vappd (succ j) t w)))
+     (intro k sk t w)
+     (exact
+     (coprod_rect
+     (lam z (paths bool (veq (vappd (succ (mx2 j k)) (padl (succ j) (succ k) z) w) (vappd (succ j) z w)) true))
+     (lam m (uv-veq-refl w))
+     (lam pp
+     (uv-veq-link (tpair (mx2 j k) (padl j k (vfst j pp))) (vappd (mx2 j k) (padl j k (vsnd j pp)) w)
+     (tpair j (vfst j pp)) (vappd j (vsnd j pp) w) (uv-padl-bwd j k (vfst j pp)) (IH k (vsnd j pp) w))) t))))
+ (elq 'uv-vapp-padr
+   '(pi a nat b nat t (vtre b) w val
       (paths bool (veq (vappd (mx2 a b) (padr a b t) w) (vappd b t w)) true))
-   (lam a (nat_rect
-             (lam q (pi b nat t (vtre b) w val
-                       (paths bool (veq (vappd (mx2 q b) (padr q b t) w)
-                                        (vappd b t w)) true)))
-             (lam b t w (uv-veq-refl (vappd b t w)))
-             (lam j IH b
-                (nat_rect (lam r (pi t (vtre r) w val
-                             (paths bool (veq (vappd (mx2 (succ j) r) (padr (succ j) r t) w)
-                                              (vappd r t w)) true)))
-                   (lam t w (uv-veq-refl w))
-                   (lam k sk t w
-                      (coprod_rect (lam z (paths bool
-                                     (veq (vappd (succ (mx2 j k)) (padr (succ j) (succ k) z) w)
-                                          (vappd (succ k) z w)) true))
-                         (lam m (uv-veq-refl w))
-                         (lam pp (uv-veq-link
-                                    (tpair (mx2 j k) (padr j k (vfst k pp)))
-                                    (vappd (mx2 j k) (padr j k (vsnd k pp)) w)
-                                    (tpair k (vfst k pp))
-                                    (vappd k (vsnd k pp) w)
-                                    (uv-padr-bwd j k (vfst k pp))
-                                    (IH k (vsnd k pp) w)))
-                         t))
-                   b))
-             a)))
+   '(by (intro a)
+     (induction a)
+     (intro b t w)
+     (exact (uv-veq-refl (vappd b t w)))
+     (intro j IH b)
+     (induction b)
+     (intro t w)
+     (exact (uv-veq-refl w))
+     (intro k sk t w)
+     (exact
+     (coprod_rect
+     (lam z (paths bool (veq (vappd (succ (mx2 j k)) (padr (succ j) (succ k) z) w) (vappd (succ k) z w)) true))
+     (lam m (uv-veq-refl w))
+     (lam pp
+     (uv-veq-link (tpair (mx2 j k) (padr j k (vfst k pp))) (vappd (mx2 j k) (padr j k (vsnd k pp)) w)
+     (tpair k (vfst k pp)) (vappd k (vsnd k pp) w) (uv-padr-bwd j k (vfst k pp)) (IH k (vsnd k pp) w))) t))))
  ; ..and so append associates: the bracketings differ only in the middle result's height
  (defq uv-vapp-assoc
    (pi d nat t (vtre d) v val w val
