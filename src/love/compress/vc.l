@@ -682,4 +682,40 @@
    (cl-fn sp)
     ['fn (sp 'name) (map (p \ [<p (cl-ty (p 1))]) (sp 'params))
          ['blk (map (d \ cl-decl sp <d >d) (sp 'decls) + map (cl-stmt sp) (said (sp 'body)))]
-         (sp 'ret) (sp 'attrs)])
+         (sp 'ret) (sp 'attrs)]
+
+   ; --- a struct's arrays, held to the spec where the C compiles ----------------------------------
+   ; an array a spec reads in a struct is as long as the spec says: a length the decls or a C constant
+   ; in cs pin is the field's own, one the requires bound the field holds at least. a length neither
+   ; pins is a pointer's, its callers'
+   (dpin sp x)
+    (foldl (a \ d \ a != () ? a
+              (lk (filter (b \ two? b && two? >b) >d) x @ [('raw ('num k))] (show k) [('raw ('var c))] c _ ()))
+           () (sp 'decls))
+   (lenc sp cs t)
+    (t @ (k && charm? k) (show k)
+         (x && name? x) (elem x cs ? (string x) (dpin sp x))
+         ('inf-pow e) (lenc sp cs e @ () () c "(1u << \(c))")
+         ('add a b) (: p (lenc sp cs a) q (lenc sp cs b) (p == () || q == () ? () "(\(p) + \(q))"))
+         _ ())
+   (lbound sp cs x)
+    (foldl (a \ r \ a != () ? a
+              (>r @ [('inf-le (y && y == x) k)] (lenc sp cs k)
+                    [('inf-lt (y && y == x) k)] (lenc sp cs k @ () () c "\(c) - 1")
+                    _ ()))
+           () (sp 'requires))
+   (pstruct sp p)
+    (p = 't ? "inf_tabs"
+     (lk '((f "c") (r "r") (s "s") (d "d")) p
+      @ [v] (filter (q \ <q = v) (sp 'params) @ [[_ ('ptr ('const ('struct n)))]] n [[_ ('ptr ('struct n))]] n _ ())
+        _ ()))
+   (lcheck sp cs a)
+    (a @ (_ . [p f] . n . _)
+         (: S (pstruct sp p) F "((struct \(S) *) 0)->\(f)" E "sizeof \(F) / sizeof \(F)[0]"
+          (S == () ? ()
+           (lenc sp cs n @ () (name? n ? (lbound sp cs n @ () () b [["\(E) >= \(b)" "\(S).\(f)"]]) ())
+                         c [["\(E) == \(c)" "\(S).\(f)"]])))
+         _ ())
+   (len-checks specs cs)
+    (: ls (uniq (foldl (a \ sp \ a + foldl (b \ x \ b + lcheck sp cs x) () (sp 'arrays)) () specs))
+     (cats (map (l \ l @ [c m] "_Static_assert(\(c), \"\(m): its spec's length\");\n") ls))))

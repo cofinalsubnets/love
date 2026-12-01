@@ -2,15 +2,22 @@
 #define BZ_TN 900000
 #define BZ_MAXSEL 18002
 #define BZ_LIM 30
-struct bz_w { uint8_t *p; uintptr_t on, oc; uint64_t acc; unsigned k; int bad, big, fix; };   // fix: p is the caller's, never grown
-struct bz_r { const uint8_t *p; uintptr_t i, n; uint64_t acc; unsigned k; };
-struct bz_tab {
- uint16_t fast[1024];                            // sym << 5 | len, or 0 past the root
- uint32_t limit[22], base[22]; uint16_t perm[258]; unsigned maxl; };
-struct bz_d {
- uint32_t tt[BZ_TN]; struct bz_tab tab[6]; uint8_t sel[BZ_MAXSEL]; uint32_t crct[256];
- uint32_t cnt[256], cf[256], alpha, ns, nb, bc, want, p, u, crc, same; int last;
- uint8_t seq[256], yy[256], len[258], pos[6]; };static inline int bw_byte(struct bz_w *r, uint8_t b) {
+#include "bz_types.h"
+_Static_assert(sizeof ((struct bz_tab *) 0)->fast / sizeof ((struct bz_tab *) 0)->fast[0] == 1024, "bz_tab.fast: its spec's length");
+_Static_assert(sizeof ((struct bz_tab *) 0)->limit / sizeof ((struct bz_tab *) 0)->limit[0] == 22, "bz_tab.limit: its spec's length");
+_Static_assert(sizeof ((struct bz_tab *) 0)->base / sizeof ((struct bz_tab *) 0)->base[0] == 22, "bz_tab.base: its spec's length");
+_Static_assert(sizeof ((struct bz_tab *) 0)->perm / sizeof ((struct bz_tab *) 0)->perm[0] == 258, "bz_tab.perm: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->seq / sizeof ((struct bz_d *) 0)->seq[0] == 256, "bz_d.seq: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->pos / sizeof ((struct bz_d *) 0)->pos[0] == 6, "bz_d.pos: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->sel / sizeof ((struct bz_d *) 0)->sel[0] == BZ_MAXSEL, "bz_d.sel: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->len / sizeof ((struct bz_d *) 0)->len[0] == 258, "bz_d.len: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->tab / sizeof ((struct bz_d *) 0)->tab[0] == 6, "bz_d.tab: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->yy / sizeof ((struct bz_d *) 0)->yy[0] == 256, "bz_d.yy: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->cnt / sizeof ((struct bz_d *) 0)->cnt[0] == 256, "bz_d.cnt: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->tt / sizeof ((struct bz_d *) 0)->tt[0] == BZ_TN, "bz_d.tt: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->cf / sizeof ((struct bz_d *) 0)->cf[0] == 256, "bz_d.cf: its spec's length");
+_Static_assert(sizeof ((struct bz_d *) 0)->crct / sizeof ((struct bz_d *) 0)->crct[0] == 256, "bz_d.crct: its spec's length");
+static inline int bw_byte(struct bz_w *r, uint8_t b) {
  unsigned int lim = BZ_LIM;
  uintptr_t c;
  uint8_t *q;

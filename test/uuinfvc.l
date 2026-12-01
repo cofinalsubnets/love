@@ -12,7 +12,6 @@
 ; state: inflate-feed's state is zeroes or what the last feed left: a port no love can write, its size and magic checked -- gz.c
 ; wiring: inflate-feed lays r->t and the tables' pointers at hand, before inf_stfeed -- gz.c
 ; reads: inflate-feed copies op bytes of out and n - ip of the input, which inf_stfeed's ensures bound -- gz.c
-; link: struct inf_tabs, lens and hist hold what the specs' arrays say; the same file, unchecked -- inf.l
 ; link: a spec's operation means its C: two readers of one form, compared by test_gz -- inf.l
 ; link: LD64 is 8 bytes little endian, an In element a byte, and a mask the sum of its bits -- fillv, takev
 (test

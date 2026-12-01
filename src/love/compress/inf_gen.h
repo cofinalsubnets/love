@@ -1,4 +1,5 @@
 // inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
+_Static_assert(sizeof ((struct inf_code *) 0)->cnt / sizeof ((struct inf_code *) 0)->cnt[0] == 16, "inf_code.cnt: its spec's length");
 static inline int inf_walk(struct inf_code const *c, uint64_t bb) {
  int code = 0, first = 0, index = 0, cnt;
  unsigned int l;

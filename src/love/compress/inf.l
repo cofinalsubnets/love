@@ -661,8 +661,8 @@
       (c7 (inf-le (inf-sum Dc 15 1) dm))
       (c8 (inf-le dm 32)))
    co-arrays
-    '((Lc (t "lit") 16) (Ls (t "lsym") lm) (Lt (t "ltab") (inf-pow LROOT))
-      (Dc (t "dst") 16) (Ds (t "dsym") dm) (Dt (t "dtab") (inf-pow DROOT)))
+    '((Lc (t "lit.cnt") 16) (Ls (t "lsym") lm) (Lt (t "ltab") (inf-pow LROOT))
+      (Dc (t "dst.cnt") 16) (Ds (t "dsym") dm) (Dt (t "dtab") (inf-pow DROOT)))
    ot-req
     '((out nat) (oc nat) (cap nat) (nd nat) (op0 nat)
       (go (pi g (inf-lt 0 out) (paths nat oc cap)))
@@ -1774,7 +1774,7 @@
      'params ms-params 'fields (rd-fields + '(t)) 'sfields ms-fields
      'state (rd-state + '((Cl Cl0) (Lz Lz0) (Cs Cs0) (Ct Ct0) (Cc Cc0)) + ms-state '(i prev stage mode))
      'arrays (rd-arrays + '((Cl (s "cl") 19) (Lz (s "lens") 320) (Ob (v "gz_clord") 19)
-                            (Cc (t "cl") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
+                            (Cc (t "cl.cnt") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
      'requires
       (rd-req + st-co-req
        + '((Cl0 (pi k nat nat)) (Lz0 (pi k nat nat)) (Cs0 (pi k nat nat)) (Ct0 (pi k nat nat)) (Cc0 (pi k nat nat))
@@ -2156,7 +2156,7 @@
    st-names '(last rem hclen i prev stage sy len dist mode hlit hdist)
    st-all (rd-state + '((op op0)) + co-state + '((Cl Cl0) (Lz Lz0) (Cs Cs0) (Ct Ct0) (Cc Cc0)) + ms-state st-names)
    st-arrays (block 'arrays + '((Cl (s "cl") 19) (Lz (s "lens") 320) (Ob (v "gz_clord") 19)
-                                (Cc (t "cl") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
+                                (Cc (t "cl.cnt") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
    st-req
     (rd-req + ot-req + co-req +
      '((gcf (inf-lt (add cap 266) (inf-pow w))) (gz (inf-lt 0 out))
@@ -2377,45 +2377,14 @@
       ["gz_dbase" "uint16_t" 'inf-tdb (map cap ds)] ["gz_dext" "uint8_t" 'inf-tde (map (r \ r 1) ds)]
       ["gz_clord" "uint8_t" 'inf-tob df-clord]])
    inf-roots '((LROOT 11) (DROOT 9) (CROOT 7))
+   inf-cs (map (r \ <r) inf-roots)
    (commas l) (two? >l ? "\(show <l), \(commas >l)" (show <l))
    (table-c t) (t @ [nm ty _ vs] "static const \(ty) \(nm)[\(show #vs)] = { \(commas vs) };\n")
    (table-terms i vs)
     (atom? >vs ? ['inf-tv i <vs 'k] ['add ['inf-tv i <vs 'k] (table-terms (i + 1) >vs)])
    (table-uu t) (t @ [_ _ u vs] " (defn \(show u) (pi k nat nat) (lam k \(show (table-terms 0 vs))))\n")
    (root-c r) "#define \(show <r) \(show <>r)\n"
-   inf-rh-head
-    """
-    // one block's decode tables, 7 KB on inf_run's frame (see inf_rund): the kernel's 64 KiB boot
-    // stack inflates with it
-    struct inf_tabs {
-     uint16_t ltab[1 << LROOT], dtab[1 << DROOT], ctab[1 << CROOT], lsym[288], dsym[32], csym[19];
-     struct inf_code lit, dst, cl; };
-    // a stream being read, and where its bytes go: bc bits of bb buffered, ip read so far;
-    // dic the preset dictionary behind the output, nd 0 for none
-    struct inf_rd {
-     const uint8_t *in, *dic;
-     uint8_t *out;
-     struct inf_tabs *t;
-     uintptr_t n, ip, op, cap, nd;
-     uint64_t bb;
-     unsigned bc; };
-    """
    inf-rh-nl "\n"
-   inf-sh-head
-    """
-    // what a stop keeps of a block in the reading: the mode and where in it
-    struct inf_ms {
-     unsigned mode, last, rem, hlit, hdist, hclen, i, prev, stage, sy, len, dist;
-     uint8_t lens[320], cl[19];
-     uintptr_t hlen;                  // hist's bytes, of which the last 32 KiB are the window
-     uint8_t hist[1 << 16]; };
-    // a stream between feeds. its pointers go stale when the state moves: a feed lays them again
-    struct inf_st {
-     uint64_t magic;
-     struct inf_rd r;
-     struct inf_tabs t;
-     struct inf_ms m; };
-    """
 
    ; the one way in: what a caller might pass that would not fit a word is refused here, and the reader
    ; starts at zero. what is left the caller's: out holds cap bytes
@@ -2524,7 +2493,6 @@
       ("state" "inflate-feed's state is zeroes or what the last feed left: a port no love can write, its size and magic checked" "gz.c")
       ("wiring" "inflate-feed lays r->t and the tables' pointers at hand, before inf_stfeed" "gz.c")
       ("reads" "inflate-feed copies op bytes of out and n - ip of the input, which inf_stfeed's ensures bound" "gz.c")
-      ("link" "struct inf_tabs, lens and hist hold what the specs' arrays say; the same file, unchecked" "inf.l")
       ("link" "a spec's operation means its C: two readers of one form, compared by test_gz" "inf.l")
       ("link" "LD64 is 8 bytes little endian, an In element a byte, and a mask the sum of its bits" "fillv, takev"))
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
@@ -2535,11 +2503,12 @@
                  (cats (map table-c inf-tables))
                  "// table roots: a longer code walks bits, so these trade 2^root fill writes against walks\n"
                  (cats (map root-c inf-roots))
-                 inf-rh-head inf-rh-nl
+                 "#include \"inf_types.h\"\n"
+                 (len-checks inf-run-specs inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-run-specs))])
    inf-st-specs [sy1 sthead stlen ststo sttab stcl stln stsy strest ststep stkeep stfeed]
    inf-sh (cats ["// inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
-                 inf-sh-head inf-rh-nl
+                 (len-checks inf-st-specs inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-st-specs))])
    ; test/uuinfvc.l
    inf-vc (cats ["; test/uuinfvc.l -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
@@ -2549,6 +2518,7 @@
                  (cats (map table-uu inf-tables))
                  (cats (map (s \ cats (vc-text s)) (inf-specs + [st0 stn lz fillv takev]))) " )\n"])
    inf-h (cats ["// inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+                (len-checks [walk build] inf-cs)
                 (cats (map (s \ clay-show (cl-fn s)) [walk build]))])
    inf-ok (0 < #inf-vc && all (s \ clay-ok? (cl-fn s) = 1 && atom? (vc-open s) && atom? (vc-stale s)) inf-specs
            && all (s \ atom? (vc-open s) && atom? (vc-stale s)) [st0 stn lz fillv takev]

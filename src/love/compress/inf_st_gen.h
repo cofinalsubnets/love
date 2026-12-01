@@ -1,16 +1,17 @@
 // inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
-// what a stop keeps of a block in the reading: the mode and where in it
-struct inf_ms {
- unsigned mode, last, rem, hlit, hdist, hclen, i, prev, stage, sy, len, dist;
- uint8_t lens[320], cl[19];
- uintptr_t hlen;                  // hist's bytes, of which the last 32 KiB are the window
- uint8_t hist[1 << 16]; };
-// a stream between feeds. its pointers go stale when the state moves: a feed lays them again
-struct inf_st {
- uint64_t magic;
- struct inf_rd r;
- struct inf_tabs t;
- struct inf_ms m; };
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lit.cnt / sizeof ((struct inf_tabs *) 0)->lit.cnt[0] == 16, "inf_tabs.lit.cnt: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ltab / sizeof ((struct inf_tabs *) 0)->ltab[0] == (1u << LROOT), "inf_tabs.ltab: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dst.cnt / sizeof ((struct inf_tabs *) 0)->dst.cnt[0] == 16, "inf_tabs.dst.cnt: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dtab / sizeof ((struct inf_tabs *) 0)->dtab[0] == (1u << DROOT), "inf_tabs.dtab: its spec's length");
+_Static_assert(sizeof ((struct inf_ms *) 0)->cl / sizeof ((struct inf_ms *) 0)->cl[0] == 19, "inf_ms.cl: its spec's length");
+_Static_assert(sizeof ((struct inf_ms *) 0)->lens / sizeof ((struct inf_ms *) 0)->lens[0] == 320, "inf_ms.lens: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->cl.cnt / sizeof ((struct inf_tabs *) 0)->cl.cnt[0] == 16, "inf_tabs.cl.cnt: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->csym / sizeof ((struct inf_tabs *) 0)->csym[0] == 19, "inf_tabs.csym: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ctab / sizeof ((struct inf_tabs *) 0)->ctab[0] == (1u << CROOT), "inf_tabs.ctab: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lsym / sizeof ((struct inf_tabs *) 0)->lsym[0] >= 288, "inf_tabs.lsym: its spec's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dsym / sizeof ((struct inf_tabs *) 0)->dsym[0] >= 32, "inf_tabs.dsym: its spec's length");
+_Static_assert(sizeof ((struct inf_ms *) 0)->hist / sizeof ((struct inf_ms *) 0)->hist[0] == (1u << 16), "inf_ms.hist: its spec's length");
+
 static inline int inf_sy1(struct inf_rd *r, struct inf_code const *c, uint16_t const *t, unsigned int root) {
  int x;
  inf_fill(r);
