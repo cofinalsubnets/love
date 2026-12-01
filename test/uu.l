@@ -1239,33 +1239,12 @@
           (pr1 ((isapropisaprop (pr1 Q))
                  (transportf UU (lam Xq (isaprop Xq)) (pr1 P) (pr1 Q) e (pr2 P))
                  (pr2 Q)))))))
- (defq isapropiseqclass
-   (pi X UU R (hrel X) A (hsubtype X) (isaprop (iseqclass X R A)))
-   (lam X R A
-      (isapropdirprod (ishinh_UU (carrier X A))
-        (total2 q2
-          (pi x1 X x2 X r (pr1 (R x1 x2)) a (pr1 (A x1)) (pr1 (A x2)))
-          (pi x1 X x2 X a1 (pr1 (A x1)) a2 (pr1 (A x2)) (pr1 (R x1 x2))))
-        (isapropishinh (carrier X A))
-        (isapropdirprod
-          (pi x1 X x2 X r (pr1 (R x1 x2)) a (pr1 (A x1)) (pr1 (A x2)))
-          (pi x1 X x2 X a1 (pr1 (A x1)) a2 (pr1 (A x2)) (pr1 (R x1 x2)))
-          (impred_isaprop X
-            (lam x1 (pi x2 X r (pr1 (R x1 x2)) a (pr1 (A x1)) (pr1 (A x2))))
-            (lam x1 (impred_isaprop X
-              (lam x2 (pi r (pr1 (R x1 x2)) a (pr1 (A x1)) (pr1 (A x2))))
-              (lam x2 (impred_isaprop (pr1 (R x1 x2))
-                (lam r (pi a (pr1 (A x1)) (pr1 (A x2))))
-                (lam r (impred_isaprop (pr1 (A x1)) (lam a (pr1 (A x2)))
-                  (lam a (pr2 (A x2))))))))))
-          (impred_isaprop X
-            (lam x1 (pi x2 X a1 (pr1 (A x1)) a2 (pr1 (A x2)) (pr1 (R x1 x2))))
-            (lam x1 (impred_isaprop X
-              (lam x2 (pi a1 (pr1 (A x1)) a2 (pr1 (A x2)) (pr1 (R x1 x2))))
-              (lam x2 (impred_isaprop (pr1 (A x1))
-                (lam a1 (pi a2 (pr1 (A x2)) (pr1 (R x1 x2))))
-                (lam a1 (impred_isaprop (pr1 (A x2)) (lam a2 (pr1 (R x1 x2)))
-                  (lam a2 (pr2 (R x1 x2))))))))))))))
+ (elq 'isapropiseqclass
+   '(pi X UU R (hrel X) A (hsubtype X) (isaprop (iseqclass X R A)))
+   '(by (intro X R A)
+     (exact (isapropdirprod _ _ (isapropishinh (carrier X A)) (isapropdirprod _ _
+     (impred_isaprop X _ (lam x1 (impred_isaprop X _ (lam x2 (impred_isaprop _ _ (lam r (impred_isaprop _ _ (lam a (pr2 (A x2))))))))))
+     (impred_isaprop X _ (lam x1 (impred_isaprop X _ (lam x2 (impred_isaprop _ _ (lam a1 (impred_isaprop _ _ (lam a2 (pr2 (R x1 x2)))))))))))))))
  (defq iscompsetquotpr
    (pi X UU E (eqrel X) x X xp X
       a (pr1 ((pr1 E) x xp))
