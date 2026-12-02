@@ -394,7 +394,7 @@
             (L 'view _ A i n)
              (vcs (show L) (ob sp v i + ob sp v n + [['inf-le ['add (tm sp v i) (tm sp v n)] (bound sp v A)]]) hy
               + run sp >ss (untracked sp A v) hy k)
-            ; alloc answers NULL or e bytes, and here the bytes are a fresh name's
+            ; love_realloc answers NULL or e bytes, and here the bytes are a fresh name's
             (L 'new x o e g)
              (: y (fresh L x) z (fresh L o)
               (vcs (show L) (ob sp v e) hy
@@ -669,8 +669,8 @@
          (L 'mcopy A i B j n) ['expr ['call ['var "memcpy"] [['bin '+ (base sp A) (cl sp i)] ['bin '+ (base sp B) (cl sp j)] (cl sp n)]]]
          (L 'mmove A i B j n) ['expr ['call ['var "memmove"] [['bin '+ (base sp A) (cl sp i)] ['bin '+ (base sp B) (cl sp j)] (cl sp n)]]]
          (L 'view f A i _) ['expr ['asn ['dot ['deref ['var "r"]] f] ['bin '+ (base sp A) (cl sp i)]]]
-         (L 'new x _ e _) ['expr ['asn (cv sp x) ['call ['var "alloc"] [['num 0] (cl sp e)]]]]
-         (L 'free x) ['expr ['call ['var "alloc"] [(cv sp x) ['num 0]]]]
+         (L 'new x _ e _) ['expr ['asn (cv sp x) ['call ['var "love_realloc"] [['num 0] (cl sp e)]]]]
+         (L 'free x) ['expr ['call ['var "love_realloc"] [(cv sp x) ['num 0]]]]
          (L 'call f as _ _) ['expr ['call ['var f] (map (cl sp) as)]]
          (L 'set-call x f as) ['expr ['asn (cv sp x) ['call ['var f] (map (cl sp) as)]]]
          (L 'if-neg x) ['if ['bin 'lt (cv sp x) ['num 0]] ['ret (cv sp x)] ()]

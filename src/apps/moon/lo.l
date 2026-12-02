@@ -1310,16 +1310,36 @@
        walk ([['ld4 'r1 'r0 foff] ['cmp 'r1 lim] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
               ['add 'r1 'r1 step] ['st4 'r0 foff 'r1] ['jmp ld] ['label lov]] + ovs 8 + [['label ld]])
        (at w) (loren2 g [['r0 p]] 'r2 (wty g) w @ [_ a f2] [a (fs + f2)])
-       (? (ty = 'float || d128? ty || gcplx? ty) (lono g ['vaarg ty])
+       ; the overflow area rounded to 16 first for a 16-aligned value
+       (ov16 n8) [['ld 'r2 'r0 8] ['add 'r2 'r2 15] ['li 'r3 -16] ['and 'r2 'r2 'r3]
+                  '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 8 r3)]
+       ; a value of ni gp and ns sse eightbytes: the whole of it from the overflow area unless both files
+       ; hold their share, else each piece copied from its own save (gp 8 apart, sse 16) into a frame slot
+       (split ps)
+        (: ip (filter (c \ <c = 'int) ps) sp (filter (c \ <c = 'sse) ps) ni #ip ns #sp tm (ntmp g ty)
+           (cp off k step0 pcs) (k = 0 ? () ([['ld4 'r1 'r0 off] '(ld r2 r0 16) '(add r2 r2 r1)]
+                                 + catmap (i \ [['ld 'r1 'r2 (step0 * i)] ['st 'r4 (tm + pcs i 1) 'r1]]) ^k))
+           (bump off n) [['ld4 'r1 'r0 off] ['add 'r1 'r1 n] ['st4 'r0 off 'r1]]
+           (loesc g 'r4,
+            at ((ni > 0 ? [['ld4 'r1 'r0 0] ['cmp 'r1 (49 - 8 * ni)] ['br 'ge lov]] ())
+                + (ns > 0 ? [['ld4 'r1 'r0 4] ['cmp 'r1 (177 - 16 * ns)] ['br 'ge lov]] ())
+                + cp 0 ni 8 ip + cp 4 ns 16 sp + bump 0 (8 * ni) + bump 4 (16 * ns)
+                + [['lea 'r2 'r4 tm] ['jmp ld] ['label lov]] + ovs (8 * #ps) + [['label ld]])))
+       (? (ty = 'float) (lono g ['vaarg ty])
+          (d128? ty)
+           (at ([['ld4 'r1 'r0 0] ['cmp 'r1 33] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
+                 ['add 'r1 'r1 16] ['st4 'r0 0 'r1] ['jmp ld] ['label lov]] + ov16 16 + [['label ld]]) @
+            [a f2] (loload g [ty a f2] ty 0))
           (stru? ty)
            (: n8 (8 * aslots g ty)
-              (? (8 < asalign g ty) (lono g ['vaarg ty])
+              (? (8 < asalign g ty || (g 'ldtag) <>ty) (lono g ['vaarg ty])   ; a long double is laid as a double
                  (amem? g ty) (at (ovs n8) @ [a f2] [ty a f2])
                  (aone g ty = 'int || ipair? g ty)
                   (at ([['ld4 'r1 'r0 0] ['cmp 'r1 (49 - n8)] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
                         ['add 'r1 'r1 n8] ['st4 'r0 0 'r1] ['jmp ld] ['label lov]] + ovs n8 + [['label ld]]) @
                    [a f2] [ty a f2])
-                 (lono g ['vaarg ty])))
+                 (lopcs g ty @ (ps && two? ps) (split ps @ [a f2] [ty a f2])
+                               _ (lono g ['vaarg ty]))))
           !(losv? ty) (lono g ['vaarg ty])
           (at walk @ [a f2] (lomkt g ty @ d [ty d (f2 + [(fl ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 

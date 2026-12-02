@@ -167,7 +167,7 @@
    ; sub-word rmw, t32 no doubleword, t16 no exclusives)
    (atomdefs tgt sw)
     (: ws (tgt @ ('t16 || 'xtensa || 'mips || 'avr) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
-       tm (tmof tgt)
+       tm (tmrow tgt)
        (lf n) (elem n ws ? "2" "0")
        ('("__ATOMIC_RELAXED=0" "__ATOMIC_CONSUME=1" "__ATOMIC_ACQUIRE=2" "__ATOMIC_RELEASE=3"
           "__ATOMIC_ACQ_REL=4" "__ATOMIC_SEQ_CST=5" "__GCC_ATOMIC_TEST_AND_SET_TRUEVAL=1")
@@ -182,7 +182,7 @@
      + (elem tgt '(x64 i386 i386m16 a64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
      + (elem tgt '(x64 a64 i386 i386m16 t32 t32sp t32a) ? () '("__STDC_NO_VLA__=1")))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
-   ; value on that target. __LDBL_* answer double's: there is no long double here. a -D wins.
+   ; value on that target. __LDBL_* answer double's: a long double lays as one. a -D wins.
    stdcommon
     ; __mooncc__ says the compiler, __moonlibc__ the libc; __moon__ (cc-defs) the dialect
     '("__mooncc__=1" "__moonlibc__=1"
@@ -350,8 +350,8 @@
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
    (stddefs tgt sw)
-    (tgt = 'avr ? (modeldefs (tmof tgt) + stdavr + (sw ? (wchdefs tgt sw)))
-    (modeldefs (tmof tgt) +
+    (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
+    (modeldefs (tmrow tgt) +
      (? (i386? tgt)
        (stdi386 + (sw ? (wchdefs tgt sw)
                       '("__WCHAR_TYPE__=long int" "__WCHAR_MAX__=0x7fffffffL" "__WCHAR_MIN__=(-__WCHAR_MAX__ - 1)"
@@ -479,7 +479,7 @@
        _ (okv? lx || ccdie lx src "cc: lex error in \(src)")
        pp (mprof 'cpp (_ \ cpp <>lx (name \ sys? \ incload vb is (cdir src) name sys?) src))
        _ (okv? pp || ccdie pp src "cc: preprocessor error in \(src)")
-       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
+       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
        (okv? ps || ccdie ps src "cc: parse error in \(src)",
         ; a file-scope asm's .incbin (kernel/configs.c) reads its file as a .s does
         (ps 1 @ a (<ps . (<a . (asm ? (<>a + [['tasm atx]]) (map (f \ (f @ ('tasm t) ['tasm (incbins t is src)] f)) <>a)) . >>a) . >>ps))))
@@ -635,10 +635,10 @@
        [(map tb ^(tb 'n)) vs sg lt])
    (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg}))
     (@ (cc-parse src t)
-       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs]
+       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
-                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np] pfes nopro famt utag isrs] tgt))
+                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np] pfes nopro famt utag isrs ldtag] tgt))
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
@@ -1595,8 +1595,9 @@
              starts? a "-falign-loops" || starts? a "-falign-jumps" || starts? a "-falign-labels" ||
              starts? a "-fno-align-loops" || starts? a "-fno-align-jumps" || starts? a "-fno-align-labels" ||
              starts? a "-fdiagnostics-" || starts? a "-fmessage-length=" || starts? a "-fdebug-prefix-map=")
-   ; the -m flags taken as they stand: x64 never stores below sp, and a tuning is a hint
-   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=")
+   ; the -m flags taken as they stand: x64 never stores below sp, a tuning is a hint, and a long
+   ; double already lays as a double
+   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=" || a = "-mlong-double-64")
    (nostd? a) (a = "-nostdlib" || a = "-nostartfiles" ||
                a = "-nodefaultlibs" || a = "-ffreestanding")
    ; -mbranch-protection's words: clang's leaf, b-key, pc and standard (gcs) have no lane here

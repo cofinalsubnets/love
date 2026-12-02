@@ -359,6 +359,8 @@ case $tgt in
     } ;;
   *) echo "ccbat.sh: unknown target $tgt" >&2; exit 1 ;;
 esac
+# x64's sse and __int128 va_arg: the 32-bit targets have no __int128 lane, a64 rv64 wasm no such va_arg yet
+refuse="$refuse 403-vaarg-sse"
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in

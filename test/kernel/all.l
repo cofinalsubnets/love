@@ -11,7 +11,8 @@
 ; a member that will not open scares: a roster typo would drop a file's laws and stay green.
 ; paths are from the tree's top, mounted at /love
 (chdir "/love")
-(: (feed p) (open p "r" @ q
+; each member is named as it starts, with the clock, so a boot that stalls says where
+(: (feed p) (puts "\n[roster \(p) \(clock 0)]\n", open p "r" @ q
                  (port? q ? (load q, close q) (scare 'no-corpus-member p)))
    ; the host corpus is common.mk's `t`, held back where `t` holds back, plus zz-fin.l at the foot.
    ; a file a kernel cannot run guards itself in its own text, never in this roster

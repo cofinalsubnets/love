@@ -77,11 +77,9 @@ test_hueweb: | $(m)
 # cook's Makefile-importer suite: test/host/cook.l writes fixture Makefiles to a temp dir and
 # runs cook on them as a subprocess, asserting over the captured output. Paths are relative
 # to the repo root, so it runs from there.
-# the SHELL pair needs the BUILT lush (a fixture sets `SHELL := out/lush` to prove
-# cook honors it), and that rule lives in the ROOT makefile -- so the prerequisite sits on
-# test_tools, not here. and the built love goes on PATH FIRST: lush is a catted script
-# under `#!/usr/bin/env -S love`, so PATH picks the love, and without this the gate runs
-# whatever love is INSTALLED. a one-entry .bin/, NOT b itself -- that holds
+# the built love goes on PATH FIRST: a shebang tool under `#!/usr/bin/env -S love` takes
+# PATH's love, and without this the gate runs whatever love is INSTALLED. a one-entry .bin/,
+# NOT b itself -- that holds
 # `sh -> kore`, and shadowing /bin/sh costs the two .SHELLFLAGS tests.
 # Through run.sh for the summary line: the exit code alone passes a reader that stopped early.
 test_cook: | $(m)

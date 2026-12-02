@@ -30,7 +30,7 @@ endif
 
 # love0's boot text: one header, one src0_<name>[] literal per file, laid by sed alone --
 # love0 is what runs lcat, so nothing love-made can sit under it. every boot file rides, and
-# the carried provers its corpus borrows; src/love/user/main0.c names the ones love0 evaluates.
+# the carried provers its corpus borrows; src/love/main0.c names the ones love0 evaluates.
 sed_lit = sed \
   -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/'
 boot0_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/apps/kanren.l src/apps/uu.l
@@ -142,9 +142,9 @@ $(ho)/liblove.a: $(h_o)
 
 # pinned to out/0, never $(ho)/0: love0 is one binary whatever HCC and tco say
 # love0 takes the whole hosted surface less the crew catalog, PLUS its own seat --
-# src/love/user/main0.c, which host_c holds back because only this link has a use for it.
-love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/user/main0.c $(S)/love/noblob.c $(love_c))
-out/0/love/user/main0.o out/00/love/user/main0.o out/gcs0/love/user/main0.o: out/lib/boot0.h
+# src/love/main0.c, which host_c holds back because only this link has a use for it.
+love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/noblob.c $(love_c))
+out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h
 out/0/love/cb.o out/00/love/cb.o out/gcs0/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
 # pinned to out/0 and shared, keeps the compiler it was built with (L0CC, cc unless given)
@@ -404,9 +404,8 @@ helmfiles = src/apps/helm/unit.l src/apps/helm/sup.l src/apps/helm/moor.l src/ap
 # the sat solver, one module: the reference engines, the dimacs reader, the flat engine, the verb
 satfiles = src/apps/sat/sat.l src/apps/sat/dimacs.l src/apps/sat/flat.l src/apps/sat/cli.l
 $(ho)/sb: $(sbfiles)
-$(ho)/lush: $(lushfiles)
 $(ho)/helm: $(helmfiles)
-$(ho)/sb $(ho)/lush $(ho)/helm:
+$(ho)/sb $(ho)/helm:
 	@echo '$(t_cat)	'$@
 	@mkdir -p $(dir $@)
 	@{ echo '#!/usr/bin/env -S love'; cat $^; } > $@
@@ -1205,16 +1204,11 @@ $d/bin/cook $d/bin/libra:
 	@mkdir -p $(@D)
 	@$(call instool,$<,$@)
 
-# sb 🌱 and lush 🐚, each its own catted script: their sources carry no shebangs, so the
-# interpreter line then a plain cat. Each SEAT fires on the installed name -- lush's on its
-# basename, so `sh` through a symlink lands too.
-$d/bin/sb: $(sbfiles)
-$d/bin/lush: $(lushfiles)
-$d/bin/sb $d/bin/lush:
-	@echo '$(t_cat)	'$(abspath $@)
-	@install -d $(dir $@)
-	@{ echo '#!/usr/bin/env -S $(BIN)'; cat $^; } > $@
-	@chmod 755 $@
+# sb 🌱 and lush 🐚 ride the binary, which starts each by the name it is run under: a link
+# beside it, as the nest lays them
+$d/bin/sb $d/bin/lush: $d/bin/$(BIN)
+	@echo '$(t_ln)	'$(abspath $@)
+	@ln -sf $(BIN) $@
 
 # mooncc: the same verb-shim shape -- the compiler is the installed binary's own verb,
 # its layer woken by the picker (~ms, the whole-cat re-eval long gone). the home comes

@@ -924,6 +924,15 @@
       (: g (cgt "int a __attribute__((__section__(\"T\"))) = 1;\nint b __attribute__((__section__(\"T\"))) = nope;\n" 'x64)
          (gripe? g && (gmsg g = "cannot lay the initializer of 'b' ((var \"nope\"))")))))
 
+; --- a long double lays as a double: the parse marks each struct holding one, plain, through a
+; typedef, nested or in an array, which x64's va_arg refuses rather than read as a double
+(: (ldt src) (cparse-t <>(clex src) 'x64 @ r (okv? r ? (sort (keys (r 20)))))
+   (test
+      (ldt "struct a { long double x; };\nstruct c { double z; };\n" = ["a"])
+      (ldt "typedef long double L;\nstruct a { L x; };\nstruct b { struct a y[2]; };\n" = ["a" "b"])
+      (elem "o" (ldt "struct o { struct { long double x; } i; int n; };\n"))
+      (ldt "long double g;\nstruct c { double z; double (*f)(void); };\n" = ())))
+
 ; -- freestanding headers: linkage/qualifier keywords and __attribute__((..)) skip wherever a
 ; type may begin or a declarator carry them -- attributes skip, qualifiers ride the type.
 (: (test

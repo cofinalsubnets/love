@@ -214,7 +214,7 @@
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix
    (acw g w) (m16? g ? (w @ 4 [102] ()) (w @ 2 [102] 8 [72] ()))   ; a cmpxchg's width prefix: a 16-bit segment reads 16 bits bare
-   (gtm g) (tmof (peep g 'tgt 'x64))                ; the target's type model
+   (gtm g) (tmrow (peep g 'tgt 'x64))               ; the target's type model: parse lays every long double
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
    (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register
@@ -5103,6 +5103,7 @@
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
           'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt
+          'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never
