@@ -43,9 +43,8 @@
         (test (c = pinw c 1 77) (77 = peepw c 1)
               (() = peepw c 2) (() = peepw c 2305843009213693953) (() = pinw c -1 5)))
 
-   ; c0's boxfix, kept under nomop: an inner let's value row reads x past its own later x, so the
-   ; outer x it reads is a later row a lambda reads, and it boxes
-   bq "(: bf (cite 'guts 'boxfix) fs '((f a) (: z (a + x) x 9 z) x 5 (f 1)) r (bf fs) _ (putx [(? (r = fs) 0 1) (ev (': . r))]) (quit 0))"
+   ; c0's boxfix, kept under nomop: a value row's lambda reads a later row, so it boxes
+   bq "(: bf (cite 'guts 'boxfix) fs '(g (u \\ u + x) x 5 (g 1)) r (bf fs) _ (putx [(? (r = fs) 0 1) (ev (': . r))]) (quit 0))"
    bl (hark ["env" "LOVE_NO_IMAGE=1" "LOVE_NO_MOP=1" "out/love" "-e" bq])
    _ (test (two? bl) (<bl = 0) (>bl = "(1 6)"))
 

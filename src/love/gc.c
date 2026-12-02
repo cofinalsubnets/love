@@ -582,13 +582,13 @@ static love_noinline intptr_t gcp(struct g *g, struct gcx *X, word x) {
  bool sv = X->s_lo && nur;
  return seen(X, in_data((void*) w) ? copy_data(g, X, src, sv) : copy_thread(g, X, src, sv)); }
 
-void walk_short(struct g *g, word const *base, word const *hi, uintptr_t want) {
- uintptr_t n = (uintptr_t) (hi - base), w = (n < 32 ? 64 : 2 * n) + want;
- if (w > g->walk) g->walk = w; }
-struct g *walk_room(struct g *g) {
- uintptr_t w = g->walk + (uintptr_t) (g->sp - g->hp);
- g->walk = 0;
- return have(g, w); }
+word *wb_grow(struct g *g, struct wbuf *b, word *w, uintptr_t k) {
+ uintptr_t used = (uintptr_t) (w - b->lo), n = 2 * (uintptr_t) (b->hi - b->lo) + k;
+ bool st = b->lo == b->st;
+ word *p = love_realloc(st ? NULL : b->lo, n * sizeof(word));
+ if (!p) return g->b = (word) n, NULL;
+ if (st) memcpy(p, b->lo, used * sizeof(word));
+ return b->hi = p + n, (b->lo = p) + used; }
 struct tag *ttag(struct g *g, union u *k) {
  // k forward to its terminator, in whichever pool holds it
  word *lo, *hi;

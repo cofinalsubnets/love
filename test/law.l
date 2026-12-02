@@ -106,7 +106,7 @@
       ; --- the language advisories, as laws
       ['unit-f     (x \ : (g _) x (g = (g)))]             ; (f) == f: a nullary call is the value
       ['curry      (x \ charm? x ? (((x +) 2) = (x + 2)) 1)]
-      ['seq        (x \ : y 1 y (y + 1) (y = 2))]         ; the sequence law: a rebind reads the previous
+      ['seq        (x \ : y 1 y' (y + 1) (y' = 2))]       ; the sequence law: a primed name reads the previous
       ['empty-form (x \ ((:) = ()))]]
    law-ok (foldl (a \ r \ a + law-run r) 0 law-rows)
    (test (law-ok = tally law-rows)))

@@ -119,7 +119,7 @@
                      (<e = 'release) (: v (point 1 k (e 2) (e 3)) _ (pin held 'btn ()) v)
                      (<e = 'move) (point 2 0 (e 1) (e 2))
                      (<e = 'size) (: r2 (max 2 ((e 2) // 16)) c2 (max 20 ((e 1) // 8)) sc (peep gx () 0)
-                                     (pin gx () (regrid sc (cask (regrid sc () r2 c2)) r2 c2),
+                                     (pin gx () (regrid sc r2 c2),
                                       o 'size r2 c2,
                                       pin dirty () 2))
                      (<e = 'paste) (o 'paste k)

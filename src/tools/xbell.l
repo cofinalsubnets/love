@@ -44,7 +44,7 @@
    ; drawing: the console's terminus 8x16, glyph c -> 16 row bytes
    glyphs
     (: cs digits n #cs
-       scr (screen (cask (screen () 1 n)) 1 n)
+       scr (screen 1 n)
        _ (scribe scr cs)
        w (n * 8) buf (cask (w * 16 * 4))
        _ (dye scr buf w 0 -1 ())
@@ -112,11 +112,11 @@
    (cells n cols rows scale)
     (: bs (b256 n) H (rows * 2) k (cols * H - #bs)
        _ (k < 0 ? (die ("B(n) outgrew the window: " + show #bs + " bytes")))
-       bs (string (bs + map (_ \ 0) ^k))
-       (pix y x) (bs ((H - 1 - y) * cols + cols - 1 - x))
+       bs' (string (bs + map (_ \ 0) ^k))
+       (pix y x) (bs' ((H - 1 - y) * cols + cols - 1 - x))
        (cell r c) (esc + "[38;2;" + sgr (pix (2 * r) c) + "m"
                    + esc + "[48;2;" + sgr (pix (2 * r + 1) c) + "m" + upper)
-       scr (screen (cask (screen () rows cols)) rows cols)
+       scr (screen rows cols)
        _ (each ^rows (r \ (scribe scr $ esc + "[" + show (r + 1) + ";1H",
                            each ^cols $ c \ scribe scr (cell r c))))
        w (cols * 8) h (rows * 16)
@@ -144,8 +144,8 @@
                   "" ^#s)
    (hmac-sha1 k m)
     (: kp (#k > 64 ? (hex2b (sha1 k)) k)
-       kp (kp + zbytes (64 - #kp))
-       (pad b) (string (map (i \ kp i ^ b) ^64))
+       kp' (kp + zbytes (64 - #kp))
+       (pad b) (string (map (i \ kp' i ^ b) ^64))
        (hex2b (sha1 (pad 92 + hex2b (sha1 (pad 54 + m))))))
    b64set (alnum + "+/")
    (b64 s)
@@ -280,13 +280,13 @@
        ("--init" . n . id . more)
         (: _ (? (file-read (dir + "state.l"))
                 (die "state.l is there already; move it aside to start again"))
-           n (read n) at (more ? <more id)
-           _ (file-write (dir + "state.l") ("'" + show [n id (row-at n)]))
+           n' (read n) at (more ? <more id)
+           _ (file-write (dir + "state.l") ("'" + show [n' id (row-at n')]))
            _ (file-write (dir + "config.l")
-                         ("{'anchor-n " + show (n - 1) + " 'anchor-day "
+                         ("{'anchor-n " + show (n' - 1) + " 'anchor-day "
                           + show (id-day at)
                           + "\n 'scale 2 'fg 16777215 'bg 0 'text \"\"}\n"))
-           (log ("init B(" + show n + ") reply to " + id)))
+           (log ("init B(" + show n' + ") reply to " + id)))
        ("--whoami" . _)
         (: r (call (secrets 0) "GET" "/2/users/me" ())
            (puts ((string? r ? r (show (r 0) + " " + r 1)) + "\n")))

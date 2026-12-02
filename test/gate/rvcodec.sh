@@ -15,16 +15,22 @@ rm -rf $d && mkdir -p $d
 : > $d/pairs
 cl=
 command -v clang > /dev/null 2>&1 && echo 'int f(void){return 0;}' | clang --target=riscv64-linux-gnu -march=rv64gc -x c -c -o $d/probe.o - 2> /dev/null && cl=1
-# one object's .text, listed
-cut() { $oc -O binary -j .text $1.o $1.bin > /dev/null 2>&1 && [ -s $1.bin ] && echo $1.bin >> $d/pairs; }
-for f in test/cc/*.c; do
-  b=${f##*/}; b=${b%.c}
+. test/gate/jobs.sh
+jobs_for 512
+# one object's .text, listed in its file's $d/$b.p
+cut() { $oc -O binary -j .text $1.o $1.bin > /dev/null 2>&1 && [ -s $1.bin ] && echo $1.bin >> $d/$b.p; }
+one() {
+  f=$1 b=${1##*/}; b=${b%.c}
+  : > $d/$b.p
   for o in 0 2; do
     $love cc -t rv64 -O$o -c -o $d/$b.m.$o.o $f > /dev/null 2>&1 && cut $d/$b.m.$o
     [ -n "$cl" ] && clang --target=riscv64-linux-gnu -march=rv64gc -c -O$o -o $d/$b.c.$o.o $f > /dev/null 2>&1 \
       && cut $d/$b.c.$o
   done
-done
+}
+for f in test/cc/*.c; do jobs_each one $f; done
+wait
+for f in test/cc/*.c; do b=${f##*/}; cat $d/${b%.c}.p; done > $d/pairs
 [ -s $d/pairs ] || { echo "test/holo/rvcodec: no object cut, nothing judged"; exit 1; }
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/rv64.l src/love/holo/dialect.l src/love/holo/decode.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/rvcodec.l

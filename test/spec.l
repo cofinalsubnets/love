@@ -25,7 +25,8 @@
 (test
  ((:) = (?)) ((?) = (\)) !(:) !(nom? (:))          ; the empty form is the head read: the zero point, not a nom
  ((:) = (? 0 'a)) ((:) = (map (+ 1) ()))          ; a no-match `?` falls to the zero point, not charm 0
- (2 = (: x 1 x (x + 1) x)))                      ; the sequence law: a rebind reads the previous value
+ (2 = (: x 1 x' (x + 1) x'))                     ; a name binds once per `:`: the next value takes a prime
+ ('(rebound x) = trap (_ \ ev '(: x 1 x (x + 1) x)) 0 (a \ b \ [a b])))   ; a second binding scares
 ; one scope: a forward read raises missing; welp answers the zero point (test-strict would quit)
 (hear welp)
 (test ((:) = (: a b b 2 a)) (2 = (: a b b 2 b)))
@@ -188,8 +189,9 @@
  (8  = ((q \ (i \ 5 @ i (i + q)) q) 3))        ; a : rebinding the param shadows it
  (99 = ((tuple \ tuple 1 2 3) (a \ b \ c \ 99))) ; a binder shadows a same-spelled macro (tuple)
  (5  = ((x \ 5) @ let (let 9)))                ; likewise for a : binder named like a macro
- (43 = ((p \ (: p (p + 1) p)) 42))             ; a : value binding shadows its name only after its right side is
- (2  = (1 @ v (: v (v + 1) v))))               ; evaluated, so that side reads the outer binding, a param or an enclosing :
+ ('(missing p) = trap (_ \ ((p \ (: p (p + 1) p)) 42)) 0 (a \ b \ [a b]))   ; a : binds its names over all of it, so
+ ('(missing v) = trap (_ \ (1 @ v (: v (v + 1) v))) 0 (a \ b \ [a b]))       ;   a read before the row runs is missing,
+ (43 = ((p \ (: p' (p + 1) p')) 42)))                                          ;   never the outer binding
 
 ; --- string answers a string --- the one total coercion: a charm is its byte (not its digits), a
 ; nom its spelling, a charlist its bytes, a cask a copy, () empty; the rest go through `show`

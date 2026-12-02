@@ -1,16 +1,11 @@
 // inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
-// what a stop keeps of a block in the reading: the mode and where in it
-struct inf_ms {
- unsigned mode, last, rem, hlit, hdist, hclen, i, prev, stage, sy, len, dist;
- uint8_t lens[320], cl[19];
- uintptr_t hlen;                  // hist's bytes, of which the last 32 KiB are the window
- uint8_t hist[1 << 16]; };
-// a stream between feeds. its pointers go stale when the state moves: a feed lays them again
-struct inf_st {
- uint64_t magic;
- struct inf_rd r;
- struct inf_tabs t;
- struct inf_ms m; };
+_Static_assert(sizeof ((struct inf_ms *) 0)->cl / sizeof ((struct inf_ms *) 0)->cl[0] == 19, "inf_ms.cl's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_ms *) 0)->cl[0]), "inf_ms.cl's element");
+_Static_assert(sizeof ((struct inf_ms *) 0)->lens / sizeof ((struct inf_ms *) 0)->lens[0] == 320, "inf_ms.lens's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->cl.cnt / sizeof ((struct inf_tabs *) 0)->cl.cnt[0] == 16, "inf_tabs.cl.cnt's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_ms *) 0)->lens[0]), "inf_ms.lens's element");
+_Static_assert(sizeof ((struct inf_ms *) 0)->hist / sizeof ((struct inf_ms *) 0)->hist[0] == (1ull << 16), "inf_ms.hist's length");
+
 static inline int inf_sy1(struct inf_rd *r, struct inf_code const *c, uint16_t const *t, unsigned int root) {
  int x;
  inf_fill(r);

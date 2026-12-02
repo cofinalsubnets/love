@@ -13,16 +13,22 @@ command -v objdump > /dev/null 2>&1 || gate_skip "test/holo/decode: no objdump, 
 command -v objcopy > /dev/null 2>&1 || gate_skip "test/holo/decode: no objcopy, skipped"
 d=$ho/.decode
 mkdir -p $d
-: > $d/pairs
-for f in test/cc/*.c; do
-  b=${f##*/}; b=${b%.c}
+. test/gate/jobs.sh
+jobs_for 512
+# one file's two objects, cut and disassembled, its pairs in $d/$b.p
+one() {
+  f=$1 b=${1##*/}; b=${b%.c}
+  : > $d/$b.p
   for o in 0 2; do
     gcc -c -O$o -fno-asynchronous-unwind-tables -fno-stack-protector -o $d/$b.$o.o $f > /dev/null 2>&1 || continue
     objcopy -O binary -j .text $d/$b.$o.o $d/$b.$o.bin 2> /dev/null || continue
     objdump -d --no-show-raw-insn -j .text $d/$b.$o.o > $d/$b.$o.dis 2> /dev/null || continue
-    echo "$d/$b.$o.bin $d/$b.$o.dis" >> $d/pairs
+    echo "$d/$b.$o.bin $d/$b.$o.dis" >> $d/$b.p
   done
-done
+}
+for f in test/cc/*.c; do jobs_each one $f; done
+wait
+for f in test/cc/*.c; do b=${f##*/}; cat $d/${b%.c}.p; done > $d/pairs
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l src/love/holo/decode.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/decode.l
 } | $love
