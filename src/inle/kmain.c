@@ -2264,7 +2264,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
   {"kpump", {.k = nif_kpump}},
-  // seat.l's kwin-events
+  // window.l's kwin-events
   {"kpaper", {.k = nif_kpaper}},
   {"kshow", {.k = nif_kshow}},
   {"kscan", {.k = nif_kscan}},
@@ -2276,7 +2276,9 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},
   {"gpio_put", {.k = nif_gpio_put}},
-  {"gpio_get", {.k = nif_gpio_get}} };
+  {"gpio_get", {.k = nif_gpio_get}},
+  // the console's next typed byte, as screen.c's hosted ktext answers it
+  {"ktext", {.k = nif_key}} };
 
 // the kore cat is read off the ramfs at boot: only the order is baked
 static char const src_korelist[] =

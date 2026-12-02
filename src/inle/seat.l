@@ -165,29 +165,3 @@
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))
-
-; a window is the whole screen: (kpaper 1) takes the framebuffer, answers (w h); kshow lays
-; rows; (kpaper 0) gives it back. kwin-events answers records as lux/wire.l's x-events
-; does: a key by its set-1 code, the pointer in pixels, a new size, the console's text
-(: (kwin-btn b) (b & 227 @ v (? (v < 3) (v + 1) (v = 64) 4 (v = 65) 5 0))
-   (kwin-rec e) (? (charm? e) [(e & 128 ? 'up 'down) (e & 383)]
-                   (#e = 2) ['size (e 0) (e 1)]
-                   (e 0 = 2) ['move (e 2) (e 3)]
-                   [(e 0 = 0 ? 'press 'release) (kwin-btn (e 1)) (e 2) (e 3)])
-   (kwin-text acc esc) (key 0 @ b
-                          (? (b = 0) acc
-                             (esc = 1) (kwin-text acc (b = 91 || b = 79 ? 2 0))   ; CSI, SS3, or a lone escape
-                             (esc = 2) (kwin-text acc (64 <= b <= 126 ? 0 2))     ; a sequence ends at its final
-                             (b = 27) (kwin-text acc 1)
-                             (b < 32 || b = 127) (kwin-text acc 0)
-                             (kwin-text (acc + string b) 0)))
-   ; ..the text comes whole, so one byte after a last key is that key's; else it leads, for no
-   ; key to take a held key's repeats
-   (kwin-lay l t) (? (#t = 0) l
-                     (#t = 1 && two? l && <(rev l 0) = 'down) (l + [['text t]])
-                     (['text t] . l))
-   ; ..and after the codes, so a byte is in before its key is
-   (kwin-events _)
-    (: (go acc) (kscan 0 @ e (e = () ? (rev acc) (go (kwin-rec e . acc))))
-       l (go ())
-       (kwin-lay l (kwin-text "" 0))))
