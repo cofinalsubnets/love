@@ -78,14 +78,11 @@
 ;   (moonlight [x y z] (rgb r g b))    light coming from the way x y z, as from a moon too far
 ;                                      to see, on what faces it and casting no shadow
 ;   (hum SOUND [x y z] [x y z])        a sound always going, heard between two corners and
-;                                      fading out a little past them: 'fluorescent, the
-;                                      tubes' buzz, louder under each strip light; 'wind and
-;                                      'bells, a desert's, dulled under a roof or in glass;
-;                                      'throb, the garage's plant; 'traffic, cars going by
-;                                      a street or two off; 'musicbox, a few notes
-;                                      on a music box now and then, in a reverb
-;   (lull [x y z] [x y z])             the desert's sounds dying away under a roof between two
-;                                      corners, whole at the first's x, dulled at the second's
+;                                      fading out a little past them: SOUND one a feat the
+;                                      level plays gives
+;   (lull [x y z] [x y z])             a hum dying away under a roof between two corners,
+;                                      whole at the first's x, dulled at the second's, for a
+;                                      feat's hum that asks
 ;   (deck [x y z] [x y z])             a box a tap starts the loop playing in, a phrase from a
 ;                                      die wearing away as it goes round (decay.l), and stops
 ;   (speaker [x y z])                  where the loop is heard from: whole near it, gone some
@@ -461,7 +458,7 @@
  (ambient c) (: u "(ambient (rgb r g b))" (colour? c ? (part 'ambient [['c c]]) (no u c)))
  (skylight c) (: u "(skylight (rgb r g b))" (colour? c ? (part 'skylight [['c c]]) (no u c)))
  (hum nm lo hi) (: u "(hum SOUND [x y z] [x y z])"
-   (elem nm ['fluorescent 'wind 'bells 'throb 'traffic 'musicbox] ? (part 'hum [['sound nm] ['lo (P lo u)] ['hi (P hi u)]]) (no u nm)))
+   (name? nm ? (part 'hum [['sound nm] ['lo (P lo u)] ['hi (P hi u)]]) (no u nm)))
  (lull a b) (: u "(lull [x y z] [x y z])" p (P a u) q (P b u) (p 0 = q 0 ? (no u b) (part 'lull [['from p] ['to q]])))
  ; a brush's shape; air and solid make it a brush
  (box lo hi) (: u "(box [x y z] [x y z])" (part 'box [['lo (P lo u)] ['hi (P hi u)]]))

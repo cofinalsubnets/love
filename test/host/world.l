@@ -819,15 +819,6 @@
  (test (tfr 'strips 0 'troffer = 1) (tft (lv "(room [0 0 0] [4 3 4]) (unlit (strip-light [2.1 3 2.4]))") < tft tfr)
        (#(world-new 8 8 tfl "" 'sc 'lights) = 1) (tft (lv "(room [0 0 0] [4 3 4])") < tft tfl)
        (has? (world-read "(level \"t\" (troffer (bulb [0 0 0] (rgb 1 1 1))))") "(troffer (strip-light ..))")))
-; a hum: heard in its box, fading past it, gone a little further, and none without one;
-; a strip near makes the buzz louder
-(: hml (lv "(room [0 0 0] [8 3 8]) (strip-light [2 3 2]) (hum 'fluorescent [0 0 0] [8 3 8])")
-   hst (world-new 8 8 hml "")
-   (hb x y z) (: _ (pins hst 'px x 'py y 'pz z) _ (hum-bus hst 480) b (hum-bus hst 480) (atom? b ? 0.0 (amax <b)))
-   near (hb 2 1.6 2) far (hb 7 1.6 7) edge (hb 7 3.9 7)
- (test (0.0 < far) (far < near) (0.0 < edge) (edge < far) (hb 7 4.6 7 = 0.0)
-       (hum-bus (world-new 8 8 (lv "(room [0 0 0] [8 3 8])") "") 480 = ())
-       (has? (world-read "(level \"t\" (hum 'bees [0 0 0] [1 1 1]))") "(hum SOUND [x y z] [x y z])")))
 ; a level's clouds move by the frame in single precision too: from any time of theirs a frame on
 ; they go a thirtieth of what a second does, and their clock comes round with no step
 (: sk (world-new 8 8 (lv "(void [-20 -2 -20] [40 20 40]) (sky 12 'partly)") "" 'sc 'sky) wx (sk 'wx) sim (sk 'sim)
@@ -838,24 +829,29 @@
  (test (0.0 <= sim < sky-round) (sky-rest 20716 43200.0 = 81600.0) (sky-rest 40 0.0 = 0.0) (sky-rest 41 0.0 = 86400.0)
        (all (d \ 0.0 < d 0 && d 0 < 0.08 * d 1 && 0.015 * d 1 < d 0) dm)
        (gone (cl 10.0) (of next (10.0 + sky-round)) < 0.5) (gone (cl 10.0) (of next (10.0 + sky-round + 400.0)) > 5.0)))
-; the desert's wind under a roof: whole out on it, dulled at once, but along a lull dying away
-; evenly from its first x to its second, and dulled past it
-(: src "(void [-20 -2 -20] [40 20 40]) (sky 12 'clear) (room [0 0 0] [8 3 8]) (hum 'wind [-20 -2 -20] [40 20 40]) "
-   (at l x) (: st (world-new 8 8 l "") _ (pins st 'px x 'py 1.6 'pz 4.0) _ (hum-bus st 480) (amax (abs <(hum-bus st 480))))
-   lu (lv (src + "(lull [8 -1 0] [0 4 8])")) no (lv src) o (at no 20.0)
-   near? (a \ b \ a - b < 0.01 * o && b - a < 0.01 * o)
-   rs (map (x \ at lu x / o) [7.9 6.0 4.0 2.0 0.1])
- (test (0.0 < o) (near? (at lu 20.0) o) (near? (at no 4.0) (0.15 * o)) (near? (at lu 4.0) (0.575 * o))
-       (rs 0 > rs 1 > rs 2 > rs 3 > rs 4) (near? (at lu 7.9) (0.99 * o)) (near? (at lu 0.1) (0.16 * o))
-       (has? (world-read "(level \"t\" (lull [1 0 0] [1 4 8]))") "(lull [x y z] [x y z])")))
-; the street's traffic and a music box: each heard, under the clip, keeping its memory from
-; one chunk to the next; the box's reverb left from right
-(: (sw nm) (: st (world-new 8 8 (lv ("(room [0 0 0] [8 3 8]) (hum '" + nm + " [0 0 0] [8 3 8])")) "") _ (pins st 'px 4 'py 1.6 'pz 4)
-              bs (map (_ \ hum-bus st 1600) ^900) (pk f) (foldl (\ a b (max a (f b))) 0.0 bs)
-              (top x) (max (amax x) -(amin x))
-              [(pk (b \ top <b)) (pk (b \ top (<b - >b))) (keys (st 'hum 'mem))])
-   tr (sw "traffic") mb (sw "musicbox")
- (test (0.05 < tr 0) (tr 0 < 1.0) (tr 2 = ['traffic]) (0.05 < mb 0) (mb 0 < 1.0) (0.0 < mb 1) (mb 2 = ['musicbox])))
+; a hum: a feat's voice heard in its box, a little less just past it, gone further on, and
+; none without one; a name no feat gives refused; a voice that keeps given what it kept the
+; chunk before; a feat's bus laid under the rest; the ear out under the sky in the open, not
+; in a room; a cry from across a wrapped surface's seam brought round to the near side, one on
+; a level without a seam left where it is
+(: ctx """(: tick {'key 'tick 'hums {'tick [(t \ t * 0.0 + 0.25) (\ st 1.0)]
+                                    'count [(\ t m (: n (m @ () 0 k k) ((t * 0.0 + 0.1) . (n + 1)))) (\ st 1.0) 'kept]}}
+             hush {'key 'hush 'bus (\ st n (: z (iota n * 0.0 + 0.5) (z . z)))})"""
+   (cv s) (world-read (ctx + "(level \"t\" (room [0 0 0] [8 3 8]) " + s + ")"))
+   (top st x z) (: _ (pins st 'px x 'py 1.6 'pz z) _ (hum-bus st 480) b (hum-bus st 480) (atom? b ? 0.0 (amax <b)))
+   tk (world-new 8 8 (cv "(play tick [0 0 0] {}) (hum 'tick [0 0 0] [4 3 8])") "")
+   ct (world-new 8 8 (cv "(play tick [0 0 0] {}) (hum 'count [0 0 0] [8 3 8])") "") _ (each ^5 (_ \ hum-bus ct 480))
+   hs (world-new 8 8 (cv "(play hush [0 0 0] {})") "")
+   op (world-new 8 8 (lv "(void [-20 -2 -20] [40 20 40]) (sky 12 'clear) (room [0 0 0] [8 3 8])") "" 'sc)
+   (cried s) (: st (pins (world-new 8 8 (lv ("(room [0 0 0] [20 3 20]) " + s)) "") 'px 1.0 'pz 1.0 'sfx ())
+     (<(cry st "click" [19.0 1.5] 'sfx) 1))
+ (test (0.2 < top tk 2.0 4.0) (0.0 < top tk 4.5 4.0) (top tk 4.5 4.0 < top tk 2.0 4.0) (top tk 7.9 4.0 = 0.0)
+       (hum-bus (world-new 8 8 (lv "(room [0 0 0] [8 3 8])") "") 480 = ())
+       (has? (world-read "(level \"t\" (room [0 0 0] [8 3 8]) (hum 'bees [0 0 0] [1 1 1]))") "(hum SOUND [x y z] [x y z])")
+       (has? (world-read "(level \"t\" (lull [1 0 0] [1 4 8]))") "(lull [x y z] [x y z])")
+       (ct 'hum 'mem 'count = 5) (0.4 < top hs 4.0 4.0)
+       (open-at op [20.0 1.6 20.0]) !(open-at op [4.0 1.6 4.0])
+       (cried "(surface 'plane 20 20)" = [-1.0 1.5]) (cried "" = [19.0 1.5])))
 ; deep chunks: a room under the land far from its one opening is left out from above the
 ; ground, one near the opening is not, and nothing is from in the opening or under the ground
 (: (dpb l) (atom? l ? (show l) ("[" + join " " (map dpb l) + "]"))

@@ -1,6 +1,6 @@
 ; `love play src/apps/lore/levels/earth.l`, and `love play edit` the same
 (borrow scenery)
-(borrow vec mesh (lore lace) (world fps eye-h eye-at go! placed feat-tex mine in-plan))   ; for the herald and the grav shafts
+(borrow vec mesh horn (lore lace) (world fps eye-h eye-at go! placed feat-tex mine in-plan frame-at))   ; for the herald, the grav shafts, the hums
 
 ; the textures, their layers listed at the top of src/apps/lore/swatch.l. (tiles n m a b
 ; grout): square tiles, two a side in n texels m metres across, a and b by turns, in grout
@@ -787,6 +787,50 @@
 
 
 
+; ..far traffic, and a music box now and then: the level's own hums, each keeping its memory
+(: town-feat
+   (:
+    car-slot 1.7 car-odds 0.75 car-reach 6 car-far 0.04 traffic-k 0.5
+    tune-notes [12.0 15.0 17.0 19.0 24.0 27.0] tune-slot 90.0 tune-start 20.0 tune-odds 0.7 tune-gap 0.9
+    tune-ring 2.6 tune-k 0.09
+    tune-space (gem-tray [16] [(1.0 * song-rate) 0.0 0.0 0.004 0.23 0.0 0.0 0.42 0.55 0.35 1.0 0.7 4.0 1.6 0.45 0.0])
+    ; ..traffic a street or two off: cars going by, no engine nor horn, each a swell of the air
+    ; it pushes and its tyres on the road as it nears and passes, softer and slower the further
+    ; off, quicker the faster, brighter coming than going; heard alike wherever it is. a car in a
+    ; slot of car-slot seconds by its slot's die, as [when speed off loud]; noise through a
+    ; lowpass for the air and a bandpass for the tyres, mem their memory, a hair more traffic
+    ; further still under it
+    (car k) (: nz (cite 'play 'vnoise) (u j) (0.5 + 0.5 * nz (k * 8 + 4099 + j)) d (14.0 + 22.0 * u 3)
+      (u 0 < car-odds ? [((k + u 1) * car-slot) (10.0 + 9.0 * u 2) d ((0.5 + 0.5 * u 4) * 14.0 / d)] ()))
+    (traffic-at t mem) (: ks (cite 'dsp 'sweep) nz (cite 'play 'vnoise) k0 (int (t 0 / car-slot)) mid (t (#t // 2))
+      cs (filter two? (map (j \ car (k0 - car-reach + j)) ^(2 * car-reach + 1)))
+      (x c u) ((u - c 0) * c 1 / c 2)
+      (e c u) (c 3 / (1.0 + 2 (x c u)))
+      E (foldl (\ a c (a + e c t)) (t * 0.0 + car-far) cs)
+      w (foldl (\ a c (a + e c mid)) car-far cs)
+      b (foldl (\ a c (: xm (x c mid) (a + e c mid * (0.5 - 0.4 * xm / (1.0 + abs xm))))) (0.5 * car-far) cs / w)
+      m (two? mem ? mem [() ()]) src (nz (frame-at t)) f0 (1.0 * frame-at (t 0))
+      (fl s c q bd) (ks src s (gem-tray [8] [(1.0 * song-rate) f0 c 0.0 0.0 0.0 q bd]))
+      (? !ks ((t * 0.0) . mem)
+         (: a (fl (m 0) (110.0 + 380.0 * b) 0.7 0.0) r (fl (m 1) (900.0 + 1300.0 * b) 1.1 1.0)
+            ((traffic-k * E * (<a + 0.2 * <r)) . [>a >r]))))
+    ; ..a music box now and then, in a reverb: in one tune-slot in tune-odds the first four to six
+    ; of tune-notes tune-gap apart, the last held longer, begun in the slot's first tune-start
+    ; seconds at a time its die picks, so a minute and more lies between one and the next. mem
+    ; [the reverb's memory, the voices struck, by their frame]
+    (tune-at t mem) (: mk (cite 'play 'mkvoice) nz (cite 'play 'vnoise) sp (cite 'dsp 'space)
+      ix (frame-at t) i0 (ix 0) i1 (ix (#ix - 1)) k0 (int (t 0 / tune-slot))
+      (u k j) (0.5 + 0.5 * nz (k * 16 + 9001 + j))
+      (notes k) (? (k < 0 || tune-odds <= u k 0) ()
+                   (: n (4 + int (2.999 * u k 2)) s (k * tune-slot + tune-start * u k 1)
+                      (map (i \ [(frame-at (s + i * tune-gap)) (tune-notes i) (i = n - 1 ? 1.6 1.0) 0.7]) ^n)))
+      ns (filter (q \ q 0 <= i1 && i0 < q 0 + int (q 2 * tune-ring * song-rate) + 2) (notes (k0 - 1) + notes k0))
+      vs (two? mem ? (mem 1) {}) was (foldl (\ a q (pin a (q 0) (peep vs (q 0) () @ () (mk (q 0) {'s "box" 'note (q 1) 'gain (q 3) 'legato (q 2 * tune-ring)} song-rate) v v))) {} ns)
+      y (foldl (\ a q (was (q 0) @ v (two? v ? (a + v 1 ix) a))) (t * 0.0) ns)
+      (wet m k) (sp y y m tune-space @ r (? (charm? r && k) (wet (cask r) 0) (two? r) [r m] [(y . y) m]))   ; asked twice, then dry
+      (? !sp ((tune-k * y) . [() was]) (wet (two? mem ? (mem 0) ()) 1 @ w ((tune-k * <(w 0) . tune-k * >(w 0)) . [(w 1) was]))))
+    {'key 'town 'hums {'traffic [traffic-at (\ st 1.0) 'kept] 'musicbox [tune-at (\ st 1.0) 'kept]}}))
+
 (level "the station"
   (textures {'wall concrete 'floor concrete 'ceiling concrete 'door steel 'train carbody})
   ; the start inside the car, facing its door
@@ -878,7 +922,7 @@
   ; ..pink where it breaks
   (gradient [(rgb 0.88 0.4 0.24) (rgb 0.75 0.34 0.38) (rgb 0.61 0.3 0.4)])
   ; ..and all through it far traffic, and a music box now and then
-  (hum 'traffic [-1000 -1000 -1000] [1000 1000 1000])
+  (play town-feat [0 0 0] {}) (hum 'traffic [-1000 -1000 -1000] [1000 1000 1000])
   (hum 'musicbox [-1000 -1000 -1000] [1000 1000 1000])
   (skin {'floor roadmetal 'walls facade} (street [-45 8.85 8.2] [45 45 47]))
   (skin {'all paving} (solid (box [-45 8.85 8.2] [45 9 22])))
