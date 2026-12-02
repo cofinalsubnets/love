@@ -315,8 +315,9 @@ case $tgt in
       231-packunion 271-asm-vector 287-sexpr-asm 291-enumahead 306-attrlist 311-coldsplit 313-desigover
       320-mimm 322-typedef-aligned 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       375-splitcall 377-copyfwd 380-initcover 382-coalesce 384-ptrstep 396-swprune"
-    # gcc takes a null pointer's compare as no constant
-    nogcc=250-nullcmp-static
+    # gcc takes a null pointer's compare as no constant; its long double is 8 bytes, wanting a libgcc's
+    # binary64 helpers, where moon's is a double's 4
+    nogcc="250-nullcmp-static 405-ldouble"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on
     { echo 'int cc_main(int, char **);'
       echo 'int main(void){ static char n[] = "t", *av[] = { n, 0 }; int r = cc_main(1, av);'
