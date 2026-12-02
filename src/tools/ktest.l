@@ -96,8 +96,9 @@
            (two? (stat "/dev/kvm") && arch = "x64" && has? >mach? "x86_64") ["-enable-kvm" "-cpu" "host"]
            ())
    ; tcg on a shared box runs ~300s quiet, past 420s loaded; rv64 tcg ~950s, past 1200s loaded, the
-   ; pi's raspi3ap ~800s quiet. KTEST_CEIL: a lane's own, for one that bakes inside the boot
-   ceil (env-of "KTEST_CEIL" @ c (string? c ? c (two? kvm ? "420" ((arch = "rv64" || pi?) ? "1800" "900"))))
+   ; pi's raspi3ap ~1900s. rv64's and the pi's ceiling is a hang guard, not a speed bar.
+   ; KTEST_CEIL: a lane's own, for one that bakes inside the boot
+   ceil (env-of "KTEST_CEIL" @ c (string? c ? c (two? kvm ? "420" ((arch = "rv64" || pi?) ? "3600" "900"))))
    ; the scratch disk: truncate leaves an existing image's bytes alone, so the
    ; persistence gate's two boots share it (test/kernel/disk.l). force-legacy=false
    ; makes virtio-mmio speak version 2, the one blk.c drives.
