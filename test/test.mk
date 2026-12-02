@@ -17,7 +17,7 @@
   test_objcopy test_playdate test_proof test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
   test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
-  test_t32 test_t32sp test_xtensa test_mips test_avr test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
+  test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
   uuvallaw uuwm vmret waits test_doomx test_doomx-run test_doomwasm-run test_gcstress_bake test_kernel_uproc test_web test_wgetnet
@@ -125,7 +125,7 @@ test_moontab: $(ho)/love
 	@$m yacc -m moon -n cx-tab src/apps/moon/c.y | cmp -s - src/apps/moon/cgram.l \
 	  || { echo "cgram.l is not c.y's: love yacc -m moon -n cx-tab src/apps/moon/c.y > src/apps/moon/cgram.l"; exit 1; }
 # test_host cats the corpus to a file: faster than stdin, and one global scope
-test_host: $(ho)/love
+test_host: $(ho)/love $(uuvc)
 	@echo TEST $m
 	@cat $t > $(ho)/.test_host.l
 	@{ $m $(ho)/.test_host.l </dev/null; echo $$? > $(ho)/.test_host.rc; } | tee $(ho)/.test_host.out; \
@@ -133,7 +133,7 @@ test_host: $(ho)/love
 	  [ $$s -eq 0 ] && grep -q "tests pass" $(ho)/.test_host.out
 # test_hostegg -- the corpus down the egg boot. two asserts fewer than test_host: test/holo.l's
 # holo laws need the glaze
-test_hostegg: $(ho)/love.raw
+test_hostegg: $(ho)/love.raw $(uuvc)
 	@echo TEST $m "(egg)"
 	@cat $t > $(ho)/.test_hostegg.l
 	@{ env LOVE_NO_IMAGE=1 $(ho)/love.raw $(ho)/.test_hostegg.l </dev/null; echo $$? > $(ho)/.test_hostegg.rc; } | tee $(ho)/.test_hostegg.out; \
@@ -141,7 +141,7 @@ test_hostegg: $(ho)/love.raw
 	  [ $$s -eq 0 ] && grep -q "tests pass" $(ho)/.test_hostegg.out
 # test_stdincorpus -- the corpus by file, redirect and pipe, egg and baked: each must match
 # the file door byte for byte past the duration
-test_stdincorpus: $(ho)/love
+test_stdincorpus: $(ho)/love $(uuvc)
 	@echo TEST the corpus down file, redirect and pipe -- egg and baked
 	@cat $t > out/.test_sc.l
 	@for L in "env LOVE_NO_IMAGE=1 $m" "$m"; do \
@@ -436,17 +436,21 @@ test_psnap: $(love0) $(ho)/mooncc0.image $(psnap_legs)
 mx_gen = src/love/mx.h:src/love/mx.l:mx-h:mx-ok src/love/kinds.h:src/love/mx.l:kinds-h:mx-ok src/love/nifs.h:src/love/nifs.l:nifs-h:nifs-ok \
          src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok src/love/love_data.ld:src/love/mx.l:mx-ld:mx-ok \
          src/love/compress/inf_gen.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run_gen.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st_gen.h:src/love/compress/inf.l:inf-sh:inf-ok \
-         test/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok \
-         src/love/compress/bz_gen.h:src/love/compress/bz.l:bz-h:bz-ok test/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
-         src/love/compress/lz_gen.h:src/love/compress/lz.l:lz-h:lz-ok test/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok \
-         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok test/uumagvc.l:src/love/mag.l:mag-vc:mag-ok \
+         src/love/compress/bz_gen.h:src/love/compress/bz.l:bz-h:bz-ok \
+         src/love/compress/lz_gen.h:src/love/compress/lz.l:lz-h:lz-ok \
+         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok \
          src/love/gpark_gen.h:src/love/gpark.l:gpark-h:gpark-ok
+# the obligations vc.l lays beside the headers, common.mk's uuvc: the corpus reads them out of
+# out/, never the tree, since the carried specs lay them again. love0 lays them, so no lane waits
+# on the bake; test_clay holds love to the same bytes
+uu_gen = $(uuvc_d)/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
+         $(uuvc_d)/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/love/mag.l:mag-vc:mag-ok
 # \# is load-bearing: a bare # in a make variable starts a comment
 mxsplit = d=$${s%%:*}; r=$${s\#*:}; l=$${r%%:*}; r=$${r\#*:}; v=$${r%%:*}; k=$${r\#*:}; o=out/.`basename $$d`
 # the egg lane: the crew in the warm book shadows names these generators use
 mxlay   = LOVE_NO_IMAGE=1 $m -l $$l -e "(: _ (? $$k 0 (quit 1)) _ (puts $$v) (quit 0))"
 mx: host
-	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h src/love/love_data.ld inf_gen.h inf_run_gen.h inf_st_gen.h uuinfvc.l bz_gen.h uuzbvc.l lz_gen.h uuzxvc.l mag_gen.h uumagvc.l gpark_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l + gpark.l on $m)"
+	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h src/love/love_data.ld inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h gpark_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l + gpark.l on $m)"
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o || exit 1; done
 	@for s in $(mx_gen); do $(mxsplit); mv $$o $$d; done
 # each header depends on its table alone ($(m) would close a loop); with no love it stands
@@ -459,20 +463,35 @@ $(word 1,$(subst :, ,$(1))): $(word 2,$(subst :, ,$(1)))
 	 else touch $$@; fi
 endef
 $(foreach s,$(mx_gen),$(eval $(call mx_dep,$(s))))
-src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h test/uuinfvc.l src/love/compress/bz_gen.h test/uuzbvc.l src/love/compress/lz_gen.h test/uuzxvc.l src/love/mag_gen.h test/uumagvc.l: src/love/compress/vc.l
-src/love/mag_gen.h test/uumagvc.l: src/love/compress/ring.l
-src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h test/uuinfvc.l: src/love/compress/deflate.l
+src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h src/love/compress/bz_gen.h src/love/compress/lz_gen.h src/love/mag_gen.h $(uuvc): src/love/compress/vc.l
+src/love/mag_gen.h $(uuvc_d)/uumagvc.l: src/love/compress/ring.l
+src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h $(uuvc_d)/uuinfvc.l: src/love/compress/deflate.l
+# a laid text follows its spec and what the spec borrows, clay.l among them
+$(uuvc): src/apps/moon/clay.l
+define uu_dep
+$(word 1,$(subst :, ,$(1))): $(word 2,$(subst :, ,$(1))) | $$(love0)
+	@echo 'LOVE	'$$@
+	@mkdir -p $$(@D)
+	@LOVE_NO_IMAGE= $$(love0) -l $$< -e "(: _ (? $(word 4,$(subst :, ,$(1))) 0 (quit 1)) _ (puts $(word 3,$(subst :, ,$(1)))) (quit 0))" > $$@.tmp < /dev/null \
+	   && mv $$@.tmp $$@ || { rm -f $$@.tmp; echo "FAIL $$@: $$< does not lay"; exit 1; }
+endef
+$(foreach s,$(uu_gen),$(eval $(call uu_dep,$(s))))
+.PHONY: uuvc
+uuvc: $(uuvc)
 src/love/gpark_gen.h: src/love/boot/glaze.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
-test_clay: host
+test_clay: host $(uuvc)
 	@echo TEST test/gate/clay.l "(clay G1: (cparse (clay-show c)) == c over test/cc)"
 	@$m -l test/gate/clay.l < /dev/null
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d is not what $$l lays -- run: make mx"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, src/love/love_data.ld, inf_gen.h, inf_run_gen.h, inf_st_gen.h, uuinfvc.l, bz_gen.h, uuzbvc.l, lz_gen.h, uuzxvc.l, mag_gen.h, uumagvc.l and gpark_gen.h regenerate identically"
-	@for s in $(mx_gen); do $(mxsplit); rm -f $$o; done
+	@for s in $(uu_gen); do $(mxsplit); $(mxlay) > $$o; \
+	   cmp -s $$o $$d || { echo "FAIL $$d, love0's lay, is not what $$l lays on $m"; \
+	                       diff -u $$d $$o | head -20; exit 1; }; done
+	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, src/love/love_data.ld, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h, mag_gen.h and gpark_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l and uumagvc.l lay the same on love0 and $m"
+	@for s in $(mx_gen) $(uu_gen); do $(mxsplit); rm -f $$o; done
 	@echo TEST test/gate/clayeq.l "(moon-uu rung 1: mooncc's parse of gz.c, bz2.c, xz.c and num.c holds the clay vc.l laid)"
 	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf_gen.h" "inf_run_gen.h" "inf_st_gen.h"] inf-specs)' < /dev/null
 	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz_gen.h"] bz-specs)' < /dev/null
@@ -524,13 +543,13 @@ gate_hm += test_reloc32
 # test_rtall -- every header name links on every carried isa, from the carried archive alone
 gate_hm += test_rtall
 # every love C file and moonlibc by mooncc, the system linker binding; opt-in, x64 only
-test_selfhost: host
+test_selfhost: host $(uuvc)
 	@echo TEST $(ho)/love-selfhost
 	@$(raw_env) $(gsh) test/gate/selfhost.sh $(ho) $m $t
 # the gcc-free fixpoint: test_selfhost plus our libc, lm.c, sys.o and linker. raw_env is shared
 # with the cross twins
 raw_env = gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_arch_c='$(hosta_c)' gate_hosta='$(hosta)' gate_seat_c='$(S)/love/noblob.c'
-test_raw: host
+test_raw: host $(uuvc)
 	@$(raw_env) $(gsh) test/gate/raw.sh x64 $(ho) $m $t
 # test_tco0 -- love at tco=0 (love0 never reaches the glaze's lvm shape): build, bake, corpus in
 # its own hsuf'd tree. no vmret: at tco=0 an lvm returns
@@ -613,18 +632,18 @@ test_macos: host $(love0) $(ho)/mooncc0.image
 test_macos_love: host $(ho)/love-macos.raw $(ho)/.dist-cat.l
 	@$(gsh) test/gate/maclove.sh $(ho)
 # test_raw_bake -- the mooncc PIE bakes and wakes its own image; x64 only, opt-in
-test_raw_bake: test_raw
+test_raw_bake: test_raw $(uuvc)
 	@sh test/gate/raw-bake.sh $(ho) $t
 # test_raw's rv64 twin under qemu-riscv64, whole corpus over the egg; skips without qemu
-test_raw_rv64: host
+test_raw_rv64: host $(uuvc)
 	@$(raw_env) $(gsh) test/gate/raw.sh rv64 $(ho) $m $t
 # test_raw's a64 twin under qemu-user. $t stays in C byte order (uu.l before uukindlaw.l);
 # callout.l only an a64 love may read, gate_sentinel proves it was
-test_raw_a64: host
+test_raw_a64: host $(uuvc)
 	@$(raw_env) gate_sentinel='test/a64/callout:.* ok' \
 	  $(gsh) test/gate/raw.sh a64 $(ho) $m $t test/a64/callout.l
 # test_love_rv64, test_love_t32 -- the cross-built artifact under qemu-user
-test_love_rv64 test_love_t32: host $(ho)/.dist-cat.l
+test_love_rv64 test_love_t32: host $(ho)/.dist-cat.l $(uuvc)
 	@$(MAKE) -s xa=$(@:test_love_%=%) out/x-$(@:test_love_%=%)/love
 	@$(gsh) test/gate/qlove.sh $(@:test_love_%=%) $(ho) out/x-$(@:test_love_%=%)/love $(ho)/.dist-cat.l $t
 # test_envimage -- an unbaked love keeping its image at LOVE_IMAGE, as an android app does
@@ -633,7 +652,7 @@ test_envimage: host
 # test_love_a64 -- the cross-built a64 artifact on a64 (else qemu-user): corpus, bake, corpus.
 # on an a64 box test_host is this lane
 ifeq ($(xa),a64)
-test_love_a64: host $(xd)/love $(ho)/.dist-cat.l
+test_love_a64: host $(xd)/love $(ho)/.dist-cat.l $(uuvc)
 	@$(gsh) test/gate/a64love.sh $(ho) $m $(xd)/love $(ho)/.dist-cat.l $t
 else
 test_love_a64:
@@ -651,6 +670,11 @@ test_mips: host
 # holo's avr: its table against llvm, its interpreter by the manual's flags and qemu's uno
 test_avr: host
 	@$(gsh) test/gate/avr.sh "$m" $(ho)
+# ..by name, not in test_extra: test/avr's rt.c and isr.c written into an atmega328p's flash through its
+# optiboot, on a host with avr328p-uart, and read off its uart
+test_avr328p_board: host
+	@echo TEST test/avr "(on an atmega328p)"
+	@$(gsh) test/gate/avr328pboard.sh $(ho)/love $(ho)
 # ..by hand, not in test_extra: test_ccmips's hosted programs on a mips-exec box, a router, held to qemu-mips
 test_mips_router: test_ccmips
 	@$(gsh) test/gate/mipsrouter.sh $(ho)/love $(ho)
@@ -914,9 +938,9 @@ test_gcheck: host $(love0) $(ho)/mooncc0.image
 # shards; _bake bakes
 # under stress too, _full runs it whole plus the stress love0 (hours)
 GCS_SHARDS ?= 4
-test_gcstress: host $(love0) $(ho)/mooncc0.image
+test_gcstress: host $(love0) $(ho)/mooncc0.image $(uuvc)
 	@MAKE='$(MAKE)' sh test/gate/gcshard.sh . $(GCS_SHARDS)
-test_gcstress_bake: host $(love0) $(ho)/mooncc0.image
+test_gcstress_bake: host $(love0) $(ho)/mooncc0.image $(uuvc)
 	@GCS_BAKE=1 MAKE='$(MAKE)' sh test/gate/gcshard.sh . $(GCS_SHARDS)
 test_gcstress_full: host $(love0) out/gcs0/love0 out/lib/corpus.list $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory hsuf=/gcs GCDBG=-DLvGcStress test_host
@@ -977,9 +1001,9 @@ test_gen: host $(rocq_kept)
 	@cd test/proof/rocq && $(coqc) -R . "" gen.v
 	@$(call vclean,gen)
 # src/tools/uu2coq.l: a proof term checked by uu's kernel, re-checked by coqc
-test_uugen: host $(rocq_std)/.built
+test_uugen: host $(rocq_std)/.built $(uuvc)
 	@echo 'LOVE	'test/proof/rocq/uugen.v "(src/tools/uu2coq.l on $m)"
-	@$m src/tools/uu2coq.l > test/proof/rocq/uugen.v
+	@UUVC=$(uuvc_d) $m src/tools/uu2coq.l > test/proof/rocq/uugen.v
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/uugen.v
 	@$(call vclean,uugen)
@@ -1048,10 +1072,10 @@ ifeq ($(LEAN),)
 test_uulean:
 	@sh test/gate/skip.sh gate-skip "test_uulean: skipped (needs lean)"
 else
-test_uulean: host
+test_uulean: host $(uuvc)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
-	@$m src/tools/uu2lean.l out/uulean > out/uulean/order
+	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
 	@echo TEST out/uulean "(lean, a module at a time, each over the ones before)"
 	@: > out/.uulean.out; for f in $$(cat out/uulean/order); do \
 	  LEAN_PATH=out/uulean $(LEAN) -o out/uulean/$$f.olean out/uulean/$$f.lean >> out/.uulean.out 2>&1 \

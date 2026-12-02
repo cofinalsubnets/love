@@ -144,9 +144,9 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ; - 3 / 2 = 1.5 && 3 // 2 = 1: / returns a float, use // for int
 ; - (-17 % 8) = -1: % and // truncate toward zero; hand-roll floor-mod
 ; - (: a b  b 5 ..) is ";; missing b": every row and the body see every row, and a read before
-;   its row has run is missing, never an outer binding. a name binds once per `:`; a second
-;   is ";; rebound", so the next value takes a prime (x x'). a module file bakes the same way --
-;   `name value` runs at bake, `(name args)` defers
+;   its row has run takes the outer binding, missing when there is none. a name bound twice in
+;   one `:` is one cell each row updates, so (: (g x) (g x + 10) ..) wraps nothing: it recurs
+;   forever. a module file bakes the same way -- `name value` runs at bake, `(name args)` defers
 ; - argument and operand order is unspecified, and interpreted and native code may differ even
 ;   in one run: [(rnd g) (rnd g)] is either order. read a port, cursor or rand draw into
 ;   ordered : rows first
@@ -236,7 +236,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/roster.l` -> `test_roster`
 - `src/apps/hearts/*`, `test/gate/hearts-objtool.sh` -> `test_hearts` `test_hearts_boot` `test_hearts_objtool` `test_hearts_x64`
 - `src/inle/a64/*`, `src/inle/mkboot.l`, `src/tools/kflat.l` -> `test_kernel_rpi3`
-- `test_teensy41_board` `test_ch32v203_board` `test_mips_router` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
+- `test_teensy41_board` `test_ch32v203_board` `test_mips_router` `test_avr328p_board` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
 <!-- /lanes -->
 
 `test_slow` runs last, on the exact tree that lands. The `test_cc%` lanes are pattern rules in `test/test.mk`, so grepping for `^test_cc...:` misses them.

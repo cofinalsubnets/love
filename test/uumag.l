@@ -1,4 +1,4 @@
-; test/uumag.l -- the arithmetic under num.c's magnitudes (test/uumagvc.l): division by a named
+; test/uumag.l -- the arithmetic under num.c's magnitudes (uumagvc.l): division by a named
 ; base, never written out, and a limb array's value as a sum. uu.l's mul and uuinf.l's order beneath
 
 ; --- division by m: x div m counts the times x mod m wraps ---

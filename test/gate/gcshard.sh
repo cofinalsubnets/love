@@ -71,7 +71,10 @@ egg="env LOVE_NO_IMAGE=1"
 # the corpus as test.mk's $t lays it: the harness, then the rest in byte order, zz-fin last
 pre="test/00-init.l test/spec.l test/uu.l"
 fin=test/zz-fin.l
-ls test/*.l | LC_ALL=C sort | grep -v -e '/00-init\.l$' -e '/spec\.l$' -e '/uu\.l$' \
+# the texts vc.l lays stand in out/uu, each at its basename's place
+ls out/uu/*.l > /dev/null 2>&1 || fail "no laid texts in out/uu (make uuvc)"
+ls test/*.l out/uu/*.l | awk -F/ '{ print $NF, $0 }' | LC_ALL=C sort | awk '{ print $2 }' \
+  | grep -v -e '/00-init\.l$' -e '/spec\.l$' -e '/uu\.l$' \
   -e '/glaze-x86\.l$' -e '/glaze-hook\.l$' -e '/glaze-tail\.l$' -e '/zz-fin\.l$' > $w/rest
 mark='(do (putc 10) (puts "@@gcshard ") (putx (clock test_t0)) (putc 10))'
 { cat $pre; for f in $(cat $w/rest); do cat $f; echo; echo "$mark"; done; cat $fin; } > $w/timed.l
