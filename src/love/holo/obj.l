@@ -54,8 +54,8 @@
                "DIFF8" "DIFF16" "DIFF32" "LDS_STS_16" "PORT6" "PORT5"]
    (avr-rname n) ("R_AVR_" + peep avr-rnames n (show n))
    ; what a reader does with one: () for a kind it may apply, else a scare naming it. 32, 16 and 8 are
-   ; plain words; a gs wants a stub past 128k and a diff a relaxing linker
-   (avr-rtake n) (elem n [1 2 3 4 5 6 7 9 10 12 13 18 26] ? () (scare 'avr-reloc (avr-rname n)))
+   ; plain words; a gs past 128k wants a stub and a diff a relaxing linker
+   (avr-rtake n) (elem n [1 2 3 4 5 6 7 9 10 12 13 18 24 25 26] ? () (scare 'avr-reloc (avr-rname n)))
 
    (o-has? tab k) (peep tab k 'no !== 'no)
    ; a lane's file size; an item may be a blob of many bytes

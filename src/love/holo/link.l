@@ -200,7 +200,8 @@
             40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
             ; every avr field but 32's is avr.l's to write
             83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
-                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall) (26 1 av8)))
+                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall)
+                         (24 2 avlo8gs) (25 2 avhi8gs) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
             3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or
@@ -1830,10 +1831,11 @@
     (foldl (\ a l (ld-homeof objs l @ h
                      (a | (? ( h == 'text) 1 (elem h '(data bss nifs image)) 2 0))))
            4 ls)
-   ; a run row's lanes (atoms) and its `(flags N)` word (a pair)
-   (ld-fword? ('flags . _)) 1
+   ; a run row's lanes (atoms), its `(flags N)` word and its `(room N)`, the bytes it may fill
+   (ld-fword? (('flags || 'room) . _)) 1
    (ld-runlanes r) (filter (nil? * ld-fword?) >>r)
-   (ld-runflags r) (filter ld-fword? >>r @ f
+   (ld-runroom r) (filter (w \ ld-fword? w && <w == 'room) >>r @ f (two? f ? <><f))
+   (ld-runflags r) (filter (w \ ld-fword? w && <w == 'flags) >>r @ f
                       (two? f ? (<><f @ v
                                    (charm? v && 0 < v <= 7 ? 0 (scare 'link-run-flags v),
                                     v))))
@@ -1917,6 +1919,12 @@
                       (go >rs (copy? ? cur <w) <>w (copied || copy?)
                           ([kind start fo (<>w - fo) (<w - start) ls fl] . acc))))
                (go lruns org foff () ()))
+       ; -- each run within its room: an at run's from its start through the last loaded byte
+       ; (the copied loads ride after it), a copy run's memory
+       fend0 (last plan @ pN (pN 2 + pN 3))
+       _ (each ^#plan (i \ (: p (plan i) room (ld-runroom (lruns i))
+                              need (<p == 'copy ? (p 4) (fend0 - p 2))
+                              (? (room && need > room) (scare 'link-overfull [(p 1) need room]) 0))))
        ; -- the segments, (vaddr paddr fileoff filesz memsz flags) each
        (fladdr f) (org + f - foff)            ; a file offset -> the address it loads at
        ats (filter (r \ <r == 'at) plan)

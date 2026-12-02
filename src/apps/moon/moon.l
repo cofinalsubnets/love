@@ -167,7 +167,7 @@
    ; sub-word rmw, t32 no doubleword, t16 no exclusives)
    (atomdefs tgt sw)
     (: ws (tgt @ ('t16 || 'xtensa || 'mips || 'avr) () 'rv64 '(4 8) 'rv32 '(4) ('i386 || 'i386m16) '(1 2 4) (_ && t32? tgt) '(1 2 4) '(1 2 4 8))
-       tm (tmof tgt)
+       tm (tmrow tgt)
        (lf n) (elem n ws ? "2" "0")
        ('("__ATOMIC_RELAXED=0" "__ATOMIC_CONSUME=1" "__ATOMIC_ACQUIRE=2" "__ATOMIC_RELEASE=3"
           "__ATOMIC_ACQ_REL=4" "__ATOMIC_SEQ_CST=5" "__GCC_ATOMIC_TEST_AND_SET_TRUEVAL=1")
@@ -182,7 +182,7 @@
      + (elem tgt '(x64 i386 i386m16 a64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
      + (elem tgt '(x64 a64 i386 i386m16 t32 t32sp t32a) ? () '("__STDC_NO_VLA__=1")))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
-   ; value on that target. __LDBL_* answer double's: there is no long double here. a -D wins.
+   ; value on that target. __LDBL_* answer double's: a long double lays as one. a -D wins.
    stdcommon
     ; __mooncc__ says the compiler, __moonlibc__ the libc; __moon__ (cc-defs) the dialect
     '("__mooncc__=1" "__moonlibc__=1"
@@ -350,8 +350,8 @@
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
    (stddefs tgt sw)
-    (tgt = 'avr ? (modeldefs (tmof tgt) + stdavr + (sw ? (wchdefs tgt sw)))
-    (modeldefs (tmof tgt) +
+    (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
+    (modeldefs (tmrow tgt) +
      (? (i386? tgt)
        (stdi386 + (sw ? (wchdefs tgt sw)
                       '("__WCHAR_TYPE__=long int" "__WCHAR_MAX__=0x7fffffffL" "__WCHAR_MIN__=(-__WCHAR_MAX__ - 1)"
@@ -479,7 +479,7 @@
        _ (okv? lx || ccdie lx src "cc: lex error in \(src)")
        pp (mprof 'cpp (_ \ cpp <>lx (name \ sys? \ incload vb is (cdir src) name sys?) src))
        _ (okv? pp || ccdie pp src "cc: preprocessor error in \(src)")
-       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
+       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
        (okv? ps || ccdie ps src "cc: parse error in \(src)",
         ; a file-scope asm's .incbin (kernel/configs.c) reads its file as a .s does
         (ps 1 @ a (<ps . (<a . (asm ? (<>a + [['tasm atx]]) (map (f \ (f @ ('tasm t) ['tasm (incbins t is src)] f)) <>a)) . >>a) . >>ps))))
@@ -635,10 +635,10 @@
        [(map tb ^(tb 'n)) vs sg lt])
    (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg}))
     (@ (cc-parse src t)
-       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag ldtag]
+       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
-                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np] pfes nopro famt utag ldtag] tgt))
+                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np] pfes nopro famt utag isrs ldtag] tgt))
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
@@ -1061,6 +1061,54 @@
                (ld lr sp 28)
                (lea sp sp 32)
                (ret))
+   ; avr's reset, laid for one chip: its vector table (reset, then each __vector_N, weak, onto a
+   ; stop), r1 and SREG cleared, SP at RAM's top, .data copied out of flash by lpm, .bss cleared,
+   ; then exit (main ()): exit is weak, and stops with interrupts off. the copy and the clear
+   ; answer to the names avr-gcc's objects ask for them by
+   (crt0-avr dev)
+    (: r (cite 'holo 'avr-devs dev) top (r 2 + r 3 - 1)
+       ab (cite 'holo 'avr-bytes)
+       (a mn ops) ['raw (ab 'avr5 mn ops)]
+       (R n) ['r n]
+       (K n) ['im n]
+       ; an ldi or cpi whose immediate is a symbol's low or high byte
+       (ks k mn d sym) (ab 'avr5 mn [(R d) (K 0)] @ [lo hi] ['raw [['fix 2 k sym (lo | hi << 8)]]])
+       vs (map (i \ name "__vector_\(i)") (cup (jot (r 4))))
+       ; X walks from lo up to hi, the loop body skipped into at its test
+       (walk lo hi body)
+        ([(ks 'avlo8 'ldi 26 lo) (ks 'avhi8 'ldi 27 lo) (ks 'avhi8 'ldi 17 hi) (a 'rjmp [['rel (2 * #body)]])]
+         + body + [(ks 'avlo8 'cpi 26 hi) (a 'cpc [(R 27) (R 17)]) (a 'brne [['rel (0 - 2 * #body - 6)]])])
+       fs [(['jmp '__init] . map (v \ ['jmp v]) vs)
+        ['(label __init) (a 'eor [(R 1) (R 1)]) (a 'out [(K 0x3f) (R 1)])
+         (a 'ldi [(R 28) (K (top & 255))]) (a 'ldi [(R 29) (K (top >> 8))]) (a 'out [(K 0x3e) (R 29)]) (a 'out [(K 0x3d) (R 28)])
+         '(label __do_copy_data) (ks 'avlo8 'ldi 30 '__data_load__) (ks 'avhi8 'ldi 31 '__data_load__)]
+        (walk '__data_start__ '__data_end__ [(a 'lpm [(R 0) ['ptr "Z+"]]) (a 'st [['ptr "X+"] (R 0)])])
+        ['(label __do_clear_bss)]
+        (walk '__bss_start__ '__bss_end__ [(a 'st [['ptr "X+"] (R 1)])])
+        '((call main) (call exit) (label exit))
+        (map (v \ ['label v]) vs)
+        [(a 'cli ()) (a 'rjmp [['rel -2]])]]
+       ws (map string (['exit '__do_copy_data '__do_clear_bss] + vs))
+       (objelf 'avr (catall fs) () ws () ws () () () () ()))
+   ; the integer helpers keep every register but their answers, whatever a caller's compiler
+   ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body.
+   ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
+   ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
+   ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none
+   (avr-hw nm)
+    (: ab (cite 'holo 'avr-bytes)
+       hl '(22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
+       hs (nm = "avrmul.o" ? [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 '(18 19 20 21 22 23 24 25) ()]
+              ['__divmodsi4 '(18 19 20 21 22 23 24 25) ()] ['__mulsi3 hl ()]])
+       (keep outs) (filter (n \ nelem n outs) '(18 19 20 21 22 23 24 25 26 27 30 31))
+       (one [h outs mvs])
+        (: ks (keep outs)
+           [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
+            ['call (name ("__c" + snip (string h) 1 #(string h)))]
+            ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)])
+       ns (map (h \ string <h) hs)
+       (objelf 'avr (catall (map one hs)) () ns () () () () () () ()))
    ; the driver's libc: a link still owing strong symbols pulls moonlibc + lm + sys, compiled
    ; from the sources beside us, member by need. -nostdlib leaves it off. noms still owed are
    ; said at once (a misspelling, an undefined function, a goto label gen spells main.<lbl>)
@@ -1265,15 +1313,17 @@
            (foldl (a \ k \ snip k #d #k @ sub
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
-       ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin
-       (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
-        + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ())))
+       ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
+       ; is its helpers alone, under libgcc's names, and avrhw.o and avrmul.o laid here
+       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()]])
+          (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
+           + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
    (rtflags tgt os vb is) (pins (fseed tgt 'moon) 'os os 'is is 'vb vb)
    ; one roster member, compiled -> [name bytes]
    (rtmem1 tgt os vb e)
     (: nm (e 0) src (e 1) is (e 2)
-       [nm (!#src ? (elf-flat (mksys-bytes tgt))
+       [nm (!#src ? (elf-flat (tgt = 'avr ? (avr-hw nm) (mksys-bytes tgt)))
                     (elf-flat (cc-objbytes src (rtflags tgt os vb is))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
@@ -1417,6 +1467,10 @@
        ; hosted, as i386 is. rv32 and mips under -os none are a board's too, entered at _start; xtensa links
        ; only so, moonlibc not yet speaking its syscalls
        arm? (rtbare? tgt || elem tgt '(rv32 mips) && os = 'none)
+       ; an avr link is its chip's: the vector table and the memory map are the device row's
+       av (tgt = 'avr)
+       dev (av && (t 'mmcu || udie 2 "cc: an avr link needs -mmcu=chip, whose row lays the vectors and the memory map"))
+       _ (av && (pie || so || charm? org || charm? dorg) && udie 2 "cc: an avr link lays its chip's map: no -pie, -shared, -Ttext or -Tdata")
        _ (arm? && pie && udie 2 "cc: -pie needs an MMU; a bare link is bare metal")
        _ (mac? && pie && !dyld? && udie 2 "cc: -pie on macos is dyld's: -static lays a fixed base")
        _ (so && (pie || arm?) && udie 2 "cc: -shared lays a shared object alone, on a hosted target")
@@ -1434,7 +1488,10 @@
        ; the board's map: -Ttext alone is one region (code and data share a memory); -Tdata
        ; splits it as an xip mcu wants -- .data stored after the code, copied off __data_load__;
        ; xtensa's instruction memory takes words alone, so its constants go with the data
-       runs (? !(charm? dorg) [['at org 'text 'rodata 'data 'nifs 'bss]]
+       ; avr's: flash from 0, RAM from the chip's start at 0x800000 up, rodata in RAM so a data
+       ; pointer reads it; each holds no more than the chip has
+       runs (? av (cite 'holo 'avr-devs dev @ r [['at 0 'text ['room (r 1)]] ['copy (0x800000 + r 2) 'rodata 'data 'bss ['room (r 3)]]])
+               !(charm? dorg) [['at org 'text 'rodata 'data 'nifs 'bss]]
                (tgt = 'xtensa) [['at org 'text 'nifs] ['copy dorg 'rodata 'data 'bss]]
                [['at org 'text 'rodata 'nifs] ['copy dorg 'data 'bss]])
        _ (bionic && !(tgt = 'a64 || thumb-hosted? tgt) && udie 1 "cc: -dynamic-linker under /system links on a64 and arm")
@@ -1443,15 +1500,20 @@
        c9 (? dx (tgt @ 'a64 (bionic ? crt0-bionic-a64 crt0-glibc-a64) 'rv64 crt0-glibc-rv (_ && thumb-hosted? tgt) crt0-bionic-arm crt0-glibc-x64)
              mac? (dyld? ? crt0 crt0-macos) (tgt @ 'a64 crt0-a64 'rv64 crt0-rv 'rv32 crt0-rv32 'mips crt0-mips ('i386 || 'i386m16) crt0-i386 (_ && thumb-hosted? tgt) crt0-arm crt0))   ; x64's serves every kernel
        ent (? dx ["_start" "atexit"] (tgt = 'x64 && !(mac? && !dyld?)) '("__love_start" "__love_main") '("__love_start"))
-       all (arm? || so ? srcs
+       all (? av (["crt0" (elf-flat (crt0-avr dev))] . srcs)
+              (arm? || so) srcs
                    (["crt0" (elf-flat (objelf tgt (dx ? (['label '_start] . c9 + crt-atexit tgt) c9) () ent () (dx ? ["atexit"] ent) () () () () ()))] . srcs))
        ; the archives first, then whatever the runtime still owes: a library the
        ; line named is what the link meant, and the implicit one is the fallback.
        lib (all + arload all ars tgt)
        ; a shared object pulls no runtime: what it owes it imports, from the -l libraries
-       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? arm? (t 'rtd)))
+       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd)))
        prod "love \(<(usplit 43 love-version))"
-       ps (? arm? (ldbare32 tgt runs set () relo)
+       ; an image past its chip's room is the program's refusal, not an internal one
+       ps (? av (trap (_ \ ldbare32 tgt runs set () relo) 0
+                      (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
+                                  (scare a b))))
+             arm? (ldbare32 tgt runs set () relo)
              mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod)
              (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
              (ldlink tgt pie org set prod rdme (elem 'sfp xk)))
@@ -1533,8 +1595,9 @@
              starts? a "-falign-loops" || starts? a "-falign-jumps" || starts? a "-falign-labels" ||
              starts? a "-fno-align-loops" || starts? a "-fno-align-jumps" || starts? a "-fno-align-labels" ||
              starts? a "-fdiagnostics-" || starts? a "-fmessage-length=" || starts? a "-fdebug-prefix-map=")
-   ; the -m flags taken as they stand: x64 never stores below sp, and a tuning is a hint
-   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=")
+   ; the -m flags taken as they stand: x64 never stores below sp, a tuning is a hint, and a long
+   ; double already lays as a double
+   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=" || a = "-mlong-double-64")
    (nostd? a) (a = "-nostdlib" || a = "-nostartfiles" ||
                a = "-nodefaultlibs" || a = "-ffreestanding")
    ; -mbranch-protection's words: clang's leaf, b-key, pc and standard (gcs) have no lane here
@@ -1827,6 +1890,8 @@
        _ ((f 'uwa || f 'uws) && !(elem (f 'tgt) '(a64 x64)) && udie 2 "cc: unwind tables lay on a64 and x64 only")
        ; wasm's kernel is the page's loader, which speaks linux's numbers: the os unless named
        _ (f 'tgt = 'wasm && !(f 'os) && pin f 'os 'linux)
+       ; no kernel runs on an avr
+       _ (f 'tgt = 'avr && (f 'os ? (f 'os != 'none && udie 2 "cc: -os \(f 'os) -- avr runs no kernel: -os none") (pin f 'os 'none)))
        ; on macos an x64 link is a mach-o unless -os names another kernel: it meets no ELF
        _ (f 'tgt = 'x64 && !(f 'os) && elem 'love-os (names ()) && host-os 0 = 'macos && pin f 'os 'macos)
        ; t32 with a kernel named is the hosted profile, keyed t32a, and with none a board's.

@@ -58,9 +58,13 @@ head -c $((16 * pg)) /dev/zero > "$W/sw"
 [ "$(od -An -tu4 -j 1024 -N 8 "$W/sw" | tr -s ' ')" = " 1 15" ] || fail "mkswap: the version and last page"
 [ "$(dd if="$W/sw" bs=1 skip=$((pg - 10)) count=10 2>/dev/null)" = SWAPSPACE2 ] || fail "mkswap: the signature"
 "$m" swapon "$W/sw" 2>/dev/null && [ "$(id -u)" != 0 ] && fail "swapon: unprivileged must fail"
+# Used moves while the box swaps, and linux pads after it by its width: each side's Used and the
+# blanks after it are masked, the rest stays exact
+used() { sed -E 's/^([^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[0-9]+[[:space:]]+)[0-9]+[[:space:]]+/\1U /' "$1"; }
 if [ -r /proc/swaps ]; then
   "$m" swapon > "$W/swaps" || fail "swapon (bare)"
-  cmp -s /proc/swaps "$W/swaps" || fail "swapon: the listing is not /proc/swaps"
+  cat /proc/swaps > "$W/proc-swaps"
+  [ "$(used "$W/proc-swaps")" = "$(used "$W/swaps")" ] || fail "swapon: the listing is not /proc/swaps"
 fi
 echo "root: mkswap lays linux's header; bare swapon is /proc/swaps ok"
 

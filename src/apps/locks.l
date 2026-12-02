@@ -51,6 +51,9 @@
        (0 < p && 'esrch != still p 0 &&
         (0 >= #s ? 1 (: now (lk-start p) (string? now ? (now = s) 1)))))
    (lk-view o) {"pid" (lk-num (peep o "pid" "0")) "note" (peep o "note" "") "since" (lk-num (peep o "since" "0"))}
+   ; a heavy ticket's name: its file's after the time and the pid
+   (lk-tname n) (: r (snip n 17 #n) k (lk-at (lk-cs r) 45 0) (k < 0 ? r (snip r (k + 1) #r)))
+   (lk-tview d n) (pin (lk-view (lk-parse (lk-read (d + "/" + n)))) "name" (lk-tname n))
 
    ; MemAvailable in GB, () where there is no /proc/meminfo
    (lk-mem _)
@@ -176,8 +179,8 @@
        {"exclusive" (filter two? (map (\ n (: o (lk-parse (lk-read (root + "/x/" + n + "/owner")))
                                               (lk-live? o ? [n (lk-view o)])))
                                      (filter (nil? * lk-dot?) xs)))
-        "heavy" (map (n \ lk-view (lk-parse (lk-read (lk-hh root + "/" + n)))) (lk-sweep (lk-hh root)))
-        "waiting" (map (n \ lk-view (lk-parse (lk-read (lk-hq root + "/" + n)))) (lk-sweep (lk-hq root)))
+        "heavy" (map (lk-tview (lk-hh root)) (lk-sweep (lk-hh root)))
+        "waiting" (map (lk-tview (lk-hq root)) (lk-sweep (lk-hq root)))
         "mem_gb" (lk-mem 0) "load" (lk-load 0)})
 
    ; the live holders' pids of a lock: an exclusive one's owner, or the heavy pool's slots

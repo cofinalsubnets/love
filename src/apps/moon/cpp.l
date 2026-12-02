@@ -34,7 +34,7 @@
              "noplt" 'hint "nocf_check" 'hint "indirect_branch" 'hint "function_return" 'hint
              "common" 'hint "nocommon" 'hint
              "constructor" 'do "destructor" 'do "ifunc" 'no "weakref" 'no "mode" 'do "vector_size" 'no
-             "transparent_union" 'do "naked" 'no "interrupt" 'no "patchable_function_entry" 'do
+             "transparent_union" 'do "naked" 'no "interrupt" 'avr "signal" 'avr "patchable_function_entry" 'do
              "no_profile_instrument_function" 'do
              ; i386's conventions: gcc ignores them on every target here
              "regparm" 'hint "stdcall" 'hint "fastcall" 'hint "thiscall" 'hint "pcs" 'no
@@ -83,7 +83,7 @@
    (kwv? ('kw . v . _) s) (v = s)
 
    ; -- the spelling of a token, for ## paste and # stringize --
-   numks '(num unum lnum ulnum llnum ullnum flo flof iflo)
+   numks '(num unum lnum ulnum llnum ullnum flo flof flol iflo)
    (spell t) (: k (kof t) s (sof t)
                 (? (0 < #s) s                            ; the spelling the lexer kept
                    (elem k numks) (show (vof t))           ; ..or a cpp-minted decimal

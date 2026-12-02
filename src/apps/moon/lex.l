@@ -303,7 +303,7 @@
        (digend j) (j < n && dig? (src j) ? (digend (j + 1)) j)
        ; does the last token, a number, end flush at i?
        (numat? i acc) (0 < i && !(ws? (src (i - 1))) && two? acc &&
-                       elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof iflo ppnum) &&
+                       elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo ppnum) &&
                        4 < #(<acc) && string? ((<acc) 4) && 0 < #((<acc) 4) &&
                        ((<acc) 4 @ sp (#sp <= i && snip src (i - #sp) i = sp)))
        ; is the line being lexed a directive (its first token `#`)? there a `#` is # or ##
@@ -317,7 +317,7 @@
                       (elem (snip src k (idw k)) '("define" "undef" "if" "ifdef" "ifndef" "elif" "else" "endif"
                                                    "include" "include_next" "error" "warning" "line" "pragma")))
        ; -- float literals: a run with a '.' or an exponent. digrun -> (endj value ndigits);
-       ; flolit -> (endj isflo? pieces-or-int fsuffix?), the pieces for cflo
+       ; flolit -> (endj isflo? pieces-or-int fsuffix), the pieces for cflo, the suffix 'f, 'l or ()
        (ipow b p) (: (go k a) (k < 1 ? a (go (k - 1) (a * b))) (go p 1))
        (digrun j) (: (go k v nd) (k < n && dig? (src k) ?
                                   (go (k + 1) (10 * v + src k - 48) (nd + 1)) [k v nd])
@@ -344,11 +344,11 @@
                  (j3 + 1 @ k
                     (k < n && elem (src k) '(102 70 108 76) ? (k + 1) k)))
            dxp (exp - fd)
-           ; an f/F suffix makes it a float (C11 6.4.4.2)
-           fsu ?(isflo && (j2 < n) && elem (src j2) '(102 70))
+           ; an f/F suffix makes it a float, an l/L a long double (C11 6.4.4.2)
+           fsu (isflo && j2 < n ? (src j2 @ (102 || 70) 'f (108 || 76) 'l ()))
            val (isflo ? ['dec mant dxp] iv)          ; cflo folds it, if anyone asks
            [j4 (im ? 'imag isflo) val fsu])
-       ; -- hex literals: 0xff, or a hex float 0x1.0p-53. i at the '0' -> (endj isflo? value fsuffix?)
+       ; -- hex literals: 0xff, or a hex float 0x1.0p-53. i at the '0' -> (endj isflo? value fsuffix)
        (hxrun j v nd) (j < n && hexd? (src j) ? (hxrun (j + 1) (16 * v + hexv (src j)) (nd + 1)) [j v nd])
        ; -- octal literal: i at the leading 0 -> (endj value)
        (octd? c) (ctbl c & 4 && c <= 55)
@@ -374,14 +374,14 @@
                  bexp (exp - 4 * fd)                        ; each fractional hex digit is 2^-4
                  val ['hex mant bexp]                    ; cflo folds it, if anyone asks
                  j3 (j2 < n && elem (src j2) '(102 70 108 76) ? (j2 + 1) j2)
-                 [j3 1 val (j2 < n && elem (src j2) '(102 70))])))
+                 [j3 1 val (j2 < n ? (src j2 @ (102 || 70) 'f (108 || 76) 'l ()))])))
        ; a newline: the line count takes the splices pending on it
        (nl line) (peep pend 'n 0 @ k (0 < k ? (pin pend 'n 0) 0, line + 1 + k))
        ; an id the hand lexer takes: a prefixed literal's L/u/U/u8, a ucn's run, a pp-number's tail
        (idback? t i j acc)
         (? ((t = "L" || t = "u" || t = "U" || t = "u8") && j < n && (src j = 34 || src j = 39)) 1
            (ucn? j) 1
-           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof iflo)))
+           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo)))
        (idtok t line)
         (: s (intern t) k (t 0 = 95 ? (peep kwal s s) s)
            (kwt k ? ['kw k line] ['id (t = "__attribute" ? "__attribute__" t) line]))
@@ -469,7 +469,7 @@
                      (go j0 line (['ppnum sp line () sp] . >acc)))
                  (c = 48 && i + 1 < n && (src (i + 1) = 120 || src (i + 1) = 88))        ; 0x / 0X hex (int or float)
                   (: r (hexlit i)
-                     k (<>r ? (<>>>r ? 'flof 'flo) (ukind i <r <>>r ()))   ; a u/U in the suffix run marks it unsigned (1U / 1ULL)
+                     k (<>r ? (<>>>r @ 'f 'flof 'l 'flol 'flo) (ukind i <r <>>r ()))   ; a u/U in the suffix run marks it unsigned (1U / 1ULL)
                      (go <r line ([k <>>r line () (snip src i <r)] . acc)))
                  (c = 48 && i + 2 < n && (src (i + 1) = 98 || src (i + 1) = 66) &&
                   (src (i + 2) = 48 || src (i + 2) = 49))                                            ; 0b / 0B binary
@@ -486,7 +486,7 @@
                   (: r (flolit i)                        ; a digit run, or .digit -- integer or float
                      j2 (<>r ? <r (skipsuf <r))    ; an integer eats its u/U/l/L suffix
                      k (? (<>r = 'imag) 'iflo    ; the imaginary float (1.0fi): its own kind
-                          <>r (<>>>r ? 'flof 'flo) (ukind i j2 <>>r 1))
+                          <>r (<>>>r @ 'f 'flof 'l 'flol 'flo) (ukind i j2 <>>r 1))
                      (go j2 line ([k <>>r line () (snip src i j2)] . acc)))
                  ; a prefixed literal: the kind carries the width, the value is UTF-8, the
                  ; spelling keeps the prefix. a wide char constant is its last code point (gcc)

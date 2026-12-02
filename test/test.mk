@@ -5,7 +5,7 @@
   moon-bzip2 moon-bzip2-a64 moon-bzip2-rv64 moon-gzip moon-gzip-a64 moon-gzip-rv64 \
   moon-bison moon-flex moon-perl moon-lua moon-lua-a64 moon-lua-rv64 moon-m4 moon-m4-a64 moon-m4-rv64 moon-sqlite \
   moon-sqlite-a64 moon-sqlite-rv64 moon-tar moon-tar-a64 moon-tar-rv64 mx nettest test \
-  test_as test_asmops test_bakerep test_big test_boards test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_cct16 \
+  test_as test_asmops test_bakerep test_big test_boards test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_ccwasm test_cct16 \
   test_cct32 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
@@ -53,7 +53,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
-	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
+	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
 	test_raw_a64 test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
 	test_virt test_t16 test_t32 test_t32sp test_xtensa test_mips test_avr \
 	test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke test_rp2040_board test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32_board test_esp32s3_board test_esp32c6_board test_links \
@@ -195,7 +195,7 @@ hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
 hostnif_tests += test/host/pack.l   # directory packs: a verb runs, the table wins, a bad manifest refused
 hostnif_tests += test/host/grap.l test/host/chem.l   # grap and chem without plan 9 or groff
 hostnif_tests += test/host/tumble.l   # rigid bodies: rest, roll, friction, energy
-# test/host/sh.l drives out/lush via out/love, not PATH's love
+# test/host/sh.l drives lush through out/love, not PATH's love
 hostnif_tests += test/host/deflate.l   # deflate streams off the format's description, through every decoder
 hostnif_tests += test/host/xz.l test/host/bz2.l test/host/zstd.l   # the xz, bzip2 and zstd pulls against their whole-string reads
 hostnif_tests += test/host/crypt.l   # the shadow hashes, against drepper's vectors and libxcrypt
@@ -221,7 +221,7 @@ hostnif_tests += test/host/halfkay.l   # halfkay's reports to the byte, and its 
 # hostnif_j gates at once, longest first, a log shown only on failure; a parent's jobserver wins
 hostnif_j = 4
 hostnif_first = test/host/sh.l test/host/bee.l test/host/cook.l test/host/beeq.l test/host/court.l
-test_hostnif: host out$(hsuf)/lush
+test_hostnif: host
 	@rm -rf out$(hsuf)/hostnif && mkdir -p out$(hsuf)/hostnif
 	@$(MAKE) -s $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(hostnif_j)) hsuf=$(hsuf) \
 	   $(patsubst test/host/%.l,hostnif-%,$(filter $(hostnif_tests),$(hostnif_first)) $(filter-out $(hostnif_first),$(hostnif_tests)))
@@ -497,7 +497,7 @@ test_forge: host
 	@echo TEST test/gate/forge.l "(forge: love IR -> holo -> nif -> differential)"
 	@LOVE_NO_IMAGE=1 $m -l test/gate/forge.l < /dev/null
 # every test/cc/*.c by `mooncc -t $*`, plain and -Os, held to its references; the table is in ccbat.sh
-test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_cci386 test_cci386m16 test_ccwasm test_cct16 test_cct32 test_cct32a: test_cc%: host
+test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_cci386 test_cci386m16 test_ccwasm test_cct16 test_cct32 test_cct32a: test_cc%: host
 	@$(gsh) test/gate/ccbat.sh $* $(ho) $m
 # c-testsuite held to its shipped stdout, misses rostered in cts.sh
 test_cts: host
@@ -902,8 +902,8 @@ PORT ?= 7390
 nettest: host
 	@echo TEST $m "(127.0.0.1:$(PORT))"
 	@sh $R/test/net/loopback.sh $m $(PORT)
-# the tool gates (src/tools/Makefile); lush is needed by test/host/cook.l's SHELL pair
-test_tools: host out$(hsuf)/lush
+# the tool gates (src/tools/Makefile)
+test_tools: host
 	@$(MAKE) -C src/tools
 # test_gcheck: LvGcCheck traps a re-driven minor that copies again. GCDBG, not EXTRA_CFLAGS; shared
 # prerequisites named here so two sub-makes never race to write them

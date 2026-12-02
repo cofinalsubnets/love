@@ -1,5 +1,5 @@
 #pragma once
-/* ieee-754 binary32 and binary64; mooncc's long double is double, so LDBL_ restates DBL_ */
+/* ieee-754 binary32 and binary64; mooncc's long double lays as a double, so LDBL_ restates DBL_ */
 #define FLT_RADIX        2
 #define FLT_ROUNDS       1     /* round to nearest */
 #define FLT_EVAL_METHOD  0     /* each type at its own width */
@@ -40,3 +40,45 @@
 #define FLT_EPSILON      1.19209289550781250000e-7F
 #define DBL_EPSILON      2.22044604925031308085e-16
 #define LDBL_EPSILON     2.22044604925031308085e-16L
+
+#ifdef __AVR__
+/* avr's double and long double are binary32: DBL_ and LDBL_ restate FLT_ */
+#undef DBL_MANT_DIG
+#undef LDBL_MANT_DIG
+#undef DBL_DIG
+#undef LDBL_DIG
+#undef DBL_MIN_EXP
+#undef LDBL_MIN_EXP
+#undef DBL_MAX_EXP
+#undef LDBL_MAX_EXP
+#undef DBL_MIN_10_EXP
+#undef LDBL_MIN_10_EXP
+#undef DBL_MAX_10_EXP
+#undef LDBL_MAX_10_EXP
+#undef DBL_MAX
+#undef LDBL_MAX
+#undef DBL_MIN
+#undef LDBL_MIN
+#undef DBL_EPSILON
+#undef LDBL_EPSILON
+#define DBL_MANT_DIG    FLT_MANT_DIG
+#define LDBL_MANT_DIG   FLT_MANT_DIG
+#define DBL_DIG         FLT_DIG
+#define LDBL_DIG        FLT_DIG
+#define DBL_MIN_EXP     FLT_MIN_EXP
+#define LDBL_MIN_EXP    FLT_MIN_EXP
+#define DBL_MAX_EXP     FLT_MAX_EXP
+#define LDBL_MAX_EXP    FLT_MAX_EXP
+#define DBL_MIN_10_EXP  FLT_MIN_10_EXP
+#define LDBL_MIN_10_EXP FLT_MIN_10_EXP
+#define DBL_MAX_10_EXP  FLT_MAX_10_EXP
+#define LDBL_MAX_10_EXP FLT_MAX_10_EXP
+#define DBL_MAX         ((double) FLT_MAX)
+#define LDBL_MAX        ((long double) FLT_MAX)
+#define DBL_MIN         ((double) FLT_MIN)
+#define LDBL_MIN        ((long double) FLT_MIN)
+#define DBL_EPSILON     ((double) FLT_EPSILON)
+#define LDBL_EPSILON    ((long double) FLT_EPSILON)
+#undef DECIMAL_DIG
+#define DECIMAL_DIG      9
+#endif

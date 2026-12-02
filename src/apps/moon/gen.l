@@ -214,7 +214,7 @@
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix
    (acw g w) (m16? g ? (w @ 4 [102] ()) (w @ 2 [102] 8 [72] ()))   ; a cmpxchg's width prefix: a 16-bit segment reads 16 bits bare
-   (gtm g) (tmof (peep g 'tgt 'x64))                ; the target's type model
+   (gtm g) (tmrow (peep g 'tgt 'x64))               ; the target's type model: parse lays every long double
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
    (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register
@@ -534,8 +534,9 @@
    ; the pair kit, an integer twice the word (ilp32's llong): it rides r0 (lo) : r1 (hi). pairs never enter
    ; the pool or the immediate lanes: every pair op runs the shuttle, r2:r3 the popped left, r12 the scratch
    (pair? g ty) (wsize g < 8 && elem ty '(long ulong llong ullong) && tsz g ty = 2 * wsize g)
-   ; a pair shift by a variable count in r2 (0..63): count >= 32 moves one word across, else the
-   ; carry composes through r12 (count 0 skips: a 32-c shift at 0 is unpredictable). v6-M and rv32 call the helper
+   ; a pair shift by a variable count in r2, under the pair's bits: a count of a word's bits or more
+   ; moves one word across, else the carry composes through r12 (count 0 skips: a word-c shift at 0
+   ; is unpredictable). v6-M and rv32 call the helper
    (pshiftv g kind)
     (? (mp? g)                     ; o32: the pair high word first in a0:a1, the count in a2, the answer high first
        ['(mov r4 r2) '(mov r3 r0) '(mov r2 r1) ['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]
@@ -543,18 +544,18 @@
        (v6m? g || w32s? g)
        [['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]]
        (ia32? g) (pshiftv-ia32 g kind)
-    (: lb (nlab g ".pb") ld (nlab g ".pd")
+    (: lb (nlab g ".pb") ld (nlab g ".pd") wb (8 * wsize g)
        one (kind @ 'shl '((mov r1 r0) (shlv r1 r2) (li r0 0))
                    'shr '((mov r0 r1) (shrv r0 r2) (li r1 0))
-                        '((mov r0 r1) (sarv r0 r2) (sar r1 31)))
+                        ['(mov r0 r1) '(sarv r0 r2) ['sar 'r1 (wb - 1)]])
        sm (kind @ 'shl
-             '((mov r12 r0) (li r3 32) (sub r3 r3 r2) (shrv r12 r3)
-                (shlv r1 r2) (or r1 r1 r12) (shlv r0 r2))
+             [['mov 'r12 'r0] ['li 'r3 wb] '(sub r3 r3 r2) '(shrv r12 r3)
+              '(shlv r1 r2) '(or r1 r1 r12) '(shlv r0 r2)]
              (: hop (kind @ 'shr 'shrv 'sarv)
-                ['(mov r12 r1) '(li r3 32) '(sub r3 r3 r2) '(shlv r12 r3)
-                   '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
-       (['(cmp r2 32) ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
-        + sm + [['jmp ld] ['label lb] '(sub r2 r2 32)]
+                [['mov 'r12 'r1] ['li 'r3 wb] '(sub r3 r3 r2) '(shlv r12 r3)
+                 '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
+       ([['cmp 'r2 wb] ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
+        + sm + [['jmp ld] ['label lb] ['sub 'r2 'r2 wb]]
         + one + [['label ld]])))
    ; the i386 twin: x86 counts in cl, the pair's hi -- so hi parks in r3 and the count takes r1. the
    ; carry word composes through r2 at the complement count, flipped into cl between the two shifts
@@ -1211,6 +1212,8 @@
    ; a musttail is its author's word nothing reads the frame past the jump, so a value escape
    ; still jumps; a frame address laid as an arg still refuses (lw), best-effort
    (sibcall g fs) (? (nsib? g) (anymust? fs ? (nolane g "a musttail call, and -fno-optimize-sibling-calls") fs)
+                     ; an interrupt handler leaves by its own reti
+                     (peep (g 'isrs) (g 'fn) ()) (anymust? fs ? (nolane g "a musttail call in an interrupt handler") fs)
                      (g 'fesc || g 'fescv && abl? g 'fescv || v6m? g)   ; v6m's pop-pc epilogue can't restore lr for a jmp
                       (anymust? fs ? (scare 'musttail-escape (g 'fn)), fs)
                      (peep g 'epi epi @ ej
@@ -2472,8 +2475,8 @@
        [items ()])
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
-   ; an address's word: avr's function address is a word address, R_AVR_16_PM's
-   (imfix g r) (av? g && g 'fns (string <r) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
+   ; an address's word: avr's function or code label address is a word address, R_AVR_16_PM's
+   (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
@@ -2584,7 +2587,7 @@
            (r @ 'no 'no [<r <>r <>e]))
        'str
         (nlab g ".S" @ l (pin g 'strs ([l <>e] . g 'strs), [l 0 ['ptr (gchar g)]]))
-       'lsym [(name <>e) 0 '(ptr void)]         ; a label's address, spelled by cgsdecl
+       'lsym (name <>e @ l (pin g 'codels (l . peep g 'codels ()), [l 0 '(ptr void)]))   ; a label's address, spelled by cgsdecl
        'var
         (peep (g 'fns) <>e () ? [(intern <>e) 0 ['ptr (fnty g <>e)]]
            (peep (g 'glob) <>e 0 @ en
@@ -5099,7 +5102,8 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
-          'ldtag (two? xtra && 15 < #xtra ? (xtra 15) {})  ; the struct tags holding a long double
+          'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt
+          'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never

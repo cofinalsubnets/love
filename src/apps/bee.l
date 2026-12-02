@@ -49,7 +49,8 @@
        (tool "lock_acquire" ("Take a machine-wide lock before heavy or shared work: kind exclusive for one "
                              + "holder of a named resource (an out/ directory), kind heavy for the few heavy "
                              + "lanes the machine allows at once above its memory floor (a slow gate, a clean "
-                             + "build). It answers at once, granted or queued; a queued one is mailed to you "
+                             + "build), which the name heavy takes without a kind. It answers at once, granted or "
+                             + "queued; a queued one is mailed to you "
                              + "from lock-NAME when it is yours. Release it when done. A heavy one belongs to a "
                              + "queue row: it is refused while no row of a git queue here carries this tree's branch "
                              + "or its HEAD, unless no_row says why.")
@@ -57,8 +58,8 @@
               "note" (prop "what you will run under it")
               "no_row" (prop "heavy without a queue row: why (the leader's work, a measurement gwen asked for, a clean build before a join)")}
              ["name"])
-       (tool "lock_release" "Release a lock you hold, or drop your queued ticket for it."
-             {"name" (prop "the lock's name")} ["name"])
+       (tool "lock_release" "Release a lock you hold, of either kind, or drop your queued ticket for it."
+             {"name" (prop "the lock's name, as lock_list shows it")} ["name"])
        (tool "lock_list" "The machine's locks: who holds what, who waits, memory available and load."
              {} [])
        (tool "queue_gate" ("Gate your row in a git merge queue: the head row, or a row stacked on the gated head of one "
@@ -1210,10 +1211,11 @@
            + "; a message from lock-\(nm) comes when it is yours")))
      (lock-acquire in)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: nm (in "name") kind (field in "kind" "exclusive") nr (field in "no_row" "")
+         (: nm (in "name") kind (field in "kind" (nm = "heavy" ? "heavy" "exclusive")) nr (field in "no_row" "")
             note ((0 < #nr ? "[no row: \(nr)] " "") + field in "note" "")
             why (? (kind = "heavy" && #nr = 0) (heavy-why bee-cwd) "")
             (? !(elem kind ["exclusive" "heavy"]) [0 "kind is exclusive or heavy"]
+               (nm = "heavy" && kind = "exclusive") [0 "heavy names the heavy pool: take it with kind heavy, or name the resource"]
                (0 < #why) [0 why]
                (: r (lock-ask nm kind note)
                   (? !(tablet? r) [0 ("the lock answered " + show r)]
@@ -1221,21 +1223,24 @@
                       [1 (lock-say r nm)]))))))
      (lock-release in)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: nm (in "name") q (peep bee-locks nm ())
-            kind (field in "kind" (? (two? q) <q (nm = "heavy" ? "heavy" "exclusive")))
-            r (lk 'locks-release (lk 'locks-root 0) nm (kind = "heavy" ? 'heavy 'exclusive) (lock-pid 0))
+         (: nm (in "name") root (lk 'locks-root 0) me (lock-pid 0)
+            ; both kinds, so whatever lock_list shows this session holding goes
+            rx (lk 'locks-release root nm 'exclusive me)
+            rh (lk 'locks-release root nm 'heavy me)
             _ (pull bee-locks nm 0)
-            (? (r = 1) [1 ("released " + nm)] [0 ("this session holds nothing named " + nm)])))
+            (? (rx = 1 || rh = 1) [1 ("released " + nm)] [0 ("this session holds nothing named " + nm)])))
      (lock-list _)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: t (lk 'locks-list (lk 'locks-root 0))
-            (who h) (show (peep h "pid" "?") + " (" + peep h "note" "" + ")")
+         (: t (lk 'locks-list (lk 'locks-root 0)) me (lock-pid 0)
+            ; each line names what lock_release takes, and says which are this session's
+            (who h) (show (peep h "pid" "?") + " (" + peep h "note" "" + ")" + ((peep h "pid" 0) = me ? ", yours" ""))
+            (tk h) (peep h "name" "heavy" + ": " + who h)
             ex (peep t "exclusive" ()) hv (peep t "heavy" ()) wt (peep t "waiting" ())
             [1 (unlines
-                ((map (e \ <e + ": " + who (e 1)) (two? ex ? ex))
-                 + [("heavy: " + (two? hv ? (foldl (\ a h (a + " " + who h)) "" hv) " none"))
-                    ("waiting: " + (two? wt ? (foldl (\ a h (a + " " + who h)) "" wt) " none"))
-                    ("memory " + show (peep t "mem_gb" "?") + " GB available, load " + peep t "load" "?")]))]))
+                (map (e \ "exclusive " + <e + ": " + who (e 1)) (two? ex ? ex)
+                 + (two? hv ? (map (h \ "heavy " + tk h) hv) ["heavy: none"])
+                 + (two? wt ? (map (h \ "waiting heavy " + tk h) wt) ["waiting: none"])
+                 + [("memory " + show (peep t "mem_gb" "?") + " GB available, load " + peep t "load" "?")]))]))
      ; every 5 s, this session's queued locks asked again; a grant is mailed and forgotten
      (lock-poll _)
       (: _ (rest 5000)

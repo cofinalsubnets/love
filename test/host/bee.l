@@ -309,7 +309,12 @@
                                (call 2 "lock_acquire" {"name" "heavy" "kind" "heavy" "note" "slow gate"})
                                (call 3 "lock_list" {})
                                (call 4 "lock_release" {"name" "nothing"})
-                               (call 5 "lock_release" {"name" "out-x"})]))
+                               (call 5 "lock_release" {"name" "out-x"})
+                               ; heavy is the pool's: refused as an exclusive, the pool's without a kind,
+                               ; and released by the name the list shows
+                               (call 6 "lock_acquire" {"name" "heavy" "kind" "exclusive"})
+                               (call 7 "lock_acquire" {"name" "heavy"})
+                               (call 8 "lock_release" {"name" "heavy"})]))
    (run-with args)
     (: pp (pipe 0) nul (openfd "/dev/null" 0)
        cmd ("cd '" + cr-l2 + "' && exec env HOME='" + cr-l2 + "' LOVE_NEST='" + cr-l2 + "/.love' BEE_AS=locker BEE_LOCKS='" + lroot + "' '"
@@ -334,6 +339,10 @@
       (cr-in (text "3") "the test holds heavy") (cr-in (text "3") "memory ")
       (err? "4") (cr-in (text "4") "holds nothing named nothing")
       (cr-in (text "5") "released out-x")
+      (err? "6") (cr-in (text "6") "heavy names the heavy pool")
+      (cr-in (text "7") "queued for heavy: position ")
+      (cr-in (text "3") "heavy heavy: ") (cr-in (text "3") "exclusive out-x: ") (cr-in (text "3") ", yours")
+      (cr-in (text "8") "released heavy") !(two? (stat (lroot + "/x/heavy")))
       (3 = <lr))                                                   ; --lock answers the command's status
    0)
 
