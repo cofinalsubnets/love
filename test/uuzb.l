@@ -1,4 +1,4 @@
-; test/uuzb.l -- what bzip2's obligations (test/uuzbvc.l) lean on that inflate's lemmas do not say.
+; test/uuzb.l -- what bzip2's obligations (uuzbvc.l) lean on that inflate's lemmas do not say.
 (test
  (defq bz-w1k (pi w nat gw (inf-le 32 w) (inf-lt 1024 (inf-pow w)))
   (lam w gw (inf-lttrans 1024 (inf-pow 11) (inf-pow w) (idpath true) (inf-ltle (inf-pow 11) (inf-pow w) (inf-wpow w 11 gw (idpath true))))))

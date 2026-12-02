@@ -148,20 +148,6 @@ static uintptr_t c0_room(void) {
  return room; }
 
 // noinline so callers can tail call
-// a name some `:` in x binds twice, else 0; `_` binds nothing and a quote is data
-static word rebound(struct g *g, word x) {
- if (!chainp(x) || (A(x) == g->nom[RnQuote] && chainp(B(x)) && !chainp(BB(x)))) return 0;
- if (A(x) == g->nom[RnDef])
-  for (word p = B(x); chainp(p) && chainp(B(p)); p = BB(p)) {
-   word k = A(p), j; struct str *nm;
-   for (; chainp(k) && !nomp(k); k = A(k));    // (f x..) define-sugar to the name
-   if (!nomp(k) || ((nm = nom_str(g, k)) && len(nm) == 1 && *txt(nm) == '_')) continue;
-   for (word q = BB(p); chainp(q) && chainp(B(q)); q = BB(q)) {
-    for (j = A(q); chainp(j) && !nomp(j); j = A(j));
-    if (j == k) return k; } }
- for (word r; chainp(x); x = B(x)) if ((r = rebound(g, A(x)))) return r;
- return 0; }
-
 static love_noinline struct g *c0(struct g *g, lvm_t *y) {
  // the opfix prepass; a chain headed by a top is a constructed application, never source,
  // and skipping it ends the recursion through eval
@@ -172,14 +158,6 @@ static love_noinline struct g *c0(struct g *g, lvm_t *y) {
      g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, x0, zero, zero, of)))))));
      if (!ok(g)) return g;
      g->sp[1] = g->sp[0], g->sp += 1; } } }
- // a name bound twice in one `:` compiles to (scare 'rebound name), so a trap around ev hears it
- { word k = rebound(g, g->sp[0]);
-   if (k) {
-    g = gxr(push0(gxl(pushq(gxl(push(g, 2, k, zero))))));           // ((\ k))
-    g = gxl(gxl(pushq(gxr(push0(intern(strof(g, "rebound")))))));  // ((\ rebound) (\ k))
-    g = gxl(intern(strof(g, "scare")));                             // (scare ..)
-    if (!ok(g)) return g;
-    g->sp[1] = g->sp[0], g->sp += 1; } }
  if (!ok(g = enscope(g, (struct env*) zero, zero, zero))) return g;
  struct env *c = (void*) ptr(pop1(g));
  word x = g->sp[0];
@@ -610,7 +588,20 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (ok(g = intern(strof(g, "boxfix")))) {
   word bf = stacklook(g, 0, pop1(g));
   if (bf && evenp(bf)) {
-   g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, exp, zero, zero, bf)))))));
+   // (bf 'exp 'out d), out every name an enclosing binder holds, d under a lambda
+   g = push(g, 2, zero, bf);
+   struct env *e = *b; word l = zero;
+   mm(g, &e), mm(g, &l);
+   for (; ok(g) && !zerop(e); e = e->par)
+    for (int i = 0; i < 3; i++)
+     for (l = eget(e, i ? i == 1 ? EStack : ELets : EArgs); ok(g) && chainp(l); l = B(l)) {
+      word k = i == 2 && chainp(A(l)) ? A(A(l)) : A(l);   // a let entry is (name . lambda)
+      if (nomp(k)) g = gxl(push(g, 1, k)); }
+   um(g), um(g);
+   g = gxr(push(g, 1, zero)), g = gxl(pushq(g));
+   g = gxr(gxl(push(g, 2, putcharm(!zerop(eget(*b, EArgs))), zero)));
+   g = gxl(gxl(pushq(gxl(push(g, 2, exp, zero)))));
+   g = eval(gxr(g));
    if (ok(g)) exp = pop1(g); } }
  g = enscope(g, *b, eget(*b, EArgs), eget(*b, EImps));
  if (!ok(g)) return forget();
