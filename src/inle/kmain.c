@@ -1461,44 +1461,61 @@ love_klvm(lvm_getpid) {
   Sp[0] = putcharm(k_cur_pid(g));
   love_musttail return Next(1); }
 
-// the disk, fat.l's block door over blk.c. DMA rides a love string's own bytes: nothing
-// allocates between post and completion, so the collector cannot move them
-// (disk _)         -> the sector count, 0 when no disk.
-// (disk-read l n)  -> a string of n*512 bytes off sector l | ().
-// (disk-write l s) -> the sectors written | () (s must be whole sectors).
+// the disks, fat.l's block door: virtio's over blk.c first, then the firmware's whole media
+// (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
+// and completion, so the collector cannot move them. d is a disk's number, () the first
+// (disk d)           -> its sector count, 0 when there is no disk d.
+// (disk-read d l n)  -> a string of n*512 bytes off sector l | ().
+// (disk-write d l s) -> the sectors written | () (s must be whole sectors).
 void k_blk_init(void *dma);
 uint64_t k_blk_sectors(void);
 int k_blk_rw(uint64_t lba, uint32_t n, void *buf, int wr);
+__attribute__((weak)) void k_efi_disk_init(void) {}
+__attribute__((weak)) uint64_t k_efi_disk_sectors(uint32_t d) { return (void) d, 0; }
+__attribute__((weak)) int k_efi_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
+  return (void) d, (void) lba, (void) n, (void) buf, (void) wr, -1; }
+
+// a disk's number off a word: () the first, a non-number past every disk
+static uint32_t k_disk_no(word w) {
+  if (w == ZeroPoint) return 0;
+  intptr_t d = (w & 1) ? getcharm(w) : -1;
+  return d >= 0 && d < 1 << 16 ? (uint32_t) d : UINT32_MAX; }
+static uint64_t k_disk_sectors(uint32_t d) {
+  if (k_blk_sectors()) { if (!d) return k_blk_sectors(); d--; }
+  return k_efi_disk_sectors(d); }
+static int k_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
+  if (k_blk_sectors()) { if (!d) return k_blk_rw(lba, n, buf, wr); d--; }
+  return k_efi_disk_rw(d, lba, n, buf, wr); }
 
 static lvm(lvm_disk) {
-  Sp[0] = putcharm((intptr_t) k_blk_sectors());
+  Sp[0] = putcharm((intptr_t) k_disk_sectors(k_disk_no(Sp[0])));
   love_musttail return Next(1); }
 
 static lvm(lvm_disk_read) {
-  word lw = Sp[0], nw = Sp[1];
+  word lw = Sp[1], nw = Sp[2];
+  uint32_t d = k_disk_no(Sp[0]);
   intptr_t lba = (lw & 1) ? getcharm(lw) : -1,
            n   = (nw & 1) ? getcharm(nw) : -1;
-  if (lba < 0 || n <= 0 || n > 1 << 24) love_musttail return Answerp(1, ZeroPoint);
+  if (lba < 0 || n <= 0 || n > 1 << 24) love_musttail return Answerp(2, ZeroPoint);
   uintptr_t const req = str_width((uintptr_t) n * 512);
   Have(req);
   struct str *o = ini_str(str(Hp), (uintptr_t) n * 512);
   Hp += req;
-  word const r = k_blk_rw((uint64_t) lba, (uint32_t) n, txt(o), 0) < 0 ? ZeroPoint : word(o);
-  love_musttail return Answerp(1, r); }
+  word const r = k_disk_rw(d, (uint64_t) lba, (uint32_t) n, txt(o), 0) < 0 ? ZeroPoint : word(o);
+  love_musttail return Answerp(2, r); }
 
-
-love_noinline static word k_disk_write(word lw, word sw) {
+love_noinline static word k_disk_write(word dw, word lw, word sw) {
  intptr_t lba = (lw & 1) ? getcharm(lw) : -1;
  if (lba < 0 || !strp(sw)) return ZeroPoint;
  struct str *s = (struct str*) sw;
  if (!s->len || s->len % 512) return ZeroPoint;
- if (k_blk_rw((uint64_t) lba, (uint32_t) (s->len / 512), s->bytes, 1) < 0)
+ if (k_disk_rw(k_disk_no(dw), (uint64_t) lba, (uint32_t) (s->len / 512), s->bytes, 1) < 0)
   return ZeroPoint;
  return putcharm((intptr_t) (s->len / 512)); }
 
 static lvm(lvm_disk_write) {
-  Sp[1] = k_disk_write(Sp[0], Sp[1]);
-  love_musttail return Nextp(1, 1); }
+  Sp[2] = k_disk_write(Sp[0], Sp[1], Sp[2]);
+  love_musttail return Nextp(1, 2); }
 
 // (fetch url path): url laid as the ramfs file at path where a seat has a network (wasm),
 // 0 | -errno
@@ -2162,8 +2179,8 @@ static union u
   nif_gpio_dir[] = {{lvm_cur}, {.x = putcharm(2)}, {kgpio_dir}, {lvm_ret0}},
   nif_gpio_put[] = {{lvm_cur}, {.x = putcharm(2)}, {kgpio_put}, {lvm_ret0}},
   nif_disk[] = {{lvm_disk}, {lvm_ret0}},
-  nif_disk_read[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_disk_read}, {lvm_ret0}},
-  nif_disk_write[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_disk_write}, {lvm_ret0}},
+  nif_disk_read[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_disk_read}, {lvm_ret0}},
+  nif_disk_write[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_disk_write}, {lvm_ret0}},
   nif_fetch[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_fetch}, {lvm_ret0}},
   nif_kexec[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kexec}, {lvm_ret0}},
   nif_kexec_initrd[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_initrd}, {lvm_ret0}},
@@ -2316,6 +2333,7 @@ void kmain(void) {
   if (fbinit()) cbinit();        // the framebuffer console
  // kmallocw memory, so pa = va - khhdm holds for everything the device reads
   if (!guest) k_blk_init(kmallocwa(b2w(320), 16));
+  else k_efi_disk_init();
  // hda: rings, buffer list and position buffer in one 128-aligned block; the sample ring apart
   if (!guest) k_hda_init(kmallocwa(b2w(3840), 128));
  // baked_pick reads the transpose's re-based image as the hosted start does; NULL bakes the egg

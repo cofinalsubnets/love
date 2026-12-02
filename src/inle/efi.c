@@ -1,5 +1,6 @@
 // efi.c -- the kernel as the firmware's guest (love.stay), on x64 and a64: its keys are ConIn's,
-// its files the volume's, and kexec is LoadImage. kboot.efi_call is the loader's efi_call6
+// its files the volume's, its disks the firmware's, and kexec is LoadImage. kboot.efi_call is
+// the loader's efi_call6
 #if defined(__x86_64__) || defined(__aarch64__)
 #include <errno.h>
 #include <stdint.h>
@@ -79,6 +80,51 @@ long k_efi_read(void *fh, void *buf, uintptr_t n) {
   uintptr_t got = n, r = buf ? ec(f[4], (uintptr_t) f, (uintptr_t) &got, (uintptr_t) buf, 0, 0, 0) : 0;
   ec(f[2], (uintptr_t) f, 0, 0, 0, 0, 0);
   return r || got != n ? -EIO : (long) n; }
+
+// the firmware's disks: every whole medium its BlockIo knows, read and written through its
+// DiskIo, which takes any offset and buffer. buffers go over by physical address, which the
+// firmware maps one to one and its drivers hand their devices
+static uint8_t const
+  bio_g[16] = {0x21,0x5b,0x4e,0x96,0x59,0x64,0xd2,0x11,0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b},
+  dio_g[16] = {0x71,0x51,0x34,0xce,0x0b,0xba,0xd2,0x11,0x8e,0x4f,0x00,0xa0,0xc9,0x69,0x72,0x3b};
+#define k_efi_ndisk 16
+static struct { void **bio, **dio; } kedisk[k_efi_ndisk];   // laid once at boot, before any thread
+static uint32_t kedisk_n;
+
+// a medium's fields: MediaId at 0, MediaPresent 5, LogicalPartition 6, BlockSize 12, LastBlock 24
+static uint8_t const *k_efi_media(uint32_t d) { return kedisk[d].bio[1]; }
+
+void k_efi_disk_init(void) {
+  if (!kboot.efi_st) return;
+  void **bs = ((void ***) kboot.efi_st)[12], **hs = 0;
+  k_efi_fn ec = kboot.efi_call;
+  uintptr_t n = 0;
+  if (ec(bs[39], 2, (uintptr_t) bio_g, 0, (uintptr_t) &n, (uintptr_t) &hs, 0)) return;   // ByProtocol
+  for (uintptr_t i = 0; i < n && kedisk_n < k_efi_ndisk; i++) {
+    void **bio = 0, **dio = 0;
+    if (ec(bs[19], (uintptr_t) hs[i], (uintptr_t) bio_g, (uintptr_t) &bio, 0, 0, 0)
+        || ec(bs[19], (uintptr_t) hs[i], (uintptr_t) dio_g, (uintptr_t) &dio, 0, 0, 0)) continue;
+    uint8_t const *m = bio[1];
+    if (m[6]) continue;                                         // a partition: love reads the table
+    kedisk[kedisk_n].bio = bio, kedisk[kedisk_n].dio = dio, kedisk_n++; }
+  ec(bs[9], (uintptr_t) hs, 0, 0, 0, 0, 0); }
+
+// in 512-byte sectors, 0 for no disk d or no medium in it
+uint64_t k_efi_disk_sectors(uint32_t d) {
+  if (d >= kedisk_n) return 0;
+  uint8_t const *m = k_efi_media(d);
+  return m[5] ? (*(uint64_t const *) (m + 24) + 1) * *(uint32_t const *) (m + 12) / 512 : 0; }
+
+// wr 0 read, 1 write, flushed. -> 0 ok, -1 refused
+int k_efi_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
+  uint64_t ns = k_efi_disk_sectors(d);
+  if (!ns || lba + n < lba || lba + n > ns) return -1;
+  k_efi_fn ec = kboot.efi_call;
+  void **dio = kedisk[d].dio, **bio = kedisk[d].bio;
+  uintptr_t pa = (uintptr_t) buf - khhdm;
+  if (ec(dio[wr ? 2 : 1], (uintptr_t) dio, *(uint32_t const *) k_efi_media(d), lba * 512,
+         (uintptr_t) n * 512, pa, 0)) return -1;
+  return wr && ec(bio[5], (uintptr_t) bio, 0, 0, 0, 0, 0) ? -1 : 0; }
 
 // the initrd's LoadFile2, as linux's stub calls it: a size asked with no room, then the bytes
 struct k_lf2 { void *entry; uintptr_t (*fn)(struct k_lf2 *, void *, uintptr_t, uintptr_t *, void *);

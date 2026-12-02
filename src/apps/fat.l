@@ -367,10 +367,10 @@
               (1 < cl ? (chain-zap f cl),
                (dir-save f dcl (dir-drop (dir-load f dcl) nm) ? 1))))))
 
-   ; --- the kernel's own disk as a dev ---
-   (fat-disk u) (elem 'disk (names ()) ?
-                   (ev 'disk () @ n
-                      (n ? [(ev 'disk-read) (ev 'disk-write) n]))))
+   ; --- one of the kernel's disks as a dev: d its number, () the first ---
+   (fat-disk d) (elem 'disk (names ()) ?
+                   (ev 'disk d @ n
+                      (n ? [(ev 'disk-read d) (ev 'disk-write d) n]))))
 ) ; module 'fat
 
 ; --- `love fat` and `love mkfs.vfat` ---

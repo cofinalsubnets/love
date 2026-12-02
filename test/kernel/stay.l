@@ -127,4 +127,10 @@
          (bm-boot d [(c 'rows 1) "three"] = "efihello, a ramdisk returned 42")
          (bm-boot d [["gone" "/gone.efi" "" ()] ""] @ m (0 <= findsub m "/gone.efi" && findsub m "returned" < 0))))
 
+
+; --- the firmware's disks: the gate's scratch disk among its media, raw and as fat
+(: n (foldl (\ a d (0 < disk d ? (a + 1) a)) 0 ^16)
+   (test (1 < n)))                                          ; the volume and the scratch disk at least
+(feed "test/kernel/disk.l")
+
 (feed "test/zz-fin.l")
