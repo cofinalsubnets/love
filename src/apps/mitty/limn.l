@@ -1,9 +1,9 @@
 ; src/apps/mitty/limn.l -- to limn is to paint: cb cells onto an outer terminal, as escapes.
 ; cb says what is in a grid, wharf.l where the rectangle is, limn its cells at an origin.
 ; it takes a grid and an origin, never a pane or a mitty; the bars come as wharf-bars' list.
-; nothing is erased: a caller whose panes and bars tile its wharf writes every cell every
-; frame. a caller that leaves gaps owns them.
-; host-only (`glass` is cb's nif), so not in the corpus; test/limn.l is its gate.
+; a row's tail of plain blanks is erased (ECH), the rest written: a caller whose panes and
+; bars tile its wharf covers every cell every frame. a caller that leaves gaps owns them.
+; test/limn.l is its gate.
 (module '(limn limn-across limn-bars limn-down limn-glyph limn-glyphs limn-go limn-half limn-ink
           limn-cursor limn-fresh limn-line limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr
           limn-show limn-sixel limn-sixes
@@ -11,7 +11,7 @@
 (borrow 'quay)                          ; the screen's cells and pictures, in C
 (:
    ; --- the pen: face | fg << 8 | bg << 34, a colour word being 26 bits. limn-sgr says one
-   ; from zero; limned says only what changed from a pen it knows, unless a face goes ----------
+   ; from zero; limned says what changed from a pen it knows, faces off and on, when shorter ---
    (limn-pen g fg bg) (g >> 24 | fg << 8 | bg << 34)
    ; a colour word's SGR (base 38 fg, 48 bg): the terminal's default, an xterm-256 index, or rgb
    (limn-ink base k) (k & 16777215 @ v
@@ -75,8 +75,10 @@
                 (p < 0 ? 0 (p >> 34))))
        p)
 
-   ; grid row i whole, from no pen: a text that stands alone, so a caller may keep it and compare
-   (limn-line s c i pk) (jug 0 @ j (limn-row j s c i 0 -1 pk, slurp j))
+   ; grid row i whole, from no pen: a text that stands alone, so a caller may keep it and compare.
+   ; limn-lined answers it with the pen it ends in
+   (limn-lined s c i pk) (jug 0 @ j (limn-row j s c i 0 -1 pk @ p [(slurp j) p]))
+   (limn-line s c i pk) <(limn-lined s c i pk)
 
    ; --- the glass kept: a grid's r x c rows at an origin, said only where they differ from
    ; last, what the last call answered (() when the glass may hold anything). wide? says the
@@ -85,7 +87,8 @@
    (limn-fresh j s r c row0 col0 wide? pk last)
     (: v (gaze s 8)
        at [row0 col0 r c pk]
-       nw (foldl (t \ i \ pin t i (limn-line s c (i - v) pk)) {} ^r)
+       lp (map (i \ limn-lined s c (i - v) pk) ^r)
+       nw (foldl (t \ i \ pin t i <(lp i)) {} ^r)
        ot (two? last && <last = at ? <>last {})
        (hits t d) (foldl (n \ i \ (nw i = peep t (i + d) () ? (n + 1) n)) 0 ^r)
        h0 (hits ot 0)
@@ -100,7 +103,15 @@
                          + (0 < d ? (limn-go (row0 + r - 1) 0 + reps d "\eD") (limn-go row0 0 + reps (0 - d) "\eM"))
                          + "\e[r"))
                 (foldl (t \ i \ pin t i (peep ot (i + d) ())) {} ^r)))
-       (each ^r (i \ (nw i = peep st i () ? 0 (say j (limn-go (row0 + i) col0 + nw i)))),
+       ; a row opening in the pen the last one said ended in drops that sgr, and on a wide grid the
+       ; row under the last one said is reached by CR LF
+       (cut p t) (: q (p < 0 ? "" (limn-sgr p)) (0 < #q && snip t 0 #q = q ? (snip t #q #t) t))
+       ; a row to the terminal's edge erases its tail to the line's end, shorter than ECH's count
+       (kend t) (: (go i) (? (i < 1) t (t i = 91 && t (i - 1) = 27) (snip t 0 (i - 1) + "\e[K") (48 <= t i <= 57) (go (i - 1)) t)
+                   (wide? && 0 < #t && t (#t - 1) = 88 ? (go (#t - 2)) t))
+       (go [p k] i) (nw i = peep st i () ? [p k]
+                       (say j ((wide? && k = i - 1 ? "\r\n" (limn-go (row0 + i) col0)) + kend (cut p (nw i))), [<>(lp i) i]))
+       (foldl go [-1 -2] ^r,
         [at nw]))
    ; the grid's cursor at its origin, r rows tall, shown when the grid asks and it is in view
    (limn-cursor s row0 col0 r)

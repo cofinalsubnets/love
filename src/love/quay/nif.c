@@ -36,7 +36,7 @@
 //                                by paint.c; font () for the built-in 8x16; cur -1 for none
 //   (limned scr k n f fg bg) -> (s took f fg bg)   cells k..k+n-1 as an outer terminal's
 //                                escapes (mitty/limn.l's row), the pen threaded in and out,
-//                                stopping at a picture's tile
+//                                stopping at a picture's tile; a tail of 4+ plain blanks is ECH
 //   (fontrow f cp r)     -> n    row r of cp's glyph in font f (as font.l lays it), the
 //                                leftmost pixel bit 15; () for no font or no cp
 //   misuse answers () throughout
@@ -458,11 +458,38 @@ static uintptr_t limn_ink(uint8_t *o, uintptr_t at, uint32_t base, uint32_t k) {
    at = limn_s(o, limn_n(o, at, v >> 16), ";");
    return limn_n(o, limn_s(o, limn_n(o, at, v >> 8 & 255), ";"), v & 255);
   default: return limn_n(o, at, base + 1); } }
-static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t n, intptr_t pn[3], intptr_t *took) {
+// a pen said from pn's: whole from zero, or (delta) as faces off and on and the inks that changed.
+// bold and dim go off together (22), so one of them kept is said again
+static uintptr_t limn_pen(uint8_t *o, uintptr_t at, intptr_t const pn[3], intptr_t fa, intptr_t fg, intptr_t bg, int delta) {
  static uint8_t const bit[8] = { cb_bold, cb_dim, cb_ital, cb_under, cb_blink, cb_rev, cb_hide, cb_strike };
  static char const *const on[8] = { ";1", ";2", ";3", ";4", ";5", ";7", ";8", ";9" };
+ static char const *const off[8] = { ";22", ";22", ";23", ";24", ";25", ";27", ";28", ";29" };
+ if (!delta) {
+  at = limn_s(o, at, "\033[0");
+  for (int b = 0; b < 8; b++) if (fa & bit[b]) at = limn_s(o, at, on[b]);
+  at = limn_ink(o, limn_s(o, at, ";"), 38, (uint32_t) fg);
+  return limn_s(o, limn_ink(o, limn_s(o, at, ";"), 48, (uint32_t) bg), "m"); }
+ char const *sep = "\033[";
+ intptr_t cur = pn[0];
+ for (int b = 1; b < 8; b++)
+  if (cur & ~fa & bit[b] || (b == 1 && cur & ~fa & cb_bold)) {
+   at = limn_s(o, limn_s(o, at, sep), off[b] + 1), sep = ";";
+   cur &= b == 1 ? ~(intptr_t) (cb_bold | cb_dim) : ~(intptr_t) bit[b]; }
+ for (int b = 0; b < 8; b++) if (fa & bit[b] && !(cur & bit[b])) at = limn_s(o, limn_s(o, at, sep), on[b] + 1), sep = ";";
+ if (pn[1] != fg) at = limn_ink(o, limn_s(o, at, sep), 38, (uint32_t) fg), sep = ";";
+ if (pn[2] != bg) at = limn_ink(o, limn_s(o, at, sep), 48, (uint32_t) bg);
+ return limn_s(o, at, "m"); }
+static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t n, intptr_t pn[3], intptr_t *took) {
  uintptr_t at = 0;
- intptr_t i = 0;
+ intptr_t i = 0, ts = n;
+ // a tail of plain blanks on one ground, four or more, is erased (ECH) where it starts
+ for (; ts > 0; ts--) {
+  struct cb_cell const *e = cb_at(c, k + ts - 1), *z = cb_at(c, k + n - 1);
+  if (!e || cb_clu(c, e->g) || e->bg != z->bg) break;
+  uint32_t g = e->g;
+  if (c->sel0 <= k + ts - 1 && k + ts - 1 < c->sel1) g ^= (uint32_t) cb_rev << 24;
+  if ((cb_cp(g) && cb_cp(g) != ' ') || g & 0x00e00000u || (g >> 24) & (cb_rev | cb_under | cb_strike)) break; }
+ if (n - ts < 4) ts = n;
  for (; i < n; i++) {
   struct cb_cell const *e = cb_at(c, k + i);
   if (!e) continue;
@@ -472,19 +499,11 @@ static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t
   if (cb_wide(g) == cb_tail) continue;
   if (g & cb_pic) break;
   intptr_t const fa = g >> 24, fg = e->fg & ~cb_soft & 0x3ffffffu, bg = e->bg;
-  if (pn[0] >= 0 && !(pn[0] & ~fa) && (pn[0] != fa || pn[1] != fg || pn[2] != bg)) {
-   char const *sep = "\033[";                    // a pen known, no face dropped: only what changed
-   for (int b = 0; b < 8; b++) if (fa & bit[b] && !(pn[0] & bit[b])) at = limn_s(o, limn_s(o, at, sep), on[b] + 1), sep = ";";
-   if (pn[1] != fg) at = limn_ink(o, limn_s(o, at, sep), 38, (uint32_t) fg), sep = ";";
-   if (pn[2] != bg) at = limn_ink(o, limn_s(o, at, sep), 48, (uint32_t) bg);
-   at = limn_s(o, at, "m");
+  if (pn[0] != fa || pn[1] != fg || pn[2] != bg) {   // a pen known: the shorter of a delta and a respec
+   int const d = pn[0] >= 0 && limn_pen(0, 0, pn, fa, fg, bg, 1) < limn_pen(0, 0, pn, fa, fg, bg, 0);
+   at = limn_pen(o, at, pn, fa, fg, bg, d);
    pn[0] = fa, pn[1] = fg, pn[2] = bg; }
-  else if (pn[0] != fa || pn[1] != fg || pn[2] != bg) {
-   at = limn_s(o, at, "\033[0");
-   for (int b = 0; b < 8; b++) if (fa & bit[b]) at = limn_s(o, at, on[b]);
-   at = limn_ink(o, limn_s(o, at, ";"), 38, (uint32_t) fg);
-   at = limn_s(o, limn_ink(o, limn_s(o, at, ";"), 48, (uint32_t) bg), "m");
-   pn[0] = fa, pn[1] = fg, pn[2] = bg; }
+  if (i == ts) { at = limn_s(o, limn_n(o, limn_s(o, at, "\033["), (uint32_t) (n - ts)), "X"); i = n; break; }
   int const vs = cb_wide(g) == cb_lead && v && cb_cp(v[1]);
   if (vs) at = limn_s(o, at, "\033[2X\0337");
   at = limn_u8(o, at, cb_cp(g));
