@@ -125,49 +125,9 @@
     L "src/apps/x11.l" '("x11") '("x11") '(),
     L "src/apps/lux/wire.l" '() '("xwire") '("mitty" "libra"),
     L "src/apps/window.l" '() '("window") '("lux"),
-    L "src/apps/lore/lore.l" '("lore" "play") '() '("x11" "mitty" "window" "harp" "json" "stow" "libra" "pom" "zstd"),
     L "src/apps/mitty/wharf.l" '() '("wharf") '("window" "font" "seek"),
     L "src/apps/mitty/slip.l" '() '("slip") '(),
-    L "src/apps/lore/rove.l" '() '("rove") '(),
-    L "src/apps/lore/console.l" '() '("console") '(),
-    L "src/apps/lore/view.l" '() '("view") '(),
-    L "src/apps/lore/flicker.l" '() '("flicker") '(),
-    L "src/apps/lore/walk.l" '() '("walk") '(),
-    L "src/apps/lore/mixer.l" '() '("mixer") '(),
-    L "src/apps/lore/gamelan.l" '() '("gamelan") '(),
-    L "src/apps/lore/vec.l" '() '("vec") '(),
-    L "src/apps/lore/gesture.l" '() '("gesture") '(),
-    L "src/apps/lore/starmap.l" '() '("starmap") '(),
-    L "src/apps/lore/sky.l" '() '("sky") '(),
-    L "src/apps/lore/said.l" '() '("said") '(),
-    L "src/apps/lore/gpu.l" '() '("gpu") '(),
-    L "src/apps/lore/mesh.l" '() '("mesh") '(),
-    L "src/apps/lore/swatch.l" '() '("swatch") '(),
-    L "src/apps/lore/neon.l" '() '("neon") '(),
-    L "src/apps/lore/brush.l" '() '("brush") '(),
-    L "src/apps/lore/grove.l" '() '("grove") '(),
-    L "src/apps/lore/meadow.l" '() '("meadow") '(),
-    L "src/apps/lore/tower.l" '() '("tower") '(),
-    L "src/apps/lore/story.l" '() '("story") '(),
-    L "src/apps/lore/design.l" '() '("design") '(),
-    L "src/apps/lore/slop.l" '() '("slop") '(),
-    L "src/apps/lore/grass.l" '() '("grass") '(),
-    L "src/apps/lore/grass99.l" '() '("grass99") '(),
-    L "src/apps/lore/wade.l" '() '("wade") '(),
-    L "src/apps/lore/apartment.l" '() '("apartment") '(),
-    L "src/apps/lore/dusk.l" '() '("dusk") '(),
-    L "src/apps/lore/garage.l" '() '("garage") '(),
-    L "src/apps/lore/shaft.l" '() '("shaft") '(),
-    L "src/apps/lore/court.l" '() '("court") '(),
-    L "src/apps/lore/bough.l" '() '("bough") '(),
-    L "src/apps/lore/decay.l" '() '("decay") '(),
     L "src/apps/stow.l" '() '("stow") '(),
-    L "src/apps/lore/scenery.l" '() '("scenery") '(),
-    L "src/apps/lore/stones.l" '() '("stones") '(),
-    L "src/apps/lore/toys.l" '() '("toys") '(),
-    L "src/apps/lore/tumble.l" '() '("tumble") '(),
-    L "src/apps/lore/world.l" '() '("world") '(),
-    L "src/apps/lore/wad.l" '() '("wad") '(),
     L "src/apps/harp/synth.l" '("synth") '("synth") '(),
     L "src/apps/wav.l" '("aplay") '("wav") '(),
     L "src/apps/flac.l" '("flac" "metaflac") '() '("wav"),
@@ -199,8 +159,6 @@
     L "src/apps/pom.l" '("pom") '("pom") '(),
     L "src/apps/crypt.l" '() '() '(),
     L "src/apps/login.l" '("login") '("login") '(),
-    L "src/apps/lore/saver.l" '() '("saver") '(),
-    L "src/apps/greet.l" '("greet") '("greet") '("login" "lore"),
     L "src/apps/opens.l" '("opens") '("opens") '(),
     L "src/apps/tuner.l" '("tuner") '("tuner") '("window"),
     L "src/apps/mitty/hud.l" '() '("hud") '(),
@@ -212,6 +170,48 @@
     L "src/apps/roster.l" '("bake") '("\"" "m" "roster") '(),
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
     L "src/apps/uu.l" '() '("uu") '(),
+    L "src/apps/lore/lore.l" '("lore" "play") '() '(),
+    L "src/apps/lore/rove.l" '() '("rove") '("x11"),
+    L "src/apps/lore/console.l" '() '("console") '("mitty" "window" "src/apps/lore/rove.l"),
+    L "src/apps/lore/view.l" '() '("view") '("src/apps/lore/rove.l" "mitty" "src/apps/lore/console.l" "window"),
+    L "src/apps/lore/flicker.l" '() '("flicker") '("src/apps/lore/view.l"),
+    L "src/apps/lore/walk.l" '() '("walk") '("src/apps/lore/view.l"),
+    L "src/apps/lore/mixer.l" '() '("mixer") '("src/apps/lore/rove.l"),
+    L "src/apps/lore/gamelan.l" '() '("gamelan") '("src/apps/lore/rove.l" "harp"),
+    L "src/apps/lore/vec.l" '() '("vec") '("src/apps/lore/view.l"),
+    L "src/apps/lore/gesture.l" '() '("gesture") '("src/apps/lore/view.l" "src/apps/lore/vec.l"),
+    L "src/apps/lore/starmap.l" '() '("starmap") '(),
+    L "src/apps/lore/sky.l" '() '("sky") '("src/apps/lore/view.l" "src/apps/lore/vec.l" "src/apps/lore/starmap.l"),
+    L "src/apps/lore/said.l" '() '("said") '(),
+    L "src/apps/lore/gpu.l" '() '("gpu") '(),
+    L "src/apps/lore/mesh.l" '() '("mesh") '("src/apps/lore/view.l" "window" "src/apps/lore/vec.l" "src/apps/lore/sky.l" "json" "src/apps/lore/gpu.l"),
+    L "src/apps/lore/swatch.l" '() '("swatch") '("src/apps/lore/vec.l" "src/apps/lore/mesh.l" "src/apps/lore/view.l"),
+    L "src/apps/lore/neon.l" '() '("neon") '("src/apps/lore/vec.l" "src/apps/lore/mesh.l"),
+    L "src/apps/lore/brush.l" '() '("brush") '("src/apps/lore/vec.l" "src/apps/lore/mesh.l"),
+    L "src/apps/lore/grove.l" '() '("grove") '("src/apps/lore/view.l" "src/apps/lore/vec.l" "src/apps/lore/sky.l" "src/apps/lore/mesh.l"),
+    L "src/apps/lore/meadow.l" '() '("meadow") '("src/apps/lore/view.l" "src/apps/lore/vec.l" "src/apps/lore/sky.l"),
+    L "src/apps/lore/tower.l" '() '("tower") '("x11" "src/apps/lore/rove.l"),
+    L "src/apps/lore/story.l" '() '("story") '(),
+    L "src/apps/lore/design.l" '() '("design") '("src/apps/lore/story.l"),
+    L "src/apps/lore/slop.l" '() '("slop") '("src/apps/lore/rove.l" "harp"),
+    L "src/apps/lore/grass.l" '() '("grass") '("src/apps/lore/rove.l" "harp"),
+    L "src/apps/lore/grass99.l" '() '("grass99") '("src/apps/lore/rove.l" "src/apps/lore/grass.l" "src/apps/lore/meadow.l"),
+    L "src/apps/lore/wade.l" '() '("wade") '("src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/flicker.l" "src/apps/lore/walk.l" "src/apps/lore/gamelan.l"),
+    L "src/apps/lore/apartment.l" '() '("apartment") '("src/apps/lore/rove.l" "harp"),
+    L "src/apps/lore/dusk.l" '() '("dusk") '("src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/walk.l" "src/apps/lore/gamelan.l"),
+    L "src/apps/lore/garage.l" '() '("garage") '("src/apps/lore/rove.l" "harp"),
+    L "src/apps/lore/shaft.l" '() '("shaft") '("src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/flicker.l" "harp"),
+    L "src/apps/lore/court.l" '() '("court") '("src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/vec.l" "src/apps/lore/sky.l" "src/apps/lore/grove.l" "src/apps/lore/flicker.l" "src/apps/lore/walk.l" "src/apps/lore/mesh.l"),
+    L "src/apps/lore/bough.l" '() '("bough") '("src/apps/lore/vec.l" "src/apps/lore/mesh.l" "src/apps/lore/grove.l"),
+    L "src/apps/lore/decay.l" '() '("decay") '(),
+    L "src/apps/lore/scenery.l" '() '("scenery") '("src/apps/lore/view.l" "src/apps/lore/swatch.l" "stow" "src/apps/lore/vec.l"),
+    L "src/apps/lore/stones.l" '() '("stones") '("src/apps/lore/console.l" "src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/vec.l" "src/apps/lore/flicker.l" "src/apps/lore/walk.l" "src/apps/lore/sky.l" "src/apps/lore/mesh.l" "src/apps/lore/gesture.l" "src/apps/lore/mixer.l" "window"),
+    L "src/apps/lore/toys.l" '() '("toys") '("src/apps/lore/mesh.l" "src/apps/lore/vec.l"),
+    L "src/apps/lore/tumble.l" '() '("tumble") '("src/apps/lore/vec.l"),
+    L "src/apps/lore/world.l" '() '("world") '("src/apps/lore/rove.l" "libra" "src/apps/lore/view.l" "window" "mitty" "src/apps/lore/console.l" "src/apps/lore/vec.l" "src/apps/lore/mesh.l" "src/apps/lore/gpu.l" "src/apps/lore/neon.l" "stow" "src/apps/lore/brush.l" "src/apps/lore/swatch.l" "src/apps/lore/flicker.l" "src/apps/lore/walk.l" "src/apps/lore/mixer.l" "src/apps/lore/sky.l" "src/apps/lore/bough.l" "src/apps/lore/toys.l" "src/apps/lore/decay.l" "src/apps/lore/gesture.l" "src/apps/lore/tumble.l"),
+    L "src/apps/lore/wad.l" '() '("wad") '("src/apps/lore/rove.l" "src/apps/lore/view.l" "src/apps/lore/mesh.l" "src/apps/lore/walk.l" "window" "src/apps/lore/vec.l" "src/apps/lore/mixer.l" "harp"),
+    L "src/apps/lore/saver.l" '() '("saver") '("src/apps/lore/rove.l" "pom" "src/apps/lore/slop.l"),
+    L "src/apps/greet.l" '("greet") '("greet") '("login" "src/apps/lore/saver.l"),
     L "src/apps/helm/unit.l" '() '("helm") '("tar"),
     L "src/apps/helm/sup.l" '() '("helm") '(),
     L "src/apps/helm/moor.l" '() '("helm") '(),
@@ -260,11 +260,53 @@
       "src/apps/chucho/imap.l" 1
       "src/apps/chucho/mime.l" 1
       "src/apps/chucho/smtp.l" 1
+      "src/apps/greet.l" 1
       "src/apps/helm/helm.l" 1
       "src/apps/helm/moor.l" 1
       "src/apps/helm/sup.l" 1
       "src/apps/helm/unit.l" 1
       "src/apps/kanren.l" 1
+      "src/apps/lore/apartment.l" 1
+      "src/apps/lore/bough.l" 1
+      "src/apps/lore/brush.l" 1
+      "src/apps/lore/console.l" 1
+      "src/apps/lore/court.l" 1
+      "src/apps/lore/decay.l" 1
+      "src/apps/lore/design.l" 1
+      "src/apps/lore/dusk.l" 1
+      "src/apps/lore/flicker.l" 1
+      "src/apps/lore/gamelan.l" 1
+      "src/apps/lore/garage.l" 1
+      "src/apps/lore/gesture.l" 1
+      "src/apps/lore/gpu.l" 1
+      "src/apps/lore/grass.l" 1
+      "src/apps/lore/grass99.l" 1
+      "src/apps/lore/grove.l" 1
+      "src/apps/lore/lore.l" 1
+      "src/apps/lore/meadow.l" 1
+      "src/apps/lore/mesh.l" 1
+      "src/apps/lore/mixer.l" 1
+      "src/apps/lore/neon.l" 1
+      "src/apps/lore/rove.l" 1
+      "src/apps/lore/said.l" 1
+      "src/apps/lore/saver.l" 1
+      "src/apps/lore/scenery.l" 1
+      "src/apps/lore/shaft.l" 1
+      "src/apps/lore/sky.l" 1
+      "src/apps/lore/slop.l" 1
+      "src/apps/lore/starmap.l" 1
+      "src/apps/lore/stones.l" 1
+      "src/apps/lore/story.l" 1
+      "src/apps/lore/swatch.l" 1
+      "src/apps/lore/tower.l" 1
+      "src/apps/lore/toys.l" 1
+      "src/apps/lore/tumble.l" 1
+      "src/apps/lore/vec.l" 1
+      "src/apps/lore/view.l" 1
+      "src/apps/lore/wad.l" 1
+      "src/apps/lore/wade.l" 1
+      "src/apps/lore/walk.l" 1
+      "src/apps/lore/world.l" 1
       "src/apps/lux/config.l" 1
       "src/apps/lux/core.l" 1
       "src/apps/lux/ewmh.l" 1

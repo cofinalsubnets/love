@@ -14,27 +14,28 @@
  (lore-shelve k f) (pin shelf k f)
  (lore-alias k to) (pin aliases k to)
  ; the games are carried, and enlist only once their file is raised. the carried source says
- ; which file enlists which: [name module] each, off its text, nothing run
+ ; which file holds which name: [name module listed] each, off its text, nothing run
  src "/love/src/apps/lore"
  (word-at s j) (: (e k) (k < #s && (s k @ c (97 <= c <= 122 || 48 <= c <= 57 || c = 45)) ? (e (k + 1)) k)
                   (snip s j (e j)))
  (gap s j) (j < #s && (s j = 41 || s j = 32) ? (gap s (j + 1)) j)
- (enlists s m) (: (go i acc) (fsub s "lore-enlist" i @ k
-                               (k < 0 ? acc
-                                  (gap s (k + 11) @ j
-                                   (go (k + 11) (j < #s && s j = 39 ? ([(word-at s (j + 1)) m] . acc) acc)))))
-                  (go 0 ()))
+ (said s w m l) (: (go i acc) (fsub s w i @ k
+                                (k < 0 ? acc
+                                   (gap s (k + #w) @ j
+                                    (go (k + #w) (j < #s && s j = 39 ? ([(word-at s (j + 1)) m l] . acc) acc)))))
+                   (go 0 ()))
+ (enlists s m) (said s "lore-enlist" m 1 + said s "lore-shelve" m 0 + said s "lore-alias" m 0)
  (carried _) ((cite 'posix 'readdir) src @ fs
                (catmap (f \ (#f @ n (2 < n && snip f (n - 2) n = ".l" ?
                                        (uread (src + "/" + f) @ [1 t] (enlists t (snip f 0 (n - 2))) ()) ())))
                        (two? fs ? fs ())))
  ; the names, sorted: a tablet's order is its own
- (lore-games _) (sort (uniq (map string (keys games) + map cap (carried ()))))
+ (lore-games _) (sort (uniq (map string (keys games) + map cap (filter (g \ g 2) (carried ())))))
  (known n) (peep aliases n n @ k (peep games k (shelf k)))
  ; an unknown name raises the file that enlists it
  (game n) (known n @ f
             (lit? f ? f
-               (filter (g \ <g = string n) (carried ()) @ ((_ m) . _) (: _ (cite 'verbs 'lift (name m)) (known n)) ())))
+               (filter (g \ <g = string n) (carried ()) @ ((_ m _) . _) (: _ (cite 'verbs 'lift (name m)) (known n)) ())))
  ; a word with a slash or ending .l is a level's path, never a game's name
  (path? w) (#w @ n (elem 47 w || 2 < n && snip w (n - 2) n = ".l"))
  ; a level's kind, by its game and its editor: story's tiles when its first form is a story
