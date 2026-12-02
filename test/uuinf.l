@@ -1191,12 +1191,22 @@
    (pi d nat b bool
      (paths nat (bool_rect (lam c nat) (succ d) (succ (succ d)) b) (succ (bool_rect (lam c nat) d (succ d) b))))
    (by (intro d b) (induction b) (exact (idpath (succ d))) (exact (idpath (succ (succ d))))))
- (elq inf-div8add
-   (pi x nat (paths nat (inf-div8 (add 8 x)) (succ (inf-div8 x))))
-   (by (intro x) (induction x) reflexivity (intro k IH)
-     (exact (trans (trans (cong (lam r (bool_rect (lam c nat) r (succ r) (natgtb 8 (succ (inf-mod 8 (add 8 k)))))) IH)
-     (cong (lam m (bool_rect (lam c nat) (succ (inf-div8 k)) (succ (succ (inf-div8 k))) (natgtb 8 (succ m)))) (inf-mod8add k)))
-     (inf-div8swap (inf-div8 k) (natgtb 8 (succ (inf-mod 8 k))))))))
+ (defq inf-div8add (pi x nat (paths nat (inf-div8 (add 8 x)) (succ (inf-div8 x))))
+   (lam x (nat_rect (lam q (paths nat (inf-div8 (add 8 q)) (succ (inf-div8 q))))
+     (idpath 1)
+     (lam k IH
+       (pathscomp0 nat (inf-div8 (add 8 (succ k)))
+         (bool_rect (lam c nat) (succ (inf-div8 k)) (succ (succ (inf-div8 k))) (natgtb 8 (succ (inf-mod 8 k))))
+         (succ (inf-div8 (succ k)))
+         (pathscomp0 nat (inf-div8 (add 8 (succ k)))
+           (bool_rect (lam c nat) (succ (inf-div8 k)) (succ (succ (inf-div8 k))) (natgtb 8 (succ (inf-mod 8 (add 8 k)))))
+           (bool_rect (lam c nat) (succ (inf-div8 k)) (succ (succ (inf-div8 k))) (natgtb 8 (succ (inf-mod 8 k))))
+           (maponpaths nat nat (lam r (bool_rect (lam c nat) r (succ r) (natgtb 8 (succ (inf-mod 8 (add 8 k))))))
+             (inf-div8 (add 8 k)) (succ (inf-div8 k)) IH)
+           (maponpaths nat nat (lam m (bool_rect (lam c nat) (succ (inf-div8 k)) (succ (succ (inf-div8 k))) (natgtb 8 (succ m))))
+             (inf-mod 8 (add 8 k)) (inf-mod 8 k) (inf-mod8add k)))
+         (inf-div8swap (inf-div8 k) (natgtb 8 (succ (inf-mod 8 k))))))
+     x)))
  (elq inf-modself
    (pi t nat h (inf-lt t 8) (paths nat (inf-mod 8 t) t))
    (by (intro t) (induction t) (intro h) reflexivity (intro k IH h)
@@ -1211,16 +1221,26 @@
  
  (defn inf-ib (pi In (pi k nat nat) p nat nat) (lam In p (inf-sb (In (inf-div8 p)) (inf-mod 8 p))))
  ; byte i of In, bit r of it: position 8i + r
- (elq inf-ibat
-   (pi i nat In (pi k nat nat) r nat h (inf-lt r 8)
+ (defq inf-ibat (pi i nat In (pi k nat nat) r nat h (inf-lt r 8)
      (paths nat (inf-ib In (add (inf-by8 i) r)) (inf-sb (In i) r)))
-   (by (intro i) (induction i)
-     (intro In r h)
-     (exact (trans (cong (lam z (inf-sb (In z) (inf-mod 8 r))) (inf-divself r h)) (cong (lam z (inf-sb (In 0) z)) (inf-modself r h))))
-     (intro k IH In r h)
-     (exact (trans (trans (cong (lam z (inf-sb (In z) (inf-mod 8 (add 8 (add (inf-by8 k) r))))) (inf-div8add (add (inf-by8 k) r)))
-     (cong (lam z (inf-sb (In (succ (inf-div8 (add (inf-by8 k) r)))) z)) (inf-mod8add (add (inf-by8 k) r))))
-     (IH (lam u (In (succ u))) r h)))))
+   (lam i (nat_rect (lam q (pi In (pi k nat nat) r nat h (inf-lt r 8) (paths nat (inf-ib In (add (inf-by8 q) r)) (inf-sb (In q) r))))
+     (lam In r h
+       (pathscomp0 nat (inf-sb (In (inf-div8 r)) (inf-mod 8 r)) (inf-sb (In 0) (inf-mod 8 r)) (inf-sb (In 0) r)
+         (maponpaths nat nat (lam z (inf-sb (In z) (inf-mod 8 r))) (inf-div8 r) 0 (inf-divself r h))
+         (maponpaths nat nat (lam z (inf-sb (In 0) z)) (inf-mod 8 r) r (inf-modself r h))))
+     (lam k IH In r h
+       (pathscomp0 nat (inf-sb (In (inf-div8 (add 8 (add (inf-by8 k) r)))) (inf-mod 8 (add 8 (add (inf-by8 k) r))))
+         (inf-sb (In (succ (inf-div8 (add (inf-by8 k) r)))) (inf-mod 8 (add (inf-by8 k) r)))
+         (inf-sb (In (succ k)) r)
+         (pathscomp0 nat (inf-sb (In (inf-div8 (add 8 (add (inf-by8 k) r)))) (inf-mod 8 (add 8 (add (inf-by8 k) r))))
+           (inf-sb (In (succ (inf-div8 (add (inf-by8 k) r)))) (inf-mod 8 (add 8 (add (inf-by8 k) r))))
+           (inf-sb (In (succ (inf-div8 (add (inf-by8 k) r)))) (inf-mod 8 (add (inf-by8 k) r)))
+           (maponpaths nat nat (lam z (inf-sb (In z) (inf-mod 8 (add 8 (add (inf-by8 k) r)))))
+             (inf-div8 (add 8 (add (inf-by8 k) r))) (succ (inf-div8 (add (inf-by8 k) r))) (inf-div8add (add (inf-by8 k) r)))
+           (maponpaths nat nat (lam z (inf-sb (In (succ (inf-div8 (add (inf-by8 k) r)))) z))
+             (inf-mod 8 (add 8 (add (inf-by8 k) r))) (inf-mod 8 (add (inf-by8 k) r)) (inf-mod8add (add (inf-by8 k) r))))
+         (IH (lam u (In (succ u))) r h)))
+     i)))
 
  ; the buffer as a function from position to bit, and the C's operations on it
  (defn inf-max (pi a nat b nat nat) (lam a b (bool_rect (lam c nat) a b (natgtb a b))))
