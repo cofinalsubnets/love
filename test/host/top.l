@@ -78,8 +78,11 @@
    _ (test (has? (r5 2) "any key goes back") (has? (r6 2) "Sort by:") (has? (r7 2) "Show user:")
            (0 = r5 1) (0 = r6 1) (0 = r7 1))
 
+   ; a new size is painted whole: the key bar lands on the thirtieth row
    r8 (run [(m \ (settty m 30 100)) "r"] [])
-   _ (test (0 = r8 1) (has? <r8 "\e[30;1H"))
+   s8 (screen (cask (screen () 30 100)) 30 100)
+   _ (scribe s8 (<r8 @ t (snip t 0 (findsub t "\e[?1049l"))))
+   _ (test (0 = r8 1) (has? (copied s8 2900 3000) "Quit"))
 
    ; k: enter sends TERM
    s1 (sleeper 0)
