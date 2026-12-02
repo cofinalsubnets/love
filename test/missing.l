@@ -27,22 +27,22 @@
 (test (42 = (an-g 0)))
 (hear 0)
 
-; every row sees every row: a read before its row has run is the let's own, missing, never the outer
+; every row sees every row: a read before its row has run takes the outer binding, missing with none
 (hear welp)
 (: an-outer 99)
 (test
- ((:) = (: a an-outer an-outer 2 a))            ; the book's an-outer does not answer
- ((:) = (: a an-local an-local 2 a))            ; ... nor does nothing
+ (99 = (: a an-outer an-outer 2 a))             ; the book's an-outer answers
+ ((:) = (: a an-local an-local 2 a))            ; ... and with none, missing
  (2 = (: a an-local an-local 2 an-local))
  ((:) = (: f (_ \ an-cell) v (f 0) an-cell 5 v))  ; the closure's read is the cell: the point pre-pin
  (5 = (: f (_ \ an-cell) v (f 0) an-cell 5 (f 0)))) ; ... and the value, once pinned
-; nested and shadowed: likewise, the outer binding never answers
+; nested and shadowed: likewise, the nearest outer binding answers
 (: an-outer2 42)
 (test
- ((:) = (1 @ q (: an-outer2 an-outer2 an-outer2)))           ; shadowed constant, nested
- ((:) = ((p \ (: q p p 5 q)) 42))                           ; ..and a shadowed lambda param
- ((:) = (99 @ an-o3 (: f (_ \ an-o3) r (f 0) an-o3 42 r)))  ; ..and a closure's read before the pin
- (2 = (: b 1 b' (b + 1) b'))                                 ; the next value takes a prime,
+ (42 = (1 @ q (: an-outer2 an-outer2 an-outer2)))           ; shadowed constant, nested
+ (42 = ((p \ (: q p p 5 q)) 42))                           ; ..and a shadowed lambda param
+ (99 = (99 @ an-o3 (: f (_ \ an-o3) r (f 0) an-o3 42 r)))  ; ..and a closure's read before the pin
+ (2 = (: b 1 b' (b + 1) b'))                                 ; a primed name is its own,
  (43 = (: c 42 d (c + 1) d)))                                ;   reads the previous one, and folds
 (hear 0)
 

@@ -20,7 +20,7 @@
 #define ST64(p, v) ((void) 0)
 #endif
 
-// the tables, the reader's struct and the decoder, every function of it proved in test/uuinfvc.l
+// the tables, the reader's struct and the decoder, every function of it proved in uuinfvc.l
 #include "inf_run_gen.h"
 
 // -1 where the twin answers (), -2 past cap. out NULL answers the exact inflated length;

@@ -37,8 +37,9 @@ export CCACHE_DISABLE=1
 export LOVE_THREADS=1
 
 # common.mk's `t`, byte for byte: the three front-loaded, then the rest in byte order
-# (glaze-x86 out -- it wants emit.l ahead of it and runs native under its own guard)
-CORPUS=${CORPUS:-"$R/test/00-init.l $R/test/spec.l $R/test/uu.l $(ls "$R"/test/*.l 2>/dev/null | grep -vE '/(00-init|spec|glaze-x86|uu)\.l$' | LC_ALL=C sort)"}
+# (glaze-x86 out -- it wants emit.l ahead of it and runs native under its own guard), the texts
+# vc.l lays read out of out/uu at their basenames' places
+CORPUS=${CORPUS:-"$R/test/00-init.l $R/test/spec.l $R/test/uu.l $(ls "$R"/test/*.l "$R"/out/uu/*.l 2>/dev/null | grep -vE '/(00-init|spec|glaze-x86|uu)\.l$' | awk -F/ '{ print $NF, $0 }' | LC_ALL=C sort | awk '{ print $2 }')"}
 
 # the Makefile's $(cflags) and nowhere else: a copy here drifts, and a table timed
 # under flags that are not the tree's is wrong rather than missing

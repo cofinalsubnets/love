@@ -1,5 +1,5 @@
 ; src/love/compress/lz.l -- LZMA's decoder as data: vc.l lays lz_gen.h and the obligations in
-; test/uuzxvc.l. the probabilities, the coder's range and code and the bytes are not modelled: each
+; uuzxvc.l. the probabilities, the coder's range and code and the bytes are not modelled: each
 ; read that could leave an array is guarded or held under a bound, so what is proved holds whatever
 ; they hold. a bit, a tree and a length are laid by functions here, each site its own labels.
 (:
@@ -846,7 +846,7 @@
      ["raw" "a raw statement writes only r, m and o's fields, read again by no term" "lz.l's epilogue and rep moves"]
      ["word" "a word read back fits" "the C type; `havw` states it"]]
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
-   lz-vc (cats ["; test/uuzxvc.l -- laid by src/love/compress/lz.l, `make mx`. edit that file.\n"
+   lz-vc (cats ["; uuzxvc.l -- laid by src/love/compress/lz.l. edit that file.\n"
                 "; the ledger: what the theorems leave open, each with who answers for it\n"
                 (ledger-text lz-ledger)
                 "(test\n"

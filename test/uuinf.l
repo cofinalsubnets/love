@@ -1,4 +1,4 @@
-; test/uuinf.l -- the lemmas test/uuinfvc.l's and test/uuzbvc.l's proofs cite. C subtraction wraps and
+; test/uuinf.l -- the lemmas uuinfvc.l's and uuzbvc.l's proofs cite. C subtraction wraps and
 ; natminus truncates, so a subtraction owes its no-wrap beside its bound
 
 ; --- the order, as inflate's checks read it ---
@@ -488,7 +488,7 @@
        g)))
  )
 
-; --- what the generated inf_walk owes, test/uuinfvc.l asks for these ---
+; --- what the generated inf_walk owes, uuinfvc.l asks for these ---
 (test
  (defq inf-powfit (pi x nat l nat w nat g (inf-lt x (inf-pow l)) h (inf-le l w)
      (inf-lt x (inf-pow w)))
@@ -590,7 +590,7 @@
          (istransnatleh (add 4 h) 20 w (inf-addl 4 h 16 j) (istransnatleh 20 31 w (idpath false) k))))))
  )
 
-; --- what the generated inf_build owes, test/uuinfvc.l asks for these ---
+; --- what the generated inf_build owes, uuinfvc.l asks for these ---
 (test
  ; x << k, and bit b of x, of which only that it is under 2 is asked
  (defn inf-zero (pi k nat nat) (lam k 0))
