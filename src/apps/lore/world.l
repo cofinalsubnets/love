@@ -11,7 +11,8 @@
          edit-new edit-events edit-paint edit-lay edit-main edit-outline world-ray world-cast
          world-move near-bs column-at world-mouse world-winds? world-walks? world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
          world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r
-         eye-at go! placed feat-tex mine in-plan)
+         eye-at go! cry seam placed feat-tex mine in-plan
+         frame-at note-hz struck open-at glassed)
 (borrow rove quay cli)
 (borrow spans)                         ; the level's text read with where each form sits
 (borrow horn)                          ; pad, for the bottom row
@@ -110,8 +111,9 @@
    (two? lv ? (go lv p) ()))
  (check lv) (: bs (lv 'brushes) hollow (filter (empty? * bs) ^#bs)
    (? (two? hollow) "a brush with no inside: \(bs <hollow 'shape)"
-      (atom? (lv 'rooms)) "a level needs a room"
-      (doors-of lv @ ds (string? ds ? ds (cars-of (pin lv 'doors ds))))))
+      (: vs (voiced lv) (filter (h \ !(elem (h 'sound) vs)) (lv 'hums) @ (h . _) "(hum SOUND [x y z] [x y z]) -- no sound \(show (h 'sound))"
+                                     _ (? (atom? (lv 'rooms)) "a level needs a room"
+                                          (doors-of lv @ ds (string? ds ? ds (cars-of (pin lv 'doors ds)))))))))
  ; ..a door's place among the rooms: the two walls it passes, on axis ax -- 'z when it
  ; spans x in a wall across z -- its middle c along them, a and b the walls' places
  (hits r x z) [(? (r 0 <= x <= r 2) (filter (w \ mag (w - z) < 0.5) [(r 1) (r 3)]) ())
@@ -860,7 +862,7 @@
       (: n #(v 'steps) k ((j + 1) % n) s (v 'steps k) r (sin (17.0 * k + 3.1 * t) * 43758.5453) x (r - floor r)
          _ (pins v 'j k 'till (t + (s 'secs @ [a b] (a + (b - a) * x) d d)))
          _ (each (v 'steps ((k + 1) % n) 'ls) (w \ w 'k = 'view && round? (w 'pov) ? (round-pick! st q w) 0))
-         _ (s 'cry = () ? st (mix-cry st (s 'cry) [(q 'mid 0) (q 'mid 2)]))
+         _ (s 'cry = () ? st (cry st (s 'cry) [(q 'mid 0) (q 'mid 2)]))
          k)))
  ; ..a view's camera shot again from where it stands at half its screen's size, cam-dt
  ; seconds apart, while it shows or is about to
@@ -2011,7 +2013,7 @@
       (: m <ns vn (((x - st 'px) * m 0 + (z - st 'pz) * m 1) / dt)
          _ (? (vn < 0.0 && peep st 'fv 0.0 != 0.0 && atom? (kick st))
               (pins st 'kick [(m 0) (m 1) (kick-e * -vn) (st 'mt)] 'fv (max (st 'fv) kick-up)))
-         (st 'mt - peep st 'ward-at -9.0 > ward-t ? (pin (mix-cry st "ward" [(st 'px) (st 'pz)]) 'ward-at (st 'mt)) st))))
+         (st 'mt - peep st 'ward-at -9.0 > ward-t ? (pin (cry st "ward" [(st 'px) (st 'pz)]) 'ward-at (st 'mt)) st))))
  ; ..a tree's trunk climbed as a ladder: within reach of it, facing it, forward climbs and back
  ; comes down to the floor, neither a step along; held there with neither, let go by a jump
  ; or a walk away from it
@@ -2148,7 +2150,7 @@
                  'landing (\ p a n (landing (p 0) (p 1) (p 2) a n)) 'head? (\ p y (brush-medium (p 0) [(p 1) y (p 2)] != 1))
                  'free world-free? 'put put! 'grav (\ st y (grav-at (st 'lvl) y))
                  'surf surf-step 'surfed? (st \ tablet? (st 'sc 'surf)) 'kick kick 'ward ward!
-                 'thump (\ st s (mix-cry st (land-cry st s) ()))
+                 'thump (\ st s (cry st (land-cry st s) ()))
                  'pinned? (st \ peep st 'held 0 = 1 || any (c \ car-track? c (st 'px) (st 'pz)) (st 'lvl 'cars))})
  ; ..a ball's next moment: met by the player's feet it is kicked away along the line between,
  ; the harder as they came; then it falls, bounces off what is solid a little less each
@@ -2181,7 +2183,7 @@
    _ (pins b 'held 0 'p [(q 0) (q 1 + bowl-h + b 'r) (q 2)] 'v [0.0 0.0 0.0] 'w [0.0 0.0 0.0] 'rest 1 'in i 'pk () 'set-t (st 'mt))
    _ (pin st 'wind ())
    _ (? (tablet? r) (: n (step-at st q) (pluck! st [(fits? st n ? 1 0) (primes n)])))
-   (mix-cry st "click" [(q 0) (q 2)]))
+   (cry st "click" [(q 0) (q 2)]))
  (pluck! st e) (pin st 'plucks (peep st 'plucks () + [e]))
  ; ..a brazier no wisp holds the eye's line meets within hold-reach, its number
  hold-reach 3.0
@@ -2193,7 +2195,7 @@
    _ (? kick (: th (st 'th) n (d > 0.001 ? [(dx / d) (dz / d)] [(sin th) (cos th)])
                 k (ball-kick + 1.3 * max 0.0 (peep st 'vx 0.0 * n 0 + peep st 'vz 0.0 * n 1))
                 (pins b 'v [(k * n 0) (1.0 + 0.3 * k) (k * n 1)] 'kt (st 'mt) 'rest 0,
-                 (b 'kind @ 'ball (mix-cry st "bounce" [(p 0) (p 2)]) st))))
+                 (b 'kind @ 'ball (cry st "bounce" [(p 0) (p 2)]) st))))
    (b 'rest @ 1 st (ball-tumble st b dt)))
  ; ..a ball or a plush in hand: the left button takes the one looked at within reach; held, pressed it
  ; winds a throw, half a second to the hardest, and let go it flies; the right button lets
@@ -2207,7 +2209,7 @@
    side ((st 'px - a 0) * (b 2 - a 2) - (st 'pz - a 2) * (b 0 - a 0))
    e (? (s 'g > 0.0) (s 'end) (L 'hi = 0.0) (L 'lo) (L 'lo = 0.0) (L 'hi) (side > 0.0) (L 'lo) (L 'hi))
    _ (pins s 'want (1 - s 'want) 'end e)
-   (L 'door = () ? st (mix-cry st "thud" [(a 0) (a 2)])))
+   (L 'door = () ? st (cry st "thud" [(a 0) (a 2)])))
  ; ..what a tap does; () where it meets none
  (touch st) (? (charm? (st 'dlg)) (pick! st (st 'dlg)) (peep st 'eye 'walk != 'walk) st (touch-at st))
  ; ..what a tap can use, first found first: [the level's things, the one looked at, its use]
@@ -2222,7 +2224,7 @@
  (deck-at st) (: ds (st 'lvl 'decks) (in? b p) (all (k \ b 0 k - 0.03 <= p k && p k <= b 1 k + 0.03) ^3)
    (looked-at st #ds reach (i \ in? (ds i)) @ () () i (ds i)))
  (play! st) (: m (st 'music) _ (? (!(tablet? m) && st 'vined = ()) (pin st 'vined (st 'mt)))
-   (mix-cry (? (tablet? m) (pin st 'music ())
+   (cry (? (tablet? m) (pin st 'music ())
                (: d (st 'loop @ () (: d (loop-new ()) (pin st 'loop d, d)) d d) (pin st 'music {'d d 'n 0 'g 0.0})))
             "click" ()))
  ; ..the loop: 0 not playing, 1 playing, 2 playing on with all of it worn away
@@ -2276,7 +2278,7 @@
      (abs (dot q n) <= 0.1 && abs (dot q u) <= 0.5 * a 'h + 0.05 && abs (dot q r) <= 0.5 * a 'w + 0.05))
    (looked-at st #ss reach (i \ in? (ss i)) @ () () i (show (ss i 'at))))
  (screen! st k) (: o (peep st 'screens {}) (copy t) (foldl (\ u j (pin u j (t j))) {} (keys t))
-   (mix-cry (pin st 'screens (pin (copy o) k (1 - peep o k 0))) "click" ()))
+   (cry (pin st 'screens (pin (copy o) k (1 - peep o k 0))) "click" ()))
  (sleep-at st) (: qs (st 'lvl 'sleeps)
    (on? q p) (: a (q 'at) t (q 'deg * pi / 180.0) dx (p 0 - a 0) dz (p 2 - a 2) u (dx * cos t - dz * sin t) v (dx * sin t + dz * cos t)
      (abs u <= 0.5 * mattress-w && 0.0 <= v && v <= mattress-l && a 1 <= p 1 && p 1 <= a 1 + mattress-h + 0.05))
@@ -2356,8 +2358,11 @@
  ;     keeps its state under st's K, let go when the level is read again, and a hook it has
  ;     not is not asked: 'step (st) a frame on; 'frame (st) meshes drawn with what moves;
  ;     'carry (st dt) the body moved, before its feet: set 'held 1 the floor is not stood on
- ;     nor a jump taken, and 'aloft 1 the feet are still, each frame anew. a feat borrows
- ;     what it uses of world: these, eye-at, go!, fps and eye-h ---
+ ;     nor a jump taken, and 'aloft 1 the feet are still, each frame anew; 'hums {SOUND
+ ;     [at near] ..} voices for the level's (hum SOUND ..) boxes, as hum-voices has them;
+ ;     'bus (st n) n frames more of its own, (left . right) or (). a feat borrows what it
+ ;     uses of world: these, eye-at, go!, cry, seam, fps and eye-h, and for its sounds
+ ;     frame-at note-hz struck open-at glassed ---
  ; ..a feat's own tablet under st's k, made the first time; x z within a box's plan, its 'lo and 'hi
  (mine st k) (peep st k () @ () (: t {} (pin st k t, t)) t t)
  (in-plan b x z) (b 'lo 0 < x && x < b 'hi 0 && b 'lo 2 < z && z < b 'hi 2)
@@ -2541,7 +2546,7 @@
    ; ..a plush set level again, turned about the up alone
    _ (b 'kind = 'plush ? (: q (o 'q) m (sqrt (sq (q 0) + sq (q 2))) (pins o 'q [(q 0 / m) 0.0 (q 2 / m) 0.0] 'w [0.0 (o 'w 1) 0.0])) 0)
    _ (pins b 'p (o 'p) 'v (o 'v) 'q (o 'q) 'w (o 'w) 'rest (o 'still) 'pk ())
-   (b 'kind = 'ball && mag3 dv > 1.2 ? (mix-cry st "bounce" [(o 'p 0) (o 'p 2)]) st))
+   (b 'kind = 'ball && mag3 dv > 1.2 ? (cry st "bounce" [(o 'p 0) (o 'p 2)]) st))
  ; ..its mesh about its middle: orange, its seams standing just proud, two round it crossing
  ; square and about either pole of the first a curved one: 52 degrees out where the second
  ; crosses it, pinched to 82 toward the first, every triangle's front outward
@@ -2603,13 +2608,13 @@
  ; once it is leave along. each change cries its sound from the doorway
  (car-at c o) (: p (P (c 'ax) (c 'dc + o) 0.0 (c 'side)) [(p 0) (p 2)])
  (car-step st c s dt) (: in (car-near? c (st 'px) (st 'pz)) t (s 't + dt) dr (s 'door) at (car-at c (s 'o))
-   (s 'ph @ 'wait (t < car-wait ? (pin s 't t, st) (pins s 'ph 'open 't 0.0, mix-cry (mix-cry st "chime" at) "hiss" at))
+   (s 'ph @ 'wait (t < car-wait ? (pin s 't t, st) (pins s 'ph 'open 't 0.0, cry (cry st "chime" at) "hiss" at))
             'open (: d (min 1.0 (dr + door-v * dt))
-                    (d = 1.0 && !in ? (pins s 'door d 'ph 'shut, mix-cry (mix-cry st "chime" at) "hiss" at) (pin s 'door d, st)))
-            'shut (? in (pin s 'ph 'open, mix-cry st "hiss" at)
+                    (d = 1.0 && !in ? (pins s 'door d 'ph 'shut, cry (cry st "chime" at) "hiss" at) (pin s 'door d, st)))
+            'shut (? in (pin s 'ph 'open, cry st "hiss" at)
                      (: d (max 0.0 (dr - door-v * dt))
-                        (d @ 0.0 (pins s 'door d 'ph 'hold 't 0.0, mix-cry st "thud" at) (pin s 'door d, st))))
-            'hold (t < car-hold ? (pin s 't t, st) (pins s 'ph 'go 't 0.0, mix-cry st "motor" at))
+                        (d @ 0.0 (pins s 'door d 'ph 'hold 't 0.0, cry st "thud" at) (pin s 'door d, st))))
+            'hold (t < car-hold ? (pin s 't t, st) (pins s 'ph 'go 't 0.0, cry st "motor" at))
             'go (: v (s 'v + car-acc * dt) o (s 'o + v * dt * (c 'leave < 0.0 ? -1.0 1.0))
                   (mag o >= mag (c 'leave) ? (pins s 'ph 'gone 'o (c 'leave), st) (pins s 'v v 'o o, st)))
             st))
@@ -2709,11 +2714,11 @@
  (sealed? st c) (peep c 'seal 0 = 1 && !(whole? st))
  ; ..its chime setting off and landing; where a loop is, notes of its chord instead: a fifth
  ; rising going up and falling going down, and landing the third, the seventh, the octave
- (lift-cry st at w) (? !(tablet? (st 'loop)) (mix-cry st "chime" at)
+ (lift-cry st at w) (? !(tablet? (st 'loop)) (cry st "chime" at)
                        (pluck! st ['notes (w @ 'up [[0 0.0] [7 0.16]] 'down [[7 0.0] [0 0.16]] [[3 0.0] [10 0.14] [12 0.28]])]))
  ; ..tapped, one standing shuts its gate to go the other way; one sealed stays
  (send! st i) (: s (st 'lifts i) c (st 'lvl 'lifts i)
-   (elem (s 'ph) ['foot 'head] && !(s 'ph = 'foot && sealed? st c) ? (pins s 'ph 'shut 'to (s 'ph @ 'foot 'up 'down) 't 0.0, mix-cry st "click" [(c 'at 0) (c 'at 2)]) st))
+   (elem (s 'ph) ['foot 'head] && !(s 'ph = 'foot && sealed? st c) ? (pins s 'ph 'shut 'to (s 'ph @ 'foot 'up 'down) 't 0.0, cry st "click" [(c 'at 0) (c 'at 2)]) st))
  ; ..who is aboard rides it, its floor theirs
  (lift-ride st) (: ls (st 'lvl 'lifts) on (filter (i \ aboard? st (ls i) (st 'lifts i)) ^#ls)
    (? (atom? on) st (pins st 'py (lift-top st (ls <on) (st 'lifts <on) + eye-h) 'fv 0.0 'gt (st 'mt))))
@@ -2765,19 +2770,19 @@
    "motor" (: t (snd-t 6.0) f0 90.0 k 110.0 up (min (t / 1.5) 1.0) down (min ((6.0 - t) / 2.0) 1.0)
              [(up * down * (0.3 * sin (tau * (f0 * t + 0.5 * k * t * t)) + 0.12 * snd-noise t)) snd-rate])
    ()))
- ; --- the hums: sounds always going, laid under the cries by where the listener's head is ---
+ ; ..an offset d along a surface's seam, k its 'lx or 'lz, taken the short way round
+ (seam st d k) (: sf (peep (peep st 'sc {}) 'surf ()) (tablet? sf ? (: l (peep sf k 0.0) (d - l * floor (d / l + 0.5))) d))
+ ; ..a cry as mix-cry has it, from [x z] brought round a seam to the listener's side
+ (cry st nm at) (mix-cry st nm (atom? at || !(tablet? (peep (peep st 'sc {}) 'surf ())) ? at
+                                [(st 'px + seam st (at 0 - st 'px) 'lx) (st 'pz + seam st (at 1 - st 'pz) 'lz)]))
+ ; --- the hums: sounds always going, laid under the cries by where the listener's head is.
+ ;     a level's feats give them by name, each [at near]: at the sound's samples at the times
+ ;     t, near (st) how loud where the listener is; or [at near 'kept], at given what it kept
+ ;     answering its samples, or a pair left and right, and what to keep ---
  hum-fade 1.5                              ; metres past a hum's box it fades out over
  ; ..a hum's loudness at p: whole inside its box, gone hum-fade past it
  (hum-in h p) (: (o k) (max 0.0 (max (h 'lo k - p k) (p k - h 'hi k)))
    (max 0.0 (1.0 - sqrt (2 (o 0) + 2 (o 1) + 2 (o 2)) / hum-fade)))
- ; ..the tubes' buzz at the times t: a ballast's 120 Hz and its overtones, rasped, a little
- ; hiss over it; louder within a few metres of a strip light, x z its strips'
- (buzz-at t) (: (o k a) (a * sin (tau * 120.0 * k * t + k))
-   s (o 1 1.0 + o 2 0.55 + o 3 0.4 + o 4 0.3 + o 6 0.18 + o 8 0.12 + o 12 0.06)
-   (0.16 * s / sqrt (1.0 + 2 s) + 0.015 * snd-noise t))
- (buzz-near st xz) (: sf (st 'sc 'surf) (w d l) (tablet? sf ? (d - l * floor (d / l + 0.5)) d)
-   dx (w (xz 0 - st 'px) (peep sf 'lx 0)) dz (w (xz 1 - st 'pz) (peep sf 'lz 0))
-   (atom? xz ? 1.0 (0.55 + 0.45 * exp -(amin (2 dx + 2 dz) / 4.0))))
  ; ..a note struck at frame s, ringing d seconds, over the frames ix: a shape of (seconds
  ; since) under harp's attack and decay. a strike at a time from the clock alone, so a
  ; chunk needs nothing kept from the last
@@ -2785,76 +2790,9 @@
  (struck ix s d sh) (: t ((ix - s) * (1.0 / song-rate)) tp (t * (t > 0.0))
    (sh tp * (1.0 - exp (tp * -420.0)) * exp (tp / d * -2.6) * (t >= 0.0) * (t < d)))
  (frame-at t) (int (t * song-rate + 0.5))
- ; ..the desert's wind: harp's, a long swell over and over, each starting halfway into the
- ; one before, so the swells sum to a wind that never drops; low under a far howl, two tones
- ; gliding slowly about their pitch, swelling and dying away in gusts
- wind-len 24.0 wind-k 0.1 howl-k 0.05
- (howl-at t) (: g (0.5 + 0.5 * sin (t * 0.11 + 1.3)) h (0.5 + 0.5 * sin (t * 0.047 + 0.2))
-   p (tau * 380.0 * t + 1000.0 * sin (tau * 0.05 * t)) q (tau * 610.0 * t + 600.0 * sin (tau * 0.07 * t + 2.0))
-   (howl-k * g * g * h * (sin p + 0.3 * sin (1.5 * p) + 0.5 * h * sin q)))
- (wind-at t) (: mk (cite 'play 'mkvoice) ix (frame-at t) k (int (t 0 / (wind-len / 2.0)))
-   (one j) (j < 0 ? 0.0 ((mk (int (j * wind-len / 2.0 * song-rate)) {'s "wind" 'note -12 'legato wind-len} song-rate) 1 ix))
-   (wind-k * (one (k - 1) + one k + one (k + 1)) + howl-at t))
- ; ..dusk's bells: a chime on pelog's five steps two octaves down, one in three an octave up;
- ; each bell-slot seconds strikes one in bell-odds, at a time in the slot its own die picks
- pelog [0.0 1.2 2.7 6.7 7.85] bell-slot 0.5 bell-odds 7 bell-ring 5.0
- (chime-sh f) (tp \ (tp * f * tau * 4.0 @ w (sin w + 0.5 * sin (w * 2.76) * exp (tp * -2.0) + 0.25 * sin (w * 5.4) * exp (tp * -4.0))))
- (bells-at t) (: nz (cite 'play 'vnoise) ix (frame-at t) k0 (int (t 0 / bell-slot)) n (int (bell-ring / bell-slot) + 2)
-   (u k j) (0.5 + 0.5 * nz (k * 8 + j))                  ; the slot's jth draw, 0 to 1
-   (one k) (? (k < 0 || 1.0 <= bell-odds * u k 0) 0.0
-              (: nt (pelog (int (5.0 * u k 2) % 5) - 24.0 + 12.0 * (u k 3 < 0.333))
-                 (struck ix (frame-at ((k + u k 1) * bell-slot)) bell-ring (chime-sh (note-hz nt)) * (0.5 + 0.4 * u k 4))))
-   (0.35 * foldl (\ a j (a + one (k0 + 1 - j))) (t * 0.0) ^n))
- ; ..the garage's plant: two saws a hair apart beating, struck eight a cycle at its 0.55
- ; cycles a second, each ringing throb-ring seconds
- throb-step (1.0 / (0.55 * 8.0)) throb-ring 0.32
- (saw-sh f) (tp \ (tp * f % 1.0 * 2.0 - 1.0))
- (throb-at t) (: ix (frame-at t) k0 (int (t 0 / throb-step))
-   (one k nt) (k < 0 ? 0.0 (struck ix (frame-at (k * throb-step)) throb-ring (saw-sh (note-hz nt))))
-   (0.14 * foldl (\ a j (a + one (k0 + 1 - j) -31.0 + one (k0 + 1 - j) -30.9)) (t * 0.0) ^4))
- ; ..traffic a street or two off: cars going by, no engine nor horn, each a swell of the air
- ; it pushes and its tyres on the road as it nears and passes, softer and slower the further
- ; off, quicker the faster, brighter coming than going; heard alike wherever it is. a car in a
- ; slot of car-slot seconds by its slot's die, as [when speed off loud]; noise through a
- ; lowpass for the air and a bandpass for the tyres, mem their memory, a hair more traffic
- ; further still under it
- car-slot 1.7 car-odds 0.75 car-reach 6 car-far 0.04 traffic-k 0.5
- (car k) (: nz (cite 'play 'vnoise) (u j) (0.5 + 0.5 * nz (k * 8 + 4099 + j)) d (14.0 + 22.0 * u 3)
-   (u 0 < car-odds ? [((k + u 1) * car-slot) (10.0 + 9.0 * u 2) d ((0.5 + 0.5 * u 4) * 14.0 / d)] ()))
- (traffic-at t mem) (: ks (cite 'dsp 'sweep) nz (cite 'play 'vnoise) k0 (int (t 0 / car-slot)) mid (t (#t // 2))
-   cs (filter two? (map (j \ car (k0 - car-reach + j)) ^(2 * car-reach + 1)))
-   (x c u) ((u - c 0) * c 1 / c 2)
-   (e c u) (c 3 / (1.0 + 2 (x c u)))
-   E (foldl (\ a c (a + e c t)) (t * 0.0 + car-far) cs)
-   w (foldl (\ a c (a + e c mid)) car-far cs)
-   b (foldl (\ a c (: xm (x c mid) (a + e c mid * (0.5 - 0.4 * xm / (1.0 + abs xm))))) (0.5 * car-far) cs / w)
-   m (two? mem ? mem [() ()]) src (nz (frame-at t)) f0 (1.0 * frame-at (t 0))
-   (fl s c q bd) (ks src s (gem-tray [8] [(1.0 * song-rate) f0 c 0.0 0.0 0.0 q bd]))
-   (? !ks ((t * 0.0) . mem)
-      (: a (fl (m 0) (110.0 + 380.0 * b) 0.7 0.0) r (fl (m 1) (900.0 + 1300.0 * b) 1.1 1.0)
-         ((traffic-k * E * (<a + 0.2 * <r)) . [>a >r]))))
- ; ..a music box now and then, in a reverb: in one tune-slot in tune-odds the first four to six
- ; of tune-notes tune-gap apart, the last held longer, begun in the slot's first tune-start
- ; seconds at a time its die picks, so a minute and more lies between one and the next. mem
- ; [the reverb's memory, the voices struck, by their frame]
- tune-notes [12.0 15.0 17.0 19.0 24.0 27.0] tune-slot 90.0 tune-start 20.0 tune-odds 0.7 tune-gap 0.9
- tune-ring 2.6 tune-k 0.09
- tune-space (gem-tray [16] [(1.0 * song-rate) 0.0 0.0 0.004 0.23 0.0 0.0 0.42 0.55 0.35 1.0 0.7 4.0 1.6 0.45 0.0])
- (tune-at t mem) (: mk (cite 'play 'mkvoice) nz (cite 'play 'vnoise) sp (cite 'dsp 'space)
-   ix (frame-at t) i0 (ix 0) i1 (ix (#ix - 1)) k0 (int (t 0 / tune-slot))
-   (u k j) (0.5 + 0.5 * nz (k * 16 + 9001 + j))
-   (notes k) (? (k < 0 || tune-odds <= u k 0) ()
-                (: n (4 + int (2.999 * u k 2)) s (k * tune-slot + tune-start * u k 1)
-                   (map (i \ [(frame-at (s + i * tune-gap)) (tune-notes i) (i = n - 1 ? 1.6 1.0) 0.7]) ^n)))
-   ns (filter (q \ q 0 <= i1 && i0 < q 0 + int (q 2 * tune-ring * song-rate) + 2) (notes (k0 - 1) + notes k0))
-   vs (two? mem ? (mem 1) {}) was (foldl (\ a q (pin a (q 0) (peep vs (q 0) () @ () (mk (q 0) {'s "box" 'note (q 1) 'gain (q 3) 'legato (q 2 * tune-ring)} song-rate) v v))) {} ns)
-   y (foldl (\ a q (was (q 0) @ v (two? v ? (a + v 1 ix) a))) (t * 0.0) ns)
-   (wet m k) (sp y y m tune-space @ r (? (charm? r && k) (wet (cask r) 0) (two? r) [r m] [(y . y) m]))   ; asked twice, then dry
-   (? !sp ((tune-k * y) . [() was]) (wet (two? mem ? (mem 0) ()) 1 @ w ((tune-k * <(w 0) . tune-k * >(w 0)) . [(w 1) was]))))
  ; ..where the ear is out under the sky: in an open box and under no roof, a closed room a
- ; body could stand in, not a window's slot. the desert's sounds whole there and behind no
- ; glass, dulled under a roof, by its lull where it has one, or sealed in glass (a lens's panes,
- ; the box they span)
+ ; body could stand in, not a window's slot. and where it is sealed in glass (a lens's
+ ; panes, the box they span)
  (open-at sc e) (: sk (sky-here (sc 'surf) (sc 'sky) e) (in? lo hi) !(any (k \ e k <= lo k || hi k + 0.1 <= e k) ^3)
    (roomy b) (b 'hi 0 - b 'lo 0 > 2.0 * body-r && b 'hi 2 - b 'lo 2 > 2.0 * body-r && b 'hi 1 - b 'lo 1 > eye-h)
    (tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
@@ -2863,30 +2801,20 @@
    (in L) (: qs (filter (p \ p 'lens = L) ps)
             (all (k \ foldl (\ a p (min a (p 'lo k))) 1e9 qs < e k && e k < foldl (\ a p (max a (p 'hi k))) -1e9 qs) ^3))
    (any (p \ in (p 'lens)) ps))
- desert-dull 0.15
- ; ..a lull's loudness at e, dying away along it
- (lulled l e) (? (any (k \ e k < l 'lo k || l 'hi k < e k) ^3) 0.0
-   (1.0 + (desert-dull - 1.0) * (e 0 - l 'from) / (l 'to - l 'from)))
- (desert-near st xz) (: e [(st 'px) (st 'py) (st 'pz)]   ; 'py is the eye's height already
-   (? (glassed (st 'lvl) e) desert-dull
-      (open-at (st 'sc) e) 1.0
-      (foldl (\ g l (max g (lulled l e))) desert-dull (peep (st 'lvl) 'lulls ()))))
- ; ..each [at near], at a sound's samples at the times t; or [at near 'kept], at answering its
- ; samples, or a pair of them left and right, and what it keeps for the next chunk, given it
- hum-voices {'fluorescent [buzz-at buzz-near] 'wind [wind-at desert-near] 'bells [bells-at desert-near]
-             'throb [throb-at (\ st xz 1.0)] 'traffic [traffic-at (\ st xz 1.0) 'kept] 'musicbox [tune-at (\ st xz 1.0) 'kept]}
+ ; ..the voices a level's feats give, by name
+ (voices lv) (foldl (\ a f (foldl (\ a k (pin a k (f 'hums k))) a (keys (f 'hums)))) {} (feats-of lv 'hums))
+ (voiced lv) (keys (voices lv))
  ; ..the mixer's bus: each sound at its loudest box, eased from the last tic's over this one,
- ; or () where none is heard. st 'hum keeps the clock, the last loudness, the strips and what
- ; each kept sound keeps
+ ; or () where none is heard. st 'hum keeps the clock, the last loudness and what each kept
+ ; sound keeps
  (hums-bus st n) (: hs (st 'lvl 'hums)
    (? (atom? hs) ()
-      (: m (st 'hum @ () (: ss (st 'lvl 'strips) (xs k) (gem-tray [#ss] (map (s \ 1.0 * s 'at k) ss))
-                                    m {'n 0 'g {} 'mem {} 'xz (#ss @ 0 () [(xs 0) (xs 1)])} _ (pin st 'hum m) m)
-                                 m m)
+      (: m (st 'hum @ () (: m {'n 0 'g {} 'mem {}} _ (pin st 'hum m) m) m m)
          p [(st 'px) (st 'py) (st 'pz)] t ((m 'n + iota n) / (1.0 * song-rate)) r (iota n / (1.0 * n))
          (loud nm) (foldl (\ a h (h 'sound = nm ? (max a (hum-in h p)) a)) 0.0 hs)
-         ns (sort (keys hum-voices))
-         gs (map (nm \ (: v (hum-voices nm) g (loud nm) g1 (g > 0.0 ? (g * (v 1) st (m 'xz)) g) [nm (peep (m 'g) nm 0.0) g1 v])) ns)
+         vs (voices (st 'lvl))
+         ns (sort (keys vs))
+         gs (map (nm \ (: v (vs nm) g (loud nm) g1 (g > 0.0 ? (g * (v 1) st) g) [nm (peep (m 'g) nm 0.0) g1 v])) ns)
          heard (filter (q \ q 1 > 0.0 || q 2 > 0.0) gs)
          _ (pins m 'n (m 'n + n) 'g (foldl (\ a q (pin a (q 0) (q 2))) {} gs))
          (said q) (: v (q 3) mm (m 'mem) y (? (#v < 3) (v 0 t) (v 0 t (peep mm (q 0) ()) @ o (pin mm (q 0) >o, <o)))
@@ -2901,9 +2829,8 @@
  loop-near 1.5 loop-far 10.0 loop-gain 0.6
  (loop-in st) (: sf (st 'sc 'surf) D (peep (peep (st 'lvl) 'pocket {}) 'd 0.0) cut (tablet? sf ? (peep sf 'cut -1e9) -1e9)
    (own p) (p 1 < cut ? [(p 0) (p 1 + D) (p 2 + D)] p)
-   (w d l) (tablet? sf ? (d - l * floor (d / l + 0.5)) d)
    p (own [(st 'px) (st 'py) (st 'pz)])
-   (one q) (: a (own (q 'at)) dx (w (a 0 - p 0) (peep sf 'lx 0.0)) dy (a 1 - p 1) dz (w (a 2 - p 2) (peep sf 'lz 0.0))
+   (one q) (: a (own (q 'at)) dx (seam st (a 0 - p 0) 'lx) dy (a 1 - p 1) dz (seam st (a 2 - p 2) 'lz)
      d (sqrt (2 dx + 2 dy + 2 dz)) F (peep q 'far () @ () loop-far f f) N (loop-near * F / loop-far) u (min 1.0 (max 0.0 ((F - d) / (F - N))))
      (2 u * (q 'lo @ () 1.0 (hum-in q p))))
    (foldl (\ a q (max a (one q))) 0.0 (st 'lvl 'speakers)))
@@ -2942,9 +2869,9 @@
                   (0.1 * foldl (\ a j (a + struck (hz (24 + chord-off (e 2 j))) (u - 0.22 * j) 2.5)) z ^#(e 2))))
          (? (atom? on && atom? pl) ()
             (: y (chord-k * foldl (\ a q (a + tone q)) z on + foldl (\ a e (a + pluck e)) z pl) (y . y))))))
- ; ..the hums, the loop and the chord together
+ ; ..the hums, the loop, the chord and each feat's 'bus together
  (mixed a b) (? (atom? a) b (atom? b) a ((<a + <b) . (>a + >b)))
- (hum-bus st n) (mixed (mixed (hums-bus st n) (loop-bus st n)) (chord-bus st n))
+ (hum-bus st n) (foldl (\ a f (mixed a (f 'bus st n))) (mixed (mixed (hums-bus st n) (loop-bus st n)) (chord-bus st n)) (feats-of (st 'lvl) 'bus))
  ; --- the files watched: the level and its pictures, each by its stat stamp. a change reads
  ;     the level again, keeping the player where they stand; one that will not read keeps the
  ;     last and says why ---
