@@ -43,7 +43,7 @@
       !(fontrow (poke f (8716 + 2 * 65) 250) 65 0))   ; A's glyph index past the glyphs
 
 ; a mark over a narrow base keeps its place, over a wide one moves half a cell right
-   sc (screen (cask (screen () 1 4)) 1 4)
+   sc (screen 1 4)
    _ (scribe sc "\u{101}\u{301}\u{4e17}\u{301}")
    px (cask (4 * 32 * 16))
    _ (dye sc px 32 0 -1 f)

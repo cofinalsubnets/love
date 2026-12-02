@@ -28,10 +28,9 @@
             (mkb z) (n \ n < 1 ? z (ka (n - 1)))
             ka (mka 7) kb (mkb 9) (ka 1)))
 
-  ; --- a value row never sees itself: a recursive value scares; a function row sees every row ---
-  ; (under ev, which c0 would refuse at compile)
-  ('(missing fib) = trap (_ \ ev '(: (memo f) (: m {} (x \ (: c (peep m x 0) (c ? c (: y (f x) (pin m x y, y))))))
-                                     fib (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10))) 0 (a \ b \ [a b]))
+  ; --- every row sees every row: a value's closure reads its own name, called once it is pinned ---
+  (55 = (: (memo f) (: m {} (x \ (: c (peep m x 0) (c ? c (: y (f x) (pin m x y, y))))))
+           fib (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10)))
   (55 = (: (fib n) (mf n) mf (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 10)))
   (6765 = (: (fib n) (mf n) mf (memo (n \ n < 2 ? n (fib (n - 1) + fib (n - 2)))) (fib 20)))
 
@@ -106,11 +105,11 @@
    (test ('yes = tk1 ()) ('yes = tk2 ()) ('yes = tk3 ())))
 
 ; --- a body-less top-level `:` defines after its def is built, so a nested lambda
-; naming it reads the book when it runs ---
+; naming it reads the book when it runs; a `:` with a body reads its own row ---
 (: closure-fct (: (h n acc) (n < 1 ? acc (h (n - 1) (acc * n))) (n \ h n 1)))
 (: tl1 '(: kwalk (: (kid k) (two? k ? (kwalk >k) k) kid) (kwalk '(1 2 3)))
    (tl2 _) (: (walk k) ((: (kid k) (two? k ? (walk >k) k) kid) k) (walk '(1 2 3)))
-   (test (120 = closure-fct 5) ('(missing kwalk) = trap (_ \ ev tl1) 0 (a \ b \ [a b])) !(tl2 ())))
+   (test (120 = closure-fct 5) (() = ev tl1) !(tl2 ())))
 
 ; --- a value's lambda reaches a later lambda sibling, which no sibling's frame holds for it,
 ; so the sibling is boxed: named or defined, glazed or not, as rsv resolves it ---

@@ -24,12 +24,11 @@ static love_inline intptr_t tray_off(struct tray *v, word k) {
 static love_noinline struct g *map_grow(struct g *g);
 static love_noinline word mapdel(struct g *g, word m, word k, word dflt);
 // k's slot, or the first empty one on its chain: load < 3/4 keeps an empty slot to stop at.
-// a walk that spent the gap answers not found with g->walk set
+// a compare refused room reads unequal, its ask in g->b for a caller that cleared it first
 uintptr_t map_probe(struct g *g, word m, word k, bool *found) {
  uintptr_t mask = map_cap(m) - 1, i = hash(g, k) & mask;
  word *s = map_slots(m);
  for (;; i = (i + 1) & mask) {
-  if (g->walk) return *found = false, 0;
   word sk = s[2 * i];
   if (sk == map_gap) return *found = false, i;
   if (eql(g, k, sk)) return *found = true, i; } }
@@ -75,7 +74,6 @@ static love_noinline struct g *map_grow(struct g *g) {
   word k = os[2 * j];
   if (k == map_gap) continue;
   uintptr_t i = hash(g, k) & nmask;
-  if (g->walk) return g;                          // a key's walk spent the gap: the old backing stands
   while (ns[2 * i] != map_gap) i = (i + 1) & nmask;
   ns[2 * i] = k, ns[2 * i + 1] = os[2 * j + 1], nlen++; }
  tablet(m)->back = (word) nb, tablet(m)->len = nlen, tablet(m)->cap = ncap;
@@ -86,19 +84,15 @@ static love_noinline struct g *map_grow(struct g *g) {
 love_noinline struct g *mapput(struct g *g) {
  if (!ok(g)) return g;
  bool found;
- uintptr_t i;
- for (;; g = walk_room(g)) {                        // a walk spent the gap: the room, and the put again
-  if (!ok(g)) return g;
+ g->b = 0;
+ uintptr_t i = map_probe(g, g->sp[2], g->sp[0], &found);
+ if (!g->b && !found && (map_len(g->sp[2]) + 1) * 4 >= map_cap(g->sp[2]) * 3 && ok(g = map_grow(g)))
   i = map_probe(g, g->sp[2], g->sp[0], &found);
-  if (g->walk) continue;
-  if (found) {
-   gen_wb(g, map_back(g->sp[2]), g->sp[1]);
-   return map_slots(g->sp[2])[2 * i + 1] = g->sp[1], g->sp += 2, g; }
-  if ((map_len(g->sp[2]) + 1) * 4 < map_cap(g->sp[2]) * 3) break;
-  if (!ok(g = map_grow(g))) return g;
-  if (g->walk) continue;
-  i = map_probe(g, g->sp[2], g->sp[0], &found);
-  if (!g->walk) break; }
+ if (!ok(g)) return g;
+ if (g->b) return core_of(g)->scare = (intptr_t) g->b, encode(g, status_scare);
+ if (found) {
+  gen_wb(g, map_back(g->sp[2]), g->sp[1]);
+  return map_slots(g->sp[2])[2 * i + 1] = g->sp[1], g->sp += 2, g; }
  word *s = map_slots(g->sp[2]);
  s[2 * i] = g->sp[0], s[2 * i + 1] = g->sp[1];
  gen_wb(g, map_back(g->sp[2]), g->sp[0]);
@@ -113,10 +107,6 @@ static love_noinline word mapdel(struct g *g, word m, word k, word dflt) {
  if (!found) return dflt;
  word *s = map_slots(m);
  uintptr_t mask = map_cap(m) - 1;
- // every key the shift may hash, hashed before a slot is written: a walk that spends the
- // gap leaves the map as it was, for the op to run again
- for (uintptr_t j = (i + 1) & mask; s[2 * j] != map_gap; j = (j + 1) & mask)
-  if (hash(g, s[2 * j]), g->walk) return dflt;
  for (uintptr_t j = i;;) {
   j = (j + 1) & mask;
   if (s[2 * j] == map_gap) break;
@@ -153,9 +143,9 @@ lvm(lvm_tablet) {
 
 // (m k): lookup, () if absent
 lvm(data_tab_apply) {
- Pack(g);                                            // packed: the probe's walks take the nursery's free room
+ g->b = 0;
  word v = mapget(g, ZeroPoint, Sp[0], (word) Ip);   // a miss is (), not 0
- WalkAgain();
+ if (g->b) WalkOom()
  Ip = cell(*++Sp), *Sp = v;
  love_musttail return Continue(); }
 
@@ -172,10 +162,7 @@ lvm(lvm_litp) {
 op11(lvm_hotp, (caskp(Sp[0]) || iop(Sp[0])) ? putcharm(1) : zero)
 
 lvm(lvm_dig) {
- Pack(g);                                            // packed: hash takes the nursery's free room
- uintptr_t h = hash(g, Sp[0]);
- WalkAgain();
- Sp[0] = putcharm(h);
+ Sp[0] = putcharm(hash(g, Sp[0]));
  love_musttail return Next(1); }
 
 // (peep tray idx d), idx an int tray: the gather, idx's shape in the tray's kind, a miss d. a
@@ -272,9 +259,9 @@ lvm(lvm_peep) {                                // (peep coll key default)
   struct str *s = cask(x)->str;
   if (charmp(k) && (n = getcharm(k)) >= 0 && n < (word) len(s))
    z = putcharm((unsigned char) txt(s)[n]); }
- else if (tabp(x)) {                            // packed: the probe's walks take the free room
-  Pack(g), z = mapget(g, z, k, x);
-  WalkAgain(); }
+ else if (tabp(x)) {
+  g->b = 0, z = mapget(g, z, k, x);
+  if (g->b) WalkOom() }
  else if (evenp(x) && datp(x)) switch (typ(x)) {
   default: break;
   case DGem:                                    // a scalar: a zero key derefs to itself
@@ -354,11 +341,9 @@ lvm(lvm_pin) {
 lvm(lvm_pull) {
  word coll = Sp[0], v = Sp[2];
  if (tabp(coll)) {
-  Pack(g);                                     // packed: the probe's walks take the nursery's free room
-  v = mapget(g, Sp[2], Sp[1], coll);
-  WalkAgain();
-  mapdel(g, coll, Sp[1], Sp[2]);
-  WalkAgain(); }
+  g->b = 0, v = mapget(g, Sp[2], Sp[1], coll);
+  if (!g->b) mapdel(g, coll, Sp[1], Sp[2]);
+  if (g->b) WalkOom() }
  love_musttail return Answerp(2, v); }
 
 lvm(lvm_keys) {
@@ -387,8 +372,7 @@ uintptr_t hash(struct g *g, intptr_t x) {
  if (charmp(x)) return rot(x*mix);
  uintptr_t t; word src;
  if (!chainp(x) && hash_leaf(g, x, &t, &src) != 3) return t;
- word *top, *base = gap(g, &top);
- return hash_at(g, x, base, top); }
+ return hash_at(g, x); }
 
 // a function hashes as fn_eq (arr.c) reads it, GC-stable: its thread's words, a self-pointer
 // by offset, a partial its base and captures, a carrier its length, out of pool oop_key.

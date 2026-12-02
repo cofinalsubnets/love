@@ -569,21 +569,21 @@
     (: ps (init >s)  M (: m (last >s) (two? m && <m = letc ? (': . >>m) m))   ; a walked let at the top reads as its surface
        lp (amble-loop M)
        go   (lp ? <lp 0)     vars0 (lp ? <>lp ())
-       GB0  (lp ? (lp 2) 0)  inits (lp ? (lp 3) ())
+       GB0  (lp ? (lp 2) 0)  inits0 (lp ? (lp 3) ())
        shad (filter (v \ elem v ps) vars0)
        ren  (map (v \ [v (nom 0)]) shad)
        vars (map (v \ (: r (assoc v ren) (r ? <>r v))) vars0)
        st   {}                                                 ; 'l = the inner-lambda entries, in site order (the marker's index)
        GB   (lp ? (foldl (b \ pr \ asub <pr <>pr b) (ainl GB0 inl st) ren) 0)   ; the sites first, so a shadowing loop var renames their imports too
        k    #vars
-       body (lp ? GB (ainl M inl st))
+       body0 (lp ? GB (ainl M inl st))
        env  (vars + ps)
        ; shd = the op words this frame or an enclosing letrec (farq) rebinds; adesug, amble-ok?, asafe
        ; and acg all mask through it, since env alone cannot see the enclosing binder
        shd  (filter (nm \ elem nm env || farq nm) aopnames)
        denv (env + shd)
-       body (adesug denv ti ta body)
-       inits (map (i \ adesug denv ti ta (ainl i inl st)) inits)
+       body (adesug denv ti ta body0)
+       inits (map (i \ adesug denv ti ta (ainl i inl st)) inits0)
        ins  (st 'l)
        nin  #ins
        ; self: the letrec name (ala's nm, 0 when anonymous). a saturated tail self-call jumps the body
@@ -595,7 +595,7 @@
        self (? (nm = 0) 0  (elem nm ps) 0  (elem nm vars0) 0  (nm = go) 0
                (elem nm '(? two? cap cup == + - * < <= > >= = || tally list &&)) 0
                (simp != take ni ps) 0
-               (1 < #(filter (l \ two? l && <l = nm) lams)) 0         ; a name the `:` binds twice: a call to it may be another binding's
+               (1 < #(filter (l \ two? l && <l = nm) lams)) 0         ; a name two enclosing lets bind: a call to it may be the other's
                nm)
        sfq  (self != 0)
        ; the value lets ride slots past the spills, one flat namespace (alets declined any rebind)
@@ -1908,7 +1908,7 @@
 ; its source; anything else falls through to the base interpreter. every recognizer is exact-arity: (+ x 1 2) is a tower.
 ; ev stays 1-arg, so the loader's `(ev 'ev r)` survives the rebind, and the jits call the captured base-ev, never ev.
 ; every name reaches by (cite 'glaze 'k), none touches the book
-(: sfuel {})   ; autospec's unfold fuel; a global, since a sibling-captured value-local misses in the hatched ev
+(: sfuel {})   ; autospec's unfold fuel and hot names; a global, since a sibling-captured value-local misses in the hatched ev
 (: glaze-loaded? (lit? (cite 'glaze))   ; read before this load defglobs anything: `glaze` registered means the baked glaze is installed
    ; the registry, never `book`: a woken image has `book` sealed away
    base-ev (: G (cite 'glaze) (G ? (G 'base-ev) ev))   ; on a re-load ev is auto-ev already, so read it out of the module, else autospec's fold re-enters the glaze
@@ -2073,7 +2073,6 @@
                               && two? >>nl && atom? >>>nl               ; (: (g q..) GBODY), body-less (one binding)
                               && #>e = #>gnf)))))                       ; inits arity == g's arity
    (subst-sym nm val e) (? (e = nm) val (dquote? e) e (two? e) (map (x \ subst-sym nm val x) e) e)   ; symbol nm -> val in e; a quote is data
-   (hname h) (two? h ? (hname <h) h)
    ; norm-let: (: aux.. (g q..) GBODY (g inits..)) -> the named-let ((: (g q..) GBODY[aux inlined]) inits..) lift handles. the
    ; aux values close against each other left to right and every use is a copy, so only a dcheap? value goes: a call would recompute per use
    (auxclose aps) (foldl (\ acc ap ((<ap . dren acc acc >ap) . acc)) () aps)      ; each value closed over the auxes before it
@@ -2414,33 +2413,34 @@
              (sdeflook h defs @ d (? d (specall d (map (e \ spe e env seen defs) a) seen defs)
                                      (nom? h) (sdyn (h . args 0))
                                      (sdyn (sreify (spe h env seen defs) . args 0)))))))   ; a computed head is walked like an operand
-   ; spe's binders: each takes a fresh name, bound dynamic in env, so a substitution can neither reach a rebinding nor be
-   ; captured by one. a form spe cannot keep exact declines the whole call: a residual call is missing work, never a wrong one
+   ; spe's binders: each bound dynamic in env, renamed to a mint only where it would capture: a name an unfold reads free
+   ; (sfuel's hot) or one a dynamic value it binds over reads. a form spe cannot keep exact declines the whole call: a residual call is missing work, never a wrong one
    (sin? env k) (? (atom? env) 0 (k = <<env) 1 (sin? >env k))
-   (sren ps) (map (p \ [p (nom 0)]) ps)
+   (sren ps env) (: vs (map (b \ <><>b) (filter (b \ !(elem <b ps) && !(sstat? <>b)) env)) hot (peep sfuel 'hot ())
+      (map (p \ [p (p = '_ || !(elem p hot || any (occurs? p) vs) ? p (nom 0))]) ps))
    (sbind rn env) (map (r \ [<r (sdyn <>r)]) rn + env)
    (sdecl _) (scare 'sdecline ())
-   (spelam x env seen defs) (: ps (init >x) rn (sren ps)
+   (spelam x env seen defs) (: ps (init >x) rn (sren ps env)
       (all nom? ps || sdecl 0,
        sdyn ('\ . map (r \ <>r) rn + [(sreify (spe (last x) (sbind rn env) seen defs))])))
    ; a `:`'s rows [binder value] and its body, [b] or 0 for none
    (slrows bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . slrows >>bs))
    (slend bs) (? (atom? bs) 0 (atom? >bs) [<bs] (slend >>bs))
-   ; each row takes a fresh name. a value row sees dvis's rows, under a \ too; a define and the body see all.
+   ; each row takes a fresh name; every row and the body see every row.
    ;   a body-less `:` exports its names: it stays whole, the static env substituted through dren
    (spelet bs env seen defs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
        _ (any (r \ !(all nom? (dkps <r))) rows && sdecl 0)                        ; a param that is no name: malformed
        (end == 0 ? (sdyn (: e2 (map (b \ <b . sreify <>b) env) (dren e2 e2 (': . bs))))
-          (: rn (sren ns) full (sbind rn env)
+          (: rn (sren ns env) full (sbind rn env)
              (row k r) (: f <>(rn k)
-                (two? <r ? (: qs (sren (dkps <r)) [(dkre <r f (map (q \ <q . <>q) qs)) (sreify (spe <>r (sbind qs full) seen defs))])
-                   [f (sreify (spe <>r (sbind (dvis rows k rn) env) seen defs))]))
+                (two? <r ? (: qs (sren (dkps <r) full) [(dkre <r f (map (q \ <q . <>q) qs)) (sreify (spe <>r (sbind qs full) seen defs))])
+                   [f (sreify (spe <>r full seen defs))]))
              (sdyn (': . catmap (k \ row k (rows k)) (jot #rows) + [(sreify (spe <end full seen defs))])))))
    ; the residual-size gate: a param's residual lands at every occurrence, so nested unfolds share a DAG whose tree reading is
    ; exponential, and every downstream walker reads trees: an over-budget residual is a hang. stsz walks with a step budget, 0 = blown
    (stsz e n) (? (n < 1) 0 (atom? e) (n - 1) (stsz <e (n - 1) @ m (!m ? 0 (stsz >e m))))
-   (smix call statenv defs) (: _ (pin sfuel 'n 100000)
+   (smix call statenv defs hot) (: _ (pin sfuel 'n 100000) _ (pin sfuel 'hot hot)
                                r (trap (_ \ sreify (spe call statenv () defs)) 0 (a \ b \ a == 'sdecline ? call (scare a b)))
                                (stsz r 20000 ? r call))   ; small residuals only
    ; autospec proper: fn bindings + names bound to a quoted datum; every defined-fn call mentioning a static name, or the
@@ -2454,22 +2454,23 @@
                        (atom? e || dquote? e) ()
                        (<e = '\) (: b2 (init >e + lb) (sfree (last e) b2 b2))
                        (<e = ':) (: rows (slrows >e) ns (map (r \ dkname <r) rows) end (slend >e) l2 (ns + lb)
-                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (: v (dvis rows k ns) (sfree <>r (v + bnd) (v + lb)))))))
+                                    (foldl (a \ k \ (: r (rows k) (a + (two? <r ? (: b2 (dkps <r + l2) (sfree <>r b2 b2)) (sfree <>r (ns + bnd) l2)))))
                                        (end == 0 ? () (sfree <end (ns + bnd) l2)) (jot #rows)))
                        (foldl (a \ x \ a + sfree x bnd lb) () e))
    ; the call-site walk. a binder of a name an unfold reads -- a def, a static, a def's free name, all hot -- is renamed
    ;   through dren where it stands, so the unfolded body reads them as its def does
    (shot? hot ns) (any (n \ n != '_ && elem n hot) ns)
+   (shide hot) [((nom 0) . hot)]                                                    ; one value reading every hot name: dren mints a binder of one
    (swalk e statenv defs defn statn hot)
     (? (atom? e) e
        (dquote? e) e
        (<e = '\) (: ps (init >e)
-                    (shot? hot ps ? (swalk (dren () () e) statenv defs defn statn hot) ('\ . ps + [(swalk (last e) statenv defs defn statn hot)])))
+                    (shot? hot ps ? (swalk (: h (shide hot) (dren h h e)) statenv defs defn statn hot) ('\ . ps + [(swalk (last e) statenv defs defn statn hot)])))
        (<e = ':) (: rows (slrows >e) bs (catmap (r \ dkname <r . dkps <r) rows)
                     (? !(shot? hot bs) (': . swrows >e statenv defs defn statn hot 0)
-                       (slend >e != 0) (swalk (dren () () e) statenv defs defn statn hot)
+                       (slend >e != 0) (swalk (: h (shide hot) (dren h h e)) statenv defs defn statn hot)
                        e))                                                          ; a body-less `:` exports its names: whole
-       (specall? e defn statn) (smix e statenv defs)
+       (specall? e defn statn) (smix e statenv defs hot)
        (map (x \ swalk x statenv defs defn statn hot) e))                           ; every element: a list head holds the loop body
    ; a `:`'s rows: the binder kept, the value walked. top: the form's own rows, the defs and statics, a def's params renamed
    ;   where hot
@@ -2477,7 +2478,7 @@
     (? (atom? bs) bs
        (atom? >bs) [(swalk <bs statenv defs defn statn hot)]
        (: b <bs v <>bs
-          ((top && two? b && shot? hot (dkps b) ? (: r (dsubrow () (b . v)) [<r (swalk >r statenv defs defn statn hot)])
+          ((top && two? b && shot? hot (dkps b) ? (: r (dsubrow (shide hot) (b . v)) [<r (swalk >r statenv defs defn statn hot)])
               [b (swalk v statenv defs defn statn hot)])
            + swrows >>bs statenv defs defn statn hot top)))
    (autospec form)
@@ -2494,11 +2495,12 @@
    ; --- dsimp: dehof's beta-collapse, capture-avoiding
    (dquote? x) (two? x && <x = '\ && 2 = #x)
    (drm ks env) (filter (p \ !(elem <p ks)) env)
-   ; dren: capture-avoiding multi-substitution, every binder ev binds renamed to a mint: a \'s params, a `:`'s rows, plain
-   ;   or define, curried too. as ev scopes them: a value row's bare reads see dvis's rows, any other name the outer one,
-   ;   and reads under a \ every row. e serves bare reads, le reads under a \. a body-less `:` exports its names, kept
+   ; dren: capture-avoiding multi-substitution over every binder ev binds: a \'s params, a `:`'s rows, plain or define,
+   ;   curried too, every row seeing every row. a binder renames to a mint only where it would capture. e serves bare reads, le reads under a \. a body-less `:`
+   ;   exports its names, kept
    (dlook env n) (: c (assoc n env) (two? c ? >c n))
-   (dfresh ps) (map (p \ p . (p = '_ ? p (nom 0))) ps)
+   ; ps over env: a mint for a name free in a value env substitutes under it, else the name kept
+   (dfresh ps env) (: vs (map cup (drm ps env)) (map (p \ p . (p = '_ || !(any (occurs? p) vs) ? p (nom 0))) ps))
    (dkname k) (two? k ? (dkname <k) k)                                            ; a define row's name, (f a) or ((f a) b)
    (dkps k) (two? k ? (dkps <k + >k) ())
    (dkre k nm pr) (two? k ? (dkre <k nm pr . map (dlook pr) >k) nm)
@@ -2507,25 +2509,21 @@
        (atom? x) x
        (dquote? x) x
        (<x = '\) (atom? >>x ? x
-          (: ps (init >x) ren (dfresh ps) e2 (ren + drm ps le)
+          (: ps (init >x) ren (dfresh ps le) e2 (ren + drm ps le)
              ('\ . map cup ren + [(dren e2 e2 (last x))])))
        (<x = ':) (dlet e le >x)
        (map (dren e le) x))
    (dlet e le bs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
-       rn (end == 0 ? (map (n \ n . n) ns) (dfresh ns))
-       full (rev rn + drm ns le)                                                ; the last row of a name wins
+       rn (end == 0 ? (map (n \ n . n) ns) (dfresh ns (e + le)))
+       full (rev rn + drm ns le)
        (row k r) (: kk <r v <>r
-          (two? kk ? (: pr (dfresh (dkps kk)) e2 (pr + drm (dkps kk) full) [(dkre kk >(rn k) pr) (dren e2 e2 v)])
-             [>(rn k) (: (vw l) (rev (dvis rows k rn) + drm (dvis rows k ns) l) (dren (vw e) (vw le) v))]))
+          (two? kk ? (: pr (dfresh (dkps kk) full) e2 (pr + drm (dkps kk) full) [(dkre kk >(rn k) pr) (dren e2 e2 v)])
+             [>(rn k) (dren (rev rn + drm ns e) full v)]))
        (': . catmap (k \ row k (rows k)) (jot #rows) + (end == 0 ? () [(dren (rev rn + drm ns e) full <end)])))
    (dsub old new B) (dren [(old . new)] [(old . new)] B)
-   ; a value row k's reads, under a \ too, see the rows before it and every lambda row, as ev binds them; dvis picks
-   ;   those of l, a list in row order
-   (dlam? r) (two? <r || (two? <>r && <<>r = '\ && two? >><>r))
-   (dvis rows k l) (catmap (j \ j < k || dlam? (rows j) ? [(l j)] ()) (jot #rows))
    ; a row (k . v) of a `:` whose body sees every row: a define's params bound over v alone
-   (dsubrow env pr) (: k <pr (two? k ? (: ps (dkps k) fr (dfresh ps) e2 (fr + drm ps env) (dkre k (dkname k) fr . dren e2 e2 >pr))
+   (dsubrow env pr) (: k <pr (two? k ? (: ps (dkps k) fr (dfresh ps env) e2 (fr + drm ps env) (dkre k (dkname k) fr . dren e2 e2 >pr))
                                  (k . dren env env >pr)))
    (dspecial? ('? || '\ || ':)) 1
    (dsimp x) (dsimpm (macro-names 0) x)                                     ; to first order: beta unary lambdas, flatten curried heads
@@ -2724,17 +2722,13 @@
    (srcdrop _) (map (k \ pin srcreg k 0) (keys srcreg))                                ; the bake's last word: what it recorded stays out of the image
    (swfnpair? pr) (: nf <pr (two? nf && 1 < #nf < 6 && all nom? >nf && distinctp >nf))
    (srcrec form0)
-    (two? form0 && <form0 = ': && !(atom? >form0) && 0 = #>form0 % 2 ?                                   ; body-less `:` only
+    (two? form0 && <form0 = ': && !(atom? >form0) && 0 = #>form0 % 2 && !(dupbind? form0) ?              ; body-less `:` only, none rebinding
      ({'form form0} @ cell (foldl (\ _ n (pin srcreg n cell)) () (swbnds form0))))
-   ; a pair naming or reading a name the form binds twice, as lowered or as written, or holding a `:`
-   ; that binds one twice, is not recorded
    (swlow c) (peep c 'low 0 ? 0
       (: _ (pin c 'low 1)
-         f (c 'form)  dn (dupnames f)  ops <(anat-defs >f)
-         (taint? e) (any (n \ occurs? n e) dn)
-         (swok? pr) !(taint? pr || any (o \ hname <o = <<pr && (taint? o || dupbind? >o)) ops)
+         f (c 'form)
          low (plift (lift (delet (loopclose (autospec (deabs (dehof f)))))))   ; autogroup's full lowering
-         (foldl (\ _ pr (swfnpair? pr && swok? pr && (: cur (peep srcreg <<pr 0) (cur = 0 || (cur = c))) ?
+         (foldl (\ _ pr (swfnpair? pr && (: cur (peep srcreg <<pr 0) (cur = 0 || (cur = c))) ?
                             (pin srcreg <<pr (><pr . >pr)) ())) () <(anat-defs >low))))
    (swsrc h) (: d (peep srcreg h 0)                                                   ; a recorded global's lowered pair, or 0
     (? (d == 0) 0
@@ -2743,12 +2737,11 @@
         (: d2 (peep srcreg h 0) (tablet? d2 ? (pin srcreg h 0, 0) d2)))))
    (swuniq l) (? (atom? l) () (elem <l >l) (swuniq >l) (<l . swuniq >l))
    (swbnds e) (map (p \ two? <p ? <<p <p) <(anat-defs >e))                       ; a `:`'s binding names
-   ; a `:` anywhere in e binding one name twice (`_` aside, never read): a rebinding shadows the
-   ; earlier one past it, but the passes below key bindings by name, so it is left to the interpreter
+   ; a `:` anywhere in e binding one name twice (`_` aside, never read): ev scares it, and the passes below key
+   ; bindings by name, so it is left whole
    (dupbind? e) (? (atom? e || aquote? e) 0
                    (<e = ':) (!(distinctp (filter (n \ n != '_) (swbnds e))) || any dupbind? >e)
                    (any dupbind? e))
-   (dupnames e) (: ns (filter (n \ n != '_) (swbnds e)) (filter (n \ 1 < #(filter (= n) ns)) ns))   ; the names e's own `:` binds twice
    ; collect call heads, skipping a `\` subform whole (its params never leak). the walk reads lowered source, so an infix
    ; operand never masquerades as a head; bnd = the `:` names + params that filter local heads
    (swwalk e bnd acc) (? (atom? e) acc  (two? e && <e = '\) acc
@@ -2776,7 +2769,7 @@
        ; only a few one-line integer predicates survive grpfix there, so the whole file would pay the lifting. srcrec still lowers these for the swallow
        (0 = #>form0 % 2) form0
        (memo-leak? form0) form0                                                                ; a `:`-sibling map memo (fact/bell) -> interp, sound
-       (dupbind? form0) form0                                                                  ; a name bound twice in one `:` -> interp
+       (dupbind? form0) form0                                                                  ; a name bound twice in one `:` -> ev scares it
        (: form (plift (lift (delet (loopclose (autospec (deabs (dehof form0)))))))
           parsed (anat-defs >form) pairs <parsed
           fns0 (filter (p \ (: nf <p (two? nf && 1 < #nf < 6 && all nom? >nf && distinctp >nf))) pairs)   ; (name p..), 1..4 distinct sym params

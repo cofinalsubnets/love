@@ -9,7 +9,7 @@
 ; gates headless (test/host/hexedit.l). an edit is a note in a tablet over the file's string.
 ; usage: hexedit [-r] FILE
 (module (hexedit hexedit-main hexedit-run hexedit-new hexedit-key hexedit-frame hexedit-byte)
-(borrow '(holo tui posix bytes cli))
+(borrow '(holo posix bytes cli))
 (:
  ;; --- the file, and an ELF's .text and symbols over it ---
  ;; elf: () or {'toff 'taddr 'tsize 'syms 'names}; syms addr -> name, names name -> addr
@@ -80,7 +80,7 @@
  (settle d h)
   (: rows (rows-of h) cur (d 'cur) top (d 'top)
      (d 'mode = 'hex ?
-        (16 * tui-settle (cur // 16) (top // 16) rows @ t1
+        (16 * stage-settle (cur // 16) (top // 16) rows @ t1
            (pin d 'top (t1 < 0 ? 0 t1)))
         (: t (cur < top ? cur top)
            ;; walk the window: if the cursor is not among its rows, it becomes the top

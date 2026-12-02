@@ -700,8 +700,6 @@
    (dsug n d) (atom? n ? (n . d) (dsug <n ('\ . >n + list d)))
    (lp x) (: a >x (atom? >a ? (0 . <a) (init a . last a)))
    (ln bs) (? (atom? bs) () (atom? >bs) () (<(dsug <bs 0) . ln >>bs))
-   ; a value row's reads, under a \ too, see the rows before it and these, its let's lambda rows; a lambda row and the body see all
-   (lnl bs) (? (atom? bs) () (atom? >bs) () (: nd (dsug <bs <>bs) (lambp >nd ? (<nd . lnl >>bs) (lnl >>bs))))
    ; w/wl: does x / binding-list bs reference symbol v? \ and : shadow, one-operand \ is quote,
    ; macros expand. u tracks lambda depth; dm counts only references not under a lambda.
    (w v x bnd u dm) (?
@@ -758,14 +756,14 @@
       (atom? x) acc
       (: h <x (?
         (h == '\) (atom? >>x ? acc (: r (lp x) (bref >r (<r + bnd) 1 acc)))
-        (h == ':) (brefl >x (ln >x) (lnl >x) bnd u acc)
+        (h == ':) (brefl >x (ln >x) bnd u acc)
         (: m (nom? h ? (macros h) 0)
            (m && !(elem h bnd) && !(elem h nm) ? (bref (m >x) bnd u acc)
               (foldl (a \ e \ bref e bnd u a) acc x))))))
-     (brefl bs ns vs bnd u acc) (?
+     (brefl bs ns bnd u acc) (?
       (atom? bs) acc
       (atom? >bs) (bref <bs (ns + bnd) u acc)
-      (: nd (dsug <bs <>bs) (brefl >>bs ns (<nd . vs) bnd u (bref >nd ((lambp >nd ? ns vs) + bnd) u acc))))
+      (: nd (dsug <bs <>bs) (brefl >>bs ns bnd u (bref >nd (ns + bnd) u acc))))
      (map (p \ <p . bref >p 0 0 ()) prs))
    (mkcs bx) (map (v \ v . mint 0 . v) bx)
    (cellbinds cs) (map (c \ <>c . list tablet 0) cs)
@@ -778,10 +776,8 @@
 
 ; boxfix-core: the rewrite, refs via sub/subl since c0 has no analysis-time redirect. answers
 ; (cells pairs.. . body), or () when nothing boxes.
-; the law: a value row's reads, under a \ too, see the rows before it and the let's lambda rows;
-; a lambda row and the body see every row. a read the law hides keeps the plain nom -- a boxed
-; name's own binding is renamed _, so (: s (trim s)) under a param s reads the param. vis: the
-; boxed let's names the read sees
+; the law: every row and the body see every row, so a read at or before its row's run is a
+; cell's, missing until the pin. vis: the boxed let's names the read sees
 (: (boxfix-core prs body es) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
    ; bnd: the lexical binder set, seeded with the scope's own names, so a local is never a macro head
    (sub cs x bnd vis) (?
@@ -792,24 +788,22 @@
     (atom? x) x
     (: h <x (?
       (h == '\) (atom? >>x ? x (: r (lp x) ('\ . <r + list (sub (rmc cs <r) >r (<r + bnd) vis))))
-      (h == ':) (': . subl cs >x (ln >x) (lnl >x) bnd vis)
+      (h == ':) (': . subl cs >x (ln >x) bnd vis)
       (: m (macros h) (m && !(elem h bnd) ? (sub cs (m >x) bnd vis) (map (e \ sub cs e bnd vis) x))))))
-   ; an inner let by the same law: ns its names, vs those a value row sees
-   (subl cs bs ns vs bnd vis) (?
+   ; an inner let by the same law: ns its names
+   (subl cs bs ns bnd vis) (?
     (atom? bs) bs
     (atom? >bs) (list (sub (rmc cs ns) <bs (cat ns bnd) vis))
-    (: nd (dsug <bs <>bs) sh (lambp >nd ? ns vs)
-       (<nd . sub (rmc cs sh) >nd (cat sh bnd) vis . subl cs >>bs ns (<nd . vs) bnd vis)))
+    (: nd (dsug <bs <>bs)
+       (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
    (: bx (boxset prs es)
       (() == bx ? ()
-       (: cs (mkcs bx) ns0 (map cap prs) lm (map cap (filter (p \ lambp >p) prs))
-          (one p pn) (: d (sub cs >p ns0 (lambp >p ? ns0 (pn + lm)))
+       (: cs (mkcs bx) ns0 (map cap prs)
+          (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
                            (cap p . d)))
-          (ones ps pn) (atom? ps ? ()
-                          ((one <ps pn) . ones >ps (<<ps . pn)))
-          (cs . cellbinds cs + ones prs () . sub cs body ns0 ns0))))))
+          (cs . cellbinds cs + map one prs . sub cs body ns0 ns0))))))
 ; the flat-list adapters: a `:` binding list -> (the rewritten list . the cells laid), the input
 ; and () when nothing boxes. boxfix-es takes the read graph; boxfix walks for its own. ev.c
 ; calls "boxfix" off the book, so c0 compiles through it: it must exist before ev.l does.
@@ -819,7 +813,17 @@
    (bodyless? l) (? (atom? l) 1 (atom? >l) 0 (bodyless? >>l))
    (bpr fs) (atom? >fs ? (0 . <fs)
                (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r)))
-   (boxfix fs) (bodyless? fs ? fs <(boxfix-es fs (breads <(bpr fs)))))
+   (boxfix fs) <(boxfix-es fs (bodyless? fs ? () (breads <(bpr fs))))
+   ; a name bound twice in one `:` scares `rebound` with the name; `_` binds nothing. c0 checks
+   ; the same in C as it starts, so no scare leaves a boxfix it calls
+   (rebound fs) (: (twice l) (? (atom? l) () (== <l '_) (twice >l) (elem <l >l) <l (twice >l))
+                   n (twice (ln fs))
+                   (nom? n ? (scare 'rebound n) 0))
+   ; the same over a whole form as written, before a rename can hide the spelling; a quote is data
+   (rebounds x) (: (each1 l) (? (atom? l) 0 (: _ (rebounds <l) (each1 >l)))
+                   (? (atom? x) 0
+                      (&& (== <x '\) (atom? >>x)) 0
+                      (: _ (? (== <x ':) (rebound >x) 0) (each1 x)))))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;

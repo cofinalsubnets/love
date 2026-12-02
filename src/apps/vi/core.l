@@ -1,5 +1,5 @@
 ; src/apps/vi/core.l -- the vi engine, pure: a state tablet stepped one byte at a time
-; (vstep); vframe paints a whole screen, vfresh the difference. no port, tty or file io:
+; (vstep); vframe paints a whole screen. no port, tty or file io:
 ; the face (src/apps/vi/vi.l) reads keys, blits frames and performs the requests ex
 ; commands leave on the state ('dow 'doe 'dos 'dof 'dex, 'dox an unknown word).
 ; search rides src/apps/kore/re.l, so re.l loads first in any cat.
@@ -11,7 +11,6 @@
 (borrow '(cli re))
 (borrow 'kore) ; the text/u floors
 (borrow 'lint)  ; lint-scan, spliced for this module's compile
-(borrow 'tui)   ; tui-fresh, the diff repaint every full-screen app wants
 (borrow 'text)  ; utf-8 read as characters, and their widths
 (:
    ; -- the small floor --
@@ -1466,12 +1465,12 @@
      'quit () 'dow () 'doe () 'dos () 'dox () 'va () 'exmore () 'home ()
      'args () 'argi 0 'argpos (tablet ()) 'arghad () 'argq () 'tabs () 'files ()
      'hl (nom? (hues-lang file ls)) 'pens () 'lex () 'hlcar () 'hlgen 0 'hlrow (tablet ())
-     'lncar () 'laycar () 'mtcar () 'gutcar () 'nu () 'ai 1 'aiw () 'lastr () 'w 80 'h 24}
+     'lncar () 'laycar () 'mtcar () 'gutcar () 'nu () 'ai 1 'aiw () 'w 80 'h 24}
 
    ; -- the frame ---------------------------------------------------------------
    ; vlay settles the view and works out what the screen should hold: the body rows
    ; (windowed, painted), the status line (clipped), and where the cursor goes.
-   ; vframe writes all of it; vfresh writes the difference. one layout under both.
+   ; vframe writes all of it; the runner says only what changed.
    (vlay st)
     (: sw (st 'w) gw (vgut st) w (sw - gw) h (st 'h) body (h - 1) ls (st 'lines)
        wrap? (st 'wrap) row (st 'row) cln (vln st)
@@ -1614,7 +1613,7 @@
                  k)))
        ; a theme that owns the ground sets it at each row's head and clears to it
        g (vpen st 'ground "" @ p (0 < #p ? (p + "\e[K") ""))
-       [(0 < #g ? (map (r \ g + r) rs) rs) (g + clipl status) cr cc key])
+       [(0 < #g ? (map (r \ g + r) rs) rs) (g + clipl status) cr cc])
 
    ; -- the frame: one full redraw as a single text --
    (vframe st)
@@ -1625,15 +1624,5 @@
    ; a frame that set a ground hands the terminal back its own
    (vgone st) (0 < #(vpen st 'ground "") ? "\e[0m" "")
    ; a pen off the face's table, or d when there is none such
-   (vpen st k d) (st 'pens @ p (tablet? p ? (peep p k d) d))
-
-   ; -- the frame as a refresh: only what changed -------------------------------
-   ; src/apps/tui.l does the diffing; what is vi's here is the geometry that says the view
-   ; has not moved, and vlay's own key, which says the body cannot have changed
-   (vfresh st)
-    (: L (vlay st)
-       ((tui-fresh st (st 'h)
-                   [(st 'w) (st 'h) (st 'top) (st 'tops) (st 'left)]
-                   (L 4) <L <>L <>>L <>>>L)
-        + vgone st)))
+   (vpen st k d) (st 'pens @ p (tablet? p ? (peep p k d) d)))
 ) ; module 'vi

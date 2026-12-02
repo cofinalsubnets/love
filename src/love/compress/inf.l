@@ -125,7 +125,8 @@
         (gv (inf-le u (inf-pow w)))
         (gr (inf-le root 15))
         (gw (inf-le 32 w))
-        (gc (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w)))))
+        (gc (pi k nat g (inf-le k 15) (inf-lt (inf-dk q k) (inf-pow w))))
+        (g16 (inf-le u (inf-pow 16))))
      'body
       '((d0 let uint ((size (pow root))))
         (c1 clear Cn (szof (dot (deref (var "c")) "cnt")))
@@ -661,8 +662,8 @@
       (c7 (inf-le (inf-sum Dc 15 1) dm))
       (c8 (inf-le dm 32)))
    co-arrays
-    '((Lc (t "lit") 16) (Ls (t "lsym") lm) (Lt (t "ltab") (inf-pow LROOT))
-      (Dc (t "dst") 16) (Ds (t "dsym") dm) (Dt (t "dtab") (inf-pow DROOT)))
+    '((Lc (t "lit.cnt") 16) (Ls (t "lsym") lm) (Lt (t "ltab") (inf-pow LROOT))
+      (Dc (t "dst.cnt") 16) (Ds (t "dsym") dm) (Dt (t "dtab") (inf-pow DROOT)))
    ot-req
     '((out nat) (oc nat) (cap nat) (nd nat) (op0 nat)
       (go (pi g (inf-lt 0 out) (paths nat oc cap)))
@@ -755,7 +756,7 @@
      'ret 'void
      'params rd-params 'fields '(t)
      'state co-state
-     'arrays (co-arrays + '((Lz (v "lens") 320)))
+     'arrays (co-arrays + '((Lz (v "lens") 320 16)))
      'requires ('((w nat) (u nat) (gw (inf-le 32 w))) + co-req)
      'decls '(((arr (named "uint8_t") 320) (lens)) (uint (i) (v)))
      'ensures co-ens
@@ -787,7 +788,6 @@
      'proofs
       {"w1e-2" '(lam k (idpath false))
        "s4-1" '(inf-lttrans i 288 320 w1 (idpath false))
-       "s4-2" '(inf-wlit vj3 w gw (inf-letrans vj3 15 63 b3 (idpath false)))
        "w1b-1" '(inf-lelt (succ i) 288 (inf-pow w) (inf-ltsu i 288 w1) (inf-wfit288 w gw))
        "w1b-2" '(inf-ltsu i 288 w1)
        "w1b-3" '(inf-updle Lz i vj3 15 a2 b3)
@@ -812,7 +812,7 @@
      'ret 'int
      'params rd-params 'fields (rd-fields + '(t))
      'state (rd-state + co-state)
-     'arrays (rd-arrays + co-arrays + '((Lz (v "lens") 320) (Cl (v "cl") 19) (Ob (v "gz_clord") 19)
+     'arrays (rd-arrays + co-arrays + '((Lz (v "lens") 320 16) (Cl (v "cl") 19 16) (Ob (v "gz_clord") 19)
                                         (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
      'requires (rd-req + co-req + '((Ob (pi k nat nat)) (Cs0 (pi k nat nat)) (Ct0 (pi k nat nat)) (Cc0 (pi k nat nat))
                                     (hord (pi k nat g (inf-lt k 19) (inf-lt (Ob k) 19)))))
@@ -915,7 +915,7 @@
        "w1e-7" 'C3
        "s4-1" '(inf-lttrans i Hc 19 w1 a3)
        "s4-2" '(hord i (inf-lttrans i Hc 19 w1 a3))
-       "s4-3" '(inf-lttrans xt4 8 (inf-pow w) t4e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+       "s4-3" '(inf-lttrans xt4 8 16 t4e7 (idpath false))
        "w1b-1" '(inf-wlit (succ i) w gw (inf-letrans (succ i) 19 63 (inf-ltsu i 19 (inf-lttrans i Hc 19 w1 a3)) (idpath false)))
        "w1b-2" '(inf-ltsu i Hc w1)
        "w1b-3" '(inf-updle Cl (Ob i) xt4 15 a2 (inf-letrans xt4 8 15 (inf-ltle xt4 8 t4e7) (idpath false)))
@@ -947,7 +947,6 @@
        "i2-1" '(inf-lelt (add i rrj1) 458 (inf-pow w) (inf-add2 i 320 rrj1 138 Ti f7) W4)
        "s13-1" '(inf-lelt (add i k) 458 (inf-pow w) Ik W4)
        "s13-2" '(inf-lttrans (add i k) (add i rrj1) 320 (inf-ltaddl i k rrj1 w3) (inf-letrans (add i rrj1) (add H Hd) 320 g5 T3))
-       "s13-3" '(inf-wlit vj1 w gw (inf-letrans vj1 15 63 f8 (idpath false)))
        "w3b-1" '(inf-lelt (succ k) 138 (inf-pow w) Rk W1)
        "w3b-2" '(inf-ltsu k rrj1 w3)
        "w3b-3" '(inf-updle Lz (add i k) vj1 15 c2 f8)
@@ -1739,7 +1738,7 @@
      'ret 'int
      'params ms-params 'fields rd-fields 'sfields ms-fields
      'state (rd-state + '((Cl Cl0)) + ms-state '(hlit hdist hclen i mode))
-     'arrays (rd-arrays + '((Cl (s "cl") 19)))
+     'arrays (rd-arrays + '((Cl (s "cl") 19 16)))
      'requires (rd-req + '((Cl0 (pi k nat nat)) (a2 (pi k nat (inf-le (Cl0 k) 15)))) + ms-req '(hlit hdist hclen i mode))
      'decls '(((named "uint64_t") (y)))
      'stops (rd-ens + '((a2 (pi k nat (inf-le (Cl k) 15)))))
@@ -1773,8 +1772,8 @@
      'ret 'int
      'params ms-params 'fields (rd-fields + '(t)) 'sfields ms-fields
      'state (rd-state + '((Cl Cl0) (Lz Lz0) (Cs Cs0) (Ct Ct0) (Cc Cc0)) + ms-state '(i prev stage mode))
-     'arrays (rd-arrays + '((Cl (s "cl") 19) (Lz (s "lens") 320) (Ob (v "gz_clord") 19)
-                            (Cc (t "cl") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
+     'arrays (rd-arrays + '((Cl (s "cl") 19 16) (Lz (s "lens") 320 16) (Ob (v "gz_clord") 19)
+                            (Cc (t "cl.cnt") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
      'requires
       (rd-req + st-co-req
        + '((Cl0 (pi k nat nat)) (Lz0 (pi k nat nat)) (Cs0 (pi k nat nat)) (Ct0 (pi k nat nat)) (Cc0 (pi k nat nat))
@@ -1820,7 +1819,7 @@
      'proofs
       {"s1-1" 'Hi
        "s1-2" '(hord i Hi)
-       "s1-3" '(inf-lttrans xt1 8 (inf-pow w) t1e7 (inf-powle 3 w (inf-letrans 3 32 w (idpath false) gw)))
+       "s1-3" '(inf-lttrans xt1 8 16 t1e7 (idpath false))
        "s2-1" '(inf-wlit (add i 1) w gw (inf-letrans (add i 1) 19 63 (inf-lt1 i 19 Hi) (idpath false)))
        "w1b-1" '(inf-updle Cl (Ob i) xt1 15 a2 (inf-letrans xt1 8 15 (inf-ltle xt1 8 t1e7) (idpath false)))
        "w1b-6" '(inf-subfall1 hclen i w1)
@@ -1837,7 +1836,7 @@
      'ret 'int
      'params ms-params 'fields (rd-fields + '(t)) 'sfields ms-fields
      'state (rd-state + co-state + '((Lz Lz0)) + ms-state '(i prev stage sy mode))
-     'arrays (rd-arrays + co-arrays + '((Lz (s "lens") 320) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
+     'arrays (rd-arrays + co-arrays + '((Lz (s "lens") 320 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
      'requires
       (rd-req + co-req + st-cc0
        + '((Lz0 (pi k nat nat)) (hlit nat) (hdist nat)
@@ -2155,8 +2154,8 @@
    ; what a stop keeps, whole
    st-names '(last rem hclen i prev stage sy len dist mode hlit hdist)
    st-all (rd-state + '((op op0)) + co-state + '((Cl Cl0) (Lz Lz0) (Cs Cs0) (Ct Ct0) (Cc Cc0)) + ms-state st-names)
-   st-arrays (block 'arrays + '((Cl (s "cl") 19) (Lz (s "lens") 320) (Ob (v "gz_clord") 19)
-                                (Cc (t "cl") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
+   st-arrays (block 'arrays + '((Cl (s "cl") 19 16) (Lz (s "lens") 320 16) (Ob (v "gz_clord") 19)
+                                (Cc (t "cl.cnt") 16) (Cs (t "csym") 19) (Ct (t "ctab") (inf-pow CROOT))))
    st-req
     (rd-req + ot-req + co-req +
      '((gcf (inf-lt (add cap 266) (inf-pow w))) (gz (inf-lt 0 out))
@@ -2377,45 +2376,14 @@
       ["gz_dbase" "uint16_t" 'inf-tdb (map cap ds)] ["gz_dext" "uint8_t" 'inf-tde (map (r \ r 1) ds)]
       ["gz_clord" "uint8_t" 'inf-tob df-clord]])
    inf-roots '((LROOT 11) (DROOT 9) (CROOT 7))
+   inf-cs (map (r \ <r) inf-roots)
    (commas l) (two? >l ? "\(show <l), \(commas >l)" (show <l))
    (table-c t) (t @ [nm ty _ vs] "static const \(ty) \(nm)[\(show #vs)] = { \(commas vs) };\n")
    (table-terms i vs)
     (atom? >vs ? ['inf-tv i <vs 'k] ['add ['inf-tv i <vs 'k] (table-terms (i + 1) >vs)])
    (table-uu t) (t @ [_ _ u vs] " (defn \(show u) (pi k nat nat) (lam k \(show (table-terms 0 vs))))\n")
    (root-c r) "#define \(show <r) \(show <>r)\n"
-   inf-rh-head
-    """
-    // one block's decode tables, 7 KB on inf_run's frame (see inf_rund): the kernel's 64 KiB boot
-    // stack inflates with it
-    struct inf_tabs {
-     uint16_t ltab[1 << LROOT], dtab[1 << DROOT], ctab[1 << CROOT], lsym[288], dsym[32], csym[19];
-     struct inf_code lit, dst, cl; };
-    // a stream being read, and where its bytes go: bc bits of bb buffered, ip read so far;
-    // dic the preset dictionary behind the output, nd 0 for none
-    struct inf_rd {
-     const uint8_t *in, *dic;
-     uint8_t *out;
-     struct inf_tabs *t;
-     uintptr_t n, ip, op, cap, nd;
-     uint64_t bb;
-     unsigned bc; };
-    """
    inf-rh-nl "\n"
-   inf-sh-head
-    """
-    // what a stop keeps of a block in the reading: the mode and where in it
-    struct inf_ms {
-     unsigned mode, last, rem, hlit, hdist, hclen, i, prev, stage, sy, len, dist;
-     uint8_t lens[320], cl[19];
-     uintptr_t hlen;                  // hist's bytes, of which the last 32 KiB are the window
-     uint8_t hist[1 << 16]; };
-    // a stream between feeds. its pointers go stale when the state moves: a feed lays them again
-    struct inf_st {
-     uint64_t magic;
-     struct inf_rd r;
-     struct inf_tabs t;
-     struct inf_ms m; };
-    """
 
    ; the one way in: what a caller might pass that would not fit a word is refused here, and the reader
    ; starts at zero. what is left the caller's: out holds cap bytes
@@ -2524,7 +2492,6 @@
       ("state" "inflate-feed's state is zeroes or what the last feed left: a port no love can write, its size and magic checked" "gz.c")
       ("wiring" "inflate-feed lays r->t and the tables' pointers at hand, before inf_stfeed" "gz.c")
       ("reads" "inflate-feed copies op bytes of out and n - ip of the input, which inf_stfeed's ensures bound" "gz.c")
-      ("link" "struct inf_tabs, lens and hist hold what the specs' arrays say; the same file, unchecked" "inf.l")
       ("link" "a spec's operation means its C: two readers of one form, compared by test_gz" "inf.l")
       ("link" "LD64 is 8 bytes little endian, an In element a byte, and a mask the sum of its bits" "fillv, takev"))
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
@@ -2535,11 +2502,12 @@
                  (cats (map table-c inf-tables))
                  "// table roots: a longer code walks bits, so these trade 2^root fill writes against walks\n"
                  (cats (map root-c inf-roots))
-                 inf-rh-head inf-rh-nl
+                 "#include \"inf_types.h\"\n"
+                 (len-checks inf-run-specs [walk build] inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-run-specs))])
    inf-st-specs [sy1 sthead stlen ststo sttab stcl stln stsy strest ststep stkeep stfeed]
    inf-sh (cats ["// inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
-                 inf-sh-head inf-rh-nl
+                 (len-checks inf-st-specs (inf-run-specs + [walk build]) inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-st-specs))])
    ; test/uuinfvc.l
    inf-vc (cats ["; test/uuinfvc.l -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
@@ -2549,6 +2517,7 @@
                  (cats (map table-uu inf-tables))
                  (cats (map (s \ cats (vc-text s)) (inf-specs + [st0 stn lz fillv takev]))) " )\n"])
    inf-h (cats ["// inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+                (len-checks [walk build] () inf-cs)
                 (cats (map (s \ clay-show (cl-fn s)) [walk build]))])
    inf-ok (0 < #inf-vc && all (s \ clay-ok? (cl-fn s) = 1 && atom? (vc-open s) && atom? (vc-stale s)) inf-specs
            && all (s \ atom? (vc-open s) && atom? (vc-stale s)) [st0 stn lz fillv takev]

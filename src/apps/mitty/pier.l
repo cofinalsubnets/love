@@ -60,7 +60,7 @@
  (hnote t) (: k {0}
               (pier-stage (\ w h ("\e[H\e[2J" + t + "\r\n\r\n(a key closes this)"))
                            (\ c (pin k () 1)) (\ _ (peep k () 0))))
- (hopen-stage sg r c) (: s (screen (cask (screen () r c)) r c)
+ (hopen-stage sg r c) (: s (screen r c)
                          p [{s} () () sg (peep sg 'name "stage")]
                          (hshow p,
                           p))
@@ -76,11 +76,12 @@
                                  bx (hbox p)
                                  s (peep bx () 0)
                                  (nr = gaze s 1 && nc = gaze s 2 ? 0
-                                  (regrid s (cask (regrid s () nr nc)) nr nc @ s2
+                                  (regrid s nr nc @ s2
                                      (pin bx () s2,
                                       hpty? p ? (settty (hmas p) nr nc) (hshow p))))))))
                      bs,
                  pin hb 'lay bs,
+                 hglaze hb,
                  hsoil hb))
 
  ; --- the frame -------------------------------------------------------------
@@ -117,8 +118,16 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
+ ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
+ ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
+ (hglaze hb) (pins hb 'seen {} 'barl ())
+ ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
+ (hpaint j hb b s pk)
+  (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
+     seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
+     (pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk (peep seen id ()))))
  ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
- ; is written. a kitty picture (pics 1) no pane's screen keeps any more is freed there
+ ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
  (hfree j hb)
   (: live {} seen {}
      (look ib) (peep seen ib 0 ? 0
@@ -141,7 +150,7 @@
                    ps (limn-placed s rr (wharf-cols b))
                    [[(wharf-row b) (wharf-col b) (hb 'rows) (hb 'cols) ps] ps rr {}])
      (pk = 2 ? (map (b \ pin now (wharf-id b) (placed b)) shown) 0,
-      say j (pk = 1 ? "\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?25l"),
+      say j (pk = 1 ? "\e[?2026h\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?2026h\e[?25l"),
       map (id \ (: o (old id) n (peep now id ()) sg <o
                    (two? n && <n = sg ? 0 (limn-unsix j (o 1) (sg 0) (sg 1)))))
           (keys old),
@@ -156,25 +165,24 @@
                               (limn-sixes j s (n 1) row0 col0 (two? op ? <op (gaze s 6)) (two? op ? <>op (gaze s 7))
                                           (two? o ? (o 3) {}) laid,
                                pin now id [<n (n 1) rr laid]))))
-                     (limn-rows j s r c row0 col0 0 -1 pk,
+                     (hpaint j hb b s pk,
                       pk = 1 ? (limn-pics j s r c row0 col0 id (hb 'sent)) 0))))
           shown,
       pk = 2 ? (pin hb 'six now) 0,
       pk = 1 ? (hfree j hb) 0,
       hbars j hb,
-      peep hb 'bar 0 ? (say j (limn-go (hb 'rows - 1) 0 + hbarline hb)) 0,
+      peep hb 'bar 0 ? (hbarline hb @ t (t = peep hb 'barl () ? 0 (pin hb 'barl t, say j (limn-go (hb 'rows - 1) 0 + t)))) 0,
       hclips hb,
       (hclip-text hb @ ct
          (ct = hb 'c52 ? 0 (pin hb 'c52 ct, 0 < #ct ? (peep hb 'own () @ f (() = f ? (say j ("\e]52;c;" + b64e ct 1 + "\a")) (f ct))) 0))),
       (: p (hpane hb (hb 'focus)) b (hfind (hb 'lay) (hb 'focus))
          (two? p && two? b ?
-            (: s (peep (hbox p) () 0) w (gaze s 0) c (gaze s 2) f (gaze s 3)
-               cr (w // c + gaze s 8)                      ; the cursor's row, under the view
-               _ (say j (limn-go (wharf-row b + min cr (wharf-rows b - 1)) (wharf-col b + w % c)))
-               _ (1 & f && cr < wharf-rows b ? (say j "\e[?25h") 0)     ; the guest's cursor wish
+            (: s (peep (hbox p) () 0) f (gaze s 3)
+               _ (say j (limn-cursor s (wharf-row b) (wharf-col b) (wharf-rows b)))
                m (hmice hb f)
                (m = peep hb 'mice "" ? 0 (pin hb 'mice m, say j m)))
             0)),
+      say j "\e[?2026l",
       slurp j))
 
  ; --- the panes: opening, steering, shutting -------------------------------
@@ -404,6 +412,7 @@
  (oars hb g) (? (peep hb 'serve 0 && g != peep hb 'gen 0) 0
               (: p (hpane hb (hb 'focus))
                  ch (? (two? p && !(hpty? p)) (peep (hstage p) 'key edkey (hin hb)) (see (hin hb)))
+                 _ (pin hb 'kt (clock ()))
                  (? (ch = -1 && peep hb 'serve 0) (g = peep hb 'gen 0 ? (hdetach hb) 0)   ; a client's eof is its leaving
                     (ch = -1) (hfeed hb 4)                 ; veof follows the user's own eof
                     (ch = -7) (hshut hb (hb 'focus))
@@ -436,15 +445,15 @@
  (hquick? hb) (any (id \ (: p (hpane hb id) sg (two? p ? (hstage p))
                              (tablet? sg && sg 'tick)))
                   (wharf-panes (hb 'plan)))
- ; --- the swim: repaint on dirt at ~30fps, feel the tide every half second,
- ; and end when the last pane empties ---
+ ; --- the swim: repaint on dirt at ~30fps, faster for half a second after a key so each
+ ; lands in a frame of its own, feel the tide every half second, and end when the last pane empties ---
  (hswim hb tick) (: b (hb 'dirt) t0 (clock ())
                     (htick hb,
                      ? !(hlive? hb) 0
                        (peep b () 0) (pin b () 0, say (hout hb) (hframe hb), flush (hout hb), 0) 0,   ; say is the bulk lane
                      ? (0 = tick % 16) (htide hb) 0,
                      ? (0 = tick % 32) (hbartick hb) 0,
-                     rest (max 1 ((hquick? hb ? 8 33) - (clock () - t0))),   ; the turn's own time counts toward it
+                     rest (max 1 ((hquick? hb || clock (peep hb 'kt 0) < 500 ? 8 33) - clock t0)),   ; the turn's own time counts toward it
                      two? (wharf-panes (hb 'plan)) ? (hswim hb (tick + 1)) ()))
 
  ; --- the pier, empty, at r x c: born dirty, so frame one is painted; 'more is
@@ -461,7 +470,8 @@
  ; (sixels?) so every terminal answers something. only where a child has the keys: a
  ; stage's reader would eat the answers
  (hgreet hb) (: o (hout hb)
-                (say o "\e[?1049h\e[2J\e[?1006h\e[?2004h",
+                (hglaze hb,
+                 say o "\e[?1049h\e[2J\e[?1006h\e[?2004h",
                  hpty? (hpane hb (hb 'focus)) ? (say o "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[16t\e[c") 0,
                  flush o))
  ; ... and given back as it was
@@ -664,7 +674,7 @@
          ki (pipe 0) fo (pipe 0)
          kin (fdopen <ki) kout (fdopen >ki)            ; the keys: we write, the pier reads
          fin (fdopen <fo) fout (fdopen >fo)            ; the frames: the pier writes, we read
-         gx {(screen (cask (screen () r c)) r c)}
+         gx {(screen r c)}
          dirty {1}
          _ (setenv "COLORTERM" "truecolor")           ; the glass paints every pen as it is said
          hb (pier-lush as r c 0)

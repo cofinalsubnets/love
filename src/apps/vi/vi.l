@@ -90,7 +90,7 @@
    (vseek s2 c)
     (: d (s2 'seek)
        ((cite 'seek 'seek-key) d c,
-        d 'over ? (pins s2 'seek () 'lastr (), d 'pick @ it (it ? (vpicked s2 it) 0)) 0))
+        d 'over ? (pin s2 'seek (), d 'pick @ it (it ? (vpicked s2 it) 0)) 0))
    ; the explore requests: (dir) to the face's 'explore door (state dir); none, no explorer
    (dex s2 ex)
     (s2 'dex @ rq
@@ -107,7 +107,7 @@
    ; the face: cli's triple and a paste over a state, with the doors a host lends it, any
    ; missing: 'split (dir name), 'ex (state word arg), 'explore (state dir), 'reg a box
    ; holding the register between steps so every buffer shares one. the paste puts in normal
-   ; mode, types in insert. vfresh, not vframe: it writes only the rows that changed
+   ; mode, types in insert
    (vi-face st doors)
     (: box (doors 'reg)
        (load _) (box ? (pin st 'reg (peep box () (st 'reg))) 0)
@@ -115,7 +115,7 @@
        (text v) (? (atom? v) "" (<v = 'lin) (foldl (a \ l \ a + l + "\n") "" <>v) <>v)
        ; a paste is text, not typing: its own indent stands, so :set ai sits it out
        (type s) (: ai (st 'ai) _ (pin st 'ai ()) _ (each ^#s (i \ vstep st (s i))) (pin st 'ai ai))
-     [(w \ h \ (pins st 'w w 'h h, st 'seek @ d (nil? d ? ("\e[?25h" + vfresh st) (cite 'seek 'seek-frame d w h))))
+     [(w \ h \ (pins st 'w w 'h h, st 'seek @ d (nil? d ? ("\e[?25h" + vframe st) (cite 'seek 'seek-frame d w h))))
       (c \ (nil? (st 'seek) ? (load (), vstep st c, keep (), dow st, doe st, dos st (doors 'split), dox st (doors 'ex), dof st, dex st (doors 'explore))
                (vseek st c)))
       (_ \ (st 'quit))

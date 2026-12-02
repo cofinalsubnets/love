@@ -28,8 +28,8 @@
    _ (test (has? f "> ") (has? f "4 of 4  t") (has? f "\e[7m> beta gamma"))
    g (seek-new (map show ^10) (x \ x) (x \ "row " + x) "t")
    _ (seek-frame g 40 4, each ^7 (_ \ seek-key g -9))
-   f (seek-frame g 40 4)
-   _ (test (g 'sel = 7) (g 'top = 5) (has? f "row 5") (has? f "\e[7mrow 7") (!(has? f "row 4")))
+   f' (seek-frame g 40 4)
+   _ (test (g 'sel = 7) (g 'top = 5) (has? f' "row 5") (has? f' "\e[7mrow 7") (!(has? f' "row 4")))
    ;; help's lines: every line of every text file, numbered from 1; a file with a NUL is skipped
    r "out/.seek-test"
    _ (mkdir r 493, mkdir (r + "/b") 493)

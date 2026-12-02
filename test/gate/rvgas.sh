@@ -12,9 +12,9 @@ s=$ho/.rvcodec d=$ho/.rvgas
 ls $s/*.o > /dev/null 2>&1 || { echo "test/holo/rvgas: no rvcodec objects, nothing judged"; exit 1; }
 rm -rf $d && mkdir -p $d
 at="--mattr=+m,+a,+f,+d,+c --no-show-raw-insn --no-leading-addr"
-# the instruction lines of an object, as llvm writes them
+# the instruction lines of objects, as llvm writes them
 lines() { llvm-objdump -d "$@" | grep -P '^ *\t' | sed 's/^ *\t//'; }
-for o in $s/*.o; do lines -M no-aliases $at $o; done \
+lines -M no-aliases $at $s/*.o \
   | grep -vP '^(c\.|b[a-z]*\t|jal\t|unimp|<unknown>)' | grep -v '<' | sort -u > $d/want
 { echo "  .text"; echo "f:"; sed 's/^/  /' $d/want; } > $d/t.S
 $love cc -t rv64 -c -o $d/ours.o $d/t.S || { echo "test/holo/rvgas: mooncc refused the lines"; exit 1; }

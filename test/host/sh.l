@@ -302,7 +302,7 @@
    d "out/.lush-t4"
    _ (mkdir d 493)
    p (open (d + "/.profile") "w") _ (say p "LUSH_P4=prof\nexport LUSH_P4\n") _ (close p)
-   p (open (d + "/rr.sh") "w") _ (say p "echo one\nreturn 5\necho two\n") _ (close p)
+   p' (open (d + "/rr.sh") "w") _ (say p' "echo one\nreturn 5\necho two\n") _ (close p')
    _ (setenv "HOME" d)
    r1 (hark ["out/love" "lush" "--login" "-c" "echo p=$LUSH_P4"])
    r2 (hark ["out/love" "lush" "-c" "echo p=[$LUSH_P4]"])

@@ -179,10 +179,10 @@
            rv (: a (rl 1 verts) n (s 'n) b (rl 2 (verts * 0.5)) c (rl 2 (verts * 0.5)) [a b c (s 'n - n)])
            ; ..a smaller frame laid first on a wide one, drawn on its right alone: every texel found
            ; past 32767 / its width, where a 16-bit int's index would wrap
-           un (: cs ((iota 80 >= 60) * 65281 - 1) ds (gem-tray [1 80] (map (x \ x >= 60 ? 0.0 2.0) ^80))
+           un' (: cs ((iota 80 >= 60) * 65281 - 1) ds (gem-tray [1 80] (map (x \ x >= 60 ? 0.0 2.0) ^80))
                  u (gpu-under g cs ds) f (gpu-frame g 640 8 mat [] [-1 0.0 0.0 0.0 0.0 0.0 0.0 0])
                  (u = () && tray? f ? [(net (f < 0)) (net ((f >= 0) * ((f & 16777215) = 65280)))] f))
-           (gpu-close g, [up d dr e fs gl pi su sk rv pk un se la ke mv ps kx sw sh gc ge]))))
+           (gpu-close g, [up d dr e fs gl pi su sk rv pk un' se la ke mv ps kx sw sh gc ge]))))
    ; ..no channel more than a step off, and a dropped buf draws nothing; through gpu-facets a
    ; few pixels on an edge apart at most; the sky a pixel at a time all bare, a step off at most,
    ; and kept under it; a moving batch's old bufs dropped

@@ -73,13 +73,13 @@
                   (foldl (ok \ k \ (ok && abs (ch u k - ch v k) <= 2)) 1 [0 8 16 24]))
        (#a = #b && foldl (ok \ i \ (ok && px1 (a i) (b i))) 1 (jot #a)))
    ; clear columns and a clear row, 104 colours: within sixel's palette whole
-   cut (cask (4 * 30 * 20) @ c
+   cut' (cask (4 * 30 * 20) @ c
         (map (i \ (: x (i % 30) y (i // 30) o (4 * i)
                      (x < 4 || y = 7 ? 0 (pins c o (x * 8) (o + 1) (y % 4 * 60) (o + 2) 90 (o + 3) 255))))
              (jot 600),
          [30 20 (string c)]))
-   _ (test (shot im (kit im) = argb im) (shot cut (kit cut) = argb cut)
-           (near (shot im (six im)) (argb im)) (near (shot cut (six cut)) (argb cut))
+   _ (test (shot im (kit im) = argb im) (shot cut' (kit cut') = argb cut')
+           (near (shot im (six im)) (argb im)) (near (shot cut' (six cut')) (argb cut'))
            !(shot im (six im) = argb im)
            (snip (six im) 0 3 = "\ePq" || snip (six im) 0 8 = "\eP0;1;0q")
            ; a big picture goes in chunks of 4096, the last m=0

@@ -21,9 +21,9 @@
    _ (hexedit-key d 71, test (d 'cur = 12))            ; G: the last byte
    _ (hexedit-key d 103, test (d 'cur = 0))            ; g: the first
    _ (keys! d "d")
-   f (frame d)
-   _ (test (d 'mode = 'asm) (has? f "asm att") (has? f "push\t%rbp") (has? f "mov\t%rsp, %rbp")
-             (has? f "mov\t$42, %eax") (has? f "pop\t%rbp") (has? f "ret") (has? f "jmp\t0x1"))   ; eb f4: back 12 from 13
+   f1 (frame d)
+   _ (test (d 'mode = 'asm) (has? f1 "asm att") (has? f1 "push\t%rbp") (has? f1 "mov\t%rsp, %rbp")
+             (has? f1 "mov\t$42, %eax") (has? f1 "pop\t%rbp") (has? f1 "ret") (has? f1 "jmp\t0x1"))   ; eb f4: back 12 from 13
    _ (keys! d "jj", test (d 'cur = 4))              ; past push (1) and mov (3)
    _ (keys! d "k", test (d 'cur = 1))
    ; off a boundary k takes the shortest decode ending there (00 00 at 6), else one byte back
@@ -61,8 +61,8 @@
    love (slurpf "out/love")
    e (hexedit-new love "out/love")
    _ (test (e 'mode = 'asm) (tablet? (e 'elf)) (0 < e 'elf 'tsize) (e 'cur = e 'elf 'toff))
-   f (frame e)
-   (test (has? f "hexedit: out/love") (has? f ".text 0x"),
+   f2 (frame e)
+   (test (has? f2 "hexedit: out/love") (has? f2 ".text 0x"),
     cmd! e "g main",
     test (e 'cur = e 'elf 'toff + e 'elf 'names "main" - e 'elf 'taddr) (has? (frame e) "main:"),
     keys! e "jjj", test (has? (frame e) "main+0x"),

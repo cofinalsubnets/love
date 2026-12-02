@@ -729,7 +729,7 @@ static void img_sort64(uint64_t *a, uintptr_t n) {
  for (uintptr_t i = n / 2; i-- > 0; ) img_sift64(a, i, n);
  for (uintptr_t k = n; k > 1; ) { uint64_t t = a[0]; a[0] = a[--k], a[k] = t; img_sift64(a, 0, k); } }
 // a tablet's pairs again, in their old slot order, under the hashes their keys have now
-static bool img_rehash(struct g *g, word m, word *pairs) {
+static void img_rehash(struct g *g, word m, word *pairs) {
  uintptr_t cap = map_cap(m), mask = cap - 1, n = 0;
  word *s = map_slots(m);
  for (uintptr_t j = 0; j < cap; j++)
@@ -737,10 +737,8 @@ static bool img_rehash(struct g *g, word m, word *pairs) {
  for (uintptr_t j = 0; j < cap; j++) s[2 * j] = map_gap, s[2 * j + 1] = zero;
  for (uintptr_t k = 0; k < n; k++) {
   uintptr_t i = hash(g, pairs[2 * k]) & mask;
-  if (g->walk) return false;
   while (s[2 * i] != map_gap) i = (i + 1) & mask;
-  s[2 * i] = pairs[2 * k], s[2 * i + 1] = pairs[2 * k + 1]; }
- return true; }
+  s[2 * i] = pairs[2 * k], s[2 * i + 1] = pairs[2 * k + 1]; } }
 static struct g *img_canon_serials(struct g *g) {
  word *base = g->major_base, *hp = g->major_hp;
  unsigned char *fzm = hc_fzmap(g, base, hp);
@@ -772,11 +770,10 @@ static struct g *img_canon_serials(struct g *g) {
  for (union u *t = g->parked, *st = t; t; t = t->m == st ? NULL : t->m)
   if (ptr(t) >= base && ptr(t) < hp && getcharm(t[2].x)) t[2].x = putcharm((uintptr_t) img_rank(u, nu, (uint64_t) getcharm(t[2].x)));
  g->next_serial = nu;
- bool ok = true;
- each_obj(p) if (ok && tabp((word) p)) ok = img_rehash(g, (word) p, pairs);
+ each_obj(p) if (tabp((word) p)) img_rehash(g, (word) p, pairs);
  #undef each_obj
  love_realloc(u, 0), love_realloc(pairs, 0), love_realloc(fzm, 0);
- return ok ? g : (g->scare = 1, encode(g, status_scare)); }
+ return g; }
 
 // the bake-time hash-cons: equal chains and strings merge. chains are immutable by convention
 // only (poke could write one); `==` is the one witness. bottom-up, so a candidate compares by
