@@ -207,7 +207,7 @@
     L "src/apps/hosts.l" '() '("hosts") '("kore" "lush"),
     L "src/apps/lanemap.l" '() '("lanemap") '(),
     L "src/apps/hive.l" '() '("hive") '(),
-    L "src/apps/beeverb.l" '("bee") '("beeverb") '(),
+    L "src/apps/beeverb.l" '("bee") '("beeverb") '("json"),
     L "src/apps/roster.l" '("bake") '("\"" "m" "roster") '(),
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
     L "src/apps/uu.l" '() '("uu") '(),

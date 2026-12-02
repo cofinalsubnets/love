@@ -1388,12 +1388,6 @@
      (peer-sh h cmd) (foldl (\ s w (s + sh-quote w + " ")) "" ((hs 'hosts-ssh) h) + sh-quote cmd)
      (sh-status c) (: p (spawn ["sh" "-c" c]) (charm? p && 0 <= p ? (wait p) 127))
      (mirrors h) (filter (p \ peep (p 1) "via" "" = h "name") (cards 0))
-     ; --cards: this host's own cards, for a peer's relay; never one it relays itself
-     (cards-json _)
-      (json-show {"host" bee-host
-                  "cards" (map (p \ {"name" <p "card" (slurp-file (cell-of <p + "/card") + (drained-here 0 ? "drain 1\n" ""))})
-                               (filter (p \ !(remote? (p 1)) && string? (slurp-file (cell-of <p + "/card"))) (settled 0)))})
-     (drained-here _) (string? (slurp-file (bee-hive + "/.drain")))
      ; --drain: this host goes down for maintenance. its sessions still take mail, but the queue counts
      ; them gone; each is told to hand off the lead and start no gate. --drain --off ends it
      (drain-cmd as)
@@ -1530,8 +1524,7 @@
      (bee-cli as)
       (: say1 (\ e ok (? (#e = 0) (puts (ok + "\n"), 0) (say err ("bee: " + e + "\n"), 1)))
          (<as @
-          ; --cards, --drop and --relay are the relay's: what a peer asks, what it hands over, the loop
-          "--cards" (: _ (puts (cards-json 0 + "\n")) 0)
+          ; --drop and --relay are the relay's: what a peer hands over, the loop (--cards, what it asks, is beeverb's)
           "--drop" (? (#as < 3) (say err "usage: love bee --drop NAME HOST < MESSAGE\n", 2)
                       (: s (slurp-file "/dev/stdin") (? (string? s) (drop-in <>as <>>as s) 1)))
           "--relay" (? (elem "--once" as) (: _ (relay-round 0) 0) (relay 0))
@@ -1572,13 +1565,13 @@
      ; each goes by its first word
      (bee-go as)
       (? (elem "--mcp" as) (: _ (mcp-serve in out) 0)                ; a claude code session's server
-         (bee-fast? as) (bee-fast as)                                ; --lock --state --on --hosts --lanes-doc --lanes-map
+         (bee-fast? as) (bee-fast as)                                ; --lock --state --cards --on --hosts --lanes-doc --lanes-map
          (two? as && <as = "--gate" && 2 <= #as) (gate-run (as 1) >>as)
          (two? as && <as = "--lanes" && #as <= 3)
           (: r (lanes-of (#as > 1 ? (as 1) "") (#as > 2 ? (as 2) "HEAD"))
              _ (puts (<r ? (r 1) ("love bee --lanes: " + r 1 + "\n")))
              (<r ? 0 1))
-         (two? as && elem <as ["--list" "--send" "--resume" "--cards" "--drop" "--relay" "--drain" "--mirror"]) (bee-cli as)
+         (two? as && elem <as ["--list" "--send" "--resume" "--drop" "--relay" "--drain" "--mirror"]) (bee-cli as)
          (: _ (say err (bee-usage + "\n")) 2))
       (bee-go as))
    ; the verb's door: src/apps/beeverb.l answers the frequent words and hands the rest here

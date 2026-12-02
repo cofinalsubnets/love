@@ -7,7 +7,7 @@
 ;   (bee-ppid p)         a process's parent off /proc, 0 where there is none
 ;   (bee-ancestors p)    p's parents, outermost first
 (module (beeverb bee-fast? bee-fast bee-salt-of bee-heavy-why bee-ppid bee-ancestors)
-(borrow '(posix cli))
+(borrow '(posix json cli))
 
 (: bee-tree-keys ['queue-watch 'stall-minutes 'gone-minutes 'queue-home]
    (bee-salt-of _)
@@ -100,11 +100,21 @@
        hit (? (two? a) <<a (two? b) <<b (1 = #c) <<c ())
        (? (string? hit && elem st ["busy" "idle"]) (card-state hit st) 0))
 
-   (bee-fast? as) (two? as && elem <as ["--lock" "--state" "--on" "--hosts" "--lanes-doc" "--lanes-map"])
+   ; --cards: this host's own cards, for a peer's relay; never one it relays itself
+   (cards-json _)
+    (: H (cite 'hive) cell (H 'hive-cell)
+       dr (string? (slurp-file (H 'hive-root 0 + "/.drain")))
+       (card nm) (slurp-file (cell nm + "/card"))
+       (json-show {"host" (H 'hive-host 0)
+                   "cards" (map (p \ {"name" <p "card" (card <p + (dr ? "drain 1\n" ""))})
+                                (filter (p \ !(H 'hive-remote? (p 1)) && string? (card <p)) (H 'hive-settled 0)))}))
+
+   (bee-fast? as) (two? as && elem <as ["--lock" "--state" "--cards" "--on" "--hosts" "--lanes-doc" "--lanes-map"])
    (bee-fast as)
     (<as @
      "--lock" (lock-cmd as)
      "--state" (state-cmd as, 0)
+     "--cards" (puts (cards-json 0 + "\n"), 0)
      ("--on" || "--hosts") (cite 'hosts 'hosts-on as)
      ; the lanes a change owes (src/apps/lanemap.l): AGENTS.md's table, lanes.sh's chains
      _ (puts (unlines (cite 'lanemap (<as = "--lanes-doc" ? 'lanes-doc 'lanes-map) 0)), 0))
