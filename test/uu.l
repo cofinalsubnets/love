@@ -2047,6 +2047,77 @@
        (paths B (lfoldl A B f z (lcat A l m)) (lfoldl A B f (lfoldl A B f z l) m)))
    (lam A B f l m (ind l (lam z rfl) (lam x t ih (lam z (ih (f z x))))))))
 
+; --- nateqb reads as equality, and the bool algebra the list laws need ---
+(test
+ (defq nateqbrefl (pi x nat (paths bool (nateqb x x) true))
+   (lam x (nat_rect (lam q (paths bool (nateqb q q) true)) (idpath true) (lam k IH IH) x)))
+ (elq nateqbtopaths
+   (pi x nat y nat e (paths bool (nateqb x y) true) (paths nat x y))
+   (by (intro x) (induction x) (intro y) (induction y) (intro e) (exact (idpath 0)) (intro j r e)
+     (exact (fromempty (paths nat 0 (succ j)) (nopathsfalsetotrue e))) (intro k IH y) (induction y) (intro e)
+     (exact (fromempty (paths nat (succ k) 0) (nopathsfalsetotrue e))) (intro j r e)
+     (exact (cong (lam w (succ w)) (IH j e))))))
+ ; what holds of x holds of v when nateqb says they are one
+ (elq nateqbat (pi P (pi a nat UU) v nat x nat e (paths bool (nateqb v x) true) h (P x) (P v))
+   (lam P v x e h (rw (sym (nateqbtopaths v x e)) h)))
+ (elq orbfalse (pi b bool (paths bool (orb b false) b)) (lam b (ifb b (lam e rfl) (lam e rfl))))
+ (elq andbfalse (pi b bool (paths bool (andb b false) false)) (lam b (ifb b (lam e rfl) (lam e rfl))))
+ (elq orbtl (pi b bool c bool h (paths bool b true) (paths bool (orb b c) true))
+   (lam b c (ifb b (lam e h rfl) (lam e h (absurd (nopathsfalsetotrue h))))))
+ (elq orbswap (pi b bool c bool d bool (paths bool (orb b (orb c d)) (orb (orb c b) d)))
+   (lam b c d (ifb c (lam e (ifb b (lam e2 rfl) (lam e2 rfl))) (lam e rfl))))
+
+; --- membership and count through filter and reverse ---
+(test
+ (elq lmemfilter (pi p (pi a nat bool) v nat l (list nat)
+       (paths bool (lmem v (lfilter nat p l)) (andb (lmem v l) (p v))))
+   (lam p v l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x)
+         (lam e (sym (nateqbat (lam a (paths bool (p a) true)) v x e ep)))
+         (lam e ih)))
+       (lam ep (ifb (nateqb v x)
+         (lam e (let pf (nateqbat (lam a (paths bool (p a) false)) v x e ep)
+           (trans ih (trans (cong (lam w (andb (lmem v t) w)) pf) (trans (andbfalse (lmem v t)) (sym pf))))))
+         (lam e ih))))))))
+ (elq lcountfiltert (pi p (pi a nat bool) v nat h (paths bool (p v) true) l (list nat)
+       (paths nat (lcount v (lfilter nat p l)) (lcount v l)))
+   (lam p v h l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x) (lam e (cong (lam n (succ n)) ih)) (lam e ih)))
+       (lam ep (ifb (nateqb v x)
+         (lam e (absurd (nopathstruetofalse (trans (sym h) (nateqbat (lam a (paths bool (p a) false)) v x e ep)))))
+         (lam e ih))))))))
+ (elq lcountfilterf (pi p (pi a nat bool) v nat h (paths bool (p v) false) l (list nat)
+       (paths nat (lcount v (lfilter nat p l)) 0))
+   (lam p v h l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x)
+         (lam e (absurd (nopathstruetofalse (trans (sym (nateqbat (lam a (paths bool (p a) true)) v x e ep)) h))))
+         (lam e ih)))
+       (lam ep ih))))))
+ (elq lcountmem0 (pi v nat l (list nat) h (paths bool (lmem v l) false) (paths nat (lcount v l) 0))
+   (lam v l (ind l (lam h rfl) (lam x t ih (lam h (rw (sym (orbfalsel _ _ h)) (ih (orbfalser _ _ h))))))))
+ (elq lmemrevapp (pi v nat l (list nat) a (list nat)
+       (paths bool (lmem v (lfoldl nat (list nat) (lam a x (lcons nat x a)) a l)) (orb (lmem v l) (lmem v a))))
+   (lam v l (ind l (lam a rfl) (lam x t ih (lam a
+     (trans (ih (lcons nat x a)) (orbswap (lmem v t) (nateqb v x) (lmem v a))))))))
+ (elq lmemreverse (pi v nat l (list nat) (paths bool (lmem v (lreverse nat l)) (lmem v l)))
+   (lam v l (trans (lmemrevapp v l (lnil nat)) (orbfalse (lmem v l)))))
+ (elq laddlif (pi n nat m nat c bool (paths nat (add n (lif nat c (succ m) m)) (add (lif nat c (succ n) n) m)))
+   (lam n m c (ifb c (lam e (natplusnsm n m)) (lam e rfl))))
+ (elq lcountrevapp (pi v nat l (list nat) a (list nat)
+       (paths nat (lcount v (lfoldl nat (list nat) (lam a x (lcons nat x a)) a l)) (add (lcount v l) (lcount v a))))
+   (lam v l (ind l (lam a rfl) (lam x t ih (lam a
+     (trans (ih (lcons nat x a)) (laddlif (lcount v t) (lcount v a) (nateqb v x))))))))
+ (elq lcountreverse (pi v nat l (list nat) (paths nat (lcount v (lreverse nat l)) (lcount v l)))
+   (lam v l (trans (lcountrevapp v l (lnil nat)) (natplusr0 (lcount v l)))))
+ (elq lcountfilterle (pi p (pi a nat bool) v nat l (list nat) h (paths bool (natgtb (lcount v l) 1) false)
+       (paths bool (natgtb (lcount v (lfilter nat p l)) 1) false))
+   (lam p v l h (ifb (p v)
+     (lam e (rw (sym (lcountfiltert p v e l)) h))
+     (lam e (rw (sym (lcountfilterf p v e l)) rfl))))))
+
 ; --- the middle-insert lemmas, by induction on the front list: every step a conversion ---
 (test
  (elq membmid

@@ -1645,17 +1645,6 @@
 
 ; === the occurrence/replace kit: occ, ffind, lay, lget at element grain ===
 ; all total: out of range lay is the list and lget the zero point; the decision is nateqb
-; --- nateqb closes its own diagonal, and a true verdict is an identification ---
-(test
- (defq nateqbrefl (pi x nat (paths bool (nateqb x x) true))
-   (lam x (nat_rect (lam q (paths bool (nateqb q q) true)) (idpath true) (lam k IH IH) x)))
- (elq nateqbtopaths
-   (pi x nat y nat e (paths bool (nateqb x y) true) (paths nat x y))
-   (by (intro x) (induction x) (intro y) (induction y) (intro e) (exact (idpath 0)) (intro j r e)
-     (exact (fromempty (paths nat 0 (succ j)) (nopathsfalsetotrue e))) (intro k IH y) (induction y) (intro e)
-     (exact (fromempty (paths nat (succ k) 0) (nopathsfalsetotrue e))) (intro j r e)
-     (exact (cong (lam w (succ w)) (IH j e))))))
-
 ; --- the four primitives; lay and lget carry the index as a pi so it decrements with the walk ---
 (test
  (defn occ (pi x nat l nlist nat)

@@ -49,18 +49,72 @@
          (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
            (andb (nateqb (lpos (bxname r) nm) i) (lmem (bxname r) s))))))
        rs (lnil nat) 1))))
+ ; the names in first-row order, each once, without `_`
+ (defn bxuniq (pi a (list nat) v nat (list nat))
+   (lam a v (bool_rect (lam q (list nat)) a (lcons nat v a) (orb (nateqb v 0) (lmem v a)))))
+ (defn bxnz (pi v nat bool) (lam v (negb (nateqb v 0))))
+ (defn bxnames (pi rs bxrows (list nat)) (lam rs (lmap bxrow nat bxname rs)))
  ; a name boxes when bound twice, read near, or, for a value, reached
+ (defn bxbox (pi rs bxrows v nat bool)
+   (lam rs v (orb (negb (natgtb 2 (lcount v (bxnames rs))))
+               (orb (bxnear rs (bxnames rs) v) (andb (negb (bxlamq rs v)) (lmem v (bxreach rs (bxnames rs))))))))
+ (defn bxset (pi rs bxrows (list nat))
+   (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
  ; a set as one nat, base 8, so the kernel and the laid code compare as numbers
  (defn bxcode (pi l (list nat) nat)
-   (lam l (lfoldl nat nat (lam a x (add (nat_rect (lam q nat) 0 (lam k r (add r a)) 8) x)) 0 l)))
- (defn bxset (pi rs bxrows (list nat))
-   (lam rs
-     (let nm (lmap bxrow nat bxname rs)
-     (let rch (bxreach rs nm)
-     (let un (lreverse nat (lfoldl nat (list nat)
-               (lam a v (bool_rect (lam q (list nat)) a (lcons nat v a) (orb (nateqb v 0) (lmem v a))))
-               (lnil nat) nm))
-     (lfilter nat (lam v (orb (negb (natgtb 2 (lcount v nm))) (orb (bxnear rs nm v) (andb (negb (bxlamq rs v)) (lmem v rch))))) un)))))))
+   (lam l (lfoldl nat nat (lam a x (add (nat_rect (lam q nat) 0 (lam k r (add r a)) 8) x)) 0 l))))
+
+; --- what boxset decides: a bound name other than `_` boxes exactly when bound twice, read
+; near, or a reached value, and each once ---
+(test
+ (elq bxuniqmem (pi v nat l (list nat) a (list nat)
+       (paths bool (lmem v (lfoldl nat (list nat) bxuniq a l)) (orb (lmem v a) (lmem v (lfilter nat bxnz l)))))
+   (lam v l (ind l (lam a (sym (orbfalse (lmem v a)))) (lam x t ih (lam a
+     (ifb (nateqb x 0)
+       (lam e0 (ih a))
+       (lam e0 (ifb (lmem x a)
+         (lam em (ifb (nateqb v x)
+           (lam e (let mv (nateqbat (lam w (paths bool (lmem w a) true)) v x e em)
+             (trans (ih a) (trans (orbtl _ _ mv) (sym (orbtl _ _ mv))))))
+           (lam e (ih a))))
+         (lam em (trans (ih (lcons nat x a)) (sym (orbswap (lmem v a) (nateqb v x) (lmem v (lfilter nat bxnz t))))))))))))))
+ (elq bxuniqonce (pi v nat l (list nat) a (list nat) h (paths bool (natgtb (lcount v a) 1) false)
+       (paths bool (natgtb (lcount v (lfoldl nat (list nat) bxuniq a l)) 1) false))
+   (lam v l (ind l (lam a h h) (lam x t ih (lam a h
+     (ifb (nateqb x 0)
+       (lam e0 (ih a h))
+       (lam e0 (ifb (lmem x a)
+         (lam em (ih a h))
+         (lam em (ih (lcons nat x a) (ifb (nateqb v x)
+           (lam e (rw (sym (lcountmem0 v a (nateqbat (lam w (paths bool (lmem w a) false)) v x e em))) rfl))
+           (lam e h))))))))))))
+ ; the characterisation
+ (elq bxsetmem (pi rs bxrows v nat
+       (paths bool (lmem v (bxset rs)) (andb (andb (lmem v (bxnames rs)) (bxnz v)) (bxbox rs v))))
+   (lam rs v (trans (lmemfilter (bxbox rs) v (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))
+     (cong (lam w (andb w (bxbox rs v)))
+       (trans (lmemreverse v (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs)))
+         (trans (bxuniqmem v (bxnames rs) (lnil nat)) (lmemfilter bxnz v (bxnames rs))))))))
+ ; `_` never boxes
+ (elq bxsetnz (pi rs bxrows (paths bool (lmem 0 (bxset rs)) false))
+   (lam rs (trans (bxsetmem rs 0) (cong (lam w (andb w (bxbox rs 0))) (andbfalse (lmem 0 (bxnames rs)))))))
+ ; only bound names box
+ (elq bxsetsub (pi rs bxrows v nat h (paths bool (lmem v (bxset rs)) true) (paths bool (lmem v (bxnames rs)) true))
+   (lam rs v h (andbtruel _ _ (andbtruel _ _ (trans (sym (bxsetmem rs v)) h)))))
+ ; and only by the rule
+ (elq bxsetwhy (pi rs bxrows v nat h (paths bool (lmem v (bxset rs)) true) (paths bool (bxbox rs v) true))
+   (lam rs v h (andbtruer _ _ (trans (sym (bxsetmem rs v)) h))))
+ ; a bound name other than `_` the rule picks boxes
+ (elq bxsetbox (pi rs bxrows v nat hm (paths bool (lmem v (bxnames rs)) true) hz (paths bool (nateqb v 0) false)
+       hb (paths bool (bxbox rs v) true) (paths bool (lmem v (bxset rs)) true))
+   (lam rs v hm hz hb (trans (bxsetmem rs v)
+     (the (paths bool (andb (andb (lmem v (bxnames rs)) (bxnz v)) (bxbox rs v)) true)
+       (rw (sym hb) (rw (sym hz) (rw (sym hm) rfl)))))))
+ ; each name once
+ (elq bxsetonce (pi rs bxrows v nat (paths bool (natgtb (lcount v (bxset rs)) 1) false))
+   (lam rs v (lcountfilterle (bxbox rs) v (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs)))
+     (rw (sym (lcountreverse v (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))
+       (bxuniqonce v (bxnames rs) (lnil nat) rfl))))))
 
 ; --- the laid boxset: rows to and from love ---
 (: bx-names '(_ a b c d e f g x y)
