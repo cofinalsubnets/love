@@ -466,7 +466,8 @@ $(foreach s,$(mx_gen),$(eval $(call mx_dep,$(s))))
 src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h src/love/compress/bz_gen.h src/love/compress/lz_gen.h src/love/mag_gen.h $(uuvc): src/love/compress/vc.l
 src/love/mag_gen.h $(uuvc_d)/uumagvc.l: src/love/compress/ring.l
 src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h $(uuvc_d)/uuinfvc.l: src/love/compress/deflate.l
-# a laid text follows its spec and what the spec borrows; clay.l is moon's, and test_clay answers for it
+# a laid text follows its spec and what the spec borrows, clay.l among them
+$(uuvc): src/apps/moon/clay.l
 define uu_dep
 $(word 1,$(subst :, ,$(1))): $(word 2,$(subst :, ,$(1))) | $$(love0)
 	@echo 'LOVE	'$$@
