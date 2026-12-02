@@ -148,20 +148,6 @@ static uintptr_t c0_room(void) {
  return room; }
 
 // noinline so callers can tail call
-// a name some `:` in x binds twice, else 0; `_` binds nothing and a quote is data
-static word rebound(struct g *g, word x) {
- if (!chainp(x) || (A(x) == g->nom[RnQuote] && chainp(B(x)) && !chainp(BB(x)))) return 0;
- if (A(x) == g->nom[RnDef])
-  for (word p = B(x); chainp(p) && chainp(B(p)); p = BB(p)) {
-   word k = A(p), j; struct str *nm;
-   for (; chainp(k) && !nomp(k); k = A(k));    // (f x..) define-sugar to the name
-   if (!nomp(k) || ((nm = nom_str(g, k)) && len(nm) == 1 && *txt(nm) == '_')) continue;
-   for (word q = BB(p); chainp(q) && chainp(B(q)); q = BB(q)) {
-    for (j = A(q); chainp(j) && !nomp(j); j = A(j));
-    if (j == k) return k; } }
- for (word r; chainp(x); x = B(x)) if ((r = rebound(g, A(x)))) return r;
- return 0; }
-
 static love_noinline struct g *c0(struct g *g, lvm_t *y) {
  // the opfix prepass; a chain headed by a top is a constructed application, never source,
  // and skipping it ends the recursion through eval
@@ -172,14 +158,6 @@ static love_noinline struct g *c0(struct g *g, lvm_t *y) {
      g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, x0, zero, zero, of)))))));
      if (!ok(g)) return g;
      g->sp[1] = g->sp[0], g->sp += 1; } } }
- // a name bound twice in one `:` compiles to (scare 'rebound name), so a trap around ev hears it
- { word k = rebound(g, g->sp[0]);
-   if (k) {
-    g = gxr(push0(gxl(pushq(gxl(push(g, 2, k, zero))))));           // ((\ k))
-    g = gxl(gxl(pushq(gxr(push0(intern(strof(g, "rebound")))))));  // ((\ rebound) (\ k))
-    g = gxl(intern(strof(g, "scare")));                             // (scare ..)
-    if (!ok(g)) return g;
-    g->sp[1] = g->sp[0], g->sp += 1; } }
  if (!ok(g = enscope(g, (struct env*) zero, zero, zero))) return g;
  struct env *c = (void*) ptr(pop1(g));
  word x = g->sp[0];
@@ -610,7 +588,20 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (ok(g = intern(strof(g, "boxfix")))) {
   word bf = stacklook(g, 0, pop1(g));
   if (bf && evenp(bf)) {
-   g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, exp, zero, zero, bf)))))));
+   // (bf 'exp 'out d), out every name an enclosing binder holds, d under a lambda
+   g = push(g, 2, zero, bf);
+   struct env *e = *b; word l = zero;
+   mm(g, &e), mm(g, &l);
+   for (; ok(g) && !zerop(e); e = e->par)
+    for (int i = 0; i < 3; i++)
+     for (l = eget(e, i ? i == 1 ? EStack : ELets : EArgs); ok(g) && chainp(l); l = B(l)) {
+      word k = i == 2 && chainp(A(l)) ? A(A(l)) : A(l);   // a let entry is (name . lambda)
+      if (nomp(k)) g = gxl(push(g, 1, k)); }
+   um(g), um(g);
+   g = gxr(push(g, 1, zero)), g = gxl(pushq(g));
+   g = gxr(gxl(push(g, 2, putcharm(!zerop(eget(*b, EArgs))), zero)));
+   g = gxl(gxl(pushq(gxl(push(g, 2, exp, zero)))));
+   g = eval(gxr(g));
    if (ok(g)) exp = pop1(g); } }
  g = enscope(g, *b, eget(*b, EArgs), eget(*b, EImps));
  if (!ok(g)) return forget();
@@ -1118,34 +1109,48 @@ lvm(lvm_uncn) {
  Ip = Ip[2 + n].m;
  love_musttail return Continue(); }
 
-// a closure's entry applied to its imports: known short, so straight to the miss's partial
-lvm(lvm_part) { love_musttail return Ap(lvm_apo_miss, g); }
-lvm(lvm_tpart) { love_musttail return Ap(lvm_apo_miss, g); }
+// the partial of a cur f of m over the frame [a1..an f], m > n: [cur m-n]? [uncn n a1..an f+2],
+// laid at k; the caller has room and moves Hp past it
+#define PartWords(n, m) (((m) - (n) > 1 ? 2 : 0) + (n) + 3 + Width(struct tag))
+static love_inline word part_lay(union u *k, word *sp, size_t n, size_t m) {
+ size_t c = m - n > 1 ? 2 : 0;
+ union u *j = k + c;
+ if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
+ j[0].ap = lvm_uncn, j[1].x = putcharm(n);
+ for (size_t i = 0; i < n; i++) j[2 + i].x = sp[i];
+ j[2 + n].m = cell(sp[n]) + 2;
+ return word(tagthread(k, c + n + 3)); }
 
-// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is one partial,
-// [cur m-n]? [uncn n a1..an f+2]; else a thread over the values runs the l2r chain and jumps
-// back past the apo, or tail calls for a tapo
+// a closure's entry applied to its imports: the entry is a cur of imports + params, so always
+// short, and the answer is its partial
+lvm(lvm_part) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n, Sp[0] = p, Ip += 2;
+ love_musttail return Continue(); }
+
+lvm(lvm_tpart) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), drop = getcharm(Ip[2].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n + drop + 1, Ip = cell(Sp[0]), Sp[0] = p;   // ret over the frame
+ love_musttail return Continue(); }
+#undef PartWords
+
+// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is its partial; else a
+// thread over the values runs the l2r chain and jumps back past the apo, or tail calls for a tapo
 lvm(lvm_apo_miss) {
- bool tail = Ip[0].ap == lvm_tapo || Ip[0].ap == lvm_tpart;
+ bool tail = Ip[0].ap == lvm_tapo;
  size_t n = getcharm(Ip[1].x), drop = tail ? getcharm(Ip[2].x) : 0;
  word f = Sp[n];
- size_t m = evenp(f) && cell(f)[0].ap == lvm_cur ? getcharm(cell(f)[1].x) : 0;
- if (m > n) {
-  size_t c = m - n > 1 ? 2 : 0, S = c + n + 3;
-  Have(S + Width(struct tag));
-  union u *k = (union u*) Hp, *j = k + c;
-  Hp += S + Width(struct tag);
-  if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
-  j[0].ap = lvm_uncn, j[1].x = putcharm(n);
-  for (size_t i = 0; i < n; i++) j[2 + i].x = Sp[i];
-  j[2 + n].m = cell(Sp[n]) + 2;
-  Sp += n, Sp[0] = word(tagthread(k, S));
-  if (!tail) { Ip += 2; love_musttail return Continue(); }
-  Ip = cell(Sp[drop + 1]), Sp[drop + 1] = Sp[0], Sp += drop + 1;   // ret over the frame
-  love_musttail return Continue(); }
+ if (evenp(f) && cell(f)[0].ap == lvm_cur && (size_t) getcharm(cell(f)[1].x) > n)   // a cur of more: its partial
+  love_musttail return Ap((tail ? lvm_tpart : lvm_part), g);
  size_t S = 2 * n + 4;
  Have(S + Width(struct tag));
- union u *k = (union u*) Hp, *j = k;
+ union u *k = cell(Hp), *j = k;
  Hp += S + Width(struct tag);
  j[0].ap = lvm_quote, j[1].x = Sp[n], j += 2;
  for (size_t i = 0; i + 1 < n; i++) j[0].ap = lvm_quoteap, j[1].x = Sp[i], j += 2;
@@ -1160,17 +1165,12 @@ lvm(lvm_ret) {
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }
 
 lvm(lvm_ret0) {
- Ip = cell(Sp[1]);
- Sp[1] = Sp[0];
- Sp += 1;
- love_musttail return Continue(); }
+ Ip = cell(Sp[1]); Sp[1] = Sp[0]; Sp += 1; love_musttail return Continue(); }
 // [result, charm(bb - entry), entry]: the result to Sp[0], then the blob's resume label.
 // Ip is dead across a call-out, the blobs keep theirs in a Sp slot
 static lvm(lvm_resume) {
  lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
- Sp[2] = Sp[0];
- Sp += 2;
- love_musttail return Ap(t, g); }
+ Sp[2] = Sp[0]; Sp += 2; love_musttail return Ap(t, g); }
 
 // kcall : x = Sp[0], k = Ip[1] -> Ip = k, Sp[0] = x
 lvm(lvm_kcall) {

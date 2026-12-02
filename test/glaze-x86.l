@@ -571,7 +571,8 @@
     (tv '(: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)) 0)
     (tv '(: (vis st) st (at ws pc) (: pc (+ u0 1) (+ pc 1)) u0 5 m4 'x (k u) (at m4 16) (k 0)) 7)
     ; ... and autospec alone, unlowered, where no renaming of ev's runs first, held to base-ev's answer or scare: a lambda, a
-    ; define and a `:` rebinding a param, a def's param named as a static, a value reading its own or a later name
+    ; define and a `:` rebinding a param, a def's param named as a static, a value reading its own or a later name, a
+    ; param bound twice
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
      (all (s \ o s = o (autospec s))
          '((: (vis st) st (at ws pc) (map (\ pc (+ pc 1)) (list pc 1)) m4 'x (k u) (at m4 16) (k 0))
@@ -582,7 +583,11 @@
            (: (vis st) st (at ws pc) (: a (+ pc b) b 7 (+ a b)) b 3 m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
-           (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
+           (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0))
+           (: (vis st) st (at ws pc) (: pc (+ pc 1) pc (+ pc 1) pc) m4 'x (k u) (at m4 16) (k 0)))))
+    ; a let rebinding a substituted name reads it early as the substitution's value, and binds it twice as one
+    (11 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (+ b 1) b 7 (+ a b)))])
+    (5 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: b (+ b 1) b (+ b 1) b))])
     ; dren scopes a value row as ev does: its lambda's b is the later row's, never the outer one
     (7 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (list (\ y b)) b 7 ((cap a) 0)))])
     ; dehof leaves a hof const bound when an inner binder takes its name: a named loop, a lambda param, a fn in a row

@@ -1,4 +1,4 @@
-; test/uuzx.l -- what LZMA's obligations (test/uuzxvc.l) lean on that inflate's and bzip2's lemmas do not say.
+; test/uuzx.l -- what LZMA's obligations (uuzxvc.l) lean on that inflate's and bzip2's lemmas do not say.
 (test
  ; under 4096, so under any width past 32
  (defq lz-fit (pi x nat nn nat w nat gw (inf-le 32 w) g (inf-lt x nn) h (inf-le nn 4096) (inf-lt x (inf-pow w)))

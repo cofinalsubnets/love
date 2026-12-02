@@ -102,7 +102,11 @@ hsuf := $(if $(HCC),/cc,)$(if $(DOOM),/doom,)$(if $(filter 0,$(tco)),/tco0,)
 # dependents (uukind*, uulay, uupatch, uuwm*) see it whatever the collation orders, a locale
 # `ls` putting uukind* first. glaze-x86, glaze-hook, glaze-tail, glaze-yield and glaze-group execute
 # native machine code, so they ride their own arch-guarded targets, never the arch-neutral corpus.
-t = $R/test/00-init.l $R/test/spec.l $R/test/uu.l $(filter-out %/00-init.l %/spec.l %/glaze-x86.l %/glaze-hook.l %/glaze-tail.l %/glaze-yield.l %/glaze-group.l %/uu.l,$(sort $(wildcard $R/test/*.l)))
+# the texts vc.l lays (test.mk's uu_gen) stand in out/, each at its basename's place in the order
+uuvc_n = uuinfvc.l uumagvc.l uuzbvc.l uuzxvc.l
+uuvc_d = $R/out$(hsuf)/uu
+uuvc = $(addprefix $(uuvc_d)/,$(uuvc_n))
+t = $R/test/00-init.l $R/test/spec.l $R/test/uu.l $(foreach n,$(filter-out 00-init.l spec.l glaze-x86.l glaze-hook.l glaze-tail.l glaze-yield.l glaze-group.l uu.l,$(sort $(notdir $(wildcard $R/test/*.l)) $(uuvc_n))),$(if $(filter $n,$(uuvc_n)),$(uuvc_d)/$n,$R/test/$n))
 
 # the runtime's own headers, and src/love/ is the roster: kernel mode's k.h and the per-ISA
 # asmops sit under src/inle/, so a touch on one of those rebuilds no love object.
