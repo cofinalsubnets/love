@@ -1461,8 +1461,8 @@ love_klvm(lvm_getpid) {
   Sp[0] = putcharm(k_cur_pid(g));
   love_musttail return Next(1); }
 
-// the disks, fat.l's block door: virtio's over blk.c first, then the firmware's whole media
-// (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
+// the disks, fat.l's block door: virtio's over blk.c first, then nvme's (x64/nvme.c), then the
+// firmware's whole media (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
 // and completion, so the collector cannot move them. d is a disk's number, () the first
 // (disk d)           -> its sector count, 0 when there is no disk d.
 // (disk-read d l n)  -> a string of n*512 bytes off sector l | ().
@@ -1470,6 +1470,10 @@ love_klvm(lvm_getpid) {
 void k_blk_init(void *dma);
 uint64_t k_blk_sectors(void);
 int k_blk_rw(uint64_t lba, uint32_t n, void *buf, int wr);
+__attribute__((weak)) void k_nvme_init(void *dma) { (void) dma; }
+__attribute__((weak)) uint64_t k_nvme_sectors(void) { return 0; }
+__attribute__((weak)) int k_nvme_rw(uint64_t lba, uint32_t n, void *buf, int wr) {
+  return (void) lba, (void) n, (void) buf, (void) wr, -1; }
 __attribute__((weak)) void k_efi_disk_init(void) {}
 __attribute__((weak)) uint64_t k_efi_disk_sectors(uint32_t d) { return (void) d, 0; }
 __attribute__((weak)) int k_efi_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
@@ -1482,9 +1486,11 @@ static uint32_t k_disk_no(word w) {
   return d >= 0 && d < 1 << 16 ? (uint32_t) d : UINT32_MAX; }
 static uint64_t k_disk_sectors(uint32_t d) {
   if (k_blk_sectors()) { if (!d) return k_blk_sectors(); d--; }
+  if (k_nvme_sectors()) { if (!d) return k_nvme_sectors(); d--; }
   return k_efi_disk_sectors(d); }
 static int k_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
   if (k_blk_sectors()) { if (!d) return k_blk_rw(lba, n, buf, wr); d--; }
+  if (k_nvme_sectors()) { if (!d) return k_nvme_rw(lba, n, buf, wr); d--; }
   return k_efi_disk_rw(d, lba, n, buf, wr); }
 
 static lvm(lvm_disk) {
@@ -2332,7 +2338,7 @@ void kmain(void) {
  if (meminit()) {
   if (fbinit()) cbinit();        // the framebuffer console
  // kmallocw memory, so pa = va - khhdm holds for everything the device reads
-  if (!guest) k_blk_init(kmallocwa(b2w(320), 16));
+  if (!guest) k_blk_init(kmallocwa(b2w(320), 16)), k_nvme_init(kmallocwa(b2w(24576), 4096));
   else k_efi_disk_init();
  // hda: rings, buffer list and position buffer in one 128-aligned block; the sample ring apart
   if (!guest) k_hda_init(kmallocwa(b2w(3840), 128));
