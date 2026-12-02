@@ -999,7 +999,7 @@
         (scare 'el-cases t)))
      ['ifb c f g]
       (: c2 (A c)
-       (Sp ['gdest c2 ['el-raw (el-motive en d G (V c2))] f g]))
+       (Sp ['ldest c2 ['el-raw (el-motive en d G (V c2))] f g]))
      ['nind n z c]
       (: n2 (A n) M (el-motive en d G (V n2)) Mv (V M) e2 [['M Mv]]
        ['nat_rect M (el cx en d z (vof e2 '(M 0))) (el cx en d c (vof e2 '(pi j nat (pi ih (M j) (M (succ j)))))) n2])
