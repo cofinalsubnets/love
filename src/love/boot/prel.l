@@ -696,6 +696,9 @@
 ; binding is forward and indirects through a cell keyed by the binding site's nom, so a pre-fill
 ; read is a map miss, the missing condition. it emits nif values, not names, so the egg's mop
 ; cannot break it. 0 when nothing needs boxing, else (prs' . body').
+; a cell with its outer binding's thunk at key 0; whether a name is bound in any book now
+(: (cellnew f) (pin (tablet 0) 0 f)
+   (glob? k) ((: (go m k s) (two? s && (peep <s k m == m ? (go m k >s) 1))) (tablet 0) k (stack ())))   ; m a fresh miss
 (: (lambp x) (two? x && == '\ <x && two? >>x) ; \ with a param, not quote
    (dsug n d) (atom? n ? (n . d) (dsug <n ('\ . >n + list d)))
    (lp x) (: a >x (atom? >a ? (0 . <a) (init a . last a)))
@@ -716,24 +719,25 @@
    ; a name wants a cell when something that runs before its slot is filled can read it: a read
    ; from a binding at or before it (for a lambda name, one under no \ or in a value, which no
    ; sibling's frame holds), or, for a value name, a read from anywhere the earlier bindings
-   ; reach through the let's own names
+   ; reach through the let's own names. a name bound twice always has one, each row a pin
    (boxset prs es) (: nm (map cap prs)
-     ; the first of each, as assoc and lidx find them: a name's position and def, a def's reads
+     ; a name's first position and def; its reads, every row of it together
      (firsts l i t) (atom? l ? t (firsts >l (i + 1) (peep t <l -1 < 0 ? (pin t <l i) t)))
      (first1 ps t) (atom? ps ? t (first1 >ps (two? (peep t <<ps ()) ? t (pin t <<ps (1 . ><ps)))))
      at (firsts nm 0 (tablet 0))
      df (first1 prs (tablet 0))
-     rd (first1 es (tablet 0))
-     (reads m) >(peep rd m ())
+     rd (foldl (t \ e \ pin t <e (>e + peep t <e ())) (tablet 0) es)
+     (reads m) (peep rd m ())
      (anyname m) (map cap (reads m))
      (lam? v) (lambp >(peep df v ()))
-     ; the earliest binding reading each name: any read, and a read under no lambda or in a value
+     (twice v) (1 < #(filter (n \ n == v) nm))
+     ; the earliest row reading each name: any read, and a read under no lambda or in a value
      (mark t x i) (peep t x -1 < 0 ? (pin t x i) t)
-     (seen l i ma mb) (atom? l ? [ma mb]
-                        (: rs (reads <l) lv !(lam? <l)
-                           (seen >l (i + 1) (foldl (\ t r (mark t <r i)) ma rs)
-                                            (foldl (\ t r (!>r || lv ? (mark t <r i) t)) mb rs))))
-     mm (seen nm 0 (tablet 0) (tablet 0))
+     (seen ps rs i ma mb) (atom? ps ? [ma mb]
+                            (: r ><rs lv !(lambp ><ps)
+                               (seen >ps >rs (i + 1) (foldl (\ t r (mark t <r i)) ma r)
+                                                     (foldl (\ t r (!>r || lv ? (mark t <r i) t)) mb r))))
+     mm (seen prs es 0 (tablet 0) (tablet 0))
      ; near: a read from a binding at or before v; a lambda name counts a sibling lambda's only
      ; bare, since its call comes after the pin
      (near v) (: k (peep at v 0) (0 <= peep (mm (lam? v ? 1 0)) v -1 <= k))
@@ -741,12 +745,13 @@
      ; captures, so it wants v's slot at construction, before that slot exists. the reached
      ; set only grows along the list, so one walk keeps it, each name added once
      (add s x) (peep s x 0 ? s (foldl add (pin s x 1) (anyname x)))
-     (walk l i s r) (atom? l ? r
-                       (: r2 (peep at <l -1 = i ? (pin r <l (peep s <l 0)) r)
-                          (walk >l (i + 1) (foldl add s (anyname <l)) r2)))
-     rch (walk nm 0 (tablet 0) (tablet 0))
+     (walk rs i s r) (atom? rs ? r
+                       (: v <<rs r2 (peep at v -1 = i ? (pin r v (peep s v 0)) r)
+                          (walk >rs (i + 1) (foldl add s (map cap ><rs)) r2)))
+     rch (walk es 0 (tablet 0) (tablet 0))
      (reach v) (peep rch v 0)
-     (filter (v \ (? (near v) 1 (lam? v) 0 (reach v))) nm))
+     un (foldl (a \ v \ (v == '_ || elem v a ? a (v . a))) () nm)
+     (filter (v \ (? (twice v) 1 (near v) 1 (lam? v) 0 (reach v))) (rev un)))
    ; breads: the read graph boxset takes -- per def, every sibling name it reads, tagged with
    ; whether the read sat under a \ (u). macros expand, but a head this let binds is a variable.
    ; ev.l's census hands boxfix-es the same graph off its own walk.
@@ -766,30 +771,42 @@
       (: nd (dsug <bs <>bs) (brefl >>bs ns bnd u (bref >nd (ns + bnd) u acc))))
      (map (p \ <p . bref >p 0 0 ()) prs))
    (mkcs bx) (map (v \ v . mint 0 . v) bx)
-   (cellbinds cs) (map (c \ <>c . list tablet 0) cs)
-   ; the cell read boxfix emits. a pre-fill read scares `missing` with the binder's name, and
-   ; the help's result is the value, terminal with nothing heard. `sent` is closure-private, so
-   ; no cell value poses as absence.
+   ; a cell starts with the name's outer binding, a lexical one in out or a global bound now,
+   ; read through a thunk at the cell's first read; with none it starts empty
+   (cellbinds cs out) (map (c \ <>c . (elem <c out || glob? <c ? (list cellnew (list '\ (mint 0) <c)) (list tablet 0))) cs)
+   ; the cell read boxfix emits: before the first pin, the outer binding, else `missing` with the
+   ; binder's name. `sent` is closure-private, so no cell value poses as absence
    cellread (: sent (mint 0)
                (\ c nm (: v (peep c nm sent)
-                          (v == sent ? (scare 'missing nm) v)))))
+                          (v == sent ? (: f (peep c 0 sent) (f == sent ? (scare 'missing nm) (f 0))) v)))))
 
 ; boxfix-core: the rewrite, refs via sub/subl since c0 has no analysis-time redirect. answers
 ; (cells pairs.. . body), or () when nothing boxes.
 ; the law: every row and the body see every row, so a read at or before its row's run is a
 ; cell's, missing until the pin. vis: the boxed let's names the read sees
-(: (boxfix-core prs body es) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
-   ; bnd: the lexical binder set, seeded with the scope's own names, so a local is never a macro head
+(: (boxfix-core prs body es out) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
+   ; bnd: the lexical binder set, seeded with the scope's own names, so a local is never a macro head.
+   ; cs holds cells (v m . v) and renames (v . m)
    (sub cs x bnd vis) (?
     (nom? x) (: p (assoc x cs)
                 (? (atom? p) x
+                   (nom? >p) >p
                    (elem x vis) (list cellread <>p (list '\ >>p))
                    x))
     (atom? x) x
     (: h <x (?
       (h == '\) (atom? >>x ? x (: r (lp x) ('\ . <r + list (sub (rmc cs <r) >r (<r + bnd) vis))))
-      (h == ':) (': . subl cs >x (ln >x) bnd vis)
+      (h == ':) (: rn (rens cs (ln >x) vis) bs (renb >x rn)
+                   (': . subl (rn + cs) bs (ln bs) bnd vis))
       (: m (macros h) (m && !(elem h bnd) ? (sub cs (m >x) bnd vis) (map (e \ sub cs e bnd vis) x))))))
+   ; an inner let rebinding a boxed name takes a fresh one: its own cell's outer would be the
+   ; boxed one's current value, which its thunk cannot reach, so it reads as missing instead
+   (rens cs ns vis) (foldl (a \ v \ (: p (assoc v cs)
+                                     (two? p && two? >p && elem v vis && !(two? (assoc v a)) ? ((v . mint 0) . a) a)))
+                           () ns)
+   (renb bs rn) (? (atom? rn) bs (atom? bs) bs (atom? >bs) bs
+                   (: nd (dsug <bs <>bs) p (assoc <nd rn)
+                      ((two? p ? >p <nd) . >nd . renb >>bs rn)))
    ; an inner let by the same law: ns its names
    (subl cs bs ns bnd vis) (?
     (atom? bs) bs
@@ -803,27 +820,36 @@
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
                            (cap p . d)))
-          (cs . cellbinds cs + map one prs . sub cs body ns0 ns0))))))
+          (cs . cellbinds cs out + map one prs . sub cs body ns0 ns0))))))
 ; the flat-list adapters: a `:` binding list -> (the rewritten list . the cells laid), the input
 ; and () when nothing boxes. boxfix-es takes the read graph; boxfix walks for its own. ev.c
 ; calls "boxfix" off the book, so c0 compiles through it: it must exist before ev.l does.
-(: (boxfix-es fs es) (bodyless? fs ? (fs . ())
-    (: pb (bpr fs) r (boxfix-core <pb >pb es)
+(: (boxfix-es fs es out) (bodyless? fs ? (fs . ())
+    (: pb (bpr fs) r (boxfix-core <pb >pb es out)
        (r ? ((catmap (p \ list <p >p) <>r + list >>r) . <r) (fs . ()))))
    (bodyless? l) (? (atom? l) 1 (atom? >l) 0 (bodyless? >>l))
    (bpr fs) (atom? >fs ? (0 . <fs)
-               (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r)))
-   (boxfix fs) <(boxfix-es fs (bodyless? fs ? () (breads <(bpr fs))))
-   ; a name bound twice in one `:` scares `rebound` with the name; `_` binds nothing. c0 checks
-   ; the same in C as it starts, so no scare leaves a boxfix it calls
-   (rebound fs) (: (twice l) (? (atom? l) () (== <l '_) (twice >l) (elem <l >l) <l (twice >l))
-                   n (twice (ln fs))
-                   (nom? n ? (scare 'rebound n) 0))
-   ; the same over a whole form as written, before a rename can hide the spelling; a quote is data
-   (rebounds x) (: (each1 l) (? (atom? l) 0 (: _ (rebounds <l) (each1 >l)))
-                   (? (atom? x) 0
-                      (&& (== <x '\) (atom? >>x)) 0
-                      (: _ (? (== <x ':) (rebound >x) 0) (each1 x)))))
+               (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r))))
+; boxlet: a let's rows boxed on their own read graph
+(: (boxlet fs b) <(boxfix-es fs (bodyless? fs ? () (breads <(bpr fs))) b))
+; prebox: the lets nested in a let's rows box first, so a cell's thunk of its outer binding is a
+; free read. d is under a lambda, where a body-less let answers its last row, and out of one it
+; binds globals and stays; l 1: x is a let's rows, 2: a form's operands
+(: (pbody h v) (atom? h ? v (pbody <h (last v)))        ; a sugared head's body in its lambdas
+   (prebox x b d l) (?
+    (l == 2) (atom? x ? x (prebox <x b d 0 . prebox >x b d 2))
+    l (? (atom? x) x
+         (atom? >x) [(prebox <x b d 0)]
+         (: nd (dsug <x <>x)                             ; a sugared head stays: it lowers its patterns
+            (<x . pbody <x (prebox >nd b d 0) . prebox >>x b d 1)))
+    (atom? x) x
+    (<x == '\) (atom? >>x ? x (: r (lp x) ('\ . <r + [(prebox >r (<r + b) 1 0)])))
+    (<x == ':) (: fs >x f0 (d && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+                  (': . boxlet (prebox f0 (ln f0 + b) d 1) b))
+    (nom? <x && !(elem <x b) && macros <x) x              ; a macro form waits for c0, which boxes it in scope
+    (prebox x b d 2)))
+; c0's door: out the names an enclosing binder holds, d under a lambda
+(: (boxfix fs out d) (boxlet (prebox fs (ln fs + out) d 1) out))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;

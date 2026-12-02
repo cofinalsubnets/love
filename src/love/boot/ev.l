@@ -193,12 +193,16 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x) fs1 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+           (: fs (lflat >x) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+              fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
               (letc . rows . wxb bs (ns + bnd) [rows #bnd #ns])))   ; a let's names all shadow throughout
      ; no macro lane: cprop's output is macro-free
      (fold c (mapi (e \ wx e bnd) x) bnd)))
+   ; nestbox: a let's nested lets boxed first, so the census sees a cell's read of its outer.
+   ; a sibling, so the rewrite it holds is laid once, as the census's is
+   (nestbox fs b d) (prebox fs b d 1)
    ; census: one walk of the defs answers boxfix's read graph and, per lambda sibling, the names
    ; it captures, resolved as ana will. an enclosing let's lambda sibling, seen from inside one of
    ; that let's lambda defs, is rebuilt at each reference from its imports, so its row reads there
@@ -229,7 +233,7 @@
     (own? x) (0 <= peep vt x -1 < #ns)                                              ; one of this let's names
     es (map (r \ <r . foldl (a \ e \ (own? <e ? ((<e . <>e) . a) a)) () >r) rs)  ; the sibling reads, for boxfix
     (tab l) (foldl (t \ r \ pin t <r r) {} l)                                      ; rows by name
-    bf (boxfix-es bs es) cs >bf ct (tab cs)
+    bf (boxfix-es bs es bnd) cs >bf ct (tab cs)
     (cell v) (: p (ct v) (two? p ? <>p v))
     (add y sh acc) (elem y sh || elem y acc ? acc (y . acc))
     ; res: a read into (row . seen). a name resolves the same at every read but one an outer
@@ -562,6 +566,12 @@
                (: n <(dsug <bs 0) (nom? n ? (n . colnms >>bs) (colnms >>bs))))
   ; ps over env: a mint for a name some value substituted under it reads, else the name kept
   (occn v e) (? (e == v) 1 (atom? e) 0 (occn v <e || occn v >e))
+  ; v read under no lambda, so before a let's later pins; a let rebinding v reads it so up to its own first row
+  (bare v e) (? (e == v) 1 (atom? e) 0 (<e == '\) 0
+                (<e == ':) (elem v (colnms >e) ? (bearly v >e) (any (bare v) >e))
+                (any (bare v) e))
+  (bearly v bs) (two? bs && two? >bs && (!(two? <bs) && bare v <>bs || <(dsug <bs 0) != v && bearly v >>bs))
+  (oearly v bs) (two? bs && two? >bs && (occn v <>bs || <(dsug <bs 0) != v && oearly v >>bs))   ; any read, a closure's too
   (bfresh ps env) (: vs (map cup (rmkeys ps env)) (map (p \ p . (p != '_ && any (occn p) vs ? (nom 0) p)) ps))
   (bsub env x) (?                                                                     ; capture-avoiding substitution
    (nom? x) (assq x env @ (_ . x) x x)
@@ -569,8 +579,18 @@
    (<x == '\) (atom? >>x ? x
       (: r (lp x) ps <r ren (bfresh ps env)                                ; a binder renames only where it would capture
          ('\ . (map cup ren + [(bsub (ren + rmkeys ps env) (last x))]))))
-   (<x == ':) (: y (': . dsrows >x) nms (colnms >y) ren (bfresh nms env)   ; whole-form: every row and the body see every row
-      (map (e \ bsub (ren + rmkeys nms env) e) y))
+   (<x == ':) (: y (': . dsrows >x) nms (colnms >y)                       ; whole-form: every row and the body see every row
+                 un (foldl (a \ n \ (elem n a ? a (n . a))) () nms)          ; a name bound twice is one cell, so one name
+                 ren (bfresh un env)
+                 in (map (e \ bsub (ren + rmkeys nms env) e) y)
+                 ; a name read at or before its first row starts at its outer value: when the
+                 ; substitution or a rename moves that, it is bound around the let by its new name.
+                 ; a substituted value stands anywhere, so any read binds it; a renamed outer may
+                 ; not exist, so only a bare read, which would have scared anyway
+                 (outer n) (: r (assq n ren @ (_ . m) m n) s (assq n env) o (s @ (_ . v) v n)
+                              (n == '_ || r == o || !((two? s ? oearly bearly) n >y) ? () [r o]))
+                 out (catmap outer un)
+              (atom? out ? in (': . out + [in])))
    (map (e \ bsub env e) x))
   (dsrows bs) (atom? >bs ? bs (dsug <bs <>bs @ (n . d) (n . d . dsrows >>bs)))   ; (f a) B as f (\ a B), so the renaming sees f
   (beta lam as) (: r (lp lam) ps <r np #ps                               ; apply a lambda to args (curried)
@@ -622,15 +642,17 @@
        (relam x r (cprop >r (sehide <r se) fl 0 (<r + bnd) (<r + pb))))))          ; the body is a value -> op 0
   ; se is the let's own scope, its names hidden on the way in: each binding pins its name as it
   ; goes, so a value sees the bindings before it and the body sees them all
-  (cpbinds bs se fl op bnd pb) (?
+  ; a name bound twice (dn) is a cell's, so it enters se as unknown
+  (cpbinds bs se fl op bnd pb dn) (?
    (atom? bs) bs
    (atom? >bs) (keep1 bs (cprop <bs se fl op bnd pb))                              ; the let's body inherits the let's op
    (: nd (dsug <bs <>bs) nm <nd v1 (cprop >nd se fl 0 bnd pb)       ; a binding value is a value -> op 0
-      _ (pin <se nm (propk? v1 || inlinable? nm v1 ? [nm v1]                  ; a const or a known pure lambda enters se,
+      _ (pin <se nm (elem nm dn ? segone
+                     (propk? v1 || inlinable? nm v1) [nm v1]                  ; a const or a known pure lambda enters se,
                       (nom? v1 && v1 != () && elem v1 bnd && peep <se v1 0 == 0) [segal v1 (cpkind v1 se bnd)]   ; a local of an outer scope its alias,
                       (cpkind v1 se bnd @ k (k ? [segk k] segone))))                 ; else its kind
       b (two? <bs ? (usug <bs v1) segone)                                    ; a define keeps its sugar
-      (b == segone ? (keep3 bs nm v1 (cpbinds >>bs se fl op bnd pb)) (keep3 bs <bs b (cpbinds >>bs se fl op bnd pb)))))
+      (b == segone ? (keep3 bs nm v1 (cpbinds >>bs se fl op bnd pb dn)) (keep3 bs <bs b (cpbinds >>bs se fl op bnd pb dn)))))
   ; an alias row nothing else in the let reads goes; a bodyless let's rows bind, and a const's
   ; row stays for the glaze's autospec, which reads it
   (cpdead bs) (cpbless? bs || !(cpalr bs) ? bs (: t (ocnt bs {})
@@ -651,7 +673,8 @@
    (nom? x ? (cpent x se @ (n . e . _) (n == segal ? (cpsee e x se ? e x) n == segk ? x e) x) x)   ; const/known-lambda var -> value, an alias its local
    (<x @
    '\ (cplam x se fl op bnd pb)
-   ': (ln >x @ ns (: s (sehide ns se) d (cpdead (cpbinds >x s fl op (ns + bnd) (ns + pb)))
+   ': (ln >x @ ns (: s (sehide ns se) dn (filter (n \ n != '_ && 1 < #(filter (m \ m == n) ns)) ns)
+                    d (cpdead (cpbinds >x s fl op (ns + bnd) (ns + pb) dn))
                     (atom? >d ? <d (keep x d ':))))
    '? (cpif >x se fl op bnd pb @ r (two? r && atom? >r ? <r (keep x r '?)))   ; a lone arm is the cond
    h (: e0 (nom? h ? (cpent h se) ())
@@ -722,7 +745,7 @@
   (burn fl) (: b >fl _ (pin b 0 (left fl - peep b 'z 0)) ((<fl - 1) . b))
   (nsz y) (? (two? y) (nsz <y + nsz >y) 1)
   ; lower: cprop then jotin. bnd seeds (), not 0: `list + 0` would carry 0 into every binder set
-  (lower y) (: _ (rebounds y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ()))
+  (lower y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ())
   ; a bare symbol is a variable reference, except (), a literal: as a variable it would become a
   ; spurious import. the test is `!= ()`, not nil?: boxfix's cell names are nameless mints, also
   ; nil?, and must still reach ava.
