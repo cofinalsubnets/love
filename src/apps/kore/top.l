@@ -192,7 +192,7 @@
    tp-nap 60
    ; keys as bytes: one, then the rest already typed, so a sequence comes whole; -7 at the end
    (tp-read p) (see p @ c (c < 0 ? -7 (: (more acc) (heed p 5 ? (more (see p . acc)) (rev acc)) (c . more ()))))
-   (tp-key st c)
+   (tp-press st c)
     (? (c = 113 || c = 81) (pin st 'bye 1)                       ; q Q
        (c = 99) (pin st 'cmd !(peep st 'cmd 0))
        (elem c [80 77 84 78]) (pin st 'sort (c @ 80 8 77 9 84 10 0))
@@ -207,7 +207,7 @@
     (: f (tp-due n d d st (_ \ 0))
        (stage-run (pins f 'show (w \ h \ (take h (lines (tp-frame st w h)) @ ls
                                        (foldl (a \ l \ a + "\r\n" + l) ("\e[H\e[2J" + <ls) >ls)))
-                         'step (ks \ map (tp-key st) ks))))
+                         'step (ks \ map (tp-press st) ks))))
 
    ; ---- the rich face ------------------------------------------------------------
    ; an engine and a seat, as less.l is: tr-step takes one key into the state tablet and
