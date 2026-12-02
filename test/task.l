@@ -283,4 +283,13 @@
      puts "parent",
      wear (),
      "parent" = slurp a && "child" = slurp b))
+
+ ; back from a switch, a task's node keeps no copy of its stack: what the stack held dies
+ (: (live _) (please 1, please 1, peep (gauge 0) 8 0)
+    (hold n) (: l (map (+ 1) ^n)
+                _ (twirl (_ \ 0) 0 @ p (rest 0, catch p))
+                #l)
+    w0 (live 0)
+    _ (hold 100000)
+    (live 0 - w0 < 50000))
 )
