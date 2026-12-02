@@ -125,6 +125,7 @@
     L "src/apps/x11.l" '("x11") '("x11") '(),
     L "src/apps/lux/wire.l" '() '("xwire") '("mitty" "libra"),
     L "src/apps/window.l" '() '("window") '("lux"),
+    L "src/apps/lore/lore.l" '("lore" "play") '() '(),
     L "src/apps/mitty/wharf.l" '() '("wharf") '("window" "font" "seek"),
     L "src/apps/mitty/slip.l" '() '("slip") '(),
     L "src/apps/stow.l" '() '("stow") '(),
@@ -170,7 +171,6 @@
     L "src/apps/roster.l" '("bake") '("\"" "m" "roster") '(),
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
     L "src/apps/uu.l" '() '("uu") '(),
-    L "src/apps/lore/lore.l" '("lore" "play") '() '(),
     L "src/apps/lore/rove.l" '() '("rove") '("x11"),
     L "src/apps/lore/console.l" '() '("console") '("mitty" "window" "src/apps/lore/rove.l"),
     L "src/apps/lore/view.l" '() '("view") '("src/apps/lore/rove.l" "mitty" "src/apps/lore/console.l" "window"),
@@ -282,7 +282,6 @@
       "src/apps/lore/grass.l" 1
       "src/apps/lore/grass99.l" 1
       "src/apps/lore/grove.l" 1
-      "src/apps/lore/lore.l" 1
       "src/apps/lore/meadow.l" 1
       "src/apps/lore/mesh.l" 1
       "src/apps/lore/mixer.l" 1
