@@ -619,12 +619,14 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty)                         ; a value lo.l carries as the wide value's parts
+   (wval? g ty) (d128? ty || av? g && llt? ty)     ; a value lo.l carries as the wide value's parts: avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
-                   (d128? ta) ta tb)                ; a word side converts to the wide side's type
+                   (d128? ta) ta (d128? tb) tb
+                   (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
+                   (llt? ta) ta tb)                 ; a word side converts to the wide side's type
    ; a fresh n-byte frame cell -> its (negative) offset; every cell registers in g 'slots
    ; ((off n)..), the frame's object map
    (nslot g n) (: off -(peep g 'off 0 + n)

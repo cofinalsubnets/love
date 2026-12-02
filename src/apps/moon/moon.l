@@ -1094,21 +1094,39 @@
    ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body.
    ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
    ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
-   ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none
+   ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none.
+   ; avrdi.o: long long's, over di.c and dicvt.c, a long long in r25:r18 and the right one in
+   ; r17:r10 where the body's C wants them already; add, subtract, compare, negate and rotate laid
+   ; here, the compares answering in SREG, the _s8 forms taking a signed byte in r26
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
-       hl '(22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
-       hs (nm = "avrmul.o" ? [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
-             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 '(18 19 20 21 22 23 24 25) ()]
-              ['__divmodsi4 '(18 19 20 21 22 23 24 25) ()] ['__mulsi3 hl ()]])
+       hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
+       hs (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+             (nm = "avrdi.o")
+              (map (h \ [h (elem h '(__floatdisf __floatundisf) ? hl dl) ()])
+                   '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3 __floatdisf __floatundisf __fixsfdi __fixunssfdi))
+             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
+       (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
+                                                 (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
+       (chain h o1 o2) [['label h] ['raw (catall (map (i \ ab 'avr5 (i = 0 ? o1 o2) [['r (18 + i)] ['r (10 + i)]]) ^8))] '(ret)]
+       rs (nm = "avrdi.o" ?
+             [(chain '__adddi3 'add 'adc) (chain '__subdi3 'sub 'sbc) (chain '__cmpdi2 'cp 'cpc)
+              [['label '__negdi2] ['raw (catall (map (n \ ab 'avr5 'com [['r n]]) '(25 24 23 22 21 20 19) + [(ab 'avr5 'neg '((r 18)))]
+                                                 + map (n \ ab 'avr5 'sbci [['r n] ['im 255]]) '(19 20 21 22 23 24 25)))] '(ret)]
+              (s8 '__adddi3_s8 'add 'adc) (s8 '__cmpdi2_s8 'cp 'cpc)
+              [['label '__rotldi3]
+               ['raw (catall ([(ab 'avr5 'push '((r 16))) (ab 'avr5 'andi '((r 16) (im 63))) (ab 'avr5 'breq '((rel 22)))]
+                      + map (i \ ab 'avr5 (i = 0 ? 'add 'adc) [['r (18 + i)] ['r (18 + i)]]) ^8
+                      + [(ab 'avr5 'adc '((r 18) (r 1))) (ab 'avr5 'dec '((r 16))) (ab 'avr5 'brne '((rel -22))) (ab 'avr5 'pop '((r 16)))]))]
+               '(ret)]])
        (keep outs) (filter (n \ nelem n outs) '(18 19 20 21 22 23 24 25 26 27 30 31))
        (one [h outs mvs])
         (: ks (keep outs)
            [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
             ['call (name ("__c" + snip (string h) 1 #(string h)))]
             ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)])
-       ns (map (h \ string <h) hs)
-       (objelf 'avr (catall (map one hs)) () ns () () () () () () ()))
+       ns (map (h \ string <h) hs + map (r \ string (<r 1)) rs)
+       (objelf 'avr (catall (map one hs + rs)) () ns () () () () () () ()))
    ; the driver's libc: a link still owing strong symbols pulls moonlibc + lm + sys, compiled
    ; from the sources beside us, member by need. -nostdlib leaves it off. noms still owed are
    ; said at once (a misspelling, an undefined function, a goto label gen spells main.<lbl>)
@@ -1314,8 +1332,8 @@
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
-       ; is its helpers alone, under libgcc's names, and avrhw.o and avrmul.o laid here
-       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()]])
+       ; is its helpers alone, under libgcc's names, and avrhw.o, avrmul.o and avrdi.o laid here
+       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()] ["avrdi.o" "" ()]])
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
