@@ -2475,8 +2475,8 @@
        [items ()])
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
-   ; an address's word: avr's function address is a word address, R_AVR_16_PM's
-   (imfix g r) (av? g && g 'fns (string <r) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
+   ; an address's word: avr's function or code label address is a word address, R_AVR_16_PM's
+   (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
@@ -2587,7 +2587,7 @@
            (r @ 'no 'no [<r <>r <>e]))
        'str
         (nlab g ".S" @ l (pin g 'strs ([l <>e] . g 'strs), [l 0 ['ptr (gchar g)]]))
-       'lsym [(name <>e) 0 '(ptr void)]         ; a label's address, spelled by cgsdecl
+       'lsym (name <>e @ l (pin g 'codels (l . peep g 'codels ()), [l 0 '(ptr void)]))   ; a label's address, spelled by cgsdecl
        'var
         (peep (g 'fns) <>e () ? [(intern <>e) 0 ['ptr (fnty g <>e)]]
            (peep (g 'glob) <>e 0 @ en

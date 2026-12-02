@@ -12,7 +12,8 @@
 #   skip    not held to anything here: assumes a 64-bit long, or no witness
 #   nogcc   held to x86-64 alone
 #   gnopie  an address as an "i" operand: gcc wants no pie
-# usage: ccbat.sh TARGET OUTDIR LOVE   (TARGET: a64 rv64 rv32 xtensa mips wasm t32a i386 i386m16 t16 t32)
+#   int16   answers otherwise on a 16-bit int: held to the target's gcc alone, not to x86-64
+# usage: ccbat.sh TARGET OUTDIR LOVE   (TARGET: a64 rv64 rv32 xtensa mips wasm t32a i386 i386m16 t16 t32 avr)
 . test/gate/skip.sh
 . test/gate/a64run.sh
 . test/gate/cclib.sh
@@ -40,6 +41,7 @@ nolibc=
 skip=
 nogcc=
 gnopie=
+int16=
 d=${ho:?}/cc-$tgt
 rm -rf "${d:?}"
 mkdir -p "$d"
@@ -268,6 +270,69 @@ case $tgt in
     gref() {
       moonrun -t rv32 -os none -Dmain=cc_main -c -o "$1.o" "$2" \
         && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o"
+    } ;;
+  avr)
+    # the 328p on qemu's uno, held to avr-gcc and, but for int16's, to our x86-64's low byte. gcc's
+    # objects link with ours, over our helpers, and read moon's headers, having no libc of their own
+    for tool in qemu-system-avr avr-gcc; do have $tool || gate_skip "$name: no $tool, skipped"; done
+    a64_qemu="sh $PWD/test/gate/avruno.sh"
+    pretty="qemu uno"
+    GCC=avr-gcc
+    x64ref=1
+    exitonly=1
+    mflags="-mmcu=atmega328p -Dmain=cc_main -c"
+    # no lane on avr yet: a long long most, and the builtins, asm and alloca it has none for
+    refuse="22-cast 73-unsigned 81-builtins 86-ulit 100-complex 105-fneg 106-param4 107-u2d 108-d2u 109-dstore
+      111-int128 122-uintcmp 123-predef 127-extension 128-bswap 129-sync 133-popcount 135-uac 151-w128fuzz
+      152-rotate 155-kprop 160-rangeinit 169-littype 170-constfold 172-condsplice 193-bswapcase
+      197-ffsdigit 209-procasm 212-narrowstore 213-postinc 214-bytegather 215-tablerows 216-tophalf
+      217-chainorder 218-unsignedtypes 220-gnulibshapes 222-globalargs 228-strictalign 230-gnuc 253-case-range 254-declarators 256-inline-retaddr 259-mode 260-inline-overflow 261-overflow-types 262-inline-weight 263-swrap-table 265-atomics 266-vaarg-struct 268-overflow-p 269-builtin-alloca 273-loopsplit
+      277-asm-mla 278-f32-fuzz 280-cxf-fuzz 284-asm-kr 288-asm-param 297-frameaddr 307-asmw 308-negnan
+      314-u128union 315-alloca-stack 315-rgnnest 316-data-fn-laid 316-rot64 326-enum-wide 330-alloca-left
+      332-asm-xmm 343-gpress 344-fixedregs 346-armasm 349-inline-body 351-far-index 352-u128abi 354-idioms
+      355-cplxarg 357-asmoutaddr 362-w128ops 363-u64float 364-w128float 365-flofold 366-mulk
+      367-structlocals 368-retwiden 370-narrowop 371-hoist 372-structcopy 374-kelse 378-extbounds
+      379-selcost 381-lowhalf 385-packedinit 391-structsite 392-kernshapes 395-asmwide 397-typefacts
+      398-cpyarr"
+    # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
+    # long in a static initializer, a wide literal laid in an int
+    wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
+      279-packed-bitfield 325-init-fold 347-kernel-forms 358-alignof 359-bfvalue 360-bfwide 361-bfpack
+      400-packed-member"
+    nolibc="110-param5 114-rmwlv 115-rmwop 134-tentative 146-declscope 147-enumscope 148-tagscope 149-paste
+      150-alloc 154-blockextern 158-gnukw 159-stmtexpr 162-constexpr 164-switchtab 165-constcond
+      166-condconv 283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow
+      303-arena-churn 304-size-classes 345-jmpsave 348-libcmore 353-intuint 356-vafnval 390-qualon
+      callpark"
+    # undefined on a 16-bit int (a shift past it, a copy past an array sized by a long), refused
+    # at one level only, or past the 328p's 2 KB of ram
+    skip="104-u32wrap 168-pushtest 207-repstring 327-bcp-splice 100-aligned 216-namedvarargs 373-halfidx
+      393-zinit"
+    int16="24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals 95-libcfill
+      96-sqliterungs 97-muslrungs 99-muslimage 101-vla 119-enumbf 121-truthint 124-promsz 126-clitbound
+      136-c11 138-ucn 140-fsuffix 141-structlabel 142-syntax 144-gnubuiltins 145-attrpos 167-astinline
+      171-exprinl 175-offsetof 189-asmbits 192-anonunion 196-locallabel 202-asmdeadimm 224-uprom
+      231-packunion 271-asm-vector 287-sexpr-asm 291-enumahead 306-attrlist 311-coldsplit 313-desigover
+      320-mimm 322-typedef-aligned 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
+      375-splitcall 377-copyfwd 380-initcover 382-coalesce 384-ptrstep 396-swprune"
+    # gcc takes a null pointer's compare as no constant; its long double is 8 bytes, wanting a libgcc's
+    # binary64 helpers, where moon's is a double's 4
+    nogcc="250-nullcmp-static 405-ldouble"
+    # main's int out the uart, low byte first, then the spin avruno.sh waits on
+    { echo 'int cc_main(int, char **);'
+      echo 'int main(void){ static char n[] = "t", *av[] = { n, 0 }; int r = cc_main(1, av);'
+      echo ' *(volatile unsigned char *) 0xc1 = 8; *(volatile unsigned char *) 0xc6 = r; *(volatile unsigned char *) 0xc6 = r >> 8; return r; }'
+      cc_floor | sed 's/unsigned long n/__SIZE_TYPE__ n/'
+      echo 'int memcmp(const void *a, const void *b, __SIZE_TYPE__ n){'
+      echo ' const unsigned char *x = a, *y = b; for (; n; n--, x++, y++) if (*x != *y) return *x - *y; return 0; }'
+    } > "$d/run.c"
+    moonrun -t avr -mmcu=atmega328p -O2 -c -o "$d/run.o" "$d/run.c" || fail "mooncc run.c"
+    blink() {
+      moonrun -t avr -mmcu=atmega328p -o "$2.elf" "$1" "$d/run.o" && LOVE_NO_IMAGE= "$m" objcopy -O binary "$2.elf" "$2"
+    }
+    gref() {
+      avr-gcc -mmcu=atmega328p -O0 -w -ffreestanding -fno-builtin -isystem src/apps/moon/include -Dmain=cc_main \
+        -c "$2" -o "$1.o" && blink "$1.o" "$1"
     } ;;
   t16|t32)
     thumb_board $tgt "$d"
@@ -815,8 +880,8 @@ EOF
   fi
   echo "va128: a variadic __int128 refused by name, a fixed one passed" ;;
 esac
-if [ -n "$exitonly" ]; then
-  # -ftrivial-auto-var-init=zero clears every word of a VLA and an alloca block
+if [ -n "$exitonly" ] && [ $tgt != avr ]; then
+  # -ftrivial-auto-var-init=zero clears every word of a VLA and an alloca block; avr refuses alloca
   cat > "$d/avz.c" <<'AVZ'
 static void __attribute__((noinline)) dirty(void) { volatile char b[1024]; for (int i = 0; i < 1024; i++) b[i] = 255; }
 static int __attribute__((noinline)) v(int n) { char a[n]; int s = 0; for (int i = 0; i < n; i++) s += a[i] != 0; return s; }
@@ -840,7 +905,7 @@ same() {
     diff "$5" "$1" 2>/dev/null | head -20 >&2
     fail "$b: stdout ($2) differs from $3's"; }
 }
-n=0; ngcc=0
+n=0; ngcc=0; n16=0
 for b in $progs; do
   g=$r/res/$b.g; hasg=; [ -f "$g.rc" ] && hasg=1
   if [ -n "$hasg" ]; then
@@ -860,12 +925,16 @@ for b in $progs; do
       [ "$rt" -lt 128 ] || fail "$b: our binary ($fl) died on a signal ($rt)"
       continue
     fi
-    [ -z "$x64ref" ] || same "$o" "$fl" "our x86-64" "$d/$b.xrc" "$d/$b.xout"
+    if inlist "$b" "$int16"; then
+      [ "$rt" -ne "$(cat "$d/$b.xrc")" ] || fail "$b: ours ($fl) answers as our x86-64 -- take it off int16"
+    else
+      [ -z "$x64ref" ] || same "$o" "$fl" "our x86-64" "$d/$b.xrc" "$d/$b.xout"
+    fi
     [ -z "$hasg" ] || same "$o" "$fl" "$GCC" "$g.rc" "$g.out"
   done
   if inlist "$b" "$hosted"; then nhost=$((nhost + 1))
   elif inlist "$b" "$narrow"; then nnar=$((nnar + 1))
-  else n=$((n + 1)); [ -z "$hasg" ] || ngcc=$((ngcc + 1)); fi
+  else n=$((n + 1)); [ -z "$hasg" ] || ngcc=$((ngcc + 1)); inlist "$b" "$int16" && n16=$((n16 + 1)); fi
   # a passed case's files go (a static .g is ~3 MB); a failing one keeps them
   rm -f "${r:?}/${b:?}".* "${r:?}/res/${b:?}".* "${d:?}/${b:?}".*
 done
@@ -1013,7 +1082,7 @@ fi
 
 [ $n -gt 0 ] || fail "no programs ran from test/cc/"
 say="$name: $n programs answer $where, plain and -Os"
-[ -z "$x64ref" ] || say="$say, as on x86-64"
+[ -z "$x64ref" ] || say="$say, as on x86-64$([ $n16 -eq 0 ] || echo " but $n16 int16's")"
 [ -z "$GCC" ] || say="$say, $ngcc as $(basename "$GCC") does"
 for c in "$nref refuse" "$nwide wide-refused-by-both" "$nnar narrow" "$nhost hosted" "$nlibc want-a-libc" "$nskip skipped"; do
   case $c in 0\ *) ;; *) say="$say, $c" ;; esac

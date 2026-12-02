@@ -96,7 +96,8 @@
 
    ;; the linker's field writer: kind, the field's bytes, S + A, P -> the bytes, () out of reach. as lld
    ;; has them: a branch counts from P + 2, wants an even S + A - P, and only breq's kind checks its reach;
-   ;; a pm kind wants an even target, and 16 keeps the low half, so data at 0x800000 up reads as its ram address
+   ;; a pm kind wants an even target, and 16 keeps the low half, so data at 0x800000 up reads as its ram address;
+   ;; a gs kind is pm within a word's reach, and out of reach past it, where avr-ld would lay a stub
    (av-set w m q) ((w & (0xffffffff ^ m)) | av-put m q)
    (avr-refix k bs t0 p w)
     (: t (s64 t0) v (t - p - 2) o (bs 0 | (bs 1 << 8)) ev (t % 2 = 0) evv (v % 2 = 0)
@@ -113,6 +114,8 @@
           (k == 'avhi8neg) (ldi ((0 - t) >> 8))
           (k == 'avlo8pm) (ev ? (ldi (t // 2)))
           (k == 'avhi8pm) (ev ? (ldi ((t // 2) >> 8)))
+          (k == 'avlo8gs) (ev && 0 <= t < 0x20000 ? (ldi (t // 2)))
+          (k == 'avhi8gs) (ev && 0 <= t < 0x20000 ? (ldi ((t // 2) >> 8)))
           (scare 'avr-refix k)))
 
    ;; -- the compiler's backend: each IR register a pair, its low register's number here. r0 is
@@ -181,11 +184,14 @@
                    (a2 'mul a b) (aw-mov 30 0) (a2 'mul a (b + 1)) (a2 'add 31 0) (a2 'mul (a + 1) b) (a2 'add 31 0)
                    (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)]))))
 
-   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]
+   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
+   ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
+   (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
-    (? (base = 'sp) [(catall [(av-rsp 0) (aw-addk 30 (off + 1))]) 30 0]
+    (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
        (: b (ap base)
           (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
+             (b = 28) [(av-sreg (catall [(aw-mov 30 b) (aw-addk 30 off)])) 30 0]
              [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
    (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])
    (av-stb p q s) (ao 'std [['dsp (p = 28 ? 'Y 'Z) q] (aR s)])
@@ -272,6 +278,7 @@
    (avr-call label) [(fix 4 'avcall label 0x940e0000)]
    (avr-callr d) (catall [(aw-mov 30 (ap d)) (ao 'icall ())])
    (avr-jmpr d) (catall [(aw-mov 30 (ap d)) (ao 'ijmp ())])
+   (avr-jmpt d tl labs) (avr-jmpr d)
    ;; la: ldi's low and high halves, into r16 up or through Z
    (av-ldiw r) (ao 'ldi [(aR r) (aK 0)] @ [lo hi] (lo | hi << 8))
    (avr-la d label)
@@ -303,7 +310,7 @@
           ('push . avr-push) ('pop . avr-pop) ('neg . avr-neg) ('not . avr-not)
           ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
           ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
-          ('jmpr . avr-jmpr) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
+          ('jmpr . avr-jmpr) ('jmpt . avr-jmpt) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
           ('raw . 1)
           ('ret . (ao 'ret ()))
           ('nop . (le16 0))

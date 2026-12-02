@@ -1091,16 +1091,20 @@
        ws (map string (['exit '__do_copy_data '__do_clear_bss] + vs))
        (objelf 'avr (catall fs) () ws () ws () () () () ()))
    ; the integer helpers keep every register but their answers, whatever a caller's compiler
-   ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body
-   (avr-hw _)
+   ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body.
+   ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
+   ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
+   ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none
+   (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
-       hs '((__udivmodhi4 (22 23 24 25)) (__divmodhi4 (22 23 24 25))
-            (__udivmodsi4 (18 19 20 21 22 23 24 25)) (__divmodsi4 (18 19 20 21 22 23 24 25))
-            (__mulsi3 (22 23 24 25)))
+       hl '(22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
+       hs (nm = "avrmul.o" ? [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 '(18 19 20 21 22 23 24 25) ()]
+              ['__divmodsi4 '(18 19 20 21 22 23 24 25) ()] ['__mulsi3 hl ()]])
        (keep outs) (filter (n \ nelem n outs) '(18 19 20 21 22 23 24 25 26 27 30 31))
-       (one (h outs))
+       (one [h outs mvs])
         (: ks (keep outs)
-           [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks))]
+           [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
             ['call (name ("__c" + snip (string h) 1 #(string h)))]
             ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)])
        ns (map (h \ string <h) hs)
@@ -1310,8 +1314,8 @@
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
-       ; is its helpers alone, under libgcc's names, and avrhw.o laid here
-       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()]])
+       ; is its helpers alone, under libgcc's names, and avrhw.o and avrmul.o laid here
+       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()]])
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
@@ -1319,7 +1323,7 @@
    ; one roster member, compiled -> [name bytes]
    (rtmem1 tgt os vb e)
     (: nm (e 0) src (e 1) is (e 2)
-       [nm (!#src ? (elf-flat (tgt = 'avr ? (avr-hw 0) (mksys-bytes tgt)))
+       [nm (!#src ? (elf-flat (tgt = 'avr ? (avr-hw nm) (mksys-bytes tgt)))
                     (elf-flat (cc-objbytes src (rtflags tgt os vb is))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))

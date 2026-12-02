@@ -3,7 +3,11 @@
 #ifndef NULL
 #define NULL ((void*)0)
 #endif
+#ifdef __AVR__
+typedef __SIZE_TYPE__ size_t;
+#else
 typedef unsigned long size_t;
+#endif
 typedef struct _IO_FILE FILE;   /* opaque */
 extern FILE *stdin, *stdout, *stderr;
 #define EOF (-1)

@@ -1554,6 +1554,9 @@
     (? (arr? ty || stru? ty || varr? ty) ini
        (ini @ ('init (x)) (two? x && elem <x '(dfield didx init) ? ini x)   ; one level: {{0}} is not a scalar's
               ini))
+   ; a wide literal laid in an array of another element width: C's constraint (6.7.9p15)
+   (wlitw? ps ty ini) (arr? ty && !(ptr? <>ty) && two? ini && <ini = 'clit && arr? <>ini && tsz ps <>ty != tsz ps <><>ini)
+   (wlitbad _) (clblame "a wide literal initializes an array of another element width")
    (fillarr ps ty ini)
     (arr? ty && <>>ty = 0 && charm? (initcount ps <>ty ini) ?
        ['arr <>ty (initcount ps <>ty ini)] ty)
@@ -1940,7 +1943,8 @@
                                     (old = 'none ? (pull (ps 'locals) name 0) (pin (ps 'locals) name old),
                                      atom? r ? ()
                                        (<r @ ini
-                                          [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r])))   ; [] local: infer size
+                                          (wlitw? ps ty ini ? (wlitbad 0)
+                                             [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r]))))   ; [] local: infer size
                                  [([name ty ()] + pinl) ts3])))))
                    (more ts2 acc)
                     (one ts2 @ r
@@ -2735,7 +2739,7 @@
                                          (atom? >dims && <dims = 0 ?      ; a lone []: size from init, or 0
                                              (!(peekp rest0 "=") ? [[nm ['arr t2 0] ()] rest0]      ; incomplete, size 0
                                                 (pinit ps >rest0 @ ir
-                                                   (atom? ir ? ()
+                                                   (? (atom? ir) () (wlitw? ps ['arr t2 0] <ir) (wlitbad 0)
                                                       (initcount ps t2 <ir @ n
                                                          (charm? n ?
                                                             [[nm ['arr t2 n] <ir] <>ir])))))
@@ -2743,12 +2747,12 @@
                                             (mkarr t2 dims @ aty0
                                                (peekp rest0 "=" ?     ; T a[n].. = init
                                                    (gpinit ps nm aty0 >rest0 @ ir
-                                                      (atom? ir ? ()
+                                                      (? (atom? ir) () (wlitw? ps aty0 <ir) (wlitbad 0)
                                                          [[nm (fillarr ps aty0 <ir) <ir] <>ir]))
                                                   [[nm aty0 ()] rest0]))))))
                                 (peekp ts3 "=")
                                  (gpinit ps nm t2 >ts3 @ r
-                                    (atom? r ? ()
+                                    (? (atom? r) () (wlitw? ps t2 <r) (wlitbad 0)
                                        ; a later declarator arrives with its dims parsed (t2 the
                                        ; whole array type), so a lone [] bound fills in here too
                                        [[nm (fillarr ps t2 <r) (scini t2 <r)] <>r]))
