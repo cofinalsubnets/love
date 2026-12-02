@@ -520,7 +520,7 @@ void k_drop(void *p) { free(p); }
 
 
 // the ramfs: the initrd (srctree through vfs.c) lays one row per file at boot, each section
-// decoding at its first read; the first write copies a file into the heap. k_grab, not alloc:
+// decoding at its first read; the first write copies a file into the heap. k_grab, not love_realloc:
 // a vt method has no g. ms is the baked mtime
 #include "archive/ustar.h"
 #include "archive/srctree.h"
@@ -2220,7 +2220,7 @@ static bool fbinit(void) {
 static bool cbinit(void) {
   const uintptr_t rows = kfb.height / (kface.h * kfb.scale),
                   cols = kfb.width / (kface.w * kfb.scale);
-  // kmallocw, not alloc: cbinit runs before ini, so no g exists yet
+  // kmallocw, not love_realloc: cbinit runs before ini, so no g exists yet
   uint32_t sn = k_sn(rows, cols), hl = k_hl(cols), tw = 1;
   if (!(kcb = kmallocw(b2w(cb_size(rows, cols, sn) + cb_hsize(hl, cols) + cb_tsize(rows, cols)))))
     sn = hl = tw = 0, kcb = kmallocw(b2w(cb_size(rows, cols, 0)));   // no room: the grid alone

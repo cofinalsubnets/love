@@ -18,12 +18,12 @@ static void *pl_grow(void *p, uintptr_t n, uintptr_t *cap, uintptr_t w, int *bad
  if (n <= *cap) return p;
  uintptr_t c = *cap ? *cap : 16;
  while (c < n) c *= 2;
- void *q = alloc(NULL, c * w);
+ void *q = love_realloc(NULL, c * w);
  if (!q) return *bad = 1, p;
- if (p) memcpy(q, p, *cap * w), alloc(p, 0);
+ if (p) memcpy(q, p, *cap * w), love_realloc(p, 0);
  return *cap = c, q; }
 static void bag_ini(struct bag *b) { *b = (struct bag){0}; b->at = pl_grow(NULL, 1, &b->cp, sizeof *b->at, &b->bad); if (b->at) b->at[0] = 0; }
-static void bag_fin(struct bag *b) { if (b->v) alloc(b->v, 0); if (b->at) alloc(b->at, 0); }
+static void bag_fin(struct bag *b) { if (b->v) love_realloc(b->v, 0); if (b->at) love_realloc(b->at, 0); }
 static void bag_put(struct bag *b, struct pv const *v) {
  b->v = pl_grow(b->v, b->nv + 1, &b->cv, sizeof *b->v, &b->bad);
  if (!b->bad) b->v[b->nv++] = *v; }
@@ -90,7 +90,7 @@ static flo_t *pl_planes(word l, uintptr_t *n, int *bad) {
  if (*bad) return NULL;
  for (uintptr_t i = 0; i < m; i++, l = B(l)) {
   word const q = A(l);
-  if (!chainp(q) || !chainp(B(q)) || !isnum(A(B(q))) || !pl_num3(A(q), p + 4 * i)) return alloc(p, 0), *bad = 1, NULL;
+  if (!chainp(q) || !chainp(B(q)) || !isnum(A(B(q))) || !pl_num3(A(q), p + 4 * i)) return love_realloc(p, 0), *bad = 1, NULL;
   p[4 * i + 3] = toflo(A(B(q))); }
  return *n = m, p; }
 
@@ -119,7 +119,7 @@ static struct g *pl_emit(struct g *g, struct bag *b, bool one) {
      p = word(ini_chain(bump(g, chain_req), (intptr_t) x, (intptr_t) p)); } }
    ps = word(ini_chain(bump(g, chain_req), (intptr_t) p, (intptr_t) ps)); }
   r = one ? ps : word(ini_chain(bump(g, chain_req), (intptr_t) ps, (intptr_t) r)); }
- alloc(in, 0);
+ love_realloc(in, 0);
  g->sp[0] = r;
  return g; }
 
@@ -136,7 +136,7 @@ love_noinline static struct g *host_poly_keep(struct g *g) {
    struct bag t = a; a = c, c = t; }
  else a.bad = 1;
  g = a.bad || c.bad ? (g->sp[0] = ZeroPoint, g) : pl_emit(g, &a, 1);
- if (pl) alloc(pl, 0);
+ if (pl) love_realloc(pl, 0);
  return bag_fin(&a), bag_fin(&c), g; }
 
 #define pl_gone ((flo_t) 1e30)
@@ -149,7 +149,7 @@ static flo_t *pl_boxes(word l, uintptr_t n, int *bad) {
   word const q = B(B(A(l)));
   flo_t *o = b + 6 * i;
   for (int k = 0; k < 3; k++) o[k] = -pl_gone, o[3 + k] = pl_gone;
-  if (chainp(q) && !(chainp(A(q)) && chainp(B(A(q))) && pl_num3(A(A(q)), o) && pl_num3(A(B(A(q))), o + 3))) return alloc(b, 0), *bad = 1, NULL; }
+  if (chainp(q) && !(chainp(A(q)) && chainp(B(A(q))) && pl_num3(A(A(q)), o) && pl_num3(A(B(A(q))), o + 3))) return love_realloc(b, 0), *bad = 1, NULL; }
  return b; }
 // whether a piece reaches into box o: past a shared edge along it, or onto it where it is flat
 static bool pl_reach(struct pv const *ps, uintptr_t n, flo_t const *o) {
@@ -177,8 +177,8 @@ love_noinline static struct g *host_poly_carve(struct g *g) {
    struct bag t = a; a = c, c = t; }
  else a.bad = 1;
  g = a.bad || c.bad ? (g->sp[0] = ZeroPoint, g) : pl_emit(g, &a, 0);
- if (bx) alloc(bx, 0);
- if (pl) alloc(pl, 0);
+ if (bx) love_realloc(bx, 0);
+ if (pl) love_realloc(pl, 0);
  return bag_fin(&a), bag_fin(&c), g; }
 
 // one piece in strips across axis k onto c, last first as brush.l's slab laid them; s u r scratch
@@ -401,8 +401,8 @@ love_noinline static struct g *host_poly_fans(struct g *g) {
    r = word(ini_chain(bump(g, chain_req), (intptr_t) pl_list(g, it, 2), (intptr_t) r)); }
   g->sp[0] = r; }
  if (ok(g) && (!good || a.bad)) g->sp[0] = ZeroPoint;
- if (mids) alloc(mids, 0);
- if (f.ts) alloc(f.ts, 0);
+ if (mids) love_realloc(mids, 0);
+ if (f.ts) love_realloc(f.ts, 0);
  return bag_fin(&a), bag_fin(&e), g; }
 
 // (poly-weave parts): parts each [verts tris], verts 11 numbers a vertex and tris 4 a
@@ -455,8 +455,8 @@ struct side { flo_t *f, *b, *up; intptr_t *br, *id, *by, *at, *sp, *near, *r; ui
 static void sd_fin(struct side *s) {
  flo_t *fs[3] = {s->f, s->b, s->up};
  intptr_t *is[7] = {s->br, s->id, s->by, s->at, s->sp, s->near, s->r};
- for (int k = 0; k < 3; k++) if (fs[k]) alloc(fs[k], 0);
- for (int k = 0; k < 7; k++) if (is[k]) alloc(is[k], 0); }
+ for (int k = 0; k < 3; k++) if (fs[k]) love_realloc(fs[k], 0);
+ for (int k = 0; k < 7; k++) if (is[k]) love_realloc(is[k], 0); }
 static void *sd_new(uintptr_t n, uintptr_t w, int *bad) { uintptr_t c = 0; return pl_grow(NULL, n + 1, &c, w, bad); }
 // the faces brush by brush, each brush's in order: by[at[c]] to by[at[c + 1]]
 static void sd_group(struct side *s) {

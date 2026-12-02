@@ -541,9 +541,9 @@ static uint64_t xz_crc64(const uint8_t *p, uintptr_t n) { return xz_crc64_on(0, 
 #define L2_ROOM(d) (((d) < L2_CHUNK ? L2_CHUNK : (d) < ((uintptr_t) 1 << 23) ? (d) : (uintptr_t) 1 << 23) + 16)
 #define L2_MAGIC 0x6c7a6d6132u
 
-// the lzma model with room for lc + lp up to lim, from alloc -> or NULL
+// the lzma model with room for lc + lp up to lim, from love_realloc -> or NULL
 static struct lz_model *lz_new(unsigned lclp) {
- struct lz_model *m = alloc(NULL, sizeof *m + ((uintptr_t) 0x300 << lclp) * sizeof(lzp));
+ struct lz_model *m = love_realloc(NULL, sizeof *m + ((uintptr_t) 0x300 << lclp) * sizeof(lzp));
  if (m) m->lit = (lzp*) (m + 1);
  return m; }
 
@@ -562,7 +562,7 @@ intptr_t lzma2_into(unsigned char const *s, uintptr_t n, unsigned char *out, uin
  if (l2_walk(s, n, &end) != (int64_t) cap) return -1;
  struct lz_model *m = lz_new(4);
  int ok = m && !l2_dec(s, n, out, cap, m, 0);
- if (m) alloc(m, 0);
+ if (m) love_realloc(m, 0);
  return ok ? (intptr_t) cap : -1; }
 
 static lvm(lvm_lzma2d) {
@@ -578,7 +578,7 @@ static lvm(lvm_lzma2d) {
   o = word(ini_str(str(Hp), (uintptr_t) want)), Hp += w; }
  struct lz_model *m = lz_new(4);
  int const good = m && !l2_dec((const uint8_t*) txt(sw), len(sw), (uint8_t*) txt(o), (uintptr_t) want, m, 0);
- if (m) alloc(m, 0);
+ if (m) love_realloc(m, 0);
  love_musttail return Answer(good ? o : ZeroPoint); }
 
 love_noinline static struct g *host_lzma2e(struct g *g) {
@@ -589,18 +589,18 @@ love_noinline static struct g *host_lzma2e(struct g *g) {
  uint32_t dict = (uint32_t) getcharm(dw), wmask;
  if (n <= dict) w = n ? n : 1, wmask = ~(uint32_t) 0;      // the whole input in reach: no wrap
  else { while (w < dict) w <<= 1; wmask = (uint32_t) (w - 1); }
- struct xe_arena *a = alloc(NULL, sizeof *a);
- uint32_t *son = alloc(NULL, 2 * w * sizeof *son);
- uint8_t *out = alloc(NULL, cap);
+ struct xe_arena *a = love_realloc(NULL, sizeof *a);
+ uint32_t *son = love_realloc(NULL, 2 * w * sizeof *son);
+ uint8_t *out = love_realloc(NULL, cap);
  int64_t got = a && son && out
                ? xe_go((const uint8_t*) txt(sw), n, dict, out, cap, a, son, wmask, 0) : -1;
- if (a) alloc(a, 0);
- if (son) alloc(son, 0);
+ if (a) love_realloc(a, 0);
+ if (son) love_realloc(son, 0);
  if (got >= 0 && ok(g = str0(g, (uintptr_t) got))) {  // pushes: out over the two
   memcpy(txt(g->sp[0]), out, (size_t) got);
   g->sp[2] = g->sp[0], g->sp += 2; }
  else if (ok(g)) g->sp[1] = ZeroPoint, g->sp += 1;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 
 // base then s in one buffer, coded from where s starts; the whole of it in reach
@@ -608,22 +608,22 @@ love_noinline static struct g *host_lzma2e_by(struct g *g) {
  word sw = g->sp[0], bw = g->sp[1];
  if (!strp(sw) || !strp(bw) || len(sw) + len(bw) > XZ_MAX) { g->sp[1] = ZeroPoint, g->sp += 1; return g; }
  uintptr_t nb = len(bw), n = nb + len(sw), w = n ? n : 1, cap = xe_cap(len(sw));
- uint8_t *in = alloc(NULL, w);
- struct xe_arena *a = alloc(NULL, sizeof *a);
- uint32_t *son = alloc(NULL, 2 * w * sizeof *son);
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *in = love_realloc(NULL, w);
+ struct xe_arena *a = love_realloc(NULL, sizeof *a);
+ uint32_t *son = love_realloc(NULL, 2 * w * sizeof *son);
+ uint8_t *out = love_realloc(NULL, cap);
  int64_t got = -1;
  if (in && a && son && out) {
   memcpy(in, txt(bw), nb), memcpy(in + nb, txt(sw), len(sw));
   got = xe_go(in, n, (uint32_t) (n < 4096 ? 4096 : n), out, cap, a, son, ~(uint32_t) 0, nb); }
- if (in) alloc(in, 0);
- if (a) alloc(a, 0);
- if (son) alloc(son, 0);
+ if (in) love_realloc(in, 0);
+ if (a) love_realloc(a, 0);
+ if (son) love_realloc(son, 0);
  if (got >= 0 && ok(g = str0(g, (uintptr_t) got))) {  // pushes: out over the two
   memcpy(txt(g->sp[0]), out, (size_t) got);
   g->sp[2] = g->sp[0], g->sp += 2; }
  else if (ok(g)) g->sp[1] = ZeroPoint, g->sp += 1;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 
 // the base laid first in the output, the stream decoded after it, the base cut off
@@ -632,16 +632,16 @@ love_noinline static struct g *host_lzma2d_by(struct g *g) {
  uintptr_t end, nb = strp(bw) ? len(bw) : 0;
  int64_t want = strp(zw) && strp(bw) ? l2_walk((const uint8_t*) txt(zw), len(zw), &end) : -1;
  if (want < 0 || (uint64_t) want + nb > XZ_MAX) { g->sp[1] = ZeroPoint, g->sp += 1; return g; }
- uint8_t *buf = alloc(NULL, nb + (uintptr_t) want + 1);
+ uint8_t *buf = love_realloc(NULL, nb + (uintptr_t) want + 1);
  struct lz_model *m = lz_new(4);
  int good = buf && m;
  if (good) memcpy(buf, txt(bw), nb), good = !l2_dec((const uint8_t*) txt(zw), len(zw), buf, nb + (uintptr_t) want, m, nb);
- if (m) alloc(m, 0);
+ if (m) love_realloc(m, 0);
  if (good && ok(g = str0(g, (uintptr_t) want))) {
   memcpy(txt(g->sp[0]), buf + nb, (size_t) want);
   g->sp[2] = g->sp[0], g->sp += 2; }
  else if (ok(g)) g->sp[1] = ZeroPoint, g->sp += 1;
- if (buf) alloc(buf, 0);
+ if (buf) love_realloc(buf, 0);
  return g; }
 
 // a .lzma body as it comes, in a cask: the model, the coder between feeds, the input a symbol
@@ -680,24 +680,24 @@ love_noinline static struct g *host_lzma_feed(struct g *g) {
  struct lm_st *S = (struct lm_st*) cs->bytes;
  uintptr_t sn = len(g->sp[1]), in = S->pend + sn, o0 = S->n, used = 0;
  int rc = 2;
- uint8_t *buf = alloc(NULL, in + 1);
+ uint8_t *buf = love_realloc(NULL, in + 1);
  if (!buf) return g->sp[1] = ZeroPoint, g->sp += 1, g;
  memcpy(buf, S->pin, S->pend), memcpy(buf + S->pend, txt(g->sp[1]), sn);
  S->pend = 0;
  if (!S->done) {
   S->m.lit = (lzp*) (cs->bytes + LM_HEAD);          // the cask moves: the pointer is laid again
   rc = lm_step(S, (uint8_t*) cs->bytes + LM_HEAD + S->litn * sizeof(lzp), buf, in, !sn, &o0, &used); }
- if (!rc) return S->magic = 0, alloc(buf, 0), g->sp[1] = ZeroPoint, g->sp += 1, g;
+ if (!rc) return S->magic = 0, love_realloc(buf, 0), g->sp[1] = ZeroPoint, g->sp += 1, g;
  uintptr_t on = S->n - o0, rest = in - used;           // 3: the rest is in pin
  uintptr_t need = str_width(on) + (rc == 3 ? 0 : str_width(rest) + Width(struct chain));
- if (!ok(g = have(g, need))) return alloc(buf, 0), g;
+ if (!ok(g = have(g, need))) return love_realloc(buf, 0), g;
  cs = lm_cask(g->sp[0]), S = (struct lm_st*) cs->bytes;       // have may move it
  struct str *o = ini_str(bump(g, str_width(on)), on);
  memcpy(o->bytes, cs->bytes + LM_HEAD + S->litn * sizeof(lzp) + o0, on);
- if (rc == 3) return alloc(buf, 0), g->sp[1] = word(o), g->sp += 1, g;
+ if (rc == 3) return love_realloc(buf, 0), g->sp[1] = word(o), g->sp += 1, g;
  struct str *t = ini_str(bump(g, str_width(rest)), rest);
  memcpy(t->bytes, buf + used, rest);
- alloc(buf, 0);
+ love_realloc(buf, 0);
  struct chain *c = ini_chain(bump(g, Width(struct chain)), (intptr_t) o, (intptr_t) t);
  return g->sp[1] = word(c), g->sp += 1, g; }
 
@@ -774,13 +774,13 @@ static struct g *xs_lay1(struct g *g, int end) {
  if (!cs || (!end && !strp(g->sp[1]))) return g->sp[ar] = ZeroPoint, g->sp += ar, g;
  struct xs_st *S = (struct xs_st*) cs->bytes;
  uintptr_t n = end ? 0 : len(g->sp[1]), cap = xs_room(S, n, end);
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *out = love_realloc(NULL, cap);
  intptr_t got = out ? xs_feed(S, end ? (const uint8_t*) "" : (const uint8_t*) txt(g->sp[1]), n, end, out, cap) : -1;
  if (got >= 0 && ok(g = str0(g, (uintptr_t) got))) {   // pushes: out over the args
   memcpy(txt(g->sp[0]), out, (uintptr_t) got);
   g->sp[ar + 1] = g->sp[0], g->sp += ar + 1; }
  else if (ok(g)) g->sp[ar] = ZeroPoint, g->sp += ar;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 love_noinline static struct g *host_lzma2e_feed(struct g *g) { return xs_lay1(g, 0); }
 love_noinline static struct g *host_lzma2e_end(struct g *g) { return xs_lay1(g, 1); }

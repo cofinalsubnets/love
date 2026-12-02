@@ -9,7 +9,7 @@
 ; met or a bed slept in, and world-run walks on there in the same window.
 (module (world scene-key scene-sweep scene-bound scene-made scene-by world-run world-walk world-main world-new world-at world-size world-step world-tap world-binds world-pick world-span world-scene
          edit-new edit-events edit-paint edit-lay edit-main edit-outline world-ray world-cast
-         world-move near-bs column-at world-mouse world-winds? world-walks? world-lean world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
+         world-move near-bs column-at world-mouse world-winds? world-walks? world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
          world-watch world-free? world-ks world-loop world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r
          eye-at go! placed feat-tex mine in-plan)
 (borrow rove quay cli)
@@ -2352,15 +2352,11 @@
  (tap! st) (: h (filter (b \ peep b 'held 0 = 1) (st 'balls)) i (two? h && <h 'kind = 'wisp ? (brazier-at st) ())
    (? (charm? i) (seat! st <h i)
       (touch st @ () (two? h ? (ball-go st <h 0.0) (ball-take st)) t t)))
- ; ..on foot, the stick as it leans: x right and y ahead, 1 a key's; past its rim a sprint
+ ; ..on foot, where the stick leans the walk
  (world-walks? st) (!(two? (st 'cut)) && !(charm? (st 'dlg)) && peep st 'eye 'walk = 'walk)
- (world-lean st x y run) (pins st 'mf (peep st 'mf 0 + y) 'ms (peep st 'ms 0 + x), run ? (pin st 'run-at (st 'mt)) st)
- ; ..whether a jump may be had now, and a touch's: p what that said as it came down, good yet though a ledge
- ; was run off since, but for a jump made since
+ ; ..whether a jump may be had now, and one by a touch on foot (walk-hop's)
  (world-poised st) (walk-jump? st (body 0))
- (world-hop st p) (? (two? (st 'cut) || flying? st || !(world-walks? st)) (world-step st 'jump)
-                     (p && !(walk-hoisting? st) && peep st 'held 0 = 0 && peep st 'gt -9.0 > -9.0) (walk-jump st (body 0))
-                     (world-step st 'jump))
+ (world-hop st p) (two? (st 'cut) || flying? st || !(world-walks? st) ? (world-step st 'jump) (walk-hop st p (body 0)))
  ; ..whether a held touch is the button: a thing in hand, and the walk's
  (world-winds? st) (any (b \ peep b 'held 0 = 1) (st 'balls) && world-walks? st)
  ; ..the nearest ball the eye's line passes within a hand of, no further than reach; a wisp
@@ -2957,7 +2953,8 @@
    + (two? (st 'lvl 'decks) ? [["loop-end" "loop-end (): the loop worn all away, begun if it is not" (con-loop st)]] ()))
  (world-console st ln) (con-eval world-words st ln)
  (con-loop st _) (: _ (tablet? (st 'music) ? 0 (play! st)) m (st 'music) _ (pin m 'n (int (song-rate * m 'd 'gone) + 1)) (world-loop st))
- (world-tap st x y) [101]
+ ; ..a tap acts, but on the right half on foot, where it jumps
+ (world-tap st x y) (world-walks? st && <(window-size (st 'win)) // 2 <= x ? () [101])
  (world-walk o lv)
    (view-walk {'new (w \ h \ (: p (o 'level) win (o 'win)
                                ; ..the reading's tick going on for the first making, so its screen runs on
@@ -2968,7 +2965,7 @@
                                _ (phone? st ? (pins st 'msg thumb-text 'msg-t 0.0))
                                _ (mesh-gpu st)         ; its helper built while loading, not in a frame
                                (world-watch (world-size st w (h // 2)))))
-               'stick [119 115 97 100 87] 'tap world-tap 'winds world-winds? 'leans world-walks? 'lean world-lean 'hop world-hop 'poised world-poised
+               'stick [119 115 97 100 87] 'tap world-tap 'winds world-winds? 'leans world-walks? 'lean walk-lean 'hop world-hop 'poised world-poised
                'size world-size 'frame world-frame 'key world-step 'look world-look 'mouse world-mouse
                'binds (view-bind view-binds world-binds) 'listed (view-listed (mover lv 'acts + (taps? lv ? ['tap] ()) + ['where]))
                'words world-words

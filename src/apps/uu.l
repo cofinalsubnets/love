@@ -594,7 +594,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} ELM {} ELD {} ELH {} ELP {} ELC {} el-count {}
+(: ELT {} EL {0 {} 1 {} 2 {}} ELH {} ELC {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vof [['f f] ['a a]] '(f a))
@@ -627,7 +627,7 @@
              (R c))
             (R c))
        (v @
-        ['nv k] (charm? k ? (el-nm en k) (peep ELM k 0 @ m (two? m ? (R <m) k)))
+        ['nv k] (charm? k ? (el-nm en k) (peep (EL 0) k 0 @ m (two? m ? (R <m) k)))
         ['lam c] ['lam (el-fresh d) (under (capp c))]
         ['pi A q] ['pi (el-fresh d) (R A) (underA A (capp q))]
         ['sig A q] ['total2 (el-fresh d) (R A) (underA A (capp q))]
@@ -680,12 +680,12 @@
         (two? v && (el-esc d0 d e <v || el-esc d0 d e >v)))
    ; a head's pattern is built once, its metavariables cleared for each match
    (el-patc t f T)
-   (: c (peep ELP t ())
-    (two? c ? (each (c 1) (m \ pin ELM (m 1) 0), c) (el-pat f T @ r (pin ELP t r, r))))
+   (: c (peep (EL 1) t ())
+    (two? c ? (each (c 1) (m \ pin (EL 0) (m 1) 0), c) (el-pat f T @ r (pin (EL 1) t r, r))))
    (el-pat f T)
    (: (go f T i ms)
       (T @ ['pi _ q] (: m ['nv (intern ("er" + show i))]
-                      (pin ELM (m 1) 0, go (el-app f m) (capp q m) (i + 1) (m . ms)))
+                      (pin (EL 0) (m 1) 0, go (el-app f m) (capp q m) (i + 1) (m . ms)))
            [f (rev ms)])
     (go f T 0 ()))
    ; a head whose own body holds the scrutinee would hide it from the motive
@@ -774,13 +774,13 @@
         (: (go f as) (as @ (a . u) (f @ ['pi _ q] (go (capp q (V a)) u) (scare 'el-not-a-pi t)) f)
          (go (T <t) >t)))))
 
-   ; --- metavariables: neutrals with a name, solved in ELM ---
-   (el-meta? v) (v @ ['nv k] (nom? k && peep ELM k 1 = 0) 0)
-   (el-hole d) (intern ("em" + show (el-tick 0)) @ k (pin ELM k 0, pin ELD k d, ['nv k]))
+   ; --- metavariables: neutrals with a name, solved in EL 0 ---
+   (el-meta? v) (v @ ['nv k] (nom? k && peep (EL 0) k 1 = 0) 0)
+   (el-hole d) (intern ("em" + show (el-tick 0)) @ k (pin (EL 0) k 0, pin (EL 2) k d, ['nv k]))
    ; a match solves only its pattern's own: a hole solved by matching itself is a cycle
    (el-pm? v) (el-meta? v && (show (v 1) @ ("er" + _) 1 0))
-   (el-res v) (v @ ['nv k] (nom? k ? (peep ELM k 0 @ m (two? m ? (el-res <m) v)) v) v)
-   (el-solve v w) (v @ ['nv k] (pin ELM k [w], 1) 0)
+   (el-res v) (v @ ['nv k] (nom? k ? (peep (EL 0) k 0 @ m (two? m ? (el-res <m) v)) v) v)
+   (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], 1) 0)
    (el-same? x y) (x @ ['nv k] (y @ ['nv j] (k = j) 0) 0)
    ; a metavariable applied is not first order: it waits for its own argument
    (el-flex? v) (v @ ['na f _] (: g (el-res f) (el-meta? g || el-flex? g)) 0)
@@ -801,7 +801,7 @@
    (el-pu d x y)
    (el-spn x @ [m as]
     (: js (map (a \ el-res a @ ['nv j] (charm? j ? j -1) -1) as)
-       dm (peep ELD (m 1) -1)
+       dm (peep (EL 2) (m 1) -1)
        zs (map (i \ intern ("ew" + show i)) (jot #js))
        (dist l) (l @ (j . u) (j >= 0 && !(elem j u) && dist u) 1)
        (lams u t) (u @ (z . w) ['lam z (lams w t)] t)
@@ -814,11 +814,11 @@
             (el-solve m (el-vof (el-env () dm) (lams zs t)))))))
     0)
    ; a term still naming an open metavariable reads it as that neutral
-   (el-metas t) (? (nom? t) (peep ELM t 1 = 0 ? [[t ['nv t]]] ())
+   (el-metas t) (? (nom? t) (peep (EL 0) t 1 = 0 ? [[t ['nv t]]] ())
                    (two? t) (catmap el-metas t)
                    ())
    (el-vof en t) (vof (el-cat (el-metas t) en) t)
-   (el-open? t) (? (nom? t) (peep ELM t 1 = 0)
+   (el-open? t) (? (nom? t) (peep (EL 0) t 1 = 0)
                    (two? t) (el-open? <t || el-open? >t)
                    0)
 
@@ -826,7 +826,7 @@
    ; --- is known, and one that needs a goal waits for a later argument to give it ---
    (el-spine cx en d t G)
    (: h (el-inf cx en d <t) Ht (el-ty cx en d h) as >t
-      ms (map (_ \ (intern ("em" + show (el-tick 0))) @ k (pin ELM k 0, pin ELD k d, ['nv k])) as)
+      ms (map (_ \ (intern ("em" + show (el-tick 0))) @ k (pin (EL 0) k 0, pin (EL 2) k d, ['nv k])) as)
       (at T vs) (vs @ (v . u) (T @ ['pi A q] (u @ () [A (capp q v)] (at (capp q v) u))
                                  (scare 'el-not-a-pi t)) T)
       (dom i) (: (go T vs j) (T @ ['pi A q] (j = i ? A (go (capp q <vs) >vs (j + 1))) (scare 'el-not-a-pi t))
@@ -936,7 +936,9 @@
 
    ; it elaborates with UU : UU, as it is untrusted; defq checks its term with universes
    (elq nm T0 t0)
-   (: was (univ 0)
+   ; each its own metavariables and patterns, so none outlives it
+   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {})
+      was (univ 0)
       T (sugar T0)
       t (trap (_ \ (: G (chk 0 0 0 T 'UU, pin ELH 0 (foldl (l \ c \ el-ins c l) () (catmap el-cand (el-uniq (el-cat (el-heads T) (peep ELH 1 ()))))), vof 0 T)
                      (pin ELH 4 T, el 0 0 0 (sugar t0) G))) 0
@@ -1177,7 +1179,7 @@
        hd (sp ? <f f) gv (sp ? >f ())
        h (el-inf cx en d hd) Ht (el-ty cx en d h) R (el-rb en 0 d)
        (tat k)
-       (: ms (map (_ \ (intern ("em" + show (el-tick 0))) @ m (pin ELM m 0, pin ELD m d, ['nv m])) (jot k))
+       (: ms (map (_ \ (intern ("em" + show (el-tick 0))) @ m (pin (EL 0) m 0, pin (EL 2) m d, ['nv m])) (jot k))
           (go T vs ds) (vs @ (v . u) (T @ ['pi A q] (go (capp q v) u (A . ds)) 'nopi) [T (rev ds)])
         ; el-uni solves what it can; the codomain with its solutions laid must then be the goal
         (go Ht ms () @ r (r == 'nopi ? r

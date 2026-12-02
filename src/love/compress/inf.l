@@ -2520,7 +2520,7 @@
       ("caller" "inflate_raw: a carried text" "cats.c")
       ("caller" "inflate_raw, inflate_dict: an image's dictionary and pages" "love.c")
       ("caller" "inflate_raw: a layer's run" "snap.c")
-      ("alloc" "alloc(0, c) answers NULL or c bytes" "inf_stfeed's alloc")
+      ("love_realloc" "love_realloc(0, c) answers NULL or c bytes" "inf_stfeed's love_realloc")
       ("state" "inflate-feed's state is zeroes or what the last feed left: a port no love can write, its size and magic checked" "gz.c")
       ("wiring" "inflate-feed lays r->t and the tables' pointers at hand, before inf_stfeed" "gz.c")
       ("reads" "inflate-feed copies op bytes of out and n - ip of the input, which inf_stfeed's ensures bound" "gz.c")

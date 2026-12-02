@@ -42,7 +42,7 @@ static unsigned char *rtzst_dec(struct rtent const *e, uintptr_t *on, int depth)
   if (depth > 16 || !rtzst_find((const char*) e->ref, strlen((const char*) e->ref), &r)) return NULL;
   if (!(d = rtzst_dec(&r, &rn, depth + 1))) return NULL; }
  w = zstd_whole(e->p, e->n, d, rn, on);
- if (d) alloc(d, 0);
+ if (d) love_realloc(d, 0);
  return w; }
 
 // the "c" section's crc32 and length, off the header undecoded: snap.c's header src. 0 = none
@@ -136,7 +136,7 @@ love_noinline static struct g *host_rtar(struct g *g) {
  if (id) on = e.n;
  else if (!w) return g->sp[0] = ZeroPoint, g;
  if (ok(g = str0(g, on))) memcpy(txt(g->sp[0]), w ? w : e.p, (size_t) on), g->sp[1] = g->sp[0], g->sp++;   // pushes: out over the name
- if (w) alloc(w, 0);
+ if (w) love_realloc(w, 0);
  return g; }
 
 static LvmWrap(lvm_rtar, host_rtar)

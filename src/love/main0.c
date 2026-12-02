@@ -1,4 +1,4 @@
-// src/love/user/main0.c -- love0's boot, the ambient-cc bootstrap: a build tool with args, the
+// src/love/main0.c -- love0's boot, the ambient-cc bootstrap: a build tool with args, the
 // corpus self-test without. common.mk keeps it out of host_c; the Makefile names it into love0_o
 #include "love.h"
 #include <stdlib.h>
@@ -18,7 +18,7 @@ static char const *const prelev0[] = { src0_prel, src0_ev, NULL };
 static char *join0(struct g *g, char const *const *v) {
   uintptr_t n = 0;
   for (int i = 0; v[i]; i++) n += strlen(v[i]);
-  char *t = alloc(NULL, n + 1), *p = t;
+  char *t = love_realloc(NULL, n + 1), *p = t;
   if (!t) return NULL;
   for (int i = 0; v[i]; i++) { uintptr_t l = strlen(v[i]); memcpy(p, v[i], l); p += l; }
   return *p = 0, t; }
@@ -26,7 +26,7 @@ static struct g *evals0(struct g *g, char const *const *v) {
   char *t = join0(g, v);
   if (!t) return g;
   g = evals_(g, t);
-  return alloc(t, 0), g; }
+  return love_realloc(t, 0), g; }
 
 // with args, the build tool hatches the egg first, so it runs on the self-hosted ev as every
 // other love does; without, the corpus via c0, then again via the self-hosted ev. the bake
@@ -36,7 +36,7 @@ struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
   (void) bake, (void) bake_load, (void) bake_out, (void) bake_opt;
   if (argp) {
     char *pe = join0(g, prelev0);
-    if (pe) g = egg(g, src0_egg, pe, src0_post), alloc(pe, 0);
+    if (pe) g = egg(g, src0_egg, pe, src0_post), love_realloc(pe, 0);
     g = evals0(g, mods0);
     return evals(g, "((cite 'cli 'cli-line) cmdline 0)"); }
   g = evals0(g, prelpost0);
@@ -60,6 +60,6 @@ struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
     "   tests (foldl (\\ a f (a + c0read f)) \"\" fs))");
   g = evals_(g, runner);          // pass 1: corpus via ev = the c0 nif
   char *corpus = join0(g, prelev0);                   // bootstrap: install the self-hosted ev
-  if (corpus) g = egg(g, src0_egg, corpus, src0_post), alloc(corpus, 0);
+  if (corpus) g = egg(g, src0_egg, corpus, src0_post), love_realloc(corpus, 0);
   g = evals0(g, fresh0);                              // afresh, as the egg lays post: pass 2 starts from empty books
   return evals_(g, runner); }                      // pass 2: corpus via the self-hosted ev
