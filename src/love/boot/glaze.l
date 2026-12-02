@@ -2059,6 +2059,12 @@
    ; --- lambda-lifting: a body ((: (g q..) GBODY) inits..) lifts g to a top-level (g' FV.. q..), FV the enclosing params free
    ;     in GBODY threaded through g's self-calls, the body becoming (g' FV.. inits..). one level only
    (occurs? s e) (two? e ? (foldl (a \ x \ a || occurs? s x) 0 e) (e = s))
+   ; s read under no lambda, so before a let's later pins; a let rebinding s reads it so up to its own first row
+   (sbare s e) (? (e = s) 1 (atom? e) 0 (<e = '\) 0
+                  (<e = ':) (: rows (slrows >e) (any (r \ dkname <r = s) rows ? (searly s rows) (any (sbare s) >e)))
+                  (any (sbare s) e))
+   (searly s rows) (two? rows && (!(two? <<rows) && sbare s ><rows || dkname <<rows != s && searly s >rows))
+   (soearly s rows) (two? rows && (occurs? s ><rows || dkname <<rows != s && soearly s >rows))   ; any read, a closure's too
    ; (g A..) -> (gn fv.. A..) and a bare g its partial, through dren: no binder captures fv or rebinds g. gn is a mint, so
    ;   dflat splices only the heads the substitution laid
    (scval gn fv) (two? fv ? (gn . fv) gn)
@@ -2432,11 +2438,18 @@
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
        _ (any (r \ !(all nom? (dkps <r))) rows && sdecl 0)                        ; a param that is no name: malformed
        (end == 0 ? (sdyn (: e2 (map (b \ <b . sreify <>b) env) (dren e2 e2 (': . bs))))
-          (: rn (sren ns env) full (sbind rn env)
+          (: un (foldl (a \ n \ (elem n a ? a (n . a))) () ns) ru (sren un env)     ; a name bound twice is one name
+             rn (map (n \ assoc n ru) ns) full (sbind ru env)
              (row k r) (: f <>(rn k)
                 (two? <r ? (: qs (sren (dkps <r) full) [(dkre <r f (map (q \ <q . <>q) qs)) (sreify (spe <>r (sbind qs full) seen defs))])
                    [f (sreify (spe <>r full seen defs))]))
-             (sdyn (': . catmap (k \ row k (rows k)) (jot #rows) + [(sreify (spe <end full seen defs))])))))
+             l (': . catmap (k \ row k (rows k)) (jot #rows) + [(sreify (spe <end full seen defs))])
+             ; a name read at or before its first row reads its outer: bound around the let by its new name
+             (early n) (searly n rows)
+             (outer p) (: o (assoc <p env) f <>p                    ; a static stands anywhere, a renamed outer may not exist
+                          (? (<p == '_) () (two? o) (soearly <p rows ? [f (sreify <>o)] ()) (f != <p && early <p) [f <p] ()))
+             wr (catmap outer ru)
+             (sdyn (atom? wr ? l (': . wr + [l]))))))
    ; the residual-size gate: a param's residual lands at every occurrence, so nested unfolds share a DAG whose tree reading is
    ; exponential, and every downstream walker reads trees: an over-budget residual is a hang. stsz walks with a step budget, 0 = blown
    (stsz e n) (? (n < 1) 0 (atom? e) (n - 1) (stsz <e (n - 1) @ m (!m ? 0 (stsz >e m))))
@@ -2513,14 +2526,21 @@
              ('\ . map cup ren + [(dren e2 e2 (last x))])))
        (<x = ':) (dlet e le >x)
        (map (dren e le) x))
+   ; a name bound twice is one cell, so one name: the renaming runs over the distinct names. a name
+   ;   read at or before its first row whose outer the substitution moves keeps it bound around the let
    (dlet e le bs)
     (: rows (slrows bs) end (slend bs) ns (map (r \ dkname <r) rows)
-       rn (end == 0 ? (map (n \ n . n) ns) (dfresh ns (e + le)))
+       un (foldl (a \ n \ (elem n a ? a (n . a))) () ns)
+       ru (end == 0 ? (map (n \ n . n) un) (dfresh un (e + le)))
+       rn (map (n \ assoc n ru) ns)
        full (rev rn + drm ns le)
        (row k r) (: kk <r v <>r
           (two? kk ? (: pr (dfresh (dkps kk) full) e2 (pr + drm (dkps kk) full) [(dkre kk >(rn k) pr) (dren e2 e2 v)])
              [>(rn k) (dren (rev rn + drm ns e) full v)]))
-       (': . catmap (k \ row k (rows k)) (jot #rows) + (end == 0 ? () [(dren (rev rn + drm ns e) full <end)])))
+       l (': . catmap (k \ row k (rows k)) (jot #rows) + (end == 0 ? () [(dren (rev rn + drm ns e) full <end)]))
+       (early n) (searly n rows)   ; read at or before its first row
+       wr (end == 0 ? () (catmap (p \ (: o (dlook e <p) (<p == '_ || >p = o || !((o = <p ? early (n \ soearly n rows)) <p) ? () [>p o]))) ru))
+       (atom? wr ? l (': . wr + [l])))
    (dsub old new B) (dren [(old . new)] [(old . new)] B)
    ; a row (k . v) of a `:` whose body sees every row: a define's params bound over v alone
    (dsubrow env pr) (: k <pr (two? k ? (: ps (dkps k) fr (dfresh ps env) e2 (fr + drm ps env) (dkre k (dkname k) fr . dren e2 e2 >pr))
