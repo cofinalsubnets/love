@@ -20,14 +20,14 @@
    (cat l) (foldl (+) "" l)
 
    ; load order and gather order are uu2coq's: the exporters lay declarations in gather order
-   loads ["test/uu.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l" "test/uuinfvc.l"
-          "test/uuzb.l" "test/uuzbvc.l" "test/uuzx.l" "test/uuzxvc.l" "test/uumag.l" "test/uumagvc.l"
+   loads ["test/uu.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l" "out/uu/uuinfvc.l"
+          "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l" "out/uu/uumagvc.l"
           "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uuel.l" "test/uugc.l" "test/uuind.l"
           "test/uupatch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uumx.l" "test/uumxlaw.l"
           "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uukindlaw.l"]
    gathers ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
-            "test/uuinfvc.l" "test/uuzb.l" "test/uuzbvc.l" "test/uuzx.l" "test/uuzxvc.l" "test/uumag.l"
-            "test/uumagvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
+            "out/uu/uuinfvc.l" "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l"
+            "out/uu/uumagvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
             "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
             "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l"]
 
@@ -92,7 +92,7 @@
                         (go n) (!(peep S n 0) ? (pin S n 1, each (dep n) go) 0)
                       (each roots go, S))
        inv (foldl (t \ e \ (<e = 'axm || any (d \ peep t d 0) (dep (e 1)) ? (pin t (e 1) 1) t)) {} ents)
-       vc (filter (e \ src (e 1) = "test/uumagvc.l") ents)
+       vc (filter (e \ src (e 1) = "out/uu/uumagvc.l") ents)
        wls [['base {}]
             ['corpus (close (map (e \ e 1) (filter (e \ !(peep bad (e 1) 0) && has? rn e && has? ln e) ents)))]
             ['tower (close ['uu-app-tower])]

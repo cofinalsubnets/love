@@ -15,7 +15,7 @@
 #   corpus  every declaration all three take
 #   tower   uu-app-tower: a unary-nat power tower computed in conversion
 #   ring    the ledger's proofs by ring reflection: rex-norm runs on both sides of a conv
-#   ledger  the bignum ledger, test/uumagvc.l, and what it cites
+#   ledger  the bignum ledger, out/uu/uumagvc.l, and what it cites
 #   ua      what univalence's axiom sits under
 #
 # usage: ./proofbench.sh [samples]   (default 5)

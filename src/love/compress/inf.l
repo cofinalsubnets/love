@@ -1,4 +1,4 @@
-; src/love/compress/inf.l -- inflate's functions as data: vc.l lays the C and the obligations for test/uuinfvc.l.
+; src/love/compress/inf.l -- inflate's functions as data: vc.l lays the C and the obligations for uuinfvc.l.
 (:
    _ (borrow "src/apps/moon/clay.l")
    _ (borrow "src/love/compress/vc.l")
@@ -2509,8 +2509,8 @@
    inf-sh (cats ["// inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
                  (len-checks inf-st-specs (inf-run-specs + [walk build]) inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-st-specs))])
-   ; test/uuinfvc.l
-   inf-vc (cats ["; test/uuinfvc.l -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+   ; uuinfvc.l
+   inf-vc (cats ["; uuinfvc.l -- laid by src/love/compress/inf.l. edit that file.\n"
                  "; the ledger: what the theorems of inf_start and inf_stfeed leave open, each with who answers for it\n"
                  (ledger-text inf-ledger)
                  "(test\n"

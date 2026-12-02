@@ -1,5 +1,5 @@
 ; src/love/compress/bz.l -- bzip2's decoder and its output sink as data: vc.l lays the C and the
-; obligations for test/uuzbvc.l. the table's contents, the crc and the block's bytes are not modelled:
+; obligations for uuzbvc.l. the table's contents, the crc and the block's bytes are not modelled:
 ; each read that could leave an array is guarded, so what is proved holds whatever the tables hold.
 (:
    _ (borrow "src/apps/moon/clay.l")
@@ -520,7 +520,7 @@
      ["word" "oc fits its word, and a word read back fits" "the C type; `havw` states the second"]
      ["widths" "tn <= 2^lim, ms fits" "bz-ok checks the numbers, bz.l's one binding"]]
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
-   bz-vc (cats ["; test/uuzbvc.l -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
+   bz-vc (cats ["; uuzbvc.l -- laid by src/love/compress/bz.l. edit that file.\n"
                 "; the ledger: what the theorems leave open, each with who answers for it\n"
                 (ledger-text bz-ledger)
                 "(test\n"
