@@ -276,6 +276,7 @@ lvm(lvm_yield_sw) {
  g->tasks = next;
  me->m = me;   // the spent node links nowhere: a remembered one would hold every later node
  Sp = memmove(topof(g) - restore_h, next_stack, restore_h * sizeof(word));
+ tagthread(next, 8);   // the running node keeps its header: its stack lives on the stack now
  Ip = next[1].m;
  love_musttail return Continue(); }
 

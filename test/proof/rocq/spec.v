@@ -1,5 +1,5 @@
 (* spec.v -- the headline laws of test/spec.l, machine-checked: the combinator, numeral and
-   absence core. universe-checked, so unlike uu's type-in-type these are unconditional. *)
+   absence core. *)
 
 From Stdlib Require Import PeanoNat List.
 Import ListNotations.

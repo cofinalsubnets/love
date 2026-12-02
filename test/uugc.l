@@ -349,7 +349,12 @@
      (lam hl hm hd hm)
      (lam a t ih hl hm hd (tpair
        (lam i (cases (ginappor a t m i) (lam p ((pr1 hl) p)) (lam p (hd a p (ii1 rfl)))))
-       (ih (pr2 hl) hm (lam x i j (hd x i (ii2 j))))))))))
+       (ih (pr2 hl) hm (lam x i j (hd x i (ii2 j)))))))))
+ ; one step keeps the copied set duplicate-free: what graying adds is fresh
+ (elq gstepnodup (pi r greg black gnl a nat gs gnl nd (gnodup (lcat nat black (lcons nat a gs)))
+       (gnodup (lcat nat (lcat nat black (lcons nat a gs)) (ggray r (lcat nat black (lcons nat a gs)) (gedges a r)))))
+   (lam r black a gs nd (let W (lcat nat black (lcons nat a gs))
+     (gnodupapp W (ggray r W (gedges a r)) nd (ggraynodup r W (gedges a r)) (lam x i (ggraynew r W (gedges a r) x i)))))))
 
 ; --- the copy loop: [] and gray matched first, so an empty answer only means an unfinished scan ---
 (test
@@ -413,7 +418,7 @@
            (let e (gstepshape black a gs G)
            (let e2 (sym e)
            (let X (ih B R res hc
-               (rw e2 (gnodupapp W G nd (ggraynodup r W (gedges a r)) (lam x i (ggraynew r W (gedges a r) x i))))
+               (rw e2 (gstepnodup r black a gs nd))
                (lam b hb y hy hpr (rw e2 (cases (ginappor b black (lcons nat a (lnil nat)) hb)
                  (lam bb (ginappl y W G (hcl b bb y hy hpr)))
                  (lam ba (cases ba
@@ -468,7 +473,7 @@
            (let e (gstepshape black a gs G)
            (let e2 (sym e)
              (ih B R
-               (rw e2 (gnodupapp W G nd (ggraynodup r W (gedges a r)) (lam x i (ggraynew r W (gedges a r) x i))))
+               (rw e2 (gstepnodup r black a gs nd))
                (lam x hx (cases (ginappor x W G (rw e hx))
                  (lam h (inc x h))
                  (lam h (ggraypresent r W (gedges a r) x h))))

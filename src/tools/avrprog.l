@@ -6,6 +6,8 @@
 ;                                                     page filled with ff; OLD, a new file, gets
 ;                                                     the flash as it was. only pages that differ
 ;                                                     are written, then all of it is read back
+;   love src/tools/avrprog.l -p TTY 328p listen N     reset into the sketch, its first N bytes
+;                                                     printed as (b0 b1 ..), within 8 s
 ; write takes a 328p; a 32u4 on a pty alone, as /dev/tty
 ; the board's sketch stops, and starts again after. TTY is best a /dev/serial/by-path name,
 ; which stays the same when the 32u4 comes back as its bootloader
@@ -15,7 +17,7 @@
    chunk 128
    ; the signature, and where the bootloader starts
    chips {"328p" ["\x1e\x95\x0f" 32256] "32u4" ["\x1e\x95\x87" 28672]}
-   usage "usage: avrprog -p TTY 328p|32u4 read FILE | write IMAGE OLD"
+   usage "usage: avrprog -p TTY 328p|32u4 read FILE | write IMAGE OLD | listen N"
    (die m) (say err ("avrprog: " + m + "\n"), flush err, quit 1)
    (hex s) (join "" (map (i \ (s i < 16 ? "0" "") + radix (s i) 16) ^#s))
    (open? dev k) (openfd dev 5 @ fd (charm? fd || k = 0 ? fd (rest 100, open? dev (k - 1))))
@@ -34,12 +36,15 @@
        _ (raw fd 1200, modem fd 0 (dtr | rts), close fd)
        (cycle dev "after the touch"))
    (main as)
-    (: a (as @ ["-p" d c "read" f] [d c f ()] ["-p" d c "write" i f] [d c f i] _ (die usage))
+    (: a (as @ ["-p" d c "read" f] [d c f ()] ["-p" d c "write" i f] [d c f i] ["-p" d c "listen" n] [d c "" () (read n)]
+              _ (die usage))
        dev (a 0) chip (a 1) path (a 2) src (a 3)
        row (chips chip)
        _ (two? row ? 0 (die usage))
        sig (row 0) top (row 1)
        write (string? src)
+       ln (a 4)
+       _ (ln && (chip != "328p" || !(charm? ln) || ln < 1) ? (die usage))
        _ (write && chip != "328p" && dev != "/dev/tty" ? (die "a 32u4 is written on a pty alone"))
        raw0 (write ? (uread src @ [1 t] t _ (die ("cannot read " + src))) "")
        _ (write && #raw0 = 0 ? (die "empty image") (top < #raw0) (die "the image reaches the bootloader"))
@@ -70,6 +75,10 @@
                          (r 0 = 20 && r (n + 1) = 16 ? (snip r 1 (n + 1)) (fail (what + ": " + hex (snip r 0 (min 4 #r))))))
        ; the reset line is dtr through a capacitor
        (pulse _) (modem fd 0 (dtr | rts), rest 250, modem fd (dtr | rts) 0, rest 100)
+       ; the bootloader waits a second for a sync, then starts the sketch
+       _ (ln ? (pin got 'b "", pulse 0, take ln (clock 0 + 8000) @ r
+                (string? r ? (say out ("(" + join " " (map (i \ show (r i)) ^ln) + ")\n"), flush out, quit 0)
+                 (die (dev + ": the sketch sent fewer than \(ln) bytes")))))
        ; one sync a reset: optiboot blinks before it reads, and two would overrun its uart
        (sync k) (k = 0 ? (die (dev + ": no answer from the bootloader"))
                  (pulse 0, ask "0 " 2 1000 = "\x14\x10" ? 0 (sync (k - 1))))
