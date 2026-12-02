@@ -89,10 +89,12 @@
    (clock 0 - 60000 < <>(stat f) <= clock 0)    ; () is the clock's now
    ('badarg = chmod 7 384)
    ('enoent = chmod (d + "/ghost") 384)
-   ; -- the environment: a tablet behind the host's three doors; HOME and COLORTERM come
-   ; from the boot
+   ; -- the environment: a tablet behind the host's three doors; HOME, COLORTERM and an empty
+   ; LOVE_CACHE come from the boot
    ("/home" = getenv "HOME")
    ("truecolor" = getenv "COLORTERM")
+   ("" = getenv "LOVE_CACHE")              ; no cache on a ramfs: the seat's to name
+   (() = cite 'path 'cachedir 0)
    (getenv "WFS" = ())                      ; unset is the real ()
    !(setenv "WFS" "1")
    ("1" = getenv "WFS")
@@ -100,10 +102,10 @@
    ("2" = getenv "WFS")
    (elem "WFS=2" (environ 0))
    !(setenv "WFS2" "x")
-   (4 = #(environ 0))
+   (5 = #(environ 0))
    !(setenv "WFS2" ())                  ; a non-string value unsets
    (getenv "WFS2" = ())
-   (3 = #(environ 0))
+   (4 = #(environ 0))
    ('badarg = setenv 7 "x")
    (getenv 7 = ())
    ; -- which kernel this is

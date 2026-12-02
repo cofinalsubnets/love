@@ -70,12 +70,9 @@
 (borrow posix hashes)
 (:
  (dir? p) (stat p @ s (two? s && 16384 = 61440 & <>>s))
- (up p) (#p @ n (: (go i) (i < 0 ? "." (p i = 47 ? (i ? (snip p 0 i) "/") (go (i - 1)))) (go (n - 1))))
- (base p) (#p @ n (: (go i) (i < 0 ? p (p i = 47 ? (snip p (i + 1) n) (go (i - 1)))) (go (n - 1))))
- ; ..the nest's cache: beside bin/ in a nest, else beside the binary (out/ in a checkout)
- (cache-dir _) (: s (selfpath 0) b (up s) r (base b = "bin" ? (up b) b)
-                  d (r + "/cache/glhelp")
-                  (mkdir (r + "/cache") 493, mkdir d 493, (dir? d ? d ())))
+ ; ..under path's cachedir, or none
+ (cache-dir _) (cite 'path 'cachedir 0 @ c
+                 (string? c ? ("\(c)/glhelp" @ d (umkdirs d 493, (dir? d ? d ()))) ()))
  (source _) (open "/love/src/apps/lore/glhelp.c" "r" @ q
               (hot? q ? (slurp q @ t (close q, t))
                  (open "src/apps/lore/glhelp.c" "r" @ q (hot? q ? (slurp q @ t (close q, t)) ()))))

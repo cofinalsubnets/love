@@ -27,7 +27,7 @@
 (borrow neon)                          ; the signs, and the poster's letters
 (borrow stow)                          ; a scene to bytes and back, for the scenes kept
 (borrow zstd)                          ; and those bytes packed, a tenth the size
-(borrow hashes path)                 ; sha256 and the nest, for their keys
+(borrow hashes path)                 ; sha256 for their keys, cachedir for their place
 (borrow brush)                         ; the world, carved and filled
 (borrow swatch)                        ; the textures, from their recipes
 (borrow flicker)                       ; how the lights stammer, buzz and breathe
@@ -1347,14 +1347,12 @@
     'texs (map (t \ kept ['tex (t 'w) (t 'h) (t 'layers)] (_ \ swatch (t 'w) (t 'h) (t 'layers))) txs + ptex + (lv 'beam = () ? () [(pool-ramp ())])) 'feeds (screens-of lv tt)
     'memo memo 'surf sf 'deep-g (dp 'g) 'ports (dp 'ports)})))
  ; --- the scenes kept: a level's first scene, stowed and zstd-packed, rides
- ;     <nest>/cache/lore/<sha256>.scene, keyed by the binary's bytes, the level as read and the
- ;     bytes of the files it names; only where a nest is, never making one. a cache that fails
- ;     is a scene made again ---
+ ;     <cachedir>/lore/<sha256>.scene, keyed by the binary's bytes, the level as read and the
+ ;     bytes of the files it names. no cachedir, or a cache that fails, is a scene made again ---
  (scene-files lv dir) (filter string? (map (file-of dir) (lv 'posters + lv 'plushes)))
  (dir? p) (stat p @ s (two? s && s 2 & 61440 = 16384))
  (dotted f e) (#f @ n (#e < n && snip f (n - #e) n = e))
- (scene-dir _) (: n (nest ()) d (n + "/cache/lore/")
-   (dir? n && map (s \ mkdir s 493) [(n + "/cache") d], dir? d && d))
+ (scene-dir _) (cachedir 0 @ c (string? c && ("\(c)/lore/" @ d (umkdirs d 493, dir? d && d))))
  ; ..written beside, then renamed onto, so no reader meets a torn one
  (scene-put f bs) (: t "\(f).\(getpid ())" q (open t "w")
    (hot? q ? (say q bs, close q), hot? q && (stat t @ s (two? s && s 0 = #bs)) && !(rename t f) ? () (unlink t), ()))
