@@ -203,15 +203,15 @@
     L "src/apps/greet.l" '("greet") '("greet") '("login" "lore"),
     L "src/apps/opens.l" '("opens") '("opens") '(),
     L "src/apps/tuner.l" '("tuner") '("tuner") '("window"),
-    L "src/apps/mitty/hud.l" '() '("hud") '(),
     L "src/apps/locks.l" '() '("locks") '(),
     L "src/apps/hosts.l" '() '("hosts") '("kore" "lush"),
     L "src/apps/lanemap.l" '() '("lanemap") '(),
     L "src/apps/hive.l" '() '("hive") '(),
-    L "src/apps/bee.l" '("bee") '("bee") '("json"),
+    L "src/apps/beeverb.l" '("bee") '("beeverb") '("json"),
     L "src/apps/roster.l" '("bake") '("\"" "m" "roster") '(),
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
     L "src/apps/uu.l" '() '("uu") '(),
+    L "src/apps/bee.l" '() '("bee") '("json"),
     L "src/apps/helm/unit.l" '() '("helm") '("tar"),
     L "src/apps/helm/sup.l" '() '("helm") '(),
     L "src/apps/helm/moor.l" '() '("helm") '(),
@@ -247,6 +247,7 @@
     L "src/apps/lux/config.l" '() '("lux") '(),
     L "src/apps/lux/lux.l" '("lux") '("lux") '(),
     pins (cite 'verbs 'carried)
+      "src/apps/bee.l" 1
       "src/apps/caja/box.l" 1
       "src/apps/caja/build.l" 1
       "src/apps/caja/cell.l" 1
