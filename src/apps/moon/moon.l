@@ -650,10 +650,10 @@
                  wks (weaks + filter (s \ !(elem s weaks)) (at 3))   ; ..and those its .weak binds weak
                  wu (filter (s \ !(elem s fns || elem s gns)) wks)       ; weak and not laid here
                  laid (thumb-hosted? tgt && pc ? (laidin (fns + gns + lnames + hids + asmlocs <at) [tforms dforms rforms bforms nforms iforms (map (x \ x 1) xfns)]) {})
-                 tforms (lpool tgt pc (picla tgt pc laid (wkla tgt wu tforms)))
-                 xfns (map ([nm forms al] \ [nm (lpool tgt pc (picla tgt pc laid (wkla tgt wu forms))) al]) xfns)
+                 tforms' (lpool tgt pc (picla tgt pc laid (wkla tgt wu tforms)))
+                 xfns' (map ([nm forms al] \ [nm (lpool tgt pc (picla tgt pc laid (wkla tgt wu forms))) al]) xfns)
                  xs (map ([nm forms ro] \ objsec-named nm forms ro) xsecs
-                     + map ([nm forms al] \ objsec-code nm forms al) xfns   ; ..and the fns that named a section
+                     + map ([nm forms al] \ objsec-code nm forms al) xfns'   ; ..and the fns that named a section
                      + bpsecs bp + cfsecs cf tgt)
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
@@ -664,21 +664,21 @@
                  ; arm32 has no local func symbols
                  (? (tgt = 'wasm)
                     (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
-                       (show (wasm-labels anames [tforms dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns weaks])))
+                       (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' weaks])))
                     (elf32? tgt)
-                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (objsecs3 tgt tforms dforms nforms iforms bforms rforms @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
+                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (objsecs3 tgt tforms' dforms nforms iforms bforms rforms @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
                           (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () () () (asmax 5)])))
-                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (objsecs4 tforms dforms nforms iforms bforms rforms)) + xs) <at)
+                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (objsecs4 tforms' dforms nforms iforms bforms rforms)) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
-                              (ua || us || dbg ? (fnames + lnames + map cap xfns) ()))))
+                              (ua || us || dbg ? (fnames + lnames + map cap xfns') ()))))
               (udie 1 "cc: the code generator answered an unexpected shape for \(src)"))))
        (udie 1 "cc: the parser answered an unexpected shape for \(src)"))
    ; -E: the source preprocessed, to -o or stdout; a refusal exits as a compile's does, which is
    ; how a configure script tells a header that is there from one that is not
    ; a .S reads as -x assembler-with-cpp does, __ASSEMBLER__ defined
-   (cc-pre src dst (t @ {'is is 'vb vb 'xasm xa 'mpm mp 'fis fi 'P np 'C kc}))
+   (cc-pre' src dst (t @ {'is is 'vb vb 'xasm xa 'mpm mp 'fis fi 'P np 'C kc}))
     (: xasm (xa || dotS? src)
        ds9 ((xasm ? ("__ASSEMBLER__=1" . cc-defs t) (cc-defs t)) + filedef src mp + fincs fi)
        r (src = "-" ? [1 (slurp in)]
@@ -1932,7 +1932,7 @@
        c (f 'c) o (f 'o) ins (f 'ins)
        ; -c lays objects, anything else links (a configure line binds a libc). the arms are
        ; ordered; `(? g)` fits anything g holds for, and a failing guard falls through
-       (? (f 'E) (: (go l) (? !(two? l) 0 (cc-pre <l o f, go >l))
+       (? (f 'E) (: (go l) (? !(two? l) 0 (cc-pre' <l o f, go >l))
                     (two? ins ? (go ins) (udie 2 usage)))
        (ins @
         []      (udie 2 usage)

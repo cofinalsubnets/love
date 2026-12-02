@@ -428,8 +428,8 @@
       (: l (lower t) p (in-ptr l) sz <p tail >p
          (? (starts? l "offset ")
             (: v (xa-trim (snip t 7 #t))
-               v (starts? (lower v) "flat:" ? (xa-trim (snip v 5 #v)) v)
-               (0 . ['ims (name (xa-unquote v))]))
+               v' (starts? (lower v) "flat:" ? (xa-trim (snip v 5 #v)) v)
+               (0 . ['ims (name (xa-unquote v'))]))
             (xa-has? t 91) (sz . (in-mem (snip t (#t - #tail) #t)))
             (xa-has? tail 58)                                     ; QWORD PTR fs:40 -- a segment, an address
             (tail @ (s + ":" + r) (sz . ['seg (name s) ['mem -1 -1 1 (xa-imm r)]]))

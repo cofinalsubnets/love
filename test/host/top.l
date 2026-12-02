@@ -28,7 +28,7 @@
        _ (say m "q")
        txt (t2 + slurp m)
        st (waitfor <r)
-       s (screen (cask (screen () 24 100)) 24 100)
+       s (screen 24 100)
        (scribe s t1,
         [txt <st (copied s 0 2400)]))
    (cnt t s) (: (go i a) (findsub (snip t i #t) s @ k (k < 0 ? a (go (i + k + 1) (a + 1))))
@@ -53,9 +53,9 @@
       (has? t1 "load average:")
       !(has? t1 "\e[?1006h"))               ; no mouse
 
-   ; a repaint key draws without waiting out the delay
+   ; a repaint key draws without waiting out the delay: a frame each, as the sync marks tell
    r2 (run ["r" "r"] ["-P"])
-   _ (test (0 = r2 1) (2 < cnt <r2 "PID USER"))
+   _ (test (0 = r2 1) (2 < cnt <r2 "\e[?2026h"))
 
    ; the rich face, the default; its exit puts the mouse, cursor and screen back
    r3 (run [] [])
@@ -78,8 +78,11 @@
    _ (test (has? (r5 2) "any key goes back") (has? (r6 2) "Sort by:") (has? (r7 2) "Show user:")
            (0 = r5 1) (0 = r6 1) (0 = r7 1))
 
+   ; a new size is painted whole: the key bar lands on the thirtieth row
    r8 (run [(m \ (settty m 30 100)) "r"] [])
-   _ (test (0 = r8 1) (has? <r8 "\e[30;1H"))
+   s8 (screen 30 100)
+   _ (scribe s8 (<r8 @ t (snip t 0 (findsub t "\e[?1049l"))))
+   _ (test (0 = r8 1) (has? (copied s8 2900 3000) "Quit"))
 
    ; k: enter sends TERM
    s1 (sleeper 0)

@@ -3,7 +3,7 @@
 ; the sky it is sand, and the river's bed is dry. far to the west a living room open
 ; to the plain, its back yard under glass, a burnt tree in it whose shadow falls through to
 ; the station
-(borrow scenery)
+(borrow scenery horn (world frame-at note-hz struck open-at glassed))
 
 ; the textures: what is there, sand, and mud for the yard's banked sides
 (: sand (feel 'sand (texture 64 64 3
@@ -211,6 +211,46 @@
     (furnish 'coatrack [-115.5 hy 23.5] 0 {'fill 'coats 'skin {'soft (material 'cloth 5 {'colour (rgb 0.3 0.28 0.25)})}})
     (bulb [-110.0 2.8 22.0] (rgb 1.0 0.85 0.62))])
 
+; ..the plain's wind and bells, dulled indoors and under glass, and the garage's plant: the
+; level's own hums
+(: yard-feat
+   (:
+    wind-len 24.0 wind-k 0.1 howl-k 0.05
+    pelog [0.0 1.2 2.7 6.7 7.85] bell-slot 0.5 bell-odds 7 bell-ring 5.0
+    throb-step (1.0 / (0.55 * 8.0)) throb-ring 0.32 desert-dull 0.15
+    ; ..the desert's wind: harp's, a long swell over and over, each starting halfway into the
+    ; one before, so the swells sum to a wind that never drops; low under a far howl, two tones
+    ; gliding slowly about their pitch, swelling and dying away in gusts
+    (howl-at t) (: g (0.5 + 0.5 * sin (t * 0.11 + 1.3)) h (0.5 + 0.5 * sin (t * 0.047 + 0.2))
+      p (tau * 380.0 * t + 1000.0 * sin (tau * 0.05 * t)) q (tau * 610.0 * t + 600.0 * sin (tau * 0.07 * t + 2.0))
+      (howl-k * g * g * h * (sin p + 0.3 * sin (1.5 * p) + 0.5 * h * sin q)))
+    (wind-at t) (: mk (cite 'play 'mkvoice) ix (frame-at t) k (int (t 0 / (wind-len / 2.0)))
+      (one j) (j < 0 ? 0.0 ((mk (int (j * wind-len / 2.0 * song-rate)) {'s "wind" 'note -12 'legato wind-len} song-rate) 1 ix))
+      (wind-k * (one (k - 1) + one k + one (k + 1)) + howl-at t))
+    ; ..the bells: a chime on pelog's five steps two octaves down, one in three an octave up;
+    ; each bell-slot seconds strikes one in bell-odds, at a time in the slot its own die picks
+    (chime-sh f) (tp \ (tp * f * tau * 4.0 @ w (sin w + 0.5 * sin (w * 2.76) * exp (tp * -2.0) + 0.25 * sin (w * 5.4) * exp (tp * -4.0))))
+    (bells-at t) (: nz (cite 'play 'vnoise) ix (frame-at t) k0 (int (t 0 / bell-slot)) n (int (bell-ring / bell-slot) + 2)
+      (u k j) (0.5 + 0.5 * nz (k * 8 + j))                  ; the slot's jth draw, 0 to 1
+      (one k) (? (k < 0 || 1.0 <= bell-odds * u k 0) 0.0
+                 (: nt (pelog (int (5.0 * u k 2) % 5) - 24.0 + 12.0 * (u k 3 < 0.333))
+                    (struck ix (frame-at ((k + u k 1) * bell-slot)) bell-ring (chime-sh (note-hz nt)) * (0.5 + 0.4 * u k 4))))
+      (0.35 * foldl (\ a j (a + one (k0 + 1 - j))) (t * 0.0) ^n))
+    ; ..the garage's plant: two saws a hair apart beating, struck eight a cycle at its 0.55
+    ; cycles a second, each ringing throb-ring seconds
+    (saw-sh f) (tp \ (tp * f % 1.0 * 2.0 - 1.0))
+    (throb-at t) (: ix (frame-at t) k0 (int (t 0 / throb-step))
+      (one k nt) (k < 0 ? 0.0 (struck ix (frame-at (k * throb-step)) throb-ring (saw-sh (note-hz nt))))
+      (0.14 * foldl (\ a j (a + one (k0 + 1 - j) -31.0 + one (k0 + 1 - j) -30.9)) (t * 0.0) ^4))
+    ; ..a lull's loudness at e, dying away along it
+    (lulled l e) (? (any (k \ e k < l 'lo k || l 'hi k < e k) ^3) 0.0
+      (1.0 + (desert-dull - 1.0) * (e 0 - l 'from) / (l 'to - l 'from)))
+    (desert-near st) (: e [(st 'px) (st 'py) (st 'pz)]   ; 'py is the eye's height already
+      (? (glassed (st 'lvl) e) desert-dull
+         (open-at (st 'sc) e) 1.0
+         (foldl (\ g l (max g (lulled l e))) desert-dull (peep (st 'lvl) 'lulls ()))))
+    {'key 'yard 'hums {'wind [wind-at desert-near] 'bells [bells-at desert-near] 'throb [throb-at (\ st 1.0)]}}))
+
 (level "the apartment"
   (textures {'wall sand 'floor sand 'ceiling sand 'door oak})
   (start [(home 0) 0 (home 1 - 1.2)] 280 -4) winded
@@ -221,7 +261,7 @@
   (void [-146 -2 -60] [60 40 60])
   (land sand (shaded (rows-by xs lts 0.0)))
   ; ..heard out on it, the wind and now and then a bell; in the burnt tree's yard, a throb
-  (hum 'wind [-146 -2 -60] [60 40 60]) (hum 'bells [-146 -2 -60] [60 40 60])
+  (play yard-feat [0 0 0] {}) (hum 'wind [-146 -2 -60] [60 40 60]) (hum 'bells [-146 -2 -60] [60 40 60])
   ; ..dying away across the room, from its open east side to its back wall
   (lull [-103.7 -0.1 16.2] [-116.0 3.1 27.8])
   (hum 'throb [yx0 -1 yz0] [ye yh yz1])

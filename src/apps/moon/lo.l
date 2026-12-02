@@ -1206,11 +1206,11 @@
                              (lomkw g @ ds [ty ds (fs + catmap (k \ [['mov (ds k) (ws k)] ['not (ds k)]]) ^#ds)]))
                          ([ty r fs] && losc? ty)
              (: uty (usg? ty && !(elem ty '(uchar cchar ushort)) || ty = 'ushort && i16? g)   ; avr's ushort promotes to uint
-                ty (ty = 'ushort && i16? g ? 'uint ty)
-                sty (op = 'neg && !uty && s32bin? g ty 'int)
-                (locp g [ty r fs] @ [_ d f2]
-                   [(? uty ty sty 'int (wty g)) d
-                    (f2 + [[(op = 'neg ? 'neg 'not) d]] + (? uty (ty = 'uint && !(i16? g) ? [['zx4 d]] ()) sty [['sx4 d]] ()))]))
+                ty' (ty = 'ushort && i16? g ? 'uint ty)
+                sty (op = 'neg && !uty && s32bin? g ty' 'int)
+                (locp g [ty' r fs] @ [_ d f2]
+                   [(? uty ty' sty 'int (wty g)) d
+                    (f2 + [[(op = 'neg ? 'neg 'not) d]] + (? uty (ty' = 'uint && !(i16? g) ? [['zx4 d]] ()) sty [['sx4 d]] ()))]))
              ; a float's sign flips through the gp file
              ([ty r fs] && lofl? ty && op = 'neg)
               (lomkf g @ d [ty d (fs + lofneg g ty d r)])

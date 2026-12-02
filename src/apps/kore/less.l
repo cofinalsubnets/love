@@ -324,14 +324,14 @@
        (rows l k acc)
         (b <= k ? acc
          (rows (two? l ? >l l) (k + 1)
-               (acc + (two? l ? (lay <l) "~") + e + "[K" + "\r\n")))
+               (acc + e + "[K" + (two? l ? (lay <l) "~") + "\r\n")))
        ask (? (st 'mode = 'c) (string (st 'lead) + st 'cmd)
               (st 'mode = 'x) ":"
               (0 < #(st 'msg)) (st 'msg)
               (pgstat st))
        line (pgclipl w ask)
        (e + "[H" + rows (pgfrom st) 0 ""
-          + e + "[7m" + line + e + "[0m" + e + "[K"
+          + e + "[K" + e + "[7m" + line + e + "[0m"
           + e + "[" + show (st 'h) + ";" + show (#line + 1) + "H"))
 
    ; -- the face: keys off a port, frames onto out -------------------------------
@@ -342,60 +342,27 @@
     (? !(0 < #p) st
        (p 0 = 47) (pgsearch st (snip p 1 #p) 1)
        (pgline! st (uatoi p - 1)))
-   ; one key -> [byte pushback]: arrow and page keys decoded to their plain twins, shift-tab
-   ; to 265. any other byte after ESC is pushed back, so ESC q reads as two keys
-   (pgkey kq pend)
-    (0 <= pend ? [pend -1]
-     (see kq @ c
-        (!(c = 27) ? [c -1]
-           (see kq @ c2
-              (!(c2 = 91) ? [27 c2]
-                 (: (tail d) (see kq @ c3
-                                (48 <= c3 <= 57 ? (tail c3) [d c3]))
-                    r (tail -1)
-                    d <r f <>r
-                    [(? (f = 65) 107 (f = 66) 106 (f = 72) 103 (f = 70) 71 (f = 90) 265
-                        (f = 126 && d = 53) 98
-                        (f = 126 && d = 54) 32
-                        (f = 126 && d = 49) 103
-                        (f = 126 && d = 52) 71
-                        27) -1]))))))
-   ; the window may move under us; the top line is what survives a rewrap
-   (pgresize st)
-    (ttysize 0 0 @ hw
-       (<hw = st 'h && <>hw = st 'w ? 0
-        (pgtopline st @ ln
-           (pins st 'h <hw 'w <>hw,
-            pgwrapall st,
-            pgline! st ln,
-            1))))
-   ; SIGWINCH (28) wakes a task that runs f while a key is awaited, so a new size shows at
-   ; once; answers what stops it
-   (pgwatch f)
-    (sigfd [28] @ sig
-       (? !(hot? sig) (_ \ 0)
-          (: (go _) (await sig, sigtake sig, f 0, go 0)
-             t (twirl go 0)
-             (_ \ (freeze t, close sig)))))
-   ; the loop. fs is the operand list (() when the text came off stdin), kq the
+   ; edkey's keys as the letters pgstep knows: arrows j k, home g, end G, pages b and SPACE,
+   ; shift-tab 265; ESC and a letter are two keys
+   pgkeys {-8 107 -9 106 -5 103 -6 71 -10 103 -11 71 -14 98 -15 32 -16 265}
+   (pgkey step st c) (? (256 < c) (: _ (step st 27) (step st (c - 256)))
+                        (c < 0) (peep pgkeys c () @ k (charm? k ? (step st k) st))
+                        (step st c))
+   ; a new size rewraps; the top line is what survives it
+   (pgresize st w h)
+    (? (h = st 'h && w = st 'w) 0
+       (pgtopline st @ ln (pins st 'h h 'w w, pgwrapall st, pgline! st ln)))
+   ; the stage. fs is the operand list (() when the text came off stdin), kq the
    ; keyboard port -- `in` when an operand is the text, /dev/tty when stdin was
    (pgride fs ls nm kq w h opt plus)
     (: st (pgnew opt w h)
        _ (pin st 'files fs)
        _ (pgload st ls nm)
        _ (pgstart st plus)
-       (doe _) (pgdoe st)
-       (frame _) (puts (pgframe st), flush out)
-       (go pend)
-        (: _ (pgresize st)
-           _ (frame 0)
-           kr (pgkey kq pend)
-           c <kr
-           (c < 0 ? 0 (pgstep st c, doe (), st 'quit ? 0 (go <>kr))))
-       (ttytake (),
-        pgwatch (_ \ (pgresize st ? (frame 0) 0)) @ stop
-          (mind go -1 (_ \ (stop 0, ttygive ()))),
-        0))
+       (stage-run {'show (w \ h \ (pgresize st w h, pgframe st))
+                   'step (c \ (pgkey pgstep st c, pgdoe st))
+                   'over? (_ \ st 'quit)
+                   'keys kq}))
    ; the flags kore's pager knows, and the complaint for anything else
    (pgopts as)
     (: t {}

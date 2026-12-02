@@ -46,10 +46,10 @@
    (wrapped s) (: c (con-cells s) k (max 1 ((#c + m - 1) // m)) (map (i \ foldl (+) "" (map (j \ c (i * m + j)) ^(max 0 (min m (#c - i * m))))) ^k))
    ls (foldl (\ a s (#a < n - 1 + con 'back ? (wrapped s + a) a)) () (con 'log))
    bk (max 0 (min (con 'back) (#ls - (n - 1)))) _ (pin con 'back bk)
-   ls (take (n - 1) (drop (max 0 (#ls - (n - 1) - bk)) ls))
+   ls' (take (n - 1) (drop (max 0 (#ls - (n - 1) - bk)) ls))
    ed (con 'ed) l (con-cells ("> " + string (rev (ed 'l)))) r (con-cells (string (ed 'r))) o (max 0 (#l + 1 - m))
    c (take m (drop o (l + [(con-keyed? con ? "▏" " ")] + r)))
-   rows (map row (ls + map (_ \ "") ^(max 0 (n - 1 - #ls)) + [(foldl (+) "" c)]))
+   rows (map row (ls' + map (_ \ "") ^(max 0 (n - 1 - #ls')) + [(foldl (+) "" c)]))
    (slip-bars (con 'ps) @
      (['across y _ k] . _) (: b (foldl (+) "" (map (_ \ "─") ^k)) (y < q 1 ? [(q 0) (q 1 - 1) (b . rows)] [(q 0) (q 1) (rows + [b])]))
      (['down _ x _] . _) (x < q 0 ? [(q 0 - 1) (q 1) (map (s \ "│" + s) rows)] [(q 0) (q 1) (map (s \ s + "│") rows)])

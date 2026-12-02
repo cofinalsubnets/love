@@ -4,167 +4,70 @@
 
 ; --- zsucc and zpred are inverse; the sign crosses at zpred (ii1 0) and zsucc (ii2 0) ---
 (test
- (defq uv-zsucc-pred (pi z zed (paths zed (zsucc (zpred z)) z))
-   (lam z (coprod_rect (lam w (paths zed (zsucc (zpred w)) w))
-             (lam n (nat_rect (lam q (paths zed (zsucc (zpred (ii1 q))) (ii1 q)))
-                       (idpath (ii1 0))
-                       (lam k r (idpath (ii1 (succ k))))
-                       n))
-             (lam n (idpath (ii2 n)))
-             z)))
- (defq uv-zpred-succ (pi z zed (paths zed (zpred (zsucc z)) z))
-   (lam z (coprod_rect (lam w (paths zed (zpred (zsucc w)) w))
-             (lam n (idpath (ii1 n)))
-             (lam n (nat_rect (lam q (paths zed (zpred (zsucc (ii2 q))) (ii2 q)))
-                       (idpath (ii2 0))
-                       (lam k r (idpath (ii2 (succ k))))
-                       n))
-             z))))
+ (elq uv-zsucc-pred
+   (pi z zed (paths zed (zsucc (zpred z)) z))
+   (by (intro z) (induction z) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k r)
+     (exact (idpath (ii1 (succ k)))) (intro n) (exact (idpath (ii2 n)))))
+ (elq uv-zpred-succ
+   (pi z zed (paths zed (zpred (zsucc z)) z))
+   (by (intro z) (induction z) (intro n) (exact (idpath (ii1 n))) (intro n) (induction n)
+     (exact (idpath (ii2 0))) (intro k r) (exact (idpath (ii2 (succ k)))))))
 
 ; --- a step on +'s right argument comes out front, by definitional equations alone ---
 (test
- (defq uv-zadd-succ
+ (elq uv-zadd-succ
    (pi a zed b zed (paths zed (zadd a (zsucc b)) (zsucc (zadd a b))))
-   (lam a b
-      (coprod_rect (lam w (paths zed (zadd a (zsucc w)) (zsucc (zadd a w))))
-         (lam n (idpath (zsucc (zadd a (ii1 n)))))
-         (lam n (nat_rect (lam q (paths zed (zadd a (zsucc (ii2 q))) (zsucc (zadd a (ii2 q)))))
-                   (pathsinv0 zed (zsucc (zpred a)) a (uv-zsucc-pred a))
-                   (lam k r (pathsinv0 zed (zsucc (zpred (zadd a (ii2 k))))
-                                                (zadd a (ii2 k))
-                                    (uv-zsucc-pred (zadd a (ii2 k)))))
-                   n))
-         b)))
- (defq uv-zadd-pred
+   (by (intro a b) (induction b) (intro n) (exact (idpath (zsucc (zadd a (ii1 n))))) (intro n) (induction n)
+     (exact (sym (uv-zsucc-pred a))) (intro k r) (exact (sym (uv-zsucc-pred (zadd a (ii2 k)))))))
+ (elq uv-zadd-pred
    (pi a zed b zed (paths zed (zadd a (zpred b)) (zpred (zadd a b))))
-   (lam a b
-      (coprod_rect (lam w (paths zed (zadd a (zpred w)) (zpred (zadd a w))))
-         (lam n (nat_rect (lam q (paths zed (zadd a (zpred (ii1 q))) (zpred (zadd a (ii1 q)))))
-                   (idpath (zpred a))
-                   (lam k r (pathsinv0 zed (zpred (zsucc (zadd a (ii1 k))))
-                                                (zadd a (ii1 k))
-                                    (uv-zpred-succ (zadd a (ii1 k)))))
-                   n))
-         (lam n (idpath (zpred (zadd a (ii2 n)))))
-         b))))
+   (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zpred a))) (intro k r)
+     (exact (sym (uv-zpred-succ (zadd a (ii1 k))))) (intro n) (exact (idpath (zpred (zadd a (ii2 n))))))))
 
 ; --- ..and so + associates, by induction on the right argument alone ---
 (test
- (defq uv-zadd-assoc
+ (elq uv-zadd-assoc
    (pi a zed b zed c zed (paths zed (zadd (zadd a b) c) (zadd a (zadd b c))))
-   (lam a b c
-      (coprod_rect (lam w (paths zed (zadd (zadd a b) w) (zadd a (zadd b w))))
-         (lam n (nat_rect
-                   (lam q (paths zed (zadd (zadd a b) (ii1 q)) (zadd a (zadd b (ii1 q)))))
-                   (idpath (zadd a b))
-                   (lam k IH (pathscomp0 zed
-                             (zsucc (zadd (zadd a b) (ii1 k)))
-                             (zsucc (zadd a (zadd b (ii1 k))))
-                             (zadd a (zsucc (zadd b (ii1 k))))
-                             (maponpaths zed zed (lam x (zsucc x))
-                                (zadd (zadd a b) (ii1 k)) (zadd a (zadd b (ii1 k))) IH)
-                             (pathsinv0 zed (zadd a (zsucc (zadd b (ii1 k))))
-                                            (zsucc (zadd a (zadd b (ii1 k))))
-                                (uv-zadd-succ a (zadd b (ii1 k))))))
-                   n))
-         (lam n (nat_rect
-                   (lam q (paths zed (zadd (zadd a b) (ii2 q)) (zadd a (zadd b (ii2 q)))))
-                   (pathsinv0 zed (zadd a (zpred b)) (zpred (zadd a b)) (uv-zadd-pred a b))
-                   (lam k IH (pathscomp0 zed
-                             (zpred (zadd (zadd a b) (ii2 k)))
-                             (zpred (zadd a (zadd b (ii2 k))))
-                             (zadd a (zpred (zadd b (ii2 k))))
-                             (maponpaths zed zed (lam x (zpred x))
-                                (zadd (zadd a b) (ii2 k)) (zadd a (zadd b (ii2 k))) IH)
-                             (pathsinv0 zed (zadd a (zpred (zadd b (ii2 k))))
-                                            (zpred (zadd a (zadd b (ii2 k))))
-                                (uv-zadd-pred a (zadd b (ii2 k))))))
-                   n))
-         c)))
+   (by (intro a b c) (induction c) (intro n) (induction n) (exact (idpath (zadd a b))) (intro k IH)
+     (exact (trans (cong (lam x (zsucc x)) IH) (sym (uv-zadd-succ a (zadd b (ii1 k)))))) (intro n)
+     (induction n) (exact (sym (uv-zadd-pred a b))) (intro k IH)
+     (exact (trans (cong (lam x (zpred x)) IH) (sym (uv-zadd-pred a (zadd b (ii2 k))))))))
  ; ..and 0 is its unit on both sides
  (defq uv-zadd-runit (pi a zed (paths zed (zadd a zzero) a)) (lam a (idpath a)))
- (defq uv-zadd-lunit (pi b zed (paths zed (zadd zzero b) b))
-   (lam b (coprod_rect (lam w (paths zed (zadd zzero w) w))
-             (lam n (nat_rect (lam q (paths zed (zadd zzero (ii1 q)) (ii1 q)))
-                       (idpath (ii1 0))
-                       (lam k IH (maponpaths zed zed (lam x (zsucc x))
-                                         (zadd zzero (ii1 k)) (ii1 k) IH))
-                       n))
-             (lam n (nat_rect (lam q (paths zed (zadd zzero (ii2 q)) (ii2 q)))
-                       (idpath (ii2 0))
-                       (lam k IH (maponpaths zed zed (lam x (zpred x))
-                                         (zadd zzero (ii2 k)) (ii2 k) IH))
-                       n))
-             b))))
+ (elq uv-zadd-lunit
+   (pi b zed (paths zed (zadd zzero b) b))
+   (by (intro b) (induction b) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k IH)
+     (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n) (exact (idpath (ii2 0))) (intro k IH)
+     (exact (cong (lam x (zpred x)) IH)))))
 
 ; --- a step on the left argument comes out front too: the half bit's carry needs it ---
 (test
- (defq uv-zadd-lsucc
+ (elq uv-zadd-lsucc
    (pi a zed b zed (paths zed (zadd (zsucc a) b) (zsucc (zadd a b))))
-   (lam a b
-      (coprod_rect (lam w (paths zed (zadd (zsucc a) w) (zsucc (zadd a w))))
-         (lam n (nat_rect (lam q (paths zed (zadd (zsucc a) (ii1 q)) (zsucc (zadd a (ii1 q)))))
-                   (idpath (zsucc a))
-                   (lam k IH (maponpaths zed zed (lam x (zsucc x))
-                                     (zadd (zsucc a) (ii1 k)) (zsucc (zadd a (ii1 k))) IH))
-                   n))
-         (lam n (nat_rect (lam q (paths zed (zadd (zsucc a) (ii2 q)) (zsucc (zadd a (ii2 q)))))
-                   (pathscomp0 zed (zpred (zsucc a)) a (zsucc (zpred a))
-                      (uv-zpred-succ a)
-                      (pathsinv0 zed (zsucc (zpred a)) a (uv-zsucc-pred a)))
-                   (lam k IH
-                      (pathscomp0 zed
-                         (zpred (zadd (zsucc a) (ii2 k)))
-                         (zadd a (ii2 k))
-                         (zsucc (zpred (zadd a (ii2 k))))
-                         (pathscomp0 zed
-                            (zpred (zadd (zsucc a) (ii2 k)))
-                            (zpred (zsucc (zadd a (ii2 k))))
-                            (zadd a (ii2 k))
-                            (maponpaths zed zed (lam x (zpred x))
-                               (zadd (zsucc a) (ii2 k)) (zsucc (zadd a (ii2 k))) IH)
-                            (uv-zpred-succ (zadd a (ii2 k))))
-                         (pathsinv0 zed (zsucc (zpred (zadd a (ii2 k)))) (zadd a (ii2 k))
-                            (uv-zsucc-pred (zadd a (ii2 k))))))
-                   n))
-         b))))
+   (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zsucc a))) (intro k IH)
+     (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n)
+     (exact (trans (uv-zpred-succ a) (sym (uv-zsucc-pred a)))) (intro k IH)
+     (exact
+     (trans (trans (cong (lam x (zpred x)) IH) (uv-zpred-succ (zadd a (ii2 k))))
+     (sym (uv-zsucc-pred (zadd a (ii2 k)))))))))
 
 ; --- the three integer shapes the carry asks for, named once ---
 (test
- (defq uv-zsl
+ (elq uv-zsl
    (pi p zed q zed r zed
       (paths zed (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zsucc (zadd (zadd p q) r))
-         (zsucc (zadd p (zadd q r)))
-         (zadd p (zsucc (zadd q r)))
-         (maponpaths zed zed (lam x (zsucc x))
-            (zadd (zadd p q) r) (zadd p (zadd q r)) (uv-zadd-assoc p q r))
-         (pathsinv0 zed (zadd p (zsucc (zadd q r))) (zsucc (zadd p (zadd q r)))
-            (uv-zadd-succ p (zadd q r))))))
- (defq uv-zls
+   (by (intro p q r)
+     (exact (trans (cong (lam x (zsucc x)) (uv-zadd-assoc p q r)) (sym (uv-zadd-succ p (zadd q r)))))))
+ (elq uv-zls
    (pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zadd (zsucc (zadd p q)) r)
-         (zsucc (zadd (zadd p q) r))
-         (zsucc (zadd p (zadd q r)))
-         (uv-zadd-lsucc (zadd p q) r)
-         (maponpaths zed zed (lam x (zsucc x))
-            (zadd (zadd p q) r) (zadd p (zadd q r)) (uv-zadd-assoc p q r)))))
- (defq uv-zlr
+   (by (intro p q r)
+     (exact (trans (uv-zadd-lsucc (zadd p q) r) (cong (lam x (zsucc x)) (uv-zadd-assoc p q r))))))
+ (elq uv-zlr
    (pi p zed q zed r zed
       (paths zed (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))))
-   (lam p q r
-      (pathscomp0 zed
-         (zadd (zsucc (zadd p q)) r)
-         (zsucc (zadd p (zadd q r)))
-         (zadd p (zsucc (zadd q r)))
-         (uv-zls p q r)
-         (pathsinv0 zed (zadd p (zsucc (zadd q r))) (zsucc (zadd p (zadd q r)))
-            (uv-zadd-succ p (zadd q r)))))))
+   (by (intro p q r)
+     (exact (trans (uv-zls p q r) (sym (uv-zadd-succ p (zadd q r))))))))
 
 ; --- ..and the half-integers associate: eight cases on the three half bits ---
 (test
@@ -311,67 +214,47 @@
 ; --- append associates modulo veq: appending on the left pads what appending on the
 ; --- right does not; the pad is invisible to append ---
 (test
- (defq uv-vapp-padl
+ (elq uv-vapp-padl
    (pi a nat b nat t (vtre a) w val
       (paths bool (veq (vappd (mx2 a b) (padl a b t) w) (vappd a t w)) true))
-   (lam a (nat_rect
-             (lam q (pi b nat t (vtre q) w val
-                       (paths bool (veq (vappd (mx2 q b) (padl q b t) w)
-                                        (vappd q t w)) true)))
-             (lam b t w
-                (nat_rect (lam r (paths bool
-                             (veq (vappd (mx2 0 r) (padl 0 r t) w) (vappd 0 t w)) true))
-                   (uv-veq-refl w)
-                   (lam k sk (uv-veq-refl w))
-                   b))
-             (lam j IH b
-                (nat_rect (lam r (pi t (vtre (succ j)) w val
-                             (paths bool (veq (vappd (mx2 (succ j) r) (padl (succ j) r t) w)
-                                              (vappd (succ j) t w)) true)))
-                   (lam t w (uv-veq-refl (vappd (succ j) t w)))
-                   (lam k sk t w
-                      (coprod_rect (lam z (paths bool
-                                     (veq (vappd (succ (mx2 j k)) (padl (succ j) (succ k) z) w)
-                                          (vappd (succ j) z w)) true))
-                         (lam m (uv-veq-refl w))
-                         (lam pp (uv-veq-link
-                                    (tpair (mx2 j k) (padl j k (vfst j pp)))
-                                    (vappd (mx2 j k) (padl j k (vsnd j pp)) w)
-                                    (tpair j (vfst j pp))
-                                    (vappd j (vsnd j pp) w)
-                                    (uv-padl-bwd j k (vfst j pp))
-                                    (IH k (vsnd j pp) w)))
-                         t))
-                   b))
-             a)))
- (defq uv-vapp-padr
+   (by (intro a)
+     (induction a)
+     (intro b t w)
+     (induction b)
+     (exact (uv-veq-refl w))
+     (intro k sk)
+     (exact (uv-veq-refl w))
+     (intro j IH b)
+     (induction b)
+     (intro t w)
+     (exact (uv-veq-refl (vappd (succ j) t w)))
+     (intro k sk t w)
+     (exact
+     (coprod_rect
+     (lam z (paths bool (veq (vappd (succ (mx2 j k)) (padl (succ j) (succ k) z) w) (vappd (succ j) z w)) true))
+     (lam m (uv-veq-refl w))
+     (lam pp
+     (uv-veq-link (tpair (mx2 j k) (padl j k (vfst j pp))) (vappd (mx2 j k) (padl j k (vsnd j pp)) w)
+     (tpair j (vfst j pp)) (vappd j (vsnd j pp) w) (uv-padl-bwd j k (vfst j pp)) (IH k (vsnd j pp) w))) t))))
+ (elq uv-vapp-padr
    (pi a nat b nat t (vtre b) w val
       (paths bool (veq (vappd (mx2 a b) (padr a b t) w) (vappd b t w)) true))
-   (lam a (nat_rect
-             (lam q (pi b nat t (vtre b) w val
-                       (paths bool (veq (vappd (mx2 q b) (padr q b t) w)
-                                        (vappd b t w)) true)))
-             (lam b t w (uv-veq-refl (vappd b t w)))
-             (lam j IH b
-                (nat_rect (lam r (pi t (vtre r) w val
-                             (paths bool (veq (vappd (mx2 (succ j) r) (padr (succ j) r t) w)
-                                              (vappd r t w)) true)))
-                   (lam t w (uv-veq-refl w))
-                   (lam k sk t w
-                      (coprod_rect (lam z (paths bool
-                                     (veq (vappd (succ (mx2 j k)) (padr (succ j) (succ k) z) w)
-                                          (vappd (succ k) z w)) true))
-                         (lam m (uv-veq-refl w))
-                         (lam pp (uv-veq-link
-                                    (tpair (mx2 j k) (padr j k (vfst k pp)))
-                                    (vappd (mx2 j k) (padr j k (vsnd k pp)) w)
-                                    (tpair k (vfst k pp))
-                                    (vappd k (vsnd k pp) w)
-                                    (uv-padr-bwd j k (vfst k pp))
-                                    (IH k (vsnd k pp) w)))
-                         t))
-                   b))
-             a)))
+   (by (intro a)
+     (induction a)
+     (intro b t w)
+     (exact (uv-veq-refl (vappd b t w)))
+     (intro j IH b)
+     (induction b)
+     (intro t w)
+     (exact (uv-veq-refl w))
+     (intro k sk t w)
+     (exact
+     (coprod_rect
+     (lam z (paths bool (veq (vappd (succ (mx2 j k)) (padr (succ j) (succ k) z) w) (vappd (succ k) z w)) true))
+     (lam m (uv-veq-refl w))
+     (lam pp
+     (uv-veq-link (tpair (mx2 j k) (padr j k (vfst k pp))) (vappd (mx2 j k) (padr j k (vsnd k pp)) w)
+     (tpair k (vfst k pp)) (vappd k (vsnd k pp) w) (uv-padr-bwd j k (vfst k pp)) (IH k (vsnd k pp) w))) t))))
  ; ..and so append associates: the bracketings differ only in the middle result's height
  (defq uv-vapp-assoc
    (pi d nat t (vtre d) v val w val
@@ -436,46 +319,22 @@
 (test
  (defq uv-vadd-lunit (pi v val (paths val (vadd vnilv v) v)) (lam v (idpath v)))
  ; the right unit is a veq law: () + () answers at height 0 where the left may not be
- (defq uv-vadd-runit (pi v val (paths bool (veq (vadd v vnilv) v) true))
-   (lam v ((nat_rect
-              (lam d (pi t (vtre d) (paths bool (veq (vadd (tpair d t) vnilv) (tpair d t))
-                                                true)))
-              (lam t (coprod_rect
-                        (lam w (paths bool (veq (vadd (tpair 0 w) vnilv) (tpair 0 w)) true))
-                        (lam u (unit_rect
-                                  (lam y (paths bool (veq (vadd (tpair 0 (ii1 y)) vnilv)
-                                                          (tpair 0 (ii1 y))) true))
-                                  (uv-veq-refl vnilv) u))
-                        (lam m (uv-veq-refl (tpair 0 (ii2 m))))
-                        t))
-              (lam k IH t
-                 (coprod_rect
-                    (lam w (paths bool (veq (vadd (tpair (succ k) w) vnilv)
-                                            (tpair (succ k) w)) true))
-                    (lam a (coprod_rect
-                              (lam y (paths bool (veq (vadd (tpair (succ k) (ii1 y)) vnilv)
-                                                      (tpair (succ k) (ii1 y))) true))
-                              (lam u (unit_rect
-                                        (lam y (paths bool
-                                                  (veq (vadd (tpair (succ k) (ii1 (ii1 y)))
-                                                             vnilv)
-                                                       (tpair (succ k) (ii1 (ii1 y)))) true))
-                                        (idpath true) u))
-                              (lam m (uv-veq-refl (tpair (succ k) (ii1 (ii2 m)))))
-                              a))
-                    (lam p (uv-veq-refl (tpair (succ k) (ii2 p))))
-                    t))
-              (pr1 v)) (pr2 v))))
+ (elq uv-vadd-runit
+   (pi v val (paths bool (veq (vadd v vnilv) v) true))
+   (by (intro v) (induction v) (intro n0 v0) (revert v0) (induction n0) (intro t) (induction t) (intro u)
+     (induction u) (exact (uv-veq-refl vnilv)) (intro m) (exact (uv-veq-refl (tpair 0 (ii2 m))))
+     (intro k IH t) (induction t) (intro a) (induction a) (intro u) (induction u) (exact (idpath true))
+     (intro m) (exact (uv-veq-refl (tpair (succ k) (ii1 (ii2 m))))) (intro p)
+     (exact (uv-veq-refl (tpair (succ k) (ii2 p))))))
  ; numbers add, by the measure's own monoid
  (defq uv-vadd-num (pi a msr b msr (paths val (vadd (vnum a) (vnum b)) (vnum (madd a b))))
    (lam a b (idpath (vnum (madd a b)))))
- (defq uv-vadd-num-assoc
+ (elq uv-vadd-num-assoc
    (pi a msr b msr c msr
       (paths val (vadd (vadd (vnum a) (vnum b)) (vnum c))
                  (vadd (vnum a) (vadd (vnum b) (vnum c)))))
-   (lam a b c
-      (maponpaths msr val (lam w (vnum w))
-         (madd (madd a b) c) (madd a (madd b c)) (uv-madd-assoc a b c))))
+   (by (intro a b c)
+     (exact (cong (lam w (vnum w)) (uv-madd-assoc a b c)))))
  ; a mixed band degenerates: the chain answers whole and the number is gone
  (defq uv-vadd-degen-l
    (pi m msr a val b val (paths val (vadd (vnum m) (vlink a b)) (vlink a b)))

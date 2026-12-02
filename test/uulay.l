@@ -75,19 +75,11 @@
 (test
  (defq lnil0 (pi v (nvec 0) (paths nlist (tpair 0 v) nnil))
    (lam v (maponpaths unit nlist (lam u (tpair 0 u)) v tt (uu-unitpath v))))
- (defq ldroplen
+ (elq ldroplen
    (pi k nat l nlist (paths nat (nlen (ldrop k l)) (natminus (nlen l) k)))
-   (lam k ((nat_rect
-      (lam kq (pi l nlist (paths nat (nlen (ldrop kq l)) (natminus (nlen l) kq))))
-      (lam l (pathsinv0 nat (natminus (nlen l) 0) (nlen l) (natminusn0 (nlen l))))
-      (lam j IH l
-        ((nat_rect
-           (lam q (pi v (nvec q) (paths nat (nlen (ldrop (succ j) (tpair q v))) (natminus (nlen (tpair q v)) (succ j)))))
-           (lam v (idpath 0))
-           (lam m u v (IH (tpair m (pr2 v))))
-           (pr1 l))
-         (pr2 l)))
-      k))))
+   (by (intro k) (induction k) (intro l) (exact (sym (natminusn0 (nlen l)))) (intro j IH l) (induction l)
+     (intro n0 v0) (revert v0) (induction n0) (intro v) (exact (idpath 0)) (intro m u v)
+     (exact (IH (tpair m (pr2 v))))))
  (defq lzipltake
    (pi k nat l nlist r nat (paths nlist (lzipl (ltake k l) (msplitveq k r)) (ltake k l)))
    (lam k ((nat_rect
@@ -129,23 +121,11 @@
            (IH (pr2 v) (tl0 f))))
       (pr1 a))
      (pr2 a) fr)))
- (defq lapptakedrop
+ (elq lapptakedrop
    (pi k nat l nlist (paths nlist (lapp (ltake k l) (ldrop k l)) l))
-   (lam k ((nat_rect
-      (lam kq (pi l nlist (paths nlist (lapp (ltake kq l) (ldrop kq l)) l)))
-      (lam l (idpath l))
-      (lam j IH l
-        ((nat_rect
-           (lam q (pi v (nvec q) (paths nlist (lapp (ltake (succ j) (tpair q v)) (ldrop (succ j) (tpair q v))) (tpair q v))))
-           (lam v (pathsinv0 nlist (tpair 0 v) nnil (lnil0 v)))
-           (lam m u v
-             (maponpaths nlist nlist (lam t (ncons (pr1 v) t))
-               (lapp (ltake j (tpair m (pr2 v))) (ldrop j (tpair m (pr2 v))))
-               (tpair m (pr2 v))
-               (IH (tpair m (pr2 v)))))
-           (pr1 l))
-         (pr2 l)))
-      k)))))
+   (by (intro k) (induction k) (intro l) (exact (idpath l)) (intro j IH l) (induction l) (intro n0 v0)
+     (revert v0) (induction n0) (intro v) (exact (sym (lnil0 v))) (intro m u v)
+     (exact (cong (lam t (ncons (pr1 v) t)) (IH (tpair m (pr2 v))))))))
 
 ; --- the tiling theorem: rtwins hands the row back, for every master count, frac
 ; --- list and rect; rtwinsane: a duplicate-free row tiles duplicate-free ---
@@ -197,10 +177,8 @@
              (natgtb (succ m) nm)))
          (pr1 row))
        (pr2 row))))
- (defq rtwinsane
+ (elq rtwinsane
    (pi nm nat fr nlist r nat row nlist hs (paths bool (nodupb row) true)
       (paths bool (nodupb (rtwins nm fr r row)) true))
-   (lam nm fr r row hs
-      (pathscomp0 bool (nodupb (rtwins nm fr r row)) (nodupb row) true
-        (maponpaths nlist bool (lam t (nodupb t)) (rtwins nm fr r row) row (rtwinsrow nm fr r row))
-        hs))))
+   (by (intro nm fr r row hs)
+     (exact (trans (cong (lam t (nodupb t)) (rtwinsrow nm fr r row)) hs)))))

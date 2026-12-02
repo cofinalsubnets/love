@@ -374,10 +374,10 @@
    ; --- name constraints (rfc 5280 4.2.1.10): the names a ca may vouch for, dns and ip ---
    ; n within subtree b: "sb.test" holds itself and all under it, ".sb.test" only those under, "" all
    (dns-in? b n)
-    (: b (lower b) n (lower n)
-       (? (b = "" || b = n && b 0 != 46) 1
-          (b 0 = 46) (#b < #n && snip n (#n - #b) #n = b)
-          (#b < #n && snip n (#n - #b - 1) #n = "." + b)))
+    (: b' (lower b) n' (lower n)
+       (? (b' = "" || b' = n' && b' 0 != 46) 1
+          (b' 0 = 46) (#b' < #n' && snip n' (#n' - #b') #n' = b')
+          (#b' < #n' && snip n' (#n' - #b' - 1) #n' = "." + b')))
    ; address a within base b, an address and its mask of the same family
    (ip-in? b a) (#a @ k (#b != 2 * k ? 0 (all (i \ (a i & b (k + i)) = (b i & b (k + i))) ^k)))
    (nm-of x) (map (d \ [130 d]) (x 'dns) + map (a \ [135 a]) (x 'ips))

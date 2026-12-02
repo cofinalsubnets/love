@@ -89,7 +89,7 @@
    (droid-sp n) (n < 1 ? "" (" " + droid-sp (n - 1)))
    ; two rows of per cells, [label lit], painted in the console's font
    (droid-cells win per cells)
-    (: w (win 'w) c (w // 8) sc (screen (cask (screen () 6 c)) 6 c)
+    (: w (win 'w) c (w // 8) sc (screen 6 c)
        (cell i) (cells i @ [lab lit]
                   (: r (i // per) j (i % per) x0 (j * c // per) n ((j + 1) * c // per - x0)
                      t (snip lab 0 (min #lab n)) pad ((n - droid-cols t) // 2)

@@ -614,6 +614,35 @@
       (two? (cgn "int main() { double d = 2.5; return d ? 9 : 4; }"))                  ; a double ternary condition
       (refused? (cgn "int main() { double a = 1.0; return ~a; }"))))                          ; ~ on a double is still invalid
 
+; --- binary128, exact: a literal's pieces rounded once, and + - * / exact then rounded once.
+; every answer is libquadmath's (strtoflt128, __float128 arithmetic) ---
+(: (q s) (cflo128 <>(<<>(clex s)))           ; a literal's binary128 bits
+   inf 0x7fff0000000000000000000000000000
+   (test
+      ((q "1.0") = 0x3fff0000000000000000000000000000)
+      ((q "0.1") = 0x3ffb999999999999999999999999999a)
+      ((q "0.3") = 0x3ffd3333333333333333333333333333)
+      ((q "1.18973149535723176508575932662800702e4932") = 0x7ffeffffffffffffffffffffffffffff)   ; the largest
+      ((q "1e4933") = inf)
+      ((q "1.92592994438723585305597794258492732e-34") = 0x3f8f0000000000000000000000000000)    ; epsilon, 2^-112
+      ((q "3.36210314311209350626267781732175260e-4932") = 0x00010000000000000000000000000000)  ; the least normal
+      ((q "6.47517511943802511092443895822764655e-4966") = 1)                                ; the least subnormal
+      ((q "0x1p-16494") = 1) ((q "0x1p-16495") = 0) ((q "0x3p-16496") = 1)                  ; half of it ties to even, 0
+      ((q "0x1.00000000000000000000000000008p0") = 0x3fff0000000000000000000000000000)       ; a tie past the last bit: even
+      ((q "0x1.00000000000000000000000000018p0") = 0x3fff0000000000000000000000000002)       ; odd, up
+      ((q "1e999999") = inf) ((q "1e-999999") = 0)                                           ; settled before a power is built
+      ((fqop '/ (q "1.0") (q "3.0")) = 0x3ffd5555555555555555555555555555)
+      ((fqop '+ (q "0.1") (q "0.2")) = 0x3ffd3333333333333333333333333334)                  ; not 0.3's
+      ((fqop '* (q "0.1") (q "0.2")) = 0x3ff947ae147ae147ae147ae147ae147c)
+      ((fqop '- (q "0.1") (q "0.2")) = 0xbffb999999999999999999999999999a)
+      ((fqop '- (q "0.1") (q "0.1")) = 0)                                                    ; an exact 0 is +0
+      ((fqop '* (q "0.0") (fqop '- 0 (q "1.0"))) = 0x80000000000000000000000000000000)       ; a product's zero keeps its sign
+      ((fqop '/ (q "1.0") 0) = inf) ((fqop '/ 0 0) = (fnan 112 15)) ((fqop '+ inf (fqop '- 0 inf)) = (fnan 112 15))
+      ((fexact128 0.1) = 0x3ffb999999999999a000000000000000)                                 ; a double widens exactly
+      ((fexact128 -3) = 0xc0008000000000000000000000000000)
+      ((fq2d (q "0.1")) = 0x3fb999999999999a)
+      ((fq2i (q "2.75")) = 2) ((fq2i (fqop '- 0 (q "2.75"))) = -2) ((fq2i inf) = ())))
+
 ; --- variadic functions + _Static_assert: the `...` is the signature's variadic flag;
 ; _Static_assert folds at parse and vanishes to a (tdef) no-op. ---
 (: (csig src name) (cparse <>(clex src) @ r (peep <>>>r name 'none))
@@ -926,7 +955,7 @@
 
 ; --- a long double lays as a double: the parse marks each struct holding one, plain, through a
 ; typedef, nested or in an array, which x64's va_arg refuses rather than read as a double
-(: (ldt src) (cparse-t <>(clex src) 'x64 @ r (okv? r ? (sort (keys (r 20)))))
+(: (ldt src) (cparse-t <>(clex src) 'x64 @ r (okv? r ? (sort (keys (r 21)))))
    (test
       (ldt "struct a { long double x; };\nstruct c { double z; };\n" = ["a"])
       (ldt "typedef long double L;\nstruct a { L x; };\nstruct b { struct a y[2]; };\n" = ["a" "b"])
@@ -1584,21 +1613,21 @@
       !(sp? gf)                                   ; no frame: i rides a register too
       (0 = (splds gf)))
    ; if (__builtin_expect(c, 0)): the call drops and the arm is cold, laid past the ret
-   irX (cgn "long f3(long *s, long x) { if (__builtin_expect(x & 1, 0)) { s[1] = 2; } return x + s[3]; }\nint main() { long a[4] = {0}; return (int) f3(a, 2); }")
-   xf (fnf 'f3 <>irX)
+   irX' (cgn "long f3(long *s, long x) { if (__builtin_expect(x & 1, 0)) { s[1] = 2; } return x + s[3]; }\nint main() { long a[4] = {0}; return (int) f3(a, 2); }")
+   xf' (fnf 'f3 <>irX')
    _ (test
-      (two? irX)
-      !(foldl (a \ f \ a || (two? f && <f = 'call)) () xf)   ; no call: the hint is gone
-      (<(rev xf) @ ('jmp _) 1 ())                            ; the arm lays last and jumps back
-      (elem '(ret) xf))
+      (two? irX')
+      !(foldl (a \ f \ a || (two? f && <f = 'call)) () xf')   ; no call: the hint is gone
+      (<(rev xf') @ ('jmp _) 1 ())                            ; the arm lays last and jumps back
+      (elem '(ret) xf'))
    ; shrink-wrap: the path that never touches the frame runs without it
-   irW (cgn "long slow9(long);\nlong kw(long *s, long x) { if (x & 1) return s[x >> 1]; long d = slow9(x); return d > 0 ? s[1] : s[2]; }\nint main() { long a[4] = {0}; return (int) kw(a, 2); }")
-   wf (fnf 'kw <>irW)
+   irW' (cgn "long slow9(long);\nlong kw(long *s, long x) { if (x & 1) return s[x >> 1]; long d = slow9(x); return d > 0 ? s[1] : s[2]; }\nint main() { long a[4] = {0}; return (int) kw(a, 2); }")
+   wf' (fnf 'kw <>irW')
    _ (test
-      (two? irW)
-      (<wf @ (('sub || 'lea) 'sp 'sp _) () 1)                ; no frame at the entry
-      (foldl (a \ f \ a || (f @ ('lea 'sp 'sp _) 1 ())) () wf)   ; ..but one on the call's path, by lea: flags pass
-      (elem '(ret) wf))
+      (two? irW')
+      (<wf' @ (('sub || 'lea) 'sp 'sp _) () 1)                ; no frame at the entry
+      (foldl (a \ f \ a || (f @ ('lea 'sp 'sp _) 1 ())) () wf')   ; ..but one on the call's path, by lea: flags pass
+      (elem '(ret) wf'))
    ; memfw: a word just stored rides its register, its reload through another base goes --
    ; only where the unit names no volatile
    (cgv src vol) (cparse <>(clex src) @ r

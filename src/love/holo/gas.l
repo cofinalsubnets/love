@@ -761,9 +761,9 @@
        (? (<>nn != z) (bad 0)
           (r @ ('imm v0)
              (: up (a = 0 && v0 > 4095 && v0 % 4096 = 0)       ; gas lays #4096, lsl #0 as #1, lsl #12
-                v (up ? (v0 >> 12) v0) a (up ? 12 a)
-                (? (!ar || k != 0 || !(a = 0 || a = 12) || !(0 <= v <= 4095) || <nn = 'zr || rdbad) (bad 0)
-                   (ga-raw (sf | row 2 | (a = 12 ? 0x400000 0) | v << 10 | hn << 5 | hd))))
+                v (up ? (v0 >> 12) v0) a' (up ? 12 a)
+                (? (!ar || k != 0 || !(a' = 0 || a' = 12) || !(0 <= v <= 4095) || <nn = 'zr || rdbad) (bad 0)
+                   (ga-raw (sf | row 2 | (a' = 12 ? 0x400000 0) | v << 10 | hn << 5 | hd))))
              ('reg x w)
              (? (k >= 8 || (k = 0 && ar && (<dd = 'sp || <nn = 'sp)))
                  (: o (k >= 8 ? (k - 8) (z = 8 ? 3 2)) xr (o & 3 = 3)

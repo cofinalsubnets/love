@@ -665,8 +665,8 @@
       (pg-run ten 20 5 "" "/l9\x7f" 'cmd = "l")
       (pg-run ten 20 5 "" "/l9\x1b" 'mode = 'n)
       ; the frame: body, status in standout, cursor on it; a row past the end is a tilde
-      (pgframe (pg-mk '("ab" "cd" "ef") 20 3 "") = "\e[Hab\e[K\r\ncd\e[K\r\n\e[7mt  1-2/3  66%\e[0m\e[K\e[3;14H")
-      (pgframe (pg-mk '("ab") 20 3 "") = "\e[Hab\e[K\r\n~\e[K\r\n\e[7m< 1-1/1  100%  (END)\e[0m\e[K\e[3;21H")
+      (pgframe (pg-mk '("ab" "cd" "ef") 20 3 "") = "\e[H\e[Kab\r\n\e[Kcd\r\n\e[K\e[7mt  1-2/3  66%\e[0m\e[3;14H")
+      (pgframe (pg-mk '("ab") 20 3 "") = "\e[H\e[Kab\r\n\e[K~\r\n\e[K\e[7m< 1-1/1  100%  (END)\e[0m\e[3;21H")
       (pgmark "\e" "[1]" "a [1]x [11] [1]" = "a \e[7m[1]\e[27mx [11] \e[7m[1]\e[27m")
       (pg-mk '("see [2]b") 20 3 "" @ st (pin st 'hi "[2]",
                                          0 <= fsub (pgframe st) "see \e[7m[2]\e[27mb" 0))

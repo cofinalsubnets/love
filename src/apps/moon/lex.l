@@ -61,6 +61,73 @@
        (<v = 'hex) (: m <>v b <>>v (b < 0 ? (cf32 m (cfipow 2 -b)) (cf32 (m * cfipow 2 b) 1)))
        v)
 
+   ; -- exact IEEE formats: f fraction bits, w exponent bits (binary128 112 15, double 52 11).
+   ; a value is its bits as one nonnegative integer; fx answers its exact [n d], d > 0, or
+   ; 'inf, '-inf, 'nan, and a zero's sign rides beside it in fsgn
+   (fround s n d f w)                             ; sign s, the value n/d (n >= 0, d > 0), rounded once, half to even
+    (: bias ((1 << (w - 1)) - 1) emax ((1 << w) - 1) sb (s << (f + w))
+       (ge? e) (e < 0 ? ((n << -e) >= d) (n >= (d << e)))   ; n/d >= 2^e
+       (? (n = 0) sb
+          (: e0 (bitlen n - bitlen d) e (ge? e0 ? e0 (e0 - 1))
+             ee (max e (1 - bias)) k (f - ee)
+             num (k < 0 ? n (n << k)) den (k < 0 ? (d << -k) d)
+             q (num // den) r (num - q * den)
+             m0 (q + (2 * r > den || 2 * r = den && q % 2 = 1))
+             top (m0 = (1 << (f + 1)))                   ; rounded up out of the binade
+             m (top ? (m0 >> 1) m0) e2 (top ? (ee + 1) ee)
+             be (m < (1 << f) ? 0 (e2 + bias))           ; a subnormal that rounded up is the least normal
+             (be >= emax ? (sb | (emax << f)) (sb | (be << f) | (m & ((1 << f) - 1)))))))
+   (fsgn b f w) ((b >> (f + w)) & 1)
+   (fx b f w)
+    (: bias ((1 << (w - 1)) - 1) emax ((1 << w) - 1)
+       be ((b >> f) & emax) m (b & ((1 << f) - 1)) s (fsgn b f w)
+       (? (be = emax) (m != 0 ? 'nan (s = 1 ? '-inf 'inf))
+          (: mm (be = 0 ? m (m | (1 << f))) x ((be = 0 ? 1 be) - bias - f)
+             n (x < 0 ? mm (mm << x)) d (x < 0 ? (1 << -x) 1)
+             [(s = 1 ? -n n) d])))
+   (fnan f w) (((1 << w) - 1) << f | (1 << (f - 1)))   ; the quiet nan
+   (finf s f w) (s << (f + w) | ((1 << w) - 1) << f)
+   ; a literal's pieces (cflo's) -> binary128 bits. past the format's reach, the answer is
+   ; settled before a power is built: 10^5000 would cost and say no more
+   (cflo128 v)
+    (? !(two? v) (fexact128 v)
+       (: dec (<v = 'dec) m <>v x <>>v
+          (? (m = 0) 0
+             (: mag (dec ? (#(show m) + x) (bitlen m + x))   ; decimal digits or bits past the point
+                (? (dec && 4934 < mag || !dec && 16384 < mag) (finf 0 112 15)
+                   (dec && mag < -4967 || !dec && mag < -16496) 0
+                   dec (x < 0 ? (fround 0 m (cfipow 10 -x) 112 15) (fround 0 (m * cfipow 10 x) 1 112 15))
+                   (x < 0 ? (fround 0 m (1 << -x) 112 15) (fround 0 (m << x) 1 112 15)))))))
+   ; an integer or a double -> binary128 bits: exact, both fit
+   (fexact128 v)
+    (? (gem? v) (: b (fbits v) u (b < 0 ? (b + (1 << 64)) b) r (fx u 52 11)
+                   (? (r = 'nan) (fnan 112 15) (r = 'inf) (finf 0 112 15) (r = '-inf) (finf 1 112 15)
+                      (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
+       (fround (v < 0 ? 1 0) (abs v) 1 112 15))
+   ; binary128 bits -> a double's bits, rounded once
+   (fq2d b) (fx b 112 15 @ r
+             (? (r = 'nan) (fnan 52 11) (r = 'inf) (finf 0 52 11) (r = '-inf) (finf 1 52 11)
+                (fround (fsgn b 112 15) (abs <r) <>r 52 11)))
+   ; binary128 bits -> an integer, toward zero; () past finite
+   (fq2i b) (fx b 112 15 @ r (two? r ? (<r // <>r)))
+   ; + - * / on binary128 bits, exact then rounded once, as IEEE's operations are
+   (fqop op a b)
+    (: f 112 w 15 x (fx a f w) y (fx b f w) sa (fsgn a f w) sb (fsgn b f w) sx (sa ^ sb)
+       inf? (z \ z = 'inf || z = '-inf)
+       (zr? z) (two? z && <z = 0)
+       (? (x = 'nan || y = 'nan) (fnan f w)
+          (op = '-) (fqop '+ a (b ^ (1 << 127)))
+          (op = '+) (? (inf? x && inf? y) (x = y ? a (fnan f w)) (inf? x) a (inf? y) b
+                       (zr? x && zr? y) ((sa & sb) << 127)
+                       (: n (<x * <>y + <y * <>x)   ; over the denominators' product; an exact 0 is +0
+                          (n = 0 ? 0 (fround (n < 0 ? 1 0) (abs n) (<>x * <>y) f w))))
+          (op = '*) (? (inf? x || inf? y) (zr? x || zr? y ? (fnan f w) (finf sx f w))
+                       (fround sx (abs (<x * <y)) (<>x * <>y) f w))
+          (op = '/) (? (inf? x) (inf? y ? (fnan f w) (finf sx f w)) (inf? y) (sx << 127)
+                       (zr? y) (zr? x ? (fnan f w) (finf sx f w))
+                       (fround sx (abs (<x * <>y)) (<>x * abs <y) f w))
+          ()))
+
    ; clexat numbers the first line ln0, so a prepended -D text takes 1-k..0
    (clex src) (clexat src 1)
    (clexat src ln0) (clexm src ln0 () ())

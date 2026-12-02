@@ -8,7 +8,7 @@
 ; the vines the loop grows on it. over it all a pink orb hangs in the ring's middle, a lift
 ; up to it from the tube's inside, and in it a shipping container where the hall's stereo
 ; is heard too
-(borrow scenery (vec hash3))
+(borrow scenery (vec hash3) (mixer snd-noise) (world seam mine))
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is
@@ -472,6 +472,20 @@
    [(wisp [(spot-x flooded 3.1 0) -(pool-d) (spot-z flooded 0 4.0)]) (wisp [xm 0 (z1 - 0.7)])
     (wisp (on-ground (b 0 - 1.2) (b 2 + 0.7))) (wisp (on-ground (yx + 2.2) (yz + 2.6)))]))
 
+; ..the hall's strip lights' buzz, the level's own hum
+(: tubes-feat
+   (:
+    ; ..the tubes' buzz at the times t: a ballast's 120 Hz and its overtones, rasped, a little
+    ; hiss over it; louder within a few metres of a strip light, the strips' x z kept once
+    (buzz-at t) (: (o k a) (a * sin (tau * 120.0 * k * t + k))
+      s (o 1 1.0 + o 2 0.55 + o 3 0.4 + o 4 0.3 + o 6 0.18 + o 8 0.12 + o 12 0.06)
+      (0.16 * s / sqrt (1.0 + 2 s) + 0.015 * snd-noise t))
+    (buzz-near st) (: q (mine st 'tubes)
+      xz (peep q 'xz () @ () (: ss (st 'lvl 'strips) (xs k) (gem-tray [#ss] (map (s \ 1.0 * s 'at k) ss)) l (#ss @ 0 () [(xs 0) (xs 1)]) (pin q 'xz l, l)) l l)
+      dx (seam st (xz 0 - st 'px) 'lx) dz (seam st (xz 1 - st 'pz) 'lz)
+      (atom? xz ? 1.0 (0.55 + 0.45 * exp -(amin (2 dx + 2 dz) / 4.0))))
+    {'key 'tubes 'hums {'fluorescent [buzz-at buzz-near]}}))
+
 (level "the ring"
   (surface 'torus lx lz)
   (textures {'wall paper 'floor carpet 'ceiling tiles 'door oak})
@@ -502,7 +516,7 @@
   (reach 20 (heard [0 0 0] [lx gh lz] (stereo sx0 sz0)))
   (reach 20 (heard [(cx * <gis) 0 (cz * <gjs)] [(cx * (<gis + 3)) (top + 12.0) (cz * (<gjs + 3))] round-tree))
   cables
-  (hum 'fluorescent [0 0 0] [lx mh lz])
+  (play tubes-feat [0 0 0] {}) (hum 'fluorescent [0 0 0] [lx mh lz])
   ; ..and the well up out of them, and the tree in its mound, climbed up the vines the loop grows on it
   (skin {'all concrete} (street [(tx - wh) (gh - 0.05) (tz - wh)] [(tx + wh) (top + 0.05) (tz + wh)]))
   (whole (mound tx tz 2.4 0.8 0.6))

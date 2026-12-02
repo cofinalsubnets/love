@@ -358,8 +358,8 @@
  (synth-keys st w h) (st 'fc ? (slip-box (st 'ps) 'keys) [0 0 w h])
  ; the strip's key at x y, its index of 32 from c an octave under middle c, else ()
  (synth-cell st w h x y)
-  (: b (synth-keys st w h) w (b 2) x (x - b 0) y (y - b 1) cw (w // 32) y0 (min synth-trows (b 3 // 16) * 16 + 16) kh (min 96 (b 3 - y0 - 8))
-     (? (x < 0 || 32 * cw <= x || y < y0 || y0 + kh <= y) () (x // cw)))
+  (: b (synth-keys st w h) w' (b 2) x' (x - b 0) y' (y - b 1) cw (w' // 32) y0 (min synth-trows (b 3 // 16) * 16 + 16) kh (min 96 (b 3 - y0 - 8))
+     (? (x' < 0 || 32 * cw <= x' || y' < y0 || y0 + kh <= y') () (x' // cw)))
  ; a finger on the strip: down holds its key's note, a slide takes the next, up lets it go
  (wtouch st i) (: s (12.0 * st 'oct + i - 12)
    (pin st 'tk i, st 'latch ? (synth-drone st s) (synth-hold st 'touch s)))
@@ -404,7 +404,7 @@
      _ (st 'vd = 2 && st 'fc ? (slip-clear P W [0 0 W H]))
      b (synth-keys st W H) w (b 2) h (b 3) p (cask (4 * max 1 (w * h)))
      c (max 1 (w // 8)) r (max 1 (min synth-trows (h // 16)))
-     sc (screen (cask (screen () r c)) r c)
+     sc (screen r c)
      _ (scribe sc (synth-wframe st))
      _ (each ^r (y \ dye sc p w y -1 0))
      cw (w // 32) y0 (r * 16 + 16) kh (min 96 (h - y0 - 8))
@@ -463,7 +463,7 @@
  ; the status row and the buttons, cells scribed; the keys under them, a held one lit
  (synth-ppaint st win)
   (: wh (window-size win) w <wh h (wh 1) p (window-paper win)
-     c (w // 8) bc (c // synth-pcols) sc (screen (cask (screen () synth-prows c)) synth-prows c)
+     c (w // 8) bc (c // synth-pcols) sc (screen synth-prows c)
      (at r x) (esc + "[" + show (r + 1) + ";" + show (x + 1) + "H")
      (sp n) (string (map (_ \ 32) ^n))
      (pad t n) (: t2 (#t > n ? (string (take n (chars t))) t) l ((n - #t2) // 2) (sp l + t2 + sp (n - l - #t2)))

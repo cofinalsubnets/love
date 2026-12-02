@@ -149,11 +149,12 @@ case $tgt in
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
-    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), and a
-    # _Thread_local of its own wants a tp the board never sets (142)
+    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), a
+    # _Thread_local of its own wants a tp the board never sets (142), and its long double is
+    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds"
+      152-rotate 378-extbounds 405-ldouble"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'
