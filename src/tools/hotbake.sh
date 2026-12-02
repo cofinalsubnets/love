@@ -83,6 +83,10 @@ elif [ "${1:-}" = -p ]; then
     i=$((i + 1))
   done > "$d/w/in"
   echo 'int main(void) { return 0; }' > "$d/w/m.c"
+  i=0
+  { echo 'all: o/x0'; while [ $i -lt 40 ]; do
+      echo "o/x$i: o/x$((i + 1)) in"; printf '\t@echo $@ $(patsubst %%.c,%%.o,$(notdir $^))\n'
+      i=$((i + 1)); done; echo 'o/x40:'; } > "$d/w/Makefile"
   run() { (cd "$d/w" && env -i PATH="$d" LOVE_TOUCH_OUT="$d/touch" love "$@" > /dev/null 2>&1 < /dev/null); }
   run -e 1
   run echo hi
@@ -92,12 +96,21 @@ elif [ "${1:-}" = -p ]; then
   run grep -c lvm in
   run wc in
   run head -3 in
-  run lush -c true
+  run tail -3 in
+  (cd "$d/w" && env -i PATH="$d" LOVE_TOUCH_OUT="$d/touch" love tr a-z A-Z < in > /dev/null 2>&1)
+  run cut -d' ' -f2 in
+  run sed 's/line/row/' in
+  run awk '{ s += $2 } END { print s }' in
+  # a script's own machinery: a loop, a builtin, a pipe, a verb in-process and one forked
+  run lush -c 'for f in a b; do test -n "$f" && echo "$f"; done | tr a-z A-Z; mkdir -p x; rm -r x'
   # a build whose wake is eager (not moonlibc's: HCC, the gcc lanes) records no touch
   [ -s "$d/touch" ] || { echo "hotbake: $raw woke eagerly, no profile" >&2; exit 1; }
   # the toolchain's class, laid after the commands' so it never thins theirs: an empty range ends a class
   echo '0 0' >> "$d/touch"
   run cc -o m m.c
+  # ..and make's, after it
+  echo '0 0' >> "$d/touch"
+  run make -n
   cp "$d/touch" "$prof"
 else
   echo "usage: hotbake.sh -c RAW CALLS CAT | -p RAW PROF CAT" >&2
