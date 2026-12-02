@@ -2,7 +2,7 @@
 // each frame, stdout and stderr both; each update fires (pd-frame ()), whose picture (lcd ..)
 // dithers under the console
 // mooncc -t t32sp on device (f64 softens to __aeabi_*); the SDK is behind pdglue.c
-#include "../../love.h"
+#include "../love.h"
 #include "quay.h"
 #include "pdglue.h"
 
@@ -43,7 +43,7 @@ struct fio love_stdout = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_
 struct fio love_stderr = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_buf = putcharm(EOF) }, .fd = putcharm(1) };
 struct port_vt const love_fd_port_vt = { _flush, fd_writen, fd_readn, NULL };
 
-#include "../../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
+#include "../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
 
 // (crank ())     -- the crank angle 0..359, or () docked
 // (pushed ())    -- this frame's fresh button bits (left 1 right 2 up 4
@@ -52,16 +52,16 @@ struct port_vt const love_fd_port_vt = { _flush, fd_writen, fd_readn, NULL };
 static lvm(crank) {
   Sp[0] = pdg_crank_docked() ? zero : putcharm(pdg_crank_deg());
   Ip += 1;
-  return Continue(); }
+  love_musttail return Continue(); }
 static lvm(pushed) {
   Sp[0] = putcharm(pdg_pushed());
   Ip += 1;
-  return Continue(); }
+  love_musttail return Continue(); }
 static lvm(cur_set) {
   cb_cur(kcb, getcharm(Sp[0]), getcharm(Sp[1]));
   Sp += 1;
   Ip += 1;
-  return Continue(); }
+  love_musttail return Continue(); }
 
 // (held ())      -- the buttons down now, the same bits as pushed
 // (lcd f w h)    -- f's w by h 0xrrggbb pixels, the screen's 400 by 240 stretched over them,
@@ -69,41 +69,43 @@ static lvm(cur_set) {
 static lvm(held) {
   Sp[0] = putcharm(pdg_held());
   Ip += 1;
-  return Continue(); }
+  love_musttail return Continue(); }
 static uint8_t const bayer8[64] = {
    0, 32,  8, 40,  2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
   12, 44,  4, 36, 14, 46,  6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
    3, 35, 11, 43,  1, 33,  9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
   15, 47,  7, 39, 13, 45,  5, 37, 63, 31, 55, 23, 61, 29, 53, 21 };
+// the frame's rows into the screen: its own frame, so lcd's jump on leaves none
+static love_noinline void lcd_draw(word f, intptr_t w, intptr_t h) {
+  // a source row's luma once, and each screen column's source column once
+  uint8_t *fr = pdg_frame(), lr[400];
+  uint16_t sx[400];
+  intptr_t sw = w < 400 ? w : 400, last = -1;
+  for (intptr_t x = 0; x < 400; x++) sx[x] = (uint16_t) (x * sw / 400);
+  for (intptr_t y = 0; y < PDG_ROWS; y++) {
+    intptr_t sy = y * h / PDG_ROWS;
+    uint8_t const *d = bayer8 + (y & 7) * 8;
+    if (sy != last)
+      for (intptr_t i = 0; i < sw; i++) {
+        uint32_t c = (uint32_t) tray_get_int(tray(f), (uintptr_t) (sy * w + i * w / sw));
+        uint32_t l = (77 * (c >> 16 & 255) + 150 * (c >> 8 & 255) + 29 * (c & 255)) >> 8;
+        lr[i] = (uint8_t) l; }
+    last = sy;
+    for (intptr_t xb = 0; xb < 400 / 8; xb++) {
+      uint8_t byte = 0;
+      for (intptr_t b = 0; b < 8; b++) {
+        intptr_t x = 8 * xb + b;
+        byte |= (uint8_t) ((lr[sx[x]] > 4u * d[b] + 2u) << (7 - b)); }
+      fr[PDG_ROWSIZE * y + xb] = byte; } } }
 static lvm(lcd) {
   word f = Sp[0];
   intptr_t w = getcharm(Sp[1]), h = getcharm(Sp[2]);
   int okf = galaxyp(f) && tray(f)->type == love_Z && w > 0 && h > 0 && tray_nelem(tray(f)) >= (uintptr_t) (w * h);
-  if (okf) {
-    // a source row's luma once, and each screen column's source column once
-    uint8_t *fr = pdg_frame(), lr[400];
-    uint16_t sx[400];
-    intptr_t sw = w < 400 ? w : 400, last = -1;
-    for (intptr_t x = 0; x < 400; x++) sx[x] = (uint16_t) (x * sw / 400);
-    for (intptr_t y = 0; y < PDG_ROWS; y++) {
-      intptr_t sy = y * h / PDG_ROWS;
-      uint8_t const *d = bayer8 + (y & 7) * 8;
-      if (sy != last)
-        for (intptr_t i = 0; i < sw; i++) {
-          uint32_t c = (uint32_t) tray_get_int(tray(f), (uintptr_t) (sy * w + i * w / sw));
-          uint32_t l = (77 * (c >> 16 & 255) + 150 * (c >> 8 & 255) + 29 * (c & 255)) >> 8;
-          lr[i] = (uint8_t) l; }
-      last = sy;
-      for (intptr_t xb = 0; xb < 400 / 8; xb++) {
-        uint8_t byte = 0;
-        for (intptr_t b = 0; b < 8; b++) {
-          intptr_t x = 8 * xb + b;
-          byte |= (uint8_t) ((lr[sx[x]] > 4u * d[b] + 2u) << (7 - b)); }
-        fr[PDG_ROWSIZE * y + xb] = byte; } } }
+  if (okf) lcd_draw(f, w, h);
   Sp += 2;
   Sp[0] = okf ? putcharm(1) : zero;
   Ip += 1;
-  return Continue(); }
+  love_musttail return Continue(); }
 
 // love_horn_seat: horn.c asks these, as inle's hda.c; always stereo (horn_land doubles mono)
 int k_horn_open(int rate) { return pdg_horn_open(rate); }
@@ -191,8 +193,8 @@ void love_init(void) {
     if (ib) pdg_realloc(ib, 0); }
   int woke = g0 != NULL;
   pdg_log(woke ? "love: image awake" : "love: no image -- baking the egg");
-  for (char const *s = woke ? "; src/love/user/playdate -- image awake"
-                            : "; src/love/user/playdate -- baking the egg"; *s; s++)
+  for (char const *s = woke ? "; src/love/playdate -- image awake"
+                            : "; src/love/playdate -- baking the egg"; *s; s++)
     cb_putc(kcb, *s);
   blit();
   struct g *g = defn(woke ? g0 : ini(), defs, countof(defs));

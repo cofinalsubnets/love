@@ -206,8 +206,10 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/pic/*`, `test/gate/fzgen.l` -> `test_gpic` `test_grap` `test_chem`
 - the rest of the core, `src/love/*.c` and `src/love/boot/*.l` -> `test_core`
 - the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*` -> `test_gcstress`, in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it
-- what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet,alloc}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
+- what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
 - `src/love/boot/glaze.l` -> `test_inle`, whose kernels run the glaze too
+- the corpus, a `.l` directly in `test/` -> `test_raw` `test_raw_a64` `test_raw_rv64` `test_love_rv64` `test_love_t32` `test_love_a64` `test_inle` `test_kernel_rpi3`, whose recipes read it as common.mk's `$t`, the kernels' through `test/kernel/all.l`
+- `test/kernel/*` -> `test_inle` `test_kernel_rpi3`
 - a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)
 - `src/love/boot/*.l`, `src/love/holo/holo.l`, `src/love/holo/x64.l`, `src/love/holo/a64.l`, `src/love/holo/rv64.l`, `src/love/holo/t32.l` -> `test_fixpoint` `test_bakerep`
 - `src/love/boot/glaze.l` -> `test_glaze`

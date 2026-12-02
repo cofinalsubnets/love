@@ -102,7 +102,7 @@
    argregs-t32 '(r0 r1 r2 r3)                        ; AAPCS32: r0..r3
    argregs-xt '(r0 r1 r2 r3 r4 r5)                   ; xtensa call0: a2..a7
    argregs-mp '(r2 r3 r4 r5)                         ; mips o32: a0..a3
-   argregs-av '(r0 r1 r2 r3)                         ; avr: r25:r24 r23:r22 r21:r20 r19:r18
+   argregs-av '(r0 r1 r2 r3 r8 r9 r10 r11 r13)      ; avr: r25:r24 down to r9:r8, nine pairs
    (xmmreg i) (name "f\(i)")                ; the SysV double args f0..f7
    ; the AAPCS-VFP arg slots (t32f) s0..s15: a float takes one, a double an aligned pair, each the
    ; lowest free run. the state is a 16-bit mask; a miss fills it
@@ -227,11 +227,11 @@
    ; [lo hi] of a pair in argument words i and i+1, and of a returned pair: big-endian o32 lays the high word first
    (ap g i) (mp? g || av? g ? [(argr g (i + 1)) (argr g i)] [(argr g i) (argr g (i + 1))])   ; avr too: its pair's low word the lower register
    (rp g) (mp? g || av? g ? '(r1 r0) '(r0 r1))
-   (ngp g) (? (a8? g || rv32? g) 8 (aa32? g || mp? g || av? g) 4 (ia32? g) (rpn g) 6)
+   (ngp g) (? (a8? g || rv32? g) 8 (aa32? g || mp? g) 4 (av? g) 9 (ia32? g) (rpn g) 6)
    ; i386's hidden result pointer: eax under -mregparm (a variadic call keeps every word on the stack), else the first stack word
    (srreg? g va) (ia32? g && 0 < rpn g && !va)
    (pkr g) (? (a64? g) 'r15 (aa32? g) 'r12 (rv? g) 'r12 (xt? g) 'r8 (mp? g || av? g) 'r7 'r3)   ; the callr park (rbx / x15 / IP / t4 / a11 / t1), clear of the arg registers
-   (ovb g) (? (a8? g || w32s? g) 32 (av? g) 5 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; t32 lr+fp=8; v6m lr+fp+r4=12
+   (ovb g) (? (a8? g || w32s? g) 32 (av? g) 4 (v6m? g) 12 (ilp32? g) 8 16)   ; overflow params above the push cells: x64 [ret+rbp]=16; a64/riscv 2x16; t32 lr+fp=8; avr ret+Y=4; v6m lr+fp+r4=12
    ; the callee-saved pools residency may borrow: saved by the prologue (g 'cssv), reloaded on every
    ; exit. no r4 in an arm pool (a4ize renames a base-slot r4 to fp), no r7 in v6m's (fp there);
    ; riscv leads with s1 (r15), the rvc window's one callee-saved register
@@ -1064,7 +1064,7 @@
        _ (arm xops (g \ f \ [[<>>f <>>>f] [<>f] 1]))
        _ (arm x4ops (g \ f \ [[<>f <>>f <>>>f] [<>f] 1]))
        _ (arm m4ops (g \ f \ [[<>f <>>f] [<>f] 1]))
-       _ (arm '(la laa lapool) (g \ f \ [() [<>f] 1]))
+       _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
        _ (arm '(cmp test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
@@ -2472,8 +2472,8 @@
        [items ()])
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
-   ; an address's word: avr's function address is a word address, not laid yet
-   (imfix g r) (av? g && g 'fns (string <r) ? 'bad [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
+   ; an address's word: avr's function address is a word address, R_AVR_16_PM's
+   (imfix g r) (av? g && g 'fns (string <r) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
@@ -5048,7 +5048,7 @@
    ; ..narrowed over a laid body's forms: an opcode is never a reference, and a register's spelling
    ; (r8, f0, sp) is one only at an op's label operand (cg-labpos) or in a form holo lays whole: a
    ; static named r8 dies unless a call, jmp or la names it. a label op missing here scares undef-label
-   cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'lar [2] 'lia [2] 'l32r [2]
+   cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
               'ldsdl [2] 'mulo [5] 'jmpt [2 3]}
    cg-wholeops '(raw addr fix)
    (cg-regnom? x) (: s (show x) n #s
@@ -5099,6 +5099,7 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
+          'ldtag (two? xtra && 15 < #xtra ? (xtra 15) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never

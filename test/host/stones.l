@@ -187,8 +187,8 @@
  (test (z1 > z0) (mag (x1 - x0) < 1e-9) (x2 > x1) (mag (z2 - z1) < 1e-9)
        (mag (th - 0.1) < 1e-9) (mag (ph - 0.05) < 1e-9) (sw 'th = th) (sw 'ph = ph)))
 
-;; thumbs: a tap is the choice it lands on, a top corner leaves, the bottom or the altar kneels,
-;; elsewhere nothing, and a kneeler stands; a tall terminal's kitty picture fits 640 each way
+;; thumbs: a tap is the choice it lands on, the bottom or the altar kneels, elsewhere nothing, a
+;; top corner too, and a kneeler stands; a tall terminal's kitty picture fits 640 each way
 (: st (at 12.0 7) t (menu-top st)
    _ (pin st 'dlg 0)
    tap1 (stones-tap st 0 (16 * (t + 1) + 3)) tap5 (stones-tap st 0 (16 * (t + 5))) off (stones-tap st 0 (16 * t))
@@ -199,7 +199,7 @@
    _ (pin st 'eye 'kneel) up (stones-tap st 320 100) _ (pins st 'eye 'walk 'win ())
    tall ((stones-size (pins st 'kitty 1 'scale 2) 45 47) 'kp)
    wide ((stones-size (pins st 'kitty 1 'scale 2) 80 24) 'kp)
-   (test (lq = [113]) (rq = [113]) (top = ()) (foot = [13]) (on = [13]) (air = ()) (side = ()) (up = [13]) (tap1 = [49]) (tap5 = [53]) (off = ())
+   (test (lq = ()) (rq = ()) (top = ()) (foot = [13]) (on = [13]) (air = ()) (side = ()) (up = [13]) (tap1 = [49]) (tap5 = [53]) (off = ())
          (tall = 3) (wide = 4)))
 
 (test_fin ())

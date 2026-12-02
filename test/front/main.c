@@ -331,7 +331,7 @@ void love_horn_tap(unsigned char const *pcm, uintptr_t frames, uintptr_t chans, 
 // exactly where they differ.
 //
 // and it is the DEVICE'S OWN RING under them -- src/love/hornring.h, the same header
-// src/love/user/playdate/pdglue.c hands its SDK callback. that ring is the one part of a seat's
+// src/love/playdate/pdglue.c hands its SDK callback. that ring is the one part of a device's
 // sound nobody could law from a gate: a card pulls on its own clock and a gate has no
 // card. here the pull is (tapped ()), so push, pull and the wrap all ride every law
 // below. SMALL on purpose -- 1024 frames against writes of a few hundred, so the

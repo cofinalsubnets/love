@@ -76,7 +76,9 @@
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
    tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
-   (canon ps specs)
+   ; long double lays as double: ldseen notes one for the struct or typedef being read
+   (canon ps specs) (elem 'long specs && elem 'double specs ? (pin ps 'ldseen 1), canon1 ps specs)
+   (canon1 ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (elem 'float specs ? '(struct "__cplx_float") '(struct "__cplx_double"))
        (elem 'void specs) 'void
@@ -405,6 +407,8 @@
                  pin t 'utag {},          ; the union tags
                  pin t 'tunion {},        ; ..and the transparent_union ones
                  pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
+                 pin t 'ldtag {},         ; ..and the ones holding a long double, laid as a double
+                 pin t 'ldtd {},          ; the typedef names of a long double, or of a type holding one
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
@@ -427,7 +431,8 @@
                  pin t 'gqs {},           ; file-scope name -> its mask, likewise
                 ; gcc's builtin va_list: gen bakes the offsets, only size/align/decay ride here
                  pin (t 'stag) "__va_list_tag"
-                     (? (psword t = 4) '((("__ap" 0 (ptr void))) 4 4)
+                     (? (tgt = 'avr) '((("__ap" 0 (ptr void))) 2 2)
+                        (psword t = 4) '((("__ap" 0 (ptr void))) 4 4)
                         (tgt = 'rv64) '((("__ap" 0 (ptr void))) 8 8)   ; LP64: one walking pointer, 8-byte slots
                         (tgt = 'a64)
                          '((("__stack" 0 (ptr void)) ("__gr_top" 8 (ptr void)) ("__vr_top" 16 (ptr void))
@@ -476,7 +481,7 @@
    (tyat? ps ts) (tkbty? ps <(pquals ts))              ; a type begins at ts, past its qualifiers
    (ptyat? ps ts) (peekp ts "(" && tyat? ps >ts)       ; ..inside a `(`: a cast, a type-name operand
    ; -- the type floor (floor.l, shared with gen) takes the word and the tag table from ps --
-   (pvaby? ps) (? (aa32? ps) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips)) 'ptr 0)
+   (pvaby? ps) (? (aa32? ps) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips avr)) 'ptr 0)
    (pvap ps e) (pvaby? ps = 0 ? e ['addr e])          ; the list's address, as the va builtins take it
    ; char is three types (C11 6.2.5p15): 'schar, 'uchar, and plain char -- 'char where the ABI
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
@@ -968,6 +973,8 @@
                  (peekp ts3 "{" ?
                     ; the key binds before the body: `struct T { struct T *n; }` means itself
                     (: tag2 (tag ? (ptagkey ps tag) (panon ps))
+                       ld0 (ps 'ldseen)        ; an enclosing struct's, kept while this body reads its own
+                       _ (pin ps 'ldseen ())
                        mr (pmembers ps >ts3 ())
                        (atom? mr ? ()
                           (: pa (pattpk ps <>mr)       ; a trailing packed lays align-1
@@ -984,6 +991,8 @@
                               uni ? (pin (ps 'utag) tag2 1) 0,
                               tu ? (pin (ps 'tunion) tag2 1) 0,
                               ps 'famseen ? (pin (ps 'famtag) tag2 1, pin ps 'famseen ()) 0,
+                              ps 'ldseen || any (f \ ldty? ps (f 2)) <lay ? (pin (ps 'ldtag) tag2 1) 0,
+                              pin ps 'ldseen (ld0 || ps 'ldseen),
                               [['struct tag2] <>pa])))))
                     (tag ? [['struct (tagref ps tag)] ts3])))
              (tkw? t 'enum)
@@ -1055,7 +1064,7 @@
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
                      [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
              (tkk t = 'id && (peep (ps 'types) (tkv t) 0 ? 1))
-              [(peep (ps 'types) (tkv t) 0) >ts]
+              ((ps 'ldtd) (tkv t) ? (pin ps 'ldseen 1), [(peep (ps 'types) (tkv t) 0) >ts])
              ; __auto_type NAME = init: the initializer's type, the cursor left at the name.
              ; attributes may stand before the = (linux's scoped guards)
              (tkk t = 'id && tkv t = autoid)
@@ -1555,6 +1564,8 @@
    ; rest: a scalar one, an aggregate its members, a union its first, a char array a string.
    ; an incomplete tag or a [0] bound takes nothing, which stops the caller's walk
    (uni? ps ty) (stru? ty && peep (ps 'utag) <>ty 0)
+   ; a type holding a long double: a marked struct, or an array of one
+   (ldty? ps ty) (? (stru? ty) (peep (ps 'ldtag) <>ty 0) (arr? ty) (ldty? ps <>ty) 0)
    (chart? ty) (elem ty '(char schar cchar uchar))
    (fills ps ty items)
     (? (atom? items) items
@@ -2266,6 +2277,7 @@
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
              _ (pin (ps 'types) nm (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty))))
+             _ (ps 'ldseen ? (pin (ps 'ldtd) nm 1))
              sh2 (['types nm old] . sh)
              af (patt <>dr)                ; glibc's trailing __attribute__
              (? (peekp af ",") (btdefs ps base >af sh2 ra)
@@ -2688,7 +2700,7 @@
                                     (initless? >prs))
                  (initless? <><r ? [['xdecl <><r] <>r] r))))
        (tkw? <ts 'typedef)
-        (pbty ps >ts @ br
+        (pin ps 'ldseen (), pbty ps >ts @ br
            (atom? br ? () (tdeflist ps <br <>br (tdrun ps >ts))))
        (pin ps 'tagdef (), pbty ps ts @ br
           (atom? br ? ()
@@ -2965,7 +2977,7 @@
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
                          [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'ldtag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why

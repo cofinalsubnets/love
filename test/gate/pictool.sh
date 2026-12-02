@@ -33,6 +33,9 @@ L=$r/$love
 seed=${FZ_SEED:-20261018} fzn=${FZ_N:-$dfn}
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
+# pic is carried, so a plain love compiles it at every run (0.7 s of a case's 0.75): one bake
+# with it in, from the same carried source, and every run after starts warm
+"$L" bake --with pic -o "$w/love" > "$w/bake" 2>&1 && L=$w/love || echo "$tool: no bake with pic, each run compiles it"
 chem=
 if [ $tool = gpic ]; then
   for f in /usr/share/groff/*/tmac/chem.pic; do [ -f "$f" ] && { chem=$f; break; }; done

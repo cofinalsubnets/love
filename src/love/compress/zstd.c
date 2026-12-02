@@ -424,7 +424,7 @@ static intptr_t zs_block(struct zs_st *S, uint8_t *w, const uint8_t *b, uintptr_
  return (intptr_t) sz; }
 
 // a frame whole, when s is one frame that says its size and nothing else, into one buffer: no
-// window slides and no block is copied out alone -> the bytes (n + ZS_SLACK from alloc, *on
+// window slides and no block is copied out alone -> the bytes (n + ZS_SLACK from love_realloc, *on
 // set) | NULL for any other shape or a fault, which zstd.l's walk then reads and names. base's
 // nb bytes are said already, before the frame's: its dictionary, read where it lies
 #define ZS_WHOLE ((uintptr_t) 1 << 30)
@@ -440,8 +440,8 @@ static uint8_t *zs_whole(const uint8_t *s, uintptr_t n, const uint8_t *base, uin
  if (!fz || d & 8 || n < i || (dn && xx_rd(s + 5 + !ss, dn))) return NULL;
  uint64_t fcs = xx_rd(s + 5 + !ss + dn, fz) + (fz == 2 ? 256 : 0);
  if (fcs > ZS_WHOLE || nb > ZS_WHOLE) return NULL;
- struct zs_st *S = alloc(NULL, sizeof *S);
- uint8_t *w = S ? alloc(NULL, (uintptr_t) fcs + ZS_BMAX + ZS_SLACK) : NULL;
+ struct zs_st *S = love_realloc(NULL, sizeof *S);
+ uint8_t *w = S ? love_realloc(NULL, (uintptr_t) fcs + ZS_BMAX + ZS_SLACK) : NULL;
  int good = w != NULL;
  if (good) {
   memset(S, 0, offsetof(struct zs_st, lit));
@@ -460,8 +460,8 @@ static uint8_t *zs_whole(const uint8_t *s, uintptr_t n, const uint8_t *base, uin
  if (good && S->n != fcs) good = 0;
  if (good && d & 4) good = n - i >= 4 && xx_rd(s + i, 4) == (xx_done(&S->x) & 0xffffffffu), i += 4;
  if (good && i != n) good = 0;                   // frames after it: the walk's
- if (S) alloc(S, 0);
- if (!good) { if (w) alloc(w, 0); return NULL; }
+ if (S) love_realloc(S, 0);
+ if (!good) { if (w) love_realloc(w, 0); return NULL; }
  *on = (uintptr_t) fcs;
  return w; }
 
@@ -494,9 +494,9 @@ intptr_t zstd_dict_into(void const *T, const uint8_t *z, uintptr_t nz, uint8_t *
  uint8_t *w = zs_whole(z, nz, NULL, 0, T, &on);
  if (!w) return -1;
  if (on == n) memcpy(o, w, n);
- alloc(w, 0);
+ love_realloc(w, 0);
  return on == n ? (intptr_t) n : -1; }
-// z, one frame against base's nb bytes (nb 0: none) -> its bytes, alloc'd, *on long | NULL
+// z, one frame against base's nb bytes (nb 0: none) -> its bytes from love_realloc, *on long | NULL
 uint8_t *zstd_whole(const uint8_t *z, uintptr_t nz, const uint8_t *base, uintptr_t nb, uintptr_t *on) {
  return zs_whole(z, nz, base, nb, NULL, on); }
 
@@ -714,10 +714,10 @@ static uintptr_t ze_lits(const uint8_t *lit, uintptr_t n, uint8_t *o, uintptr_t 
  uint8_t len[256];
  uintptr_t r = ze_lits0(lit, n, o, cap, code, len), all = rt->lv && n;
  for (uintptr_t i = 0; all && i < n; i++) all = rt->len[lit[i]] != 0;
- uint8_t *t = all ? alloc(NULL, n + 64) : NULL;
+ uint8_t *t = all ? love_realloc(NULL, n + 64) : NULL;
  uintptr_t q = t ? ze_hsec(lit, n, rt->code, rt->len, t + 5, 0, n + 59, 3, t) : 0;
- if (q && q <= cap && (!r || q < r)) { memcpy(o, t, q), alloc(t, 0); return q; }
- if (t) alloc(t, 0);
+ if (q && q <= cap && (!r || q < r)) { memcpy(o, t, q), love_realloc(t, 0); return q; }
+ if (t) love_realloc(t, 0);
  if (r && (o[0] & 3) == 2) memcpy(rt->code, code, sizeof code), memcpy(rt->len, len, sizeof len), rt->lv = 1;
  return r; }
 
@@ -728,9 +728,9 @@ static int ze_plog_put(struct ze_dx *X, const uint8_t *lit, uintptr_t nl, const 
  uintptr_t need = X->lgn + 2 * sizeof nl + nl + ns * sizeof *sq;
  if (need > X->lgcap) {
   uintptr_t c = 2 * need;
-  uint8_t *g = alloc(NULL, c);
+  uint8_t *g = love_realloc(NULL, c);
   if (!g) return 0;
-  if (X->lg) memcpy(g, X->lg, X->lgn), alloc(X->lg, 0);
+  if (X->lg) memcpy(g, X->lg, X->lgn), love_realloc(X->lg, 0);
   X->lg = g, X->lgcap = c; }
  uint8_t *q = X->lg + X->lgn;
  memcpy(q, &nl, sizeof nl), memcpy(q + sizeof nl, &ns, sizeof ns), q += 2 * sizeof nl;
@@ -1227,9 +1227,9 @@ static uintptr_t ze_frame(const uint8_t *s, uintptr_t n, uintptr_t p0, int lv, u
  uintptr_t wsz = (uintptr_t) 1 << cf.wlog;
  int tree = lv >= 13, play = X && X->plog == 2;   // levels with a tree want no chains; a kept parse, neither
  uintptr_t hn = tree || play ? 1 : (uintptr_t) 1 << cf.hlog, cn = tree || play || cf.one ? 1 : cf.fast ? (uintptr_t) 2 << cf.hlog : wsz;   // the fast parse's long table, in chain's room
- struct ze_mf m = { s, n, wsz - 1, 0, alloc(NULL, hn * 4), alloc(NULL, cn * 4), cf.hlog, cf.depth, cf.good, NULL, p0 };
- uint8_t *lit = alloc(NULL, ZS_BMAX), *cd = alloc(NULL, 3 * (ZS_BMAX / 3 + 1));
- struct ze_seq *sq = alloc(NULL, (ZS_BMAX / 3 + 1) * sizeof *sq);
+ struct ze_mf m = { s, n, wsz - 1, 0, love_realloc(NULL, hn * 4), love_realloc(NULL, cn * 4), cf.hlog, cf.depth, cf.good, NULL, p0 };
+ uint8_t *lit = love_realloc(NULL, ZS_BMAX), *cd = love_realloc(NULL, 3 * (ZS_BMAX / 3 + 1));
+ struct ze_seq *sq = love_realloc(NULL, (ZS_BMAX / 3 + 1) * sizeof *sq);
  int good = m.head && m.chain && lit && cd && sq;
  if (good && !tree) memset(m.head, 0, hn * 4);
  if (good && cf.fast && !cf.one && !play) memset(m.chain, 0, cn * 4);
@@ -1237,16 +1237,16 @@ static uintptr_t ze_frame(const uint8_t *s, uintptr_t n, uintptr_t p0, int lv, u
  uint32_t *bt = NULL;
  struct lzf F;
  if (good && tree && !play) {
-  if (cf.opt) Z = alloc(NULL, sizeof *Z);
-  bt = alloc(NULL, ze_btn(&cf) * 4);
+  if (cf.opt) Z = love_realloc(NULL, sizeof *Z);
+  bt = love_realloc(NULL, ze_btn(&cf) * 4);
   good = (!cf.opt || Z) && bt;
   if (good) {
    F = ze_tree(lv, &cf, bt, s, n);
    if (X) X->sok = 0;
    if (X && X->snap && p0 > F.nice && n <= wsz) {  // the base indexed once for every frame against it:
     uintptr_t hn = ((uintptr_t) 2 << 16) + ((uintptr_t) 1 << F.h4bits), si = p0 - F.nice;   // below si a
-    if (X->sb && X->swlog != cf.wlog) alloc(X->sb, 0), X->sb = NULL;                       // walk reads only it
-    if (!X->sb && (X->sb = alloc(NULL, (hn + 2 * si) * 4))) {
+    if (X->sb && X->swlog != cf.wlog) love_realloc(X->sb, 0), X->sb = NULL;                       // walk reads only it
+    if (!X->sb && (X->sb = love_realloc(NULL, (hn + 2 * si) * 4))) {
      lzf_ins(&F, si, 65535);
      memcpy(X->sb, F.h2, hn * 4), memcpy(X->sb + hn, F.son, 2 * si * 4), X->sins = si, X->swlog = cf.wlog; }
     if ((X->sok = X->sb != NULL)) ze_bt_base(&F, X); }
@@ -1264,13 +1264,13 @@ static uintptr_t ze_frame(const uint8_t *s, uintptr_t n, uintptr_t p0, int lv, u
   if (!k) good = 0;
   at += k, a = e;
   if (a == n) break; }
- if (Z) alloc(Z, 0);
- if (bt) alloc(bt, 0);
- if (m.head) alloc(m.head, 0);
- if (m.chain) alloc(m.chain, 0);
- if (lit) alloc(lit, 0);
- if (cd) alloc(cd, 0);
- if (sq) alloc(sq, 0);
+ if (Z) love_realloc(Z, 0);
+ if (bt) love_realloc(bt, 0);
+ if (m.head) love_realloc(m.head, 0);
+ if (m.chain) love_realloc(m.chain, 0);
+ if (lit) love_realloc(lit, 0);
+ if (cd) love_realloc(cd, 0);
+ if (sq) love_realloc(sq, 0);
  if (!good || (!X && at + 4 > cap)) return 0;
  if (X) return at;
  struct xx_st x;
@@ -1320,10 +1320,10 @@ uintptr_t zstde_dict(const uint8_t *c, uintptr_t nc, const uint8_t *s, const uin
  uintptr_t most = 0, got = 0, zn = 0;
  for (uintptr_t k = 0; k < nch; k++) if (cut[k + 1] - cut[k] > most) most = cut[k + 1] - cut[k];
  if (!nc || !nch || lv < 1 || lv > 19) return 0;
- struct ze_tal *T = alloc(NULL, sizeof *T);
- struct ze_dx *X = T ? alloc(NULL, sizeof *X) : NULL;
- uint8_t *in = X ? alloc(NULL, nc + most) : NULL, *out = in ? alloc(NULL, ze_cap(most)) : NULL;
- uintptr_t *at = out ? alloc(NULL, nch * sizeof *at) : NULL;
+ struct ze_tal *T = love_realloc(NULL, sizeof *T);
+ struct ze_dx *X = T ? love_realloc(NULL, sizeof *X) : NULL;
+ uint8_t *in = X ? love_realloc(NULL, nc + most) : NULL, *out = in ? love_realloc(NULL, ze_cap(most)) : NULL;
+ uintptr_t *at = out ? love_realloc(NULL, nch * sizeof *at) : NULL;
  if (at) {
   memset(T, 0, sizeof *T), memset(X, 0, sizeof *X), X->tal = T, X->snap = 1;
   memcpy(in, c, nc);
@@ -1341,13 +1341,13 @@ uintptr_t zstde_dict(const uint8_t *c, uintptr_t nc, const uint8_t *s, const uin
    memcpy(in + nc, s + cut[k], n);
    if (!(w = ze_frame(in, nc + n, nc, lv, out, ze_cap(most), X)) || w > zcap - zn) got = 0;
    else memcpy(z + zn, out, w), ze[k] = zn += w; }
-  if (X->sb) alloc(X->sb, 0);
-  if (X->lg) alloc(X->lg, 0); }
- if (at) alloc(at, 0);
- if (out) alloc(out, 0);
- if (in) alloc(in, 0);
- if (X) alloc(X, 0);
- if (T) alloc(T, 0);
+  if (X->sb) love_realloc(X->sb, 0);
+  if (X->lg) love_realloc(X->lg, 0); }
+ if (at) love_realloc(at, 0);
+ if (out) love_realloc(out, 0);
+ if (in) love_realloc(in, 0);
+ if (X) love_realloc(X, 0);
+ if (T) love_realloc(T, 0);
  return got; }
 // a dictionary's tables as the coder holds them -> where its content starts | -1, or one whose
 // repeats are not 1 4 8
@@ -1524,20 +1524,20 @@ love_noinline static struct g *host_zstd_d(struct g *g) {
  uint8_t *w = strp(g->sp[0]) ? zs_whole((const uint8_t*) txt(g->sp[0]), len(g->sp[0]), NULL, 0, NULL, &on) : NULL;
  if (!w) return g->sp[0] = ZeroPoint, g;
  if (ok(g = str0(g, on))) memcpy(txt(g->sp[0]), w, on), g->sp[1] = g->sp[0], g->sp++;   // pushes: out over s
- alloc(w, 0);
+ love_realloc(w, 0);
  return g; }
 
 love_noinline static struct g *host_zstde(struct g *g) {
  word sw = g->sp[0], lw = g->sp[1];
  if (!strp(sw) || !oddp(lw) || getcharm(lw) < 1 || getcharm(lw) > 19) return g->sp[1] = ZeroPoint, g->sp += 1, g;
  uintptr_t n = len(sw), cap = ze_cap(n), got;
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *out = love_realloc(NULL, cap);
  got = out ? ze_frame((const uint8_t*) txt(sw), n, 0, (int) getcharm(lw), out, cap, NULL) : 0;
  if (got && ok(g = str0(g, got))) {             // pushes: out over the two
   memcpy(txt(g->sp[0]), out, got);
   g->sp[2] = g->sp[0], g->sp += 2; }
  else if (ok(g)) g->sp[1] = ZeroPoint, g->sp += 1;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 
 // s against base: the two laid end to end, the frame saying only s
@@ -1546,16 +1546,16 @@ love_noinline static struct g *host_zstde_by(struct g *g) {
  if (!strp(sw) || !strp(bw) || !oddp(lw) || getcharm(lw) < 1 || getcharm(lw) > 19 || len(sw) + len(bw) > ZS_WHOLE)
   return g->sp[2] = ZeroPoint, g->sp += 2, g;
  uintptr_t nb = len(bw), n = nb + len(sw), cap = ze_cap(len(sw)), got = 0;
- uint8_t *in = alloc(NULL, n ? n : 1), *out = alloc(NULL, cap);
+ uint8_t *in = love_realloc(NULL, n ? n : 1), *out = love_realloc(NULL, cap);
  if (in && out) {
   memcpy(in, txt(bw), nb), memcpy(in + nb, txt(sw), len(sw));
   got = ze_frame(in, n, nb, (int) getcharm(lw), out, cap, NULL); }
- if (in) alloc(in, 0);
+ if (in) love_realloc(in, 0);
  if (got && ok(g = str0(g, got))) {             // pushes: out over the three
   memcpy(txt(g->sp[0]), out, got);
   g->sp[3] = g->sp[0], g->sp += 3; }
  else if (ok(g)) g->sp[2] = ZeroPoint, g->sp += 2;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 
 love_noinline static struct g *host_zstd_d_by(struct g *g) {
@@ -1564,7 +1564,7 @@ love_noinline static struct g *host_zstd_d_by(struct g *g) {
               ? zs_whole((const uint8_t*) txt(g->sp[0]), len(g->sp[0]), (const uint8_t*) txt(g->sp[1]), len(g->sp[1]), NULL, &on) : NULL;
  if (!w) return g->sp[1] = ZeroPoint, g->sp += 1, g;
  if (ok(g = str0(g, on))) memcpy(txt(g->sp[0]), w, on), g->sp[2] = g->sp[0], g->sp += 2;   // pushes: out over z and base
- alloc(w, 0);
+ love_realloc(w, 0);
  return g; }
 
 static struct str *ze_cask(word x) {
@@ -1589,13 +1589,13 @@ static struct g *ze_lay(struct g *g, int end) {
  struct str *cs = ze_cask(g->sp[0]);
  if (!cs || (!end && !strp(g->sp[1]))) return g->sp[ar] = ZeroPoint, g->sp += ar, g;
  uintptr_t n = end ? 0 : len(g->sp[1]), cap = ze_st_room((struct ze_st*) cs->bytes, n, end);
- uint8_t *out = alloc(NULL, cap);
+ uint8_t *out = love_realloc(NULL, cap);
  intptr_t got = out ? ze_st_feed((struct ze_st*) cs->bytes, end ? (const uint8_t*) "" : (const uint8_t*) txt(g->sp[1]), n, end, out, cap) : -1;
  if (got >= 0 && ok(g = str0(g, (uintptr_t) got))) {   // pushes: out over the args
   memcpy(txt(g->sp[0]), out, (uintptr_t) got);
   g->sp[ar + 1] = g->sp[0], g->sp += ar + 1; }
  else if (ok(g)) g->sp[ar] = ZeroPoint, g->sp += ar;
- if (out) alloc(out, 0);
+ if (out) love_realloc(out, 0);
  return g; }
 love_noinline static struct g *host_zstde_feed(struct g *g) { return ze_lay(g, 0); }
 love_noinline static struct g *host_zstde_end(struct g *g) { return ze_lay(g, 1); }

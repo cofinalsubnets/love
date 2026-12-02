@@ -345,8 +345,8 @@
            (aab-config 0 = string [10 8 18 6 49 46 49 56 46 51 18 8 10 4 10 2 8 1 18 0])
            (aab-native ["arm64-v8a"] = string [10 21 10 13] + "lib/arm64-v8a" + string [18 4 10 2 8 3])))
 
-;; the app's line: the terminal's window first, its keyboard away, the dream over it; the dream
-;; gone, the keyboard up and a shell under it. a later deck is the shell at once
+;; the app's line: the terminal's window, its keyboard up and a shell under it, no window asked
+;; for over it; a later deck the same
 (borrow 'posix)
 (: dm-path (dw-path + "m")
    dm-d (dm-path + ".d")
@@ -365,33 +365,12 @@
          0))
    (dm-wait f n) (? (f ()) 1 (n < 1) 0 (rest 50, dm-wait f (n - 1)))
    _ (mkdir dm-d 493)
-   dm-a (dm-up dm-path)
-   _ (await <dm-a)
-   dm-1 (dm-take <dm-a) _ (twirl (_ \ dm-read <dm-1 (dm-1 1)) 0)
-   dm-second (dm-wait (_ \ cue? <dm-a) 200)
-   dm-t1 (dm-1 1 0)
-   dm-2 (dm-second ? (dm-take <dm-a) ())
-   _ (two? dm-2 ? (twirl (_ \ dm-read <dm-2 (dm-2 1)) 0) 0)
-   ; the dream by pid, the terminal's child's child: its scene still loading, it hears no key
-   (dm-kids p) (: q (open ("/proc/" + show p + "/task/" + show p + "/children") "r") (hot? q ? (: t (slurp q) (close q, map read (filter (w \ 0 < #w) (split " " t)))) ()))
-   dm-drew (two? dm-2 ? (dm-wait (_ \ dm-2 1 1) 100) 0)
-   dm-pid (dm-kids (dm-a 1) @ (k . _) (dm-kids k @ (j . _) j 0) 0)
-   _ (0 < dm-pid ? (still dm-pid 15) 0)
-   dm-back (dm-wait (_ \ dm-1 1 0 = [1 0]) 100)
-   _ (rest 100)
-   dm-t2 (dm-1 1 0) dm-bk (dm-1 1 2)
-   _ (still (dm-a 1) 9) _ (wait (dm-a 1)) _ (close <dm-1) _ (close <dm-a) _ (unlink dm-path)
-   ; a later deck
-   dm-b (dm-up (dm-path + ".1"))
-   _ (await <dm-b)
-   dm-3 (dm-take <dm-b) _ (twirl (_ \ dm-read <dm-3 (dm-3 1)) 0)
-   dm-none (dm-wait (_ \ cue? <dm-b) 30)
-   dm-t3 (dm-3 1 0)
-   _ (still (dm-b 1) 9) _ (wait (dm-b 1)) _ (close <dm-3) _ (close <dm-b) _ (unlink (dm-path + ".1")) _ (wait (spawn ["rm" "-r" dm-d])))
-(test
- (dm-second = 1) (dm-t1 = [0]) (dm-drew = 1) (0 < dm-pid)
- (dm-back = 1) (dm-bk = [0 1]) (dm-t2 = [1 0])
- (dm-none = 0) (dm-t3 = [1]))
+   ; ..a deck: whether it asks for a second window while it runs, and what its window types
+   (deck p) (: d (dm-up p) _ (await <d) c (dm-take <d) _ (twirl (_ \ dm-read <c (c 1)) 0)
+      more (dm-wait (_ \ cue? <d) 30) t (c 1 0)
+      _ (still (d 1) 9) _ (wait (d 1)) _ (close <c) _ (close <d) _ (unlink p) [more t])
+   one (deck dm-path) two (deck (dm-path + ".1")) _ (wait (spawn ["rm" "-r" dm-d])))
+(test (one = [0 [1]]) (two = [0 [1]]))
 ; the bridge on arm is softfp, as the android libraries it calls: the elf header says so
 (: br-d (cwd 0 + "/out/.droid-so-" + show (getpid 0)) _ (mkdir br-d 448)
    br-so (bridge-so br-d "armeabi-v7a") _ (wait (spawn ["rm" "-r" br-d])))

@@ -19,12 +19,12 @@ struct wy {
  struct todo *t; uintptr_t nt, ct; int bad; };
 
 static void *wy_new(uintptr_t n, uintptr_t w, int *bad) {
- void *p = alloc(NULL, (n + 1) * w);
+ void *p = love_realloc(NULL, (n + 1) * w);
  if (p) memset(p, 0, (n + 1) * w); else *bad = 1;
  return p; }
 static void wy_fin(struct wy *h) {
  void *p[] = { h->q, h->in, h->s, h->b, h->nb, h->t };
- for (uintptr_t i = 0; i < sizeof p / sizeof *p; i++) if (p[i]) alloc(p[i], 0); }
+ for (uintptr_t i = 0; i < sizeof p / sizeof *p; i++) if (p[i]) love_realloc(p[i], 0); }
 static intptr_t wy_int(struct wy const *h, int k, intptr_t i) { return tray_get_int(h->d[k], (uintptr_t) i); }
 static flo_t wy_flo(struct wy const *h, int k, intptr_t i) { return tray_get_flo(h->d[k], (uintptr_t) i); }
 
@@ -93,9 +93,9 @@ static bool wy_from(struct wy *h, intptr_t c, struct box *r) {
 static void wy_push(struct wy *h, intptr_t c, struct box const *r) {
  if (h->nt == h->ct) {
   uintptr_t const n = h->ct ? 2 * h->ct : 64;
-  struct todo *t = alloc(NULL, n * sizeof *t);
+  struct todo *t = love_realloc(NULL, n * sizeof *t);
   if (!t) { h->bad = 1; return; }
-  if (h->t) memcpy(t, h->t, h->nt * sizeof *t), alloc(h->t, 0);
+  if (h->t) memcpy(t, h->t, h->nt * sizeof *t), love_realloc(h->t, 0);
   h->t = t, h->ct = n; }
  h->t[h->nt++] = (struct todo) { c, *r }; }
 static void wy_flip(struct wy *h, uintptr_t a) {   // those pushed since a, the first to go first
