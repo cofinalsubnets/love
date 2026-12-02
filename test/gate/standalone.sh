@@ -1,7 +1,7 @@
 #!/bin/sh
 # test/gate/standalone.sh -- zstd.c, bz2.c and xz.c built outside love (each one's _STANDALONE
 # guard leaves the nifs out) by mooncc: a stream each packs it unpacks, love unpacks, and a
-# stream love packs it unpacks. the includer gives love_realloc and the driver, nothing else
+# stream love packs it unpacks. the includer gives the driver, and love_realloc to zstd.c, bare of love.h
 # usage: standalone.sh LOVE
 set -e
 
@@ -16,12 +16,12 @@ cat > "$w/pre.h" <<'EOF'
 #include <stdlib.h>
 #include <stdint.h>
 #include <stddef.h>
-#define love_realloc realloc
 static uint8_t s[1 << 22];
 EOF
 cat > "$w/zstd.c" <<'EOF'
 #include "pre.h"
 #define ZS_STANDALONE
+#define love_realloc realloc
 #include "src/love/compress/zstd.c"
 int main(int argc, char **argv) {
  uintptr_t n = fread(s, 1, sizeof s, stdin), on;

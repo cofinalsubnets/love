@@ -754,34 +754,18 @@
   (iap c b) (: op <b as >b                       ; (iop op . args) -> inline the vm op
    (atom? >as ? (ana c <as * em1 op)      ; one arg
       (: s (c 'sn) k (apr2l c as) (pin c 'sn s, k * em1 op)))) ; n-ary, r2l args
-  ; falook: walk the scope chain for head's fixed arity, recorded by ale in each enclosing let's
-  ; 'far map. > 0 = a lambda sibling of that arity; 0 = a binding of that name that is
-  ; not one -- it shadows outer fars, so stop; -1 = not bound in this scope, keep walking, unless
-  ; the name is this scope's own arg or stack local, which shadows the same way.
-  (falook c h) (?- 0 c
-   (: far (c 'far) a (tablet? far ? (peep far h -1) -1)
-    (? (0 < a) a
-       (-1 = a && !(elem h (c 'arg) || 0 <= sat c h)) (falook (c 'par) h)
-       0)))
   ; apxh: (apx n head . args) -> apply. n > 1 -> r2l eval of the leading n args and one n-ary
   ; apply, surplus args curried onto the answer l2r; n = 1 -> the plain 1-ary chain; n = 0 ->
-  ; unknown, the optimistic apply. n comes from fold/napof (a book global); falook (a letrec
-  ; lambda sibling) refines an unknown one.
+  ; unknown, the optimistic apply. n comes from fold/napof, read off the head's value.
   (apxh c b) (: nary <b head <>b args >>b
               ; lvm_apn enters the callee at cell+2, past the lvm_cur prologue, so `apn n` is sound
-              ; only where n is the callee's arity: napof reads it off the value itself, and falook
-              ; reads a name out of a compile-time far map, which can answer an enclosing binding
-              ; where an inner scope rebinds the name -- so apn takes its guess only exactly
-              ; saturated, where a wrong one scares. any other width, or none at all, rides apo,
-              ; which checks the callee and lays the l2r chain when it misses.
-              fa (nary || !(nom? head) ? 0 (falook c head))
-              ex (1 < nary || (1 < fa && fa = #args))         ; a width apn has always taken
+              ; only where n is the callee's arity, which napof reads off the value itself. any
+              ; other width rides apo, which checks the callee and lays the l2r chain when it misses.
               n2 (? (1 < nary) nary
-                    (1 = nary || 1 = fa || atom? >args) 0      ; a one-arg head, or one arg: the chain
-                    (1 < fa && fa <= #args) fa
+                    (1 = nary || atom? >args) 0      ; a one-arg head, or one arg: the chain
                     #args)
               f (ana c head) s (c 'sn) _ (sput c 0) s2 (c 'sn)
-              g (n2 ? (napn c args n2 s2 (ex ? 0 1)) (apl2r c args))
+              g (n2 ? (napn c args n2 s2 (1 < nary ? 0 1)) (apl2r c args))
               (pin c 'sn s, f * g))
   ; napn: the n-ary apply, then the surplus. the pin puts the compile-time stack back at the head
   ; slot -- apn consumes its arg slots and leaves the answer there, which is where l2r addresses from.
@@ -902,9 +886,7 @@
   ; every enclosing letrec's lambda siblings, the nearest first: an outer sibling is called as a
   ; near one is, off its cell and the imports the caller carries
   (lamsup c) (!c ? () (: l (peep c 'lam ()) r (lamsup (c 'par)) (two? l ? (l + r) r)))
-  (farq k x) (!k ? 0
-               (: f (k 'far)
-                  (tablet? f && 0 <= peep f x -1 ? 1 (farq (k 'par) x))))
+  (farq k x) (? !k 0 (elem x (k 'lets)) 1 (farq (k 'par) x))
 
   (ale c a b rows) (?                          ; rows: feel's census, (name . imports) per lambda sibling
    (atom? b) (ana c a)
@@ -917,14 +899,6 @@
         (atom? >rest)      (rev (nd . prs) . <rest . 0)   ; a trailing body form
                            (collect (nd . prs) <rest <>rest >>rest)))
     cb (collect 0 a <b >b)
-    ; far: {name -> arity} for the lambda siblings, syntactic (binder count off the \-expr); a
-    ; value binding pins 0, an unknown the optimistic apply. pinned before the
-    ; closures analyze their bodies, so falook sees it.
-    (farof ps t) (?- t (two? ps)
-     (: pr <ps k <pr d >pr
-        a (lambp d ? (#>d - 1) 0)
-      (farof >ps (pin t k (0 < a ? a 0)))))
-    _ (pin q 'far (farof <cb {}))
     _ (pin q 'lets (map cap <cb))                ; every name in scope before any row compiles
     ; closures: a cell per lambda sibling, (0 . imports) off its census row, so no closure is
     ; built to learn its captures
