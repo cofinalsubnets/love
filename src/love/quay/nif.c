@@ -472,7 +472,14 @@ static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t
   if (cb_wide(g) == cb_tail) continue;
   if (g & cb_pic) break;
   intptr_t const fa = g >> 24, fg = e->fg & ~cb_soft & 0x3ffffffu, bg = e->bg;
-  if (pn[0] != fa || pn[1] != fg || pn[2] != bg) {
+  if (pn[0] >= 0 && !(pn[0] & ~fa) && (pn[0] != fa || pn[1] != fg || pn[2] != bg)) {
+   char const *sep = "\033[";                    // a pen known, no face dropped: only what changed
+   for (int b = 0; b < 8; b++) if (fa & bit[b] && !(pn[0] & bit[b])) at = limn_s(o, limn_s(o, at, sep), on[b] + 1), sep = ";";
+   if (pn[1] != fg) at = limn_ink(o, limn_s(o, at, sep), 38, (uint32_t) fg), sep = ";";
+   if (pn[2] != bg) at = limn_ink(o, limn_s(o, at, sep), 48, (uint32_t) bg);
+   at = limn_s(o, at, "m");
+   pn[0] = fa, pn[1] = fg, pn[2] = bg; }
+  else if (pn[0] != fa || pn[1] != fg || pn[2] != bg) {
    at = limn_s(o, at, "\033[0");
    for (int b = 0; b < 8; b++) if (fa & bit[b]) at = limn_s(o, at, on[b]);
    at = limn_ink(o, limn_s(o, at, ";"), 38, (uint32_t) fg);

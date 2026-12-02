@@ -81,6 +81,7 @@
                                       hpty? p ? (settty (hmas p) nr nc) (hshow p))))))))
                      bs,
                  pin hb 'lay bs,
+                 hglaze hb,
                  hsoil hb))
 
  ; --- the frame -------------------------------------------------------------
@@ -117,8 +118,37 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
+ ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
+ ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
+ (hglaze hb) (pins hb 'seen {} 'barl ())
+ ; a pane's rows, said only where they differ from what the glass shows there. a pane the
+ ; full width whose rows moved by d is scrolled first, in a margin of its own rows, so a
+ ; scroll says the rows that came in, not all of them
+ (hpaint j hb b s pk)
+  (: id (wharf-id b) r (wharf-rows b) c (wharf-cols b) row0 (wharf-row b) col0 (wharf-col b)
+     v (gaze s 8)
+     at [row0 col0 r c pk]
+     nw (foldl (t \ i \ pin t i (limn-line s c (i - v) pk)) {} ^r)
+     seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
+     o (peep seen id ())
+     ot (two? o && <o = at ? <>o {})
+     (hits t d) (foldl (n \ i \ (nw i = peep t (i + d) () ? (n + 1) n)) 0 ^r)
+     h0 (hits ot 0)
+     ; the shift that keeps the most rows, tried only where row 0 or the old row 0 went
+     d (? (r - h0 < 3 || col0 != 0 || c != hb 'cols) 0
+           (: ds (filter (d \ d != 0 && (0 < d ? (peep ot d () = nw 0) (nw (0 - d) = peep ot 0 ())))
+                         (catmap (k \ [k (0 - k)]) (map (+ 1) ^(r - 1))))
+              (foldl (a \ d \ (hits ot d @ h (<>a < h ? [d h] a))) [0 (h0 + 2)] ds @ a <a)))
+     (reps k e) (0 < k ? (e + reps (k - 1) e) "")
+     st (? (d = 0) ot
+           (: _ (say j ("\e[\(row0 + 1);\(row0 + r)r"
+                       + (0 < d ? (limn-go (row0 + r - 1) 0 + reps d "\eD") (limn-go row0 0 + reps (0 - d) "\eM"))
+                       + "\e[r"))
+              (foldl (t \ i \ pin t i (peep ot (i + d) ())) {} ^r)))
+     (each ^r (i \ (nw i = peep st i () ? 0 (say j (limn-go (row0 + i) col0 + nw i)))),
+      pin seen id [at nw]))
  ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
- ; is written. a kitty picture (pics 1) no pane's screen keeps any more is freed there
+ ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
  (hfree j hb)
   (: live {} seen {}
      (look ib) (peep seen ib 0 ? 0
@@ -141,7 +171,7 @@
                    ps (limn-placed s rr (wharf-cols b))
                    [[(wharf-row b) (wharf-col b) (hb 'rows) (hb 'cols) ps] ps rr {}])
      (pk = 2 ? (map (b \ pin now (wharf-id b) (placed b)) shown) 0,
-      say j (pk = 1 ? "\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?25l"),
+      say j (pk = 1 ? "\e[?2026h\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?2026h\e[?25l"),
       map (id \ (: o (old id) n (peep now id ()) sg <o
                    (two? n && <n = sg ? 0 (limn-unsix j (o 1) (sg 0) (sg 1)))))
           (keys old),
@@ -156,13 +186,13 @@
                               (limn-sixes j s (n 1) row0 col0 (two? op ? <op (gaze s 6)) (two? op ? <>op (gaze s 7))
                                           (two? o ? (o 3) {}) laid,
                                pin now id [<n (n 1) rr laid]))))
-                     (limn-rows j s r c row0 col0 0 -1 pk,
+                     (hpaint j hb b s pk,
                       pk = 1 ? (limn-pics j s r c row0 col0 id (hb 'sent)) 0))))
           shown,
       pk = 2 ? (pin hb 'six now) 0,
       pk = 1 ? (hfree j hb) 0,
       hbars j hb,
-      peep hb 'bar 0 ? (say j (limn-go (hb 'rows - 1) 0 + hbarline hb)) 0,
+      peep hb 'bar 0 ? (hbarline hb @ t (t = peep hb 'barl () ? 0 (pin hb 'barl t, say j (limn-go (hb 'rows - 1) 0 + t)))) 0,
       hclips hb,
       (hclip-text hb @ ct
          (ct = hb 'c52 ? 0 (pin hb 'c52 ct, 0 < #ct ? (peep hb 'own () @ f (() = f ? (say j ("\e]52;c;" + b64e ct 1 + "\a")) (f ct))) 0))),
@@ -175,6 +205,7 @@
                m (hmice hb f)
                (m = peep hb 'mice "" ? 0 (pin hb 'mice m, say j m)))
             0)),
+      say j "\e[?2026l",
       slurp j))
 
  ; --- the panes: opening, steering, shutting -------------------------------
@@ -404,6 +435,7 @@
  (oars hb g) (? (peep hb 'serve 0 && g != peep hb 'gen 0) 0
               (: p (hpane hb (hb 'focus))
                  ch (? (two? p && !(hpty? p)) (peep (hstage p) 'key edkey (hin hb)) (see (hin hb)))
+                 _ (pin hb 'kt (clock ()))
                  (? (ch = -1 && peep hb 'serve 0) (g = peep hb 'gen 0 ? (hdetach hb) 0)   ; a client's eof is its leaving
                     (ch = -1) (hfeed hb 4)                 ; veof follows the user's own eof
                     (ch = -7) (hshut hb (hb 'focus))
@@ -436,15 +468,15 @@
  (hquick? hb) (any (id \ (: p (hpane hb id) sg (two? p ? (hstage p))
                              (tablet? sg && sg 'tick)))
                   (wharf-panes (hb 'plan)))
- ; --- the swim: repaint on dirt at ~30fps, feel the tide every half second,
- ; and end when the last pane empties ---
+ ; --- the swim: repaint on dirt at ~30fps, faster for half a second after a key so each
+ ; lands in a frame of its own, feel the tide every half second, and end when the last pane empties ---
  (hswim hb tick) (: b (hb 'dirt) t0 (clock ())
                     (htick hb,
                      ? !(hlive? hb) 0
                        (peep b () 0) (pin b () 0, say (hout hb) (hframe hb), flush (hout hb), 0) 0,   ; say is the bulk lane
                      ? (0 = tick % 16) (htide hb) 0,
                      ? (0 = tick % 32) (hbartick hb) 0,
-                     rest (max 1 ((hquick? hb ? 8 33) - (clock () - t0))),   ; the turn's own time counts toward it
+                     rest (max 1 ((hquick? hb || clock (peep hb 'kt 0) < 500 ? 8 33) - clock t0)),   ; the turn's own time counts toward it
                      two? (wharf-panes (hb 'plan)) ? (hswim hb (tick + 1)) ()))
 
  ; --- the pier, empty, at r x c: born dirty, so frame one is painted; 'more is
@@ -461,7 +493,8 @@
  ; (sixels?) so every terminal answers something. only where a child has the keys: a
  ; stage's reader would eat the answers
  (hgreet hb) (: o (hout hb)
-                (say o "\e[?1049h\e[2J\e[?1006h\e[?2004h",
+                (hglaze hb,
+                 say o "\e[?1049h\e[2J\e[?1006h\e[?2004h",
                  hpty? (hpane hb (hb 'focus)) ? (say o "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[16t\e[c") 0,
                  flush o))
  ; ... and given back as it was

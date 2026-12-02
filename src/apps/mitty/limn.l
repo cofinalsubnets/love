@@ -5,12 +5,12 @@
 ; frame. a caller that leaves gaps owns them.
 ; host-only (`glass` is cb's nif), so not in the corpus; test/limn.l is its gate.
 (module '(limn limn-across limn-bars limn-down limn-glyph limn-glyphs limn-go limn-half limn-ink
-          limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr limn-sixel limn-sixes
+          limn-line limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr limn-sixel limn-sixes
           limn-spans limn-tile limn-unsix)
 (borrow 'quay)                          ; the screen's cells and pictures, in C
 (:
-   ; --- the pen: face | fg << 8 | bg << 34, a colour word being 26 bits. one SGR per pen
-   ; change, respecified from zero each time ----------
+   ; --- the pen: face | fg << 8 | bg << 34, a colour word being 26 bits. limn-sgr says one
+   ; from zero; limned says only what changed from a pen it knows, unless a face goes ----------
    (limn-pen g fg bg) (g >> 24 | fg << 8 | bg << 34)
    ; a colour word's SGR (base 38 fg, 48 bg): the terminal's default, an xterm-256 index, or rgb
    (limn-ink base k) (k & 16777215 @ v
@@ -73,6 +73,9 @@
         (limned s (i * c + q) (c - q) (p < 0 ? -1 (p & 255)) (p < 0 ? 0 (p >> 8 & 67108863))
                 (p < 0 ? 0 (p >> 34))))
        p)
+
+   ; grid row i whole, from no pen: a text that stands alone, so a caller may keep it and compare
+   (limn-line s c i pk) (jug 0 @ j (limn-row j s c i 0 -1 pk, slurp j))
 
    ; one pane, every grid row at its own origin. p is the pen, threaded across panes.
    ; a view v lines back shows history first: row i is grid row i - v
