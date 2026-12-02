@@ -955,7 +955,7 @@
 
 ; --- a long double lays as a double: the parse marks each struct holding one, plain, through a
 ; typedef, nested or in an array, which x64's va_arg refuses rather than read as a double
-(: (ldt src) (cparse-t <>(clex src) 'x64 @ r (okv? r ? (sort (keys (r 20)))))
+(: (ldt src) (cparse-t <>(clex src) 'x64 @ r (okv? r ? (sort (keys (r 21)))))
    (test
       (ldt "struct a { long double x; };\nstruct c { double z; };\n" = ["a"])
       (ldt "typedef long double L;\nstruct a { L x; };\nstruct b { struct a y[2]; };\n" = ["a" "b"])
