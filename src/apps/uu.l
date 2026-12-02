@@ -16,7 +16,7 @@
 ; --- the kernel: values, evaluation, conversion, checking ---
 (module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
-(: GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {})
+(: RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {})
 
 (: (vsucc v) (charm? v ? (v + 1) ['succ v])
 
@@ -517,6 +517,8 @@
       each cTs (c \ (usort 0 0 0 (c 1), fields-le 0 0 0 (c 1) 0 np f, pinax <c (c 1) ['nv <c])),
       usort 0 0 0 rT,
       ucommit nm,
+      pin RECT rnm [np nc ni ct],
+      each cs (c \ pin CON <c (np + #(c 1))),
       pin BRIDGE nm ['hit (lcur (np + ni) () (_ \ ['ty nm]))],
       each cTs (c \ c @ [c _ fs] (pin BRIDGE c ['hit (lcur (np + #fs) () (as \ ('in . (c . as))))])),
       pinax rnm rT (kcur K () (rect-of xs nc ct (vs \ foldl (\ f a ['na f a]) ['nv rnm] vs) vapp (f \ ['lam ['clo f]]) kdec vof lzm)),
@@ -535,8 +537,6 @@
    (ki1 a) ['i1 a]
    (ki2 a) ['i2 a]
    (krefl a) ['refl a]
-   (knrec s z n) (foldl (flip s) z ^n)
-   (kbrec x y b) (b @ 'true x y)
    (kcrec f g v) (v @ ['i1 a] (f a) ['i2 b] (g b))
    (kseq e r) r
 
@@ -547,6 +547,86 @@
                ['nv nm])))
 
    (u2app t bs) (map (a \ u2 a bs) t)
+   ; a love primitive by its name, or by value where a uu binder shadows the name
+   (kcap x) <x (kcup x) >x (kcons a b) (a . b) (keq a b) (a == b) (kplus a b) (a + b) (kminus a b) (a - b)
+   (prim nm f bs) (two? (look nm bs) ? f nm)
+   ; a binder in bs is its name, or [name form] when a method's operand is laid in its place;
+   ; the nearest wins. answers [what x reads as], () when x is free
+   (look x bs) (two? bs && (<bs == x ? [x] (two? <bs && <<bs == x ? [(<bs 1)] (look x >bs))))
+   (lams t n) (n == 0 ? [() t] (t @ ['lam x b] (lams b (n - 1) @ [xs u] [(x . xs) u]) 0))
+   ; a spine: a family's recursor, over-applied or not; a small definition; a constructor in full
+   (u2spine t bs)
+   (: h <t r >t fr (nom? h && !(two? (look h bs))) m (fr ? (peep RECT h 0) 0) k (fr ? (peep CON h 0) 0)
+    (? (m && #r >= m 0 + m 1 + m 2 + 2)
+        (: K (m 0 + m 1 + m 2 + 2) f (u2rect m (take K r) bs) (#r == K ? f (f . map (a \ u2 a bs) (drop K r))))
+       (inl? h r bs) (u2 (inline h r) bs)
+       (k && #r == k) (foldr (a \ l \ [(prim '. kcons bs) a l]) () (['\ 'in] . (['\ h] . map (a \ u2 a bs) r)))
+       (u2app t bs)))
+   ; a small definition (under 120 nodes) applied in full is laid in place: its binders fresh,
+   ; an argument read once and under no lambda substituted, so a lazy branch stays lazy; any
+   ; other let-bound
+   (tsize t) (two? t ? (tsize <t + tsize >t) 1)
+   (nlams t) (t @ ['lam _ b] (1 + nlams b) 0)
+   (inl? h r bs) (nom? h && !(two? (look h bs)) && BRIDGE h == () && (SRC h @ (src) (tsize src < 120 && nlams src <= #r && nlams src > 0) 0))
+   (fresh t m) (? (nom? t) (assq t m @ (_ v) v t)
+                  (atom? t) t
+                  (t @ ['lam x b]       (: y (mint 0) ['lam y (fresh b ([x y] . m))])
+                       ['let x a b]     (: y (mint 0) ['let y (fresh a m) (fresh b ([x y] . m))])
+                       [('pi || 'total2) x A B] (: y (mint 0) [<t y (fresh A m) (fresh B ([x y] . m))])
+                       (map (u \ fresh u m) t)))
+   (occ x t) (? (t == x) 1 (two? t) (occ x <t + occ x >t) 0)
+   (underlam x t) (two? t && (t @ ['lam _ b] (occ x b > 0) (any (underlam x) t)))
+   (tsubst x a t) (? (t == x) a (two? t) (map (tsubst x a) t) t)
+   (inline h r)
+   (: n (nlams (SRC h 0)) src (fresh (SRC h 0) ())
+      (bind t as) (t @ ['lam x b]
+                     (: a <as body (bind b >as)
+                      (atom? a || occ x body < 2 && !(underlam x body) ? (tsubst x a body) ['let x a body]))
+                     t)
+      body (bind src (take n r))
+    (#r == n ? body (body . drop n r)))
+   ; nat_rect as a counting loop; a step that never reads its ih is a case, one step from n - 1
+   (u2nrec z s n bs)
+   (: nv (mint 0) eq (prim '== keq bs)
+    (stepless? s
+     ? [': nv (u2 n bs) ['? [eq nv 0] (u2 z bs) [(u2 s bs) [(prim '- kminus bs) nv 1] 0]]]
+     (: sf (mint 0) go (mint 0) i (mint 0) acc (mint 0)
+      [': sf (u2 s bs) nv (u2 n bs)
+          go ['\ i acc ['? [eq i nv] acc [go [(prim '+ kplus bs) i 1] [sf i acc]]]]
+        [go 0 (u2 z bs)]])))
+   ; a projection of a pair in line; a neutral, which only an axiom makes, through the helper
+   (u2proj w f k bs)
+   (: x (mint 0) c (prim 'cap kcap bs) d (prim 'cup kcup bs)
+    [': x (u2 w bs) ['? [(prim '== keq bs) [c x] ['\ 'chain]] [c (k == 1 ? [d x] [d [d x]])] [f x]]])
+   ; a family's recursor: one local recursion matching each constructor. a method that never
+   ; reads an ih is handed 0 for it, so a case costs no descent
+   (u2rect m r bs)
+   (: np (m 0) nc (m 1) ct (m 3) ms (take nc (drop (np + 1) r))
+      go (mint 0) v (mint 0) a (mint 0) c (mint 0) cu (prim 'cup kcup bs)
+      (arm k) (ct k @ [c _ fs]
+        (: mt (ms k) nf #fs nb (nf + #(filter (f \ f 1 != 0) fs)) ln (lams mt nb)
+           (used i) (ln @ [xs b] (reads? (xs i) b) 1)
+           (fld i) [a (np + i)]
+           (ih i) ((fs i) 1 @ [zs _]
+                      (: ns (map (_ \ mint 0) zs)
+                         (two? ns ? ['\ . (ns + [[go (fld i . ns)]])] [go (fld i)])))
+           (args i j) (i == nf ? ()
+                       (fld i . ((fs i) 1 == 0 ? (args (i + 1) (j + 1))
+                                 ((used (j + 1) ? (ih i) 0) . args (i + 1) (j + 2)))))
+           ; a literal method's operands laid in place: a field is a cheap index; an ih read once and
+           ; under no lambda goes where it is read, so a lazy branch never runs it; else it is bound
+           (lay xs b nf i j bs)
+            (? (i == nf) (u2 b bs)
+               (: e [(xs j) (fld i)]
+                ((fs i) 1 == 0 ? (lay xs b nf (i + 1) (j + 1) (e . bs))
+                 (: y (xs (j + 1)) f (ih i)
+                  (? !(reads? y b) (lay xs b nf (i + 1) (j + 2) ([y 0] . (e . bs)))
+                     (occ y b < 2 && !(underlam y b)) (lay xs b nf (i + 1) (j + 2) ([y f] . (e . bs)))
+                     (: z (mint 0) [': z f (lay xs b nf (i + 1) (j + 2) ([y z] . (e . bs)))]))))))
+         (ln @ [xs b] [c (lay xs b nf 0 0 bs)] [c ((u2 mt bs) . args 0 0)])))
+      arms (map arm ^nc)
+      (chain l) (#l == 1 ? [(<l 1)] ([(prim '== keq bs) c ['\ (<l 0)]] . (<l 1) . chain >l))
+    [': go ['\ v [': a [cu [cu v]] [': c [(prim 'cap kcap bs) [cu v]] ('? . chain arms)]]] [go (u2 (last r) bs)]])
 
    ; the eliminators reorder their operands to the k- helpers'
    (u2 t bs)
@@ -554,7 +634,7 @@
       (nom? t)
       (? (t = 'zero) 0
          (memq t '(UU nat bool unit empty tt true false)) (qlit t)
-         (memq t bs) t
+         (two? (look t bs)) <(look t bs)
          (qlit (uglo t)))
       (t @
          ['lam x b]   ['\ x (u2 b (x . bs))]
@@ -562,19 +642,19 @@
          ['the T u]   (u2 u bs)
          (('pi || 'total2 || 'coprod || 'paths) . _) (qlit ['ty <t])
          ['tpair a b] [kchain (u2 a bs) (u2 b bs)]
-         ['pr1 w]     [kp1 (u2 w bs)]
-         ['pr2 w]     [kp2 (u2 w bs)]
+         ['pr1 w]     (u2proj w kp1 1 bs)
+         ['pr2 w]     (u2proj w kp2 2 bs)
          ['succ n]    [ksucc (u2 n bs)]
          ['ii1 a]     [ki1 (u2 a bs)]
          ['ii2 b]     [ki2 (u2 b bs)]
          ['idpath a]  [krefl (u2 a bs)]
-         ['nat_rect _ z s n]     [knrec (u2 s bs) (u2 z bs) (u2 n bs)]
-         ['bool_rect _ x y w]    [kbrec (u2 x bs) (u2 y bs) (u2 w bs)]
+         ['nat_rect _ z s n]     (u2nrec z s n bs)
+         ['bool_rect _ x y w]    ['? [(prim '== keq bs) (u2 w bs) ['\ 'true]] (u2 x bs) (u2 y bs)]
          ['unit_rect _ u w]      [kseq (u2 w bs) (u2 u bs)]
          ['coprod_rect _ f g w]  [kcrec (u2 f bs) (u2 g bs) (u2 w bs)]
          ['paths_rect _ r e]     [kseq (u2 e bs) (u2 r bs)]
          ['empty_rect _ e]       [kseq (u2 e bs) (qlit 'ner)]
-         (u2app t bs)))
+         (u2spine t bs)))
 
    (uu2l t) (u2 t ())
    (lof t) (ev (u2 t ()))
