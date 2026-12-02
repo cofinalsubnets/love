@@ -1,5 +1,5 @@
 ; src/love/mag.l -- num.c's magnitude loops as data: vc.l lays mag_gen.h and the obligations in
-; test/uumagvc.l. a magnitude's value is un-val, its limbs under B = 2^L: each function's theorem
+; uumagvc.l. a magnitude's value is un-val, its limbs under B = 2^L: each function's theorem
 ; says what it computes, test/uumag.l the arithmetic underneath
 (:
    _ (borrow "src/apps/moon/clay.l")
@@ -1467,7 +1467,7 @@
      ["window" "divstep's w[0..n] is under B times v, and v is not zero" "mag_divmod and lvm_bdiv: dnorm's top limb, then each step's e3"]
      ["qhat" "divstep's call to mag_qhat meets its requires: n >= 2 and vn's top limb not zero, over divstep's window; divstep is right for any limb q, so theorem b bounds only the fix-ups' cost" "mag_divmod (n == 1 apart) and lvm_bdiv (n < 2 one-shot), both over dnorm's vn"]]
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
-   mag-vc (cats ["; test/uumagvc.l -- laid by src/love/mag.l, `make mx`. edit that file.\n"
+   mag-vc (cats ["; uumagvc.l -- laid by src/love/mag.l. edit that file.\n"
                  "; the ledger: what the theorems leave open, each with who answers for it\n"
                  (ledger-text mag-ledger)
                  "(test\n"

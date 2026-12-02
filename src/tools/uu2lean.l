@@ -12,18 +12,20 @@
 (borrow 'posix)
 ; stdout names the modules, so the files' `test` laws run as assert: silent, a false one stops
 (:: 'test (. 'assert))
-(: _ (load (open "test/uu.l" "r"))
+(: ; the texts vc.l lays: the build's out/uu, or $UUVC
+   uvd (getenv "UUVC" @ d ((string? d && 0 < #d ? d "out/uu") + "/"))
+   _ (load (open "test/uu.l" "r"))
    _ (load (open "test/uuhom.l" "r"))
    _ (load (open "test/uuhomgen.l" "r"))
    _ (load (open "test/uuhomlaw.l" "r"))
    _ (load (open "test/uuinf.l" "r"))
-   _ (load (open "test/uuinfvc.l" "r"))
+   _ (load (open (uvd + "uuinfvc.l") "r"))
    _ (load (open "test/uuzb.l" "r"))
-   _ (load (open "test/uuzbvc.l" "r"))
+   _ (load (open (uvd + "uuzbvc.l") "r"))
    _ (load (open "test/uumag.l" "r"))
-   _ (load (open "test/uumagvc.l" "r"))
+   _ (load (open (uvd + "uumagvc.l") "r"))
    _ (load (open "test/uuzx.l" "r"))
-   _ (load (open "test/uuzxvc.l" "r"))
+   _ (load (open (uvd + "uuzxvc.l") "r"))
    _ (load (open "test/uusplgen.l" "r"))
    _ (load (open "test/uuspllaw.l" "r"))
    _ (load (open "test/uulay.l" "r"))
@@ -72,7 +74,7 @@
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
    (app2 a b) (two? a ? (<a . app2 >a b) b)   ; not `cat` -- the local cat is the string fold
-   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open "test/uuinfvc.l" "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open "test/uuzbvc.l" "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open "test/uumagvc.l" "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open "test/uuzxvc.l" "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (reads (open "test/uuvallaw.l" "r"))))))))))))))))))))) ())
+   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open (uvd + "uuinfvc.l") "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open (uvd + "uuzbvc.l") "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open (uvd + "uumagvc.l") "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open (uvd + "uuzxvc.l") "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (reads (open "test/uuvallaw.l" "r"))))))))))))))))))))) ())
 
    ; a def must be whole (a paren slip reads () as its term) and pinned (a partial defn is a
    ; truthy closure that pins nothing). `= ()`, not `!`: a term of 0 is a legal def
