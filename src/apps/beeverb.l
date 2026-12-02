@@ -29,6 +29,7 @@
        _ (close q)
        _ (? (charm? p && 0 <= p) (wait p) 0)
        t)
+   (chomp s) (#s @ n (0 < n && s (n - 1) = 10 ? (snip s 0 (n - 1)) s))
    (git dir as) (chomp (argv-out (["git" "-C" dir] + as)))
 
    ; a queue's rows, position -> its first six words
