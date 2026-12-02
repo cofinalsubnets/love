@@ -49,8 +49,13 @@ ifneq ($(strip $(lib_h) $(p_hdrs)),)
 $(sort $(lib_hR) $(addprefix $(R)/,$(p_hdrs))): FORCE
 	@$(MAKE) -C $(R) $(patsubst $(R)/%,%,$@)
 endif
+# a root lane builds out/love first and says lv_ready=1, so ports run at once never bake it together
+ifeq ($(lv_ready),)
 $(lv): FORCE
 	@$(MAKE) -C $(R) out/love
+else
+$(lv): ;
+endif
 
 # the holo cats. the backend text is named explicitly: a frontend bakes holo with the
 # NATIVE backend only, and a port must not care which machine it is building on.
