@@ -111,7 +111,7 @@
    ; test_inle's rv64 corpus nears its tcg ceiling beside any other boot; gcheck and tco0 build whole variant trees
    lanes-alone ["test_hdiff" "test_ccwarn" "test_gcheck" "test_tco0" "test_gcstress" "test_gcstress_full" "test_inle" "test_kernel_rv64"]
    lanes-early ["test_gcstress_bake"]
-   lanes-byname ["test_teensy41_board" "test_ch32v203_board" "test_mips_router"]
+   lanes-byname ["test_teensy41_board" "test_ch32v203_board" "test_mips_router" "test_avr328p_board"]
 
    lanes-place {"test_roster" "source" "test_holofuzz" "source" "test_moon" "source"
                 "test_cct32a" "source" "test_ccwasm" "source" "test_ccport" "source"
