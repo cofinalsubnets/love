@@ -138,28 +138,35 @@ static uintptr_t k_lf2_load(struct k_lf2 *l, void *path, uintptr_t boot, uintptr
 
 // (kexec path cmd) for a guest, and (kexec-initrd path cmd rd): the firmware loads path off our
 // own volume and starts it with cmd as its LoadOptions, rd (when given) on linux's initrd device
-// path the while. it answers the status should the image return, a refused load -1000 less its
-// EFI status. rd's bytes are a love string's: nothing collects until StartImage is back
-long k_kexec_initrd(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
+// path the while. (kexec-image img cmd rd) starts the image's bytes in img instead, read from
+// wherever love found them. it answers the status should the image return, a refused load
+// -1000 less its EFI status. img's and rd's bytes are love strings': nothing collects until
+// StartImage is back
+static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t in,
+                        char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
   if (!kboot.efi_st) return -ENOSYS;
-  void **bs = ((void ***) kboot.efi_st)[12], *vol = k_efi_vol();
+  void **bs = ((void ***) kboot.efi_st)[12];
   k_efi_fn ec = kboot.efi_call;
-  uint8_t *dp = 0;
-  if (!vol || ec(bs[19], (uintptr_t) vol, (uintptr_t) dp_g, (uintptr_t) &dp, 0, 0, 0)) return -ENODEV;
-  // the volume's path, then a file node and the end
-  uintptr_t vn = 0;
-  while (dp[vn] != 0x7f) vn += (uintptr_t) (dp[vn + 2] | dp[vn + 3] << 8);
-  uintptr_t fn = 4 + 2 * (pn + 1), n = vn + fn + 4;
-  uint8_t *path = 0;
-  if (ec(bs[8], 2, n, (uintptr_t) &path, 0, 0, 0)) return -ENOMEM;   // AllocatePool, LoaderData
-  memcpy(path, dp, vn);
-  uint8_t *f = path + vn;
-  f[0] = 4, f[1] = 4, f[2] = (uint8_t) fn, f[3] = (uint8_t) (fn >> 8);
-  k_ucs2(f + 4, p, pn);
-  f[fn] = 0x7f, f[fn + 1] = 0xff, f[fn + 2] = 4, f[fn + 3] = 0;
   void *h = 0;
-  uintptr_t r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, (uintptr_t) path, 0, 0, (uintptr_t) &h);
-  ec(bs[9], (uintptr_t) path, 0, 0, 0, 0, 0);
+  uintptr_t r;
+  if (img) r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, 0, (uintptr_t) img, in, (uintptr_t) &h);
+  else {
+    void *vol = k_efi_vol();
+    uint8_t *dp = 0;
+    if (!vol || ec(bs[19], (uintptr_t) vol, (uintptr_t) dp_g, (uintptr_t) &dp, 0, 0, 0)) return -ENODEV;
+    // the volume's path, then a file node and the end
+    uintptr_t vn = 0;
+    while (dp[vn] != 0x7f) vn += (uintptr_t) (dp[vn + 2] | dp[vn + 3] << 8);
+    uintptr_t fn = 4 + 2 * (pn + 1), n = vn + fn + 4;
+    uint8_t *path = 0;
+    if (ec(bs[8], 2, n, (uintptr_t) &path, 0, 0, 0)) return -ENOMEM;   // AllocatePool, LoaderData
+    memcpy(path, dp, vn);
+    uint8_t *f = path + vn;
+    f[0] = 4, f[1] = 4, f[2] = (uint8_t) fn, f[3] = (uint8_t) (fn >> 8);
+    k_ucs2(f + 4, p, pn);
+    f[fn] = 0x7f, f[fn + 1] = 0xff, f[fn + 2] = 4, f[fn + 3] = 0;
+    r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, (uintptr_t) path, 0, 0, (uintptr_t) &h);
+    ec(bs[9], (uintptr_t) path, 0, 0, 0, 0, 0); }
   if (r) return -1000 - (long) (r & 0xffff);         // the EFI status, past -errno's range
   // LoadOptions: cmd as UCS-2, nul-terminated, in pool the child may keep
   uint16_t *o = 0;
@@ -182,6 +189,10 @@ long k_kexec_initrd(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn, 
           ec(bs[18], (uintptr_t) rh, (uintptr_t) dp_g, (uintptr_t) rd_dp, 0, 0, 0);
   return (long) r; }
 
+long k_kexec_initrd(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
+  return k_kexec_any(p, pn, 0, 0, cmd, cn, rd, rn); }
 long k_kexec(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn) {
-  return k_kexec_initrd(p, pn, cmd, cn, 0, 0); }
+  return k_kexec_any(p, pn, 0, 0, cmd, cn, 0, 0); }
+long k_kexec_image(void const *img, uintptr_t in, char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
+  return in ? k_kexec_any(0, 0, img, in, cmd, cn, rd, rn) : -EINVAL; }
 #endif

@@ -7,10 +7,12 @@
 ;   (timeout 5)                        seconds before the default boots, and after a boot that
 ;                                      comes back, before a reboot; 0 waits for a key
 ;   (default 0)                        the row the timeout boots, from 0
-;   (entry TITLE PATH [CMD [INITRD]])  PATH and INITRD on the boot volume, CMD its LoadOptions
+;   (entry TITLE PATH [CMD [INITRD]])  PATH and INITRD on the boot volume, CMD its LoadOptions;
+;                                      either as LABEL:/PATH is a file on the FAT partition
+;                                      labelled LABEL, on any disk the kernel has
 ;
 ; read by a law (argv names another file) it only defines; the doors are what it boots through
-(borrow 'cli)
+(borrow '(cli fat))
 (: ; a text's forms; a torn one ends it
    (bm-forms t) (sound t @ r (two? r ? (<r . bm-forms >r) ()))
    bm-shell ["love" () "" ()]
@@ -104,9 +106,21 @@
     (: c (bm-conf ((d 'read) "/boot.l"))
        (#(c 'rows) = 1 ? ((d 'shell) ()) (bm-run c d "" 1)))
 
+   ; LABEL:/PATH as [LABEL "/PATH"], else ()
+   (bm-split p) (string? p ? (p @ ((l && 0 < #l && !(has? l "/")) + ":/" + r) [l ("/" + r)] ()))
+   ; a file off the FAT partition labelled l, the first disk that has one -> its bytes | ()
+   (bm-part-read l p)
+    (: (go d) (d < 16 ?
+                (: dev (fat-disk d)
+                   q (two? dev ? (gpt-find dev l))
+                   f (two? q ? (fat-mount (gpt-dev dev q)))
+                   r (tablet? f ? (fat-read f p))
+                   (two? r ? <>r (go (d + 1)))))
+       (go 0))
    (bm-doors _)
-    {'read efi-read
-     'boot (p \ cmd \ rd \ (nil? rd ? (kexec p cmd) (kexec-initrd p cmd rd)))
+    {'read (p \ bm-split p @ [l q] (bm-part-read l q) (efi-read p))
+     'boot (p \ cmd \ rd \ (bm-split p @ [l q] (bm-part-read l q @ img (string? img ? (kexec-image img cmd rd) -2))
+                                (nil? rd ? (kexec p cmd) (kexec-initrd p cmd rd))))
      'reset (_ \ reset 0)
      'shell (_ \ k-prog ["pier" "--here"] @ pr (two? pr ? (trap (_ \ <pr >pr) () (a \ b \ 0))))})
 

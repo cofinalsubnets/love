@@ -127,6 +127,15 @@
          (bm-boot d [(c 'rows 1) "three"] = "efihello, a ramdisk returned 42")
          (bm-boot d [["gone" "/gone.efi" "" ()] ""] @ m (0 <= findsub m "/gone.efi" && findsub m "returned" < 0))))
 
+; --- an image's own bytes started, and LABEL:/PATH, a partition's file, told from the volume's
+(: img (efi-read "/efihello.efi")
+   (test (kexec-image img "four" () = 42)
+         (kexec-image img "five" (efi-read "/boot.l") = 42)
+         !(kexec-image () "x" ())
+         (bm-split "b1:/vmlinuz-linux" = ["b1" "/vmlinuz-linux"])
+         (bm-split "/efihello.efi" = ()) (bm-split "/a:/b" = ()) (bm-split ":/x" = ())
+         (nil? (bm-part-read "no-such-label" "/x"))))
+
 
 ; --- the firmware's disks: the gate's scratch disk among its media, raw and as fat
 (: n (foldl (\ a d (0 < disk d ? (a + 1) a)) 0 ^16)

@@ -1559,6 +1559,20 @@ static lvm(lvm_kexec_initrd) {
   Sp[2] = k_lvm_kexec_initrd(Sp[0], Sp[1], Sp[2]);
   love_musttail return Nextp(1, 2); }
 
+// (kexec-image img cmd rd): the image's own bytes started, rd () for no initrd (a guest of the
+// firmware)
+__attribute__((weak)) long k_kexec_image(void const *img, uintptr_t in, char const *cmd, uintptr_t cn,
+                                         void const *rd, uintptr_t rn) {
+  return (void) img, (void) in, (void) cmd, (void) cn, (void) rd, (void) rn, -ENOSYS; }
+love_noinline static word k_lvm_kexec_image(word iw, word cw, word rw) {
+  if (!strp(iw) || !strp(cw) || (rw != ZeroPoint && !strp(rw))) return ZeroPoint;
+  struct str *i = (struct str*) iw, *c = (struct str*) cw, *r = rw == ZeroPoint ? 0 : (struct str*) rw;
+  return putcharm((intptr_t) k_kexec_image(i->bytes, i->len, c->bytes, c->len,
+                                           r ? r->bytes : 0, r ? r->len : 0)); }
+static lvm(lvm_kexec_image) {
+  Sp[2] = k_lvm_kexec_image(Sp[0], Sp[1], Sp[2]);
+  love_musttail return Nextp(1, 2); }
+
 // (efi-read path): a file off the volume the firmware booted us from, by its own reader (a
 // guest of the firmware) -> the bytes | ()
 __attribute__((weak)) long k_efi_open(char const *p, uintptr_t pn, void **fh) {
@@ -2190,6 +2204,7 @@ static union u
   nif_fetch[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_fetch}, {lvm_ret0}},
   nif_kexec[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kexec}, {lvm_ret0}},
   nif_kexec_initrd[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_initrd}, {lvm_ret0}},
+  nif_kexec_image[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_image}, {lvm_ret0}},
   nif_efi_read[] = {{lvm_efi_read}, {lvm_ret0}},
 #if defined(__x86_64__)
   nif_svm[] = {{lvm_svm}, {lvm_ret0}},
@@ -2294,6 +2309,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kgrab", {.k = nif_kgrab}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},
+  {"kexec-image", {.k = nif_kexec_image}},
   {"efi-read", {.k = nif_efi_read}},
   // a board's pins (k_gpio), () where it has none
   {"gpio_init", {.k = nif_gpio_init}},

@@ -13,6 +13,12 @@
 ;   (fat-write fs path s)  -> 1 | ()        create or replace, parent must exist
 ;   (fat-mkdir fs path)    -> 1 | ()
 ;   (fat-rm fs path)       -> 1 | ()        a file, or an empty dir
+;   (fat-disk d)           -> the kernel's disk d as a dev | (); () the first
+; and a dev's GPT, read:
+;   (gpt-parts dev)        -> [[name first count type] ..] in table order | () for no GPT;
+;                             name its label, type its GUID spelled as blkid does
+;   (gpt-dev dev p)        -> partition p (one of gpt-parts') as a dev, kept inside it
+;   (gpt-find dev name)    -> the partition labelled name | ()
 ;
 ; presence rides the (1 _) wrapper: an empty file or dir is a real answer.
 ; long names: UCS-2's low byte (past 255 reads ?); 8.3 when it fits, else LFN over
@@ -20,7 +26,7 @@
 ; FAT32 only: under 65525 clusters the type is FAT16 by definition, so fat-mkfs
 ; refuses a device under ~33 MB.
 (module (fat fat-mkfs fat-mount fat-ls fat-stat fat-read fat-write fat-mkdir fat-rm
-         fat-disk)
+         fat-disk gpt-parts gpt-dev gpt-find)
 (borrow '(bytes cal))
 (:
    ; --- little-endian scalars ---
@@ -366,6 +372,35 @@
            (at & 16 && two? (dir-names (dir-load f cl)) ? ()   ; a dir must be empty
               (1 < cl ? (chain-zap f cl),
                (dir-save f dcl (dir-drop (dir-load f dcl) nm) ? 1))))))
+
+   ; --- a dev's GPT: its partitions, each a dev of its own ---
+   (gpt-hx v n) (zpad n (radix v 16))
+   gpt-unused (string (map (_ \ 0) ^16))
+   ; mixed-endian, as everyone spells it: three little words, then the bytes
+   (gpt-guid s) (gpt-hx (rdle s 0 4) 8 + "-" + gpt-hx (rdle s 4 2) 4 + "-" + gpt-hx (rdle s 6 2) 4 + "-"
+                 + join "" (map (i \ gpt-hx (s i) 2) [8 9]) + "-"
+                 + join "" (map (i \ gpt-hx (s i) 2) [10 11 12 13 14 15]))
+   ; UCS-2's low bytes to the first nul
+   (gpt-label s) (: (go i acc) (i + 1 < #s && rdle s i 2 ? (go (i + 2) ((rdle s i 2 @ c (c < 128 ? c 63)) . acc))
+                                             (string (rev acc)))
+                    (go 0 ()))
+   (gpt-parts dev)
+    (: rd <dev h (rd 1 1)
+       (string? h && snip h 0 8 = "EFI PART" ?
+        (: at (rdle h 72 8) n (rdle h 80 4) es (rdle h 84 4)
+           t (0 < n <= 1024 && 128 <= es <= 4096 ? (rd at ((n * es + 511) // 512)))
+           (string? t ?
+              (foldr (\ i acc (: e (snip t (i * es) (i * es + es))
+                                 (snip e 0 16 = gpt-unused ? acc
+                                    [(gpt-label (snip e 56 128)) (rdle e 32 8) (rdle e 40 8 - rdle e 32 8 + 1)
+                                     (gpt-guid e)] . acc)))
+                     () ^n)))))
+   (gpt-dev dev p)
+    (: rd <dev wr <>dev a (p 1) n (p 2)
+       [(l \ k \ (0 <= l && l + k <= n ? (rd (a + l) k)))
+        (l \ s \ (0 <= l && l + #s // 512 <= n ? (wr (a + l) s)))
+        n])
+   (gpt-find dev name) (foldr (\ p acc (<p = name ? p acc)) () (gpt-parts dev))
 
    ; --- one of the kernel's disks as a dev: d its number, () the first ---
    (fat-disk d) (elem 'disk (names ()) ?
