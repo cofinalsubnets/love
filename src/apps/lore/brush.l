@@ -262,7 +262,7 @@
      (fends s k) (gem-tray [nf] (map (q \ 1.0 * box-of (q 0) s k) fs))
      FL (tablet? kp ? (map (fends 0) ^3) ()) FH (tablet? kp ? (map (fends 1) ^3) ())
      ; ..weighed among the faces of the brushes near each's own
-     nb #bs (bends f k) (gem-tray [nb] (map (b \ 1.0 * b f k) bs))
+     (bends f k) (gem-tray [nb] (map (b \ 1.0 * b f k) bs))
      SB (tablet? kp ? (tab (poly-beside FL FH (star-tray [nf] (map (i \ FT i 2) ^nf)) (star-tray [nf] (map CI ^nf))
                               (map (bends 'lo) ^3) (map (bends 'hi) ^3))) ())
      fks (tablet? kp ? (tab (map (i \ (: f (FT i) _ (tick 'sides (i / nf)) ['fan (CI i) (SB i) (LI (f 2))])) ^nf)) ())

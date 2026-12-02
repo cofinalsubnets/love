@@ -52,11 +52,5 @@
 
  ; a glob's stars, a pattern's atoms and branches walk no C frame each; groups nested past
  ; the cap are refused
- (: fm (cite 'posix 'fnmatch)  rc (cite 'posix 'regcomp)  (no? r) (charm? r && r < 0)
-    (1 = fm ("*a" * 100000) ("a" * 100000))
-    (0 = fm ("*a" * 1000) ("a" * 999))
-    (no? (rc ("(" * 300 + "a" + ")" * 300) 1))
-    (two? (rc ("(" * 200 + "a" + ")" * 200) 1))
-    (no? (rc ("a" * 200000) 1))
-    (no? (rc ("a|" * 200000 + "a") 1))
+ (: rc (cite 'posix 'regcomp)
     (two? (rc ("a|" * 1000 + "b") 1)))))

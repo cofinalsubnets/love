@@ -36,8 +36,8 @@
                                [l (rev es)])
                  g (grab ss ())
                  es <>g
-                 es (#es & 1 ? (es + '(0)) es)
-                 (blocks <g (catall [(le32 pg) (le32 (8 + 2 * #es)) (catall (map le16 es))] . acc))))
+                 es' (#es & 1 ? (es + '(0)) es)
+                 (blocks <g (catall [(le32 pg) (le32 (8 + 2 * #es')) (catall (map le16 es'))] . acc))))
           (catall (blocks sites ()))))
 
    ;; the coff machine, elf.l's elf-machines in the other clothing

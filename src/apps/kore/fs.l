@@ -215,7 +215,7 @@
        (tf st) (? (peep t 117 0) (ust-at st 9) (peep t 99 0) (ust-at st 10) (st 3))
        key (? (peep t 83 0) cap tm? tf ())
        F? (peep t 70 0) p? (peep t 112 0)
-       o {'n (peep t 110 0) 'g (peep t 103 0) 'o (peep t 111 0) 'h h? 'tf tf
+       o' {'n (peep t 110 0) 'g (peep t 103 0) 'o (peep t 111 0) 'h h? 'tf tf
           ; a long row's link wears, under -F, the mark of what it names
           'ind (st \ p \ (F? || p? ? (40960 = 61440 & st 2 ? (stat p @ q (F? && two? q ? (uls-mark F? q 0) ""))
                                       (uls-mark F? st 1)) ""))}
@@ -227,7 +227,7 @@
        (pres es) (: ws (foldl (m \ e \ max m #(show (ust-at <>e 8))) 0 es)
                     wb (foldl (m \ e \ max m #(kb <>e)) 0 es)
                     (map (e \ ((i? ? (upad ws (show (ust-at <>e 8)) + " ") "") + (s? ? (upad wb (kb <>e) + " ") ""))) es))
-       (rows es) (map (e \ uls-row (e 2) <e <>e now col? o) es)
+       (rows es) (map (e \ uls-row (e 2) <e <>e now col? o') es)
        (name e) (uls-name e col? + (F? || p? ? (uls-mark F? <>e 0) ""))
        (show1 es ws0)                    ; a run of entries: long, gridded, or a name a line
         (: ps (pres es) pt {} _ (each (zip es ps) (q \ pin pt (<q 2) >q))

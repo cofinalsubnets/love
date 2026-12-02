@@ -61,28 +61,28 @@
      out (foldl (a \ r \ a + [[['mrs 'r5 (intern r)] ("mrs x5, " + r) ()]
                              [['msr (intern r) 'r5] ("msr " + r + ", x5") ()]])
                 () sysregs)
-     out (foldl (a \ o \ a + [[['dsb (intern o)] ("dsb " + o) ()]
+     out1 (foldl (a \ o \ a + [[['dsb (intern o)] ("dsb " + o) ()]
                              [['dmb (intern o)] ("dmb " + o) ()]])
                 out (table "a64-barrier-opts"))
-     out (foldl (a \ f \ a + foldl (b \ i \ b + [[['msri (intern f) i] ("msr " + f + ", #" + show i) ()]]) () ^16)
-                out (table "a64-pstate"))
+     out2 (foldl (a \ f \ a + foldl (b \ i \ b + [[['msri (intern f) i] ("msr " + f + ", #" + show i) ()]]) () ^16)
+                out1 (table "a64-pstate"))
      ; sys: llvm-mc refuses the spelling an op does not take; offer both, `pair` demands
      ; the accepted one matched
-     out (foldl (a \ row \ <row @ ir
+     out3 (foldl (a \ row \ <row @ ir
                            (foldl (b \ o \ (ir + " " + o) @ pk
                                            (b + [[[(intern ir) (intern o) 'r7] (ir + " " + o + ", x7") pk]
                                                  [[(intern ir) (intern o) 'zr] (ir + " " + o) pk]]))
                                   a (table (row 1))))
-                out '(("tlbi" "a64-tlbi-ops") ("ic" "a64-ic-ops")
+                out2 '(("tlbi" "a64-tlbi-ops") ("ic" "a64-ic-ops")
                       ("dc" "a64-dc-ops") ("at" "a64-at-ops")))
-     out (foldl (a \ imm \ a + [[['brk imm] ("brk #" + show imm) ()]
+     out4 (foldl (a \ imm \ a + [[['brk imm] ("brk #" + show imm) ()]
                                [['dbrk imm] ("hlt #" + show imm) ()]
                                [['hvc imm] ("hvc #" + show imm) ()]
                                [['smc imm] ("smc #" + show imm) ()]
                                [['udf imm] ("udf #" + show imm) ()]])
-                out '(0 1 2 15 255 4660 61440 65535))
-     out (foldl (a \ n \ a + [[[(intern n)] n ()]]) out '("isb" "wfi" "wfe" "eret"))
-     (out + [[['lea 'r9 'sp 0] "mov x9, sp" ()]                 ; the sp move `mov` cannot make
+                out3 '(0 1 2 15 255 4660 61440 65535))
+     out5 (foldl (a \ n \ a + [[[(intern n)] n ()]]) out4 '("isb" "wfi" "wfe" "eret"))
+     (out5 + [[['lea 'r9 'sp 0] "mov x9, sp" ()]                 ; the sp move `mov` cannot make
              [['lea 'sp 'r9 0] "mov sp, x9" ()]]))
 
  x64-r2x '((r0 "rax") (r1 "rcx") (r2 "rdx") (r3 "rbx") (r4 "rbp") (r5 "rsi") (r6 "rdi")
@@ -97,17 +97,17 @@
                                                 [['stcr n <p] ("mov cr" + show n + ", " + <>p) ()]])
                                    () gp)
                 () '(0 1 2 3 4 5 6 7 8))
-     out (foldl (a \ p \ (: r <p x <>p
+     out1 (foldl (a \ p \ (: r <p x <>p
                             a2 (foldl (b \ off \ b + [[['lgdt r off] ("lgdt [" + x + " + " + show off + "]") ()]
                                                      [['lidt r off] ("lidt [" + x + " + " + show off + "]") ()]
                                                      [['invlpg r off] ("invlpg [" + x + " + " + show off + "]") ()]])
                                       a '(0 8 16 200))
                             (a2 + [[['ltr r] ("ltr " + (assoc x x64-w @ w <>w)) ()]])))
                 out x64-r2x)
-     out (foldl (a \ n \ n = 3 ? a                         ; llvm folds `int 3` to CC; holo keeps cd 03
+     out2 (foldl (a \ n \ n = 3 ? a                         ; llvm folds `int 3` to CC; holo keeps cd 03
                            (a + [[['int n] ("int " + show n) ()]]))
-                out ^256)
-     (out + foldl (a \ n \ a + [[[(intern n)] n ()]]) ()
+                out1 ^256)
+     (out2 + foldl (a \ n \ a + [[[(intern n)] n ()]]) ()
             '("cli" "sti" "hlt" "ud2" "iretq" "swapgs" "rdmsr" "wrmsr" "cpuid" "rdtsc")))
 
  ; the riscv register file, holo's name then the disassembler's
@@ -117,31 +117,31 @@
      out (foldl (a \ c \ a + [[['csrr 'r0 (intern c)] ("csrr a0, " + c) ()]
                              [['csrw (intern c) 'r0] ("csrw " + c + ", a0") ()]])
                 () (table-in rv64src "rv-csrnames"))
-     out (foldl (a \ p \ (: r <p x <>p
+     out1 (foldl (a \ p \ (: r <p x <>p
                             (a + [[['csrr r 'mstatus] ("csrr " + x + ", mstatus") ()]
                                   [['csrw 'mtvec r] ("csrw mtvec, " + x) ()]])))
                 out rv-r2x)
      ; the write pseudos and the read-modify-write forms they are made of
-     out (foldl (a \ op \ a + foldl (b \ p \ (: r <p x <>p
+     out2 (foldl (a \ op \ a + foldl (b \ p \ (: r <p x <>p
                                                 (b + [[[(intern op) 'sstatus r] (op + " sstatus, " + x) ()]])))
                                     () rv-r2x)
-                out '("csrw" "csrs" "csrc"))
-     out (foldl (a \ op \ a + foldl (b \ p \ (: r <p x <>p
+                out1 '("csrw" "csrs" "csrc"))
+     out3 (foldl (a \ op \ a + foldl (b \ p \ (: r <p x <>p
                                                 (b + [[[(intern op) 'r0 'sie r] (op + " a0, sie, " + x) ()]])))
                                     () rv-r2x)
-                out '("csrrw" "csrrs" "csrrc"))
+                out2 '("csrrw" "csrrs" "csrrc"))
      ; the 5-bit immediate forms
-     out (foldl (a \ op \ a + foldl (b \ u \ b + [[[(intern op) 'sstatus u] (op + " sstatus, " + show u) ()]])
+     out4 (foldl (a \ op \ a + foldl (b \ u \ b + [[[(intern op) 'sstatus u] (op + " sstatus, " + show u) ()]])
                                     () '(0 1 2 15 16 31))
-                out '("csrwi" "csrsi" "csrci"))
-     out (foldl (a \ op \ a + foldl (b \ u \ b + [[[(intern op) 'r0 'mie u] (op + " a0, mie, " + show u) ()]])
+                out3 '("csrwi" "csrsi" "csrci"))
+     out5 (foldl (a \ op \ a + foldl (b \ u \ b + [[[(intern op) 'r0 'mie u] (op + " a0, mie, " + show u) ()]])
                                     () '(0 1 2 15 16 31))
-                out '("csrrwi" "csrrsi" "csrrci"))
-     out (foldl (a \ p \ (: r <p x <>p
+                out4 '("csrrwi" "csrrsi" "csrrci"))
+     out6 (foldl (a \ p \ (: r <p x <>p
                             (a + [[['sfence r 'zr] ("sfence.vma " + x + ", zero") ()]
                                   [['sfence 'zr r] ("sfence.vma zero, " + x) ()]])))
-                out rv-r2x)
-     (out + [[['wfi] "wfi" ()] [['sret] "sret" ()] [['mret] "mret" ()]
+                out5 rv-r2x)
+     (out6 + [[['wfi] "wfi" ()] [['sret] "sret" ()] [['mret] "mret" ()]
              [['fence] "fence" ()] [['fencei] "fence.i" ()]]))
 
  ; --- llvm-mc assembling: two passes (an error would slide the encodings) ---

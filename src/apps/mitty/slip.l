@@ -49,7 +49,7 @@
                            1))
                      _ 0)
  (slip-drop s) (: h (s 'held) _ (pin s 'held ()) (two? h ? 1 0))
- (slip-screen s id) (slip-cells s id @ b (screen (cask (screen () (max 1 (b 3)) (max 1 (b 2)))) (max 1 (b 3)) (max 1 (b 2))))
+ (slip-screen s id) (slip-cells s id @ b (screen (max 1 (b 3)) (max 1 (b 2))))
  (slip-rim P W b ink) (: x (b 0) y (b 1) w (b 2) h (b 3) T (cask (4 * max 1 w)) _ (frame-paint (iota w * 0 + ink) w 1 T w)
    (row j) (pour P (4 * ((y + j) * W + x)) T 0 (4 * w))
    (side j) (: o (4 * ((y + j) * W + x)) (pour P o T 0 4, pour P (o + 4 * (w - 1)) T 0 4))

@@ -600,6 +600,28 @@
     (: (wf p) (gather p @ g2 (two? g2 ? g2 (rest 20, wf p))) (wf <md)),
     close >md))
 
+; a frame says only the rows that changed; a pane the full width whose rows moved scrolls them,
+; then says the row that came in
+(: tx {"ant\r\nbee\r\ncat\r\ndog"}
+   sg (pier-stage (\ w h ("\e[H\e[2J" + tx ())) (\ c 0) (\ _ 0))
+   hb (pier-up 4 10)
+   _ (hberth hb 'stack 50 (hopen-stage sg 4 10))
+   f1 (hframe hb)
+   f2 (hframe hb)
+   _ (pin tx () "bee\r\ncat\r\ndog\r\neel")
+   _ (hshow (hpane hb 1))
+   f3 (hframe hb)
+   _ (pin tx () "ant\r\nbee\r\ncat\r\ndog")
+   _ (hshow (hpane hb 1))
+   f4 (hframe hb)
+   _ (hrelay hb)
+   f5 (hframe hb)
+   (test (has? f1 "ant") (has? f1 "dog")
+         !(has? f2 "ant") !(has? f2 "\e[1;1H")
+         (has? f3 "\e[1;4r\e[4;1H\eD\e[r") (has? f3 "eel") !(has? f3 "bee") !(has? f3 "dog")
+         (has? f4 "\e[1;4r\e[1;1H\eM\e[r") (has? f4 "ant") !(has? f4 "cat")
+         (has? f5 "ant") (has? f5 "dog")))       ; a relay forgets the glass
+
 (hark ["rm" "-rf" pier-nest])
 (test_fin ())
 (puts "pier: ok")

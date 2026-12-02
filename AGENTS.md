@@ -143,9 +143,10 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ;   accessor is cap -- and love orders across kinds, so the misread answers 0 in silence
 ; - 3 / 2 = 1.5 && 3 // 2 = 1: / returns a float, use // for int
 ; - (-17 % 8) = -1: % and // truncate toward zero; hand-roll floor-mod
-; - (: a b  b 5 ..) is ";; missing b": a value binding sees the EARLIER siblings and the
-;   let's function rows, under a lambda too; a function row and the body see every sibling.
-;   same split when a module file bakes -- `name value` runs at bake, `(name args)` defers
+; - (: a b  b 5 ..) is ";; missing b": every row and the body see every row, and a read before
+;   its row has run is missing, never an outer binding. a name binds once per `:`; a second
+;   is ";; rebound", so the next value takes a prime (x x'). a module file bakes the same way --
+;   `name value` runs at bake, `(name args)` defers
 ; - argument and operand order is unspecified, and interpreted and native code may differ even
 ;   in one run: [(rnd g) (rnd g)] is either order. read a port, cursor or rand draw into
 ;   ordered : rows first
@@ -203,6 +204,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `test/boards/*`, `src/inle/port.mk` -> `test_boards`
 - `src/apps/caja/*`, `test/caja/*`, `test/gate/caja.sh` -> `test_caja`
 - `src/apps/tfm.l`, `test/gate/tfm.sh`, `test/gate/tfm.l` -> `test_tfm` `test_caja`, which caja borrows for its fonts
+- `src/apps/moon/lib/moonlibc/math/tf.c`, `test/gate/softfp128.*` -> `test_softfp128`
 - `src/apps/pic/*`, `test/gate/fzgen.l` -> `test_gpic` `test_grap` `test_chem`
 - the rest of the core, `src/love/*.c` and `src/love/boot/*.l` -> `test_core`
 - the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*` -> `test_gcstress`, in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it
@@ -213,10 +215,11 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)
 - `src/love/boot/*.l`, `src/love/holo/holo.l`, `src/love/holo/x64.l`, `src/love/holo/a64.l`, `src/love/holo/rv64.l`, `src/love/holo/t32.l` -> `test_fixpoint` `test_bakerep`
 - `src/love/boot/glaze.l` -> `test_glaze`
-- `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
-- `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz` `test_inle`
+- `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
+- `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz`
+- what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l` -> `test_inle`
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
-- what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc` `test_inle`
+- what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - calls between compilers on x64, i386, a64 and rv64, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64`
 - `src/love/holo/a64.l` -> `test_moon` `test_cca64` `test_abi_a64`
 - `test/gate/a64run.sh` -> `test_abi_a64`

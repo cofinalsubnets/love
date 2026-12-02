@@ -182,6 +182,9 @@
   ; feel: source->source pre-pass before `ana` -- expands macros, constant-folds, and marks applies
   ; with their n-ary-vs-l2r strategy. tail position is untracked; kap detects it at analysis.
   (feel c x lo) (:
+   ; under a lambda, a let's body counted: a body-less let there is local, elsewhere it binds globals
+   dp {'n (tablet? c && c 'par ? 1 0)}
+   (deeper f) (: _ (pin dp 'n (dp 'n + 1)) v (f 0) _ (pin dp 'n (dp 'n - 1)) v)
    (wx x bnd)
     (: h <x (h @
      ^x x
@@ -189,7 +192,9 @@
      '? (atom? >x ? '? (keep x (mapi (e \ wx e bnd) >x) '?))
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
-           (: cr (census (lflat >x) bnd) bs <cr rows >cr    ; boxfix rides the census
+           ; a local body-less let answers its last row: that name is its body, so it scopes whole
+           (: fs (lflat >x) fs1 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+              cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
               (letc . rows . wxb bs (ns + bnd) [rows #bnd #ns])))   ; a let's names all shadow throughout
      ; no macro lane: cprop's output is macro-free
@@ -204,30 +209,27 @@
    ; from its end, pushed while its lambda defs walk (wxd): the innermost binder of a name decides.
    ; answers (the boxfixed binding list . rows).
    (census bs bnd) (: ns (ln bs) vis (ns + bnd) n #vis frs (c 'fr)
-    ; the lists below, as tablets of their first members: a name's place, a key's entry
+    ; a name's place, as a tablet
     (at l i t) (atom? l ? t (at >l (i + 1) (peep t <l -1 < 0 ? (pin t <l i) t)))
-    (firsts l t) (atom? l ? t (firsts >l (two? (t <<l) ? t (pin t <<l <l))))
     vt (at vis 0 {})
     ; rd: every read of a covered name, (x u . sh): u 1 under a \, sh the binders over the read
     (rd x sh u acc) (?
      (nom? x) (x != () && 0 <= peep vt x -1 && !(elem x sh) ? ((x . u . sh) . acc) acc)
      (atom? x) acc
      (<x == '\) (atom? >>x ? acc (: r (lp x) (rd >r (<r + sh) 1 acc)))
-     (<x == ':) (rdl >x (ln >x) (lnl >x) sh u acc)
+     (<x == ':) (rdl >x (ln >x) sh u acc)
      (foldl (a \ e \ rd e sh u a) acc x))
-    ; an inner let's names shadow as ana binds them: its body and lambda defs see them all, a
-    ; value def its lambda siblings and the names before it (vs)
-    (rdl bs ns vs sh u acc) (? (atom? bs) acc
+    ; an inner let's names shadow throughout it: every def and its body see them all
+    (rdl bs ns sh u acc) (? (atom? bs) acc
      (atom? >bs) (rd <bs (ns + sh) u acc)
-     (: nd (dsug <bs <>bs) (rdl >>bs ns (<nd . vs) sh u (rd >nd ((lambp >nd ? ns vs) + sh) u acc))))
-    (lnl bs) (? (atom? bs) () (atom? >bs) ()
-     (: nd (dsug <bs <>bs) (lambp >nd ? (<nd . lnl >>bs) (lnl >>bs))))
+     (: nd (dsug <bs <>bs) (rdl >>bs ns sh u (rd >nd (ns + sh) u acc))))
     (pairs bs) (atom? >bs ? () (dsug <bs <>bs . pairs >>bs))
     ds (pairs bs)
     rs (map (p \ <p . rd >p () 0 ()) ds)                                            ; per def, its reads
     (own? x) (0 <= peep vt x -1 < #ns)                                              ; one of this let's names
     es (map (r \ <r . foldl (a \ e \ (own? <e ? ((<e . <>e) . a) a)) () >r) rs)  ; the sibling reads, for boxfix
-    bf (boxfix-es bs es) cs >bf ct (firsts cs {})
+    (tab l) (foldl (t \ r \ pin t <r r) {} l)                                      ; rows by name
+    bf (boxfix-es bs es) cs >bf ct (tab cs)
     (cell v) (: p (ct v) (two? p ? <>p v))
     (add y sh acc) (elem y sh || elem y acc ? acc (y . acc))
     ; res: a read into (row . seen). a name resolves the same at every read but one an outer
@@ -237,24 +239,24 @@
       (i < #ns ? (add (cell x) sh <b . x . >b) (frame x (n - 1 - i) frs sh b))))
     (frame x e fs sh b) (fs @
      ([rows base m] . u) (? (base + m <= e) (add x sh <b . x . >b)             ; bound nearer than this let
-                            (base <= e) (: p (urow x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
+                            (base <= e) (: p (assoc x rows) (two? p ? (foldl (a \ y \ add y sh a) <b >p . >b) (add x sh <b . x . >b)))
                             (frame x e u sh b))
      (add x sh <b . x . >b))
-    ; per lambda row, by place: a let may bind one name twice. reads in source order, the row's slot order
+    ; per lambda row: reads in source order, the row's slot order
     (rowsof ds rs) (? (atom? ds) ()
      (: p <ds w (rowsof >ds >rs)
         (lambp >p && !(two? (ct <p)) ? ((<p . <(foldl (b \ e \ res <e >>e b) (() . ()) (rev ><rs))) . w) w)))
     rows (rowsof ds rs)
-    ; a call reaches the binding compiled before it, else the last: it captures for any of them
-    wt (foldl (t \ r \ pin t <r (urow <r rows)) {} rows)
+    ; a call to a sibling captures what it captures
+    wt (tab rows)
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
-   (wxl1 c x r bnd) (wxl2 c x (relam x r (wx >r (<r + bnd))))
+   (wxl1 c x r bnd) (wxl2 c x (relam x r (deeper (_ \ wx >r (<r + bnd)))))
    (wxl2 c x lam) (push c 'src (>lam . x), lam)            ; surface src for ala, stashed even on identity to keep the assoc order
    (wxb bs bnd fr) (?
     (atom? bs) bs
-    (atom? >bs) (keep1 bs (wx <bs bnd))
+    (atom? >bs) (keep1 bs (deeper (_ \ wx <bs bnd)))
     (: nd (dsug <bs <>bs)               ; desugar (f a..) so wx's \ adds params to bnd
      (keep3 bs <nd (wxd >nd bnd fr) (wxb >>bs bnd fr))))
    (wxd d bnd fr) (!(lambp d) ? (wx d bnd)                        ; a lambda def walks under its let's frame
@@ -558,13 +560,16 @@
   (rmkeys ps env) (filter (p \ !(elem <p ps)) env)                         ; drop shadowed substitutions
   (colnms bs) (atom? >bs ? ()                                                  ; a :'s binder noms, a define's head too
                (: n <(dsug <bs 0) (nom? n ? (n . colnms >>bs) (colnms >>bs))))
+  ; ps over env: a mint for a name some value substituted under it reads, else the name kept
+  (occn v e) (? (e == v) 1 (atom? e) 0 (occn v <e || occn v >e))
+  (bfresh ps env) (: vs (map cup (rmkeys ps env)) (map (p \ p . (p != '_ && any (occn p) vs ? (nom 0) p)) ps))
   (bsub env x) (?                                                                     ; capture-avoiding substitution
    (nom? x) (assq x env @ (_ . x) x x)
    (atom? x) x
    (<x == '\) (atom? >>x ? x
-      (: r (lp x) ps <r ren (map (p \ p . nom 0) ps)                      ; rename binders fresh -> no capture
+      (: r (lp x) ps <r ren (bfresh ps env)                                ; a binder renames only where it would capture
          ('\ . (map cup ren + [(bsub (ren + rmkeys ps env) (last x))]))))
-   (<x == ':) (: y (': . dsrows >x) nms (colnms >y) ren (map (p \ p . nom 0) nms)   ; whole-form, so an entangled : never reaches here (entg?)
+   (<x == ':) (: y (': . dsrows >x) nms (colnms >y) ren (bfresh nms env)   ; whole-form: every row and the body see every row
       (map (e \ bsub (ren + rmkeys nms env) e) y))
    (map (e \ bsub env e) x))
   (dsrows bs) (atom? >bs ? bs (dsug <bs <>bs @ (n . d) (n . d . dsrows >>bs)))   ; (f a) B as f (\ a B), so the renaming sees f
@@ -608,30 +613,13 @@
            (cprop (two? rest ? (f2 . rest) f2) se (burn fl) op bnd pb))
         (keep2 x h2 as)))))                                                     ; a lambda body escaping at a value position -> decline (the escape law)
   ; a param that shadows an enclosing lambda param or let name renames to a fresh mint (with its
-  ; like-named inners: one cluster, so a pre-pin read still sees the outer) -- ana's letrec loads
+  ; like-named inners: one cluster) -- ana's letrec loads
   ; a sibling's captures by name at each reference site, and a shadow would hand it its own value.
   (cplam x se fl op bnd pb) (atom? >>x ? x                                       ; (\ v) quote -> leave
    (: r (lp x)
     (any (p \ p != '_ && elem p pb) <r ?
        (cplam (foldl (\ z p (p != '_ && elem p pb ? (sub1 z p (nom 0)) z)) x <r) se fl op bnd pb)
        (relam x r (cprop >r (sehide <r se) fl 0 (<r + bnd) (<r + pb))))))          ; the body is a value -> op 0
-  ; eager reads see let*, closures letrec*: bsub renames a :'s binders over the whole form, but
-  ; a bare read before its name's pin reads the outer binding, and the rename would capture it.
-  ; so a body with such an entangled : declines beta and the splice. over-approximate: any
-  ; not-yet-pinned sibling name in a def flags.
-  (occn v e) (? (e == v) 1 (atom? e) 0 (occn v <e || occn v >e))
-  (entg? x) (?
-   (atom? x) 0
-   (<x == '\) (atom? >>x ? 0 (entg? (last x)))
-   (<x == ':) (: nms (colnms >x)
-      (walk bs pn) (?
-       (atom? bs) 0
-       (atom? >bs) (entg? <bs)
-       (? (any (v \ !(elem v pn) && occn v <>bs) nms) 1
-          (entg? <>bs) 1
-          (walk >>bs (<bs . pn))))
-      (walk >x ()))
-   (any entg? x))
   ; se is the let's own scope, its names hidden on the way in: each binding pins its name as it
   ; goes, so a value sees the bindings before it and the body sees them all
   (cpbinds bs se fl op bnd pb) (?
@@ -681,9 +669,7 @@
                (two? hr && 2 = #hr && dch? <hr (>hr + as) bnd se fl)
                  (cprop (dch-ap <>hr <hr as) se fl op bnd pb)                                     ; ((N f) x ..)
                (lambp hr && two? as && fuel? fl hr)
-                (? (entg? (last hr))                   ; an entangled : in the body -> no bsub lane is sound
-                    (keep2 x h2 as)
-                   (allp as se)
+                (? (allp as se)
                     (: red (cprop (beta hr as) se (burn fl) op bnd pb)                         ; known lambda -> beta, re-cprop (fuel-bounded)
                      (op || !(lambp red) ? red (keep2 x h2 as)))                    ; escaping lambda result -> keep the closure
                    (bspl x h h2 hr as se fl op bnd pb))
@@ -736,7 +722,7 @@
   (burn fl) (: b >fl _ (pin b 0 (left fl - peep b 'z 0)) ((<fl - 1) . b))
   (nsz y) (? (two? y) (nsz <y + nsz >y) 1)
   ; lower: cprop then jotin. bnd seeds (), not 0: `list + 0` would carry 0 into every binder set
-  (lower y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ())
+  (lower y) (: _ (rebounds y) (jotin (cprop y () (64 . {0 [y]}) 0 () ()) () ()))
   ; a bare symbol is a variable reference, except (), a literal: as a variable it would become a
   ; spurious import. the test is `!= ()`, not nil?: boxfix's cell names are nameless mints, also
   ; nil?, and must still reach ava.
@@ -768,34 +754,18 @@
   (iap c b) (: op <b as >b                       ; (iop op . args) -> inline the vm op
    (atom? >as ? (ana c <as * em1 op)      ; one arg
       (: s (c 'sn) k (apr2l c as) (pin c 'sn s, k * em1 op)))) ; n-ary, r2l args
-  ; falook: walk the scope chain for head's fixed arity, recorded by ale in each enclosing let's
-  ; 'far map. > 0 = a lambda sibling of that arity; 0 = a binding of that name that is
-  ; not one -- it shadows outer fars, so stop; -1 = not bound in this scope, keep walking, unless
-  ; the name is this scope's own arg or stack local, which shadows the same way.
-  (falook c h) (?- 0 c
-   (: far (c 'far) a (tablet? far ? (peep far h -1) -1)
-    (? (0 < a) a
-       (-1 = a && !(elem h (c 'arg) || 0 <= sat c h)) (falook (c 'par) h)
-       0)))
   ; apxh: (apx n head . args) -> apply. n > 1 -> r2l eval of the leading n args and one n-ary
   ; apply, surplus args curried onto the answer l2r; n = 1 -> the plain 1-ary chain; n = 0 ->
-  ; unknown, the optimistic apply. n comes from fold/napof (a book global); falook (a letrec
-  ; lambda sibling) refines an unknown one.
+  ; unknown, the optimistic apply. n comes from fold/napof, read off the head's value.
   (apxh c b) (: nary <b head <>b args >>b
               ; lvm_apn enters the callee at cell+2, past the lvm_cur prologue, so `apn n` is sound
-              ; only where n is the callee's arity: napof reads it off the value itself, and falook
-              ; reads a name out of a compile-time far map, which can answer an enclosing binding
-              ; where an inner scope rebinds the name -- so apn takes its guess only exactly
-              ; saturated, where a wrong one scares. any other width, or none at all, rides apo,
-              ; which checks the callee and lays the l2r chain when it misses.
-              fa (nary || !(nom? head) ? 0 (falook c head))
-              ex (1 < nary || (1 < fa && fa = #args))         ; a width apn has always taken
+              ; only where n is the callee's arity, which napof reads off the value itself. any
+              ; other width rides apo, which checks the callee and lays the l2r chain when it misses.
               n2 (? (1 < nary) nary
-                    (1 = nary || 1 = fa || atom? >args) 0      ; a one-arg head, or one arg: the chain
-                    (1 < fa && fa <= #args) fa
+                    (1 = nary || atom? >args) 0      ; a one-arg head, or one arg: the chain
                     #args)
               f (ana c head) s (c 'sn) _ (sput c 0) s2 (c 'sn)
-              g (n2 ? (napn c args n2 s2 (ex ? 0 1)) (apl2r c args))
+              g (n2 ? (napn c args n2 s2 (1 < nary ? 0 1)) (apl2r c args))
               (pin c 'sn s, f * g))
   ; napn: the n-ary apply, then the surplus. the pin puts the compile-time stack back at the head
   ; slot -- apn consumes its arg slots and leaves the answer there, which is where l2r addresses from.
@@ -878,20 +848,17 @@
                  (pin c 'sn (c 'sn - 1),
                   p * q))
   (ava c x) (avw c c x)
-  (shadowed? c d x) (: far (d 'far)
-   (tablet? far && 0 <= peep far x -1 && sat (d 'par) x < 0))
   (avw c d x)
    (!d ?
     (: y (gv x gone) (y == gone ? (em2 lvm_index x) (rowpin c x y, kim y)))   ; ==, not the pin: see gv
     (: lfd (assq x (d 'lam)) home (d == c)
      (? (two? lfd) (lz c lfd d)
-        (!home && shadowed? c d x)
-         (c 'par ? (push c 'imp x), em2 lvm_index x)
         (: (stki d2) (lidx x (d2 'imp + d2 'arg))
            (q i j m) (karg (i + stki c) j m)
          (?- (avw c (d 'par) x)
           (0 <= sat d x) (home ? (karg (sidx c x))
                          (c 'par ? (push c 'imp x), q (c 'sn)))
+          (elem x (d 'lets)) (scare 'ev-inconsistent [x 'no-slot])   ; a read before its row, or one the census missed
           (stki d >= 0) (home ? (q (c 'sn))
                          (c 'par ? (push c 'imp x), q (c 'sn))))))))
   ; lambda analyzer
@@ -914,16 +881,12 @@
         (pin up 'l ((hq && nm == 0 ? ([exp (two? os ? >>os 0) r] . ic 'l) (ic 'l)) + up 'l)))
    r)
   (lamsco c) (!c ? 0 (: t (peep c 'inl 0) (t == 0 ? (lamsco (c 'par)) t)))
-  ; a name's rows as one, (x . every import of each), or () for none
-  (urow x rows) (foldl (a \ r \ (<r == x ? (x . foldl (b \ v \ (elem v b ? b (v . b))) >a >r) a)) () rows)
   ; a closure whose compile captures other than its census row: ev disagrees with itself
   (ev-odd n im cm) (scare 'ev-inconsistent [n 'compile-captures im 'census-row cm])
   ; every enclosing letrec's lambda siblings, the nearest first: an outer sibling is called as a
   ; near one is, off its cell and the imports the caller carries
   (lamsup c) (!c ? () (: l (peep c 'lam ()) r (lamsup (c 'par)) (two? l ? (l + r) r)))
-  (farq k x) (!k ? 0
-               (: f (k 'far)
-                  (tablet? f && 0 <= peep f x -1 ? 1 (farq (k 'par) x))))
+  (farq k x) (? !k 0 (elem x (k 'lets)) 1 (farq (k 'par) x))
 
   (ale c a b rows) (?                          ; rows: feel's census, (name . imports) per lambda sibling
    (atom? b) (ana c a)
@@ -936,27 +899,17 @@
         (atom? >rest)      (rev (nd . prs) . <rest . 0)   ; a trailing body form
                            (collect (nd . prs) <rest <>rest >>rest)))
     cb (collect 0 a <b >b)
-    ; far: {name -> arity} for the lambda siblings, syntactic (binder count off the \-expr); a
-    ; value binding or rebound name pins 0, an unknown the optimistic apply. pinned before the
-    ; closures analyze their bodies, so falook sees it.
-    (farof ps t) (?- t (two? ps)
-     (: pr <ps k <pr d >pr
-        a (-1 = peep t k -1 && lambp d ? (#>d - 1) 0)
-      (farof >ps (pin t k (0 < a ? a 0)))))
-    _ (pin q 'far (farof <cb {}))
+    _ (pin q 'lets (map cap <cb))                ; every name in scope before any row compiles
     ; closures: a cell per lambda sibling, (0 . imports) off its census row, so no closure is
-    ; built to learn its captures. a name bound twice shares its last's cell: a site compiled
-    ; between takes the earlier code, a backpatch the last
-    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr (rev rows)))) . a) a)) () prs)
+    ; built to learn its captures
+    (closures prs) (foldl (a \ pr \ (lambp >pr ? ((<pr . mkc (0 . >(assoc <pr rows))) . a) a)) () prs)
 
    (wire prs body even lams) (:
     ; weave: emit the binding defs left-to-right; a top-level body-less let's name is defglob'd
-    ; rs: the census rows still to weave, in place; nxt finds n's next, (row . the rest)
-    (nxt n rs) (? (atom? rs) (() . rs) (<<rs == n) rs (nxt n >rs))
-    (weave nds rs) (atom? nds ? id
-     (: nd <nds n <nd d >nd l (lambp d) m (l ? (nxt n rs) rs)
-        d (?- d l (: cls (assoc n lams) im ><m
-                             x (ala q im >d n 1)
+    (weave nds) (atom? nds ? id
+     (: nd <nds n <nd d0 >nd l (lambp d0)
+        d (?- d0 l (: cls (assoc n lams) im >(assoc n rows)
+                             x (ala q im >d0 n 1)
                              ; the import row is frozen: every compiled ref site applied
                              ; its census row, so a compile that captures otherwise would misapply them
                            (>x != im ? (ev-odd n >x im),
@@ -964,16 +917,21 @@
         f (ana c d)
         g (?- id (even && !(c 'par) && !(mint? n)) (em2 lvm_defglob n))  ; a `_` row (opfix's fresh nom) never reaches the book
         h (sput c n,
-           weave >nds (l ? >m rs))
+           weave >nds)
         (f * g * h)))
     s (pin q 'lam lams,
        c 'sn)
-    g (sput c 0,
-       weave prs rows)
+    ; the values run in c, which sees a local let's names: a read takes its slot. a global let's
+    ; value reads a later name as the global
+    ol (c 'lets)
+    g (even && !(c 'par) || pin c 'lets (map cap prs + ol),
+       sput c 0,
+       weave prs)
     ; closures final -> backpatch each recorded recursive-fn ref
     f (each (q 'sites) (s \ poke 0 <(cof <s) (peep >s 0 0)),
        pin q 'sites 0,
        pin c 'sn s,
+       pin c 'lets ol,
        ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites)
        ana c ('\ . revcat (map cap prs) [body]))
     h (kap #prs)

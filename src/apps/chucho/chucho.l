@@ -9,7 +9,7 @@
 (module (chucho chucho-main chucho-run chucho-new chucho-key chucho-frame chucho-order
          chucho-render chucho-reply chucho-forward chucho-build chucho-draft chucho-send
          chucho-thread chucho-vis chucho-wrap chucho-rfcdate ch-send-now)
-(borrow '(posix tui cal text mime mailbox smtp imap cli))
+(borrow '(posix cal text mime mailbox smtp imap cli))
 (:
  ch-hdrs ["date" "from" "to" "cc" "subject"]
  ch-help ["index" "  j k  up down     the cursor          enter    read the message"
@@ -147,7 +147,7 @@
  (ch-at s) (s 'order @ o (two? o ? (drop (s 'cur) o @ l (two? l ? <(<l))) ()))
  (ch-goto s i)
   (: n #(s 'order) c (max 0 (min i (n - 1)))
-     (pins s 'cur c 'top (max 0 (tui-settle c (s 'top) (s 'rows)))))
+     (pins s 'cur c 'top (max 0 (stage-settle c (s 'top) (s 'rows)))))
  (ch-say s m) (pin s 'msg m)
  (ch-count s f) (#(filter f (s 'box 'msgs)))
 
@@ -277,8 +277,8 @@
      p (s 'prompt)
      stat (two? p ? (p 0 + (p 2 = 1 ? (edfit "" (swidth (p 1)) "*") (p 1))) (s 'msg))
      cc (min w (1 + swidth (ch-plain stat)))
-     (? (two? p) "\(tui-fresh s h [w h v] () rows (edfit stat w " ") h cc)\e[?25h"
-        "\e[?25l\(tui-fresh s h [w h v] () rows (edfit stat w " ") h 1)"))
+     (? (two? p) (stage-text h rows (edfit stat w " ") h cc + "\e[?25h")
+        ("\e[?25l" + stage-text h rows (edfit stat w " ") h 1)))
 
  ; --- prompts: a line typed at the bottom, then handed on ------------------------------------
  ; 'prompt is [label text how then], then a step (s text) -> s; how is 0, 1 for a
@@ -389,7 +389,7 @@
       67 (ch-save s 0)
       99 (ch-change s)
       36 (ch-sync s)
-      12 (pin s 'lastr (), s)
+      12 (peep s 'stage () @ d (tablet? d ? (d 'fresh ()) 0, s))
       63 (pins s 'view 'help 'pl ch-help 'ptop 0 'back 'index)
       109 (pin s 'act ['compose (chucho-draft s "" "" "" "" () "")])
       114 (ch-reply s m 0)
@@ -577,14 +577,12 @@
  ; --- the runner: the tty's half --------------------------------------------------------------
  (ch-editor s) (ch-cfg s 'editor (getenv "VISUAL" @ v (string? v && #v ? v (getenv "EDITOR" @ e (string? e && #e ? e "vi")))))
  (ch-tmp _) "\(getenv "TMPDIR" @ t (string? t && #t ? t "/tmp"))/chucho-\(getpid 0)-\(clock 0).eml"
- ; the screen given back while the editor has it, and taken again after
+ ; the tty given back while the editor has it, by the stage when one runs
  (ch-edit s d)
   (: p (ch-tmp 0) t0 (ch-draft-text d)
      _ (uwrite p t0)
-     _ (ttygive ())
-     pid (spawn ["sh" "-c" "\(ch-editor s) '\(replace p "'" "'\\''")'"])
-     _ (charm? pid && 0 <= pid ? (wait pid) 0)
-     _ (ttytake (), pin s 'lastr ())
+     (run _) (spawn ["sh" "-c" "\(ch-editor s) '\(replace p "'" "'\\''")'"] @ pid (charm? pid && 0 <= pid ? (wait pid) 0))
+     _ (peep s 'stage () @ g (tablet? g ? (g 'away run) (run ())))
      r (uread p)
      _ (unlink p)
      (? (atom? r) (ch-say s "the draft is gone")
@@ -596,14 +594,11 @@
                    ['edit] (ch-edit s (s 'draft))
                    ['send] (ch-send-now s)
                    s))
- (ch-loop s)
-  (: g (ttysize 7 19)
-     (say out (chucho-frame s (g 1) <g),
-      flush out,
-      (two? (s 'act) ? (ch-act s, ch-loop s)
-         (edkey in @ c (chucho-key s c, s 'over ? s (ch-loop s))))))
+ ; a key, then whatever it left to do
+ (ch-acts s) (two? (s 'act) ? (ch-act s, ch-acts s) s)
  (chucho-run s)
-  (ttytake (), mind ch-loop s (_ \ (s 'box 'kind = 'imap ? (imap-close (s 'box)), ttygive ())), 0)
+  (stage-run ({'show (w \ h \ chucho-frame s w h) 'step (c \ (chucho-key s c, ch-acts s)) 'over? (_ \ s 'over)
+               'shut (_ \ (s 'box 'kind = 'imap ? (imap-close (s 'box)) 0))} @ d (pin s 'stage d, d)))
 
  ; --- the door --------------------------------------------------------------------------------
  ch-usage "usage: love chucho [-f MAILBOX]\n       love chucho [-s SUBJECT] [-c CC] [-a FILE].. ADDRESS..   (the body on stdin)"
@@ -628,7 +623,7 @@
      (? !tty? (: b (slurp in) _ (pin d 'body (string? b ? b ""))
                  r (pin s 'draft d, ch-send-now s)
                  (s 'msg = "Mail sent." ? 0 (say err "chucho: \(s 'msg)\n", 1)))
-        (: _ (ttytake (), mind (_ \ (ch-edit s d, s 'view = 'compose ? (ch-loop s) 0)) () (_ \ ttygive ()))
+        (: _ (ch-edit s d, s 'view = 'compose ? (chucho-run s) 0)
            (puts "\(s 'msg)\n", 0))))
  (ch-flag? a) (#a && a 0 = 45 && !(elem a ["-s" "-c" "-a"]))
  (chucho-main as)

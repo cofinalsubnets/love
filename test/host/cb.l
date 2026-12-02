@@ -16,17 +16,13 @@
     (: c (gaze s 2)
        (foldl (\ a i (a + string (: ch (chat s ((r * c) + i)) (0 = ch ? 32 ch)))) "" (jot c))))
 
-; the ctor and the size protocol
-(: n (screen () 4 10)
- _ (test
-    (charm? n)                   ; a non-cask first arg answers the byte count
-    (40 < n)
-    !(screen (cask 8) 4 10)
-    !(screen (cask n) 0 10)
-    !(scribe 5 "x")
-    !(glass (cask 8) 0 0))
+; the ctor, and what is not a screen
+(: z ((cite 'gz 'inflate-new) ())
  s (h-mkscr 4 10)
  _ (test
+    !(screen 0 10) !(screen 4 'x)
+    !(scribe 5 "x") !(scribe (cask 8) "x") !(scribe z "x")
+    !(glass (cask 8) 0 0) !(gaze z 1) !(regrid z 4 10)
     (4 = gaze s 1) (10 = gaze s 2)   ; rows, cols
     (0 = gaze s 4) (3 = gaze s 5)    ; the scroll region opens full
     (3 = (3 & gaze s 3))               ; cursor shown + autowrap on
@@ -447,8 +443,8 @@
  _ (scribe w ("\e[1;1H" + cats (map (\ i "x") (jot 64))))   ; 64 slots no longer named
  _ (scribe w ("\e[1;130H" + clus 150))              ; ..so a new one finds room
  _ (test ([818] = marks w 129) ([867] = marks w 99))
- r (regrid w (cask (regrid w () 1 200)) 1 200)       ; the count carries the grown pool
- _ (test ([867] = marks r 199) ([818] = marks r 129) !(regrid w (cask (screen () 1 200)) 1 200)))
+ r (regrid w 1 200)                                 ; the grown pool comes along
+ _ (test ([867] = marks r 199) ([818] = marks r 129)))
 
 ; sixel: a 10x12 red picture, blue over the first band's first five columns, lands as two
 ; 8x16 tiles on one row
@@ -585,7 +581,7 @@
 (: (rmarks s i) (filter (< 0) (map (glass s i) [3 4 5]))
    (rpic? s i) (1 = (glass s i 0 >> 23 & 1))
    (rwide s i) (glass s i 0 >> 21 & 3)
-   (re s r c) (regrid s (cask (screen () r c)) r c)
+   (re s r c) (regrid s r c)
    s (h-mkscr 4 10)
    _ (scribe s "\e[1;1Habcdefgh\e[2;1Hx\u{301}\e[2;5H\u{4e16}\e[3;3H")
    t (re s 4 5)
@@ -611,11 +607,11 @@
    _ (scribe b "\eP0;1;0q#0;2;100;0;0#0!20~-#0!20~\e\\\e[1;1H")   ; 20x12: past a 1x1 store
    x (re b 1 1)
    _ (test (rpic? b 0) !(rpic? x 0) (0 = chat x 0))
-   _ (test !(regrid s s 4 5) (0 < regrid s () 4 5) !(regrid s (cask 10) 4 5)))
+   _ (test !(regrid s 0 5) !(regrid (cask 10) 4 5)))
 
 ; reflow: a soft-wrapped run of rows is one line, laid again at the new width; hard lines
 ; stay apart, the cursor and the saved one keep their cells, the alternate screen clips
-(: (re s r c) (regrid s (cask (screen () r c)) r c)
+(: (re s r c) (regrid s r c)
    s (h-mkscr 3 5)
    _ (scribe s "abcdefgh")                          ; wraps after e
    w (re s 3 10)
@@ -676,7 +672,7 @@
    w (h-mkscr 3 4)
    _ (scribe w ("\e[20h" + "e\u{301}\n\u{4e16}\n3\n4\n5"))    ; a cluster and a wide char into history
    _ (test (769 = glass w -8 3) (19990 = 2097151 & glass w -4 0) (1 = (glass w -4 0 >> 21 & 3)))
-   r (regrid w (cask (screen () 2 3)) 2 3)             ; regrid: history and the rows shrunk away
+   r (regrid w 2 3)             ; regrid: history and the rows shrunk away
    _ (test (3 = gaze r 9) ("e" = snip (hrow r -9 3) 0 1) ("3  " = hrow r -3 3) ("5  " = hrow r 3 3))
    ; the painter looks back too: row 0 one line back paints as a screen with that row there
    (pix sc y) (: px (cask (4 * 32 * 48)) _ (dye sc px 32 y -1 ()) (snip px (y * 2048) ((y + 1) * 2048)))
@@ -707,7 +703,7 @@
    _ (test (101 = chat w 0) ([769] = filter (< 0) (map (glass w 0) [3 4 5])))
    r (h-mkscr 3 5)
    _ (scribe r "abcde\e[?1049hzz")
-   t (regrid r (cask (screen () 3 3)) 3 3)           ; a resize while the alternate is up
+   t (regrid r 3 3)           ; a resize while the alternate is up
    _ (scribe t "\e[?1049l")
    _ (test ("abc" = arow t 0 3)))
 
@@ -818,7 +814,7 @@
            !(picture s (k + 1) 0) !(picture s 0 0) !(picture s k 7))
    _ (scribe s "\e[3;1H\e_Ga=T,f=32,s=1,v=1,q=2;AAD/AA==\e\\")
    _ (test (2 = picture s (slot s 20) 2))
-   t (regrid s (cask (screen () 4 12)) 4 12)             ; a regrid keeps the gen
+   t (regrid s 4 12)             ; a regrid keeps the gen
    _ (test (1 = picture t (slot t 0) 2)))
 
 ; ?2027: VS16 gives a character with an emoji style two cells; DECRQM says so

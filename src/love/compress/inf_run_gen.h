@@ -8,20 +8,18 @@ static const uint8_t gz_clord[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 1
 #define LROOT 11
 #define DROOT 9
 #define CROOT 7
-// one block's decode tables, 7 KB on inf_run's frame (see inf_rund): the kernel's 64 KiB boot
-// stack inflates with it
-struct inf_tabs {
- uint16_t ltab[1 << LROOT], dtab[1 << DROOT], ctab[1 << CROOT], lsym[288], dsym[32], csym[19];
- struct inf_code lit, dst, cl; };
-// a stream being read, and where its bytes go: bc bits of bb buffered, ip read so far;
-// dic the preset dictionary behind the output, nd 0 for none
-struct inf_rd {
- const uint8_t *in, *dic;
- uint8_t *out;
- struct inf_tabs *t;
- uintptr_t n, ip, op, cap, nd;
- uint64_t bb;
- unsigned bc; };
+#include "inf_types.h"
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lit.cnt / sizeof ((struct inf_tabs *) 0)->lit.cnt[0] == 16, "inf_tabs.lit.cnt's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ltab / sizeof ((struct inf_tabs *) 0)->ltab[0] == (1ull << LROOT), "inf_tabs.ltab's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dst.cnt / sizeof ((struct inf_tabs *) 0)->dst.cnt[0] == 16, "inf_tabs.dst.cnt's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dtab / sizeof ((struct inf_tabs *) 0)->dtab[0] == (1ull << DROOT), "inf_tabs.dtab's length");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) (uint8_t) -1, "lens's element");
+_Static_assert((uint64_t) (16) - 1 <= (uint64_t) (uint8_t) -1, "cl's element");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->csym / sizeof ((struct inf_tabs *) 0)->csym[0] == 19, "inf_tabs.csym's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->ctab / sizeof ((struct inf_tabs *) 0)->ctab[0] == (1ull << CROOT), "inf_tabs.ctab's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->lsym / sizeof ((struct inf_tabs *) 0)->lsym[0] >= 288, "inf_tabs.lsym's length");
+_Static_assert(sizeof ((struct inf_tabs *) 0)->dsym / sizeof ((struct inf_tabs *) 0)->dsym[0] >= 32, "inf_tabs.dsym's length");
+
 static inline int inf_whole(struct inf_code const *c) {
  unsigned int l, left = 1;
  for (l = 1; l < 16; l++) {
