@@ -22,6 +22,15 @@
       (torn 'timeout = 2) (torn 'rows = [bm-shell])         ; a torn form ends the read
       (far 'default = 0)))                                  ; a default past the rows is the first
 
+; --- the heading and the shell row's name are boot.l's to say
+(: c (bm-conf """(title "hearts boot") (shell "inle") (entry "linux" "/bzImage")""")
+   d (bm-conf """(title 7) (shell ()) (entry "a" "/a.efi")""")
+   (test
+      (c 'rows = [["linux" "/bzImage" "" ()] ["inle" () ["pier" "--here"] ()]])
+      (0 <= findsub (bm-show c (bm-new c "") 40 12) "hearts boot")
+      (d 'title = "love boot") (d 'rows = [["a" "/a.efi" "" ()] bm-shell])
+      (0 <= findsub (bm-show d (bm-new d "") 40 12) "love boot")))
+
 ; --- the keys: arrows wrap, a key stops the timeout, e edits a line, enter or a digit picks
 (: c (bm-conf """(timeout 3) (default 1) (entry "arch" "/vmlinuz.efi" "rw" "/initrd.img")
                  (entry "hello" "/hello.efi")""")
@@ -99,7 +108,7 @@
 ; --- the boot words through doors of the law's own; no boot.l is the shell alone
 (: log {}
    d {'read (p \ p = "/initrd.img" ? "RD") 'boot (p \ cmd \ rd \ (pin log 'b [p cmd rd], log 'ans))
-      'shell (_ \ pin log 'sh 1)}
+      'shell (argv \ pin log 'sh argv)}
    c (bm-conf """(entry "arch" "/vmlinuz.efi" "rw" "/initrd.img") (entry "nord" "/k.efi" "" "/gone.img")
                  (entry "plain" "/p.efi")""")
    arch (c 'rows 0) nord (c 'rows 1) plain (c 'rows 2)
@@ -112,10 +121,24 @@
    _ (test (bm-boot d [plain ""] = "plain: the firmware refused /p.efi, status 14"))
    _ (pin log 'ans -2)
    _ (test (bm-boot d [plain ""] = "plain: /p.efi failed, -2"))
-   _ (test (bm-boot d [bm-shell ""] = "") (log 'sh = 1))
+   _ (test (bm-boot d [bm-shell (bm-shell 2)] = "") (log 'sh = ["pier" "--here"]))
    _ (pin log 'sh 0)
    _ (bm-main (pin d 'read (_ \ ())))
-   (test (log 'sh = 1)))
+   _ (test (log 'sh = ["pier" "--here"]))
+   ; a run row: its words to the console's door, no line to edit
+   r (bm-conf """(run "lush" "lush") (run "sh -c" "lush" "-c" "true") (run "x") (run "y" 7) (entry "a" "/a.efi")""")
+   lush (r 'rows 0)
+   st (bm-new r "")
+   _ (test (r 'rows = [["lush" () ["lush"] ()] ["sh -c" () ["lush" "-c" "true"] ()] ["a" "/a.efi" "" ()] bm-shell]))
+   _ (bm-step r st 101)
+   _ (test (nil? (st 'edit)))
+   _ (bm-step r st 49)
+   _ (test (st 'pick = [lush ["lush"]]))
+   _ (pin log 'sh 0)
+   _ (test (bm-boot d (st 'pick) = "") (log 'sh = ["lush"]))
+   ; the verb boot, enlisted by the menu, answers to its name
+   _ (bm-enlist d)
+   (test (lit? (cite 'verbs 'word "boot"))))
 
 ; --- the firmware's doors: boot.l off the volume, an image started that answers back
 (: b (efi-read "/boot.l")

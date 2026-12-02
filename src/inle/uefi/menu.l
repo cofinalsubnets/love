@@ -10,23 +10,33 @@
 ;   (entry TITLE PATH [CMD [INITRD]])  PATH and INITRD on the boot volume, CMD its LoadOptions;
 ;                                      either as LABEL:/PATH is a file on the FAT partition
 ;                                      labelled LABEL, on any disk the kernel has
+;   (run TITLE WORD ..)                a row running love's program WORD .. on the console
+;   (title "love boot")                the menu's heading
+;   (shell "love")                     the shell row's name
+;
+; the menu enlists the verb boot, so a shell it started brings it back by `boot` or `love boot`
 ;
 ; read by a law (argv names another file) it only defines; the doors are what it boots through
 (borrow '(cli fat))
 (: ; a text's forms; a torn one ends it
    (bm-forms t) (sound t @ r (two? r ? (<r . bm-forms >r) ()))
-   bm-shell ["love" () "" ()]
-   ; boot.l as {'timeout 'default 'rows}, each row [title path cmd initrd], the shell row last
+   ; a row with no path runs its words, argv, on the console
+   bm-shell ["love" () ["pier" "--here"] ()]
+   ; boot.l as {'timeout 'default 'title 'rows}, each row [title path cmd initrd], the shell row last
    (bm-conf t)
     (: (add c f)
         (f @ ['timeout (s && charm? s && 0 <= s)] (pin c 'timeout s)
              ['default (i && charm? i && 0 <= i)] (pin c 'default i)
+             ['title (s && string? s)] (pin c 'title s)
+             ['shell (s && string? s)] (pin c 'shell s)
              ('entry . (e && string? <e && string? <>e))
                (pin c 'rows (c 'rows + [[<e <>e (peep e 2 "") (peep e 3 ())]]))
+             ('run . (e && string? <e && two? >e && every string? >e))
+               (pin c 'rows (c 'rows + [[<e () >e ()]]))
              c)
-       c (foldl add {'timeout 5 'default 0 'rows ()} (string? t ? (bm-forms t)))
+       c (foldl add {'timeout 5 'default 0 'title "love boot" 'shell <bm-shell 'rows ()} (string? t ? (bm-forms t)))
        n #(c 'rows)
-       (pins c 'rows (c 'rows + [bm-shell]) 'default (c 'default < n ? (c 'default) 0)))
+       (pins c 'rows (c 'rows + [(c 'shell . >bm-shell)]) 'default (c 'default < n ? (c 'default) 0)))
 
    ; the state: 'cur the row, 'until the timeout's clock or (), 'edit the line being edited or
    ; (), 'pick [row cmd] once chosen or ['reset], 'msg the last boot's word, 'back 1 when the
@@ -44,7 +54,7 @@
        foot (? (string? (st 'edit)) "\(bm-fit <r 16): \(bm-fit (st 'edit) (w - 20))"
                (st 'until) (st 'back ? "a reboot in \(bm-left st)s, a key waits" "\(<r) in \(bm-left st)s, a key waits")
                "arrows or a digit pick, enter boots, e edits the line")
-       body (["love boot" ""] + lines 0 rows + ["" (st 'msg) foot])
+       body ([(c 'title) ""] + lines 0 rows + ["" (st 'msg) foot])
        ("\e[H" + catmap (l \ "\(l)\e[K\r\n") (take (h - 1) body) + "\e[J"))
 
    ; a key; the first one stops the timeout
@@ -75,10 +85,10 @@
           0))
 
    ; the choice through the doors: 'read a path's bytes or (), 'boot path cmd initrd (()
-   ; none) its status, 'shell. answers the menu's next word
+   ; none) its status, 'shell argv a program on the console. answers the menu's next word
    (bm-boot d p)
     (: r <p cmd <>p t <r path (r 1) rd (r 3)
-       (? (nil? path) ((d 'shell) (), "")
+       (? (nil? path) ((d 'shell) cmd, "")
           (: bytes (string? rd ? ((d 'read) rd))
              (? (string? rd && nil? bytes) "\(t): no \(rd)"
                 ((d 'boot) path cmd bytes @ s
@@ -104,7 +114,9 @@
    ; no boot.l, or one naming nothing, is the shell alone
    (bm-main d)
     (: c (bm-conf ((d 'read) "/boot.l"))
-       (#(c 'rows) = 1 ? ((d 'shell) ()) (bm-run c d "" 1)))
+       (#(c 'rows) = 1 ? ((d 'shell) (bm-shell 2)) (bm-run c d "" 1)))
+   ; the verb boot: the menu again from a shell it started, no timeout, a key waits
+   (bm-enlist d) (cite 'verbs 'enlist 'boot (_ \ (bm-run (bm-conf ((d 'read) "/boot.l")) d "" 0, 0)) ())
 
    ; LABEL:/PATH as [LABEL "/PATH"], else ()
    (bm-split p) (string? p ? (p @ ((l && 0 < #l && !(has? l "/")) + ":/" + r) [l ("/" + r)] ()))
@@ -122,6 +134,6 @@
      'boot (p \ cmd \ rd \ (bm-split p @ [l q] (bm-part-read l q @ img (string? img ? (kexec-image img cmd rd) -2))
                                 (nil? rd ? (kexec p cmd) (kexec-initrd p cmd rd))))
      'reset (_ \ reset 0)
-     'shell (_ \ k-prog ["pier" "--here"] @ pr (two? pr ? (trap (_ \ <pr >pr) () (a \ b \ 0))))})
+     'shell (argv \ k-prog argv @ pr (two? pr ? (trap (_ \ <pr >pr) () (a \ b \ 0))))})
 
-(peep argv 1 "" @ (_ + "uefi/menu.l") (bm-main (bm-doors ())) 0)
+(peep argv 1 "" @ (_ + "uefi/menu.l") (bm-doors () @ d (bm-enlist d, bm-main d)) 0)

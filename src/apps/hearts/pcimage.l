@@ -119,10 +119,12 @@
 
    ; --- the boot files -----------------------------------------------------------
    ; a panic reboots, and the pc's loader then boots what it boots by default. the screen is
-   ; the console; the first serial port, where there is one, hears the kernel too
+   ; the console; the first serial port, where there is one, hears the kernel too. lush is
+   ; inle's shell on the console alone, the inle row pier
    cmd "rdinit=/bin/helm console=ttyS0,115200 console=tty0 panic=10"
-   (bootl initrd) ("(timeout 3)\n(default 0)\n(entry \"hearts\" \"/bzImage\" \"" + cmd + "\""
-                   + (initrd ? " \"/root.cpio\"" "") + ")\n")
+   (bootl initrd) ("(timeout 3)\n(default 0)\n(title \"hearts boot\")\n(shell \"inle\")\n"
+                   + "(entry \"linux\" \"/bzImage\" \"" + cmd + "\"" + (initrd ? " \"/root.cpio\"" "") + ")\n"
+                   + "(run \"lush\" \"lush\")\n")
 
    verb (as 0)
    odir (as 1)
