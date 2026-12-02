@@ -614,6 +614,35 @@
       (two? (cgn "int main() { double d = 2.5; return d ? 9 : 4; }"))                  ; a double ternary condition
       (refused? (cgn "int main() { double a = 1.0; return ~a; }"))))                          ; ~ on a double is still invalid
 
+; --- binary128, exact: a literal's pieces rounded once, and + - * / exact then rounded once.
+; every answer is libquadmath's (strtoflt128, __float128 arithmetic) ---
+(: (q s) (cflo128 <>(<<>(clex s)))           ; a literal's binary128 bits
+   inf 0x7fff0000000000000000000000000000
+   (test
+      ((q "1.0") = 0x3fff0000000000000000000000000000)
+      ((q "0.1") = 0x3ffb999999999999999999999999999a)
+      ((q "0.3") = 0x3ffd3333333333333333333333333333)
+      ((q "1.18973149535723176508575932662800702e4932") = 0x7ffeffffffffffffffffffffffffffff)   ; the largest
+      ((q "1e4933") = inf)
+      ((q "1.92592994438723585305597794258492732e-34") = 0x3f8f0000000000000000000000000000)    ; epsilon, 2^-112
+      ((q "3.36210314311209350626267781732175260e-4932") = 0x00010000000000000000000000000000)  ; the least normal
+      ((q "6.47517511943802511092443895822764655e-4966") = 1)                                ; the least subnormal
+      ((q "0x1p-16494") = 1) ((q "0x1p-16495") = 0) ((q "0x3p-16496") = 1)                  ; half of it ties to even, 0
+      ((q "0x1.00000000000000000000000000008p0") = 0x3fff0000000000000000000000000000)       ; a tie past the last bit: even
+      ((q "0x1.00000000000000000000000000018p0") = 0x3fff0000000000000000000000000002)       ; odd, up
+      ((q "1e999999") = inf) ((q "1e-999999") = 0)                                           ; settled before a power is built
+      ((fqop '/ (q "1.0") (q "3.0")) = 0x3ffd5555555555555555555555555555)
+      ((fqop '+ (q "0.1") (q "0.2")) = 0x3ffd3333333333333333333333333334)                  ; not 0.3's
+      ((fqop '* (q "0.1") (q "0.2")) = 0x3ff947ae147ae147ae147ae147ae147c)
+      ((fqop '- (q "0.1") (q "0.2")) = 0xbffb999999999999999999999999999a)
+      ((fqop '- (q "0.1") (q "0.1")) = 0)                                                    ; an exact 0 is +0
+      ((fqop '* (q "0.0") (fqop '- 0 (q "1.0"))) = 0x80000000000000000000000000000000)       ; a product's zero keeps its sign
+      ((fqop '/ (q "1.0") 0) = inf) ((fqop '/ 0 0) = (fnan 112 15)) ((fqop '+ inf (fqop '- 0 inf)) = (fnan 112 15))
+      ((fexact128 0.1) = 0x3ffb999999999999a000000000000000)                                 ; a double widens exactly
+      ((fexact128 -3) = 0xc0008000000000000000000000000000)
+      ((fq2d (q "0.1")) = 0x3fb999999999999a)
+      ((fq2i (q "2.75")) = 2) ((fq2i (fqop '- 0 (q "2.75"))) = -2) ((fq2i inf) = ())))
+
 ; --- variadic functions + _Static_assert: the `...` is the signature's variadic flag;
 ; _Static_assert folds at parse and vanishes to a (tdef) no-op. ---
 (: (csig src name) (cparse <>(clex src) @ r (peep <>>>r name 'none))
