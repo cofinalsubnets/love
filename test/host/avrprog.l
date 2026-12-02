@@ -64,6 +64,15 @@
    t4 (playv "328p" "there" (w "im") (opti [30 149 15]))
    r1 (hark ["sh" "-c" ("'" + selfpath 0 + "' src/tools/avrprog.l -p /dev/null 32u4 write '" + dir + "/im' '" + dir + "/null' 2>'" + dir + "/r1'")])
    o (playv "32u4" "nodir/o" (w "im") (caterina [30 149 135]))
+   ; a sketch that sends its report after each reset, here every 0.4 s: its first bytes printed
+   (listen f n)
+    (: r (tether ["sh" "-c" ("exec '" + selfpath 0 + "' src/tools/avrprog.l -p /dev/tty 328p listen " + n + " >'" + dir + "/" + f + "' 2>&1")])
+       m >r
+       (sends k) (k = 0 ? 0 (rest 400, say m "\x07\xc8\x00", flush m, sends (k - 1)))
+       _ (sends 8)
+       [<(waitfor <r) (file f)])
+   l1 (listen "l1" "3")
+   l2 (hark [(selfpath 0) "src/tools/avrprog.l" "-p" "/dev/null" "32u4" "listen" "3"])
    _ (test (v 0 = 0) (v 2 = want) (v 3 = [0 256]) (file "v" = img) (only (v 1) "SsAgBE")
            (q 0 = 0) (q 2 = want) (q 3 = [0 256]) (file "q" = img) (only (q 1) "0uUtdQ")
            (z 0 = 1) (<(z 1) = 69) (file "z" = img) (k 0 = 1) (<(k 1) = 81)
@@ -73,7 +82,8 @@
            (#(filter (c \ c = 66 || c = 100) (u 1 + p 1)) = 0)
            (<r1 = 1) (file "r1" = "avrprog: a 32u4 is written on a pty alone\n") (file "null" = ())
            ; the flash not saved: nothing written
-           (o 0 = 1) (o 3 = ()) (only (o 1) "SsAgE"))
+           (o 0 = 1) (o 3 = ()) (only (o 1) "SsAgE")
+           (l1 0 = 0) (l1 1 = "(7 200 0)\n") (<l2 = 1))
    _ (hark ["rm" "-rf" dir])
    0)
 (test_fin (), puts "avrprog: ok", putc 10, 0)

@@ -751,16 +751,17 @@
    bn (cite 'lanemap 'lanes-byname)
    (bn-of p) (map cap ((cite 'lanemap 'lanes-plan) [p] () bn-cov))
    (bn-held p) (map cap ((cite 'lanemap 'lanes-held) [p] () bn-cov))
-   bn-ps ["test/gate/mcuboard.sh" "test/gate/ch32v203board.sh" "src/inle/teensy41/usb.c" "test/gate/mipsrouter.sh"]
+   bn-ps ["test/gate/mcuboard.sh" "test/gate/ch32v203board.sh" "src/inle/teensy41/usb.c" "test/gate/mipsrouter.sh" "test/gate/avr328pboard.sh"]
    bn-map (hark [cr-love cr-app "--lanes-map"])
    _ (test
-      (bn = ["test_teensy41_board" "test_ch32v203_board" "test_mips_router"])
+      (bn = ["test_teensy41_board" "test_ch32v203_board" "test_mips_router" "test_avr328p_board"])
       (all (p \ all (l \ !(elem l (bn-of p))) bn) bn-ps)
       (elem "test_teensy41_ram_board" (bn-of "test/gate/mcuboard.sh"))
       (elem "test_ccmips" (bn-of "src/apps/moon/gen.l"))
       (bn-held "test/gate/mcuboard.sh" = ["test_teensy41_board"])
       (bn-held "test/gate/ch32v203board.sh" = ["test_ch32v203_board"])
       (bn-held "test/gate/mipsrouter.sh" = ["test_mips_router"])
+      (bn-held "test/gate/avr328pboard.sh" = ["test_avr328p_board"])
       !(two? (bn-held "src/apps/moon/gen.l"))
       (cr-in >bn-map ",test_teensy41,test_teensy41_board,")
       (cr-in >bn-map ",test_ch32v203,test_ch32v203_board,"))
