@@ -101,8 +101,9 @@ elif [ "${1:-}" = -p ]; then
   run cut -d' ' -f2 in
   run sed 's/line/row/' in
   run awk '{ s += $2 } END { print s }' in
-  # a script's own machinery: a loop, a builtin, a pipe, a verb in-process and one forked
-  run lush -c 'for f in a b; do test -n "$f" && echo "$f"; done | tr a-z A-Z; mkdir -p x; rm -r x'
+  # a script's own machinery: a loop, a builtin, a verb in-process and one forked. no pipe: its
+  # stages run at once, and a fork starts with what its siblings woke so far, so it races
+  run lush -c 'for f in a b; do test -n "$f" && echo "$f"; done; tr a-z A-Z < in; mkdir -p x; rm -r x'
   # a build whose wake is eager (not moonlibc's: HCC, the gcc lanes) records no touch
   [ -s "$d/touch" ] || { echo "hotbake: $raw woke eagerly, no profile" >&2; exit 1; }
   # the toolchain's class, laid after the commands' so it never thins theirs: an empty range ends a class
