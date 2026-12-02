@@ -5,7 +5,8 @@
 ; frame. a caller that leaves gaps owns them.
 ; host-only (`glass` is cb's nif), so not in the corpus; test/limn.l is its gate.
 (module '(limn limn-across limn-bars limn-down limn-glyph limn-glyphs limn-go limn-half limn-ink
-          limn-line limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr limn-sixel limn-sixes
+          limn-cursor limn-fresh limn-line limn-pen limn-pics limn-placed limn-row limn-rows limn-run limn-sgr
+          limn-show limn-sixel limn-sixes
           limn-spans limn-tile limn-unsix)
 (borrow 'quay)                          ; the screen's cells and pictures, in C
 (:
@@ -76,6 +77,46 @@
 
    ; grid row i whole, from no pen: a text that stands alone, so a caller may keep it and compare
    (limn-line s c i pk) (jug 0 @ j (limn-row j s c i 0 -1 pk, slurp j))
+
+   ; --- the glass kept: a grid's r x c rows at an origin, said only where they differ from
+   ; last, what the last call answered (() when the glass may hold anything). wide? says the
+   ; rows span the terminal, so rows that moved by d scroll in a margin of their own (IND, RI)
+   ; and only the rows that came in are said. answers the new last ----------
+   (limn-fresh j s r c row0 col0 wide? pk last)
+    (: v (gaze s 8)
+       at [row0 col0 r c pk]
+       nw (foldl (t \ i \ pin t i (limn-line s c (i - v) pk)) {} ^r)
+       ot (two? last && <last = at ? <>last {})
+       (hits t d) (foldl (n \ i \ (nw i = peep t (i + d) () ? (n + 1) n)) 0 ^r)
+       h0 (hits ot 0)
+       ; the shift that keeps the most rows, tried only where row 0 or the old row 0 went
+       d (? (r - h0 < 3 || !wide?) 0
+             (: ds (filter (d \ d != 0 && (0 < d ? (peep ot d () = nw 0) (nw (0 - d) = peep ot 0 ())))
+                           (catmap (k \ [k (0 - k)]) (map (+ 1) ^(r - 1))))
+                (foldl (a \ d \ (hits ot d @ h (<>a < h ? [d h] a))) [0 (h0 + 2)] ds @ a <a)))
+       (reps k e) (0 < k ? (e + reps (k - 1) e) "")
+       st (? (d = 0) ot
+             (: _ (say j ("\e[\(row0 + 1);\(row0 + r)r"
+                         + (0 < d ? (limn-go (row0 + r - 1) 0 + reps d "\eD") (limn-go row0 0 + reps (0 - d) "\eM"))
+                         + "\e[r"))
+                (foldl (t \ i \ pin t i (peep ot (i + d) ())) {} ^r)))
+       (each ^r (i \ (nw i = peep st i () ? 0 (say j (limn-go (row0 + i) col0 + nw i)))),
+        [at nw]))
+   ; the grid's cursor at its origin, r rows tall, shown when the grid asks and it is in view
+   (limn-cursor s row0 col0 r)
+    (: w (gaze s 0) c (gaze s 2) cr (w // c + gaze s 8)
+       (limn-go (row0 + min cr (r - 1)) (col0 + w % c) + (1 & gaze s 3 && cr < r ? "\e[?25h" "")))
+   ; a whole terminal's frame through a grid of its own: box keeps the grid and the glass, a new
+   ; size a new grid. the text is scribed, then said as what changed
+   (limn-show box w h t)
+    (: s (peep box 'size () = [h w] ? (box 's)
+            (screen (cask (screen () h w)) h w @ s1 (pins box 's s1 'size [h w] 'last (), s1)))
+       _ (scribe s t)
+       j (jug 0)
+       (say j "\e[?2026h\e[?25l",
+        pin box 'last (limn-fresh j s h w 0 0 1 0 (peep box 'last ())),
+        say j (limn-cursor s 0 0 h + "\e[?2026l"),
+        slurp j))
 
    ; one pane, every grid row at its own origin. p is the pen, threaded across panes.
    ; a view v lines back shows history first: row i is grid row i - v

@@ -190,6 +190,26 @@
         f (paint s 1 4 0 0)
         _ (test (sub? f "\e[0;38;5;1;49ma\e[38;5;2mb\e[1mc" 0)))
 
+; --- a kept glass: the same grid again says nothing; rows moved by one scroll in a margin and
+; say the row that came in, when the rows span the terminal; else every changed row is said ---
+   _ (: s (mkscr 4 6)
+        _ (scribe s "a\r\nb\r\nc\r\nd")
+        (run s last wide?) (jug 0 @ j (limn-fresh j s 4 6 0 0 wide? 0 last @ l [l (slurp j)]))
+        r1 (run s () 1)
+        r2 (run s <r1 1)
+        _ (scribe s "\e[H\e[2Jb\r\nc\r\nd\r\ne")
+        r3 (run s <r2 1)
+        r4 (run s <r2 0)
+        _ (test (sub? <>r1 "a" 0) (sub? <>r1 "d" 0) ("" = <>r2)
+                (sub? <>r3 "\e[1;4r\e[4;1H\eD\e[r" 0) (sub? <>r3 "e" 0) !(sub? <>r3 "b" 0)
+                !(sub? <>r4 "\eD" 0) (sub? <>r4 "b" 0) (sub? <>r4 "e" 0)))
+
+; --- a whole frame through a grid of its own: once laid, the same frame is the cursor alone ---
+   _ (: box {}
+        f1 (limn-show box 6 3 "\e[Hhi")
+        f2 (limn-show box 6 3 "\e[Hhi")
+        _ (test (sub? f1 "hi" 0) ("\e[?2026h\e[?25l\e[1;3H\e[?25h\e[?2026l" = f2)))
+
 ; --- an empty bar list paints nothing, and a zero-row pane paints nothing ---
    _ (jug 0 @ j (limn-bars j (), (test ("" = slurp j))))
    _ (mkscr 1 4 @ s (test ("" = paint s 0 4 0 0)))

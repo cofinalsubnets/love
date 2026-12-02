@@ -378,9 +378,9 @@ test_seed: $(ho)/love
 	@rm -rf $(ho)/.seedtest
 # vi: the modal engine's laws, then scripted `love vi` sessions over a pipe
 test_vi: host
-	@echo TEST src/apps/{tui,vi/hue,vi/hues,vi/core}.l test/law/{tui,vi}.l
+	@echo TEST src/apps/{vi/hue,vi/hues,vi/core}.l test/law/{stage,vi}.l
 	@cat test/00-init.l src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/core.l src/apps/kore/re.l src/apps/kore/sed.l src/apps/libra/lint.l \
-	    src/apps/tui.l test/law/tui.l \
+	    test/law/stage.l \
 	    src/apps/vi/config.l src/apps/vi/hue.l src/apps/vi/hues.l src/apps/vi/core.l test/law/vi.l \
 	  | $(gsh) test/gate/run.sh vi "$m" "test/law/vi:"
 	@export LOVE_NEST=$(abspath $(ho))/.vi-nest; rm -rf $$LOVE_NEST; mkdir -p $$LOVE_NEST/etc; \

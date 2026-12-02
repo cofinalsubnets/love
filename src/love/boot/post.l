@@ -1821,7 +1821,7 @@
 ;   (cli-line ln tty) a frontend's whole tail: the argv[0] lookup, the rail, the repl, stdin
 ; a forked lush child calls cli-line too, in place of exec'ing this binary.
 
-(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run ttysize ttytake ttygive edkey edtap edgc
+(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
           uopt uopt1 uoptv uoptun uoptbad uoptstray uoptp uoptlast uask uvers love-build udoor edcmd edsgr edwide edcut edpad edfit sgr
           ednew edstep edput ednl edclear edempty? edchars edtext edcol edparses? edframe edload
           edleft edright edbsp eddel edhome edend edtop edbot edup eddown uphist downhist eddetach
@@ -2056,13 +2056,20 @@
    ;   'tick _ -> 1 when a frame is wanted, asked every 'every ms (33); without it a frame
    ;             follows each key and nothing runs between them
    ;   'modes   ttytake's
+   ; the runner lends two doors: 'fresh _ paints the next frame whole, and 'away f runs f with the
+   ; tty given back, then takes it again, fresh.
+   ; a frame goes through limn's grid, so only what changed is said; a seat with no limn says it all.
    ; eof leaves too, and the tty comes back whatever way the visit ends
    (stage-run d)
     (: ms (d 'modes) tk (d 'tick) per (peep d 'every 33)
        st {'over 0 'dirt 1 'size ()}
+       glass {}
+       lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ f (lit? f ? (f glass) (w \ h \ t \ t)))
+       (fresh _) (pin glass 'last (), pin st 'dirt 1)
+       _ (pins d 'fresh fresh 'away (f \ (ttygive ms, f (), ttytake ms, fresh ())))
        (over? _) (st 'over || (d 'over?) ())
        (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
-       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (d 'show (g 1) <g), flush out))
+       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
        ; no tick: the frame, then a key, in turn
        (turns _) (: _ (paint (ttysize 7 19)) _ (key (edkey in)) (over? () ? 0 (turns ())))
        ; a tick: the keys on a task of their own, a frame when a key, the tick or the size says
@@ -2077,6 +2084,12 @@
         0))
    ; show answers the frame for a screen w by h, step takes a key, over? says when to leave
    (stage show step over?) (stage-run {'show show 'step step 'over? over?})
+   ; a whole frame: rows from the top, each erased before it is written (a row filling the
+   ; width leaves the cursor on its last column), the status on row h, the cursor at cr cc
+   (stage-text h rows stat cr cc)
+    (foldl (a \ r \ a + "\e[K" + r + "\r\n") "\e[H" rows + "\e[\(h);1H\e[K" + stat + "\e[\(cr);\(cc)H")
+   ; the window follows the cursor only far enough to hold it, rows tall
+   (stage-settle cur top rows) (? (cur < top) cur (top + rows <= cur) (cur - rows + 1) top)
 
    ; redraw in place: 'row keeps the cursor's row from the last render, and all motion is
    ; relative, so scrolling cannot desync. pl is the prompt's column, on the top line only.
