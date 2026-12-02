@@ -1,7 +1,7 @@
 ; uu2coq: love's internal proof corpus (test/uu*.l), exported to Rocq.
 ; loads uu's kernel (certifying every defn against its type), re-reads the files as data,
 ; and translates each (defn/defq/defvc nm T t) in the MLTT fragment to Gallina. coqc re-checks
-; them, and supplies the universe check uu (type-in-type) lacks. skips are counted.
+; them in a second kernel. skips are counted.
 ; a def exports iff it is translatable and every global it mentions exports. the one `axm`,
 ; univalence, is postulated as a universe-polymorphic Axiom, so the tower above it exports too.
 ; a defind is an Inductive, whose nm_rect rocq lays as uu does.
@@ -175,8 +175,8 @@
       "(* test/proof/rocq/uugen.v -- GENERATED from test/uu.l by src/tools/uu2coq.l. Do not edit;\n"
       "   regenerate with `make test_uugen`. uu's kernel type-checked each term below\n"
       "   against its theorem (test/uu.l, green under `make test`); this is the SAME term\n"
-      "   translated to Gallina, which coqc re-checks -- the independent second witness,\n"
-      "   and the universe filter uu's type-in-type kernel lacks. Only the MLTT primitives\n"
+      "   translated to Gallina, which coqc re-checks -- the independent second witness.\n"
+      "   Only the MLTT primitives\n"
       "   are mapped (nat/bool/unit/empty + recursors, paths<->a Type-valued Id type + J-match,\n"
       "   Sigma<->a primitive-projection total2 record with eta, coprod<->sum). uu's one axm,\n"
       "   univalence, is an Axiom here, universe polymorphic; Print Assumptions names it\n"
