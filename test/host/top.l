@@ -28,7 +28,7 @@
        _ (say m "q")
        txt (t2 + slurp m)
        st (waitfor <r)
-       s (screen (cask (screen () 24 100)) 24 100)
+       s (screen 24 100)
        (scribe s t1,
         [txt <st (copied s 0 2400)]))
    (cnt t s) (: (go i a) (findsub (snip t i #t) s @ k (k < 0 ? a (go (i + k + 1) (a + 1))))
@@ -80,7 +80,7 @@
 
    ; a new size is painted whole: the key bar lands on the thirtieth row
    r8 (run [(m \ (settty m 30 100)) "r"] [])
-   s8 (screen (cask (screen () 30 100)) 30 100)
+   s8 (screen 30 100)
    _ (scribe s8 (<r8 @ t (snip t 0 (findsub t "\e[?1049l"))))
    _ (test (0 = r8 1) (has? (copied s8 2900 3000) "Quit"))
 

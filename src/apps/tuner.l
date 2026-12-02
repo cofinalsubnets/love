@@ -217,7 +217,7 @@ keys: a/A move A4, s shows the spectrum, q quits"
    ; t's frames on wd until a close, esc, q or t's own end; a frame follows every turn's events
    (tuner-glass t wd)
     (: gx {}
-       (fit w h) (: r (max 8 (h // 16)) c (max 20 (w // 8)) (pins gx () (screen (cask (screen () r c)) r c) 'all 1))
+       (fit w h) (: r (max 8 (h // 16)) c (max 20 (w // 8)) (pins gx () (screen r c) 'all 1))
        _ (window-typing wd 0)                     ; a phone's keyboard down: nothing here types
        _ (fit <(window-size wd) (window-size wd 1))
        (tap x) (<(window-size wd) @ w (step t (? (x < w // 3) 97 (x >= 2 * w // 3) 65 115)))

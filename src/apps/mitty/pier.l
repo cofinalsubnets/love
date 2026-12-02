@@ -60,7 +60,7 @@
  (hnote t) (: k {0}
               (pier-stage (\ w h ("\e[H\e[2J" + t + "\r\n\r\n(a key closes this)"))
                            (\ c (pin k () 1)) (\ _ (peep k () 0))))
- (hopen-stage sg r c) (: s (screen (cask (screen () r c)) r c)
+ (hopen-stage sg r c) (: s (screen r c)
                          p [{s} () () sg (peep sg 'name "stage")]
                          (hshow p,
                           p))
@@ -76,7 +76,7 @@
                                  bx (hbox p)
                                  s (peep bx () 0)
                                  (nr = gaze s 1 && nc = gaze s 2 ? 0
-                                  (regrid s (cask (regrid s () nr nc)) nr nc @ s2
+                                  (regrid s nr nc @ s2
                                      (pin bx () s2,
                                       hpty? p ? (settty (hmas p) nr nc) (hshow p))))))))
                      bs,
@@ -674,7 +674,7 @@
          ki (pipe 0) fo (pipe 0)
          kin (fdopen <ki) kout (fdopen >ki)            ; the keys: we write, the pier reads
          fin (fdopen <fo) fout (fdopen >fo)            ; the frames: the pier writes, we read
-         gx {(screen (cask (screen () r c)) r c)}
+         gx {(screen r c)}
          dirty {1}
          _ (setenv "COLORTERM" "truecolor")           ; the glass paints every pen as it is said
          hb (pier-lush as r c 0)

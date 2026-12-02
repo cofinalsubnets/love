@@ -1,15 +1,11 @@
-// nif -- quay's love-facing door: a struct cb inside a cask, so love owns its lifetime and
-// the C side re-derives it on every call. the bodies only: each host registers them its own way
+// nif -- quay's love-facing door: a struct cb in a state, which love holds and only these
+// nifs read or write. the bodies only: each host registers them its own way
 //
-//   (screen b rows cols) -> b    open a cb over cask b (cb_open)
-//                         | n    b not a cask: the bytes a (cask n) needs, so the ctor
-//                                is (screen (cask (screen () r c)) r c)
-//                         | ()   misuse: cask too small, or silly geometry
+//   (screen rows cols)   -> scr  a fresh screen (cb_open); () for silly geometry
 //   (scribe scr x)       -> scr  feed a byte charm, or every byte of a string/cask
 //                         | n    replies pending: only the first n went in -- reply, then
 //                                scribe the rest
-//   (regrid scr b rows cols) -> b  scr laid into cask b as a rows x cols screen (cb_regrid);
-//                                b not a cask answers the byte count, as screen's does
+//   (regrid scr rows cols) -> scr2  a fresh rows x cols screen laid from scr (cb_regrid)
 //   (glass scr i k)      -> w    word k of cell i (quay.h's struct cb_cell): 0 the glyph,
 //                                1 the fg, 2 the bg, 3 to 11 a cluster's rest, 0 past its
 //                                last. a negative i reads history: -cols the newest line
@@ -43,40 +39,15 @@
 #include "love.h"
 #include "quay.h"
 
-// the struct cb in a cask, or 0. love can pin any byte of it, so every field the C loops
-// trust is clamped: a scribbled screen may paint garbage, never go out of bounds
+// a screen is a state: a magic word, then a struct cb. only these nifs make or write one, so
+// its fields hold what quay.c keeps them to
+enum { scr_head = 8 };
+#define scr_m0 0x79617571u   // "quay"
+#define scr_m1 0x6e726373u   // "scrn"
 static struct cb *scr_ok(word x) {
- struct str *s = cask_str(x);
- if (!s || s->len < sizeof(struct cb)) return 0;
- struct cb *c = (struct cb*) s->bytes;
- uintptr_t n = (uintptr_t) c->rows * c->cols;
- if (!c->rows || !c->cols || cb_size(c->rows, c->cols, 0) > s->len) return 0;
- if (cb_size(c->rows, c->cols, c->sn) > s->len || (c->sn && c->sn < cb_shead)) c->sn = 0, c->sslot = 0;
- if (cb_size(c->rows, c->cols, c->sn) + cb_hsize(c->hl, c->cols) > s->len) c->hl = 0;
- if (c->twin && cb_size(c->rows, c->cols, c->sn) + cb_hsize(c->hl, c->cols) + cb_tsize(c->rows, c->cols) > s->len)
-  c->twin = 0;
- if (c->cx > cb_clumax - cb_nclu || cb_laid(c) > s->len) c->cx = 0;
- if (c->hn > c->hl) c->hn = c->hl;
- if (c->hh >= c->hl) c->hh = 0;
- if (c->view > c->hn) c->view = c->hn;
- if (c->sel0 >= c->sel1 || c->sel0 < -(int32_t) (c->hn * c->cols) || c->sel1 > (int32_t) n) c->sel0 = c->sel1 = 0;
- if (!c->cw || !c->ch) c->cw = 8, c->ch = 16;
- if (c->sslot >= cb_nimg) c->sslot = 0;
- if (c->wpos >= n) c->wpos = 0;
- if (c->spos >= n) c->spos = 0;
- if (c->bot >= c->rows) c->bot = (uint16_t) (c->rows - 1u);
- if (c->top > c->bot) c->top = 0;
- if (c->esc > 19) c->esc = 0;
- if (c->kslot >= cb_nimg) c->kslot = 0, c->kopen = 0;
- if (c->kf != 24 && c->kf != 32 && c->kf != 100) c->kf = 32;
- if (c->pn > cb_pmax) c->pn = cb_pmax;
- if (c->ps > 5) c->ps = 0;
- if (c->on > cb_outn) c->on = 0;
- if (c->un > 3) c->un = 0;
- if (c->ol > 6) c->ol = 6;
- if (c->cn > cb_clipn) c->cn = cb_clipn;
- if (c->cst > 3 || (!c->clip && c->cst != 2)) c->cn = 0, c->cst = 0;
- return c; }
+ struct str *s = state_str(x);
+ uint32_t const *m = s && s->len >= scr_head + sizeof(struct cb) ? (uint32_t const*) s->bytes : 0;
+ return m && m[0] == scr_m0 && m[1] == scr_m1 ? (struct cb*) (s->bytes + scr_head) : 0; }
 
 // the store a rows x cols screen gets, or ~0u for a geometry refused; capped well under
 // the u32 cell indices
@@ -94,64 +65,60 @@ static uint32_t scr_hl(uint16_t cols) {
 static void scr_unclip(struct cb *c) {
  if (c && c->clip) cb_unclip(c); }
 
-// a dead screen's cask lets its body go; its bytes still read here, as the finalizers run first
+// a dead screen lets its body go; its bytes still read here, as the finalizers run first
 static void scr_fin(struct g *g, void *k) {
- struct str *s = ((struct cask*) k)->str;
- if (s->len >= sizeof(struct cb)) scr_unclip((struct cb*) s->bytes); }
+ struct str *s = ((struct state*) k)->str;
+ if (s->len >= scr_head + sizeof(struct cb)) scr_unclip((struct cb*) (s->bytes + scr_head)); }
 
-static lvm(lvm_screen) {
- word b = Sp[0], out = ZeroPoint;
- uint32_t const sn = scr_sn(Sp[1], Sp[2]);
- if (sn != ~0u) {
-  uint16_t const r = (uint16_t) getcharm(Sp[1]), k = (uint16_t) getcharm(Sp[2]);
-  uint32_t const hl = scr_hl(k);
-  uintptr_t need = cb_size(r, k, sn) + cb_hsize(hl, k) + cb_tsize(r, k);
-  if (!caskp(b)) out = putcharm(need);
-  else {
-   struct str *s = ((struct cask*) b)->str;
-   if (s->len >= need) {
-    struct cb *o = scr_ok(b);
-    if (o && o->cfz) scr_unclip(o);       // a screen opened again lets its body go
-    cb_open((struct cb*) s->bytes, r, k, sn);
-    cb_hist((struct cb*) s->bytes, hl), cb_twin((struct cb*) s->bytes, 1);
-    out = b; } } }
- Sp[2] = out;
- Sp += 2; Ip += 1; love_musttail return Continue(); }
+// a fresh screen's state of n bytes, its magic laid, at sp[i]; NULL when have failed
+static struct cb *scr_new(struct g **gp, uintptr_t n, uintptr_t i) {
+ union u *k = new_state(gp, n, n);
+ if (!k) return NULL;
+ struct str *s = ((struct state*) k)->str;
+ ((uint32_t*) s->bytes)[0] = scr_m0, ((uint32_t*) s->bytes)[1] = scr_m1;
+ (*gp)->sp[i] = word(k);
+ return (struct cb*) (s->bytes + scr_head); }
 
-// (regrid scr b rows cols): as screen, but the new grid starts from scr's. b must be a
-// cask of its own -- the two may not overlap
-static lvm(lvm_regrid) {
- struct cb *c = scr_ok(Sp[0]);
- word b = Sp[1], out = ZeroPoint;
- uint32_t const sn = scr_sn(Sp[2], Sp[3]);
- if (c && sn != ~0u) {
-  uint16_t const r = (uint16_t) getcharm(Sp[2]), k = (uint16_t) getcharm(Sp[3]);
-  uint32_t const hl = scr_hl(k);
-  uintptr_t need = cb_size(r, k, sn) + cb_hsize(hl, k) + cb_tsize(r, k) + cb_xsize(c->cx);
-  if (!caskp(b)) out = putcharm(need);
-  else {
-   struct str *s = ((struct cask*) b)->str;
-   if (s->len >= need && (uint8_t*) s->bytes != (uint8_t*) c) {
-    scr_unclip(c);                        // a body in flight is refused: no finalizer watches b
-    cb_regrid((struct cb*) s->bytes, c, r, k, sn, hl, 1);
-    ((struct cb*) s->bytes)->cfz = 0;
-    out = b; } } }
- Sp[3] = out;
- Sp += 3; Ip += 1; love_musttail return Continue(); }
+// (screen rows cols)
+love_noinline static struct g *host_screen(struct g *g) {
+ uint32_t const sn = scr_sn(g->sp[0], g->sp[1]);
+ if (sn == ~0u) return g->sp[0] = ZeroPoint, g;
+ uint16_t const r = (uint16_t) getcharm(g->sp[0]), k = (uint16_t) getcharm(g->sp[1]);
+ uint32_t const hl = scr_hl(k);
+ struct cb *c = scr_new(&g, scr_head + cb_size(r, k, sn) + cb_hsize(hl, k) + cb_tsize(r, k), 0);
+ if (c) cb_open(c, r, k, sn), cb_hist(c, hl), cb_twin(c, 1);
+ return g; }
+static lvm(lvm_screen) { LvmCallp(g, 1, host_screen) }
 
-// grow the cluster pool of the screen at sp[0], doubling, into a new cask when its own is
+// (regrid scr rows cols): a new screen, its grid laid from scr's
+love_noinline static struct g *host_regrid(struct g *g) {
+ struct cb *c = scr_ok(g->sp[0]);
+ uint32_t const sn = scr_sn(g->sp[1], g->sp[2]);
+ if (!c || sn == ~0u) return g->sp[0] = ZeroPoint, g;
+ uint16_t const r = (uint16_t) getcharm(g->sp[1]), k = (uint16_t) getcharm(g->sp[2]);
+ uint32_t const hl = scr_hl(k);
+ struct cb *n = scr_new(&g, scr_head + cb_size(r, k, sn) + cb_hsize(hl, k) + cb_tsize(r, k) + cb_xsize(c->cx), 1);
+ if (!n) return g;
+ c = scr_ok(g->sp[0]);
+ scr_unclip(c);                           // a body in flight is refused: no finalizer watches the new one
+ cb_regrid(n, c, r, k, sn, hl, 1), n->cfz = 0;
+ return g->sp[0] = g->sp[1], g; }
+static lvm(lvm_regrid) { LvmCallp(g, 2, host_regrid) }
+
+// grow the cluster pool of the screen at sp[0], doubling, into new bytes when its own are
 // short. g packed; a pool at cb_clumax stays
 love_noinline static struct g *scr_grow(struct g *g) {
  struct cb *c = scr_ok(g->sp[0]);
  uint32_t const most = cb_clumax - cb_nclu, add = c->cx ? c->cx : cb_nclu,
                 cx = add < most - c->cx ? c->cx + add : most;
- uintptr_t const n = cb_laid(c) + cb_xsize(cx - c->cx), len = cask(g->sp[0])->str->len;
+ uintptr_t const n = scr_head + cb_laid(c) + cb_xsize(cx - c->cx), len = state_str(g->sp[0])->len;
  if (n > len) {
   if (!ok(g = have(g, str_width(n)))) return g;
-  struct str *o = cask(g->sp[0])->str, *s = ini_str(str(g->hp), n);
+  struct state *k = (struct state*) g->sp[0];
+  struct str *s = ini_str(str(g->hp), n);
   g->hp += str_width(n);
-  memcpy(s->bytes, o->bytes, len);
-  cask(g->sp[0])->str = s;
+  memcpy(s->bytes, k->str->bytes, len);
+  k->str = s;
   gen_wb(g, g->sp[0], word(s)); }
  cb_xclu(scr_ok(g->sp[0]), cx);
  return g; }
@@ -170,7 +137,7 @@ love_noinline static struct g *scr_pour(struct g *g) {
    if (!ok(g = scr_grow(g))) return g;
    c = scr_ok(g->sp[0]), x = g->sp[1];
    if (!(x & 1)) s = strp(x) ? str(x) : cask(x)->str; } }
- if (c->clip && !c->cfz) {                       // the first body: a finalizer for the cask
+ if (c->clip && !c->cfz) {                       // the first body: a finalizer for the screen
   if (!ok(g = have(g, Width(struct fz)))) return g;
   c = scr_ok(g->sp[0]), c->cfz = 1;
   struct fz *z = bump(g, Width(struct fz));
@@ -302,7 +269,7 @@ static lvm(lvm_fontrow) {
  Sp[2] = out;
  Sp += 2; Ip += 1; love_musttail return Continue(); }
 
-// (reply scr)'s body, g packed: the queue drains to a stack buffer before have moves the cask
+// (reply scr)'s body, g packed: the queue drains to a stack buffer before have moves the screen
 love_noinline static struct g *host_reply(struct g *g) {
  struct cb *c = scr_ok(g->sp[0]);
  uint8_t buf[cb_outn];
@@ -325,7 +292,7 @@ static lvm(lvm_reply) {
  Unpack(g);
  Ip += 1; love_musttail return Continue(); }
 
-// (mouse ..): the bytes are laid before Have, which may move the cask
+// (mouse ..): the bytes are laid before Have, which may move the screen
 static lvm(lvm_mouse) {
  struct cb *c = scr_ok(Sp[0]);
  uint8_t buf[cb_mousen];
@@ -512,7 +479,7 @@ static uintptr_t limn_cells(struct cb const *c, uint8_t *o, intptr_t k, intptr_t
  *took = i;
  return at; }
 
-// (limned ..): counted, then laid after have, which may move the cask
+// (limned ..): counted, then laid after have, which may move the screen
 love_noinline static struct g *host_limned(struct g *g) {
  word *a = g->sp;
  struct cb *c = scr_ok(a[0]);
@@ -533,7 +500,7 @@ love_noinline static struct g *host_limned(struct g *g) {
 static lvm(lvm_limned) { LvmCallp(g, 5, host_limned) }
 
 static union u const
-  nif_screen[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_screen}, {lvm_ret0}},
+  nif_screen[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_screen}, {lvm_ret0}},
   nif_scribe[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_scribe}, {lvm_ret0}},
   nif_glass[]  = {{lvm_cur}, {.x = putcharm(3)}, {lvm_glass},  {lvm_ret0}},
   nif_gaze[]   = {{lvm_cur}, {.x = putcharm(2)}, {lvm_gaze},   {lvm_ret0}},
@@ -543,7 +510,7 @@ static union u const
   nif_fontrow[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_fontrow}, {lvm_ret0}},
   nif_tilepx[]  = {{lvm_cur}, {.x = putcharm(4)}, {lvm_tilepx},  {lvm_ret0}},
   nif_dye[]     = {{lvm_cur}, {.x = putcharm(6)}, {lvm_dye},     {lvm_ret0}},
-  nif_regrid[]  = {{lvm_cur}, {.x = putcharm(4)}, {lvm_regrid},  {lvm_ret0}},
+  nif_regrid[]  = {{lvm_cur}, {.x = putcharm(3)}, {lvm_regrid},  {lvm_ret0}},
   nif_peer[]    = {{lvm_cur}, {.x = putcharm(2)}, {lvm_peer},    {lvm_ret0}},
   nif_mouse[]   = {{lvm_cur}, {.x = putcharm(5)}, {lvm_mouse},   {lvm_ret0}},
   nif_pasted[]  = {{lvm_cur}, {.x = putcharm(2)}, {lvm_pasted},  {lvm_ret0}},

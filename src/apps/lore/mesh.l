@@ -589,7 +589,7 @@
    (pen p bg) (? !(st 'deep) (esc + "[" + (bg ? "48" "38") + ";5;" + show p + "m")
                  (: (ch k) (show ((p >> k & 63) * 255 // 63))
                     (esc + "[" + (bg ? "48" "38") + ";2;" + ch 12 + ";" + ch 6 + ";" + ch 0 + "m")))
-   sc (screen (cask (screen () 1 n)) 1 n)
+   sc (screen 1 n)
    _ (scribe sc (pen (bd 2) 0 + pen (bd 3) 1 + foldl (+) "" cs))
    bw (n * 8) t (cask (bw * 64))
    _ (dye sc t bw 0 -1 ())
