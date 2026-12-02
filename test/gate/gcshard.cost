@@ -1,15 +1,15 @@
 141358 146564 test/refuse.l
 29048 91383 test/array.l
 73816 74921 test/run.l
-51013 70664 test/uuinfvc.l
+51013 70664 out/uu/uuinfvc.l
 30179 70073 test/uugc.l
-23173 59089 test/uumagvc.l
+23173 59089 out/uu/uumagvc.l
 21333 51884 test/uukindlaw.l
 15462 41413 test/reader.l
 14517 37807 test/bell.l
 20168 32340 test/uupatch.l
 9844 30844 test/fuzz.l
-15935 27552 test/uuzxvc.l
+15935 27552 out/uu/uuzxvc.l
 7164 23732 test/show.l
 7351 23715 test/apcap.l
 15270 20278 test/uuinf.l
@@ -17,7 +17,7 @@
 4130 14579 test/sortby.l
 4182 12016 test/uumag.l
 8357 12010 test/fn.l
-7048 9811 test/uuzbvc.l
+7048 9811 out/uu/uuzbvc.l
 4670 9739 test/glaze.l
 7026 8018 test/uuval.l
 2653 7501 test/oracle.l

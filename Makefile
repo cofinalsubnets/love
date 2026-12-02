@@ -77,7 +77,7 @@ out/lib/fat.h: src/apps/fat.l src/tools/lcat.l $(love0)
 force_corpus_list: ;
 # love0 reads this at runtime to find the corpus. $t is a glob, so it is written
 # every run; only the phony test_love0 wants it, so the moving mtime costs nothing.
-out/lib/corpus.list: force_corpus_list
+out/lib/corpus.list: force_corpus_list $(uuvc)
 	@mkdir -p out/lib
 	@echo '$t' > $@
 
@@ -1363,7 +1363,7 @@ clean:
 	@rm -f test/proof/rocq/*.vo test/proof/rocq/*.vok test/proof/rocq/*.vos test/proof/rocq/*.glob test/proof/rocq/.*.aux
 distclean: clean
 	rm -rf dl
-valg: host
+valg: host $(uuvc)
 	@cat $t > $(ho)/.valg-corpus.l
 	valgrind --error-exitcode=1 --suppressions=$S/tools/valgrind.supp $m $(ho)/.valg-corpus.l </dev/null
 # the site's face, laid and checked in: github pages serves the tree as it is, so a
@@ -1380,7 +1380,7 @@ ulp:
 	@mkdir -p out
 	@$(CC) -O2 -o out/ulp $S/tools/ulp.c $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/math/lmf.c -lm
 	@out/ulp
-out/perf.data: host
+out/perf.data: host $(uuvc)
 	cat $t | perf record -o $@ $m
 perf: out/perf.data
 	exec perf report -i $<
