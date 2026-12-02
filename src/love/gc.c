@@ -291,9 +291,14 @@ static bool at_share(struct g *g) {
 // the allocation that could not be served; *tight says the pool got less than it asked for
 struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  struct gcx X = { .p0 = g->major_base, .t0 = g->major_hp };
+ // the room the copy leaves for what is laid after it: the intern map at its old count, which
+ // its rebuild may double, and a node for each finalizer
+ uintptr_t nf = 0, sc = map_min_cap, sn = g->symbols ? map_len(g->symbols) : 0;
+ for (struct fz *f = g->fz; f; f = f->next) nf++;
+ while ((sn + 1) * 4 >= sc * 3) sc *= 2;
  uintptr_t used = (uintptr_t)(g->major_hp - g->major_base), young = (uintptr_t)(g->hp - (word*) g->end),
            svu = (uintptr_t)(g->sv_hp - g->sv_base),
-           need = used + young + svu,
+           need = used + young + svu + (g->symbols ? map_back_words(sc) + tab_req : 0) + nf * Width(struct fz),
  // the to-space (gcsize.v's lone block): the worst case and a promotion past it, or the
  // last survivors' target where that is more
            step = g->major0, nr = (uintptr_t) g->len + req0,
@@ -310,9 +315,9 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
    // a pool that holds the worst case keeps its size
    if (need <= g->major_len && to_len < g->major_len) to_len = g->major_len; } }
  // short of that block, the tight sizes, then a scare
- word *to = alloc(NULL, to_len * sizeof(word));
- if (!to && to_len > need_step) to_len = need_step, to = alloc(NULL, need_step * sizeof(word));
- if (!to && need < to_len) to_len = need, to = alloc(NULL, need * sizeof(word));
+ word *to = love_realloc(NULL, to_len * sizeof(word));
+ if (!to && to_len > need_step) to_len = need_step, to = love_realloc(NULL, need_step * sizeof(word));
+ if (!to && need < to_len) to_len = need, to = love_realloc(NULL, need * sizeof(word));
  if (!to) return encode(g, status_scare);
  if (tight) *tight = to_len < free_len;
  g->major_hp = to, X.cp = to;
@@ -329,13 +334,16 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  while (X.cp < g->major_hp) (datp(X.cp) ? evac_data : evac_thread)(g, &X);
  g->symbols = major_symbols_rebuild(g, &X, om);
  major_run_finalizers(g, &X);
+#ifdef LvGcCheck
+ if (g->major_hp > to + to_len) __builtin_trap();
+#endif
  image_drop(X.p0);                                         // a lazy image in the from-space wakes whole
  // the pool from what survived, never past its block; no block is held between majors
  uintptr_t nl = gc_target(nr, (uintptr_t) (g->major_hp - to), step);
  if (nl > to_len) {
   nl = to_len;
   if (tight) *tight = true; }
- alloc(g->major_base, 0);
+ love_realloc(g->major_base, 0);
  g->major_len = nl;
  g->major_base = to;
  g->hp = g->end;
@@ -356,7 +364,7 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
 struct g *gen_grow(struct g *g, uintptr_t len1) {
  if (g->hp != g->end) __builtin_trap();
  if (len1 > words_max || (g->budget && len1 > g->budget)) return encode(g, status_scare);   // the stack rides this pool
- struct g *h = alloc(NULL, len1 * sizeof(word));
+ struct g *h = love_realloc(NULL, len1 * sizeof(word));
  if (!h) return encode(g, status_scare);
  uintptr_t sh = (uintptr_t) (ptr(g) + g->len - g->sp);
  memcpy(h, g, sizeof(struct g));
@@ -364,7 +372,7 @@ struct g *gen_grow(struct g *g, uintptr_t len1) {
  memcpy(h->sp, g->sp, sh * sizeof(word));
  h->n_resize += 1;
  if (h->len > h->max_len) h->max_len = h->len;
- alloc(g, 0);
+ love_realloc(g, 0);
  return h; }
 
 // the survivors' room: none at the budget's edge, where the pools keep gcsize.v's bounds;
@@ -414,17 +422,20 @@ static struct g *please_(struct g *g, uintptr_t req0) {
   uintptr_t want = sv_size(g), sl = g->sv2_len;
   word *sto = g->sv2_base;
   if (sl != want) {
-   if (sto) alloc(sto, 0);
-   sto = want ? alloc(NULL, want * sizeof(word)) : NULL, sl = sto ? want : 0;
+   if (sto) love_realloc(sto, 0);
+   sto = want ? love_realloc(NULL, want * sizeof(word)) : NULL, sl = sto ? want : 0;
    g->sv2_base = NULL, g->sv2_len = 0; }
   word *ytop = g->hp;
   bool over = gen_minor(g, sto, sl, before, ytop);
   // a block that ran out tenures whole, its overflow rescanned for the edges back into it
   // the first pass emptied the old survivors' block into sto; the second leaves sto the spare
   if (over) {
-   if (g->sv2_base) alloc(g->sv2_base, 0);
+   if (g->sv2_base) love_realloc(g->sv2_base, 0);
    g->sv2_base = NULL, g->sv2_len = 0;
    gen_minor(g, NULL, 0, before, ytop), g->rem_miss = 0; }
+#ifdef LvGcCheck
+  if (g->major_hp > g->major_base + g->major_len) __builtin_trap();   // the promotion overran its pool
+#endif
   uintptr_t su = (uintptr_t)(g->sv_hp - g->sv_base);
   // grown when it ran out, halved after eight minors mostly empty, never under the floor
   if (over) g->sv_want = 2 * (sl ? sl : g->minor0), g->sv_idle = 0;

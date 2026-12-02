@@ -1,4 +1,4 @@
-; src/love/user/playdate/stones.l -- lore's stones on the playdate. main.c fires (pd-frame ())
+; src/love/playdate/stones.l -- lore's stones on the playdate. main.c fires (pd-frame ())
 ; each update: the d-pad walks and turns, the crank looks up and down, A or B kneels and
 ; chooses. nifs from main.c: (held ()) the buttons down and (pushed ()) the ones fresh this
 ; frame (left 1 right 2 up 4 down 8 B 16 A 32), (crank ()) its angle or () docked, (lcd f w h)

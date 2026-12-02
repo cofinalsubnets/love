@@ -25,12 +25,12 @@ struct bz_d {
   if (r->bad != 0) return 0;
   if (!r->oc) c = 4096;
   else c = r->oc << 1;
-  q = alloc(0, c);
+  q = love_realloc(0, c);
   if (!q) {
    r->bad = 1;
    return 0; }
   if (r->on) memcpy(q + 0, r->p + 0, r->on);
-  if (r->p != 0) alloc(r->p, 0);
+  if (r->p != 0) love_realloc(r->p, 0);
   r->p = q;
   r->oc = c; }
  r->p[r->on] = b;

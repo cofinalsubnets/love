@@ -300,15 +300,15 @@ static intptr_t img_code_off(struct img_ctx *x, uintptr_t a) {
  if (hit < 0 && x->cn + span > x->ccap) {
   uintptr_t cap = x->ccap ? 2 * x->ccap : 1u << 16;
   while (cap < x->cn + span) cap *= 2;
-  char *b = alloc(NULL, cap);
+  char *b = love_realloc(NULL, cap);
   if (!b) return -1;
-  if (x->cseg) memcpy(b, x->cseg, x->cn), alloc(x->cseg, 0);
+  if (x->cseg) memcpy(b, x->cseg, x->cn), love_realloc(x->cseg, 0);
   x->cseg = b, x->ccap = cap; }
  if (x->ctn == x->ctcap) {
   uintptr_t cap = x->ctcap ? 2 * x->ctcap : 256;
-  struct img_code *t = alloc(NULL, cap * sizeof *t);
+  struct img_code *t = love_realloc(NULL, cap * sizeof *t);
   if (!t) return -1;
-  if (x->ct) memcpy(t, x->ct, x->ctn * sizeof *t), alloc(x->ct, 0);
+  if (x->ct) memcpy(t, x->ct, x->ctn * sizeof *t), love_realloc(x->ct, 0);
   x->ct = t, x->ctcap = cap; }
  uintptr_t off;
  if (hit >= 0) off = (uintptr_t) hit;
@@ -417,9 +417,9 @@ static int img_perm(struct img_ctx *x, unsigned char const *fzm, uintptr_t nw,
                     uint64_t const *hot, uintptr_t nhot) {
  uintptr_t n = 0;
  for (union u *p = cell(x->base); ptr(p) < x->hp; n++) { int fz; p = cell(ptr(p) + hc_stride(x->g, fzm, x->base, p, &fz)); }
- uintptr_t *ob = alloc(NULL, (3 * n + 1 + ImgKeys + 1) * sizeof(uintptr_t));
- unsigned char *wt = ob ? alloc(NULL, 2 * n) : NULL;
- if (!wt) { if (ob) alloc(ob, 0); return 0; }
+ uintptr_t *ob = love_realloc(NULL, (3 * n + 1 + ImgKeys + 1) * sizeof(uintptr_t));
+ unsigned char *wt = ob ? love_realloc(NULL, 2 * n) : NULL;
+ if (!wt) { if (ob) love_realloc(ob, 0); return 0; }
  unsigned char *cl = wt + n;                         // each object's weight, then its class from 1
  uintptr_t *nob = ob + n + 1, *ord = nob + n, *cnt = ord + n, i = 0, at = 0;
  for (union u *p = cell(x->base); ptr(p) < x->hp; i++) {
@@ -439,7 +439,7 @@ static int img_perm(struct img_ctx *x, unsigned char const *fzm, uintptr_t nw,
  for (int k = 1; k <= ImgKeys; k++) cnt[k] += cnt[k - 1];
  for (uintptr_t k = 0; k < n; k++) ord[cnt[img_key(wt, cl, k)]++] = k;
  for (uintptr_t j = 0; j < n; j++) { uintptr_t k = ord[j]; nob[k] = at, at += ob[k + 1] - ob[k]; }
- alloc(wt, 0);
+ love_realloc(wt, 0);
  x->ob = ob, x->nob = nob, x->ord = ord, x->nobj = n;
  return 1; }
 
@@ -560,7 +560,7 @@ static void op_put(intptr_t a, uintptr_t kind, uintptr_t i) {
 int ops_fill(void) {
  uintptr_t e = countof(image_extra_aps), d = def1_n, nh = image_nhost(), n = e + 2 * d + 2 * nh;
  for (op_bits = 4; ((uintptr_t) 1 << op_bits) < 2 * n; op_bits++);      // at most half full
- if (!(op_rows = alloc(NULL, ((uintptr_t) 2 << op_bits) * sizeof(word)))) return 0;
+ if (!(op_rows = love_realloc(NULL, ((uintptr_t) 2 << op_bits) * sizeof(word)))) return 0;
  memset(op_rows, 0, ((uintptr_t) 2 << op_bits) * sizeof(word));
  for (uintptr_t i = 0; i < e; i++) op_put((intptr_t) image_extra_aps[i], OpExtra, i);
  for (uintptr_t j = 0; j < d; j++) op_put(love_def1[j].v.x, OpDef, j);
@@ -602,7 +602,7 @@ static love_inline intptr_t img_unzig(uintptr_t z) { return z & 1 ? (intptr_t) ~
 // the words that first name a word-aligned heap offset, in blob order; 0 short of memory
 static unsigned char *img_firsts(word const *blob, uintptr_t nw) {
  uintptr_t nb = (nw + 7) / 8;
- unsigned char *f = alloc(NULL, 2 * nb), *seen = f + nb;
+ unsigned char *f = love_realloc(NULL, 2 * nb), *seen = f + nb;
  if (!f) return NULL;
  memset(f, 0, 2 * nb);
  for (uintptr_t i = 0; i < nw; i++) {
@@ -695,7 +695,7 @@ static struct g *img_canon_symbols(struct g *g) {
  if (!m) return g;
  uintptr_t cap = map_cap(m), mask = cap - 1, n = 0;
  word *s = map_slots(m),
-      *pairs = alloc(NULL, 2 * cap * sizeof(word));
+      *pairs = love_realloc(NULL, 2 * cap * sizeof(word));
  if (!pairs) return g->scare = 2 * cap, encode(g, status_scare);
  for (uintptr_t j = 0; j < cap; j++)
   if (s[2 * j] != map_gap) pairs[2 * n] = s[2 * j], pairs[2 * n + 1] = s[2 * j + 1], n++;
@@ -706,7 +706,7 @@ static struct g *img_canon_symbols(struct g *g) {
   uintptr_t i = hash(g, pairs[2 * k]) & mask;
   while (s[2 * i] != map_gap) i = (i + 1) & mask;
   s[2 * i] = pairs[2 * k], s[2 * i + 1] = pairs[2 * k + 1]; }
- alloc(pairs, 0);
+ love_realloc(pairs, 0);
  return g; }
 
 // live serials keep session order, packed 1..k, in the live heap; only the nameless (mints,
@@ -754,9 +754,9 @@ static struct g *img_canon_serials(struct g *g) {
   if (tabp((word) p) && map_cap((word) p) > cap) cap = map_cap((word) p); }
  for (union u *t = g->tasks, *st = t; t; t = t->m == st ? NULL : t->m) n++;
  for (union u *t = g->parked, *st = t; t; t = t->m == st ? NULL : t->m) n++;
- uint64_t *u = alloc(NULL, (n + 1) * sizeof(uint64_t));
- word *pairs = alloc(NULL, (2 * cap + 1) * sizeof(word));
- if (!u || !pairs) { alloc(u, 0), alloc(pairs, 0), alloc(fzm, 0); return g->scare = n + 2 * cap, encode(g, status_scare); }
+ uint64_t *u = love_realloc(NULL, (n + 1) * sizeof(uint64_t));
+ word *pairs = love_realloc(NULL, (2 * cap + 1) * sizeof(word));
+ if (!u || !pairs) { love_realloc(u, 0), love_realloc(pairs, 0), love_realloc(fzm, 0); return g->scare = n + 2 * cap, encode(g, status_scare); }
  uintptr_t k = 0;
  each_obj(p) if (img_serial_at(p, &v) && v) u[k++] = v;
  for (union u *t = g->tasks, *st = t; t; t = t->m == st ? NULL : t->m) if (getcharm(t[2].x)) u[k++] = (uint64_t) getcharm(t[2].x);
@@ -775,7 +775,7 @@ static struct g *img_canon_serials(struct g *g) {
  bool ok = true;
  each_obj(p) if (ok && tabp((word) p)) ok = img_rehash(g, (word) p, pairs);
  #undef each_obj
- alloc(u, 0), alloc(pairs, 0), alloc(fzm, 0);
+ love_realloc(u, 0), love_realloc(pairs, 0), love_realloc(fzm, 0);
  return ok ? g : (g->scare = 1, encode(g, status_scare)); }
 
 // the bake-time hash-cons: equal chains and strings merge. chains are immutable by convention
@@ -820,7 +820,7 @@ static word hc_intern(struct hc *h, union u *p, uintptr_t hv) {
 // list (quadratic, but right)
 static unsigned char *hc_fzmap(struct g *g, word const *base, word const *hp) {
  uintptr_t nw = (uintptr_t) (hp - base);
- unsigned char *m = alloc(NULL, nw);
+ unsigned char *m = love_realloc(NULL, nw);
  if (!m) return NULL;
  memset(m, 0, nw);
  for (struct fz *z = g->fz; z; z = z->next)
@@ -849,10 +849,10 @@ static void img_hashcons(struct g *g) {
   p =  cell(ptr(p) + hc_stride(g, fzm, base, p, &fz));
  while (cap < 2 * nobj) cap <<= 1;
  struct hc H = { base, hp, 0, 0, 0, 0, cap - 1 }, *h = &H;
- h->fl = alloc(NULL, nw);
- h->cn = alloc(NULL, nw * sizeof(word));
- h->tab = alloc(NULL, cap * sizeof(word));
- h->stk = alloc(NULL, (nobj + 1) * sizeof(word));
+ h->fl = love_realloc(NULL, nw);
+ h->cn = love_realloc(NULL, nw * sizeof(word));
+ h->tab = love_realloc(NULL, cap * sizeof(word));
+ h->stk = love_realloc(NULL, (nobj + 1) * sizeof(word));
  if (h->fl && h->cn && h->tab) {                       // no scratch, no dedup: never half of one
   memset(h->fl, 0, nw);
   memset(h->tab, 0, cap * sizeof(word));
@@ -964,8 +964,8 @@ static void img_hashcons(struct g *g) {
       break;
      default: break; } }
    p = cell(ptr(p) + sz); } }
- alloc(h->fl, 0), alloc(h->cn, 0), alloc(h->tab, 0), alloc(h->stk, 0);
- alloc(fzm, 0); }
+ love_realloc(h->fl, 0), love_realloc(h->cn, 0), love_realloc(h->tab, 0), love_realloc(h->stk, 0);
+ love_realloc(fzm, 0); }
 
 // compact g and encode its live half into an alloc'd blob of words, filling *Ho; NULL on
 // failure. img_wire tokenizes it. a mid-eval dump's continuation rides as unreachable ballast
@@ -985,13 +985,13 @@ static word *img_build(struct g *g, struct image_hdr *Ho, struct image_bad *bad,
  if (bytes >= ImageIdxBase) return NULL;          // else an offset decodes as an index
  Why(3);
  *cseg = NULL, *ncode = 0;
- word *blob = alloc(NULL, bytes);
+ word *blob = love_realloc(NULL, bytes);
  if (!blob) return NULL;
  memcpy(blob, base, bytes);
  // chunk starts: the first object on or past each multiple of kw words
  uintptr_t kw = opt && opt->chunk ? opt->chunk : StreamZWords,
-           ncb = 0, nextk = 0, *cb = alloc(NULL, (nw / kw + 2) * sizeof(uintptr_t));
- if (!cb) { alloc(blob, 0); return NULL; }
+           ncb = 0, nextk = 0, *cb = love_realloc(NULL, (nw / kw + 2) * sizeof(uintptr_t));
+ if (!cb) { love_realloc(blob, 0); return NULL; }
  // every field spelled, not left to the compiler to zero
  uintptr_t const nlvm = image_nlvm(), nfn = image_nfn();
  struct img_ctx X = { g, base, hp, nlvm, image_code_base(nlvm, nfn), 0, 0, 0, {0}, 0, 0, 0, 0, 0, 0, 0,
@@ -1036,11 +1036,11 @@ static word *img_build(struct g *g, struct image_hdr *Ho, struct image_bad *bad,
   p = cell(ptr(p) + sz); }
  if (x->ob)                                        // chunk starts in the laid order
   for (uintptr_t q = 0; q < x->nobj; q++) { uintptr_t no = x->nob[x->ord[q]]; if (no >= nextk) cb[ncb++] = no, nextk = (no / kw + 1) * kw; }
- alloc(fzm, 0);
- if (x->ct) alloc(x->ct, 0);
+ love_realloc(fzm, 0);
+ if (x->ct) love_realloc(x->ct, 0);
  *cseg = x->cseg, *ncode = x->cn;
  Why(4);
- if (x->fail) { img_bad_out(x, bad); alloc(cb, 0); if (x->ob) alloc(x->ob, 0); alloc(blob, 0); return NULL; }
+ if (x->fail) { img_bad_out(x, bad); love_realloc(cb, 0); if (x->ob) love_realloc(x->ob, 0); love_realloc(blob, 0); return NULL; }
  // no address rides the header; `sum` is laid over the wire (img_wire). the counter drops
  // to the live count
  struct image_hdr H = { ImageMagic, sizeof(word), nw, ImageArch, op_fp, 0, image_carried_c(), 0, g->next_serial, x->cn, 0, {0}, {0} };
@@ -1051,9 +1051,9 @@ static word *img_build(struct g *g, struct image_hdr *Ho, struct image_bad *bad,
  image_root_enc(x, (word) g->tasks, &H.root_tag[1], &H.root_val[1]);
  for (uintptr_t i = 0; i < nv; i++) image_root_enc(x, ((word*) &g->v0)[i], &H.root_tag[2 + i], &H.root_val[2 + i]);
  Why(6);
- if (x->fail) { img_bad_out(x, bad); alloc(cb, 0); if (x->ob) alloc(x->ob, 0); alloc(blob, 0); return NULL; }   // a root refused
+ if (x->fail) { img_bad_out(x, bad); love_realloc(cb, 0); if (x->ob) love_realloc(x->ob, 0); love_realloc(blob, 0); return NULL; }   // a root refused
  H.nroot = nr;
- if (x->ob) alloc(x->ob, 0);
+ if (x->ob) love_realloc(x->ob, 0);
  return Why(0), *Ho = H, *outnw = nw, *cbo = cb, *ncbo = ncb, blob; }
 
 // the chunks' preset dictionary: greedily, the spans whose shapes (sh bytes, 1..8) the most
@@ -1075,9 +1075,9 @@ static uintptr_t img_dict_of(char const *c, uintptr_t n, unsigned char *dic, uin
                              uintptr_t span, unsigned sh) {
  uintptr_t ns = n >= 4 * cap ? (n - span) / (span / 2) + 1 : 0, nh = 0, got = 0;
  if (ns >> 24) ns = (uintptr_t) 1 << 24;                        // a span's index rides under its score
- uint32_t *cnt = ns ? alloc(NULL, 2 * sizeof(uint32_t) << CdBits) : NULL, *stamp = cnt + (1u << CdBits), st = 0;
- uint64_t *hp = cnt ? alloc(NULL, ns * sizeof *hp) : NULL;
- if (!hp) { if (cnt) alloc(cnt, 0); return 0; }
+ uint32_t *cnt = ns ? love_realloc(NULL, 2 * sizeof(uint32_t) << CdBits) : NULL, *stamp = cnt + (1u << CdBits), st = 0;
+ uint64_t *hp = cnt ? love_realloc(NULL, ns * sizeof *hp) : NULL;
+ if (!hp) { if (cnt) love_realloc(cnt, 0); return 0; }
  memset(cnt, 0, 2 * sizeof(uint32_t) << CdBits);
  for (uintptr_t a = 0; a + 8 <= n; a += chunk) {
   uintptr_t e = a + chunk < n - 7 ? a + chunk : n - 7;
@@ -1096,18 +1096,18 @@ static uintptr_t img_dict_of(char const *c, uintptr_t n, unsigned char *dic, uin
   char const *p = c + k * (span / 2);
   got += span, memcpy(dic + cap - got, p, span);
   for (uintptr_t j = 0; j + 8 <= span; j++) cnt[cd_hash(p + j, sh)] = 0; }
- alloc(hp, 0), alloc(cnt, 0);
+ love_realloc(hp, 0), love_realloc(cnt, 0);
  return memmove(dic, dic + cap - got, got), got; }
 
 // the stream segment, alloc'd, length in *outn: chunks deflated apart, or raw (nch 0) if not smaller
 static unsigned char *img_zstream(struct g *g, word const *blob, uintptr_t nw, struct img_dic const *d,
                                   uintptr_t const *cb, uintptr_t ncb, uintptr_t *outn) {
  uintptr_t last = 0, rn = img_stream(NULL, blob, nw, 0, d, &last) + 8 * ncb, ra = 0, ncap = ncb, nch = 0, zn = 0;
- unsigned char *raw = alloc(NULL, rn + 1), *z = ImageZStream ? alloc(NULL, rn + 1) : NULL, *seg = NULL;
- uint64_t *tab = z ? alloc(NULL, 4 * ncap * sizeof(uint64_t)) : NULL;
+ unsigned char *raw = love_realloc(NULL, rn + 1), *z = ImageZStream ? love_realloc(NULL, rn + 1) : NULL, *seg = NULL;
+ uint64_t *tab = z ? love_realloc(NULL, 4 * ncap * sizeof(uint64_t)) : NULL;
  uintptr_t nh = ncb > 2 * ImageHotChunks ? ImageHotChunks : 0, tn = 0;
  uintptr_t rend[ImageHotChunks + 1], zend[ImageHotChunks + 1];
- unsigned char code[1024], *dic = tab ? alloc(NULL, StreamDict + 2 * (StreamDict + StreamDictTabs) + 64) : NULL;
+ unsigned char code[1024], *dic = tab ? love_realloc(NULL, StreamDict + 2 * (StreamDict + StreamDictTabs) + 64) : NULL;
  uintptr_t dn = 0, dnz = 0, r0 = 0;
  if (!raw) goto out;
  if (tab) {                                              // each chunk laid apart: its tokens, then its literals
@@ -1131,12 +1131,12 @@ static unsigned char *img_zstream(struct g *g, word const *blob, uintptr_t nw, s
    tab[4 * nch] = a, tab[4 * nch + 1] = ra, nch++;
    a = b, ra = rb; }
   uintptr_t nm = nch > nh + 1 ? nch - 1 - nh : 0, pn = 0;   // the middle ones: zstd against the dictionary
-  uintptr_t *cut = nm && dic ? alloc(NULL, (2 * nm + 1) * sizeof *cut) : NULL, *ze = cut ? cut + nm + 1 : NULL;
+  uintptr_t *cut = nm && dic ? love_realloc(NULL, (2 * nm + 1) * sizeof *cut) : NULL, *ze = cut ? cut + nm + 1 : NULL;
   unsigned char *zd = dic ? dic + StreamDict : NULL, *dz = zd ? zd + StreamDict + StreamDictTabs : NULL, *mz = NULL;
   if (cut) {
    for (uintptr_t k = 0; k <= nm; k++) cut[k] = (uintptr_t) tab[4 * (nh + k) + 1];
    if ((pn = img_dict_of((char const*) raw + r0, cut[nm] - r0, dic, StreamDict, StreamZWords * 2, StreamDictSpan, StreamDictShape))
-       && (mz = alloc(NULL, cut[nm] - cut[0])))
+       && (mz = love_realloc(NULL, cut[nm] - cut[0])))
     dn = zstde_dict(dic, pn, raw, cut, nm, StreamZLevel, zd, StreamDict + StreamDictTabs, mz, cut[nm] - cut[0], ze);
    intptr_t dg = dn ? deflate_raw(g, zd, dn, dz, StreamDict + StreamDictTabs + 64) : 0;
    if (dg > 0) dnz = (uintptr_t) dg; else dn = 0; }
@@ -1150,13 +1150,13 @@ static unsigned char *img_zstream(struct g *g, word const *blob, uintptr_t nw, s
    if (got <= 0) { nch = 0; break; }
    tab[4 * i + 2] = zn, tab[4 * i + 3] = image_sum(z + zn, (uintptr_t) got, 0);
    zn += (uintptr_t) got; }
-  if (mz) alloc(mz, 0);
-  if (cut) alloc(cut, 0); }
+  if (mz) love_realloc(mz, 0);
+  if (cut) love_realloc(cut, 0); }
  if (nch && StreamRow * nch + tn + dnz + zn >= ra) nch = 0;
  if (!nch) tn = dn = dnz = 0;
  last = 0, rn = nch ? ra : img_stream(raw, blob, nw, 0, d, &last);
  uintptr_t body = nch ? StreamRow * nch + tn + dnz + zn : rn;
- if ((seg = alloc(NULL, StreamSegHead + body))) {
+ if ((seg = love_realloc(NULL, StreamSegHead + body))) {
   ((uint64_t*) seg)[0] = rn, ((uint64_t*) seg)[1] = nch, ((uint64_t*) seg)[2] = tn, ((uint64_t*) seg)[3] = dn, ((uint64_t*) seg)[4] = dnz;
   if (nch) {
    unsigned char *q = seg + StreamSegHead + StreamRow * nch;
@@ -1166,10 +1166,10 @@ static unsigned char *img_zstream(struct g *g, word const *blob, uintptr_t nw, s
   else memcpy(seg + StreamSegHead, raw, rn);
   *outn = StreamSegHead + body; }
 out:
- if (dic) alloc(dic, 0);
- if (tab) alloc(tab, 0);
- if (z) alloc(z, 0);
- if (raw) alloc(raw, 0);
+ if (dic) love_realloc(dic, 0);
+ if (tab) love_realloc(tab, 0);
+ if (z) love_realloc(z, 0);
+ if (raw) love_realloc(raw, 0);
  return seg; }
 
 // the head's digest over the wire at b (hd ends the dictionary). a count past its segment
@@ -1201,15 +1201,15 @@ static int img_damaged(void const *buf, uintptr_t len) {
 static void *img_wire(struct g *g, struct image_hdr *H, word const *blob, uintptr_t nw, char const *cseg,
                       uintptr_t const *cb, uintptr_t ncb, uintptr_t *outlen) {
  uintptr_t bytes = nw * sizeof(word);
- struct img_dic *d = alloc(NULL, sizeof *d);
+ struct img_dic *d = love_realloc(NULL, sizeof *d);
  if (!d) return NULL;
- word *sorted = alloc(NULL, bytes);
- if (!sorted) { alloc(d, 0); return NULL; }
- if (!(d->first = img_firsts(blob, nw))) { alloc(sorted, 0), alloc(d, 0); return NULL; }
+ word *sorted = love_realloc(NULL, bytes);
+ if (!sorted) { love_realloc(d, 0); return NULL; }
+ if (!(d->first = img_firsts(blob, nw))) { love_realloc(sorted, 0), love_realloc(d, 0); return NULL; }
  uintptr_t ns = 0, nk = 0;                       // the dictionary counts what no step carries
  for (uintptr_t i = 0; i < nw; i++) if (!(d->first[i / 8] >> (i % 8) & 1)) sorted[nk++] = blob[i];
  uintptr_t nd = img_dict(sorted, nk, d->dict, d->cnt);
- alloc(sorted, 0);
+ love_realloc(sorted, 0);
  memset(d->tk, 0xff, sizeof d->tk);
  for (uintptr_t i = 0; i < nd; i++) {
   uintptr_t h = img_hash(d->dict[i]) & (ImageDHash - 1);
@@ -1218,17 +1218,17 @@ static void *img_wire(struct g *g, struct image_hdr *H, word const *blob, uintpt
  for (uintptr_t i = nd; i < ImageNAll; i++) d->dict[i] = nd ? d->dict[0] : 0;    // the spare seats
  uintptr_t db = ImageNAll * sizeof(word);
  unsigned char *sseg = img_zstream(g, blob, nw, d, cb, ncb, &ns);
- alloc(d->first, 0), d->first = NULL;
- if (!sseg) { alloc(d, 0); return NULL; }
+ love_realloc(d->first, 0), d->first = NULL;
+ if (!sseg) { love_realloc(d, 0); return NULL; }
  H->nstream = ns;
  // code ships as whole-blob chunks of about CodeZChunk coded apart against one dictionary, so
  // a wake decodes only what runs; one that would not shrink is raw, nch 0
  uintptr_t craw = H->ncode, cstore = 0, nch = 0, dn = 0, dnz = 0;
  uintptr_t cd = code_dict_for(craw);
- unsigned char *cz = NULL, *dic = craw ? alloc(NULL, cd + 2 * (cd + CodeDictTabs) + 64) : NULL, *zd = NULL, *dz = NULL;
+ unsigned char *cz = NULL, *dic = craw ? love_realloc(NULL, cd + 2 * (cd + CodeDictTabs) + 64) : NULL, *zd = NULL, *dz = NULL;
  if (craw) {
   uintptr_t hd = 2 * sizeof(uintptr_t), zn = 0, ncap = craw / CodeZChunk + 2, pn = 0;
-  uintptr_t *cut = dic ? alloc(NULL, (ncap + 1) * sizeof *cut) : NULL;
+  uintptr_t *cut = dic ? love_realloc(NULL, (ncap + 1) * sizeof *cut) : NULL;
   if (cut) {
    cut[0] = 0;
    for (uintptr_t a = 0, b; a < craw && nch < ncap; a = b, nch++) {
@@ -1237,43 +1237,43 @@ static void *img_wire(struct g *g, struct image_hdr *H, word const *blob, uintpt
     if (b > craw) { nch = 0; break; }
     cut[nch + 1] = b; }
    if (cut[nch] != craw) nch = 0; }
-  uintptr_t *ze = nch ? alloc(NULL, nch * sizeof *ze) : NULL;
-  if (ze && (cz = alloc(NULL, craw)) && (pn = img_dict_of(cseg, craw, dic, cd, CodeZChunk, CodeDictSpan, CodeDictShape))) {
+  uintptr_t *ze = nch ? love_realloc(NULL, nch * sizeof *ze) : NULL;
+  if (ze && (cz = love_realloc(NULL, craw)) && (pn = img_dict_of(cseg, craw, dic, cd, CodeZChunk, CodeDictSpan, CodeDictShape))) {
    zd = dic + cd, dz = zd + cd + CodeDictTabs;
    dn = zstde_dict(dic, pn, (unsigned char const*) cseg, cut, nch, CodeZLevel, zd, cd + CodeDictTabs, cz, craw, ze);
    intptr_t dg = dn ? deflate_raw(g, zd, dn, dz, cd + CodeDictTabs + 64) : 0;
    if (dg <= 0) dn = 0; else dnz = (uintptr_t) dg; }
   if (!dn) nch = 0;
-  uint64_t *tab = nch ? alloc(NULL, 3 * nch * sizeof(uint64_t)) : NULL;
+  uint64_t *tab = nch ? love_realloc(NULL, 3 * nch * sizeof(uint64_t)) : NULL;
   if (tab)
    for (uintptr_t k = 0; k < nch; k++)
     tab[3 * k] = cut[k], tab[3 * k + 1] = zn, tab[3 * k + 2] = image_sum(cz + zn, ze[k] - zn, 0), zn = ze[k];
   else nch = 0;
   uintptr_t tn = CodeRow * nch;
-  unsigned char *t = nch && tn + dnz + zn < craw ? alloc(NULL, tn + dnz + zn) : NULL;   // the table, the dictionary, the chunks
+  unsigned char *t = nch && tn + dnz + zn < craw ? love_realloc(NULL, tn + dnz + zn) : NULL;   // the table, the dictionary, the chunks
   if (t) memcpy(t, tab, tn), memcpy(t + tn, dz, dnz), memcpy(t + tn + dnz, cz, zn);
   else nch = 0, dn = dnz = 0;
-  if (ze) alloc(ze, 0);
-  if (cz) alloc(cz, 0);
-  if (tab) alloc(tab, 0);
-  if (cut) alloc(cut, 0);
-  if (dic) alloc(dic, 0);
+  if (ze) love_realloc(ze, 0);
+  if (cz) love_realloc(cz, 0);
+  if (tab) love_realloc(tab, 0);
+  if (cut) love_realloc(cut, 0);
+  if (dic) love_realloc(dic, 0);
   cz = t;
   cstore = CodeSegHead + (nch ? CodeRow * nch + dnz + zn : craw);
   H->ncode = cstore; }
  uintptr_t total = sizeof *H + db + ns + cstore;
- char *buf = alloc(NULL, total);
- if (!buf) { if (cz) alloc(cz, 0); alloc(sseg, 0); alloc(d, 0); return NULL; }
+ char *buf = love_realloc(NULL, total);
+ if (!buf) { if (cz) love_realloc(cz, 0); love_realloc(sseg, 0); love_realloc(d, 0); return NULL; }
  memcpy(buf, H, sizeof *H);
  memcpy(buf + sizeof *H, d->dict, db);
  memcpy(buf + sizeof *H + db, sseg, ns);
- alloc(sseg, 0);
+ love_realloc(sseg, 0);
  if (craw) {
   char *p = buf + sizeof *H + db + ns;
   ((uint64_t*) p)[0] = craw, ((uint64_t*) p)[1] = nch, ((uint64_t*) p)[2] = dn, ((uint64_t*) p)[3] = dnz;
   memcpy(p + CodeSegHead, cz ? (char const*) cz : cseg, cstore - CodeSegHead); }
- if (cz) alloc(cz, 0);
- alloc(d, 0);
+ if (cz) love_realloc(cz, 0);
+ love_realloc(d, 0);
  ((struct image_hdr*) buf)->sum = img_head_sum((unsigned char const*) buf, sizeof *H + db, ns, H->ncode);
  return *outlen = total, buf; }
 
@@ -1290,11 +1290,11 @@ void *image_save2(struct g *g, uintptr_t *outlen, struct image_bad *bad, struct 
  word *blob;
  avec(g, in, blob = img_build(g, &H, bad, opt, &nw, &cseg, &ncode, &cb, &ncb));
  g->hook[hook_inport] = in;
- if (!blob) { if (cseg) alloc(cseg, 0); return NULL; }
+ if (!blob) { if (cseg) love_realloc(cseg, 0); return NULL; }
  void *buf = img_wire(g, &H, blob, nw, cseg, cb, ncb, outlen);
- if (cseg) alloc(cseg, 0);
- alloc(cb, 0);
- return alloc(blob, 0), buf; }
+ if (cseg) love_realloc(cseg, 0);
+ love_realloc(cb, 0);
+ return love_realloc(blob, 0), buf; }
 
 // the decode walk over words lo..hi of the pool img_expand filled, in place, so a payload is
 // already seated when its head names it; the last object must end at hi. 0 refuses. its own
@@ -1374,10 +1374,10 @@ static struct img_lazy *img_lazy_new(word *base, uintptr_t nw, unsigned char con
       || t[4] > nw || t[5] > rn || t[6] > zn
       || t[5] - t[1] > (uint64_t) (UINTPTR_MAX - fix)) return NULL;                // a run the block's size would wrap on
   if (t[5] - t[1] > most) most = (uintptr_t) (t[5] - t[1]); }
- struct img_lazy *L = alloc(NULL, fix + most);
+ struct img_lazy *L = love_realloc(NULL, fix + most);
  if (!L) return NULL;
  L->tabs = ts ? (void*) (L + 1) : NULL, L->zt = zs ? (char*) (L + 1) + ts : NULL;
- if (ts && !inflate_tabs_load(p + StreamRow * nch, (uintptr_t) tn, L->tabs)) { alloc(L, 0); return NULL; }
+ if (ts && !inflate_tabs_load(p + StreamRow * nch, (uintptr_t) tn, L->tabs)) { love_realloc(L, 0); return NULL; }
  L->base = base, L->code = code, L->cn = cn, L->dict = dict, L->dz = p + StreamRow * nch + tn, L->ndz = (uintptr_t) ndz, L->nd = (uintptr_t) nd, L->z = L->dz + ndz, L->clazy = clazy;
  L->t = (uint64_t*) ((char*) (L + 1) + ts + zs), L->sum = L->t + 3 * (nch + 1);
  L->st = (unsigned char*) (L->sum + nch), L->run = L->st + nch, L->dic = L->run + most;
@@ -1504,7 +1504,7 @@ void image_drop(word const *pool) {
  struct img_lazy *L = img_lazy_on;
  if (!L || L->base != pool) return;
  img_touch_out(L);
- img_lazy_disarm(L), alloc(L, 0); }
+ img_lazy_disarm(L), love_realloc(L, 0); }
 
 // arm: whole pages shut, the ragged edges decoded now. 0 declines, and the caller decodes eagerly.
 // LOVE_EAGER_WAKE declines always, for a debugger that stops on each first touch's fault
@@ -1555,10 +1555,10 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  struct g *g = ini();
  if (!ok(g)) {                    // a refused ini answers a tagged core, never NULL
   struct g *c = core_of(g);
-  if (c) alloc(c, 0);
+  if (c) love_realloc(c, 0);
   return NULL; }
  if (nw > g->major_len) {
-  alloc(g->major_base, 0), g->major_base = 0;
+  love_realloc(g->major_base, 0), g->major_base = 0;
   // the slack must clear the nursery seeded at nw >> 1 below, or please's promotion test
   // latches the first collection to a major over the whole image
   g->major_len = nw + (nw >> 1) + (1u << 19);
@@ -1566,7 +1566,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
   if (g->budget) {
    uintptr_t sh = (g->budget - img_seed(g, nw)) / 2, lo = nw + 2 * (uintptr_t) g->len + 64;
    if (g->major_len > sh) g->major_len = sh > lo ? sh : lo; }
-  if (!(g->major_base = alloc(NULL, g->major_len * sizeof(word)))) goto no; }
+  if (!(g->major_base = love_realloc(NULL, g->major_len * sizeof(word)))) goto no; }
  word *base = g->major_base;
  g->major_hp = base + nw;
  // the natives' code: seated a chunk at a time as they first run when buf stays, else now
@@ -1602,7 +1602,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
     if (!(kept == 2 && img_lazy_arm(L))) {
      int ok = 1;
      for (uintptr_t k = 0; ok && k < L->nch; k++) if (!L->st[k]) ok = img_chunk(L, k);
-     alloc(L, 0);
+     love_realloc(L, 0);
      if (!ok) goto no; } } }
  uintptr_t nv = LvImgRoots - 2;
  if (H.nroot != LvImgRoots) goto no;

@@ -14,7 +14,7 @@
 static char *bake_scratch(struct g *g, char const *path) {
   long pid = (long) getpid();
   int n = snprintf(NULL, 0, "%s.bake.%ld", path, pid);
-  char *t = n < 0 ? NULL : alloc(NULL, (size_t) n + 1);
+  char *t = n < 0 ? NULL : love_realloc(NULL, (size_t) n + 1);
   if (t) snprintf(t, (size_t) n + 1, "%s.bake.%ld", path, pid);
   return t; }
 
@@ -30,9 +30,9 @@ uint64_t *image_nums(unsigned char const *s, uintptr_t sn, uintptr_t *n) {
     if (c >= '0' && c <= '9') { v = 10 * v + (uint64_t) (c - '0'), in = 1; continue; }
     if (!in) continue;
     if (*n + 1 > cap) {
-      uint64_t *t = alloc(NULL, (cap = cap ? 2 * cap : 1024) * sizeof *t);
+      uint64_t *t = love_realloc(NULL, (cap = cap ? 2 * cap : 1024) * sizeof *t);
       if (!t) break;
-      if (r) memcpy(t, r, *n * sizeof *t), alloc(r, 0);
+      if (r) memcpy(t, r, *n * sizeof *t), love_realloc(r, 0);
       r = t; }
     r[(*n)++] = v, v = 0, in = 0; }
   return r; }
@@ -53,8 +53,8 @@ love_noinline static int image_put(struct g *g, struct image_opt const *o) {
     if (f && fclose(f)) rc = -4;
     if (!rc && rename(tmp, path)) rc = -4;        // atomic: a whole file or none
     if (rc) remove(tmp);
-    alloc(tmp, 0); }
-  return alloc(buf, 0), rc; }
+    love_realloc(tmp, 0); }
+  return love_realloc(buf, 0), rc; }
 
 // the container's own writer: every link carries both, so their code is the same in each
 int image_lay(int src, int dst, void const *buf, uintptr_t len, char *win) {
@@ -101,9 +101,9 @@ int image_bake(struct g *g, char const *out, int bare, struct image_opt const *o
   if (!bare && !buf) return -2;
   // the kernel's PATH_MAX
   char exe[4096];
-  if (!host_selfpath(exe, sizeof exe)) return alloc(buf, 0), -6;
+  if (!host_selfpath(exe, sizeof exe)) return love_realloc(buf, 0), -6;
   char const *to = out ? out : exe;
-  char *tmp = bake_scratch(g, to), *win = alloc(NULL, BakeScratch);
+  char *tmp = bake_scratch(g, to), *win = love_realloc(NULL, BakeScratch);
   struct stat st;
   int rc = -6, src = tmp ? open(exe, O_RDONLY) : -1, dst;
   if (win && src >= 0 && !fstat(src, &st) && (dst = open(tmp, O_RDWR | O_CREAT | O_TRUNC, 0700)) >= 0) {
@@ -116,8 +116,8 @@ int image_bake(struct g *g, char const *out, int bare, struct image_opt const *o
     if (!rc && rename(tmp, to)) rc = -6;          // a new inode: ETXTBSY-proof
     if (rc) unlink(tmp); }
   if (src >= 0) close(src);
-  alloc(tmp, 0), alloc(win, 0);
-  return alloc(buf, 0), rc; }
+  love_realloc(tmp, 0), love_realloc(win, 0);
+  return love_realloc(buf, 0), rc; }
 
 // (bake path): `love wake path ..` boots with every global this one pinned. 1 | ()
 // FIXME extend LvmCall macro to handle this.

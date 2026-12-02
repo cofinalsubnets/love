@@ -206,9 +206,9 @@ love_noinline static struct g *host_swatch_pic(struct g *g) {
  for (intptr_t m = w, n = h; ; m /= 2, n /= 2) {
   words += b2w(tray_bytes(love_Z, 2, (uintptr_t) (m * n))) + chain_req, nlev++;
   if (m < 2 || n < 2) break; }
- struct sw_layer *ls = alloc(NULL, (nl + 1) * sizeof *ls);
- flo_t *f = alloc(NULL, (nf + 1) * sizeof *f), *c = alloc(NULL, 3 * (uintptr_t) (w * h) * sizeof *c);
- uint8_t *hole = alloc(NULL, (uintptr_t) (w * h));
+ struct sw_layer *ls = love_realloc(NULL, (nl + 1) * sizeof *ls);
+ flo_t *f = love_realloc(NULL, (nf + 1) * sizeof *f), *c = love_realloc(NULL, 3 * (uintptr_t) (w * h) * sizeof *c);
+ uint8_t *hole = love_realloc(NULL, (uintptr_t) (w * h));
  bool good = ls && f && c && hole;
  if (good && ok(g = have(g, words))) {
   if (sw_read(g->sp[2], ls, f)) {
@@ -236,10 +236,10 @@ love_noinline static struct g *host_swatch_pic(struct g *g) {
    g->sp[0] = l; }
   else g->sp[0] = ZeroPoint; }
  else if (ok(g)) g->sp[0] = ZeroPoint;
- if (ls) alloc(ls, 0);
- if (f) alloc(f, 0);
- if (c) alloc(c, 0);
- if (hole) alloc(hole, 0);
+ if (ls) love_realloc(ls, 0);
+ if (f) love_realloc(f, 0);
+ if (c) love_realloc(c, 0);
+ if (hole) love_realloc(hole, 0);
  return g; }
 static lvm(lvm_swatch_pic) { LvmCallp(g, 2, host_swatch_pic) }
 LvDef("swatch-pic", swatch_pic, 3, "lore");
