@@ -1278,7 +1278,7 @@ test_kernel_rpi3:
 else
 test_kernel_rpi3: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 kb=pi $(ko)/love-a64pi.img
-	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 1800s)"
+	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 3600s)"
 	@$m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
 endif
 
@@ -1290,7 +1290,7 @@ test_kernel_rv64 test_kernel_uproc_rv64:
 else
 test_kernel_rv64: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=rv64 $(ko)/love-rv64.elf
-	@echo TEST $(ko)/love-rv64.elf "(the WARM lane: serial, headless, TCG, -kernel; ceiling 1800s)"
+	@echo TEST $(ko)/love-rv64.elf "(the WARM lane: serial, headless, TCG, -kernel; ceiling 3600s)"
 	@$m $(S)/tools/ktest.l $(ko)/love-rv64.elf - rv64
 
 # test_kernel_uproc's laws on rv64: its own mooncc-built C program, U-mode, address spaces of their own.
