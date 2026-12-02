@@ -44,7 +44,7 @@
    ; drawing: the console's terminus 8x16, glyph c -> 16 row bytes
    glyphs
     (: cs digits n #cs
-       scr (screen (cask (screen () 1 n)) 1 n)
+       scr (screen 1 n)
        _ (scribe scr cs)
        w (n * 8) buf (cask (w * 16 * 4))
        _ (dye scr buf w 0 -1 ())
@@ -116,7 +116,7 @@
        (pix y x) (bs' ((H - 1 - y) * cols + cols - 1 - x))
        (cell r c) (esc + "[38;2;" + sgr (pix (2 * r) c) + "m"
                    + esc + "[48;2;" + sgr (pix (2 * r + 1) c) + "m" + upper)
-       scr (screen (cask (screen () rows cols)) rows cols)
+       scr (screen rows cols)
        _ (each ^rows (r \ (scribe scr $ esc + "[" + show (r + 1) + ";1H",
                            each ^cols $ c \ scribe scr (cell r c))))
        w (cols * 8) h (rows * 16)

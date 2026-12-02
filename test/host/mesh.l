@@ -43,7 +43,7 @@
    ; out: half blocks, 24-bit and the cube; and kitty's, 80 by 64 over 10 by 4 cells
    f0 (draw bx [0.0 0.0 0.0] 0.0 0.0 8)
    big (mesh-frame (mesh-view 80 64 [0.0 0.0 0.0] 0.0 0.0 1.4 0.1 100.0) (lit bx) () [0 0 0 0.0 0.0] 0 0.0 1193046)
-   scr (screen (cask (screen () 4 10)) 4 10)
+   scr (screen 4 10)
    _ (scribe scr (mesh-kitty big 80 64 10 4 3))
    back (map (i \ (: x (i % 80) y (i // 80) (tilepx scr (y // 16 * 10 + x // 8) (x % 8) (y % 16)))) ^(80 * 64))
    wx (sky-weather 0) noon (1.0 * 1790812800 + 12.0 * 3600.0)

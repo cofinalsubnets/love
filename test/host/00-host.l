@@ -2,7 +2,7 @@
 (borrow 'quay)                          ; the screens the laws scribe and read
 (: (h-waitfor pid) (gather pid @ s (? (two? s) s (nom? s) s (rest 2, h-waitfor pid)))   ; a child's status, polled
    (h-wf p) (gather p @ g (two? g ? g (rest 2, h-wf p)))
-   (h-mkscr r c) (screen (cask (screen () r c)) r c)                                      ; a quay screen, r by c
+   (h-mkscr r c) (screen r c)                                      ; a quay screen, r by c
    (h-count s n) (:- (go 0 0) (go i k) (i + #n <= #s ? (go (i + 1) (k + (n = snip s i (i + #n)))) k))
    (h-rows s) (1 + h-count s "\r\n")                                                      ; a frame's rows
    (h-plain s) ((: (g i acc esc) (i < #s ? (s i @ c                                       ; s less its escapes

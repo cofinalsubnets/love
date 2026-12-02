@@ -121,7 +121,7 @@
    ; size a new grid. the text is scribed, then said as what changed
    (limn-show box w h t)
     (: s (peep box 'size () = [h w] ? (box 's)
-            (screen (cask (screen () h w)) h w @ s1 (pins box 's s1 'size [h w] 'last (), s1)))
+            (screen h w @ s1 (pins box 's s1 'size [h w] 'last (), s1)))
        _ (scribe s t)
        j (jug 0)
        (say j "\e[?2026h\e[?25l",

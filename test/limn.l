@@ -7,7 +7,7 @@
    (sub? h n i) (? ((i + #n) < (#h + 1))
                    (at? h n i ? 1 (sub? h n (i + 1)))
                    0)
-   (mkscr r c) (screen (cask (screen () r c)) r c)
+   (mkscr r c) (screen r c)
    (paint s r c row0 col0)                     ; limn one whole grid into a jug
     (jug 0 @ j (limn-rows j s r c row0 col0 0 -1 0, slurp j))
 
