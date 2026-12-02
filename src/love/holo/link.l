@@ -200,7 +200,8 @@
             40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
             ; every avr field but 32's is avr.l's to write
             83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
-                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall) (26 1 av8)))
+                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall)
+                         (24 2 avlo8gs) (25 2 avhi8gs) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
             3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or

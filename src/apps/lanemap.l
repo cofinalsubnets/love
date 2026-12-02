@@ -36,8 +36,8 @@
 (module (lanemap lanes-rules lanes-heavy lanes-cost lanes-chains lanes-alone lanes-early lanes-byname lanes-place lanes-doc lanes-map
                  lanes-covers lanes-plan lanes-held lanes-lines)
 
-(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccwasm"
-               "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
+(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccavr"
+               "test_ccwasm" "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
    lanes-rules
     [["" ["src/apps/kore/*"] ["test_kore" "test_hostnif"] ""]
      ["" ["test/kore/*"] ["test_kore"] ", whose recipe names its scripts by a loop's variable"]
@@ -87,7 +87,8 @@
      ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a"] ""]
      ["" ["src/love/holo/wasm.l" "src/love/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
      ["" ["src/love/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
-     ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr"] ""]
+     ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr" "test_ccavr"] ""]
+     ["" ["test/gate/avruno.sh"] ["test_ccavr"] ""]
      ["" ["src/love/holo/mips.l" "src/love/holo/decode.l" "test/holo/mipsrun.l" "test/holo/mipscodec.l" "test/holo/mipslink.l" "test/holo/mipsrel.c" "test/holo/mipsrela.s" "test/holo/mipsrelg.s" "test/holo/mipsrelb.c" "test/holo/mipsrelm.c" "test/holo/mipstp.c" "test/gate/mips.sh"] ["test_mips" "test_ccmips"] ""]
      ["" ["src/apps/sb/*"] ["test_sb"] ""]
      ["" ["src/apps/roster.l"] ["test_roster"] ""]

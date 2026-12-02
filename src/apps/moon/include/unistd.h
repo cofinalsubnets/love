@@ -1,5 +1,9 @@
 #pragma once
+#ifdef __AVR__
+typedef __PTRDIFF_TYPE__ ssize_t;
+#else
 typedef long ssize_t;
+#endif
 #include <sys/types.h>
 long read(int, void*, long), write(int, void const*, long);
 int close(int);

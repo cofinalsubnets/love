@@ -1,6 +1,11 @@
 #pragma once
+#ifdef __AVR__
+typedef __SIZE_TYPE__ size_t;
+typedef __PTRDIFF_TYPE__ ssize_t;
+#else
 typedef unsigned long size_t;
 typedef long   ssize_t;
+#endif
 typedef int    pid_t;
 typedef unsigned int uid_t;
 typedef unsigned int gid_t;

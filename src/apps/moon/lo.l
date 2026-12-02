@@ -52,12 +52,13 @@
    ; a pair's low and high word in memory at o: big-endian lays the high word first
    (plo g o) (mp? g ? (o + wsize g) o)
    (phi g o) (mp? g ? o (o + wsize g))
-   ; a value as a pair -> [fs lo hi]: a word widens by its source's signedness
+   ; a value as a pair -> [fs lo hi]: a word widens by its source's signedness, a pointer as
+   ; unsigned but on avr, whose gcc widens it signed
    (lop g v)
     (v @ ([vt [l h] fs] && pair? g vt) [fs l h]
          ; ..a literal's high half a literal too
          [vt r fs] (: n (rev fs @ (['li x k] . _) (x = r && cint? k ? k) _ ())
-                      (lomk g @ l (lomk g @ h [(fs + [['mov l r]] + (? (usg? vt || ptr? vt || charm? n && 0 <= n) [['li h 0]]
+                      (lomk g @ l (lomk g @ h [(fs + [['mov l r]] + (? (usg? vt || ptr? vt && !(av? g) || charm? n && 0 <= n) [['li h 0]]
                                                                         (charm? n) [['li h -1]]
                                                                         [['mov h l] ['sar h (wbits g - 1)]])) l h]))))
    ; to or from a pair: the float file through kits, a word its low half
@@ -1116,7 +1117,7 @@
              'bad 'bad
              ty (lomk g @ t [(uwty g) t [['li t (tsz g ty)]]]))
          ; gcc's &&L
-         ['laddr nm] (wasm? g ? (lono g e) (lomk g @ t [['ptr 'void] t [['la t (name "\(g 'fn).\(nm)")]]]))
+         ['laddr nm] (wasm? g ? (lono g e) (lomk g @ t [['ptr 'void] t [[(av? g ? 'lapm 'la) t (name "\(g 'fn).\(nm)")]]]))
          ['flo v] (lomkf g @ w
                     ['double w (? (x64? g && fsel? g) [['ldsdl w (dblab g v)]]
                                   ((a64? g || rv64? g) && fsel? g) (lomk g @ t [['la t (dblab g v)] ['ldsd w t 0]])
