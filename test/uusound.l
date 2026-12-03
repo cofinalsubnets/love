@@ -78,6 +78,42 @@
      k)))
  (defn sdrun (pi o bool k nat t sdtm sdres) (lam o k t (sdgo o k (lnil sdslot) (lnil sdbnd) t))))
 
+ ; --- the soundness law: a name of a flat `:` its run reads empty, rebound nowhere inside, is one
+; boxset boxes on the hoisted rows. a sd name n is boxset's succ n, 0 being `_` there ---
+(test
+ (defn sdrds (pi t sdtm u bool (list bxrd))
+   (lam t (sdtm_rect (lam q (pi u bool (list bxrd)))
+     (lam n (lam u (lcons bxrd (tpair (succ n) u) (lnil bxrd))))
+     (lam u (lnil bxrd))
+     (lam x b B (lam u (B true)))
+     (lam f F a A (lam u (lcat bxrd (F u) (A u))))
+     (lam r R R)
+     (lam n v V r R (lam u (lcat bxrd (V u) (R u))))
+     (lam b B B) t)))
+ (defn sdislam (pi t sdtm bool)
+   (lam t (sdtm_rect (lam q bool) (lam n false) false (lam x b B true) (lam f F a A false) (lam r R false)
+     (lam n v V r R false) (lam b B false) t)))
+ ; the rows as boxset reads them: name, lambda?, reads
+ (defn sdbx (pi r sdtm bxrows)
+   (lam r (sdtm_rect (lam q bxrows) (lam n (lnil bxrow)) (lnil bxrow) (lam x b B (lnil bxrow)) (lam f F a A (lnil bxrow))
+     (lam r R (lnil bxrow))
+     (lam n v V r R (lcons bxrow (tpair (succ n) (tpair (sdislam v) (sdrds v false))) R))
+     (lam b B (lnil bxrow)) r)))
+ ; flat: no `:` inside; and v no lambda's parameter
+ (defn sdnolet (pi t sdtm bool)
+   (lam t (sdtm_rect (lam q bool) (lam n true) true (lam x b B B) (lam f F a A (andb F A)) (lam r R false)
+     (lam n v V r R (andb V R)) (lam b B B) t)))
+ (defn sdparam (pi v nat t sdtm bool)
+   (lam v t (sdtm_rect (lam q bool) (lam n false) false (lam x b B (orb (nateqb x v) B)) (lam f F a A (orb F A))
+     (lam r R R) (lam n w W r R (orb W R)) (lam b B B) t)))
+ (defn sdmissb (pi v nat r sdres bool)
+   (lam v r (sdres_rect (lam q bool) (lam w s false) (lam n (nateqb n v)) false r)))
+ ; the premise: a flat `:` binding v, v no parameter, the run missing v
+ (defn sdpremb (pi o bool k nat r sdtm v nat bool)
+   (lam o k r v (andb (andb (sdnolet r) (negb (sdparam v r))) (andb (lmem v (sdnames r)) (sdmissb v (sdrun o k (sdlet r)))))))
+ (defn sdsoundb (pi o bool k nat r sdtm v nat bool)
+   (lam o k r v (bool_rect (lam q bool) (bxbox (bxhoist (sdbx r)) (succ v)) true (sdpremb o k r v)))))
+
 ; --- forms to and from love ---
 (: sd-syms '(qa qb qc qf qg qx qy qr)
    (sd-num s) (: (go l i) (? (atom? l) (scare 'sd-sym s) (<l == s) i (go >l (i + 1))) (go sd-syms 0))
@@ -88,7 +124,8 @@
                  (<f == '\) ['in 'sdlam (sd-num <>f) (sd-val <>>f)]
                  (<f == ':) ['in 'sdlet (sd-rows >f)]
                  ['in 'sdapp (sd-val <f) (sd-val <>f)])
-   sd-run ((cite 'uu) 'lof 'sdrun)
+   (sd-uu nm) ((cite 'uu) 'lof nm)
+   sd-run (sd-uu 'sdrun)
    ; the laid run: (ok 0), (ok 1), (ok fn), (missing name), or fuel
    (sd-laid o f) ((sd-run (o ? 'true 'false) 300 (sd-val f)) @
                   ('in 'sdok ('in 'sdvnum b) _) ['ok (b == 'true ? 1 0)] ('in 'sdok _ _) ['ok 'fn]
@@ -118,7 +155,12 @@
  (: f '(: qg (\ qx 0) qr (: qb (qg 0) qg (\ qx (0 0)) qb) qr)
     (['ok 1] = sd-laid 1 f && ['ok 1] = sd-love f))
  (: f '(: qa 0 qr (: qf (\ qx qa) qb (qf 0) qa (0 0) qb) qr)
-    (['ok 0] = sd-laid 1 f && ['ok 0] = sd-love f)))
+    (['ok 0] = sd-laid 1 f && ['ok 0] = sd-love f))
+ ; the law's premise met, and boxset boxing: a value read early through a later lambda the
+ ; hoist moves above it, and directly
+ (: (law f) (: r ((sd-val f) 2) [((sd-uu 'sdpremb) 'true 300 r 0) ((sd-uu 'sdsoundb) 'true 300 r 0)])
+  (all (f \ law f = '(true true)) '((: qa (qf 0) qf (\ qx qa) qa) (: qb (qf 0) qa qb qf (\ qx (qg 0)) qg (\ qx qa) qa)
+                                    (: qb qa qa 0 qb)))))
 
 ; --- love's own `:` and boxset, against the laid run on seeded random lets; called by
 ; test/host/uusound.l with test/uuearly.l's source readers ---
@@ -150,9 +192,16 @@
    (: (src f) (reads (open f "r"))
       (nomac f) (? (f == 'macros) '(\ k 0) (two? f) (map nomac f) f)
       B (er-fns (nomac (src "src/love/boot/prel.l")) '(boxset breads bpr hoist hoisted lambp dsug lp ln)
-              '(boxset breads bpr hoist hoisted))
+              '(boxset breads bpr hoist hoisted lambp))
       ; the rows boxfix boxes on: the hoisted lambdas first
       (boxes f) (: prs <(B 2 >f) es (B 1 prs) hs (B 3 prs es) (B 0 (B 4 hs prs) (B 4 hs es)))
+      ; prel.l's rows as test/uubox.l's, and its hoist against bxhoist
+      (bn s) (s == '_ ? '_ (bx-names (1 + sd-num s)))
+      (zp ps rs) (atom? ps ? () ([(bn <<ps) (B 5 ><ps ? 1 0) (map (d \ bn <d . >d) ><rs)] . zp >ps >rs))
+      (hrows f) (: prs <(B 2 >f) (zp prs (B 1 prs)))
+      (hwant f) (: prs <(B 2 >f) (map (p \ bn <p) (B 4 (B 3 prs (B 1 prs)) prs)))
+      (hagree f) (hwant f = bx-hoist (hrows f))
+      (hmoved f) (: w (hwant f) (w != map cap (hrows f)))
       ls (sd-gen 5 n)
       ; both orders end within the fuel, so love's run ends too
       run (filter (f \ sd-laid 1 f != 'fuel && sd-laid 0 f != 'fuel) ls)
@@ -164,4 +213,11 @@
       (law f) (: m (sd-laid 1 f) (<m == 'missing && (: v (m 1) ((elem v (er-hs >f)) && !(er-in v f))) ? [(m 1)] ()))
       checked (filter (f \ two? (law f)) run)
       lawbad (filter (f \ !(elem <(law f) (boxes f))) checked)
-     ['uusound #ls #bad #lawbad (#checked > n // 5 ? 'checks 'few)]))
+      hbad (filter (f \ !(hagree f)) ls)
+      ; the law in uu, laid: on every let, name and order
+      sp (sd-uu 'sdpremb) ss (sd-uu 'sdsoundb)
+      (lawq q f) (: r ((sd-val f) 2) (any (v \ any (o \ q o 300 r v == 'true) '(true false)) ^5))
+      (lawu f) (: r ((sd-val f) 2) (all (v \ all (o \ ss o 300 r v == 'true) '(true false)) ^5))
+      ubad (filter (f \ !(lawu f)) ls)
+      uchk (filter (f \ lawq sp f) ls)
+     ['uusound #ls #bad #lawbad #hbad #ubad (#checked > n // 5 && #(filter hmoved ls) > n // 20 && #uchk > n // 5 ? 'checks 'few)]))

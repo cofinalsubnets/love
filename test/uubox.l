@@ -61,6 +61,19 @@
                (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
+ ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
+ ; to the top, order kept
+ (defn bxhoistq (pi rs bxrows (list nat))
+   (lam rs (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
+     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
+       (lam r t ih (lam s
+         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
+         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+           (andb (bxlam r) (andb (nateqb (lcount (bxname r) (bxnames rs)) 1) (lmem (bxname r) s)))))))
+       rs (lnil nat)))))
+ (defn bxhoist (pi rs bxrows bxrows)
+   (lam rs (let hs (bxhoistq rs)
+     (lcat bxrow (lfilter bxrow (lam r (lmem (bxname r) hs)) rs) (lfilter bxrow (lam r (negb (lmem (bxname r) hs))) rs)))))
  ; a set as one nat, base 8, so the kernel and the laid code compare as numbers
  (defn bxcode (pi l (list nat) nat)
    (lam l (lfoldl nat nat (lam a x (add (nat_rect (lam q nat) 0 (lam k r (add r a)) 8) x)) 0 l))))
@@ -129,8 +142,10 @@
    (bx-tl T l) (foldr (x \ t \ ['lcons T x t]) ['lnil T] l)
    (bx-tb b) (b ? 'true 'false)
    (bx-term rs) (bx-tl 'bxrow (map (r \ ['tpair (bx-num (r 0)) ['tpair (bx-tb (r 1)) (bx-tl 'bxrd (map (d \ ['tpair (bx-num <d) (bx-tb >d)]) (r 2)))]]) rs))
-   bx-set (lof 'bxset)
+   bx-set (lof 'bxset) bx-ho (lof 'bxhoist)
    (bx-laid rs) (bx-dec (bx-set (bx-enc rs)))
+   ; the hoisted rows' names, in order
+   (bx-hoist rs) ((: (go v) (v @ ('in 'lcons _ ('chain x _) t) (bx-names x . go t) ())) (bx-ho (bx-enc rs)))
    (bx-kernel rs) (vof 0 ['bxcode ['bxset (bx-term rs)]])
    (bx-laidcode rs) (lof ['bxcode ['bxset (bx-term rs)]]))
 
@@ -150,7 +165,13 @@
  ; reached: f's closure takes g's, which reads the value y, laid after f
  (: rs '((f 1 ((g . 1))) (y 0 ()) (g 1 ((y . 1)))) ('(y) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; `_` binds nothing
- (: rs '((_ 0 ()) (_ 0 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs)))
+ (: rs '((_ 0 ()) (_ 0 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; hoisted: a lambda a value row reaches, through a sibling lambda too; not one read only by
+ ; a lambda, nor one bound twice
+ ('(f g b c) = bx-hoist '((b 0 ((f . 0))) (f 1 ((g . 1))) (g 1 ()) (c 1 ())))
+ ('(f g b) = bx-hoist '((f 1 ((g . 1))) (g 1 ()) (b 0 ())))
+ ('(b f f) = bx-hoist '((b 0 ((f . 0))) (f 1 ()) (f 1 ())))
+ ('(f b a) = bx-hoist '((b 0 ((f . 0))) (a 0 ()) (f 1 ((a . 1))))))
 
 ; --- against prel.l's boxset, on the book only in an unbaked LOVE_NO_MOP boot ---
 (: bx-ref (elem 'boxset (names ()) ? (ev 'boxset) ())
