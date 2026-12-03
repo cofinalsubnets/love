@@ -105,7 +105,7 @@
      ["" ["src/inle/a64/*" "src/inle/mkboot.l" "src/tools/kflat.l"] ["test_kernel_rpi3"] ""]]
    lanes-heavy ["test_slow" "test_extra" "test_inle" "test_kernel_%" "test_gcstress" "test_gcstress_bake" "test_gcstress_full" "test_boards"
                 "test_hearts" "test_hearts_boot" "test_hearts_x64" "moon-flex" "moon-bison"]
-   lanes-cost {"test" 195 "test_uuproof" 90 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70
+   lanes-cost {"test" 195 "test_uuproof" 155 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70
                "test_hdiff" 1421 "test_vec" 1679 "test_xfixpoint" 2365}
    lanes-chains
     [["test_extract" "test_big" "test_encver"]
