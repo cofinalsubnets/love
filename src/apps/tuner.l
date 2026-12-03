@@ -132,12 +132,12 @@ keys: a/A move A4, s shows the spectrum, q quits"
       + (? mark mark (sub = 2 ? (sgr "2" " ¼") ""))))
    (signed x) ((x >= 0 ? "+" "−") + show (int (abs x + 0.5)))
    ; the marker: note, cents off, hz, the note's range; faint once the sound stops. a narrow
-   ; screen keeps the note and the cents
-   (marker c f w lo hi gone)
+   ; screen keeps the note and the cents. lead the scale's arrow, "" on the tall top line
+   (marker c f w lo hi gone lead)
     (: s (floor (c / 100.0 + 0.5)) off (c - 100.0 * s)
        (tuner-note (4 * s) @ [nm o _]
         ((gone ? faint bold) o
-         ("◀━━ \(nm)\(o)  \(signed off)¢"
+         ("\(lead)\(nm)\(o)  \(signed off)¢"
           + (w < 48 ? "" ("  " + show (int (f * 10.0 + 0.5) / 10.0) + " Hz"))
           + (w < 60 || hi - lo < 1.0 ? "" ("  " + signed (lo - 100.0 * s) + "…" + signed (hi - 100.0 * s) + "¢"))
           + (abs off < 5.0 ? "  ✓" "")))))
@@ -187,7 +187,8 @@ keys: a/A move A4, s shows the spectrum, q quits"
    (wide s) (tuner-plain s @ p (net (map (b \ b & 192 != 128) (chars p))))
    (fill s n) (s + pad "" (n - wide s))
    ; the screen w by h as rows: title, scale, needle, blank, spectrum, keys. a tall screen
-   ; (rows twice the columns) stands the spectrum beside the scale
+   ; (rows twice the columns) stands the spectrum beside the scale, the scale's marker cut to
+   ; the note and cents, so the reading is a whole line in the title's place, the last one faint
    besidew 29                                       ; the scale's columns beside a spectrum
    (tuner-frame t w h)
     (: on (held? t ((t 'clock) 0)) gone !(t 'c) c (t 'last) lo (t 'lo) hi (t 'hi)
@@ -196,11 +197,13 @@ keys: a/A move A4, s shows the spectrum, q quits"
        sp (spon && !tall && h >= 24)
        body (max 5 (h - (sp ? 10 4))) cy (body // 2) k0 (floor (c / 25.0 + 0.5))
        klo (on ? (floor (lo / 25.0 + 0.5)) 1) khi (on ? (floor (hi / 25.0 + 0.5)) 0)
-       mk (on ? (marker c (t 'hz) (tall ? 0 w) lo hi gone) ())
+       mk (on ? (marker c (t 'hz) (tall ? 0 w) lo hi gone "◀━━ ") ())
+       ; the top line has the scale row's width but for its label and tick
+       rd (t 'hz = () ? "" ("  " + marker c (t 'hz) (w + 10) lo hi !on ""))
        sc (map (y \ (k0 + cy - y) @ k (row k (y = cy ? mk ()) (klo <= k <= khi))) ^body)
        rows (tall ? (map ((r . s) \ fill r besidew + s) (zip sc (column t body (w - besidew - 4) on c))) sc)
-       top (sgr "7" (pad (w < 50 ? "  tuner  A4 \(t 'ref)  \(t 'src)  level \(int (t 'lvl))"
-                                "  love tuner   A4 = \(t 'ref) Hz   \(t 'src)   level \(int (t 'lvl))") w))
+       top (tall ? rd (sgr "7" (pad (w < 50 ? "  tuner  A4 \(t 'ref)  \(t 'src)  level \(int (t 'lvl))"
+                                          "  love tuner   A4 = \(t 'ref) Hz   \(t 'src)   level \(int (t 'lvl))") w)))
        keys "a/A A4 ∓1 Hz  s spectrum  q quit"
        bot (sgr "2" (pad ((? (w < 64) "  " (w < 84) "  ━ semitone  ╺━ ¼  · ⅛    "
                              "  ━ semitone  ╺━ quarter tone  · eighth tone    ") + keys) w))
