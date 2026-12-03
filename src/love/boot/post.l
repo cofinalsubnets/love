@@ -1700,8 +1700,10 @@
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
    ; its modules, and the units it borrows from, each spelled.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
-   ; lore's files are a unit each: a game raises the engine files it borrows, not the whole engine
-   (unit p) (p @ ("src/apps/lore/" + _) p ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
+   ; lore's files are a unit each, lore/NAME, so a game raises the engine files it borrows, not
+   ; the whole engine; lore.l, the door, is lore
+   (unit p) (p @ "src/apps/lore/lore.l" "lore" ("src/apps/lore/" + n + ".l") ("lore/" + n)
+               ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
                 (each (keys tab) (k \ (string? (prov k) ? 0 (pin prov k c))),
                  each (keys (lib ())) (k \ (nom? k && !(string? (mods k)) ? (pin mods k c) 0))))
