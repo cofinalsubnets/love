@@ -116,6 +116,37 @@
  (defn sdsoundb (pi o bool k nat r sdtm v nat bool)
    (lam o k r v (bool_rect (lam q bool) (bxbox (bxhoist (sdbx r)) (succ v)) true (sdpremb o k r v)))))
 
+; --- the hoist keeps answers. love runs a `:` with no slot filled ahead: the rows hoist moves
+; first, then the rest, each in order. the slots are laid in the rows' own order here, which no
+; run can see. test/proof/uu/keep.l proves the run then answers as the rule's does ---
+(test
+ ; the rows whose name hoist takes (c) or leaves, ending in tl
+ (defn sdhsel (pi hs (list nat) c bool r sdtm tl sdtm sdtm)
+   (lam hs c r tl (sdtm_rect (lam q sdtm) (lam n tl) tl (lam x b B tl) (lam f F a A tl) (lam r R tl)
+     (lam n v V r R (bool_rect (lam q sdtm) (sdrow n v R) R (bool_rect (lam q bool) c (negb c) (lmem (succ n) hs))))
+     (lam b B tl) r)))
+ (defn sdtail (pi r sdtm sdtm)
+   (lam r (sdtm_rect (lam q sdtm) (lam n (sdvar n)) sdnum (lam x b B (sdlam x b)) (lam f F a A (sdapp f a)) (lam r R (sdlet r))
+     (lam n v V r R R) (lam b B (sdend b)) r)))
+ (defn sdhoist (pi r sdtm sdtm)
+   (lam r (let hs (bxhoistq (sdbx r)) (sdhsel hs true r (sdhsel hs false r (sdtail r))))))
+ ; love's run of a `:`: its slots entered, none filled, the hoisted rows run in order
+ (defn sdrunh (pi o bool k nat t sdtm sdres)
+   (lam o k t (nat_rect (lam q sdres) sdfuel
+     (lam j ih (sdtm_rect (lam q sdres)
+       (lam n (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t)) (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t)
+       (lam x b B (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t)) (lam f F a A (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t))
+       (lam r R (let p (sdenter (lnil sdbnd) (lnil sdbnd) (lnil sdslot) (lnil nat) (sdnames r)) (sdgo o j (pr2 p) (pr1 p) (sdhoist r))))
+       (lam n v V r R (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t)) (lam b B (sdgo o (succ j) (lnil sdslot) (lnil sdbnd) t)) t))
+     k)))
+ ; a value row calling a lambda bound below it: hoist moves the lambda up, and both runs answer 1
+ (elq sdhex1 (paths sdres (sdrunh true 9 (sdlet (sdrow 0 (sdapp (sdvar 1) sdnum) (sdrow 1 (sdlam 2 (sdvar 2)) (sdend (sdvar 0))))))
+                      (sdrun true 9 (sdlet (sdrow 0 (sdapp (sdvar 1) sdnum) (sdrow 1 (sdlam 2 (sdvar 2)) (sdend (sdvar 0)))))))
+   rfl)
+ (elq sdhex2 (paths sdtm (sdhoist (sdrow 0 (sdapp (sdvar 1) sdnum) (sdrow 1 (sdlam 2 (sdvar 2)) (sdend (sdvar 0)))))
+                     (sdrow 1 (sdlam 2 (sdvar 2)) (sdrow 0 (sdapp (sdvar 1) sdnum) (sdend (sdvar 0)))))
+   rfl))
+
 ; --- forms to and from love ---
 (: sd-syms '(qa qb qc qf qg qx qy qr)
    (sd-num s) (: (go l i) (? (atom? l) (scare 'sd-sym s) (<l == s) i (go >l (i + 1))) (go sd-syms 0))
