@@ -78,8 +78,10 @@
      k)))
  (defn sdrun (pi o bool k nat t sdtm sdres) (lam o k t (sdgo o k (lnil sdslot) (lnil sdbnd) t))))
 
- ; --- the soundness law: a name of a flat `:` its run reads empty, rebound nowhere inside, is one
-; boxset boxes on the hoisted rows. a sd name n is boxset's succ n, 0 being `_` there ---
+; --- the soundness law. take a `:` with no `:` inside, and a name it binds that no lambda takes
+; as a parameter. if running the `:` reads that name before its row has filled it, boxset gives
+; the name a cell, deciding on the rows as hoist orders them. boxset numbers names from 1, 0
+; being `_`, so the run's name n is boxset's n + 1 ---
 (test
  (defn sdrds (pi t sdtm u bool (list bxrd))
    (lam t (sdtm_rect (lam q (pi u bool (list bxrd)))
