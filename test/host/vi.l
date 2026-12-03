@@ -11,6 +11,10 @@
                                     (heed m 150) (go acc)
                                     acc))
    (say! m s) (say m s, flush m, drink m)
+   ; ..or until n shows, up to 3 s: a loaded box can paint after the quiet
+   (until! m s n) (: _ (say m s, flush m) t0 (clock 0)
+                     (go acc) (acc + drink m @ a (has? a n || 3000 < clock t0 ? a (go a)))
+                     (go ""))
    ; n within a row of at: the row's cells follow its address
    (after? h at n) (:- (go 0) (go i) (? (#h < i + #at) 0
                                         (at = snip h i (i + #at)) (has? (snip h i (min #h (i + 120))) n)
@@ -19,19 +23,19 @@
    _ (test (two? md))
    m >md
    _ (rest 1200)
-   b0 (drink m)
-   b1 (say! m "ihello\e")
-   b2 (say! m ":vs\r")                     ; 39 + bar + 40
-   b3 (say! m "isecond\e")
+   b0 (until! m "" "\e[?1049h")
+   b1 (until! m "ihello\e" "hello")
+   b2 (until! m ":vs\r" "\e[2;41H")          ; 39 + bar + 40
+   b3 (until! m "isecond\e" "second")
    b4 (say! m "\x02h")                     ; C-b h
-   b5 (say! m "Aagain\e")
+   b5 (until! m "Aagain\e" "again")
    b6 (say! m ":sp\r")                     ; a third, under the first
    b7 (say! m ":q\r")
    ba (say! m "yy\x02l")                    ; the first line yanked, over to the second pane
-   bb (say! m "p")                          ; one register across panes
-   bc (say! m "\x02]")                      ; C-b ]: the pier's put
+   bb (until! m "p" "helloagain")           ; one register across panes
+   bc (until! m "\x02]" "helloagain")       ; C-b ]: the pier's put
    b8 (say! m "\x02h:q!\r")                ; the first, dirty
-   b9 (say! m ":q!\r")                     ; the last pane, and vi
+   b9 (until! m ":q!\r" "\e[?1049l")        ; the last pane, and vi
    st (: (wf p) (gather p @ g2 (two? g2 ? g2 (rest 2, wf p))) (wf <md))
  (test (has? b0 "\e[?1049h")
        (has? b1 "hello")

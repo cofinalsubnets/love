@@ -395,8 +395,7 @@
      vs (both ? [tk pn] (tk ? [tk] [pn]))
      rows (both ? sign-both (tk ? sign-tok sign-pnn))
      head (map (l \ fill l vs) rows)
-     (say out (sign-over (slop-frame g) sign-ttl (head + sign-rest) 0 (g 'r) (g 'c)),
-      flush out,
+     (stage-say (sign-over (slop-frame g) sign-ttl (head + sign-rest) 0 (g 'r) (g 'c)),
       settle sign-settle,
       edkey in))
 
@@ -414,16 +413,15 @@
                          (: keys (key-drain g repeat-gap (slop-key g))   ; a held key at the tower's pace
                             _ (g 'over ? () (slop-tick g))
                             due (!hn || frame-due? song-yield (horn-lag hn) (0 < keys) since)
-                            (due ? (say out (slop-frame g), flush out),
+                            (due ? (stage-say (slop-frame g)),
                              (beat-out (slop-song-speed g) (slop-song-edge g) (slop-song-vol g),
                               swim (due ? 0 (since + 1))))))
-             _ (say out (esc + "[?25l"))
              _ (tk || pn ? (slop-sign g tk pn))
              _ (swim 0)
              ; taken: the flood runs at full rate, song too, for half a second; it drains
              ; keys so none are left queued for the shell
              (flood n t) (0 < n ? (drain-keys (),
-                                   (say out (slop-flood g t), flush out,
+                                   (stage-say (slop-flood g t),
                                     beat-out 1.0 1.0 1.0),
                                    flood (n - 1) (t + beat)))
              (g 'over = 'taken ? (flood 15 (g 't)),
@@ -431,7 +429,7 @@
               g))
 
  ; ..and the verb around it: the screen raised and put back here
- (slop-run tk pn) (: g (ttytake rove-modes, mind (_ \ slop-walk tk pn) () (_ \ ttygive rove-modes))
+ (slop-run tk pn) (: g (stage-hold rove-modes (_ \ slop-walk tk pn))
                   (puts (g 'over @ 'taken ("the slop has you, " + presses (g 'spent) + " in\n")
                                           ("you turn back, " + presses (g 'spent) + " in\n")),
                    0))
