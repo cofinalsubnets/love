@@ -1028,7 +1028,8 @@ encver-uu: host
 	@echo TEST test/gate/encver.l test/gate/encmem.l "(the laid uu encoders: kernel, holo, llvm-mc)"
 	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
 	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
-	   cat test/00-init.l test/uu.l test/$$u.l test/gate/$$g.l | ENCVER_NOLLVM=$$n $m > out/.$$g.out 2>&1; r=$$?; \
+	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
+	   cat test/00-init.l test/uu.l $$f test/gate/$$g.l | ENCVER_NOLLVM=$$n $m > out/.$$g.out 2>&1; r=$$?; \
 	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
 	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
 	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \

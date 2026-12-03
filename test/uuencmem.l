@@ -6,26 +6,8 @@
 (: um-uu (cite 'uu) um-lof (um-uu 'lof) um-vof (um-uu 'vof))
 (: _ (transcribe 'uu '(defn defq defvc defvcs axm defcx defind elq)))
 
-; --- bits, bytes, registers, words ---
+; --- words: the bits, bytes and registers are test/uuenc.l's ---
 (test
- (defn xbeq (pi a bool b bool bool) (lam a b (bool_rect (lam q bool) b (negb b) a)))
- (defind xbyte () () (xby (b7 bool b6 bool b5 bool b4 bool b3 bool b2 bool b1 bool b0 bool) xbyte))
- (defn xbyeq (pi x xbyte y xbyte bool)
-   (lam x y (xbyte_rect (lam q bool) (lam a7 a6 a5 a4 a3 a2 a1 a0 (xbyte_rect (lam q bool)
-     (lam c7 c6 c5 c4 c3 c2 c1 c0
-       (andb (xbeq a7 c7) (andb (xbeq a6 c6) (andb (xbeq a5 c5) (andb (xbeq a4 c4)
-       (andb (xbeq a3 c3) (andb (xbeq a2 c2) (andb (xbeq a1 c1) (xbeq a0 c0)))))))))
-     y)) x)))
- (defn xbtop (pi x xbyte bool) (lam x (xbyte_rect (lam q bool) (lam a7 a6 a5 a4 a3 a2 a1 a0 a7) x)))
- (defn xbfill (pi c bool xbyte) (lam c (xby c c c c c c c c)))
- (defind xrg () () (xreg (h bool a bool b bool c bool) xrg))
- (defn xrgeq (pi r xrg s xrg bool)
-   (lam r s (xrg_rect (lam q bool) (lam h a b c (xrg_rect (lam q bool)
-     (lam i d e f (andb (xbeq h i) (andb (xbeq a d) (andb (xbeq b e) (xbeq c f))))) s)) r)))
- (defn xrgh (pi r xrg bool) (lam r (xrg_rect (lam q bool) (lam h a b c h) r)))
- ; the sixteen, rax to r15
- (defn xrgs (list xrg)
-   (lcons xrg (xreg false false false false) (lcons xrg (xreg false false false true) (lcons xrg (xreg false false true false) (lcons xrg (xreg false false true true) (lcons xrg (xreg false true false false) (lcons xrg (xreg false true false true) (lcons xrg (xreg false true true false) (lcons xrg (xreg false true true true) (lcons xrg (xreg true false false false) (lcons xrg (xreg true false false true) (lcons xrg (xreg true false true false) (lcons xrg (xreg true false true true) (lcons xrg (xreg true true false false) (lcons xrg (xreg true true false true) (lcons xrg (xreg true true true false) (lcons xrg (xreg true true true true) (lnil xrg))))))))))))))))))
  (defind xmw () () (xmword (w0 xbyte w1 xbyte w2 xbyte w3 xbyte) xmw))
  (defn xmweq (pi v xmw w xmw bool)
    (lam v w (xmw_rect (lam q bool) (lam a b c d (xmw_rect (lam q bool)
@@ -66,8 +48,6 @@
 
  ; --- the decoder ---
  (defind xmdec () () (xmnone () xmdec) (xmsome (o xmop d xrg b xrg w xmw) xmdec))
- (defn xbhd (pi l (list xbyte) xbyte) (lam l (lrec xbyte (lam q xbyte) (xbfill false) (lam x t ih x) l)))
- (defn xbtl (pi l (list xbyte) (list xbyte)) (lam l (lrec xbyte (lam q (list xbyte)) (lnil xbyte) (lam x t ih t) l)))
  (defn xmword32 (pi t (list xbyte) xmw)
    (lam t (xmword (xbhd t) (xbhd (xbtl t)) (xbhd (xbtl (xbtl t))) (xbhd (xbtl (xbtl (xbtl t)))))))
  (defn xmword8 (pi a xbyte xmw) (lam a (let e (xbfill (xbtop a)) (xmword a e e e))))

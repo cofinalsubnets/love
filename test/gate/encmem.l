@@ -1,7 +1,7 @@
 ; test/gate/encmem.l -- test/uuencmem.l's base+disp load and store on both ops, every data and
 ; base register and its 20 offsets: the kernel's bytes, the laid bytes and holo's agree, and
 ; llvm-mc's decoder reads the laid bytes back as the instruction they encode. loads after
-; test/00-init.l, test/uu.l and test/uuencmem.l; answers "encmem: N / N PASS" and
+; test/00-init.l, test/uu.l, test/uuenc.l and test/uuencmem.l; answers "encmem: N / N PASS" and
 ; "encmemllvm: N / N PASS", or the misses. ENCVER_NOLLVM set skips llvm-mc
 (: U (cite 'uu) enc (U 'lof 'xmenc) H (cite 'holo)
    hr '(r0 r1 r2 r3 sp r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14)
