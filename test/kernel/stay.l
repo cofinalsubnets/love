@@ -185,6 +185,9 @@
          (nil? (bm-part-read "no-such-label" "/x"))))
 
 
+; --- the clock: a hypervisor's cpu is left as found, and reported as nothing
+(test (nil? (cpu-clock ())))
+
 ; --- the firmware's disks: the gate's scratch disk among its media, raw and as fat
 (: n (foldl (\ a d (0 < disk d ? (a + 1) a)) 0 ^16)
    (test (1 < n)))                                          ; the volume and the scratch disk at least

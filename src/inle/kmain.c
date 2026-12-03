@@ -1600,6 +1600,21 @@ love_noinline static struct g *k_efi_readp(struct g *g) {
 static lvm(lvm_efi_read) {
  LvmCall(g, k_efi_readp) }
 
+// the clock the firmware left, raised where the arch can (x64/arch.c), and (cpu-clock ()) as it runs:
+// (mhz found asked nominal), the three ratios of 100 MHz, asked 0 where untouched | ()
+__attribute__((weak)) void k_cpu_fast(void) { }
+__attribute__((weak)) long k_cpu_state(uint32_t out[4]) { return (void) out, -1; }
+love_noinline static struct g *k_cpup(struct g *g) {
+  uint32_t v[4];
+  if (k_cpu_state(v) < 0) return g->sp[0] = ZeroPoint, g;
+  if (!ok(g = have(g, 4 * Width(struct chain)))) return g;
+  word l = ZeroPoint;
+  for (int i = 3; i >= 0; i--)
+    l = word(ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm((intptr_t) v[i]), l));
+  return g->sp[0] = l, g; }
+static lvm(lvm_cpu) {
+ LvmCall(g, k_cpup) }
+
 // the svm spike (x64/svm.c): (svm ()) the capability, (svm-run ()) one guest -> (exitcode rax rip) | ()
 #if defined(__x86_64__)
 
@@ -2216,6 +2231,7 @@ static union u
   nif_kexec_initrd[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_initrd}, {lvm_ret0}},
   nif_kexec_image[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_image}, {lvm_ret0}},
   nif_efi_read[] = {{lvm_efi_read}, {lvm_ret0}},
+  nif_cpu[] = {{lvm_cpu}, {lvm_ret0}},
 #if defined(__x86_64__)
   nif_svm[] = {{lvm_svm}, {lvm_ret0}},
   nif_svm_run[] = {{lvm_svm_run}, {lvm_ret0}},
@@ -2321,6 +2337,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kexec-initrd", {.k = nif_kexec_initrd}},
   {"kexec-image", {.k = nif_kexec_image}},
   {"efi-read", {.k = nif_efi_read}},
+  {"cpu-clock", {.k = nif_cpu}},
   // a board's pins (k_gpio), () where it has none
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},
@@ -2357,6 +2374,7 @@ void kmain(void) {
  // a guest of the firmware keeps its interrupts, tables and devices: theirs, not ours
  bool guest = kboot.efi_st != 0;
  if (!guest) archinit();
+ k_cpu_fast();
  // the door's date, else the RTC, reachable once archinit has mapped it
  if (!kboot.date) kboot.date = k_rtc();
  if (!guest) serial_init();
