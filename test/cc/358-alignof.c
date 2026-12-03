@@ -1,4 +1,4 @@
-/* __alignof__ and _Alignof of a type name or an object answer what the layout does: a typedef's
+/* __alignof__ (and gcc's __alignof) and _Alignof of a type name or an object answer what the layout does: a typedef's
    aligned(N), raised or lowered, the run's, an object's own, a member's. no libc */
 typedef int ai __attribute__((aligned(16)));
 typedef ai ai2;
@@ -20,6 +20,8 @@ _Static_assert(__alignof__(aa) == 32 && __alignof__(big[2]) == 32 && __alignof__
 _Static_assert(__alignof__(ai *) == __alignof__(void *) && __alignof__(ip) == 16, "pointer");
 _Static_assert(__alignof__(lo) == 1 && __alignof__(const ai) == 16, "lowered, qualified");
 _Static_assert(sizeof(ai) == 4 && sizeof(as) == 1 && sizeof(struct st) == 64, "sizes stand");
+
+_Static_assert(__alignof(ai) == 16 && __alignof(big[2]) == 32 && __alignof(gv) == 16, "__alignof");
 
 _Alignas(ai) char ca;
 _Static_assert(__alignof__(ca) == 16, "_Alignas of the typedef");
@@ -45,5 +47,6 @@ int main(void)
 	}
 	if ((unsigned long)&lv % 16 || (unsigned long)&lw % 32 || (unsigned long)&s.k % 32) return 8;
 	if ((unsigned long)&gv % 16 || (unsigned long)&gw % 64 || (unsigned long)&ga[1] % 32) return 9;
+	if (__alignof(s.m) != 16 || __alignof(lw) != 32) return 10;
 	return 0;
 }
