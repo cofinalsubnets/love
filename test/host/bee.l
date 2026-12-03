@@ -80,7 +80,7 @@
    (to b) ("git update-ref refs/queue/main " + b)
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main" b0])
    r (cr-feed d "BEE_NAME=alice" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 2" (to b1) "sleep 3" (to b2) "sleep 3" "cat in2" "sleep 1"])
+              ["cat in" "sleep 6" (to b1) "sleep 5" (to b2) "sleep 5" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -95,7 +95,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main"
             (cr-blob d (cr-qtext ["leader alice" "1 ghost b1 aaa h1 gating" "2 alice b2 h1 h2 waiting"]))])
    r (cr-feed d "BEE_NAME=alice" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 5" "cat in2" "sleep 1"])
+              ["cat in" "sleep 9" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -109,7 +109,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main" (cr-blob d (cr-qtext ["leader queen" "main aaa"]))])
    b1 (cr-blob d (cr-qtext ["leader queen" "main aaa" "1 ant ant aaa h1 gating"]))
    r (cr-feed d "BEE_NAME=queen" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 2" ("git update-ref refs/queue/main " + b1) "sleep 3" "cat in2" "sleep 1"])
+              ["cat in" "sleep 6" ("git update-ref refs/queue/main " + b1) "sleep 5" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -461,7 +461,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main"
             (cr-blob d (cr-qtext ["leader alice" "1 far b1 aaa h1 gating" "2 alice b2 h1 h2 waiting"]))])
    r (cr-feed d "BEE_NAME=alice BEE_HOST=hd" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 5" "cat in2" "sleep 1"])
+              ["cat in" "sleep 9" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test (0 = <r) (1 = cr-count said "from=\"watchdog\"") (cr-in said "row 1's owner far has no live session"))
    0)
