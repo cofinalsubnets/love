@@ -15,8 +15,9 @@
 ;   (fat-rm fs path)       -> 1 | ()        a file, or an empty dir
 ;   (fat-disk d)           -> the kernel's disk d as a dev | (); () the first
 ; and a dev's GPT, read:
-;   (gpt-parts dev)        -> [[name first count type] ..] in table order | () for no GPT;
-;                             name its label, type its GUID spelled as blkid does
+;   (gpt-parts dev)        -> [[name first count type uid] ..] in table order | () for no GPT;
+;                             name its label, type its GUID spelled as blkid does, uid the
+;                             partition's own GUID as its 16 bytes
 ;   (gpt-dev dev p)        -> partition p (one of gpt-parts') as a dev, kept inside it
 ;   (gpt-find dev name)    -> the partition labelled name | ()
 ;
@@ -393,7 +394,7 @@
               (foldr (\ i acc (: e (snip t (i * es) (i * es + es))
                                  (snip e 0 16 = gpt-unused ? acc
                                     [(gpt-label (snip e 56 128)) (rdle e 32 8) (rdle e 40 8 - rdle e 32 8 + 1)
-                                     (gpt-guid e)] . acc)))
+                                     (gpt-guid e) (snip e 16 32)] . acc)))
                      () ^n)))))
    (gpt-dev dev p)
     (: rd <dev wr <>dev a (p 1) n (p 2)

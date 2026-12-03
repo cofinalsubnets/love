@@ -1560,15 +1560,25 @@ static lvm(lvm_kexec_initrd) {
   love_musttail return Nextp(1, 2); }
 
 // (kexec-image img cmd rd): the image's own bytes started, rd () for no initrd (a guest of the
-// firmware)
-__attribute__((weak)) long k_kexec_image(void const *img, uintptr_t in, char const *cmd, uintptr_t cn,
+// firmware). img may be [bytes guid path]: the bytes read off the GPT partition whose unique
+// GUID is guid's 16 bytes, at path there, which the image is told it came from
+__attribute__((weak)) long k_kexec_image(void const *img, uintptr_t in, uint8_t const *g, char const *fp,
+                                         uintptr_t fpn, char const *cmd, uintptr_t cn,
                                          void const *rd, uintptr_t rn) {
-  return (void) img, (void) in, (void) cmd, (void) cn, (void) rd, (void) rn, -ENOSYS; }
+  return (void) img, (void) in, (void) g, (void) fp, (void) fpn, (void) cmd, (void) cn, (void) rd,
+         (void) rn, -ENOSYS; }
 love_noinline static word k_lvm_kexec_image(word iw, word cw, word rw) {
+  word gw = ZeroPoint, fw = ZeroPoint;
+  if (chainp(iw)) {
+    if (!chainp(B(iw)) || !chainp(BB(iw))) return ZeroPoint;
+    gw = AB(iw), fw = A(BB(iw)), iw = A(iw);
+    if (!strp(gw) || len(gw) != 16 || !strp(fw)) return ZeroPoint; }
   if (!strp(iw) || !strp(cw) || (rw != ZeroPoint && !strp(rw))) return ZeroPoint;
   struct str *i = (struct str*) iw, *c = (struct str*) cw, *r = rw == ZeroPoint ? 0 : (struct str*) rw;
-  return putcharm((intptr_t) k_kexec_image(i->bytes, i->len, c->bytes, c->len,
-                                           r ? r->bytes : 0, r ? r->len : 0)); }
+  return putcharm((intptr_t) k_kexec_image(i->bytes, i->len,
+                                           gw == ZeroPoint ? 0 : (uint8_t const*) txt(gw),
+                                           fw == ZeroPoint ? 0 : txt(fw), fw == ZeroPoint ? 0 : len(fw),
+                                           c->bytes, c->len, r ? r->bytes : 0, r ? r->len : 0)); }
 static lvm(lvm_kexec_image) {
   Sp[2] = k_lvm_kexec_image(Sp[0], Sp[1], Sp[2]);
   love_musttail return Nextp(1, 2); }

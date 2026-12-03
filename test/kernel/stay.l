@@ -31,6 +31,17 @@
       (d 'title = "love boot") (d 'rows = [["a" "/a.efi" "" ()] bm-shell])
       (0 <= findsub (bm-show d (bm-new d "") 40 12) "love boot")))
 
+; --- a saver behind the menu: a known one taken, its frame the whole canvas with the box on it
+(: c (bm-conf """(saver "pom") (title "hearts boot") (entry "arch" "/a.efi")""")
+   st (bm-new c "")
+   f (bm-show c st 60 20)
+   (test (c 'saver = "pom") (nil? (bm-conf """(saver "nope")""" 'saver))
+         (nil? (bm-conf """(entry "a" "/a.efi")""" 'saver))
+         (0 <= findsub f "hearts boot") (0 <= findsub f "1  arch") (0 <= findsub f "2  love")
+         (st 'sv 'r = 20) (st 'sv 'c = 60)
+         (1 = bm-due st) (0 = bm-due st)                 ; a step taken, the next not yet due
+         (bm-show c st 50 14 @ _ (st 'sv 'c = 50))))
+
 ; --- the keys: arrows wrap, a key stops the timeout, e edits a line, enter or a digit picks
 (: c (bm-conf """(timeout 3) (default 1) (entry "arch" "/vmlinuz.efi" "rw" "/initrd.img")
                  (entry "hello" "/hello.efi")""")
@@ -166,6 +177,9 @@
    (test (kexec-image img "four" () = 42)
          (kexec-image img "five" (efi-read "/boot.l") = 42)
          !(kexec-image () "x" ())
+         ; told a partition no disk has, the image starts with no path of its own
+         (kexec-image [img (string (map (_ \ 0) ^16)) "/efihello.efi"] "six" () = 42)
+         !(kexec-image [img "short" "/x"] "x" ()) !(kexec-image [img] "x" ())
          (bm-split "b1:/vmlinuz-linux" = ["b1" "/vmlinuz-linux"])
          (bm-split "/efihello.efi" = ()) (bm-split "/a:/b" = ()) (bm-split ":/x" = ())
          (nil? (bm-part-read "no-such-label" "/x"))))

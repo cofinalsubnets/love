@@ -136,37 +136,60 @@ static uintptr_t k_lf2_load(struct k_lf2 *l, void *path, uintptr_t boot, uintptr
   memcpy(buf, l->b, l->n);
   return *size = l->n, 0; }
 
+// a device's path, then a file node for p and the end, in pool -> the path | 0
+static uint8_t *k_efi_fpath(void *dev, char const *p, uintptr_t pn) {
+  void **bs = ((void ***) kboot.efi_st)[12];
+  k_efi_fn ec = kboot.efi_call;
+  uint8_t *dp = 0, *path = 0;
+  if (!dev || pn > 255 || ec(bs[19], (uintptr_t) dev, (uintptr_t) dp_g, (uintptr_t) &dp, 0, 0, 0)) return 0;
+  uintptr_t vn = 0;
+  while (dp[vn] != 0x7f) vn += (uintptr_t) (dp[vn + 2] | dp[vn + 3] << 8);
+  uintptr_t fn = 4 + 2 * (pn + 1), n = vn + fn + 4;
+  if (ec(bs[8], 2, n, (uintptr_t) &path, 0, 0, 0)) return 0;   // AllocatePool, LoaderData
+  memcpy(path, dp, vn);
+  uint8_t *f = path + vn;
+  f[0] = 4, f[1] = 4, f[2] = (uint8_t) fn, f[3] = (uint8_t) (fn >> 8);
+  k_ucs2(f + 4, p, pn);
+  f[fn] = 0x7f, f[fn + 1] = 0xff, f[fn + 2] = 4, f[fn + 3] = 0;
+  return path; }
+
+// the firmware's handle for the GPT partition whose unique GUID is g: its device path's hard
+// drive node (media 4, 1) carries the GUID at 24, signature type 2 at 41 -> the handle | 0
+static void *k_efi_part(uint8_t const *g) {
+  void **bs = ((void ***) kboot.efi_st)[12], **hs = 0, *h = 0;
+  k_efi_fn ec = kboot.efi_call;
+  uintptr_t n = 0;
+  if (ec(bs[39], 2, (uintptr_t) bio_g, 0, (uintptr_t) &n, (uintptr_t) &hs, 0)) return 0;
+  for (uintptr_t i = 0; i < n && !h; i++) {
+    uint8_t *dp = 0;
+    if (ec(bs[19], (uintptr_t) hs[i], (uintptr_t) dp_g, (uintptr_t) &dp, 0, 0, 0)) continue;
+    for (uintptr_t o = 0; dp[o] != 0x7f && !h; o += (uintptr_t) (dp[o + 2] | dp[o + 3] << 8))
+      if (dp[o] == 4 && dp[o + 1] == 1 && (dp[o + 2] | dp[o + 3] << 8) >= 42 && dp[o + 41] == 2
+          && !memcmp(dp + o + 24, g, 16)) h = hs[i]; }
+  ec(bs[9], (uintptr_t) hs, 0, 0, 0, 0, 0);
+  return h; }
+
 // (kexec path cmd) for a guest, and (kexec-initrd path cmd rd): the firmware loads path off our
 // own volume and starts it with cmd as its LoadOptions, rd (when given) on linux's initrd device
 // path the while. (kexec-image img cmd rd) starts the image's bytes in img instead, read from
-// wherever love found them. it answers the status should the image return, a refused load
+// wherever love found them; given g, the unique GUID of the GPT partition they came off, and fp
+their path there, the image's own device path names them, as a loader that finds its partition
+by its LoadedImage's device wants. it answers the status should the image return, a refused load
 // -1000 less its EFI status. img's and rd's bytes are love strings': nothing collects until
 // StartImage is back
 static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t in,
+                        uint8_t const *g, char const *fp, uintptr_t fpn,
                         char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
   if (!kboot.efi_st) return -ENOSYS;
   void **bs = ((void ***) kboot.efi_st)[12];
   k_efi_fn ec = kboot.efi_call;
   void *h = 0;
   uintptr_t r;
-  if (img) r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, 0, (uintptr_t) img, in, (uintptr_t) &h);
-  else {
-    void *vol = k_efi_vol();
-    uint8_t *dp = 0;
-    if (!vol || ec(bs[19], (uintptr_t) vol, (uintptr_t) dp_g, (uintptr_t) &dp, 0, 0, 0)) return -ENODEV;
-    // the volume's path, then a file node and the end
-    uintptr_t vn = 0;
-    while (dp[vn] != 0x7f) vn += (uintptr_t) (dp[vn + 2] | dp[vn + 3] << 8);
-    uintptr_t fn = 4 + 2 * (pn + 1), n = vn + fn + 4;
-    uint8_t *path = 0;
-    if (ec(bs[8], 2, n, (uintptr_t) &path, 0, 0, 0)) return -ENOMEM;   // AllocatePool, LoaderData
-    memcpy(path, dp, vn);
-    uint8_t *f = path + vn;
-    f[0] = 4, f[1] = 4, f[2] = (uint8_t) fn, f[3] = (uint8_t) (fn >> 8);
-    k_ucs2(f + 4, p, pn);
-    f[fn] = 0x7f, f[fn + 1] = 0xff, f[fn + 2] = 4, f[fn + 3] = 0;
-    r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, (uintptr_t) path, 0, 0, (uintptr_t) &h);
-    ec(bs[9], (uintptr_t) path, 0, 0, 0, 0, 0); }
+  // the path: a file on our volume, or the image's own on its partition (none when not found)
+  uint8_t *path = img ? (g ? k_efi_fpath(k_efi_part(g), fp, fpn) : 0) : k_efi_fpath(k_efi_vol(), p, pn);
+  if (!img && !path) return -ENODEV;
+  r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, (uintptr_t) path, (uintptr_t) img, img ? in : 0, (uintptr_t) &h);
+  if (path) ec(bs[9], (uintptr_t) path, 0, 0, 0, 0, 0);
   if (r) return -1000 - (long) (r & 0xffff);         // the EFI status, past -errno's range
   // LoadOptions: cmd as UCS-2, nul-terminated, in pool the child may keep
   uint16_t *o = 0;
@@ -190,9 +213,10 @@ static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t 
   return (long) r; }
 
 long k_kexec_initrd(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
-  return k_kexec_any(p, pn, 0, 0, cmd, cn, rd, rn); }
+  return k_kexec_any(p, pn, 0, 0, 0, 0, 0, cmd, cn, rd, rn); }
 long k_kexec(char const *p, uintptr_t pn, char const *cmd, uintptr_t cn) {
-  return k_kexec_any(p, pn, 0, 0, cmd, cn, 0, 0); }
-long k_kexec_image(void const *img, uintptr_t in, char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
-  return in ? k_kexec_any(0, 0, img, in, cmd, cn, rd, rn) : -EINVAL; }
+  return k_kexec_any(p, pn, 0, 0, 0, 0, 0, cmd, cn, 0, 0); }
+long k_kexec_image(void const *img, uintptr_t in, uint8_t const *g, char const *fp, uintptr_t fpn,
+                   char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
+  return in ? k_kexec_any(0, 0, img, in, g, fp, fpn, cmd, cn, rd, rn) : -EINVAL; }
 #endif
