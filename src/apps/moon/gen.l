@@ -516,7 +516,9 @@
                  'be 'above 'above 'be 's 'ns 'ns 's 'p 'np 'np 'p 'vs 'vc 'vs)
    ; n little-endian bytes of a constant (the global initializer image)
    (les n v) (map (i \ (v >> (8 * i)) & 255) ^n)
-   (zeros n) (n >= 1 ? (0 . zeros (n - 1)))
+   ; an image's zeros: a long run is one string, which the object writer lays as a blob. a string
+   ; in an image is only ever such a run
+   (zeros n) (n >= 16 ? [(string 0 * n)] (n >= 1 ? (0 . zeros (n - 1))))
    ; a struct that rides registers by the word, which its alignment cannot carry
    (salw? g ty) (a64? g && sal? g && tal g ty < 8)
    (w2 g ty)                                       ; a 9..16B aggregate at r0: its two words' loads into r1
@@ -2482,7 +2484,7 @@
    (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
-   (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
+   (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x (string? x ? #x 1))) 0 l)
    ; // and %, not & and >>: a big's bitwise ops are undefined. raw bytes only: bfover feeds
    ; it merged unit bits, so bool normalization stays in imgbytes
    (imnum g ty val) (: n (tsz g ty)
@@ -2693,8 +2695,8 @@
       (ffoldw (gtm g) ini @ v
          (bad? v ? 'bad (fim g ty v)))
      (<ini = 'str && arr? ty)
-      (: t <>ini n (tsz g ty)
-         (map (i \ (i < tally t ? (t i) 0)) ^n))
+      (: t <>ini n (tsz g ty) k (min n #t)
+         (map t ^k + zeros (n - k)))
      (clarr? ty ini) (imgbytes g ty <>>ini)          ; a wide literal at file scope: its init is the image
      ; a compound literal of the object's own aggregate (gcc's constant-literal extension): its init is the image
      (<ini = 'clit && aggish? ty && two? >>ini && tsz g <>ini = tsz g ty) (imgbytes g ty <>>ini)
@@ -2763,15 +2765,22 @@
                  (<l . go >l))
        (go rows))
    ; or each unit's bytes into the flattened image; a fixup in the way (one item, eight bytes) refuses
+   ; a run of zeros the unit falls in splits: the bytes under it laid one by one, the rest runs
    (bfover g rows bytes)
     (: (lay img uoff ub)
-        (: (go l pos acc)
-            (? (atom? l) acc
+        (: e (uoff + #ub)
+           (go l pos acc)
+            (? (atom? l) (rev acc)
                (fixit? <l)
-                (pos + 8 > uoff && uoff + #ub > pos ? 'bad
-                   (go >l (pos + 8) (acc + [<l])))
-               (: b (uoff <= pos && pos < uoff + #ub ? (<l | ub (pos - uoff)) <l)
-                  (go >l (pos + 1) (acc + [b]))))
+                (pos + 8 > uoff && e > pos ? 'bad
+                   (go >l (pos + 8) (<l . acc)))
+               (string? <l)
+                (#(<l) @ n
+                   (pos + n <= uoff || e <= pos ? (go >l (pos + n) (<l . acc))
+                      (: a (max 0 (uoff - pos)) b (min n (e - pos))
+                         (go (zeros a + map (i \ 0) ^(b - a) + zeros (n - b) + >l) pos acc))))
+               (: b (uoff <= pos && pos < e ? (<l | ub (pos - uoff)) <l)
+                  (go >l (pos + 1) (b . acc))))
            (go img 0 ()))
        (fold l img)
         (atom? l ? img
@@ -4929,7 +4938,7 @@
        ; an uninitialized global rides .bss unless it names its own section, as does one whose
        ; initializer images to zeros (gcc's and clang's lay); a const one stays a .rodata candidate
        (bss? nm) (!(sects nm) && (<>>(peep (g 'glob) nm 0) @ init (!(two? init) || !(consts nm) && zero? nm init)))
-       (zero? nm init) (image1 nm <>(peep (g 'glob) nm 0) init @ b (!(bad? b) && !(any (x \ x != 0) b)))
+       (zero? nm init) (image1 nm <>(peep (g 'glob) nm 0) init @ b (!(bad? b) && !(any (x \ x != 0 && !(string? x)) b)))
        ; a const global rides .rodata only if its image needs no relocation (a pointer the linker
        ; writes stays in .data, gcc's .data.rel.ro: a -pie startup writes the base there), or
        ; under -fno-pie, where no base moves it
@@ -4951,7 +4960,8 @@
            (: ge (peep (g 'glob) <gs 0)
               lbl <ge ty <>ge init <>>ge
               _ (pins g 'undecl () g 'datacause () 'clitg <gs 'clitn 0)   ; fresh per global: the refusal below names this one's cause
-              bytes (image1 <gs ty init)                ; a constant image | 'bad (label values -> 4d)
+              ; a constant image | 'bad (label values -> 4d); one with no initializer, a blob of zeros
+              bytes (!(two? init) ? (tsz g ty @ n (n > 0 ? [(string 0 * n)] ())) (image1 <gs ty init))
               ; a refusal is neither 'r nor 'd: the 'd walk reports it, 'r steps past in silence
               roq (!(bad? bytes) && ro? <gs bytes)
               ; an aligned(N) global pads within the stream (the .o's header carries the max N), as does a type
@@ -4979,7 +4989,7 @@
                                                 (elem want '(".data" ".bss" ".rodata")) (exact (own ty init) bytes)
                                                 [<(exact (own ty init) bytes)])))))))   ; a named stream: no word's pad past the object
        ; an object's own bytes: its type's, or more where a flexible array's initializer runs past it
-       (own ty init) (max (max 1 (tsz g ty)) (imbytelen (imgbytes g ty init)))
+       (own ty init) (max (max 1 (tsz g ty)) (two? init ? (imbytelen (imgbytes g ty init)) 0))
        ; an image as its object's own bytes, and the word's padding past them apart: the object
        ; writer reads a symbol's size up to the align (modpost holds a device table to it)
        (exact n bs)

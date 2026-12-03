@@ -2275,7 +2275,7 @@
                   ; a count over labels waits for the whole template: ('skipx toks fill n)
                   (any (t \ <t = 'lref || <t = 'sym) ts ?
                       (emit [['skipx (dotx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts)) f 0]])
-                     (raw (map (i \ f & 255) ^(num <xs)))))
+                     (num <xs @ n (n > 0 ? (raw [(string (f & 255) * n)])))))   ; one blob, not n items
               ; .fill repeat, size, value: each copy the value's low bytes, past four zeros (as gas)
               (mn = ".fill")
                (: z (two? >xs ? (num <>xs) 1) v (two? >>xs ? (num (xs 2)) 0) ts (gtoks <xs)
