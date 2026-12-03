@@ -236,7 +236,7 @@
                      (tap-steer g c)))
  ; the key a floor's turn is given: a tap (cli's -12) through tap-key, the rest through steer
  (rove-key g k) (k @ -12 (tap-key g (edtap ())) (steer k))
- ; ..and the tty a floor is played on, for ttytake and ttygive: a tap's press, no cursor
+ ; ..and the tty a floor is played on, for stage-hold: a tap's press, no cursor
  rove-modes '(hide tap)
 
  ; a line and its holes: each ~ takes the next value, a string as itself, else as show
@@ -396,7 +396,7 @@
  ; ..and the walk's loop: frame said, a key waited for and paced, (idle) while none comes,
  ; handed on (press k), until the walk is over
  (rove-loop g frame idle press) (: (go last t0) (g 'over ? ()
-                                   (: _ (say out (frame g), flush out)
+                                   (: _ (stage-say (frame g))
                                       k (key-wait t0 last (g 'sign ? sign-gap repeat-gap) idle)
                                       (press k,
                                        go k (clock 0))))

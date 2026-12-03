@@ -55,37 +55,34 @@
  ; a linux console's own font has no half blocks; ttyN takes quay's, which does
  (digits? s) (: (go i) (i = #s || 48 <= s i <= 57 && go (i + 1)) (0 < #s && go 0))
  (gr-font line) (line @ ("tty" + (n && digits? n)) (uname 0 @ u (two? u && u 0 = "Linux" ? (vtfont 0) 0)) _ 0)
- (gr-try g root line ss)
+ ; a login tried: on a match the session runs with the tty given back (away), and the saver
+ ; starts over after it; else the next try waits longer
+ (gr-try g root line ss away)
   (: w (login-auth root (g 'user) (g 'pass))
      (? (two? w) (: se (ss (g 'sess % #ss))
-                    (ttygive ['hide], say out "\e[2J\e[H", flush out,
-                     login-session root w line (se 1) (se 2),
-                     line = "" ? 0 (openfd ("/dev/" + line) 6 @ fd (charm? fd ? (dup2 fd 0, dup2 fd 1, dup2 fd 2, close fd) 0)),
-                     gr-font line,
+                    (away (_ \ (say out "\e[2J\e[H", flush out,
+                                login-session root w line (se 1) (se 2),
+                                line = "" ? 0 (openfd ("/dev/" + line) 6 @ fd (charm? fd ? (dup2 fd 0, dup2 fd 1, dup2 fd 2, close fd) 0)),
+                                gr-font line)),
                      pins g 'user "" 'pass "" 'focus 0 'msg "" 'fails 0 'hold 0,
-                     ttytake ['hide], 'back))
+                     'back))
         (: n (g 'fails)
            (pins g 'pass "" 'focus 1 'fails (min 3 (n + 1)) 'msg "login incorrect" 'hold (clock 0 + (2000 << n))))))
+ ; on the stage: the saver's frames at its own rate, the box over them; a key shows at once
+ ; without moving the saver on. the greeter ends only at the end of its input
  (gr-run root nm line)
   (: ss (greet-sessions (selfpath 0) line) names (map (s \ s 0) ss) host (gr-host 0) g (greet-new 0)
-     (fresh z t) (: s (saver-make nm <z (z 1) t ()) (pins s 't0 t 'next t, s))
-     (go s)
-      (: now (clock 0) z (ttysize 1 1)
-         s2 (<z = s 'r && z 1 = s 'c ? s (fresh z now))
-         ; the saver's own rate: a frame between its steps would hold one twice
-         per (1000 // peep (s2 'd) 'fps 10)
-         ; a step due, or keys since the last frame: those show at once, the step kept
-         due (s2 'next <= now)
-         _ (due || peep s2 'dirty 0 ? (due ? (pin s2 'next (s2 'next + per <= now ? (now + per) (s2 'next + per))) 0, pin s2 'dirty 0,
-                                       say out (saver-over s2 (now - s2 't0) (put \ greet-box g host names <z (z 1) put)), flush out) 0)
-         ; the keys waiting, up to the end of input: a terminal gone stays readable
-         keys (: (take acc) (cue? 0 ? (edkey in @ k (k = -7 ? (rev (k . acc)) (take (k . acc)))) (rev acc)) (take ()))
-         ; a session ended takes the screen: the saver starts over
-         back (foldl (a \ k \ (? (k = -7) (uleave 0) (greet-key g k #ss = 'try) (gr-try g root line ss) a)) () keys)
-         ; until the next step, or a key
-         _ (two? keys ? (pin s2 'dirty 1) (heed 0 (max 1 (s2 'next - clock 0))))
-         (go (back == 'back ? (fresh (ttysize 1 1) (clock 0)) s2)))
-     (gr-font line, ttytake ['hide], go (fresh (ttysize 1 1) (clock 0))))
+     at {'s ()}
+     (show w h) (: now (clock 0) s (at 's)
+                   s2 (s != () && h = s 'r && w = s 'c ? s
+                         (saver-make nm h w now () @ n (pins n 't0 now 'next now, n)))
+                   per (1000 // peep (s2 'd) 'fps 10)
+                   _ (s2 'next <= now ? (pin s2 'next (s2 'next + per <= now ? (now + per) (s2 'next + per))) 0)
+                   (pin at 's s2,
+                    "\e[?25l" + saver-over s2 (now - s2 't0) (put \ greet-box g host names h w put)))
+     (step k) (greet-key g k #ss = 'try && gr-try g root line ss (d 'away) = 'back ? (pin at 's ()) 0)
+     d {'show show 'step step 'tick (_ \ (at 's) @ s (s = () || s 'next <= clock 0)) 'every 10 'modes ['hide]}
+     (gr-font line, stage-run d, 0))
  (greet-main as)
   (: (opt as root nm tty) (? (atom? as) [root nm tty]
                              (<as = "-r" && two? >as) (opt >>as <>as nm tty)
