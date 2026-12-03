@@ -545,6 +545,80 @@
        (lam e hc (R hc))))
      (lam b B hc rfl) r))))
 
+; --- a lambda bound once and named in W reads only W ---
+(test
+ (elq lsubbW (pi a (list nat) T (list nat) Z (list nat) h (paths bool (lsubb a T) true) (paths bool (lsubb a (lcat nat T Z)) true))
+   (lam a T Z h (lsubbof a (lcat nat T Z) (lam z h1 hz (trans (lmemcat z T Z) (orbtl (lmem z T) (lmem z Z) ((lsubbto a T h) z h1 hz)))))))
+ (elq lsubbW2 (pi a (list nat) T (list nat) Z (list nat) h (paths bool (lsubb a Z) true) (paths bool (lsubb a (lcat nat T Z)) true))
+   (lam a T Z h (lsubbof a (lcat nat T Z) (lam z h1 hz (trans (lmemcat z T Z) (orbtrue2 (lmem z T) (lmem z Z) ((lsubbto a Z h) z h1 hz)))))))
+ (elq bxrallall (pi X bxrows T (list nat) h (lsubnz (bxrall X) T) (paths bool (lall bxrow (lam x (lsubb (bxrnames x) T)) X) true))
+   (lam X T (ind X (lam h rfl) (lam x t ih (lam h
+     (andbboth (lsubb (bxrnames x) T) (lall bxrow (lam x (lsubb (bxrnames x) T)) t)
+       (lsubbof (bxrnames x) T (lam z h1 hz (h z (trans (lmemcat z (bxrnames x) (bxrall t)) (orbtl (lmem z (bxrnames x)) (lmem z (bxrall t)) h1)) hz)))
+       (ih (lam z h1 hz (h z (trans (lmemcat z (bxrnames x) (bxrall t)) (orbtrue2 (lmem z (bxrnames x)) (lmem z (bxrall t)) h1)) hz)))))))))
+ (elq bxanyselfg (pi X bxrows P bxrows (paths bool (lall bxrow (lam x (lsubb (bxrnames x) (bxanyname (lcat bxrow P X) (bxname x)))) X) true))
+   (lam X (ind X (lam P rfl) (lam x t ih (lam P
+     (andbboth (lsubb (bxrnames x) (bxanyname (lcat bxrow P (lcons bxrow x t)) (bxname x)))
+       (lall bxrow (lam y (lsubb (bxrnames y) (bxanyname (lcat bxrow P (lcons bxrow x t)) (bxname y)))) t)
+       (lsubbof (bxrnames x) (bxanyname (lcat bxrow P (lcons bxrow x t)) (bxname x)) (lam z h1 hz
+         (trans (bxanymem (lcat bxrow P (lcons bxrow x t)) (bxname x) z)
+           (trans (lanycat bxrow (lam r (andb (nateqb (bxname x) (bxname r)) (lmem z (bxrnames r)))) P (lcons bxrow x t))
+             (orbtrue2 (lany bxrow (lam r (andb (nateqb (bxname x) (bxname r)) (lmem z (bxrnames r)))) P) (lany bxrow (lam r (andb (nateqb (bxname x) (bxname r)) (lmem z (bxrnames r)))) (lcons bxrow x t))
+               (orbtl (andb (nateqb (bxname x) (bxname x)) (lmem z (bxrnames x))) (lany bxrow (lam r (andb (nateqb (bxname x) (bxname r)) (lmem z (bxrnames r)))) t)
+                 (andbboth (nateqb (bxname x) (bxname x)) (lmem z (bxrnames x)) (nateqbrefl (bxname x)) h1)))))))
+       (transportf bxrows (lam w (paths bool (lall bxrow (lam y (lsubb (bxrnames y) (bxanyname w (bxname y)))) t) true))
+         (lcat bxrow (lcat bxrow P (lcons bxrow x (lnil bxrow))) t) (lcat bxrow P (lcons bxrow x t))
+         (lcatassoc bxrow P (lcons bxrow x (lnil bxrow)) t)
+         (ih (lcat bxrow P (lcons bxrow x (lnil bxrow)))))))))))
+ (elq safeB (pi L bool C bool Z bool M1 bool M2 bool Lt bool Lw bool
+       h1 (paths bool (orb (negb (andb L (andb C (andb (negb Z) M2)))) Lt) true) hz (paths bool (negb Z) true)
+       ht (pi e (paths bool Lt true) (paths bool Lw true)) hm1 (pi e (paths bool M1 true) (paths bool Lw true))
+       (paths bool (orb (negb (andb L (andb C (orb M1 M2)))) Lw) true))
+   (lam L C Z M1 M2 Lt Lw (ifb Z (lam ez h1 hz ht hm1 (absurd (nopathsfalsetotrue hz)))
+     (lam ez (ifb L
+       (lam el (ifb C
+         (lam ec (ifb M1 (lam e1 h1 hz ht hm1 (orbtrue2 false Lw (hm1 rfl)))
+           (lam e1 (ifb M2 (lam e2 h1 hz ht hm1 (orbtrue2 false Lw (ht h1))) (lam e2 h1 hz ht hm1 rfl)))))
+         (lam ec h1 hz ht hm1 rfl)))
+       (lam el h1 hz ht hm1 rfl))))))
+ (elq bxsafe (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) hnz (paths bool (lall bxrow (lam x (negb (nateqb (bxname x) 0))) B) true)
+       (paths bool (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) (bxR A rv B)) true))
+   (lam A rv B hl hv hB hnz
+     (pathscomp0 bool (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) (bxR A rv B)) (andb (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) A) (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) (lcons bxrow rv B))) true
+       (lallcat bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) A (lcons bxrow rv B))
+       (andbboth (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) A) (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) (lcons bxrow rv B))
+         (lallmono bxrow (lam x (lsubb (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)))) (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))
+           (lam x h (orbtrue2 (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))))
+             (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))) (lsubbW (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv) h)))
+           A (bxrallall A (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxTA A rv B)))
+         (andbboth (orb (negb (andb (bxlam rv) (andb (nateqb (lcount (bxname rv) (bxnames (bxR A rv B))) 1) (lmem (bxname rv) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames rv) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))) (lall bxrow (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))) B)
+           (maponpaths bool bool (lam w (orb (negb (andb w (andb (nateqb (lcount (bxname rv) (bxnames (bxR A rv B))) 1) (lmem (bxname rv) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames rv) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))
+             (bxlam rv) false hl)
+           (lallzip bxrow
+             (lam x (orb (negb (bxhc (bxnames (bxR A rv B)) (bxrnames rv) x)) (lsubb (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)))))
+             (lam x (andb (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0))))
+             (lam x (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))
+             (lam x h1 h23 (pathscomp0 bool (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))
+               (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (orb (lmem (bxname x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) (lmem (bxname x) (bxrnames rv)))))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))))
+               true
+               (maponpaths bool bool (lam w (orb (negb (andb (bxlam x) (andb (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) w))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))))
+                 (lmem (bxname x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))) (orb (lmem (bxname x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) (lmem (bxname x) (bxrnames rv))) (lmemcat (bxname x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)))
+               (safeB (bxlam x) (nateqb (lcount (bxname x) (bxnames (bxR A rv B))) 1) (nateqb (bxname x) 0) (lmem (bxname x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) (lmem (bxname x) (bxrnames rv))
+                 (lsubb (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) (lsubb (bxrnames x) (lcat nat (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv))) h1
+                 (andbtruer (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0)) h23)
+                 (lam e (lsubbW (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv) e))
+                 (lam hy (lsubbW (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (bxrnames rv)
+                   (lsubbof (bxrnames x) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (lam z hz1 hz2
+                     ((bxTclosed A rv B hl hv hB (bxname x) hy
+                        (negbtrue (nateqb (bxname x) 0) (andbtruer (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0)) h23)))
+                      z ((lsubbto (bxrnames x) (bxanyname (bxR A rv B) (bxname x))
+                           (andbtruel (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0)) h23)) z hz1 hz2) hz2))))))))
+             B (bxTlam A rv B hl hv hB)
+             (lallzip bxrow (lam x (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x)))) (lam x (negb (nateqb (bxname x) 0)))
+               (lam x (andb (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0))))
+               (lam x ha hb (andbboth (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x))) (negb (nateqb (bxname x) 0)) ha hb))
+               B (bxlallB (lam x (lsubb (bxrnames x) (bxanyname (bxR A rv B) (bxname x)))) A rv B (bxanyselfg (bxR A rv B) (lnil bxrow))) hnz))))))))
+
 ; --- forms to and from love ---
 (: sd-syms '(qa qb qc qf qg qx qy qr)
    (sd-num s) (: (go l i) (? (atom? l) (scare 'sd-sym s) (<l == s) i (go >l (i + 1))) (go sd-syms 0))
