@@ -27,3 +27,7 @@ LvNif("select", nif_select, "quay");
 LvNif("copied", nif_copied, "quay");
 LvNif("picture", nif_picture, "quay");
 LvNif("limned", nif_limned, "quay");
+LvNif("sheet", nif_sheet, "quay");
+LvNif("blur", nif_blur, "quay");
+LvNif("limnd", nif_limnd, "quay");
+LvNif("rolled", nif_rolled, "quay");

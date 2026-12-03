@@ -37,7 +37,7 @@
        (has? b1 "hello")
        (has? b2 "\e[1;40H") (has? b2 "\e[2;41H")
        (has? b3 "second")
-       (has? b5 "helloagain")
+       (has? b5 "again")                    ; only the cells that changed
        (after? bb "\e[2;41H" "helloagain")    ; pane 2, row 2: the put line
        (after? bc "\e[3;41H" "helloagain")    ; ..and row 3, the paste
        (has? b9 "\e[?1049l")
