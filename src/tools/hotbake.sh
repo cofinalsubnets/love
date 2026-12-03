@@ -3,11 +3,11 @@
 # a short run touches first, by the hot.prof the binary carries, so a lazy wake decodes a few
 # chunks, not one in two, and glazes by the hot.calls it carries.
 #   sh src/tools/hotbake.sh -p RAW PROF CAT  profile RAW, writing the word ranges to PROF
-#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "index count" to CALLS for those kept
+#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "index exponent" to CALLS for those kept
 # the call profile: a leaf (a body that neither loops nor drives), or one the glaze's cost rule
-# declines, keeps its native only when the workloads below called it 1024 times or more; each is
-# known by its place in the bake. its bake gives each a counting cell, and each count is the last
-# power of two it passed.
+# declines, keeps its native only when the workloads below called it 2 ** 10 times or more; each is
+# known by its place in the bake. its bake gives each a counting cell, each count the last power
+# of two it passed, and CALLS keeps that power's exponent.
 # the word ranges are of the image the call profile glazes, so -p bakes by the tree's hot.calls.
 # the profile is kept in the tree so the image is a function of the tree alone, not of the
 # page size or libc of the machine that bakes it. a change to anything baked moves the
@@ -69,7 +69,7 @@ if [ "${1:-}" = -c ]; then
     run -e "(borrow '($g view posix)) (: kb (view-bind view-binds $g-binds) st ($g-new 120 40 [(1.0 * 1790812800 + 15.0 * 3600.0) 3600]$([ $g = stones ] && echo ' 7')) keys [107 107 107 104 107 108 107 106 107 107] (go i) (i < 10 ? ($g-step st (kb (keys (i % 10))), $g-move st, $g-frame st, go (i + 1)) 0) _ (go 0) 0)"
   done
   [ -s "$d/count" ] || { echo "hotbake: $raw counted no calls" >&2; exit 1; }
-  (cd "$d" && env -i PATH="$d" love awk '$2 > m[$1] { m[$1] = $2 } END { for (i in m) if (m[i] >= 1024) print i, m[i] }' count \
+  (cd "$d" && env -i PATH="$d" love awk '$2 > m[$1] { m[$1] = $2 } END { for (i in m) { e = 0; for (v = m[i]; v > 1; v = int(v / 2)) e++; if (e >= 10) print i, e } }' count \
      | env -i PATH="$d" love sort -n) > "$calls"
 elif [ "${1:-}" = -p ]; then
   raw=$2 prof=$3 cat=$4
