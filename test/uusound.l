@@ -674,6 +674,41 @@
  (elq lallmemself (pi l (list nat) (paths bool (lall nat (lam m (lmem m l)) l) true))
    (lam l (lallmemg l (lnil nat)))))
 
+; --- a lambda v bound once: its slot is full before any row runs ---
+(test
+ (elq sdsetfull (pi s (list sdslot) l nat w sdslot c bool hc (paths bool c true) hb (paths bool (natgtb (llen sdslot s) l) true)
+       hw (sdisfull w) (sdisfull (sdget (bool_rect (lam q (list sdslot)) (sdset s l w) s c) l)))
+   (lam s l w c (ifb c
+     (lam ec hc hb hw (transportf sdslot sdisfull w (sdget (sdset s l w) l) (pathsinv0 sdslot (sdget (sdset s l w) l) w (sdgetsetat s l w hb)) hw))
+     (lam ec hc hb hw (absurd (nopathsfalsetotrue hc))))))
+ (elq sdpinv (pi e (list sdbnd) ns (list nat) v nat u sdtm s (list sdslot) hlam (paths bool (sdislam u) true)
+       hc (paths bool (nateqb (lcount v ns) 1) true) hb (paths bool (natgtb (llen sdslot s) (npred (sdlook e v))) true)
+       (sdisfull (sdget (sdpin e ns v u s) (npred (sdlook e v)))))
+   (lam e ns v u s (sdtm_rect (lam u (pi hlam (paths bool (sdislam u) true) hc (paths bool (nateqb (lcount v ns) 1) true)
+         hb (paths bool (natgtb (llen sdslot s) (npred (sdlook e v))) true) (sdisfull (sdget (sdpin e ns v u s) (npred (sdlook e v))))))
+     (lam m hlam (absurd (nopathsfalsetotrue hlam))) (lam hlam (absurd (nopathsfalsetotrue hlam)))
+     (lam x b B hlam hc hb (sdsetfull s (npred (sdlook e v)) (sdfull (sdclo e x b)) (nateqb (lcount v ns) 1) hc hb tt))
+     (lam f F a A hlam (absurd (nopathsfalsetotrue hlam))) (lam r2 R2 hlam (absurd (nopathsfalsetotrue hlam)))
+     (lam m w W r2 R2 hlam (absurd (nopathsfalsetotrue hlam))) (lam b B hlam (absurd (nopathsfalsetotrue hlam))) u)))
+ (elq sdprefull (pi e (list sdbnd) ns (list nat) v nat r sdtm s (list sdslot) hv (paths bool (lmem v (sdnames r)) true) hlam (paths bool (sdislam (sdatv v r)) true) hc (paths bool (nateqb (lcount v ns) 1) true) hn (paths bool (lall nat (lam m (lmem m ns)) (sdnames r)) true) hb (paths bool (natgtb (llen sdslot s) (npred (sdlook e v))) true) hl (paths bool (sdnolet r) true) hp (paths bool (sdparam v r) false) (sdisfull (sdget (sdpre e ns r s) (npred (sdlook e v)))))
+   (lam e ns v r (sdtm_rect (lam r (pi s (list sdslot) hv (paths bool (lmem v (sdnames r)) true) hlam (paths bool (sdislam (sdatv v r)) true) hc (paths bool (nateqb (lcount v ns) 1) true) hn (paths bool (lall nat (lam m (lmem m ns)) (sdnames r)) true) hb (paths bool (natgtb (llen sdslot s) (npred (sdlook e v))) true) hl (paths bool (sdnolet r) true) hp (paths bool (sdparam v r) false) (sdisfull (sdget (sdpre e ns r s) (npred (sdlook e v))))))
+     (lam n s hv (absurd (nopathsfalsetotrue hv))) (lam s hv (absurd (nopathsfalsetotrue hv)))
+     (lam x b B s hv (absurd (nopathsfalsetotrue hv))) (lam f F a A s hv (absurd (nopathsfalsetotrue hv)))
+     (lam r2 R2 s hv (absurd (nopathsfalsetotrue hv)))
+     (lam n u U r2 R2 (ifb (nateqb v n)
+       (lam q s hv hlam hc hn hb hl hp
+         (nateqbat (lam a (sdisfull (sdget (sdpre e ns (sdrow a u r2) s) (npred (sdlook e v))))) n v (trans (nateqbsymm n v) q)
+           (sdpreall e ns v (lam x true) sdisfull (npred (sdlook e v)) (lam m x b hS hl hp hm hc hL tt) r2 (lalltrue bxrow (sdbx r2))
+             (andbtruer (sdnolet u) (sdnolet r2) hl) (orbfr (sdparam v u) (sdparam v r2) hp)
+             (andbtruer (lmem n ns) (lall nat (lam m (lmem m ns)) (sdnames r2)) hn)
+             (sdpin e ns v u s) (sdpinv e ns v u s hlam hc hb))))
+       (lam q s hv hlam hc hn hb hl hp
+         (R2 (sdpin e ns n u s) hv hlam hc (andbtruer (lmem n ns) (lall nat (lam m (lmem m ns)) (sdnames r2)) hn)
+           (transportf nat (lam k (paths bool (natgtb k (npred (sdlook e v))) true)) (llen sdslot s) (llen sdslot (sdpin e ns n u s))
+             (pathsinv0 nat (llen sdslot (sdpin e ns n u s)) (llen sdslot s) (sdpinlen e ns n u s)) hb)
+           (andbtruer (sdnolet u) (sdnolet r2) hl) (orbfr (sdparam v u) (sdparam v r2) hp)))))
+     (lam b B s hv (absurd (nopathsfalsetotrue hv))) r))))
+
 ; --- forms to and from love ---
 (: sd-syms '(qa qb qc qf qg qx qy qr)
    (sd-num s) (: (go l i) (? (atom? l) (scare 'sd-sym s) (<l == s) i (go >l (i + 1))) (go sd-syms 0))
