@@ -318,7 +318,7 @@ Send the same note with nothing but a shell:
 :   This session's name, and the sender that **--send** signs with.
 
 **LOVE_RUN**
-:   love's run directory (**love**(1)), holding the hive (**hive/**), the lane log and, once it leaves the nest, the locks (**locks/**). Unset, the hive is the nest's **run/hive** and the locks are */run/user/UID/love-locks* where that directory exists, else the nest's **run/locks**; a **LOVE_RUN** naming the nest's own **run**, however it is spelled, changes neither, and an empty one moves the hive and leaves the locks the box's. **A session with any other LOVE_RUN shares nothing with the box: no hive, no mail, no heavy or host slots.** A build does not set it, so every tree's lanes wait on the same locks; a lane's child inherits it.
+:   love's run directory (**love**(1)), holding the hive (**hive/**), the lane log and, once it leaves the nest, the locks (**locks/**). Unset, the hive is the nest's **run/hive** and the locks are */run/user/UID/love-locks* where that directory exists, else the nest's **run/locks**; a **LOVE_RUN** naming the nest's own **run**, however it is spelled, changes neither, and an empty one, or an empty **LOVE_NEST**, moves the hive and leaves the locks the box's. **A session with any other LOVE_RUN shares nothing with the box: no hive, no mail, no heavy or host slots.** A build does not set it, so every tree's lanes wait on the same locks; a lane's child inherits it.
 
 **BEE_SELF_WATCH**
 :   Seconds between looks at the binary this session runs, 30 when unset.

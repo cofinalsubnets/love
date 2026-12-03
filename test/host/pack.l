@@ -38,12 +38,12 @@
    r7 (run "pack --list")
    ; HOME/.love with neither set; LOVE_NEST names the nest, HOME aside; XDG_DATA_HOME/love
    ; before HOME; /.love with no HOME; the child of a love reads the nest it resolved
-   none "LOVE_NEST= XDG_DATA_HOME= "
+   none "env -u LOVE_NEST XDG_DATA_HOME= "
    r8 (in-env (none + "HOME=" + home + "/none") "pack")
    r9 (in-env ("HOME=/nonexistent LOVE_NEST=" + home + "/.love") "hello nest")
-   r10 (in-env ("LOVE_NEST= XDG_DATA_HOME=" + home + "/xdg HOME=/nonexistent") "pack")
-   r11 (in-env ("env -u HOME " + none) "-e \"(puts (cite 'path 'nest 0), quit 0)\"")
-   r12 (in-env ("LOVE_NEST= XDG_DATA_HOME=" + home + "/xdg") "-e \"(puts (getenv \\\"LOVE_NEST\\\"), quit 0)\"")
+   r10 (in-env ("env -u LOVE_NEST XDG_DATA_HOME=" + home + "/xdg HOME=/nonexistent") "pack")
+   r11 (in-env ("env -u HOME -u LOVE_NEST XDG_DATA_HOME= ") "-e \"(puts (cite 'path 'nest 0), quit 0)\"")
+   r12 (in-env ("env -u LOVE_NEST XDG_DATA_HOME=" + home + "/xdg") "-e \"(puts (getenv \\\"LOVE_NEST\\\"), quit 0)\"")
    _ (test (<r1 = 0) (>r1 = "hi there\n")
            (<r2 = 0) (>r2 = "hi you\n")
            (<r3 = 0) (>r3 = "wave\n")
