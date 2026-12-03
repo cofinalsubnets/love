@@ -559,15 +559,14 @@
    (lam sv reg rem ten (lcat nat (gfilter (lam o (ghits sv (gedges o reg))) rem)
      (gfilter (lam o (ghits sv (gedges o reg))) (gfst ten)))))
  (elq ghitsin (pi s greg es gnl y nat h (gin y es) p (gpresent y s) (paths bool (ghits s es) true))
-   (by (intro s es) (induction es)
-     (intro y h p) (exact (absurd h))
-     (intro x t ih y h p) (caseq (gpresentb x s) E)
-       (rewrite E) reflexivity
-       (rewrite E)
-       (exact (cases h
+   (lam s es (ind es
+     (lam y h p (absurd h))
+     (lam x t ih y h p (ifb (gpresentb x s)
+       (lam E rfl)
+       (lam E (cases h
          (lam e (absurd (nopathstruetofalse
            (trans (sym (gin2any x (gfst s) (transportf nat (lam z (gpresent z s)) y x (sym e) p))) E))))
-         (lam h2 (ih y h2 p))))))
+         (lam h2 (ih y h2 p)))))))))
  (elq gfstcat (pi p greg q greg (paths gnl (gfst (lcat gobj p q)) (lcat nat (gfst p) (gfst q))))
    (lam p q (ind p rfl (lam o t ih (cong (lam l (lcons nat (pr1 o) l)) ih)))))
  (elq gpresentcat (pi a nat p greg q greg h (gpresent a (lcat gobj p q)) (coprod (gpresent a p) (gpresent a q)))
