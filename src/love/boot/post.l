@@ -2582,9 +2582,9 @@
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
-      ; resolved once; children and C read them. the cache first: it reads LOVE_NEST as it came,
-      ; and an empty LOVE_CACHE tells a child there is none
-      _  (cite 'path 'cachedir 0 @ c (setenv "LOVE_CACHE" (string? c ? c "")))
+      ; the nest resolved once, for children. each resolves its own cache, and none is named for it
+      ; but where LOVE_NEST came empty and leaves named: that child is told there is no cache
+      _  (getenv "LOVE_NEST" @ "" (string? (getenv "LOVE_CACHE") ? 0 (setenv "LOVE_CACHE" "")))
       _  (setenv "LOVE_NEST" (cite 'path 'nest 0))
       f  (V 'seat <ln)
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
