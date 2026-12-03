@@ -960,7 +960,6 @@ OCAMLOPT ?= $(ocamlopt_at)
 LEAN     ?= $(lean_at)
 # the scratch coqc strews beside a .v, and what an extracted ocaml ref leaves
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
-dclean = rm -f $(foreach n,$1,test/proof/rocq/$n_ref.ml test/proof/rocq/$n_ref.mli test/proof/rocq/$n_drive)
 
 ifeq ($(COQC),)
 test_proof test_gc test_gen test_uugen test_mx:
@@ -980,7 +979,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v encli.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -1020,15 +1019,15 @@ test_mx: host $(rocq_std)/.built
 	@$(call vclean,mx)
 endif
 
-# x86-64 encoders proved to invert a decoder. the reg-direct (test/uuenc.l) and base+disp
-# (test/uuencmem.l) ones are uu's, laid by uu2l: on every case the kernel, the laid code and holo
-# agree, and llvm-mc's decoder reads the laid bytes back
+# x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
+# (test/uuencmem.l) and the immediate load (test/uuencli.l), laid by uu2l. on every case the
+# kernel, the laid code and holo agree, and llvm-mc's decoder reads the laid bytes back
 # each: the uu file, its gate script, its sweep's count, and the two lines that say it passed
-encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm
-test_encver: encver-uu encver-rocq
-.PHONY: encver-uu encver-rocq
+encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm uuencli:encli:512:encli:enclillvm
+test_encver: encver-uu
+.PHONY: encver-uu
 encver-uu: host
-	@echo TEST test/gate/encver.l test/gate/encmem.l "(the laid uu encoders: kernel, holo, llvm-mc)"
+	@echo TEST test/gate/encver.l test/gate/encmem.l test/gate/encli.l "(the laid uu encoders: kernel, holo, llvm-mc)"
 	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
 	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
 	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
@@ -1036,12 +1035,12 @@ encver-uu: host
 	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
 	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
 	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \
-	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt; \
+	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt out/.enclillvm.txt; \
 	 done; \
-	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm skipped: no llvm-mc)"; fi
+	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm, enclillvm skipped: no llvm-mc)"; fi
 
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
-test_extract test_big encver-rocq:
+test_extract test_big:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs coqc + ocamlopt)"
 else
 # extract.v's normalizer, extracted to OCaml and fuzzed against ev. run the oracle once into a file
@@ -1070,23 +1069,6 @@ test_big: host $(rocq_std)/.built
 	@$(call vclean,big)
 	@rm -f test/proof/rocq/bigref.ml test/proof/rocq/bigref.mli test/proof/rocq/big_drive \
 	  test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.big_oracle.l out/.big_oracle.out
-# the immediate encoder, still rocq's: extracted and held byte-identical to holo
-encver = encli:320:immediate
-encver-rocq: host $(rocq_std)/.built
-	@echo TEST test/proof/rocq/encli.v "(coqc round-trip proof -> ocaml ref vs holo, byte-exact)"
-	@cd test/proof/rocq && $(coqc) -q encli.v >/dev/null \
-	  && rm -f encli_ref.mli \
-	  && $(OCAMLOPT) -w -a encli_ref.ml encli_drive.ml -o encli_drive >/dev/null
-	@for s in $(encver); do n=$${s%%:*}; r=$${s#*:}; c=$${r%%:*}; l=$${r#*:}; \
-	   o=out/.$${n}_oracle; \
-	   test/proof/rocq/$${n}_drive > $$o.l; \
-	   { cat src/love/holo/holo.l src/love/holo/x64.l; echo "(borrow 'holo)"; cat $$o.l; } | $m > $$o.out 2>&1; r=$$?; \
-	   { [ $$r -eq 0 ] && grep -q "$$c / $$c PASS" $$o.out; } \
-	     || { echo "FAIL the $$n oracle, $$l (exit $$r):"; cat $$o.out; exit 1; }; \
-	   cat $$o.out; done
-	@$(call vclean,encli)
-	@$(call dclean,encli)
-	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.encli_oracle.*
 endif
 
 # src/tools/uu2lean.l: the uu corpus re-checked by Lean 4, a second kernel

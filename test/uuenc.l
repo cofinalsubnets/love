@@ -2,7 +2,7 @@
 ; uu terms: decode inverts encode on every op and every pair of the 16 registers, by evaluation.
 ; uu2l lays the proved encoder as love, the kernel holds the laid bytes, and they hold holo's.
 ; a byte is its eight bits, high first, so the fields are the manual's bit slices; a register is
-; four bits. test/uuencmem.l shares them
+; four bits, and a word four bytes, low first. test/uuencmem.l and test/uuencli.l share them
 (: ue-uu (cite 'uu) ue-lof (ue-uu 'lof) ue-vof (ue-uu 'vof))
 (: _ (transcribe 'uu '(defn defq defvc defvcs axm defcx defind elq)))
 
@@ -27,7 +27,19 @@
  (defn xrgs (list xrg)
    (lcons xrg (xreg false false false false) (lcons xrg (xreg false false false true) (lcons xrg (xreg false false true false) (lcons xrg (xreg false false true true) (lcons xrg (xreg false true false false) (lcons xrg (xreg false true false true) (lcons xrg (xreg false true true false) (lcons xrg (xreg false true true true) (lcons xrg (xreg true false false false) (lcons xrg (xreg true false false true) (lcons xrg (xreg true false true false) (lcons xrg (xreg true false true true) (lcons xrg (xreg true true false false) (lcons xrg (xreg true true false true) (lcons xrg (xreg true true true false) (lcons xrg (xreg true true true true) (lnil xrg))))))))))))))))))
  (defn xbhd (pi l (list xbyte) xbyte) (lam l (lrec xbyte (lam q xbyte) (xbfill false) (lam x t ih x) l)))
- (defn xbtl (pi l (list xbyte) (list xbyte)) (lam l (lrec xbyte (lam q (list xbyte)) (lnil xbyte) (lam x t ih t) l))))
+ (defn xbtl (pi l (list xbyte) (list xbyte)) (lam l (lrec xbyte (lam q (list xbyte)) (lnil xbyte) (lam x t ih t) l)))
+ ; a 32-bit word, four bytes low first
+ (defind xw () () (xword (w0 xbyte w1 xbyte w2 xbyte w3 xbyte) xw))
+ (defn xweq (pi v xw w xw bool)
+   (lam v w (xw_rect (lam q bool) (lam a b c d (xw_rect (lam q bool)
+     (lam e f g h (andb (xbyeq a e) (andb (xbyeq b f) (andb (xbyeq c g) (xbyeq d h))))) w)) v)))
+ (defn xwfill (pi c bool xw) (lam c (let e (xbfill c) (xword e e e e))))
+ (defn xwzero (pi w xw bool) (lam w (xweq w (xwfill false))))
+ (defn xwbytes (pi w xw (list xbyte))
+   (lam w (xw_rect (lam q (list xbyte)) (lam a b c d
+     (lcons xbyte a (lcons xbyte b (lcons xbyte c (lcons xbyte d (lnil xbyte)))))) w)))
+ (defn xword32 (pi t (list xbyte) xw)
+   (lam t (xword (xbhd t) (xbhd (xbtl t)) (xbhd (xbtl (xbtl t))) (xbhd (xbtl (xbtl (xbtl t))))))))
 
 ; --- the model ---
 (test
