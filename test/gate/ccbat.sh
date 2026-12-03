@@ -55,7 +55,7 @@ gstatic() {
   $GCC -O0 -w -static $gf -o "$1" "$2"
 }
 a64_via=qemu
-int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops 409-vaw128"
+int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops 411-vaw128"
 # the bare boards': what wants a libc we do not link, and what assumes a 64-bit long; gcc's arm build
 # follows no frame chain past level 1, so no witness for 297
 boardnolibc="callpark 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
@@ -241,8 +241,8 @@ case $tgt in
     wide="68-static-assert 120-bfinit 161-enumwide"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
-    # 410: a va_arg struct that does not fit in a2-a7's words left reads wrong, mooncc both sides
-    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections 410-vaagg"
+    # 412: a va_arg struct that does not fit in a2-a7's words left reads wrong, mooncc both sides
+    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections 412-vaagg"
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
@@ -289,7 +289,7 @@ case $tgt in
       220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      410-vaagg"
+      412-vaagg"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
@@ -367,7 +367,7 @@ esac
 # the sse and __int128 va_arg: no __int128 lane at 32 bits; t32's four words and avr's signature
 # have no variadic one
 case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
-case $tgt in t32|t32a|avr) refuse="$refuse 409-vaw128" ;; esac
+case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
