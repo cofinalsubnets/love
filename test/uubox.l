@@ -38,7 +38,7 @@
    (lam rs k (nat_rect (lam q (pi s (list nat) x nat (list nat)))
      (lam s x s)
      (lam j ad (lam s x (bool_rect (lam q (list nat)) s
-       (lfoldl nat (list nat) ad (lcons nat x s) (bxanyname rs x)) (lmem x s))))
+       (lfoldl nat (list nat) ad (lcons nat x s) (bxanyname rs x)) (orb (nateqb x 0) (lmem x s)))))
      k)))
  ; reach: a name an earlier row's closure captures, so its slot is wanted at construction
  (defn bxreach (pi rs bxrows nm (list nat) (list nat))
@@ -54,10 +54,11 @@
    (lam a v (bool_rect (lam q (list nat)) a (lcons nat v a) (orb (nateqb v 0) (lmem v a)))))
  (defn bxnz (pi v nat bool) (lam v (negb (nateqb v 0))))
  (defn bxnames (pi rs bxrows (list nat)) (lam rs (lmap bxrow nat bxname rs)))
- ; a name boxes when bound twice, read near, or, for a value, reached
+ ; a name boxes when bound twice, or a value read near or reached; a lambda bound once holds
+ ; it from the start
  (defn bxbox (pi rs bxrows v nat bool)
    (lam rs v (orb (negb (natgtb 2 (lcount v (bxnames rs))))
-               (orb (bxnear rs (bxnames rs) v) (andb (negb (bxlamq rs v)) (lmem v (bxreach rs (bxnames rs))))))))
+               (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
  ; a set as one nat, base 8, so the kernel and the laid code compare as numbers
@@ -140,8 +141,12 @@
  (: rs '((a 0 ((b . 0))) (b 0 ())) ('(b) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; a value a lambda row reads, even under its \
  (: rs '((g 1 ((x . 1))) (x 0 ())) ('(x) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
- ; a lambda a sibling lambda calls under its \ is filled before the call: no cell
+ ; a lambda a sibling lambda calls under its \ holds it from the start: no cell
  (: rs '((f 1 ((g . 1))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; and when a value row calls that sibling first: b runs f, which reads g, before g's row
+ (: rs '((f 1 ((g . 1))) (b 0 ((f . 0))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; a lambda read bare before its row: no cell either
+ (: rs '((b 0 ((g . 0))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; reached: f's closure takes g's, which reads the value y, laid after f
  (: rs '((f 1 ((g . 1))) (y 0 ()) (g 1 ((y . 1)))) ('(y) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; `_` binds nothing

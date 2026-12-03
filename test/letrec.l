@@ -93,7 +93,7 @@
      [687 '((\ y ((\ x ((\ a ((\ b ((\ g ((\ f (: (g y) a (g (+ b ((\ y 6) 3))))) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 105)) 687)) 159)) 427)]
      [-839 '((\ x ((\ a ((\ y ((\ b ((\ g (: (g y) (g (: (g a) y a 0 x y 5)) (cap (map (\ x (- (- a a) (cap (map (\ x x) (list a))))) (list x))))) (\ z (+ z 1000)))) 556)) 577)) 839)) 566)]
      ['missing '((\ b ((\ f ((\ y ((\ a (: x ((\ y (- ((\ y a) a) (f x))) (: (f y) 1 0)) (: a (cap (map (\ a x) (list 3))) b (+ x 5) (f a) (: x 9 a b b x y) (- 6 a)))) 832)) 681)) (\ z (+ z 1000)))) 281)]
-     [1000 '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
+     ['missing '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
      ['missing '((\ b ((\ g ((\ y (: (f y) (cap (map (\ a (+ (+ 6 4) (cap (map (\ x x) (list 8))))) (list ((\ y (cap (map (\ a a) (list 7)))) 5)))) (f (? (< 0 (cap (map (\ a 8) (list 1)))) (+ a a) x)))) 381)) (\ z (+ z 1000)))) 600)]
      ['missing '((\ a ((\ f (: a ((\ a (cap (map (\ x (cap (map (\ a 9) (list a)))) (list 9)))) x) (: a (? (< 0 4) x 2) (g y) 5 (+ b 4)))) (\ z (+ z 1000)))) 429)]
      ]
