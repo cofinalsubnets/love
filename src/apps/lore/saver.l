@@ -288,22 +288,24 @@
      (? (nm = ()) (puts names, 0)
         (2 < #as || !(known? nm)) (say err ("saver: no saver " + nm + "; there are\n" + names), flush err, 2)
         (saver-run nm)))
- ; until a key: a frame when one is due, a heed until the next
+ ; until a key, on the stage: the tick says when a frame is due at the saver's rate, and show
+ ; answers what the canvas changed; a new size or the next of a cycle starts over, whole
  (saver-run nm)
-  (: (go s k)
-      (? (cue? 0) 0
-         (: now (clock 0) z (ttysize 1 1)
-            k2 (nm = "cycle" && cycle-ms <= now - s 't0 ? (k + 1) k)
-            s2 (? (k2 != k) (: n (saver-make (pick nm k2) <z (z 1) now ()) (pins n 't0 now 'next now, n))
-                  (<z = s 'r && z 1 = s 'c) s
-                  (: n (saver-make (s 'nm) <z (z 1) now ()) (pins n 't0 (s 't0) 'next now, n)))
-            _ (? (s2 'next <= now) (: f (saver-step s2 now) (say out f, flush out)) 0)
-            _ (heed 0 (max 1 (s2 'next - clock 0)))
-            (go s2 k2)))
-     (run _) (: z (ttysize 1 1) k0 (clock 0 // 1000)
-                s0 (saver-make (pick nm k0) <z (z 1) (clock 0) ())
-                (pins s0 't0 (clock 0) 'next (clock 0), go s0 k0))
-     (ttytake ['hide], drain-keys (), mind run () (_ \ ttygive ['hide]), 0))
+  (: k0 (clock 0 // 1000)
+     at {'s () 'k k0}
+     (make k r c now) (saver-make (pick nm k) r c now () @ n (pins n 't0 now 'next now, n))
+     (show w h) (: now (clock 0) s (at 's) k (at 'k)
+                   k2 (nm = "cycle" && cycle-ms <= now - s 't0 ? (k + 1) k)
+                   s2 (? (s = () || k2 != k) (make k2 h w now)
+                         (h = s 'r && w = s 'c) s
+                         (make k2 h w now @ n (pin n 't0 (s 't0), n)))
+                   (pins at 's s2 'k k2,
+                    "\e[?25l" + saver-step s2 now))
+     (tick _) (: s (at 's) (s = () || s 'next <= clock 0))
+     (drain-keys (),
+      stage-run {'show show 'step (_ \ pin at 'over 1) 'over? (_ \ peep at 'over 0)
+                 'tick tick 'every 10 'modes ['hide]},
+      0))
  saver-usage "usage: love play saver [NAME [STYLE]]   (no name lists them; cycle plays each in turn; any key leaves)"
  _ ((cite 'lore 'lore-enlist) 'saver (udoor 'saver saver-main saver-usage 1 1)))
 ) ; module saver
