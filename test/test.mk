@@ -967,7 +967,7 @@ test_proof test_gc test_gen test_uugen test_mx:
 else
 # spec.v -- test/spec.l's headline laws in Rocq, kept for test_gen and test_extract; always
 # `-R . ""` from test/proof/rocq, or its logical name differs
-rocq_kept = test/proof/rocq/spec.vo test/proof/rocq/patch.vo
+rocq_kept = test/proof/rocq/spec.vo
 # a kept .vo depends on a witness rewritten only when coqc --version changes
 .PHONY: force_coqc
 force_coqc: ;
@@ -979,7 +979,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gcsize.v extract.v big.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v gcsize.v extract.v big.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -988,7 +988,7 @@ $(rocq_kept): test/proof/rocq/%.vo: test/proof/rocq/%.v $(rocq_ver) $(rocq_std)/
 	@echo TEST test/proof/rocq/$*.v "(coqc)"
 	@cd test/proof/rocq && $(coqc) -q -R . "" $*.v
 test_proof: $(rocq_kept)
-	@echo "test_proof: spec.v + patch.v check (the .vo IS the evidence, so a re-run is quiet)"
+	@echo "test_proof: spec.v check (the .vo IS the evidence, so a re-run is quiet)"
 # gcsize.v -- the pools stay bounded; the minor's soundness is test/uugc.l's
 test_gc: $(rocq_std)/.built
 	@echo TEST test/proof/rocq/gcsize.v "(coqc)"

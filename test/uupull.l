@@ -1,9 +1,11 @@
-; test/uupull.l -- patch.v's slices past the positional model, as uu proof terms. the conflictor: a slot
+; test/uupull.l -- the patch model's conflictor, tree lift and rule tail as uu proof terms. a slot
 ; holds a value or a clash of its base and a canonical rival set (test/uupatch.l's cins), and pull
 ; merges a patch into a tree of slots; rivals merge in either order, a pull is idempotent, a clash
 ; records the base and both rivals, a resolution undoes a pull, and a frontier is stable under an
-; adjacent swap. the tree lift: a hunk gets a path, and tcommute, commuted back, is the identity.
-; loads after test/uupatch.l, whose hunks, hcommute, cins, lcode and their laws it uses
+; adjacent swap. every sequence splits at a window; a tree patch's hunk has a path, and tcommute,
+; commuted back, is the identity.
+; the rule tail: diverging-seat rewrites commute, and one seat with two rules earns a critical pair.
+; loads after test/uupatch.l, whose hunks, hcommute, cins, lcode, mtch, gput and their laws it uses
 
 ; --- the conflictor: a slot holds a value or a clash of the base and its rival set ---
 (test
@@ -576,3 +578,90 @@
        (paths (coprod tpr unit) (tcommute q2 p2) (ii1 (tpair p q))))
    (by (intro p) (induction p) (intro P hp q) (induction q) (intro Q hq q2 p2 h)
      (exact (tcominv (rel P Q 0) P hp Q hq q2 p2 (idpath (rel P Q 0)) h)))))
+
+; --- every sequence splits at (i, c), and a splice at a window lays its new text there ---
+(test
+ (elq segdecompose
+   (pi s nlist i nat c nat (paths nlist s (lapp (ltake i s) (lapp (ltake c (ldrop i s)) (ldrop (add i c) s)))))
+   (by (intro s i c)
+     (exact (trans (sym (lapptakedrop i s))
+       (cong (lam t (lapp (ltake i s) t))
+         (trans (sym (lapptakedrop c (ldrop i s)))
+           (cong (lam t (lapp (ltake c (ldrop i s)) t)) (ldropdrop i c s))))))))
+ ; and a splice at the window of o lays n there
+ (elq spliceat
+   (pi P nlist o nlist rest nlist n nlist
+     (paths nlist (splice (lapp P (lapp o rest)) (nlen P) (nlen o) n) (lapp P (lapp n rest))))
+   (by (intro P o rest n)
+     (exact (trans
+       (cong (lam t (lapp t (lapp n (ldrop (add (nlen P) (nlen o)) (lapp P (lapp o rest)))))) (ltakelenapp P (lapp o rest)))
+       (cong (lam t (lapp P (lapp n t)))
+         (trans (ldropplusapp P (nlen o) (lapp o rest)) (ldroplenapp o rest))))))))
+
+; --- a rule applies at a seat: match the lhs there, lay the rhs instantiated. diverging seats
+; --- commute; one seat, two rules, the orders disagree, so overlap must refuse ---
+(test
+ (defn rwat (pi d nat l (tm d) e nat r (tm e) p nlist g nat (coprod nat unit))
+   (lam d l e r p g (coprod_rect (lam c (coprod nat unit))
+     (lam s (ii1 (gput p g (inst e r s))))
+     (lam u (ii2 tt))
+     (mtch d l (gsub p g) snil))))
+ (defn rwat2 (pi d1 nat l1 (tm d1) e1 nat r1 (tm e1) p1 nlist d2 nat l2 (tm d2) e2 nat r2 (tm e2) p2 nlist g nat
+       (coprod nat unit))
+   (lam d1 l1 e1 r1 p1 d2 l2 e2 r2 p2 g (coprod_rect (lam c (coprod nat unit))
+     (lam g2 (rwat d2 l2 e2 r2 p2 g2))
+     (lam u (ii2 tt))
+     (rwat d1 l1 e1 r1 p1 g))))
+ (defq rwatok (pi d nat l (tm d) e nat r (tm e) p nlist g nat s slist
+       H (paths (coprod slist unit) (mtch d l (gsub p g) snil) (ii1 s))
+       (paths (coprod nat unit) (rwat d l e r p g) (ii1 (gput p g (inst e r s)))))
+   (lam d l e r p g s H (transportf (coprod slist unit)
+     (lam c (paths (coprod nat unit)
+       (coprod_rect (lam x (coprod nat unit)) (lam s2 (ii1 (gput p g (inst e r s2)))) (lam u (ii2 tt)) c)
+       (ii1 (gput p g (inst e r s)))))
+     (ii1 s) (mtch d l (gsub p g) snil) (pathsinv0 (coprod slist unit) (mtch d l (gsub p g) snil) (ii1 s) H)
+     (idpath (ii1 (gput p g (inst e r s)))))))
+ (defq rwat2step (pi d1 nat l1 (tm d1) e1 nat r1 (tm e1) p1 nlist d2 nat l2 (tm d2) e2 nat r2 (tm e2) p2 nlist
+       g nat g2 nat H (paths (coprod nat unit) (rwat d1 l1 e1 r1 p1 g) (ii1 g2))
+       (paths (coprod nat unit) (rwat2 d1 l1 e1 r1 p1 d2 l2 e2 r2 p2 g) (rwat d2 l2 e2 r2 p2 g2)))
+   (lam d1 l1 e1 r1 p1 d2 l2 e2 r2 p2 g g2 H (transportf (coprod nat unit)
+     (lam c (paths (coprod nat unit)
+       (coprod_rect (lam x (coprod nat unit)) (lam g3 (rwat d2 l2 e2 r2 p2 g3)) (lam u (ii2 tt)) c)
+       (rwat d2 l2 e2 r2 p2 g2)))
+     (ii1 g2) (rwat d1 l1 e1 r1 p1 g) (pathsinv0 (coprod nat unit) (rwat d1 l1 e1 r1 p1 g) (ii1 g2) H)
+     (idpath (rwat d2 l2 e2 r2 p2 g2)))))
+ ; (L3a) diverging-seat rewrites are order-free
+ (elq rwcommdiv (pi w nlist ra nlist rb nlist d1 nat l1 (tm d1) e1 nat r1 (tm e1) d2 nat l2 (tm d2) e2 nat r2 (tm e2)
+       g nat s1 slist s2 slist
+       H1 (paths (coprod slist unit) (mtch d1 l1 (gsub (lapp w (ncons 0 ra)) g) snil) (ii1 s1))
+       H2 (paths (coprod slist unit) (mtch d2 l2 (gsub (lapp w (ncons 1 rb)) g) snil) (ii1 s2))
+       (paths (coprod nat unit)
+         (rwat2 d1 l1 e1 r1 (lapp w (ncons 0 ra)) d2 l2 e2 r2 (lapp w (ncons 1 rb)) g)
+         (rwat2 d2 l2 e2 r2 (lapp w (ncons 1 rb)) d1 l1 e1 r1 (lapp w (ncons 0 ra)) g)))
+   (by (intro w ra rb d1 l1 e1 r1 d2 l2 e2 r2 g s1 s2 H1 H2)
+     (have A (paths (coprod nat unit)
+       (rwat2 d1 l1 e1 r1 (lapp w (ncons 0 ra)) d2 l2 e2 r2 (lapp w (ncons 1 rb)) g)
+       (ii1 (gput (lapp w (ncons 1 rb)) (gput (lapp w (ncons 0 ra)) g (inst e1 r1 s1)) (inst e2 r2 s2)))))
+     (exact (trans (rwat2step d1 l1 e1 r1 (lapp w (ncons 0 ra)) d2 l2 e2 r2 (lapp w (ncons 1 rb)) g
+         (gput (lapp w (ncons 0 ra)) g (inst e1 r1 s1)) (rwatok d1 l1 e1 r1 (lapp w (ncons 0 ra)) g s1 H1))
+       (rwatok d2 l2 e2 r2 (lapp w (ncons 1 rb)) (gput (lapp w (ncons 0 ra)) g (inst e1 r1 s1)) s2
+         (trans (cong (lam z (mtch d2 l2 z snil)) (gsubputab w ra rb g (inst e1 r1 s1))) H2))))
+     (have B (paths (coprod nat unit)
+       (rwat2 d2 l2 e2 r2 (lapp w (ncons 1 rb)) d1 l1 e1 r1 (lapp w (ncons 0 ra)) g)
+       (ii1 (gput (lapp w (ncons 0 ra)) (gput (lapp w (ncons 1 rb)) g (inst e2 r2 s2)) (inst e1 r1 s1)))))
+     (exact (trans (rwat2step d2 l2 e2 r2 (lapp w (ncons 1 rb)) d1 l1 e1 r1 (lapp w (ncons 0 ra)) g
+         (gput (lapp w (ncons 1 rb)) g (inst e2 r2 s2)) (rwatok d2 l2 e2 r2 (lapp w (ncons 1 rb)) g s2 H2))
+       (rwatok d1 l1 e1 r1 (lapp w (ncons 0 ra)) (gput (lapp w (ncons 1 rb)) g (inst e2 r2 s2)) s1
+         (trans (cong (lam z (mtch d1 l1 z snil)) (gsubputba w ra rb g (inst e2 r2 s2))) H1))))
+     (exact (trans A (trans (cong (lam z (ii1 z)) (gputcomm w ra rb g (inst e1 r1 s1) (inst e2 r2 s2))) (sym B))))))
+ ; the critical pair is earned: x -> 1 then x -> 2 lands 2, the other order 1
+ ((vof 0 '(ii1 (tcode 0 (latom 2)))) = (vof 0 '(rwat2 0 (lmv 0) 0 (latom 1) nnil 0 (lmv 0) 0 (latom 2) nnil (tcode 0 (latom 0)))))
+ (defq cpearned (pi h (paths (coprod nat unit)
+         (rwat2 0 (lmv 0) 0 (latom 1) nnil 0 (lmv 0) 0 (latom 2) nnil (tcode 0 (latom 0)))
+         (rwat2 0 (lmv 0) 0 (latom 2) nnil 0 (lmv 0) 0 (latom 1) nnil (tcode 0 (latom 0))))
+       empty)
+   (lam h (nopathstruetofalse (maponpaths (coprod nat unit) bool
+     (lam c (coprod_rect (lam x bool) (lam n (nateqb n (npair 0 2))) (lam u false) c))
+     (rwat2 0 (lmv 0) 0 (latom 1) nnil 0 (lmv 0) 0 (latom 2) nnil (tcode 0 (latom 0)))
+     (rwat2 0 (lmv 0) 0 (latom 2) nnil 0 (lmv 0) 0 (latom 1) nnil (tcode 0 (latom 0)))
+     h)))))
