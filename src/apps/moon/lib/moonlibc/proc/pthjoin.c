@@ -9,6 +9,8 @@ int pthread_join(pthread_t t, void **ret) {
     while (!d->gone) fb6(454, (long) &d->gone, 2, 0, 0, 0, 0);
   else if (__love_osv == 3)                     /* _lwp_wait: until the lwp is gone */
     while (fb2(312, d->tid, 0) == -EINTR) ;
+  else if (__love_osv == 5)                     /* umtx_sleep on extexit's word, a 10 ms look */
+    while (!d->gone) fb3(469, (long) &d->gone, 0, 10000);
   else
 #endif
   for (int tid; (tid = d->tid) != 0; )
@@ -26,6 +28,7 @@ int pthread_kill(pthread_t t, int s) {
 #ifdef LvBsdThreads
   if (__love_osv == 2) r = fb2(433, d ? d->ktid : __love_mt.mktid, __love_sigfb(s));
   else if (__love_osv == 3) r = fb2(318, d ? d->tid : 1, __love_sigfb(s));
+  else if (__love_osv == 5) r = fb3(497, getpid(), d ? d->tid : __love_mt.mktid, __love_sigfb(s));   /* lwp_kill */
   else
 #endif
   {
@@ -45,6 +48,7 @@ int pthread_setname_np(pthread_t t, char const *nm) {
 #ifdef LvBsdThreads
   if (__love_osv == 2) r = fb2(464, d ? d->ktid : __love_mt.mktid, (long) nm);
   else if (__love_osv == 3) r = fb2(323, d ? d->tid : 1, (long) nm);
+  else if (__love_osv == 5) r = fb2(542, d ? d->tid : __love_mt.mktid, (long) nm);   /* lwp_setname */
   else
 #endif
   if (t == pthread_self()) r = sc2(NR_prctl, 15, (long) nm);   /* PR_SET_NAME */
@@ -61,7 +65,7 @@ int pthread_getname_np(pthread_t t, char *b, size_t n) {
   struct __pthread *d = t == PtMain ? 0 : (struct __pthread *) t;
 #ifdef LvBsdThreads
   if (__love_osv == 3) { long r = fb3(324, d ? d->tid : 1, (long) b, (long) n); return r < 0 ? (int) -r : 0; }
-  if (__love_osv == 2) { strcpy(b, d ? d->name : ""); return 0; }
+  if (__love_osv == 2 || __love_osv == 5) { strcpy(b, d ? d->name : ""); return 0; }
 #endif
   if (t == pthread_self()) { long r = sc2(NR_prctl, 16, (long) b); return r < 0 ? (int) -r : 0; }   /* PR_GET_NAME */
   char p[64];

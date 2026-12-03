@@ -145,6 +145,7 @@
     'none    'none
     'freebsd 'freebsd
     'netbsd  'netbsd
+    'dragonfly 'dragonfly
     'macos   'macos
              (udie 2 "cc: unknown os \(string s)"))
    ; the ground: main.c pins `love-os` per run, since one binary meets three kernels. read as
@@ -158,6 +159,7 @@
        (os @ 'none    ()
              'freebsd '("__FreeBSD__=14" "__unix__" "__unix")   ; stable/14, whose syscall.h the tables speak
              'netbsd  '("__NetBSD__" "__unix__" "__unix")
+             'dragonfly '("__DragonFly__" "__unix__" "__unix")
              'macos   '("__APPLE__" "__MACH__")
              'linux   '("__linux__" "__linux" "__unix__" "__unix")
                       (udie 2 "cc: no predefines for os \(os)")))
@@ -1271,7 +1273,7 @@
    ; at run time. i386 and arm have no translation tables, so their BSDs owe a compile (#error);
    ; a hosted isa under -os none owes one too, whose door answers ENOSYS. a bare isa's archive
    ; speaks no kernel under any os
-   (rtcut? tgt os) (? (os = 'none && !(rtbare? tgt)) 1 (elem tgt '(i386 arm rv32) && elem os '(freebsd netbsd)))
+   (rtcut? tgt os) (? (os = 'none && !(rtbare? tgt)) 1 (elem tgt '(i386 arm rv32) && elem os '(freebsd netbsd dragonfly)))
    (rtcarried home tgt os)
     (? (rtcut? tgt os) ()
        (string tgt @ nm
@@ -1467,6 +1469,7 @@
     ; x64, a64 and rv64. elsewhere os.c has no tables for it, so it is refused here
     (: _ (elem os '(freebsd netbsd) && !(elem tgt '(x64 a64 rv64))
           && udie 1 "cc: -os \(os) links on x64, a64 and rv64 only")
+       _ (os = 'dragonfly && tgt != 'x64 && udie 1 "cc: -os dragonfly links on x64 only")
        ; a mach-o: static, fixed-base, its entry knowing the kernel
        mac? (os = 'macos)
        ; ..dyld's by default: libSystem, -framework and -l load, and what the runtime lacks is
@@ -1544,7 +1547,7 @@
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|none|freebsd|netbsd|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|none|freebsd|netbsd|dragonfly|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s

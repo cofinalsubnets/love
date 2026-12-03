@@ -9,8 +9,8 @@ void *mmap(void *a, long n, int prot, int fl, int fd, off_t off) {
                                    : __love_fb8(nr, (long) a, n, prot, f2, fd, lo, hi, 0); }
   else
 #elif defined(LvOsTranslate)
-  if (__love_osv == 3)
-    /* netbsd pads before pos, so pos is a seventh arg */
+  if (__love_osv == 3 || __love_osv == 5)
+    /* netbsd and dragonfly pad before pos, so pos is a seventh arg */
     r = __love_fb7(197, (long) a, n, prot, (int) __love_mapfb(fl), fd, 0, off);
   else
 #endif

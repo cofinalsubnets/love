@@ -75,8 +75,8 @@ int clock_gettime(int ck, struct timespec *ts) {
     else ts->tv_sec = tv.tv_sec, ts->tv_nsec = tv.tv_usec * 1000;
     return 0; }
 #endif
-  if (__love_osv == 2) {
-    /* freebsd: MONOTONIC 4 (1 is VIRTUAL), PROCESS_CPUTIME 15, THREAD_CPUTIME 14 */
+  if (__love_osv == 2 || __love_osv == 5) {
+    /* freebsd and dragonfly: MONOTONIC 4 (1 is VIRTUAL), PROCESS_CPUTIME 15, THREAD_CPUTIME 14 */
     if (ck == 1) ck = 4;
     else if (ck == 2) ck = 15;
     else if (ck == 3) ck = 14; }

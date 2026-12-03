@@ -30,6 +30,10 @@ int fstatat(int d, char const *p, struct stat *st, int fl) {
     struct __nb_stat k;
     if ((r = er(sc4(NR_newfstatat, d, (long) p, (long) &k, f))) >= 0) __love_nbstat(&k, st);
     return (int) r; }
+  if (__love_osv == 5) {
+    struct __df_stat k;
+    if ((r = er(sc4(NR_newfstatat, d, (long) p, (long) &k, f))) >= 0) __love_dfstat(&k, st);
+    return (int) r; }
   return (int) er(sc4(NR_newfstatat, d, (long) p, (long) st, fl));
 #endif
 }
