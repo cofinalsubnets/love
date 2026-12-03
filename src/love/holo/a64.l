@@ -473,7 +473,7 @@
       (dn = 31 || an = 31 || bn = 31 ? (scare 'a64-alu-sp [d a b]) 0,
        a6qo mn (a6k3 dn an bn 2) (_ \ [(ax dn) (ax an) (ax bn)])))
    (alu-rri mn d a imm) (: dn (rn d) an (rn a)
-      (charm? imm && imm < 1099511627776 && imm > -1099511627776 ? (a6qo mn (a6k3 imm an dn 3) (_ \ [(ax dn) (ax an) (aim imm)])) (a6o mn [(ax dn) (ax an) (aim imm)])))
+      (whole? imm && imm < 1099511627776 && imm > -1099511627776 ? (a6qo mn (a6k3 imm an dn 3) (_ \ [(ax dn) (ax an) (aim imm)])) (a6o mn [(ax dn) (ax an) (aim imm)])))
    ;; imm12, or up to 24 bits as the LSL #12 form plus the low tail (add/sub only: a split S-form
    ;; would leave the tail's flags)
    (a64-addsub-imm op d a imm)
@@ -528,7 +528,7 @@
    ;; every load/store: LDR/STR imm12 in units of sc, else LDUR/STUR imm9, else far. rt the
    ;; register operand
    (a64-mem-raw lmn umn sc rt bn off)
-      (charm? off ? 0 (scare 'mem-disp off),
+      (whole? off ? 0 (scare 'mem-disp off),
        0 = off % sc && off >= 0 && off // sc <= 4095 ?
          (a6mem umn rt bn off)
          (off >= -256 && off <= 255 ?
