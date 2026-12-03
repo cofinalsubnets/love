@@ -123,7 +123,7 @@
    ; inle's shell on the console alone, the inle row pier
    cmd "rdinit=/bin/helm console=ttyS0,115200 console=tty0 panic=10"
    (bootl initrd) ("(timeout 3)\n(default 0)\n(title \"hearts boot\")\n(shell \"inle\")\n"
-                   + "(entry \"linux\" \"/bzImage\" \"" + cmd + "\"" + (initrd ? " \"/root.cpio\"" "") + ")\n"
+                   + "(entry \"hearts linux\" \"/bzImage\" \"" + cmd + "\"" + (initrd ? " \"/root.cpio\"" "") + ")\n"
                    + "(run \"lush\" \"lush\")\n")
 
    verb (as 0)
