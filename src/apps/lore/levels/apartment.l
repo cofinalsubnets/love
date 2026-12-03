@@ -196,7 +196,7 @@
     (furnish 'sideboard [-115.76 hy 25.3] 270 {'skin {'body oak 'top oak 'frame oak}})
     (furnish 'tv [-115.7 (hy + 0.8) 25.3] 270 {})
     ; ..its screen, a tap turning it on
-    (switched (glow (decal [-115.663 (hy + 1.21) 25.3] [1 0 0] [0 1 0] 1.05 0.61 screen)))
+    (when 'tv (switch 'tv (glow (decal [-115.663 (hy + 1.21) 25.3] [1 0 0] [0 1 0] 1.05 0.61 screen))))
     (furnish 'sofa [-111.6 hy 25.3] 270 {'w 2.6 'skin {'soft cloth}})
     (furnish 'table [-113.2 hy 25.3] 90 {'w 1.6 'd 0.8 'h 0.42 'apron 0.05 'skin {'top oak 'frame oak}})
     (plush [-113.2 0.42 25.3] 270 'mouse)
