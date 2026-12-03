@@ -1,7 +1,7 @@
 # holo encoder fuzz — the fuzz-first rung of the holo verification ladder
 
 > The other rung of the ladder is the machine-checked one:
-> `test/proof/rocq/enc.v`, `encli.v` and `encmem.v`.
+> `test/uuenc.l` (the reg-direct encoder in uu, laid by uu2l), `test/proof/rocq/encli.v` and `encmem.v`.
 
 The verification frontier stops at holo today: `src/love/holo/` (the assembler -- x64, a64, rv64,
 thumb, wasm) has no formal proof, only the frozen goldens in `test/holo/golden.l` and

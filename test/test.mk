@@ -977,7 +977,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v enc.v encmem.v encli.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v encmem.v encli.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -1017,8 +1017,21 @@ test_mx: host $(rocq_std)/.built
 	@$(call vclean,mx)
 endif
 
+# x86-64 encoders proved to invert a decoder. the reg-direct one is test/uuenc.l's, laid by uu2l
+# and held to holo under make test; here llvm-mc's decoder reads its bytes back
+test_encver: encver-llvm encver-rocq
+.PHONY: encver-llvm encver-rocq
+encver-llvm: host
+	@echo TEST test/gate/encllvm.l "(the laid uu encoder, read back by llvm-mc)"
+	@if command -v llvm-mc >/dev/null 2>&1; then \
+	   cat test/00-init.l test/uu.l test/uuenc.l test/gate/encllvm.l | $m > out/.encllvm.out 2>&1; r=$$?; \
+	   { [ $$r -eq 0 ] && grep -q "1792 / 1792 PASS" out/.encllvm.out; } \
+	     || { echo "FAIL the laid encoder against llvm-mc (exit $$r):"; grep -v '^\.*$$' out/.encllvm.out | tail -20; exit 1; }; \
+	   grep -o "encllvm:.*" out/.encllvm.out; rm -f out/.encllvm.out out/.encllvm.txt; \
+	 else . test/gate/skip.sh; gate_partly "  (encllvm skipped: no llvm-mc)"; fi
+
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
-test_extract test_big test_encver:
+test_extract test_big encver-rocq:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs coqc + ocamlopt)"
 else
 # extract.v's normalizer, extracted to OCaml and fuzzed against ev. run the oracle once into a file
@@ -1047,13 +1060,12 @@ test_big: host $(rocq_std)/.built
 	@$(call vclean,big)
 	@rm -f test/proof/rocq/bigref.ml test/proof/rocq/bigref.mli test/proof/rocq/big_drive \
 	  test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.big_oracle.l out/.big_oracle.out
-# reference x86-64 encoders proved to invert decode, extracted and held byte-identical to holo
-encver = enc:1792:reg-direct encmem:6144:memory encli:320:immediate
-test_encver: host $(rocq_std)/.built
-	@echo TEST test/proof/rocq/enc.v test/proof/rocq/encmem.v test/proof/rocq/encli.v "(coqc round-trip proofs -> ocaml refs vs holo, byte-exact)"
-	@cd test/proof/rocq && $(coqc) -q enc.v >/dev/null && $(coqc) -q encmem.v >/dev/null && $(coqc) -q encli.v >/dev/null \
-	  && rm -f enc_ref.mli encmem_ref.mli encli_ref.mli \
-	  && $(OCAMLOPT) -w -a enc_ref.ml enc_drive.ml -o enc_drive >/dev/null \
+# the memory and immediate encoders, still rocq's: extracted and held byte-identical to holo
+encver = encmem:6144:memory encli:320:immediate
+encver-rocq: host $(rocq_std)/.built
+	@echo TEST test/proof/rocq/encmem.v test/proof/rocq/encli.v "(coqc round-trip proofs -> ocaml refs vs holo, byte-exact)"
+	@cd test/proof/rocq && $(coqc) -q encmem.v >/dev/null && $(coqc) -q encli.v >/dev/null \
+	  && rm -f encmem_ref.mli encli_ref.mli \
 	  && $(OCAMLOPT) -w -a encmem_ref.ml encmem_drive.ml -o encmem_drive >/dev/null \
 	  && $(OCAMLOPT) -w -a encli_ref.ml encli_drive.ml -o encli_drive >/dev/null
 	@for s in $(encver); do n=$${s%%:*}; r=$${s#*:}; c=$${r%%:*}; l=$${r#*:}; \
@@ -1063,9 +1075,9 @@ test_encver: host $(rocq_std)/.built
 	   { [ $$r -eq 0 ] && grep -q "$$c / $$c PASS" $$o.out; } \
 	     || { echo "FAIL the $$n oracle, $$l (exit $$r):"; cat $$o.out; exit 1; }; \
 	   cat $$o.out; done
-	@$(call vclean,enc encmem encli)
-	@$(call dclean,enc encmem encli)
-	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.enc_oracle.* out/.encmem_oracle.* out/.encli_oracle.*
+	@$(call vclean,encmem encli)
+	@$(call dclean,encmem encli)
+	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.encmem_oracle.* out/.encli_oracle.*
 endif
 
 # src/tools/uu2lean.l: the uu corpus re-checked by Lean 4, a second kernel
