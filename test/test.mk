@@ -18,7 +18,7 @@
   test_refuzz test_reloc32 test_rtall test_root test_roster test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
   test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
-  test_uuhomgen test_uukind test_uulean test_uumx test_uusplgen test_uuvallaw test_uuwm \
+  test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
   uuvallaw uuwm vmret waits test_doomx test_doomx-run test_doomwasm-run test_gcstress_bake test_kernel_uproc test_web test_wgetnet
 
@@ -39,7 +39,7 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
-	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_raw_bake test_drat \
+	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof test_raw_bake test_drat \
 	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_cct32a test_cct16 test_cct32 \
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
@@ -50,7 +50,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
-	test_uuhomgen test_uusplgen test_uumx test_uuvallaw \
+	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
 	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
@@ -1121,6 +1121,11 @@ $(eval $(call uu_corpus,uuhomgen,dest2uu,test/proto/dest.l))   # dest.l's code g
 $(eval $(call uu_corpus,uusplgen,spl2uu,test/proto/spl.l))   # spl.l's call-site compilers
 $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
+# uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
+test_uuproof: host
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l "(the let law's soundness)"
+	@cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok"
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
 test_wake: $(ho)/love

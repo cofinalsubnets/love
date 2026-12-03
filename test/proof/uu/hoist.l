@@ -1,4 +1,4 @@
-; test/uuhoist.l -- what the hoist's order gives the soundness law (test/uusound.l): for a value
+; test/proof/uu/hoist.l -- what the hoist's order gives the soundness law (test/uusound.l): for a value
 ; v bound once, rows A before it and B after, the rows boxset reads before v hold A, every
 ; hoisted lambda, and so every lambda v's row calls; reach's set there is closed, and v in it,
 ; or read in A or its own row, boxes v
