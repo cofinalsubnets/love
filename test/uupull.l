@@ -263,14 +263,19 @@
          (pr1 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 x))))))) (pr1 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 x))))))))
          (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 x)))))))) k))
        (exact (pullindep t p q e k))))
- (elq pullfoldswap (pi pre (list spatch) p spatch q spatch post (list spatch) t stree w (swapok p q) k nat
+ ; endpoints written out: an elaborated one is laid normal, every pull unfolded
+ (defq pullfoldswap (pi pre (list spatch) p spatch q spatch post (list spatch) t stree w (swapok p q) k nat
        (paths slot (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch p (lcons spatch q post))) k)
                    (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch q (lcons spatch p post))) k)))
    (lam pre p q post t w k
-     (trans (cong (lam f (f k)) (lfoldlcat spatch stree pull pre (lcons spatch p (lcons spatch q post)) t))
-       (trans (foldpullext post (pull (pull (lfoldl spatch stree pull t pre) p) q) (pull (pull (lfoldl spatch stree pull t pre) q) p)
-                (pullswap (lfoldl spatch stree pull t pre) p q w) k)
-         (sym (cong (lam f (f k)) (lfoldlcat spatch stree pull pre (lcons spatch q (lcons spatch p post)) t))))))))
+     (pathscomp0 slot (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch p (lcons spatch q post))) k) (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch p (lcons spatch q post)) k) (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch q (lcons spatch p post))) k)
+       (maponpaths stree slot (lam f (f k)) (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch p (lcons spatch q post)))) (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch p (lcons spatch q post)))
+         (lfoldlcat spatch stree pull pre (lcons spatch p (lcons spatch q post)) t))
+       (pathscomp0 slot (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch p (lcons spatch q post)) k) (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch q (lcons spatch p post)) k) (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch q (lcons spatch p post))) k)
+         (foldpullext post (pull (pull (lfoldl spatch stree pull t pre) p) q) (pull (pull (lfoldl spatch stree pull t pre) q) p) (pullswap (lfoldl spatch stree pull t pre) p q w) k)
+         (pathsinv0 slot (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch q (lcons spatch p post))) k) (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch q (lcons spatch p post)) k)
+           (maponpaths stree slot (lam f (f k)) (lfoldl spatch stree pull t (lcat spatch pre (lcons spatch q (lcons spatch p post)))) (lfoldl spatch stree pull (lfoldl spatch stree pull t pre) (lcons spatch q (lcons spatch p post)))
+             (lfoldlcat spatch stree pull pre (lcons spatch q (lcons spatch p post)) t))))))))
 
 ; --- the tree lift: a hunk gets a path; a deep patch never changes an ancestor's length, so a
 ; --- shallow splice re-aims only the deeper patch's path component at the crossing ---
