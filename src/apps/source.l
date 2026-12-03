@@ -292,7 +292,7 @@
    (seed-cont _) (elem 'love-os (names ()) && (ev 'love-os = 'macos) ? 'macho 'elf)
    ; the OS a cross lay is for, named only where this machine is not a hosted OS (inle): linux
    (seed-os _) (elem 'love-os (names ()) && ev 'love-os @ n
-                  (nom? n && !(elem n '(linux freebsd netbsd)) ? 'linux ()))
+                  (nom? n && !(elem n '(linux freebsd netbsd dragonfly)) ? 'linux ()))
 
    ; a format: android's one app for both abis, raw, so each phone bakes its image on first run
    seed-formats '("apk" "aab")

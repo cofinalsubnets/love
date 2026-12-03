@@ -53,7 +53,7 @@
    ; a 64-bit-word build: f64 reals, full-width rng
    word (32 2 < max-charm)
    ; a host os underneath (processes, environ); false on inle and in the browser
-   hosted (love-os @ ('linux || 'freebsd || 'netbsd) 1 0)
+   hosted (love-os @ ('linux || 'freebsd || 'netbsd || 'dragonfly) 1 0)
    ; a real filesystem: native and inle (ramfs), not the browser
    files !(love-os = 'wasm)
    ; (f 0) with stdout to /dev/null, so a terminal's answers don't land on the command line

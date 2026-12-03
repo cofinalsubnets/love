@@ -82,6 +82,7 @@ static void __love_tlsinit(void) {
 #if defined(__x86_64__)
   if (__love_osv == 2) fb2(165, 129, (long) &tp);             /* sysarch(AMD64_SET_FSBASE) */
   else if (__love_osv == 3) fb1(317, (long) tp);              /* _lwp_setprivate */
+  else if (__love_osv == 5) { long ti[2] = { (long) tp, -1 }; fb3(472, 0, (long) ti, sizeof ti); }   /* set_tls_area(fs) */
   else sc2(NR_arch_prctl, 0x1002, (long) tp);                 /* ARCH_SET_FS */
 #else
   if (__love_osv == 3) fb1(317, (long) tp);                   /* _lwp_setprivate */

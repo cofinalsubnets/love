@@ -46,7 +46,7 @@ long __love_msgfb(long f) {
   long o = f & 3;                       /* OOB 1, PEEK 2 agree */
   if (f & 0x40)   o |= 0x80;            /* MSG_DONTWAIT */
   if (f & 0x100)  o |= 0x40;            /* MSG_WAITALL */
-  if (f & 0x4000) o |= __love_osv == 4 ? 0x80000 : __love_osv == 3 ? 0x400 : 0x20000;   /* MSG_NOSIGNAL */
+  if (f & 0x4000) o |= __love_osv == 4 ? 0x80000 : __love_osv == 3 || __love_osv == 5 ? 0x400 : 0x20000;   /* MSG_NOSIGNAL */
   return o; }
 /* recvmsg's msg_flags come back the other way */
 long __love_msgcan(long f) {

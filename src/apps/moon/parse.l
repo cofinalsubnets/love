@@ -395,6 +395,7 @@
                  pin t 'nopro (),                 ; no_profile_instrument_function names: clang splices only always_inline into them
                  pin t 'isrs {},          ; avr's interrupt handlers: name -> signal | interrupt
                  pin t 'enums {},         ; enum constant -> value
+                 pin t 'etys {},          ; enum constant -> its enum's type, when a value is past int
                  pin t 'declaring {},     ; the names being declared now (C11 6.2.1p7)
                  pin t 'labs {},          ; the function's labels (C11 6.8.1p3)
                  pin t 'lren {},          ; a __label__ name -> its spelling in the current block
@@ -443,9 +444,9 @@
                 ; gcc's typedef names for the wide pair
                  pin (t 'types) "__int128_t" 'i128,
                  pin (t 'types) "__uint128_t" 'u128,
-                ; the bswap trio types unsigned: compare/divide/sizeof read the width
+                ; the bswap trio types unsigned at its exact width: compare/divide/sizeof read it
                  pin (t 'sigs) "__builtin_bswap16" '(ushort (ushort) ()),
-                 pin (t 'sigs) "__builtin_bswap32" '(uint (uint) ()),
+                 pin (t 'sigs) "__builtin_bswap32" (tmint (ptm t) = 2 ? '(ulong (ulong) ()) '(uint (uint) ())),
                  pin (t 'sigs) "__builtin_bswap64" (psll? t ? '(ullong (ullong) ()) '(ulong (ulong) ())),
                 ; the popcount trio: an unsigned operand, a plain int result
                  pin (t 'sigs) "__builtin_popcount" '(int (uint) ()),
@@ -1033,9 +1034,12 @@
                         (tag ? (spin ps 'etag tag ty) 0,
                          ty)))
                  (peekp ts3 "{" ?
-                    (: (consts ts4 v pos lo hi)
+                    (: ; once the list closes, every enumerator has the enum's type when a value is past int
+                       (efin ns lo hi ty) (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
+                                             (map (n \ spin ps 'etys n ty) ns, ty))
+                       (consts ts4 v pos lo hi ns)
                         (? (peekp ts4 "}")                         ; a trailing comma, or an empty body
-                            (pattpk ps >ts4 @ pa (ety pos lo hi (max <pa lpk) (modeat ps >ts4) @ ty (ty = () ? () [ty <>pa])))
+                            (pattpk ps >ts4 @ pa (efin ns lo hi (ety pos lo hi (max <pa lpk) (modeat ps >ts4)) @ ty (ty = () ? () [ty <>pa])))
                            !(idat? ts4) ()
                            (: name (tkv <ts4)
                               ts5 >ts4
@@ -1047,15 +1051,15 @@
                                              (cint? cv ? [cv <>er]))))
                                     [v ts5])
                               (atom? vr ? ()
-                                 (: _ (spin ps 'enums name <vr)
+                                 (: _ (spin ps 'enums name <vr, spin ps 'etys name ())
                                     ts6 <>vr
                                     pos2 (pos && !(<vr < 0))
                                     lo2 (<vr < lo ? <vr lo)   hi2 (hi < <vr ? <vr hi)
-                                    (peekp ts6 "," ? (consts >ts6 (<vr + 1) pos2 lo2 hi2)
+                                    (peekp ts6 "," ? (consts >ts6 (<vr + 1) pos2 lo2 hi2 (name . ns))
                                        (: rest (want ts6 "}")
                                           pa (two? rest ? (pattpk ps rest) [0 rest])
-                                          (two? rest ? (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest) @ ty (ty = () ? () [ty <>pa])))))))))
-                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0))
+                                          (two? rest ? (efin (name . ns) lo2 hi2 (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest)) @ ty (ty = () ? () [ty <>pa])))))))))
+                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0 ()))
                     ; a tag not yet defined reads its hint, else uint, gcc's non-negative enum
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
                      [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
@@ -1412,7 +1416,7 @@
              (tkk t = 'id)
               (: nm (tkv t)
                  ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
-                 (cint? ev ? [(enumnum ps ev) >ts]
+                 (cint? ev ? [(enumnum ps nm ev) >ts]
                     [['var nm] >ts]))
              ; ({ .. }): gcc's statement expression -- the leading statements, and the last as
              ; its value when it is an expression, else void
@@ -1675,9 +1679,11 @@
    ; width, an unsigned answer never negative. tm is the type model.
    (cint? x) (charm? x || sun? x)
    ; an enum constant as an operand: int when it fits, then uint, then the first of long and long long
-   (enumnum ps v)
+   ; an enumerator: its enum's type, else (in its own list, or an int enum) its value's
+   (enumnum ps nm v)
     (: tm (ptm ps)
-       (? (!(charm? v) || sfits v (tmint tm)) ['num v]
+       (? (peep (ps 'etys) nm ()) ['cast (ps 'etys nm) ['num v]]
+          (!(charm? v) || sfits v (tmint tm)) ['num v]
           (0 < v && v < 2 ** (8 * tmint tm)) ['cast 'uint ['num v]]
           (!(tmwll? tm)) ['num v]
           ['cast (sfits v (tmlong tm) ? 'long 'llong) ['num v]]))
@@ -1692,7 +1698,7 @@
           (tusg? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
    ; a bit builtin's name -> (op operand-type) | ()
    (bltab tm nm)
-    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" '(bswap uint)
+    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" ['bswap (tmint tm = 2 ? 'ulong 'uint)]
           "__builtin_bswap64" ['bswap (tmlong tm = 8 ? 'ulong 'ullong)]
           "__builtin_clz" '(clz uint) "__builtin_clzl" '(clz ulong) "__builtin_clzll" '(clz ullong)
           "__builtin_ctz" '(ctz uint) "__builtin_ctzl" '(ctz ulong) "__builtin_ctzll" '(ctz ullong)

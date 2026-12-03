@@ -13,7 +13,7 @@ int ftruncate(int fd, off_t n) {
 #elif defined(__mips__)
   return (int) er(sc4(NR_ftruncate, fd, 0, (long) (n >> 32), (long) n));   /* o32: an even pair, hi first */
 #else
-  if (__love_osv == 3) return (int) er(sc3(NR_ftruncate, fd, 0, n));   /* netbsd pads before a 64-bit arg */
+  if (__love_osv == 3 || __love_osv == 5) return (int) er(sc3(NR_ftruncate, fd, 0, n));   /* netbsd and dragonfly pad before a 64-bit arg */
   return (int) er(sc2(NR_ftruncate, fd, n));
 #endif
 }
