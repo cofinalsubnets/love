@@ -585,9 +585,9 @@
            (hr a y ao (transportf gnl (lam l (gin y l)) (gedges a (lcat gobj old ten)) (gedges a old)
              (gedgesappl a old ten ao) i) (hs y j))
            (ghitsin sv (gedges a (lcat gobj old ten)) y i j))))
-       (lam at (ginappr a (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) rem)
+       (lam an (ginappr a (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) rem)
          (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) (gfst ten))
-         (gfilterin (lam o (ghits sv (gedges o (lcat gobj old ten)))) a (gfst ten) at
+         (gfilterin (lam o (ghits sv (gedges o (lcat gobj old ten)))) a (gfst ten) an
            (ghitsin sv (gedges a (lcat gobj old ten)) y i j)))))))
  ; a block that ran out remembers no new tenure, so a second pass tenures every survivor:
  ; with none left, any rem set is complete
