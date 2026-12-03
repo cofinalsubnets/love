@@ -4,6 +4,8 @@
 ; data part named hearts-data, which the root finds by its name
 ;   love .. pcimage.l root OUT LOVE [STAMP [SITE]]       writes OUT/root.cpio, the kernel's input
 ;   love .. pcimage.l fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]]   writes OUT/fat.img
+;   love .. pcimage.l dir OUT KERNEL EFI KELF [INITRD]      writes the same files into OUT, a
+;     directory to lay on a FAT already there (/hearts on an ESP), the loader as hearts.efi
 ; (load with -l src/apps/tar.l -l src/apps/cpio.l -l src/apps/sqfs.l)
 ;   LOVE is a baked x64 love, KERNEL the bzImage, EFI love's BOOTX64.EFI, KELF the love.elf it
 ;   starts, SECTORS the FAT's size and AT its part's first sector (the boot sector's hidden
@@ -128,9 +130,13 @@
 
    verb (as 0)
    odir (as 1)
-   ; root's words: OUT LOVE STAMP SITE; fat's: OUT KERNEL EFI KELF SECTORS AT STAMP INITRD
+   ; root's words: OUT LOVE STAMP SITE; fat's: OUT KERNEL EFI KELF SECTORS AT STAMP INITRD;
+   ; dir's: OUT KERNEL EFI KELF INITRD
    (opt i d) (#as > i ? (as i) d)
    stamp (read (opt (verb = "root" ? 3 7) "0"))
+   ; the boot files beside their loader, wherever it sits: inle reads them from its own directory
+   (boots efi ird kernel) [[efi (rd (as 3))] ["love.elf" (rd (as 4))] ["love.stay" "stay\n"]
+                                ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
    (mkroot _)
     (: love (rd (as 2))
        site (#as > 4 ? (sqfs-tree (as 4) @ ['dir _ ks] ks ()) ())
@@ -142,10 +148,16 @@
        nsec (read (as 5))
        at (read (opt 6 "0"))
        _ (2 * #kernel + #(ird || "") + 16 * 1048576 < nsec * 512 || gone "the FAT holds no second bzImage")
-       fs [["EFI/BOOT/BOOTX64.EFI" (rd (as 3))] ["love.elf" (rd (as 4))] ["love.stay" "stay\n"]
-           ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
+       fs (boots "EFI/BOOT/BOOTX64.EFI" ird kernel)
        (uwrite (odir + "/fat.img") (fatimg at "HEARTS" nsec (fs + (ird ? [["root.cpio" ird]] ()))),
         say err "hearts-pcimage: fat.img\n"))
+   (mkdir_ _)
+    (: kernel (rd (as 2))
+       ird (#as > 5 ? (rd (as 5)) ())
+       fs (boots "hearts.efi" ird kernel + (ird ? [["root.cpio" ird]] ()))
+       (each fs (x \ x @ [n b] (uwrite (odir + "/" + n) b)),
+        say err "hearts-pcimage: \(#fs) files in \(odir)\n"))
    (? (verb = "root" && 2 < #as) (mkroot 0)
       (verb = "fat" && 5 < #as) (mkfat 0)
-      (gone "usage: pcimage.l root OUT LOVE [STAMP [SITE]] | fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]]")))
+      (verb = "dir" && 4 < #as) (mkdir_ 0)
+      (gone "usage: pcimage.l root OUT LOVE [STAMP [SITE]] | fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]] | dir OUT KERNEL EFI KELF [INITRD]")))
