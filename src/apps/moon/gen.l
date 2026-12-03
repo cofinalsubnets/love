@@ -5001,14 +5001,9 @@
            (grp l seen ord)
             (!(two? l) ? [seen (rev ord)]
                (: p <l t <>p old (seen t)
-                  (grp >l (pin seen t (old + [<p])) (two? old ? ord (t . ord)))))
-           (lay ts seen a)
-            (!(two? ts) ? a
-               (<ts @ t
-                  (lay >ts seen (a + map (b \ ['label b]) (seen t)
-                                    + [['raw (bts t (#t - 1) () + '(0))]]))))
+                  (grp >l (pin seen t (<p . old)) (two? old ? ord (t . ord)))))
            gs (grp ss {} ())
-           (lay <>gs <gs acc))
+           (acc + catmap (t \ map (b \ ['label b]) (rev (<gs t)) + [['raw (bts t (#t - 1) () + '(0))]]) <>gs))
        ; may a named section go read-only: ro? of every member, one writable deciding for all;
        ; the const gate first, so a writable section never images anything
        (xro? nm)
@@ -5043,16 +5038,15 @@
                 (map (nm \ [nm (globs (rev (g 'globs) + rev (g 'statics)) nm () ()) (xro? nm)]) xnames @ l
                    (any (x \ bad? (x 1)) l ? 'bad l)))
           ; each switch's jump table: a label, then 4-byte self-relative entries (label differences, settled at link)
-          jt (foldl (a \ p \ a + [['align 4] ['label <p]] + [['raw <>p]])
-                    () (rev (g 'jtabs)))
+          jt (catmap (p \ [['align 4] ['label <p] ['raw <>p]]) (rev (g 'jtabs)))
           (foldl (a \ x \ a || bad? x) () [gb sb zg zs rg rs cg cs nb ib xb] ? 'bad
              [(gb + sb + clits (rev (g 'clits))) nb ib xb (zg + zs)
               (rg + rs + cg + cs + jt + strs (g 'strs) () + dbls g)])))
        ; the static compound literals, each aligned as its type asks
-       (clits l) (foldl (a \ c \ a + [['align (c 1)] ['label <c] ['raw (c 2)]]) () l)
+       (clits l) (catmap (c \ [['align (c 1)] ['label <c] ['raw (c 2)]]) l)
        ; the double pool: 8-aligned blocks in pattern order (keys are unsorted; the lay must not drift)
-       (dbls g) (foldl (a \ u \ a + [['align 8] ['label (dbname u)] ['raw ((mp? g ? rev 1) (le64 u))]])
-                       () (sort (keys (g 'dbls))))
+       (dbls g) (catmap (u \ [['align 8] ['label (dbname u)] ['raw ((mp? g ? rev 1) (le64 u))]])
+                        (sort (keys (g 'dbls))))
 
    ; every nom in a form tree, pinned into a tablet: the dead-static sweep's reference relation,
    ; over-approximate on purpose (an opcode or a register name counts too; a miss is a wild jump)
