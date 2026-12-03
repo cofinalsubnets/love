@@ -116,6 +116,30 @@
  (defn sdsoundb (pi o bool k nat r sdtm v nat bool)
    (lam o k r v (bool_rect (lam q bool) (bxbox (bxhoist (sdbx r)) (succ v)) true (sdpremb o k r v)))))
 
+; --- the run's slots: a new slot goes last, a set changes only its own ---
+(test
+ (elq sdgetnew (pi s (list sdslot) w sdslot l nat h (paths bool (natgtb (llen sdslot s) l) true)
+       (paths sdslot (sdget (sdnew s w) l) (sdget s l)))
+   (lam s w (ind s (lam l h (absurd (nopathsfalsetotrue h)))
+     (lam x t ih (lam l (nind l (lam h rfl) (lam j r (lam h (ih j h)))))))))
+ (elq sdgetnewat (pi s (list sdslot) w sdslot (paths sdslot (sdget (sdnew s w) (llen sdslot s)) w))
+   (lam s w (ind s rfl (lam x t ih ih))))
+ (elq sdlennew (pi s (list sdslot) w sdslot (paths nat (llen sdslot (sdnew s w)) (succ (llen sdslot s))))
+   (lam s w (ind s rfl (lam x t ih (cong (lam n (succ n)) ih)))))
+ (elq sdlenset (pi s (list sdslot) l nat w sdslot (paths nat (llen sdslot (sdset s l w)) (llen sdslot s)))
+   (lam s (ind s (lam l w rfl) (lam x t ih (lam l w (nind l rfl (lam j r (cong (lam n (succ n)) (ih j w)))))))))
+ (elq sdgetsetat (pi s (list sdslot) l nat w sdslot h (paths bool (natgtb (llen sdslot s) l) true)
+       (paths sdslot (sdget (sdset s l w) l) w))
+   (lam s (ind s (lam l w h (absurd (nopathsfalsetotrue h)))
+     (lam x t ih (lam l w (nind l (lam h rfl) (lam j r (lam h (ih j w h)))))))))
+ (elq sdgetsetne (pi s (list sdslot) l nat m nat w sdslot h (paths bool (nateqb l m) false)
+       (paths sdslot (sdget (sdset s l w) m) (sdget s m)))
+   (lam s (ind s (lam l m w h rfl)
+     (lam x t ih (lam l (nind l
+       (lam m (nind m (lam w h (absurd (nopathstruetofalse h))) (lam j r (lam w h rfl))))
+       (lam i r (lam m (nind m (lam w h rfl) (lam j r2 (lam w h (ih i j w h))))))))))))
+ (elq sdgetnil (pi l nat (paths sdslot (sdget (lnil sdslot) l) sdempty)) (lam l rfl)))
+
 ; --- forms to and from love ---
 (: sd-syms '(qa qb qc qf qg qx qy qr)
    (sd-num s) (: (go l i) (? (atom? l) (scare 'sd-sym s) (<l == s) i (go >l (i + 1))) (go sd-syms 0))
