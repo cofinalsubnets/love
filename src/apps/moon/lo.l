@@ -145,7 +145,13 @@
                    (lomk g @ l (lomk g @ h
                       (op @ '+ [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)]
                             '- [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)]
-                            '* (? (av? g)   ; libgcc's __mulsi3 over r25:r22 and r21:r18
+                            '* (? (av? g && (lozx? fa ah || losx? g fa ah) && (lozx? fb bh || losx? g fb bh))
+                                   ; two widened words: libgcc's widening multiply, r19:r18 by r27:r26
+                                   (: za (lozx? fa ah) zb (lozx? fb bh)
+                                      [rt [l h] (fs + [['mov 'r3 (za || !zb ? al bl)] ['mov 'r7 (za || !zb ? bl al)] '(cuse r3 r7)
+                                                       ['call (? (za && zb) '__umulhisi3 (za || zb) '__usmulhisi3 '__mulhisi3)]]
+                                                   + (rp g @ [a b] [['mov l a] ['mov h b]]))])
+                                  (av? g)   ; libgcc's __mulsi3 over r25:r22 and r21:r18
                                    [rt [l h] (fs + (ap g 0 @ [a b] (ap g 2 @ [c e] [['mov a al] ['mov b ah] ['mov c bl] ['mov e bh] ['cuse a b c e]]))
                                                  + [['call '__mulsi3]] + (rp g @ [a b] [['mov l a] ['mov h b]]))]
                                   (rv32? g || mp? g)
@@ -1071,7 +1077,8 @@
    ; -- branches: to L when e's truth is sense --
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
    lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli"
-            "__builtin_bswap16")
+            "__builtin_bswap16" "__builtin_add_overflow" "__builtin_sub_overflow" "__builtin_mul_overflow"
+            "__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p")
    ; avr's bit builtins call libgcc's helpers as avr-gcc does, which keep every register but their
    ; answers: name -> [helper words], the operand an int in r0, a long in r1:r0, a long long in r3..r0
    avbits '(("__builtin_popcount" __popcounthi2 1) ("__builtin_popcountl" __popcountsi2 2) ("__builtin_popcountll" __popcountdi2 4)
@@ -1492,7 +1499,7 @@
                          b (lox g env (as 2) @ 'bad 'bad
                               [_ p pf] (lomk g @ t (lomk g @ d
                                  ['int d (vfs a + vfs b + pf + [['mov 'r0 (vreg a)] ['mov 'r1 (vreg b)]
-                                          ['fix '(r0 r1) (x64? g ? '(r0 r1) (lokc g)) (ovfops g nm)]
+                                          ['fix '(r0 r1) (x64? g || av? g ? '(r0 r1) (lokc g)) (ovfops g nm)]
                                           ['mov t 'r0] ['mov d 'r1] ['st p 0 t]])])))))
               x (lox g env x)))
        ; |x| is infinite: the bits shifted past the sign are inf's

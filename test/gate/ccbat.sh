@@ -285,9 +285,8 @@ case $tgt in
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
     refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz 160-rangeinit
-      220-gnulibshapes 230-gnuc 253-case-range 256-inline-retaddr 260-inline-overflow
-      261-overflow-types 262-inline-weight 265-atomics 268-overflow-p 269-builtin-alloca
-      280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left 349-inline-body
+      220-gnulibshapes 230-gnuc 253-case-range 256-inline-retaddr 265-atomics
+      269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
@@ -303,7 +302,7 @@ case $tgt in
     # past a 2-byte int or a 4-byte double), refused at one level only, past the 328p's 2 KB of ram,
     # or near a minute on qemu's uno
     skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 207-repstring
-      215-tablerows 216-namedvarargs 217-chainorder 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
+      215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
       351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
@@ -312,7 +311,7 @@ case $tgt in
       145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl 172-condsplice
       175-offsetof 189-asmbits 192-anonunion 193-bswapcase 196-locallabel 197-ffsdigit
       202-asmdeadimm 209-procasm 212-narrowstore 213-postinc 214-bytegather 218-unsignedtypes
-      224-uprom 231-packunion 259-mode 263-swrap-table 271-asm-vector 284-asm-kr 287-sexpr-asm
+      224-uprom 231-packunion 259-mode 263-swrap-table 268-overflow-p 271-asm-vector 284-asm-kr 287-sexpr-asm
       291-enumahead 306-attrlist 311-coldsplit 313-desigover 316-rot64 320-mimm 322-typedef-aligned
       326-enum-wide 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist

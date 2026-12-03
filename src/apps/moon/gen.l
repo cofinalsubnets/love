@@ -729,7 +729,12 @@
        opb (rx + (? (bi = "__builtin_add_overflow") '(1 200)      ; add rax,rcx
                     (bi = "__builtin_sub_overflow") '(41 200)     ; sub rax,rcx
                     '(15 175 193)))                               ; imul rax,rcx
-       (? !(arm? g)
+       (? (av? g)                       ; add/adc or sub/sbc, V the overflow
+           (: (ab mn ops) ((cite 'holo 'avr-bytes) 'avr5 mn ops) a (bi = "__builtin_add_overflow")
+              [['raw (catall [(ab (a ? 'add 'sub) '((r 24) (r 22))) (ab (a ? 'adc 'sbc) '((r 25) (r 23)))
+                              (ab 'ldi '((r 22) (im 0))) (ab 'ldi '((r 23) (im 0)))
+                              (ab 'brvc '((rel 2))) (ab 'ldi '((r 22) (im 1)))])]])
+          !(arm? g)
            [['raw (opb + '(15 144 193) + rx + '(15 182 201))]]   ; op; seto cl; movzx rcx,cl
           ; xtensa has no flags: the overflow is the sign of (a^d)&(b^d), or (a^b)&(a^d) for a sub
           ((xt? g || mp? g) && bi = "__builtin_add_overflow")
@@ -3313,7 +3318,12 @@
        ; all three a signed machine word: the machine's own flag answers it (cgbuiltin's lane)
        (sw? ty) (!(usg? ty) && tsz g ty = wsize g)
        (? !(#args = 3 && elem ta ity && elem tb ity && elem tt ity && tsz g ta <= 8 && tsz g tb <= 8 && tsz g tt <= 8) ()
-          (sw? ta && sw? tb && sw? tt) ()
+          (sw? ta && sw? tb && sw? tt && !(av? g && bi = "__builtin_mul_overflow")) ()
+          (av? g && ta = tb && tb = tt && 1 < tsz g tt && bi != "__builtin_mul_overflow") (ovsame g bi args tr tt)
+          (av? g && tsz g ta <= 4 && tsz g tb <= 4) (ovnarrow g bi args ta tb tr tt)
+          (av? g && bi = "__builtin_mul_overflow"
+           && ((usg? ta && usg? tb) || ((!usg? ta || tsz g ta < 8) && (!usg? tb || tsz g tb < 8))))
+           (ovmul8 g args ta tb tr tt)
           (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
              (v n) ['var ".ov\(k)\(n)"]
              (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
@@ -3351,6 +3361,59 @@
                + (mul ? mu add)
                + [['expr ['asn (rx || ['deref (v "r")]) ['cast tt ['cond n ['un 'neg m] m]]]]])
               ['lor o ['un 'not fit]] 'int])))
+   ; ..on avr, an add or sub within one type: t wraps at its width, and the signs, or for an unsigned
+   ; the order, say whether it fit
+   (ovsame g bi args tr ty)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       add (bi = "__builtin_add_overflow")
+       U (ty @ 'short 'ushort 'int 'uint 'long 'ulong 'llong 'ullong ty)
+       a (v "a") b (v "b") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ['sexpr
+        ([(d "a" ty <args) (d "b" ty <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "t" ty ['cast ty ['bin (add ? '+ '-) ['cast U a] ['cast U b]]])
+          ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (? (usg? ty) ['bin 'lt (add ? t a) (add ? a b)]
+           add ['bin 'lt ['bin '& ['bin '^ a t] ['bin '^ b t]] z]
+           ['bin 'lt ['bin '& ['bin '^ a b] ['bin '^ a t]] z])
+        'int])
+   ; ..on avr, operands of 4 bytes or less: e, a op b exact in twice the wider one's width (unsigned
+   ; for an unsigned product), stored to *r as t, which fit when t widens back to e, and a signed t
+   ; of an unsigned product is not negative
+   (ovnarrow g bi args ta tb tr tt)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       op (? (bi = "__builtin_add_overflow") '+ (bi = "__builtin_sub_overflow") '- '*)
+       uu (op = '* && usg? ta && usg? tb)
+       W (max (tsz g ta) (tsz g tb) @ 1 (uu ? 'uint 'int) 2 (uu ? 'ulong 'long) (uu ? 'ullong 'llong))
+       e (v "e") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ['sexpr
+        ([(d "a" ta <args) (d "b" tb <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "e" W ['bin op ['cast W (v "a")] ['cast W (v "b")]]) (d "t" tt ['cast tt e])
+          ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (: ne ['bin 'ne ['cast W t] e]
+           (uu && !usg? tt ? ['lor ne ['bin 'lt t z]] ne)) 'int])
+   ; ..on avr, a product with a long long operand: lib/avr/ovf.c's helper, unsigned when both are,
+   ; gives p and whether it fit in 64 bits; then t, p stored to *r, fits as ovnarrow's. a signed
+   ; product to an unsigned long long asks the helper whether it fits that, and answers it
+   (ovmul8 g args ta tb tr tt)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       u (usg? ta && usg? tb) W (u ? 'ullong 'llong) fn (u ? "__umulovdi" "__mulovdi")
+       uw (!u && usg? tt && tsz g tt = 8) _ (pin (g 'fns) fn 1, pin (g 'sigs) fn ['int ([W W ['ptr W]] + (u ? () ['int])) ()])
+       p (v "p") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ne ['lor (v "o") ['bin 'ne ['cast W t] p]]
+       ['sexpr
+        ([(d "a" ta <args) (d "b" tb <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "p" W z) (d "o" 'int ['call ['var fn] ([['cast W (v "a")] ['cast W (v "b")] ['addr p]] + (u ? () [['num (uw ? 1 0)]]))])
+          (d "t" tt ['cast tt p]) ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (? uw (v "o") (!usg? tt = !u) ne ['lor ne ['bin 'lt (u ? t p) z]]) 'int])
    ; -- the inline lane: a small (or always_inline) fn splices its body at the call site, each arg in
    ; a fresh 8-byte temp, each return into r0 then a jump to the splice's end label --
    ; an always_inline body splices without its canary, each return as written: the caller's frame is the one guarded
