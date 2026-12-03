@@ -1098,10 +1098,15 @@
    ; avrdi.o: long long's, over di.c and dicvt.c, a long long in r25:r18 and the right one in
    ; r17:r10 where the body's C wants them already; add, subtract, compare, negate and rotate laid
    ; here, the compares answering in SREG, the _s8 forms taking a signed byte in r26
+   ; avrbit.o: popcount, parity, clz, ctz, ffs and bswap over bits.c, each operand where its body wants it
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
        hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
        hs (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+             (nm = "avrbit.o")
+              (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
+                   '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
+                     __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
              (nm = "avrdi.o")
               (map (h \ [h (elem h '(__floatdisf __floatundisf) ? hl dl) ()])
                    '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3 __floatdisf __floatundisf __fixsfdi __fixunssfdi))
@@ -1332,8 +1337,8 @@
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
-       ; is its helpers alone, under libgcc's names, and avrhw.o, avrmul.o and avrdi.o laid here
-       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()] ["avrdi.o" "" ()]])
+       ; is its helpers alone, under libgcc's names, and avrhw.o, avrmul.o, avrdi.o and avrbit.o laid here
+       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()] ["avrdi.o" "" ()] ["avrbit.o" "" ()]])
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)

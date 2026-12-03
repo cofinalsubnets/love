@@ -444,9 +444,9 @@
                 ; gcc's typedef names for the wide pair
                  pin (t 'types) "__int128_t" 'i128,
                  pin (t 'types) "__uint128_t" 'u128,
-                ; the bswap trio types unsigned: compare/divide/sizeof read the width
+                ; the bswap trio types unsigned at its exact width: compare/divide/sizeof read it
                  pin (t 'sigs) "__builtin_bswap16" '(ushort (ushort) ()),
-                 pin (t 'sigs) "__builtin_bswap32" '(uint (uint) ()),
+                 pin (t 'sigs) "__builtin_bswap32" (tmint (ptm t) = 2 ? '(ulong (ulong) ()) '(uint (uint) ())),
                  pin (t 'sigs) "__builtin_bswap64" (psll? t ? '(ullong (ullong) ()) '(ulong (ulong) ())),
                 ; the popcount trio: an unsigned operand, a plain int result
                  pin (t 'sigs) "__builtin_popcount" '(int (uint) ()),
@@ -1698,7 +1698,7 @@
           (tusg? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
    ; a bit builtin's name -> (op operand-type) | ()
    (bltab tm nm)
-    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" '(bswap uint)
+    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" ['bswap (tmint tm = 2 ? 'ulong 'uint)]
           "__builtin_bswap64" ['bswap (tmlong tm = 8 ? 'ulong 'ullong)]
           "__builtin_clz" '(clz uint) "__builtin_clzl" '(clz ulong) "__builtin_clzll" '(clz ullong)
           "__builtin_ctz" '(ctz uint) "__builtin_ctzl" '(ctz ulong) "__builtin_ctzll" '(ctz ullong)

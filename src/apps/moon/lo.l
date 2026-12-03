@@ -1070,7 +1070,26 @@
 
    ; -- branches: to L when e's truth is sense --
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
-   lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli")
+   lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli"
+            "__builtin_bswap16")
+   ; avr's bit builtins call libgcc's helpers as avr-gcc does, which keep every register but their
+   ; answers: name -> [helper words], the operand an int in r0, a long in r1:r0, a long long in r3..r0
+   avbits '(("__builtin_popcount" __popcounthi2 1) ("__builtin_popcountl" __popcountsi2 2) ("__builtin_popcountll" __popcountdi2 4)
+            ("__builtin_clz" __clzhi2 1) ("__builtin_clzl" __clzsi2 2) ("__builtin_clzll" __clzdi2 4)
+            ("__builtin_ctz" __ctzhi2 1) ("__builtin_ctzl" __ctzsi2 2) ("__builtin_ctzll" __ctzdi2 4)
+            ("__builtin_ffs" __ffshi2 1) ("__builtin_ffsl" __ffssi2 2) ("__builtin_ffsll" __ffsdi2 4)
+            ("__builtin_bswap32" __bswapsi2 2) ("__builtin_bswap64" __bswapdi2 4))
+   (avbit nm) (filter (e \ <e = nm) avbits @ ((_ . r) . _) r _ ())
+   ; ..laid: a swap answers its operand's width, the rest an int in r0
+   (lobav g env [h k] as)
+    (lox g env <as @ 'bad 'bad
+       v (lotr g v (k @ 1 'uint 2 'ulong 'ullong) @ 'bad 'bad
+            [ty r fs]
+             (: rs (k @ 1 '(r0) 2 '(r1 r0) (lokr g))
+                os (elem h '(__bswapsi2 __bswapdi2) ? rs '(r0))
+                ds (map (_ \ lomk g) os)
+                b (fs + lowmv rs (k = 1 ? [r] r) + [['fix rs os [['call h]]]] + lowmv ds os)
+                (#os = 1 ? ['int <ds b] [ty ds b]))))
    lobi32 '("__builtin_expect" "__builtin_prefetch" "__builtin_inf" "__builtin_nan" "__builtin_nanf"
             "__builtin_trap" "__builtin_unreachable" "__builtin_return_address" "__builtin_frame_address"
             "__builtin_clz" "__builtin_clzl" "__builtin_clzll" "__builtin_ctz" "__builtin_ctzl" "__builtin_ctzll"
@@ -1448,7 +1467,8 @@
    (lobi g env nm as)
     (: (one f) (lobi1 g env <as @ 'bad 'bad [vt r fs] (f r @ 'bad 'bad [t d fs2] [t d (fs + fs2)]))
        ll (elem nm '("__builtin_clzll" "__builtin_clzl" "__builtin_ctzll" "__builtin_ctzl"))
-       (? (ilp32? g && nelem nm lobi32 || av? g && nelem nm lobi16) (lono g ['call nm])
+       (? (av? g && avbit nm) (lobav g env (avbit nm) as)
+          (ilp32? g && nelem nm lobi32 || av? g && nelem nm lobi16) (lono g ['call nm])
           (elem nm '("__builtin_expect" "__builtin_prefetch")) (lobi1 g env <as)
        ; the _p forms: the plain one, storing to a fresh temp of the third operand's type
        (elem nm '("__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p"))
@@ -1518,9 +1538,11 @@
                   (aa32? g ? (lono g ['call nm]) (lobp g env <as 0 (ctzops g w)))
                  (one (v \ lofix g v (x64? g || a64? g ? () (lokc g)) (ctzops g w)))))
           (nm = "__builtin_bswap16")
-           (one (v \ loren g v '((li r2 255) (mov r1 r0) (shr r1 8) (and r1 r1 r2)
-                                 (and r0 r0 r2) (shl r0 8) (or r0 r0 r1))))
-          (nm = "__builtin_bswap32") (one (v \ loren g v bsw32))
+           ; avr's word is the short itself, typed so it widens by zeros
+           (one (v \ loren2 g [['r0 v]] 'r0 (av? g ? 'ushort (wty g))
+                         '((li r2 255) (mov r1 r0) (shr r1 8) (and r1 r1 r2) (and r0 r0 r2) (shl r0 8) (or r0 r0 r1))))
+          ; on a 4-byte word the answer is the uint itself, typed so it widens by zeros
+          (nm = "__builtin_bswap32") (one (v \ loren2 g [['r0 v]] 'r0 (wsize g = 4 ? 'uint (wty g)) bsw32))
           (nm = "__builtin_bswap64" && llp? g) (lobp g env <as 1 (bs64ops g))
           (nm = "__builtin_bswap64")
            (one (v \ loren g v '((li r2 71777214294589695)
