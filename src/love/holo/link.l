@@ -60,8 +60,10 @@
    ; a segment's address for file offset f: the next page at or after v plus f's place in a
    ; page, the least fresh-page address with p_vaddr = p_offset (mod a). a < 2 packs tight.
    (ld-lift a v f) (a < 2 ? v (ld-align a v + f % a))
-   ; an executable's header room: the elf header, n phdrs, and netbsd's note
-   (ld-ehsz w32 n nb?) ((w32 ? 52 64) + (w32 ? 32 56) * n + (nb? ? 24 0))
+   ; an executable's header room: the elf header, n phdrs, and nz bytes of ident notes
+   (ld-ehsz w32 n nz) ((w32 ? 52 64) + (w32 ? 32 56) * n + nz)
+   ; the ident notes a BSD's exec wants: netbsd's everywhere, dragonfly's on x64 after it
+   (ld-notesz mach) (mach = 62 ? 52 24)
    ; relocation arithmetic is modular; % truncates, so a negative sum is folded up
    (ld-u64 v) (v % 18446744073709551616 @ r
                  (r < 0 ? (r + 18446744073709551616) r))
@@ -1404,7 +1406,7 @@
        ; an alloc section so strip keeps it, on the ISAs that can meet a BSD
        bsd? (elem mach '(62 183 243 3) || thumb-hosted? target)
        nb? (wx? && bsd?)
-       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) nb?)
+       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) (nb? ? (ld-notesz mach) 0))
        nrel (pie ? (ld-nabs objs) 0)
        tal (ld-tlsalign objs)
        sv (ld-script objs (ld-dscript objs base hdrsz pg wx? pie nrel tal) ld-homesec)
@@ -1470,9 +1472,13 @@
        ist (img? ? (ld-align 16 iaddr) iaddr)
        isho (ioff + (ist - iaddr))
        iszr (iend - ist)
-       nbo (hdrsz - 24)
+       nz (ld-notesz mach)
+       nbo (hdrsz - nz)
        nbnote (nb? ? (catall [(le32 7) (le32 4) (le32 1)                 ; namesz descsz netbsd_tag
-                              '(78 101 116 66 83 68 0 0) (le32 1000000000)]))   ; "NetBSD\0\0", 10.0
+                              '(78 101 116 66 83 68 0 0) (le32 1000000000)   ; "NetBSD\0\0", 10.0
+                              (mach = 62 ? (catall [(le32 10) (le32 4) (le32 1)   ; nt_dragonfly_abi_tag
+                                                    '(68 114 97 103 111 110 70 108 121 0 0 0)   ; "DragonFly\0\0\0"
+                                                    (le32 600400)]) ())]))     ; 6.4
        st (ld-stab (L 'rows) (w32 ? elf-sym32 elf-sym) (w32 ? 16 24))
        ; e_shstrndx and .symtab's sh_link are fixed at 10 and 9, so new sections go last.
        ; an object says love_nifs, a C identifier, so GNU ld synthesizes its brackets; the
@@ -1481,7 +1487,7 @@
        ; ld-dbg's sections, the file's last before the headers: no loader reads them
        dbg (peep L 'dbg ())
        shstr (o-strtab ('(".text" ".rodata" ".data" ".love.nifs" ".love.rela" ".bss" ".love.image"
-                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.netbsd.ident")
+                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.tag")
                         + (tls? ? '(".tdata")) + map cap dbg))
        (snm k) (<>shstr k)
        symo (ld-align 8 endf) symz #<st
@@ -1508,7 +1514,7 @@
                     (shf (snm 9) 3 0 0 ssto sstz 0 0 1 0)
                     (shf (snm 10) 1 48 0 cmto cmtz 0 0 1 1)                     ; .comment: merge|strings, no alloc
                     (0 < rdmz ? (shf (snm 11) 1 32 0 rdmo rdmz 0 0 1 0) ())    ; .love.README: strings, no alloc
-                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo 24 0 0 4 0))     ; sht_note, alloc: strip keeps it
+                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo nz 0 0 4 0))     ; sht_note, alloc: strip keeps it
                     (tls? ? (shf (snm 13) 1 1027 tl0 (tl0 - base - sk) (tl1 - tl0) 0 0 tal 0))]
                    + o-mapi (\ k d (shf (snm (13 + ?tls? + k)) 1 (d 1) 0 (dos k) (d 2) 0 0 1 (d 1 & 32 ? 1 0))) dbg))   ; alloc|write|tls
        ; w^x: headers + code r-x; literals r; .data through love_rela, bss in memsz, rw; the
@@ -1520,7 +1526,7 @@
                     (phf 1 6 (d0 - base - sk) d0 d0 (dend - d0) (bend - d0) pg)]
                  [(phf 1 7 0 base base (dend - base) (bend - base) pg)])
             + (img? ? [(phf 1 6 isho ist ist iszr iszr pg)])
-            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) 24 24 4)])
+            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) nz nz 4)])
             + (tls? ? [(phf 7 4 (tl0 - base - sk) tl0 tl0 (tl1 - tl0) (tl1 - tl0) tal)])
             ; ..and pt_gnu_stack rw: without it a 32-bit arm kernel reads every map as
             ; executable, for the process and all it execs

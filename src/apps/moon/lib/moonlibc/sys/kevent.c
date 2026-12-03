@@ -1,8 +1,8 @@
 #include <sys/event.h>
 #include "../impl.h"
 
-#ifdef LvMac
-/* macos: freebsd's head in 32 bytes, no ext, repacked through a buffer like netbsd's */
+#if defined(LvMac) || defined(LvDfly)
+/* macos and dragonfly: freebsd's head in 32 bytes, no ext, repacked through a buffer like netbsd's */
 static int __love_mackev(int kq, struct kevent const *ch, int nch,
                          struct kevent *ev, int nev, struct timespec const *ts) {
   struct __mac_kevent b[8];
@@ -34,8 +34,8 @@ static int __love_mackev(int kq, struct kevent const *ch, int nch,
 int kevent(int kq, struct kevent const *ch, int nch,
            struct kevent *ev, int nev, struct timespec const *ts) {
   if (__love_osv < 2) { errno = ENOSYS; return -1; }
-#ifdef LvMac
-  if (__love_osv == 4) return __love_mackev(kq, ch, nch, ev, nev, ts);
+#if defined(LvMac) || defined(LvDfly)
+  if (__love_osv >= 4) return __love_mackev(kq, ch, nch, ev, nev, ts);
 #endif
   int nb = __love_osv == 3;
   long nr = nb ? 435 : NR_fb_kevent;   /* __kevent50 */

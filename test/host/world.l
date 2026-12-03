@@ -1434,24 +1434,22 @@
    sky (f (64 * 2 + 32)) far (f (64 * 20 + 32))
  (test (ml 'mist 'near = 1.0) (sky = 51 * 65536 + 77 * 256 + 102) (mag ((far >> 16 & 255) - 51) <= 2) (mag ((far & 255) - 102) <= 2)
        (has? (lv "(room [0 0 0] [4 4 4]) (mist (rgb 0 0 0) 5 2)") "(mist (rgb r g b) near far)")))
-; banks of mist: said, and drawn as a glow over the land where they lie, none where none are
-(: (bl b) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 10 44]) (start [20 0 20] 0 -10) " + b
-                       + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
-   (lit l) (: st (world-new 64 40 l "") _ (pins st 'cut () 'mt 3.0) _ (world-pens st) _ (world-pens st) f (st 'framed)
-     (net (map (i \ f i >> 8 & 255) ^(64 * 40))))
-   with (bl "(banks 30 12 (rgb 0.3 0.3 0.3) [0.5 0])") bare (bl "")
- (test (with 'banks 'n = 30) (with 'banks 'wind = [0.5 0.0]) (lit with > lit bare)
-       (has? (lv "(room [0 0 0] [4 4 4]) (banks 0 1 (rgb 0 0 0) [0 0])") "(banks n r (rgb r g b) [x z])")))
-; a beam: said; its spot, searching, come onto the roller keeps to it and shows its colour and
-; lights it; one far off searches on
-(: (bw b z) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 " + show z + "] 0 -10) "
-                         + "(roller 0.35 (rgb 1 0 0) 0.25) " + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
-   bm "(beam 30 3 1.5 (rgb 1 1 1))"
+; a level's feat: moved with each slice of a frame's motion, its own picture laid after the
+; level's textures and a moving light's pool's, named by feat-pic, and its light over the roller
+; showing its colour, red; glows-soft said
+(: (fl b) (world-read ("(borrow (mesh mesh-pic)) (: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) "
+                       + "(: tf {'key 'tf 'pics [(mesh-pic 4 4 (\\ x y [1.0 1.0 1.0]))] "
+                       + "'move (\\ st dt (: m (peep st 'tf () @ () (: m {'n 0} (pin st 'tf m, m)) m m) _ (pin m 'n (m 'n + 1)) "
+                       + "st)) "
+                       + "'lights (\\ st [{'at [20.0 1.5 34.0] 'c [3.0 3.0 3.0] 'r 4.0}])}) "
+                       + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 34] 0 -10) (roller 0.35 (rgb 1 0 0) 0.25) "
+                       + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
    (run l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (each ^30 (_ \ (pins st 'dt (1.0 / 30.0) 'mf 0, world-move st)))
-     _ (world-pens st) _ (world-pens st) b (filter (b \ b 'kind = 'player) (st 'balls) @ l <l)
-     [(peep (peep st 'beam {}) 'lock 0) (peep b 'beam-k 0.0) (net (map (i \ st 'framed i >> 8 & 255) ^(64 * 40)))])
-   on (run (bw bm 34)) off (run (bw bm 20)) bare (run (bw "" 34))
- (test ((bw bm 34) 'beam 'r = 3.0) (on 0 = 1) (on 1 > 0.99) (off 0 = 0) (off 1 < 0.01) (on 2 > bare 2)
-       (has? (lv "(room [0 0 0] [4 4 4]) (beam 30 0 1 (rgb 1 1 1))") "(beam h r speed (rgb r g b))")))
+     _ (world-pens st) _ (world-pens st)
+     [(peep (peep st 'tf {}) 'n 0) (feat-pic st 'tf) #(st 'sc 'texs) (net (map (i \ st 'framed i >> 16 & 255) ^(64 * 40)))])
+   on (run (fl "(play tf [0 0 0] {})")) bare (run (fl ""))
+ (test (on 0 = 30) (on 1 = on 2 - 1) (bare 1 = ()) (on 2 = bare 2 + 2) (on 3 > bare 3)
+       ((lv "(room [0 0 0] [4 4 4]) (glows-soft 2)") 'glows-soft = 2.0)
+       (has? (lv "(room [0 0 0] [4 4 4]) (glows-soft 0)") "(glows-soft METRES)")))
 (test_fin ())
 (puts "world: ok\n")
