@@ -1458,5 +1458,19 @@
    (blue l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (world-pens st) _ (world-pens st) f (st 'framed)
      (net (map (i \ (f i & 255) - (f i >> 16 & 255)) ^(64 * 40))))
  (test (blue (fe "(play te [0 0 0] {})")) > blue (fe "") + 64 * 40 * 20))
+; ..and its sky, painted where nothing is drawn in place of the mist's colour
+(: ls (world-read ("(: ts {'key 'ts 'env (\\ st {'sky {'sun [0.0 1.0 0.3] 'cover 'clear 'gradient [[0.0 0.6 0.0] [0.0 0.9 0.0]]}})}) "
+                   + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 20] 0 0) (moonlight [-1 1 0] (rgb 0.5 0.5 0.5)) (mist (rgb 0.1 0.1 0.1) 2 20) "
+                   + "(play ts [0 0 0] {}) (land (texture 8 8 1 '((fill (rgb 0.5 0.5 0.5)))) [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   st (world-new 64 40 ls "") _ (pins st 'cut () 'ph 0.6) _ (world-pens st) _ (world-pens st) f (st 'framed) top (map (i \ f i) ^64)
+   ; ..and what of a light gets through its cloud, a disc's and a glow's share a way
+   c (cloud-through st [[0.0 1.0 0.0] [1.0 0.2 0.0]]) _ (test (#c = 2 && all (q \ #q = 2 && all (x \ 0.0 <= x && x <= 1.0) q) c && cloud-through st [0.0 1.0 0.0] = c 0))
+ (test (all (p \ (p >> 8 & 255) > (p >> 16 & 255) + 20) top)))
+; ..all veiled, the mist's colour itself; no disc
+(: ls (world-read ("(: ts {'key 'ts 'env (\\ st {'sky {'sun [0.0 1.0 0.3] 'cover 'clear 'gradient [[0.0 0.6 0.0] [0.0 0.9 0.0]] 'disc 0.0 'veil 1.0}})}) "
+                   + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 20] 0 0) (moonlight [-1 1 0] (rgb 0.5 0.5 0.5)) (mist (rgb 0.1 0.1 0.1) 2 20) "
+                   + "(play ts [0 0 0] {}) (land (texture 8 8 1 '((fill (rgb 0.5 0.5 0.5)))) [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   st (world-new 64 40 ls "") _ (pins st 'cut () 'ph 0.6) _ (world-pens st) _ (world-pens st) f (st 'framed) top (map (i \ f i) ^64)
+ (test (all (p \ abs ((p >> 8 & 255) - 26) <= 2 && abs ((p >> 16 & 255) - 26) <= 2) top)))
 (test_fin ())
 (puts "world: ok\n")

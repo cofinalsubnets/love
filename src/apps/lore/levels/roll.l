@@ -8,7 +8,7 @@
 ; each time, only in the light; and the longer it is in the spot the more the beam heeds it,
 ; till it holds the ball, and the circle becomes a sun or a moon over a land the colours
 ; across from the ball's
-(borrow scenery (vec sq c+ c- c* dot hash01 smooth) (world placed mine player-of land-under near-to wrapped))
+(borrow scenery (vec sq c+ c- c* dot hash01 smooth) (world placed mine player-of land-under near-to wrapped cloud-through))
 
 (: lx 96.0 lz 96.0)                     ; the square, round each way
 ; the dunes: two long swells crossing and a short one on them, each a whole number of times
@@ -94,9 +94,16 @@
        a (c- [(near-to (O 0) (P 0) lx) (bm 'h) (near-to (O 1) (P 1) lz)] [(P 0) (land-under st (P 0) (P 1)) (P 1)]) u (c* (1.0 / sqrt (dot a a)) a)
        g (clock 0 % 1000003) day (hash01 (g + 3) < 0.5) hc (s 'hue + 0.5)
        hs (hc + 0.16 * (hash01 (g + 5) - 0.5)) hg (hc + 0.3 * (hash01 (g + 9) - 0.5))
+       ; ..and the sky over it of a hue of its own off the land's, across, a third or a quarter
+       ;   round, or beside it: by day bright, paler low down, its clouds near white; by night
+       ;   dark, its clouds that hue; clouds as thrown, and as they lie at an hour thrown
+       hk (hs + [0.5 0.3333 -0.3333 0.25 -0.25 0.0833 -0.0833] (int (7.0 * hash01 (g + 13))))
+       cv (['clear 'partly 'partly 'mostly] (int (4.0 * hash01 (g + 17)))) hr (24.0 * hash01 (g + 21))
        (pin s 'fall {'t (s 't) 'day day 'd u
-                     'mist (day ? (tint hs 0.7 0.85) (tint hs 0.7 0.2)) 'amb (day ? (tint hg 0.7 0.45) (tint hg 0.7 0.12))
-                     'c (day ? (tint (hs + 0.5) 0.2 1.7) (tint hs 0.3 0.8))}))
+                     'mist (day ? (tint hs 0.7 0.65) (tint hs 0.9 0.14)) 'amb (day ? (tint hg 0.7 0.3) (tint hg 0.9 0.08))
+                     'c (day ? (tint hs 0.85 1.2) (tint hk 0.7 0.5))
+                     'mid (day ? (tint hk 0.35 1.1) (tint hk 0.5 0.1)) 'top (day ? (tint hk 0.65 0.85) (tint hk 0.7 0.05))
+                     'cloud (day ? (tint hk 0.1 1.0) (tint hk 0.5 1.0)) 'cover cv 'hour hr}))
      ; ..how far through its fall the beam is, 0 before
      (fallen s) (peep s 'fall () @ () 0.0 f (smooth ((s 't - f 't) / beam-fall)))
      ; ..across the shaft, as far out as it goes and as bright, falling softly to nothing at its rims
@@ -136,8 +143,13 @@
              dv (c- D e) L (sqrt (dot dv dv)) u0 (c* (1.0 / L) dv) uf (fk = 0.0 ? u0 (c+ u0 (c* fk (c- (fl 'd) u0))))
              Q (c+ e (c* (2.0 / sqrt (dot uf uf)) uf)) rr (rd * 2.0 / L * (1.0 + fk * (fk = 0.0 ? 0.0 (fl 'day ? 1.5 0.6)))) n 24
              kc (kd + fk * (1.0 - kd))
-             (ring q f) (map (j \ (: a (tau * j / n) (vx Q (q * rr * cos a) (q * rr * sin a) (f * kc)))) ^n)
-             dvs ([(vx Q 0.0 0.0 (0.9 * kc))] + ring 0.8 0.9 + ring 0.95 0.6 + ring 1.05 0.2 + ring 1.2 0.0)
+             (ring q f) (map (j \ (: a (tau * j / n) [(q * rr * cos a) (q * rr * sin a) f])) ^n)
+             os ([[0.0 0.0 0.9]] + ring 0.8 0.9 + ring 0.95 0.6 + ring 1.05 0.2 + ring 1.2 0.0)
+             ; ..each point of it through what cloud lies over it as the sky's own sun is, its disc
+             ;   and its rim the glow, so a cloud's edge crosses it and thin cloud only veils it
+             ax (peep st 'eye-ru ())
+             tr (? (fk = 0.0 || !(two? ax)) (map (_ \ [1.0 1.0]) os) (cloud-through st (map (o \ c+ (c- Q e) (c+ (c* (o 0) (ax 0)) (c* (o 1) (ax 1)))) os)))
+             dvs (map (i \ (: o (os i) (vx Q (o 0) (o 1) (o 2 * kc * tr i (? (o 2 >= 0.6) 0 1))))) ^(#os))
              (fan o i) [o (1 + o + i) (1 + o + (i + 1) % n) -2]
              (band a b i) [[(a + i) (b + i) (b + (i + 1) % n) -2] [(a + i) (b + (i + 1) % n) (a + (i + 1) % n) -2]]
              dts (map (fan 0) ^n + catmap (j \ catmap (band (1 + j * n) (1 + (j + 1) * n)) ^n) ^3)
@@ -163,12 +175,20 @@
           (: lx (sf 'lx) lz (sf 'lz) r (bm 'r) x (s 'p 0) z (s 'p 1) O (peep s 'o (s 'p)) fk (fallen s)
              D [(near-to (O 0) x lx) (bm 'h) (near-to (O 1) z lz)] a (c- [x (land-under st x z) z] D) L (sqrt (dot a a))
              [{'at D 'c (c* ((1.0 - fk) * 1.36 * L * L) (bm 'c)) 'r (2.0 * L) 'aim a 'cone [(atan (0.75 * r / L)) (atan (1.25 * r / L))]}])))
-     ; ..the air as far through the fall as it is, from the level's own to the fall's
+     ; ..the air as far through the fall as it is, from the level's own to the fall's; the sky
+     ;   coming out from behind the mist's colour in steps, its foot the mist's so the land
+     ;   meets it; its sun where the light comes from, kept down for a moon so the stars come
+     ;   out; no disc of its own, the circle being the sun
+     sky-steps 32.0
      (env st) (: s (peep st 'beam ()) fl (tablet? s ? (peep s 'fall ()) ())
        (? (!(tablet? fl)) ()
           (: lv (st 'lvl) k (fallen s) ml (lv 'moonlight) (mix a b) (map (j \ a j + k * (b j - a j)) ^3)
-             {'mist (mix (lv 'mist 'c) (fl 'mist)) 'ambient (mix (peep lv 'ambient [0.0 0.0 0.0]) (fl 'amb))
-              'moon [(mix (ml 'd) (fl 'd)) (mix (ml 'c) (fl 'c))]})))
+             q (floor (sky-steps * k) / sky-steps)
+             m0 (lv 'mist 'c) d (fl 'd) mm (mix m0 (fl 'mist)) foot (map (j \ -(log (1.0 - min 0.99 (m0 j + q * (fl 'mist j - m0 j)))) / 1.5) ^3)
+             {'mist mm 'ambient (mix (peep lv 'ambient [0.0 0.0 0.0]) (fl 'amb))
+              'moon [(mix (ml 'd) d) (mix (ml 'c) (fl 'c))]
+              'sky {'sun (fl 'day ? d [(d 0) -0.25 (d 2)]) 'cover (fl 'cover) 'dye (fl 'cloud)
+                    'gradient [foot (fl 'mid) (fl 'top)] 'disc 0.0 'veil (1.0 - q) 'hour (fl 'hour)}})))
      {'key 'beam 'move move 'frame frame 'lights lights 'env env}))
 ; ..h metres up, its spot r across, searching at speed metres a second
 (: (beam h r v c) (play beam-feat [0 0 0] {'h (1.0 * h) 'r (1.0 * r) 'v (1.0 * v) 'c c}))
