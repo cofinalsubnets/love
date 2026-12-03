@@ -66,7 +66,10 @@ static u64 stayheap(void *handle, struct k_boot *kb) {
   if (*(u32 *) d == 7 && pa >= 0x100000 && pa + np * 4096 <= 0x100000000ull && np > bestn)
    best = pa, bestn = np; }
  if (bestn < 131072) return die("no free run of 512M below 4G");
- u64 n = bestn - 65536;                                // 256M stays the firmware's, for what it loads
+ // the run's low 256M stays the firmware's, for what it loads: a loader that asks for pages high
+ // under 1G (dragonfly's trampoline) gets them there, clear of a kernel it lays at 2M on
+ u64 n = bestn - 65536;
+ best += 65536 * 4096ull;
  if (efi_call(bs[5], 2, 2, n, (u64) &best, 0)) return die("no pages for the heap");
  kb->ram_n = 1, kb->ram[0].base = best, kb->ram[0].len = n * 4096;
  kb->efi_st = sys, kb->efi_image = handle, kb->efi_call = efi_call6, kb->efi_back = efi_back;
