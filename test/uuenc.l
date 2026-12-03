@@ -74,7 +74,8 @@
    (lall xeop (lam o (lall nat (lam d (lall nat (lam s (xert o d s)) (xeupto 16))) (xeupto 16))) xeops))
  (defn xeroundtrip (paths bool xeall true) (idpath true)))
 
-; --- the laid encoder: bytes in the kernel, laid, and holo's, on every op and register pair ---
+; --- the laid encoder: bytes in the kernel, laid, and holo's, by hand. test_encver sweeps all
+; 1792 and has llvm-mc read the laid bytes back (test/gate/encver.l) ---
 (: ue-ops '((xemov mov m) (xeadd add a) (xesub sub a) (xeand and a) (xeor or a) (xexor xor a) (xecmp cmp m))
    ; holo's registers by hardware number: r0..r3 rax..rbx, r4..r6 rbp rsi rdi, r7..r14 r8..r15, sp rsp
    ue-regs '(r0 r1 r2 r3 sp r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14)
@@ -89,8 +90,14 @@
    H (cite 'holo)
    (ue-holo o d s) (: r (ue-regs d) q (ue-regs s) m (o 1)
                       (H 'holo-hex 'x64 (o 2 == 'a ? [[m r r q]] [[m r q]])))
-   ue-cases (catmap (o \ catmap (d \ map (s \ [o d s]) ^16) ^16) ue-ops)
+   ; low and high registers each side, and r,r for xor's zeroing forms
+   ue-cases (catmap (o \ map (p \ [o (p 0) (p 1)]) '((0 1) (3 9) (8 15) (12 4) (5 5) (9 9))) ue-ops)
    ue-bad (filter (c \ (: o <(c 0) d (c 1) s (c 2) l (ue-laid o d s)
                         (l != ue-kernel o d s || (lit? H && ue-hex l != ue-holo (c 0) d s))))
                   ue-cases)
- (test (1792 = #ue-cases) (() = ue-bad)))
+ (test (() = ue-bad)
+       ("4889c8" = ue-hex (ue-laid 'xemov 0 1))      ; mov rax, rcx
+       ("4d01f9" = ue-hex (ue-laid 'xeadd 9 15))     ; add r9, r15
+       ("31ed" = ue-hex (ue-laid 'xexor 5 5))        ; xor ebp, ebp
+       ("4531c9" = ue-hex (ue-laid 'xexor 9 9))      ; xor r9d, r9d
+       ("4839e3" = ue-hex (ue-laid 'xecmp 3 4))))    ; cmp rbx, rsp

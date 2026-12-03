@@ -1017,18 +1017,20 @@ test_mx: host $(rocq_std)/.built
 	@$(call vclean,mx)
 endif
 
-# x86-64 encoders proved to invert a decoder. the reg-direct one is test/uuenc.l's, laid by uu2l
-# and held to holo under make test; here llvm-mc's decoder reads its bytes back
-test_encver: encver-llvm encver-rocq
-.PHONY: encver-llvm encver-rocq
-encver-llvm: host
-	@echo TEST test/gate/encllvm.l "(the laid uu encoder, read back by llvm-mc)"
-	@if command -v llvm-mc >/dev/null 2>&1; then \
-	   cat test/00-init.l test/uu.l test/uuenc.l test/gate/encllvm.l | $m > out/.encllvm.out 2>&1; r=$$?; \
-	   { [ $$r -eq 0 ] && grep -q "1792 / 1792 PASS" out/.encllvm.out; } \
-	     || { echo "FAIL the laid encoder against llvm-mc (exit $$r):"; grep -v '^\.*$$' out/.encllvm.out | tail -20; exit 1; }; \
-	   grep -o "encllvm:.*" out/.encllvm.out; rm -f out/.encllvm.out out/.encllvm.txt; \
-	 else . test/gate/skip.sh; gate_partly "  (encllvm skipped: no llvm-mc)"; fi
+# x86-64 encoders proved to invert a decoder. the reg-direct one is test/uuenc.l's, laid by uu2l:
+# on every op and register pair the kernel, the laid code and holo agree, and llvm-mc's decoder
+# reads the laid bytes back
+test_encver: encver-uu encver-rocq
+.PHONY: encver-uu encver-rocq
+encver-uu: host
+	@echo TEST test/gate/encver.l "(the laid uu encoder: kernel, holo, llvm-mc)"
+	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
+	 cat test/00-init.l test/uu.l test/uuenc.l test/gate/encver.l | ENCVER_NOLLVM=$$n $m > out/.encver.out 2>&1; r=$$?; \
+	 { [ $$r -eq 0 ] && grep -q "encver: 1792 / 1792 PASS" out/.encver.out \
+	   && { [ -n "$$n" ] || grep -q "encllvm: 1792 / 1792 PASS" out/.encver.out; }; } \
+	   || { echo "FAIL the laid encoder (exit $$r):"; grep -v '^\.*$$' out/.encver.out | tail -20; exit 1; }; \
+	 grep -o "enc[a-z]*:.*" out/.encver.out; rm -f out/.encver.out out/.encllvm.txt; \
+	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm skipped: no llvm-mc)"; fi
 
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
 test_extract test_big encver-rocq:
