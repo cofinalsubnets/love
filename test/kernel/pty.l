@@ -115,3 +115,16 @@
     st2 (wait p)
     (close mp,
      test (276 = st) ("^Z" = e) (0 = c) ("go\r\ngo\r\n" = t) (130 = st2))))
+
+; a child's own stdio is closed once it has ended, wherever the scheduler's switch fell as it
+; started: the calls before each walk the switch across the start, and the free fds are the
+; ones free before, once the signal watchers have heard their masters close
+(: dup (cite 'posix 'dup)
+   (free _) (map (_ \ dup 0) ^16 @ fs (each fs close, fs))
+   (burn n) (n < 1 ? 0 (burn (n - 1)))
+   (step _) 0
+   (one i) (: _ (burn (i % 64)) _ (each ^(i // 64) step) (tether ["echo" "x"] @ r (wait <r, close >r)))
+   f0 (free 0)
+   _ (each ^384 one)
+   _ (rest 200)
+ (test (f0 = free 0)))
