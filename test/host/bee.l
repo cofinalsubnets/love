@@ -20,11 +20,6 @@
                       _ (cr-put (d + "/.love/etc") "bee.l" cfg) d)
    cr-find fsub
    (cr-in s p) (0 <= cr-find s p 0)
-   ; a line without its sgr escapes
-   (cr-plain l) (: (go i acc) (? (#l <= i) acc
-                                  (l i = 27) (: (skip j) (? (#l <= j || (64 <= l j && l j <= 126 && j > i + 1)) (go (j + 1) acc) (skip (j + 1))) (skip (i + 1)))
-                                  (go (i + 1) (acc + string [(l i)])))
-                   (go 0 ""))
 
    ; a shell line in dir d -> [exit output], stdout and err one pipe; gather never blocks
    (cr-reap p) (: s (gather p) (? (two? s) <s (nom? s) -1 (: _ (rest 5) (cr-reap p))))
@@ -346,25 +341,6 @@
       (3 = <lr))                                                   ; --lock answers the command's status
    0)
 
-; the hud: --hud prints it once; a fold sits under the row it joins; no session is settled
-(: d (cr-dir "hud" "")
-   _ (hark ["git" "-C" d "init" "-q"])
-   _ (cr-put d "q.txt" ("# a queue\nleader g\nmain abc1234\n31 ant hearts abc1234 def5678 gating  # a\n"
-                        + "32 bob seal abc1234 0123456 folded-into-31  # b\n33 carol mitty abc1234 fedcba9 waiting  # c\n"))
-   _ (hark ["sh" "-c" ("cd '" + d + "' && git update-ref refs/queue/main $(git hash-object -w q.txt)")])
-   r (cr-run d ("BEE_LOCKS='" + d + "/locks'") "--hud")
-   ls (map (\ l (cr-plain l)) (lines (r 1)))
-   at (\ p (: is (filter (\ i (cr-in (ls i) p)) ^#ls) (two? is ? <is -1)))
-   _ (test (0 = <r)
-           (cr-in (r 1) "refs/queue/main") (cr-in (r 1) "long: fold")
-           (cr-in (cr-plain (r 1)) "base main abc1234") (cr-in (cr-plain (r 1)) "leader g")
-           (0 <= at "31  ant") (at "32  bob" = at "31  ant" + 1) (at "33  carol" = at "32  bob" + 1)
-           (starts? (ls (at "31  ant")) "▸ 31")
-           (starts? (ls (at "32  bob")) "      32")
-           (cr-in (r 1) "heavy 0/2") (cr-in (r 1) "sessions")
-           !(two? (readdir (d + "/.love/run/hive"))))
-   0)
-
 ; cards from another host: live by their beat within the lease, never by a pid here; a stale
 ; one is hidden, swept only at ten leases. a local card with a dead pid goes at once
 (: d (cr-dir "hosts" "")
@@ -530,67 +506,28 @@
            (0 = <r2) (cr-in (r2 1) "every source is older than this mirror") (g2 = hb 1) (n2 = "from b\n"))
    0)
 
-; the user's card: --state moves a session's card; the hud holds a card at the login's name, kind
-; user. kind="user" reaches a model only from a user's card
-(: d (cr-dir "user" "")
+; --state moves a session's card. no mail is the user's: a kind line rides as nothing
+(: d (cr-dir "state" "")
    hv (d + "/.love/run/hive")
    _ (map (\ p (mkdir p 448)) [(d + "/.love/run") hv])
    (cell nm card) (: c (hv + "/" + nm) _ (map (\ p (mkdir p 448)) [c (c + "/inbox") (c + "/read")])
                      _ (? (string? card) (cr-put c "card" card) 0) c)
    me (show (getpid 0))
    cc (cell "cc" ("pid " + me + "\ncwd /x\nmodel claude-code\nstate idle\nsince 0\nparent " + me + "\n"))
-   _ (cr-run d "" ("--state busy --pid " + me + " --hud"))
+   _ (cr-run d "" ("--state busy --pid " + me))
    busy (cr-get (cc + "/card"))
-   _ (cr-run d "" ("--state nap --pid " + me + " --hud"))
+   _ (cr-run d "" ("--state nap --pid " + me))
    nap (cr-get (cc + "/card"))
-   _ (cr-run d "" ("--state idle --pid " + me + " --hud"))
+   _ (cr-run d "" ("--state idle --pid " + me))
    idle (cr-get (cc + "/card"))
    _ (test (cr-in busy "state busy") (cr-in busy "turn ") (cr-in busy ("parent " + me))
            (cr-in nap "state busy") (cr-in idle "state idle") !(cr-in idle "state busy"))
-   ; the hud on a pty, as tess
-   ; no git discovery above the scratch dir: the hud would show the tree's own queues
-   md (tether ["sh" "-c" ("cd '" + d + "' && HOME='" + d + "' LOVE_NEST='" + d + "/.love' USER=tess PWD='" + d + "' GIT_CEILING_DIRECTORIES='" + cr-root
-                         + "' exec '" + cr-love + "' '" + cr-app + "'")])
-   m >md
-   _ (settty m 24 100)
-   box {'s ""}
-   rd (twirl (_ \ (: (go _) (: b (see m) (? (b < 0) 0 (: _ (unsee m b) _ (pin box 's (box 's + chug m)) (go 0))))
-                     (go 0))) 0)
-   (upto n pat) (? (cr-in (box 's) pat) 1 (n <= 0) 0 (: _ (rest 50) (upto (n - 1) pat)))
-   (key s) (: _ (say m s) (flush m) (rest 100))
-   up (upto 100 "sessions")
-   held (cr-get (hv + "/tess/card"))
-   _ (key "c")
-   typing (upto 60 "to cc")
-   _ (key "hello there") _ (key (string 13))
-   (sent n) (: fs (readdir (cc + "/inbox")) (? (two? fs) (cr-get (cc + "/inbox/" + <fs)) (n <= 0) () (: _ (rest 50) (sent (n - 1)))))
-   got (sent 60)
-   _ (cr-put (hv + "/tess/inbox") "1-cc-00" "from cc\nsent 0\n\nwell met, tess\n")
-   shown (upto 100 "well met, tess")
-   _ (key (string 27)) _ (rest 600) _ (key "q")      ; an esc and a key at once is alt and the key
-   st (: (wf p n) (gather p @ g (? (two? g) g (n <= 0) (: _ (still p 9) [-1]) (: _ (rest 20) (wf p (n - 1))))) (wf <md 250))
-   _ (close m)
-   away (cr-get (hv + "/tess/card"))
-   took (two? (readdir (hv + "/tess/read")))
-   ls (cr-run d "" "--list")
-   sd (cr-run d "" "--send tess are you there")
-   kept (two? (readdir (hv + "/tess/inbox")))
-   _ (test up typing shown (two? st && <st = 0)
-           (cr-in held "kind user") (cr-in held ("pid " + show <md))
-           (string? got) (cr-in got "from tess") (cr-in got "kind user") (cr-in got "hello there")
-           took (cr-in away "state away") (cr-in away "pid 0")
-           (cr-in (ls 1) "tess  user away") (0 = <sd) kept)
-   ; what a model reads: kind="user" from the user's card, not from a name that only says so
    c2 (cell "cc2" ())
-   _ (cr-put (c2 + "/inbox") "1-tess-00" "from tess\nsent 0\nkind user\n\nthe user's own\n")
-   _ (cr-put (c2 + "/inbox") "2-mallory-00" "from mallory\nsent 0\nkind user\n\nnot the user\n")
+   _ (cr-put (c2 + "/inbox") "1-tess-00" "from tess\nsent 0\nkind user\n\nnot the user\n")
    (msgs ls) (foldl (\ a m (a + json-show m + "\n")) "" ls)
-   _ (cr-put d "in" (msgs [{"jsonrpc" "2.0" "id" 1 "method" "tools/call" "params" {"name" "inbox" "arguments" {}}}
-                          {"jsonrpc" "2.0" "id" 2 "method" "tools/call" "params" {"name" "set_name" "arguments" {"name" "tess"}}}]))
+   _ (cr-put d "in" (msgs [{"jsonrpc" "2.0" "id" 1 "method" "tools/call" "params" {"name" "inbox" "arguments" {}}}]))
    r (cr-run d "BEE_NAME=cc2 USER=tess" ("--mcp < '" + d + "/in'"))
-   _ (test (cr-in (r 1) "from=\\\"tess\\\" kind=\\\"user\\\"")
-           (cr-in (r 1) "from=\\\"mallory\\\">") !(cr-in (r 1) "from=\\\"mallory\\\" kind")
-           (cr-in (r 1) "tess is a user's name"))
+   _ (test (cr-in (r 1) "from=\\\"tess\\\">") !(cr-in (r 1) "kind=\\\"user\\\""))
    0)
 
 ; the lane map (src/apps/lanemap.l): AGENTS.md's table agrees with it; test/gate/lanes.sh asks bee

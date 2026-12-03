@@ -1125,16 +1125,16 @@
                     paths)
                tgt))
    ; -- the runtime cache -- a member must be compiled to know what it defines, so the compiled
-   ; runtime rides out/cache/moon/<sha256>.a, one archive per (compiler, target, os), its ranlib
+   ; runtime rides <cachedir>/moon/<sha256>.a, one archive per (compiler, target, os), its ranlib
    ; index answering the pull. the carried archives answer a stock tree; this, an edited one.
    ; the compiler's identity is the baked image's bytes, never the .l sources (a link before the
    ; image catches up would wear old codegen). no identity, no cache
    (sdir? st) (two? st && st 2 & 61440 = 16384)
-   ; the cache lives in the checkout's own out/, never created here
+   ; path's cachedir says where; none, or one that cannot be made, and nothing is kept
    (mcdir _)
-    ("out/cache/moon/" @ d
-       (sdir? (stat "out") && map (s \ mkdir s 493) '("out/cache" "out/cache/moon"),
-        sdir? (stat d) && d))
+    (cachedir 0 @ c
+       (string? c && ("\(c)/moon/" @ d
+          (umkdirs d 493, sdir? (stat d) && d))))
    ; the input-name predicates, ahead of every reader of them.
    (dota? p) (#p @ n (2 < n && p (n - 2) = 46 && p (n - 1) = 97))
    (dotc? p) (#p @ n (2 < n && p (n - 2) = 46 && p (n - 1) = 99))

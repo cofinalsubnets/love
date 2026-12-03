@@ -7,7 +7,8 @@
 
 // what a hosted __love_start would arm: the environment (seat.l's envt starts as a copy) and
 // stdout/stderr write-through on fds 1 and 2. kmain calls this after the osv
-static char *k_env0[] = { "COLORTERM=truecolor", 0 };   // quay keeps 24-bit colour
+// quay keeps 24-bit colour; no cache: the ramfs is the heap, until a seat names a disk
+static char *k_env0[] = { "COLORTERM=truecolor", "LOVE_CACHE=", 0 };
 void k_seat_init(void) {
   environ = k_env0;
   stdout->fd = 1; stdout->wr = 1;
