@@ -380,47 +380,51 @@ Proof.
 Qed.
 
 (* --- the lone block: no spare held; a major makes its to-space, copies, and
-   gives the old block back --- *)
-Record st4 := { N4 : nat; M4 : nat; P4 : nat; U4 : nat; V4 : nat }.
+   gives the old block back. a minor copies its live nursery into the survivors, S words in a
+   block no longer than the nursery, and tenures the survivors before with what did not fit --- *)
+Record st4 := { N4 : nat; M4 : nat; P4 : nat; U4 : nat; V4 : nat; S4 : nat }.
 
-Definition forced4 (s : st4) : bool := M4 s <? U4 s + N4 s + 16.
+(* please's test: the pool lacks room for a nursery's promotion and the survivors' *)
+Definition forced4 (s : st4) : bool := M4 s <? U4 s + N4 s + S4 s + 16.
 Definition ncap4 (s : st4) : nat := Nat.max n0 (nurse (V4 s)).
+(* young is the nursery and the survivors a major copies *)
 Definition to4 (s : st4) (young : nat) : nat :=
   Nat.max (ceil_n (U4 s + young + N4 s + 16)) (target (N4 s) (V4 s)).
 
 Inductive step4 (L : nat) : st4 -> st4 -> Prop :=
-| major4 : forall s young v, forced4 s = true -> young <= N4 s -> v <= U4 s + young -> v <= L ->
+| major4 : forall s young v, forced4 s = true -> young <= N4 s + S4 s -> v <= U4 s + young -> v <= L ->
     step4 L s {| N4 := N4 s; M4 := Nat.min (target (N4 s) v) (to4 s young); P4 := to4 s young;
-                 U4 := v; V4 := v |}
-| minor4 : forall s p n', forced4 s = false -> p <= N4 s ->
+                 U4 := v; V4 := v; S4 := 0 |}
+| minor4 : forall s p sv n', forced4 s = false -> p <= N4 s + S4 s -> sv <= N4 s ->
     (n' = N4 s \/ (n0 <= n' /\ n' <= ncap4 s /\ U4 s + p + n' + 16 <= M4 s)) ->
-    step4 L s {| N4 := n'; M4 := M4 s; P4 := P4 s; U4 := U4 s + p; V4 := V4 s |}.
+    step4 L s {| N4 := n'; M4 := M4 s; P4 := P4 s; U4 := U4 s + p; V4 := V4 s; S4 := sv |}.
 
 Inductive reach4 (L : nat) (s0 : st4) : st4 -> Prop :=
 | reach4_0 : reach4 L s0 s0
 | reach4_1 : forall s s', reach4 L s0 s -> step4 L s s' -> reach4 L s0 s'.
 
-Definition Nb4 (L : nat) (s0 : st4) : nat := Nat.max (N4 s0) (Nat.max n0 (nurse L)).
+Definition Nb4 (L : nat) (s0 : st4) : nat := Nat.max (N4 s0) (Nat.max (S4 s0) (Nat.max n0 (nurse L))).
 Definition Mb4 (L : nat) (s0 : st4) : nat := Nat.max (M4 s0) (target (Nb4 L s0) L).
-Definition Pb4 (L : nat) (s0 : st4) : nat := Nat.max (P4 s0) (Mb4 L s0 + 2 * Nb4 L s0 + 16 + K).
+Definition Pb4 (L : nat) (s0 : st4) : nat := Nat.max (P4 s0) (Mb4 L s0 + 3 * Nb4 L s0 + 16 + K).
 
 Definition inv4 (L : nat) (s0 s : st4) : Prop :=
-  N4 s <= Nb4 L s0 /\ V4 s <= L /\ U4 s <= M4 s /\ M4 s <= Mb4 L s0 /\ M4 s <= P4 s /\ P4 s <= Pb4 L s0.
+  N4 s <= Nb4 L s0 /\ S4 s <= Nb4 L s0 /\ V4 s <= L /\ U4 s <= M4 s /\ M4 s <= Mb4 L s0 /\
+  M4 s <= P4 s /\ P4 s <= Pb4 L s0.
 
 Lemma to4_holds : forall s young, U4 s + young + N4 s + 16 <= to4 s young.
 Proof. intros. unfold to4. pose proof (ceil_n_ge (U4 s + young + N4 s + 16)). lia. Qed.
 
-Lemma to4_le : forall L s0 s young, inv4 L s0 s -> young <= N4 s -> to4 s young <= Pb4 L s0.
+Lemma to4_le : forall L s0 s young, inv4 L s0 s -> young <= N4 s + S4 s -> to4 s young <= Pb4 L s0.
 Proof.
-  intros L s0 s young [HN [HV [HU [HM [HP HPb]]]]] Hy. unfold to4, Pb4.
+  intros L s0 s young [HN [HS [HV [HU [HM [HP HPb]]]]]] Hy. unfold to4, Pb4.
   pose proof (ceil_n_le (U4 s + young + N4 s + 16)).
   pose proof (target_mono (N4 s) (Nb4 L s0) (V4 s) L HN HV). unfold Mb4 in *. lia.
 Qed.
 
 Lemma step4_inv : forall L s0 s s', inv4 L s0 s -> step4 L s s' -> inv4 L s0 s'.
 Proof.
-  intros L s0 s s' I St. pose proof I as I'. destruct I as [HN [HV [HU [HM [HP HPb]]]]].
-  destruct St as [s y v F Hy Hv HL | s p n' F Hp Hn]; unfold inv4; cbn [N4 M4 P4 U4 V4].
+  intros L s0 s s' I St. pose proof I as I'. destruct I as [HN [HS [HV [HU [HM [HP HPb]]]]]].
+  destruct St as [s y v F Hy Hv HL | s p sv n' F Hp Hsv Hn]; unfold inv4; cbn [N4 M4 P4 U4 V4 S4].
   - pose proof (to4_le L s0 s y I' Hy). pose proof (to4_holds s y).
     pose proof (target_ge (N4 s) v). pose proof (target_mono (N4 s) (Nb4 L s0) v L HN HL).
     unfold Mb4 in *. lia.
@@ -439,26 +443,36 @@ Qed.
 Theorem lone_holds : forall s young, U4 s + young <= to4 s young.
 Proof. intros. pose proof (to4_holds s young). lia. Qed.
 
-(* one block between majors, two at a major, never a third *)
-Theorem lone_footprint : forall L s0 s, V4 s0 <= L -> U4 s0 <= M4 s0 -> M4 s0 <= P4 s0 ->
-  reach4 L s0 s -> P4 s + N4 s <= Pb4 L s0 + Nb4 L s0.
+(* a minor's tenure fits the pool it was not forced from: the survivors' term is why *)
+Theorem lone_minor_fits : forall L s s', step4 L s s' -> forced4 s = false -> U4 s' <= M4 s'.
 Proof.
-  intros L s0 s HV HU HP R. destruct (lone_bounded L s0 s HV HU HP R) as [HN [_ [_ [_ [_ HPb]]]]]. lia.
+  intros L s s' St F. destruct St as [s y v F1 Hy Hv HL | s p sv n' F1 Hp Hsv Hn].
+  - rewrite F in F1. discriminate.
+  - unfold forced4 in F. apply Nat.ltb_ge in F. cbn [N4 M4 P4 U4 V4 S4]. lia.
+Qed.
+
+(* one block and the survivors between majors, two blocks at a major, never a third *)
+Theorem lone_footprint : forall L s0 s, V4 s0 <= L -> U4 s0 <= M4 s0 -> M4 s0 <= P4 s0 ->
+  reach4 L s0 s -> P4 s + N4 s + S4 s <= Pb4 L s0 + 2 * Nb4 L s0.
+Proof.
+  intros L s0 s HV HU HP R. destruct (lone_bounded L s0 s HV HU HP R) as [HN [HS [_ [_ [_ [_ HPb]]]]]]. lia.
 Qed.
 
 Theorem lone_peak : forall L s0 s young, V4 s0 <= L -> U4 s0 <= M4 s0 -> M4 s0 <= P4 s0 ->
-  reach4 L s0 s -> young <= N4 s -> P4 s + to4 s young + N4 s <= 2 * Pb4 L s0 + Nb4 L s0.
+  reach4 L s0 s -> young <= N4 s + S4 s ->
+  P4 s + to4 s young + N4 s + S4 s <= 2 * Pb4 L s0 + 2 * Nb4 L s0.
 Proof.
   intros L s0 s young HV HU HP R Hy. pose proof (lone_bounded L s0 s HV HU HP R) as I.
-  pose proof (to4_le L s0 s young I Hy). destruct I as [HN [_ [_ [_ [_ HPb]]]]]. lia.
+  pose proof (to4_le L s0 s young I Hy). destruct I as [HN [HS [_ [_ [_ [_ HPb]]]]]]. lia.
 Qed.
 
 (* room for a promotion always, and for f of the survivors where their target fits *)
 Theorem lone_room : forall L s s', step4 L s s' -> forced4 s = true ->
-  N4 s' + 16 <= M4 s' - U4 s' /\ (target (N4 s) (V4 s') <= P4 s' -> more (V4 s') + N4 s' + 16 <= M4 s' - U4 s').
+  N4 s' + S4 s' + 16 <= M4 s' - U4 s' /\
+  (target (N4 s) (V4 s') <= P4 s' -> more (V4 s') + N4 s' + 16 <= M4 s' - U4 s').
 Proof.
-  intros L s s' St F. destruct St as [s y v F1 Hy Hv HL | s p n' F1 Hp Hn].
-  - pose proof (target_ge (N4 s) v). pose proof (to4_holds s y). cbn [N4 M4 P4 U4 V4]. lia.
+  intros L s s' St F. destruct St as [s y v F1 Hy Hv HL | s p sv n' F1 Hp Hsv Hn].
+  - pose proof (target_ge (N4 s) v). pose proof (to4_holds s y). cbn [N4 M4 P4 U4 V4 S4]. lia.
   - rewrite F in F1. discriminate.
 Qed.
 
@@ -466,8 +480,8 @@ Theorem lone_no_back_to_back : forall L s s', step4 L s s' -> forced4 s = true -
   forced4 s' = false.
 Proof.
   intros L s s' St F. pose proof (lone_room L s s' St F) as [R _].
-  destruct St as [s y v F1 Hy Hv HL | s p n' F1 Hp Hn]; cbn [N4 M4 P4 U4 V4] in *.
-  - unfold forced4. cbn [N4 M4 P4 U4 V4]. apply Nat.ltb_ge. lia.
+  destruct St as [s y v F1 Hy Hv HL | s p sv n' F1 Hp Hsv Hn]; cbn [N4 M4 P4 U4 V4 S4] in *.
+  - unfold forced4. cbn [N4 M4 P4 U4 V4 S4]. apply Nat.ltb_ge. lia.
   - rewrite F in F1. discriminate.
 Qed.
 
@@ -483,6 +497,7 @@ Print Assumptions new_policy_peak.
 Print Assumptions new_policy_no_back_to_back.
 Print Assumptions lone_bounded.
 Print Assumptions lone_holds.
+Print Assumptions lone_minor_fits.
 Print Assumptions lone_footprint.
 Print Assumptions lone_peak.
 Print Assumptions lone_no_back_to_back.

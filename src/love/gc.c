@@ -233,7 +233,7 @@ static bool gen_minor(struct g *g, word *sto, uintptr_t slen, word *scan, word *
                   .fwd = g->major_hp, .cp = scan,
                   .s_lo = sto, .s_hi = sto + slen, .s_hp = sto, .s_cp = sto };
  minor_roots(g, &X);
- // major->young edges: each remembered again only while it holds a survivor
+ // major->young edges: each remembered again only while it holds a survivor (test/uugc.l gremafter)
  uintptr_t n0 = g->rem_n;
  rem_clear(g);
  for (uintptr_t i = 0; i < n0; i++) {

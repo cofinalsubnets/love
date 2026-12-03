@@ -1,5 +1,6 @@
-; test/uugc.l -- the generational minor in uu: it is sound under a complete
-; write barrier, its work is bounded by the nursery, its cheney drain an exact fixpoint.
+; test/uugc.l -- the generational minor in uu, young the nursery and the survivors before it: it is
+; sound under a complete write barrier, leaves its rem set complete again, its work is bounded by
+; the young, and its cheney drain is an exact fixpoint.
 ; a list and reach are declared families
 
 ; lists, lif, ldest and neg are test/uu.l's
@@ -544,3 +545,63 @@
  ('rejected = rejects (z \ elq gbadrfl (paths nat 0 1) rfl))
  ('rejected = rejects (z \ elq gbadind (pi l gnl (paths nat (llen nat l) 0)) (lam l (ind l rfl (lam x t ih rfl))))))
 (hear test-strict)
+
+; --- ageing: young is the nursery and the survivors before it. a minor copies a live nursery
+; --- object into the survivors' block while it has room and tenures the rest, the survivors
+; --- before among them. an address stays put across a copy, so a region is its objects ---
+(test
+ ; some edge lands in s
+ (defn ghits (pi s greg es gnl bool)
+   (lam s es (lrec nat (lam q bool) false (lam x t ih (lif bool (gpresentb x s) true ih)) es)))
+ ; the rem set after a minor over reg = old ++ ten: a remembered object stays while it holds a
+ ; survivor, a tenured one joins when it does
+ (defn grem2 (pi sv greg reg greg rem gnl ten greg gnl)
+   (lam sv reg rem ten (lcat nat (gfilter (lam o (ghits sv (gedges o reg))) rem)
+     (gfilter (lam o (ghits sv (gedges o reg))) (gfst ten)))))
+ (elq ghitsin (pi s greg es gnl y nat h (gin y es) p (gpresent y s) (paths bool (ghits s es) true))
+   (by (intro s es) (induction es)
+     (intro y h p) (exact (absurd h))
+     (intro x t ih y h p) (caseq (gpresentb x s) E)
+       (rewrite E) reflexivity
+       (rewrite E)
+       (exact (cases h
+         (lam e (absurd (nopathstruetofalse
+           (trans (sym (gin2any x (gfst s) (transportf nat (lam z (gpresent z s)) y x (sym e) p))) E))))
+         (lam h2 (ih y h2 p))))))
+ (elq gfstcat (pi p greg q greg (paths gnl (gfst (lcat gobj p q)) (lcat nat (gfst p) (gfst q))))
+   (lam p q (ind p rfl (lam o t ih (cong (lam l (lcons nat (pr1 o) l)) ih)))))
+ (elq gpresentcat (pi a nat p greg q greg h (gpresent a (lcat gobj p q)) (coprod (gpresent a p) (gpresent a q)))
+   (lam a p q h (ginappor a (gfst p) (gfst q)
+     (transportf gnl (lam l (gin a l)) (gfst (lcat gobj p q)) (lcat nat (gfst p) (gfst q)) (gfstcat p q) h))))
+ ; the rem set stays complete across a minor: an old object with a survivor was remembered
+ ; before, as survivors were young; a tenured one holding a survivor hit it in the drain
+ (elq gremafter (pi young greg sv greg ten greg old greg rem gnl
+       hs (pi a nat h (gpresent a sv) (gpresent a young)) hr (gremcomplete young old rem)
+       (gremcomplete sv (lcat gobj old ten) (grem2 sv (lcat gobj old ten) rem ten)))
+   (lam young sv ten old rem hs hr a y h i j
+     (cases (gpresentcat a old ten h)
+       (lam ao (ginappl a (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) rem)
+         (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) (gfst ten))
+         (gfilterin (lam o (ghits sv (gedges o (lcat gobj old ten)))) a rem
+           (hr a y ao (transportf gnl (lam l (gin y l)) (gedges a (lcat gobj old ten)) (gedges a old)
+             (gedgesappl a old ten ao) i) (hs y j))
+           (ghitsin sv (gedges a (lcat gobj old ten)) y i j))))
+       (lam at (ginappr a (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) rem)
+         (gfilter (lam o (ghits sv (gedges o (lcat gobj old ten)))) (gfst ten))
+         (gfilterin (lam o (ghits sv (gedges o (lcat gobj old ten)))) a (gfst ten) at
+           (ghitsin sv (gedges a (lcat gobj old ten)) y i j)))))))
+ ; a block that ran out remembers no new tenure, so a second pass tenures every survivor:
+ ; with none left, any rem set is complete
+ (elq gremnone (pi old greg rem gnl (gremcomplete (lnil gobj) old rem))
+   (lam old rem a y h i j (absurd j)))
+ ; 1 -> 5 stays remembered while 5 survives, and drops once 5 tenures; tenured 6 -> 5 joins
+ ((vof 0 '(lcons nat 1 (lnil nat))) =
+   (vof 0 '(grem2 (lcons gobj (tpair 5 (lnil nat)) (lnil gobj)) (lcons gobj (tpair 1 (lcons nat 5 (lnil nat))) (lnil gobj))
+              (lcons nat 1 (lnil nat)) (lnil gobj))))
+ ((vof 0 '(lnil nat)) =
+   (vof 0 '(grem2 (lnil gobj) (lcons gobj (tpair 1 (lcons nat 5 (lnil nat))) (lcons gobj (tpair 5 (lnil nat)) (lnil gobj)))
+              (lcons nat 1 (lnil nat)) (lcons gobj (tpair 5 (lnil nat)) (lnil gobj)))))
+ ((vof 0 '(lcons nat 1 (lcons nat 6 (lnil nat)))) =
+   (vof 0 '(grem2 (lcons gobj (tpair 5 (lnil nat)) (lnil gobj))
+              (lcons gobj (tpair 1 (lcons nat 5 (lnil nat))) (lcons gobj (tpair 6 (lcons nat 5 (lnil nat))) (lnil gobj)))
+              (lcons nat 1 (lnil nat)) (lcons gobj (tpair 6 (lcons nat 5 (lnil nat))) (lnil gobj))))))
