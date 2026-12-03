@@ -136,7 +136,18 @@
    _ (test (st 'pick = [lush ["lush"]]))
    _ (pin log 'sh 0)
    _ (test (bm-boot d (st 'pick) = "") (log 'sh = ["lush"]))
-   ; the verb boot, enlisted by the menu, answers to its name
+   ; boot's words find a row: a digit, a title, a start one title alone has
+   _ (test (bm-find r ["2"] = r 'rows 1) (bm-find r ["sh" "-c"] = r 'rows 1) (bm-find r ["a"] = r 'rows 2)
+           (bm-find r ["lu"] = lush) (bm-find r ["love"] = bm-shell)
+           (nil? (bm-find r ["l"])) (nil? (bm-find r ["9"])) (nil? (bm-find r ["02"]))
+           (nil? (bm-find r ["zz"])) (nil? (bm-find r ())))
+   ; the verb boot, enlisted by the menu, answers to its name; with words it boots that row
+   _ (pin d 'read (p \ p = "/boot.l" ? """(run "lush" "lush") (entry "a" "/a.efi" "x")"""))
+   _ (pin log 'sh 0)
+   _ (test (bm-verb d ["lush"] = 0) (log 'sh = ["lush"]))
+   _ (pin log 'b ())
+   _ (test (bm-verb d ["2"] = 1) (log 'b = ["/a.efi" "x" ()]))   ; the boot came back: -2
+   _ (test (bm-verb d ["zz"] = 1))
    _ (bm-enlist d)
    (test (lit? (cite 'verbs 'word "boot"))))
 

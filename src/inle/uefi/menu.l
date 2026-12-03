@@ -14,7 +14,9 @@
 ;   (title "love boot")                the menu's heading
 ;   (shell "love")                     the shell row's name
 ;
-; the menu enlists the verb boot, so a shell it started brings it back by `boot` or `love boot`
+;
+; the menu enlists the verb boot, so a shell it started brings it back by `boot` or `love boot`;
+; `boot ROW` boots a row at once, by its digit, its title, or the start of one title alone
 ;
 ; read by a law (argv names another file) it only defines; the doors are what it boots through
 (borrow '(cli fat))
@@ -115,8 +117,26 @@
    (bm-main d)
     (: c (bm-conf ((d 'read) "/boot.l"))
        (#(c 'rows) = 1 ? ((d 'shell) (bm-shell 2)) (bm-run c d "" 1)))
-   ; the verb boot: the menu again from a shell it started, no timeout, a key waits
-   (bm-enlist d) (cite 'verbs 'enlist 'boot (_ \ (bm-run (bm-conf ((d 'read) "/boot.l")) d "" 0, 0)) ())
+   (bm-words ws) (foldl (a \ x \ (a = "" ? x (a + " " + x))) "" ws)
+   ; a row by the words of a shell's line: its digit, its title, or a start only one title has
+   (bm-find c ws)
+    (: rows (c 'rows) n #rows
+       w (bm-words ws)
+       k <(sound w)
+       (pre r) (#w <= #<r && snip <r 0 #w = w)
+       (? (charm? k && 1 <= k <= n && show k = w) (rows (k - 1))
+          (w = "") ()
+          (filter (r \ <r = w) rows @ (r . _) r
+             (filter pre rows @ [r] r ()))))
+   ; the verb boot: the menu again, no timeout, a key waits; with words, that row booted. a
+   ; boot that comes back says why and answers 1
+   (bm-verb d as)
+    (: c (bm-conf ((d 'read) "/boot.l"))
+       (? (atom? as) (bm-run c d "" 0, 0)
+          (bm-find c as @
+             () (say err "boot: no row \(bm-words as) among: \(catmap (r \ "\n  \(<r)") (c 'rows))\n", 1)
+             r (bm-boot d [r (r 2)] @ m (m = "" ? 0 (say err "boot: \(m)\n", 1))))))
+   (bm-enlist d) (cite 'verbs 'enlist 'boot (bm-verb d) ())
 
    ; LABEL:/PATH as [LABEL "/PATH"], else ()
    (bm-split p) (string? p ? (p @ ((l && 0 < #l && !(has? l "/")) + ":/" + r) [l ("/" + r)] ()))
