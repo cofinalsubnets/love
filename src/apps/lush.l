@@ -2519,7 +2519,7 @@
      (: n #s
         (go i) (i @ ^n () (s i . go (i + 1)))
         (go 0))
-   (sh-histpath _) (cite 'path 'nest 0 + "/run/lush_history")
+   (sh-histpath _) (cite 'path 'rundir 0 + "/lush_history")
    (sh-histload S _)
      (: p (sh-histpath 0)
         (? (two? (stat p))

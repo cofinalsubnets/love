@@ -17,7 +17,7 @@
                       + "name gone\nreach sh " + ht-d + "/down gone\ncaps a64-exec\n\n"
                       + "name bsd\nreach sh " + ht-d + "/ssh bsd\ncaps freebsd-x64\nos freebsd\n"))
    _ (setenv "BEE_HOSTS" (ht-d + "/hosts"))
-   _ (setenv "BEE_LOCKS" (ht-d + "/locks"))
+   _ (setenv "LOVE_RUN" ht-d)
    ; hermetic: no host the gate's env names takes a cap over this registry
    _ (map (k \ setenv k "") ["KTEST_A64_HOSTS" "KTEST_A64_HOST" "KTEST_VMX_HOSTS"
                               "FBSD_SSH" "NBSD_SSH" "FBSD_ARM64_SSH" "NBSD_ARM64_SSH"])
@@ -98,7 +98,7 @@
            (0 = kat) (97 = kold) (97 = kdirty)
            (ht-seq (ht-names ev) ["far.lan" "near.lan"]) (ht-seq (map (h \ h "slots") ev) [3 1])
            (ht-seq (ev 0 "reach") ["ssh" "far.lan"]))
-   _ (setenv "BEE_HOSTS" "") _ (setenv "BEE_LOCKS" "")
+   _ (setenv "BEE_HOSTS" "") _ (setenv "LOVE_RUN" ())
    _ (hark ["rm" "-rf" ht-d])
    0)
 
