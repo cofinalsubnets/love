@@ -43,31 +43,31 @@
        (sloteqb v n))
      (sloteqb v o))))
  (defind spatch () () (mks (spk nat spa slot spb slot) spatch))
- (defn sk (pi p spatch nat) (lam p (spatch_rect (lam q nat) (lam k a b k) p)))
- (defn sa (pi p spatch slot) (lam p (spatch_rect (lam q slot) (lam k a b a) p)))
- (defn sb (pi p spatch slot) (lam p (spatch_rect (lam q slot) (lam k a b b) p)))
+ (defn spkey (pi p spatch nat) (lam p (spatch_rect (lam q nat) (lam k a b k) p)))
+ (defn spold (pi p spatch slot) (lam p (spatch_rect (lam q slot) (lam k a b a) p)))
+ (defn spnew (pi p spatch slot) (lam p (spatch_rect (lam q slot) (lam k a b b) p)))
  (defn stree UU (pi k nat slot))
  ; pull merges a patch's slot and leaves the rest
  (defn pull (pi t stree p spatch stree)
-   (lam t p k (bool_rect (lam c slot) (merge1 (t (sk p)) (sa p) (sb p)) (t k) (nateqb k (sk p)))))
- (defn sinv (pi p spatch spatch) (lam p (mks (sk p) (sb p) (sa p))))
- (elq pullother (pi t stree p spatch k nat h (paths bool (nateqb k (sk p)) false) (paths slot (pull t p k) (t k)))
+   (lam t p k (bool_rect (lam c slot) (merge1 (t (spkey p)) (spold p) (spnew p)) (t k) (nateqb k (spkey p)))))
+ (defn sinv (pi p spatch spatch) (lam p (mks (spkey p) (spnew p) (spold p))))
+ (elq pullother (pi t stree p spatch k nat h (paths bool (nateqb k (spkey p)) false) (paths slot (pull t p k) (t k)))
    (by (intro t p k h) (rewrite h) reflexivity))
- (elq pullat (pi t stree p spatch (paths slot (pull t p (sk p)) (merge1 (t (sk p)) (sa p) (sb p))))
-   (by (intro t p) (rewrite (nateqbrefl (sk p))) reflexivity))
- (elq pullat0 (pi t stree p spatch k nat e (paths bool (nateqb k (sk p)) true) (paths slot (pull t p k) (merge1 (t (sk p)) (sa p) (sb p))))
+ (elq pullat (pi t stree p spatch (paths slot (pull t p (spkey p)) (merge1 (t (spkey p)) (spold p) (spnew p))))
+   (by (intro t p) (rewrite (nateqbrefl (spkey p))) reflexivity))
+ (elq pullat0 (pi t stree p spatch k nat e (paths bool (nateqb k (spkey p)) true) (paths slot (pull t p k) (merge1 (t (spkey p)) (spold p) (spnew p))))
    (by (intro t p k e) (rewrite e) reflexivity))
  ; different slots never interact
- (elq pullindepat (pi t stree p spatch q spatch h (paths bool (nateqb (sk p) (sk q)) false)
-       (paths slot (pull (pull t p) q (sk p)) (pull (pull t q) p (sk p))))
-   (by (intro t p q h) (simp h (nateqbrefl (sk p))) reflexivity))
- (elq pullindep (pi t stree p spatch q spatch h (paths bool (nateqb (sk p) (sk q)) false) k nat
+ (elq pullindepat (pi t stree p spatch q spatch h (paths bool (nateqb (spkey p) (spkey q)) false)
+       (paths slot (pull (pull t p) q (spkey p)) (pull (pull t q) p (spkey p))))
+   (by (intro t p q h) (simp h (nateqbrefl (spkey p))) reflexivity))
+ (elq pullindep (pi t stree p spatch q spatch h (paths bool (nateqb (spkey p) (spkey q)) false) k nat
        (paths slot (pull (pull t p) q k) (pull (pull t q) p k)))
-   (by (intro t p q h k) (caseq (nateqb k (sk p)) e1)
-     (exact (nateqbat (lam z (paths slot (pull (pull t p) q z) (pull (pull t q) p z))) k (sk p) e1 (pullindepat t p q h)))
-     (caseq (nateqb k (sk q)) e2)
-     (exact (nateqbat (lam z (paths slot (pull (pull t p) q z) (pull (pull t q) p z))) k (sk q) e2
-       (sym (pullindepat t q p (trans (nateqbsymm (sk q) (sk p)) h)))))
+   (by (intro t p q h k) (caseq (nateqb k (spkey p)) e1)
+     (exact (nateqbat (lam z (paths slot (pull (pull t p) q z) (pull (pull t q) p z))) k (spkey p) e1 (pullindepat t p q h)))
+     (caseq (nateqb k (spkey q)) e2)
+     (exact (nateqbat (lam z (paths slot (pull (pull t p) q z) (pull (pull t q) p z))) k (spkey q) e2
+       (sym (pullindepat t q p (trans (nateqbsymm (spkey q) (spkey p)) h)))))
      (simp e1 e2) reflexivity))
  ; --- merge1's five outcomes ---
  (elq mold (pi v slot o slot n slot e (paths bool (sloteqb v o) true) (paths slot (merge1 v o n) n))
@@ -193,10 +193,10 @@
        (exact (cong (lam s (merge1 s o n)) (mkept v o n e1 e2)))
        (exact (midemopen v o n e1 e2))))
  (elq pullidem (pi t stree p spatch k nat (paths slot (pull (pull t p) p k) (pull t p k)))
-   (by (intro t p k) (caseq (nateqb k (sk p)) e)
-     (exact (nateqbat (lam z (paths slot (pull (pull t p) p z) (pull t p z))) k (sk p) e
-       (trans (trans (pullat (pull t p) p) (cong (lam s (merge1 s (sa p) (sb p))) (pullat t p)))
-         (trans (merge1idem (t (sk p)) (sa p) (sb p)) (sym (pullat t p))))))
+   (by (intro t p k) (caseq (nateqb k (spkey p)) e)
+     (exact (nateqbat (lam z (paths slot (pull (pull t p) p z) (pull t p z))) k (spkey p) e
+       (trans (trans (pullat (pull t p) p) (cong (lam s (merge1 s (spold p) (spnew p))) (pullat t p)))
+         (trans (merge1idem (t (spkey p)) (spold p) (spnew p)) (sym (pullat t p))))))
      (exact (trans (trans (pullother (pull t p) p k e) (pullother t p k e)) (sym (pullother t p k e))))))
  ; --- (M3) a conflict records the base and both rivals ---
  (elq pullrecords (pi t stree k nat a nat b nat c nat ht (paths slot (t k) (splain a))
@@ -214,50 +214,50 @@
  ; --- (M5) a resolution is just a patch ---
  (elq merge1resolve (pi o slot n slot (paths slot (merge1 (merge1 o o n) n o) o))
    (lam o n (trans (cong (lam s (merge1 s n o)) (mold o o n (sloteqbrefl o))) (mold n n o (sloteqbrefl n)))))
- (elq resolveroundtrip (pi t stree p spatch ht (paths slot (t (sk p)) (sa p)) k nat
+ (elq resolveroundtrip (pi t stree p spatch ht (paths slot (t (spkey p)) (spold p)) k nat
        (paths slot (pull (pull t p) (sinv p) k) (t k)))
-   (by (intro t p ht k) (caseq (nateqb k (sk p)) e)
-     (exact (nateqbat (lam z (paths slot (pull (pull t p) (sinv p) z) (t z))) k (sk p) e
-       (trans (trans (pullat (pull t p) (sinv p)) (cong (lam s (merge1 s (sb p) (sa p))) (pullat t p)))
-         (trans (cong (lam s (merge1 (merge1 s (sa p) (sb p)) (sb p) (sa p))) ht)
-           (trans (merge1resolve (sa p) (sb p)) (sym ht))))))
+   (by (intro t p ht k) (caseq (nateqb k (spkey p)) e)
+     (exact (nateqbat (lam z (paths slot (pull (pull t p) (sinv p) z) (t z))) k (spkey p) e
+       (trans (trans (pullat (pull t p) (sinv p)) (cong (lam s (merge1 s (spnew p) (spold p))) (pullat t p)))
+         (trans (cong (lam s (merge1 (merge1 s (spold p) (spnew p)) (spnew p) (spold p))) ht)
+           (trans (merge1resolve (spold p) (spnew p)) (sym ht))))))
      (exact (trans (pullother (pull t p) (sinv p) k e) (pullother t p k e)))))
 
  ; --- (M4) a frontier is stable under any adjacent swap ---
  (elq pullext (pi t1 stree t2 stree p spatch h (pi k nat (paths slot (t1 k) (t2 k))) k nat
        (paths slot (pull t1 p k) (pull t2 p k)))
-   (by (intro t1 t2 p h k) (caseq (nateqb k (sk p)) e)
-     (exact (trans (pullat0 t1 p k e) (trans (cong (lam s (merge1 s (sa p) (sb p))) (h (sk p))) (sym (pullat0 t2 p k e)))))
+   (by (intro t1 t2 p h k) (caseq (nateqb k (spkey p)) e)
+     (exact (trans (pullat0 t1 p k e) (trans (cong (lam s (merge1 s (spold p) (spnew p))) (h (spkey p))) (sym (pullat0 t2 p k e)))))
      (exact (trans (pullother t1 p k e) (trans (h k) (sym (pullother t2 p k e)))))))
  (elq foldpullext (pi ps (list spatch) t1 stree t2 stree h (pi k nat (paths slot (t1 k) (t2 k))) k nat
        (paths slot (lfoldl spatch stree pull t1 ps k) (lfoldl spatch stree pull t2 ps k)))
    (by (intro ps) (induction ps)
      (intro t1 t2 h k) (exact (h k))
      (intro p rest IH t1 t2 h k) (exact (IH (pull t1 p) (pull t2 p) (pullext t1 t2 p h) k))))
- (elq spatcheta (pi p spatch (paths spatch p (mks (sk p) (sa p) (sb p))))
+ (elq spatcheta (pi p spatch (paths spatch p (mks (spkey p) (spold p) (spnew p))))
    (by (intro p) (induction p) (intro k a b) reflexivity))
  ; pull_merge_comm with the rivals read off the patches
- (elq pullrivals (pi t stree p spatch q spatch a nat b nat c nat hk (paths bool (nateqb (sk p) (sk q)) true)
-       hap (paths slot (sa p) (splain a)) hbp (paths slot (sb p) (splain b))
-       haq (paths slot (sa q) (splain a)) hbq (paths slot (sb q) (splain c))
+ (elq pullrivals (pi t stree p spatch q spatch a nat b nat c nat hk (paths bool (nateqb (spkey p) (spkey q)) true)
+       hap (paths slot (spold p) (splain a)) hbp (paths slot (spnew p) (splain b))
+       haq (paths slot (spold q) (splain a)) hbq (paths slot (spnew q) (splain c))
        hba (paths bool (nateqb b a) false) hca (paths bool (nateqb c a) false) j nat
        (paths slot (pull (pull t p) q j) (pull (pull t q) p j)))
    (lam t p q a b c hk hap hbp haq hbq hba hca j
-     (rw (sym (trans (spatcheta p) (trans (cong (lam x (mks (sk p) x (sb p))) hap) (cong (lam y (mks (sk p) (splain a) y)) hbp))))
-       (rw (sym (trans (spatcheta q) (trans (cong (lam kk (mks kk (sa q) (sb q))) (sym (nateqbtopaths (sk p) (sk q) hk)))
-             (trans (cong (lam x (mks (sk p) x (sb q))) haq) (cong (lam y (mks (sk p) (splain a) y)) hbq)))))
-         (pullmergecomm t (sk p) a b c hba hca j)))))
+     (rw (sym (trans (spatcheta p) (trans (cong (lam x (mks (spkey p) x (spnew p))) hap) (cong (lam y (mks (spkey p) (splain a) y)) hbp))))
+       (rw (sym (trans (spatcheta q) (trans (cong (lam kk (mks kk (spold q) (spnew q))) (sym (nateqbtopaths (spkey p) (spkey q) hk)))
+             (trans (cong (lam x (mks (spkey p) x (spnew q))) haq) (cong (lam y (mks (spkey p) (splain a) y)) hbq)))))
+         (pullmergecomm t (spkey p) a b c hba hca j)))))
  ; independent or rival, an adjacent swap never changes the merged tree
  (defn swapok (pi p spatch q spatch UU)
-   (lam p q (coprod (paths bool (nateqb (sk p) (sk q)) false)
+   (lam p q (coprod (paths bool (nateqb (spkey p) (spkey q)) false)
      (total2 a nat (total2 b nat (total2 c nat
-       (total2 h1 (paths slot (sa p) (splain a)) (total2 h2 (paths slot (sb p) (splain b))
-       (total2 h3 (paths slot (sa q) (splain a)) (total2 h4 (paths slot (sb q) (splain c))
+       (total2 h1 (paths slot (spold p) (splain a)) (total2 h2 (paths slot (spnew p) (splain b))
+       (total2 h3 (paths slot (spold q) (splain a)) (total2 h4 (paths slot (spnew q) (splain c))
        (total2 h5 (paths bool (nateqb b a) false) (paths bool (nateqb c a) false))))))))))))
  (elq pullswap (pi t stree p spatch q spatch w (swapok p q) k nat (paths slot (pull (pull t p) q k) (pull (pull t q) p k)))
    (by (intro t p q w k) (case w h x)
      (exact (pullindep t p q x k))
-     (caseq (nateqb (sk p) (sk q)) e)
+     (caseq (nateqb (spkey p) (spkey q)) e)
        (exact (pullrivals t p q (pr1 x) (pr1 (pr2 x)) (pr1 (pr2 (pr2 x))) e
          (pr1 (pr2 (pr2 (pr2 x)))) (pr1 (pr2 (pr2 (pr2 (pr2 x))))) (pr1 (pr2 (pr2 (pr2 (pr2 (pr2 x))))))
          (pr1 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 x))))))) (pr1 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 (pr2 x))))))))
