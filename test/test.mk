@@ -979,7 +979,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gcsize.v extract.v big.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -989,13 +989,11 @@ $(rocq_kept): test/proof/rocq/%.vo: test/proof/rocq/%.v $(rocq_ver) $(rocq_std)/
 	@cd test/proof/rocq && $(coqc) -q -R . "" $*.v
 test_proof: $(rocq_kept)
 	@echo "test_proof: spec.v + patch.v check (the .vo IS the evidence, so a re-run is quiet)"
-# gc.v -- the minor is sound under a complete barrier, its pause bounded, the drain a fixpoint
+# gcsize.v -- the pools stay bounded; the minor's soundness is test/uugc.l's
 test_gc: $(rocq_std)/.built
-	@echo TEST test/proof/rocq/gc.v "(coqc)"
-	@$(coqc) -q test/proof/rocq/gc.v
 	@echo TEST test/proof/rocq/gcsize.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/gcsize.v
-	@$(call vclean,gc gcsize)
+	@$(call vclean,gcsize)
 # src/tools/spec2coq.l turns test/spec.l's numeral facts into gen.v, regenerated every run
 test_gen: host $(rocq_kept)
 	@echo 'LOVE	'test/proof/rocq/gen.v "(src/tools/spec2coq.l on $m)"

@@ -1,6 +1,6 @@
-; test/uugc.l -- test/proof/rocq/gc.v as uu proof terms: the minor is sound under a complete
+; test/uugc.l -- the generational minor in uu: it is sound under a complete
 ; write barrier, its work is bounded by the nursery, its cheney drain an exact fixpoint.
-; a list and Reach are declared families, as gc.v's
+; a list and reach are declared families
 
 ; lists, lif, ldest and neg are test/uu.l's
 
