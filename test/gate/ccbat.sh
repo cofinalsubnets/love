@@ -284,8 +284,8 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz 160-rangeinit
-      220-gnulibshapes 230-gnuc 253-case-range 256-inline-retaddr 265-atomics
+    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
+      220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
@@ -294,7 +294,7 @@ case $tgt in
       279-packed-bitfield 325-init-fold 347-kernel-forms 358-alignof 359-bfvalue 360-bfwide 361-bfpack
       400-packed-member"
     nolibc="110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 162-constexpr
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       164-switchtab 165-constcond 166-condconv 228-strictalign 283-splitsexpr 298-malloc-wrap
       300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes
       345-jmpsave 348-libcmore 353-intuint 354-idioms 356-vafnval 390-qualon callpark"

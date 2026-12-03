@@ -1078,7 +1078,8 @@
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
    lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli"
             "__builtin_bswap16" "__builtin_add_overflow" "__builtin_sub_overflow" "__builtin_mul_overflow"
-            "__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p")
+            "__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p"
+            "__builtin_return_address" "__builtin_frame_address")
    ; avr's bit builtins call libgcc's helpers as avr-gcc does, which keep every register but their
    ; answers: name -> [helper words], the operand an int in r0, a long in r1:r0, a long long in r3..r0
    avbits '(("__builtin_popcount" __popcounthi2 1) ("__builtin_popcountl" __popcountsi2 2) ("__builtin_popcountll" __popcountdi2 4)
@@ -1527,6 +1528,16 @@
                            (pin g 'fesc 1, pin g 'hasasm 1,
                             ['(ptr void) d ([['mov t v] ['add t t 15] ['shr t 4] ['shl t 4] ['lea u 'sp 0]
                                              ['sub u u t] ['lea 'sp u 0]] + (avz? g ? (lovz g u t)) + [['lea d 'sp 0]])])))))
+          (av? g && elem nm '("__builtin_return_address" "__builtin_frame_address"))
+           ; avr: level 0 only, as avr-gcc. the frame is the saved Y's slot above the locals, the
+           ; call's word address above it, high byte first. a caller's frame size is nowhere, so a
+           ; level past 0 refuses
+           (as @ [['num 0]]
+                  (lomk g @ d (lomk g @ t
+                     (pin g 'fesc 1, pin g 'fpin 1,
+                      ['(ptr void) d (nm = "__builtin_frame_address" ? [['lean d 'r4 0]]
+                                        [['ldu1 d 'r4 2] ['ldu1 t 'r4 3] ['shl d 8] ['or d d t]])])))
+                 _ (lono g ['call nm]))
           (elem nm '("__builtin_return_address" "__builtin_frame_address"))
            ; riscv's saved ra rides a padded push, and its saved s0 is no caller's base
            (as @ ([['num k]] && 0 <= k && !(rvx? g && 0 < k) && !(wasm? g && nm = "__builtin_return_address"))
