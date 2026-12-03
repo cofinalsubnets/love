@@ -79,7 +79,10 @@
                               (ch = -1 ? () (pin buf () (peep buf () "" + string ch),
                                 pump ())))
                   (pump ()))) 0)
- (await s tries) (: (aw t) (? (has? (peep buf () "") s) 1
+ ; what came so far, on a screen: a diff sends only the cells that change
+ (shown _) (: sc (h-mkscr 24 80) b (peep buf () "") e (findi b "\e[?1049l" 0)
+              (scribe sc (-1 < e ? (snip b 0 e) b), foldl (a \ r \ (a + rowtx sc r)) "" (jot 24)))
+ (await s tries) (: (aw t) (? (has? (peep buf () "") s || has? (shown 0) s) 1
                               (t < 1) 0
                               (rest 30, aw (t - 1)))
                     (aw tries))
