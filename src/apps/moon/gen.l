@@ -4993,7 +4993,9 @@
        ; an image as its object's own bytes, and the word's padding past them apart: the object
        ; writer reads a symbol's size up to the align (modpost holds a device table to it)
        (exact n bs)
-        (: (go l k acc) (? (k <= 0 || !(two? l)) [(rev acc) l] (go >l (k - item-len <l) (<l . acc)))
+        (: (go l k acc) (? (k <= 0 || !(two? l)) [(rev acc) l]
+                           (string? <l && k < #(<l)) [(rev (snip <l 0 k . acc)) (snip <l k #(<l) . >l)]   ; a blob splits at the end
+                           (go >l (k - item-len <l) (<l . acc)))
            (go bs n () @ pp ([['raw <pp]] + (two? <>pp ? [['align 1] ['raw <>pp]]))))
        ; equal literals share one block with every label on it (C leaves them unspecified as distinct);
        ; grouped at layout, not at intern -- the codegen retry paths roll 'strs back
