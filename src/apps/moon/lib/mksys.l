@@ -66,6 +66,8 @@
          (br eq sj-nb)
          (cmp r1 4)
          (br eq sj-mac)
+         (cmp r1 5)
+         (br eq sj-fb)               ; dragonfly's sigprocmask is freebsd's
          (li r6 0)                   ; rdi = SIG_BLOCK
          (li r9 8)                   ; r10 = sigsetsize
          (li r0 14)                  ; rt_sigprocmask
@@ -107,6 +109,8 @@
          (br eq lj-nb)
          (cmp r1 4)
          (br eq lj-mac)
+         (cmp r1 5)
+         (br eq lj-fb)
          (li r6 2)                   ; rdi = SIG_SETMASK
          (li r9 8)                   ; r10 = sigsetsize
          (li r0 14)                  ; rt_sigprocmask
@@ -241,6 +245,18 @@
          ; -- __love_macpipe: eax and edx answered as one word, edx high
          (label __love_macpipe)
          (li r0 33554474)            ; pipe 42
+         (cmp r0 0)
+         (sys)
+         (br below mf-err)
+         (shl r2 32)
+         (or r0 r0 r2)
+         (ret)
+
+         ; -- __love_dfpipe2(fl): dragonfly's pipe2 answers its ends the same way
+         (label __love_dfpipe2)
+         (mov r5 r6)                 ; rsi <- fl
+         (li r6 0)                   ; rdi: the array it never writes
+         (li r0 538)
          (cmp r0 0)
          (sys)
          (br below mf-err)
@@ -1433,7 +1449,7 @@
        (objelf arch ir ()
                (? (arch = 'x64)
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_nb_sigtramp" "__love_clone" "__love_tp"
-                    "__love_mac_sigtramp" "__love_macfork" "__love_macpipe")
+                    "__love_mac_sigtramp" "__love_macfork" "__love_macpipe" "__love_dfpipe2")
                   (arch = 'a64)
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret"
                     "__love_nb_sigtramp" "__love_nbp20" "__love_nbp202" "__love_clone" "__love_tp")

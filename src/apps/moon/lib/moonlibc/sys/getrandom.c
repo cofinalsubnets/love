@@ -4,7 +4,7 @@
 /* the kernel's random bytes: linux's and freebsd's getrandom, netbsd's kern.arandom sysctl
  * and macos's getentropy, each at most 256 bytes a call there */
 long getrandom(void *b, size_t n, unsigned int fl) {
-  if (__love_osv == 2) return er(fb3(563, (long) b, (long) n, fl));
+  if (__love_osv == 2 || __love_osv == 5) return er(fb3(__love_osv == 5 ? 550 : 563, (long) b, (long) n, fl));
   if (__love_osv >= 3) {
     size_t k = n > 256 ? 256 : n;
     if (__love_osv == 4) return er(fb2(500, (long) b, (long) k)) < 0 ? -1 : (long) k;

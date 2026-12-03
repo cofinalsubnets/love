@@ -10,4 +10,7 @@ int pipe(int *fds) {
     fds[0] = (int) r, fds[1] = (int) (r >> 32);
     return 0; }
 #endif
+#ifdef LvDfly
+  if (__love_osv == 5) return pipe2(fds, 0);
+#endif
   return (int) er(sc2(NR_pipe2, (long) fds, 0)); }

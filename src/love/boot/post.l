@@ -376,12 +376,13 @@
                'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
-   ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels
-   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'macos "Darwin" 'inle "Inle"}
+   ; main.c pins `love-os` per run off __love_osv: one binary meets five kernels
+   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'macos "Darwin" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
    os-canon {'linux 'linux  'gnu-linux 'linux
              'freebsd 'freebsd  'fbsd 'freebsd
-             'netbsd 'netbsd
+             'netbsd 'netbsd  'nbsd 'netbsd
+             'dragonfly 'dragonfly  'dfly 'dragonfly
              'macos 'macos  'darwin 'macos  'osx 'macos  'macosx 'macos  'mac 'macos
              'inle 'inle}
    osof (os-canon * name)
@@ -2599,9 +2600,9 @@
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
-      ; resolved once; children and C read them. the cache first: it reads LOVE_NEST as it came,
-      ; and an empty LOVE_CACHE tells a child there is none
-      _  (cite 'path 'cachedir 0 @ c (setenv "LOVE_CACHE" (string? c ? c "")))
+      ; the nest resolved once, for children. each resolves its own cache, and none is named for it
+      ; but where LOVE_NEST came empty and leaves named: that child is told there is no cache
+      _  (getenv "LOVE_NEST" @ "" (string? (getenv "LOVE_CACHE") ? 0 (setenv "LOVE_CACHE" "")))
       _  (setenv "LOVE_NEST" (cite 'path 'nest 0))
       _  (cite 'path 'runcheck 0 @ m (string? m ? (say err m, put err 10, quit 1) 0))
       _  (each '("BEE_HIVE" "BEE_LOCKS" "PIER_RUN" "PLAYER_RUN")

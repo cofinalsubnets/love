@@ -9,9 +9,14 @@
  * WAIT_UINT and WAKE, its timeout the size of a timespec and then the timespec */
 int __fx_wait(int *w, int v, struct timespec const *rel) {
   if (__love_osv == 2) return (int) fb6(454, (long) w, 15, v, rel ? (long) sizeof *rel : 0, (long) rel, 0);
+  if (__love_osv == 5) {                        /* dragonfly's umtx_sleep: microseconds, 0 forever */
+    long us = rel ? rel->tv_sec * 1000000L + rel->tv_nsec / 1000 + 1 : 0;
+    long r = fb3(469, (long) w, v, us > 1000000000L ? 1000000000L : us);
+    return (int) (r == -EAGAIN ? -ETIMEDOUT : r == -EBUSY ? -EAGAIN : r); }
   return (int) sc4(NR_futex, (long) w, FxWait, v, (long) rel); }
 void __fx_wake(int *w, int n) {
   if (__love_osv == 2) fb6(454, (long) w, 16, n, 0, 0, 0);
+  else if (__love_osv == 5) fb2(470, (long) w, n);   /* umtx_wakeup */
   else sc4(NR_futex, (long) w, FxWake, n, 0); }
 
 /* abstime (CLOCK_REALTIME) as the time left, or 0 when it has passed */

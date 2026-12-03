@@ -199,7 +199,7 @@ static void pool_fresh(struct pool *p) {
 static struct pool the_pool;
 static struct pool *pool_of(void) {
  struct pool *p = &the_pool;
- if (__love_osv < 1 || __love_osv > 3) return NULL;   // threads are clone's, thr_new's and _lwp_create's
+ if (__love_osv < 1 || __love_osv == 4 || __love_osv > 5) return NULL;   // threads are clone's, thr_new's, _lwp_create's and lwp_create's
  if (!p->ncpu) {
   long c = sysconf(_SC_NPROCESSORS_ONLN);
   p->ncpu = c < 1 ? 1 : (int) c;

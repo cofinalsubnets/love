@@ -5,7 +5,7 @@
 ; banks of it drifting low over the dunes. the ball starts at the bottom of a hollow whose sides
 ; it cannot climb straight, only by rocking back and forth up them. high overhead a bright
 ; circle sends down a beam whose spot searches the land, and keeps to the ball once it finds it
-(borrow scenery)
+(borrow scenery (vec sq c+ c- c* dot hash01 smooth) (world placed mine player-of land-under near-to wrapped))
 
 (: lx 96.0 lz 96.0)                     ; the square, round each way
 ; the dunes: two long swells crossing and a short one on them, each a whole number of times
@@ -33,6 +33,100 @@
    xs (axis sx lx) zs (axis sz lz) X (gem-tray [#xs] xs))
 (: (rows f) (map (z \ (: Y (f X z) (map (i \ [(xs i) (peep Y i 0.0) z]) ^#xs))) zs))
 (: sand (feel 'sand (texture 8 8 3 '((fill (grey 0.55))))))
+
+; --- a mist's banks: each a glow facing the eye, an oval twice as wide as tall, thickest in
+;     its middle and gone at its rim; laid where it has drifted to round the surface, the
+;     copy nearest the eye, on the land under it, and thinning as the eye comes into it;
+;     the land behind met over a quarter of one's breadth, not a hair ---
+(: banks-feat
+   (:
+     bank-k 12
+     (bank-tris n) (: k bank-k m (1 + 2 * k)
+       (one i) (: o (i * m) (r j) (1 + j % k) (s j) (1 + k + j % k)
+         (catmap (j \ [[o (o + r j) (o + r (j + 1)) -2] [(o + r j) (o + s j) (o + s (j + 1)) -2] [(o + r j) (o + s (j + 1)) (o + r (j + 1)) -2]]) ^k))
+       (star-tray [(4 * 3 * k * n)] (cats (catmap one ^n))))
+     (frame st) (: b (placed st 'banks @ () () q (q 0 'data)) sf (st 'sc 'surf)
+       (? (!(tablet? b) || !(tablet? sf)) ()
+          (: n (b 'n) r (b 'r) w (b 'wind) t (st 'mt) lx (sf 'lx) lz (sf 'lz) k bank-k
+             e [(st 'px) (st 'py) (st 'pz)] (ground x z) (land-under st x z)
+             rows (map (i \ (: X (near-to (hash01 (i + 7) * lx + w 0 * t) (e 0) lx) Z (near-to (hash01 (i + 31) * lz + w 1 * t) (e 2) lz)
+                               s (0.6 + 0.8 * hash01 (i + 57)) R (r * s) Y (ground X Z + 0.15 * R)
+                               d (sqrt (sq (X - e 0) + sq (Y - e 1) + sq (Z - e 2))) u (min 1.0 (max 0.0 ((d - 0.3 * R) / (0.7 * R)))) a (s * 2 u * (3.0 - 2.0 * u)) c (b 'c)
+                               (ring q f) (map (j \ (: an (tau * j / k) [X Y Z (q * 0.5 * R * cos an) (q * 0.25 * R * sin an) (f * a * c 0) (f * a * c 1) (f * a * c 2)])) ^k)
+                               ([[X Y Z 0.0 0.0 (a * c 0) (a * c 1) (a * c 2)]] + ring 0.5 0.6 + ring 1.0 0.0)))
+                       ^n)
+             vs (cats rows)
+             [[(gem-tray [(8 * #vs)] (cats vs)) (mine st 'banks @ m (peep m 'tris () @ () (: q (bank-tris n) (pin m 'tris q, q)) q q))]])))
+     {'key 'banks 'frame frame}))
+; ..n banks r metres across, that colour added where they are thickest, drifting x z metres a
+; second, what is behind them met over a quarter of one's breadth
+(: (banks n r c w) [(play banks-feat [0 0 0] {'n n 'r (1.0 * r) 'c c 'wind (map (* 1.0) w)}) (glows-soft (0.25 * r))])
+
+; --- a beam: a bright circle high over its spot, searching the land along a slow figure round
+;     the square until the roller rolls into it, then kept on it; its spot a moving light ---
+(: beam-feat
+   (:
+     beam-chase 15.0 beam-drift 0.6
+     ; ..across the shaft, as far out as it goes and as bright, falling softly to nothing at its rims
+     bell [[-1.0 0.0] [-0.7 0.08] [-0.4 0.4] [0.0 1.0] [0.4 0.4] [0.7 0.08] [1.0 0.0]]
+     ; ..each triangle laid both ways round, so the cull keeps it from either side
+     (two-faced ts) (ts + map ([a b c t] \ [a c b t]) ts)
+     (move st dt) (: bm (placed st 'beam @ () () q (q 0 'data)) sf (st 'sc 'surf)
+       (? (!(tablet? bm) || !(tablet? sf)) st
+          (: lx (sf 'lx) lz (sf 'lz) s (peep st 'beam () @ () (: s {'t 0.0 'lock 0 'p [(0.5 * lx) (0.84 * lz)]} (pin st 'beam s, s)) s s)
+             t (s 't + dt) _ (pin s 't t) r (bm 'r) b (player-of st)
+             u (t * bm 'v / (2.5 * lx))
+             p (? (s 'lock = 1 && tablet? b)
+                  (: q (s 'p) dx (near-to (b 'p 0) (q 0) lx - q 0) dz (near-to (b 'p 2) (q 1) lz - q 1) d (sqrt (2 dx + 2 dz)) m (min 1.0 (beam-chase * dt / max 1e-6 d))
+                     [(q 0 + m * dx) (q 1 + m * dz)])
+                  [(lx * (0.5 + 0.42 * sin (tau * 0.7 * u))) (lz * (0.5 + 0.42 * sin (tau * u + 1.0)))])
+             pw [(wrapped (p 0) lx) (wrapped (p 1) lz)] _ (pin s 'p pw)
+             ; ..the circle drifting after the spot, so the beam leans as it hurries and stands as it rests
+             o (peep s 'o pw) k (min 1.0 (beam-drift * dt))
+             _ (pin s 'o [(wrapped (o 0 + k * (near-to (pw 0) (o 0) lx - o 0)) lx) (wrapped (o 1 + k * (near-to (pw 1) (o 1) lz - o 1)) lz)])
+             (? (!(tablet? b)) st
+                (: d (sqrt (2 (near-to (b 'p 0) (pw 0) lx - pw 0) + 2 (near-to (b 'p 2) (pw 1) lz - pw 1)))
+                   (d < 0.8 * r ? (pin s 'lock 1, st) st))))))
+     (frame st) (: bm (placed st 'beam @ () () q (q 0 'data)) sf (st 'sc 'surf) s (peep st 'beam ())
+       (? (!(tablet? bm) || !(tablet? sf) || !(tablet? s)) ()
+          (: lx (sf 'lx) lz (sf 'lz) e [(st 'px) (st 'py) (st 'pz)] r (bm 'r) c (bm 'c) h (bm 'h) rd (0.04 * h)
+             S (: x (near-to (s 'p 0) (e 0) lx) z (near-to (s 'p 1) (e 2) lz) [x (land-under st x z) z])
+             O (peep s 'o (s 'p)) D [(near-to (O 0) (S 0) lx) h (near-to (O 1) (S 2) lz)]
+             hd (sqrt (2 (D 0 - e 0) + 2 (D 2 - e 2))) kd (1.0 - min 1.0 (max 0.0 ((hd - 30.0) / 16.0)))
+             (vx p u v k) [(p 0) (p 1) (p 2) u v (k * c 0) (k * c 1) (k * c 2)]
+             ; ..the circle, a hole in the dark the sky shows through, laid two metres off along its way so
+             ;   the mist never takes it, as big as it looks
+             dv (c- D e) L (sqrt (dot dv dv)) Q (c+ e (c* (2.0 / L) dv)) rr (rd * 2.0 / L) n 24
+             (ring q f) (map (j \ (: a (tau * j / n) (vx Q (q * rr * cos a) (q * rr * sin a) (f * kd)))) ^n)
+             dvs ([(vx Q 0.0 0.0 (0.9 * kd))] + ring 0.8 0.9 + ring 0.95 0.6 + ring 1.05 0.2 + ring 1.2 0.0)
+             (fan o i) [o (1 + o + i) (1 + o + (i + 1) % n) -2]
+             (band a b i) [[(a + i) (b + i) (b + (i + 1) % n) -2] [(a + i) (b + (i + 1) % n) (a + (i + 1) % n) -2]]
+             dts (map (fan 0) ^n + catmap (j \ catmap (band (1 + j * n) (1 + (j + 1) * n)) ^n) ^3)
+             ; ..the shaft down to the spot, brightest along its middle; what of it lies deep in the
+             ;   mist drawn no farther off than bd, as big as it looks, and brighter by what the mist
+             ;   takes there, so the mist dims it, not hides it; and gone by the time it comes to the land,
+             ;   so it meets no slope edge on, its rows closer the lower
+             ms (peep (st 'lvl) 'mist ()) mn (tablet? ms ? (ms 'near) 30.0) mf (tablet? ms ? (ms 'far) 60.0) bd (0.7 * mf)
+             (fogged l) (min 0.75 (max 0.0 ((l - mn) / (mf - mn))))
+             m 24 svs (catmap (i \ (: f (1.0 - 2 (1.0 - i / (m - 1.0))) P (c+ D (c* f (c- S D))) lo (min 1.0 (max 0.0 ((P 1 - S 1 - 0.3) / 3.5))) w (rd * 0.9 + f * (0.8 * r - rd * 0.9))
+                                       o (c- P e) l (sqrt (dot o o)) q (min 1.0 (bd / max 1e-3 l)) P' (c+ e (c* q o)) w' (q * w)
+                                       a (smooth lo * (0.025 + 0.05 * f) * exp (-0.015 * max 0.0 (l - bd)) / (1.0 - fogged (q * l)))
+                                      (map ([x y] \ vx P' (x * w') 0.0 (y * a)) bell)))
+                           ^m)
+             k #bell (quad a b) [[a b (b + 1) -2] [a (b + 1) (a + 1) -2]]
+             sts (two-faced (catmap (i \ catmap (j \ quad (k * i + j) (k * i + k + j)) ^(k - 1)) ^(m - 1)))
+             (bt vs ts) [(gem-tray [(8 * #vs)] (cats vs)) (star-tray [(4 * #ts)] (cats ts))]
+             [(bt svs sts) (bt dvs dts)])))
+     ; ..its light a spot from the circle down onto its spot, full within three quarters of its
+     ;   breadth and gone past a quarter more, as bright on what is under it however high
+     (lights st) (: bm (placed st 'beam @ () () q (q 0 'data)) s (peep st 'beam ()) sf (st 'sc 'surf)
+       (? (!(tablet? bm) || !(tablet? s) || !(tablet? sf)) ()
+          (: lx (sf 'lx) lz (sf 'lz) r (bm 'r) x (s 'p 0) z (s 'p 1) O (peep s 'o (s 'p))
+             D [(near-to (O 0) x lx) (bm 'h) (near-to (O 1) z lz)] a (c- [x (land-under st x z) z] D) L (sqrt (dot a a))
+             [{'at D 'c (c* (1.36 * L * L) (bm 'c)) 'r (2.0 * L) 'aim a 'cone [(atan (0.75 * r / L)) (atan (1.25 * r / L))]}])))
+     {'key 'beam 'move move 'frame frame 'lights lights}))
+; ..h metres up, its spot r across, searching at speed metres a second
+(: (beam h r v c) (play beam-feat [0 0 0] {'h (1.0 * h) 'r (1.0 * r) 'v (1.0 * v) 'c c}))
 
 (level "the dunes"
   (surface 'plane lx lz)

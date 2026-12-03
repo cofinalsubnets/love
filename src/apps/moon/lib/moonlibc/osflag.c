@@ -7,11 +7,12 @@ long __love_ocan(long f) { return f; }
 long __love_mapfb(long f) { return f; }
 #else
 /* open flags: the access mode rides, named bits translate, the rest drop. the BSDs agree
- * but for NOCTTY (macos 0x20000), DIRECTORY, CLOEXEC and DSYNC; SYNC is 0x80 on all three */
-static long const os_odir[] = {0x20000, 0x200000, 0x100000};
-static long const os_odsy[] = {0x1000000, 0x10000, 0x400000};
-static long const os_oclo[] = {0x100000, 0x400000, 0x1000000};
-static long os_ok(void) { return __love_osv == 4 ? 2 : __love_osv == 3; }
+ * but for NOCTTY (macos 0x20000), DIRECTORY, CLOEXEC and DSYNC; SYNC is 0x80 on all four,
+ * and dragonfly, with no DSYNC, takes SYNC for it */
+static long const os_odir[] = {0x20000, 0x200000, 0x100000, 0x8000000};
+static long const os_odsy[] = {0x1000000, 0x10000, 0x400000, 0x80};
+static long const os_oclo[] = {0x100000, 0x400000, 0x1000000, 0x20000};
+static long os_ok(void) { return __love_osv == 5 ? 3 : __love_osv == 4 ? 2 : __love_osv == 3; }
 long __love_ofb(long f) {
   long o = f & 3, k = os_ok();
   if (f & O_CREAT)     o |= 0x200;

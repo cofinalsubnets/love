@@ -1,9 +1,10 @@
 # osbox guests
 
 `test/gate/osbox.sh` runs against a host bee knows with the cap `freebsd-x64`, `netbsd-x64`,
-`freebsd-a64`, `netbsd-a64`, `freebsd-rv64` or `netbsd-rv64` (doc/bee.md, HOSTS), reached by its
-`reach` words. For a release the env still names one (`FBSD_SSH`, `NBSD_SSH`, `FBSD_ARM64_SSH`,
-`NBSD_ARM64_SSH`, `FBSD_RV64_SSH`, `NBSD_RV64_SSH`), each an ssh command prefix.
+`dragonfly-x64`, `freebsd-a64`, `netbsd-a64`, `freebsd-rv64` or `netbsd-rv64` (doc/bee.md, HOSTS),
+reached by its `reach` words. For a release the env still names one (`FBSD_SSH`, `NBSD_SSH`,
+`DFLY_SSH`, `FBSD_ARM64_SSH`, `NBSD_ARM64_SSH`, `FBSD_RV64_SSH`, `NBSD_RV64_SSH`), each an ssh
+command prefix.
 
 ## freebsd x64
 
@@ -22,6 +23,16 @@ The `-live.img.gz` from `cdn.netbsd.org/pub/NetBSD/NetBSD-<rel>/images/`, gunzip
 grown with `qemu-img resize`, booted the same way with `-qmp`. Its console is VGA, so the
 one-time setup (rc.conf `sshd=YES dhcpcd=YES`, the key, `consdev=com0`) is typed in by QMP
 send-key, as root with no password. sshd already takes keyed root.
+
+## dragonfly x64
+
+The USB image `dfly-x86_64-<rel>_REL.img.bz2` from `mirror-master.dragonflybsd.org/iso-images/`,
+unpacked and grown; its root is UFS, mounted read-write. It runs on an `if=ide` disk with an
+`e1000` nic (`em0`). The console is VGA, so the setup is typed in by QMP send-key as root with no
+password: rc.conf `sshd_enable=YES ifconfig_em0=DHCP`, loader.conf `console="comconsole
+vidconsole"`, `PermitRootLogin prohibit-password`, the key, and `chsh -s /bin/sh root`, because
+bee's `--on` speaks sh and root's shell is csh. Only x64 exists, and moon links `-os dragonfly`
+for x64 alone.
 
 ## arm64
 
