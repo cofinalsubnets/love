@@ -276,3 +276,54 @@
        (lam n v V r R hC hp (absurd (nopathsfalsetotrue hp)))
        (lam b B hC hp (IHU s e b hC hp))
        t)))))))
+
+; --- stores agreeing off D: the slots of the lambdas bound once that the hoist left, whose rows
+; have not run, which the rule's run fills ahead and love's does not ---
+(test
+ (elq sdgetext (pi s1 (list sdslot) s2 (list sdslot) hn (paths nat (llen sdslot s1) (llen sdslot s2))
+       h (pi l nat (paths sdslot (sdget s1 l) (sdget s2 l))) (paths (list sdslot) s1 s2))
+   (lam s1 (ind s1
+     (lam s2 (ind s2 (lam hn h rfl) (lam y u ih2 (lam hn h (absurd (negpaths0sx (llen sdslot u) hn))))))
+     (lam x t ih (lam s2 (ind s2 (lam hn h (absurd (negpathssx0 (llen sdslot t) hn)))
+       (lam y u ih2 (lam hn h (pathscomp0 (list sdslot) (lcons sdslot x t) (lcons sdslot y t) (lcons sdslot y u)
+         (maponpaths sdslot (list sdslot) (lam z (lcons sdslot z t)) x y (h 0))
+         (maponpaths (list sdslot) (list sdslot) (lam z (lcons sdslot y z)) t u (ih u (maponpaths nat nat (lam z (npred z)) (succ (llen sdslot t)) (succ (llen sdslot u)) hn) (lam l (h (succ l))))))))))))))
+ (elq sdsetsame (pi s1 (list sdslot) s2 (list sdslot) l nat w sdslot hn (paths nat (llen sdslot s1) (llen sdslot s2))
+       (paths sdslot (sdget (sdset s1 l w) l) (sdget (sdset s2 l w) l)))
+   (lam s1 (ind s1
+     (lam s2 (ind s2 (lam l w hn rfl) (lam y u ih2 (lam l w hn (absurd (negpaths0sx (llen sdslot u) hn))))))
+     (lam x t ih (lam s2 (ind s2 (lam l w hn (absurd (negpathssx0 (llen sdslot t) hn)))
+       (lam y u ih2 (lam l (nind l (lam w hn rfl) (lam i r (lam w hn (ih u i w (maponpaths nat nat (lam z (npred z)) (succ (llen sdslot t)) (succ (llen sdslot u)) hn)))))))))))))
+ (defn sdagd (pi D (pi l nat bool) sR (list sdslot) sH (list sdslot) UU)
+   (lam D sR sH (total2 a (paths nat (llen sdslot sR) (llen sdslot sH)) (pi l nat h (paths bool (D l) false) (paths sdslot (sdget sR l) (sdget sH l))))))
+ ; both stores set alike at l, D shrinking to D2 save at l
+ (elq sdagdset (pi D (pi l nat bool) D2 (pi l nat bool) sR (list sdslot) sH (list sdslot) l nat w sdslot hA (sdagd D sR sH)
+       hD (pi m nat h (paths bool (D2 m) false) (coprod (paths bool (D m) false) (paths nat l m)))
+       (sdagd D2 (sdset sR l w) (sdset sH l w)))
+   (lam D D2 sR sH l w hA hD
+     (tpair (pathscomp0 nat (llen sdslot (sdset sR l w)) (llen sdslot sR) (llen sdslot (sdset sH l w)) (sdlenset sR l w)
+              (pathscomp0 nat (llen sdslot sR) (llen sdslot sH) (llen sdslot (sdset sH l w)) (pr1 hA) (pathsinv0 nat (llen sdslot (sdset sH l w)) (llen sdslot sH) (sdlenset sH l w))))
+       (lam m hm (cases (hD m hm)
+         (lam q (sdset2 sR sH l m w (pr1 hA) ((pr2 hA) m q)))
+         (lam q (transportf nat (lam k (paths sdslot (sdget (sdset sR l w) k) (sdget (sdset sH l w) k))) l m q
+           (sdsetsame sR sH l w (pr1 hA)))))))))
+ ; the rule's run sets a hoisted lambda's slot to what love's already holds
+ (elq sdagdone (pi D (pi l nat bool) sR (list sdslot) sH (list sdslot) l nat w sdslot hA (sdagd D sR sH)
+       hl (paths bool (natgtb (llen sdslot sR) l) true) hw (paths sdslot (sdget sH l) w) (sdagd D (sdset sR l w) sH))
+   (lam D sR sH l w hA hl hw
+     (tpair (pathscomp0 nat (llen sdslot (sdset sR l w)) (llen sdslot sR) (llen sdslot sH) (sdlenset sR l w) (pr1 hA))
+       (lam m hm (ifb (nateqb l m)
+         (lam q (nateqbat (lam k (paths sdslot (sdget (sdset sR l w) k) (sdget sH k))) m l (trans (nateqbsymm m l) q)
+           (pathscomp0 sdslot (sdget (sdset sR l w) l) w (sdget sH l) (sdgetsetat sR l w hl) (pathsinv0 sdslot (sdget sH l) w hw))))
+         (lam q (pathscomp0 sdslot (sdget (sdset sR l w) m) (sdget sR m) (sdget sH m) (sdgetsetne sR l m w q) ((pr2 hA) m hm))))))))
+ (elq sdeqatD (pi D (pi l nat bool) sR (list sdslot) sH (list sdslot) hA (sdagd D sR sH) k nat
+       h (nat_rect (lam q UU) unit (lam l r (paths bool (D l) false)) k) (sdeqat sR sH k))
+   (lam D sR sH hA k (nind k (lam h tt) (lam l r (lam h ((pr2 hA) l h))))))
+ ; off D, W's slots and those past N agree
+ (elq sdagdW (pi W (list nat) e1 (list sdbnd) N nat D (pi l nat bool) sR (list sdslot) sH (list sdslot) hA (sdagd D sR sH)
+       hW (pi n nat h (paths bool (lmem (succ n) W) true) (nat_rect (lam q UU) unit (lam l r (paths bool (D l) false)) (sdlook e1 n)))
+       hN (pi l nat h (paths bool (natgtb N l) false) (paths bool (D l) false))
+       (sdagr W e1 N sR sH))
+   (lam W e1 N D sR sH hA hW hN
+     (tpair (pr1 hA) (tpair (lam l h ((pr2 hA) l (hN l h)))
+       (lam n hn (sdeqatD D sR sH hA (sdlook e1 n) (hW n hn))))))))
