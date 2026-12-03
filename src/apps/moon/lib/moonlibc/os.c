@@ -1,8 +1,8 @@
-/* os.c -- one binary on linux, freebsd, netbsd and macos: the call door, its numbers and
+/* os.c -- one binary on linux, freebsd, netbsd, dragonfly and macos: the call door, its numbers and
  * errnos. wasm takes identity stubs */
 #include "impl.h"
 
-long __love_osv;         /* 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 4 macos, -1 inle */
+long __love_osv;         /* 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 4 macos, 5 dragonfly, -1 inle */
 
 long __love_call(long n, long a, long b, long c, long d, long e, long f) {
 #ifdef LvOsNone
@@ -17,10 +17,10 @@ long __love_call(long n, long a, long b, long c, long d, long e, long f) {
     return __love_parked(r) ? -__love_errfb(-r - 4096) : r; }
 #endif
   if (v >= 2) {
-#ifdef LvMac
-    if (v == 4) {                                     /* AT_FDCWD and the AT_ bits, in a copy: no arg's address is taken */
+#if defined(LvMac) || defined(LvDfly)
+    if (v >= 4) {                                     /* AT_FDCWD and the AT_ bits, in a copy: no arg's address is taken */
       long w[5] = {a, b, c, d, e};
-      if (__love_macat(n, w)) a = w[0], b = w[1], c = w[2], d = w[3], e = w[4]; }
+      if (__love_bsdat(n, w)) a = w[0], b = w[1], c = w[2], d = w[3], e = w[4]; }
 #endif
     n = __love_nrfb(n);
     if (n < 0) return -ENOSYS;                        /* canonically */
@@ -230,7 +230,7 @@ long __love_osdetect(void) {
     char b[16] = {0};
     unsigned long len = sizeof b;
     __love_sys(202, (long) mib, 2, (long) b, (long) &len, 0, 0);
-    return b[0] == 'N' ? 3 : 2; }
+    return b[0] == 'N' ? 3 : b[0] == 'D' ? 5 : 2; }
 # endif
 #endif
 }
@@ -239,134 +239,142 @@ long __love_osdetect(void) {
 long __love_nrfb(long n) { return n; }      /* no second kernel on this arch */
 long __love_errfb(long e) { return e; }
 #else
-/* canonical -> {freebsd, netbsd, macos}; -1 refuses (ENOSYS), an absent call is linux's own.
- * netbsd's padded classics keep their numbers while the members slide the args */
-static short const os_nr[][4] = {
-  {NR_read,          NR_fb_read,          3,    3},
-  {NR_write,         NR_fb_write,         4,    4},
-  {NR_close,         NR_fb_close,         6,    6},
-  {NR_fstat,         NR_fb_fstat,       440,  339},   /* the member fills the OS twin */
-  {NR_lseek,         NR_fb_lseek,       199,  199},   /* nb: (fd PAD off whence) */
-  {NR_mmap,          NR_fb_mmap,        197,  197},   /* nb: 7 args, pos on the stack */
-  {NR_mprotect,      NR_fb_mprotect,     74,   74},
-  {NR_munmap,        NR_fb_munmap,       73,   73},
-  {NR_rt_sigaction,  NR_fb_rt_sigaction, -1,   -1},   /* the member builds the OS shape */
-  {NR_rt_sigprocmask, NR_fb_rt_sigprocmask, 293,   48},/* 16-byte set, how+1 */
-  {NR_ioctl,         NR_fb_ioctl,        54,   54},   /* the member translates requests */
-  {NR_pread64,       NR_fb_pread64,     173,  153},   /* nb: (fd buf n PAD off) */
-  {NR_pwrite64,      NR_fb_pwrite64,    174,  154},
-  {NR_mincore,       NR_fb_mincore,      78,   78},
-  {NR_madvise,       NR_fb_madvise,      75,   75},
-  {NR_msync,         NR_fb_msync,       277,   65},   /* nb: __msync13; the member maps the flags */
-  {NR_copy_file_range, NR_fb_copy_file_range, -1,   -1},   /* netbsd has none */
-  {NR_nanosleep,     NR_fb_nanosleep,   430,   -1},
-  {NR_getpid,        NR_fb_getpid,       20,   20},
-  {NR_getppid,       NR_fb_getppid,      39,   39},
-  {NR_socket,        NR_fb_socket,      394,   97},
-  {NR_socketpair,    NR_fb_socketpair,  135,  135},
-  {NR_connect,       NR_fb_connect,      98,   98},
-  {NR_accept,        NR_fb_accept,       30,   30},
-  {NR_sendto,        NR_fb_sendto,      133,  133},
-  {NR_recvfrom,      NR_fb_recvfrom,     29,   29},
-  {NR_sendmsg,       NR_fb_sendmsg,      28,   28},
-  {NR_recvmsg,       NR_fb_recvmsg,      27,   27},
-  {NR_shutdown,      NR_fb_shutdown,    134,  134},
-  {NR_bind,          NR_fb_bind,        104,  104},
-  {NR_listen,        NR_fb_listen,      106,  106},
-  {NR_getsockname,   NR_fb_getsockname,  32,   32},
-  {NR_getpeername,   NR_fb_getpeername,  31,   31},
-  {NR_setsockopt,    NR_fb_setsockopt,  105,  105},
-  {NR_getsockopt,    NR_fb_getsockopt,  118,  118},
-  {NR_execve,        NR_fb_execve,       59,   59},
-  {NR_execveat,      NR_fb_fexecve,     465,   -1},   /* the member builds fexecve(fd av ev) */
-  {NR_exit,          NR_fb_exit,          1,    1},   /* exit and exit_group are one act here */
-  {NR_wait4,         NR_fb_wait4,       449,    7},
+/* canonical -> {freebsd, netbsd, macos, dragonfly}; -1 refuses (ENOSYS), an absent call is
+ * linux's own. netbsd's and dragonfly's padded classics keep their numbers while the members
+ * slide the args */
+static short const os_nr[][5] = {
+  {NR_read,          NR_fb_read,          3,    3,    3},
+  {NR_write,         NR_fb_write,         4,    4,    4},
+  {NR_close,         NR_fb_close,         6,    6,    6},
+  {NR_fstat,         NR_fb_fstat,       440,  339,  476},   /* the member fills the OS twin */
+  {NR_lseek,         NR_fb_lseek,       199,  199,  199},   /* nb: (fd PAD off whence) */
+  {NR_mmap,          NR_fb_mmap,        197,  197,  197},   /* nb: 7 args, pos on the stack */
+  {NR_mprotect,      NR_fb_mprotect,     74,   74,   74},
+  {NR_munmap,        NR_fb_munmap,       73,   73,   73},
+  {NR_rt_sigaction,  NR_fb_rt_sigaction, -1,   -1,  342},   /* the member builds the OS shape */
+  {NR_rt_sigprocmask, NR_fb_rt_sigprocmask, 293,   48,  340},/* 16-byte set, how+1 */
+  {NR_ioctl,         NR_fb_ioctl,        54,   54,   54},   /* the member translates requests */
+  {NR_pread64,       NR_fb_pread64,     173,  153,  173},   /* nb: (fd buf n PAD off) */
+  {NR_pwrite64,      NR_fb_pwrite64,    174,  154,  174},
+  {NR_mincore,       NR_fb_mincore,      78,   78,   78},
+  {NR_madvise,       NR_fb_madvise,      75,   75,   75},
+  {NR_msync,         NR_fb_msync,       277,   65,   65},   /* nb: __msync13; the member maps the flags */
+  {NR_copy_file_range, NR_fb_copy_file_range, -1,   -1,   -1},   /* netbsd has none */
+  {NR_nanosleep,     NR_fb_nanosleep,   430,   -1,  240},
+  {NR_getpid,        NR_fb_getpid,       20,   20,   20},
+  {NR_getppid,       NR_fb_getppid,      39,   39,   39},
+  {NR_socket,        NR_fb_socket,      394,   97,   97},
+  {NR_socketpair,    NR_fb_socketpair,  135,  135,  135},
+  {NR_connect,       NR_fb_connect,      98,   98,   98},
+  {NR_accept,        NR_fb_accept,       30,   30,   30},
+  {NR_sendto,        NR_fb_sendto,      133,  133,  133},
+  {NR_recvfrom,      NR_fb_recvfrom,     29,   29,   29},
+  {NR_sendmsg,       NR_fb_sendmsg,      28,   28,   28},
+  {NR_recvmsg,       NR_fb_recvmsg,      27,   27,   27},
+  {NR_shutdown,      NR_fb_shutdown,    134,  134,  134},
+  {NR_bind,          NR_fb_bind,        104,  104,  104},
+  {NR_listen,        NR_fb_listen,      106,  106,  106},
+  {NR_getsockname,   NR_fb_getsockname,  32,   32,   32},
+  {NR_getpeername,   NR_fb_getpeername,  31,   31,   31},
+  {NR_setsockopt,    NR_fb_setsockopt,  105,  105,  105},
+  {NR_getsockopt,    NR_fb_getsockopt,  118,  118,  118},
+  {NR_execve,        NR_fb_execve,       59,   59,   59},
+  {NR_execveat,      NR_fb_fexecve,     465,   -1,  552},   /* the member builds fexecve(fd av ev) */
+  {NR_exit,          NR_fb_exit,          1,    1,    1},   /* exit and exit_group are one act here */
+  {NR_wait4,         NR_fb_wait4,       449,    7,    7},
   /* getrusage: netbsd goes to its __getrusage50 in sys/getrusage.c. statfs: no row, the shapes disagree */
-  {NR_getrusage,     NR_fb_getrusage,    -1,  117},
-  {NR_getrlimit,     NR_fb_getrlimit,   194,  194},
-  {NR_setrlimit,     NR_fb_setrlimit,   195,  195},
-  {NR_setpriority,   NR_fb_setpriority,  96,   96},
-  {NR_kill,          NR_fb_kill,         37,   37},
-  {NR_setitimer,     NR_fb_setitimer,   425,   83},   /* nb: __setitimer50 */
-  {NR_getitimer,     NR_fb_getitimer,   426,   86},
-  {NR_fcntl,         NR_fb_fcntl,        92,   92},
-  {NR_fsync,         NR_fb_fsync,        95,   95},
-  {NR_fdatasync,     NR_fb_fdatasync,   241,  187},
-  {NR_ftruncate,     NR_fb_ftruncate,   201,  201},   /* nb: (fd PAD len) */
-  {NR_getcwd,        NR_fb_getcwd,      296,   -1},   /* __getcwd answers 0 */
-  {NR_chdir,         NR_fb_chdir,        12,   12},
-  {NR_fchdir,        NR_fb_fchdir,       13,   13},
-  {NR_fchmod,        NR_fb_fchmod,      124,  124},
-  {NR_fchown,        NR_fb_fchown,      123,  123},
-  {NR_umask,         NR_fb_umask,        60,   60},
-  {NR_getuid,        NR_fb_getuid,       24,   24},
-  {NR_getgid,        NR_fb_getgid,       47,   47},
-  {NR_setuid,        NR_fb_setuid,       23,   23},
-  {NR_setgid,        NR_fb_setgid,      181,  181},
-  {NR_geteuid,       NR_fb_geteuid,      25,   25},
-  {NR_getegid,       NR_fb_getegid,      43,   43},
-  {NR_setpgid,       NR_fb_setpgid,      82,   82},
-  {NR_setsid,        NR_fb_setsid,      147,  147},
-  {NR_setgroups,     NR_fb_setgroups,    80,   80},
-  {NR_setresuid,     NR_fb_setresuid,    -1,   -1},   /* netbsd has none */
-  {NR_setresgid,     NR_fb_setresgid,    -1,   -1},
-  {NR_getpgid,       NR_fb_getpgid,     207,  151},
-  {NR_sigaltstack,   NR_fb_sigaltstack, 281,   53},   /* the member builds the OS shape */
-  {NR_chroot,        NR_fb_chroot,       61,   61},
-  {NR_getdents64,    NR_fb_getdirentries, 390,  344}, /* the member repacks the record */
-  {NR_clock_gettime, NR_fb_clock_gettime, 427,   -1}, /* the member translates the id */
-  {NR_exit_group,    NR_fb_exit,          1,    1},
-  {NR_openat,        NR_fb_openat,      468,  463},
-  {NR_mkdirat,       NR_fb_mkdirat,     461,  475},
-  {NR_mknodat,       NR_fb_mknodat,     460,   -1},
-  {NR_fchownat,      NR_fb_fchownat,    464,  468},
-  {NR_newfstatat,    NR_fb_newfstatat,  466,  470},   /* the member fills the OS twin */
-  {NR_unlinkat,      NR_fb_unlinkat,    471,  472},
-  {NR_renameat,      NR_fb_renameat,    458,  465},
+  {NR_getrusage,     NR_fb_getrusage,    -1,  117,  117},
+  {NR_getrlimit,     NR_fb_getrlimit,   194,  194,  194},
+  {NR_setrlimit,     NR_fb_setrlimit,   195,  195,  195},
+  {NR_setpriority,   NR_fb_setpriority,  96,   96,   96},
+  {NR_kill,          NR_fb_kill,         37,   37,   37},
+  {NR_setitimer,     NR_fb_setitimer,   425,   83,   83},   /* nb: __setitimer50 */
+  {NR_getitimer,     NR_fb_getitimer,   426,   86,   86},
+  {NR_fcntl,         NR_fb_fcntl,        92,   92,   92},
+  {NR_fsync,         NR_fb_fsync,        95,   95,   95},
+  {NR_fdatasync,     NR_fb_fdatasync,   241,  187,  554},
+  {NR_ftruncate,     NR_fb_ftruncate,   201,  201,  201},   /* nb: (fd PAD len) */
+  {NR_getcwd,        NR_fb_getcwd,      296,   -1,  326},   /* __getcwd answers 0 */
+  {NR_chdir,         NR_fb_chdir,        12,   12,   12},
+  {NR_fchdir,        NR_fb_fchdir,       13,   13,   13},
+  {NR_fchmod,        NR_fb_fchmod,      124,  124,  124},
+  {NR_fchown,        NR_fb_fchown,      123,  123,  123},
+  {NR_umask,         NR_fb_umask,        60,   60,   60},
+  {NR_getuid,        NR_fb_getuid,       24,   24,   24},
+  {NR_getgid,        NR_fb_getgid,       47,   47,   47},
+  {NR_setuid,        NR_fb_setuid,       23,   23,   23},
+  {NR_setgid,        NR_fb_setgid,      181,  181,  181},
+  {NR_geteuid,       NR_fb_geteuid,      25,   25,   25},
+  {NR_getegid,       NR_fb_getegid,      43,   43,   43},
+  {NR_setpgid,       NR_fb_setpgid,      82,   82,   82},
+  {NR_setsid,        NR_fb_setsid,      147,  147,  147},
+  {NR_setgroups,     NR_fb_setgroups,    80,   80,   80},
+  {NR_setresuid,     NR_fb_setresuid,    -1,   -1,  311},   /* netbsd has none */
+  {NR_setresgid,     NR_fb_setresgid,    -1,   -1,  312},
+  {NR_getpgid,       NR_fb_getpgid,     207,  151,  207},
+  {NR_sigaltstack,   NR_fb_sigaltstack, 281,   53,   53},   /* the member builds the OS shape */
+  {NR_chroot,        NR_fb_chroot,       61,   61,   61},
+  {NR_getdents64,    NR_fb_getdirentries, 390,  344,  480}, /* the member repacks the record; dragonfly's getdents */
+  {NR_clock_gettime, NR_fb_clock_gettime, 427,   -1,  232}, /* the member translates the id */
+  {NR_exit_group,    NR_fb_exit,          1,    1,    1},
+  {NR_openat,        NR_fb_openat,      468,  463,  504},
+  {NR_mkdirat,       NR_fb_mkdirat,     461,  475,  524},
+  {NR_mknodat,       NR_fb_mknodat,     460,   -1,  526},
+  {NR_fchownat,      NR_fb_fchownat,    464,  468,  507},
+  {NR_newfstatat,    NR_fb_newfstatat,  466,  470,  505},   /* the member fills the OS twin */
+  {NR_unlinkat,      NR_fb_unlinkat,    471,  472,  508},
+  {NR_renameat,      NR_fb_renameat,    458,  465,  523},
 #ifdef __riscv
-  {NR_renameat2,     NR_fb_renameat,    458,  465},   /* riscv's rename: flags 0, one argument the BSDs ignore */
+  {NR_renameat2,     NR_fb_renameat,    458,  465,  523},   /* riscv's rename: flags 0, one argument the BSDs ignore */
 #endif
-  {NR_linkat,        NR_fb_linkat,      457,  471},
-  {NR_symlinkat,     NR_fb_symlinkat,   470,  474},
-  {NR_readlinkat,    NR_fb_readlinkat,  469,  473},
-  {NR_fchmodat,      NR_fb_fchmodat,    463,  467},
-  {NR_faccessat,     NR_fb_faccessat,   462,  466},
-  {NR_pselect6,      NR_fb_pselect6,    436,   -1},   /* the member hands a bare sigset* 6th */
-  {NR_ppoll,         NR_fb_ppoll,       437,   -1},   /* __pollts50: same first four args */
-  {NR_utimensat,     NR_fb_utimensat,   467,   -1},
-  {NR_pipe2,         NR_fb_pipe2,       453,   -1},
-  {NR_futex,         -1,                166,   -1},   /* netbsd's __futex speaks linux's; freebsd's is _umtx_op's, the member's */
-  {NR_sched_yield,   331,               350,   -1},
-  {NR_flock,         131,               131,  131},
-  {NR_getsid,        310,               286,  310},
-  {NR_getpgid,       207,               207,  151},
+  {NR_linkat,        NR_fb_linkat,      457,  471,  531},
+  {NR_symlinkat,     NR_fb_symlinkat,   470,  474,  528},
+  {NR_readlinkat,    NR_fb_readlinkat,  469,  473,  527},
+  {NR_fchmodat,      NR_fb_fchmodat,    463,  467,  506},
+  {NR_faccessat,     NR_fb_faccessat,   462,  466,  509},
+  {NR_pselect6,      NR_fb_pselect6,    436,   -1,  499},   /* the member hands a bare sigset* 6th */
+  {NR_ppoll,         NR_fb_ppoll,       437,   -1,  543},   /* __pollts50: same first four args */
+  {NR_utimensat,     NR_fb_utimensat,   467,   -1,  539},
+  {NR_pipe2,         NR_fb_pipe2,       453,   -1,  538},
+  {NR_futex,         -1,                166,   -1,   -1},   /* netbsd's __futex speaks linux's; freebsd's is _umtx_op's, the member's */
+  {NR_sched_yield,   331,               350,   -1,  331},
+  {NR_flock,         131,               131,  131,  131},
+  {NR_getsid,        310,               286,  310,  310},
+  {NR_getpgid,       207,               207,  151,  207},
 };
 
 /* a plain scan: the keys ascend on x64 but not on the asm-generic arches */
 long __love_nrfb(long n) {
-  int col = __love_osv == 4 ? 3 : __love_osv == 3 ? 2 : 1;
+  int col = __love_osv == 5 ? 4 : __love_osv == 4 ? 3 : __love_osv == 3 ? 2 : 1;
   for (unsigned i = 0; i < sizeof os_nr / sizeof *os_nr; i++)
-    if (os_nr[i][0] == n) return os_nr[i][col] < 0 || col < 3 ? os_nr[i][col] : LvMacUnix | os_nr[i][col];
+    if (os_nr[i][0] == n) return os_nr[i][col] < 0 || col != 3 ? os_nr[i][col] : LvMacUnix | os_nr[i][col];
   return -1; }
 
-#ifdef LvMac
-/* an *at call's args, made xnu's: AT_FDCWD is -2, and the AT_ bits (freebsd's 0x100..0x800)
- * sit four places lower. w holds a..e */
-int __love_macat(long n, long *w) {
+#if defined(LvMac) || defined(LvDfly)
+/* freebsd's AT_ bits as dragonfly's: EACCESS 4, NOFOLLOW 1, FOLLOW 8, REMOVEDIR 2 */
+static long dfat(long f) {
+  return (f & 0x100 ? 4 : 0) | (f & 0x200 ? 1 : 0) | (f & 0x400 ? 8 : 0) | (f & 0x800 ? 2 : 0); }
+
+/* an *at call's args, made xnu's or dragonfly's: AT_FDCWD is -2 or 0xfffafdcd, and the AT_
+ * bits (freebsd's 0x100..0x800) sit four places lower or are dfat's. w holds a..e */
+int __love_bsdat(long n, long *w) {
   int fd = 0, fd2 = -1, fl = -1;
-  if (n == NR_openat || n == NR_mkdirat || n == NR_readlinkat) ;
+  if (n == NR_openat || n == NR_mkdirat || n == NR_readlinkat || n == NR_mknodat) ;
   else if (n == NR_fchownat) fl = 4;
-  else if (n == NR_newfstatat || n == NR_fchmodat || n == NR_faccessat) fl = 3;
+  else if (n == NR_newfstatat || n == NR_fchmodat || n == NR_faccessat || n == NR_utimensat) fl = 3;
   else if (n == NR_unlinkat) fl = 2;
   else if (n == NR_renameat) fd2 = 2;
   else if (n == NR_linkat) fd2 = 2, fl = 4;
   else if (n == NR_symlinkat) fd = 1;
   else return 0;
-  if (w[fd] == -100) w[fd] = -2;
-  if (fd2 >= 0 && w[fd2] == -100) w[fd2] = -2;
-  if (fl >= 0) w[fl] = (w[fl] & 0xf00) >> 4;
+  long cwd = __love_osv == 5 ? (long) (int) 0xfffafdcd : -2;
+  if (w[fd] == -100) w[fd] = cwd;
+  if (fd2 >= 0 && w[fd2] == -100) w[fd2] = cwd;
+  if (fl >= 0) w[fl] = __love_osv == 5 ? dfat(w[fl]) : (w[fl] & 0xf00) >> 4;
   return 1; }
+#endif
 
+#ifdef LvMac
 /* dyld's exe asks xnu through libSystem by name, a word each that dyld binds weakly ("libsys."
  * keeps it apart from our own read; macho.l binds the bare name). the code is the same in
  * every container: 0 outside dyld, where the raw trap stays. -1 reads errno through __error()
@@ -628,8 +636,11 @@ static unsigned char const os_err_nb[] = {
 static unsigned char const os_err_mac[] = {
   41, 41, 75, 41, 41, 41, 41, 125, 43, 42, 84, 41, 74, 72, 61, 67, 63, 60, 71, 62,
   95, 41, 131, 130, 41 };
+/* ..and dragonfly's from 93: ENOMEDIUM, ENOTRECOVERABLE, EOWNERDEAD, then its EASYNC */
+static unsigned char const os_err_df[] = { 123, 131, 130, 41, 41, 41, 41 };
 long __love_errfb(long e) {
   if (__love_osv == 3 && e >= 85 && e <= 98) return os_err_nb[e - 85];
+  if (__love_osv == 5 && e >= 93 && e <= 99) return os_err_df[e - 93];
   if (__love_osv == 4 && e >= 82 && e <= 106) return os_err_mac[e - 82];
   return (e > 0 && e < (long) (sizeof os_err)) ? os_err[e] : e; }
 #endif

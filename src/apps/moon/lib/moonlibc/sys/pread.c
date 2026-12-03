@@ -13,7 +13,7 @@ long pread(int fd, void *b, unsigned long n, off_t off) {
 #elif defined(__mips__)
   return er(sc6(NR_pread64, fd, (long) b, (long) n, 0, (long) (off >> 32), (long) off));   /* o32: an even pair, hi first */
 #else
-  if (__love_osv == 3) return er(sc5(NR_pread64, fd, (long) b, (long) n, 0, off));   /* netbsd's pad */
+  if (__love_osv == 3 || __love_osv == 5) return er(sc5(NR_pread64, fd, (long) b, (long) n, 0, off));   /* netbsd's pad, dragonfly's extpread flags */
   return er(sc4(NR_pread64, fd, (long) b, (long) n, off));
 #endif
 }
