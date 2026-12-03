@@ -12,23 +12,24 @@
    (task-own fs ps) (? !(two? fs) ()
                        (charm? <fs && 2 < <fs) (<ps . task-own >fs >ps)
                        (task-own >fs >ps))
-   ; pr is (f . args), or () for a word nothing answers. twirl doesn't switch, so the child's
-   ; stdio is worn in the parent before its first read, and the parent takes its own back
-   ; next. a group is its leader's pid; fgf hands it the terminal when fg says so.
+   ; pr is (f . args), or () for a word nothing answers. the child wears its stdio itself, first
+   ; thing: its quit closes the ports no other task wears, and a parent wearing them for it
+   ; could be the one switched out as it ends. a group is its leader's pid; fgf hands it the
+   ; terminal when fg says so.
    (task-run pr argv f0 f1 f2 pg fg fgf)
      (: w (worn ())
         kw [(task-port w 0 f0) (task-port w 1 f1) (task-port w 2 f2)]
         own (task-own [f0 f1 f2] kw)              ; duped for it; a stop closes them
-        _ (wear kw)
         ; hear is the exit door too: a kore main leaves by scaring 'leave with its status, and
         ; a plain scare would flatten every usage code to 1
-        p (twirl (_ \ (: _ (hear (a \ b \ (a == 'leave ? (quit b)
+        p (twirl (_ \ (: _ (wear kw)
+                         _ (hear (a \ b \ (a == 'leave ? (quit b)
                                              (say err ";; ", print err a, say err " ", print err b,
                                               put err 10, quit 1))))
                          r (two? pr ? (<pr >pr) (say err (<argv + ": not found"), put err 10, 127))
                          (quit (charm? r ? r 0))))
                  0)
-        (wear w, task-seat p own pg fg fgf, p))
+        (task-seat p own pg fg fgf, p))
    (task-seat p own pg fg fgf)
      ((? !(charm? pg) () (pg < 0) () (pg = 0) p pg) @ gp
         (pin task-ends p own,
