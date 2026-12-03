@@ -8,8 +8,10 @@ typedef char c32[32] __attribute__((aligned(32)));
 typedef struct { char c[32]; } big __attribute__((aligned(32)));
 typedef big aa[3];
 typedef int *ip __attribute__((aligned(16)));
+typedef ai *aip;
 struct st { char c; ai m; int n __attribute__((aligned(8))); as k; char e; };
 struct pk { char c; int i; ai a; } __attribute__((packed));
+struct hp { char c; ai *m; lo *l; };
 struct an { char c; struct { ai x; }; union { int y __attribute__((aligned(8))); }; };
 ai gv;
 int gw __attribute__((aligned(64)));
@@ -24,6 +26,8 @@ _Static_assert(sizeof(ai) == 4 && sizeof(as) == 1 && sizeof(struct st) == 64, "s
 _Static_assert(__alignof(ai) == 16 && __alignof(big[2]) == 32 && __alignof(gv) == 16, "__alignof");
 
 _Alignas(ai) char ca;
+/* through a pointer the pointee keeps its typedef's ask, raised or lowered */
+static int par(ai *q, const ai *cq, aip *qq) { return __alignof__(*q) + __alignof__(*cq) + __alignof__(**qq); }
 _Static_assert(__alignof__(ca) == 16, "_Alignas of the typedef");
 
 int main(void)
@@ -47,6 +51,16 @@ int main(void)
 	}
 	if ((unsigned long)&lv % 16 || (unsigned long)&lw % 32 || (unsigned long)&s.k % 32) return 8;
 	if ((unsigned long)&gv % 16 || (unsigned long)&gw % 64 || (unsigned long)&ga[1] % 32) return 9;
-	if (__alignof(s.m) != 16 || __alignof(lw) != 32) return 10;
+	if (__alignof(s.m) != 16 || __alignof(lw) != 32 || __alignof(*p) != 16) return 10;
+	{
+		ai **pp = &p;
+		aip t = &lv;
+		lo *l = 0;
+		int *q = 0;
+		struct hp h = { 0, &lv, 0 };
+		if (__alignof__(p[1]) != 16 || __alignof__(*(p + 1)) != 16 || __alignof__(**pp) != 16) return 11;
+		if (__alignof__(*t) != 16 || __alignof__(*l) != 1 || __alignof__(*q) != 4 || __alignof__(*(ai *) q) != 16) return 12;
+		if (__alignof__(*h.m) != 16 || __alignof__(*h.l) != 1 || par(p, p, &t) != 48) return 13;
+	}
 	return 0;
 }
