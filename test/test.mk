@@ -9,7 +9,7 @@
   test_cct32 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
-  test_forge test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gc test_gcheck test_gcstress test_gcstress_full \
+  test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gc test_gcheck test_gcstress test_gcstress_full \
   test_gates test_gen test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
@@ -57,7 +57,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof
 	test_raw_a64 test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
 	test_virt test_t16 test_t32 test_t32sp test_xtensa test_mips test_avr \
 	test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke test_rp2040_board test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32_board test_esp32s3_board test_esp32c6_board test_links \
-	test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
+	test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 	test_inle
 
 # $m is the warm love (the baked image); an egg-boot gate sets LOVE_NO_IMAGE=1 itself
@@ -618,11 +618,12 @@ test_xfixpoint: $(x_o) $(x_seat_o) $(love0) $(ho)/mooncc0.image
 test_fat: dist-fat
 	@sh test/gate/fat.sh $(fat) $a $(xa) $(xqemu) "$(love0)" $(ho) $(xd) $(uname_$(xa))
 # one binary answers every kernel alike, on a bee host with cap freebsd-x64/netbsd-x64 (-a64, -rv64,
-# -arm, -i386 likewise) (or FBSD_SSH/NBSD_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1 adds `love seed` there
-.PHONY: test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
+# -arm, -i386 likewise) or dragonfly-x64 (or FBSD_SSH/NBSD_SSH/DFLY_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1
+# adds `love seed` there
+.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
 # test_OS_ISA: the local half under qemu-user; rv64 hosts are riscv64 guests (the doors are each
 # kernel's number register: linux a7, freebsd t0, netbsd t6), arm and i386 the 64-bit boxes' 32-bit lanes
-test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
+test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
 	@$(gsh) test/gate/osbox.sh $(ho) $(love0) $(subst _, ,$(@:test_%=%))
 # macos: a mach-o for the box (cap macos-x64) beside each leg's ELF, the two answering alike

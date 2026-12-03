@@ -59,7 +59,7 @@ int sigaction(int sig, struct sigaction const *a, struct sigaction *old) {
       old->sa_mask.__v[0] = (long) __love_maskcan(ko.mask); }
     return 0; }
 #endif
-  if (__love_osv == 2) {
+  if (__love_osv == 2 || __love_osv == 5) {   /* dragonfly's record and return path are freebsd's */
     long fs = __love_sigfb(sig);
     if (fs <= 0) { errno = EINVAL; return -1; }
     struct __fb_sigact ka, ko;

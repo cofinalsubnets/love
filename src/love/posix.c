@@ -38,7 +38,7 @@
 #elif defined(__linux__)
 # define LvHaveSignalfd 1
 # define LvHaveDontfork 1
-#elif defined(__FreeBSD__) || defined(__NetBSD__)
+#elif defined(__FreeBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
 # define LvHaveKqueue 1
 # define LvHaveSysctl 1
 #endif
@@ -513,9 +513,14 @@ static lvm(lvm_cwd) {
 
 // (selfpath _) -> the running binary's path, or (). no argv[0] fallback: baked code folds
 // `cmdline` to the bake's line. a ladder: macos's proc_info, linux's link, netbsd's, then
-// the sysctl doors
+// the sysctl doors, dragonfly's first where its KERN_PROC_PATHNAME is 9 (freebsd's 12)
 #if defined(__moonlibc__)
 unsigned long __love_selfpath(char *b, unsigned long n);
+# define love_osv_dragonfly() (__love_osv == 5)
+#elif defined(__DragonFly__)
+# define love_osv_dragonfly() 1
+#else
+# define love_osv_dragonfly() 0
 #endif
 love_noinline size_t host_selfpath(char *b, size_t n) {
 #if defined(__moonlibc__)
@@ -532,7 +537,7 @@ love_noinline size_t host_selfpath(char *b, size_t n) {
    r -= (ssize_t) dl, b[r] = 0;
   return (size_t) r; }
 #if defined(LvHaveSysctl)
- int mib[4] = { 1, 14, 12, -1 };                       // freebsd: CTL_KERN KERN_PROC KERN_PROC_PATHNAME(-1)
+ int mib[4] = { 1, 14, love_osv_dragonfly() ? 9 : 12, -1 };   // CTL_KERN KERN_PROC KERN_PROC_PATHNAME(-1)
  size_t sz = n;
  if (!sysctl(mib, 4, b, &sz, NULL, 0) && sz) return strlen(b);
  int nmib[4] = { 1, 48, -1, 5 };                       // netbsd: KERN_PROC_ARGS(pid=-1) KERN_PROC_PATHNAME

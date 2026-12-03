@@ -6,7 +6,8 @@
 
 /* the BSDs' threads, on the 64-bit ISAs. freebsd's thr_new calls the start on the new stack
  * with the tls base set; netbsd's _lwp_create takes a ucontext, its own getcontext's with the
- * pc, sp, first argument and tls base laid in -- its general registers' places per ISA */
+ * pc, sp, first argument and tls base laid in -- its general registers' places per ISA;
+ * dragonfly's lwp_create calls the start on the stack, which sets its own base */
 #ifdef LvBsdThreads
 struct __fb_thrp { void (*fn)(void *); void *arg; char *sb; unsigned long ss; char *tb; unsigned long ts;
                    long *ctid, *ptid; int flags; void *rtp, *spare[3]; };
@@ -77,6 +78,8 @@ void pthread_exit(void *v) {
   if (__love_osv == 2)                      /* thr_exit: gone set and woken for the join */
     for (;;) fb1(431, t == PtMain ? 0 : (long) &((struct __pthread *) t)->gone);
   if (__love_osv == 3) for (;;) fb1(310, 0);   /* _lwp_exit */
+  if (__love_osv == 5)                      /* extexit(LWP|SETINT): gone set once off the stack */
+    for (;;) fb3(494, t == PtMain ? 0x10000 : 0x10001, 1, t == PtMain ? 0 : (long) &((struct __pthread *) t)->gone);
 #endif
   for (;;) sc1(NR_exit, 0); }               /* this thread alone */
 
@@ -89,7 +92,7 @@ static void __pt_rtake(void) { while (__love_tas(&__love_mt.rlock, 1)) sched_yie
 static void __pt_rgive(void) { __love_rel(&__love_mt.rlock); }
 static int __pt_off(struct __pthread *d) {
 #ifdef LvBsdThreads
-  if (__love_osv == 2) return d->gone != 0;
+  if (__love_osv == 2 || __love_osv == 5) return d->gone != 0;
   if (__love_osv == 3) {
     if (!d->done) return 0;
     fb2(312, d->tid, 0);                        /* _lwp_wait: off its stack now */
@@ -110,8 +113,22 @@ static void __pt_reapadd(struct __pthread *d) {
   __pt_rgive(); }
 
 #ifdef LvBsdThreads
+# if defined(__x86_64__)
+/* dragonfly's start: the thread pointer is the record, set by the thread itself */
+static void __pt_dfstart(void *a) {
+  long ti[2] = { (long) a, -1 };
+  fb3(472, 0, (long) ti, sizeof ti);            /* set_tls_area(fs) */
+  __pt_start((struct __pthread *) a); }
+# endif
 /* the BSD's own start: d's record at the top of m, the stack from just under it */
 static long __pt_bsd(struct __pthread *d, void **sp, void *tp) {
+# if defined(__x86_64__)
+  if (__love_osv == 5) {
+    struct { void (*fn)(void *); void *arg; void *stack; int *tid1, *tid2; } p =
+      { __pt_dfstart, d, sp, (int *) &d->tid, 0 };
+    (void) tp;                                  /* x64's record is its own thread pointer */
+    return fb1(495, (long) &p); }               /* lwp_create */
+# endif
   if (__love_osv == 2) {
     long kt = 0;
     struct __fb_thrp p;
@@ -144,7 +161,7 @@ static long __pt_bsd(struct __pthread *d, void **sp, void *tp) {
 
 int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), void *arg) {
 #ifdef LvBsdThreads
-  if (__love_osv >= 4) return EAGAIN;           /* macos: bsdthread_create is not spoken here */
+  if (__love_osv == 4) return EAGAIN;           /* macos: bsdthread_create is not spoken here */
 #else
   if (__love_osv >= 2) return EAGAIN;           /* BSD threads only on the 64-bit ISAs */
 #endif
@@ -188,11 +205,13 @@ int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), 
     void *tp = __love_mt.mself = &__love_mt.mself;
     if (__love_osv == 2) fb2(165, 129, (long) &tp);           /* sysarch(AMD64_SET_FSBASE) */
     else if (__love_osv == 3) fb1(317, (long) tp);            /* _lwp_setprivate */
+    else if (__love_osv == 5) { long ti[2] = { (long) tp, -1 }; fb3(472, 0, (long) ti, sizeof ti); }   /* set_tls_area(fs) */
     else sc2(NR_arch_prctl, 0x1002, (long) tp);               /* ARCH_SET_FS */
     __love_mt.mtp = tp; }
 #endif
 #ifdef LvBsdThreads
   if (__love_osv == 2 && !__love_mt.mktid) fb1(432, (long) &__love_mt.mktid);   /* the first thread's id, while it is the caller */
+  if (__love_osv == 5 && !__love_mt.mktid) __love_mt.mktid = fb1(496, 0);   /* lwp_gettid */
 #endif
   __love_errat = __pt_errat;
   __love_mt.threads = 1;                        /* before the child can reach malloc */
