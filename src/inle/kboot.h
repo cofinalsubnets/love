@@ -35,4 +35,7 @@ struct k_boot {
  void *efi_back;                     // a protocol's ms entry: calls the sysv fn its second word holds
  // fn(a, b, c) on the stack ending at top (16-aligned); an a64 call keeps its own
  uintptr_t (*efi_call_on)(void *top, void *fn, uintptr_t a, uintptr_t b, uintptr_t c);
- uint64_t tsc0, tsc_khz; };          // the clock: the tsc at the hand-off, and its rate
+ uint64_t tsc0, tsc_khz;             // the clock: the tsc at the hand-off, and its rate
+ // the directory the loader was started from, '/' between parts, "" the volume's root: a guest's
+ // paths on its volume are under it
+ char efi_home[64]; };

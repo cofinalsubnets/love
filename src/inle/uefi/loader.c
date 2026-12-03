@@ -41,6 +41,27 @@ static u8 mmap[32768];                 // the UEFI memory map, GetMemoryMap-fill
 // 12 bits are its flags, so the alignment is the contract
 static u64 pt[8 * 512] __attribute__((aligned(4096)));
 
+// our directory: the file path's nodes joined, cut after the last backslash (one alone for the root).
+// a device path's string may sit unaligned, so it is read a byte at a time
+static u16 home[128];
+static u64 homen;
+static void homedir(void *lip) {
+ u8 *dp = ((u8**) lip)[4];                             // LoadedImage.FilePath
+ homen = 0;
+ for (; dp && dp[0] != 0x7f; dp += dp[2] | dp[3] << 8) {
+  if (dp[0] != 4 || dp[1] != 4) continue;              // media, file path
+  u64 n = ((u64) (dp[2] | dp[3] << 8) - 4) / 2;
+  for (u64 i = 0; i < n && homen < 126; i++) {
+   u16 c = (u16) (dp[4 + 2 * i] | dp[5 + 2 * i] << 8);
+   if (!c) break;
+   if (c == '/') c = '\\';
+   if (c == '\\' && homen && home[homen - 1] == '\\') continue;
+   if (c != '\\' && !homen) home[homen++] = '\\';
+   home[homen++] = c; } }
+ while (homen && home[homen - 1] != '\\') homen--;
+ if (!homen) home[homen++] = '\\';
+ home[homen] = 0; }
+
 // love.cmd beside love.elf is the boot line, the firmware door's -append; absent is ordinary
 static void kcmdline(void *root, struct k_boot *kb) {
  void *cf = 0;
@@ -151,8 +172,18 @@ u64 efi_main(void *handle, void *st) {
   return die("no filesystem on the boot volume");
  if (efi_call(((void**) sfs)[1], (u64) sfs, (u64) &root, 0, 0, 0))
   return die("cannot open the boot volume");
+ // our own directory, from our file path: love.elf, love.cmd and love.stay sit beside us
+ // wherever we were put (\hearts\), else at the root (a fallback path's \EFI\BOOT\)
  static u16 name[9] = {'l','o','v','e','.','e','l','f',0};
- if (efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
+ homedir(lip);
+ void *dir = 0;
+ if (homen > 1) {
+  home[homen - 1] = 0;                                 // the name without its last backslash
+  if (!efi_call(((void**) root)[1], (u64) root, (u64) &dir, (u64) home, 1, 0)
+      && !efi_call(((void**) dir)[1], (u64) dir, (u64) &f, (u64) name, 1, 0)) root = dir, homen--;
+  else homen = 0; }
+ else homen = 0;
+ if (!f && efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
   return die("no love.elf beside BOOTX64.EFI");
 
  // size it (FILE_INFO.FileSize at +8), take pages, read it whole
@@ -242,6 +273,8 @@ u64 efi_main(void *handle, void *st) {
  if (!kb) return die("no kboot symbol in love.elf");
  kb->hhdm = HHDM;
  kcmdline(root, kb);
+ for (u64 i = 0; i < homen && i + 1 < sizeof kb->efi_home; i++)   // "\hearts" as "/hearts"
+  kb->efi_home[i] = home[i] == '\\' ? '/' : (char) home[i], kb->efi_home[i + 1] = 0;
 
  // a GOP is not a framebuffer: PixelBltOnly (format 3, virtio-gpu under edk2) has no address,
  // so the base and the format are the test

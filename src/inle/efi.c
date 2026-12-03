@@ -53,10 +53,20 @@ static void *k_efi_vol(void) {
   return ((k_efi_fn) kboot.efi_call)(bs[19], (uintptr_t) kboot.efi_image, (uintptr_t) lip_g,
                                      (uintptr_t) &lip, 0, 0, 0) ? 0 : lip[3]; }
 
+// a path on our volume as the firmware takes it: under our own directory (kboot.efi_home)
+static uintptr_t k_efi_homed(char const *p, uintptr_t pn, char *o, uintptr_t on) {
+  uintptr_t n = 0;
+  for (char const *h = kboot.efi_home; *h && n < on; h++) o[n++] = *h;
+  if (pn && p[0] != '/' && n < on) o[n++] = '/';
+  for (uintptr_t i = 0; i < pn && n < on; i++) o[n++] = p[i];
+  return n; }
+
 // (efi-read path), kmain's two halves: the file opened and sized, then read and closed
 // (a null buf only closes) -> the size | -errno
 long k_efi_open(char const *p, uintptr_t pn, void **fh) {
   if (!kboot.efi_st) return -ENOSYS;
+  char hp[320];
+  pn = k_efi_homed(p, pn, hp, sizeof hp), p = hp;
   if (pn > 255) return -ENAMETOOLONG;
   void **bs = ((void ***) kboot.efi_st)[12], *vol = k_efi_vol(), **sfs = 0, **root = 0, **f = 0;
   k_efi_fn ec = kboot.efi_call;
@@ -187,6 +197,8 @@ static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t 
   void *h = 0;
   uintptr_t r;
   // the path: a file on our volume, or the image's own on its partition (none when not found)
+  char hp[320];
+  if (!img) pn = k_efi_homed(p, pn, hp, sizeof hp), p = hp;
   uint8_t *path = img ? (g ? k_efi_fpath(k_efi_part(g), fp, fpn) : 0) : k_efi_fpath(k_efi_vol(), p, pn);
   if (!img && !path) return -ENODEV;
   r = ec(bs[25], 0, (uintptr_t) kboot.efi_image, (uintptr_t) path, (uintptr_t) img, img ? in : 0, (uintptr_t) &h);
