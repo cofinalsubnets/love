@@ -409,3 +409,74 @@
        (lposcat (bxname rv) (bxnames (bxP A rv B)) (bxnames (bxQ A rv B)) (bxvnoP A rv B hl hv hB))
        (maponpaths nat nat (lam w (succ w)) (llen nat (bxnames (bxP A rv B))) (llen bxrow (bxP A rv B)) (llenmap bxrow nat bxname (bxP A rv B)))))))
 )
+
+; --- v boxes when reach's set at its row holds it, or its own row reads it. boxset decides on
+; the hoisted rows, and those are P, rv, Q ---
+(test
+ (elq bxboxof (pi rs bxrows v nat hl (paths bool (bxlamq rs v) false)
+       h (paths bool (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs)))) true) (paths bool (bxbox rs v) true))
+   (lam rs v hl h (orbtrue2 (negb (natgtb 2 (lcount v (bxnames rs))))
+     (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs)))))
+     (andbboth (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))
+       (maponpaths bool bool (lam b (negb b)) (bxlamq rs v) false hl) h))))
+ (elq bxnearof (pi rs bxrows nm (list nat) v nat hl (paths bool (bxlamq rs v) false) m nat
+       hm (paths nat m (bxfirst rs (lam r d true) v)) h1 (paths bool (negb (nateqb m 0)) true) h2 (paths bool (natgtb m (lpos v nm)) false)
+       (paths bool (bxnear rs nm v) true))
+   (lam rs nm v (ifb (bxlamq rs v) (lam e hl (absurd (nopathstruetofalse hl)))
+     (lam e hl m hm h1 h2 (transportf nat (lam w (paths bool (andb (negb (nateqb w 0)) (negb (natgtb w (lpos v nm)))) true))
+       m (bxfirst rs (lam r d true) v) hm
+       (andbboth (negb (nateqb m 0)) (negb (natgtb m (lpos v nm))) h1 (maponpaths bool bool (lam b (negb b)) (natgtb m (lpos v nm)) false h2)))))))
+ (elq bxrdany (pi v nat ds (list bxrd) h (paths bool (lmem v (lmap bxrd nat (lam d (pr1 d)) ds)) true)
+       (paths bool (lany bxrd (lam d (andb (nateqb v (pr1 d)) true)) ds) true))
+   (lam v ds (ind ds (lam h h) (lam d t ih
+     (ifb (nateqb v (pr1 d)) (lam e h rfl) (lam e h (ih h)))))))
+ (elq bxlamqH (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) (paths bool (bxlamq (bxH A rv B) (bxname rv)) false))
+   (lam A rv B hl hv hB (pathscomp0 bool (bxlamq (bxH A rv B) (bxname rv)) (bxlam rv) false
+     (bxlamqcat (bxP A rv B) rv (bxQ A rv B) (bxvnoP A rv B hl hv hB)) hl)))
+ (elq bxreachH (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) hT (paths bool (lmem (bxname rv) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) true)
+       (paths bool (lmem (bxname rv) (bxreach (bxH A rv B) (bxnames (bxH A rv B)))) true))
+   (lam A rv B hl hv hB hT
+     (bxrwcat (bxad (bxH A rv B)) (bxnames (bxH A rv B)) (bxP A rv B) (lcons bxrow rv (bxQ A rv B)) (bxname rv) (lnil nat) 1
+       (bxrwhead (bxad (bxH A rv B)) (bxnames (bxH A rv B)) rv (bxQ A rv B) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat)) (add (llen bxrow (bxP A rv B)) 1)
+         (pathscomp0 bool (nateqb (lpos (bxname rv) (bxnames (bxH A rv B))) (add (llen bxrow (bxP A rv B)) 1)) (nateqb (succ (llen bxrow (bxP A rv B))) (add (llen bxrow (bxP A rv B)) 1)) true
+           (maponpaths nat bool (lam w (nateqb w (add (llen bxrow (bxP A rv B)) 1))) (lpos (bxname rv) (bxnames (bxH A rv B))) (succ (llen bxrow (bxP A rv B))) (bxlposH A rv B hl hv hB))
+           (pathscomp0 bool (nateqb (succ (llen bxrow (bxP A rv B))) (add (llen bxrow (bxP A rv B)) 1)) (nateqb (succ (llen bxrow (bxP A rv B))) (succ (llen bxrow (bxP A rv B)))) true
+             (maponpaths nat bool (lam w (nateqb (succ (llen bxrow (bxP A rv B))) w)) (add (llen bxrow (bxP A rv B)) 1) (succ (llen bxrow (bxP A rv B))) (addone (llen bxrow (bxP A rv B))))
+             (nateqbrefl (succ (llen bxrow (bxP A rv B))))))
+         hT))))
+ (elq bxnearH (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) hr (paths bool (lmem (bxname rv) (bxrnames rv)) true)
+       (paths bool (bxnear (bxH A rv B) (bxnames (bxH A rv B)) (bxname rv)) true))
+   (lam A rv B hl hv hB hr
+     (let q (bxfwcat (lam r d true) (bxname rv) (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (bxQ A rv B) 1 rfl
+              (pathscomp0 bool (bxfany (lam r d true) (bxname rv) (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) (orb (bxfany (lam r d true) (bxname rv) (bxP A rv B)) (bxfany (lam r d true) (bxname rv) (lcons bxrow rv (lnil bxrow)))) true
+                (lanycat bxrow (lam r (lany bxrd (lam d (andb (nateqb (bxname rv) (pr1 d)) true)) (bxreads r))) (bxP A rv B) (lcons bxrow rv (lnil bxrow)))
+                (orbtrue2 (bxfany (lam r d true) (bxname rv) (bxP A rv B)) (bxfany (lam r d true) (bxname rv) (lcons bxrow rv (lnil bxrow)))
+                  (orbtl (lany bxrd (lam d (andb (nateqb (bxname rv) (pr1 d)) true)) (bxreads rv)) false (bxrdany (bxname rv) (bxreads rv) hr)))))
+     (bxnearof (bxH A rv B) (bxnames (bxH A rv B)) (bxname rv) (bxlamqH A rv B hl hv hB) (bxfw (lam r d true) (bxname rv) (lcat bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (bxQ A rv B)) 1)
+       (maponpaths bxrows nat (lam w (bxfw (lam r d true) (bxname rv) w 1)) (lcat bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (bxQ A rv B)) (bxH A rv B) (lcatassoc bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)) (bxQ A rv B)))
+       (pr1 q)
+       (natgtbnot (lpos (bxname rv) (bxnames (bxH A rv B))) (bxfw (lam r d true) (bxname rv) (lcat bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (bxQ A rv B)) 1)
+         (transportf nat (lam w (paths bool (natgtb w (bxfw (lam r d true) (bxname rv) (lcat bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (bxQ A rv B)) 1)) true)) (add (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) 1) (succ (lpos (bxname rv) (bxnames (bxH A rv B))))
+           (pathscomp0 nat (add (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) 1) (succ (succ (llen bxrow (bxP A rv B)))) (succ (lpos (bxname rv) (bxnames (bxH A rv B))))
+             (pathscomp0 nat (add (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) 1) (succ (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))))) (succ (succ (llen bxrow (bxP A rv B))))
+               (addone (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))))
+               (maponpaths nat nat (lam w (succ w)) (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) (succ (llen bxrow (bxP A rv B)))
+                 (pathscomp0 nat (llen bxrow (lcat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow)))) (add (llen bxrow (bxP A rv B)) 1) (succ (llen bxrow (bxP A rv B)))
+                   (llencat bxrow (bxP A rv B) (lcons bxrow rv (lnil bxrow))) (addone (llen bxrow (bxP A rv B))))))
+             (maponpaths nat nat (lam w (succ w)) (succ (llen bxrow (bxP A rv B))) (lpos (bxname rv) (bxnames (bxH A rv B))) (pathsinv0 nat (lpos (bxname rv) (bxnames (bxH A rv B))) (succ (llen bxrow (bxP A rv B))) (bxlposH A rv B hl hv hB))))
+           (pr2 q)))))))
+ (elq bxboxH (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false)
+       h (paths bool (orb (bxnear (bxH A rv B) (bxnames (bxH A rv B)) (bxname rv)) (lmem (bxname rv) (bxreach (bxH A rv B) (bxnames (bxH A rv B))))) true)
+       (paths bool (bxbox (bxhoist (bxR A rv B)) (bxname rv)) true))
+   (lam A rv B hl hv hB h
+     (transportf bxrows (lam w (paths bool (bxbox w (bxname rv)) true)) (bxH A rv B) (bxhoist (bxR A rv B))
+       (pathsinv0 bxrows (bxhoist (bxR A rv B)) (bxH A rv B) (bxHsplit A rv B hl hv hB))
+       (bxboxof (bxH A rv B) (bxname rv) (bxlamqH A rv B hl hv hB) h))))
+ (elq bxboxT (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) hT (paths bool (lmem (bxname rv) (bxsw (bxad (bxH A rv B)) (bxP A rv B) (lnil nat))) true)
+       (paths bool (bxbox (bxhoist (bxR A rv B)) (bxname rv)) true))
+   (lam A rv B hl hv hB hT (bxboxH A rv B hl hv hB
+     (orbtrue2 (bxnear (bxH A rv B) (bxnames (bxH A rv B)) (bxname rv)) (lmem (bxname rv) (bxreach (bxH A rv B) (bxnames (bxH A rv B)))) (bxreachH A rv B hl hv hB hT)))))
+ (elq bxboxN (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) hr (paths bool (lmem (bxname rv) (bxrnames rv)) true)
+       (paths bool (bxbox (bxhoist (bxR A rv B)) (bxname rv)) true))
+   (lam A rv B hl hv hB hr (bxboxH A rv B hl hv hB
+     (orbtl (bxnear (bxH A rv B) (bxnames (bxH A rv B)) (bxname rv)) (lmem (bxname rv) (bxreach (bxH A rv B) (bxnames (bxH A rv B)))) (bxnearH A rv B hl hv hB hr))))))
