@@ -173,8 +173,8 @@ static void *k_efi_part(uint8_t const *g) {
 // own volume and starts it with cmd as its LoadOptions, rd (when given) on linux's initrd device
 // path the while. (kexec-image img cmd rd) starts the image's bytes in img instead, read from
 // wherever love found them; given g, the unique GUID of the GPT partition they came off, and fp
-their path there, the image's own device path names them, as a loader that finds its partition
-by its LoadedImage's device wants. it answers the status should the image return, a refused load
+// their path there, the image's own device path names them, as a loader that finds its partition
+// by its LoadedImage's device wants. it answers the status should the image return, a refused load
 // -1000 less its EFI status. img's and rd's bytes are love strings': nothing collects until
 // StartImage is back
 static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t in,
