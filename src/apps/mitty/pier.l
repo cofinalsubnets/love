@@ -86,7 +86,9 @@
 
  ; --- the frame -------------------------------------------------------------
  ; limn paints; pier only says which grid goes where
- (hbars j hb) (limn-bars j (wharf-bars (hb 'plan) (hlr hb) (hb 'cols)))
+ ; the bars, said when they move or the glass was forgotten: panes never write their cells
+ (hbars j hb) (wharf-bars (hb 'plan) (hlr hb) (hb 'cols) @ bs
+                (bs = peep hb 'bars () ? 0 (pin hb 'bars bs, limn-bars j bs)))
 
  ; --- the bar: the bottom row, when 'bar is 1 -- the faces (the shown one lit), what has
  ; the keyboard, and on the right 'bart: the caller's 'barx text and the wall clock ---
@@ -118,9 +120,9 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
- ; what the glass shows, by pane: [where sheet] as limn-fresh left them, and
- ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
- (hglaze hb) (pins hb 'seen {} 'barl ())
+ ; what the glass shows, by pane: [where sheet] as limn-fresh left them, the bar line and
+ ; the bars. forgotten whenever the glass may hold something else (a relay, a greeting)
+ (hglaze hb) (pins hb 'seen {} 'barl () 'bars ())
  ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
  (hpaint j hb b s pk)
   (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
