@@ -36,8 +36,8 @@
 (module (lanemap lanes-rules lanes-heavy lanes-cost lanes-chains lanes-alone lanes-early lanes-byname lanes-place lanes-doc lanes-map
                  lanes-covers lanes-plan lanes-held lanes-lines)
 
-(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccwasm"
-               "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc" "test_inle"]
+(: moon-lanes ["test_moon" "test_clay" "test_cca64" "test_cci386" "test_cci386m16" "test_cct32a" "test_ccrv64" "test_ccrv32" "test_ccxtensa" "test_ccmips" "test_ccavr"
+               "test_ccwasm" "test_cct16" "test_cct32" "test_ccport" "test_fixpoint" "test_moonfuzz" "test_libc"]
    lanes-rules
     [["" ["src/apps/kore/*"] ["test_kore" "test_hostnif"] ""]
      ["" ["test/kore/*"] ["test_kore"] ", whose recipe names its scripts by a loop's variable"]
@@ -50,6 +50,7 @@
      ["" ["test/boards/*" "src/inle/port.mk"] ["test_boards"] ""]
      ["" ["src/apps/caja/*" "test/caja/*" "test/gate/caja.sh"] ["test_caja"] ""]
      ["" ["src/apps/tfm.l" "test/gate/tfm.sh" "test/gate/tfm.l"] ["test_tfm" "test_caja"] ", which caja borrows for its fonts"]
+     ["" ["src/apps/moon/lib/moonlibc/math/tf.c" "test/gate/softfp128.*"] ["test_softfp128"] ""]
      ["" ["src/apps/pic/*" "test/gate/fzgen.l"] ["test_gpic" "test_grap" "test_chem"] ""]
      ["the rest of the core, `src/love/*.c` and `src/love/boot/*.l`" ["src/love/*.c" "src/love/boot/*.l"] ["test_core"] ""]
      ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
@@ -69,7 +70,14 @@
      ["" ["src/love/boot/*.l" "src/love/holo/holo.l" "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
      ["" ["src/love/boot/glaze.l"] ["test_glaze"] ""]
      ["" ["src/apps/moon/*"] moon-lanes ""]
-     ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz" "test_inle"] ""]
+     ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
+     ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
+      ["src/apps/moon/lex.l" "src/apps/moon/ctab.l" "src/apps/moon/c.lex" "src/apps/moon/cpp.l" "src/apps/moon/parse.l" "src/apps/moon/cgram.l" "src/apps/moon/c.y"
+       "src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
+       "src/apps/moon/lib/*" "src/apps/moon/include/*"
+       "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
+       "src/love/holo/decode.l" "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "src/love/holo/pe.l"]
+      ["test_inle"] ""]
      ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
       ["src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
        "src/love/holo/obj.l" "src/love/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]
@@ -87,7 +95,8 @@
      ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a"] ""]
      ["" ["src/love/holo/wasm.l" "src/love/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
      ["" ["src/love/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
-     ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh"] ["test_avr"] ""]
+     ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr" "test_ccavr"] ""]
+     ["" ["test/gate/avruno.sh"] ["test_ccavr"] ""]
      ["" ["src/love/holo/mips.l" "src/love/holo/decode.l" "test/holo/mipsrun.l" "test/holo/mipscodec.l" "test/holo/mipslink.l" "test/holo/mipsrel.c" "test/holo/mipsrela.s" "test/holo/mipsrelg.s" "test/holo/mipsrelb.c" "test/holo/mipsrelm.c" "test/holo/mipstp.c" "test/gate/mips.sh"] ["test_mips" "test_ccmips"] ""]
      ["" ["src/apps/sb/*"] ["test_sb"] ""]
      ["" ["src/apps/roster.l"] ["test_roster"] ""]
@@ -106,11 +115,11 @@
      ["test_elf32" "test_mps2_build" "test_virt_build" "test_mps2" "test_mps2_t1" "test_mps2_wake" "test_virt"
        "test_nucleo446" "test_nucleo446_smoke" "test_nucleo446_board" "test_nrf52840" "test_microbit" "test_microbit_board" "test_teensy41" "test_teensy41_board" "test_playdate" "test_rp2040" "test_rp2040_board" "test_esp32" "test_esp32_board" "test_esp32s3_board" "test_esp32c6" "test_esp32c6_board" "test_ch32v203" "test_ch32v203_board" "test_boards"
       "test_objcopy" "test_links"]
-     ["test_freebsd" "test_netbsd" "test_freebsd_a64" "test_netbsd_a64" "test_freebsd_rv64" "test_netbsd_rv64"]]
+     ["test_freebsd" "test_netbsd" "test_freebsd_a64" "test_netbsd_a64" "test_freebsd_rv64" "test_netbsd_rv64" "test_dragonfly"]]
    ; test_inle's rv64 corpus nears its tcg ceiling beside any other boot; gcheck and tco0 build whole variant trees
    lanes-alone ["test_hdiff" "test_ccwarn" "test_gcheck" "test_tco0" "test_gcstress" "test_gcstress_full" "test_inle" "test_kernel_rv64"]
    lanes-early ["test_gcstress_bake"]
-   lanes-byname ["test_teensy41_board" "test_ch32v203_board" "test_mips_router"]
+   lanes-byname ["test_teensy41_board" "test_ch32v203_board" "test_mips_router" "test_avr328p_board"]
 
    lanes-place {"test_roster" "source" "test_holofuzz" "source" "test_moon" "source"
                 "test_cct32a" "source" "test_ccwasm" "source" "test_ccport" "source"

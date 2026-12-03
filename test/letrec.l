@@ -28,8 +28,9 @@
     (2 = ((a \ (: go (b \ b + a) (: a 9 (go 1)))) 1))
     (11 = ((a \ (: v (a + 1) go (b \ b + v) h (v \ go v) (h 9))) 1))
     (4 = ((a \ (: (f y) (y * 2) g (f \ f 3) (g (z \ z + a)))) 1))
-    ; let*: a pre-pin read sees the outer
+    ; every row sees every row: a read before its row has run takes the outer binding
     (43 = ((p \ (: p (p + 1) p)) 42))
+    ('(43 7) = ((p \ (: q (p + 1) p 7 [q p])) 42))
     ; a sugared head's param shadowing a value sibling of the same `:`, both orders, and the lambda spelling
     (3 = (: (x f) f  f 2  (x 3)))
     (7 = (: (x f y) (f + y)  f 2  (x 3 4)))
@@ -46,49 +47,29 @@
    lr-t ((cite 'guts 'threadir) lr-f 0)
  (test (16384 = lr-f 0) (lr-nodes (lr-t 1) < 1000)))
 
-; a let binding one name twice: the later binding is the name's, and each compiles with its
-; own captures -- the first reads k and the second does not
-(test (2 = ((\ k (: (f x) (x + k)  (f x) 2  (f 0))) 5))
-      (5 = ((\ k (: (f x) 2  (f x) (x + k)  (f 0))) 5)))
-; a rebinding's body calls the earlier binding; one before both calls the latest, one between the earlier
-(test (1 = ((\ k (: (f n) k  (f n) (n < 1 ? 7 (f (n - 1)))  (f 2))) 1))
-      (2 = ((\ k (: (g x) (f x)  (f x) k  (f x) 2  (g 0))) 1))
-      (1 = ((\ k (: (f x) k  (g x) (f x)  (f x) 2  (g 0))) 1)))
-; an inner let's value reads the outer name its later sibling rebinds: the capture is the outer's
-(test (6 = (: x 5 (f a) (: z (a + x) x z) (f 1)))
-      (6 = (: x 5 f (a \ (: z (a + x) x z)) (f 1)))
-      (2 = (: x 5 (f a) (: y (a + x) x y q 2) (f 1)))
-      (10 = (: x 5 (f a) (: g (b \ b + x) x 9 (g a)) (f 1))))   ; a lambda def sees the later one
-; ..and stays unbound or the outer's when the let inlines: a later binder never captures it
-(test (6 = ev '(: x 5 (f a) (: z (a + x) x 9 z) (f 1)))
-      ('(missing y) = trap (_ \ ev '(: (f a) (: z (a + y) y 30 z) (f 1))) 0 (a \ b \ [a b]))
-      (4 = ev '(: (f a) (: z (a + 1) y (z * 2) y) (f 1))))
-; ..nor when a local loop's helper values inline into it
-(test ('(missing b) = trap (_ \ ev '(: (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) (F 0))) 0 (a \ b \ [a b]))
+; a name bound twice is one cell: each row updates it, a closure reads it, a function row's too
+(test (2 = ev '((\ k (: (f x) (x + k)  (f x) 2  (f 0))) 5))
+      (7 = ev '(: (f n) 1  (f n) (n < 1 ? 7 (f (n - 1)))  (f 2)))           ; the recursion meets the second
+      (two? (ev '(: x 1 x [(\ y x)] ((x 0) 0))))
+      (7 = ev '(: (f q) (: (s n) (+ n 1) (s n) (+ n 2) (s q)) (f 5)))
+      (2 = ev '(: x 1 x (x + 1) x))
+      ('(1 2) = ev '(: x 1 (g _) x y (g 0) x 2 [y (g 0)])))                ; a closure sees each update
+; an inner let's names cover all of it: a read before the row takes the outer binding
+(test (6 = ev '(: x 5 (f a) (: z (a + x) x z) (f 1)))
+      (6 = ev '(: x 5 (f a) (: z (a + x) x 9 z) (f 1)))
       (101 = ev '(: b 100 (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) (F 0)))
-      (4 = ev '(: (F a) (: b 3 k (b + 1) (g x) (x + k) (g a)) (F 0))))
-; ..and when the outer name is a later row the lambda sees: the outer's, never a farther one past it
-(test (6 = (: (f a) (: z (a + x) x 9 z) x 5 (f 1)))
-      (6 = ev '(: (f a) (: z (a + x) x 9 z) x 5 (f 1)))
-      (6 = ((\ x (: (f a) (: z (a + x) x 9 z) x 5 (f 1))) 100))
-      (6 = ((\ x (: x 5 (f a) (: z (a + x) x 9 z) (f 1))) 100))
-      (13 = ((\ x (: (f a) (: z (a + x) x 7 (z + x)) x 5 (f 1))) 100))
-      (101 = ev '(: (F a) (: k (b + 1) b 3 (g x) (x + k) (g a)) b 100 (F 0))))
+      (6 = ev '((\ x (: (f a) (: z (a + x) x 9 z) x 5 (f 1))) 100))
+      ('(missing b) = trap (_ \ ev '(: a b  b 5  a)) 0 (a \ b \ [a b]))        ; with none, missing
+      (10 = (: x 5 (f a) (: g (b \ b + x) x 9 (g a)) (f 1)))     ; a lambda def reads the inner one, called past its pin
+      (4 = (: (F a) (: b 3 k (b + 1) (g x) (x + k) (g a)) (F 0))))
 
-; a value row sees the rows before it and the function rows, under a lambda too, never itself
+; a value row's closure reads a later row once that row is pinned; an eager read before the pin the outer
 (: bxn 1)
-(test (6 = (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5)))
-      (6 = ((\ _ (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5))) 0))
-      ([6] = (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs))
-      ([6] = ((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0))
-      (1 = (: x 1 x [(\ y x)] ((x 0) 0))))
-
-; a name bound twice: each function row captures for its own body, and a call takes the
-; binding compiled before it, else the last
-(test (7 = (: (s n) (+ n 1) (s n) (+ n 2) (s 5)))
-      (8 = ((\ k j (: (f q) (: (s n) (+ n k) (t n) (s n) (s n) (+ n j) (t q)) (f 5))) 3 4))
-      (9 = ((\ k j (: (f q) (: (s n) (+ n k) (s n) (+ n j) (t n) (s n) (t q)) (f 5))) 3 4))
-      (22 = (: (f q) (: s (k1 + 0) (s n) (+ n k2) (s q)) k1 10 k2 20 (f 2))))
+(test (15 = (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5)))
+      (15 = ((\ _ (: fs [(\ x (x + bxn))] bxn 10 ((fs 0) 5))) 0))
+      ('(6) = ev '(: fs (map (\ x (x + bxn)) [5]) bxn 10 fs))
+      ('(6) = ev '((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0))
+      ('(missing bxm) = trap (_ \ ev '(: fs (map (\ x (x + bxm)) [5]) bxm 10 fs)) 0 (a \ b \ [a b])))
 
 ; (f x) body and f (\ x body) are one function row: generated lets, each run in both spellings
 (: (bxsp x) (? (atom? x) x (<x == ': ? (': . bxrows >x) (map bxsp x)))
@@ -112,8 +93,14 @@
      [687 '((\ y ((\ x ((\ a ((\ b ((\ g ((\ f (: (g y) a (g (+ b ((\ y 6) 3))))) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 105)) 687)) 159)) 427)]
      [-839 '((\ x ((\ a ((\ y ((\ b ((\ g (: (g y) (g (: (g a) y a 0 x y 5)) (cap (map (\ x (- (- a a) (cap (map (\ x x) (list a))))) (list x))))) (\ z (+ z 1000)))) 556)) 577)) 839)) 566)]
      ['missing '((\ b ((\ f ((\ y ((\ a (: x ((\ y (- ((\ y a) a) (f x))) (: (f y) 1 0)) (: a (cap (map (\ a x) (list 3))) b (+ x 5) (f a) (: x 9 a b b x y) (- 6 a)))) 832)) 681)) (\ z (+ z 1000)))) 281)]
-     ['missing '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
+     [1000 '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
      ['missing '((\ b ((\ g ((\ y (: (f y) (cap (map (\ a (+ (+ 6 4) (cap (map (\ x x) (list 8))))) (list ((\ y (cap (map (\ a a) (list 7)))) 5)))) (f (? (< 0 (cap (map (\ a 8) (list 1)))) (+ a a) x)))) 381)) (\ z (+ z 1000)))) 600)]
      ['missing '((\ a ((\ f (: a ((\ a (cap (map (\ x (cap (map (\ a 9) (list a)))) (list 9)))) x) (: a (? (< 0 4) x 2) (g y) 5 (+ b 4)))) (\ z (+ z 1000)))) 429)]
      ]
    (test (all (c \ (: r (bxo (c 1)) (r = c 0 && r = bxo (bxsp (c 1))))) bxl)))
+; --- a let's names scope at once: from its own lambdas, an inner name hides an outer one of its spelling ---
+(test
+    (3 = (: (go n) (n < 1 ? 0 (go (n - 1)))  (walk xs) (: (go a k) (two? a ? (go >a (k + 1)) k) (go xs 0))  (walk [1 2 3])))
+    (3 = ((x \ (: f (y \ x)  x 3  (f 0))) 9))                    ; a lambda reads the later row, never the param
+    (4 = ((x \ (: (g u) x  x 4  (g 0))) 9))
+    (1 = (: (f a b) (a + b)  k (y \ y)  h (x \ (: f k (f x 1)))  (h 2))))   ; the inner f's arity, not the outer's

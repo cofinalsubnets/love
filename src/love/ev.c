@@ -57,8 +57,9 @@ static word
 // ev
 static love_noinline struct g *c0(struct g *g, lvm_t *y);
 
-// a function's compile state. fars: a let's binding names, pinned before its lambdas compile
-enum { EStack, EArgs, EImps, ELams, EBranch, EExit, ESites, EFars, EN };
+// a function's compile state. lets: every name a let binds, (name . box) once its lambda is
+// built, else (name . 0), all in scope before any row compiles
+enum { EStack, EArgs, EImps, ELets, EBranch, EExit, ESites, EN };
 struct env {
  struct env *par; // enclosing scope
  word len,        // thread length: a fixnum, so no store to it needs a barrier
@@ -319,9 +320,16 @@ static Ana(ana_v) {
    // level imps would alias an uninitialized arg slot
    if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
    return c0_ix(g, c, lvm_index, x); }
-  // a let's lambda
-  if ((y = assq(g, eget(d, ELams), x))) {
-   // not built yet: a backpatch site on d, the lams-owning scope
+  // a name a let binds: its lambda once built, else a slot here or an import from beneath
+  if ((y = assq(g, eget(d, ELets), x)) && zerop(B(y))) {
+   if (d != *c) {
+    incl(*c, 2);
+    g = ana_imp(g, c, &x);
+    return push(g, 3, c1_var, x, eget(*c, EStack)); }
+   if (!memq(g, eget(d, EStack), x)) __builtin_trap();   // a read before its row: boxfix leaves none
+   return c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack)))); }
+  if (y) {
+   // not built yet: a backpatch site on d, the lets-owning scope
    word site = zero;
    if (zerop(lget(g, y, LThread))) {
     mm(g, &d), mm(g, &y);
@@ -339,12 +347,6 @@ static Ana(ana_v) {
   // a let binding in this scope: a direct stack slot
   if (d == *c && memq(g, eget(d, EStack), x)) return
     c0_ix(g, c, lvm_arg, putcharm(es_idx(g, x, eget(d, EStack))));
-  // the shadow guard: d's let binds x (fars) before it is a lams entry or a slot, so the walk
-  // must not escape to an enclosing binding of the same spelling
-  if (!zerop(eget(d, EFars)) && memq(g, eget(d, EFars), x) &&
-      !(!zerop(d->par) && memq(g, eget(d->par, EStack), x))) {
-   if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
-   return c0_ix(g, c, lvm_index, x); }
   // a let binding, closure var or arg; from an enclosing scope, imported so c1_var's offset holds
   if (memq(g, eget(d, EStack), x) || memq(g, eget(d, EImps), x) || memq(g, eget(d, EArgs), x)) {
    incl(*c, 2);
@@ -410,7 +412,7 @@ static struct g *c0_lambda(struct g *g, struct env **c, intptr_t imps, intptr_t 
    word p = A(e), hit = 0; struct str *nm;
    if (!nomp(p) || ((nm = nom_str(g, p)) && len(nm) == 1 && *txt(nm) == '_')) continue;
    for (struct env *d2 = *c; !hit && !zerop(d2); d2 = d2->par)
-    hit = memq(g, eget(d2, EArgs), p) || memq(g, eget(d2, EFars), p)
+    hit = memq(g, eget(d2, EArgs), p) || assq(g, eget(d2, ELets), p)
        || memq(g, eget(d2, EStack), p);
    if (!hit) continue;
    mm(g, &p);
@@ -535,7 +537,7 @@ static struct g *rev(struct g *g, word l) {          // -> the reversed copy, pu
 static bool lexbound(struct g *g, struct env *d, word x) {
  for (; !zerop(d); d = d->par)
   if (memq(g, eget(d, EArgs), x) || memq(g, eget(d, EStack), x) ||
-      memq(g, eget(d, EFars), x) || assq(g, eget(d, ELams), x)) return true;
+      assq(g, eget(d, ELets), x)) return true;
  return false; }
 
 static love_inline Ana(ana_2, word a, word b) {
@@ -572,31 +574,53 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!chainp(B(exp))) return analyze(g, b, A(exp));
  struct love_r *mm0 = core_of(g)->root;
  mm(g, &exp);
+ // a local body-less let (under a lambda, a let body counted) answers its last row: that name
+ // is its body, so it scopes whole
+ if (!zerop(eget(*b, EArgs)) && llen(exp) % 2 == 0) {
+  word p = exp, k;
+  while (chainp(BB(p))) p = BB(p);
+  for (k = A(p); chainp(k) && !nomp(k); k = A(k));  // (f x..) define-sugar to the name
+  g = gxl(push(g, 2, k, zero));
+  g = append(push(g, 1, exp));
+  if (!ok(g)) return forget();
+  exp = pop1(g); }
  // the letrec*-value rewrite is prel.l's boxfix once it exists, shared with ev.l's feel
  if (ok(g = intern(strof(g, "boxfix")))) {
   word bf = stacklook(g, 0, pop1(g));
   if (bf && evenp(bf)) {
-   g = eval(gxr(gxl(gxl(pushq(gxl(push(g, 4, exp, zero, zero, bf)))))));
+   // (bf 'exp 'out d), out every name an enclosing binder holds, d under a lambda
+   g = push(g, 2, zero, bf);
+   struct env *e = *b; word l = zero;
+   mm(g, &e), mm(g, &l);
+   for (; ok(g) && !zerop(e); e = e->par)
+    for (int i = 0; i < 3; i++)
+     for (l = eget(e, i ? i == 1 ? EStack : ELets : EArgs); ok(g) && chainp(l); l = B(l)) {
+      word k = i == 2 && chainp(A(l)) ? A(A(l)) : A(l);   // a let entry is (name . lambda)
+      if (nomp(k)) g = gxl(push(g, 1, k)); }
+   um(g), um(g);
+   g = gxr(push(g, 1, zero)), g = gxl(pushq(g));
+   g = gxr(gxl(push(g, 2, putcharm(!zerop(eget(*b, EArgs))), zero)));
+   g = gxl(gxl(pushq(gxl(push(g, 2, exp, zero)))));
+   g = eval(gxr(g));
    if (ok(g)) exp = pop1(g); } }
  g = enscope(g, *b, eget(*b, EArgs), eget(*b, EImps));
  if (!ok(g)) return forget();
  struct env *q = (struct env*) pop1(g), **c = &q;
  word nom = zero, def = zero, ndef = zero, lam = zero,
-      v = zero, d = zero, e = zero, os = zero;
+      v = zero, d = zero, e = zero, lets = zero;
  mm(g, &nom), mm(g, &def), mm(g, &ndef), mm(g, &lam);
- mm(g, &d); mm(g, &e); mm(g, &v); mm(g, &q); mm(g, &os);
+ mm(g, &d); mm(g, &e); mm(g, &v); mm(g, &q); mm(g, &lets);
 
- // the binding names pinned before any lambda compiles, or a walk resolves an inner nom to an
- // enclosing sibling and under-applies (ev.l avb's 'far guard)
+ // every name in scope before any row compiles: a lambda reads a sibling as an import, never
+ // an outer binding of its spelling
  for (d = exp; chainp(d) && chainp(B(d)); d = BB(d)) {
   for (e = A(d); chainp(e) && !nomp(e); e = A(e)); // (f x..) define-sugar to the name
-  g = gxl(push(g, 2, e, eget(q, EFars)));
+  g = gxl(gxl(push(g, 3, e, zero, lets)));
   if (!ok(g)) return forget();
-  g = eset(g, &q, EFars, pop1(g)); }
+  lets = pop1(g); }
+ g = eset(g, &q, ELets, lets);
 
- // vars and defs, each earlier binding exposed on the enclosing stack so a sibling ref
- // captures rather than reading a same-named global; restored before emission
- os = eget(*b, EStack);
+ // vars and defs
  while (chainp(exp) && chainp(B(exp))) {
   for (d = A(exp), e = AB(exp); chainp(d) && !nomp(d); e = pop1(g), d = A(d)) {  // a named sym is a chain: stop at it
    g = gxl(push(g, 2, e, zero));
@@ -611,10 +635,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
    g = gxl(gxr(lbox(c0_lambda(g, c, zero, B(e)))));
    if (!ok(g)) return forget();
    lam = pop1(g); }
-  g = gxl(push(g, 2, d, eget(*b, EStack)));
-  g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
   exp = BB(exp); }
- g = eset(g, b, EStack, os);
 
  intptr_t l = llen(nom);
  bool oddp = chainp(exp),
@@ -641,7 +662,8 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
   g = ldels(g, lam, lget(g, A(e), LImps));
   if (ok(g)) g = lset(g, A(e), LImps, pop1(g)); }
 
- g = eset(g, c, ELams, lam);
+ g = append(push(g, 2, lam, lets));
+ g = eset(g, c, ELets, ok(g) ? pop1(g) : zero);
  g = append(gxl(pushq(push(g, 2, nom, exp))));
 
  if (!ok(g)) return forget();
@@ -652,20 +674,16 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  for (d = lam; ok(g) && chainp(d); d = B(d)) g = lset(g, A(d), LThread, zero);
 
  // ndef: def with each closure for its source, consed over the reversed def into literal order.
- // lam runs in that order too, matched by place: a let may bind one name twice
+ // lam runs in that order too, matched by place
  word dl = lam;
  mm(g, &dl);
  for (e = nom, v = def; ok(g) && chainp(e); e = B(e), v = B(v)) {
   word nv;
   if (lambp(g, A(v))) {
    d = A(dl);
-   // a name this binding's body calls is its latest binding before this one, else the latest
-   g = append(push(g, 2, B(dl), lam));
-   if (ok(g)) g = eset(g, c, ELams, pop1(g));
    dl = B(dl);
    size_t nb = llen(lget(g, d, LImps)); // frozen: sites already applied it
    g = c0_lambda(g, c, lget(g, d, LImps), BA(v));
-   if (ok(g)) g = eset(g, c, ELams, lam);
    if (!ok(g)) return forget();
    g = lset(g, d, LThread, A(g->sp[0]));        // the pair stays on the stack: either
    if (ok(g)) g = lset(g, d, LImps, B(g->sp[0]));   // put can move it
@@ -687,6 +705,10 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
  if (!ok(g)) return forget();
  nom = pop1(g);
  g = analyze(g, b, exp);
+ // the values run in the enclosing scope, which sees a local let's names: a read takes its
+ // slot. a global let's value reads a later name as the global
+ v = eget(*b, ELets);
+ if (!globp) g = append(push(g, 2, lets, v)), g = eset(g, b, ELets, ok(g) ? pop1(g) : zero);
  g = gxl(push(g, 2, zero, e = eget(*b, EStack)));
  g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  for (def = ndef; chainp(nom); nom = B(nom), def = B(def))
@@ -696,6 +718,7 @@ static love_inline struct g *ana_d(struct g *g, struct env **b, word exp) {
   g = eset(g, b, EStack, ok(g) ? pop1(g) : zero);
  return
   g = eset(g, b, EStack, e),
+  g = eset(g, b, ELets, v),
   incl(*b, 2),
   g = push(g, 2, c1_apn, putcharm(l)),
   forget(); }
@@ -1086,34 +1109,48 @@ lvm(lvm_uncn) {
  Ip = Ip[2 + n].m;
  love_musttail return Continue(); }
 
-// a closure's entry applied to its imports: known short, so straight to the miss's partial
-lvm(lvm_part) { love_musttail return Ap(lvm_apo_miss, g); }
-lvm(lvm_tpart) { love_musttail return Ap(lvm_apo_miss, g); }
+// the partial of a cur f of m over the frame [a1..an f], m > n: [cur m-n]? [uncn n a1..an f+2],
+// laid at k; the caller has room and moves Hp past it
+#define PartWords(n, m) (((m) - (n) > 1 ? 2 : 0) + (n) + 3 + Width(struct tag))
+static love_inline word part_lay(union u *k, word *sp, size_t n, size_t m) {
+ size_t c = m - n > 1 ? 2 : 0;
+ union u *j = k + c;
+ if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
+ j[0].ap = lvm_uncn, j[1].x = putcharm(n);
+ for (size_t i = 0; i < n; i++) j[2 + i].x = sp[i];
+ j[2 + n].m = cell(sp[n]) + 2;
+ return word(tagthread(k, c + n + 3)); }
 
-// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is one partial,
-// [cur m-n]? [uncn n a1..an f+2]; else a thread over the values runs the l2r chain and jumps
-// back past the apo, or tail calls for a tapo
+// a closure's entry applied to its imports: the entry is a cur of imports + params, so always
+// short, and the answer is its partial
+lvm(lvm_part) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n, Sp[0] = p, Ip += 2;
+ love_musttail return Continue(); }
+
+lvm(lvm_tpart) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), drop = getcharm(Ip[2].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n + drop + 1, Ip = cell(Sp[0]), Sp[0] = p;   // ret over the frame
+ love_musttail return Continue(); }
+#undef PartWords
+
+// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is its partial; else a
+// thread over the values runs the l2r chain and jumps back past the apo, or tail calls for a tapo
 lvm(lvm_apo_miss) {
- bool tail = Ip[0].ap == lvm_tapo || Ip[0].ap == lvm_tpart;
+ bool tail = Ip[0].ap == lvm_tapo;
  size_t n = getcharm(Ip[1].x), drop = tail ? getcharm(Ip[2].x) : 0;
  word f = Sp[n];
- size_t m = evenp(f) && cell(f)[0].ap == lvm_cur ? getcharm(cell(f)[1].x) : 0;
- if (m > n) {
-  size_t c = m - n > 1 ? 2 : 0, S = c + n + 3;
-  Have(S + Width(struct tag));
-  union u *k = (union u*) Hp, *j = k + c;
-  Hp += S + Width(struct tag);
-  if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
-  j[0].ap = lvm_uncn, j[1].x = putcharm(n);
-  for (size_t i = 0; i < n; i++) j[2 + i].x = Sp[i];
-  j[2 + n].m = cell(Sp[n]) + 2;
-  Sp += n, Sp[0] = word(tagthread(k, S));
-  if (!tail) { Ip += 2; love_musttail return Continue(); }
-  Ip = cell(Sp[drop + 1]), Sp[drop + 1] = Sp[0], Sp += drop + 1;   // ret over the frame
-  love_musttail return Continue(); }
+ if (evenp(f) && cell(f)[0].ap == lvm_cur && (size_t) getcharm(cell(f)[1].x) > n)   // a cur of more: its partial
+  love_musttail return Ap((tail ? lvm_tpart : lvm_part), g);
  size_t S = 2 * n + 4;
  Have(S + Width(struct tag));
- union u *k = (union u*) Hp, *j = k;
+ union u *k = cell(Hp), *j = k;
  Hp += S + Width(struct tag);
  j[0].ap = lvm_quote, j[1].x = Sp[n], j += 2;
  for (size_t i = 0; i + 1 < n; i++) j[0].ap = lvm_quoteap, j[1].x = Sp[i], j += 2;
@@ -1128,17 +1165,12 @@ lvm(lvm_ret) {
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }
 
 lvm(lvm_ret0) {
- Ip = cell(Sp[1]);
- Sp[1] = Sp[0];
- Sp += 1;
- love_musttail return Continue(); }
+ Ip = cell(Sp[1]); Sp[1] = Sp[0]; Sp += 1; love_musttail return Continue(); }
 // [result, charm(bb - entry), entry]: the result to Sp[0], then the blob's resume label.
 // Ip is dead across a call-out, the blobs keep theirs in a Sp slot
 static lvm(lvm_resume) {
  lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
- Sp[2] = Sp[0];
- Sp += 2;
- love_musttail return Ap(t, g); }
+ Sp[2] = Sp[0]; Sp += 2; love_musttail return Ap(t, g); }
 
 // kcall : x = Sp[0], k = Ip[1] -> Ip = k, Sp[0] = x
 lvm(lvm_kcall) {

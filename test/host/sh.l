@@ -103,8 +103,8 @@
            ("<h" = >>(<>t))))
 
 ; a row [script out] or [script out status] runs `lush -c script`
-(: (t-lush s) >(hark ["out/love" "out/lush" "-c" s])
-   (t-lushx s) (hark ["out/love" "out/lush" "-c" s] @ r [>r <r])
+(: (t-lush s) >(hark ["out/love" "lush" "-c" s])
+   (t-lushx s) (hark ["out/love" "lush" "-c" s] @ r [>r <r])
    (t-lushes rows) (each rows (c \ ev ['test (two? >>c ? [['list (c 1) (c 2)] '= ['t-lushx <c]]
                                                       [(c 1) '= ['t-lush <c]])])))
 
@@ -120,14 +120,14 @@
   ["set -- 'x y' z; IFS=:; for f in $@; do echo \"[$f]\"; done; g() { for w; do echo \"<$w>\"; done; }; g 'p q' r" "[x y]\n[z]\n<p q>\n<r>\n"]
   ["IFS=,; echo 'u,v,w rest' | { read a b c; echo \"$a|$b|$c\"; }" "u|v|w rest\n"]])
 (: _ (setenv "LUSH_HD" "quay")
-   r (hark ["out/love" "out/lush" "-c" "cat <<EOF | tr a-z A-Z\nhd $LUSH_HD\nEOF"])
+   r (hark ["out/love" "lush" "-c" "cat <<EOF | tr a-z A-Z\nhd $LUSH_HD\nEOF"])
    (test ("HD QUAY\n" = >r)))
 ; \c quotes c: a lone \* never globs; any quote or \ in a heredoc's delimiter quotes the body
 (t-lushes
  [["cd src/apps; echo \\* lus\\*.l; expr 6 \\* 2" "* lus*.l\n12\n"]
   ["X=1; cat <<\\E\n$X\nE\ncat <<E\"O\"F\n$X\nEOF\ncat <<E\n$X\nE" "$X\n$X\n1\n"]
   ["( exit 5 ); echo sub=$?" "sub=5\n"]])
-(: r (hark ["out/love" "out/lush" "-c" "set -u; echo $LUSH_UNDEF_QQ; echo no"])
+(: r (hark ["out/love" "lush" "-c" "set -u; echo $LUSH_UNDEF_QQ; echo no"])
    (test !(0 = <r)))
 
 ; $(( .. )): C's precedence, the bases, truncation toward zero
@@ -145,22 +145,22 @@
   ["trap 'echo T' TERM; kill -TERM $$; trap; echo alive" "T\ntrap -- 'echo T' TERM\nalive\n"]])
 ; ..but a signal ignored on entry cannot be trapped (POSIX), silently
 (: _ (signal sig-int 1)
-   r (hark ["out/love" "out/lush" "-c" "trap 'echo CAUGHT' INT; kill -INT $$; echo done"])
+   r (hark ["out/love" "lush" "-c" "trap 'echo CAUGHT' INT; kill -INT $$; echo done"])
    _ (signal sig-int 0)
    (test ("done\n" = >r)))
 ; trap '' is an ignore (POSIX): the shell lives through the signal, and what it starts
 ; or becomes ignores it too; a subshell keeps it, `trap -` ends it
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; kill -INT $$; echo alive"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; kill -INT $$; echo alive"])
    (test ("alive\n" = >r) (0 = <r)))
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; trap"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; trap"])
    (test ("trap -- '' INT\n" = >r)))
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; /bin/sh -c 'kill -INT $$; echo child'; echo parent"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; /bin/sh -c 'kill -INT $$; echo child'; echo parent"])
    (test ("child\nparent\n" = >r)))
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; exec /bin/sh -c 'kill -INT $$; echo kept'"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; exec /bin/sh -c 'kill -INT $$; echo kept'"])
    (test ("kept\n" = >r)))
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; (trap)"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; (trap)"])
    (test ("trap -- '' INT\n" = >r)))
-(: r (hark ["out/love" "out/lush" "-c" "trap '' INT; trap - INT; /bin/sh -c 'kill -INT $$; echo NOT'; echo after"])
+(: r (hark ["out/love" "lush" "-c" "trap '' INT; trap - INT; /bin/sh -c 'kill -INT $$; echo NOT'; echo after"])
    (test ("after\n" = >r)))
 ; completion offers every builtin the shell dispatches on
 (: S ((cite 'lush 'sh-new) 0) cmds (cite 'lush 'sh-cmds)
@@ -173,7 +173,7 @@
   ["exec nosuchcmd123; echo after" "" 127]   ; a missing word ends the script (POSIX)
   ["exec echo hi | cat; echo end" "hi\nend\n"] ; in a stage it replaces only the stage
   ; a trap's blocked mask does not ride the exec: its own INT kills it (130)
-  ["trap 'echo T' INT; exec out/love out/lush -c 'kill -INT $$; echo NOT'" "" 130]
+  ["trap 'echo T' INT; exec out/love lush -c 'kill -INT $$; echo NOT'" "" 130]
   ["type exec" "exec is a shell builtin\n"]
   ; in a $( ) it replaces only the subshell, its status the substitution's
   ["x=$(exec echo hi); echo \"got $x\"" "got hi\n" 0]
@@ -294,7 +294,7 @@
   ["false && echo no || echo yes" "yes\n"]
   ["echo $(echo hi | tr h H) src/apps/lus*.l" "Hi src/apps/lush.l\n"]
   ["sh -c 'echo e >&2' 2>&1 | tr e E" "E\n"]])
-(: r (hark ["out/love" "out/lush" "-c" "exit 9"])
+(: r (hark ["out/love" "lush" "-c" "exit 9"])
    (test (9 = <r)))
 
 ; --login reads $HOME/.profile, a scratch HOME here; `return` ends a .-sourced file
@@ -302,17 +302,17 @@
    d "out/.lush-t4"
    _ (mkdir d 493)
    p (open (d + "/.profile") "w") _ (say p "LUSH_P4=prof\nexport LUSH_P4\n") _ (close p)
-   p (open (d + "/rr.sh") "w") _ (say p "echo one\nreturn 5\necho two\n") _ (close p)
+   p' (open (d + "/rr.sh") "w") _ (say p' "echo one\nreturn 5\necho two\n") _ (close p')
    _ (setenv "HOME" d)
-   r1 (hark ["out/love" "out/lush" "--login" "-c" "echo p=$LUSH_P4"])
-   r2 (hark ["out/love" "out/lush" "-c" "echo p=[$LUSH_P4]"])
+   r1 (hark ["out/love" "lush" "--login" "-c" "echo p=$LUSH_P4"])
+   r2 (hark ["out/love" "lush" "-c" "echo p=[$LUSH_P4]"])
    ; a dash-led argv[0] is a login shell, or any other verb plain
    _ (symlink "../love" (d + "/-lush"))
    _ (symlink "../love" (d + "/-echo"))
    r4 (hark [(d + "/-lush") "-c" "echo p=$LUSH_P4"])
    r5 (hark [(d + "/-echo") "hi"])
    _ (setenv "HOME" home0)
-   r3 (hark ["out/love" "out/lush" "-c" ". out/.lush-t4/rr.sh; echo rc=$?"])
+   r3 (hark ["out/love" "lush" "-c" ". out/.lush-t4/rr.sh; echo rc=$?"])
    _ (hark ["rm" "-rf" d])
    (test ("p=prof\n" = >r1)
            ("p=[]\n" = >r2)
@@ -346,10 +346,10 @@
 ; a cwd removed under us: pwd and the cd that leaves keep its path, as $PWD has it;
 ; a parent's stale $PWD is never what that falls back to
 (: d (cwd 0 + "/out/t-lushcwd")
-   lv (cwd 0 + "/out/love") ls (cwd 0 + "/out/lush")
+   lv (cwd 0 + "/out/love")
    _ (test (t-lush ("rm -rf " + d + "; mkdir -p " + d + "/e; cd " + d + "/e; rmdir ../e; pwd; cd ..; pwd; echo $OLDPWD")
             = (d + "/e\n" + d + "\n" + d + "/e\n")))
-   _ (test (t-lush ("mkdir -p " + d + "/f; cd " + d + "/f; PWD=/stale " + lv + " " + ls + " -c 'rmdir ../f; pwd'")
+   _ (test (t-lush ("mkdir -p " + d + "/f; cd " + d + "/f; PWD=/stale " + lv + " lush -c 'rmdir ../f; pwd'")
             = (d + "/f\n")))
    (t-lush ("rm -rf " + d)))
 ; ..and on a pty the prompt keeps it
@@ -396,7 +396,7 @@
   ; quoted: [tail] would glob a one-letter name in the tree
   ["x=$( (exit 4); echo tail); echo \"[$x]\"" "[tail]\n"]])
 ; a body past one pipe buffer must not stall against its own reader
-(: r (hark ["out/love" "out/lush" "-c" "f() { pwd; cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
+(: r (hark ["out/love" "lush" "-c" "f() { pwd; cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
    t >r
    (test (800000 < sh-int (snip t 0 (#t - 1)))))
 
@@ -457,31 +457,31 @@
 ; -a: a verb word is ours whatever PATH holds; -p: PATH alone (127); -g, the default:
 ; PATH first and ours in its gaps. LUSHFLAGS carries it to a child shell
 (test (1 = (sh-envflag shS) 0))
-(: r (hark ["out/love" "out/lush" "-a" "-c" "PATH=/nonexistent; printf abc | tr a-c A-C; echo; tr 2>/dev/null; echo st=$?"])
+(: r (hark ["out/love" "lush" "-a" "-c" "PATH=/nonexistent; printf abc | tr a-c A-C; echo; tr 2>/dev/null; echo st=$?"])
    (test ("ABC\nst=2\n" = >r)))
 ; under -p echo is PATH's too, so PATH comes back before it
-(: r (hark ["out/love" "out/lush" "-p" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
+(: r (hark ["out/love" "lush" "-p" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
    (test ("st=127\n" = >r)))
-(: r (hark ["out/love" "out/lush" "--precarious" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
+(: r (hark ["out/love" "lush" "--precarious" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
    (test ("st=127\n" = >r)))
-(: r (hark ["out/love" "out/lush" "-c"
+(: r (hark ["out/love" "lush" "-c"
             "export p=$PATH; PATH=/nonexistent; LUSHFLAGS=-p sh -c 'tr 2>/dev/null; s=$?; PATH=$p; echo st=$s'; LUSHFLAGS=-p sh -a -c 'tr 2>/dev/null; echo st=$?'; LUSHFLAGS=-p sh -g -c 'tr 2>/dev/null; echo st=$?'"])
    (test ("st=127\nst=2\nst=2\n" = >r)))
 ; -g: a PATH that names the word wins it; -a passes it by
-(: r (hark ["out/love" "out/lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "-a" "-c"
             "export d=/tmp/lush-t-greg; mkdir -p $d; printf '#!/bin/sh\\necho theirs\\n' > $d/tr; chmod 755 $d/tr
              LUSHFLAGS=-g sh -c 'p=$PATH; PATH=/nonexistent; tr 2>/dev/null; echo st=$?; PATH=$d:$p; tr'
              PATH=$d:$PATH; tr 2>/dev/null; echo st=$?; rm -r $d"])
    (test ("st=2\ntheirs\nst=2\n" = >r)))
 ; `set --autonomous` and kin move a running shell
-(: r (hark ["out/love" "out/lush" "-g" "-c"
+(: r (hark ["out/love" "lush" "-g" "-c"
             "export d=/tmp/lush-t-setm; mkdir -p $d; printf '#!/bin/sh\\necho theirs\\n' > $d/tr; chmod 755 $d/tr
              PATH=$d:$PATH; tr; set --autonomous; tr 2>/dev/null; echo st=$?; set --gregarious; tr
              set --precarious; p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s; rm -r $d"])
    (test ("theirs\nst=2\ntheirs\nst=127\n" = >r)))
 
 ; under -a a #! interpreter named as our verb runs as ours; -g and -p exec it as spelled
-(: r (hark ["out/love" "out/lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "-a" "-c"
             "d=/tmp/lush-t-bang; mkdir -p $d
              printf '#!/nonexistent/sh\\necho sh $1\\n' > $d/a; printf '#!/nonexistent/env sh\\necho env\\n' > $d/b
              printf '#!/nonexistent/awk -f\\nBEGIN { print \"awk\" }\\n' > $d/c; printf '#!/nonexistent/notaverb\\necho no\\n' > $d/e
@@ -490,7 +490,7 @@
    (test ("sh x\nenv\nawk\nsh y\nst=127\ng=127\np=127\n" = >r)))
 
 ; a word that is there and can't be run is 126 and says why, through its redirects; one not there is 127
-(: r (hark ["out/love" "out/lush" "-g" "-c"
+(: r (hark ["out/love" "lush" "-g" "-c"
             "d=$(mktemp -d); printf 'x' > $d/a; printf '\\0\\0' > $d/b; chmod 644 $d/a; chmod 755 $d/b; cd $d
              ./a 2>&1; echo st=$?; ./a 2>/dev/null; echo st=$?; ./b 2>/dev/null; echo st=$?; ./nope 2>/dev/null; echo st=$?
              ./a 2>/dev/null | cat; echo x | xargs ./a 2>/dev/null; echo xa=$?; echo x | xargs ./nope 2>/dev/null; echo xa=$?
@@ -508,8 +508,8 @@
              command -v nosuchtool; echo st=$?
              type pwd nosuchtool 2>/dev/null; echo st=$?" "st=1\nst=1\npwd is a shell builtin\nst=1\n"]])
 ; ..and the mode: under -a an empty PATH answers the binary sh-spawnv would exec
-(: r (hark ["out/love" "out/lush" "-a" "-c"
-            "PATH=/nonexistent
+(: r (hark ["out/love" "lush" "-a" "-c"
+            "PATH=/nonexistent; ev -n \"(borrow 'posix)\"
              a=$(which tr); b=$(ev '(selfpath 0)')
              [ \"$a\" = \"$b\" ] && echo seat || echo other
              c=$(type tr); [ \"$c\" = \"tr is a verb of $b\" ] && echo verb || echo other
@@ -517,16 +517,16 @@
              e=$(where tr); [ \"$e\" = \"$d\" ] && echo where || echo other"])
    (test ("seat\nverb\nonly\nwhere\n" = >r)))
 ; `dir` is a second name on ls, so it runs in-image and reads as ours
-(: r (hark ["out/love" "out/lush" "-c" "PATH=/nonexistent; dir /; type dir"])
-   (: s (hark ["out/love" "out/lush" "-c" "PATH=/nonexistent; ls /"])
+(: r (hark ["out/love" "lush" "-c" "PATH=/nonexistent; dir /; type dir"])
+   (: s (hark ["out/love" "lush" "-c" "PATH=/nonexistent; ls /"])
       (test (>s = snip >r 0 #>s)
               (elem 'verb (sh-verdict shS "dir")))))
-(: r (hark ["out/love" "out/lush" "-p" "-c"
+(: r (hark ["out/love" "lush" "-p" "-c"
             "p=$PATH; PATH=/nonexistent; which tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
    (test ("st=1\n" = >r)))
 ; ..and -g answers this binary where PATH finds nothing
-(: r (hark ["out/love" "out/lush" "-g" "-c"
-            "p=$PATH; PATH=/nonexistent; a=$(which tr); PATH=$p; b=$(ev '(selfpath 0)'); [ \"$a\" = \"$b\" ] && echo seat || echo other"])
+(: r (hark ["out/love" "lush" "-g" "-c"
+            "p=$PATH; PATH=/nonexistent; a=$(which tr); PATH=$p; ev -n \"(borrow 'posix)\"; b=$(ev '(selfpath 0)'); [ \"$a\" = \"$b\" ] && echo seat || echo other"])
    (test ("seat\n" = >r)))
 ; the in-image lane: tools that answer a status rather than quit
 (test (all (\ w (two? (sh-imgfn shS w)))
@@ -535,14 +535,14 @@
 ; ..but not stdin readers (tar too): in here ^C would kill the shell
 (test (all (\ w !(two? (sh-imgfn shS w))) '("gzip" "gunzip" "zcat" "cpio" "sort" "tar")))
 ; a failure is one command's status, and the line after it runs
-(: r (hark ["out/love" "out/lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "-a" "-c"
             "tar xzf /nonexistent.tgz . 2>/dev/null; echo t=$?
              libra /nonexistent-xyz.l 2>/dev/null; echo l=$?
              mkfs.vfat 2>/dev/null; echo m=$?
              echo alive"])
    (test ("t=2\nl=1\nm=2\nalive\n" = >r)))
 ; ..and a main's early answer too: mooncc's --version leaves, never quits
-(: r (hark ["out/love" "out/lush" "-a" "-c" "mooncc --version > /dev/null; mooncc -h > /dev/null; echo alive"])
+(: r (hark ["out/love" "lush" "-a" "-c" "mooncc --version > /dev/null; mooncc -h > /dev/null; echo alive"])
    (test ("alive\n" = >r)))
 ; a capture of one takes the jug: no pipe, fd or child
 (: pr (sh-parse-line shS "which cc")
@@ -615,7 +615,7 @@
    (test ('jug = lane "date") ('sub = lane "date 2>/dev/null") ('ext = lane "/bin/date")
          ('sub = lane "cat") ('ext = lane "gzip") ('jug = lane "echo hi") ('sub = lane "cd /")
          ('jug = lane "pwd")))
-(: r (hark ["out/love" "out/lush" "-c"
+(: r (hark ["out/love" "lush" "-c"
             "v=$(expr 1 + 2); w=$(printenv LUSH_UNSET_QQ 2>/dev/null); echo $? v=$v w=[$w]"])
    (test ("1 v=3 w=[]\n" = >r)))
 
@@ -635,7 +635,7 @@
    ours "/tmp/lush-t-ours.l" sh "/tmp/lush-t-sh.l"
    _ (put ours ("#!" + seat + "\n(puts (show (cup cmdline)), puts \"\\n\")\n"))
    _ (put sh "#!/bin/sh\necho sh\n")
-   r (hark ["out/love" "out/lush" "-c" (ours + " a b </dev/null; " + sh + " </dev/null")])
+   r (hark ["out/love" "lush" "-c" (ours + " a b </dev/null; " + sh + " </dev/null")])
    _ (test (1 = (sh-forkask shS) seat) (1 = (sh-forkask shS) ours) (0 = (sh-forkask shS) sh) (0 = (sh-forkask shS) "/bin/date")
            (("(\"" + ours + "\" \"a\" \"b\")\nsh\n") = >r))
    (unlink ours, unlink sh))
@@ -665,7 +665,7 @@
    (test (1 = a) (0 = b) (1 = c) (1 = d)))
 
 ; a verb whose trait says builtin is one in every mode, ahead of PATH
-(: r (hark ["out/love" "out/lush" "-p" "-c" "PATH=/nonexistent; echo hi; printf '%s\\n' pf; [ a = a ] && test 1 = 1 && echo t; type echo"])
+(: r (hark ["out/love" "lush" "-p" "-c" "PATH=/nonexistent; echo hi; printf '%s\\n' pf; [ a = a ] && test 1 = 1 && echo t; type echo"])
    (test ("hi\npf\nt\necho is a shell builtin\n" = >r)))
 (: T (cite 'verbs 'trait)
    (test (1 = sh-verbbi? "echo") (1 = sh-verbbi? "[") (0 = sh-verbbi? "ls")
@@ -683,12 +683,12 @@
          (0 = (sh-selfcall? shS) ["grep" f])
          (1 = (sh-selfcall? shS) ["ls" "-l"]) (0 = (sh-selfplain? shS) "wc") (1 = (sh-selfplain? shS) "ls")))
 ; a big in-image capture parks on a full pipe, so the drain gets its turn
-(: r (hark ["out/love" "out/lush" "-a" "-c" "f() { cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
+(: r (hark ["out/love" "lush" "-a" "-c" "f() { cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
    (test (0 < #(>r))))
 ; exec spawns (path . word): the child named as spelled, a miss 127
-(: r (hark ["out/love" "out/lush" "-g" "-c" "exec cat /nonexistent-qq 2>&1"])
+(: r (hark ["out/love" "lush" "-g" "-c" "exec cat /nonexistent-qq 2>&1"])
    (test (1 = <r) ("cat: " = snip >r 0 5)))
-(: r (hark ["out/love" "out/lush" "-g" "-c" "exec nope-qq-cmd 2>/dev/null"])
+(: r (hark ["out/love" "lush" "-g" "-c" "exec nope-qq-cmd 2>/dev/null"])
    (test (127 = <r)))
 ; a crew main answers its status to an in-image caller, a deep failure too
 (: C (cite 'verbs 'call)
@@ -709,7 +709,7 @@
   ["alias ll='echo L'; ll a; x=$(ll b); echo [$x]; ll p | cat; alias; alias echo='echo E'; echo x; alias e='V=7 echo'; e y; echo [$V]; unalias -a; alias bad='a | b'; echo st=$?" "L a\n[L b]\nL p\nalias ll='echo L'\nE x\ny\nE []\nst=1\n"]
   ["alias zz-qq='echo L'; type zz-qq; command -v zz-qq; unalias zz-qq; type zz-qq" "zz-qq is an alias for echo L\nalias zz-qq='echo L'\n" 1]])
 ; times: two POSIX lines; hash remembers and forgets PATH's winners
-(: r (hark ["out/love" "out/lush" "-c" "times"])
+(: r (hark ["out/love" "lush" "-c" "times"])
    (test (2 = #(lines >r)) (all (\ l ("m" = snip l 1 2)) (lines >r))))
 (t-lushes
  [["hash -r; hash; hash nosuch-qq; echo st=$?; hash sh; hash | sed 's/=.*//'; hash -r; hash" "st=1\nsh\n"]
@@ -774,7 +774,7 @@
          (two? hf) (384 = (511 & (hf 2))) (two? hd) (448 = (511 & (hd 2)))))
 
 ; PATH unset searches the default path, never the cwd
-(: r (hark ["out/love" "out/lush" "-c" "d=out/.lush-t9; mkdir -p $d; printf '#!/bin/sh\\necho planted\\n' > $d/zz-qq-plant; chmod 755 $d/zz-qq-plant; cd $d; unset PATH; zz-qq-plant; echo st=$?"])
+(: r (hark ["out/love" "lush" "-c" "d=out/.lush-t9; mkdir -p $d; printf '#!/bin/sh\\necho planted\\n' > $d/zz-qq-plant; chmod 755 $d/zz-qq-plant; cd $d; unset PATH; zz-qq-plant; echo st=$?"])
    _ (hark ["rm" "-rf" "out/.lush-t9"])
    (test ("st=127\n" = >r)))
 ; the prompt shows a control byte as ^X
@@ -797,7 +797,7 @@
    (type m s) (: (go i) (? (#s <= i) (flush m) (put m (s i), go (i + 1))) (go 0))
    e (string 27)
    f "out/.lush-t11"
-   _ (hark ["out/love" "out/lush" "-c" ("rm -f " + f)])
+   _ (hark ["out/love" "lush" "-c" ("rm -f " + f)])
    r (tether ["out/love" "lush"])
    m >r
    _ (settty m 24 80)
@@ -820,7 +820,7 @@
 ; a failure hangs, hence the timeout
 (: d "out/.lush-t12"
    _ (mkdir d 493)
-   (fl s) (hark ["out/love" "timeout" "20" "out/love" "out/lush" "-c"
+   (fl s) (hark ["out/love" "timeout" "20" "out/love" "lush" "-c"
                  ("d=" + d + "; rm -f $d/f; mkfifo $d/f; " + s)])
    r1 (fl "cat < $d/f > $d/o & p=$!; exec 3> $d/f; echo hi >&3; exec 3>&-; wait $p; echo \"r $(cat $d/o)\"")
    r2 (fl "echo x > $d/s; cat $d/s > $d/f & p=$!; r=$(cat $d/f); wait $p; echo \"w $r\"")
@@ -838,11 +838,11 @@
          ("[body] p\ne\ng\n" = >r7)))
 
 ; `read` off a pipe takes one line; a new stdin, or `exec 0<`, drops the read-ahead
-(: (sh1 s) (hark ["out/love" "timeout" "20" "out/love" "out/lush" "-c" s])
+(: (sh1 s) (hark ["out/love" "timeout" "20" "out/love" "lush" "-c" s])
    r1 (sh1 "printf '0:a\\n3:b\\n6:c|d\\n' | while IFS=: read -r v w; do echo \"$w\" | tr '|' '\\n' | while read -r x; do echo \"$v $x\"; done; done")
    r2 (sh1 "printf 'one\\ntwo\\nthree\\n' | { read a; cat; read c; echo \"a=$a c=$c\"; }")
    r3 (sh1 "printf 'p\\nq\\n' | { read a; exec 0< /dev/null; read b; echo \"a=$a b=[$b]\"; }")
-   r4 (sh1 "printf 'printf \"x\\\\n\" | while read b; do echo b=$b; done\\necho end\\n' | out/love out/lush")
+   r4 (sh1 "printf 'printf \"x\\\\n\" | while read b; do echo b=$b; done\\necho end\\n' | out/love lush")
    (test ("0 a\n3 b\n6 c\n6 d\n" = >r1)
          ("two\nthree\na=one c=\n" = >r2)
          ("a=p b=[]\n" = >r3)
@@ -855,7 +855,7 @@
    _ (say p "a=$(ls /proc/$$/fd); b=$(x=$(ls /proc/$$/fd); echo $x); echo $a $b\n")
    _ (close p)
    ; /bin/sh sheds the gate's own fds first
-   r (hark ["/bin/sh" "-c" "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec out/love timeout 20 out/love out/lush \"$0\""
+   r (hark ["/bin/sh" "-c" "exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-; exec out/love timeout 20 out/love lush \"$0\""
             (d + "/fd.sh")])
    _ (hark ["rm" "-rf" d])
    s (" " + snip >r 0 (#>r - 1) + " ")

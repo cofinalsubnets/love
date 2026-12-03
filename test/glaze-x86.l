@@ -571,7 +571,8 @@
     (tv '(: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)) 0)
     (tv '(: (vis st) st (at ws pc) (: pc (+ u0 1) (+ pc 1)) u0 5 m4 'x (k u) (at m4 16) (k 0)) 7)
     ; ... and autospec alone, unlowered, where no renaming of ev's runs first, held to base-ev's answer or scare: a lambda, a
-    ; define and a `:` rebinding a param, a def's param named as a static, a value reading its own or a later name
+    ; define and a `:` rebinding a param, a def's param named as a static, a value reading its own or a later name, a
+    ; param bound twice
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
      (all (s \ o s = o (autospec s))
          '((: (vis st) st (at ws pc) (map (\ pc (+ pc 1)) (list pc 1)) m4 'x (k u) (at m4 16) (k 0))
@@ -582,9 +583,13 @@
            (: (vis st) st (at ws pc) (: a (+ pc b) b 7 (+ a b)) b 3 m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) ((\ y (+ y pc)) 1) m4 'x (k u) (at m4 16) (k 0))
            (: (vis st) st (at ws pc) (+ pc n) n 3 m4 'x (k u) (: n (+ u 100) (at m4 16)) (k 0))
-           (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0)))))
-    ; dren scopes a value row as ev does: its lambda's b is the outer one, never the later row's
-    (3 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (list (\ y b)) b 7 ((cap a) 0)))])
+           (: (vis st) st (at ws pc) (? (= ws 'x) pc 0) m4 'x (k u) (: m4 (show u) (at m4 16)) (k 0))
+           (: (vis st) st (at ws pc) (: pc (+ pc 1) pc (+ pc 1) pc) m4 'x (k u) (at m4 16) (k 0)))))
+    ; a let rebinding a substituted name reads it early as the substitution's value, and binds it twice as one
+    (11 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (+ b 1) b 7 (+ a b)))])
+    (5 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: b (+ b 1) b (+ b 1) b))])
+    ; dren scopes a value row as ev does: its lambda's b is the later row's, never the outer one
+    (7 = base-ev [': 'zz 3 ((G 'dsub) 'b 'zz '(: a (list (\ y b)) b 7 ((cap a) 0)))])
     ; dehof leaves a hof const bound when an inner binder takes its name: a named loop, a lambda param, a fn in a row
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
      (all (s \ o s = o (dehof s) && o s = o (ev s))
@@ -592,8 +597,8 @@
            (: (go y) (y 1) (+ (go (\ v (* v 2))) ((\ go (go 5)) 4)))
            (: (go y) (y 1) h (: (go i) (+ i 1) (go 4)) (+ (go (\ v (* v 2))) h)))))
     ; a pass's new names are mints and it substitutes through dren, so no user name is taken or captured: a hoisted loop
-    ;   named like a user def, a cask fill, a split twin, an inner loop shadowing the hoisted one, a value reading a later
-    ;   row. each holds to base-ev through ev and alone, on ev's lowered form or, for castbuild, the raw one
+    ;   named like a user def, a cask fill, a split twin, an inner loop shadowing the hoisted one, an inner fn row
+    ;   shadowing a hof. each holds to base-ev through ev and alone, on ev's lowered form or, for castbuild, the raw one
     (: (o s) (trap (_ \ base-ev s) 0 (a \ b \ [a b]))
        (held p raw s) (: l (raw ? s (anlow s)) r (p l) (o s = o (ev s) && o s = o r && r != l))
        grid '((mand c z it) (? (&& (< it 30) (<= (+ (* (re z) (re z)) (* (im z) (im z))) 4.0)) (mand c (+ (* z z) c) (+ it (z_r 0))) it)
@@ -606,7 +611,7 @@
          [plift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a i)) a) (go 0 0)) (f_go x) (* x 100) (+ (f 3) (f_go 1)))]
          [lift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a ((: (go j k) (? (< j 1) k (go (- j 1) (+ k 2)))) i 0))) a) (go 0 0)) (f 3))]
          [lift 0 '(: (f n) (: (go i a) (? (< i n) (go (+ i 1) (+ a (: b (? (< i 1) 0 1) go 7 (+ b go)))) a) (go 0 0)) (f 3))]
-         [dehof 0 '(: (go y) (y 2) (+ (: a (go (\ v (+ v 1))) go 5 (+ a go)) (go (\ v v))))]
+         [dehof 0 '(: (go y) (y 2) (+ (: (go w) (w 5) a (go (\ v (+ v 1))) (+ a 1)) (go (\ v v))))]
          [castbuild 1 '(: (build-fill x) (* x 1000) (build n) (: (go i s) (? (< i n) (go (+ i 1) (+ s (string (+ 48 (% i 10))))) s) (go 0 "")) (+ (tally (build 100)) (build-fill 1)))]
          [twolow 0 (': . grid)]]))
     ; ... a lifted loop's helper named like it, called with the other arity, through native code

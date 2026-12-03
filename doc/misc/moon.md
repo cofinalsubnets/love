@@ -179,7 +179,7 @@ Anything without `-c` is a **link**, through `src/love/holo/link.l`.
   library name and the one after it as an input;
 - an exe link still owing strong symbols pulls the runtime **by need**, archive-fashion — moonlibc
   + the lm math + the mksys leaf, taken from the archive the binary CARRIES, or compiled from
-  the toolchain root and cached under `out/cache/moon/` (below), so a set carrying its own
+  the toolchain root and cached under `moon/` in LOVE_CACHE, a build's `out/cache/moon/` (below), so a set carrying its own
   `lm.o` never meets a twin;
 - `-nostdlib`/`-nodefaultlibs`/`-ffreestanding` turn that pull off;
 - `-ffreestanding` ALSO says the standard's own word: it makes `__STDC_HOSTED__` 0, which is how
@@ -312,7 +312,7 @@ linux's numbers.
 
 **The pull is cached, content-addressed, as one archive.** A member has to be compiled before the
 pull can see what it defines, so every link owing a libc nom paid for all 190 of them — ~23s of a
-cold hello-world link's ~23s. They now ride `out/cache/moon/<sha>.a`, ONE archive per
+cold hello-world link's ~23s. They now ride `moon/<sha>.a` under LOVE_CACHE (`out/cache/` in a build), ONE archive per
 (compiler, target), keyed on the target, the runtime tree's whole text (headers included — an
 edited `stdio.h` changes what `moonlibc/` means) and the compiler's own identity. A warm link is
 ~0.15s. An archive and not 190 objects because the ranlib index IS the "what does this member

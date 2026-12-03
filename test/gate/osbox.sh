@@ -3,7 +3,7 @@
 # box with the same text and status, leg by leg; *_SEED=1 adds `love seed` on the box.
 # macos meets no ELF: each leg links a mach-o twin for the box, and the two answer alike.
 # the box: *_SSH, else bee's host with the cap OS-ARCH; skips without one
-# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|macos [x64|a64|rv64|t32|i386]
+# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|dragonfly|macos [x64|a64|rv64|t32|i386]
 . test/gate/skip.sh
 set -u
 
@@ -16,6 +16,7 @@ mt="-t $arch"; [ "$arch" != t32 ] || mt="-t t32 -os linux"
 case "$os-$arch" in
   netbsd-x64)    box=${NBSD_SSH:-};       sd=${NBSD_SEED:-} ;;
   freebsd-x64)   box=${FBSD_SSH:-};       sd=${FBSD_SEED:-} ;;
+  dragonfly-x64) box=${DFLY_SSH:-};       sd=${DFLY_SEED:-} ;;
   freebsd-a64) box=${FBSD_ARM64_SSH:-}; sd=${FBSD_ARM64_SEED:-} ;;
   netbsd-a64)  box=${NBSD_ARM64_SSH:-}; sd=${NBSD_ARM64_SEED:-} ;;
   freebsd-rv64) box=${FBSD_RV64_SSH:-}; sd= ;;    # the trophy ships an x64 love; none for rv64 yet
@@ -464,6 +465,7 @@ int main(void) {
   ok(tcgetattr(s, &t) == 0);
   char b[4] = {0};
   ok(write(m, "h\n", 2) == 2 && read(s, b, 4) == 2 && memcmp(b, "h\n", 2) == 0);
+  ok(read(m, b, 4) > 0);               /* the echo: dragonfly's slave close waits for it to drain */
   ok(close(s) == 0 && close(m) == 0);
   write(1, "pty all\n", 8);
   return 42;

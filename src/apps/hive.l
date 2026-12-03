@@ -12,16 +12,14 @@
 ;   (hive-alive? p)    a pid that answers signal 0
 ;   (hive-remote? c)   a card written on another host: its pid means nothing here
 ;   (hive-live? c)     a remote card beaten within the lease, else a local one whose pid answers
-;   (hive-user? c)     a user's card, the hud's: never swept, its pid 0 while away
-;   (hive-taken? c)    a name no one else may settle as: a user's, or a live session's
 ;   (hive-draining? c) a session whose host is draining: a remote card saying drain, a local
 ;                      one while HIVE/.drain is there. it takes mail but holds nothing in a queue
 ;   (hive-sweep nm)    a gone session's cell removed, messages and all
 ;   (hive-cards _)     every cell with a card, [name card] each, by name
-;   (hive-settled _)   the live ones and the users', the rest swept: a local one at once, a
+;   (hive-settled _)   the live ones, the rest swept: a local one at once, a
 ;                      remote one once its beat is ten leases old and no mail waits in it
 (module (hive hive-root hive-host hive-lease hive-cell hive-card hive-pid hive-alive? hive-remote?
-         hive-live? hive-user? hive-taken? hive-draining? hive-sweep hive-cards hive-settled)
+         hive-live? hive-draining? hive-sweep hive-cards hive-settled)
 (borrow 'posix)
 (:
  (hive-root _) (getenv "BEE_HIVE" @ r (string? r && 0 < #r ? r (cite 'path 'nest 0 + "/run/hive")))
@@ -48,8 +46,6 @@
  (hive-live? c)
   (tablet? c && (? (hive-remote? c) (beat-age c @ a (charm? a && a <= hive-lease 0))
                    (hive-alive? (hive-pid c))))
- (hive-user? c) (tablet? c && peep c "kind" "" = "user")
- (hive-taken? c) (tablet? c && (hive-user? c || hive-live? c))
  (hive-draining? c)
   (tablet? c && (? (hive-remote? c) (peep c "drain" "" = "1") (string? (slurp-at "\(hive-root 0)/.drain"))))
  ; a cell with no card yet is being made, and stays
@@ -70,7 +66,7 @@
  (stale? c) (beat-age c @ a (!(charm? a) || 10 * hive-lease 0 < a))
  (mail? nm) (: fs (readdir "\(hive-cell nm)/inbox") (two? fs && two? (filter (f \ f 0 != 46) fs)))
  (hive-settled _)
-  (filter (p \ hive-user? (p 1) || hive-live? (p 1)
+  (filter (p \ hive-live? (p 1)
                 || (? (hive-remote? (p 1)) (: _ (? (stale? (p 1) && !(mail? <p)) (hive-sweep <p) 0) 0) (: _ (hive-sweep <p) 0)))
           (hive-cards 0)))
 ) ; module hive

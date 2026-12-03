@@ -77,7 +77,7 @@ out/lib/fat.h: src/apps/fat.l src/tools/lcat.l $(love0)
 force_corpus_list: ;
 # love0 reads this at runtime to find the corpus. $t is a glob, so it is written
 # every run; only the phony test_love0 wants it, so the moving mtime costs nothing.
-out/lib/corpus.list: force_corpus_list
+out/lib/corpus.list: force_corpus_list $(uuvc)
 	@mkdir -p out/lib
 	@echo '$t' > $@
 
@@ -346,7 +346,7 @@ lushfiles = src/apps/lush.l
 # wants them in, and a new file joins one part rather than three lists.
 kore_head = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/core.l src/apps/kore/fs.l src/apps/kore/sum.l src/apps/kore/re.l src/apps/kore/lex.l src/apps/kore/yacc.l \
   src/apps/kore/sed.l src/apps/kore/awk.l src/apps/kore/expr.l src/apps/kore/bc.l src/apps/kore/proc.l src/apps/kore/top.l src/apps/kore/less.l \
-  src/apps/libra/lint.l src/apps/tui.l src/apps/vi/config.l src/apps/vi/hue.l src/apps/vi/hues.l src/apps/vi/core.l src/apps/vi/vi.l src/apps/kore/ed.l \
+  src/apps/libra/lint.l src/apps/vi/config.l src/apps/vi/hue.l src/apps/vi/hues.l src/apps/vi/core.l src/apps/vi/vi.l src/apps/kore/ed.l \
   src/apps/kore/diff.l src/apps/kore/patch.l src/apps/dns.l src/apps/nc.l $(lushfiles) \
   src/apps/kore/find.l src/apps/cook.l src/apps/kore/asbook.l src/apps/kore/man.l src/apps/kore/lens.l
 # the backends: one file per ISA, then the text faces they share
@@ -377,9 +377,9 @@ crewfiles ?= src/apps/json.l src/apps/sb/merge.l src/apps/sb/http.l src/apps/sb/
   src/apps/libra/salt.l src/apps/libra/spans.l src/apps/libra/libra.l src/apps/vi/hueweb.l src/apps/kiosko/site.l \
   src/apps/harp/harp.l src/apps/harp/ops.l src/apps/harp/play.l src/apps/harp/opl.l src/apps/harp/mus.l src/apps/harp/score.l \
   src/apps/harp/just.l src/apps/harp/drift.l src/apps/harp/tonnetz.l src/apps/harp/phrases.l src/apps/harp/horn.l \
-  src/apps/x11.l src/apps/lux/wire.l src/apps/window.l src/apps/lore/lore.l src/apps/mitty/wharf.l src/apps/mitty/slip.l src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/apartment.l src/apps/lore/dusk.l src/apps/lore/garage.l src/apps/lore/shaft.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/stow.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/wad.l src/apps/harp/synth.l src/apps/wav.l src/apps/flac.l src/apps/icy.l src/apps/ogg.l src/apps/mp3.l src/apps/av.l src/apps/player/bus.l src/apps/player/core.l \
+  src/apps/x11.l src/apps/lux/wire.l src/apps/window.l src/apps/lore/lore.l src/apps/mitty/wharf.l src/apps/mitty/slip.l src/apps/stow.l src/apps/harp/synth.l src/apps/wav.l src/apps/flac.l src/apps/icy.l src/apps/ogg.l src/apps/mp3.l src/apps/av.l src/apps/player/bus.l src/apps/player/core.l \
   src/apps/seek.l src/apps/player/tui.l src/apps/mitty/limn.l src/apps/mitty/mooring.l src/apps/font.l src/apps/mitty/mitty.l src/apps/mitty/pier.l src/apps/doom.l src/apps/droid/droid.l src/apps/open.l src/apps/hexedit.l src/apps/mc.l src/apps/help.l \
-  src/apps/torrent/benc.l src/apps/torrent/metainfo.l src/apps/torrent/tracker.l src/apps/torrent/peerwire.l src/apps/torrent/swarm.l src/apps/torrent/torrent.l src/apps/pom.l src/apps/crypt.l src/apps/login.l src/apps/lore/saver.l src/apps/greet.l src/apps/opens.l src/apps/tuner.l src/apps/mitty/hud.l src/apps/locks.l src/apps/hosts.l src/apps/lanemap.l src/apps/hive.l src/apps/bee.l src/apps/roster.l
+  src/apps/torrent/benc.l src/apps/torrent/metainfo.l src/apps/torrent/tracker.l src/apps/torrent/peerwire.l src/apps/torrent/swarm.l src/apps/torrent/torrent.l src/apps/pom.l src/apps/crypt.l src/apps/login.l src/apps/opens.l src/apps/tuner.l src/apps/locks.l src/apps/hosts.l src/apps/lanemap.l src/apps/hive.l src/apps/beeverb.l src/apps/roster.l
 korefiles = $(kore_head) $(holo_obj) src/love/holo/copy.l $(holo_ld) $(kore_arc) $(kore_net)
 # the KERNEL's crew: the host's, and the compiler ahead of it. a metal seat has no
 # ambient toolchain, so the one it carries is the only one there is -- `love seed` and
@@ -404,9 +404,8 @@ helmfiles = src/apps/helm/unit.l src/apps/helm/sup.l src/apps/helm/moor.l src/ap
 # the sat solver, one module: the reference engines, the dimacs reader, the flat engine, the verb
 satfiles = src/apps/sat/sat.l src/apps/sat/dimacs.l src/apps/sat/flat.l src/apps/sat/cli.l
 $(ho)/sb: $(sbfiles)
-$(ho)/lush: $(lushfiles)
 $(ho)/helm: $(helmfiles)
-$(ho)/sb $(ho)/lush $(ho)/helm:
+$(ho)/sb $(ho)/helm:
 	@echo '$(t_cat)	'$@
 	@mkdir -p $(dir $@)
 	@{ echo '#!/usr/bin/env -S love'; cat $^; } > $@
@@ -429,8 +428,11 @@ chuchofiles = src/apps/chucho/mime.l src/apps/chucho/box.l src/apps/chucho/smtp.
 picfiles = src/apps/pic/grap.l src/apps/pic/gpic.l src/apps/pic/chem.l src/apps/pic/cli.l
 # caja, TeX's engine, and the font metrics under it; mouth, build and exec open caja-tex in that order
 cajafiles = src/apps/tfm.l src/apps/caja/box.l src/apps/caja/par.l src/apps/caja/page.l src/apps/caja/doc.l src/apps/caja/cell.l src/apps/caja/mouth.l src/apps/caja/build.l src/apps/caja/exec.l
-# kanren and uu: the provers, which only tests, tools and the bench borrow
-carryfiles = src/apps/kanren.l src/apps/uu.l $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
+# kanren and uu: the provers, which only tests, tools and the bench borrow. bee: beeverb.l holds its verb
+# lore's engine and games, a unit a file, and the greeter that borrows its saver. lore.l, the
+# door and the registry, stays baked: it grows boot's lore module, so no carry row could raise it
+lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/apartment.l src/apps/lore/dusk.l src/apps/lore/garage.l src/apps/lore/shaft.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/wad.l src/apps/lore/saver.l src/apps/greet.l
+carryfiles = src/apps/kanren.l src/apps/uu.l src/apps/bee.l $(lorefiles) $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
 $(ho)/.dist.list: force_dist_list
 	@mkdir -p $(dir $@)
 	@tf=$@.$$$$.tmp; echo '$(distfiles)' > $$tf; \
@@ -515,7 +517,7 @@ out/rootfs.o: out/rootfs.tar src/tools/mkblob.l $(holocat_dep) $(love0)
 # stamped with an identity hashed over include/ and lib/ ENTIRE, so a source file the roster
 # misses leaves a stamp no link can match, and every link falls to member-compiling.
 rt_slice = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h \
-                      src/apps/moon/lib/*.l src/apps/moon/lib/*.c \
+                      src/apps/moon/lib/*.l src/apps/moon/lib/*.c src/apps/moon/lib/avr/*.c src/apps/moon/lib/avr/*.h \
                       src/apps/moon/lib/moonlibc/*.c src/apps/moon/lib/moonlibc/*.h \
                       src/apps/moon/lib/moonlibc/*/*.c src/apps/moon/lib/moonlibc/*/*.h \
                       src/apps/moon/lib/moonlibc/math/*.c)
@@ -1205,16 +1207,11 @@ $d/bin/cook $d/bin/libra:
 	@mkdir -p $(@D)
 	@$(call instool,$<,$@)
 
-# sb 🌱 and lush 🐚, each its own catted script: their sources carry no shebangs, so the
-# interpreter line then a plain cat. Each SEAT fires on the installed name -- lush's on its
-# basename, so `sh` through a symlink lands too.
-$d/bin/sb: $(sbfiles)
-$d/bin/lush: $(lushfiles)
-$d/bin/sb $d/bin/lush:
-	@echo '$(t_cat)	'$(abspath $@)
-	@install -d $(dir $@)
-	@{ echo '#!/usr/bin/env -S $(BIN)'; cat $^; } > $@
-	@chmod 755 $@
+# sb 🌱 and lush 🐚 ride the binary, which starts each by the name it is run under: a link
+# beside it, as the nest lays them
+$d/bin/sb $d/bin/lush: $d/bin/$(BIN)
+	@echo '$(t_ln)	'$(abspath $@)
+	@ln -sf $(BIN) $@
 
 # mooncc: the same verb-shim shape -- the compiler is the installed binary's own verb,
 # its layer woken by the picker (~ms, the whole-cat re-eval long gone). the home comes
@@ -1363,7 +1360,7 @@ clean:
 	@rm -f test/proof/rocq/*.vo test/proof/rocq/*.vok test/proof/rocq/*.vos test/proof/rocq/*.glob test/proof/rocq/.*.aux
 distclean: clean
 	rm -rf dl
-valg: host
+valg: host $(uuvc)
 	@cat $t > $(ho)/.valg-corpus.l
 	valgrind --error-exitcode=1 --suppressions=$S/tools/valgrind.supp $m $(ho)/.valg-corpus.l </dev/null
 # the site's face, laid and checked in: github pages serves the tree as it is, so a
@@ -1380,7 +1377,7 @@ ulp:
 	@mkdir -p out
 	@$(CC) -O2 -o out/ulp $S/tools/ulp.c $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/math/lmf.c -lm
 	@out/ulp
-out/perf.data: host
+out/perf.data: host $(uuvc)
 	cat $t | perf record -o $@ $m
 perf: out/perf.data
 	exec perf report -i $<

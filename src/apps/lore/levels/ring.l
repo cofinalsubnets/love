@@ -8,7 +8,7 @@
 ; the vines the loop grows on it. over it all a pink orb hangs in the ring's middle, a lift
 ; up to it from the tube's inside, and in it a shipping container where the hall's stereo
 ; is heard too
-(borrow scenery (vec hash3))
+(borrow scenery (vec hash3) (mixer snd-noise) (world seam mine))
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is
@@ -283,7 +283,7 @@
      (decal [x 0.79 (z - 0.381)] [0 0 -1] [0 1 0] 0.78 0.13 tapeface)
      (rod [(x + 0.25) 0.63 (z - 0.38)] [(x + 0.25) 0.63 (z - 0.4)] 0.025 8 alu)
      (rod [(x + 0.32) 0.63 (z - 0.38)] [(x + 0.32) 0.63 (z - 0.4)] 0.018 8 alu)
-     (playing (ad [(x - 0.15) 0.565 (z - 0.381)] [0 0 -1] [0 1 0] 0.3 0.06 lcd))]
+     (when 'loop (glow (decal [(x - 0.15) 0.565 (z - 0.381)] [0 0 -1] [0 1 0] 0.3 0.06 lcd)))]
     + cabinet [(x - 1.25) 0 z] [0 -1] + cabinet [(x + 1.25) 0 z] [0 -1])))
 ; ..and four round the tree, at its corners, each facing it: its box built square and
 ; swung, its front laid facing the tree as it is
@@ -356,7 +356,7 @@
    [(void [(sx - 1.6) (top - 0.5) -1.6] [(sx + 1.6) (hub - 1.29) 1.6])   ; the shaft, its floor under the grass
     (coarse 4 (glow (orb [sx hub 0] orb-r pinkorb 0.06)))
     (coarse 4 (glow (inward (orb [sx hub 0] (orb-r - 0.05) pinkin 0.06))))
-    (sealed (tether (hub + 1.21 - cy) (lift [sx (top + 0.16) 0] 1.6 (cy - top - 0.16) alu)))   ; on its pad on the grass, shut till the string rings whole
+    (when 'whole (tether (hub + 1.21 - cy) (lift [sx (top + 0.16) 0] 1.6 (cy - top - 0.16) alu)))   ; on its pad on the grass, shut till the string rings whole
     (void [(sx - 3.08) (hub - 1.35) -1.27] [(sx + 3.08) (hub + 1.34) 1.27])   ; a hair of air round the container, so its steel shows
     (skin {'all steel} (solid (box [(sx - 3.03) (hub - 1.3) -1.22] [(sx + 3.03) (hub + 1.29) 1.22])))
     (dark (skin {'walls paint 'floor ply 'ceiling paint} (room [(sx - 2.95) cy -1.14] [(sx + 2.95) (hub + 1.21) 1.14])))
@@ -436,17 +436,20 @@
                        ['rect (min x (x + 2 * dx)) (min y (y + 12 * dy)) (max x (x + 2 * dx)) (max y (y + 12 * dy)) camwhite]])
 (: camover (texture 192 104 13
                   ([['fill 'hole]] + corner 6 6 1 1 + corner 186 6 -1 1 + corner 6 98 1 -1 + corner 186 98 -1 -1)))
-(: camfeed [camover])
-(: nosignal (texture 192 104 13 ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75))))
+(: nosignal ([['fill '(rgb 0.2 0.23 0.26)] ['noise 2 0.25]] + type 60 46 2 "NO SIGNAL" '(grey 0.75)))
 ; ..a card: its words in capitals, as many to a line as fit in n, each line in the middle
 (: (lines ws n) (foldl (\ a w (? (atom? a) [w] (#<a + 1 + #w <= n) (<a + " " + w . >a) (w . a))) () ws @ l (rev l)))
 (: (card t c) (: ls (lines (words (upper t)) 22) y0 ((104 - (14 * #ls - 4)) // 2)
    (texture 192 104 13 ([['fill c]] + catmap (k \ (: l (ls k) (type ((192 - (8 * #l - 2)) // 2) (y0 + 14 * k) 2 l camwhite))) ^#ls))))
-(: slates [(card "the patient operation of the overpowering rationality of conceptual harmonization" '(rgb 0.08 0.14 0.5))])
+(: slate (card "the patient operation of the overpowering rationality of conceptual harmonization" '(rgb 0.08 0.14 0.5)))
 ; ..the monitor across the waiting room's far wall, its chairs facing it
+; ..its screen: the ball seen from somewhere round it, the camera's corners and the time on it,
+; for half a minute or so; then snow, the slate, snow, and the ball from somewhere else
+(: screen (: shot [['view ['round [sx hub 0] orb-r [75 95] 60]] ['gain] ['scan] ['cycle [camover] 1] ['clock [112 84] 2 dots (rgb 0.92 0.92 0.92)]]
+             snow [['snow] ['scan]]
+   (texture 192 104 13 (nosignal + [['sequence [[shot [21 39]] [snow 0.5 "hiss"] [[slate ['scan]] 5] [snow 0.3 "hiss"]]]]))))
 (: tv (: i ti j tj x (cx * (i + 0.5)) z (cz * (j + 1) - wt - 0.02)
-   (stamp [112 84] 2 dots (rgb 0.92 0.92 0.92)
-          (cards slates 30 5 (watch [sx hub 0] orb-r [75 95] 60 (feed camfeed (ad [x 1.45 z] [0 0 -1] [0 1 0] 5.0 2.7 nosignal)))))))
+   (glow (decal [x 1.45 z] [0 0 -1] [0 1 0] 5.0 2.7 screen))))
 ; ..a room of filing cabinets stood round a television as stones.l stands its stones round
 ; the altar: eight places a turn round, half a place short of +x, the fourth left empty, so
 ; none stands between the -z doorway and the set, each facing it; the set facing the doorway,
@@ -462,12 +465,26 @@
    (map one (filter (k \ k != 3) ^8)
     + [(furnish 'table [x 0 z] 180 {'w 0.7 'd 0.5 'h 0.55})
        (skin {'all casing} (solid (box [(x - 0.3) 0.55 (z - 0.22)] [(x + 0.3) 1.0 (z + 0.22)])))
-       (ad [x 0.775 (z - 0.225)] [0 0 -1] [0 1 0] 0.48 0.33 bars)])))
+       (glow (decal [x 0.775 (z - 0.225)] [0 0 -1] [0 1 0] 0.48 0.33 bars))])))
 ; ..the wisps: one at the bottom of the maze's pool, one in the far closet, one on the
 ; grass just downhill of brazier IV, as if set there and rolled off, and one in the graveyard's empty plot
 (: wisps (: b (hearth-at [4 0]) xm (cx * (zi + 0.5)) z1 (cz * (zj + 1) - wt)
    [(wisp [(spot-x flooded 3.1 0) -(pool-d) (spot-z flooded 0 4.0)]) (wisp [xm 0 (z1 - 0.7)])
     (wisp (on-ground (b 0 - 1.2) (b 2 + 0.7))) (wisp (on-ground (yx + 2.2) (yz + 2.6)))]))
+
+; ..the hall's strip lights' buzz, the level's own hum
+(: tubes-feat
+   (:
+    ; ..the tubes' buzz at the times t: a ballast's 120 Hz and its overtones, rasped, a little
+    ; hiss over it; louder within a few metres of a strip light, the strips' x z kept once
+    (buzz-at t) (: (o k a) (a * sin (tau * 120.0 * k * t + k))
+      s (o 1 1.0 + o 2 0.55 + o 3 0.4 + o 4 0.3 + o 6 0.18 + o 8 0.12 + o 12 0.06)
+      (0.16 * s / sqrt (1.0 + 2 s) + 0.015 * snd-noise t))
+    (buzz-near st) (: q (mine st 'tubes)
+      xz (peep q 'xz () @ () (: ss (st 'lvl 'strips) (xs k) (gem-tray [#ss] (map (s \ 1.0 * s 'at k) ss)) l (#ss @ 0 () [(xs 0) (xs 1)]) (pin q 'xz l, l)) l l)
+      dx (seam st (xz 0 - st 'px) 'lx) dz (seam st (xz 1 - st 'pz) 'lz)
+      (atom? xz ? 1.0 (0.55 + 0.45 * exp -(amin (2 dx + 2 dz) / 4.0))))
+    {'key 'tubes 'hums {'fluorescent [buzz-at buzz-near]}}))
 
 (level "the ring"
   (surface 'torus lx lz)
@@ -499,11 +516,11 @@
   (reach 20 (heard [0 0 0] [lx gh lz] (stereo sx0 sz0)))
   (reach 20 (heard [(cx * <gis) 0 (cz * <gjs)] [(cx * (<gis + 3)) (top + 12.0) (cz * (<gjs + 3))] round-tree))
   cables
-  (hum 'fluorescent [0 0 0] [lx mh lz])
+  (play tubes-feat [0 0 0] {}) (hum 'fluorescent [0 0 0] [lx mh lz])
   ; ..and the well up out of them, and the tree in its mound, climbed up the vines the loop grows on it
   (skin {'all concrete} (street [(tx - wh) (gh - 0.05) (tz - wh)] [(tx + wh) (top + 0.05) (tz + wh)]))
   (whole (mound tx tz 2.4 0.8 0.6))
-  (vined (tree [tx 0 tz] 7 bark))
+  (when 'loop (vined (tree [tx 0 tz] 7 bark)))
   ; ..a speaker on the plinth facing the gate, one on the grass at the side of the lift's pad facing it, both heard up here alone, and the ring's middle
   (heard [-1000 top -1000] [1000 1000 1000]
     [(cabinet [(yx - 3.21) (ground (yx - 3.0) yz + 0.78) yz] [1 0]) (cabinet [sx (ground sx (lz - 2.2)) (lz - 2.2)] [0 1])])

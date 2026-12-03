@@ -1,9 +1,4 @@
 // gpark_gen.h -- laid by src/love/gpark.l, `make mx`, from glaze.l's gpark. edit that.
-#if defined(__APPLE__) && !defined(__mooncc__)
-#define GparkSym "_love_gpark"
-#else
-#define GparkSym "love_gpark"
-#endif
 #if defined(__x86_64__)
 __asm__(".text\n.balign 16\n.globl " GparkSym "\n" GparkSym ":\n"
     ".byte 0x4c,0x8d,0x1c,0x24,0x4d,0x8d,0x54,0x24,0x08,0x4d,0x29,0xda,0x4c,0x8d,0x42,0x18\n"

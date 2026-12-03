@@ -372,7 +372,7 @@
    ; fetch the pictures whose marks are on the screen or the one after, then lay them in
    (ww-pictures st)
     (: p (st 'raw) g (st 'page)
-       (? (atom? p || two? (st 'sav)) 0
+       (? (atom? p || two? (st 'sav) || peep st 'fetching 0) 0
           (: base (st 'base) c (st 'imgs) ins (st 'ins)
              top (pgtopline st) end (pglast st) reach (end + (end - top))
              due (filter (m \ (: l (ww-shift ins <m) u (ww-resolve base (m 1))
@@ -382,11 +382,15 @@
                 (: n #due
                    _ (map (i \ (: u (ww-resolve base (due i 1))
                                   _ (pgmsg st ("fetching picture " + show (i + 1) + " of " + show n + " ..."))
-                                  _ (puts (pgframe st)) _ (flush out)
+                                  _ (ww-now st)
                                   (pin c u (ww-picture (ww-fetch (g 1) u 4)))))
                           ^n)
                    _ (pgmsg st "")
                    (ww-load st p))))))
+   ; fetching the pictures paints, and a paint shows: the flag keeps it from fetching again
+   (ww-fetching st) (: _ (pin st 'fetching 1) _ (ww-pictures st) (pin st 'fetching 0))
+   ; a frame now, mid-step: the stage's door
+   (ww-now st) ((peep st 'paint (_ \ 0)) ())
 
    ; -- the keys over less's ----------------------------------------------------
    ; a browser key leaves 'go -- [url push? top] -- for the face to fetch; the rest is less
@@ -498,22 +502,16 @@
        (? (atom? g) 0
           (: _ (pin st 'go ())
              _ (pgmsg st ("fetching " + <g + " ..."))
-             _ (puts (pgframe st)) _ (flush out)
+             _ (ww-now st)
              r (ww-get <g 8)
              (? (<r = 0) (ww-show st r <>g (g 2)) (pgmsg st <>r)))))
+   ; the stage: less's keys through ww-step, then the fetch a key left; a frame lays the page
+   ; at its width and fetches the pictures it shows
    (ww-ride st kq)
-    (: (frame _) (ww-fit st, ww-pictures st, puts (pgframe st), flush out)
-       (go pend)
-        (: _ (ww-do st)
-           _ (pgresize st)
-           _ (frame 0)
-           kr (pgkey kq pend)
-           c <kr
-           (c < 0 ? 0 (ww-step st c, st 'quit ? 0 (go <>kr))))
-       (ttytake (),
-        pgwatch (_ \ (pgresize st ? (frame 0) 0)) @ stop
-          (mind go -1 (_ \ (stop 0, ttygive ()))),
-        0))
+    (stage-run ({'show (w \ h \ (pgresize st w h, ww-fit st, ww-fetching st, pgframe st))
+                 'step (c \ (pgkey ww-step st c, ww-do st))
+                 'over? (_ \ st 'quit)
+                 'keys kq} @ d (pin st 'paint (d 'paint), d)))
    (www-main as)
     (: t (tablet 0)
        o (uopt as t '(119) '(101) ())                       ; -w takes a value

@@ -33,7 +33,7 @@ static love_inline flo_t love_atan(flo_t x) { return love_atan2(x, (flo_t) 1); }
 static love_inline flo_t twin_mod(word x) {   // |z|
  flo_t re = twin_re(x), im = twin_im(x);
  return love_sqrt(re * re + im * im); }
-static int eqv_at(struct g *g, word a, word b, word *base, word *top);
+static int eqv_at(struct g *g, word a, word b);
 static lvm_t lvm_band_slow, lvm_bor_slow, lvm_bxor_slow, lvm_mul_cart, lvm_mul_rep;
 
 // `*` repeat lane: sequence * n is |n| copies joined; an inexact count answers (), which
@@ -399,9 +399,9 @@ lvm(lvm_turnf) {
  love_musttail return Answer(word(p)); }
 
 // eq. two functions are equal when their threads are: a pointer back into its own thread by
-// its offset, other heap words pushed for the worklist. 1 so far, 0 unequal, -1 out of
-// region; a yield word (a parked continuation) is unequal
-static int fn_eq(struct g *c, word a, word b, word **wp, word *hi) {
+// its offset, other heap words pushed for the worklist. 1 so far, 0 unequal, -1 a grow
+// refused; a yield word (a parked continuation) is unequal
+static int fn_eq(struct g *g, struct g *c, word a, word b, struct wbuf *wb, word **wp) {
  union u *ka = cell(a), *kb = cell(b);
  struct tag *ta = ttag(c, ka), *tb = ttag(c, kb);
  word ha = (word) tag_head(ta), hb = (word) tag_head(tb), ea = (word) ta, eb = (word) tb;
@@ -423,26 +423,26 @@ static int fn_eq(struct g *c, word a, word b, word **wp, word *hi) {
    if (!sa || !sb || x - a != y - b) return 0;
    continue; }
   if (!in_heap(c, x) || !in_heap(c, y)) return 0;        // an op, a nif, an immortal
-  if (hi - w < 2) return -1;
+  if (wb->hi - w < 2 && !(w = wb_grow(g, wb, w, 2))) return -1;
   *w++ = x, *w++ = y; }
  return *wp = w, 1; }
 
 // the value hash: chains spine with their cars on the worklist, leaves go to hash_leaf, and
-// an object tray's cells fold like cars. spent, it answers 0 with the room it wanted in g->walk
-uintptr_t hash_at(struct g *g, intptr_t x0, word *base, word *end) {
- word *sw = base, x = x0, src = 0;
+// an object tray's cells fold like cars. past WalkStack pending, the rest go unread: equal
+// values read alike, so it never needs more room
+uintptr_t hash_at(struct g *g, intptr_t x0) {
+ word base[WalkStack], *end = base + WalkStack, *sw = base, x = x0, src = 0;
  uintptr_t h = mix, t = 0;
  bool fold = chainp(x);
  for (;;) {
   while (chainp(x)) {
-   if (sw == end) return walk_short(g, base, end, 1), 0;
    h = (h ^ mix) * mix;
-   *sw++ = A(x), x = B(x); }
+   if (sw < end) *sw++ = A(x);
+   x = B(x); }
   if (hash_leaf(g, x, &t, &src) == 3) {                   // an object tray: the header already in t
    struct tray *v = tray(src);
    uintptr_t n = tray_nelem(v);
-   if ((uintptr_t) (end - sw) < n) return walk_short(g, base, end, n), 0;
-   for (uintptr_t i = n; i--;) *sw++ = tray_get_obj(v, i);
+   for (uintptr_t i = n; i-- && sw < end;) *sw++ = tray_get_obj(v, i);
    fold = true; }
   if (!fold) return t;
   h = (h ^ t) * mix;
@@ -478,16 +478,15 @@ static enum eqstep eqv_leaf(struct g *g, word a, word b) {
   case DString:
    return len(a) == len(b) && !memcmp(txt(a), txt(b), len(a)) ? eq_yes : eq_no; } }
 
-// the region holds the function pairs taken as equal at its base (nseen slots), so a pair met
-// again holds rather than walks forever, and the worklist over them; either spent, it answers
-// -1 with the room it wanted in g->walk. the walk never recurs: this is its only C frame
-static int eqv_at(struct g *g, word a, word b, word *base, word *top) {
- uintptr_t nseen = base ? (uintptr_t) (top - base) / 8 : 0, ns = 0;
- word *hi = top, *w = base ? base + 2 * nseen : 0;
+// the function pairs taken as equal, so a pair met again holds rather than walks forever, and
+// the worklist; a grow refused answers -1. the walk never recurs: this is its only C frame
+static int eqv_at(struct g *g, word a, word b) {
+ word st[WalkStack], ss[WalkStack / 4];
+ struct wbuf wb, sb;
+ word *w = wb_open(&wb, st, WalkStack), *s = wb_open(&sb, ss, WalkStack / 4);
  int r = 0;
  struct g *c = core_of(g);
-#define eqv_short(k) { walk_short(g, base, hi, (k)); r = -1; goto out; }
-#define eqv_room(k) if ((uintptr_t) (hi - w) < (k)) eqv_short(k)
+#define eqv_room(k) if ((uintptr_t) (wb.hi - w) < (k) && !(w = wb_grow(g, &wb, w, (k)))) { r = -1; goto out; }
  for (;;) {
   switch (eqv_leaf(g, a, b)) {
    case eq_no: goto out;
@@ -520,33 +519,30 @@ static int eqv_at(struct g *g, word a, word b, word *base, word *top) {
      eqv_room((uintptr_t) 2 * (na + 1));
      for (int i = 0; i < na; i++) *w++ = fn_arg(ka, i, na), *w++ = fn_arg(kb, i, nb);
      a = (word) ba, b = (word) bb; continue; }
-    for (word *s = base; s && s < base + 2 * ns; s += 2)
-     if (s[0] == a && s[1] == b) goto held;
-    if (ns == nseen) eqv_short(2)
-    base[2 * ns] = a, base[2 * ns + 1] = b, ns++;
-    { int f = fn_eq(c, a, b, &w, hi);
-      if (f < 0) eqv_short(64)
-      if (f == 0) goto out; }
+    for (word *q = sb.lo; q < s; q += 2)
+     if (q[0] == a && q[1] == b) goto held;
+    if (sb.hi - s < 2 && !(s = wb_grow(g, &sb, s, 2))) { r = -1; goto out; }
+    *s++ = a, *s++ = b;
+    { int f = fn_eq(g, c, a, b, &wb, &w); if (f <= 0) { r = f; goto out; } }
    held:
     break; } }
-  if (w == (base ? base + 2 * nseen : 0)) { r = 1; goto out; }   // drained
+  if (w == wb.lo) { r = 1; goto out; }                       // drained
   b = *--w, a = *--w; }
 #undef eqv_room
-#undef eqv_short
  out:
+ wb_close(&wb), wb_close(&sb);
  return r; }
 
-// for a map probe and a comparator, mid-reservation: nothing may allocate on the heap, so the
-// walk takes the gap, and spent answers 0 with g->walk set, for its op to run again
+// for a map probe and a comparator, mid-reservation: nothing may allocate on the heap. a grow
+// refused answers 0, its ask in g->b
 love_noinline bool eqv(struct g *g, word a, word b) {
  enum eqstep s = eqv_leaf(g, a, b);
  if (s == eq_yes || s == eq_no) return s == eq_yes;
- word *top, *base = gap(g, &top);
- return eqv_at(g, a, b, base, top) > 0; }
+ return eqv_at(g, a, b) > 0; }
 
 // whole-tray equality, a boolean: same shape, cells equal across numeric tiers; an object
 // tray never equals a numeric one
-static love_noinline int tray_eq(struct g *g, word a, word b, word *base, word *top) {
+static love_noinline int tray_eq(struct g *g, word a, word b) {
  if (!trayp(a) || !trayp(b)) return 0;
  struct tray *va = tray(a), *vb = tray(b);
  if (va->rank != vb->rank) return 0;
@@ -557,7 +553,7 @@ static love_noinline int tray_eq(struct g *g, word a, word b, word *base, word *
  if (oa || ob) {
   if (oa != ob) return 0;
   for (uintptr_t i = 0; i < n; i++) {
-   int r = eqv_at(g, tray_get_obj(va, i), tray_get_obj(vb, i), base, top);
+   int r = eqv_at(g, tray_get_obj(va, i), tray_get_obj(vb, i));
    if (r <= 0) return r; }
   return 1; }
  if (va->type == love_C || vb->type == love_C) {        // (re,im) per cell; a real reads as (r,0)
@@ -584,20 +580,20 @@ static love_noinline int tray_eq(struct g *g, word a, word b, word *base, word *
 
 // the whole of `=`, shared by lvm_eq and lvm_elem: numbers promote across the tower, then
 // eql -- looser than eqv, where keys 3 and 3.0 stay apart. eql alone is not `=`: it answers 0
-// for (= (/// 1 1) 1). -1 the region ran out
-static int eql_at(struct g *g, word a, word b, word *base, word *top) {
- return a == b ? 1 : (a & b & 1) || (nomp(a) && nomp(b)) ? 0 : eqv_at(g, a, b, base, top); }
-static int eq_value(struct g *g, word a, word b, word *base, word *top) {
+// for (= (/// 1 1) 1). -1 a grow refused
+static int eql_at(struct g *g, word a, word b) {
+ return a == b ? 1 : (a & b & 1) || (nomp(a) && nomp(b)) ? 0 : eqv_at(g, a, b); }
+static int eq_value(struct g *g, word a, word b) {
  if ((charmp(a) && charmp(b)) || nomp(a) || nomp(b)) return a == b;
- if (trayp(a) || trayp(b)) return tray_eq(g, a, b, base, top);
+ if (trayp(a) || trayp(b)) return tray_eq(g, a, b);
  if (twinp(a) || twinp(b))
   return (twinp(a) || isnum(a)) && (twinp(b) || isnum(b))
       && (twinp(a) ? twin_re(a) : toflo(a)) == (twinp(b) ? twin_re(b) : toflo(b))
       && (twinp(a) ? twin_im(a) : 0) == (twinp(b) ? twin_im(b) : 0);
  if (coinp(a) || coinp(b))
-  return numband(g, a) && numband(g, b) ? love_cmp3(g, a, b) == 0 : eql_at(g, a, b, base, top);
+  return numband(g, a) && numband(g, b) ? love_cmp3(g, a, b) == 0 : eql_at(g, a, b);
  if (gemp(a) || gemp(b)) return isnum(a) && isnum(b) && numf_cmp(a, b) == 0;
- return eql_at(g, a, b, base, top); }
+ return eql_at(g, a, b); }
 
 lvm(lvm_eq) {
  word a = Sp[0], b = Sp[1];
@@ -618,11 +614,8 @@ lvm(lvm_eq) {
    word *dst = Sp - 2;
    dst[0] = a, dst[1] = f, dst[2] = b, dst[3] = word(Ip + 1);
    Sp = dst; Ip = (union u*) numap_drive; love_musttail return Continue(); } }
- Pack(g);                                                 // the gap is true only packed
- word *top, *base = gap(g, &top);
- int r = eq_value(g, a, b, base, top);
- WalkAgain();
- if (r < 0) love_musttail return Ap(_lvm_raise, g);
+ int r = eq_value(g, a, b);
+ if (r < 0) WalkOom()
  Sp[1] = r ? putcharm(1) : zero;
  love_musttail return Nextp(1, 1); }
 
@@ -646,12 +639,9 @@ lvm(lvm_elem) { word x = Sp[0], l = Sp[1];
   for (; chainp(l) && !nomp(l); l = B(l))
    if (A(l) == x) love_musttail return Push(putcharm(1));
   love_musttail return Push(zero); }
- Pack(g);                                                 // the gap is true only packed
- word *top, *base = gap(g, &top);
  for (; chainp(l) && !nomp(l); l = B(l)) {
-  int r = eq_value(g, x, A(l), base, top);
-  WalkAgain();
-  if (r < 0) love_musttail return Ap(_lvm_raise, g);
+  int r = eq_value(g, x, A(l));
+  if (r < 0) WalkOom()
   if (r) love_musttail return Push(putcharm(1)); }
  love_musttail return Push(zero); }
 
@@ -667,10 +657,9 @@ lvm(lvm_eleq) { word x = Sp[0], l = Sp[1];
 // one element op, allocating via *fp; zero for a non-numeric or complex operand
 static word obin_elem(struct g **fp, int op, word a, word b) {
  if (op == vop_eq) {
-  word *top, *base = gap(*fp, &top);
-  int r = eq_value(*fp, a, b, base, top);
-  if (r < 0 && !(*fp)->walk) return (*fp)->scare = 0, *fp = encode(*fp, status_scare), zero;
-  return r > 0 ? putcharm(1) : zero; }                         // spent: obin_run takes the room
+  int r = eq_value(*fp, a, b);
+  if (r < 0) return core_of(*fp)->scare = (intptr_t) (*fp)->b, *fp = encode(*fp, status_scare), zero;
+  return r > 0 ? putcharm(1) : zero; }
  if (op >= vop_lt) {
   if (!isnum(a) || !isnum(b)) return zero;       // a twin is unordered
   int const c = gemp(a) || gemp(b) ? numf_cmp(a, b) : 0;
@@ -765,14 +754,10 @@ static struct g *obin_run(struct g *g, int op) {
  struct bcast w; bc_open(&w, atray ? tray(g->sp[1]) : 0, btray ? tray(g->sp[2]) : 0, R, shp);
  for (uintptr_t p = 0; p < n; p++, bc_step(&w)) {
   intptr_t oa = w.oa, ob = w.ob;
-  word res;
-  for (;;) {                                                     // a walk spent: the room, and the cell again
-   word ae = atray ? tray_get_obj(tray(g->sp[1]), oa) : g->sp[1],  // scalar operand re-read each step
-        be = btray ? tray_get_obj(tray(g->sp[2]), ob) : g->sp[2];
-   res = obin_elem(&g, op, ae, be);
-   if (!ok(g)) return g;
-   if (!g->walk) break;
-   if (!ok(g = walk_room(g))) return g; }
+  word ae = atray ? tray_get_obj(tray(g->sp[1]), oa) : g->sp[1],   // scalar operand re-read each step
+       be = btray ? tray_get_obj(tray(g->sp[2]), ob) : g->sp[2],
+       res = obin_elem(&g, op, ae, be);
+  if (!ok(g)) return g;
   tray_put_obj(tray(g->sp[0]), p, res);
   gen_wb(g, g->sp[0], res); }                                  // a minor mid-loop may tenure r
  g->sp[2] = g->sp[0], g->sp += 2, g->ip += 1;

@@ -76,14 +76,12 @@
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
    tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
-   ; long double lays as double: ldseen notes one for the struct or typedef being read
-   (canon ps specs) (elem 'long specs && elem 'double specs ? (pin ps 'ldseen 1), canon1 ps specs)
-   (canon1 ps specs)
+   (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (elem 'float specs ? '(struct "__cplx_float") '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
-       (elem 'double specs) 'double
+       (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
@@ -184,8 +182,8 @@
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
        w (m @ ("QI" || "byte") 1 "HI" 2 "SI" 4 "DI" 8 "TI" 16 ("word" || "pointer") (psword ps) 0)
-       (? (m = "SF" && elem ty '(float double)) 'float
-          (m = "DF" && elem ty '(float double)) 'double
+       (? (m = "SF" && elem ty '(float double ldouble)) 'float
+          (m = "DF" && elem ty '(float double ldouble)) 'double
           (w < 1) "__attribute__((mode(\(m)))) is not carried out"
           !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
            "__attribute__((mode(\(m)))) on a non-integer type is not carried out"
@@ -366,7 +364,8 @@
            "patchable_function_entry" 1 "__patchable_function_entry__" 1
            "no_stack_protector" 1 "__no_stack_protector__" 1 "stack_protect" 1 "__stack_protect__" 1
            "no_profile_instrument_function" 1 "__no_profile_instrument_function__" 1
-           "constructor" 1 "__constructor__" 1 "destructor" 1 "__destructor__" 1}
+           "constructor" 1 "__constructor__" 1 "destructor" 1 "__destructor__" 1
+           "signal" 1 "__signal__" 1 "interrupt" 1 "__interrupt__" 1}
    ; a word counts inside an __attribute__((..)) group (a at the depth it opened, else -1), never
    ; as a parameter's name: `int used` is no attribute. _Alignas is a keyword, counted anywhere
    (hdhits ts)
@@ -394,7 +393,9 @@
                  pin t 'ainl (),                  ; always_inline function names
                  pin t 'noinl (),                 ; noinline function names
                  pin t 'nopro (),                 ; no_profile_instrument_function names: clang splices only always_inline into them
+                 pin t 'isrs {},          ; avr's interrupt handlers: name -> signal | interrupt
                  pin t 'enums {},         ; enum constant -> value
+                 pin t 'etys {},          ; enum constant -> its enum's type, when a value is past int
                  pin t 'declaring {},     ; the names being declared now (C11 6.2.1p7)
                  pin t 'labs {},          ; the function's labels (C11 6.8.1p3)
                  pin t 'lren {},          ; a __label__ name -> its spelling in the current block
@@ -407,8 +408,7 @@
                  pin t 'utag {},          ; the union tags
                  pin t 'tunion {},        ; ..and the transparent_union ones
                  pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
-                 pin t 'ldtag {},         ; ..and the ones holding a long double, laid as a double
-                 pin t 'ldtd {},          ; the typedef names of a long double, or of a type holding one
+                 pin t 'ldtag {},         ; ..and the ones holding a long double, as ldlay finds them
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
@@ -444,9 +444,9 @@
                 ; gcc's typedef names for the wide pair
                  pin (t 'types) "__int128_t" 'i128,
                  pin (t 'types) "__uint128_t" 'u128,
-                ; the bswap trio types unsigned: compare/divide/sizeof read the width
+                ; the bswap trio types unsigned at its exact width: compare/divide/sizeof read it
                  pin (t 'sigs) "__builtin_bswap16" '(ushort (ushort) ()),
-                 pin (t 'sigs) "__builtin_bswap32" '(uint (uint) ()),
+                 pin (t 'sigs) "__builtin_bswap32" (tmint (ptm t) = 2 ? '(ulong (ulong) ()) '(uint (uint) ())),
                  pin (t 'sigs) "__builtin_bswap64" (psll? t ? '(ullong (ullong) ()) '(ulong (ulong) ())),
                 ; the popcount trio: an unsigned operand, a plain int result
                  pin (t 'sigs) "__builtin_popcount" '(int (uint) ()),
@@ -487,7 +487,7 @@
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
    (paapcs? ps) (ps 'tgt = 'a64 || aa32? ps)   ; bit-fields laid by AAPCS
    (pchar ps) (ps 'uch @ 1 'cchar 0 'char (elem (ps 'tgt) '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char))   ; -f[un]signed-char's, else the ABI's
-   (ptm ps) (tmof (ps 'tgt))                       ; the target's type model
+   (ptm ps) (peep ps 'tm () @ tm (two? tm ? tm (tmof (ps 'tgt) 'linux)))   ; the target's type model
    (psword ps) (tmptr (ptm ps))
    (psll? ps) (tmwll? (ptm ps))
    (szty ps) (tmsz (ptm ps))                     ; size_t
@@ -601,6 +601,7 @@
              (k = 'bcp) 'int
              (k = 'flo) 'double
              (k = 'flof) 'float
+             (k = 'flol) 'ldouble
              ; arithmetic: ptr - ptr is ptrdiff_t, ptr +- int the decayed pointer, both
              ; arithmetic their puac, so sizeof(c + x) folds to 4. unknown defers to gen
              (k = 'bin && elem <>e '(+ - * / % & ^ |))
@@ -973,8 +974,6 @@
                  (peekp ts3 "{" ?
                     ; the key binds before the body: `struct T { struct T *n; }` means itself
                     (: tag2 (tag ? (ptagkey ps tag) (panon ps))
-                       ld0 (ps 'ldseen)        ; an enclosing struct's, kept while this body reads its own
-                       _ (pin ps 'ldseen ())
                        mr (pmembers ps >ts3 ())
                        (atom? mr ? ()
                           (: pa (pattpk ps <>mr)       ; a trailing packed lays align-1
@@ -991,8 +990,6 @@
                               uni ? (pin (ps 'utag) tag2 1) 0,
                               tu ? (pin (ps 'tunion) tag2 1) 0,
                               ps 'famseen ? (pin (ps 'famtag) tag2 1, pin ps 'famseen ()) 0,
-                              ps 'ldseen || any (f \ ldty? ps (f 2)) <lay ? (pin (ps 'ldtag) tag2 1) 0,
-                              pin ps 'ldseen (ld0 || ps 'ldseen),
                               [['struct tag2] <>pa])))))
                     (tag ? [['struct (tagref ps tag)] ts3])))
              (tkw? t 'enum)
@@ -1037,9 +1034,12 @@
                         (tag ? (spin ps 'etag tag ty) 0,
                          ty)))
                  (peekp ts3 "{" ?
-                    (: (consts ts4 v pos lo hi)
+                    (: ; once the list closes, every enumerator has the enum's type when a value is past int
+                       (efin ns lo hi ty) (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
+                                             (map (n \ spin ps 'etys n ty) ns, ty))
+                       (consts ts4 v pos lo hi ns)
                         (? (peekp ts4 "}")                         ; a trailing comma, or an empty body
-                            (pattpk ps >ts4 @ pa (ety pos lo hi (max <pa lpk) (modeat ps >ts4) @ ty (ty = () ? () [ty <>pa])))
+                            (pattpk ps >ts4 @ pa (efin ns lo hi (ety pos lo hi (max <pa lpk) (modeat ps >ts4)) @ ty (ty = () ? () [ty <>pa])))
                            !(idat? ts4) ()
                            (: name (tkv <ts4)
                               ts5 >ts4
@@ -1051,20 +1051,20 @@
                                              (cint? cv ? [cv <>er]))))
                                     [v ts5])
                               (atom? vr ? ()
-                                 (: _ (spin ps 'enums name <vr)
+                                 (: _ (spin ps 'enums name <vr, spin ps 'etys name ())
                                     ts6 <>vr
                                     pos2 (pos && !(<vr < 0))
                                     lo2 (<vr < lo ? <vr lo)   hi2 (hi < <vr ? <vr hi)
-                                    (peekp ts6 "," ? (consts >ts6 (<vr + 1) pos2 lo2 hi2)
+                                    (peekp ts6 "," ? (consts >ts6 (<vr + 1) pos2 lo2 hi2 (name . ns))
                                        (: rest (want ts6 "}")
                                           pa (two? rest ? (pattpk ps rest) [0 rest])
-                                          (two? rest ? (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest) @ ty (ty = () ? () [ty <>pa])))))))))
-                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0))
+                                          (two? rest ? (efin (name . ns) lo2 hi2 (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest)) @ ty (ty = () ? () [ty <>pa])))))))))
+                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0 ()))
                     ; a tag not yet defined reads its hint, else uint, gcc's non-negative enum
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
                      [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
              (tkk t = 'id && (peep (ps 'types) (tkv t) 0 ? 1))
-              ((ps 'ldtd) (tkv t) ? (pin ps 'ldseen 1), [(peep (ps 'types) (tkv t) 0) >ts])
+              [(peep (ps 'types) (tkv t) 0) >ts]
              ; __auto_type NAME = init: the initializer's type, the cursor left at the name.
              ; attributes may stand before the = (linux's scoped guards)
              (tkk t = 'id && tkv t = autoid)
@@ -1200,7 +1200,7 @@
    ; single-eval clit, so gen's complex lane only meets complex operands
    (cxwrap ty x) ['clit ty ['init [x '(flo 0.0)]]]
    ; the complex type two operands meet at: double if either side is, else float
-   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || elem 'double [ta tb] ?
+   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb]) ?
                     '(struct "__cplx_double") '(struct "__cplx_float"))
    ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 on
    ; the four parts, an impure operand parked first
@@ -1260,6 +1260,7 @@
              (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
+             (tkk t = 'flol) (pin ps 'ldany 1, [['cast 'ldouble ['flo (cflo (tkv t))]] >ts])   ; an l suffix: a long double
              ; an imaginary literal is {0, v}, complex-double (complex floats compute as doubles)
              (tkk t = 'iflo)
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
@@ -1415,7 +1416,7 @@
              (tkk t = 'id)
               (: nm (tkv t)
                  ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
-                 (cint? ev ? [(enumnum ps ev) >ts]
+                 (cint? ev ? [(enumnum ps nm ev) >ts]
                     [['var nm] >ts]))
              ; ({ .. }): gcc's statement expression -- the leading statements, and the last as
              ; its value when it is an expression, else void
@@ -1557,6 +1558,9 @@
     (? (arr? ty || stru? ty || varr? ty) ini
        (ini @ ('init (x)) (two? x && elem <x '(dfield didx init) ? ini x)   ; one level: {{0}} is not a scalar's
               ini))
+   ; a wide literal laid in an array of another element width: C's constraint (6.7.9p15)
+   (wlitw? ps ty ini) (arr? ty && !(ptr? <>ty) && two? ini && <ini = 'clit && arr? <>ini && tsz ps <>ty != tsz ps <><>ini)
+   (wlitbad _) (clblame "a wide literal initializes an array of another element width")
    (fillarr ps ty ini)
     (arr? ty && <>>ty = 0 && charm? (initcount ps <>ty ini) ?
        ['arr <>ty (initcount ps <>ty ini)] ty)
@@ -1564,8 +1568,6 @@
    ; rest: a scalar one, an aggregate its members, a union its first, a char array a string.
    ; an incomplete tag or a [0] bound takes nothing, which stops the caller's walk
    (uni? ps ty) (stru? ty && peep (ps 'utag) <>ty 0)
-   ; a type holding a long double: a marked struct, or an array of one
-   (ldty? ps ty) (? (stru? ty) (peep (ps 'ldtag) <>ty 0) (arr? ty) (ldty? ps <>ty) 0)
    (chart? ty) (elem ty '(char schar cchar uchar))
    (fills ps ty items)
     (? (atom? items) items
@@ -1677,9 +1679,11 @@
    ; width, an unsigned answer never negative. tm is the type model.
    (cint? x) (charm? x || sun? x)
    ; an enum constant as an operand: int when it fits, then uint, then the first of long and long long
-   (enumnum ps v)
+   ; an enumerator: its enum's type, else (in its own list, or an int enum) its value's
+   (enumnum ps nm v)
     (: tm (ptm ps)
-       (? (!(charm? v) || sfits v (tmint tm)) ['num v]
+       (? (peep (ps 'etys) nm ()) ['cast (ps 'etys nm) ['num v]]
+          (!(charm? v) || sfits v (tmint tm)) ['num v]
           (0 < v && v < 2 ** (8 * tmint tm)) ['cast 'uint ['num v]]
           (!(tmwll? tm)) ['num v]
           ['cast (sfits v (tmlong tm) ? 'long 'llong) ['num v]]))
@@ -1694,7 +1698,7 @@
           (tusg? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
    ; a bit builtin's name -> (op operand-type) | ()
    (bltab tm nm)
-    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" '(bswap uint)
+    (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" ['bswap (tmint tm = 2 ? 'ulong 'uint)]
           "__builtin_bswap64" ['bswap (tmlong tm = 8 ? 'ulong 'ullong)]
           "__builtin_clz" '(clz uint) "__builtin_clzl" '(clz ulong) "__builtin_clzll" '(clz ullong)
           "__builtin_ctz" '(ctz uint) "__builtin_ctzl" '(ctz ulong) "__builtin_ctzll" '(ctz ullong)
@@ -1725,7 +1729,7 @@
        (cfold tm e @ iv
           (? (cint? iv) (0.0 + iv)
              (<e = 'flo) (0.0 + <>e)
-             (<e = 'cast) (elem <>e '(double float) ? (fcfold tm <>>e) 'bad)
+             (<e = 'cast) (elem <>e '(double float ldouble) ? (fcfold tm <>>e) 'bad)
              (<e = 'un) (fcfold tm <>>e @ v
                            (? (v = 'bad) 'bad (<>e = 'neg) (0.0 - v) 'bad))
              (<e = 'bin)
@@ -1945,7 +1949,8 @@
                                     (old = 'none ? (pull (ps 'locals) name 0) (pin (ps 'locals) name old),
                                      atom? r ? ()
                                        (<r @ ini
-                                          [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r])))   ; [] local: infer size
+                                          (wlitw? ps ty ini ? (wlitbad 0)
+                                             [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r]))))   ; [] local: infer size
                                  [([name ty ()] + pinl) ts3])))))
                    (more ts2 acc)
                     (one ts2 @ r
@@ -2277,7 +2282,6 @@
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
              _ (pin (ps 'types) nm (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty))))
-             _ (ps 'ldseen ? (pin (ps 'ldtd) nm 1))
              sh2 (['types nm old] . sh)
              af (patt <>dr)                ; glibc's trailing __attribute__
              (? (peekp af ",") (btdefs ps base >af sh2 ra)
@@ -2673,6 +2677,8 @@
      (peep ps 'curnopro () ? ()
         (hwin hw "no_profile_instrument_function" "__no_profile_instrument_function__" ? (pin ps 'curnopro 1))),
      (peep ps 'curused () ? () (hwin hw "used" "__used__" ? (pin ps 'curused 1))),
+     (peep ps 'curisr () ? ()
+        (? (hwin hw "interrupt" "__interrupt__") (pin ps 'curisr 'interrupt) (hwin hw "signal" "__signal__") (pin ps 'curisr 'signal))),
      (peep ps 'curctor () ? ()
         (hwin hw "constructor" "__constructor__" || hwin hw "destructor" "__destructor__" ? (pin ps 'curctor (ctorat? ts)))),
      (peep ps 'curalign () ? ()
@@ -2700,7 +2706,7 @@
                                     (initless? >prs))
                  (initless? <><r ? [['xdecl <><r] <>r] r))))
        (tkw? <ts 'typedef)
-        (pin ps 'ldseen (), pbty ps >ts @ br
+        (pbty ps >ts @ br
            (atom? br ? () (tdeflist ps <br <>br (tdrun ps >ts))))
        (pin ps 'tagdef (), pbty ps ts @ br
           (atom? br ? ()
@@ -2739,7 +2745,7 @@
                                          (atom? >dims && <dims = 0 ?      ; a lone []: size from init, or 0
                                              (!(peekp rest0 "=") ? [[nm ['arr t2 0] ()] rest0]      ; incomplete, size 0
                                                 (pinit ps >rest0 @ ir
-                                                   (atom? ir ? ()
+                                                   (? (atom? ir) () (wlitw? ps ['arr t2 0] <ir) (wlitbad 0)
                                                       (initcount ps t2 <ir @ n
                                                          (charm? n ?
                                                             [[nm ['arr t2 n] <ir] <>ir])))))
@@ -2747,12 +2753,12 @@
                                             (mkarr t2 dims @ aty0
                                                (peekp rest0 "=" ?     ; T a[n].. = init
                                                    (gpinit ps nm aty0 >rest0 @ ir
-                                                      (atom? ir ? ()
+                                                      (? (atom? ir) () (wlitw? ps aty0 <ir) (wlitbad 0)
                                                          [[nm (fillarr ps aty0 <ir) <ir] <>ir]))
                                                   [[nm aty0 ()] rest0]))))))
                                 (peekp ts3 "=")
                                  (gpinit ps nm t2 >ts3 @ r
-                                    (atom? r ? ()
+                                    (? (atom? r) () (wlitw? ps t2 <r) (wlitbad 0)
                                        ; a later declarator arrives with its dims parsed (t2 the
                                        ; whole array type), so a lone [] bound fills in here too
                                        [[nm (fillarr ps t2 <r) (scini t2 <r)] <>r]))
@@ -2875,7 +2881,8 @@
                        (tally (keys eh) @ m (n < m ? (go m lz) r))))
        (go 0 (opts 'lazy)))
    (cparse-h ts tgt dia opts eh lz)
-    (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz)
+    (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz
+                'tm (tmof tgt (peep opts 'os 'linux)))
        toks (fsbody ts) spans (fspans ts)
        _ (? (opts 'dbg) (pins ps 'dbg 1 'dtoks toks 'dspans spans 'dcur [toks 0] 'cxls ()))
        ; a unit with no `mode(M)` or `__mode__(M)` has no mode attribute, so modeat's walk
@@ -2935,6 +2942,8 @@
               (pin ps 'noinl (<>f . ps 'noinl)),
             peep ps 'curnopro () && fnp ?
               (pin ps 'nopro (<>f . ps 'nopro)),
+            ; interrupt outranks signal, whichever declaration says it
+            peep ps 'curisr () @ k (k && fnp && peep (ps 'isrs) <>f () != 'interrupt ? (pin (ps 'isrs) <>f k)),
             ; C11 6.7.4p7: a function every file-scope declaration of which says plain `inline`
             ; has no external definition here
             fnp ? (pin (ps 'c99inl) <>f (peep (ps 'c99inl) <>f 'inl = 'inl && ps 'curlink = 'inl ? 'inl 'ext)),
@@ -2947,6 +2956,7 @@
             pin ps 'curinl (),
             pin ps 'curnoinl (),
             pin ps 'curnopro (),
+            pin ps 'curisr (),
             pin ps 'curused (),
             pin ps 'curctor (),
             pin ps 'curalign (),
@@ -2975,15 +2985,25 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)] (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         [1 (ldlay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'ldtag)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why
                     (why ? (gripe (filat spans (#toks - #ts2)) (<>><ts2) () why)
                        ; a bare (tdef) after the form stands for the tag body it carried
                        (note <r, msren ps <r . acc @ a2 (tops <>r (peep ps 'tagmark () ? ('(tdef) . a2) a2))))))))
+   ; the seam: past parse a long double is its model's type, so gen never meets one. a unit that
+   ; named one has its program and the tables gen reads laid, the struct tags holding one noted first
+   (ldlay ps prog)
+    (? !(ps 'ldany) prog
+       (: k (tmld (ptm ps))
+          (lay x) (? (x = 'ldouble) k (two? x) (lay <x . lay >x) x)
+          st (ps 'stag)
+          _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          (lay prog)))
    ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, and NAME is a
    ; trampoline (msasm) carrying the ms caller's words over and keeping what ms keeps
    (msname nm) "__msabi_\(nm)"
@@ -3021,10 +3041,10 @@
                                    "\tadd $168,%rsp\n\tpop %rsi\n\tpop %rdi\n\tret\n"
                                    "\t.size \(nm),.-\(nm)\n\t.popsection\n"])])))
          (rev (peep ps 'msdefs ())))
-       (attrbad toks spans @ ab (gripe? ab ? ab (two? ent ? (psgive ps (ent 2), tops kt (ent 3)) (tops toks ())))))
+       (attrbad tgt toks spans @ ab (gripe? ab ? ab (two? ent ? (psgive ps (ent 2), tops kt (ent 3)) (tops toks ())))))
    ; an __attribute__ whose skip would change the code (cpp.l's gnuattrs 'no) refuses where
    ; written, each item read by its first word. -> a gripe | ()
-   (attrbad toks spans)
+   (attrbad tgt toks spans)
     (: ; inside __attribute__((, at paren depth d; w: the next word names an item
        ; (the opening or a `,` at its depth), so an argument never passes for one
        (item l i d w)
@@ -3035,7 +3055,7 @@
                  (d = 2 && tp? t ",") (item >l (i + 1) d 1)
                  (w && elem (tkk t) '(id kw))
                   (: nm (tkk t = 'kw ? show (tkv t) (tkv t))
-                     (attrdoes nm = 'no ?
+                     (attrdoes nm @ d (d = 'no || d = 'avr && tgt != 'avr) ?
                         (gripe (filat spans i) (<>>t) () "__attribute__((\(attrname nm))) is not carried out")
                         (item >l (i + 1) d ())))
                  (item >l (i + 1) d ()))))

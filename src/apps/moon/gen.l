@@ -214,7 +214,7 @@
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix
    (acw g w) (m16? g ? (w @ 4 [102] ()) (w @ 2 [102] 8 [72] ()))   ; a cmpxchg's width prefix: a 16-bit segment reads 16 bits bare
-   (gtm g) (tmof (peep g 'tgt 'x64))                ; the target's type model
+   (gtm g) (tmrow (peep g 'tgt 'x64))               ; the target's type model: parse lays every long double
    (wsize g) (tmptr (gtm g))                       ; a pointer, a gp scalar, a stack cell
    (wbits g) (8 * wsize g)
    (iword? g) (tmint (gtm g) = wsize g)             ; an int fills a register
@@ -534,8 +534,9 @@
    ; the pair kit, an integer twice the word (ilp32's llong): it rides r0 (lo) : r1 (hi). pairs never enter
    ; the pool or the immediate lanes: every pair op runs the shuttle, r2:r3 the popped left, r12 the scratch
    (pair? g ty) (wsize g < 8 && elem ty '(long ulong llong ullong) && tsz g ty = 2 * wsize g)
-   ; a pair shift by a variable count in r2 (0..63): count >= 32 moves one word across, else the
-   ; carry composes through r12 (count 0 skips: a 32-c shift at 0 is unpredictable). v6-M and rv32 call the helper
+   ; a pair shift by a variable count in r2, under the pair's bits: a count of a word's bits or more
+   ; moves one word across, else the carry composes through r12 (count 0 skips: a word-c shift at 0
+   ; is unpredictable). v6-M and rv32 call the helper
    (pshiftv g kind)
     (? (mp? g)                     ; o32: the pair high word first in a0:a1, the count in a2, the answer high first
        ['(mov r4 r2) '(mov r3 r0) '(mov r2 r1) ['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]
@@ -543,18 +544,18 @@
        (v6m? g || w32s? g)
        [['call (kind @ 'shl '__aeabi_llsl 'shr '__aeabi_llsr '__aeabi_lasr)]]
        (ia32? g) (pshiftv-ia32 g kind)
-    (: lb (nlab g ".pb") ld (nlab g ".pd")
+    (: lb (nlab g ".pb") ld (nlab g ".pd") wb (8 * wsize g)
        one (kind @ 'shl '((mov r1 r0) (shlv r1 r2) (li r0 0))
                    'shr '((mov r0 r1) (shrv r0 r2) (li r1 0))
-                        '((mov r0 r1) (sarv r0 r2) (sar r1 31)))
+                        ['(mov r0 r1) '(sarv r0 r2) ['sar 'r1 (wb - 1)]])
        sm (kind @ 'shl
-             '((mov r12 r0) (li r3 32) (sub r3 r3 r2) (shrv r12 r3)
-                (shlv r1 r2) (or r1 r1 r12) (shlv r0 r2))
+             [['mov 'r12 'r0] ['li 'r3 wb] '(sub r3 r3 r2) '(shrv r12 r3)
+              '(shlv r1 r2) '(or r1 r1 r12) '(shlv r0 r2)]
              (: hop (kind @ 'shr 'shrv 'sarv)
-                ['(mov r12 r1) '(li r3 32) '(sub r3 r3 r2) '(shlv r12 r3)
-                   '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
-       (['(cmp r2 32) ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
-        + sm + [['jmp ld] ['label lb] '(sub r2 r2 32)]
+                [['mov 'r12 'r1] ['li 'r3 wb] '(sub r3 r3 r2) '(shlv r12 r3)
+                 '(shrv r0 r2) '(or r0 r0 r12) [hop 'r1 'r2]]))
+       ([['cmp 'r2 wb] ['br 'ae lb] '(cmp r2 0) ['br 'eq ld]]
+        + sm + [['jmp ld] ['label lb] ['sub 'r2 'r2 wb]]
         + one + [['label ld]])))
    ; the i386 twin: x86 counts in cl, the pair's hi -- so hi parks in r3 and the count takes r1. the
    ; carry word composes through r2 at the complement count, flipped into cl between the two shifts
@@ -618,11 +619,14 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
+   (wval? g ty) (d128? ty || av? g && llt? ty)     ; a value lo.l carries as the wide value's parts: avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
-                   (d128? ta) ta tb)                ; a word side converts to the wide side's type
+                   (d128? ta) ta (d128? tb) tb
+                   (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
+                   (llt? ta) ta tb)                 ; a word side converts to the wide side's type
    ; a fresh n-byte frame cell -> its (negative) offset; every cell registers in g 'slots
    ; ((off n)..), the frame's object map
    (nslot g n) (: off -(peep g 'off 0 + n)
@@ -1120,8 +1124,8 @@
    ; a64 renames by position: x4 is also an arg register, so only the base slot's r4 becomes fp;
    ; then t32's q4 is r4
    a4base (: t (foldl (t \ o \ pin t o 2) {} (ldops9 + fldops + xops + fxops + leaops + '(cmprm)))
-           t (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
-         (pin t 'alurm 4))
+           t1 (foldl (t \ o \ pin t o 1) t (stops9 + stxops + fstxops + siops + '(cmpm)))
+         (pin t1 'alurm 4))
    (a4ize fs)
     (: (go (f . u))
         (: bp (two? f ? (peep a4base <f -1) -1)
@@ -1211,6 +1215,8 @@
    ; a musttail is its author's word nothing reads the frame past the jump, so a value escape
    ; still jumps; a frame address laid as an arg still refuses (lw), best-effort
    (sibcall g fs) (? (nsib? g) (anymust? fs ? (nolane g "a musttail call, and -fno-optimize-sibling-calls") fs)
+                     ; an interrupt handler leaves by its own reti
+                     (peep (g 'isrs) (g 'fn) ()) (anymust? fs ? (nolane g "a musttail call in an interrupt handler") fs)
                      (g 'fesc || g 'fescv && abl? g 'fescv || v6m? g)   ; v6m's pop-pc epilogue can't restore lr for a jmp
                       (anymust? fs ? (scare 'musttail-escape (g 'fn)), fs)
                      (peep g 'epi epi @ ej
@@ -1219,10 +1225,10 @@
    ; frame elision (frees rbp, the glaze's Ip): slots re-address off sp at off + K9 + D, K9 = K + the
    ; link bytes, so a call at a 16-multiple D keeps push r4's alignment; scan proves D at every label
    uoff (: t (foldl (t \ o \ pin t o 3) {} (ldops9 + fldops + leaops + '(cmprm)))
-           t (foldl (t \ o \ pin t o 5) t (xops + fxops))
-           t (foldl (t \ o \ pin t o 2) t (stops9 + siops + '(cmpm)))
-           t (foldl (t \ o \ pin t o 4) t (stxops + fstxops))
-         (pin t 'alurm 5))
+           t1 (foldl (t \ o \ pin t o 5) t (xops + fxops))
+           t2 (foldl (t \ o \ pin t o 2) t1 (stops9 + siops + '(cmpm)))
+           t3 (foldl (t \ o \ pin t o 4) t2 (stxops + fstxops))
+         (pin t3 'alurm 5))
    ; rebuild f with operand i9 replaced
    (reop f i9 v) (: (go (a . u) i) ((i = i9 ? v a) . go u (i + 1)) (go f 0))
    ; riscv slot rebase: fp links at the frame bottom (c.ld/c.sd want unsigned offsets), so fp-relative
@@ -2472,8 +2478,8 @@
        [items ()])
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
-   ; an address's word: avr's function address is a word address, R_AVR_16_PM's
-   (imfix g r) (av? g && g 'fns (string <r) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
+   ; an address's word: avr's function or code label address is a word address, R_AVR_16_PM's
+   (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
@@ -2584,7 +2590,7 @@
            (r @ 'no 'no [<r <>r <>e]))
        'str
         (nlab g ".S" @ l (pin g 'strs ([l <>e] . g 'strs), [l 0 ['ptr (gchar g)]]))
-       'lsym [(name <>e) 0 '(ptr void)]         ; a label's address, spelled by cgsdecl
+       'lsym (name <>e @ l (pin g 'codels (l . peep g 'codels ()), [l 0 '(ptr void)]))   ; a label's address, spelled by cgsdecl
        'var
         (peep (g 'fns) <>e () ? [(intern <>e) 0 ['ptr (fnty g <>e)]]
            (peep (g 'glob) <>e 0 @ en
@@ -4446,8 +4452,8 @@
                                       dn >l (<x = 'decl && two? >><l ? (<l . a) a)))
                          (dn ps c9))
                      c9)
-              c8 (cen <x c8)
-              (cen >x c8)))
+              c8' (cen <x c8)
+              (cen >x c8')))
        cds (cen items ())
        ; ..and what an immediate local's initializer names is one too, so a spliced
        ; `char *k = &((char *)key)[branch]` folds once key's own address has
@@ -4840,7 +4846,7 @@
    (cgfn g f)                                       ; ('fn name params ('blk items)) -> forms | 'bad
     ; ..and once more past the prune: an arm it dropped may have been a name's other value
     (: _ (pin g 'ainln {'k 0})
-       f (bcpfin g (: k0 (kprop g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f)))))))))))
+       f' (bcpfin g (: k0 (kprop g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f)))))))))))
                       u0 (unrl g k0 @ u9 (u9 = k0 ? u9 (kinl g u9)))
                       k1 (srs g (sra g (u0 = k0 ? k0 (kprop g u0))))
                       (ovfold g k1 @ k2 (two? k2 ? (kprop g k2) k1)))
@@ -4848,12 +4854,12 @@
        ; the tree passes probe addresses (kprop's, an asm operand's) before every constant has
        ; arrived; a name such a probe could not resolve is no refusal's cause
        _ (pin g 'undecl ())
-       params <>>f
-       _ (: (has? x) (? (atom? x) () (<x = 'ssp) 1 (any has? x)) (pin g 'sspf (has? (f 3))))   ; a canary keeps its cell
+       params <>>f'
+       _ (: (has? x) (? (atom? x) () (<x = 'ssp) 1 (any has? x)) (pin g 'sspf (has? (f' 3))))   ; a canary keeps its cell
        _ (fnreset g)                                 ; the whole per-fn pin record wiped
        ; -- VLA prep: each site takes a pointer slot + a size slot, the size zeroed after the param
        ; spill (the decl lane reads 0 = never allocated) --
-       _ (pins g 'fn <>f 'vslots {})
+       _ (pins g 'fn <>f' 'vslots {})
        ; an alloca must run where no operand is parked on the stack: under a statement, a cast,
        ; a comma, a ?: or a plain variable's assignment, as another alloca's size, or left of an
        ; operator, which compiles first (| aside: gather may reorder its terms)
@@ -4866,7 +4872,7 @@
                       (<e = 'decl) (any (d \ two? d && two? >d && two? >>d && xs <>>d) <>e)
                       (e @ ('cast _ x) (xs x) ('comma a b) (xs a || xs b) ('asn ('var _) r) (xs r)
                            ('cond c a b) (xs c || xs a || xs b) ('bin o a b && o != '|) (xs a || un b) (un e)))
-            (pin g 'abad (xs (f 3))))
+            (pin g 'abad (xs (f' 3))))
        ; the labels whose address the body takes; a computed goto may land on any of them, so
        ; homing stands off as for an asm (every name is live at the jump). a call that returns
        ; twice does the same: the second return restores callee-saved registers, not memory
@@ -4877,7 +4883,7 @@
                            (pins g 'hasasm 1 'twice 1, lt >x (lt <x acc))
                           (lt >x (lt <x acc)))
             twice twicefns
-            (pin g 'ltaken (rev (lt (f 3) ()))))
+            (pin g 'ltaken (rev (lt (f' 3) ()))))
        _ (: (dscan prs a2)
                (atom? prs ? a2
                   (<><prs @ ty9
@@ -4888,14 +4894,14 @@
                   (<x == 'decl && two? >x) (dscan <>x acc)
                   (vlist x acc))
               (vlist l acc) (atom? l ? acc (vlist >l (vscan <l acc)))
-              idxs (vscan (f 3) ())
+              idxs (vscan (f' 3) ())
               (mk l a2)
                (!(two? l) ? a2
                   (: po (ntmp g 'long) so (ntmp g 'long)
                      (pin (g 'vslots) <l [po so],
                       mk >l (a2 + [['st 'r4 so 'r0]]))))
               (two? idxs ? ('((li r0 0)) + mk idxs ())))
-       sig (g 'sigs <>f)
+       sig (g 'sigs <>f')
        vararg (two? sig ? (sig 2))
        ; the epilogue is per-fn: a vararg t32/rv fn drops its push block on the way out; where the
        ; frame hangs off its top, the restores are csframe's (rests)
@@ -4907,9 +4913,9 @@
                         (v6m? g) epi-t16 (arm? g) epi-a64 epi)
              @ e9 (cstop? g ? ('((rests)) + e9) e9)))
        ; lo.l lays after this file: its names resolve at the call
-       (mprof 'lo (_ \ (cite 'moon 'lofn) g f params sig) @
+       (mprof 'lo (_ \ (cite 'moon 'lofn) g f' params sig) @
          'bad ((cite 'moon 'lorefuse) g)
-         fs (dlin g (mprof 'lotail (_ \ (cite 'moon 'lotail) g fs)) @ r (g 'dlcur && dlfin g <>f, r))))
+         fs (dlin g (mprof 'lotail (_ \ (cite 'moon 'lotail) g fs)) @ r (g 'dlcur && dlfin g <>f', r))))
 
    ; the data tail -> (dataforms nifforms imgforms extras bssforms rodataforms) | 'bad, extras ((name forms
    ; ro?) ..) per other named section in declaration order. love_nifs packs for the linker's __start_/__stop_
@@ -5099,7 +5105,8 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
-          'ldtag (two? xtra && 15 < #xtra ? (xtra 15) {})  ; the struct tags holding a long double
+          'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt
+          'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never
@@ -5211,8 +5218,8 @@
                      ; on xtensa, whose call0 reaches words alone
                      an (peep (g 'aligns) nm 2 @ a (max (max a (xt? g || mp? g ? 4 2)) (falgn g)))
                      pf (pfeof g nm)
-                     r (x64? g ? (lheads r) r)
-                     fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r) r)
+                     r' (x64? g ? (lheads r) r)
+                     fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r') r')
                           + (wasm? g ? () (catmap (a \ [['label (fn-end a)] ['label (fn-type a)]]) (nm . map (f \ <>f) al2))))   ; elf's size and type
                      ; a fn that named its section leaves .text for that stream, its align riding out as the section's grain
                      sc (peep (g 'sects) nm ())

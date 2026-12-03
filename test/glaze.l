@@ -214,12 +214,12 @@
            (map gzl-3 ins = [0 0 0 1 0 0 0 0])
            (map gzl-f ins = [0 0 0 3 0 0 0 0]))
    0)
-; the swallow records each pair of a form binding a name twice but those that name or read it:
-; dupnames finds the names a `:` itself rebinds
+; a form a `:` of which binds a name twice is left whole for ev to scare: `_` binds nothing, a quote is data
 (: G (cite 'glaze)
-   (? G (: gzdn (G 'dupnames)
-           (test (gzdn '(: a 1  (f x) (: b 1  b 2  b)  a 2  g '(: c 1  c 2)) = '(a a))
-                 (gzdn '(: _ 1  _ 2  (f x) x) = ())))
+   (? G (: gzdb (G 'dupbind?)
+           (test (gzdb '(: a 1  (f x) (: b 1  b 2  b)  g 3) = 1)
+                 (gzdb '(: _ 1  _ 2  (f x) x) = 0)
+                 (gzdb '(: a 1  g '(: c 1  c 2)  a) = 0)))
       0))
 ; a lexer body calling an emitter declines on cost whether the emitter is a sibling lambda or
 ; a value import: one verdict for one body, the same natives under either spelling

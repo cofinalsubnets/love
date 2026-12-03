@@ -15,7 +15,7 @@
                      md (tether argv)
                      (atom? md ? md
                       (: m >md
-                         s (screen (cask (screen () r c)) r c)
+                         s (screen r c)
                          bx {s}
                          (settty m r c,
                           [bx m <md () (hname-of argv)]))))

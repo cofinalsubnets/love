@@ -61,6 +61,73 @@
        (<v = 'hex) (: m <>v b <>>v (b < 0 ? (cf32 m (cfipow 2 -b)) (cf32 (m * cfipow 2 b) 1)))
        v)
 
+   ; -- exact IEEE formats: f fraction bits, w exponent bits (binary128 112 15, double 52 11).
+   ; a value is its bits as one nonnegative integer; fx answers its exact [n d], d > 0, or
+   ; 'inf, '-inf, 'nan, and a zero's sign rides beside it in fsgn
+   (fround s n d f w)                             ; sign s, the value n/d (n >= 0, d > 0), rounded once, half to even
+    (: bias ((1 << (w - 1)) - 1) emax ((1 << w) - 1) sb (s << (f + w))
+       (ge? e) (e < 0 ? ((n << -e) >= d) (n >= (d << e)))   ; n/d >= 2^e
+       (? (n = 0) sb
+          (: e0 (bitlen n - bitlen d) e (ge? e0 ? e0 (e0 - 1))
+             ee (max e (1 - bias)) k (f - ee)
+             num (k < 0 ? n (n << k)) den (k < 0 ? (d << -k) d)
+             q (num // den) r (num - q * den)
+             m0 (q + (2 * r > den || 2 * r = den && q % 2 = 1))
+             top (m0 = (1 << (f + 1)))                   ; rounded up out of the binade
+             m (top ? (m0 >> 1) m0) e2 (top ? (ee + 1) ee)
+             be (m < (1 << f) ? 0 (e2 + bias))           ; a subnormal that rounded up is the least normal
+             (be >= emax ? (sb | (emax << f)) (sb | (be << f) | (m & ((1 << f) - 1)))))))
+   (fsgn b f w) ((b >> (f + w)) & 1)
+   (fx b f w)
+    (: bias ((1 << (w - 1)) - 1) emax ((1 << w) - 1)
+       be ((b >> f) & emax) m (b & ((1 << f) - 1)) s (fsgn b f w)
+       (? (be = emax) (m != 0 ? 'nan (s = 1 ? '-inf 'inf))
+          (: mm (be = 0 ? m (m | (1 << f))) x ((be = 0 ? 1 be) - bias - f)
+             n (x < 0 ? mm (mm << x)) d (x < 0 ? (1 << -x) 1)
+             [(s = 1 ? -n n) d])))
+   (fnan f w) (((1 << w) - 1) << f | (1 << (f - 1)))   ; the quiet nan
+   (finf s f w) (s << (f + w) | ((1 << w) - 1) << f)
+   ; a literal's pieces (cflo's) -> binary128 bits. past the format's reach, the answer is
+   ; settled before a power is built: 10^5000 would cost and say no more
+   (cflo128 v)
+    (? !(two? v) (fexact128 v)
+       (: dec (<v = 'dec) m <>v x <>>v
+          (? (m = 0) 0
+             (: mag (dec ? (#(show m) + x) (bitlen m + x))   ; decimal digits or bits past the point
+                (? (dec && 4934 < mag || !dec && 16384 < mag) (finf 0 112 15)
+                   (dec && mag < -4967 || !dec && mag < -16496) 0
+                   dec (x < 0 ? (fround 0 m (cfipow 10 -x) 112 15) (fround 0 (m * cfipow 10 x) 1 112 15))
+                   (x < 0 ? (fround 0 m (1 << -x) 112 15) (fround 0 (m << x) 1 112 15)))))))
+   ; an integer or a double -> binary128 bits: exact, both fit
+   (fexact128 v)
+    (? (gem? v) (: b (fbits v) u (b < 0 ? (b + (1 << 64)) b) r (fx u 52 11)
+                   (? (r = 'nan) (fnan 112 15) (r = 'inf) (finf 0 112 15) (r = '-inf) (finf 1 112 15)
+                      (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
+       (fround (v < 0 ? 1 0) (abs v) 1 112 15))
+   ; binary128 bits -> a double's bits, rounded once
+   (fq2d b) (fx b 112 15 @ r
+             (? (r = 'nan) (fnan 52 11) (r = 'inf) (finf 0 52 11) (r = '-inf) (finf 1 52 11)
+                (fround (fsgn b 112 15) (abs <r) <>r 52 11)))
+   ; binary128 bits -> an integer, toward zero; () past finite
+   (fq2i b) (fx b 112 15 @ r (two? r ? (<r // <>r)))
+   ; + - * / on binary128 bits, exact then rounded once, as IEEE's operations are
+   (fqop op a b)
+    (: f 112 w 15 x (fx a f w) y (fx b f w) sa (fsgn a f w) sb (fsgn b f w) sx (sa ^ sb)
+       inf? (z \ z = 'inf || z = '-inf)
+       (zr? z) (two? z && <z = 0)
+       (? (x = 'nan || y = 'nan) (fnan f w)
+          (op = '-) (fqop '+ a (b ^ (1 << 127)))
+          (op = '+) (? (inf? x && inf? y) (x = y ? a (fnan f w)) (inf? x) a (inf? y) b
+                       (zr? x && zr? y) ((sa & sb) << 127)
+                       (: n (<x * <>y + <y * <>x)   ; over the denominators' product; an exact 0 is +0
+                          (n = 0 ? 0 (fround (n < 0 ? 1 0) (abs n) (<>x * <>y) f w))))
+          (op = '*) (? (inf? x || inf? y) (zr? x || zr? y ? (fnan f w) (finf sx f w))
+                       (fround sx (abs (<x * <y)) (<>x * <>y) f w))
+          (op = '/) (? (inf? x) (inf? y ? (fnan f w) (finf sx f w)) (inf? y) (sx << 127)
+                       (zr? y) (zr? x ? (fnan f w) (finf sx f w))
+                       (fround sx (abs (<x * <>y)) (<>x * abs <y) f w))
+          ()))
+
    ; clexat numbers the first line ln0, so a prepended -D text takes 1-k..0
    (clex src) (clexat src 1)
    (clexat src ln0) (clexm src ln0 () ())
@@ -236,7 +303,7 @@
        (digend j) (j < n && dig? (src j) ? (digend (j + 1)) j)
        ; does the last token, a number, end flush at i?
        (numat? i acc) (0 < i && !(ws? (src (i - 1))) && two? acc &&
-                       elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof iflo ppnum) &&
+                       elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo ppnum) &&
                        4 < #(<acc) && string? ((<acc) 4) && 0 < #((<acc) 4) &&
                        ((<acc) 4 @ sp (#sp <= i && snip src (i - #sp) i = sp)))
        ; is the line being lexed a directive (its first token `#`)? there a `#` is # or ##
@@ -250,7 +317,7 @@
                       (elem (snip src k (idw k)) '("define" "undef" "if" "ifdef" "ifndef" "elif" "else" "endif"
                                                    "include" "include_next" "error" "warning" "line" "pragma")))
        ; -- float literals: a run with a '.' or an exponent. digrun -> (endj value ndigits);
-       ; flolit -> (endj isflo? pieces-or-int fsuffix?), the pieces for cflo
+       ; flolit -> (endj isflo? pieces-or-int fsuffix), the pieces for cflo, the suffix 'f, 'l or ()
        (ipow b p) (: (go k a) (k < 1 ? a (go (k - 1) (a * b))) (go p 1))
        (digrun j) (: (go k v nd) (k < n && dig? (src k) ?
                                   (go (k + 1) (10 * v + src k - 48) (nd + 1)) [k v nd])
@@ -277,11 +344,11 @@
                  (j3 + 1 @ k
                     (k < n && elem (src k) '(102 70 108 76) ? (k + 1) k)))
            dxp (exp - fd)
-           ; an f/F suffix makes it a float (C11 6.4.4.2)
-           fsu ?(isflo && (j2 < n) && elem (src j2) '(102 70))
+           ; an f/F suffix makes it a float, an l/L a long double (C11 6.4.4.2)
+           fsu (isflo && j2 < n ? (src j2 @ (102 || 70) 'f (108 || 76) 'l ()))
            val (isflo ? ['dec mant dxp] iv)          ; cflo folds it, if anyone asks
            [j4 (im ? 'imag isflo) val fsu])
-       ; -- hex literals: 0xff, or a hex float 0x1.0p-53. i at the '0' -> (endj isflo? value fsuffix?)
+       ; -- hex literals: 0xff, or a hex float 0x1.0p-53. i at the '0' -> (endj isflo? value fsuffix)
        (hxrun j v nd) (j < n && hexd? (src j) ? (hxrun (j + 1) (16 * v + hexv (src j)) (nd + 1)) [j v nd])
        ; -- octal literal: i at the leading 0 -> (endj value)
        (octd? c) (ctbl c & 4 && c <= 55)
@@ -307,14 +374,14 @@
                  bexp (exp - 4 * fd)                        ; each fractional hex digit is 2^-4
                  val ['hex mant bexp]                    ; cflo folds it, if anyone asks
                  j3 (j2 < n && elem (src j2) '(102 70 108 76) ? (j2 + 1) j2)
-                 [j3 1 val (j2 < n && elem (src j2) '(102 70))])))
+                 [j3 1 val (j2 < n ? (src j2 @ (102 || 70) 'f (108 || 76) 'l ()))])))
        ; a newline: the line count takes the splices pending on it
        (nl line) (peep pend 'n 0 @ k (0 < k ? (pin pend 'n 0) 0, line + 1 + k))
        ; an id the hand lexer takes: a prefixed literal's L/u/U/u8, a ucn's run, a pp-number's tail
        (idback? t i j acc)
         (? ((t = "L" || t = "u" || t = "U" || t = "u8") && j < n && (src j = 34 || src j = 39)) 1
            (ucn? j) 1
-           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof iflo)))
+           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo)))
        (idtok t line)
         (: s (intern t) k (t 0 = 95 ? (peep kwal s s) s)
            (kwt k ? ['kw k line] ['id (t = "__attribute" ? "__attribute__" t) line]))
@@ -402,7 +469,7 @@
                      (go j0 line (['ppnum sp line () sp] . >acc)))
                  (c = 48 && i + 1 < n && (src (i + 1) = 120 || src (i + 1) = 88))        ; 0x / 0X hex (int or float)
                   (: r (hexlit i)
-                     k (<>r ? (<>>>r ? 'flof 'flo) (ukind i <r <>>r ()))   ; a u/U in the suffix run marks it unsigned (1U / 1ULL)
+                     k (<>r ? (<>>>r @ 'f 'flof 'l 'flol 'flo) (ukind i <r <>>r ()))   ; a u/U in the suffix run marks it unsigned (1U / 1ULL)
                      (go <r line ([k <>>r line () (snip src i <r)] . acc)))
                  (c = 48 && i + 2 < n && (src (i + 1) = 98 || src (i + 1) = 66) &&
                   (src (i + 2) = 48 || src (i + 2) = 49))                                            ; 0b / 0B binary
@@ -419,7 +486,7 @@
                   (: r (flolit i)                        ; a digit run, or .digit -- integer or float
                      j2 (<>r ? <r (skipsuf <r))    ; an integer eats its u/U/l/L suffix
                      k (? (<>r = 'imag) 'iflo    ; the imaginary float (1.0fi): its own kind
-                          <>r (<>>>r ? 'flof 'flo) (ukind i j2 <>>r 1))
+                          <>r (<>>>r @ 'f 'flof 'l 'flol 'flo) (ukind i j2 <>>r 1))
                      (go j2 line ([k <>>r line () (snip src i j2)] . acc)))
                  ; a prefixed literal: the kind carries the width, the value is UTF-8, the
                  ; spelling keeps the prefix. a wide char constant is its last code point (gcc)

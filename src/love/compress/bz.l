@@ -1,5 +1,5 @@
 ; src/love/compress/bz.l -- bzip2's decoder and its output sink as data: vc.l lays the C and the
-; obligations for test/uuzbvc.l. the table's contents, the crc and the block's bytes are not modelled:
+; obligations for uuzbvc.l. the table's contents, the crc and the block's bytes are not modelled:
 ; each read that could leave an array is guarded, so what is proved holds whatever the tables hold.
 (:
    _ (borrow "src/apps/moon/clay.l")
@@ -507,20 +507,10 @@
      'proofs {}}
 
    bz-head (cats ["#define BZ_TN " (show bz-tn) "\n#define BZ_MAXSEL " (show bz-ms) "\n#define BZ_LIM " (show bz-lim) "\n"
-      """
-      struct bz_w { uint8_t *p; uintptr_t on, oc; uint64_t acc; unsigned k; int bad, big, fix; };   // fix: p is the caller's, never grown
-      struct bz_r { const uint8_t *p; uintptr_t i, n; uint64_t acc; unsigned k; };
-      struct bz_tab {
-       uint16_t fast[1024];                            // sym << 5 | len, or 0 past the root
-       uint32_t limit[22], base[22]; uint16_t perm[258]; unsigned maxl; };
-      struct bz_d {
-       uint32_t tt[BZ_TN]; struct bz_tab tab[6]; uint8_t sel[BZ_MAXSEL]; uint32_t crct[256];
-       uint32_t cnt[256], cf[256], alpha, ns, nb, bc, want, p, u, crc, same; int last;
-       uint8_t seq[256], yy[256], len[258], pos[6]; };
-      """])
+                  "#include \"bz_types.h\"\n"])
    bz-specs [bwbyte fill get past tbuild sym dhead dsyms dlink dblock dwalk]
    bz-h (cats ["// bz_gen.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
-               bz-head
+               bz-head (len-checks bz-specs () ())
                (cats (map (s \ clay-show (cl-fn s)) bz-specs))])
    bz-ledger
     [["pointers" "bz_dblock's d and r, bz_dwalk's d and w" "bz2.c hands them over whole, d from love_realloc or its state, r over the string, w from its caller"]
@@ -530,7 +520,7 @@
      ["word" "oc fits its word, and a word read back fits" "the C type; `havw` states the second"]
      ["widths" "tn <= 2^lim, ms fits" "bz-ok checks the numbers, bz.l's one binding"]]
    (ledger-text l) (cats (map (r \ r @ [a b c] "; \(a): \(b) -- \(c)\n") l))
-   bz-vc (cats ["; test/uuzbvc.l -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
+   bz-vc (cats ["; uuzbvc.l -- laid by src/love/compress/bz.l. edit that file.\n"
                 "; the ledger: what the theorems leave open, each with who answers for it\n"
                 (ledger-text bz-ledger)
                 "(test\n"

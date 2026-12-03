@@ -97,10 +97,10 @@
        (: w [(dx / dt) (dz / dt)] e [(w 0 - h0 0) (w 1 - h0 1)] l (sqrt (2 (e 0) + 2 (e 1)))
           r (top * dt / max 1e-3 (n > 0 ? acc (bd 'tread st (air ? 'air-stop 'stop))))
           (l <= r ? w [(h0 0 + e 0 * r / l) (h0 1 + e 1 * r / l)])))
-   mv (acc > 0.0 ? [(0.5 * dt * (h0 0 + h1 0)) (0.5 * dt * (h0 1 + h1 1))] [dx dz]) dx (mv 0) dz (mv 1)
-   d (bd 'surf st (atom? b ? [dx dz] (: e (min 0.0 (dx * b 0 + dz * b 1)) w (e - b 2 * dt) [(dx - w * b 0) (dz - w * b 1)])))
+   mv (acc > 0.0 ? [(0.5 * dt * (h0 0 + h1 0)) (0.5 * dt * (h0 1 + h1 1))] [dx dz]) dx' (mv 0) dz' (mv 1)
+   d (bd 'surf st (atom? b ? [dx' dz'] (: e (min 0.0 (dx' * b 0 + dz' * b 1)) w (e - b 2 * dt) [(dx' - w * b 0) (dz' - w * b 1)])))
    x (x0 + d 0) z (z0 + d 1)
-   _ (? (n > 0 || two? b || dx != 0.0 || dz != 0.0) (: _ (peep st 'fv 0.0 != 0.0 && !(bd 'free st x z) && walk-hoist st x z bd ? st (bd 'put st x z))
+   _ (? (n > 0 || two? b || dx' != 0.0 || dz' != 0.0) (: _ (peep st 'fv 0.0 != 0.0 && !(bd 'free st x z) && walk-hoist st x z bd ? st (bd 'put st x z))
                              (st 'px != x || st 'pz != z ? (bd 'ward st x z dt) st)))
    ; ..and what it met takes of the velocity
    _ (? (acc > 0.0) (pin st 'hv (atom? b && abs (st 'px - x) + abs (st 'pz - z) > 1e-9 ? (bd 'surfed? st ? [0.0 0.0] [((st 'px - x0) / dt) ((st 'pz - z0) / dt)]) h1)))

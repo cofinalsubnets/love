@@ -25,5 +25,5 @@
    o (objsecsn 'avr secs ["f"] ["v"] () ["loc"] {} [() () ()] ())
    _ (getenv "AVR_OBJ" @ p (write-bytes p o))
    named (map (n \ trap (_ \ avr-rtake n) 0 (a \ b \ b)) [24 25 30 31 32])
-   (? (named = ["R_AVR_LO8_LDI_GS" "R_AVR_HI8_LDI_GS" "R_AVR_DIFF8" "R_AVR_DIFF16" "R_AVR_DIFF32"])
+   (? (named = [() () "R_AVR_DIFF8" "R_AVR_DIFF16" "R_AVR_DIFF32"])   ; a gs within reach is a pm
       (puts "avrobj: ok\n") (puts "avrobj: a kind not refused by name: \(named)\n", quit 1)))

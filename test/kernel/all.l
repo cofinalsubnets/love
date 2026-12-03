@@ -11,13 +11,29 @@
 ; a member that will not open scares: a roster typo would drop a file's laws and stay green.
 ; paths are from the tree's top, mounted at /love
 (chdir "/love")
-(: (feed p) (open p "r" @ q
-                 (port? q ? (load q, close q) (scare 'no-corpus-member p)))
+; each member is named as it starts, with the clock, so a boot that stalls says where
+(: (feed p) (puts "\n[roster \(p) \(clock 0)]\n",
+             (elem p vcn ? (vct p @ s (string? s ? (load s) (scare 'no-lay p)))
+                (open p "r" @ q (port? q ? (load q, close q) (scare 'no-corpus-member p)))))
+   ; the texts vc.l lays ride no tree: the build lays them in out/, and here the specs under /love
+   ; lay them. a spec is one let with no body, so it and the files it borrows by path nest inside
+   ; one function, and none of their names reach the corpus
+   (form p) (open p "r" @ q (port? q ? (: f <(reads q) _ (close q) f) (scare 'no-corpus-member p)))
+   (path? r) (two? r && two? >r && <r = '_ && (r 1 @ b (two? b && <b = 'borrow && string? (b 1))))
+   (nest rows seen body) (? (atom? rows) [body]
+                            (path? rows) (rows 1 1 @ f (elem f seen ? (nest >>rows seen body)
+                                                          [(form f + nest >>rows (f . seen) body)]))
+                            (<rows . (rows 1 . nest >>rows seen body)))
+   vcn ["test/uuinfvc.l" "test/uumagvc.l" "test/uuzbvc.l" "test/uuzxvc.l"]
+   vcs ["src/love/compress/inf.l" "src/love/mag.l" "src/love/compress/bz.l" "src/love/compress/lz.l"]
+   vcb '(list (? inf-ok inf-vc ()) (? mag-ok mag-vc ()) (? bz-ok bz-vc ()) (? lz-ok lz-vc ()))
+   vcl (ev [['\ '_ (': . nest (foldr (\ f a (>(form f) + a)) () vcs) () vcb)] 0])
+   vct (foldl (\ t i (pin t (vcn i) (vcl i))) {} ^#vcn)
    ; the host corpus is common.mk's `t`, held back where `t` holds back, plus zz-fin.l at the foot.
    ; a file a kernel cannot run guards itself in its own text, never in this roster
    apart '("00-init.l" "spec.l" "uu.l" "glaze-x86.l" "glaze-hook.l" "glaze-tail.l" "zz-fin.l")
    (law? n) (#n @ k (2 < k && ".l" = snip n (k - 2) k && nelem n apart))
-   host (map (n \ ("test/" + n)) (filter law? (sort (readdir "test"))))
+   host (map (n \ ("test/" + n)) (filter law? (sort (readdir "test" + map (n \ snip n 5 #n) vcn))))
    roster (["test/00-init.l" "test/spec.l" "test/uu.l"] + host +
            ["test/kernel/ramfs.l" "test/kernel/fs.l" "test/kernel/wfs.l" "test/kernel/hostfs.l"
             "test/kernel/kore0.l"

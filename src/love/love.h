@@ -373,7 +373,6 @@ struct g {
    win_alloc, win_copied,         // the resize window: overhead = copied/alloc
    n_resize,                      // gauge[13]
    budget,                     // words (minor + 2*major), 0 unbounded
-   walk,                          // the most room a walk under one op wanted past the gap: the op takes it, runs again
    minor0, major0, ratio;         // nursery floor, major step, setpoint: `tune` moves them, a bake drops them
  union {
   intptr_t v0;
@@ -664,14 +663,14 @@ static love_inline struct g *have(struct g *g, uintptr_t n) {
  return !ok(g) || avail(g) >= n ? g : please(g, n);
 #endif
 }
-// a walk keeps its worklist in the gap it was lent: spent, it asks for twice the region and
-// gives up, and its op takes the room and runs again. walks nest, so the ask is the largest
-void walk_short(struct g *g, word const *base, word const *hi, uintptr_t want);
-// the ask is on top of the room there is: an op's own scratch may sit ahead of the walk's.
-// a host lane's: the room taken (which may collect), the ask cleared; operands ride the stack
-struct g *walk_room(struct g *g);
-// an op's: the room through lvm_gc, which runs the op again on its operands as they were
-#define WalkAgain() do { if (g->walk) { uintptr_t _w = g->walk + room(Hp, Sp); g->walk = 0; have_gc(_w) } } while (0)
+// a walk's worklist, off the heap so no collection moves it: WalkStack words on the C stack,
+// then love_realloc's, doubling. a grow refused answers NULL, its ask in g->b, raised as an oom
+#define WalkStack 256
+struct wbuf { word *lo, *hi, *st; };
+static love_inline word *wb_open(struct wbuf *b, word *st, uintptr_t n) { return b->hi = st + n, b->lo = b->st = st; }
+static love_inline void wb_close(struct wbuf *b) { if (b->lo != b->st) love_realloc(b->lo, 0); }
+word *wb_grow(struct g *g, struct wbuf *b, word *w, uintptr_t k);
+#define WalkOom() { core_of(g)->scare = (intptr_t) g->b; Pack(g); love_musttail return Ap(_lvm_raise, encode(g, status_scare)); }
 static love_inline void *bump(struct g *g, uintptr_t n) {   // the nursery's; gc.c bumps the major
  if (avail(g) < n) __builtin_trap();
  void *x = g->hp; g->hp += n; return x; }
@@ -1233,13 +1232,6 @@ static love_inline union u *tag_head(struct tag *t) {
 // state into; NULL when the room was refused (*gp is then not ok)
 union u *new_state(struct g **gp, uintptr_t n, uintptr_t clear);
 
-// a non-allocating walk's scratch, the free room [hp, sp): true only if its vm op packed first
-static love_inline word *gap(struct g *g, word **top) {
-#ifdef LvGcCheck
- if (g->unpacked) __builtin_trap();
-#endif
- return *top = g->sp, g->hp; }
-
 // --- stack and op helpers ---
 static love_inline struct g *pushq(struct g*g) { return push(g, 1, core_of(g)->nom[RnQuote]); }
 static love_inline struct g *push0(struct g*g) { return push(g, 1, zero); }
@@ -1317,7 +1309,7 @@ struct g
  *gen_major(struct g *g, uintptr_t req0, bool *tight),
  *ored(struct g *g, int kind), *zflush(struct g*g);
 uintptr_t
- hash_at(struct g *g, intptr_t x, word *base, word *end),
+ hash_at(struct g *g, intptr_t x),
  map_probe(struct g *g, word m, word k, bool *found);
 struct str *seq_cat(struct g *g, void *w, word a, word b);
 intptr_t

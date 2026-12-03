@@ -2,7 +2,11 @@
 #ifndef NULL
 #define NULL ((void*)0)
 #endif
+#ifdef __AVR__
+typedef __SIZE_TYPE__ size_t;
+#else
 typedef unsigned long size_t;
+#endif
 void *memcpy(void*, void const*, size_t), *memmove(void*, void const*, size_t),
      *memset(void*, int, size_t);
 int   memcmp(void const*, void const*, size_t);

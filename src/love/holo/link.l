@@ -60,8 +60,10 @@
    ; a segment's address for file offset f: the next page at or after v plus f's place in a
    ; page, the least fresh-page address with p_vaddr = p_offset (mod a). a < 2 packs tight.
    (ld-lift a v f) (a < 2 ? v (ld-align a v + f % a))
-   ; an executable's header room: the elf header, n phdrs, and netbsd's note
-   (ld-ehsz w32 n nb?) ((w32 ? 52 64) + (w32 ? 32 56) * n + (nb? ? 24 0))
+   ; an executable's header room: the elf header, n phdrs, and nz bytes of ident notes
+   (ld-ehsz w32 n nz) ((w32 ? 52 64) + (w32 ? 32 56) * n + nz)
+   ; the ident notes a BSD's exec wants: netbsd's everywhere, dragonfly's on x64 after it
+   (ld-notesz mach) (mach = 62 ? 52 24)
    ; relocation arithmetic is modular; % truncates, so a negative sum is folded up
    (ld-u64 v) (v % 18446744073709551616 @ r
                  (r < 0 ? (r + 18446744073709551616) r))
@@ -200,7 +202,8 @@
             40 (ld-cls '((2 4 w32) (3 4 r32) (42 4 p31) (28 4 acall) (29 4 a24) (10 4 bl) (30 4 b) (47 4 movw16) (48 4 movt16) (49 4 movw16p) (50 4 movt16p) (51 4 bcc) (96 4 gotprel)))
             ; every avr field but 32's is avr.l's to write
             83 (ld-cls '((1 4 abs32) (2 2 av7) (3 2 av13) (4 2 av16) (5 2 av16pm) (6 2 avlo8) (7 2 avhi8)
-                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall) (26 1 av8)))
+                         (9 2 avlo8neg) (10 2 avhi8neg) (12 2 avlo8pm) (13 2 avhi8pm) (18 4 avcall)
+                         (24 2 avlo8gs) (25 2 avhi8gs) (26 1 av8)))
             ; gotoff S+A-GOT and gotpc GOT+A-P, laid by ld.l alone
             3 (ld-cls '((1 4 w32) (2 4 r32) (4 4 r32) (9 4 gotoff) (10 4 gotpc) (20 2 w16) (21 2 r16) (22 1 w8) (23 1 r8)))}
    ; a64's thread-pointer kinds -> (how shift): an add's imm12 (hi or lo, the lo checked or
@@ -1403,7 +1406,7 @@
        ; an alloc section so strip keeps it, on the ISAs that can meet a BSD
        bsd? (elem mach '(62 183 243 3) || thumb-hosted? target)
        nb? (wx? && bsd?)
-       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) nb?)
+       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) (nb? ? (ld-notesz mach) 0))
        nrel (pie ? (ld-nabs objs) 0)
        tal (ld-tlsalign objs)
        sv (ld-script objs (ld-dscript objs base hdrsz pg wx? pie nrel tal) ld-homesec)
@@ -1469,9 +1472,13 @@
        ist (img? ? (ld-align 16 iaddr) iaddr)
        isho (ioff + (ist - iaddr))
        iszr (iend - ist)
-       nbo (hdrsz - 24)
+       nz (ld-notesz mach)
+       nbo (hdrsz - nz)
        nbnote (nb? ? (catall [(le32 7) (le32 4) (le32 1)                 ; namesz descsz netbsd_tag
-                              '(78 101 116 66 83 68 0 0) (le32 1000000000)]))   ; "NetBSD\0\0", 10.0
+                              '(78 101 116 66 83 68 0 0) (le32 1000000000)   ; "NetBSD\0\0", 10.0
+                              (mach = 62 ? (catall [(le32 10) (le32 4) (le32 1)   ; nt_dragonfly_abi_tag
+                                                    '(68 114 97 103 111 110 70 108 121 0 0 0)   ; "DragonFly\0\0\0"
+                                                    (le32 600400)]) ())]))     ; 6.4
        st (ld-stab (L 'rows) (w32 ? elf-sym32 elf-sym) (w32 ? 16 24))
        ; e_shstrndx and .symtab's sh_link are fixed at 10 and 9, so new sections go last.
        ; an object says love_nifs, a C identifier, so GNU ld synthesizes its brackets; the
@@ -1480,7 +1487,7 @@
        ; ld-dbg's sections, the file's last before the headers: no loader reads them
        dbg (peep L 'dbg ())
        shstr (o-strtab ('(".text" ".rodata" ".data" ".love.nifs" ".love.rela" ".bss" ".love.image"
-                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.netbsd.ident")
+                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.tag")
                         + (tls? ? '(".tdata")) + map cap dbg))
        (snm k) (<>shstr k)
        symo (ld-align 8 endf) symz #<st
@@ -1507,7 +1514,7 @@
                     (shf (snm 9) 3 0 0 ssto sstz 0 0 1 0)
                     (shf (snm 10) 1 48 0 cmto cmtz 0 0 1 1)                     ; .comment: merge|strings, no alloc
                     (0 < rdmz ? (shf (snm 11) 1 32 0 rdmo rdmz 0 0 1 0) ())    ; .love.README: strings, no alloc
-                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo 24 0 0 4 0))     ; sht_note, alloc: strip keeps it
+                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo nz 0 0 4 0))     ; sht_note, alloc: strip keeps it
                     (tls? ? (shf (snm 13) 1 1027 tl0 (tl0 - base - sk) (tl1 - tl0) 0 0 tal 0))]
                    + o-mapi (\ k d (shf (snm (13 + ?tls? + k)) 1 (d 1) 0 (dos k) (d 2) 0 0 1 (d 1 & 32 ? 1 0))) dbg))   ; alloc|write|tls
        ; w^x: headers + code r-x; literals r; .data through love_rela, bss in memsz, rw; the
@@ -1519,7 +1526,7 @@
                     (phf 1 6 (d0 - base - sk) d0 d0 (dend - d0) (bend - d0) pg)]
                  [(phf 1 7 0 base base (dend - base) (bend - base) pg)])
             + (img? ? [(phf 1 6 isho ist ist iszr iszr pg)])
-            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) 24 24 4)])
+            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) nz nz 4)])
             + (tls? ? [(phf 7 4 (tl0 - base - sk) tl0 tl0 (tl1 - tl0) (tl1 - tl0) tal)])
             ; ..and pt_gnu_stack rw: without it a 32-bit arm kernel reads every map as
             ; executable, for the process and all it execs
@@ -1830,10 +1837,11 @@
     (foldl (\ a l (ld-homeof objs l @ h
                      (a | (? ( h == 'text) 1 (elem h '(data bss nifs image)) 2 0))))
            4 ls)
-   ; a run row's lanes (atoms) and its `(flags N)` word (a pair)
-   (ld-fword? ('flags . _)) 1
+   ; a run row's lanes (atoms), its `(flags N)` word and its `(room N)`, the bytes it may fill
+   (ld-fword? (('flags || 'room) . _)) 1
    (ld-runlanes r) (filter (nil? * ld-fword?) >>r)
-   (ld-runflags r) (filter ld-fword? >>r @ f
+   (ld-runroom r) (filter (w \ ld-fword? w && <w == 'room) >>r @ f (two? f ? <><f))
+   (ld-runflags r) (filter (w \ ld-fword? w && <w == 'flags) >>r @ f
                       (two? f ? (<><f @ v
                                    (charm? v && 0 < v <= 7 ? 0 (scare 'link-run-flags v),
                                     v))))
@@ -1917,6 +1925,12 @@
                       (go >rs (copy? ? cur <w) <>w (copied || copy?)
                           ([kind start fo (<>w - fo) (<w - start) ls fl] . acc))))
                (go lruns org foff () ()))
+       ; -- each run within its room: an at run's from its start through the last loaded byte
+       ; (the copied loads ride after it), a copy run's memory
+       fend0 (last plan @ pN (pN 2 + pN 3))
+       _ (each ^#plan (i \ (: p (plan i) room (ld-runroom (lruns i))
+                              need (<p == 'copy ? (p 4) (fend0 - p 2))
+                              (? (room && need > room) (scare 'link-overfull [(p 1) need room]) 0))))
        ; -- the segments, (vaddr paddr fileoff filesz memsz flags) each
        (fladdr f) (org + f - foff)            ; a file offset -> the address it loads at
        ats (filter (r \ <r == 'at) plan)

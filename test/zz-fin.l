@@ -1,12 +1,12 @@
 (: f (test_get 'fail)
    ms (clock test_t0)
    s  (ms // 1000)
-   ms (ms % 1000)
-   p (? (ms < 10) ".00" (ms < 100) ".0" ".")
+   ms' (ms % 1000)
+   p (? (ms' < 10) ".00" (ms' < 100) ".0" ".")
    (do (putc 10)
 
      (putx (test_get 'count - tally f)) (puts " tests pass in ")
-     (putx s) (puts p) (puts (putx ms) (puts " seconds") (putc 10))
+     (putx s) (puts p) (puts (putx ms') (puts " seconds") (putc 10))
      (? f (do
       (putx #f) (puts " failed:") (putc 10)
       (each f (x \ do (puts "  ") (putx x) (putc 10)))

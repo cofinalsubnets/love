@@ -247,11 +247,11 @@
 ;; a shuffle's lanes, as llvm notes them: mask m picks lane i of source one below n, of
    ;; source two above, -1 a zero; a run from one source is one bracket. "" for no shuffle
    (od-masks d s1 s2 m)
-    (: n #m m (s1 = s2 ? (map (i \ i >= n ? (i - n) i) m) m)
+    (: n #m m' (s1 = s2 ? (map (i \ i >= n ? (i - n) i) m) m)
        (src i) (? (i < 0) 0 (i < n) 1 2)
        gs (foldl (\ g i (: k (src i)
                           (two? g && k > 0 && <<g = k ? ([k (<g 1 + [(i % n)])] . >g) ([k [(i % n)]] . g))))
-                 () m)
+                 () m')
        (d + " = " + xa-join "," (map (g \ (<g = 0 ? "zero"
                                           ((<g = 1 ? s1 s2) + "[" + xa-join "," (map show (g 1)) + "]")))
                                    (rev gs))))

@@ -32,8 +32,8 @@
    (ewmh-per tags vals) (foldl (a \ t \ a + vals) () tags)                       ; one row of vals per desktop
    (ewmh-track s win)                                                            ; read the window's strut; () if it has none
     (: vals (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT_PARTIAL"))
-       vals (two? vals ? vals (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT")))
-       st (strut-parse vals)
+       vals' (two? vals ? vals (x-getprop-atoms s win (ewmh-atom "_NET_WM_STRUT")))
+       st (strut-parse vals')
        (st ? (pin ewst 'struts ([win st] . filter (p \ <p != win) (ewst 'struts)), st)))
    (ewmh-untrack win) (pin ewst 'struts (filter (p \ <p != win) (ewst 'struts)))
 

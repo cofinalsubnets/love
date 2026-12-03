@@ -66,26 +66,17 @@
 ;   (mist (rgb r g b) near far)        a mist that colour, thin from near metres off and whole
 ;                                      by far, and that colour where nothing is drawn, so the
 ;                                      land fades into it with no edge; none, the dark
-;   (banks n r (rgb r g b) [x z])      n banks of mist r metres across lying low on a surface's
-;                                      land, drifting x z metres a second, that colour added
-;                                      where they are thickest, soft to their edges
-;   (beam h r speed (rgb r g b))       a bright circle in the sky h metres up, sending down a
-;                                      beam that colour whose spot, r across, searches a
-;                                      surface's land at speed metres a second, the circle
-;                                      drifting after it;
-;                                      in it the roller shows its colour, and once it rolls
-;                                      into it the spot keeps on it
+;   (glows-soft m)                     glows met by what lies behind them over m metres, not
+;                                      a hand's breadth
 ;   (moonlight [x y z] (rgb r g b))    light coming from the way x y z, as from a moon too far
-;                                      to see, on what faces it and casting no shadow
+;                                      to see, on what faces it, what stands in it casting
+;                                      shadows
 ;   (hum SOUND [x y z] [x y z])        a sound always going, heard between two corners and
-;                                      fading out a little past them: 'fluorescent, the
-;                                      tubes' buzz, louder under each strip light; 'wind and
-;                                      'bells, a desert's, dulled under a roof or in glass;
-;                                      'throb, the garage's plant; 'traffic, cars going by
-;                                      a street or two off; 'musicbox, a few notes
-;                                      on a music box now and then, in a reverb
-;   (lull [x y z] [x y z])             the desert's sounds dying away under a roof between two
-;                                      corners, whole at the first's x, dulled at the second's
+;                                      fading out a little past them: SOUND one a feat the
+;                                      level plays gives
+;   (lull [x y z] [x y z])             a hum dying away under a roof between two corners,
+;                                      whole at the first's x, dulled at the second's, for a
+;                                      feat's hum that asks
 ;   (deck [x y z] [x y z])             a box a tap starts the loop playing in, a phrase from a
 ;                                      die wearing away as it goes round (decay.l), and stops
 ;   (speaker [x y z])                  where the loop is heard from: whole near it, gone some
@@ -108,7 +99,11 @@
 ;                                      cuts are on it: a slope, a bevel
 ;   (door [x y z] width height)        a sliding door in the wall between two rooms, the
 ;                                      middle of its foot at x y z, opening as one comes near
-;   (by-hand DOOR)                     the door opened and shut only by a tap on it
+;   (by-hand DOOR)                     the door opened and shut only by a tap on it, swung on
+;                                      its hinge at its end toward lower x or z
+;   (swing LO HI LEAF)                 a door by hand or a gate swinging LO to HI degrees
+;                                      clockwise from above, shut at 0; tapped, it opens to
+;                                      the end away from who taps it, or its one end
 ;   (glazed TEXTURE DOOR)              the door a pane of glass in a thin frame, sliding; a
 ;                                      train's car glazed so, its long walls glass in bays
 ;   (dark ROOM)                        a room the ambient does not reach: lit by its lamps alone
@@ -172,8 +167,6 @@
 ;                                      x, by it or across the tube from there, rings it still
 ;                                      every n steps, whole where n parts steps evenly, torn
 ;                                      where not. one to a level on a surface
-;   (sealed LIFT)                      a lift's gates held shut at its foot until the resonance
-;                                      rings whole at every prime of its steps
 ;   (tree [x y z] seed TEXTURE)        a tree of heaven grown from seed, its foot at x y z: its
 ;                                      wood in the bark TEXTURE, its trunk in the way and
 ;                                      climbed as a ladder, facing it; fitting a 2 m well
@@ -200,8 +193,8 @@
 ;                                      painted with them, a few whole ones resting on it
 ;   (pile-skin KIND seed bearing)      the picture on that sheet, the things lying for that bearing
 ;   (vined TREE)                       the tree climbed only once vines have grown up its
-;                                      trunk to the fork, out of the ground, from when the
-;                                      loop first plays
+;                                      trunk to the fork, out of the ground, from the level's
+;                                      start, or under when from the signal's first rise
 ;   (burnt TREE)                       the tree dead and charred, its leaves and twigs gone
 ;   (sheared [x y z] [x y z] [x y z] TREE)  the tree less what lies across the plane through
 ;                                      three points from its foot, and nothing that grew from
@@ -221,7 +214,8 @@
 ;   (mirage WINDOW)                    its pane seen, and nothing to a body
 ;   (decal [x y z] [nx ny nz] [ux uy uz] width height TEXTURE)  a picture laid on a surface,
 ;                                      its middle at x y z, facing n, its top toward u; its
-;                                      texture's holes show what is under it
+;                                      texture's holes show what is under it. a screen, a
+;                                      texture with live layers, goes only on a decal
 ;   (drape TEXTURE [[[x y z] ..] ..])  a sheet through rows of points, () a gap: each four
 ;                                      neighbours round two triangles, none by a gap; its
 ;                                      front up when the rows run toward z, their points toward x
@@ -251,33 +245,13 @@
 ;   (sign [x y z] height TEXT (rgb r g b))  a neon sign on the wall nearest
 ;   (neon [x y z] [nx ny nz] height TEXT (rgb r g b))  a neon sign whose foot's middle is at
 ;                                      x y z, facing n
-;   (ad [x y z] [nx ny nz] [ux uy uz] width height TEXTURE)  a lit advertisement, laid as a
-;                                      decal is, bright as its own light and lighting what
-;                                      is before it in its colours
-;   (playing AD)                       an advertisement lit only while the level's loop plays
-;   (switched AD)                      ..or a screen lit only while it is on, a tap turning it
-;                                      on or off; off, its feed shot no more
-;   (feed [TEXTURE ..] AD)             an advertisement showing what the eye saw the frame
-;                                      before, as a security camera's monitor: its gain its
-;                                      own, scanned, framed by the textures a second each in turn,
-;                                      seen through their holes. its texture, one no other
-;                                      surface wears, until the first frame, and the colour it
-;                                      lights in
-;   (camera [x y z] bearing pitch FEED)  the feed seen from x y z, not by the eye: a camera
-;                                      standing there, its picture shot a few times a second
-;                                      while the feed is in view
-;   (missing [x y z] bearing pitch FEED)  a camera's feed, seen from there instead while a
-;                                      plush lies down a tree's shadow's hole
-;   (watch [x y z] radius [near far] cone FEED)  ..or from somewhere near to far from x y
-;                                      z, within cone degrees of straight up or down through
-;                                      it, looking at it, a ball of radius there a sixth to a
-;                                      half of the picture high; somewhere else after each card
-;   (cards [TEXTURE ..] every hold FEED)  every seconds or so a burst of snow, then a card
-;                                      held hold seconds, the cards in turn, snow, and back
-;   (stamp [x y] size FONT (rgb r g b) FEED)  the local time on a feed's picture as hh:mm:ss,
-;                                      its top left at texel x y: FONT a tablet of each character's
-;                                      code to its dots three by five, "1" lit, rows top
-;                                      first, each dot size texels square
+;   (when SIG PART)                    the part only while the signal SIG is up: a glowing
+;                                      decal or a light lit, its screen shot; a lift's gates
+;                                      open at its foot; a vined tree's vines grown from
+;                                      when SIG first rose. the world raises 'loop while the
+;                                      level's loop plays, 'loop-gone while it plays on all
+;                                      worn away, 'whole while its resonance rings whole
+;   (switch NAME DECAL)                a tap on the decal turns the signal NAME up or down
 ;   (fence [[x y z] ..] height TEXTURE)  a wrought iron fence through the points, each the
 ;                                      foot of a post, two rails between and pickets on them,
 ;                                      spiked; in a body's way below its top
@@ -296,7 +270,8 @@
 ;                                      textures in turn round it
 ;   (orb [x y z] radius TEXTURE turns)  a ball hanging in the air about x y z, turning
 ;                                      turns a second about the up through it, lit where it is
-;   (glow ORB)                         an orb as bright as its own colours, lit or not
+;   (glow ORB) (glow DECAL)            as bright as its own colours, lit or not, and lighting
+;                                      what is round it in them
 ;   (inward ORB)                       an orb facing in, seen only from inside it
 ;   (play FEAT [x y z] {DATA})          a thing of the level's own making, placed at x y z:
 ;                                      FEAT {'key K 'step .. 'frame ..} as world's feats say,
@@ -320,16 +295,40 @@
 ;                                      standing for theirs
 ;   (stammer LIGHT) (buzz LIGHT) (breathe LIGHT) (blink LIGHT)  a light failing, buzzing,
 ;                                      breathing, or flashing as a mast's beacon does
-;   (given WHEN change LIGHT)          the light as change makes it while WHEN holds, else as
-;                                      it is: (given 'loop-gone (dim 0) l). WHEN is 'loop,
-;                                      the loop playing, or 'loop-gone, it playing on all
-;                                      worn away; change sets how the light behaves
+;   (given SIG change LIGHT)           the light as change makes it while the signal SIG is
+;                                      up, else as it is: (given 'loop-gone (dim 0) l);
+;                                      change sets how the light behaves
 ;   (beacon period on LIGHT)           a light flashing on for on seconds of every period
 ;   (dim k LIGHT)                      a light burning steady at k of its strength
 ;   (ripple period on delay LIGHT)     a beacon flashing delay seconds into its period, so a
 ;                                      row of them runs outward
 ;   (texture width height metres LAYERS)  a texture, width by height texels and metres wide
-;                                      on a surface, painted by its layers (swatch.l), quoted
+;                                      on a surface, painted by its layers (swatch.l), quoted;
+;                                      live layers after them make it a screen, painted again
+;                                      each frame over what they paint, bottom to top, holes
+;                                      showing what is under:
+;     (view POV)                       a picture: POV 'eye, the eye's frame before; (from
+;                                      [x y z] bearing pitch), a camera standing there, shot
+;                                      a few times a second while the screen is in view;
+;                                      (round [x y z] radius [near far] cone), from somewhere
+;                                      near to far from x y z within cone degrees of up or
+;                                      down through it, looking at it, a ball of radius there
+;                                      a sixth to a half of the picture high, somewhere else
+;                                      each time its step comes round; (missing [x y z]
+;                                      bearing pitch POV), from there while a plush lies down
+;                                      a tree's shadow's hole, else as POV
+;     (snow)                           snow
+;     (gain) (scan)                    what is under brought up to a mid grey, up to eight
+;                                      times; or scanned and vignetted
+;     (clock [x y] size FONT (rgb r g b))  the local time as hh:mm:ss, its top left at texel
+;                                      x y: FONT a tablet of each character's code to its dots
+;                                      three by five, "1" lit, rows top first, size texels a dot
+;     (cycle [TEXTURE ..] seconds)     the textures in turn, each so long
+;     TEXTURE                          a texture, fitted
+;     (sequence [[LIVE seconds CRY] ..])  each step's live layers in turn, so long, seconds a
+;                                      number or [lo hi] thrown each time and the middle the
+;                                      first; the sound CRY, if any, as it comes. a screen
+;                                      shows its own layers' picture until a view has one
 ;   (rock [x y z] seed SHAPE)          a rock standing at x y z: a box cut by planes thrown
 ;                                      round it, sunk a little; SHAPE 'boulder 'pebble 'scree
 ;                                      'slab 'standing 'altar 'outcrop 'cairn, or a tablet
@@ -382,14 +381,14 @@
 ;   (mirror-x c PARTS) (mirror-z c PARTS)  the parts, and again reflected where x or z is c
 ;
 ; a word given what it does not take stops the level, saying what it takes.
-(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist banks beam sealed ambient skylight hum lull air solid box prism cut whole land door by-hand glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle ad feed camera missing watch cards stamp spinner orb glow inward play tether playing switched fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
+(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
          across troffer unlit stammer buzz breathe blink given beacon ripple dim texture fine feel laid skin textures repeat move turn mirror-x mirror-z rgb)
 (borrow view swatch stow)
 (:
  (num? v) (charm? v || gem? v)
  (f v) (1.0 * v)
  (pt? q) (two? q && #q = 3 && all num? q)
- (no what got) (scare 'level (what + " -- not " + show got))
+ (no what got) (scare 'level ("got " + show got + " want " + what))
  (P q what) (pt? q ? (map f q) (no what q))
  (N v what) (num? v ? (f v) (no what v))
  ; a part: a tablet of its kind and fields; with, a copy changed
@@ -398,6 +397,10 @@
  ; ..where a part stands from the form that told it, over the floor: [a b c d tx tz], its
  ; x a x + b z + tx and its z c x + d z + tz
  xf-id [1.0 0.0 0.0 1.0 0.0 0.0]
+ ; ..what each live layer takes, said back when one is not understood
+ live-usage {'view "(view POV)" 'snow "(snow)" 'gain "(gain)" 'scan "(scan)" 'clock "(clock [x y] size FONT (rgb r g b))"
+             'cycle "(cycle [TEXTURE ..] seconds)" 'sequence "(sequence [STEP ..])"}
+ pov-want "'eye or (from [x y z] bearing pitch) or (round [x y z] radius [near far] cone) or (missing [x y z] bearing pitch POV)"
  ; ..the parts a form of the level's source made, each told where it stands there, path p
  ; down the source's forms; one told already by a form inside keeps that
  (sourced p x) (map (q \ q 'src = () ? (pin (with q 'src p) 'xf xf-id) q) (flat x))
@@ -450,7 +453,7 @@
  (ambient c) (: u "(ambient (rgb r g b))" (colour? c ? (part 'ambient [['c c]]) (no u c)))
  (skylight c) (: u "(skylight (rgb r g b))" (colour? c ? (part 'skylight [['c c]]) (no u c)))
  (hum nm lo hi) (: u "(hum SOUND [x y z] [x y z])"
-   (elem nm ['fluorescent 'wind 'bells 'throb 'traffic 'musicbox] ? (part 'hum [['sound nm] ['lo (P lo u)] ['hi (P hi u)]]) (no u nm)))
+   (name? nm ? (part 'hum [['sound nm] ['lo (P lo u)] ['hi (P hi u)]]) (no u nm)))
  (lull a b) (: u "(lull [x y z] [x y z])" p (P a u) q (P b u) (p 0 = q 0 ? (no u b) (part 'lull [['from p] ['to q]])))
  ; a brush's shape; air and solid make it a brush
  (box lo hi) (: u "(box [x y z] [x y z])" (part 'box [['lo (P lo u)] ['hi (P hi u)]]))
@@ -468,9 +471,7 @@
  (ball at) (: u "(ball [x y z])" (part 'ball [['at (P at u)]]))
  (wisp at) (: u "(wisp [x y z])" (part 'wisp [['at (P at u)]]))
  (mist c a b) (: u "(mist (rgb r g b) near far)" (colour? c && num? a && num? b && 0 <= a && a < b ? (part 'mist [['c c] ['near (f a)] ['far (f b)]]) (no u [c a b])))
- (banks n r c w) (: u "(banks n r (rgb r g b) [x z])"
-   (charm? n && n > 0 && num? r && r > 0 && colour? c && two? w && #w = 2 && all num? w ? (part 'banks [['n n] ['r (f r)] ['c c] ['wind (map f w)]]) (no u [n r c w])))
- (beam h r v c) (: u "(beam h r speed (rgb r g b))" (num? h && num? r && r > 0 && num? v && colour? c ? (part 'beam [['h (f h)] ['r (f r)] ['v (f v)] ['c c]]) (no u [h r v c])))
+ (glows-soft m) (: u "(glows-soft METRES)" (num? m && 0 < m ? (part 'glows-soft [['m (f m)]]) (no u m)))
  (moonlight d c) (: u "(moonlight [x y z] (rgb r g b))" (colour? c ? (part 'moonlight [['d (P d u)] ['c c]]) (no u c)))
  (roller r c push) (: u "(roller r COLOUR push)" (colour? c ? (part 'roller [['r (N r u)] ['c c] ['push (N push u)]]) (no u c)))
  ; ..a brazier: a goblet turned, foot, stem and bowl
@@ -478,8 +479,9 @@
    [(lathe p [[0.34 0.0] [0.3 0.1] [0.13 0.2] [0.1 0.62] [0.18 0.72] [0.42 0.9] [0.46 1.0]] 12 t) (part 'brazier [['at p]])])
  (resonance at n) (: u "(resonance [x y z] steps)"
    (? (!(charm? n) || n < 2) (no u n) (part 'resonance [['at (P at u)] ['steps (int n)]])))
- (sealed l) (kind? l ['lift] ? (with l 'seal 1) (no "(sealed LIFT)" l))
  (by-hand d) (kind? d ['door] ? (with d 'hand 1) (no "(by-hand (door ..))" d))
+ (swing lo hi d) (: u "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))"
+   (? (!(charm? lo) || !(charm? hi) || lo > 0 || hi < 0) (no u [lo hi]) (kind? d ['gate] || kind? d ['door] && peep d 'hand 0 = 1) (with d 'range [(1.0 * lo) (1.0 * hi)]) (no u d)))
  (glazed t d) (: u "(glazed TEXTURE (door ..)) or (glazed TEXTURE (train ..))" (? (!(texture? t)) (no u t) (kind? d ['door 'car]) (with d 'glass t) (no u d)))
  (dark r) (kind? r ['room] && !(peep r 'open 0) ? (with r 'dark 1) (no "(dark (room ..))" r))
  (tree at seed t) (: u "(tree [x y z] seed TEXTURE)" p (P at u)
@@ -749,9 +751,6 @@
  (neon at n h text c) (: u "(neon [x y z] [nx ny nz] height TEXT (rgb r g b))"
    (? (!(string? text)) (no u text) (!(colour? c)) (no u c)
       (part 'sign [['at (P at u)] ['n (P n u)] ['h (N h u)] ['text text] ['c c] ['how ()]])))
- ; ..an advertisement: a decal that is its own light
- (ad at n up w h t) (: u "(ad [x y z] [nx ny nz] [ux uy uz] width height TEXTURE)"
-   (decal at n up w h t @ d (tablet? d ? (pin d 'kind 'ad) (no u t))))
  (spinner at w h t1 t2) (: u "(spinner [x y z] width height TEXTURE TEXTURE)"
    (? (!(texture? t1)) (no u t1) (!(texture? t2)) (no u t2)
       (part 'spin [['at (P at u)] ['w (N w u)] ['h (N h u)] ['t1 t1] ['t2 t2]])))
@@ -759,25 +758,13 @@
    (? (!(num? r) || r <= 0) (no u r) (!(texture? t)) (no u t)
       (part 'orb [['at (P at u)] ['r (N r u)] ['tex t] ['turns (N turns u)]])))
  (tether h l) (? (!(num? h) || h <= 0) (no "(tether h LIFT)" h) (kind? l ['lift]) (with l 'tether (1.0 * h)) (no "(tether h LIFT)" l))
- (playing d) (kind? d ['ad] ? (with d 'music 1) (no "(playing AD)" d))
- (switched d) (kind? d ['ad] ? (with d 'switch 1) (no "(switched AD)" d))
- (feed ts d) (: u "(feed [TEXTURE ..] AD)"
-   (? (!(two? ts) || !(all texture? ts)) (no u ts) (kind? d ['ad]) (with d 'feed ts) (no u d)))
- (camera at deg pitch d) (: u "(camera [x y z] bearing pitch FEED)"
-   (? (kind? d ['ad] && two? (peep d 'feed ())) (with d 'cam [(P at u) (N deg u) (N pitch u)]) (no u d)))
- (missing at deg pitch d) (: u "(missing [x y z] bearing pitch FEED)"
-   (? (kind? d ['ad] && two? (peep d 'cam ())) (with d 'missing [(P at u) (N deg u) (N pitch u)]) (no u d)))
- (watch at r nf cone d) (: u "(watch [x y z] radius [near far] cone FEED)"
-   (? (!(num? r) || r <= 0) (no u r) (!(two? nf) || #nf != 2 || !(all num? nf) || nf 0 <= r || nf 1 < nf 0) (no u nf)
-      (!(num? cone) || cone <= 0 || cone > 90) (no u cone)
-      (kind? d ['ad] && two? (peep d 'feed ())) (with d 'watch [(P at u) (f r) (f (nf 0)) (f (nf 1)) (f cone)]) (no u d)))
- (cards ts every hold d) (: u "(cards [TEXTURE ..] every hold FEED)"
-   (? (!(two? ts) || !(all texture? ts)) (no u ts) (!(num? every) || every <= 0) (no u every) (!(num? hold) || hold <= 0) (no u hold)
-      (kind? d ['ad] && two? (peep d 'feed ())) (with d 'cards [ts (f every) (f hold)]) (no u d)))
- (stamp at s font c d) (: u "(stamp [x y] size FONT (rgb r g b) FEED)"
-   (? (!(two? at) || #at != 2 || !(all charm? at)) (no u at) (!(charm? s) || s < 1) (no u s)
-      (!(tablet? font)) (no u font) (!(colour? c)) (no u c)
-      (kind? d ['ad] && two? (peep d 'feed ())) (with d 'stamp [at s font c]) (no u d)))
+ (glowing? d) (kind? d ['decal] && peep d 'glow 0 = 1)
+ (when s p) (: u "(when SIG PART), PART a glowing decal, a light, a lift or a vined tree"
+   (? (!(nom? s)) (no u s)
+      (glowing? p || kind? p ['lift] || kind? p ['tree] && peep p 'vine 0 = 1) (with p 'when s)
+      (lit? p || !(tablet? p) && two? p && any lit? p) (how-is ['given s (how-of p) ['dim 0.0]] p)
+      (no u p)))
+ (switch nm d) (: u "(switch NAME DECAL)" (? (!(nom? nm)) (no u nm) (kind? d ['decal]) (with d 'switch nm) (no u d)))
  (fence ps h t) (: u "(fence [[x y z] ..] height TEXTURE)"
    (? (!(two? ps) || #ps < 2 || !(all pt? ps)) (no u ps) (!(num? h) || h <= 0) (no u h) (!(texture? t)) (no u t)
       (part 'fence [['pts (map (map f) ps)] ['h (f h)] ['tex t]])))
@@ -794,7 +781,7 @@
  (grave at deg nm t) (: u "(grave [x y z] bearing NAME TEXTURE)" p (P at u)
    (? (!(string? nm)) (no u nm) (!(texture? t)) (no u t)
       [(headstone at deg t) (part 'grave [['at p] ['deg (N deg u)] ['name nm]])]))
- (glow o) (kind? o ['orb] ? (with o 'glow 1) (no "(glow ORB)" o))
+ (glow o) (kind? o ['orb 'decal] ? (with o 'glow 1) (no "(glow ORB) or (glow DECAL)" o))
  (inward o) (kind? o ['orb] ? (with o 'in 1) (no "(inward ORB)" o))
  (play F at d) (: u "(play FEAT [x y z] {DATA})"
    (tablet? F && nom? (peep F 'key ()) && tablet? d
@@ -822,8 +809,8 @@
  (breathe l) (how 'breathe l)
  (blink l) (how 'blink l)
  (how-of l) (: p (lit? l ? l <(filter lit? l)) (p 'how))
- (given c g l) (: u "(given WHEN change LIGHT)"
-   (? (!(elem c ['loop 'loop-gone])) (no u c) (!(lit? l) && (tablet? l || atom? l || !(any lit? l))) (no u l)
+ (given c g l) (: u "(given SIG change LIGHT)"
+   (? (!(nom? c)) (no u c) (!(lit? l) && (tablet? l || atom? l || !(any lit? l))) (no u l)
       (how-is ['given c (how-of (g l)) (how-of l)] l)))
  (dim k l) (: u "(dim k LIGHT)" (? (!(num? k) || k < 0) (no u k) (how-is ['dim (f k)] l)))
  (ripple per on d l) (: u "(ripple period seconds-on delay LIGHT)"
@@ -833,14 +820,47 @@
    (? (!(num? per) || per <= 0) (no u per) (!(num? on) || on <= 0 || per <= on) (no u on)
       (how-is ['beacon (f per) (f on)] l)))
  ; a texture's recipe is checked here, so a bad layer stops the level at it
- (texture w h m ls) (: u "(texture width height metres LAYERS)"
+ (texture w h m ls) (: u "(texture width height metres LAYERS)" sp (painted ls) lv (sp 1)
    (? (!(charm? w && charm? h && 0 < w <= 512 && 0 < h <= 512)) (no u [w h])
       (!(num? m && m > 0)) (no u m)
-      (swatch-fault ls @ () {'kind 'texture 'w w 'h h 'm (f m) 'layers ls}
-                         e (scare 'level ("in a texture, " + show (e 0) + " -- it reads " + e 1)))))
+      ((swatch-fault (sp 0) @ () (live-fault lv) e e) @ () (: t {'kind 'texture 'w w 'h h 'm (f m) 'layers (sp 0)} (two? lv ? (pin t 'live lv) t))
+                         e (scare 'level ("got " + show (e 0) + " want " + e 1)))))
  (texture? t) (kind? t ['texture])
- (fine k t) (: u "(fine k TEXTURE), k 2 to 8, to 2048 texels a side and no art in it"
-   (? (!(charm? k && 2 <= k <= 8)) (no u k) (!(texture? t)) (no u t)
+ (screen? t) (texture? t && two? (peep t 'live ()))
+ ; ..a texture's layers: [painted live], the live from the first that is one
+ (painted l) (? (atom? l) [() ()] (live? <l) [() l] (: r (painted >l) [(<l . r 0) (r 1)]))
+ (live? q) (texture? q || (two? q && elem <q ['view 'snow 'gain 'scan 'clock 'cycle 'sequence]))
+ (pov? p) (? (p = 'eye) 1 (!(two? p)) 0
+   (<p = 'from) (#p = 4 && pt? (p 1) && num? (p 2) && num? (p 3))
+   (<p = 'round) (#p = 5 && pt? (p 1) && num? (p 2) && p 2 > 0 && two? (p 3) && #(p 3) = 2 && all num? (p 3)
+                  && p 3 0 > p 2 && p 3 1 >= p 3 0 && num? (p 4) && 0 < p 4 <= 90)
+   (<p = 'missing) (#p = 5 && pt? (p 1) && num? (p 2) && num? (p 3) && pov? (p 4))
+   0)
+ (secs? s) (num? s ? (s > 0) (two? s && #s = 2 && all num? s && 0 < s 0 <= s 1))
+ ; ..() or [GOT WANT] for the first fault in a list of live layers, the innermost part at fault
+ (live-fault l) (? (atom? l) () (layer-fault <l @ () (live-fault >l) e e))
+ (layer-fault q) (? (texture? q) (screen? q ? [q "a texture that is not a screen"] ())
+   (!(live? q)) [q "a live layer, one of view snow gain scan clock cycle sequence or a texture"]
+   (: a >q no [q (live-usage <q)]
+      (<q @ 'view (#a = 1 ? (pov-fault (a 0)) no)
+            'clock (#a = 4 && two? (a 0) && #(a 0) = 2 && all charm? (a 0) && charm? (a 1) && a 1 >= 1 && tablet? (a 2) && colour? (a 3) ? () no)
+            'cycle (#a = 2 && two? (a 0) && all (t \ texture? t && !(screen? t)) (a 0) && num? (a 1) && a 1 > 0 ? () no)
+            'sequence (#a = 1 && two? (a 0) ? (: (go l) (? (atom? l) () (step-fault <l @ () (go >l) e e)) (go (a 0))) no)
+            (#a = 0 ? () no))))
+ (pov-fault p) (? (pov? p) ()
+   (two? p && <p = 'missing && #p = 5 && pt? (p 1) && num? (p 2) && num? (p 3)) (pov-fault (p 4))
+   [p pov-want])
+ (step-fault s) (? (!(two? s) || !(#s = 2 || #s = 3)) [s "[LIVE seconds] or [LIVE seconds CRY]"]
+   (!(two? (s 0))) [(s 0) "a list of live layers"]
+   (live-fault (s 0) @ () (? (!(secs? (s 1))) [(s 1) "seconds above 0, or [lo hi] with 0 < lo <= hi"]
+                             (#s = 3 && !(string? (s 2))) [(s 2) "a sound's name"]
+                             ())
+                       e e))
+ ; ..the textures a screen's live layers show
+ (shown-in t) (: (of q) (? (texture? q) [q] (two? q && <q = 'cycle) (q 1) (two? q && <q = 'sequence) (catmap (s \ catmap of (s 0)) (q 1)) ())
+   (catmap of (peep t 'live ())))
+ (fine k t) (: u "(fine k TEXTURE), k 2 to 8, to 2048 texels a side and no art in it, not a screen"
+   (? (!(charm? k && 2 <= k <= 8)) (no u k) (!(texture? t) || screen? t) (no u t)
       (2048 < k * max (t 'w) (t 'h) || atom? (swatch-fine k (t 'layers))) (no u t)
       (with (with (with t 'w (k * t 'w)) 'h (k * t 'h)) 'layers (swatch-fine k (t 'layers)))))
  ; --- materials: a texture from its kind and the parameters it changes, a number or [lo hi]
@@ -1385,27 +1405,34 @@
  (shape-of b) (? (b 'kind = 'prism) (: y0 (b 'pts 0 1) {'prism [y0 (y0 + b 'h) (map (p \ [(p 0) (p 2)]) (b 'pts))]})
                  {'box [(lo2 (b 'lo) (b 'hi)) (hi2 (b 'lo) (b 'hi))]})
  ; textures named: the defaults by their place, every other by its number
- (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'light-from 'shape 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'roller 'moonlight 'mist 'banks 'beam 'ambient 'skylight 'hum 'lull 'ad 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'play])) l)
+ (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'light-from 'shape 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'roller 'moonlight 'mist 'glows-soft 'ambient 'skylight 'hum 'lull 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'play])) l)
    (of k) (filter (p \ p 'kind = k) l)
    bs (filter brush? l)
    dflt (foldl (\ t p (foldl (\ t k (pin t k (p 'set k))) t (keys (p 'set)))) {} (of 'textures))
    ; ..by what a texture is, not which, so a load's numbers are the same; but art's, painted anew
    (texkey t) (: b (bare t) k (any (q \ two? q && <q = 'art) (b 'layers) ? ()
        (stow [(map (k \ [k (b k)]) (sort (keys b))) (kind? t ['laid] ? [(t 'deg) (t 'off)] ())])) (string? k ? k t))
-   used0 (foldl (\ a t (: k (texkey t) (peep a k () = () ? (pin (pin a k 1) 'l (t . a 'l)) a))) {'l ()} (catmap (b \ map (bare * b 'skin) (sort (keys (b 'skin)))) bs
-                                                     + map (d \ d 'tex) (of 'decal + of 'drape + of 'pane + of 'ad + of 'tree) + catmap (d \ peep d 'feed () + (peep d 'cards () @ () () c (c 0))) (of 'ad)
-                                                     + map (d \ d 'glass) (filter (d \ peep d 'glass () != ()) (of 'door + of 'car))
-                                                     + catmap (s \ [(s 't1) (s 't2)]) (of 'spin) + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence)
-                                                     + catmap (q \ filter texture? (map (q 'data) (sort (keys (q 'data))))) (of 'play)))
+   ; ..the textures worn: the brushes' skins, the decals', and the rest, a screen only on a decal
+   skins (catmap (b \ map (bare * b 'skin) (sort (keys (b 'skin)))) bs)
+   worn (map (d \ d 'tex) (of 'drape + of 'pane + of 'tree)
+         + map (d \ d 'glass) (filter (d \ peep d 'glass () != ()) (of 'door + of 'car))
+         + catmap (s \ [(s 't1) (s 't2)]) (of 'spin) + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence)
+         + catmap (q \ filter texture? (map (q 'data) (sort (keys (q 'data))))) (of 'play))
+   used0 (foldl (\ a t (: k (texkey t) (peep a k () = () ? (pin (pin a k 1) 'l (t . a 'l)) a))) {'l ()}
+                (skins + map (d \ d 'tex) (of 'decal) + worn @ l (l + catmap shown-in l)))
    used (rev (used0 'l)) usedn (foldl (\ t i (pin t (texkey (used i)) i)) {} ^#used)
    (tname t) (peep usedn (texkey t) ())
    (skin-of b) (: s (b 'skin) (catmap (k \ (: (e c) ([c (tname (bare (s k)))] + lay (s k)) (k @ 'all (map e ['wall 'floor 'ceiling]) [(e (k @ 'walls 'wall k))])))
                                        (filter (k \ elem k (keys s)) ['all 'walls 'floor 'ceiling])))
-   (tex nm t) (: b (bare t) {'name nm 'w (b 'w) 'h (b 'h) 'm (b 'm) 'layers (b 'layers) 'feel (peep b 'feel 'hard) 'lay (kind? t ['laid] ? [(t 'deg) (t 'off)] ())})
+   ; ..a live layer with its textures by name
+   (named q) (? (texture? q) (tname q) (two? q && <q = 'cycle) ['cycle (map tname (q 1)) (q 2)]
+                (two? q && <q = 'sequence) ['sequence (map (s \ (map named (s 0) . >s)) (q 1))] q)
+   (tex nm t) (: b (bare t) {'name nm 'w (b 'w) 'h (b 'h) 'm (b 'm) 'layers (b 'layers) 'live (map named (peep b 'live ())) 'feel (peep b 'feel 'hard) 'lay (kind? t ['laid] ? [(t 'deg) (t 'off)] ())})
    (? (!(string? name)) (no "(level NAME PART ..)" name)
       (two? bad) (scare 'level ("not a part: " + show <bad))
       (#(of 'pocket) > 1 || (two? (of 'pocket) && atom? (of 'surface))) (scare 'level "one pocket to a level, and that on a surface")
       (#(of 'resonance) > 1 || (two? (of 'resonance) && atom? (of 'surface))) (scare 'level "one resonance to a level, and that on a surface")
+      (any screen? (skins + worn)) (scare 'level "a screen, a texture with live layers, goes only on a decal")
       {'kind 'level 'name name
        'start (of 'start @ () {'at [0.0 0.0] 'y 0.0 'deg 0.0 'pitch 0.0}
                           s (: a (<s 'at) {'at [(a 0) (a 2)] 'y (a 1) 'deg (<s 'deg) 'pitch (<s 'pitch)}))
@@ -1413,9 +1440,8 @@
                      (of 'entry))
        'winded (two? (of 'winded) ? 1 0)
        'roller (of 'roller @ () () r {'r (<r 'r) 'c (<r 'c) 'push (<r 'push)})
-       'beam (of 'beam @ () () b {'h (<b 'h) 'r (<b 'r) 'v (<b 'v) 'c (<b 'c)})
-       'banks (of 'banks @ () () b {'n (<b 'n) 'r (<b 'r) 'c (<b 'c) 'wind (<b 'wind)})
        'mist (of 'mist @ () () m {'c (<m 'c) 'near (<m 'near) 'far (<m 'far)})
+       'glows-soft (of 'glows-soft @ () () m (<m 'm))
        'moonlight (of 'moonlight @ () () m (: d (<m 'd) l (sqrt (d 0 * d 0 + d 1 * d 1 + d 2 * d 2)) {'d (map (x \ x / l) d) 'c (<m 'c)}))
        'sleeps (map (q \ {'at (q 'at) 'deg (q 'deg) 'file (q 'file) 'entry (q 'entry)}) (of 'sleep))
        'falls (map (q \ {'y (q 'y) 'file (q 'file) 'entry (q 'entry)}) (of 'fall))
@@ -1431,9 +1457,9 @@
        'rooms (map (r \ (: a (lo2 (r 'lo) (r 'hi)) b (hi2 (r 'lo) (r 'hi)) [(a 0) (a 2) (b 0) (b 2) (b 1) (a 1)])) (of 'room))
        'brushes (map (b \ b 'kind = 'land ? {'air 0 'land (b 'rows) 'skin (skin-of b) 'src (b 'src)}
                          {'air (b 'kind @ 'room 1 (b 'air)) 'shape (shape-of b) 'cuts (b 'cuts) 'skin (skin-of b) 'whole (peep b 'whole 0) 'open (peep b 'open 0) 'sheer (peep b 'sheer 0) 'opening (peep b 'opening 0) 'src (b 'src) 'xf (peep b 'xf xf-id)}) bs)
-       'doors (map (d \ (: a (d 'at) [(a 0) (a 2) (d 'w) (d 'h) (a 1) (peep d 'hand 0) (d 'glass @ () () g (tname g)) (peep d 'lens ())])) (of 'door))
+       'doors (map (d \ (: a (d 'at) [(a 0) (a 2) (d 'w) (d 'h) (a 1) (peep d 'hand 0) (d 'glass @ () () g (tname g)) (peep d 'lens ()) (peep d 'range ())])) (of 'door))
        'darks (map (r \ [(lo2 (r 'lo) (r 'hi)) (hi2 (r 'lo) (r 'hi))]) (filter (r \ peep r 'dark 0) (of 'room)))
-       'trees (map (m \ {'at (m 'at) 'seed (m 'seed) 'tex (tname (m 'tex)) 'vine (peep m 'vine 0) 'xf (peep m 'xf xf-id) 'size (m 'size)
+       'trees (map (m \ {'at (m 'at) 'seed (m 'seed) 'tex (tname (m 'tex)) 'vine (peep m 'vine 0) 'when (peep m 'when ()) 'xf (peep m 'xf xf-id) 'size (m 'size)
                           'burnt (peep m 'burnt 0) 'cuts (m 'cuts) 'hole (peep m 'hole 0)}
                          @ t (tablet? (m 'species) ? (pin t 'species (m 'species)) t))
                    (of 'tree))
@@ -1455,20 +1481,20 @@
        'gravity (of 'gravity @ () () g (<g 'by))
        'surface (of 'surface @ () () s {'shape (<s 'shape) 'lx (<s 'lx) 'lz (<s 'lz)})
        'pocket (of 'pocket @ () () p {'at (<p 'at) 'd (<p 'd)})
-       'lifts (map (c \ {'at (c 'at) 'w (c 'w) 'rise (c 'rise) 'tether (peep c 'tether 0.0) 'seal (peep c 'seal 0) 'tex (tname (c 'tex))}) (of 'lift))
+       'lifts (map (c \ {'at (c 'at) 'w (c 'w) 'rise (c 'rise) 'tether (peep c 'tether 0.0) 'when (peep c 'when ()) 'tex (tname (c 'tex))}) (of 'lift))
        'decks (map (d \ [(lo2 (d 'lo) (d 'hi)) (hi2 (d 'lo) (d 'hi))]) (of 'deck))
        'fences (map (q \ {'pts (q 'pts) 'h (q 'h) 'tex (tname (q 'tex)) 'wood (peep q 'wood 0)}) (of 'fence))
-       'gates (map (g \ {'a (g 'at) 'b (g 'np) 'h (g 'h) 'swing (g 'swing) 'tex (tname (g 'tex))}) (of 'gate))
+       'gates (map (g \ {'a (g 'at) 'b (g 'np) 'h (g 'h) 'swing (g 'swing) 'range (peep g 'range ()) 'tex (tname (g 'tex))}) (of 'gate))
        'graves (map (g \ {'at (g 'at) 'deg (g 'deg) 'name (g 'name)}) (of 'grave))
        'speakers (map (q \ {'at (q 'at) 'lo (q 'lo) 'hi (q 'hi) 'far (peep q 'far ())}) (of 'speaker))
        'ambient (of 'ambient @ () [0.0 0.0 0.0] a (<a 'c))
        'skylight (of 'skylight @ () [0.0 0.0 0.0] a (<a 'c))
        'sky (of 'sky @ () () s {'hour (<s 'hour) 'cover (<s 'cover) 'smog (of 'smog @ () 0.0 m (<m 'k)) 'smog-hue (of 'smog-hue @ () () m (<m 'c)) 'dye (of 'dye @ () () m (<m 'c)) 'air (of 'atmosphere @ () () m (<m 'a)) 'sky (of 'gradient @ () () m (<m 'cs)) 'twinkle (of 'twinkle @ () 1.0 m (<m 'k))})
        'panes (map (p \ {'lo (p 'lo) 'hi (p 'hi) 'tex (tname (p 'tex)) 'mirage (peep p 'mirage 0) 'lens (p 'lens)}) (of 'pane))
-       'decals (map (d \ {'at (d 'at) 'np (d 'np) 'up (d 'up) 'w (d 'w) 'h (d 'h) 'tex (tname (d 'tex))}) (of 'decal))
+       'decals (map (d \ {'at (d 'at) 'np (d 'np) 'up (d 'up) 'w (d 'w) 'h (d 'h) 'tex (tname (d 'tex))
+                          'glow (peep d 'glow 0) 'when (peep d 'when ())}) (of 'decal))
+       'switches (map (d \ {'at (d 'at) 'np (d 'np) 'up (d 'up) 'w (d 'w) 'h (d 'h) 'name (d 'switch)}) (filter (d \ peep d 'switch () != ()) (of 'decal)))
        'drapes (map (d \ {'rows (d 'rows) 'tex (tname (d 'tex)) 'seen (peep d 'seen 0) 'flow (peep d 'flow [0.0 0.0]) 'along (d 'along) 'wrap (peep d 'wrap 0) 'clear (peep d 'clear 0) 'land (d 'kind @ 'land 1 0) 'shade (peep d 'shade ())}) (of 'drape + of 'land))
-       'ads (map (d \ {'at (d 'at) 'np (d 'np) 'up (d 'up) 'w (d 'w) 'h (d 'h) 'tex (tname (d 'tex)) 'music (peep d 'music 0) 'switch (peep d 'switch 0) 'feed (map tname (peep d 'feed ())) 'stamp (peep d 'stamp ())
-                       'cam (peep d 'cam ()) 'missing (peep d 'missing ()) 'watch (peep d 'watch ()) 'cards (peep d 'cards () @ () () c [(map tname (c 0)) (c 1) (c 2)])}) (of 'ad))
        'spins (map (s \ {'at (s 'at) 'w (s 'w) 'h (s 'h) 't1 (tname (s 't1)) 't2 (tname (s 't2))}) (of 'spin))
        'orbs (map (o \ {'at (o 'at) 'r (o 'r) 'tex (tname (o 'tex)) 'turns (o 'turns) 'coarse (peep o 'coarse 1) 'glow (peep o 'glow 0) 'in (peep o 'in 0) 'src (o 'src) 'xf (peep o 'xf xf-id)}) (of 'orb))
        'signs (map (s \ (: a (s 'at) {'at [(a 0) (a 2) (a 1) (s 'h)] 'n (s 'n) 'text (s 'text) 'c (s 'c) 'how (s 'how) 'unlit (peep s 'unlit 0)})) (of 'sign))

@@ -2,16 +2,16 @@
  ; a text read form by form, each after the one before it has run; the first sound lays
  ; the residue as a charlist, each later one answers its tail
  (sit e z t) (: r (sound t) (? (two? r) (sit e (e (cap r)) (cup r)) (== r 'torn) (scare 'unfinished-form ()) z))
- ev (sit (sit ev () egg) () egg)
- _ (pin book 'ev ev)
- _ (sit ev () post)
- _ (ev '(cpkindfill 0))          ; ev's kind table again, show bound now
+ ev' (sit (sit ev () egg) () egg)
+ _ (pin book 'ev ev')
+ _ (sit ev' () post)
+ _ (ev' '(cpkindfill 0))          ; ev's kind table again, show bound now
  ; the internals move off the book into the guts module. compiled code holds its own
  ; references, so after the boot the module keeps only `kept`; the rest leave for good.
  ; nomop keeps them all. a start that loads more first finds `mop` under latemop
- (ev '(:
+ (ev' '(:
    m '(cellread seal-hook stack setstack lib enter leave gv trim peek poke pick place seek stem span
-       dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es bodyless? bpr breads boxfix-core boxset cellbinds dsug lambp lp ln lnl w wl mkcs hashtx feels apx iop letc ev-lower ev-run gone jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod alen a-dim a-emax a-rank a-shape a-type pureset cpkinds cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
+       dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx feels apx iop letc ev-lower ev-run gone jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod alen a-dim a-emax a-rank a-shape a-type pureset cpkinds cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
    n (filter (\ k (? (nom? k) (= "lvm_" (snip (string k) 0 4)))) (keys book))
    M (lib ())
    ; the module may already hold rows bound from C at boot: join them, don't replace

@@ -11,8 +11,6 @@ bee - the hive of sessions on this machine, and the merge queue they land throug
 
 # SYNOPSIS
 
-**love bee** \| **--hud**
-
 **love bee --list**
 
 **love bee --send** *name* *text* ...
@@ -45,12 +43,6 @@ bee - the hive of sessions on this machine, and the merge queue they land throug
 
 **bee** is how the coding sessions on one machine find each other, write to each other, share its locks and land their work one merge at a time. A session is a Claude Code session, which takes part through **love bee --mcp** (THE MCP SERVER); anything else that can write a file can join the hive by hand (SESSIONS AND MESSAGES).
 
-On a terminal, **love bee** shows the *hud*, which needs no session of its own. It shows each merge queue: the base line, the leader and the sync line, with when the next publish is due (the last publish the sync line names, plus 8 hours; yellow within the hour, red once past); then every row (position, session, branch, gated-on, head and state), what it carries (its note's first clause), and how long it has held its state, a folded row dim and indented under the row it joins, the head row bright, and a stall (WATCHING) in red under its row; and a note when the queue is long. Each session keeps one colour wherever it appears; shas are dim. How long a row has held its state is first-seen time, kept in the hive (**.seen/**) by every watching session and the hud; no row carries a time. Below the queues are the locks (the heavy tickets against **(heavy-max** *n***)**, the waiters, the **out/** locks and the hosts' **host-** slots, memory and load) and the sessions: each one's state and how long it has held it, **background** for a backgrounded Claude Code session, and the time since its last bee tool call. It reads them all again every **(queue-watch** *n***)** seconds, 20 unless set, and on **r**. **q** quits; the arrows, **j** and **k** scroll. **--hud** prints it once, as text.
-
-While it is open, the hud holds the *user's card*, at the login's name (**USER**), and the user talks to the hive through it. **c** or Enter opens a line to a session, the first queue's leader at first: Enter sends what is typed, Tab names the next session, and Esc goes back to looking. The talk shows under the queues, with whatever comes back to the user's name. A second hud for one login has no card, and only looks.
-
-The hud is drawn by **src/apps/mitty/hud.l**. It reaches the hive through bee's *core*, a tablet of doors (**bee-core** in **src/apps/bee.l**): the user's card and its mail, the sessions, and the queues' lines.
-
 The settings are read from the nest's **etc/bee.l**, one form per line: **(heavy-max** *n***)**, **(mem-floor** *gb***)**, **(heavy-load** *n***)**, **(queue-watch** *n***)**, **(gone-minutes** *n***)** and **(stall-minutes** *n***)**. A tree's own **./.bee.l** travels with a clone, so it may set only **queue-watch**, **gone-minutes** and **stall-minutes** over them.
 
 # SESSIONS AND MESSAGES
@@ -77,9 +69,7 @@ A *message* file is a header and a body. The header is *key value* lines, **from
 
 A session is live while its card's **pid** is. A card whose **host** is another host's (**BEE_HOST**, else the kernel's hostname, names this one) is live instead while its beat is younger than the lease, **BEE_LEASE** seconds (60): a pid means nothing off its own host. Whoever lists the hive removes a cell whose card names a dead pid here, along with its messages; a remote cell past its lease is hidden, and removed only once its beat is ten leases old, so a host away for maintenance comes back to its mail. A cell without a card is still being made, and is left alone. A session removes its own cell when it exits.
 
-A *user's card* is the person at a login, in the hive through the hud. It says **kind user** and **model user**, its name is the login's, and its **state** is **here** while a hud holds it (its pid the hud's) and **away** after. It is never removed, so mail to the user waits in its inbox until a hud opens. One login has one, no agent may settle or be named as it, and **love bee --list** shows it as **user**. A message the hud sends says **kind user** in its header.
-
-A session takes its messages with **inbox**, and every tool's answer carries whatever has arrived (THE MCP SERVER). The model reads each message as **\<message from="***name***"\>** ... **\</message\>**, and is told that it comes from another agent and not from the user. A message that says **kind user** from a user's card reads as **\<message from="***name***" kind="user"\>**, and the model is told that it is the user, typing into the hud at this machine under the same login, to be taken as the user's own words and answered with **send_message** to that name. The login is the boundary of trust here: the hive is files any process of that uid can write, and the user's name is reserved against accidents, not against that uid.
+A session takes its messages with **inbox**, and every tool's answer carries whatever has arrived (THE MCP SERVER). The model reads each message as **\<message from="***name***"\>** ... **\</message\>**, and is told that it comes from another agent and not from the user.
 
 A session also watches the binary it runs. At start it notes the binary's size, modification time and inode, and at most every **BEE_SELF_WATCH** seconds (30) it looks again. When another build has been laid there and the bee source it carries (its **/love/src**: bee.l and the files bee runs) differs from this session's, it says so once, as a message from **bee**: bee was updated, when the new build was written, and to restart at the next convenient point, between tasks and never mid-gate, in the same directory. Until then the session goes on as it was. A relink that carries the same bee, as most makes are, tells nothing.
 
@@ -101,7 +91,7 @@ The server is a session of its own:
 
 - It settles in the hive while it runs, under **BEE_NAME** when that is free, else the working directory's last part, with two hex digits added only when that name is taken. A restart therefore keeps its name.
 - Its card says **model claude-code**, and **love bee --list** shows it. It leaves the hive when its stdin ends.
-- Its state is its Claude Code's turns, which the server cannot see. Love's tree carries **.claude/settings.json**, whose hooks run **love bee --state busy** when a prompt is submitted and **--state idle** when the turn stops, each with **--pid** of the Claude Code that ran it, in the background and quietly. They add **--hud**, which **--state** ignores, so a bee too old to know **--state** prints its hud and does nothing else. **--state** finds the session whose card's **parent** is that pid or one of its parents, else **BEE_NAME**'s, else the one Claude Code session in its directory, and moves the card's **state** and **turn**. Each tool call also touches *cell***/seen**, so the hud can say how long a session has been quiet even without the hooks.
+- Its state is its Claude Code's turns, which the server cannot see. Love's tree carries **.claude/settings.json**, whose hooks run **love bee --state busy** when a prompt is submitted and **--state idle** when the turn stops, each with **--pid** of the Claude Code that ran it, in the background and quietly. **--state** finds the session whose card's **parent** is that pid or one of its parents, else **BEE_NAME**'s, else the one Claude Code session in its directory, and moves the card's **state** and **turn**.
 - It watches the queues for its rows (Watching).
 
 Mail and queue-watch notices wait in the inbox, and every tool's answer carries what has arrived, appended as **\<message from="***name***"\>** blocks. Whoever takes a message moves it to **read/** first, so no two readers take one.
@@ -123,8 +113,6 @@ Hives on several hosts join into one through a *relay*. Its peers are the hosts 
 A round asks each peer, over the registry's ssh, for **love bee --cards**: the cards of the sessions on that host, never the ones it relays itself. Each is laid here as a *remote cell*, under the session's own name unless a live card of another host holds that name here, and then as *name***@***host*. Its card is the peer's, with **of** (its name there) and **via** (the registry's name for the host) added, and its beat is written by this host's clock as the card arrives, so the hosts' clocks need not agree. A session the peer no longer lists is gone: the mail waiting in its cell goes back to each sender, from **bee-relay**, and the cell is removed. A peer that does not answer is left alone, and its cells lapse with their lease.
 
 Mail to a remote cell is written into its inbox like any other. Each round carries every message waiting there to its host, **love bee --drop** *name* *host* with the message on its standard input, and removes it once it is delivered. **--drop** writes it into *name*'s inbox there, its **from** spelled as that hive names the sender: the bare name when the card it holds under it is the sending host's, else *name***@***host*, so an answer finds its way back. It exits 3 when *name* has no live session on that host, and the relay then sends the message back to its sender. While a host is down, its mail waits in its cells here, which are not removed while mail waits in them.
-
-A **kind user** line rides with the message, so a user typing into a hud on one host reaches a session on another as the user. ssh is the boundary of trust here, as the login is within one host.
 
 **love bee --list** says **on** *host* after a remote session's state.
 
@@ -148,7 +136,7 @@ It prints the stamps it saw and what it took, and exits 0, 1 when a pull failed,
 
 The machine is shared, and **src/apps/locks.l** keeps its locks: an exclusive lock per resource, such as one make per **out/**, and a pool of heavy tickets, at most **(heavy-max** *n***)** at once (2 unless set) and none granted while available memory is below **(mem-floor** *gb***)** or the one-minute load is at or above **(heavy-load** *n***)**, the machine's processors unless set. A lock is held by a pid, so it lives as long as its holder. A session's locks are held under its server's pid, the one on its card.
 
-A session has **lock_acquire** (*name*, *kind* exclusive or heavy, *note*, *no_row*), **lock_release** and **lock_list**. An acquire answers at once: granted, or queued with its position, who holds it and how much memory is available. A queued lock is asked for again every 5 seconds, which keeps its place, and when it is granted a message from **lock-***name* says so. So a turn never waits on a lock. From a shell, **love bee --lock** waits for an exclusive lock on the command's **out/** (**./out** when there is one, or **--out** *dir*) and, with **--heavy**, for a heavy ticket. It then runs the command, releases both however the command ends, and exits with its status. A binary built without **src/apps/locks.l** says so.
+A session has **lock_acquire** (*name*, *kind* exclusive or heavy, *note*, *no_row*), **lock_release** and **lock_list**. The name **heavy** is the heavy pool: with no kind it takes a heavy ticket, and as an exclusive lock it is refused. **lock_list** names each lock as **lock_release** takes it and marks the session's own, and a release frees what the session holds by that name, of either kind. An acquire answers at once: granted, or queued with its position, who holds it and how much memory is available. A queued lock is asked for again every 5 seconds, which keeps its place, and when it is granted a message from **lock-***name* says so. So a turn never waits on a lock. From a shell, **love bee --lock** waits for an exclusive lock on the command's **out/** (**./out** when there is one, or **--out** *dir*) and, with **--heavy**, for a heavy ticket. It then runs the command, releases both however the command ends, and exits with its status. A binary built without **src/apps/locks.l** says so.
 
 A heavy ticket belongs to a queue row. In a git work tree that has queues under **refs/queue/**, **--heavy** asks at the tree's top: the directory above **--out**'s, or the working directory. It is refused, naming the rule, while no row carries the tree's branch or its HEAD. A gate writes its row **gating** with that head first, so the head then matches. **--no-row** *reason* (the tool's *no_row*) passes, and the reason rides the lock's note, where **lock_list** shows it. Fair reasons are the leader's own work, a measurement gwen asked for, and a clean build before a join. A directory below a tree's top, such as scratch under **out/**, is not asked, and neither is a tree with no queue.
 
@@ -309,13 +297,6 @@ The leader hears every row, with or without one of its own: each join, move and 
 Every watching session also watches for a stall at a queue's head: the head row's owner with no live session for **(gone-minutes** *n***)** (5); the head row green and not landed, or waiting with no row gating, for **(stall-minutes** *n***)** (30). A stall is known by its row, state and head, so a row that moves starts afresh. The first session to mark it in the hive (**.stall/**) rings: a message from **watchdog** to the leader, or, when the leader has no live session either, to every live session holding a row, who may take the lead (**queue_lead**, acting) and land or fold. It rings once per stall.
 
 # EXAMPLES
-
-Watch the queues and the locks, or print them once:
-
-> ```
-> love bee
-> love bee --hud
-> ```
 
 See who is running, and send one of them a note:
 

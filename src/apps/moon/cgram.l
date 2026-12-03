@@ -39,7 +39,7 @@
     (: nm (tkv t)
        (? (elem nm '("__func__" "__FUNCTION__" "__PRETTY_FUNCTION__") && string? (ps 'fnname)) ['str (ps 'fnname)]
           (: ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
-             (cint? ev ? (enumnum ps ev) ['var nm]))))
+             (cint? ev ? (enumnum ps nm ev) ['var nm]))))
    (cx-num ps t)
     (: k (tkk t) v (tkv t)
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
@@ -47,6 +47,7 @@
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
           (k = 'flo) ['flo (cflo v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
+          (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flo (cflo v)]])
           ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo v)]]]]))
    (cx-wstr ps t)
     (: ety (pwel ps (tkk t))
@@ -222,7 +223,7 @@
                                                         ("!=" "NE") ("&&" "ANDAND") ("||" "OROR")) @ (_ n) n "ASNOP")) 0])
                  ["&" "*" "+" "-" "~" "!" "/" "%" "<" ">" "^" "|" "<<" ">>" "<=" ">=" "==" "!=" "&&" "||"
                   "+=" "-=" "*=" "/=" "%=" "&=" "|=" "^=" "<<=" ">>="] +
-             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum flo flof iflo) +
+             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum flo flof flol iflo) +
              '((str "STR" 21) (wstr "WSTR" 21) (str16 "WSTR" 21) (str32 "WSTR" 21)) +
              '((sizeof "SIZEOF" 15) (if "IF" 13) (else "ELSE" 16) (while "WHILE" 13) (do "DO" 16)
                (for "FOR" 13) (switch "SWITCH" 13) (goto "GOTO" 14) (break "BREAK" 16)

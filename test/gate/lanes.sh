@@ -175,7 +175,7 @@ for f in $(cat "$d/ship") out/love out/love.raw out/.dist-cat.l out/lib; do [ -e
 roflags=
 for p in $rpre $ship; do roflags="$roflags -o $p"; done
 # a strict box's lanes are strict there too, and its TERM and LANG: bee hands a host only
-# PATH, HOME and LANG=C
+# PATH, HOME and LANG=C. LOVE_CACHE is this tree's out/ and never goes: the host's make names its own
 rst=
 [ -z "$rlanes" ] || { . test/gate/skip.sh; gate_strict && rst=LOVE_GATE_STRICT=1; }
 for v in TERM LANG LC_ALL; do eval "x=\${$v:-}"; [ -z "$x" ] || rst="$rst $v=$x"; done
@@ -187,7 +187,7 @@ for v in TERM LANG LC_ALL; do eval "x=\${$v:-}"; [ -z "$x" ] || rst="$rst $v=$x"
 worker() {
   while [ ! -f "$d/off-$1" ] && l=$(pop "$2" "$3" "${4:-}"); do
     s=$(date +%s)
-    out/love bee --on lanes --where "name=$1" ${4:+--whole} --in "$rd" --at "$sha" -- env $rst make --no-print-directory $roflags "$l" > "$d/$l.log" 2>&1
+    out/love bee --on lanes --where "name=$1" ${4:+--whole} --in "$rd" --at "$sha" -- env -u LOVE_CACHE $rst make --no-print-directory $roflags "$l" > "$d/$l.log" 2>&1
     r=$?
     grep -qE '^(BAKE|LOVE|RAW)[[:space:]]+out/love(\.raw)?$' "$d/$l.log" && { touch "$d/off-$1"; r=love; }
     [ $r = love ] || [ $r -eq 0 ] || ! grep -q 'REFUSED: a strict box' "$d/$l.log" || {

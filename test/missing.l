@@ -27,23 +27,23 @@
 (test (42 = (an-g 0)))
 (hear 0)
 
-; eager reads see let*, closures letrec*: a bare pre-pin read is the outer binding, a closure's the cell
+; every row sees every row: a read before its row has run takes the outer binding, missing with none
 (hear welp)
 (: an-outer 99)
 (test
- (99 = (: a an-outer an-outer 2 a))              ; the bare pre-pin read is the book's an-outer
- ((:) = (: a an-local an-local 2 a))            ; ... and of nothing, the zero point
+ (99 = (: a an-outer an-outer 2 a))             ; the book's an-outer answers
+ ((:) = (: a an-local an-local 2 a))            ; ... and with none, missing
  (2 = (: a an-local an-local 2 an-local))
  ((:) = (: f (_ \ an-cell) v (f 0) an-cell 5 v))  ; the closure's read is the cell: the point pre-pin
  (5 = (: f (_ \ an-cell) v (f 0) an-cell 5 (f 0)))) ; ... and the value, once pinned
-; nested and shadowed: the outer answers only eager pre-pin reads, never a closure's
+; nested and shadowed: likewise, the nearest outer binding answers
 (: an-outer2 42)
 (test
- (43 = (1 @ q (: an-outer2 (an-outer2 + 1) an-outer2)))      ; shadowed constant, nested: the outer 42 + 1
- (43 = ((p \ (: p (p + 1) p)) 42))                           ; ..and a shadowed lambda param, alike
- ((:) = (99 @ an-o3 (: f (_ \ an-o3) r (f 0) an-o3 42 r))) ; ..the closure's read is the cell, outer in scope
- (2 = (: b 1 b (b + 1) b))                                   ; a rebind within one chain still
- (43 = (: c 42 d (c + 1) d)))                                ;   reads the previous value, and folds
+ (42 = (1 @ q (: an-outer2 an-outer2 an-outer2)))           ; shadowed constant, nested
+ (42 = ((p \ (: q p p 5 q)) 42))                           ; ..and a shadowed lambda param
+ (99 = (99 @ an-o3 (: f (_ \ an-o3) r (f 0) an-o3 42 r)))  ; ..and a closure's read before the pin
+ (2 = (: b 1 b' (b + 1) b'))                                 ; a primed name is its own,
+ (43 = (: c 42 d (c + 1) d)))                                ;   reads the previous one, and folds
 (hear 0)
 
 ; the help hears the cell miss too; the payload is the binding-site nom

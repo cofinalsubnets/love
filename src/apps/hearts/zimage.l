@@ -250,7 +250,7 @@
      enable_uart=1
      disable_splash=1
      """ + "\n" + add + (0 < #add && add (#add - 1) != 10 ? "\n" "") + "[tryboot]\nkernel=Image.new\n")
-   cmdline "console=ttyS1,115200 rdinit=/bin/helm panic=5\n"
+   cmdline' "console=ttyS1,115200 rdinit=/bin/helm panic=5\n"
    ; the zero 2 w's bootcode hands start.elf the tryboot flag only under tryboot_a_b: both
    ; modes name this one part, and config.txt's [tryboot] picks the file
    autoboot ("""
@@ -303,7 +303,7 @@
        _ (2 * #kernel + 16 * 1048576 < fsz * 512 || gone "the boot part holds no second Image")
        pa mib  pd (pa + fsz)
        boot (fatimg pa "BOOT" fsz [["autoboot.txt" autoboot] ["config.txt" (config (fwopt "config.add"))]
-                       ["cmdline.txt" (0 < #cl ? cl cmdline)]
+                       ["cmdline.txt" (0 < #cl ? cl cmdline')]
                        ["bootcode.bin" (fw "bootcode.bin")] ["start.elf" (fw "start.elf")]
                        ["fixup.dat" (fw "fixup.dat")] ["LICENCE.broadcom" (fw "LICENCE.broadcom")]
                        ["Image" kernel] ["bcm2837-rpi-zero-2-w.dtb" dtb]])

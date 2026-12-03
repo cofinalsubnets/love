@@ -84,6 +84,9 @@ Start the interactive shell:
 **XDG_DATA_HOME**
 :   The nest's parent, as `$XDG_DATA_HOME/love`, when **LOVE_NEST** is unset.
 
+**LOVE_CACHE**
+:   Where love keeps what it can make again: the compiled C runtime (`moon/`), lore's scenes (`lore/`), the GPU helper (`glhelp/`). When unset, `cache/` in the nest, made on first use. Set and empty, or with **LOVE_NEST** set and empty, nothing is cached. A cache that cannot be written is gone without, never an error. Each love sets it to what it resolved, for its children; a build sets it to its own `out/cache`.
+
 # FILES
 
 `pack/NAME/`, in the nest

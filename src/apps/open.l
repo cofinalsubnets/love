@@ -20,7 +20,7 @@
  (open-main as)
   (as @ [x] (? (getenv "LOVE_DROID" @ p (string? p && 0 < #p)) (open-droid x)
                (love-os = 'macos) (open-run "open" x)
-               (elem love-os ['linux 'freebsd 'netbsd]) (open-run "xdg-open" x)
+               (elem love-os ['linux 'freebsd 'netbsd 'dragonfly]) (open-run "xdg-open" x)
                (udie 1 ("open: nothing opens things on " + show love-os)))
         _ (udie 2 open-usage))
  _ (pins (cite 'verbs 'tab) 'open (udoor 'open open-main open-usage 1 1)))

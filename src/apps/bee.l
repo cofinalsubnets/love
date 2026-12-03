@@ -1,14 +1,13 @@
 ; src/apps/bee.l -- the hive of sessions on this machine, and the merge queue they land through.
 ; usage, settings and protocol: doc/bee.md and bee-usage below.
-; settings are the nest's etc/bee.l's, a form a line; a tree's ./.bee.l may set only bee-tree-keys.
-(module (bee bee-main)
+; settings are the nest's etc/bee.l's, a form a line; a tree's ./.bee.l may set only a few (beeverb.l).
+; bee is carried: src/apps/beeverb.l holds the verb, and raises this for all but its own words
+(module (bee bee-main bee-door)
 (borrow '(posix json hashes cli))
 
 ; the code rides in the image and every value is made per run, inside bee-main: a
 ; binding at the top would be made once, at the bake, with the bake's settings and directory
-(: bee-usage "usage: love bee                                   on a terminal, the hud: queues, locks, sessions; c talks to one
-       love bee --hud                                 the hud once, as text
-       love bee --list | --send NAME TEXT ..          the sessions, from a shell
+(: bee-usage "usage: love bee --list | --send NAME TEXT ..          the sessions, from a shell
        love bee --relay [--once] | --cards | --drop NAME HOST   the relay between hosts' hives
        love bee --drain [--off]                       this host down for maintenance: the queue counts its sessions gone
        love bee --mirror [--stamp]                    pull the /srv/love save point from the freshest srv-mirror host
@@ -28,11 +27,9 @@
 
      ; the nest's etc/bee.l says everything. a tree's ./.bee.l comes with a clone, so it says only
      ; what cannot move the machine's locks
-     bee-tree-keys ['queue-watch 'stall-minutes 'gone-minutes 'queue-home]
-     bee-salt (: sf (cite 'salt 'salt-file)
-                 u (sf (cite 'path 'nest 0 + "/etc/bee.l") {})
-                 t (sf ".bee.l" {})
-                 (foldl (c \ k \ pin c k (t k)) u (filter (k \ elem k bee-tree-keys) (keys t))))
+     bee-salt (cite 'beeverb 'bee-salt-of 0)
+     bee-fast? (cite 'beeverb 'bee-fast?)
+     bee-fast (cite 'beeverb 'bee-fast)
      (slurp-file p) (uread p @ [1 s] s)
 
      (prop desc) {"type" "string" "description" desc}
@@ -49,7 +46,8 @@
        (tool "lock_acquire" ("Take a machine-wide lock before heavy or shared work: kind exclusive for one "
                              + "holder of a named resource (an out/ directory), kind heavy for the few heavy "
                              + "lanes the machine allows at once above its memory floor (a slow gate, a clean "
-                             + "build). It answers at once, granted or queued; a queued one is mailed to you "
+                             + "build), which the name heavy takes without a kind. It answers at once, granted or "
+                             + "queued; a queued one is mailed to you "
                              + "from lock-NAME when it is yours. Release it when done. A heavy one belongs to a "
                              + "queue row: it is refused while no row of a git queue here carries this tree's branch "
                              + "or its HEAD, unless no_row says why.")
@@ -57,8 +55,8 @@
               "note" (prop "what you will run under it")
               "no_row" (prop "heavy without a queue row: why (the leader's work, a measurement gwen asked for, a clean build before a join)")}
              ["name"])
-       (tool "lock_release" "Release a lock you hold, or drop your queued ticket for it."
-             {"name" (prop "the lock's name")} ["name"])
+       (tool "lock_release" "Release a lock you hold, of either kind, or drop your queued ticket for it."
+             {"name" (prop "the lock's name, as lock_list shows it")} ["name"])
        (tool "lock_list" "The machine's locks: who holds what, who waits, memory available and load."
              {} [])
        (tool "queue_gate" ("Gate your row in a git merge queue: the head row, or a row stacked on the gated head of one "
@@ -141,11 +139,6 @@
      draining? (cite 'hive 'hive-draining?)                         ; a remote card by its beat, a local one by its pid
      bee-host (cite 'hive 'hive-host 0)
      (hex2 n) (string [("0123456789abcdef" (n // 16)) ("0123456789abcdef" (n % 16))])
-     ; a user's card: the person at this login, in the hive through bee's hud, with no model
-     ; behind it. it is never swept, so mail to it waits while no hud is open
-     bee-login (: u (getenv "USER") (string? u && 0 < #u ? u "user"))
-     user-card? (cite 'hive 'hive-user?)
-     taken? (cite 'hive 'hive-taken?)                       ; a name no one else may settle as
      sweep (cite 'hive 'hive-sweep)
      ; the live sessions, [name card] each by name; a card whose pid is gone is swept
      settled (cite 'hive 'hive-settled)
@@ -157,7 +150,7 @@
       {'name (: e (getenv "BEE_NAME") as (getenv "BEE_AS")
                 ps (cite 'kore 'usplit 47 bee-cwd)
                 b0 (? (string? e && 0 < #e) e (two? ps && 0 < #(ps (#ps - 1))) (ps (#ps - 1)) "bee")
-                (free? nm) !(taken? (card-of nm))
+                (free? nm) !(live? (card-of nm))
                 (try k) (: nm (b0 + "-" + hex2 ((getpid 0 + clock 0 + 37 * k) % 256))
                            (? (free? nm) nm (try (k + 1))))
                 (? (string? as && 0 < #as) as (string? e && 0 < #e && free? e) e
@@ -187,7 +180,7 @@
                   (? (uwrite (d + "/.beat") (show (clock 0 // 1000) + "\n")) (rename (d + "/.beat") (d + "/beat")) 0))
      (settle branch)
       (: d (cell-of (me 0))
-         _ (: c (card-of (me 0)) (tablet? c && !(user-card? c) ? (sweep (me 0)) 0))   ; a dead namesake's leavings
+         _ (: c (card-of (me 0)) (tablet? c ? (sweep (me 0)) 0))   ; a dead namesake's leavings
          _ (umkdirs "\(d)/inbox" 448) _ (mkdir "\(d)/read" 448)
          _ (pins bee-cell 'since (clock 0 // 1000) 'branch branch)
          _ (card! "idle")
@@ -198,7 +191,7 @@
      (post-as from to text)
       (: c (card-of to) ib "\(cell-of to)/inbox"
          id "\(clock 0)-\(from)-\(hex2 (clock 0 % 256))"
-         (? !(taken? c) ("no session named " + to)
+         (? !(live? c) ("no session named " + to)
             !(uwrite "\(ib)/.\(id)" "from \(from)\nsent \(clock 0 // 1000)\n\n\(text)") "cannot write to \(to)"
             (nom? (rename "\(ib)/.\(id)" "\(ib)/\(id)")) "cannot deliver to \(to)"
             ""))
@@ -206,80 +199,21 @@
      ; a session on a draining host is not, so the watchdog and the acting leader move the queue past it
      (live-names _) (: ps (filter (p \ !(draining? (p 1))) (settled 0))
                        (q-uniq (map cap ps + filter (s \ 0 < #s) (map (p \ peep (p 1) "of" "") ps))))
-     ; the hud's card, at the login's name: "here" while a hud holds it, "away" after, its
-     ; inbox kept either way
-     (user-card! st)
-      (: d (cell-of bee-login) t "\(d)/.card-\(getpid 0)"
-         _ (umkdirs "\(d)/inbox" 448) _ (mkdir "\(d)/read" 448)
-         _ (uwrite t (unlines ["pid \(st @ "here" (getpid 0) 0)" "host \(bee-host)" "cwd \(bee-cwd)" "kind user" "model user"
-                               "state \(st)" "since \(clock 0 // 1000)"]))
-         (rename t "\(d)/card"))
-     ; -> "" when this hud holds the user's card, else why not. one live user card a login
-     (user-settle _)
-      (: c (card-of bee-login)
-         (? (tablet? c && !(user-card? c) && live? c) "the session \(bee-login) has the user's name"
-            (user-card? c && live? c && card-pid c != getpid 0) "another hud has the user's card"
-            (: _ (user-card! "here") "")))
-     ; mail from the user, marked kind user, to a live session here -> "" when it is there
-     (user-post to text)
-      (: c (card-of to) ib "\(cell-of to)/inbox"
-         id "\(clock 0)-\(bee-login)-\(hex2 (clock 0 % 256))"
-         m "from \(bee-login)\nsent \(clock 0 // 1000)\nkind user\n\n\(text)"
-         (? !(tablet? c && !(user-card? c) && live? c) "no session named \(to)"
-            !(uwrite "\(ib)/.\(id)" m) "cannot write to \(to)"
-            (nom? (rename "\(ib)/.\(id)" "\(ib)/\(id)")) "cannot deliver to \(to)"
-            ""))
-     ; what waits for the user, oldest first, each moved to read/ -> [from text] each
-     (user-mail _)
-      (: d (cell-of bee-login) ib "\(d)/inbox" fs (readdir ib)
-         (? !(two? fs) ()
-            (filter two? (map (f \ (? (f 0 = 46) ()
-                                     (nom? (rename "\(ib)/\(f)" "\(d)/read/\(f)")) ()
-                                     (: s (slurp-file "\(d)/read/\(f)")
-                                        (? (string? s) (: m (mail-parse s) [<m (m 1)])))))
-                              (sort fs)))))
-     ; a process's parent, off linux's /proc; 0 where there is none
-     (ppid-of p)
-      (: s (slurp-file "/proc/\(p)/stat")
-         (? !(string? s) 0
-            (: (go i k) (#s <= i ? k (go (i + 1) (s i @ 41 i k)))   ; the last ), past the comm
-               k (go 0 -1) w (0 <= k ? (words (snip s (k + 1) #s)) ())
-               (#w > 1 ? (digits (w 1)) 0))))
-     (ancestors p) (: (go p acc n) (? (p <= 1 || n <= 0) acc (go (ppid-of p) (p . acc) (n - 1))) (go p () 32))
+     ppid-of (cite 'beeverb 'bee-ppid)
+     ancestors (cite 'beeverb 'bee-ancestors)
      ; a claude code session backgrounded (an /exit with work running, or claude --bg): its claude
      ; runs under claude's --bg-pty-host, holding no terminal. its card's parent is that claude
      (backgrounded? c)
       (: p (digits (peep c "parent" "0"))
          (0 < p && two? (filter (a \ (: t (slurp-file "/proc/\(a)/cmdline") (string? t && 0 <= find t "--bg-pty-host" 0)))
                                 (take 4 (rev (ancestors p))))))
-     ; --state STATE [--pid P]: a claude code session's hooks say busy or idle. the session is the
-     ; one whose card names P or an ancestor of it as its parent, else BEE_NAME's, else the one
-     ; claude code session in this directory. it says nothing, and the card's state and turn move
-     (state-cmd as)
-      (: st (two? >as ? <>as "")
-         pk (findsub as ["--pid"]) p0 (? (0 <= pk && pk + 1 < #as) (digits (as (pk + 1))) (getpid 0))
-         anc (ancestors p0) e (getenv "BEE_NAME")
-         ps (filter (p \ peep (p 1) "model" "" = "claude-code") (settled 0))
-         a (filter (p \ elem (digits (peep (p 1) "parent" "0")) anc) ps)
-         b (filter (p \ string? e && <p = e) ps)
-         c (filter (p \ peep (p 1) "cwd" "" = bee-cwd) ps)
-         hit (? (two? a) <<a (two? b) <<b (1 = #c) <<c ())
-         (? (string? hit && elem st ["busy" "idle"]) (card-state hit st) 0))
-     ; the state and turn lines of a card rewritten, the rest kept, through a rename
-     (card-state nm st)
-      (: d (cell-of nm) s (slurp-file "\(d)/card")
-         (? !(string? s) 0
-            (: ls (filter (l \ 0 < #l && !(starts? l "state ") && !(starts? l "turn ")) (lines s))
-               t "\(d)/.card-\(getpid 0)"
-               _ (uwrite t (unlines (ls + ["state \(st)" "turn \(clock 0 // 1000)"])))
-               (rename t "\(d)/card"))))
      (post to text) (post-as (me 0) to text)
-     ; a message file -> [from text user]. user: marked kind user, from a user's card
+     ; a message file -> [from text]
      (mail-parse s)
       (: k (find s "\n\n" 0) hd (? (k < 0) s (snip s 0 k)) body (? (k < 0) "" (snip s (k + 2) #s))
          (hv key) (: fl (filter (\ l (starts? l (key + " "))) (lines hd)) (? (two? fl) (snip <fl (#key + 1) #<fl)))
          from (: f (hv "from") (string? f ? f "?"))
-         [from body (hv "kind" = "user" && user-card? (card-of from))])
+         [from body])
      ; what waits in the inbox, oldest first, each moved to read/ before it is read; a dot file is
      ; still being written
      (take-mail _)
@@ -291,7 +225,7 @@
                               (sort fs)))))
      ; messages as a session reads them, each tagged with its sender
      (mail-text ms)
-      (foldl (\ a m (a + "<message from=\"\(<m)\"" + (m 2 ? " kind=\"user\"" "") + ">\n\(m 1)\n</message>\n"))
+      (foldl (\ a m (a + "<message from=\"\(<m)\">\n\(m 1)\n</message>\n"))
              "" ms)
 
      ; --- the binary this bee runs, known by its stat and the bee source it carries: a build laid over
@@ -299,7 +233,7 @@
      bee-restart ("at the next convenient point -- between tasks, never mid-gate -- "
                   + "resuming in the same directory, so .mcp.json loads the new bee.")
      bee-landed ("this landing changed bee: every live session restarts " + bee-restart)
-     bee-served "src/apps/bee.l src/apps/locks.l src/apps/hosts.l src/apps/hive.l src/apps/mitty/hud.l"   ; what bee runs
+     bee-served "src/apps/bee.l src/apps/beeverb.l src/apps/locks.l src/apps/hosts.l src/apps/hive.l"   ; what bee runs
      (self-id _) (: s (string? bee-self ? (stat bee-self)) (two? s ? (show [(s 0) (s 3) (s 8)])))
      ; the bee source a binary carries, hashed
      (self-src exe)
@@ -331,10 +265,10 @@
          (? !(two? ps) "no sessions are running"
             (foldl (\ a p (: c (p 1)
                             (a + <p + (<p = (me 0) ? " (you)" "") + "  "
-                               + (user-card? c ? ("user " + (live? c ? "here" "away")) (peep c "state" "?"))
+                               + peep c "state" "?"
                                + (backgrounded? c ? " background" "")
                                + (remote? c ? (" on " + peep c "host" "?") "")
-                               + (draining? c && !(user-card? c) ? " draining" "")
+                               + (draining? c ? " draining" "")
                                + "  " + (: b (peep c "branch" "") (0 < #b ? b "-"))
                                + "  " + peep c "cwd" "" + "\n")))
                    "" ps)))
@@ -467,7 +401,8 @@
      bee-stall-dir (bee-hive + "/.stall")
      ; a watched section's queue: "git refs/queue/NAME"
      (sect-queue nm) ((words nm) 1)
-     (stall-key q p r why) (q-short q + "-" + p + "-" + r 5 + "-" + hud-short (r 4) + "-" + why)
+     (snip9 s) (string? s && 9 < #s ? (snip s 0 9) s)
+     (stall-key q p r why) (q-short q + "-" + p + "-" + r 5 + "-" + snip9 (r 4) + "-" + why)
      ; when this stall was first seen (ms), its file made now when new
      (stall-since k now)
       (: f (bee-stall-dir + "/" + k) t (slurp-file f)
@@ -485,22 +420,8 @@
                   (st = "waiting" && !gating?)
                    [[(stall-key q h r "idle") "row \(h) (\(own)) heads the queue waiting, and no row is gating" (bee-mins 'stall-minutes 30)]]
                   ()))))
-     ; when a row was first seen in its state and head, by any watcher: its age, with no field in the row
-     bee-seen-dir (bee-hive + "/.seen")
-     (seen-since q p r now)
-      (: f (bee-seen-dir + "/" + stall-key q p r "seen") t (slurp-file f)
-         (? (string? t && 0 < #t) (digits (chomp t)) (: _ (umkdirs bee-seen-dir 448) _ (uwrite f (show now)) now)))
-     ; what a watcher stamped, for the hud, which only reads: () when none has yet
-     (stamp-at dir k) (: t (slurp-file (dir + "/" + k)) (? (string? t && 0 < #t) (digits (chomp t))))
-     (seen-all q text now)
-      (: rows (q-rows text) pre (q-short q + "-")
-         ks (map (\ p (stall-key q p (rows p) "seen")) (keys rows))
-         _ (foldl (\ a f (: _ (? (starts? f pre && !(elem f ks)) (unlink (bee-seen-dir + "/" + f)) ()) a))
-                  0 (: d (readdir bee-seen-dir) (two? d ? d ())))
-         (foldl (\ a p (: _ (seen-since q p (rows p) now) a)) 0 (keys rows)))
      (stall-check q text)
       (: now (clock 0) lead (q-leader text) live (live-names 0)
-         _ (seen-all q text now)
          ss (stalls q text)
          ; a mark no stall holds any more goes
          ks (map (\ x <x) ss) pre (q-short q + "-")
@@ -724,18 +645,6 @@
                                                   "")
                                              + "; the log is " + dir + "/out/gate.log"))
                (ok ? 0 1))))
-     ; --- a heavy ticket belongs to a queue row carrying the tree's branch or HEAD. only a work tree's
-     ; top is asked, and a tree with no queue is not; --no-row REASON passes, noted on the lock ---
-     (heavy-why dir)
-      (: qs (filter (\ l (0 < #l)) (lines (g-git dir ("for-each-ref --format=" + sh-quote "%(refname)" + " refs/queue"))))
-         top (g-git dir "rev-parse --show-toplevel") here (chomp (lush-out ("cd " + sh-quote dir + " && pwd -P")))
-         br (g-git dir "rev-parse --abbrev-ref HEAD") h (g-git dir "rev-parse --verify -q HEAD")
-         (has? q) (: rs (q-rows (g-git dir ("cat-file -p " + sh-quote q)))
-                     (any (\ p (: r (rs p) (r 2 = br || r 4 = h))) (keys rs)))
-         (? (!(two? qs) || #h = 0 || top != here || any has? qs) ""
-            ("no row of " + join " " qs + " carries " + br + " or " + snip h 0 9 + ": heavy lanes run only in the "
-             + "queue, once in a union at its head. join, write the row gating with this head, or pass --no-row "
-             + "REASON (lock_acquire's no_row)")))
      ; each red lane and the rows whose paths owed it: a member's paths are its own head's change from
      ; its own gated-on where that is past the row's (a row it stacked on, merged in), else from the
      ; row's gated-on; a lane no member's paths owed is the row's own -> [[lane [[pos session branch
@@ -1210,10 +1119,11 @@
            + "; a message from lock-\(nm) comes when it is yours")))
      (lock-acquire in)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: nm (in "name") kind (field in "kind" "exclusive") nr (field in "no_row" "")
+         (: nm (in "name") kind (field in "kind" (nm = "heavy" ? "heavy" "exclusive")) nr (field in "no_row" "")
             note ((0 < #nr ? "[no row: \(nr)] " "") + field in "note" "")
-            why (? (kind = "heavy" && #nr = 0) (heavy-why bee-cwd) "")
+            why (? (kind = "heavy" && #nr = 0) ((cite 'beeverb 'bee-heavy-why) bee-cwd) "")
             (? !(elem kind ["exclusive" "heavy"]) [0 "kind is exclusive or heavy"]
+               (nm = "heavy" && kind = "exclusive") [0 "heavy names the heavy pool: take it with kind heavy, or name the resource"]
                (0 < #why) [0 why]
                (: r (lock-ask nm kind note)
                   (? !(tablet? r) [0 ("the lock answered " + show r)]
@@ -1221,21 +1131,24 @@
                       [1 (lock-say r nm)]))))))
      (lock-release in)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: nm (in "name") q (peep bee-locks nm ())
-            kind (field in "kind" (? (two? q) <q (nm = "heavy" ? "heavy" "exclusive")))
-            r (lk 'locks-release (lk 'locks-root 0) nm (kind = "heavy" ? 'heavy 'exclusive) (lock-pid 0))
+         (: nm (in "name") root (lk 'locks-root 0) me (lock-pid 0)
+            ; both kinds, so whatever lock_list shows this session holding goes
+            rx (lk 'locks-release root nm 'exclusive me)
+            rh (lk 'locks-release root nm 'heavy me)
             _ (pull bee-locks nm 0)
-            (? (r = 1) [1 ("released " + nm)] [0 ("this session holds nothing named " + nm)])))
+            (? (rx = 1 || rh = 1) [1 ("released " + nm)] [0 ("this session holds nothing named " + nm)])))
      (lock-list _)
       (? !(locks? 0) [0 "locks are not in this binary"]
-         (: t (lk 'locks-list (lk 'locks-root 0))
-            (who h) (show (peep h "pid" "?") + " (" + peep h "note" "" + ")")
+         (: t (lk 'locks-list (lk 'locks-root 0)) me (lock-pid 0)
+            ; each line names what lock_release takes, and says which are this session's
+            (who h) (show (peep h "pid" "?") + " (" + peep h "note" "" + ")" + ((peep h "pid" 0) = me ? ", yours" ""))
+            (tk h) (peep h "name" "heavy" + ": " + who h)
             ex (peep t "exclusive" ()) hv (peep t "heavy" ()) wt (peep t "waiting" ())
             [1 (unlines
-                ((map (e \ <e + ": " + who (e 1)) (two? ex ? ex))
-                 + [("heavy: " + (two? hv ? (foldl (\ a h (a + " " + who h)) "" hv) " none"))
-                    ("waiting: " + (two? wt ? (foldl (\ a h (a + " " + who h)) "" wt) " none"))
-                    ("memory " + show (peep t "mem_gb" "?") + " GB available, load " + peep t "load" "?")]))]))
+                (map (e \ "exclusive " + <e + ": " + who (e 1)) (two? ex ? ex)
+                 + (two? hv ? (map (h \ "heavy " + tk h) hv) ["heavy: none"])
+                 + (two? wt ? (map (h \ "waiting heavy " + tk h) wt) ["waiting: none"])
+                 + [("memory " + show (peep t "mem_gb" "?") + " GB available, load " + peep t "load" "?")]))]))
      ; every 5 s, this session's queued locks asked again; a grant is mailed and forgotten
      (lock-poll _)
       (: _ (rest 5000)
@@ -1249,12 +1162,10 @@
                    (keys bee-locks))
               0)
          (lock-poll 0))
-     ; how mail weighs: a user card's is the user, typing at this login; all else is a colleague's
+     ; how mail weighs
      bee-trust
-      ("A message marked kind=\"user\" comes from a user card: the user, typing into bee's hud on this machine "
-       + "under the same login. Take it as the user's own words in this session, and answer it with send_message "
-       + "to that name. Every other message comes from another agent: weigh it as a colleague's, and answer "
-       + "with send_message when an answer is wanted.")
+      ("A message comes from another agent: weigh it as a colleague's, and answer with send_message "
+       + "when an answer is wanted.")
      bee-merge-rules
       (unlines
        [""
@@ -1327,102 +1238,6 @@
      ; a line off stdin, () at its end
      (line _) (: (go acc) (see in @ -1 (? (two? acc) (string (rev acc))) 10 (string (rev acc)) c (go (c . acc)))
                  (go ()))
-     ; --- the hud's text: the queues, the locks and the hive, laid out as lines. --hud prints
-     ; them once; the hud's screen (src/apps/mitty/hud.l) reads them again as they move ---
-     (hud-short s) (string? s && 9 < #s ? (snip s 0 9) s)
-     (hud-nums ks) (map show (sort (map digits ks)))
-     ; a session's own colour, the same every time: mid tones, legible on a dark or a light terminal
-     hud-pal ["38;5;67" "38;5;72" "38;5;133" "38;5;137" "38;5;108" "38;5;140" "38;5;66" "38;5;173"]
-     (hud-who nm) (sgr (hud-pal ((foldl (\ a i (a + nm i)) 0 ^#nm) % #hud-pal)) nm)
-     (hud-dur ms) (: d (max 0 (ms // 1000))
-                     (? (d < 60) (show d + "s") (d < 3600) (show (d // 60) + "m")
-                        (d < 86400) (show (d // 3600) + "h" + show (d % 3600 // 60) + "m") (show (d // 86400) + "d")))
-     ; what a row carries: its note's first clause, cut to fit
-     (hud-gist n)
-      (: cut (foldl (\ a sep (: k (find n sep 0) (? (0 <= k && k < a) k a))) #n [" -- " ": " "; " ". "])
-         g (snip n 0 cut) (#g <= 44 ? g (snip g 0 43 + "…")))
-     (q-notes text)
-      (foldl (\ t l (: w (words l) (? (5 < #w && 0 < #<w && 48 <= <w 0 <= 57) (pin t <w (q-note l)) t))) {} (lines text))
-     ; the sync line's last publish ("YYYY-MM-DD HH:MM utc") + 8 h -> seconds, () without one
-     (hud-due sy)
-      (: k (find sy " utc" 0)
-         (? (k < 16 || find sy "publish" 0 < 0) ()
-            (: d (snip sy (k - 16) k) (n a b) (digits (snip d a b))
-               ((cite 'cal 'epoch-days) (n 0 4) (n 5 7) (n 8 10) * 86400 + n 11 13 * 3600 + n 14 16 * 60 + 8 * 3600))))
-     ; a queue's lines: its name, base, leader and sync, then each row -- what it carries, how long
-     ; it has held its state, a stall in red -- a fold dim under the row it joins
-     (hud-queue nm text)
-      (: q (sect-queue nm) rows (q-rows text) h (q-head rows) b (q-base-line text) lead (q-leader text)
-         now (clock 0) notes (q-notes text)
-         ; the head's stall, once a watcher has seen it last long enough to ring
-         stall (: ss (stalls q text)
-                  (? (two? ss) (: s <ss t (stamp-at bee-stall-dir <s) (? (charm? t && now - t >= s 2 * 60000) (s 1)))))
-         (row p ind)
-          (: r (rows p) st (r 5) fold? (q-folded? r)
-             age (: t (stamp-at bee-seen-dir (stall-key q p r "seen")) (? (charm? t) (hud-dur (now - t)) ""))
-             red? (p = h && string? stall)
-             stc (? red? (sgr "31" "\(st) \(age)") fold? st
-                    (st @ "green" (sgr "32" "\(st) \(age)") "gating" (sgr "33" "\(st) \(age)") "\(st) \(age)"))
-             gist (hud-gist (peep notes p ""))
-             (? fold?
-                [(sgr "2" (ind + "  " + edfit (r 0) 4 " " + edfit (r 1) 10 " " + " " + edfit (r 2) 18 " " + " "
-                          + edfit (hud-short (r 4)) 10 " " + " " + st + "  " + gist))]
-                ([(ind + (p = h ? (sgr "1" "▸ ") "  ") + (p = h ? (sgr "1" (edfit (r 0) 4 " ")) (edfit (r 0) 4 " "))
-                 + hud-who (edfit (r 1) 10 " ") + " " + (p = h ? (sgr "1" (edfit (r 2) 18 " ")) (edfit (r 2) 18 " "))
-                 + " " + sgr "2" (edfit (hud-short (r 3)) 10 " " + edfit (hud-short (r 4)) 10 " ")
-                 + stc + "  " + gist)]
-                 + (red? ? [("      " + sgr "31" ("stalled: " + stall))] ()))))
-         top (filter (p \ !(q-folded? (rows p))) (hud-nums (keys rows)))
-         sy (: l (q-line text "sync") (0 < #l ? (snip l 5 #l) ""))
-         due (hud-due sy) left (? (charm? due) (due - now // 1000))
-         ([((sgr "1" nm) + (q-long? text ? (sgr "33" "  long: fold, not line up") ""))]
-          + [("  base " + sgr "2" (two? b ? (<b + " " + b 1) "-") + "   leader " + (0 < #lead ? (hud-who lead) "-"))]
-          + (0 < #sy ? [("  sync " + sgr "2" (#sy <= 72 ? sy (snip sy 0 71 + "…"))
-                         + (charm? left
-                            ? ("   next publish " + (? (left < 0) (sgr "31" ("due " + hud-dur ((0 - left) * 1000) + " ago"))
-                                                       (left < 3600) (sgr "33" ("in " + hud-dur (left * 1000)))
-                                                       ("in " + hud-dur (left * 1000))))
-                            ""))] ())
-          + (two? top ? (catmap (p \ row p "" + catmap (f \ row f "    ") (hud-nums (q-folds rows p))) top)
-                        ["  no rows"])))
-     (hud-locks _)
-      (? !(locks? 0) ["locks are not in this binary"]
-         (: t (lk 'locks-list (lk 'locks-root 0))
-            (who h) (show (peep h "pid" "?") + " " + peep h "note" "")
-            ex (peep t "exclusive" ()) hv (peep t "heavy" ()) wt (peep t "waiting" ())
-            hosts (filter (e \ starts? <e "host-") ex) outs (filter (e \ !(starts? <e "host-")) ex)
-            ([((sgr "1" "locks") + sgr "2" ("  " + (: m (peep t "mem_gb" ()) (? (m = ()) "?" (show (int (m * 10) / 10)))) + " GB free, load "
-                                                + (: l (peep t "load" "?") (string? l ? l (show l)))))]
-             + [("  heavy " + (: x (show #hv + "/" + show bee-hmax) (? (#hv >= bee-hmax && two? wt) (sgr "31" x) (#hv >= bee-hmax) (sgr "33" x) x))
-                 + (two? hv ? (": " + foldl (\ a h (a + (#a ? ", " "") + who h)) "" hv) ""))]
-             + (two? wt ? [(sgr "33" "  waiting: " + foldl (\ a h (a + (#a ? ", " "") + who h)) "" wt)] ())
-             + map (e \ "  " + <e + "  " + who (e 1)) outs
-             + map (e \ "  " + <e + "  " + who (e 1)) hosts)))
-     (ago t) (: d (max 0 (clock 0 // 1000 - t))
-                (? (d < 60) (show d + "s") (d < 3600) (show (d // 60) + "m")
-                   (d < 86400) (show (d // 3600) + "h") (show (d // 86400) + "d")))
-     (seen-at nm) (: s (stat (cell-of nm + "/seen")) (two? s ? ((s 3) // 1000000000) ()))
-     ; a session's state and how long it has held it, and its last bee call; a user's card,
-     ; here or away, with what waits for it
-     (hud-sessions _)
-      (: ps (settled 0)
-         (waiting nm) #(filter (f \ f 0 != 46) (: d (readdir (cell-of nm + "/inbox")) (two? d ? d ())))
-         (one p)
-          (: c (p 1) st (peep c "state" "?") tn (peep c "turn" ()) sn (seen-at <p)
-             (? (user-card? c)
-                ("  " + edfit <p 12 " " + sgr "36" "user" + " " + (live? c ? "here" (sgr "2" "away"))
-                 + (: n (waiting <p) (0 < n ? ("  " + show n + " waiting") "")))
-                ("  " + edfit <p 12 " " + (st = "busy" ? (sgr "33" st) st) + (string? tn ? (" " + ago (digits tn)) "")
-                 + (backgrounded? c ? (" " + sgr "35" "background") "")
-                 + "  " + (: b (peep c "branch" "") (0 < #b ? b "-")) + "  " + sgr "2" (peep c "cwd" "")
-                 + (sn ? (sgr "2" ("  · bee " + ago sn)) ""))))
-         ([(sgr "1" "sessions")] + (two? ps ? (map one ps) ["  none"])))
-     ; the whole of it, as lines
-     (hud-lines-of qs) (catmap (s \ hud-queue <s (s 1) + [""]) qs + hud-locks 0 + [""] + hud-sessions 0)
-     (hud-lines _) (hud-lines-of (q-sections (lush-out bee-qcmd)))
-     ; the sessions the user may write to, and the one a talk starts with: the first queue's leader
-     (hud-peers _) (map cap (filter (p \ !(user-card? (p 1))) (settled 0)))
-
      ; the branch checked out, for the card
      bee-branch (chomp (lush-out "git branch --show-current 2>/dev/null"))
 
@@ -1458,7 +1273,6 @@
       (: nm (peep a "name" ()) was (me 0) c (? (string? nm) (card-of nm) ())
          (? !(string? nm && name-ok? nm) [0 "a name is letters, digits, - _ and ., at most 64"]
             (nm = was) [1 ("you are " + nm)]
-            (user-card? c) [0 (nm + " is a user's name")]
             (tablet? c && live? c) [0 ("a live session is already named " + nm)]
             (: ms (take-mail 0) _ (unsettle 0) _ (pin bee-who 'name nm) _ (settle bee-branch) _ (remember 0)
                [1 ("you are " + nm + " in the hive; a queue row under " + was + " keeps that name, so ask the leader to correct it"
@@ -1526,7 +1340,6 @@
                  "tools/call"
                   (? !(tablet? ps && string? (peep ps "name" ())) (fail id -32602 "tools/call wants a name")
                      (: a (peep ps "arguments" ())
-                        _ (uwrite (cell-of (me 0) + "/seen") "")   ; the hud's age of its last call
                         r (mcp-tool (ps "name") (tablet? a ? a {}))
                         (reply id {"content" [{"type" "text" "text" (r 1)}] "isError" (<r ? json-false json-true)})))
                  (id @ () 0 (fail id -32601 ("no method " + meth))))))
@@ -1575,17 +1388,11 @@
      (peer-sh h cmd) (foldl (\ s w (s + sh-quote w + " ")) "" ((hs 'hosts-ssh) h) + sh-quote cmd)
      (sh-status c) (: p (spawn ["sh" "-c" c]) (charm? p && 0 <= p ? (wait p) 127))
      (mirrors h) (filter (p \ peep (p 1) "via" "" = h "name") (cards 0))
-     ; --cards: this host's own cards, for a peer's relay; never one it relays itself
-     (cards-json _)
-      (json-show {"host" bee-host
-                  "cards" (map (p \ {"name" <p "card" (slurp-file (cell-of <p + "/card") + (drained-here 0 ? "drain 1\n" ""))})
-                               (filter (p \ !(remote? (p 1)) && string? (slurp-file (cell-of <p + "/card"))) (settled 0)))})
-     (drained-here _) (string? (slurp-file (bee-hive + "/.drain")))
      ; --drain: this host goes down for maintenance. its sessions still take mail, but the queue counts
      ; them gone; each is told to hand off the lead and start no gate. --drain --off ends it
      (drain-cmd as)
       (: f (bee-hive + "/.drain")
-         ps (filter (p \ !(remote? (p 1)) && !(user-card? (p 1))) (settled 0))
+         ps (filter (p \ !(remote? (p 1))) (settled 0))
          (? (elem "--off" as) (: _ (unlink f) _ (puts "\(bee-host) is no longer draining\n") 0)
             (: _ (umkdirs bee-hive 448) _ (uwrite f (show (clock 0 // 1000) + "\n"))
                _ (map (p \ post-as "bee" <p ("\(bee-host) is draining for maintenance: the queue now counts its sessions gone. "
@@ -1597,7 +1404,7 @@
      ; where a peer's session is laid: its own name, unless a live card of another host holds it
      (mirror-name nm host)
       (: c (card-of nm)
-         (? (!(tablet? c) || peep c "host" "" = host || !(taken? c)) nm (nm + "@" + host)))
+         (? (!(tablet? c) || peep c "host" "" = host || !(live? c)) nm (nm + "@" + host)))
      (lay-mirror h e now)
       (: nm (e "name") s (e "card") host (peep (text-card s) "host" (h "name"))
          ln (mirror-name nm host) d (cell-of ln)
@@ -1702,7 +1509,7 @@
          from (: fl (filter (l \ starts? l "from ") (lines hd)) (? (two? fl) (here (snip <fl 5 #<fl)) "?"))
          hd2 (join "\n" (map (l \ (starts? l "from " ? ("from " + from) l)) (lines hd)))
          ib "\(cell-of to)/inbox" id "\(clock 0)-\(from)-\(hex2 (clock 0 % 256))"
-         (? !(tablet? c && !(remote? c) && taken? c) 3
+         (? !(live? c && !(remote? c)) 3
             !(uwrite "\(ib)/.\(id)" (hd2 + bd)) 1
             (nom? (rename "\(ib)/.\(id)" "\(ib)/\(id)")) 1
             0))
@@ -1712,13 +1519,12 @@
          _ (? (two? (relay-peers 0) && locks? 0 && peep (lock-ask "bee-relay" "exclusive" "the hive's relay") "granted" 0)
               (relay-round 0) 0)
          (relay 0))
-     ; --list, --send, --lock and --resume speak to the hive from a shell and settle nowhere; a
+     ; --list, --send and --resume speak to the hive from a shell and settle nowhere; a
      ; sender there is BEE_NAME, else cli- and the user
      (bee-cli as)
       (: say1 (\ e ok (? (#e = 0) (puts (ok + "\n"), 0) (say err ("bee: " + e + "\n"), 1)))
          (<as @
-          ; --cards, --drop and --relay are the relay's: what a peer asks, what it hands over, the loop
-          "--cards" (: _ (puts (cards-json 0 + "\n")) 0)
+          ; --drop and --relay are the relay's: what a peer hands over, the loop (--cards, what it asks, is beeverb's)
           "--drop" (? (#as < 3) (say err "usage: love bee --drop NAME HOST < MESSAGE\n", 2)
                       (: s (slurp-file "/dev/stdin") (? (string? s) (drop-in <>as <>>as s) 1)))
           "--relay" (? (elem "--once" as) (: _ (relay-round 0) 0) (relay 0))
@@ -1729,20 +1535,6 @@
                       (: e0 (getenv "BEE_NAME") u (getenv "USER")
                          from (? (string? e0 && 0 < #e0) e0 ("cli-" + (string? u ? u "someone")))
                          (say1 (post-as from <>as (join " " >>as)) ("sent to " + <>as))))
-          ; the command under its out/'s lock, and a heavy ticket with --heavy; released however it ends
-          "--lock"
-           (: dd (: k (findsub as ["--"]) (k >= 0 ? (drop (k + 1) as)))
-              od (: k (findsub as ["--out"]) (? (0 <= k && k + 1 < #as) (as (k + 1)) ""))
-              out (? (0 < #od) (od 0 = 47 ? od (bee-cwd + "/" + od))
-                     (two? (stat (bee-cwd + "/out"))) (bee-cwd + "/out") "")
-              reqs ((0 < #out ? [[out 'exclusive]] ()) + (elem "--heavy" as ? [["heavy" 'heavy]] ()))
-              nr (: k (findsub as ["--no-row"]) (? (0 <= k && k + 1 < #as && (k < findsub as ["--"])) (as (k + 1)) ""))
-              why (? (elem "--heavy" as && #nr = 0) (heavy-why (0 < #out ? (out + "/..") bee-cwd)) "")
-              (? !(two? dd) (say err "usage: love bee --lock [--heavy [--no-row REASON]] [--out DIR] -- CMD ..\n", 2)
-                 !(locks? 0) (say err "bee: locks are not in this binary\n", 1)
-                 (0 < #why) (say err ("bee: " + why + "\n"), 1)
-                 (lk 'locks-run (lk 'locks-root 0) reqs ((0 < #nr ? ("[no row: " + nr + "] ") "") + join " " dd)
-                    bee-floor bee-hmax dd)))
           ; --resume lists who can come back; --resume NAME [PROMPT] relaunches one, --cmd only says how.
           ; a backgrounded one: --attach opens it, --stop stops it and resumes; on a terminal, asked
           "--resume"
@@ -1770,34 +1562,22 @@
                      (sh-run (r 1))))
               (? !(two? ws) (: _ (map (n \ puts (n + "\n")) (resumable 0)) 0) (go-resume ())))
           2))
-     ; --- the core: the doors the hud (src/apps/mitty/hud.l) reads the hive through ---
-     bee-core
-      {'qwatch bee-qwatch 'utc-minute utc-minute
-       'user-settle user-settle 'user-card! user-card! 'user-mail user-mail 'user-post user-post
-       'peers hud-peers 'queues (\ _ (q-sections (lush-out bee-qcmd))) 'q-leader q-leader 'hud-lines hud-lines-of}
-     ; a bare bee on a terminal is the hud; the rest go by their first word
+     ; each goes by its first word
      (bee-go as)
       (? (elem "--mcp" as) (: _ (mcp-serve in out) 0)                ; a claude code session's server
-         (two? as && <as = "--lock") (bee-cli as)                    ; its command's words stay as given
-         (two? as && elem <as ["--on" "--hosts"]) ((cite 'hosts 'hosts-on) as)   ; so do --on's
-         ; the lanes a change owes (src/apps/lanemap.l): AGENTS.md's table, lanes.sh's chains
-         (two? as && elem <as ["--lanes-doc" "--lanes-map"])
-          (: _ (puts (unlines ((cite 'lanemap (<as = "--lanes-doc" ? 'lanes-doc 'lanes-map)) 0))) 0)
+         (bee-fast? as) (bee-fast as)                                ; --lock --state --cards --on --hosts --lanes-doc --lanes-map
          (two? as && <as = "--gate" && 2 <= #as) (gate-run (as 1) >>as)
          (two? as && <as = "--lanes" && #as <= 3)
           (: r (lanes-of (#as > 1 ? (as 1) "") (#as > 2 ? (as 2) "HEAD"))
              _ (puts (<r ? (r 1) ("love bee --lanes: " + r 1 + "\n")))
              (<r ? 0 1))
-         ; ahead of --hud, which the hooks add so that a bee older than --state only prints its hud
-         (two? as && <as = "--state") (: _ (state-cmd as) 0)
-         (elem "--hud" as) (: _ (puts (unlines (hud-lines 0))) 0)   ; once, as text
-         (!(two? as) && two? (tty 1)) ((cite 'hud 'hud-run) bee-core)
-         (two? as && elem <as ["--list" "--send" "--resume" "--cards" "--drop" "--relay" "--drain" "--mirror"]) (bee-cli as)
+         (two? as && elem <as ["--list" "--send" "--resume" "--drop" "--relay" "--drain" "--mirror"]) (bee-cli as)
          (: _ (say err (bee-usage + "\n")) 2))
       (bee-go as))
-   _ (pins (cite 'verbs 'tab) 'bee (udoor 'bee bee-main bee-usage 1 0)))
+   ; the verb's door: src/apps/beeverb.l answers the frequent words and hands the rest here
+   bee-door (udoor 'bee bee-main bee-usage 1 0))
 
-; run as a file, bee starts itself; as the verb, the registry calls bee-main
+; run as a file, bee starts itself; as the verb, beeverb calls bee-door
 (: s (cite 'verbs 'fire ["bee" "bee.l"])
    (two? s ? (quit (: r (bee-main >s) (charm? r ? r 0)))))
 ) ; module bee

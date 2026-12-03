@@ -376,30 +376,9 @@
          f (vframe st)
          ((st 'top = 2) && two? [f])))
 
-; --- vfresh: first everything, then only the rows that differ, placed absolutely, inside
-; the synchronised-output bracket ---
+; --- one layout under every frame ---
    (small ls ks) (vgo ls ks @ st (pin st 'w 16, pin st 'h 4, st))
    (hlon st) (pin st 'pens (hues-pens hue-theme ()), pin st 'hl 1, st)
-   SY (E$ + "[?2026h") YS (E$ + "[?2026l")
-   (place r s) (E$ + "[" + show r + ";1H" + E$ + "[K" + s)
-   _ (test
-      ; the first refresh lays the whole screen
-      (small '("ab") "" @ st
-       (vfresh st = (SY + E$ + "[H" + E$ + "[Kab\r\n" + E$ + "[K~\r\n" + E$ + "[K~\r\n"
-              + place 4 "t  1,1" + E$ + "[1;1H" + YS)))
-      ; the same state again is the cursor alone
-      (small '("ab") "" @ st (vfresh st,
-                              vfresh st = (SY + E$ + "[1;1H" + YS)))
-      (small '("ab") "" @ st (vfresh st, vstep st 108,
-                              vfresh st = (SY + place 4 "t  1,2" + E$ + "[1;2H" + YS)))
-      ; an edit places the one row it changed, and the status
-      (small '("ab" "cd") "" @ st (vfresh st, vfeed st (bytes "jx"),
-                                   vfresh st = (SY + place 2 "d" + place 4 "t [+]  2,1" + E$ + "[2;1H" + YS)))
-      ; a scroll is a whole screen again
-      (: st (small '("a" "b" "c" "d" "e") "") _ (vfresh st) _ (vfeed st (bytes "G"))
-         f (vfresh st)
-         (f = (SY + E$ + "[H" + E$ + "[Kc\r\n" + E$ + "[Kd\r\n" + E$ + "[Ke\r\n"
-                 + place 4 "t  5,1" + E$ + "[3;1H" + YS))))
    _ (test
       (: a (small '("ab" "cd") "j") b (small '("ab" "cd") "j")
          (vlay a = (vlay b)))
@@ -410,13 +389,13 @@
 
 ; --- the painted row is cached against its text: a cursor move re-lexes nothing ---
    _ (test
-      (: st (hlon (small '("(map f)" "(g 1)") "l")) _ (vfresh st)
+      (: st (hlon (small '("(map f)" "(g 1)") "l")) _ (vframe st)
          r0 (st 'hlrow 0)
          ; [[text carry from to] painted]
          (<r0 = ["(map f)" 0 0 7 'l] && 0 < #<>r0))
       ; keyed by screen row: the view's height, never the file's
-      (hlon (small '("a" "b" "c" "d" "e" "f") "") @ st (vfresh st, vfeed st (bytes "G"),
-                                                        vfresh st,
+      (hlon (small '("a" "b" "c" "d" "e" "f") "") @ st (vframe st, vfeed st (bytes "G"),
+                                                        vframe st,
                                                         3 = #(keys (st 'hlrow)))))
 
 ; --- long lines: the view slides sideways, and :set wrap folds them instead ---

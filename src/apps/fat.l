@@ -135,10 +135,10 @@
     (: base ((: (go i acc) (i = #s || 6 <= #acc ? acc
                             (go (i + 1) (alnum? (s i) ? (acc + string [(up1 (s i))]) acc))))
              0 "")
-       base (#base ? base "F")
+       base' (#base ? base "F")
        (go n) (99 < n ? ()
                (: r (cask 11)
-                  _ (bfill r 0 11 32, bcopy r 0 (base + "~" + show n))
+                  _ (bfill r 0 11 32, bcopy r 0 (base' + "~" + show n))
                   t (string r)
                 (any (g \ t = peep g 4 ()) gs ? (go (n + 1)) t)))
        (go 1))
@@ -199,11 +199,11 @@
        cb (clu-bytes f)
        need ((#s + 32 + cb - 1) // cb)     ; +32: the end marker must fit
        cls (chain-of f cl)
-       cls (#cls >= need ? cls
+       cls' (#cls >= need ? cls
             (chain-take f (need - #cls) @ extra
              (two? extra ? (fat! f (last cls) <extra, cls + extra) cls)))
-       (#cls >= need ?                     ; short of that the disk is full: refuse
-        (chain-wr f cls (s + zbytes (cb * #cls - #s)),
+       (#cls' >= need ?                     ; short of that the disk is full: refuse
+        (chain-wr f cls' (s + zbytes (cb * #cls' - #s)),
          1)))
 
    ; --- paths: the walk answers [dircl nm g|()], () when a mid component is absent
@@ -223,8 +223,8 @@
    ; --- timestamps: ms -> the dos (date . time) ---
    (fs-ms f) (f 12 @ t (charm? t ? t (clock 0)))
    (dos-at ms)                                        ; dos time starts in 1980
-    (: ms (max ms 315532800000) secs (ms // 1000 % 86400)
-       ymd (civil (ms // 86400000)) y <ymd m <>ymd d <>>ymd
+    (: ms' (max ms 315532800000) secs (ms' // 1000 % 86400)
+       ymd (civil (ms' // 86400000)) y <ymd m <>ymd d <>>ymd
        ((y - 1980 << 9) + (m << 5) + d .
         (secs // 3600 << 11) + (secs // 60 % 60 << 5) + (secs % 60 // 2)))
 

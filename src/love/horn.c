@@ -10,7 +10,7 @@
 // the device, by __love_osv at run time:
 //   - inle: k_horn_* (inle/hda.c)
 //   - linux: /dev/snd/pcmC*D*p (capture *c) by ALSA ioctls, no libasound
-//   - freebsd: /dev/dsp, OSS; netbsd: /dev/sound, audio(4)
+//   - freebsd and dragonfly: /dev/dsp, OSS; netbsd: /dev/sound, audio(4)
 //   - macos: an AudioQueue, AudioToolbox by dyld at the first open (playback only; a static
 //     link answers ENODEV)
 //   - HORN=sock:PATH: a unix listener (the droid bridge): a le u32 rate, then stereo frames;
@@ -405,7 +405,7 @@ static int dev_open(char const *name, int rate, int dir, int *chans, int *wid, i
  if (__love_osv == 1) return alsa_open(name, rate, dir, chans, wid, err);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_open(name, rate, dir, chans, err);
+ if (__love_osv == 2 || __love_osv == 5) return oss_open(name, rate, dir, chans, err);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_open(name, rate, dir, chans, err);
@@ -417,7 +417,7 @@ static intptr_t dev_land(int fd, unsigned char const *src, uintptr_t n) {
  if (__love_osv == 1) return alsa_land(fd, src, n);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_land(fd, src, n);
+ if (__love_osv == 2 || __love_osv == 5) return oss_land(fd, src, n);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_io(fd, 0, (unsigned char*) src, n);
@@ -429,7 +429,7 @@ static intptr_t dev_take(int fd, unsigned char *dst, uintptr_t n) {
  if (__love_osv == 1) return alsa_take(fd, dst, n);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_take(fd, dst, n);
+ if (__love_osv == 2 || __love_osv == 5) return oss_take(fd, dst, n);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_io(fd, 1, dst, n);
@@ -441,7 +441,7 @@ static uintptr_t dev_lag(int fd, int dir, uintptr_t fb) {
  if (__love_osv == 1) return alsa_lag(fd);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_lag(fd, dir, fb);
+ if (__love_osv == 2 || __love_osv == 5) return oss_lag(fd, dir, fb);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_lag(fd, dir, fb);

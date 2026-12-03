@@ -376,19 +376,20 @@
                'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
-   ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels
-   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'macos "Darwin" 'inle "Inle"}
+   ; main.c pins `love-os` per run off __love_osv: one binary meets five kernels
+   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'macos "Darwin" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
    os-canon {'linux 'linux  'gnu-linux 'linux
              'freebsd 'freebsd  'fbsd 'freebsd
-             'netbsd 'netbsd
+             'netbsd 'netbsd  'nbsd 'netbsd
+             'dragonfly 'dragonfly  'dfly 'dragonfly
              'macos 'macos  'darwin 'macos  'osx 'macos  'macosx 'macos  'mac 'macos
              'inle 'inle}
    osof (os-canon * name)
    ; a nom or string -> the canonical nom, () for an unknown one
    archof (arch-canon * name)
    ; total: an unknown spelling passes through as its nom, for the refuser to name
-   (arch-nom s) (: s (name s) (peep arch-canon s s))
+   (arch-nom s) (: s' (name s) (peep arch-canon s' s'))
    arch-mach arch-uname)
 
 (: car cap cdr cup cons .
@@ -1148,13 +1149,19 @@
 ;   (pprefixes p) -> the directory prefixes of p, outermost first
 ;   (nest _)      -> the nest: $LOVE_NEST, else $XDG_DATA_HOME/love, else $HOME/.love,
 ;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone
+;   (cachedir _)  -> where caches go, each under its own leaf made on first write: $LOVE_CACHE,
+;                    else the nest's cache; () when LOVE_CACHE or LOVE_NEST is set and empty,
+;                    and a caller with () or a leaf it cannot make goes uncached
 
-(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest)
+(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest cachedir)
 (: (lastslash p) ((: (go j) (0 < j ? (p (j - 1) = 47 ? j (go (j - 1))) 0)) #p)
    (nest _) (: (set? v) (string? v && 0 < #v)
                (getenv "LOVE_NEST" @ e
                 (set? e ? e (getenv "XDG_DATA_HOME" @ x
                              (set? x ? (x + "/love") (getenv "HOME" @ h ((string? h ? h "") + "/.love")))))))
+   (cachedir _) (getenv "LOVE_CACHE" @ c
+              (? (string? c) (0 < #c ? c ())
+                 (getenv "LOVE_NEST" @ e (string? e && 0 = #e ? () (nest 0 + "/cache")))))
    ; the leaf after the last '/', and the head before it with the slash kept ("" for none)
    (pbase p) (snip p (lastslash p) #p)
    (phead p) (snip p 0 (lastslash p))
@@ -1694,7 +1701,10 @@
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
    ; its modules, and the units it borrows from, each spelled.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
-   (unit p) (p @ ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
+   ; lore's files are a unit each, lore/NAME, so a game raises the engine files it borrows, not
+   ; the whole engine; lore.l, the door, is lore
+   (unit p) (p @ "src/apps/lore/lore.l" "lore" ("src/apps/lore/" + n + ".l") ("lore/" + n)
+               ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
                 (each (keys tab) (k \ (string? (prov k) ? 0 (pin prov k c))),
                  each (keys (lib ())) (k \ (nom? k && !(string? (mods k)) ? (pin mods k c) 0))))
@@ -1821,7 +1831,7 @@
 ;   (cli-line ln tty) a frontend's whole tail: the argv[0] lookup, the rail, the repl, stdin
 ; a forked lush child calls cli-line too, in place of exec'ing this binary.
 
-(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run ttysize ttytake ttygive edkey edtap edgc
+(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
           uopt uopt1 uoptv uoptun uoptbad uoptstray uoptp uoptlast uask uvers love-build udoor edcmd edsgr edwide edcut edpad edfit sgr
           ednew edstep edput ednl edclear edempty? edchars edtext edcol edparses? edframe edload
           edleft edright edbsp eddel edhome edend edtop edbot edup eddown uphist downhist eddetach
@@ -2055,28 +2065,48 @@
    ;   'over? _ -> 1 to leave                          'shut _    on the way out (optional)
    ;   'tick _ -> 1 when a frame is wanted, asked every 'every ms (33); without it a frame
    ;             follows each key and nothing runs between them
-   ;   'modes   ttytake's
+   ;   'modes   ttytake's                           'keys    the port keys come off (in)
+   ;   'read p -> a key off port p, -7 at its end (edkey); step takes what it answers
+   ; the runner lends three doors: 'fresh _ paints the next frame whole, 'paint _ paints one now
+   ; (from inside a step), and 'away f runs f with the tty given back, then takes it again, fresh.
+   ; a new size paints at once, keys or not
+   ; a frame goes through limn's grid, so only what changed is said; a seat with no limn says it all.
    ; eof leaves too, and the tty comes back whatever way the visit ends
    (stage-run d)
-    (: ms (d 'modes) tk (d 'tick) per (peep d 'every 33)
+    (: ms (d 'modes) tk (d 'tick) per (peep d 'every 33) kp (peep d 'keys in) rd (peep d 'read edkey)
        st {'over 0 'dirt 1 'size ()}
+       glass {}
+       lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ f (lit? f ? (f glass) (w \ h \ t \ t)))
+       (fresh _) (pin glass 'last (), pin st 'dirt 1)
        (over? _) (st 'over || (d 'over?) ())
        (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
-       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (d 'show (g 1) <g), flush out))
-       ; no tick: the frame, then a key, in turn
-       (turns _) (: _ (paint (ttysize 7 19)) _ (key (edkey in)) (over? () ? 0 (turns ())))
+       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
+       _ (pins d 'fresh fresh 'paint (_ \ paint (ttysize 7 19)) 'away (f \ (ttygive ms, f (), ttytake ms, fresh ())))
+       ; no tick: the frame, then a key, in turn; SIGWINCH (28) paints between keys
+       (turns _) (: _ (paint (ttysize 7 19)) _ (key (rd kp)) (over? () ? 0 (turns ())))
+       (winch _) (trap (_ \ cite 'posix 'sigfd [28]) 0 (a \ b \ ()) @ sig
+                    (? !(hot? sig) (_ \ 0)
+                       (: (go _) (await sig, cite 'posix 'sigtake sig, (ttysize 7 19 @ g (g != st 'size ? (paint g) 0)), go 0)
+                          t (twirl go 0)
+                          (_ \ (freeze t, cite 'posix 'close sig)))))
        ; a tick: the keys on a task of their own, a frame when a key, the tick or the size says
-       (keys _) (: _ (key (edkey in)) (over? () ? 0 (keys ())))
-       (beats _) (: g (ttysize 7 19)
-                    _ (? (st 'dirt || g != st 'size || tk ()) (paint g) 0)
+       (keys _) (: _ (key (rd kp)) (over? () ? 0 (keys ())))
+       (beats _) (: g (ttysize 7 19) due (tk ())
+                    _ (? (due || st 'dirt || g != st 'size) (paint g) 0)
                     (over? () ? 0 (: _ (rest per) (beats ()))))
-       (visit _) (? !tk (turns ())
+       (visit _) (? !tk (winch () @ stop (mind turns () stop))
                     (: up (twirl keys 0) _ (beats ()) (landed? up ? 0 (freeze up))))
        (ttytake ms,
         mind visit () (_ \ ((peep d 'shut (_ \ 0)) (), ttygive ms)),
         0))
    ; show answers the frame for a screen w by h, step takes a key, over? says when to leave
    (stage show step over?) (stage-run {'show show 'step step 'over? over?})
+   ; a whole frame: rows from the top, each erased before it is written (a row filling the
+   ; width leaves the cursor on its last column), the status on row h, the cursor at cr cc
+   (stage-text h rows stat cr cc)
+    (foldl (a \ r \ a + "\e[K" + r + "\r\n") "\e[H" rows + "\e[\(h);1H\e[K" + stat + "\e[\(cr);\(cc)H")
+   ; the window follows the cursor only far enough to hold it, rows tall
+   (stage-settle cur top rows) (? (cur < top) cur (top + rows <= cur) (cur - rows + 1) top)
 
    ; redraw in place: 'row keeps the cursor's row from the last render, and all motion is
    ; relative, so scrolling cannot desync. pl is the prompt's column, on the top line only.
@@ -2552,7 +2582,10 @@
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
-      _  (setenv "LOVE_NEST" (cite 'path 'nest 0))  ; resolved once; children and C read it
+      ; resolved once; children and C read them. the cache first: it reads LOVE_NEST as it came,
+      ; and an empty LOVE_CACHE tells a child there is none
+      _  (cite 'path 'cachedir 0 @ c (setenv "LOVE_CACHE" (string? c ? c "")))
+      _  (setenv "LOVE_NEST" (cite 'path 'nest 0))
       f  (V 'seat <ln)
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
                  (two? >ln) (cli-rail ln)

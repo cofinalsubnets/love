@@ -1,24 +1,14 @@
-#include "../impl.h"
-#include <pthread.h>
+#include "pth.h"
 #include <sched.h>
 
-/* a thread's record, at the top of its own stack and its thread pointer: self first, as %fs:0
- * reads it, a program's tls template copied just under it. a64's template lies above the
- * thread pointer, so there tp is a control block under the record, its first word the record.
- * linux clears tid and wakes its futex when the thread is gone, which is all a join waits
- * for; freebsd's thr_exit sets gone instead, and netbsd's _lwp_wait waits on tid */
-struct __pthread { void *self; void *(*fn)(void *); void *arg; void *ret; void *map; unsigned long len; volatile int tid;
-                   volatile long gone; int err, herr; volatile int detached, done; long ktid;
-                   struct __pthread *rnext; char name[16]; void *tsd[128]; };
 #define PtStack (8UL << 20)
 #define PtFlags 0x3d0f00L   /* VM FS FILES SIGHAND THREAD SYSVSEM SETTLS PARENT_SETTID CHILD_CLEARTID */
-#define PtMain ((pthread_t) 1)  /* the first thread: no record, and no record sits at 1 */
 
 /* the BSDs' threads, on the 64-bit ISAs. freebsd's thr_new calls the start on the new stack
  * with the tls base set; netbsd's _lwp_create takes a ucontext, its own getcontext's with the
- * pc, sp, first argument and tls base laid in -- its general registers' places per ISA */
-#if defined(LvOsTranslate) && !defined(__ILP32__)
-# define LvBsdThreads 1
+ * pc, sp, first argument and tls base laid in -- its general registers' places per ISA;
+ * dragonfly's lwp_create calls the start on the stack, which sets its own base */
+#ifdef LvBsdThreads
 struct __fb_thrp { void (*fn)(void *); void *arg; char *sb; unsigned long ss; char *tb; unsigned long ts;
                    long *ctid, *ptid; int flags; void *rtp, *spare[3]; };
 _Static_assert(sizeof(struct __fb_thrp) == 104, "freebsd's thr_param is 104 bytes");
@@ -88,6 +78,8 @@ void pthread_exit(void *v) {
   if (__love_osv == 2)                      /* thr_exit: gone set and woken for the join */
     for (;;) fb1(431, t == PtMain ? 0 : (long) &((struct __pthread *) t)->gone);
   if (__love_osv == 3) for (;;) fb1(310, 0);   /* _lwp_exit */
+  if (__love_osv == 5)                      /* extexit(LWP|SETINT): gone set once off the stack */
+    for (;;) fb3(494, t == PtMain ? 0x10000 : 0x10001, 1, t == PtMain ? 0 : (long) &((struct __pthread *) t)->gone);
 #endif
   for (;;) sc1(NR_exit, 0); }               /* this thread alone */
 
@@ -100,7 +92,7 @@ static void __pt_rtake(void) { while (__love_tas(&__love_mt.rlock, 1)) sched_yie
 static void __pt_rgive(void) { __love_rel(&__love_mt.rlock); }
 static int __pt_off(struct __pthread *d) {
 #ifdef LvBsdThreads
-  if (__love_osv == 2) return d->gone != 0;
+  if (__love_osv == 2 || __love_osv == 5) return d->gone != 0;
   if (__love_osv == 3) {
     if (!d->done) return 0;
     fb2(312, d->tid, 0);                        /* _lwp_wait: off its stack now */
@@ -121,8 +113,22 @@ static void __pt_reapadd(struct __pthread *d) {
   __pt_rgive(); }
 
 #ifdef LvBsdThreads
+# if defined(__x86_64__)
+/* dragonfly's start: the thread pointer is the record, set by the thread itself */
+static void __pt_dfstart(void *a) {
+  long ti[2] = { (long) a, -1 };
+  fb3(472, 0, (long) ti, sizeof ti);            /* set_tls_area(fs) */
+  __pt_start((struct __pthread *) a); }
+# endif
 /* the BSD's own start: d's record at the top of m, the stack from just under it */
 static long __pt_bsd(struct __pthread *d, void **sp, void *tp) {
+# if defined(__x86_64__)
+  if (__love_osv == 5) {
+    struct { void (*fn)(void *); void *arg; void *stack; int *tid1, *tid2; } p =
+      { __pt_dfstart, d, sp, (int *) &d->tid, 0 };
+    (void) tp;                                  /* x64's record is its own thread pointer */
+    return fb1(495, (long) &p); }               /* lwp_create */
+# endif
   if (__love_osv == 2) {
     long kt = 0;
     struct __fb_thrp p;
@@ -155,7 +161,7 @@ static long __pt_bsd(struct __pthread *d, void **sp, void *tp) {
 
 int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), void *arg) {
 #ifdef LvBsdThreads
-  if (__love_osv >= 4) return EAGAIN;           /* macos: bsdthread_create is not spoken here */
+  if (__love_osv == 4) return EAGAIN;           /* macos: bsdthread_create is not spoken here */
 #else
   if (__love_osv >= 2) return EAGAIN;           /* BSD threads only on the 64-bit ISAs */
 #endif
@@ -199,11 +205,13 @@ int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), 
     void *tp = __love_mt.mself = &__love_mt.mself;
     if (__love_osv == 2) fb2(165, 129, (long) &tp);           /* sysarch(AMD64_SET_FSBASE) */
     else if (__love_osv == 3) fb1(317, (long) tp);            /* _lwp_setprivate */
+    else if (__love_osv == 5) { long ti[2] = { (long) tp, -1 }; fb3(472, 0, (long) ti, sizeof ti); }   /* set_tls_area(fs) */
     else sc2(NR_arch_prctl, 0x1002, (long) tp);               /* ARCH_SET_FS */
     __love_mt.mtp = tp; }
 #endif
 #ifdef LvBsdThreads
   if (__love_osv == 2 && !__love_mt.mktid) fb1(432, (long) &__love_mt.mktid);   /* the first thread's id, while it is the caller */
+  if (__love_osv == 5 && !__love_mt.mktid) __love_mt.mktid = fb1(496, 0);   /* lwp_gettid */
 #endif
   __love_errat = __pt_errat;
   __love_mt.threads = 1;                        /* before the child can reach malloc */
@@ -216,79 +224,4 @@ int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), 
   if (r < 0) { munmap(m, (long) ss); return EAGAIN; }
   *t = (pthread_t) d;
   if (d->detached) __pt_reapadd(d);
-  return 0; }
-
-int pthread_join(pthread_t t, void **ret) {
-  if (t == PtMain || t == pthread_self()) return EDEADLK;
-  struct __pthread *d = (struct __pthread *) t;
-  if (d->detached) return EINVAL;
-#ifdef LvBsdThreads
-  if (__love_osv == 2)                          /* _umtx_op WAIT on the long thr_exit sets */
-    while (!d->gone) fb6(454, (long) &d->gone, 2, 0, 0, 0, 0);
-  else if (__love_osv == 3)                     /* _lwp_wait: until the lwp is gone */
-    while (fb2(312, d->tid, 0) == -EINTR) ;
-  else
-#endif
-  for (int tid; (tid = d->tid) != 0; )
-    sc4(NR_futex, (long) &d->tid, 0, tid, 0);   /* FUTEX_WAIT while it still reads tid */
-  if (ret) *ret = d->ret;
-  munmap(d->map, (long) d->len);
-  return 0; }
-
-/* a signal at one thread: linux's tgkill by its clone tid, freebsd's thr_kill, netbsd's
- * _lwp_kill (the first thread is lwp 1) */
-int pthread_kill(pthread_t t, int s) {
-  if (s < 0 || s > 64) return EINVAL;
-  struct __pthread *d = t == PtMain ? 0 : (struct __pthread *) t;
-  long r;
-#ifdef LvBsdThreads
-  if (__love_osv == 2) r = fb2(433, d ? d->ktid : __love_mt.mktid, __love_sigfb(s));
-  else if (__love_osv == 3) r = fb2(318, d ? d->tid : 1, __love_sigfb(s));
-  else
-#endif
-  {
-    int tid = d ? d->tid : getpid();
-    if (!tid) return ESRCH;
-    r = sc3(NR_tgkill, getpid(), tid, s); }
-  return r < 0 ? (int) -r : 0; }
-
-/* a thread's name, 15 bytes and a nul: linux's prctl for the caller, else its comm file;
- * freebsd's thr_set_name and netbsd's _lwp_setname, the record keeping a copy to read */
-int pthread_setname_np(pthread_t t, char const *nm) {
-  size_t n = strlen(nm);
-  if (n > 15) return ERANGE;
-  struct __pthread *d = t == PtMain ? 0 : (struct __pthread *) t;
-  if (d) memcpy(d->name, nm, n + 1);
-  long r = 0;
-#ifdef LvBsdThreads
-  if (__love_osv == 2) r = fb2(464, d ? d->ktid : __love_mt.mktid, (long) nm);
-  else if (__love_osv == 3) r = fb2(323, d ? d->tid : 1, (long) nm);
-  else
-#endif
-  if (t == pthread_self()) r = sc2(NR_prctl, 15, (long) nm);   /* PR_SET_NAME */
-  else {
-    char p[64];
-    snprintf(p, sizeof p, "/proc/self/task/%d/comm", d ? d->tid : getpid());
-    int fd = open(p, O_WRONLY | O_CLOEXEC);
-    if (fd < 0) return errno;
-    r = write(fd, nm, n) < 0 ? -errno : 0;
-    close(fd); }
-  return r < 0 ? (int) -r : 0; }
-int pthread_getname_np(pthread_t t, char *b, size_t n) {
-  if (n < 16) return ERANGE;
-  struct __pthread *d = t == PtMain ? 0 : (struct __pthread *) t;
-#ifdef LvBsdThreads
-  if (__love_osv == 3) { long r = fb3(324, d ? d->tid : 1, (long) b, (long) n); return r < 0 ? (int) -r : 0; }
-  if (__love_osv == 2) { strcpy(b, d ? d->name : ""); return 0; }
-#endif
-  if (t == pthread_self()) { long r = sc2(NR_prctl, 16, (long) b); return r < 0 ? (int) -r : 0; }   /* PR_GET_NAME */
-  char p[64];
-  snprintf(p, sizeof p, "/proc/self/task/%d/comm", d ? d->tid : getpid());
-  int fd = open(p, O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return errno;
-  long k = read(fd, b, n - 1);
-  close(fd);
-  if (k < 0) return errno;
-  while (k > 0 && b[k - 1] == '\n') k--;
-  b[k] = 0;
   return 0; }

@@ -4,7 +4,11 @@
 #endif
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
+#ifdef __AVR__
+typedef __SIZE_TYPE__ size_t;
+#else
 typedef unsigned long size_t;
+#endif
 typedef int wchar_t;
 #include <alloca.h>   /* as glibc's default features lay it */
 void *malloc(size_t), *calloc(size_t, size_t), *realloc(void*, size_t),

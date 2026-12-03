@@ -16,7 +16,6 @@
    ; same assumption proc.l's uclk/uhms already make.
    tp-hz 100
    tp-pgkb 4                           ; a page in KiB
-   tp-swig (cite 'posix 'swig)
 
    ; ---- the numbers, as columns of text ---------------------------------------
    (tp-d1 n)                           ; tenths -> "n.d"
@@ -188,44 +187,33 @@
          (0 < n && n <= k ? 0
           (rest d, go (k + 1) 0)))
        (go 1 1))
-   ; the screen: repaint, then poll the keyboard in short naps until the delay is spent.
-   ; a key is one byte; an escape sequence's bytes mean nothing here
+   ; the screen: a frame, a sample in it, every d ms and on a key that asks. a key is
+   ; one byte; an escape sequence's bytes mean nothing here
    tp-nap 60
-   (tp-keys st b)
-    (tp-swig in b @ n
-       (!(charm? n) ? 0
-          (: ks (snip b 0 n)
-             (go i acc) (n <= i ? acc
-                         (ks i @ c
-                            (? (c = 113 || c = 81) 1                  ; q Q
-                               (c = 99) (pin st 'cmd !(peep st 'cmd 0), acc)
-                               (c = 80 || c = 77 || c = 84 || c = 78)
-                                (pin st 'sort (c @ 80 8 77 9 84 10 0), go (i + 1) 2)
-                               (c = 32 || c = 114) (go (i + 1) 2)     ; space r
-                               (go (i + 1) acc))))
-             (go 0 0))))
+   ; keys as bytes: one, then the rest already typed, so a sequence comes whole; -7 at the end
+   (tp-read p) (see p @ c (c < 0 ? -7 (: (more acc) (heed p 5 ? (more (see p . acc)) (rev acc)) (c . more ()))))
+   (tp-press st c)
+    (? (c = 113 || c = 81) (pin st 'bye 1)                       ; q Q
+       (c = 99) (pin st 'cmd !(peep st 'cmd 0))
+       (elem c [80 77 84 78]) (pin st 'sort (c @ 80 8 77 9 84 10 0))
+       0)
+   ; a frame due every d ms, the second after w0; take samples first; n frames at most
+   (tp-due n d w0 st take)
+    (: due {'at 0 'k 0}
+       {'tick (_ \ clock 0 @ t (t < due 'at ? 0 (: _ (take st) (pins due 'at (t + (due 'k = 0 ? w0 d)) 'k (due 'k + 1), 1))))
+        'over? (_ \ peep st 'bye 0 || 0 < n && n <= due 'k)
+        'due due 'every tp-nap 'read tp-read})
    (tp-ride st n d)
-    (: b (cask 64)
-       e (string 27)
-       (paint _) (ttysize 0 0 @ g (puts (e + "[H" + e + "[2J" + tp-frame st (g 1) <g), flush out))
-       ; the wait: naps until the delay is spent, cut short by a key that asks for
-       ; a repaint. 1 quits, 2 repaints now, 0 carries on waiting.
-       (wait left) (tp-keys st b @ k
-                      (? (k = 1) 1
-                         (k = 2) 0
-                         (left < 1) 0
-                         (rest tp-nap, wait (left - tp-nap))))
-       (go k) (paint 0,
-               (0 < n && n <= k ? 0
-                (wait d ? 0 (go (k + 1)))))
-       (ttytake (), mind go 1 (_ \ ttygive ())))
+    (: f (tp-due n d d st (_ \ 0))
+       (stage-run (pins f 'show (w \ h \ (take h (lines (tp-frame st w h)) @ ls
+                                       (foldl (a \ l \ a + "\r\n" + l) ("\e[H\e[2J" + <ls) >ls)))
+                         'step (ks \ map (tp-press st) ks))))
 
    ; ---- the rich face ------------------------------------------------------------
    ; an engine and a seat, as less.l is: tr-step takes one key into the state tablet and
    ; answers what the seat owes (0 nothing, 1 quit, 2 a repaint, 3 a fresh sample), tr-draw
    ; answers one whole frame for w by h, and tr-ride alone touches the terminal. every line is
    ; padded to the width, so nothing is erased behind a glyph that raised a pending wrap.
-   tr-swig (cite 'posix 'swig)
    tr-e (string 27)
 
    ; ---- text by the column ------------------------------------------------------
@@ -620,27 +608,12 @@
        (foldl (\ a i (a + tr-at i + ls i + tr-pen st 'txt)) (tr-e + "[0m") (jot (min h #ls))))
 
    ; ---- the seat ----------------------------------------------------------------
-   ; repaint on a sample, on a key that asks, and on a new size; poll between. the
-   ; first wait is short, so the second frame's %CPU is a difference and not an average
+   ; a sample every d ms, the first after 700 so the second frame's %CPU is a difference and
+   ; not an average; a key that asks for one makes it due now
    (tr-ride st n d)
-    (: b (cask 512)
-       (paint g) (puts (tr-draw st (g 1) (g 0)), flush out)
-       (keys _) (tr-swig in b @ k (charm? k && 0 < k ? (tr-keys (snip b 0 k))))
-       (wait left g)
-        (: r (foldl (\ a k (tr-step st k @ v (a = 1 || v = 1 ? 1 (max a v)))) 0 (keys 0))
-           g2 (ttysize 0 0)
-           (? (r = 1) 1
-              (r = 3) 0
-              (r = 2 || g2 != g) (paint g2, wait left g2)
-              (left < 1) 0
-              (rest tp-nap, wait (left - tp-nap) g2)))
-       (go k) (ttysize 0 0 @ g
-                 (tp-take st,
-                  paint g,
-                  (? (0 < n && n <= k) 0
-                     (wait (k = 1 ? (min d 700) d) g) 0
-                     (go (k + 1)))))
-       (ttytake ['hide 'mouse], mind go 1 (_ \ ttygive ['hide 'mouse])))
+    (: f (tp-due n d (min d 700) st tp-take)
+       (step bs) (map (k \ (tr-step st k @ v (? (v = 1) (pin st 'bye 1) (v = 3) (pin (f 'due) 'at 0) 0))) (tr-keys bs))
+       (stage-run (pins f 'show (w \ h \ (tr-e + "[?25l" + tr-draw st w h)) 'step step 'modes ['hide 'mouse])))
 
    ; ---- the door ----------------------------------------------------------------
    (top-main as)

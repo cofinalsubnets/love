@@ -13,21 +13,19 @@ for c in gcc clang; do command -v $c > /dev/null 2>&1 && ccs="$ccs $c"; done
 [ -n "$ccs" ] || gate_skip "test_objdump: no C compiler, skipped"
 d=$ho/.objdump
 rm -rf $d && mkdir -p $d
-n=0 bad=0 lines=0
-# one object: llvm's text and ours, counted
+. test/gate/jobs.sh
+jobs_for 512
+# one object: llvm's text and ours, its count of differing lines in its file's $d/$b.r
 judge() {
   x=$1; shift
   llvm-objdump -d "$@" $x.o > $x.llvm 2> /dev/null || return
   $love objdump -d $x.o > $x.ours 2>&1
-  n=$((n + 1))
-  k=$(diff $x.ours $x.llvm | grep -c '^>')
-  if [ "$k" -gt 0 ]; then
-    bad=$((bad + 1)) lines=$((lines + k))
-    [ $bad -le 3 ] && { echo "  $x.o: $k lines differ"; diff $x.ours $x.llvm | head -6; }
-  fi
+  echo "$x $(diff $x.ours $x.llvm | grep -c '^>')" >> $d/$b.r
 }
-for f in test/cc/*.c; do
-  b=${f##*/}; b=${b%.c}
+# one file, by every compiler at both levels
+one() {
+  f=$1 b=${1##*/}; b=${b%.c}
+  : > $d/$b.r
   for o in 0 2; do
     for c in $ccs; do
       x=$d/$b.$c.$o
@@ -46,6 +44,17 @@ for f in test/cc/*.c; do
       && clang --target=aarch64-linux-gnu -c -O$o -o $x.o $f > /dev/null 2>&1 \
       && judge $x
   done
-done
+}
+for f in test/cc/*.c; do jobs_each one $f; done
+wait
+for f in test/cc/*.c; do b=${f##*/}; cat $d/${b%.c}.r; done > $d/all
+n=0 bad=0 lines=0
+while read x k; do
+  n=$((n + 1))
+  if [ "$k" -gt 0 ]; then
+    bad=$((bad + 1)) lines=$((lines + k))
+    [ $bad -le 3 ] && { echo "  $x.o: $k lines differ"; diff $x.ours $x.llvm | head -6; }
+  fi
+done < $d/all
 echo "test_objdump: $n objects, $bad differ, $lines lines"
 [ $bad -eq 0 ]

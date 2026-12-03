@@ -55,7 +55,7 @@
  ((show '(: (. a b) [a b] (. 3 5))) = (show (opfix '(: (. a b) [a b] (3 . 5)))))          ; sugar header kept
  ((show '(\ a b (+ a b))) = (show (opfix '(\ a b (a + b)))))                                  ; \ args verbatim, body factored
  ((show '(: a 1 b 2 (+ a b))) = (show (opfix '(: a 1 b 2 (a + b)))))                          ; : values/body factored, names kept
- (2 = (: x 1 x (x + 1) x)))                                                                     ; the sequence law, intact
+ (2 = (: x 1 x' (x + 1) x')))                                                                     ; the sequence law, intact
 
 ; --- the binders infix: `\` dyadic, `:` n-ary at the loosest band, `:=` its alias.
 ; each is the same form as the prefix one, and a `:` chain is spliced flat into one scope

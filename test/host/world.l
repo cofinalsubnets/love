@@ -3,8 +3,9 @@
 ; not in the corpus: a crew module. run: cat test/00-init.l test/host/world.l | out/love
 
 (borrow '(world mesh neon posix bough gesture sky walk))
-; a nest that is not there, so no scene is kept in the user's or read from it
+; a nest that is not there and no cache, so no scene is kept in the user's or the tree's, or read from one
 (setenv "LOVE_NEST" (cwd 0 + "/out/.world-nest-" + show (getpid 0)))
+(setenv "LOVE_CACHE" "")
 (borrow 'view)     ; pi
 (borrow 'brush)
 (borrow 'vec)      ; mag
@@ -57,7 +58,7 @@
        ; ..each face drawn with the texture its skin names: moss on the second room's floor
        (: ts (world-new 8 8 two "" 'sc 'chunks 0 'pk 'tris) (aany (peep ts (iota (#ts // 4) * 4 + 3) -1 = 1)))
        (has? (lv "(skin {'walls (texture 32 32 1 '((fill 1) (stripes 4 2 (grey 0.5))))} (room [0 0 0] [2 2 2]))")
-             "in a texture, (stripes 4 2 (grey 0.5)) -- it reads (stripes every w slant PAINT)")
+             "got (stripes 4 2 (grey 0.5)) want (stripes every w slant PAINT)")
        (has? (lv "(skin {'walls (texture 32 32 0 '((fill 1)))} (room [0 0 0] [2 2 2]))") "(texture width height metres LAYERS)")
        (has? (lv "(skin {'walls 3} (room [0 0 0] [2 2 2]))") "(skin {")
        ; ..finer: as many metres, four times the texels
@@ -82,9 +83,9 @@
 ; the light: a failing strip mostly on; the door's lamps red while shut, green once open
 (: st (at 80 48) f (world-pens st) sc (st 'sc)
    up (world-pens (pins (at 80 48) 'ph 1.2 'pz 5.0))
-   ks (map (t \ world-ks sc (t / 10.0) [0.0] 0.0 {}) ^600)
+   ks (map (t \ world-ks sc (t / 10.0) [0.0] {}) ^600)
    bad (map (k \ k 2) ks)
-   open (world-ks sc 0.0 [1.0] 0.0 {})
+   open (world-ks sc 0.0 [1.0] {})
    east (world-pens (pins (at 80 48) 'th (pi / 2.0) 'pz 7.0 'px -0.6))
    (pink? c) ((c >> 16 & 255) > (c >> 8 & 255) + 40 && (c & 255) > (c >> 8 & 255))
    n #(sc 'lights)
@@ -653,9 +654,9 @@
  (test (eighths "1.5" = 0) (0 < eighths "2.85")))
 ;; the street's words: a sign facing its own way, a lit board, the spinning square; hanzi
 ;; a glyph and a half wider than latin's
-(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (ad [0.01 2 5] [1 0 0] [0 1 0] 3 2 t) (spinner [5 3 5] 1 1 t t) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (whole (solid (box [1 0 1] [2 1 2]))))")
+(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (spinner [5 3 5] 1 1 t t) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (whole (solid (box [1 0 1] [2 1 2]))))")
    wh (neon-strokes "中心") wl (neon-strokes "HI")
- (test (tablet? sl) (#(sl 'signs) = 1) (sl 'signs 0 'n = [0.0 0.0 -1.0]) (#(sl 'ads) = 1) (sl 'ads 0 'w = 3)
+ (test (tablet? sl) (#(sl 'signs) = 1) (sl 'signs 0 'n = [0.0 0.0 -1.0]) (#(sl 'decals) = 1) (sl 'decals 0 'glow = 1) (sl 'decals 0 'w = 3)
        (#(sl 'spins) = 1) (sl 'spins 0 't1 = sl 'spins 0 't2) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (flames (rgb 1 0 0) 3))") "(flames (rgb r g b) [[x y z] ..])") (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (whole 3))") "(whole BRUSH)")
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3 3))") "(spinner [x y z] width height TEXTURE TEXTURE)")))
@@ -819,15 +820,6 @@
  (test (tfr 'strips 0 'troffer = 1) (tft (lv "(room [0 0 0] [4 3 4]) (unlit (strip-light [2.1 3 2.4]))") < tft tfr)
        (#(world-new 8 8 tfl "" 'sc 'lights) = 1) (tft (lv "(room [0 0 0] [4 3 4])") < tft tfl)
        (has? (world-read "(level \"t\" (troffer (bulb [0 0 0] (rgb 1 1 1))))") "(troffer (strip-light ..))")))
-; a hum: heard in its box, fading past it, gone a little further, and none without one;
-; a strip near makes the buzz louder
-(: hml (lv "(room [0 0 0] [8 3 8]) (strip-light [2 3 2]) (hum 'fluorescent [0 0 0] [8 3 8])")
-   hst (world-new 8 8 hml "")
-   (hb x y z) (: _ (pins hst 'px x 'py y 'pz z) _ (hum-bus hst 480) b (hum-bus hst 480) (atom? b ? 0.0 (amax <b)))
-   near (hb 2 1.6 2) far (hb 7 1.6 7) edge (hb 7 3.9 7)
- (test (0.0 < far) (far < near) (0.0 < edge) (edge < far) (hb 7 4.6 7 = 0.0)
-       (hum-bus (world-new 8 8 (lv "(room [0 0 0] [8 3 8])") "") 480 = ())
-       (has? (world-read "(level \"t\" (hum 'bees [0 0 0] [1 1 1]))") "(hum SOUND [x y z] [x y z])")))
 ; a level's clouds move by the frame in single precision too: from any time of theirs a frame on
 ; they go a thirtieth of what a second does, and their clock comes round with no step
 (: sk (world-new 8 8 (lv "(void [-20 -2 -20] [40 20 40]) (sky 12 'partly)") "" 'sc 'sky) wx (sk 'wx) sim (sk 'sim)
@@ -838,24 +830,29 @@
  (test (0.0 <= sim < sky-round) (sky-rest 20716 43200.0 = 81600.0) (sky-rest 40 0.0 = 0.0) (sky-rest 41 0.0 = 86400.0)
        (all (d \ 0.0 < d 0 && d 0 < 0.08 * d 1 && 0.015 * d 1 < d 0) dm)
        (gone (cl 10.0) (of next (10.0 + sky-round)) < 0.5) (gone (cl 10.0) (of next (10.0 + sky-round + 400.0)) > 5.0)))
-; the desert's wind under a roof: whole out on it, dulled at once, but along a lull dying away
-; evenly from its first x to its second, and dulled past it
-(: src "(void [-20 -2 -20] [40 20 40]) (sky 12 'clear) (room [0 0 0] [8 3 8]) (hum 'wind [-20 -2 -20] [40 20 40]) "
-   (at l x) (: st (world-new 8 8 l "") _ (pins st 'px x 'py 1.6 'pz 4.0) _ (hum-bus st 480) (amax (abs <(hum-bus st 480))))
-   lu (lv (src + "(lull [8 -1 0] [0 4 8])")) no (lv src) o (at no 20.0)
-   near? (a \ b \ a - b < 0.01 * o && b - a < 0.01 * o)
-   rs (map (x \ at lu x / o) [7.9 6.0 4.0 2.0 0.1])
- (test (0.0 < o) (near? (at lu 20.0) o) (near? (at no 4.0) (0.15 * o)) (near? (at lu 4.0) (0.575 * o))
-       (rs 0 > rs 1 > rs 2 > rs 3 > rs 4) (near? (at lu 7.9) (0.99 * o)) (near? (at lu 0.1) (0.16 * o))
-       (has? (world-read "(level \"t\" (lull [1 0 0] [1 4 8]))") "(lull [x y z] [x y z])")))
-; the street's traffic and a music box: each heard, under the clip, keeping its memory from
-; one chunk to the next; the box's reverb left from right
-(: (sw nm) (: st (world-new 8 8 (lv ("(room [0 0 0] [8 3 8]) (hum '" + nm + " [0 0 0] [8 3 8])")) "") _ (pins st 'px 4 'py 1.6 'pz 4)
-              bs (map (_ \ hum-bus st 1600) ^900) (pk f) (foldl (\ a b (max a (f b))) 0.0 bs)
-              (top x) (max (amax x) -(amin x))
-              [(pk (b \ top <b)) (pk (b \ top (<b - >b))) (keys (st 'hum 'mem))])
-   tr (sw "traffic") mb (sw "musicbox")
- (test (0.05 < tr 0) (tr 0 < 1.0) (tr 2 = ['traffic]) (0.05 < mb 0) (mb 0 < 1.0) (0.0 < mb 1) (mb 2 = ['musicbox])))
+; a hum: a feat's voice heard in its box, a little less just past it, gone further on, and
+; none without one; a name no feat gives refused; a voice that keeps given what it kept the
+; chunk before; a feat's bus laid under the rest; the ear out under the sky in the open, not
+; in a room; a cry from across a wrapped surface's seam brought round to the near side, one on
+; a level without a seam left where it is
+(: ctx """(: tick {'key 'tick 'hums {'tick [(t \ t * 0.0 + 0.25) (\ st 1.0)]
+                                    'count [(\ t m (: n (m @ () 0 k k) ((t * 0.0 + 0.1) . (n + 1)))) (\ st 1.0) 'kept]}}
+             hush {'key 'hush 'bus (\ st n (: z (iota n * 0.0 + 0.5) (z . z)))})"""
+   (cv s) (world-read (ctx + "(level \"t\" (room [0 0 0] [8 3 8]) " + s + ")"))
+   (top st x z) (: _ (pins st 'px x 'py 1.6 'pz z) _ (hum-bus st 480) b (hum-bus st 480) (atom? b ? 0.0 (amax <b)))
+   tk (world-new 8 8 (cv "(play tick [0 0 0] {}) (hum 'tick [0 0 0] [4 3 8])") "")
+   ct (world-new 8 8 (cv "(play tick [0 0 0] {}) (hum 'count [0 0 0] [8 3 8])") "") _ (each ^5 (_ \ hum-bus ct 480))
+   hs (world-new 8 8 (cv "(play hush [0 0 0] {})") "")
+   op (world-new 8 8 (lv "(void [-20 -2 -20] [40 20 40]) (sky 12 'clear) (room [0 0 0] [8 3 8])") "" 'sc)
+   (cried s) (: st (pins (world-new 8 8 (lv ("(room [0 0 0] [20 3 20]) " + s)) "") 'px 1.0 'pz 1.0 'sfx ())
+     (<(cry st "click" [19.0 1.5] 'sfx) 1))
+ (test (0.2 < top tk 2.0 4.0) (0.0 < top tk 4.5 4.0) (top tk 4.5 4.0 < top tk 2.0 4.0) (top tk 7.9 4.0 = 0.0)
+       (hum-bus (world-new 8 8 (lv "(room [0 0 0] [8 3 8])") "") 480 = ())
+       (has? (world-read "(level \"t\" (room [0 0 0] [8 3 8]) (hum 'bees [0 0 0] [1 1 1]))") "(hum SOUND [x y z] [x y z])")
+       (has? (world-read "(level \"t\" (lull [1 0 0] [1 4 8]))") "(lull [x y z] [x y z])")
+       (ct 'hum 'mem 'count = 5) (0.4 < top hs 4.0 4.0)
+       (open-at op [20.0 1.6 20.0]) !(open-at op [4.0 1.6 4.0])
+       (cried "(surface 'plane 20 20)" = [-1.0 1.5]) (cried "" = [19.0 1.5])))
 ; deep chunks: a room under the land far from its one opening is left out from above the
 ; ground, one near the opening is not, and nothing is from in the opening or under the ground
 (: (dpb l) (atom? l ? (show l) ("[" + join " " (map dpb l) + "]"))
@@ -946,17 +943,17 @@
        (cells-seen csc (mesh-eye 40 24 [1.0 1.6 10.0] 0.0 0.0 0.0 1.5 0.05 60.0) [1.0 1.6 10.0] = ())
        (map (c \ map (w \ w 0) (c 'ways)) (cwr 'sc 'cells 'cells) = [[1] [0]])))
 ; a door opened by hand: shut however near one stands, open once tapped looking at it, shut
-; again at the next; one into a dark room swung out of it whoever opens it, and shut by a tap
-; on its leaf where it stands; a dark room lit by its lamps alone, none of the ambient
+; again at the next; one into a dark room swung out of it whoever opens it, held by the body
+; till it steps back, and shut by a tap on its leaf where it stands; a dark room lit by its lamps alone, none of the ambient
 (: hdl (lv "(room [0 0 0] [2 2 2]) (room [0 0 2.2] [2 2 4]) (by-hand (door [1 0 2.1] 0.9 2)) (start [1 0 1.4] 0 0)")
    hds (world-new 8 8 hdl "") (idle st n) (each ^n (_ \ world-move st))
    _ (idle hds 30) d0 (hds 'doors 0) _ (steps hds 101 1) _ (idle hds 30) d1 (hds 'doors 0) _ (pin hds 'th -0.435) _ (steps hds 101 1) _ (idle hds 30) d2 (hds 'doors 0)
    hdk (lv "(room [0 0 0] [2 2 2]) (dark (room [0 0 2.2] [2 2 4])) (by-hand (door [1 0 2.1] 0.9 2)) (start [1 0 1.4] 0 0)")
-   hks (world-new 8 8 hdk "") _ (steps hks 101 1) _ (idle hks 30) k1 (hks 'doors 0) kw (peep (hks 'swing) 0 ())
-   _ (pins hks 'px 1.4 'pz 1.66 'th (1.5 * pi) 'ph -0.3) _ (steps hks 101 1) _ (idle hks 30) k2 (hks 'doors 0)
+   hks (world-new 8 8 hdk "") _ (steps hks 101 1) _ (pin hks 'pz 0.5) _ (idle hks 30) k1 (hks 'doors 0) kw (hks 'leaves 0 'end)
+   _ (pins hks 'px 1.4 'pz 1.66 'th (1.5 * pi) 'ph -0.3) _ (steps hks 101 1) k1h (hks 'leaves 0 'want) _ (pin hks 'pz 0.5) _ (idle hks 30) k2 (hks 'doors 0)
    dkl (lv "(ambient (rgb 1 1 1)) (dark (room [0 0 0] [2 2 2])) (room [10 0 0] [12 2 2]) (start [1 0 1] 0 0)")
    (glow x) (: st (pins (world-new 16 10 dkl "") 'px x 'pz 1.0) f (world-pens st) (foldl (\ a i (a + lum (peep f i 0))) 0 ^(16 * 10)))
- (test (hdl 'doors 0 'hand = 1) (d0 = 0.0) (d1 = 1.0) (d2 = 0.0) (hdk 'doors 0 'out = -1.0) (k1 = 1.0) (kw = -1.0) (k2 = 0.0) (dkl 'darks = [[[0.0 0.0 0.0] [2.0 2.0 2.0]]])
+ (test (hdl 'doors 0 'hand = 1) (d0 = 0.0) (d1 = 1.0) (d2 = 0.0) (hdk 'doors 0 'out = -1.0) (k1 = 1.0) (kw = 1.75) (k1h = 0) (k2 = 0.0) (dkl 'darks = [[[0.0 0.0 0.0] [2.0 2.0 2.0]]])
        (glow 1.0 * 4 < glow 11.0) (has? (lv "(dark (street [0 0 0] [2 2 2]))") "(dark (room ..))")))
 
 ; a tree climbed out of a well as a ladder: forward facing its trunk climbs it, held there
@@ -969,30 +966,34 @@
    _ (pin tst 'th (0.5 * pi)) _ (tgo 'forward 30) t5 (tfl 0))
  (test (#(twl 'trees) = 1) (0.59 < t0 < 0.61) (t1 > 4.6) (t2 = t1) (t3 < t2 - 0.5) (t4 > 4.6) (4.45 < t5 < 4.55) (tst 'px > 1.0)
        (has? (lv "(tree [0 0 0] 'x (texture 8 8 1 '((fill (grey 0.4)))))") "(tree [x y z] seed TEXTURE)"))
-; a feed: its ad its placeholder till a frame is seen, then that frame, the placeholder's green
-; in it, and the overlay's own colour where it is not a hole; a stamp's time hh:mm:ss
-(: fq "(: m (texture 8 4 1 '((fill (rgb 0 1 0))))) (: o (texture 8 4 1 '((fill hole) (rect 0 0 4 4 (rgb 1 0 0))))) "
-   fl (world-read (fq + "(level \"t\" (room [0 0 0] [4 3 4]) (feed [o] (ad [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 m)) (start [2 0 1] 0 0))"))
+; a screen: its own picture till a frame is seen, then that frame, its picture's green in
+; it, and the overlay's own colour where it is not a hole; a clock's time hh:mm:ss
+(: fq "(: o (texture 8 4 1 '((fill hole) (rect 0 0 4 4 (rgb 1 0 0))))) (: m (texture 8 4 1 ['(fill (rgb 0 1 0)) ['view 'eye] ['cycle [o] 1]])) "
+   fl (world-read (fq + "(level \"t\" (room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 m)) (start [2 0 1] 0 0))"))
    (lq s) (world-read (fq + "(level \"t\" " + s + ")"))
    fst (world-new 16 16 fl "") f1 (world-pens fst) f2 (world-pens fst)
-   sl (lq "(room [0 0 0] [4 3 4]) (stamp [0 0] 1 {48 \"111101101101111\"} (rgb 1 1 1) (feed [o] (ad [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 m))) (start [2 0 1] 0 0)")
-   sst (world-new 16 16 sl "") _ (world-pens sst) _ (world-pens sst) ss (sst 'sc 'feeds 0 'st)
+   sl (lq "(room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 (texture 8 4 1 [['view 'eye] ['clock [0 0] 1 {48 \"111101101101111\"} (rgb 1 1 1)]]))) (start [2 0 1] 0 0)")
+   sst (world-new 16 16 sl "") _ (world-pens sst) _ (world-pens sst) ss (sst 'sc 'feeds 0 'live 1 'st)
    (ch c k) (c >> k & 255)
    row (map (x \ peep f2 (8 * 16 + x) 0) ^16)
+   (bad t) (lq ("(room [0 0 0] [1 1 1]) (glow (decal [0 1 0] [0 0 1] [0 1 0] 1 1 " + t + "))"))
  (test (#(fst 'sc 'feeds) = 1) (ch (peep f1 (8 * 16 + 8) 0) 8 > ch (peep f1 (8 * 16 + 8) 0) 16)
        (any (c \ ch c 8 > ch c 16 + 40) row) (any (c \ ch c 16 > ch c 8 + 40) row)
        (#ss = 8 && ss 2 = 58 && ss 5 = 58 && all (c \ 48 <= c && c <= 57) (map ss [0 1 3 4 6 7]))
-       (has? (lq "(room [0 0 0] [1 1 1]) (stamp [0 0] 1 {} (rgb 1 1 1) (ad [0 1 0] [0 0 1] [0 1 0] 1 1 m))") "(stamp [x y] size FONT (rgb r g b) FEED)")
-       (has? (lq "(room [0 0 0] [1 1 1]) (feed [] (ad [0 1 0] [0 0 1] [0 1 0] 1 1 m))") "(feed [TEXTURE ..] AD)")
-       (has? (lq "(room [0 0 0] [1 1 1]) (feed [m] (room [0 0 0] [1 1 1]))") "(feed [TEXTURE ..] AD)")))
-; a vined tree: not climbed till the loop first plays, a tap on the deck, and then not till
-; its vines have grown to the fork, drawn as they go
-(: vwl (lv "(room [-9 0 -9] [9 4 9]) (street [-12 4.5 -12] [12 12 12]) (street [-1 3.95 -1] [1 4.55 1]) (solid (box [-0.9 0 -0.9] [0.9 0.6 0.9])) (vined (tree [0 0 0] 7 (texture 8 8 1 '((fill (grey 0.4)))))) (deck [5 0 -1] [6 1 1]) (start [6 0 0] 0 0)")
+       (has? (bad "(texture 8 4 1 [['clock [0 0] 0 {} (rgb 1 1 1)]])") "(clock [x y] size FONT (rgb r g b))")
+       (has? (bad "(texture 8 4 1 [['view 'nowhere]])") "got nowhere want 'eye or")
+       (has? (bad "(texture 8 4 1 [['view 'eye] '(fill 0.5)])") "a live layer, one of")
+       (has? (bad "(texture 8 4 1 [['cycle [m] 1]])") "(cycle [TEXTURE ..] seconds)")
+       (has? (bad "(fine 2 m)") "(fine k TEXTURE)")
+       (has? (lq "(room [0 0 0] [4 3 4]) (skin {'all m} (solid (box [1 0 1] [2 1 2])))") "goes only on a decal")))
+; a vined tree waiting on the loop: not climbed till it first plays, a tap on the deck, and
+; then not till its vines have grown to the fork, drawn as they go
+(: vwl (lv "(room [-9 0 -9] [9 4 9]) (street [-12 4.5 -12] [12 12 12]) (street [-1 3.95 -1] [1 4.55 1]) (solid (box [-0.9 0 -0.9] [0.9 0.6 0.9])) (when 'loop (vined (tree [0 0 0] 7 (texture 8 8 1 '((fill (grey 0.4))))))) (deck [5 0 -1] [6 1 1]) (start [6 0 0] 0 0)")
    vst (world-new 8 8 vwl "") (vgo a n) (each ^n (_ \ (? (a != ()) (world-step vst a), pin vst 'dt (1.0 / 30.0), world-move vst)))
    (vfl _) (vst 'py - eye-h) (vup _) (: _ (pins vst 'px 0.8 'pz 0.0 'py (0.6 + eye-h) 'th (1.5 * pi) 'ph 0.0) _ (vgo () 5) _ (vgo 'forward 60) (vfl 0))
-   v0 (vup 0) n0 (peep vst 'vined ())
-   _ (pins vst 'px 3.8 'pz 0.0 'py eye-h 'th (0.5 * pi) 'ph -0.5) _ (vgo () 5) _ (world-step vst 'tap) n1 (peep vst 'vined ())
-   v1 (vup 0) p1 (world-pens vst) _ (pin vst 'vined (vst 'mt - 60.0)) v2 (vup 0) p2 (world-pens vst))
+   v0 (vup 0) n0 (sig-rose vst 'loop ())
+   _ (pins vst 'px 3.8 'pz 0.0 'py eye-h 'th (0.5 * pi) 'ph -0.5) _ (vgo () 5) _ (world-step vst 'tap) n1 (sig-rose vst 'loop ())
+   v1 (vup 0) p1 (world-pens vst) _ (pin vst 'mt (vst 'mt + 60.0)) v2 (vup 0) p2 (world-pens vst))
  (test (#(vwl 'trees) = 1) (vwl 'trees 0 'vine = 1) (n0 = ()) (tablet? (vst 'music)) (charm? n1 || gem? n1) (v0 < 0.61) (v1 < 0.61) (v2 > 3.0)
        (#(vst 'sc 'vines) = 1) (has? (lv "(vined (room [0 0 0] [1 1 1]))") "(vined (tree ..))"))
 ; a lift on a surface: stepped onto through its open side at its foot it carries the body
@@ -1018,11 +1019,18 @@
    _ (world-step dks 'tap) d1 (peep dks 'music ()) _ (pin dks 'th pi) _ (world-step dks 'tap) d2 (peep dks 'music ()))
  (test (tablet? d0) (d1 = ()) (d2 = ()) (#(dkl 'speakers) = 1))
 ; a light given the loop gone: lit with the deck still and as the loop plays, out once it has
-; all worn away, lit again begun afresh; one given the loop playing is dimmed then
-(: owl (lv "(room [0 0 0] [10 4 10]) (given 'loop-gone (dim 0) (strip-light [5 4 5])) (given 'loop (dim 0.5) (bulb [2 2 2] (rgb 1 1 1))) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)")
-   ows (world-new 8 8 owl "") (lit _) (world-ks (ows 'sc) 0.0 [] (world-loop ows) {}) go (_ \ world-step ows 'tap)
-   o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
- (test ([o0 o1 o2 o3] = [[1.0 1.0] [1.0 0.5] [0.0 0.5] [1.0 0.5]]) (has? (lv "(given 'dusk (dim 0) (strip-light [5 4 5]))") "(given WHEN change LIGHT)"))
+; all worn away, lit again begun afresh; one given the loop playing is dimmed then, and one
+; lit only when it plays
+(: owl (lv "(room [0 0 0] [10 4 10]) (given 'loop-gone (dim 0) (strip-light [5 4 5])) (given 'loop (dim 0.5) (bulb [2 2 2] (rgb 1 1 1))) (when 'loop (bulb [8 2 2] (rgb 1 1 1))) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)")
+   ows (world-new 8 8 owl "") (lit _) (world-ks (ows 'sc) 0.0 [] (peep ows 'sig {})) go (_ \ world-step ows 'tap)
+   o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) _ (world-move ows) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
+ (test ([o0 o1 o2 o3] = [[1.0 1.0 0.0] [1.0 0.5 1.0] [0.0 0.5 1.0] [1.0 0.5 1.0]]) (has? (lv "(given 4 (dim 0) (strip-light [5 4 5]))") "(given SIG change LIGHT)")
+       (has? (lv "(when 'loop (room [0 0 0] [1 1 1]))") "(when SIG PART)"))
+; a switch: a tap on its decal turns its signal up, a light waiting on it lit, and a tap again down
+(: swl (lv "(room [0 0 0] [10 4 10]) (switch 'lamp (decal [5 1.6 6.4] [0 0 -1] [0 1 0] 1 1 (texture 8 8 1 '((fill 0.5))))) (when 'lamp (bulb [2 2 2] (rgb 1 1 1))) (start [5 0 5.3] 0 0)")
+   sws (world-new 8 8 swl "") (sk _) (world-ks (sws 'sc) 0.0 [] (peep sws 'sig {})) s0 [(sig? sws 'lamp) (sk ())]
+   _ (world-step sws 'tap) s1 [(sig? sws 'lamp) (sk ())] _ (world-step sws 'tap) s2 [(sig? sws 'lamp) (sk ())])
+ (test (s0 = [0 [0.0]]) (s1 = [1 [1.0]]) (s2 = [0 [0.0]]) (has? (lv "(switch 'lamp (bulb [2 2 2] (rgb 1 1 1)))") "(switch NAME DECAL)"))
 ; the console: a line of love on the walk's state, its answer short, a fault said
 (: cst (world-new 8 8 (lv "(room [0 0 0] [10 4 10]) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)") "") c (world-console cst))
  (test (c "st 'px" = "5.0") (has? (c "tp 2 0 3") "[2.0 0.0 3.0]") (cst 'px = 2.0) (has? (c "(1 +") "unfinished") (has? (c "nosuch 3") ";; missing nosuch")
@@ -1038,11 +1046,11 @@
        (has? (lv "(reach 0 (speaker [0 0 0]))") "(reach metres PARTS)")))
 ; a resonance: a wisp let fall over a brazier kept in its bowl; the string whole at every
 ; prime of its steps with 6 and 7 rung, not with 6 and a torn 4, and with 14 across the tube
-; and 6; a sealed lift's gates shut till then, and open once it is
+; and 6; a lift waiting on 'whole shut till then, and open once it is
 (: rsl (lv ("(surface 'torus 42 20) (void [-1 -1 -1] [43 6 21]) (solid (box [-1 -1 -1] [43 0 21])) (resonance [0 3 0] 42) "
             + "(brazier [6 0 2] (texture 8 8 1 '((fill 0.5)))) (brazier [7 0 2] (texture 8 8 1 '((fill 0.5)))) (brazier [4 0 2] (texture 8 8 1 '((fill 0.5)))) "
             + "(brazier [14 0 10] (texture 8 8 1 '((fill 0.5)))) (wisp [20 0 3]) (wisp [21 0 3]) "
-            + "(sealed (lift [30 0.16 4] 1.6 3 (texture 8 8 1 '((fill 0.5))))) (start [25 0 4] 0 0)"))
+            + "(when 'whole (lift [30 0.16 4] 1.6 3 (texture 8 8 1 '((fill 0.5))))) (start [25 0 4] 0 0)"))
    rst (world-new 8 8 rsl "") ws (filter (b \ b 'kind = 'wisp) (rst 'balls)) bs (rsl 'braziers)
    (rgo n) (each ^n (_ \ (pin rst 'dt (1.0 / 30.0), world-move rst)))
    (rset is) (: _ (each ws (b \ pins b 'in () 'p [(b 'p 0) 0.13 (b 'p 2 + 5.0)])) _ (each ^#is (k \ (: c (bs (is k)) (pins (ws k) 'in (is k) 'p [(c 0) (c 1 + 1.13) (c 2)]))))
@@ -1054,24 +1062,28 @@
    r0 (rset []) r67 (rset [0 1]) r64 (rset [0 2]) r146 (rset [3 0])
  (test (th1 = 1) (th2 = [0 1]) (kept = 1) (r0 0 = 0) (r0 1 > 0.5) (r67 0 = 1) (r67 1 < 0.5) (r64 0 = 0) (r146 0 = 1)
        (has? (lv "(resonance [0 0 0] 1)") "(resonance [x y z] steps)")
-       (has? (lv "(sealed (ball [0 0 0]))") "(sealed LIFT)")))
-; a camera's feed: shot from where the camera stands while its monitor is in view; with
-; cards, now and then snow, a card held, snow, and the camera again
-(: cl (lv ("(void [-1 -1 -1] [11 5 11]) (solid (box [-1 -1 -1] [11 0 11])) (cards [(texture 8 8 1 '((fill 0.3)))] 2 1 (camera [5 1 1] 0 0 "
-           + "(feed [(texture 8 8 1 '((fill hole)))] (ad [5 1.5 9] [0 0 -1] [0 1 0] 2 1 (texture 16 8 1 '((fill 0.5))))))) (start [5 0 3] 0 0)"))
-   cs (world-new 32 20 cl "") cq (cs 'sc 'feeds 0) _ (world-pens cs) c0 (peep cq 'shot-t ())
-   phs (map (_ \ (pin cs 'mt (cs 'mt + 0.1), world-pens cs, cq 'ph)) ^50)
- (test (cl 'ads 0 'cam 1 = 0.0) (#(cl 'ads 0 'cards 0) = 1) (c0 != ()) (elem 'in phs) (elem 'card phs) (elem 'out phs) (phs 49 = 'cam)
-       (has? (lv "(camera [0 0 0] 0 0 (ball [0 0 0]))") "(camera [x y z] bearing pitch FEED)")
-       (has? (lv "(cards [] 1 1 (ball [0 0 0]))") "(cards [TEXTURE ..] every hold FEED)")
-       (has? (lv "(watch [0 0 0] 1 [3 2] 30 (ball [0 0 0]))") "(watch [x y z] radius [near far] cone FEED)")))
-; ..and one that moves while a plush lies down a hole, not held over it nor on the ground by it
-(: ml (lv ("(void [-1 -1 -1] [11 5 11]) (solid (box [-1 -1 -1] [11 0 11])) (plush [2 0 3] 90 'mouse) (missing [8 2 4] 90 -20 (camera [5 1 1] 0 0 "
-           + "(feed [(texture 8 8 1 '((fill hole)))] (ad [5 1.5 9] [0 0 -1] [0 1 0] 2 1 (texture 16 8 1 '((fill 0.5))))))) (start [5 0 3] 0 0)"))
-   ms (world-new 32 20 ml "") mb (ms 'balls 0) mq (ms 'sc 'feeds 0) _ (pin (ms 'lvl) 'pits [[[1.0 -50.0 2.0] [3.0 0.0 4.0]]])
-   (seen p held) (pins mb 'p p 'held held, pin ms 'mt (ms 'mt + 1.0), world-pens ms, mq 'cam 0 0)
+       (has? (lv "(when 'whole (ball [0 0 0]))") "(when SIG PART)")))
+; a camera's view: shot from where the camera stands while its screen is in view; in a
+; sequence, the camera, snow, a card held, snow, and the camera again
+(: cl (lv ("(void [-1 -1 -1] [11 5 11]) (solid (box [-1 -1 -1] [11 0 11])) (glow (decal [5 1.5 9] [0 0 -1] [0 1 0] 2 1 (texture 16 8 1 ['(fill 0.5) "
+           + "['sequence [[[['view ['from [5 1 1] 0 0]]] 2] [[['snow]] 0.5 \"hiss\"] [[(texture 8 8 1 '((fill 0.3)))] 1] [[['snow]] 0.3 \"hiss\"]]]]))) (start [5 0 3] 0 0)"))
+   cs (world-new 32 20 cl "") cq (cs 'sc 'feeds 0 'live 0) cv (cq 'steps 0 'ls 0) _ (world-pens cs) c0 (peep cv 'shot-t ())
+   phs (map (_ \ (pin cs 'mt (cs 'mt + 0.1), world-pens cs, cq 'j)) ^50)
+   (bad t) (lv ("(glow (decal [0 1 0] [0 0 1] [0 1 0] 1 1 (texture 8 8 1 [" + t + "])))"))
+ (test (cv 'pov = ['from [5.0 1.0 1.0] 0.0 0.0]) (c0 != ()) (all (j \ elem j phs) [1 2 3]) (phs 49 = 0)
+       (has? (bad "['view ['from [0 0 0] 0]]") "got (from (0 0 0) 0) want 'eye or")
+       (has? (bad "['view ['round [0 0 0] 1 [3 2] 30]]") "want 'eye or")
+       (has? (bad "['sequence []]") "(sequence [STEP ..])")
+       (has? (bad "['sequence [[[['snow]] 0]]]") "got 0 want seconds above 0")
+       (has? (bad "['sequence [[[['snow] 'fill] 1]]]") "got fill want a live layer")))
+; ..and one that moves while a plush lies down a hole, not held over it nor on the ground by
+; it; on a decal that does not glow, a screen all the same
+(: ml (lv ("(void [-1 -1 -1] [11 5 11]) (solid (box [-1 -1 -1] [11 0 11])) (plush [2 0 3] 90 'mouse) "
+           + "(decal [5 1.5 9] [0 0 -1] [0 1 0] 2 1 (texture 16 8 1 ['(fill 0.5) ['view ['missing [8 2 4] 90 -20 ['from [5 1 1] 0 0]]]])) (start [5 0 3] 0 0)"))
+   ms (world-new 32 20 ml "") mb (ms 'balls 0) mv (ms 'sc 'feeds 0 'live 0) _ (pin (ms 'lvl) 'pits [[[1.0 -50.0 2.0] [3.0 0.0 4.0]]])
+   (seen p held) (pins mb 'p p 'held held, pin ms 'mt (ms 'mt + 1.0), world-pens ms, mv 'shot 0 0)
  (test (seen [2.0 0.1 3.0] 0 = 5.0) (seen [2.0 -20.0 3.0] 0 = 8.0) (seen [2.0 -20.0 3.0] 1 = 5.0) (seen [6.0 -20.0 3.0] 0 = 5.0)
-       (has? (lv "(missing [0 0 0] 0 0 (ball [0 0 0]))") "(missing [x y z] bearing pitch FEED)")))
+       (has? (lv "(glow (decal [0 1 0] [0 0 1] [0 1 0] 1 1 (texture 8 8 1 [['view ['missing [0 0 0] 0 0 'nowhere]]])))") "got nowhere want 'eye or")))
 ; an iron gate: shut, in a body's way, and the fence beside it too; tapped, it swings open
 ; and lets the body by. a headstone tapped kneels the body before it, its name and
 ; the choices shown; weeping keeps it down, its tears falling, and brings them back, leaving
@@ -1082,7 +1094,7 @@
    ys (world-new 80 48 yl "") (ygo a n) (each ^n (_ \ (? (a != ()) (world-step ys a), pin ys 'dt (1.0 / 30.0), world-move ys)))
    _ (ygo 'forward 60) y0 (ys 'px) _ (pin ys 'pz 8.0) _ (ygo 'forward 30) y1 (ys 'px) _ (pins ys 'px 7.0 'pz 5.0)
    _ (ygo 'forward 60) _ (pin ys 'ph -1.0) _ (world-step ys 'tap) _ (pin ys 'ph 0.0)
-   _ (ygo () 60) yg (ys 'gates 0 'g) _ (ygo 'forward 60) y2 (ys 'px)
+   _ (ygo () 60) yg (ys 'leaves 0 'g) _ (ygo 'forward 60) y2 (ys 'px)
    _ (pin ys 'ph -1.2) _ (world-step ys 'tap) k0 (peep ys 'eye ()) _ (ygo () 150)
    k1 [(ys 'eye) (peep ys 'dlg ()) (ys 'py)] fr (world-frame ys)
    _ (world-step ys 'weep) _ (ygo () 30) k2 [(ys 'eye) (peep ys 'dlg ())] _ (ygo () 45) kt (#(peep ys 'drops ()) + #(peep ys 'splats ())) _ (ygo () 285) k3 (peep ys 'dlg ())
@@ -1091,6 +1103,19 @@
        (k0 = 'move) (k1 0 = 'kneel) (k1 1 = 0) (mag (k1 2 - 1.12) < 0.05) (has? fr "Yuki") (has? fr "1  weep") (has? fr "2  leave")
        (k2 0 = 'move) (k2 1 = ()) (kt > 0) (k3 = 0) (k4 0 = 'walk) (mag (k4 1 - eye-h) < 0.05) (k5 > k4 2 + 0.3)
        (has? (lv ("(grave [0 0 0] 0 'x " + yi + ")")) "(grave [x y z] bearing NAME TEXTURE)")))
+; a gate swung toward the body stops where it would meet it, and swings on once the body
+; steps back; one free to swing either way opens away from who taps it, from either side
+(: yi "(texture 8 8 1 '((fill 0.1)))"
+   (yl g at) (lv ("(void [0 -1 0] [10 4 10]) (solid (box [0 -1 0] [10 0 10])) " + g + " (start " + at + " 90 0)"))
+   gt ("(gate [5 0 6] [5 0 4] 1 90 " + yi + ")")
+   (ys l) (world-new 40 24 l "") (ygo s n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
+   (tap s th) (: _ (pins s 'th th 'ph -0.6) (world-step s 'tap))
+   sb (ys (yl gt "[4.4 0 5]")) _ (tap sb (0.5 * pi)) _ (ygo sb 60) b0 [(sb 'leaves 0 'g) (sb 'px)]
+   _ (pin sb 'px 2.0) _ (ygo sb 60) b1 (sb 'leaves 0 'g)
+   (opened at th) (: s (ys (yl ("(swing -90 90 " + gt + ")") at)) _ (tap s th) _ (ygo s 60) (s 'leaves 0 'end))
+ (test (b0 0 > 0.05) (b0 0 < 0.9) (b0 1 = 4.4) (b1 = 1.0) (opened "[4.4 0 5]" (0.5 * pi) < 0.0) (opened "[5.6 0 5]" (1.5 * pi) > 0.0)
+       (has? (lv ("(swing 10 90 " + gt + ")")) "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))")
+       (has? (lv "(swing -90 90 (door [1 0 2.1] 0.9 2))") "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))")))
 ; a ball thrown at the fence comes back off it, and off the gate while it is shut
 (: yi "(texture 8 8 1 '((fill 0.1)))"
    (yb z) (: l (lv ("(void [0 -1 0] [10 4 10]) (solid (box [0 -1 0] [10 0 10])) (fence [[5 0 6] [5 0 9.5]] 1 " + yi + ") (fence [[5 0 0.5] [5 0 4]] 1 " + yi
@@ -1118,7 +1143,7 @@
 ; a ball thrown at a door comes back off its leaf while it is shut, and goes through once it
 ; is open: slid into its wall as the body comes near, or one opened by hand swung on its hinge
 (: (dshot d at op) (: l (lv ("(room [0 0 0] [6 2 2]) (room [0 0 2.2] [6 2 4]) " + d + " (ball [1 0 1.2]) (start " + at + " 0 0)"))
-      s (world-new 40 24 l "") _ (op ? (pins s 'opened {0 1} 'swing {0 1.0}) 0) (go n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
+      s (world-new 40 24 l "") _ (op ? (pins (s 'leaves 0) 'want 1 'g 1.0 'end -1.75) 0) (go n) (each ^n (_ \ (pin s 'dt (1.0 / 30.0), world-move s)))
       _ (go 40) b (s 'balls 0) _ (pins b 'p [1.0 0.5 1.2] 'v [0.0 1.0 4.0] 'rest 0) _ (go 30) (b 'p 2))
    dr "(door [1 0 2.1] 0.9 2)" dh "(by-hand (door [1 0 2.1] 0.9 2))"
  (test (dshot dr "[5.5 0 0.5]" 0 < 2.0) (dshot dr "[1.5 0 1.0]" 0 > 2.3) (dshot dh "[5.5 0 0.5]" 0 < 2.0) (dshot dh "[5.5 0 0.5]" 1 > 2.3)))
@@ -1330,10 +1355,10 @@
 (: n {'n 0} l (world-reading "(: a 1) (level \"t\" (room [0 0 0] [2 2 2]))" (_ \ _ \ pin n 'n (n 'n + 1)))
    (test (tablet? l) (n 'n = 2)))
 
-; a scene kept: where a nest is, the first scene is stowed in its cache and the next read back
+; a scene kept: where a cache is, the first scene is stowed in it and the next read back
 ; from there, the same but for its memo, spent
 (: kd (cwd 0 + "/out/.world-kept-" + show (getpid 0)) n0 (getenv "LOVE_NEST")
-   _ (hark ["rm" "-rf" kd], mkdir kd 448, setenv "LOVE_NEST" kd)
+   _ (hark ["rm" "-rf" kd], mkdir kd 448, setenv "LOVE_NEST" kd, setenv "LOVE_CACHE" (kd + "/cache"))
    ; ..each read afresh, as a run reads its file: a scene pins what it grows into its level
    (klv _) (world-read "(level \"t\" (room [0 0 0] [6 3 6]) (start [3 0 1] 0 0))")
    ka (world-new 40 25 (klv ()) "test/lore/" 'sc)
@@ -1346,13 +1371,13 @@
    _ (each ^7 (i \ (hole "s\(i).scene" 0, utime "\(kc)s\(i).scene" 100000000)))
    (held fr) (: _ (scene-sweep kc fr) (sort (filter (f \ #f = 8) (readdir kc)))) (os l) (filter (f \ f 0 = 111) l)
    h1 (held ()) h2 (held 2300000000) _ (hole "z0.scene" 2000) _ (utime "\(kc)z0.scene" (clock () + 5000)) h3 (held ())
-   _ (setenv "LOVE_NEST" n0, hark ["rm" "-rf" kd])
+   _ (setenv "LOVE_NEST" n0, setenv "LOVE_CACHE" "", hark ["rm" "-rf" kd])
    (canon x) (kind x @ 'tablet ['T (map (k \ [k (canon (x k))]) (sort (keys x)))] 'chain (map canon x) x)
    ks (filter (k \ k != 'memo) (sort (keys ka)))
    ; ..and a tree's trunk grown into its level on a hit as on a miss
    (tlv _) (world-read "(level \"t\" (room [-9 0 -9] [9 4 9]) (tree [0 0 0] 7 (texture 8 8 1 '((fill (grey 0.4))))) (start [6 0 0] 0 0))")
-   _ (mkdir kd 448, setenv "LOVE_NEST" kd) ta (world-new 40 25 (tlv ()) "test/lore/") tb (world-new 40 25 (tlv ()) "test/lore/")
-   _ (setenv "LOVE_NEST" n0, hark ["rm" "-rf" kd])
+   _ (mkdir kd 448, setenv "LOVE_NEST" kd, setenv "LOVE_CACHE" (kd + "/cache")) ta (world-new 40 25 (tlv ()) "test/lore/") tb (world-new 40 25 (tlv ()) "test/lore/")
+   _ (setenv "LOVE_NEST" n0, setenv "LOVE_CACHE" "", hark ["rm" "-rf" kd])
    (trunk st) (<(st 'lvl 'trees) 'trunk)
  (test (#kf = 1) (os h1 = ["o3.scene" "o4.scene" "o5.scene"]) (#h1 = 10) (os h2 = ["o5.scene"]) (h3 = ["z0.scene"]) (scene-bound () 5 = 1073741824) (scene-bound 5000000000 1000 = 500000100) (scene-bound 50000000000 0 = 1073741824) (scene-bound 0 0 = 0) (tablet? (ka 'memo 'v)) (kb 'memo 'v = ()) (sort (keys kb) = sort (keys ka))
        (all (k \ show (canon (ka k)) = show (canon (kb k))) ks)
@@ -1409,24 +1434,22 @@
    sky (f (64 * 2 + 32)) far (f (64 * 20 + 32))
  (test (ml 'mist 'near = 1.0) (sky = 51 * 65536 + 77 * 256 + 102) (mag ((far >> 16 & 255) - 51) <= 2) (mag ((far & 255) - 102) <= 2)
        (has? (lv "(room [0 0 0] [4 4 4]) (mist (rgb 0 0 0) 5 2)") "(mist (rgb r g b) near far)")))
-; banks of mist: said, and drawn as a glow over the land where they lie, none where none are
-(: (bl b) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 10 44]) (start [20 0 20] 0 -10) " + b
-                       + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
-   (lit l) (: st (world-new 64 40 l "") _ (pins st 'cut () 'mt 3.0) _ (world-pens st) _ (world-pens st) f (st 'framed)
-     (net (map (i \ f i >> 8 & 255) ^(64 * 40))))
-   with (bl "(banks 30 12 (rgb 0.3 0.3 0.3) [0.5 0])") bare (bl "")
- (test (with 'banks 'n = 30) (with 'banks 'wind = [0.5 0.0]) (lit with > lit bare)
-       (has? (lv "(room [0 0 0] [4 4 4]) (banks 0 1 (rgb 0 0 0) [0 0])") "(banks n r (rgb r g b) [x z])")))
-; a beam: said; its spot, searching, come onto the roller keeps to it and shows its colour and
-; lights it; one far off searches on
-(: (bw b z) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) (level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 " + show z + "] 0 -10) "
-                         + "(roller 0.35 (rgb 1 0 0) 0.25) " + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
-   bm "(beam 30 3 1.5 (rgb 1 1 1))"
+; a level's feat: moved with each slice of a frame's motion, its own picture laid after the
+; level's textures and a moving light's pool's, named by feat-pic, and its light over the roller
+; showing its colour, red; glows-soft said
+(: (fl b) (world-read ("(borrow (mesh mesh-pic)) (: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) "
+                       + "(: tf {'key 'tf 'pics [(mesh-pic 4 4 (\\ x y [1.0 1.0 1.0]))] "
+                       + "'move (\\ st dt (: m (peep st 'tf () @ () (: m {'n 0} (pin st 'tf m, m)) m m) _ (pin m 'n (m 'n + 1)) "
+                       + "st)) "
+                       + "'lights (\\ st [{'at [20.0 1.5 34.0] 'c [3.0 3.0 3.0] 'r 4.0}])}) "
+                       + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 34] 0 -10) (roller 0.35 (rgb 1 0 0) 0.25) "
+                       + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
    (run l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (each ^30 (_ \ (pins st 'dt (1.0 / 30.0) 'mf 0, world-move st)))
-     _ (world-pens st) _ (world-pens st) b (filter (b \ b 'kind = 'player) (st 'balls) @ l <l)
-     [(peep (peep st 'beam {}) 'lock 0) (peep b 'beam-k 0.0) (net (map (i \ st 'framed i >> 8 & 255) ^(64 * 40)))])
-   on (run (bw bm 34)) off (run (bw bm 20)) bare (run (bw "" 34))
- (test ((bw bm 34) 'beam 'r = 3.0) (on 0 = 1) (on 1 > 0.99) (off 0 = 0) (off 1 < 0.01) (on 2 > bare 2)
-       (has? (lv "(room [0 0 0] [4 4 4]) (beam 30 0 1 (rgb 1 1 1))") "(beam h r speed (rgb r g b))")))
+     _ (world-pens st) _ (world-pens st)
+     [(peep (peep st 'tf {}) 'n 0) (feat-pic st 'tf) #(st 'sc 'texs) (net (map (i \ st 'framed i >> 16 & 255) ^(64 * 40)))])
+   on (run (fl "(play tf [0 0 0] {})")) bare (run (fl ""))
+ (test (on 0 = 30) (on 1 = on 2 - 1) (bare 1 = ()) (on 2 = bare 2 + 2) (on 3 > bare 3)
+       ((lv "(room [0 0 0] [4 4 4]) (glows-soft 2)") 'glows-soft = 2.0)
+       (has? (lv "(room [0 0 0] [4 4 4]) (glows-soft 0)") "(glows-soft METRES)")))
 (test_fin ())
 (puts "world: ok\n")
