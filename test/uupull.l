@@ -238,14 +238,14 @@
    (by (intro p) (induction p) (intro k a b) reflexivity))
  ; pull_merge_comm with the rivals read off the patches
  (elq pullrivals (pi t stree p spatch q spatch a nat b nat c nat hk (paths bool (nateqb (spkey p) (spkey q)) true)
-       hap (paths slot (spold p) (splain a)) hbp (paths slot (spnew p) (splain b))
-       haq (paths slot (spold q) (splain a)) hbq (paths slot (spnew q) (splain c))
+       hpa (paths slot (spold p) (splain a)) hpb (paths slot (spnew p) (splain b))
+       hqa (paths slot (spold q) (splain a)) hqb (paths slot (spnew q) (splain c))
        hba (paths bool (nateqb b a) false) hca (paths bool (nateqb c a) false) j nat
        (paths slot (pull (pull t p) q j) (pull (pull t q) p j)))
-   (lam t p q a b c hk hap hbp haq hbq hba hca j
-     (rw (sym (trans (spatcheta p) (trans (cong (lam x (mks (spkey p) x (spnew p))) hap) (cong (lam y (mks (spkey p) (splain a) y)) hbp))))
+   (lam t p q a b c hk hpa hpb hqa hqb hba hca j
+     (rw (sym (trans (spatcheta p) (trans (cong (lam x (mks (spkey p) x (spnew p))) hpa) (cong (lam y (mks (spkey p) (splain a) y)) hpb))))
        (rw (sym (trans (spatcheta q) (trans (cong (lam kk (mks kk (spold q) (spnew q))) (sym (nateqbtopaths (spkey p) (spkey q) hk)))
-             (trans (cong (lam x (mks (spkey p) x (spnew q))) haq) (cong (lam y (mks (spkey p) (splain a) y)) hbq)))))
+             (trans (cong (lam x (mks (spkey p) x (spnew q))) hqa) (cong (lam y (mks (spkey p) (splain a) y)) hqb)))))
          (pullmergecomm t (spkey p) a b c hba hca j)))))
  ; independent or rival, an adjacent swap never changes the merged tree
  (defn swapok (pi p spatch q spatch UU)
