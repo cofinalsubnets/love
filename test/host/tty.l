@@ -136,8 +136,8 @@
  e (run "out/love lore story" "k:q\r" 14 60)
  _ (test ((7 . 6) = at <>e))
 ; synth: an f key's escape read whole, f4 latching rather than esc leaving; ctrl-w j to the
-; buffer, where i types, and ctrl-w k back to the keys, where w plays
- sy (spawn "env HORN=none out/love synth" 30 90)
+; buffer, a loop named and never written, where i types, and ctrl-w k back to the keys, where w plays
+ sy (spawn "env HORN=none out/love synth out/tty-synth-loop" 30 90)
  sm' >sy
  a1 (wire sm' "last -")
  _ (say sm' "q", flush sm')
