@@ -4,7 +4,8 @@
 ; them in a second kernel. skips are counted.
 ; a def exports iff it is translatable and every global it mentions exports. the one `axm`,
 ; univalence, is postulated as a universe-polymorphic Axiom, so the tower above it exports too.
-; a defind is an Inductive, whose nm_rect rocq lays as uu does.
+; a defind is an Inductive, whose nm_rect rocq lays as uu does. a defvcs run's obligations lay as
+; one section: the binders they share once, each obligation a sealed lemma.
 ; Run: out/love src/tools/uu2coq.l > test/proof/rocq/uugen.v   then  coqc test/proof/rocq/uugen.v
 
 (borrow 'posix)
@@ -67,7 +68,13 @@
                 (inq? c) (: nm (c 1) cs (map (k \ [<k (tel (k 1)) (sugar (k 2))]) (drop 4 c))
                           ['ind nm [(tel (c 2)) (tel (c 3)) cs] () (nm . ((intern "\(nm)_rect") . (map cap cs)))]))
    (run-q? c) (two? c && <c = 'defvcs)
-   (run-of c acc) (foldl (a \ e \ ['def <e (sugar (e 1)) (sugar (e 2))] . a) acc (vcs-of >c))
+   ; a run's obligation keeps the run's key and how many binders it shares with the run, the
+   ; context's and the run's own: its statement's depth less its goal's
+   (pidepth t) (two? t && <t = 'pi ? (1 + pidepth (t 3)) 0)
+   (run-of c acc)
+    (: key (show (c 1) + "/" + show (c 2))
+     (foldl (a \ e \ (: T (sugar (e 1)) (['def <e T (sugar (e 2)) [key (pidepth T - pidepth (sugar (last (e 1 2))))]] . a)))
+            acc (vcs-of >c)))
    (kids ks acc) (two? ks ? (kids >ks (? (deq? <ks || elq? <ks || axq? <ks || inq? <ks) (entry <ks . acc) (run-q? <ks) (run-of <ks acc) acc)) acc)
    (gather fs acc) (two? fs ?
                       (gather >fs (<fs @ F
@@ -206,7 +213,25 @@
       "(* sum_rect, the target first: elaborated left to right, so its sides are fixed before the methods *)\n"
       "Definition sum_rect_s {A B : Type} (s : sum A B) (P : sum A B -> Type)\n"
       "  (f : forall a : A, P (inl a)) (g : forall b : B, P (inr b)) : P s := sum_rect P f g s.\n\n"]))
-   _ (map (e \ (dot (emit e))) exports)
+   ; --- a run of obligations: the binders they share said once as section variables,
+   ; each obligation a lemma over the rest, sealed. `Proof using All` abstracts every variable
+   ; at End, so each statement outside is the one uu checked ---
+   (vcx e) (<e = 'def && #e > 4 ? (e 4) ())
+   (ppeel k t) (k = 0 ? t (ppeel (k - 1) (t 3)))
+   (lpeel k t) (k = 0 ? t (lpeel (k - 1) (t 2)))
+   (cxvars k t) (k = 0 ? "" ("Variable " + bvar (t 1) + " : " + u2c (t 2) + ".\n" + cxvars (k - 1) (t 3)))
+   (vclem k e) (cat ["Lemma " (rocqn (e 1)) " : " (u2c (ppeel k (e 2))) ".\n"
+                     "Proof using All. exact (" (u2c (lpeel k (e 3))) "). Qed.\n"])
+   ; a section variable is said once: the shared binders stop at the first name said again
+   (distinct k t seen) (? (k = 0 || peep seen (t 1) 0) 0 (1 + distinct (k - 1) (t 3) (pin seen (t 1) 1)))
+   (section i c es)
+    (: k (distinct (c 1) (<es 2) {}) s ("uu_run" + show i)
+     (cat [("Section " + s + ".\n") (cxvars k (<es 2)) (cat (map (vclem k) es)) ("End " + s + ".\n")]))
+   ; consecutive exports of one run, in order: [c es], c () for a lone entry
+   runs (foldr (\ e a (: c (vcx e)
+                       (c != () && two? a && <<a != () && <<<a = <c ? ([c (e . <a 1)] . >a) ([c [e]] . a))))
+               () exports)
+   _ (foldl (\ i r (r @ [c es] (c = () ? (dot (emit <es), i) (dot (section i c es), i + 1)))) 0 runs)
    ; --- the bridge: uu's nat ops restated on Nat.* (spec.v's vocabulary), tactic proofs ---
    _ (dot (cat ["\n"
      "(* === bridge: uu's nat ops ARE Coq's standard ones, so the laws above land on\n"
