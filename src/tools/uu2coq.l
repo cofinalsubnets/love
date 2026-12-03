@@ -222,11 +222,28 @@
    (cxvars k t) (k = 0 ? "" ("Variable " + bvar (t 1) + " : " + u2c (t 2) + ".\n" + cxvars (k - 1) (t 3)))
    (vclem k e) (cat ["Lemma " (rocqn (e 1)) " : " (u2c (ppeel k (e 2))) ".\n"
                      "Proof using All. exact (" (u2c (lpeel k (e 3))) "). Qed.\n"])
-   ; a section variable is said once: the shared binders stop at the first name said again
-   (distinct k t seen) (? (k = 0 || peep seen (t 1) 0) 0 (1 + distinct (k - 1) (t 3) (pin seen (t 1) 1)))
+   ; a section variable is said once: a shared binder whose name an earlier one took is renamed
+   ; by its place, the same in every obligation of the run, through what it scopes
+   (sb x y t) (? (nom? t) (t = x ? y t)
+                 !(two? t) t
+                 (elem <t '(pi total2 let)) [<t (t 1) (sb x y (t 2)) (t 1 = x ? (t 3) (sb x y (t 3)))]
+                 (<t = 'lam) ['lam (t 1) (t 1 = x ? (t 2) (sb x y (t 2)))]
+                 (map (sb x y) t))
+   (occ y t) (? (nom? t) (t = y) (two? t) (foldl (\ a u (a || occ y u)) 0 t) 0)
+   (fresh x j T B) (: y (intern (string x + "_r" + show j))
+                    (occ y T || occ y B ? (scare 'uu2coq-fresh y) y))
+   (ren k j T B seen)
+    (? (k = 0) [T B]
+       (T 1 != B 1) (scare 'uu2coq-run-lam [(T 1) (B 1)])
+       (: x (T 1)
+          y (peep seen x 0 ? (fresh x j (T 3) (B 2)) x)
+          T3 (y = x ? (T 3) (sb x y (T 3)))  B2 (y = x ? (B 2) (sb x y (B 2)))
+          r (ren (k - 1) (j + 1) T3 B2 (pin seen y 1))
+          [['pi y (T 2) <r] ['lam y (r 1)]]))
+   (renamed k e) (ren k 0 (e 2) (e 3) {} @ [T B] [<e (e 1) T B])
    (section i c es)
-    (: k (distinct (c 1) (<es 2) {}) s ("uu_run" + show i)
-     (cat [("Section " + s + ".\n") (cxvars k (<es 2)) (cat (map (vclem k) es)) ("End " + s + ".\n")]))
+    (: k (c 1) s ("uu_run" + show i) rs (map (renamed k) es)
+     (cat [("Section " + s + ".\n") (cxvars k (<rs 2)) (cat (map (vclem k) rs)) ("End " + s + ".\n")]))
    ; consecutive exports of one run, in order: [c es], c () for a lone entry
    runs (foldr (\ e a (: c (vcx e)
                        (c != () && two? a && <<a != () && <<<a = <c ? ([c (e . <a 1)] . >a) ([c [e]] . a))))
