@@ -64,7 +64,9 @@ if [ "${1:-}" = -c ]; then
   for p in ps-args lf-lines r1-chain; do run pic "t/test/gpic/$p.pic"; done
   run libra t/src/apps/kore/core.l
   run -e "(borrow '(vi cli posix)) (: (bytes s) (: (go i acc) (i < 0 ? acc (go (i - 1) (s i . acc))) (go (#s - 1) ())) ls (split \"\\n\" (slurp (open \"t/src/apps/kore/text.l\" \"r\"))) ks \"/lines\\rnnnciwrows\\033jjddp10jyyP:s/acc/ac/g\\r:%s/n/N/g\\rGggdGu200jx.x.x.\\033:1,40>\\r\" (go k st) (k = 0 ? st (go (k - 1) (vfeed st (bytes ks)))) _ (go 20 (vnew ls \"t.l\")) 0)"
-  run -e "(borrow 'saver) (: (go nms) (two? nms ? ((: (f t) (t < 8 ? (saver-frame <nms 40 120 (t * 100) (), f (t + 1)) 0)) 0, go >nms) 0) _ (go saver-names) 0)"
+  # the savers at a fixed moon, and court in its own run below at a fixed time: a saver left to the
+  # clock would profile the hour (pom's phase) and the year (court's)
+  run -e "(borrow 'saver) (: (go nms) (two? nms ? ((: (f t) (t < 8 ? (saver-frame <nms 40 120 (t * 100) 0.5, f (t + 1)) 0)) 0, go >nms) 0) _ (go (filter (n \\ !(n = \"court\")) saver-names)) 0)"
   for g in court stones; do
     run -e "(borrow '($g view posix)) (: kb (view-bind view-binds $g-binds) st ($g-new 120 40 [(1.0 * 1790812800 + 15.0 * 3600.0) 3600]$([ $g = stones ] && echo ' 7')) keys [107 107 107 104 107 108 107 106 107 107] (go i) (i < 10 ? ($g-step st (kb (keys (i % 10))), $g-move st, $g-frame st, go (i + 1)) 0) _ (go 0) 0)"
   done
