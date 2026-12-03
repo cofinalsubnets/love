@@ -845,5 +845,3 @@
  (elq sdsoundok (pi o bool k nat r sdtm v nat (paths bool (sdsoundb o k r v) true))
    (lam o k r v (boolif (sdpremb o k r v) (bxbox (bxhoist (sdbx r)) (succ v)) (sdsound o k r v)))))
 
-(test_fin ())
-(puts "uuproof: ok") (putc 10)

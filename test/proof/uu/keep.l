@@ -1146,3 +1146,6 @@
        (pr2 (sdenter (lnil sdbnd) (lnil sdbnd) (lnil sdslot) (lnil nat) (sdnames r)))
        (sdenterok (sdnames r) (lnil sdbnd) (lnil sdslot) (lnil nat) sdeinit) hn))
      k))))
+
+(test_fin ())
+(puts "uuproof: ok") (putc 10)
