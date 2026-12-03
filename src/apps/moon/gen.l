@@ -4958,7 +4958,7 @@
               lbl <ge ty <>ge init <>>ge
               _ (pins g 'undecl () g 'datacause () 'clitg <gs 'clitn 0)   ; fresh per global: the refusal below names this one's cause
               ; a constant image | 'bad (label values -> 4d); one with no initializer, a blob of zeros
-              bytes (!(two? init) ? (tsz g ty @ n (n > 0 ? [(string 0 * n)] ())) (image1 <gs ty init))
+              bytes (!(two? init) ? [(string 0 * aup (max 1 (tsz g ty)) (wsize g))] (image1 <gs ty init))   ; cgimage's span: a word, a byte at least
               ; a refusal is neither 'r nor 'd: the 'd walk reports it, 'r steps past in silence
               roq (!(bad? bytes) && ro? <gs bytes)
               ; an aligned(N) global pads within the stream (the .o's header carries the max N), as does a type
