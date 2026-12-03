@@ -15,6 +15,7 @@ extern uintptr_t efi_call6(void *fn, uintptr_t a, uintptr_t b, uintptr_t c, uint
 extern void efi_go(u64 pml4, u64 entry);
 extern void efi_stay(u64 pml4, u64 entry, u64 tcr);
 extern u8 efi_back[];
+extern uintptr_t efi_call_on(void *top, void *fn, uintptr_t a, uintptr_t b, uintptr_t c);
 
 #define HHDM 0xffff800000000000ull
 
@@ -69,6 +70,7 @@ static u64 stayheap(void *handle, struct k_boot *kb) {
  if (efi_call(bs[5], 2, 2, n, (u64) &best, 0)) return die("no pages for the heap");
  kb->ram_n = 1, kb->ram[0].base = best, kb->ram[0].len = n * 4096;
  kb->efi_st = sys, kb->efi_image = handle, kb->efi_call = efi_call6, kb->efi_back = efi_back;
+ kb->efi_call_on = efi_call_on;
  return 0; }
 
 #if !defined(__aarch64__)

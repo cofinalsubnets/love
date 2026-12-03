@@ -177,6 +177,7 @@ static void *k_efi_part(uint8_t const *g) {
 // by its LoadedImage's device wants. it answers the status should the image return, a refused load
 // -1000 less its EFI status. img's and rd's bytes are love strings': nothing collects until
 // StartImage is back
+#define k_efi_stk (256 * 1024)
 static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t in,
                         uint8_t const *g, char const *fp, uintptr_t fpn,
                         char const *cmd, uintptr_t cn, void const *rd, uintptr_t rn) {
@@ -207,7 +208,13 @@ static long k_kexec_any(char const *p, uintptr_t pn, void const *img, uintptr_t 
              || ec(bs[16], (uintptr_t) &rh, (uintptr_t) lf2_g, 0, (uintptr_t) &lf, 0, 0))) {
     if (rh) ec(bs[18], (uintptr_t) rh, (uintptr_t) dp_g, (uintptr_t) rd_dp, 0, 0, 0);
     return ec(bs[28], (uintptr_t) h, 0, 0, 0, 0, 0), -EBUSY; }   // UnloadImage: one is there already
-  r = ec(bs[26], (uintptr_t) h, 0, 0, 0, 0, 0);
+  // StartImage on a stack of the firmware's, high under 4G: a loader that has left boot services
+  // may copy its kernel over low memory, where our stack is (dragonfly's lays it at 2M on)
+  uint64_t stk = 0xfffff000ull;
+  if (!ec(bs[5], 1, 2, k_efi_stk / 4096, (uintptr_t) &stk, 0, 0)) {   // AllocatePages, MaxAddress
+    r = kboot.efi_call_on((void *) (uintptr_t) (stk + k_efi_stk), bs[26], (uintptr_t) h, 0, 0);
+    ec(bs[6], (uintptr_t) stk, k_efi_stk / 4096, 0, 0, 0, 0); }        // FreePages
+  else r = ec(bs[26], (uintptr_t) h, 0, 0, 0, 0, 0);
   if (rd) ec(bs[18], (uintptr_t) rh, (uintptr_t) lf2_g, (uintptr_t) &lf, 0, 0, 0),
           ec(bs[18], (uintptr_t) rh, (uintptr_t) dp_g, (uintptr_t) rd_dp, 0, 0, 0);
   return (long) r; }
