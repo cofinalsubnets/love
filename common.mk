@@ -4,6 +4,8 @@ R ?= .
 S = $(R)/src
 # every love this build runs keeps its caches in the tree's own out/, never the nest's
 export LOVE_CACHE = $(abspath $(R)/out)/cache
+# the runtimes make built, which mooncc takes ahead of the cache for an isa out/love carries not
+export LOVE_RT = $(abspath $(R)/out)/rt
 # dl/ is untracked: LOVE_DL names it, else the nearest one at or above the tree, so a worktree
 # or a nest made inside a checkout reads the checkout's, and one outside any reads the nest's etc/dl
 dl := $(firstword $(LOVE_DL) $(shell sh $(S)/tools/dlfind.sh $(R)) $(R)/dl)

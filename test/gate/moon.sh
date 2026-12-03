@@ -2553,14 +2553,14 @@ done
 echo "mooncc: a program that names nothing of libc's starts through the runtime's __love_start ok"
 
 # -- the carried runtime is kernel-neutral
-# every hosted kernel takes the carried archive; a warm cache hides a refusal, so ask
-# the binary what it carries, then drop the cache so the clock means something
-for a in x64 a64 rv64 i386 t32a rv32 wasm; do
-  n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$a\")))) 0)" | head -1)
-  case $n in ''|*[!0-9]*) n=0;; esac
-  [ "$n" -gt 100000 ] \
-    || fail "carried runtime: this binary carries no $a archive (runtime-ar answered $n bytes)"
-done
+# the binary carries its own isa's archive, and the other isas' links take the ones make
+# built (LOVE_RT); a warm cache hides a refusal, so ask the binary what it carries, then
+# drop the cache so the clock means something
+ra=$(uname -m | sed 's/x86_64/x64/; s/aarch64/a64/; s/riscv64/rv64/')
+n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$ra\")))) 0)" | head -1)
+case $n in ''|*[!0-9]*) n=0;; esac
+[ "$n" -gt 100000 ] \
+  || fail "carried runtime: this binary carries no $ra archive (runtime-ar answered $n bytes)"
 rm -f out/cache/moon/*.a                      # the clock below must measure the carried read
 printf '#include <stdio.h>\nint main(void){ printf("os lane\\n"); return 0; }\n' > "$ho/.os.c"
 for os in linux freebsd netbsd; do
@@ -2605,7 +2605,6 @@ moon0 -rt out/rt "$ho/.os.c" -o "$ho/.rt.blt" > "$ho/.rt.say" 2>&1 || fail "buil
 cmp -s "$ho/.rt.car" "$ho/.rt.blt" || fail "built runtime: the hello it links is not the carried runtime's"
 [ "$("$ho/.rt.blt")" = "os lane" ] || fail "built runtime: its hello does not run"
 # a directory short of the roster is said once and the cache answers, with the same bytes
-ra=$(uname -m | sed 's/x86_64/x64/; s/aarch64/a64/; s/riscv64/rv64/')
 rm -rf "$ho/.rt.short"; mkdir -p "$ho/.rt.short/$ra"; cp "out/rt/$ra/ctype.a" "$ho/.rt.short/$ra/"
 moon0 -rt "$ho/.rt.short" "$ho/.os.c" -o "$ho/.rt.sht" > "$ho/.rt.say" 2>&1 || fail "built runtime: a short directory does not fall to the cache"
 [ "$(grep -c 'lacks .* members' "$ho/.rt.say")" = 1 ] || fail "built runtime: a short directory is not said once (got '$(cat "$ho/.rt.say")')"

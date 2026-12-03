@@ -1282,12 +1282,13 @@
                 (string? a && 8 <= #a && snip a 0 8 = "!<arch>\n" ? a ())))))
    ; the isas no kernel runs on, whose leaves are nosys.c's
    (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
-   ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
-   ; (mkrt.l -m), cut under linux like the carried ones and refused where those are. served
-   ; only whole, in roster order; a roster member short, and the cache answers, said once.
+   ; the built runtime: -rt DIR, else $LOVE_RT, names group archives as make lays them,
+   ; DIR/<isa>/<group>.a (mkrt.l -m), cut under linux like the carried ones and refused where
+   ; those are. served only whole, in roster order; a roster member short, and the cache
+   ; answers, said once; an isa make built none for goes to the cache unsaid.
    ; the directory is trusted to be this compiler's over these sources: make's order says so
    (rtbuilt dir home tgt os vb)
-    (? (!(string? dir) || rtcut? tgt os) ()
+    (? (!(string? dir) || rtcut? tgt os || !(sdir? (stat "\(dir)/\(tgt)"))) ()
        (: d "\(dir)/\(tgt)/"
           (add t f) (uread (d + f) @ r
                        (dota? f && two? r && ld-ar? <>r ? (foldl (t \ m \ pin t <m <>m) t (rt-armems <>r)) t))
@@ -1533,7 +1534,7 @@
        ; line named is what the link meant, and the implicit one is the fallback.
        lib (all + arload all ars tgt)
        ; a shared object pulls no runtime: what it owes it imports, from the -l libraries
-       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd)))
+       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd || (getenv "LOVE_RT" @ "" () d d))))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
        ps (? av (trap (_ \ ldbare32 tgt runs set () relo) 0
