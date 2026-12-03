@@ -211,6 +211,7 @@
     L "src/apps/lore/world.l" '() '("world") '("lore/rove" "libra" "lore/view" "window" "mitty" "lore/console" "lore/vec" "lore/mesh" "lore/gpu" "lore/neon" "stow" "lore/brush" "lore/swatch" "lore/flicker" "lore/walk" "lore/mixer" "lore/sky" "lore/bough" "lore/toys" "lore/decay" "lore/gesture" "lore/tumble"),
     L "src/apps/lore/wad.l" '() '("wad") '("lore/rove" "lore/view" "lore/mesh" "lore/walk" "window" "lore/vec" "lore/mixer" "harp"),
     L "src/apps/lore/saver.l" '() '("saver") '("lore/rove" "pom" "lore/slop"),
+    L "src/apps/lore/roll.l" '() '("roll") '("lore/view" "lore/world"),
     L "src/apps/greet.l" '("greet") '("greet") '("login" "lore/saver"),
     L "src/apps/helm/unit.l" '() '("helm") '("tar"),
     L "src/apps/helm/sup.l" '() '("helm") '(),
@@ -287,6 +288,7 @@
       "src/apps/lore/mesh.l" 1
       "src/apps/lore/mixer.l" 1
       "src/apps/lore/neon.l" 1
+      "src/apps/lore/roll.l" 1
       "src/apps/lore/rove.l" 1
       "src/apps/lore/said.l" 1
       "src/apps/lore/saver.l" 1
