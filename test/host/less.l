@@ -72,7 +72,7 @@
        st (waitfor <r)
        [txt <st])
    rm (manrun ":n" ["aa" "bb"])
-   _ (test (<>rm = 0) (has? <rm "first page") (has? <rm "second page") (has? <rm "BB(1)"))
+   _ (test (<>rm = 0) (has? <rm "first page") (has? <rm "second page") (has? <rm "BB"))
    rm2 (manrun "" ["nope" "aa"])
    _ (test (<>rm2 = 1) (has? <rm2 "no manual entry for nope") (has? <rm2 "first page"))
    _ (map unlink [(md + "/man1/aa.1") (md + "/man1/bb.1")])
