@@ -27,6 +27,7 @@ a64_jobs() {
   a64_batch=$1/batch.sh
   : > "$a64_batch"
   [ -z "${LOVE_GLAZE_HOT-}" ] || echo "export LOVE_GLAZE_HOT=$LOVE_GLAZE_HOT" >> "$a64_batch"   # the gates' glaze, as qemu inherits it
+  echo 'export LOVE_CACHE=$PWD/cache' >> "$a64_batch"   # the batch's own: a host's nest is not ours to fill
 }
 a64_tree() {
   LOVE_NO_IMAGE= "$a64_love" -e "(borrow '(posix tree)) (: q (open \"$(dirname "$a64_batch")/tree.tar\" \"w\") (say q (tree-tar 0), close q, quit 0))" || return 1
@@ -51,7 +52,7 @@ a64_one() {
     b=$2; shift 2
     a64_d=$(dirname "$b")/.a64one
     rm -rf "$a64_d"; mkdir -p "$a64_d"; cp "$b" "$a64_d/"
-    a64x --ship "$a64_d" -- "./$(basename "$b")" "$@"
+    a64x --ship "$a64_d" -- env LOVE_CACHE= "./$(basename "$b")" "$@"
   else
     shift; "$a64_qemu" "$@"
   fi

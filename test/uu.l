@@ -1896,6 +1896,7 @@
  bridge 'niszero (m \ m @ 0 'true 'false),
  bridge 'npred (m \ m @ 0 0 (m - 1)),
  bridge 'nateqb (n \ m \ n @ ^m 'true 'false),
+ bridge 'natgtb (n \ m \ n > m ? 'true 'false),
  0)
 (test
  ((vof 0 '(add 2 3)) = (lof '(add 2 3)))
@@ -1906,6 +1907,9 @@
  ((vof 0 '(npred 0)) = (lof '(npred 0)))
  ((vof 0 '(nateqb 3 3)) = (lof '(nateqb 3 3)))
  ((vof 0 '(nateqb 3 4)) = (lof '(nateqb 3 4)))
+ ((vof 0 '(natgtb 4 3)) = (lof '(natgtb 4 3)))
+ ((vof 0 '(natgtb 3 3)) = (lof '(natgtb 3 3)))
+ ((vof 0 '(natgtb 2 3)) = (lof '(natgtb 2 3)))
 ; constructors, eliminators, an unbridged global, currying, a defq's sealed neutral
  ((vof 0 '(tpair (add 1 1) tt)) = (lof '(tpair (add 1 1) tt)))
  ((vof 0 '(ii1 (add 2 2))) = (lof '(ii1 (add 2 2))))
@@ -1972,6 +1976,147 @@
    (pi n nat m nat (paths bool (nateqb n m) (nateqb m n)))
    (by (intro n) (induction n) (intro m) (induction m) (exact (idpath true)) (intro j r) (exact (idpath false))
      (intro k IH m) (induction m) (exact (idpath false)) (intro j r) (exact (IH j)))))
+
+; --- lists over any type: the one list the uu files share ---
+(test
+ (defind list (A UU) () (lnil () (list A)) (lcons (x A t (list A)) (list A)))
+ (defn lrec
+   (pi A UU P (pi l (list A) UU) pn (P (lnil A))
+       pc (pi x A t (list A) ih (P t) (P (lcons A x t)))
+       l (list A) (P l))
+   (lam A (list_rect A)))
+ (defn neg (pi T UU UU) (lam T (pi x T empty)))
+ (defn lif (pi A UU c bool x A y A A) (lam A c x y (bool_rect (lam q A) x y c)))
+ ; a bool's value as a path, in each arm
+ (defn ldest
+   (pi b bool P (pi c bool UU)
+       f (pi e (paths bool b true) (P true))
+       g (pi e (paths bool b false) (P false))
+       (P b))
+   (lam b P f g ((bool_rect (lam c (pi e (paths bool b c) (P c))) f g b) (idpath b))))
+ (defn llen (pi A UU l (list A) nat) (lam A l (lrec A (lam q nat) 0 (lam x t ih (succ ih)) l)))
+ (defn lcat (pi A UU l (list A) m (list A) (list A))
+   (lam A l m (lrec A (lam q (list A)) m (lam x t ih (lcons A x ih)) l)))
+ (defn lmap (pi A UU B UU f (pi a A B) l (list A) (list B))
+   (lam A B f l (lrec A (lam q (list B)) (lnil B) (lam x t ih (lcons B (f x) ih)) l)))
+ (defn lfilter (pi A UU p (pi a A bool) l (list A) (list A))
+   (lam A p l (lrec A (lam q (list A)) (lnil A) (lam x t ih (lif (list A) (p x) (lcons A x ih) ih)) l)))
+ (defn lfoldl (pi A UU B UU f (pi b B a A B) z B l (list A) B)
+   (lam A B f z l (lrec A (lam q (pi z B B)) (lam z z) (lam x t ih (lam z (ih (f z x)))) l z)))
+ (defn lreverse (pi A UU l (list A) (list A))
+   (lam A l (lfoldl A (list A) (lam a x (lcons A x a)) (lnil A) l)))
+ (defn lany (pi A UU p (pi a A bool) l (list A) bool)
+   (lam A p l (lrec A (lam q bool) false (lam x t ih (orb (p x) ih)) l)))
+ (defn lall (pi A UU p (pi a A bool) l (list A) bool)
+   (lam A p l (lrec A (lam q bool) true (lam x t ih (andb (p x) ih)) l)))
+ (defn lmem (pi x nat l (list nat) bool) (lam x l (lany nat (lam y (nateqb x y)) l)))
+ (defn lcount (pi x nat l (list nat) nat)
+   (lam x l (lrec nat (lam q nat) 0 (lam y t ih (lif nat (nateqb x y) (succ ih) ih)) l)))
+ ; the 1-based position of x's first occurrence, 0 when absent
+ (defn lpos (pi x nat l (list nat) nat)
+   (lam x l (lrec nat (lam q nat) 0
+     (lam y t ih (lif nat (nateqb x y) 1 (nat_rect (lam q nat) 0 (lam k r (succ (succ k))) ih))) l)))
+ (3 = vof 0 '(lpos 7 (lcons nat 5 (lcons nat 6 (lcons nat 7 (lnil nat))))))
+ (0 = vof 0 '(lpos 8 (lcons nat 5 (lnil nat))))
+ (2 = vof 0 '(lcount 5 (lcons nat 5 (lcons nat 6 (lcons nat 5 (lnil nat)))))))
+
+; --- what append does to the others ---
+(test
+ (elq lcatnil (pi A UU l (list A) (paths (list A) (lcat A l (lnil A)) l))
+   (lam A l (ind l rfl (lam x t ih (cong (lam w (lcons A x w)) ih)))))
+ (elq lcatassoc (pi A UU l (list A) m (list A) n (list A)
+       (paths (list A) (lcat A (lcat A l m) n) (lcat A l (lcat A m n))))
+   (lam A l m n (ind l rfl (lam x t ih (cong (lam w (lcons A x w)) ih)))))
+ (elq llencat (pi A UU l (list A) m (list A) (paths nat (llen A (lcat A l m)) (add (llen A l) (llen A m))))
+   (lam A l m (ind l rfl (lam x t ih (cong (lam n (succ n)) ih)))))
+ (elq llenmap (pi A UU B UU f (pi a A B) l (list A) (paths nat (llen B (lmap A B f l)) (llen A l)))
+   (lam A B f l (ind l rfl (lam x t ih (cong (lam n (succ n)) ih)))))
+ (elq lmapcat (pi A UU B UU f (pi a A B) l (list A) m (list A)
+       (paths (list B) (lmap A B f (lcat A l m)) (lcat B (lmap A B f l) (lmap A B f m))))
+   (lam A B f l m (ind l rfl (lam x t ih (cong (lam w (lcons B (f x) w)) ih)))))
+ (elq lfiltercat (pi A UU p (pi a A bool) l (list A) m (list A)
+       (paths (list A) (lfilter A p (lcat A l m)) (lcat A (lfilter A p l) (lfilter A p m))))
+   (lam A p l m (ind l rfl (lam x t ih (ifb (p x) (lam e (cong (lam w (lcons A x w)) ih)) (lam e ih))))))
+ (elq lanycat (pi A UU p (pi a A bool) l (list A) m (list A)
+       (paths bool (lany A p (lcat A l m)) (orb (lany A p l) (lany A p m))))
+   (lam A p l m (ind l rfl (lam x t ih (ifb (p x) (lam e rfl) (lam e ih))))))
+ (elq lmemcat (pi x nat l (list nat) m (list nat)
+       (paths bool (lmem x (lcat nat l m)) (orb (lmem x l) (lmem x m))))
+   (lam x l m (lanycat nat (lam y (nateqb x y)) l m)))
+ (elq lfoldlcat (pi A UU B UU f (pi b B a A B) l (list A) m (list A) z B
+       (paths B (lfoldl A B f z (lcat A l m)) (lfoldl A B f (lfoldl A B f z l) m)))
+   (lam A B f l m (ind l (lam z rfl) (lam x t ih (lam z (ih (f z x))))))))
+
+; --- nateqb reads as equality, and the bool algebra the list laws need ---
+(test
+ (defq nateqbrefl (pi x nat (paths bool (nateqb x x) true))
+   (lam x (nat_rect (lam q (paths bool (nateqb q q) true)) (idpath true) (lam k IH IH) x)))
+ (elq nateqbtopaths
+   (pi x nat y nat e (paths bool (nateqb x y) true) (paths nat x y))
+   (by (intro x) (induction x) (intro y) (induction y) (intro e) (exact (idpath 0)) (intro j r e)
+     (exact (fromempty (paths nat 0 (succ j)) (nopathsfalsetotrue e))) (intro k IH y) (induction y) (intro e)
+     (exact (fromempty (paths nat (succ k) 0) (nopathsfalsetotrue e))) (intro j r e)
+     (exact (cong (lam w (succ w)) (IH j e))))))
+ ; what holds of x holds of v when nateqb says they are one
+ (elq nateqbat (pi P (pi a nat UU) v nat x nat e (paths bool (nateqb v x) true) h (P x) (P v))
+   (lam P v x e h (rw (sym (nateqbtopaths v x e)) h)))
+ (elq orbfalse (pi b bool (paths bool (orb b false) b)) (lam b (ifb b (lam e rfl) (lam e rfl))))
+ (elq andbfalse (pi b bool (paths bool (andb b false) false)) (lam b (ifb b (lam e rfl) (lam e rfl))))
+ (elq orbtl (pi b bool c bool h (paths bool b true) (paths bool (orb b c) true))
+   (lam b c (ifb b (lam e h rfl) (lam e h (absurd (nopathsfalsetotrue h))))))
+ (elq orbswap (pi b bool c bool d bool (paths bool (orb b (orb c d)) (orb (orb c b) d)))
+   (lam b c d (ifb c (lam e (ifb b (lam e2 rfl) (lam e2 rfl))) (lam e rfl))))
+
+; --- membership and count through filter and reverse ---
+(test
+ (elq lmemfilter (pi p (pi a nat bool) v nat l (list nat)
+       (paths bool (lmem v (lfilter nat p l)) (andb (lmem v l) (p v))))
+   (lam p v l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x)
+         (lam e (sym (nateqbat (lam a (paths bool (p a) true)) v x e ep)))
+         (lam e ih)))
+       (lam ep (ifb (nateqb v x)
+         (lam e (let pf (nateqbat (lam a (paths bool (p a) false)) v x e ep)
+           (trans ih (trans (cong (lam w (andb (lmem v t) w)) pf) (trans (andbfalse (lmem v t)) (sym pf))))))
+         (lam e ih))))))))
+ (elq lcountfiltert (pi p (pi a nat bool) v nat h (paths bool (p v) true) l (list nat)
+       (paths nat (lcount v (lfilter nat p l)) (lcount v l)))
+   (lam p v h l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x) (lam e (cong (lam n (succ n)) ih)) (lam e ih)))
+       (lam ep (ifb (nateqb v x)
+         (lam e (absurd (nopathstruetofalse (trans (sym h) (nateqbat (lam a (paths bool (p a) false)) v x e ep)))))
+         (lam e ih))))))))
+ (elq lcountfilterf (pi p (pi a nat bool) v nat h (paths bool (p v) false) l (list nat)
+       (paths nat (lcount v (lfilter nat p l)) 0))
+   (lam p v h l (ind l rfl (lam x t ih
+     (ifb (p x)
+       (lam ep (ifb (nateqb v x)
+         (lam e (absurd (nopathstruetofalse (trans (sym (nateqbat (lam a (paths bool (p a) true)) v x e ep)) h))))
+         (lam e ih)))
+       (lam ep ih))))))
+ (elq lcountmem0 (pi v nat l (list nat) h (paths bool (lmem v l) false) (paths nat (lcount v l) 0))
+   (lam v l (ind l (lam h rfl) (lam x t ih (lam h (rw (sym (orbfalsel _ _ h)) (ih (orbfalser _ _ h))))))))
+ (elq lmemrevapp (pi v nat l (list nat) a (list nat)
+       (paths bool (lmem v (lfoldl nat (list nat) (lam a x (lcons nat x a)) a l)) (orb (lmem v l) (lmem v a))))
+   (lam v l (ind l (lam a rfl) (lam x t ih (lam a
+     (trans (ih (lcons nat x a)) (orbswap (lmem v t) (nateqb v x) (lmem v a))))))))
+ (elq lmemreverse (pi v nat l (list nat) (paths bool (lmem v (lreverse nat l)) (lmem v l)))
+   (lam v l (trans (lmemrevapp v l (lnil nat)) (orbfalse (lmem v l)))))
+ (elq laddlif (pi n nat m nat c bool (paths nat (add n (lif nat c (succ m) m)) (add (lif nat c (succ n) n) m)))
+   (lam n m c (ifb c (lam e (natplusnsm n m)) (lam e rfl))))
+ (elq lcountrevapp (pi v nat l (list nat) a (list nat)
+       (paths nat (lcount v (lfoldl nat (list nat) (lam a x (lcons nat x a)) a l)) (add (lcount v l) (lcount v a))))
+   (lam v l (ind l (lam a rfl) (lam x t ih (lam a
+     (trans (ih (lcons nat x a)) (laddlif (lcount v t) (lcount v a) (nateqb v x))))))))
+ (elq lcountreverse (pi v nat l (list nat) (paths nat (lcount v (lreverse nat l)) (lcount v l)))
+   (lam v l (trans (lcountrevapp v l (lnil nat)) (natplusr0 (lcount v l)))))
+ (elq lcountfilterle (pi p (pi a nat bool) v nat l (list nat) h (paths bool (natgtb (lcount v l) 1) false)
+       (paths bool (natgtb (lcount v (lfilter nat p l)) 1) false))
+   (lam p v l h (ifb (p v)
+     (lam e (rw (sym (lcountfiltert p v e l)) h))
+     (lam e (rw (sym (lcountfilterf p v e l)) rfl))))))
 
 ; --- the middle-insert lemmas, by induction on the front list: every step a conversion ---
 (test

@@ -3,8 +3,9 @@
 ; not in the corpus: a crew module. run: cat test/00-init.l test/host/world.l | out/love
 
 (borrow '(world mesh neon posix bough gesture sky walk))
-; a nest that is not there, so no scene is kept in the user's or read from it
+; a nest that is not there and no cache, so no scene is kept in the user's or the tree's, or read from one
 (setenv "LOVE_NEST" (cwd 0 + "/out/.world-nest-" + show (getpid 0)))
+(setenv "LOVE_CACHE" "")
 (borrow 'view)     ; pi
 (borrow 'brush)
 (borrow 'vec)      ; mag
@@ -1354,10 +1355,10 @@
 (: n {'n 0} l (world-reading "(: a 1) (level \"t\" (room [0 0 0] [2 2 2]))" (_ \ _ \ pin n 'n (n 'n + 1)))
    (test (tablet? l) (n 'n = 2)))
 
-; a scene kept: where a nest is, the first scene is stowed in its cache and the next read back
+; a scene kept: where a cache is, the first scene is stowed in it and the next read back
 ; from there, the same but for its memo, spent
 (: kd (cwd 0 + "/out/.world-kept-" + show (getpid 0)) n0 (getenv "LOVE_NEST")
-   _ (hark ["rm" "-rf" kd], mkdir kd 448, setenv "LOVE_NEST" kd)
+   _ (hark ["rm" "-rf" kd], mkdir kd 448, setenv "LOVE_NEST" kd, setenv "LOVE_CACHE" (kd + "/cache"))
    ; ..each read afresh, as a run reads its file: a scene pins what it grows into its level
    (klv _) (world-read "(level \"t\" (room [0 0 0] [6 3 6]) (start [3 0 1] 0 0))")
    ka (world-new 40 25 (klv ()) "test/lore/" 'sc)
@@ -1370,13 +1371,13 @@
    _ (each ^7 (i \ (hole "s\(i).scene" 0, utime "\(kc)s\(i).scene" 100000000)))
    (held fr) (: _ (scene-sweep kc fr) (sort (filter (f \ #f = 8) (readdir kc)))) (os l) (filter (f \ f 0 = 111) l)
    h1 (held ()) h2 (held 2300000000) _ (hole "z0.scene" 2000) _ (utime "\(kc)z0.scene" (clock () + 5000)) h3 (held ())
-   _ (setenv "LOVE_NEST" n0, hark ["rm" "-rf" kd])
+   _ (setenv "LOVE_NEST" n0, setenv "LOVE_CACHE" "", hark ["rm" "-rf" kd])
    (canon x) (kind x @ 'tablet ['T (map (k \ [k (canon (x k))]) (sort (keys x)))] 'chain (map canon x) x)
    ks (filter (k \ k != 'memo) (sort (keys ka)))
    ; ..and a tree's trunk grown into its level on a hit as on a miss
    (tlv _) (world-read "(level \"t\" (room [-9 0 -9] [9 4 9]) (tree [0 0 0] 7 (texture 8 8 1 '((fill (grey 0.4))))) (start [6 0 0] 0 0))")
-   _ (mkdir kd 448, setenv "LOVE_NEST" kd) ta (world-new 40 25 (tlv ()) "test/lore/") tb (world-new 40 25 (tlv ()) "test/lore/")
-   _ (setenv "LOVE_NEST" n0, hark ["rm" "-rf" kd])
+   _ (mkdir kd 448, setenv "LOVE_NEST" kd, setenv "LOVE_CACHE" (kd + "/cache")) ta (world-new 40 25 (tlv ()) "test/lore/") tb (world-new 40 25 (tlv ()) "test/lore/")
+   _ (setenv "LOVE_NEST" n0, setenv "LOVE_CACHE" "", hark ["rm" "-rf" kd])
    (trunk st) (<(st 'lvl 'trees) 'trunk)
  (test (#kf = 1) (os h1 = ["o3.scene" "o4.scene" "o5.scene"]) (#h1 = 10) (os h2 = ["o5.scene"]) (h3 = ["z0.scene"]) (scene-bound () 5 = 1073741824) (scene-bound 5000000000 1000 = 500000100) (scene-bound 50000000000 0 = 1073741824) (scene-bound 0 0 = 0) (tablet? (ka 'memo 'v)) (kb 'memo 'v = ()) (sort (keys kb) = sort (keys ka))
        (all (k \ show (canon (ka k)) = show (canon (kb k))) ks)
