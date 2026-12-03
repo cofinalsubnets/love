@@ -144,9 +144,11 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ; - 3 / 2 = 1.5 && 3 // 2 = 1: / returns a float, use // for int
 ; - (-17 % 8) = -1: % and // truncate toward zero; hand-roll floor-mod
 ; - (: a b  b 5 ..) is ";; missing b": every row and the body see every row, and a read before
-;   its row has run takes the outer binding, missing when there is none. a name bound twice in
-;   one `:` is one cell each row updates, so (: (g x) (g x + 10) ..) wraps nothing: it recurs
-;   forever. a module file bakes the same way -- `name value` runs at bake, `(name args)` defers
+;   its row has run takes the outer binding, missing when there is none; a name bound once to a
+;   lambda holds it from the start, so a value row may call a function defined below it. a name
+;   bound twice in one `:` is one cell each row updates, so (: (g x) (g x + 10) ..) wraps
+;   nothing: it recurs forever. a module file bakes the same way -- `name value` runs at bake,
+;   `(name args)` defers
 ; - argument and operand order is unspecified, and interpreted and native code may differ even
 ;   in one run: [(rnd g) (rnd g)] is either order. read a port, cursor or rand draw into
 ;   ordered : rows first
