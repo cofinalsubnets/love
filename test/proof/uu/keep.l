@@ -401,3 +401,58 @@
    (lam r e1 N W U f hc s hU hR (tpair (pr1 hU) (tpair
      (lam l hl (sdslotokW W U e1 N f (sdget s l) ((pr1 (pr2 hU)) l hl) ((pr1 hR) l hl)))
      (lam n hn (sdP1ofk r e1 N W U f hc s n hn (sdlook e1 n) ((pr2 (pr2 hU)) n (f (succ n) hn)) ((pr2 hR) n))))))))
+
+; --- D, love's prefilled slots and the hoisted rows counted. a name reach's set holds has no
+; slot in D: a lambda bound once that a value row before it reaches, hoist takes ---
+(test
+ (defn sdD (pi hs (list nat) nm (list nat) e1 (list sdbnd) R sdtm l nat bool)
+   (lam hs nm e1 R l (sdtm_rect (lam q bool) (lam n false) false (lam x b B false) (lam f F a A false) (lam r2 R2 false)
+     (lam m v V r2 R2 (orb (andb (negb (lmem (succ m) hs)) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb l (npred (sdlook e1 m))))))) R2)) (lam b B false) R)))
+ (defn sdHfact (pi e1 (list sdbnd) sH (list sdslot) n nat v sdtm UU)
+   (lam e1 sH n v (sdtm_rect (lam q UU) (lam k empty) empty
+     (lam x b B (paths sdslot (sdget sH (npred (sdlook e1 n))) (sdfull (sdclo e1 x b))))
+     (lam f F a A empty) (lam r R empty) (lam k w W r R empty) (lam b B empty) v)))
+ (defn sdHok (pi hs (list nat) e1 (list sdbnd) sH (list sdslot) R sdtm UU)
+   (lam hs e1 sH R (sdtm_rect (lam q UU) (lam n unit) unit (lam x b B unit) (lam f F a A unit) (lam r2 R2 unit)
+     (lam n v V r2 R2 (total2 h (bool_rect (lam q UU) (sdHfact e1 sH n v) unit (lmem (succ n) hs)) R2)) (lam b B unit) R)))
+ (defn sdnH (pi hs (list nat) R sdtm nat)
+   (lam hs R (sdtm_rect (lam q nat) (lam n 0) 0 (lam x b B 0) (lam f F a A 0) (lam r2 R2 0)
+     (lam n v V r2 R2 (bool_rect (lam q nat) (succ R2) R2 (lmem (succ n) hs))) (lam b B 0) R)))
+ (elq sdhwtail (pi rs bxrows nm (list nat) hs (list nat) S (list nat) m nat v sdtm R2 sdtm
+       h (lsub (bxhw (bxad rs) nm (sdbx (sdrow m v R2)) S) hs) (lsub (bxhw (bxad rs) nm (sdbx R2) (bxhstep rs S (tpair (succ m) (tpair (sdislam v) (sdrds v false))))) hs))
+   (lam rs nm hs S m v R2 h z hz (h z (bxcondsub z (succ m) (bxhw (bxad rs) nm (sdbx R2) (bxhstep rs S (tpair (succ m) (tpair (sdislam v) (sdrds v false))))) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (lmem (succ m) S))) hz))))
+ (elq sdDfree1 (pi rs bxrows hs (list nat) nm (list nat) e1 (list sdbnd) hinj (sdinj e1) S (list nat) m nat v sdtm R2 sdtm
+       hsub (lsub (bxhw (bxad rs) nm (sdbx (sdrow m v R2)) S) hs) n nat hn (paths bool (lmem (succ n) S) true) hz (paths bool (nateqb (sdlook e1 n) 0) false)
+       e (paths bool (andb (negb (lmem (succ m) hs)) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m))))))) true) empty)
+   (lam rs hs nm e1 hinj S m v R2 hsub n hn hz e
+     (let hnh (andbtruel (negb (lmem (succ m) hs)) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m)))))) e)
+     (let e2 (andbtruer (negb (lmem (succ m) hs)) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m)))))) e)
+     (let hil (andbtruel (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m))))) e2)
+     (let e3 (andbtruer (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m))))) e2)
+     (let hcnt (andbtruel (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m)))) e3)
+     (let e4 (andbtruer (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m)))) e3)
+     (let hzm (andbtruel (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m))) e4)
+     (let hsl (andbtruer (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m))) e4)
+     (let hlk (the (paths nat (sdlook e1 n) (sdlook e1 m))
+               (pathscomp0 nat (sdlook e1 n) (succ (npred (sdlook e1 n))) (sdlook e1 m) (pathsinv0 nat (succ (npred (sdlook e1 n))) (sdlook e1 n) (succpred (sdlook e1 n) hz))
+                 (pathscomp0 nat (succ (npred (sdlook e1 n))) (succ (npred (sdlook e1 m))) (sdlook e1 m)
+                   (maponpaths nat nat (lam w (succ w)) (npred (sdlook e1 n)) (npred (sdlook e1 m)) (nateqbtopaths (npred (sdlook e1 n)) (npred (sdlook e1 m)) hsl))
+                   (succpred (sdlook e1 m) (negbtrue (nateqb (sdlook e1 m) 0) hzm)))))
+     (let hnm (hinj n m hlk hz)
+     (let hmS (nateqbat (lam a (paths bool (lmem (succ a) S) true)) m n (trans (nateqbsymm m n) hnm) hn)
+     (let hmh (hsub (succ m) (bxconsmem (succ m) (bxhw (bxad rs) nm (sdbx R2) (bxhstep rs S (tpair (succ m) (tpair (sdislam v) (sdrds v false))))) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (lmem (succ m) S)))
+                (andbboth (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (lmem (succ m) S)) hil (andbboth (nateqb (lcount (succ m) nm) 1) (lmem (succ m) S) hcnt hmS))))
+     (nopathsfalsetotrue (pathscomp0 bool false (negb (lmem (succ m) hs)) true
+       (pathsinv0 bool (negb (lmem (succ m) hs)) false (maponpaths bool bool (lam w (negb w)) (lmem (succ m) hs) true hmh))
+       hnh))))))))))))))))
+ (elq sdDfree (pi rs bxrows hs (list nat) nm (list nat) e1 (list sdbnd) hinj (sdinj e1) R sdtm S (list nat)
+       hsub (lsub (bxhw (bxad rs) nm (sdbx R) S) hs) n nat hn (paths bool (lmem (succ n) S) true) hz (paths bool (nateqb (sdlook e1 n) 0) false)
+       (paths bool (sdD hs nm e1 R (npred (sdlook e1 n))) false))
+   (lam rs hs nm e1 hinj R (sdtm_rect (lam R (pi S (list nat) hsub (lsub (bxhw (bxad rs) nm (sdbx R) S) hs) n nat hn (paths bool (lmem (succ n) S) true)
+         hz (paths bool (nateqb (sdlook e1 n) 0) false) (paths bool (sdD hs nm e1 R (npred (sdlook e1 n))) false)))
+     (lam k S hsub n hn hz rfl) (lam S hsub n hn hz rfl) (lam x b B S hsub n hn hz rfl) (lam f F a A S hsub n hn hz rfl)
+     (lam r2 R2 S hsub n hn hz rfl)
+     (lam m v V R2 IH (lam S hsub n hn hz (ifb (andb (negb (lmem (succ m) hs)) (andb (sdislam v) (andb (nateqb (lcount (succ m) nm) 1) (andb (negb (nateqb (sdlook e1 m) 0)) (nateqb (npred (sdlook e1 n)) (npred (sdlook e1 m)))))))
+       (lam e (absurd (sdDfree1 rs hs nm e1 hinj S m v R2 hsub n hn hz e)))
+       (lam e (IH (bxhstep rs S (tpair (succ m) (tpair (sdislam v) (sdrds v false)))) (sdhwtail rs nm hs S m v R2 hsub) n (bxhstepsub rs S (tpair (succ m) (tpair (sdislam v) (sdrds v false))) (succ n) hn) hz)))))
+     (lam b B S hsub n hn hz rfl) R))))
