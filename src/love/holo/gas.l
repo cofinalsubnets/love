@@ -1913,7 +1913,7 @@
                     (r 0 = 46) (dname r @ d (peep gf-dsz d () @ z
                                   (? (charm? z) (z * #(xa-oplist (xa-rest r))) (elem d gf-dnil || starts? d ".cfi_") 0 ())))
                     ; an instruction it cannot lay yet (an offset over labels) is still one word
-                    (trap (x \ foldl (\ n f (? !(charm? n) () (f @ ('label _) n ('raw bs) (n + #bs) ('align . _) () (n + 4))))
+                    (trap (x \ foldl (\ n f (? !(charm? n) () (f @ ('label _) n ('raw bs) (n + foldl (\ a x (a + (string? x ? #x 1))) 0 bs) ('align . _) () (n + 4))))
                                     0 (gas-text tgt x))
                           r (\ a b 4)))
        (lbloffs ts acc)
@@ -2455,7 +2455,7 @@
        ; a .skip over label arithmetic (the alternatives' padding): each section's forms are
        ; sized -- an instruction assembled alone -- and the count read with the labels' section
        ; offsets in place, again until the sizes hold; then it lays its fill
-       (width l) (foldl (\ a x (a + (two? x ? (x 1) 1))) 0 l)
+       (width l) (foldl (\ a x (a + (? (string? x) #x (two? x) (x 1) 1))) 0 l)
        (noms x t) (? (nom? x) (pin t x 1) (atom? x) t (noms >x (noms <x t)))
        (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) ((<>f - off % <>f) % <>f) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
                          (width (holo-bytes-open tgt [f] (noms f {}))))
