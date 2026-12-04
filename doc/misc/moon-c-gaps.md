@@ -287,8 +287,8 @@ compilers agree at 21) and the t32 `#if` checker run against arm-none-eabi-gcc.
 Three deliberate deviations, all in the compiler's favor of honesty:
 - `__CHAR_UNSIGNED__` stays **out** everywhere — gcc's arm/riscv char is unsigned, ours is
   signed on every target, and a predefine describes *this* compiler.
-- the `__LDBL_*` rows answer **double's** values — no `long double` here, so a consumer takes
-  its double lane, the one we can compile (`__DECIMAL_DIG__` is 17, not x87's 21).
+- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, and **double's** on
+  the rest, x64 and i386 included until x87 arrives (`__DECIMAL_DIG__` is 17 there, not x87's 21).
 - `__SIZEOF_INT128__` stays **x64-only** where real gcc also defines it on a64/rv64 —
   only gen's x64 lane carries d128, and claiming it elsewhere invites code we refuse.
 

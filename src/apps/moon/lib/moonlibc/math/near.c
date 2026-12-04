@@ -24,5 +24,3 @@ float nextafterf(float x, float y) {
   if (x == 0) return copysignf(flt(1), y);
   unsigned u = fbits(x);
   return flt((x < y) == (x > 0) ? u + 1 : u - 1); }
-double nexttoward(double x, long double y) { return nextafter(x, (double) y); }
-float nexttowardf(float x, long double y) { return nextafterf(x, (float) y); }
