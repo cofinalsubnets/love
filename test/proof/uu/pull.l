@@ -670,4 +670,3 @@
      (rwat2 0 (lmv 0) 0 (latom 1) nnil 0 (lmv 0) 0 (latom 2) nnil (tcode 0 (latom 0)))
      (rwat2 0 (lmv 0) 0 (latom 2) nnil 0 (lmv 0) 0 (latom 1) nnil (tcode 0 (latom 0)))
      h)))))
-(puts "pull: ok") (putc 10)
