@@ -2619,3 +2619,23 @@ cmp -s "$ho/.rt.car" "$ho/.rt.sht" || fail "built runtime: the cache's hello is 
 moon0 -rt out/rt -t i386 -os netbsd "$ho/.os.c" -o "$ho/.rt.nb" > /dev/null 2>&1 \
   && fail "built runtime: -t i386 -os netbsd linked -- it took linux's groups for a BSD"
 echo "mooncc: the built runtime answers the bootstrap link (whole or not at all; refused where the carried one is) ok"
+
+# -ffunction-sections -fdata-sections under --gc-sections: a function and a datum nothing reaches
+# leave the link, each from its own section; a used static stays; the program answers as without
+printf '__attribute__((noinline)) static int dead(int x) { return x * 3; }\nstatic const char gonestr[] = "never";\nint gone(int x) { return dead(x) + gonestr[x]; }\nint gonev = 5;\n__attribute__((used)) static int kept(void) { return 9; }\nint livev = 41;\n__attribute__((noinline)) int live(int x) { return x + 1; }\nint main(void) { return live(livev) - 42; }\n' > "$ho/.gcs.c"
+moonrun -ffunction-sections -fdata-sections -c "$ho/.gcs.c" -o "$ho/.gcs.o" || fail "mooncc -ffunction-sections -fdata-sections"
+[ "$(readelf -SW "$ho/.gcs.o" | grep -c '\.text\.')" -ge 4 ] || fail "-ffunction-sections laid no section a function"
+moonrun -Wl,--gc-sections "$ho/.gcs.o" -o "$ho/.gcs" && "$ho/.gcs" || fail "a --gc-sections link of function sections ran wrong"
+moonrun "$ho/.gcs.o" -o "$ho/.gcs0" || fail "the same object linked whole"
+g=$(readelf -sW "$ho/.gcs" | awk '{print $8}')
+g0=$(readelf -sW "$ho/.gcs0" | awk '{print $8}')
+for n in gone dead gonev gonestr; do
+  echo "$g" | grep -qx "$n" && fail "--gc-sections kept $n, which nothing reaches"
+  echo "$g0" | grep -qx "$n" || fail "the whole link lost $n"
+done
+for n in kept live livev main; do echo "$g" | grep -qx "$n" || fail "--gc-sections dropped $n"; done
+[ "$(wc -c < "$ho/.gcs")" -lt "$(wc -c < "$ho/.gcs0")" ] || fail "--gc-sections dropped no bytes"
+# an alias laid just before its target shares the target's section
+moonrun -ffunction-sections -fdata-sections -Wl,--gc-sections test/cc/103-alias.c -o "$ho/.gcsal" || fail "mooncc -ffunction-sections: aliases"
+"$ho/.gcsal"; [ $? = 66 ] || fail "-ffunction-sections parted an alias from its target"
+echo "mooncc: -ffunction-sections and -fdata-sections cut a section a name, --gc-sections drops the dead ok"
