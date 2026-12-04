@@ -1288,10 +1288,11 @@
    (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
    ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
    ; (mkrt.l -m), cut under linux like the carried ones and refused where those are. served
-   ; only whole, in roster order; a roster member short, and the cache answers, said once.
+   ; only whole, in roster order; a roster member short, and the cache answers, said once;
+   ; an isa make built none for goes to the cache unsaid.
    ; the directory is trusted to be this compiler's over these sources: make's order says so
    (rtbuilt dir home tgt os vb)
-    (? (!(string? dir) || rtcut? tgt os) ()
+    (? (!(string? dir) || rtcut? tgt os || !(sdir? (stat "\(dir)/\(tgt)"))) ()
        (: d "\(dir)/\(tgt)/"
           (add t f) (uread (d + f) @ r
                        (dota? f && two? r && ld-ar? <>r ? (foldl (t \ m \ pin t <m <>m) t (rt-armems <>r)) t))
