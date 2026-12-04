@@ -2586,9 +2586,13 @@
      (dot (cross (c+ (take 3 c) (c* -1.0 e)) (c+ (take 3 b) (c* -1.0 e))) (c+ e (c+ (take 3 b) (take 3 c))) < 0.0
       ? [(t 0) (t 2) (t 1) (t 3)] t))
    (mesh-pack (mesh vs (map out (bt + btris o1 + btris o2 + btris o3 + btris o4)))))
- ; ..a roller's: a ball of radius r all one colour c; drawn grey as bright as its own, its
- ; colour kept for what lights it true
- (roller-mesh r c) (mesh-pack (mesh (globe r 12 24 c) (catmap ([a b c d] \ [[a c b -1] [a d c -1]]) (globe-cells 12 24))))
+ ; ..a roller's: a ball of radius r of colour c in six wedges pole to pole, every other one
+ ; roller-dark as bright, so it is seen to turn; drawn grey as bright as its own, its colour
+ ; kept for what lights it true
+ roller-dark 0.55
+ (roller-mesh r c) (: g (globe r 12 24 c)
+   vs (map (q \ (: v (g q) k (q % 25 % 8 > 4 ? roller-dark 1.0) (take 8 v + map (x \ k * x) (drop 8 v)))) ^#g)
+   (mesh-pack (mesh vs (catmap ([a b c d] \ [[a c b -1] [a d c -1]]) (globe-cells 12 24)))))
  ; ..the ball's mesh turned and moved to where it is, lit there
  ; ..a plush's model, made by name or read from its file, its origin set on the floor under
  ; it: r half its height, w as far as it reaches across; a ball where there is none
@@ -2610,7 +2614,9 @@
    ad (? (!(tablet? l) || ls = ()) () (foldl (\ a lp (c+ a (mesh-lamp pkm lp))) (mesh-lamp pkm <ls) >ls))
    _ (two? ad ? (pin l 'base (c+ (l 'base) ad)) 0)
    k (max (peep b 'shown 0.0) (two? ad ? (sat (amax (ad 1))) 0.0)) tc (peep b 'hue (peep sc 'roller-c ()))
-   (hue j) (k > 0.0 && two? tc ? (c (8 + j) * (1.0 - k) + tc j * k) (c (8 + j)))
+   ; ..the hue as dark as the grey under it is beside the plain grey, so a roller's wedges stay
+   gy (peep sc 'roller-c () @ () 0.0 o (0.2126 * o 0 + 0.7152 * o 1 + 0.0722 * o 2)) sh (b 'kind = 'player && gy > 0.0 ? (c 8 / gy) 1.0)
+   (hue j) (k > 0.0 && two? tc ? (c (8 + j) * (1.0 - k) + tc j * k * sh) (c (8 + j)))
    pk2 {'n (pk 'n) 'tris (pk 'tris)
         'cols [(rot 0 0 + p 0) (rot 1 0 + p 1) (rot 2 0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (hue 0) (hue 1) (hue 2)]}
    {'pk pk2 'lit l})
