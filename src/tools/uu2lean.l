@@ -211,20 +211,29 @@
    ; foldr keeps ents' order: lean wants every definition before its uses
    exports (foldr (\ e a (peep keep (e 1) 0 ? (e . a) a)) () ents)
 
-   ; --- write, in source order, as modules: Uu0 the prelude, Uu1.. the defs cut by bytes into
-   ; parts, each importing the one before, UuZ the axiom witnesses. lean holds one part and the
-   ; compiled ones before it, not the whole corpus; the module names go to stdout in order
+   ; a def no other export mentions is a leaf (a vc, mostly): it needs only the chain
+   used {} _ (map (e \ each (mlist e) (x \ pin used x 1)) exports)
+   (leaf? e) (<e = 'def && !(peep used (e 1) 0))
+
+   ; --- write, in source order, as modules: Uu0 the prelude; Uu1.. the chain, the defs others
+   ; use, cut by bytes, each importing the one before; Uv1.. the leaves cut by bytes, each
+   ; importing only the chain's end, so they compile side by side; UuZ the axiom witnesses.
+   ; stdout names the modules in order, a line a step, the modules of one line independent
    dir (>argv @ [d] d _ (puts "usage: love src/tools/uu2lean.l DIR\n", quit 2))
-   parts 8
+   parts (getenv "UULEAN_CHAIN" @ s ((string? s && 0 < #s) ? (read s) 2))
+   shards (getenv "UULEAN_SHARDS" @ s ((string? s && 0 < #s) ? (read s) 12))
    opts ["set_option linter.unusedVariables false"
          "set_option maxHeartbeats 4000000"
          "set_option maxRecDepth 300000  -- uu_app_tower reduces a unary-Nat Church tower to 262144"
          "universe u v"]
-   (put nm ls) (open (dir + "/" + nm + ".lean") "w" @ q (each ls (s \ say q s), close q, puts (nm + "\n")))
-   bodies (map emit exports)
-   total (foldl (\ a s (a + #s)) 0 bodies)
-   (place bs at acc) (two? bs ? (place >bs (at + #<bs) ([(min (parts - 1) (at * parts // total)) <bs] . acc)) (rev acc))
-   tagged (place bodies 0 ())
+   (put nm ls) (open (dir + "/" + nm + ".lean") "w" @ q (each ls (s \ say q s), close q))
+   ; tag each body with its part, cutting n parts by bytes
+   (cut n bs) (: tot (foldl (\ a s (a + #s)) 0 bs)
+                 (place bs at acc) (two? bs ? (place >bs (at + #<bs) ([(min (n - 1) (at * n // tot)) <bs] . acc)) (rev acc))
+                 (place bs 0 ()))
+   chain (cut parts (map emit (filter (e \ !(leaf? e)) exports)))
+   leaves (cut shards (map emit (filter leaf? exports)))
+   (mod hd tagged k) ([(lines (hd + opts + ["noncomputable section"]))] + map (p \ p 1) (filter (p \ <p = k) tagged) + ["end\n"])
    _ (put "Uu0" [(lines ([
       "/- Uu0.lean .. UuZ.lean -- GENERATED from test/uu.l by src/tools/uu2lean.l. Do not edit;"
       "   regenerate with `make test_uulean`. The SAME uu proof terms Rocq certifies"
@@ -250,10 +259,10 @@
       "/- the bridge shim: a Type-valued path eliminates into Prop's = -/"
       "theorem paths_to_eq {A : Type u} {a b : A} (p : paths a b) : a = b := by cases p; rfl"]))])
    ; ..CERTIFY, never run: defs use bare recursors the code generator rejects
-   _ (each ^parts (k \ put ("Uu" + show (k + 1))
-                          ([(lines ([("import Uu" + show k)] + opts + ["noncomputable section"]))]
-                           + map (p \ p 1) (filter (p \ <p = k) tagged) + ["end\n"])))
-   _ (put "UuZ" [(lines [("import Uu" + show parts)
+   _ (each ^parts (k \ put ("Uu" + show (k + 1)) (mod [("import Uu" + show k)] chain k)))
+   _ (each ^shards (k \ put ("Uv" + show (k + 1)) (mod [("import Uu" + show parts)] leaves k)))
+   vs (map (k \ "Uv" + show (k + 1)) ^shards)
+   _ (put "UuZ" [(lines (map (m \ "import " + m) vs + [
       "/- the de Bruijn witness: Lean agrees these carry NO axioms (closed under the"
       "   global context), the same property Rocq's `Print Assumptions` reports. -/"
       "#print axioms uu_natpluscomm"
@@ -285,7 +294,9 @@
       "#print axioms uu_total2_paths_f"
       "#print axioms uu_idisweq"
       "#print axioms uu_iscontrcoconustot"
-      ""])
+      ""]))
                  ("/- " + (show #(keys keep)) + " exported / " + (show #ents) + " corpus entries swept;\n"
                   + "   re-certified by Lean 4 -- a second kernel beside Rocq's uugen.v -/\n")])
+   _ (each (["Uu0"] + map (k \ "Uu" + show (k + 1)) ^parts) (m \ puts (m + "\n")))
+   _ (puts (foldl (a \ m \ a + " " + m) <vs >vs + "\nUuZ\n"))
    (quit 0))
