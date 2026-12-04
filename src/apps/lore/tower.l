@@ -1511,14 +1511,14 @@
  ; not borrowed, so a build without it still climbs ---
  (tower-win g) (: tk (g 'token || tokens (roll (g 'sb) #tokens))
                   _ (pin g 'msg (fill w-won [tk (g 'p 'penny)]))
-                  _ (say out (crawl-frame g), flush out, rest 2200)
+                  _ (stage-say (crawl-frame g), rest 2200)
                   _ (drain-keys ())
                   walk (cite 'slop 'slop-walk)
                   (walk && walk tk (g 'p 'penny)))
 
 
 
- ; its own loop, not cli's stage: stage blocks on a key, and a starved card stops
+ ; its own loop on a held stage: stage-run blocks on a key, and a starved card stops
  (tower-run _) (: ws (ttysize 7 19)
              r (<ws - 2) c <>ws
              g (crawl-new (c < 100 ? c 100) r (wheel (clock 0)))
@@ -1528,7 +1528,7 @@
              ; the wait is the song: feed a chunk whenever less than the lead is queued,
              ; else a plain poll; and each quarter-second count repaint the live cells
              (flick! _) (: d (g 'd) t (clock 0 // 250)
-                           (t != d 'ft ? (pin d 'ft t, say out (live-frame g), flush out)))
+                           (t != d 'ft ? (pin d 'ft t, stage-say (live-frame g))))
              ; the lead paced by the frame gap: rove's pacer, asked each feed
              pace (pacer ())
              (feed! _) (horn-lag hn < song-lead-of (pace! pace) ? (song-feed sng (song-vol g)) (rest 5))
@@ -1543,20 +1543,18 @@
              (rumble! _) (: d (g 'd) sg (g 'sign)
                             (pin g 'sign (),
                              each ^6 (k \ (pin d 'jolt (k % 2 @ 0 1 -1),
-                                           say out (crawl-frame g), flush out, hold 66)),
+                                           stage-say (crawl-frame g), hold 66)),
                              (pin d 'jolt 0, pin g 'sign sg, pin g 'rumble ())))
              (press k) (turn k,
                         g 'rumble ? (rumble! ()),
                         sng ? (song-tier sng g))
-             (ttytake rove-modes,
              ; the screen given back whatever ends the climb, a scare too
-              mind (_ \ (rove-loop g crawl-frame idle press,
+             (stage-hold rove-modes (_ \ (rove-loop g crawl-frame idle press,
                          ; an end shows its frame for a beat, the song still going, before the screen is given back
-                          (say out (crawl-frame g), flush out, hold 1200),
+                          (stage-say (crawl-frame g), hold 1200),
                          ; ..and the card goes back before the walk asks for it
                           hn ? (flush hn, close hn),
-                          g 'over = 'won ? (tower-win g)))
-                   () (_ \ ttygive rove-modes),
+                          g 'over = 'won ? (tower-win g))),
              ; won: the token line is still in the note row, and goes to the shell too.
              ; the shell hears 0 whichever way the climb ended: a count is not a status
               puts ((g 'over @ 'won (fit (g 'msg) 200)

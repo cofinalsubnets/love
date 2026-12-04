@@ -1855,7 +1855,7 @@
 ;   (cli-line ln tty) a frontend's whole tail: the argv[0] lookup, the rail, the repl, stdin
 ; a forked lush child calls cli-line too, in place of exec'ing this binary.
 
-(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
+(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-hold stage-say stage-fresh stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
           uopt uopt1 uoptv uoptun uoptbad uoptstray uoptp uoptlast uask uvers love-build udoor edcmd edsgr edwide edcut edpad edfit sgr
           ednew edstep edput ednl edclear edempty? edchars edtext edcol edparses? edframe edload
           edleft edright edbsp eddel edhome edend edtop edbot edup eddown uphist downhist eddetach
@@ -2123,6 +2123,22 @@
        (ttytake ms,
         mind visit () (_ \ ((peep d 'shut (_ \ 0)) (), ttygive ms)),
         0))
+   ; a stage driven by the app's own loop: (stage-hold ms f) runs f with the tty taken under
+   ; ttytake's modes ms, and gives it back however f ends. inside, (stage-say t) paints the
+   ; frame text t through the grid as stage-run's go; one glass for the hold, so a level that
+   ; hands on to the next keeps it. a fresh hold starts on a blank screen; outside a hold t is
+   ; said as it stands. (stage-fresh _) paints the next frame whole, after another painter
+   stage-held {'ms () 'glass {} 'lay ()}
+   (stage-say t) (: g (ttysize 7 19) ms (stage-held 'ms) lay (stage-held 'lay)
+                   (say out (lit? lay ? (lay (g 1) <g ((elem 'hide ms ? "\e[?25l" "") + t)) t), flush out))
+   (stage-fresh _) (pin (stage-held 'glass) 'last ())
+   (stage-hold ms f)
+    (: gl {}
+       lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ s (lit? s ? (s gl) (w \ h \ t \ t)))
+       was [(stage-held 'ms) (stage-held 'glass) (stage-held 'lay)]
+       (pins stage-held 'ms ms 'glass gl 'lay lay,
+        ttytake ms,
+        mind f () (_ \ (ttygive ms, pins stage-held 'ms <was 'glass <>was 'lay (was 2)))))
    ; show answers the frame for a screen w by h, step takes a key, over? says when to leave
    (stage show step over?) (stage-run {'show show 'step step 'over? over?})
    ; a whole frame: rows from the top, each erased before it is written (a row filling the

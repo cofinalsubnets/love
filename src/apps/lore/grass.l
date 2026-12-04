@@ -393,7 +393,7 @@
  tick-ms (1000.0 / fps)
  ; a sign is deaf by the clock, not by beats: a card takes its first chunks at once
  sign-deaf 500                                          ; ms a sign is deaf for
- (sign lk g ttl rows beat) (: _ (say out (sign-over (lk 'frame g) ttl rows 0 (g 'r) (g 'c)), flush out)
+ (sign lk g ttl rows beat) (: _ (stage-say (sign-over (lk 'frame g) ttl rows 0 (g 'r) (g 'c)))
                            t0 (clock 0)
                            (deaf _) (clock t0 < sign-deaf ? (drain-keys (), beat (), deaf ()))
                            (wait _) (cue? 0 ? (edkey in) (beat (), wait ()))
@@ -429,10 +429,9 @@
                                                        (grass-key g k (clock 0)))),
             grass-tick g,
             cue (),
-            late < tick-ms ? (say out (lk 'paint g), flush out),
+            late < tick-ms ? (stage-say (lk 'paint g)),
             swim (n + 1)))))
-   (say out "\e[?25l",
-    sign lk g (lk 'ttl) (lk 'rows) beat,
+   (sign lk g (lk 'ttl) (lk 'rows) beat,
     pin g 't0 (clock 0),
     swim 0,
     g 'over = 'done ?
@@ -443,8 +442,8 @@
     g))
  ; the screen raised and put back here, whatever way the week ends. the mouse, not rove's
  ; taps: a press's release breaks key-drain's repeat, so two quick taps are two steps
- (grass-run lk ls) (: g ((cite 'droid 'droid-side) 1, ttytake ['mouse 'nokeys],
-                          mind (_ \ grass-week lk ls) () (_ \ (ttygive ['mouse 'nokeys], (cite 'droid 'droid-side) 0)))
+ (grass-run lk ls) (: g ((cite 'droid 'droid-side) 1,
+                          mind (_ \ stage-hold ['mouse 'nokeys 'hide] (_ \ grass-week lk ls)) () (_ \ (cite 'droid 'droid-side) 0))
                   (puts (grass-final g + "\n"), 0))
  grass-usage "usage: love play grass88   (dance: arrows, hjkl, or tap about your blade; q or esc leaves)"
  (grass-main as) (as @ () (grass-run grass-look score)

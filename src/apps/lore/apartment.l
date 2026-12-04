@@ -331,12 +331,13 @@
    t00 (clock 0)
    (loop last t0) (g 'over ? ()
                      (: _ (pin g 'wt ((clock 0 - t00) / 1000.0))
-                        _ (say out (apartment-frame g), flush out)
+                        _ (stage-say (apartment-frame g))
                         k (wait t0 last (g 'sign ? sign-gap repeat-gap) (clock 0 + water-gap))
                         (two? k || charm? k ? (turn k),
                          sng ? (apartment-sfx sng g) (pin g 'sfx ()),
                          loop (k ? k last) (k ? (clock 0) t0))))
-   _ (say out (esc + "[2J"))
+   ; a level before may have painted around the stage: this one starts whole
+   _ (stage-fresh (), stage-say (esc + "[2J"))
    _ (loop 0 0)
    ; ..and the card goes back before the next level asks for it
    _ (hn ? (flush hn, close hn))
@@ -346,9 +347,7 @@
    (g 'over = 'west && next ? (next ()),
     g))
  ; ..and the verb around it: the screen raised here and put back here
- (apartment-run _) (ttytake rove-modes,
-                  mind apartment-walk () (_ \ ttygive rove-modes),   ; put back whatever ends it, a scare too
-                  0)
+ (apartment-run _) (stage-hold rove-modes apartment-walk, 0)
  apartment-usage "usage: love play apartment   (h j k l or the arrows walk, y u b n slant, a tap steers; q or esc leaves)"
  (apartment-main as) (as @ () (apartment-run ())
                            (say err ("apartment: " + apartment-usage + "\n"), flush err, 2))

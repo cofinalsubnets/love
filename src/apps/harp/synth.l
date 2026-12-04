@@ -295,10 +295,9 @@
    st (synth-new o)
    hf (synth-horn st) hn <hf feed <>hf
    (go _) (feed (),
-           st 'dirty ? (say out (synth-frame st), flush out, pin st 'dirty 0),
+           st 'dirty ? (stage-say (synth-frame st), pin st 'dirty 0),
            keys st = 'quit || st 'over ? () (rest 4, go ()))
-   (ttytake ['hide],
-    mind go () (_ \ (hn ? (flush hn, close hn), ttygive ['hide])),
+   (mind (_ \ stage-hold ['hide] go) () (_ \ (hn ? (flush hn, close hn))),
     0))
  ; --- the window: a note sounds while its key is held. 'hv holds [key semis voice] with no
  ; end; a release fades it into 'vs ---
