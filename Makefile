@@ -530,8 +530,8 @@ rt_h = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h $(rt_lib
 # the one roster: mkrt.l lays a frame per isa its groups name, and runtime-ar finds it by name.
 # wasm alone lays no mksys leaves: its jumps are wasmfn's
 rt_all = x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
-# the isas out/love carries: its own. the rest a lane takes off out/rt through LOVE_RT
-# (common.mk), and a user's link from the cache, compiled at its first use
+# the isas out/love carries: its own. the rest a lane takes off out/rt by -rt, and a user's
+# link from the cache, compiled at its first use
 rt_isas ?= $(hosta)
 rt_nosys = wasm
 rt_groups = sys-af sys-gl sys-mr sys-sz top net string signal fmt stdio math ctype mem proc dirent env search
@@ -556,7 +556,7 @@ out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
 $(foreach i,$(rt_all),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
-# the lanes link every isa: each runtime built here, which LOVE_RT names
+# the lanes link every isa: each runtime built here, which their -rt names
 host: $(rt_all_a)
 # hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
 rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)

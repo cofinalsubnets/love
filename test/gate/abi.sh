@@ -8,6 +8,7 @@
 set -u
 
 ho=$1 m=$2 t=$3 n=${4:-200} seed=${5:-1}
+rtd=$(pwd)/out/rt  # the runtimes make built, for an isa out/love carries not
 src=test/cc/abi d=$1/abi-$t
 # the judge is clang as llvm.sh abi builds it: a distro's clang moves with its updates
 cv=23.1.6 cl=${ABI_CLANG:-$HOME/.cache/abi/llvm-$cv}/bin/clang
@@ -72,7 +73,7 @@ for g in fix va; do
   for p in gcc clang; do for w in "moon $p" "$p moon" "$p $p" "moon moon"; do pair $g $w; done; done
   pair $g gcc clang
   # the same set by our linker and libc, with gcc's runtime for its object (a64's long double is soft)
-  ( cd "$d" && "$m" mooncc $tf "-DRUN=run_$g" "-DNCK=$((2*`cnt $g`))" report.c $g-caller.moon.o $g-callee.gcc.o `$gcc -print-libgcc-file-name` -o b/$g.ours ) || die "our link of $g"
+  ( cd "$d" && "$m" mooncc -rt "$rtd" $tf "-DRUN=run_$g" "-DNCK=$((2*`cnt $g`))" report.c $g-caller.moon.o $g-callee.gcc.o `$gcc -print-libgcc-file-name` -o b/$g.ours ) || die "our link of $g"
   jobs="$jobs $g.ours"
 done
 

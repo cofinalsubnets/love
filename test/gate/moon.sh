@@ -2554,7 +2554,7 @@ echo "mooncc: a program that names nothing of libc's starts through the runtime'
 
 # -- the carried runtime is kernel-neutral
 # the binary carries its own isa's archive, and the other isas' links take the ones make
-# built (LOVE_RT); a warm cache hides a refusal, so ask the binary what it carries, then
+# built (-rt); a warm cache hides a refusal, so ask the binary what it carries, then
 # drop the cache so the clock means something
 ra=$(uname -m | sed 's/x86_64/x64/; s/aarch64/a64/; s/riscv64/rv64/')
 n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$ra\")))) 0)" | head -1)
@@ -2593,7 +2593,7 @@ if have qemu-riscv32; then
 fi
 moonrun -t i386 -os netbsd "$ho/.os.c" -o "$ho/.os.i386nb" > /dev/null 2>&1 \
   && fail "carried runtime: -t i386 -os netbsd linked -- it took linux's archive for a BSD"
-echo "mooncc: the carried runtime is kernel-neutral (linux/freebsd/netbsd all take it on x64, a64 and rv64; i386's BSDs still refuse) ok"
+echo "mooncc: the runtime is kernel-neutral (linux/freebsd/netbsd all take the carried one, and rv64's and rv32's the built one; i386's BSDs still refuse) ok"
 # the built runtime: the bootstrap compiler carries no archive, so its link reads the groups
 # make laid (-rt out/rt) where it would compile them. the same members in the same order as
 # the carried archive, so its hello is love's own byte for byte, and no archive is cached for it
