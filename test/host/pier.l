@@ -345,9 +345,9 @@
  _ (say m "\e_Gi=31;OK\e\\") _ (flush m)             ; yes, kitty
  outb (slurp m)
  (test (has? outb "\e_Gi=31,s=1,v=1,a=q")
-       (1 = count outb "\e_Ga=t,f=32,s=10,v=12," 0 0)
+       (1 = count outb "\e_Ga=t,f=24,s=10,v=12," 0 0)
        (has? outb "\e_Ga=p,i=")
-       (has? outb "\e_Ga=t,f=32,s=7,v=6,")
+       (has? outb "\e_Ga=t,f=24,s=7,v=6,")
        (has? outb "\e_Ga=d,d=I,i=")
        (has? outb "\e_Ga=d,d=A"),
   (: (wf p) (gather p @ g2 (two? g2 ? g2 (rest 2, wf p))) (wf <md)),

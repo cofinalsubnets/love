@@ -162,16 +162,17 @@
        p)
 
    ; --- the pictures to a kitty-graphics terminal: each sent once by an id of the pane's ib and
-   ;     its gen (sent keeps which), then placed over its tiles, clipped. the caller clears old
-   ;     placements first (a=d) ---
+   ;     its gen (sent keeps which), rgb when it has no clear pixel, then placed over its tiles, clipped, under the text over
+   ;     them. the caller clears old placements first (a=d) ---
    ; slot -> [row col tx ty last-row last-col]: its top-left visible tile and how far its tiles run
    (limn-spans s r c)
     (: t {} v (gaze s 8)
        (cell i q) (glass s ((i - v) * c + q) 0 @ g
                      ((g >> 23 & 1) = 1 ?
                         (: sl (g >> 16 & 127) e (peep t sl ())
-                           (pin t sl (two? e ? [<e <>e (e 2) (e 3) (max (e 4) i) (max (e 5) q)]
-                                        [i q (g >> 8 & 255) (g & 255) i q])))
+                           (pin t sl (? !(two? e) [i q (g >> 8 & 255) (g & 255) i q]
+                                        (q < e 1) [<e q (g >> 8 & 255) (e 3) (max (e 4) i) (e 5)]
+                                        [<e (e 1) (e 2) (e 3) (max (e 4) i) (max (e 5) q)])))
                         0))
        (each ^r (i \ each ^c (cell i)),
         t))
@@ -187,11 +188,11 @@
                          sx (x * iw // w) sy (y * ih // h)
                          (0 < pw && 0 < ph ? [sl (picture s sl 2) <e (e 1) sx sy ((x + pw) * iw // w - sx) ((y + ph) * ih // h - sy) nc nr] ()))))
        (filter two? (map one (sort (keys t)))))
-   (limn-send j id w h b)                           ; a=t in 4096-byte pieces, m=1 until the last
+   (limn-send j id w h f b)                         ; a=t in 4096-byte pieces, m=1 until the last
     (: n #b
        (go i) (i < n ?
                  (min n (i + 4096) @ e
-                    (say j ((i = 0 ? "\e_Ga=t,f=32,s=\(w),v=\(h),i=\(id),q=2," "\e_G")
+                    (say j ((i = 0 ? "\e_Ga=t,f=\(f),s=\(w),v=\(h),i=\(id),q=2," "\e_G")
                             + "m=" + (e < n ? "1" "0") + ";" + snip b i e + "\e\\"),
                      go e))
                  0)
@@ -200,8 +201,9 @@
     (map ([sl g row col x y pw ph nc nr] \
           (ib * 1048576 + (g & 1048575) @ id
              (peep sent id 0 ? 0
-                (limn-send j id (picture s sl 0) (picture s sl 1) (picture s sl 3), pin sent id 1),
-              say j (limn-go (row0 + row) (col0 + col) + "\e_Ga=p,i=\(id),p=1,q=2,C=1,x=\(x),y=\(y),w=\(pw),h=\(ph),c=\(nc),r=\(nr)\e\\"))))
+                (picture s sl 7 @ b (limn-send j id (picture s sl 0) (picture s sl 1) (string? b ? 24 32) (string? b ? b (picture s sl 3))),
+                 pin sent id 1),
+              say j (limn-go (row0 + row) (col0 + col) + "\e_Ga=p,i=\(id),p=1,q=2,C=1,z=-1,x=\(x),y=\(y),w=\(pw),h=\(ph),c=\(nc),r=\(nr)\e\\"))))
          (limn-placed s r c))
 
    ; --- the pictures as sixels: they live in the text layer, so a tile is stepped over (pk 2), a
