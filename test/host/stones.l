@@ -17,21 +17,20 @@
    deep (stones-frame (pin (at 12.0 7) 'deep 1))
  (test (h-rows f = 24) (f = f2) (h-rows deep = 24) (f != deep)
        (has? f "38;5;") (has? deep "38;2;")))
-; ..the keys named on the bottom row at the start, gone a while in; one synchronised update
+; ..the keys named on the bottom row at the start, gone a while in
 (: st (at 12.0 7) f (stones-frame st) g (stones-frame (pin (at 12.0 7) 'mt 30.0))
  (test (row-of f "h/j/k/l move" = 23) (has? f "enter kneels") !(has? g "h/j/k/l")
-       !(has? f "\e[24;1H") (snip f 0 8 = "\e[?2026h") (snip f (#f - 8) #f = "\e[?2026l")))
+       !(has? f "\e[24;1H")))
 ; ..the choices a third of the way up, the marked one first
 (: st (pin (at 12.0 7) 'dlg 0) f (stones-frame st) d (stones-frame (pin (at 12.0 7) 'deep 1 @ s (pin s 'dlg 1)))
  (test (row-of f "1  Breathe" = 24 - 24 // 3 - 4 + 1) (row-of f "5  Wait" = 24 - 24 // 3 - 4 + 5)
        (has? f " › 1  Breathe") (has? d " › 2  Weep") (h-rows f = 24) (h-rows d = 24) !(has? f "H\e[")))
 
-; ..and as kitty's pixels: ids 7 and 8 by turns, each frame deleting the last after it
+; ..and as kitty's pixels, each frame as id 7
 (: kt (pin (at 12.0 7) 'kitty 1) k (stones-frame kt) k2 (stones-frame kt)
    k8 (stones-frame (stones-size (pin (at 12.0 7) 'kitty 1) 80 24))
    k1 (stones-frame (stones-size (pins (at 12.0 7) 'kitty 1 'scale 1) 80 24))
- (test (snip k 0 8 = "\e[?2026h") (snip k (#k - 8) #k = "\e[?2026l")
-       (has? k "i=7,s=") (has? k "a=d,d=I,i=8,") (has? k2 "i=8,s=") (has? k2 "a=d,d=I,i=7,") (has? k "f=24") (has? k "C=1") (has? k "s=80,v=48,c=80,r=24,") (has? k "m=0;")
+ (test (has? k "i=7,s=") (has? k2 "i=7,s=") !(has? k2 "a=d") (has? k "f=24") (has? k "C=1") (has? k "s=80,v=48,c=80,r=24,") (has? k "m=0;")
        (has? k8 "s=320,v=192,c=80,r=24,") (has? k1 "s=640,v=384,c=80,r=24,") ((stones-size (at 12.0 7) 80 24) 'kp = 1)))
 ; ..the choices' cells blanked over the picture once, the frame they are put away
 (: kb (pin (at 12.0 7) 'kitty 1) r ((kb 'h) // 2) r0 (max 0 (r - r // 3 - 4)) c0 (max 0 ((kb 'w - 22) // 2))

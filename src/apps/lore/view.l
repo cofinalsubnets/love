@@ -202,11 +202,6 @@
  ; as the box
  (view-help-box ls w r) (: bw (2 + foldl max 0 (map vlen ls)) rows (map (l \ " " + pad l (bw - 2) " " + " ") ([""] + ls + [""]))
    [(max 0 ((w - bw) // 2)) (max 0 ((r - #rows) // 2)) rows])
- ; ..to a terminal, over the frame and in the same synchronised update, so the two are
- ; shown as one: inside the frame's own, or one of its own round them
- (view-synced f o) (: e (esc + "[?2026l") n #e
-   (? (n <= #f && snip f (#f - n) #f = e) (snip f 0 (#f - n) + o + e)
-      (esc + "[?2026h" + f + o + e)))
  (view-help-say st ls) (view-box-say st (view-help-box ls (st 'w) (st 'h // 2)))
  (view-box-say st b) (b @ [x0 y0 rows]
    (foldl (+) "" (map (i \ esc + "[" + show (y0 + i + 1) + ";" + show (x0 + 1) + "H"
@@ -405,7 +400,7 @@
              _ (resize ())
              _ (pin st 'over (? !win {} (two? (pn 'con)) (view-box-bands st (con-box con (pn 'con))) (hs 'on) (view-help-bands st hl) (pc 'back && clock (pc 'back) <= view-back-ms) (view-band st (snip (pad " Back again to leave" (st 'w) " ") 0 (st 'w)) (st 'h // 2) [20 20 20 233]) {}))
              _ (win ? (lv 'frame st)
-                    (lv 'frame st @ f (stage-say (esc + "[H" + (? (two? (pn 'con)) (view-synced (con-shift f (pn 'at 0) (pn 'at 1)) (view-box-say st (con-box con (pn 'con)))) (hs 'on) (view-synced f (view-help-say st hl)) f)))))
+                    (lv 'frame st @ f (stage-say (esc + "[H" + (? (two? (pn 'con)) (con-shift f (pn 'at 0) (pn 'at 1) + view-box-say st (con-box con (pn 'con))) (hs 'on) (f + view-help-say st hl) f)))))
              _ (slow-said (clock 0 - t1))
              _ (gauged? () ? (steer (clock 0 - t1) (t1 - t0) l0 (clock 0)))
              (each acts (a \ (? (elem a ['finer 'coarser]) (pin gz 'on 0, view-rescale lv st a)
