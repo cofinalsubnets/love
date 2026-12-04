@@ -1,14 +1,14 @@
-// screen.c -- the whole screen for a window, hosted: inle's kpaper kshow kscan kgrab ktext, the
-// same words and records, over a linux DRM dumb buffer and evdev. a kernel row of the same name
-// wins in inle, so these answer only where another kernel stands under love. elsewhere, or with
-// no card to hold, kpaper answers () and window.l looks for another way.
-//   (kpaper 1) -> (w h), the screen held and its inputs open; (kpaper 0) gives it all back
-//   (kshow cask y0 y1) -> rows shown: a w x h paper of 0x00rrggbb, rows y0..y1-1, out
-//   (kscan _) -> a key's set-1 code (bit 7 the break, 0x100 the extended keys), (how b x y) for
+// screen.c -- the whole screen for a window, hosted: dri-paper dri-show dri-scan dri-grab dri-text,
+// inle's kpaper kshow kscan kgrab ktext under names of their own (the kernel wakes a hosted bake,
+// whose code holds the words it named), over a linux DRM dumb buffer and evdev. with no card to
+// hold, dri-paper answers () and window.l looks for another way.
+//   (dri-paper 1) -> (w h), the screen held and its inputs open; (dri-paper 0) gives it all back
+//   (dri-show cask y0 y1) -> rows shown: a w x h paper of 0x00rrggbb, rows y0..y1-1, out
+//   (dri-scan _) -> a key's set-1 code (bit 7 the break, 0x100 the extended keys), (how b x y) for
 //                the pointer, how 0 press 1 release 2 move, b 0 1 2 left middle right, 64 65 the
 //                wheel; () for none
-//   (kgrab 1) holds the pointer at the middle, (kgrab 0) lets it go, (kgrab (x y)) puts it there
-//   (ktext _) -> the tty's next byte, 0 for none: what the keys type, as the console has it
+//   (dri-grab 1) holds the pointer at the middle, (dri-grab 0) lets it go, (dri-grab (x y)) puts it there
+//   (dri-text _) -> the tty's next byte, 0 for none: what the keys type, as the console has it
 // one screen a process: its state is the process's, in a static
 #include "love.h"
 #include <unistd.h>
@@ -294,8 +294,8 @@ static lvm(lvm_ktext) {
  if (!(scr.held && poll(&p, 1, 0) == 1 && read(0, &c, 1) == 1)) c = 0;
  love_musttail return Answer(putcharm(c)); }
 
-LvDef("kpaper", kpaper, 1, NULL);
-LvDef("kshow", kshow, 3, NULL);
-LvDef("kscan", kscan, 1, NULL);
-LvDef("kgrab", kgrab, 1, NULL);
-LvDef("ktext", ktext, 1, NULL);
+LvDef("dri-paper", kpaper, 1, NULL);
+LvDef("dri-show", kshow, 3, NULL);
+LvDef("dri-scan", kscan, 1, NULL);
+LvDef("dri-grab", kgrab, 1, NULL);
+LvDef("dri-text", ktext, 1, NULL);
