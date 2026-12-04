@@ -667,3 +667,66 @@
              (maponpaths (list sdbnd) sdres (lam u (sdgo o j (sdnew (sder T T s) (sdfull (sderval T va))) u b)) (sderenv T3 e3)
                (lcons sdbnd (tpair x (llen sdslot (sder T T s))) (sderenv T e2)) eqE)))
            rfl r)))))))))))))))))
+
+; --- the step's cases: a read, a lambda ---
+(test
+ (defn sdrdk (pi s (list sdslot) n nat w sdslot sdres)
+   (lam s n w (sdslot_rect (lam q sdres) (sdmiss n) (lam m (sdrdl (llen sdslot s) s n m)) (lam v (sdok v s)) w)))
+ (defn sdvarres (pi s (list sdslot) n nat k nat sdres)
+   (lam s n k (nat_rect (lam q sdres) (sdmiss n) (lam l r (sdrdk s n (sdget s l))) k)))
+ ; a read: missing alike, or the copy's slot, erased, is the cells run's
+ (elq sdvarrel (pi C (list nat) Z (list nat) N nat o bool j nat T (list sdtag) s (list sdslot) e (list sdbnd) n nat
+       hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hi (paths bool (sdinv C e s (sdvar n)) true)
+       (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdgoc C o (succ j) s e (sdvar n))))
+   (lam C Z N o j T s e n hw he hi
+     (let hi1 (andbtruel (sdinvp C e s (succ n)) true hi)
+     (natrem (lam y (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdgoc C o (succ j) s e (sdvar n)))) (sdlook e n)
+       (lam hz (sdrelrw C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdmiss n) (sdgoc C o (succ j) s e (sdvar n)) (sdmiss n)
+         (maponpaths nat sdres (sdvarres (sder T T s) n) (sdlook (sderenv T e) n) 0
+           (trans (sdlookerenv T e n) (maponpaths nat nat (lam y (nat_rect (lam q nat) 0 (lam l r (succ (sderix T l))) y)) (sdlook e n) 0 hz)))
+         (maponpaths nat sdres (sdvarres s n) (sdlook e n) 0 hz)
+         rfl))
+       (lam l hl
+         (let EB1 (maponpaths nat sdres (sdvarres s n) (sdlook e n) (succ l) hl)
+         (let EH1 (maponpaths nat sdres (sdvarres (sder T T s) n) (sdlook (sderenv T e) n) (succ (sderix T l))
+                    (trans (sdlookerenv T e n) (maponpaths nat nat (lam y (nat_rect (lam q nat) 0 (lam l r (succ (sderix T l))) y)) (sdlook e n) (succ l) hl)))
+         (let bk (sdlookall (lam c k (sdbndok C Z T (llen sdslot s) c k)) e n l he hl)
+         (let hrng (sdbndrng C Z T (llen sdslot s) n l bk)
+         (let hsv (the (paths bool (sdslotv C Z T s (sdget s l)) true)
+                    (sdtagokv C Z T s (sdtagat T l) (sdget s l) (sdcslottagok C Z T s l ((pr1 (pr2 (pr2 hw))) l hrng))))
+         (slotrem (lam w (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdgoc C o (succ j) s e (sdvar n)))) (sdget s l)
+           (lam he0
+             (let hHs (tagrem (lam g (paths sdslot (sdget (sder T T s) (sderix T l)) sdempty)) (sdtagat T l)
+                        (lam et (trans (maponpaths nat sdslot (lam y (sdget (sder T T s) y)) (sderix T l) (sdhix T l)
+                                         (maponpaths sdtag nat (lam g (sdtag_rect (lam q nat) (sdhix T l) (lam k k) g)) (sdtagat T l) sdown et))
+                                  (trans (sderget T T s l (maponpaths sdtag bool sdisown (sdtagat T l) sdown et) hrng)
+                                    (maponpaths sdslot sdslot (sderslot T) (sdget s l) sdempty he0))))
+                        (lam k et (absurd (ldest (lmem n C) (lam c empty)
+                          (lam hm (nopathstruetofalse (trans (sym (sdinvpget C e s (succ n) l hm hl hi1)) (maponpaths sdslot bool sdfullb (sdget s l) sdempty he0))))
+                          (lam hm (nopathsfalsetotrue (trans (sym hm)
+                            (transportf sdtag (lam g (paths bool (orb (sdisown g) (lmem n C)) true)) (sdtagat T l) (sdsnp k) et
+                              (andbtruer _ _ (sdbndrest C Z T (llen sdslot s) n l bk))))))))))
+             (sdrelrw C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdmiss n) (sdgoc C o (succ j) s e (sdvar n)) (sdmiss n)
+               (trans EH1 (maponpaths sdslot sdres (sdrdk (sder T T s) n) (sdget (sder T T s) (sderix T l)) sdempty hHs))
+               (trans EB1 (maponpaths sdslot sdres (sdrdk s n) (sdget s l) sdempty he0))
+               rfl)))
+           (lam l2 he0 (absurd (nopathsfalsetotrue (trans (sym (maponpaths sdslot bool (sdslotv C Z T s) (sdget s l) (sdouter l2) he0)) hsv))))
+           (lam v he0
+             (sdrelrw C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdvar n)) (sdok (sderval T v) (sder T T s)) (sdgoc C o (succ j) s e (sdvar n)) (sdok v s)
+               (trans EH1 (maponpaths sdslot sdres (sdrdk (sder T T s) n) (sdget (sder T T s) (sderix T l)) (sdfull (sderval T v)) (sderread C Z N T s l v hw hrng he0)))
+               (trans EB1 (maponpaths sdslot sdres (sdrdk s n) (sdget s l) (sdfull v) he0))
+               (tpair T (tpair (sdextrefl T s) (tpair hw (tpair (transportf sdslot (lam u (paths bool (sdslotv C Z T s u) true)) (sdget s l) (sdfull v) he0 hsv) rfl)))))))))))))))))
+ ; a lambda: the snapshot's closure, erased, is the cells run's
+ (elq sdlamrel (pi C (list nat) Z (list nat) N nat o bool j nat T (list sdtag) s (list sdslot) e (list sdbnd) x nat b sdtm
+       hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure b) true) hi (paths bool (sdinv C e s b) true)
+       (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdlam x b)) (sdgoc C o (succ j) s e (sdlam x b))))
+   (lam C Z N o j T s e x b hw he hp hi
+     (let sn (sdsnapok C Z N T s e hw he)
+     (tpair (pr1 sn) (tpair (pr1 (pr2 sn)) (tpair (pr1 (pr2 (pr2 sn)))
+       (tpair (andbboth _ _ (pr1 (pr2 (pr2 (pr2 (pr2 sn)))))
+                (andbboth _ _ hp (lallmono nat (sdinvp C e s) (sdinvp C (pr1 (sdsnap C e s)) (pr2 (sdsnap C e s)))
+                  (lam m hm (sdsnapinv C e s m (sdcenvrng C Z T (llen sdslot s) e he) hm)) (sdrn b) hi)))
+         (sym (trans (maponpaths (list sdbnd) sdres (lam u (sdok (sdclo u x b) (sder (pr1 sn) (pr1 sn) (pr2 (sdsnap C e s)))))
+                       (sderenv (pr1 sn) (pr1 (sdsnap C e s))) (sderenv T e) (pr2 (pr2 (pr2 (pr2 (pr2 sn))))))
+                (maponpaths (list sdslot) sdres (lam u (sdok (sdclo (sderenv T e) x b) u)) (sder (pr1 sn) (pr1 sn) (pr2 (sdsnap C e s))) (sder T T s)
+                  (pr1 (pr2 (pr2 (pr2 sn)))))))))))))))
