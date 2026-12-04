@@ -245,6 +245,15 @@
      rs)))
  (defn bxhoistm (pi rs bxrows (list nat))
    (lam rs (bxhoistgo2 (bxaddq rs (bxlen rs)) (lkcnt (bxnames rs)) rs (lnil nat))))
+ ; a let whose rows read no sibling: nothing is near or reached, so the cells are the names
+ ; bound twice and nothing is hoisted
+ (defn lnull (pi A UU l (list A) bool) (lam A l (list_rect A (lam q bool) true (lam x t ih false) l)))
+ (defn bxquiet (pi rs bxrows bool) (lam rs (lall bxrow (lam r (lnull bxrd (bxreads r))) rs)))
+ (defn bxdup (pi rs bxrows (list nat))
+   (lam rs (let nm (bxnames rs)
+     (lfilter nat (lam v (negb (natgtb 2 (lcount v nm)))) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm))))))
+ (defn bxsetf (pi rs bxrows (list nat)) (lam rs (bool_rect (lam q (list nat)) (bxdup rs) (bxsetn rs) (bxquiet rs))))
+ (defn bxhoistf (pi rs bxrows (list nat)) (lam rs (bool_rect (lam q (list nat)) (lnil nat) (bxhoistm rs) (bxquiet rs))))
  ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
  ; to the top, order kept
  (defn bxhoistq (pi rs bxrows (list nat))

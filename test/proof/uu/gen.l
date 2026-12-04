@@ -27,6 +27,9 @@
    _ (law 'lmap ['nat 'nat '(lam x (succ x)) L] [0 0 (x \ x + 1) nL])
    _ (each [0 3 4 9] (k \ (law 'lfilter ['nat ['lam 'x ['natgtb 'x k]] L] [0 (x \ x > k) nL],
                           law 'lany ['nat ['lam 'x ['nateqb 'x k]] L] [0 (x \ x == k) nL])))
+   _ (each [0 3 4 9] (k \ law 'lall ['nat ['lam 'x ['natgtb 'x k]] L] [0 (x \ x > k) nL]))
+   _ (law 'lnull ['nat L] [0 nL])
+   _ (law 'lnull ['nat '(lnil nat)] [0 ()])
    _ (law 'lreverse ['nat L] [0 nL])
    _ (law 'lcat ['nat L M] [0 nL nM])
  (test 1))
@@ -36,7 +39,7 @@
      ix ((: (go l i t) (atom? l ? t (go >l (i + 1) (peep t <l 0 ? t (pin t <l i))))) nm 1 (tablet 0))
      (num v) (v == '_ ? 0 (peep ix v 0))
    (map (r \ (num (r 0) . ((r 1 ? 1 0) . map (d \ num <d . (>d ? 1 0)) (r 2)))) prs))
-   gen (ev (': . (catmap 1 (boxgen 0) + [['list 'bxg-bxsetn 'bxg-bxhoistm]])))
+   gen (ev (': . (catmap 1 (boxgen 0) + [('list . map boxgen-nom boxgen-roots)])))
    hq (lof 'bxhoistq)
    (out rs v) (: nm (map cap rs) (map (k \ nm (k - 1)) v))
    ls (bx-gen 11 400)
