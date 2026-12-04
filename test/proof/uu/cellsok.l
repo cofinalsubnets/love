@@ -805,3 +805,28 @@
                  (sdcall (sdgoc C false j) vf va s2) (sdcall (sdgoc C false j) vf va s2)
                  (maponpaths sdval sdres (lam u (sdcall (sdgo false j) (sderval T2 vf) u (sder T2 T2 s2))) (sderval T1 va) (sderval T2 va) (sym (pr1 cv))) rfl
                  (sdcallrel C Z N false j hZ IH T2 s2 vf va hw2 hvf (pr2 cv))))))))))) o))))
+
+; --- every pure term, on any fuel ---
+(test
+ (elq sdmain0 (pi C (list nat) Z (list nat) N nat o bool (pi t sdtm s (list sdslot) e (list sdbnd) T (list sdtag) hw (sdwf C Z N T s)
+         he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+         (sdrel C Z N T s (sdgo o 0 (sder T T s) (sderenv T e) t) (sdgoc C o 0 s e t))))
+   (lam C Z N o t s e T hw he hp hi rfl))
+ (elq sdmainS (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool j nat IH (sdmainP C Z N o j) (pi t sdtm s (list sdslot) e (list sdbnd) T (list sdtag) hw (sdwf C Z N T s)
+         he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+         (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) t) (sdgoc C o (succ j) s e t))))
+   (lam C Z N hZ o j IH t (sdtm_rect (lam t (pi s (list sdslot) e (list sdbnd) T (list sdtag) hw (sdwf C Z N T s)
+           he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+           (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) t) (sdgoc C o (succ j) s e t))))
+       (lam n s e T hw he hp hi (sdvarrel C Z N o j T s e n hw he hi))
+       (lam s e T hw he hp hi (tpair T (tpair (sdextrefl T s) (tpair hw (tpair rfl rfl)))))
+       (lam x b B s e T hw he hp hi (sdlamrel C Z N o j T s e x b hw he hp hi))
+       (lam f F a A s e T hw he hp hi (sdapprel C Z N hZ o j IH T s e f a hw he hp hi))
+       (lam r R s e T hw he hp hi (absurd (nopathsfalsetotrue hp)))
+       (lam n v V r R s e T hw he hp hi (absurd (nopathsfalsetotrue hp)))
+       (lam b B s e T hw he hp hi (IH b s e T hw he hp hi))
+       t)))
+ (elq sdmain (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool j nat (pi t sdtm s (list sdslot) e (list sdbnd) T (list sdtag) hw (sdwf C Z N T s)
+         he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+         (sdrel C Z N T s (sdgo o j (sder T T s) (sderenv T e) t) (sdgoc C o j s e t))))
+   (lam C Z N hZ o j (nind j (sdmain0 C Z N o) (lam j IH (sdmainS C Z N hZ o j IH))))))
