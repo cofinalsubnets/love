@@ -1,5 +1,5 @@
 ; test/host/gcpause.l -- a minor's copy stays flat as the tenured set grows 12x, a major's grows
-; with it; an instance of gc.v's minor_work_bounded and minor_flat. words assert, ns only print.
+; with it; an instance of test/uugc.l's gminorbounded and gminorflat. words assert, ns only print.
 ; not in the corpus: live-word counts differ by reader door. run: cat test/00-init.l test/host/gcpause.l | out/love
 
 (: G_LEN 0 G_GC 3 G_EVAC 7 G_OLD 8 G_MINOR 11 G_MAJCAP 12 G_MINHI 14 G_MAJHI 15

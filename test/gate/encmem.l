@@ -20,12 +20,12 @@
    (hx b) ("0x" + hex [b])
    cases (catmap (o \ catmap (d \ catmap (b \ map (f \ [o d b f]) offs) ^16) ^16) '(xmld xmst))
    laid (map (c \ lbytes (enc ['in (c 0)] ('in . 'xreg . bits (c 1) 4) ('in . 'xreg . bits (c 2) 4)
-                              ('in . 'xmword . map (b \ 'in . 'xby . bits b 8) (wb (c 3)))))
+                              ('in . 'xword . map (b \ 'in . 'xby . bits b 8) (wb (c 3)))))
              cases)
 
    ; --- kernel = laid = holo ---
    (kernel c) (kbytes (U 'vof 0 ['xmenc (c 0) ('xreg . bits (c 1) 4) ('xreg . bits (c 2) 4)
-                                    ('xmword . map (b \ 'xby . bits b 8) (wb (c 3)))]))
+                                    ('xword . map (b \ 'xby . bits b 8) (wb (c 3)))]))
    (holo c) (: r (hr (c 1)) q (hr (c 2)) off (c 3)
                (H 'holo-hex 'x64 (c 0 == 'xmld ? [['ld r q off]] [['st q off r]])))
    kbad (filter (i \ (: c (cases i) l (laid i) (l != kernel c || (lit? H && hex l != holo c)))) ^#cases)
