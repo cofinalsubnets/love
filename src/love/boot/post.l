@@ -2077,7 +2077,7 @@
        st {'over 0 'dirt 1 'size ()}
        glass {}
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ f (lit? f ? (f glass) (w \ h \ t \ t)))
-       (fresh _) (pin glass 'last (), pin st 'dirt 1)
+       (fresh _) (pin glass 'seen {}, pin st 'dirt 1)
        (over? _) (st 'over || (d 'over?) ())
        (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
        (paint g) (: _ (pins st 'dirt 0 'size g) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
@@ -2107,7 +2107,7 @@
    stage-held {'ms () 'glass {} 'lay ()}
    (stage-say t) (: g (ttysize 7 19) ms (stage-held 'ms) lay (stage-held 'lay)
                    (say out (lit? lay ? (lay (g 1) <g ((elem 'hide ms ? "\e[?25l" "") + t)) t), flush out))
-   (stage-fresh _) (pin (stage-held 'glass) 'last ())
+   (stage-fresh _) (pin (stage-held 'glass) 'seen {})
    (stage-hold ms f)
     (: gl {}
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ s (lit? s ? (s gl) (w \ h \ t \ t)))
