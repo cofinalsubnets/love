@@ -1,7 +1,7 @@
 ; prel.l's boxset and hoist, laid by uu2src from the decision test/uubox.l proves.
 ; it runs after test/00-init.l test/uu.l test/uubox.l; `make boxgen` writes prel.l's block,
 ; and test_uuproof's test/proof/uu/gen.l holds prel.l to it
-(: boxgen-roots '(bxsetn bxhoistm)
+(: boxgen-roots '(bxsetf bxhoistf)
    (boxgen-nom n) (nom ("bxg-" + show n))
    ; uu's list words are love's own once laid
    (bg-ul v) (v @ ('in 'lcons _ x t) (x . bg-ul t) ())
@@ -12,11 +12,14 @@
    _ (bridge 'lany (A \ p \ l \ (any (x \ p x == 'true) (bg-ul l) ? 'true 'false)))
    _ (bridge 'lreverse (A \ l \ bg-lu A (rev (bg-ul l))))
    _ (bridge 'lcat (A \ l \ m \ bg-lu A (bg-ul l + bg-ul m)))
+   _ (bridge 'lall (A \ p \ l \ (all (x \ p x == 'true) (bg-ul l) ? 'true 'false)))
+   _ (bridge 'lnull (A \ l \ (atom? (bg-ul l) ? 'true 'false)))
    ; the laid source of each bridged name; gen.l checks each against the kernel
    boxgen-src {'add '(\ n m (+ n m)) 'niszero '(\ m (? (== m 0) 1 0)) 'npred '(\ m (? (== m 0) 0 (- m 1)))
                'nateqb '(\ n m (== n m)) 'natgtb '(\ n m (> n m)) 'list '(\ A (. 'ty (. 'list ())))
                'lfoldl '(\ A B f z l (foldl f z l)) 'lmap '(\ A B f l (map f l)) 'lfilter '(\ A p l (filter p l))
                'lany '(\ A p l (any p l)) 'lreverse '(\ A l (rev l)) 'lcat '(\ A l m (+ l m))
+               'lall '(\ A p l (all p l)) 'lnull '(\ A l (atom? l))
                'lkfst '(\ A d l (: t (foldl (\ t p (pin t (cap p) (cup p))) (tablet 0) (rev l)) (\ k (peep t k d))))
                'lkcnt '(\ l (: t (foldl (\ t x (pin t x (+ (peep t x 0) 1))) (tablet 0) l) (\ k (peep t k 0))))
                'lkpos '(\ l (: (go l i t) (? (atom? l) t (go (cup l) (+ i 1) (? (== (peep t (cap l) 0) 0) (pin t (cap l) i) t)))
@@ -61,13 +64,18 @@
                      && (row? h || !(memq h '(? : \ @)) && !(memq h B)) ? h ()))
         (res A s) (A s @ () s t (res A t))
         (val A s) (: h (res A s) (row? h || !(op? h) ? h [h]))
+        ; a row that hands its places on to a form is the form where it is called in full
+        (form r) (: x (N1 r) ps (take (#x - 2) >x) b (last x)
+                   (ps && two? b && memq <b '(? : \ @) && >b = ps ? [<b #ps] ()))
         (sub A e) (? (nom? e) (val A e) (atom? e || quo? e) e
-                     (nom? <e) (res A <e . map (x \ sub A x) >e)
+                     (nom? <e) (: g (res A <e) f (row? g ? (form g) ())
+                                (f && #>e == f 1 ? (f 0 . map (x \ sub A x) >e) (g . map (x \ sub A x) >e)))
                      (map (x \ sub A x) e))
         (refs e acc) (? (nom? e) (row? e && !(memq e acc) ? (reach e acc) acc) (atom? e || quo? e) acc (foldl (a \ x \ refs x a) acc e))
         (reach s acc) (refs (R s) (s . acc))
         _ (each rows (r \ pre (last (r 1)))) _ (fix 0)
         n1 (map nrow rows)
+        N1 (foldl (t \ r \ pin t (r 0) (r 1)) (tablet 0) n1)
         A (foldl (t \ r \ (alias r @ () t h (pin t (r 0) h))) (tablet 0) n1)
         n2 (map (r \ [(r 0) (sub A (r 1))]) (filter (r \ A (r 0) == ()) n1))
         _ (each n2 (r \ pin R (r 0) (r 1)))
