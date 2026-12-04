@@ -123,6 +123,10 @@
        (has? f2 "\e[2;12H")                ; pane 2's second row, one past the bar
        (has? f2 "\e[10;12H")
        (has? f2 ("\e[1H\e[0;39;49m" + cats (map (_ \ "\e[10X\r\n") ^9) + "\e[10X")),   ; pane 1's rows, CR LF down the wharf's edge
+  ; the bar stands: the next frame says it not again, a relay's forgotten glass once more
+  test !(has? (hframe hb2) limn-down),
+  hrelay hb2,
+  test (has? (hframe hb2) limn-down),
 
   ; steering moves the focus and nothing else
   hsteer hb2 'left,
