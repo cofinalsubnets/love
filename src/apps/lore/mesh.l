@@ -595,8 +595,8 @@
    _ (dye sc t bw 0 -1 ())
    cw (4 * max 0 (min bw (W - x0 * 8)))
    (0 < cw ? (each ^(min 16 (H - r * 16)) (j \ pour P (((r * 16 + j) * W + x0 * 8) * 4) t (j * bw * 4) cw))))
- ; ..and both taken down when the level is left
- mesh-gone (mesh-kitty-del 7 + mesh-kitty-del 8)
+ ; ..and every picture taken down when the level is left, the stage having sent them by its own ids
+ mesh-gone "\(esc)_Ga=d,d=A,q=2\(esc)\\"
 
  ; --- glb, glTF 2.0 in one file, for a modeller: a mesh written out and read back. glTF is
  ;     right-handed, so x runs the other way there and a front turns the same; its colours

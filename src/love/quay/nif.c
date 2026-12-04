@@ -23,7 +23,8 @@
 //   (pasted scr s)       -> s    s as a paste into this screen (cb_pasted), bracketed
 //                                when asked (?2004)
 //   (picture scr slot k) -> n|s  a live picture's width (k 0), height (1), gen (2), pixels
-//                                as base64 rgba (3) or raw (4), tile span w (5) h (6)
+//                                as base64 rgba (3) or raw (4), tile span w (5) h (6),
+//                                base64 rgb (7) when every pixel is set
 //   (reply scr)          -> (b ..) drain the reply queue (DSR/DA) as byte charms
 //   (clipped scr)        -> s    the last whole osc 52 body (Pc;Pd) as it came, once; () for none
 //   (wet scr k)          -> n    dirty-row bits, read-and-cleared
@@ -309,6 +310,11 @@ static lvm(lvm_mouse) {
   Sp[4] = word(s); }
  Sp += 4; Ip += 1; love_musttail return Continue(); }
 
+// ..whether any of n pixels is unset
+static int cb_unset(uint32_t const *px, uintptr_t n) {
+ for (uintptr_t i = 0; i < n; i++) if (!(px[i] >> 24)) return 1;
+ return 0; }
+
 // (picture ..): pixels laid straight from the store, counted first for Have
 static lvm(lvm_picture) {
  struct cb *c = scr_ok(Sp[0]);
@@ -318,16 +324,18 @@ static lvm(lvm_picture) {
  word out = ZeroPoint;
  if (im && k >= 0 && k < 3) out = putcharm(k == 0 ? im->w : k == 1 ? im->h : im->gen);
  else if (im && (k == 5 || k == 6)) out = putcharm(k == 5 ? cb_iw(im) : cb_ih(im));
- else if (im && k == 3 && (uint64_t) im->off + (uint64_t) im->w * im->h <= (c->sn - cb_shead) / 4u) {
+ else if (im && (k == 3 || k == 7) && (uint64_t) im->off + (uint64_t) im->w * im->h <= (c->sn - cb_shead) / 4u
+          && !(k == 7 && cb_unset(cb_ipx(c) + im->off, (uintptr_t) im->w * im->h))) {
   static char const abc[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  uintptr_t const nb = (uintptr_t) im->w * im->h * 4u, n = (nb + 2) / 3 * 4;
+  uint32_t const bp = k == 3 ? 4u : 3u;
+  uintptr_t const nb = (uintptr_t) im->w * im->h * bp, n = (nb + 2) / 3 * 4;
   Have(str_width(n));
   struct str *s = ini_str(str(Hp), n); Hp += str_width(n);
   uint32_t const *px = cb_ipx(c) + im->off;
   uint8_t *o = (uint8_t*) txt(s);
   uint32_t acc = 0, got = 0;
   for (uintptr_t i = 0; i < nb; i++) {
-   uint32_t const v = px[i / 4], j = i % 4;
+   uint32_t const v = px[i / bp], j = i % bp;
    acc = acc << 8 | (j == 0 ? v >> 16 & 255u : j == 1 ? v >> 8 & 255u : j == 2 ? v & 255u : v >> 24 ? 255u : 0u);
    if (++got == 3) {
     *o++ = (uint8_t) abc[acc >> 18 & 63], *o++ = (uint8_t) abc[acc >> 12 & 63];
