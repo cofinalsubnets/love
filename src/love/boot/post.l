@@ -1855,7 +1855,7 @@
 ;   (cli-line ln tty) a frontend's whole tail: the argv[0] lookup, the rail, the repl, stdin
 ; a forked lush child calls cli-line too, in place of exec'ing this binary.
 
-(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-hold stage-say stage-fresh stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
+(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-hold stage-say stage-fresh stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc edpics
           uopt uopt1 uoptv uoptun uoptbad uoptstray uoptp uoptlast uask uvers love-build udoor edcmd edsgr edwide edcut edpad edfit sgr
           ednew edstep edput ednl edclear edempty? edchars edtext edcol edparses? edframe edload
           edleft edright edbsp eddel edhome edend edtop edbot edup eddown uphist downhist eddetach
@@ -1865,6 +1865,9 @@
    ; on when the terminal confirms mode ?2027 (grapheme clusters): the cursor then steps and
    ; deletes by cluster
    edgc {'on 0 'asked 0}
+   ; how the terminal shows pictures, as it answered ttytake's 'pics: 'pics 0 none, 1 kitty,
+   ; 2 sixel; 'opx a cell's [w h] pixels; 'asked while its answers are on their way
+   edpics {'pics 0 'opx () 'asked 0}
 
    ; a host binding, or () where it is absent (freestanding)
    (want n) (elem n (names ()) ? (ev n))
@@ -2039,13 +2042,21 @@
                                           (c = 126 && [126 49 48 50 91 27] = take 6 q ? (drop 6 q) (go q)))))
                         (pin edpasted () (rev (go ())),
                          -13))))
-   ; a DECRQM answer (ESC [ ? Ps ; Pm $ y) is a miss; ?2027 set (1 or 3) turns edgc on
-   (edrqm p) (: m (ednum p 0) v (<>m = 59 ? (ednum p 0) [0 0])
-                (<>v = 36 ? (see p) 0,
-                 <m = 2027 && <>v = 36 ? (pin edgc 'on (<v = 1 || <v = 3 ? 1 0)) 0,
+   ; an answer after ESC [ ? is a miss: DECRQM (Ps ; Pm $ y), ?2027 set (1 or 3) turning edgc
+   ; on; DA (.. c), the 'pics query's last, its 4 sixels where kitty said nothing
+   (edrqm p) (: (nums acc) (ednum p 0 @ [n f] (f = 59 ? (nums (n . acc)) [(rev (n . acc)) f]))
+                q (nums ()) ns <q f <>q
+                (f = 36 ? (see p, <ns = 2027 ? (pin edgc 'on (ns = [2027 1] || ns = [2027 3] ? 1 0)) 0) 0,
+                 f = 99 && edpics 'asked ? (pins edpics 'asked 0 'pics (edpics 'pics = 0 && elem 4 ns ? 2 (edpics 'pics))) 0,
                  0))
-   ; ..a page key, plain; a modified one (; M ~) is a miss, read whole
-   (edpage p k) (see p @ 126 k 59 (see p, see p, 0) 0)
+   ; ..a page key, plain; a modified one (; M ~) is a miss, read whole, as is the 'pics
+   ; query's ESC [ 6 ; h ; w t, a cell's pixels
+   (edpage p k) (see p @ 126 k
+                   59 (ednum p 0 @ h (<>h = 59 ? (ednum p 0 @ w (<>w = 116 ? (pin edpics 'opx [<w <h]) 0)) 0, 0))
+                   0)
+   ; an APC to its ST, a miss: kitty's answer to the 'pics query turns its pictures on
+   (edapc p) (: (go acc) (see p @ c (? (c < 0) acc (c = 27) (see p, acc) (go (acc + string c))))
+                (go "" = "Gi=31;OK" ? (pin edpics 'pics 1) 0, 0))
    (edcsi p) (: c (see p) e (peep arrow c 0)
                (e != 0 ? e
                   (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)  0)
@@ -2066,6 +2077,7 @@
                    !(heed p 25) 27   ; a sequence's next byte inside 25 ms, else escape alone
                    (see p @ c2
                       (? (c2 = 91) (edcsi p)
+                         (c2 = 95 && edpics 'asked) (edapc p)
                          (c2 = 79) (peep arrow (see p) 0)    ; SS3: application cursor mode's arrows, home, end
                          (97 <= c2 <= 122) (256 + c2)
                          (c2 = -1) 27
@@ -2076,12 +2088,13 @@
    (ttysize rmin cmin) (tty 1 @ ws [(two? ws && rmin < <ws ? <ws 24) (two? ws && cmin < <>ws ? <>ws 80)])
    ; raw, on the alternate screen, with modes: 'mouse (sgr reports), 'tap (a press alone,
    ; sgr), 'paste (bracketed), 'hide (the cursor), 'nokeys (a phone's keyboard away), ('title t)
-   ; (pushed, popped on the way out).
+   ; (pushed, popped on the way out), 'pics (asks how it shows pictures: edpics, read by edkey).
    ; ttygive undoes what ttytake set, shows the cursor, and eats the keys still queued
    (ttyon m) (m @ 'mouse "\e[?1000h\e[?1006h" 'tap "\e[?9h\e[?1006h" 'paste "\e[?2004h" 'hide "\e[?25l" 'nokeys "\e[?7727h"
-                  ('title t) ("\e[22;0t\e]2;\(t)\a") "")
-   (ttyoff m) (m @ 'mouse "\e[?1003l\e[?1002l\e[?1000l\e[?1006l" 'tap "\e[?1006l\e[?9l" 'paste "\e[?2004l" 'nokeys "\e[?7727l" ('title _) "\e[23;0t" "")
-   (ttytake ms) (raw 1, say out ("\e[?1049h\e[2J" + catmap ttyon ms), flush out)
+                  'pics "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[16t\e[c" ('title t) ("\e[22;0t\e]2;\(t)\a") "")
+   (ttyoff m) (m @ 'mouse "\e[?1003l\e[?1002l\e[?1000l\e[?1006l" 'tap "\e[?1006l\e[?9l" 'paste "\e[?2004l" 'nokeys "\e[?7727l" ('title _) "\e[23;0t"
+                  'pics (edpics 'pics = 1 ? "\e_Ga=d,d=A,q=2\e\\" "") "")
+   (ttytake ms) (elem 'pics ms ? (pin edpics 'asked 1) 0, raw 1, say out ("\e[?1049h\e[2J" + catmap ttyon ms), flush out)
    (ttygive ms) (say out ("\e[0m" + catmap ttyoff (rev ms) + "\e[?25h\e[?1049l"), flush out, two? (tty 0) ? (unkey ()), raw 0)
 
    ; --- the stage: a full-screen tty app as a tablet of functions
@@ -2104,7 +2117,7 @@
        (fresh _) (pin glass 'seen {}, pin st 'dirt 1)
        (over? _) (st 'over || (d 'over?) ())
        (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
-       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
+       (paint g) (: _ (pins st 'dirt 0 'size g) _ (stage-pics glass) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
        _ (pins d 'fresh fresh 'paint (_ \ paint (ttysize 7 19)) 'away (f \ (ttygive ms, f (), ttytake ms, fresh ())))
        ; no tick: the frame, then a key, in turn; SIGWINCH (28) paints between keys
        (turns _) (: _ (paint (ttysize 7 19)) _ (key (rd kp)) (over? () ? 0 (turns ())))
@@ -2129,9 +2142,12 @@
    ; hands on to the next keeps it. a fresh hold starts on a blank screen; outside a hold t is
    ; said as it stands. (stage-fresh _) paints the next frame whole, after another painter
    stage-held {'ms () 'glass {} 'lay ()}
-   (stage-say t) (: g (ttysize 7 19) ms (stage-held 'ms) lay (stage-held 'lay)
+   (stage-say t) (: g (ttysize 7 19) ms (stage-held 'ms) lay (stage-held 'lay) _ (stage-pics (stage-held 'glass))
                    (say out (lit? lay ? (lay (g 1) <g ((elem 'hide ms ? "\e[?25l" "") + t)) t), flush out))
    (stage-fresh _) (pin (stage-held 'glass) 'seen {})
+   ; what edpics learned, onto a stage's glass: limn shows pictures by it, whole when it moves
+   (stage-pics gl) (? (peep gl 'pics () = edpics 'pics && peep gl 'opx () = edpics 'opx) 0
+                      (pins gl 'pics (edpics 'pics) 'opx (edpics 'opx) 'seen {}))
    (stage-hold ms f)
     (: gl {}
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ s (lit? s ? (s gl) (w \ h \ t \ t)))
