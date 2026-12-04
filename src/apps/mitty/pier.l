@@ -118,14 +118,16 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
- ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
+ ; what the glass shows, by pane: [where sheet] as limn-fresh left them, and
  ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
  (hglaze hb) (pins hb 'seen {} 'barl ())
  ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
  (hpaint j hb b s pk)
   (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
      seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
-     (pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk (peep seen id ()))))
+     last (peep seen id ())
+     ; bars and other panes say pens between frames
+     (limn-stale last, pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk last)))
  ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
  ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
  (hfree j hb)
@@ -610,8 +612,8 @@
  (pier-here as) (: _ (setenv "PIER" "--here") sz (hsize 0) hb (pier-lush as <sz (sz 1) 0)
                    (? (tablet? hb) (hsail hb, 0) (say err ("pier: " + hb + "\n"), 1)))
 
- ; --- the server and its clients: a pier per name on PIER_RUN/NAME.sock, outliving its terminals ---
- (pier-dir _) (getenv "PIER_RUN" @ e (string? e && 0 < #e ? e (cite 'path 'nest 0 + "/run/pier")))
+ ; --- the server and its clients: a pier per name on the run directory's pier/NAME.sock, outliving its terminals ---
+ (pier-dir _) (cite 'path 'rundir 0 + "/pier")
  (pier-sock nm) (pier-dir 0 + "/" + nm + ".sock")
  (pier-serve nm as)
   (: _ (umkdirs (pier-dir 0) 448) path (pier-sock nm)
@@ -619,7 +621,7 @@
      _ (unlink path)                                         ; a dead one's: a live one was asked first
      l (listen ['unix path])
      hb (? (hot? l) (pier-lush as 24 80 1) ("cannot listen on " + path))
-     (? !(tablet? hb) (hot? l ? (close l, unlink path, 1) 1)
+     (? !(tablet? hb) (: _ (string? hb ? (say err ("pier: " + hb + "\n"), flush err) 0) (hot? l ? (close l, unlink path, 1) 1))
         (: acc (twirl (_ \ (: (go _) (accept l @ c (hot? c ? (hmeet hb c, go 0) 0)) (go 0))) 0)
            (hswim hb 1,                                      ; ... until the last pane empties
             hdetach hb,

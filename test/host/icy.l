@@ -22,9 +22,12 @@
        (path = "/loop") "HTTP/1.0 302 Found\r\nLocation: /loop\r\n\r\n"
        (path = "/hls.m3u8") "HTTP/1.0 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n\r\n#EXTM3U\n#EXT-X-VERSION:3\n"
        (path = "/live") (ic-live + ic-icy ic-wav 1000)
+       (path = "/live-http") ("HTTP/1.0 200 OK\r\n" + ic-head + ic-icy ic-wav 1000)
        (path = "/plain") ("HTTP/1.0 200 OK\r\nContent-Type: audio/wav\r\n\r\n" + ic-wav)
        "HTTP/1.0 404 Not Found\r\n\r\n")
-   ic-live "ICY 200 OK\r\nicy-name: love radio\r\nicy-genre: test\r\nicy-br: 256\r\nicy-metaint: 1000\r\nContent-Type: audio/wav\r\n\r\n"
+   ; a v1 station's answer; /live-http is the same stream under an http status line
+   ic-head "icy-name: love radio\r\nicy-genre: test\r\nicy-br: 256\r\nicy-metaint: 1000\r\nContent-Type: audio/wav\r\n\r\n"
+   ic-live ("ICY 200 OK\r\n" + ic-head)
    (ic-req s) (: (go b) (? (0 <= fsub b "\r\n\r\n" 0) b
                            (see s @ -1 b c (unsee s c, go (b + chug s))))
                  (go ""))
@@ -68,9 +71,10 @@
            (icy-open (base + "/hls.m3u8") = "an hls playlist: those are not read yet")
            (icy-open ("http://127.0.0.1:" + show free + "/") = "cannot connect to 127.0.0.1:" + show free))
 
-   ; ffmpeg reads the same samples; fatal hides its premature-close note, as for any icy stream
+   ; ffmpeg reads the same samples, from /live-http: a recent one refuses the ICY status line.
+   ; fatal hides its premature-close note, as for any icy stream
    _ (? (hark ["sh" "-c" "command -v ffmpeg >/dev/null"] @ (0 . _) 1 _ 0)
-        (test (hark ["ffmpeg" "-loglevel" "fatal" "-i" (base + "/live") "-f" "s16le" "-"] = (0 . ic-pcm)))
+        (test (hark ["ffmpeg" "-loglevel" "fatal" "-i" (base + "/live-http") "-f" "s16le" "-"] = (0 . ic-pcm)))
         (gate-partly "icy: no ffmpeg here, the station is not held to it"))
    (freeze srv, close (pl 1), 0))
 

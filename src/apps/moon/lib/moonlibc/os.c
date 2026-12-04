@@ -190,15 +190,15 @@ long __love_osdetect(void) {
 #ifdef LvOsNone
   return 1;                       /* no kernel; the door answers ENOSYS before it asks */
 #elif !defined(LvOsTranslate)
-  /* no tables on this arch: the kernel is whichever -os named */
-# if defined(__linux__)
-  return 1;
-# elif defined(__FreeBSD__)
+  /* no tables on this arch: the kernel is whichever -os named, a unix with no other name linux */
+# if defined(__FreeBSD__)
 #  error "moonlibc: -os freebsd wants the translation tables, and this arch has no machine tail for them"
 # elif defined(__NetBSD__)
 #  error "moonlibc: -os netbsd wants the translation tables, and this arch has no machine tail for them"
+# elif defined(__DragonFly__) || defined(__APPLE__)
+#  error "moonlibc: -os named a kernel os.c cannot speak for on this arch"
 # else
-#  error "moonlibc: no OS predefine -- -os named a kernel os.c cannot speak for"
+  return 1;
 # endif
 #else
   /* 20 is getpid on the BSDs and a refusal on linux; kern.ostype parts the BSDs

@@ -261,7 +261,8 @@
    (feed _) (song-keep hn pace song-lead (_ \ (garage-song-feed sng)))
    (idle _) (? !sng (heed 0 30) (feed ()) 0 (rest 5))
    (press k) (rove-press g k 'fled (g \ pin g 'sign ()) garage-turn)
-   _ (say out (esc + "[2J"))
+   ; a level before may have painted around the stage: this one starts whole
+   _ (stage-fresh (), stage-say (esc + "[2J"))
    _ (rove-loop g garage-frame idle press)
    _ (hn ? (flush hn, close hn))
    ; west along the bed: the shaft takes the stage as it stands and gives it back here
@@ -269,9 +270,7 @@
    (g 'over = 'west && next ? (next ()),
     g))
  ; ..and the verb around it: the screen raised here and put back here
- (garage-run _) (ttytake rove-modes,
-                  mind garage-walk () (_ \ ttygive rove-modes),   ; put back whatever ends it, a scare too
-                  0)
+ (garage-run _) (stage-hold rove-modes garage-walk, 0)
  garage-usage "usage: love play garage   (h j k l or the arrows walk, y u b n slant, a tap steers; q or esc leaves)"
  (garage-main as) (as @ () (garage-run ())
                         (say err ("garage: " + garage-usage + "\n"), flush err, 2))

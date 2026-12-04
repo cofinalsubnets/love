@@ -12,7 +12,7 @@
 ; 'turn, the eye's axes in the world's, has the sky's clouds fixed in the world, far
 ; off as the stars, not a deck over the eye, and the sky all round, below the eye's
 ; horizon too: sky-lit's csun then sky-orb-cloud's
-(module (sky thick-n thick-t air-earth air-of air-at air-base air-amb air-sunc air-hue air-own sky-sun sky-body sky-light sky-lit sky-orb-cloud sky-maps sky-weather turns lap sky-cover sky-cloud sky-colour-of sky-colour-at sky-ends sky-near sky-rays sky-colour-rays sky-thick-rays sky-colour-thick sky-tone
+(module (sky thick-n thick-t air-earth air-of air-at air-base air-amb air-sunc air-hue air-own sky-sun sky-body sky-light sky-lit sky-orb-cloud sky-through sky-maps sky-weather turns lap sky-cover sky-cloud sky-colour-of sky-colour-at sky-ends sky-near sky-rays sky-colour-rays sky-thick-rays sky-colour-thick sky-tone
          sky-irr sky-gpu sky-stars sky-stars! sky-covers sky-says sky-falls sky-fall sky-drops sky-round sky-rest bil cloud-n day-secs rgb)
 (borrow view vec starmap lore)      ; lore: air.c's tables, in C
 (:
@@ -242,6 +242,10 @@
  ; ..how fast a cloud's thickness hides the sun's disc, and the glow about it
  thin 18.0 hazy 8.0
  (paint-by lt wx R sim far) (paint-with lt wx R sim far (thick-by lt wx R sim))
+ ; ..what of a light down rays dx dy dz (trays) gets through the cloud there, as the sun's own
+ ; disc and glow do: [the disc's share, the glow's]
+ (sky-through lt wx dx dy dz ex ez sim) (: R (rays-of (lt 'turn) dx dy dz ex ez 0.0) x (max 0.0 (thick-by lt wx R sim 0 - edge wx sim))
+   [(exp -(thin * x)) (exp -(hazy * x))])
  ; ..[th od]: the cloud down the rays, and what of it lies on toward the sun, in steps
  marches [[0.012 0.6] [0.03 0.8] [0.06 1.0] [0.11 1.2]]
  (thick-by lt wx R sim) (: mp (sky-maps ()) s (lt 'sun) ed (edge wx sim)
@@ -258,7 +262,7 @@
    mu (dx * sx + dy * sy + dz * sz)
    ; ..the disc whole down to the horizon, under a 'turn down to the ground there, as bright
    ; whatever its height; the rays as high over the ground's edge as the sun is, less up high
-   disc (sat ((mu - 0.9995) * 4000.0) * (t? ? 1.0 (sat (0.5 + 300.0 * dy))))
+   disc (peep wx 'disc 1.0 * sat ((mu - 0.9995) * 4000.0) * (t? ? 1.0 (sat (0.5 + 300.0 * dy))))
    ay (t? ? (dy + (hi - sy) * (1.0 - max dy -dy)) dy)
    sky0 (c+ (c+ (c* (1.0 - lt 'day) (dyed wx (R 'dark))) (dusked wx lt (air-at wx hi sx sz t? dx ay dz))) (c* (3.0 * far * disc * lt 'bare) (map sqrt (lt 'sunc))))
    ; ..the clouds: what of the sun gets through the cloud on toward it, their edges about it
@@ -277,11 +281,13 @@
                       (c* (0.8 * (1.0 - lt 'day)) [0.06 0.05 0.045]))))
    ; ..and the sun itself through them, its disc by how thick they are and a glow about it wider
    x (max 0.0 (th - edge wx sim)) up (sat ((hi + 0.005) / 0.05))
-   thru (c* (lt 'bare * (3.0 * far * disc * exp -(thin * x) + up * 0.6 * exp -(hazy * x) * exp ((mu - 1.0) * 120.0))) (map sqrt (lt 'sunc)))
+   thru (c* (lt 'bare * (3.0 * far * disc * exp -(thin * x) + peep wx 'disc 1.0 * up * 0.6 * exp -(hazy * x) * exp ((mu - 1.0) * 120.0))) (map sqrt (lt 'sunc)))
    cd (c+ (dyed wx cloudc) thru) sg (peep wx 'dye () @ () 1.0 _ (sat (1.0 - 1.6 * dy)))
    ; ..overcast no sky through it; under a dye the clouds that colour too, and the smog a band
    ; low down, the dye's sky over it
-   (g \ smog-by wx (cmix sky0 cd (clouded wx (haze-k g (R 'hk) wx sim))) sg))
+   (g \ veiled lt wx (smog-by wx (cmix sky0 cd (clouded wx (haze-k g (R 'hk) wx sim))) sg)))
+ ; ..under a 'veil [c f] the share f toward the colour that tones to c
+ (veiled lt wx c) (peep wx 'veil () @ () c q (: k (1.5 * lt 'expo) (cmix c (map (j \ -(log (1.0 - min 0.99 (q 0 j))) / k) ^3) (q 1))))
  ; a colour said as 0xrrggbb
  (rgb x) [((x // 65536) / 255.0) ((x // 256 % 256) / 255.0) ((x % 256) / 255.0)]
  ; the sky's colour down the rays dx dy dz (trays) from the eye at ex ez, under the light
@@ -300,11 +306,11 @@
  ; numbers, the cloud map and the air's table: the eye's ex ez, the edge, each layer's drift in its map's
  ; texels, the sun, the light, the cover, and the weather's fall, smog, dye, the
  ; smog's two colours and whether the sky is painted; () under a 'turn
- (sky-gpu lt wx ex ez sim) (? (two? (lt 'turn)) ()
+ (sky-gpu lt wx ex ez sim) (? (two? (lt 'turn) || peep wx 'veil () != ()) ()
    (: n (1.0 * cloud-n) (dr r k o) (: x (sim * lap wx r k * k + o) (x - n * floor (x / n)))
       s (lt 'sun) d (peep wx 'dye ()) (f x) (1.0 * x)
       [(map f ([ex ez (edge wx sim) (dr 0.006 16.0 0.0) (dr 0.0025 16.0 0.0) (dr 0.011 37.0 11.3) (dr -0.004 37.0 -5.1)
-               (dr 0.002 3.0 40.0) (dr 0.001 3.0 17.0) (s 0) (s 1) (s 2) (lt 'day) (lt 'tw) (lt 'bare)]
+               (dr 0.002 3.0 40.0) (dr 0.001 3.0 17.0) (s 0) (s 1) (s 2) (lt 'day) (lt 'tw) (lt 'bare * peep wx 'disc 1.0)]
               + lt 'sunc + [(lt 'cover)] + lt 'amb
               + [(sky-cover wx sim) (wx 'cover) (sky-fall wx) (peep wx 'smog 0.0) (two? d ? 1 0)]
               + (two? d ? d [1.0 1.0 1.0]) + smog-ends wx 0 + smog-ends wx 1 + [(peep wx 'sky () = () ? 0 1)])) (sky-maps () 'cloud) (air-of wx (s 1))]))
@@ -343,7 +349,7 @@
        s (min (q * 0.08 * am * sqrt am) 0.6) ch (0.7 * sat ((am - 2.0) / 6.0))
        (fl k) ((sin (w 7.1 + 2.3 * ss 'ph + k * ch) + sin (w 11.3 + 3.7 * ss 'ph + 2.0 * k * ch)
                 + sin (w 17.9 + 5.1 * ss 'ph + 3.0 * k * ch)) / 3.0)
-       v (ss 'b * (1.0 - 0.25 * (min q 1.0) * (1.0 - tw)) * nt * (1.0 - cl))
+       v (ss 'b * (1.0 - 0.25 * (min q 1.0) * (1.0 - tw)) * nt * (1.0 - cl) * (peep wx 'veil () @ () 1.0 u (1.0 - u 1)))
        (map (k \ peep (c k) ix 0.0 @ o (pin (c k) ix (o + (ss 'tint) k * v * max (1.0 + s * fl k) 0.0))) ^3))))
  ; --- what falls round the eye e at sec: () or {'x 'y 'z foot, 'len 'wd 'a 'c}. no state:
  ; a drop's place is its number and the clock, on a ground lattice wrapped round the eye ---

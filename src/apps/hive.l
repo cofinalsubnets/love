@@ -2,7 +2,7 @@
 ; claude code's, each settled in HIVE/NAME/ with a `card` of `key value` lines (doc/bee.md,
 ; THE HIVE). bee writes cards and mail; this is the reading every client shares.
 ;
-;   (hive-root _)      BEE_HIVE, else the nest's run/hive
+;   (hive-root _)      the run directory's hive (path's rundir)
 ;   (hive-host _)      BEE_HOST, else the kernel's hostname: the host a card is written on
 ;   (hive-lease _)     BEE_LEASE seconds, 60: how long a remote card's beat keeps it live
 ;   (hive-cell nm)     a session's cell
@@ -22,7 +22,7 @@
          hive-live? hive-draining? hive-sweep hive-cards hive-settled)
 (borrow 'posix)
 (:
- (hive-root _) (getenv "BEE_HIVE" @ r (string? r && 0 < #r ? r (cite 'path 'nest 0 + "/run/hive")))
+ (hive-root _) (cite 'path 'rundir 0 + "/hive")
  (slurp-at p) (: f (open p "r") (hot? f ? (slurp f @ s (close f, s))))
  (hive-host _)
   (getenv "BEE_HOST" @ e

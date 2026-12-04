@@ -197,32 +197,45 @@
         f (paint s 1 4 0 0)
         (test (sub? f "\e[0;38;5;1;49ma\e[38;5;2mb\e[1mc" 0)))
 
+; --- an rgb on xterm's palette is said by its index, the same colour shorter; one off it, or
+; one of the sixteen a terminal theme moves, stays rgb ---
+   _ (: s (mkscr 1 3)
+        _ (scribe s "\e[38;2;208;208;208;48;2;18;18;18ma\e[38;2;1;2;3mb\e[38;2;128;0;0mc")
+        (test ("\e[0;38;5;252;48;5;233ma\e[38;2;1;2;3mb\e[38;2;128;0;0mc" = <(limned s 0 3 -1 0 0))))
+
 ; --- a kept glass: the same grid again says nothing; rows moved by one scroll in a margin and
-; say the row that came in, when the rows span the terminal; else every changed row is said ---
-   _ (: s (mkscr 4 6)
-        _ (scribe s "a\r\nb\r\nc\r\nd")
-        (run s last wide?) (jug 0 @ j (limn-fresh j s 4 6 0 0 wide? 0 last @ l [l (slurp j)]))
-        r1 (run s () 1)
-        r2 (run s <r1 1)
-        _ (scribe s "\e[H\e[2Jb\r\nc\r\nd\r\ne")
-        r3 (run s <r2 1)
-        r4 (run s <r2 0)
-        (test (sub? <>r1 "a" 0) (sub? <>r1 "d" 0) ("" = <>r2)
-                (sub? <>r3 "\e[1;4r\e[4;1H\eD\e[r" 0) (sub? <>r3 "e" 0) !(sub? <>r3 "b" 0)
-                !(sub? <>r4 "\eD" 0) (sub? <>r4 "b" 0) (sub? <>r4 "e" 0)))
+; say the row that came in, when the rows span the terminal; else only the cells that changed ---
+   _ (: (run s last wide?) (jug 0 @ j (limn-fresh j s 4 6 0 0 wide? 0 last @ l [l (slurp j)]))
+        (three wide?) (: s (mkscr 4 6)
+                         _ (scribe s "a\r\nb\r\nc\r\nd")
+                         r1 (run s () wide?)
+                         r2 (run s <r1 wide?)
+                         _ (scribe s "\e[H\e[2Jb\r\nc\r\nd\r\ne")
+                         [<>r1 <>r2 <>(run s <r2 wide?)])
+        w (three 1)
+        n (three 0)
+        (test ("\e[1H\e[0;39;49ma\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K" = <w) ("" = <>w)
+              ("\e[1;4r\e[4H\eD\e[r\e[4He\e[K" = <>>w)
+              ("" = <>n) ("\e[1Hb\r\nc\r\nd\r\ne" = <>>n)))
 
 ; --- a face that goes is said off, not the pen again: bold off keeps dim with 22;2 ---
    _ (: s (mkscr 1 4)
         _ (scribe s "\e[1;2;38;5;9ma\e[22;2mb\e[mc")
         (test ("\e[0;1;2;38;5;9;49ma\e[22;2mb\e[22;39mc " = <(limned s 0 4 -1 0 0))))
 
-; --- rows said one under another: CR LF between them, the pen said once, the edge's tail EL ---
+; --- rows said one under another: CR LF between them at column 0, the pen said once, the
+; edge's tail EL ---
    _ (: s (mkscr 2 8)
         _ (scribe s "ab\r\ncd")
         f (jug 0 @ j (limn-fresh j s 2 8 0 0 1 0 () @ _ (slurp j)))
         g (jug 0 @ j (limn-fresh j s 2 8 0 3 0 0 () @ _ (slurp j)))
-        (test ("\e[1;1H\e[0;39;49mab\e[K\r\ncd\e[K" = f)
+        (test ("\e[1H\e[0;39;49mab\e[K\r\ncd\e[K" = f)
                 ("\e[1;4H\e[0;39;49mab\e[6X\e[2;4Hcd\e[6X" = g)))
+
+; --- a blank shows no fg: it keeps the pen held, but under a face that shows on it ---
+   _ (: (shown t) (limn-show {} 5 1 t)
+        (test (sub? (shown "\e[31ma\e[32m \e[33m \e[34mb") "\e[0;38;5;1;49ma  \e[38;5;4mb " 0)
+              (sub? (shown "\e[31ma\e[4;32m \e[24;33m b") "\e[0;38;5;1;49ma\e[4;38;5;2m \e[24m \e[38;5;3mb " 0)))
 
 ; --- a whole frame through a grid of its own: once laid, the same frame is the cursor alone ---
    _ (: box {}
@@ -233,5 +246,49 @@
 ; --- an empty bar list paints nothing, and a zero-row pane paints nothing ---
    _ (jug 0 @ j (limn-bars j (), (test ("" = slurp j))))
    _ (mkscr 1 4 @ s (test ("" = paint s 0 4 0 0)))
+
+; --- cell by cell: only the cells that changed, in the pen kept from the frame before; a short
+; gap written through, a long one stepped (CUF), a blank tail to the edge erased (EL), a
+; selection's cells reversed; a status row under the rows that scroll stays out of the margin ---
+   _ (: (fr s last) (jug 0 @ j (limn-fresh j s 2 20 0 0 1 0 last @ l [l (slurp j)]))
+        s (mkscr 2 20)
+        _ (scribe s "hello world, again\r\nsecond line here")
+        a (fr s ())
+        b (: _ (scribe s "\e[1;2HE") (fr s <a))
+        c (: _ (scribe s "\e[1;2Hex\e[1;5HO") (fr s <b))
+        d (: _ (scribe s "\e[1;1HH\e[1;17HN") (fr s <c))
+        e (: _ (scribe s "\e[2;1H\e[K") (fr s <d))
+        f (: _ (select s 0 4 0) (fr s <e))
+        (test ("\e[1;2HE" = <>b) ("\e[1;2HexlO" = <>c)
+              ("\e[1HH\e[15CN" = <>d) ("\e[2H\e[K" = <>e)
+              ("\e[1H\e[7mHexlO" = <>f)))
+
+   _ (: (pg k) (cats (map (i \ "\e[\(i + 1);1H\e[Kline \(i + k)   x") ^7) + "\e[8;1H\e[K\e[7mstat \(k)\e[0m")
+        s (mkscr 8 20)
+        _ (scribe s (pg 0))
+        a (jug 0 @ j (limn-fresh j s 8 20 0 0 1 0 () @ l (slurp j, l)))
+        _ (scribe s (pg 1))
+        (test ("\e[1;7r\e[7H\eD\e[r\e[7Hline 7   x\e[K\e[8;6H\e[7m1" = (jug 0 @ j (limn-fresh j s 8 20 0 0 1 0 a @ _ (slurp j))))))
+
+; --- the glass kept is the grid: frames of random edits, painted into a second screen as the
+; outer terminal, leave every cell looking as the grid's (a blank by its ground alone) ---
+   _ (: r 8 c 16
+        (look s i) (: g (glass s i 0) cp (g & 2097151)
+                      (? ((cp = 0 || cp = 32) && (g & 8388608) = 0 && ((g >> 24) & 38) = 0) ['blank (glass s i 2)]
+                         [(cp = 0 ? (g | 32) (g & 4292870143)) (glass s i 1) (glass s i 2)]))
+        (bad s o) (filter (i \ look s i != look o i) ^(r * c))
+        bits ["x" "yy" "\e[31m" "\e[1m" "\e[7m" "\e[m" "\e[44m" "\e[K" "\e[2K" " " "  " "\r\n" "\e[3;5H" "\e[8;1H\r\n"
+              "\e[S" "\e[T" "\e[1;1H" "\u{4e16}" "\e[2@" "\e[3P" "\e[L" "\e[M" "abcdef" "\e[5X" "\e[2;12H"
+              "\e[38;2;1;2;3m" "\e[4m" "\e[24m"]
+        (run seed wide n)
+         (: s (mkscr r c) o (mkscr r c)
+            (go k g last) (? (n <= k) ()
+               (: g2 ((g * 1103515245 + 12345) & 2147483647)
+                  _ (scribe s (cats (map (i \ bits ((g2 >> (i * 3)) % #bits)) ^(1 + g2 % 4))))
+                  l (jug 0 @ j (limn-fresh j s r c 0 0 wide 0 last @ l2 (scribe o (slurp j), l2)))
+                  b (bad s o)
+                  (two? b ? [seed k b] (go (k + 1) g2 l))))
+            (go 0 seed ()))
+        (test (() = filter two? (map (sd \ run sd 1 40) ^8)) (() = filter two? (map (sd \ run sd 0 40) ^8))))
 
    (test_fin ()))

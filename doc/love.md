@@ -79,13 +79,16 @@ Start the interactive shell:
 # ENVIRONMENT
 
 **LOVE_NEST**
-:   The nest, where love keeps its settings (`etc/`), its install (`bin/`), its run state (`run/`) and its packs (`pack/`). When unset or empty, `$XDG_DATA_HOME/love`, else `$HOME/.love`, and `/.love` with no `HOME`. Each love sets it to the nest it resolved, for its children.
+:   The nest, where love keeps its settings (`etc/`), its install (`bin/`), its run state (`run/`) and its packs (`pack/`). When unset, `$XDG_DATA_HOME/love`, else `$HOME/.love`, and `/.love` with no `HOME`. Set and empty, there is no nest: love reads no settings, packs or pins, keeps no cache, puts its run state where an empty **LOVE_RUN** would, and a command that exists to keep something (`love nest`, `love opens` *word*, an apk's signing key) refuses. Each love sets it to the nest it resolved, for its children.
 
 **XDG_DATA_HOME**
 :   The nest's parent, as `$XDG_DATA_HOME/love`, when **LOVE_NEST** is unset.
 
+**LOVE_RUN**
+:   Where love keeps the state of what is running: bee's hive and lane log, the locks, the pier's and the player's sockets, the shell's history, each under its own name. When unset, `run/` in the nest. Set and empty, not the nest: `/run/user/UID/love` where `/run/user/UID` exists, else `$TMPDIR/love-UID`, else `/tmp/love-UID`, made for its owner alone and refused when it is a link, another's, or open to others. It is shared on purpose: a build never writes the nest's `bin/`, `etc/`, `pack/` or `cache/`, but its lanes use the one run directory, where the locks are (**bee**(1)).
+
 **LOVE_CACHE**
-:   Where love keeps what it can make again: the compiled C runtime (`moon/`), lore's scenes (`lore/`), the GPU helper (`glhelp/`). When unset, `cache/` in the nest, made on first use. Set and empty, or with **LOVE_NEST** set and empty, nothing is cached. A cache that cannot be written is gone without, never an error. Each love sets it to what it resolved, for its children; a build sets it to its own `out/cache`.
+:   Where love keeps what it can make again: the compiled C runtime (`moon/`), lore's scenes (`lore/`), the GPU helper (`glhelp/`). When unset, `cache/` in the nest, made on first use. Set and empty, or with **LOVE_NEST** set and empty, nothing is cached. A cache that cannot be written is gone without, never an error. A love does not set it for its children: each resolves its own. A build sets it to its own `out/cache`.
 
 # FILES
 
