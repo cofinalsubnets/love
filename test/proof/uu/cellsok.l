@@ -540,3 +540,130 @@
              (trans (maponpaths nat (list sdbnd) (lam x (lcons sdbnd (tpair (pr1 p) x) (sderenv T1 e1))) (sderix T1 (pr2 p)) (sderix T (pr2 p)) hk)
                (maponpaths (list sdbnd) (list sdbnd) (lam u (lcons sdbnd (tpair (pr1 p) (sderix T (pr2 p))) u)) (sderenv T1 e1) (sderenv T t) hr1)))))))))
        )))))))))))))))))))))))
+
+; --- results: rewritten, lifted to an earlier store, and sequenced through sdbind ---
+(test
+ (elq sdrelrw (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) rH sdres rH2 sdres rB sdres rB2 sdres
+       eH (paths sdres rH rH2) eB (paths sdres rB rB2) h (sdrel C Z N T s rH2 rB2) (sdrel C Z N T s rH rB))
+   (lam C Z N T s rH rH2 rB rB2 eH eB h
+     (transportf sdres (lam x (sdrel C Z N T s x rB)) rH2 rH (sym eH)
+       (transportf sdres (lam x (sdrel C Z N T s rH2 x)) rB2 rB (sym eB) h))))
+ (elq sdrellift (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) T1 (list sdtag) s1 (list sdslot) rH sdres rB sdres
+       hx (sdext T s T1 s1) h (sdrel C Z N T1 s1 rH rB) (sdrel C Z N T s rH rB))
+   (lam C Z N T s T1 s1 rH rB hx (sdres_rect (lam rB (pi h (sdrel C Z N T1 s1 rH rB) (sdrel C Z N T s rH rB)))
+     (lam v s2 h (tpair (pr1 h) (tpair (sdexttr T s T1 s1 (pr1 h) s2 hx (pr1 (pr2 h))) (pr2 (pr2 h)))))
+     (lam n h h) (lam h h) rB)))
+ (elq sdbindrel (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) rH sdres rB sdres
+       KH (pi v sdval s (list sdslot) sdres) KB (pi v sdval s (list sdslot) sdres)
+       h (sdrel C Z N T s rH rB)
+       hk (pi v sdval s1 (list sdslot) T1 (list sdtag) hx (sdext T s T1 s1) hw (sdwf C Z N T1 s1) hv (paths bool (sdvalok C Z T1 s1 v) true)
+            (sdrel C Z N T1 s1 (KH (sderval T1 v) (sder T1 T1 s1)) (KB v s1)))
+       (sdrel C Z N T s (sdbind rH KH) (sdbind rB KB)))
+   (lam C Z N T s rH rB KH KB (sdres_rect (lam rB (pi h (sdrel C Z N T s rH rB)
+         hk (pi v sdval s1 (list sdslot) T1 (list sdtag) hx (sdext T s T1 s1) hw (sdwf C Z N T1 s1) hv (paths bool (sdvalok C Z T1 s1 v) true)
+              (sdrel C Z N T1 s1 (KH (sderval T1 v) (sder T1 T1 s1)) (KB v s1)))
+         (sdrel C Z N T s (sdbind rH KH) (sdbind rB KB))))
+     (lam v s1 h hk (sdrelrw C Z N T s (sdbind rH KH) (KH (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (KB v s1) (KB v s1)
+       (maponpaths sdres sdres (lam x (sdbind x KH)) rH (sdok (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (pr2 (pr2 (pr2 (pr2 h)))))
+       rfl
+       (sdrellift C Z N T s (pr1 h) s1 (KH (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (KB v s1) (pr1 (pr2 h))
+         (hk v s1 (pr1 h) (pr1 (pr2 h)) (pr1 (pr2 (pr2 h))) (pr1 (pr2 (pr2 (pr2 h))))))))
+     (lam n h hk (maponpaths sdres sdres (lam x (sdbind x KH)) rH (sdmiss n) h))
+     (lam h hk (maponpaths sdres sdres (lam x (sdbind x KH)) rH sdfuel h)) rB)))
+ ; a slot past the cells run's first N is in no Z below N
+ (elq sdzout (pi N nat Z (list nat) m nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) hm (paths bool (natgtb N m) false)
+       (paths bool (lmem m Z) false))
+   (lam N Z m hZ hm (rev hZ (ind Z (lam hZ rfl) (lam z t ih (lam hZ (ifb (nateqb m z)
+     (lam e (absurd (nopathsfalsetotrue (trans (sym hm) (transportf nat (lam x (paths bool (natgtb N x) true)) z m (sym (nateqbtopaths m z e)) (andbtruel _ _ hZ))))))
+     (lam e (ih (andbtruer _ _ hZ))))))))))
+ ; a call's parameter slot: full, so every read keeps its say
+ (elq sdinvparam (pi C (list nat) e (list sdbnd) s (list sdslot) x nat w sdval t sdtm h (paths bool (sdinv C e s t) true)
+       (paths bool (sdinv C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) t) true))
+   (lam C e s x w t h (lallmono nat (sdinvp C e s) (sdinvp C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)))
+     (lam m hm (ldest (lmem (npred m) C) (lam c (paths bool (sdinvp C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m) true))
+       (lam hc (ldest (nateqb (npred m) x) (lam c (paths bool (sdinvp C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m) true))
+         (lam ex (sdinvpput C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m (llen sdslot s) hc
+           (maponpaths bool nat (lam b (bool_rect (lam q nat) (succ (llen sdslot s)) (sdlook e (npred m)) b)) (nateqb (npred m) x) true ex)
+           (maponpaths sdslot bool sdfullb (sdget (sdnew s (sdfull w)) (llen sdslot s)) (sdfull w) (sdgetnewat s (sdfull w)))))
+         (lam ex (let hlk (the (paths nat (sdlook (lcons sdbnd (tpair x (llen sdslot s)) e) (npred m)) (sdlook e (npred m)))
+                            (maponpaths bool nat (lam b (bool_rect (lam q nat) (succ (llen sdslot s)) (sdlook e (npred m)) b)) (nateqb (npred m) x) false ex))
+           (natrem (lam y (paths bool (sdinvp C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m) true)) (sdlook e (npred m))
+             (lam hz (sdinvpzero C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m (trans hlk hz)))
+             (lam l hl (let hf (sdinvpget C e s m l hc hl hm)
+               (sdinvpput C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m l hc (trans hlk hl)
+                 (transportf sdslot (lam u (paths bool (sdfullb u) true)) (sdget s l) (sdget (sdnew s (sdfull w)) l)
+                   (sym (sdgetnew s (sdfull w) l (sdfullrng s l hf))) hf)))))))))
+       (lam hc (sdinvpnotc C (lcons sdbnd (tpair x (llen sdslot s)) e) (sdnew s (sdfull w)) m hc))))
+     (sdrn t) h))))
+
+; --- the step: on a pure term, the cells run on the erased state answers the copy run, erased ---
+(test
+ (defn sdmainP (pi C (list nat) Z (list nat) N nat o bool j nat UU)
+   (lam C Z N o j (pi t sdtm s (list sdslot) e (list sdbnd) T (list sdtag) hw (sdwf C Z N T s)
+     he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+     (sdrel C Z N T s (sdgo o j (sder T T s) (sderenv T e) t) (sdgoc C o j s e t)))))
+ ; the own slot added at the end erases to the cells run's next slot
+ (elq sdcallix (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) hw (sdwf C Z N T s)
+       (paths nat (sderix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (sdhcnt T)))
+   (lam C Z N T s hw
+     (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw))
+     (let hti (the (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown)
+                (transportf nat (lam y (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) y) sdown)) (llen sdtag T) (llen sdslot s) hT (sdtagatlast T sdown)))
+     (trans (maponpaths sdtag nat (lam g (sdtag_rect (lam q nat) (sdhix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (lam k k) g)) (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown hti)
+       (transportf nat (lam y (paths nat (sdhix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) y) (sdhcnt T))) (llen sdtag T) (llen sdslot s) hT (sdhixlast T (lcons sdtag sdown (lnil sdtag)))))))))
+ ; a call's body: its bindings good on the store with the parameter's own slot
+ (elq sdcallenv (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true)
+       T (list sdtag) s (list sdslot) e2 (list sdbnd) x nat va sdval hw (sdwf C Z N T s)
+       he (paths bool (sdcenv C Z T (llen sdslot s) e2) true)
+       hx (paths bool (natgtb (llen sdslot s) (llen sdslot (sdnew s (sdfull va)))) false)
+       (paths bool (sdcenv C Z (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot (sdnew s (sdfull va))) (lcons sdbnd (tpair x (llen sdslot s)) e2)) true))
+   (lam C Z N hZ T s e2 x va hw he hx
+     (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw))
+     (let hti (the (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown)
+                (transportf nat (lam y (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) y) sdown)) (llen sdtag T) (llen sdslot s) hT (sdtagatlast T sdown)))
+     (let hix (sdcallix C Z N T s hw)
+     (andbboth _ _
+       (the (paths bool (andb (natgtb (llen sdslot (sdnew s (sdfull va))) (llen sdslot s))
+               (andb (orb (negb (lmem x C)) (negb (lmem (sderix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) Z)))
+                 (orb (sdisown (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s))) (lmem x C)))) true)
+         (andbboth _ _ (transportf nat (lam y (paths bool (natgtb y (llen sdslot s)) true)) (succ (llen sdslot s)) (llen sdslot (sdnew s (sdfull va))) (sym (sdlennew s (sdfull va))) (natgtbsself (llen sdslot s)))
+           (andbboth _ _
+             (orbtrue2 _ _ (transportf nat (lam y (paths bool (negb (lmem y Z)) true)) (sdhcnt T) (sderix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (sym hix)
+               (maponpaths bool bool negb (lmem (sdhcnt T) Z) false (sdzout N Z (sdhcnt T) hZ (pr1 (pr2 hw))))))
+             (orbtl _ _ (maponpaths sdtag bool sdisown (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown hti)))))
+       (sdcenvmono C Z T (lcons sdtag sdown (lnil sdtag)) (llen sdslot s) (llen sdslot (sdnew s (sdfull va))) e2 hT hx he))))))))
+
+(test
+ ; a call: a number answers as love's power, a closure runs its body over a new own slot
+ (elq sdcallrel (pi C (list nat) Z (list nat) N nat o bool j nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) IH (sdmainP C Z N o j)
+       T (list sdtag) s (list sdslot) vf sdval va sdval hw (sdwf C Z N T s)
+       hvf (paths bool (sdvalok C Z T s vf) true) hva (paths bool (sdvalok C Z T s va) true)
+       (sdrel C Z N T s (sdcall (sdgo o j) (sderval T vf) (sderval T va) (sder T T s)) (sdcall (sdgoc C o j) vf va s)))
+   (lam C Z N o j hZ IH T s vf va hw (ind vf
+     (lam b hvf hva (ifb b
+       (lam eb (tpair T (tpair (sdextrefl T s) (tpair hw (tpair hva rfl)))))
+       (lam eb (tpair T (tpair (sdextrefl T s) (tpair hw (tpair rfl rfl)))))))
+     (lam e2 x b hvf hva
+       (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw))
+       (let new (sdwfnew C Z N T s sdown (sdfull va) hw hva (lam k v h1 h2 (absurd (nopathstruetofalse (maponpaths sdtag bool sdisown sdown (sdsnp k) h1)))))
+       (let T3 (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (let s3 (sdnew s (sdfull va))
+       (let e3 (lcons sdbnd (tpair x (llen sdslot s)) e2)
+       (let hrng (the (paths bool (lall sdbnd (lam q (natgtb (llen sdtag T) (pr2 q))) e2) true)
+                   (transportf nat (lam y (paths bool (lall sdbnd (lam q (natgtb y (pr2 q))) e2) true)) (llen sdslot s) (llen sdtag T) (sym hT)
+                     (sdcenvrng C Z T (llen sdslot s) e2 (andbtruel _ _ hvf))))
+       (let he3 (sdcallenv C Z N hZ T s e2 x va hw (andbtruel _ _ hvf) (pr1 (pr2 (pr2 (pr1 new)))))
+       (let r (IH b s3 e3 T3 (pr1 (pr2 new)) he3 (andbtruel _ _ (andbtruer _ _ hvf)) (sdinvparam C e2 s x va b (andbtruer _ _ (andbtruer _ _ hvf))))
+       (let eqS (the (paths (list sdslot) (sder T3 T3 s3) (sdnew (sder T T s) (sdfull (sderval T va)))) (pr2 (pr2 new)))
+       (let eqE (the (paths (list sdbnd) (sderenv T3 e3) (lcons sdbnd (tpair x (llen sdslot (sder T T s))) (sderenv T e2)))
+                  (trans (maponpaths nat (list sdbnd) (lam y (lcons sdbnd (tpair x y) (sderenv T3 e2))) (sderix T3 (llen sdslot s)) (llen sdslot (sder T T s))
+                           (trans (sdcallix C Z N T s hw) (sym (sdlenher T T s hT))))
+                    (maponpaths (list sdbnd) (list sdbnd) (lam u (lcons sdbnd (tpair x (llen sdslot (sder T T s))) u)) (sderenv T3 e2) (sderenv T e2)
+                      (sderenvcat T (lcons sdtag sdown (lnil sdtag)) e2 hrng))))
+       (sdrellift C Z N T s T3 s3 (sdgo o j (sdnew (sder T T s) (sdfull (sderval T va))) (lcons sdbnd (tpair x (llen sdslot (sder T T s))) (sderenv T e2)) b)
+         (sdgoc C o j s3 e3 b) (pr1 new)
+         (sdrelrw C Z N T3 s3 (sdgo o j (sdnew (sder T T s) (sdfull (sderval T va))) (lcons sdbnd (tpair x (llen sdslot (sder T T s))) (sderenv T e2)) b)
+           (sdgo o j (sder T3 T3 s3) (sderenv T3 e3) b) (sdgoc C o j s3 e3 b) (sdgoc C o j s3 e3 b)
+           (sym (trans (maponpaths (list sdslot) sdres (lam u (sdgo o j u (sderenv T3 e3) b)) (sder T3 T3 s3) (sdnew (sder T T s) (sdfull (sderval T va))) eqS)
+             (maponpaths (list sdbnd) sdres (lam u (sdgo o j (sdnew (sder T T s) (sdfull (sderval T va))) u b)) (sderenv T3 e3)
+               (lcons sdbnd (tpair x (llen sdslot (sder T T s))) (sderenv T e2)) eqE)))
+           rfl r)))))))))))))))))
