@@ -1147,7 +1147,13 @@ $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, wher
 test_uuproof: host
 	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l "(the let law's soundness, the hoist keeps answers)"
 	@cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
-	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok"
+	  src/tools/boxgen.l test/proof/uu/gen.l | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok"
+# prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
+.PHONY: boxgen
+boxgen: host
+	@echo 'LOVE	'src/love/boot/prel.l "(src/tools/boxgen.l)"
+	@(cat test/00-init.l test/uu.l test/uubox.l src/tools/boxgen.l; echo '(boxgen-write "src/love/boot/prel.l")') \
+	  | $m > out/.boxgen.out 2>&1 || { cat out/.boxgen.out; exit 1; }
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
 test_wake: $(ho)/love
