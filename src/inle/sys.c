@@ -3,12 +3,13 @@
 #include "../apps/moon/lib/moonlibc/impl.h"
 #include <stdint.h>
 #include <sys/utsname.h>
+#include <sys/vfs.h>
 #include "kface.h"
 
 // what a hosted __love_start would arm: the environment (seat.l's envt starts as a copy) and
 // stdout/stderr write-through on fds 1 and 2. kmain calls this after the osv
-// quay keeps 24-bit colour; no cache: the ramfs is the heap, until a seat names a disk
-static char *k_env0[] = { "COLORTERM=truecolor", "LOVE_CACHE=", 0 };
+// HOME for the shell's prompt and the nest; quay keeps 24-bit colour
+static char *k_env0[] = { "HOME=/home", "COLORTERM=truecolor", 0 };
 void k_seat_init(void) {
   environ = k_env0;
   stdout->fd = 1; stdout->wr = 1;
@@ -78,6 +79,19 @@ static long k_statat(long dfd, char const *p, struct stat *st, long fl) {
  stat_fab(st, &t);
  return 0; }
 
+// the ramfs's room is the heap's: its pages, all and spare, as ramfs's magic reports them
+static long k_statfs(char const *p, struct statfs *f) {
+ if (!p || !f) return -EFAULT;
+ long r = k_fs_statfs(p, strlen(p));
+ if (r) return r;
+ uintptr_t all, spare;
+ k_ram(&all, &spare);
+ *f = (struct statfs) {0};
+ f->f_type = 0x858458f6, f->f_bsize = f->f_frsize = 4096, f->f_namelen = 255;
+ f->f_blocks = all * sizeof(uintptr_t) / 4096;
+ f->f_bfree = f->f_bavail = spare * sizeof(uintptr_t) / 4096;
+ return 0; }
+
 static long k_utimeat(long dfd, char const *p, struct timespec const *ts, long fl) {
  long r = at_ok(dfd, p);
  if (r) return r;
@@ -100,6 +114,11 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_ftruncate: return k_fd_truncate((int) a, b);
   case NR_openat:     return k_openat(a, (char const*) b, c, d);
   case NR_newfstatat: return k_statat(a, (char const*) b, (struct stat *) c, d);
+#ifdef __ILP32__
+  case NR_statfs64: return b != sizeof(struct statfs) ? -EINVAL : k_statfs((char const*) a, (struct statfs *) c);
+#else
+  case NR_statfs: return k_statfs((char const*) a, (struct statfs *) b);
+#endif
 #ifdef __ILP32__
   case NR_statx: {
    struct k_st t;

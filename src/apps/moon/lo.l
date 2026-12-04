@@ -1367,6 +1367,10 @@
                       [['lea t 'r4 (ovb g + 8 * nov)] ['st p 0 t] ['lea t 'r4 (rsa + 64)] ['st p 8 t]
                        ['lea t 'r4 (rsa + 192)] ['st p 16 t] ['li t (0 - 8 * (8 - ngp))] ['st4 p 24 t]
                        ['li t (nofp? g ? 0 (0 - 16 * (8 - nfp)))] ['st4 p 28 t]]
+                      ; xtensa, as gcc: the six saves, __va_stk 32 bytes below the first stack word, the index
+                      ; past the named words, or past 32 and the named stack once the registers are spent
+                      (xt? g) [['lea t 'r4 (ovb g + vab g)] ['st p 4 t] ['lea t 'r4 (ovb g)] ['st p 0 t]
+                               ['li t (ngp < 6 ? (4 * ngp) (32 + nov))] ['st p 8 t]]
                       ; the eight-word block holds the argument registers at its top (ngp is the named count here)
                       (w32s? g) (#(argr g) @ k [['lea t 'r4 (ngp < k ? (ovb g + 4 * (8 - k) + 4 * ngp) (ovb g + 32 + nov))] ['st p 0 t]])
                       (rv64? g) [['lea t 'r4 (ovb g + 8 * ngp + 8 * nov)] ['st p 0 t]]   ; riscv: past the named words
@@ -1965,14 +1969,23 @@
     (wval? g ty && !(av? g) ? (lono g 'vaw)
     (lomk g @ a (lomk g @ n
        (: sz (? (rvref? g ty) 4 (av? g) (tsz g ty) (4 * lo32words g ty))
-          af (fs + [['ld a p 0]] + (!(rvref? g ty) && lo32al8 g ty ? (lomk g @ k [['add a a 7] ['li k -8] ['and a a k]]) ()) +
-              [['mov n a] ['add n n sz] ['st p 0 n]])
+          af (xt? g ? (loren2 g [['r0 p]] 'r2 (wty g) (lovaxt g sz (lo32al8 g ty)) @ [_ x f2] (fs + f2 + [['mov a x]]))
+                (fs + [['ld a p 0]] + (!(rvref? g ty) && lo32al8 g ty ? (lomk g @ k [['add a a 7] ['li k -8] ['and a a k]]) ()) +
+                 [['mov n a] ['add n n sz] ['st p 0 n]]))
           (? (rvref? g ty) (lomk g @ r [ty r (af + [['ld r a 0]])])
              (stru? ty) [ty a af]
              (wval? g ty) (lomkw g @ ws [ty ws (af + map (k \ ['ld (ws k) a (2 * k)]) ^4)])
              (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (af + [['ld l a (plo g 0)] ['ld h a (phi g 0)]])]))
              (lofl? ty) (lomkf g @ d [ty d (af + [['ldsd d a 0]])])
              (lomk g @ d [ty d (af + [[(ldop g ty) d a 0]])]))))))
+   ; xtensa's next sz bytes, as gcc: the index past them, from the saves while it reaches no further
+   ; than a7, else from the stack, a value that would straddle a7 starting the stack whole
+   (lovaxt g sz al8)
+    (: st (nlab g ".vs") ld (nlab g ".vd") k (nlab g ".vk")
+       ([['ld 'r1 'r0 8]] + (al8 ? '((add r1 r1 7) (li r3 -8) (and r1 r1 r3)) ()) +
+        [['mov 'r3 'r1] ['add 'r3 'r3 sz] '(cmp r3 25) ['br 'ge st] ['ld 'r2 'r0 4] ['jmp ld]
+         ['label st] '(cmp r1 25) ['br 'ge k] ['li 'r3 (32 + sz)] ['label k] '(ld r2 r0 0)
+         ['label ld] '(st r0 8 r3) '(add r2 r2 r3) ['add 'r2 'r2 (0 - sz)]]))
    ; eightbyte n bytes at a+off into a fresh vreg of class c -> [vreg forms]: exact widths, the
    ; odd ones by the old chunk arm
    (loeb g c a off n)
