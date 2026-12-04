@@ -6,9 +6,9 @@
 
 ; the environment: pairs on envt's slot 0 under the host's names -- getenv the value or (),
 ; setenv () or 'badarg (a non-string value unsets), environ "NAME=value" strings. it starts
-; from the C environment sys.c lays, plus HOME, so the shell keeps a plain prompt
+; from the C environment sys.c lays
 (: envt {}
-   _ (pin envt 0 (("HOME" . "/home") . map (s \ s @ (k + "=" + v) (k . v)) (environ 0)))
+   _ (pin envt 0 (map (s \ s @ (k + "=" + v) (k . v)) (environ 0)))
    (envget l n) (two? l ? (n = <<l ? ><l (envget >l n)))
    (envcut l n) (two? l ? (n = <<l ? (envcut >l n) (<l . envcut >l n)))
    (getenv n) (string? n ? (envget (envt 0) n))

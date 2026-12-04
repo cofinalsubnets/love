@@ -7,6 +7,8 @@
    d "/tmp/l-wfs"
    f (d + "/a")
    e (d + "/e")
+   n0 #(environ 0)
+   c "/home/.love/cache"
  (test
    ; -- create: `w` and `a` under a live directory mint the file
    !(mkdir d 493)
@@ -89,12 +91,20 @@
    (clock 0 - 60000 < <>(stat f) <= clock 0)    ; () is the clock's now
    ('badarg = chmod 7 384)
    ('enoent = chmod (d + "/ghost") 384)
-   ; -- the environment: a tablet behind the host's three doors; HOME, COLORTERM and an empty
-   ; LOVE_CACHE come from the boot
+   ; -- the environment: a tablet behind the host's three doors; HOME and COLORTERM come
+   ; from the boot
    ("/home" = getenv "HOME")
    ("truecolor" = getenv "COLORTERM")
-   ("" = getenv "LOVE_CACHE")              ; no cache on a ramfs: the seat's to name
-   (() = cite 'path 'cachedir 0)
+   ; the cache is the nest's, in the ramfs as any file is, and kept the boot through
+   (c = cite 'path 'cachedir 0)
+   (elem (getenv "LOVE_CACHE") [() c])
+   (elem (mkdir "/home/.love" 493) [() 'eexist])    ; an earlier link may have made them
+   (elem (mkdir c 493) [() 'eexist])
+   (wr (c + "/wfs") "kept")
+   ("kept" = rd (c + "/wfs"))
+   ; -- the ramfs's room is the heap's, which statfs says (bsize blocks bfree ..)
+   (statfs "/" @ s (two? s && 0 < s 2 <= s 1))
+   ('enoent = statfs (d + "/nope"))
    ; no nest is /dev/null: nothing under it is, or can be made
    (mkdir "/dev/null/x" 448, !(two? (stat "/dev/null/x")))
    (open "/dev/null/x" "w" @ q !(hot? q))
@@ -105,10 +115,10 @@
    ("2" = getenv "WFS")
    (elem "WFS=2" (environ 0))
    !(setenv "WFS2" "x")
-   (5 = #(environ 0))
+   (n0 + 2 = #(environ 0))
    !(setenv "WFS2" ())                  ; a non-string value unsets
    (getenv "WFS2" = ())
-   (4 = #(environ 0))
+   (n0 + 1 = #(environ 0))
    ('badarg = setenv 7 "x")
    (getenv 7 = ())
    ; -- which kernel this is
@@ -144,4 +154,6 @@
    !(unlink (d + "/ee/x"))
    !(rmdir (d + "/ee"))
    !(rmdir d)
-   (stat d = 'enoent)))
+   (stat d = 'enoent)
+   !(unlink (c + "/wfs"))
+   (rmdir c, rmdir "/home/.love", 1)))              ; only when nothing else is cached
