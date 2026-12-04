@@ -642,17 +642,23 @@
        (relam x r (cprop >r (sehide <r se) fl 0 (<r + bnd) (<r + pb))))))          ; the body is a value -> op 0
   ; se is the let's own scope, its names hidden on the way in: each binding pins its name as it
   ; goes, so a value sees the bindings before it and the body sees them all
-  ; a name bound twice (dn) is a cell's, so it enters se as unknown
-  (cpbinds bs se fl op bnd pb dn) (?
+  ; a name bound twice (dn) is a cell's, so it enters se as unknown. a lambda the hoist moves
+  ; runs before the value rows above it, so they are hidden from it again (vs, hs lazily)
+  (cpbinds bs se fl op bnd pb dn vs hs) (?
    (atom? bs) bs
    (atom? >bs) (keep1 bs (cprop <bs se fl op bnd pb))                              ; the let's body inherits the let's op
-   (: nd (dsug <bs <>bs) nm <nd v1 (cprop >nd se fl 0 bnd pb)       ; a binding value is a value -> op 0
+   (: nd (dsug <bs <>bs) nm <nd lm (lambp >nd)
+      v1 (cprop >nd (lm && two? vs && elem nm (hs 0) ? (sehide vs se) se) fl 0 bnd pb)   ; a binding value is a value -> op 0
       _ (pin <se nm (elem nm dn ? segone
                      (propk? v1 || inlinable? nm v1) [nm v1]                  ; a const or a known pure lambda enters se,
                       (nom? v1 && v1 != () && elem v1 bnd && peep <se v1 0 == 0) [segal v1 (cpkind v1 se bnd)]   ; a local of an outer scope its alias,
                       (cpkind v1 se bnd @ k (k ? [segk k] segone))))                 ; else its kind
       b (two? <bs ? (usug <bs v1) segone)                                    ; a define keeps its sugar
-      (b == segone ? (keep3 bs nm v1 (cpbinds >>bs se fl op bnd pb dn)) (keep3 bs <bs b (cpbinds >>bs se fl op bnd pb dn)))))
+      vs2 (lm || nm == '_ ? vs (nm . vs))
+      (b == segone ? (keep3 bs nm v1 (cpbinds >>bs se fl op bnd pb dn vs2 hs)) (keep3 bs <bs b (cpbinds >>bs se fl op bnd pb dn vs2 hs)))))
+  ; the names the hoist moves, asked once
+  (cphs fs) (: m {} (_ \ (: c (peep m 0 ()) (two? c ? <c
+                (: h (cpbless? fs ? () (: prs <(bpr fs) (hoist prs (breads prs)))) _ (pin m 0 [h]) h)))))
   ; an alias row nothing else in the let reads goes; a bodyless let's rows bind, and a const's
   ; row stays for the glaze's autospec, which reads it
   (cpdead bs) (cpbless? bs || !(cpalr bs) ? bs (: t (ocnt bs {})
@@ -674,7 +680,7 @@
    (<x @
    '\ (cplam x se fl op bnd pb)
    ': (ln >x @ ns (: s (sehide ns se) dn (filter (n \ n != '_ && 1 < #(filter (m \ m == n) ns)) ns)
-                    d (cpdead (cpbinds >x s fl op (ns + bnd) (ns + pb) dn))
+                    d (cpdead (cpbinds >x s fl op (ns + bnd) (ns + pb) dn () (cphs >x)))
                     (atom? >d ? <d (keep x d ':))))
    '? (cpif >x se fl op bnd pb @ r (two? r && atom? >r ? <r (keep x r '?)))   ; a lone arm is the cond
    h (: e0 (nom? h ? (cpent h se) ())
