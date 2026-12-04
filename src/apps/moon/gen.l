@@ -1452,7 +1452,27 @@
                                          f)
                                       (rw >l D))))))))
              body2 (r3f ? (sav3 . body) body)
-             (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0))))))))
+             ; x64: the frame stays where it is the smaller code by 64 bytes: what moving each frame
+             ; access to rsp costs, a SIB and the displacement's width there against its width here,
+             ; less the link's 4. under that the link's instructions cost more than the bytes buy
+             (dsz o) (? (o = 0) 0 (-129 < o && o < 128) 1 4)
+             (cost l D)
+              (two? l ?
+                 (epi3? l @ n3
+                    (n3 ? (cost (drop n3 l) 0)
+                       (<l @ f
+                          (? !(two? f) (cost >l D)
+                             (<f = 'label) (cost >l (peep labt <>f D))
+                             (spadj? f && <f = 'sub) (cost >l (D + <>>>f))
+                             (spadj? f && <f = 'add) (cost >l (D - <>>>f))
+                             (peep a4base <f -1 @ bp
+                                ((0 <= bp && f bp == fb ?
+                                    (f (peep uoff <f -1) @ o (charm? o ? (1 + dsz (o + K + D) - max 1 (dsz o)) 0))
+                                    0)
+                                 + cost >l D))))))
+                 0)
+             (? (x64? g && vs && !(abl? g 'fkeep) && 68 <= cost body2 0) fs
+                (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0)))))))))
 
    ; i386: an address laid only to be accessed through at once becomes that access by absolute
    ; address ('rip (sym k)), when nothing reads the address after
