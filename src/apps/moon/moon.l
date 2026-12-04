@@ -653,7 +653,7 @@
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
        lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix ty)]) bs) in sp]) (f 1)) (f 2)])) {} lv)
        [(map tb ^(tb 'n)) vs sg lt])
-   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg}))
+   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
        [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
@@ -675,6 +675,10 @@
                  xs (map ([nm forms ro] \ objsec-named nm forms ro) xsecs
                      + map ([nm forms al] \ objsec-code nm forms al) xfns'   ; ..and the fns that named a section
                      + bpsecs bp + cfsecs cf tgt)
+                 ; -ffunction-sections, -fdata-sections: each lane cut at the names laid in it
+                 cuts ((ffs ? [".text"] ()) + (fds ? [".data" ".rodata" ".bss"] ()))
+                 (cut ss) (two? cuts ? (o-cut ss cuts (fns + gns + lnames)
+                                             (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))) ss)
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
@@ -686,10 +690,10 @@
                     (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
                        (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' weaks])))
                     (elf32? tgt)
-                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (objsecs3 tgt tforms' dforms nforms iforms bforms rforms @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
+                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
                           (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () () () (asmax 5)])))
-                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (objsecs4 tforms' dforms nforms iforms bforms rforms)) + xs) <at)
+                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
                               (ua || us || dbg ? (fnames + lnames + map cap xfns') ()))))
@@ -1629,8 +1633,7 @@
             "-fno-stack-clash-protection" "-fno-addrsig" "-fno-ident"
             "-fno-dwarf2-cfi-asm" "-fno-semantic-interposition" "-fintegrated-as" "-fno-integrated-as"
             "-fvisibility=default" "-fstrict-flex-arrays" "-fms-extensions")
-   fhint '("-ffunction-sections" "-fno-function-sections" "-fdata-sections" "-fno-data-sections"
-           "-fconserve-stack" "-fno-inline-functions-called-once" "-fno-partial-inlining"
+   fhint '("-fconserve-stack" "-fno-inline-functions-called-once" "-fno-partial-inlining"
            "-fno-tree-vectorize" "-fno-unroll-loops" "-fno-reorder-blocks" "-fno-gcse"
            "-fno-var-tracking" "-fno-var-tracking-assignments" "-fcolor-diagnostics"
            "-fverbose-asm" "-fno-verbose-asm"                    ; -S's comments, of which it lays none
@@ -1660,7 +1663,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs () 'ffs () 'fds ()}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1696,6 +1699,11 @@
           ("-Wl,--fatal-warnings" . r) (flags r t)
           ; the sections no root reaches, dropped from the link
           ("-Wl,--gc-sections" . r) (flags r (pin t 'gcs 1))
+          ; a function, and a datum, a section of its own: what --gc-sections may drop
+          ("-ffunction-sections" . r) (flags r (pin t 'ffs 1))
+          ("-fno-function-sections" . r) (flags r (pin t 'ffs ()))
+          ("-fdata-sections" . r) (flags r (pin t 'fds 1))
+          ("-fno-data-sections" . r) (flags r (pin t 'fds ()))
           ("-Wl,--no-gc-sections" . r) (flags r (pin t 'gcs ()))
           ; the exports and run path only a loader reads: nothing to a static link, refused
           ; at the end of the line on a dynamic one

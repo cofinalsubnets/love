@@ -602,7 +602,7 @@
    ; global/weak across the set. strong beats weak, two strongs scare, the first weak stands.
    ; -- the sections no root reaches, dropped (--gc-sections). the roots: the first object's
    ; every section (crt0, whose text is the entry), every section of a lane past text, rodata,
-   ; data and bss, and the definitions of the names in keep. a reached section reaches what its
+   ; data and bss, every SHF_GNU_RETAIN one, and the definitions of the names in keep. a reached section reaches what its
    ; relocations name: a local or a section in its own object, a global (its own object's def
    ; too, which another may override) at its first strong definition, else its first weak. a dropped section leaves 'secs, 'lanes and 'relas for 'drops, where the
    ; script's scan skips it, and 'gone, where ldsyms and ldpatch find it. -> objs
@@ -627,7 +627,8 @@
                                        a)))
                           () (peep (rt k) i ())))
        roots (foldl (a \ [k ob] \ (: secs (ob 'secs)
-                                   (foldl (\ a2 i (k = 0 || !(elem <(secs i) ld-gclanes) ? ((k * M + i) . a2) a2))
+                                   (foldl (\ a2 i (k = 0 || !(elem <(secs i) ld-gclanes) || 0 < (((ob 'sec) i @ h (h 2)) & 2097152)
+                                                    ? ((k * M + i) . a2) a2))
                                           a (keys secs))))
                     (foldl (\ a nm (defs nm @ d (two? d ? (<d . a) a))) () keep) ks)
        seen {}
