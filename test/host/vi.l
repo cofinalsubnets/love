@@ -15,9 +15,9 @@
                              (heed m 150) (go acc)
                              acc))
    (say! m s) (say m s, flush m, drink m)
-   ; ..or until n shows, up to 5 s: a loaded box can paint after the quiet
+   ; ..or until n shows, up to 30 s: a loaded box can paint long after the quiet
    (until! m s n) (: _ (say m s, flush m) t0 (clock 0)
-                     (go acc) (acc + drink m @ a (has? a n || has? (shown 0) n || 5000 < clock t0 ? a (go a)))
+                     (go acc) (acc + drink m @ a (has? a n || has? (shown 0) n || 30000 < clock t0 ? a (go a)))
                      (go ""))
    ; n within a row of at: the row's cells follow its address
    (after? h at n) (:- (go 0) (go i) (? (#h < i + #at) 0
