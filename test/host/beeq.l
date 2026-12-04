@@ -8,9 +8,9 @@
    bq-app "bee"            ; the binary's verb, baked from this tree: the lane makes `host` first
    bq-root (bq-home + "/out/.beeq-" + show (getpid 0))
    _ (mkdir bq-root 493)
-   ; a session running these passes its own hive down -- BEE_HIVE, BEE_NAME, BEE_AS -- and a
+   ; a session running these passes its own down -- LOVE_RUN, BEE_NAME, BEE_AS -- and a
    ; world would read the live sessions and write its cells among them: HOME alone says here
-   _ (map (\ k (setenv k ())) ["BEE_HIVE" "BEE_NAME" "BEE_AS"])
+   _ (map (\ k (setenv k ())) ["LOVE_RUN" "BEE_NAME" "BEE_AS"])
    (bq-put p s) (: f (open p "w") _ (say f s) (close f))
    (bq-get p) (: f (open p "r") (hot? f ? (: s (slurp f) _ (close f) s) ""))
    bq-find fsub
@@ -31,7 +31,7 @@
     (: d (bq-root + "/" + nm) r (d + "/repo")
        _ (map (\ p (mkdir p 493)) [d (d + "/.love") (d + "/.love/etc")])
        _ (bq-put (d + "/.love/etc/bee.l") "(heavy-max 1)\n(heavy-load 1000000)\n") ; never held back by the box's own load
-       w {'dir d 'repo r 'locks (d + "/locks") 'env ("HOME=" + bq-sq d + " LOVE_NEST=" + bq-sq (d + "/.love") + " BEE_LOCKS=" + bq-sq (d + "/locks"))}
+       w {'dir d 'repo r 'locks (d + "/run/locks") 'env ("HOME=" + bq-sq d + " LOVE_NEST=" + bq-sq (d + "/.love") + " LOVE_RUN=" + bq-sq (d + "/run"))}
        _ (hark ["git" "init" "-q" "-b" "test" r])
        _ (bq-put (r + "/f") "one\n")
        _ (bq-git w ["add" "f"]) _ (bq-git w ["commit" "-q" "-m" "one"])
@@ -131,10 +131,10 @@
        _ (bq-git w ["commit" "-q" "-m" br])
        (bq-sha w "HEAD"))
    ; a session's cell in the world's hive, idle; the notes left in its inbox, in order
-   (bq-cell w nm) (: d (w 'dir + "/.love/run/hive/" + nm)
+   (bq-cell w nm) (: d (w 'dir + "/run/hive/" + nm)
                      _ (hark ["mkdir" "-p" (d + "/inbox") (d + "/read")])
                      (bq-put (d + "/card") ("pid " + show (getpid 0) + "\ncwd /\nstate idle\nsince 0\n")))
-   (bq-note w nm) (: d (w 'dir + "/.love/run/hive/" + nm + "/inbox") fs (readdir d)
+   (bq-note w nm) (: d (w 'dir + "/run/hive/" + nm + "/inbox") fs (readdir d)
                      (foldl (\ a f (a + bq-get (d + "/" + f))) "" (two? fs ? (sort fs) ())))
    ; test/gate/lanes.sh, a stub: each lane passes, but one with a file red-LANE here, and a host
    ; in on-LANE or back-LANE is said; its arguments to out/args

@@ -1148,20 +1148,44 @@
 ;   (pclean l lim)-> that list cleaned, lim bounding how far '..' may climb out of it
 ;   (pprefixes p) -> the directory prefixes of p, outermost first
 ;   (nest _)      -> the nest: $LOVE_NEST, else $XDG_DATA_HOME/love, else $HOME/.love,
-;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone
+;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone.
+;                    LOVE_NEST set and empty says no nest: /dev/null, where nothing is and
+;                    nothing can be made, so every reader misses and every writer fails
+;   (nonest? _)   -> that: a writer that keeps something asks first, and refuses out loud
 ;   (cachedir _)  -> where caches go, each under its own leaf made on first write: $LOVE_CACHE,
-;                    else the nest's cache; () when LOVE_CACHE or LOVE_NEST is set and empty,
+;                    else the nest's cache; () when LOVE_CACHE is set and empty or there is no nest,
 ;                    and a caller with () or a leaf it cannot make goes uncached
+;   (rundir _)    -> where run state goes, each app under its own leaf: $LOVE_RUN, else the nest's
+;                    run. LOVE_RUN set and empty, or no nest, says not the nest: the user's runtime dir where
+;                    there is one, else a temp dir by uid. no child is told: each resolves its own
+;   (runsafe d)   -> d made for its owner alone; () or what is wrong with it
+;   (runcheck _)  -> runsafe of that dir when it is the one in use, as a line to die with
 
-(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest cachedir)
+(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest nonest? cachedir rundir runsafe runcheck)
 (: (lastslash p) ((: (go j) (0 < j ? (p (j - 1) = 47 ? j (go (j - 1))) 0)) #p)
    (nest _) (: (set? v) (string? v && 0 < #v)
                (getenv "LOVE_NEST" @ e
-                (set? e ? e (getenv "XDG_DATA_HOME" @ x
-                             (set? x ? (x + "/love") (getenv "HOME" @ h ((string? h ? h "") + "/.love")))))))
+                (? (set? e) e (string? e) "/dev/null"
+                   (getenv "XDG_DATA_HOME" @ x
+                    (set? x ? (x + "/love") (getenv "HOME" @ h ((string? h ? h "") + "/.love")))))))
+   (nonest? _) (nest 0 = "/dev/null")
    (cachedir _) (getenv "LOVE_CACHE" @ c
               (? (string? c) (0 < #c ? c ())
-                 (getenv "LOVE_NEST" @ e (string? e && 0 = #e ? () (nest 0 + "/cache")))))
+                 (nonest? 0 ? () (nest 0 + "/cache"))))
+   (runtmp _) (: u (show (cite 'posix 'getuid 0)) ru ("/run/user/" + u)
+                 (? (two? (cite 'posix 'stat ru)) (ru + "/love")
+                    (getenv "TMPDIR" @ t ((string? t && 0 < #t ? t "/tmp") + "/love-" + u))))
+   (rundir _) (getenv "LOVE_RUN" @ r (? (string? r && 0 < #r) r (string? r || nonest? 0) (runtmp 0) (nest 0 + "/run")))
+   ; a temp dir is anyone's to plant: ours, a directory and no link, closed to the rest, or refused
+   (runsafe d) (: _ (cite 'posix 'mkdir d 448) st (cite 'posix 'lstat d)
+                  (? !(two? st) "\(d) cannot be made"
+                     (st 2 // 4096 != 4) "\(d) is not a directory"
+                     (st 4 != cite 'posix 'getuid 0) "\(d) is not ours"
+                     (0 < st 2 % 64) "\(d) is open to others"
+                     ()))
+   (runcheck _) (getenv "LOVE_RUN" @ r
+                 (!(string? r && 0 < #r) && (string? r || nonest? 0) &&
+                  (runsafe (runtmp 0) @ m (string? m && "love: no nest for run state and \(m)"))))
    ; the leaf after the last '/', and the head before it with the slash kept ("" for none)
    (pbase p) (snip p (lastslash p) #p)
    (phead p) (snip p 0 (lastslash p))
@@ -2582,10 +2606,12 @@
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
-      ; resolved once; children and C read them. the cache first: it reads LOVE_NEST as it came,
-      ; and an empty LOVE_CACHE tells a child there is none
-      _  (cite 'path 'cachedir 0 @ c (setenv "LOVE_CACHE" (string? c ? c "")))
+      ; the nest resolved once, for children: each resolves its own cache and run from it, and
+      ; no nest is handed down as said
       _  (setenv "LOVE_NEST" (cite 'path 'nest 0))
+      _  (cite 'path 'runcheck 0 @ m (string? m ? (say err m, put err 10, quit 1) 0))
+      _  (each '("BEE_HIVE" "BEE_LOCKS" "PIER_RUN" "PLAYER_RUN")
+               (n \ string? (getenv n) ? (say err "love: \(n) is no longer read; LOVE_RUN names the one run directory", put err 10) 0))
       f  (V 'seat <ln)
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
                  (two? >ln) (cli-rail ln)

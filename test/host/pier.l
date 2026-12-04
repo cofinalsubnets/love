@@ -474,15 +474,15 @@
                        + "git init -q " + d + "/repo; cd " + d + "/repo; "
                        + "h=$(printf '# header\\nleader x\\n7 alice feat - - waiting  # n\\n8 bob b2 - - waiting\\n' | git hash-object -w --stdin); "
                        + "git update-ref refs/queue/main $h")])
-   _ (setenv "BEE_HIVE" (d + "/hive"))
+   _ (setenv "LOVE_RUN" d)
    _ (setenv "GIT_DIR" (d + "/repo/.git"))
    hv (pier-hive 0)
    qs (pier-queues 0)
    bx (pier-barx 0)
    x1 (bx ())
-   _ (setenv "BEE_HIVE" (d + "/none"))
+   _ (setenv "LOVE_RUN" (d + "/none"))
    x2 (bx ())                                                ; within ten seconds: as it was
-   _ (setenv "BEE_HIVE" "")
+   _ (setenv "LOVE_RUN" ())
    _ (setenv "GIT_DIR" "")
    _ (hark ["rm" "-rf" d])
    (test (1 = hv)
@@ -492,11 +492,11 @@
 
 ; a pane never attaches to the pier it is in (PIER names it): refused, nothing started
 (: d ("out/.pier-in-" + show (getpid 0))
-   _ (setenv "PIER_RUN" d)
+   _ (setenv "LOVE_RUN" d)
    _ (setenv "PIER" (pier-sock "zz"))
    r (pier-main ["new" "-s" "zz"])
-   _ (setenv "PIER" "") _ (setenv "PIER_RUN" "")
-   (test (1 = r) !(two? (stat (d + "/zz.sock")))))
+   _ (setenv "PIER" "") _ (setenv "LOVE_RUN" ())
+   (test (1 = r) !(two? (stat (d + "/pier/zz.sock")))))
 
 ; tmux's keys after the prefix: % and " split, arrows steer, o goes round, the prefix itself is literal
 (: pi (pipe 0) kr (fdopen <pi) kw (fdopen >pi)
@@ -528,7 +528,7 @@
 ; outside, ls leaving the attached client be, attach to none refused, kill-session ending it
 (: d ("out/.pier-cmd-" + show (getpid 0))
    _ (hark ["rm" "-rf" d])
-   _ (setenv "PIER_RUN" d) _ (setenv "PIER" "")
+   _ (setenv "LOVE_RUN" d) _ (setenv "PIER" "")
    (p as) (hark ("out/love" . "pier" . as))
    (rd s ms) (: (go acc t) (? (t <= 0) acc
                                (cue? s) (see s @ b (b < 0 ? acc (go (acc + string b) t)))
@@ -538,7 +538,7 @@
    ls0 (p ["ls"])
    dup (p ["new" "-d" "-s" "c"])
    none (p ["attach" "-t" "nosuch"])
-   s (connect ['unix (d + "/c.sock")])
+   s (connect ['unix (d + "/pier/c.sock")])
    _ (say s (pier-size 12 60), flush s)
    _ (rd s 800)
    sp (p ["split-window" "-h" "-t" "c" "sh" "-c" "echo SPL''IT; read x; echo GOT$x; sleep 20"])
@@ -554,8 +554,8 @@
    kl (p ["kill-session" "-t" "c"])
    o4 (rd s 1500)
    _ (rest 300)
-   gone !(two? (stat (d + "/c.sock")))
-   _ (close s) _ (setenv "PIER_RUN" "") _ (hark ["rm" "-rf" d])
+   gone !(two? (stat (d + "/pier/c.sock")))
+   _ (close s) _ (setenv "LOVE_RUN" ()) _ (hark ["rm" "-rf" d])
    (test (0 = <r0) (has? >ls0 "c")
          (0 != <dup) (0 != <none)
          (0 = <sp) (has? o1 "SPLIT")
@@ -568,8 +568,8 @@
 ; the server outlives its clients; the next client sees the screen; the last exit ends it
 (: d ("out/.pier-srv-" + show (getpid 0))
    _ (hark ["rm" "-rf" d])
-   _ (setenv "PIER_RUN" d)
-   path (d + "/s.sock")
+   _ (setenv "LOVE_RUN" d)
+   path (d + "/pier/s.sock")
    md (tether ["out/love" "pier" "--serve" "s"])
    (rd s ms) (: (go acc t) (? (t <= 0) acc
                                (cue? s) (see s @ b (b < 0 ? acc (go (acc + string b) t)))
@@ -590,7 +590,7 @@
    o3 (rd s2 4000)
    _ (rest 300)
    gone !(two? (stat path))
-   _ (setenv "PIER_RUN" "")
+   _ (setenv "LOVE_RUN" ())
    _ (hark ["rm" "-rf" d])
    (test (hot? s1) (has? o1 "\e[?1049h")
          (has? o1b "HARBOUR")

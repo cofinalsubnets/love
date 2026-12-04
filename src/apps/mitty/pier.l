@@ -612,8 +612,8 @@
  (pier-here as) (: _ (setenv "PIER" "--here") sz (hsize 0) hb (pier-lush as <sz (sz 1) 0)
                    (? (tablet? hb) (hsail hb, 0) (say err ("pier: " + hb + "\n"), 1)))
 
- ; --- the server and its clients: a pier per name on PIER_RUN/NAME.sock, outliving its terminals ---
- (pier-dir _) (getenv "PIER_RUN" @ e (string? e && 0 < #e ? e (cite 'path 'nest 0 + "/run/pier")))
+ ; --- the server and its clients: a pier per name on the run directory's pier/NAME.sock, outliving its terminals ---
+ (pier-dir _) (cite 'path 'rundir 0 + "/pier")
  (pier-sock nm) (pier-dir 0 + "/" + nm + ".sock")
  (pier-serve nm as)
   (: _ (umkdirs (pier-dir 0) 448) path (pier-sock nm)
@@ -621,7 +621,7 @@
      _ (unlink path)                                         ; a dead one's: a live one was asked first
      l (listen ['unix path])
      hb (? (hot? l) (pier-lush as 24 80 1) ("cannot listen on " + path))
-     (? !(tablet? hb) (hot? l ? (close l, unlink path, 1) 1)
+     (? !(tablet? hb) (: _ (string? hb ? (say err ("pier: " + hb + "\n"), flush err) 0) (hot? l ? (close l, unlink path, 1) 1))
         (: acc (twirl (_ \ (: (go _) (accept l @ c (hot? c ? (hmeet hb c, go 0) 0)) (go 0))) 0)
            (hswim hb 1,                                      ; ... until the last pane empties
             hdetach hb,
