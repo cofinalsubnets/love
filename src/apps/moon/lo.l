@@ -1454,6 +1454,9 @@
    ; forms on fixed registers: the operand in r0, the answer out of it, ds what it writes
    (lofix g v ds fs)
     (lomk g @ d [(wty g) d [['mov 'r0 v] ['fix '(r0) ds fs] ['mov d 'r0]]])
+   ; ..that write r0 alone and leave its top half clear: the answer is a uint as it stands
+   (lofixu g v fs)
+    (lomk g @ d ['uint d [['mov 'r0 v] ['fix '(r0) () fs] ['mov d 'r0]]])
    ; ..a pair's operand in r0:r1, to a word in r0 or a pair in r0:r1
    (lofixp g v pr fs)
     (lotr g v 'llong @
@@ -1555,6 +1558,13 @@
               (? (llp? g && w)
                   (aa32? g ? (lono g ['call nm]) (lobp g env <as 0 (ctzops g w)))
                  (one (v \ lofix g v (x64? g || a64? g ? () (lokc g)) (ctzops g w)))))
+          ; one instruction where there is one: bswap, and rol ax,8 with its top cleared; rev, and rev16 with uxth
+          (nm = "__builtin_bswap16" && (x64? g || a64? g))
+           (one (v \ lofixu g v (x64? g ? '((raw (102 193 192 8 15 183 192))) '((raw (0 4 192 90 0 60 0 83))))))
+          (nm = "__builtin_bswap32" && (x64? g || a64? g))
+           (one (v \ lofixu g v (x64? g ? '((raw (15 200))) '((raw (0 8 192 90))))))
+          (nm = "__builtin_bswap64" && (x64? g || a64? g))
+           (one (v \ lofix g v () (x64? g ? '((raw (72 15 200))) '((raw (0 12 192 218))))))
           (nm = "__builtin_bswap16")
            ; avr's word is the short itself, typed so it widens by zeros
            (one (v \ loren2 g [['r0 v]] 'r0 (av? g ? 'ushort (wty g))
