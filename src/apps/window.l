@@ -30,8 +30,9 @@
 ; the records: [down key] [up key] [text s] [press b x y] [release b x y] [move x y]
 ; [size w h] [close] [paste s] [lost sel]. a key is its PS/2 set-1 code (where it sits);
 ; text is what it types. a size is a fresh black paper to draw again.
-; on X a window of its own (lux/wire.l); on inle and under android's bridge (LOVE_FACE,
-; scaled by LOVE_FACE_SCALE, 2 unless said) the whole screen, whatever w h asked.
+; on X a window of its own (lux/wire.l); on inle, on a card a hosted love holds with no DISPLAY
+; (screen.c, LOVE_DRI or /dev/dri/card0), and under android's bridge (LOVE_FACE, scaled by
+; LOVE_FACE_SCALE, 2 unless said) the whole screen, whatever w h asked.
 ; a tablet of 'w 'h 'paper alone is a law's screenless window: it shows nothing and its
 ; events are its 'evq. off X a selection is the window's own.
 (module '(window window-here? window-open window-paper window-size window-sized window-show window-blit window-slides? window-hold window-warp window-events window-close
@@ -57,9 +58,34 @@
               'km (x-keysyms s (scr-mink sc) (scr-maxk sc))
               'utf8 <at 'cb (at 1) 'targets (at 2) 'incr (at 3) 'prop (at 4) 'time 0 'x 0
               'w w 'h h 'paper (cask (w * h * 4))})))
-   (inle-open-win _)
+   ; --- the whole screen: inle's framebuffer, or a card a hosted love holds (screen.c) ---
+   (screen-open-win _)
     (kpaper 1 @ wh
-       (two? wh ? {'how 'inle 'w <wh 'h (wh 1) 'paper (cask (<wh * wh 1 * 4))} 'no-paper))
+       (two? wh ? {'how 'screen 'w <wh 'h (wh 1) 'paper (cask (<wh * wh 1 * 4))} 'no-paper))
+   (screen-card _) (getenv "LOVE_DRI" @ d (string? d && 0 < #d ? d "/dev/dri/card0"))
+   ; a key by its set-1 code, the pointer in pixels, a new size, and the text the keys type
+   (kwin-btn b) (b & 227 @ v (? (v < 3) (v + 1) (v = 64) 4 (v = 65) 5 0))
+   (kwin-rec e) (? (charm? e) [(e & 128 ? 'up 'down) (e & 383)]
+                   (#e = 2) ['size (e 0) (e 1)]
+                   (e 0 = 2) ['move (e 2) (e 3)]
+                   [(e 0 = 0 ? 'press 'release) (kwin-btn (e 1)) (e 2) (e 3)])
+   (kwin-text acc esc) (ktext 0 @ b
+                          (? (b = 0) acc
+                             (esc = 1) (kwin-text acc (b = 91 || b = 79 ? 2 0))   ; CSI, SS3, or a lone escape
+                             (esc = 2) (kwin-text acc (64 <= b <= 126 ? 0 2))     ; a sequence ends at its final
+                             (b = 27) (kwin-text acc 1)
+                             (b < 32 || b = 127) (kwin-text acc 0)
+                             (kwin-text (acc + string b) 0)))
+   ; ..the text comes whole, so one byte after a last key is that key's; else it leads, for no
+   ; key to take a held key's repeats
+   (kwin-lay l t) (? (#t = 0) l
+                     (#t = 1 && two? l && <(rev l 0) = 'down) (l + [['text t]])
+                     (['text t] . l))
+   ; ..and after the codes, so a byte is in before its key is
+   (kwin-events _)
+    (: (go acc) (kscan 0 @ e (e = () ? (rev acc) (go (kwin-rec e . acc))))
+       l (go ())
+       (kwin-lay l (kwin-text "" 0)))
    ; --- the droid bridge: records in (kind a b c, little-endian), rows of the paper out ---
    (droid-rec s)
     (: k (see s)
@@ -202,10 +228,11 @@
                    (droid-rec s @ r (? !r (acc + [['close]]) (go (acc + droid-events win r)))))
        (go more + droid-again-due win))
 
-   (window-here? _) (inle? 0 || 0 < #(getenv "DISPLAY") || string? (getenv "LOVE_FACE"))
-   (window-open w h title) (? (inle? 0) (inle-open-win ())
+   (window-here? _) (inle? 0 || 0 < #(getenv "DISPLAY") || string? (getenv "LOVE_FACE") || two? (stat (screen-card 0)))
+   (window-open w h title) (? (inle? 0) (screen-open-win ())
                               (string? (getenv "LOVE_FACE")) (droid-open-win ())
-                              (x-open-win w h title))
+                              (0 < #(getenv "DISPLAY")) (x-open-win w h title)
+                              (screen-open-win ()))
 
    (window-paper win) (win 'paper)
    (window-size win) [(win 'w) (win 'h)]
@@ -214,7 +241,7 @@
        (? (b <= a) 0
           (win 'how = 'x) (x-hold win, x-putrows (win 's) (win 'xw) (win 'gc) (win 'depth) (win 'paper) (win 'w) a (b - a),
                            x-let win)
-          (win 'how = 'inle) (kshow (win 'paper) a b)
+          (win 'how = 'screen) (kshow (win 'paper) a b)
           (win 'how = 'droid) (droid-send win a (b - a) (snip (win 'paper) (a * win 'w * 4) (b * win 'w * 4)))
           0))
 
@@ -279,7 +306,7 @@
          x-w16 k 0, x-w16 k 0, x-w16 k 0, x-w16 k 0, x-w16 k 0, x-w16 k 0, x-w16 k 0, x-w16 k 0)
       _ (pin win 'blank cu) cu) c c)
    (window-hold win on)
-    (? (win 'how = 'inle) (kgrab (on ? 1 0))
+    (? (win 'how = 'screen) (kgrab (on ? 1 0))
        (win 'how != 'x) (peep win 'holds 0)     ; a paper window holds if it says so, its warps kept
        (: k (win 's)
           _ (x-hold win)
@@ -291,7 +318,7 @@
                    (: _ (x-w8 k 27, x-w8 k 0, x-w16 k 2, x-w32 k 0, x-flush k) 1))
           _ (x-let win)
           (ok ? 1 0)))
-   (window-warp win x y) (? (win 'how = 'inle) (kgrab [x y])
+   (window-warp win x y) (? (win 'how = 'screen) (kgrab [x y])
                             (win 'how != 'x) (peep win 'holds 0 ? (pin win 'warps (peep win 'warps () + [[x y]]), 1) 0)
                             (: k (win 's) _ (x-hold win) _ (x-warp k (win 'xw) x y) _ (x-flush k) _ (x-let win) 1))
 
@@ -320,7 +347,7 @@
    (window-events win)
     (: l (? (win 'how = 'x) (x-pending win @ p
                               (p 1 ? (window-show win 0 (win 'h)) 0, <p))
-            (win 'how = 'inle) (kwin-events 0)
+            (win 'how = 'screen) (kwin-events 0)
             (win 'how = 'droid) (droid-pending win)
             (peep win 'evq () @ q (pin win 'evq (), q)))
        said (peep win 'said () @ q (pin win 'said (), q))
