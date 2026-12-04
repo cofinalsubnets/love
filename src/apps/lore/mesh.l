@@ -5,7 +5,7 @@
          mesh-keep mesh-keep-all mesh-pack mesh-bake mesh-bake-sun mesh-sun-view mesh-sun-snap mesh-sun-map mesh-sun-spread mesh-open
          mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
          mesh-view mesh-eye mesh-aim mesh-dirs mesh-spot mesh-step mesh-sky mesh-sky-memo mesh-haze mesh-frame mesh-gpu mesh-coarse mesh-flat
-         mesh-cells mesh-kitty mesh-kitty? mesh-kitty-del mesh-mode mesh-size mesh-dims mesh-sway mesh-show mesh-win mesh-paint mesh-gone
+         mesh-cells mesh-kitty mesh-kitty? mesh-mode mesh-size mesh-dims mesh-sway mesh-show mesh-win mesh-paint mesh-gone
          mesh-glb mesh-glb-of)
 (borrow view window vec sky json gpu quay)
 (borrow lore)                          ; lamp-light, facets, lace and the frame's layouts, in C
@@ -506,8 +506,6 @@
  (mesh-kitty? _) (: (has e s) (has? (getenv e) s)
    (? (0 < #(getenv "MITTY") + #(getenv "PIER")) 1 (has "TERM" "kitty") 1 (0 < #(getenv "KITTY_WINDOW_ID")) 1
       (has "TERM_PROGRAM" "ghostty") 1 (has "TERM_PROGRAM" "WezTerm") 1 0))
- ; ..and a picture taken down
- (mesh-kitty-del id) "\(esc)_Ga=d,d=I,i=\(id),q=2\(esc)\\"
  ; --- a level's screen: 'kitty 1 kitty's pixels, 'win a window, else half blocks ---
  (mesh-mode md) (md @ 'kitty 1 'cells 0 'window 0 (mesh-kitty? ()))
  ; ..w cells by r rows, two pixels a row; 'kp pixels a column: kitty's fits kitty-w each way.
@@ -531,15 +529,12 @@
       (: foc (s * w / 2.0 / tan (fov / 2.0))
          (pin st 'slide [(int (foc * b 1 / 2.0)) (int (0.0 - foc * (b 2 + b 0 / 2.0)))], [0.0 0.0 0.0 0.0]))
       (pin st 'slide [0 0], b)))
- ; ..a frame f: kitty alternates ids 7 and 8 in one synchronised update, the old taken down
- ; once the new is over it (one id reused blanks first); or the cells, bands over them
+ ; ..a frame f for the stage: kitty's picture as id 7, each new one taking the id from the
+ ; last; or the cells, bands over them
  (mesh-show st f text bands) (: w (st 'w) h (st 'h) k (peep st 'kp 1)
    (? (st 'win) (mesh-win st f bands)
-      (st 'kitty)
-      (: n (peep st 'kn 0) _ (pin st 'kn (1 - n))
-         (esc + "[?2026h" + mesh-kitty f (k * w) (k * h) w (h // 2) (7 + n) + mesh-kitty-del (8 - n)
-          + text + esc + "[?2026l"))
-      (esc + "[?2026h" + mesh-cells f w h (st 'deep) (st 'deep ? 0 (st 'bay)) bands + esc + "[?2026l")))
+      (st 'kitty) (mesh-kitty f (k * w) (k * h) w (h // 2) 7 + text)
+      (mesh-cells f w h (st 'deep) (st 'deep ? 0 (st 'bay)) bands)))
  ; ..or to a window: by the gpu that shows on it, its kept frame or f, else the picture sent
  ; for the server to enlarge, else painted onto the paper as often as fits; bands then 'over
  ; in 8 by 16 cells, only their rows shown when the server enlarged the rest, their cells
