@@ -191,117 +191,16 @@
                (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
- ; the same set with the names and the reached set made once, not per name: what is laid
- (defn bxboxq (pi rs bxrows nm (list nat) rc (list nat) v nat bool)
-   (lam rs nm rc v (orb (negb (natgtb 2 (lcount v nm)))
-               (andb (negb (bxlamq rs v)) (orb (bxnear rs nm v) (lmem v rc))))))
- (defn bxsetq (pi rs bxrows (list nat))
-   (lam rs (let nm (bxnames rs) (let rc (bxreach rs nm)
-     (lfilter nat (bxboxq rs nm rc) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))
- (elq bxsetqeq (pi rs bxrows (paths (list nat) (bxsetq rs) (bxset rs))) (lam rs rfl))
- ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
- ; to the top, order kept
- (defn bxhoistq (pi rs bxrows (list nat))
-   (lam rs (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
-     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
-       (lam r t ih (lam s
-         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
-         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
-           (andb (bxlam r) (andb (nateqb (lcount (bxname r) (bxnames rs)) 1) (lmem (bxname r) s)))))))
-       rs (lnil nat)))))
- ; the same with the names made once: what is laid
- (defn bxhoistqq (pi rs bxrows (list nat))
-   (lam rs (let nm (bxnames rs) (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
-     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
-       (lam r t ih (lam s
-         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
-         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
-           (andb (bxlam r) (andb (nateqb (lcount (bxname r) nm) 1) (lmem (bxname r) s)))))))
-       rs (lnil nat))))))
- (elq bxhoistqqeq (pi rs bxrows (paths (list nat) (bxhoistqq rs) (bxhoistq rs))) (lam rs rfl))
  ; --- the reads by name made once: lkcat is a list fold here and one table when laid ---
  (defn lkcat (pi A UU l (list (total2 n nat (list A))) k nat (list A))
    (lam A l k (lfoldl (total2 n nat (list A)) (list A)
      (lam a p (bool_rect (lam q (list A)) (lcat A a (pr2 p)) a (nateqb k (pr1 p)))) (lnil A) l)))
- (elq lfoldlmap (pi A UU B UU C UU f (pi c C b B C) g (pi a A B) l (list A) z C
-       (paths C (lfoldl B C f z (lmap A B g l)) (lfoldl A C (lam c a (f c (g a))) z l)))
-   (lam A B C f g l (ind l (lam z rfl) (lam x t ih (lam z (ih (f z (g x))))))))
- (elq lfoldlext (pi A UU B UU f (pi b B a A B) g (pi b B a A B) H (pi b B a A (paths B (f b a) (g b a)))
-       l (list A) z B (paths B (lfoldl A B f z l) (lfoldl A B g z l)))
-   (lam A B f g H l (ind l (lam z rfl)
-     (lam x t ih (lam z (trans (ih (f z x)) (cong (lam w (lfoldl A B g w t)) (H z x))))))))
- (elq lgrowext (pi nb1 (pi x nat (list nat)) nb2 (pi x nat (list nat)) H (pi x nat (paths (list nat) (nb1 x) (nb2 x)))
-       k nat s (list nat) x nat (paths (list nat) (lgrow nb1 k s x) (lgrow nb2 k s x)))
-   (lam nb1 nb2 H k (nind k (lam s x rfl)
-     (lam j ih (lam s x
-       (cong (lam w (bool_rect (lam q (list nat)) s w (orb (nateqb x 0) (lmem x s))))
-         (trans (lfoldlext nat (list nat) (lgrow nb1 j) (lgrow nb2 j) ih (nb1 x) (lcons nat x s))
-                (cong (lam w (lfoldl nat (list nat) (lgrow nb2 j) (lcons nat x s) w)) (H x)))))))))
  (defn bxrdmap (pi rs bxrows (list (total2 n nat (list nat))))
    (lam rs (lmap bxrow (total2 n nat (list nat)) (lam r (tpair (bxname r) (bxrnames r))) rs)))
  (defn bxanynameq (pi rs bxrows k nat (list nat)) (lam rs (lkcat nat (bxrdmap rs))))
- (elq bxanynameqeq (pi rs bxrows m nat (paths (list nat) (bxanynameq rs m) (bxanyname rs m)))
-   (lam rs m (lfoldlmap bxrow (total2 n nat (list nat)) (list nat)
-     (lam a p (bool_rect (lam q (list nat)) (lcat nat a (pr2 p)) a (nateqb m (pr1 p))))
-     (lam r (tpair (bxname r) (bxrnames r))) rs (lnil nat))))
  (defn bxaddq (pi rs bxrows k nat s (list nat) x nat (list nat)) (lam rs k (lgrow (bxanynameq rs) k)))
- (elq bxaddqeq (pi rs bxrows k nat s (list nat) x nat (paths (list nat) (bxaddq rs k s x) (bxadd rs k s x)))
-   (lam rs (lgrowext (bxanynameq rs) (bxanyname rs) (bxanynameqeq rs))))
- ; reach and hoist over their adder, which a pointwise equal one may replace
- (defn bxreachgo (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) rs bxrows s (list nat) i nat (list nat))
-   (lam ad nm rs (list_rect bxrow (lam q (pi s (list nat) i nat (list nat))) (lam s i (lnil nat))
-     (lam r t ih (lam s i
-       (let rest (ih (lfoldl nat (list nat) ad s (bxrnames r)) (succ i))
-       (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
-         (andb (nateqb (lpos (bxname r) nm) i) (lmem (bxname r) s))))))
-     rs)))
- (elq bxreachgoext (pi a1 (pi s (list nat) x nat (list nat)) a2 (pi s (list nat) x nat (list nat))
-       H (pi s (list nat) x nat (paths (list nat) (a1 s x) (a2 s x))) nm (list nat) rs bxrows s (list nat) i nat
-       (paths (list nat) (bxreachgo a1 nm rs s i) (bxreachgo a2 nm rs s i)))
-   (lam a1 a2 H nm rs (ind rs (lam s i rfl)
-     (lam r t ih (lam s i
-       (cong (lam w (bool_rect (lam q (list nat)) (lcons nat (bxname r) w) w
-                      (andb (nateqb (lpos (bxname r) nm) i) (lmem (bxname r) s))))
-         (trans (ih (lfoldl nat (list nat) a1 s (bxrnames r)) (succ i))
-                (cong (lam w (bxreachgo a2 nm t w (succ i)))
-                      (lfoldlext nat (list nat) a1 a2 H (bxrnames r) s)))))))))
- (defn bxhoistgo (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) rs bxrows s (list nat) (list nat))
-   (lam ad nm rs (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
-     (lam r t ih (lam s
-       (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
-       (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
-         (andb (bxlam r) (andb (nateqb (lcount (bxname r) nm) 1) (lmem (bxname r) s)))))))
-     rs)))
- (elq bxhoistgoext (pi a1 (pi s (list nat) x nat (list nat)) a2 (pi s (list nat) x nat (list nat))
-       H (pi s (list nat) x nat (paths (list nat) (a1 s x) (a2 s x))) nm (list nat) rs bxrows s (list nat)
-       (paths (list nat) (bxhoistgo a1 nm rs s) (bxhoistgo a2 nm rs s)))
-   (lam a1 a2 H nm rs (ind rs (lam s rfl)
-     (lam r t ih (lam s
-       (cong (lam w (bool_rect (lam q (list nat)) (lcons nat (bxname r) w) w
-                      (andb (bxlam r) (andb (nateqb (lcount (bxname r) nm) 1) (lmem (bxname r) s)))))
-         (trans (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) a1 s (bxrnames r)) (bxlam r)))
-                (cong (lam w (bxhoistgo a2 nm t w))
-                      (the (paths (list nat)
-                             (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) a1 s (bxrnames r)) (bxlam r))
-                             (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) a2 s (bxrnames r)) (bxlam r)))
-                        (cong (lam w (bool_rect (lam q (list nat)) s w (bxlam r)))
-                              (lfoldlext nat (list nat) a1 a2 H (bxrnames r) s)))))))))))
- ; what is laid: the spec's sets, the reads by name made once
+ ; one more than the rows: the fuel lgrow takes
  (defn bxlen (pi rs bxrows nat) (lam rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs))))
- (defn bxsetl (pi rs bxrows (list nat))
-   (lam rs (let nm (bxnames rs) (let rc (bxreachgo (bxaddq rs (bxlen rs)) nm rs (lnil nat) 1)
-     (lfilter nat (bxboxq rs nm rc) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))
- (elq bxsetleq (pi rs bxrows (paths (list nat) (bxsetl rs) (bxset rs)))
-   (lam rs (trans (cong (lam w (lfilter nat (bxboxq rs (bxnames rs) w)
-                                  (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs)))))
-                        (bxreachgoext (bxaddq rs (bxlen rs)) (bxadd rs (bxlen rs)) (bxaddqeq rs (bxlen rs))
-                          (bxnames rs) rs (lnil nat) 1))
-                  (bxsetqeq rs))))
- (defn bxhoistl (pi rs bxrows (list nat))
-   (lam rs (bxhoistgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat))))
- (elq bxhoistleq (pi rs bxrows (paths (list nat) (bxhoistl rs) (bxhoistq rs)))
-   (lam rs (bxhoistgoext (bxaddq rs (bxlen rs)) (bxadd rs (bxlen rs)) (bxaddqeq rs (bxlen rs))
-             (bxnames rs) rs (lnil nat))))
  ; --- the per-name questions made once: each lk- is a list question here and one table when laid ---
  (defn lkfst (pi A UU d A l (list (total2 n nat A)) k nat A)
    (lam A d l k (list_rect (total2 n nat A) (lam q A) d
@@ -309,44 +208,14 @@
  (defn lkcnt (pi l (list nat) k nat nat) (lam l k (lcount k l)))
  (defn lkpos (pi l (list nat) k nat nat) (lam l k (lpos k l)))
  (defn lkmem (pi l (list nat) k nat bool) (lam l k (lmem k l)))
- ; a lookup in a then b is a's with b's answer for its default
- (elq lkfstcat (pi A UU d A a (list (total2 n nat A)) b (list (total2 n nat A)) k nat
-       (paths A (lkfst A d (lcat (total2 n nat A) a b) k) (lkfst A (lkfst A d b k) a k)))
-   (lam A d a b k (ind a rfl (lam p t ih (cong (lam w (bool_rect (lam q A) (pr2 p) w (nateqb k (pr1 p)))) ih)))))
  ; one row's reads that pass, keyed to the row's number
  (defn bxrowq (pi ok (pi r bxrow d bxrd bool) r bxrow i nat (list (total2 n nat nat)))
    (lam ok r i (lmap bxrd (total2 n nat nat) (lam d (tpair (pr1 d) i)) (lfilter bxrd (ok r) (bxreads r)))))
- (elq lkfstrowl (pi okr (pi e bxrd bool) i nat d nat v nat ds (list bxrd)
-       (paths nat (lkfst nat d (lmap bxrd (total2 n nat nat) (lam e (tpair (pr1 e) i)) (lfilter bxrd okr ds)) v)
-                  (bool_rect (lam q nat) i d (lany bxrd (lam y (andb (nateqb v (pr1 y)) (okr y))) ds))))
-   (lam okr i d v ds (ind ds rfl
-     (lam e t ih (ifb (okr e)
-       (lam h (ifb (nateqb v (pr1 e)) (lam h2 rfl) (lam h2 ih)))
-       (lam h (ifb (nateqb v (pr1 e)) (lam h2 ih) (lam h2 ih))))))))
  (defn bxfqgo (pi ok (pi r bxrow d bxrd bool) rs bxrows i nat (list (total2 n nat nat)))
    (lam ok rs (list_rect bxrow (lam q (pi i nat (list (total2 n nat nat)))) (lam i (lnil (total2 n nat nat)))
      (lam r t ih (lam i (lcat (total2 n nat nat) (bxrowq ok r i) (ih (succ i))))) rs)))
- (defn bxfirstgo (pi ok (pi r bxrow d bxrd bool) v nat rs bxrows i nat nat)
-   (lam ok v rs (list_rect bxrow (lam q (pi i nat nat)) (lam i 0)
-     (lam r t ih (lam i (bool_rect (lam q nat) i (ih (succ i))
-       (lany bxrd (lam d (andb (nateqb v (pr1 d)) (ok r d))) (bxreads r))))) rs)))
- (elq bxfirstgoeq (pi ok (pi r bxrow d bxrd bool) v nat rs bxrows i nat
-       (paths nat (lkfst nat 0 (bxfqgo ok rs i) v) (bxfirstgo ok v rs i)))
-   (lam ok v rs (ind rs (lam i rfl)
-     (lam r t ih (lam i
-       (trans (lkfstcat nat 0 (bxrowq ok r i) (bxfqgo ok t (succ i)) v)
-       (trans (lkfstrowl (ok r) i (lkfst nat 0 (bxfqgo ok t (succ i)) v) v (bxreads r))
-              (cong (lam w (bool_rect (lam q nat) i w (lany bxrd (lam y (andb (nateqb v (pr1 y)) (ok r y))) (bxreads r))))
-                    (ih (succ i))))))))))
  (defn bxlammap (pi rs bxrows (list (total2 n nat bool)))
    (lam rs (lmap bxrow (total2 n nat bool) (lam r (tpair (bxname r) (bxlam r))) rs)))
- (elq bxlamqeq (pi rs bxrows v nat (paths bool (lkfst bool false (bxlammap rs) v) (bxlamq rs v)))
-   (lam rs v (ind rs rfl (lam r t ih (cong (lam w (bool_rect (lam q bool) (bxlam r) w (nateqb v (bxname r)))) ih)))))
- (elq lfilterext (pi A UU p (pi a A bool) q (pi a A bool) H (pi a A (paths bool (p a) (q a))) l (list A)
-       (paths (list A) (lfilter A p l) (lfilter A q l)))
-   (lam A p q H l (ind l rfl (lam x t ih
-     (trans (cong (lam w (lif (list A) w (lcons A x (lfilter A p t)) (lfilter A p t))) (H x))
-            (cong (lam w (lif (list A) (q x) (lcons A x w) w)) ih))))))
  (defn bxokl (pi r bxrow d bxrd bool) (lam r d (orb (negb (pr2 d)) (negb (bxlam r)))))
  (defn bxokt (pi r bxrow d bxrd bool) (lam r d true))
  ; the box question over the tables
@@ -354,29 +223,6 @@
    (lam cn ps mr v a b c (orb (negb (natgtb 2 (cn v)))
      (andb (negb a) (orb (let m (bool_rect (lam q nat) b c a) (andb (negb (nateqb m 0)) (negb (natgtb m (ps v)))))
                          (mr v))))))
- (elq bxboxgeq (pi rs bxrows nm (list nat) rc (list nat) v nat
-       (paths bool (bxboxg (lkcnt nm) (lkpos nm) (lkmem rc) v (lkfst bool false (bxlammap rs) v)
-                     (lkfst nat 0 (bxfqgo bxokl rs 1) v) (lkfst nat 0 (bxfqgo bxokt rs 1) v))
-                   (bxboxq rs nm rc v)))
-   (lam rs nm rc v
-     (trans (cong (lam a (bxboxg (lkcnt nm) (lkpos nm) (lkmem rc) v a
-                           (lkfst nat 0 (bxfqgo bxokl rs 1) v) (lkfst nat 0 (bxfqgo bxokt rs 1) v)))
-                  (bxlamqeq rs v))
-     (trans (cong (lam b (bxboxg (lkcnt nm) (lkpos nm) (lkmem rc) v (bxlamq rs v) b (lkfst nat 0 (bxfqgo bxokt rs 1) v)))
-                  (bxfirstgoeq bxokl v rs 1))
-            (cong (lam c (bxboxg (lkcnt nm) (lkpos nm) (lkmem rc) v (bxlamq rs v) (bxfirst rs bxokl v) c))
-                  (bxfirstgoeq bxokt v rs 1))))))
- (defn bxsetm (pi rs bxrows (list nat))
-   (lam rs (let nm (bxnames rs) (let rc (bxreachgo (bxaddq rs (bxlen rs)) nm rs (lnil nat) 1)
-     (let fl (lkfst bool false (bxlammap rs)) (let fa (lkfst nat 0 (bxfqgo bxokl rs 1)) (let fb (lkfst nat 0 (bxfqgo bxokt rs 1))
-     (let cn (lkcnt nm) (let ps (lkpos nm) (let mr (lkmem rc)
-     (lfilter nat (lam v (bxboxg cn ps mr v (fl v) (fa v) (fb v)))
-       (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))))))))
- (elq bxsetmeq (pi rs bxrows (paths (list nat) (bxsetm rs) (bxset rs)))
-   (lam rs (trans (lfilterext nat _ (bxboxq rs (bxnames rs) (bxreachgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat) 1))
-                     (bxboxgeq rs (bxnames rs) (bxreachgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat) 1))
-                     (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))
-                  (bxsetleq rs))))
  (defn bxreachgo2 (pi ad (pi s (list nat) x nat (list nat)) ps (pi k nat nat) rs bxrows s (list nat) i nat (list nat))
    (lam ad ps rs (list_rect bxrow (lam q (pi s (list nat) i nat (list nat))) (lam s i (lnil nat))
      (lam r t ih (lam s i
@@ -390,8 +236,6 @@
      (let cn (lkcnt nm) (let mr (lkmem rc)
      (lfilter nat (lam v (bxboxg cn ps mr v (fl v) (fa v) (fb v)))
        (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))))))))
- (elq bxsetneq (pi rs bxrows (paths (list nat) (bxsetn rs) (bxset rs)))
-   (lam rs (trans (the (paths (list nat) (bxsetn rs) (bxsetm rs)) rfl) (bxsetmeq rs))))
  (defn bxhoistgo2 (pi ad (pi s (list nat) x nat (list nat)) cn (pi k nat nat) rs bxrows s (list nat) (list nat))
    (lam ad cn rs (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
      (lam r t ih (lam s
@@ -401,8 +245,16 @@
      rs)))
  (defn bxhoistm (pi rs bxrows (list nat))
    (lam rs (bxhoistgo2 (bxaddq rs (bxlen rs)) (lkcnt (bxnames rs)) rs (lnil nat))))
- (elq bxhoistmeq (pi rs bxrows (paths (list nat) (bxhoistm rs) (bxhoistq rs)))
-   (lam rs (trans (the (paths (list nat) (bxhoistm rs) (bxhoistl rs)) rfl) (bxhoistleq rs))))
+ ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
+ ; to the top, order kept
+ (defn bxhoistq (pi rs bxrows (list nat))
+   (lam rs (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
+     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
+       (lam r t ih (lam s
+         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
+         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+           (andb (bxlam r) (andb (nateqb (lcount (bxname r) (bxnames rs)) 1) (lmem (bxname r) s)))))))
+       rs (lnil nat)))))
  (defn bxhoist (pi rs bxrows bxrows)
    (lam rs (let hs (bxhoistq rs)
      (lcat bxrow (lfilter bxrow (lam r (lmem (bxname r) hs)) rs) (lfilter bxrow (lam r (negb (lmem (bxname r) hs))) rs)))))
