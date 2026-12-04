@@ -1,12 +1,13 @@
 /* %gs: operands, held to gcc: through "m" and through an "i" address (`%gs:%a[var]`); a zero
- * gs base reaches the plain address. targets without a template compute the same. */
+ * gs base reaches the plain address, as on linux and the BSDs (macos keeps its tls there).
+ * targets without a template compute the same. */
 
 long cell = 5, spare[2] = {7, 9};
 unsigned char tiny = 200;
 
 int main(void) {
   int bad = 0;
-#if defined(__x86_64__) && defined(__linux__)
+#if defined(__x86_64__) && (defined(__linux__) || defined(__moonlibc__)) && !defined(__APPLE__)
   long r, x = 11;
   unsigned char b;
   asm("movq %%gs:%1, %0" : "=r"(r) : "m"(cell));
