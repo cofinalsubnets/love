@@ -1468,7 +1468,7 @@
         0))
    (cc-link ins dst t) (t 'tgt @ 'wasm (cc-wasm ins dst t) (cc-link-elf ins dst t))
    (cc-link-elf ins dst (t @ {'is is 'ds ds 'tgt tgt 'os os 'pie pie 'org org 'dorg dorg
-                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'fws fws 'static static 'ip ip 'xk xk}))
+                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'fws fws 'static static 'ip ip 'xk xk 'gcs gc}))
     ; a BSD links where mksys lays the translation tail (impl.h's LvOsTranslate):
     ; x64, a64 and rv64. elsewhere os.c has no tables for it, so it is refused here
     (: _ (elem os '(freebsd netbsd) && !(elem tgt '(x64 a64 rv64))
@@ -1540,13 +1540,13 @@
        set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd)))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
-       ps (? av (trap (_ \ ldbare32 tgt runs set () relo) 0
+       ps (? av (trap (_ \ ldbare32 tgt runs set () relo gc) 0
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
-             arm? (ldbare32 tgt runs set () relo)
+             arm? (ldbare32 tgt runs set () relo gc)
              mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod)
              (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
-             (ldlink tgt pie org set prod rdme (elem 'sfp xk)))
+             (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
@@ -1646,7 +1646,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'gcs ()}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1680,6 +1680,9 @@
           ((a . r) && elem a '("-Wl,-z,noexecstack" "-Wl,-znoexecstack")) (flags r t)
           ; the link warns of nothing, so there is no warning to make fatal (kbuild's host link)
           ("-Wl,--fatal-warnings" . r) (flags r t)
+          ; the sections no root reaches, dropped from the link
+          ("-Wl,--gc-sections" . r) (flags r (pin t 'gcs 1))
+          ("-Wl,--no-gc-sections" . r) (flags r (pin t 'gcs ()))
           ; the exports and run path only a loader reads: nothing to a static link, refused
           ; at the end of the line on a dynamic one
           ; the wasm link's face: a named export is a root of its drop, --export-all lays and

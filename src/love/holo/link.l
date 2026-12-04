@@ -600,13 +600,58 @@
 
    ; the symbol book: name -> (addr weak?), and 'tls after a thread-local's, every defined
    ; global/weak across the set. strong beats weak, two strongs scare, the first weak stands.
+   ; -- the sections no root reaches, dropped (--gc-sections). the roots: the first object's
+   ; every section (crt0, whose text is the entry), every section of a lane past text, rodata,
+   ; data and bss, and the definitions of the names in keep. a reached section reaches what its
+   ; relocations name: a local or a section in its own object, a global (its own object's def
+   ; too, which another may override) at its first strong definition, else its first weak. a dropped section leaves 'secs, 'lanes and 'relas for 'drops, where the
+   ; script's scan skips it, and 'gone, where ldsyms and ldpatch find it. -> objs
+   ld-gclanes '(text rodata data bss)
+   (ld-gc objs keep)
+    (: M 1048576
+       ks (ld-zip objs)
+       ot (foldl (t \ [k ob] \ pin t k ob) {} ks)
+       ; each object's relas by section index: (index entry ..)
+       rt (foldl (t \ [k ob] \ pin t k (foldl (\ u x (pin u <x >x)) {} (ob 'relas))) {} ks)
+       defs (foldl (d \ [k ob] \
+                     (: syms (ob 'syms) secs (ob 'secs)
+                        (foldl (\ d2 i (: sy (syms i) bind (sy 1) shx (sy 3)
+                                         (? (!(elem bind '(1 2)) || !(0 < shx < 65280) || atom? (secs shx)) d2
+                                            (d2 <sy @ o (atom? o || (o 1 = 2 && bind = 1) ? (pin d2 <sy [(k * M + shx) bind]) d2)))))
+                               d >(^(ob 'nsym)))))
+                   {} ks)
+       (succ v) (: k (v // M) i (v % M) ob (ot k) syms (ob 'syms) secs (ob 'secs)
+                   (foldl (\ a e (: sy (syms (e 2)) shx (sy 3)
+                                    (? (elem (sy 1) '(1 2)) (defs <sy @ d (two? d ? (<d . a) a))
+                                       (0 < shx < 65280) (two? (secs shx) ? ((k * M + shx) . a) a)
+                                       a)))
+                          () (peep (rt k) i ())))
+       roots (foldl (a \ [k ob] \ (: secs (ob 'secs)
+                                   (foldl (\ a2 i (k = 0 || !(elem <(secs i) ld-gclanes) ? ((k * M + i) . a2) a2))
+                                          a (keys secs))))
+                    (foldl (\ a nm (defs nm @ d (two? d ? (<d . a) a))) () keep) ks)
+       seen {}
+       (walk todo) (? (atom? todo) 0
+                      (seen <todo) (walk >todo)
+                      (: v <todo _ (pin seen v 1) (walk (succ v + >todo))))
+       _ (walk roots)
+       (prune ko)
+        (: k <ko ob <>ko secs (ob 'secs) ls (ob 'lanes)
+           gone (foldl (\ g i (seen (k * M + i) ? g (pin g i 1))) {} (keys secs))
+           (atom? (keys gone) ? ob
+              (pins ob 'secs (foldl (\ t i (gone i ? t (pin t i (secs i)))) {} (keys secs))
+                       'lanes (foldl (\ t l (pin t l (filter (i \ !(gone i)) (ls l)))) {} (keys ls))
+                       'relas (filter (x \ !(gone <x)) (ob 'relas))
+                       'drops (foldl (\ d i (pin d i 1)) (ob 'drops) (keys gone))
+                       'gone gone)))
+       (map prune ks))
    (ldsyms objs)
     (: glo {}
        (one ob i)
         (peep ob 'nsym 0 <= i ? 0
            (: sy (peep (peep ob 'syms 0) i ())
               bind (sy 1) shx (sy 3)
-              (shx = 0 || !(elem bind '(1 2)) ? (one ob (i + 1))
+              (shx = 0 || !(elem bind '(1 2)) || peep (peep ob 'gone {}) shx 0 ? (one ob (i + 1))
                  (: nm <sy
                     _ (two? (peep (peep ob 'secs 0) shx ()) ? 0
                          (scare 'link-sym-section nm))
@@ -618,8 +663,12 @@
                         (old 1) (pin glo nm e)
                         (scare 'link-dup nm)),
                      one ob (i + 1))))))
+       ; a global gone with its section answers 0, for the debug sections that still name it
+       (tomb ob) (: g (peep ob 'gone {}) syms (peep ob 'syms {})
+                    (each >(^(peep ob 'nsym 0)) (i \ (syms i @ sy (g (sy 3) && elem (sy 1) '(1 2) && atom? (glo <sy) && pin glo <sy [0 1])))))
        ((: (each os) (atom? os ? 0 (one <os 1, each >os))
            (each objs)),
+        each objs tomb,
         glo))
 
    ; every laid named lane -> (start end), for ldres's generic bracket
@@ -692,16 +741,18 @@
               ; a -shared import's dynsym index, () for anything this link defines
               dyn (? relbox (peep relbox 'dyn 0) 0)
               ix (? (dyn = 1 && sy 3 = 0) (peep (relbox 'imp) <sy ()) ())
+              ; a section --gc-sections dropped answers 0: only a debug section still names one
+              gone (peep (peep ob 'gone {}) (sy 3) 0)
               sv (? (sy 2 = 3)
-                    (two? (peep (peep ob 'secs 0) (sy 3) ()) ? 0
+                    (two? (peep (peep ob 'secs 0) (sy 3) ()) || gone ? 0
                         (scare 'link-sym-section (peep ob 'id 0)),
                      peep (peep ob 'base 0) (sy 3) 0)
                     ; a defined local resolves in its own object, never the book (clang
                     ; relocates against .L labels)
                     (sy 1 = 0 && 0 < sy 3 < 65280)
-                     (two? (peep (peep ob 'secs 0) (sy 3) ()) ? 0
+                     (two? (peep (peep ob 'secs 0) (sy 3) ()) || gone ? 0
                          (scare 'link-sym-section <sy),
-                      peep (peep ob 'base 0) (sy 3) 0 + sy 4)
+                      gone ? 0 (peep (peep ob 'base 0) (sy 3) 0 + sy 4))
                     ; a weak undefined symbol resolves to zero
                     (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy)) 0
                     (ldres glo n0 n1 r0 r1 xt <sy))
@@ -1383,10 +1434,11 @@
                     () ("_gp" . "__gnu_local_gp" . map (m \ "__got." + m) gn) gn ())
        (need ? (map fix objs + [(ld-read "<got>" (elf-flat (got 0)) mach)]) objs))
 
-   (ldlink target pie org srcs prod readme sf)
+   (ldlink target pie org srcs prod readme sf gc)
     (: mach (peep elf-machines target 0)
        _ (0 < mach ? 0 (scare 'link-target target))
-       objs (map (p \ ld-read <p <>p mach) srcs @ os (mach = 8 ? (ld-mgot os mach) os))
+       objs (map (p \ ld-read <p <>p mach) srcs @ os (: os2 (gc ? (ld-gc os ["_start"]) os)
+                                                        (mach = 8 ? (ld-mgot os2 mach) os2)))
        rv (mach = 243)
        ; a thread template (x64 and a64): .tdata then .tbss as file zeros, past the nifs, a pt_tls
        tls? (ld-tls? objs)
@@ -1878,13 +1930,13 @@
            () objs)
    ; which 32-bit reloc patcher a machine's objects take: i386's, arm's (1), or none
    (ld-rel32 mach) (? (mach = 3) 'i386 (mach = 40) 1 ())
-   (ldbare32 target runs srcs pns rel?)
+   (ldbare32 target runs srcs pns rel? gc)
     (: mach (peep elf-machines target 0)
        _ (0 >= mach  ? (scare 'link-target target))
        _ (atom? runs ? (scare 'link-no-map target))
        ; the re-encoder is the arm32 family's (see ldarm), else the target's own
        be (backends (thumb? target ? 't32 target))
-       objs (map (p \ ld-read <p <>p mach) srcs)
+       objs (map (p \ ld-read <p <>p mach) srcs @ os (gc && !rel? ? (ld-gc os ()) os))
        _ (ld-tls? objs ? (scare 'link-tls target))   ; a thread template is ldlink's alone
        ; expand each run's lanes in place: every lane followed by the named lanes homed with
        ; it, unless the map names them itself (a table the silicon reads at a fixed address)
