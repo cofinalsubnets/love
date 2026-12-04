@@ -386,7 +386,8 @@
                (udie 1 "apk: name an a64 love with -L (`love seed a64 DIR`, baked once on an a64 machine)"))
        libs (map (lov \ uread lov @ r (? (two? r) (: lb <>r [(ap-abi lb lov) lb]) (udie 1 ("apk: cannot read " + lov)))) lovs)
        ks (aab ? () (apk-keys 0))
-       _ (aab || two? ks ? 0 (udie 1 "apk: no key in \(cite 'path 'nest 0)/etc/apk.pem, and none could be made"))
+       _ (aab || two? ks ? 0 (udie 1 (cite 'path 'nonest? 0 ? "apk: no nest (LOVE_NEST is empty), so no key to sign with and nowhere to keep one"
+                                        "apk: no key in \(cite 'path 'nest 0)/etc/apk.pem, and none could be made")))
        tmp ((ap-or (getenv "TMPDIR") "/tmp") + "/love-apk-" + show (getpid 0))
        _ (mkdir tmp 448)
        abis (map (l \ (: abi <l gh (glhelp-so tmp abi)

@@ -437,12 +437,12 @@
        (ats = [['key 0] ['key 1] ['key 4] ['key 0] ['key 12]])
        (chord = [0 4]) (lit = [255 128 0]) (dark = [208 208 208]) (slid = [0 5]) (gone = 0)
        (rev = 1) (rb0 != rb1) (oct = 1) (up = [12])
-       !(synth-wbuf? 1 "") (synth-wbuf? 1 "loop") (synth-wbuf? 0 "")))
+       !(synth-wbuf? "") (synth-wbuf? "loop")))
 
-; the window where asked for, and on a phone's face unless --tty asks the terminal's
-(test (synth-windowed? ["-w"] ()) (synth-windowed? ["loop" "--window"] ()) !(synth-windowed? ["loop"] ())
-      (synth-windowed? [] "/x/face") (synth-windowed? ["loop"] "/x/face")
-      !(synth-windowed? ["--tty"] "/x/face") !(synth-windowed? ["--tty" "loop"] "/x/face"))
+; the window where asked for, and wherever there is a screen unless --tty asks the terminal's
+(test (synth-windowed? ["-w"] 0) (synth-windowed? ["loop" "--window"] 0) !(synth-windowed? ["loop"] 0)
+      (synth-windowed? [] 1) (synth-windowed? ["loop"] 1) (synth-windowed? ["-w" "--tty"] 0)
+      !(synth-windowed? ["--tty"] 1) !(synth-windowed? ["--tty" "loop"] 1))
 
 (test_fin (),
  puts "synth: ok -- the keys sit where they should, an f key reads whole, the names are right, the turns stop, a strike rings, the loop plays what the buffer says, a held key holds, a finger plays the strip, the buffer sits under the window's keys, the FM timbre plays, the latch holds, and the bus rings and shimmers on under the clip, a limiter keeping it there, and the volume turns, and a phone plays the window\n")

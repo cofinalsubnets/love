@@ -189,6 +189,7 @@
        (? (string? old) (? (old = fp || old = cfp) ()
                            ("the key of " + key + " has changed: it was " + old + ", now " + fp
                             + "; delete its line in " + path + " to take the new one"))
+          (cite 'path 'nonest? 0) (say err ("www: no nest (LOVE_NEST is empty), so the key of " + key + " is trusted for this run and not kept\n"), flush err, ())
           (: _ (each (cite 'path 'pprefixes path) (d \ mkdir d 448))
              a (open path "a")
              _ (? (hot? a) (say a (key + " " + fp + "\n"), close a) 0)

@@ -214,7 +214,7 @@
                      commahh (prevhh && pv? q2 ",")
                      (? commahh                                 ; GNU `, ## __VA_ARGS__` elision: the ## is a marker, not a paste
                          (>acc @ acc2                       ; drop the ## already emitted (no join)
-                            (two? va ? (go >ml t q1 (revcat (ex 'va va) acc2))         ; args present: keep the comma
+                            (two? va ? (go >ml t q1 (revcat va acc2))                  ; args present: the comma, and them unexpanded
                                (go >ml t q1 (two? acc2 && pv? <acc2 "," ? >acc2 acc2))))      ; empty: drop the comma too
                         ; a real `## __VA_ARGS__` paste: unexpanded; an empty tail is a placemarker
                         prevhh (go >ml t q1 (revcat (two? va ? va [(tok 'pmark "" line)]) acc))

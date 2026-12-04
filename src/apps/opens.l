@@ -16,11 +16,13 @@
       (: q (open p "w") (hot? q ? (say q (foldl (a \ w \ a + w + "\n") "" ws), close q, 0) 1))))
  ; a console's word: opens "lush", opens "play court", opens "" the app's own again
  (opens-word t) (: ws (filter (w \ 0 < #w) (split " " t))
-   (? (atom? ws) (opens-set (), "the app's own")
+   (? (cite 'path 'nonest? 0) "no nest (LOVE_NEST is empty)"
+      (atom? ws) (opens-set (), "the app's own")
       (opens-ok? ws) (opens-set ws, t)
       (<ws + " is no verb here")))
  (opens-main as)
   (? (atom? as) (puts (foldl (a \ w \ a + (a = "" ? "" " ") + w) "" (opens-get 0 @ () ["(the app's own)"] ws ws) + "\n"), flush out, 0)
+     (cite 'path 'nonest? 0) (say err "opens: no nest (LOVE_NEST is empty)\n", flush err, 1)
      (<as = "--default") (opens-set (), 0)
      (opens-ok? as) (opens-set as)
      (say err ("opens: " + <as + " is no verb here\n"), flush err, 2))

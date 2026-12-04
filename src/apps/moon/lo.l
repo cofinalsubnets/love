@@ -145,7 +145,13 @@
                    (lomk g @ l (lomk g @ h
                       (op @ '+ [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)]
                             '- [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)]
-                            '* (? (av? g)   ; libgcc's __mulsi3 over r25:r22 and r21:r18
+                            '* (? (av? g && (lozx? fa ah || losx? g fa ah) && (lozx? fb bh || losx? g fb bh))
+                                   ; two widened words: libgcc's widening multiply, r19:r18 by r27:r26
+                                   (: za (lozx? fa ah) zb (lozx? fb bh)
+                                      [rt [l h] (fs + [['mov 'r3 (za || !zb ? al bl)] ['mov 'r7 (za || !zb ? bl al)] '(cuse r3 r7)
+                                                       ['call (? (za && zb) '__umulhisi3 (za || zb) '__usmulhisi3 '__mulhisi3)]]
+                                                   + (rp g @ [a b] [['mov l a] ['mov h b]]))])
+                                  (av? g)   ; libgcc's __mulsi3 over r25:r22 and r21:r18
                                    [rt [l h] (fs + (ap g 0 @ [a b] (ap g 2 @ [c e] [['mov a al] ['mov b ah] ['mov c bl] ['mov e bh] ['cuse a b c e]]))
                                                  + [['call '__mulsi3]] + (rp g @ [a b] [['mov l a] ['mov h b]]))]
                                   (rv32? g || mp? g)
@@ -1071,7 +1077,9 @@
    ; -- branches: to L when e's truth is sense --
    ; the builtins a 32-bit target lowers here: the rest's snippets count on the 64-bit word
    lobi16 '("__builtin_expect" "__builtin_prefetch" "__builtin_trap" "__builtin_unreachable" "__builtin_avr_sei" "__builtin_avr_cli"
-            "__builtin_bswap16")
+            "__builtin_bswap16" "__builtin_add_overflow" "__builtin_sub_overflow" "__builtin_mul_overflow"
+            "__builtin_add_overflow_p" "__builtin_sub_overflow_p" "__builtin_mul_overflow_p"
+            "__builtin_return_address" "__builtin_frame_address")
    ; avr's bit builtins call libgcc's helpers as avr-gcc does, which keep every register but their
    ; answers: name -> [helper words], the operand an int in r0, a long in r1:r0, a long long in r3..r0
    avbits '(("__builtin_popcount" __popcounthi2 1) ("__builtin_popcountl" __popcountsi2 2) ("__builtin_popcountll" __popcountdi2 4)
@@ -1492,7 +1500,7 @@
                          b (lox g env (as 2) @ 'bad 'bad
                               [_ p pf] (lomk g @ t (lomk g @ d
                                  ['int d (vfs a + vfs b + pf + [['mov 'r0 (vreg a)] ['mov 'r1 (vreg b)]
-                                          ['fix '(r0 r1) (x64? g ? '(r0 r1) (lokc g)) (ovfops g nm)]
+                                          ['fix '(r0 r1) (x64? g || av? g ? '(r0 r1) (lokc g)) (ovfops g nm)]
                                           ['mov t 'r0] ['mov d 'r1] ['st p 0 t]])])))))
               x (lox g env x)))
        ; |x| is infinite: the bits shifted past the sign are inf's
@@ -1520,6 +1528,16 @@
                            (pin g 'fesc 1, pin g 'hasasm 1,
                             ['(ptr void) d ([['mov t v] ['add t t 15] ['shr t 4] ['shl t 4] ['lea u 'sp 0]
                                              ['sub u u t] ['lea 'sp u 0]] + (avz? g ? (lovz g u t)) + [['lea d 'sp 0]])])))))
+          (av? g && elem nm '("__builtin_return_address" "__builtin_frame_address"))
+           ; avr: level 0 only, as avr-gcc. the frame is the saved Y's slot above the locals, the
+           ; call's word address above it, high byte first. a caller's frame size is nowhere, so a
+           ; level past 0 refuses
+           (as @ [['num 0]]
+                  (lomk g @ d (lomk g @ t
+                     (pin g 'fesc 1, pin g 'fpin 1,
+                      ['(ptr void) d (nm = "__builtin_frame_address" ? [['lean d 'r4 0]]
+                                        [['ldu1 d 'r4 2] ['ldu1 t 'r4 3] ['shl d 8] ['or d d t]])])))
+                 _ (lono g ['call nm]))
           (elem nm '("__builtin_return_address" "__builtin_frame_address"))
            ; riscv's saved ra rides a padded push, and its saved s0 is no caller's base
            (as @ ([['num k]] && 0 <= k && !(rvx? g && 0 < k) && !(wasm? g && nm = "__builtin_return_address"))
@@ -1739,11 +1757,13 @@
                         (ge + 2 <= ngp g ? [(ge + 2) fi (rg + [[(argr g ge) <x] [(argr g (ge + 1)) <>x]]) sk pre]
                            [(ngp g) fi rg (sk + [['w2 v 8]]) pre]))
                     (wval? g ty)
-                     ; AAPCS64: an even pair, and none left closes the file; riscv splits one over the last register
-                     ((a64? g ? (gi + gi % 2) gi) @ j
-                        (? (j + 2 <= ngp g) [(j + 2) fi (rg + [[(argr g j) <x] [(argr g (j + 1)) <>x]]) sk pre]
-                           (rv64? g && j + 1 = ngp g) [(ngp g) fi (rg + [[(argr g j) <x]]) (sk + [['w ['long <>x ()] 8]]) pre]
-                           [(a64? g ? (ngp g) gi) fi rg (sk + [['w2 v 16]]) pre]))
+                     ; AAPCS64: an even pair, and none left closes the file; riscv splits a named one over the
+                     ; last register, an unnamed one takes an even pair or the stack, closing the file
+                     (: even (a64? g || rv64? g && nv <= i)
+                        ((even ? (gi + gi % 2) gi) @ j
+                           (? (j + 2 <= ngp g) [(j + 2) fi (rg + [[(argr g j) <x] [(argr g (j + 1)) <>x]]) sk pre]
+                              (rv64? g && j + 1 = ngp g) [(ngp g) fi (rg + [[(argr g j) <x]]) (sk + [['w ['long <>x ()] 8]]) pre]
+                              [(even ? (ngp g) gi) fi rg (sk + [['w2 v 16]]) pre])))
                     (lonil? g ty) s
                     (stru? ty)
                      (lopcs g ty @
@@ -2001,9 +2021,10 @@
        (fields o fs acc) (!(two? fs) ? acc (<fs @ f (fields o >fs (walk (o + <>f) <>>f acc))))
        (walk 0 ty () @ 'no ()
           l (0 < #(filter (p \ <p = 'sse) l) && #l <= 2 ? (rev l) ())))
-   ; ..and the integer rule for pieces past the registers left, or an unnamed argument's
+   ; ..and the integer rule for pieces past the registers left, or an unnamed argument's, which
+   ; va_arg reads from the gp saves on wasm too
    (rvfit g ty pcs gi fi un)
-    (!(rvhf? g) || !(any (p \ <p = 'sse) pcs) ? pcs
+    (!(rvhf? g || un && rv64? g) || !(any (p \ <p = 'sse) pcs) ? pcs
        (: ng #(filter (p \ <p = 'int) pcs)
           (un || ngp g < gi + ng || 8 < fi + #pcs - ng ? (rvint g ty) pcs)))
    ; a return in memory: SysV's memory class, AAPCS64's by-reference size
@@ -2034,8 +2055,30 @@
              '(ld r2 r0 0) '(mov r3 r2) '(add r3 r3 8) '(st r0 0 r3) ['label ld]]
        ; a gp composite: whole, from the save area while it fits, else the stack, closing the file;
        ; past 16 bytes a slot holding its copy's address
+       (al16 o) [['add o o 15] '(li r3 -16) ['and o o 'r3]]
        (? (refm? g ty) (loren2 g [['r0 p]] 'r2 (wty g) walk @ [_ a f2]
                           (lomk g @ d [ty d (fs + f2 + [['ld d a 0]])]))
+          ; a wide value: an even gp pair from the saves, else 16 bytes of the stack aligned to 16
+          (wval? g ty)
+           (loren2 g [['r0 p]] 'r2 (wty g)
+              ([['ld4 'r1 'r0 24] '(cmp r1 0) ['br 'ge lov]] + al16 'r1 +
+               ['(mov r3 r1) '(add r3 r3 16) '(st4 r0 24 r3) '(cmp r3 1) ['br 'ge lov] '(ld r2 r0 8) '(add r2 r2 r1)
+                ['jmp ld] ['label lov] '(ld r2 r0 0)] + al16 'r2 + ['(mov r3 r2) '(add r3 r3 16) '(st r0 0 r3) ['label ld]])
+            @ [_ a f2] (loload g [ty a (fs + f2)] ty 0))
+          ; a long double member is laid as a double, which no peer's HFA is
+          (stru? ty && (g 'ldtag) <>ty) (lono g ['vaarg ty])
+          ; an HFA: a member a v register's save 16 apart, gathered into a frame copy; else whole
+          ; off the stack in 8-byte slots
+          (stru? ty && hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b))
+           (: w (tsz g (hfab g ty)) nm (tsz g ty // w) tm (ntmp g ty) n8 (8 * aslots g ty)
+              (ldw ld4 ld) (w = 4 ? ld4 ld)
+              (loesc g 'r4,
+               loren2 g [['r0 p]] 'r2 (wty g)
+                  ([['ld4 'r1 'r0 28] '(cmp r1 0) ['br 'ge lov] '(mov r3 r1) ['add 'r3 'r3 (16 * nm)] '(st4 r0 28 r3)
+                    '(cmp r3 1) ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)]
+                   + catmap (i \ [[(ldw 'ldu4 'ld) 'r1 'r2 (16 * i)] [(ldw 'st4 'st) 'r4 (tm + w * i) 'r1]]) ^nm
+                   + [['lea 'r2 'r4 tm] ['jmp ld] ['label lov] '(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3) ['label ld]])
+               @ [_ a f2] [ty a (fs + f2)]))
           (stru? ty && asalign g ty <= 8 && !(hfab g ty @ b (flo? b)))
            (: n8 (8 * aslots g ty)
               (loren2 g [['r0 p]] 'r2 (wty g)
@@ -2051,7 +2094,14 @@
    ; whole slots, its value their address
    (lovaargrv g p fs ty)
     (: (at n8) (loren2 g [['r0 p]] 'r2 (wty g) ['(ld r2 r0 0) '(mov r3 r2) ['add 'r3 'r3 n8] '(st r0 0 r3)] @ [_ a f2] [a (fs + f2)])
-       (? (stru? ty && asalign g ty <= 8 && (rvhf? g && tsz g ty <= 16 || aone g ty = 'int || ipair? g ty)) (at (8 * aslots g ty) @ [a f2] [ty a f2])
+       ; a composite to 16 bytes whole slots: unnamed, riscv's floats ride the gp file too
+       (? (stru? ty && asalign g ty <= 8 && tsz g ty <= 16) (at (8 * aslots g ty) @ [a f2] [ty a f2])
+          ; past 16 bytes a slot holds its copy's address
+          (refm? g ty) (at 8 @ [a f2] (lomk g @ d [ty d (f2 + [['ld d a 0]])]))
+          ; a wide value: an aligned slot pair, the cursor rounded to 16
+          (wval? g ty)
+           (loren2 g [['r0 p]] 'r2 (wty g) ['(ld r2 r0 0) '(add r2 r2 15) '(li r3 -16) '(and r2 r2 r3) '(mov r3 r2) '(add r3 r3 16) '(st r0 0 r3)]
+            @ [_ a f2] (loload g [ty a (fs + f2)] ty 0))
           (ty = 'float || !(losv? ty)) (lono g ['vaarg ty])
           (at 8 @ [a f2] (lomkt g ty @ d [ty d (f2 + [(lofl? ty ? ['ldsd d a 0] [(ldop g ty) d a 0])])]))))
 

@@ -11,9 +11,9 @@
    ; paths are the pid's own, so two runs over one out/ keep apart
    cr-root (cr-home + "/out/.bee-" + show (getpid 0))
    _ (mkdir cr-root 493)
-   ; a session running these passes its hive down (BEE_HIVE, BEE_NAME, BEE_AS); a world would
+   ; a session running these passes its own down (LOVE_RUN, BEE_NAME, BEE_AS); a world would
    ; write its cells among the live sessions: HOME and LOVE_NEST say here
-   _ (map (\ k (setenv k ())) ["BEE_HIVE" "BEE_NAME" "BEE_AS"])
+   _ (map (\ k (setenv k ())) ["LOVE_RUN" "BEE_NAME" "BEE_AS"])
    (cr-put d nm s) (: p (open (d + "/" + nm) "w") _ (say p s) (close p))
    (cr-get p) (: f (open p "r") (hot? f ? (: s (slurp f) _ (close f) s) ()))
    (cr-dir nm cfg) (: d (cr-root + "/" + nm) _ (mkdir d 493) _ (mkdir (d + "/.love") 448) _ (mkdir (d + "/.love/etc") 448)
@@ -80,7 +80,7 @@
    (to b) ("git update-ref refs/queue/main " + b)
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main" b0])
    r (cr-feed d "BEE_NAME=alice" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 2" (to b1) "sleep 3" (to b2) "sleep 3" "cat in2" "sleep 1"])
+              ["cat in" "sleep 6" (to b1) "sleep 5" (to b2) "sleep 5" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -95,7 +95,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main"
             (cr-blob d (cr-qtext ["leader alice" "1 ghost b1 aaa h1 gating" "2 alice b2 h1 h2 waiting"]))])
    r (cr-feed d "BEE_NAME=alice" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 5" "cat in2" "sleep 1"])
+              ["cat in" "sleep 9" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -109,7 +109,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main" (cr-blob d (cr-qtext ["leader queen" "main aaa"]))])
    b1 (cr-blob d (cr-qtext ["leader queen" "main aaa" "1 ant ant aaa h1 gating"]))
    r (cr-feed d "BEE_NAME=queen" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 2" ("git update-ref refs/queue/main " + b1) "sleep 3" "cat in2" "sleep 1"])
+              ["cat in" "sleep 6" ("git update-ref refs/queue/main " + b1) "sleep 5" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test
       (0 = <r)
@@ -292,7 +292,7 @@
       (1 = <no) (cr-in (no 1) "no session to resume named nobody"))
    0)
 
-; locks through bee in a scratch BEE_LOCKS root; the test holds the one heavy ticket
+; locks through bee in a scratch LOVE_RUN; the test holds the one heavy ticket
 ; (heavy-max 1), so bee's ask queues behind it
 (: cr-l2 (cr-dir "locks" "(mem-floor 1)\n(heavy-max 1)\n(heavy-load 1000000)\n")
    lroot (cr-l2 + "/locks")
@@ -312,7 +312,7 @@
                                (call 8 "lock_release" {"name" "heavy"})]))
    (run-with args)
     (: pp (pipe 0) nul (openfd "/dev/null" 0)
-       cmd ("cd '" + cr-l2 + "' && exec env HOME='" + cr-l2 + "' LOVE_NEST='" + cr-l2 + "/.love' BEE_AS=locker BEE_LOCKS='" + lroot + "' '"
+       cmd ("cd '" + cr-l2 + "' && exec env HOME='" + cr-l2 + "' LOVE_NEST='" + cr-l2 + "/.love' BEE_AS=locker LOVE_RUN='" + cr-l2 + "' '"
             + cr-love + "' '" + cr-app + "' " + args)
        p (spawnio ["sh" "-c" cmd] nul >pp >pp [<pp] -1 0)
        _ (close >pp) _ (close nul)
@@ -461,7 +461,7 @@
    _ (hark ["git" "-C" d "update-ref" "refs/queue/main"
             (cr-blob d (cr-qtext ["leader alice" "1 far b1 aaa h1 gating" "2 alice b2 h1 h2 waiting"]))])
    r (cr-feed d "BEE_NAME=alice BEE_HOST=hd" [["in" cr-init] ["in2" [(cr-call 1 "inbox" {})]]]
-              ["cat in" "sleep 5" "cat in2" "sleep 1"])
+              ["cat in" "sleep 9" "cat in2" "sleep 1"])
    said (cr-text (cr-byid (r 1)) "1")
    _ (test (0 = <r) (1 = cr-count said "from=\"watchdog\"") (cr-in said "row 1's owner far has no live session"))
    0)

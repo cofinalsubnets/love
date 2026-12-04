@@ -3,12 +3,15 @@
 ; window a note sounds while its key is held, or while a finger is on the strip of keys; a
 ; tty never says a key was let go, so there a key is a strike that rings and dies. the horn
 ; is fed at least an eighth of a second ahead, longer than the runtime's pauses (synth-warm
-; takes the first early). a backing loop (harp's pattern text) is a vi buffer under the keys.
+; takes the first early). a backing loop (harp's pattern text) is a vi buffer under the keys, opened
+; only for a loop named.
 ; --fm FILE adds a last timbre from an op2 bank or a wad's GENMIDI. the mix goes through a bus
 ; of chorus, echo and reverb (space.c), each on its own f key. the pads (pad, glass, wash)
 ; swell in through a filter a slow lfo sweeps, and fade slowly once let go. f11 and f12 turn
 ; the volume, the horn's own, past any mixer. a phone holds it sideways: the f keys are buttons,
-; the keys a piano of two octaves a finger each, and no buffer but for a loop named.
+; the keys a piano of two octaves a finger each. it opens a
+; window wherever there is a screen (X, a phone, inle) unless --tty asks the terminal's, and one
+; that can't be had is the terminal's unless it was asked for.
 ; run: love synth [--fm FILE] [-w|--window|--tty] [LOOP]   HORN=none plays silent on a box with no card
 (module (synth synth-run synth-main synth-windowed? synth-new synth-step synth-name synth-key synth-tcode synth-tty
          synth-strike synth-feed synth-frame synth-wframe synth-timbres synth-knobs synth-knob
@@ -292,10 +295,9 @@
    st (synth-new o)
    hf (synth-horn st) hn <hf feed <>hf
    (go _) (feed (),
-           st 'dirty ? (say out (synth-frame st), flush out, pin st 'dirty 0),
+           st 'dirty ? (stage-say (synth-frame st), pin st 'dirty 0),
            keys st = 'quit || st 'over ? () (rest 4, go ()))
-   (ttytake ['hide],
-    mind go () (_ \ (hn ? (flush hn, close hn), ttygive ['hide])),
+   (mind (_ \ stage-hold ['hide] go) () (_ \ (hn ? (flush hn, close hn))),
     0))
  ; --- the window: a note sounds while its key is held. 'hv holds [key semis voice] with no
  ; end; a release fades it into 'vs ---
@@ -486,24 +488,25 @@
                                      (fill p w ((j + 1) * ww - bw2) y0 (2 * bw2) (kh * 3 // 5)
                                            (on? (semis j + 1) ? 16744448 3684408))
                                      0))))
- ; a phone opens no buffer but for a loop named
- (synth-wbuf? phone f) (!phone || 0 < #f)
- (synth-window o f)
+ ; no buffer but for a loop named
+ (synth-wbuf? f) (0 < #f)
+ ; back, the terminal's run, when no window was asked for: one that can't be had falls to it
+ (synth-window o f back)
   (: _ (synth-warm ()) st (synth-new o) vi (cite 'vi)
      side (cite 'droid 'droid-side) _ (side ? (side 1))
      win (window-open 640 (synth-top + 320) "synth")
-     (? !(tablet? win) (side ? (side 0), say err ("synth: no window (" + show win + ")\n"), flush err, 1)
+     (? !(tablet? win) (side ? (side 0), (? (back = ()) (say err ("synth: no window (" + show win + ")\n"), flush err, 1) (back 0)))
         (: hf (synth-horn st) hn <hf feed <>hf
            ph (window-thumbs win) _ (pins st 'phone ph 'fk {})
            wh (window-size win)
-           _ (tablet? vi && synth-wbuf? ph f ? (synth-wedit st vi (vi 'vi-open f) <wh (wh 1)) (synth-wlay st <wh (wh 1)))
+           _ (tablet? vi && synth-wbuf? f ? (synth-wedit st vi (vi 'vi-open f) <wh (wh 1)) (synth-wlay st <wh (wh 1)))
            (go _) (feed (),
                    each (window-events win) (synth-wstep st),
                    st 'dirty || st 'vd ? ((ph ? synth-ppaint synth-paint) st win, window-show win 0 (window-size win 1), pins st 'dirty 0 'vd 0),
                    st 'over ? () (rest 4, go ()))
            (mind go () (_ \ (hn ? (flush hn, close hn), window-close win, side ? (side 0))),
             0))))
- synth-usage "usage: love synth [--fm FILE] [-w|--window|--tty] [LOOP]   (z to / and q to ] play, the rows above them the sharps; tab the timbre, up and down the octave, f1 f2 f3 f8 reverb echo chorus shimmer and f5 f6 f7 f9 wetter, f4 the latch, f10 the loop, f11 f12 the volume, enter sends the buffer, pgup pgdn the cps, ctrl-w w the buffer and back, ctrl-w m the two side by side or one over the other, x trades them, + - = size them, esc leaves)\n       in a window a note sounds while its key is held, or a finger on the strip of keys; on a tty a key is a strike\n       on a phone the window is the default, --tty the terminal's\n       --fm: an op2 bank or a wad's GENMIDI, its instruments a last timbre, left and right choosing"
+ synth-usage "usage: love synth [--fm FILE] [-w|--window|--tty] [LOOP]   (z to / and q to ] play, the rows above them the sharps; tab the timbre, up and down the octave, f1 f2 f3 f8 reverb echo chorus shimmer and f5 f6 f7 f9 wetter, f4 the latch, f10 the loop, f11 f12 the volume, enter sends the buffer, pgup pgdn the cps, ctrl-w w the buffer and back, ctrl-w m the two side by side or one over the other, x trades them, + - = size them, esc leaves)\n       in a window a note sounds while its key is held, or a finger on the strip of keys; on a tty a key is a strike\n       where there is a screen (X, a phone) the window is the default, --tty the terminal's\n       --fm: an op2 bank or a wad's GENMIDI, its instruments a last timbre, left and right choosing"
  ; --- the pier: the keys a stage over a vi stage on the loop's text. ctrl-w then a
  ; key of wharf-wm's goes between them and lays them otherwise ---
  (synth-pier br vi f o) (: _ (synth-warm ()) st (synth-new o)
@@ -530,19 +533,21 @@
     br 'hsail hb,
     hn ? (flush hn, close hn),
     0))
- ; the window where it is asked for, or on a phone's face unless --tty asks the terminal's
- (synth-windowed? as face) (any (a \ elem a ["-w" "--window"]) as || (string? face && !(elem "--tty" as)))
+ ; the window where it is asked for, or wherever there is a screen unless --tty asks the terminal's
+ (synth-asked? as) (any (a \ elem a ["-w" "--window"]) as)
+ (synth-windowed? as here) (synth-asked? as || (here && !(elem "--tty" as)))
  ; --fm FILE first, its bank read whole or refused; -w, --window or --tty anywhere after
  (synth-main as) (: br (cite 'pier) vi (cite 'vi)
    fw (two? as && <as = "--fm") f (fw && two? >as ? <>as "")
    fm (fw ? (uread f @ r (opl-bank (two? r ? (r 1) ""))) ())
    rs0 (fw ? (two? >as ? >>as ()) as) o {'fm fm}
-   wn (synth-windowed? rs0 (getenv "LOVE_FACE"))
+   wn (synth-windowed? rs0 (window-here? ()))
    rs (filter (a \ !(elem a ["-w" "--window" "--tty"])) rs0)
+   lp (two? rs ? <rs "")
+   (term _) (? (synth-wbuf? lp && tablet? br && tablet? vi) (synth-pier br vi lp o) (synth-run o))
    (? (fw && atom? fm) (say err ("synth: " + f + ": no FM bank (an op2 file, or a wad with GENMIDI)\n"), flush err, 1)
       (1 < #rs) (say err ("synth: " + synth-usage + "\n"), flush err, 2)
-      wn (synth-window o (two? rs ? <rs ""))
-      (tablet? br && tablet? vi) (synth-pier br vi (two? rs ? <rs "") o)
-      (synth-run o)))
+      wn (synth-window o lp (synth-asked? rs0 ? () term))
+      (term 0)))
  _ (pins (cite 'verbs 'tab) 'synth (udoor 'synth synth-main synth-usage 1 1)))
 ) ; module synth

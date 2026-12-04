@@ -609,8 +609,8 @@
                (word w k) (: f (filter (\ x (starts? x k)) w) (two? f ? (snip <f #k #<f) ()))
                got (map (\ l (: w (words l) [<w (snip (w 1) 5 #(w 1)) (word w "on=") (word w "back=")]))
                         (filter (\ l (0 < find l " exit=" 0)) (? (string? sm) (lines sm) ())))
-               ; each lane's time, a line apiece in the nest's run/lanes.tsv: when, queue, row, who, head, lane, rc, secs, host
-               _ (: o (open (cite 'path 'nest 0 + "/run/lanes.tsv") "a") t (show (clock 0 // 1000))
+               ; each lane's time, a line apiece in the run directory's lanes.tsv: when, queue, row, who, head, lane, rc, secs, host
+               _ (: o (open (cite 'path 'rundir 0 + "/lanes.tsv") "a") t (show (clock 0 // 1000))
                     (? (hot? o)
                        (: _ (each (filter (\ l (0 < find l " exit=" 0)) (? (string? sm) (lines sm) ()))
                                   (\ l (: w (words l)

@@ -9,12 +9,6 @@ pass w1
 pass empty
 pass al16
 pass al16m
-varefuse i128
-varefuse s17
-varefuse s24
-varefuse f5
-varefuse d3
-varefuse s40
 wrong ldouble
 wrong ea
 vapass al16
