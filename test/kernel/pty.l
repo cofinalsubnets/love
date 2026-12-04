@@ -118,7 +118,8 @@
 
 ; a child's own stdio is closed once it has ended, wherever the scheduler's switch fell as it
 ; started: the calls before each walk the switch across the start, and the free fds are the
-; ones free before, once the signal watchers have heard their masters close
+; ones free before. the signal watchers hear their masters close in their own time, so the fds
+; are asked until they are back, to a ceiling: a leaked one never is
 (: dup (cite 'posix 'dup)
    (free _) (map (_ \ dup 0) ^16 @ fs (each fs close, fs))
    (burn n) (n < 1 ? 0 (burn (n - 1)))
@@ -126,5 +127,5 @@
    (one i) (: _ (burn (i % 64)) _ (each ^(i // 64) step) (tether ["echo" "x"] @ r (wait <r, close >r)))
    f0 (free 0)
    _ (each ^384 one)
-   _ (rest 200)
- (test (f0 = free 0)))
+   (back n) (? (f0 = free 0) 1 (n < 1) 0 (rest 50, back (n - 1)))
+ (test (back 200)))
