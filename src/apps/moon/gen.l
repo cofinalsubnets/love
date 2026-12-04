@@ -619,11 +619,12 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || av? g && llt? ty)     ; a value lo.l carries as the wide value's parts: avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128 and avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
-   (wbin ta tb) (? (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
+   (wbin ta tb) (? (ta = 'f128 || tb = 'f128) 'f128
+                   (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta (d128? tb) tb
                    (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
                    (llt? ta) ta tb)                 ; a word side converts to the wide side's type
@@ -2655,6 +2656,22 @@
                   ; love has no nan: an invalid operation (0/0, inf-inf, 0*inf) answers (), and C's is +qnan
                   ((op @ '+ (a + b) '- (a - b) '* (a * b) (a / b)) @ v (gem? v ? v 'nan))))
            'bad))))
+   ; -- binary128 constants: a tree of that type folded to its bits, each op exact then rounded
+   ; once (lex.l's fqop); an operand of another type folds in its own and widens exactly --
+   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128) ['un 'neg x] (qty? x)
+                 ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
+   ; an int or a double widened to binary128's bits, exactly; a double by its own bits (lex.l sees no fbits)
+   (qd v) (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan 112 15) 'inf (finf 0 112 15) '-inf (finf 1 112 15)
+                                              r (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
+             (fexact128 v))
+   (qfold tm e)
+    (? (atom? e) 'bad
+       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd v) 'bad)) i (qd i))
+       (e @ ['fq b] b
+            ['cast _ x] (qfold tm x)
+            ['un _ x] (qfold tm x @ 'bad 'bad b (b ^ (1 << 127)))
+            ['bin op a b] (qfold tm a @ 'bad 'bad x (qfold tm b @ 'bad 'bad y (fqop op x y @ () 'bad r r)))
+            _ 'bad))
    ; a constant int expression's C type, as parse reads the source (suffixed literals arrive cast) | ()
    (icty tm e)
     (: (both a b) (icty tm a @ ta (icty tm b @ tb (ta && tb ? (puac tm ta tb))))
@@ -2690,6 +2707,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
+     (ty = 'f128) (qfold (gtm g) ini @ 'bad 'bad b (les 16 b))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)

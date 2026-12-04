@@ -351,6 +351,20 @@
              "__LDBL_MAX__=3.40282346638528859811704183484516925e+38L")
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
+   ; where a long double is binary128, clang's values for it
+   stdf128
+    '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=36"
+      "__LDBL_MANT_DIG__=113" "__LDBL_DIG__=33" "__LDBL_DECIMAL_DIG__=36"
+      "__LDBL_MIN_EXP__=(-16381)" "__LDBL_MIN_10_EXP__=(-4931)" "__LDBL_MAX_EXP__=16384" "__LDBL_MAX_10_EXP__=4932"
+      "__LDBL_MIN__=3.36210314311209350626267781732175260e-4932L"
+      "__LDBL_MAX__=1.18973149535723176508575932662800702e+4932L"
+      "__LDBL_EPSILON__=1.92592994438723585305597794258492732e-34L"
+      "__LDBL_DENORM_MIN__=6.47517511943802511092443895822764655e-4966L"
+      "__LDBL_NORM_MAX__=1.18973149535723176508575932662800702e+4932L")
+   (lddefs tgt os l6 l)
+    (!l6 && tmldof tgt os = 'f128 ?
+       (: (key d) <(usplit 61 d) ks (map key stdf128) (filter (d \ !(elem (key d) ks)) l + stdf128))
+       l)
    (stddefs tgt sw)
     (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
     (modeldefs (tmrow tgt) +
@@ -433,8 +447,8 @@
    gnudefs '("__GNUC__=8" "__GNUC_MINOR__=1" "__GNUC_PATCHLEVEL__=0" "__GNUC_STDC_INLINE__=1")
    ; bool/true/false bare, as C23; an iso -std keeps them plain names
    (booldefs dia) (dia != 'c && '("bool=_Bool" "true=1" "false=0"))
-   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc})
-    (un ? (stddefs tgt sw + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + stddefs tgt sw
+   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc 'ld64 l6})
+    (un ? (lddefs tgt os l6 (stddefs tgt sw) + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + lddefs tgt os l6 (stddefs tgt sw)
                  ; our libc carries its whole surface on every kernel: a source asks it, not the kernel
                  + '("LvMoonlibc=1")
                  + (dia = 'moon && '("__moon__=1"))       ; the dialect's own macro: extensions on
@@ -464,7 +478,7 @@
        (f ? ["__FILE__=\(q)" "__BASE_FILE__=\(q)"]))
    ; the shared front end: source -> (1 ast stag sigs ..) | a fatal exit. the -D lines prepend
    ; to the text before the one lex, stamped 1-k..0, so every source line keeps its number
-   (cc-parse src (t @ {'is is 'ds ds 'tgt tgt 'os os 'vb vb 'dia dia 'swch sw 'mpm mp 'uch uc 'ssp sp 'fis fi 'dbg dbg}))
+   (cc-parse src (t @ {'is is 'ds ds 'tgt tgt 'os os 'vb vb 'dia dia 'swch sw 'mpm mp 'uch uc 'ssp sp 'fis fi 'dbg dbg 'ld64 l6}))
     (: ds9 (cc-defs t + filedef src mp + fincs fi)
        ; `-` is stdin, for every door; cdir answers "" (the cwd). then disk, then vb by key
        r (src = "-" ? [1 (slurp in)]
@@ -481,7 +495,7 @@
        _ (okv? lx || ccdie lx src "cc: lex error in \(src)")
        pp (mprof 'cpp (_ \ cpp <>lx (name \ sys? \ incload vb is (cdir src) name sys?) src))
        _ (okv? pp || ccdie pp src "cc: preprocessor error in \(src)")
-       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
+       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os 'ld64 l6}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
        (okv? ps || ccdie ps src "cc: parse error in \(src)",
         ; a file-scope asm's .incbin (kernel/configs.c) reads its file as a .s does
         (ps 1 @ a (<ps . (<a . (asm ? (<>a + [['tasm atx]]) (map (f \ (f @ ('tasm t) ['tasm (incbins t is src)] f)) <>a)) . >>a) . >>ps))))
@@ -615,7 +629,7 @@
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
              'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
-             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16]}
+             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()
                   (show ty @ k (peep tb k -1 @ i (? (0 <= i) i
@@ -1623,7 +1637,7 @@
              starts? a "-fdiagnostics-" || starts? a "-fmessage-length=" || starts? a "-fdebug-prefix-map=")
    ; the -m flags taken as they stand: x64 never stores below sp, a tuning is a hint, and a long
    ; double already lays as a double
-   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=" || a = "-mlong-double-64")
+   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=")
    (nostd? a) (a = "-nostdlib" || a = "-nostartfiles" ||
                a = "-nodefaultlibs" || a = "-ffreestanding")
    ; -mbranch-protection's words: clang's leaf, b-key, pc and standard (gcs) have no lane here
@@ -1642,7 +1656,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 ()}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1886,6 +1900,8 @@
           ("-Werror" . r) (flags r (pin t 'werr 1))
           ((a . r) && tol? a) (flags r t)
           ((a . r) && (fok? a || mok? a)) (flags r t)
+          ; a long double laid as a double where it is binary128; already one elsewhere
+          ("-mlong-double-64" . r) (flags r (pin t 'ld64 1))
           ; a bare `-` is an input, the source on stdin
           ("-" . r) (flags r (fpush t 'ins "-"))
           ((a . _) && (starts? a "-f" || starts? a "-m")) (udie 2 "cc: \(a) -- mooncc does not honour it")

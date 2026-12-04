@@ -47,7 +47,7 @@
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
           (k = 'flo) ['flo (cflo v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
-          (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flo (cflo v)]])
+          (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flq v]])
           ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo v)]]]]))
    (cx-wstr ps t)
     (: ety (pwel ps (tkk t))
