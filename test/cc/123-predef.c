@@ -1,5 +1,6 @@
-/* the gcc-shaped predefines (<stdint>/<limits>/<float.h> names); __LDBL_* answer
- * double's values; __LINE__ counts the TU from 1. each check adds 1: the exit code is the pass count. */
+/* the gcc-shaped predefines (<stdint>/<limits>/<float.h> names); __LDBL_* answer double's or
+ * binary128's, as long double is laid; __LINE__ counts the TU from 1. each check adds 1: the exit
+ * code is the pass count. */
 
 #include <float.h>
 
@@ -35,7 +36,7 @@ int main(void)
 	r += 1.0 + e > 1.0 && 1.0 + e / 4 == 1.0;   /* DBL_EPSILON is the real ulp */
 	r += __FLT_MANT_DIG__ == 24 && __DBL_MANT_DIG__ == 53;
 #ifdef __mooncc__
-	r += __LDBL_MANT_DIG__ == __DBL_MANT_DIG__;   /* the deliberate deviation */
+	r += __LDBL_MANT_DIG__ == (sizeof(long double) == 16 ? 113 : __DBL_MANT_DIG__);
 #else
 	r += 1;                           /* gcc's long double is its own */
 #endif
