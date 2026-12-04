@@ -36,7 +36,7 @@
 ; a tablet of 'w 'h 'paper alone is a law's screenless window: it shows nothing and its
 ; events are its 'evq. off X a selection is the window's own.
 (module '(window window-here? window-open window-paper window-size window-sized window-show window-blit window-slides? window-hold window-warp window-events window-close
-          window-own window-ask window-typing window-thumbs window-back window-wets)
+          window-own window-ask window-typing window-thumbs window-back window-wets kwin-lay)
 (borrow '(xwire posix bytes quay))
 (:
    (inle? _) (elem 'love-os (names ()) ? (elem (ev 'love-os) '(inle wasm)) 0)
