@@ -1152,7 +1152,7 @@
            (<l @ t
               (? (tkk t = 'kw && (elem (tkv t) qualkw || elem (tkv t) tyspec)) (go >l (sawty || elem (tkv t) tyspec) a td pk)
                  (tkk t != 'id) [a td pk]
-                 (tkv t = "__attribute__") (pattpk ps l @ r (go <>r sawty (max a (r 2)) td (pk | <r)))
+                 (tkv t = "__attribute__") (pattpk ps l @ r (<>r == l ? [a td pk] (go <>r sawty (max a (r 2)) td (pk | <r))))   ; bare, no `(`: the run ends
                  (tkv t = "_Alignas") (go (qskip l) sawty (max a (alignat? ps l @ n (n ? n 0))) td pk)
                  (elem (tkv t) qualid) (go (qskip l) sawty a td pk)
                  sawty [a td pk]
