@@ -33,6 +33,10 @@
    l (cc "" "LOVE_CACHE=/dev/null/c")
    m (cc bare "")
    n (cc bare ("LOVE_CACHE=" + s + "/c"))
+   ; what a child is handed: no name the user did not set; no nest reaches it by LOVE_NEST
+   (kid env) (hark (["env" "-u" "LOVE_CACHE" "-u" "LOVE_NEST" "-u" "XDG_DATA_HOME" ("HOME=" + s + "/home")] + env
+                    + [me "-e" "(: _ (borrow 'posix) (hark [\"sh\" \"-c\" \"echo ${LOVE_CACHE-unset}\"] @ r (puts >r, quit 0)))"]) @ r >r)
+   p (kid []) q (kid ["LOVE_NEST=/n"]) r (kid ["LOVE_CACHE=/x/y"]) t (kid ["LOVE_NEST="])
    _ (hark ["chmod" "755" (s + "/ro")]) _ (hark ["rm" "-rf" s])
  (test (a = "\"/x/y\"") (b = "()") (c = show (s + "/home/.love/cache")) (d = "\"/n/cache\"") (e = "()") (f = "\"/x/y\"")
        (g = "hi\nrc=0\n./c ./c/moon ./c/moon/* ")
@@ -40,5 +44,6 @@
        (i = "hi\nrc=0\n./home/.love ./home/.love/cache ./home/.love/cache/moon ./home/.love/cache/moon/* ")
        (j = "hi\nrc=0\n")
        (k = "hi\nrc=0\n")
-       (l = "hi\nrc=0\n") (m = "hi\nrc=0\n") (n = "hi\nrc=0\n")))
+       (l = "hi\nrc=0\n") (m = "hi\nrc=0\n") (n = "hi\nrc=0\n")
+       (p = "unset\n") (q = "unset\n") (r = "/x/y\n") (t = "unset\n")))
 (test_fin (), puts "cachedir: ok -- the variable, the nest's own, none when one is empty, and a link without it\n")

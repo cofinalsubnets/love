@@ -17,7 +17,7 @@
    k (con-eval (_ \ ()) {} "opens \"lush\"")
    l (opens-get 0)
    _ (unlink (opens-file 0)) _ (hark ["rm" "-rf" nest])
-   _ (setenv "LOVE_NEST" (string? old ? old ""))
+   _ (setenv "LOVE_NEST" old)
  (test (a = ()) (b = 0) (c = ["lush" "--login"]) (d = [1 1 0 0 0])
        (e = "play court") (f = ["play" "court"])
        (g = "nonesuch is no verb here") (h = f) (i = "the app's own") (j = ()) (k = "lush") (l = ["lush"])))

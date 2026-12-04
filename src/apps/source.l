@@ -518,6 +518,7 @@ else ~/.love), with lush beside it
                (src-vers? <as) (src-vers "nest")
                (say err "love nest: unknown option \(<as)\n", say err nest-usage, quit 2))
             0)
+       _ (cite 'path 'nonest? 0 ? (src-die "nest: no nest (LOVE_NEST is empty)") 0)
        home (getenv "HOME")
        _ (string? home && #home ? 0 (src-die "nest: no HOME"))
        me (selfpath 0)

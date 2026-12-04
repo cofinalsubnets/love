@@ -105,6 +105,9 @@
    ; -- the ramfs's room is the heap's, which statfs says (bsize blocks bfree ..)
    (statfs "/" @ s (two? s && 0 < s 2 <= s 1))
    ('enoent = statfs (d + "/nope"))
+   ; no nest is /dev/null: nothing under it is, or can be made
+   (mkdir "/dev/null/x" 448, !(two? (stat "/dev/null/x")))
+   (open "/dev/null/x" "w" @ q !(hot? q))
    (getenv "WFS" = ())                      ; unset is the real ()
    !(setenv "WFS" "1")
    ("1" = getenv "WFS")

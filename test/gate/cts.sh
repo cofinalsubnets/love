@@ -25,9 +25,12 @@ esac
 # the roster, one line each: <number> <cause>. these hold on every target
 roster_refuses='
 00201 a ## paste that MAKES a macro name, which is then invoked with arguments
-00204 a register-exhausted SSE-class by-value argument -- five float HFAs (the gp twin landed, this one did not)
 00216 designated RANGE initializers -- [1 ... 5] = v
 '
+# x64 and a64 keep a va_arg of a struct of long doubles refused (hfa31-34); rv64 and wasm read it
+case $arch in x64|a64) roster_refuses="$roster_refuses
+00204 a va_arg of a struct of long doubles, kept refused on x64 and a64
+" ;; esac
 # compiled clean and answered wrong: none on every target
 roster_wrong=''
 # the wasm machine's line, not the compiler's: the loader has no filesystem

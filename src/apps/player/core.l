@@ -328,11 +328,11 @@
    (core-unwatch c id) (c 'remote ? (pin c 'fs (filter (!= id * cap) (c 'fs))) (lunwatch c id))
    (core-close c) (c 'remote ? (rclose c) (lclose c))
 
-   ; --- served: a core on PLAYER_RUN/main.sock (the nest's run/player) ---
+   ; --- served: a core on the run directory's player/main.sock ---
    ; the first line is the attach's [snap]; then [ok] [err] [snap] answer commands in order
    ; and every other message is an event. a command led by a number gets its answer led by
    ; it. tasks switch at any call, so shared state is written by one task only
-   (player-dir _) (getenv "PLAYER_RUN" @ e (string? e && 0 < #e ? e (cite 'path 'nest 0 + "/run/player")))
+   (player-dir _) (cite 'path 'rundir 0 + "/player")
    (player-sock nm) "\(player-dir 0)/\(nm).sock"
    (lines-in s f) (line-of s @ () 0
                     x (: m (sound x @ (m . _) m _ ()) (f m @ 0 0 _ (lines-in s f))))
@@ -417,7 +417,7 @@
     (: nm "main"
        fs (filter (a \ !(starts? a "-")) as)
        (flag f) (elem f as)
-       (? (flag "--serve") (core-serve (core-new nm) (player-sock nm))
+       (? (flag "--serve") (core-serve (core-new nm) (player-sock nm) @ r (string? r ? (say err "player: \(r)\n", flush err, 1) r))
           (flag "--kill") (core-attach (player-sock nm) @
                             () (say err "player: no core is served as \(nm)\n", flush err, 1)
                             rc (: _ (core-send rc ['kill]) _ (core-close rc) 0))

@@ -2,7 +2,7 @@
 ; resource, and a pool of heavy slots granted first come first served, at most `max` at once
 ; and only while memory is above a floor and load below a ceiling. state is files under one root, so any session can
 ; read it and a crash leaves evidence; nothing here kills anything.
-;   (locks-root 0)                              BEE_LOCKS, /run/user/UID/love-locks, the nest's run/locks
+;   (locks-root 0)                              LOVE_RUN/locks when it names another place than the nest's run, else /run/user/UID/love-locks, the run directory's locks
 ;   (locks-acquire root nm kind who note floor max) {"granted" 1} | {"granted" 0 "position" ..}
 ;   (locks-release root nm kind who)            1 | ()
 ;   (locks-list root)                           {"exclusive" .. "heavy" .. "waiting" .. "mem_gb" ..}
@@ -161,10 +161,14 @@
        (? (two? ps) 1 ()))
 
    (locks-root _)
-    (: e (getenv "BEE_LOCKS") ru ("/run/user/" + show (getuid 0))
-       (? (string? e && 0 < #e) e
+    ; the locks are the box's, shared by every session: only a LOVE_RUN that names a place other
+    ; than the nest's run, however spelled, moves them. unset or empty, the box's root
+    ; (with no /run/user an empty one keeps them in its temp dir: it never writes the nest)
+    (: e (getenv "LOVE_RUN") d (cite 'path 'rundir 0) nr (cite 'path 'nest 0 + "/run") ru ("/run/user/" + show (getuid 0))
+       (same? a b) (: x (stat a) y (stat b) (two? x && two? y ? (x 8 = y 8 && x 11 = y 11) (a = b)))
+       (? (string? e && 0 < #e && !(same? d nr)) (d + "/locks")
           (two? (stat ru)) (ru + "/love-locks")
-          (cite 'path 'nest 0 + "/run/locks")))
+          ((string? e && 0 < #e ? nr d) + "/locks")))
 
    (locks-acquire root nm kind who note floor max)
     (kind @ 'exclusive (lk-x-take (root + "/x") (lk-slug nm) nm who note 1)

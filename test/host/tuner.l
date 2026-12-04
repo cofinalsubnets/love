@@ -70,7 +70,8 @@
            (sp 51 < sp 52) (sp 53 < sp 52) (sp 10 < -60.0)
            (30 = #ss) (has? (ss 27) "C1") (has? (ss 27) "C7") (has? (ss 26) "█")
            (has? (ss 21) "●") (has? (tuner-frame s 80 30 26) "1;38;5;148m█"))
-   ; a tall screen stands the spectrum beside the scale, nothing past its edge
+   ; a tall screen stands the spectrum beside the scale, nothing past its edge, the reading
+   ; whole on the top line
    vf (tuner-frame s 45 43)
    vs (map tuner-plain vf)
    (at? c) (foldl (\ i r (has? (vs r) c ? r i)) -1 ^43)   ; the row that names c
@@ -78,6 +79,7 @@
    _ (test (43 = #vs) !(any (r \ has? r "C1" && has? r "C7") vs) (all (r \ cols r <= 45) vs)
            (0 < at? "C7" && at? "C7" < at? "C4" && at? "C4" < at? "C1")
            (has? (vs (at? "◀")) "A3") !(has? (vs (at? "◀")) "Hz")
+           (has? <vs "A3  +0¢  220.0 Hz  ✓") !(has? <vs "tuner")
            (any (r \ has? r "1;38;5;148m█") vf))
    ; a bass's low E over 32768 frames stands 8 dB over the semitones either side
    e1 (pin (fresh ()) 'sp 1)

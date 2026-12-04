@@ -714,6 +714,13 @@
    ; x64's alone: gcc lets it go by elsewhere
    (pms? ps) (peep ps 'tgt 'x64 = 'x64)
    (pdtor ps ts base) (pdtor0 ps ts base @ dr (two? dr && pms? ps && msin? ts <>dr ? [(msent <dr) <>dr] dr))
+   ; ..with a typedef's ask a on each pointer to the run's own type, so a deref keeps it
+   (pdtora ps ts base a) (pdtor ps ts base @ dr (two? dr && 0 < a ? [([<<dr (pask <><dr base a)] + >><dr) <>dr] dr))
+   (pask ty base a)
+    (: t (qbare ty) own (qbare <>t = qbare base)
+       (qw (qof ty) (? (ptr? t) (pmk (own ? <>t (pask <>t base a)) (own ? a (2 < #t ? t 2 0)) (ptq t))
+                       (arr? t) ['arr (pask <>t base a) <>>t]
+                       t)))
    (msin? a b) (? (atom? a || a = b) () (tkk <a = 'id && elem (tkv <a) '("ms_abi" "__ms_abi__")) 1 (msin? >a b))
    (msty t) (? (fn? t) [<t <>t (2 < #t ? (t 2)) (3 < #t && elem (t 3) '(va msva) ? 'msva 'ms)]
                (two? t && elem <t '(ptr arr varr qual)) (qd? t ? ['qual <>t (msty <>>t)] (<t . (msty <>t . >>t)))
@@ -800,7 +807,7 @@
                        (peekp ts3 ":" ?
                           (pbits ps ts3 @ bw
                              (atom? bw ? () (dfin (pkbf [() bty] <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
-                       (pdtor ps ts3 bty @ dr
+                       (pdtora ps ts3 bty <>sa @ dr
                           (? (atom? dr) ()
                              (peekp <>dr ":")        ; a bitfield: append the width
                               (pbits ps <>dr @ bw
@@ -1094,13 +1101,13 @@
    (pcty0 ps ts)
     (pbty ps ts @ br
        (atom? br ? ()
-          (pdtor ps <>br <br @ dr
+          (pdtora ps <>br <br <>(specasks ps ts) @ dr
              (two? dr ? [<><dr <>dr]))))
    ; a type name with the ask its run lays on it, on the run's own type or an array of it: ((ty ask) rest)
    (pctya ps ts)
     (pbty ps ts @ br
        (atom? br ? ()
-          (pdtor ps <>br <br @ dr
+          (pdtora ps <>br <br <>(specasks ps ts) @ dr
              (two? dr ? [[(qbare <><dr) (tdbase? <><dr <br ? (tdrun ps ts) 0)] <>dr]))))
    ; what such a type name aligns to: an ask may lower as well as raise
    (tyask ps st) (0 < st 1 ? (st 1) (talign ps <st))
@@ -1110,6 +1117,7 @@
                       (max (talign ps ty) (peep (ps 'lasks) nm 0)))
          ['dot b m] (ptype ps b @ bt
                        (assoc m (stru? bt ? (peep (ps 'fasks) <>bt ())) @ f (two? f ? <>f (talign ps ty))))
+         ['deref q] (ptype ps q @ pt (ptr? pt && 2 < #pt && 0 < pt 2 ? (pt 2) (talign ps ty)))
          _ (talign ps ty))
 
    ; -- qualifiers (6.7.3) ride what holds a type: a pointer's fourth slot is its pointee's
@@ -1152,7 +1160,7 @@
            (<l @ t
               (? (tkk t = 'kw && (elem (tkv t) qualkw || elem (tkv t) tyspec)) (go >l (sawty || elem (tkv t) tyspec) a td pk)
                  (tkk t != 'id) [a td pk]
-                 (tkv t = "__attribute__") (pattpk ps l @ r (go <>r sawty (max a (r 2)) td (pk | <r)))
+                 (tkv t = "__attribute__") (pattpk ps l @ r (<>r == l ? [a td pk] (go <>r sawty (max a (r 2)) td (pk | <r))))   ; bare, no `(`: the run ends
                  (tkv t = "_Alignas") (go (qskip l) sawty (max a (alignat? ps l @ n (n ? n 0))) td pk)
                  (elem (tkv t) qualid) (go (qskip l) sawty a td pk)
                  sawty [a td pk]
@@ -1911,7 +1919,7 @@
              sct (stat ? (secat? ts @ sc (string? sc ? sc (secat? (tyattr ts0)))))   ; a block static's section, past a tag body too
              (peekp ts0 ";" ? [['decl ()] >ts0]   ; a bare definition (struct S {..};)
                 (: (one ts2)
-                    (pdtor ps ts2 base @ dr
+                    (pdtora ps ts2 base <>lal @ dr
                        (atom? dr ? ()
                           (: name <<dr ty0 (qbare <><dr) oq (qof <><dr)
                              ; a VLA local: the decl site's slot index stamps the type (gen's
@@ -2271,7 +2279,7 @@
    ; a block-scope typedef: each declarator into ps 'types, the old binding on the shadow
    ; list; file scope hands () and drops it. -> (rest sh2) | (); the remainder may be empty
    (btdefs ps base ts sh ra)
-    (pdtor ps ts base @ dr
+    (pdtora ps ts base ra @ dr
        (atom? dr ? ()
           (: nm <<dr
              old (peep (ps 'types) nm 'none)
@@ -2306,7 +2314,7 @@
        !(tyat? ps ts) ()
        (pbty ps ts @ br
           (atom? br ? ()
-             (: dr (pdtor ps <>br <br)
+             (: dr (pdtora ps <>br <br <>(specasks ps ts))
                 (atom? dr ? ()
                    ; an array or function parameter decays to a pointer (a va_list is an array)
                    (: e0 <dr ty0 (qbare <>e0) oq (qof <>e0)

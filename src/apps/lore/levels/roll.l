@@ -7,8 +7,9 @@
 ; circle sends down a beam whose spot searches the land. the ball shows its colour, a new one
 ; each time, only in the light; and the longer it is in the spot the more the beam heeds it,
 ; till it holds the ball, and the circle becomes a sun or a moon over a land the colours
-; across from the ball's
-(borrow scenery (vec sq c+ c- c* dot hash01 smooth) (world placed mine player-of land-under near-to wrapped cloud-through))
+; across from the ball's. under it all four tones: a minor seventh in the hollow, the minor
+; triad and its octave out of it, going major as the colours come
+(borrow scenery horn (vec sq c+ c- c* dot hash01 smooth) (world placed mine player-of land-under near-to wrapped cloud-through note-hz))
 
 (: lx 96.0 lz 96.0)                     ; the square, round each way
 ; the dunes: two long swells crossing and a short one on them, each a whole number of times
@@ -189,7 +190,28 @@
               'moon [(mix (ml 'd) d) (mix (ml 'c) (fl 'c))]
               'sky {'sun (fl 'day ? d [(d 0) -0.25 (d 2)]) 'cover (fl 'cover) 'dye (fl 'cloud)
                     'gradient [foot (fl 'mid) (fl 'top)] 'disc 0.0 'veil (1.0 - q) 'hour (fl 'hour)}})))
-     {'key 'beam 'move move 'frame frame 'lights lights 'env env}))
+     ; ..four tones over a root thrown once, justly: in the hollow a minor seventh, 10:12:15:18;
+     ;   out of it the seventh glides up to the octave, 10:12:15:20; and as the land takes its
+     ;   colours the third goes major with it, 4:5:6:8. each tone's phase run on from the last
+     ;   chunk's, so a glide is a glide
+     tone-k 0.03 tone-in 4.0 tone-glide 0.6 tone-w [1.0 0.8 0.8 0.7]
+     (in-bowl st) (player-of st @ () 0 b (hollow (b 'p 0) (b 'p 2) < -0.15))
+     (bus st n) (: s (peep st 'beam ())
+       (? (!(tablet? s)) ()
+          (: m (peep s 'tones () @ () (: m {'n 0 'root (note-hz (-15 + int (12.0 * hash01 (clock 0 % 1000003 + 29)))) 'ph [0.0 0.0 0.0 0.0] 'f () 'g 0.0 'up 0.0}
+                                          _ (pin s 'tones m) m) m m)
+             dt (n / (1.0 * song-rate)) up (max 0.0 (min 1.0 (m 'up + (in-bowl st ? (0.0 - dt) dt) / tone-glide)))
+             k (fallen s) R (m 'root)
+             f1 (map (* R) [1.0 (1.2 * exp (k * log (25.0 / 24.0))) 1.5 (1.8 * exp (smooth up * log (10.0 / 9.0)))])
+             f0 (m 'f @ () f1 f f) g0 (m 'g) g1 (min 1.0 (g0 + dt / tone-in))
+             j (iota n * 1.0) r (j / n) t ((m 'n + j) / song-rate) w (tau / song-rate)
+             (ph i) (m 'ph i + w * (f0 i * j + (f1 i - f0 i) * j * j / (2.0 * n)))
+             (end i) (m 'ph i + w * 0.5 * (f0 i + f1 i) * n @ x (x - tau * floor (x / tau)))
+             (voice i) (: p (ph i) (tone-w i * (sin p + 0.25 * sin (2.0 * p)) * (0.85 + 0.15 * sin (tau * 0.23 * t + i))))
+             y (tone-k * (g0 + (g1 - g0) * r) * foldl (\ a i (a + voice i)) (j * 0.0) ^4)
+             _ (pins m 'n (m 'n + n) 'ph (map end ^4) 'f f1 'g g1 'up up)
+             (y . y))))
+     {'key 'beam 'move move 'frame frame 'lights lights 'env env 'bus bus}))
 ; ..h metres up, its spot r across, searching at speed metres a second
 (: (beam h r v c) (play beam-feat [0 0 0] {'h (1.0 * h) 'r (1.0 * r) 'v (1.0 * v) 'c c}))
 
