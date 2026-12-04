@@ -1115,10 +1115,13 @@
    ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
    ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
    ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none.
-   ; avrdi.o: long long's, over di.c and dicvt.c, a long long in r25:r18 and the right one in
-   ; r17:r10 where the body's C wants them already; add, subtract, compare, negate and rotate laid
-   ; here, the compares answering in SREG, the _s8 forms taking a signed byte in r26
+   ; long long's, a long long in r25:r18 and the right one in r17:r10 where the body's C wants them
+   ; already: avr__muldi3.o and kin, a member a helper over di.c's and dicvt.c's L_ blocks, so a
+   ; link pays for what it calls; avrdi.o's add, subtract, compare, negate and rotate laid here, the
+   ; compares answering in SREG, the _s8 forms taking a signed byte in r26
    ; avrbit.o: popcount, parity, clz, ctz, ffs and bswap over bits.c, each operand where its body wants it
+   avr-dis '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3
+             __floatdisf __floatundisf __fixsfdi __fixunssfdi)
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
        hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
@@ -1127,9 +1130,8 @@
               (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
                    '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
                      __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
-             (nm = "avrdi.o")
-              (map (h \ [h (elem h '(__floatdisf __floatundisf) ? hl dl) ()])
-                   '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3 __floatdisf __floatundisf __fixsfdi __fixunssfdi))
+             (nm = "avrdi.o") ()
+             (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
              [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
@@ -1341,6 +1343,7 @@
        ndir (disk ? "\(home)lib/moonlibc/" "lib/moonlibc/")
        inc  (disk ? "\(home)include/" "include/")
        (dotobj n) (dotc? n ? "\(snip n 0 (#n - 2)).o" n)
+       (src-text p) (? disk (uread p @ q (two? q ? (q 1) "")) (vb p @ h (string? h ? h "")))
        (swap47 s) (: n #s c (cask n)
                      _ (pour c 0 s 0 n)
                      (each ^n (i \ peep c i 0 = 47 && pin c i 95), string c))
@@ -1358,17 +1361,22 @@
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
-       ; is its helpers alone, under libgcc's names, and avrhw.o, avrmul.o, avrdi.o and avrbit.o laid here
-       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()] ["avrdi.o" "" ()] ["avrbit.o" "" ()]])
+       ; is its helpers alone, under libgcc's names: a file's L_ blocks a member each, compiled
+       ; with its L_ defined, and avr-hw's members laid here
+       (? (tgt = 'avr) (foldl (a \ [o p] \ (: ls (filter (l \ starts? l "#ifdef L_") (lines (src-text p)))
+                                              (a + (two? ls ? (map (l \ (snip l 9 #l @ x ["\(snip o 0 (#o - 2))_\(x).o" p [inc] ["L_\(x)"]])) ls)
+                                                              [[o p [inc]]]))))
+                              () (nlmems (disk ? "\(home)lib/avr/" "lib/avr/"))
+                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
-   (rtflags tgt os vb is) (pins (fseed tgt 'moon) 'os os 'is is 'vb vb)
+   (rtflags tgt os vb is ds) (pins (fseed tgt 'moon) 'os os 'is is 'ds ds 'vb vb)
    ; one roster member, compiled -> [name bytes]
    (rtmem1 tgt os vb e)
-    (: nm (e 0) src (e 1) is (e 2)
+    (: nm (e 0) src (e 1) is (e 2) ds (e 3)
        [nm (!#src ? (elf-flat (tgt = 'avr ? (avr-hw nm) (mksys-bytes tgt)))
-                    (elf-flat (cc-objbytes src (rtflags tgt os vb is))))])
+                    (elf-flat (cc-objbytes src (rtflags tgt os vb is ds))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
    (rtpull srcs tgt os nostd vb imp? bare rtd)
