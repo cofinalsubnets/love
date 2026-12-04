@@ -241,7 +241,8 @@
    ; top moves under etc/ when first asked for, or is read there if it cannot ---
    (pin-path nm)
     (: n (cite 'path 'nest 0) p (n + "/etc/" + nm) o (n + "/" + nm)
-       (? (two? (stat p)) p
+       (? (cite 'path 'nonest? 0) p
+          (two? (stat p)) p
           (two? (stat o)) (: _ (mkdir (n + "/etc") 448) (rename o p = () ? p o))
           p))
    (pin-of path key)

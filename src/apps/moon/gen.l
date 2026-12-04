@@ -516,7 +516,9 @@
                  'be 'above 'above 'be 's 'ns 'ns 's 'p 'np 'np 'p 'vs 'vc 'vs)
    ; n little-endian bytes of a constant (the global initializer image)
    (les n v) (map (i \ (v >> (8 * i)) & 255) ^n)
-   (zeros n) (n >= 1 ? (0 . zeros (n - 1)))
+   ; an image's zeros: a long run is one string, which the object writer lays as a blob. a string
+   ; in an image is only ever such a run
+   (zeros n) (n >= 16 ? [(string 0 * n)] (n >= 1 ? (0 . zeros (n - 1))))
    ; a struct that rides registers by the word, which its alignment cannot carry
    (salw? g ty) (a64? g && sal? g && tal g ty < 8)
    (w2 g ty)                                       ; a 9..16B aggregate at r0: its two words' loads into r1
@@ -729,7 +731,12 @@
        opb (rx + (? (bi = "__builtin_add_overflow") '(1 200)      ; add rax,rcx
                     (bi = "__builtin_sub_overflow") '(41 200)     ; sub rax,rcx
                     '(15 175 193)))                               ; imul rax,rcx
-       (? !(arm? g)
+       (? (av? g)                       ; add/adc or sub/sbc, V the overflow
+           (: (ab mn ops) ((cite 'holo 'avr-bytes) 'avr5 mn ops) a (bi = "__builtin_add_overflow")
+              [['raw (catall [(ab (a ? 'add 'sub) '((r 24) (r 22))) (ab (a ? 'adc 'sbc) '((r 25) (r 23)))
+                              (ab 'ldi '((r 22) (im 0))) (ab 'ldi '((r 23) (im 0)))
+                              (ab 'brvc '((rel 2))) (ab 'ldi '((r 22) (im 1)))])]])
+          !(arm? g)
            [['raw (opb + '(15 144 193) + rx + '(15 182 201))]]   ; op; seto cl; movzx rcx,cl
           ; xtensa has no flags: the overflow is the sign of (a^d)&(b^d), or (a^b)&(a^d) for a sub
           ((xt? g || mp? g) && bi = "__builtin_add_overflow")
@@ -2482,7 +2489,7 @@
    (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
    (fixit? x) (two? x && <x = 'fix)
-   (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x 1)) 0 l)
+   (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x (string? x ? #x 1))) 0 l)
    ; // and %, not & and >>: a big's bitwise ops are undefined. raw bytes only: bfover feeds
    ; it merged unit bits, so bool normalization stays in imgbytes
    (imnum g ty val) (: n (tsz g ty)
@@ -2693,8 +2700,8 @@
       (ffoldw (gtm g) ini @ v
          (bad? v ? 'bad (fim g ty v)))
      (<ini = 'str && arr? ty)
-      (: t <>ini n (tsz g ty)
-         (map (i \ (i < tally t ? (t i) 0)) ^n))
+      (: t <>ini n (tsz g ty) k (min n #t)
+         (map t ^k + zeros (n - k)))
      (clarr? ty ini) (imgbytes g ty <>>ini)          ; a wide literal at file scope: its init is the image
      ; a compound literal of the object's own aggregate (gcc's constant-literal extension): its init is the image
      (<ini = 'clit && aggish? ty && two? >>ini && tsz g <>ini = tsz g ty) (imgbytes g ty <>>ini)
@@ -2763,15 +2770,22 @@
                  (<l . go >l))
        (go rows))
    ; or each unit's bytes into the flattened image; a fixup in the way (one item, eight bytes) refuses
+   ; a run of zeros the unit falls in splits: the bytes under it laid one by one, the rest runs
    (bfover g rows bytes)
     (: (lay img uoff ub)
-        (: (go l pos acc)
-            (? (atom? l) acc
+        (: e (uoff + #ub)
+           (go l pos acc)
+            (? (atom? l) (rev acc)
                (fixit? <l)
-                (pos + 8 > uoff && uoff + #ub > pos ? 'bad
-                   (go >l (pos + 8) (acc + [<l])))
-               (: b (uoff <= pos && pos < uoff + #ub ? (<l | ub (pos - uoff)) <l)
-                  (go >l (pos + 1) (acc + [b]))))
+                (pos + 8 > uoff && e > pos ? 'bad
+                   (go >l (pos + 8) (<l . acc)))
+               (string? <l)
+                (#(<l) @ n
+                   (pos + n <= uoff || e <= pos ? (go >l (pos + n) (<l . acc))
+                      (: a (max 0 (uoff - pos)) b (min n (e - pos))
+                         (go (zeros a + map (i \ 0) ^(b - a) + zeros (n - b) + >l) pos acc))))
+               (: b (uoff <= pos && pos < e ? (<l | ub (pos - uoff)) <l)
+                  (go >l (pos + 1) (b . acc))))
            (go img 0 ()))
        (fold l img)
         (atom? l ? img
@@ -3313,7 +3327,12 @@
        ; all three a signed machine word: the machine's own flag answers it (cgbuiltin's lane)
        (sw? ty) (!(usg? ty) && tsz g ty = wsize g)
        (? !(#args = 3 && elem ta ity && elem tb ity && elem tt ity && tsz g ta <= 8 && tsz g tb <= 8 && tsz g tt <= 8) ()
-          (sw? ta && sw? tb && sw? tt) ()
+          (sw? ta && sw? tb && sw? tt && !(av? g && bi = "__builtin_mul_overflow")) ()
+          (av? g && ta = tb && tb = tt && 1 < tsz g tt && bi != "__builtin_mul_overflow") (ovsame g bi args tr tt)
+          (av? g && tsz g ta <= 4 && tsz g tb <= 4) (ovnarrow g bi args ta tb tr tt)
+          (av? g && bi = "__builtin_mul_overflow"
+           && ((usg? ta && usg? tb) || ((!usg? ta || tsz g ta < 8) && (!usg? tb || tsz g tb < 8))))
+           (ovmul8 g args ta tb tr tt)
           (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
              (v n) ['var ".ov\(k)\(n)"]
              (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
@@ -3351,6 +3370,59 @@
                + (mul ? mu add)
                + [['expr ['asn (rx || ['deref (v "r")]) ['cast tt ['cond n ['un 'neg m] m]]]]])
               ['lor o ['un 'not fit]] 'int])))
+   ; ..on avr, an add or sub within one type: t wraps at its width, and the signs, or for an unsigned
+   ; the order, say whether it fit
+   (ovsame g bi args tr ty)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       add (bi = "__builtin_add_overflow")
+       U (ty @ 'short 'ushort 'int 'uint 'long 'ulong 'llong 'ullong ty)
+       a (v "a") b (v "b") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ['sexpr
+        ([(d "a" ty <args) (d "b" ty <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "t" ty ['cast ty ['bin (add ? '+ '-) ['cast U a] ['cast U b]]])
+          ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (? (usg? ty) ['bin 'lt (add ? t a) (add ? a b)]
+           add ['bin 'lt ['bin '& ['bin '^ a t] ['bin '^ b t]] z]
+           ['bin 'lt ['bin '& ['bin '^ a b] ['bin '^ a t]] z])
+        'int])
+   ; ..on avr, operands of 4 bytes or less: e, a op b exact in twice the wider one's width (unsigned
+   ; for an unsigned product), stored to *r as t, which fit when t widens back to e, and a signed t
+   ; of an unsigned product is not negative
+   (ovnarrow g bi args ta tb tr tt)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       op (? (bi = "__builtin_add_overflow") '+ (bi = "__builtin_sub_overflow") '- '*)
+       uu (op = '* && usg? ta && usg? tb)
+       W (max (tsz g ta) (tsz g tb) @ 1 (uu ? 'uint 'int) 2 (uu ? 'ulong 'long) (uu ? 'ullong 'llong))
+       e (v "e") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ['sexpr
+        ([(d "a" ta <args) (d "b" tb <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "e" W ['bin op ['cast W (v "a")] ['cast W (v "b")]]) (d "t" tt ['cast tt e])
+          ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (: ne ['bin 'ne ['cast W t] e]
+           (uu && !usg? tt ? ['lor ne ['bin 'lt t z]] ne)) 'int])
+   ; ..on avr, a product with a long long operand: lib/avr/ovf.c's helper, unsigned when both are,
+   ; gives p and whether it fit in 64 bits; then t, p stored to *r, fits as ovnarrow's. a signed
+   ; product to an unsigned long long asks the helper whether it fits that, and answers it
+   (ovmul8 g args ta tb tr tt)
+    (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
+       (v n) ['var ".ov\(k)\(n)"]
+       (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
+       u (usg? ta && usg? tb) W (u ? 'ullong 'llong) fn (u ? "__umulovdi" "__mulovdi")
+       uw (!u && usg? tt && tsz g tt = 8) _ (pin (g 'fns) fn 1, pin (g 'sigs) fn ['int ([W W ['ptr W]] + (u ? () ['int])) ()])
+       p (v "p") t (v "t") z ['num 0]
+       rx (<>>args @ ('addr ('var _)) <><>>args ())
+       ne ['lor (v "o") ['bin 'ne ['cast W t] p]]
+       ['sexpr
+        ([(d "a" ta <args) (d "b" tb <>args)] + (rx ? () [(d "r" tr <>>args)]) +
+         [(d "p" W z) (d "o" 'int ['call ['var fn] ([['cast W (v "a")] ['cast W (v "b")] ['addr p]] + (u ? () [['num (uw ? 1 0)]]))])
+          (d "t" tt ['cast tt p]) ['expr ['asn (rx || ['deref (v "r")]) t]]])
+        (? uw (v "o") (!usg? tt = !u) ne ['lor ne ['bin 'lt (u ? t p) z]]) 'int])
    ; -- the inline lane: a small (or always_inline) fn splices its body at the call site, each arg in
    ; a fresh 8-byte temp, each return into r0 then a jump to the splice's end label --
    ; an always_inline body splices without its canary, each return as written: the caller's frame is the one guarded
@@ -4929,7 +5001,7 @@
        ; an uninitialized global rides .bss unless it names its own section, as does one whose
        ; initializer images to zeros (gcc's and clang's lay); a const one stays a .rodata candidate
        (bss? nm) (!(sects nm) && (<>>(peep (g 'glob) nm 0) @ init (!(two? init) || !(consts nm) && zero? nm init)))
-       (zero? nm init) (image1 nm <>(peep (g 'glob) nm 0) init @ b (!(bad? b) && !(any (x \ x != 0) b)))
+       (zero? nm init) (image1 nm <>(peep (g 'glob) nm 0) init @ b (!(bad? b) && !(any (x \ x != 0 && !(string? x)) b)))
        ; a const global rides .rodata only if its image needs no relocation (a pointer the linker
        ; writes stays in .data, gcc's .data.rel.ro: a -pie startup writes the base there), or
        ; under -fno-pie, where no base moves it
@@ -4951,7 +5023,8 @@
            (: ge (peep (g 'glob) <gs 0)
               lbl <ge ty <>ge init <>>ge
               _ (pins g 'undecl () g 'datacause () 'clitg <gs 'clitn 0)   ; fresh per global: the refusal below names this one's cause
-              bytes (image1 <gs ty init)                ; a constant image | 'bad (label values -> 4d)
+              ; a constant image | 'bad (label values -> 4d); one with no initializer, a blob of zeros
+              bytes (!(two? init) ? [(string 0 * aup (max 1 (tsz g ty)) (wsize g))] (image1 <gs ty init))   ; cgimage's span: a word, a byte at least
               ; a refusal is neither 'r nor 'd: the 'd walk reports it, 'r steps past in silence
               roq (!(bad? bytes) && ro? <gs bytes)
               ; an aligned(N) global pads within the stream (the .o's header carries the max N), as does a type
@@ -4979,11 +5052,13 @@
                                                 (elem want '(".data" ".bss" ".rodata")) (exact (own ty init) bytes)
                                                 [<(exact (own ty init) bytes)])))))))   ; a named stream: no word's pad past the object
        ; an object's own bytes: its type's, or more where a flexible array's initializer runs past it
-       (own ty init) (max (max 1 (tsz g ty)) (imbytelen (imgbytes g ty init)))
+       (own ty init) (max (max 1 (tsz g ty)) (two? init ? (imbytelen (imgbytes g ty init)) 0))
        ; an image as its object's own bytes, and the word's padding past them apart: the object
        ; writer reads a symbol's size up to the align (modpost holds a device table to it)
        (exact n bs)
-        (: (go l k acc) (? (k <= 0 || !(two? l)) [(rev acc) l] (go >l (k - item-len <l) (<l . acc)))
+        (: (go l k acc) (? (k <= 0 || !(two? l)) [(rev acc) l]
+                           (string? <l && k < #(<l)) [(rev (snip <l 0 k . acc)) (snip <l k #(<l) . >l)]   ; a blob splits at the end
+                           (go >l (k - item-len <l) (<l . acc)))
            (go bs n () @ pp ([['raw <pp]] + (two? <>pp ? [['align 1] ['raw <>pp]]))))
        ; equal literals share one block with every label on it (C leaves them unspecified as distinct);
        ; grouped at layout, not at intern -- the codegen retry paths roll 'strs back
@@ -4992,14 +5067,9 @@
            (grp l seen ord)
             (!(two? l) ? [seen (rev ord)]
                (: p <l t <>p old (seen t)
-                  (grp >l (pin seen t (old + [<p])) (two? old ? ord (t . ord)))))
-           (lay ts seen a)
-            (!(two? ts) ? a
-               (<ts @ t
-                  (lay >ts seen (a + map (b \ ['label b]) (seen t)
-                                    + [['raw (bts t (#t - 1) () + '(0))]]))))
+                  (grp >l (pin seen t (<p . old)) (two? old ? ord (t . ord)))))
            gs (grp ss {} ())
-           (lay <>gs <gs acc))
+           (acc + catmap (t \ map (b \ ['label b]) (rev (<gs t)) + [['raw (bts t (#t - 1) () + '(0))]]) <>gs))
        ; may a named section go read-only: ro? of every member, one writable deciding for all;
        ; the const gate first, so a writable section never images anything
        (xro? nm)
@@ -5034,16 +5104,15 @@
                 (map (nm \ [nm (globs (rev (g 'globs) + rev (g 'statics)) nm () ()) (xro? nm)]) xnames @ l
                    (any (x \ bad? (x 1)) l ? 'bad l)))
           ; each switch's jump table: a label, then 4-byte self-relative entries (label differences, settled at link)
-          jt (foldl (a \ p \ a + [['align 4] ['label <p]] + [['raw <>p]])
-                    () (rev (g 'jtabs)))
+          jt (catmap (p \ [['align 4] ['label <p] ['raw <>p]]) (rev (g 'jtabs)))
           (foldl (a \ x \ a || bad? x) () [gb sb zg zs rg rs cg cs nb ib xb] ? 'bad
              [(gb + sb + clits (rev (g 'clits))) nb ib xb (zg + zs)
               (rg + rs + cg + cs + jt + strs (g 'strs) () + dbls g)])))
        ; the static compound literals, each aligned as its type asks
-       (clits l) (foldl (a \ c \ a + [['align (c 1)] ['label <c] ['raw (c 2)]]) () l)
+       (clits l) (catmap (c \ [['align (c 1)] ['label <c] ['raw (c 2)]]) l)
        ; the double pool: 8-aligned blocks in pattern order (keys are unsorted; the lay must not drift)
-       (dbls g) (foldl (a \ u \ a + [['align 8] ['label (dbname u)] ['raw ((mp? g ? rev 1) (le64 u))]])
-                       () (sort (keys (g 'dbls))))
+       (dbls g) (catmap (u \ [['align 8] ['label (dbname u)] ['raw ((mp? g ? rev 1) (le64 u))]])
+                        (sort (keys (g 'dbls))))
 
    ; every nom in a form tree, pinned into a tablet: the dead-static sweep's reference relation,
    ; over-approximate on purpose (an opcode or a register name counts too; a miss is a wild jump)

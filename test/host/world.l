@@ -1436,20 +1436,41 @@
        (has? (lv "(room [0 0 0] [4 4 4]) (mist (rgb 0 0 0) 5 2)") "(mist (rgb r g b) near far)")))
 ; a level's feat: moved with each slice of a frame's motion, its own picture laid after the
 ; level's textures and a moving light's pool's, named by feat-pic, and its light over the roller
-; showing its colour, red; glows-soft said
+; showing its colour, the green of its 'hue over the level's red; glows-soft said
 (: (fl b) (world-read ("(borrow (mesh mesh-pic)) (: t (texture 8 8 1 '((fill (rgb 0.2 0.2 0.2))))) "
                        + "(: tf {'key 'tf 'pics [(mesh-pic 4 4 (\\ x y [1.0 1.0 1.0]))] "
                        + "'move (\\ st dt (: m (peep st 'tf () @ () (: m {'n 0} (pin st 'tf m, m)) m m) _ (pin m 'n (m 'n + 1)) "
-                       + "st)) "
+                       + "_ (each (st 'balls) (b \\ pin b 'hue [0.0 1.0 0.0])) st)) "
                        + "'lights (\\ st [{'at [20.0 1.5 34.0] 'c [3.0 3.0 3.0] 'r 4.0}])}) "
                        + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 34] 0 -10) (roller 0.35 (rgb 1 0 0) 0.25) "
                        + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
    (run l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (each ^30 (_ \ (pins st 'dt (1.0 / 30.0) 'mf 0, world-move st)))
      _ (world-pens st) _ (world-pens st)
-     [(peep (peep st 'tf {}) 'n 0) (feat-pic st 'tf) #(st 'sc 'texs) (net (map (i \ st 'framed i >> 16 & 255) ^(64 * 40)))])
+     [(peep (peep st 'tf {}) 'n 0) (feat-pic st 'tf) #(st 'sc 'texs) (net (map (i \ st 'framed i >> 16 & 255) ^(64 * 40))) (net (map (i \ st 'framed i >> 8 & 255) ^(64 * 40)))])
    on (run (fl "(play tf [0 0 0] {})")) bare (run (fl ""))
- (test (on 0 = 30) (on 1 = on 2 - 1) (bare 1 = ()) (on 2 = bare 2 + 2) (on 3 > bare 3)
+ (test (on 0 = 30) (on 1 = on 2 - 1) (bare 1 = ()) (on 2 = bare 2 + 2) (on 4 - on 3 > bare 4 - bare 3)
        ((lv "(room [0 0 0] [4 4 4]) (glows-soft 2)") 'glows-soft = 2.0)
        (has? (lv "(room [0 0 0] [4 4 4]) (glows-soft 0)") "(glows-soft METRES)")))
+; the air a feat would have: its mist and moon over the level's, laid on the frame
+(: (fe b) (world-read ("(: t (texture 8 8 1 '((fill (rgb 0.5 0.5 0.5))))) (: te {'key 'te 'env (\\ st {'mist [0.0 0.0 0.6] 'moon [[0.0 1.0 0.0] [0.0 0.0 1.5]]})}) "
+                       + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 20] 0 0) (moonlight [-1 1 0] (rgb 0.5 0.5 0.5)) (mist (rgb 0.1 0.1 0.1) 2 20) "
+                       + b + " (land t [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   (blue l) (: st (world-new 64 40 l "") _ (pin st 'cut ()) _ (world-pens st) _ (world-pens st) f (st 'framed)
+     (net (map (i \ (f i & 255) - (f i >> 16 & 255)) ^(64 * 40))))
+ (test (blue (fe "(play te [0 0 0] {})")) > blue (fe "") + 64 * 40 * 20))
+; ..and its sky, painted where nothing is drawn in place of the mist's colour
+(: ls (world-read ("(: ts {'key 'ts 'env (\\ st {'sky {'sun [0.0 1.0 0.3] 'cover 'clear 'gradient [[0.0 0.6 0.0] [0.0 0.9 0.0]]}})}) "
+                   + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 20] 0 0) (moonlight [-1 1 0] (rgb 0.5 0.5 0.5)) (mist (rgb 0.1 0.1 0.1) 2 20) "
+                   + "(play ts [0 0 0] {}) (land (texture 8 8 1 '((fill (rgb 0.5 0.5 0.5)))) [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   st (world-new 64 40 ls "") _ (pins st 'cut () 'ph 0.6) _ (world-pens st) _ (world-pens st) f (st 'framed) top (map (i \ f i) ^64)
+   ; ..and what of a light gets through its cloud, a disc's and a glow's share a way
+   c (cloud-through st [[0.0 1.0 0.0] [1.0 0.2 0.0]]) _ (test (#c = 2 && all (q \ #q = 2 && all (x \ 0.0 <= x && x <= 1.0) q) c && cloud-through st [0.0 1.0 0.0] = c 0))
+ (test (all (p \ (p >> 8 & 255) > (p >> 16 & 255) + 20) top)))
+; ..all veiled, the mist's colour itself; no disc
+(: ls (world-read ("(: ts {'key 'ts 'env (\\ st {'sky {'sun [0.0 1.0 0.3] 'cover 'clear 'gradient [[0.0 0.6 0.0] [0.0 0.9 0.0]] 'disc 0.0 'veil 1.0}})}) "
+                   + "(level \"t\" (surface 'plane 40 40) (void [-4 -2 -4] [44 30 44]) (start [20 0 20] 0 0) (moonlight [-1 1 0] (rgb 0.5 0.5 0.5)) (mist (rgb 0.1 0.1 0.1) 2 20) "
+                   + "(play ts [0 0 0] {}) (land (texture 8 8 1 '((fill (rgb 0.5 0.5 0.5)))) [[[-4 0 -4] [44 0 -4]] [[-4 0 44] [44 0 44]]]))"))
+   st (world-new 64 40 ls "") _ (pins st 'cut () 'ph 0.6) _ (world-pens st) _ (world-pens st) f (st 'framed) top (map (i \ f i) ^64)
+ (test (all (p \ abs ((p >> 8 & 255) - 26) <= 2 && abs ((p >> 16 & 255) - 26) <= 2) top)))
 (test_fin ())
 (puts "world: ok\n")

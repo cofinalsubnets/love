@@ -431,7 +431,7 @@ cajafiles = src/apps/tfm.l src/apps/caja/box.l src/apps/caja/par.l src/apps/caja
 # kanren and uu: the provers, which only tests, tools and the bench borrow. bee: beeverb.l holds its verb
 # lore's engine and games, a unit a file, and the greeter that borrows its saver. lore.l, the
 # door and the registry, stays baked: it grows boot's lore module, so no carry row could raise it
-lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/apartment.l src/apps/lore/dusk.l src/apps/lore/garage.l src/apps/lore/shaft.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/wad.l src/apps/lore/saver.l src/apps/greet.l
+lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/apartment.l src/apps/lore/dusk.l src/apps/lore/garage.l src/apps/lore/shaft.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/wad.l src/apps/lore/saver.l src/apps/lore/roll.l src/apps/greet.l
 carryfiles = src/apps/kanren.l src/apps/uu.l src/apps/bee.l $(lorefiles) $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
 $(ho)/.dist.list: force_dist_list
 	@mkdir -p $(dir $@)
@@ -529,7 +529,10 @@ rt_lib = src/apps/moon/lib/moonlibc
 rt_h = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h $(rt_lib)/*.h $(rt_lib)/*/*.h)
 # the one roster: mkrt.l lays a frame per isa its groups name, and runtime-ar finds it by name.
 # wasm alone lays no mksys leaves: its jumps are wasmfn's
-rt_isas ?= x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
+rt_all = x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
+# the isas out/love carries: its own. the rest a lane takes off out/rt by -rt, and a user's
+# link from the cache, compiled at its first use
+rt_isas ?= $(hosta)
 rt_nosys = wasm
 rt_groups = sys-af sys-gl sys-mr sys-sz top net string signal fmt stdio math ctype mem proc dirent env search
 rt_sysrange = $(filter $(foreach c,$(1),$(rt_lib)/sys/$c%),$(wildcard $(rt_lib)/sys/*.c))
@@ -543,14 +546,18 @@ rt_src = $(if $(rt_src_$(1)),$(rt_src_$(1)),$(wildcard $(rt_lib)/$(1)/*.c))
 rt_src_rt = src/apps/moon/lib/rt.c
 $(foreach i,i386 t32a rv32 mips t16 t32 t32sp xtensa,$(eval rt_groups_$i = $$(rt_groups) rt))
 rt_gs = $(if $(rt_groups_$(1)),$(rt_groups_$(1)),$(rt_groups))
-rt_a = $(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),out/rt/$i/$g.a))
+rt_isa_a = $(foreach g,$(call rt_gs,$(1)),out/rt/$(1)/$g.a)
+rt_a = $(foreach i,$(rt_isas),$(call rt_isa_a,$i))
+rt_all_a = $(foreach i,$(rt_all),$(call rt_isa_a,$i))
 define rtgroup
 out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep) $$(love0)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
-$(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
+$(foreach i,$(rt_all),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
+# the lanes link every isa: each runtime built here, which their -rt names
+host: $(rt_all_a)
 # hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
 rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)
 out/rt/t32a.list: force_dist_list $(rt_t32a_a)
@@ -595,9 +602,10 @@ $(xd)/src.o: $(src_tree) src/tools/mksrc.l $(holocat_dep) $(love0)
 $(xd)/rootfs.o: out/rootfs.tar src/tools/mkblob.l $(holocat_dep) $(love0)
 	@echo 'HOLO	'$@
 	@LOVE_NO_IMAGE= $(love0) $(holocat) src/tools/mkblob.l $< $@ rootfs $(xkey)
-$(xd)/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0)
+# a lane's love carries its own isa's runtime, as the host's does
+$(xd)/moonlibc.o: $(call rt_isa_a,$(xkey)) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0)
 	@echo 'HOLO	'$@
-	@$(rtlove) src/tools/mkrt.l $@ $(xkey) $(rt_a)
+	@$(rtlove) src/tools/mkrt.l $@ $(xkey) $(call rt_isa_a,$(xkey))
 $(xd)/love: $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o
 	@echo 'MOON	'$@
 	@$(moonx) -rt out/rt $(if $(filter t32,$(xa)),,-pie) $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o -o $@

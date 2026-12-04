@@ -3,6 +3,141 @@
 ; [name under-a-lambda?]. lists and bools are test/uu.l's. test/host/uubox.l holds the laid
 ; boxset to prel.l's on random lets
 
+; --- a closure under reads: lgrow walks from x through nb, each name once; fuel more than the
+; names of U not yet seen is enough, and then the set is closed under nb but for `_` (0) ---
+(test
+ (defn lgrow (pi nb (pi x nat (list nat)) k nat s (list nat) x nat (list nat))
+   (lam nb k (nat_rect (lam q (pi s (list nat) x nat (list nat)))
+     (lam s x s)
+     (lam j ad (lam s x (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad (lcons nat x s) (nb x))
+       (orb (nateqb x 0) (lmem x s)))))
+     k)))
+ (defn lsub (pi a (list nat) b (list nat) UU)
+   (lam a b (pi z nat h (paths bool (lmem z a) true) (paths bool (lmem z b) true))))
+ (defn lsubnz (pi a (list nat) b (list nat) UU)
+   (lam a b (pi z nat h (paths bool (lmem z a) true) hz (paths bool (nateqb z 0) false) (paths bool (lmem z b) true))))
+ ; the names of U not in s
+ (defn lunseen (pi U (list nat) s (list nat) nat)
+   (lam U s (llen nat (lfilter nat (lam y (negb (lmem y s))) U))))
+ ; what s gained over s0 is closed
+ (defn lgrel (pi nb (pi x nat (list nat)) s0 (list nat) s (list nat) UU)
+   (lam nb s0 s (pi y nat hy (paths bool (lmem y s) true) hn (paths bool (lmem y s0) false)
+                  hz (paths bool (nateqb y 0) false) (lsubnz (nb y) s))))
+ (defn lgres (pi nb (pi x nat (list nat)) s0 (list nat) s (list nat) x nat UU)
+   (lam nb s0 s x (total2 a (lsub s0 s) (total2 b (paths bool (orb (nateqb x 0) (lmem x s)) true) (lgrel nb s0 s)))))
+ (defn lgfres (pi nb (pi x nat (list nat)) L (list nat) s0 (list nat) s (list nat) UU)
+   (lam nb L s0 s (total2 a (lsub s0 s) (total2 b (lsubnz L s) (lgrel nb s0 s))))))
+
+; --- the order and the bools lgrow's proof needs ---
+(test
+ (elq natgtbsucc (pi n nat m nat g (paths bool (natgtb n m) true) (paths bool (natgtb (succ n) m) true))
+   (lam n m g (istransnatgth (succ n) n m (natgthsnn n) g)))
+ ; j + 1 > a > b, so j > b
+ (elq natgtbsq (pi j nat a nat b nat g (paths bool (natgtb (succ j) a) true) h (paths bool (natgtb a b) true)
+       (paths bool (natgtb j b) true))
+   (lam j (nind j
+     (lam a (nind a (lam b g h (absurd (nopathsfalsetotrue h))) (lam a2 ih2 (lam b g h (absurd (nopathsfalsetotrue g))))))
+     (lam j2 ih (lam a (nind a (lam b g h (absurd (nopathsfalsetotrue h)))
+       (lam a2 ih2 (lam b (nind b (lam g h rfl) (lam b2 ih3 (lam g h (ih a2 b2 g h))))))))))))
+ ; j > a >= b, so j > b
+ (elq natgtble (pi j nat a nat b nat g (paths bool (natgtb j a) true) h (paths bool (natgtb (succ a) b) true)
+       (paths bool (natgtb j b) true))
+   (lam j (nind j
+     (lam a b g h (absurd (nopathsfalsetotrue g)))
+     (lam j2 ih (lam a (nind a
+       (lam b (nind b (lam g h rfl) (lam b2 ih3 (lam g h (absurd (nopathsfalsetotrue h))))))
+       (lam a2 ih2 (lam b (nind b (lam g h rfl) (lam b2 ih3 (lam g h (ih a2 b2 g h))))))))))))
+ (elq orbtrue2 (pi b bool c bool h (paths bool c true) (paths bool (orb b c) true))
+   (lam b c (ifb b (lam e h rfl) (lam e h h))))
+ (elq orbfalse1 (pi a bool b bool ha (paths bool a false) h (paths bool (orb a b) true) (paths bool b true))
+   (lam a b (ifb a (lam e ha h (absurd (nopathstruetofalse ha))) (lam e ha h h))))
+ (elq orbfalse2 (pi a bool b bool ha (paths bool a false) hb (paths bool b false) (paths bool (orb a b) false))
+   (lam a b (ifb a (lam e ha hb (absurd (nopathstruetofalse ha))) (lam e ha hb hb)))))
+
+; --- filtering by a weaker test keeps no more, and one fewer when it drops a member ---
+(test
+ (elq lfiltlen (pi p (pi a nat bool) q (pi a nat bool) H (pi y nat h (paths bool (q y) true) (paths bool (p y) true))
+       l (list nat) (paths bool (natgtb (succ (llen nat (lfilter nat p l))) (llen nat (lfilter nat q l))) true))
+   (lam p q H l (ind l rfl (lam x t ih
+     (ifb (q x)
+       (lam eq (ifb (p x) (lam ep ih) (lam ep (absurd (nopathstruetofalse (trans (sym (H x eq)) ep))))))
+       (lam eq (ifb (p x) (lam ep (natgtbsucc (succ (llen nat (lfilter nat p t))) (llen nat (lfilter nat q t)) ih)) (lam ep ih))))))))
+ (elq lfiltlt (pi p (pi a nat bool) q (pi a nat bool) H (pi y nat h (paths bool (q y) true) (paths bool (p y) true))
+       v nat hp (paths bool (p v) true) hq (paths bool (q v) false) l (list nat) hm (paths bool (lmem v l) true)
+       (paths bool (natgtb (llen nat (lfilter nat p l)) (llen nat (lfilter nat q l))) true))
+   (lam p q H v hp hq l (ind l (lam hm (absurd (nopathsfalsetotrue hm))) (lam x t ih
+     (ifb (nateqb v x)
+       (lam e hm (let px (the (paths bool (p x) true) (rw (nateqbtopaths v x e) hp))
+                 (let qx (the (paths bool (q x) false) (rw (nateqbtopaths v x e) hq))
+         (ifb (p x)
+           (lam ep (ifb (q x) (lam eq (absurd (nopathstruetofalse (trans (sym eq) qx)))) (lam eq (lfiltlen p q H t))))
+           (lam ep (absurd (nopathstruetofalse (trans (sym px) ep))))))))
+       (lam e hm (let ihv (ih hm)
+         (ifb (q x)
+           (lam eq (ifb (p x) (lam ep ihv) (lam ep (absurd (nopathstruetofalse (trans (sym (H x eq)) ep))))))
+           (lam eq (ifb (p x) (lam ep (natgtbsucc (llen nat (lfilter nat p t)) (llen nat (lfilter nat q t)) ihv)) (lam ep ihv)))))))))))
+ (elq lunseenle (pi U (list nat) s (list nat) s2 (list nat) hs (lsub s s2)
+       (paths bool (natgtb (succ (lunseen U s)) (lunseen U s2)) true))
+   (lam U s s2 hs (lfiltlen (lam y (negb (lmem y s))) (lam y (negb (lmem y s2)))
+     (lam y (ifb (lmem y s2) (lam e2 h (absurd (nopathsfalsetotrue h)))
+       (lam e2 h (ifb (lmem y s) (lam e1 (absurd (nopathstruetofalse (trans (sym (hs y e1)) e2)))) (lam e1 rfl)))))
+     U)))
+ (elq lunseenlt (pi U (list nat) s (list nat) x nat hu (paths bool (lmem x U) true) hx (paths bool (lmem x s) false)
+       (paths bool (natgtb (lunseen U s) (lunseen U (lcons nat x s))) true))
+   (lam U s x hu hx (lfiltlt (lam y (negb (lmem y s))) (lam y (negb (lmem y (lcons nat x s))))
+     (lam y (ifb (lmem y s)
+       (lam e (ifb (nateqb y x) (lam e2 h (absurd (nopathsfalsetotrue h))) (lam e2 h (absurd (nopathsfalsetotrue h)))))
+       (lam e h rfl)))
+     x (cong (lam w (negb w)) hx) (cong (lam w (negb (orb w (lmem x s)))) (nateqbrefl x)) U hu))))
+
+; --- lgrow, fuel enough: it keeps s, takes x, and what it adds is closed ---
+(test
+ (elq lgfold (pi nb (pi x nat (list nat)) U (list nat) j nat g (pi s (list nat) x nat (list nat))
+       G (pi s (list nat) x nat hk (paths bool (natgtb j (lunseen U s)) true) (lgres nb s (g s x) x))
+       L (list nat) s0 (list nat) hk (paths bool (natgtb j (lunseen U s0)) true)
+       (lgfres nb L s0 (lfoldl nat (list nat) g s0 L)))
+   (lam nb U j g G L (ind L
+     (lam s0 hk (tpair (lam z h h) (tpair (lam z h hz (absurd (nopathsfalsetotrue h)))
+       (lam y hy hn hz (absurd (nopathstruetofalse (trans (sym hy) hn)))))))
+     (lam x t ih (lam s0 hk
+       (let r (G s0 x hk)
+       (let q (ih (g s0 x) (natgtble j (lunseen U s0) (lunseen U (g s0 x)) hk (lunseenle U s0 (g s0 x) (pr1 r))))
+       (tpair (lam z h ((pr1 q) z ((pr1 r) z h)))
+       (tpair (lam z (ifb (nateqb z x)
+                (lam e h hz (let hzx (the (paths bool (nateqb x 0) false) (rw (nateqbtopaths z x e) hz))
+                  (nateqbat (lam w (paths bool (lmem w (lfoldl nat (list nat) g (g s0 x) t)) true)) z x e
+                    ((pr1 q) x (orbfalse1 (nateqb x 0) (lmem x (g s0 x)) hzx (pr1 (pr2 r)))))))
+                (lam e h hz ((pr1 (pr2 q)) z h hz))))
+         (lam y hy hn hz (ifb (lmem y (g s0 x))
+           (lam e1 (lam z h2 hz2 ((pr1 q) z ((pr2 (pr2 r)) y e1 hn hz z h2 hz2))))
+           (lam e1 ((pr2 (pr2 q)) y hy e1 hz)))))))))))))
+ (elq lgrowok (pi nb (pi x nat (list nat)) U (list nat)
+       hU (pi x nat h (paths bool (lmem x U) false) (paths (list nat) (nb x) (lnil nat)))
+       k nat s (list nat) x nat hk (paths bool (natgtb k (lunseen U s)) true) (lgres nb s (lgrow nb k s x) x))
+   (lam nb U hU k (nind k
+     (lam s x hk (absurd (nopathsfalsetotrue hk)))
+     (lam j ih (lam s x hk
+       (ifb (orb (nateqb x 0) (lmem x s))
+         (lam e (tpair (lam z h h) (tpair e (lam y hy hn hz (absurd (nopathstruetofalse (trans (sym hy) hn)))))))
+         (lam e (let hx0 (orbfalsel _ _ e) (let hxs (orbfalser _ _ e)
+           (ifb (lmem x U)
+             (lam eu (let q (lgfold nb U j (lgrow nb j) ih (nb x) (lcons nat x s)
+                              (natgtbsq j (lunseen U s) (lunseen U (lcons nat x s)) hk (lunseenlt U s x eu hxs)))
+               (tpair (lam z h ((pr1 q) z (orbtrue2 (nateqb z x) (lmem z s) h)))
+               (tpair (orbtrue2 (nateqb x 0) _ ((pr1 q) x (orbtl (nateqb x x) (lmem x s) (nateqbrefl x))))
+                 (lam y (ifb (nateqb y x)
+                   (lam ey hy hn hz (nateqbat (lam w (lsubnz (nb w) (lfoldl nat (list nat) (lgrow nb j) (lcons nat x s) (nb x)))) y x ey
+                     (pr1 (pr2 q))))
+                   (lam ey hy hn hz ((pr2 (pr2 q)) y hy (orbfalse2 (nateqb y x) (lmem y s) ey hn) hz))))))))
+             (lam eu (rw (sym (hU x eu))
+               (the (lgres nb s (lcons nat x s) x)
+                 (tpair (lam z h (orbtrue2 (nateqb z x) (lmem z s) h))
+                 (tpair (orbtrue2 (nateqb x 0) _ (orbtl (nateqb x x) (lmem x s) (nateqbrefl x)))
+                   (lam y (ifb (nateqb y x)
+                     (lam ey hy hn hz (nateqbat (lam w (lsubnz (nb w) (lcons nat x s))) y x ey
+                       (rw (sym (hU x eu)) (the (lsubnz (lnil nat) (lcons nat x s)) (lam z h2 hz2 (absurd (nopathsfalsetotrue h2)))))))
+                     (lam ey hy hn hz (absurd (nopathstruetofalse (trans (sym hy) hn))))))))))))))))))))))
+
 ; --- boxset ---
 (test
  (defn bxrd UU (total2 n nat bool))
@@ -34,12 +169,7 @@
                      (bxfirst rs (lam r d true) v) (bxlamq rs v))
      (andb (negb (nateqb m 0)) (negb (natgtb m (lpos v nm)))))))
  ; closing under reads adds each name once, so one more than the rows is fuel enough
- (defn bxadd (pi rs bxrows k nat s (list nat) x nat (list nat))
-   (lam rs k (nat_rect (lam q (pi s (list nat) x nat (list nat)))
-     (lam s x s)
-     (lam j ad (lam s x (bool_rect (lam q (list nat)) s
-       (lfoldl nat (list nat) ad (lcons nat x s) (bxanyname rs x)) (lmem x s))))
-     k)))
+ (defn bxadd (pi rs bxrows k nat s (list nat) x nat (list nat)) (lam rs k (lgrow (bxanyname rs) k)))
  ; reach: a name an earlier row's closure captures, so its slot is wanted at construction
  (defn bxreach (pi rs bxrows nm (list nat) (list nat))
    (lam rs nm (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
@@ -54,12 +184,26 @@
    (lam a v (bool_rect (lam q (list nat)) a (lcons nat v a) (orb (nateqb v 0) (lmem v a)))))
  (defn bxnz (pi v nat bool) (lam v (negb (nateqb v 0))))
  (defn bxnames (pi rs bxrows (list nat)) (lam rs (lmap bxrow nat bxname rs)))
- ; a name boxes when bound twice, read near, or, for a value, reached
+ ; a name boxes when bound twice, or a value read near or reached; a lambda bound once holds
+ ; it from the start
  (defn bxbox (pi rs bxrows v nat bool)
    (lam rs v (orb (negb (natgtb 2 (lcount v (bxnames rs))))
-               (orb (bxnear rs (bxnames rs) v) (andb (negb (bxlamq rs v)) (lmem v (bxreach rs (bxnames rs))))))))
+               (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
+ ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
+ ; to the top, order kept
+ (defn bxhoistq (pi rs bxrows (list nat))
+   (lam rs (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
+     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
+       (lam r t ih (lam s
+         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
+         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+           (andb (bxlam r) (andb (nateqb (lcount (bxname r) (bxnames rs)) 1) (lmem (bxname r) s)))))))
+       rs (lnil nat)))))
+ (defn bxhoist (pi rs bxrows bxrows)
+   (lam rs (let hs (bxhoistq rs)
+     (lcat bxrow (lfilter bxrow (lam r (lmem (bxname r) hs)) rs) (lfilter bxrow (lam r (negb (lmem (bxname r) hs))) rs)))))
  ; a set as one nat, base 8, so the kernel and the laid code compare as numbers
  (defn bxcode (pi l (list nat) nat)
    (lam l (lfoldl nat nat (lam a x (add (nat_rect (lam q nat) 0 (lam k r (add r a)) 8) x)) 0 l))))
@@ -116,6 +260,18 @@
      (rw (sym (lcountreverse v (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))
        (bxuniqonce v (bxnames rs) (lnil nat) rfl))))))
 
+; --- boxset's closure is lgrow's: a name without a row reads nothing, so fuel past the rows
+; closes what bxadd adds ---
+(test
+ (elq bxanynil (pi rs bxrows m nat a (list nat) h (paths bool (lmem m (bxnames rs)) false)
+       (paths (list nat) (lfoldl bxrow (list nat)
+         (lam a r (bool_rect (lam q (list nat)) (lcat nat a (bxrnames r)) a (nateqb m (bxname r)))) a rs) a))
+   (lam rs m (ind rs (lam a h rfl) (lam r t ih (lam a
+     (ifb (nateqb m (bxname r)) (lam e h (absurd (nopathstruetofalse h))) (lam e h (ih a h))))))))
+ (elq bxaddok (pi rs bxrows k nat s (list nat) x nat hk (paths bool (natgtb k (lunseen (bxnames rs) s)) true)
+       (lgres (bxanyname rs) s (bxadd rs k s x) x))
+   (lam rs (lgrowok (bxanyname rs) (bxnames rs) (lam x h (bxanynil rs x (lnil nat) h))))))
+
 ; --- the laid boxset: rows to and from love ---
 (: bx-names '(_ a b c d e f g x y)
    (bx-num s) (: (go l i) (? (atom? l) (scare 'bx-name s) (<l == s) i (go >l (i + 1))) (go bx-names 0))
@@ -128,8 +284,10 @@
    (bx-tl T l) (foldr (x \ t \ ['lcons T x t]) ['lnil T] l)
    (bx-tb b) (b ? 'true 'false)
    (bx-term rs) (bx-tl 'bxrow (map (r \ ['tpair (bx-num (r 0)) ['tpair (bx-tb (r 1)) (bx-tl 'bxrd (map (d \ ['tpair (bx-num <d) (bx-tb >d)]) (r 2)))]]) rs))
-   bx-set (lof 'bxset)
+   bx-set (lof 'bxset) bx-ho (lof 'bxhoist)
    (bx-laid rs) (bx-dec (bx-set (bx-enc rs)))
+   ; the hoisted rows' names, in order
+   (bx-hoist rs) ((: (go v) (v @ ('in 'lcons _ ('chain x _) t) (bx-names x . go t) ())) (bx-ho (bx-enc rs)))
    (bx-kernel rs) (vof 0 ['bxcode ['bxset (bx-term rs)]])
    (bx-laidcode rs) (lof ['bxcode ['bxset (bx-term rs)]]))
 
@@ -140,12 +298,22 @@
  (: rs '((a 0 ((b . 0))) (b 0 ())) ('(b) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; a value a lambda row reads, even under its \
  (: rs '((g 1 ((x . 1))) (x 0 ())) ('(x) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
- ; a lambda a sibling lambda calls under its \ is filled before the call: no cell
+ ; a lambda a sibling lambda calls under its \ holds it from the start: no cell
  (: rs '((f 1 ((g . 1))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; and when a value row calls that sibling first: b runs f, which reads g, before g's row
+ (: rs '((f 1 ((g . 1))) (b 0 ((f . 0))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; a lambda read bare before its row: no cell either
+ (: rs '((b 0 ((g . 0))) (g 1 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; reached: f's closure takes g's, which reads the value y, laid after f
  (: rs '((f 1 ((g . 1))) (y 0 ()) (g 1 ((y . 1)))) ('(y) = bx-laid rs && bx-kernel rs = bx-laidcode rs))
  ; `_` binds nothing
- (: rs '((_ 0 ()) (_ 0 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs)))
+ (: rs '((_ 0 ()) (_ 0 ())) ('() = bx-laid rs && bx-kernel rs = bx-laidcode rs))
+ ; hoisted: a lambda a value row reaches, through a sibling lambda too; not one read only by
+ ; a lambda, nor one bound twice
+ ('(f g b c) = bx-hoist '((b 0 ((f . 0))) (f 1 ((g . 1))) (g 1 ()) (c 1 ())))
+ ('(f g b) = bx-hoist '((f 1 ((g . 1))) (g 1 ()) (b 0 ())))
+ ('(b f f) = bx-hoist '((b 0 ((f . 0))) (f 1 ()) (f 1 ())))
+ ('(f b a) = bx-hoist '((b 0 ((f . 0))) (a 0 ()) (f 1 ((a . 1))))))
 
 ; --- against prel.l's boxset, on the book only in an unbaked LOVE_NO_MOP boot ---
 (: bx-ref (elem 'boxset (names ()) ? (ev 'boxset) ())

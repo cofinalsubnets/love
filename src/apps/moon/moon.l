@@ -139,7 +139,9 @@
    (sspdefs sp) (sp @ 1 ["__SSP__=1"] 2 ["__SSP_STRONG__=2"] 3 ["__SSP_ALL__=3"] 4 ["__SSP_EXPLICIT__=4"] ())
    (chdefs tgt uc) (filter (d \ d != "__CHAR_UNSIGNED__") (archdefs tgt) + (uchar? tgt uc = 1 ? ["__CHAR_UNSIGNED__"] ()))
    ; the OS predefines: gcc's spellings but the unprefixed linux/unix, which collide with
-   ; identifiers. takes a flag's text or love-os's nom; 'inle refuses: a compile there owes -os
+   ; identifiers, and no __linux__: moonlibc's one binary meets every kernel, so a program finds
+   ; an api by configure, not by the kernel's name. takes a flag's text or love-os's nom; 'inle
+   ; refuses: a compile there owes -os
    (toos s) ((string? s ? (name s) s) @
     'linux   'linux
     'none    'none
@@ -154,14 +156,16 @@
     (elem 'love-os (names ()) && ev 'love-os @ n
        (nom? n ? (toos n)
                  (udie 2 "cc: cannot tell which kernel this is -- name one with -os")))
-   (osdefs os0)
-    (: os (!os0 ? (host-os 0) os0)
+   ; an unnamed os is the one binary, whichever kernel runs it, never the host's: the host's
+   ; kernel is pinned to the flags where a link takes it (a mach-o, a t32 love's)
+   (osdefs os)
+    (? !os '("__unix__" "__unix")
        (os @ 'none    ()
              'freebsd '("__FreeBSD__=14" "__unix__" "__unix")   ; stable/14, whose syscall.h the tables speak
              'netbsd  '("__NetBSD__" "__unix__" "__unix")
              'dragonfly '("__DragonFly__" "__unix__" "__unix")
              'macos   '("__APPLE__" "__MACH__")
-             'linux   '("__linux__" "__linux" "__unix__" "__unix")
+             'linux   '("__unix__" "__unix")
                       (udie 2 "cc: no predefines for os \(os)")))
    ; what -mbranch-protection lays, as acle names it (gen.l's bprot): the a key, non-leaf
    (bpdefs bp) ((elem 'bti bp ? '("__ARM_FEATURE_BTI_DEFAULT=1")) + (elem 'pac bp ? '("__ARM_FEATURE_PAC_DEFAULT=1")))
@@ -1284,10 +1288,11 @@
    (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
    ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
    ; (mkrt.l -m), cut under linux like the carried ones and refused where those are. served
-   ; only whole, in roster order; a roster member short, and the cache answers, said once.
+   ; only whole, in roster order; a roster member short, and the cache answers, said once;
+   ; an isa make built none for goes to the cache unsaid.
    ; the directory is trusted to be this compiler's over these sources: make's order says so
    (rtbuilt dir home tgt os vb)
-    (? (!(string? dir) || rtcut? tgt os) ()
+    (? (!(string? dir) || rtcut? tgt os || !(sdir? (stat "\(dir)/\(tgt)"))) ()
        (: d "\(dir)/\(tgt)/"
           (add t f) (uread (d + f) @ r
                        (dota? f && two? r && ld-ar? <>r ? (foldl (t \ m \ pin t <m <>m) t (rt-armems <>r)) t))

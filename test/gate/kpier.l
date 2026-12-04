@@ -39,7 +39,7 @@
    (seen? m n) (? (has? (text 0) m) 1 (n <= 0) 0 (rest 100, seen? m (n - 1)))
    (key k) (say mon ("sendkey " + k + "\n"), flush mon, rest 150)
    (keys ks) (each ks key)
-   ok1 (seen? "/home $" 1200)                          ; lush's prompt, in the first pane
+   ok1 (seen? "~ $" 1200)                              ; lush's prompt in the first pane, at HOME
    bar (has? (text 0) "hive")                          ; the bar, its hive count at the right
    _ (keys ["e" "x" "p" "r" "spc" "5" "0" "spc" "minus" "spc" "8" "ret"])
    ok2 (seen? "42" 300)                                ; expr's answer, painted in the pane

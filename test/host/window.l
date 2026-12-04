@@ -1,6 +1,6 @@
 ; test/host/window.l -- a window on Xvfb, driven by a second wire (GetImage, XTEST, resize):
 ; keys, pointer, size, selections and INCR; the gpu's helper showing on it; a blit refused with
-; no screen; then `love synth -w` and `love play test/lore/hall.l --window`.
+; no screen; then `love synth`, a window by default under X, and `love play test/lore/hall.l --window`.
 ; skips without Xvfb
 ; run: cat test/00-init.l test/host/window.l | out/love
 (borrow 'window)
@@ -145,8 +145,8 @@
    _ (landed? it ? 0 (freeze it))
    _ (test (elem ['paste "p1\nq2"] ev6))
    _ (window-close win)
-   ; synth: q's note lit only while held; esc ends with status 0
-   ph (tether ["env" "HORN=none" ("DISPLAY=:" + show dn) "out/love" "synth" "-w"])
+   ; synth, a window unasked where there is a screen: q's note lit only while held; esc ends with status 0
+   ph (tether ["env" "HORN=none" ("DISPLAY=:" + show dn) "out/love" "synth"])
    (lastof l) (two? >l ? (lastof >l) <l)
    ; the newest window on the root once it is not ow, () at the deadline; and the root back to
    ; ow alone, a window's id coming round again once its client is gone

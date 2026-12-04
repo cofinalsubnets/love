@@ -20,6 +20,12 @@
                                    from (max 0 (#acc - #n))
                                    (0 <= findsub (snip acc2 from #acc2) n ? acc2 (go acc2)))))
                  (go ""))
+   ; ..each chunk scribed onto s, till n shows there: a diff sends only the cells that change.
+   ; answers the screen's text
+   (wire-on s p n) (: (text _) (foldl (a \ r \ (a + rowtx s r)) "" (jot (gaze s 1)))
+                      (go _) (see p @ ch (ch = -1 ? (text 0)
+                                           (scribe s (string ch + chug p), text 0 @ t (has? t n ? t (go 0)))))
+                      (go 0))
    (blank? t) (foldl (a \ ch \ (a && ch = 32)) 1 t)
    (count h n) (: k #n m #h
                   (go i c) (? (m - k < i) c
@@ -136,21 +142,22 @@
  e (run "out/love lore story" "k:q\r" 14 60)
  _ (test ((7 . 6) = at <>e))
 ; synth: an f key's escape read whole, f4 latching rather than esc leaving; ctrl-w j to the
-; buffer, where i types, and ctrl-w k back to the keys, where w plays
- sy (spawn "env HORN=none out/love synth" 30 90)
+; buffer, a loop named and never written, where i types, and ctrl-w k back to the keys, where w plays
+ sy (spawn "env HORN=none out/love synth out/tty-synth-loop" 30 90)
  sm' >sy
- a1 (wire sm' "last -")
+ ss' (h-mkscr 30 90)
+ a1 (wire-on ss' sm' "last -")
  _ (say sm' "q", flush sm')
- a2 (wire sm' "last C4")
+ a2 (wire-on ss' sm' "last C4")
  _ (say sm' "\eOS", flush sm')
- a3 (wire sm' "latched")
+ a3 (wire-on ss' sm' "latched")
  _ (say sm' "\x17j", flush sm') _ (rest 300)
  _ (say sm' "i", flush sm')
- a4 (wire sm' "INSERT")
+ a4 (wire-on ss' sm' "INSERT")
  _ (say sm' "\e", flush sm') _ (rest 300)
  _ (say sm' "\x17k", flush sm') _ (rest 300)
  _ (say sm' "w", flush sm')
- a5 (wire sm' "last D4")
+ a5 (wire-on ss' sm' "last D4")
  _ (say sm' "\e", flush sm')
  _ (waitfor <sy)
  _ (test (has? a2 "last C4") (has? a3 "latched") (has? a4 "INSERT") (has? a5 "last D4") !(has? a5 "last C5"))

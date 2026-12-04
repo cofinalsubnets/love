@@ -18,7 +18,7 @@
   test_refuzz test_reloc32 test_rtall test_root test_roster test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
   test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
-  test_uuhomgen test_uukind test_uulean test_uumx test_uusplgen test_uuvallaw test_uuwm \
+  test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
   uuvallaw uuwm vmret waits test_doomx test_doomx-run test_doomwasm-run test_gcstress_bake test_kernel_uproc test_web test_wgetnet
 
@@ -39,7 +39,7 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
-	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_raw_bake test_drat \
+	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof test_raw_bake test_drat \
 	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_cct32a test_cct16 test_cct32 \
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
@@ -50,7 +50,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
-	test_uuhomgen test_uusplgen test_uumx test_uuvallaw \
+	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
 	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
@@ -188,7 +188,7 @@ test_front: $(ho)/front $(ho)/frontseat
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
-hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/mus.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/wad.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l
+hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/mus.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/wad.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
 hostnif_tests += test/host/manifest.l   # the spreadsheet, raised off /love
 hostnif_tests += test/host/thumbkeys.l   # the arm family's questions, by a hand table
 hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
@@ -202,6 +202,8 @@ hostnif_tests += test/host/crypt.l   # the shadow hashes, against drepper's vect
 hostnif_tests += test/host/login.l   # love login over a fake root: accounts, groups, the utmp record
 hostnif_tests += test/host/greet.l test/host/opens.l   # love greet headless: its keys, its box, laid over a saver
 hostnif_tests += test/host/cachedir.l   # where the caches go: LOVE_CACHE, the nest's, or none
+hostnif_tests += test/host/rundir.l     # where run state goes: LOVE_RUN, the nest's run, or not the nest
+hostnif_tests += test/host/nonest.l     # LOVE_NEST= is no nest: readers miss, keepers refuse
 hostnif_tests += test/host/sky.l    # lore's sky: the air's tables, the clouds and the light off them
 hostnif_tests += test/host/pool.l   # the thread pool: widths, LOVE_THREADS and love.l, a fork's child
 hostnif_tests += test/host/init.l   # init's mounts: () is ok, an error says its name
@@ -978,7 +980,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v enc.v encmem.v encli.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v encli.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -1018,8 +1020,28 @@ test_mx: host $(rocq_std)/.built
 	@$(call vclean,mx)
 endif
 
+# x86-64 encoders proved to invert a decoder. the reg-direct (test/uuenc.l) and base+disp
+# (test/uuencmem.l) ones are uu's, laid by uu2l: on every case the kernel, the laid code and holo
+# agree, and llvm-mc's decoder reads the laid bytes back
+# each: the uu file, its gate script, its sweep's count, and the two lines that say it passed
+encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm
+test_encver: encver-uu encver-rocq
+.PHONY: encver-uu encver-rocq
+encver-uu: host
+	@echo TEST test/gate/encver.l test/gate/encmem.l "(the laid uu encoders: kernel, holo, llvm-mc)"
+	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
+	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
+	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
+	   cat test/00-init.l test/uu.l $$f test/gate/$$g.l | ENCVER_NOLLVM=$$n $m > out/.$$g.out 2>&1; r=$$?; \
+	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
+	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
+	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \
+	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt; \
+	 done; \
+	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm skipped: no llvm-mc)"; fi
+
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
-test_extract test_big test_encver:
+test_extract test_big encver-rocq:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs coqc + ocamlopt)"
 else
 # extract.v's normalizer, extracted to OCaml and fuzzed against ev. run the oracle once into a file
@@ -1048,14 +1070,12 @@ test_big: host $(rocq_std)/.built
 	@$(call vclean,big)
 	@rm -f test/proof/rocq/bigref.ml test/proof/rocq/bigref.mli test/proof/rocq/big_drive \
 	  test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.big_oracle.l out/.big_oracle.out
-# reference x86-64 encoders proved to invert decode, extracted and held byte-identical to holo
-encver = enc:1792:reg-direct encmem:6144:memory encli:320:immediate
-test_encver: host $(rocq_std)/.built
-	@echo TEST test/proof/rocq/enc.v test/proof/rocq/encmem.v test/proof/rocq/encli.v "(coqc round-trip proofs -> ocaml refs vs holo, byte-exact)"
-	@cd test/proof/rocq && $(coqc) -q enc.v >/dev/null && $(coqc) -q encmem.v >/dev/null && $(coqc) -q encli.v >/dev/null \
-	  && rm -f enc_ref.mli encmem_ref.mli encli_ref.mli \
-	  && $(OCAMLOPT) -w -a enc_ref.ml enc_drive.ml -o enc_drive >/dev/null \
-	  && $(OCAMLOPT) -w -a encmem_ref.ml encmem_drive.ml -o encmem_drive >/dev/null \
+# the immediate encoder, still rocq's: extracted and held byte-identical to holo
+encver = encli:320:immediate
+encver-rocq: host $(rocq_std)/.built
+	@echo TEST test/proof/rocq/encli.v "(coqc round-trip proof -> ocaml ref vs holo, byte-exact)"
+	@cd test/proof/rocq && $(coqc) -q encli.v >/dev/null \
+	  && rm -f encli_ref.mli \
 	  && $(OCAMLOPT) -w -a encli_ref.ml encli_drive.ml -o encli_drive >/dev/null
 	@for s in $(encver); do n=$${s%%:*}; r=$${s#*:}; c=$${r%%:*}; l=$${r#*:}; \
 	   o=out/.$${n}_oracle; \
@@ -1064,9 +1084,9 @@ test_encver: host $(rocq_std)/.built
 	   { [ $$r -eq 0 ] && grep -q "$$c / $$c PASS" $$o.out; } \
 	     || { echo "FAIL the $$n oracle, $$l (exit $$r):"; cat $$o.out; exit 1; }; \
 	   cat $$o.out; done
-	@$(call vclean,enc encmem encli)
-	@$(call dclean,enc encmem encli)
-	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.enc_oracle.* out/.encmem_oracle.* out/.encli_oracle.*
+	@$(call vclean,encli)
+	@$(call dclean,encli)
+	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.encli_oracle.*
 endif
 
 # src/tools/uu2lean.l: the uu corpus re-checked by Lean 4, a second kernel
@@ -1123,6 +1143,11 @@ $(eval $(call uu_corpus,uuhomgen,dest2uu,test/proto/dest.l))   # dest.l's code g
 $(eval $(call uu_corpus,uusplgen,spl2uu,test/proto/spl.l))   # spl.l's call-site compilers
 $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
+# uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
+test_uuproof: host
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l "(the let law's soundness, the hoist keeps answers)"
+	@cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok"
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
 test_wake: $(ho)/love

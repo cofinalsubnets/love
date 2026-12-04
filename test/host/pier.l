@@ -94,7 +94,7 @@
  _ (test
     ('((1 0 0 10 20)) = hb 'lay)
     (20 = gaze (scrof hb 1) 2)
-    (has? f "\e[1;1H")
+    (has? f "\e[1H")
     (has? f "hi"))
  _ (waitfor (hpid (hpane hb 1)))
  _ (close (hmas (hpane hb 1)))
@@ -116,13 +116,17 @@
 
  ; the frame composites each pane at its origin, plus a bar
  f2 (hframe hb2)
- (test (has? f2 "\e[1;1H")
+ (test (has? f2 "\e[1H")
        (has? f2 "\e[1;11H")
        (has? f2 limn-down)
        ; not row 1: the cursor lands at 1;12 even if the painter ignored pane 2
        (has? f2 "\e[2;12H")                ; pane 2's second row, one past the bar
        (has? f2 "\e[10;12H")
-       (has? f2 "\e[10;1H"),            ; pane 1's last row, at the wharf's edge
+       (has? f2 ("\e[1H\e[0;39;49m" + cats (map (_ \ "\e[10X\r\n") ^9) + "\e[10X")),   ; pane 1's rows, CR LF down the wharf's edge
+  ; the bar stands: the next frame says it not again, a relay's forgotten glass once more
+  test !(has? (hframe hb2) limn-down),
+  hrelay hb2,
+  test (has? (hframe hb2) limn-down),
 
   ; steering moves the focus and nothing else
   hsteer hb2 'left,
@@ -341,9 +345,9 @@
  _ (say m "\e_Gi=31;OK\e\\") _ (flush m)             ; yes, kitty
  outb (slurp m)
  (test (has? outb "\e_Gi=31,s=1,v=1,a=q")
-       (1 = count outb "\e_Ga=t,f=32,s=10,v=12," 0 0)
+       (1 = count outb "\e_Ga=t,f=24,s=10,v=12," 0 0)
        (has? outb "\e_Ga=p,i=")
-       (has? outb "\e_Ga=t,f=32,s=7,v=6,")
+       (has? outb "\e_Ga=t,f=24,s=7,v=6,")
        (has? outb "\e_Ga=d,d=I,i=")
        (has? outb "\e_Ga=d,d=A"),
   (: (wf p) (gather p @ g2 (two? g2 ? g2 (rest 2, wf p))) (wf <md)),
@@ -474,15 +478,15 @@
                        + "git init -q " + d + "/repo; cd " + d + "/repo; "
                        + "h=$(printf '# header\\nleader x\\n7 alice feat - - waiting  # n\\n8 bob b2 - - waiting\\n' | git hash-object -w --stdin); "
                        + "git update-ref refs/queue/main $h")])
-   _ (setenv "BEE_HIVE" (d + "/hive"))
+   _ (setenv "LOVE_RUN" d)
    _ (setenv "GIT_DIR" (d + "/repo/.git"))
    hv (pier-hive 0)
    qs (pier-queues 0)
    bx (pier-barx 0)
    x1 (bx ())
-   _ (setenv "BEE_HIVE" (d + "/none"))
+   _ (setenv "LOVE_RUN" (d + "/none"))
    x2 (bx ())                                                ; within ten seconds: as it was
-   _ (setenv "BEE_HIVE" "")
+   _ (setenv "LOVE_RUN" ())
    _ (setenv "GIT_DIR" "")
    _ (hark ["rm" "-rf" d])
    (test (1 = hv)
@@ -492,11 +496,11 @@
 
 ; a pane never attaches to the pier it is in (PIER names it): refused, nothing started
 (: d ("out/.pier-in-" + show (getpid 0))
-   _ (setenv "PIER_RUN" d)
+   _ (setenv "LOVE_RUN" d)
    _ (setenv "PIER" (pier-sock "zz"))
    r (pier-main ["new" "-s" "zz"])
-   _ (setenv "PIER" "") _ (setenv "PIER_RUN" "")
-   (test (1 = r) !(two? (stat (d + "/zz.sock")))))
+   _ (setenv "PIER" "") _ (setenv "LOVE_RUN" ())
+   (test (1 = r) !(two? (stat (d + "/pier/zz.sock")))))
 
 ; tmux's keys after the prefix: % and " split, arrows steer, o goes round, the prefix itself is literal
 (: pi (pipe 0) kr (fdopen <pi) kw (fdopen >pi)
@@ -528,7 +532,7 @@
 ; outside, ls leaving the attached client be, attach to none refused, kill-session ending it
 (: d ("out/.pier-cmd-" + show (getpid 0))
    _ (hark ["rm" "-rf" d])
-   _ (setenv "PIER_RUN" d) _ (setenv "PIER" "")
+   _ (setenv "LOVE_RUN" d) _ (setenv "PIER" "")
    (p as) (hark ("out/love" . "pier" . as))
    (rd s ms) (: (go acc t) (? (t <= 0) acc
                                (cue? s) (see s @ b (b < 0 ? acc (go (acc + string b) t)))
@@ -538,7 +542,7 @@
    ls0 (p ["ls"])
    dup (p ["new" "-d" "-s" "c"])
    none (p ["attach" "-t" "nosuch"])
-   s (connect ['unix (d + "/c.sock")])
+   s (connect ['unix (d + "/pier/c.sock")])
    _ (say s (pier-size 12 60), flush s)
    _ (rd s 800)
    sp (p ["split-window" "-h" "-t" "c" "sh" "-c" "echo SPL''IT; read x; echo GOT$x; sleep 20"])
@@ -554,8 +558,8 @@
    kl (p ["kill-session" "-t" "c"])
    o4 (rd s 1500)
    _ (rest 300)
-   gone !(two? (stat (d + "/c.sock")))
-   _ (close s) _ (setenv "PIER_RUN" "") _ (hark ["rm" "-rf" d])
+   gone !(two? (stat (d + "/pier/c.sock")))
+   _ (close s) _ (setenv "LOVE_RUN" ()) _ (hark ["rm" "-rf" d])
    (test (0 = <r0) (has? >ls0 "c")
          (0 != <dup) (0 != <none)
          (0 = <sp) (has? o1 "SPLIT")
@@ -568,8 +572,8 @@
 ; the server outlives its clients; the next client sees the screen; the last exit ends it
 (: d ("out/.pier-srv-" + show (getpid 0))
    _ (hark ["rm" "-rf" d])
-   _ (setenv "PIER_RUN" d)
-   path (d + "/s.sock")
+   _ (setenv "LOVE_RUN" d)
+   path (d + "/pier/s.sock")
    md (tether ["out/love" "pier" "--serve" "s"])
    (rd s ms) (: (go acc t) (? (t <= 0) acc
                                (cue? s) (see s @ b (b < 0 ? acc (go (acc + string b) t)))
@@ -590,7 +594,7 @@
    o3 (rd s2 4000)
    _ (rest 300)
    gone !(two? (stat path))
-   _ (setenv "PIER_RUN" "")
+   _ (setenv "LOVE_RUN" ())
    _ (hark ["rm" "-rf" d])
    (test (hot? s1) (has? o1 "\e[?1049h")
          (has? o1b "HARBOUR")
@@ -617,9 +621,9 @@
    _ (hrelay hb)
    f5 (hframe hb)
    (test (has? f1 "ant") (has? f1 "dog")
-         !(has? f2 "ant") !(has? f2 "\e[1;1H")
-         (has? f3 "\e[1;4r\e[4;1H\eD\e[r") (has? f3 "eel") !(has? f3 "bee") !(has? f3 "dog")
-         (has? f4 "\e[1;4r\e[1;1H\eM\e[r") (has? f4 "ant") !(has? f4 "cat")
+         !(has? f2 "ant") !(has? f2 "\e[1H")
+         (has? f3 "\e[1;4r\e[4H\eD\e[r") (has? f3 "eel") !(has? f3 "bee") !(has? f3 "dog")
+         (has? f4 "\e[1;4r\e[1H\eM\e[r") (has? f4 "ant") !(has? f4 "cat")
          (has? f5 "ant") (has? f5 "dog")))       ; a relay forgets the glass
 
 (hark ["rm" "-rf" pier-nest])

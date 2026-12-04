@@ -4,7 +4,8 @@
 ; them in a second kernel. skips are counted.
 ; a def exports iff it is translatable and every global it mentions exports. the one `axm`,
 ; univalence, is postulated as a universe-polymorphic Axiom, so the tower above it exports too.
-; a defind is an Inductive, whose nm_rect rocq lays as uu does.
+; a defind is an Inductive, whose nm_rect rocq lays as uu does. a defvcs run's obligations lay as
+; one section: the binders they share once, each obligation a sealed lemma.
 ; Run: out/love src/tools/uu2coq.l > test/proof/rocq/uugen.v   then  coqc test/proof/rocq/uugen.v
 
 (borrow 'posix)
@@ -40,6 +41,8 @@
    _ (load (open "test/uuval.l" "r"))
    _ (load (open "test/uuvalband.l" "r"))
    _ (load (open "test/uuvallaw.l" "r"))
+   _ (load (open "test/uuenc.l" "r"))
+   _ (load (open "test/uuencmem.l" "r"))
    _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
    bs (intern "\\")
    sugar (cite 'uu 'sugar)
@@ -67,7 +70,13 @@
                 (inq? c) (: nm (c 1) cs (map (k \ [<k (tel (k 1)) (sugar (k 2))]) (drop 4 c))
                           ['ind nm [(tel (c 2)) (tel (c 3)) cs] () (nm . ((intern "\(nm)_rect") . (map cap cs)))]))
    (run-q? c) (two? c && <c = 'defvcs)
-   (run-of c acc) (foldl (a \ e \ ['def <e (sugar (e 1)) (sugar (e 2))] . a) acc (vcs-of >c))
+   ; a run's obligation keeps the run's key and how many binders it shares with the run, the
+   ; context's and the run's own: its statement's depth less its goal's
+   (pidepth t) (two? t && <t = 'pi ? (1 + pidepth (t 3)) 0)
+   (run-of c acc)
+    (: key (show (c 1) + "/" + show (c 2))
+     (foldl (a \ e \ (: T (sugar (e 1)) (['def <e T (sugar (e 2)) [key (pidepth T - pidepth (sugar (last (e 1 2))))]] . a)))
+            acc (vcs-of >c)))
    (kids ks acc) (two? ks ? (kids >ks (? (deq? <ks || elq? <ks || axq? <ks || inq? <ks) (entry <ks . acc) (run-q? <ks) (run-of <ks acc) acc)) acc)
    (gather fs acc) (two? fs ?
                       (gather >fs (<fs @ F
@@ -75,7 +84,7 @@
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
    (app2 a b) (two? a ? (<a . app2 >a b) b)   ; not `cat`: the local cat is the string fold
-   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open (uvd + "uuinfvc.l") "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open (uvd + "uuzbvc.l") "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open (uvd + "uumagvc.l") "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open (uvd + "uuzxvc.l") "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (reads (open "test/uuvallaw.l" "r"))))))))))))))))))))) ())
+   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open (uvd + "uuinfvc.l") "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open (uvd + "uuzbvc.l") "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open (uvd + "uumagvc.l") "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open (uvd + "uuzxvc.l") "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (app2 (reads (open "test/uuvallaw.l" "r")) (app2 (reads (open "test/uuenc.l" "r")) (reads (open "test/uuencmem.l" "r"))))))))))))))))))))))) ())
 
    ; a gathered def must be whole (a paren slip reads () as the term) and pinned (a partial
    ; defn is a truthy closure that pins nothing). `== ()`, not `!`: a term of 0 is legal.
@@ -206,7 +215,42 @@
       "(* sum_rect, the target first: elaborated left to right, so its sides are fixed before the methods *)\n"
       "Definition sum_rect_s {A B : Type} (s : sum A B) (P : sum A B -> Type)\n"
       "  (f : forall a : A, P (inl a)) (g : forall b : B, P (inr b)) : P s := sum_rect P f g s.\n\n"]))
-   _ (map (e \ (dot (emit e))) exports)
+   ; --- a run of obligations: the binders they share said once as section variables,
+   ; each obligation a lemma over the rest, sealed. `Proof using All` abstracts every variable
+   ; at End, so each statement outside is the one uu checked ---
+   (vcx e) (<e = 'def && #e > 4 ? (e 4) ())
+   (ppeel k t) (k = 0 ? t (ppeel (k - 1) (t 3)))
+   (lpeel k t) (k = 0 ? t (lpeel (k - 1) (t 2)))
+   (cxvars k t) (k = 0 ? "" ("Variable " + bvar (t 1) + " : " + u2c (t 2) + ".\n" + cxvars (k - 1) (t 3)))
+   (vclem k e) (cat ["Lemma " (rocqn (e 1)) " : " (u2c (ppeel k (e 2))) ".\n"
+                     "Proof using All. exact (" (u2c (lpeel k (e 3))) "). Qed.\n"])
+   ; a section variable is said once: a shared binder whose name an earlier one took is renamed
+   ; by its place, the same in every obligation of the run, through what it scopes
+   (sb x y t) (? (nom? t) (t = x ? y t)
+                 !(two? t) t
+                 (elem <t '(pi total2 let)) [<t (t 1) (sb x y (t 2)) (t 1 = x ? (t 3) (sb x y (t 3)))]
+                 (<t = 'lam) ['lam (t 1) (t 1 = x ? (t 2) (sb x y (t 2)))]
+                 (map (sb x y) t))
+   (occ y t) (? (nom? t) (t = y) (two? t) (foldl (\ a u (a || occ y u)) 0 t) 0)
+   (fresh x j T B) (: y (intern (string x + "_r" + show j))
+                    (occ y T || occ y B ? (scare 'uu2coq-fresh y) y))
+   (ren k j T B seen)
+    (? (k = 0) [T B]
+       (T 1 != B 1) (scare 'uu2coq-run-lam [(T 1) (B 1)])
+       (: x (T 1)
+          y (peep seen x 0 ? (fresh x j (T 3) (B 2)) x)
+          T3 (y = x ? (T 3) (sb x y (T 3)))  B2 (y = x ? (B 2) (sb x y (B 2)))
+          r (ren (k - 1) (j + 1) T3 B2 (pin seen y 1))
+          [['pi y (T 2) <r] ['lam y (r 1)]]))
+   (renamed k e) (ren k 0 (e 2) (e 3) {} @ [T B] [<e (e 1) T B])
+   (section i c es)
+    (: k (c 1) s ("uu_run" + show i) rs (map (renamed k) es)
+     (cat [("Section " + s + ".\n") (cxvars k (<rs 2)) (cat (map (vclem k) rs)) ("End " + s + ".\n")]))
+   ; consecutive exports of one run, in order: [c es], c () for a lone entry
+   runs (foldr (\ e a (: c (vcx e)
+                       (c != () && two? a && <<a != () && <<<a = <c ? ([c (e . <a 1)] . >a) ([c [e]] . a))))
+               () exports)
+   _ (foldl (\ i r (r @ [c es] (c = () ? (dot (emit <es), i) (dot (section i c es), i + 1)))) 0 runs)
    ; --- the bridge: uu's nat ops restated on Nat.* (spec.v's vocabulary), tactic proofs ---
    _ (dot (cat ["\n"
      "(* === bridge: uu's nat ops ARE Coq's standard ones, so the laws above land on\n"

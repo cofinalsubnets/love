@@ -253,8 +253,9 @@ prim : ID { (cx-id ps $1) }
                                          "__builtin_constant_p" "__builtin_object_size" "__builtin_dynamic_object_size"
                                          "__builtin_assume_aligned" "__builtin_extract_return_addr" "__builtin_parity"
                                          "__builtin_parityl" "__builtin_parityll" "__builtin_choose_expr"])) +
-             ; _Alignof takes a type-name alone; gcc's __alignof__ an expression too
-             [["_Alignof" "ALIGNTY" 15] ["__alignof__" "ALIGNOF" 15] ["__extension__" "EXT" 18]
+             ; _Alignof takes a type-name alone; gcc's __alignof__ (and __alignof) an expression too
+             [["_Alignof" "ALIGNTY" 15] ["__alignof__" "ALIGNOF" 15] ["__alignof" "ALIGNOF" 15]
+              ["__extension__" "EXT" 18]
               ["__attribute__" "STMT" 19] ["_Static_assert" "STMT" 19] ["asm" "STMT" 19]
               ["__asm__" "STMT" 19] ["__asm" "STMT" 19] ["__label__" "DECL" 20]] +
              ; the words a type may begin with, past its qualifiers: the rest are typedef names

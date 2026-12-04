@@ -55,7 +55,7 @@ gstatic() {
   $GCC -O0 -w -static $gf -o "$1" "$2"
 }
 a64_via=qemu
-int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops"
+int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops 411-vaw128"
 # the bare boards': what wants a libc we do not link, and what assumes a 64-bit long; gcc's arm build
 # follows no frame chain past level 1, so no witness for 297
 boardnolibc="callpark 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
@@ -284,18 +284,18 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz 160-rangeinit
-      220-gnulibshapes 230-gnuc 253-case-range 256-inline-retaddr 260-inline-overflow
-      261-overflow-types 262-inline-weight 265-atomics 268-overflow-p 269-builtin-alloca
-      280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left 349-inline-body
-      352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse"
+    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
+      220-gnulibshapes 253-case-range 265-atomics
+      269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
+      352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
+      412-vaagg"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
       279-packed-bitfield 325-init-fold 347-kernel-forms 358-alignof 359-bfvalue 360-bfwide 361-bfpack
       400-packed-member"
     nolibc="110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 162-constexpr
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       164-switchtab 165-constcond 166-condconv 228-strictalign 283-splitsexpr 298-malloc-wrap
       300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes
       345-jmpsave 348-libcmore 353-intuint 354-idioms 356-vafnval 390-qualon callpark"
@@ -303,7 +303,7 @@ case $tgt in
     # past a 2-byte int or a 4-byte double), refused at one level only, past the 328p's 2 KB of ram,
     # or near a minute on qemu's uno
     skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 207-repstring
-      215-tablerows 216-namedvarargs 217-chainorder 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
+      215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
       351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
@@ -312,7 +312,7 @@ case $tgt in
       145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl 172-condsplice
       175-offsetof 189-asmbits 192-anonunion 193-bswapcase 196-locallabel 197-ffsdigit
       202-asmdeadimm 209-procasm 212-narrowstore 213-postinc 214-bytegather 218-unsignedtypes
-      224-uprom 231-packunion 259-mode 263-swrap-table 271-asm-vector 284-asm-kr 287-sexpr-asm
+      224-uprom 231-packunion 259-mode 263-swrap-table 268-overflow-p 271-asm-vector 284-asm-kr 287-sexpr-asm
       291-enumahead 306-attrlist 311-coldsplit 313-desigover 316-rot64 320-mimm 322-typedef-aligned
       326-enum-wide 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
@@ -363,8 +363,10 @@ case $tgt in
     } ;;
   *) echo "ccbat.sh: unknown target $tgt" >&2; exit 1 ;;
 esac
-# x64's sse and __int128 va_arg: the 32-bit targets have no __int128 lane, a64 rv64 wasm no such va_arg yet
-refuse="$refuse 403-vaarg-sse"
+# the sse and __int128 va_arg: no __int128 lane at 32 bits; t32's four words and avr's signature
+# have no variadic one
+case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
+case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"

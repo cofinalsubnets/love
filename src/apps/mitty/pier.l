@@ -86,7 +86,9 @@
 
  ; --- the frame -------------------------------------------------------------
  ; limn paints; pier only says which grid goes where
- (hbars j hb) (limn-bars j (wharf-bars (hb 'plan) (hlr hb) (hb 'cols)))
+ ; the bars, said when they move or the glass was forgotten: panes never write their cells
+ (hbars j hb) (wharf-bars (hb 'plan) (hlr hb) (hb 'cols) @ bs
+                (bs = peep hb 'bars () ? 0 (pin hb 'bars bs, limn-bars j bs)))
 
  ; --- the bar: the bottom row, when 'bar is 1 -- the faces (the shown one lit), what has
  ; the keyboard, and on the right 'bart: the caller's 'barx text and the wall clock ---
@@ -118,58 +120,17 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
- ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
- ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
- (hglaze hb) (pins hb 'seen {} 'barl ())
- ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
- (hpaint j hb b s pk)
-  (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
-     seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
-     (pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk (peep seen id ()))))
- ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
- ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
- (hfree j hb)
-  (: live {} seen {}
-     (look ib) (peep seen ib 0 ? 0
-                  (: _ (pin seen ib 1) p (hpane hb ib) s (two? p ? (peep (hbox p) () 0) 0)
-                     (map (sl \ (picture s sl 2 @ g (charm? g ? (pin live (ib * 1048576 + (g & 1048575)) 1) 0)))
-                          (jot 128))))
-     (keep t id) (look (id // 1048576),
-                  peep live id 0 ? (pin t id 1) (say j ("\e_Ga=d,d=I,i=" + show id + ",q=2\e\\"), t))
-     (pin hb 'sent (foldl keep {} (sort (keys (hb 'sent))))))
- ; kitty (pics 1): every placement goes, the ones in view come back. sixels (pics 2) are
- ; resent only when they move, old cells erased first, never on the last row (it would scroll)
+ ; what the glass shows, by pane: [where sheet] as limn-fresh left them, the bar line and
+ ; the bars. forgotten whenever the glass may hold something else (a relay, a greeting)
+ (hglaze hb) (pins hb 'seen {} 'barl () 'bars ())
+ ; limn paints the shown panes, pictures and all, onto hb as its glass
  (hframe hb)
-  (: j (jug 0) pk (peep hb 'pics 0)
-     shown (filter (b \ wharf-show? b && two? (hpane hb (wharf-id b))) (hb 'lay))
-     old (peep hb 'six {}) now {}
-     ; a shown pane's sixel entry: [sig ps rr laid], sig what they hang on, rr the rows
-     ; they may take, laid the sixels sent, by what they show
-     (placed b) (: s (peep (hbox (hpane hb (wharf-id b))) () 0)
-                   rr (max 0 (min (wharf-rows b) (hb 'rows - 1 - wharf-row b)))
-                   ps (limn-placed s rr (wharf-cols b))
-                   [[(wharf-row b) (wharf-col b) (hb 'rows) (hb 'cols) ps] ps rr {}])
-     (pk = 2 ? (map (b \ pin now (wharf-id b) (placed b)) shown) 0,
-      say j (pk = 1 ? "\e[?2026h\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?2026h\e[?25l"),
-      map (id \ (: o (old id) n (peep now id ()) sg <o
-                   (two? n && <n = sg ? 0 (limn-unsix j (o 1) (sg 0) (sg 1)))))
-          (keys old),
-      map (b \ (: id (wharf-id b) s (peep (hbox (hpane hb id)) () 0) r (wharf-rows b) c (wharf-cols b)
-                  row0 (wharf-row b) col0 (wharf-col b)
-                  (pk = 2 ?
-                     (: n (now id) o (peep old id ()) rr (n 2) op (hb 'opx)
-                        (limn-rows j s rr c row0 col0 0 -1 2,
-                         limn-rows j s r c row0 col0 rr -1 0,
-                         two? o && <o = <n ? (pin now id [<n (n 1) rr (o 3)])
-                           ({} @ laid
-                              (limn-sixes j s (n 1) row0 col0 (two? op ? <op (gaze s 6)) (two? op ? <>op (gaze s 7))
-                                          (two? o ? (o 3) {}) laid,
-                               pin now id [<n (n 1) rr laid]))))
-                     (hpaint j hb b s pk,
-                      pk = 1 ? (limn-pics j s r c row0 col0 id (hb 'sent)) 0))))
-          shown,
-      pk = 2 ? (pin hb 'six now) 0,
-      pk = 1 ? (hfree j hb) 0,
+  (: j (jug 0)
+     (scr id) (hpane hb id @ p (two? p ? (peep (hbox p) () 0) 0))
+     ps (map (b \ (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
+                     [id (scr id) (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols)]))
+             (filter (b \ wharf-show? b && two? (hpane hb (wharf-id b))) (hb 'lay)))
+     (limn-frame j hb ps scr,
       hbars j hb,
       peep hb 'bar 0 ? (hbarline hb @ t (t = peep hb 'barl () ? 0 (pin hb 'barl t, say j (limn-go (hb 'rows - 1) 0 + t)))) 0,
       hclips hb,
@@ -610,8 +571,8 @@
  (pier-here as) (: _ (setenv "PIER" "--here") sz (hsize 0) hb (pier-lush as <sz (sz 1) 0)
                    (? (tablet? hb) (hsail hb, 0) (say err ("pier: " + hb + "\n"), 1)))
 
- ; --- the server and its clients: a pier per name on PIER_RUN/NAME.sock, outliving its terminals ---
- (pier-dir _) (getenv "PIER_RUN" @ e (string? e && 0 < #e ? e (cite 'path 'nest 0 + "/run/pier")))
+ ; --- the server and its clients: a pier per name on the run directory's pier/NAME.sock, outliving its terminals ---
+ (pier-dir _) (cite 'path 'rundir 0 + "/pier")
  (pier-sock nm) (pier-dir 0 + "/" + nm + ".sock")
  (pier-serve nm as)
   (: _ (umkdirs (pier-dir 0) 448) path (pier-sock nm)
@@ -619,7 +580,7 @@
      _ (unlink path)                                         ; a dead one's: a live one was asked first
      l (listen ['unix path])
      hb (? (hot? l) (pier-lush as 24 80 1) ("cannot listen on " + path))
-     (? !(tablet? hb) (hot? l ? (close l, unlink path, 1) 1)
+     (? !(tablet? hb) (: _ (string? hb ? (say err ("pier: " + hb + "\n"), flush err) 0) (hot? l ? (close l, unlink path, 1) 1))
         (: acc (twirl (_ \ (: (go _) (accept l @ c (hot? c ? (hmeet hb c, go 0) 0)) (go 0))) 0)
            (hswim hb 1,                                      ; ... until the last pane empties
             hdetach hb,

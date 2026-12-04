@@ -144,7 +144,7 @@
    ; --hosts: the registry, a line a host
    (hs-text _)
     (: hs (hosts-all 0)
-       (? !(two? hs) ("no hosts: " + hs-path 0 + " names none\n")
+       (? !(two? hs) ("no hosts: " + (hs-path 0 @ p (starts? p "/dev/null/" ? "no nest (LOVE_NEST is empty)" (p + " names none"))) + "\n")
           (foldl (\ a h (a + h "name" + "  " + show (h "slots") + (h "slots" = 1 ? " slot  " " slots  ")
                          + join " " (h "caps") + "  " + join " " (h "reach") + "\n"))
                  "" hs)))

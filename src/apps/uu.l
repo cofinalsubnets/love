@@ -823,6 +823,13 @@
    (: z (el-fresh d) ['lam z (el-rb en [s z] (d + 1) G)])
    ; ..and in a script, s of type A, a fold under the binder checked by it
    (el-motA en d G s A) (: z (el-fresh d) ['lam z (el-bind z A s (_ \ el-rb en [s z] (d + 1) G))])
+   ; ..and in a term, a motive whose folds do not infer under its binder reads back unfolded
+   (el-motck cx en d G s A)
+   (: M (el-motive en d G s)
+    (trap (_ \ (inf ([(M 1) A] . cx) ([(M 1) ['nv d]] . en) (d + 1) (M 2), M)) 0
+          (_ \ _ \ (: was (peep ELH 2 0)
+                    (trap (_ \ (pin ELH 2 1, el-motive en d G s @ r (pin ELH 2 was, r))) 0
+                          (a \ b \ (pin ELH 2 was, scare a b)))))))
    (el-bind x A v th) (: bs (peep ELC 2 ())
                        (trap (_ \ (pin ELC 2 ([x A v] . bs), th 0 @ r (pin ELC 2 bs, r))) 0
                              (a \ b \ (pin ELC 2 bs, scare a b))))
@@ -977,7 +984,7 @@
      ['cong f p] (Sp ['maponpaths '_ '_ f '_ '_ p])
      ['rw e h] (: e2 (A e)
                 (Ty e2 @ ['paths A1 x y]
-                 (: M (el-motive en d G y) Mv (V M)
+                 (: M (el-motck cx en d G y A1) Mv (V M)
                   ['transportf (R A1) M (R x) (R y) e2 (el cx en d h (el-app Mv x))])
                  (scare 'el-rw t)))
      ['rev hs b]
@@ -987,21 +994,21 @@
      ['ind l n c]
       (: l2 (A l)
        (el-fam (Ty l2) () @ [nm ps]
-        (Sp (el-cat ((intern "\(nm)_rect") . map R ps) [['el-raw (el-motive en d G (V l2))] n c l2]))
+        (Sp (el-cat ((intern "\(nm)_rect") . map R ps) [['el-raw (el-motck cx en d G (V l2) (Ty l2))] n c l2]))
         (scare 'el-ind t)))
      ['cases w f g]
       (: w2 (A w)
        (Ty w2 @ ['coprod A1 B1]
-        (: M (el-motive en d G (V w2)) Mv (V M)
+        (: M (el-motck cx en d G (V w2) ['coprod A1 B1]) Mv (V M)
            e2 [['A A1] ['B B1] ['M Mv]]
          ['coprod_rect M (el cx en d f (vof e2 '(pi a A (M (ii1 a)))))
                          (el cx en d g (vof e2 '(pi b B (M (ii2 b))))) w2])
         (scare 'el-cases t)))
      ['ifb c f g]
       (: c2 (A c)
-       (Sp ['ldest c2 ['el-raw (el-motive en d G (V c2))] f g]))
+       (Sp ['ldest c2 ['el-raw (el-motck cx en d G (V c2) 'bool)] f g]))
      ['nind n z c]
-      (: n2 (A n) M (el-motive en d G (V n2)) Mv (V M) e2 [['M Mv]]
+      (: n2 (A n) M (el-motck cx en d G (V n2) 'nat) Mv (V M) e2 [['M Mv]]
        ['nat_rect M (el cx en d z (vof e2 '(M 0))) (el cx en d c (vof e2 '(pi j nat (pi ih (M j) (M (succ j)))))) n2])
      ['let x a b] (: a2 (A a) ['let x a2 (el ([x (Ty a2)] . cx) ([x (V a2)] . en) d b G)])
      ['the T b] ['the T (el cx en d b (V T))]

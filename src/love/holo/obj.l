@@ -129,13 +129,16 @@
    ; splice pre-encoded bytes in at off
    (o-putbs bytes off bs) (catall [(o-take bytes off) bs (o-drop bytes (off + #bs))])
    ; lay fields (off bytes) over a section's bytes in one walk, a later field winning where two meet;
-   ; each lies wholly inside the section
+   ; each lies wholly inside the section. a blob stays whole unless a field lands in it
    (o-bake bytes fs)
     (two? fs ?
-       (: n #bytes
+       (: n (o-blen bytes)
           _ (each fs (f \ <f + #(<>f) <= n || scare 'obj-field-past-end <f))
           t (foldl (\ t f (foldl (\ t i (pin t (<f + i) (<>f i))) t ^(#(<>f)))) {} fs)
-          (go l i) (two? l ? (peep t i <l . go >l (i + 1)) ())
+          (hit? a b) (any (f \ <f < b && a < <f + #(<>f)) fs)
+          (go l i) (? !(two? l) ()
+                      (string? <l) (#(<l) @ k (hit? i (i + k) ? (go (map <l ^k + >l) i) (<l . go >l (i + k))))
+                      (peep t i <l . go >l (i + 1)))
           (go bytes 0))
        bytes)
 
