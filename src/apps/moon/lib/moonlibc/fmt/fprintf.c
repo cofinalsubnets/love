@@ -204,11 +204,12 @@ static char const *__fparse(char const *f, struct __fsp *sp) {
   else if (*f == 'l') { f++; sp->len = 'l'; if (*f == 'l') { f++; sp->len = 'Q'; } }
   sp->conv = *f;
   return f; }
-/* what a directive's value is read as: an int, a word (long, a pointer), a long long, or a double */
+/* what a directive's value is read as: an int, a word (long, a pointer), a long long, a double, or a
+ * long double narrowed to one */
 static int __fkind(struct __fsp const *sp) {
   int c = sp->conv;
   if (c == 's' || c == 'p' || c == 'n') return 'l';
-  if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') return 'd';
+  if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') return sp->len == 'L' ? 'D' : 'd';
   return sp->len == 'l' || sp->len == 'Q' ? sp->len : 'i'; }
 /* the arguments: off the va_list in order, or -- once a directive names one by number
  * (POSIX's %n$) -- fetched whole first, each by the kind its directives read it as */
@@ -219,6 +220,7 @@ static union __farg __fget(struct __fargs *A, int pos, int kind) {
   union __farg v;
   if (A->npos) { v = pos > 0 && pos <= FArgMax ? A->a[pos] : A->a[0]; return v; }
   if (kind == 'd') v.d = va_arg(A->ap, double);
+  else if (kind == 'D') v.d = (double) va_arg(A->ap, long double);
   else if (kind == 'Q') v.i = va_arg(A->ap, long long);
   else if (kind == 'l') v.i = va_arg(A->ap, long);
   else v.i = va_arg(A->ap, int);
@@ -254,6 +256,7 @@ static int __fmt(void (*put0)(void *, int), void *ctx0, char const *fmt, va_list
       if (sp.pos > 0 && sp.pos <= FArgMax) { kd[sp.pos] = __fkind(&sp); if (sp.pos > top) top = sp.pos; } }
     for (int i = 1; i <= top; i++) {
       if (kd[i] == 'd') A.a[i].d = va_arg(A.ap, double);
+      else if (kd[i] == 'D') A.a[i].d = (double) va_arg(A.ap, long double);
       else if (kd[i] == 'i') A.a[i].i = va_arg(A.ap, int);
       else if (kd[i] == 'Q') A.a[i].i = va_arg(A.ap, long long);
       else A.a[i].i = va_arg(A.ap, long); } }
