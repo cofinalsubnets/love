@@ -94,7 +94,7 @@ All of C89 passes. What remains is C99/C11/GNU.
 | `_Atomic` | `_Atomic int a;` — both spellings; `__STDC_NO_ATOMICS__` says so, which is C11's own door for the absence |
 | brace elision continuing **past** an anonymous union member | `{1,2,3,{4,5}}` over `struct { int a,b; union { int c,d; }; struct S1 s; }` — elision *into* the union is fine |
 | a `##` paste that makes a macro NAME | `CAT(A,B)(x)` where `AB` is itself a macro — the pasted name is not rescanned as an invocation |
-| a `va_arg` of a struct of long doubles, on x64 and a64 | `va_arg(ap, struct { long double a; })` — kept refused; rv64 and wasm read it |
+| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does |
 
 The rows below `_Atomic` are what `test_cts` found (doc/misc/moon.md); `test/gate/cts.sh` names
 the program each one came from.
