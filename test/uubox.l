@@ -191,6 +191,14 @@
                (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
+ ; the same set with the names and the reached set made once, not per name: what is laid
+ (defn bxboxq (pi rs bxrows nm (list nat) rc (list nat) v nat bool)
+   (lam rs nm rc v (orb (negb (natgtb 2 (lcount v nm)))
+               (andb (negb (bxlamq rs v)) (orb (bxnear rs nm v) (lmem v rc))))))
+ (defn bxsetq (pi rs bxrows (list nat))
+   (lam rs (let nm (bxnames rs) (let rc (bxreach rs nm)
+     (lfilter nat (bxboxq rs nm rc) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))
+ (elq bxsetqeq (pi rs bxrows (paths (list nat) (bxsetq rs) (bxset rs))) (lam rs rfl))
  ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
  ; to the top, order kept
  (defn bxhoistq (pi rs bxrows (list nat))
@@ -201,6 +209,16 @@
          (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
            (andb (bxlam r) (andb (nateqb (lcount (bxname r) (bxnames rs)) 1) (lmem (bxname r) s)))))))
        rs (lnil nat)))))
+ ; the same with the names made once: what is laid
+ (defn bxhoistqq (pi rs bxrows (list nat))
+   (lam rs (let nm (bxnames rs) (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
+     (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
+       (lam r t ih (lam s
+         (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
+         (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+           (andb (bxlam r) (andb (nateqb (lcount (bxname r) nm) 1) (lmem (bxname r) s)))))))
+       rs (lnil nat))))))
+ (elq bxhoistqqeq (pi rs bxrows (paths (list nat) (bxhoistqq rs) (bxhoistq rs))) (lam rs rfl))
  (defn bxhoist (pi rs bxrows bxrows)
    (lam rs (let hs (bxhoistq rs)
      (lcat bxrow (lfilter bxrow (lam r (lmem (bxname r) hs)) rs) (lfilter bxrow (lam r (negb (lmem (bxname r) hs))) rs)))))
