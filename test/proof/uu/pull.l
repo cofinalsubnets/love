@@ -1,4 +1,4 @@
-; test/uupull.l -- the patch model's conflictor, tree lift and rule tail as uu proof terms. a slot
+; test/proof/uu/pull.l -- the patch model's conflictor, tree lift and rule tail as uu proof terms. a slot
 ; holds a value or a clash of its base and a canonical rival set (test/uupatch.l's cins), and pull
 ; merges a patch into a tree of slots; rivals merge in either order, a pull is idempotent, a clash
 ; records the base and both rivals, a resolution undoes a pull, and a frontier is stable under an
@@ -670,3 +670,4 @@
      (rwat2 0 (lmv 0) 0 (latom 1) nnil 0 (lmv 0) 0 (latom 2) nnil (tcode 0 (latom 0)))
      (rwat2 0 (lmv 0) 0 (latom 2) nnil 0 (lmv 0) 0 (latom 1) nnil (tcode 0 (latom 0)))
      h)))))
+(puts "pull: ok") (putc 10)
