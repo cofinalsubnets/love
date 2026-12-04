@@ -6,8 +6,8 @@
 ; closure, so the univalence tower (bottoming at an `axm`) drops on its own. `paths` is the
 ; Type-valued identity (Lean's `Eq` is Prop), so a path can be a Sigma carrier.
 ;
-; Run: out/love src/tools/uu2lean.l DIR, then lean -o each module it names, in order, with
-; LEAN_PATH=DIR (test_uulean)
+; Run: out/love src/tools/uu2lean.l DIR > DIR/order, then test/gate/uulean.sh LEAN DIR: a line
+; of the order a step, its modules side by side (test_uulean)
 
 (borrow 'posix)
 ; stdout names the modules, so the files' `test` laws run as assert: silent, a false one stops

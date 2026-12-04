@@ -1098,11 +1098,8 @@ test_uulean: host $(uuvc)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
-	@echo TEST out/uulean "(lean, a module at a time, each over the ones before)"
-	@: > out/.uulean.out; for f in $$(cat out/uulean/order); do \
-	  LEAN_PATH=out/uulean $(LEAN) -o out/uulean/$$f.olean out/uulean/$$f.lean >> out/.uulean.out 2>&1 \
-	    || { cat out/.uulean.out; exit 1; }; \
-	done; if grep -q sorryAx out/.uulean.out; then cat out/.uulean.out; exit 1; fi
+	@echo TEST out/uulean "(lean: the chain a module at a time, then the leaves' shards side by side)"
+	@sh test/gate/uulean.sh "$(LEAN)" out/uulean
 endif
 
 # random IR via holo against objdump and llvm-mc, and the x86-64 encoder against itself
