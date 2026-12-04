@@ -30,3 +30,14 @@
    _ (law 'lreverse ['nat L] [0 nL])
    _ (law 'lcat ['nat L M] [0 nL nM])
  (test 1))
+
+; the laid rows answer as the spec on seeded lets, names numbered as prel.l's bxin numbers them
+(: (ag-in prs) (: nm (map cap prs)
+     ix ((: (go l i t) (atom? l ? t (go >l (i + 1) (peep t <l 0 ? t (pin t <l i))))) nm 1 (tablet 0))
+     (num v) (v == '_ ? 0 (peep ix v 0))
+   (map (r \ (num (r 0) . ((r 1 ? 1 0) . map (d \ num <d . (>d ? 1 0)) (r 2)))) prs))
+   gen (ev (': . (catmap 1 (boxgen 0) + [['list 'bxg-bxsetn 'bxg-bxhoistm]])))
+   hq (lof 'bxhoistq)
+   (out rs v) (: nm (map cap rs) (map (k \ nm (k - 1)) v))
+   ls (bx-gen 11 400)
+ (test (all (rs \ out rs (gen 0 (ag-in rs)) = bx-laid rs && out rs (gen 1 (ag-in rs)) = bx-dec (hq (bx-enc rs))) ls)))
