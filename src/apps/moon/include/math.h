@@ -1,5 +1,5 @@
 #pragma once
-/* long double is double here */
+/* long double is binary128 on a64, rv64 and wasm, double elsewhere */
 typedef float float_t;
 typedef double double_t;
 #define HUGE_VAL 1e999   /* overflows to +inf */
@@ -17,9 +17,10 @@ typedef double double_t;
 #define MATH_ERRNO 1
 #define MATH_ERREXCEPT 2
 #define math_errhandling 0
-int __fpclassify(double), __fpclassifyf(float), __signbit(double), __signbitf(float);
-#define fpclassify(x) (sizeof (x) == sizeof (float) ? __fpclassifyf(x) : __fpclassify(x))
-#define signbit(x) (sizeof (x) == sizeof (float) ? __signbitf(x) : __signbit(x))
+int __fpclassify(double), __fpclassifyf(float), __fpclassifyl(long double);
+int __signbit(double), __signbitf(float), __signbitl(long double);
+#define fpclassify(x) (sizeof (x) == sizeof (float) ? __fpclassifyf(x) : sizeof (x) == sizeof (double) ? __fpclassify(x) : __fpclassifyl(x))
+#define signbit(x) (sizeof (x) == sizeof (float) ? __signbitf(x) : sizeof (x) == sizeof (double) ? __signbit(x) : __signbitl(x))
 #define isnan(x) ((x) != (x))
 #define isinf(x) (fpclassify(x) == FP_INFINITE)
 #define isfinite(x) (fpclassify(x) > FP_INFINITE)
