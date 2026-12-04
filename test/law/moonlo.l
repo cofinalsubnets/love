@@ -9,8 +9,8 @@
         v @ (g . _) [(g 'lolawn) (g 'lolaw)] _ 'bad))
    ; a source through the default backend refused, or griped at
    (lnay src) (cparse <>(clex src) @ r (okv? r ? (cgen <>r <>>r <>>>r <>>>>r () 'x64) @ () 1 x (gripe? x)))
-   ; a planted fn's vregs spelt n0 n1 ..
-   (lv fs) (map (f \ map (x \ (nom? x && (show x @ t (1 < #t && t 0 = 110 && 48 <= t 1 <= 57)) ? (name "%\(show x)") x)) f) fs)
+   ; a planted fn's vregs spelt n0 n1 .., marked in g as a mint marks them
+   (lv fs) (map (f \ map (x \ (nom? x && (show x @ t (1 < #t && t 0 = 110 && 48 <= t 1 <= 57)) ? (lomark g 0 (name "%\(show x)")) x)) f) fs)
    g (cparse <>(clex "int main() { return 0; }") @ r <(cgen-core <>r <>>r <>>>r <>>>>r () 'x64))
    ; the corpus: calls on the stack and in registers, aggregates, varargs, the wide pair, control, asm,
    ; floats, VLAs, complex, small memset and memcpy
