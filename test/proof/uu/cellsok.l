@@ -730,3 +730,78 @@
                        (sderenv (pr1 sn) (pr1 (sdsnap C e s))) (sderenv T e) (pr2 (pr2 (pr2 (pr2 (pr2 sn))))))
                 (maponpaths (list sdslot) sdres (lam u (sdok (sdclo (sderenv T e) x b) u)) (sder (pr1 sn) (pr1 sn) (pr2 (sdsnap C e s))) (sder T T s)
                   (pr1 (pr2 (pr2 (pr2 sn)))))))))))))))
+
+; --- the application: each part in either order, then the call ---
+(test
+ ; a part run on a later store, under the bindings of an earlier
+ (elq sdmainext (pi C (list nat) Z (list nat) N nat o bool j nat IH (sdmainP C Z N o j)
+       T (list sdtag) s (list sdslot) T1 (list sdtag) s1 (list sdslot) e (list sdbnd) t sdtm
+       hT (paths nat (llen sdtag T) (llen sdslot s)) hx (sdext T s T1 s1) hw1 (sdwf C Z N T1 s1)
+       he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true)
+       (sdrel C Z N T1 s1 (sdgo o j (sder T1 T1 s1) (sderenv T e) t) (sdgoc C o j s1 e t)))
+   (lam C Z N o j IH T s T1 s1 e t hT hx hw1 he hp hi
+     (let hTX (the (paths (list sdtag) T1 (lcat sdtag T (pr1 hx))) (pr1 (pr2 hx)))
+     (let he1 (the (paths bool (sdcenv C Z T1 (llen sdslot s1) e) true)
+                (transportf (list sdtag) (lam u (paths bool (sdcenv C Z u (llen sdslot s1) e) true)) (lcat sdtag T (pr1 hx)) T1 (sym hTX)
+                  (sdcenvmono C Z T (pr1 hx) (llen sdslot s) (llen sdslot s1) e hT (pr1 (pr2 (pr2 hx))) he)))
+     (let hrng (the (paths bool (lall sdbnd (lam q (natgtb (llen sdtag T) (pr2 q))) e) true)
+                 (transportf nat (lam y (paths bool (lall sdbnd (lam q (natgtb y (pr2 q))) e) true)) (llen sdslot s) (llen sdtag T) (sym hT)
+                   (sdcenvrng C Z T (llen sdslot s) e he)))
+     (let hE (the (paths (list sdbnd) (sderenv T1 e) (sderenv T e))
+               (trans (maponpaths (list sdtag) (list sdbnd) (lam u (sderenv u e)) T1 (lcat sdtag T (pr1 hx)) hTX) (sderenvcat T (pr1 hx) e hrng)))
+     (sdrelrw C Z N T1 s1 (sdgo o j (sder T1 T1 s1) (sderenv T e) t) (sdgo o j (sder T1 T1 s1) (sderenv T1 e) t) (sdgoc C o j s1 e t) (sdgoc C o j s1 e t)
+       (maponpaths (list sdbnd) sdres (lam u (sdgo o j (sder T1 T1 s1) u t)) (sderenv T e) (sderenv T1 e) (sym hE)) rfl
+       (IH t s1 e T1 hw1 he1 hp (sdinvmono C e s s1 t (pr2 (pr2 (pr2 hx))) hi)))))))))
+ ; a value made on an earlier store, carried to a later one
+ (elq sdvalcarry (pi C (list nat) Z (list nat) T1 (list sdtag) s1 (list sdslot) T2 (list sdtag) s2 (list sdslot) v sdval
+       hT1 (paths nat (llen sdtag T1) (llen sdslot s1)) hx (sdext T1 s1 T2 s2) hv (paths bool (sdvalok C Z T1 s1 v) true)
+       (total2 a (paths sdval (sderval T2 v) (sderval T1 v)) (paths bool (sdvalok C Z T2 s2 v) true)))
+   (lam C Z T1 s1 T2 s2 v hT1 hx hv
+     (tpair (trans (maponpaths (list sdtag) sdval (lam u (sderval u v)) T2 (lcat sdtag T1 (pr1 hx)) (pr1 (pr2 hx))) (sdervalcat C Z T1 (pr1 hx) s1 v hT1 hv))
+       (sdvalokmono C Z T1 s1 T2 s2 v hT1 hx hv))))
+ (elq sdapprel (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool j nat IH (sdmainP C Z N o j)
+       T (list sdtag) s (list sdslot) e (list sdbnd) f sdtm a sdtm
+       hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) e) true)
+       hp (paths bool (sdpure (sdapp f a)) true) hi (paths bool (sdinv C e s (sdapp f a)) true)
+       (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdapp f a)) (sdgoc C o (succ j) s e (sdapp f a))))
+   (lam C Z N hZ o (bool_rect (lam o (pi j nat IH (sdmainP C Z N o j)
+       T (list sdtag) s (list sdslot) e (list sdbnd) f sdtm a sdtm
+       hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) e) true)
+       hp (paths bool (sdpure (sdapp f a)) true) hi (paths bool (sdinv C e s (sdapp f a)) true)
+       (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdapp f a)) (sdgoc C o (succ j) s e (sdapp f a)))))
+     (lam j IH T s e f a hw he hp hi
+       (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw))
+       (let hi2 (the (paths bool (andb (sdinv C e s f) (sdinv C e s a)) true) (trans (sym (lallcat nat (sdinvp C e s) (sdrn f) (sdrn a))) hi))
+       (sdbindrel C Z N T s (sdgo true j (sder T T s) (sderenv T e) f) (sdgoc C true j s e f)
+         (lam vf s1 (sdbind (sdgo true j s1 (sderenv T e) a) (lam va s2 (sdcall (sdgo true j) vf va s2))))
+         (lam vf s1 (sdbind (sdgoc C true j s1 e a) (lam va s2 (sdcall (sdgoc C true j) vf va s2))))
+         (IH f s e T hw he (andbtruel _ _ hp) (andbtruel _ _ hi2))
+         (lam vf s1 T1 hx1 hw1 hvf
+           (sdbindrel C Z N T1 s1 (sdgo true j (sder T1 T1 s1) (sderenv T e) a) (sdgoc C true j s1 e a)
+             (lam va s2 (sdcall (sdgo true j) (sderval T1 vf) va s2))
+             (lam va s2 (sdcall (sdgoc C true j) vf va s2))
+             (sdmainext C Z N true j IH T s T1 s1 e a hT hx1 hw1 he (andbtruer _ _ hp) (andbtruer _ _ hi2))
+             (lam va s2 T2 hx2 hw2 hva
+               (let cv (sdvalcarry C Z T1 s1 T2 s2 vf (pr1 hw1) hx2 hvf)
+               (sdrelrw C Z N T2 s2 (sdcall (sdgo true j) (sderval T1 vf) (sderval T2 va) (sder T2 T2 s2)) (sdcall (sdgo true j) (sderval T2 vf) (sderval T2 va) (sder T2 T2 s2))
+                 (sdcall (sdgoc C true j) vf va s2) (sdcall (sdgoc C true j) vf va s2)
+                 (maponpaths sdval sdres (lam u (sdcall (sdgo true j) u (sderval T2 va) (sder T2 T2 s2))) (sderval T1 vf) (sderval T2 vf) (sym (pr1 cv))) rfl
+                 (sdcallrel C Z N true j hZ IH T2 s2 vf va hw2 (pr2 cv) hva))))))))))
+     (lam j IH T s e f a hw he hp hi
+       (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw))
+       (let hi2 (the (paths bool (andb (sdinv C e s f) (sdinv C e s a)) true) (trans (sym (lallcat nat (sdinvp C e s) (sdrn f) (sdrn a))) hi))
+       (sdbindrel C Z N T s (sdgo false j (sder T T s) (sderenv T e) a) (sdgoc C false j s e a)
+         (lam va s1 (sdbind (sdgo false j s1 (sderenv T e) f) (lam vf s2 (sdcall (sdgo false j) vf va s2))))
+         (lam va s1 (sdbind (sdgoc C false j s1 e f) (lam vf s2 (sdcall (sdgoc C false j) vf va s2))))
+         (IH a s e T hw he (andbtruer _ _ hp) (andbtruer _ _ hi2))
+         (lam va s1 T1 hx1 hw1 hva
+           (sdbindrel C Z N T1 s1 (sdgo false j (sder T1 T1 s1) (sderenv T e) f) (sdgoc C false j s1 e f)
+             (lam vf s2 (sdcall (sdgo false j) vf (sderval T1 va) s2))
+             (lam vf s2 (sdcall (sdgoc C false j) vf va s2))
+             (sdmainext C Z N false j IH T s T1 s1 e f hT hx1 hw1 he (andbtruel _ _ hp) (andbtruel _ _ hi2))
+             (lam vf s2 T2 hx2 hw2 hvf
+               (let cv (sdvalcarry C Z T1 s1 T2 s2 va (pr1 hw1) hx2 hva)
+               (sdrelrw C Z N T2 s2 (sdcall (sdgo false j) (sderval T2 vf) (sderval T1 va) (sder T2 T2 s2)) (sdcall (sdgo false j) (sderval T2 vf) (sderval T2 va) (sder T2 T2 s2))
+                 (sdcall (sdgoc C false j) vf va s2) (sdcall (sdgoc C false j) vf va s2)
+                 (maponpaths sdval sdres (lam u (sdcall (sdgo false j) (sderval T2 vf) u (sder T2 T2 s2))) (sderval T1 va) (sderval T2 va) (sym (pr1 cv))) rfl
+                 (sdcallrel C Z N false j hZ IH T2 s2 vf va hw2 hvf (pr2 cv))))))))))) o))))
