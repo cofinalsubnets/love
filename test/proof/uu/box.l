@@ -9,7 +9,7 @@
    (lam rs (let nm (bxnames rs) (let rc (bxreach rs nm)
      (lfilter nat (bxboxq rs nm rc) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))
  (elq bxsetqeq (pi rs bxrows (paths (list nat) (bxsetq rs) (bxset rs))) (lam rs rfl))
- ; the same with the names made once: what is laid
+ ; the same with the names made once
  (defn bxhoistqq (pi rs bxrows (list nat))
    (lam rs (let nm (bxnames rs) (let ad (bxadd rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs)))
      (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
