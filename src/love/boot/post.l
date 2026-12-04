@@ -2116,7 +2116,8 @@
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ f (lit? f ? (f glass) (w \ h \ t \ t)))
        (fresh _) (pin glass 'seen {}, pin st 'dirt 1)
        (over? _) (st 'over || (d 'over?) ())
-       (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
+       ; a miss wants a frame only when the terminal said something new of itself
+       (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (c = 0 && stage-knows? glass ? 0 (pin st 'dirt 1))))
        (paint g) (: _ (pins st 'dirt 0 'size g) _ (stage-pics glass) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
        _ (pins d 'fresh fresh 'paint (_ \ paint (ttysize 7 19)) 'away (f \ (ttygive ms, f (), ttytake ms, fresh ())))
        ; no tick: the frame, then a key, in turn; SIGWINCH (28) paints between keys
@@ -2128,9 +2129,11 @@
                           (_ \ (freeze t, cite 'posix 'close sig)))))
        ; a tick: the keys on a task of their own, a frame when a key, the tick or the size says
        (keys _) (: _ (key (rd kp)) (over? () ? 0 (keys ())))
-       (beats _) (: g (ttysize 7 19) due (tk ())
-                    _ (? (due || st 'dirt || g != st 'size) (paint g) 0)
-                    (over? () ? 0 (: _ (rest per) (beats ()))))
+       (beats _) (over? () ? 0
+                    (: g (ttysize 7 19) due (tk ())
+                       _ (? (due || st 'dirt || g != st 'size) (paint g) 0)
+                       _ (rest per)
+                       (beats ())))
        (visit _) (? !tk (winch () @ stop (mind turns () stop))
                     (: up (twirl keys 0) _ (beats ()) (landed? up ? 0 (freeze up))))
        (ttytake ms,
@@ -2146,8 +2149,8 @@
                    (say out (lit? lay ? (lay (g 1) <g ((elem 'hide ms ? "\e[?25l" "") + t)) t), flush out))
    (stage-fresh _) (pin (stage-held 'glass) 'seen {})
    ; what edpics learned, onto a stage's glass: limn shows pictures by it, whole when it moves
-   (stage-pics gl) (? (peep gl 'pics () = edpics 'pics && peep gl 'opx () = edpics 'opx) 0
-                      (pins gl 'pics (edpics 'pics) 'opx (edpics 'opx) 'seen {}))
+   (stage-knows? gl) (peep gl 'pics () = edpics 'pics && peep gl 'opx () = edpics 'opx)
+   (stage-pics gl) (stage-knows? gl ? 0 (pins gl 'pics (edpics 'pics) 'opx (edpics 'opx) 'seen {}))
    (stage-hold ms f)
     (: gl {}
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ s (lit? s ? (s gl) (w \ h \ t \ t)))
