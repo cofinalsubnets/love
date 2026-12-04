@@ -105,7 +105,7 @@
            _ at)
        (go fs 0 () {} {}))
    ; the vregs a bound could matter for: an extension's operand, and what its bound is made of
-   (nmdem fs)
+   (nmdem fs seeds)                                 ; seeds: these alone, no extension's operand
     (: dep {} dem {}
        (edge t l) (pin dep t (l + dep t))
        _ (map (f \ (f @ ['mov t a] (edge t [a])
@@ -114,11 +114,32 @@
                          ['cmp t k] (edge t [k])
                          _ 0)) fs)
        (want x) (dem x = () && lovr? x ? (pin dem x 1, map want (dep x)))
-       (map (f \ (f @ ([op t] && two? (nmext op)) (want t) ['cmp t 0] (want t) _ 0)) fs, dem))
+       (two? seeds ? (map want seeds) (map (f \ (f @ ([op t] && two? (nmext op)) (want t) ['cmp t 0] (want t) _ 0)) fs), dem))
+   ; x64: a 32-bit load one and, or or xor alone reads, right after it, is that op's own operand
+   ; at 32 bits, which clears the answer's top half: exact for an and, and for the others where
+   ; the other operand's top half is clear. the index of each such op -> its other operand. asked
+   ; once the rounds are done, when a load's address has every fold it will get, and the bounds
+   ; walked again only where there is such an op, for its operands alone
+   nmx4 {'and '(andm4 andx4) 'or '(orm4 orx4) 'xor '(xorm4 xorx4)}
+   (nmx4f g fs) (!(x64? g) || abl? g 'x4f ? fs (nmcand g fs @ c (#(keys c) = 0 ? fs (nmwid1 g fs (nmdem fs (map c (keys c))) c))))
+   (nmcand g fs)
+    (: (ld p) (two? p && elem <p '(ldu4 ldxw) && lovr? (p 2) && (<p = 'ldu4 || lovr? (p 3)) ? <>p ())   ; the frame's own words keep their load
+       (go l j acc)
+        (l @ (p . f . u)
+             (go (f . u) (j + 1)
+                 (f @ ([op d x y] && two? (nmx4 op) && lovr? d)
+                       (ld p @ () acc t (? (x = t && y != t && lovr? y && (d = y || nelem d >>p)) ([(j + 1) t y] . acc)
+                                           (y = t && x != t && lovr? x && (d = x || nelem d >>p)) ([(j + 1) t x] . acc)
+                                           acc))
+                      _ acc))
+             _ acc)
+       (go fs 0 () @ () {}
+          cs (nmcnt g fs @ [dn un]
+                (foldl (t \ c \ (c @ [j v a] (lovr? v && peep dn v 0 = 1 && peep un v 0 = 1 ? (pin t j a) t))) {} cs))))
    (nmwid g fs)
-    (: dem (nmdem fs)
-       (#(keys dem) = 0 ? fs (nmwid1 g fs dem)))
-   (nmwid1 g fs dem)
+    (: dem (nmdem fs ())
+       (#(keys dem) = 0 ? fs (nmwid1 g fs dem {})))
+   (nmwid1 g fs dem cand)
     (: lb (vlabs fs)
        ; a table or asm goto's target knows nothing; a loop's head assumes its bounds until they hold
        bad {} back {}
@@ -133,7 +154,7 @@
        (want? f) (f @ ['cmp t _] (dem t != ())
                       ('cmp . _) 0
                       _ (nmwctl <f || two? (nmext <f) || (raops g f @ [_ ds] (any dem ds) _ 0)))
-       ws (: (go l j) (l @ (f . u) (want? f ? ((j . l) . go u (j + 1)) (go u (j + 1))) _ ())
+       ws (: (go l j) (l @ (f . u) (want? f || cand j != () ? ((j . l) . go u (j + 1)) (go u (j + 1))) _ ())
              (go fs 0))
        ; one walk under the heads' assumptions A -> [the forms that go, the states into each label, each head's]
        (rnd A)
@@ -147,6 +168,8 @@
                       (rest _)
                        (: t0 (elem <f '(set cmov) ? (f 2) (f 1))
                           (bb x y) (b x @ () () n (b y @ () () m [n m]))
+                          ; a load's op to fuse, marked under its own index below zero
+                          _ (cand j @ () 0 a (<f = 'and || (b a @ () 0 n (nmin? n [0 4294967295])) ? (pin gone (-1 - j) 1) 0))
                           nb (dem t0 = () ? ()
                                 (f @ ['li t k] (b k)
                                      ['mov t a] (b a)
@@ -200,8 +223,13 @@
               ls (k < 1 ? (rnd (foldl (t \ L \ pin t L {}) {} (keys back)) @ [o2 _ _] o2)
                     (fix (foldl (t \ L \ pin t L (hs L @ h (nmwide g h (foldl nmmeet h (pend L))))) (nmcp A) ls) (k - 1)))))
        (fix {} 6 @ gone
-          (: (kept l j) (l @ (f . u) (gone j ? (kept u (j + 1)) (f . kept u (j + 1))) _ ())
-             (kept fs 0))))
+          (: (fuse p f a) (f @ [op d _ _] ((d = a ? () [['mov d a]]) + [((nmx4 op) (<p = 'ldu4 ? 0 1) . d . >>p)]))
+             (kept l j p) (l @ (f . u) (? (gone j) (kept u (j + 1) p)
+                                         (gone (-2 - j)) (kept u (j + 1) f)
+                                         (gone (-1 - j)) (fuse p f (cand j) + kept u (j + 1) ())
+                                         (f . kept u (j + 1) ()))
+                          _ ())
+             (kept fs 0 ()))))
    ; a head's bounds after a round: each that grew, to 32 bits or none
    (nmwide g h m) (foldl (t \ k \ (m k @ v (pin t k (h k @ () (nmstep g v) x (nmin? v x ? v (nmstep g v)))))) {} (keys m))
    (nmstep g v) (? (nmin? v [0 4294967295] && nmok g [0 4294967295]) [0 4294967295]
@@ -523,7 +551,7 @@
        (go () fs))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsf g (nmfwd g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a
