@@ -717,9 +717,9 @@
     (atom? >bs) (w v <bs bnd u dm)
     (: nd (dsug <bs <>bs) (w v >nd bnd u dm ? 1 (wl v >>bs bnd u dm))))
    ; a name wants a cell when something that runs before its slot is filled can read it: a read
-   ; from a binding at or before it (for a lambda name, one under no \ or in a value, which no
-   ; sibling's frame holds), or, for a value name, a read from anywhere the earlier bindings
-   ; reach through the let's own names. a name bound twice always has one, each row a pin
+   ; from a binding at or before it, or from anywhere the earlier bindings reach through the
+   ; let's own names. a name bound once to a lambda holds it from the start and needs none; a
+   ; name bound twice always has one, each row a pin
    (boxset prs es) (: nm (map cap prs)
      ; a name's first position and def; its reads, every row of it together
      (firsts l i t) (atom? l ? t (firsts >l (i + 1) (peep t <l -1 < 0 ? (pin t <l i) t)))
@@ -731,27 +731,36 @@
      (anyname m) (map cap (reads m))
      (lam? v) (lambp >(peep df v ()))
      (twice v) (1 < #(filter (n \ n == v) nm))
-     ; the earliest row reading each name: any read, and a read under no lambda or in a value
+     ; the earliest row reading each name
      (mark t x i) (peep t x -1 < 0 ? (pin t x i) t)
-     (seen ps rs i ma mb) (atom? ps ? [ma mb]
-                            (: r ><rs lv !(lambp ><ps)
-                               (seen >ps >rs (i + 1) (foldl (\ t r (mark t <r i)) ma r)
-                                                     (foldl (\ t r (!>r || lv ? (mark t <r i) t)) mb r))))
-     mm (seen prs es 0 (tablet 0) (tablet 0))
-     ; near: a read from a binding at or before v; a lambda name counts a sibling lambda's only
-     ; bare, since its call comes after the pin
-     (near v) (: k (peep at v 0) (0 <= peep (mm (lam? v ? 1 0)) v -1 <= k))
+     (seen rs i m) (atom? rs ? m (seen >rs (i + 1) (foldl (\ t r (mark t <r i)) m ><rs)))
+     mm (seen es 0 (tablet 0))
+     ; near: a read from a binding at or before v
+     (near v) (: k (peep at v 0) (0 <= peep mm v -1 <= k))
      ; reach: capture, not evaluation order. an earlier closure inherits a later sibling's
      ; captures, so it wants v's slot at construction, before that slot exists. the reached
      ; set only grows along the list, so one walk keeps it, each name added once
-     (add s x) (peep s x 0 ? s (foldl add (pin s x 1) (anyname x)))
+     (add s x) (x == '_ || peep s x 0 ? s (foldl add (pin s x 1) (anyname x)))   ; `_` binds no row
      (walk rs i s r) (atom? rs ? r
                        (: v <<rs r2 (peep at v -1 = i ? (pin r v (peep s v 0)) r)
                           (walk >rs (i + 1) (foldl add s (map cap ><rs)) r2)))
      rch (walk es 0 (tablet 0) (tablet 0))
      (reach v) (peep rch v 0)
      un (foldl (a \ v \ (v == '_ || elem v a ? a (v . a))) () nm)
-     (filter (v \ (? (twice v) 1 (near v) 1 (lam? v) 0 (reach v))) (rev un)))
+     (filter (v \ (? (twice v) 1 (lam? v) 0 (near v) 1 (reach v))) (rev un)))
+   ; hoist: a lambda bound once holds it from the start. one a value row at or before its row can
+   ; reach through what it reads moves to the top, order kept, so it is built before that row;
+   ; building a closure does nothing else. answers the names it moves
+   (hoist prs es) (: ct (foldl (t \ p \ pin t <p (peep t <p 0 + 1)) (tablet 0) prs)
+     rd (foldl (t \ e \ pin t <e (>e + peep t <e ())) (tablet 0) es)
+     (add s x) (x == '_ || peep s x 0 ? s (foldl add (pin s x 1) (map cap (peep rd x ()))))
+     (walk ps rs s h) (atom? ps ? h
+                        (: p <ps lm (lambp >p)
+                           (walk >ps >rs (lm ? s (foldl add s (map cap ><rs)))
+                                 (lm && peep ct <p 0 = 1 && peep s <p 0 ? (<p . h) h))))
+     (walk prs es (tablet 0) ()))
+   ; rows and their reads with the hoisted names' rows first, order kept
+   (hoisted hs l) (atom? hs ? l (: (up p) (elem <p hs) (filter up l + filter (p \ !(up p)) l)))
    ; breads: the read graph boxset takes -- per def, every sibling name it reads, tagged with
    ; whether the read sat under a \ (u). macros expand, but a head this let binds is a variable.
    ; ev.l's census hands boxfix-es the same graph off its own walk.
@@ -781,7 +790,7 @@
                           (v == sent ? (: f (peep c 0 sent) (f == sent ? (scare 'missing nm) (f 0))) v)))))
 
 ; boxfix-core: the rewrite, refs via sub/subl since c0 has no analysis-time redirect. answers
-; (cells pairs.. . body), or () when nothing boxes.
+; (cells pairs.. . body), or () when nothing boxes or moves.
 ; the law: every row and the body see every row, so a read at or before its row's run is a
 ; cell's, missing until the pin. vis: the boxed let's names the read sees
 (: (boxfix-core prs body es out) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
@@ -813,20 +822,20 @@
     (atom? >bs) (list (sub (rmc cs ns) <bs (cat ns bnd) vis))
     (: nd (dsug <bs <>bs)
        (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
-   (: bx (boxset prs es)
-      (() == bx ? ()
+   (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
+      (() == bx && atom? hs ? ()
        (: cs (mkcs bx) ns0 (map cap prs)
           (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
                            (cap p . d)))
-          (cs . cellbinds cs out + map one prs . sub cs body ns0 ns0))))))
+          (cs . cellbinds cs out + map one ps . sub cs body ns0 ns0))))))
 ; the flat-list adapters: a `:` binding list -> (the rewritten list . the cells laid), the input
 ; and () when nothing boxes. boxfix-es takes the read graph; boxfix walks for its own. ev.c
 ; calls "boxfix" off the book, so c0 compiles through it: it must exist before ev.l does.
 (: (boxfix-es fs es out) (bodyless? fs ? (fs . ())
     (: pb (bpr fs) r (boxfix-core <pb >pb es out)
-       (r ? ((catmap (p \ list <p >p) <>r + list >>r) . <r) (fs . ()))))
+       (two? r ? ((catmap (p \ list <p >p) <>r + list >>r) . <r) (fs . ()))))
    (bodyless? l) (? (atom? l) 1 (atom? >l) 0 (bodyless? >>l))
    (bpr fs) (atom? >fs ? (0 . <fs)
                (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r))))

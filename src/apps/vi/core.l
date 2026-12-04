@@ -1257,8 +1257,15 @@
                         (? !(two? mr) st
                            (two? op) (vapply st <op mr)
                            (mv1 mr))))
-       (page d) (: h (st 'h) step (c @ (6 || 2) (h - 2) ((h - 2) // 2))
-                   (pin st 'row (vskip st (st 'row) d step),
+       (page d) (pin st 'row (vskip st (st 'row) d (st 'h - 2)), vclampn st)
+       ; ^D ^U as vim's: the view and the cursor move by 'scroll lines, half the body until a
+       ; count sets it; the view goes no further down than the last line at the bottom
+       (half d) (: body (st 'h - 1) top (st 'top)
+                   s (0 < rawc ? rawc (peep st 'scroll 0 @ k (0 < k ? k (max 1 (body // 2)))))
+                   t (vskip st top d s)
+                   (pins st 'scroll (0 < rawc ? rawc (peep st 'scroll 0)) 'tops 0
+                            'top (0 < d ? (max top (min t (max 0 (vnl st - body)))) t)
+                            'row (vskip st (st 'row) d s),
                     vclampn st))
        rawc (st 'cnt)
        _ (pin st 'cnt 0)
@@ -1349,7 +1356,7 @@
           (c = 110) (two? (st 'pat) ? (vhunt st (st 'dir)) (vmsg st "no previous search"))
           (c = 78) (two? (st 'pat) ? (vhunt st (0 - st 'dir)) (vmsg st "no previous search"))
           (c = 6) (page 1) (c = 2) (page -1)                    ; ^F ^B
-          (c = 4) (page 1) (c = 21) (page -1)                   ; ^D ^U (half via `page`)
+          (c = 4) (half 1) (c = 21) (half -1)                   ; ^D ^U
           st))
 
    ; -- the : and / histories: cli's own, a prompt's older lines under 'hu --

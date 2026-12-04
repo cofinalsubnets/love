@@ -118,14 +118,16 @@
  (hmice hb f) (? (f & 4096) "\e[?1003h" (f & 2048 || peep hb 'mouse 0) "\e[?1002h" (f & 1536) "\e[?1000h"
                  "\e[?1003l\e[?1002l\e[?1000l")
 
- ; what the glass shows, by pane: [where rows], rows by number as limn-line said them, and
+ ; what the glass shows, by pane: [where sheet] as limn-fresh left them, and
  ; the bar line. forgotten whenever the glass may hold something else (a relay, a greeting)
  (hglaze hb) (pins hb 'seen {} 'barl ())
  ; a pane's rows, said where they differ from what the glass shows there (limn-fresh)
  (hpaint j hb b s pk)
   (: id (wharf-id b) c (wharf-cols b) col0 (wharf-col b)
      seen (peep hb 'seen () @ t (tablet? t ? t (pin hb 'seen {}, hb 'seen)))
-     (pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk (peep seen id ()))))
+     last (peep seen id ())
+     ; bars and other panes say pens between frames
+     (limn-stale last, pin seen id (limn-fresh j s (wharf-rows b) c (wharf-row b) col0 (col0 = 0 && c = hb 'cols) pk last)))
  ; nothing is erased between frames: panes and bars tile the wharf exactly, so every cell
  ; is written, or was and stands. a kitty picture (pics 1) no pane's screen keeps any more is freed there
  (hfree j hb)

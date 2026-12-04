@@ -94,7 +94,7 @@
  _ (test
     ('((1 0 0 10 20)) = hb 'lay)
     (20 = gaze (scrof hb 1) 2)
-    (has? f "\e[1;1H")
+    (has? f "\e[1H")
     (has? f "hi"))
  _ (waitfor (hpid (hpane hb 1)))
  _ (close (hmas (hpane hb 1)))
@@ -116,13 +116,13 @@
 
  ; the frame composites each pane at its origin, plus a bar
  f2 (hframe hb2)
- (test (has? f2 "\e[1;1H")
+ (test (has? f2 "\e[1H")
        (has? f2 "\e[1;11H")
        (has? f2 limn-down)
        ; not row 1: the cursor lands at 1;12 even if the painter ignored pane 2
        (has? f2 "\e[2;12H")                ; pane 2's second row, one past the bar
        (has? f2 "\e[10;12H")
-       (has? f2 "\e[10;1H"),            ; pane 1's last row, at the wharf's edge
+       (has? f2 ("\e[1H\e[0;39;49m" + cats (map (_ \ "\e[10X\r\n") ^9) + "\e[10X")),   ; pane 1's rows, CR LF down the wharf's edge
 
   ; steering moves the focus and nothing else
   hsteer hb2 'left,
@@ -617,9 +617,9 @@
    _ (hrelay hb)
    f5 (hframe hb)
    (test (has? f1 "ant") (has? f1 "dog")
-         !(has? f2 "ant") !(has? f2 "\e[1;1H")
-         (has? f3 "\e[1;4r\e[4;1H\eD\e[r") (has? f3 "eel") !(has? f3 "bee") !(has? f3 "dog")
-         (has? f4 "\e[1;4r\e[1;1H\eM\e[r") (has? f4 "ant") !(has? f4 "cat")
+         !(has? f2 "ant") !(has? f2 "\e[1H")
+         (has? f3 "\e[1;4r\e[4H\eD\e[r") (has? f3 "eel") !(has? f3 "bee") !(has? f3 "dog")
+         (has? f4 "\e[1;4r\e[1H\eM\e[r") (has? f4 "ant") !(has? f4 "cat")
          (has? f5 "ant") (has? f5 "dog")))       ; a relay forgets the glass
 
 (hark ["rm" "-rf" pier-nest])

@@ -11,7 +11,7 @@
          edit-new edit-events edit-paint edit-lay edit-main edit-outline world-ray world-cast
          world-move near-bs column-at world-mouse world-winds? world-walks? world-hop world-poised world-frame world-whole? world-pens world-opts world-read world-reading world-load
          world-watch world-free? world-ks world-loop sig? sig-rose raise! world-console world-sound hum-bus deep-hid? cells-seen fps eye-h body-r
-         eye-at go! cry seam placed feat-tex feat-pic mine in-plan player-of land-under near-to wrapped
+         eye-at go! cry seam placed feat-tex feat-pic mine in-plan player-of land-under near-to wrapped cloud-through
          frame-at note-hz struck open-at glassed)
 (borrow rove quay cli)
 (borrow spans)                         ; the level's text read with where each form sits
@@ -1158,7 +1158,7 @@
    (amax0 t) (t * (t > 0.0))
    ; ..and 'sun the sun's own of its base, () none
    (lit pk) (: b (lamp-lights (pk 'cols) (c+ (c+ amb (moonlit pk)) (tablet? sk && two? ob ? (daylit pk) (c+ (c* ((1.0 - dark pk) * facing pk) la) (c* 0.0 (pk 'cols 0 @ z [z z z]))))) (map LR still))
-             {'base b 'chs (map (ch pk) dyn) 'sun (peep pk 'sun ()) 'moon (moonlit pk)})
+             {'base b 'chs (map (ch pk) dyn) 'sun (peep pk 'sun ()) 'moon (moonlit pk) 'open (1.0 - dark pk)})
    {'lit lit 'la la 'ob ob 'DB DB 'up up 'dyn dyn 'still still})
  (scene lv dir was tk) (: ps (lv 'posters) (tick w p) (tk @ () () f (f w p))
    ; ..what the scenes before made, kept where it would be made the same, by a key saying
@@ -1503,20 +1503,61 @@
  ; ..one eight a vertex widened, none of its light the moon's, named still if it was
  (widen b) (: v (b 0) I (iota (#v // 8) * 8) z (v I * 0.0) k (#b > 2 ? (b 2) ())
    (cats [[(lace (map (j \ v (I + j)) ^8 + [z z z])) (b 1) (two? k && #k = 2 ? [(k 0) (k 1) 11] 11)] (drop 3 b)]))
- ; ..a mesh lit, its moon's light apart; kept on it if k, as a still chunk's
- (moon-lit c k) (: pk (c 'pk) q (peep pk 'moon11 ())
+ ; ..a mesh lit, its moon's light apart; kept on it if k, as a still chunk's. or under the air
+ ; ev a feat would have, env-at's: the moon's light laid again from its way and colour, and the
+ ; ambient's change added as the ambient lies, by facing, out of the dark rooms; kept for that ev
+ (moon-lit c k ev) (: pk (c 'pk) q (ev = () ? (peep pk 'moon11 ()) (peep pk 'moonev () @ () () e (e 0 = ev ? (e 1) ())))
    (? (tray? q) [q (pk 'tris) 11]
-      (: cl (pk 'cols) l (c 'lit) b (l 'base) m (peep l 'moon [0.0 0.0 0.0])
+      (: cl (pk 'cols) l (c 'lit) b0 (l 'base) m0 (peep l 'moon [0.0 0.0 0.0])
+         m (? (ev = ()) m0
+              (: o (peep l 'open 1.0) d (ev 2) n (cl 5 * d 0 + cl 6 * d 1 + cl 7 * d 2) (map (j \ o * n * (n > 0.0) * ev 3 j) ^3)))
+         b (? (ev = ()) b0
+              (: o (peep l 'open 1.0) f (0.75 + 0.25 * cl 6 - 0.1 * cl 5 * cl 5) (map (j \ b0 j - m0 j + m j + o * f * ev 1 j) ^3)))
          v (lace (map cl ^5 + map (j \ cl (8 + j) * (b j - m j)) ^3 + map (j \ cl (8 + j) * m j) ^3))
-         _ (k = 1 ? (pin pk 'moon11 v) 0)
+         _ (k = 1 ? (ev = () ? (pin pk 'moon11 v) (pin pk 'moonev [ev v])) 0)
          [v (pk 'tris) 11])))
- (moon-sun st bs) (: ml (st 'lvl 'moonlight) e [(st 'px) (st 'py) (st 'pz)]
-   (sn x) (moon-snap * floor (x / moon-snap + 0.5)) c (mesh-sun-snap {'sun (ml 'd)} [(sn (e 0)) (sn (e 1)) (sn (e 2))] moon-half moon-n)
-   sv (mesh-sun-view {'sun (ml 'd)} c moon-half moon-deep) was (peep st 'moonmap ())
-   land (? (tablet? was && was 'at = c) (was 'map)
+ ; ..whether a chunk's light under ev is kept already, so the gpu may keep it by name
+ (moon-kept? pk ev) (ev = () || peep pk 'moonev () @ () 0 e (e 0 = ev))
+ ; --- the air a feat would have, its 'env (st): {'mist [r g b] 'ambient [r g b] 'moon [[x y z]
+ ;     [r g b]] 'sky SKY}, each said over the level's own, the first feat's to say one; or (). a
+ ;     SKY {'sun [x y z] 'cover COVER 'gradient [(rgb ..) ..] 'dye (rgb ..) 'disc D 'veil V 'hour H},
+ ;     a level's sky's words but the sun's way, its disc's share D (1), the share V (0) the
+ ;     mist's colour hides it by, its clouds and stars as at hour H (12), is painted where nothing is drawn, the land met by the mist
+ ;     past it; made again only as it changes. the rest is laid
+ ;     on a level with a moonlight and a mist, again each frame it changes: the mist's colour,
+ ;     the moon's way, its shadows cast again as that moves past a step, and their light. as
+ ;     env-at answers it, [mist ambient's-change way colour] ---
+ env-step 64.0
+ (env-of st) (foldl (\ a f (a = () ? (f 'env st) a)) () (feats-of (st 'lvl) 'env))
+ (env-at st) (: lv (st 'lvl) e (env-of st) ml (peep lv 'moonlight ())
+   (? (!(tablet? e) || !(tablet? ml)) ()
+      (: m (peep e 'moon ()) d (two? m ? (m 0) (ml 'd)) l (sqrt (dot d d))
+         [(peep e 'mist ()) (e 'ambient @ () [0.0 0.0 0.0] a (c- a (peep lv 'ambient [0.0 0.0 0.0])))
+          (map (x \ floor (env-step * x / l + 0.5) / env-step) d) (two? m ? (m 1) (ml 'c))])))
+ (env-sky st lv sf q mc) (: n (q 'sun) l (sqrt (dot n n)) k [(map (x \ x / l) n) (peep q 'cover 'clear) (peep q 'gradient ()) (peep q 'dye ()) (peep q 'disc 1.0) (peep q 'veil 0.0) (1.0 * peep q 'hour 12.0) (two? mc ? (map (x \ floor (env-step * x + 0.5) / env-step) mc) ())] was (peep st 'env-sky ())
+   (? (two? was && was 0 = k) (was 1)
+      (: at (sky-day * 86400.0 + 3600.0 * k 6) sim (sky-rest (int sky-day) (3600.0 * k 6))
+         wx (pins (sky-weather (foldl (\ a i (sky-covers i = k 1 ? i a)) 0 ^4)) 'sky (k 2) 'dye (k 3) 'twinkle 1.0 'base (at - sim) 'disc (k 4) 'veil (k 5 > 0.0 && two? (k 7) ? [(k 7) (k 5)] ()))
+         lt (sky-light (k 0) wx sim) ss (peep st 'env-stars () @ () (: q (sky-stars at 0.0 lat) (pin st 'env-stars q, q)) q q)
+         s (sky-on sf lv {'sim sim 'wx wx 'lt lt 'ss ss 'k (0.75 * lt 'expo)})
+         (pin st 'env-sky [k s], s))))
+ ; ..what of a light down the world way d gets through the cloud of the sky the frame paints,
+ ; 0 to 1, as the sky's own sun does: [the disc's share, its glow's]; or for a list of ways,
+ ; a list of those
+ (cloud-through st d) (: e (env-of st) one (charm? (d 0) || gem? (d 0)) D (one ? [d] d)
+   s (tablet? e && tablet? (peep e 'sky ()) ? (peep st 'env-sky () @ () () w (w 1)) (peep st 'sc () @ () () c (peep c 'sky ())))
+   L (map (d \ sqrt (dot d d) @ l (max l 1e-9)) D) (at j) (gem-tray [#D] (map (i \ 1.0 * D i j / L i) ^(#D)))
+   c (? (!(tablet? s)) (map (_ \ [1.0 1.0]) D)
+        (sky-through {'sun [0.0 1.0 0.0] 'turn [[1.0 0.0 0.0] [0.0 1.0 0.0] [0.0 0.0 1.0]]} (s 'wx) (at 0) (at 1) (at 2) (st 'px) (st 'pz) (s 'sim + st 'mt)
+         @ q (map (i \ [(1.0 * q 0 i) (1.0 * q 1 i)]) ^(#D))))
+   (one ? (c 0) c))
+ (moon-sun st bs ev) (: ml (st 'lvl 'moonlight) e [(st 'px) (st 'py) (st 'pz)] md (ev = () ? (ml 'd) (ev 2))
+   (sn x) (moon-snap * floor (x / moon-snap + 0.5)) c (mesh-sun-snap {'sun md} [(sn (e 0)) (sn (e 1)) (sn (e 2))] moon-half moon-n)
+   sv (mesh-sun-view {'sun md} c moon-half moon-deep) was (peep st 'moonmap ())
+   land (? (tablet? was && was 'at = c && peep was 'd md = md) (was 'map)
            (: cs (filter (q \ tablet? (peep q 'pk ())) (st 'sc 'chunks))
-              bs (map (q \ moon-lit q 1) cs) m (mesh-sun-map sv [(map (b \ b 0) bs) (map (b \ b 1) bs)] moon-n)
-              (pin st 'moonmap {'at c 'map m}, m)))
+              bs (map (q \ moon-lit q 1 ()) cs) m (mesh-sun-map sv [(map (b \ b 0) bs) (map (b \ b 1) bs)] moon-n)
+              (pin st 'moonmap {'at c 'd md 'map m}, m)))
    ; ..the place in the moon's view taken back to the world's: the view's rows A, its inverse's I
    A (map (i \ map (j \ sv (4 * i + j)) ^4) ^3) (ax i) (cross (A ((i + 1) % 3)) (A ((i + 2) % 3)))
    det (dot (A 0) (ax 0)) I (map (k \ map (j \ ax j k / det) ^3) ^3) (back k) (I k + [-(dot (I k) (map (j \ A j 3) ^3))])
@@ -1607,16 +1648,18 @@
    th (tablet? sh ? (sh 'deg * pi / 180.0) (st 'th)) ph (tablet? sh ? (sh 'pitch * pi / 180.0) (st 'ph + hb 2))
    ; ..under a sky, the sky where nothing is drawn; out in a street, seen further, its haze
    ; for fog
-   sk (sky-here (sc 'surf) (sc 'sky) e) sim (tablet? sk ? (sk 'sim + st 'mt) 0.0)
+   ; ..or the level's mist, its colour as the frame's tone will show it
+   ev (env-at st)
+   ms (peep lv 'mist () @ m (tablet? m && ev != () && two? (ev 0) ? {'c (ev 0) 'near (m 'near) 'far (m 'far)} m)) (untone x) (-255.0 / gain * log (1.0 - min 0.99 x))
+   esk (env-of st @ () () q (tablet? q ? (peep q 'sky ()) ()))
+   sk (sky-here (sc 'surf) (tablet? esk ? (env-sky st lv (sc 'surf) esk (tablet? ms ? (ms 'c) ())) (sc 'sky)) e) sim (tablet? sk ? (sk 'sim + st 'mt) 0.0)
    (in? lo hi) !(any (k \ e k <= lo k || hi k + 0.1 <= e k) ^3)
-   out (cam? && peep sh 'out 0 = 1 || tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
+   out (cam? && peep sh 'out 0 = 1 || tablet? esk || tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
         && !(tablet? (sc 'surf) && any (b \ b 'air = 1 && !(peep b 'open 0) && b 'land = () && in? (b 'lo) (b 'hi)) (sc 'brushes)))
    ; ..on a surface, the eye's view laid there, and the sky seen as from the level's own
    sf (sc 'surf) fr (tablet? sf ? 300.0 (out ? 150.0 60.0))
    vl (mesh-eye w h e th ph (tablet? sh ? (peep sh 'ro 0.0) (peep st 'ro 0.0 + hb 3)) (cam? ? (peep sh 'fov fov) fov) 0.05 fr) v (tablet? sf ? (bent-view sf vl) vl)
    _ (!cam? && tablet? (mesh-gpu st) ? (pin v 'gpu (st 'gpu)))
-   ; ..or the level's mist, its colour as the frame's tone will show it
-   ms (peep lv 'mist ()) (untone x) (-255.0 / gain * log (1.0 - min 0.99 x))
    fog (? (tablet? ms) [(untone (ms 'c 0)) (untone (ms 'c 1)) (untone (ms 'c 2)) (ms 'near) (ms 'far)]
           out (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 50.0) fr])
           [0.0 0.0 0.0 30.0 60.0])
@@ -1632,7 +1675,7 @@
               t (2.0 * c / max g 1e-6) x (e 0 + t * pr 0 * d 0) z (e 2 + t * pr 1 * d 2)
               (up * (b 0 0 <= x) * (x <= b 1 0) * (b 0 2 <= z) * (z <= b 1 2)))
      (iota (foldl (\ m b (max m (on b))) (d 1 * 0) (sc 'open) = 0)))
-   bare (? (tablet? ms) (: (b8 x) (int (255.0 * x + 0.5)) (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2)))
+   bare (? (tablet? ms && !(tablet? esk)) (: (b8 x) (int (255.0 * x + 0.5)) (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2)))
            (out || charm? sky) sky
            (two? sky) [(sky 0) (\ v f B (: g ((sky 1) v f B) S (iota (f < 0)) (pin g (peep S (shut S) 0) 0)))]
            (\ v S (pin (sky v S) (shut S) 0)))
@@ -1694,7 +1737,7 @@
                                 (pin pk 'ball b, b))
                  b b)
    ; ..a chunk's, its moon's light apart, named for the gpu as that
-   (moon-named c) (: b (moon-lit c 1) (gk ? [(b 0) (b 1) [(gpu-name st (c 'pk)) 'moon 11]] b))
+   (moon-named c) (: kp (moon-kept? (c 'pk) ev) b (moon-lit c 1 ev) (gk && kp ? [(b 0) (b 1) [(gpu-name st (c 'pk)) (ev = () ? 'moon ['moon ev]) 11]] b))
    hall (map (q \ sm ? (moon-named (cks (q 1))) (hall-of (cks (q 1))))
              (sort (map (i \ [(far (cks i)) i]) (filter (i \ !(peep ht i 0) && seen? (cks i)) can))))
    ; ..each door slid open along its wall into the wall's thickness, or one opened by hand
@@ -1748,7 +1791,7 @@
    bds (map (b \ (: q (seen-at (b 'p)) on (map (at-cone q) (filter (reaches? q (b 'r)) mls))
                      d (? (two? on) (pin b 'pk (), ball-pk sc b q on) (q != b 'p) (ball-pk sc b q ()) (tablet? (b 'pk)) (b 'pk) (: d (ball-pk sc b q ()) (pin b 'pk d, d)))
                      w (b 'kind = 'wisp)
-                     [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0) (relight d)) (w ? () [q (b 'r)])]))
+                     [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0 ev) (relight d)) (w ? () [q (b 'r)])]))
             (st 'balls))
    balls (map (x \ x 0) bds) casts (filter two? (map (x \ x 1) bds))
    spins (catmap (i \ spin-at (lv 'spins i) (sc 'spins i) (st 'mt)) ^#(lv 'spins))
@@ -1771,7 +1814,7 @@
    vines (catmap (q \ (: n (net (q 'ts <= st 'mt - vine-t st (q 'tree)))
                          (n @ 0 () (: b (relight q) [(named (q 'pk) (n = #(q 'ts) ? b [(b 0) (b 1 (iota (4 * n)))]) [(mesh-lit-ks (q 'pk) dk) n])]))))
                     (filter seen? (sc 'vines)))
-   tears (tears-of st @ () () b [b]) fs (feats-frame st)
+   tears (tears-of st @ () () b [b]) _ (pin st 'eye-ru [(v 'r) (v 'u)]) fs (feats-frame st)
    gates (catmap (j \ (: L (lf j) (L 'gate @ () () i (: q (sc 'gates i) [(swing-about (relight q) (q 'pk) (L 'a 0) (L 'a 2) (leaf-an (st 'leaves j)) ())])))) ^#lf)
    ; ..what moves laid on a surface frame by frame, what stands laid with the scene
    (bd l) (tablet? sf ? (map (bent-tris sf) l) l)
@@ -1787,7 +1830,7 @@
                  'scene (sg ? {'key [#held (gpu-name st (cks 0 'pk))] 'make scene 'vis vis 'kb ks
                                'at [(#pre + #hall) (#pre + #hall + #sheets + #sp + #glass + #gz + #cp)]}
                              ())) 0)
-   (mesh-frame v (sm ? [fv ft (moon-sun st casts)] [fv ft]) tx fog (atom? sheets ? 8 136) (tablet? sf && out ? (gain * sk 'k) gain) bare
+   (mesh-frame v (sm ? [fv ft (moon-sun st casts ev)] [fv ft]) tx fog (atom? sheets ? 8 136) (tablet? sf && out && !(tablet? esk) ? (gain * sk 'k) gain) bare
     @ f (tray? f && !cam? ? (pin st 'framed f, f) f)))
  ; ..a frame, and under it the bottom row's word: what a reload found wrong, or for a few
  ; seconds that it read the level again
@@ -2273,15 +2316,16 @@
  ; --- the feats: what a level makes of its own past its rooms, doors and lights, placed by
  ;     scenery's play and met through these hooks alone. a feat {'key K 'step .. 'frame ..}
  ;     keeps its state under st's K, let go when the level is read again, and a hook it has
- ;     not is not asked: 'step (st) a frame on; 'frame (st) meshes drawn with what moves;
+ ;     not is not asked: 'step (st) a frame on; 'frame (st) meshes drawn with what moves, st
+ ;     'eye-ru the eye's right and up, along which its glows' u v lie;
  ;     'carry (st dt) the body moved, before its feet: set 'held 1 the floor is not stood on
  ;     nor a jump taken, and 'aloft 1 the feet are still, each frame anew; 'hums {SOUND
  ;     [at near] ..} voices for the level's (hum SOUND ..) boxes, as hum-voices has them;
  ;     'bus (st n) n frames more of its own, (left . right) or (); 'move (st dt) each slice of
  ;     a frame's motion, with the bodies and balls; 'pics [PICTURE ..] its own pictures, laid
  ;     with the level's textures, the first's number feat-pic's; 'lights (st) its moving
- ;     lights, as moving-lights has them. a feat borrows what it uses of world: these, eye-at, go!, cry, seam, fps and
- ;     eye-h, player-of land-under near-to wrapped, and for its sounds frame-at note-hz
+ ;     lights, as moving-lights has them; 'env (st) the air it would have, as env-at has it. a feat borrows what it uses of world: these, eye-at, go!, cry, seam, fps and
+ ;     eye-h, player-of land-under near-to wrapped cloud-through, and for its sounds frame-at note-hz
  ;     struck open-at glassed ---
  ; ..a feat's own tablet under st's k, made the first time; x z within a box's plan, its 'lo and 'hi
  (mine st k) (peep st k () @ () (: t {} (pin st k t, t)) t t)
@@ -2561,10 +2605,11 @@
    ; ..lit as from its middle, each point by its facing, so none under the floor it rests on is buried
    pkm {'n (pk 'n) 'tris (pk 'tris) 'cols [(c 0 * 0.0 + p 0) (c 1 * 0.0 + p 1) (c 2 * 0.0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (c 8) (c 9) (c 10)]}
    l (b 'kind = 'wisp ? () (sc 'lit pkm))
-   ; ..and by the moving lights ls, as far as which a roller shows its own colour
+   ; ..and by the moving lights ls, as far as which a roller shows its colour, its own 'hue else
+   ; the level's; and at the least as far as its 'shown
    ad (? (!(tablet? l) || ls = ()) () (foldl (\ a lp (c+ a (mesh-lamp pkm lp))) (mesh-lamp pkm <ls) >ls))
    _ (two? ad ? (pin l 'base (c+ (l 'base) ad)) 0)
-   k (two? ad ? (sat (amax (ad 1))) 0.0) tc (peep sc 'roller-c ())
+   k (max (peep b 'shown 0.0) (two? ad ? (sat (amax (ad 1))) 0.0)) tc (peep b 'hue (peep sc 'roller-c ()))
    (hue j) (k > 0.0 && two? tc ? (c (8 + j) * (1.0 - k) + tc j * k) (c (8 + j)))
    pk2 {'n (pk 'n) 'tris (pk 'tris)
         'cols [(rot 0 0 + p 0) (rot 1 0 + p 1) (rot 2 0 + p 2) (c 3) (c 4) (rot 0 5) (rot 1 5) (rot 2 5) (hue 0) (hue 1) (hue 2)]}
