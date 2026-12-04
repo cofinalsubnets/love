@@ -2287,7 +2287,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"gpio_dir", {.k = nif_gpio_dir}},
   {"gpio_put", {.k = nif_gpio_put}},
   {"gpio_get", {.k = nif_gpio_get}},
-  // the console's next typed byte, as screen.c's hosted ktext answers it
+  // the console's next typed byte, as screen.c's dri-text answers it
   {"ktext", {.k = nif_key}} };
 
 // the kore cat is read off the ramfs at boot: only the order is baked
