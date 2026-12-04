@@ -232,6 +232,11 @@
         (test ("\e[1H\e[0;39;49mab\e[K\r\ncd\e[K" = f)
                 ("\e[1;4H\e[0;39;49mab\e[6X\e[2;4Hcd\e[6X" = g)))
 
+; --- a blank shows no fg: it keeps the pen held, but under a face that shows on it ---
+   _ (: (shown t) (limn-show {} 5 1 t)
+        (test (sub? (shown "\e[31ma\e[32m \e[33m \e[34mb") "\e[0;38;5;1;49ma  \e[38;5;4mb " 0)
+              (sub? (shown "\e[31ma\e[4;32m \e[24;33m b") "\e[0;38;5;1;49ma\e[4;38;5;2m \e[24m \e[38;5;3mb " 0)))
+
 ; --- a whole frame through a grid of its own: once laid, the same frame is the cursor alone ---
    _ (: box {}
         f1 (limn-show box 6 3 "\e[Hhi")

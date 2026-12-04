@@ -525,6 +525,11 @@ static struct sheet *sheet_ok(word x) {
 
 // grid cell i's key: the glyph word as seen (a selection reverses it), fg, bg, and what the
 // word does not say: a cluster's marks hashed, a picture's gen. 0 for no cell
+static int limn_blank(uint32_t const kk[4]);
+// a face a blank shows: reverse, underline, strike
+#define limn_shows ((uint32_t) (cb_rev | cb_under | cb_strike))
+// a blank's fg: none shows, so any pen will do
+#define limn_any (~0u)
 static int limn_key(struct cb const *c, intptr_t i, uint32_t kk[4]) {
  struct cb_cell const *e = cb_at(c, i);
  if (!e) return 0;
@@ -534,18 +539,22 @@ static int limn_key(struct cb const *c, intptr_t i, uint32_t kk[4]) {
  if (v) for (int m = 0; m < cb_clun; m++) x = (x ^ v[m]) * 16777619u;
  else if (g & cb_pic) { struct cb_img const *im = cb_img(c, cb_tslot(g)); x = im ? im->gen : 0; }
  kk[0] = g, kk[1] = e->fg & ~cb_soft & 0x3ffffffu, kk[2] = e->bg, kk[3] = x;
+ if (limn_blank(kk)) kk[0] = ' ', kk[1] = limn_any;   // one key for every blank on a ground
  return 1; }
 // a blank an erase says as well: no glyph, one column, no face that shows on a blank
 static int limn_blank(uint32_t const kk[4]) {
  uint32_t const g = kk[0];
- return (!cb_cp(g) || cb_cp(g) == ' ') && !(g & 0x00e00000u) && !((g >> 24) & (cb_rev | cb_under | cb_strike)); }
+ return (!cb_cp(g) || cb_cp(g) == ' ') && !(g & 0x00e00000u) && !((g >> 24) & limn_shows); }
 static int limn_lead(uint32_t const *s) { return s[0] != ~0u && cb_wide(s[0]) == cb_lead; }
 static void limn_lose(struct sheet *h, uint32_t row, uint32_t t) {
  if (t < h->cols) for (int j = 0; j < 4; j++) h->k[row * h->cols + t][j] = ~0u; }
 
-// the pen taken to a key's, the shorter of a delta and a respec when one is known
+// the pen taken to a key's, the shorter of a delta and a respec when one is known. a blank
+// keeps the fg and faces held, but those that show on it
 static uintptr_t limn_to(uint8_t *o, uintptr_t at, intptr_t pn[3], uint32_t const kk[4]) {
- intptr_t const fa = kk[0] >> 24, fg = kk[1], bg = kk[2];
+ int const any = kk[1] == limn_any, held = pn[0] >= 0;
+ intptr_t const fa = any ? (held ? pn[0] & ~(intptr_t) limn_shows : 0) : kk[0] >> 24,
+                fg = any ? (held ? pn[1] : 0) : kk[1], bg = kk[2];
  if (pn[0] == fa && pn[1] == fg && pn[2] == bg) return at;
  int const d = pn[0] >= 0 && limn_pen(0, 0, pn, fa, fg, bg, 1) < limn_pen(0, 0, pn, fa, fg, bg, 0);
  at = limn_pen(o, at, pn, fa, fg, bg, d);
@@ -571,8 +580,8 @@ static uintptr_t limn_move(struct cb const *c, struct sheet const *h, uint8_t *o
  if (*cr == (int32_t) row && *cc >= 0 && (uint32_t) *cc < t && t - (uint32_t) *cc <= 3) {
   uint32_t kk[4], j = (uint32_t) *cc;
   for (; j < t; j++)
-   if (!limn_key(c, base + j, kk) || cb_cp(kk[0]) >= 0x80 || kk[0] & 0x00e00000u || kk[3]
-       || (intptr_t) (kk[0] >> 24) != pn[0] || kk[1] != pn[1] || kk[2] != pn[2]) break;
+   if (!limn_key(c, base + j, kk) || cb_cp(kk[0]) >= 0x80 || kk[0] & 0x00e00000u || kk[3] || kk[2] != pn[2]
+       || (kk[1] == limn_any ? pn[0] < 0 || pn[0] & limn_shows : (intptr_t) (kk[0] >> 24) != pn[0] || kk[1] != pn[1])) break;
   if (j == t) {
    for (j = (uint32_t) *cc; j < t; j++) limn_key(c, base + j, kk), at = limn_u8(o, at, cb_cp(kk[0]));
    *cc = (int32_t) t;
