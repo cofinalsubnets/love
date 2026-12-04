@@ -94,7 +94,7 @@ All of C89 passes. What remains is C99/C11/GNU.
 | `_Atomic` | `_Atomic int a;` — both spellings; `__STDC_NO_ATOMICS__` says so, which is C11's own door for the absence |
 | brace elision continuing **past** an anonymous union member | `{1,2,3,{4,5}}` over `struct { int a,b; union { int c,d; }; struct S1 s; }` — elision *into* the union is fine |
 | a `##` paste that makes a macro NAME | `CAT(A,B)(x)` where `AB` is itself a macro — the pasted name is not rescanned as an invocation |
-| a register-exhausted **SSE**-class by-value argument | five float HFAs — the gp twin landed 2026-08-08 (below), this one did not |
+| a `va_arg` of a struct of long doubles, on x64 and a64 | `va_arg(ap, struct { long double a; })` — kept refused; rv64 and wasm read it |
 
 The rows below `_Atomic` are what `test_cts` found (doc/misc/moon.md); `test/gate/cts.sh` names
 the program each one came from.
@@ -705,12 +705,10 @@ rv64 (and wasm, on rv64's lanes) pass a composite past 16 bytes by reference bot
 pointer (x8 on a64, a0 on rv64) -- save, on a64, an HFA of three or four doubles, which
 refuses.
 
-**The register-exhausted by-value composite is x64-only, and even there only the gp half.**
-A 9..16B aggregate argument with too few *integer* registers left now goes wholly to the
-overflow block on x64 (SysV's rule; the param side already bound it there, and the shape is
-`xdrawcursor(int,int,Glyph,int,int,Glyph)` in st). **The SSE twin still refuses**: five
-`struct { float a,b,c; }` by value exhausts xmm0–7 and `cgfn` gives up — the same rule, the
-other register file, and c-testsuite's 00204 is the probe.
+**The register-exhausted by-value composite on x64.**
+A 9..16B aggregate argument with too few registers left goes wholly to the overflow block
+(SysV's rule): the gp half (`xdrawcursor(int,int,Glyph,int,int,Glyph)` in st) and the SSE
+twin, five `struct { float a,b,c; }` by value past xmm0–7.
 **a64, rv64 and t32 take the gp case by different rules:**
 AAPCS64 closes the gp file behind a stack composite (C.13), rv64 SPLITS one across the
 register/stack seam, and t32's family splits at r3 only while the stack is empty (the
