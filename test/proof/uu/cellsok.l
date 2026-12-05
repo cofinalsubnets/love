@@ -807,7 +807,7 @@
 
 ; --- one row: its value run, its own slot written in both runs, the rest walked ---
 (test
- (defn sdwalkP (pi C (list nat) Z (list nat) N nat o bool E (list sdbnd) j nat UU) (lam C Z N o E j (pi t sdtm T (list sdtag) s (list sdslot) F (list nat) hw
+ (defn sdwalkQ (pi C (list nat) Z (list nat) N nat o bool E (list sdbnd) j nat t sdtm UU) (lam C Z N o E j t (pi T (list sdtag) s (list sdslot) F (list nat) hw
    (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown
    (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
    (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
@@ -816,17 +816,10 @@
    (pi n nat h (paths bool (lmem n (sdnames t)) true) (paths bool (nateqb (sdlook E n) 0) false)) hch (paths bool (sdchain t) true) hord
    (paths bool (sdordw C F t) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
    (sdrelw (sdgo o j (sder T T s) (sderenv T E) t) (sdgoc C o j s E t)))))
+ (defn sdwalkP (pi C (list nat) Z (list nat) N nat o bool E (list sdbnd) j nat UU) (lam C Z N o E j (pi t sdtm (sdwalkQ C Z N o E j t))))
  (elq sdwalkrow
    (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool E (list sdbnd) hinj (sdinj E) j nat IH
-     (sdwalkP C Z N o E j) n nat v sdtm r sdtm T (list sdtag) s (list sdslot) F (list nat) hw (sdwf C Z N T s) he
-     (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
-     (pi n2 nat L nat h (paths nat (sdlook E n2) (succ L)) hc (paths bool (lmem n2 C) true) hn (paths bool (lmem n2 (sdnames (sdrow n v r))) true) (paths sdslot
-       (sdget s L) sdempty))
-     hu (pi n2 nat hc (paths bool (lmem n2 C) true) (paths bool (natgtb 2 (lcount n2 (sdnames (sdrow n v r)))) true)) hnz
-     (pi n2 nat h (paths bool (lmem n2 (sdnames (sdrow n v r))) true) (paths bool (nateqb (sdlook E n2) 0) false)) hch (paths bool (sdchain (sdrow n v r)) true)
-     hord (paths bool (sdordw C F (sdrow n v r)) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
-     (sdrelw (sdgo o (succ j) (sder T T s) (sderenv T E) (sdrow n v r)) (sdgoc C o (succ j) s E (sdrow n v r))))
+     (sdwalkP C Z N o E j) n nat v sdtm r sdtm (sdwalkQ C Z N o E (succ j) (sdrow n v r)))
    (lam C Z N hZ o E hinj j IH n v r T s F hw he hown hzc hpend hu hnz hch hord hfull (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw)) (let hm
      (sdmain C Z N hZ o j v s E T hw he (andbtruel _ _ hch) (sdinvF C E s F v (andbtruel _ _ hord) hfull))
      (let hrngE
@@ -953,36 +946,12 @@
 
 ; --- the walk, on any fuel ---
 (test
- (elq sdcwalk0
-   (pi C (list nat) Z (list nat) N nat o bool E (list sdbnd) t sdtm (pi T (list sdtag) s (list sdslot) F (list nat) hw (sdwf C Z N T s) he
-     (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) true) hn (paths bool (lmem n (sdnames t)) true) (paths sdslot (sdget s L) sdempty))
-     hu (pi n nat hc (paths bool (lmem n C) true) (paths bool (natgtb 2 (lcount n (sdnames t))) true)) hnz
-     (pi n nat h (paths bool (lmem n (sdnames t)) true) (paths bool (nateqb (sdlook E n) 0) false)) hch (paths bool (sdchain t) true) hord
-     (paths bool (sdordw C F t) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
-     (sdrelw (sdgo o 0 (sder T T s) (sderenv T E) t) (sdgoc C o 0 s E t))))
-   (lam C Z N o E t T s F hw he hown hzc hpend hu hnz hch hord hfull rfl))
+ (elq sdcwalk0 (pi C (list nat) Z (list nat) N nat o bool E (list sdbnd) (sdwalkP C Z N o E 0)) (lam C Z N o E t T s F hw he hown hzc hpend hu hnz hch hord
+   hfull rfl))
  (elq sdcwalkS
    (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool E (list sdbnd) hinj (sdinj E) j nat IH
-     (sdwalkP C Z N o E j) t sdtm
-     (pi T (list sdtag) s (list sdslot) F (list nat) hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) true) hn (paths bool (lmem n (sdnames t)) true) (paths sdslot (sdget s L) sdempty))
-       hu (pi n nat hc (paths bool (lmem n C) true) (paths bool (natgtb 2 (lcount n (sdnames t))) true)) hnz
-       (pi n nat h (paths bool (lmem n (sdnames t)) true) (paths bool (nateqb (sdlook E n) 0) false)) hch (paths bool (sdchain t) true) hord
-       (paths bool (sdordw C F t) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
-       (sdrelw (sdgo o (succ j) (sder T T s) (sderenv T E) t) (sdgoc C o (succ j) s E t))))
-   (lam C Z N hZ o E hinj j IH t (sdtm_rect
-     (lam t (pi T (list sdtag) s (list sdslot) F (list nat) hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
-       (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) true) hn (paths bool (lmem n (sdnames t)) true) (paths sdslot (sdget s L) sdempty))
-       hu (pi n nat hc (paths bool (lmem n C) true) (paths bool (natgtb 2 (lcount n (sdnames t))) true)) hnz
-       (pi n nat h (paths bool (lmem n (sdnames t)) true) (paths bool (nateqb (sdlook E n) 0) false)) hch (paths bool (sdchain t) true) hord
-       (paths bool (sdordw C F t) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
-       (sdrelw (sdgo o (succ j) (sder T T s) (sderenv T E) t) (sdgoc C o (succ j) s E t))))
+     (sdwalkP C Z N o E j) (sdwalkP C Z N o E (succ j)))
+   (lam C Z N hZ o E hinj j IH t (sdtm_rect (lam t (sdwalkQ C Z N o E (succ j) t))
      (lam n T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
      (lam T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
      (lam x b B T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
@@ -992,15 +961,7 @@
      (lam b B T s F hw he hown hzc hpend hu hnz hch hord hfull (sdrelweak _ _ _ _ _ _ _ (sdmain _ _ _ hZ _ _ _ _ _ _ hw he hch (sdinvF _ _ _ _ _ hord hfull))))
      t)))
  (elq sdcwalk
-   (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool E (list sdbnd) hinj (sdinj E) j nat t sdtm (pi T
-     (list sdtag) s (list sdslot) F (list nat) hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) E) true) hown
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) (paths sdtag (sdtagat T L) sdown)) hzc
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem (sdhix T L) Z) true)) hpend
-     (pi n nat L nat h (paths nat (sdlook E n) (succ L)) hc (paths bool (lmem n C) true) hn (paths bool (lmem n (sdnames t)) true) (paths sdslot (sdget s L) sdempty))
-     hu (pi n nat hc (paths bool (lmem n C) true) (paths bool (natgtb 2 (lcount n (sdnames t))) true)) hnz
-     (pi n nat h (paths bool (lmem n (sdnames t)) true) (paths bool (nateqb (sdlook E n) 0) false)) hch (paths bool (sdchain t) true) hord
-     (paths bool (sdordw C F t) true) hfull (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true))
-     (sdrelw (sdgo o j (sder T T s) (sderenv T E) t) (sdgoc C o j s E t))))
+   (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool E (list sdbnd) hinj (sdinj E) j nat (sdwalkP C Z N o E j))
    (lam C Z N hZ o E hinj j (nind j (sdcwalk0 C Z N o E) (lam j IH (sdcwalkS C Z N hZ o E hinj j IH))))))
 
 ; --- the order bxset leaves: a value of C is read by no row at or before its own ---
