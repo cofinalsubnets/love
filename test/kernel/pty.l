@@ -120,11 +120,13 @@
 ; started: the calls before each walk the switch across the start, and the free fds are the
 ; ones free before. the signal watchers hear their masters close in their own time, so the fds
 ; are asked until they are back, to a ceiling: a leaked one never is
+; a major first closes what earlier laws dropped unclosed, which a collection would close mid-run
 (: dup (cite 'posix 'dup)
    (free _) (map (_ \ dup 0) ^16 @ fs (each fs close, fs))
    (burn n) (n < 1 ? 0 (burn (n - 1)))
    (step _) 0
    (one i) (: _ (burn (i % 64)) _ (each ^(i // 64) step) (tether ["echo" "x"] @ r (wait <r, close >r)))
+   _ (please 1) _ (please 1)
    f0 (free 0)
    _ (each ^384 one)
    (back n) (? (f0 = free 0) 1 (n < 1) 0 (rest 50, back (n - 1)))
