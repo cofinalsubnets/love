@@ -1548,3 +1548,12 @@
        (sdrelw (sdrunh o k (sdlet r)) (sdrunhb o k (sdlet r))))
    (lam o k r hch (natrem (lam y (sdrelw (sdrunh o y (sdlet r)) (sdrunhb o y (sdlet r)))) k
      (lam e rfl) (lam j e (sdcellsS o j r hch))))))
+
+; --- with the hoist's: a pure let whose cells run ends in normal form copies C and answers as it ---
+(test
+ (elq sdcellskeep (pi o bool k nat r sdtm hch (paths bool (sdchain r) true) hp (paths bool (sdrowspure r) true)
+       hn (paths bool (sdnf (sdrunh o k (sdlet r))) true)
+       (sdrelw (sdrun o k (sdlet r)) (sdrunhb o k (sdlet r))))
+   (lam o k r hch hp hn (transportf sdres (lam x (sdrelw x (sdrunhb o k (sdlet r)))) (sdrunh o k (sdlet r)) (sdrun o k (sdlet r))
+     (sym (sdkeep o k r hp hn)) (sdcellsok o k r hch)))))
+(puts "cellsok: ok") (putc 10)
