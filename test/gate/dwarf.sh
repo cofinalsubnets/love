@@ -201,8 +201,9 @@ int y(struct node *n, unsigned long k) { return n->v + k + cnt + bb.k; }
 int main(void) { return y(&head, 1) - 15; }
 EOF
 tmo=`command -v timeout 2>/dev/null || true`
+# linked whole: y, inlined into main, keeps its own code for gdb to type
 for t in x64 a64 rv64; do
-  ( ulimit -v 1048576; LOVE_BUDGET_MB=512 $tmo ${tmo:+60} "$ho/love" mooncc -t $t -os linux -g "$d/y.c" -o "$d/y.$t" ) \
+  ( ulimit -v 1048576; LOVE_BUDGET_MB=512 $tmo ${tmo:+60} "$ho/love" mooncc -t $t -os linux -g -Wl,--no-gc-sections "$d/y.c" -o "$d/y.$t" ) \
     || { echo "FAIL $name: $t types under 1 GB and a minute"; exit 1; }
   if [ -n "$dd" ]; then
     "$dd" --verify "$d/y.$t" > "$d/vy.$t" 2>&1 || { cat "$d/vy.$t"; echo "FAIL $name: $t types --verify"; exit 1; }
@@ -329,10 +330,15 @@ for t in rv32 mips t32a i386; do
       grep -q 'addr_size = 0x04' "$d/i$f.$t" || { echo "FAIL $name: $t's addresses are not 4 bytes"; exit 1; }
       m=`"$ho/love" nm "$d/$f.$t" | awk '$3 == "main" {print $1}' | sed 's/^0*//'`
       [ $t = t32a ] && m=`printf %x $(( 0x$m / 2 * 2 ))`
-      r=`sed -n '/DW_AT_ranges/,/)$/ s/.*\[0x0*\([0-9a-f]*\), 0x0*\([0-9a-f]*\)).*/\1 \2/p' "$d/i$f.$t" | head -1`
-      lo=${r% *} hi=${r#* }
-      [ -n "$m" ] && [ -n "$lo" ] && [ `printf %d 0x$lo` -le `printf %d 0x$m` ] && [ `printf %d 0x$m` -lt `printf %d 0x$hi` ] \
-        || { cat "$d/i$f.$t" | head -30; echo "FAIL $name: $t's unit does not cover main ($m in $r)"; exit 1; }
+      # the unit's ranges, one a section of code: main in one of them
+      r=`sed -n '/DW_AT_ranges/,/))$/ s/.*\[0x\([0-9a-f]*\), 0x\([0-9a-f]*\)).*/\1 \2/p' "$d/i$f.$t"`
+      in=
+      set -- $r
+      while [ $# -ge 2 ]; do
+        [ -n "$m" ] && [ `printf %d 0x$1` -le `printf %d 0x$m` ] && [ `printf %d 0x$m` -lt `printf %d 0x$2` ] && in=1
+        shift 2
+      done
+      [ -n "$in" ] || { cat "$d/i$f.$t" | head -30; echo "FAIL $name: $t's unit does not cover main ($m in $r)"; exit 1; }
       "$dd" --debug-line "$d/$f.$t" | grep -q "^0x0*$m " || { echo "FAIL $name: $t has no line row at main"; exit 1; }
     done
   fi

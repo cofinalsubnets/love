@@ -676,9 +676,13 @@
                      + map ([nm forms al] \ objsec-code nm forms al) xfns'   ; ..and the fns that named a section
                      + bpsecs bp + cfsecs cf tgt)
                  ; -ffunction-sections, -fdata-sections: each lane cut at the names laid in it
-                 cuts ((ffs ? [".text"] ()) + (fds ? [".data" ".rodata" ".bss"] ()))
+                 ; 'auto: on where moon links what it lays (the runtime's members, a one-step
+                 ; build), off for a -c object another link may place, as gcc's
+                 (on? v) ((v = 1) || ((v = 'auto) && !(peep t 'c ())))
+                 cuts ((on? ffs ? [".text"] ()) + (on? fds ? [".data" ".rodata" ".bss"] ()))
                  (cut ss) (two? cuts ? (o-cut ss cuts (fns + gns + lnames)
-                                             (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))) ss)
+                                             (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))
+                                             (tgt = 'xtensa)) ss)
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
@@ -1562,7 +1566,7 @@
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
              arm? (ldbare32 tgt runs set () relo gc)
-             mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod)
+             mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod gc)
              (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
              (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
@@ -1663,7 +1667,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs () 'ffs () 'fds ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs 1 'ffs 'auto 'fds 'auto}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1699,7 +1703,8 @@
           ("-Wl,--fatal-warnings" . r) (flags r t)
           ; the sections no root reaches, dropped from the link
           ("-Wl,--gc-sections" . r) (flags r (pin t 'gcs 1))
-          ; a function, and a datum, a section of its own: what --gc-sections may drop
+          ; a function, and a datum, a section of its own: what --gc-sections, on for an
+          ; executable unless refused, drops. unasked, a -c object is cut not
           ("-ffunction-sections" . r) (flags r (pin t 'ffs 1))
           ("-fno-function-sections" . r) (flags r (pin t 'ffs ()))
           ("-fdata-sections" . r) (flags r (pin t 'fds 1))

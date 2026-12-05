@@ -187,6 +187,17 @@
            (o-strbytes <ns + '(0) @ bs
               (go >ns (off + #bs) (rev bs + bacc) (off . offs))))
        (go names 1 '(0) ()))
+   ; the same for section names, a name that ends another at a dot laid as that one's tail
+   ; (.text.f inside .rela.text.f), as gas lays them
+   (o-shstrtab names)
+    (: sufs (foldl (t \ m \ foldl (u \ p \ ((0 < p) && (m p = 46) ? (pin u (intern (snip m p #m)) m) u)) t ^#m)
+                   {} names)
+       (in? n) (peep sufs (intern n) () = ())
+       own (filter in? names)
+       st (o-strtab own)
+       ot (foldl (t \ i \ pin t (intern (own i)) ((st 1) i)) {} ^#own)
+       (off n) (? (in? n) (peep ot (intern n) 0) (peep sufs (intern n) () @ m (off m + #m - #n)))
+       [<st (map off names)])
 
    ; a name set (interned -> 1), an index map (elem -> i0+i), and map-with-index
    (o-names ns) (: t {} (go ws) (atom? ws ? t (pin t (intern <ws) 1, go >ws)) (go ns))
@@ -416,7 +427,7 @@
                 + '(".symtab" ".strtab")
                 + map (l \ ".rel" + <l) lanes
                 + '(".shstrtab"))
-       shstr (o-strtab shnames)
+       shstr (o-shstrtab shnames)
        shstrblob <shstr shoffs (o-rows <>shstr)
        shname shoffs
        ; -- file layout: header, section contents packed tight, then the sht. the indices:
@@ -486,8 +497,8 @@
    ; label named in names, a piece a section (".text.NAME") on the lane's grain and flags, so a
    ; link may drop what nothing reaches; a name in keeps (`used`) marks its piece SHF_GNU_RETAIN,
    ; which no link drops. an align just before the label travels with it; what comes before the
-   ; first named label keeps the lane's own name
-   (o-cut secs cuts names keeps)
+   ; first named label keeps the lane's own name, and an empty lane but .text lays no section
+   (o-cut secs cuts names keeps lead)
     (: ns (o-names names) kp (o-names keeps)
        (al? f) (two? f && (<f == 'align || <f == 'dalign))
        (cut s)
@@ -504,16 +515,18 @@
                (: f <fm
                   (? (lab? f && o-has? ns (f 1))
                      (? (all (x \ lab? x || al? x) cur) (go >fm (f . cur) (lb = () ? (f 1) lb) acc)
-                        ; what trails cur from an align past 1 on, local labels and words only (an
-                        ; alignment, xtensa's pool), goes with the label: an l32r reaches no further.
-                        ; moon's (align 1) and its zeros pad the datum before, and stay with it
-                        (: (run c a) (two? c && pool? <c ? (run >c (<c . a)) [c a])
-                           (split l pre) (? (atom? l) [pre ()] (al? <l && 1 < <l 1) [pre l] (split >l (<l . pre)))
+                        ; the aligns trailing cur go with the label. where pools lead their
+                        ; function (lead, xtensa's: an l32r reaches back, no further), what trails
+                        ; from an align past 1 on, local labels and words only, goes too; a thumb
+                        ; pool follows its function, its end label behind it, and stays. moon's
+                        ; (align 1) and its zeros pad the datum before, and stay with it
+                        (: (run c a) (two? c && (lead ? (pool? <c) (al? <c)) ? (run >c (<c . a)) [c a])
+                           (split l pre) (? (atom? l) [pre ()] (lead ? (al? <l && 1 < <l 1) (al? <l)) [pre l] (split >l (<l . pre)))
                            r (run cur ())
                            sp (split (r 1) ())
                            (go >fm (f . rev (sp 1)) (f 1) ([lb (rev (<sp + <r))] . acc))))
                      (go >fm (f . cur) lb acc))))
-           (elem nm cuts && two? (s 4) ? (lay (go (s 4) () () ())) [s]))
+           (elem nm cuts ? (? (two? (s 4)) (lay (go (s 4) () () ())) (nm = ".text") [s] ()) [s]))
        (catmap cut secs))
    ; a data section's alignment pads with zeros, not the backend's nop
    (o-dal fm) (map (f \ (two? f && <f == 'align ? ('dalign . >f) f)) fm)
@@ -1564,12 +1577,22 @@
        mnew (filter (l \ !(o-has? loc0s (intern l))) mlabs)
        mnews (o-names mnew)
        locnames (loc0 + mnew)
-       locidx (o-idx (map name locnames) (1 + nsec))
+       ; a section symbol only for a section some relocation reaches through one
+       fnk (o-names (map name funcnames)) gk (o-names (map name globnames))
+       (viasec r) (? ((r 1) = 'secrel32) (o-where wx (r 2))
+                     (o-has? mset (r 2) && rel-c (r 1) (r 3) != 0) ()
+                     (o-has? fnk (r 2) || o-has? gk (r 2)) ()
+                     (o-where wx (r 2)))
+       sref (foldl (t \ r \ (viasec r @ w (two? w ? (pin t <w 1) t))) {} allrel)
+       sord (filter (i \ peep sref (i + 1) 0 = 1) ^nsec)  nss #sord
+       ssix (foldl (t \ j \ pin t (sord j + 1) (j + 1)) {} ^nss)
+       (ssi x) (peep ssix x 0)
+       locidx (o-idx (map name locnames) (1 + nss))
 
-       ; -- symbol indices: NULL, a section symbol each, the local statics, funcs, globs,
+       ; -- symbol indices: NULL, a section symbol each reached, the local statics, funcs, globs,
        ; exts. every local ahead of the first global, where .symtab's sh_info points --
        nloc (#locnames + #labss) nfun #funcnames nglob #globnames nabs #abss
-       fstart (1 + nsec + nloc) gstart (fstart + nfun) estart (gstart + nglob + nabs)
+       fstart (1 + nss + nloc) gstart (fstart + nfun) estart (gstart + nglob + nabs)
        extidx (o-idx exts estart)
        fnidx (o-idx (map name funcnames) fstart)   ; relocs to a global bind these
        gidx (o-idx (map name globnames) gstart)
@@ -1611,10 +1634,10 @@
            esyms (catall (o-mapi (\ i e (o-vis e (esym (stroffs (nloc + nfun + nglob + nabs + i))
                                                (o-has? wkset e ? 2 1) 0 0 0 0)))
                                  exts))
-           ; one stt_section symbol per section, in section order
-           ssyms (catall (o-mapi (\ i l (esym 0 0 3 (i + 1) 0 0)) lanes))
+           ; an stt_section symbol per section reached, in section order
+           ssyms (catall (map (i \ esym 0 0 3 (i + 1) 0 0) sord))
            (catall [(esym 0 0 0 0 0 0) ssyms lsyms lasyms fsyms gsyms asyms esyms]))    ; the NULL symbol leads
-       nsym (1 + nsec + nloc + nfun + nglob + nabs + #exts)
+       nsym (1 + nss + nloc + nfun + nglob + nabs + #exts)
 
        ; -- the relocations, by the fixup's kind, never the section. --
        ; a label -> (symidx base-addend): a global binds itself (base 0), as gas does, so the
@@ -1623,7 +1646,7 @@
        (secsym lbl)
         (? (o-has? fnidx lbl) [(peep fnidx lbl 0) 0]
            (o-has? gidx lbl)  [(peep gidx lbl 0) 0]
-           (o-where wx lbl @ w (two? w ? w [(peep extidx lbl 0) 0])))
+           (o-where wx lbl @ w (two? w ? [(ssi <w) <>w] [(peep extidx lbl 0) 0])))
        rabs (? a64 ra-abs64 rv rr-64 r-64)
        (o-rels rs)
         (catall (map (\ [off k lbl aux pv]
@@ -1639,7 +1662,7 @@
                  ; an 8-byte word measured from its own start
                  'rel64 (erela off si (a64 ? ra-prel64 r-pc64) ((sa + aux) - 8))
                  ; an FDE's pc_begin: the section symbol, so a weak function's is its own
-                 'secrel32 (o-where wx lbl @ w (erela off <w (a64 ? ra-prel32 r-pc32) <>w))
+                 'secrel32 (o-where wx lbl @ w (erela off (ssi <w) (a64 ? ra-prel32 r-pc32) <>w))
                  'pc32 (erela off si (? a64 ra-prel32 rv rr-pc32 r-pc32) ((sa + aux) - 4))
                  ; x64 counts from the field's end, so the -4. a weak fn binds plt32, as does a
                  ; branch (E8/E9 call/jmp, 0F 8x jcc) whatever it reaches, as llvm-mc lays it;
@@ -1679,7 +1702,7 @@
                 + '(".symtab" ".strtab")
                 + map (i \ ".rela" + <(ln i)) rl
                 + '(".shstrtab"))
-       shstr (o-strtab shnames)
+       shstr (o-shstrtab shnames)
        shstrblob <shstr shoffs (o-rows <>shstr)
        shname shoffs
 
@@ -1707,7 +1730,7 @@
               + o-mapi (\ i l (eshdr (shname i) (ln-ty l) (l 2 & 4294967295)   ; 1..nsec the content sections
                                   0 (coffs i) (o-blen (ln-bs l)) (o-link l) 0 (l 3) (l 2 >> 32)))
                        lanes
-              + [(eshdr (shname nsec) 2 0 0 sym-off sym-sz i-str ((1 + nsec) + nloc) wa symz)    ; .symtab link=.strtab info=first-global
+              + [(eshdr (shname nsec) 2 0 0 sym-off sym-sz i-str ((1 + nss) + nloc) wa symz)    ; .symtab link=.strtab info=first-global
                  (eshdr (shname (nsec + 1)) 3 0 0 str-off str-sz 0 0 1 0)]                    ; .strtab
               + o-mapi (\ j i (eshdr (shname (nsec + 2 + j)) 4 0                          ; a .rela per relocated section, link=.symtab
                                   0 (roffs i) (rcnt i * rlz) i-sym (i + 1) wa rlz))
