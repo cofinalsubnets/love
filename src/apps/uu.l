@@ -826,8 +826,8 @@
                    ['negb a] [a 'false 'true] ())
       (look e s) (s @ ([k v] . w) (k = e ? v (look e w)) 'u)
       (ev e s) (? (e = 'true) 1 (e = 'false) 0 (two? (ite e)) (ev3 (ite e) s) (look e s))
-      (ev3 i s) (: c (ev <i s) (? (c = 1) (ev (i 1) s) (c = 0) (ev (i 2) s)
-                                   (: a (ev (i 1) s) b (ev (i 2) s) (a = b ? a 'u))))
+      ; an unknown condition leaves the term stuck, whatever its arms say
+      (ev3 i s) (: c (ev <i s) (? (c = 1) (ev (i 1) s) (c = 0) (ev (i 2) s) 'u))
       (ats e) (? (e = 'true || e = 'false) () (two? (ite e)) (catmap ats (ite e)) [e])
       (uniq l) (l @ (x . u) (: w (uniq u) (any (y \ y = x) w ? w (x . w))) ())
       (lams u b) (u @ (h . w) ['lam h (lams w b)] b)
@@ -844,9 +844,9 @@
            (leaf x) (top ? x (lams hs x))
          (? (two? b) (leaf b)
             (two? gl && g = want) (leaf 'rfl)
-            (two? gl && g = 1 - want) (scare 'el-bdec-false [t s])
+            (two? gl && g = 1 - want && all (p \ ev (p 1) s != 'u) hy) (scare 'el-bdec-false [t s])
             (two? u) ['ifb <u ['lam 'bde (tree >u ([<u 1] . s) 0)] ['lam 'bde (tree >u ([<u 0] . s) 0)]]
-            (scare 'el-bdec-stuck [t s])))
+            (scare (two? gl && g = 1 - want ? 'el-bdec-false 'el-bdec-stuck) [t s])))
         r (tree as () 1)
       (two? hs && two? r && <r == 'ifb ? ['rev hs (tree as () 0)] r))))
    ; (noconf h): any goal, from h : a = b where a and b start with different constructors.
@@ -1050,7 +1050,10 @@
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (. (el cx en d b (V Gt)) ns)))
-     ('bdec . hs) (el cx en d (el-bdec cx R G t hs) G)
+     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ('bdec . hs) (: was (peep ELH 2 0)
+                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, r))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ['ind l n c]
       (: l2 (A l)
