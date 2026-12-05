@@ -94,7 +94,7 @@ All of C89 passes. What remains is C99/C11/GNU.
 | `_Atomic` | `_Atomic int a;` — both spellings; `__STDC_NO_ATOMICS__` says so, which is C11's own door for the absence |
 | brace elision continuing **past** an anonymous union member | `{1,2,3,{4,5}}` over `struct { int a,b; union { int c,d; }; struct S1 s; }` — elision *into* the union is fine |
 | a `##` paste that makes a macro NAME | `CAT(A,B)(x)` where `AB` is itself a macro — the pasted name is not rescanned as an invocation |
-| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does |
+| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does (x64's x87 one passes in memory) |
 
 The rows below `_Atomic` are what `test_cts` found (doc/misc/moon.md); `test/gate/cts.sh` names
 the program each one came from.
@@ -287,8 +287,8 @@ compilers agree at 21) and the t32 `#if` checker run against arm-none-eabi-gcc.
 Three deliberate deviations, all in the compiler's favor of honesty:
 - `__CHAR_UNSIGNED__` stays **out** everywhere — gcc's arm/riscv char is unsigned, ours is
   signed on every target, and a predefine describes *this* compiler.
-- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, and **double's** on
-  the rest, x64 and i386 included until x87 arrives (`__DECIMAL_DIG__` is 17 there, not x87's 21).
+- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, x87's on x64, and
+  **double's** on the rest, i386 included until its x87 arrives (`__DECIMAL_DIG__` is 17 there, not 21).
 - `__SIZEOF_INT128__` stays **x64-only** where real gcc also defines it on a64/rv64 —
   only gen's x64 lane carries d128, and claiming it elsewhere invites code we refuse.
 
@@ -1232,8 +1232,8 @@ fn that calls; clang's a64 leaves keep none either), `-fshort-enums` on the AAPC
 ident), `-fstrict-flex-arrays[=N]` (`__builtin_object_size` answers
 its unknown), `-fms-extensions`, the placement, alignment, inlining and diagnostic hints,
 `-mno-red-zone` (no store below sp), `-mtune=`, `-mcmodel=kernel` and `=small` on x64 (code
-rip-relative, data words abs64, no abs32 anywhere), `-mno-fp-ret-in-387` on x64 (long double is
-double, returned in xmm0).
+rip-relative, data words abs64, no abs32 anywhere), `-mno-fp-ret-in-387` on x64 (float and double
+return in xmm0; the kernel has no long double, which returns on st(0)).
 
 **refused by name, exit 2:** every other `-f`/`-m`. the ones the kernel asks, by row:
 - `-mcmodel=medium|large`; `-mstack-alignment=` but 8 and 16; `-mindirect-branch=thunk|thunk-inline`

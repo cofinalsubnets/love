@@ -1,19 +1,20 @@
-/* a binary128 long double bit for bit: literals, constants folded at compile time against the same
- * operations at run time, conversions at their edges, NaN's compares, signed zero. where long
- * double is not binary128 nothing runs. each miss adds 1: the exit code is the miss count. */
+/* a binary128 or x87 long double bit for bit: literals, constants folded at compile time against
+ * the same operations at run time, conversions at their edges, NaN's compares, signed zero. where
+ * long double is a double nothing runs. each miss adds 1: the exit code is the miss count. */
 
 #include <float.h>
 
 typedef unsigned long long u64;
 static int bad;
 
-#if LDBL_MANT_DIG == 113
+#if LDBL_MANT_DIG == 113 || LDBL_MANT_DIG == 64
 union q { long double f; u64 w[2]; };
+/* x87's: the sign and exponent's 16 bits above the significand, the rest padding */
 static void bits(long double x, u64 hi, u64 lo)
 {
 	union q u;
 	u.f = x;
-	bad += u.w[1] != hi || u.w[0] != lo;
+	bad += (LDBL_MANT_DIG == 64 ? u.w[1] & 0xffff : u.w[1]) != hi || u.w[0] != lo;
 }
 static long double third = 1.0L / 3;
 static long double tenth = 0.1L;
@@ -37,11 +38,35 @@ static long double sum(int n, ...)
 
 int main(void)
 {
-#if LDBL_MANT_DIG == 113
+#if LDBL_MANT_DIG == 113 || LDBL_MANT_DIG == 64
 	volatile long double one = 1, three = 3, zero = 0;
 	long double nan = zero / zero, x;
 	u64 m = ~0ull;
 
+#if LDBL_MANT_DIG == 64
+	bits(third, 0x3ffd, 0xaaaaaaaaaaaaaaabull);
+	bits(divq(one, three), 0x3ffd, 0xaaaaaaaaaaaaaaabull);
+	bits(tenth, 0x3ffb, 0xcccccccccccccccdull);
+	bits(id(0.1L), 0x3ffb, 0xcccccccccccccccdull);
+	bits(eps, 0x3fc0, 0x8000000000000000ull);
+	bits(negz, 0x8000, 0);
+	bits(-id(0), 0x8000, 0);
+	bits(big, 0x403e, 0xffffffffffffffffull);
+	bits((long double)m, 0x403e, 0xffffffffffffffffull);
+	bits((long double)~0ull, 0x403e, 0xffffffffffffffffull);
+	bits(vals[2], 0x73e6, 0xd1ba8323fe558c61ull);
+	bits(LDBL_MAX, 0x7ffe, 0xffffffffffffffffull);
+	bits(LDBL_MIN, 0x0001, 0x8000000000000000ull);
+	bits(one / zero, 0x7fff, 0x8000000000000000ull);
+	bits((long double)0.1, 0x3ffb, 0xccccccccccccd000ull);
+#ifdef __SIZEOF_INT128__
+	bits((long double)((__int128)1 << 100 | 3), 0x4063, 0x8000000000000000ull);
+	bad += (__int128)(long double)((__int128)1 << 100 | 3) != (__int128)1 << 100;
+	bad += (__int128)-1e20L != -(__int128)100000000000000000000.0L;
+	bad += (unsigned __int128)(three * 0x1p120L) != (unsigned __int128)3 << 120;
+	bits((long double)((unsigned __int128)~0ull << 60), 0x407a, 0xffffffffffffffffull);
+#endif
+#else
 	bits(third, 0x3ffd555555555555ull, 0x5555555555555555ull);
 	bits(divq(one, three), 0x3ffd555555555555ull, 0x5555555555555555ull);
 	bits(tenth, 0x3ffb999999999999ull, 0x999999999999999aull);
@@ -51,19 +76,21 @@ int main(void)
 	bits(-id(0), 0x8000000000000000ull, 0);
 	bits(big, 0x403effffffffffffull, 0xfffe000000000000ull);
 	bits((long double)m, 0x403effffffffffffull, 0xfffe000000000000ull);
+	bits((long double)~0ull, 0x403effffffffffffull, 0xfffe000000000000ull);
 	bits(vals[2], 0x73e6a3750647fcabull, 0x18c21ab905450cc3ull);
 	bits(LDBL_MAX, 0x7ffeffffffffffffull, 0xffffffffffffffffull);
 	bits(LDBL_MIN, 0x0001000000000000ull, 0);
 	bits(one / zero, 0x7fff000000000000ull, 0);
 	bits((long double)0.1, 0x3ffb999999999999ull, 0xa000000000000000ull);
+#ifdef __SIZEOF_INT128__
+	bad += (__int128)(vals[2] / vals[2] * 1e30L) != (__int128)1000000000000000ll * 1000000000000000ll;
+#endif
+#endif
 	bad += (double)tenth != 0.1;
 	bad += (float)third != 1.0f / 3;
 	bad += (u64)big != m;
 	bad += (long long)-vals[1] != 2;
 	bad += (unsigned)(three * 1e9L) != 3000000000u;
-#ifdef __SIZEOF_INT128__
-	bad += (__int128)(vals[2] / vals[2] * 1e30L) != (__int128)1000000000000000ll * 1000000000000000ll;
-#endif
 	bad += !(nan != nan) + (nan == nan) + (nan < one) + (nan >= one);
 	bad += !(negz == 0) + !(one > negz) + !!negz + !one;
 	bad += !(sum(3, 0.5L, 1.0L, third) == 1.5L + third);
