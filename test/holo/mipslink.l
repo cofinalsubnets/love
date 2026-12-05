@@ -16,5 +16,5 @@
         '("FN" "H") '("VAL" "PTR") () ())
    dir (getenv "MIPS_OBJ")
    (dir = () || dir = "" ? 0 (write-bytes (dir + "/a.o") a, write-bytes (dir + "/b.o") b),
-    ld-write (getenv "MIPS_OUT") (ldlink 'mips 0 () [["a.o" (elf-flat a)] ["b.o" (elf-flat b)]] "love" () ()),
+    ld-write (getenv "MIPS_OUT") (ldlink 'mips 0 () [["a.o" (elf-flat a)] ["b.o" (elf-flat b)]] "love" () () ()),
     puts "mipslink: two objects linked\n", 0))
