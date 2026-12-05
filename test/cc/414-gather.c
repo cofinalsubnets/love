@@ -1,9 +1,10 @@
 /* a word gathered a byte at a time, each way round and through the casts a loader's helpers
  * leave, held to a loop no compiler reads as one load, at every alignment; then the trees that
  * are not a word. the answer is the first form that disagrees */
+#include <stdint.h>
 typedef unsigned char u8;
 typedef unsigned short u16;
-typedef unsigned int u32;
+typedef uint32_t u32;
 typedef unsigned long long u64;
 
 static volatile u32 seed = 0x9e3779b9u;
@@ -38,7 +39,7 @@ static u32 hole(const u8 *p) { return (u32) p[0] | (u32) p[1] << 8 | (u32) p[2] 
 static u32 twice(const u8 *p) { return (u32) p[0] | (u32) p[0] << 8 | (u32) p[2] << 16 | (u32) p[3] << 24; }
 static u32 bases(const u8 *p, const u8 *q) { return (u32) p[0] | (u32) q[1] << 8 | (u32) p[2] << 16 | (u32) p[3] << 24; }
 static u32 drops(const u8 *p) { return (u16) ((u32) p[0] | (u32) p[1] << 8 | (u32) p[2] << 16) | (u32) p[3] << 24; }
-static u64 signs(const u8 *p) { return (u64) (long long) (int) ld32le(p) | (u64) p[4] << 32; }
+static u64 signs(const u8 *p) { return (u64) (long long) (int32_t) ld32le(p) | (u64) p[4] << 32; }
 static u32 spills(const u8 *p) { return (u16) ((u16) p[0] << 12) | (u32) p[1] << 16 | (u32) p[2] << 24 | (u32) p[3] << 8; }
 static u32 askew(const u8 *p) { return (u32) p[0] | (u32) p[1] << 8 | (u32) p[2] << 24 | (u32) p[3] << 16; }
 
