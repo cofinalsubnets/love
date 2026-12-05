@@ -172,10 +172,14 @@ setup: $(SETUP)
 # beside `host` -- an intermediate keys the cached moonlibc archive on its own stat and
 # the build row pays a libc build inside it. cached; `make ccbench` refreshes it on its
 # own. (mooncc is x86-64 only -- dnf elsewhere.)
+# the corpus is $(t), which names the uu vc files test_clay lays: they are made here too, or
+# every lane runs a corpus short of them. CCTIMEOUT is a whole corpus run's cutoff, not
+# TIMEOUT's per-bench one: a slow box's corpus outlives 30 s and would read dnf
+CCTIMEOUT ?= 180
 CCBENCH := $(BDIR)/ccbench.txt
 $(CCBENCH): ccbench.sh ccrypto.l cnifs.l ccgen.l raster.l $(GL) $(love_c) $(host_c) | $(BDIR)
-	@$(MAKE) -s -C $(R) host dist-seed
-	@LOVE_CFLAGS='$(cflags)' CORPUS='$(t)' LOVE_C='$(abspath $(love_c))' HOST_C='$(abspath $(host_c))' ./ccbench.sh $(TIMEOUT) $(SAMPLES) > $@
+	@$(MAKE) -s -C $(R) host dist-seed $(addprefix out$(hsuf)/uu/,$(uuvc_n))
+	@LOVE_CFLAGS='$(cflags)' CORPUS='$(t)' LOVE_C='$(abspath $(love_c))' HOST_C='$(abspath $(host_c))' ./ccbench.sh $(CCTIMEOUT) $(SAMPLES) > $@
 ccbench: $(CCBENCH)
 	@cat $(CCBENCH)
 
@@ -186,8 +190,9 @@ ccsize: $(CCBENCH)
 
 # how much of that libc the binary can ever REACH -- the reachability half, which is
 # what tells a fat libc from an indivisible one. CCDEAD_V=1 lists the biggest dead.
+# it roots at its working directory, so it runs from the tree's top
 ccdead: $(CCBENCH)
-	@$(GL) ccdead.l
+	@cd $(R) && $(abspath $(GL)) bench/ccdead.l
 
 # mooncc against gcc and clang on the three files in src/inle/ that ask the most of it --
 # the checksum and gzip floors, compiled straight (no love runtime, no libc in the
