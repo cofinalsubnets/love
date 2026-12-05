@@ -365,10 +365,19 @@
       "__LDBL_EPSILON__=1.92592994438723585305597794258492732e-34L"
       "__LDBL_DENORM_MIN__=6.47517511943802511092443895822764655e-4966L"
       "__LDBL_NORM_MAX__=1.18973149535723176508575932662800702e+4932L")
+   ; where it is x87's extended
+   stdf80
+    '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=21"
+      "__LDBL_MANT_DIG__=64" "__LDBL_DIG__=18" "__LDBL_DECIMAL_DIG__=21"
+      "__LDBL_MIN_EXP__=(-16381)" "__LDBL_MIN_10_EXP__=(-4931)" "__LDBL_MAX_EXP__=16384" "__LDBL_MAX_10_EXP__=4932"
+      "__LDBL_MIN__=3.36210314311209350626e-4932L"
+      "__LDBL_MAX__=1.18973149535723176502e+4932L"
+      "__LDBL_EPSILON__=1.08420217248550443401e-19L"
+      "__LDBL_DENORM_MIN__=3.64519953188247460253e-4951L"
+      "__LDBL_NORM_MAX__=1.18973149535723176502e+4932L")
    (lddefs tgt os l6 l)
-    (!l6 && tmldof tgt os = 'f128 ?
-       (: (key d) <(usplit 61 d) ks (map key stdf128) (filter (d \ !(elem (key d) ks)) l + stdf128))
-       l)
+    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f80 stdf80 ()))
+       (!own ? l (: (key d) <(usplit 61 d) ks (map key own) (filter (d \ !(elem (key d) ks)) l + own))))
    (stddefs tgt sw)
     (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
     (modeldefs (tmrow tgt) +
@@ -633,7 +642,7 @@
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
              'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
-             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16]}
+             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 16]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()
                   (show ty @ k (peep tb k -1 @ i (? (0 <= i) i

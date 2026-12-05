@@ -1347,8 +1347,14 @@ fldc(lvm_argtwocond, chainp(v) && !nomp(v))            // two? answers a charm: 
 static love_inline bool termp(struct g *g, word x) {
  return (x & 3) == thread_tag && in_live_pool(g, (word const*) (x & ~(word) 3)); }
 
+// (trim k): a heap thread's -1 slack ahead of its entry k goes. a static nif, data, or a thread
+// with a live word ahead (a native's header) stays as it is
 lvm(lvm_trim) {
- if (evenp(Sp[0])) clip(g, cell(Sp[0]));
+ word x = Sp[0];
+ if (evenp(x) && in_live_pool(g, ptr(x)) && !datp(x)) {
+  union u *k = cell(x), *h = tag_head(ttag(g, k));
+  while (h < k && h->x == (word) -1) h++;
+  if (h == k) clip(g, k); }
  Ip++;
  love_musttail return Continue(); }
 
