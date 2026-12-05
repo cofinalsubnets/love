@@ -2556,8 +2556,10 @@
                            (two? e && <e = 'cln ? (go >l (['c (e 1) (e 2) (e 3)] . st2))
                               (cllabs e st2 t, go >l st2))))
           (go x st)))
+   (cllads x acc) (? (atom? x) acc (<x = 'laddr && two? >x) (<>x . acc) (foldl (a \ e \ cllads e a) acc x))
    (pcln ps body rty)
     (: labt (cllabs body () {})
+       lads (cllads body ())                         ; the labels a computed goto may reach
        (fresh s) (1 + peep ps 'clid 0 @ n (pin ps 'clid n, s + show n))
        (wrap cs s) (two? cs ? ['blk (clcalls cs + [s])] s)
        ; the cleanups a jump from st to label nm runs, 'bad into a scope, () for no such label
@@ -2639,8 +2641,10 @@
                         (: sk (fresh "__cln_pad_")
                            a2 ([(s 0) (s 1) (s 2) (s 3) (s 4) <r] + >>>>>>s)
                            ['blk ([a2 ['goto sk]] + <>r + [['lbl sk]])])))
-                 ; a computed goto's target is unknown here, so it may leave no cleanup behind
-                 (k = 'igoto) (atom? (clup st ()) ? s 'bad)
+                 ; a computed goto lands on some label whose address is taken: each must leave
+                 ; no cleanup behind and enter no scope
+                 (k = 'igoto)
+                  (atom? (clup st ()) || !(any (l \ leave st l @ cs (two? cs || clbad? cs)) lads) ? s 'bad)
                  (elem k '(lbl case dflt nop goto asm tdef)) s
                  (xw s st))))
        (ws body ()))

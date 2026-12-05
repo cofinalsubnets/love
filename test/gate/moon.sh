@@ -1500,6 +1500,8 @@ clref 'static void d(int *p){ (void)p; }\nint m(int x){ if (x) goto in; { int k 
   "a jump into the scope of a cleanup variable" "a goto into the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(int x){ switch (x) { int k __attribute__((cleanup(d))) = 1; case 1: return k; } return 0; }\n' \
   "a jump into the scope of a cleanup variable" "a case into the scope was not refused"
+clref 'static void d(int *p){ (void)p; }\nint m(int x){ void *t = &&out; { int k __attribute__((cleanup(d))) = 1; if (x) goto *t; return k; } out: return 0; }\n' \
+  "a jump into the scope of a cleanup variable" "a computed goto out of the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ int __attribute__((cleanup(d))) a = 1, b = 2; return a + b; }\n' \
   "a cleanup wants one automatic variable" "the specifiers of two declarators were not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ static int k __attribute__((cleanup(d))) = 1; return k; }\n' \
