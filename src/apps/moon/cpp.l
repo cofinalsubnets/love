@@ -274,7 +274,9 @@
                           (atom? ca ? (expr rest macs (t . acc))
                              (: args <ca after <>ca
                                 params <>m mbody <>>m mvar <>>>m
-                                hs (iname nm . hof t)
+                                ; the name's hideset and its `)`'s, both (Prosser): a name one
+                                ; expansion laid, called past its end, is free of it
+                                hs (iname nm . hinter (hof t) (hof (ca 3)))
                                 body (subst mbody params args mvar (lof t) macs <>>ca)
                                 (expr (mapadd body hs (lof t) (spaced? (ca 3)) after) macs acc))))
                       (expr rest macs (t . acc)))))))
@@ -293,6 +295,7 @@
    (hunion h hs) (? (atom? h) hs  (sufq? h hs) hs  (hun h hs))
    (hun l hs) (? (atom? l) hs (eleq <l hs) (hun >l hs) (<l . hun >l hs))
    (sufq? h l) (? (h == l) 1 (atom? l) 0 (sufq? h >l))
+   (hinter h k) (? (h == k) h (atom? h) () (eleq <h k) (<h . hinter >h k) (hinter >h k))
    ; -- #line's operand: a digit sequence, or what one macro-expands to (C11 6.10.4p3).
    ; () when it is neither, which is the directive doing nothing. --
    (lnum body macs)
