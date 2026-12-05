@@ -305,7 +305,8 @@
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
-                    (x64? g && 0 < o % tal g mty ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
+                    ; x87's class passes in memory
+                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
@@ -333,11 +334,16 @@
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
    ; the memory class: an aggregate past 16 bytes, passed wholly on the stack (x64 only; AAPCS64 differs)
    (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(aa32? g))
+   ; x64's aggregate of one x87 long double: passed in memory, answered on st(0) as the scalar is
+   (x8s? g ty) (x64? g && stru? ty && tsz g ty = 16 && x8leaf g ty)
+   (x8leaf g ty) (? (ty = 'f80) 1 (arr? ty) (<>>ty = 1 && x8leaf g <>ty)
+                    (stru? ty) (peep (g 'stag) <>ty 0 @ se (two? se && two? <se && !(two? ><se) && x8leaf g <>><<se))
+                    ())
    (asalign g ty) (peep (g 'stag) <>ty 0 @ e (two? e ? <>>e 8))        ; a struct tag's alignment
    (aslots g ty) (aup (tsz g ty) 8 >> 3)                              ; its eightbyte count
    ; a memory-class return: a hidden pointer as the first gp arg, filled and answered by the callee.
    ; AAPCS32 past 4 bytes (but a VFP seat's HFA, carried in s/d), SysV past 16
-   (sretm? g ty) (stru? ty && !(cxf32? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
+   (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
    (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
@@ -621,11 +627,12 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || ty = 'f128 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128 and avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128, x87's and avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (ta = 'f128 || tb = 'f128) 'f128
+                   (ta = 'f80 || tb = 'f80) 'f80
                    (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta (d128? tb) tb
                    (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
@@ -2658,22 +2665,34 @@
                   ; love has no nan: an invalid operation (0/0, inf-inf, 0*inf) answers (), and C's is +qnan
                   ((op @ '+ (a + b) '- (a - b) '* (a * b) (a / b)) @ v (gem? v ? v 'nan))))
            'bad))))
-   ; -- binary128 constants: a tree of that type folded to its bits, each op exact then rounded
-   ; once (lex.l's fqop); an operand of another type folds in its own and widens exactly --
-   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128) ['un 'neg x] (qty? x)
+   ; -- binary128 and x87 constants: a tree of that type folded to its bits, each op exact then
+   ; rounded once (lex.l's fwop); an operand of another type folds in its own and widens. x87's
+   ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
+   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128 || t = 'f80) ['un 'neg x] (qty? x)
                  ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
-   ; an int or a double widened to binary128's bits, exactly; a double by its own bits (lex.l sees no fbits)
-   (qd v) (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan 112 15) 'inf (finf 0 112 15) '-inf (finf 1 112 15)
-                                              r (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
-             (fexact128 v))
-   (qfold tm e)
+   (qfw k) (k = 'f80 ? [63 15] [112 15])           ; k the laid type, 'f128 or 'f80
+   (gldk g) (x64? g ? 'f80 'f128)                   ; the wide long double a target lays, where it lays one
+   ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
+   (qd k v) (qfw k @ [f w]
+              (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
+                                                 r (fround (fsgn u 52 11) (abs <r) <>r f w)))
+                 (fexactw v f w)))
+   (qfold tm k e)
     (? (atom? e) 'bad
-       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd v) 'bad)) i (qd i))
-       (e @ ['fq b] b
-            ['cast _ x] (qfold tm x)
-            ['un _ x] (qfold tm x @ 'bad 'bad b (b ^ (1 << 127)))
-            ['bin op a b] (qfold tm a @ 'bad 'bad x (qfold tm b @ 'bad 'bad y (fqop op x y @ () 'bad r r)))
-            _ 'bad))
+       ; an integer tree (icfold refuses a float inside) at its C types, each cast wrapping
+       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd k v) 'bad)) i (qd k (cfold tm e @ () (qun tm e i) c c)))
+       (qfw k @ [f w]
+          (e @ ['fq b] b
+               ['cast _ x] (qfold tm k x)
+               ['un _ x] (qfold tm k x @ 'bad 'bad b (b ^ (1 << (f + w))))
+               ['bin op a b] (qfold tm k a @ 'bad 'bad x (qfold tm k b @ 'bad 'bad y (fwop f w op x y @ () 'bad r r)))
+               _ 'bad)))
+   ; icfold's integer as its C type reads it, where parse's typed fold declines: an unsigned one's
+   ; wrapped negative is its modulus's
+   ; (floor's tw is a thumb encoder's name here)
+   (qun tm e i) (icty tm e @ t (tusg? t && i < 0 ? (i + (1 << (8 * (trank t @ 1 (tmint tm) 2 (tmlong tm) 3 (tmll tm) 16)))) i))
+   ; the folded bits as the value's 16 bytes' integer
+   (qlay k b) (k = 'f80 ? (fx80 b) b)
    ; a constant int expression's C type, as parse reads the source (suffixed literals arrive cast) | ()
    (icty tm e)
     (: (both a b) (icty tm a @ ta (icty tm b @ tb (ta && tb ? (puac tm ta tb))))
@@ -2709,7 +2728,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
-     (ty = 'f128) (qfold (gtm g) ini @ 'bad 'bad b (les 16 b))
+     (ty = 'f128 || ty = 'f80) (qfold (gtm g) ty ini @ 'bad 'bad b (les 16 (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)

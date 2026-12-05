@@ -79,8 +79,9 @@
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
-           ; a binary128 long double's complex has no lane yet; laid as a double's it would break the ABI
+           ; a binary128 or x87 long double's complex has no lane yet; laid as a double's it would break the ABI
            (elem 'long specs && tmld (ptm ps) = 'f128) (clblame "a _Complex long double, where long double is binary128")
+           (elem 'long specs && tmld (ptm ps) = 'f80) (clblame "a _Complex long double, where long double is x87's")
            '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
@@ -3011,9 +3012,9 @@
    (ldlay ps prog)
     (? !(ps 'ldany) prog
        (: k (tmld (ptm ps))
-          ; a long double literal: binary128's exact bits, else a double
+          ; a long double literal: binary128's or x87's exact bits (x87's folded hidden-bit), else a double
           (lay x) (? (x = 'ldouble) k
-                     (two? x) (x @ ['flq v] (k = 'f128 ? ['fq (cflo128 v)] ['flo (cflo v)]) _ (lay <x . lay >x))
+                     (two? x) (x @ ['flq v] (k @ 'f128 ['fq (cflo128 v)] 'f80 ['fq (cflow v 63 15)] ['flo (cflo v)]) _ (lay <x . lay >x))
                      x)
           st (ps 'stag)
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
