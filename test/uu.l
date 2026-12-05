@@ -2225,3 +2225,19 @@
 (hear test-strict)
 ; a run of obligations, each its own theorem, under the context and the binders
 (test (defvcs uu-vcs 1 uu-cx-vcs (a nat) (paths nat a a) (idpath a) (paths nat z z) (idpath z)))
+
+; --- bdec splits a bool goal on its atoms; noconf refutes a path between constructors ---
+(test
+ (elq uu-bd1 (pi a bool b bool h (paths bool (andb a b) true) (paths bool (orb b (negb a)) true)) (lam a b h (bdec h)))
+ (elq uu-bd2 (pi a bool b bool h (paths bool (andb a b) true) h2 (paths bool b false) empty) (lam a b h h2 (bdec h h2)))
+ (elq uu-bd3 (pi a bool b bool c bool h (paths bool (andb a (andb b c)) true) (paths bool (andb c a) true))
+   (lam a b c h (bdec (andbtruer _ _ h) (andbtruel _ _ h))))
+ (elq uu-bd4 (pi x nat l (list nat) m (list nat) h (paths bool (orb (lmem x l) (lmem x m)) true) hl (paths bool (lmem x l) false)
+       (paths bool (lmem x m) true))
+   (lam x l m h hl (bdec h hl)))
+ (elq uu-bd5 (pi b bool h (paths bool (negb b) true) (paths bool b false)) (lam b h (bdec h)))
+ ('el-bdec-false = trap (_ \ elq uu-bd6 (pi a bool b bool h (paths bool (orb a b) true) (paths bool a true)) (lam a b h (bdec h))) 0 (a \ b \ a))
+ (elq uu-nc1 (pi L nat h (paths nat 0 (succ L)) empty) (lam L h (noconf h)))
+ (elq uu-nc2 (pi h (paths bool true false) (paths nat 1 2)) (lam h (noconf h)))
+ (elq uu-nc3 (pi x nat t (list nat) h (paths (list nat) (lcons nat x t) (lnil nat)) (paths nat x 0)) (lam x t h (noconf h)))
+ ('el-noconf-same = trap (_ \ elq uu-nc4 (pi a nat b nat h (paths nat (succ a) (succ b)) empty) (lam a b h (noconf h))) 0 (a \ b \ a)))
