@@ -241,8 +241,7 @@ case $tgt in
     wide="68-static-assert 120-bfinit 161-enumwide"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
-    # 412: a va_arg struct that does not fit in a2-a7's words left reads wrong, mooncc both sides
-    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections 412-vaagg"
+    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz

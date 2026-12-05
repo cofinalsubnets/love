@@ -8,7 +8,7 @@
         www-main ww-split ww-resolve ww-arg ww-get ww-lay ww-dump ww-new ww-show ww-step ww-body ww-fit
         ww-art ww-splice ww-marks ww-pictures ww-hop? wg-plain
         im-main im-cat im-convert im-pixelize im-blocky im-sample im-sixel im-kitty im-kits im-near im-ans im-type im-ask im-heard imless-main im-kind im-size im-decode im-frames im-art im-view im-deep im-cells im-fit im-probe im-pick lens-pics
-        pv-new pv-step pv-frame pv-tick pv-keys pv-view pv-unkit
+        pv-new pv-step pv-frame pv-tick pv-key pv-view pv-unkit
         telnet-main telnetd-main td-new td-chunk td-esc httpd-main tn-new tn-byte tn-send tn-echo? nslookup-main ping-main ping6-main ping-ms ping-t traceroute-main traceroute6-main tr-mark
         diff-main as-main ar-main ld-main nm-main ed-main ex-main
         arch-main awk-main base32-main base64-main basename-main bracket-main cat-main

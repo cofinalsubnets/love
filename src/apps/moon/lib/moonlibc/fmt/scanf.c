@@ -47,14 +47,16 @@ static void __sfput(struct __sfb *b, int c) {
     b->p = q, b->cap *= 2; }
   b->p[b->n++] = (char) c; }
 static int __sfdrop(struct __sfb *b) { if (b->p != b->s) free(b->p); return 0; }
-static int __sfend(struct __sfb *b, double *out) {
+static int __sfend(struct __sfb *b, double *out, long double *lout) {
   int ok = !b->lost;
-  if (ok) b->p[b->n] = 0, *out = strtod(b->p, 0);
+  if (ok && lout) b->p[b->n] = 0, *lout = strtold(b->p, 0);
+  else if (ok) b->p[b->n] = 0, *out = strtod(b->p, 0);
   __sfdrop(b);
   return ok; }
 
-/* a float field: the longest prefix strtod would take, gathered into b, then strtod */
-static int __sflo(struct __ssrc *r, int w, double *out) {
+/* a float field: the longest prefix strtod would take, gathered into b, then strtod, or
+ * strtold when lout asks for a long double */
+static int __sflo(struct __ssrc *r, int w, double *out, long double *lout) {
   struct __sfb b = { 0, 0, sizeof b.s, 0, {0} }; int c = __sget(r);
   b.p = b.s;
   #define FlTake (__sfput(&b, c), c = --w > 0 ? __sget(r) : EOF)
@@ -66,7 +68,7 @@ static int __sflo(struct __ssrc *r, int w, double *out) {
     while (w > 0 && word[k] && (c | 32) == word[k]) { FlTake; k++; }
     if (lc == 'i' && k != 3 && k != 8) { __sunget(r, c); return __sfdrop(&b); }
     if (lc == 'n' && k != 3) { __sunget(r, c); return __sfdrop(&b); }
-    __sunget(r, c); return __sfend(&b, out); }
+    __sunget(r, c); return __sfend(&b, out, lout); }
   int hex = 0, digs = 0;
   if (c == '0') { FlTake; digs = 1; if ((c | 32) == 'x' && w > 0) { FlTake; hex = 1; digs = 0; } }
   while (w > 0 && (hex ? __sdig(c, 16) >= 0 : c >= '0' && c <= '9')) { FlTake; digs = 1; }
@@ -80,7 +82,7 @@ static int __sflo(struct __ssrc *r, int w, double *out) {
     if (!ed) { __sunget(r, c); return __sfdrop(&b); } }
   #undef FlTake
   __sunget(r, c);
-  return __sfend(&b, out); }
+  return __sfend(&b, out, lout); }
 
 static int __vscan(struct __ssrc *r, char const *fmt, va_list ap) {
   int got = 0, c;
@@ -95,12 +97,12 @@ static int __vscan(struct __ssrc *r, char const *fmt, va_list ap) {
       __sunget(r, c);
       return c == EOF && !got ? EOF : got; }
     fmt++;
-    int skip = 0, w = 0, len = 0;
+    int skip = 0, w = 0, len = 0, ld = 0;
     if (*fmt == '*') { skip = 1; fmt++; }
     while (*fmt >= '0' && *fmt <= '9') w = w * 10 + (*fmt++ - '0');
     if (*fmt == 'h') { len = 'h'; if (*++fmt == 'h') { len = 'H'; fmt++; } }
     else if (*fmt == 'l') { len = 'l'; if (*++fmt == 'l') { len = 'q'; fmt++; } }
-    else if (*fmt == 'L' || *fmt == 'q') { len = 'q'; fmt++; }
+    else if (*fmt == 'L' || *fmt == 'q') { ld = *fmt == 'L'; len = 'q'; fmt++; }
     else if (*fmt == 'j') { len = 'q'; fmt++; }
     else if (*fmt == 'z' || *fmt == 't') { len = 'l'; fmt++; }
     int cv = *fmt;
@@ -170,10 +172,11 @@ static int __vscan(struct __ssrc *r, char const *fmt, va_list ap) {
       else *(int *) p = (int) v;
       got++; continue; }
     if (cv == 'f' || cv == 'F' || cv == 'e' || cv == 'E' || cv == 'g' || cv == 'G' || cv == 'a' || cv == 'A') {
-      double d;
-      if (!__sflo(r, w ? w : 1 << 30, &d)) return got;
+      double d; long double q;
+      if (!__sflo(r, w ? w : 1 << 30, &d, ld ? &q : 0)) return got;
       if (skip) continue;
-      if (len == 'l' || len == 'q') *va_arg(ap, double *) = d;
+      if (ld) *va_arg(ap, long double *) = q;
+      else if (len == 'l' || len == 'q') *va_arg(ap, double *) = d;
       else *va_arg(ap, float *) = (float) d;
       got++; continue; }
     return got; }                                   /* an unknown conversion ends the scan */

@@ -1453,7 +1453,27 @@
                                          f)
                                       (rw >l D))))))))
              body2 (r3f ? (sav3 . body) body)
-             (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0))))))))
+             ; x64: the frame stays where it is the smaller code by 64 bytes: what moving each frame
+             ; access to rsp costs, a SIB and the displacement's width there against its width here,
+             ; less the link's 4. under that the link's instructions cost more than the bytes buy
+             (dsz o) (? (o = 0) 0 (-129 < o && o < 128) 1 4)
+             (cost l D)
+              (two? l ?
+                 (epi3? l @ n3
+                    (n3 ? (cost (drop n3 l) 0)
+                       (<l @ f
+                          (? !(two? f) (cost >l D)
+                             (<f = 'label) (cost >l (peep labt <>f D))
+                             (spadj? f && <f = 'sub) (cost >l (D + <>>>f))
+                             (spadj? f && <f = 'add) (cost >l (D - <>>>f))
+                             (peep a4base <f -1 @ bp
+                                ((0 <= bp && f bp == fb ?
+                                    (f (peep uoff <f -1) @ o (charm? o ? (1 + dsz (o + K + D) - max 1 (dsz o)) 0))
+                                    0)
+                                 + cost >l D))))))
+                 0)
+             (? (x64? g && vs && !(abl? g 'fkeep) && 68 <= cost body2 0) fs
+                (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0)))))))))
 
    ; i386: an address laid only to be accessed through at once becomes that access by absolute
    ; address ('rip (sym k)), when nothing reads the address after
@@ -3084,31 +3104,41 @@
    (dblab g d) (u64 (fbits d) @ u
                   (pin (g 'dbls) u 1,
                    dbname u))
-   ; a little-endian byte gather (T)p[0] | (T)p[1] << 8 | .. off one unsigned char pointer: one load
+   ; a byte gather p[0] | p[1] << 8 | .. off one unsigned char pointer is one load, and in the
+   ; other order that load reversed, where a reverse is one instruction. a wasm load takes any address
    (gather g env e)
-    (!(x64? g || a64? g) || abl? g 'gath || sal? g ? ()
-       (: (orl x) (x @ ('bin '| a b) (orl a + orl b) [x])
-          (unc x) (x @ ('cast _ y) (unc y) x)
-          (kn x) (knum g x @ k (two? k && charm? <k ? <k))
-          ; a term -> [base byte shift type] | ()
-          (trm x)
-           (: sy (x @ ('bin 'shl y2 kx) (kn kx @ s (charm? s ? [y2 s])) [x 0])
-              (!(two? sy) ? ()
-                 (: y <sy ct (y @ ('cast t _) t ()) d (unc y)
-                    (!(two? d && <d = 'deref && elem (rotty g env d) '(uchar cchar)) ? ()
-                       (: A <>d
-                          bk (A @ ('bin '+ b9 kx) (kn kx @ k (charm? k ? [b9 k]))
-                                  ('bin '+ kx b9) (kn kx @ k (charm? k ? [b9 k]))
-                                  [A 0])
-                          (two? bk ? [<bk <>bk <>sy ct]))))))
-          ts (map trm (orl e))
-          n #ts
-          (!(elem n '(2 4 8)) || !(foldl (a \ t \ a && two? t) 1 ts) ? ()
-             (: B <<ts T (ts 0 3)
-                (fit t) (<t = B && <<t = 'var && t 2 = 8 * <>t && t 3 = T)
-                (!(foldl (a \ t \ a && fit t) 1 ts) || !(elem T ints9) || pair? g T ||
-                 tsz g T < n || !(sort (map (t \ <>t) ts) = jot n) ? ()
-                   ['cast T ['deref ['cast ['ptr (n @ 2 'ushort 4 'uint 'ulong)] B]]])))))
+    (!(x64? g || a64? g || wasm? g) || abl? g 'gath || sal? g ? ()
+       (: (kn x) (knum g x @ k (two? k && charm? <k ? <k))
+          ; no byte reaches the sign bit or past the type: a cast or a shift on the way kept every one
+          (top ts w s) (all (t \ t 2 + 8 <= w - s) ts)
+          ; a tree's value as bytes -> [terms w s] | (): a term [base offset bit], the tree's type w bits, s its sign bit
+          (fl x)
+           (x @ ('bin '| a b) (fl a @ () () [ta wa sa] (fl b @ () () [tb wb sb]
+                                 [(ta + tb) (max wa wb) (? (wa = wb) (sa * sb) (wa < wb) sb sa)]))
+                ('bin 'shl y kx) (kn kx @ k (charm? k && 0 <= k ?
+                                    (fl y @ () () [ts w s] (map (t \ [<t <>t (t 2 + k)]) ts @ t2 (top t2 w s ? [t2 w s])))))
+                ('cast t y) (elem t ints9 && !(pair? g t) ?
+                               (fl y @ () () [ts _ _]
+                                  (: w (8 * tsz g t) s (elem t '(uchar ushort uint ulong ullong) ? 0 1)
+                                     (top ts w s ? (w < 32 ? [ts 32 1] [ts w s])))))
+                ('deref A) (elem (rotty g env x) '(uchar cchar) ?
+                              (: bk (A @ ('bin '+ b9 kx) (kn kx @ k (charm? k ? [b9 k]))
+                                         ('bin '+ kx b9) (kn kx @ k (charm? k ? [b9 k]))
+                                         [A 0])
+                                 (two? bk && two? <bk && <<bk = 'var ? [[[<bk <>bk 0]] 32 1])))
+                _ ())
+          (fl e @ () ()
+             [ts w s]
+              (: n #ts B <<ts
+                 so (sort (map (t \ <>t) ts)) o0 <so
+                 l8 (tsz g 'ulong = 8)
+                 T (? (w = 32) (s ? 'int 'uint) l8 (s ? 'long 'ulong) (s ? 'llong 'ullong))
+                 ld ['deref ['cast ['ptr (n @ 2 'ushort 4 'uint (l8 ? 'ulong 'ullong))] (o0 = 0 ? B ['bin '+ B ['num o0]])]]
+                 (? (!(elem n '(2 4 8)) || !(all (t \ <t = B) ts) || map (o \ o - o0) so != jot n || pair? g T) ()
+                    (all (t \ t 2 = 8 * (<>t - o0)) ts) ['cast T ld]
+                    (!(wasm? g) && all (t \ t 2 = 8 * (n - 1 - (<>t - o0))) ts)
+                     ['cast T ['call ['var (n @ 2 "__builtin_bswap16" 4 "__builtin_bswap32" "__builtin_bswap64")] [ld]]]
+                    ())))))
    (lbmen fs l) (!(two? fs) ? 0 ((two? <fs && elem l <fs ? 1 0) + lbmen >fs l))   ; forms naming l
    ; the reciprocal divide (Granlund-Montgomery, libdivide's derivation) -> [M shift add?]; add?
    ; is the case where M wants a 65th bit, folded back by hand. M comes back as its signed representative

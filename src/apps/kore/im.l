@@ -377,7 +377,7 @@
        (at r) "\e[\(r + 1);1H"
        body
         (atom? im ? (catmap (r \ "\(at r)\e[K") ^rows)
-         (: v (pv-view st) ck [(v 0) (v 1) (v 2) (v 3) (v 4) (st 'w) (st 'h)]
+         (: v (pv-view st) ck [(v 0) (v 1) (v 2) (v 3) (v 4) (st 'w) (st 'h) (st 'mode)]
             _ (ck = st 'ck ? 0 (pins st 'ck ck 'rows {}))
             f (st 'f)
             fr [(im 0) (im 1) (im 2 f 0)] mode (st 'mode)
@@ -427,18 +427,10 @@
           ((st 'f + 1) % nf @ f
              (pins st 'f f 'due (now + st 'im 2 f 1),
               1))))
-   ; bytes off the keyboard -> key codes, the arrows as h j k l
-   (pv-keys ks)
-    (: n #ks
-       (go i acc)
-        (? (n <= i) (rev acc)
-           (ks i = 27 && i + 2 < n && ks (i + 1) = 91)
-            (ks (i + 2) @ f
-               (go (i + 3) (? (f = 65) (107 . acc) (f = 66) (106 . acc) (f = 67) (108 . acc)
-                              (f = 68) (104 . acc) acc)))
-           (ks i = 27) (go (i + 1) acc)
-           (go (i + 1) (ks i . acc)))
-       (go 0 ()))
+   ; edkey's code -> imless's key: the arrows as h j k l, a miss and a bare escape 0
+   (pv-key k) (k @ -1 104 -2 108 -8 107 -9 106 27 0 k)
+   ; on the stage: auto asks the terminal as it takes it and draws blocks until it answers
+   ; (half a second at most); a named mode is told to the stage as it stands
    (imless-main as)
     (: fo (uflags "im less" as [103] "g")
        fs (fo 1)
@@ -447,22 +439,15 @@
        _ (two? (tty 1) ? () (udie 2 "im less: not a terminal"))
        hw (ttysize 0 0)
        st (pv-new fs <hw <>hw)
-       pr (g = "block" ? (im-heard "") (im-probe 0))
-       mode (im-pick g pr)
-       _ (mode = "block" ? 0
-          (pins st 'mode mode 'ux (0 < pr 'cw ? (pr 'cw) 8) 'uy (0 < pr 'ch ? (pr 'ch) 16)))
-       b (cask 64)
-       (go dirty)
-        (: hw2 (ttysize 0 0)
-           moved (!(<hw2 = st 'h) || !(<>hw2 = st 'w))
-           _ (moved ? (pins st 'h <hw2 'w <>hw2, puts "\e[2J") 0)
-           _ (dirty || moved ? (puts (pv-frame st), flush out) 0)
-           n (im-swig in b)
-           ks (charm? n && 0 < n ? (pv-keys (snip (string b) 0 n)))
-           (map (pv-step st) ks,
-            (st 'quit ? 0
-             (pv-tick st (clock 0) @ t
-                (two? ks || t ? 0 (rest (1 < pv-nf st && st 'play ? 15 50)),
-                 go (two? ks || t))))))
-       (ttytake ['hide], mind go 1 (_ \ (mode = "kitty" ? (puts pv-unkit) 0, ttygive ['hide])), 0)))
+       t0 (clock 0)
+       _ (g @ "kitty" (pin edpics 'pics 1) "sixel" (pin edpics 'pics 2) 0)
+       (wait? _) (g = "auto" && edpics 'asked && clock 0 - t0 < 500)
+       (show w h) (: m (im-pick g {'kitty (edpics 'pics = 1) 'sixel (edpics 'pics = 2)}) op (edpics 'opx)
+                     (wait? () ? ""
+                        (pins st 'drawn 1 'h h 'w w 'mode m 'ux (m = "block" ? 1 (two? op ? <op 8)) 'uy (m = "block" ? 2 (two? op ? <>op 16)),
+                         pv-frame st)))
+       (step k) (pv-key k @ c (0 < c ? (pv-step st c) 0))
+       (tick _) (pv-tick st (clock 0) || !(st 'drawn) && !(wait? ()))
+       (stage-run {'modes (g = "auto" ? ['hide 'pics] ['hide]) 'show show 'step step 'tick tick 'every 15
+                   'over? (_ \ st 'quit)})))
 ) ; module 'kore
