@@ -1959,7 +1959,7 @@
    ;; self-loop is a wasm loop whose br_if carries the condition
    _ (chk-eq "w.fn.skeleton"
              '(((29 i64) (1 i32) (3 i64) (22 f64))
-               (i64.const 5) (local.set 0) (local.get 0) (return) (unreachable))
+               (i64.const 5) (return) (unreachable))
              (wasm-fn '((li r0 5) (ret)) 0 {}))
    _ (chk-eq "w.fn.label"
              '(((28 i64) (1 i32) (3 i64) (22 f64))
@@ -1977,6 +1977,25 @@
                (end) (i32.const 2) (local.set 29) (br 1)
                (end) (i32.const 1) (local.set 29) (br 0) (end) (unreachable))
              (wasm-fn '((cmp r0 0) (br eq bb) (label aa) (jmp bb) (label bb) (jmp aa)) 2 {}))
+   ;; the tidy: a set read once goes with its read, past a plain push that then leads; a dead
+   ;; set goes with its constant; a set two blocks read stays, and a load does not pass a store
+   _ (chk-eq "w.fn.tidy.sink"
+             '(((29 i64) (1 i32) (3 i64) (22 f64))
+               (i64.const 9) (local.get 2) (i64.load 3 8) (i64.add) (return) (unreachable))
+             (wasm-fn '((ld r1 r2 8) (li r3 9) (add r0 r3 r1) (ret)) 0 {}))
+   _ (chk-eq "w.fn.tidy.dead"
+             '(((29 i64) (1 i32) (3 i64) (22 f64)) (i64.const 6) (return) (unreachable))
+             (wasm-fn '((li r1 5) (li r1 6) (mov r0 r1) (ret)) 0 {}))
+   _ (chk-eq "w.fn.tidy.live"
+             '(((28 i64) (1 i32) (3 i64) (22 f64))
+               (block) (i64.const 5) (local.set 1) (local.get 0) (i64.const 0) (i64.eq) (br_if 0)
+               (i64.const 6) (local.set 1) (br 0) (end) (local.get 1) (return) (unreachable))
+             (wasm-fn '((li r1 5) (cmp r0 0) (br eq out) (li r1 6) (label out) (mov r0 r1) (ret)) 1 {}))
+   _ (chk-eq "w.fn.tidy.store"
+             '(((29 i64) (1 i32) (3 i64) (22 f64))
+               (local.get 2) (i64.load 3 8) (local.set 1) (local.get 2) (local.get 3) (i64.store 3 0)
+               (local.get 1) (return) (unreachable))
+             (wasm-fn '((ld r1 r2 8) (st r2 0 r3) (mov r0 r1) (ret)) 0 {}))
 
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)

@@ -608,9 +608,10 @@ static uintptr_t limn_move(struct cb const *c, struct sheet const *h, uint8_t *o
  return at; }
 
 // grid cells k..k+n-1 into sheet row from column q, said only where they differ from it. a
-// tile that differs stops it there, the cursor on it, for limn.l to paint (pk 0 1); pk 2
-// steps over tiles. o 0 only counts, and changes nothing: so no choice reads a sheet cell
-// this pass has written, and a wide char a write breaks is carried as force
+// tile that differs is bare ground under kitty (pk 1), a run of them one pen and spaces; pk 0
+// stops there, the cursor on it, for limn.l to paint; pk 2 steps over tiles. o 0 only counts,
+// and changes nothing: so no choice reads a sheet cell this pass has written, and a wide char
+// a write breaks is carried as force
 static uintptr_t limn_diff(struct cb const *c, struct sheet *h, uint8_t *o, intptr_t k, intptr_t n,
                            uint32_t row, uint32_t q, intptr_t pk, intptr_t *took) {
  uintptr_t at = 0;
@@ -625,6 +626,17 @@ static uintptr_t limn_diff(struct cb const *c, struct sheet *h, uint8_t *o, intp
   if (!limn_key(c, k + i, kk) || cb_wide(kk[0]) == cb_tail || (kk[0] & cb_pic && pk == 2)) continue;
   if ((intptr_t) t != force && !memcmp(kk, s, sizeof kk)) continue;
   at = limn_move(c, h, o, at, &cr, &cc, pn, row, t, base);
+  if (kk[0] & cb_pic && pk == 1) {          // kitty's picture lies under: the cell is its bare ground
+   uint32_t const bk[4] = { ' ', limn_any, kk[2], 0 };
+   int const brk = limn_lead(s);
+   at = limn_s(o, limn_to(o, at, pn, bk), " ");
+   if (o) {
+    if (t > 0 && cb_wide(s[0]) == cb_tail && s[0] != ~0u) limn_lose(h, row, t - 1);
+    if (brk) limn_lose(h, row, t + 1);
+    memcpy(h->k[row * h->cols + t], kk, sizeof kk); }
+   force = brk ? (intptr_t) t + 1 : -1;
+   cc = (int32_t) t + 1;
+   continue; }
   if (kk[0] & cb_pic) {                     // limn.l paints the tile, in a pen of its own
    force = limn_lead(s) ? (intptr_t) t + 1 : force;
    if (o) {

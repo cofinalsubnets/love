@@ -279,14 +279,93 @@
    (w-abl? nm) (: s (getenv "MOON_ABLATE") t (show nm) n (string? s ? #s 0) m #t   ; nm anywhere in it
                   (go i) (? (n < i + m) 0 (snip s i (i + m) = t) 1 (go (i + 1)))
                   (n ? (go 0) 0))
+   ;; the lowered blocks tidied (MOON_ABLATE=wtidy leaves them as laid): a local set and read
+   ;; back at once is a tee, or neither where nothing reads it after -- at once, or past plain
+   ;; pushes, which then go ahead of the value's own forms; a set nothing reads is a drop, which
+   ;; goes with a plain push ahead of it. liveness is read off the wasm, a bit a local, over the
+   ;; blocks' own edges; a function whose forms carry control of their own is left
+   w-ctl {'if 1 'else 1 'end 1 'block 1 'loop 1 'br 1 'br_if 1 'br_table 1 'try_table 1}
+   ;; what a form pops, where it pushes one and does nothing else
+   w-ar (foldl (t \ o \ pin t o 2)
+               (foldl (t \ o \ pin t o 1)
+                      (foldl (t \ o \ pin t o 0) {} '(local.get i64.const i32.const f64.const global.get))
+                      '(i64.eqz i32.eqz i64.clz i64.ctz i64.popcnt i64.extend8_s i64.extend16_s i64.extend32_s
+                        i64.extend_i32_u i64.extend_i32_s i32.wrap_i64 i64.reinterpret_f64 f64.reinterpret_i64
+                        i32.reinterpret_f32 f32.reinterpret_i32 f64.promote_f32 f32.demote_f64
+                        f64.convert_i64_s f64.convert_i64_u f32.convert_i64_s f32.convert_i64_u
+                        i64.trunc_sat_f64_s i64.trunc_sat_f64_u i64.trunc_sat_f32_s i64.trunc_sat_f32_u
+                        i64.load i64.load8_s i64.load16_s i64.load32_s i64.load8_u i64.load16_u i64.load32_u
+                        f64.load i32.load))
+               '(i64.add i64.sub i64.mul i64.div_s i64.div_u i64.rem_s i64.rem_u i64.and i64.or i64.xor
+                 i64.shl i64.shr_u i64.shr_s i64.rotl i64.rotr i64.eq i64.ne i64.lt_s i64.le_s i64.gt_s
+                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or f64.add f64.sub f64.mul f64.div
+                 f32.add f32.sub f32.mul f32.div f64.eq f64.lt f64.le))
+   (w-tidy bs succs)
+    (: n #bs
+       (bit i) (1 << i)
+       (has m i) (0 < (m & bit i))
+       (off m i) (has m i ? (m - bit i) m)
+       ; a run's reads ahead of a write and its writes, onto g k; () where a form carries control
+       ; or names a local past 59
+       (gk l g k) (atom? l ? [g k]
+                    (<l @ f
+                       (!(two? f) ? (gk >l g k)
+                          (<f @ 'local.get (<>f @ i (59 < i ? () (gk >l (has k i ? g (g | bit i)) k)))
+                                ('local.set || 'local.tee) (<>f @ i (59 < i ? () (gk >l g (k | bit i))))
+                                op (peep w-ctl op 0 ? () (gk >l g k))))))
+       gks {} sst {} lin {}
+       _ (foldl (i \ b \ (pin gks i (gk <b 0 0 @ a (two? a ? (gk (b 3) <a (a 1)) ())), pin sst i (succs i), i + 1)) 0 bs)
+       (out i) (foldl (m \ j \ (j < n ? (m | peep lin j 0) m)) 0 (sst i))
+       (pass i ch) (i < 0 ? ch
+                      ((gks i) @ [g k] (: o (out i) v (g | (o - (o & k)))
+                                         (v = peep lin i 0 ? (pass (i - 1) ch) (pin lin i v, pass (i - 1) 1)))))
+       (fix _) (pass (n - 1) 0 ? (fix 0) 0)
+       ; the forms, last first, that push the one value on top and do nothing else -> how many | -1
+       (prod u need m) (? (need = 0) m
+                          (atom? u || 48 < m) -1
+                          (peep w-ar <(<u) -1 @ a (a < 0 ? -1 (prod >u (need - 1 + a) (m + 1)))))
+       ; the plain pushes ahead of a read of i -> how many | -1
+       (lead a i k) (? !(two? a) -1
+                       (<a = ['local.get i]) k
+                       (3 < k) -1
+                       (peep w-ar <(<a) -1 = 0) (lead >a i (k + 1))
+                       -1)
+       ; back over a run: r the forms last first, acc what stays, lv the live set after each of
+       ; acc's, live the one after the point -> [forms live]
+       (back r acc lv live)
+        (atom? r ? [acc live]
+           (: x <r u >r
+              ((two? x ? <x 0) @
+                 'local.get
+                  (<>x @ i (two? acc && <(<acc) = 'drop ? (back u >acc >lv live) (back u (x . acc) (live . lv) (live | bit i))))
+                 'local.set
+                  (: i <>x
+                     k (lead acc i 0)
+                     m (? (k = 0) 0 (0 < k) (prod u 1 0) -1)
+                     (? (0 <= k && 0 <= m)
+                         ((drop k lv) 0 @ la
+                            (back ((has la i ? [['local.tee i]] ()) + take m u + rev (take k acc) + drop m u)
+                                  (drop (k + 1) acc) (drop (k + 1) lv) la))
+                        (has live i) (back u (x . acc) (live . lv) (off live i))
+                        (back u ('(drop) . acc) (live . lv) live)))
+                 'local.tee
+                  (<>x @ i (has live i ? (back u (x . acc) (live . lv) (off live i)) (back u acc lv live)))
+                 ('i64.const || 'i32.const || 'f64.const || 'global.get)
+                  (two? acc && <(<acc) = 'drop ? (back u >acc >lv live) (back u (x . acc) (live . lv) live))
+                 _ (back u (x . acc) (live . lv) live))))
+       ; a block's condition is laid straight after its code, so the two are one run
+       (blk i b) [<(back (rev (b 3) + rev <b) () () (out i)) (b 1) (b 2) ()]
+       (? (any (i \ !(two? (gks i))) ^n) bs
+          (fix 0, rev >(foldl (a \ b \ ((<a + 1) . (blk <a b . >a))) [0] bs))))
    ;; the body, or () where the graph is irreducible
    (w-reloop prog)
-    (: bs <(w-blocks prog) n #bs
-       (succs i) (: b (bs i) nx (i + 1 < n ? [(i + 1)] ())
+    (: bs0 <(w-blocks prog) n #bs0
+       (succs i) (: b (bs0 i) nx (i + 1 < n ? [(i + 1)] ())
                     ((b 1) @ 'jmp [(b 2)]
                             'br  (elem (b 2) nx ? nx ((b 2) . nx))
                             'fall nx
                             ()))
+       bs (w-abl? 'wtidy ? bs0 (w-tidy bs0 succs))
        ;; reverse postorder from the entry; what it misses is dead and never laid
        seen {}
        (visit i acc) (seen i ? acc (pin seen i 1, i . foldl (a \ j \ visit j a) acc (succs i)))

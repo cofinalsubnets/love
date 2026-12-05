@@ -482,6 +482,39 @@
    ; ..and the code twin, for a function that named its own section; flags 6 = alloc|execinstr.
    ; the grain is the caller's: one-fn sections at grain N tile at N (love.h's love_typ stride).
    (objsec-code nm forms al) [nm 1 6 al forms]
+   ; -ffunction-sections and -fdata-sections: a lane in cuts (".text", ".data" ..) cut at each
+   ; label named in names, a piece a section (".text.NAME") on the lane's grain and flags, so a
+   ; link may drop what nothing reaches; a name in keeps (`used`) marks its piece SHF_GNU_RETAIN,
+   ; which no link drops. an align just before the label travels with it; what comes before the
+   ; first named label keeps the lane's own name
+   (o-cut secs cuts names keeps)
+    (: ns (o-names names) kp (o-names keeps)
+       (al? f) (two? f && (<f == 'align || <f == 'dalign))
+       (cut s)
+        (: nm <s
+           (lay ps) (filter (p \ two? (p 1)) ps
+                     @ l (map (p \ [(<p ? (nm + "." + show <p) nm) (s 1)
+                                    (any (x \ lab? x && o-has? kp (x 1)) (p 1) ? (s 2 | 2097152) (s 2)) (s 3) (p 1)]) l))
+           (lab? f) (two? f && <f == 'label)
+           (pool? x) (al? x || (lab? x && !(o-has? ns (x 1))) || (two? x && <x == 'raw))
+           ; -> ((label forms) ..), the first label (). a name whose piece holds only labels so
+           ; far (an alias just before its target) joins it, naming it when it has no name
+           (go fm cur lb acc)
+            (? (atom? fm) (rev ([lb (rev cur)] . acc))
+               (: f <fm
+                  (? (lab? f && o-has? ns (f 1))
+                     (? (all (x \ lab? x || al? x) cur) (go >fm (f . cur) (lb = () ? (f 1) lb) acc)
+                        ; what trails cur from an align past 1 on, local labels and words only (an
+                        ; alignment, xtensa's pool), goes with the label: an l32r reaches no further.
+                        ; moon's (align 1) and its zeros pad the datum before, and stay with it
+                        (: (run c a) (two? c && pool? <c ? (run >c (<c . a)) [c a])
+                           (split l pre) (? (atom? l) [pre ()] (al? <l && 1 < <l 1) [pre l] (split >l (<l . pre)))
+                           r (run cur ())
+                           sp (split (r 1) ())
+                           (go >fm (f . rev (sp 1)) (f 1) ([lb (rev (<sp + <r))] . acc))))
+                     (go >fm (f . cur) lb acc))))
+           (elem nm cuts && two? (s 4) ? (lay (go (s 4) () () ())) [s]))
+       (catmap cut secs))
    ; a data section's alignment pads with zeros, not the backend's nop
    (o-dal fm) (map (f \ (two? f && <f == 'align ? ('dalign . >f) f)) fm)
    ; a file-scope asm's sections, (name type flags forms) each: a name already laid takes the
