@@ -288,7 +288,8 @@ Three deliberate deviations, all in the compiler's favor of honesty:
 - `__CHAR_UNSIGNED__` stays **out** everywhere — gcc's arm/riscv char is unsigned, ours is
   signed on every target, and a predefine describes *this* compiler.
 - the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, x87's on x64 and i386,
-  and **double's** on the rest (`__DECIMAL_DIG__` is 17 there).
+  binary64's on avr (avr-gcc's long double, a float's under `-mlong-double=32`), and **double's**
+  on the rest (`__DECIMAL_DIG__` is 17 there).
 - `__SIZEOF_INT128__` stays **x64-only** where real gcc also defines it on a64/rv64 —
   only gen's x64 lane carries d128, and claiming it elsewhere invites code we refuse.
 

@@ -251,6 +251,13 @@ if command -v qemu-system-avr > /dev/null 2>&1; then
   [ "$qg" = "$iw" ] || { cat "$d/isrq.log"; fail "isr.c on qemu's uno: $qg, the host $iw"; }
   rt="$rt, its interrupt handlers keeping main's registers"
 fi
+# long double as avr-gcc's: binary64 by default and under -mlong-double=64, a float's under =32
+printf '#include <float.h>\n_Static_assert(sizeof(long double) == W && LDBL_MANT_DIG == M && __LDBL_MANT_DIG__ == M, "");\n' > "$d/ldw.c"
+for f in "8 53" "8 53 -mlong-double=64" "4 24 -mlong-double=32"; do
+  set -- $f
+  $love mooncc -t avr -mmcu=atmega328p -DW=$1 -DM=$2 ${3:-} -c "$d/ldw.c" -o "$d/ldw.o" || fail "avr's long double not $1 bytes of $2 bits${3:+ under $3}"
+done
+rt="$rt, its long double avr-gcc's either width"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
@@ -274,6 +281,8 @@ for k in FLASH RAM; do
 done
 $love mooncc -O2 test/avr/sfhw.c -o "$d/sfhw" || fail "mooncc could not build test/avr/sfhw.c"
 "$d/sfhw" > "$d/sfhw.log" || { cat "$d/sfhw.log"; fail "the avr soft float parts from the host's binary32"; }
-rt="$rt, past its room refused, its soft float the host's"
+$love mooncc -O2 test/avr/dfhw.c -o "$d/dfhw" || fail "mooncc could not build test/avr/dfhw.c"
+"$d/dfhw" > "$d/dfhw.log" || { cat "$d/dfhw.log"; fail "the avr long double parts from the host's binary64"; }
+rt="$rt, past its room refused, its soft float and long double the host's"
 
 echo "$name: the interpreter's flags and refusals by the manual$co$qe$kr$ob$lk$rt"
