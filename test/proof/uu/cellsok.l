@@ -38,7 +38,7 @@
    (pi P (pi n nat l nat bool) e (list sdbnd) n nat l nat h (paths bool (lall sdbnd (lam p (P (pr1 p) (pr2 p))) e) true) hl (paths nat (sdlook e n) (succ l)) (paths
      bool (P n l) true))
    (lam P e n l (ind e (lam h hl (absurd (negpaths0sx l hl))) (lam p t ih (lam h hl (ifb (nateqb n (pr1 p))
-     (lam eq (rw (sym (nateqbtopaths n (pr1 p) eq)) (rw
+     (lam eq (rw (sym (nateqbtopaths _ _ eq)) (rw
        (maponpaths nat nat (lam z (npred z)) (succ (pr2 p)) (succ l) (trans (sym (cong (lam w (bool_rect (lam q nat) (succ (pr2 p)) (sdlook t n) w)) eq)) hl))
        (andbtruel _ _ h))))
      (lam eq (ih (andbtruer _ _ h) (trans (sym (cong (lam w (bool_rect (lam q nat) (succ (pr2 p)) (sdlook t n) w)) eq)) hl)))))))))
@@ -51,7 +51,7 @@
      (lam w (bool_rect (lam q nat) (succ w) w (sdisown g))) (ih j h))))))))))
  (elq sderixcat (pi T (list sdtag) X (list sdtag) i nat h (paths bool (natgtb (llen sdtag T) i) true) (paths nat (sderix (lcat sdtag T X) i) (sderix T i))) (lam
    T X i h
-   (trans (cong (lam g (sdtag_rect (lam q nat) (sdhix (lcat sdtag T X) i) (lam k k) g)) (sdtagatcat T X i h)) (cong
+   (trans (cong (lam g (sdtag_rect (lam q nat) (sdhix (lcat _ T X) i) (lam k k) g)) (sdtagatcat T X i h)) (cong
      (lam m (sdtag_rect (lam q nat) m (lam k k) (sdtagat T i))) (sdhixcat T X i h))))))
 
 ; --- what the copy run keeps true: slots, bindings, terms. C the names copied, Z the cells run's
@@ -102,17 +102,12 @@
 
 ; --- a later store keeps what an earlier one said: erasure, bindings, reads, values ---
 (test
- (elq natgtbrefl (pi n nat (paths bool (natgtb n n) false)) (lam n (nind n rfl (lam j r r))))
- (elq natgtbtr2 (pi a nat b nat c nat h1 (paths bool (natgtb a b) false) h2 (paths bool (natgtb b c) false) (paths bool (natgtb a c) false)) (lam a (nind a
-   (lam b c h1 h2 rfl)
-   (lam a2 ih (lam b (nind b (lam c h1 h2 (absurd (nopathstruetofalse h1))) (lam b2 r (lam c (nind c (lam h1 h2 (absurd (nopathstruetofalse h2))) (lam c2 r2 (lam
-     h1 h2 (ih b2 c2 h1 h2))))))))))))
  (elq sdbndrng (pi C (list nat) Z (list nat) T (list sdtag) n nat c nat k nat h (paths bool (sdbndok C Z T n c k) true) (paths bool (natgtb n k) true)) (lam C Z
-   T n c k h (andbtruel (natgtb n k) (andb (orb (negb (lmem c C)) (negb (lmem (sderix T k) Z))) (orb (sdisown (sdtagat T k)) (lmem c C))) h)))
+   T n c k h (andbtruel _ _ h)))
  (elq sdbndrest
    (pi C (list nat) Z (list nat) T (list sdtag) n nat c nat k nat h (paths bool (sdbndok C Z T n c k) true) (paths bool
      (andb (orb (negb (lmem c C)) (negb (lmem (sderix T k) Z))) (orb (sdisown (sdtagat T k)) (lmem c C))) true))
-   (lam C Z T n c k h (andbtruer (natgtb n k) (andb (orb (negb (lmem c C)) (negb (lmem (sderix T k) Z))) (orb (sdisown (sdtagat T k)) (lmem c C))) h)))
+   (lam C Z T n c k h (andbtruer _ _ h)))
  (elq sderenvcat
    (pi T (list sdtag) X (list sdtag) e (list sdbnd) h (paths bool (lall sdbnd (lam p (natgtb (llen sdtag T) (pr2 p))) e) true) (paths (list sdbnd)
      (sderenv (lcat sdtag T X) e) (sderenv T e)))
@@ -120,12 +115,11 @@
  (elq sdcenvrng
    (pi C (list nat) Z (list nat) T (list sdtag) n nat e (list sdbnd) h (paths bool (sdcenv C Z T n e) true) (paths bool
      (lall sdbnd (lam p (natgtb n (pr2 p))) e) true))
-   (lam C Z T n e h (lallmono sdbnd (lam p (sdbndok C Z T n (pr1 p) (pr2 p))) (lam p (natgtb n (pr2 p))) (lam p hp (sdbndrng C Z T n (pr1 p) (pr2 p) hp)) e h)))
+   (lam C Z T n e h (lallmono _ (lam p (sdbndok C Z T n (pr1 p) (pr2 p))) (lam p (natgtb n (pr2 p))) (lam p hp (sdbndrng _ _ _ _ _ _ hp)) _ h)))
  (elq sdervalcat
    (pi C (list nat) Z (list nat) T (list sdtag) X (list sdtag) s (list sdslot) v sdval hT (paths nat (llen sdtag T) (llen sdslot s)) h
      (paths bool (sdvalok C Z T s v) true) (paths sdval (sderval (lcat sdtag T X) v) (sderval T v)))
-   (lam C Z T X s v hT (ind v (lam b h rfl) (lam e x b h (cong (lam w (sdclo w x b)) (sderenvcat T X e (rw (sym hT) (sdcenvrng C Z T (llen sdslot s) e (andbtruel
-     _ _ h)))))))))
+   (lam C Z T X s v hT (ind v (lam b h rfl) (lam e x b h (cong (lam w (sdclo w x b)) (sderenvcat T X e (rw (sym hT) (sdcenvrng C Z T (llen _ s) e (andbtruel _ _ h)))))))))
  (elq sdbndmono
    (pi C (list nat) Z (list nat) T (list sdtag) X (list sdtag) n nat n2 nat c nat k nat hT (paths nat (llen sdtag T) n) hn (paths bool (natgtb n n2) false) h
      (paths bool (sdbndok C Z T n c k) true) (paths bool (sdbndok C Z (lcat sdtag T X) n2 c k) true))
@@ -138,46 +132,46 @@
  (elq sdcenvmono
    (pi C (list nat) Z (list nat) T (list sdtag) X (list sdtag) n nat n2 nat e (list sdbnd) hT (paths nat (llen sdtag T) n) hn (paths bool (natgtb n n2) false) h
      (paths bool (sdcenv C Z T n e) true) (paths bool (sdcenv C Z (lcat sdtag T X) n2 e) true))
-   (lam C Z T X n n2 e hT hn h (lallmono sdbnd (lam p (sdbndok C Z T n (pr1 p) (pr2 p))) (lam p (sdbndok C Z (lcat sdtag T X) n2 (pr1 p) (pr2 p)))
-     (lam p hp (sdbndmono C Z T X n n2 (pr1 p) (pr2 p) hT hn hp)) e h)))
+   (lam C Z T X n n2 e hT hn h (lallmono _ (lam p (sdbndok C Z T n (pr1 p) (pr2 p))) (lam p (sdbndok C Z (lcat _ T X) n2 (pr1 p) (pr2 p)))
+     (lam p hp (sdbndmono _ _ _ _ _ _ _ _ hT hn hp)) _ h)))
  (elq sdinvmono
    (pi C (list nat) e (list sdbnd) s (list sdslot) s2 (list sdslot) t sdtm hf
      (pi i nat h (paths bool (sdfullb (sdget s i)) true) (paths bool (sdfullb (sdget s2 i)) true)) h (paths bool (sdinv C e s t) true)
      (paths bool (sdinv C e s2 t) true))
-   (lam C e s s2 t hf h (lallmono nat (sdinvp C e s) (sdinvp C e s2)
-     (lam m hm (orbmono2 _ _ _ (lam h2 (orbmono2 _ _ _ (lam h3 (hf (npred (sdlook e (npred m))) h3)) h2)) hm)) (sdrn t) h)))
+   (lam C e s s2 t hf h (lallmono _ (sdinvp C e s) (sdinvp C e s2)
+     (lam m hm (orbmono2 _ _ _ (lam h2 (orbmono2 _ _ _ (lam h3 (hf (npred (sdlook e (npred m))) h3)) h2)) hm)) _ h)))
  (elq sdextweak (pi T (list sdtag) s (list sdslot) T2 (list sdtag) s2 (list sdslot) hx (sdext T s T2 s2) (sdextw T s T2 s2)) (lam T s T2 s2 hx (tpair (pr1 hx) (tpair
    (pr1 (pr2 hx)) (tpair (pr1 (pr2 (pr2 hx))) (pr1 (pr2 (pr2 (pr2 hx)))))))))
  (elq sdvalokmono
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) T2 (list sdtag) s2 (list sdslot) v sdval hT (paths nat (llen sdtag T) (llen sdslot s)) hx
      (sdextw T s T2 s2) h (paths bool (sdvalok C Z T s v) true) (paths bool (sdvalok C Z T2 s2 v) true))
    (lam C Z T s T2 s2 v hT hx (rw (sym (pr1 (pr2 hx))) (ind v (lam b h rfl) (lam e x b h (andbboth _ _
-     (sdcenvmono C Z T (pr1 hx) (llen sdslot s) (llen sdslot s2) e hT (pr1 (pr2 (pr2 hx))) (andbtruel _ _ h))
-     (andbboth _ _ (andbtruel _ _ (andbtruer _ _ h)) (sdinvmono C e s s2 b (pr2 (pr2 (pr2 hx))) (andbtruer _ _ (andbtruer _ _ h))))))))))
- (elq sdextrefl (pi T (list sdtag) s (list sdslot) (sdext T s T s)) (lam T s (tpair (lnil sdtag) (tpair (sym (lcatnil sdtag T)) (tpair
-   (natgtbrefl (llen sdslot s)) (tpair (lam i h h) (lam i h rfl)))))))
+     (sdcenvmono _ _ _ _ _ _ _ hT (pr1 (pr2 (pr2 hx))) (andbtruel _ _ h))
+     (andbboth _ _ (andbtruel _ _ (andbtruer _ _ h)) (sdinvmono _ _ _ _ _ (pr2 (pr2 (pr2 hx))) (andbtruer _ _ (andbtruer _ _ h))))))))))
+ (elq sdextrefl (pi T (list sdtag) s (list sdslot) (sdext T s T s)) (lam T s (tpair (lnil _) (tpair (sym (lcatnil _ _)) (tpair (isreflnatleh _) (tpair
+   (lam i h h) (lam i h rfl)))))))
  (elq sdexttr
    (pi T (list sdtag) s (list sdslot) T1 (list sdtag) s1 (list sdslot) T2 (list sdtag) s2 (list sdslot) h1 (sdext T s T1 s1) h2 (sdext T1 s1 T2 s2) (sdext T s
      T2 s2))
-   (lam T s T1 s1 T2 s2 h1 h2 (tpair (lcat sdtag (pr1 h1) (pr1 h2)) (tpair
-     (trans (pr1 (pr2 h2)) (trans (cong (lam w (lcat sdtag w (pr1 h2))) (pr1 (pr2 h1))) (lcatassoc sdtag T (pr1 h1) (pr1 h2))))
-     (tpair (natgtbtr2 _ _ _ (pr1 (pr2 (pr2 h1))) (pr1 (pr2 (pr2 h2)))) (tpair (lam i h ((pr1 (pr2 (pr2 (pr2 h2)))) i ((pr1 (pr2 (pr2 (pr2 h1)))) i h))) (lam i
-       h (trans ((pr2 (pr2 (pr2 (pr2 h2)))) i (natgtbtr (llen sdslot s) i (llen sdslot s1) h (pr1 (pr2 (pr2 h1))))) ((pr2 (pr2 (pr2 (pr2 h1)))) i h))))))))))
+   (lam T s T1 s1 T2 s2 h1 h2 (tpair (lcat _ (pr1 h1) (pr1 h2)) (tpair
+     (trans (pr1 (pr2 h2)) (trans (cong (lam w (lcat _ w (pr1 h2))) (pr1 (pr2 h1))) (lcatassoc _ _ _ _)))
+     (tpair (istransnatleh _ _ _ (pr1 (pr2 (pr2 h1))) (pr1 (pr2 (pr2 h2)))) (tpair (lam i h ((pr1 (pr2 (pr2 (pr2 h2)))) i ((pr1 (pr2 (pr2 (pr2 h1)))) i h))) (lam
+       i h (trans ((pr2 (pr2 (pr2 (pr2 h2)))) i (natgtbtr _ _ _ h (pr1 (pr2 (pr2 h1))))) ((pr2 (pr2 (pr2 (pr2 h1)))) i h))))))))))
 
 ; --- the erased store: its length, slots added past the end, a store whose values bind only
 ; slots below the tags' end erasing alike under more tags ---
 (test
  (elq sdlenher
    (pi Tf (list sdtag) T (list sdtag) s (list sdslot) h (paths nat (llen sdtag T) (llen sdslot s)) (paths nat (llen sdslot (sder Tf T s)) (sdhcnt T)))
-   (lam Tf T (ind T (lam s (ind s (lam h rfl) (lam x t ih (lam h (absurd (negpaths0sx (llen sdslot t) h)))))) (lam g t ih (lam s (ind s
-     (lam h (absurd (negpathssx0 (llen sdtag t) h)))
+   (lam Tf T (ind T (lam s (ind s (lam h rfl) (lam x t ih (lam h (absurd (negpaths0sx (llen _ t) h)))))) (lam g t ih (lam s (ind s
+     (lam h (absurd (negpathssx0 (llen _ t) h)))
      (lam x s2 r (lam h (ifb (sdisown g) (lam e (cong (lam n (succ n)) (ih s2 (cong (lam n (npred n)) h)))) (lam e (ih s2 (cong (lam n (npred n)) h))))))))))))
  (elq sdercat
    (pi Tf (list sdtag) T (list sdtag) X (list sdtag) s (list sdslot) ys (list sdslot) h (paths nat (llen sdtag T) (llen sdslot s)) (paths (list sdslot)
      (sder Tf (lcat sdtag T X) (lcat sdslot s ys)) (lcat sdslot (sder Tf T s) (sder Tf X ys))))
-   (lam Tf T X (ind T (lam s (ind s (lam ys h rfl) (lam x t ih (lam ys h (absurd (negpaths0sx (llen sdslot t) h)))))) (lam g t ih (lam s (ind s
-     (lam ys h (absurd (negpathssx0 (llen sdtag t) h)))
-     (lam x s2 r (lam ys h (ifb (sdisown g) (lam e (cong (lam w (lcons sdslot (sderslot Tf x) w)) (ih s2 ys (cong (lam n (npred n)) h)))) (lam e (ih s2 ys (cong
+   (lam Tf T X (ind T (lam s (ind s (lam ys h rfl) (lam x t ih (lam ys h (absurd (negpaths0sx (llen _ t) h)))))) (lam g t ih (lam s (ind s
+     (lam ys h (absurd (negpathssx0 (llen _ t) h)))
+     (lam x s2 r (lam ys h (ifb (sdisown g) (lam e (cong (lam w (lcons _ (sderslot Tf x) w)) (ih s2 ys (cong (lam n (npred n)) h)))) (lam e (ih s2 ys (cong
        (lam n (npred n)) h))))))))))))
  ; a slot whose value binds only slots below n
  (defn sdslotrng (pi n nat w sdslot bool) (lam n w (sdslot_rect (lam q bool) true (lam l true)
@@ -195,19 +189,18 @@
  (elq sdallget
    (pi P (pi w sdslot bool) s (list sdslot) h (pi i nat hi (paths bool (natgtb (llen sdslot s) i) true) (paths bool (P (sdget s i)) true)) (paths bool
      (lall sdslot P s) true))
-   (lam P s (ind s (lam h rfl) (lam x t ih (lam h (andbboth (P x) (lall sdslot P t) (h 0 rfl) (ih (lam i hi (h (succ i) hi)))))))))
+   (lam P s (ind s (lam h rfl) (lam x t ih (lam h (andbboth _ _ (h 0 rfl) (ih (lam i hi (h (succ i) hi)))))))))
  ; a good slot binds only below the store's end
  (elq sdslotvrng
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) w sdslot h (paths bool (sdslotv C Z T s w) true) (paths bool (sdslotrng (llen sdslot s) w) true))
    (lam C Z T s w (sdslot_rect (lam w (pi h (paths bool (sdslotv C Z T s w) true) (paths bool (sdslotrng (llen sdslot s) w) true))) (lam h rfl) (lam l h rfl)
-     (lam v (ind v (lam b h rfl) (lam e x b h (sdcenvrng C Z T (llen sdslot s) e (andbtruel _ _ h))))) w)))
+     (lam v (ind v (lam b h rfl) (lam e x b h (sdcenvrng _ _ _ _ _ (andbtruel _ _ h))))) w)))
  (elq sdcslotv
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) i nat h (paths bool (sdcslot C Z T s i) true) (paths bool (sdslotv C Z T s (sdget s i)) true))
    (lam C Z T s i (ind (sdtagat T i) (lam h h) (lam k h (andbtruer _ _ h)))))
  (elq sdwfrng
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) hw (sdwf C Z N T s) (paths bool (lall sdslot (sdslotrng (llen sdtag T)) s) true))
-   (lam C Z N T s hw (rw (sym (pr1 hw)) (sdallget (sdslotrng (llen sdslot s)) s (lam i hi (sdslotvrng C Z T s (sdget s i) (sdcslotv C Z T s i ((pr1 (pr2 (pr2 hw)))
-     i hi)))))))))
+   (lam C Z N T s hw (rw (sym (pr1 hw)) (sdallget (sdslotrng (llen _ s)) _ (lam i hi (sdslotvrng _ _ _ _ _ (sdcslotv _ _ _ _ _ ((pr1 (pr2 (pr2 hw))) i hi)))))))))
 
 ; --- a slot added past the end: the bounds, the tags, and the slot lemmas it wants ---
 (test
@@ -218,7 +211,7 @@
  (elq sdgetcat (pi A (list sdslot) B (list sdslot) k nat h (paths bool (natgtb (llen sdslot A) k) true) (paths sdslot (sdget (lcat sdslot A B) k) (sdget A k))) (lam
    A B (ind A (lam k h (absurd (nopathsfalsetotrue h))) (lam x t ih (lam k (nind k (lam h rfl) (lam j r (lam h (ih j h)))))))))
  (elq sdfullrng (pi s (list sdslot) i nat h (paths bool (sdfullb (sdget s i)) true) (paths bool (natgtb (llen sdslot s) i) true)) (lam s i h (ifb
-   (natgtb (llen sdslot s) i) (lam e rfl) (lam e (absurd (nopathstruetofalse (trans (sym h) (cong sdfullb (sdgetout s i e)))))))))
+   (natgtb (llen _ s) i) (lam e rfl) (lam e (absurd (nopathstruetofalse (trans (sym h) (cong sdfullb (sdgetout _ _ e)))))))))
  (elq sdhcntle (pi T (list sdtag) X (list sdtag) (paths bool (natgtb (sdhcnt T) (sdhcnt (lcat sdtag T X))) false)) (lam T X (ind T rfl (lam g t ih (ifb
    (sdisown g) (lam e ih) (lam e ih))))))
  (elq sdtagatlast (pi T (list sdtag) g sdtag (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag g (lnil sdtag))) (llen sdtag T)) g)) (lam T g (ind T rfl (lam x t
@@ -229,7 +222,7 @@
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) T2 (list sdtag) s2 (list sdslot) w sdslot hT (paths nat (llen sdtag T) (llen sdslot s)) hx
      (sdextw T s T2 s2) h (paths bool (sdslotv C Z T s w) true) (paths bool (sdslotv C Z T2 s2 w) true))
    (lam C Z T s T2 s2 w hT hx (sdslot_rect (lam w (pi h (paths bool (sdslotv C Z T s w) true) (paths bool (sdslotv C Z T2 s2 w) true))) (lam h rfl)
-     (lam l h (absurd (nopathsfalsetotrue h))) (lam v h (sdvalokmono C Z T s T2 s2 v hT hx h)) w)))
+     (lam l h (absurd (nopathsfalsetotrue h))) (lam v h (sdvalokmono _ _ _ _ _ _ _ hT hx h)) w)))
  ; a slot whose tag and contents stand still keeps its say on a later store
  (elq sdcslotmono
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) T2 (list sdtag) s2 (list sdslot) i nat hT (paths nat (llen sdtag T) (llen sdslot s)) hx
@@ -237,12 +230,8 @@
      (paths bool (sdcslot C Z T2 s2 i) true))
    (lam C Z T s T2 s2 i hT hx ht hs h (the
      (paths bool (sdtag_rect (lam q bool) (sdslotv C Z T2 s2 (sdget s2 i)) (lam k (andb (negb (lmem k Z)) (sdslotv C Z T2 s2 (sdget s2 i)))) (sdtagat T2 i)) true)
-     (rw (sym ht) (rw (sym hs) (let h2
-       (the
-         (paths bool (sdtag_rect (lam q bool) (sdslotv C Z T s (sdget s i)) (lam k (andb (negb (lmem k Z)) (sdslotv C Z T s (sdget s i)))) (sdtagat T i)) true)
-         h)
-       (rev h2 (ind (sdtagat T i) (lam h2 (sdslotvmono C Z T s T2 s2 (sdget s i) hT hx h2)) (lam k h2 (andbboth _ _ (andbtruel _ _ h2) (sdslotvmono C Z T s T2
-         s2 (sdget s i) hT hx (andbtruer _ _ h2)))))))))))))
+     (rw (sym ht) (rw (sym hs) (let h2 h (rev h2 (ind (sdtagat T i) (lam h2 (sdslotvmono _ _ _ _ _ _ _ hT hx h2)) (lam k h2 (andbboth _ _ (andbtruel _ _ h2) (sdslotvmono
+       _ _ _ _ _ _ _ hT hx (andbtruer _ _ h2)))))))))))))
 
 ; --- one slot added past the end, tagged g: a snapshot whose source holds it erased, or an own
 ; slot; the store stays good, later, and erases to the old one with the new slot if own ---
@@ -255,8 +244,8 @@
  (elq sdtagokmono
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) T2 (list sdtag) s2 (list sdslot) g sdtag w sdslot hT (paths nat (llen sdtag T) (llen sdslot s))
      hx (sdextw T s T2 s2) h (paths bool (sdtagok C Z T s g w) true) (paths bool (sdtagok C Z T2 s2 g w) true))
-   (lam C Z T s T2 s2 g w hT hx h (rev h (ind g (lam h (sdslotvmono C Z T s T2 s2 w hT hx h)) (lam k h (andbboth _ _ (andbtruel _ _ h) (sdslotvmono C Z T s T2
-     s2 w hT hx (andbtruer _ _ h))))))))
+   (lam C Z T s T2 s2 g w hT hx h (rev h (ind g (lam h (sdslotvmono _ _ _ _ _ _ _ hT hx h)) (lam k h (andbboth _ _ (andbtruel _ _ h) (sdslotvmono _ _ _ _ _ _ _
+     hT hx (andbtruer _ _ h))))))))
  (elq sdcslotat
    (pi C (list nat) Z (list nat) T (list sdtag) s (list sdslot) i nat g sdtag w sdslot ht (paths sdtag (sdtagat T i) g) hs (paths sdslot (sdget s i) w) h
      (paths bool (sdtagok C Z T s g w) true) (paths bool (sdcslot C Z T s i) true))
@@ -319,7 +308,7 @@
                    (tpair
                      (trans (llencat sdtag T (lcons sdtag g (lnil sdtag))) (trans (cong (lam n (add n 1)) hT) (sym (llencat sdslot s (lcons sdslot w (lnil sdslot))))))
                      (tpair
-                       (natgtbtr2 N (sdhcnt T) (sdhcnt (lcat sdtag T (lcons sdtag g (lnil sdtag)))) (pr1 (pr2 hw)) (sdhcntle T (lcons sdtag g (lnil sdtag))))
+                       (istransnatleh N (sdhcnt T) (sdhcnt (lcat sdtag T (lcons sdtag g (lnil sdtag)))) (pr1 (pr2 hw)) (sdhcntle T (lcons sdtag g (lnil sdtag))))
                        (tpair
                          (lam i hi (ifb (natgtb (llen sdslot s) i)
                            (lam e (sdcslotmono C Z T s (lcat sdtag T (lcons sdtag g (lnil sdtag))) (sdnew s w) i hT hxw
@@ -347,24 +336,23 @@
    (pi P (pi w sdslot UU) w sdslot fe (pi e (paths sdslot w sdempty) (P sdempty)) fo (pi l nat e (paths sdslot w (sdouter l)) (P (sdouter l))) ff
      (pi v sdval e (paths sdslot w (sdfull v)) (P (sdfull v))) (P w))
    (lam P w fe fo ff ((sdslot_rect (lam x (pi e (paths sdslot w x) (P x))) fe fo ff w) (idpath w))))
- (elq natgtbsself (pi n nat (paths bool (natgtb (succ n) n) true)) (lam n (nind n rfl (lam j r r))))
  ; a full slot of the copy reads, erased, as the cells run's slot for it
  (elq sderread
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) l nat v sdval hw (sdwf C Z N T s) hl (paths bool (natgtb (llen sdslot s) l) true) hv
      (paths sdslot (sdget s l) (sdfull v)) (paths sdslot (sdget (sder T T s) (sderix T l)) (sdfull (sderval T v))))
    (lam C Z N T s l v hw hl hv (tagrem (lam g (paths sdslot (sdget (sder T T s) (sderix T l)) (sdfull (sderval T v)))) (sdtagat T l)
-     (lam e (transportf nat (lam x (paths sdslot (sdget (sder T T s) x) (sdfull (sderval T v)))) (sdhix T l) (sderix T l)
-       (sym (maponpaths sdtag nat (lam g (sdtag_rect (lam q nat) (sdhix T l) (lam k k) g)) (sdtagat T l) sdown e))
-       (trans (sderget T T s l (maponpaths sdtag bool sdisown (sdtagat T l) sdown e) hl) (maponpaths sdslot sdslot (sderslot T) (sdget s l) (sdfull v) hv))))
-     (lam k e (transportf nat (lam x (paths sdslot (sdget (sder T T s) x) (sdfull (sderval T v)))) k (sderix T l)
-       (sym (maponpaths sdtag nat (lam g (sdtag_rect (lam q nat) (sdhix T l) (lam k k) g)) (sdtagat T l) (sdsnp k) e)) ((pr2 (pr2 (pr2 hw))) l k v e hv))))))
+     (lam e (transportf _ (lam x (paths sdslot (sdget (sder T T s) x) (sdfull (sderval T v)))) (sdhix T l) (sderix T l)
+       (sym (maponpaths _ _ (lam g (sdtag_rect (lam q nat) (sdhix T l) (lam k k) g)) (sdtagat T l) sdown e))
+       (trans (sderget T T s l (maponpaths _ _ sdisown (sdtagat T l) sdown e) hl) (maponpaths _ _ (sderslot T) (sdget s l) (sdfull v) hv))))
+     (lam k e (transportf _ (lam x (paths sdslot (sdget (sder T T s) x) (sdfull (sderval T v)))) k (sderix T l)
+       (sym (maponpaths _ _ (lam g (sdtag_rect (lam q nat) (sdhix T l) (lam k k) g)) (sdtagat T l) (sdsnp k) e)) ((pr2 (pr2 (pr2 hw))) l k v e hv))))))
  ; a read of a name of C bound to slot l: its say is that l is full
  (elq sdinvpget
    (pi C (list nat) e (list sdbnd) s (list sdslot) m nat l nat hm (paths bool (lmem (npred m) C) true) hl (paths nat (sdlook e (npred m)) (succ l)) h
      (paths bool (sdinvp C e s m) true) (paths bool (sdfullb (sdget s l)) true))
-   (lam C e s m l hm hl h (transportf nat (lam x (paths bool (orb (nateqb x 0) (sdfullb (sdget s (npred x)))) true)) (sdlook e (npred m)) (succ l) hl (transportf
-     bool (lam b (paths bool (orb (negb b) (orb (nateqb (sdlook e (npred m)) 0) (sdfullb (sdget s (npred (sdlook e (npred m))))))) true)) (lmem (npred m) C)
-     true hm h))))
+   (lam C e s m l hm hl h (transportf _ (lam x (paths bool (orb (nateqb x 0) (sdfullb (sdget s (npred x)))) true)) (sdlook e (npred m)) (succ l) hl (transportf
+     _ (lam b (paths bool (orb (negb b) (orb (nateqb (sdlook e (npred m)) 0) (sdfullb (sdget s (npred (sdlook e (npred m))))))) true)) (lmem (npred m) C) true
+     hm h))))
  (elq sdinvpput
    (pi C (list nat) e (list sdbnd) s (list sdslot) m nat l nat hm (paths bool (lmem (npred m) C) true) hl (paths nat (sdlook e (npred m)) (succ l)) h
      (paths bool (sdfullb (sdget s l)) true) (paths bool (sdinvp C e s m) true))
@@ -380,10 +368,10 @@
  (elq sdsnappre
    (pi C (list nat) e (list sdbnd) s (list sdslot) (total2 a (paths bool (natgtb (llen sdslot s) (llen sdslot (pr2 (sdsnap C e s)))) false) (pi k nat h
      (paths bool (natgtb (llen sdslot s) k) true) (paths sdslot (sdget (pr2 (sdsnap C e s)) k) (sdget s k)))))
-   (lam C e s (ind e (tpair (natgtbrefl (llen sdslot s)) (lam k h rfl)) (lam p t ih (ifb (lmem (pr1 p) C)
+   (lam C e s (ind e (tpair (isreflnatleh (llen _ s)) (lam k h rfl)) (lam p t ih (ifb (lmem (pr1 p) C)
      (lam ec (let s1 (pr2 (sdsnap C t s)) (let w (sdget (pr2 (sdsnap C t s)) (pr2 p)) (tpair
-       (natgtbtr2 (llen sdslot s) (llen sdslot s1) (llen sdslot (sdnew s1 w)) (pr1 ih) (rw (sym (sdlennew s1 w)) (natgtbsn (llen sdslot s1))))
-       (lam k h (trans (sdgetnew s1 w k (natgtbtr (llen sdslot s) k (llen sdslot s1) h (pr1 ih))) ((pr2 ih) k h)))))))
+       (istransnatleh (llen _ s) (llen _ s1) (llen _ (sdnew s1 w)) (pr1 ih) (rw (sym (sdlennew s1 w)) (natgtbsn (llen _ s1))))
+       (lam k h (trans (sdgetnew s1 w k (natgtbtr (llen _ s) k (llen _ s1) h (pr1 ih))) ((pr2 ih) k h)))))))
      (lam ec ih))))))
  (elq sdsnaplook
    (pi C (list nat) e (list sdbnd) s (list sdslot) n nat l nat hr (paths bool (lall sdbnd (lam p (natgtb (llen sdslot s) (pr2 p))) e) true) hm
@@ -398,7 +386,7 @@
          (lam ec (ifb (nateqb n (pr1 p))
            (lam en (let hl2
              (maponpaths nat nat (lam z (npred z)) (succ (pr2 p)) (succ l) (trans (sym (cong (lam b (bool_rect (lam q nat) (succ (pr2 p)) (sdlook t n) b)) en)) hl))
-             (tpair (llen sdslot s1) (tpair rfl (tpair (rw (sym (sdlennew s1 w)) (natgtbsself (llen sdslot s1))) (trans (sdgetnewat s1 w) (trans
+             (tpair (llen sdslot s1) (tpair rfl (tpair (rw (sym (sdlennew s1 w)) (natgthsnn (llen sdslot s1))) (trans (sdgetnewat s1 w) (trans
                ((pr2 (sdsnappre C t s)) (pr2 p) hr1) (cong (lam z (sdget s z)) hl2))))))))
            (lam en (let r (ih l hr2 hm (trans (sym (cong (lam b (bool_rect (lam q nat) (succ (pr2 p)) (sdlook t n) b)) en)) hl)) (tpair (pr1 r) (tpair
              (pr1 (pr2 r))
@@ -479,7 +467,7 @@
                                      (orb (negb (lmem (pr1 p) C)) (negb (lmem (sderix T2 (llen sdslot s1)) Z)))
                                      (orb (sdisown (sdtagat T2 (llen sdslot s1))) (lmem (pr1 p) C))))
                                    true)
-                                 (andbboth _ _ (rw (sym (sdlennew s1 w)) (natgtbsself (llen sdslot s1))) (andbboth _ _ (orbtrue2 _ _ (rw (sym hix) hz)) (orbtrue2
+                                 (andbboth _ _ (rw (sym (sdlennew s1 w)) (natgthsnn (llen sdslot s1))) (andbboth _ _ (orbtrue2 _ _ (rw (sym hix) hz)) (orbtrue2
                                    _ _ ec))))
                                (tpair T2 (tpair (sdexttr T s T1 s1 T2 s2 hx1 (pr1 new)) (tpair (pr1 (pr2 new)) (tpair
                                  (trans (pr2 (pr2 new)) (trans (lcatnil sdslot (sder T1 T1 s1)) hE1))
@@ -502,7 +490,7 @@
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) T1 (list sdtag) s1 (list sdslot) rH sdres rB sdres hx (sdext T s T1 s1) h
      (sdrel C Z N T1 s1 rH rB) (sdrel C Z N T s rH rB))
    (lam C Z N T s T1 s1 rH rB hx (sdres_rect (lam rB (pi h (sdrel C Z N T1 s1 rH rB) (sdrel C Z N T s rH rB)))
-     (lam v s2 h (tpair (pr1 h) (tpair (sdexttr T s T1 s1 (pr1 h) s2 hx (pr1 (pr2 h))) (pr2 (pr2 h))))) (lam n h h) (lam h h) rB)))
+     (lam v s2 h (tpair (pr1 h) (tpair (sdexttr _ _ _ _ _ _ hx (pr1 (pr2 h))) (pr2 (pr2 h))))) (lam n h h) (lam h h) rB)))
  (elq sdbindrel
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) rH sdres rB sdres KH (pi v sdval s (list sdslot) sdres) KB
      (pi v sdval s (list sdslot) sdres) h (sdrel C Z N T s rH rB) hk
@@ -514,16 +502,14 @@
        (pi v sdval s1 (list sdslot) T1 (list sdtag) hx (sdext T s T1 s1) hw (sdwf C Z N T1 s1) hv (paths bool (sdvalok C Z T1 s1 v) true) (sdrel C Z N T1 s1
          (KH (sderval T1 v) (sder T1 T1 s1)) (KB v s1)))
        (sdrel C Z N T s (sdbind rH KH) (sdbind rB KB))))
-     (lam v s1 h hk (sdrelrw C Z N T s (sdbind rH KH) (KH (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (KB v s1) (KB v s1)
-       (cong (lam x (sdbind x KH)) (pr2 (pr2 (pr2 (pr2 h))))) rfl
-       (sdrellift C Z N T s (pr1 h) s1 (KH (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (KB v s1) (pr1 (pr2 h)) (hk v s1 (pr1 h) (pr1 (pr2 h))
-         (pr1 (pr2 (pr2 h))) (pr1 (pr2 (pr2 (pr2 h))))))))
+     (lam v s1 h hk (sdrelrw _ _ _ _ _ _ _ _ _ (cong (lam x (sdbind x KH)) (pr2 (pr2 (pr2 (pr2 h))))) rfl (sdrellift _ _ _ _ _ _ _ _ _ (pr1 (pr2 h)) (hk v s1
+       (pr1 h) (pr1 (pr2 h)) (pr1 (pr2 (pr2 h))) (pr1 (pr2 (pr2 (pr2 h))))))))
      (lam n h hk (cong (lam x (sdbind x KH)) h)) (lam h hk (cong (lam x (sdbind x KH)) h)) rB)))
  ; a slot past the cells run's first N is in no Z below N
  (elq sdzout
    (pi N nat Z (list nat) m nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) hm (paths bool (natgtb N m) false) (paths bool (lmem m Z) false))
    (lam N Z m hZ hm (rev hZ (ind Z (lam hZ rfl) (lam z t ih (lam hZ (ifb (nateqb m z)
-     (lam e (absurd (nopathsfalsetotrue (trans (sym hm) (rw (sym (nateqbtopaths m z e)) (andbtruel _ _ hZ)))))) (lam e (ih (andbtruer _ _ hZ))))))))))
+     (lam e (absurd (nopathsfalsetotrue (trans (sym hm) (rw (sym (nateqbtopaths _ _ e)) (andbtruel _ _ hZ)))))) (lam e (ih (andbtruer _ _ hZ))))))))))
  ; a call's parameter slot: full, so every read keeps its say
  (elq sdinvparam
    (pi C (list nat) e (list sdbnd) s (list sdslot) x nat w sdval t sdtm h (paths bool (sdinv C e s t) true) (paths bool
@@ -553,9 +539,8 @@
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) hw (sdwf C Z N T s) (paths nat
      (sderix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (sdhcnt T)))
    (lam C Z N T s hw (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw)) (let hti
-     (the (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown) (rw hT (sdtagatlast T sdown)))
-     (trans (cong (lam g (sdtag_rect (lam q nat) (sdhix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (lam k k) g)) hti) (rw hT (sdhixlast T (lcons
-       sdtag sdown (lnil sdtag)))))))))
+     (the (paths sdtag (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) sdown) (rw hT (sdtagatlast _ _)))
+     (trans (cong (lam g (sdtag_rect (lam q nat) (sdhix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) (lam k k) g)) hti) (rw hT (sdhixlast _ _)))))))
  ; a call's body: its bindings good on the store with the parameter's own slot
  (elq sdcallenv
    (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) T (list sdtag) s (list sdslot) e2 (list sdbnd) x nat va sdval hw
@@ -570,7 +555,7 @@
              (orb (negb (lmem x C)) (negb (lmem (sderix (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s)) Z)))
              (orb (sdisown (sdtagat (lcat sdtag T (lcons sdtag sdown (lnil sdtag))) (llen sdslot s))) (lmem x C))))
            true)
-         (andbboth _ _ (rw (sym (sdlennew s (sdfull va))) (natgtbsself (llen sdslot s))) (andbboth _ _
+         (andbboth _ _ (rw (sym (sdlennew s (sdfull va))) (natgthsnn (llen sdslot s))) (andbboth _ _
            (orbtrue2 _ _ (rw (sym hix) (cong negb (sdzout N Z (sdhcnt T) hZ (pr1 (pr2 hw)))))) (orbtl _ _ (cong sdisown hti)))))
        (sdcenvmono C Z T (lcons sdtag sdown (lnil sdtag)) (llen sdslot s) (llen sdslot (sdnew s (sdfull va))) e2 hT hx he))))))))
 (test
@@ -644,9 +629,9 @@
    (pi C (list nat) Z (list nat) N nat o bool j nat T (list sdtag) s (list sdslot) e (list sdbnd) x nat b sdtm hw (sdwf C Z N T s) he
      (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure b) true) hi (paths bool (sdinv C e s b) true)
      (sdrel C Z N T s (sdgo o (succ j) (sder T T s) (sderenv T e) (sdlam x b)) (sdgoc C o (succ j) s e (sdlam x b))))
-   (lam C Z N o j T s e x b hw he hp hi (let sn (sdsnapok C Z N T s e hw he) (tpair (pr1 sn) (tpair (pr1 (pr2 sn)) (tpair (pr1 (pr2 (pr2 sn))) (tpair
-     (andbboth _ _ (pr1 (pr2 (pr2 (pr2 (pr2 sn))))) (andbboth _ _ hp (lallmono nat (sdinvp C e s) (sdinvp C (pr1 (sdsnap C e s)) (pr2 (sdsnap C e s)))
-       (lam m hm (sdsnapinv C e s m (sdcenvrng C Z T (llen sdslot s) e he) hm)) (sdrn b) hi)))
+   (lam C Z N o j T s e x b hw he hp hi (let sn (sdsnapok _ _ _ _ _ _ hw he) (tpair (pr1 sn) (tpair (pr1 (pr2 sn)) (tpair (pr1 (pr2 (pr2 sn))) (tpair
+     (andbboth _ _ (pr1 (pr2 (pr2 (pr2 (pr2 sn))))) (andbboth _ _ hp (lallmono _ (sdinvp C e s) (sdinvp C (pr1 (sdsnap C e s)) (pr2 (sdsnap C e s)))
+       (lam m hm (sdsnapinv _ _ _ _ (sdcenvrng _ _ _ _ _ he) hm)) _ hi)))
      (sym (trans (cong (lam u (sdok (sdclo u x b) (sder (pr1 sn) (pr1 sn) (pr2 (sdsnap C e s))))) (pr2 (pr2 (pr2 (pr2 (pr2 sn)))))) (cong
        (lam u (sdok (sdclo (sderenv T e) x b) u)) (pr1 (pr2 (pr2 (pr2 sn)))))))))))))))
 
@@ -658,19 +643,18 @@
      hT (paths nat (llen sdtag T) (llen sdslot s)) hx (sdext T s T1 s1) hw1 (sdwf C Z N T1 s1) he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp
      (paths bool (sdpure t) true) hi (paths bool (sdinv C e s t) true) (sdrel C Z N T1 s1 (sdgo o j (sder T1 T1 s1) (sderenv T e) t) (sdgoc C o j s1 e t)))
    (lam C Z N o j IH T s T1 s1 e t hT hx hw1 he hp hi (let hTX (the (paths (list sdtag) T1 (lcat sdtag T (pr1 hx))) (pr1 (pr2 hx))) (let he1
-     (the (paths bool (sdcenv C Z T1 (llen sdslot s1) e) true) (rw (sym hTX) (sdcenvmono C Z T (pr1 hx) (llen sdslot s) (llen sdslot s1) e hT
-       (pr1 (pr2 (pr2 hx))) he)))
-     (let hrng (the (paths bool (lall sdbnd (lam q (natgtb (llen sdtag T) (pr2 q))) e) true) (rw (sym hT) (sdcenvrng C Z T (llen sdslot s) e he))) (let hE
-       (the (paths (list sdbnd) (sderenv T1 e) (sderenv T e)) (trans (cong (lam u (sderenv u e)) hTX) (sderenvcat T (pr1 hx) e hrng)))
-       (sdrelrw C Z N T1 s1 (sdgo o j (sder T1 T1 s1) (sderenv T e) t) (sdgo o j (sder T1 T1 s1) (sderenv T1 e) t) (sdgoc C o j s1 e t) (sdgoc C o j s1 e t)
-         (cong (lam u (sdgo o j (sder T1 T1 s1) u t)) (sym hE)) rfl (IH t s1 e T1 hw1 he1 hp (sdinvmono C e s s1 t (pr1 (pr2 (pr2 (pr2 hx)))) hi)))))))))
+     (the (paths bool (sdcenv C Z T1 (llen sdslot s1) e) true) (rw (sym hTX) (sdcenvmono _ _ _ _ _ _ _ hT (pr1 (pr2 (pr2 hx))) he)))
+     (let hrng (the (paths bool (lall sdbnd (lam q (natgtb (llen sdtag T) (pr2 q))) e) true) (rw (sym hT) (sdcenvrng _ _ _ _ _ he))) (let hE
+       (the (paths (list sdbnd) (sderenv T1 e) (sderenv T e)) (trans (cong (lam u (sderenv u e)) hTX) (sderenvcat _ _ _ hrng)))
+       (sdrelrw _ _ _ _ _ _ _ _ _ (cong (lam u (sdgo o j (sder T1 T1 s1) u t)) (sym hE)) rfl (IH t s1 e T1 hw1 he1 hp (sdinvmono _ _ _ _ _
+         (pr1 (pr2 (pr2 (pr2 hx)))) hi)))))))))
  ; a value made on an earlier store, carried to a later one
  (elq sdvalcarry
    (pi C (list nat) Z (list nat) T1 (list sdtag) s1 (list sdslot) T2 (list sdtag) s2 (list sdslot) v sdval hT1 (paths nat (llen sdtag T1) (llen sdslot s1)) hx
      (sdext T1 s1 T2 s2) hv (paths bool (sdvalok C Z T1 s1 v) true)
      (total2 a (paths sdval (sderval T2 v) (sderval T1 v)) (paths bool (sdvalok C Z T2 s2 v) true)))
-   (lam C Z T1 s1 T2 s2 v hT1 hx hv (tpair (trans (cong (lam u (sderval u v)) (pr1 (pr2 hx))) (sdervalcat C Z T1 (pr1 hx) s1 v hT1 hv)) (sdvalokmono C Z T1 s1
-     T2 s2 v hT1 (sdextweak T1 s1 T2 s2 hx) hv))))
+   (lam C Z T1 s1 T2 s2 v hT1 hx hv (tpair (trans (cong (lam u (sderval u v)) (pr1 (pr2 hx))) (sdervalcat _ _ _ _ _ _ hT1 hv)) (sdvalokmono _ _ _ _ _ _ _ hT1
+     (sdextweak _ _ _ _ hx) hv))))
  (elq sdapprel
    (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool j nat IH (sdmainP C Z N o j) T (list sdtag) s (list sdslot)
      e (list sdbnd) f sdtm a sdtm hw (sdwf C Z N T s) he (paths bool (sdcenv C Z T (llen sdslot s) e) true) hp (paths bool (sdpure (sdapp f a)) true) hi
@@ -739,38 +723,34 @@
      (sder Tf T s) (sdhix T L) (sderslot Tf w))))
    (lam Tf T (ind T (lam s L w h rfl) (lam g t ih (lam s (ind s (lam L w h rfl) (lam x s2 ihs (lam L (nind L
      (lam w (ifb (sdisown g) (lam e h rfl) (lam e h (absurd (nopathsfalsetotrue h)))))
-     (lam L2 r (lam w h (ifb (sdisown g) (lam e (cong (lam u (lcons sdslot (sderslot Tf x) u)) (ih s2 L2 w h))) (lam e (ih s2 L2 w h))))))))))))))
- (elq sdextset (pi T (list sdtag) s (list sdslot) L nat w sdval (sdextw T s T (sdset s L (sdfull w)))) (lam T s L w (tpair (lnil sdtag) (tpair
-   (sym (lcatnil sdtag T))
-   (tpair (rw (sym (sdlenset s L (sdfull w))) (natgtbrefl (llen sdslot s))) (lam i h (sdsetpres (lam x (paths bool (sdfullb x) true)) s L i (sdfull w) rfl h)))))))
+     (lam L2 r (lam w h (ifb (sdisown g) (lam e (cong (lam u (lcons _ (sderslot Tf x) u)) (ih s2 L2 w h))) (lam e (ih s2 L2 w h))))))))))))))
+ (elq sdextset (pi T (list sdtag) s (list sdslot) L nat w sdval (sdextw T s T (sdset s L (sdfull w)))) (lam T s L w (tpair (lnil _) (tpair (sym (lcatnil _ T)) (tpair
+   (rw (sym (sdlenset s L (sdfull w))) (isreflnatleh (llen _ s))) (lam i h (sdsetpres (lam x (paths bool (sdfullb x) true)) s L i (sdfull w) rfl h)))))))
  (elq sdwfset
    (pi C (list nat) Z (list nat) N nat T (list sdtag) s (list sdslot) L nat w sdval hw (sdwf C Z N T s) hl (paths bool (natgtb (llen sdslot s) L) true) ho
      (paths sdtag (sdtagat T L) sdown) hv (paths bool (sdvalok C Z T s w) true) hns
      (pi i nat k nat h1 (paths sdtag (sdtagat T i) (sdsnp k)) h2 (paths bool (sdfullb (sdget s i)) true) (paths bool (nateqb k (sdhix T L)) false))
      (total2 hx (sdextw T s T (sdset s L (sdfull w))) (total2 hw2 (sdwf C Z N T (sdset s L (sdfull w))) (paths (list sdslot) (sder T T (sdset s L (sdfull w))) (sdset
        (sder T T s) (sdhix T L) (sdfull (sderval T w)))))))
-   (lam C Z N T s L w hw hl ho hv (let s2 (sdset s L (sdfull w)) (let hT (the (paths nat (llen sdtag T) (llen sdslot s)) (pr1 hw)) (let hx (sdextset T s L w) (let
-     hown (the (paths bool (sdisown (sdtagat T L)) true) (maponpaths sdtag bool sdisown (sdtagat T L) sdown ho))
-     (let hE (the (paths (list sdslot) (sder T T s2) (sdset (sder T T s) (sdhix T L) (sdfull (sderval T w)))) (sderset T T s L (sdfull w) hown)) (lam hns (tpair
-       hx
-       (tpair
-         (tpair (trans hT (sym (sdlenset s L (sdfull w)))) (tpair (pr1 (pr2 hw)) (tpair
-           (lam i h (ifb (nateqb L i)
-             (lam e (let eq (the (paths nat L i) (nateqbtopaths L i e)) (transportf nat (lam y (paths bool (sdcslot C Z T s2 y) true)) L i eq (transportf sdtag
-               (lam g (paths bool (sdtag_rect (lam q bool) (sdslotv C Z T s2 (sdget s2 L)) (lam k (andb (negb (lmem k Z)) (sdslotv C Z T s2 (sdget s2 L)))) g) true))
-               sdown (sdtagat T L) (sym ho)
-               (transportf sdslot (lam u (paths bool (sdslotv C Z T s2 u) true)) (sdfull w) (sdget s2 L) (sym (sdgetsetat s L (sdfull w) hl)) (sdvalokmono C Z T
-                 s T s2 w hT hx hv))))))
-             (lam e (sdcslotmono C Z T s T s2 i hT hx rfl (sdgetsetne s L i (sdfull w) e) ((pr1 (pr2 (pr2 hw))) i (transportf nat
-               (lam y (paths bool (natgtb y i) true)) (llen sdslot s2) (llen sdslot s) (sdlenset s L (sdfull w)) h))))))
-           (lam i k v h1 h2 (ifb (nateqb L i)
-             (lam e (absurd (nopathstruetofalse (maponpaths sdtag bool sdisown (sdown) (sdsnp k) (trans (sym ho) (transportf nat
-               (lam y (paths sdtag (sdtagat T y) (sdsnp k))) i L (sym (nateqbtopaths L i e)) h1))))))
-             (lam e (let hs (the (paths sdslot (sdget s i) (sdfull v)) (trans (sym (sdgetsetne s L i (sdfull w) e)) h2)) (let hk
-               (hns i k h1 (maponpaths sdslot bool sdfullb (sdget s i) (sdfull v) hs))
-               (trans (maponpaths (list sdslot) sdslot (lam u (sdget u k)) (sder T T s2) (sdset (sder T T s) (sdhix T L) (sdfull (sderval T w))) hE) (trans
-                 (sdgetsetne (sder T T s) (sdhix T L) k (sdfull (sderval T w)) (trans (nateqbsymm (sdhix T L) k) hk)) ((pr2 (pr2 (pr2 hw))) i k v h1 hs)))))))))))
-         hE)))))))))))
+   (lam C Z N T s L w hw hl ho hv (let s2 (sdset s L (sdfull w)) (let hT (pr1 hw) (let hx (sdextset T s L w) (let hown
+     (maponpaths _ _ sdisown (sdtagat T L) sdown ho)
+     (let hE (sderset T T s L (sdfull w) hown) (lam hns (tpair hx (tpair
+       (tpair (trans hT (sym (sdlenset s L (sdfull w)))) (tpair (pr1 (pr2 hw)) (tpair
+         (lam i h (ifb (nateqb L i)
+           (lam e (let eq (nateqbtopaths L i e) (transportf _ (lam y (paths bool (sdcslot C Z T s2 y) true)) L i eq (transportf _
+             (lam g (paths bool (sdtag_rect (lam q bool) (sdslotv C Z T s2 (sdget s2 L)) (lam k (andb (negb (lmem k Z)) (sdslotv C Z T s2 (sdget s2 L)))) g) true))
+             sdown (sdtagat T L) (sym ho)
+             (transportf _ (lam u (paths bool (sdslotv C Z T s2 u) true)) (sdfull w) (sdget s2 L) (sym (sdgetsetat s L (sdfull w) hl)) (sdvalokmono C Z T s T s2
+               w hT hx hv))))))
+           (lam e (sdcslotmono C Z T s T s2 i hT hx rfl (sdgetsetne s L i (sdfull w) e) ((pr1 (pr2 (pr2 hw))) i (transportf _
+             (lam y (paths bool (natgtb y i) true)) (llen _ s2) (llen _ s) (sdlenset s L (sdfull w)) h))))))
+         (lam i k v h1 h2 (ifb (nateqb L i)
+           (lam e (absurd (nopathstruetofalse (maponpaths _ _ sdisown (sdown) (sdsnp k) (trans (sym ho) (transportf _
+             (lam y (paths sdtag (sdtagat T y) (sdsnp k))) i L (sym (nateqbtopaths L i e)) h1))))))
+           (lam e (let hs (trans (sym (sdgetsetne s L i (sdfull w) e)) h2) (let hk (hns i k h1 (maponpaths _ _ sdfullb (sdget s i) (sdfull v) hs)) (trans
+             (maponpaths _ _ (lam u (sdget u k)) (sder T T s2) (sdset (sder T T s) (sdhix T L) (sdfull (sderval T w))) hE)
+             (trans (sdgetsetne (sder T T s) (sdhix T L) k (sdfull (sderval T w)) (trans (nateqbsymm (sdhix T L) k) hk)) ((pr2 (pr2 (pr2 hw))) i k v h1 hs)))))))))))
+       hE)))))))))))
 
 ; --- the walk down a `:`'s rows: what it keeps, and the answer it owes ---
 (test
@@ -800,8 +780,7 @@
        (pi v sdval s1 (list sdslot) T1 (list sdtag) hx (sdext T s T1 s1) hw (sdwf C Z N T1 s1) hv (paths bool (sdvalok C Z T1 s1 v) true) (sdrelw
          (KH (sderval T1 v) (sder T1 T1 s1)) (KB v s1)))
        (sdrelw (sdbind rH KH) (sdbind rB KB))))
-     (lam v s1 h hk (sdrelwrw (sdbind rH KH) (KH (sderval (pr1 h) v) (sder (pr1 h) (pr1 h) s1)) (KB v s1) (KB v s1)
-       (cong (lam x (sdbind x KH)) (pr2 (pr2 (pr2 (pr2 h))))) rfl (hk v s1 (pr1 h) (pr1 (pr2 h)) (pr1 (pr2 (pr2 h))) (pr1 (pr2 (pr2 (pr2 h)))))))
+     (lam v s1 h hk (sdrelwrw _ _ _ _ (cong (lam x (sdbind x KH)) (pr2 (pr2 (pr2 (pr2 h))))) rfl (hk v s1 (pr1 h) (pr1 (pr2 h)) (pr1 (pr2 (pr2 h))) (pr1 (pr2 (pr2 (pr2 h)))))))
      (lam n h hk (cong (lam x (sdbind x KH)) h)) (lam h hk (cong (lam x (sdbind x KH)) h)) rB)))
  (elq sdinvpmono
    (pi C (list nat) e (list sdbnd) s (list sdslot) s2 (list sdslot) m nat hf
@@ -811,11 +790,11 @@
  (elq sdinvF
    (pi C (list nat) E (list sdbnd) s (list sdslot) F (list nat) t sdtm h (paths bool (sdokF C F t) true) hf
      (pi m nat h (paths bool (lmem (npred m) F) true) (paths bool (sdinvp C E s m) true)) (paths bool (sdinv C E s t) true))
-   (lam C E s F t h hf (lallmono nat (lam m (orb (negb (lmem (npred m) C)) (lmem (npred m) F))) (sdinvp C E s)
+   (lam C E s F t h hf (lallmono _ (lam m (orb (negb (lmem (npred m) C)) (lmem (npred m) F))) (sdinvp C E s)
      (lam m hm (ldest (lmem (npred m) C) (lam c (paths bool (sdinvp C E s m) true))
        (lam hc (hf m (transportf bool (lam b (paths bool (orb (negb b) (lmem (npred m) F)) true)) (lmem (npred m) C) true hc hm)))
-       (lam hc (sdinvpnotc C E s m hc))))
-     (sdrn t) h)))
+       (lam hc (sdinvpnotc _ _ _ _ hc))))
+     _ h)))
  (elq natgtbdown (pi a nat c nat h (paths bool (natgtb a (succ c)) true) (paths bool (natgtb a c) true)) (lam a (nind a
    (lam c h (absurd (nopathsfalsetotrue h))) (lam a2 ih (lam c (nind c (lam h rfl) (lam c2 r (lam h (ih c2 h)))))))))
  ; a name bound once is in no row after its own
@@ -1009,9 +988,8 @@
      (lam x b B T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
      (lam f FF a A T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
      (lam r R T s F hw he hown hzc hpend hu hnz hch hord hfull (absurd (nopathsfalsetotrue hch)))
-     (lam n v V r R T s F hw he hown hzc hpend hu hnz hch hord hfull (sdwalkrow C Z N hZ o E hinj j IH n v r T s F hw he hown hzc hpend hu hnz hch hord hfull))
-     (lam b B T s F hw he hown hzc hpend hu hnz hch hord hfull (sdrelweak C Z N T s (sdgo o j (sder T T s) (sderenv T E) b) (sdgoc C o j s E b) (sdmain C Z N hZ
-       o j b s E T hw he hch (sdinvF C E s F b hord hfull))))
+     (lam n v V r R T s F hw he hown hzc hpend hu hnz hch hord hfull (sdwalkrow _ _ _ hZ _ _ hinj _ IH _ _ _ _ _ _ hw he hown hzc hpend hu hnz hch hord hfull))
+     (lam b B T s F hw he hown hzc hpend hu hnz hch hord hfull (sdrelweak _ _ _ _ _ _ _ (sdmain _ _ _ hZ _ _ _ _ _ _ hw he hch (sdinvF _ _ _ _ _ hord hfull))))
      t)))
  (elq sdcwalk
    (pi C (list nat) Z (list nat) N nat hZ (paths bool (lall nat (lam z (natgtb N z)) Z) true) o bool E (list sdbnd) hinj (sdinj E) j nat t sdtm (pi T
@@ -1030,9 +1008,7 @@
  ; no row up to v's own reads v
  (defn bxsafe (pi v nat X bxrows bool) (lam v X (list_rect bxrow (lam q bool) true
    (lam x t ih (andb (negb (lany bxrd (lam d (andb (nateqb v (pr1 d)) true)) (bxreads x))) (bool_rect (lam q bool) true ih (nateqb v (bxname x))))) X)))
- (elq natgtbup (pi a nat c nat h (paths bool (natgtb a c) false) (paths bool (natgtb a (succ c)) false)) (lam a c h (ldest (natgtb a (succ c))
-   (lam q (paths bool (natgtb a (succ c)) false)) (lam e (absurd (nopathstruetofalse (trans (sym (natgtbdown a c e)) h)))) (lam e e))))
- (elq natgtbaddself (pi a nat k nat (paths bool (natgtb a (add k a)) false)) (lam a k (nind k (natgtbrefl a) (lam k2 r (natgtbup a (add k2 a) r)))))
+ (elq natgtbaddself (pi a nat k nat (paths bool (natgtb a (add k a)) false)) (lam a k (nind k (isreflnatleh _) (lam k2 r (natlehsucc _ _ r)))))
  (elq addS (pi a nat b nat (paths nat (add a (succ b)) (succ (add a b)))) (lam a b (nind a rfl (lam k r (cong (lam y (succ y)) r)))))
  (elq lposmem (pi v nat l (list nat) h (paths bool (lmem v l) true) (paths bool (nateqb (lpos v l) 0) false)) (lam v l (ind l
    (lam h (absurd (nopathsfalsetotrue h)))
@@ -1045,17 +1021,17 @@
    (pi v nat X bxrows i0 nat hv (paths bool (lmem v (bxnames X)) true) h
      (paths bool (orb (nateqb (bxfw (lam r d true) v X (succ i0)) 0) (natgtb (bxfw (lam r d true) v X (succ i0)) (add (lpos v (bxnames X)) i0))) true)
      (paths bool (bxsafe v X) true))
-   (lam v X (ind X (lam i0 hv h (absurd (nopathsfalsetotrue hv))) (lam x t ih (lam i0 hv (let hp (lposmem v (bxnames (lcons bxrow x t)) hv) (ifb
-     (lany bxrd (lam d (andb (nateqb v (pr1 d)) true)) (bxreads x))
-     (lam e h (absurd (natrem (lam y empty) (lpos v (bxnames (lcons bxrow x t))) (lam hz (nopathstruetofalse (trans (sym (cong (lam y (nateqb y 0)) hz)) hp))) (lam
+   (lam v X (ind X (lam i0 hv h (absurd (nopathsfalsetotrue hv))) (lam x t ih (lam i0 hv (let hp (lposmem v (bxnames (lcons _ x t)) hv) (ifb
+     (lany _ (lam d (andb (nateqb v (pr1 d)) true)) (bxreads x))
+     (lam e h (absurd (natrem (lam y empty) (lpos v (bxnames (lcons _ x t))) (lam hz (nopathstruetofalse (trans (sym (cong (lam y (nateqb y 0)) hz)) hp))) (lam
        k hk
-       (nopathsfalsetotrue (trans (sym (natgtbaddself i0 k)) (transportf nat (lam y (paths bool (natgtb (succ i0) (add y i0)) true))
-         (lpos v (bxnames (lcons bxrow x t))) (succ k) hk h)))))))
+       (nopathsfalsetotrue (trans (sym (natgtbaddself i0 k)) (transportf _ (lam y (paths bool (natgtb (succ i0) (add y i0)) true))
+         (lpos v (bxnames (lcons _ x t))) (succ k) hk h)))))))
      (lam e h (rev h (ifb (nateqb v (bxname x)) (lam e2 h rfl) (lam e2 h (let hv2
-       (the (paths bool (lmem v (bxnames t)) true) (transportf bool (lam b (paths bool (orb b (lmem v (bxnames t))) true)) (nateqb v (bxname x)) false e2 hv))
+       (transportf _ (lam b (paths bool (orb b (lmem v (bxnames t))) true)) (nateqb v (bxname x)) false e2 hv)
        (natrem (lam y (paths bool (bxsafe v t) true)) (lpos v (bxnames t))
          (lam hz (absurd (nopathstruetofalse (trans (sym (cong (lam y (nateqb y 0)) hz)) (lposmem v (bxnames t) hv2)))))
-         (lam k hk (ih (succ i0) hv2 (rw (sym hk) (rw (sym (addS k i0)) (transportf nat
+         (lam k hk (ih (succ i0) hv2 (rw (sym hk) (rw (sym (addS k i0)) (transportf _
            (lam y (paths bool
              (orb (nateqb (bxfw (lam r d true) v t (succ (succ i0))) 0) (natgtb (bxfw (lam r d true) v t (succ (succ i0))) (add
                (nat_rect (lam q nat) 0 (lam k r (succ (succ k))) y) i0)))
@@ -1063,12 +1039,12 @@
            (lpos v (bxnames t)) (succ k) hk h))))))))))))))))))
  (elq lallat (pi p (pi a nat bool) l (list nat) x nat h (paths bool (lall nat p l) true) hx (paths bool (lmem x l) true) (paths bool (p x) true)) (lam p l x (ind
    l (lam h hx (absurd (nopathsfalsetotrue hx)))
-   (lam y t ih (lam h hx (ldest (nateqb x y) (lam c (paths bool (p x) true)) (lam e (rw (sym (nateqbtopaths x y e)) (andbtruel _ _ h))) (lam e (ih
+   (lam y t ih (lam h hx (ldest (nateqb x y) (lam c (paths bool (p x) true)) (lam e (rw (sym (nateqbtopaths _ _ e)) (andbtruel _ _ h))) (lam e (ih
      (andbtruer _ _ h) (transportf bool (lam b (paths bool (orb b (lmem x t)) true)) (nateqb x y) false e hx)))))))))
  (elq sdrnnz (pi t sdtm (paths bool (lall nat (lam m (negb (nateqb m 0))) (sdrn t)) true)) (lam t (sdtm_rect
    (lam t (paths bool (lall nat (lam m (negb (nateqb m 0))) (sdrn t)) true)) (lam n rfl) rfl (lam x b B B)
-   (lam f F a A (trans (lallcat nat (lam m (negb (nateqb m 0))) (sdrn f) (sdrn a)) (andbboth _ _ F A))) (lam r R R)
-   (lam n v V r R (trans (lallcat nat (lam m (negb (nateqb m 0))) (sdrn v) (sdrn r)) (andbboth _ _ V R))) (lam b B B) t)))
+   (lam f F a A (trans (lallcat _ (lam m (negb (nateqb m 0))) _ _) (andbboth _ _ F A))) (lam r R R)
+   (lam n v V r R (trans (lallcat _ (lam m (negb (nateqb m 0))) _ _) (andbboth _ _ V R))) (lam b B B) t)))
  ; a walk is in order while each name of C has run or is safe ahead
  (elq sdordok
    (pi C (list nat) t sdtm F (list nat) hch (paths bool (sdchain t) true) hi
@@ -1134,14 +1110,14 @@
        (lam e (cong (lam u (lcons bxrow (tpair (succ n) (tpair (sdislam v) (sdrds v false))) u)) R)) (lam e R)))
      (lam b B rfl) r)))
  (elq sdbxhoist (pi r sdtm (paths bxrows (sdbx (sdhoist r)) (bxhoist (sdbx r)))) (lam r (let hs (bxhoistq (sdbx r)) (let X (sdbx r) (let E2
-   (the (paths bxrows (sdbx (sdhsel hs false r (sdtail r))) (lfilter bxrow (lam x (negb (lmem (bxname x) hs))) X)) (trans (sdbxsel hs false r (sdtail r)) (trans
-     (cong (lam u (lcat bxrow (lfilter bxrow (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X) u)) (sdbxtail r))
-     (trans (lcatnil bxrow (lfilter bxrow (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X)) (lfilterext bxrow
+   (trans (sdbxsel hs false r (sdtail r)) (trans
+     (cong (lam u (lcat _ (lfilter _ (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X) u)) (sdbxtail r))
+     (trans (lcatnil _ (lfilter _ (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X)) (lfilterext _
        (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) (lam x (negb (lmem (bxname x) hs)))
-       (lam x (ifb (lmem (bxname x) hs) (lam e rfl) (lam e rfl))) X)))))
+       (lam x (ifb (lmem (bxname x) hs) (lam e rfl) (lam e rfl))) X))))
    (trans (sdbxsel hs true r (sdhsel hs false r (sdtail r))) (trans
-     (cong (lam u (lcat bxrow (lfilter bxrow (lam x (bool_rect (lam q bool) true (negb true) (lmem (bxname x) hs))) X) u)) E2)
-     (cong (lam u (lcat bxrow u (lfilter bxrow (lam x (negb (lmem (bxname x) hs))) X))) (lfilterext bxrow
+     (cong (lam u (lcat _ (lfilter _ (lam x (bool_rect (lam q bool) true (negb true) (lmem (bxname x) hs))) X) u)) E2)
+     (cong (lam u (lcat _ u (lfilter _ (lam x (negb (lmem (bxname x) hs))) X))) (lfilterext _
        (lam x (bool_rect (lam q bool) true (negb true) (lmem (bxname x) hs))) (lam x (lmem (bxname x) hs))
        (lam x (ifb (lmem (bxname x) hs) (lam e rfl) (lam e rfl))) X)))))))))
  (elq sdhoistcnt (pi r sdtm c nat (paths nat (lcount c (sdnames (sdhoist r))) (lcount c (sdnames r)))) (lam r c (trans
@@ -1164,8 +1140,8 @@
  (elq sdchaintail (pi r sdtm hr (paths bool (sdchain r) true) (paths bool (sdchain (sdtail r)) true)) (lam r (sdtm_rect
    (lam r (pi hr (paths bool (sdchain r) true) (paths bool (sdchain (sdtail r)) true))) (lam n hr hr) (lam hr hr) (lam x b B hr hr) (lam f F a A hr hr)
    (lam r R hr hr) (lam n v V r2 R hr (R (andbtruer _ _ hr))) (lam b B hr hr) r)))
- (elq sdchainhoist (pi r sdtm hr (paths bool (sdchain r) true) (paths bool (sdchain (sdhoist r)) true)) (lam r hr (sdchainsel (bxhoistq (sdbx r)) true r
-   (sdhsel (bxhoistq (sdbx r)) false r (sdtail r)) hr (sdchainsel (bxhoistq (sdbx r)) false r (sdtail r) hr (sdchaintail r hr))))))
+ (elq sdchainhoist (pi r sdtm hr (paths bool (sdchain r) true) (paths bool (sdchain (sdhoist r)) true)) (lam r hr (sdchainsel _ _ _ _ hr (sdchainsel _ _ _ _ hr (sdchaintail
+   _ hr))))))
 
 ; --- a value bxset leaves out is safe in hoisted order ---
 (test
@@ -1174,13 +1150,11 @@
  (elq bxlamqone
    (pi v nat X bxrows h (paths nat (lcount v (bxnames X)) 1) (paths bool (bxlamq X v) (lany bxrow (lam x (andb (nateqb v (bxname x)) (bxlam x))) X)))
    (lam v X (ind X (lam h (absurd (nopathstruetofalse (cong (lam y (nateqb y 0)) h)))) (lam x t ih (lam h (rev h (ifb (nateqb v (bxname x))
-     (lam e h (trans (sym (orbfalse (bxlam x))) (cong (lam b (orb (bxlam x) b)) (sym (lanynone v t (lcount0 v (bxnames t) (cong npred h))))))) (lam e h (ih h)))))))))
+     (lam e h (trans (sym (orbfalse _)) (cong (lam b (orb (bxlam x) b)) (sym (lanynone _ _ (lcount0 _ _ (cong npred h))))))) (lam e h (ih h)))))))))
  (elq bxlamqhoist (pi X bxrows v nat h (paths nat (lcount v (bxnames X)) 1) (paths bool (bxlamq (bxhoist X) v) (bxlamq X v))) (lam X v h (trans
-   (bxlamqone v (bxhoist X) (trans (bxhoistcnt X v) h))
-   (trans
-     (lanycat bxrow (lam x (andb (nateqb v (bxname x)) (bxlam x))) (lfilter bxrow (lam r (lmem (bxname r) (bxhoistq X))) X) (lfilter bxrow
-       (lam r (negb (lmem (bxname r) (bxhoistq X)))) X))
-     (trans (lanysplit bxrow (lam x (andb (nateqb v (bxname x)) (bxlam x))) (lam r (lmem (bxname r) (bxhoistq X))) X) (sym (bxlamqone v X h)))))))
+   (bxlamqone _ _ (trans (bxhoistcnt _ _) h))
+   (trans (lanycat _ (lam x (andb (nateqb v (bxname x)) (bxlam x))) _ _) (trans
+     (lanysplit _ (lam x (andb (nateqb v (bxname x)) (bxlam x))) (lam r (lmem (bxname r) (bxhoistq X))) _) (sym (bxlamqone _ _ h)))))))
  (elq addzero (pi n nat (paths nat (add n 0) n)) (lam n (nind n rfl (lam k r (cong (lam y (succ y)) r)))))
  (elq demorg (pi a bool b bool h (paths bool (andb (negb a) (negb b)) false) (paths bool (orb a b) true)) (lam a b (ifb a (lam e h rfl) (lam e (ifb b
    (lam e2 h rfl) (lam e2 h (absurd (nopathstruetofalse h))))))))
@@ -1239,17 +1213,17 @@
    (lam L h (absurd (nopathsfalsetotrue h))) (lam x t ih (lam L (nind L (lam h rfl) (lam j r (lam h (cong (lam y (succ y)) (ih j h))))))))))
  (elq sdhcntall (pi S (list sdslot) (paths nat (sdhcnt (sdtall S)) (llen sdslot S))) (lam S (ind S rfl (lam x t ih (cong (lam y (succ y)) ih)))))
  (elq sderixall (pi S (list sdslot) k nat h (paths bool (natgtb (llen sdslot S) k) true) (paths nat (sderix (sdtall S) k) k)) (lam S k h (trans
-   (cong (lam g (sdtag_rect (lam q nat) (sdhix (sdtall S) k) (lam k k) g)) (sdtagown S k h)) (sdhixall S k h))))
+   (cong (lam g (sdtag_rect (lam q nat) (sdhix (sdtall S) k) (lam k k) g)) (sdtagown _ _ h)) (sdhixall _ _ h))))
  (elq sderall (pi Tf (list sdtag) S (list sdslot) h (sdempt S) (paths (list sdslot) (sder Tf (sdtall S) S) S)) (lam Tf S (ind S (lam h rfl) (lam x t ih (lam h (let
-   hx (the (paths sdslot x sdempty) (h 0))
-   (trans (maponpaths (list sdslot) (list sdslot) (lam w (lcons sdslot (sderslot Tf x) w)) (sder Tf (sdtall t) t) t (ih (lam l (h (succ l))))) (maponpaths
-     sdslot (list sdslot) (lam w (lcons sdslot w t)) (sderslot Tf x) x (trans (maponpaths sdslot sdslot (lam w (sderslot Tf w)) x sdempty hx) (sym hx))))))))))
+   hx (h 0)
+   (trans (maponpaths _ _ (lam w (lcons _ (sderslot Tf x) w)) (sder Tf (sdtall t) t) t (ih (lam l (h (succ l))))) (maponpaths _ _ (lam w (lcons _ w t))
+     (sderslot Tf x) x (trans (maponpaths _ _ (lam w (sderslot Tf w)) x sdempty hx) (sym hx))))))))))
  (elq sderenvall
    (pi S (list sdslot) E (list sdbnd) h (paths bool (lall sdbnd (lam p (natgtb (llen sdslot S) (pr2 p))) E) true) (paths (list sdbnd) (sderenv (sdtall S) E) E))
    (lam S E (ind E (lam h rfl) (lam p t ih (lam h (trans
-     (maponpaths sdbnd (list sdbnd) (lam q (lcons sdbnd q (sderenv (sdtall S) t))) (tpair (pr1 p) (sderix (sdtall S) (pr2 p))) p (maponpaths nat sdbnd
-       (lam k (tpair (pr1 p) k)) (sderix (sdtall S) (pr2 p)) (pr2 p) (sderixall S (pr2 p) (andbtruel _ _ h))))
-     (maponpaths (list sdbnd) (list sdbnd) (lam u (lcons sdbnd p u)) (sderenv (sdtall S) t) t (ih (andbtruer _ _ h)))))))))
+     (maponpaths _ _ (lam q (lcons _ q (sderenv (sdtall S) t))) (tpair (pr1 p) (sderix (sdtall S) (pr2 p))) p (maponpaths _ _ (lam k (tpair (pr1 p) k))
+       (sderix (sdtall S) (pr2 p)) (pr2 p) (sderixall _ _ (andbtruel _ _ h))))
+     (maponpaths _ _ (lam u (lcons _ p u)) (sderenv (sdtall S) t) t (ih (andbtruer _ _ h)))))))))
  ; sdenter binds each name once: every binding is its name's first
  (defn sdfirst (pi e (list sdbnd) p sdbnd bool) (lam e p (nateqb (sdlook e (pr1 p)) (succ (pr2 p)))))
  (elq sdenterfirst
@@ -1269,32 +1243,31 @@
          e h))))))))))
  (elq sdbndat (pi E (list sdbnd) S (list sdslot) hb (sdbnd1 E S) q sdbnd hq (paths bool (sdfirst E q) true) (paths bool (natgtb (llen sdslot S) (pr2 q)) true)) (lam
    E S hb q hq
-   (transportf nat (lam y (paths bool (natgtb (succ (llen sdslot S)) y) true)) (sdlook E (pr1 q)) (succ (pr2 q))
-     (nateqbtopaths (sdlook E (pr1 q)) (succ (pr2 q)) hq) (hb (pr1 q)))))
+   (transportf nat (lam y (paths bool (natgtb (succ (llen sdslot S)) y) true)) (sdlook E (pr1 q)) (succ (pr2 q)) (nateqbtopaths _ _ hq) (hb (pr1 q)))))
  (elq sdbndall
    (pi E (list sdbnd) S (list sdslot) hb (sdbnd1 E S) hf (paths bool (lall sdbnd (sdfirst E) E) true) (paths bool
      (lall sdbnd (lam p (natgtb (llen sdslot S) (pr2 p))) E) true))
-   (lam E S hb hf (lallmono sdbnd (sdfirst E) (lam p (natgtb (llen sdslot S) (pr2 p))) (sdbndat E S hb) E hf)))
+   (lam E S hb hf (lallmono _ (sdfirst E) (lam p (natgtb (llen _ S) (pr2 p))) (sdbndat _ _ hb) _ hf)))
  ; Z: the slots of bindings outside C
  (defn sdzof (pi C (list nat) e (list sdbnd) (list nat)) (lam C e (lmap sdbnd nat (lam p (pr2 p)) (lfilter sdbnd (lam p (negb (lmem (pr1 p) C))) e))))
  (elq sdlookz
    (pi C (list nat) e (list sdbnd) n nat L nat h (paths nat (sdlook e n) (succ L)) hc (paths bool (lmem n C) false) (paths bool (lmem L (sdzof C e)) true))
    (lam C e n L (ind e (lam h hc (absurd (nopathstruetofalse (cong (lam y (nateqb y 0)) h)))) (lam p t ih (lam h hc (rev h (ifb (nateqb n (pr1 p))
-     (lam en h (let hc1 (transportf nat (lam y (paths bool (lmem y C) false)) n (pr1 p) (nateqbtopaths n (pr1 p) en) hc) (rw (sym hc1) (orbtl _ _ (rw
-       (sym (cong npred h)) (nateqbrefl L))))))
+     (lam en h (let hc1 (transportf nat (lam y (paths bool (lmem y C) false)) n (pr1 p) (nateqbtopaths _ _ en) hc) (rw (sym hc1) (orbtl _ _ (rw
+       (sym (cong npred h)) (nateqbrefl _))))))
      (lam en h (let IH (ih h hc) (ldest (lmem (pr1 p) C) (lam z (paths bool (lmem L (sdzof C (lcons sdbnd p t))) true)) (lam e1 (rw (sym e1) IH)) (lam e1 (rw
        (sym e1) (orbtrue2 _ _ IH)))))))))))))
  (elq sdzfree
    (pi C (list nat) E (list sdbnd) hinj (sdinj E) l (list sdbnd) hl (paths bool (lall sdbnd (sdfirst E) l) true) c nat k nat hc (paths bool (lmem c C) true) hk
      (paths nat (sdlook E c) (succ k)) (paths bool (lmem k (sdzof C l)) false))
    (lam C E hinj l (ind l (lam hl c k hc hk rfl) (lam q t ih (lam hl c k hc hk (let IH (ih (andbtruer _ _ hl) c k hc hk) (let hq
-     (nateqbtopaths (sdlook E (pr1 q)) (succ (pr2 q)) (andbtruel _ _ hl))
+     (nateqbtopaths _ _ (andbtruel _ _ hl))
      (ldest (lmem (pr1 q) C) (lam z (paths bool (lmem k (sdzof C (lcons sdbnd q t))) false)) (lam e1 (rw (sym e1) IH)) (lam e1 (let hne
        (the (paths bool (nateqb k (pr2 q)) false) (ldest (nateqb k (pr2 q)) (lam z (paths bool (nateqb k (pr2 q)) false))
-         (lam ek (absurd (let hlk (trans hq (trans (cong (lam y (succ y)) (sym (nateqbtopaths k (pr2 q) ek))) (sym hk))) (let hz
+         (lam ek (absurd (let hlk (trans hq (trans (cong (lam y (succ y)) (sym (nateqbtopaths _ _ ek))) (sym hk))) (let hz
            (transportf nat (lam y (paths bool (nateqb y 0) false)) (succ (pr2 q)) (sdlook E (pr1 q)) (sym hq) rfl)
            (let hqc (hinj (pr1 q) c hlk hz) (nopathstruetofalse (trans
-             (sym (transportf nat (lam y (paths bool (lmem y C) true)) c (pr1 q) (sym (nateqbtopaths (pr1 q) c hqc)) hc)) e1)))))))
+             (sym (transportf nat (lam y (paths bool (lmem y C) true)) c (pr1 q) (sym (nateqbtopaths _ _ hqc)) hc)) e1)))))))
          (lam ek ek)))
        (rw (sym e1) (rw (sym hne) IH))))))))))))
  (elq sdzbound
@@ -1306,18 +1279,18 @@
 ; --- the law: a let run with C's names copied answers as the cells run, up to erasure ---
 (test
  (elq sdstartwf (pi C (list nat) Z (list nat) S0 (list sdslot) hemp (sdempt S0) (sdwf C Z (llen sdslot S0) (sdtall S0) S0)) (lam C Z S0 hemp (tpair
-   (llenmap sdslot sdtag (lam x sdown) S0)
-   (tpair (rw (sym (sdhcntall S0)) (natgtbrefl (llen sdslot S0))) (tpair (lam i h (rw (sym (sdtagown S0 i h)) (rw (sym (hemp i)) rfl))) (lam i k v h1 h2 (absurd (nopathstruetofalse (cong
+   (llenmap _ _ (lam x sdown) S0)
+   (tpair (rw (sym (sdhcntall S0)) (isreflnatleh (llen _ S0))) (tpair (lam i h (rw (sym (sdtagown S0 i h)) (rw (sym (hemp i)) rfl))) (lam i k v h1 h2 (absurd (nopathstruetofalse (cong
      (lam w (sdslot_rect (lam q bool) true (lam l true) (lam v false) w)) (trans (sym (hemp i)) h2))))))))))
  (elq sdstartenv
    (pi C (list nat) E0 (list sdbnd) S0 (list sdslot) hb (sdbnd1 E0 S0) hinj (sdinj E0) hf (paths bool (lall sdbnd (sdfirst E0) E0) true) (paths bool
      (sdcenv C (sdzof C E0) (sdtall S0) (llen sdslot S0) E0) true))
-   (lam C E0 S0 hb hinj hf (lallmono sdbnd (sdfirst E0) (lam p (sdbndok C (sdzof C E0) (sdtall S0) (llen sdslot S0) (pr1 p) (pr2 p)))
-     (lam q hq (let hk (sdbndat E0 S0 hb q hq) (let hlk (nateqbtopaths (sdlook E0 (pr1 q)) (succ (pr2 q)) hq) (andbboth _ _ hk (andbboth _ _
+   (lam C E0 S0 hb hinj hf (lallmono _ (sdfirst E0) (lam p (sdbndok C (sdzof C E0) (sdtall S0) (llen sdslot S0) (pr1 p) (pr2 p)))
+     (lam q hq (let hk (sdbndat _ _ hb _ hq) (let hlk (nateqbtopaths _ _ hq) (andbboth _ _ hk (andbboth _ _
        (ldest (lmem (pr1 q) C) (lam z (paths bool (orb (negb (lmem (pr1 q) C)) (negb (lmem (sderix (sdtall S0) (pr2 q)) (sdzof C E0)))) true))
-         (lam e1 (rw (sym e1) (rw (sym (sderixall S0 (pr2 q) hk)) (rw (sym (sdzfree C E0 hinj E0 hf (pr1 q) (pr2 q) e1 hlk)) rfl)))) (lam e1 (rw (sym e1) rfl)))
-       (rw (sym (sdtagown S0 (pr2 q) hk)) rfl))))))
-     E0 hf)))
+         (lam e1 (rw (sym e1) (rw (sym (sderixall _ _ hk)) (rw (sym (sdzfree _ _ hinj _ hf _ _ e1 hlk)) rfl)))) (lam e1 (rw (sym e1) rfl)))
+       (rw (sym (sdtagown _ _ hk)) rfl))))))
+     _ hf)))
  ; from any entered store: empty slots, bounded, injective, every name seen, each binding its name's first
  (elq sdcstart
    (pi o bool j nat r sdtm hch (paths bool (sdchain r) true) E0 (list sdbnd) S0 (list sdslot) hei (sdei E0 S0 (lcat nat (sdnames r) (lnil nat))) hf
@@ -1342,9 +1315,7 @@
          (lam n h ((pr2 (pr2 (pr2 hei))) n (rw (sym (lcatnil nat (sdnames r))) (sdhoistmem r n h)))) (sdchainhoist r hch)
          (sdordok (sdcset r) (sdhoist r) (lnil nat) (sdchainhoist r hch) (lam c hc (sdcsafe r c hc))) (lam m h (absurd (nopathsfalsetotrue h)))))))))
  (elq sdcellsS (pi o bool j nat r sdtm hch (paths bool (sdchain r) true) (sdrelw (sdrunh o (succ j) (sdlet r)) (sdrunhb o (succ j) (sdlet r)))) (lam o j r hch (sdcstart
-   o j r hch (pr1 (sdenter (lnil sdbnd) (lnil sdbnd) (lnil sdslot) (lnil nat) (sdnames r)))
-   (pr2 (sdenter (lnil sdbnd) (lnil sdbnd) (lnil sdslot) (lnil nat) (sdnames r))) (sdenterok (sdnames r) (lnil sdbnd) (lnil sdslot) (lnil nat) sdeinit)
-   (sdenterfirst (sdnames r) (lnil sdbnd) (lnil sdslot) (lnil nat) rfl))))
+   _ _ _ hch _ _ (sdenterok _ _ _ _ sdeinit) (sdenterfirst _ _ _ _ rfl))))
  (elq sdcellsok (pi o bool k nat r sdtm hch (paths bool (sdchain r) true) (sdrelw (sdrunh o k (sdlet r)) (sdrunhb o k (sdlet r)))) (lam o k r hch (natrem
    (lam y (sdrelw (sdrunh o y (sdlet r)) (sdrunhb o y (sdlet r)))) k (lam e rfl) (lam j e (sdcellsS o j r hch))))))
 
@@ -1353,6 +1324,6 @@
  (elq sdcellskeep
    (pi o bool k nat r sdtm hch (paths bool (sdchain r) true) hp (paths bool (sdrowspure r) true) hn (paths bool (sdnf (sdrunh o k (sdlet r))) true) (sdrelw
      (sdrun o k (sdlet r)) (sdrunhb o k (sdlet r))))
-   (lam o k r hch hp hn (rw (sym (sdkeep o k r hp hn)) (sdcellsok o k r hch)))))
+   (lam o k r hch hp hn (rw (sym (sdkeep _ _ _ hp hn)) (sdcellsok _ _ _ hch)))))
 (puts "cellsok: ok")
 (putc 10)
