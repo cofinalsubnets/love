@@ -1177,8 +1177,9 @@
    ; a type-name for an association: its type, whether its top level is qualified (a row no
    ; lvalue-converted expression matches), and the rest. -> (ty topq rest) | ()
    (pcqty ps ts) (pcty0 ps ts @ r (two? r ? [(qbare <r) (0 < qof <r) <>r]))
-   ; the controlling expression's type, lvalue-converted (6.3.2.1): its top-level mask is gone
-   (gctl ps e) (edecay ps e (ptype ps e))
+   ; the controlling expression's type, lvalue-converted (6.3.2.1): its top-level mask is gone,
+   ; and a bitfield is its declared type, as clang has it
+   (gctl ps e) (edecay ps e (ptype ps e) @ t (bitf? t ? <>t t))
    ; _Generic's associations: `type-name : expr` rows, `default` wearing 'dflt.
    ; a row is (ty topq expr). -> (rows rest) | ()
    (pgarms ps ts)
