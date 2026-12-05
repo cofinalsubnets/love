@@ -46,6 +46,8 @@ int main(void)
 #if LDBL_MANT_DIG == 64
 	bits(third, 0x3ffd, 0xaaaaaaaaaaaaaaabull);
 	bits(divq(one, three), 0x3ffd, 0xaaaaaaaaaaaaaaabull);
+	bits(one - three, 0xc000, 0x8000000000000000ull);   /* the operands' order, at run time */
+	bits(three * three - one, 0x4002, 0x8000000000000000ull);
 	bits(tenth, 0x3ffb, 0xcccccccccccccccdull);
 	bits(id(0.1L), 0x3ffb, 0xcccccccccccccccdull);
 	bits(eps, 0x3fc0, 0x8000000000000000ull);

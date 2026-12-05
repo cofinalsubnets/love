@@ -627,7 +627,7 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128, x87's and avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 && x64? g || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128, x64's x87 and avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
@@ -2671,7 +2671,7 @@
    (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128 || t = 'f80) ['un 'neg x] (qty? x)
                  ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
    (qfw k) (k = 'f80 ? [63 15] [112 15])           ; k the laid type, 'f128 or 'f80
-   (gldk g) (x64? g ? 'f80 'f128)                   ; the wide long double a target lays, where it lays one
+   (gldk g) (x86? g ? 'f80 'f128)                   ; the wide long double a target lays, where it lays one
    ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
    (qd k v) (qfw k @ [f w]
               (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
@@ -2728,7 +2728,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
-     (ty = 'f128 || ty = 'f80) (qfold (gtm g) ty ini @ 'bad 'bad b (les 16 (qlay ty b)))
+     (ty = 'f128 || ty = 'f80) (qfold (gtm g) ty ini @ 'bad 'bad b (les (tsz g ty) (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)

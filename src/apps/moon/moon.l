@@ -365,7 +365,7 @@
       "__LDBL_EPSILON__=1.92592994438723585305597794258492732e-34L"
       "__LDBL_DENORM_MIN__=6.47517511943802511092443895822764655e-4966L"
       "__LDBL_NORM_MAX__=1.18973149535723176508575932662800702e+4932L")
-   ; where it is x87's extended
+   ; where it is x87's extended, its size x64's (i386's is 12)
    stdf80
     '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=21"
       "__LDBL_MANT_DIG__=64" "__LDBL_DIG__=18" "__LDBL_DECIMAL_DIG__=21"
@@ -376,7 +376,7 @@
       "__LDBL_DENORM_MIN__=3.64519953188247460253e-4951L"
       "__LDBL_NORM_MAX__=1.18973149535723176502e+4932L")
    (lddefs tgt os l6 l)
-    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f80 stdf80 ()))
+    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f80 (tgt = 'x64 ? stdf80 ("__SIZEOF_LONG_DOUBLE__=12" . >stdf80)) ()))
        (!own ? l (: (key d) <(usplit 61 d) ks (map key own) (filter (d \ !(elem (key d) ks)) l + own))))
    (stddefs tgt sw)
     (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
@@ -642,7 +642,7 @@
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
              'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
-             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 16]}
+             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 (w = 4 ? 12 16)]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()
                   (show ty @ k (peep tb k -1 @ i (? (0 <= i) i
