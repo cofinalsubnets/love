@@ -5,7 +5,7 @@
 ; bars tile its wharf covers every cell every frame. a caller that leaves gaps owns them.
 ; test/limn.l is its gate.
 (module '(limn limn-across limn-bars limn-down limn-glyph limn-glyphs limn-go limn-half limn-ink
-          limn-cursor limn-fresh limn-pen limn-stale limn-pics limn-placed limn-row limn-rows limn-run limn-sgr
+          limn-cursor limn-frame limn-fresh limn-pen limn-stale limn-pics limn-placed limn-row limn-rows limn-run limn-sgr
           limn-show limn-sixel limn-sixes
           limn-spans limn-tile limn-unsix)
 (borrow 'quay)                          ; the screen's cells and pictures, in C
@@ -97,15 +97,59 @@
    (limn-cursor s row0 col0 r)
     (: w (gaze s 0) c (gaze s 2) cr (w // c + gaze s 8)
        (limn-go (row0 + min cr (r - 1)) (col0 + w % c) + (1 & gaze s 3 && cr < r ? "\e[?25h" "")))
-   ; a whole terminal's frame through a grid of its own: box keeps the grid and the glass, a new
-   ; size a new grid. the text is scribed, then said as what changed
+   ; --- a frame's panes, pictures and all, onto a glass g: 'rows 'cols the terminal, 'pics how
+   ;     it shows pictures (0 none, 1 kitty, 2 sixel), 'opx a cell's pixels as it said them, and
+   ;     what the glass shows: 'seen a pane's last by id ({} when it may hold anything), 'sent
+   ;     the kitty pictures sent, 'six the sixels laid. 'sole: nothing else says pens
+   ;     between frames. ps are [id s r c row0 col0 wide?]; (have id) a pane's grid, shown or
+   ;     not, else 0. opens the frame's sync, the caller closes it ---
+   (limn-frame j g ps have)
+    (: pk (peep g 'pics 0) old (peep g 'six {}) now {}
+       seen (peep g 'seen () @ t (tablet? t ? t (pin g 'seen {}, g 'seen)))
+       ; a shown pane's sixel entry: [sig ps rr laid], sig what they hang on, rr the rows
+       ; they may take, laid the sixels sent, by what they show
+       (placed s r c row0 col0) (: rr (max 0 (min r (g 'rows - 1 - row0)))
+                                   pl (limn-placed s rr c)
+                                   [[row0 col0 (g 'rows) (g 'cols) pl] pl rr {}])
+       (six id s r c row0 col0) (: n (now id) o (peep old id ()) rr (n 2) op (peep g 'opx ())
+                                   (limn-rows j s rr c row0 col0 0 -1 2,
+                                    limn-rows j s r c row0 col0 rr -1 0,
+                                    two? o && <o = <n ? (pin now id [<n (n 1) rr (o 3)])
+                                      ({} @ laid
+                                         (limn-sixes j s (n 1) row0 col0 (two? op ? <op (gaze s 6)) (two? op ? <>op (gaze s 7))
+                                                     (two? o ? (o 3) {}) laid,
+                                          pin now id [<n (n 1) rr laid]))))
+       (fresh id s r c row0 col0 w?) (: last (peep seen id ())
+                                        (peep g 'sole 0 ? 0 (limn-stale last),
+                                         pin seen id (limn-fresh j s r c row0 col0 w? pk last),
+                                         pk = 1 ? (limn-pics j s r c row0 col0 id (g 'sent)) 0))
+       (pk = 2 ? (map ([id s r c row0 col0 w?] \ pin now id (placed s r c row0 col0)) ps) 0,
+        say j (pk = 1 ? "\e[?2026h\e[?25l\e_Ga=d,d=a,q=2\e\\" "\e[?2026h\e[?25l"),
+        map (id \ (: o (old id) n (peep now id ()) sg <o
+                     (two? n && <n = sg ? 0 (limn-unsix j (o 1) (sg 0) (sg 1)))))
+            (keys old),
+        map ([id s r c row0 col0 w?] \ (pk = 2 ? (six id s r c row0 col0) (fresh id s r c row0 col0 w?))) ps,
+        pk = 2 ? (pin g 'six now) 0,
+        pk = 1 ? (limn-free j g have) 0))
+   ; kitty: a picture sent that no pane's grid keeps any more is freed
+   (limn-free j g have)
+    (: live {} seen {}
+       (look ib) (peep seen ib 0 ? 0
+                    (: _ (pin seen ib 1) s (have ib)
+                       (map (sl \ (picture s sl 2 @ gn (charm? gn ? (pin live (ib * 1048576 + (gn & 1048575)) 1) 0)))
+                            (jot 128))))
+       (keep t id) (look (id // 1048576),
+                    peep live id 0 ? (pin t id 1) (say j ("\e_Ga=d,d=I,i=" + show id + ",q=2\e\\"), t))
+       (pin g 'sent (foldl keep {} (sort (keys (peep g 'sent {}))))))
+   ; a whole terminal's frame through a grid of its own: box is its glass, keeping the grid; a
+   ; new size a new grid. the text is scribed, then said as what changed
    (limn-show box w h t)
     (: s (peep box 'size () = [h w] ? (box 's)
-            (screen h w @ s1 (pins box 's s1 'size [h w] 'last (), s1)))
+            (screen h w @ s1 (pins box 's s1 'size [h w] 'seen {}, s1)))
        _ (scribe s t)
        j (jug 0)
-       (say j "\e[?2026h\e[?25l",
-        pin box 'last (limn-fresh j s h w 0 0 1 0 (peep box 'last ())),
+       (pins box 'rows h 'cols w 'sole 1,
+        limn-frame j box [[0 s h w 0 0 1]] (_ \ s),
         say j (limn-cursor s 0 0 h + "\e[?2026l"),
         slurp j))
 
@@ -118,16 +162,17 @@
        p)
 
    ; --- the pictures to a kitty-graphics terminal: each sent once by an id of the pane's ib and
-   ;     its gen (sent keeps which), then placed over its tiles, clipped. the caller clears old
-   ;     placements first (a=d) ---
+   ;     its gen (sent keeps which), rgb when it has no clear pixel, then placed over its tiles, clipped, under the text over
+   ;     them. the caller clears old placements first (a=d) ---
    ; slot -> [row col tx ty last-row last-col]: its top-left visible tile and how far its tiles run
    (limn-spans s r c)
     (: t {} v (gaze s 8)
        (cell i q) (glass s ((i - v) * c + q) 0 @ g
                      ((g >> 23 & 1) = 1 ?
                         (: sl (g >> 16 & 127) e (peep t sl ())
-                           (pin t sl (two? e ? [<e <>e (e 2) (e 3) (max (e 4) i) (max (e 5) q)]
-                                        [i q (g >> 8 & 255) (g & 255) i q])))
+                           (pin t sl (? !(two? e) [i q (g >> 8 & 255) (g & 255) i q]
+                                        (q < e 1) [<e q (g >> 8 & 255) (e 3) (max (e 4) i) (e 5)]
+                                        [<e (e 1) (e 2) (e 3) (max (e 4) i) (max (e 5) q)])))
                         0))
        (each ^r (i \ each ^c (cell i)),
         t))
@@ -143,11 +188,11 @@
                          sx (x * iw // w) sy (y * ih // h)
                          (0 < pw && 0 < ph ? [sl (picture s sl 2) <e (e 1) sx sy ((x + pw) * iw // w - sx) ((y + ph) * ih // h - sy) nc nr] ()))))
        (filter two? (map one (sort (keys t)))))
-   (limn-send j id w h b)                           ; a=t in 4096-byte pieces, m=1 until the last
+   (limn-send j id w h f b)                         ; a=t in 4096-byte pieces, m=1 until the last
     (: n #b
        (go i) (i < n ?
                  (min n (i + 4096) @ e
-                    (say j ((i = 0 ? "\e_Ga=t,f=32,s=\(w),v=\(h),i=\(id),q=2," "\e_G")
+                    (say j ((i = 0 ? "\e_Ga=t,f=\(f),s=\(w),v=\(h),i=\(id),q=2," "\e_G")
                             + "m=" + (e < n ? "1" "0") + ";" + snip b i e + "\e\\"),
                      go e))
                  0)
@@ -156,8 +201,9 @@
     (map ([sl g row col x y pw ph nc nr] \
           (ib * 1048576 + (g & 1048575) @ id
              (peep sent id 0 ? 0
-                (limn-send j id (picture s sl 0) (picture s sl 1) (picture s sl 3), pin sent id 1),
-              say j (limn-go (row0 + row) (col0 + col) + "\e_Ga=p,i=\(id),p=1,q=2,C=1,x=\(x),y=\(y),w=\(pw),h=\(ph),c=\(nc),r=\(nr)\e\\"))))
+                (picture s sl 7 @ b (limn-send j id (picture s sl 0) (picture s sl 1) (string? b ? 24 32) (string? b ? b (picture s sl 3))),
+                 pin sent id 1),
+              say j (limn-go (row0 + row) (col0 + col) + "\e_Ga=p,i=\(id),p=1,q=2,C=1,z=-1,x=\(x),y=\(y),w=\(pw),h=\(ph),c=\(nc),r=\(nr)\e\\"))))
          (limn-placed s r c))
 
    ; --- the pictures as sixels: they live in the text layer, so a tile is stepped over (pk 2), a

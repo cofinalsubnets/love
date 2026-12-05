@@ -279,23 +279,26 @@
   (pins {} 'l (mc-pane ld) 'r (mc-pane rd) 'act 0 'rows 20 'over 0 'qv 0
         'gm "block" 'cw 8 'ch 16 'deep (cite 'kore 'im-deep 0) 'cache {}
         'cheap 65536 'cap 33554432 'budget 1000 'owe 0 'shown "")
- ; a key within k ms: 1, else ()
- (mc-rest k) (k < 1 ? () (heed 0 k ? 1 ()))
-; an owed thumbnail waits for the keys to rest, then decodes one a beat
- (mc-loop s)
-  (: g (ttysize 7 19)
-     (say out (mc-frame s (g 1) <g),
-      flush out,
-      (s 'owe && !(mc-rest 150) ? (pin s 'budget 1, mc-loop s)
-         (edkey in @ c (pin s 'budget 0,
-                        (c @ -7 () (mc-key s c, s 'over ? () (mc-loop s))))))))
+ ; on the stage: auto asks the terminal as it takes it and draws blocks until it answers
+ ; (half a second at most); a named mode is told to the stage as it stands. an owed
+ ; thumbnail waits for the keys to rest, then decodes one a beat
  (mc-run ld rd gm)
   (: s (mc-new ld rd)
      kp (cite 'kore)
-     pr (gm @ "block" (kp 'im-heard "") (kp 'im-probe 0))
-     (pins s 'gm (kp 'im-pick gm pr) 'budget 0
-             'cw (0 < pr 'cw ? (pr 'cw) 8) 'ch (0 < pr 'ch ? (pr 'ch) 16),
-      ttytake (), mind mc-loop s (_ \ (s 'gm = "kitty" ? (say out (kp 'pv-unkit)), ttygive ())), 0))
+     t0 (clock 0)
+     _ (gm @ "kitty" (pin edpics 'pics 1) "sixel" (pin edpics 'pics 2) 0)
+     (wait? _) (gm = "auto" && edpics 'asked && clock 0 - t0 < 500)
+     (show w h) (wait? () ? ""
+                   (: m (kp 'im-pick gm {'kitty (edpics 'pics = 1) 'sixel (edpics 'pics = 2)}) op (edpics 'opx)
+                      (m = s 'gm ? 0 (pins s 'gm m 'shown "" 'cache {}),
+                       pins s 'drawn 1 'cw (two? op ? <op 8) 'ch (two? op ? <>op 16),
+                       mc-frame s w h)))
+     (step c) (pins s 'budget 0 'keyed (clock 0), mc-key s c)
+     (tick _) (? (!(s 'drawn) && !(wait? ())) 1
+                 (s 'owe && 150 < clock 0 - peep s 'keyed 0) (pin s 'budget 1, 1)
+                 0)
+     (stage-run {'modes (gm = "auto" ? ['pics] ()) 'show show 'step step 'tick tick
+                 'over? (_ \ s 'over)}))
  mc-usage "usage: love mc [-g block|sixel|kitty|auto] [DIR [DIR]]"
  (mc-main as)
   (: g? (two? as && <as = "-g")

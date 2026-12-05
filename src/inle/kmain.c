@@ -982,6 +982,16 @@ love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
 // (stat path) -> (size mtime-ms mode ns) | (); ns is the ms date times a million. ino, nlink,
 // uid and dev are sys.c's to invent
 
+// -> 0 on the ramfs; under /mnt/host -ENOSYS, its room being the host's; else k_fs_stat's
+int k_fs_statfs(char const *p, uintptr_t pn) {
+  char cp[256];
+  intptr_t cn;
+  if (!k_fs_init()) return -ENOMEM;
+  if ((cn = vfs_walk(&k_fs, p, pn, cp, true)) < 0) return (int) cn;
+  if (k_hosted(cp, (uintptr_t) cn) >= 0) return -ENOSYS;
+  struct k_st t;
+  return k_fs_stat(p, pn, &t, true); }
+
 // -> 0 | -ENOENT. fills a struct, not an index: a synthesized directory (the root, a bare
 // prefix) has no row
 love_noinline int k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool follow) {
@@ -2264,7 +2274,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
   {"kpump", {.k = nif_kpump}},
-  // seat.l's kwin-events
+  // window.l's kwin-events
   {"kpaper", {.k = nif_kpaper}},
   {"kshow", {.k = nif_kshow}},
   {"kscan", {.k = nif_kscan}},
@@ -2276,7 +2286,9 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},
   {"gpio_put", {.k = nif_gpio_put}},
-  {"gpio_get", {.k = nif_gpio_get}} };
+  {"gpio_get", {.k = nif_gpio_get}},
+  // the console's next typed byte, as screen.c's dri-text answers it
+  {"ktext", {.k = nif_key}} };
 
 // the kore cat is read off the ramfs at boot: only the order is baked
 static char const src_korelist[] =

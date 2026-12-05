@@ -91,6 +91,20 @@
     pin edgc 'on 0,
     (test ([0 8 0] = edlay 80 2 () (rev (bs fam)) () ()))))                   ; off: wcwidth's six
 
+; the 'pics query's answers are misses that fill edpics, kitty's APC, a cell's pixels, DA
+; last; the keys after them stand. unasked, ESC _ is an escape and a key
+(: edkey (cite 'cli 'edkey) edpics (cite 'cli 'edpics)
+   (keys s) (: p (ed-keys (map s (jot #s))) (go acc) (edkey p @ -7 (rev acc) k (go (k . acc))) (go ()))
+   (pins edpics 'asked 1 'pics 0 'opx (),
+    (test ([0 0 0 120] = keys "\e_Gi=31;OK\e\\\e[6;20;10t\e[?62;4;22cx")
+          (1 = edpics 'pics) ([10 20] = edpics 'opx) (0 = edpics 'asked)),
+    pins edpics 'asked 1 'pics 0,
+    (test ([0 0 120] = keys "\e[6;20;10t\e[?62;4cx") (2 = edpics 'pics)),
+    pins edpics 'asked 1 'pics 0,
+    (test ([0 120] = keys "\e[?62;22cx") (0 = edpics 'pics)
+          ([27 95 -15 0 120] = keys "\e_\e[6~\e[6;5~x")),
+    pins edpics 'opx ()))
+
 
 ; edlay: the cursor's [row col endrow] on a screen w wide; a line ending on the margin
 ; takes no extra row, but the cursor sits past it

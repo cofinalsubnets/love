@@ -241,8 +241,7 @@ case $tgt in
     wide="68-static-assert 120-bfinit 161-enumwide"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
-    # 412: a va_arg struct that does not fit in a2-a7's words left reads wrong, mooncc both sides
-    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections 412-vaagg"
+    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
@@ -301,16 +300,16 @@ case $tgt in
       300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes
       345-jmpsave 348-libcmore 353-intuint 354-idioms 356-vafnval 390-qualon callpark"
     # undefined on a 16-bit int (a shift past it, a copy past an array sized by a long, bytes read
-    # past a 2-byte int or a 4-byte double), refused at one level only, past the 328p's 2 KB of ram,
-    # or near a minute on qemu's uno
-    skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 207-repstring
+    # past a 2-byte int or a 4-byte double, a tag in the low bits of an array nothing aligns),
+    # refused at one level only, past the 328p's 2 KB of ram, or near a minute on qemu's uno
+    skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 172-condsplice 207-repstring
       215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
       351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
       109-dstore 119-enumbf 121-truthint 122-uintcmp 123-predef 124-promsz 126-clitbound 128-bswap
       133-popcount 136-c11 138-ucn 140-fsuffix 141-structlabel 142-syntax 144-gnubuiltins
-      145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl 172-condsplice
+      145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl
       175-offsetof 189-asmbits 192-anonunion 193-bswapcase 196-locallabel 197-ffsdigit
       202-asmdeadimm 209-procasm 212-narrowstore 213-postinc 214-bytegather 218-unsignedtypes
       224-uprom 231-packunion 259-mode 263-swrap-table 268-overflow-p 271-asm-vector 284-asm-kr 287-sexpr-asm
