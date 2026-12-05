@@ -664,9 +664,10 @@
                         (old 1) (pin glo nm e)
                         (scare 'link-dup nm)),
                      one ob (i + 1))))))
-       ; a global gone with its section answers 0, for the debug sections that still name it
+       ; a global gone with its section, marked so the debug sections that still name it lay
+       ; the tombstone
        (tomb ob) (: g (peep ob 'gone {}) syms (peep ob 'syms {})
-                    (each >(^(peep ob 'nsym 0)) (i \ (syms i @ sy (g (sy 3) && elem (sy 1) '(1 2) && atom? (glo <sy) && pin glo <sy [0 1])))))
+                    (each >(^(peep ob 'nsym 0)) (i \ (syms i @ sy (g (sy 3) && elem (sy 1) '(1 2) && atom? (glo <sy) && pin glo <sy [0 1 'gone])))))
        ((: (each os) (atom? os ? 0 (one <os 1, each >os))
            (each objs)),
         each objs tomb,
@@ -742,8 +743,9 @@
               ; a -shared import's dynsym index, () for anything this link defines
               dyn (? relbox (peep relbox 'dyn 0) 0)
               ix (? (dyn = 1 && sy 3 = 0) (peep (relbox 'imp) <sy ()) ())
-              ; a section --gc-sections dropped answers 0: only a debug section still names one
-              gone (peep (peep ob 'gone {}) (sy 3) 0)
+              ; a section --gc-sections dropped, or a global gone with one: only a debug section
+              ; still names it, and lays lld's tombstone
+              gone (peep (peep ob 'gone {}) (sy 3) 0 || (sy 3 = 0 && ((glo <sy) @ g (2 < #g && g 2 == 'gone))))
               sv (? (sy 2 = 3)
                     (two? (peep (peep ob 'secs 0) (sy 3) ()) || gone ? 0
                         (scare 'link-sym-section (peep ob 'id 0)),
@@ -782,7 +784,9 @@
                   (kind = 96 ? (ldarmgot s (off0 + ro) (charm? ix ? (peep relbox 'got 0 + 4 * (ix - 1))) sv (base + ro) <sy @ [np bs]
                                   (go np >es (bs + (snip s pos (off0 + ro) . acc))))
                      (go (off0 + ro + 4) >es
-                        (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy
+                        ; a debug word naming what --gc-sections dropped: the tombstone, every bit
+                        (((gone && string? <se && kind = 2) ? (le32 4294967295)
+                            (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy))
                          . (snip s pos (off0 + ro) . acc)))))
                  (: ; ld-mgot's mips kinds: S + A less _gp, or less the site (_gp_disp's lo four back)
                     mk (? (peep ob 'mach 0 != 8 || kind < 256) 0
@@ -820,7 +824,9 @@
                              ((wd & 4290772992) = 2432696320 && (lo & 7) = 0 ?
                                 (le32 (4181721088 | ((lo >> 3) << 10) | (wd & 1023))))))
                     gk (two? dx || two? da || charm? gs && k == 'adrp21 && ad = 0)
-                    sg (gk ? (ld-u64 (gs + ad)) sa)
+                    ; the tombstone: every bit of the field, but -2 where -1 selects a base
+                    tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
+                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad)) sa)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.

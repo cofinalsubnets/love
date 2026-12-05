@@ -1,6 +1,6 @@
 #pragma once
-/* ieee-754 binary32 and binary64; a long double laid as a double restates DBL_, a binary128 one
- * takes the predefines */
+/* ieee-754 binary32 and binary64; a long double laid as a double restates DBL_, a binary128 or
+ * x87 one takes the predefines */
 #define FLT_RADIX        2
 #define FLT_ROUNDS       1     /* round to nearest */
 #define FLT_EVAL_METHOD  0     /* each type at its own width */
@@ -84,7 +84,7 @@
 #define DECIMAL_DIG      9
 #endif
 
-#if __LDBL_MANT_DIG__ == 113
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
 #undef LDBL_MANT_DIG
 #undef LDBL_DIG
 #undef LDBL_MIN_EXP
