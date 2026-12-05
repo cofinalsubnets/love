@@ -42,7 +42,8 @@ int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_chdir(char const *p, uintptr_t pn),
     k_fs_getcwd(char *b, uintptr_t n),
     k_fs_chmod(char const *p, uintptr_t pn, uintptr_t mode),
-    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms);
+    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms),
+    k_fs_statfs(char const *p, uintptr_t pn);       // 0 on the ramfs, whose room is the heap's
 intptr_t k_fs_readlink(char const *p, uintptr_t pn, char *b, uintptr_t n);
 void k_fs_cwd_swap(char *cwd, uintptr_t *n);
 

@@ -137,16 +137,21 @@
    _ (: s (mkscr 2 6)
         _ (scribe s ("\e_Ga=T,f=24,s=10,v=12,q=2;" + cats (map (_ \ "/wAA") (jot 120)) + "\e\\"))
         blocks (paint s 2 6 0 0)
-        j (jug 0)
-        _ (limn-rows j s 2 6 0 0 0 -1 1)
-        bare (slurp j)
+        j (jug 0) l (limn-fresh j s 2 6 0 0 0 1 ()) bare (slurp j)
+        j2 (jug 0) _ (limn-fresh j2 s 2 6 0 0 0 1 l) again (slurp j2)
         sent {}
         k (jug 0) _ (limn-pics k s 2 6 3 4 1 sent) one (slurp k)
         k2 (jug 0) _ (limn-pics k2 s 2 6 3 4 1 sent) two (slurp k2)
         (test (sub? blocks (utf8 9600) 0) !(sub? bare (utf8 9600) 0)
-                (sub? one "\e_Ga=t,f=32,s=10,v=12,i=1048577,q=2,m=0;" 0)   ; pane 1, gen 1
-                (sub? one "\e[4;5H\e_Ga=p,i=1048577,p=1,q=2,C=1,x=0,y=0,w=10,h=12,c=2,r=1\e\\" 0)
+                (sub? bare "\e[0;39;49m      \r\n" 0) (again = "")   ; tiles: one pen, a space each
+                (sub? one "\e_Ga=t,f=24,s=10,v=12,i=1048577,q=2,m=0;" 0)   ; pane 1, gen 1
+                (sub? one "\e[4;5H\e_Ga=p,i=1048577,p=1,q=2,C=1,z=-1,x=0,y=0,w=10,h=12,c=2,r=1\e\\" 0)
                 !(sub? two "a=t" 0) (sub? two "a=p,i=1048577" 0)))
+   ; ..text over its top row's start: placed from its own left edge all the same
+   _ (: s (mkscr 2 6)
+        _ (scribe s ("\e_Ga=T,f=24,s=10,v=20,q=2;" + cats (map (_ \ "/wAA") (jot 200)) + "\e\\\e[Hx"))
+        k (jug 0) _ (limn-pics k s 2 6 0 0 1 {}) one (slurp k)
+        (test (sub? one "x=0,y=0,w=10,h=20,c=2,r=2" 0)))
 
 ; --- sixels: cube registers, six-pixel bands, runs as !n, unset pixels '?', scaled nearest ---
    _ (: (px r g b a) (cats [(string r) (string g) (string b) (string a)])

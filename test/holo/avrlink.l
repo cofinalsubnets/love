@@ -4,7 +4,7 @@
 (borrow 'holo)
 (: (bread p) (uread p @ r (two? r ? [p <>r] (scare 'avrlink-open p)))
    runs [['at 0 'text 'rodata] ['copy (read (getenv "AVR_DATA")) 'data 'bss]]
-   (link _) (ldbare32 'avr runs (map bread (split " " (getenv "AVR_IN"))) () ())
+   (link _) (ldbare32 'avr runs (map bread (split " " (getenv "AVR_IN"))) () () ())
    want (getenv "AVR_REFUSE")
    (? (want = ())
       (ld-write (getenv "AVR_OUT") (link 0) @ n

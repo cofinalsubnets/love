@@ -810,10 +810,10 @@
    _ (test (2 = picture s k 0) (2 = picture s k 1) (1 = picture s k 2)
            ("/wAA//8AAP//AAD//wAA/w==" = picture s k 3)            ; ff 00 00 ff, four times
            ((cats (map (\ _ "\xff\x00\x00\xff") (jot 4))) = picture s k 4)   ; ..and raw
-           (2 = picture s k 5) (2 = picture s k 6)
-           !(picture s (k + 1) 0) !(picture s 0 0) !(picture s k 7))
+           (2 = picture s k 5) (2 = picture s k 6) ("/wAA/wAA/wAA/wAA" = picture s k 7)   ; ..rgb, none clear
+           !(picture s (k + 1) 0) !(picture s 0 0) !(picture s k 8))
    _ (scribe s "\e[3;1H\e_Ga=T,f=32,s=1,v=1,q=2;AAD/AA==\e\\")
-   _ (test (2 = picture s (slot s 20) 2))
+   _ (test (2 = picture s (slot s 20) 2) !(picture s (slot s 20) 7))
    t (regrid s 4 12)             ; a regrid keeps the gen
    _ (test (1 = picture t (slot t 0) 2)))
 

@@ -364,7 +364,7 @@ static char const fsrc[] =
  // ..and the balls' shade and the spot's light, as facets's
  "float moon(float v) { for (int i = 0; i < 4; i++) { if (float(i) >= shd[10]) break; int o = 11 + 5 * i;\n"
  "  float d = length((lp.xy - vec2(shd[o], shd[o + 1])) / shd[o + 3]), t = (lp.z - shd[o + 2]) / shd[o + 4], w = 0.08 + 0.02 * t;\n"
- "  if (d >= 1.0 + w || (d < 1.0 && t * t <= 1.0 - d * d + 0.02) || t <= 0.0) continue;\n"
+ "  if (d >= 1.0 + w || t <= 0.0) continue;\n"
  "  v *= smoothstep(0.0, 1.0, (d - (1.0 - w)) / (2.0 * w)); }\n"
  " if (shd[1] > 0.0) { vec4 l = vec4(lp, 1.0); float x = dot(vec4(shd[2], shd[3], shd[4], shd[5]), l), z = dot(vec4(shd[6], shd[7], shd[8], shd[9]), l);\n"
  "  v += (1.0 - v) * smoothstep(0.0, 1.0, 2.0 * (1.25 - length(vec2(x, z)))); }\n"

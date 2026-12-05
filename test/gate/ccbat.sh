@@ -151,10 +151,10 @@ case $tgt in
       356-vafnval 390-qualon"
     # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), a
     # _Thread_local of its own wants a tp the board never sets (142), and its long double is
-    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405)
+    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds 405-ldouble"
+      152-rotate 378-extbounds 405-ldouble 413-ldbits"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'
@@ -241,8 +241,7 @@ case $tgt in
     wide="68-static-assert 120-bfinit 161-enumwide"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
-    # 412: a va_arg struct that does not fit in a2-a7's words left reads wrong, mooncc both sides
-    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections 412-vaagg"
+    skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz

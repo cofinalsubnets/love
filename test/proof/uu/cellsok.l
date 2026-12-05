@@ -1053,7 +1053,7 @@
 
 ; --- the hoisted rows: boxset's rows hoisted, the same names as often, rows ending in a body ---
 (test
- (elq lfilterext (pi A UU p (pi a A bool) q (pi a A bool) f (pi x A (paths bool (p x) (q x))) l (list A) (paths (list A) (lfilter A p l) (lfilter A q l))) (lam
+ (elq sdfilterext (pi A UU p (pi a A bool) q (pi a A bool) f (pi x A (paths bool (p x) (q x))) l (list A) (paths (list A) (lfilter A p l) (lfilter A q l))) (lam
    A p q f l
    (ind l rfl (lam x t ih (trans (cong (lam b (lif (list A) b (lcons A x (lfilter A p t)) (lfilter A p t))) (f x)) (cong
      (lam u (lif (list A) (q x) (lcons A x u) u)) ih))))))
@@ -1071,12 +1071,12 @@
  (elq sdbxhoist (pi r sdtm (paths bxrows (sdbx (sdhoist r)) (bxhoist (sdbx r)))) (lam r (let hs (bxhoistq (sdbx r)) (let X (sdbx r) (let E2
    (trans (sdbxsel hs false r (sdtail r)) (trans
      (cong (lam u (lcat _ (lfilter _ (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X) u)) (sdbxtail r))
-     (trans (lcatnil _ (lfilter _ (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X)) (lfilterext _
+     (trans (lcatnil _ (lfilter _ (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) X)) (sdfilterext _
        (lam x (bool_rect (lam q bool) false (negb false) (lmem (bxname x) hs))) (lam x (negb (lmem (bxname x) hs)))
        (lam x (ifb (lmem (bxname x) hs) (lam e rfl) (lam e rfl))) X))))
    (trans (sdbxsel hs true r (sdhsel hs false r (sdtail r))) (trans
      (cong (lam u (lcat _ (lfilter _ (lam x (bool_rect (lam q bool) true (negb true) (lmem (bxname x) hs))) X) u)) E2)
-     (cong (lam u (lcat _ u (lfilter _ (lam x (negb (lmem (bxname x) hs))) X))) (lfilterext _
+     (cong (lam u (lcat _ u (lfilter _ (lam x (negb (lmem (bxname x) hs))) X))) (sdfilterext _
        (lam x (bool_rect (lam q bool) true (negb true) (lmem (bxname x) hs))) (lam x (lmem (bxname x) hs))
        (lam x (ifb (lmem (bxname x) hs) (lam e rfl) (lam e rfl))) X)))))))))
  (elq sdhoistcnt (pi r sdtm c nat (paths nat (lcount c (sdnames (sdhoist r))) (lcount c (sdnames r)))) (lam r c (trans

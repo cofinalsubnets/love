@@ -1583,6 +1583,9 @@
            (elem a '("--build-id=sha1" "--build-id=fast")) (pin o 'bid 1)
            (a = "--build-id=none") (pin o 'bid 0)
            (a = "-pie") (pin o 'pie 1)
+           ; holo's static link drops what no root reaches; a script's link keeps every section
+           (a = "--gc-sections") (pin o 'gcs 1)
+           (a = "--no-gc-sections") (pin o 'gcs ())
            (pre? a "--orphan-handling=") (: h (aft a "--orphan-handling=")
                                             (elem h '("place" "warn" "error") ? (pin o 'orphan h) ()))
            (pre? a "--script=") (pin o 'script (aft a "--script="))

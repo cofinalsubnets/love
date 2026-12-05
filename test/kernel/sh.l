@@ -52,7 +52,7 @@
     test (((cite 'view 'view-deep?) 0) = 1) (s1 = "truecolor\n")))
 ; a window's text comes whole: one byte after a last key is that key's; a held key's repeats
 ; in front of it go first, or the new key would read as the held one
-(: d ['down 30] u ['up 30]
+(: d ['down 30] u ['up 30] kwin-lay (cite 'window 'kwin-lay)
    (test (kwin-lay [d] "" = [d])
          (kwin-lay [d] "a" = [d ['text "a"]])
          (kwin-lay [d] "wwa" = [['text "wwa"] d])

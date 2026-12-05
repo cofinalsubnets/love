@@ -899,6 +899,7 @@ test_holo: host
 	@cat test/00-init.l test/law/lds.l | $(gsh) test/gate/run.sh lds "$m" "test/law/lds:"
 	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
 	@cat test/00-init.l test/law/ld.l | $(gsh) test/gate/run.sh ld "$m" "test/law/ld:"
+	@cat test/00-init.l test/law/ldgc.l | $(gsh) test/gate/run.sh ldgc "$m" "test/law/ldgc:"
 	@$(gsh) test/gate/machobind.sh "$m"
 	@$(gsh) test/gate/beorder.sh $m $(ho)
 # the x86-64 assembler (dialect.l's lay over x64.l's table): goldens from /usr/bin/as; asrefuse, dialect, decode, objdump, the x86-64,
@@ -960,7 +961,6 @@ OCAMLOPT ?= $(ocamlopt_at)
 LEAN     ?= $(lean_at)
 # the scratch coqc strews beside a .v, and what an extracted ocaml ref leaves
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
-dclean = rm -f $(foreach n,$1,test/proof/rocq/$n_ref.ml test/proof/rocq/$n_ref.mli test/proof/rocq/$n_drive)
 
 ifeq ($(COQC),)
 test_proof test_gc test_gen test_uugen test_mx:
@@ -968,7 +968,7 @@ test_proof test_gc test_gen test_uugen test_mx:
 else
 # spec.v -- test/spec.l's headline laws in Rocq, kept for test_gen and test_extract; always
 # `-R . ""` from test/proof/rocq, or its logical name differs
-rocq_kept = test/proof/rocq/spec.vo test/proof/rocq/patch.vo
+rocq_kept = test/proof/rocq/spec.vo
 # a kept .vo depends on a witness rewritten only when coqc --version changes
 .PHONY: force_coqc
 force_coqc: ;
@@ -980,7 +980,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v encli.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v gcsize.v extract.v big.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -989,14 +989,12 @@ $(rocq_kept): test/proof/rocq/%.vo: test/proof/rocq/%.v $(rocq_ver) $(rocq_std)/
 	@echo TEST test/proof/rocq/$*.v "(coqc)"
 	@cd test/proof/rocq && $(coqc) -q -R . "" $*.v
 test_proof: $(rocq_kept)
-	@echo "test_proof: spec.v + patch.v check (the .vo IS the evidence, so a re-run is quiet)"
-# gc.v -- the minor is sound under a complete barrier, its pause bounded, the drain a fixpoint
+	@echo "test_proof: spec.v check (the .vo IS the evidence, so a re-run is quiet)"
+# gcsize.v -- the pools stay bounded; the minor's soundness is test/uugc.l's
 test_gc: $(rocq_std)/.built
-	@echo TEST test/proof/rocq/gc.v "(coqc)"
-	@$(coqc) -q test/proof/rocq/gc.v
 	@echo TEST test/proof/rocq/gcsize.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/gcsize.v
-	@$(call vclean,gc gcsize)
+	@$(call vclean,gcsize)
 # src/tools/spec2coq.l turns test/spec.l's numeral facts into gen.v, regenerated every run
 test_gen: host $(rocq_kept)
 	@echo 'LOVE	'test/proof/rocq/gen.v "(src/tools/spec2coq.l on $m)"
@@ -1020,15 +1018,15 @@ test_mx: host $(rocq_std)/.built
 	@$(call vclean,mx)
 endif
 
-# x86-64 encoders proved to invert a decoder. the reg-direct (test/uuenc.l) and base+disp
-# (test/uuencmem.l) ones are uu's, laid by uu2l: on every case the kernel, the laid code and holo
-# agree, and llvm-mc's decoder reads the laid bytes back
+# x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
+# (test/uuencmem.l) and the immediate load (test/uuencli.l), laid by uu2l. on every case the
+# kernel, the laid code and holo agree, and llvm-mc's decoder reads the laid bytes back
 # each: the uu file, its gate script, its sweep's count, and the two lines that say it passed
-encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm
-test_encver: encver-uu encver-rocq
-.PHONY: encver-uu encver-rocq
+encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm uuencli:encli:512:encli:enclillvm
+test_encver: encver-uu
+.PHONY: encver-uu
 encver-uu: host
-	@echo TEST test/gate/encver.l test/gate/encmem.l "(the laid uu encoders: kernel, holo, llvm-mc)"
+	@echo TEST test/gate/encver.l test/gate/encmem.l test/gate/encli.l "(the laid uu encoders: kernel, holo, llvm-mc)"
 	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
 	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
 	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
@@ -1036,12 +1034,12 @@ encver-uu: host
 	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
 	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
 	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \
-	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt; \
+	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt out/.enclillvm.txt; \
 	 done; \
-	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm skipped: no llvm-mc)"; fi
+	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm, enclillvm skipped: no llvm-mc)"; fi
 
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
-test_extract test_big encver-rocq:
+test_extract test_big:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs coqc + ocamlopt)"
 else
 # extract.v's normalizer, extracted to OCaml and fuzzed against ev. run the oracle once into a file
@@ -1070,23 +1068,6 @@ test_big: host $(rocq_std)/.built
 	@$(call vclean,big)
 	@rm -f test/proof/rocq/bigref.ml test/proof/rocq/bigref.mli test/proof/rocq/big_drive \
 	  test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.big_oracle.l out/.big_oracle.out
-# the immediate encoder, still rocq's: extracted and held byte-identical to holo
-encver = encli:320:immediate
-encver-rocq: host $(rocq_std)/.built
-	@echo TEST test/proof/rocq/encli.v "(coqc round-trip proof -> ocaml ref vs holo, byte-exact)"
-	@cd test/proof/rocq && $(coqc) -q encli.v >/dev/null \
-	  && rm -f encli_ref.mli \
-	  && $(OCAMLOPT) -w -a encli_ref.ml encli_drive.ml -o encli_drive >/dev/null
-	@for s in $(encver); do n=$${s%%:*}; r=$${s#*:}; c=$${r%%:*}; l=$${r#*:}; \
-	   o=out/.$${n}_oracle; \
-	   test/proof/rocq/$${n}_drive > $$o.l; \
-	   { cat src/love/holo/holo.l src/love/holo/x64.l; echo "(borrow 'holo)"; cat $$o.l; } | $m > $$o.out 2>&1; r=$$?; \
-	   { [ $$r -eq 0 ] && grep -q "$$c / $$c PASS" $$o.out; } \
-	     || { echo "FAIL the $$n oracle, $$l (exit $$r):"; cat $$o.out; exit 1; }; \
-	   cat $$o.out; done
-	@$(call vclean,encli)
-	@$(call dclean,encli)
-	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.encli_oracle.*
 endif
 
 # src/tools/uu2lean.l: the uu corpus re-checked by Lean 4, a second kernel
@@ -1098,11 +1079,8 @@ test_uulean: host $(uuvc)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
-	@echo TEST out/uulean "(lean, a module at a time, each over the ones before)"
-	@: > out/.uulean.out; for f in $$(cat out/uulean/order); do \
-	  LEAN_PATH=out/uulean $(LEAN) -o out/uulean/$$f.olean out/uulean/$$f.lean >> out/.uulean.out 2>&1 \
-	    || { cat out/.uulean.out; exit 1; }; \
-	done; if grep -q sorryAx out/.uulean.out; then cat out/.uulean.out; exit 1; fi
+	@echo TEST out/uulean "(lean: the chain a module at a time, then the leaves' shards side by side)"
+	@sh test/gate/uulean.sh "$(LEAN)" out/uulean
 endif
 
 # random IR via holo against objdump and llvm-mc, and the x86-64 encoder against itself
@@ -1145,9 +1123,16 @@ $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
 test_uuproof: host
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell)"
-	@cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l \
-	  test/proof/uu/cellsok.l | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok"
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull)"
+	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
+	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uupatch.l test/proof/uu/pull.l; \
+	  echo '(puts "pull: ok") (putc 10)'; } | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok"
+# prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
+.PHONY: boxgen
+boxgen: host
+	@echo 'LOVE	'src/love/boot/prel.l "(src/tools/boxgen.l)"
+	@(cat test/00-init.l test/uu.l test/uubox.l src/tools/boxgen.l; echo '(boxgen-write "src/love/boot/prel.l")') \
+	  | $m > out/.boxgen.out 2>&1 || { cat out/.boxgen.out; exit 1; }
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
 test_wake: $(ho)/love

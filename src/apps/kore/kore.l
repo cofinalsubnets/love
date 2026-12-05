@@ -8,7 +8,7 @@
         www-main ww-split ww-resolve ww-arg ww-get ww-lay ww-dump ww-new ww-show ww-step ww-body ww-fit
         ww-art ww-splice ww-marks ww-pictures ww-hop? wg-plain
         im-main im-cat im-convert im-pixelize im-blocky im-sample im-sixel im-kitty im-kits im-near im-ans im-type im-ask im-heard imless-main im-kind im-size im-decode im-frames im-art im-view im-deep im-cells im-fit im-probe im-pick lens-pics
-        pv-new pv-step pv-frame pv-tick pv-keys pv-view pv-unkit
+        pv-new pv-step pv-frame pv-tick pv-key pv-view pv-unkit
         telnet-main telnetd-main td-new td-chunk td-esc httpd-main tn-new tn-byte tn-send tn-echo? nslookup-main ping-main ping6-main ping-ms ping-t traceroute-main traceroute6-main tr-mark
         diff-main as-main ar-main ld-main nm-main ed-main ex-main
         arch-main awk-main base32-main base64-main basename-main bracket-main cat-main
@@ -210,7 +210,7 @@
              rd (peep o 'readme ())
              rdme (? (string? rd) (uread rd @ t (two? t ? <>t (udie 2 ("ld: cannot open " + rd)))) ())
              srcs (map (f \ (uread f @ r2 (two? r2 ? [f <>r2] (udie 2 ("ld: cannot open " + f))))) ins)
-             ps (ldlink tgt (o 'pie) (peep o 'org ()) srcs ("love " + <(usplit 43 love-version)) rdme ())
+             ps (ldlink tgt (o 'pie) (peep o 'org ()) srcs ("love " + <(usplit 43 love-version)) rdme () (peep o 'gcs ()))
              (ld-write (o 'out) ps, chmod (o 'out) 493, 0))))
 
    ; nm: VALUE type NAME over link.l's ld-syms. the letter is ELF's facts: U undefined,

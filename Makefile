@@ -529,7 +529,10 @@ rt_lib = src/apps/moon/lib/moonlibc
 rt_h = $(wildcard src/apps/moon/include/*.h src/apps/moon/include/*/*.h $(rt_lib)/*.h $(rt_lib)/*/*.h)
 # the one roster: mkrt.l lays a frame per isa its groups name, and runtime-ar finds it by name.
 # wasm alone lays no mksys leaves: its jumps are wasmfn's
-rt_isas ?= x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
+rt_all = x64 a64 rv64 i386 t32a rv32 mips wasm t16 t32 t32sp xtensa
+# the isas out/love carries: its own. the rest a lane takes off out/rt by -rt, and a user's
+# link from the cache, compiled at its first use
+rt_isas ?= $(hosta)
 rt_nosys = wasm
 rt_groups = sys-af sys-gl sys-mr sys-sz top net string signal fmt stdio math ctype mem proc dirent env search
 rt_sysrange = $(filter $(foreach c,$(1),$(rt_lib)/sys/$c%),$(wildcard $(rt_lib)/sys/*.c))
@@ -543,14 +546,18 @@ rt_src = $(if $(rt_src_$(1)),$(rt_src_$(1)),$(wildcard $(rt_lib)/$(1)/*.c))
 rt_src_rt = src/apps/moon/lib/rt.c
 $(foreach i,i386 t32a rv32 mips t16 t32 t32sp xtensa,$(eval rt_groups_$i = $$(rt_groups) rt))
 rt_gs = $(if $(rt_groups_$(1)),$(rt_groups_$(1)),$(rt_groups))
-rt_a = $(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),out/rt/$i/$g.a))
+rt_isa_a = $(foreach g,$(call rt_gs,$(1)),out/rt/$(1)/$g.a)
+rt_a = $(foreach i,$(rt_isas),$(call rt_isa_a,$i))
+rt_all_a = $(foreach i,$(rt_all),$(call rt_isa_a,$i))
 define rtgroup
 out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep) $$(love0)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
-$(foreach i,$(rt_isas),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
+$(foreach i,$(rt_all),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
+# the lanes link every isa: each runtime built here, which their -rt names
+host: $(rt_all_a)
 # hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
 rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)
 out/rt/t32a.list: force_dist_list $(rt_t32a_a)
@@ -595,9 +602,10 @@ $(xd)/src.o: $(src_tree) src/tools/mksrc.l $(holocat_dep) $(love0)
 $(xd)/rootfs.o: out/rootfs.tar src/tools/mkblob.l $(holocat_dep) $(love0)
 	@echo 'HOLO	'$@
 	@LOVE_NO_IMAGE= $(love0) $(holocat) src/tools/mkblob.l $< $@ rootfs $(xkey)
-$(xd)/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0)
+# a lane's love carries its own isa's runtime, as the host's does
+$(xd)/moonlibc.o: $(call rt_isa_a,$(xkey)) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0)
 	@echo 'HOLO	'$@
-	@$(rtlove) src/tools/mkrt.l $@ $(xkey) $(rt_a)
+	@$(rtlove) src/tools/mkrt.l $@ $(xkey) $(call rt_isa_a,$(xkey))
 $(xd)/love: $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o
 	@echo 'MOON	'$@
 	@$(moonx) -rt out/rt $(if $(filter t32,$(xa)),,-pie) $(x_o) $(xd)/src.o $(xd)/rootfs.o $(xd)/moonlibc.o -o $@
