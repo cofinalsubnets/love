@@ -94,7 +94,7 @@
   peepv (gv 'peep ())
   apv (gv 'apcap ())
   (evk x lo) (: c (sco 0 [()] ())
-                k (ana c (feel c x lo) (k0 c) 0 0)
+                k (trim (ana c (feel c x lo) (k0 c) 0 0))
                 _ (each (rev (peep c 'defer ())) (t \ t 0))   ; the glaze's compiles that waited on a sibling
                 k)
   (sco p a i) {'arg a 'imp i 'par p 'sn 0 'st {} 'row (!p ? {} (p 'row))}
@@ -891,7 +891,7 @@
    _ (pin d 'inl ic)
    k (ana d (last exp) (k0 d))
    a (ary d)
-   e ((a = 1 ? k (em2 lvm_cur a k)) 0)
+   e (trim ((a = 1 ? k (em2 lvm_cur a k)) 0))
    os (assq exp (rootc c 'src))
    ; the surface (\ imps.. params.. body), for the hook to compile from
    s ('\ . (d 'imp + (two? os ? >>os exp)))

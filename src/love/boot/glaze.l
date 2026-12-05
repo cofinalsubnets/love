@@ -3028,13 +3028,16 @@
            gz (rowgv (peep rt 'row {}))                             ; the names as the twin folded them, whatever the book says by the compile
         (? (hn = 'off) e
            (charm? hn)
-           (: lz (freeze-self lams nm)
-              L (hotcell e a (\ L (deferpatch L (natnow e s a gz farq lz nm ti ta inl 0))) hn)
+           (: sv (self-now lams nm)
+              L (hotcell e a (\ L (deferpatch L (natnow e s a gz farq (frozen lams nm sv) nm ti ta inl 0))) hn)
               (L == () ? (natnow e s a gz farq lams nm ti ta inl rt) L))
            (: r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
               (r == e && peep fires 'cc 0 = ix ? (countcell e a ix) r))))
        ; the self cell as it is now: a later compile reads its own import row as this one would
-       (freeze-self lams nm) (: sc (assoc nm lams) (map (p \ (two? sc && p == sc ? (<p . {0 (peep >p 0 0)}) p)) lams))
+       ; a waiting compile keeps only its own value, not a copy of every sibling's row
+       (self-now lams nm) (assoc nm lams @ () 0 sc (peep >sc 0 0))
+       (frozen lams nm v) (: sc (assoc nm lams) (map (p \ (two? sc && p == sc ? (<p . {0 v}) p)) lams))
+       (freeze-self lams nm) (frozen lams nm (self-now lams nm))
        (natnow e s a gv farq lams nm ti ta inl rt)
         (: _ (pin probebox 0 0)
            ps (init >s)  body (last >s)
