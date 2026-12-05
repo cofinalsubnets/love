@@ -75,7 +75,7 @@ static void evac_data(struct g *g, struct gcx *X) {
  __builtin_trap(); }                            // a hot outside enum d: the object is not what its ap says
 
 // the write barrier: every old->young edge goes through gen_wb into the rem set, so a minor
-// under a complete set is sound (gc.v barrier_sound); an overflow (rem_miss) forces a major
+// under a complete set is sound (test/uugc.l gbarriersound); an overflow (rem_miss) forces a major
 static love_inline bool young(struct g *g, word p) {
  return evenp(p) && ((ptr(p) >= (word*) g->end && ptr(p) < g->hp) || (ptr(p) >= g->sv_base && ptr(p) < g->sv_hp)); }
 
@@ -233,7 +233,7 @@ static bool gen_minor(struct g *g, word *sto, uintptr_t slen, word *scan, word *
                   .fwd = g->major_hp, .cp = scan,
                   .s_lo = sto, .s_hi = sto + slen, .s_hp = sto, .s_cp = sto };
  minor_roots(g, &X);
- // major->young edges: each remembered again only while it holds a survivor
+ // major->young edges: each remembered again only while it holds a survivor (test/uugc.l gremafter)
  uintptr_t n0 = g->rem_n;
  rem_clear(g);
  for (uintptr_t i = 0; i < n0; i++) {
@@ -244,7 +244,7 @@ static bool gen_minor(struct g *g, word *sto, uintptr_t slen, word *scan, word *
  X.old = false;
  drain(g, &X);
 #ifdef LvGcCheck
- // a second drive copies nothing (gc.v drain_second_pass_copies_nothing), or the first lost an object
+ // a second drive copies nothing (test/uugc.l gdrainsecond), or the first lost an object
  { word *hp1 = g->major_hp, *sh1 = X.s_hp;
   uintptr_t rn = g->rem_n;
   X.cp = scan, X.s_cp = X.s_lo;

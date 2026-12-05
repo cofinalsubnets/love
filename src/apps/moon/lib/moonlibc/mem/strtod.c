@@ -35,5 +35,20 @@ static double __strtodf(char const *s, char **end, float *fo) {
   return v; }
 double strtod(char const *s, char **end) { return __strtodf(s, end, 0); }
 float strtof(char const *s, char **end) { float f; __strtodf(s, end, &f); return f; }
+#if __LDBL_MANT_DIG__ == 113
+long double lm_strtold(char const *, char **);
+/* strtod's frame around binary128's reading: inf and nan widen from double's */
+long double strtold(char const *s, char **end) {
+  char const *p = s;
+  while (*p == 32 || (*p >= 9 && *p <= 13)) p++;
+  double sv; char const *sp = __strtospecial(p, &sv);
+  if (sp) { if (end) *end = (char *) sp; return sv; }
+  char *e = (char *) p;
+  long double v = lm_strtold(p, &e);
+  if (e == p) { if (end) *end = (char *) s; return 0; }
+  if (end) *end = e;
+  return v; }
+#else
 long double strtold(char const *s, char **end) { return __strtodf(s, end, 0); }
+#endif
 double atof(char const *s) { return strtod(s, 0); }

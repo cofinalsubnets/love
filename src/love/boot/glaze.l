@@ -2727,6 +2727,12 @@
          ((ok ? <nf nf)
             . ((ok ? (jitgroupirx gdefs <nf arch (cps <nf) mp) val)
                   . (rewrite-bindings >>bl gnames gdefs mp cps)))))
+   ; a laid group member is a closure, no lambda the hoist knows: its rows go first, as the hoist
+   ; moves a lambda, since a member reads only its params and the group
+   (grouptop bl gnames) (: (rows l) (atom? l || atom? >l ? () ([<l <>l] . rows >>l))
+      (tail l) (atom? l || atom? >l ? l (tail >>l))
+      (up r) (nom? <r && elem <r gnames)
+      (catmap id (filter up (rows bl)) + catmap id (filter (r \ !(up r)) (rows bl)) + tail bl))
    ; memo-leak?: a candidate reading a `:`-sibling map free. the group lane touches only a fn's own params, so a free map is a silent miscompile: decline to interp
    (memo-leak? form)
     (: ps <(anat-defs >form)
@@ -2804,7 +2810,7 @@
                    (: gnames (map cap grp)
                       gdefs (filter (p \ elem <<p gnames) fns)
                       mp (tabfact form gnames)
-                      (jgir-ok? gdefs mp && any (n \ jgir-entry-ok? n gdefs mp) gnames ? (': . rewrite-bindings >form gnames gdefs mp (jgir-copies gdefs)) form0))))))))   ; a group the lane declines stakes nothing on the lowered form
+                      (jgir-ok? gdefs mp && any (n \ jgir-entry-ok? n gdefs mp) gnames ? (': . grouptop (rewrite-bindings >form gnames gdefs mp (jgir-copies gdefs)) gnames) form0))))))))   ; a group the lane declines stakes nothing on the lowered form
    ; --- twolow: a complex-recurrence grid becomes the real-pair float grid autonat glazes: each twin param p splits into (p_r p_i),
    ;     twin ops become real-pair arithmetic, call-site twin args split in two; a fixpoint picks the twin params. bit-exact: z*z's imag rides 2*re*im, and scaling by 2 is exact
    (twolow form)
