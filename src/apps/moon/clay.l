@@ -35,7 +35,7 @@
       (blk 1 1) (decl 1 1) (sdecl 1 1) (ret 1 2) (if 2 3) (while 2 2) (for 4 4)
       (do 2 2) (switch 2 2) (case 1 2) (dflt 0 0) (brk 0 0) (cont 0 0) (goto 1 1) (igoto 1 1)
       (lbl 1 1) (expr 1 1) (nop 0 0) (asm 5 6)
-      (num 1 1) (flo 1 1) (str 1 1) (chr 1 1) (var 1 1) (bin 3 3) (un 2 2) (asn 2 2)
+      (num 1 1) (flo 1 1) (fq 1 1) (str 1 1) (chr 1 1) (var 1 1) (bin 3 3) (un 2 2) (asn 2 2)
       ; ('rmw op lv rhs): `lv op= rhs` kept whole, so lv evaluates once
       (rmw 3 3)
       (post 2 2) (cond 3 3) (comma 2 2) (call 2 2) (deref 1 1) (addr 1 1) (laddr 1 1)
@@ -390,6 +390,8 @@
             (gripe "(struct \(show <>x) \(show <>>x)) -- a typedef's ask has no spelling on the type")
            (<x = 'flo && !(cfinite? <>x))
             (gripe "(flo \(<>x)) -- C has no literal for an infinity or a nan")
+           (<x = 'fq)
+            (gripe "(fq ..) -- a long double's laid bits have no literal spelling")
            (<x = 'edef && atom? <>>x)
             (gripe "(edef \(show <>x) ()) has no constants -- C has no empty enum")
            (<x = 'sdef && atom? <>>x)
