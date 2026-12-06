@@ -54,7 +54,8 @@
    ; env ((name off ty)..) the frame locals
    (nlab g pfx) (peep g 'n 0 @ k (pin g 'n (k + 1), name "\(pfx).\(k)"))   ; one counter across prefixes
    ; -g's line mark (lo.l lodl): a label no jump names, which a pass walks past as if it were not there
-   (dlab? f) (f @ ['label n] (starts? (show n) ".dl") _ 0)
+   dl0 (name ".dl") dl1 (name ".dm")                ; its name orders by spelling, so the prefix is a range
+   (dlab? f) (f @ ['label n] (nom? n && dl0 <= n && n < dl1) _ 0)
    ; a tree without its line marks: what a body is judged and spliced as
    (dlsx x) (: (lc? y) (two? y && <y = 'loc)
                (has? y) (? (atom? y) () (lc? y) 1 (any has? y))
