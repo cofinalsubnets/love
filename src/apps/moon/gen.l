@@ -4457,9 +4457,6 @@
        (kb k) ((: (go i) (? (#k <= i) k (k i = 46) (snip k 0 i) (go (i + 1)))) 0)
        (nkill ws ng) (filter (e \ nelem <e ws && nelem (kb <e) ws) ng)
        (cln? c) (atom? (filter string? (nws c ())))
-       ; a label kills them, but a case of a switch inside the statement is reached from that switch alone
-       (lbl? x) (? !(two? x) () (<x = 'lbl) 1 (lbl? <x || lbl? >x))
-       (lab2? x) (? !(two? x) () (<x = 'switch) (lbl? x) (elem <x '(lbl case dflt)) 1 (lab2? <x || lab2? >x))
        (uj? x) (x @ (('goto || 'brk || 'cont || 'ret) . _) 1 ('blk is) (two? is && uj? (is (#is - 1))) ())
        (scut l ks open)
         (!(two? l) ? ()
@@ -4477,7 +4474,27 @@
                            ('asm . _) (foldl (a \ o \ <>o @ ('var v) (v . a) a) acc (x 2))
                            (wrs >x (wrs <x acc))))
        (lab? x) (? !(two? x) () (elem <x '(lbl case dflt)) 1 (lab? <x || lab? >x))
-       (gto? x) (? !(two? x) () (elem <x '(goto igoto)) 1 (<x = 'asm && 5 < #x && two? (x 5)) 1 (gto? <x || gto? >x))
+       ; an item's walks in one, a bit each, cleared when found: 1 its writes and 2 nws's keys, laid in
+       ; sst; 4 a label; 8 a label not a switch's own case (16 inside the switch: an lbl); 32 a goto.
+       ; an assignment's target or an asm's operands are skipped by 1 and 2 alone
+       sst {}
+       (sadd k v) (pin sst k (v . sst k))
+       (sk x m)
+        (!(two? x) || m = 0 ? m
+           (<x @ 'lbl (sk >x (m ^ (m & 28)))
+                 ('case || 'dflt) (sk >x (m ^ (m & 12)))
+                 'switch (m & 8 ? (sk >x (m ^ 24) @ r (r & 16 ? (r ^ 24) r)) (sk >x m))
+                 ('goto || 'igoto) (sk >x (m ^ (m & 32)))
+                 'asm (skasm x (m & 32 && 5 < #x && two? (x 5) ? (m ^ 32) m))
+                 ('asn || 'post) (m & 3 && two? >x ? (skt m <>x >>x) (sk >x m))
+                 'rmw (m & 3 && two? >x && two? >>x ? (skt m (x 2) >>>x) (sk >x m))
+                 ('decl || 'sdecl) (m & 2 && two? >x ? (map (p \ sadd 'n <p) <>x, sk >x m) (sk >x m))
+                 h (sk >x (sk h m))))
+       (skasm x m) (m & 3 ? (map (o \ (m & 1 ? (<>o @ ('var v) (sadd 'w v) 0) 0, m & 2 ? (sadd 'n (tk <>o)) 0)) (x 2),
+                             sk >x (m ^ (m & 3)) | (m & 3))
+                      (sk >x m))
+       (skt m t r) (: k ((m & 1 ? (t @ ('var v) (sadd 'w v, 1) 0) 0) | (m & 2 ? (sadd 'n (tk t), 2) 0))
+                      (sk r (sk t (m ^ k) | k)))
        ; every write of a name, a declaration's initializer one
        (nw t x) (? !(two? x) 0
                    (x @ ('decl . ps . _) (foldl (_ \ p \ ((two? >>p && <>>p != () ? (pin t <p (1 + peep t <p 0)) 0), nw t >>p)) 0 ps)
@@ -4530,12 +4547,13 @@
        (blk items env ng top)
         (!(two? items) ? ()
            (: it <items
-              e0 (lab? it ? (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)) env)
+              r (pin sst 'w (), pin sst 'n (), sk it 47)
+              ws (sst 'w) wk (sst 'n)
+              e0 (r & 4 ? env (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)))
               _ (top ? (nw wdone it) 0)
-              _ (gto? it ? (pin gs 'g 1) 0)
-              ws (wrs it ())
+              _ (r & 32 ? 0 (pin gs 'g 1))
               e1 (filter (e \ nelem <e ws) e0)
-              n0 (lab2? it ? () ng)
+              n0 (r & 24 ? ng ())
               it1 (sub e1 (ias e0 (it @ ('switch . _) (swp it (nkill (nws (it 1) ()) n0)) it)))
               ; a block in the run is entered from above, so it starts with the facts: the not-equal
               ; ones and the immediates'
@@ -4546,7 +4564,7 @@
                                                         (iok? <p && iaddr <>>p) ([<p ['cast (tys <p) <>>p] 'imm] . a)
                                                         a)) e1 ps)
                         e1)
-              (it2 . blk >items e2 (nkill (nws it ()) n0) top)))
+              (it2 . blk >items e2 (nkill wk n0) top)))
        ; a nested block starts over: the entry it is reached by need not be the one above it.
        ; but a loop's body and an if's arms are entered by the test alone, which they keep
        (arm a n) (a @ ('blk is) ['blk (blk is () n ())] (inner a))
