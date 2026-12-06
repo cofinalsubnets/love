@@ -54,6 +54,72 @@
      (natminusplusnmm (add w K) 1 (onelek K hK w))))))
  ; a major asks for more than the pool it collects
  (elq majorgrows (under gk (pi s st F (paths bool (forced s) true) (paths bool (natgtb (grown K s) (sM s)) true)))
-   (given gk (lam s F (lin F (ceilge K hK (gneed s)) (natmaxgel (ceils K (gneed s)) K) (natmaxcomm (ceils K (gneed s)) K))))))
+   (given gk (lam s F (lin F (ceilge K hK (gneed s)) (natmaxgel (ceils K (gneed s)) K) (natmaxcomm (ceils K (gneed s)) K)))))
+ (elq steptrue (pi K nat L nat p nat s st F (paths bool (forced s) true) (paths st (step K L p s) (mkst (sN s) (grown K s) L)))
+   (lam K L p s F (rw (sym F) rfl)))
+ (elq stepfalse (pi K nat L nat p nat s st F (paths bool (forced s) false) (paths st (step K L p s) (mkst (sN s) (sM s) (add (sU s) p))))
+   (lam K L p s F (rw (sym F) rfl)))
+ ; the step's fields, as lin reads them
+ (elq smtrue (pi K nat L nat p nat s st F (paths bool (forced s) true) (paths nat (sM (step K L p s)) (grown K s)))
+   (lam K L p s F (cong (lam w (sM w)) (steptrue K L p s F))))
+ (elq smfalse (pi K nat L nat p nat s st F (paths bool (forced s) false) (paths nat (sM (step K L p s)) (sM s)))
+   (lam K L p s F (cong (lam w (sM w)) (stepfalse K L p s F))))
+ (elq sufalse (pi K nat L nat p nat s st F (paths bool (forced s) false) (paths nat (sU (step K L p s)) (add (sU s) p)))
+   (lam K L p s F (cong (lam w (sU w)) (stepfalse K L p s F))))
+ (elq iteraddm (pi a nat b nat f (pi x st st) x st (paths nat (sM (iter (add a b) f x)) (sM (iter b f (iter a f x)))))
+   (lam a b f x (cong (lam w (sM w)) (iteradd a b f x))))
+ (defind inv (L nat N0 nat s st) ()
+   (mkinv (h1 (paths bool (natgtb L (sU s)) false) h2 (paths bool (natgtb (sU s) (sM s)) false) h3 (paths nat (sN s) N0))
+     (inv L N0 s)))
+ (elq stepinv (under gk (pi L nat p nat N0 nat s st hp (paths bool (natgtb p N0) false) i (inv L N0 s) (inv L N0 (step K L p s))))
+   (given gk (lam L p N0 s hp i (ind i (lam h1 h2 h3 (ldest (forced s) (lam c (inv L N0 (step K L p s)))
+     (lam F (rw (sym (steptrue K L p s F)) (mkinv _ _ _ (isreflnatleh L) (lin h1 h2 (majorgrows K hK s F)) h3)))
+     (lam F (rw (sym (stepfalse K L p s F)) (mkinv _ _ _ (lin h1) (lin F hp h3) h3)))))))))
+ (elq iterinv (under gk (pi L nat p nat N0 nat n nat s st hp (paths bool (natgtb p N0) false) i (inv L N0 s)
+       (inv L N0 (iter n (step K L p) s))))
+   (given gk (lam L p N0 n (ind n (lam s hp i i)
+     (lam k ih (lam s hp i (ih (step K L p s) hp (stepinv K hK L p N0 s hp i))))))))
+ ; the pool never shrinks: a minor keeps M, a major grows it
+ (elq stepmono (under gk (pi L nat p nat s st (paths bool (natgtb (sM s) (sM (step K L p s))) false)))
+   (given gk (lam L p s (ldest (forced s) (lam c (paths bool (natgtb (sM s) (sM (step K L p s))) false))
+     (lam F (lin (majorgrows K hK s F) (smtrue K L p s F)))
+     (lam F (lin (smfalse K L p s F)))))))
+ ; each minor closes the room by p >= 1, so a growing major comes: by induction on a bound on the room
+ (elq growsby (under gk (pi L nat p nat N0 nat h1p (paths bool (natgtb 1 p) false) hpN (paths bool (natgtb p N0) false)
+       g nat s st i (inv L N0 s) hg (paths bool (natgtb (sM s) (add (sU s) g)) false)
+       (total2 k nat (paths bool (natgtb (sM (iter k (step K L p) s)) (sM s)) true))))
+   (given gk (lam L p N0 h1p hpN g (ind g
+     (lam s i hg (ind i (lam h1 h2 h3 (ldest (forced s) (lam c (total2 k nat (paths bool (natgtb (sM (iter k (step K L p) s)) (sM s)) true)))
+       (lam F (tpair 1 (lin (majorgrows K hK s F) (smtrue K L p s F))))
+       (lam F (lin F hg))))))
+     (lam j ih (lam s i hg (ind i (lam h1 h2 h3 (ldest (forced s) (lam c (total2 k nat (paths bool (natgtb (sM (iter k (step K L p) s)) (sM s)) true)))
+       (lam F (tpair 1 (lin (majorgrows K hK s F) (smtrue K L p s F))))
+       (lam F (let r (ih (step K L p s) (stepinv K hK L p N0 s hpN (mkinv _ _ _ h1 h2 h3))
+                     (lin hg h1p (smfalse K L p s F) (sufalse K L p s F)))
+         (tpair (succ (pr1 r)) (lin (pr2 r) (smfalse K L p s F))))))))))))))
+ (elq somegrowth (under gk (pi L nat p nat N0 nat s st h1p (paths bool (natgtb 1 p) false) hpN (paths bool (natgtb p N0) false)
+       i (inv L N0 s) (total2 k nat (paths bool (natgtb (sM (iter k (step K L p) s)) (sM s)) true))))
+   (given gk (lam L p N0 s h1p hpN i (growsby K hK L p N0 h1p hpN (sM s) s i lin))))
+ ; live set at most L, yet the pool passes every bound: the pool climbs past M0 + j for every j
+ (elq currentclimbs (under gk (pi L nat p nat N0 nat M0 nat h1p (paths bool (natgtb 1 p) false) hpN (paths bool (natgtb p N0) false)
+       hL (paths bool (natgtb L M0) false) j nat
+       (total2 n nat (paths bool (natgtb (add M0 j) (sM (iter n (step K L p) (mkst N0 M0 L)))) false))))
+   (given gk (lam L p N0 M0 h1p hpN hL j (ind j (tpair 0 lin)
+     (lam m ih (let k (somegrowth K hK L p N0 (iter (pr1 ih) (step K L p) (mkst N0 M0 L)) h1p hpN
+                        (iterinv K hK L p N0 (pr1 ih) (mkst N0 M0 L) hpN (mkinv L N0 (mkst N0 M0 L) (isreflnatleh L) hL (idpath N0))))
+       (tpair (add (pr1 ih) (pr1 k))
+         (lin (pr2 ih) (pr2 k) (iteraddm (pr1 ih) (pr1 k) (step K L p) (mkst N0 M0 L))))))))))
+ (elq currentunbounded (under gk (pi L nat p nat N0 nat M0 nat h1p (paths bool (natgtb 1 p) false) hpN (paths bool (natgtb p N0) false)
+       hL (paths bool (natgtb L M0) false) B nat
+       (total2 n nat (paths bool (natgtb (sM (iter n (step K L p) (mkst N0 M0 L))) B) true))))
+   (given gk (lam L p N0 M0 h1p hpN hL B
+     (let G (currentclimbs K hK L p N0 M0 h1p hpN hL (succ B)) (tpair (pr1 G) (lin (pr2 G)))))))
+ ; and the live set never passes L: every major leaves exactly L
+ (elq currentlive (under gk (pi L nat p nat N0 nat M0 nat n nat hpN (paths bool (natgtb p N0) false) hL (paths bool (natgtb L M0) false)
+       (total2 x (paths bool (natgtb L (sU (iter n (step K L p) (mkst N0 M0 L)))) false)
+                 (paths nat (sN (iter n (step K L p) (mkst N0 M0 L))) N0))))
+   (given gk (lam L p N0 M0 n hpN hL
+     (ind (iterinv K hK L p N0 n (mkst N0 M0 L) hpN (mkinv L N0 (mkst N0 M0 L) (isreflnatleh L) hL (idpath N0)))
+       (lam h1 h2 h3 (tpair h1 h3)))))))
 
 (puts "gcsize: ok") (putc 10)
