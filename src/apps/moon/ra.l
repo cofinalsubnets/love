@@ -32,7 +32,8 @@
    (rapool g) (ragp g + ragf g)
    ; what a call clobbers: the caller-saved gp file and every float register the pool takes, but t32's d8 up
    ; and their odd halves
-   (racl g) (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g)))
+   (racl g) (wasm? g && !(abl? g 'wclob) ? '(r0 r1 f0 f1)
+               (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g))))
    ; the vregs lo.l mints: %nK on the gp file, %wK on the float file
    (lomk g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%n\(k)"))
    (lomkf g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%w\(k)"))
