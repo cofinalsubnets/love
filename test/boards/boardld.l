@@ -20,4 +20,4 @@
          set (map bread objs)
          lib (set + ldarch set (map bread ars) isa)
          runs (two? flash && !onram ? flash ram)
-         (ld-write out (ldbare32 isa runs lib ([["__stack_top__" top]] + syms) ()), 0))))
+         (ld-write out (ldbare32 isa runs lib ([["__stack_top__" top]] + syms) () ()), 0))))

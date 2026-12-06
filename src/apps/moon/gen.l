@@ -305,7 +305,8 @@
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
-                    (x64? g && 0 < o % tal g mty ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
+                    ; x87's class passes in memory
+                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
@@ -333,11 +334,16 @@
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
    ; the memory class: an aggregate past 16 bytes, passed wholly on the stack (x64 only; AAPCS64 differs)
    (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(aa32? g))
+   ; x64's aggregate of one x87 long double: passed in memory, answered on st(0) as the scalar is
+   (x8s? g ty) (x64? g && stru? ty && tsz g ty = 16 && x8leaf g ty)
+   (x8leaf g ty) (? (ty = 'f80) 1 (arr? ty) (<>>ty = 1 && x8leaf g <>ty)
+                    (stru? ty) (peep (g 'stag) <>ty 0 @ se (two? se && two? <se && !(two? ><se) && x8leaf g <>><<se))
+                    ())
    (asalign g ty) (peep (g 'stag) <>ty 0 @ e (two? e ? <>>e 8))        ; a struct tag's alignment
    (aslots g ty) (aup (tsz g ty) 8 >> 3)                              ; its eightbyte count
    ; a memory-class return: a hidden pointer as the first gp arg, filled and answered by the callee.
    ; AAPCS32 past 4 bytes (but a VFP seat's HFA, carried in s/d), SysV past 16
-   (sretm? g ty) (stru? ty && !(cxf32? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
+   (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
    (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
@@ -621,11 +627,13 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || av? g && llt? ty)     ; a value lo.l carries as the wide value's parts: avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128, x87's and avr's long long too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
-   (wbin ta tb) (? (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
+   (wbin ta tb) (? (ta = 'f128 || tb = 'f128) 'f128
+                   (ta = 'f80 || tb = 'f80) 'f80
+                   (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta (d128? tb) tb
                    (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
                    (llt? ta) ta tb)                 ; a word side converts to the wide side's type
@@ -1452,7 +1460,27 @@
                                          f)
                                       (rw >l D))))))))
              body2 (r3f ? (sav3 . body) body)
-             (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0))))))))
+             ; x64: the frame stays where it is the smaller code by 64 bytes: what moving each frame
+             ; access to rsp costs, a SIB and the displacement's width there against its width here,
+             ; less the link's 4. under that the link's instructions cost more than the bytes buy
+             (dsz o) (? (o = 0) 0 (-129 < o && o < 128) 1 4)
+             (cost l D)
+              (two? l ?
+                 (epi3? l @ n3
+                    (n3 ? (cost (drop n3 l) 0)
+                       (<l @ f
+                          (? !(two? f) (cost >l D)
+                             (<f = 'label) (cost >l (peep labt <>f D))
+                             (spadj? f && <f = 'sub) (cost >l (D + <>>>f))
+                             (spadj? f && <f = 'add) (cost >l (D - <>>>f))
+                             (peep a4base <f -1 @ bp
+                                ((0 <= bp && f bp == fb ?
+                                    (f (peep uoff <f -1) @ o (charm? o ? (1 + dsz (o + K + D) - max 1 (dsz o)) 0))
+                                    0)
+                                 + cost >l D))))))
+                 0)
+             (? (x64? g && vs && !(abl? g 'fkeep) && 68 <= cost body2 0) fs
+                (<fs . (vs ? (['sub 'sp 'sp K9] . rw body2 0) (rw body2 0)))))))))
 
    ; i386: an address laid only to be accessed through at once becomes that access by absolute
    ; address ('rip (sym k)), when nothing reads the address after
@@ -2657,6 +2685,34 @@
                   ; love has no nan: an invalid operation (0/0, inf-inf, 0*inf) answers (), and C's is +qnan
                   ((op @ '+ (a + b) '- (a - b) '* (a * b) (a / b)) @ v (gem? v ? v 'nan))))
            'bad))))
+   ; -- binary128 and x87 constants: a tree of that type folded to its bits, each op exact then
+   ; rounded once (lex.l's fwop); an operand of another type folds in its own and widens. x87's
+   ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
+   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128 || t = 'f80) ['un 'neg x] (qty? x)
+                 ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
+   (qfw k) (k = 'f80 ? [63 15] [112 15])           ; k the laid type, 'f128 or 'f80
+   (gldk g) (x64? g ? 'f80 'f128)                   ; the wide long double a target lays, where it lays one
+   ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
+   (qd k v) (qfw k @ [f w]
+              (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
+                                                 r (fround (fsgn u 52 11) (abs <r) <>r f w)))
+                 (fexactw v f w)))
+   (qfold tm k e)
+    (? (atom? e) 'bad
+       ; an integer tree (icfold refuses a float inside) at its C types, each cast wrapping
+       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd k v) 'bad)) i (qd k (cfold tm e @ () (qun tm e i) c c)))
+       (qfw k @ [f w]
+          (e @ ['fq b] b
+               ['cast _ x] (qfold tm k x)
+               ['un _ x] (qfold tm k x @ 'bad 'bad b (b ^ (1 << (f + w))))
+               ['bin op a b] (qfold tm k a @ 'bad 'bad x (qfold tm k b @ 'bad 'bad y (fwop f w op x y @ () 'bad r r)))
+               _ 'bad)))
+   ; icfold's integer as its C type reads it, where parse's typed fold declines: an unsigned one's
+   ; wrapped negative is its modulus's
+   ; (floor's tw is a thumb encoder's name here)
+   (qun tm e i) (icty tm e @ t (tusg? t && i < 0 ? (i + (1 << (8 * (trank t @ 1 (tmint tm) 2 (tmlong tm) 3 (tmll tm) 16)))) i))
+   ; the folded bits as the value's 16 bytes' integer
+   (qlay k b) (k = 'f80 ? (fx80 b) b)
    ; a constant int expression's C type, as parse reads the source (suffixed literals arrive cast) | ()
    (icty tm e)
     (: (both a b) (icty tm a @ ta (icty tm b @ tb (ta && tb ? (puac tm ta tb))))
@@ -2692,6 +2748,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
+     (ty = 'f128 || ty = 'f80) (qfold (gtm g) ty ini @ 'bad 'bad b (les 16 (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)
@@ -3066,31 +3123,41 @@
    (dblab g d) (u64 (fbits d) @ u
                   (pin (g 'dbls) u 1,
                    dbname u))
-   ; a little-endian byte gather (T)p[0] | (T)p[1] << 8 | .. off one unsigned char pointer: one load
+   ; a byte gather p[0] | p[1] << 8 | .. off one unsigned char pointer is one load, and in the
+   ; other order that load reversed, where a reverse is one instruction. a wasm load takes any address
    (gather g env e)
-    (!(x64? g || a64? g) || abl? g 'gath || sal? g ? ()
-       (: (orl x) (x @ ('bin '| a b) (orl a + orl b) [x])
-          (unc x) (x @ ('cast _ y) (unc y) x)
-          (kn x) (knum g x @ k (two? k && charm? <k ? <k))
-          ; a term -> [base byte shift type] | ()
-          (trm x)
-           (: sy (x @ ('bin 'shl y2 kx) (kn kx @ s (charm? s ? [y2 s])) [x 0])
-              (!(two? sy) ? ()
-                 (: y <sy ct (y @ ('cast t _) t ()) d (unc y)
-                    (!(two? d && <d = 'deref && elem (rotty g env d) '(uchar cchar)) ? ()
-                       (: A <>d
-                          bk (A @ ('bin '+ b9 kx) (kn kx @ k (charm? k ? [b9 k]))
-                                  ('bin '+ kx b9) (kn kx @ k (charm? k ? [b9 k]))
-                                  [A 0])
-                          (two? bk ? [<bk <>bk <>sy ct]))))))
-          ts (map trm (orl e))
-          n #ts
-          (!(elem n '(2 4 8)) || !(foldl (a \ t \ a && two? t) 1 ts) ? ()
-             (: B <<ts T (ts 0 3)
-                (fit t) (<t = B && <<t = 'var && t 2 = 8 * <>t && t 3 = T)
-                (!(foldl (a \ t \ a && fit t) 1 ts) || !(elem T ints9) || pair? g T ||
-                 tsz g T < n || !(sort (map (t \ <>t) ts) = jot n) ? ()
-                   ['cast T ['deref ['cast ['ptr (n @ 2 'ushort 4 'uint 'ulong)] B]]])))))
+    (!(x64? g || a64? g || wasm? g) || abl? g 'gath || sal? g ? ()
+       (: (kn x) (knum g x @ k (two? k && charm? <k ? <k))
+          ; no byte reaches the sign bit or past the type: a cast or a shift on the way kept every one
+          (top ts w s) (all (t \ t 2 + 8 <= w - s) ts)
+          ; a tree's value as bytes -> [terms w s] | (): a term [base offset bit], the tree's type w bits, s its sign bit
+          (fl x)
+           (x @ ('bin '| a b) (fl a @ () () [ta wa sa] (fl b @ () () [tb wb sb]
+                                 [(ta + tb) (max wa wb) (? (wa = wb) (sa * sb) (wa < wb) sb sa)]))
+                ('bin 'shl y kx) (kn kx @ k (charm? k && 0 <= k ?
+                                    (fl y @ () () [ts w s] (map (t \ [<t <>t (t 2 + k)]) ts @ t2 (top t2 w s ? [t2 w s])))))
+                ('cast t y) (elem t ints9 && !(pair? g t) ?
+                               (fl y @ () () [ts _ _]
+                                  (: w (8 * tsz g t) s (elem t '(uchar ushort uint ulong ullong) ? 0 1)
+                                     (top ts w s ? (w < 32 ? [ts 32 1] [ts w s])))))
+                ('deref A) (elem (rotty g env x) '(uchar cchar) ?
+                              (: bk (A @ ('bin '+ b9 kx) (kn kx @ k (charm? k ? [b9 k]))
+                                         ('bin '+ kx b9) (kn kx @ k (charm? k ? [b9 k]))
+                                         [A 0])
+                                 (two? bk && two? <bk && <<bk = 'var ? [[[<bk <>bk 0]] 32 1])))
+                _ ())
+          (fl e @ () ()
+             [ts w s]
+              (: n #ts B <<ts
+                 so (sort (map (t \ <>t) ts)) o0 <so
+                 l8 (tsz g 'ulong = 8)
+                 T (? (w = 32) (s ? 'int 'uint) l8 (s ? 'long 'ulong) (s ? 'llong 'ullong))
+                 ld ['deref ['cast ['ptr (n @ 2 'ushort 4 'uint (l8 ? 'ulong 'ullong))] (o0 = 0 ? B ['bin '+ B ['num o0]])]]
+                 (? (!(elem n '(2 4 8)) || !(all (t \ <t = B) ts) || map (o \ o - o0) so != jot n || pair? g T) ()
+                    (all (t \ t 2 = 8 * (<>t - o0)) ts) ['cast T ld]
+                    (!(wasm? g) && all (t \ t 2 = 8 * (n - 1 - (<>t - o0))) ts)
+                     ['cast T ['call ['var (n @ 2 "__builtin_bswap16" 4 "__builtin_bswap32" "__builtin_bswap64")] [ld]]]
+                    ())))))
    (lbmen fs l) (!(two? fs) ? 0 ((two? <fs && elem l <fs ? 1 0) + lbmen >fs l))   ; forms naming l
    ; the reciprocal divide (Granlund-Montgomery, libdivide's derivation) -> [M shift add?]; add?
    ; is the case where M wants a 65th bit, folded back by hand. M comes back as its signed representative
@@ -5287,7 +5354,14 @@
                      ; on xtensa, whose call0 reaches words alone
                      an (peep (g 'aligns) nm 2 @ a (max (max a (xt? g || mp? g ? 4 2)) (falgn g)))
                      pf (pfeof g nm)
-                     r' (x64? g ? (lheads r) r)
+                     ; wasm: under its label a function says the argument registers it reads and the
+                     ; answers it leaves, the link's to shape its type by; a variadic one reads them all
+                     r' (? (x64? g) (lheads r)
+                           (wasm? g && two? r && <r = ['label (name nm)])
+                            (: va (g 'lova) rr (g 'loret)
+                               (top t) (foldl (a \ x \ max a (peep t x 0)) 0 rr)
+                               (<r . ['sig (va ? 8 (g 'vagp)) (va ? 8 (g 'vaxmm)) (top {'r0 1 'r1 2}) (top {'f0 1 'f1 2})] . >r))
+                           r)
                      fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r') r')
                           + (wasm? g ? () (catmap (a \ [['label (fn-end a)] ['label (fn-type a)]]) (nm . map (f \ <>f) al2))))   ; elf's size and type
                      ; a fn that named its section leaves .text for that stream, its align riding out as the section's grain

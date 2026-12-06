@@ -2050,7 +2050,7 @@ love_noinline static struct g *k_paper(struct g *g) {
   return k_charms(g, v, 2); }
 // (kgrab 1) grabs the held paper's pointer, at its middle; (kgrab 0) lets it go; (kgrab (x y))
 // puts it there -> 1, 0 when the paper is not held
-static lvm(lvm_kgrab) {
+love_klvm(lvm_kgrab) {
   word const a = Sp[0];
   if (!kkb.hold) love_musttail return Answer(putcharm(0));
   if (chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))))
@@ -2062,7 +2062,7 @@ static lvm(lvm_kgrab) {
   love_musttail return Answer(putcharm(1)); }
 // (kshow cask y0 y1): rows y0..y1 of a screen-sized paper (32-bit pixels, as paint.c lays them)
 // -> the rows shown; 0 when the paper is not held or no longer fits
-static lvm(lvm_kshow) {
+love_klvm(lvm_kshow) {
   uintptr_t n = 0;
   uint8_t const *s = cask_bytes(Sp[0], &n);
   uintptr_t const w = kfb.width, h = kfb.height;
@@ -2092,9 +2092,9 @@ love_noinline static struct g *k_scanev(struct g *g) {
     return k_charms(g, v, 4); }
   int const c = k_scan_pop();
   return g->sp[0] = c < 0 ? ZeroPoint : putcharm(c), g; }
-static lvm(lvm_kpaper) {
+love_klvm(lvm_kpaper) {
   LvmCall(g, k_paper) }
-static lvm(lvm_kscan) {
+love_klvm(lvm_kscan) {
   LvmCall(g, k_scanev) }
 
 static lvm(lvm_tty) {
@@ -2110,6 +2110,10 @@ static lvm(key) {
  int b = kqpop();
  Sp[0] = putcharm(b < 0 ? 0 : b);
  love_musttail return Next(1); }
+
+// (ktext _): the console's next typed byte, 0 for none, as screen.c's answers a tty's
+love_klvm(lvm_ktext) {
+ love_musttail return Ap(key, g); }
 
 // (color fg bg): xterm-256 indices, the attribute and every cell on screen; two in, one out
 static lvm(color) {
@@ -2174,11 +2178,7 @@ static union u
   nif_kopenpty[] = {{lvm_kopenpty}, {lvm_ret0}},
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
-  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}},
-  nif_kpaper[] = {{lvm_kpaper}, {lvm_ret0}},
-  nif_kshow[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kshow}, {lvm_ret0}},
-  nif_kscan[] = {{lvm_kscan}, {lvm_ret0}},
-  nif_kgrab[] = {{lvm_kgrab}, {lvm_ret0}};
+  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}};
 
 // in address order and merged, whatever order the map gave
 static bool meminit(void) {
@@ -2255,11 +2255,6 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
   {"kpump", {.k = nif_kpump}},
-  // window.l's kwin-events
-  {"kpaper", {.k = nif_kpaper}},
-  {"kshow", {.k = nif_kshow}},
-  {"kscan", {.k = nif_kscan}},
-  {"kgrab", {.k = nif_kgrab}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},
   {"efi-read", {.k = nif_efi_read}},
@@ -2267,9 +2262,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},
   {"gpio_put", {.k = nif_gpio_put}},
-  {"gpio_get", {.k = nif_gpio_get}},
-  // the console's next typed byte, as screen.c's dri-text answers it
-  {"ktext", {.k = nif_key}} };
+  {"gpio_get", {.k = nif_gpio_get}} };
 
 // the kore cat is read off the ramfs at boot: only the order is baked
 static char const src_korelist[] =

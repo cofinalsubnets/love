@@ -9,8 +9,8 @@
         v @ (g . _) [(g 'lolawn) (g 'lolaw)] _ 'bad))
    ; a source through the default backend refused, or griped at
    (lnay src) (cparse <>(clex src) @ r (okv? r ? (cgen <>r <>>r <>>>r <>>>>r () 'x64) @ () 1 x (gripe? x)))
-   ; a planted fn's vregs spelt n0 n1 ..
-   (lv fs) (map (f \ map (x \ (nom? x && (show x @ t (1 < #t && t 0 = 110 && 48 <= t 1 <= 57)) ? (name "%\(show x)") x)) f) fs)
+   ; a planted fn's vregs spelt n0 n1 .., marked in g as a mint marks them
+   (lv fs) (map (f \ map (x \ (nom? x && (show x @ t (1 < #t && t 0 = 110 && 48 <= t 1 <= 57)) ? (lomark g 0 (name "%\(show x)")) x)) f) fs)
    g (cparse <>(clex "int main() { return 0; }") @ r <(cgen-core <>r <>>r <>>>r <>>>>r () 'x64))
    ; the corpus: calls on the stack and in registers, aggregates, varargs, the wide pair, control, asm,
    ; floats, VLAs, complex, small memset and memcpy
@@ -91,6 +91,11 @@
          tl ['(ld r3 r4 -8) '(mov sp r4) '(pop r4)]
          (elem '(mov r3 r0) (unframe g (hd + ['(mov r3 r0) '(mov r10 r3) '(cmp r3 0) '(br eq L) '(mov r0 r3) '(label L)] + tl + ['(ret)])) &&
           elem '(mov r10 r0) (unframe g (hd + ['(mov r3 r0) '(mov r10 r3)] + tl + ['(jmpr r10)]))))
+      ; x64 keeps the frame where its slots are the shorter code off r4 by 64 bytes, and drops it under that
+      (: hd ['(label f) '(push r4) '(mov r4 sp) '(sub sp sp 512)]
+         tl ['(mov sp r4) '(pop r4) '(ret)]
+         (far n) (map (i \ ['st 'r4 (-8 * (i + 1)) 'r0]) ^n)
+         (elem '(push r4) (unframe g (hd + far 24 + tl)) && !(elem '(push r4) (unframe g (hd + far 8 + tl)))))
       ; a spill slot its register still holds: the reload past a call that keeps it goes, and the store back
       ; of it, until a label
       (rakeep (pin g 'rasls '(-16)) [['st 'r4 -16 'r3] ['call 'f] ['ld 'r3 'r4 -16] ['add 'r0 'r0 'r3] ['st 'r4 -16 'r3]

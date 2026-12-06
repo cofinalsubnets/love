@@ -355,6 +355,29 @@
              "__LDBL_MAX__=3.40282346638528859811704183484516925e+38L")
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
+   ; where a long double is binary128, clang's values for it
+   stdf128
+    '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=36"
+      "__LDBL_MANT_DIG__=113" "__LDBL_DIG__=33" "__LDBL_DECIMAL_DIG__=36"
+      "__LDBL_MIN_EXP__=(-16381)" "__LDBL_MIN_10_EXP__=(-4931)" "__LDBL_MAX_EXP__=16384" "__LDBL_MAX_10_EXP__=4932"
+      "__LDBL_MIN__=3.36210314311209350626267781732175260e-4932L"
+      "__LDBL_MAX__=1.18973149535723176508575932662800702e+4932L"
+      "__LDBL_EPSILON__=1.92592994438723585305597794258492732e-34L"
+      "__LDBL_DENORM_MIN__=6.47517511943802511092443895822764655e-4966L"
+      "__LDBL_NORM_MAX__=1.18973149535723176508575932662800702e+4932L")
+   ; where it is x87's extended
+   stdf80
+    '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=21"
+      "__LDBL_MANT_DIG__=64" "__LDBL_DIG__=18" "__LDBL_DECIMAL_DIG__=21"
+      "__LDBL_MIN_EXP__=(-16381)" "__LDBL_MIN_10_EXP__=(-4931)" "__LDBL_MAX_EXP__=16384" "__LDBL_MAX_10_EXP__=4932"
+      "__LDBL_MIN__=3.36210314311209350626e-4932L"
+      "__LDBL_MAX__=1.18973149535723176502e+4932L"
+      "__LDBL_EPSILON__=1.08420217248550443401e-19L"
+      "__LDBL_DENORM_MIN__=3.64519953188247460253e-4951L"
+      "__LDBL_NORM_MAX__=1.18973149535723176502e+4932L")
+   (lddefs tgt os l6 l)
+    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f80 stdf80 ()))
+       (!own ? l (: (key d) <(usplit 61 d) ks (map key own) (filter (d \ !(elem (key d) ks)) l + own))))
    (stddefs tgt sw)
     (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
     (modeldefs (tmrow tgt) +
@@ -437,8 +460,8 @@
    gnudefs '("__GNUC__=8" "__GNUC_MINOR__=1" "__GNUC_PATCHLEVEL__=0" "__GNUC_STDC_INLINE__=1")
    ; bool/true/false bare, as C23; an iso -std keeps them plain names
    (booldefs dia) (dia != 'c && '("bool=_Bool" "true=1" "false=0"))
-   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc})
-    (un ? (stddefs tgt sw + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + stddefs tgt sw
+   (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc 'ld64 l6})
+    (un ? (lddefs tgt os l6 (stddefs tgt sw) + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + lddefs tgt os l6 (stddefs tgt sw)
                  ; our libc carries its whole surface on every kernel: a source asks it, not the kernel
                  + '("LvMoonlibc=1")
                  + (dia = 'moon && '("__moon__=1"))       ; the dialect's own macro: extensions on
@@ -468,7 +491,7 @@
        (f ? ["__FILE__=\(q)" "__BASE_FILE__=\(q)"]))
    ; the shared front end: source -> (1 ast stag sigs ..) | a fatal exit. the -D lines prepend
    ; to the text before the one lex, stamped 1-k..0, so every source line keeps its number
-   (cc-parse src (t @ {'is is 'ds ds 'tgt tgt 'os os 'vb vb 'dia dia 'swch sw 'mpm mp 'uch uc 'ssp sp 'fis fi 'dbg dbg}))
+   (cc-parse src (t @ {'is is 'ds ds 'tgt tgt 'os os 'vb vb 'dia dia 'swch sw 'mpm mp 'uch uc 'ssp sp 'fis fi 'dbg dbg 'ld64 l6}))
     (: ds9 (cc-defs t + filedef src mp + fincs fi)
        ; `-` is stdin, for every door; cdir answers "" (the cwd). then disk, then vb by key
        r (src = "-" ? [1 (slurp in)]
@@ -485,7 +508,7 @@
        _ (okv? lx || ccdie lx src "cc: lex error in \(src)")
        pp (mprof 'cpp (_ \ cpp <>lx (name \ sys? \ incload vb is (cdir src) name sys?) src))
        _ (okv? pp || ccdie pp src "cc: preprocessor error in \(src)")
-       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
+       ps (mprof 'parse (_ \ cparse-o <>pp tgt dia {'swch sw 'uch (uchar? tgt uc) 'ssp sp 'lazy 1 'dbg dbg 'os os 'ld64 l6}))   ; the target sizes pointers/longs at the ABI width; the dialect says what grammar
        (okv? ps || ccdie ps src "cc: parse error in \(src)",
         ; a file-scope asm's .incbin (kernel/configs.c) reads its file as a .s does
         (ps 1 @ a (<ps . (<a . (asm ? (<>a + [['tasm atx]]) (map (f \ (f @ ('tasm t) ['tasm (incbins t is src)] f)) <>a)) . >>a) . >>ps))))
@@ -619,7 +642,7 @@
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
              'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
-             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16]}
+             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 16]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()
                   (show ty @ k (peep tb k -1 @ i (? (0 <= i) i
@@ -639,7 +662,7 @@
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
        lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix ty)]) bs) in sp]) (f 1)) (f 2)])) {} lv)
        [(map tb ^(tb 'n)) vs sg lt])
-   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg}))
+   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
        [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
@@ -661,6 +684,14 @@
                  xs (map ([nm forms ro] \ objsec-named nm forms ro) xsecs
                      + map ([nm forms al] \ objsec-code nm forms al) xfns'   ; ..and the fns that named a section
                      + bpsecs bp + cfsecs cf tgt)
+                 ; -ffunction-sections, -fdata-sections: each lane cut at the names laid in it
+                 ; 'auto: on where moon links what it lays (the runtime's members, a one-step
+                 ; build), off for a -c object another link may place, as gcc's
+                 (on? v) ((v = 1) || ((v = 'auto) && !(peep t 'c ())))
+                 cuts ((on? ffs ? [".text"] ()) + (on? fds ? [".data" ".rodata" ".bss"] ()))
+                 (cut ss) (two? cuts ? (o-cut ss cuts (fns + gns + lnames)
+                                             (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))
+                                             (tgt = 'xtensa)) ss)
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
@@ -672,10 +703,10 @@
                     (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
                        (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' weaks])))
                     (elf32? tgt)
-                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (objsecs3 tgt tforms' dforms nforms iforms bforms rforms @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
+                    (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
                           (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () () () (asmax 5)])))
-                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (objsecs4 tforms' dforms nforms iforms bforms rforms)) + xs) <at)
+                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
                               (ua || us || dbg ? (fnames + lnames + map cap xfns') ()))))
@@ -1101,10 +1132,13 @@
    ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
    ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
    ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none.
-   ; avrdi.o: long long's, over di.c and dicvt.c, a long long in r25:r18 and the right one in
-   ; r17:r10 where the body's C wants them already; add, subtract, compare, negate and rotate laid
-   ; here, the compares answering in SREG, the _s8 forms taking a signed byte in r26
+   ; long long's, a long long in r25:r18 and the right one in r17:r10 where the body's C wants them
+   ; already: avr__muldi3.o and kin, a member a helper over di.c's and dicvt.c's L_ blocks, so a
+   ; link pays for what it calls; avrdi.o's add, subtract, compare, negate and rotate laid here, the
+   ; compares answering in SREG, the _s8 forms taking a signed byte in r26
    ; avrbit.o: popcount, parity, clz, ctz, ffs and bswap over bits.c, each operand where its body wants it
+   avr-dis '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3
+             __floatdisf __floatundisf __fixsfdi __fixunssfdi)
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
        hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
@@ -1113,9 +1147,8 @@
               (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
                    '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
                      __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
-             (nm = "avrdi.o")
-              (map (h \ [h (elem h '(__floatdisf __floatundisf) ? hl dl) ()])
-                   '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3 __floatdisf __floatundisf __fixsfdi __fixunssfdi))
+             (nm = "avrdi.o") ()
+             (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
              [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
@@ -1327,6 +1360,7 @@
        ndir (disk ? "\(home)lib/moonlibc/" "lib/moonlibc/")
        inc  (disk ? "\(home)include/" "include/")
        (dotobj n) (dotc? n ? "\(snip n 0 (#n - 2)).o" n)
+       (src-text p) (? disk (uread p @ q (two? q ? (q 1) "")) (vb p @ h (string? h ? h "")))
        (swap47 s) (: n #s c (cask n)
                      _ (pour c 0 s 0 n)
                      (each ^n (i \ peep c i 0 = 47 && pin c i 95), string c))
@@ -1344,17 +1378,22 @@
                              (dotc? sub ? (a + [[(dotobj (swap47 sub)) k]]) a))
                   () (sort (filter (k \ starts? k d) (keys vb)))))
        ; the 32-bit isas have no 64-bit divide: gen calls rt.c's __udivdi3 and kin. avr's runtime
-       ; is its helpers alone, under libgcc's names, and avrhw.o, avrmul.o, avrdi.o and avrbit.o laid here
-       (? (tgt = 'avr) (map ((a b) \ [a b [inc]]) (nlmems (disk ? "\(home)lib/avr/" "lib/avr/")) + [["avrhw.o" "" ()] ["avrmul.o" "" ()] ["avrdi.o" "" ()] ["avrbit.o" "" ()]])
+       ; is its helpers alone, under libgcc's names: a file's L_ blocks a member each, compiled
+       ; with its L_ defined, and avr-hw's members laid here
+       (? (tgt = 'avr) (foldl (a \ [o p] \ (: ls (filter (l \ starts? l "#ifdef L_") (lines (src-text p)))
+                                              (a + (two? ls ? (map (l \ (snip l 9 #l @ x ["\(snip o 0 (#o - 2))_\(x).o" p [inc] ["L_\(x)"]])) ls)
+                                                              [[o p [inc]]]))))
+                              () (nlmems (disk ? "\(home)lib/avr/" "lib/avr/"))
+                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
-   (rtflags tgt os vb is) (pins (fseed tgt 'moon) 'os os 'is is 'vb vb)
+   (rtflags tgt os vb is ds) (pins (fseed tgt 'moon) 'os os 'is is 'ds ds 'vb vb)
    ; one roster member, compiled -> [name bytes]
    (rtmem1 tgt os vb e)
-    (: nm (e 0) src (e 1) is (e 2)
+    (: nm (e 0) src (e 1) is (e 2) ds (e 3)
        [nm (!#src ? (elf-flat (tgt = 'avr ? (avr-hw nm) (mksys-bytes tgt)))
-                    (elf-flat (cc-objbytes src (rtflags tgt os vb is))))])
+                    (elf-flat (cc-objbytes src (rtflags tgt os vb is ds))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
    (rtpull srcs tgt os nostd vb imp? bare rtd)
@@ -1469,7 +1508,7 @@
         0))
    (cc-link ins dst t) (t 'tgt @ 'wasm (cc-wasm ins dst t) (cc-link-elf ins dst t))
    (cc-link-elf ins dst (t @ {'is is 'ds ds 'tgt tgt 'os os 'pie pie 'org org 'dorg dorg
-                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'fws fws 'static static 'ip ip 'xk xk}))
+                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'fws fws 'static static 'ip ip 'xk xk 'gcs gc}))
     ; a BSD links where mksys lays the translation tail (impl.h's LvOsTranslate):
     ; x64, a64 and rv64. elsewhere os.c has no tables for it, so it is refused here
     (: _ (elem os '(freebsd netbsd) && !(elem tgt '(x64 a64 rv64))
@@ -1541,13 +1580,13 @@
        set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd)))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
-       ps (? av (trap (_ \ ldbare32 tgt runs set () relo) 0
+       ps (? av (trap (_ \ ldbare32 tgt runs set () relo gc) 0
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
-             arm? (ldbare32 tgt runs set () relo)
-             mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod)
+             arm? (ldbare32 tgt runs set () relo gc)
+             mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod gc)
              (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
-             (ldlink tgt pie org set prod rdme (elem 'sfp xk)))
+             (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
@@ -1616,8 +1655,7 @@
             "-fno-stack-clash-protection" "-fno-addrsig" "-fno-ident"
             "-fno-dwarf2-cfi-asm" "-fno-semantic-interposition" "-fintegrated-as" "-fno-integrated-as"
             "-fvisibility=default" "-fstrict-flex-arrays" "-fms-extensions")
-   fhint '("-ffunction-sections" "-fno-function-sections" "-fdata-sections" "-fno-data-sections"
-           "-fconserve-stack" "-fno-inline-functions-called-once" "-fno-partial-inlining"
+   fhint '("-fconserve-stack" "-fno-inline-functions-called-once" "-fno-partial-inlining"
            "-fno-tree-vectorize" "-fno-unroll-loops" "-fno-reorder-blocks" "-fno-gcse"
            "-fno-var-tracking" "-fno-var-tracking-assignments" "-fcolor-diagnostics"
            "-fverbose-asm" "-fno-verbose-asm"                    ; -S's comments, of which it lays none
@@ -1628,7 +1666,7 @@
              starts? a "-fdiagnostics-" || starts? a "-fmessage-length=" || starts? a "-fdebug-prefix-map=")
    ; the -m flags taken as they stand: x64 never stores below sp, a tuning is a hint, and a long
    ; double already lays as a double
-   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=" || a = "-mlong-double-64")
+   (mok? a) (a = "-mno-red-zone" || a = "-mred-zone" || starts? a "-mtune=")
    (nostd? a) (a = "-nostdlib" || a = "-nostartfiles" ||
                a = "-nodefaultlibs" || a = "-ffreestanding")
    ; -mbranch-protection's words: clang's leaf, b-key, pc and standard (gcs) have no lane here
@@ -1647,7 +1685,7 @@
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
-                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu ()}
+                   'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs 1 'ffs 'auto 'fds 'auto}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
    (flags as t)
@@ -1681,6 +1719,15 @@
           ((a . r) && elem a '("-Wl,-z,noexecstack" "-Wl,-znoexecstack")) (flags r t)
           ; the link warns of nothing, so there is no warning to make fatal (kbuild's host link)
           ("-Wl,--fatal-warnings" . r) (flags r t)
+          ; the sections no root reaches, dropped from the link
+          ("-Wl,--gc-sections" . r) (flags r (pin t 'gcs 1))
+          ; a function, and a datum, a section of its own: what --gc-sections, on for an
+          ; executable unless refused, drops. unasked, a -c object is cut not
+          ("-ffunction-sections" . r) (flags r (pin t 'ffs 1))
+          ("-fno-function-sections" . r) (flags r (pin t 'ffs ()))
+          ("-fdata-sections" . r) (flags r (pin t 'fds 1))
+          ("-fno-data-sections" . r) (flags r (pin t 'fds ()))
+          ("-Wl,--no-gc-sections" . r) (flags r (pin t 'gcs ()))
           ; the exports and run path only a loader reads: nothing to a static link, refused
           ; at the end of the line on a dynamic one
           ; the wasm link's face: a named export is a root of its drop, --export-all lays and
@@ -1891,6 +1938,8 @@
           ("-Werror" . r) (flags r (pin t 'werr 1))
           ((a . r) && tol? a) (flags r t)
           ((a . r) && (fok? a || mok? a)) (flags r t)
+          ; a long double laid as a double where it is binary128; already one elsewhere
+          ("-mlong-double-64" . r) (flags r (pin t 'ld64 1))
           ; a bare `-` is an input, the source on stdin
           ("-" . r) (flags r (fpush t 'ins "-"))
           ((a . _) && (starts? a "-f" || starts? a "-m")) (udie 2 "cc: \(a) -- mooncc does not honour it")
