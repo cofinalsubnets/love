@@ -1034,8 +1034,12 @@
       (wt r) +(r 1)
       (best rs) (sort (map (r \ [(wt r) r]) rs) @ ((_ r) . _) r ())
       (comb p q j) (: a ((p 0) j) b (0 - (q 0) j) (dn [(vadd (vsc b (p 0)) (vsc a (q 0))) (vadd (vsc b (p 1)) (vsc a (q 1)))]))
-      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs)
-                    (el-cat (filter (r \ (r 0) j <= 0) rs) (catmap (p \ map (q \ comb p q j) neg) pos)))
+      ; an equation, a row whose negation is also a row, eliminates j by substitution and adds no rows
+      (twin pos neg) (pos @ (p . w) (: n (map (x \ 0 - x) (p 0)) (filter (q \ (q 0) = n) neg) @ (q . _) [p q] (twin w neg)) ())
+      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs) z (filter (r \ (r 0) j == 0) rs)
+                    (twin pos neg @ [p q]
+                     (el-cat z (el-cat (map (r \ comb p r j) (filter (r \ r != q) neg)) (map (r \ comb r q j) (filter (r \ r != p) pos))))
+                     (el-cat z (catmap (p \ map (q \ comb p q j) neg) pos))))
       (fm rs j n) (: ok (filter ok? rs)
                    (? (two? ok) ((best ok) 1) (j > n || #rs > 4000) () (fm (step rs j) (j + 1) n)))
       (lams k) (k < 1 ? () ((k - 1) . lams (k - 1)))
