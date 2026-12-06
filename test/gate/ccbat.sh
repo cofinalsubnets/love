@@ -300,16 +300,16 @@ case $tgt in
       300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes
       345-jmpsave 348-libcmore 353-intuint 354-idioms 356-vafnval 390-qualon callpark"
     # undefined on a 16-bit int (a shift past it, a copy past an array sized by a long, bytes read
-    # past a 2-byte int or a 4-byte double), refused at one level only, past the 328p's 2 KB of ram,
-    # or near a minute on qemu's uno
-    skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 207-repstring
+    # past a 2-byte int or a 4-byte double, a tag in the low bits of an array nothing aligns),
+    # refused at one level only, past the 328p's 2 KB of ram, or near a minute on qemu's uno
+    skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 172-condsplice 207-repstring
       215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
       351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
       109-dstore 119-enumbf 121-truthint 122-uintcmp 123-predef 124-promsz 126-clitbound 128-bswap
       133-popcount 136-c11 138-ucn 140-fsuffix 141-structlabel 142-syntax 144-gnubuiltins
-      145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl 172-condsplice
+      145-attrpos 155-kprop 167-astinline 169-littype 170-constfold 171-exprinl
       175-offsetof 189-asmbits 192-anonunion 193-bswapcase 196-locallabel 197-ffsdigit
       202-asmdeadimm 209-procasm 212-narrowstore 213-postinc 214-bytegather 218-unsignedtypes
       224-uprom 231-packunion 259-mode 263-swrap-table 268-overflow-p 271-asm-vector 284-asm-kr 287-sexpr-asm
@@ -318,9 +318,8 @@ case $tgt in
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
       375-splitcall 377-copyfwd 378-extbounds 380-initcover 381-lowhalf 382-coalesce 384-ptrstep
       396-swprune 397-typefacts"
-    # gcc takes a null pointer's compare as no constant; its long double is 8 bytes, wanting a libgcc's
-    # binary64 helpers, where moon's is a double's 4
-    nogcc="123-predef 250-nullcmp-static 405-ldouble"
+    # gcc takes a null pointer's compare as no constant; 123's double is binary32 there
+    nogcc="123-predef 250-nullcmp-static"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on
     { echo 'int cc_main(int, char **);'
       echo 'int main(void){ static char n[] = "t", *av[] = { n, 0 }; int r = cc_main(1, av);'

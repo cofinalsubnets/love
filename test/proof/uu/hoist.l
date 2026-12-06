@@ -23,7 +23,7 @@
    (lam T l (ind l (lam z rfl) (lam x t ih (lam z (trans (ih (succ z)) (natplusnsm (llen T t) z)))))))
  (elq lunseenbound (pi U (list nat) s (list nat) (paths bool (natgtb (succ (llen nat U)) (lunseen U s)) true))
    (lam U s (trans (sym (cong (lam w (natgtb (succ (llen nat w)) (lunseen U s))) (lfiltrue nat U)))
-     (lfiltlen (lam a true) (lam y (negb (lmem y s))) (lam y h rfl) U))))
+     (lfiltlen (lam a true) _ (lam y h rfl) U))))
  (elq lposcat (pi x nat l (list nat) m (list nat) h (paths bool (lmem x l) false)
        (paths nat (lpos x (lcat nat l (lcons nat x m))) (succ (llen nat l))))
    (lam x l m (ind l

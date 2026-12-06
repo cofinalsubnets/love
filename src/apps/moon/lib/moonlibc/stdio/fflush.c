@@ -7,19 +7,6 @@ static long __wall(int fd, unsigned char const *p, long n) {
     if (k < 0) { if (errno == EINTR) continue; return -1; }
     i += k; }
   return i; }
-/* a memory stream's write: buf keeps room for the nul past len */
-static int __mput(FILE *f, void const *p, size_t n) {
-  if ((size_t) (f->cap - f->len) <= n) {
-    size_t c = (size_t) f->cap * 2;
-    if (c <= f->len + n) c = f->len + n + 1;
-    unsigned char *b = realloc(f->buf, c);
-    if (!b) { f->err = 1; return EOF; }
-    f->buf = b; f->cap = (int) c; }
-  memcpy(f->buf + f->len, p, n);
-  f->len += (int) n;
-  f->buf[f->len] = 0;
-  *f->mp = (char *) f->buf; *f->ms = (size_t) f->len;
-  return 0; }
 static int __fdrain(FILE *f) {
   if (f->len == 0 || f->mp) return 0;
   long n = f->len;
@@ -60,7 +47,7 @@ int setvbuf(FILE *f, char *buf, int mode, size_t size) {
  * and the == catches the fill */
 int fputc(int c, FILE *f) {
   unsigned char b = (unsigned char) c;
-  if (f->mp) return __mput(f, &b, 1) ? EOF : b;
+  if (f->mp) return f->put(f, &b, 1) ? EOF : b;
   if (!f->cap) { if (__wall(f->fd, &b, 1) < 0) { f->err = 1; return EOF; } return b; }
   f->buf[f->len++] = b;
   if (f->len == f->cap || (f->line && b == 10))
@@ -69,7 +56,7 @@ int fputc(int c, FILE *f) {
 size_t fwrite(void const *p, size_t sz, size_t n, FILE *f) {
   size_t total = sz * n;
   if (total == 0) return 0;
-  if (f->mp) return __mput(f, p, total) ? 0 : n;
+  if (f->mp) return f->put(f, p, total) ? 0 : n;
   if (!f->cap || total >= (size_t) f->cap) {
     if (__fdrain(f)) return 0;
     if (__wall(f->fd, p, (long) total) < 0) { f->err = 1; return 0; }

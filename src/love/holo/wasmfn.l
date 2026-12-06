@@ -201,6 +201,8 @@
      'mulo (w-mulo (f 1) (f 2) (f 3) (f 5) d)
      ('shl || 'shr || 'sar || 'rol || 'ror || 'shlv || 'shrv || 'sarv || 'rorv)
            (w-val (f 1) + w-val (f 2) + [[(w-alu <f)]] + w-set (f 1))
+     ('ror4 || 'rorv4)                                   ; the 32-bit rotate, zero-extending
+           (w-val (f 1) + '((i32.wrap_i64)) + w-val (f 2) + '((i32.wrap_i64) (i32.rotr) (i64.extend_i32_u)) + w-set (f 1))
      'neg  ([['i64.const 0]] + w-val (f 1) + '((i64.sub)) + w-set (f 1))
      'not  (w-val (f 1) + '((i64.const -1) (i64.xor)) + w-set (f 1))
      'inc  (w-val (f 1) + '((i64.const 1) (i64.add)) + w-set (f 1))
@@ -329,7 +331,7 @@
                         f64.load i32.load))
                '(i64.add i64.sub i64.mul i64.div_s i64.div_u i64.rem_s i64.rem_u i64.and i64.or i64.xor
                  i64.shl i64.shr_u i64.shr_s i64.rotl i64.rotr i64.eq i64.ne i64.lt_s i64.le_s i64.gt_s
-                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or f64.add f64.sub f64.mul f64.div
+                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or i32.rotr f64.add f64.sub f64.mul f64.div
                  f32.add f32.sub f32.mul f32.div f64.eq f64.lt f64.le))
    (w-tidy bs succs)
     (: n #bs
@@ -588,6 +590,7 @@
        (? !(two? r && two? <r) () (two? h) (wo-fill <r (wo-blobs text >(<h) (<>h + <<h))) <r))
    ;; opts: 'imports (name ..) the functions the environment supplies; 'exports (name ..) | 'all,
    ;; and under a list 'exports? (name ..), exported where defined; a list drops what it cannot reach;
+   ;; 'offers (name ..), exported where the drop kept it, and no root;
    ;; 'stack bytes; 'base addr; 'marker the drop's marker, reach unless a law hands another: the
    ;; laws' door. an input is a tu, or its text -- read here, so the link holds
    ;; one copy of the program
@@ -735,7 +738,7 @@
                   (ff s) (seen s @ () (pin seen s 1, two? (syms (nom s))))
                   ; a named list: each must stand; an 'exports? name rides only where defined
                   (e = 'all ? (catmap (p \ filter ff (p 1)) parts)
-                     (e + filter (s \ two? (syms (nom s))) (peep opts 'exports? ()))))
+                     (map (s \ pin seen s 1) e, e + filter ff (peep opts 'exports? () + peep opts 'offers ()))))
        _ (pin w-st 'tag (two? (syms '__love_wthrow)))
        ;; 8. the shapes. under its label a function wears gen.l's (sig ni nf ri rf): the argument
        ;; registers it reads, the answers it leaves. one with none, or whose address code or data
