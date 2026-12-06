@@ -301,6 +301,8 @@
    (lam v (zsatceils (snet v))))
  (elq sp-sat-clamps (pi v sV h (paths bool (zltb zzero (snet v)) false) (paths nat (ssat v) 0))
    (lam v (zsatclamps (snet v))))
+ (defq sp-maxcharm-pos (paths bool (natgtb chmax 0) true) (idpath true))
+ (defq sp-sat-nonneg (pi v sV (paths bool (natgtb 0 (ssat v)) false)) (lam v (idpath false)))
  ; () and 0 are distinct values, both nothing
  (defq sp-nil-nothing (paths bool (snilp sVnil) true) (idpath true))
  (defq sp-zero-nothing (paths bool (snilp (sVnum zzero)) true) (idpath true))
@@ -319,6 +321,9 @@
    (lam v h (tpair (lin h) (lam e (lin h e)))))
  (elq sp-green-truth (pi v sV g (sgreen v) n (neg (paths int (snet v) zzero)) (paths bool (stru v) true))
    (lam v g n (ldest (stru v) (lam c (paths bool (stru v) true)) (lam e e) (lam e (absurd (n (lin g e)))))))
+ (defq sp-truth-is-positive-green (pi v sV (total2 l (pi h (paths bool (stru v) true) (total2 g (sgreen v) (neg (paths int (snet v) zzero))))
+                                                 (pi g (sgreen v) n (neg (paths int (snet v) zzero)) (paths bool (stru v) true))))
+   (lam v (tpair (sp-truth-green v) (sp-green-truth v))))
  ; a proper list nets the sum of its elements' nets; + is the measure's homomorphism
  (defn svlist (pi xs (list sV) sV) (lam xs (lrec sV (lam q sV) sVnil (lam x t ih (sVcons x ih)) xs)))
  (defn snetl (pi xs (list sV) int) (lam xs (lrec sV (lam q int) zzero (lam x t ih (zadd (snet x) ih)) xs)))
@@ -328,6 +333,10 @@
    (lam xs ys (ind xs (lin (zaddpm zzero (snetl ys)))
      (lam x t ih (lin ih (zaddpm (snet x) (snetl (lcat sV t ys))) (zaddpm (snetl t) (snetl ys))
        (zaddpm (snet x) (snetl t)) (zaddpm (zadd (snet x) (snetl t)) (snetl ys)))))))
+ (elq sp-net-homomorphism (pi xs (list sV) ys (list sV)
+       (paths int (snet (svlist (lcat sV xs ys))) (zadd (snet (svlist xs)) (snet (svlist ys)))))
+   (lam xs ys (trans (sp-net-vlist (lcat sV xs ys)) (trans (sp-netl-app xs ys)
+     (sym (trans (cong (lam w (zadd w (snet (svlist ys)))) (sp-net-vlist xs)) (cong (lam w (zadd (snetl xs) w)) (sp-net-vlist ys))))))))
  ; the corpus computations
  (defn sl3 (pi a sV b sV c sV (list sV)) (lam a b c (lcons sV a (lcons sV b (lcons sV c (lnil sV))))))
  (defq sp-sat-123 (paths nat (ssat (svlist (sl3 (sVnum (ii1 1)) (sVnum (ii1 2)) (sVnum (ii1 3))))) 6) (idpath 6))
@@ -429,6 +438,12 @@
  (defq sp-star-neg (paths (list nat) (smul nat (ii2 2) (lcons nat 97 (lcons nat 98 (lnil nat))))
        (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat))))))))
    (idpath (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat)))))))))
+ (defq sp-star-list-2 (paths (list int) (smul int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int))))
+       (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int))))))
+   (idpath (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int)))))))
+ (defq sp-cat-lists (paths (list int) (lcat int (lcons int (ii1 1) (lcons int (ii1 2) (lnil int))) (lcons int (ii1 3) (lcons int (ii1 4) (lnil int))))
+       (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 3) (lcons int (ii1 4) (lnil int))))))
+   (idpath (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 3) (lcons int (ii1 4) (lnil int)))))))
  (defq sp-star-zero (pi A UU s (list A) (paths (list A) (smul A zzero s) (lnil A))) (lam A s (idpath (lnil A))))
  (elq sp-smul-one (pi A UU s (list A) (paths (list A) (smul A (ii1 1) s) s)) (lam A s (lcatnil A s)))
  (elq sp-smul-hom (pi A UU a int b int s (list A) (paths (list A) (smul A (zmul a b) s) (smul A a (smul A b s))))
@@ -721,6 +736,8 @@
  (defq sp-chain-idx-neg (paths (coprod int unit) (cidx (zl3 (ii1 7) (ii1 8) (ii1 9)) (ii2 0)) (ii2 tt)) (idpath (ii2 tt)))
  (defq sp-chain-idx-oob (paths (coprod int unit) (cidx (zl3 (ii1 7) (ii1 8) (ii1 9)) (ii1 3)) (ii2 tt)) (idpath (ii2 tt)))
  (defq sp-chain-juxt-cat (pi s (list int) t (list int) (paths (list int) (cjux s t) (lcat int s t))) (lam s t (idpath (lcat int s t))))
+ (defq sp-chain-juxt (paths (list int) (cjux (zl2 (ii1 1) (ii1 2)) (zl2 (ii1 3) (ii1 4))) (lcons int (ii1 1) (zl3 (ii1 2) (ii1 3) (ii1 4))))
+   (idpath (lcons int (ii1 1) (zl3 (ii1 2) (ii1 3) (ii1 4)))))
  ; the two sequence lanes are one law at two grains
  (defq sp-seq-one-law (pi v (list int) i int (total2 e (paths (coprod int unit) (cidx v i) (sidx v i))
                                                   (pi s (list int) t (list int) (paths (list int) (cjux s t) (sjux s t)))))
@@ -728,6 +745,7 @@
  ; the NUL byte nets nothing
  (defq sp-nul-appends-free (paths int (asum (zl2 (ii1 97) zzero)) (ii1 97)) (idpath (ii1 97)))
  (defq sp-all-nul-nothing (paths int (asum (zl3 zzero zzero zzero)) zzero) (idpath zzero))
+ (defq sp-string-nul (paths int (asum (lcons int zzero (lnil int))) zzero) (idpath zzero))
  (defq sp-string-one (paths int (asum (lcons int (ii1 1) (lnil int))) (ii1 1)) (idpath (ii1 1)))
  ; slice, half-open [i, j)
  (defn lskipn (pi A UU n nat l (list A) (list A))
@@ -739,6 +757,13 @@
  (defn zopp (pi z int int)
    (lam z (coprod_rect (lam q int) (lam n (nat_rect (lam q int) zzero (lam k r (ii2 k)) n)) (lam n (ii1 (succ n))) z)))
  (defn slice (pi v (list int) i int j int (list int)) (lam v i j (lfirstn int (zsat (zadd j (zopp i))) (lskipn int (zsat i) v))))
+ ; "forbidden planet"[3, 9) is "bidden"
+ (defn zls (pi l (list nat) (list int)) (lam l (lmap nat int (lam n (ii1 n)) l)))
+ (defq sp-slice-forbidden
+   (paths (list int) (slice (zls (lcons nat 102 (lcons nat 111 (lcons nat 114 (lcons nat 98 (lcons nat 105 (lcons nat 100 (lcons nat 100 (lcons nat 101
+                                (lcons nat 110 (lcons nat 32 (lcons nat 112 (lcons nat 108 (lcons nat 97 (lcons nat 110 (lcons nat 101 (lcons nat 116 (lnil nat)))))))))))))))))) (ii1 3) (ii1 9))
+     (zls (lcons nat 98 (lcons nat 105 (lcons nat 100 (lcons nat 100 (lcons nat 101 (lcons nat 110 (lnil nat)))))))))
+   (idpath (zls (lcons nat 98 (lcons nat 105 (lcons nat 100 (lcons nat 100 (lcons nat 101 (lcons nat 110 (lnil nat))))))))))
  (defq sp-slice-nul (paths (list int) (slice (zl2 (ii1 97) zzero) (ii1 1) (ii1 2)) (lcons int zzero (lnil int))) (idpath (lcons int zzero (lnil int)))))
 
 ; --- mints and noms: a mint is materially empty and applies const-1; a nom is (name . mint), the
