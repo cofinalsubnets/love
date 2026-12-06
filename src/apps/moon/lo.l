@@ -3267,10 +3267,11 @@
           (go l) (l @ (f . u) (? (f = '(ret)) (out . go u) (f @ ('label _) (f . in . map (x \ x = '(ret) ? out x) u) (f . go u))) _ ())
           (go fs)))
    ; avr -Os: the saves ride __csave and __crestL when that lays fewer bytes than the pushes and
-   ; pops. __csave runs first, above any frame; each exit's pops (csframe's run mirrored) go, its
-   ; frame comes down, and __crestL lays the ret. the helper pushes 18 - L bytes between the return
-   ; and the frame record, so what fp reads from the record up (the return, stack params) moves by
-   ; that. an interrupt handler keeps its own
+   ; pops. __csave runs first, above any frame record; each exit's pops (csframe's run mirrored) go,
+   ; its frame comes down, and __crestL lays the ret. a frame of at most 255 bytes rides the helpers
+   ; too (__csavef, __crestf), saves or none. the helper pushes 18 - L bytes between the return and
+   ; the frame record, so what fp reads from the record up (the return, stack params) moves by that.
+   ; an interrupt handler keeps its own
    (avcsv g fs)
     (? !(av? g && (osz? g || xkask? g 'cpro) && !(xkask? g 'ncp) && peep (g 'isrs) (g 'fn) () = ()) fs
        (: cs (csregs g) fb (fbase g)
@@ -3280,27 +3281,34 @@
           (tk p l) (two? l && p <l ? (<l . tk p >l) ())
           (pre l) (? (!(two? l) || pu? <l) () (<l . pre >l))
           hd (pre fs) ps (tk pu? (drop #hd fs)) rest (drop (#hd + #ps) fs)
-          rg (map (f \ <>f) ps)
+          rg (map (f \ <>f) ps) n #rg
           pops (map (r \ ['pop r]) (rev rg))
           pm (cite 'holo 'avr-preg)
-          lo (foldl (a \ r \ min a (pm r)) 99 rg)
+          lo (foldl (a \ r \ min a (pm r)) 18 rg)
           dl (18 - lo)
           ; the frame's size, when hd sets fp
           nf (? (any (f \ f = ['lea fb 'sp 0]) hd) (foldl (a \ f \ (f @ ('sub 'sp 'sp k) k _ a)) 0 hd))
+          ; hd as the label and the frame's own forms, which __csavef lays
+          ff (nf != () && charm? nf && nf <= 255 && two? hd && (<hd @ ('label _) 1 _ ())
+              && all (f \ (f @ ('push x) (elem x ['lr fb]) ('sub 'sp 'sp _) 1 _ (f = ['lea fb 'sp 0]))) >hd)
           (reb f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
                      (bp >= 0 && up >= 0 && f bp = fb && charm? (f up) && nf + 2 <= f up ? (reop f up (f up + dl)) f))
-          rj ['jmp (name "__crest\(lo)")]
+          (ldi r k) ['raw (cite 'holo 'avr-bytes 'avr5 'ldi [['r r] ['im k]])]
+          cl (name "__crest\(lo)")
+          (ex? l) (po? <l || (!(two? rg) && td? <l))
           (go l)                                        ; -> [forms exits] | 'bad
            (? !(two? l) [() 0]
               (pu? <l) 'bad
-              (po? <l) (: k (tk po? l) t (tk td? (drop #k l))
-                          (k != pops || (drop (#k + #t) l @ (('ret) . _) 0 _ 1) ? 'bad
-                             (go (drop (#k + #t + 1) l) @ 'bad 'bad [o e] [(t + [rj] + o) (e + 1)])))
+              (ex? l) (: k (tk po? l) t (tk td? (drop #k l))
+                         (k != pops || (ff && nelem ['lea 'sp fb nf] t) || (drop (#k + #t) l @ (('ret) . _) 0 _ 1) ? 'bad
+                            (go (drop (#k + #t + 1) l) @ 'bad 'bad
+                               [o e] [((ff ? [['lapm 'r12 cl] (ldi 30 nf) ['jmp '__crestf]] (t + [['jmp cl]])) + o) (e + 1)])))
               (go >l @ 'bad 'bad [o e] [((nf != () ? (reb <l) <l) . o) e]))
-          (? !(two? ps) fs
+          (? !(two? ps || ff) fs
              (go rest @ 'bad fs
-                [o e] (6 + 4 * e < 4 * #rg + e * (4 * #rg + 2)
-                       ? ([<hd ['raw (cite 'holo 'avr-bytes 'avr5 'ldi [['r 26] ['im lo]])] ['call '__csave]] + >hd + o) fs)))))
+                [o e] (? ff (8 + 10 * e < 4 * n + 26 + e * (4 * n + 22) ? ([<hd (ldi 26 lo) (ldi 27 nf) ['call '__csavef]] + o) fs)
+                         (6 + 4 * e < 4 * n + e * (4 * n + 2)) ([<hd (ldi 26 lo) ['call '__csave]] + >hd + o)
+                         fs)))))
    ; the frame and emit tail
    (lotail g ir)
     (ir = 'bad ? 'bad (loisr g (avcsv g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g

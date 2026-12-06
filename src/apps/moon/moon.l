@@ -1165,15 +1165,27 @@
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
        (chain h o1 o2) [['label h] ['raw (catall (map (i \ ab 'avr5 (i = 0 ? o1 o2) [['r (18 + i)] ['r (10 + i)]]) ^8))] '(ret)]
-       ; -Os's shared saves, avr-gcc's pairs from r17 down to a low pair L: a fn does ldi r26,L and
-       ; call __csave, which takes its return into Z, pushes r17 down to rL and goes back by it; an
-       ; exit whose pops end in its ret jumps to __crestL, which pops rL up to r17 and returns for it
+       ; -Os's shared saves, avr-gcc's pairs from r17 down to a low pair L (18: none). a fn does
+       ; ldi r26,L and call __csave, or with its frame (N bytes, r27) __csavef, which also pushes Y,
+       ; moves sp down by N and points Y at it; each takes its return into Z and goes back by it. an
+       ; exit jumps to __crestL, which pops rL up to r17 and returns for it; a framed one first to
+       ; __crestf with X at __crestL and N in r30, which takes the frame down, pops Y and goes to X
        (pa mn ops) (ab 'avr5 mn ops)
        (pp p) (catall [(pa 'push [['r (p + 1)]]) (pa 'push [['r p]])])
        (sv p) (? (p = 2) (pp 2) (: tl (sv (p - 2)) (catall [(pp p) (pa 'cpi [['r 26] ['im p]]) (pa 'breq [['rel #tl]]) tl])))
-       csv ([[['label '__csave] ['raw (catall [(pa 'pop '((r 31))) (pa 'pop '((r 30))) (sv 16) (pa 'ijmp ())])]]]
-            + map (p \ [['label (name "__crest\(p)")] ['raw (catall [(pa 'pop [['r p]]) (pa 'pop [['r (p + 1)]])])]]) [2 4 6 8 10 12 14]
-            + [[['label '__crest16] ['raw (catall [(pa 'pop '((r 16))) (pa 'pop '((r 17)))])] '(ret)]])
+       fr (catall [(pa 'push '((r 29))) (pa 'push '((r 28))) (pa 'in '((r 28) (im 0x3d))) (pa 'in '((r 29) (im 0x3e)))
+                   (pa 'sub '((r 28) (r 27))) (pa 'sbc '((r 29) (r 1))) (pa 'in '((r 0) (im 0x3f))) (pa 'cli ())
+                   (pa 'out '((im 0x3e) (r 29))) (pa 'out '((im 0x3f) (r 0))) (pa 'out '((im 0x3d) (r 28))) (pa 'adiw '((r 28) (im 1)))])
+       body (catall [(pa 'pop '((r 31))) (pa 'pop '((r 30))) (: s (sv 16) (catall [(pa 'cpi '((r 26) (im 18))) (pa 'breq [['rel #s]]) s]))
+                     (pa 'brtc [['rel #fr]]) fr (pa 'ijmp ())])
+       csv ([[['label '__csave] ['raw (catall [(pa 'clt ()) (pa 'rjmp '((rel 2)))])]]
+             [['label '__csavef] ['raw (catall [(pa 'set ()) body])]]
+             [['label '__crestf]
+              ['raw (catall [(pa 'add '((r 28) (r 30))) (pa 'adc '((r 29) (r 1))) (pa 'sbiw '((r 28) (im 1)))
+                             (pa 'in '((r 0) (im 0x3f))) (pa 'cli ()) (pa 'out '((im 0x3e) (r 29))) (pa 'out '((im 0x3f) (r 0)))
+                             (pa 'out '((im 0x3d) (r 28))) (pa 'pop '((r 28))) (pa 'pop '((r 29))) (pa 'movw '((r 30) (r 26))) (pa 'ijmp ())])]]]
+            + map (p \ [['label (name "__crest\(p)")] ['raw (catall [(pa 'pop [['r p]]) (pa 'pop [['r (p + 1)]])])]]) [2 4 6 8 10 12 14 16]
+            + [[['label '__crest18] '(ret)]])
        rs (? (nm = "avrcsv.o") csv (nm = "avrdi.o")
              [(chain '__adddi3 'add 'adc) (chain '__subdi3 'sub 'sbc) (chain '__cmpdi2 'cp 'cpc)
               [['label '__negdi2] ['raw (catall (map (n \ ab 'avr5 'com [['r n]]) '(25 24 23 22 21 20 19) + [(ab 'avr5 'neg '((r 18)))]
