@@ -220,6 +220,12 @@
      'set  (w-cond (f 1) + '((i64.extend_i32_u)) + w-set (f 2))
      ('jmp || 'jmp8) (w-jmp (f 1) d)
      ('br || 'br8)   (w-cond (f 1) + [['if]] + w-jump (f 2) (d + 1) + [['end]])
+     ;; a table jump here: a block a distinct label, the br_table inside them all, each arm a jump
+     'jmpt (: ls (rev (foldl (a \ l \ elem l a ? a (l . a)) () (f 3))) m #ls
+              (pos l i) (ls i = l ? i (pos l (i + 1)))
+              (catmap (_ \ '((block))) ^m + w-val (f 1) + '((i32.wrap_i64))
+               + [['br_table (map (l \ pos l 0) (f 3)) 0]]
+               + catmap (p \ ('((end)) + w-jump (ls p) (d + m - 1 - p))) ^m))
      ('ld || 'ld1 || 'ld2 || 'ld4 || 'ldu1 || 'ldu2 || 'ldu4) (w-load <f (w-mem (f 2) (f 3)) (f 1))
      ('st || 'st1 || 'st2 || 'st4) (w-store <f (w-mem (f 1) (f 2)) (f 3))
      'ldx  (w-load 'ld (w-memx (f 2) (f 3) (f 4) (f 5)) (f 1))
@@ -293,7 +299,7 @@
    ;; pass 1, in the IR's order -- the flags mode reads emission order, so every form is
    ;; lowered here and the emission below only arranges. a block is [code kind target cond]:
    ;; kind 'jmp (to a label), 'br (to a label on cond, an i32, else on to the next block),
-   ;; 'fall, 'end (cond the lowered exit: ret, a tail call, a trap)
+   ;; 'sw (a jmpt: to the cond'th of its labels, an i32 in range), 'fall, 'end (cond the lowered exit: ret, a tail call, a trap)
    (w-blocks prog)
     (: labset (w-labels prog)
        labs {}
@@ -305,10 +311,11 @@
                  ((op = 'jmp || op = 'jmp8) && labset (f 1)) (go >l () (mk cur 'jmp (f 1) () . acc))
                  (op = 'br || op = 'br8) (go >l () (mk cur 'br (f 2) (w-cond (f 1)) . acc))
                  (op = 'mulo) (go >l () (mk cur 'br (f 5) (w-mulo-cond (f 1) (f 2) (f 3)) . acc))
+                 (op = 'jmpt) (go >l () (mk cur 'sw (f 3) (w-val (f 1) + '((i32.wrap_i64))) . acc))
                  (elem op '(jmp jmp8 ret jmpr trap)) (go >l () (mk cur 'end () (w-ins f 0) . acc))
                  (go >l (rev (w-ins f 0) + cur) acc))))
        bs (go prog () ())
-       ((map (b \ [<b (b 1) ((b 1) @ ('jmp || 'br) (labs (b 2)) ()) (b 3)]) bs) . labs))
+       ((map (b \ [<b (b 1) ((b 1) @ ('jmp || 'br) (labs (b 2)) 'sw (map labs (b 2)) ()) (b 3)]) bs) . labs))
    (w-abl? nm) (: s (getenv "MOON_ABLATE") t (show nm) n (string? s ? #s 0) m #t   ; nm anywhere in it
                   (go i) (? (n < i + m) 0 (snip s i (i + m) = t) 1 (go (i + 1)))
                   (n ? (go 0) 0))
@@ -396,6 +403,7 @@
        (succs i) (: b (bs0 i) nx (i + 1 < n ? [(i + 1)] ())
                     ((b 1) @ 'jmp [(b 2)]
                             'br  (elem (b 2) nx ? nx ((b 2) . nx))
+                            'sw  (foldl (a \ j \ elem j a ? a (j . a)) () (b 2))
                             'fall nx
                             ()))
        bs (w-abl? 'wtidy ? bs0 (w-tidy bs0 succs))
@@ -422,7 +430,9 @@
        ;; irreducible, and the dispatch loop keeps that function
        reducible (foldl (\ a u (a && foldl (\ a2 v (a2 && (rk u < rk v || dom? v u))) 1 (succs u))) 1 rpo)
        hds (foldl (t \ v \ pin t v (foldl (\ a u (a || dom? v u)) 0 (pr v))) {} rpo)
-       mgs (foldl (t \ v \ pin t v (2 <= #(filter (u \ !(dom? v u)) (pr v)))) {} rpo)
+       ;; a br_table inlines no target: each wears a block
+       swt (foldl (t \ i \ ((bs i) 1 = 'sw ? (foldl (t2 \ j \ pin t2 j 1) t ((bs i) 2)) t)) {} rpo)
+       mgs (foldl (t \ v \ pin t v (peep swt v 0 || 2 <= #(filter (u \ !(dom? v u)) (pr v)))) {} rpo)
        (hd? v) (peep hds v 0)  (mg? v) (peep mgs v 0)
        (merge-kids x) (filter (v \ v != 0 && mg? v && idom v = x) (rev rpo))   ; last in order outermost
        ;; the emission. ctx: the labels open around the point, innermost first --
@@ -443,6 +453,8 @@
            ((b 1) @ 'jmp  (branch x (b 2) ctx)
                    'fall (branch x nx ctx)
                    'end  (b 3)
+                   'sw   (map (y \ depth (dom? y x ? ('loop . y) ('block . y)) ctx 0) (b 2) @ ds
+                            (b 3 + [['br_table ds (ds (#ds - 1))]]))
                    'br   (: t (b 2) cc (b 3)
                             (? (t = nx) (cc + '((drop)) + branch x nx ctx)
                                (needs-br? x t) (cc + [['br_if (depth (dom? t x ? ('loop . t) ('block . t)) ctx 0)]] + branch x nx ctx)
@@ -521,6 +533,7 @@
                 ('la || 'lar) [<f (f 1) (m (f 2))]
                 'br [<f (f 1) (m (f 2))]
                 'mulo [<f (f 1) (f 2) (f 3) (f 4) (m (f 5))]
+                'jmpt [<f (f 1) (f 2) (map m (f 3))]
                 'raw [<f (map (x \ (two? x && <x = 'fix ? [<x (x 1) (x 2) (m (x 3)) (x 4)] x)) (f 1))]
                 f)))
    ;; the noms a stream defines (its labels) and the ones it names

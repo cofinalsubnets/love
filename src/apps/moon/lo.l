@@ -2800,7 +2800,11 @@
    ; default -> forms | ()
    (lojt g r tab ks dl)
     (: n #ks lo (two? ks ? <ks 0) span (two? ks ? (ks (n - 1) - lo + 1) 0)
-       (? (n < 6 || 4096 < span || span > 3 * n || two? (tab 'rng) || abl? g 'jtab || njt? g || ilp32? g || av? g || wasm? g || !(fits32 lo)) ()
+       (? (n < 6 || 4096 < span || span > 3 * n || two? (tab 'rng) || abl? g 'jtab || njt? g || ilp32? g || av? g || !(fits32 lo)) ()
+          ; wasm: no table, the register indexes the labels, a hole the default's
+          (wasm? g) (lomk g @ i
+             ([['mov i r]] + (lo = 0 ? () [['sub i i lo]]) +
+              [['cmp i (span - 1)] ['br 'above dl] ['jmpt i () (map (j \ peep tab (lo + j) dl) ^span)]]))
           (nlab g ".J" @ tl (lomk g @ i (lomk g @ t
              (: labs (foldl (l \ k \ elem (tab k) l ? l (tab k . l)) [dl] ks)
                 (pin g 'jtabs ([tl (catall (map (j \ [['fix 4 'rel32 (peep tab (lo + j) dl) 0]]) ^span))] . g 'jtabs),
