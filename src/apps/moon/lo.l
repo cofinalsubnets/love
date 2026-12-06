@@ -1471,7 +1471,7 @@
              'bad 'bad
              ty (lomk g @ t [(uwty g) t [['li t (tsz g ty)]]]))
          ; gcc's &&L
-         ['laddr nm] (wasm? g ? (lono g e) (lomk g @ t [['ptr 'void] t [[(av? g ? 'lapm 'la) t (name "\(g 'fn).\(nm)")]]]))
+         ['laddr nm] (wasm? g ? (lomk g @ t [['ptr 'void] t [['li t (lolix g nm)]]]) (lomk g @ t [['ptr 'void] t [[(av? g ? 'lapm 'la) t (name "\(g 'fn).\(nm)")]]]))
          ; a binary128, x87 or avr binary64 constant: its words
          ((('fq || 'cast || 'un || 'bin) . _) && qty? e && qfold (gtm g) (gldk g) e != 'bad)
           (qlay (gldk g) (qfold (gtm g) (gldk g) e) @ b
@@ -2630,7 +2630,7 @@
             ['igoto e]
              (map (nm \ name "\(g 'fn).\(nm)") (g 'ltaken) @
                 () (lono g 'igoto)
-                ls (lox g env e @ [_ r fs] (fs + [['jmpt r <ls ls]]) 'bad))
+                ls (lox g env e @ [_ r fs] (fs + (wasm? g ? (lomk g @ i [['mov i r] ['sub i i 1] ['jmpt i () ls]]) [['jmpt r <ls ls]])) 'bad))
             ['lbl nm] [['label (name "\(g 'fn).\(nm)")]]
             ['switch ce body] (loswitch g env ce body)
             ['case lo hi] (assoc 'sw env @ [_ tab _] (tab "\(lo):\(hi)" @ () 'bad L [['label L]]) 'bad)
@@ -2806,6 +2806,9 @@
                               (fs + [['li t d] ['cmp dh t] ['br 'below L] ['br 'above e] ['li t c] ['cmp dl t] ['br 'be L] ['label e]]))))
                          _ (lono g 'case, ())))))))
                (tab 'rng)))
+   ; wasm: a label's value is its place among the labels the fn takes the address of, from 1;
+   ; goto * is a table jump over them, and a value that names none lands on the last
+   (lolix g nm) (: (go l i) (? (atom? l) 0 (<l = nm) i (go >l (i + 1))) (go (g 'ltaken) 1))
    ; the table lane: six keys or more, a third full at least, no wide
    ; range, -fno-jump-tables off. rel32 cells off the table's label, one unsigned compare to the
    ; default -> forms | ()
@@ -2862,7 +2865,7 @@
     (foldl (e2 \ p \
               (: nm <p ty <>p lbl (nlab g "\(g 'fn).")
                  (fix x) (? !(two? x) x
-                            (<x == 'laddr) ['lsym "\(g 'fn).\(<>x)"]
+                            (<x == 'laddr) (wasm? g ? ['num (lolix g <>x)] ['lsym "\(g 'fn).\(<>x)"])
                             (<x == 'var && string? <>x)
                              (? (<>x = nm) ['var lbl] (assoc <>x e2 @ [_ 'g l _] ['var l] x))
                             (map fix x))
