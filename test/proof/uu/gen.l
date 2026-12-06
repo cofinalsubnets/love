@@ -13,15 +13,11 @@
    (law n ua na) (gd (vof 0 (n . ua)) = run n na || scare 'boxgen-bridge (n . ua))
    L '(lcons nat 4 (lcons nat 2 (lcons nat 4 (lcons nat 9 (lnil nat)))))   nL [4 2 4 9]
    M '(lcons nat 3 (lcons nat 7 (lnil nat)))                                nM [3 7]
-   P '(lcons (total2 n nat nat) (tpair 4 7) (lcons (total2 n nat nat) (tpair 2 3)
-       (lcons (total2 n nat nat) (tpair 4 1) (lnil (total2 n nat nat)))))   nP [(4 . 7) (2 . 3) (4 . 1)]
-   Q '(lcons (total2 n nat (list nat)) (tpair 2 (lcons nat 5 (lnil nat)))
-       (lcons (total2 n nat (list nat)) (tpair 3 (lcons nat 6 (lnil nat)))
-       (lcons (total2 n nat (list nat)) (tpair 2 (lcons nat 7 (lcons nat 8 (lnil nat))))
-       (lnil (total2 n nat (list nat))))))                                   nQ '((2 5) (3 6) (2 7 8))
-   _ (each [0 2 4 5 9] (k \ (law 'lkfst ['nat 0 P k] [0 0 nP k], law 'lkcnt [L k] [nL k], law 'lkpos [L k] [nL k],
-                             law 'lkmem [L k] [nL k], law 'lkcat ['nat Q k] [0 nQ k],
-                             law 'add [k 3] [k 3], law 'niszero [k] [k], law 'npred [k] [k],
+   ; love's tablet keeps the model's laws: a peep sees its key's newest pin, else the default
+   T '(tpin nat (tpin nat (tpin nat (tnew nat) 4 7) 2 3) 4 1)
+   (lt _) (run 'tpin [0 (run 'tpin [0 (run 'tpin [0 (run 'tnew [0]) 4 7]) 2 3]) 4 1])
+   _ (each [0 2 4 5 9] (k \ (gd (vof 0 ['tpeep 'nat T k 0]) = run 'tpeep [0 (lt 0) k 0] || scare 'boxgen-bridge ['tpeep k])))
+   _ (each [0 2 4 5 9] (k \ (law 'add [k 3] [k 3], law 'niszero [k] [k], law 'npred [k] [k],
                              law 'nateqb [k 4] [k 4], law 'natgtb [k 4] [k 4])))
    _ (law 'lfoldl ['nat 'nat '(lam a (lam x (add (add a a) x))) 1 L] [0 0 (a \ x \ a + a + x) 1 nL])
    _ (law 'lmap ['nat 'nat '(lam x (succ x)) L] [0 0 (x \ x + 1) nL])
@@ -33,6 +29,14 @@
    _ (law 'lreverse ['nat L] [0 nL])
    _ (law 'lcat ['nat L M] [0 nL nM])
  (test 1))
+
+; a pin that meets a tablet read again is refused
+(: (try r) (trap (_ \ (boxgen-tabok [['r r]], 'ok)) 0 (a \ b \ a))
+   (fold b) ['\ 'l ['foldl ['\ 't 'x b] '(bxg-tnew 0) 'l]]
+ (test ('ok = try (fold '(pin t x (+ (peep t x 0) 1)))) ('ok = try (fold '(? (peep t x 0) t (pin t x 1))))
+       (all (b \ 'boxgen-tablet = try (fold b)) '((: u (pin t x 1) (peep t x 0)) (pin t x (\ y (peep t y 0)))
+                                                  (. t (pin t x 1)) (pin t x t) (pin (pin t x 1) x 2)))
+       ('boxgen-tablet = try '(\ l (: s (bxg-tnew 0) (pin s 1 2))))))
 
 ; the laid rows answer as the spec on seeded lets, names numbered as prel.l's bxin numbers them
 (: (ag-in prs) (: nm (map cap prs)

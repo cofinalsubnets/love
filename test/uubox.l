@@ -191,23 +191,34 @@
                (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
- ; --- the reads by name made once: lkcat is a list fold here and one table when laid ---
+ ; --- the reads by name made once, in one tablet ---
  (defn lkcat (pi A UU l (list (total2 n nat (list A))) k nat (list A))
-   (lam A l k (lfoldl (total2 n nat (list A)) (list A)
-     (lam a p (bool_rect (lam q (list A)) (lcat A a (pr2 p)) a (nateqb k (pr1 p)))) (lnil A) l)))
+   (lam A l (let t (lfoldl (total2 n nat (list A)) (tab (list A))
+                     (lam t p (tpin (list A) t (pr1 p) (lcat A (tpeep (list A) t (pr1 p) (lnil A)) (pr2 p))))
+                     (tnew (list A)) l)
+     (lam k (tpeep (list A) t k (lnil A))))))
  (defn bxrdmap (pi rs bxrows (list (total2 n nat (list nat))))
    (lam rs (lmap bxrow (total2 n nat (list nat)) (lam r (tpair (bxname r) (bxrnames r))) rs)))
  (defn bxanynameq (pi rs bxrows k nat (list nat)) (lam rs (lkcat nat (bxrdmap rs))))
  (defn bxaddq (pi rs bxrows k nat s (list nat) x nat (list nat)) (lam rs k (lgrow (bxanynameq rs) k)))
  ; one more than the rows: the fuel lgrow takes
  (defn bxlen (pi rs bxrows nat) (lam rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs))))
- ; --- the per-name questions made once: each lk- is a list question here and one table when laid ---
+ ; --- the per-name questions made once, each a tablet: the first pair of a key, a count, a
+ ; first position, a membership ---
  (defn lkfst (pi A UU d A l (list (total2 n nat A)) k nat A)
-   (lam A d l k (list_rect (total2 n nat A) (lam q A) d
-     (lam p t ih (bool_rect (lam q A) (pr2 p) ih (nateqb k (pr1 p)))) l)))
- (defn lkcnt (pi l (list nat) k nat nat) (lam l k (lcount k l)))
- (defn lkpos (pi l (list nat) k nat nat) (lam l k (lpos k l)))
- (defn lkmem (pi l (list nat) k nat bool) (lam l k (lmem k l)))
+   (lam A d l (let t (lfoldl (total2 n nat A) (tab A) (lam t p (tpin A t (pr1 p) (pr2 p))) (tnew A)
+                       (lreverse (total2 n nat A) l))
+     (lam k (tpeep A t k d)))))
+ (defn lkcnt (pi l (list nat) k nat nat)
+   (lam l (let t (lfoldl nat (tab nat) (lam t x (tpin nat t x (succ (tpeep nat t x 0)))) (tnew nat) l)
+     (lam k (tpeep nat t k 0)))))
+ (defn lidx (pi l (list nat) i nat (list (total2 n nat nat)))
+   (lam l (list_rect nat (lam q (pi i nat (list (total2 n nat nat)))) (lam i (lnil (total2 n nat nat)))
+     (lam x t ih (lam i (lcons (total2 n nat nat) (tpair x i) (ih (succ i))))) l)))
+ (defn lkpos (pi l (list nat) k nat nat) (lam l (lkfst nat 0 (lidx l 1))))
+ (defn lkmem (pi l (list nat) k nat bool)
+   (lam l (let t (lfoldl nat (tab bool) (lam t x (tpin bool t x true)) (tnew bool) l)
+     (lam k (tpeep bool t k false)))))
  ; one row's reads that pass, keyed to the row's number
  (defn bxrowq (pi ok (pi r bxrow d bxrd bool) r bxrow i nat (list (total2 n nat nat)))
    (lam ok r i (lmap bxrd (total2 n nat nat) (lam d (tpair (pr1 d) i)) (lfilter bxrd (ok r) (bxreads r)))))
@@ -335,24 +346,13 @@
        (lgres (bxanyname rs) s (bxadd rs k s x) x))
    (lam rs (lgrowok (bxanyname rs) (bxnames rs) (lam x h (bxanynil rs x (lnil nat) h))))))
 
-; --- the lk- questions laid as one table each, checked vof against lof ---
-(: (ul v) (v @ ('in 'lcons _ x t) (x . ul t) ())
- (bridge 'lkcat (A \ l \ (: (lu l) (foldr (x \ t \ ['in 'lcons A x t]) ['in 'lnil A] l)
-                            tb (foldl (t \ p \ pin t (p 1) (peep t (p 1) () + ul (p 2))) {} (ul l))
-                          (k \ lu (peep tb k ())))),
-  bridge 'lkfst (A \ d \ l \ (: tb (foldl (t \ p \ pin t (p 1) (p 2)) {} (rev (ul l))) (k \ peep tb k d))),
-  bridge 'lkcnt (l \ (: tb (foldl (t \ x \ pin t x (peep t x 0 + 1)) {} (ul l)) (k \ peep tb k 0))),
-  bridge 'lkpos (l \ (: (go l i t) (atom? l ? t (go >l (i + 1) (peep t <l 0 ? t (pin t <l i))))
-                         tb (go (ul l) 1 {})
-                       (k \ peep tb k 0))),
-  bridge 'lkmem (l \ (: tb (foldl (t \ x \ pin t x 'true) {} (ul l)) (k \ peep tb k 'false)))))
+; --- the lk- tablets answer as the lists they summarise ---
 (: nl '(lcons nat 4 (lcons nat 2 (lcons nat 4 (lcons nat 9 (lnil nat)))))
    bl '(lcons (total2 n nat bool) (tpair 4 false) (lcons (total2 n nat bool) (tpair 2 true)
         (lcons (total2 n nat bool) (tpair 4 true) (lnil (total2 n nat bool)))))
- (test (: _ (each [2 4 5 9] (k \ (vof 0 ['lkcnt nl k] = lof ['lkcnt nl k] || scare 'lkcnt k,
-                              vof 0 ['lkpos nl k] = lof ['lkpos nl k] || scare 'lkpos k,
-                              vof 0 ['lkmem nl k] = lof ['lkmem nl k] || scare 'lkmem k,
-                              vof 0 ['lkfst 'bool 'false bl k] = lof ['lkfst 'bool 'false bl k] || scare 'lkfst k)))
+ (test (: (at t s k) (vof 0 t = vof 0 s && vof 0 t = lof t || scare <t k)
+          _ (each [2 4 5 9] (k \ (at ['lkcnt nl k] ['lcount k nl] k, at ['lkpos nl k] ['lpos k nl] k,
+                                  at ['lkmem nl k] ['lmem k nl] k, at ['lkfst 'bool 'false bl k] ['tpeep 'bool bl k 'false] k)))
           1)))
 (: kl '(lcons (total2 n nat (list nat)) (tpair 2 (lcons nat 5 (lnil nat)))
         (lcons (total2 n nat (list nat)) (tpair 3 (lcons nat 6 (lnil nat)))
