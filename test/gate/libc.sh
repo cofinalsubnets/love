@@ -106,6 +106,27 @@ q128() {
 }
 q128
 
+# long double where it is x87's (test/libc/q80): mooncc's x64 and i386 builds against the host
+# glibc's, which answers alike at -m32
+xdone=
+q80() {
+  f=test/libc/q80/q80.c
+  $cc_g -O0 -w -o "$d/q80.g" "$f" -lm 2> "$d/q80.gbuild" || { cat "$d/q80.gbuild" >&2; fail "q80: the system cc could not build it"; }
+  timeout 300 "$d/q80.g" > "$d/q80.theirs" 2>&1 || fail "q80: glibc's build exited $?"
+  for t in x64 i386; do
+    moonrun -t $t -o "$d/q80.$t" "$f" > "$d/q80.$t.build" 2>&1 \
+      || { cat "$d/q80.$t.build" >&2; fail "q80: mooncc -t $t could not build it"; }
+    timeout 600 "$d/q80.$t" > "$d/q80.$t.out" 2>&1 || fail "q80: mooncc's $t build exited $?"
+    if ! cmp -s "$d/q80.theirs" "$d/q80.$t.out"; then
+      echo "--- q80: glibc vs mooncc -t $t (first 20 differing lines) ---" >&2
+      diff "$d/q80.theirs" "$d/q80.$t.out" | head -20 >&2
+      fail "q80: mooncc's $t long double and glibc's disagree"
+    fi
+    xdone="$xdone $t"
+  done
+}
+q80
+
 # ---------------------------------------------------------------------------
 # phase 2: every function any header declares is referenced by one generated program, so a
 # declaration without a body fails the link
@@ -168,4 +189,4 @@ else
   gate_partly "test_libc: no a64 host for the weak-memory leg; skipped"
 fi
 
-echo "test_libc: moonlibc agrees with $cc_g's libc over$fams ($nfam families), defines all $nref names its headers declare, answers alike by mooncc's a64, rv64, rv32 and arm, reads $ng patterns as gnu grep does, and waits alike on a weak memory ($nw a64 runs)${qdone:+; its binary128 long double reads and prints as aarch64 glibc does, on$qdone}"
+echo "test_libc: moonlibc agrees with $cc_g's libc over$fams ($nfam families), defines all $nref names its headers declare, answers alike by mooncc's a64, rv64, rv32 and arm, reads $ng patterns as gnu grep does, and waits alike on a weak memory ($nw a64 runs)${qdone:+; its binary128 long double reads and prints as aarch64 glibc does, on$qdone}${xdone:+; its x87 long double as glibc does, on$xdone}"
