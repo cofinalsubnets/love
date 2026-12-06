@@ -730,7 +730,7 @@ kb_c = $(if $(kb),$(wildcard $(S)/inle/$a/$(kb)/*.c),)
 kcppflags += $(if $(kb),-Dk_$(kb),)
 # this machine's metal files, and the three TUs only a kernel has a frontend for.
 k_arch_c = $(filter-out $(addprefix $(S)/inle/$a/,$(notdir $(kb_c))),$(wildcard $(S)/inle/$a/*.c)) $(kb_c)
-k_free_c = $S/inle/kmain.c $S/inle/blk.c $S/inle/hda.c $S/inle/sys.c $S/inle/efi.c
+k_free_c = $S/inle/kmain.c $S/inle/kcons.c $S/inle/kfd.c $S/inle/kfs.c $S/inle/kwords.c $S/inle/blk.c $S/inle/hda.c $S/inle/sys.c $S/inle/efi.c
 # the runtime slice moonlibc's own roster names, member by member -- the way a link with
 # addresses names one. $a=wasm empties it: that link pulls a member when its defs meet an
 # owed symbol, so spelling the set here would only compile what the ledger already answers.
@@ -859,9 +859,9 @@ out/lib/crewlist.h: Makefile
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(kcrewfiles)' > $$tf; \
 	 $(note)
 
-# the texts kmain.c runs on both lanes, one literal each like the ports' prel and post: the
-# tasks module and the kernel's posix words on it
-out/lib/kposix.h out/lib/tasks.h: out/lib/%.h: src/inle/%.l src/tools/lcat.l $(love0)
+# the texts kmain.c runs, one literal each like the ports' prel and post: the tasks module and
+# the kernel's posix words on it, both lanes; then the boot after them
+out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h: out/lib/%.h: src/inle/%.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@$(lcat_love) src/tools/lcat.l $< > $@
@@ -869,7 +869,7 @@ out/lib/kposix.h out/lib/tasks.h: out/lib/%.h: src/inle/%.l src/tools/lcat.l $(l
 # every $(k_c) source, wherever in the tree it lives, lands under $(k_odir) by its path.
 # `test -s`: an empty object reaches the link as a shape error naming neither file, and
 # no object of either flavour is ever legitimately empty.
-$(k_odir)/%.o: $(S)/%.c $(k_h) $(mooncc_dep) out/lib/baked.h out/lib/distlist.h out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/tasks.h
+$(k_odir)/%.o: $(S)/%.c $(k_h) $(mooncc_dep) out/lib/baked.h out/lib/distlist.h out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
 	@echo 'MOON	'$@
 	@mkdir -p "$(dir $@)"
 	@$(kcc) -c $< -o $@ && test -s $@
@@ -888,9 +888,9 @@ kart_inc = -I$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -I$R \
 # kmain.c's own bake is the two ROSTERS -- the kore cat's order, and the crew's, which it
 # carries the order of and reads the members of off /love -- and the seat text. the egg
 # and the module set are src/love/cats.c's, and that object rides the host lane above.
-kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/tasks.h
+kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
 define kart
-$(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kboot.h $$S/love/archive/ustar.h $$S/love/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
+$(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/love/archive/ustar.h $$S/love/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
 $(1)_arch_o = $$(patsubst $$S/%.c,$$($(2))/%.o,$$(if $(5),$$($(5)),$$(wildcard $$S/inle/$$($(4))/*.c)))
 $(1)_kern_o = $$(k_free_c:$$S/%.c=$$($(2))/%.o)
 $(1)_o = $$(if $$($(1)_arch_o),$$($(1)_kern_o) \

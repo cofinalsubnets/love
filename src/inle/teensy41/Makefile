@@ -39,8 +39,8 @@ endef
 # kmain over these drivers, linked from the t32 love's own objects (the root's xa=t32
 # lane), so the image that love bakes is the one this wakes
 k_cc = $(MOONCC) -t t32 -os linux -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
-k_hdr = $(addprefix $(R)/out/lib/,baked.h distlist.h korelist.h crewlist.h kposix.h tasks.h)
-k_inle = kmain sys hda
+k_hdr = $(addprefix $(R)/out/lib/,baked.h distlist.h korelist.h crewlist.h kposix.h kstart.h tasks.h)
+k_inle = kmain kcons kfd kfs kwords sys hda
 k_ih = $(wildcard $(S)/inle/*.h)                  # kboot.h lays the record kern.c fills
 k_brd = kern teensy41 usb sd psram
 k_objs = $(k_inle:%=$(R)/$(o)/%.o) $(k_brd:%=$(R)/$(o)/%.o) $(R)/$(o)/boot.o $(R)/$(o)/love-img.o

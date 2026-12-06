@@ -169,3 +169,10 @@
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))
+
+; a woken crew's seat-doors wrappers (main.c) read the door off the tablet: aim them here
+(? (elem 'seat-doors (names ()))
+   (: _ (pin seat-doors 0 spawn) _ (pin seat-doors 1 spawnio)
+      _ (pin seat-doors 2 spawnmap) _ (pin seat-doors 3 wait)
+      _ (pin seat-doors 4 tether) (pin seat-doors 5 still))
+   0)
