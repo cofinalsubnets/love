@@ -627,12 +627,13 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128, x87's and avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 && x64? g || av? g && (llt? ty || ty = 'f64))   ; a value lo.l carries as the wide value's parts: binary128, x64's x87 and avr's long long and binary64 too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (ta = 'f128 || tb = 'f128) 'f128
                    (ta = 'f80 || tb = 'f80) 'f80
+                   (ta = 'f64 || tb = 'f64) 'f64
                    (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta (d128? tb) tb
                    (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
@@ -654,7 +655,8 @@
              (pins g 'off e 'slal 1,
               pin g 'slots ([off n] . g 'slots),
               off))))
-   (ntmp g ty) (naslot g (aup (tsz g ty) 8) (tal g ty))
+   (cellw g) (av? g ? 2 8)                         ; a frame cell's grain: avr's word, else 8
+   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -1088,6 +1090,9 @@
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
        _ (arm '(cmp test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
+       ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
+       ; other half reads the carry it leaves
+       _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))
@@ -1333,8 +1338,9 @@
        (: sf (fs 3) K (sf 3)
           tear [['lea 'sp 'fp K] '(pop fp) '(pop lr)]
           (deep? x) (two? x ? (vany deep? x) (elem x '(sp fp lr)))
-          ; a riscv call clobbers lr; a wasm call leaves every local but the answers
-          (bare? f) (!(two? f) || !(elem <f (wasm? g ? '(push pop raw) '(call callr callm push pop raw))) && !(vany deep? >f))
+          ; a riscv call clobbers lr; a wasm call leaves every local but the answers; an avr call
+          ; pushes its own return, and its saves push and pop under the frame
+          (bare? f) (!(two? f) || !(elem <f (? (wasm? g) '(push pop raw) (av? g) '(raw) '(call callr callm push pop raw))) && !(vany deep? >f))
           (strip l) (? !(two? l) ()
                        (take 3 l = tear) (strip (drop 3 l))
                        !(bare? <l) 'no
@@ -2202,17 +2208,21 @@
            n #cs
            b0 (g 'sspf ? 16 8)
            sw (av? g ? 2 8) fa (av? g ? 2 16)              ; avr: a register's two bytes, the frame byte aligned
-           d (g 'slal ? (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
+           ; avr pushes its saves under the frame and pops them all at each exit, so nothing sits in
+           ; the frame; a body moving sp by a value (a vla, alloca) keeps them in the frame
+           avp (av? g && !(any (f \ two? f && f 1 = 'sp && (<f = 'mov || elem <f '(sub add) && !(charm? (f 3)))) fs))
+           d (? avp 0 (g 'slal) (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
            hw (foldl (a \ s \ max a (0 - <s)) b0 (g 'slots))
            dk (aup (hw + d) fa - aup hw fa)               ; what rides under the slots keeps its room
            offs (map (k \ 0 - (b0 + sw * (k + 1))) ^n)
            _ (pin g 'dlfd [b0 d])
-           sv ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n)
-           (rs S) (catmap (k \ ((cs k) @ r
+           sv (? avp (map (k \ ['push (cs k)]) ^n)
+                 ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n))
+           (rs S) (avp ? (map (k \ ['pop (cs (n - 1 - k))]) ^n) (catmap (k \ ((cs k) @ r
                                  (? (elem r fcs) [['ldsd r fb (offs k)]]
                                     (elem r S) [['ld r fb (offs k)]]
                                     ()))) ^n
-                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]]))
+                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]])))
            ; the dirty walk: a write dirties a grant until an exit, a label joins its paths (to a
            ; fixpoint), and each (rests) restores what may be dirty there; an op the table cannot
            ; read dirties them all, and a jump whose targets go unspelled reaches every label
@@ -2688,10 +2698,10 @@
    ; -- binary128 and x87 constants: a tree of that type folded to its bits, each op exact then
    ; rounded once (lex.l's fwop); an operand of another type folds in its own and widens. x87's
    ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
-   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128 || t = 'f80) ['un 'neg x] (qty? x)
+   (qty? e) (e @ ['fq _] 1 ['cast t _] (elem t '(f128 f80 f64)) ['un 'neg x] (qty? x)
                  ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
-   (qfw k) (k = 'f80 ? [63 15] [112 15])           ; k the laid type, 'f128 or 'f80
-   (gldk g) (x64? g ? 'f80 'f128)                   ; the wide long double a target lays, where it lays one
+   (qfw k) (k @ 'f80 [63 15] 'f64 [52 11] [112 15])   ; k the laid type, 'f128, 'f80 or 'f64
+   (gldk g) (? (x86? g) 'f80 (av? g) 'f64 'f128)                   ; the wide long double a target lays, where it lays one
    ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
    (qd k v) (qfw k @ [f w]
               (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
@@ -2748,7 +2758,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
-     (ty = 'f128 || ty = 'f80) (qfold (gtm g) ty ini @ 'bad 'bad b (les 16 (qlay ty b)))
+     (elem ty '(f128 f80 f64)) (qfold (gtm g) ty ini @ 'bad 'bad b (les (tsz g ty) (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)
@@ -3179,7 +3189,7 @@
    ; the condition, so nothing that could fault, trap or be written by it may speculate
    (relish? e) (two? e && (e @ ('bin op _ _) (elem op '(eq ne lt le gt ge))
                               ('land _ _) 1 ('lor _ _) 1 ('un 'not _) 1 ()))
-   (rot4? g) (x64t? g || a64? g)             ; carries the rotate ops (ror4/rorv/rorv4); elsewhere the shifts stand
+   (rot4? g) (x64t? g || a64? g || wasm? g || t32w? g)             ; carries the rotate ops (ror4/rorv/rorv4); elsewhere the shifts stand
    (rotc? g w big n)                                ; big reads (W - n), n pure and shared
     (big @ ('bin '- wide sub)
              (rotk g wide @ kb
@@ -3557,8 +3567,9 @@
    (inlok? g f sig aln)                             ; aln: always_inline waives the size gate
     (: rt (two? sig ? <sig 'long)
        items <><>>>f
-       ; a double binds and returns in the float file, a float wherever it rides its own lane
-       (dbl? ty) (ty = 'double && fsel? g || n32? g ty)
+       ; a double binds and returns in the float file, a float wherever it rides its own lane, and
+       ; avr's float and double in the words, as its longs do
+       (dbl? ty) (ty = 'double && fsel? g || n32? g ty || av? g && flo? ty)
        (pok ps n) (!(two? ps) ? (n <= 6)
                      (<><ps @ pty                               ; a d128 param would bind only its lo word -- a real call takes it
                         (flo? pty && !(dbl? pty) || d128? pty ? ()

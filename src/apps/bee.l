@@ -782,6 +782,10 @@
          ps (field in "position" "") br (field in "branch" "") cur (? own (rows own) ())
          pos (? (own != ()) own (0 < #ps) ps (q-next text))
          f (q-fold-of st) tgt (peep rows f ())
+         ; a union gated or green holds every row folded into it: a head without one would land it unmerged
+         h (field in "gated_head" (? (two? cur) (cur 4) ""))
+         lost (? (own = () || !(elem st ["gating" "green"]) || #(git-sha h) = 0) ()
+                 (filter (\ p (: x (rows p 4) (0 < #(git-sha x) && !(q-on? x h)))) (q-folds rows own)))
          (? (who != i && lead != i) ("only the leader, " + lead + ", edits another's row")
             (field in "base" "" != "" && lead != i) ("only the leader, " + lead + ", moves the base line")
             (field in "leader" "" != "" && !new?) "the leader line is queue_lead's to change"
@@ -796,6 +800,8 @@
             (0 < #f && tgt 5 != "waiting") "row \(f) is \(tgt 5): a row folds only into a waiting row"
             (0 < #f && q-num pos <= q-num f) "row \(f) is not ahead of row \(pos): a row folds into a row ahead of it"
             (0 < #f && two? (q-folds rows pos)) "rows fold into row \(pos): fold them on first"
+            (two? lost) ("head \(h) lacks the head of " + q-and (map (\ p ("row \(p) (" + rows p 1 + ")")) lost)
+                         + ", folded into row \(own): merge it in, or its owner or the leader writes it waiting")
             ""))
      ; the text with who's row set from the input, or its row gone when state is left -> [text line why]
      (q-edit text who in own)

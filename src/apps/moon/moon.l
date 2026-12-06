@@ -355,6 +355,16 @@
              "__LDBL_MAX__=3.40282346638528859811704183484516925e+38L")
        (key d) <(usplit 61 d)
        (filter (d \ !(elem (key d) (map key own))) (stdt32 + stdcommon) + own))
+   ; where a long double is avr-gcc's binary64, its values
+   stdf64
+    '("__SIZEOF_LONG_DOUBLE__=8" "__DECIMAL_DIG__=17"
+      "__LDBL_MANT_DIG__=53" "__LDBL_DIG__=15" "__LDBL_DECIMAL_DIG__=17"
+      "__LDBL_MIN_EXP__=(-1021)" "__LDBL_MIN_10_EXP__=(-307)" "__LDBL_MAX_EXP__=1024" "__LDBL_MAX_10_EXP__=308"
+      "__LDBL_MIN__=2.2250738585072014e-308L"
+      "__LDBL_MAX__=1.7976931348623157e+308L"
+      "__LDBL_EPSILON__=2.2204460492503131e-16L"
+      "__LDBL_DENORM_MIN__=4.9406564584124654e-324L"
+      "__LDBL_NORM_MAX__=1.7976931348623157e+308L")
    ; where a long double is binary128, clang's values for it
    stdf128
     '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=36"
@@ -365,7 +375,7 @@
       "__LDBL_EPSILON__=1.92592994438723585305597794258492732e-34L"
       "__LDBL_DENORM_MIN__=6.47517511943802511092443895822764655e-4966L"
       "__LDBL_NORM_MAX__=1.18973149535723176508575932662800702e+4932L")
-   ; where it is x87's extended
+   ; where it is x87's extended, its size x64's (i386's is 12)
    stdf80
     '("__SIZEOF_LONG_DOUBLE__=16" "__DECIMAL_DIG__=21"
       "__LDBL_MANT_DIG__=64" "__LDBL_DIG__=18" "__LDBL_DECIMAL_DIG__=21"
@@ -376,7 +386,7 @@
       "__LDBL_DENORM_MIN__=3.64519953188247460253e-4951L"
       "__LDBL_NORM_MAX__=1.18973149535723176502e+4932L")
    (lddefs tgt os l6 l)
-    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f80 stdf80 ()))
+    (: own (l6 ? () (tmldof tgt os @ 'f128 stdf128 'f64 stdf64 'f80 (tgt = 'x64 ? stdf80 ("__SIZEOF_LONG_DOUBLE__=12" . >stdf80)) ()))
        (!own ? l (: (key d) <(usplit 61 d) ks (map key own) (filter (d \ !(elem (key d) ks)) l + own))))
    (stddefs tgt sw)
     (tgt = 'avr ? (modeldefs (tmrow tgt) + stdavr + (sw ? (wchdefs tgt sw)))
@@ -642,7 +652,7 @@
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
              'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
-             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 16]}
+             'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 (w = 4 ? 12 16)] 'f64 ["long double" 4 8]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()
                   (show ty @ k (peep tb k -1 @ i (? (0 <= i) i
@@ -1115,7 +1125,9 @@
        (walk lo hi body)
         ([(ks 'avlo8 'ldi 26 lo) (ks 'avhi8 'ldi 27 lo) (ks 'avhi8 'ldi 17 hi) (a 'rjmp [['rel (2 * #body)]])]
          + body + [(ks 'avlo8 'cpi 26 hi) (a 'cpc [(R 27) (R 17)]) (a 'brne [['rel (0 - 2 * #body - 6)]])])
-       fs [(['jmp '__init] . map (v \ ['jmp v]) vs)
+       ; each entry a jmp's four bytes, never relaxed: the table's place is the vector's number
+       (vj v) ['raw [['fix 4 'avcall v 0x940c0000]]]
+       fs [((vj '__init) . map vj vs)
         ['(label __init) (a 'eor [(R 1) (R 1)]) (a 'out [(K 0x3f) (R 1)])
          (a 'ldi [(R 28) (K (top & 255))]) (a 'ldi [(R 29) (K (top >> 8))]) (a 'out [(K 0x3e) (R 29)]) (a 'out [(K 0x3d) (R 28)])
          '(label __do_copy_data) (ks 'avlo8 'ldi 30 '__data_load__) (ks 'avhi8 'ldi 31 '__data_load__)]
@@ -1454,7 +1466,8 @@
    ; what a program's module shows when nothing is asked: its entry both ways (the loader's
    ; _start, a process's __love_start), the heap door the loader marshals strings through, and
    ; the wake it calls where a module has one
-   wasm-face '("_start" "__love_start" "malloc" "free" "wake")
+   wasm-face '("_start" "__love_start" "wake")
+   wasm-heap '("malloc" "free")        ; the loader's string door: a root beside a named export, else shown where laid
    (cc-wasm ins dst (t @ {'tgt tgt 'os os 'nostd nostd 'vb vb}))
     (: os9 (!os ? 'linux os)                          ; the loader speaks linux's numbers
        t9 (pin t 'os os9)
@@ -1494,7 +1507,8 @@
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
        m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
-                                           {'imports '("__love_sys") 'exports (map show wx) 'exports? wasm-face}))
+                                           {'imports '("__love_sys") 'exports (map show wx)
+                                            'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
                all
                (a \ b \ a @ 'wasm-undefined
                           (udie 1 "cc: no wasm lane for \(join " " (map show b)), wanted by \(join " " ins)")
@@ -1940,6 +1954,9 @@
           ((a . r) && (fok? a || mok? a)) (flags r t)
           ; a long double laid as a double where it is binary128; already one elsewhere
           ("-mlong-double-64" . r) (flags r (pin t 'ld64 1))
+          ; avr-gcc's spellings: 32 lays it as avr's double, a float's; 64 is avr's own
+          ("-mlong-double=32" . r) (flags r (pin t 'ld64 1))
+          ("-mlong-double=64" . r) (flags r t)
           ; a bare `-` is an input, the source on stdin
           ("-" . r) (flags r (fpush t 'ins "-"))
           ((a . _) && (starts? a "-f" || starts? a "-m")) (udie 2 "cc: \(a) -- mooncc does not honour it")

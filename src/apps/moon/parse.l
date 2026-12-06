@@ -3016,7 +3016,7 @@
        (: k (tmld (ptm ps))
           ; a long double literal: binary128's or x87's exact bits (x87's folded hidden-bit), else a double
           (lay x) (? (x = 'ldouble) k
-                     (two? x) (x @ ['flq v] (k @ 'f128 ['fq (cflo128 v)] 'f80 ['fq (cflow v 63 15)] ['flo (cflo v)]) _ (lay <x . lay >x))
+                     (two? x) (x @ ['flq v] (k @ 'f128 ['fq (cflo128 v)] 'f80 ['fq (cflow v 63 15)] 'f64 ['fq (cflow v 52 11)] ['flo (cflo v)]) _ (lay <x . lay >x))
                      x)
           st (ps 'stag)
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))

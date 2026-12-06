@@ -409,7 +409,7 @@
    ; push of an immediate, the descriptor tables and a far jump through memory in a 64-bit
    ; segment, a register spaced off its %, and a character constant; 32-bit addressing's 67,
    ; bt's immediate past a rip-relative field, the rel8-only branches, the control registers
-   _ (foldl (_ \ t \ chk (t 0) (t 1) (t 2)) 0 '(
+   _ (foldl (_ \ t \ (starts? (t 2) "f" ? law chk) (t 0) (t 1) (t 2)) 0 '(
       ("fninit" "dbe3" "fninit")
       ("fwait" "9b" "fwait")
       ("fldl" "dd442408" "fldl 8(%rsp)")
@@ -468,6 +468,47 @@
       ("mov.cr4" "0f20e0" "movq %cr4, %rax")
       ("mov.cr8" "450f20c1" "movq %cr8, %r9")
       ("mov.tocr" "410f22c2" "movq %r10, %cr0")))
+   ;; x87 in Intel text, each against gas's .intel_syntax bytes and its AT&T twin: a stem and
+   ;; its PTR name the width, and fsub/fdiv over st(i) or bare and popping swap against AT&T
+   (law-87 intel want att)
+      (att-read att @ v
+       (chk (att + ".att") want att,
+        chk-eq (intel + ".intel") v (intel-read intel),
+        chk-eq (intel + ".hex") want (as-hexv (intel-read intel)),
+        chk-eq (intel + ".show") v (intel-read (intel-show v))))
+   _ (foldl (_ \ t \ law-87 (t 0) (t 1) (t 2)) 0 '(
+      ("fsub st(1), st" "dce9" "fsubr %st, %st(1)")
+      ("fsubr st(1), st" "dce1" "fsub %st, %st(1)")
+      ("fsubp st(1), st" "dee9" "fsubrp %st, %st(1)")
+      ("fsubrp st(1), st" "dee1" "fsubp %st, %st(1)")
+      ("fdiv st(2), st" "dcfa" "fdivr %st, %st(2)")
+      ("fdivr st(2), st" "dcf2" "fdiv %st, %st(2)")
+      ("fdivp st(1), st" "def9" "fdivrp %st, %st(1)")
+      ("fdivrp st(1), st" "def1" "fdivp %st, %st(1)")
+      ("fsub st, st(1)" "d8e1" "fsub %st(1), %st")
+      ("fsubr st, st(1)" "d8e9" "fsubr %st(1), %st")
+      ("fsubp" "dee9" "fsubrp")
+      ("fsubrp" "dee1" "fsubp")
+      ("fdivp" "def9" "fdivrp")
+      ("fdivrp" "def1" "fdivp")
+      ("fld TBYTE PTR [rax]" "db28" "fldt (%rax)")
+      ("fld QWORD PTR [rax]" "dd00" "fldl (%rax)")
+      ("fld DWORD PTR [rax]" "d900" "flds (%rax)")
+      ("fstp TBYTE PTR -16[rbp]" "db7df0" "fstpt -16(%rbp)")
+      ("fild QWORD PTR [rax]" "df28" "fildq (%rax)")
+      ("fild WORD PTR [rax]" "df00" "filds (%rax)")
+      ("fistp QWORD PTR [rax]" "df38" "fistpq (%rax)")
+      ("fisttp QWORD PTR [rax]" "dd08" "fisttpll (%rax)")
+      ("fadd QWORD PTR [rax]" "dc00" "faddl (%rax)")
+      ("fiadd WORD PTR [rax]" "de00" "fiadds (%rax)")
+      ("fcomp DWORD PTR [rax]" "d818" "fcomps (%rax)")
+      ("ficomp WORD PTR [rax]" "de18" "ficomps (%rax)")
+      ("fbld TBYTE PTR [rax]" "df20" "fbld (%rax)")
+      ("fldcw WORD PTR [rax]" "d928" "fldcw (%rax)")
+      ("fucomip st, st(1)" "dfe9" "fucomip %st(1), %st")
+      ("fxch st(1)" "d9c9" "fxch %st(1)")
+      ("fstp st(0)" "ddd8" "fstp %st(0)")
+      ("fld1" "d9e8" "fld1")))
    ; the operand-size prefix by mode: in a 16-bit segment the 32-bit width takes 66
    _ (chk-eq "osz.m16.movl" [102 137 195] (as-instrm 16 <(att-read "movl %eax, %ebx")))
    _ (chk-eq "osz.m16.movw" [137 195] (as-instrm 16 <(att-read "movw %ax, %bx")))

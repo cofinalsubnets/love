@@ -1170,15 +1170,19 @@
       ts {}
       (hole? a) (a = '_)
       (needs-goal? a) (two? a && memq <a '(lam tpair ii1 ii2 rev ind nind cases ifb rw rfl absurd by))
-      (try i a)
-      (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
-       (? (two? (peep ts i 0)) 0
-          (hole? a) 0
-          (open && (needs-goal? a || a = 'rfl)) 0
-          open (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1))
-          (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1))))
-      (pass _) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try i a))) n) (go 0 as 0))
-      (loop _) (pass 0 > 0 ? (loop 0) 0)
+      ; once nothing else moves, a lambda takes a goal open past its binder in this spine's
+      ; holes alone: its body's type then solves them
+      (hk _) (catmap 1 (map (i \ as i == '_ ? [((ms i) 1)] ()) (jot #as)))
+      (late? D) (D @ ['pi A _] (!(el-open? (el-rb en 0 d A)) && (: k (hk 0) (two? k && all (m \ elem <m k) (el-metas (el-rb en 0 d D))))) 0)
+      (lam? a) (two? a && <a == 'lam)
+      (try late i a)
+      (? (two? (peep ts i 0) || hole? a || late && !(lam? a)) 0
+         (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
+          (? (open && !(late && late? D)) (? (needs-goal? a || a = 'rfl) 0
+               (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1)))
+             (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1)))))
+      (pass late) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try late i a))) n) (go 0 as 0))
+      (loop _) (pass 0 > 0 || pass 1 > 0 ? (loop 0) 0)
       (arg i a) (peep ts i 0 @ b (two? b ? <b (hole? a ?
                    (el-rb en 0 d (Z (ms i)) @ b (el-open? b ? (scare 'el-hole [t i]) b))
                    (scare 'el-stuck [t i]))))
