@@ -230,7 +230,8 @@
                 movabs cvttsd2si cvttss2si cvtsd2si cvtss2si cvtsi2sd cvtsi2ss)
    ;; the nullaries AT&T spells c<from>t<to>, and Intel c<from><to>; the middle keeps Intel's
    xa-att-nil {'cltq 'cdqe  'cltd 'cdq  'cqto 'cqo  'cwtl 'cwde  'cbtw 'cbw  'cwtd 'cwd
-               'retq 'ret  'leaveq 'leave  'xlatb 'xlat}
+               'retq 'ret  'leaveq 'leave  'xlatb 'xlat
+               'fildq 'fildll  'fistpq 'fistpll  'fisttpq 'fisttpll}   ; gcc's q for x87's ll
    xa-nil-att {'cdqe 'cltq  'cdq 'cltd  'cqo 'cqto  'cwde 'cwtl  'cbw 'cbtw  'cwd 'cwtd}
    ;; the string ops: Intel's names in the middle; AT&T spells the 4-byte ones with an l
    xa-strl {'movsl 'movsd 'cmpsl 'cmpsd 'stosl 'stosd 'lodsl 'lodsd 'scasl 'scasd 'insl 'insd 'outsl 'outsd}
@@ -244,7 +245,7 @@
           'ucomisd 8 'comisd 8 'ucomiss 4 'comiss 4
           'xorpd 16 'xorps 16 'andpd 16 'andps 16 'andnpd 16 'orpd 16 'pxor 16
           'cvtss2sd 4 'cvtsd2ss 8 'cvttsd2si 8 'cvttss2si 4 'cvtsd2si 8 'cvtss2si 4
-          'call 8 'jmp 8}
+          'call 8 'jmp 8 'fldcw 2 'fnstcw 2 'fstcw 2 'fnstsw 2 'fstsw 2}
    (xa-branch? mn) (elem mn '(call jmp))
    ;; push/pop of an immediate or memory are 64-bit unless sized: AT&T writes pushq $5, Intel push 5
    (xa-w64 mn w) (w = 0 && elem mn '(push pop) ? 8 w)
@@ -252,8 +253,24 @@
    ;; the sign/zero-extend family: stem movs<src>/movz<src>, w the destination's
    (xa-ext? mn) (elem mn '(movsb movsw movsl movzb movzw))
    (xa-extsrc mn) (mn @ 'movsb 1 'movsw 2 'movsl 4 'movzb 1 2)
-   (xa-ptrword w) (w @ 1 "BYTE" 2 "WORD" 4 "DWORD" 8 "QWORD" 16 "XMMWORD" "")
-   (xa-ptrsz s) (s @ "byte" 1 "word" 2 "dword" 4 "qword" 8 "xmmword" 16 0)
+   (xa-ptrword w) (w @ 1 "BYTE" 2 "WORD" 4 "DWORD" 8 "QWORD" 10 "TBYTE" 16 "XMMWORD" "")
+   (xa-ptrsz s) (s @ "byte" 1 "word" 2 "dword" 4 "qword" 8 "tbyte" 10 "xmmword" 16 0)
+   ;; x87's memory forms: Intel names a stem and its PTR, AT&T the stem with a width letter, as
+   ;; x64.l's rows are named. xa-x87m: stem and size -> AT&T's name; xa-x87i: back
+   xa-x87m {} xa-x87i {}
+   _ (each ('((fld (4 flds) (8 fldl) (10 fldt)) (fst (4 fsts) (8 fstl)) (fstp (4 fstps) (8 fstpl) (10 fstpt))
+              (fild (2 filds) (4 fildl) (8 fildll)) (fist (2 fists) (4 fistl)) (fistp (2 fistps) (4 fistpl) (8 fistpll))
+              (fisttp (2 fisttps) (4 fisttpl) (8 fisttpll)) (fbld (10 fbld)) (fbstp (10 fbstp)))
+            + map (m \ [m [4 (name (show m + "s"))] [8 (name (show m + "l"))]]) '(fadd fmul fcom fcomp fsub fsubr fdiv fdivr)
+            + map (m \ [m [2 (name (show m + "s"))] [4 (name (show m + "l"))]]) '(fiadd fimul ficom ficomp fisub fisubr fidiv fidivr))
+           (r \ each >r (e \ (pin xa-x87m (name (show <r + "." + show <e)) (e 1), pin xa-x87i (e 1) [<r <e]))))
+   ;; gas reads AT&T's register fsub/fsubr and fdiv/fdivr swapped where st(i) is the destination,
+   ;; and a bare popping one (its SysV quirk), Intel's as the manual has them; the value keeps
+   ;; AT&T's name, so Intel's text swaps on the way in and out
+   xa-x87r {'fsub 'fsubr 'fsubr 'fsub 'fdiv 'fdivr 'fdivr 'fdiv 'fsubp 'fsubrp 'fsubrp 'fsubp 'fdivp 'fdivrp 'fdivrp 'fdivp}
+   (xa-x87sw mn ops) (? (nom? (xa-x87r mn) && ((#ops = 2 && <(ops 0) = 'st && (ops 0) 1 != 0)
+                                               || (#ops = 0 && elem mn '(fsubp fsubrp fdivp fdivrp))))
+                        (xa-x87r mn) mn)
 
    ;; the line shapes both dialects share: blank, `name:`, `.directive tail`. a line answers
    ;; its items: none, one, or prefix words' and then the instruction's
@@ -425,8 +442,10 @@
              (nom? (st 'sym)) (scare 'as-symdisp u)
              (wrap ['mem (peep st 'b -1) (peep st 'ix -1) (peep st 'sc 1) (peep st 'd 0)]))))
    (in-operand mn0 t)                           ; -> (ptr-size . operand); mn0 settles a bare number
-      (: l (lower t) p (in-ptr l) sz <p tail >p
-         (? (starts? l "offset ")
+      (: l (lower t) p (in-ptr l) sz <p tail >p u (xa-nows l)
+         (? (u = "st") (0 . ['st 0])
+            (starts? u "st(") (0 . ['st (xa-imm (snip u 3 (#u - 1)))])
+            (starts? l "offset ")
             (: v (xa-trim (snip t 7 #t))
                v' (starts? (lower v) "flat:" ? (xa-trim (snip v 5 #v)) v)
                (0 . ['ims (name (xa-unquote v'))]))
@@ -439,10 +458,13 @@
             (: r (xa-reg t) cr (xa-cr t) dr (xa-dr t)
                (? (two? r) (0 . r) (two? cr) (0 . cr) (two? dr) (0 . dr) (0 . ['lbl (name (xa-unquote t))])))))
    (in-insn mn rest)
-      (: l (name (lower mn)) prs (map (in-operand l) (xa-ops rest))
+      (: l0 (name (lower mn)) prs (map (in-operand l0) (xa-ops rest))
          ops (map cup prs)
+         l (xa-x87sw l0 ops)
          psz (foldl (\ a p (a > 0 ? a <p)) 0 prs)
+         x87 (xa-x87m (name (show l + "." + show psz)))
          (? (xa-att-nil l) ['op (xa-att-nil l) 0 ops]
+            (nom? x87) ['op x87 0 ops]
             (xa-branch? l) ['op l 0 (map (o \ (<o = 'rg || <o = 'mem || <o = 'rip) ? ['ind o] o) ops)]
             (elem l '(movsx movzx movsxd))
             (: src (ops 1)
@@ -467,6 +489,7 @@
    (in-ptrsz mn w k)                        ; the PTR a memory operand at slot k of mn takes
       (? (xa-ext? mn && k = 1) (xa-extsrc mn)
          (xa-ptrfix mn) (xa-ptrfix mn)
+         (two? (xa-x87i mn)) (xa-x87i mn 1)
          (mn = 'lea) 0
          w)
    (in-op mn w o k)
@@ -484,8 +507,9 @@
             (in-ptrsz mn w k @ sz
                ((sz > 0 ? (xa-ptrword sz + " PTR ") "") + in-mem-op o)))
    (in-mn mn ops)
-      (xa-ext? mn && two? ops ? (mn @ 'movsl "movsxd" (starts? (show mn) "movz" ? "movzx" "movsx"))
-         (show mn))
+      (? (xa-ext? mn && two? ops) (mn @ 'movsl "movsxd" (starts? (show mn) "movz" ? "movzx" "movsx"))
+         (two? (xa-x87i mn)) (show <(xa-x87i mn))
+         (show (xa-x87sw mn ops)))
    (intel-show items)
       ("\t.intel_syntax noprefix\n"
        + xa-show items (it \ (: mn (it 1) w (it 2) ops (it 3)

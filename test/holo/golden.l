@@ -1267,6 +1267,10 @@
       ("t2.dec"     "a0f20100"          ((dec r0)))                   ; subw r0, r0, #1
       ("t2.shl"     "4feac000"          ((shl r0 3)))                 ; lsl.w r0, r0, #3
       ("t2.shr"     "4fead000"          ((shr r0 3)))                 ; lsr.w r0, r0, #3
+      ("t2.ror4"    "4feaf010"          ((ror4 r0 7)))                ; ror.w r0, r0, #7
+      ("t2.ror4.0"  ""                  ((ror4 r0 0)))                ; a whole turn is no change
+      ("t2.ror4.32" ""                  ((ror4 r0 32)))
+      ("t2.rorv4"   "60fa01f0"          ((rorv4 r0 r1)))              ; ror.w r0, r0, r1
       ("t2.sar"     "4feae000"          ((sar r0 3)))                 ; asr.w r0, r0, #3
       ("t2.ror"     "4fea7212"          ((ror r2 5)))                 ; ror.w r2, r2, #5
       ("t2.rol"     "4fea3060"          ((rol r0 8)))                 ; ror.w r0, r0, #24 (rol is ror the other way)

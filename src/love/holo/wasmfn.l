@@ -201,6 +201,8 @@
      'mulo (w-mulo (f 1) (f 2) (f 3) (f 5) d)
      ('shl || 'shr || 'sar || 'rol || 'ror || 'shlv || 'shrv || 'sarv || 'rorv)
            (w-val (f 1) + w-val (f 2) + [[(w-alu <f)]] + w-set (f 1))
+     ('ror4 || 'rorv4)                                   ; the 32-bit rotate, zero-extending
+           (w-val (f 1) + '((i32.wrap_i64)) + w-val (f 2) + '((i32.wrap_i64) (i32.rotr) (i64.extend_i32_u)) + w-set (f 1))
      'neg  ([['i64.const 0]] + w-val (f 1) + '((i64.sub)) + w-set (f 1))
      'not  (w-val (f 1) + '((i64.const -1) (i64.xor)) + w-set (f 1))
      'inc  (w-val (f 1) + '((i64.const 1) (i64.add)) + w-set (f 1))
@@ -329,7 +331,7 @@
                         f64.load i32.load))
                '(i64.add i64.sub i64.mul i64.div_s i64.div_u i64.rem_s i64.rem_u i64.and i64.or i64.xor
                  i64.shl i64.shr_u i64.shr_s i64.rotl i64.rotr i64.eq i64.ne i64.lt_s i64.le_s i64.gt_s
-                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or f64.add f64.sub f64.mul f64.div
+                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or i32.rotr f64.add f64.sub f64.mul f64.div
                  f32.add f32.sub f32.mul f32.div f64.eq f64.lt f64.le))
    (w-tidy bs succs)
     (: n #bs

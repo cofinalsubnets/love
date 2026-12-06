@@ -94,7 +94,7 @@ All of C89 passes. What remains is C99/C11/GNU.
 | `_Atomic` | `_Atomic int a;` — both spellings; `__STDC_NO_ATOMICS__` says so, which is C11's own door for the absence |
 | brace elision continuing **past** an anonymous union member | `{1,2,3,{4,5}}` over `struct { int a,b; union { int c,d; }; struct S1 s; }` — elision *into* the union is fine |
 | a `##` paste that makes a macro NAME | `CAT(A,B)(x)` where `AB` is itself a macro — the pasted name is not rescanned as an invocation |
-| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does (x64's x87 one passes in memory) |
+| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does (x64's x87 one passes in memory; i386 takes it by va_arg too) |
 
 The rows below `_Atomic` are what `test_cts` found (doc/misc/moon.md); `test/gate/cts.sh` names
 the program each one came from.
@@ -287,8 +287,9 @@ compilers agree at 21) and the t32 `#if` checker run against arm-none-eabi-gcc.
 Three deliberate deviations, all in the compiler's favor of honesty:
 - `__CHAR_UNSIGNED__` stays **out** everywhere — gcc's arm/riscv char is unsigned, ours is
   signed on every target, and a predefine describes *this* compiler.
-- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, x87's on x64, and
-  **double's** on the rest, i386 included until its x87 arrives (`__DECIMAL_DIG__` is 17 there, not 21).
+- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, x87's on x64 and i386,
+  binary64's on avr (avr-gcc's long double, a float's under `-mlong-double=32`), and **double's**
+  on the rest (`__DECIMAL_DIG__` is 17 there).
 - `__SIZEOF_INT128__` stays **x64-only** where real gcc also defines it on a64/rv64 —
   only gen's x64 lane carries d128, and claiming it elsewhere invites code we refuse.
 

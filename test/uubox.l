@@ -78,13 +78,13 @@
            (lam eq (ifb (p x) (lam ep (natgtbsucc (llen nat (lfilter nat p t)) (llen nat (lfilter nat q t)) ihv)) (lam ep ihv)))))))))))
  (elq lunseenle (pi U (list nat) s (list nat) s2 (list nat) hs (lsub s s2)
        (paths bool (natgtb (succ (lunseen U s)) (lunseen U s2)) true))
-   (lam U s s2 hs (lfiltlen (lam y (negb (lmem y s))) (lam y (negb (lmem y s2)))
+   (lam U s s2 hs (lfiltlen _ _
      (lam y (ifb (lmem y s2) (lam e2 h (absurd (nopathsfalsetotrue h)))
        (lam e2 h (ifb (lmem y s) (lam e1 (absurd (nopathstruetofalse (trans (sym (hs y e1)) e2)))) (lam e1 rfl)))))
      U)))
  (elq lunseenlt (pi U (list nat) s (list nat) x nat hu (paths bool (lmem x U) true) hx (paths bool (lmem x s) false)
        (paths bool (natgtb (lunseen U s) (lunseen U (lcons nat x s))) true))
-   (lam U s x hu hx (lfiltlt (lam y (negb (lmem y s))) (lam y (negb (lmem y (lcons nat x s))))
+   (lam U s x hu hx (lfiltlt _ _
      (lam y (ifb (lmem y s)
        (lam e (ifb (nateqb y x) (lam e2 h (absurd (nopathsfalsetotrue h))) (lam e2 h (absurd (nopathsfalsetotrue h)))))
        (lam e h rfl)))

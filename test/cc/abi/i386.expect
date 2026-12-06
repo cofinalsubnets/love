@@ -9,12 +9,6 @@
 pass empty
 pass al16
 pass al16m
-wrong ldouble
-wrong ea
-vawrong ldouble
 vapass al16
 vapass al16m
 varight empty
-vawrong ea
-layout ea.sizeof 8 12
-layout ldouble.sizeof 8 12

@@ -183,9 +183,7 @@
                          (tpeep nat (bxfqgo bxokl rs 1) v 0) (tpeep nat (bxfqgo bxokt rs 1) v 0)))
        (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))
  (elq bxsetmeq (pi rs bxrows (paths (list nat) (bxsetm rs) (bxset rs)))
-   (lam rs (trans (lfilterext nat _ (bxboxq rs (bxnames rs) (bxreachgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat) 1))
-                     (bxboxgeq rs (bxnames rs) (bxreachgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat) 1))
-                     (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))
+   (lam rs (trans (lfilterext nat _ _ (bxboxgeq rs (bxnames rs) (bxreachgo (bxaddq rs (bxlen rs)) (bxnames rs) rs (lnil nat) 1)) _)
                   (bxsetleq rs))))
  ; the tables may stand for the questions wherever these read them only at a name
  (elq bxreachgo2ext (pi ad (pi s (list nat) x nat (list nat)) p1 (pi k nat nat) p2 (pi k nat nat)
@@ -213,22 +211,11 @@
        (rw hc (rw hp (rw hm (rw ha (rw hb (rw hd rfl)))))))))
  (elq bxsetneq (pi rs bxrows (paths (list nat) (bxsetn rs) (bxset rs)))
    (lam rs (let nm (bxnames rs) (let ad (bxaddq rs (bxlen rs))
-     (trans (lfilterext nat
-              (lam v (bxboxg (lkcnt nm) (lkpos nm) (lkmem (bxreachgo2 ad (lkpos nm) rs (lnil nat) 1)) v
-                       (lkfst bool false (bxlammap rs) v) (lkfst nat 0 (bxfqgo bxokl rs 1) v) (lkfst nat 0 (bxfqgo bxokt rs 1) v)))
-              (lam v (bxboxg (lam k (lcount k nm)) (lam k (lpos k nm)) (lam k (lmem k (bxreachgo ad nm rs (lnil nat) 1))) v
-                       (tpeep bool (bxlammap rs) v false) (tpeep nat (bxfqgo bxokl rs 1) v 0) (tpeep nat (bxfqgo bxokt rs 1) v 0)))
-              (lam v (bxboxgpt (lkcnt nm) (lam k (lcount k nm)) (lkpos nm) (lam k (lpos k nm))
-                       (lkmem (bxreachgo2 ad (lkpos nm) rs (lnil nat) 1)) (lam k (lmem k (bxreachgo ad nm rs (lnil nat) 1))) v
-                       (lkfst bool false (bxlammap rs) v) (tpeep bool (bxlammap rs) v false)
-                       (lkfst nat 0 (bxfqgo bxokl rs 1) v) (tpeep nat (bxfqgo bxokl rs 1) v 0)
-                       (lkfst nat 0 (bxfqgo bxokt rs 1) v) (tpeep nat (bxfqgo bxokt rs 1) v 0)
-                       (lkcnteq nm v) (lkposeq nm v)
-                       (trans (lkmemeq (bxreachgo2 ad (lkpos nm) rs (lnil nat) 1) v)
-                              (cong (lam w (lmem v w)) (bxreachgo2ext ad (lkpos nm) (lam k (lpos k nm)) (lkposeq nm) rs (lnil nat) 1)))
-                       (lkfsteq bool false (bxlammap rs) v) (lkfsteq nat 0 (bxfqgo bxokl rs 1) v)
-                       (lkfsteq nat 0 (bxfqgo bxokt rs 1) v)))
-              (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))
+     (trans (lfilterext nat _ _
+              (lam v (bxboxgpt _ _ _ _ _ _ v _ _ _ _ _ _ (lkcnteq nm v) (lkposeq nm v)
+                       (trans (lkmemeq (bxreachgo2 ad (lkpos nm) rs (lnil nat) 1) v) (cong (lam w (lmem v w)) (bxreachgo2ext ad _ _ (lkposeq nm) rs (lnil nat) 1)))
+                       (lkfsteq _ _ _ v) (lkfsteq _ _ _ v) (lkfsteq _ _ _ v)))
+              _)
             (bxsetmeq rs))))))
  (elq bxhoistmeq (pi rs bxrows (paths (list nat) (bxhoistm rs) (bxhoistq rs)))
    (lam rs (trans (bxhoistgo2ext (bxaddq rs (bxlen rs)) (lkcnt (bxnames rs)) (lam k (lcount k (bxnames rs)))
@@ -284,8 +271,7 @@
      (trans (cong (lam w (orb (negb (natgtb 2 (lcount v (bxnames rs)))) w)) (andbfalse (negb (bxlamq rs v))))
             (orbfalse (negb (natgtb 2 (lcount v (bxnames rs))))))))))
  (elq bxsetquiet (pi rs bxrows h (paths bool (bxquiet rs) true) (paths (list nat) (bxdup rs) (bxset rs)))
-   (lam rs h (lfilterext nat (lam v (negb (natgtb 2 (lcount v (bxnames rs))))) (bxbox rs) (lam v (sym (bxboxq0 rs h v)))
-               (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
+   (lam rs h (lfilterext nat _ _ (lam v (sym (bxboxq0 rs h v))) _)))
  (elq bxhoistquiet (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) rs bxrows h (paths bool (bxquiet rs) true)
        (paths (list nat) (bxhoistgo ad nm rs (lnil nat)) (lnil nat)))
    (lam ad nm rs (ind rs (lam h rfl)
