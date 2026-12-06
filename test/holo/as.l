@@ -409,7 +409,7 @@
    ; push of an immediate, the descriptor tables and a far jump through memory in a 64-bit
    ; segment, a register spaced off its %, and a character constant; 32-bit addressing's 67,
    ; bt's immediate past a rip-relative field, the rel8-only branches, the control registers
-   _ (foldl (_ \ t \ chk (t 0) (t 1) (t 2)) 0 '(
+   _ (foldl (_ \ t \ (starts? (t 2) "f" ? law chk) (t 0) (t 1) (t 2)) 0 '(
       ("fninit" "dbe3" "fninit")
       ("fwait" "9b" "fwait")
       ("fldl" "dd442408" "fldl 8(%rsp)")
@@ -468,6 +468,67 @@
       ("mov.cr4" "0f20e0" "movq %cr4, %rax")
       ("mov.cr8" "450f20c1" "movq %cr8, %r9")
       ("mov.tocr" "410f22c2" "movq %r10, %cr0")))
+   ;; x87 in Intel text, each against gas's .intel_syntax bytes and its AT&T twin: a stem and
+   ;; its PTR name the width, and fsub/fdiv over st(i) or bare and popping swap against AT&T
+   (law-87 intel want att)
+      (att-read att @ v
+       (chk (att + ".att") want att,
+        chk-eq (intel + ".intel") v (intel-read intel),
+        chk-eq (intel + ".hex") want (as-hexv (intel-read intel)),
+        chk-eq (intel + ".show") v (intel-read (intel-show v))))
+   _ (foldl (_ \ t \ law-87 (t 0) (t 1) (t 2)) 0 '(
+      ("fsub st(1), st" "dce9" "fsubr %st, %st(1)")
+      ("fsubr st(1), st" "dce1" "fsub %st, %st(1)")
+      ("fsubp st(1), st" "dee9" "fsubrp %st, %st(1)")
+      ("fsubrp st(1), st" "dee1" "fsubp %st, %st(1)")
+      ("fdiv st(2), st" "dcfa" "fdivr %st, %st(2)")
+      ("fdivr st(2), st" "dcf2" "fdiv %st, %st(2)")
+      ("fdivp st(1), st" "def9" "fdivrp %st, %st(1)")
+      ("fdivrp st(1), st" "def1" "fdivp %st, %st(1)")
+      ("fsub st, st(1)" "d8e1" "fsub %st(1), %st")
+      ("fsubr st, st(1)" "d8e9" "fsubr %st(1), %st")
+      ("fsubp" "dee9" "fsubrp")
+      ("fsubrp" "dee1" "fsubp")
+      ("fdivp" "def9" "fdivrp")
+      ("fdivrp" "def1" "fdivp")
+      ("fld TBYTE PTR [rax]" "db28" "fldt (%rax)")
+      ("fld QWORD PTR [rax]" "dd00" "fldl (%rax)")
+      ("fld DWORD PTR [rax]" "d900" "flds (%rax)")
+      ("fstp TBYTE PTR -16[rbp]" "db7df0" "fstpt -16(%rbp)")
+      ("fild QWORD PTR [rax]" "df28" "fildq (%rax)")
+      ("fild WORD PTR [rax]" "df00" "filds (%rax)")
+      ("fistp QWORD PTR [rax]" "df38" "fistpq (%rax)")
+      ("fisttp QWORD PTR [rax]" "dd08" "fisttpll (%rax)")
+      ("fadd QWORD PTR [rax]" "dc00" "faddl (%rax)")
+      ("fiadd WORD PTR [rax]" "de00" "fiadds (%rax)")
+      ("fcomp DWORD PTR [rax]" "d818" "fcomps (%rax)")
+      ("ficomp WORD PTR [rax]" "de18" "ficomps (%rax)")
+      ("fbld TBYTE PTR [rax]" "df20" "fbld (%rax)")
+      ("fldcw WORD PTR [rax]" "d928" "fldcw (%rax)")
+      ("fucomip st, st(1)" "dfe9" "fucomip %st(1), %st")
+      ("fxch st(1)" "d9c9" "fxch %st(1)")
+      ("fstp st(0)" "ddd8" "fstp %st(0)")
+      ("fld1" "d9e8" "fld1")))
+   ;; thread-local symbols: one value from either dialect, laid as gas lays them (the field a
+   ;; sign-extended disp32 off no base) with the tls relocation in place of the bytes
+   (law-tls att intel want)
+      (att-read att @ v
+       (chk-eq (att + ".intel") v (intel-read intel),
+        chk-eq (att + ".att.show") v (att-read (att-show v)),
+        chk-eq (att + ".intel.show") v (intel-read (intel-show v)),
+        chk-eq (att + ".lay") want (as-instrm 64 <v)))
+   _ (foldl (_ \ t \ law-tls (t 0) (t 1) (t 2)) 0 '(
+      ("movl %fs:tls@tpoff, %edx" "mov edx, DWORD PTR fs:\"tls\"@tpoff" (100 139 20 37 (fix 4 (elf 23) tls 0)))
+      ("movl $1, %fs:tls@tpoff" "mov DWORD PTR fs:\"tls\"@tpoff, 1" (100 199 4 37 (fix 4 (elf 23) tls 0) 1 0 0 0))
+      ("addl %fs:a@tpoff(,%rdi,4), %eax" "add eax, DWORD PTR fs:\"a\"@tpoff[0+rdi*4]" (100 3 4 189 (fix 4 (elf 23) a 0)))
+      ("movl %fs:12+a@tpoff, %eax" "mov eax, DWORD PTR fs:12+\"a\"@tpoff" (100 139 4 37 (fix 4 (elf 23) a 12)))
+      ("addq $8+a@tpoff, %rax" "add rax, OFFSET FLAT:8+\"a\"@tpoff" (72 5 (fix 4 (elf 23) a 8)))
+      ("movq ex@gottpoff(%rip), %rax" "mov rax, QWORD PTR \"ex\"@gottpoff[rip]" (72 139 5 (fix 4 (elf 22) ex -4)))
+      ("movzbl %fs:c@tpoff, %eax" "movzx eax, BYTE PTR fs:\"c\"@tpoff" (100 15 182 4 37 (fix 4 (elf 23) c 0)))
+      ("movq %rax, %fs:l@tpoff" "mov QWORD PTR fs:\"l\"@tpoff, rax" (100 72 137 4 37 (fix 4 (elf 23) l 0)))))
+   ; the general and local dynamic models' modifiers refuse by name
+   _ (chk-eq "tls.tlsgd" 'as-tlsmod (trap (_ \ att-read "leaq x@tlsgd(%rip), %rdi") 0 (a \ b \ a)))
+   _ (chk-eq "tls.dtpoff.intel" 'as-tlsmod (trap (_ \ intel-read "lea rax, x@dtpoff[rax]") 0 (a \ b \ a)))
    ; the operand-size prefix by mode: in a 16-bit segment the 32-bit width takes 66
    _ (chk-eq "osz.m16.movl" [102 137 195] (as-instrm 16 <(att-read "movl %eax, %ebx")))
    _ (chk-eq "osz.m16.movw" [137 195] (as-instrm 16 <(att-read "movw %ax, %bx")))
