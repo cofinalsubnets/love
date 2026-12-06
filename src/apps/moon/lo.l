@@ -35,6 +35,10 @@
    ; a 64-bit word pair's __int128 local lives in two vregs
    (lovw? g ty) (wval? g ty && lo128? g && !(t32w? g))
    (lomvs d s) (two? d ? [['mov <d <s] ['mov <>d <>s]] [(lomv d s)])
+   ; a float constant's load, kept by its register with the very ops that lay it: a value whose
+   ; ops are those, and no others, holds that constant
+   (lofc g v x) (: t (peep g 'fcst ()) t2 (t = () ? {} t) (pin g 'fcst (pin t2 (x 1) [(x 2) v]), x))
+   (lofk g r fs) (: t (peep g 'fcst ()) e (t = () ? () (peep t r ())) (two? e && <e == fs ? <>e))
    ; a value converted to ty, copied when the conversion writes
    (lotr g [vt r fs] ty)
     (? (no128? g && (d128? ty || d128? vt)) (t32w? g ? (lowtr g [vt r fs] ty) (lono g ['wide ty], [ty r fs]))
@@ -43,6 +47,9 @@
        (pair? g ty || pair? g vt) (lotrp g [vt r fs] ty)
        (gcplx? ty || gcplx? vt) (locxsame? vt ty ? [vt r fs] (locvt g [vt r fs] ty))
        (wval? g ty || wval? g vt) (lowtr g [vt r fs] ty)
+       ; a float constant's own load, made an integer: the integer laid, no float register
+       (lofl? vt && ity? ty && lofk g r fs @ v (gem? v && v - v = 0.0))
+        (lofk g r fs @ v (lomk g @ d [ty d [['li d (ty = 'bool ? (v = 0.0 ? 0 1) (wrapt (gtm g) ty (ftrunc v)))]]]))
        (lofl? ty || lofl? vt) (lotrf g [vt r fs] ty)
        (two? (cvt g ty 'r0) && !(irfit? g vt ty)) (lomk g @ t [ty t (fs + [['mov t r]] + cvt g ty t)])
        [ty r fs])
@@ -1164,8 +1171,8 @@
                     ((ty . _) && av? g && gcplx? ty) (lono g ['avr ty])   ; avr's complex waits
                     v v)
    ; a tree of double literals, which folds as the runtime would answer: a float inside rounds first
-   (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (a @ ['num _] (lokd? b) _ 0))) ['cast 'double x] (lokn? x) 0)
-   (lokn? e) (e @ ['num _] 1 (lokd? e))
+   (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (lokn? a && lokd? b))) ['cast 'double x] (lokn? x) 0)
+   (lokn? e) (e @ ['num _] 1 (['cast ty x] && ity? ty) (lokn? x) (lokd? e))   ; a propagated local arrives cast
    (lox0 g env e)
     (e @ () ['void () ()]
          ['lov v] v                                 ; a value already lowered
@@ -1198,9 +1205,9 @@
          ; gcc's &&L
          ['laddr nm] (wasm? g ? (lono g e) (lomk g @ t [['ptr 'void] t [[(av? g ? 'lapm 'la) t (name "\(g 'fn).\(nm)")]]]))
          ['flo v] (lomkf g @ w
-                    ['double w (? (x64? g && fsel? g) [['ldsdl w (dblab g v)]]
+                    (lofc g v ['double w (? (x64? g && fsel? g) [['ldsdl w (dblab g v)]]
                                   ((a64? g || rv64? g) && fsel? g) (lomk g @ t [['la t (dblab g v)] ['ldsd w t 0]])
-                                  (lobits g w (av? g ? (fbits32 v) (fbits v))))])
+                                  (lobits g w (av? g ? (fbits32 v) (fbits v))))]))
          ['str s]
           (nlab g ".S" @ lbl
              (pin g 'strs ([lbl s] . g 'strs),
@@ -1247,10 +1254,13 @@
          ['cast ('fn . ft) x]
           (lox g env x @ ([vt r fs] && ptr? vt) [(vt @ ('ptr . ('fn . _) . _) vt _ ['ptr ('fn . ft)]) r fs]
                          v v)
-         ['cast 'float ['flo v]] (lomk g @ t (lomkf g @ w ['float w (av? g ? (lobits g w (fbits32 v)) [['li t (fbits32 v)] ['movdxr w t]])]))
+         ['cast 'float ['flo v]] (lomk g @ t (lomkf g @ w (lofc g v ['float w (av? g ? (lobits g w (fbits32 v)) [['li t (fbits32 v)] ['movdxr w t]])])))
          ; a float of a wide value: a constant only, folded exactly
          (['cast ty x] && lofl? ty && wval? g (lopeek g env x))
           (cfold tm-lp64 x @ (v && cint? v) (lox g env ['cast ty ['flo (0.0 + v)]]) _ (lox g env x @ 'bad 'bad v2 (lotr g v2 ty)))
+         ; an integer of a constant float: folded as a constant context folds it, no float laid
+         (['cast ty x] && ity? ty && !(wval? g ty) && lofl? (lopeek g env x) && cint? (cfold (gtm g) e))
+          (lox g env ['cast ty ['num (cfold (gtm g) e)]])
          ; gcc's cast to a union: the member of the operand's type takes it
          (['cast ty x] && stru? ty && !(gcplx? ty) && lounm g ty (lopeek g env x) != ())
           (lox g env ['clit ty ['init [['dfield (lounm g ty (lopeek g env x)) x]]]])

@@ -1601,6 +1601,11 @@
    (fpuse? l) (? (two? l) (any fpuse? l)
                  (name? l) (show l @ s (#s > 1 && s 0 = 102 && all (i \ 48 <= s i <= 57) >^#s))
                  0)
+   ; the float units a flag turns off (on 1) or back on
+   (fpset t ks on) (: o (filter (k \ !(elem k ks)) (peep t 'fpoff ())) (pin t 'fpoff (on ? (ks + o) o)))
+   ; the float file refused: x64's float is the sse file's alone, so x87 off takes nothing from it
+   (fpoff? f) (: s (peep f 'fpoff ())
+                 (elem 'all s || elem 'sse1 s || elem 'sse2 s || (elem 'x87 s && f 'tgt != 'x64) ? 1 ()))
    (dbgon? a) (elem a '("-g" "-g1" "-g2" "-g3" "-ggdb" "-ggdb1" "-ggdb2" "-ggdb3") || starts? a "-gdwarf")
    (tol? a) (a = "-pipe" || a = "-static" ||
              starts? a "-g" || starts? a "-O" ||
@@ -1835,11 +1840,18 @@
                                    _ (udie 2 "cc: -msign-return-address=\(w) -- mooncc lays: none non-leaf"))))
           ; the x86 cpu named: one before the 686 has no cmov, so a select branches instead
           (("-march=" + w) . r) (flags r (pin t 'old (elem w ["i386" "i486" "i586" "pentium" "pentium-mmx" "lakemont"])))
-          ; the float file refused: code that would touch an xmm or x87 register is a refusal
-          ((a . r) && elem a ["-mno-sse" "-mno-sse2" "-mno-80387" "-msoft-float" "-mgeneral-regs-only"]) (flags r (pin t 'nofp 1))
+          ; the float units asked off, and back on: which leave the float file refused is the
+          ; target's to say, past the walk (fpoff?)
+          ("-mno-sse" . r) (flags r (fpset t '(sse1 sse2) 1))
+          ("-mno-sse2" . r) (flags r (fpset t '(sse2) 1))
+          ("-mno-80387" . r) (flags r (fpset t '(x87) 1))
+          ((a . r) && elem a ["-msoft-float" "-mgeneral-regs-only"]) (flags r (fpset t '(all) 1))
+          ("-msse" . r) (flags r (fpset t '(sse1) ()))
+          ("-msse2" . r) (flags r (fpset t '(sse1 sse2) ()))
+          ("-mhard-float" . r) (flags r (fpset t '(x87) ()))
           ; arm's asks: thumb-2 is what it lays, aapcs-linux the arm target's own abi, and a soft
           ; float abi refuses the float file as -msoft-float does
-          ("-mfloat-abi=soft" . r) (flags r (pin (fpush t 'a32 "-mfloat-abi=soft") 'nofp 1))
+          ("-mfloat-abi=soft" . r) (flags r (fpset (fpush t 'a32 "-mfloat-abi=soft") '(all) 1))
           ; ..softfp the float file computing, every float at a call in the words
           ("-mfloat-abi=softfp" . r) (flags r (xkon (fpush t 'a32 "-mfloat-abi=softfp") 'sfp))
           ((a . r) && elem a ["-mthumb" "-mabi=aapcs-linux"]) (flags r (fpush t 'a32 a))
@@ -1944,6 +1956,7 @@
        _ (two? a32x && udie 2 "cc: \(<a32x) -- an arm ask; no lane on \(f 'tgt)")
        _ (f 'pic && !(elem (f 'tgt) '(x64 a64 rv64 wasm t32a i386)) && udie 2 "cc: \(f 'pic) -- mooncc's code is absolute on \(f 'tgt)")
        _ (f 'ssp && pin f 'sspg (sspguard f))
+       _ (pin f 'nofp (fpoff? f))
        ; i386 keeps three: no al to skip, an 8-aligned stack realigned as 4's, and floats in eax where
        ; -msoft-float lets none be
        x6 (f 'tgt != 'i386 ? (f 'x6f)

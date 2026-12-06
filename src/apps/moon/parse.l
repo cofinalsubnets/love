@@ -1751,6 +1751,10 @@
                     'bad))
              'bad)))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
+   ; a finite double truncated toward zero, exactly at any size: its significand shifted by its exponent
+   (ftrunc x) (: a (x < 0.0 ? (0.0 - x) x) b (fbits a) e (b >> 52) n (4503599627370496 + (b & 4503599627370495))
+                 t (? (e < 1023) 0 (1075 <= e) (n << (e - 1075)) (n >> (1075 - e)))
+                 (x < 0.0 ? (0 - t) t))
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
@@ -1791,7 +1795,7 @@
                  (fcfold tm <>>e @ f
                     (? (f = 'bad) ()
                        (ty = 'bool) [(f = 0.0 ? 0 1) 'bool]   ; to _Bool is a compare, never a truncation
-                       (wr ty (ceil (f // 1)))))))           ; and every other one truncates toward zero
+                       (wr ty (ftrunc f))))))           ; and every other one truncates toward zero
           ; a deferred __builtin_constant_p in a constant context: 1 if its operand folds, else 0
           (<e = 'bcp) (cfty tm <>e @ r (two? r ? [1 'int] [0 'int]))
           ; the bit builtins over a constant fold, so one can label a case or size a bit-field

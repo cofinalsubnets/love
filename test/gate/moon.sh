@@ -91,6 +91,16 @@ moonrun -mno-sse -c "$ho/.vns.c" -o "$ho/.vns.o" || fail "mooncc -mno-sse refuse
 # a name spelled like a float register is no float code
 printf 'int f815x(int a){ return a + 1; }\nint g(int a){ return f815x(a); }\n' > "$ho/.fnm.c"
 moonrun -mno-sse -c "$ho/.fnm.c" -o "$ho/.fnm.o" || fail "mooncc -mno-sse took a function named f815x for float code"
+# a float constant made an integer is no float code: a cast, an initializer, an argument, a
+# local set once from a constant (test/cc/419-floatconst.c checks the values)
+printf 'unsigned long mul(unsigned long, unsigned, unsigned);\nint a(int r){ if (r < 0) return -41.25 * 4; return r + (int)(41.25 * 4); }\nunsigned b(unsigned d){ unsigned c = 27e6; return c / d; }\nunsigned long m(unsigned long x){ return mul(x, 3, 1e6); }\nstruct c { unsigned short r, g; };\nvoid h(struct c *o, int k){ unsigned v = 0x3ff; o->r = v; if (k) o->g = v * 0.5; else o->g = 0.22 * v; }\n' > "$ho/.fck.c"
+moonrun -O2 -mno-sse -mno-sse2 -mno-80387 -c "$ho/.fck.c" -o "$ho/.fck.o" || fail "mooncc -mno-sse took a folded float constant for float code"
+# -msse after -mno-sse asks the sse file back, as the kernel's float units do; x87 off leaves x64's float
+printf 'double d(double a){ return a * 2; }\n' > "$ho/.fms.c"
+moonrun -mno-sse -mno-sse2 -mno-80387 -msse -msse2 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused float under -mno-sse .. -msse -msse2"
+moonrun -mno-80387 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused x64 float under -mno-80387 alone"
+moonrun -mno-sse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took float code under -mno-sse"
+moonrun -mno-sse2 -msse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took double code under -msse with -mno-sse2"
 printf 'struct t { int a, b, c; };\nstatic const struct t tab[] = {{1,2,3},{4,5,6},{7,8,9}};\nextern __typeof__(tab) tab_alias __attribute__((alias("tab")));\nint big[7] = {1};\nvoid push(void){ static int q __attribute__((section(".init.data"))) = 3; q++; }\n' > "$ho/.dsz.c"
 moonrun -c "$ho/.dsz.c" -o "$ho/.dsz.o" || fail "mooncc: a sized data object"
 [ "$(readelf -sW "$ho/.dsz.o" | awk '$8 == "tab_alias" {print $3}')" = 36 ] || fail "a data alias's symbol does not carry its table's 36 bytes"
