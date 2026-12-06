@@ -169,6 +169,7 @@
     L "src/apps/beeverb.l" '("bee") '("beeverb") '("json"),
     L "src/apps/roster.l" '("bake") '("\"" "m" "roster") '(),
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
+    L "src/inle/tasks.l" '() '("tasks") '(),
     L "src/apps/uu.l" '() '("uu") '(),
     L "src/apps/bee.l" '() '("bee") '("json"),
     L "src/apps/sfdisk.l" '("fdisk" "sfdisk") '("sfdisk") '(),
@@ -328,4 +329,5 @@
       "src/apps/sat/sat.l" 1
       "src/apps/sfdisk.l" 1
       "src/apps/tfm.l" 1
-      "src/apps/uu.l" 1))
+      "src/apps/uu.l" 1
+      "src/inle/tasks.l" 1))

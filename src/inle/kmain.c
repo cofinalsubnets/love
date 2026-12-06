@@ -2277,10 +2277,10 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
 static char const src_korelist[] =
 #include "korelist.h"
 ;
-static char const src_seat[] =
-#include "seat.h"
+static char const src_kposix[] =
+#include "kposix.h"
 ;
-// tasks.l: a woken image carries it, from main.c's bake
+// tasks.l: the tasks module kposix.l's processes run on; a hosted image only carries it
 static char const src_tasks[] =
 #include "tasks.h"
 ;
@@ -2345,13 +2345,12 @@ void kmain(void) {
   g = strof(g, kboot.cmdline);
   struct def bd[] = {{"bootline", {.x = pop1(g)}}};
   g = defn(g, bd, countof(bd));
-  // the egg lane; the seat text below runs on both
+  // the egg lane; tasks.l and kposix.l below run on both
   struct g *r = g;
-  if (!woke) {
-   r = cats_egg(g);
-   r = evals_(r, src_tasks); }
-  // seat.l: what this machine is that a host is not, shadowing a woken book's bindings
-  r = evals_(r, src_seat);
+  if (!woke) r = cats_egg(g);
+  r = evals_(r, src_tasks);
+  // kposix.l: the posix words, answered here, shadowing a woken book's bindings
+  r = evals_(r, src_kposix);
   // a woken crew's seat-doors wrappers (main.c) read the door off the tablet: aim them here
   r = evals_(r,
    "(? (elem 'seat-doors (names ()))"
