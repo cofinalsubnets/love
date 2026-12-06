@@ -57,10 +57,10 @@ static bool on_inle(void) {
 #endif
 }
 
-// ..and forks where the kernel copies its machine, x64's; elsewhere a shell's own stage is a
-// task in its heap
+// ..and forks where the kernel copies its machine: x64's, a64's and rv64's. on wasm a shell's
+// own stage is a task in its heap
 static bool inle_tasks(void) {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
  return false;
 #else
  return on_inle();

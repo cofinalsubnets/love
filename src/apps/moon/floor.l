@@ -20,9 +20,10 @@
    tm-ilp32 '(4 4 8 8 4)
    tm-ip16 '(2 4 8 4 2)                  ; avr: a 16-bit int and pointer, double a float's 4 bytes
    (tmrow tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 (tgt = 'avr) tm-ip16 tm-lp64)
-   ; a long double lays as a double everywhere yet. clang's: a double on arm, mips, xtensa, avr and
-   ; apple's a64; x87 on x64 and i386; binary128 on a64, rv64, rv32 and wasm
-   (tmldof tgt os) 'double
+   ; how a long double lays, clang's: binary128 ('f128) on a64 but apple's, rv64 and wasm; x87's
+   ; extended ('f80) on x64; a double on arm, mips, xtensa, avr and apple's a64; i386's x87 and
+   ; rv32's binary128 lay a double yet
+   (tmldof tgt os) (? (elem tgt '(rv64 wasm) || tgt = 'a64 && os != 'macos) 'f128 (tgt = 'x64) 'f80 'double)
    (tmof tgt os) (tmrow tgt + [(tmldof tgt os)])
    (wchu? tgt) (elem tgt '(a64 t32 t32sp t32a t16))   ; wchar_t is unsigned int
    thumbt? (cite 'holo 'thumb?)
@@ -53,6 +54,7 @@
              ('llong || 'ullong) (tmll tm)
              'double (tmdbl tm)
              'ldouble (tysz tm stag (tmld tm))
+             ('f128 || 'f80) 16
              ('i128 || 'u128) 16
              ('long || 'ulong) (tmlong tm)
              (tmptr tm)))
@@ -68,7 +70,7 @@
    ; on ilp32 long meets uint at ulong, on LP64 at long.
    (parith? ty) (bitf? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
-                                 llong ullong i128 u128 float double ldouble)))
+                                 llong ullong i128 u128 float double ldouble f128 f80)))
    (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
    (tusg? ty) (elem ty '(cchar uchar ushort uint ulong ullong u128))
    (tusg ty) (ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
@@ -80,6 +82,8 @@
                  ty)
    (puac tm ta tb)
     (? (ta = 'ldouble || tb = 'ldouble) 'ldouble
+       (ta = 'f128 || tb = 'f128) 'f128
+       (ta = 'f80 || tb = 'f80) 'f80
        (ta = 'double || tb = 'double) 'double
        (ta = 'float || tb = 'float) 'float
      (: a (pprom tm ta) b (pprom tm tb)

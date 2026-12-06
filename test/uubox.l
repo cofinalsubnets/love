@@ -191,6 +191,69 @@
                (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))))))
  (defn bxset (pi rs bxrows (list nat))
    (lam rs (lfilter nat (bxbox rs) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) (bxnames rs))))))
+ ; --- the reads by name made once: lkcat is a list fold here and one table when laid ---
+ (defn lkcat (pi A UU l (list (total2 n nat (list A))) k nat (list A))
+   (lam A l k (lfoldl (total2 n nat (list A)) (list A)
+     (lam a p (bool_rect (lam q (list A)) (lcat A a (pr2 p)) a (nateqb k (pr1 p)))) (lnil A) l)))
+ (defn bxrdmap (pi rs bxrows (list (total2 n nat (list nat))))
+   (lam rs (lmap bxrow (total2 n nat (list nat)) (lam r (tpair (bxname r) (bxrnames r))) rs)))
+ (defn bxanynameq (pi rs bxrows k nat (list nat)) (lam rs (lkcat nat (bxrdmap rs))))
+ (defn bxaddq (pi rs bxrows k nat s (list nat) x nat (list nat)) (lam rs k (lgrow (bxanynameq rs) k)))
+ ; one more than the rows: the fuel lgrow takes
+ (defn bxlen (pi rs bxrows nat) (lam rs (succ (lfoldl bxrow nat (lam a r (succ a)) 0 rs))))
+ ; --- the per-name questions made once: each lk- is a list question here and one table when laid ---
+ (defn lkfst (pi A UU d A l (list (total2 n nat A)) k nat A)
+   (lam A d l k (list_rect (total2 n nat A) (lam q A) d
+     (lam p t ih (bool_rect (lam q A) (pr2 p) ih (nateqb k (pr1 p)))) l)))
+ (defn lkcnt (pi l (list nat) k nat nat) (lam l k (lcount k l)))
+ (defn lkpos (pi l (list nat) k nat nat) (lam l k (lpos k l)))
+ (defn lkmem (pi l (list nat) k nat bool) (lam l k (lmem k l)))
+ ; one row's reads that pass, keyed to the row's number
+ (defn bxrowq (pi ok (pi r bxrow d bxrd bool) r bxrow i nat (list (total2 n nat nat)))
+   (lam ok r i (lmap bxrd (total2 n nat nat) (lam d (tpair (pr1 d) i)) (lfilter bxrd (ok r) (bxreads r)))))
+ (defn bxfqgo (pi ok (pi r bxrow d bxrd bool) rs bxrows i nat (list (total2 n nat nat)))
+   (lam ok rs (list_rect bxrow (lam q (pi i nat (list (total2 n nat nat)))) (lam i (lnil (total2 n nat nat)))
+     (lam r t ih (lam i (lcat (total2 n nat nat) (bxrowq ok r i) (ih (succ i))))) rs)))
+ (defn bxlammap (pi rs bxrows (list (total2 n nat bool)))
+   (lam rs (lmap bxrow (total2 n nat bool) (lam r (tpair (bxname r) (bxlam r))) rs)))
+ (defn bxokl (pi r bxrow d bxrd bool) (lam r d (orb (negb (pr2 d)) (negb (bxlam r)))))
+ (defn bxokt (pi r bxrow d bxrd bool) (lam r d true))
+ ; the box question over the tables
+ (defn bxboxg (pi cn (pi k nat nat) ps (pi k nat nat) mr (pi k nat bool) v nat a bool b nat c nat bool)
+   (lam cn ps mr v a b c (orb (negb (natgtb 2 (cn v)))
+     (andb (negb a) (orb (let m (bool_rect (lam q nat) b c a) (andb (negb (nateqb m 0)) (negb (natgtb m (ps v)))))
+                         (mr v))))))
+ (defn bxreachgo2 (pi ad (pi s (list nat) x nat (list nat)) ps (pi k nat nat) rs bxrows s (list nat) i nat (list nat))
+   (lam ad ps rs (list_rect bxrow (lam q (pi s (list nat) i nat (list nat))) (lam s i (lnil nat))
+     (lam r t ih (lam s i
+       (let rest (ih (lfoldl nat (list nat) ad s (bxrnames r)) (succ i))
+       (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+         (andb (nateqb (ps (bxname r)) i) (lmem (bxname r) s))))))
+     rs)))
+ (defn bxsetn (pi rs bxrows (list nat))
+   (lam rs (let nm (bxnames rs) (let ps (lkpos nm) (let rc (bxreachgo2 (bxaddq rs (bxlen rs)) ps rs (lnil nat) 1)
+     (let fl (lkfst bool false (bxlammap rs)) (let fa (lkfst nat 0 (bxfqgo bxokl rs 1)) (let fb (lkfst nat 0 (bxfqgo bxokt rs 1))
+     (let cn (lkcnt nm) (let mr (lkmem rc)
+     (lfilter nat (lam v (bxboxg cn ps mr v (fl v) (fa v) (fb v)))
+       (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm)))))))))))))
+ (defn bxhoistgo2 (pi ad (pi s (list nat) x nat (list nat)) cn (pi k nat nat) rs bxrows s (list nat) (list nat))
+   (lam ad cn rs (list_rect bxrow (lam q (pi s (list nat) (list nat))) (lam s (lnil nat))
+     (lam r t ih (lam s
+       (let rest (ih (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) ad s (bxrnames r)) (bxlam r)))
+       (bool_rect (lam q (list nat)) (lcons nat (bxname r) rest) rest
+         (andb (bxlam r) (andb (nateqb (cn (bxname r)) 1) (lmem (bxname r) s)))))))
+     rs)))
+ (defn bxhoistm (pi rs bxrows (list nat))
+   (lam rs (bxhoistgo2 (bxaddq rs (bxlen rs)) (lkcnt (bxnames rs)) rs (lnil nat))))
+ ; a let whose rows read no sibling: nothing is near or reached, so the cells are the names
+ ; bound twice and nothing is hoisted
+ (defn lnull (pi A UU l (list A) bool) (lam A l (list_rect A (lam q bool) true (lam x t ih false) l)))
+ (defn bxquiet (pi rs bxrows bool) (lam rs (lall bxrow (lam r (lnull bxrd (bxreads r))) rs)))
+ (defn bxdup (pi rs bxrows (list nat))
+   (lam rs (let nm (bxnames rs)
+     (lfilter nat (lam v (negb (natgtb 2 (lcount v nm)))) (lreverse nat (lfoldl nat (list nat) bxuniq (lnil nat) nm))))))
+ (defn bxsetf (pi rs bxrows (list nat)) (lam rs (bool_rect (lam q (list nat)) (bxdup rs) (bxsetn rs) (bxquiet rs))))
+ (defn bxhoistf (pi rs bxrows (list nat)) (lam rs (bool_rect (lam q (list nat)) (lnil nat) (bxhoistm rs) (bxquiet rs))))
  ; hoist: a name bound once to a lambda that a value row at or before it reaches, its row moved
  ; to the top, order kept
  (defn bxhoistq (pi rs bxrows (list nat))
@@ -271,6 +334,33 @@
  (elq bxaddok (pi rs bxrows k nat s (list nat) x nat hk (paths bool (natgtb k (lunseen (bxnames rs) s)) true)
        (lgres (bxanyname rs) s (bxadd rs k s x) x))
    (lam rs (lgrowok (bxanyname rs) (bxnames rs) (lam x h (bxanynil rs x (lnil nat) h))))))
+
+; --- the lk- questions laid as one table each, checked vof against lof ---
+(: (ul v) (v @ ('in 'lcons _ x t) (x . ul t) ())
+ (bridge 'lkcat (A \ l \ (: (lu l) (foldr (x \ t \ ['in 'lcons A x t]) ['in 'lnil A] l)
+                            tb (foldl (t \ p \ pin t (p 1) (peep t (p 1) () + ul (p 2))) {} (ul l))
+                          (k \ lu (peep tb k ())))),
+  bridge 'lkfst (A \ d \ l \ (: tb (foldl (t \ p \ pin t (p 1) (p 2)) {} (rev (ul l))) (k \ peep tb k d))),
+  bridge 'lkcnt (l \ (: tb (foldl (t \ x \ pin t x (peep t x 0 + 1)) {} (ul l)) (k \ peep tb k 0))),
+  bridge 'lkpos (l \ (: (go l i t) (atom? l ? t (go >l (i + 1) (peep t <l 0 ? t (pin t <l i))))
+                         tb (go (ul l) 1 {})
+                       (k \ peep tb k 0))),
+  bridge 'lkmem (l \ (: tb (foldl (t \ x \ pin t x 'true) {} (ul l)) (k \ peep tb k 'false)))))
+(: nl '(lcons nat 4 (lcons nat 2 (lcons nat 4 (lcons nat 9 (lnil nat)))))
+   bl '(lcons (total2 n nat bool) (tpair 4 false) (lcons (total2 n nat bool) (tpair 2 true)
+        (lcons (total2 n nat bool) (tpair 4 true) (lnil (total2 n nat bool)))))
+ (test (: _ (each [2 4 5 9] (k \ (vof 0 ['lkcnt nl k] = lof ['lkcnt nl k] || scare 'lkcnt k,
+                              vof 0 ['lkpos nl k] = lof ['lkpos nl k] || scare 'lkpos k,
+                              vof 0 ['lkmem nl k] = lof ['lkmem nl k] || scare 'lkmem k,
+                              vof 0 ['lkfst 'bool 'false bl k] = lof ['lkfst 'bool 'false bl k] || scare 'lkfst k)))
+          1)))
+(: kl '(lcons (total2 n nat (list nat)) (tpair 2 (lcons nat 5 (lnil nat)))
+        (lcons (total2 n nat (list nat)) (tpair 3 (lcons nat 6 (lnil nat)))
+        (lcons (total2 n nat (list nat)) (tpair 2 (lcons nat 7 (lcons nat 8 (lnil nat))))
+        (lnil (total2 n nat (list nat))))))
+ (test (vof 0 ['bxcode ['lkcat 'nat kl 2]] = lof ['bxcode ['lkcat 'nat kl 2]])
+       (vof 0 ['bxcode ['lkcat 'nat kl 3]] = lof ['bxcode ['lkcat 'nat kl 3]])
+       (vof 0 ['bxcode ['lkcat 'nat kl 4]] = lof ['bxcode ['lkcat 'nat kl 4]])))
 
 ; --- the laid boxset: rows to and from love ---
 (: bx-names '(_ a b c d e f g x y)

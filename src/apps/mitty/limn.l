@@ -56,19 +56,16 @@
           (two? bot) ("\e[0;38;2;" + rgb bot + ";" + bg + "m" + utf8 9604)
           ("\e[0;" + bg + "m ")))
 
-   ; ..or, where the terminal takes the pictures themselves (limn-pics), the cell's ground
-   (limn-bare s k) ("\e[0;" + limn-ink 48 (glass s k 2) + "m ")
-
    ; paint row i from column q, threading the pen, through limned. a wide lead with more to it
    ; (VS16, ZWJ, a mark) is erased first and stepped past, since a terminal may draw it at any
-   ; width. at a tile: a ▀ (pk 0), bare ground for kitty (1), or stepped over for sixel (2)
+   ; width. at a tile: a ▀ (pk 0), or stepped over for sixel (2)
    (limn-row j s c i q p pk)
     (q < c ?
        (([b t f fg bg] \
          (say j b,
           (q + t < c ?
              ((i * c + q + t) @ k
-                (say j (pk @- (limn-tile s k) 1 (limn-bare s k) 2 "\e[C"),
+                (say j (pk = 2 ? "\e[C" (limn-tile s k)),
                  limn-row j s c i (q + t + 1) -1 pk))
              (f < 0 ? -1 (f | fg << 8 | bg << 34)))))
         (limned s (i * c + q) (c - q) (p < 0 ? -1 (p & 255)) (p < 0 ? 0 (p >> 8 & 67108863))
@@ -84,11 +81,11 @@
     (: at [row0 col0 r c pk]
        sh (two? last && <last = at ? <>last (sheet r c row0 col0 (wide? ? 1 0)))
        v (gaze s 8)
-       ; a tile limnd stopped at is painted here, a ▀ (pk 0) or bare ground (1), then on past it
+       ; a tile limnd stopped at (pk 0) is painted here, a ▀, then on past it
        (cells i q) (? (c <= q) 0
                       (limnd s sh ((i - v) * c + q) (c - q) i q pk @ [t n]
                          (say j t,
-                          q + n < c ? ((i - v) * c + q + n @ k (say j (pk = 1 ? (limn-bare s k) (limn-tile s k)), cells i (q + n + 1))) 0)))
+                          q + n < c ? ((i - v) * c + q + n @ k (say j (limn-tile s k), cells i (q + n + 1))) 0)))
        (blur sh 1, say j (rolled s sh v), each ^r (i \ cells i 0),
         [at sh]))
    ; a kept glass whose pen something else has said since: its next frame says the pen whole
