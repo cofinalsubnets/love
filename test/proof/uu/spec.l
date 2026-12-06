@@ -238,7 +238,25 @@
  (elq zaddassoc (pi a int b int c int (paths int (zadd (zadd a b) c) (zadd a (zadd b c))))
    (lam a b c (lin (zaddpm a b) (zaddpm (zadd a b) c) (zaddpm b c) (zaddpm a (zadd b c)))))
  (elq zaddcancel (pi a int b int c int h (paths int (zadd a c) (zadd b c)) (paths int a b))
-   (lam a b c h (lin h (zaddpm a c) (zaddpm b c)))))
+   (lam a b c h (lin h (zaddpm a c) (zaddpm b c))))
+ ; * on the parts: x*y's sat minus its ng is (sx - gx)(sy - gy), moved to one side each
+ (elq znegpm (pi m nat (total2 l (paths nat (zsat (znegof m)) 0) (paths nat (zng (znegof m)) m)))
+   (lam m (ind m (tpair rfl rfl) (lam k ih (tpair rfl rfl)))))
+ (elq zmulpm (pi a int b int (paths nat (add (zsat (zmul a b)) (add (mul (zsat a) (zng b)) (mul (zng a) (zsat b))))
+                                       (add (zng (zmul a b)) (add (mul (zsat a) (zsat b)) (mul (zng a) (zng b))))))
+   (lam a b (coprod_rect (lam u (paths nat (add (zsat (zmul u b)) (add (mul (zsat u) (zng b)) (mul (zng u) (zsat b))))
+                                           (add (zng (zmul u b)) (add (mul (zsat u) (zsat b)) (mul (zng u) (zng b))))))
+     (lam p (coprod_rect (lam v (paths nat (add (zsat (zmul (ii1 p) v)) (add (mul p (zng v)) (mul 0 (zsat v))))
+                                           (add (zng (zmul (ii1 p) v)) (add (mul p (zsat v)) (mul 0 (zng v))))))
+       (lam q nlin) (lam q (nlin (pr1 (znegpm (mul p (succ q)))) (pr2 (znegpm (mul p (succ q)))))) b))
+     (lam p (coprod_rect (lam v (paths nat (add (zsat (zmul (ii2 p) v)) (add (mul 0 (zng v)) (mul (succ p) (zsat v))))
+                                           (add (zng (zmul (ii2 p) v)) (add (mul 0 (zsat v)) (mul (succ p) (zng v))))))
+       (lam q (nlin (pr1 (znegpm (mul (succ p) q))) (pr2 (znegpm (mul (succ p) q))))) (lam q nlin) b))
+     a)))
+ (elq zmulassoc (pi a int b int c int (paths int (zmul (zmul a b) c) (zmul a (zmul b c))))
+   (lam a b c (nlin (zmulpm a b) (zmulpm (zmul a b) c) (zmulpm b c) (zmulpm a (zmul b c))
+     (cong (lam w (mul w (zsat c))) (zmulpm a b)) (cong (lam w (mul w (zng c))) (zmulpm a b))
+     (cong (lam w (mul (zsat a) w)) (zmulpm b c)) (cong (lam w (mul (zng a) w)) (zmulpm b c))))))
 
 
 ; --- true and false: the net measure and its saturation. false is nothing, net <= 0; a link

@@ -1008,11 +1008,18 @@
       (num? e) (charm? e && e >= 0)
       ; a value reads back normal: add's nat_rect over its first, and a numeral's multiple's
       (sstep? s) (s @ ['lam _ ['lam r ['succ q]]] (q == r) 0)
+      (oc v e) (? (e == v) 1 (atom? e) 0 (any (oc v) e))
+      ; binders renamed by their nesting, so an atom read at two depths is one atom
+      (lk v m) (m @ ([a b] . r) (a == v ? b (lk v r)) v)
+      (al e) (: (go e m k) (e @ ['lam v b] (: w (intern "lnb\(k)") ['lam w (go b ([v w] . m) (k + 1))])
+                               [('pi || 'total2) v t b] (: w (intern "lnb\(k)") [(e 0) w (go t m k) (go b ([v w] . m) (k + 1))])
+                               (atom? e ? (lk e m) (map (x \ go x m k) e)))
+                (go e () 0))
       (cn e) (e @ ['succ x] ['succ (cn x)]
                   ['nat_rect ['lam _ 'nat] m s n]
                    (? (sstep? s) ['add (cn n) (cn m)]
-                      (m == 0 && (s @ ['lam _ ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (num? k && q == pm && sstep? s2) 0))
-                       ['mul (cn n) ((s 2) 2 2)]
+                      (m == 0 && (s @ ['lam i ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (q == pm && sstep? s2 && !(oc i k) && !(oc pm k)) 0))
+                       ['mul (cn n) (cn ((s 2) 2 2))]
                       e)
                   e)
       (ats e) (e @ ['succ x] (ats x) ['add a b] (el-cat (ats a) (ats b))
@@ -1032,8 +1039,19 @@
       (fm rs j n) (: ok (filter ok? rs)
                    (? (two? ok) ((best ok) 1) (j > n || #rs > 4000) () (fm (step rs j) (j + 1) n)))
       (lams k) (k < 1 ? () ((k - 1) . lams (k - 1)))
+      ; nlin: each product of non-numerals equals its ring normal form, pnormsound over one env, so a
+      ; monomial reads back one way wherever it came from
+      (nla e) (e @ ['succ x] (nla x) ['add a b] (el-cat (nla a) (nla b))
+                  ['mul a b] (? (num? a) (nla b) (num? b) (nla a) [e]) ())
+      (pas e) (e @ ['succ x] (pas x) ['add a b] (el-cat (pas a) (pas b)) ['mul a b] (el-cat (pas a) (pas b)) (num? e ? () [e]))
+      (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 0)) (nla (f 1))) xs)) ps (uq (catmap pas ns))
+                   (q e) (e @ ['succ x] ['qadd ['qnum 1] (q x)] ['add a b] ['qadd (q a) (q b)] ['mul a b] ['qmul (q a) (q b)]
+                              (num? e ? ['qnum e] ['qvar (ix e ps 0)]))
+                   pe (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] ps)
+                 (map (f \ [(al (cn (f 0))) (al (cn (f 1))) (f 2)]) (catmap (e \ fact ['pnormsound pe (q e)]) ns)))
       (body ex)
-      (: xs (map (f \ [(cn (f 0)) (cn (f 1)) (f 2)]) (el-cat ex fs))
+      (: xs0 (map (f \ [(al (cn (f 0))) (al (cn (f 1))) (f 2)]) (el-cat ex fs))
+         xs (<t == 'nlin ? (el-cat xs0 (ring xs0)) xs0)
          as (uq (catmap (f \ el-cat (ats (f 0)) (ats (f 1))) xs))
          n #as m #xs
          (u k c) (map (i \ i = k ? c 0) ^(n + 1))
@@ -1059,7 +1077,7 @@
                                                     (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
                ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
                'empty (body ())
-               (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) ('lin . hs)] (ab 0)) (ab 0)) (ab 0))))))
+               (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) (<t . hs)] (ab 0)) (ab 0)) (ab 0))))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
@@ -1199,7 +1217,7 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin) || el-by? <t || el-by? >t))
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin nlin) || el-by? <t || el-by? >t))
    (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
@@ -1250,10 +1268,11 @@
                    (pin ELH 2 was, r))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
-     ('lin . hs) (: was (peep ELH 2 0)
+     (('lin || 'nlin) . hs) (: was (peep ELH 2 0)
                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-lin cx en d R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
                   (pin ELH 2 was, r))
      'lin (el cx en d ['lin] G)
+     'nlin (el cx en d ['nlin] G)
      ; a method per constructor, nat's and bool's too
      ('ind . lms)
       (: l <lms ms >lms l2 (A l) T (Ty l2) b (el-res T) M (el-motck cx en d G (V l2) T)
