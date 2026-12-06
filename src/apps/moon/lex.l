@@ -89,21 +89,27 @@
    (finf s f w) (s << (f + w) | ((1 << w) - 1) << f)
    ; a literal's pieces (cflo's) -> binary128 bits. past the format's reach, the answer is
    ; settled before a power is built: 10^5000 would cost and say no more
-   (cflo128 v)
-    (? !(two? v) (fexact128 v)
+   (cflo128 v) (cflow v 112 15)
+   (cflow v f w)
+    (? !(two? v) (fexactw v f w)
        (: dec (<v = 'dec) m <>v x <>>v
           (? (m = 0) 0
              (: mag (dec ? (#(show m) + x) (bitlen m + x))   ; decimal digits or bits past the point
-                (? (dec && 4934 < mag || !dec && 16384 < mag) (finf 0 112 15)
+                (? (dec && 4934 < mag || !dec && 16384 < mag) (finf 0 f w)
                    (dec && mag < -4967 || !dec && mag < -16496) 0
-                   dec (x < 0 ? (fround 0 m (cfipow 10 -x) 112 15) (fround 0 (m * cfipow 10 x) 1 112 15))
-                   (x < 0 ? (fround 0 m (1 << -x) 112 15) (fround 0 (m << x) 1 112 15)))))))
-   ; an integer or a double -> binary128 bits: exact, both fit
-   (fexact128 v)
+                   dec (x < 0 ? (fround 0 m (cfipow 10 -x) f w) (fround 0 (m * cfipow 10 x) 1 f w))
+                   (x < 0 ? (fround 0 m (1 << -x) f w) (fround 0 (m << x) 1 f w)))))))
+   ; an integer or a double -> binary128 bits: exact, both fit; in a narrower format rounded once
+   (fexact128 v) (fexactw v 112 15)
+   (fexactw v f w)
     (? (gem? v) (: b (fbits v) u (b < 0 ? (b + (1 << 64)) b) r (fx u 52 11)
-                   (? (r = 'nan) (fnan 112 15) (r = 'inf) (finf 0 112 15) (r = '-inf) (finf 1 112 15)
-                      (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
-       (fround (v < 0 ? 1 0) (abs v) 1 112 15))
+                   (? (r = 'nan) (fnan f w) (r = 'inf) (finf 0 f w) (r = '-inf) (finf 1 f w)
+                      (fround (fsgn u 52 11) (abs <r) <>r f w)))
+       (fround (v < 0 ? 1 0) (abs v) 1 f w))
+   ; x87's extended, folded as a hidden-bit format (63 15), laid with its integer bit explicit:
+   ; the sign and exponent above the 64-bit significand
+   (fx80 b) (: be ((b >> 63) & 32767) m (b & ((1 << 63) - 1))
+              ((b >> 63) << 64 | (be = 0 ? m (m | (1 << 63)))))
    ; binary128 bits -> a double's bits, rounded once
    (fq2d b) (fx b 112 15 @ r
              (? (r = 'nan) (fnan 52 11) (r = 'inf) (finf 0 52 11) (r = '-inf) (finf 1 52 11)
@@ -111,19 +117,20 @@
    ; binary128 bits -> an integer, toward zero; () past finite
    (fq2i b) (fx b 112 15 @ r (two? r ? (<r // <>r)))
    ; + - * / on binary128 bits, exact then rounded once, as IEEE's operations are
-   (fqop op a b)
-    (: f 112 w 15 x (fx a f w) y (fx b f w) sa (fsgn a f w) sb (fsgn b f w) sx (sa ^ sb)
+   (fqop op a b) (fwop 112 15 op a b)
+   (fwop f w op a b)
+    (: sg (1 << (f + w)) x (fx a f w) y (fx b f w) sa (fsgn a f w) sb (fsgn b f w) sx (sa ^ sb)
        inf? (z \ z = 'inf || z = '-inf)
        (zr? z) (two? z && <z = 0)
        (? (x = 'nan || y = 'nan) (fnan f w)
-          (op = '-) (fqop '+ a (b ^ (1 << 127)))
+          (op = '-) (fwop f w '+ a (b ^ sg))
           (op = '+) (? (inf? x && inf? y) (x = y ? a (fnan f w)) (inf? x) a (inf? y) b
-                       (zr? x && zr? y) ((sa & sb) << 127)
+                       (zr? x && zr? y) ((sa & sb) << (f + w))
                        (: n (<x * <>y + <y * <>x)   ; over the denominators' product; an exact 0 is +0
                           (n = 0 ? 0 (fround (n < 0 ? 1 0) (abs n) (<>x * <>y) f w))))
           (op = '*) (? (inf? x || inf? y) (zr? x || zr? y ? (fnan f w) (finf sx f w))
                        (fround sx (abs (<x * <y)) (<>x * <>y) f w))
-          (op = '/) (? (inf? x) (inf? y ? (fnan f w) (finf sx f w)) (inf? y) (sx << 127)
+          (op = '/) (? (inf? x) (inf? y ? (fnan f w) (finf sx f w)) (inf? y) (sx << (f + w))
                        (zr? y) (zr? x ? (fnan f w) (finf sx f w))
                        (fround sx (abs (<x * <>y)) (<>x * abs <y) f w))
           ()))

@@ -54,7 +54,8 @@
    ; env ((name off ty)..) the frame locals
    (nlab g pfx) (peep g 'n 0 @ k (pin g 'n (k + 1), name "\(pfx).\(k)"))   ; one counter across prefixes
    ; -g's line mark (lo.l lodl): a label no jump names, which a pass walks past as if it were not there
-   (dlab? f) (f @ ['label n] (starts? (show n) ".dl") _ 0)
+   dl0 (name ".dl") dl1 (name ".dm")                ; its name orders by spelling, so the prefix is a range
+   (dlab? f) (f @ ['label n] (nom? n && dl0 <= n && n < dl1) _ 0)
    ; a tree without its line marks: what a body is judged and spliced as
    (dlsx x) (: (lc? y) (two? y && <y = 'loc)
                (has? y) (? (atom? y) () (lc? y) 1 (any has? y))
@@ -305,7 +306,8 @@
                     (stru? mty)
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
-                    (x64? g && 0 < o % tal g mty ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
+                    ; x87's class passes in memory
+                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
@@ -333,11 +335,16 @@
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
    ; the memory class: an aggregate past 16 bytes, passed wholly on the stack (x64 only; AAPCS64 differs)
    (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(aa32? g))
+   ; x64's aggregate of one x87 long double: passed in memory, answered on st(0) as the scalar is
+   (x8s? g ty) (x64? g && stru? ty && tsz g ty = 16 && x8leaf g ty)
+   (x8leaf g ty) (? (ty = 'f80) 1 (arr? ty) (<>>ty = 1 && x8leaf g <>ty)
+                    (stru? ty) (peep (g 'stag) <>ty 0 @ se (two? se && two? <se && !(two? ><se) && x8leaf g <>><<se))
+                    ())
    (asalign g ty) (peep (g 'stag) <>ty 0 @ e (two? e ? <>>e 8))        ; a struct tag's alignment
    (aslots g ty) (aup (tsz g ty) 8 >> 3)                              ; its eightbyte count
    ; a memory-class return: a hidden pointer as the first gp arg, filled and answered by the callee.
    ; AAPCS32 past 4 bytes (but a VFP seat's HFA, carried in s/d), SysV past 16
-   (sretm? g ty) (stru? ty && !(cxf32? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
+   (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
    (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
@@ -621,11 +628,13 @@
    ; the wide kit (i128/u128): hi r2 : lo r0, only on the r0 protocol (never the pool, an immediate
    ; lane or a home). a binop's left parks in a 16-byte sp cell that the carrying ops (a128/s128/m128/mw128/c128) read
    (d128? ty) (ty = 'i128 || ty = 'u128)
-   (wval? g ty) (d128? ty || ty = 'f128 || av? g && llt? ty)   ; a value lo.l carries as the wide value's parts: binary128 and avr's long long too
+   (wval? g ty) (d128? ty || ty = 'f128 || ty = 'f80 && x64? g || av? g && (llt? ty || ty = 'f64))   ; a value lo.l carries as the wide value's parts: binary128, x64's x87 and avr's long long and binary64 too
    (x64t? g) !(arm? g)
    (w128? g) (x64? g || a64? g || t32w? g)  ; carries the wide pair: x64's rdx:rax, a64's x2:x0, t32's r0-r3
    (t32w? g) (aa32? g && !(v6m? g))          ; the four-word face: lo r0:r1, hi r2:r3, r12 a shift's count
    (wbin ta tb) (? (ta = 'f128 || tb = 'f128) 'f128
+                   (ta = 'f80 || tb = 'f80) 'f80
+                   (ta = 'f64 || tb = 'f64) 'f64
                    (d128? ta && d128? tb) (ta = 'u128 || tb = 'u128 ? 'u128 'i128)
                    (d128? ta) ta (d128? tb) tb
                    (llt? ta && llt? tb) (ta = 'ullong || tb = 'ullong ? 'ullong 'llong)
@@ -647,7 +656,8 @@
              (pins g 'off e 'slal 1,
               pin g 'slots ([off n] . g 'slots),
               off))))
-   (ntmp g ty) (naslot g (aup (tsz g ty) 8) (tal g ty))
+   (cellw g) (av? g ? 2 8)                         ; a frame cell's grain: avr's word, else 8
+   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -1081,6 +1091,9 @@
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
        _ (arm '(cmp test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
+       ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
+       ; other half reads the carry it leaves
+       _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))
@@ -1245,6 +1258,24 @@
     (!(two? f) ? f
        ((i = up ? (charm? <f ? (fr + <f) (scare 'rv-slot-nonum f)) <f)
           . rvreb >f (i + 1) up fr))
+   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go hottest nearest
+   ; Y, each moved whole, so every reference keeps its place in its slot. any fp it cannot place, an
+   ; overlap, or a reference between slots leaves the frame as laid
+   (avperm g fs fr)
+    (: sl (sort (map (s \ [<s <>s]) (g 'slots)))
+       (ref f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
+                  (bp >= 0 && up >= 0 && f bp = 'fp && charm? (f up) ? (f up)))
+       (odd? f) (two? f && ref f = () && elem 'fp >f && nelem f '((lea fp sp 0) (push fp) (pop fp)))
+       (owner o) (sl @ () () _ (filter (s \ <s <= o && o < <s + <>s) sl @ (x . _) x _ ()))
+       lo (sl @ () 0 _ <<sl) hi (sl @ () 0 _ (foldl (m \ s \ max m (<s + <>s)) lo sl))
+       ok (fr > 64 && two? sl && !(any odd? fs)
+           && all (k \ (sl k 0) + (sl k 1) <= sl (k + 1) 0) ^(#sl - 1)
+           && all (f \ (ref f @ () 1 o (o < lo || hi <= o || two? (owner o)))) fs)
+       (? !ok fs
+          (: cnt (foldl (t \ f \ (ref f @ () t o (owner o @ () t s (pin t <s (peep t <s 0 + 1))))) {} fs)
+             order (map (x \ >x) (sort (map (s \ [(0 - peep cnt <s 0) <s <>s]) sl)))
+             moved (foldl (a \ s \ (a @ [t c] [(pin t <s c) (c + <>s)])) [{} lo] order @ [t _] t)
+             (map (f \ (ref f @ () f o (owner o @ () f s (reop f (peep uoff <f -1) (o - <s + peep moved <s 0))))) fs))))
    (rvslots fs fr)
     (two? fs ?
        (: f <fs
@@ -1326,8 +1357,9 @@
        (: sf (fs 3) K (sf 3)
           tear [['lea 'sp 'fp K] '(pop fp) '(pop lr)]
           (deep? x) (two? x ? (vany deep? x) (elem x '(sp fp lr)))
-          ; a riscv call clobbers lr; a wasm call leaves every local but the answers
-          (bare? f) (!(two? f) || !(elem <f (wasm? g ? '(push pop raw) '(call callr callm push pop raw))) && !(vany deep? >f))
+          ; a riscv call clobbers lr; a wasm call leaves every local but the answers; an avr call
+          ; pushes its own return, and its saves push and pop under the frame
+          (bare? f) (!(two? f) || !(elem <f (? (wasm? g) '(push pop raw) (av? g) '(raw) '(call callr callm push pop raw))) && !(vany deep? >f))
           (strip l) (? !(two? l) ()
                        (take 3 l = tear) (strip (drop 3 l))
                        !(bare? <l) 'no
@@ -2103,22 +2135,30 @@
              [() ()])))
    ; dead label regions: a form after an unconditional transfer drops until a still-referenced
    ; label (refs = every symbol operand, over-approximate); a dropped region takes its refs with it
-   ; every nom among ops pinned into t; nested operands (a raw splice's forms) scan whole
-   (pinnoms t ops) (!(two? ops) ? 0 (<ops @ o ((? (nom? o) (pin t o 1) (two? o) (pinnoms t o)), pinnoms t >ops)))
    (deadlabk ks fs) (deadlab1 ks fs @ r (#r = #fs ? r (deadlabk ks r)))
    (deadlab1 ks fs)
     (: ; a label is live once a live form names it, so a dead loop's back edge keeps nothing; from ks to a fixpoint
-       (live R) (: t (foldl (t \ k \ pin t k 1) {} (keys ks))
-                   (walk l dead) (two? l ?
-                                    (<l @ f
-                                       (? (two? f && <f = 'label) (walk >l (dead && !(R <>f)))
-                                          dead (walk >l 1)
-                                          (two? f ? (pinnoms t >f),
-                                           walk >l (gone? f)))))
-                   _ (walk fs 0)
-                   t)
-       (reach R) (live R @ R2 (#(keys R2) = #(keys R) ? R (reach R2)))
-       refs (reach {})
+       ; fs cut at its labels, each piece [label names falls?] by index: names those of its forms
+       ; before control leaves it, and a piece entered when the one above falls into it or its label turns live
+       ; every nom among a form's operands; nested ones (a raw splice's forms) scan whole
+       (nl o a) (? (nom? o) (o . a) (two? o) (foldl (b \ x \ nl x b) a o) a)
+       (cut l lb ns d out)
+        (? !(two? l) ([lb ns !d] . out)
+           (<l @ f (? (two? f && <f = 'label) (cut >l <>f () 0 ([lb ns !d] . out))
+                      d (cut >l lb ns 1 out)
+                      (cut >l lb (two? f ? (foldl (b \ x \ nl x b) ns >f) ns) (gone? f) out))))
+       ps (rev (cut fs () () 0 ()))
+       np #ps
+       pt (foldl (t \ p \ pin t #t p) {} ps)
+       byl (foldl (t \ i \ (pt i @ (lb . _) (lb = () ? t (pin t lb (i . t lb))))) {} ^np)
+       rw {} ent {}
+       (rlab n w) (rw n ? w (pin rw n 1, byl n + w))
+       (run w) (? !(two? w) rw
+                  (ent <w) (run >w)
+                  (: i <w q (pt i)
+                     w2 (foldl (a \ n \ rlab n a) >w (q 1))
+                     (pin ent i 1, run (q 2 && i + 1 < np ? (i + 1 . w2) w2))))
+       refs (run (foldl (a \ k \ rlab k a) [0] (keys ks)))
        (sweep l dead)
         (two? l ?
            (: f <l
@@ -2195,17 +2235,21 @@
            n #cs
            b0 (g 'sspf ? 16 8)
            sw (av? g ? 2 8) fa (av? g ? 2 16)              ; avr: a register's two bytes, the frame byte aligned
-           d (g 'slal ? (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
+           ; avr pushes its saves under the frame and pops them all at each exit, so nothing sits in
+           ; the frame; a body moving sp by a value (a vla, alloca) keeps them in the frame
+           avp (av? g && !(any (f \ two? f && f 1 = 'sp && (<f = 'mov || elem <f '(sub add) && !(charm? (f 3)))) fs))
+           d (? avp 0 (g 'slal) (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
            hw (foldl (a \ s \ max a (0 - <s)) b0 (g 'slots))
            dk (aup (hw + d) fa - aup hw fa)               ; what rides under the slots keeps its room
            offs (map (k \ 0 - (b0 + sw * (k + 1))) ^n)
            _ (pin g 'dlfd [b0 d])
-           sv ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n)
-           (rs S) (catmap (k \ ((cs k) @ r
+           sv (? avp (map (k \ ['push (cs k)]) ^n)
+                 ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n))
+           (rs S) (avp ? (map (k \ ['pop (cs (n - 1 - k))]) ^n) (catmap (k \ ((cs k) @ r
                                  (? (elem r fcs) [['ldsd r fb (offs k)]]
                                     (elem r S) [['ld r fb (offs k)]]
                                     ()))) ^n
-                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]]))
+                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]])))
            ; the dirty walk: a write dirties a grant until an exit, a label joins its paths (to a
            ; fixpoint), and each (rests) restores what may be dirty there; an op the table cannot
            ; read dirties them all, and a jump whose targets go unspelled reaches every label
@@ -2678,22 +2722,34 @@
                   ; love has no nan: an invalid operation (0/0, inf-inf, 0*inf) answers (), and C's is +qnan
                   ((op @ '+ (a + b) '- (a - b) '* (a * b) (a / b)) @ v (gem? v ? v 'nan))))
            'bad))))
-   ; -- binary128 constants: a tree of that type folded to its bits, each op exact then rounded
-   ; once (lex.l's fqop); an operand of another type folds in its own and widens exactly --
-   (qty? e) (e @ ['fq _] 1 ['cast t _] (t = 'f128) ['un 'neg x] (qty? x)
+   ; -- binary128 and x87 constants: a tree of that type folded to its bits, each op exact then
+   ; rounded once (lex.l's fwop); an operand of another type folds in its own and widens. x87's
+   ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
+   (qty? e) (e @ ['fq _] 1 ['cast t _] (elem t '(f128 f80 f64)) ['un 'neg x] (qty? x)
                  ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
-   ; an int or a double widened to binary128's bits, exactly; a double by its own bits (lex.l sees no fbits)
-   (qd v) (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan 112 15) 'inf (finf 0 112 15) '-inf (finf 1 112 15)
-                                              r (fround (fsgn u 52 11) (abs <r) <>r 112 15)))
-             (fexact128 v))
-   (qfold tm e)
+   (qfw k) (k @ 'f80 [63 15] 'f64 [52 11] [112 15])   ; k the laid type, 'f128, 'f80 or 'f64
+   (gldk g) (? (x86? g) 'f80 (av? g) 'f64 'f128)                   ; the wide long double a target lays, where it lays one
+   ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
+   (qd k v) (qfw k @ [f w]
+              (? (gem? v) (u64 (fbits v) @ u (fx u 52 11 @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
+                                                 r (fround (fsgn u 52 11) (abs <r) <>r f w)))
+                 (fexactw v f w)))
+   (qfold tm k e)
     (? (atom? e) 'bad
-       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd v) 'bad)) i (qd i))
-       (e @ ['fq b] b
-            ['cast _ x] (qfold tm x)
-            ['un _ x] (qfold tm x @ 'bad 'bad b (b ^ (1 << 127)))
-            ['bin op a b] (qfold tm a @ 'bad 'bad x (qfold tm b @ 'bad 'bad y (fqop op x y @ () 'bad r r)))
-            _ 'bad))
+       ; an integer tree (icfold refuses a float inside) at its C types, each cast wrapping
+       !(qty? e) (icfold e @ 'no (ffoldw tm e @ v (gem? v ? (qd k v) 'bad)) i (qd k (cfold tm e @ () (qun tm e i) c c)))
+       (qfw k @ [f w]
+          (e @ ['fq b] b
+               ['cast _ x] (qfold tm k x)
+               ['un _ x] (qfold tm k x @ 'bad 'bad b (b ^ (1 << (f + w))))
+               ['bin op a b] (qfold tm k a @ 'bad 'bad x (qfold tm k b @ 'bad 'bad y (fwop f w op x y @ () 'bad r r)))
+               _ 'bad)))
+   ; icfold's integer as its C type reads it, where parse's typed fold declines: an unsigned one's
+   ; wrapped negative is its modulus's
+   ; (floor's tw is a thumb encoder's name here)
+   (qun tm e i) (icty tm e @ t (tusg? t && i < 0 ? (i + (1 << (8 * (trank t @ 1 (tmint tm) 2 (tmlong tm) 3 (tmll tm) 16)))) i))
+   ; the folded bits as the value's 16 bytes' integer
+   (qlay k b) (k = 'f80 ? (fx80 b) b)
    ; a constant int expression's C type, as parse reads the source (suffixed literals arrive cast) | ()
    (icty tm e)
     (: (both a b) (icty tm a @ ta (icty tm b @ tb (ta && tb ? (puac tm ta tb))))
@@ -2729,7 +2785,7 @@
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
-     (ty = 'f128) (qfold (gtm g) ini @ 'bad 'bad b (les 16 b))
+     (elem ty '(f128 f80 f64)) (qfold (gtm g) ty ini @ 'bad 'bad b (les (tsz g ty) (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)
@@ -3538,8 +3594,9 @@
    (inlok? g f sig aln)                             ; aln: always_inline waives the size gate
     (: rt (two? sig ? <sig 'long)
        items <><>>>f
-       ; a double binds and returns in the float file, a float wherever it rides its own lane
-       (dbl? ty) (ty = 'double && fsel? g || n32? g ty)
+       ; a double binds and returns in the float file, a float wherever it rides its own lane, and
+       ; avr's float and double in the words, as its longs do
+       (dbl? ty) (ty = 'double && fsel? g || n32? g ty || av? g && flo? ty)
        (pok ps n) (!(two? ps) ? (n <= 6)
                      (<><ps @ pty                               ; a d128 param would bind only its lo word -- a real call takes it
                         (flo? pty && !(dbl? pty) || d128? pty ? ()
@@ -4437,9 +4494,6 @@
        (kb k) ((: (go i) (? (#k <= i) k (k i = 46) (snip k 0 i) (go (i + 1)))) 0)
        (nkill ws ng) (filter (e \ nelem <e ws && nelem (kb <e) ws) ng)
        (cln? c) (atom? (filter string? (nws c ())))
-       ; a label kills them, but a case of a switch inside the statement is reached from that switch alone
-       (lbl? x) (? !(two? x) () (<x = 'lbl) 1 (lbl? <x || lbl? >x))
-       (lab2? x) (? !(two? x) () (<x = 'switch) (lbl? x) (elem <x '(lbl case dflt)) 1 (lab2? <x || lab2? >x))
        (uj? x) (x @ (('goto || 'brk || 'cont || 'ret) . _) 1 ('blk is) (two? is && uj? (is (#is - 1))) ())
        (scut l ks open)
         (!(two? l) ? ()
@@ -4457,7 +4511,27 @@
                            ('asm . _) (foldl (a \ o \ <>o @ ('var v) (v . a) a) acc (x 2))
                            (wrs >x (wrs <x acc))))
        (lab? x) (? !(two? x) () (elem <x '(lbl case dflt)) 1 (lab? <x || lab? >x))
-       (gto? x) (? !(two? x) () (elem <x '(goto igoto)) 1 (<x = 'asm && 5 < #x && two? (x 5)) 1 (gto? <x || gto? >x))
+       ; an item's walks in one, a bit each, cleared when found: 1 its writes and 2 nws's keys, laid in
+       ; sst; 4 a label; 8 a label not a switch's own case (16 inside the switch: an lbl); 32 a goto.
+       ; an assignment's target or an asm's operands are skipped by 1 and 2 alone
+       sst {}
+       (sadd k v) (pin sst k (v . sst k))
+       (sk x m)
+        (!(two? x) || m = 0 ? m
+           (<x @ 'lbl (sk >x (m ^ (m & 28)))
+                 ('case || 'dflt) (sk >x (m ^ (m & 12)))
+                 'switch (m & 8 ? (sk >x (m ^ 24) @ r (r & 16 ? (r ^ 24) r)) (sk >x m))
+                 ('goto || 'igoto) (sk >x (m ^ (m & 32)))
+                 'asm (skasm x (m & 32 && 5 < #x && two? (x 5) ? (m ^ 32) m))
+                 ('asn || 'post) (m & 3 && two? >x ? (skt m <>x >>x) (sk >x m))
+                 'rmw (m & 3 && two? >x && two? >>x ? (skt m (x 2) >>>x) (sk >x m))
+                 ('decl || 'sdecl) (m & 2 && two? >x ? (map (p \ sadd 'n <p) <>x, sk >x m) (sk >x m))
+                 h (sk >x (sk h m))))
+       (skasm x m) (m & 3 ? (map (o \ (m & 1 ? (<>o @ ('var v) (sadd 'w v) 0) 0, m & 2 ? (sadd 'n (tk <>o)) 0)) (x 2),
+                             sk >x (m ^ (m & 3)) | (m & 3))
+                      (sk >x m))
+       (skt m t r) (: k ((m & 1 ? (t @ ('var v) (sadd 'w v, 1) 0) 0) | (m & 2 ? (sadd 'n (tk t), 2) 0))
+                      (sk r (sk t (m ^ k) | k)))
        ; every write of a name, a declaration's initializer one
        (nw t x) (? !(two? x) 0
                    (x @ ('decl . ps . _) (foldl (_ \ p \ ((two? >>p && <>>p != () ? (pin t <p (1 + peep t <p 0)) 0), nw t >>p)) 0 ps)
@@ -4510,12 +4584,13 @@
        (blk items env ng top)
         (!(two? items) ? ()
            (: it <items
-              e0 (lab? it ? (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)) env)
+              r (pin sst 'w (), pin sst 'n (), sk it 47)
+              ws (sst 'w) wk (sst 'n)
+              e0 (r & 4 ? env (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)))
               _ (top ? (nw wdone it) 0)
-              _ (gto? it ? (pin gs 'g 1) 0)
-              ws (wrs it ())
+              _ (r & 32 ? 0 (pin gs 'g 1))
               e1 (filter (e \ nelem <e ws) e0)
-              n0 (lab2? it ? () ng)
+              n0 (r & 24 ? ng ())
               it1 (sub e1 (ias e0 (it @ ('switch . _) (swp it (nkill (nws (it 1) ()) n0)) it)))
               ; a block in the run is entered from above, so it starts with the facts: the not-equal
               ; ones and the immediates'
@@ -4526,7 +4601,7 @@
                                                         (iok? <p && iaddr <>>p) ([<p ['cast (tys <p) <>>p] 'imm] . a)
                                                         a)) e1 ps)
                         e1)
-              (it2 . blk >items e2 (nkill (nws it ()) n0) top)))
+              (it2 . blk >items e2 (nkill wk n0) top)))
        ; a nested block starts over: the entry it is reached by need not be the one above it.
        ; but a loop's body and an if's arms are entered by the test alone, which they keep
        (arm a n) (a @ ('blk is) ['blk (blk is () n ())] (inner a))

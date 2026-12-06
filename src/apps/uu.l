@@ -925,6 +925,65 @@
       (atom? t) ()
       (catmap el-heads t))
    (el-uniq l) (l @ (x . u) (: w (el-uniq u) (memq x w ? w (x . w))) ())
+   ; (bdec h ..): a bool goal b = true or false, or any goal a hypothesis refutes, from hypotheses
+   ; e = true or false. the atoms are what andb, orb, negb and a bool-valued bool_rect leave; each
+   ; is split by ifb, largest first, under the hypotheses generalized, until a leaf is rfl or absurd
+   (el-bdec cx R G t hs)
+   (: (nm? h) (atom? h && two? (assq h cx))
+      zs (map (i \ intern ("bdh" + show i)) ^(#hs))
+      (lets u v) (u @ (h . w) ['let <v h (lets w >v)] ('bdec . zs))
+      (side T) (T @ ['paths 'bool e c] ((c = 'true || c = 'false) ? [e c] ()) ())
+      (ite e) (e @ ['bool_rect ['lam _ 'bool] x y c] [c x y] ['andb a b] [a b 'false] ['orb a b] [a 'true b]
+                   ['negb a] [a 'false 'true] ())
+      (look e s) (s @ ([k v] . w) (k = e ? v (look e w)) 'u)
+      (ev e s) (? (e = 'true) 1 (e = 'false) 0 (two? (ite e)) (ev3 (ite e) s) (look e s))
+      ; an unknown condition leaves the term stuck, whatever its arms say
+      (ev3 i s) (: c (ev <i s) (? (c = 1) (ev (i 1) s) (c = 0) (ev (i 2) s) 'u))
+      (ats e) (? (e = 'true || e = 'false) () (two? (ite e)) (catmap ats (ite e)) [e])
+      (uniq l) (l @ (x . u) (: w (uniq u) (any (y \ y = x) w ? w (x . w))) ())
+      (lams u b) (u @ (h . w) ['lam h (lams w b)] b)
+    (? (G == 0) (scare 'el-bdec-goal t)
+       (any (h \ !(nm? h)) hs) (lets hs zs)
+     (: hy (map (h \ side (R (assq h cx 1)) @ p (two? p ? (h . p) (scare 'el-bdec-shape [t h]))) hs)
+        gl (side (R G))
+        as (map (p \ p 1) (sort (map (a \ [(0 - #(show a)) a]) (uniq (catmap ats (el-cat (two? gl ? [<gl] ()) (map (p \ p 1) hy)))))))
+        (bad u s) (u @ ([h e c] . w) (: v (ev e s) (? (v = 1 && c = 'false) ['absurd ['nopathstruetofalse h]]
+                                                       (v = 0 && c = 'true) ['absurd ['nopathsfalsetotrue h]] (bad w s))) ())
+        ; a leaf under a split takes the hypotheses it generalized; one at the top uses them in place
+        (tree u s top)
+        (: b (bad hy s) g (two? gl ? (ev <gl s) 'u) want ((two? gl && gl 1 = 'true) ? 1 0)
+           (leaf x) (top ? x (lams hs x))
+         (? (two? b) (leaf b)
+            (two? gl && g = want) (leaf 'rfl)
+            (two? gl && g = 1 - want && all (p \ ev (p 1) s != 'u) hy) (scare 'el-bdec-false [t s])
+            (two? u) ['ifb <u ['lam 'bde (tree >u ([<u 1] . s) 0)] ['lam 'bde (tree >u ([<u 0] . s) 0)]]
+            (scare (two? gl && g = 1 - want ? 'el-bdec-false 'el-bdec-stuck) [t s])))
+        r (tree as () 1)
+      (two? hs && two? r && <r == 'ifb ? ['rev hs (tree as () 0)] r))))
+   ; (noconf h): any goal, from h : a = b where a and b start with different constructors.
+   ; h goes through a map to bool that is true on a's constructor alone
+   (el-noconf cx en d R G t h)
+   (: h2 (el-inf cx en d h)
+      (hd x) (two? x ? (hd <x) x)
+      (spine x) (x @ [f a] (el-cat (spine f) [a]) [x])
+      (con x) (charm? x ? (x = 0 ? 'zero 'succ) (hd x))
+      (lams k b) (k < 1 ? b ['lam (intern ("ncv" + show k)) (lams (k - 1) b)])
+      (tf c ca) (c == ca ? 'true 'false)
+    (? (G == 0) (scare 'el-noconf-goal t)
+     (el-ty cx en d h2 @
+      ['paths T a b]
+       (: Ts (R T) ca (con (R a)) cb (con (R b)) Tn (hd Ts) ps >(spine Ts)
+          P ['lam 'ncq 'bool]
+          D (? (Tn == 'nat) ['nat_rect P (tf 'zero ca) (lams 2 (tf 'succ ca)) 'ncw]
+               (Tn == 'bool) ['bool_rect P (tf 'true ca) (tf 'false ca) 'ncw]
+               (peep RECT (intern "\(Tn)_rect") 0 @ [np nc ni ct]
+                (ni > 0 ? (scare 'el-noconf-indexed t)
+                 (el-cat ((intern "\(Tn)_rect") . ps)
+                  (P . el-cat (map (k \ k @ [c _ fs] (lams (#fs + #(filter (f \ (f 1) != 0) fs)) (tf c ca))) ct) ['ncw])))
+                (scare 'el-noconf-type [t Ts])))
+        (? (ca == cb) (scare 'el-noconf-same [t ca])
+         ['absurd ['nopathstruetofalse ['maponpaths Ts 'bool ['lam 'ncw D] (R a) (R b) h]]]))
+      (scare 'el-noconf t))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
@@ -1036,15 +1095,19 @@
       ts {}
       (hole? a) (a = '_)
       (needs-goal? a) (two? a && memq <a '(lam tpair ii1 ii2 rev ind nind cases ifb rw rfl absurd by))
-      (try i a)
-      (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
-       (? (two? (peep ts i 0)) 0
-          (hole? a) 0
-          (open && (needs-goal? a || a = 'rfl)) 0
-          open (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1))
-          (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1))))
-      (pass _) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try i a))) n) (go 0 as 0))
-      (loop _) (pass 0 > 0 ? (loop 0) 0)
+      ; once nothing else moves, a lambda takes a goal open past its binder in this spine's
+      ; holes alone: its body's type then solves them
+      (hk _) (catmap 1 (map (i \ as i == '_ ? [((ms i) 1)] ()) (jot #as)))
+      (late? D) (D @ ['pi A _] (!(el-open? (el-rb en 0 d A)) && (: k (hk 0) (two? k && all (m \ elem <m k) (el-metas (el-rb en 0 d D))))) 0)
+      (lam? a) (two? a && <a == 'lam)
+      (try late i a)
+      (? (two? (peep ts i 0) || hole? a || late && !(lam? a)) 0
+         (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
+          (? (open && !(late && late? D)) (? (needs-goal? a || a = 'rfl) 0
+               (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1)))
+             (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1)))))
+      (pass late) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try late i a))) n) (go 0 as 0))
+      (loop _) (pass 0 > 0 || pass 1 > 0 ? (loop 0) 0)
       (arg i a) (peep ts i 0 @ b (two? b ? <b (hole? a ?
                    (el-rb en 0 d (Z (ms i)) @ b (el-open? b ? (scare 'el-hole [t i]) b))
                    (scare 'el-stuck [t i]))))
@@ -1102,6 +1165,11 @@
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (. (el cx en d b (V Gt)) ns)))
+     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ('bdec . hs) (: was (peep ELH 2 0)
+                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, r))
+     ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ['ind l n c]
       (: l2 (A l)
        (el-fam (Ty l2) () @ [nm ps]

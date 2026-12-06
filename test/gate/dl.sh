@@ -8,7 +8,7 @@
 #                               dl_want NAME (one leg skips: gate_partly, answers 1)
 # dl/ is $DL, else the nearest at or above the tree (dlfind.sh), else ./dl
 
-dl_all="c-testsuite mp3-vectors opus-vectors tinycc chibicc edk2-ovmf doomgeneric doom1.wad"
+dl_all="c-testsuite mp3-vectors opus-vectors tinycc chibicc edk2-ovmf"
 
 # NAME: url sha256 member [tar patterns..]; member is the archive's path that becomes dl/NAME,
 # or `-` for a lone file
@@ -34,12 +34,6 @@ dl_pin() {
       set -- https://github.com/osdev0/edk2-ovmf-nightly-bins/releases/download/20260531T041444Z/edk2-ovmf.tar.gz \
         534384e4b971730143f54708493fe43932eabbfd275094b636561fb2028bde62 edk2-ovmf \
         --exclude='*secboot*' ;;
-    doomgeneric) dl_p=dcb7a8dbc7a16ce3dda29382ac9aae9d77d21284
-      set -- https://github.com/ozkl/doomgeneric/archive/$dl_p.tar.gz \
-        1bd3f7f26220494159a38d71f2847ec81b58d6bbd7c7c8d81b08993018001148 doomgeneric-$dl_p ;;
-    doom1.wad)
-      set -- https://raw.githubusercontent.com/Daivuk/PureDOOM/7c19bf5d0fe512a071a701e62618d87c556c329d/doom1.wad \
-        1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771 - ;;
     *) return 1 ;;
   esac
   dl_url=$1 dl_sha=$2 dl_mem=$3; shift 3; dl_pat="$*"

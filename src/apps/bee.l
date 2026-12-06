@@ -782,6 +782,10 @@
          ps (field in "position" "") br (field in "branch" "") cur (? own (rows own) ())
          pos (? (own != ()) own (0 < #ps) ps (q-next text))
          f (q-fold-of st) tgt (peep rows f ())
+         ; a union gated or green holds every row folded into it: a head without one would land it unmerged
+         h (field in "gated_head" (? (two? cur) (cur 4) ""))
+         lost (? (own = () || !(elem st ["gating" "green"]) || #(git-sha h) = 0) ()
+                 (filter (\ p (: x (rows p 4) (0 < #(git-sha x) && !(q-on? x h)))) (q-folds rows own)))
          (? (who != i && lead != i) ("only the leader, " + lead + ", edits another's row")
             (field in "base" "" != "" && lead != i) ("only the leader, " + lead + ", moves the base line")
             (field in "leader" "" != "" && !new?) "the leader line is queue_lead's to change"
@@ -796,6 +800,8 @@
             (0 < #f && tgt 5 != "waiting") "row \(f) is \(tgt 5): a row folds only into a waiting row"
             (0 < #f && q-num pos <= q-num f) "row \(f) is not ahead of row \(pos): a row folds into a row ahead of it"
             (0 < #f && two? (q-folds rows pos)) "rows fold into row \(pos): fold them on first"
+            (two? lost) ("head \(h) lacks the head of " + q-and (map (\ p ("row \(p) (" + rows p 1 + ")")) lost)
+                         + ", folded into row \(own): merge it in, or its owner or the leader writes it waiting")
             ""))
      ; the text with who's row set from the input, or its row gone when state is left -> [text line why]
      (q-edit text who in own)
@@ -878,14 +884,33 @@
      (q-clean? a b)
       (: ls (lines (git1 ("merge-tree --write-tree --name-only --no-messages " + sh-quote a + " " + sh-quote b)))
          (two? ls && !(two? (filter (\ p !(elem p q-relaid)) >ls))))
-     (q-autofold q text who own in)
+     ; the rows a waiting join already carries, by the row each gates in: [m rs], m the row or
+     ; the union it folded into, rs those whose gated head the join's holds and the base does not
+     (q-carried text own in)
+      (: rows (q-rows text) h (field in "gated_head" "") b (q-base-line text @ [_ s] s "")
+         (in? r) (: x (rows r 4) (0 < #(git-sha x) && q-on? x h && !(0 < #(git-sha b) && q-on? x b)))
+         (gate r) (: f (q-fold-of (rows r 5)) (#f = 0 ? r f))
+         rs (? (own != () || in "state" != "waiting" || #(git-sha h) = 0) () (sort (filter in? (keys rows))))
+         ms (foldl (\ a r (gate r @ m (elem m a ? a (a + [m])))) () rs)
+         (map (\ m [m (filter (\ r (gate r = m)) rs)]) ms))
+     ; ..into the one waiting row it carries, else the earliest waiting row when it carries none,
+     ; when their heads merge clean; a join carrying a row that gates elsewhere keeps its slot
+     (q-autofold q text who own in cs)
       (: rows (q-rows text) h (field in "gated_head" "") ks (q-keeps text)
-         ws (sort (map (\ p [(q-num p) p]) (filter (\ p ((rows p) 5 = "waiting" && !(elem p ks))) (keys rows))))
-         t (? (two? ws) (<ws 1) "")
+         (open? p) ((rows p) 5 = "waiting" && !(elem p ks))
+         ws (sort (map (\ p [(q-num p) p]) (filter open? (keys rows))))
+         t (? (two? cs) (? (two? >cs || !(open? <<cs)) "" <<cs) (two? ws) (<ws 1) "")
          (? (own != () || in "state" != "waiting" || field in "keep" "" = "1"
              || #t = 0 || #(git-sha h) = 0) ""
             (all (\ f (q-clean? h (rows f 4))) (t . q-folds rows t)) t
             ""))
+     ; a join kept apart by what it carries: the rows, and the union each waits on
+     (q-told-carried text cs)
+      (: rows (q-rows text)
+         (one c) (: m <c rs <>c ((#rs = 1 && <rs = m ? "row \(m)" ("rows " + join " " rs + " in union \(m)")) + " (" + rows m 5 + ")"))
+         (? (#cs = 1 && rows <<cs 5 = "waiting") ""
+            ("\nkept its own slot: it carries the heads of " + q-and (map one cs)
+             + "; fold it once " + q-and (map cap cs) + " lands")))
      ; the join's owner and the absorbing row's are told; the answer says so too
      (q-told-fold q text who t p in)
       (: r ((q-rows text) t)
@@ -906,7 +931,8 @@
              own (q-pick (q-rows text) who in)
              why (? (string? own && !(q-digits? own)) own (q-refuse text who in new? own))
              why2 why
-             fo (? (0 < #why2) "" (q-autofold q text who own in))
+             cs (? (0 < #why2) () (q-carried text own in))
+             fo (? (0 < #why2) "" (q-autofold q text who own in cs))
              (? (0 < #why2) [0 why2]
                 (: b (? (field in "base" "" = "") [text ""] (q-base text (in "base")))
                    e0 (? (0 < #(b 1)) [text "" (b 1)]
@@ -922,7 +948,8 @@
                       (q-swap q old <e)
                        [1 ((new? ? ("made \(q) on bee's standard header, led by " + q-leader <e + "\n") "")
                            + (0 < #(e 1) ? "row now: \(e 1)" "the change is in \(q)")
-                           + (? (0 < #fo) (q-told-fold q text who fo <(words (e 1)) in) "")
+                           + (? (0 < #fo) (q-told-fold q text who fo <(words (e 1)) in)
+                                (two? cs && field in "keep" "" != "1") (q-told-carried text cs) "")
                            + (in "state" @ "left" "" (q-crowd <e)))]
                       (n <= 0) [0 (q + " kept moving under the write; read it and try again")]
                       (: _ (rest 200) (try (n - 1)))))))

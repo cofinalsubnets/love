@@ -91,7 +91,7 @@ serve a source tree to a browser
 
    ; the page's build, only where DIR is the tree; a refused build stops the server
    (sv-tree? dir) (two? (stat (dir + "/Makefile")) && two? (stat (dir + "/index.html")))
-   ; autonomous, as `love doom` is (src-arm): our verbs first on PATH, CC mooncc, and
+   ; autonomous (src-arm): our verbs first on PATH, CC mooncc, and
    ; LOVE= names this binary, so only the wasm module is compiled.
    (sv-build dir)
    (: exe (selfpath 0)
@@ -102,9 +102,7 @@ serve a source tree to a browser
       _ (say err ";; laying the page: make web site-wasm\n")
       p (spawn [exe "make" "-C" dir ("LOVE=" + exe) "web" "site-wasm"])
       st (charm? p && 0 <= p ? (wait p) 1)
-      (st @ 0 0 (sv-die 1 ("the page did not build (" + show st + ")")),
-       ; doom beside the page, unwaited: until it stands, the page's `love doom` builds its own
-       spawn [exe "make" "-C" dir ("LOVE=" + exe) "site-doom"]))
+      (st @ 0 0 (sv-die 1 ("the page did not build (" + show st + ")"))))
 
    (site-main as)
    (: box {}

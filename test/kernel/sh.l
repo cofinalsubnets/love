@@ -60,7 +60,7 @@
          (kwin-lay () "a" = [['text "a"]])))
 ; a shell here has no process to replace, and exec still runs its word: a driving make's love0
 ; is a script of just that
-(: (r-in a) (cite 'doom 'run-in "/home" a)
+(: (r-in a) (: here (cwd 0) _ (chdir "/home") p (spawn a) st (charm? p ? (wait p) 1) (chdir here, st))
    (test (r-in ["sh" "-c" "exec love -e 0"] = 0)
          (r-in ["sh" "-c" "(exec love -e 0)"] = 0)
          (r-in ["sh" "-c" "exec no-such-word"] = 127)))

@@ -2118,6 +2118,50 @@
      (lam e (rw (sym (lcountfiltert p v e l)) h))
      (lam e (rw (sym (lcountfilterf p v e l)) rfl))))))
 
+; --- reverse twice is the list ---
+(test
+ (elq lrevapp (pi A UU l (list A) a (list A)
+       (paths (list A) (lfoldl A (list A) (lam a x (lcons A x a)) a l) (lcat A (lreverse A l) a)))
+   (lam A l (ind l (lam a rfl) (lam x t ih (lam a
+     (trans (ih (lcons A x a))
+            (sym (trans (cong (lam w (lcat A w a)) (ih (lcons A x (lnil A))))
+                        (lcatassoc A (lreverse A t) (lcons A x (lnil A)) a)))))))))
+ (elq lrevcat (pi A UU a (list A) b (list A)
+       (paths (list A) (lreverse A (lcat A a b)) (lcat A (lreverse A b) (lreverse A a))))
+   (lam A a b (trans (lfoldlcat A (list A) (lam a x (lcons A x a)) a b (lnil A)) (lrevapp A b (lreverse A a)))))
+ (elq lrevrev (pi A UU l (list A) (paths (list A) (lreverse A (lreverse A l)) l))
+   (lam A l (ind l rfl (lam x t ih
+     (trans (cong (lam w (lreverse A w)) (lrevapp A t (lcons A x (lnil A))))
+     (trans (lrevcat A (lreverse A t) (lcons A x (lnil A)))
+            (cong (lam w (lcons A x w)) ih))))))))
+
+; --- tablets: a map from nat, the newest pin first. laid as love's {} pin peep, where a pin
+; --- may only meet a tablet nothing reads again ---
+(test
+ (defn tab (pi A UU UU) (lam A (list (total2 n nat A))))
+ (defn tnew (pi A UU (tab A)) (lam A (lnil (total2 n nat A))))
+ (defn tpin (pi A UU t (tab A) k nat v A (tab A)) (lam A t k v (lcons (total2 n nat A) (tpair k v) t)))
+ (defn tpeep (pi A UU t (tab A) k nat d A A)
+   (lam A t k d (list_rect (total2 n nat A) (lam q A) d
+     (lam p r ih (bool_rect (lam q A) (pr2 p) ih (nateqb k (pr1 p)))) t)))
+ ; the laws love's tablet keeps: a peep sees its key's newest pin, else the default
+ (elq tpeepnew (pi A UU k nat d A (paths A (tpeep A (tnew A) k d) d)) (lam A k d rfl))
+ (elq tpeeppin (pi A UU t (tab A) k nat v A j nat d A
+       (paths A (tpeep A (tpin A t k v) j d) (lif A (nateqb j k) v (tpeep A t j d))))
+   (lam A t k v j d rfl))
+ (7 = vof 0 '(tpeep nat (tpin nat (tpin nat (tnew nat) 3 5) 3 7) 3 0))
+ (5 = vof 0 '(tpeep nat (tpin nat (tpin nat (tnew nat) 3 5) 4 7) 3 0)))
+; a lambda's own type solves the holes its goal names: here lanyext's p and q
+(test
+ (elq lanyext (pi A UU p (pi a A bool) q (pi a A bool) H (pi a A (paths bool (p a) (q a))) l (list A)
+       (paths bool (lany A p l) (lany A q l)))
+   (lam A p q H l (ind l rfl (lam x t ih (rw (H x) (rw ih rfl))))))
+ (elq uu-lamhole (pi l (list nat) (paths bool (lany nat (lam x (orb (nateqb x 0) false)) l)
+                                                (lany nat (lam x (orb false (nateqb x 0))) l)))
+   (lam l (trans (lanyext nat _ _ (lam x (orbfalse (nateqb x 0))) l) (lanyext nat _ _ (lam x rfl) l)))))
+; the kernel keeps uu's own; uu2src's caller lays them
+(: _ (bridge 'tnew (lof 'tnew)) _ (bridge 'tpin (lof 'tpin)) (bridge 'tpeep (lof 'tpeep)))
+
 ; --- the middle-insert lemmas, by induction on the front list: every step a conversion ---
 (test
  (elq membmid
@@ -2225,3 +2269,19 @@
 (hear test-strict)
 ; a run of obligations, each its own theorem, under the context and the binders
 (test (defvcs uu-vcs 1 uu-cx-vcs (a nat) (paths nat a a) (idpath a) (paths nat z z) (idpath z)))
+
+; --- bdec splits a bool goal on its atoms; noconf refutes a path between constructors ---
+(test
+ (elq uu-bd1 (pi a bool b bool h (paths bool (andb a b) true) (paths bool (orb b (negb a)) true)) (lam a b h (bdec h)))
+ (elq uu-bd2 (pi a bool b bool h (paths bool (andb a b) true) h2 (paths bool b false) empty) (lam a b h h2 (bdec h h2)))
+ (elq uu-bd3 (pi a bool b bool c bool h (paths bool (andb a (andb b c)) true) (paths bool (andb c a) true))
+   (lam a b c h (bdec (andbtruer _ _ h) (andbtruel _ _ h))))
+ (elq uu-bd4 (pi x nat l (list nat) m (list nat) h (paths bool (orb (lmem x l) (lmem x m)) true) hl (paths bool (lmem x l) false)
+       (paths bool (lmem x m) true))
+   (lam x l m h hl (bdec h hl)))
+ (elq uu-bd5 (pi b bool h (paths bool (negb b) true) (paths bool b false)) (lam b h (bdec h)))
+ ('el-bdec-false = trap (_ \ elq uu-bd6 (pi a bool b bool h (paths bool (orb a b) true) (paths bool a true)) (lam a b h (bdec h))) 0 (a \ b \ a))
+ (elq uu-nc1 (pi L nat h (paths nat 0 (succ L)) empty) (lam L h (noconf h)))
+ (elq uu-nc2 (pi h (paths bool true false) (paths nat 1 2)) (lam h (noconf h)))
+ (elq uu-nc3 (pi x nat t (list nat) h (paths (list nat) (lcons nat x t) (lnil nat)) (paths nat x 0)) (lam x t h (noconf h)))
+ ('el-noconf-same = trap (_ \ elq uu-nc4 (pi a nat b nat h (paths nat (succ a) (succ b)) empty) (lam a b h (noconf h))) 0 (a \ b \ a)))
