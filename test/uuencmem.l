@@ -120,7 +120,7 @@
               (xmst 9 12 -129 "4d898c247fffffff")        ; mov [r12-129], r9: sib and disp32
               (xmld 1 5 127 "488b4d7f")                  ; mov rcx, [rbp+127]
               (xmst 15 0 128 "4c89b880000000")           ; mov [rax+128], r15
-              (xmst 6 11 -100000 "4989b36079feff"))      ; mov [r11-100000], rsi: a fixnum on 32-bit loves
+              (xmst 6 11 -2000000000 "4989b3006cca88"))  ; mov [r11-2000000000], rsi
    um-bad (filter (c \ (: o (c 0) d (c 1) b (c 2) off (c 3) l (um-laid o d b off)
                        (um-hex l != c 4 || l != um-kernel o d b off || (lit? H && um-hex l != um-holo o d b off))))
                   um-cases)
