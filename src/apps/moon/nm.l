@@ -278,7 +278,8 @@
                            (cint? y && imma g op y) [op d a y]
                            (cint? x && elem op racomm && imma g op x) [op d b x]
                            f))
-                    ['cmp a b] (k b @ () f n (imma g 'cmp n ? ['cmp a n] f))
+                    ([op d a b] && av? g && elem op '(adds adc adcs subs sbc sbcs)) (k b @ () f n [op d a n])
+                    ([o a b] && elem o '(cmp cmpc)) (k b @ () f n (imma g 'cmp n ? [o a n] f))
                     ([op b o v] && x86? g && nmsi op) (k v @ () f n (k b @ () [(nmsi op) b o n] _ f))
                     ['mov d y] (k y @ () f n ['li d n])
                     f)
