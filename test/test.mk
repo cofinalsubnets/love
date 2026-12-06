@@ -1297,6 +1297,8 @@ inle_x64 = test_disk test_uefi test_uefi_stay test_kboot test_kernel_uproc test_
 inle_wasm = test_kernel_wasm
 inle_a64 = test_kernel_a64 test_kernel_uproc_a64 test_uefi_a64 test_uefi_stay_a64
 test_inle: host
+	@echo TEST test/gate/knifs.l "(the kernel's own words: none bound in the hosted book)"
+	@$m test/gate/knifs.l src/inle/kmain.c
 	@$(MAKE) -s $(src_tree) out/rootfs.tar
 	@rm -rf out/inle && mkdir -p out/inle
 	@$(MAKE) -s inle-rv64
