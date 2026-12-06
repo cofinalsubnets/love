@@ -14,7 +14,7 @@
 ; the defn/defq/axm macros live in this module's macro table.
 
 ; --- the kernel: values, evaluation, conversion, checking ---
-(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
+(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
 (: RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
    U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
@@ -991,12 +991,13 @@
    (: (no w) (scare 'el-lin [t (R G) w])
       ; a term read back passes as it is
       (X e) (charm? e ? e ['el-raw e])
+      (emb T) (filter (e \ conv d T (e 0)) (peep ELH 5 ()) @ (e . _) e ())
       (fact h) (el-ty cx en d (el-inf cx en d h) @
                 ['paths T a b]
                  (: Tr (R T) ar (R a) br (R b)
                   (? (Tr == 'nat) [[ar br ['lpath2le (X ar) (X br) h]] [br ar ['lpath2le (X br) (X ar) ['sym h]]]]
                      (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le (X x) (X y) h]]] (no [h ar br])) (no [h ar br]))
-                     (no h)))
+                     (emb T @ [_ to _] (fact [to (X ar) (X br) h]) (no h))))
                 (no h))
       ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
       ; down m and its predecessors
@@ -1058,10 +1059,13 @@
                                                     (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
                ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
                'empty (body ())
-               (ab 0)))))
+               (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) ('lin . hs)] (ab 0)) (ab 0)) (ab 0))))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
+   ; (linembed T to from): lin reads a path in T as a nat path by (to a b e), and proves one from a nat
+   ; path by (from a b p)
+   (linembed T to from) (pin ELH 5 ([(el-vof () T) to from] . peep ELH 5 ()), 1)
 
    ; the goal with s read as a fresh binder: the motive of an eliminator of s
    (el-motive en d G s)
