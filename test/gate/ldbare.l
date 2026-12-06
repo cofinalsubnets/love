@@ -7,7 +7,7 @@
 ;       test/gate/ldbare.l | love   (prints "ldbare: ok")
 (borrow 'holo)
 (: (bytes l) (cask #l @ c (map (i \ pin c i (l i)) (jot #l), string c))
-   (link target runs obj) (string (cats (ldbare32 target runs [["a.o" obj]] () ())))
+   (link target runs obj) (string (cats (ldbare32 target runs [["a.o" obj]] () () ())))
    x86 (link 'i386 [['at 0x100000 'text 'data]]
           (string (objsecs32 'i386
              [[".text" 1 6 4 [['label '_start] ['call 'f] ['la 'r0 'd] ['ret] ['label 'f] ['ret]]]
