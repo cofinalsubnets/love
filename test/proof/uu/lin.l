@@ -126,6 +126,8 @@
    (lam a b h1 h2 (lin h1 h2)))
  (elq lin-t5 (pi a nat h (paths bool (natgtb a (succ a)) true) empty) (lam a h (lin h)))
  (elq lin-t6 (pi a nat h (paths bool (natgtb (mul a 2) 7) false) (paths bool (natgtb a 4) false)) (lam a h (lin h)))
+ ; w has no row bounding it above, so the row bounding it below stands on w's sign alone
+ (elq lin-t8 (pi w nat k nat h (paths bool (natgtb k 0) true) (paths bool (natgtb 1 (add w k)) false)) (lam w k h (lin h)))
  ('el-lin = trap (_ \ elq lin-t7 (pi a nat b nat h (paths bool (natgtb a 5) false) (paths bool (natgtb a b) false))
                                 (lam a b h (lin h))) 0 (a \ b \ a)))
 (puts "lin: ok") (putc 10)
