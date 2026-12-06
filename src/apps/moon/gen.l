@@ -54,7 +54,8 @@
    ; env ((name off ty)..) the frame locals
    (nlab g pfx) (peep g 'n 0 @ k (pin g 'n (k + 1), name "\(pfx).\(k)"))   ; one counter across prefixes
    ; -g's line mark (lo.l lodl): a label no jump names, which a pass walks past as if it were not there
-   (dlab? f) (f @ ['label n] (starts? (show n) ".dl") _ 0)
+   dl0 (name ".dl") dl1 (name ".dm")                ; its name orders by spelling, so the prefix is a range
+   (dlab? f) (f @ ['label n] (nom? n && dl0 <= n && n < dl1) _ 0)
    ; a tree without its line marks: what a body is judged and spliced as
    (dlsx x) (: (lc? y) (two? y && <y = 'loc)
                (has? y) (? (atom? y) () (lc? y) 1 (any has? y))
@@ -2134,22 +2135,30 @@
              [() ()])))
    ; dead label regions: a form after an unconditional transfer drops until a still-referenced
    ; label (refs = every symbol operand, over-approximate); a dropped region takes its refs with it
-   ; every nom among ops pinned into t; nested operands (a raw splice's forms) scan whole
-   (pinnoms t ops) (!(two? ops) ? 0 (<ops @ o ((? (nom? o) (pin t o 1) (two? o) (pinnoms t o)), pinnoms t >ops)))
    (deadlabk ks fs) (deadlab1 ks fs @ r (#r = #fs ? r (deadlabk ks r)))
    (deadlab1 ks fs)
     (: ; a label is live once a live form names it, so a dead loop's back edge keeps nothing; from ks to a fixpoint
-       (live R) (: t (foldl (t \ k \ pin t k 1) {} (keys ks))
-                   (walk l dead) (two? l ?
-                                    (<l @ f
-                                       (? (two? f && <f = 'label) (walk >l (dead && !(R <>f)))
-                                          dead (walk >l 1)
-                                          (two? f ? (pinnoms t >f),
-                                           walk >l (gone? f)))))
-                   _ (walk fs 0)
-                   t)
-       (reach R) (live R @ R2 (#(keys R2) = #(keys R) ? R (reach R2)))
-       refs (reach {})
+       ; fs cut at its labels, each piece [label names falls?] by index: names those of its forms
+       ; before control leaves it, and a piece entered when the one above falls into it or its label turns live
+       ; every nom among a form's operands; nested ones (a raw splice's forms) scan whole
+       (nl o a) (? (nom? o) (o . a) (two? o) (foldl (b \ x \ nl x b) a o) a)
+       (cut l lb ns d out)
+        (? !(two? l) ([lb ns !d] . out)
+           (<l @ f (? (two? f && <f = 'label) (cut >l <>f () 0 ([lb ns !d] . out))
+                      d (cut >l lb ns 1 out)
+                      (cut >l lb (two? f ? (foldl (b \ x \ nl x b) ns >f) ns) (gone? f) out))))
+       ps (rev (cut fs () () 0 ()))
+       np #ps
+       pt (foldl (t \ p \ pin t #t p) {} ps)
+       byl (foldl (t \ i \ (pt i @ (lb . _) (lb = () ? t (pin t lb (i . t lb))))) {} ^np)
+       rw {} ent {}
+       (rlab n w) (rw n ? w (pin rw n 1, byl n + w))
+       (run w) (? !(two? w) rw
+                  (ent <w) (run >w)
+                  (: i <w q (pt i)
+                     w2 (foldl (a \ n \ rlab n a) >w (q 1))
+                     (pin ent i 1, run (q 2 && i + 1 < np ? (i + 1 . w2) w2))))
+       refs (run (foldl (a \ k \ rlab k a) [0] (keys ks)))
        (sweep l dead)
         (two? l ?
            (: f <l
@@ -4485,9 +4494,6 @@
        (kb k) ((: (go i) (? (#k <= i) k (k i = 46) (snip k 0 i) (go (i + 1)))) 0)
        (nkill ws ng) (filter (e \ nelem <e ws && nelem (kb <e) ws) ng)
        (cln? c) (atom? (filter string? (nws c ())))
-       ; a label kills them, but a case of a switch inside the statement is reached from that switch alone
-       (lbl? x) (? !(two? x) () (<x = 'lbl) 1 (lbl? <x || lbl? >x))
-       (lab2? x) (? !(two? x) () (<x = 'switch) (lbl? x) (elem <x '(lbl case dflt)) 1 (lab2? <x || lab2? >x))
        (uj? x) (x @ (('goto || 'brk || 'cont || 'ret) . _) 1 ('blk is) (two? is && uj? (is (#is - 1))) ())
        (scut l ks open)
         (!(two? l) ? ()
@@ -4505,7 +4511,27 @@
                            ('asm . _) (foldl (a \ o \ <>o @ ('var v) (v . a) a) acc (x 2))
                            (wrs >x (wrs <x acc))))
        (lab? x) (? !(two? x) () (elem <x '(lbl case dflt)) 1 (lab? <x || lab? >x))
-       (gto? x) (? !(two? x) () (elem <x '(goto igoto)) 1 (<x = 'asm && 5 < #x && two? (x 5)) 1 (gto? <x || gto? >x))
+       ; an item's walks in one, a bit each, cleared when found: 1 its writes and 2 nws's keys, laid in
+       ; sst; 4 a label; 8 a label not a switch's own case (16 inside the switch: an lbl); 32 a goto.
+       ; an assignment's target or an asm's operands are skipped by 1 and 2 alone
+       sst {}
+       (sadd k v) (pin sst k (v . sst k))
+       (sk x m)
+        (!(two? x) || m = 0 ? m
+           (<x @ 'lbl (sk >x (m ^ (m & 28)))
+                 ('case || 'dflt) (sk >x (m ^ (m & 12)))
+                 'switch (m & 8 ? (sk >x (m ^ 24) @ r (r & 16 ? (r ^ 24) r)) (sk >x m))
+                 ('goto || 'igoto) (sk >x (m ^ (m & 32)))
+                 'asm (skasm x (m & 32 && 5 < #x && two? (x 5) ? (m ^ 32) m))
+                 ('asn || 'post) (m & 3 && two? >x ? (skt m <>x >>x) (sk >x m))
+                 'rmw (m & 3 && two? >x && two? >>x ? (skt m (x 2) >>>x) (sk >x m))
+                 ('decl || 'sdecl) (m & 2 && two? >x ? (map (p \ sadd 'n <p) <>x, sk >x m) (sk >x m))
+                 h (sk >x (sk h m))))
+       (skasm x m) (m & 3 ? (map (o \ (m & 1 ? (<>o @ ('var v) (sadd 'w v) 0) 0, m & 2 ? (sadd 'n (tk <>o)) 0)) (x 2),
+                             sk >x (m ^ (m & 3)) | (m & 3))
+                      (sk >x m))
+       (skt m t r) (: k ((m & 1 ? (t @ ('var v) (sadd 'w v, 1) 0) 0) | (m & 2 ? (sadd 'n (tk t), 2) 0))
+                      (sk r (sk t (m ^ k) | k)))
        ; every write of a name, a declaration's initializer one
        (nw t x) (? !(two? x) 0
                    (x @ ('decl . ps . _) (foldl (_ \ p \ ((two? >>p && <>>p != () ? (pin t <p (1 + peep t <p 0)) 0), nw t >>p)) 0 ps)
@@ -4558,12 +4584,13 @@
        (blk items env ng top)
         (!(two? items) ? ()
            (: it <items
-              e0 (lab? it ? (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)) env)
+              r (pin sst 'w (), pin sst 'n (), sk it 47)
+              ws (sst 'w) wk (sst 'n)
+              e0 (r & 4 ? env (gs 'g || !top ? () (filter (e \ peep wtot <e 0 = peep wdone <e 0) env)))
               _ (top ? (nw wdone it) 0)
-              _ (gto? it ? (pin gs 'g 1) 0)
-              ws (wrs it ())
+              _ (r & 32 ? 0 (pin gs 'g 1))
               e1 (filter (e \ nelem <e ws) e0)
-              n0 (lab2? it ? () ng)
+              n0 (r & 24 ? ng ())
               it1 (sub e1 (ias e0 (it @ ('switch . _) (swp it (nkill (nws (it 1) ()) n0)) it)))
               ; a block in the run is entered from above, so it starts with the facts: the not-equal
               ; ones and the immediates'
@@ -4574,7 +4601,7 @@
                                                         (iok? <p && iaddr <>>p) ([<p ['cast (tys <p) <>>p] 'imm] . a)
                                                         a)) e1 ps)
                         e1)
-              (it2 . blk >items e2 (nkill (nws it ()) n0) top)))
+              (it2 . blk >items e2 (nkill wk n0) top)))
        ; a nested block starts over: the entry it is reached by need not be the one above it.
        ; but a loop's body and an if's arms are entered by the test alone, which they keep
        (arm a n) (a @ ('blk is) ['blk (blk is () n ())] (inner a))
