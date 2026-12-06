@@ -2302,7 +2302,11 @@
              _ (0 < v || peep (ps 'tdask) nm 0 ? (pin (ps 'tdask) nm v) 0)
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
-             _ (pin (ps 'types) nm (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty))))
+             nt (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty)))
+             ; C11 6.7p3: a typedef named again at file scope names the same type. redecl says it
+             _ (? (peep ps 'blkd 0 < 1 && old != 'none && old != 0 && tyclash? (qbare old) (qbare nt))
+                  (pin ps 'tdclash "conflicting types for typedef '\(nm)'") 0)
+             _ (pin (ps 'types) nm nt)
              sh2 (['types nm old] . sh)
              af (patt <>dr)                ; glibc's trailing __attribute__
              (? (peekp af ",") (btdefs ps base >af sh2 ra)
@@ -2881,7 +2885,8 @@
    ; C11 6.9p3: one definition per function; a gnu `extern inline` body may be followed by the
    ; real one, so only a static or externally laid definition counts
    (redecl ps f)
-    (? (<f = 'fn)
+    (? (peep ps 'tdclash ()) (ps 'tdclash @ tc (pin ps 'tdclash (), tc))
+       (<f = 'fn)
         (: hard (peep ps 'curstat () || peep ps 'curlink () = 'ext)
            (peep (ps 'fdefs) <>f () = 'hard ? "redefinition of '\(<>f)'"
               (pin (ps 'fdefs) <>f (hard ? 'hard 'soft), ())))
