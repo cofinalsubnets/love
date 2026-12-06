@@ -31,10 +31,10 @@
    (lofcc g c) (arm? g ? (c @ 'above 'gt 'ae 'ge 'be 'le 'below 'lt _ c) c)
 
    ; a fresh register for a value, and the copy of one: a 32-bit pair is two of each
-   (lomkv g ty) (pair? g ty || lovw? g ty ? (lomk g @ l (lomk g @ h [l h])) (lomkt g ty))
-   ; a 64-bit word pair's __int128 local lives in two vregs
-   (lovw? g ty) (wval? g ty && lo128? g && !(t32w? g))
-   (lomvs d s) (two? d ? [['mov <d <s] ['mov <>d <>s]] [(lomv d s)])
+   (lomkv g ty) (? (av? g && wval? g ty) (lomkw g) (pair? g ty || lovw? g ty) (lomk g @ l (lomk g @ h [l h])) (lomkt g ty))
+   ; a 64-bit word pair's __int128 local lives in two vregs, avr's long long in four
+   (lovw? g ty) (wval? g ty && (lo128? g && !(t32w? g) || av? g))
+   (lomvs d s) (two? d ? (lowmv d s) [(lomv d s)])
    ; a value converted to ty, copied when the conversion writes
    (lotr g [vt r fs] ty)
     (? (vt = 'f128 || ty = 'f128) (vt = ty ? [ty r fs] (loqtr g [vt r fs] ty))
@@ -599,12 +599,12 @@
    (lotk? g nm) (g 'twice || elem nm (g 'lotk))
    ; ..and a volatile one, its entry's mask in the seventh slot: every access a load or a store
    (lovq? e) (charm? (e 6) && e 6 & 2 > 0)
-   ; avr's pun: a union of two or four bytes whose members are scalars of its own size, its name
+   ; avr's pun: a union of two, four or eight bytes whose members are scalars of its own size, its name
    ; never bare, never under & or an asm
    (lopun? g ty nm)
     (av? g && stru? ty && (g 'utag) <>ty && !(lotk? g nm) && nelem nm (g 'lobare)
-     && (tsz g ty @ n (elem n '(2 4) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt (losv? mt && tsz g mt = n)) <e)))))
-   (lopunt g ty) (tsz g ty = 4 ? 'ulong 'uint)
+     && (tsz g ty @ n (elem n '(2 4 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt ((losv? mt || wval? g mt) && tsz g mt = n)) <e)))))
+   (lopunt g ty) (tsz g ty @ 8 'ullong 4 'ulong _ 'uint)
    ; the names read other than as a member's base: bare, under &, in an asm
    (lobare x acc)
     (: (all x a) (x @ ['var n] (elem n a ? a (n . a)) (_ . _) (foldl (b \ y \ all y b) a x) a)
@@ -1423,8 +1423,9 @@
              'bad)
          ['comma a b] (lox g env a @ [_ _ fa] (lox g env b @ [t r fb] [t r (fa + fb)] 'bad) 'bad)
          ; a statement expression: its items, then the value in the env they end on
+         ; a lowering's own statement expression: the names its body takes the address of stay in memory
          ['sexpr items ve _]
-          (loitems2 g env items @
+          (pin g 'lotk (lotaken [items ve] (g 'lotk)), loitems2 g env items @
              [fs e2] (ve @ () ['void () fs] _ (lox g e2 ve @ [t r f2] [t r (fs + f2)] 'bad))
              'bad)
          (('land || 'lor) . _)
@@ -2666,14 +2667,14 @@
                     (init = () && lopun? g ty nm)
                      (lomkv g (lopunt g ty) @ r
                         (go u ([nm 'v r ty] . env)
-                           (acc + (? (two? r) (!(avz? g) ? [['cdef <r <>r]] [['li <r 0] ['li <>r 0]]) !(avz? g) [['cdef r]] [['li r 0]]))))
+                           (acc + (? (two? r) (!(avz? g) ? [('cdef . r)] (map (x \ ['li x 0]) r)) !(avz? g) [['cdef r]] [['li r 0]]))))
                     ((losv? ty && !(wval? g ty) || lovw? g ty) && !(lotk? g nm))
                      (lomkv g ty @ r
                         (: _ (ap ? (pin (g 'lopins) r ap))
                            e2 ([nm 'v r ty] . env)
                            ; no init: a def that lays nothing, so the vreg lives from here; zero under
                            ; -ftrivial-auto-var-init=zero
-                           (init @ () (go u e2 (acc + (? (two? r) (!(avz? g) ? [['cdef <r <>r]] [['li <r 0] ['li <>r 0]])
+                           (init @ () (go u e2 (acc + (? (two? r) (!(avz? g) ? [('cdef . r)] (map (x \ ['li x 0]) r))
                                                            !(avz? g) [['cdef r]]
                                                            (lofl? ty) (lofz g r ty)
                                                            [['li r 0]])))
