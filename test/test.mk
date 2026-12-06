@@ -1127,10 +1127,10 @@ $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
 test_uuproof: host
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l "(the let law's soundness, the hoist keeps answers, prel.l lays the proved boxset, the patch model's pull)"
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
-	  test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uupatch.l test/proof/uu/pull.l; echo '(puts "pull: ok") (putc 10)'; } \
-	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|pull: ok"
+	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uupatch.l test/proof/uu/pull.l; \
+	  echo '(puts "pull: ok") (putc 10)'; } | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok"
 # prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
 .PHONY: boxgen
 boxgen: host
