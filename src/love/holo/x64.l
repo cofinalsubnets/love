@@ -473,7 +473,8 @@
           (: sy (two? more ? <more ()) a32 (#more > 1 && more 1 = 'a32)
              (? (b >= 32 || ix >= 32) (md = 64 ? () (x6e-m16 rf b ix sc d sy @ () () m (m + [(md = 32 ? [103] ())])))
                 (sy = () && md = 64 && !a32 && n = 1) (x6e-mem rf o @ () () m (m + [()]))
-                (: d4 (sy ? [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
+                (: d4 (? (two? sy) [(fix 4 ['elf (<sy = 'gottpoff ? 22 23)] <>sy d)]   ; a tls symbol: its elf relocation
+                         sy [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
                    a67 (? (md = 64) (a32 ? [103] ()) (md = 16) [103] ())
                    (? (d4 = () || ix = 4) ()
                       (md = 16 && b < 0 && ix < 0) [([(x86-modrm 0 rf 6)] + (sy ? [(fix 2 'abs16 sy d)] (le16 d))) 0 0 ()]
