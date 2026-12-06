@@ -1245,6 +1245,24 @@
     (!(two? f) ? f
        ((i = up ? (charm? <f ? (fr + <f) (scare 'rv-slot-nonum f)) <f)
           . rvreb >f (i + 1) up fr))
+   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go hottest nearest
+   ; Y, each moved whole, so every reference keeps its place in its slot. any fp it cannot place, an
+   ; overlap, or a reference between slots leaves the frame as laid
+   (avperm g fs fr)
+    (: sl (sort (map (s \ [<s <>s]) (g 'slots)))
+       (ref f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
+                  (bp >= 0 && up >= 0 && f bp = 'fp && charm? (f up) ? (f up)))
+       (odd? f) (two? f && ref f = () && elem 'fp >f && nelem f '((lea fp sp 0) (push fp) (pop fp)))
+       (owner o) (sl @ () () _ (filter (s \ <s <= o && o < <s + <>s) sl @ (x . _) x _ ()))
+       lo (sl @ () 0 _ <<sl) hi (sl @ () 0 _ (foldl (m \ s \ max m (<s + <>s)) lo sl))
+       ok (fr > 64 && two? sl && !(any odd? fs)
+           && all (k \ (sl k 0) + (sl k 1) <= sl (k + 1) 0) ^(#sl - 1)
+           && all (f \ (ref f @ () 1 o (o < lo || hi <= o || two? (owner o)))) fs)
+       (? !ok fs
+          (: cnt (foldl (t \ f \ (ref f @ () t o (owner o @ () t s (pin t <s (peep t <s 0 + 1))))) {} fs)
+             order (map (x \ >x) (sort (map (s \ [(0 - peep cnt <s 0) <s <>s]) sl)))
+             moved (foldl (a \ s \ (a @ [t c] [(pin t <s c) (c + <>s)])) [{} lo] order @ [t _] t)
+             (map (f \ (ref f @ () f o (owner o @ () f s (reop f (peep uoff <f -1) (o - <s + peep moved <s 0))))) fs))))
    (rvslots fs fr)
     (two? fs ?
        (: f <fs
