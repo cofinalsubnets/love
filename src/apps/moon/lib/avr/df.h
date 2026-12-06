@@ -19,8 +19,8 @@ typedef __INT32_TYPE__ i32;
 #define DABS 0x7fffffffffffffffULL
 #define DHID 0x0010000000000000ULL
 
-static u64 db(DFT f) { union { DFT f; u64 u; } x; x.f = f; return x.u; }
-static DFT bd(u64 u) { union { DFT f; u64 u; } x; x.u = u; return x.f; }
+static inline __attribute__((always_inline)) u64 db(DFT f) { union { DFT f; u64 u; } x; x.f = f; return x.u; }
+static inline __attribute__((always_inline)) DFT bd(u64 u) { union { DFT f; u64 u; } x; x.u = u; return x.f; }
 
 /* m: implicit bit at 55 when normal, three guard bits under; the value m * 2^(e - 1078) */
 u64 __dfpack(u64 s, i32 e, u64 m);
