@@ -537,7 +537,7 @@ else ~/.love), with lush beside it
         0))
 
    ; a binding, not a body: the letrec stays body-less, so every name above is the
-   ; module's -- (cite 'source 'src-arm) for serve and doom -- and the pins still run at load
+   ; module's -- (cite 'source 'src-arm) for serve -- and the pins still run at load
    _ (pins (cite 'verbs 'tab)
       'source source-main
       'src    source-main
