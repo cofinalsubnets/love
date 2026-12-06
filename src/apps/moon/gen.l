@@ -5354,7 +5354,14 @@
                      ; on xtensa, whose call0 reaches words alone
                      an (peep (g 'aligns) nm 2 @ a (max (max a (xt? g || mp? g ? 4 2)) (falgn g)))
                      pf (pfeof g nm)
-                     r' (x64? g ? (lheads r) r)
+                     ; wasm: under its label a function says the argument registers it reads and the
+                     ; answers it leaves, the link's to shape its type by; a variadic one reads them all
+                     r' (? (x64? g) (lheads r)
+                           (wasm? g && two? r && <r = ['label (name nm)])
+                            (: va (g 'lova) rr (g 'loret)
+                               (top t) (foldl (a \ x \ max a (peep t x 0)) 0 rr)
+                               (<r . ['sig (va ? 8 (g 'vagp)) (va ? 8 (g 'vaxmm)) (top {'r0 1 'r1 2}) (top {'f0 1 'f1 2})] . >r))
+                           r)
                      fm (['align an] . pfepre g nm pf + al2 + pfepost g nm pf (lpad? g ? (btiat nm r') r')
                           + (wasm? g ? () (catmap (a \ [['label (fn-end a)] ['label (fn-type a)]]) (nm . map (f \ <>f) al2))))   ; elf's size and type
                      ; a fn that named its section leaves .text for that stream, its align riding out as the section's grain
