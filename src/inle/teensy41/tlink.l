@@ -30,4 +30,4 @@
                    ['at 0x60001000 (intern ".ivt") (intern ".bootdata") (intern ".vectors")
                                    'text 'rodata 'image]
                    ['copy 0x20200000 'data 'nifs 'bss]])
-      (ld-write out (ldbare32 't32 runs lib [["__stack_top__" ocram2-top]] ()), 0)))
+      (ld-write out (ldbare32 't32 runs lib [["__stack_top__" ocram2-top]] () ()), 0)))

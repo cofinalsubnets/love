@@ -57,10 +57,10 @@ static bool on_inle(void) {
 #endif
 }
 
-// ..and forks where the kernel copies its machine, x64's; elsewhere a shell's own stage is a
-// task in its heap
+// ..and forks where the kernel copies its machine: x64's, a64's and rv64's. on wasm a shell's
+// own stage is a task in its heap
 static bool inle_tasks(void) {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
  return false;
 #else
  return on_inle();
@@ -497,22 +497,16 @@ static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake
 
   g = evals_(g,
     "(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait"
-    "   tether0 tether  still0 still  tty0 tty  settty0 settty  raw0 raw  ttyfg0 ttyfg  ttypg0 ttypg"
-    "   seat-doors (: t (tablet 11) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
+    "   tether0 tether  still0 still"
+    "   seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
     "                 _ (pin t 2 spawnmap0) _ (pin t 3 wait0)"
-    "                 _ (pin t 4 tether0) _ (pin t 5 still0) _ (pin t 6 tty0) _ (pin t 7 settty0)"
-    "                 _ (pin t 8 raw0) _ (pin t 9 ttyfg0) _ (pin t 10 ttypg0) t)"
+    "                 _ (pin t 4 tether0) _ (pin t 5 still0) t)"
     "   (spawn argv) (peep seat-doors 0 0 argv)"
     "   (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)"
     "   (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)"
     "   (wait p) (peep seat-doors 3 0 p)"
     "   (tether argv) (peep seat-doors 4 0 argv)"
-    "   (still p sig) (peep seat-doors 5 0 p sig)"
-    "   (tty fd) (peep seat-doors 6 0 fd)"
-    "   (settty fd r c) (peep seat-doors 7 0 fd r c)"
-    "   (raw on) (peep seat-doors 8 0 on)"
-    "   (ttyfg pg) (peep seat-doors 9 0 pg)"
-    "   (ttypg fd) (peep seat-doors 10 0 fd))");
+    "   (still p sig) (peep seat-doors 5 0 p sig))");
   // where inle has no fork, a shell's own stage (['thunk f]) runs as a task in its heap
   g = evals_(g, src_tasks);
   g = evals_(g,

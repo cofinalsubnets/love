@@ -425,6 +425,56 @@
       !(has? q3 "\nkeep ") !(has? q3 "\n4 dan "))
    0)
 
+; a join carrying a row's head folds into that row's union when it waits, else keeps its slot
+(: w (bq-world "foldstack") lq bq-q
+   (sha r) (bq-sha w r)
+   (branch nm from files) (: _ (bq-commit w nm from files) (bq-git w ["checkout" "-q" "test"]))
+   _ (branch "a1" "test" [["a1.txt" "a\n"]])
+   _ (branch "b1" "test" [["b1.txt" "b\n"]])
+   _ (branch "c1" "b1" [["c1.txt" "c\n"]])
+   _ (branch "e1" "test" [["e1.txt" "e\n"]])
+   _ (branch "d1" "e1" [["d1.txt" "d\n"]])
+   _ (branch "f1" "test" [["f1.txt" "f\n"]])
+   calls (bq-calls w lq "")
+   (join nm id br more) (calls nm [[id "queue_row" (foldl (\ t k (pin t k (more k))) {"state" "waiting" "branch" br "gated_head" (sha br)} (keys more))]])
+   a (join "ant" 1 "a1" {"leader" "queen"})
+   b (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "b1" "gated_head" (sha "b1") "keep" "1"}]
+                   [3 "queue_row" {"state" "waiting" "branch" "b1" "keep" "0"}]])
+   c (join "carol" 4 "c1" {})                                  ; cut from row 2, behind row 1
+   e (calls "eve" [[5 "queue_row" {"state" "waiting" "branch" "e1" "gated_head" (sha "e1") "keep" "1"}]
+                   [6 "queue_row" {"state" "gating" "branch" "e1"}]])
+   d (join "dan" 7 "d1" {})                                    ; stacked on a gating row
+   f (join "fay" 8 "f1" {})                                    ; carries none
+   q (bq-out (bq-git w ["cat-file" "-p" lq]))
+   (row p) (: ls (filter (\ l (starts? l (p + " "))) (lines q)) (? (two? ls) (words <ls) ()))
+   _ (test
+      (row "1" 5 = "waiting") (row "2" 5 = "waiting")
+      (has? (c 4) "folded into row 2 (bob)") (row "3" 5 = "folded-into-2")
+      (row "4" 5 = "gating")
+      !(has? (d 7) "folded into") (row "5" 5 = "waiting")
+      (has? (d 7) "kept its own slot: it carries the heads of row 4 (gating); fold it once 4 lands")
+      (has? (f 8) "folded into row 1 (ant)") (row "6" 5 = "folded-into-1"))
+   0)
+
+; a union written gating or green carries the heads folded into it, or the write is refused
+(: w (bq-world "foldheads") lq bq-q
+   (sha r) (bq-sha w r)
+   (branch nm from files) (: _ (bq-commit w nm from files) (bq-git w ["checkout" "-q" "test"]))
+   _ (branch "a1" "test" [["a1.txt" "a\n"]])
+   _ (branch "b1" "a1" [["b1.txt" "b\n"]])
+   calls (bq-calls w lq "")
+   a (calls "ant" [[1 "queue_row" {"state" "waiting" "branch" "a1" "gated_head" (sha "a1") "leader" "queen"}]])
+   b (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "b1" "gated_head" (sha "b1")}]])
+   g (calls "ant" [[3 "queue_row" {"state" "gating" "branch" "a1"}]
+                   [4 "queue_row" {"state" "gating" "branch" "a1" "gated_head" (sha "b1")}]])
+   q (bq-out (bq-git w ["cat-file" "-p" lq]))
+   (row p) (: ls (filter (\ l (starts? l (p + " "))) (lines q)) (? (two? ls) (words <ls) ()))
+   _ (test
+      (has? (b 2) "folded into row 1 (ant)")
+      (has? (g 3) "lacks the head of row 2 (bob), folded into row 1")
+      (has? (g 4) "row now: 1 ant a1") (row "1" 5 = "gating") (row "1" 4 = sha "b1"))
+   0)
+
 ; queue_gate: the head row's union gated by bee -- every owed lane through test/gate/lanes.sh (a stub
 ; here) under the heavy lock, the row green with each result or waiting with its reds and the rows owing
 ; them; refused off the head, or dirty; after a split only the red lanes run again. the first gate
@@ -531,7 +581,7 @@
    (sha r) (bq-sha w r) (row p) (bq-row w p) _ (bq-stub w)
    calls (bq-calls w lq "")
    _ (calls "ant" [[1 "queue_row" {"state" "waiting" "branch" "ant" "gated_on" (sha "test") "gated_head" (sha "ant") "leader" "queen"}]])
-   _ (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "union" "gated_on" (sha "test") "gated_head" (sha "union")}]])
+   _ (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "union" "gated_on" (sha "test") "gated_head" (sha "test")}]])
    _ (calls "queen" [[3 "queue_row" {"session" "bob" "row" "2" "state" "folded-into-1"}]])
    _ (calls "bob" [[4 "queue_row" {"state" "waiting" "branch" "bob" "gated_on" (sha "ant") "gated_head" (sha "bob") "keep" "1"}]])
    _ (bq-git w ["checkout" "-q" "bob"])

@@ -171,6 +171,7 @@
     L "src/apps/kanren.l" '() '("kanren" "overlay") '(),
     L "src/apps/uu.l" '() '("uu") '(),
     L "src/apps/bee.l" '() '("bee") '("json"),
+    L "src/apps/sfdisk.l" '("fdisk" "sfdisk") '("sfdisk") '(),
     L "src/apps/lore/rove.l" '() '("rove") '("x11"),
     L "src/apps/lore/console.l" '() '("console") '("mitty" "window" "lore/rove"),
     L "src/apps/lore/view.l" '() '("view") '("lore/rove" "mitty" "lore/console" "window"),
@@ -325,5 +326,6 @@
       "src/apps/sat/dimacs.l" 1
       "src/apps/sat/flat.l" 1
       "src/apps/sat/sat.l" 1
+      "src/apps/sfdisk.l" 1
       "src/apps/tfm.l" 1
       "src/apps/uu.l" 1))

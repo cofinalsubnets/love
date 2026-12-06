@@ -1946,7 +1946,7 @@ love_noinline static struct g *k_tty(struct g *g) {
   return g->sp[0] = word(w), g; }
 
 // (settty fd rows cols) -- a pty's size, from either side (TIOCSWINSZ)
-static lvm(lvm_ksettty) {
+love_klvm(lvm_settty) {
   intptr_t r = charmp(Sp[1]) ? getcharm(Sp[1]) : 0, c = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
   struct k_pty *t = k_pty_row(k_ttyfd(g, Sp[0]));
   bool ok = t && 0 < r && r <= UINT16_MAX && 0 < c && c <= UINT16_MAX;
@@ -1961,7 +1961,7 @@ static bool k_console_in(intptr_t fd) {
 
 // (ttyfg pg) -- the group that owns the terminal on fd 0 from here, the one its ^C ends: a
 // task id, or 0 or less for the shell itself, which takes no signal
-static lvm(lvm_kttyfg) {
+love_klvm(lvm_ttyfg) {
   intptr_t fd = k_ttyfd(g, putcharm(0)), pg = charmp(Sp[0]) ? getcharm(Sp[0]) : 0;
   struct k_pty *t = k_pty_row(fd);
   if (t) t->fg = pg > 0 ? pg : 0;
@@ -1970,7 +1970,7 @@ static lvm(lvm_kttyfg) {
 
 // (ttypg fd) -- the terminal's foreground group, () when the shell holds it; the signal
 // row answers too, so its reader can ask after the master is gone
-static lvm(lvm_kttypg) {
+love_klvm(lvm_ttypg) {
   intptr_t fd = k_ttyfd(g, Sp[0]);
   struct k_source const *s = fd < 0 ? NULL : k_source((int) fd);
   struct k_pty *t = s && s->readn == pty_greadn ? s->state : k_pty_row(fd);
@@ -1978,7 +1978,7 @@ static lvm(lvm_kttypg) {
   love_musttail return Next(1); }
 
 // (raw on) -- the terminal on fd 0 raw (1) or cooked (0); () when there is one to set
-static lvm(lvm_kraw) {
+love_klvm(lvm_raw) {
   intptr_t fd = k_ttyfd(g, putcharm(0));
   struct k_pty *t = k_pty_row(fd);
   unsigned const cooked = pt_icanon | pt_echo | pt_isig | pt_icrnl;
@@ -2069,7 +2069,7 @@ love_noinline static struct g *k_paper(struct g *g) {
   return k_charms(g, v, 2); }
 // (kgrab 1) grabs the held paper's pointer, at its middle; (kgrab 0) lets it go; (kgrab (x y))
 // puts it there -> 1, 0 when the paper is not held
-static lvm(lvm_kgrab) {
+love_klvm(lvm_kgrab) {
   word const a = Sp[0];
   if (!kkb.hold) love_musttail return Answer(putcharm(0));
   if (chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))))
@@ -2081,7 +2081,7 @@ static lvm(lvm_kgrab) {
   love_musttail return Answer(putcharm(1)); }
 // (kshow cask y0 y1): rows y0..y1 of a screen-sized paper (32-bit pixels, as paint.c lays them)
 // -> the rows shown; 0 when the paper is not held or no longer fits
-static lvm(lvm_kshow) {
+love_klvm(lvm_kshow) {
   uintptr_t n = 0;
   uint8_t const *s = cask_bytes(Sp[0], &n);
   uintptr_t const w = kfb.width, h = kfb.height;
@@ -2111,12 +2111,12 @@ love_noinline static struct g *k_scanev(struct g *g) {
     return k_charms(g, v, 4); }
   int const c = k_scan_pop();
   return g->sp[0] = c < 0 ? ZeroPoint : putcharm(c), g; }
-static lvm(lvm_kpaper) {
+love_klvm(lvm_kpaper) {
   LvmCall(g, k_paper) }
-static lvm(lvm_kscan) {
+love_klvm(lvm_kscan) {
   LvmCall(g, k_scanev) }
 
-static lvm(lvm_tty) {
+love_klvm(lvm_tty) {
   LvmCall(g, k_tty) }
 
 static lvm(draw) {
@@ -2129,6 +2129,10 @@ static lvm(key) {
  int b = kqpop();
  Sp[0] = putcharm(b < 0 ? 0 : b);
  love_musttail return Next(1); }
+
+// (ktext _): the console's next typed byte, 0 for none, as screen.c's answers a tty's
+love_klvm(lvm_ktext) {
+ love_musttail return Ap(key, g); }
 
 // (color fg bg): xterm-256 indices, the attribute and every cell on screen; two in, one out
 static lvm(color) {
@@ -2185,19 +2189,10 @@ static union u
   nif_vmx_run[] = {{lvm_vmx_run}, {lvm_ret0}},
 #endif
   nif_fault[] = {{lvm_fault}, {lvm_ret0}},
-  nif_tty[] = {{lvm_tty}, {lvm_ret0}},
-  nif_ksettty[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_ksettty}, {lvm_ret0}},
-  nif_kttyfg[] = {{lvm_kttyfg}, {lvm_ret0}},
-  nif_kttypg[] = {{lvm_kttypg}, {lvm_ret0}},
-  nif_kraw[] = {{lvm_kraw}, {lvm_ret0}},
   nif_kopenpty[] = {{lvm_kopenpty}, {lvm_ret0}},
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
-  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}},
-  nif_kpaper[] = {{lvm_kpaper}, {lvm_ret0}},
-  nif_kshow[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kshow}, {lvm_ret0}},
-  nif_kscan[] = {{lvm_kscan}, {lvm_ret0}},
-  nif_kgrab[] = {{lvm_kgrab}, {lvm_ret0}};
+  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}};
 
 // in address order and merged, whatever order the map gave
 static bool meminit(void) {
@@ -2243,7 +2238,8 @@ static bool cbinit(void) {
   return true; }
 
 // knifs, apart from love_nifs: the hosted book must not carry reset, fault, the disk or the
-// virt doors. indexed by position after love_nifs, so append only
+// virt doors. no image holds them: each boot defines them by name. none is bound in the hosted
+// book, whose baked callers would hold that binding; a word both sides answer is a door (love.h)
 static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"reset", {.k = nif_reset}},
   {"draw", {.k = nif_draw}},
@@ -2261,12 +2257,6 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"vmx-run", {.k = nif_vmx_run}},
 #endif
   {"color", {.k = nif_color}},
-  // the no-op roster below pins tty only where a seat lacks it
-  {"tty", {.k = nif_tty}},
-  {"settty", {.k = nif_ksettty}},
-  {"ttyfg", {.k = nif_kttyfg}},
-  {"ttypg", {.k = nif_kttypg}},
-  {"raw", {.k = nif_kraw}},
   {"openpty", {.k = nif_kopenpty}},
   {"fetch", {.k = nif_fetch}},
   {"kexec", {.k = nif_kexec}},
@@ -2274,11 +2264,6 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
   {"kpump", {.k = nif_kpump}},
-  // window.l's kwin-events
-  {"kpaper", {.k = nif_kpaper}},
-  {"kshow", {.k = nif_kshow}},
-  {"kscan", {.k = nif_kscan}},
-  {"kgrab", {.k = nif_kgrab}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},
   {"efi-read", {.k = nif_efi_read}},
@@ -2286,9 +2271,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},
   {"gpio_put", {.k = nif_gpio_put}},
-  {"gpio_get", {.k = nif_gpio_get}},
-  // the console's next typed byte, as screen.c's dri-text answers it
-  {"ktext", {.k = nif_key}} };
+  {"gpio_get", {.k = nif_gpio_get}} };
 
 // the kore cat is read off the ramfs at boot: only the order is baked
 static char const src_korelist[] =
@@ -2348,7 +2331,7 @@ void kmain(void) {
   // a woken book has them, mopped as the hosted bake left it
   if (!woke) g = defn(g, __start_love_nifs,
                          (uintptr_t)(__stop_love_nifs - __start_love_nifs));
-  // then the kernel's own, on both lanes, so a kernel row wins any name it shares
+  // then the kernel's own, on both lanes
   g = defn(g, __start_knifs,
               (uintptr_t)(__stop_knifs - __start_knifs));
   // the kore roster; the cat itself is read off the ramfs below
@@ -2374,9 +2357,7 @@ void kmain(void) {
    "(? (elem 'seat-doors (names ()))"
    "   (: _ (pin seat-doors 0 spawn) _ (pin seat-doors 1 spawnio)"
    "      _ (pin seat-doors 2 spawnmap) _ (pin seat-doors 3 wait)"
-   "      _ (pin seat-doors 4 tether) _ (pin seat-doors 5 still) _ (pin seat-doors 6 tty)"
-   "      _ (pin seat-doors 7 settty) _ (pin seat-doors 8 raw) _ (pin seat-doors 9 ttyfg)"
-   "      (pin seat-doors 10 ttypg))"
+   "      _ (pin seat-doors 4 tether) (pin seat-doors 5 still))"
    "   0)");
   // a fresh writable layer, so the shell's defglobs never land in the base
   r = love_open(r);

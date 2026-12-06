@@ -2,16 +2,10 @@
 ; rbp and r13 a forced disp, the disp the shortest that holds the offset. decode inverts encode on
 ; both ops, every data and base register and twenty offsets, by evaluation.
 ; a byte is its eight bits, high first, so the fields are the manual's bit slices; a register is
-; four bits, and an offset its 32-bit two's-complement word, four bytes low first
+; four bits, and an offset its 32-bit two's-complement word, four bytes low first. all three are
+; test/uuenc.l's
 (: um-uu (cite 'uu) um-lof (um-uu 'lof) um-vof (um-uu 'vof))
 (: _ (transcribe 'uu '(defn defq defvc defvcs axm defcx defind elq)))
-
-; --- words: the bits, bytes and registers are test/uuenc.l's ---
-(test
- (defind xmw () () (xmword (w0 xbyte w1 xbyte w2 xbyte w3 xbyte) xmw))
- (defn xmweq (pi v xmw w xmw bool)
-   (lam v w (xmw_rect (lam q bool) (lam a b c d (xmw_rect (lam q bool)
-     (lam e f g h (andb (xbyeq a e) (andb (xbyeq b f) (andb (xbyeq c g) (xbyeq d h))))) w)) v))))
 
 ; --- the encoder ---
 (test
@@ -20,24 +14,23 @@
  (defn xmopc (pi o xmop xbyte)
    (lam o (xmop_rect (lam q xbyte) (xby true false false false true false true true) (xby true false false false true false false true) o)))
  (defn xmopeq (pi o xmop p xmop bool) (lam o p (xbyeq (xmopc o) (xmopc p))))
- (defn xmzero (pi w xmw bool) (lam w (xmweq w (xmword (xbfill false) (xbfill false) (xbfill false) (xbfill false)))))
  ; a disp8 holds the word when its upper bytes are the sign of the low one
- (defn xmfits8 (pi w xmw bool) (lam w (xmw_rect (lam q bool) (lam a b c d (let e (xbfill (xbtop a))
+ (defn xmfits8 (pi w xw bool) (lam w (xw_rect (lam q bool) (lam a b c d (let e (xbfill (xbtop a))
    (andb (xbyeq b e) (andb (xbyeq c e) (xbyeq d e))))) w)))
  ; mod as its two bits: 00 none, 01 disp8, 10 disp32. mod 00 with rbp or r13 is rip-relative,
  ; so they take a disp even at zero
  (defind xmm () () (xmm0 () xmm) (xmm8 () xmm) (xmm32 () xmm))
- (defn xmmod (pi bp bool w xmw xmm)
-   (lam bp w (lif xmm (andb (xmzero w) (negb bp)) xmm0 (lif xmm (xmfits8 w) xmm8 xmm32))))
+ (defn xmmod (pi bp bool w xw xmm)
+   (lam bp w (lif xmm (andb (xwzero w) (negb bp)) xmm0 (lif xmm (xmfits8 w) xmm8 xmm32))))
  (defn xmm1 (pi m xmm bool) (lam m (xmm_rect (lam q bool) false false true m)))
  (defn xmm0b (pi m xmm bool) (lam m (xmm_rect (lam q bool) false true false m)))
- (defn xmdisp (pi m xmm w xmw (list xbyte))
-   (lam m w (xmw_rect (lam q (list xbyte)) (lam a b c d
+ (defn xmdisp (pi m xmm w xw (list xbyte))
+   (lam m w (xw_rect (lam q (list xbyte)) (lam a b c d
      (xmm_rect (lam q (list xbyte)) (lnil xbyte) (lcons xbyte a (lnil xbyte))
-       (lcons xbyte a (lcons xbyte b (lcons xbyte c (lcons xbyte d (lnil xbyte))))) m)) w)))
+       (xwbytes w) m)) w)))
  ; rex 0100WRXB, W set, R the data's high bit, B the base's
  (defn xmrex (pi d xrg b xrg xbyte) (lam d b (xby false true false false true (xrgh d) false (xrgh b))))
- (defn xmenc (pi o xmop d xrg b xrg w xmw (list xbyte))
+ (defn xmenc (pi o xmop d xrg b xrg w xw (list xbyte))
    (lam o d b w (xrg_rect (lam q (list xbyte)) (lam bh ba bb bc (xrg_rect (lam q (list xbyte)) (lam dh da db dc
      ; rm 100 (rsp, r12) escapes to a sib; rm 101 (rbp, r13) is bp-like
      (let sib (andb ba (andb (negb bb) (negb bc))) (let m (xmmod (andb ba (andb (negb bb) bc)) w)
@@ -47,10 +40,8 @@
            (xmdisp m w)))))))) d)) b)))
 
  ; --- the decoder ---
- (defind xmdec () () (xmnone () xmdec) (xmsome (o xmop d xrg b xrg w xmw) xmdec))
- (defn xmword32 (pi t (list xbyte) xmw)
-   (lam t (xmword (xbhd t) (xbhd (xbtl t)) (xbhd (xbtl (xbtl t))) (xbhd (xbtl (xbtl (xbtl t)))))))
- (defn xmword8 (pi a xbyte xmw) (lam a (let e (xbfill (xbtop a)) (xmword a e e e))))
+ (defind xmdec () () (xmnone () xmdec) (xmsome (o xmop d xrg b xrg w xw) xmdec))
+ (defn xmword8 (pi a xbyte xw) (lam a (let e (xbfill (xbtop a)) (xword a e e e))))
  (defn xmdecode (pi bs (list xbyte) xmdec)
    (lam bs (let rest (xbtl (xbtl (xbtl bs)))
      (xbyte_rect (lam q xmdec) (lam r7 r6 r5 r4 rw rr rx rb
@@ -59,8 +50,8 @@
          (let tail (lif (list xbyte) sib (xbtl rest) rest)
          (let base (xbyte_rect (lam q xrg) (lam s7 s6 s5 s4 s3 s2 s1 s0
                      (lif xrg sib (xreg rb s2 s1 s0) (xreg rb a2 a1 a0))) (xbhd rest))
-         (let w (lif xmw (andb (negb m1) (negb m0)) (xmword (xbfill false) (xbfill false) (xbfill false) (xbfill false))
-                  (lif xmw m0 (xmword8 (xbhd tail)) (xmword32 tail)))
+         (let w (lif xw (andb (negb m1) (negb m0)) (xword (xbfill false) (xbfill false) (xbfill false) (xbfill false))
+                  (lif xw m0 (xmword8 (xbhd tail)) (xword32 tail)))
          (let oc (xbhd (xbtl bs))
          (lif xmdec (xbyeq oc (xmopc xmld)) (xmsome xmld (xreg rr g2 g1 g0) base w)
            (lif xmdec (xbyeq oc (xmopc xmst)) (xmsome xmst (xreg rr g2 g1 g0) base w) xmnone))))))))
@@ -68,36 +59,36 @@
        (xbhd bs)))))
 
  ; --- the round trip ---
- (defn xmrt (pi o xmop d xrg b xrg w xmw bool)
+ (defn xmrt (pi o xmop d xrg b xrg w xw bool)
    (lam o d b w (xmdec_rect (lam q bool) false
-     (lam p e f v (andb (xmopeq o p) (andb (xrgeq d e) (andb (xrgeq b f) (xmweq w v)))))
+     (lam p e f v (andb (xmopeq o p) (andb (xrgeq d e) (andb (xrgeq b f) (xweq w v)))))
      (xmdecode (xmenc o d b w)))))
  ; the offsets: every mod class, both signs, the byte edges
- (defn xmoffs (list xmw)
-   (lcons xmw (xmword (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby false false false false false false false true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false false false false true false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby true true true true true false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false true true false false true false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby true false false true true true false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false true true true true true true true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby true false false false false false false true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby true false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby true false false false false false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby true true true true true true true true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby false false false false false false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false false false false false false false false) (xby false false false true false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby false false false false false false false false) (xby true true true true false false false false) (xby true true true true true true true true) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby true false true false false false false false) (xby true false false false false true true false) (xby false false false false false false false true) (xby false false false false false false false false))
-   (lcons xmw (xmword (xby false true true false false false false false) (xby false true true true true false false true) (xby true true true true true true true false) (xby true true true true true true true true))
-   (lcons xmw (xmword (xby false false false false false false false false) (xby true false false true false true false false) (xby false false true true false true false true) (xby false true true true false true true true))
-   (lcons xmw (xmword (xby false false false false false false false false) (xby false true true false true true false false) (xby true true false false true false true false) (xby true false false false true false false false))
-   (lnil xmw))))))))))))))))))))))
+ (defn xmoffs (list xw)
+   (lcons xw (xword (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby false false false false false false false true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby false false false false true false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby true true true true true false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby false true true false false true false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby true false false true true true false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby false true true true true true true true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby true false false false false false false true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby true false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby true false false false false false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby false true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby true true true true true true true true) (xby false false false false false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby false false false false false false false false) (xby true true true true true true true true) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby false false false false false false false false) (xby false false false true false false false false) (xby false false false false false false false false) (xby false false false false false false false false))
+   (lcons xw (xword (xby false false false false false false false false) (xby true true true true false false false false) (xby true true true true true true true true) (xby true true true true true true true true))
+   (lcons xw (xword (xby true false true false false false false false) (xby true false false false false true true false) (xby false false false false false false false true) (xby false false false false false false false false))
+   (lcons xw (xword (xby false true true false false false false false) (xby false true true true true false false true) (xby true true true true true true true false) (xby true true true true true true true true))
+   (lcons xw (xword (xby false false false false false false false false) (xby true false false true false true false false) (xby false false true true false true false true) (xby false true true true false true true true))
+   (lcons xw (xword (xby false false false false false false false false) (xby false true true false true true false false) (xby true true false false true false true false) (xby true false false false true false false false))
+   (lnil xw))))))))))))))))))))))
  (defn xmops (list xmop) (lcons xmop xmld (lcons xmop xmst (lnil xmop))))
  (defn xmall bool 
-   (lall xmop (lam o (lall xrg (lam d (lall xrg (lam b (lall xmw (lam w (xmrt o d b w)) xmoffs)) xrgs)) xrgs)) xmops))
+   (lall xmop (lam o (lall xrg (lam d (lall xrg (lam b (lall xw (lam w (xmrt o d b w)) xmoffs)) xrgs)) xrgs)) xmops))
  (defn xmroundtrip (paths bool xmall true) (idpath true)))
 
 ; --- the laid encoder: bytes in the kernel, laid, and holo's, by hand; the bytes llvm-mc's
@@ -109,8 +100,8 @@
    (um-wb off) (map (k \ (um-u32 off // um-pw (8 * k)) % 256) ^4)
    ; laid values, and the kernel's terms
    (um-lreg r) ('in . 'xreg . um-bits r 4)
-   (um-lword off) ('in . 'xmword . map (b \ 'in . 'xby . um-bits b 8) (um-wb off))
-   (um-kword off) ('xmword . map (b \ 'xby . um-bits b 8) (um-wb off))
+   (um-lword off) ('in . 'xword . map (b \ 'in . 'xby . um-bits b 8) (um-wb off))
+   (um-kword off) ('xword . map (b \ 'xby . um-bits b 8) (um-wb off))
    (um-val bs) (foldl (\ a b (2 * a + (b == 'true ? 1 0))) 0 bs)
    (um-list v) (v @ ('in 'lcons _ x t) (um-val >>x . um-list t) ())
    (um-kbits v) (v @ ['na f b] (um-kbits f + [b]) ())

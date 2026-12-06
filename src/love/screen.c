@@ -1,14 +1,14 @@
-// screen.c -- the whole screen for a window, hosted: dri-paper dri-show dri-scan dri-grab dri-text,
-// inle's kpaper kshow kscan kgrab ktext under names of their own (the kernel wakes a hosted bake,
-// whose code holds the words it named), over a linux DRM dumb buffer and evdev. with no card to
-// hold, dri-paper answers () and window.l looks for another way.
-//   (dri-paper 1) -> (w h), the screen held and its inputs open; (dri-paper 0) gives it all back
-//   (dri-show cask y0 y1) -> rows shown: a w x h paper of 0x00rrggbb, rows y0..y1-1, out
-//   (dri-scan _) -> a key's set-1 code (bit 7 the break, 0x100 the extended keys), (how b x y) for
+// screen.c -- the whole screen for a window, hosted: inle's kpaper kshow kscan kgrab ktext over a
+// linux DRM dumb buffer and evdev. each is a door (love.h): a kernel's own body stands in for it
+// there, so a baked window reaches the kernel's screen. with no card to hold, kpaper answers ()
+// and window.l looks for another way.
+//   (kpaper 1) -> (w h), the screen held and its inputs open; (kpaper 0) gives it all back
+//   (kshow cask y0 y1) -> rows shown: a w x h paper of 0x00rrggbb, rows y0..y1-1, out
+//   (kscan _) -> a key's set-1 code (bit 7 the break, 0x100 the extended keys), (how b x y) for
 //                the pointer, how 0 press 1 release 2 move, b 0 1 2 left middle right, 64 65 the
 //                wheel; () for none
-//   (dri-grab 1) holds the pointer at the middle, (dri-grab 0) lets it go, (dri-grab (x y)) puts it there
-//   (dri-text _) -> the tty's next byte, 0 for none: what the keys type, as the console has it
+//   (kgrab 1) holds the pointer at the middle, (kgrab 0) lets it go, (kgrab (x y)) puts it there
+//   (ktext _) -> the tty's next byte, 0 for none: what the keys type, as the console has it
 // one screen a process: its state is the process's, in a static
 #include "love.h"
 #include <unistd.h>
@@ -259,10 +259,10 @@ love_noinline static struct g *scr_scan(struct g *g) {
  scr.kqh = (scr.kqh + 1) & 63;
  return g->sp[0] = putcharm(c), g; }
 
-static lvm(lvm_kpaper) { LvmCall(g, scr_paper) }
-static lvm(lvm_kscan) { LvmCall(g, scr_scan) }
+love_doorlvm(lvm_kpaper) { LvmCall(g, scr_paper) }
+love_doorlvm(lvm_kscan) { LvmCall(g, scr_scan) }
 
-static lvm(lvm_kshow) {
+love_doorlvm(lvm_kshow) {
  uintptr_t n = 0;
  uint8_t const *s = cask_bytes(Sp[0], &n);
  intptr_t y0 = charmp(Sp[1]) ? getcharm(Sp[1]) : 0, y1 = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
@@ -277,7 +277,7 @@ static lvm(lvm_kshow) {
  ioctl(scr.fd, DRM_DIRTYFB, &d);
  love_musttail return Answerp(2, putcharm(y1 - y0)); }
 
-static lvm(lvm_kgrab) {
+love_doorlvm(lvm_kgrab) {
  word const a = Sp[0];
  if (!scr.held) love_musttail return Answer(putcharm(0));
  if (chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))))
@@ -288,14 +288,19 @@ static lvm(lvm_kgrab) {
   scr.grab = on; }
  love_musttail return Answer(putcharm(1)); }
 
-static lvm(lvm_ktext) {
+love_doorlvm(lvm_ktext) {
  unsigned char c = 0;
  struct pollfd p = { .fd = 0, .events = POLLIN };
  if (!(scr.held && poll(&p, 1, 0) == 1 && read(0, &c, 1) == 1)) c = 0;
  love_musttail return Answer(putcharm(c)); }
 
-LvDef("dri-paper", kpaper, 1, NULL);
-LvDef("dri-show", kshow, 3, NULL);
-LvDef("dri-scan", kscan, 1, NULL);
-LvDef("dri-grab", kgrab, 1, NULL);
-LvDef("dri-text", ktext, 1, NULL);
+LvDef("kpaper", kpaper, 1, NULL);
+LvDef("kshow", kshow, 3, NULL);
+LvDef("kscan", kscan, 1, NULL);
+LvDef("kgrab", kgrab, 1, NULL);
+LvDef("ktext", ktext, 1, NULL);
+love_door_user(lvm_kpaper)
+love_door_user(lvm_kshow)
+love_door_user(lvm_kscan)
+love_door_user(lvm_kgrab)
+love_door_user(lvm_ktext)
