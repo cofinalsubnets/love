@@ -3266,8 +3266,35 @@
           out ['raw (catall [(ps 'pop (rev cs)) (ps 'pop [0]) (a 'out [['im 0x3f] ['r 0]]) (ps 'pop [1 0]) (a 'reti ())])]
           (go l) (l @ (f . u) (? (f = '(ret)) (out . go u) (f @ ('label _) (f . in . map (x \ x = '(ret) ? out x) u) (f . go u))) _ ())
           (go fs)))
+   ; avr -Os: the saves ride __csave and __crestL when that lays fewer bytes than the pushes and
+   ; pops: csframe's one run of pushes, and each exit's pops its mirror straight into the ret, which
+   ; __crestL lays. an interrupt handler keeps its own, as does a fn with an exit that tears its
+   ; frame down after the pops
+   (avcsv g fs)
+    (? !(av? g && (osz? g || xkask? g 'cpro) && !(xkask? g 'ncp) && peep (g 'isrs) (g 'fn) () = ()) fs
+       (: cs (csregs g)
+          (pu? f) (two? f && <f = 'push && elem <>f cs)
+          (po? f) (two? f && <f = 'pop && elem <>f cs)
+          (tk p l) (two? l && p <l ? (<l . tk p >l) ())
+          (pre l) (? (!(two? l) || pu? <l) () (<l . pre >l))
+          hd (pre fs) ps (tk pu? (drop #hd fs)) rest (drop (#hd + #ps) fs)
+          rg (map (f \ <>f) ps)
+          pops (map (r \ ['pop r]) (rev rg))
+          pm (cite 'holo 'avr-preg)
+          lo (foldl (a \ r \ min a (pm r)) 99 rg)
+          rj ['jmp (name "__crest\(lo)")]
+          (go l)                                        ; -> [forms exits] | 'bad
+           (? !(two? l) [() 0]
+              (pu? <l) 'bad
+              (po? <l) (tk po? l @ k (k != pops || (drop #k l @ (('ret) . _) 0 _ 1) ? 'bad
+                                     (go (drop (#k + 1) l) @ 'bad 'bad [o e] [(rj . o) (e + 1)])))
+              (go >l @ 'bad 'bad [o e] [(<l . o) e]))
+          (? !(two? ps) fs
+             (go rest @ 'bad fs
+                [o e] (6 + 4 * e < 4 * #rg + e * (4 * #rg + 2)
+                       ? (hd + [['raw (cite 'holo 'avr-bytes 'avr5 'ldi [['r 26] ['im lo]])] ['call '__csave]] + o) fs)))))
    ; the frame and emit tail
    (lotail g ir)
-    (ir = 'bad ? 'bad (loisr g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
-     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir))))))))))))))))))))))))))))
+    (ir = 'bad ? 'bad (loisr g (avcsv g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
+     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir)))))))))))))))))))))))))))))
 )) ; module 'moon

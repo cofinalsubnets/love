@@ -1159,13 +1159,22 @@
               (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
                    '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
                      __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
-             (nm = "avrdi.o") ()
+             (elem nm ["avrdi.o" "avrcsv.o"]) ()
              (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
              [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
        (chain h o1 o2) [['label h] ['raw (catall (map (i \ ab 'avr5 (i = 0 ? o1 o2) [['r (18 + i)] ['r (10 + i)]]) ^8))] '(ret)]
-       rs (nm = "avrdi.o" ?
+       ; -Os's shared saves, avr-gcc's pairs from r17 down to a low pair L: a fn does ldi r26,L and
+       ; call __csave, which takes its return into Z, pushes r17 down to rL and goes back by it; an
+       ; exit whose pops end in its ret jumps to __crestL, which pops rL up to r17 and returns for it
+       (pa mn ops) (ab 'avr5 mn ops)
+       (pp p) (catall [(pa 'push [['r (p + 1)]]) (pa 'push [['r p]])])
+       (sv p) (? (p = 2) (pp 2) (: tl (sv (p - 2)) (catall [(pp p) (pa 'cpi [['r 26] ['im p]]) (pa 'breq [['rel #tl]]) tl])))
+       csv ([[['label '__csave] ['raw (catall [(pa 'pop '((r 31))) (pa 'pop '((r 30))) (sv 16) (pa 'ijmp ())])]]]
+            + map (p \ [['label (name "__crest\(p)")] ['raw (catall [(pa 'pop [['r p]]) (pa 'pop [['r (p + 1)]])])]]) [2 4 6 8 10 12 14]
+            + [[['label '__crest16] ['raw (catall [(pa 'pop '((r 16))) (pa 'pop '((r 17)))])] '(ret)]])
+       rs (? (nm = "avrcsv.o") csv (nm = "avrdi.o")
              [(chain '__adddi3 'add 'adc) (chain '__subdi3 'sub 'sbc) (chain '__cmpdi2 'cp 'cpc)
               [['label '__negdi2] ['raw (catall (map (n \ ab 'avr5 'com [['r n]]) '(25 24 23 22 21 20 19) + [(ab 'avr5 'neg '((r 18)))]
                                                  + map (n \ ab 'avr5 'sbci [['r n] ['im 255]]) '(19 20 21 22 23 24 25)))] '(ret)]
@@ -1396,7 +1405,7 @@
                                               (a + (two? ls ? (map (l \ (snip l 9 #l @ x ["\(snip o 0 (#o - 2))_\(x).o" p [inc] ["L_\(x)"]])) ls)
                                                               [[o p [inc]]]))))
                               () (nlmems (disk ? "\(home)lib/avr/" "lib/avr/"))
-                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
+                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o" "avrcsv.o"] + map (h \ "avr\(h).o") avr-dis))
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
@@ -1883,6 +1892,9 @@
           (("-mmcu=" + w) . r) (: n (name w) (cite 'holo 'avr-devs n @ ('avr5 . _) (flags r (pin t 'mmcu n))
                                                                     () (udie 2 "cc: unknown avr chip \(w)")
                                                                     _ (udie 2 "cc: -mmcu=\(w) -- only avr5's chips yet")))
+          ; avr's shared saves (__csave/__crest): on at -Os, these as gcc spells them
+          ("-mcall-prologues" . r) (flags r (xkon t 'cpro))
+          ("-mno-call-prologues" . r) (flags r (xkon t 'ncp))
           ("-mstrict-align" . r) (flags r (pin t 'sal 1))
           ("-mno-strict-align" . r) (flags r (pin t 'sal -1))
           ; gcc's x86 widths: -m32 the i386 ABI, -m16 its 16-bit face, -m64 x86-64
