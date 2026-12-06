@@ -1268,8 +1268,9 @@
                     ((ty . _) && av? g && gcplx? ty) (lono g ['avr ty])   ; avr's complex waits
                     v v)
    ; a tree of double literals, which folds as the runtime would answer: a float inside rounds first
-   (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (lokn? a && lokd? b))) ['cast 'double x] (lokn? x) 0)
+   (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (lokq? a && lokd? b))) ['cast 'double x] (lokn? x) 0)
    (lokn? e) (e @ ['num _] 1 (['cast ty x] && ity? ty) (lokn? x) (lokd? e))   ; a propagated local arrives cast
+   (lokq? e) (e @ ['num _] 1 (['cast ty x] && ity? ty) (lokq? x) 0)   ; an integer literal, cast or not
    (lox0 g env e)
     (e @ () ['void () ()]
          ['lov v] v                                 ; a value already lowered

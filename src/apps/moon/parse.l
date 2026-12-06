@@ -1756,10 +1756,11 @@
                     'bad))
              'bad)))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
-   ; a finite double truncated toward zero, exactly at any size: its significand shifted by its exponent
-   (ftrunc x) (: a (x < 0.0 ? (0.0 - x) x) b (fbits a) e (b >> 52) n (4503599627370496 + (b & 4503599627370495))
-                 t (? (e < 1023) 0 (1075 <= e) (n << (e - 1075)) (n >> (1075 - e)))
-                 (x < 0.0 ? (0 - t) t))
+   ; a finite double truncated toward zero, exactly at any size: past ceil's reach, an integral
+   ; double halves exactly. an infinity or nan (undefined in C) takes ceil's answer, never halving
+   (ftrunc x) (? !(x - x = 0.0) (ceil (x // 1))
+                 (: a ((x < 0.0 ? (0.0 - x) x) // 1) t (fint a) (x < 0.0 ? (0 - t) t)))
+   (fint t) (t < 4611686018427387904.0 ? (ceil t) (2 * fint (t / 2.0)))
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
