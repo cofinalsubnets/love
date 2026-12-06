@@ -2151,6 +2151,14 @@
    (lam A t k v j d rfl))
  (7 = vof 0 '(tpeep nat (tpin nat (tpin nat (tnew nat) 3 5) 3 7) 3 0))
  (5 = vof 0 '(tpeep nat (tpin nat (tpin nat (tnew nat) 3 5) 4 7) 3 0)))
+; a lambda's own type solves the holes its goal names: here lanyext's p and q
+(test
+ (elq lanyext (pi A UU p (pi a A bool) q (pi a A bool) H (pi a A (paths bool (p a) (q a))) l (list A)
+       (paths bool (lany A p l) (lany A q l)))
+   (lam A p q H l (ind l rfl (lam x t ih (rw (H x) (rw ih rfl))))))
+ (elq uu-lamhole (pi l (list nat) (paths bool (lany nat (lam x (orb (nateqb x 0) false)) l)
+                                                (lany nat (lam x (orb false (nateqb x 0))) l)))
+   (lam l (trans (lanyext nat _ _ (lam x (orbfalse (nateqb x 0))) l) (lanyext nat _ _ (lam x rfl) l)))))
 ; the kernel keeps uu's own; uu2src's caller lays them
 (: _ (bridge 'tnew (lof 'tnew)) _ (bridge 'tpin (lof 'tpin)) (bridge 'tpeep (lof 'tpeep)))
 
