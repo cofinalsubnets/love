@@ -3189,7 +3189,7 @@
    ; the condition, so nothing that could fault, trap or be written by it may speculate
    (relish? e) (two? e && (e @ ('bin op _ _) (elem op '(eq ne lt le gt ge))
                               ('land _ _) 1 ('lor _ _) 1 ('un 'not _) 1 ()))
-   (rot4? g) (x64t? g || a64? g)             ; carries the rotate ops (ror4/rorv/rorv4); elsewhere the shifts stand
+   (rot4? g) (x64t? g || a64? g || wasm? g || t32w? g)             ; carries the rotate ops (ror4/rorv/rorv4); elsewhere the shifts stand
    (rotc? g w big n)                                ; big reads (W - n), n pure and shared
     (big @ ('bin '- wide sub)
              (rotk g wide @ kb
