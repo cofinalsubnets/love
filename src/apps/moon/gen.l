@@ -654,7 +654,8 @@
              (pins g 'off e 'slal 1,
               pin g 'slots ([off n] . g 'slots),
               off))))
-   (ntmp g ty) (naslot g (aup (tsz g ty) 8) (tal g ty))
+   (cellw g) (av? g ? 2 8)                         ; a frame cell's grain: avr's word, else 8
+   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -1333,8 +1334,9 @@
        (: sf (fs 3) K (sf 3)
           tear [['lea 'sp 'fp K] '(pop fp) '(pop lr)]
           (deep? x) (two? x ? (vany deep? x) (elem x '(sp fp lr)))
-          ; a riscv call clobbers lr; a wasm call leaves every local but the answers
-          (bare? f) (!(two? f) || !(elem <f (wasm? g ? '(push pop raw) '(call callr callm push pop raw))) && !(vany deep? >f))
+          ; a riscv call clobbers lr; a wasm call leaves every local but the answers; an avr call
+          ; pushes its own return, and its saves push and pop under the frame
+          (bare? f) (!(two? f) || !(elem <f (? (wasm? g) '(push pop raw) (av? g) '(raw) '(call callr callm push pop raw))) && !(vany deep? >f))
           (strip l) (? !(two? l) ()
                        (take 3 l = tear) (strip (drop 3 l))
                        !(bare? <l) 'no
@@ -2202,17 +2204,21 @@
            n #cs
            b0 (g 'sspf ? 16 8)
            sw (av? g ? 2 8) fa (av? g ? 2 16)              ; avr: a register's two bytes, the frame byte aligned
-           d (g 'slal ? (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
+           ; avr pushes its saves under the frame and pops them all at each exit, so nothing sits in
+           ; the frame; a body moving sp by a value (a vla, alloca) keeps them in the frame
+           avp (av? g && !(any (f \ two? f && f 1 = 'sp && (<f = 'mov || elem <f '(sub add) && !(charm? (f 3)))) fs))
+           d (? avp 0 (g 'slal) (aup (sw * n) (fbal g)) (sw * n))     ; an over-aligned object keeps its alignment
            hw (foldl (a \ s \ max a (0 - <s)) b0 (g 'slots))
            dk (aup (hw + d) fa - aup hw fa)               ; what rides under the slots keeps its room
            offs (map (k \ 0 - (b0 + sw * (k + 1))) ^n)
            _ (pin g 'dlfd [b0 d])
-           sv ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n)
-           (rs S) (catmap (k \ ((cs k) @ r
+           sv (? avp (map (k \ ['push (cs k)]) ^n)
+                 ((r3 ? [['st fb -8 'r3]]) + map (k \ [(elem (cs k) fcs ? 'stsd 'st) fb (offs k) (cs k)]) ^n))
+           (rs S) (avp ? (map (k \ ['pop (cs (n - 1 - k))]) ^n) (catmap (k \ ((cs k) @ r
                                  (? (elem r fcs) [['ldsd r fb (offs k)]]
                                     (elem r S) [['ld r fb (offs k)]]
                                     ()))) ^n
-                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]]))
+                   + (r3 && elem 'r3 S ? [['ld 'r3 fb -8]])))
            ; the dirty walk: a write dirties a grant until an exit, a label joins its paths (to a
            ; fixpoint), and each (rests) restores what may be dirty there; an op the table cannot
            ; read dirties them all, and a jump whose targets go unspelled reaches every label
@@ -3557,8 +3563,9 @@
    (inlok? g f sig aln)                             ; aln: always_inline waives the size gate
     (: rt (two? sig ? <sig 'long)
        items <><>>>f
-       ; a double binds and returns in the float file, a float wherever it rides its own lane
-       (dbl? ty) (ty = 'double && fsel? g || n32? g ty)
+       ; a double binds and returns in the float file, a float wherever it rides its own lane, and
+       ; avr's float and double in the words, as its longs do
+       (dbl? ty) (ty = 'double && fsel? g || n32? g ty || av? g && flo? ty)
        (pok ps n) (!(two? ps) ? (n <= 6)
                      (<><ps @ pty                               ; a d128 param would bind only its lo word -- a real call takes it
                         (flo? pty && !(dbl? pty) || d128? pty ? ()

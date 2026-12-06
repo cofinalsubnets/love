@@ -13,8 +13,9 @@ typedef __INT32_TYPE__ i32;
 #define SGN 0x80000000UL
 #define ABS 0x7fffffffUL
 
-static u32 fb(float f) { union { float f; u32 u; } x; x.f = f; return x.u; }
-static float bf(u32 u) { union { float f; u32 u; } x; x.u = u; return x.f; }
+/* the bit casts lay no code, so they go in place at every size */
+static inline __attribute__((always_inline)) u32 fb(float f) { union { float f; u32 u; } x; x.f = f; return x.u; }
+static inline __attribute__((always_inline)) float bf(u32 u) { union { float f; u32 u; } x; x.u = u; return x.f; }
 
 /* m: implicit bit at 26 when normal, three guard bits under; the value m * 2^(e - 153) */
 u32 __sfpack(u32 s, i32 e, u32 m);

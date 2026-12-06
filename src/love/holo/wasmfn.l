@@ -588,6 +588,7 @@
        (? !(two? r && two? <r) () (two? h) (wo-fill <r (wo-blobs text >(<h) (<>h + <<h))) <r))
    ;; opts: 'imports (name ..) the functions the environment supplies; 'exports (name ..) | 'all,
    ;; and under a list 'exports? (name ..), exported where defined; a list drops what it cannot reach;
+   ;; 'offers (name ..), exported where the drop kept it, and no root;
    ;; 'stack bytes; 'base addr; 'marker the drop's marker, reach unless a law hands another: the
    ;; laws' door. an input is a tu, or its text -- read here, so the link holds
    ;; one copy of the program
@@ -735,7 +736,7 @@
                   (ff s) (seen s @ () (pin seen s 1, two? (syms (nom s))))
                   ; a named list: each must stand; an 'exports? name rides only where defined
                   (e = 'all ? (catmap (p \ filter ff (p 1)) parts)
-                     (e + filter (s \ two? (syms (nom s))) (peep opts 'exports? ()))))
+                     (map (s \ pin seen s 1) e, e + filter ff (peep opts 'exports? () + peep opts 'offers ()))))
        _ (pin w-st 'tag (two? (syms '__love_wthrow)))
        ;; 8. the shapes. under its label a function wears gen.l's (sig ni nf ri rf): the argument
        ;; registers it reads, the answers it leaves. one with none, or whose address code or data
