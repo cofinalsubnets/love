@@ -3267,14 +3267,16 @@
           (go l) (l @ (f . u) (? (f = '(ret)) (out . go u) (f @ ('label _) (f . in . map (x \ x = '(ret) ? out x) u) (f . go u))) _ ())
           (go fs)))
    ; avr -Os: the saves ride __csave and __crestL when that lays fewer bytes than the pushes and
-   ; pops: csframe's one run of pushes, and each exit's pops its mirror straight into the ret, which
-   ; __crestL lays. an interrupt handler keeps its own, as does a fn with an exit that tears its
-   ; frame down after the pops
+   ; pops. __csave runs first, above any frame; each exit's pops (csframe's run mirrored) go, its
+   ; frame comes down, and __crestL lays the ret. the helper pushes 18 - L bytes between the return
+   ; and the frame record, so what fp reads from the record up (the return, stack params) moves by
+   ; that. an interrupt handler keeps its own
    (avcsv g fs)
     (? !(av? g && (osz? g || xkask? g 'cpro) && !(xkask? g 'ncp) && peep (g 'isrs) (g 'fn) () = ()) fs
-       (: cs (csregs g)
+       (: cs (csregs g) fb (fbase g)
           (pu? f) (two? f && <f = 'push && elem <>f cs)
           (po? f) (two? f && <f = 'pop && elem <>f cs)
+          (td? f) (f @ ('lea 'sp _ _) 1 ('pop x) (elem x ['lr fb]) _ ())     ; the frame coming down
           (tk p l) (two? l && p <l ? (<l . tk p >l) ())
           (pre l) (? (!(two? l) || pu? <l) () (<l . pre >l))
           hd (pre fs) ps (tk pu? (drop #hd fs)) rest (drop (#hd + #ps) fs)
@@ -3282,17 +3284,23 @@
           pops (map (r \ ['pop r]) (rev rg))
           pm (cite 'holo 'avr-preg)
           lo (foldl (a \ r \ min a (pm r)) 99 rg)
+          dl (18 - lo)
+          ; the frame's size, when hd sets fp
+          nf (? (any (f \ f = ['lea fb 'sp 0]) hd) (foldl (a \ f \ (f @ ('sub 'sp 'sp k) k _ a)) 0 hd))
+          (reb f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
+                     (bp >= 0 && up >= 0 && f bp = fb && charm? (f up) && nf + 2 <= f up ? (reop f up (f up + dl)) f))
           rj ['jmp (name "__crest\(lo)")]
           (go l)                                        ; -> [forms exits] | 'bad
            (? !(two? l) [() 0]
               (pu? <l) 'bad
-              (po? <l) (tk po? l @ k (k != pops || (drop #k l @ (('ret) . _) 0 _ 1) ? 'bad
-                                     (go (drop (#k + 1) l) @ 'bad 'bad [o e] [(rj . o) (e + 1)])))
-              (go >l @ 'bad 'bad [o e] [(<l . o) e]))
+              (po? <l) (: k (tk po? l) t (tk td? (drop #k l))
+                          (k != pops || (drop (#k + #t) l @ (('ret) . _) 0 _ 1) ? 'bad
+                             (go (drop (#k + #t + 1) l) @ 'bad 'bad [o e] [(t + [rj] + o) (e + 1)])))
+              (go >l @ 'bad 'bad [o e] [((nf != () ? (reb <l) <l) . o) e]))
           (? !(two? ps) fs
              (go rest @ 'bad fs
                 [o e] (6 + 4 * e < 4 * #rg + e * (4 * #rg + 2)
-                       ? (hd + [['raw (cite 'holo 'avr-bytes 'avr5 'ldi [['r 26] ['im lo]])] ['call '__csave]] + o) fs)))))
+                       ? ([<hd ['raw (cite 'holo 'avr-bytes 'avr5 'ldi [['r 26] ['im lo]])] ['call '__csave]] + >hd + o) fs)))))
    ; the frame and emit tail
    (lotail g ir)
     (ir = 'bad ? 'bad (loisr g (avcsv g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
