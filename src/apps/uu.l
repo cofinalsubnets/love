@@ -1048,7 +1048,7 @@
                     (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck (X l) (X r) p]]))
          (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (X (a 0)) (X (a 1)) (X (g 0)) (X (g 1)) (a 2) (g 2)]]) f w) (no 'sum))
          env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
-       (? (c == ()) (no ['none xs])
+       (? (c == ()) (no ['none as rs])
         (: s (sum (map (k \ one k (xs k)) (filter (k \ c k > 0) ^m)))
          ['natlehtonegnatgth (X (s 0)) (X (s 1)) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
       (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [[['succ b] a ['lgt2le (X a) (X b) 'linq]]])]]
@@ -1191,7 +1191,7 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (memq <t '(by sym trans cong rw) || el-by? <t || el-by? >t))
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin) || el-by? <t || el-by? >t))
    (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
