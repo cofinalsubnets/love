@@ -1466,6 +1466,7 @@ static lvm(lvm_cmp_ord) {
   love_musttail return Ap(lvm_coin_cmp, g); }
  int ra = cmp_rank(g, a), rb = cmp_rank(g, b);
  if (ra != rb) r = vcmp_int(op, ra, rb);
+ else if (nomp(a) && nomp(b)) r = vcmp_int(op, mint_cmp(g, a, b), 0);   // two symbols: no walk
  else if (!(isnum(a) || twinp(a))) {
   intptr_t c = cmp3(g, a, b);
   if (c == cmp_torn) WalkOom()

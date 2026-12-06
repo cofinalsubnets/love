@@ -1997,6 +1997,26 @@
                (local.get 1) (return) (unreachable))
              (wasm-fn '((ld r1 r2 8) (st r2 0 r3) (mov r0 r1) (ret)) 0 {}))
 
+   ;; the shapes: a sig is its function's type and what a call hands it. g's answers widen to f's,
+   ;; which it tail-calls; k, whose address the data holds, and old, which wears no sig, keep the
+   ;; whole sixteen and four; the export of g is a wrapper in that shape
+   _ (: wm (wasm-link ['(((label f) (sig 1 0 1 0) (add r0 r0 1) (ret)
+                          (label g) (sig 2 0 0 0) (add r0 r0 r1) (jmp f)
+                          (label k) (sig 1 0 1 0) (call g) (ret)
+                          (label old) (call g) (call k) (ret))
+                         ((label tab) (raw ((fix 8 abs64 k 0))))
+                         ("f" "g" "k" "old") ("tab") () () () () () () () ())]
+                      {'imports () 'exports '("g" "old")})
+        (chk-eq "w.sig.types" '(((i64) (i64)) ((i64 i64) (i64))) >>(wm 'types),
+         chk-eq "w.sig.funcs"
+                '((2 "041c7e017f037e167c200042017c0f000b")
+                  (3 "041b7e017f037e167c200020017c1200000b")
+                  (0 "04157e017f037e0e7c2000200110012001200820090f000b")
+                  (0 "04157e017f037e0e7c200020011001200120022003200420052006200720082009200a200b200c200d200e200f10020f000b")
+                  (0 "002000200110012001200820090b"))
+                (map (f \ [<f (hexs (map (f 1) ^#(f 1)))]) (wm 'funcs)),
+         chk-eq "w.sig.face" '(("g" func 4) ("old" func 3)) (take 2 (wm 'exports))))
+
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)
    _ (sayln $ "test/holo/golden: " + show np + " passed, " + show nf + " failed\n")
