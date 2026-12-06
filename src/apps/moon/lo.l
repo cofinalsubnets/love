@@ -740,6 +740,8 @@
                  (: ci (it @ ('dfield . nm . _) (fidx fields nm) _ cur)
                     (nthfield fields ci @
                        'bad (lono g 'field)
+                       ; the words start zeroed, so a zero member lays nothing
+                       (z && (elval it @ ['num 0] 1 ['cast _ ['num 0]] 1 _ ())) (go u (fnext g fields ci) acc)
                        fe (lox g env (elval it) @ 'bad 'bad
                              v (lost g ['pv (lowds r (fe 1) (tsz g (fe 2))) (fe 2)] v @ [f2 _] (go u (fnext g fields ci) (acc + f2)) 'bad))))
                 acc)
