@@ -220,12 +220,12 @@
      'set  (w-cond (f 1) + '((i64.extend_i32_u)) + w-set (f 2))
      ('jmp || 'jmp8) (w-jmp (f 1) d)
      ('br || 'br8)   (w-cond (f 1) + [['if]] + w-jump (f 2) (d + 1) + [['end]])
-     ;; a table jump here: a block a distinct label, the br_table inside them all, each arm a jump
-     'jmpt (: ls (rev (foldl (a \ l \ elem l a ? a (l . a)) () (f 3))) m #ls
-              (pos l i) (ls i = l ? i (pos l (i + 1)))
-              (catmap (_ \ '((block))) ^m + w-val (f 1) + '((i32.wrap_i64))
-               + [['br_table (map (l \ pos l 0) (f 3)) 0]]
-               + catmap (p \ ('((end)) + w-jump (ls p) (d + m - 1 - p))) ^m))
+     ;; a table jump here: the loop's own br_table carries each jmpt's labels past its segments
+     ;; ('jx: the lists and where each begins), so the index, held to the list, is the label local
+     'jmpt (: n #(f 3)
+              (base l) (? (atom? l) (scare 'wasm-nojmpt (f 3)) (<(<l) = f 3) (<l 1) (base >l))
+              (w-val (f 1) + '((i32.wrap_i64)) + [['i32.const (n - 1)]] + w-val (f 1) + [['i64.const n]]
+               + '((i64.lt_u) (select)) + [['i32.const (base (peep w-st 'jx ()))] '(i32.add) ['local.set (w-lab 0)] ['br d]]))
      ('ld || 'ld1 || 'ld2 || 'ld4 || 'ldu1 || 'ldu2 || 'ldu4) (w-load <f (w-mem (f 2) (f 3)) (f 1))
      ('st || 'st1 || 'st2 || 'st4) (w-store <f (w-mem (f 1) (f 2)) (f 3))
      'ldx  (w-load 'ld (w-memx (f 2) (f 3) (f 4) (f 5)) (f 1))
@@ -490,9 +490,12 @@
           (: _ (pin w-st 'fl 0)
              s (w-segs prog) segs <s k (#segs - 1)
              _ (pin w-st 'labs >s)
+             jls (foldl (a \ f \ (two? f && <f = 'jmpt && !(elem (f 3) a) ? (f 3 . a) a)) () prog)
+             jx (rev >(foldl (a \ ls \ ((<a + #ls) . ([ls <a] . >a))) [(k + 1)] (rev jls)))
+             _ (pin w-st 'jx jx)
              (seg j) (catmap (f \ (w-ins f (k - j))) (segs j))
              loop ('((loop)) + catmap (_ \ '((block))) ^(k + 1)
-                   + [['local.get (w-lab 0)] ['br_table ^(k + 1) 0]]
+                   + [['local.get (w-lab 0)] ['br_table (map (j \ j) ^(k + 1) + catmap (e \ map (l \ peep >s l 0) <e) jx) 0]]
                    + catall (map (j \ ('((end)) + seg j)) ^(k + 1))
                    + '((end) (unreachable)))
              ((w-locals (uni ? 0 mode) + (sj ? '((2 i64))))
