@@ -1454,7 +1454,8 @@
    ; what a program's module shows when nothing is asked: its entry both ways (the loader's
    ; _start, a process's __love_start), the heap door the loader marshals strings through, and
    ; the wake it calls where a module has one
-   wasm-face '("_start" "__love_start" "malloc" "free" "wake")
+   wasm-face '("_start" "__love_start" "wake")
+   wasm-heap '("malloc" "free")        ; the loader's string door: a root beside a named export, else shown where laid
    (cc-wasm ins dst (t @ {'tgt tgt 'os os 'nostd nostd 'vb vb}))
     (: os9 (!os ? 'linux os)                          ; the loader speaks linux's numbers
        t9 (pin t 'os os9)
@@ -1494,7 +1495,8 @@
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
        m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
-                                           {'imports '("__love_sys") 'exports (map show wx) 'exports? wasm-face}))
+                                           {'imports '("__love_sys") 'exports (map show wx)
+                                            'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
                all
                (a \ b \ a @ 'wasm-undefined
                           (udie 1 "cc: no wasm lane for \(join " " (map show b)), wanted by \(join " " ins)")
