@@ -989,15 +989,18 @@
    ; leave; fourier-motzkin finds a multiple of each fact whose sum lsound shows impossible
    (el-lin cx en d R G t hs)
    (: (no w) (scare 'el-lin [t (R G) w])
+      ; a term read back passes as it is
+      (X e) (charm? e ? e ['el-raw e])
       (fact h) (el-ty cx en d (el-inf cx en d h) @
                 ['paths T a b]
                  (: Tr (R T) ar (R a) br (R b)
-                  (? (Tr == 'nat) [[ar br ['lpath2le ar br h]] [br ar ['lpath2le br ar ['sym h]]]]
-                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le x y h]]] (no h)) (no h))
+                  (? (Tr == 'nat) [[ar br ['lpath2le (X ar) (X br) h]] [br ar ['lpath2le (X br) (X ar) ['sym h]]]]
+                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le (X x) (X y) h]]] (no [h ar br])) (no [h ar br]))
                      (no h)))
                 (no h))
-      ; natgtb k m with k a numeral reads back as k nat_rects down m and its predecessors
-      (gtb e) (e @ ['natgtb x y] [x y] ['nat_rect ['lam _ 'bool] 'true ['lam j ['lam _ u]] m] (gtk u j 1 @ 0 () k [k m]) ())
+      ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
+      ; down m and its predecessors
+      (gtb e) (e @ ['natgtb x y] [x y] [['nat_rect ['lam _ ['pi _ 'nat 'bool]] ['lam _ 'false] _ x] y] [x y] ['nat_rect ['lam _ 'bool] 'true ['lam j ['lam _ u]] m] (gtk u j 1 @ 0 () k [k m]) ())
       (gtk u j k) (? (u == 'false) k
                      (u @ ['nat_rect ['lam _ 'bool] 'true ['lam i ['lam _ v]] q] (q == j ? (gtk v i (k + 1)) 0) 0))
       fs (catmap fact hs)
@@ -1042,18 +1045,18 @@
          rs (map (k \ [(vadd (vec ((xs k) 1)) (vsc -1 (vec ((xs k) 0)))) (map (i \ i = k ? 1 0) ^m)]) ^m)
          c (fm rs 1 n)
          (one k f) (: l (f 0) r (f 1) p (f 2) ck (c k)
-                    (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck l r p]]))
-         (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (a 0) (a 1) (g 0) (g 1) (a 2) (g 2)]]) f w) (no 'sum))
-         env (foldr (a \ e \ ['lcons 'nat a e]) ['lnil 'nat] as)
+                    (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck (X l) (X r) p]]))
+         (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (X (a 0)) (X (a 1)) (X (g 0)) (X (g 1)) (a 2) (g 2)]]) f w) (no 'sum))
+         env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
        (? (c == ()) (no ['none xs])
         (: s (sum (map (k \ one k (xs k)) (filter (k \ c k > 0) ^m)))
-         ['natlehtonegnatgth (s 0) (s 1) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
-      (le a b) ['negnatgthtoleh a b ['lam 'linq (body [[['succ b] a ['lgt2le a b 'linq]]])]]
+         ['natlehtonegnatgth (X (s 0)) (X (s 1)) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
+      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [[['succ b] a ['lgt2le (X a) (X b) 'linq]]])]]
     (? (G == 0) (scare 'el-lin-goal t)
      (: (ab _) ['absurd (body ())]
       ((R G) @ ['paths 'bool g c] (gtb g @ [a b] (? (c == 'false) (le a b)
-                                                    (c == 'true) ['lnle2gt a b ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
-               ['paths 'nat a b] ['isantisymmnatleh a b (le a b) (le b a)]
+                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
+               ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
                'empty (body ())
                (ab 0)))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
@@ -1238,7 +1241,11 @@
                      r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
                    (pin ELH 2 was, r))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
-     ('lin . hs) (el cx en d (el-lin cx en d R G t hs) G)
+     ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
+     ('lin . hs) (: was (peep ELH 2 0)
+                    r (trap (_ \ (pin ELH 2 1, el cx en d (el-lin cx en d R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                  (pin ELH 2 was, r))
+     'lin (el cx en d ['lin] G)
      ; a method per constructor, nat's and bool's too
      ('ind . lms)
       (: l <lms ms >lms l2 (A l) T (Ty l2) b (el-res T) M (el-motck cx en d G (V l2) T)
