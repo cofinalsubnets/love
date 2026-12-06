@@ -71,6 +71,19 @@
       ('(6) = ev '((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0))
       ('(missing bxm) = trap (_ \ ev '(: fs (map (\ x (x + bxm)) [5]) bxm 10 fs)) 0 (a \ b \ [a b])))
 
+; a hoisted lambda runs before the value rows above it: a constant there is still missing to it
+(: (lem s) (trap (_ \ ev s) 0 (a \ b \ [a b])))
+(test ('(missing v) = lem '(: a (f 0) v 5 f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v (+ 2 3) f (\ x v) a))
+      ('(missing v) = lem '(: q 3 a (f 0) v (q + 1) f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v (tally (rev "abcde")) f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v 5 f (\ x v) v 6 a))
+      (5 = lem '(: v 5 a (f 0) f (\ x v) a))
+      (7 = lem '(: a (f 0) (f x) 7 a))
+      (8 = lem '((\ _ (: a (f 0) (f x) (x + 8) a)) 0)))
+; a top-level let's define row holds from the start under the glaze as well
+(: lea (lef 0) (lef x) 7 (test (7 = lea)))
+
 ; (f x) body and f (\ x body) are one function row: generated lets, each run in both spellings
 (: (bxsp x) (? (atom? x) x (<x == ': ? (': . bxrows >x) (map bxsp x)))
    (bxrows bs) (? (atom? bs) bs (atom? >bs) [(bxsp <bs)]

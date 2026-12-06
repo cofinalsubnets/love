@@ -78,7 +78,11 @@
    tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
-        (elem 'float specs ? '(struct "__cplx_float") '(struct "__cplx_double"))
+        (? (elem 'float specs) '(struct "__cplx_float")
+           ; a binary128 or x87 long double's complex has no lane yet; laid as a double's it would break the ABI
+           (elem 'long specs && tmld (ptm ps) = 'f128) (clblame "a _Complex long double, where long double is binary128")
+           (elem 'long specs && tmld (ptm ps) = 'f80) (clblame "a _Complex long double, where long double is x87's")
+           '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
        (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
@@ -972,7 +976,7 @@
                                          (grab l2 acc (m | qrun l))
                                          [(rev acc) l m])))
                  r (grab ts () 0)
-                 [(qw (r 2) (canon ps <r)) <>r])
+                 (canon ps <r @ () () ty [(qw (r 2) ty) <>r]))   ; () a refusal clblame named
              (tkw? t 'struct || tkw? t 'union)
               (: uni (tkw? t 'union)
                  ; an attribute run may precede the tag; unread, it would be the tag name
@@ -1270,7 +1274,7 @@
              (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
-             (tkk t = 'flol) (pin ps 'ldany 1, [['cast 'ldouble ['flo (cflo (tkv t))]] >ts])   ; an l suffix: a long double
+             (tkk t = 'flol) (pin ps 'ldany 1, [['cast 'ldouble ['flq (tkv t)]] >ts])   ; an l suffix: a long double, its pieces kept for ldlay
              ; an imaginary literal is {0, v}, complex-double (complex floats compute as doubles)
              (tkk t = 'iflo)
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
@@ -1510,7 +1514,7 @@
           ['bin op ['post lv step] '(num 1)]))
    ; gcc's `a ?: b` reads a once: a pure a repeats, anything else takes a temp in a sexpr
    (elvpure? e)
-    (e @ (('num || 'flo || 'str || 'var || 'szof || 'bcp) . _) 1
+    (e @ (('num || 'flo || 'flq || 'str || 'var || 'szof || 'bcp) . _) 1
          (('un || 'cast) _ x) (elvpure? x)
          (('deref || 'addr) x) (elvpure? x)
          ('dot x _) (elvpure? x)
@@ -1739,6 +1743,7 @@
        (cfold tm e @ iv
           (? (cint? iv) (0.0 + iv)
              (<e = 'flo) (0.0 + <>e)
+             (<e = 'flq) (0.0 + cflo <>e)
              (<e = 'cast) (elem <>e '(double float ldouble) ? (fcfold tm <>>e) 'bad)
              (<e = 'un) (fcfold tm <>>e @ v
                            (? (v = 'bad) 'bad (<>e = 'neg) (0.0 - v) 'bad))
@@ -2892,7 +2897,7 @@
        (go 0 (opts 'lazy)))
    (cparse-h ts tgt dia opts eh lz)
     (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz
-                'tm (tmof tgt (peep opts 'os 'linux)))
+                'tm (peep opts 'ld64 () ? (tmrow tgt + ['double]) (tmof tgt (peep opts 'os 'linux))))   ; -mlong-double-64: a double
        toks (fsbody ts) spans (fspans ts)
        _ (? (opts 'dbg) (pins ps 'dbg 1 'dtoks toks 'dspans spans 'dcur [toks 0] 'cxls ()))
        ; a unit with no `mode(M)` or `__mode__(M)` has no mode attribute, so modeat's walk
@@ -3009,7 +3014,10 @@
    (ldlay ps prog)
     (? !(ps 'ldany) prog
        (: k (tmld (ptm ps))
-          (lay x) (? (x = 'ldouble) k (two? x) (lay <x . lay >x) x)
+          ; a long double literal: binary128's or x87's exact bits (x87's folded hidden-bit), else a double
+          (lay x) (? (x = 'ldouble) k
+                     (two? x) (x @ ['flq v] (k @ 'f128 ['fq (cflo128 v)] 'f80 ['fq (cflow v 63 15)] ['flo (cflo v)]) _ (lay <x . lay >x))
+                     x)
           st (ps 'stag)
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
           _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
