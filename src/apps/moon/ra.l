@@ -669,7 +669,9 @@
    (radce g fs)
     (: cnt (foldl (t \ f \ (raops g f @ [u _] (foldl (t2 \ x \ (lovr? x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs)
        (own x u) #(filter (y \ y = x) u)
-       (dead? f) (two? f && rapure <f &&
+       ; a frame read is pure where no name lives in memory, so none is volatile
+       fr (!(two? (g 'lotk)) && !(g 'twice))
+       (dead? f) (two? f && (rapure <f || fr && <f = 'ld && f 2 = 'r4) &&
                   (raops g f @ [u d] (two? d && all (x \ lovr? x && peep cnt x 0 = own x u) d) _ ()))
        ; a form that goes gives back its reads, so a walk from the end takes a chain at once
        (kill f) (raops g f @ [u _] (map (x \ lovr? x ? (pin cnt x (peep cnt x 0 - 1))) u))

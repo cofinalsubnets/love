@@ -99,9 +99,11 @@
        (ia32? g) [['mov dh ah] ['mov dl al] [lo dl dl bl] [hi dh dh bh]]
        [[lo dl al bl] [hi dh ah bh]])
    ; a pair relation over flags -> [cc forms]. gt and le subtract the other way
-   (lopcc g op u al ah bl bh)
+   (lopcc g op u al ah bl bh fs)
     (lomk g @ t (lomk g @ k
-       (? (w32s? g)                 ; the words' relations combined, then against zero, as lowrv
+       (? (!(w32s? g) && !u && elem op '(lt ge) && lolit fs bl = 0 && lolit fs bh = 0)
+           [op [['cmp ah 0]]]                     ; a signed pair against zero: its high word's sign
+          (w32s? g)                 ; the words' relations combined, then against zero, as lowrv
            (: c (lomk g) s (elem op '(lt le) ? 'lt 'gt)
               (elem op '(eq ne) ? [op [['mov t al] ['xor t t bl] ['mov k ah] ['xor k k bh] ['or t t k] ['cmp t 0]]]
                  ['ne [['cmp ah bh] ['set (scc s u) t] ['cmp ah bh] ['set 'eq k] ['cmp al bl] ['set (scc op 1) c]
@@ -142,6 +144,11 @@
                    (lotr g b 'int @ [_ c fb] (lomk g @ l (lomk g @ h
                       [ta [l h] (fa + fb + [['mov 'r0 al] ['mov 'r1 ah] ['mov 'r2 c] ['fix '(r0 r1 r2) (lokc g) (pshiftv g kd)]
                                             ['mov l 'r0] ['mov h 'r1]])]))))))))
+   ; a truth laid by a last (set cc d) and branched on: the branch takes cc itself
+   (cc-not c) (c @ 'eq 'ne 'ne 'eq 'lt 'ge 'ge 'lt 'gt 'le 'le 'gt 'below 'ae 'ae 'below 'above 'be 'be 'above ())
+   (lobrset fs d sense L)
+    (rev fs @ ((['set c d2] . r) && d2 = d && cc-not c) (rev r + [['br (sense ? c (cc-not c)) L]])
+              _ (fs + [['cmp d 0] ['br (sense ? 'ne 'eq) L]]))
    ; a word's literal, where fs's last write to x is an li | 'no
    (lolit fs x) (: (go l) (? !(two? l) 'no (<l @ ['li y k] (y = x ? (charm? k ? k 'no) (go >l)) (_ . (y . _)) (y = x ? 'no (go >l)) _ (go >l))) (go (rev fs)))
    ; one word of a pair's & | ^, a literal word folded: and 0 and or all-ones a constant, the
@@ -163,7 +170,7 @@
           (lop g a @ [fa al ah] (lop g b @ [fb bl bh]
              (: fs (fa + fb)
                 (? (locmp? op)
-                    (lopcc g op u al ah bl bh @ [cc ff] (lomk g @ d ['int d (fs + ff + [['set cc d]])]))
+                    (lopcc g op u al ah bl bh fs @ [cc ff] (lomk g @ d ['int d (fs + ff + [['set cc d]])]))
                    (lomk g @ l (lomk g @ h
                       (op @ '+ [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)]
                             '- [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)]
@@ -530,6 +537,15 @@
    (lowavc g rt pre as bs fn)
     (lomkw g @ ds
        (pin g 'fesc 1, [rt ds (pre + lowmv (lokr g) as + lowmv avbr bs + [('(cuse) + lokr g + avbr) ['call fn]] + lowmv ds (lokr g))]))
+   ; a long long by a literal count: whole words moved, the rest a bit a turn through the carry
+   (lowavsh g op ta as fa k)
+    (: m (k // 16) b (k % 16)
+       (lomkw g @ ds (lomk g @ s
+          [ta ds (fa + (op = 'sar ? [['mov s (as 3)] ['sar s 15]] ())
+                  + catmap (i \ (: j (op = 'shl ? (i - m) (i + m))
+                                  [(0 <= j < 4 ? ['mov (ds i) (as j)] (op = 'sar ? ['mov (ds i) s] ['li (ds i) 0]))])) ^4
+                  + catmap (_ \ (op = 'shl ? [['shlc (ds 0)] ['rolc (ds 1)] ['rolc (ds 2)] ['rolc (ds 3)]]
+                                   [[(op = 'shr ? 'shrc 'sarc) (ds 3)] ['rorc (ds 2)] ['rorc (ds 1)] ['rorc (ds 0)]])) ^b)])))
    (lowav g op a b kb)
     (: ta (vty a) tb (vty b)
        (? (ptr? ta || ptr? tb) (lobin g op (ptr? ta ? a (lotr g a (wty g))) (ptr? tb ? b (lotr g b (wty g))) kb)
@@ -538,6 +554,7 @@
            (lotr g a (wval? g ta ? ta 'llong) @ 'bad 'bad
               [_ as fa] (? (two? kb && <kb = 0) [ta as fa]
                            (two? kb && !(0 < <kb < 64)) (lono g ['shift <kb])
+                           (two? kb && <kb % 16 = 0) (lowavsh g (? (op = 'shl) 'shl (usg? ta) 'shr 'sar) ta as fa <kb)
                            ((two? kb ? [() [['li 'r8 <kb]]] (lotr g b 'int @ [_ c fb] [fb [['mov 'r8 c]]] _ 'bad)) @ 'bad 'bad
                             [fb mc] (lomkw g @ ds
                                       (pin g 'fesc 1, [ta ds (fa + fb + lowmv (lokr g) as + mc + [('(cuse r8) + lokr g)
@@ -552,12 +569,13 @@
                                         ['int d (pre + catmap (k \ [[(k = 0 ? 'subs 'sbcs) (ts k) (xs k) (ys k)]]) ^4 + [['set (scc o u) d]])]))
                        (op @ '+ (chain 'adds 'adc as bs)
                              '- (chain 'subs 'sbc as bs)
-                             ('& || '| || '^) (lomkw g @ ds [rt ds (pre + catmap (k \ [['mov (ds k) (as k)] [(irop op) (ds k) (ds k) (bs k)]]) ^4)])
+                             ('& || '| || '^) (lomkw g @ ds [rt ds (pre + catmap (k \ lopbw g (irop op) (ds k) (as k) (bs k) (lolit pre (bs k))) ^4)])
                              ('eq || 'ne)
-                              (lomk g @ t (lomk g @ x (lomk g @ d
-                                 ['int d (pre + [['mov t (as 0)] ['xor t t (bs 0)]]
-                                          + catmap (k \ [['mov x (as k)] ['xor x x (bs k)] ['or t t x]]) >^4
-                                          + [['cmp t 0] ['set op d]])])))
+                              ; a word against a literal zero is itself, never xored
+                              (lomkw g @ xs (lomk g @ t (lomk g @ d
+                                 (: (z k) (lolit pre (bs k) = 0) ps (map (k \ (z k ? (as k) (xs k))) ^4)
+                                    ['int d (pre + catmap (k \ (z k ? () [['mov (xs k) (as k)] ['xor (xs k) (xs k) (bs k)]])) ^4
+                                             + [['mov t <ps]] + map (p \ ['or t t p]) >ps + [['cmp t 0] ['set op d]])]))))
                              ('lt || 'ge) (rel op as bs)
                              'gt (rel 'lt bs as)
                              'le (rel 'ge bs as)
@@ -1342,9 +1360,9 @@
                              (lofbr g op va vb sense L)
                             (lopr? g va vb)
                              (lop g va @ [fa al ah] (lop g vb @ [fb bl bh]
-                                (lopcc g (sense ? op (negrel op)) (cmpu g (vty va) (vty vb)) al ah bl bh @ [cc ff] (fa + fb + ff + [['br cc L]]))))
+                                (lopcc g (sense ? op (negrel op)) (cmpu g (vty va) (vty vb)) al ah bl bh (fa + fb) @ [cc ff] (fa + fb + ff + [['br cc L]]))))
                             (!(losc? (vty va) && losc? (vty vb)) || wval? g (vty va) || wval? g (vty vb))
-                             (lobin g op va vb () @ [_ d fs] (fs + [['cmp d 0] ['br (sense ? 'ne 'eq) L]]) 'bad)
+                             (lobin g op va vb () @ [_ d fs] (lobrset fs d sense L) 'bad)
                             (loz g va vb @ [_ x fx] (loz g vb va @ [_ y fy]
                                (fx + fy + [['cmp x y] ['br (scc (sense ? op (negrel op)) (cmpu g (vty va) (vty vb))) L]])))))))
             ; a pair's or a wide integer's parts or'd and branched on, no truth laid between
@@ -3056,12 +3074,21 @@
                  (map (w \ (puts ";; lolaw \(<>f) ", putx w, putc 10)) (getenv "MOON_LOLOG" @ () () _ ws),
                   pins g 'lolawn (peep g 'lolawn 0 + 1) 'lolaw ((g 'lolaw) + map (w \ [<>f w]) ws)))),
          ; x64: a frame load only a compare reads becomes the compare's memory operand
-         (mprof 'rasub (_ \ raunmark (radrl g (rakeep g (dlout g (rasubk (dlstates g f2 loc) loc)))) @ b0 (? (x64? g) (lo32op (lofuse g (cmpfuse g b0))) ret4 (map (f \ f = '(ret) ? ret4 f) b0) b0))) @ body
+         (mprof 'rasub (_ \ raunmark (radrl g (rakeep g (dlout g (rasubk (dlstates g f2 loc) loc)))) @ b0 (? (x64? g) (lo32op (lofuse g (cmpfuse g b0))) (av? g) (avlirun b0) ret4 (map (f \ f = '(ret) ? ret4 f) b0) b0))) @ body
          ((getenv "MOON_LOLOG" @ "2" (puts ";; allocated\n", map (x \ (putx x, putc 10)) body) 0),
              (: F (aup (peep g 'off 0) (av? g ? 2 16) + (? (ia32? g) 8 (v6m? g) 4 0))
                 (rvx? g ? (sibcall g ([['label (name <>f)] '(push lr) '(push fp) ['sub 'sp 'sp F] '(lea fp sp 0) '(saves)] + body) @ 'bad 'bad
                               s9 (lorvf g (g 'sigs <>f @ s (two? s && s 2)) (a4ize s9)))
                    (((a64? g || aa32? g) ? a4ize 1) (sibcall g ([['label (name <>f)]] + (aa32? g && (g 'sigs <>f @ s (two? s && s 2)) ? '((push r3) (push r2) (push r1) (push r0))) + (v6m? g ? ['(push lr) '(push fp) '(push r4) '(lea fp sp 0) ['sub 'sp 'sp F] '(lea r4 sp 0)] (a64? g || aa32? g ? pro-a64 pro4) + [['sub 'sp 'sp F]]) + ['(saves)] + body)))))))))))
+   ; avr: in a run of li, a word an earlier one already holds is its movw
+   (avlirun fs)
+    (: (hit s k) (s @ ([k2 d2] . r) (k2 = k ? d2 (hit r k)) _ ())
+       (go fs s) (fs @ (f . u) (f @ (['li d k] && charm? k && d != 'sp && d != 'fp)
+                                      (: s2 (filter (p \ p 1 != d) s)
+                                         (hit s2 (k & 65535) @ () (f . go u ([(k & 65535) d] . s2)) d0 (['mov d d0] . go u s2)))
+                                      _ (f . go u ()))
+                     _ ())
+       (go fs ()))
    ; riscv links last, so fp is the frame's bottom: the saves laid, each fp slot rebased by the
    ; frame they leave, then a variadic fn's a0-a7 block ahead of the link (avr's ride the stack)
    (lorvf g va fs)
