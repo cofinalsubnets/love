@@ -1,0 +1,203 @@
+; test/proof/uu/spec.l -- the headline laws of test/spec.l: the combinator, numeral and absence
+; core. spec's own models, prefixed s beside uuval.l's richer ones; integers are uuval.l's int
+
+; --- the numeral lane: (n x) = x ** n, test/uu.l's uu-app
+(test
+ (defq sp-const-one (pi x nat (paths nat (uu-app 0 x) 1)) (lam x (idpath 1)))
+ (defq sp-identity (pi x nat (paths nat (uu-app 1 x) x)) (lam x (natmultr1 x)))
+ (defq sp-const-of-const (pi x nat (paths nat (uu-app (uu-app 0 0) x) x)) (lam x (natmultr1 x)))
+ (defq sp-pow-3-2 (paths nat (uu-app 3 2) 8) (idpath 8))
+ (defq sp-tower (paths nat (uu-app (uu-app 2 3) 4) 262144) (idpath 262144))
+ (defq sp-tetration (paths nat (uu-app (uu-app (uu-app 2 2) 2) 2) 65536) (idpath 65536)))
+
+; --- the function lane: (n f) iterates f n times
+(test
+ (defn sappf (pi A UU n nat f (pi x A A) x A A)
+   (lam A n f x ((nat_rect (lam q (pi y A A)) (lam y y) (lam k r (lam y (f (r y)))) n) x)))
+ (defq sp-church-two (pi A UU f (pi x A A) x A (paths A (sappf A 2 f x) (f (f x)))) (lam A f x (idpath (f (f x)))))
+ (defq sp-inc-three (paths nat (sappf nat 3 (lam y (succ y)) 9) 12) (idpath 12))
+ ; iterating multiply-by-x n times on 1 is x ** n
+ (elq sp-lanes-agree (pi n nat x nat (paths nat (uu-app n x) (sappf nat n (lam y (mul x y)) 1)))
+   (lam n x (ind n rfl (lam k ih (cong (lam w (mul x w)) ih))))))
+
+; --- currying and the empty form: application is left-associative, and (f) = f
+(test
+ (defn sspine (pi f nat xs (list nat) nat)
+   (lam f xs ((lrec nat (lam q (pi g nat nat)) (lam g g) (lam x t ih (lam g (ih (uu-app g x)))) xs) f)))
+ (defq sp-empty-form (pi f nat (paths nat (sspine f (lnil nat)) f)) (lam f (idpath f)))
+ (defq sp-curry (pi f nat x nat y nat (paths nat (sspine f (lcons nat x (lcons nat y (lnil nat)))) (uu-app (uu-app f x) y)))
+   (lam f x y (idpath (uu-app (uu-app f x) y)))))
+
+; --- the zero point as a unit: an unbound name reads as Pt, const-1 as operator, absorbing
+; as a base. vapp is total
+(test
+ (defind svalue () () (sNum (n nat) svalue) (sCx () svalue) (sPt () svalue))
+ (defn svapp (pi f svalue a svalue svalue)
+   (lam f a (svalue_rect (lam q svalue)
+     (lam n (svalue_rect (lam q svalue) (lam x (sNum (uu-app n x))) sCx sPt a))
+     (svalue_rect (lam q svalue) (lam x sCx) sCx sPt a)
+     (sNum 1)
+     f)))
+ (defq sp-unit-is-const-one (pi a svalue (paths svalue (svapp sPt a) (sNum 1))) (lam a (idpath (sNum 1))))
+ (elq sp-unit-neq-zero (neg (paths svalue sPt (sNum 0))) (lam e (noconf e)))
+ (defq sp-total (pi f svalue a svalue (total2 v svalue (paths svalue (svapp f a) v)))
+   (lam f a (tpair (svapp f a) (idpath (svapp f a))))))
+
+; --- comparing functions: = is alpha + structural, de bruijn terms
+(test
+ (defind stm () () (tVar (n nat) stm) (tLam (b stm) stm) (tApp (f stm a stm) stm))
+ (defn tmone stm (tLam (tVar 0)))
+ (defn tmzero stm (tLam (tLam (tVar 0))))
+ (defn tmplus stm (tVar 7))
+ (defn tmeqb (pi s stm t stm bool)
+   (lam s (stm_rect (lam q (pi t stm bool))
+     (lam n (lam t (stm_rect (lam q bool) (lam m (nateqb n m)) (lam b ib false) (lam f fh a ah false) t)))
+     (lam b ib (lam t (stm_rect (lam q bool) (lam m false) (lam c ic (ib c)) (lam f fh a ah false) t)))
+     (lam f fh a ah (lam t (stm_rect (lam q bool) (lam m false) (lam c ic false) (lam g gh x xh (andb (fh g) (ah x))) t)))
+     s)))
+ (elq sandbtt (pi a bool b bool ha (paths bool a true) hb (paths bool b true) (paths bool (andb a b) true))
+   (lam a b ha hb (rw (sym ha) hb)))
+ (elq tmeqbrefl (pi s stm (paths bool (tmeqb s s) true))
+   (lam s (ind s (lam n (nateqbrefl n)) (lam b ib ib)
+     (lam f fh a ah (sandbtt (tmeqb f f) (tmeqb a a) fh ah)))))
+ (elq tmeqbsound (pi s stm t stm h (paths bool (tmeqb s t) true) (paths stm s t))
+   (lam s (ind s
+     (lam n (lam t (ind t (lam m h (cong (lam w (tVar w)) (nateqbtopaths n m h)))
+       (lam c ic h (absurd (nopathsfalsetotrue h))) (lam g gh x xh h (absurd (nopathsfalsetotrue h))))))
+     (lam b ib (lam t (ind t (lam m h (absurd (nopathsfalsetotrue h)))
+       (lam c ic h (cong (lam w (tLam w)) (ib c h))) (lam g gh x xh h (absurd (nopathsfalsetotrue h))))))
+     (lam f fh a ah (lam t (ind t (lam m h (absurd (nopathsfalsetotrue h))) (lam c ic h (absurd (nopathsfalsetotrue h)))
+       (lam g gh x xh h (trans (cong (lam w (tApp w a)) (fh g (andbtruel (tmeqb f g) (tmeqb a x) h)))
+                               (cong (lam w (tApp g w)) (ah x (andbtruer (tmeqb f g) (tmeqb a x) h)))))))))))
+ ; two closed terms that tmeqb tells apart are not equal
+ (elq tmneq (pi s stm t stm h (paths bool (tmeqb s t) false) (neg (paths stm s t)))
+   (lam s t h e (nopathstruetofalse (trans (sym (trans (cong (lam w (tmeqb s w)) (sym e)) (tmeqbrefl s))) h))))
+ ; alpha-equivalence is decidable structural equality
+ (elq sp-alpha-dec (pi s stm t stm (coprod (paths stm s t) (neg (paths stm s t))))
+   (lam s t (ldest (tmeqb s t) (lam c (coprod (paths stm s t) (neg (paths stm s t))))
+     (lam e (ii1 (tmeqbsound s t e))) (lam e (ii2 (tmneq s t e))))))
+ (defq sp-id-alpha (paths stm (tLam (tVar 0)) tmone) (idpath tmone))
+ (defq sp-binders-by-position
+   (paths stm (tLam (tLam (tApp (tApp tmplus (tVar 1)) (tVar 0)))) (tLam (tLam (tApp (tApp tmplus (tVar 1)) (tVar 0)))))
+   (idpath (tLam (tLam (tApp (tApp tmplus (tVar 1)) (tVar 0))))))
+ ; a free var is not a bound one; const-1's body is the identity; eta is not bridged
+ (elq sp-free-neq-bound (neg (paths stm tmone (tLam (tVar 1)))) (tmneq tmone (tLam (tVar 1)) rfl))
+ (defq sp-zero-is-const-one (paths stm tmzero (tLam tmone)) (idpath tmzero))
+ (elq sp-zero-ne-const-two (neg (paths stm tmzero (tLam (tLam (tLam (tVar 0)))))) (tmneq tmzero (tLam (tLam (tLam (tVar 0)))) rfl))
+ (elq sp-one-ne-zero (neg (paths stm tmone tmzero)) (tmneq tmone tmzero rfl))
+ (elq sp-eta-not-bridged (neg (paths stm (tLam (tApp tmplus (tVar 0))) tmplus)) (lam e (noconf e))))
+
+; --- reduction: what ev runs, not what = observes. de bruijn beta+eta; the examples close by
+; computation, so an off-by-one in subst cannot typecheck
+(test
+ (defn tshift (pi d nat c nat t stm stm)
+   (lam d c t ((stm_rect (lam q (pi c nat stm))
+     (lam k (lam c (lif stm (natgtb c k) (tVar k) (tVar (add k d)))))
+     (lam b ib (lam c (tLam (ib (succ c)))))
+     (lam f fh a ah (lam c (tApp (fh c) (ah c))))
+     t) c)))
+ (defn tsubst (pi j nat s stm t stm stm)
+   (lam j s t ((stm_rect (lam q (pi j nat (pi s stm stm)))
+     (lam k (lam j s (lif stm (nateqb k j) s (lif stm (natgtb j k) (tVar k) (tVar (natminus k 1))))))
+     (lam b ib (lam j s (tLam (ib (succ j) (tshift 1 0 s)))))
+     (lam f fh a ah (lam j s (tApp (fh j s) (ah j s))))
+     t) j s)))
+ ; single-step beta+eta with full congruence
+ (defind tstep () (a stm b stm)
+   (stbeta (b stm a stm) (tstep (tApp (tLam b) a) (tsubst 0 a b)))
+   (steta (f stm) (tstep (tLam (tApp (tshift 1 0 f) (tVar 0))) f))
+   (stapp1 (f stm g stm a stm h (tstep f g)) (tstep (tApp f a) (tApp g a)))
+   (stapp2 (f stm a stm b stm h (tstep a b)) (tstep (tApp f a) (tApp f b)))
+   (stlam (b stm c stm h (tstep b c)) (tstep (tLam b) (tLam c))))
+ (defind tsteps () (a stm b stm)
+   (snrefl (t stm) (tsteps t t))
+   (snstep (a stm b stm c stm h (tstep a b) r (tsteps b c)) (tsteps a c)))
+ (elq sp-beta-id (pi a stm (tstep (tApp tmone a) a)) (lam a (stbeta (tVar 0) a)))
+ (elq sp-beta-const (pi a stm (tstep (tApp tmzero a) tmone)) (lam a (stbeta (tLam (tVar 0)) a)))
+ ; the beta bridge closure = observes: a held redex equals its contractum, one stbeta
+ (elq sp-closure-beta-bridge (pi b stm a stm (tstep (tApp (tLam b) a) (tsubst 0 a b))) (lam b a (stbeta b a)))
+ (elq sp-beta-nested (pi a stm (tsteps (tApp tmone (tApp tmone a)) a))
+   (lam a (snstep _ _ _ (stbeta (tVar 0) (tApp tmone a)) (snstep _ _ _ (sp-beta-id a) (snrefl a)))))
+ ; the eta-reduct is var 6, not var 7
+ (elq sp-eta-redex-shifts (tstep (tLam (tApp (tVar 7) (tVar 0))) (tVar 6)) (steta (tVar 6))))
+
+; --- + on sequences is the concatenation monoid; * is repeated + by a count
+(test
+ (elq sp-cat-assoc (pi A UU x (list A) y (list A) z (list A) (paths (list A) (lcat A (lcat A x y) z) (lcat A x (lcat A y z))))
+   (lam A x y z (lcatassoc A x y z)))
+ (defq sp-cat-nil-l (pi A UU x (list A) (paths (list A) (lcat A (lnil A) x) x)) (lam A x (idpath x)))
+ (elq sp-cat-nil-r (pi A UU x (list A) (paths (list A) (lcat A x (lnil A)) x)) (lam A x (lcatnil A x)))
+ (defq sp-cat-strings
+   (paths (list nat) (lcat nat (lcons nat 97 (lcons nat 98 (lnil nat))) (lcons nat 99 (lcons nat 100 (lnil nat))))
+     (lcons nat 97 (lcons nat 98 (lcons nat 99 (lcons nat 100 (lnil nat))))))
+   (idpath (lcons nat 97 (lcons nat 98 (lcons nat 99 (lcons nat 100 (lnil nat)))))))
+ (defn lrepeat (pi A UU x A n nat (list A)) (lam A x n (nat_rect (lam q (list A)) (lnil A) (lam k r (lcons A x r)) n)))
+ (defn lconcat (pi A UU ls (list (list A)) (list A)) (lam A ls (lrec (list A) (lam q (list A)) (lnil A) (lam x t ih (lcat A x ih)) ls)))
+ (defn srep (pi A UU n nat s (list A) (list A)) (lam A n s (lconcat A (lrepeat (list A) s n))))
+ ; one more copy is one more concatenation
+ (defq sp-star-is-repeated-plus (pi A UU n nat s (list A) (paths (list A) (srep A (succ n) s) (lcat A s (srep A n s))))
+   (lam A n s (idpath (lcat A s (srep A n s)))))
+ (elq srepadd (pi A UU n nat m nat s (list A) (paths (list A) (srep A (add n m) s) (lcat A (srep A n s) (srep A m s))))
+   (lam A n m s (ind n rfl (lam k ih (trans (cong (lam w (lcat A s w)) ih) (sym (lcatassoc A s (srep A k s) (srep A m s))))))))
+ ; a repeat commutes with one more of its block
+ (elq srepswap (pi A UU n nat x (list A) (paths (list A) (lcat A (srep A n x) x) (lcat A x (srep A n x))))
+   (lam A n x (ind n (sym (lcatnil A x))
+     (lam k ih (trans (lcatassoc A x (srep A k x) x) (cong (lam w (lcat A x w)) ih))))))
+ (elq sp-srep-mult (pi A UU a nat b nat s (list A) (paths (list A) (srep A (mul a b) s) (srep A a (srep A b s))))
+   (lam A a b s (ind a rfl
+     (lam k ih (trans (srepadd A (mul k b) b s)
+       (trans (cong (lam w (lcat A w (srep A b s))) ih) (srepswap A k (srep A b s))))))))
+ ; the cartesian product: tally is the hom, right-distributive on the nose
+ (defn sprod (pi A UU B UU UU) (lam A B (total2 x A B)))
+ (defn lflatmap (pi A UU B UU f (pi a A (list B)) l (list A) (list B))
+   (lam A B f l (lrec A (lam q (list B)) (lnil B) (lam x t ih (lcat B (f x) ih)) l)))
+ (defn cart (pi A UU B UU a (list A) b (list B) (list (sprod A B)))
+   (lam A B a b (lflatmap A (sprod A B) (lam x (lmap B (sprod A B) (lam y (tpair x y)) b)) a)))
+ (elq sp-cart-length (pi A UU B UU a (list A) b (list B) (paths nat (llen (sprod A B) (cart A B a b)) (mul (llen A a) (llen B b))))
+   (lam A B a b (ind a rfl
+     (lam x t ih (lin ih (llencat (sprod A B) (lmap B (sprod A B) (lam y (tpair x y)) b) (cart A B t b))
+       (llenmap B (sprod A B) (lam y (tpair x y)) b))))))
+ (elq sp-cart-distr-r (pi A UU B UU a (list A) b (list A) c (list B)
+       (paths (list (sprod A B)) (cart A B (lcat A a b) c) (lcat (sprod A B) (cart A B a c) (cart A B b c))))
+   (lam A B a b c (ind a rfl
+     (lam x t ih (trans (cong (lam w (lcat (sprod A B) (lmap B (sprod A B) (lam y (tpair x y)) c) w)) ih)
+       (sym (lcatassoc (sprod A B) (lmap B (sprod A B) (lam y (tpair x y)) c) (cart A B t c) (cart A B b c)))))))))
+
+; --- mints: fresh, distinct, nameless points
+(test
+ (defind smint () () (smk (serial nat) smint))
+ (defn smserial (pi m smint nat) (lam m (smint_rect (lam q nat) (lam s s) m)))
+ (defn szero-point smint (smk 0))
+ (defq sp-mint-self (pi m smint (paths smint m m)) (lam m (idpath m)))
+ ; distinct iff serials agree
+ (elq sp-mint-distinct (pi a nat b nat
+       (total2 x (pi e (paths smint (smk a) (smk b)) (paths nat a b)) (pi e (paths nat a b) (paths smint (smk a) (smk b)))))
+   (lam a b (tpair (lam e (cong (lam m (smserial m)) e)) (lam e (cong (lam n (smk n)) e))))))
+
+; --- the crew as faces of top: source faces compose through feel, world faces are a
+; coproduct, uniqueness stated pointwise
+(test
+ (defn ssource (pi Charm UU Form UU Top UU read (pi c Charm Form) feel (pi f Form Top) c Charm Top)
+   (lam Charm Form Top read feel c (feel (read c))))
+ (defq sp-source-factors (pi Charm UU Form UU Top UU read (pi c Charm Form) feel (pi f Form Top) c Charm
+       (paths Top (ssource Charm Form Top read feel c) (feel (read c))))
+   (lam Charm Form Top read feel c (idpath (feel (read c)))))
+ (defn sfork (pi Loc UU Net UU Out UU bao (pi l Loc Out) ain (pi n Net Out) x (coprod Loc Net) Out)
+   (lam Loc Net Out bao ain x (coprod_rect (lam q Out) bao ain x)))
+ (defq sp-world-inl (pi Loc UU Net UU Out UU bao (pi l Loc Out) ain (pi n Net Out) l Loc
+       (paths Out (sfork Loc Net Out bao ain (ii1 l)) (bao l)))
+   (lam Loc Net Out bao ain l (idpath (bao l))))
+ (defq sp-world-inr (pi Loc UU Net UU Out UU bao (pi l Loc Out) ain (pi n Net Out) n Net
+       (paths Out (sfork Loc Net Out bao ain (ii2 n)) (ain n)))
+   (lam Loc Net Out bao ain n (idpath (ain n))))
+ ; any mediating map agreeing on the injections is fork, pointwise
+ (elq sp-world-unique (pi Loc UU Net UU Out UU bao (pi l Loc Out) ain (pi n Net Out) h (pi x (coprod Loc Net) Out)
+       hl (pi l Loc (paths Out (h (ii1 l)) (bao l))) hr (pi n Net (paths Out (h (ii2 n)) (ain n)))
+       x (coprod Loc Net) (paths Out (h x) (sfork Loc Net Out bao ain x)))
+   (lam Loc Net Out bao ain h hl hr x
+     (coprod_rect (lam q (paths Out (h q) (sfork Loc Net Out bao ain q))) hl hr x)))
+ ; everything is top: top is vacuous
+ (defn sistop (pi Top UU x Top UU) (lam Top x unit))
+ (defq sp-top-vacuous (pi Top UU x Top (sistop Top x)) (lam Top x tt)))
+
+(puts "spec: ok") (putc 10)
