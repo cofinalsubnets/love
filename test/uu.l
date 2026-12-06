@@ -1512,7 +1512,7 @@
    (by (intro n)
      (exact (trans (natmultcomm n 1) (natmultl1 n))))))
 
-; spec.v's numeral lane: uu-app n x = x^n
+; the numeral lane: uu-app n x = x^n
 (test
  (defn uu-app (pi n nat x nat nat)
    (lam n x (nat_rect (lam q nat) 1 (lam p r (mul x r)) n)))

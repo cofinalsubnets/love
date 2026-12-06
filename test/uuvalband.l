@@ -1,5 +1,5 @@
 ; love's `+` and `*` over uuval.l's values: (), a number, a link, each one of mx.l's
-; kinds; the laws spec.v proves of gval, over veq and over paths
+; kinds; the laws test/proof/uu/spec.l proves of gval, over veq and over paths
 (test (elem 'vof (names ())) (two? (peep GLOB 'vlink 0)))
 
 ; --- zsucc and zpred are inverse; the sign crosses at zpred (ii1 0) and zsucc (ii2 0) ---
@@ -353,7 +353,7 @@
       (paths val (vadd (vlink a b) (vlink c d)) (vapp (vlink a b) (vlink c d))))
    (lam a b c d (idpath (vapp (vlink a b) (vlink c d))))))
 
-; --- + associates over all twenty-seven cells (spec.v's destruct x, y, z); all but the
+; --- + associates over all twenty-seven cells (spec.l's ind x, y, z); all but the
 ; --- numeric and chain cells are one reflexivity, bought by the degeneration ---
 (test
  (defn uv-aa (pi u val v val w val UU)

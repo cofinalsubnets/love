@@ -253,10 +253,10 @@
                        (c != () && two? a && <<a != () && <<<a = <c ? ([c (e . <a 1)] . >a) ([c [e]] . a))))
                () exports)
    _ (foldl (\ i r (r @ [c es] (c = () ? (dot (emit <es), i) (dot (section i c es), i + 1)))) 0 runs)
-   ; --- the bridge: uu's nat ops restated on Nat.* (spec.v's vocabulary), tactic proofs ---
+   ; --- the bridge: uu's nat ops restated on Nat.* (Coq's vocabulary), tactic proofs ---
    _ (dot (cat ["\n"
      "(* === bridge: uu's nat ops ARE Coq's standard ones, so the laws above land on\n"
-     "   Nat.add / Nat.mul -- the operations spec.v's own laws speak. uu_add_std/uu_mul_std\n"
+     "   Nat.add / Nat.mul -- the operations Coq's own laws speak. uu_add_std/uu_mul_std\n"
      "   (induction over the shared recursion) tie them to the standard vocabulary, by which\n"
      "   the headline arithmetic laws are RESTATED on Nat.* and discharged FROM love's exports. *)\n"
      "Lemma paths_to_eq : forall (A : Type) (a b : A), paths a b -> a = b.\n"
