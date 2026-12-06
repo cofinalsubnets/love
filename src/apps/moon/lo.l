@@ -3254,12 +3254,21 @@
    (lov6s g fs) (!(v6m? g) ? fs (filter (f \ f @ ('sub 'sp 'sp k) (charm? k) _ ()) fs @ ((_ _ _ k) . _) (t16slots fs k) _ fs))
    ; xtensa's literal pool goes last, ahead of the fn's label, where no pass reads the head
    (xtpool g fs) (xt? g ? (xtla g fs) fs)
-   ; an avr interrupt handler: r0, r1 and SREG, then every call-clobbered pair, kept around the
-   ; fn's own frame, r1 zeroed; interrupt opens the gate again (sei) once they are kept; each ret a reti
+   ; an avr interrupt handler: r0, r1 and SREG, then the call-clobbered pairs, kept around the
+   ; fn's own frame, r1 zeroed; interrupt opens the gate again (sei) once they are kept; each ret a
+   ; reti. a body with no call and no asm keeps only Z, holo's scratch, and the pairs its registers name
    (loisr g fs)
     (peep (g 'isrs) (g 'fn) () @ (() || (_ && !(two? fs))) fs
      k (: ab (cite 'holo 'avr-bytes) (a mn ops) (ab 'avr5 mn ops)
-          cs [18 19 20 21 22 23 24 25 26 27 30 31]
+          pm (cite 'holo 'avr-preg)
+          gate [(a 'sei ()) (a 'cli ())]
+          (walk x acc) (? !(two? x) (peep pm x () @ () acc p (p < 28 && nelem p acc ? (p . acc) acc))
+                          (<x = 'raw) (elem <>x gate ? acc 'all)
+                          (elem <x '(call callr jmpr jmpt asm)) 'all
+                          (foldl (a \ y \ (a = 'all ? a (walk y a))) acc x))
+          us (g 'hasasm ? 'all (walk fs []))
+          cs (us = 'all ? [18 19 20 21 22 23 24 25 26 27 30 31]
+                (catall (map (p \ [p (p + 1)]) (filter (p \ p = 30 || elem p us) [18 20 22 24 26 30]))))
           (ps mn l) (catall (map (n \ a mn [['r n]]) l))
           in ['raw (catall [(ps 'push [0 1]) (a 'in [['r 0] ['im 0x3f]]) (ps 'push [0]) (a 'eor [['r 1] ['r 1]])
                             (ps 'push cs) (k = 'interrupt ? (a 'sei ()) ())])]
