@@ -2111,22 +2111,30 @@
              [() ()])))
    ; dead label regions: a form after an unconditional transfer drops until a still-referenced
    ; label (refs = every symbol operand, over-approximate); a dropped region takes its refs with it
-   ; every nom among ops pinned into t; nested operands (a raw splice's forms) scan whole
-   (pinnoms t ops) (!(two? ops) ? 0 (<ops @ o ((? (nom? o) (pin t o 1) (two? o) (pinnoms t o)), pinnoms t >ops)))
    (deadlabk ks fs) (deadlab1 ks fs @ r (#r = #fs ? r (deadlabk ks r)))
    (deadlab1 ks fs)
     (: ; a label is live once a live form names it, so a dead loop's back edge keeps nothing; from ks to a fixpoint
-       (live R) (: t (foldl (t \ k \ pin t k 1) {} (keys ks))
-                   (walk l dead) (two? l ?
-                                    (<l @ f
-                                       (? (two? f && <f = 'label) (walk >l (dead && !(R <>f)))
-                                          dead (walk >l 1)
-                                          (two? f ? (pinnoms t >f),
-                                           walk >l (gone? f)))))
-                   _ (walk fs 0)
-                   t)
-       (reach R) (live R @ R2 (#(keys R2) = #(keys R) ? R (reach R2)))
-       refs (reach {})
+       ; fs cut at its labels, each piece [label names falls?] by index: names those of its forms
+       ; before control leaves it, and a piece entered when the one above falls into it or its label turns live
+       ; every nom among a form's operands; nested ones (a raw splice's forms) scan whole
+       (nl o a) (? (nom? o) (o . a) (two? o) (foldl (b \ x \ nl x b) a o) a)
+       (cut l lb ns d out)
+        (? !(two? l) ([lb ns !d] . out)
+           (<l @ f (? (two? f && <f = 'label) (cut >l <>f () 0 ([lb ns !d] . out))
+                      d (cut >l lb ns 1 out)
+                      (cut >l lb (two? f ? (foldl (b \ x \ nl x b) ns >f) ns) (gone? f) out))))
+       ps (rev (cut fs () () 0 ()))
+       np #ps
+       pt (foldl (t \ p \ pin t #t p) {} ps)
+       byl (foldl (t \ i \ (pt i @ (lb . _) (lb = () ? t (pin t lb (i . t lb))))) {} ^np)
+       rw {} ent {}
+       (rlab n w) (rw n ? w (pin rw n 1, byl n + w))
+       (run w) (? !(two? w) rw
+                  (ent <w) (run >w)
+                  (: i <w q (pt i)
+                     w2 (foldl (a \ n \ rlab n a) >w (q 1))
+                     (pin ent i 1, run (q 2 && i + 1 < np ? (i + 1 . w2) w2))))
+       refs (run (foldl (a \ k \ rlab k a) [0] (keys ks)))
        (sweep l dead)
         (two? l ?
            (: f <l
