@@ -110,7 +110,8 @@ static int __fmtfp(void (*put)(void *, int), void *ctx, int neg, int cls,
       if (rup) {
         if (keep == 128) lead++;
         else if (keep >= 64) { fh += 1ULL << (keep - 64); if (!fh) lead++; }
-        else { unsigned long long o = fl0; fl0 += 1ULL << keep; if (fl0 < o && !++fh) lead++; } } }
+        else { unsigned long long o = fl0; fl0 += 1ULL << keep; if (fl0 < o && !++fh) lead++; } }
+      if (lead == 16) lead = 1, xe += 4; }         /* x87's top nibble carried out: 0x10 is 0x1, four up */
     else if (prec >= 0) nd = prec;                    /* past the fraction, all zeros */
     else while (nd && !fa_dig(fh, fl0, nd - 1)) nd--;
     int pt = nd > 0 || (fl & FfAlt);
@@ -122,7 +123,7 @@ static int __fmtfp(void (*put)(void *, int), void *ctx, int neg, int cls,
     if (sgn) put(ctx, sgn);
     put(ctx, '0'); put(ctx, up ? 'X' : 'x');
     if (!(fl & FfLeft) && (fl & FfZero)) __pad(put, ctx, pad, 48);
-    put(ctx, (char) ('0' + lead));
+    put(ctx, (char) (lead < 10 ? '0' + lead : (up ? 55 : 87) + lead));   /* x87's lead is its top nibble */
     if (pt) {
       put(ctx, '.');
       for (int j = 0; j < nd; j++) {
@@ -214,6 +215,18 @@ static void __fmtldbl(void (*put)(void *, int), void *ctx, long double v, int co
               be ? be - 16495 : -16494, be ? 1 : 0, fh << 16 | f0 >> 48, f0 << 16, 28,
               be ? be - 16383 : fh || f0 ? -16382 : 0, conv, prec, width, fl) < 0)
     __fmtflo(put, ctx, (double) v, conv, prec, width, fl); }
+#elif __LDBL_MANT_DIG__ == 64
+/* x87's: its 64 bits, the integer bit explicit; %a leads with the top nibble, as glibc's does */
+static void __fmtldbl(void (*put)(void *, int), void *ctx, long double v, int conv,
+                      int prec, int width, int fl) {
+  union { long double f; struct { unsigned long long m; unsigned short se; } w; } u;
+  u.f = v;
+  int be = u.w.se & 0x7fff;
+  unsigned long long m = u.w.m;
+  int cls = be == 0x7fff ? (m << 1 ? 2 : 1) : 0;
+  if (__fmtfp(put, ctx, u.w.se >> 15, cls, 0, m, be ? be - 16446 : -16445, (int) (m >> 60), m << 4, 0, 15,
+              be ? be - 16386 : m ? -16385 : 0, conv, prec, width, fl) < 0)
+    __fmtflo(put, ctx, (double) v, conv, prec, width, fl); }
 #endif
 /* one directive, parsed: its value's place (pos, 0 = the next argument), the width and the
  * precision -- or the argument each comes from (wa/pa: -1 the next, n the n-th) -- the length
@@ -252,7 +265,7 @@ static char const *__fparse(char const *f, struct __fsp *sp) {
   sp->conv = *f;
   return f; }
 /* what a directive's value is read as: an int, a word (long, a pointer), a long long, a double, or a
- * long double: binary128's own, else narrowed to a double */
+ * long double: binary128's or x87's own, else narrowed to a double */
 static int __fkind(struct __fsp const *sp) {
   int c = sp->conv;
   if (c == 's' || c == 'p' || c == 'n') return 'l';
@@ -261,7 +274,7 @@ static int __fkind(struct __fsp const *sp) {
 /* the arguments: off the va_list in order, or -- once a directive names one by number
  * (POSIX's %n$) -- fetched whole first, each by the kind its directives read it as */
 #define FArgMax 64
-#if __LDBL_MANT_DIG__ == 113
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
 union __farg { long long i; double d; long double q; };
 #define FArgQ(v, ap) ((v).q = va_arg(ap, long double))
 #else
@@ -363,7 +376,7 @@ static int __fmt(void (*put0)(void *, int), void *ctx0, char const *fmt, va_list
                       : sp.len == 'H' ? (unsigned char) v.i : (unsigned int) v.i;
       __fmtnum(put, ctx, u, c == 'u' ? 10 : c == 'o' ? 8 : 16, 0, prec, width, fl & ~(c == 'u' ? FfAlt : 0), c == 'X'); }
     else if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') {
-#if __LDBL_MANT_DIG__ == 113
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
       if (sp.len == 'L') __fmtldbl(put, ctx, v.q, c, prec, width, fl); else
 #endif
       __fmtflo(put, ctx, v.d, c, prec, width, fl); }

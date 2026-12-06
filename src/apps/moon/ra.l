@@ -322,7 +322,7 @@
                                 (pin t v f) _ t)) {} fs)
        (redo v r) (rem v @ [op _ k] [op r k])
        ss (filter (v \ !(two? (rem v))) sp)
-       sl (foldl (t \ v \ pin t v (ssl v @ () (nslot g 8) k k)) {} ss)
+       sl (foldl (t \ v \ pin t v (ssl v @ () (nslot g (cellw g)) k k)) {} ss)
        _ (pin g 'rasls (map sl ss + g 'rasls), dlslot g ss sl)
        (tmp v) ((lofr? g v ? (lomkf g) (lomk g)) @ k (pin nosp k 1, k))
        (go fs c)
@@ -603,7 +603,7 @@
                                    (pin t v (? (a <= b && a <= e) [1 1] (b <= e) [1 0] [0 0])) t)))
                    {} vs)
        ok (filter (v \ two? (plan v)) vs)
-       sl (foldl (t \ v \ pin t v (nslot g 8)) {} ok)
+       sl (foldl (t \ v \ pin t v (nslot g (cellw g))) {} ok)
        (sd? v) (<(plan v)) (rr? v) (plan v 1)
        (at i) (filter (v \ two? (plan v)) (peep cr i ()))
        ; a call's stores go ahead of its cuse, where its argument registers are still live, and
@@ -674,7 +674,9 @@
    (radce g fs)
     (: cnt (foldl (t \ f \ (raops g f @ [u _] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs)
        (own x u) #(filter (y \ y = x) u)
-       (dead? f) (two? f && rapure <f &&
+       ; a frame read is pure where no name lives in memory, so none is volatile
+       fr (!(two? (g 'lotk)) && !(g 'twice))
+       (dead? f) (two? f && (rapure <f || fr && <f = 'ld && f 2 = 'r4) &&
                   (raops g f @ [u d] (two? d && all (x \ lovr? g x && peep cnt x 0 = own x u) d) _ ()))
        ; a form that goes gives back its reads, so a walk from the end takes a chain at once
        (kill f) (raops g f @ [u _] (map (x \ lovr? g x ? (pin cnt x (peep cnt x 0 - 1))) u))

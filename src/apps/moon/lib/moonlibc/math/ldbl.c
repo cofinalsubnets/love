@@ -1,18 +1,39 @@
 /* src/apps/moon/lib/moonlibc/math/ldbl.c -- long double's own words: the class, the sign, the
  * exponent, the neighbours and strtold's rounding. where long double is binary128 (a64, rv64,
- * wasm) they read the bits; where it is double they are double's */
+ * wasm) or x87's (x64, i386) they read the bits, QP of significand; where it is double they are
+ * double's */
 #include "../impl.h"
 #include <math.h>
 #include <limits.h>
 #include <stdint.h>
 
-#if __LDBL_MANT_DIG__ == 113
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
+#define QP __LDBL_MANT_DIG__
 typedef struct { uint64_t hi, lo; } q2;
+/* the format: x as its sign, biased exponent and significand (the leading bit in place where
+ * the exponent is nonzero), and back; qnz the bits that make an all-ones exponent a nan */
+#if QP == 113
 union qu { long double f; struct { uint64_t lo, hi; } w; };
 #define QFRAC 0x0000ffffffffffffull
-#define QIMP 0x0001000000000000ull
-static q2 qb(long double x) { union qu u; u.f = x; q2 r = { u.w.hi, u.w.lo }; return r; }
-static long double qf(uint64_t hi, uint64_t lo) { union qu u; u.w.hi = hi; u.w.lo = lo; return u.f; }
+static q2 qsplit(long double x, int *neg, int *be) {
+  union qu u; u.f = x;
+  *neg = (int) (u.w.hi >> 63); *be = (int) (u.w.hi >> 48 & 0x7fff);
+  q2 m = { (u.w.hi & QFRAC) | (*be ? QFRAC + 1 : 0), u.w.lo }; return m; }
+static long double qmake(int neg, int be, q2 m) {
+  union qu u; u.w.hi = (uint64_t) neg << 63 | (uint64_t) be << 48 | (m.hi & QFRAC); u.w.lo = m.lo; return u.f; }
+static int qnz(q2 m) { return (m.hi & QFRAC) || m.lo; }
+#else
+union qu { long double f; struct { uint64_t m; uint16_t se; } w; };
+static q2 qsplit(long double x, int *neg, int *be) {
+  union qu u; u.f = x;
+  *neg = u.w.se >> 15; *be = u.w.se & 0x7fff;
+  q2 m = { 0, u.w.m }; return m; }
+static long double qmake(int neg, int be, q2 m) {
+  union qu u; u.w.m = m.lo; u.w.se = (uint16_t) (neg << 15 | be); return u.f; }
+static int qnz(q2 m) { return (m.lo << 1) != 0; }
+#endif
+static long double qzero(int neg) { q2 z = { 0, 0 }; return qmake(neg, 0, z); }
+static long double qinf(int neg) { q2 i = { 0, QP == 64 ? 1ull << 63 : 0 }; return qmake(neg, 0x7fff, i); }
 static q2 qshl(q2 a, int n) {
   if (!n) return a;
   if (n >= 128) { q2 z = { 0, 0 }; return z; }
@@ -31,16 +52,15 @@ static int qtop(q2 a) {                          /* the highest set bit's index,
 /* m (a significand of at most 128 bits) times 2^e, rounded once to nearest, ties to even, past
  * the top an infinity and below the least subnormal a zero; m's lost low part is sticky's too */
 static long double qpack(int neg, q2 m, int e, int sticky) {
-  uint64_t s = (uint64_t) neg << 63;
   int top = qtop(m);
-  if (top < 0) return qf(s, 0);
+  if (top < 0) return qzero(neg);
   int E = top + e;                               /* the leading bit's place */
-  if (E > 16383) return qf(s | 0x7fff000000000000ull, 0);
-  int drop = top - 112, sub = E < -16382;
+  if (E > 16383) return qinf(neg);
+  int drop = top - (QP - 1), sub = E < -16382;
   if (sub) drop += -16382 - E;
   q2 sig;
   if (drop > 0) {
-    if (drop > 118) drop = 118;                  /* m sits under half the least bit */
+    if (drop > QP + 5) drop = QP + 5;            /* m sits under half the least bit */
     sig = qshr(m, drop);
     q2 lost = { drop > 64 ? m.hi & ((1ull << (drop - 64)) - 1) : 0,
                 drop >= 64 ? m.lo : m.lo & ((1ull << drop) - 1) };
@@ -48,40 +68,36 @@ static long double qpack(int neg, q2 m, int e, int sticky) {
     int c = lost.hi != half.hi ? (lost.hi > half.hi ? 1 : -1) : lost.lo != half.lo ? (lost.lo > half.lo ? 1 : -1) : 0;
     if (c > 0 || (c == 0 && (sticky || (sig.lo & 1)))) { sig.lo++; if (!sig.lo) sig.hi++; } }
   else sig = qshl(m, -drop);
-  /* a subnormal's carry into the hidden bit encodes the least normal on its own */
-  if (sub) return qf(s | sig.hi, sig.lo);
-  if (sig.hi >> 49) { sig = qshr(sig, 1); E++; }
-  if (E > 16383) return qf(s | 0x7fff000000000000ull, 0);
-  return qf(s | (uint64_t) (E + 16383) << 48 | (sig.hi & QFRAC), sig.lo); }
-/* a finite nonzero x as m * 2^e, m's top bit at 112 */
-static q2 qunpk(q2 u, int *e) {
-  int ex = (int) (u.hi >> 48 & 0x7fff);
-  q2 m = { u.hi & QFRAC, u.lo };
-  if (ex) { m.hi |= QIMP; *e = ex - 16383 - 112; return m; }
+  /* a subnormal's carry into the leading bit is the least normal */
+  if (sub) return qmake(neg, qtop(sig) == QP - 1, sig);
+  if (qtop(sig) >= QP) { sig = qshr(sig, 1); E++; }
+  if (E > 16383) return qinf(neg);
+  return qmake(neg, E + 16383, sig); }
+/* a finite nonzero x as m * 2^e, m's top bit at QP - 1 */
+static q2 qunpk(long double x, int *neg, int *e) {
+  int be; q2 m = qsplit(x, neg, &be);
   int t = qtop(m);
-  *e = -16382 - 112 - (112 - t);
-  return qshl(m, 112 - t); }
+  *e = (be ? be - 16383 : -16382) - (QP - 1) - (QP - 1 - t);
+  return qshl(m, QP - 1 - t); }
 
 int __fpclassifyl(long double x) {
-  q2 u = qb(x); int e = (int) (u.hi >> 48 & 0x7fff); int m = (u.hi & QFRAC) || u.lo;
-  return e == 0x7fff ? (m ? FP_NAN : FP_INFINITE) : e == 0 ? (m ? FP_SUBNORMAL : FP_ZERO) : FP_NORMAL; }
-int __signbitl(long double x) { return (int) (qb(x).hi >> 63); }
+  int neg, be; q2 m = qsplit(x, &neg, &be);
+  return be == 0x7fff ? (qnz(m) ? FP_NAN : FP_INFINITE) : be == 0 ? (m.hi || m.lo ? FP_SUBNORMAL : FP_ZERO) : FP_NORMAL; }
+int __signbitl(long double x) { int neg, be; qsplit(x, &neg, &be); return neg; }
 long double ldexpl(long double x, int n) {
-  q2 u = qb(x);
   int c = __fpclassifyl(x);
   if (c == FP_NAN || c == FP_INFINITE || c == FP_ZERO) return x;
   if (n > 40000) n = 40000;
   if (n < -40000) n = -40000;
-  int e; q2 m = qunpk(u, &e);
-  return qpack((int) (u.hi >> 63), m, e + n, 0); }
+  int neg, e; q2 m = qunpk(x, &neg, &e);
+  return qpack(neg, m, e + n, 0); }
 long double frexpl(long double x, int *ep) {
-  q2 u = qb(x);
   int c = __fpclassifyl(x);
   *ep = 0;
   if (c == FP_NAN || c == FP_INFINITE || c == FP_ZERO) return x;
-  int e; q2 m = qunpk(u, &e);
-  *ep = e + 113;
-  return qf((u.hi & 0x8000000000000000ull) | (uint64_t) 16382 << 48 | (m.hi & QFRAC), m.lo); }
+  int neg, e; q2 m = qunpk(x, &neg, &e);
+  *ep = e + QP;
+  return qmake(neg, 16382, m); }
 double nexttoward(double x, long double y) {
   long double lx = x;
   if (x != x) return x;
@@ -95,8 +111,8 @@ float nexttowardf(float x, long double y) {
   if (lx == y) return (float) y;
   return nextafterf(x, lx < y ? INFINITY : -INFINITY); }
 
-/* ---- strtold: the digits as a big integer, a quotient of 115 to 117 bits, rounded once ---- */
-#define QKeep 11600                              /* digits kept: a binary128 midpoint has fewer */
+/* ---- strtold: the digits as a big integer, a quotient of QP + 2 to QP + 4 bits, rounded once ---- */
+#define QKeep 11600                              /* digits kept: a binary128 or x87 midpoint has fewer */
 #define QCap 1900                                /* 32-bit limbs: 10^16600 and its shifts fit */
 double lm_strtod(char const *, char **);
 struct qbig { uint32_t *w; int n; };
@@ -138,12 +154,12 @@ static void qbsub(struct qbig *a, struct qbig const *b) {   /* a >= b */
   while (a->n && !a->w[a->n - 1]) a->n--; }
 /* a / b * 2^e2, rounded once; sticky marks a nonzero tail a already lost */
 static long double qquot(int neg, struct qbig *a, struct qbig *b, int e2, int sticky) {
-  if (!a->n) return qf((uint64_t) neg << 63, 0);
-  int s = 116 - qbbits(a) + qbbits(b);
+  if (!a->n) return qzero(neg);
+  int s = QP + 3 - qbbits(a) + qbbits(b);
   if (s > 0) qbshl(a, s); else qbshl(b, -s);
-  qbshl(b, 116);
+  qbshl(b, QP + 3);
   q2 q = { 0, 0 };
-  for (int i = 116; i >= 0; i--) {
+  for (int i = QP + 3; i >= 0; i--) {
     if (qbcmp(a, b) >= 0) { qbsub(a, b); if (i >= 64) q.hi |= 1ull << (i - 64); else q.lo |= 1ull << i; }
     qbshr1(b); }
   return qpack(neg, q, e2 - s, sticky || a->n); }
@@ -171,7 +187,7 @@ long double lm_strtold(char const *s, char **end) {
       if (!d && !a.n) continue;
       if (nd < 40) qbmul(&a, 16, (uint32_t) d), nd++;
       else st |= d != 0, he += 4; }
-    if (!any) { free(mem); if (end) *end = (char *) p + 1; return qf((uint64_t) neg << 63, 0); }   /* a bare 0x reads as "0" */
+    if (!any) { free(mem); if (end) *end = (char *) p + 1; return qzero(neg); }   /* a bare 0x reads as "0" */
     if (*q == 'p' || *q == 'P') {
       char const *t = q + 1;
       int es = 1, pv = 0;
@@ -212,9 +228,9 @@ long double lm_strtold(char const *s, char **end) {
         e10 *= es;
         if (end) *end = (char *) q; } }
     int kk = e10 - fr + extra, mag = nin + kk;  /* the value is a x 10^kk, in [10^(mag-1), 10^mag) */
-    if (!nin) r = qf((uint64_t) neg << 63, 0);
-    else if (mag > 4933) r = qf((uint64_t) neg << 63 | 0x7fff000000000000ull, 0);
-    else if (mag < -4965) r = qf((uint64_t) neg << 63, 0);
+    if (!nin) r = qzero(neg);
+    else if (mag > 4933) r = qinf(neg);
+    else if (mag < -4965) r = qzero(neg);
     else {
       if (kk >= 0) qbpow10(&a, kk); else qbpow10(&b, -kk);
       r = qquot(neg, &a, &b, 0, st); } }

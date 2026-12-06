@@ -35,9 +35,9 @@ static double __strtodf(char const *s, char **end, float *fo) {
   return v; }
 double strtod(char const *s, char **end) { return __strtodf(s, end, 0); }
 float strtof(char const *s, char **end) { float f; __strtodf(s, end, &f); return f; }
-#if __LDBL_MANT_DIG__ == 113
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
 long double lm_strtold(char const *, char **);
-/* strtod's frame around binary128's reading: inf and nan widen from double's */
+/* strtod's frame around binary128's or x87's reading: inf and nan widen from double's */
 long double strtold(char const *s, char **end) {
   char const *p = s;
   while (*p == 32 || (*p >= 9 && *p <= 13)) p++;

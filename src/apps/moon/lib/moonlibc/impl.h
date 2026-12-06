@@ -110,6 +110,7 @@ struct _IO_FILE {
   unsigned char *rb;
   struct _IO_FILE *next;                     /* the open streams past the standard three (stdio/fflush.c) */
   char **mp; size_t *ms;                     /* open_memstream's: buf grows, and every write lays it here */
+  int (*put)(struct _IO_FILE *, void const *, size_t);   /* and its writer, so only a program that opens one links it */
 };
 
 /* freebsd's syscall numbers, machine-independent; os.c pairs them with the canonical.
