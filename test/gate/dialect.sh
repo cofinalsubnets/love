@@ -23,8 +23,6 @@ one() {
   gcc $flags -masm=intel -o $d/intel/$b.s $f > /dev/null 2>&1 || return
   # a segment override (thread-local storage) is outside the lens: both readers refuse it
   grep -q '%fs:\|%gs:' $d/att/$b.s && return
-  # so is the x87 stack (long double): the Intel reader has no st(i) and no TBYTE
-  grep -q '%st\b\|fldt\|fstpt' $d/att/$b.s && return
   echo "$d/att/$b.s $d/intel/$b.s" >> $d/$b.p
 }
 for f in test/cc/*.c; do jobs_each one $f; done
