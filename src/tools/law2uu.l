@@ -4,7 +4,7 @@
 ;   love src/tools/law2uu.l > test/uuvallaw.l        (or: make uuvallaw)
 ;
 ; so a law is written once; `make test_uuvallaw` regenerates and diffs.
-; the lift is kind-directed by the tower (bool nat zed rea msr val): an argument at the wrong
+; the lift is kind-directed by the tower (bool nat int rea msr val): an argument at the wrong
 ; level is coerced up the sections and down the retractions; that is the whole type oracle.
 ; the proof is searched against the live kernel, in order: 1. by conversion, (lam v (idpath
 ; LHS)); 2. by cases on (vsat v) with nat_rect; 3. by the lemma `uv-<row>` in test/uuval.l.
@@ -35,11 +35,11 @@
    (unq x) (two? x && <x = bs ? (x 1) x)         ; reads shows a quote as (\ ..)
 
    ; --- the tower, as a type oracle: the levels, and the rung between each pair ---
-   lv-order '(bool nat zed rea msr val)
+   lv-order '(bool nat int rea msr val)
    (ht l) (idxin l lv-order 0)
-   up-rungs '((bool nbit nat) (nat nzed zed) (zed zrea rea) (rea rmsr msr) (msr vnum val))
-   dn-rungs '((val vnet msr) (msr mre rea) (rea rceil zed) (zed zsat nat) (nat natbit bool))
-   to-val   '((msr vnum) (rea rval) (zed zval) (nat nval) (bool bval))
+   up-rungs '((bool nbit nat) (nat nint int) (int zrea rea) (rea rmsr msr) (msr vnum val))
+   dn-rungs '((val vnet msr) (msr mre rea) (rea rceil int) (int zsat nat) (nat natbit bool))
+   to-val   '((msr vnum) (rea rval) (int zval) (nat nval) (bool bval))
    (co t f g)
     (? (f = g) t
        (g = 'val) [(look f to-val 1) t]
@@ -47,7 +47,7 @@
        (look f dn-rungs @ r (co [(r 1) t] (r 2) g)))
 
    ; --- the word map: each love word, the level it wants, its model name, its answer ---
-   wordmap '((net val vnet msr) (re msr mre rea) (ceil val vceil zed)
+   wordmap '((net val vnet msr) (re msr mre rea) (ceil val vceil int)
              (sat val vsat nat) (bit val vbit bool) (nil? val vnil bool)
              (cap val vcap val) (cup val vcup val) (two? val vtwo bool))
    ; the binary words: what each side wants, the model's name, what it answers
@@ -97,7 +97,7 @@
         (? (n = 2 && two? w) (un1 (e 1) env (w 1) (\ t [(w 2) t]) (w 3))
            (n = 3 && two? w2) (un2 e env w2)
            (n = 4 && is? h "?" && clamp? e)
-            (un1 (e 2) env 'zed (\ t ['zsat t]) 'nat)
+            (un1 (e 2) env 'int (\ t ['zsat t]) 'nat)
            (n = 4 && is? h "?" && (one? (e 2) || one? (e 3))) (guard-orb e env)
            ; (< 0 E) and (= 0 E) on a saturated measure: the bit and its complement
            (n = 3 && is? h "<" && zero? (e 1))
