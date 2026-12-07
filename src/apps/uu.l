@@ -22,17 +22,19 @@
 
 (: (vsucc v0) (: v (ung v0) (charm? v ? (v + 1) ['succ v]))
    ; a definition's value glued to its name and the operands it was given, last first: the
-   ; value as computed, which every reader takes through ung, and the name readback can show
+   ; value as computed, which every reader takes through ung, and the name readback can show.
+   ; the operands sit behind a function, so a walk of the value as data sees only the value
    (gl? v) (two? v && <v == 'gl)
    (ung v) (gl? v ? (ung (v 3)) v)
-   (glue x v) (v @ ['nv _] v ['gl x () v])
+   (gargs v) (v 2 0)
+   (glue x v) (v @ ['nv _] v ['gl x (_ \ ()) v])
    (vstrip v) (? (gl? v) (vstrip (v 3)) (two? v && <v != 'clo) (map vstrip v) v)
 
    ; a uu closure ('clo f) carries a love function, so applying one is an application, not a
    ; re-walk of syntax. only capp opens one. a lambda's, pi's or sigma's carries a third, a cell
    ; saying how f reads its argument: 1 never, 2 only under a lambda or a branch, 0 at once
    (capp cl v) (<>cl v)
-   (vapp f a) (f @ ['lam cl] (capp cl a) ['gl x as v] ['gl x (a . as) (vapp v a)] ['na f a])
+   (vapp f a) (f @ ['lam cl] (capp cl a) ['gl x k v] (: as (k 0) ['gl x (_ \ (a . as)) (vapp v a)]) ['na f a])
    (dop1 v) (ung v @ ['chain a _] a ['np1 v])
    (dop2 v) (ung v @ ['chain _ b] b ['np2 v])
    ; a step that reads its recursive result only under a lambda or a branch gets a memo cell
@@ -252,7 +254,7 @@
    (cv u d a b)
    (? (a == b) 1
       (gl? a || gl? b)
-       (? (gl? a && gl? b && a 1 == b 1 && #(a 2) = #(b 2) && cv-args 0 d (a 2) (b 2)) 1
+       (? (gl? a && gl? b && a 1 == b 1 && (: p (gargs a) q (gargs b) (#p = #q && cv-args 0 d p q))) 1
           (u == 0) 0
           (cv u d (ung a) (ung b)))
       (atom? a || atom? b) (univ? a && univ? b && ueq (ulvl a) (ulvl b))
@@ -935,7 +937,7 @@
    ; a glue of a head the refolds may read as, given its operands and its value still of its
    ; unfolding's tag, reads as that head with no match. else its value reads back
    (el-gl en s d v)
-   (: nm (v 1) as (rev (v 2))
+   (: nm (v 1) as (rev (gargs v))
       wt (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
       g (peep ELH 2 0 = 1 ? () (el-garity nm))
       k (g @ [k tg] (: u (ung v) (two? u && <u == tg ? k ())) ())
