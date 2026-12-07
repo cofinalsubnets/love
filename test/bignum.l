@@ -129,13 +129,13 @@
  (B100 % 1000000007 = modpow 2 100 1000000007)
 
  ; --- int array vs bignum: ordered by magnitude, not low bits (2^100's low word is 0) ---
- (aall (star-tray '(3) '(1 2 3) < B100))
- (aall (star-tray '(3) '(1 2 3) <= B100))
- !(aall (star-tray '(3) '(1 2 3) > B100))
- !(aall (star-tray '(3) '(1 2 3) >= B100))
- (aall (star-tray '(3) '(1 2 3) > -B100))
- (aall (-B100 < star-tray '(3) '(1 2 3)))
- !(aall (star-tray '(2) '(0 0) = B100)))
+ (all id (star-tray '(3) '(1 2 3) < B100))
+ (all id (star-tray '(3) '(1 2 3) <= B100))
+ !(all id (star-tray '(3) '(1 2 3) > B100))
+ !(all id (star-tray '(3) '(1 2 3) >= B100))
+ (all id (star-tray '(3) '(1 2 3) > -B100))
+ (all id (-B100 < star-tray '(3) '(1 2 3)))
+ !(all id (star-tray '(2) '(0 0) = B100)))
 
 ; --- bitlen: the bits of the magnitude, 2^(n-1) <= |x| < 2^n ---
 (test (0 = bitlen 0) (1 = bitlen 1) (1 = bitlen -1) (10 = bitlen 1023) (11 = bitlen 1024)

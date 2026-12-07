@@ -14,7 +14,7 @@
           (all (i \ all (k \ qs (i + 1) k <= qs i k) ^3 && qs (i + 1) 2 / qs (i + 1) 0 < qs i 2 / qs i 0) ^5)))
  (test (near3 1e-12 (sun -0.5) (sun -0.9)))
  ; the sky: none of it negative, blue overhead, white by the horizon at noon
- (test (all (t \ aall (0.0 <= t)) [noon set low night]))
+ (test (all (t \ all id (0.0 <= t)) [noon set low night]))
  (test (: s (sk 0.7) z (at s 0 (h - 1)) g (at s (w - 1) 1) (2.0 * z 0 < z 2 && g 2 / g 0 < 1.8)))
  ; ..alike all round under an overhead sun, all round at the zenith under any
  (test (all (j \ near3 1e-9 (at noon 0 j) (at noon (w - 1) j)) ^h))

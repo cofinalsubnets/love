@@ -467,11 +467,11 @@
                                       (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
                                       (tp a @ p (p ? ["negb" p] 0))))
                    (kpred h)  (tk <>f @ t (t = "Vbot" ? 0 [(kpred h) t]))
-                   ; aall asks a mask the whole question, aany whether any cell matches
-                   ((h = 'aall || h = 'aany) && un2? f)
-                     (<>f @ ['= a b] (arr? a && arr? b ?
-                                       [(h = 'aall ? "leqb" "vmeq") (tl a) (tl b)] 0)
-                            _ 0)
+                   ; all id asks a mask the whole question, any id whether any cell matches
+                   ((h = 'all || h = 'any) && len3? f && <>f == 'id)
+                     (<>>f @ ['= a b] (arr? a && arr? b ?
+                                        [(h = 'all ? "leqb" "vmeq") (tl a) (tl b)] 0)
+                             _ 0)
                    ; (long? n x): x chains at least n cells; an atom chains none
                    (h = 'long?) (len3? f && intv? <>f ?
                                   (<>>f @ x (? (qlist? x) ["Z.leb" (tv <>f) ["Z.of_nat" ["length" (tl x)]]]

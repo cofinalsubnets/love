@@ -226,7 +226,7 @@
        (abs (peep <e1 0 0.0 - 1.0) < 1e-9) (abs (peep <e1 441 0.0 - 1.0) < 1e-6) (abs (peep <e1 440 1.0) < 1e-9)
        (amax (>e1 * >e1) = 0.0) (abs (peep >e2 147 0.0 - 0.5) < 1e-6)               ; fed back to the right at 882
        (0.0 < e (v1 0)) (1e-4 < ratio) (ratio < 1e-2)                       ; 30 dB down in half a second
-       (all (i \ aall (<(v1 i) = <(v2 i)) && aall (>(v1 i) = >(v2 i))) ^61)))
+       (all (i \ all id (<(v1 i) = <(v2 i)) && all id (>(v1 i) = >(v2 i))) ^61)))
 
 ; the memory is taken wherever its cask lies, a word's alignment enough: forty fresh casks after
 ; forty lengths of garbage, the limiter's too, and a tail moved by majors plays the same frames
@@ -238,7 +238,7 @@
                   (map (i \ (: _ (map (j \ j) ^(i % 3)) _ (move ? (please 1) 0) (K z z m PR))) ^60))
    a (tail 0) b (tail 1))
  (test (all took ^40) (all two? a) (all two? b)
-       (all (i \ aall (<(a i) = <(b i)) && aall (>(a i) = >(b i))) ^60) (0.0 < net (<(a 59) * <(a 59)) + net (<(a 40) * <(a 40))))
+       (all (i \ all id (<(a i) = <(b i)) && all id (>(a i) = >(b i))) ^60) (0.0 < net (<(a 59) * <(a 59)) + net (<(a 40) * <(a 40))))
 
 ; the shimmer: the tail comes back an octave up, so it rings longer and brighter, and at its
 ; deepest over the longest reverb it still dies away
@@ -254,7 +254,7 @@
    lng (tail 1.0 30.0 3.0 1500)
  (test (e (a0 599) * 20.0 < e (a1 599))                            ; ten seconds on, far louder
        (zc <(a0 120) * 1.5 < zc <(a1 120))                         ; and higher
-       (all (i \ aall (<(a1 i) = <(a2 i)) && aall (>(a1 i) = >(a2 i))) [0 120 599])
+       (all (i \ all id (<(a1 i) = <(a2 i)) && all id (>(a1 i) = >(a2 i))) [0 120 599])
        (e (lng 1499) < e (lng 500) * 0.1)))
 
 ; synth's bus: a toggle and a wetter step a key, a reverb's tail outlasts the note, a toggle
@@ -284,7 +284,7 @@
        (r2 = 0) (t0 = synth-ftail) (t1 = t0 - synth-chunk) (0.0 < ring)
        (has? f "reverb off") (has? f "echo off")
        (pk l1 * synth-gain * synth-gain < 32767.0 * 32767.0)
-       (all (i \ aall (<(l1 i) = <(l2 i)) && aall (>(l1 i) = >(l2 i))) ^#l1)
+       (all (i \ all id (<(l1 i) = <(l2 i)) && all id (>(l1 i) = >(l2 i))) ^#l1)
        (ws 'rev = 1) (ws 'rvw = 3) (ws 'cho = 1)
        (has? (synth-wframe ws) "chorus 0.5")
        (ws 'shm = 1) (ws 'shw = 3) (has? (synth-wframe ws) "shimmer 0.7")
@@ -334,7 +334,7 @@
        (nv = 2) (abs (rl - 3.0) < 1e-9) (fading = 2) (#(hs 'hv) = 0)
        (0.0 < en r1) (en r3 = 0.0)                           ; heard a second on, silent past three
        (pk l1 * synth-gain * synth-gain < 32767.0 * 32767.0)
-       (all (i \ aall (<(l1 i) = <(l2 i)) && aall (>(l1 i) = >(l2 i))) ^#l1)))
+       (all (i \ all id (<(l1 i) = <(l2 i)) && all id (>(l1 i) = >(l2 i))) ^#l1)))
 
 ; the latch: a struck note holds past any strike's length until struck again, then fades;
 ; letting the latch go fades them all, and the window's keys latch on their downs
@@ -370,7 +370,7 @@
               (foldl max 0.0 (map (c \ amax (<c * <c)) cs)))
    h (lim (sine 8.0) (sine 2.0) 1.0)
  (test (charm? sz) (0 < sz) (Lm z z (cask 1) (P 1.0) = sz) (Lm z z (cask sz) (P 0.0) = ())
-       (aall (<q = sine 0.4)) (aall (>q = sine -0.2))                 ; under the knee, untouched
+       (all id (<q = sine 0.4)) (all id (>q = sine -0.2))                 ; under the knee, untouched
        (top 2.0 < 1.0) (top 50.0 < 1.0) (top 2.0 < top 8.0)
        (all (i \ abs (peep <h i 0.0 - 4.0 * peep >h i 0.0) < 1e-9) ^n)))   ; one gain, both sides
 

@@ -118,7 +118,7 @@
         (label yes) (li r0 1)
         (label fin))
     + forge-epi)
-   _ (forge-put 'aall 1 forge-aall-ir aall)
+   _ (forge-put 'aall 1 forge-aall-ir (cite 'guts 'aall))
 
    ; (outer a b) -- outer product of two love_Z trays, rank ra+rb, written in one sweep (j fastest).
    ; regs: r3=M r11=a-data r12=b-data r13=dest r14=N, r0/r7/r8/r9/r10 scratch.
