@@ -556,4 +556,3 @@
      (lam s p sv n F hp hsv hq (lam G (lin F G)))
      s t h)))))
 
-(puts "gcsize: ok") (putc 10)

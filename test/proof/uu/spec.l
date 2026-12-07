@@ -935,4 +935,3 @@
        (cartstep A B (lmap B (sprod A B) (lam y (tpair x y)) b) (lmap B (sprod A B) (lam y (tpair x y)) c)
          (cart A B t (lcat B b c)) (cart A B t b) (cart A B t c) ih)))))))
 
-(puts "spec: ok") (putc 10)

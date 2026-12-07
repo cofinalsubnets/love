@@ -88,4 +88,3 @@
  (elq nlin-t3 (pi x nat y nat z nat h (paths nat (mul x y) z) (paths nat (mul (mul y x) 2) (add z z))) (lam x y z h (nlin h)))
  (elq nlin-t4 (pi a nat b nat c nat (paths nat (mul (add a b) c) (add (mul c b) (mul a c)))) (lam a b c nlin)))
 
-(puts "ring: ok") (putc 10)
