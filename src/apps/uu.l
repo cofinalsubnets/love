@@ -813,7 +813,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} EL {0 {} 1 {} 2 {}} ELH {} ELC {} el-count {}
+(: ELT {} EL {0 {} 1 {} 2 {}} ELH {} ELC {} EL-CAND {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vog [['f f] ['a a]] '(f a))
@@ -988,11 +988,14 @@
    ; a neutral's type, where a script can say: its readback inferred in the goal's context
    (el-vty en d v)
    (? (peep ELH 2 0 = 2 && peep ELC 1 0 == en) (trap (_ \ el-inf2 en d (el-rb en 0 d v)) 0 (_ \ _ \ ())) ())
+   ; a head's candidate is laid once while its definition stands: a name, its GLOB entry the key
    (el-cand t)
-   (two? (peep GLOB (two? t ? <t t) 0) ?
-    (: f (ung (vog 0 t)) T (el-ty 0 0 0 t)
-     (el-pat f T @ [p _] (two? p && !(el-meta? p) ? [[t f T <p (el-size 0 p)]] ())))
-    ())
+   (: g (peep GLOB (two? t ? <t t) 0) c (atom? t ? (peep EL-CAND t ()) ())
+    (? (!(two? g)) ()
+       (two? c && <c == g) (c 1)
+     (: f (ung (vog 0 t)) T (el-ty 0 0 0 t)
+        r (el-pat f T @ [p _] (two? p && !(el-meta? p) ? [[t f T <p (el-size 0 p)]] ()))
+      ((atom? t ? (pin EL-CAND t [g r]) 0), r))))
    ; the larger unfolding first: a head reads before the heads it is made of
    (el-size d v) (? (gl? v) (el-size d (ung v))
                     (atom? v) 1
