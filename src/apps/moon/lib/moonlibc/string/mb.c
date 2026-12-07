@@ -34,9 +34,11 @@ size_t mbrlen(char const *s, size_t n, mbstate_t *ps) { return mbrtowc(0, s, n, 
 size_t wcrtomb(char *s, wchar_t w, mbstate_t *ps) {
   (void) ps;
   if (!s) return 1;
-  if (w >= 0 && w < 128) { *s = (char) w; return 1; }
-  if (!__love_utf8 || w < 0 || (w >= 0xd800 && w < 0xe000)) return (size_t) ill();
-  unsigned u = (unsigned) w, n = u < 0x800 ? 2 : u < 0x10000 ? 3 : u < 0x200000 ? 4 : u < 0x4000000 ? 5 : 6;
+  /* unsigned: wchar_t's sign is the abi's, and past 0x7fffffff is no character on either */
+  unsigned u = (unsigned) w;
+  if (u < 128) { *s = (char) u; return 1; }
+  if (!__love_utf8 || u > 0x7fffffffu || (u >= 0xd800 && u < 0xe000)) return (size_t) ill();
+  unsigned n = u < 0x800 ? 2 : u < 0x10000 ? 3 : u < 0x200000 ? 4 : u < 0x4000000 ? 5 : 6;
   s[0] = (char) ((0xff00u >> n & 0xff) | u >> 6 * (n - 1));
   for (unsigned i = 1; i < n; i++) s[i] = (char) (0x80 | (u >> 6 * (n - 1 - i) & 0x3f));
   return n; }

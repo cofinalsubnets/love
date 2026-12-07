@@ -509,6 +509,26 @@
       ("fxch st(1)" "d9c9" "fxch %st(1)")
       ("fstp st(0)" "ddd8" "fstp %st(0)")
       ("fld1" "d9e8" "fld1")))
+   ;; thread-local symbols: one value from either dialect, laid as gas lays them (the field a
+   ;; sign-extended disp32 off no base) with the tls relocation in place of the bytes
+   (law-tls att intel want)
+      (att-read att @ v
+       (chk-eq (att + ".intel") v (intel-read intel),
+        chk-eq (att + ".att.show") v (att-read (att-show v)),
+        chk-eq (att + ".intel.show") v (intel-read (intel-show v)),
+        chk-eq (att + ".lay") want (as-instrm 64 <v)))
+   _ (foldl (_ \ t \ law-tls (t 0) (t 1) (t 2)) 0 '(
+      ("movl %fs:tls@tpoff, %edx" "mov edx, DWORD PTR fs:\"tls\"@tpoff" (100 139 20 37 (fix 4 (elf 23) tls 0)))
+      ("movl $1, %fs:tls@tpoff" "mov DWORD PTR fs:\"tls\"@tpoff, 1" (100 199 4 37 (fix 4 (elf 23) tls 0) 1 0 0 0))
+      ("addl %fs:a@tpoff(,%rdi,4), %eax" "add eax, DWORD PTR fs:\"a\"@tpoff[0+rdi*4]" (100 3 4 189 (fix 4 (elf 23) a 0)))
+      ("movl %fs:12+a@tpoff, %eax" "mov eax, DWORD PTR fs:12+\"a\"@tpoff" (100 139 4 37 (fix 4 (elf 23) a 12)))
+      ("addq $8+a@tpoff, %rax" "add rax, OFFSET FLAT:8+\"a\"@tpoff" (72 5 (fix 4 (elf 23) a 8)))
+      ("movq ex@gottpoff(%rip), %rax" "mov rax, QWORD PTR \"ex\"@gottpoff[rip]" (72 139 5 (fix 4 (elf 22) ex -4)))
+      ("movzbl %fs:c@tpoff, %eax" "movzx eax, BYTE PTR fs:\"c\"@tpoff" (100 15 182 4 37 (fix 4 (elf 23) c 0)))
+      ("movq %rax, %fs:l@tpoff" "mov QWORD PTR fs:\"l\"@tpoff, rax" (100 72 137 4 37 (fix 4 (elf 23) l 0)))))
+   ; the general and local dynamic models' modifiers refuse by name
+   _ (chk-eq "tls.tlsgd" 'as-tlsmod (trap (_ \ att-read "leaq x@tlsgd(%rip), %rdi") 0 (a \ b \ a)))
+   _ (chk-eq "tls.dtpoff.intel" 'as-tlsmod (trap (_ \ intel-read "lea rax, x@dtpoff[rax]") 0 (a \ b \ a)))
    ; the operand-size prefix by mode: in a 16-bit segment the 32-bit width takes 66
    _ (chk-eq "osz.m16.movl" [102 137 195] (as-instrm 16 <(att-read "movl %eax, %ebx")))
    _ (chk-eq "osz.m16.movw" [137 195] (as-instrm 16 <(att-read "movw %ax, %bx")))
