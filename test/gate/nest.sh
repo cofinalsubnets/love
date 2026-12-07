@@ -34,7 +34,7 @@ for t in kore sb cook libra mooncc lux; do
 done
 [ "$(readlink "$H/.local/bin/lush")" = "$H/.love/bin/lush" ] || fail "no ~/.local/bin compat link"
 [ "$("$H/.love/bin/lush" -c 'echo ok')" = ok ] || fail "the linked lush does not run"
-[ "$("$H/.love/bin/lush" -ac 'basename /x/ok')" = ok ] || fail "lush -ac does not run a verb"
+[ "$("$H/.love/bin/lush" --auto -c 'basename /x/ok')" = ok ] || fail "lush --auto -c does not run a verb"
 
 # the same build again lays nothing, and a file the nest did not lay stays, with its link
 b=$H/.love/bin l=$H/.local/bin

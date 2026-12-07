@@ -14,7 +14,7 @@
 ; the defn/defq/axm macros live in this module's macro table.
 
 ; --- the kernel: values, evaluation, conversion, checking ---
-(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
+(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
 (: RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
    U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
@@ -1004,14 +1004,16 @@
    ; leave; fourier-motzkin finds a multiple of each fact whose sum lsound shows impossible
    (el-lin cx en d R G t hs)
    (: (no w) (scare 'el-lin [t (R G) w])
-      ; a term read back passes as it is
-      (X e) (charm? e ? e ['el-raw e])
+      ; a term read back passes as it is, laid folded where a fold checks
+      (fo a) (: was (peep ELH 2 0) r (trap (_ \ (pin ELH 2 0, R (el-vof en a))) 0 (_ \ _ \ a)) (pin ELH 2 was, r))
+      (X e) (charm? e ? e ['el-raw (fo e)])
+      (emb T) (filter (e \ conv d T (e 0)) (peep ELH 5 ()) @ (e . _) e ())
       (fact h) (el-ty cx en d (el-inf cx en d h) @
                 ['paths T a b]
                  (: Tr (R T) ar (R a) br (R b)
-                  (? (Tr == 'nat) [[ar br ['lpath2le (X ar) (X br) h]] [br ar ['lpath2le (X br) (X ar) ['sym h]]]]
-                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le (X x) (X y) h]]] (no [h ar br])) (no [h ar br]))
-                     (no h)))
+                  (? (Tr == 'nat) [['req ar br h] ['rqe ar br h]]
+                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [['rle x y h]] (br == 'true) [['rgt x y h]] (no [h ar br])) (no [h ar br]))
+                     (emb T @ [_ to _] (fact [to (X ar) (X br) h]) (no h))))
                 (no h))
       ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
       ; down m and its predecessors
@@ -1022,11 +1024,18 @@
       (num? e) (charm? e && e >= 0)
       ; a value reads back normal: add's nat_rect over its first, and a numeral's multiple's
       (sstep? s) (s @ ['lam _ ['lam r ['succ q]]] (q == r) 0)
+      (oc v e) (? (e == v) 1 (atom? e) 0 (any (oc v) e))
+      ; binders renamed by their nesting, so an atom read at two depths is one atom
+      (lk v m) (m @ ([a b] . r) (a == v ? b (lk v r)) v)
+      (al e) (: (go e m k) (e @ ['lam v b] (: w (intern "lnb\(k)") ['lam w (go b ([v w] . m) (k + 1))])
+                               [('pi || 'total2) v t b] (: w (intern "lnb\(k)") [(e 0) w (go t m k) (go b ([v w] . m) (k + 1))])
+                               (atom? e ? (lk e m) (map (x \ go x m k) e)))
+                (go e () 0))
       (cn e) (e @ ['succ x] ['succ (cn x)]
                   ['nat_rect ['lam _ 'nat] m s n]
                    (? (sstep? s) ['add (cn n) (cn m)]
-                      (m == 0 && (s @ ['lam _ ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (num? k && q == pm && sstep? s2) 0))
-                       ['mul (cn n) ((s 2) 2 2)]
+                      (m == 0 && (s @ ['lam i ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (q == pm && sstep? s2 && !(oc i k) && !(oc pm k)) 0))
+                       ['mul (cn n) (cn ((s 2) 2 2))]
                       e)
                   e)
       (ats e) (e @ ['succ x] (ats x) ['add a b] (el-cat (ats a) (ats b))
@@ -1041,14 +1050,32 @@
       (wt r) +(r 1)
       (best rs) (sort (map (r \ [(wt r) r]) rs) @ ((_ r) . _) r ())
       (comb p q j) (: a ((p 0) j) b (0 - (q 0) j) (dn [(vadd (vsc b (p 0)) (vsc a (q 0))) (vadd (vsc b (p 1)) (vsc a (q 1)))]))
-      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs)
-                    (el-cat (filter (r \ (r 0) j <= 0) rs) (catmap (p \ map (q \ comb p q j) neg) pos)))
+      ; an equation, a row whose negation is also a row, eliminates j by substitution and adds no rows
+      (twin pos neg) (pos @ (p . w) (: n (map (x \ 0 - x) (p 0)) (filter (q \ (q 0) = n) neg) @ (q . _) [p q] (twin w neg)) ())
+      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs) z (filter (r \ (r 0) j == 0) rs)
+                    (twin pos neg @ [p q]
+                     (el-cat z (el-cat (map (r \ comb p r j) (filter (r \ r != q) neg)) (map (r \ comb r q j) (filter (r \ r != p) pos))))
+                     (two? pos ? (el-cat z (catmap (p \ map (q \ comb p q j) neg) pos)) (el-cat z neg))))
       (fm rs j n) (: ok (filter ok? rs)
                    (? (two? ok) ((best ok) 1) (j > n || #rs > 4000) () (fm (step rs j) (j + 1) n)))
       (lams k) (k < 1 ? () ((k - 1) . lams (k - 1)))
+      ; nlin: each product of non-numerals equals its ring normal form, pnormsound over one env, so a
+      ; monomial reads back one way wherever it came from
+      (nla e) (e @ ['succ x] (nla x) ['add a b] (el-cat (nla a) (nla b))
+                  ['mul a b] (? (num? a) (nla b) (num? b) (nla a) [e]) ())
+      (pas e) (e @ ['succ x] (pas x) ['add a b] (el-cat (pas a) (pas b)) ['mul a b] (el-cat (pas a) (pas b)) (num? e ? () [e]))
+      (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 1)) (nla (f 2))) xs)) ps (uq (catmap pas ns))
+                   (q e) (e @ ['succ x] ['qadd ['qnum 1] (q x)] ['add a b] ['qadd (q a) (q b)] ['mul a b] ['qmul (q a) (q b)]
+                              (num? e ? ['qnum e] ['qvar (ix e ps 0)]))
+                   pe (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] ps)
+                 (map nf (catmap (e \ fact ['pnormsound pe (q e)]) ns)))
+      ; a fact is [kind a b proof]; its row says lo <= hi
+      (nf f) [(f 0) (al (cn (f 1))) (al (cn (f 2))) (f 3)]
+      (lh f) (f 0 @ 'rgt [['succ (f 2)] (f 1)] 'rqe [(f 2) (f 1)] [(f 1) (f 2)])
       (body ex)
-      (: xs (map (f \ [(cn (f 0)) (cn (f 1)) (f 2)]) (el-cat ex fs))
-         as (uq (catmap (f \ el-cat (ats (f 0)) (ats (f 1))) xs))
+      (: xs0 (map nf (el-cat ex fs))
+         xs (<t == 'nlin ? (el-cat xs0 (ring xs0)) xs0)
+         as (uq (catmap (f \ el-cat (ats (f 1)) (ats (f 2))) xs))
          n #as m #xs
          (u k c) (map (i \ i = k ? c 0) ^(n + 1))
          (vec e) (e @ ['succ x] (vadd (u 0 1) (vec x)) ['add a b] (vadd (vec a) (vec b))
@@ -1057,26 +1084,29 @@
          (rf e) (e @ ['succ x] ['lsucc (rf x)] ['add a b] ['ladd (rf a) (rf b)]
                      ['mul a b] (? (num? a) ['lmulc a (rf b)] (num? b) ['lmulr (rf a) b] ['lvar (ix e as 0)])
                      (num? e ? ['lnum e] ['lvar (ix e as 0)]))
-         rs (map (k \ [(vadd (vec ((xs k) 1)) (vsc -1 (vec ((xs k) 0)))) (map (i \ i = k ? 1 0) ^m)]) ^m)
+         rs (map (k \ (: v (lh (xs k)) [(vadd (vec (v 1)) (vsc -1 (vec (v 0)))) (map (i \ i = k ? 1 0) ^m)])) ^m)
          c (fm rs 1 n)
-         (one k f) (: l (f 0) r (f 1) p (f 2) ck (c k)
-                    (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck (X l) (X r) p]]))
-         (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (X (a 0)) (X (a 1)) (X (g 0)) (X (g 1)) (a 2) (g 2)]]) f w) (no 'sum))
          env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
+         (cert ks) (foldr (k \ r \ [['lcons 'lrow [((xs k) 0) (rf ((xs k) 1)) (rf ((xs k) 2))] (r 0)] ['lcons 'nat (c k) (r 1)]
+                                     ['tpair ((xs k) 3) (r 2)]])
+                          [['lnil 'lrow] ['lnil 'nat] 'tt] ks)
+       ; one lcert: the atoms once, each fact its own proof, the multiples checked by computation
        (? (c == ()) (no ['none as rs])
-        (: s (sum (map (k \ one k (xs k)) (filter (k \ c k > 0) ^m)))
-         ['natlehtonegnatgth (X (s 0)) (X (s 1)) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
-      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [[['succ b] a ['lgt2le (X a) (X b) 'linq]]])]]
+        (cert (filter (k \ c k > 0) ^m) @ [rows cs H] ['lcert env rows cs ['idpath 'true] H])))
+      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [['rgt a b 'linq]])]]
     (? (G == 0) (scare 'el-lin-goal t)
      (: (ab _) ['absurd (body ())]
       ((R G) @ ['paths 'bool g c] (gtb g @ [a b] (? (c == 'false) (le a b)
-                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
+                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [['rle a b 'linq]])]] (ab 0)) (ab 0))
                ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
                'empty (body ())
-               (ab 0)))))
+               (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) (<t . hs)] (ab 0)) (ab 0)) (ab 0))))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
+   ; (linembed T to from): lin reads a path in T as a nat path by (to a b e), and proves one from a nat
+   ; path by (from a b p)
+   (linembed T to from) (pin ELH 5 ([(el-vof () T) to from] . peep ELH 5 ()), 1)
 
    ; the goal with s read as a fresh binder: the motive of an eliminator of s
    (el-motive en d G s)
@@ -1210,7 +1240,7 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin) || el-by? <t || el-by? >t))
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin nlin) || el-by? <t || el-by? >t))
    (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
@@ -1261,10 +1291,11 @@
                    (pin ELH 2 was, r))
      ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
      ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
-     ('lin . hs) (: was (peep ELH 2 0)
+     (('lin || 'nlin) . hs) (: was (peep ELH 2 0)
                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-lin cx en d R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
                   (pin ELH 2 was, r))
      'lin (el cx en d ['lin] G)
+     'nlin (el cx en d ['nlin] G)
      ; a method per constructor, nat's and bool's too
      ('ind . lms)
       (: l <lms ms >lms l2 (A l) T (Ty l2) b (el-res T) M (el-motck cx en d G (V l2) T)

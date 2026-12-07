@@ -34,7 +34,7 @@
              "noplt" 'hint "nocf_check" 'hint "indirect_branch" 'hint "function_return" 'hint
              "common" 'hint "nocommon" 'hint
              "constructor" 'do "destructor" 'do "ifunc" 'no "weakref" 'no "mode" 'do "vector_size" 'no
-             "transparent_union" 'do "naked" 'no "interrupt" 'avr "signal" 'avr "patchable_function_entry" 'do
+             "transparent_union" 'do "naked" 'no "interrupt" 'avr "signal" 'avr "preserve_all" 'avr "patchable_function_entry" 'do
              "no_profile_instrument_function" 'do
              ; i386's conventions: gcc ignores them on every target here
              "regparm" 'hint "stdcall" 'hint "fastcall" 'hint "thiscall" 'hint "pcs" 'no

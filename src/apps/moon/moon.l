@@ -681,12 +681,15 @@
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
-           (@ ob [_ tforms dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns asecs dlv]
+           (@ ob [_ tforms dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns asecs dlv fpva]
               (: ; the file-scope asm's sections, and the names its .globl exports by where they landed
                  at (two? asecs ? asecs [() () () ()])
                  fns (fnames + filter (s \ !(elem s fnames)) (at 1))
                  gns (gnames + filter (s \ !(elem s gnames)) (at 2))
-                 wks (weaks + filter (s \ !(elem s weaks)) (at 3))   ; ..and those its .weak binds weak
+                 ; C alone: whether an unnamed argument is past the integers and pointers, a weak undefined
+                 ; nothing refers to. a link whose every file says no leaves float formatting out
+                 mark (? (two? <at || dotS? src || dots? src) () fpva ["__moon_fp"] ["__moon_nofp"])
+                 wks (weaks + filter (s \ !(elem s weaks)) (at 3) + mark)   ; ..and those its .weak binds weak
                  wu (filter (s \ !(elem s fns || elem s gns)) wks)       ; weak and not laid here
                  laid (thumb-hosted? tgt && pc ? (laidin (fns + gns + lnames + hids + asmlocs <at) [tforms dforms rforms bforms nforms iforms (map (x \ x 1) xfns)]) {})
                  tforms' (lpool tgt pc (picla tgt pc laid (wkla tgt wu tforms)))
@@ -705,17 +708,17 @@
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
-                          (7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) (7 < #at ? (at 7 1) ())
+                          ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
                           (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])]
                  ; arm32 has no local func symbols
                  (? (tgt = 'wasm)
                     (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
-                       (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' weaks])))
+                       (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' (weaks + mark)])))
                     (elf32? tgt)
                     (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
-                          (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () () () (asmax 5)])))
+                          (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () mark () (asmax 5)])))
                     (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
@@ -1140,7 +1143,8 @@
        ws (map string (['exit '__do_copy_data '__do_clear_bss] + vs))
        (objelf 'avr (catall fs) () ws () ws () () () () ()))
    ; the integer helpers keep every register but their answers, whatever a caller's compiler
-   ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body.
+   ; assumes of them: the C bodies are preserve_all, keeping what they write, so a helper is a jmp
+   ; to its body, or the moves below with what they overwrite kept around a call.
    ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
    ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
    ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none.
@@ -1151,21 +1155,48 @@
    ; avrbit.o: popcount, parity, clz, ctz, ffs and bswap over bits.c, each operand where its body wants it
    avr-dis '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3
              __floatdisf __floatundisf __fixsfdi __fixunssfdi)
+   ; a member's wrapped helpers, [name answer-registers moves]
+   (avr-hs nm)
+    (: hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
+       (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+          (nm = "avrbit.o")
+           (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
+                '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
+                  __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
+          (elem nm ["avrdi.o" "avrcsv.o"]) ()
+          (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
+          [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]]))
+   ; every wrapped helper's answer registers by its name: a call to one writes those alone
+   avr-houts (foldl (t \ m \ foldl (t2 \ h \ pin t2 (show <h) <>h) t (avr-hs m)) {}
+                    (["avrhw.o" "avrmul.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
-       hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
-       hs (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
-             (nm = "avrbit.o")
-              (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
-                   '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
-                     __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
-             (nm = "avrdi.o") ()
-             (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
-             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
+       hs (avr-hs nm)
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
        (chain h o1 o2) [['label h] ['raw (catall (map (i \ ab 'avr5 (i = 0 ? o1 o2) [['r (18 + i)] ['r (10 + i)]]) ^8))] '(ret)]
-       rs (nm = "avrdi.o" ?
+       ; -Os's shared saves, avr-gcc's pairs from r17 down to a low pair L (18: none). a fn does
+       ; ldi r26,L and call __csave, or with its frame (N bytes, r27) __csavef, which also pushes Y,
+       ; moves sp down by N and points Y at it; each takes its return into Z and goes back by it. an
+       ; exit jumps to __crestL, which pops rL up to r17 and returns for it; a framed one first to
+       ; __crestf with X at __crestL and N in r30, which takes the frame down, pops Y and goes to X
+       (pa mn ops) (ab 'avr5 mn ops)
+       (pp p) (catall [(pa 'push [['r (p + 1)]]) (pa 'push [['r p]])])
+       (sv p) (? (p = 2) (pp 2) (: tl (sv (p - 2)) (catall [(pp p) (pa 'cpi [['r 26] ['im p]]) (pa 'breq [['rel #tl]]) tl])))
+       fr (catall [(pa 'push '((r 29))) (pa 'push '((r 28))) (pa 'in '((r 28) (im 0x3d))) (pa 'in '((r 29) (im 0x3e)))
+                   (pa 'sub '((r 28) (r 27))) (pa 'sbc '((r 29) (r 1))) (pa 'in '((r 0) (im 0x3f))) (pa 'cli ())
+                   (pa 'out '((im 0x3e) (r 29))) (pa 'out '((im 0x3f) (r 0))) (pa 'out '((im 0x3d) (r 28))) (pa 'adiw '((r 28) (im 1)))])
+       body (catall [(pa 'pop '((r 31))) (pa 'pop '((r 30))) (: s (sv 16) (catall [(pa 'cpi '((r 26) (im 18))) (pa 'breq [['rel #s]]) s]))
+                     (pa 'brtc [['rel #fr]]) fr (pa 'ijmp ())])
+       csv ([[['label '__csave] ['raw (catall [(pa 'clt ()) (pa 'rjmp '((rel 2)))])]]
+             [['label '__csavef] ['raw (catall [(pa 'set ()) body])]]
+             [['label '__crestf]
+              ['raw (catall [(pa 'add '((r 28) (r 30))) (pa 'adc '((r 29) (r 1))) (pa 'sbiw '((r 28) (im 1)))
+                             (pa 'in '((r 0) (im 0x3f))) (pa 'cli ()) (pa 'out '((im 0x3e) (r 29))) (pa 'out '((im 0x3f) (r 0)))
+                             (pa 'out '((im 0x3d) (r 28))) (pa 'pop '((r 28))) (pa 'pop '((r 29))) (pa 'movw '((r 30) (r 26))) (pa 'ijmp ())])]]]
+            + map (p \ [['label (name "__crest\(p)")] ['raw (catall [(pa 'pop [['r p]]) (pa 'pop [['r (p + 1)]])])]]) [2 4 6 8 10 12 14 16]
+            + [[['label '__crest18] '(ret)]])
+       rs (? (nm = "avrcsv.o") csv (nm = "avrdi.o")
              [(chain '__adddi3 'add 'adc) (chain '__subdi3 'sub 'sbc) (chain '__cmpdi2 'cp 'cpc)
               [['label '__negdi2] ['raw (catall (map (n \ ab 'avr5 'com [['r n]]) '(25 24 23 22 21 20 19) + [(ab 'avr5 'neg '((r 18)))]
                                                  + map (n \ ab 'avr5 'sbci [['r n] ['im 255]]) '(19 20 21 22 23 24 25)))] '(ret)]
@@ -1175,12 +1206,12 @@
                       + map (i \ ab 'avr5 (i = 0 ? 'add 'adc) [['r (18 + i)] ['r (18 + i)]]) ^8
                       + [(ab 'avr5 'adc '((r 18) (r 1))) (ab 'avr5 'dec '((r 16))) (ab 'avr5 'brne '((rel -22))) (ab 'avr5 'pop '((r 16)))]))]
                '(ret)]])
-       (keep outs) (filter (n \ nelem n outs) '(18 19 20 21 22 23 24 25 26 27 30 31))
        (one [h outs mvs])
-        (: ks (keep outs)
-           [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
-            ['call (name ("__c" + snip (string h) 1 #(string h)))]
-            ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)])
+        (: ks (filter (n \ nelem n outs) (catall (map ([d _] \ [d (d + 1)]) mvs)))
+           bd (name ("__c" + snip (string h) 1 #(string h)))
+           (? !(two? mvs) [['label h] ['jmp bd]]
+              [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
+               ['call bd] ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)]))
        ns (map (h \ string <h) hs + map (r \ string (<r 1)) rs)
        (objelf 'avr (catall (map one hs + rs)) () ns () () () () () () ()))
    ; the driver's libc: a link still owing strong symbols pulls moonlibc + lm + sys, compiled
@@ -1396,7 +1427,7 @@
                                               (a + (two? ls ? (map (l \ (snip l 9 #l @ x ["\(snip o 0 (#o - 2))_\(x).o" p [inc] ["L_\(x)"]])) ls)
                                                               [[o p [inc]]]))))
                               () (nlmems (disk ? "\(home)lib/avr/" "lib/avr/"))
-                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
+                        + map (n \ [n "" ()]) (["avrhw.o" "avrmul.o" "avrdi.o" "avrbit.o" "avrcsv.o"] + map (h \ "avr\(h).o") avr-dis))
           (map ((a b) \ [a b [inc]]) (nlmems ndir + (!(elem tgt '(x64 a64 rv64 wasm)) ? [["rt.o" (disk ? "\(home)lib/rt.c" "lib/rt.c")]] ()))
            + (elem tgt '(x64 a64 rv64 i386 t32a rv32 mips t16 t32 t32sp xtensa) ? [["mksys.o" "" ()]] ()))))
    ; the members compile under the link's os (impl.h's table opens on it)
@@ -1424,7 +1455,12 @@
        (two? owed && !(string? home) && !vb
         && udie 1 "cc: undefined reference to \(qfew owed); no runtime in reach to supply it either (looked in \(mfew (mroots ()))) -- check the spelling, then the nest",
         nostd || !(two? owed) || !(string? home) && !vb ? ()      ; nothing owed compiles nothing
-          (arpull "moon-runtime" (rtarch home tgt os vb rtd) dt owed mach @ pr
+          ; every file but crt0 saying it prints no float, the float door binds to its empty twin;
+          ; a member pulled that prints one takes the pull again with the door whole
+          ((rtarch home tgt os vb rtd @ ar
+              (any (p \ <p != "crt0" && !(ld-wkundef? <p <>p mach "__moon_nofp")) srcs ? (arpull "moon-runtime" ar dt owed mach)
+                 (arpull9 "moon-runtime" ar dt owed mach ["__fmt_fp"] @ p1
+                    (any (m \ ld-wkundef? <m <>m mach "__moon_fp") <p1 ? (arpull "moon-runtime" ar <(ldledger srcs mach) owed mach) p1)))) @ pr
              ; the owe left at the end is exactly what nothing defines, said whole
              (two? <>pr && !imp? && undie <>pr,
               <pr))))
@@ -1498,12 +1534,16 @@
                 (entry? && !nostd && (string? home || vb) ? ('__love_start . l) l))
        rt (two? owed0 && !nostd && wasm-rt home os9 vb)
        mems (map (m \ [(m 0) (m 1) (wasm-tu-syms (wasm-tu (m 1)))]) rt)   ; name, text, ledger
-       (pull set owed)
-        (: hit (filter (m \ foldl (a \ d \ a || elem d owed) 0 <(m 2)) mems)
-           new (filter (m \ !(elem m set)) hit)
-           (!(two? new) ? set
-              (set + new @ set2 (pull set2 (ledger (bsyms + map (m \ m 2) set2))))))
-       picked (pull () owed0)
+       ; the float door as on elf: its empty twin while every file and member prints no float
+       (tuw x) (wasm-tu x @ u (11 < #u ? (u 11) ()))
+       (pullx shun) (filter (m \ m 0 != shun) mems @ ms9
+                      (: (go set owed) (: hit (filter (m \ foldl (a \ d \ a || elem d owed) 0 <(m 2)) ms9)
+                                          new (filter (m \ !(elem m set)) hit)
+                                          (!(two? new) ? set
+                                             (set + new @ set2 (go set2 (ledger (bsyms + map (m \ m 2) set2))))))
+                         (go () owed0)))
+       picked (any (x \ !(elem "__moon_nofp" (tuw x))) texts ? (pullx "fmt_fmtnofp.o")
+                 (pullx "fmt_fmtfp.o" @ p1 (any (m \ elem "__moon_fp" (tuw (m 1))) p1 ? (pullx "fmt_fmtnofp.o") p1)))
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
        m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
@@ -1888,6 +1928,9 @@
           (("-mmcu=" + w) . r) (: n (name w) (cite 'holo 'avr-devs n @ ('avr5 . _) (flags r (pin t 'mmcu n))
                                                                     () (udie 2 "cc: unknown avr chip \(w)")
                                                                     _ (udie 2 "cc: -mmcu=\(w) -- only avr5's chips yet")))
+          ; avr's shared saves (__csave/__crest): on at -Os, these as gcc spells them
+          ("-mcall-prologues" . r) (flags r (xkon t 'cpro))
+          ("-mno-call-prologues" . r) (flags r (xkon t 'ncp))
           ("-mstrict-align" . r) (flags r (pin t 'sal 1))
           ("-mno-strict-align" . r) (flags r (pin t 'sal -1))
           ; gcc's x86 widths: -m32 the i386 ABI, -m16 its 16-bit face, -m64 x86-64

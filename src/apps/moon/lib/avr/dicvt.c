@@ -1,18 +1,20 @@
 /* avr's long long to and from float, the bodies avr-hw's members call under libgcc's names. a
  * long long is two longs, low first; a float rides r25:r22. each L_ block is its own member */
+/* each keeps every register but its answer, as the helpers promise their callers */
+#define KEEP __attribute__((preserve_all))
 #include "sf.h"
 
 typedef struct { u32 lo, hi; } u64;
 
-u32 __c_dfromu(u64 x, u32 s);
-u64 __c_dtou(u32 a);
+KEEP u32 __c_dfromu(u64 x, u32 s);
+KEEP u64 __c_dtou(u32 a);
 
 #if defined L_floatdisf || defined L_fixsfdi
 static u64 neg(u64 a) { u64 r; r.lo = -a.lo; r.hi = -a.hi - (a.lo != 0); return r; }
 #endif
 
 #ifdef L_dfromu
-u32 __c_dfromu(u64 x, u32 s) {
+KEEP u32 __c_dfromu(u64 x, u32 s) {
   if (!(x.lo | x.hi)) return 0;
   if (!x.hi) { i32 p = 31; while (!(x.lo >> p & 1)) p--;
                return pack(s, p + 127, p > 26 ? (x.lo >> (p - 26) | ((x.lo << (58 - p)) != 0)) : x.lo << (26 - p)); }
@@ -27,7 +29,7 @@ u32 __c_dfromu(u64 x, u32 s) {
 
 #ifdef L_dtou
 /* truncation toward zero; past the range the low words of the infinite answer */
-u64 __c_dtou(u32 a) {
+KEEP u64 __c_dtou(u32 a) {
   u64 r = { 0, 0 };
   i32 e = (i32)(a >> 23 & 255) - 150;
   u32 m = (a & 0x7fffffUL) | 0x800000UL;
@@ -40,14 +42,14 @@ u64 __c_dtou(u32 a) {
 #endif
 
 #ifdef L_floatdisf
-float __c_floatdisf(u64 x) { return (i32) x.hi < 0 ? bf(__c_dfromu(neg(x), SGN)) : bf(__c_dfromu(x, 0)); }
+KEEP float __c_floatdisf(u64 x) { return (i32) x.hi < 0 ? bf(__c_dfromu(neg(x), SGN)) : bf(__c_dfromu(x, 0)); }
 #endif
 #ifdef L_floatundisf
-float __c_floatundisf(u64 x) { return bf(__c_dfromu(x, 0)); }
+KEEP float __c_floatundisf(u64 x) { return bf(__c_dfromu(x, 0)); }
 #endif
 #ifdef L_fixsfdi
-u64 __c_fixsfdi(float a) { u32 u = fb(a); u64 m = __c_dtou(u & ABS); return (u & SGN) ? neg(m) : m; }
+KEEP u64 __c_fixsfdi(float a) { u32 u = fb(a); u64 m = __c_dtou(u & ABS); return (u & SGN) ? neg(m) : m; }
 #endif
 #ifdef L_fixunssfdi
-u64 __c_fixunssfdi(float a) { u32 u = fb(a); u64 z = { 0, 0 }; return (u & SGN) ? z : __c_dtou(u); }
+KEEP u64 __c_fixunssfdi(float a) { u32 u = fb(a); u64 z = { 0, 0 }; return (u & SGN) ? z : __c_dtou(u); }
 #endif

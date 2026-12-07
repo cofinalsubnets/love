@@ -10,12 +10,12 @@
    (uv2-twice m)
     (: x (2 * m) c (ceil x)
        (c = (0 - (ceil (0 - x))) ? c (scare 'uuval-not-a-half m)))
-   (uv2-zed z) (z >= 0 ? ['ii1 z] ['ii2 ((0 - z) - 1)])
+   (uv2-int z) (z >= 0 ? ['ii1 z] ['ii2 ((0 - z) - 1)])
    ; a half-integer, given twice itself, as a uu rea term
    (uv2-rea d)
     (: r (d / 2) f (uv2-floor r) g (r - f)
-       (? (g = 0)   ['tpair (uv2-zed f) 'false]
-          (g = 0.5) ['tpair (uv2-zed f) 'true]
+       (? (g = 0)   ['tpair (uv2-int f) 'false]
+          (g = 0.5) ['tpair (uv2-int f) 'true]
           (scare 'uuval-not-a-half d)))
    (uv2-msr n)
     (im n @ iv                                            ; () off the complex band

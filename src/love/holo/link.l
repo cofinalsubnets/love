@@ -277,13 +277,14 @@
    (ld-arnext s off) (ld-arsz s off @ z (off + 60 + z + z % 2))
    (ld-be32 s i) ((s i << 8 | s (i + 1)) << 16 | (s (i + 2) << 8 | s (i + 3)))
    (ld-ar? s) (8 <= #s && snip s 0 8 = "!<arch>\n")
-   ; nom -> the member header offset that defines it; the first definer wins
-   (ld-arsyms id s)
+   ; nom -> the member header offset that defines it; the first definer wins, the last for a nom in `late`
+   (ld-arsyms id s) (ld-arsyms9 id s ())
+   (ld-arsyms9 id s late)
     (: _ (ld-arfld s 8 16 != "/" ? (scare 'link-ar-noindex id))
        d0 68 n (ld-be32 s d0) t {}
        (go i o) (n <= i ? t
                    (ld-cstr s o @ nom
-                      (o-has? t nom ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
+                      (o-has? t nom && !(elem nom late) ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
                        go (i + 1) (o + 1 + #nom))))
        (go 0 (d0 + 4 + 4 * n)))
    ; the "//" table of names past 15 characters (a member named "/<offset>", entries
@@ -428,6 +429,11 @@
                  (bind = 1) (go (i + 1) ds (<sy . us) ss)
                  (go (i + 1) ds us ss))))    ; a weak undef resolves to 0, owing nothing
        (go 1 () () ()))
+   ; whether an object carries the weak undefined nom `w`: a note a compiler leaves a link
+   (ld-wkundef? id bs mach w)
+    (: ob (ld-read id bs mach) sy9 (peep ob 'syms 0) n (peep ob 'nsym 0)
+       (go i) (i < n && (sy9 i @ sy (sy 1 = 2 && !(0 < sy 3) && <sy = w ? 1 (go (i + 1)))))
+       (go 1))
    ; --- writing one: `ar rcs`, deterministic (date/uid/gid 0, mode 644) and always indexed.
    ; `ms` is ((name bytes)..), names unique: a repeated one is unreachable through the index.
    (ld-arp w s) (#s < w ? (ld-arp w (s + " ")) s)
@@ -498,8 +504,9 @@
          (any (du \ du 4) duos)]))
    ; pull the members the index names for owed noms, each pull's undefineds joining the owed,
    ; until none hits -> (picked-srcs owed); `dt` grows in place.
-   (arpull path s dt owed mach)
-    (: idx (ld-arsyms path s) lt (ld-arlong s) seen {}
+   (arpull path s dt owed mach) (arpull9 path s dt owed mach ())
+   (arpull9 path s dt owed mach late)
+    (: idx (ld-arsyms9 path s late) lt (ld-arlong s) seen {}
        (go u picked)
         (: hit (foldl (\ a nm (two? a ? a
                                  (idx nm @ o
@@ -1976,13 +1983,16 @@
                          (scare 'link-run-bss start))
                       _ (!copy? && cur > start ? (scare 'link-run-back start))
                       fo (copy? ? fpos (fpos + start - cur))
+                      ; [end fpos bytes-end]: bss lays no bytes, and a lane holding none is its own
+                      ; alignment's pad alone, which a copy run's file (and __data_end__) never ends on
                       w (foldl (\ a l (: f <>a nm (ld-lanenm l)
                                          c (sv ("__lb" + nm)) n (sv ("__le" + nm))
+                                         f2 (l = 'bss ? f (f + n - c))
                                          (pin lpos l [c f (n - c)],
-                                          [n (l = 'bss ? f (f + n - c))])))
-                               [start fo] ls)
+                                          [n f2 (l = 'bss || copy? && !(0 < foldl (\ s o (s + ld-lanesz o l)) 0 objs) ? (a 2) f2)])))
+                               [start fo fo] ls)
                       (go >rs (copy? ? cur <w) <>w (copied || copy?)
-                          ([kind start fo (<>w - fo) (<w - start) ls fl] . acc))))
+                          ([kind start fo (w 2 - fo) (<w - start) ls fl (<>w - fo)] . acc))))   ; 3 the bytes the file carries, 7 its whole span
                (go lruns org foff () ()))
        ; -- each run within its room: an at run's from its start through the last loaded byte
        ; (the copied loads ride after it), a copy run's memory
@@ -2013,7 +2023,7 @@
           (pins glo "__data_start__" [dv 0]
                     "__data_end__"   [(dv + df) 0]
                     "__data_load__"  [(fladdr da) 0]
-                    "__bss_start__"  [(dv + df) 0]
+                    "__bss_start__"  [(dv + <cps 7) 0]
                     "__bss_end__"    [(dv + dm) 0]))
        ; -- the file bytes from org, .bss excluded, for a boot rom's length field
        _ (last plan @ pN
@@ -2033,7 +2043,7 @@
                       pad (fp < r 2 ? [(ld-zeros (r 2 - fp))])
                       e (foldl (a \ l \ ldemit cx l <a objs >a)
                                [(r 1)] (filter (!== 'bss) (r 5)))
-                      (go >rs (r 2 + r 3) (acc + pad + >e))))
+                      (go >rs (r 2 + r 7) (acc + pad + >e))))   ; the whole span: an empty lane still lays its pad
                (go plan foff ()))
        fend <body  pieces <>body
        ; -- the section headers and symbol table, past every loaded byte, one header per lane
