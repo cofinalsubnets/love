@@ -45,6 +45,10 @@
    _ (load (open "test/uuencmem.l" "r"))
    _ (load (open "test/uuencli.l" "r"))
    _ (load (open "test/proof/uu/pull.l" "r"))
+   _ (load (open "test/proof/uu/lin.l" "r"))
+   _ (load (open "test/proof/uu/gcsize.l" "r"))
+   _ (load (open "test/proof/uu/ring.l" "r"))
+   _ (load (open "test/proof/uu/spec.l" "r"))
    _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
    bs (intern "\\")
    b8 "⟨"  b9 "⟩"
@@ -77,8 +81,14 @@
                         (? (two? F && <F = 'test) (kids >F acc)
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
-   (app2 a b) (two? a ? (<a . app2 >a b) b)   ; not `cat` -- the local cat is the string fold
-   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open (uvd + "uuinfvc.l") "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open (uvd + "uuzbvc.l") "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open (uvd + "uumagvc.l") "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open (uvd + "uuzxvc.l") "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (app2 (reads (open "test/uuvallaw.l" "r")) (app2 (reads (open "test/uuenc.l" "r")) (app2 (reads (open "test/uuencmem.l" "r")) (app2 (reads (open "test/uuencli.l" "r")) (reads (open "test/proof/uu/pull.l" "r"))))))))))))))))))))))))) ())
+   ents (gather (catmap (f \ reads (open f "r"))
+     ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
+      (uvd + "uuinfvc.l") "test/uuzb.l" (uvd + "uuzbvc.l") "test/uumag.l" (uvd + "uumagvc.l") "test/uuzx.l"
+      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
+      "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
+      "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
+      "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
+      "test/proof/uu/spec.l"]) ())
 
    ; a def must be whole (a paren slip reads () as its term) and pinned (a partial defn is a
    ; truthy closure that pins nothing). `= ()`, not `!`: a term of 0 is a legal def

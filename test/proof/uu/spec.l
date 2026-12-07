@@ -165,14 +165,14 @@
 
 ; --- mints: fresh, distinct, nameless points
 (test
- (defind smint () () (smk (serial nat) smint))
+ (defind smint () () (smake (serial nat) smint))
  (defn smserial (pi m smint nat) (lam m (smint_rect (lam q nat) (lam s s) m)))
- (defn szero-point smint (smk 0))
+ (defn szero-point smint (smake 0))
  (defq sp-mint-self (pi m smint (paths smint m m)) (lam m (idpath m)))
  ; distinct iff serials agree
  (elq sp-mint-distinct (pi a nat b nat
-       (total2 x (pi e (paths smint (smk a) (smk b)) (paths nat a b)) (pi e (paths nat a b) (paths smint (smk a) (smk b)))))
-   (lam a b (tpair (lam e (cong (lam m (smserial m)) e)) (lam e (cong (lam n (smk n)) e))))))
+       (total2 x (pi e (paths smint (smake a) (smake b)) (paths nat a b)) (pi e (paths nat a b) (paths smint (smake a) (smake b)))))
+   (lam a b (tpair (lam e (cong (lam m (smserial m)) e)) (lam e (cong (lam n (smake n)) e))))))
 
 ; --- the crew as faces of top: source faces compose through feel, world faces are a
 ; coproduct, uniqueness stated pointwise
@@ -693,9 +693,9 @@
    (idpath (ii1 (ii1 32))))
  (defq sp-inner-mismatch (paths (coprod int unit) (inner (zl3 (ii1 1) (ii1 2) (ii1 3)) (zl2 (ii1 1) (ii1 2))) (ii2 tt)) (idpath (ii2 tt)))
  ; a matmul cell is row i of A dotted with column j of B
- (defn zrow (pi i int A (list (list int)) (list int)) (lam i A (lnthd (list int) A (zsat i) (lnil int))))
- (defn zcol (pi j int B (list (list int)) (list int)) (lam j B (lmap (list int) int (lam r (znth j r zzero)) B)))
- (defn mmcell (pi A (list (list int)) B (list (list int)) i int j int int) (lam A B i j (dot (zrow i A) (zcol j B))))
+ (defn irow (pi i int A (list (list int)) (list int)) (lam i A (lnthd (list int) A (zsat i) (lnil int))))
+ (defn icol (pi j int B (list (list int)) (list int)) (lam j B (lmap (list int) int (lam r (znth j r zzero)) B)))
+ (defn mmcell (pi A (list (list int)) B (list (list int)) i int j int int) (lam A B i j (dot (irow i A) (icol j B))))
  (defq sp-matmul-cell
    (paths int (mmcell (lcons (list int) (zl3 (ii1 1) (ii1 2) (ii1 3)) (lcons (list int) (zl3 (ii1 4) (ii1 5) (ii1 6)) (lnil (list int))))
                       (lcons (list int) (zl2 (ii1 7) (ii1 8)) (lcons (list int) (zl2 (ii1 9) (ii1 10)) (lcons (list int) (zl2 (ii1 11) (ii1 12)) (lnil (list int)))))
@@ -777,9 +777,9 @@
  (defn nomname (pi n nom (list int)) (lam n (pr1 n)))
  (defn nommint (pi n nom smint) (lam n (pr2 n)))
  (defn nomserial (pi n nom nat) (lam n (smserial (pr2 n))))
- (defq sp-nom-cap (paths (list int) (nomname (tpair (lcons int (ii1 120) (lnil int)) (smk 7))) (lcons int (ii1 120) (lnil int)))
+ (defq sp-nom-cap (paths (list int) (nomname (tpair (lcons int (ii1 120) (lnil int)) (smake 7))) (lcons int (ii1 120) (lnil int)))
    (idpath (lcons int (ii1 120) (lnil int))))
- (defq sp-nom-cup (paths smint (nommint (tpair (lcons int (ii1 120) (lnil int)) (smk 7))) (smk 7)) (idpath (smk 7)))
+ (defq sp-nom-cup (paths smint (nommint (tpair (lcons int (ii1 120) (lnil int)) (smake 7))) (smake 7)) (idpath (smake 7)))
  ; within a band the order is lexicographic
  (defn lexlt (pi a (list int) b (list int) UU)
    (lam a (lrec int (lam q (pi b (list int) UU))
@@ -790,10 +790,10 @@
    (lam a b (coprod (lexlt (pr1 a) (pr1 b))
                     (total2 e (paths (list int) (pr1 a) (pr1 b)) (paths bool (natgtb (nomserial b) (nomserial a)) true)))))
  (defq sp-same-name-serial (pi nm (list int) s1 nat s2 nat h (paths bool (natgtb s2 s1) true)
-       (nomlt (tpair nm (smk s1)) (tpair nm (smk s2))))
+       (nomlt (tpair nm (smake s1)) (tpair nm (smake s2))))
    (lam nm s1 s2 h (ii2 (tpair (idpath nm) h))))
  (elq sp-same-name-distinct (pi nm (list int) s1 nat s2 nat h (neg (paths nat s1 s2))
-       (neg (paths nom (tpair nm (smk s1)) (tpair nm (smk s2)))))
+       (neg (paths nom (tpair nm (smake s1)) (tpair nm (smake s2)))))
    (lam nm s1 s2 h e (h (cong (lam p (smserial (pr2 p))) e))))
  (defq sp-point-below-number (sOlt (sOsym (ii1 5)) (sOnum zzero)) (ii1 (idpath true)))
  (defq sp-mint-below-nom (sOlt (sOsym (ii1 3)) (sOsym (ii1 5))) (ii2 (tpair (idpath 0) (idpath true))))
@@ -882,7 +882,7 @@
 
 ; --- the cartesian distributes on the left only up to permutation
 (test
- (defind perm (A UU) (pa (list A) pb (list A))
+ (defind perm (A UU) (la (list A) lb (list A))
    (pmnil () (perm A (lnil A) (lnil A)))
    (pmskip (x A u (list A) v (list A) h (perm A u v)) (perm A (lcons A x u) (lcons A x v)))
    (pmswap (x A y A u (list A)) (perm A (lcons A y (lcons A x u)) (lcons A x (lcons A y u))))
@@ -891,7 +891,7 @@
  (elq permapphead (pi A UU k (list A) l (list A) m (list A) h (perm A l m) (perm A (lcat A k l) (lcat A k m)))
    (lam A k l m h (ind k h (lam x t ih (pmskip A x (lcat A t l) (lcat A t m) ih)))))
  (elq permapptail (pi A UU k (list A) l (list A) m (list A) h (perm A l m) (perm A (lcat A l k) (lcat A m k)))
-   (lam A k l m h (perm_rect A (lam pa pb hp (perm A (lcat A pa k) (lcat A pb k))) (permrefl A k)
+   (lam A k l m h (perm_rect A (lam la lb hp (perm A (lcat A la k) (lcat A lb k))) (permrefl A k)
      (lam x l1 m1 h1 ih (pmskip A x (lcat A l1 k) (lcat A m1 k) ih))
      (lam x y l1 (pmswap A x y (lcat A l1 k)))
      (lam l1 m1 n1 h1 ih1 h2 ih2 (pmtrans A (lcat A l1 k) (lcat A m1 k) (lcat A n1 k) ih1 ih2))
