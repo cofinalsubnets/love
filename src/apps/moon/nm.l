@@ -606,9 +606,8 @@
    (nmfwd g fs) (abl? g 'fwd ? fs (nmfwd1 g fs 4))
    (nmfwd1 g fs k)
     (k = 0 ? fs
-       (ralive g fs @ [ft ud _ lout]
+       (ralive g fs @ [ft ud _ _ out?]
           (: n #fs
-             (out? x i) (elem x (lout i))
              (end? f) (f @ ((_ . _) && dlab? f) 0 (('label || 'jmp || 'br || 'jmpt || 'ret || 'fix || 'cdef || 'cuse) . _) 1 _ 0)
              ; the reads past the copy to rewrite, the last one leaving v dead -> indices | ()
              (scan v t i acc)
