@@ -904,12 +904,12 @@
    (el-ckey v) (<v = 'na || <v = 'nv ? [<v (el-hd v)] [<v '*])
    (el-cmerge a b) (? (atom? a) b (atom? b) a (<a 0 < <b 0) (<a . el-cmerge >a b) (<b . el-cmerge a >b))
    (el-cfor v)
-   (: cs (peep ELH 0 ()) c (peep ELH 5 ())
+   (: cs (peep ELH 0 ()) c (peep ELH 'cfor ())
       ix (two? c && <c == cs ? (c 1)
           (: t {}
              (lay i u) (u @ (e . w) (: k (el-patc (e 0) (e 1) (e 2) @ [p _] (el-ckey p))
                                      (pin t k ([i e] . peep t k ()), lay (i + 1) w)) ())
-           (lay 0 cs, each (keys t) (k \ pin t k (rev (t k))), pin ELH 5 [cs t], t)))
+           (lay 0 cs, each (keys t) (k \ pin t k (rev (t k))), pin ELH 'cfor [cs t], t)))
       k (el-ckey v)
     (map (x \ x 1) (k 1 == '* ? (peep ix k ()) (el-cmerge (peep ix k ()) (peep ix [<k '*] ())))))
    ; under ELH 2 = 2 a refold stands only if it infers in the goal's context and the binders read
