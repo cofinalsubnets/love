@@ -813,7 +813,7 @@
 ;   (by tac ..)      tactics, below
 ; a motive abstracts a term from the goal's normal form, so one a head's computation hides needs
 ; writing out. (elfold '(h ..)) names the heads a normal form reads back through, with the statement's
-(: ELT {} EL {0 {} 1 {} 2 {}} ELH {} ELC {} EL-CAND {} el-count {}
+(: ELT {} EL {0 {} 1 {} 2 {}} ELH {} ELC {} EL-CAND {} EL-PM {} el-count {}
    (el-tick _) (: n (peep el-count 0 0) (pin el-count 0 (n + 1), n))
    (el-cat a b) (a @ (x . u) (x . el-cat u b) b)
    (el-app f a) (vog [['f f] ['a a]] '(f a))
@@ -907,7 +907,7 @@
     (two? c ? (each (c 1) (m \ pin (EL 0) (m 1) 0), c) (el-pat f T @ r (pin (EL 1) t r, r))))
    (el-pat f T)
    (: (go f T i ms)
-      (ung T @ ['pi _ q] (: m ['nv (intern ("er" + show i))]
+      (ung T @ ['pi _ q] (: m ['nv (el-pmv i)]
                       (pin (EL 0) (m 1) 0, go (el-app f m) (capp q m) (i + 1) (m . ms)))
            [(ung f) (rev ms)])
     (go f T 0 ()))
@@ -1227,7 +1227,9 @@
    (el-meta? v) (v @ ['nv k] (nom? k && peep (EL 0) k 1 = 0) 0)
    (el-hole d) (intern ("em" + show (el-tick 0)) @ k (pin (EL 0) k 0, pin (EL 2) k d, ['nv k]))
    ; a match solves only its pattern's own: a hole solved by matching itself is a cycle
-   (el-pm? v) (el-meta? v && (show (v 1) @ ("er" + _) 1 0))
+   (el-pm? v) (el-meta? v && peep EL-PM (v 1) 0)
+   ; pattern metavariable i, er0 er1 ..: named once
+   (el-pmv i) (peep EL-PM i 0 @ k (nom? k ? k (intern ("er" + show i) @ k (pin EL-PM i k, pin EL-PM k 1, k))))
    (el-res v0) (: v (ung v0) (v @ ['nv k] (nom? k ? (peep (EL 0) k 0 @ m (two? m ? (el-res <m) v)) v) v))
    (el-solve v w) (v @ ['nv k] (pin (EL 0) k [w], 1) 0)
    (el-same? x y) (x @ ['nv k] (y @ ['nv j] (k = j) 0) 0)
@@ -1270,6 +1272,41 @@
    (el-open? t) (? (nom? t) (peep (EL 0) t 1 = 0)
                    (two? t) (el-open? <t || el-open? >t)
                    0)
+   ; a value with its solved metavariables put in place, on the value: an eliminator or a recursor
+   ; whose argument moved runs again, a closure zonks what it answers. unchanged, the value itself
+   (el-vz v)
+   (? (atom? v) v
+      (<v = 'nv) (: k (v 1) (? (nom? k) (peep (EL 0) k 0 @ m (two? m ? (el-vz <m) v)) v))
+      (<v = 'gl) (: w (el-vz (v 3)) (w == (v 3) ? v ['gl (v 1) (_ \ map el-vz ((v 2) 0)) w]))
+      (<v = 'clo) ('clo . (x \ el-vz ((v 1) x)) . >>v)
+      (<v = 'na) (: f (el-vz (v 1)) a (el-vz (v 2)) (f == (v 1) && a == (v 2) ? v (el-vre f a)))
+      (<v = 'succ) (vsucc (el-vz (v 1)))
+      (: u (map el-vz v)
+       (el-same-all? u v ? v
+        (u @ ['nnr P z s m] (donr P z s m) ['nbr P x y w] (dobr P x y w) ['nur P x w] (dour P x w)
+             ['ncr P f g w] (docr P f g w) ['njr P r e] (dojr P r e) ['np1 w] (dop1 w) ['np2 w] (dop2 w) u))))
+   (el-same-all? u v) (? (two? u && two? v) (<u == <v && el-same-all? >u >v) (u == v))
+   ; f a, a stuck recursor's spine applied afresh
+   (el-vre f a)
+   (: (spn f as) (ung f @ ['na g b] (spn g (b . as)) h [h as])
+    (spn f [a] @ [h as] (h @ ['nv k] (? (nom? k && two? (peep RECT k 0)) (foldl vapp (vof-sym () k) as) (vapp f a)) (vapp f a))))
+   ; the open metavariables a value's readback would name, found on the value: solved ones
+   ; followed, a solved head applied, binders opened at fresh levels
+   (el-vmetas d v)
+   (: u (el-res v)
+    (? (atom? u) ()
+       (<u = 'nv) (el-meta? u ? [[(u 1) u]] ())
+       (<u = 'clo) (el-vmetas (d + 1) (<>u ['nv d]))
+       (<u = 'na) (el-res (u 1) @ ['lam _] (el-vmetas d (el-app (el-res (u 1)) (u 2)))
+                    (el-cat (el-vmetas d (u 1)) (el-vmetas d (u 2))))
+       (catmap (el-vmetas d) >u)))
+   (el-vopen? d v)
+   (: u (el-res v)
+    (? (atom? u) 0
+       (<u = 'nv) (el-meta? u)
+       (<u = 'clo) (el-vopen? (d + 1) (<>u ['nv d]))
+       (<u = 'na) (el-res (u 1) @ ['lam _] (el-vopen? d (el-app (el-res (u 1)) (u 2))) (el-vopen? d (u 1) || el-vopen? d (u 2)))
+       (any (el-vopen? d) >u)))
 
    ; --- a spine: every argument a metavariable, then the goal, then each argument as its type
    ; --- is known, and one that needs a goal waits for a later argument to give it ---
@@ -1282,22 +1319,21 @@
                (go Ht ms 0))
       (res _) (: (go T vs) (vs @ (v . u) (ung T @ ['pi _ q] (go (capp q v) u) (scare 'el-not-a-pi t)) T)
              (go Ht ms))
-      Zen (el-cat (map (m \ [(m 1) m]) ms) en)
-      Z (v \ el-vof Zen (el-rb en 0 d v))
+      Z el-vz
       ts {}
       (hole? a) (a = '_)
       (needs-goal? a) (two? a && memq <a '(lam tpair ii1 ii2 rev ind nind cases ifb rw rfl absurd by))
       ; once nothing else moves, a lambda takes a goal open past its binder in this spine's
       ; holes alone: its body's type then solves them
       (hk _) (catmap 1 (map (i \ as i == '_ ? [((ms i) 1)] ()) (jot #as)))
-      (late? D) (ung D @ ['pi A _] (!(el-open? (el-rb en 0 d A)) && (: k (hk 0) (two? k && all (m \ elem <m k) (el-metas (el-rb en 0 d D))))) 0)
+      (late? D) (ung D @ ['pi A _] (!(el-vopen? d A) && (: k (hk 0) (two? k && all (m \ elem <m k) (el-vmetas d D)))) 0)
       (lam? a) (two? a && <a == 'lam)
       (try late i a)
       (? (two? (peep ts i 0) || hole? a || late && !(lam? a)) 0
-         (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
-          (? (open && !(late && late? D)) (? (needs-goal? a || a = 'rfl) 0
-               (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1)))
-             (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1)))))
+         (: D0 (dom i) open (el-vopen? d D0)
+          (? (open && !(late && late? D0)) (? (needs-goal? a || a = 'rfl) 0
+               (: D (Z D0) b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1)))
+             (: b (el cx en d a (Z D0)) (pin ts i [b], el-solve (ms i) (el-vof en b), 1)))))
       (pass late) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try late i a))) n) (go 0 as 0))
       (loop _) (pass 0 > 0 || pass 1 > 0 ? (loop 0) 0)
       (arg i a) (peep ts i 0 @ b (two? b ? <b (hole? a ?
