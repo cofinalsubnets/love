@@ -369,7 +369,7 @@
            "no_stack_protector" 1 "__no_stack_protector__" 1 "stack_protect" 1 "__stack_protect__" 1
            "no_profile_instrument_function" 1 "__no_profile_instrument_function__" 1
            "constructor" 1 "__constructor__" 1 "destructor" 1 "__destructor__" 1
-           "signal" 1 "__signal__" 1 "interrupt" 1 "__interrupt__" 1}
+           "signal" 1 "__signal__" 1 "interrupt" 1 "__interrupt__" 1 "preserve_all" 1 "__preserve_all__" 1}
    ; a word counts inside an __attribute__((..)) group (a at the depth it opened, else -1), never
    ; as a parameter's name: `int used` is no attribute. _Alignas is a keyword, counted anywhere
    (hdhits ts)
@@ -397,7 +397,7 @@
                  pin t 'ainl (),                  ; always_inline function names
                  pin t 'noinl (),                 ; noinline function names
                  pin t 'nopro (),                 ; no_profile_instrument_function names: clang splices only always_inline into them
-                 pin t 'isrs {},          ; avr's interrupt handlers: name -> signal | interrupt
+                 pin t 'isrs {},          ; avr's interrupt handlers: name -> signal | interrupt | keep (preserve_all)
                  pin t 'enums {},         ; enum constant -> value
                  pin t 'etys {},          ; enum constant -> its enum's type, when a value is past int
                  pin t 'declaring {},     ; the names being declared now (C11 6.2.1p7)
@@ -2693,7 +2693,8 @@
         (hwin hw "no_profile_instrument_function" "__no_profile_instrument_function__" ? (pin ps 'curnopro 1))),
      (peep ps 'curused () ? () (hwin hw "used" "__used__" ? (pin ps 'curused 1))),
      (peep ps 'curisr () ? ()
-        (? (hwin hw "interrupt" "__interrupt__") (pin ps 'curisr 'interrupt) (hwin hw "signal" "__signal__") (pin ps 'curisr 'signal))),
+        (? (hwin hw "interrupt" "__interrupt__") (pin ps 'curisr 'interrupt) (hwin hw "signal" "__signal__") (pin ps 'curisr 'signal)
+           (hwin hw "preserve_all" "__preserve_all__") (pin ps 'curisr 'keep))),
      (peep ps 'curctor () ? ()
         (hwin hw "constructor" "__constructor__" || hwin hw "destructor" "__destructor__" ? (pin ps 'curctor (ctorat? ts)))),
      (peep ps 'curalign () ? ()

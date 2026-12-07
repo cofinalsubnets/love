@@ -3256,25 +3256,50 @@
    (xtpool g fs) (xt? g ? (xtla g fs) fs)
    ; an avr interrupt handler: r0, r1 and SREG, then the call-clobbered pairs, kept around the
    ; fn's own frame, r1 zeroed; interrupt opens the gate again (sei) once they are kept; each ret a
-   ; reti. a body with no call and no asm keeps only Z, holo's scratch, and the pairs its registers name
+   ; reti. a preserve_all fn keeps the pairs alone, but its answer's, and rets. each keeps only Z,
+   ; holo's scratch, and the pairs it writes: those its registers name and its callees' -- a
+   ; preserve_all fn's or a wrapped helper's answer, __csave's X and Z, an earlier strong fn of the
+   ; unit its own (clobs) -- any other call, or an asm, all of them
+   (avouts sz) (? (sz < 1) () (sz <= 2) [24] (sz <= 4) [22 24] [18 20 22 24])
    (loisr g fs)
-    (peep (g 'isrs) (g 'fn) () @ (() || (_ && !(two? fs))) fs
-     k (: ab (cite 'holo 'avr-bytes) (a mn ops) (ab 'avr5 mn ops)
+    (? !(av? g && two? fs) fs
+       (: ab (cite 'holo 'avr-bytes) (a mn ops) (ab 'avr5 mn ops)
           pm (cite 'holo 'avr-preg)
+          k (peep (g 'isrs) (g 'fn) ())
           gate [(a 'sei ()) (a 'cli ())]
+          labs (foldl (t \ f \ (f @ ('label x) (pin t x 1) _ t)) {} fs)
+          (nm c) (string? c ? c (show c))
+          (rsz f) (<(peep (g 'sigs) f ['void ()]) @ 'void 0 t (tsz g t))
+          (cost c0) (: c (nm c0)
+                       (? (peep (g 'isrs) c () = 'keep) (avouts (rsz c))
+                          (elem c ["__csave" "__csavef"]) [26 30]
+                          (starts? c "__crest") ()
+                          (peep (cite 'moon 'avr-houts) c () @ () (g 'clobs != () && nelem c (g 'weaks) ? (peep (g 'clobs) c 'all) 'all)
+                                                             o (filter (n \ n % 2 = 0) o))))
+          (un a b) (b = 'all ? 'all (foldl (x \ p \ (elem p x ? x (p . x))) a b))
+          ; a raw ldi writes its own pair; sei and cli none
+          (rawc bs) (? (elem bs gate) ()
+                       (#bs = 2 && charm? (bs 0) && charm? (bs 1) && bs 1 >> 4 = 14) [(16 + (bs 0 >> 4)) // 2 * 2]
+                       'all)
           (walk x acc) (? !(two? x) (peep pm x () @ () acc p (p < 28 && nelem p acc ? (p . acc) acc))
-                          (<x = 'raw) (elem <>x gate ? acc 'all)
-                          (elem <x '(call callr jmpr jmpt asm)) 'all
+                          (<x = 'raw) (un acc (rawc <>x))
+                          (<x = 'call) (un acc (cost <>x))
+                          (<x = 'jmp && !(labs <>x)) (un acc (cost <>x))
+                          (elem <x '(callr jmpr asm)) 'all
+                          (<x = 'cuse) acc
                           (foldl (a \ y \ (a = 'all ? a (walk y a))) acc x))
           us (g 'hasasm ? 'all (walk fs []))
-          cs (us = 'all ? [18 19 20 21 22 23 24 25 26 27 30 31]
-                (catall (map (p \ [p (p + 1)]) (filter (p \ p = 30 || elem p us) [18 20 22 24 26 30]))))
+          _ (g 'clobs != () ? (pin (g 'clobs) (g 'fn) (us = 'all ? 'all (filter (p \ 18 <= p) us))))
+          os (k = 'keep ? (avouts (rsz (g 'fn))))
+          cs (catall (map (p \ [p (p + 1)]) (filter (p \ nelem p os && (us = 'all || p = 30 || elem p us)) [18 20 22 24 26 30])))
           (ps mn l) (catall (map (n \ a mn [['r n]]) l))
-          in ['raw (catall [(ps 'push [0 1]) (a 'in [['r 0] ['im 0x3f]]) (ps 'push [0]) (a 'eor [['r 1] ['r 1]])
-                            (ps 'push cs) (k = 'interrupt ? (a 'sei ()) ())])]
-          out ['raw (catall [(ps 'pop (rev cs)) (ps 'pop [0]) (a 'out [['im 0x3f] ['r 0]]) (ps 'pop [1 0]) (a 'reti ())])]
+          in ['raw (? (k = 'keep) (ps 'push cs)
+                      (catall [(ps 'push [0 1]) (a 'in [['r 0] ['im 0x3f]]) (ps 'push [0]) (a 'eor [['r 1] ['r 1]])
+                               (ps 'push cs) (k = 'interrupt ? (a 'sei ()) ())]))]
+          out ['raw (? (k = 'keep) (catall [(ps 'pop (rev cs)) (a 'ret ())])
+                       (catall [(ps 'pop (rev cs)) (ps 'pop [0]) (a 'out [['im 0x3f] ['r 0]]) (ps 'pop [1 0]) (a 'reti ())]))]
           (go l) (l @ (f . u) (? (f = '(ret)) (out . go u) (f @ ('label _) (f . in . map (x \ x = '(ret) ? out x) u) (f . go u))) _ ())
-          (go fs)))
+          (k = () ? fs (go fs))))
    ; avr -Os: the saves ride __csave and __crestL when that lays fewer bytes than the pushes and
    ; pops. __csave runs first, above any frame record; each exit's pops (csframe's run mirrored) go,
    ; its frame comes down, and __crestL lays the ret. a frame of at most 255 bytes rides the helpers

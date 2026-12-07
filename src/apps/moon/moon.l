@@ -1140,7 +1140,8 @@
        ws (map string (['exit '__do_copy_data '__do_clear_bss] + vs))
        (objelf 'avr (catall fs) () ws () ws () () () () ()))
    ; the integer helpers keep every register but their answers, whatever a caller's compiler
-   ; assumes of them: each saves the rest of the call-clobbered set around divmod.c's body.
+   ; assumes of them: the C bodies are preserve_all, keeping what they write, so a helper is a jmp
+   ; to its body, or the moves below with what they overwrite kept around a call.
    ; the widening multiplies take gcc's registers, a short in r19:r18 or r27:r26, a long in
    ; r21:r18, moved (movw to from) to where the body's C calling convention wants them. they
    ; are their own member, avrmul.o over mul.c, so a link that wants none pays for none.
@@ -1151,17 +1152,23 @@
    ; avrbit.o: popcount, parity, clz, ctz, ffs and bswap over bits.c, each operand where its body wants it
    avr-dis '(__muldi3 __mulsidi3 __umulsidi3 __divdi3 __udivdi3 __moddi3 __umoddi3 __ashldi3 __ashrdi3 __lshrdi3
              __floatdisf __floatundisf __fixsfdi __fixunssfdi)
+   ; a member's wrapped helpers, [name answer-registers moves]
+   (avr-hs nm)
+    (: hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
+       (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
+          (nm = "avrbit.o")
+           (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
+                '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
+                  __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
+          (elem nm ["avrdi.o" "avrcsv.o"]) ()
+          (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
+          [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]]))
+   ; every wrapped helper's answer registers by its name: a call to one writes those alone
+   avr-houts (foldl (t \ m \ foldl (t2 \ h \ pin t2 (show <h) <>h) t (avr-hs m)) {}
+                    (["avrhw.o" "avrmul.o" "avrbit.o"] + map (h \ "avr\(h).o") avr-dis))
    (avr-hw nm)
     (: ab (cite 'holo 'avr-bytes)
-       hl '(22 23 24 25) dl '(18 19 20 21 22 23 24 25) sl '((24 18) (22 26)) ll '((22 20) (20 18) (24 26))
-       hs (? (nm = "avrmul.o") [['__umulhisi3 hl sl] ['__mulhisi3 hl sl] ['__usmulhisi3 hl sl] ['__muluhisi3 hl ll] ['__mulshisi3 hl ll]]
-             (nm = "avrbit.o")
-              (map (h \ [h (elem h '(__bswapsi2 __bswapdi2) ? (h = '__bswapsi2 ? hl dl) '(24 25)) ()])
-                   '(__popcounthi2 __parityhi2 __clzhi2 __ctzhi2 __ffshi2 __popcountsi2 __paritysi2 __clzsi2 __ctzsi2 __ffssi2
-                     __bswapsi2 __popcountdi2 __paritydi2 __clzdi2 __ctzdi2 __ffsdi2 __bswapdi2))
-             (elem nm ["avrdi.o" "avrcsv.o"]) ()
-             (starts? nm "avr__") (name (snip nm 3 (#nm - 2)) @ h [[h (elem h '(__floatdisf __floatundisf) ? hl dl) ()]])
-             [['__udivmodhi4 hl ()] ['__divmodhi4 hl ()] ['__udivmodsi4 dl ()] ['__divmodsi4 dl ()] ['__mulsi3 hl ()]])
+       hs (avr-hs nm)
        (s8 h o1 o2) [['label h] ['raw (catall ([(ab 'avr5 'eor '((r 0) (r 0))) (ab 'avr5 'sbrc '((r 26) (im 7))) (ab 'avr5 'com '((r 0)))
                                                  (ab 'avr5 o1 '((r 18) (r 26)))] + map (i \ ab 'avr5 o2 [['r (19 + i)] '(r 0)]) ^7))] '(ret)]
        (chain h o1 o2) [['label h] ['raw (catall (map (i \ ab 'avr5 (i = 0 ? o1 o2) [['r (18 + i)] ['r (10 + i)]]) ^8))] '(ret)]
@@ -1196,12 +1203,12 @@
                       + map (i \ ab 'avr5 (i = 0 ? 'add 'adc) [['r (18 + i)] ['r (18 + i)]]) ^8
                       + [(ab 'avr5 'adc '((r 18) (r 1))) (ab 'avr5 'dec '((r 16))) (ab 'avr5 'brne '((rel -22))) (ab 'avr5 'pop '((r 16)))]))]
                '(ret)]])
-       (keep outs) (filter (n \ nelem n outs) '(18 19 20 21 22 23 24 25 26 27 30 31))
        (one [h outs mvs])
-        (: ks (keep outs)
-           [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
-            ['call (name ("__c" + snip (string h) 1 #(string h)))]
-            ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)])
+        (: ks (filter (n \ nelem n outs) (catall (map ([d _] \ [d (d + 1)]) mvs)))
+           bd (name ("__c" + snip (string h) 1 #(string h)))
+           (? !(two? mvs) [['label h] ['jmp bd]]
+              [['label h] ['raw (catall (map (n \ ab 'avr5 'push [['r n]]) ks + map ([d s] \ ab 'avr5 'movw [['r d] ['r s]]) mvs))]
+               ['call bd] ['raw (catall (map (n \ ab 'avr5 'pop [['r n]]) (rev ks)))] '(ret)]))
        ns (map (h \ string <h) hs + map (r \ string (<r 1)) rs)
        (objelf 'avr (catall (map one hs + rs)) () ns () () () () () () ()))
    ; the driver's libc: a link still owing strong symbols pulls moonlibc + lm + sys, compiled
