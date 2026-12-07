@@ -4742,7 +4742,7 @@
    ; -- a small counted loop unrolled: for (T k = A; k < B; k++) of at most 16 trips, its copies small
    ; in all, a body that neither writes k, takes its address, nor leaves early. each copy reads k as
    ; its literal and spells its own locals apart. a body indexing a small local array by k may run
-   ; larger: its copies are what lets sra seat the array --
+   ; larger: its copies are what lets sra seat the array. under -Os only such a loop unrolls --
    (unrl g f)
     (: tm (gtm g)
        (size x) (? (atom? x) 1 (<x = 'loc) 0 (foldl (a \ y \ a + size y) 0 x))   ; a line mark weighs nothing
@@ -4799,7 +4799,8 @@
                  (: t (trip ini cnd stp)
                     n (two? t ? (t 3 - t 2) -1)
                     b2 (walk body)
-                    (? (n < 0 || 16 < n || (akx? b2 <t ? 2048 512) < n * size b2 || nogo? b2 <t) ['for ini cnd stp b2]
+                    (? (n < 0 || 16 < n || (akx? b2 <t ? 2048 512) < n * size b2 || nogo? b2 <t || (osz? g && !(akx? b2 <t)))
+                       ['for ini cnd stp b2]
                        (: ds (dnames b2)
                           ['blk (map (i \ copy b2 <t <>t (t 2 + i) ds) ^n)])))
                 (map walk x)))
