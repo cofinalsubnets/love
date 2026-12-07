@@ -1,7 +1,9 @@
 ; src/inle/tasks.l -- a task as a process: the shell's stages run in its heap, each a
 ; twirled task with its own stdio, group and status; the kernel's processes are these.
-; lcat.l lays it as one literal; kmain.c runs it on the egg lane, main.c bakes it.
-(: task-grp {} task-ends {} task-died {} task-held {}
+; lcat.l lays it as one literal for kmain.c, which runs it at boot; a hosted image carries it,
+; raised where a shell with no fork runs its first stage (lush's sh-tasks)
+(module 'tasks
+(: task-grp {} task-ends {} task-died {} task-held {} task-on {}
    task-close (cite 'posix 'close)
    task-pause (cite 'task 'pause) task-resume (cite 'task 'resume)
    (task-slot w n) (? !(two? w) () (n = 0) <w (task-slot >w (n - 1)))
@@ -79,4 +81,28 @@
                    (go >m a b c))))
         go)
       fdm -1 -1 -1)
-   (task-fdw x) (charm? x ? (x < 0 ? -1 x) -1))
+   (task-fdw x) (charm? x ? (x < 0 ? -1 x) -1)
+   ; aim main.c's spawn doors at tasks, once: a shell's own stage (['thunk f]) runs as a task,
+   ; a program started inside one takes the stdio that task wears, and wait and still answer
+   ; for them. a kernel's doors run tasks already (kposix.l pins task-on)
+   (task-doors-on _)
+     (? (peep task-on 0 0) 0
+        (: (th? a) (two? a && <a = 'thunk)  (nofg gp) 0
+           (run a f0 f1 f2 pg fg) (task-run [<>a] a f0 f1 f2 pg fg nofg)
+           (io i o e) (: (one n f) (charm? f && 0 <= f ? [(n . f)] ()) (one 0 i + (one 1 o + one 2 e)))
+           (host a m cl pg fg) (spawnmap0 a (task-worn m) cl pg fg)
+           _ (pin task-on 0 1)
+           _ (pin seat-doors 0 (\ a (? (th? a) (run a -1 -1 -1 -1 0)
+                                      (two? (worn ())) (host a () () -1 0)
+                                      (spawn0 a))))
+           _ (pin seat-doors 1 (\ a i o e cl pg fg
+                                  (? (th? a) (run a (task-fdw i) (task-fdw o) (task-fdw e) pg fg)
+                                     (two? (worn ())) (host a (io i o e) cl pg fg)
+                                     (spawnio0 a i o e cl pg fg))))
+           _ (pin seat-doors 2 (\ a m cl pg fg
+                                  (th? a ? (task-map m (\ x y z (run a x y z pg fg)))
+                                     (host a m cl pg fg))))
+           _ (pin seat-doors 3 (\ p (task? p ? (task-wait p) (wait0 p))))
+           (pin seat-doors 5 (\ p s (? (task? p) (task-still p s)
+                                        (charm? p && p < 0 && two? (task-members -p)) (task-still p s)
+                                        (still0 p s))))))))

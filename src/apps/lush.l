@@ -1403,6 +1403,9 @@
    (sh-dotl? w) (: n #w (2 < n && snip w (n - 2) n = ".l"))
    ; inle and wasm fork only in a process whose kernel copies it (posix's forks); elsewhere a stage is a task
    (sh-forkseat? _) (? (elem 'love-os (names ())) (!(elem (ev 'love-os) '(inle wasm)) || ?(cite 'posix 'forks)) 1)
+   ; ..and a stage is a task once the tasks module (src/inle/tasks.l) has aimed the spawn doors
+   ; at them: raised at the first, a no-op after it and on a kernel, whose doors are its own
+   (sh-tasks _) (cite 'tasks 'task-doors-on 0)
    ; a .l script's #! line -> the argv it starts under, or () when that is not this
    ; binary (env's love by PATH, a spelled path by stat)
    (sh-shebang S p)
@@ -1904,7 +1907,7 @@
                 spawnmap (sh-spawnv S (st 1)) fm allclose pg fgi)))
          ; no fork: the stage runs as a task on a copy of our state
          !(sh-forkseat? 0)
-          (spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
+          (sh-tasks 0, spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
                     base allclose pg fgi)
          (: p (fork 0)
             (? (p = 0)
