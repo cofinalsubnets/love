@@ -49,8 +49,8 @@ void k_exception(struct k_frame *fr) {
 // touching nothing but I/O ports. input rides IRQ4 into kb_int's queue, bytes verbatim
 #define COM1 0x3f8
 
-// once from kmain, after archinit (the IDT is live)
-void serial_init(void) {
+// 115200 8N1 with the FIFO on, then ier
+static void serial_line(uint8_t ier) {
   k_outb(COM1 + 1, 0x00);    // interrupts off while configuring
   k_outb(COM1 + 3, 0x80);    // DLAB: address the divisor latch
   k_outb(COM1 + 0, 0x01);    // divisor low  = 1  -> 115200 baud
@@ -58,7 +58,12 @@ void serial_init(void) {
   k_outb(COM1 + 3, 0x03);    // 8 bits, no parity, 1 stop; DLAB off
   k_outb(COM1 + 2, 0xc7);    // FIFO: enable, clear, 14-byte threshold
   k_outb(COM1 + 4, 0x0b);    // DTR, RTS, OUT2 (OUT2 gates the IRQ line)
-  k_outb(COM1 + 1, 0x01); }  // IER: interrupt when receive data arrives
+  k_outb(COM1 + 1, ier); }
+
+// once from kmain, after archinit (the IDT is live): an interrupt when receive data arrives
+void serial_init(void) { serial_line(0x01); }
+// a firmware's guest: the same line, no interrupt, since the firmware owns them
+void serial_guest(void) { serial_line(0x00); }
 
 // the mc146818 RTC: no door answers a boot date, so (clock 0) is a date only through this.
 // -> unix seconds, or 0 when the chip says nothing
@@ -89,10 +94,15 @@ uint64_t k_rtc(void) {
   return (uint64_t) (civil_days(2000 + (int64_t) y, mo, d) * 86400
                      + h * 3600 + mi * 60 + s); }
 
+// a port that once never came ready is left alone: each byte would wait the bound out
+static bool serial_dead;
 void serial_putc(int c) {
+  if (serial_dead) return;
   if (c == '\n') serial_putc('\r');
   // bounded, so an absent or wedged port cannot hang output
-  for (int i = 0; i < 100000 && !(k_inb(COM1 + 5) & 0x20); i++) {}
+  int i = 0;
+  while (i < 100000 && !(k_inb(COM1 + 5) & 0x20)) i++;
+  if (i == 100000) { serial_dead = true; return; }
   k_outb(COM1, (uint8_t) c); }
 
 // IRQ4, from uart_isr: one interrupt can cover several bytes, so drain the FIFO

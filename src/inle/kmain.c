@@ -109,6 +109,9 @@ static char const src_crewlist[] =
 #include "crewlist.h"
 ;
 
+// COM1 for a firmware's guest, where the seat has one (x64)
+__attribute__((weak)) void serial_guest(void) { }
+
 void kmain(void) {
 #if defined(__x86_64__)
  // before any other C: a struct copy may be movups, a silent triple fault while SSE is masked
@@ -124,7 +127,7 @@ void kmain(void) {
  if (!guest) archinit();
  // the door's date, else the RTC, reachable once archinit has mapped it
  if (!kboot.date) kboot.date = k_rtc();
- if (!guest) serial_init();
+ if (!guest) serial_init(); else serial_guest();
  // only meminit is required: without fbinit or cbinit the kernel runs on serial alone
  if (meminit()) {
   if (fbinit()) cbinit();        // the framebuffer console
