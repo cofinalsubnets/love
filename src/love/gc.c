@@ -270,11 +270,11 @@ static bool gen_minor(struct g *g, word *sto, uintptr_t slen, word *scan, word *
  return X.over; }
 
 // the pool a major leaves for v survivors: f of them again plus a nursery's promotion n, in
-// whole steps -- gcsize.v's target, whose bounds hold only while this is it
+// whole steps -- gcsize.l's target, whose bounds hold only while this is it
 static uintptr_t gc_target(uintptr_t n, uintptr_t v, uintptr_t step) {
  uintptr_t const w = v + v * gc_fn / gc_fd + n + 16, t = (w + step - 1) / step * step;
  return t < step ? step : t; }
-// the nursery's ceiling: q of the live set, at least its floor -- gcsize.v's ncap
+// the nursery's ceiling: q of the live set, at least its floor -- gcsize.l's ncap
 static uintptr_t gc_ncap(struct g *g) {
  uintptr_t const c = g->major_live0 * gc_qn / gc_qd;
  return c < g->minor0 ? g->minor0 : c; }
@@ -299,7 +299,7 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  uintptr_t used = (uintptr_t)(g->major_hp - g->major_base), young = (uintptr_t)(g->hp - (word*) g->end),
            svu = (uintptr_t)(g->sv_hp - g->sv_base),
            need = used + young + svu + (g->symbols ? map_back_words(sc) + tab_req : 0) + nf * Width(struct fz),
- // the to-space (gcsize.v's lone block): the worst case and a promotion past it, or the
+ // the to-space (gcsize.l's lone block): the worst case and a promotion past it, or the
  // last survivors' target where that is more
            step = g->major0, nr = (uintptr_t) g->len + req0,
            hold = need + nr + 16, prior = gc_target(nr, g->major_live0, step),
@@ -375,7 +375,7 @@ struct g *gen_grow(struct g *g, uintptr_t len1) {
  love_realloc(g, 0);
  return h; }
 
-// the survivors' room: none at the budget's edge, where the pools keep gcsize.v's bounds;
+// the survivors' room: none at the budget's edge, where the pools keep gcsize.l's bounds;
 // else what the last minors wanted, up to the nursery: no minor keeps more
 static uintptr_t sv_size(struct g *g) {
  if (at_share(g)) return 0;
@@ -413,7 +413,7 @@ static struct g *please_(struct g *g, uintptr_t req0) {
   // a pool that got its ask no longer forces a major, or the collector latches into majors
   if (!tight && (uintptr_t)((g->major_base + g->major_len) - g->major_hp) < (uintptr_t) g->len + req0 + 16)
    __builtin_trap();
-  // the pool is at most its survivors' target, the one gcsize.v's bounds are proved for
+  // the pool is at most its survivors' target, the one gcsize.l's bounds are proved for
   if (g->major_len > gc_target((uintptr_t) g->len + req0, g->major_live0, g->major0))
    __builtin_trap();
 #endif
@@ -489,7 +489,7 @@ static struct g *please_(struct g *g, uintptr_t req0) {
   uintptr_t fr = (uintptr_t)((g->major_base + g->major_len) - g->major_hp),
             fit = fr > req0 + 16 ? (fr - req0 - 16) / (at_share(g) ? 2 : 1) : 0;
   if (arena > fit) arena = fit; }
- // gcsize.v's minor rule: up to q of the live set, while the pool holds its promotion
+ // gcsize.l's minor rule: up to q of the live set, while the pool holds its promotion
  if (arena > len1) {
   uintptr_t const c = gc_ncap(g), fr = (uintptr_t) ((g->major_base + g->major_len) - g->major_hp),
                   fit = fr > req0 + 16 ? fr - req0 - 16 : 0, top = c < fit ? c : fit;
@@ -498,7 +498,7 @@ static struct g *please_(struct g *g, uintptr_t req0) {
  if (arena < g->minor0) arena = g->minor0;
  if (arena < req) arena = req;                                 // the pending allocation fits
 #ifdef LvGcCheck
- // past its ceiling only to hold the request: gcsize.v's bounds assume it
+ // past its ceiling only to hold the request: gcsize.l's bounds assume it
  if (arena > len1 && arena > gc_ncap(g) && arena > req) __builtin_trap();
 #endif
  if (arena == len1) return g;

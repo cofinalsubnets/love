@@ -2,6 +2,7 @@
 ; the carried tarball, cook driven with this kernel as the toolchain, and the module linked
 ; under the seat's collector budget -- what `love site` does on the page. a
 ; task shares no environment with its spawner here, so what cook is told goes on its line.
+(borrow 'posix)
 (: (run-in dir argv) (: here (cwd 0) _ (chdir dir) p (spawn argv) st (charm? p ? (wait p) 1)
                         (chdir here, st))
    nest ("/home/love-" + love-version)

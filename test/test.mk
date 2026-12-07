@@ -9,7 +9,7 @@
   test_cct32 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
-  test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gc test_gcheck test_gcstress test_gcstress_full \
+  test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gcheck test_gcstress test_gcstress_full \
   test_gates test_gen test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
@@ -35,7 +35,7 @@ test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep 
 
 # the core's gate: test_extra's local, unheavy lanes
 test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm test_uukind \
-	test_gc test_extract test_big test_mx test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
+	test_extract test_big test_mx test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
@@ -44,7 +44,7 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
 test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm \
-	test_uukind test_gc test_gcheck test_gcstress test_extract test_big test_mx \
+	test_uukind test_gcheck test_gcstress test_extract test_big test_mx \
 	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_sfdisk test_holo test_holowasm test_as \
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
@@ -967,7 +967,7 @@ LEAN     ?= $(lean_at)
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
 
 ifeq ($(COQC),)
-test_proof test_gc test_gen test_uugen test_mx:
+test_proof test_gen test_uugen test_mx:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs rocq/coqc)"
 else
 # spec.v -- test/spec.l's headline laws in Rocq, kept for test_gen and test_extract; always
@@ -984,7 +984,7 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v gcsize.v extract.v big.v) \
+rocq_srcs = $(addprefix test/proof/rocq/,spec.v extract.v big.v) \
   src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
@@ -994,11 +994,6 @@ $(rocq_kept): test/proof/rocq/%.vo: test/proof/rocq/%.v $(rocq_ver) $(rocq_std)/
 	@cd test/proof/rocq && $(coqc) -q -R . "" $*.v
 test_proof: $(rocq_kept)
 	@echo "test_proof: spec.v check (the .vo IS the evidence, so a re-run is quiet)"
-# gcsize.v -- the pools stay bounded; the minor's soundness is test/uugc.l's
-test_gc: $(rocq_std)/.built
-	@echo TEST test/proof/rocq/gcsize.v "(coqc)"
-	@$(coqc) -q test/proof/rocq/gcsize.v
-	@$(call vclean,gcsize)
 # src/tools/spec2coq.l turns test/spec.l's numeral facts into gen.v, regenerated every run
 test_gen: host $(rocq_kept)
 	@echo 'LOVE	'test/proof/rocq/gen.v "(src/tools/spec2coq.l on $m)"
@@ -1127,10 +1122,11 @@ $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
 test_uuproof: host
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull)"
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
 	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uupatch.l test/proof/uu/pull.l; \
-	  echo '(puts "pull: ok") (putc 10)'; } | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok"
+	  echo '(puts "pull: ok") (putc 10)'; cat test/proof/uu/lin.l test/proof/uu/gcsize.l; } \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok"
 # prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
 .PHONY: boxgen
 boxgen: host
@@ -1478,6 +1474,8 @@ test_holowasm: host
 	@$(NODE) test/holo/loader.mjs out/.holo3.wasm
 	@echo TEST test/gate/wasmdrop.sh "(the wasm link's drop)"
 	@$(gsh) test/gate/wasmdrop.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/wasmsw.sh "(a dense switch is a br_table)"
+	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json

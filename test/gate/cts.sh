@@ -24,7 +24,6 @@ esac
 
 # the roster, one line each: <number> <cause>. these hold on every target
 roster_refuses='
-00201 a ## paste that MAKES a macro name, which is then invoked with arguments
 00204 a struct of long doubles: x64 refuses its va_arg, a binary128 one (a64 rv64 wasm) refuses it by value
 00216 designated RANGE initializers -- [1 ... 5] = v
 '
