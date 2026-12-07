@@ -45,6 +45,10 @@
    _ (load (open "test/uuencmem.l" "r"))
    _ (load (open "test/uuencli.l" "r"))
    _ (load (open "test/proof/uu/pull.l" "r"))
+   _ (load (open "test/proof/uu/lin.l" "r"))
+   _ (load (open "test/proof/uu/gcsize.l" "r"))
+   _ (load (open "test/proof/uu/ring.l" "r"))
+   _ (load (open "test/proof/uu/spec.l" "r"))
    _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
    bs (intern "\\")
    sugar (cite 'uu 'sugar)
@@ -85,8 +89,14 @@
                         (? (two? F && <F = 'test) (kids >F acc)
                            (deq? F || elq? F || axq? F) (entry F . acc) acc)))
                       (rev acc))
-   (app2 a b) (two? a ? (<a . app2 >a b) b)   ; not `cat`: the local cat is the string fold
-   ents (gather (app2 (reads (open "test/uu.l" "r")) (app2 (reads (open "test/uuind.l" "r")) (app2 (reads (open "test/uuhom.l" "r")) (app2 (reads (open "test/uuhomgen.l" "r")) (app2 (reads (open "test/uuhomlaw.l" "r")) (app2 (app2 (reads (open "test/uuinf.l" "r")) (app2 (reads (open (uvd + "uuinfvc.l") "r")) (app2 (reads (open "test/uuzb.l" "r")) (app2 (reads (open (uvd + "uuzbvc.l") "r")) (app2 (reads (open "test/uumag.l" "r")) (app2 (reads (open (uvd + "uumagvc.l") "r")) (app2 (reads (open "test/uuzx.l" "r")) (reads (open (uvd + "uuzxvc.l") "r"))))))))) (app2 (reads (open "test/uusplgen.l" "r")) (app2 (reads (open "test/uuspllaw.l" "r")) (app2 (reads (open "test/uulay.l" "r")) (app2 (reads (open "test/uugc.l" "r")) (app2 (reads (open "test/uupatch.l" "r")) (app2 (reads (open "test/uuwm.l" "r")) (app2 (reads (open "test/uuwmlaw.l" "r")) (app2 (reads (open "test/uukind.l" "r")) (app2 (reads (open "test/uukindlaw.l" "r")) (app2 (reads (open "test/uumx.l" "r")) (app2 (reads (open "test/uumxlaw.l" "r")) (app2 (reads (open "test/uuval.l" "r")) (app2 (reads (open "test/uuvalband.l" "r")) (app2 (reads (open "test/uuvallaw.l" "r")) (app2 (reads (open "test/uuenc.l" "r")) (app2 (reads (open "test/uuencmem.l" "r")) (app2 (reads (open "test/uuencli.l" "r")) (reads (open "test/proof/uu/pull.l" "r"))))))))))))))))))))))))) ())
+   ents (gather (catmap (f \ reads (open f "r"))
+     ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
+      (uvd + "uuinfvc.l") "test/uuzb.l" (uvd + "uuzbvc.l") "test/uumag.l" (uvd + "uumagvc.l") "test/uuzx.l"
+      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
+      "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
+      "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
+      "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
+      "test/proof/uu/spec.l"]) ())
 
    ; a gathered def must be whole (a paren slip reads () as the term) and pinned (a partial
    ; defn is a truthy closure that pins nothing). `== ()`, not `!`: a term of 0 is legal.
@@ -180,8 +190,11 @@
                 (cat ["Inductive " (rocqn (e 1)) (binds ps) " : " (two? is ? ("forall" + binds is + ", ") "") "Type :="
                       (cat (map (c \ "\n  | " + rocqn <c + " : " + (two? (c 1) ? ("forall" + binds (c 1) + ", ") "") + u2c (c 2)) cs))
                       ".\n"]))
-               (cat ["Definition " (rocqn (e 1)) " : " (u2c (e 2)) " :=\n"
+               (cat [(peep mono (e 1) 0 ? "#[universes(polymorphic=no)] " "") "Definition " (rocqn (e 1)) " : " (u2c (e 2)) " :=\n"
                      "  " (u2c (e 3)) ".\n"]))
+   ; lin's certificate lives at one level, and polymorphic its every use instantiates and
+   ; constrains a hundred universes
+   mono (foldl (t \ e \ pin t (e 1) 1) {} (gather (reads (open "test/proof/uu/lin.l" "r")) ()))
    exports (foldr (\ e a (peep keep (e 1) 0 ? (e . a) a)) () ents)
 
    _ (dot (cat [
@@ -253,10 +266,10 @@
                        (c != () && two? a && <<a != () && <<<a = <c ? ([c (e . <a 1)] . >a) ([c [e]] . a))))
                () exports)
    _ (foldl (\ i r (r @ [c es] (c = () ? (dot (emit <es), i) (dot (section i c es), i + 1)))) 0 runs)
-   ; --- the bridge: uu's nat ops restated on Nat.* (spec.v's vocabulary), tactic proofs ---
+   ; --- the bridge: uu's nat ops restated on Nat.* (Coq's vocabulary), tactic proofs ---
    _ (dot (cat ["\n"
      "(* === bridge: uu's nat ops ARE Coq's standard ones, so the laws above land on\n"
-     "   Nat.add / Nat.mul -- the operations spec.v's own laws speak. uu_add_std/uu_mul_std\n"
+     "   Nat.add / Nat.mul -- the operations Coq's own laws speak. uu_add_std/uu_mul_std\n"
      "   (induction over the shared recursion) tie them to the standard vocabulary, by which\n"
      "   the headline arithmetic laws are RESTATED on Nat.* and discharged FROM love's exports. *)\n"
      "Lemma paths_to_eq : forall (A : Type) (a b : A), paths a b -> a = b.\n"
