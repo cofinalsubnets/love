@@ -814,7 +814,7 @@
    (el-rb en s d v)
    (? (two? s && two? v && conv d v <s) (s 1)
       (atom? v) v
-      (gl? v) (el-gl en s d v)
+      (gl? v) (: u (ung v) (atom? u ? u (el-gl en s d v)))
       (: R (x \ el-rb en s d x)
          wf (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
          fd (two? wf || peep ELH 2 0 = 1 ? () (el-refold en R s d v))
@@ -954,7 +954,7 @@
    ; back under it; a level of no known type refuses it
    ; a written term of the goal or a hypothesis, convertible to v: the smallest reads for it
    (el-wfold en d v)
-   (: tg (two? v ? <v v)
+   (: tg (ung v @ u (two? u ? <u u))
       (go cs) (cs @ ([t w g _] . u) (g == tg && wtry (_ \ conv d v w && el-tyok en d t) ? [t] (go u)) ())
     (go (peep ELC 3 ())))
    (el-tyok en d t)
@@ -1257,7 +1257,7 @@
    (wcands en W t)
    (W @ [Wg Wh]
     (: ts (el-uniq (el-cat (Wg == () ? () (wsubs Wg)) (el-cat (catmap (h \ wsubs (h 1)) Wh) (catmap wsubs (wtys Wh (two? t ? (map (u \ wtry (_ \ sugar u)) t) t))))))
-       cs (catmap (t \ wfree '_ t ? () (wtry (_ \ (: v (el-vof en t) [[t v (two? v ? <v v) (el-size 0 t)]])))) ts)
+       cs (catmap (t \ wfree '_ t ? () (wtry (_ \ (: v (el-vof en t) u (ung v) [[t v (two? u ? <u u) (el-size 0 t)]])))) ts)
      (sort (map (c \ [(c 3) c]) cs) @ l (map (p \ p 1) l)))
     ())
    ; a written goal no longer the goal is dropped
