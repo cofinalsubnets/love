@@ -989,8 +989,9 @@
    ; leave; fourier-motzkin finds a multiple of each fact whose sum lsound shows impossible
    (el-lin cx en d R G t hs)
    (: (no w) (scare 'el-lin [t (R G) w])
-      ; a term read back passes as it is
-      (X e) (charm? e ? e ['el-raw e])
+      ; a term read back passes as it is, laid folded where a fold checks
+      (fo a) (: was (peep ELH 2 0) r (trap (_ \ (pin ELH 2 0, R (el-vof en a))) 0 (_ \ _ \ a)) (pin ELH 2 was, r))
+      (X e) (charm? e ? e ['el-raw (fo e)])
       (emb T) (filter (e \ conv d T (e 0)) (peep ELH 5 ()) @ (e . _) e ())
       (fact h) (el-ty cx en d (el-inf cx en d h) @
                 ['paths T a b]

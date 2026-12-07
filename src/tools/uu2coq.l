@@ -190,8 +190,11 @@
                 (cat ["Inductive " (rocqn (e 1)) (binds ps) " : " (two? is ? ("forall" + binds is + ", ") "") "Type :="
                       (cat (map (c \ "\n  | " + rocqn <c + " : " + (two? (c 1) ? ("forall" + binds (c 1) + ", ") "") + u2c (c 2)) cs))
                       ".\n"]))
-               (cat ["Definition " (rocqn (e 1)) " : " (u2c (e 2)) " :=\n"
+               (cat [(peep mono (e 1) 0 ? "#[universes(polymorphic=no)] " "") "Definition " (rocqn (e 1)) " : " (u2c (e 2)) " :=\n"
                      "  " (u2c (e 3)) ".\n"]))
+   ; lin's certificate lives at one level, and polymorphic its every use instantiates and
+   ; constrains a hundred universes
+   mono (foldl (t \ e \ pin t (e 1) 1) {} (gather (reads (open "test/proof/uu/lin.l" "r")) ()))
    exports (foldr (\ e a (peep keep (e 1) 0 ? (e . a) a)) () ents)
 
    _ (dot (cat [
