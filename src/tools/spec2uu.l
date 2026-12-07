@@ -109,13 +109,11 @@
    ; -- bindings: (: n v .. b), (@ e x b) and ((\ p .. b) a ..) as nested lets of fresh vars --
    (bind n k) (: v ("v" + show (peep vc 0 0)) _ (pin vc 0 (1 + peep vc 0 0)) o (peep vtab n 0)
                  _ (pin vtab n v) r (k v) _ (o ? (pin vtab n o) (pull vtab n 0)) r)
-   (says? n x) (? (x == n) 1 (two? x) (says? n <x || says? n >x) 0)
    (pairs l) (two? l && two? >l ? ([<l <>l] . pairs >>l) ())
    (zip2 a b) (two? a && two? b ? ([<a <b] . zip2 >a >b) ())
-   ; a `:` laid in order: distinct noms, no value reading its own row or a later one, since
-   ; letrec* answers those from outside or forever
-   (rowsok? rs) (two? rs ? (nom? (<rs 0) && !(any (r \ says? (r 0) (<rs 1)) rs) &&
-                            !(any (r \ r 0 == <rs 0) >rs) && rowsok? >rs) 1)
+   ; a `:` of integer rows laid in order: a read before its row takes the outer binding, as
+   ; a fresh var bound further in does, and a name bound again is its last row's
+   (rowsok? rs) (all (r \ nom? (r 0)) rs)
    (letof x) (? (two? x && <x == ': && two? >x)
                  (: xs >x rs (pairs (init xs)) (#xs % 2 = 1 && rowsok? rs ? [rs (last xs) 0] 0))
                 (len4? x && <x == '@ && nom? (x 2)) [[[(x 2) (x 1)]] (x 3) 1]
