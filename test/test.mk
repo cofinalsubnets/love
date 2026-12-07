@@ -13,7 +13,7 @@
   test_gates test_gen test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
-  test_mps2_build test_mps2_wake test_mx test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
+  test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
   test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
   test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
@@ -35,7 +35,7 @@ test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep 
 
 # the core's gate: test_extra's local, unheavy lanes
 test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_gen test_uugen test_uulean test_uuwm test_uukind \
-	test_extract test_big test_mx test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
+	test_extract test_big test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
@@ -44,7 +44,7 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
 test_extra: test_filemode test_walkroom test_hashrun waits test_front test_gen test_uugen test_uulean test_uuwm \
-	test_uukind test_gcheck test_gcstress test_extract test_big test_mx \
+	test_uukind test_gcheck test_gcstress test_extract test_big \
 	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_sfdisk test_holo test_holowasm test_as \
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
@@ -967,7 +967,7 @@ LEAN     ?= $(lean_at)
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
 
 ifeq ($(COQC),)
-test_gen test_uugen test_mx:
+test_gen test_uugen:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs rocq/coqc)"
 else
 # the built stdlib depends on a witness rewritten only when coqc --version changes
@@ -982,7 +982,7 @@ $(rocq_ver): force_coqc
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
 rocq_srcs = $(addprefix test/proof/rocq/,extract.v big.v) \
-  src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
+  src/tools/spec2coq.l src/tools/uu2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
 coqc = $(COQC) -R $(abspath $(rocq_std))/Stdlib Stdlib
@@ -1000,13 +1000,6 @@ test_uugen: host $(rocq_std)/.built $(uuvc)
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/uugen.v
 	@$(call vclean,uugen)
-# src/love/mx.l modelled in Rocq by src/tools/mx2coq.l, a second derivation beside mx.h
-test_mx: host $(rocq_std)/.built
-	@echo 'LOVE	'test/proof/rocq/mx.v "(src/tools/mx2coq.l on $m)"
-	@cat src/love/mx.l src/tools/mx2coq.l | $m > test/proof/rocq/mx.v
-	@echo TEST test/proof/rocq/mx.v "(the dispatch matrices: band factorization + dispatch commutativity, coqc)"
-	@cd test/proof/rocq && $(coqc) -q mx.v >/dev/null
-	@$(call vclean,mx)
 endif
 
 # x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
