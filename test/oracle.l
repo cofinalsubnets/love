@@ -1,16 +1,16 @@
-; --- ev against a transcription of spec.v's de bruijn calculus, on random closed affine terms ---
+; --- ev against a transcription of test/proof/uu/spec.l's de bruijn calculus, on random closed affine terms ---
 ; love's strategy: n-ary, cbv, weak, saturating; compared applied to marker symbols
 (: ; de Bruijn terms as tagged chains: (0 n) Var | (1 b) Lam | (2 f a) App
  (dvar n) [0 n]   (dlam b) [1 b]   (dapp f a) [2 f a]
  (dtag t) <t   (dn t) <>t   (dbody t) <>t
  (dfun t) <>t  (darg t) <>>t
 
- ; shift d c t -- bump free vars (index >= c) by d   (spec.v: shift)
+ ; shift d c t -- bump free vars (index >= c) by d   (spec.l: tshift)
  (tshift d c t)
    (? (dtag t = 0) (dn t @ k (k < c ? (dvar k) (dvar (k + d))))
       (dtag t = 1) (dlam (tshift d (c + 1) (dbody t)))
       (dapp (tshift d c (dfun t)) (tshift d c (darg t))))
- ; subst j s t -- replace var j by s, renumber survivors   (spec.v: subst)
+ ; subst j s t -- replace var j by s, renumber survivors   (spec.l: tsubst)
  (tsubst j s t)
    (? (dtag t = 0) (dn t @ k (k = j ? s (k < j ? (dvar k) (dvar (k - 1)))))
       (dtag t = 1) (dlam (tsubst (j + 1) (tshift 1 0 s) (dbody t)))
@@ -71,7 +71,7 @@
               (go (n - 1) st' (good + (ok ? 1 0)))))
       (n = go n (wheel sd) 0))
 
- ; spec.v's reduction theorems, as binary twins (beta_id / beta_const / nested / eta)
+ ; spec.l's reduction theorems, as binary twins (beta_id / beta_const / nested / eta)
  (test
   (5 = ((x \ x) 5))  (1 = ((_ \ 1) 9))  (5 = ((x \ x) ((x \ x) 5)))
   !((x \ <x) = cap)

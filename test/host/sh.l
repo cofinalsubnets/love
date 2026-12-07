@@ -130,6 +130,32 @@
 (: r (hark ["out/love" "lush" "-c" "set -u; echo $LUSH_UNDEF_QQ; echo no"])
    (test !(0 = <r)))
 
+; set: -a exports what is assigned, -f stops the glob, -o and +o by name (a lone one lists),
+; a letter or name it lacks an error that ends the script
+(t-lushes
+ [["set -a; LSA_X=5; set +a; LSA_Y=6; env | grep '^LSA_'" "LSA_X=5\n"]
+  ["set -o allexport; LSA_Z=7; env | grep '^LSA_Z'" "LSA_Z=7\n"]
+  ["(set -a; LSA_W=1); LSA_V=2; env | grep '^LSA_'" ""]
+  ["cd src/apps; set -f; echo lus*.l; set +f; echo lus*.l" "lus*.l\nlush.l\n"]
+  ["set -o noglob -u; set -o" "allexport   off\nerrexit     off\nnoglob      on\nnounset     on\nxtrace      off\n"]
+  ["set -eu; set +o" "set +o allexport\nset -o errexit\nset +o noglob\nset -o nounset\nset +o xtrace\n"]
+  ["set -euo nounset; set +o nounset; echo ok" "ok\n"]
+  ["set -z; echo no" "" 2]
+  ["set -o pipefail; echo no" "" 2]])
+; the same letters at invocation: -a is allexport there too, and --auto the mode
+(: r (hark ["out/love" "lush" "-ac" "LSA_Q=1; env | grep '^LSA_Q'"]) (test ("LSA_Q=1\n" = >r)))
+(: r (hark ["out/love" "lush" "-fc" "cd src/apps; echo lus*.l"]) (test ("lus*.l\n" = >r)))
+(: r (hark ["out/love" "lush" "--auto" "-c" "PATH=/nonexistent; printf abc | tr a-c A-C"]) (test ("ABC" = >r)))
+; sh-oneflags, the in-image door's reading of them: (1 e u x mode allexport)
+(test ([1 0 0 0 0 0] = sh-oneflags ["--auto" "-c"]) ([1 0 0 0 () 1] = sh-oneflags ["-ac"])
+      ([1 1 0 0 1 0] = sh-oneflags ["-egc"]) (() = sh-oneflags ["-qc"]))
+; a mode word, or a prefix only it has
+(test (0 = sh-modeof "--autonomous") (0 = sh-modeof "--auto") (1 = sh-modeof "--greg")
+      (2 = sh-modeof "--p") (() = sh-modeof "--") (() = sh-modeof "--autonomousx"))
+(sh-setb shS ["--prec"], test (2 = shS 'sh-mflag),
+ sh-setb shS ["--greg" "x"], test (1 = shS 'sh-mflag) (["x"] = shS 'sh-pos),
+ pin shS 'sh-mflag 0, pin shS 'sh-pos ())
+
 ; $(( .. )): C's precedence, the bases, truncation toward zero
 (t-lushes
  [["n=5; echo $((n*2)) $((2+3*4)) $(((2+3)*4)) $((0x1f)) $((010)) $((-7/2)) $((7%3))" "10 14 20 31 8 -3 1\n"]
@@ -251,6 +277,26 @@
       ([11 "src/apps/kore/" [["src/apps/kore/" "" "kore/"]]] = sh-complete shS (sh-expl "cat src/apps/ko"))
       ([11 "src/apps/lu" [["src/apps/lush.l" " " "lush.l"] ["src/apps/lux/" "" "lux/"]]] = sh-complete shS (sh-expl "cat src/apps/lu"))
       (() = sh-complete shS (sh-expl "cat src/apps/no-such")))
+; a lowercase letter takes either case when the exact case finds nothing, an uppercase one only itself;
+; LUSH_COMPLETE_CASE=sensitive keeps the exact case alone
+(test ([5 "Makefile " [["Makefile" " " "Makefile"]]] = sh-complete shS (sh-expl "cat makef"))
+      ([5 "Makefile " [["Makefile" " " "Makefile"]]] = sh-complete shS (sh-expl "cat Makef"))
+      (() = sh-complete shS (sh-expl "cat MAKEF"))
+      (() = sh-complete shS (sh-expl "cat SRC/apps/lus"))
+      ([21 "src/love/playdate/Source/" [["src/love/playdate/Source/" "" "Source/"]]] = sh-complete shS (sh-expl "cat src/love/playdate/sou"))
+      ([19 "src/love/playdate/st" [["src/love/playdate/stones.l" " " "stones.l"] ["src/love/playdate/stubs.l" " " "stubs.l"]]]
+         = sh-complete shS (sh-expl "cat src/love/playdate/s"))
+      ([19 "src/love/playdate/main.c " [["src/love/playdate/main.c" " " "main.c"]]] = sh-complete shS (sh-expl "cat src/love/playdate/m"))
+      ([14 "src/apps/lush.l " [["src/apps/lush.l" " " "lush.l"]]] = sh-complete shS (sh-expl "cat src/[a]pps/lus")))
+(sh-line shS "LUSH_COMPLETE_CASE=sensitive",
+ test (() = sh-complete shS (sh-expl "cat makef")),
+ sh-line shS "unset LUSH_COMPLETE_CASE")
+; an empty word lists what is here, a blank line takes a tab, and an empty command word nothing
+(: r (sh-complete shS (sh-expl "cat "))
+   (test (0 = <r) ("" = r 1) (any (c \ <c = "Makefile") (r 2)) !(any (c \ <c 0 = 46) (r 2))))
+(test ([0 "\t" ()] = sh-complete shS (sh-expl ""))
+      ([0 "\t" ()] = sh-complete shS (sh-expl "  "))
+      (() = sh-complete shS (sh-expl "ls | ")))
 (test ("ab" = sh-common '("abc" "abd" "ab"))
         ("~" = sh-homely ("" + getenv "HOME")))
 
@@ -457,7 +503,7 @@
 ; -a: a verb word is ours whatever PATH holds; -p: PATH alone (127); -g, the default:
 ; PATH first and ours in its gaps. LUSHFLAGS carries it to a child shell
 (test (1 = (sh-envflag shS) 0))
-(: r (hark ["out/love" "lush" "-a" "-c" "PATH=/nonexistent; printf abc | tr a-c A-C; echo; tr 2>/dev/null; echo st=$?"])
+(: r (hark ["out/love" "lush" "--auto" "-c" "PATH=/nonexistent; printf abc | tr a-c A-C; echo; tr 2>/dev/null; echo st=$?"])
    (test ("ABC\nst=2\n" = >r)))
 ; under -p echo is PATH's too, so PATH comes back before it
 (: r (hark ["out/love" "lush" "-p" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
@@ -465,10 +511,10 @@
 (: r (hark ["out/love" "lush" "--precarious" "-c" "p=$PATH; PATH=/nonexistent; tr 2>/dev/null; s=$?; PATH=$p; echo st=$s"])
    (test ("st=127\n" = >r)))
 (: r (hark ["out/love" "lush" "-c"
-            "export p=$PATH; PATH=/nonexistent; LUSHFLAGS=-p sh -c 'tr 2>/dev/null; s=$?; PATH=$p; echo st=$s'; LUSHFLAGS=-p sh -a -c 'tr 2>/dev/null; echo st=$?'; LUSHFLAGS=-p sh -g -c 'tr 2>/dev/null; echo st=$?'"])
+            "export p=$PATH; PATH=/nonexistent; LUSHFLAGS=-p sh -c 'tr 2>/dev/null; s=$?; PATH=$p; echo st=$s'; LUSHFLAGS=-p sh --auto -c 'tr 2>/dev/null; echo st=$?'; LUSHFLAGS=-p sh -g -c 'tr 2>/dev/null; echo st=$?'"])
    (test ("st=127\nst=2\nst=2\n" = >r)))
 ; -g: a PATH that names the word wins it; -a passes it by
-(: r (hark ["out/love" "lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "--auto" "-c"
             "export d=/tmp/lush-t-greg; mkdir -p $d; printf '#!/bin/sh\\necho theirs\\n' > $d/tr; chmod 755 $d/tr
              LUSHFLAGS=-g sh -c 'p=$PATH; PATH=/nonexistent; tr 2>/dev/null; echo st=$?; PATH=$d:$p; tr'
              PATH=$d:$PATH; tr 2>/dev/null; echo st=$?; rm -r $d"])
@@ -481,7 +527,7 @@
    (test ("theirs\nst=2\ntheirs\nst=127\n" = >r)))
 
 ; under -a a #! interpreter named as our verb runs as ours; -g and -p exec it as spelled
-(: r (hark ["out/love" "lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "--auto" "-c"
             "d=/tmp/lush-t-bang; mkdir -p $d
              printf '#!/nonexistent/sh\\necho sh $1\\n' > $d/a; printf '#!/nonexistent/env sh\\necho env\\n' > $d/b
              printf '#!/nonexistent/awk -f\\nBEGIN { print \"awk\" }\\n' > $d/c; printf '#!/nonexistent/notaverb\\necho no\\n' > $d/e
@@ -508,7 +554,7 @@
              command -v nosuchtool; echo st=$?
              type pwd nosuchtool 2>/dev/null; echo st=$?" "st=1\nst=1\npwd is a shell builtin\nst=1\n"]])
 ; ..and the mode: under -a an empty PATH answers the binary sh-spawnv would exec
-(: r (hark ["out/love" "lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "--auto" "-c"
             "PATH=/nonexistent; ev -n \"(borrow 'posix)\"
              a=$(which tr); b=$(ev '(selfpath 0)')
              [ \"$a\" = \"$b\" ] && echo seat || echo other
@@ -535,14 +581,14 @@
 ; ..but not stdin readers (tar too): in here ^C would kill the shell
 (test (all (\ w !(two? (sh-imgfn shS w))) '("gzip" "gunzip" "zcat" "cpio" "sort" "tar")))
 ; a failure is one command's status, and the line after it runs
-(: r (hark ["out/love" "lush" "-a" "-c"
+(: r (hark ["out/love" "lush" "--auto" "-c"
             "tar xzf /nonexistent.tgz . 2>/dev/null; echo t=$?
              libra /nonexistent-xyz.l 2>/dev/null; echo l=$?
              mkfs.vfat 2>/dev/null; echo m=$?
              echo alive"])
    (test ("t=2\nl=1\nm=2\nalive\n" = >r)))
 ; ..and a main's early answer too: mooncc's --version leaves, never quits
-(: r (hark ["out/love" "lush" "-a" "-c" "mooncc --version > /dev/null; mooncc -h > /dev/null; echo alive"])
+(: r (hark ["out/love" "lush" "--auto" "-c" "mooncc --version > /dev/null; mooncc -h > /dev/null; echo alive"])
    (test ("alive\n" = >r)))
 ; a capture of one takes the jug: no pipe, fd or child
 (: pr (sh-parse-line shS "which cc")
@@ -683,7 +729,7 @@
          (0 = (sh-selfcall? shS) ["grep" f])
          (1 = (sh-selfcall? shS) ["ls" "-l"]) (0 = (sh-selfplain? shS) "wc") (1 = (sh-selfplain? shS) "ls")))
 ; a big in-image capture parks on a full pipe, so the drain gets its turn
-(: r (hark ["out/love" "lush" "-a" "-c" "f() { cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
+(: r (hark ["out/love" "lush" "--auto" "-c" "f() { cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
    (test (0 < #(>r))))
 ; exec spawns (path . word): the child named as spelled, a miss 127
 (: r (hark ["out/love" "lush" "-g" "-c" "exec cat /nonexistent-qq 2>&1"])

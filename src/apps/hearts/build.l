@@ -54,7 +54,7 @@
    (chomp s) ((: (g i) (0 < i && s (i - 1) = 10 ? (g (i - 1)) (snip s 0 i))) #s)
    ; the wrappers' interpreter line: lush, as the commands run (a #!/bin/sh would be the host's)
    bang ("#!" + selfpath 0 + " lush\n")
-   (shc cmd) (getenv "HEARTS_SH" @ h (string? h ? [h "-c" cmd] [(selfpath 0) "lush" "-a" "-c" cmd]))
+   (shc cmd) (getenv "HEARTS_SH" @ h (string? h ? [h "-c" cmd] [(selfpath 0) "lush" "--auto" "-c" cmd]))
    (sh cmd) (peep memo cmd 0 @ a (string? a ? a
               (: r (hark (shc cmd))
                  a (two? r ? (join " " (lines (chomp >r))) "")
@@ -181,7 +181,7 @@
                              "USERCFLAGS" ("--sysroot=" + hd + "/no-sysroot")) id)
          ; the host programs' popen and system (conf's $(shell)) run moonlibc's $LOVE_SH, the shell the commands run
          cl1 (pins cl0 "HOSTCC" (getenv "HEARTS_HOSTCC" @ h (string? h ? h (hd + "/bin/hk-hostcc")))
-                       "LOVE_SH" (getenv "HEARTS_SH" @ h (string? h ? h (selfpath 0 + " lush -a")))
+                       "LOVE_SH" (getenv "HEARTS_SH" @ h (string? h ? h (selfpath 0 + " lush --auto")))
                        "LEX" (selfpath 0 + " lex") "YACC" (selfpath 0 + " yacc")
                        "CC" (hd + "/bin/hk-cc") "LD" (selfpath 0 + " ld") "AR" (selfpath 0 + " ar")
                        "OBJCOPY" (selfpath 0 + " objcopy") "STRIP" (selfpath 0 + " strip") "NM" (selfpath 0 + " nm")
