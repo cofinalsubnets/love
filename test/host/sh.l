@@ -251,6 +251,26 @@
       ([11 "src/apps/kore/" [["src/apps/kore/" "" "kore/"]]] = sh-complete shS (sh-expl "cat src/apps/ko"))
       ([11 "src/apps/lu" [["src/apps/lush.l" " " "lush.l"] ["src/apps/lux/" "" "lux/"]]] = sh-complete shS (sh-expl "cat src/apps/lu"))
       (() = sh-complete shS (sh-expl "cat src/apps/no-such")))
+; a lowercase letter takes either case when the exact case finds nothing, an uppercase one only itself;
+; LUSH_COMPLETE_CASE=sensitive keeps the exact case alone
+(test ([5 "Makefile " [["Makefile" " " "Makefile"]]] = sh-complete shS (sh-expl "cat makef"))
+      ([5 "Makefile " [["Makefile" " " "Makefile"]]] = sh-complete shS (sh-expl "cat Makef"))
+      (() = sh-complete shS (sh-expl "cat MAKEF"))
+      (() = sh-complete shS (sh-expl "cat SRC/apps/lus"))
+      ([21 "src/love/playdate/Source/" [["src/love/playdate/Source/" "" "Source/"]]] = sh-complete shS (sh-expl "cat src/love/playdate/sou"))
+      ([19 "src/love/playdate/st" [["src/love/playdate/stones.l" " " "stones.l"] ["src/love/playdate/stubs.l" " " "stubs.l"]]]
+         = sh-complete shS (sh-expl "cat src/love/playdate/s"))
+      ([19 "src/love/playdate/main.c " [["src/love/playdate/main.c" " " "main.c"]]] = sh-complete shS (sh-expl "cat src/love/playdate/m"))
+      ([14 "src/apps/lush.l " [["src/apps/lush.l" " " "lush.l"]]] = sh-complete shS (sh-expl "cat src/[a]pps/lus")))
+(sh-line shS "LUSH_COMPLETE_CASE=sensitive",
+ test (() = sh-complete shS (sh-expl "cat makef")),
+ sh-line shS "unset LUSH_COMPLETE_CASE")
+; an empty word lists what is here, a blank line takes a tab, and an empty command word nothing
+(: r (sh-complete shS (sh-expl "cat "))
+   (test (0 = <r) ("" = r 1) (any (c \ <c = "Makefile") (r 2)) !(any (c \ <c 0 = 46) (r 2))))
+(test ([0 "\t" ()] = sh-complete shS (sh-expl ""))
+      ([0 "\t" ()] = sh-complete shS (sh-expl "  "))
+      (() = sh-complete shS (sh-expl "ls | ")))
 (test ("ab" = sh-common '("abc" "abd" "ab"))
         ("~" = sh-homely ("" + getenv "HOME")))
 
