@@ -1,8 +1,8 @@
-; test/gate/knifs.l -- no knif (kmain.c's own words) is bound in the hosted book: a bake freezes
+; test/gate/knifs.l -- no knif (kwords.c's table) is bound in the hosted book: a bake freezes
 ; any name it can resolve, so a hosted binding stands in for the kernel's in every baked caller.
 ; a word both sides answer is a door (love.h). tty, a hosted word laid in the same shape, holds
 ; the check to catching one
-; usage: love test/gate/knifs.l src/inle/kmain.c
+; usage: love test/gate/knifs.l src/inle/kwords.c
 (borrow 'kore)
 (: ls (uread <>argv @ r (two? r ? (split "\n" <>r) ()))
    (from l) (? (atom? l) () (0 <= subidx <l "section(\"knifs\")" 0) >l (from >l))

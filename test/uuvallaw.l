@@ -64,7 +64,7 @@
  ; ceil-idem   (\ x (: c (ceil x) (= c (ceil c))))
  ; by conversion
  (defq law-ceil-idem
-   (pi v val (paths zed (vceil v) (vceil (zval (vceil v)))))
+   (pi v val (paths int (vceil v) (vceil (zval (vceil v)))))
    (lam v (idpath (vceil v))))
  ; sat-idem   (\ x (: s (sat x) (= s (sat s))))
  ; by conversion
@@ -82,7 +82,7 @@
  ; ceil-net   (\ x (? (coin? x) 1 (= (ceil x) (ceil (re (net x))))))
  ; by conversion; the guard (coin? x) erases
  (defq law-ceil-net
-   (pi v val (paths zed (vceil v) (vceil (rval (mre (vnet v))))))
+   (pi v val (paths int (vceil v) (vceil (rval (mre (vnet v))))))
    (lam v (idpath (vceil v))))
  ; sat-ceil   (\ x (= (sat x) (? (< 0 (ceil x)) (ceil x) 0)))
  ; by conversion

@@ -286,7 +286,7 @@
                                                 || c = 45 || c = 95 || c = 46)))
                          ^#nm)))
      ; a line of this binary's own lush -> its stdout, "" without a self
-     (lush-out cmd) (? !(string? bee-self) "" (argv-out [bee-self "lush" "-a" "-c" cmd]))
+     (lush-out cmd) (? !(string? bee-self) "" (argv-out [bee-self "lush" "--auto" "-c" cmd]))
      ; the system's sh, for a line whose words must be the system's: lush's ssh is kore's
      (sh-out cmd) (argv-out ["sh" "-c" cmd])
      (argv-out argv)

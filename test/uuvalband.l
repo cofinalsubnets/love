@@ -1,41 +1,41 @@
 ; love's `+` and `*` over uuval.l's values: (), a number, a link, each one of mx.l's
-; kinds; the laws spec.v proves of gval, over veq and over paths
+; kinds; the laws test/proof/uu/spec.l proves of gval, over veq and over paths
 (test (elem 'vof (names ())) (two? (peep GLOB 'vlink 0)))
 
 ; --- zsucc and zpred are inverse; the sign crosses at zpred (ii1 0) and zsucc (ii2 0) ---
 (test
  (elq uv-zsucc-pred
-   (pi z zed (paths zed (zsucc (zpred z)) z))
+   (pi z int (paths int (zsucc (zpred z)) z))
    (by (intro z) (induction z) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k r)
      (exact (idpath (ii1 (succ k)))) (intro n) (exact (idpath (ii2 n)))))
  (elq uv-zpred-succ
-   (pi z zed (paths zed (zpred (zsucc z)) z))
+   (pi z int (paths int (zpred (zsucc z)) z))
    (by (intro z) (induction z) (intro n) (exact (idpath (ii1 n))) (intro n) (induction n)
      (exact (idpath (ii2 0))) (intro k r) (exact (idpath (ii2 (succ k)))))))
 
 ; --- a step on +'s right argument comes out front, by definitional equations alone ---
 (test
  (elq uv-zadd-succ
-   (pi a zed b zed (paths zed (zadd a (zsucc b)) (zsucc (zadd a b))))
+   (pi a int b int (paths int (zadd a (zsucc b)) (zsucc (zadd a b))))
    (by (intro a b) (induction b) (intro n) (exact (idpath (zsucc (zadd a (ii1 n))))) (intro n) (induction n)
      (exact (sym (uv-zsucc-pred a))) (intro k r) (exact (sym (uv-zsucc-pred (zadd a (ii2 k)))))))
  (elq uv-zadd-pred
-   (pi a zed b zed (paths zed (zadd a (zpred b)) (zpred (zadd a b))))
+   (pi a int b int (paths int (zadd a (zpred b)) (zpred (zadd a b))))
    (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zpred a))) (intro k r)
      (exact (sym (uv-zpred-succ (zadd a (ii1 k))))) (intro n) (exact (idpath (zpred (zadd a (ii2 n))))))))
 
 ; --- ..and so + associates, by induction on the right argument alone ---
 (test
  (elq uv-zadd-assoc
-   (pi a zed b zed c zed (paths zed (zadd (zadd a b) c) (zadd a (zadd b c))))
+   (pi a int b int c int (paths int (zadd (zadd a b) c) (zadd a (zadd b c))))
    (by (intro a b c) (induction c) (intro n) (induction n) (exact (idpath (zadd a b))) (intro k IH)
      (exact (trans (cong (lam x (zsucc x)) IH) (sym (uv-zadd-succ a (zadd b (ii1 k)))))) (intro n)
      (induction n) (exact (sym (uv-zadd-pred a b))) (intro k IH)
      (exact (trans (cong (lam x (zpred x)) IH) (sym (uv-zadd-pred a (zadd b (ii2 k))))))))
  ; ..and 0 is its unit on both sides
- (defq uv-zadd-runit (pi a zed (paths zed (zadd a zzero) a)) (lam a (idpath a)))
+ (defq uv-zadd-runit (pi a int (paths int (zadd a zzero) a)) (lam a (idpath a)))
  (elq uv-zadd-lunit
-   (pi b zed (paths zed (zadd zzero b) b))
+   (pi b int (paths int (zadd zzero b) b))
    (by (intro b) (induction b) (intro n) (induction n) (exact (idpath (ii1 0))) (intro k IH)
      (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n) (exact (idpath (ii2 0))) (intro k IH)
      (exact (cong (lam x (zpred x)) IH)))))
@@ -43,7 +43,7 @@
 ; --- a step on the left argument comes out front too: the half bit's carry needs it ---
 (test
  (elq uv-zadd-lsucc
-   (pi a zed b zed (paths zed (zadd (zsucc a) b) (zsucc (zadd a b))))
+   (pi a int b int (paths int (zadd (zsucc a) b) (zsucc (zadd a b))))
    (by (intro a b) (induction b) (intro n) (induction n) (exact (idpath (zsucc a))) (intro k IH)
      (exact (cong (lam x (zsucc x)) IH)) (intro n) (induction n)
      (exact (trans (uv-zpred-succ a) (sym (uv-zsucc-pred a)))) (intro k IH)
@@ -54,62 +54,62 @@
 ; --- the three integer shapes the carry asks for, named once ---
 (test
  (elq uv-zsl
-   (pi p zed q zed r zed
-      (paths zed (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))))
+   (pi p int q int r int
+      (paths int (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))))
    (by (intro p q r)
      (exact (trans (cong (lam x (zsucc x)) (uv-zadd-assoc p q r)) (sym (uv-zadd-succ p (zadd q r)))))))
  (elq uv-zls
-   (pi p zed q zed r zed
-      (paths zed (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))))
+   (pi p int q int r int
+      (paths int (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))))
    (by (intro p q r)
      (exact (trans (uv-zadd-lsucc (zadd p q) r) (cong (lam x (zsucc x)) (uv-zadd-assoc p q r))))))
  (elq uv-zlr
-   (pi p zed q zed r zed
-      (paths zed (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))))
+   (pi p int q int r int
+      (paths int (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))))
    (by (intro p q r)
      (exact (trans (uv-zls p q r) (sym (uv-zadd-succ p (zadd q r))))))))
 
 ; --- ..and the half-integers associate: eight cases on the three half bits ---
 (test
- (defn uv-rac (pi p zed x bool q zed y bool r zed z bool UU)
+ (defn uv-rac (pi p int x bool q int y bool r int z bool UU)
    (lam p x q y r z
       (paths rea (radd (radd (rmk p x) (rmk q y)) (rmk r z))
                  (radd (rmk p x) (radd (rmk q y) (rmk r z))))))
  (defq uv-radd-assoc-c
-   (pi p zed x bool q zed y bool r zed z bool (uv-rac p x q y r z))
+   (pi p int x bool q int y bool r int z bool (uv-rac p x q y r z))
    (lam p x q y r z
       (bool_rect (lam X (uv-rac p X q y r z))
          ; x = true
          (bool_rect (lam Y (uv-rac p true q Y r z))
             ; x,y = true,true: the carry has already fired on the left
             (bool_rect (lam Z (uv-rac p true q true r Z))
-               (uv-pairpath zed bool (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))
+               (uv-pairpath int bool (zadd (zsucc (zadd p q)) r) (zadd p (zsucc (zadd q r)))
                   true true (uv-zlr p q r) (idpath true))
-               (uv-pairpath zed bool (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))
+               (uv-pairpath int bool (zadd (zsucc (zadd p q)) r) (zsucc (zadd p (zadd q r)))
                   false false (uv-zls p q r) (idpath false))
                z)
             (bool_rect (lam Z (uv-rac p true q false r Z))
-               (uv-pairpath zed bool (zsucc (zadd (zadd p q) r)) (zsucc (zadd p (zadd q r)))
+               (uv-pairpath int bool (zsucc (zadd (zadd p q) r)) (zsucc (zadd p (zadd q r)))
                   false false
-                  (maponpaths zed zed (lam w (zsucc w))
+                  (maponpaths int int (lam w (zsucc w))
                      (zadd (zadd p q) r) (zadd p (zadd q r)) (uv-zadd-assoc p q r))
                   (idpath false))
-               (uv-pairpath zed bool (zadd (zadd p q) r) (zadd p (zadd q r))
+               (uv-pairpath int bool (zadd (zadd p q) r) (zadd p (zadd q r))
                   true true (uv-zadd-assoc p q r) (idpath true))
                z)
             y)
          ; x = false
          (bool_rect (lam Y (uv-rac p false q Y r z))
             (bool_rect (lam Z (uv-rac p false q true r Z))
-               (uv-pairpath zed bool (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))
+               (uv-pairpath int bool (zsucc (zadd (zadd p q) r)) (zadd p (zsucc (zadd q r)))
                   false false (uv-zsl p q r) (idpath false))
-               (uv-pairpath zed bool (zadd (zadd p q) r) (zadd p (zadd q r))
+               (uv-pairpath int bool (zadd (zadd p q) r) (zadd p (zadd q r))
                   true true (uv-zadd-assoc p q r) (idpath true))
                z)
             (bool_rect (lam Z (uv-rac p false q false r Z))
-               (uv-pairpath zed bool (zadd (zadd p q) r) (zadd p (zadd q r))
+               (uv-pairpath int bool (zadd (zadd p q) r) (zadd p (zadd q r))
                   true true (uv-zadd-assoc p q r) (idpath true))
-               (uv-pairpath zed bool (zadd (zadd p q) r) (zadd p (zadd q r))
+               (uv-pairpath int bool (zadd (zadd p q) r) (zadd p (zadd q r))
                   false false (uv-zadd-assoc p q r) (idpath false))
                z)
             y)
@@ -132,7 +132,7 @@
    (lam a (bool_rect (lam X (paths rea (radd (rmk (pr1 a) X) rzero) (rmk (pr1 a) X)))
              (idpath (rmk (pr1 a) true)) (idpath (rmk (pr1 a) false)) (pr2 a))))
  (defq uv-radd-lunit (pi a rea (paths rea (radd rzero a) a))
-   (lam a (uv-pairpath zed bool (zadd zzero (pr1 a)) (pr1 a) (pr2 a) (pr2 a)
+   (lam a (uv-pairpath int bool (zadd zzero (pr1 a)) (pr1 a) (pr2 a) (pr2 a)
              (uv-zadd-lunit (pr1 a)) (idpath (pr2 a)))))
  (defq uv-madd-runit (pi a msr (paths msr (madd a mzero) a))
    (lam a (uv-pairpath rea rea (radd (pr1 a) rzero) (pr1 a) (radd (pr2 a) rzero) (pr2 a)
@@ -353,7 +353,7 @@
       (paths val (vadd (vlink a b) (vlink c d)) (vapp (vlink a b) (vlink c d))))
    (lam a b c d (idpath (vapp (vlink a b) (vlink c d))))))
 
-; --- + associates over all twenty-seven cells (spec.v's destruct x, y, z); all but the
+; --- + associates over all twenty-seven cells (spec.l's ind x, y, z); all but the
 ; --- numeric and chain cells are one reflexivity, bought by the degeneration ---
 (test
  (defn uv-aa (pi u val v val w val UU)
@@ -572,25 +572,25 @@
 ; --- * at the integer rung: the halves are not closed under *, so off a whole measure
 ; --- `*` leaves the carrier ---
 (test
- (defn znegof (pi n nat zed)
-   (lam n (nat_rect (lam q zed) (ii1 0) (lam k r (ii2 k)) n)))
- (defn zabs (pi z zed nat)
+ (defn znegof (pi n nat int)
+   (lam n (nat_rect (lam q int) (ii1 0) (lam k r (ii2 k)) n)))
+ (defn zabs (pi z int nat)
    (lam z (coprod_rect (lam w nat) (lam n n) (lam n (succ n)) z)))
- (defn zmul (pi a zed b zed zed)
-   (lam a b (coprod_rect (lam w zed)
-      (lam p (coprod_rect (lam w zed)
+ (defn zmul (pi a int b int int)
+   (lam a b (coprod_rect (lam w int)
+      (lam p (coprod_rect (lam w int)
                 (lam q (ii1 (mul p q)))
                 (lam q (znegof (mul p (succ q))))
                 b))
-      (lam p (coprod_rect (lam w zed)
+      (lam p (coprod_rect (lam w int)
                 (lam q (znegof (mul (succ p) q)))
                 (lam q (ii1 (mul (succ p) (succ q))))
                 b))
       a)))
- (defn mzed (pi m msr zed) (lam m (pr1 (pr1 m))))
+ (defn msint (pi m msr int) (lam m (pr1 (pr1 m))))
  (defn mmulz (pi a msr b msr msr)
-   (lam a b (rmsr (zrea (zmul (mzed a) (mzed b))))))
- (defn vcount (pi v val nat) (lam v (zabs (mzed (vnet v)))))  ; |count| -- love repeats by it
+   (lam a b (rmsr (zrea (zmul (msint a) (msint b))))))
+ (defn vcount (pi v val nat) (lam v (zabs (msint (vnet v)))))  ; |count| -- love repeats by it
  (vof 0 '(ii1 6) = vof 0 '(zmul (ii1 2) (ii1 3)))
  (vof 0 '(ii2 5) = vof 0 '(zmul (ii2 1) (ii1 3))) ; -2 * 3 = -6
  (vof 0 '(ii1 6) = vof 0 '(zmul (ii2 1) (ii2 2))) ; -2 * -3 = 6
@@ -722,9 +722,9 @@
 (test
  ; the integers associate, and zsucc travels
  ('accepted = (rejects (z \ defq uv-ok-zsucc
-   (pi a zed (paths zed (zadd a (zsucc zzero)) (zsucc a)))
+   (pi a int (paths int (zadd a (zsucc zzero)) (zsucc a)))
    (lam a (idpath (zsucc a))))))
- ('rejected = (rejects (z \ defq uv-bad-zsucc (pi a zed (paths zed (zadd a (zsucc zzero)) a)) (lam a (idpath a)))))
+ ('rejected = (rejects (z \ defq uv-bad-zsucc (pi a int (paths int (zadd a (zsucc zzero)) a)) (lam a (idpath a)))))
  ; the degeneration drops the number; it does not keep it
  ('accepted = (rejects (z \ defq uv-ok-degen
    (pi m msr (pi a val (pi b val (paths val (vadd (vnum m) (vlink a b)) (vlink a b)))))
@@ -735,8 +735,8 @@
  ; () is the unit of + and the zero of *, not the unit of both
  ('rejected = (rejects (z \ defq uv-bad-mulunit (pi v val (paths val (vmul vnilv v) v)) (lam v (idpath v)))))
  ; the sign of a product is not the sign of its magnitude
- ('accepted = (rejects (z \ defn uv-ok-zmul (paths zed (zmul (ii2 1) (ii1 3)) (ii2 5)) (idpath (ii2 5)))))
- ('rejected = (rejects (z \ defn uv-bad-zmul (paths zed (zmul (ii2 1) (ii1 3)) (ii1 6)) (idpath (ii1 6)))))
+ ('accepted = (rejects (z \ defn uv-ok-zmul (paths int (zmul (ii2 1) (ii1 3)) (ii2 5)) (idpath (ii2 5)))))
+ ('rejected = (rejects (z \ defn uv-bad-zmul (paths int (zmul (ii2 1) (ii1 3)) (ii1 6)) (idpath (ii1 6)))))
  ; ..and chain against number keeps the chain, mx.l's bin_a
  ('accepted = (rejects (z \ defn uv-ok-lane (paths nat (mxadd mxKChain mxKCharm) mxLbin_a) (idpath mxLbin_a))))
  ('rejected = (rejects (z \ defn uv-bad-lane (paths nat (mxadd mxKChain mxKCharm) mxLbin_b) (idpath mxLbin_b))))

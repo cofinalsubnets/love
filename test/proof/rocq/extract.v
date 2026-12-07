@@ -1,9 +1,34 @@
-(* extract.v -- the oracle's reference normalizer, built on spec.v's subst and
-   extracted. ai's strategy: n-ary closures, cbv, weak, saturating *)
+(* extract.v -- the oracle's reference normalizer, built on de bruijn subst and
+   extracted. ai's strategy: n-ary closures, cbv, weak, saturating. the terms, subst and
+   step are test/proof/uu/spec.l's stm, tsubst and tstep *)
 
-Require Import spec.
-From Stdlib Require Import List.
+From Stdlib Require Import PeanoNat List.
 Import ListNotations.
+
+Inductive tm := Var (n : nat) | Lam (b : tm) | App (f a : tm).
+
+Fixpoint shift (d c : nat) (t : tm) : tm :=
+  match t with
+  | Var k   => if Nat.ltb k c then Var k else Var (k + d)
+  | Lam b   => Lam (shift d (S c) b)
+  | App f a => App (shift d c f) (shift d c a)
+  end.
+
+Fixpoint subst (j : nat) (s t : tm) : tm :=
+  match t with
+  | Var k   => if Nat.eqb k j then s
+               else if Nat.ltb k j then Var k else Var (k - 1)
+  | Lam b   => Lam (subst (S j) (shift 1 0 s) b)
+  | App f a => App (subst j s f) (subst j s a)
+  end.
+
+(* single-step beta+eta with full congruence *)
+Inductive step : tm -> tm -> Prop :=
+  | st_beta : forall b a, step (App (Lam b) a) (subst 0 a b)
+  | st_eta  : forall f,   step (Lam (App (shift 1 0 f) (Var 0))) f
+  | st_app1 : forall f f' a, step f f' -> step (App f a) (App f' a)
+  | st_app2 : forall f a a', step a a' -> step (App f a) (App f a')
+  | st_lam  : forall b b',   step b b' -> step (Lam b) (Lam b').
 
 (* leading-lambda count = ai closure arity *)
 Fixpoint arity (t : tm) : nat :=
@@ -13,7 +38,7 @@ Fixpoint arity (t : tm) : nat :=
 Definition rebuild (t : tm) (args : list tm) : tm :=
   fold_left (fun acc a => App acc a) args t.
 
-(* fire n unary betas (t is a Lam of arity >= n); subst is spec.v's *)
+(* fire n unary betas (t is a Lam of arity >= n) *)
 Fixpoint apply_n (t : tm) (args : list tm) (n : nat) : tm :=
   match n, args, t with
   | S n', a :: rest, Lam b => apply_n (subst 0 a b) rest n'
@@ -41,7 +66,7 @@ Fixpoint evs (fuel : nat) (t : tm) (args : list tm) : tm :=
 
 Definition nf (fuel : nat) (t : tm) : tm := evs fuel t [].
 
-(* nf's one beta step (apply_n -> subst 0 a b) is spec.v's st_beta *)
+(* nf's one beta step (apply_n -> subst 0 a b) is st_beta *)
 Theorem beta_is_step : forall b a, step (App (Lam b) a) (subst 0 a b).
 Proof. intros; apply st_beta. Qed.
 

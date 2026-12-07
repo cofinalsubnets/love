@@ -302,8 +302,7 @@ static char const glaze_off[] = "";
 // the session tail of both the egg boot and the image wake, love0's too; the rest is post.l's cli-line
 static struct g *run_program(struct g *g, bool replp) {
   if (replp) (void) raw_mode(1);
-  if (__love_osv > 0 && inle_tasks()) g = evals_(g, "(task-doors-on 0)");
-  else if (__love_osv > 0 && on_inle()) g = evals_(g, "(pin (cite 'posix) 'forks 1)");
+  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(g, "(pin (cite 'posix) 'forks 1)");
   g = love_open(g);
   char const *ng = getenv("LOVE_NO_GLAZE");
   if (ng && *ng) g = evals_(g, glaze_off);
@@ -314,10 +313,6 @@ static struct g *run_program(struct g *g, bool replp) {
 struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load, char const *bake_out,
                struct image_opt const *bake_opt);
 #else
-// src/inle/tasks.l, by which a process on inle runs its own stages
-static char const src_tasks[] =
-#include "tasks.h"
- ;
 #ifdef LvBakeSrc
 #include "archive/srctree.h"
 static char const src_distlist[] =
@@ -507,29 +502,6 @@ static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake
     "   (wait p) (peep seat-doors 3 0 p)"
     "   (tether argv) (peep seat-doors 4 0 argv)"
     "   (still p sig) (peep seat-doors 5 0 p sig))");
-  // where inle has no fork, a shell's own stage (['thunk f]) runs as a task in its heap
-  g = evals_(g, src_tasks);
-  g = evals_(g,
-    "(: (task-doors-on _)"
-    "   (: (th? a) (two? a && <a = 'thunk)  (nofg gp) 0"
-    "      (run a f0 f1 f2 pg fg) (task-run [<>a] a f0 f1 f2 pg fg nofg)"
-    "      (io i o e) (: (one n f) (charm? f && 0 <= f ? [(n . f)] ()) (one 0 i + (one 1 o + one 2 e)))"
-    // a process started from inside a task takes the stdio that task wears
-    "      (host a m cl pg fg) (spawnmap0 a (task-worn m) cl pg fg)"
-    "      _ (pin seat-doors 0 (\\ a (? (th? a) (run a -1 -1 -1 -1 0)"
-    "                                (two? (worn ())) (host a () () -1 0)"
-    "                                (spawn0 a))))"
-    "      _ (pin seat-doors 1 (\\ a i o e cl pg fg"
-    "                         (? (th? a) (run a (task-fdw i) (task-fdw o) (task-fdw e) pg fg)"
-    "                            (two? (worn ())) (host a (io i o e) cl pg fg)"
-    "                            (spawnio0 a i o e cl pg fg))))"
-    "      _ (pin seat-doors 2 (\\ a m cl pg fg"
-    "                         (th? a ? (task-map m (\\ x y z (run a x y z pg fg)))"
-    "                            (host a m cl pg fg))))"
-    "      _ (pin seat-doors 3 (\\ p (task? p ? (task-wait p) (wait0 p))))"
-    "      (pin seat-doors 5 (\\ p s (? (task? p) (task-still p s)"
-    "                                   (charm? p && p < 0 && two? (task-members -p)) (task-still p s)"
-    "                                   (still0 p s))))))");
 
   // FIXME why pull from book here? that's mop's job
   // a bake pulls book past the crew, and bake-calls with it: the glaze's while the crew bakes
