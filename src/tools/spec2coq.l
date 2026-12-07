@@ -21,6 +21,21 @@
    ltab {} lc {}      ; free noms/operator heads -> lo index; lc the counter
 
 
+   ; a translation is a term: a string names a constant, ['num text] a numeral, a list headed by
+   ; a string applies it, and app cons pr zl fun ap are the forms below. every leaf spells, so a
+   ; term is true and 0 marks no translation
+   (N x) ['num (show x)]
+   (sep s l) (two? l ? (<l + (two? >l ? (s + sep s >l) "")) "")
+   (pc t) (? (string? t) t
+             (<t @ 'num (<>t 0 = 45 ? ("(" + <>t + ")") <>t)  ; `Z.eqb -2` would parse as subtraction
+                   'zl ("[" + sep ";" (map pc >t) + "]")
+                   'pr ("(" + pc <>t + ", " + pc <>>t + ")")
+                   'app ("(" + pc <>t + " ++ " + pc <>>t + ")")
+                   'cons ("(" + pc <>t + " :: " + pc <>>t + ")")
+                   'fun ("(fun " + <>t + " : Z => " + pc <>>t + ")")
+                   'ap ("(" + pc <>t + " " + pc <>>t + ")")
+                   ("(" + sep " " (map pc t) + ")")))
+
    ; exactly three elements? (structural chainp, never `!`: '(0) nets zero)
    (len3? [_ _ _]) 1
    ; opfix wraps an operator form one layer ((f) == f); unwrap a 1-element list
@@ -55,17 +70,17 @@
    (lam1? x) (lamform? x && atom? >>>x && nom? <>x)           ; exactly (\ p b), p a nom
    (inlam f k) (: v ("v" + show (peep vc 0 0)) _ (pin vc 0 (1 + peep vc 0 0))
                   _ (pin vtab <>f v) r (k v) _ (pull vtab <>f 0) r)
-   ; a function term (map/fold/compose argument, or a beta head) -> its Coq fun, else 0
+   ; a function term (map/fold/compose argument, or a beta head) -> its fun, else 0
    (tfn f) (? (atom? f) 0
               (atom? >f && binop <f) (binop <f)                   ; (+) -- the escaped operator
               (un2? f && binop <f && intv? <>f)
-                ("(" + binop <f + " " + tv <>f + ")")             ; (+ 1) -- the left section
-              (lam1? f) (inlam f (v \ intv? <>>f ? ("(fun " + v + " : Z => " + tv <>>f + ")") 0))
+                [(binop <f) (tv <>f)]                             ; (+ 1) -- the left section
+              (lam1? f) (inlam f (v \ intv? <>>f ? ['fun v (tv <>>f)] 0))
               0)
    ; a predicate term (filter/all/any): a bool body rides bare, an integer body is true iff positive
    (tfb f) (lam1? f ? (inlam f (v \ (tp <>>f @ p
-                                        (? p ("(fun " + v + " : Z => " + p + ")")
-                                           (intv? <>>f) ("(fun " + v + " : Z => Z.ltb 0 " + tv <>>f + ")")
+                                        (? p ['fun v p]
+                                           (intv? <>>f) ['fun v ["Z.ltb" (N 0) (tv <>>f)]]
                                            0))))
               0)
    (tfn2 f) (two? f && atom? >f ? (binop <f) 0)                   ; (+) (*) as a fold's dyadic
@@ -84,17 +99,17 @@
                               (uzf h)              ((unit? i && uz? j) || (uz? i && unit? j))
                               0)
                    0))
-   (tuz x) (? (unit? x) "None"  (intv? x) ("(Some " + tv x + ")")
-              (<x = '*) ("(umul " + tuz <>x + " " + tuz <>>x + ")")   ; * : the unit annihilates
-              (<x = '+) ("(uop " + uzf <x + " " + tuz <>x + " " + tuz <>>x + ")")   ; + : it rides
-              ("(uabs " + uzf <x + " " + tuz <>x + " " + tuz <>>x + ")"))            ; the numeric lanes absorb
+   (tuz x) (? (unit? x) "None"  (intv? x) ["Some" (tv x)]
+              (<x = '*) ["umul" (tuz <>x) (tuz <>>x)]                   ; * : the unit annihilates
+              (<x = '+) ["uop" (uzf <x) (tuz <>x) (tuz <>>x)]           ; + : it rides
+              ["uabs" (uzf <x) (tuz <>x) (tuz <>>x)])                   ; the numeric lanes absorb
    ; list u-tree: a unit on either side of + answers the list side; under * it annihilates
    (ul? x) (? (lst? x) 1
               !(len3? x && (<x = '+ || <x = '*)) 0
               ((unit? <>x && ul? <>>x) || (ul? <>x && unit? <>>x)))
-   (tul x) (? (unit? x) "None"  (lst? x) ("(Some " + tl x + ")")
-              (<x = '*) ("(ulmul " + tul <>x + " " + tul <>>x + ")")
-              ("(ulop " + tul <>x + " " + tul <>>x + ")"))
+   (tul x) (? (unit? x) "None"  (lst? x) ["Some" (tl x)]
+              (<x = '*) ["ulmul" (tul <>x) (tul <>>x)]
+              ["ulop" (tul <>x) (tul <>>x)])
 
    ; -- text as spelling: strings are byte lists under + (concat) and * (repeat); a symbol
    ;    stays out of this lane, and a symbol never = a string
@@ -109,9 +124,9 @@
                 (<x @ '+ (tband <>x = 0 ? (tband <>>x) 1)   ; a string wins
                       '* (tband <>x)
                       1))
-   (ttl x) (string? x ? ("[" + joinb x 0 + "]")
-              (<x @ '+ ("(" + ttl <>x + " ++ " + ttl <>>x + ")")
-                    '* ("(srep (Z.abs_nat " + tv <>>x + ") " + ttl <>x + ")")
+   (ttl x) (string? x ? (bytes x)
+              (<x @ '+ ['app (ttl <>x) (ttl <>>x)]
+                    '* ["srep" ["Z.abs_nat" (tv <>>x)] (ttl <>x)]
                     (ttl <>x)))                             ; string: the spelling itself
 
    ; -- gaussian twins: exact complex over Z as (re im) pairs; the unit rides + and -, the
@@ -129,23 +144,23 @@
                     ((('* || '-)) && len3? x) (gz? <>x && gz? <>>x && !(hasu? <>x) && !(hasu? <>>x))
                     ('+ && len3? x) (gz? <>x && gz? <>>x)
                     0))
-   (tg x) (? (twinv? x) ("(" + tv <>x + ", " + tv <>>x + ")")
-             (x = 'i) "(0, 1)"
-             (charm? x) ("(" + tv x + ", 0)")
-             (gneg? x) ("(gsub (0, 0) " + tg <>x + ")")
+   (tg x) (? (twinv? x) ['pr (tv <>x) (tv <>>x)]
+             (x = 'i) ['pr (N 0) (N 1)]
+             (charm? x) ['pr (tv x) (N 0)]
+             (gneg? x) ["gsub" ['pr (N 0) (N 0)] (tg <>x)]
              (<x @ h
-                (? (h = 'conj) ("(gconj " + tg <>x + ")")
+                (? (h = 'conj) ["gconj" (tg <>x)]
                    (unit? <>x) (tg <>>x)                     ; the unit rides + : the twin side is the answer
                    (unit? <>>x) (tg <>x)
-                   (h = '+) ("(gadd " + tg <>x + " " + tg <>>x + ")")
-                   (h = '-) ("(gsub " + tg <>x + " " + tg <>>x + ")")
-                   ("(gmul " + tg <>x + " " + tg <>>x + ")"))))
+                   (h = '+) ["gadd" (tg <>x) (tg <>>x)]
+                   (h = '-) ["gsub" (tg <>x) (tg <>>x)]
+                   ["gmul" (tg <>x) (tg <>>x)])))
    ; a (list ..) / (galaxy n [..]) of gaussian elements: its net is the gadd fold
    (gels x) (<x = 'galaxy ? ><>>x >x)
    (allg? l) (two? l ? (gz? <l && allg? >l) 1)
    (glist? x) (two? x && (<x = 'list || <x = 'galaxy && charm? <>x)
                && two? (gels x) && allg? (gels x))
-   (tgsum l) (two? >l ? ("(gadd " + tg <l + " " + tgsum >l + ")") (tg <l))
+   (tgsum l) (two? >l ? ["gadd" (tg <l) (tgsum >l)] (tg <l))
 
    ; -- lambdas as data: a lambda literal translates to a de Bruijn term and = is lteqb. a
    ;    bound param is LV depth, a free nom or head interns to LO (ltab), a literal is LN;
@@ -154,22 +169,22 @@
               (: n (1 + peep lc 0 0) _ (pin lc 0 n) _ (pin ltab nm n) n))
    (idxof nm l k) (? (atom? l) -1 (<l = nm) k (idxof nm >l (k + 1)))
    colon ': qm '?
-   (lt x env) (? (charm? x) ("(LN " + tv x + ")")
+   (lt x env) (? (charm? x) ["LN" (tv x)]
                  (nom? x) (idxof x env 0 @ p
-                             (p >= 0 ? ("(LV " + show p + ")") ("(LO " + show (lidx x) + ")")))
+                             (p >= 0 ? ["LV" (N p)] ["LO" (N (lidx x))]))
                  (lamform? x) (ltlam >x () env)
                  (atom? x) 0
                  (elem <x [bs colon qm]) 0
                  (lt <x env @ r (r ? (ltap r >x env) 0)))
    (ltap acc args env) (atom? args ? acc
                           (lt <args env @ r
-                             (r ? (ltap ("(LAp " + acc + " " + r + ")") >args env) 0)))
+                             (r ? (ltap ["LAp" acc r] >args env) 0)))
    ; params then body: the last param is the innermost binder (LV 0 in the body)
    (ltlam rest ps env) (two? >rest ?
                           (nom? <rest ? (ltlam >rest (<rest . ps) env) 0)
                           (lt <rest (ps + env) @ r
                              (r ? (llwrap r #ps) 0)))
-   (llwrap s n) (0 < n ? (llwrap ("(LLam " + s + ")") (n - 1)) s)
+   (llwrap s n) (0 < n ? (llwrap ["LLam" s] (n - 1)) s)
 
    ; -- forms that read the unit: (:) (?) (\) '(), a cond with all literal tests failing and
    ;    no else, a map over (), && / || landing on nothing
@@ -228,37 +243,35 @@
    (even? l) (two? l ? !(even? >l) 1)
    (hashv? x) (two? x && <x = 'hash && zlist? >x && even? >x)
    (len4? [_ _ _ _]) 1
-   (chains l) (atom? l || atom? >l ? ""
-               ("(" + tv <l + ", " + tv <>l + ")" + (two? >>l ? ";" "") + chains >>l))
-   (th x) ("[" + chains >x + "]")             ; {1 10 2 20} -> [(1, 10);(2, 20)]
-   ; translate a collection value to a Coq `list Z` -- a unit element reads 0, a nom its spelling
-   (zv e) (? (charm? e) (tv e) (nom? e) (show (net e)) "0")
-   (joinl l) (two? l ? (zv <l + (two? >l ? ";" "") + joinl >l) "")
-   (joinb s i) (i < tally s ? (show (s i) + (i + 1 < tally s ? ";" "") + joinb s (i + 1)) "")
-   (tl x) (? (qnlist? x) ("[" + joinl <>x + "]")     ; noms only via the measure lanes
-             (arrv? x)   ("[" + joinl >x + "]")
-             (iotav? x)  ("(iotaZ " + tv <>x + ")")
-             (string? x) ("[" + joinb x 0 + "]")
+   (chains l) (atom? l || atom? >l ? () (['pr (tv <l) (tv <>l)] . chains >>l))
+   (th x) ('zl . chains >x)                   ; {1 10 2 20} -> [(1, 10);(2, 20)]
+   ; translate a collection value to a `list Z` -- a unit element reads 0, a nom its spelling
+   (zv e) (? (charm? e) (tv e) (nom? e) (N (net e)) (N 0))
+   (bytes s) ('zl . map (i \ N (s i)) ^(tally s))
+   (tl x) (? (qnlist? x) ('zl . map zv <>x)          ; noms only via the measure lanes
+             (arrv? x)   ('zl . map zv >x)
+             (iotav? x)  ["iotaZ" (tv <>x)]
+             (string? x) (bytes x)
              (<x @ h                                          ; the broadcast / append / repeat ops
-                (? (h = '+)  (? (arr? x)    ("(vaddt " + tl <>x + " " + tl <>>x + ")")
+                (? (h = '+)  (? (arr? x)    ["vaddt" (tl <>x) (tl <>>x)]
                                   (intv? <>x)  (tl <>>x)   ; a number against a list is the unit
                                   (intv? <>>x) (tl <>x)
-                                  ("(" + tl <>x + " ++ " + tl <>>x + ")"))              ; list append
-                   (h = '*)  (arr? x ? ("(vscale " + tv <>>x + " " + tl <>x + ")")   ; array scale
-                                  ("(srep (Z.abs_nat " + tv <>>x + ") " + tl <>x + ")")) ; list repeat
-                   (h = '//) ("(vquot " + tv <>>x + " " + tl <>x + ")")
-                   (h @ 'map    ("(map " + tfn <>x + " " + tl <>>x + ")")
-                        'filter ("(filter " + tfb <>x + " " + tl <>>x + ")")
-                        'sortby ("(insortby " + cmpb <>x + " " + tl <>>x + ")")
-                        'cat    ("(" + tl <>x + " ++ " + tl <>>x + ")")
-                        'take   ("(firstn (Z.to_nat " + tv <>x + ") " + tl <>>x + ")")
-                        'drop   ("(skipn (Z.to_nat " + tv <>x + ") " + tl <>>x + ")")
-                        'link   ("(" + tv <>x + " :: " + (<>>x = () ? "[]" (tl <>>x)) + ")")
-                        'rev    ("(rev " + tl <>x + ")")
-                        'sort   ("(insort " + tl <>x + ")")
-                        'init   ("(removelast " + tl <>x + ")")
-                        'cup    ("(skipn (Z.to_nat 1) " + tl <>x + ")")
-                        'jot    ("(iotaZ " + tv <>x + ")")
+                                  ['app (tl <>x) (tl <>>x)])                          ; list append
+                   (h = '*)  (arr? x ? ["vscale" (tv <>>x) (tl <>x)]                   ; array scale
+                                  ["srep" ["Z.abs_nat" (tv <>>x)] (tl <>x)])          ; list repeat
+                   (h = '//) ["vquot" (tv <>>x) (tl <>x)]
+                   (h @ 'map    ["map" (tfn <>x) (tl <>>x)]
+                        'filter ["filter" (tfb <>x) (tl <>>x)]
+                        'sortby ["insortby" (cmpb <>x) (tl <>>x)]
+                        'cat    ['app (tl <>x) (tl <>>x)]
+                        'take   ["firstn" ["Z.to_nat" (tv <>x)] (tl <>>x)]
+                        'drop   ["skipn" ["Z.to_nat" (tv <>x)] (tl <>>x)]
+                        'link   ['cons (tv <>x) (<>>x = () ? "[]" (tl <>>x))]
+                        'rev    ["rev" (tl <>x)]
+                        'sort   ["insort" (tl <>x)]
+                        'init   ["removelast" (tl <>x)]
+                        'cup    ["skipn" ["Z.to_nat" (N 1)] (tl <>x)]
+                        'jot    ["iotaZ" (tv <>x)]
                         "[]"))))
 
    ; integer-valued term? a fixnum, a bound param, an operator tree, a reducer or indexer,
@@ -294,35 +307,35 @@
                                   concrete-int? <>x && concrete-int? <>>x)
                           (!(nom? x) && atom? x))
 
-   ; translate an integer-valued term to a Coq Z expression
-   (tv x) (? (charm? x) (x < 0 ? ("(" + show x + ")") (show x))  ; `Z.eqb -2` would parse as subtraction
+   ; translate an integer-valued term to a Z expression
+   (tv x) (? (charm? x) (N x)
              (nom? x) (peep vtab x "?")                          ; a lambda param in flight
              (: h <x b (binop h)
-                (? b ("(" + b + " " + tv <>x + " " + tv <>>x + ")")
-                   (shiftf h) ("(" + shiftf h + " " + tv <>x + " " + tv <>>x + ")")
-                   (satf h)        (? (lamform? <>x || hashv? <>x) "1"          ; a closure nets 1, and a tablet is one
-                                        (hasg? <>x && glist? <>x) ("(gsat " + tgsum (gels <>x) + ")")
-                                        (listv? <>x || qnlist? <>x) ("(satZ (asum " + tl <>x + "))")
-                                        ("(satZ " + tv <>x + ")"))  ; the preamble's clamp
-                   (h = 'net)   ("(asum " + tl <>x + ")")
-                   (h = 'tally) ("(Z.of_nat (length " + tl <>x + "))")
-                   (h = 'max)  ("(amax " + tl <>x + ")")
-                   (h = 'min)  ("(amin " + tl <>x + ")")
-                   (h = 'prod) ("(aprod " + tl <>x + ")")
-                   (h = 'abs)   ("(Z.abs " + tv <>x + ")")
-                   (h = 'cap)   ("(hd 0 " + tl <>x + ")")
-                   (h = 'caup)  ("(nth (Z.to_nat 1) " + tl <>x + " 0)")
-                   (h = 'last)  ("(last " + tl <>x + " 0)")
-                   (h = 'foldl) ("(fold_left " + tfn2 <>x + " " + tl <>>>x + " " + tv <>>x + ")")
-                   (h = 'foldr) ("(fold_right " + tfn2 <>x + " " + tv <>>x + " " + tl <>>>x + ")")
-                   (h = 'peep)  (hashv? <>x ? ("(hget " + th <>x + " " + tv <>>x + " " + tv <>>>x + ")")
-                                     ("(nth (Z.to_nat " + tv <>>x + ") " + tl <>x + " " + tv <>>>x + ")"))
-                   (hashv? h)     ("(hget " + th h + " " + tv <>x + " 0)")  ; ({..} k) -- lookup, default 0
-                   (two? h && tfn h) ("(" + tfn h + " " + tv <>x + ")")  ; beta / applied section
+                (? b [b (tv <>x) (tv <>>x)]
+                   (shiftf h) [(shiftf h) (tv <>x) (tv <>>x)]
+                   (satf h)        (? (lamform? <>x || hashv? <>x) (N 1)        ; a closure nets 1, and a tablet is one
+                                        (hasg? <>x && glist? <>x) ["gsat" (tgsum (gels <>x))]
+                                        (listv? <>x || qnlist? <>x) ["satZ" ["asum" (tl <>x)]]
+                                        ["satZ" (tv <>x)])  ; the preamble's clamp
+                   (h = 'net)   ["asum" (tl <>x)]
+                   (h = 'tally) ["Z.of_nat" ["length" (tl <>x)]]
+                   (h = 'max)  ["amax" (tl <>x)]
+                   (h = 'min)  ["amin" (tl <>x)]
+                   (h = 'prod) ["aprod" (tl <>x)]
+                   (h = 'abs)   ["Z.abs" (tv <>x)]
+                   (h = 'cap)   ["hd" (N 0) (tl <>x)]
+                   (h = 'caup)  ["nth" ["Z.to_nat" (N 1)] (tl <>x) (N 0)]
+                   (h = 'last)  ["last" (tl <>x) (N 0)]
+                   (h = 'foldl) ["fold_left" (tfn2 <>x) (tl <>>>x) (tv <>>x)]
+                   (h = 'foldr) ["fold_right" (tfn2 <>x) (tv <>>x) (tl <>>>x)]
+                   (h = 'peep)  (hashv? <>x ? ["hget" (th <>x) (tv <>>x) (tv <>>>x)]
+                                     ["nth" ["Z.to_nat" (tv <>>x)] (tl <>x) (tv <>>>x)])
+                   (hashv? h)     ["hget" (th h) (tv <>x) (N 0)]          ; ({..} k) -- lookup, default 0
+                   (two? h && tfn h) ['ap (tfn h) (tv <>x)]             ; beta / applied section
                    (charm? h && allv? x) (spine (tv h) >x)               ; (app .. ..) power spine
-                   (charm? h) ("(Nat.iter (Z.to_nat " + tv h + ") " + tfn <>x + " " + tv <>>x + ")")  ; n-fold compose
-                   (tp x @ p ("(Z.b2z " + p + ")")))))                 ; the predicate's charm
-   (spine acc rest) (two? rest ? (spine ("(appZ " + acc + " " + tv <rest + ")") >rest) acc)
+                   (charm? h) ["Nat.iter" ["Z.to_nat" (tv h)] (tfn <>x) (tv <>>x)]  ; n-fold compose
+                   (tp x @ p ["Z.b2z" p]))))                             ; the predicate's charm
+   (spine acc rest) (two? rest ? (spine ["appZ" acc (tv <rest)] >rest) acc)
 
    ; the kind tag of a literal for the type predicates, "Vbot" if untaggable; a closed int
    ; expression answers by its value's kind (a zero divisor widens, a big skips)
@@ -352,80 +365,80 @@
                     (t = "Vpair") 3 (t = "Vmap") 4  9))
    (xband? f) (len3? f && ordop? <f && litband <>f >= 0 && litband <>>f >= 0 &&
                litband <>f != litband <>>f)                  ; both tagged, different bands
-   (xband f) (: h <f a ("(vband " + tk <>f + ")") b ("(vband " + tk <>>f + ")")
-               (h @ '<  ("(Z.ltb " + a + " " + b + ")")  '<= ("(Z.leb " + a + " " + b + ")")
-                    '>  ("(Z.ltb " + b + " " + a + ")")  ("(Z.leb " + b + " " + a + ")")))
+   (xband f) (: h <f a ["vband" (tk <>f)] b ["vband" (tk <>>f)]
+               (h @ '<  ["Z.ltb" a b]  '<= ["Z.leb" a b]
+                    '>  ["Z.ltb" b a]  ["Z.leb" b a]))
 
    ; translate a top-level predicate to a Coq bool, or 0 if not translatable.
    ; `!` factors to nil?: the bit "x is nothing" (x <= 0 for integers)
    (tp f) (atom? f ? 0
              (<f @ h
                 (? (h = 'nil?) (<>f @ a
-                                   (? (intv? a)  ("(Z.leb " + tv a + " 0)")
-                                      (listv? a) ("(Z.leb (asum " + tl a + ") 0)")
+                                   (? (intv? a)  ["Z.leb" (tv a) (N 0)]
+                                      (listv? a) ["Z.leb" ["asum" (tl a)] (N 0)]
                                       (unitv? a) "true"                              ; the unit is nothing
                                       (lamform? a || hashv? a) "false"                ; a closure or tablet nets 1
-                                      (hasg? a && gz? a) ("(negb (gpos " + tg a + "))")  ; a twin is true iff lex-positive
-                                      (hasg? a && glist? a) ("(negb (gpos " + tgsum (gels a) + "))")
-                                      (tp a @ p (p ? ("(negb " + p + ")") 0))))
-                   (kpred h)  (tk <>f @ t (t = "Vbot" ? 0 ("(" + kpred h + " " + t + ")")))
+                                      (hasg? a && gz? a) ["negb" ["gpos" (tg a)]]    ; a twin is true iff lex-positive
+                                      (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
+                                      (tp a @ p (p ? ["negb" p] 0))))
+                   (kpred h)  (tk <>f @ t (t = "Vbot" ? 0 [(kpred h) t]))
                    (h = 'elem) (len3? f && intv? <>f && lst? <>>f ?
-                                     ("(existsb (Z.eqb " + tv <>f + ") " + tl <>>f + ")") 0)
+                                     ["existsb" ["Z.eqb" (tv <>f)] (tl <>>f)] 0)
                    (h = 'all) (len3? f && lst? <>>f && tfb <>f ?
-                                 ("(forallb " + tfb <>f + " " + tl <>>f + ")") 0)
+                                 ["forallb" (tfb <>f) (tl <>>f)] 0)
                    (h = 'any) (len3? f && lst? <>>f && tfb <>f ?
-                                 ("(existsb " + tfb <>f + " " + tl <>>f + ")") 0)
+                                 ["existsb" (tfb <>f) (tl <>>f)] 0)
                    !(len3? f) 0
                    (h = '==) (idv <>f <>>f)                        ; the verdict, or 0 (skip)
-                   (h = '=) (? (intv? <>f && intv? <>>f)   ("(Z.eqb " + tv <>f + " " + tv <>>f + ")")
-                                 (listv? <>f && listv? <>>f) ("(leqb " + tl <>f + " " + tl <>>f + ")")
+                   (h = '=) (? (intv? <>f && intv? <>>f)   ["Z.eqb" (tv <>f) (tv <>>f)]
+                                 (listv? <>f && listv? <>>f) ["leqb" (tl <>f) (tl <>>f)]
                                  ; gaussian =: numeric within the band, a zero-im twin = its charm
                                  ((hasg? <>f || hasg? <>>f) && gz? <>f && gz? <>>f)
-                                   ("(geqb " + tg <>f + " " + tg <>>f + ")")
+                                   ["geqb" (tg <>f) (tg <>>f)]
                                  (lamform? <>f && lamform? <>>f)
                                    (: a (lt <>f ()) b (lt <>>f ())
-                                      (a && b ? ("(lteqb " + a + " " + b + ")") 0))
+                                      (a && b ? ["lteqb" a b] 0))
                                  ; no eta: a closure never = a plain nom
                                  ((lamform? <>f && nom? <>>f) || (nom? <>f && lamform? <>>f)) "false"
                                  ; a mint rides an op like a unit but never stands as an = side
                                  (!(mintv? <>f) && !(mintv? <>>f) &&
                                   (hasu? <>f || hasu? <>>f) && uz? <>f && uz? <>>f)
-                                   ("(ueq " + tuz <>f + " " + tuz <>>f + ")")
+                                   ["ueq" (tuz <>f) (tuz <>>f)]
                                  (!(mintv? <>f) && !(mintv? <>>f) &&
                                   (hasu? <>f || hasu? <>>f) && ul? <>f && ul? <>>f)
-                                   ("(uleq " + tul <>f + " " + tul <>>f + ")")
+                                   ["uleq" (tul <>f) (tul <>>f)]
                                  (txt? <>f && txt? <>>f)
                                    (tband <>f = tband <>>f ?
-                                    ("(leqb " + ttl <>f + " " + ttl <>>f + ")") 0)     ; same band, same spelling
+                                    ["leqb" (ttl <>f) (ttl <>>f)] 0)                    ; same band, same spelling
                                  (litband <>f >= 0 && litband <>>f >= 0 &&
                                   litband <>f != litband <>>f) "false"
                                  0)
                    (ordop? h && (hasg? <>f || hasg? <>>f) && gz? <>f && gz? <>>f)
                      (: a (tg <>f) b (tg <>>f)
-                        (h @ '<  ("(gltb " + a + " " + b + ")")
-                             '>  ("(gltb " + b + " " + a + ")")
-                             '<= ("(negb (gltb " + b + " " + a + "))")
-                                 ("(negb (gltb " + a + " " + b + "))")))
+                        (h @ '<  ["gltb" a b]
+                             '>  ["gltb" b a]
+                             '<= ["negb" ["gltb" b a]]
+                                 ["negb" ["gltb" a b]]))
                    ; functions carry no strict order: < and > answer nothing
                    ((h = '< || h = '>) && lamform? <>f && lamform? <>>f) "false"
                    (xband? f) (xband f)
                    (ordop? h && lst? <>f && lst? <>>f)                ; same-band order is lex
                      (: a (tl <>f) b (tl <>>f)
-                        (h @ '<  ("(lexltb " + a + " " + b + ")")
-                             '>  ("(lexltb " + b + " " + a + ")")
-                             '<= ("(negb (lexltb " + b + " " + a + "))")
-                                 ("(negb (lexltb " + a + " " + b + "))")))
+                        (h @ '<  ["lexltb" a b]
+                             '>  ["lexltb" b a]
+                             '<= ["negb" ["lexltb" b a]]
+                                 ["negb" ["lexltb" a b]]))
                    (ordop? h && (<>f = () || <>>f = ()) && uz? <>f && uz? <>>f)
-                     (: a ("(unet " + tuz <>f + ")") b ("(unet " + tuz <>>f + ")")
-                        (h @ '<  ("(Z.ltb " + a + " " + b + ")")
-                             '>  ("(Z.ltb " + b + " " + a + ")")
-                             '<= ("(Z.leb " + a + " " + b + ")")
-                                 ("(Z.leb " + b + " " + a + ")")))
+                     (: a ["unet" (tuz <>f)] b ["unet" (tuz <>>f)]
+                        (h @ '<  ["Z.ltb" a b]
+                             '>  ["Z.ltb" b a]
+                             '<= ["Z.leb" a b]
+                                 ["Z.leb" b a]))
                    !(intv? <>f && intv? <>>f) 0
-                   (h @ '<  ("(Z.ltb " + tv <>f + " " + tv <>>f + ")")
-                        '<= ("(Z.leb " + tv <>f + " " + tv <>>f + ")")
-                        '>  ("(Z.ltb " + tv <>>f + " " + tv <>f + ")")
-                        '>= ("(Z.leb " + tv <>>f + " " + tv <>f + ")")
+                   (h @ '<  ["Z.ltb" (tv <>f) (tv <>>f)]
+                        '<= ["Z.leb" (tv <>f) (tv <>>f)]
+                        '>  ["Z.ltb" (tv <>>f) (tv <>f)]
+                        '>= ["Z.leb" (tv <>>f) (tv <>f)]
                         0))))
 
    ; the assert shown above each theorem; Coq comments nest, so a shown `(*)` or `*)` pair
@@ -438,7 +451,7 @@
                           (go (i + 1) (acc + c + 32))
                           (go (i + 1) (acc + c))))
                     acc)) 0 ""))
-   (thm n f s) ("(* " + esc (show f) + " *)\nTheorem gen_" + show n + " : " + s
+   (thm n f s) ("(* " + esc (show f) + " *)\nTheorem gen_" + show n + " : " + pc s
                 + " = true.  Proof. vm_compute. reflexivity. Qed.\n")
 
    nt {} ns {}                                          ; translated / seen
