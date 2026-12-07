@@ -1049,17 +1049,20 @@
       (nla e) (e @ ['succ x] (nla x) ['add a b] (el-cat (nla a) (nla b))
                   ['mul a b] (? (num? a) (nla b) (num? b) (nla a) [e]) ())
       (pas e) (e @ ['succ x] (pas x) ['add a b] (el-cat (pas a) (pas b)) ['mul a b] (el-cat (pas a) (pas b)) (num? e ? () [e]))
+      ; the env is typed in place, then each proof names it lnenv, which the certificate's let binds
       (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 1)) (nla (f 2))) xs)) ps (uq (catmap pas ns))
                    (q e) (e @ ['succ x] ['qadd ['qnum 1] (q x)] ['add a b] ['qadd (q a) (q b)] ['mul a b] ['qmul (q a) (q b)]
                               (num? e ? ['qnum e] ['qvar (ix e ps 0)]))
                    pe (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] ps)
-                 (map nf (catmap (e \ fact ['pnormsound pe (q e)]) ns)))
+                 [pe (map (f \ nf [(f 0) (f 1) (f 2) ['pnormsound 'lnenv ((f 3) 2)]])
+                          (catmap (e \ fact ['pnormsound pe (q e)]) ns))])
       ; a fact is [kind a b proof]; its row says lo <= hi
       (nf f) [(f 0) (al (cn (f 1))) (al (cn (f 2))) (f 3)]
       (lh f) (f 0 @ 'rgt [['succ (f 2)] (f 1)] 'rqe [(f 2) (f 1)] [(f 1) (f 2)])
       (body ex)
       (: xs0 (map nf (el-cat ex fs))
-         xs (<t == 'nlin ? (el-cat xs0 (ring xs0)) xs0)
+         rg (<t == 'nlin ? (ring xs0) [() ()])
+         xs (el-cat xs0 (rg 1))
          as (uq (catmap (f \ el-cat (ats (f 1)) (ats (f 2))) xs))
          n #as m #xs
          (u k c) (map (i \ i = k ? c 0) ^(n + 1))
@@ -1077,7 +1080,8 @@
                           [['lnil 'lrow] ['lnil 'nat] 'tt] ks)
        ; one lcert: the atoms once, each fact its own proof, the multiples checked by computation
        (? (c == ()) (no ['none as rs])
-        (cert (filter (k \ c k > 0) ^m) @ [rows cs H] ['lcert env rows cs ['idpath 'true] H])))
+        (cert (filter (k \ c k > 0) ^m) @ [rows cs H]
+         (: p ['lcert env rows cs ['idpath 'true] H] (<t == 'nlin ? ['let 'lnenv (rg 0) p] p)))))
       (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [['rgt a b 'linq]])]]
     (? (G == 0) (scare 'el-lin-goal t)
      (: (ab _) ['absurd (body ())]
