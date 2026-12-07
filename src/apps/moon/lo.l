@@ -132,9 +132,7 @@
        [rt [l h] (fa +
           (? (k < 1) [['mov l al] ['mov h ah]]
              (2 * w - 1 < k && op != 'sar) [['li l 0] ['li h 0]]
-             ; avr: a few bits a turn through the carry, each four bytes' shift
-             (av? g && k < 7)
-              ([['mov l al] ['mov h ah]] + catmap (_ \ (op = 'shl ? [['shlc l] ['rolc h]] [[(op = 'shr ? 'shrc 'sarc) h] ['rorc l]])) ^k)
+             (av? g && k < 16) (lopav g op l h al ah k)
              (op = 'shl)
               (w <= k ? ([['mov h al]] + (k = w ? () [['shl h (k - w)]]) + [['li l 0]])
                  (lomk g @ c [['mov c al] ['shr c (w - k)] ['mov h ah] ['shl h k] ['or h h c] ['mov l al] ['shl l k]]))
@@ -142,6 +140,15 @@
               ([['mov l ah]] + (k = w ? () [[op l (min (w - 1) (k - w))]]) +
                (op = 'shr ? [['li h 0]] [['mov h ah] ['sar h (w - 1)]]))
              (lomk g @ c [['mov c ah] ['shl c (w - k)] ['mov l al] ['shr l k] ['or l l c] ['mov h ah] [op h k]])))])))
+   ; avr: a byte by mid and a word's shift, then the bits a turn through the carry, three or
+   ; more in a loop
+   (lopav g op l h al ah k)
+    (: j (k & 7) turn (op = 'shl ? [['shlc l] ['rolc h]] [[(op = 'shr ? 'shrc 'sarc) h] ['rorc l]])
+       ((? (k < 8) [['mov l al] ['mov h ah]]
+           (op = 'shl) [['mid h ah al] ['mov l al] ['shl l 8]]
+           [['mid l ah al] ['mov h ah] [op h 8]])
+        + (? (j < 3) (catmap (_ \ turn) ^j)
+             (lomk g @ n (nlab g ".pk" @ top ([['li n j] ['label top]] + turn + [['subs n n 1] ['br 'ne top]]))))))
    (lopsh g op a b kb)
     (: ta (vty a) kd (op = 'shl ? 'shl (usg? ta ? 'shr 'sar))
        (? !(pair? g ta) (lotr g b 'int @ b2 (lobin g op a b2 kb))
@@ -1264,7 +1271,7 @@
    (lobin g op a b kb)
     (? (bad? a || bad? b) 'bad
        ; a literal multiplier sits on the right
-       (op = '* && losc? (vty a) && (a @ ([_ t [['li t2 k]]] && t = t2) 1 0) && !(b @ ([_ t [['li t2 k]]] && t = t2) 1 0)) (lobin g op b a ())
+       (op = '* && losc? (vty a) && (a @ ([_ t [['li t2 k]]] && t = t2) 1 0) && !(b @ ([_ t [['li t2 k]]] && t = t2) 1 0)) (lobin g op b a (kb @ ['b8 x y] ['b8 y x] _ ()))
        (gcplx? (vty a) || gcplx? (vty b)) (locxbin g op a b)
        (vty a = 'f128 || vty b = 'f128 || vty a = 'f64 || vty b = 'f64) (loqbin g op a b)
        (vty a = 'f80 || vty b = 'f80) ((ia32? g ? x9bin x8bin) g op a b)
@@ -1273,6 +1280,7 @@
        (pair? g (vty a) || pair? g (vty b)) (lopbin g op a b kb)
        !(losc? (vty a) && losc? (vty b)) (lono g ['bin op (vty a) (vty b)])
        (: ta (vty a) tb (vty b)
+          k8a (lob8? a || kb @ ['b8 x _] x _ ()) k8b (lob8? b || kb @ ['b8 _ y] y _ ())
           (? (locmp? op)
               (loz g a b @ [_ x fx] (loz g b a @ [_ y fy] (lomk g @ d
                  ['int d (fx + fy + [['cmp x y] ['set (scc op (cmpu g ta tb)) d]])])))
@@ -1291,6 +1299,11 @@
                     sz (lomk g @ s (lomk g @ d
                           [(vty p) d (vfs a + vfs b + (sz = 1 ? [['mov s (vreg i)]] (lork3 g 'imul s (vreg i) sz)) +
                                       [['mov d (vreg p)] [(irop op) d d s]])]))))
+             ; avr: a word by a zero-extended byte, or two, skips the products of a zero byte; a
+             ; literal that rides as the immediate does better
+             (av? g && op = '* && (k8a || k8b) && !(b @ ([_ t [['li t2 k]]] && t = t2 && imma g 'imul k) 1 0))
+              (: x (k8b ? a b) y (k8b ? b a) nar (nar32 g op ta tb 1) rt (lonrw g op a b (rbin g ta tb))
+                 (lomk g @ d [rt d (vfs a + vfs b + [['mov d (vreg x)] [(k8a && k8b ? 'imulbb 'imulb) d d (vreg y)]] + (nar ? [[nar d]]))]))
              (elem op '(+ - * & | ^))
               (: nar (nar32 g op ta tb 1) rt (lonrw g op a b (rbin g ta tb))
                  ; a literal right side rides as the immediate
@@ -1303,6 +1316,10 @@
                  (loz g a b @ [_ x fx] (loz g b a @ [_ y fy] (lomk g @ d (lomk g @ t
                     [(rbin g ta tb) d (fx + fy + [(io @ ('rem || 'urem) [io d x y (x86? g ? 'r0 t)] [io d x y])])])))))))
              (lono g ['bin op]))))
+   ; a value an unsigned byte's
+   (lou8? v) (v @ [ty _ _] (elem ty '(uchar cchar bool)) _ ())
+   ; a value whose last form zero-extends a byte into it
+   (lob8? v) (v @ [_ t fs] (rev fs @ (('zx1 . x . _) . _) (x = t) (('ldu1 . x . _) . _) (x = t) _ ()) _ ())
    ; a value's range: a lone literal its own, else its type's | ()
    (lorng g v) (v @ ([_ t [['li t2 k]]] && t = t2 && cint? k) [k k] [ty _ _] (irng g ty) _ ())
    ; a widened + - * whose operands' ranges keep it within int is an int, sign-extended already
@@ -1672,7 +1689,8 @@
              (: va (lox g env a)
              vb (two? kb ? ['int () ()] (lox g env b))
              sh (elem op '(shl shr)) va2 (sh ? va (loui g env a va vb)) vb2 (sh ? vb (loui g env b vb va))
-                (lovstep g op a b va2 vb2 @ () (lobin g op va2 vb2 kb) x (lox g env x)))))
+                ; avr's multiply hears which operands were bytes before they widened
+                (lovstep g op a b va2 vb2 @ () (lobin g op va2 vb2 (av? g && op = '* ? ['b8 (lou8? va) (lou8? vb)] kb)) x (lox g env x)))))
          ; a64 walks the lines; elsewhere the args for their effects alone
          ['call ['var "__builtin___clear_cache"] as]
           (a64? g && #as = 2 ?

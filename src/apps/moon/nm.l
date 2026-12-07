@@ -429,7 +429,10 @@
                                      _ [f])) + go u)
                      ())
        (x86? g ? (go (dlflo go fs))
-          (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]] _ [f])) fs)))
+          (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]]
+                            ; avr's byte literal rides as the immediate
+                            (['imul d a k] && av? g && p2 k) [['mov d a] ['shl d (lg k)]]
+                            _ [f])) fs)))
    ; a wide literal or an address a loop makes again each time round, one-def, is made once ahead of
    ; the outermost loop entered only by its head or a jump to its test; the same one again is a
    ; copy. a few to a loop, each a register held across it. -> fs itself when nothing moves

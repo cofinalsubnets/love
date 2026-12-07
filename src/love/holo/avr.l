@@ -186,13 +186,26 @@
     (? (reg? b) (aw-comm o o d a b)
        (: dn (ap d) k (au16 b)
           (catall [(aw-mov dn (ap a)) (ab-log o oi dn (k & 255)) (ab-log o oi (dn + 1) (k >> 8))])))
-   ;; d = a * b's low word: three byte products into Z, then r1 cleared
+   ;; d = a * b's low word: three byte products into Z, then r1 cleared; a literal in -256..255
+   ;; is a byte's, from r30, or r26 when a is in Z
    (avr-mul d a0 b0)
+    (? !(reg? b0)
+        (: k (au16 b0) x (ap a0 = 30 ? 26 30)
+           (catall [(x = 26 ? (ao 'push [(aR 26)]) ()) (ao 'ldi [(aR x) (aK (k & 255))])
+                    (av-mulb (ap d) (ap a0) x (k >> 8 ? (ap a0) ()) (x = 26 ? (ao 'pop [(aR 26)]) ()))]))
     (: a (ap a0) (aw-src b0 @ [bs b0n]
        (: b (b0n = 30 ? 26 b0n)
           (catall [bs (b0n = 30 ? (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (aw-mov 26 30)]) ())
                    (a2 'mul a b) (aw-mov 30 0) (a2 'mul a (b + 1)) (a2 'add 31 0) (a2 'mul (a + 1) b) (a2 'add 31 0)
-                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)]))))
+                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)])))))
+
+   ;; d = a * a byte in bn: two products, r31 the hi's partial once a's hi is read; less a's
+   ;; low byte from the hi for a negative literal's 255. pre lands before d is written
+   (av-mulb dn an bn neg pre)
+    (catall [(a2 'mul (an + 1) bn) (a2 'mov 31 0) (a2 'mul an bn) (a2 'add 1 31)
+             (neg ? (a2 'sub 1 neg) ()) pre (aw-mov dn 0) (a1 'clr 1)])
+   (avr-mulb d a b) (av-mulb (ap d) (ap a) (ap b) () ())
+   (avr-mulbb d a b) (catall [(a2 'mul (ap a) (ap b)) (aw-mov (ap d) 0) (a1 'clr 1)])
 
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
    ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
@@ -270,6 +283,12 @@
                          'sar (catall [(a2 'mov n (n + 1)) (a1 'lsl (n + 1)) (a2 'sbc (n + 1) (n + 1))]))
                    (catall (map (_ \ (op @ 'shl (a1 'lsl (n + 1)) 'shr (a1 'lsr n) 'sar (a1 'asr n))) ^(k - 8)))])))
    ;; by a count in c: r0 counts down, the body skipped into at its test
+   ;; d = a's low byte over b's high, the hi first when d is a, through r0 when d is both
+   (avr-mid d a b)
+    (: dn (ap d) an (ap a) bn (ap b)
+       (? (dn != an) (catall [(a2 'mov dn (bn + 1)) (a2 'mov (dn + 1) an)])
+          (dn != bn) (catall [(a2 'mov (dn + 1) an) (a2 'mov dn (bn + 1))])
+          (catall [(a2 'mov 0 an) (a2 'mov dn (bn + 1)) (a2 'mov (dn + 1) 0)])))
    (avr-shiftv op d c)
     (: n (ap d) body (av-sh1 op n) m #body
        (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (0 - m - 4)]])]))
@@ -360,6 +379,7 @@
           ('shlc . (d \ av-sh1 'shl (ap d))) ('rolc . (d \ : n (ap d) (catall [(a1 'rol n) (a1 'rol (n + 1))])))
           ('shrc . (d \ av-sh1 'shr (ap d))) ('sarc . (d \ av-sh1 'sar (ap d)))
           ('rorc . (d \ : n (ap d) (catall [(a1 'ror (n + 1)) (a1 'ror n)])))
+          ('mid . avr-mid) ('imulb . avr-mulb) ('imulbb . avr-mulbb)
           ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
           ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
           ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)

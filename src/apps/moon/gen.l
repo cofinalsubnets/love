@@ -277,7 +277,7 @@
     (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
        (u < 256 || u = b * 65537 || u = c * 16777472 || u = b * 16843009 || u // (u & (0 - u)) < 256))
    ; may this op take n as its immediate? (the sweeps ask before rewriting a reg-reg form)
-   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
+   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n || av? g && -256 <= n < 256)   ; imul imm: x64's three-operand form, riscv materializes, avr's a byte; a64/t32 have none
                        ('add || 'sub) (immok g 'addsub n)
                        'cmp (immok g 'cmp n)
                        (immok g 'log n || aa32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
@@ -1094,6 +1094,10 @@
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
        _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
+       ; avr's middle bytes: d's low byte b's high, its high byte a's low
+       _ (arm '(mid) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
+       ; avr's multiply of a word by a byte, and of two bytes: the operands' high bytes are zero
+       _ (arm '(imulb imulbb) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))
