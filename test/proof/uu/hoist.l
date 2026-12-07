@@ -27,9 +27,9 @@
  (elq lposcat (pi x nat l (list nat) m (list nat) h (paths bool (lmem x l) false)
        (paths nat (lpos x (lcat nat l (lcons nat x m))) (succ (llen nat l))))
    (lam x l m (ind l
-     (lam h (ifb (nateqb x x) (lam e rfl) (lam e (absurd (nopathstruetofalse (trans (sym (nateqbrefl x)) e))))))
+     (lam h (ifb (nateqb x x) (lam e rfl) (lam e (bdec (nateqbrefl x) e))))
      (lam y t ih (ifb (nateqb x y)
-       (lam e h (absurd (nopathstruetofalse h)))
+       (lam e h (bdec h))
        (lam e h (cong (lam w (nat_rect (lam q nat) 0 (lam k r (succ (succ k))) w)) (ih h))))))))
  (elq natgtbnot (pi a nat b nat h (paths bool (natgtb (succ a) b) true) (paths bool (natgtb b a) false))
    (lam a b h (ifb (natgtb b a) (lam e (absurd (isirreflnatgth b (natgtble b a b e h)))) (lam e rfl)))))
@@ -73,25 +73,25 @@
 ; --- subsets as bools, lists of rows' reads ---
 (test
  (elq andbboth (pi a bool b bool ha (paths bool a true) hb (paths bool b true) (paths bool (andb a b) true))
-   (lam a b (ifb a (lam e ha hb hb) (lam e ha hb (absurd (nopathsfalsetotrue ha))))))
+   (lam a b (ifb a (lam e ha hb hb) (lam e ha hb (bdec ha)))))
  (elq orbmono2 (pi a bool b bool c bool f (pi h (paths bool b true) (paths bool c true)) h (paths bool (orb a b) true)
        (paths bool (orb a c) true))
    (lam a b c f (ifb a (lam e h rfl) (lam e h (f h)))))
  (elq lallmono (pi T UU p (pi a T bool) q (pi a T bool) f (pi x T h (paths bool (p x) true) (paths bool (q x) true))
        l (list T) h (paths bool (lall T p l) true) (paths bool (lall T q l) true))
    (lam T p q f l (ind l (lam h rfl) (lam x t ih (lam h
-     (andbboth (q x) (lall T q t) (f x (andbtruel _ _ h)) (ih (andbtruer _ _ h))))))))
+     (bdec (f x (andbtruel _ _ h)) (ih (andbtruer _ _ h))))))))
  (elq lsubtrans (pi a (list nat) b (list nat) c (list nat) f (lsub a b) g (lsub b c) (lsub a c))
    (lam a b c f g (lam z h (g z (f z h)))))
  (elq lsubnzw (pi a (list nat) b (list nat) c (list nat) f (lsubnz a b) g (lsub b c) (lsubnz a c))
    (lam a b c f g (lam z h hz (g z (f z h hz)))))
  (defn lsubb (pi a (list nat) b (list nat) bool) (lam a b (lall nat (lam z (orb (nateqb z 0) (lmem z b))) a)))
  (elq lsubbto (pi a (list nat) b (list nat) h (paths bool (lsubb a b) true) (lsubnz a b))
-   (lam a b (ind a (lam h z hz hz0 (absurd (nopathsfalsetotrue hz))) (lam x t ih (lam h z
+   (lam a b (ind a (lam h z hz hz0 (bdec hz)) (lam x t ih (lam h z
      (ifb (nateqb z x)
        (lam e hz hz0 (nateqbat (lam w (paths bool (lmem w b) true)) z x e
          (orbfalse1 (nateqb x 0) (lmem x b) (rw (nateqbtopaths z x e) hz0) (andbtruel _ _ h))))
-       (lam e hz hz0 (ih (andbtruer _ _ h) z hz hz0))))))))
+       (lam e hz hz0 (ih (bdec h) z hz hz0))))))))
  (elq lsubbof (pi a (list nat) b (list nat) f (lsubnz a b) (paths bool (lsubb a b) true))
    (lam a b (ind a (lam f rfl) (lam x t ih (lam f
      (andbboth (orb (nateqb x 0) (lmem x b)) (lsubb t b)
@@ -110,10 +110,8 @@
        (paths bool (lall bxrow (lam r (orb (negb (f r)) (lsubb (bxrnames r) T))) X) true))
    (lam f X T (ind X (lam h rfl) (lam r t ih
      (ifb (f r)
-       (lam e h (andbboth (lsubb (bxrnames r) T) (lall bxrow (lam r (orb (negb (f r)) (lsubb (bxrnames r) T))) t)
-         (lsubbof (bxrnames r) T (lam z h2 hz (h z (trans (lmemcat z (bxrnames r) (bxrall (lfilter bxrow f t)))
-                                                   (orbtl _ _ h2)) hz)))
-         (ih (lam z h2 hz (h z (trans (lmemcat z (bxrnames r) (bxrall (lfilter bxrow f t))) (orbtrue2 _ _ h2)) hz)))))
+       (lam e h (bdec (lsubbof (bxrnames r) T (lam z h2 hz (h z (trans (lmemcat z (bxrnames r) (bxrall (lfilter bxrow f t)))
+                                                   (orbtl _ _ h2)) hz))) (ih (lam z h2 hz (h z (trans (lmemcat z (bxrnames r) (bxrall (lfilter bxrow f t))) (orbtrue2 _ _ h2)) hz)))))
        (lam e h (andbboth true (lall bxrow (lam r (orb (negb (f r)) (lsubb (bxrnames r) T))) t) rfl (ih h))))))))
 
 ; --- reach's set: fuel is always enough, so it holds every read of the rows walked and is closed ---
@@ -134,8 +132,8 @@
      (lam e1 (lsubnzw (nb y) s1 s2 (g1 y e1 hn hz) f)) (lam e1 (g2 y hy e1 hz))))))
  (elq bxswok (pi rs bxrows X bxrows s (list nat) (lgfres (bxanyname rs) (bxrall X) s (bxsw (bxad rs) X s)))
    (lam rs X (ind X
-     (lam s (tpair (lam z h h) (tpair (lam z h hz (absurd (nopathsfalsetotrue h)))
-       (lam y hy hn hz (absurd (nopathstruetofalse (trans (sym hy) hn)))))))
+     (lam s (tpair (lam z h h) (tpair (lam z h hz (bdec h))
+       (lam y hy hn hz (bdec hy hn)))))
      (lam r t ih (lam s
        (let q1 (bxrowok rs s (bxrnames r))
        (let q2 (ih (lfoldl nat (list nat) (bxad rs) s (bxrnames r)))
@@ -160,12 +158,12 @@
          (lam e hr))))))))
  (elq bxconsmem (pi n nat R (list nat) c bool h (paths bool c true)
        (paths bool (lmem n (bool_rect (lam q (list nat)) (lcons nat n R) R c)) true))
-   (lam n R c (ifb c (lam e h (orbtl (nateqb n n) _ (nateqbrefl n))) (lam e h (absurd (nopathsfalsetotrue h))))))
+   (lam n R c (ifb c (lam e h (bdec (nateqbrefl n))) (lam e h (bdec h)))))
  (elq bxrwhead (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) r bxrow Q bxrows s (list nat) i nat
        hp (paths bool (nateqb (lpos (bxname r) nm) i) true) hm (paths bool (lmem (bxname r) s) true)
        (paths bool (lmem (bxname r) (bxrw ad nm (lcons bxrow r Q) s i)) true))
    (lam ad nm r Q s i hp hm (bxconsmem (bxname r) (bxrw ad nm Q (lfoldl nat (list nat) ad s (bxrnames r)) (succ i))
-     (andb (nateqb (lpos (bxname r) nm) i) (lmem (bxname r) s)) (andbboth _ _ hp hm))))
+     (andb (nateqb (lpos (bxname r) nm) i) (lmem (bxname r) s)) (bdec hp hm))))
  (elq bxhwcat (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) X bxrows Y bxrows z nat s (list nat)
        h (paths bool (lmem z (bxhw ad nm Y (bxhs ad X s))) true)
        (paths bool (lmem z (bxhw ad nm (lcat bxrow X Y) s)) true))
@@ -199,8 +197,7 @@
                (let N (negb (nateqb (bxname r) 0)) (let M (lmem (bxname r) s0)
                (let e1 (andbtruer L (andb C (andb N M)) eh) (let e2 (andbtruer C (andb N M) e1)
        (andbboth L (andb C (lmem (bxname r) s)) (andbtruel L (andb C (andb N M)) eh)
-         (andbboth C (lmem (bxname r) s) (andbtruel C (andb N M) e1)
-           (hs (bxname r) (andbtruer N M e2) (negbtrue (nateqb (bxname r) 0) (andbtruel N M e2)))))))))))))))
+         (bdec e1 (hs (bxname r) (andbtruer N M e2) (negbtrue (nateqb (bxname r) 0) (andbtruel N M e2)))))))))))))))
  (elq bxhwtail (pi rs bxrows s0 (list nat) n nat R (list nat) c bool t bxrows
        h (paths bool (lall bxrow (lam x (orb (negb (bxhc (bxnames rs) s0 x)) (lmem (bxname x) R))) t) true)
        (paths bool (lall bxrow (lam x (orb (negb (bxhc (bxnames rs) s0 x))
@@ -235,14 +232,14 @@
  (elq natgtbadd (pi n nat m nat (paths bool (natgtb (succ (add n m)) m) true))
    (lam n m (nind n (natgthsnn m) (lam j ih (natgtbsucc (succ (add j m)) m ih)))))
  (elq natgtb0nz (pi i nat h (paths bool (natgtb i 0) true) (paths bool (negb (nateqb i 0)) true))
-   (lam i (nind i (lam h (absurd (nopathsfalsetotrue h))) (lam j ih (lam h rfl)))))
+   (lam i (nind i (lam h (bdec h)) (lam j ih (lam h rfl)))))
  (defn bxfany (pi ok (pi r bxrow d bxrd bool) v nat X bxrows bool)
    (lam ok v X (lany bxrow (lam r (lany bxrd (lam d (andb (nateqb v (pr1 d)) (ok r d))) (bxreads r))) X)))
  (elq bxfwcat (pi ok (pi r bxrow d bxrd bool) v nat X bxrows Y bxrows i nat hi (paths bool (natgtb i 0) true)
        h (paths bool (bxfany ok v X) true)
        (total2 a (paths bool (negb (nateqb (bxfw ok v (lcat bxrow X Y) i) 0)) true)
          (paths bool (natgtb (add (llen bxrow X) i) (bxfw ok v (lcat bxrow X Y) i)) true)))
-   (lam ok v X Y (ind X (lam i hi h (absurd (nopathsfalsetotrue h))) (lam r t ih (lam i hi
+   (lam ok v X Y (ind X (lam i hi h (bdec h)) (lam r t ih (lam i hi
      (ifb (lany bxrd (lam d (andb (nateqb v (pr1 d)) (ok r d))) (bxreads r))
        (lam e h (tpair (natgtb0nz i hi) (natgtbadd (llen bxrow t) i)))
        (lam e h (let q (ih (succ i) rfl h)
@@ -261,7 +258,7 @@
        f (pi x T hp (paths bool (p x) true) hq (paths bool (q x) true) (paths bool (r x) true))
        l (list T) hp (paths bool (lall T p l) true) hq (paths bool (lall T q l) true) (paths bool (lall T r l) true))
    (lam T p q r f l (ind l (lam hp hq rfl) (lam x t ih (lam hp hq
-     (andbboth (r x) (lall T r t) (f x (andbtruel _ _ hp) (andbtruel _ _ hq)) (ih (andbtruer _ _ hp) (andbtruer _ _ hq))))))))
+     (bdec (f x (andbtruel _ _ hp) (andbtruel _ _ hq)) (ih (andbtruer _ _ hp) (andbtruer _ _ hq))))))))
  (elq bxrallany (pi z nat X bxrows (paths bool (lmem z (bxrall X)) (lany bxrow (lam r (lmem z (bxrnames r))) X)))
    (lam z X (ind X rfl (lam r t ih
      (trans (lmemcat z (bxrnames r) (bxrall t)) (cong (lam w (orb (lmem z (bxrnames r)) w)) ih))))))
@@ -291,7 +288,7 @@
        (lam ef h (orbtrue2 (andb (nateqb z (bxname r)) false) _ (ih h))))))))
  (elq bxanyname1 (pi g (pi n nat bool) X bxrows z nat h (paths bool (lany bxrow (lam r (andb (nateqb z (bxname r)) (g (bxname r)))) X) true)
        (paths bool (g z) true))
-   (lam g X z (ind X (lam h (absurd (nopathsfalsetotrue h))) (lam r t ih
+   (lam g X z (ind X (lam h (bdec h)) (lam r t ih
      (ifb (nateqb z (bxname r))
        (lam ez h (ifb (g (bxname r))
          (lam eg (nateqbat (lam w (paths bool (g w) true)) z (bxname r) ez eg))
@@ -305,15 +302,15 @@
        (paths bool (bxlamq (lcat bxrow P (lcons bxrow r Q)) (bxname r)) (bxlam r)))
    (lam P r Q (ind P
      (lam h (ifb (nateqb (bxname r) (bxname r)) (lam e rfl)
-       (lam e (absurd (nopathstruetofalse (trans (sym (nateqbrefl (bxname r))) e))))))
-     (lam p t ih (ifb (nateqb (bxname r) (bxname p)) (lam e h (absurd (nopathstruetofalse h))) (lam e h (ih h)))))))
+       (lam e (bdec (nateqbrefl (bxname r)) e))))
+     (lam p t ih (ifb (nateqb (bxname r) (bxname p)) (lam e h (bdec h)) (lam e h (ih h)))))))
  ; the hoist names only lambda rows
  (elq bxhwlone (pi z nat n nat R (list nat) c bool lm bool L bool
        hc (pi e (paths bool c true) (paths bool lm true)) hR (pi h (paths bool (lmem z R) true) (paths bool L true))
        h (paths bool (lmem z (bool_rect (lam q (list nat)) (lcons nat n R) R c)) true)
        (paths bool (orb (andb (nateqb z n) lm) L) true))
    (lam z n R c lm L hc hR (ifb c
-     (lam e (ifb (nateqb z n) (lam ez h (orbtl lm L (hc e))) (lam ez h (orbtrue2 (andb false lm) L (hR h)))))
+     (lam e (ifb (nateqb z n) (lam ez h (bdec (hc e))) (lam ez h (orbtrue2 (andb false lm) L (hR h)))))
      (lam e h (orbtrue2 (andb (nateqb z n) lm) L (hR h))))))
  (defn bxlamany (pi z nat X bxrows bool) (lam z X (lany bxrow (lam r (andb (nateqb z (bxname r)) (bxlam r))) X)))
  (elq bxhwlstep (pi ad (pi s (list nat) x nat (list nat)) nm (list nat) r bxrow t bxrows
@@ -417,15 +414,14 @@
        h (paths bool (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs)))) true) (paths bool (bxbox rs v) true))
    (lam rs v hl h (orbtrue2 (negb (natgtb 2 (lcount v (bxnames rs))))
      (andb (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs)))))
-     (andbboth (negb (bxlamq rs v)) (orb (bxnear rs (bxnames rs) v) (lmem v (bxreach rs (bxnames rs))))
-       (maponpaths bool bool (lam b (negb b)) (bxlamq rs v) false hl) h))))
+     (bdec (maponpaths bool bool (lam b (negb b)) (bxlamq rs v) false hl) h))))
  (elq bxnearof (pi rs bxrows nm (list nat) v nat hl (paths bool (bxlamq rs v) false) m nat
        hm (paths nat m (bxfirst rs (lam r d true) v)) h1 (paths bool (negb (nateqb m 0)) true) h2 (paths bool (natgtb m (lpos v nm)) false)
        (paths bool (bxnear rs nm v) true))
-   (lam rs nm v (ifb (bxlamq rs v) (lam e hl (absurd (nopathstruetofalse hl)))
+   (lam rs nm v (ifb (bxlamq rs v) (lam e hl (bdec hl))
      (lam e hl m hm h1 h2 (transportf nat (lam w (paths bool (andb (negb (nateqb w 0)) (negb (natgtb w (lpos v nm)))) true))
        m (bxfirst rs (lam r d true) v) hm
-       (andbboth (negb (nateqb m 0)) (negb (natgtb m (lpos v nm))) h1 (maponpaths bool bool (lam b (negb b)) (natgtb m (lpos v nm)) false h2)))))))
+       (bdec h1 (maponpaths bool bool (lam b (negb b)) (natgtb m (lpos v nm)) false h2)))))))
  (elq bxrdany (pi v nat ds (list bxrd) h (paths bool (lmem v (lmap bxrd nat (lam d (pr1 d)) ds)) true)
        (paths bool (lany bxrd (lam d (andb (nateqb v (pr1 d)) true)) ds) true))
    (lam v ds (ind ds (lam h h) (lam d t ih
@@ -487,7 +483,7 @@
        f (pi e (paths bool a true) (paths bool c true)) g (pi e (paths bool b true) (paths bool c true)) (paths bool c true))
    (lam a b c (ifb a (lam e h f g (f rfl)) (lam e h f g (g h)))))
  (elq bxrallL (pi z nat X bxrows Y bxrows h (paths bool (lmem z (bxrall X)) true) (paths bool (lmem z (bxrall (lcat bxrow X Y))) true))
-   (lam z X Y h (trans (bxrallcat z X Y) (orbtl (lmem z (bxrall X)) (lmem z (bxrall Y)) h))))
+   (lam z X Y h (trans (bxrallcat z X Y) (bdec h))))
  (elq bxrallR (pi z nat X bxrows Y bxrows h (paths bool (lmem z (bxrall Y)) true) (paths bool (lmem z (bxrall (lcat bxrow X Y))) true))
    (lam z X Y h (trans (bxrallcat z X Y) (orbtrue2 (lmem z (bxrall X)) (lmem z (bxrall Y)) h))))
  (elq bxrallto (pi z nat X bxrows h (paths bool (lmem z (bxrall X)) true) (paths bool (lany bxrow (lam r (lmem z (bxrnames r))) X) true))
@@ -527,11 +523,11 @@
  (elq impl3 (pi c bool M bool L bool h bool hp (paths bool (orb (negb c) M) true)
        hq (paths bool (orb (negb h) L) true) f (pi e (paths bool M true) (paths bool h true)) (paths bool (orb (negb c) L) true))
    (lam c M L h (ifb c
-     (lam e hp (ifb h (lam e2 hq f hq) (lam e2 hq f (absurd (nopathsfalsetotrue (f hp))))))
+     (lam e hp (ifb h (lam e2 hq f hq) (lam e2 hq f (bdec (f hp)))))
      (lam e hp hq f rfl))))
  (elq bxvstep (pi rs bxrows r bxrow s (list nat) hl (paths bool (bxlam r) false)
        (lsubnz (bxrnames r) (bool_rect (lam q (list nat)) s (lfoldl nat (list nat) (bxad rs) s (bxrnames r)) (bxlam r))))
-   (lam rs r s (ifb (bxlam r) (lam e hl (absurd (nopathstruetofalse hl)))
+   (lam rs r s (ifb (bxlam r) (lam e hl (bdec hl))
      (lam e hl (pr1 (pr2 (bxrowok rs s (bxrnames r))))))))
  (elq bxS1 (pi A bxrows rv bxrow B bxrows hl (paths bool (bxlam rv) false) hv (paths bool (lmem (bxname rv) (bxnames A)) false) hB (paths bool (lmem (bxname rv) (bxnames B)) false) (lsubnz (bxrnames rv) (bxhs (bxad (bxR A rv B)) (lcat bxrow A (lcons bxrow rv (lnil bxrow))) (lnil nat))))
    (lam A rv B hl hv hB (transportf (list nat) (lam w (lsubnz (bxrnames rv) w))

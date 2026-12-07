@@ -3,16 +3,16 @@
 
 /* linux answers from the vdso when it can; a 32-bit target wants the time64 name,
  * since its plain __vdso_clock_gettime fills the 32-bit record */
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
-# define LvVdso 1
-typedef Elf64_Ehdr vehdr; typedef Elf64_Phdr vphdr; typedef Elf64_Word vword;
-typedef struct { Elf64_Word st_name; unsigned char st_info, st_other; Elf64_Half st_shndx;
-                 Elf64_Addr st_value; Elf64_Xword st_size; } vsym;
-#elif defined(__ILP32__)
+#if defined(__ILP32__)
 # define LvVdso 1
 typedef Elf32_Ehdr vehdr; typedef Elf32_Phdr vphdr; typedef Elf32_Word vword;
 typedef struct { Elf32_Word st_name; Elf32_Addr st_value; Elf32_Word st_size;
                  unsigned char st_info, st_other; Elf32_Half st_shndx; } vsym;
+#elif defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
+# define LvVdso 1
+typedef Elf64_Ehdr vehdr; typedef Elf64_Phdr vphdr; typedef Elf64_Word vword;
+typedef struct { Elf64_Word st_name; unsigned char st_info, st_other; Elf64_Half st_shndx;
+                 Elf64_Addr st_value; Elf64_Xword st_size; } vsym;
 #endif
 #ifdef LvVdso
 typedef int (*cgtfn)(long, struct timespec *);

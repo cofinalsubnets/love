@@ -91,6 +91,16 @@ moonrun -mno-sse -c "$ho/.vns.c" -o "$ho/.vns.o" || fail "mooncc -mno-sse refuse
 # a name spelled like a float register is no float code
 printf 'int f815x(int a){ return a + 1; }\nint g(int a){ return f815x(a); }\n' > "$ho/.fnm.c"
 moonrun -mno-sse -c "$ho/.fnm.c" -o "$ho/.fnm.o" || fail "mooncc -mno-sse took a function named f815x for float code"
+# a float constant made an integer is no float code: a cast, an initializer, an argument, a
+# local set once from a constant (test/cc/419-floatconst.c checks the values)
+printf 'unsigned long mul(unsigned long, unsigned, unsigned);\nint a(int r){ if (r < 0) return -41.25 * 4; return r + (int)(41.25 * 4); }\nunsigned b(unsigned d){ unsigned c = 27e6; return c / d; }\nunsigned long m(unsigned long x){ return mul(x, 3, 1e6); }\nstruct c { unsigned short r, g; };\nvoid h(struct c *o, int k){ unsigned v = 0x3ff; o->r = v; if (k) o->g = v * 0.5; else o->g = 0.22 * v; }\n' > "$ho/.fck.c"
+moonrun -O2 -mno-sse -mno-sse2 -mno-80387 -c "$ho/.fck.c" -o "$ho/.fck.o" || fail "mooncc -mno-sse took a folded float constant for float code"
+# -msse after -mno-sse asks the sse file back, as the kernel's float units do; x87 off leaves x64's float
+printf 'double d(double a){ return a * 2; }\n' > "$ho/.fms.c"
+moonrun -mno-sse -mno-sse2 -mno-80387 -msse -msse2 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused float under -mno-sse .. -msse -msse2"
+moonrun -mno-80387 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused x64 float under -mno-80387 alone"
+moonrun -mno-sse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took float code under -mno-sse"
+moonrun -mno-sse2 -msse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took double code under -msse with -mno-sse2"
 printf 'struct t { int a, b, c; };\nstatic const struct t tab[] = {{1,2,3},{4,5,6},{7,8,9}};\nextern __typeof__(tab) tab_alias __attribute__((alias("tab")));\nint big[7] = {1};\nvoid push(void){ static int q __attribute__((section(".init.data"))) = 3; q++; }\n' > "$ho/.dsz.c"
 moonrun -c "$ho/.dsz.c" -o "$ho/.dsz.o" || fail "mooncc: a sized data object"
 [ "$(readelf -sW "$ho/.dsz.o" | awk '$8 == "tab_alias" {print $3}')" = 36 ] || fail "a data alias's symbol does not carry its table's 36 bytes"
@@ -1500,6 +1510,8 @@ clref 'static void d(int *p){ (void)p; }\nint m(int x){ if (x) goto in; { int k 
   "a jump into the scope of a cleanup variable" "a goto into the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(int x){ switch (x) { int k __attribute__((cleanup(d))) = 1; case 1: return k; } return 0; }\n' \
   "a jump into the scope of a cleanup variable" "a case into the scope was not refused"
+clref 'static void d(int *p){ (void)p; }\nint m(int x){ void *t = &&out; { int k __attribute__((cleanup(d))) = 1; if (x) goto *t; return k; } out: return 0; }\n' \
+  "a jump into the scope of a cleanup variable" "a computed goto out of the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ int __attribute__((cleanup(d))) a = 1, b = 2; return a + b; }\n' \
   "a cleanup wants one automatic variable" "the specifiers of two declarators were not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ static int k __attribute__((cleanup(d))) = 1; return k; }\n' \
@@ -1745,6 +1757,17 @@ moonrun "$ho/.cc9.c" "$ho/.ccx" > "$ho/.cc9.out" 2>&1
 grep -q "conflicting types for 'foo'" "$ho/.cc9.out" || fail "mooncc redeclared type must refuse: $(head -1 "$ho/.cc9.out")"
 printf 'extern int a[];\nint a[4];\nint x;\nint x = 3;\nint main(void) { return x - 3; }\n' > "$ho/.cc10.c"
 moonrun "$ho/.cc10.c" "$ho/.cc10" > /dev/null 2>&1 && "$ho/.cc10" || fail "mooncc compatible redeclarations"
+# C11 6.7p3: a typedef named again at file scope names the same type, however spelled
+printf 'typedef int w;\ntypedef unsigned int w;\nint main(void) { return 0; }\n' > "$ho/.cc11.c"
+moonrun "$ho/.cc11.c" "$ho/.ccx" > "$ho/.cc11.out" 2>&1
+grep -q "conflicting types for typedef 'w'" "$ho/.cc11.out" || fail "mooncc retyped typedef must refuse: $(head -1 "$ho/.cc11.out")"
+printf 'typedef unsigned long z;\ntypedef unsigned long z;\ntypedef long int y;\ntypedef long y;\nint main(void) { z a = 0; y b = 0; return (int) (a + b); }\n' > "$ho/.cc12.c"
+moonrun "$ho/.cc12.c" "$ho/.cc12" > /dev/null 2>&1 && "$ho/.cc12" || fail "mooncc a typedef named again as itself"
+# stddef.h and stdlib.h lay one wchar_t: unsigned on AAPCS, int on SysV
+printf '#include <stddef.h>\n#include <stdlib.h>\nwchar_t c;\n' > "$ho/.wch.c"
+for t in x64 a64 t32 rv64; do
+  moonrun -t $t -c "$ho/.wch.c" -o "$ho/.wch.o" > "$ho/.wch.out" 2>&1 || fail "mooncc -t $t: stddef.h and stdlib.h disagree on wchar_t: $(head -1 "$ho/.wch.out")"
+done
 # C11 6.7.4p7: plain inline lays no external symbol; extern inline lays it
 printf 'inline int twice(int x) { return 2 * x; }\n' > "$ho/.inl.h"
 printf '#include "%s"\nint a(int x) { return twice(x); }\n' "$ho/.inl.h" > "$ho/.inla.c"

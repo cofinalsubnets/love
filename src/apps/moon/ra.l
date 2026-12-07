@@ -32,7 +32,8 @@
    (rapool g) (ragp g + ragf g)
    ; what a call clobbers: the caller-saved gp file and every float register the pool takes, but t32's d8 up
    ; and their odd halves
-   (racl g) (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g)))
+   (racl g) (wasm? g && !(abl? g 'wclob) ? '(r0 r1 f0 f1)
+               (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g))))
    ; the vregs lo.l mints: %nK on the gp file, %wK on the float file. a mint marks its vreg in the
    ; fn's 'lovt, a float one in 'lovf too, so a test is a lookup; the laws plant theirs by lomark
    (lomk g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), lomark g 0 (name "%n\(k)")))
@@ -693,23 +694,30 @@
    ; the forms with a fixed register operand: the count in rcx, a divide's rax
    rafixed '(fix call callr ret shlv shrv sarv div rem udiv urem)
    (raund a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
-   ; -> [forms reads-defs live-in live-out], tablets by index, over names
+   ; -> [forms reads-defs live-in live-out live-out?]: forms and reads-defs tablets by index, live-in
+   ; and live-out an index's names, live-out? a name and an index. a set is a mask, a bit a name
    (ralive g fs)
     (: n #fs ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
        ud (foldl (t \ i \ (raops g (ft i) @ 'bad (pin t i [() ()]) p (pin t i p))) {} ^n)
+       ix {} nms {'l ()}
+       (bit x) (ix x @ () (#(nms 'l) @ k (pins nms 'l (x . nms 'l), pin ix x (1 << k), 1 << k)) b b)
+       (mask l) (foldl (a \ x \ a | bit x) 0 l)
+       um {} dm {}
+       _ (map (i \ (ud i @ [u d] (pin um i (mask u), pin dm i (mask d)))) ^n)
        sc (vsucc fs) lin {} lout {}
        (sw i chg)
         (i < 0 ? chg
-           (: o (foldl (a \ j \ raund a (lin j)) () (sc i))
-              li (ud i @ [u d] (raund u (filter (x \ nelem x d) o)))
-              c2 (#li != #(lin i) ? 1 chg)
+           (: o (foldl (a \ j \ a | peep lin j 0) 0 (sc i))
+              li (um i | (o ^ (o & dm i)))
+              c2 (li != peep lin i 0 ? 1 chg)
               (pin lout i o, pin lin i li, sw (i - 1) c2)))
        (fix _) (sw (n - 1) 0 @ 1 (fix 0) 0)
-       (fix 0, [ft ud lin lout]))
+       (names m) (filter (x \ m & ix x != 0) (nms 'l))
+       (fix 0, [ft ud (i \ names (peep lin i 0)) (i \ names (peep lout i 0)) (x \ i \ peep lout i 0 & peep ix x 0 != 0)]))
    ; a physical register named outside the glue, or live across a form that is not glue (an sp
    ; adjustment is the arm targets' frame teardown)
    (rachkp g fs)
-    (ralive g fs @ [ft ud lin lout]
+    (ralive g fs @ [ft ud lin lout _]
        (catmap (i \ (ft i @ (hd . a)
                        (? (elem hd raglue || elem hd rafixed || elem hd '(lea add sub) && <a = 'sp) ()
                           (filter (raphys? g) a @ () (filter (x \ raphys? g x && elem x (lout i) && nelem x <>(ud i)) (lin i) @
@@ -719,7 +727,7 @@
                ^#fs))
    ; a vreg read where some path reaches without its def: defined-on-entry by a forward fixpoint, top 'all
    (rachkd g fs)
-    (ralive g fs @ [ft ud _ _]
+    (ralive g fs @ [ft ud _ _ _]
        (: n #fs sc (vsucc fs)
           pr (foldl (t \ i \ foldl (t2 \ j \ pin t2 j (i . t2 j)) t (sc i)) {} ^n)
           dout {}
@@ -738,7 +746,7 @@
                   ^n)))
    ; a vreg live across a call, homed in a register the call clobbers
    (rachkc g fs loc)
-    (ralive g fs @ [ft _ _ lout]
+    (ralive g fs @ [ft _ _ lout _]
        (: cs (racl g)
           (catmap (i \ (ft i @ (('call || 'callr) . _)
                           (filter (x \ lovr? g x && elem (loc x) cs) (lout i) @ () () vs [['call (map (x \ [x (loc x)]) vs) (ft i)]])

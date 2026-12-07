@@ -1181,8 +1181,9 @@
    ; a type-name for an association: its type, whether its top level is qualified (a row no
    ; lvalue-converted expression matches), and the rest. -> (ty topq rest) | ()
    (pcqty ps ts) (pcty0 ps ts @ r (two? r ? [(qbare <r) (0 < qof <r) <>r]))
-   ; the controlling expression's type, lvalue-converted (6.3.2.1): its top-level mask is gone
-   (gctl ps e) (edecay ps e (ptype ps e))
+   ; the controlling expression's type, lvalue-converted (6.3.2.1): its top-level mask is gone,
+   ; and a bitfield is its declared type, as clang has it
+   (gctl ps e) (edecay ps e (ptype ps e) @ t (bitf? t ? <>t t))
    ; _Generic's associations: `type-name : expr` rows, `default` wearing 'dflt.
    ; a row is (ty topq expr). -> (rows rest) | ()
    (pgarms ps ts)
@@ -1755,6 +1756,11 @@
                     'bad))
              'bad)))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
+   ; a finite double truncated toward zero, exactly at any size: past ceil's reach, an integral
+   ; double halves exactly. an infinity or nan (undefined in C) takes ceil's answer, never halving
+   (ftrunc x) (? !(x - x = 0.0) (ceil (x // 1))
+                 (: a ((x < 0.0 ? (0.0 - x) x) // 1) t (fint a) (x < 0.0 ? (0 - t) t)))
+   (fint t) (t < 4611686018427387904.0 ? (ceil t) (2 * fint (t / 2.0)))
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
@@ -1795,7 +1801,7 @@
                  (fcfold tm <>>e @ f
                     (? (f = 'bad) ()
                        (ty = 'bool) [(f = 0.0 ? 0 1) 'bool]   ; to _Bool is a compare, never a truncation
-                       (wr ty (ceil (f // 1)))))))           ; and every other one truncates toward zero
+                       (wr ty (ftrunc f))))))           ; and every other one truncates toward zero
           ; a deferred __builtin_constant_p in a constant context: 1 if its operand folds, else 0
           (<e = 'bcp) (cfty tm <>e @ r (two? r ? [1 'int] [0 'int]))
           ; the bit builtins over a constant fold, so one can label a case or size a bit-field
@@ -2296,7 +2302,11 @@
              _ (0 < v || peep (ps 'tdask) nm 0 ? (pin (ps 'tdask) nm v) 0)
              ; a struct carries it in its type's third slot, so a deref, index or member keeps it.
              ; the type stays wrapped in its mask, which each use takes
-             _ (pin (ps 'types) nm (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty))))
+             nt (qbare <><dr @ ty (qw (qof <><dr) (0 < v && stru? ty ? [<ty <>ty v] ty)))
+             ; C11 6.7p3: a typedef named again at file scope names the same type. redecl says it
+             _ (? (peep ps 'blkd 0 < 1 && old != 'none && old != 0 && tyclash? (qbare old) (qbare nt))
+                  (pin ps 'tdclash "conflicting types for typedef '\(nm)'") 0)
+             _ (pin (ps 'types) nm nt)
              sh2 (['types nm old] . sh)
              af (patt <>dr)                ; glibc's trailing __attribute__
              (? (peekp af ",") (btdefs ps base >af sh2 ra)
@@ -2560,8 +2570,10 @@
                            (two? e && <e = 'cln ? (go >l (['c (e 1) (e 2) (e 3)] . st2))
                               (cllabs e st2 t, go >l st2))))
           (go x st)))
+   (cllads x acc) (? (atom? x) acc (<x = 'laddr && two? >x) (<>x . acc) (foldl (a \ e \ cllads e a) acc x))
    (pcln ps body rty)
     (: labt (cllabs body () {})
+       lads (cllads body ())                         ; the labels a computed goto may reach
        (fresh s) (1 + peep ps 'clid 0 @ n (pin ps 'clid n, s + show n))
        (wrap cs s) (two? cs ? ['blk (clcalls cs + [s])] s)
        ; the cleanups a jump from st to label nm runs, 'bad into a scope, () for no such label
@@ -2643,8 +2655,10 @@
                         (: sk (fresh "__cln_pad_")
                            a2 ([(s 0) (s 1) (s 2) (s 3) (s 4) <r] + >>>>>>s)
                            ['blk ([a2 ['goto sk]] + <>r + [['lbl sk]])])))
-                 ; a computed goto's target is unknown here, so it may leave no cleanup behind
-                 (k = 'igoto) (atom? (clup st ()) ? s 'bad)
+                 ; a computed goto lands on some label whose address is taken: each must leave
+                 ; no cleanup behind and enter no scope
+                 (k = 'igoto)
+                  (atom? (clup st ()) || !(any (l \ leave st l @ cs (two? cs || clbad? cs)) lads) ? s 'bad)
                  (elem k '(lbl case dflt nop goto asm tdef)) s
                  (xw s st))))
        (ws body ()))
@@ -2871,7 +2885,8 @@
    ; C11 6.9p3: one definition per function; a gnu `extern inline` body may be followed by the
    ; real one, so only a static or externally laid definition counts
    (redecl ps f)
-    (? (<f = 'fn)
+    (? (peep ps 'tdclash ()) (ps 'tdclash @ tc (pin ps 'tdclash (), tc))
+       (<f = 'fn)
         (: hard (peep ps 'curstat () || peep ps 'curlink () = 'ext)
            (peep (ps 'fdefs) <>f () = 'hard ? "redefinition of '\(<>f)'"
               (pin (ps 'fdefs) <>f (hard ? 'hard 'soft), ())))

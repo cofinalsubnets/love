@@ -1,7 +1,7 @@
 // test/gate/wall.mjs -- what a page lets a link and a guest ask, asked without a page.
 // cpu.mjs's pageurl is the gate a link's module and image pass through: this origin only.
 // its neturl is the guest's fetch door: any http(s) url, as the page's own script could
-// ask -- `love doom` in a page lays its tree off github, so that door stays open.
+// ask.
 // usage: node test/gate/wall.mjs
 import { pageurl, neturl } from '../../src/inle/wasm/cpu.mjs';
 
@@ -20,10 +20,9 @@ law(pageurl('data:text/plain,hi', here) === null, 'a data: url has no origin to 
 law(pageurl('javascript:alert(1)', here) === null, 'nor a javascript: one');
 
 law(neturl('/VERSION', here) === 'https://love.example/VERSION', 'the guest fetches this origin');
-for (const u of ['https://api.github.com/repos/ozkl/doomgeneric/git/trees/master?recursive=1',
-                 'https://raw.githubusercontent.com/ozkl/doomgeneric/master/doomgeneric/doomgeneric.c',
-                 'https://raw.githubusercontent.com/Daivuk/PureDOOM/master/doom1.wad'])
-  law(neturl(u, here) === u, 'and another origin: ' + new URL(u).host + ' (love doom lays off it)');
+for (const u of ['https://api.github.com/repos/o/r/git/trees/main?recursive=1',
+                 'https://raw.githubusercontent.com/o/r/main/a.c'])
+  law(neturl(u, here) === u, 'and another origin: ' + new URL(u).host);
 law(neturl('http://plain.example/x', here) === 'http://plain.example/x', 'plain http too');
 law(neturl('data:text/plain,hi', here) === null, 'but not a data: url');
 law(neturl('javascript:alert(1)', here) === null, 'nor a javascript: one');

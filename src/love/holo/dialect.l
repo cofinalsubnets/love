@@ -74,7 +74,24 @@
                   (xa-allof? s digit? 0))
    (xa-imm s) (xa-num? s ? (xa-num s) (scare 'as-badnum s))
    ;; a symbol, or a symbol with an offset either side: sym, sym+4, sym-8, 4+sym -> (sym . off)
-   (xa-symoff s) (: i ((: (g i) (? (i >= #s) -1 (s i = 43 || s i = 45) i (g (i + 1)))) 1)
+   ;; a thread-local symbol, sym@tpoff (local exec, under fs) or sym@gottpoff (initial exec, at
+   ;; rip), is ('tpoff sym) or ('gottpoff sym) where a symbol goes; the other tls modifiers scare
+   xa-tlsok '(tpoff gottpoff)
+   xa-tlsno '(tlsgd tlsld dtpoff dtpmod gotntpoff ntpoff indntpoff gotoff tlsdesc tlscall)
+   (xa-at s) (: k ((: (g i q) (? (i >= #s) -1 (s i = 34) (g (i + 1) !q) (!q && s i = 64) i (g (i + 1) q))) 0 0)
+                j ((: (g i) (i < #s && alpha? (s i) ? (g (i + 1)) i)) (k + 1))
+                (k < 0 ? () [k j (name (lower (snip s (k + 1) j)))]))
+   (xa-tls? s) (xa-at s @ a (two? a && elem (a 2) xa-tlsok))
+   (xa-sym? sy) (nom? sy || (two? sy && elem <sy xa-tlsok))
+   (xa-symtxt sy) (nom? sy ? (show sy) (show (sy 1) + "@" + show <sy))
+   ; `$8+a@tpoff`: one spelling of the immediate whichever dialect read it
+   (xa-tlsims v) (xa-symoff v @ so (name ((>so = 0 ? "" (show >so + "+")) + xa-symtxt <so)))
+   (xa-symoff s) (xa-at s @ a
+                    (? (two? a && elem (a 2) xa-tlsok)
+                       (xa-symoff0 (snip s 0 <a + snip s (a 1) #s) @ so ([(a 2) <so] . >so))
+                       (two? a && elem (a 2) xa-tlsno) (scare 'as-tlsmod s)
+                       (xa-symoff0 s)))
+   (xa-symoff0 s) (: i ((: (g i) (? (i >= #s) -1 (s i = 43 || s i = 45) i (g (i + 1)))) 1)
                     (? (i < 0) ((name (xa-unquote s)) . 0)
                        (two? (xa-symlin s)) (xa-symlin s)
                        (xa-num? (snip s 0 i) && s i = 43)
@@ -314,6 +331,7 @@
                        (? (two? cr) cr (two? dr) dr (two? sr) sr (at-reglook nm)))
          (t 0 = 36) (snip t 1 #t @ v
                        (? (xa-num? v) ['im (xa-num v)]
+                          (xa-tls? v) ['ims (xa-tlsims v)]
                           (xa-expr? v && two? (xa-symlin v)) ['ims (name v)]
                           (xa-expr? v) ['im (gimm (gtoks v))]
                           ; a constant expression: $4096/8, $-4*16
@@ -341,6 +359,7 @@
                             (k < 3 ? 1 (xa-imm (fs 2))) d]
                       + (? (two? so) [<so] a32 [()]) + (a32 ? ['a32]))))))
          (xa-num? t) ['abs (xa-num t)]
+         (xa-tls? t) (xa-symoff t @ so ['mem -1 -1 1 >so <so])
          ['lbl (name (xa-unquote t))])
    ;; ..which the instruction settles: a branch's target, else memory at that address
    xa-conds '(o no b ae e ne be a s ns p np l ge le g c nc z nz na nae nb nbe ng nge nl nle pe po)
@@ -375,12 +394,12 @@
             'im ("$" + show <>o)
             'ims ("$" + show <>o)
             'lbl (show <>o)
-            'rip ((nom? <>o ? (show <>o + at-off <>>o) (show <>>o)) + "(%rip)")
+            'rip ((xa-sym? <>o ? (xa-symtxt <>o + at-off <>>o) (show <>>o)) + "(%rip)")
             'ind ("*" + at-op <>o)
             'seg ("%" + show <>o + ":" + at-op <>>o)
             (: b (o 1) ix (o 2) sc (o 3) d (o 4) sy (5 < #o ? (o 5) ())   ; sy: a symbol displacement
-               (b < 0 && ix < 0 ? (nom? sy ? (show sy + at-off d) (show d))
-                  ((? (nom? sy) (show sy + at-off d) (d = 0 && b >= 0) "" (show d))
+               (b < 0 && ix < 0 ? (xa-sym? sy ? (xa-symtxt sy + at-off d) (show d))
+                  ((? (xa-sym? sy) (xa-symtxt sy + at-off d) (d = 0 && b >= 0) "" (show d))
                    + "(" + (b < 0 ? "" ("%" + xa-mregname b))
                    + (ix < 0 ? "" (",%" + xa-mregname ix + (sc = 1 ? "" ("," + show sc))))
                    + ")"))))
@@ -409,6 +428,7 @@
                               (two? rb) ['ix <>rb (xa-imm a)]
                               (scare 'as-memform t)))
          (? (xa-num? t)) ['n (xa-num t)]
+         (? (xa-tls? t)) ['sym <(xa-symoff t)]
          (xa-reg t @ r (two? r ? ['rg <>r] ['sym (name (xa-unquote t))])))
    ;; split the bracket's inside on + and -, each term with its sign
    (in-terms s) (#s @ n
@@ -439,6 +459,7 @@
              (xa-symoff pre @ so (pins st 'sym <so 'd >so))),
           foldl (\ _ p (take! <p >p)) 0 (in-terms inner),
           (? (peep st 'rip 0) (wrap ['rip (st 'sym) (peep st 'd 0)])
+             (two? (st 'sym)) (wrap ['mem (peep st 'b -1) (peep st 'ix -1) (peep st 'sc 1) (peep st 'd 0) (st 'sym)])
              (nom? (st 'sym)) (scare 'as-symdisp u)
              (wrap ['mem (peep st 'b -1) (peep st 'ix -1) (peep st 'sc 1) (peep st 'd 0)]))))
    (in-operand mn0 t)                           ; -> (ptr-size . operand); mn0 settles a bare number
@@ -448,10 +469,10 @@
             (starts? l "offset ")
             (: v (xa-trim (snip t 7 #t))
                v' (starts? (lower v) "flat:" ? (xa-trim (snip v 5 #v)) v)
-               (0 . ['ims (name (xa-unquote v'))]))
+               (0 . ['ims (xa-tls? v' ? (xa-tlsims v') (name (xa-unquote v')))]))
             (xa-has? t 91) (sz . (in-mem (snip t (#t - #tail) #t)))
             (xa-has? tail 58)                                     ; QWORD PTR fs:40 -- a segment, an address
-            (tail @ (s + ":" + r) (sz . ['seg (name s) ['mem -1 -1 1 (xa-imm r)]]))
+            (tail @ (s + ":" + r) (sz . ['seg (name s) (xa-tls? r ? (xa-symoff r @ so ['mem -1 -1 1 >so <so]) ['mem -1 -1 1 (xa-imm r)])]))
             (sz > 0) (scare 'as-segment t)
             (xa-num? t) (0 . [(xa-branch? mn0 || xa-cc? mn0 ? 'lbl 'im) (xa-num t)])
             (xa-expr? t) (0 . ['im (gimm (gtoks t))])
@@ -476,7 +497,7 @@
    (intel-read s) (xa-read s in-insn)
 
    (in-mem-op o)
-      (<o @ 'rip ("[rip" + (nom? <>o ? ("+" + show <>o + at-off <>>o) (<>>o < 0 ? show <>>o ("+" + show <>>o))) + "]")
+      (<o @ 'rip ("[rip" + (xa-sym? <>o ? ("+" + xa-symtxt <>o + at-off <>>o) (<>>o < 0 ? show <>>o ("+" + show <>>o))) + "]")
             (: b (o 1) ix (o 2) sc (o 3) d (o 4) sy (5 < #o ? (o 5) ())
                bs (b < 0 ? "" (xa-mregname b))
                xs (ix < 0 ? "" ((0 = #bs ? "" "+") + xa-mregname ix + (sc = 1 ? "" ("*" + show sc))))
@@ -485,7 +506,7 @@
                      (d < 0 || bare) (show d)
                      ("+" + show d))
                ; a symbol leads the brackets, gas's table[rbx*8] (in-mem reads none back)
-               ((nom? sy ? (show sy) "") + "[" + bs + xs + ds + "]")))
+               ((xa-sym? sy ? (xa-symtxt sy) "") + "[" + bs + xs + ds + "]")))
    (in-ptrsz mn w k)                        ; the PTR a memory operand at slot k of mn takes
       (? (xa-ext? mn && k = 1) (xa-extsrc mn)
          (xa-ptrfix mn) (xa-ptrfix mn)
@@ -554,8 +575,11 @@
    ; a cmov/set condition -> jcc's low byte, past a width suffix if it carries one; none is 0
    (as-ccl nm k) (: c (snip nm k #nm) v (peep as-cc (name ("j" + c)) 0)
                     (0 < v || #c < 2 ? v (peep as-cc (name ("j" + snip c 0 (#c - 1))) 0)))
-   (as-symw o k) (xa-symoff (show <>o) @ so (fix k (k = 2 ? 'abs16 'abs32) <so >so))   ; `$sym+k` -> its fix of k bytes
-   (as-syms o) (xa-symoff (show <>o) @ so (fix 4 'abs32s <so >so))      ; ..a dword the cpu sign-extends (64-bit mode)
+   (as-symw o k) (xa-symoff (show <>o) @ so (as-tlsfix so (fix k (k = 2 ? 'abs16 'abs32) <so >so)))   ; `$sym+k` -> its fix of k bytes
+   (as-syms o) (xa-symoff (show <>o) @ so (as-tlsfix so (fix 4 'abs32s <so >so)))      ; ..a dword the cpu sign-extends (64-bit mode)
+   ; a tls symbol's field is its elf relocation: R_X86_64_TPOFF32 23, R_X86_64_GOTTPOFF 22
+   (as-tlsrel m) ['elf (m = 'gottpoff ? 22 23)]
+   (as-tlsfix so f) (two? <so ? (fix 4 (as-tlsrel <<so) <><so >so) f)
    ;; x87: a waiting form is 9b ahead of its fn twin; these take st(1), or it beside the top, when
    ;; at&t names fewer
    as-x87w {'fstcw 'fnstcw 'fstsw 'fnstsw 'fstenv 'fnstenv 'fsave 'fnsave 'finit 'fninit 'fclex 'fnclex}
@@ -647,7 +671,9 @@
    (as-tabo md w o)
     (<o @ 'im (atom? <>o && !(nom? <>o) && 0 < w && w <= 8 ? ['im (as-sx w <>o)] o)
           'ims ['im (md = 64 && w = 8 ? (as-syms o) (as-symw o (w = 2 ? 2 4)))]
-          'rip (nom? <>o ? ['rip () (fix 4 'rel32 <>o <>>o)] ['rip () <>>o])
+          'rip (? (nom? <>o) ['rip () (fix 4 'rel32 <>o <>>o)]
+                  (two? <>o) ['rip () (fix 4 (as-tlsrel <<>o) <>(<>o) (<>>o - 4))]   ; measured from the field's end
+                  ['rip () <>>o])
           'ind ['ind (<(o 1) = 'lbl ? (xa-symoff (show <>(o 1)) @ so ['mem -1 -1 1 >so <so]) (as-tabo md w <>o))]
           o)
    (as-tab md mn w0 ops)
