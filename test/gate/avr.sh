@@ -6,7 +6,8 @@
 # clang's object as llvm-objdump does; test/holo/avrobj.l lays an object
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
 # and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it; test/avr/isr.c's interrupt
-# handlers fire on qemu's uno through work that answers as the host's
+# handlers fire on qemu's uno through work that answers as the host's; test/avr/dend.c's copy ends
+# on the image's last byte
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -226,6 +227,12 @@ $love objcopy -O binary "$d/rt.elf" "$d/rt.bin" || fail "objcopy could not lay r
 got=$(arun "$d/rt.bin")
 [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "$want" ] || fail "rt.c on the 328p: $got, the host $want"
 rt="; mooncc's avr link answers as the host"
+# test/avr/dend.c: copied bytes ending short of .bss's alignment, copied no further than the image
+$love mooncc -t avr -mmcu=atmega328p -O2 -Itest/avr test/avr/dend.c -o "$d/dend.elf" || fail "mooncc could not link test/avr/dend.c for the 328p"
+$love objcopy -O binary "$d/dend.elf" "$d/dend.bin" || fail "objcopy could not lay dend.elf's flash"
+got=$(arun "$d/dend.bin")
+[ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(15 0)" ] || fail "dend.c on the 328p: $got, (15 0) wanted"
+rt="$rt, its data copied to the image's last byte"
 if command -v qemu-system-avr > /dev/null 2>&1; then
   rm -f "$d/rt.got"
   qemu-system-avr -M uno -display none -monitor none -serial "file:$d/rt.got" -bios "$d/rt.bin" < /dev/null > "$d/rtq.log" 2>&1 &
