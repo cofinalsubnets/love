@@ -11,7 +11,9 @@
 ;   * == on literals: interned noms and charms by value, fresh allocations never, () is not 0
 ; each law is (idpath true), computed by uu's kernel on binary integers: (3 3 3) = 3^27.
 ; floats, transcendental complex and quantified laws are left to spec.l; untranslatable
-; asserts are counted as UNMODELED, never silently dropped.
+; asserts are counted as UNMODELED, never silently dropped. each numeral of a translated
+; assert is moved by one in turn and love answers the mutant afresh: a translation that ignores
+; part of its assert keeps the old answer, so the kernel refuses its mutant's law.
 ;   out/love src/tools/spec2uu.l > out/uu/uuspecgen.l   (test.mk's rule; uu reads it after zbin.l)
 
 (borrow 'posix)
@@ -39,7 +41,7 @@
      ("Z.abs" . 'bzabs) ("negb" . 'negb) ("true" . 'true) ("false" . 'false) ("Nat.iter" . 'bzit)
      ("appZ" . 'zgappZ) ("asum" . 'zgasum) ("aprod" . 'zgaprod) ("amax" . 'zgamax) ("amin" . 'zgamin)
      ("vscale" . 'zgvscale) ("srep" . 'zglsrep) ("iotaZ" . 'zgiotaZ) ("satZ" . 'zgsatZ) ("leqb" . 'zgleqb)
-     ("vaddt" . 'zgvaddt) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
+     ("vaddt" . 'zgvaddt) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
      ("umul" . 'zgumul) ("ulmul" . 'zgulmul) ("ueq" . 'zgueq) ("unet" . 'zgunet) ("ulop" . 'zgulop)
      ("uleq" . 'zguleq) ("insortby" . 'zginsortby) ("insort" . 'zginsort) ("lexltb" . 'zglexltb)
      ("gadd" . 'zggadd) ("gsub" . 'zggsub) ("gmul" . 'zggmul) ("gconj" . 'zggconj) ("geqb" . 'zggeqb)
@@ -448,6 +450,11 @@
                                       (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
                                       (tp a @ p (p ? ["negb" p] 0))))
                    (kpred h)  (tk <>f @ t (t = "Vbot" ? 0 [(kpred h) t]))
+                   ; aall asks a mask the whole question, aany whether any cell matches
+                   ((h = 'aall || h = 'aany) && un2? f)
+                     (<>f @ ['= a b] (arr? a && arr? b ?
+                                       [(h = 'aall ? "leqb" "vmeq") (tl a) (tl b)] 0)
+                            _ 0)
                    (h = 'elem) (len3? f && intv? <>f && lst? <>>f ?
                                      ["existsb" ["Z.eqb" (tv <>f)] (tl <>>f)] 0)
                    (h = 'all) (len3? f && lst? <>>f && tfb <>f ?
@@ -458,6 +465,9 @@
                    (h = '==) (idv <>f <>>f)                        ; the verdict, or 0 (skip)
                    (h = '!=) (tp ['= <>f <>>f] @ p (p ? ["negb" p] 0))
                    (h = '=) (? (intv? <>f && intv? <>>f)   ["Z.eqb" (tv <>f) (tv <>>f)]
+                                 ; a tray's = is a mask, true when a cell matches
+                                 (arr? <>f && arr? <>>f) ["vmeq" (tl <>f) (tl <>>f)]
+                                 (arr? <>f || arr? <>>f) 0
                                  (listv? <>f && listv? <>>f) ["leqb" (tl <>f) (tl <>>f)]
                                  ; gaussian =: numeric within the band, a zero-im twin = its charm
                                  ((hasg? <>f || hasg? <>>f) && gz? <>f && gz? <>>f)
@@ -511,12 +521,33 @@
    ; each translated assert, shown above its law; the law is its term computed to true
    (thm n f s) ("; " + show f + "\n" + show ['defq (intern "zgen\(n)") ['paths 'bool (pu s) 'true] '(idpath true)] + "\n")
 
-   nt {} ns {}                                          ; translated / seen
+   ; each numeral of a translated side moved by one, love's answer read again by ev: a
+   ; translation that ignores that numeral keeps the old answer, and its law is refused
+   (bumps x) (? (charm? x) [(x + 1)]
+                (two? x) (map (h \ h . >x) (bumps <x) + map (t \ <x . t) (bumps >x))
+                ())
+   (ansof x) (: v (trap ev x (a \ b \ ()))
+                (? (whole? v && abs v < 4096 2) v (two? v && zlist? v) [bs v] ()))
+   (mutl e) (? (whole? e || qlist? e) ()
+               (foldr (\ e2 r (ansof e2 @ v (v == () ? r (['= v e2] . r)))) () (bumps e)))
+   ; a predicate's mutant holds or fails as love says, its law the term or its negation
+   (mutp g) (foldr (\ g2 r ((trap (x \ [(ev x)]) g2 (a \ b \ ())) @
+                              [v] ([g2 (?v ? 1 0)] . r)
+                              _ r)) () (bumps g))
+   ; an = whose sides answer nothing ev can lay falls back to its truth
+   (muts g) (: ms (len3? g && <g == '= ? (map (m \ [m 1]) (mutl <>g + mutl <>>g)) ())
+              (two? ms ? ms (mutp g)))
+   (mthm n m s) ("; ~ " + show m + "\n" + show ['defq (intern "zmut\(n)") ['paths 'bool (pu s) 'true] '(idpath true)] + "\n")
+
+   nt {} ns {} nm {} nx {}                              ; translated / seen / mutants laid / not
    (bump b) (pin b 0 (1 + peep b 0 0))
    (walkops ops) (!ops ? 0
-                 (: f <ops _ (bump ns) s (tp (fix1 f))
+                 (: f <ops _ (bump ns) g (fix1 f) s (tp g)
                     _ (s ? (bump nt, dot (thm (peep nt 0 0) f s))
                            (say err ("  UNMODELED: " + show f + "\n")))
+                    _ (s ? (each (muts g) (m \ (tp (m 0) @ q (q ? (bump nm, dot (mthm (peep nm 0 0) (m 0) (m 1 ? q ["negb" q])))
+                                                                 (bump nx)))))
+                           0)
                     (walkops >ops)))
    (walk fs) (!fs ? 0
                 (: f <fs
@@ -527,11 +558,14 @@
      "; test/spec.l's closed asserts as uu laws -- GENERATED by src/tools/spec2uu.l into out/uu, read\n"
      "; after test/proof/uu/zbin.l, whose binary integers and models it names, by test_uuproof,\n"
      "; uu2coq and uu2lean.\n"
-     "; each law is (idpath true): uu's kernel computes the assert's term to true\n\n"]))
+     "; each law is (idpath true): uu's kernel computes the assert's term to true. each zmut law\n"
+     "; is a translated assert with one numeral moved by one and love's own answer for it\n\n"]))
    _ (say err "spec2uu: UNMODELED asserts (seen but never proved) --\n")
    _ (walk (reads (open "test/spec.l" "r")))
-   _ (dot ("\n; " + show (peep nt 0 0) + " laws laid from " + show (peep ns 0 0) + " asserts seen\n"))
+   _ (dot ("\n; " + show (peep nt 0 0) + " laws laid from " + show (peep ns 0 0) + " asserts seen, and "
+           + show (peep nm 0 0) + " of their mutants\n"))
    _ (say err $ "spec2uu: " + show (peep nt 0 0) + " translated, "
                 + show (peep ns 0 0 - peep nt 0 0) + " UNMODELED, of "
-                + show (peep ns 0 0) + " asserts seen\n")
+                + show (peep ns 0 0) + " asserts seen; " + show (peep nm 0 0) + " mutants laid, "
+                + show (peep nx 0 0) + " untranslated\n")
    (quit 0))
