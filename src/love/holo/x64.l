@@ -473,7 +473,7 @@
           (: sy (two? more ? <more ()) a32 (#more > 1 && more 1 = 'a32)
              (? (b >= 32 || ix >= 32) (md = 64 ? () (x6e-m16 rf b ix sc d sy @ () () m (m + [(md = 32 ? [103] ())])))
                 (sy = () && md = 64 && !a32 && n = 1) (x6e-mem rf o @ () () m (m + [()]))
-                (: d4 (? (two? sy) [(fix 4 ['elf (<sy = 'gottpoff ? 22 23)] <>sy d)]   ; a tls symbol: its elf relocation
+                (: d4 (? (two? sy) (elem <sy '(gotpcrel plt) ? (scare 'as-symmod sy) [(fix 4 ['elf (<sy = 'gottpoff ? 22 23)] <>sy d)])   ; a tls symbol: its elf relocation; a got slot or plt is rip's
                          sy [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
                    a67 (? (md = 64) (a32 ? [103] ()) (md = 16) [103] ())
                    (? (d4 = () || ix = 4) ()
