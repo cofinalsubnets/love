@@ -1,40 +1,76 @@
-; spec2coq: generate Coq from test/spec.l, the generated half beside test/proof/uu/spec.l's
-; laws. each (test ..) operand is opfix-factored and translated to a theorem
-; closed by vm_compute, over models covering every exact, computable domain in the corpus:
-;   * Z / list Z / assoc lists for value equalities: integer algebra, lists, strings, arrays,
-;     hashes, list functions with their function arguments as Coq funs; predicates as 1|0
-;   * the unit lane: () is the unit of + alone, absorbed by every other numeric op (option Z)
+; spec2uu: test/spec.l's closed asserts as uu laws, the generated half beside
+; test/proof/uu/spec.l's. each (test ..) operand is opfix-factored and translated to a term
+; over test/proof/uu/zbin.l's models, which cover every exact, computable domain in the corpus:
+;   * bz / list bz / assoc lists for value equalities: integer algebra, lists, strings, arrays,
+;     hashes, list functions with their function arguments as lambdas; predicates as 1|0
+;   * the unit lane: () is the unit of + alone, absorbed by every other numeric op (bzo)
 ;   * text as spelling: strings are byte lists under + and *; a symbol never = a string
 ;   * a kind lattice for the type predicates and the band order symbol<string<number<chain<map
-;   * gaussian twins over Z as (re,im): order and sign lex, truth and $ read the real part
+;   * gaussian twins over bz as (re,im): order and sign lex, truth and $ read the real part
 ;   * lambdas as de Bruijn terms: function = is alpha + structural, never eta/beta
 ;   * == on literals: interned noms and charms by value, fresh allocations never, () is not 0
+; each law is (idpath true), computed by uu's kernel on binary integers: (3 3 3) = 3^27.
 ; floats, transcendental complex and quantified laws are left to spec.l; untranslatable
-; asserts are counted as UNMODELED, never silently dropped. Z not nat: (3 3 3) = 3^27.
-;   out/love src/tools/spec2coq.l > test/proof/rocq/gen.v
+; asserts are counted as UNMODELED, never silently dropped.
+;   out/love src/tools/spec2uu.l   (test_uuproof feeds it to uu after zbin.l)
 
 (borrow 'posix)
 (: join (foldl (+) "")                           ; join a list of strings
    ; the interning tables lead the chain: bound beside their readers, a capturing closure
    ; resolves them as a global import (";; missing vtab")
-   vtab {} vc {}      ; lambda params in flight: nom -> coq var; vc the freshness counter
+   vtab {} vc {}      ; lambda params in flight: nom -> its var; vc the freshness counter
    ltab {} lc {}      ; free noms/operator heads -> lo index; lc the counter
 
 
    ; a translation is a term: a string names a constant, ['num text] a numeral, a list headed by
-   ; a string applies it, and app cons pr zl fun ap are the forms below. every leaf spells, so a
+   ; a string applies it, and app cons pr zl zlp fun ap are forms pu lays. every leaf spells, so a
    ; term is true and 0 marks no translation
    (N x) ['num (show x)]
-   (sep s l) (two? l ? (<l + (two? >l ? (s + sep s >l) "")) "")
-   (pc t) (? (string? t) t
-             (<t @ 'num (<>t 0 = 45 ? ("(" + <>t + ")") <>t)  ; `Z.eqb -2` would parse as subtraction
-                   'zl ("[" + sep ";" (map pc >t) + "]")
-                   'pr ("(" + pc <>t + ", " + pc <>>t + ")")
-                   'app ("(" + pc <>t + " ++ " + pc <>>t + ")")
-                   'cons ("(" + pc <>t + " :: " + pc <>>t + ")")
-                   'fun ("(fun " + <>t + " : Z => " + pc <>>t + ")")
-                   'ap ("(" + pc <>t + " " + pc <>>t + ")")
-                   ("(" + sep " " (map pc t) + ")")))
+
+   ; the same term as uu, over test/proof/uu/zbin.l: a numeral is its bits, a list says its
+   ; element type, and each constant is zbin's model of it
+   (bp n) (n = 1 ? 'bpH [(n % 2 = 0 ? 'bpO 'bpI) (bp (n // 2))])
+   (bzl n) (? (n = 0) 'bz0 (n > 0) ['bzp (bp n)] ['bzn (bp (0 - n))])
+   un (foldl (\ t p (pin t <p >p)) {} [
+     ("Z.eqb" . 'bzeqb) ("Z.leb" . 'bzleb) ("Z.ltb" . 'bzltb) ("Z.add" . 'bzadd) ("Z.sub" . 'bzsub)
+     ("Z.mul" . 'bzmul) ("Z.quot" . 'bzquot) ("Z.rem" . 'bzrem) ("Z.div" . 'bzquot) ("Z.gcd" . 'bzgcd)
+     ("Z.land" . 'bzland) ("Z.lor" . 'bzlor) ("Z.lxor" . 'bzlxor) ("shlz" . 'bzshl) ("shrz" . 'bzshr)
+     ("Z.b2z" . 'bzb2z) ("Z.to_nat" . 'bztonat) ("Z.of_nat" . 'bzofnat) ("Z.abs_nat" . 'bzabsnat)
+     ("Z.abs" . 'bzabs) ("negb" . 'negb) ("true" . 'true) ("false" . 'false) ("Nat.iter" . 'bzit)
+     ("appZ" . 'zgappZ) ("asum" . 'zgasum) ("aprod" . 'zgaprod) ("amax" . 'zgamax) ("amin" . 'zgamin)
+     ("vscale" . 'zgvscale) ("srep" . 'zglsrep) ("iotaZ" . 'zgiotaZ) ("satZ" . 'zgsatZ) ("leqb" . 'zgleqb)
+     ("vaddt" . 'zgvaddt) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
+     ("umul" . 'zgumul) ("ulmul" . 'zgulmul) ("ueq" . 'zgueq) ("unet" . 'zgunet) ("ulop" . 'zgulop)
+     ("uleq" . 'zguleq) ("insortby" . 'zginsortby) ("insort" . 'zginsort) ("lexltb" . 'zglexltb)
+     ("gadd" . 'zggadd) ("gsub" . 'zggsub) ("gmul" . 'zggmul) ("gconj" . 'zggconj) ("geqb" . 'zggeqb)
+     ("gltb" . 'zggltb) ("gpos" . 'zggpos) ("gsat" . 'zggsat) ("lteqb" . 'zglteqb)
+     ("LO" . 'zgLO) ("LN" . 'zgLN) ("LAp" . 'zgLAp) ("LLam" . 'zgLLam)
+     ("Vz" . 'zgVz) ("Vflo" . 'zgVflo) ("Vcx" . 'zgVcx) ("Vstr" . 'zgVstr) ("Vsym" . 'zgVsym)
+     ("Vpair" . 'zgVpair) ("Vmap" . 'zgVmap) ("Varr" . 'zgVarr) ("Vunit" . 'zgVunit) ("Vbot" . 'zgVbot)
+     ("fixp" . 'zgfixp) ("whole" . 'zgfixp) ("flop" . 'zgflop) ("comp" . 'zgcomp) ("strp" . 'zgstrp)
+     ("nomp" . 'zgnomp) ("namep" . 'zgnomp) ("chainp" . 'zgchainp) ("tabp" . 'zgtabp) ("lamp" . 'zgtabp)
+     ("setp" . 'zgsetp) ("nump" . 'zgnump) ("atomp" . 'zgatomp) ("vband" . 'zgvband)
+     ("Some" . 'bzsome) ("None" . 'bznone) ("SomeL" . 'bzlsome) ("NoneL" . 'bzlnone)
+     ("length" . '(llen bz)) ("nth" . 'zglnth) ("hd" . 'zglhd) ("last" . 'zgllast)
+     ("firstn" . '(zgltake bz)) ("skipn" . '(zglskip bz)) ("map" . '(lmap bz bz))
+     ("filter" . '(lfilter bz)) ("rev" . '(lreverse bz)) ("removelast" . 'zglrmlast)
+     ("existsb" . '(lany bz)) ("forallb" . '(lall bz)) ("fold_right" . 'zglfoldr) ("[]" . '(lnil bz))
+     ("(fun a b : Z => Z.leb b a)" . '(lam a b (bzleb b a)))])
+   (lz l T) (foldr (\ x r ['lcons T (pu x) r]) ['lnil T] l)
+   (hp h as) (two? h && <h != 'lam ? (h + as) (h . as))   ; a curried head takes the args in line
+   (pu t) (: h <t
+            (? (string? t) (peep un t (intern t))           ; else a bound param
+               (h == 'num) (bzl (read <>t))
+               (h == 'zl) (lz >t 'bz)
+               (h == 'zlp) (lz >t 'bzz)
+               (h == 'pr) ['bzpair (pu <>t) (pu <>>t)]
+               (h == 'app) ['lcat 'bz (pu <>t) (pu <>>t)]
+               (h == 'cons) ['lcons 'bz (pu <>t) (pu <>>t)]
+               (h == 'fun) ['lam (intern <>t) (pu <>>t)]
+               (h == 'ap) (<>t @ ('fun . _) ['let (intern (<>t 1)) (pu <>>t) (pu (<>t 2))] [(pu <>t) (pu <>>t)])  ; a lambda applied on the spot lets its param
+               (h = "LV") ['zgLV (read (<>t 1))]          ; a de bruijn index is a nat
+               (h = "fold_left") (hp '(lfoldl bz bz) (map pu [(t 1) (t 3) (t 2)]))
+               (hp (pu h) (map pu >t))))
 
    ; exactly three elements? (structural chainp, never `!`: '(0) nets zero)
    (len3? [_ _ _]) 1
@@ -42,7 +78,7 @@
    (unwrap r) (two? r && atom? >r ? <r r)
    (fix1 x) (unwrap (unglue (opfix x)))          ; unglue: this file matches words, not glued values
 
-   ; an integer binary operator symbol -> its Coq function (prefix), else 0
+   ; an integer binary operator symbol -> its function in a term, else 0
    (binop h) (h @ '+ "Z.add"   '- "Z.sub"  '* "Z.mul"
                   '// "Z.quot" '% "Z.rem"  'gcd "Z.gcd"
                   '& "Z.land"  '| "Z.lor"  '^ "Z.lxor"  0)
@@ -65,7 +101,7 @@
    (iotav? x) (two? x && <x = 'iota && un2? x && intv? <>x)  ; (iota n): the z-array 0..n-1
    (un2? x) (two? >x && atom? >>x)                      ; a 2-element (op arg) form
 
-   ; -- lambdas as Coq funs (single param, exact body), sections, escaped operators --
+   ; -- lambdas as funs (single param, exact body), sections, escaped operators --
    (lamform? x) (two? x && <x = bs && two? >x && two? >>x)  ; (\ p .. b): 3+ elements (2 is quote)
    (lam1? x) (lamform? x && atom? >>>x && nom? <>x)           ; exactly (\ p b), p a nom
    (inlam f k) (: v ("v" + show (peep vc 0 0)) _ (pin vc 0 (1 + peep vc 0 0))
@@ -107,7 +143,7 @@
    (ul? x) (? (lst? x) 1
               !(len3? x && (<x = '+ || <x = '*)) 0
               ((unit? <>x && ul? <>>x) || (ul? <>x && unit? <>>x)))
-   (tul x) (? (unit? x) "None"  (lst? x) ["Some" (tl x)]
+   (tul x) (? (unit? x) "NoneL"  (lst? x) ["SomeL" (tl x)]
               (<x = '*) ["ulmul" (tul <>x) (tul <>>x)]
               ["ulop" (tul <>x) (tul <>>x)])
 
@@ -244,7 +280,7 @@
    (hashv? x) (two? x && <x = 'hash && zlist? >x && even? >x)
    (len4? [_ _ _ _]) 1
    (chains l) (atom? l || atom? >l ? () (['pr (tv <l) (tv <>l)] . chains >>l))
-   (th x) ('zl . chains >x)                   ; {1 10 2 20} -> [(1, 10);(2, 20)]
+   (th x) ('zlp . chains >x)                  ; {1 10 2 20} -> [(1, 10);(2, 20)]
    ; translate a collection value to a `list Z` -- a unit element reads 0, a nom its spelling
    (zv e) (? (charm? e) (tv e) (nom? e) (N (net e)) (N 0))
    (bytes s) ('zl . map (i \ N (s i)) ^(tally s))
@@ -369,7 +405,7 @@
                (h @ '<  ["Z.ltb" a b]  '<= ["Z.leb" a b]
                     '>  ["Z.ltb" b a]  ["Z.leb" b a]))
 
-   ; translate a top-level predicate to a Coq bool, or 0 if not translatable.
+   ; translate a top-level predicate to a bool term, or 0 if not translatable.
    ; `!` factors to nil?: the bit "x is nothing" (x <= 0 for integers)
    (tp f) (atom? f ? 0
              (<f @ h
@@ -441,18 +477,8 @@
                         '>= ["Z.leb" (tv <>>f) (tv <>f)]
                         0))))
 
-   ; the assert shown above each theorem; Coq comments nest, so a shown `(*)` or `*)` pair
-   ; is padded apart
-   (esc s) (#s @ n
-              ((: (go i acc)
-                 (i < n ?
-                    (: c (s i) d (i + 1 < n ? (s (i + 1)) -1)
-                       ((c = 40 && d = 42) || (c = 42 && d = 41) ?
-                          (go (i + 1) (acc + c + 32))
-                          (go (i + 1) (acc + c))))
-                    acc)) 0 ""))
-   (thm n f s) ("(* " + esc (show f) + " *)\nTheorem gen_" + show n + " : " + pc s
-                + " = true.  Proof. vm_compute. reflexivity. Qed.\n")
+   ; each translated assert, shown above its law; the law is its term computed to true
+   (thm n f s) ("; " + show f + "\n" + show ['defq (intern "zgen\(n)") ['paths 'bool (pu s) 'true] '(idpath true)] + "\n")
 
    nt {} ns {}                                          ; translated / seen
    (bump b) (pin b 0 (1 + peep b 0 0))
@@ -467,90 +493,14 @@
                    (walk >fs)))
 
    _ (dot (join [
-     "(* test/proof/rocq/gen.v -- GENERATED from test/spec.l by src/tools/spec2coq.l. Do not edit;\n"
-     "   regenerate with `make test_gen`. Each integer-comparison corpus assert is\n"
-     "   translated to Coq, with its source assert shown in the comment above it.\n"
-     "   The proofs are `vm_compute. reflexivity.`: every goal is a CLOSED computation,\n"
-     "   so vm_compute RUNS both sides (Coq's bytecode VM -- fast even on bignums like\n"
-     "   2^64) to a normal form, and reflexivity checks the two results are identical.\n"
-     "   A church numeral n applied to x is x ** n (`appZ`); a list/string nets the\n"
-     "   sum of its elements/bytes (`asum`). appZ asum aprod amax vscale srep iotaZ satZ are\n"
-     "   test/proof/uu/spec.l's, where their laws are proved (sp-app-appZ: appZ is the nat\n"
-     "   lane); the rest are gen-only: amin, leqb, the TOTAL vaddt (spec.l's vadd is option-\n"
-     "   valued for its shape-mismatch law), vquot, hget, the syntactic kind lattice,\n"
-     "   the word shifts (count mod 64), the option-lifted UNIT lane (None rides uop/ulop,\n"
-     "   () being the unit of + alone, and is ABSORBED by uabs/umul/ulmul -- every numeric\n"
-     "   lane), insertion sort, lex order, the\n"
-     "   gaussian twins (exact complex over Z; sign and order LEX on (re, im)), and the\n"
-     "   de Bruijn lambda terms (function = is alpha + structural: lteqb). *)\n"
-     "From Stdlib Require Import ZArith List.\n"
-     "Import ListNotations.\n"
-     "Open Scope Z_scope.\n"
-     ; spec.l's models, at love's width: the charm ceiling is 2^62 - 1
-     "Definition appZ (n x:Z):Z := Z.pow x n.\n"
-     "Definition asum (v:list Z):Z := fold_right Z.add 0 v.\n"
-     "Definition aprod (v:list Z):Z := fold_right Z.mul 1 v.\n"
-     "Definition amax (v:list Z):Z := match v with nil=>0 | x::xs=>fold_right Z.max x xs end.\n"
-     "Definition vscale (c:Z) (v:list Z):list Z := map (Z.mul c) v.\n"
-     "Definition srep {A} (n:nat) (s:list A):list A := concat (repeat s n).\n"
-     "Definition iotaZ (n:Z):list Z := map Z.of_nat (seq 0 (Z.to_nat n)).\n"
-     "Definition maxcharm:Z := 2^62 - 1.\n"
-     "Definition satZ (n:Z):Z := Z.min maxcharm (Z.max 0 n).\n"
-     "Definition amin (l:list Z):Z := match l with nil=>0 | x::xs=>fold_right Z.min x xs end.\n"
-     "Fixpoint leqb (a b:list Z):bool := match a,b with nil,nil=>true | x::a',y::b'=>andb (Z.eqb x y) (leqb a' b') | _,_=>false end.\n"
-     "Fixpoint vaddz (a b:list Z):list Z := match a,b with x::a',y::b'=>(x+y)::vaddz a' b' | _,_=>nil end.\n"
-     ; love adds elementwise only at equal length; a mismatch answers () (net 0)
-     "Definition vaddt (a b:list Z):list Z := if Nat.eqb (length a) (length b) then vaddz a b else nil.\n"
-     "Definition vquot (c:Z):list Z->list Z := map (fun e=>Z.quot e c).\n"
-     "Fixpoint hget (m:list (Z*Z)) (k d:Z):Z := match m with nil=>d | p::m' => if Z.eqb k (fst p) then snd p else hget m' k d end.\n"
-     ; >> is arithmetic (Z.shiftr on negatives)
-     "Definition shlz (a b:Z):Z := Z.shiftl a b.  Definition shrz (a b:Z):Z := Z.shiftr a b.\n"
-     ; None is (): it rides every lifted dyadic, except * where it annihilates
-     "Definition uop (f:Z->Z->Z) (a b:option Z) : option Z := match a,b with None,x=>x | x,None=>x | Some x, Some y => Some (f x y) end.\n"
-     "Definition uabs (f:Z->Z->Z) (a b:option Z) : option Z := match a,b with Some x, Some y => Some (f x y) | _,_ => None end.\n"
-     "Definition umul (a b:option Z) : option Z := match a,b with Some x, Some y => Some (x*y) | _,_ => None end.\n"
-     "Definition ulmul (a b:option (list Z)) : option (list Z) := None.\n"
-     "Definition ueq (a b:option Z) : bool := match a,b with None,None=>true | Some x, Some y => Z.eqb x y | _,_=>false end.\n"
-     "Definition unet (a:option Z) : Z := match a with None => 0 | Some z => z end.\n"
-     "Definition ulop (a b:option (list Z)) : option (list Z) := match a,b with None,x=>x | x,None=>x | Some x, Some y => Some (x++y) end.\n"
-     "Definition uleq (a b:option (list Z)) : bool := match a,b with None,None=>true | Some x, Some y => leqb x y | _,_=>false end.\n"
-     "Fixpoint insZ (le:Z->Z->bool) (x:Z) (l:list Z) : list Z := match l with nil => x::nil | y::t => if le x y then x::y::t else y::insZ le x t end.\n"
-     "Fixpoint insortby (le:Z->Z->bool) (l:list Z) : list Z := match l with nil => nil | x::t => insZ le x (insortby le t) end.\n"
-     "Definition insort := insortby Z.leb.\n"
-     ; lexicographic, a proper prefix first
-     "Fixpoint lexltb (a b:list Z) : bool := match a,b with nil,nil=>false | nil,_=>true | _,nil=>false | x::a',y::b' => orb (Z.ltb x y) (andb (Z.eqb x y) (lexltb a' b')) end.\n"
-     "Definition gadd (a b:Z*Z):Z*Z := (fst a + fst b, snd a + snd b).\n"
-     "Definition gsub (a b:Z*Z):Z*Z := (fst a - fst b, snd a - snd b).\n"
-     "Definition gmul (a b:Z*Z):Z*Z := (fst a * fst b - snd a * snd b, fst a * snd b + snd a * fst b).\n"
-     "Definition gconj (a:Z*Z):Z*Z := (fst a, - snd a).\n"
-     "Definition geqb (a b:Z*Z):bool := andb (Z.eqb (fst a) (fst b)) (Z.eqb (snd a) (snd b)).\n"
-     "Definition gltb (a b:Z*Z):bool := orb (Z.ltb (fst a) (fst b)) (andb (Z.eqb (fst a) (fst b)) (Z.ltb (snd a) (snd b))).\n"
-     ; truth is the real part, not the lex order: it cannot depend on which root of x^2+1 is `i`
-     "Definition gpos (a:Z*Z):bool := Z.ltb 0 (fst a).\n"
-     ; $ of a twin: its real part once the gate passes, else 0, so clamp and gate agree
-     "Definition gsat (a:Z*Z):Z := if gpos a then satZ (fst a) else 0.\n"
-     "Inductive ltm := LV (n:nat) | LO (o:Z) | LN (z:Z) | LAp (f a:ltm) | LLam (b:ltm).\n"
-     "Fixpoint lteqb (a b:ltm):bool := match a,b with LV n,LV m=>Nat.eqb n m | LO n,LO m=>Z.eqb n m | LN n,LN m=>Z.eqb n m | LAp f x,LAp g y=>andb (lteqb f g) (lteqb x y) | LLam s,LLam t=>lteqb s t | _,_=>false end.\n"
-     ; the kind lattice
-     "Inductive vkind := Vz | Vflo | Vcx | Vstr | Vsym | Vpair | Vmap | Varr | Vunit | Vbot.\n"
-     "Definition fixp  v := match v with Vz   => true | _ => false end.\n"
-     "Definition flop  v := match v with Vflo => true | _ => false end.\n"
-     "Definition comp  v := match v with Vcx  => true | _ => false end.\n"
-     "Definition strp  v := match v with Vstr => true | _ => false end.\n"
-     "Definition nomp  v := match v with Vsym => true | _ => false end.\n"
-     "Definition namep v := match v with Vsym => true | _ => false end.\n"
-     "Definition chainp  v := match v with Vpair=> true | _ => false end.\n"
-     "Definition tabp  v := match v with Vmap => true | _ => false end.\n"
-     "Definition setp  v := match v with Varr => true | _ => false end.\n"
-     "Definition whole   v := match v with Vz   => true | _ => false end.\n"
-     "Definition nump  v := match v with Vz|Vflo|Vcx|Varr => true | _ => false end.\n"
-     "Definition atomp v := match v with Vpair => false | _ => true end.\n"
-     "Definition lamp  v := match v with Vmap => true | _ => false end.\n"   ; among modeled kinds only Vmap is lit?
-     "Definition vband v : Z := match v with Vsym => 0 | Vstr => 1 | Vz|Vflo|Vcx|Varr => 2 | Vpair => 3 | Vmap => 4 | Vunit|Vbot => 9 end.\n\n"]))
-   _ (say err "spec2coq: UNMODELED asserts (seen but never proved) --\n")
+     "; test/spec.l's closed asserts as uu laws -- GENERATED by src/tools/spec2uu.l; test_uuproof lays\n"
+     "; it afresh each run, after test/proof/uu/zbin.l, whose binary integers and models it reads.\n"
+     "; each law is (idpath true): uu's kernel computes the assert's term to true\n\n"]))
+   _ (say err "spec2uu: UNMODELED asserts (seen but never proved) --\n")
    _ (walk (reads (open "test/spec.l" "r")))
-   _ (dot ("\n(* " + show (peep nt 0 0) + " theorems generated from " + show (peep ns 0 0) + " asserts seen *)\n"))
-   _ (say err $ "spec2coq: " + show (peep nt 0 0) + " translated, "
+   _ (dot ("\n; " + show (peep nt 0 0) + " laws laid from " + show (peep ns 0 0) + " asserts seen\n"
+           + "(puts \"spec2uu: ok\") (putc 10)\n"))
+   _ (say err $ "spec2uu: " + show (peep nt 0 0) + " translated, "
                 + show (peep ns 0 0 - peep nt 0 0) + " UNMODELED, of "
                 + show (peep ns 0 0) + " asserts seen\n")
    (quit 0))
