@@ -24,7 +24,7 @@ Instructions for any coding agent in this tree.
 ; utilities.
 ;
 ; inle runs on x64, a64 and rv64, as wasm, and on several boards, and includes
-; a virtual console, filesystem, and doom port.
+; a virtual console and filesystem.
 ;
 ; the love artifact includes all these components in a single binary together
 ; with a compressed copy of its own source code, which it can use to identically

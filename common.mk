@@ -97,8 +97,8 @@ htco := $(if $(filter 0,$(tco)),0,$(shell printf 'int f(int);\nint g(int x) { __
 
 # tco earns a tree the way HCC does: a tco=0 love is a different binary at the same path, so
 # sharing out would rebuild the world each make and a test would run whichever flavour came
-# last. DOOM earns one on the same reading -- two extra TUs and a flag on every kernel TU.
-hsuf := $(if $(HCC),/cc,)$(if $(DOOM),/doom,)$(if $(filter 0,$(tco)),/tco0,)
+# last.
+hsuf := $(if $(HCC),/cc,)$(if $(filter 0,$(tco)),/tco0,)
 
 # the corpus: the harness first, the spec second, then uu.l -- front-loaded EXPLICITLY so its
 # dependents (uukind*, uulay, uupatch, uuwm*) see it whatever the collation orders, a locale

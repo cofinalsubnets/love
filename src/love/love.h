@@ -479,11 +479,6 @@ int k_horn_in_open(int rate, int chans);
 intptr_t k_horn_read(unsigned char*, uintptr_t);
 uintptr_t k_horn_in_lag(void);
 void k_horn_in_close(void);
-// the same face on any seat: k_horn_* under inle, else the host's card (horn.c)
-int love_horn_open(int rate);
-intptr_t love_horn_write(unsigned char const*, uintptr_t);
-uintptr_t love_horn_lag(void);
-void love_horn_close(void);
 
 // weak no-op, the host's close(2); io_alloc's finalizer calls it
 void love_fd_close(int fd);

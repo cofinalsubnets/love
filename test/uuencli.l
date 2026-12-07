@@ -116,8 +116,6 @@
    H (cite 'holo)
    ul-regs '(r0 r1 r2 r3 sp r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14)
    (ul-holo d v) (H 'holo-hex 'x64 [['li (ul-regs d) v]])
-   ; holo takes a fixnum immediate, and a 32-bit love's fixnums stop near 2**30
-   (ul-hcheck v) (lit? H && (charm? v || charm? (ul-pw 40)))
    ; [register value llvm-mc's bytes]
    ul-cases '((0 0 "b800000000")                                  ; movl $0, %eax
               (9 4294967295 "41b9ffffffff")                       ; movl $4294967295, %r9d
@@ -126,6 +124,6 @@
               (2 4294967296 "48ba0000000001000000")               ; movabsq $4294967296, %rdx
               (15 -9223372036854775808 "49bf0000000000000080"))   ; movabsq $-2**63, %r15
    ul-bad (filter (c \ (: d (c 0) v (c 1) l (ul-laid d v)
-                       (ul-hex l != c 2 || l != ul-kernel d v || (ul-hcheck v && ul-hex l != ul-holo d v))))
+                       (ul-hex l != c 2 || l != ul-kernel d v || (lit? H && ul-hex l != ul-holo d v))))
                   ul-cases)
  (test (() = ul-bad)))
