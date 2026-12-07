@@ -66,8 +66,8 @@
    ; unsigned but on avr, whose gcc widens it signed
    (lop g v)
     (v @ ([vt [l h] fs] && pair? g vt) [fs l h]
-         ; ..a literal's high half a literal too
-         [vt r fs] (: n (rev fs @ (['li x k] . _) (x = r && cint? k ? k) _ ())
+         ; ..a literal's high half a literal too, and a truth's zero
+         [vt r fs] (: n (rev fs @ (['li x k] . _) (x = r && cint? k ? k) (['set _ x] . _) (x = r ? 0) _ ())
                       (lomk g @ l (lomk g @ h [(fs + [['mov l r]] + (? (usg? vt || ptr? vt && !(av? g) || charm? n && 0 <= n) [['li h 0]]
                                                                         (charm? n) [['li h -1]]
                                                                         [['mov h l] ['sar h (wbits g - 1)]])) l h]))))
@@ -115,6 +115,13 @@
               (elem op '(eq ne) ? [op [['mov t al] ['xor t t bl] ['mov k ah] ['xor k k bh] ['or t t k] ['cmp t 0]]]
                  ['ne [['cmp ah bh] ['set (scc s u) t] ['cmp ah bh] ['set 'eq k] ['cmp al bl] ['set (scc op 1) c]
                        ['and k k c] ['or t t k] ['cmp t 0]]]))
+          ; avr: cp then cpc, a literal's words folded in; gt and le against a literal are ge and lt past it
+          (av? g)
+           (: K (lopk fs bl bh)
+              (? (elem op '(eq ne lt ge)) [(scc op u) [['cmp al bl] ['cmpc ah bh]]]
+                 (charm? K && (u ? (K < 4294967295) (K != 2147483647)))
+                  (lomk g @ x (lomk g @ y [(scc (op = 'gt ? 'ge 'lt) u) [['li x (K + 1 & 65535)] ['li y (K + 1 >> 16 & 65535)] ['cmp al x] ['cmpc ah y]]]))
+                 [(scc (op = 'gt ? 'lt 'ge) u) [['cmp bl al] ['cmpc bh ah]]]))
           (elem op '(eq ne)) [op [['mov t al] ['xor t t bl] ['mov k ah] ['xor k k bh] ['ors t t k]]]
           (elem op '(lt ge)) [(scc op u) (lopcy g 'subs 'sbcs t k al ah bl bh)]
           [(scc (op = 'gt ? 'lt 'ge) u) (lopcy g 'subs 'sbcs t k bl bh al ah)])))
@@ -156,8 +163,13 @@
    (lobrset fs d sense L)
     (rev fs @ ((['set c d2] . r) && d2 = d && cc-not c) (rev r + [['br (sense ? c (cc-not c)) L]])
               _ (fs + [['cmp d 0] ['br (sense ? 'ne 'eq) L]]))
-   ; a word's literal, where fs's last write to x is an li | 'no
-   (lolit fs x) (: (go l) (? !(two? l) 'no (<l @ ['li y k] (y = x ? (charm? k ? k 'no) (go >l)) (_ . (y . _)) (y = x ? 'no (go >l)) _ (go >l))) (go (rev fs)))
+   ; a pair's literal, two words' | ()
+   (lopk fs bl bh) (: kl (lolit fs bl) kh (lolit fs bh) (charm? kl && charm? kh ? ((kl & 65535) | (kh & 65535) << 16)))
+   ; a word's literal, where fs's last write to x is an li, or a copy of a vreg's, and no label
+   ; joins between | 'no
+   (lolit fs x) (: (go l x) (? !(two? l) 'no (<l @ ('label . _) 'no ['li y k] (y = x ? (charm? k ? k 'no) (go >l x)) (['mov y z] && show z 0 = 37) (go >l (y = x ? z x))
+                                                 (_ . (y . _)) (y = x ? 'no (go >l x)) _ (go >l x)))
+                   (go (rev fs) x))
    ; one word of a pair's & | ^, a literal word folded: and 0 and or all-ones a constant, the
    ; identities a copy
    (lopbw g w d a b k)
@@ -179,8 +191,15 @@
                 (? (locmp? op)
                     (lopcc g op u al ah bl bh fs @ [cc ff] (lomk g @ d ['int d (fs + ff + [['set cc d]])]))
                    (lomk g @ l (lomk g @ h
-                      (op @ '+ [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)]
-                            '- [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)]
+                      (op @ '+ (? (av? g && charm? (lopk fs bl bh))
+                                  ; avr: a literal added is its negation subtracted, subi and sbci its words
+                                  (: n (0 - lopk fs bl bh & 4294967295)
+                                     (lomk g @ x (lomk g @ y [rt [l h] (fs + [['li x (n & 65535)] ['li y (n >> 16)]] + lopcy g 'subs 'sbc l h al ah x y)])))
+                                  [rt [l h] (fs + lopcy g 'adds 'adc l h al ah bl bh)])
+                            '- (? (av? g && lopk fs al ah = 0)
+                                   ; avr: a pair negated in place, its complement plus one
+                                   [rt [l h] (fs + [['mov l bl] ['mov h bh] ['not l] ['not h] ['adds l l 1] ['adc h h 0]])]
+                                   [rt [l h] (fs + lopcy g 'subs 'sbc l h al ah bl bh)])
                             '* (? (av? g && (lozx? fa ah || losx? g fa ah) && (lozx? fb bh || losx? g fb bh))
                                    ; two widened words: libgcc's widening multiply, r19:r18 by r27:r26
                                    (: za (lozx? fa ah) zb (lozx? fb bh)
@@ -572,17 +591,12 @@
                    [_ bs fb]
                     (: pre (fa + fb)
                        (chain o1 o2 xs ys) (lomkw g @ ds [rt ds (pre + catmap (k \ [[(k = 0 ? o1 o2) (ds k) (xs k) (ys k)]]) ^4)])
-                       (rel o xs ys) (lomkw g @ ts (lomk g @ d
-                                        ['int d (pre + catmap (k \ [[(k = 0 ? 'subs 'sbcs) (ts k) (xs k) (ys k)]]) ^4 + [['set (scc o u) d]])]))
+                       ; a relation as cp then cpc down the words, no difference kept
+                       (rel o xs ys) (lomk g @ d ['int d (pre + catmap (k \ [[(k = 0 ? 'cmp 'cmpc) (xs k) (ys k)]]) ^4 + [['set (scc o u) d]])])
                        (op @ '+ (chain 'adds 'adc as bs)
                              '- (chain 'subs 'sbc as bs)
                              ('& || '| || '^) (lomkw g @ ds [rt ds (pre + catmap (k \ lopbw g (irop op) (ds k) (as k) (bs k) (lolit pre (bs k))) ^4)])
-                             ('eq || 'ne)
-                              ; a word against a literal zero is itself, never xored
-                              (lomkw g @ xs (lomk g @ t (lomk g @ d
-                                 (: (z k) (lolit pre (bs k) = 0) ps (map (k \ (z k ? (as k) (xs k))) ^4)
-                                    ['int d (pre + catmap (k \ (z k ? () [['mov (xs k) (as k)] ['xor (xs k) (xs k) (bs k)]])) ^4
-                                             + [['mov t <ps]] + map (p \ ['or t t p]) >ps + [['cmp t 0] ['set op d]])]))))
+                             ('eq || 'ne) (rel op as bs)
                              ('lt || 'ge) (rel op as bs)
                              'gt (rel 'lt bs as)
                              'le (rel 'ge bs as)
@@ -1573,8 +1587,9 @@
          (['un op x] && elem op '(neg bnot))
           (lox g env x @ ([ty [l h] fs] && pair? g ty)
                           (lomk g @ l2 (lomk g @ h2
-                             [ty [l2 h2] (fs + (op = 'neg ? (lomk g @ z ([['li z 0]] + lopcy g 'subs 'sbc l2 h2 z z l h))
-                                                  [['mov l2 l] ['not l2] ['mov h2 h] ['not h2]]))]))
+                             ; avr negates as the complement plus one
+                             [ty [l2 h2] (fs + (op = 'neg && !(av? g) ? (lomk g @ z ([['li z 0]] + lopcy g 'subs 'sbc l2 h2 z z l h))
+                                                  ([['mov l2 l] ['not l2] ['mov h2 h] ['not h2]] + (op = 'neg ? [['adds l2 l2 1] ['adc h2 h2 0]]))))]))
                          ([ty r fs] && gcplx? ty && op = 'neg) (locxneg g [ty r fs])
                          ; x87's sign in memory: a copy, its top word's bit 15 flipped
                          ([ty a fs] && x9? g ty && op = 'neg)
