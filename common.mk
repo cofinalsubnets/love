@@ -165,7 +165,7 @@ c_c = $(addprefix $S/apps/moon/lib/moonlibc/string/,memchr.c memcmp.c memcpy.c m
   $(addprefix $S/apps/moon/lib/moonlibc/proc/,atexit.c execv.c execvp.c exit.c fexecve.c) \
   $(addprefix $S/apps/moon/lib/moonlibc/env/,getenv.c setenv.c unsetenv.c) \
   $(addprefix $S/apps/moon/lib/moonlibc/stdio/,fflush.c femit.c pad.c semit.c) \
-  $S/apps/moon/lib/moonlibc/fmt/fprintf.c \
+  $(addprefix $S/apps/moon/lib/moonlibc/fmt/,fprintf.c fmtfp.c) \
   $S/apps/moon/lib/moonlibc/os.c
 
 # CANCEL MAKE'S LEX RULE. `.l` is Lex's extension, so a built-in `%.c: %.l` stands over every

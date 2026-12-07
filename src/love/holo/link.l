@@ -277,13 +277,14 @@
    (ld-arnext s off) (ld-arsz s off @ z (off + 60 + z + z % 2))
    (ld-be32 s i) ((s i << 8 | s (i + 1)) << 16 | (s (i + 2) << 8 | s (i + 3)))
    (ld-ar? s) (8 <= #s && snip s 0 8 = "!<arch>\n")
-   ; nom -> the member header offset that defines it; the first definer wins
-   (ld-arsyms id s)
+   ; nom -> the member header offset that defines it; the first definer wins, the last for a nom in `late`
+   (ld-arsyms id s) (ld-arsyms9 id s ())
+   (ld-arsyms9 id s late)
     (: _ (ld-arfld s 8 16 != "/" ? (scare 'link-ar-noindex id))
        d0 68 n (ld-be32 s d0) t {}
        (go i o) (n <= i ? t
                    (ld-cstr s o @ nom
-                      (o-has? t nom ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
+                      (o-has? t nom && !(elem nom late) ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
                        go (i + 1) (o + 1 + #nom))))
        (go 0 (d0 + 4 + 4 * n)))
    ; the "//" table of names past 15 characters (a member named "/<offset>", entries
@@ -428,6 +429,11 @@
                  (bind = 1) (go (i + 1) ds (<sy . us) ss)
                  (go (i + 1) ds us ss))))    ; a weak undef resolves to 0, owing nothing
        (go 1 () () ()))
+   ; whether an object carries the weak undefined nom `w`: a note a compiler leaves a link
+   (ld-wkundef? id bs mach w)
+    (: ob (ld-read id bs mach) sy9 (peep ob 'syms 0) n (peep ob 'nsym 0)
+       (go i) (i < n && (sy9 i @ sy (sy 1 = 2 && !(0 < sy 3) && <sy = w ? 1 (go (i + 1)))))
+       (go 1))
    ; --- writing one: `ar rcs`, deterministic (date/uid/gid 0, mode 644) and always indexed.
    ; `ms` is ((name bytes)..), names unique: a repeated one is unreachable through the index.
    (ld-arp w s) (#s < w ? (ld-arp w (s + " ")) s)
@@ -498,8 +504,9 @@
          (any (du \ du 4) duos)]))
    ; pull the members the index names for owed noms, each pull's undefineds joining the owed,
    ; until none hits -> (picked-srcs owed); `dt` grows in place.
-   (arpull path s dt owed mach)
-    (: idx (ld-arsyms path s) lt (ld-arlong s) seen {}
+   (arpull path s dt owed mach) (arpull9 path s dt owed mach ())
+   (arpull9 path s dt owed mach late)
+    (: idx (ld-arsyms9 path s late) lt (ld-arlong s) seen {}
        (go u picked)
         (: hit (foldl (\ a nm (two? a ? a
                                  (idx nm @ o
