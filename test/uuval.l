@@ -1,25 +1,25 @@
 ; test/uuval.l -- love's values in uu: the measure tower ($x = ceil (re (net x)), ?x = ($x > 0))
 ; as retractions, a value a binary tree of measures; no ieee
 ;
-;   bool  --nbit-->  nat  --nzed-->  zed  --zrea-->  rea  --rmsr-->  msr  --vnum--> val
+;   bool  --nbit-->  nat  --nint-->  int  --zrea-->  rea  --rmsr-->  msr  --vnum--> val
 ;         <-natbit-       <--zsat--       <-rceil--       <--mre---        <--vnet--
 ;
 ; a real is a half-integer, the smallest carrier on which ceil is not the identity
 (test (elem 'vof (names ())))
 
-; --- zed: ceil's codomain. ii1 n is n, ii2 n is -(succ n)
+; --- int: ceil's codomain. ii1 n is n, ii2 n is -(succ n)
 (test
- (defn zed UU (coprod nat nat))
- (defn nzed (pi n nat zed) (lam n (ii1 n)))                 ; the section: a nat is an integer
- (defn zneg (pi n nat zed) (lam n (ii2 n)))                 ; -(n+1)
- (defn zzero zed (ii1 0))
- (defn zsucc (pi z zed zed)
-   (lam z (coprod_rect (lam w zed)
+ (defn int UU (coprod nat nat))
+ (defn nint (pi n nat int) (lam n (ii1 n)))                 ; the section: a nat is an integer
+ (defn zneg (pi n nat int) (lam n (ii2 n)))                 ; -(n+1)
+ (defn zzero int (ii1 0))
+ (defn zsucc (pi z int int)
+   (lam z (coprod_rect (lam w int)
              (lam n (ii1 (succ n)))
-             (lam n (nat_rect (lam q zed) (ii1 0) (lam k r (ii2 k)) n))
+             (lam n (nat_rect (lam q int) (ii1 0) (lam k r (ii2 k)) n))
              z)))
  ; max(0,.) and its round trip
- (defn zsat (pi z zed nat)
+ (defn zsat (pi z int nat)
    (lam z (coprod_rect (lam w nat) (lam n n) (lam n 0) z)))
  ; the charm ceiling: past chmax a net lands on the edge (love's saturate); zsat stays unbounded
  ; the step cases on b rather than folding it: conv is eager, a nat_rect over b costs b^a
@@ -30,20 +30,20 @@
                                       (niszero b)))
              a)))
  (defn chmax nat 7)
- (defn zsatc (pi z zed nat) (lam z (nmin chmax (zsat z))))
- (defn zpred (pi z zed zed)
-   (lam z (coprod_rect (lam w zed)
-             (lam n (nat_rect (lam q zed) (ii2 0) (lam k r (ii1 k)) n))
+ (defn zsatc (pi z int nat) (lam z (nmin chmax (zsat z))))
+ (defn zpred (pi z int int)
+   (lam z (coprod_rect (lam w int)
+             (lam n (nat_rect (lam q int) (ii2 0) (lam k r (ii1 k)) n))
              (lam n (ii2 (succ n)))
              z)))
  ; addition by iteration, b counting zsucc/zpred steps: the laws of + read off its four
  ; definitional equations, which truncated subtraction lacks
- (defn zaddn (pi a zed n nat zed)
-   (lam a n (nat_rect (lam q zed) a (lam k r (zsucc r)) n)))
- (defn zsubn (pi a zed n nat zed)
-   (lam a n (nat_rect (lam q zed) a (lam k r (zpred r)) n)))
- (defn zadd (pi a zed b zed zed)
-   (lam a b (coprod_rect (lam w zed)
+ (defn zaddn (pi a int n nat int)
+   (lam a n (nat_rect (lam q int) a (lam k r (zsucc r)) n)))
+ (defn zsubn (pi a int n nat int)
+   (lam a n (nat_rect (lam q int) a (lam k r (zpred r)) n)))
+ (defn zadd (pi a int b int int)
+   (lam a b (coprod_rect (lam w int)
                     (lam n (zaddn a n))
                     (lam n (zsubn a (succ n)))
                     b)))
@@ -55,11 +55,11 @@
 
 ; --- rea: a half-integer, z + (h ? 1/2 : 0). ceil is the carry
 (test
- (defn rea UU (total2 z zed bool))
- (defn rmk (pi z zed h bool rea) (lam z h (tpair z h)))
- (defn zrea (pi z zed rea) (lam z (tpair z false)))         ; the section: an integer is a real
- (defn rceil (pi r rea zed)
-   (lam r (bool_rect (lam x zed) (zsucc (pr1 r)) (pr1 r) (pr2 r))))
+ (defn rea UU (total2 z int bool))
+ (defn rmk (pi z int h bool rea) (lam z h (tpair z h)))
+ (defn zrea (pi z int rea) (lam z (tpair z false)))         ; the section: an integer is a real
+ (defn rceil (pi r rea int)
+   (lam r (bool_rect (lam x int) (zsucc (pr1 r)) (pr1 r) (pr2 r))))
  (defn rzero rea (zrea zzero))
  (defn radd (pi a rea b rea rea)
    (lam a b (bool_rect (lam x rea)
@@ -109,22 +109,22 @@
  (defn vnet (pi v val msr) (lam v (netd (pr1 v) (pr2 v))))
  ; the sections up the tower, as values
  (defn rval (pi r rea val) (lam r (vnum (rmsr r))))
- (defn zval (pi z zed val) (lam z (rval (zrea z))))
- (defn nval (pi n nat val) (lam n (zval (nzed n))))
+ (defn zval (pi z int val) (lam z (rval (zrea z))))
+ (defn nval (pi n nat val) (lam n (zval (nint n))))
  (defn nbit (pi b bool nat) (lam b (bool_rect (lam x nat) 1 0 b)))
  (defn bval (pi b bool val) (lam b (nval (nbit b))))
  ; --- love's words, each the composite down from val
  (defn natbit (pi n nat bool) (lam n (negb (niszero n))))   ; the bit of a saturated measure
  (defn vre   (pi v val rea)  (lam v (mre (vnet v))))
- (defn vceil (pi v val zed)  (lam v (rceil (vre v))))       ; love's ceil
+ (defn vceil (pi v val int)  (lam v (rceil (vre v))))       ; love's ceil
  (defn vsat  (pi v val nat)  (lam v (zsat (vceil v))))      ; love's saturate, $x
  (defn vsatc (pi v val nat)  (lam v (zsatc (vceil v))))     ; ..as it lands in a charm
  (defn vbit  (pi v val bool) (lam v (natbit (vsat v))))     ; love's bit, ?x
  (defn vnil  (pi v val bool) (lam v (negb (vbit v))))       ; love's nil?, !x
  ; --- the colours by the sign of re: green kept, red clamped below, blue the floor; green and blue overlap at 0
- (defn zgreen (pi z zed bool)
+ (defn zgreen (pi z int bool)
    (lam z (coprod_rect (lam w bool) (lam n true) (lam n false) z)))
- (defn zblue (pi z zed bool)
+ (defn zblue (pi z int bool)
    (lam z (coprod_rect (lam w bool) (lam n (niszero n)) (lam n false) z)))
  (defn vgreen (pi v val bool) (lam v (zgreen (pr1 (vre v)))))
  (defn vred   (pi v val bool) (lam v (negb (vgreen v))))
@@ -137,8 +137,8 @@
    (lam A B s r (pi a A (paths A (r (s a)) a))))
  (defq uv-net-sect  (uv-retract msr val vnum vnet)  (lam m (idpath m)))
  (defq uv-re-sect   (uv-retract rea msr rmsr mre)   (lam r (idpath r)))
- (defq uv-ceil-sect (uv-retract zed rea zrea rceil) (lam z (idpath z)))
- (defq uv-sat-sect  (uv-retract nat zed nzed zsat)  (lam n (idpath n)))
+ (defq uv-ceil-sect (uv-retract int rea zrea rceil) (lam z (idpath z)))
+ (defq uv-sat-sect  (uv-retract nat int nint zsat)  (lam n (idpath n)))
  (defq uv-bit-sect  (uv-retract bool nat nbit natbit)
    (lam b (bool_rect (lam x (paths bool (natbit (nbit x)) x))
             (idpath true) (idpath false) b))))
@@ -155,10 +155,10 @@
    (by (intro a) (induction a) (intro n) (exact (idpath 0)) (intro j IH n)
      (exact (cong (lam z (succ z)) (IH n)))))
  (defq uv-satc-keeps
-   (pi n nat (paths nat (zsatc (nzed (nmin chmax n))) (nmin chmax n)))
+   (pi n nat (paths nat (zsatc (nint (nmin chmax n))) (nmin chmax n)))
    (lam n (uv-nmin-idem chmax n)))
  ; ..lands on the edge past it
- (defq uv-satc-ceils (pi n nat (paths nat (zsatc (nzed (add chmax n))) chmax))
+ (defq uv-satc-ceils (pi n nat (paths nat (zsatc (nint (add chmax n))) chmax))
    (lam n (uv-nmin-add chmax n)))
  ; ..and the negative half to 0
  (defq uv-satc-clamps (pi n nat (paths nat (zsatc (zneg n)) 0))
@@ -182,7 +182,7 @@
 (test
  (defn beqb (pi a bool b bool bool)
    (lam a b (bool_rect (lam x bool) b (negb b) a)))
- (defn zeqb (pi a zed b zed bool)
+ (defn zeqb (pi a int b int bool)
    (lam a b (coprod_rect (lam w bool)
                     (lam p (coprod_rect (lam w bool) (lam q (nateqb p q)) (lam q false) b))
                     (lam p (coprod_rect (lam w bool) (lam q false) (lam q (nateqb p q)) b))
@@ -212,7 +212,7 @@
              (idpath true) (lam k r r) n)))
  (defq uv-beqb-refl (pi b bool (paths bool (beqb b b) true))
    (lam b (bool_rect (lam x (paths bool (beqb x x) true)) (idpath true) (idpath true) b)))
- (defq uv-zeqb-refl (pi z zed (paths bool (zeqb z z) true))
+ (defq uv-zeqb-refl (pi z int (paths bool (zeqb z z) true))
    (lam z (coprod_rect (lam w (paths bool (zeqb w w) true))
              (lam p (uv-nateqb-refl p)) (lam p (uv-nateqb-refl p)) z)))
  (defq uv-reqb-refl (pi r rea (paths bool (reqb r r) true))
@@ -242,14 +242,14 @@
    (by (intro a b) (induction a) (intro h) (exact (sym h)) (intro h) (revert h) (induction b) (intro g)
      (exact (fromempty (paths bool false true) (nopathsfalsetotrue g))) (intro g) (exact (idpath false))))
  (elq uv-zeqb-paths
-   (pi a zed b zed h (paths bool (zeqb a b) true) (paths zed a b))
+   (pi a int b int h (paths bool (zeqb a b) true) (paths int a b))
    (by (intro a b) (induction a) (intro p) (induction b) (intro q h) (exact (cong (lam x (ii1 x)) (uv-nateqb-paths p q h)))
      (intro q h) (exact (fromempty _ (nopathsfalsetotrue h)))
      (intro p) (induction b) (intro q h) (exact (fromempty _ (nopathsfalsetotrue h))) (intro q h) (exact (cong (lam x (ii2 x)) (uv-nateqb-paths p q h)))))
  (defq uv-reqb-paths
    (pi a rea b rea h (paths bool (reqb a b) true) (paths rea a b))
    (lam a b h
-      (uv-pairpath zed bool (pr1 a) (pr1 b) (pr2 a) (pr2 b)
+      (uv-pairpath int bool (pr1 a) (pr1 b) (pr2 a) (pr2 b)
          (uv-zeqb-paths (pr1 a) (pr1 b)
             (andbtruel (zeqb (pr1 a) (pr1 b)) (beqb (pr2 a) (pr2 b)) h))
          (uv-beqb-paths (pr2 a) (pr2 b)
@@ -639,11 +639,11 @@
    (lam v (bool_rect (lam x (paths bool (negb (andb x (negb x))) true))
              (idpath true) (idpath true) (vgreen v))))
  ; the claim, as one bool of a real's two parts
- (defn vcolq (pi z zed h bool bool)
+ (defn vcolq (pi z int h bool bool)
    (lam z h (beqb (natbit (zsat (rceil (rmk z h))))
                        (andb (zgreen z) (negb (andb (zblue z) (negb h)))))))
  (elq uv-colq
-   (pi z zed h bool (paths bool (vcolq z h) true))
+   (pi z int h bool (paths bool (vcolq z h) true))
    (by (intro z) (induction z) (intro n) (induction n) (intro h) (induction h) reflexivity reflexivity (intro k s h) (induction h) reflexivity reflexivity
      (intro n) (induction n) (intro h) (induction h) reflexivity reflexivity (intro k s h) (induction h) reflexivity reflexivity))
  (defq uv-truth-positive-green
@@ -784,15 +784,15 @@
  (vof 0 'true = vof 0 '(vbit  (nval 2)))
  ; a link: (1 2) nets 3, and the pair sits one level up
  (vof 0 '3 =
-    vof 0 '(vsat (tpair 1 (ii2 (tpair (anum (rmsr (zrea (nzed 1))))
-                                      (anum (rmsr (zrea (nzed 2)))))))))
+    vof 0 '(vsat (tpair 1 (ii2 (tpair (anum (rmsr (zrea (nint 1))))
+                                      (anum (rmsr (zrea (nint 2)))))))))
  ; (-2 1) nets -1, so it saturates to 0 and reads nil
  (vof 0 '0 =
     vof 0 '(vsat (tpair 1 (ii2 (tpair (anum (rmsr (zrea (zneg 1))))
-                                      (anum (rmsr (zrea (nzed 1)))))))))
+                                      (anum (rmsr (zrea (nint 1)))))))))
  ; (3 ~ 4) ceils to 3: re drops the imaginary rung
  (vof 0 '(ii1 3) =
-    vof 0 '(vceil (vnum (tpair (zrea (nzed 3)) (zrea (nzed 4))))))
+    vof 0 '(vceil (vnum (tpair (zrea (nint 3)) (zrea (nint 4))))))
  ; --- veq discriminates, so its laws are not vacuous ---
  (vof 0 'true = vof 0 '(veq (nval 2) (nval 2)))
  (vof 0 'false = vof 0 '(veq (nval 2) (nval 3)))
@@ -836,8 +836,8 @@
 (hear (p \ e \ peep HELPC () 0 @ h (h ? (h p e) 0)))
 (test
  ; ceil is not the identity on the integer part
- ('accepted = (rejects (z \ defn uv-ok-ceil (paths zed (rceil (rmk (ii1 2) true)) (ii1 3)) (idpath (ii1 3)))))
- ('rejected = (rejects (z \ defn uv-bad-ceil (paths zed (rceil (rmk (ii1 2) true)) (ii1 2)) (idpath (ii1 2)))))
+ ('accepted = (rejects (z \ defn uv-ok-ceil (paths int (rceil (rmk (ii1 2) true)) (ii1 3)) (idpath (ii1 3)))))
+ ('rejected = (rejects (z \ defn uv-bad-ceil (paths int (rceil (rmk (ii1 2) true)) (ii1 2)) (idpath (ii1 2)))))
  ; the clamp bites at 0, and takes the whole negative half with it
  ('accepted = (rejects (z \ defn uv-ok-clamp (paths nat (zsat (zneg 4)) 0) (idpath 0))))
  ('rejected = (rejects (z \ defn uv-bad-clamp (paths nat (zsat (zneg 4)) 5) (idpath 5))))
@@ -857,9 +857,9 @@
  ('rejected = (rejects (z \ defn uv-bad-tagnet
    (paths bool (meqb (vnet vnilv) (vnet (nval 0))) false) (idpath false))))
  ; the ceiling holds a net that will not fit at the edge
- ('accepted = (rejects (z \ defn uv-ok-ceiling (paths nat (zsatc (nzed (add chmax 3))) chmax) (idpath chmax))))
+ ('accepted = (rejects (z \ defn uv-ok-ceiling (paths nat (zsatc (nint (add chmax 3))) chmax) (idpath chmax))))
  ('rejected = (rejects (z \ defn uv-bad-ceiling
-   (paths nat (zsatc (nzed (add chmax 3))) (add chmax 3)) (idpath (add chmax 3)))))
+   (paths nat (zsatc (nint (add chmax 3))) (add chmax 3)) (idpath (add chmax 3)))))
  ; truth is green above the floor, not green alone -- 0 is both
  ('rejected = (rejects (z \ defq uv-bad-green
    (pi v val (paths bool (beqb (vbit v) (vgreen v)) true))
@@ -889,6 +889,6 @@
    (pi u val (pi w val (paths bool (veq u w) true)))
    (lam u (lam w (uv-veq-refl u))))))
  ; a leaf spelled at height 1 is a legal value, not a legal pinned one
- ('accepted = (rejects (z \ defn uv-ok-pin pval (tpair (tpair 0 (anum (rmsr (zrea (nzed 7))))) (idpath 0)))))
- ('rejected = (rejects (z \ defn uv-bad-pin pval (tpair (tpair 1 (ii1 (anum (rmsr (zrea (nzed 7)))))) (idpath 1))))))
+ ('accepted = (rejects (z \ defn uv-ok-pin pval (tpair (tpair 0 (anum (rmsr (zrea (nint 7))))) (idpath 0)))))
+ ('rejected = (rejects (z \ defn uv-bad-pin pval (tpair (tpair 1 (ii1 (anum (rmsr (zrea (nint 7)))))) (idpath 1))))))
 (hear test-strict)

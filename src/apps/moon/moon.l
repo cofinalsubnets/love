@@ -681,12 +681,15 @@
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
-           (@ ob [_ tforms dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns asecs dlv]
+           (@ ob [_ tforms dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns asecs dlv fpva]
               (: ; the file-scope asm's sections, and the names its .globl exports by where they landed
                  at (two? asecs ? asecs [() () () ()])
                  fns (fnames + filter (s \ !(elem s fnames)) (at 1))
                  gns (gnames + filter (s \ !(elem s gnames)) (at 2))
-                 wks (weaks + filter (s \ !(elem s weaks)) (at 3))   ; ..and those its .weak binds weak
+                 ; C alone: whether an unnamed argument is past the integers and pointers, a weak undefined
+                 ; nothing refers to. a link whose every file says no leaves float formatting out
+                 mark (? (two? <at || dotS? src || dots? src) () fpva ["__moon_fp"] ["__moon_nofp"])
+                 wks (weaks + filter (s \ !(elem s weaks)) (at 3) + mark)   ; ..and those its .weak binds weak
                  wu (filter (s \ !(elem s fns || elem s gns)) wks)       ; weak and not laid here
                  laid (thumb-hosted? tgt && pc ? (laidin (fns + gns + lnames + hids + asmlocs <at) [tforms dforms rforms bforms nforms iforms (map (x \ x 1) xfns)]) {})
                  tforms' (lpool tgt pc (picla tgt pc laid (wkla tgt wu tforms)))
@@ -705,17 +708,17 @@
                  locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
-                          (7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) (7 < #at ? (at 7 1) ())
+                          ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
                           (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])]
                  ; arm32 has no local func symbols
                  (? (tgt = 'wasm)
                     (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
-                       (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' weaks])))
+                       (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' (weaks + mark)])))
                     (elf32? tgt)
                     (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
-                          (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () () () (asmax 5)])))
+                          (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () mark () (asmax 5)])))
                     (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
@@ -1452,7 +1455,12 @@
        (two? owed && !(string? home) && !vb
         && udie 1 "cc: undefined reference to \(qfew owed); no runtime in reach to supply it either (looked in \(mfew (mroots ()))) -- check the spelling, then the nest",
         nostd || !(two? owed) || !(string? home) && !vb ? ()      ; nothing owed compiles nothing
-          (arpull "moon-runtime" (rtarch home tgt os vb rtd) dt owed mach @ pr
+          ; every file but crt0 saying it prints no float, the float door binds to its empty twin;
+          ; a member pulled that prints one takes the pull again with the door whole
+          ((rtarch home tgt os vb rtd @ ar
+              (any (p \ <p != "crt0" && !(ld-wkundef? <p <>p mach "__moon_nofp")) srcs ? (arpull "moon-runtime" ar dt owed mach)
+                 (arpull9 "moon-runtime" ar dt owed mach ["__fmt_fp"] @ p1
+                    (any (m \ ld-wkundef? <m <>m mach "__moon_fp") <p1 ? (arpull "moon-runtime" ar <(ldledger srcs mach) owed mach) p1)))) @ pr
              ; the owe left at the end is exactly what nothing defines, said whole
              (two? <>pr && !imp? && undie <>pr,
               <pr))))
@@ -1526,12 +1534,16 @@
                 (entry? && !nostd && (string? home || vb) ? ('__love_start . l) l))
        rt (two? owed0 && !nostd && wasm-rt home os9 vb)
        mems (map (m \ [(m 0) (m 1) (wasm-tu-syms (wasm-tu (m 1)))]) rt)   ; name, text, ledger
-       (pull set owed)
-        (: hit (filter (m \ foldl (a \ d \ a || elem d owed) 0 <(m 2)) mems)
-           new (filter (m \ !(elem m set)) hit)
-           (!(two? new) ? set
-              (set + new @ set2 (pull set2 (ledger (bsyms + map (m \ m 2) set2))))))
-       picked (pull () owed0)
+       ; the float door as on elf: its empty twin while every file and member prints no float
+       (tuw x) (wasm-tu x @ u (11 < #u ? (u 11) ()))
+       (pullx shun) (filter (m \ m 0 != shun) mems @ ms9
+                      (: (go set owed) (: hit (filter (m \ foldl (a \ d \ a || elem d owed) 0 <(m 2)) ms9)
+                                          new (filter (m \ !(elem m set)) hit)
+                                          (!(two? new) ? set
+                                             (set + new @ set2 (go set2 (ledger (bsyms + map (m \ m 2) set2))))))
+                         (go () owed0)))
+       picked (any (x \ !(elem "__moon_nofp" (tuw x))) texts ? (pullx "fmt_fmtnofp.o")
+                 (pullx "fmt_fmtfp.o" @ p1 (any (m \ elem "__moon_fp" (tuw (m 1))) p1 ? (pullx "fmt_fmtnofp.o") p1)))
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
        m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}

@@ -113,6 +113,56 @@
          (trans (cong (lam w (natgtb w (fdot (lcons nat 1 env) (lnorm L)))) (sym (fdotadd (lcons nat 1 (lnil nat)) (lnorm R) (lcons nat 1 env))))
            (fgesound (lnorm L) (fadd (lcons nat 1 (lnil nat)) (lnorm R)) (lcons nat 1 env) h))))))))
 
+; lin's certificate: each fact a row, lo <= hi, a multiple of each summed; when the sums' forms
+; pass the check, the facts are refuted. the facts ride as their own proofs, the atoms once in env
+(test
+ (defind lrow () () (rle (a lexp b lexp) lrow) (rgt (a lexp b lexp) lrow) (req (a lexp b lexp) lrow) (rqe (a lexp b lexp) lrow))
+ (defn rhold (pi env (list nat) r lrow UU)
+   (lam env r (lrow_rect (lam q UU)
+     (lam a b (paths bool (natgtb (leval env a) (leval env b)) false))
+     (lam a b (paths bool (natgtb (leval env a) (leval env b)) true))
+     (lam a b (paths nat (leval env a) (leval env b)))
+     (lam a b (paths nat (leval env a) (leval env b))) r)))
+ (defn rlo (pi r lrow lexp) (lam r (lrow_rect (lam q lexp) (lam a b a) (lam a b (lsucc b)) (lam a b a) (lam a b b) r)))
+ (defn rhi (pi r lrow lexp) (lam r (lrow_rect (lam q lexp) (lam a b b) (lam a b a) (lam a b b) (lam a b a) r)))
+ (defn lhold (pi env (list nat) rs (list lrow) UU)
+   (lam env rs (lrec lrow (lam q UU) unit (lam r t ih (total2 x (rhold env r) ih)) rs)))
+ (defn lcl (pi rs (list lrow) cs (list nat) (list nat))
+   (lam rs (lrec lrow (lam q (pi cs (list nat) (list nat))) (lam cs (lnil nat))
+     (lam r t ih (lam cs (fadd (fscale (lnth cs 0) (lnorm (rlo r))) (ih (ltl cs))))) rs)))
+ (defn lch (pi rs (list lrow) cs (list nat) (list nat))
+   (lam rs (lrec lrow (lam q (pi cs (list nat) (list nat))) (lam cs (lnil nat))
+     (lam r t ih (lam cs (fadd (fscale (lnth cs 0) (lnorm (rhi r))) (ih (ltl cs))))) rs)))
+ (elq rsound (pi env (list nat) r lrow h (rhold env r) (paths bool (natgtb (leval env (rlo r)) (leval env (rhi r))) false))
+   (lam env r (ind r (lam a b h h)
+     (lam a b h (lgt2le (leval env a) (leval env b) h))
+     (lam a b h (lpath2le (leval env a) (leval env b) h))
+     (lam a b h (lpath2le (leval env b) (leval env a) (sym h))))))
+ ; a row's side summed: its multiple of the row's value, then the rest
+ (elq lsidev (pi env (list nat) c nat e lexp f (list nat)
+       (paths nat (fdot (lcons nat 1 env) (fadd (fscale c (lnorm e)) f)) (add (mul c (leval env e)) (fdot (lcons nat 1 env) f))))
+   (lam env c e f (trans (fdotadd (fscale c (lnorm e)) f (lcons nat 1 env))
+     (cong (lam w (add w (fdot (lcons nat 1 env) f)))
+       (trans (fdotscale c (lnorm e) (lcons nat 1 env)) (cong (lam w (mul c w)) (sym (levalnorm env e))))))))
+ (elq lsumle (pi env (list nat) rs (list lrow) cs (list nat) h (lhold env rs)
+       (paths bool (natgtb (fdot (lcons nat 1 env) (lcl rs cs)) (fdot (lcons nat 1 env) (lch rs cs))) false))
+   (lam env rs (ind rs (lam cs h rfl)
+     (lam r t ih (lam cs h
+       (trans (cong (lam w (natgtb w (fdot (lcons nat 1 env) (lch (lcons lrow r t) cs)))) (lsidev env (lnth cs 0) (rlo r) (lcl t (ltl cs))))
+         (trans (cong (lam w (natgtb (add (mul (lnth cs 0) (leval env (rlo r))) (fdot (lcons nat 1 env) (lcl t (ltl cs)))) w))
+                      (lsidev env (lnth cs 0) (rhi r) (lch t (ltl cs))))
+           (natlehplus (mul (lnth cs 0) (leval env (rlo r))) (mul (lnth cs 0) (leval env (rhi r)))
+             (fdot (lcons nat 1 env) (lcl t (ltl cs))) (fdot (lcons nat 1 env) (lch t (ltl cs)))
+             (natlehmulc (lnth cs 0) (leval env (rlo r)) (leval env (rhi r)) (rsound env r (pr1 h)))
+             (ih (ltl cs) (pr2 h))))))))))
+ (elq lcert (pi env (list nat) rs (list lrow) cs (list nat)
+       ok (paths bool (fge (lcl rs cs) (fadd (lcons nat 1 (lnil nat)) (lch rs cs))) true) h (lhold env rs) empty)
+   (lam env rs cs ok h
+     (nopathstruetofalse (trans (sym (lsle2gt (fdot (lcons nat 1 env) (lcl rs cs)) (fdot (lcons nat 1 env) (lch rs cs))
+         (trans (cong (lam w (natgtb w (fdot (lcons nat 1 env) (lcl rs cs)))) (sym (fdotadd (lcons nat 1 (lnil nat)) (lch rs cs) (lcons nat 1 env))))
+           (fgesound (lcl rs cs) (fadd (lcons nat 1 (lnil nat)) (lch rs cs)) (lcons nat 1 env) ok))))
+       (lsumle env rs cs h))))))
+
 ; lin: the facts and the negated goal, a multiple of each, summed and refuted
 (test
  (elq lin-t1 (pi a nat b nat h (paths bool (natgtb a b) false) (paths bool (natgtb (add a 1) (add b 2)) false))
@@ -126,6 +176,7 @@
    (lam a b h1 h2 (lin h1 h2)))
  (elq lin-t5 (pi a nat h (paths bool (natgtb a (succ a)) true) empty) (lam a h (lin h)))
  (elq lin-t6 (pi a nat h (paths bool (natgtb (mul a 2) 7) false) (paths bool (natgtb a 4) false)) (lam a h (lin h)))
+ ; w has no row bounding it above, so the row bounding it below stands on w's sign alone
+ (elq lin-t8 (pi w nat k nat h (paths bool (natgtb k 0) true) (paths bool (natgtb 1 (add w k)) false)) (lam w k h (lin h)))
  ('el-lin = trap (_ \ elq lin-t7 (pi a nat b nat h (paths bool (natgtb a 5) false) (paths bool (natgtb a b) false))
                                 (lam a b h (lin h))) 0 (a \ b \ a)))
-(puts "lin: ok") (putc 10)

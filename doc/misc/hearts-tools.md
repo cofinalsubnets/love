@@ -18,7 +18,7 @@ Counts are from 2026-10-26 unless a row says otherwise. Sources:
 Two pipelines exist today, and the criterion is their join:
 
 - `make test_hearts` (src/apps/hearts/build.l): the love-native driver. No GNU make; host programs by
-  mooncc, love's lex/yacc, perl's scripts ported, commands through `lush -a`. But clang compiles the
+  mooncc, love's lex/yacc, perl's scripts ported, commands through `lush --auto`. But clang compiles the
   kernel side, llvm links it, and ARCH is fixed to arm64 (build.l `cl0`)
 - the mixed boot (mix.sh, boot.sh): mooncc and holo objects for the kernel, laid over a GNU make +
   clang + ld.lld + `HOSTCC=cc` build, then booted under qemu
@@ -155,7 +155,7 @@ x64 adds, none built by mooncc yet:
 
 ## 8. scripts and interpreters
 
-All commands run under `lush -a`, so kore's verbs answer sh, sed, awk, grep, xargs, sha1sum, bc, tr,
+All commands run under `lush --auto`, so kore's verbs answer sh, sed, awk, grep, xargs, sha1sum, bc, tr,
 uniq, cut, sort, cmp, cat, gzip, cpio; `#!/bin/sh` scripts run as lush's sh.
 
 | tool | a64 | x64 | love |

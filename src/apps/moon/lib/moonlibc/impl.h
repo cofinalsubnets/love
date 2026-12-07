@@ -1320,6 +1320,8 @@ extern char const *__love_progname;
 void __fmtnum(void (*put)(void *, int), void *ctx, unsigned long long v, unsigned base,
               int neg, int prec, int width, int fl, int up);
 int __fmtsgn(int neg, int fl);
+void __fmt_fp(void (*put)(void *, int), void *ctx, void const *v, int ld, int conv,
+              int prec, int width, int fl);
 void __pad(void (*put)(void *, int), void *ctx, int n, int ch), __femit(void *ctx, int c),
      __semit(void *ctx, int c);
 int (*__ctclass(char const *nm, size_t n))(int);

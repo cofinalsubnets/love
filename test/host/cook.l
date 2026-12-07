@@ -397,8 +397,8 @@
    ; LUSHFLAGS=-g, or no letter with LUSHFLAGS unset, hands the line to PATH's sh and tr
    _ (sh ("mkdir -p " + dir + "/tb; printf '#!/bin/sh\\necho theirs\\n' > " + dir + "/tb/tr; chmod 755 " + dir + "/tb/tr"))
    tenv [("PATH=" + dir + "/tb:" + getenv "PATH") "LUSHFLAGS="]
-   am (run-cook-in tenv (mk [".SHELLFLAGS := -ac" "all:" "\t@tr a b </dev/null; echo M[a]"]) "all")
-   _ (ok ".SHELLFLAGS -ac: autonomous, our tr" (has? am "M[a]" && !(has? am "theirs")))
+   am (run-cook-in tenv (mk [".SHELLFLAGS := --auto -c" "all:" "\t@tr a b </dev/null; echo M[a]"]) "all")
+   _ (ok ".SHELLFLAGS --auto -c: autonomous, our tr" (has? am "M[a]" && !(has? am "theirs")))
    gm (run-cook-in [("PATH=" + dir + "/tb:" + getenv "PATH") "LUSHFLAGS=-g"]
                    (mk ["all:" "\t@tr a b </dev/null; echo M[g]"]) "all")
    _ (ok "LUSHFLAGS=-g: gregarious, PATH's tr" (has? gm "theirs" && has? gm "M[g]"))
