@@ -111,7 +111,6 @@
     [["test_extract" "test_big" "test_encver"]
      ["test_inle" "test_kernel_vmx" "test_disk" "test_uefi" "test_kboot" "test_kpier" "test_kverb" "test_kernel_uproc"
       "test_kernel_a64" "test_kernel_rpi3" "test_uefi_a64" "test_uefi_stay_a64" "test_kernel_rv64" "test_kernel_wasm" "test_seedwasm" "test_nestwasm"]
-     ["test_doomx" "test_doomwasm"]
      ["test_hearts" "test_hearts_boot"]
      ["test_elf32" "test_mps2_build" "test_virt_build" "test_mps2" "test_mps2_t1" "test_mps2_wake" "test_virt"
        "test_nucleo446" "test_nucleo446_smoke" "test_nucleo446_board" "test_nrf52840" "test_microbit" "test_microbit_board" "test_teensy41" "test_teensy41_board" "test_playdate" "test_rp2040" "test_rp2040_board" "test_esp32" "test_esp32_board" "test_esp32s3_board" "test_esp32c6" "test_esp32c6_board" "test_ch32v203" "test_ch32v203_board" "test_boards"

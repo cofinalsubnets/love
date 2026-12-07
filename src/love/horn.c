@@ -505,41 +505,10 @@ static uintptr_t sink_take(struct horn *h, uintptr_t frames) {
  h->wpos = putcharm(getcharm(h->wpos) + (intptr_t) frames);
  return frames; }
 
-// the C face, for a program with no heap in hand (doom's mixer): one device, kept
-static int horn_c_fd = -1, horn_c_sock;
-
-int love_horn_open(int rate) {
- if (horn_at_seat) return k_horn_open(rate);
-#if !love_horn_seat
- if (horn_c_fd >= 0 && horn_c_sock) sock_shut(horn_c_fd);
- else if (horn_c_fd >= 0) dev_shut(horn_c_fd);
- char const *dev = getenv("HORN");
- if (dev && !*dev) dev = NULL;
- int err = 0, ch = 2, wid = 2;
- horn_c_sock = horn_sock_name(dev);
- horn_c_fd = horn_c_sock ? sock_open(dev + 5, rate, 0, &err)
-           : dev && !strcmp(dev, "none") ? -1 : dev_open(dev, rate, 0, &ch, &wid, &err);
-#endif
- return horn_c_fd < 0 ? -1 : 0; }
-
-intptr_t love_horn_write(unsigned char const *src, uintptr_t n) {
- if (horn_at_seat) return k_horn_write(src, n);
- return horn_c_fd < 0 ? -1 : horn_c_sock ? sock_land(horn_c_fd, src, n) : dev_land(horn_c_fd, src, n & ~(uintptr_t) 3); }
-
-uintptr_t love_horn_lag(void) {
- if (horn_at_seat) return k_horn_lag();
- return horn_c_fd < 0 ? 0 : horn_c_sock ? sock_lag(horn_c_fd, 0, 4) : dev_lag(horn_c_fd, 0, 4); }
-
 // a seat may tap the sink's pcm (the browser's WebAudio); the default takes nothing
 __attribute__((weak)) void love_horn_tap(unsigned char const *pcm, uintptr_t frames,
                                        uintptr_t chans, uintptr_t rate) {
  (void) pcm, (void) frames, (void) chans, (void) rate; }
-
-void love_horn_close(void) {
- if (horn_at_seat) { k_horn_close(); return; }
- if (horn_c_fd >= 0 && horn_c_sock) sock_shut(horn_c_fd);
- else if (horn_c_fd >= 0) dev_shut(horn_c_fd);
- horn_c_fd = -1; }
 
 // a mono run is doubled through a stack frame; the answer is in the caller's bytes
 static intptr_t horn_put(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {

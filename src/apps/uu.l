@@ -940,6 +940,140 @@
       (atom? t) ()
       (catmap el-heads t))
    (el-uniq l) (l @ (x . u) (: w (el-uniq u) (memq x w ? w (x . w))) ())
+   ; (bdec h ..): a bool goal b = true or false, or any goal a hypothesis refutes, from hypotheses
+   ; e = true or false. the atoms are what andb, orb, negb and a bool-valued bool_rect leave; each
+   ; is split by ifb, largest first, under the hypotheses generalized, until a leaf is rfl or absurd
+   (el-bdec cx R G t hs)
+   (: (nm? h) (atom? h && two? (assq h cx))
+      zs (map (i \ intern ("bdh" + show i)) ^(#hs))
+      (lets u v) (u @ (h . w) ['let <v h (lets w >v)] ('bdec . zs))
+      (side T) (T @ ['paths 'bool e c] ((c = 'true || c = 'false) ? [e c] ()) ())
+      (ite e) (e @ ['bool_rect ['lam _ 'bool] x y c] [c x y] ['andb a b] [a b 'false] ['orb a b] [a 'true b]
+                   ['negb a] [a 'false 'true] ())
+      (look e s) (s @ ([k v] . w) (k = e ? v (look e w)) 'u)
+      (ev e s) (? (e = 'true) 1 (e = 'false) 0 (two? (ite e)) (ev3 (ite e) s) (look e s))
+      ; an unknown condition leaves the term stuck, whatever its arms say
+      (ev3 i s) (: c (ev <i s) (? (c = 1) (ev (i 1) s) (c = 0) (ev (i 2) s) 'u))
+      (ats e) (? (e = 'true || e = 'false) () (two? (ite e)) (catmap ats (ite e)) [e])
+      (uniq l) (l @ (x . u) (: w (uniq u) (any (y \ y = x) w ? w (x . w))) ())
+      (lams u b) (u @ (h . w) ['lam h (lams w b)] b)
+    (? (G == 0) (scare 'el-bdec-goal t)
+       (any (h \ !(nm? h)) hs) (lets hs zs)
+     (: hy (map (h \ side (R (assq h cx 1)) @ p (two? p ? (h . p) (scare 'el-bdec-shape [t h]))) hs)
+        gl (side (R G))
+        as (map (p \ p 1) (sort (map (a \ [(0 - #(show a)) a]) (uniq (catmap ats (el-cat (two? gl ? [<gl] ()) (map (p \ p 1) hy)))))))
+        (bad u s) (u @ ([h e c] . w) (: v (ev e s) (? (v = 1 && c = 'false) ['absurd ['nopathstruetofalse h]]
+                                                       (v = 0 && c = 'true) ['absurd ['nopathsfalsetotrue h]] (bad w s))) ())
+        ; a leaf under a split takes the hypotheses it generalized; one at the top uses them in place
+        (tree u s top)
+        (: b (bad hy s) g (two? gl ? (ev <gl s) 'u) want ((two? gl && gl 1 = 'true) ? 1 0)
+           (leaf x) (top ? x (lams hs x))
+         (? (two? b) (leaf b)
+            (two? gl && g = want) (leaf 'rfl)
+            (two? gl && g = 1 - want && all (p \ ev (p 1) s != 'u) hy) (scare 'el-bdec-false [t s])
+            (two? u) ['ifb <u ['lam 'bde (tree >u ([<u 1] . s) 0)] ['lam 'bde (tree >u ([<u 0] . s) 0)]]
+            (scare (two? gl && g = 1 - want ? 'el-bdec-false 'el-bdec-stuck) [t s])))
+        r (tree as () 1)
+      (two? hs && two? r && <r == 'ifb ? ['rev hs (tree as () 0)] r))))
+   ; (noconf h): any goal, from h : a = b where a and b start with different constructors.
+   ; h goes through a map to bool that is true on a's constructor alone
+   (el-noconf cx en d R G t h)
+   (: h2 (el-inf cx en d h)
+      (hd x) (two? x ? (hd <x) x)
+      (spine x) (x @ [f a] (el-cat (spine f) [a]) [x])
+      (con x) (charm? x ? (x = 0 ? 'zero 'succ) (hd x))
+      (lams k b) (k < 1 ? b ['lam (intern ("ncv" + show k)) (lams (k - 1) b)])
+      (tf c ca) (c == ca ? 'true 'false)
+    (? (G == 0) (scare 'el-noconf-goal t)
+     (el-ty cx en d h2 @
+      ['paths T a b]
+       (: Ts (R T) ca (con (R a)) cb (con (R b)) Tn (hd Ts) ps >(spine Ts)
+          P ['lam 'ncq 'bool]
+          D (? (Tn == 'nat) ['nat_rect P (tf 'zero ca) (lams 2 (tf 'succ ca)) 'ncw]
+               (Tn == 'bool) ['bool_rect P (tf 'true ca) (tf 'false ca) 'ncw]
+               (peep RECT (intern "\(Tn)_rect") 0 @ [np nc ni ct]
+                (ni > 0 ? (scare 'el-noconf-indexed t)
+                 (el-cat ((intern "\(Tn)_rect") . ps)
+                  (P . el-cat (map (k \ k @ [c _ fs] (lams (#fs + #(filter (f \ (f 1) != 0) fs)) (tf c ca))) ct) ['ncw])))
+                (scare 'el-noconf-type [t Ts])))
+        (? (ca == cb) (scare 'el-noconf-same [t ca])
+         ['absurd ['nopathstruetofalse ['maponpaths Ts 'bool ['lam 'ncw D] (R a) (R b) h]]]))
+      (scare 'el-noconf t))))
+   ; (lin h ..): a <= b, b < a or a = b over nat, as natgtb or paths, or any goal the facts refute,
+   ; from facts of those forms. an atom is what add, succ, a numeral and a numeral's multiple
+   ; leave; fourier-motzkin finds a multiple of each fact whose sum lsound shows impossible
+   (el-lin cx en d R G t hs)
+   (: (no w) (scare 'el-lin [t (R G) w])
+      ; a term read back passes as it is
+      (X e) (charm? e ? e ['el-raw e])
+      (fact h) (el-ty cx en d (el-inf cx en d h) @
+                ['paths T a b]
+                 (: Tr (R T) ar (R a) br (R b)
+                  (? (Tr == 'nat) [[ar br ['lpath2le (X ar) (X br) h]] [br ar ['lpath2le (X br) (X ar) ['sym h]]]]
+                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le (X x) (X y) h]]] (no [h ar br])) (no [h ar br]))
+                     (no h)))
+                (no h))
+      ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
+      ; down m and its predecessors
+      (gtb e) (e @ ['natgtb x y] [x y] [['nat_rect ['lam _ ['pi _ 'nat 'bool]] ['lam _ 'false] _ x] y] [x y] ['nat_rect ['lam _ 'bool] 'true ['lam j ['lam _ u]] m] (gtk u j 1 @ 0 () k [k m]) ())
+      (gtk u j k) (? (u == 'false) k
+                     (u @ ['nat_rect ['lam _ 'bool] 'true ['lam i ['lam _ v]] q] (q == j ? (gtk v i (k + 1)) 0) 0))
+      fs (catmap fact hs)
+      (num? e) (charm? e && e >= 0)
+      ; a value reads back normal: add's nat_rect over its first, and a numeral's multiple's
+      (sstep? s) (s @ ['lam _ ['lam r ['succ q]]] (q == r) 0)
+      (cn e) (e @ ['succ x] ['succ (cn x)]
+                  ['nat_rect ['lam _ 'nat] m s n]
+                   (? (sstep? s) ['add (cn n) (cn m)]
+                      (m == 0 && (s @ ['lam _ ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (num? k && q == pm && sstep? s2) 0))
+                       ['mul (cn n) ((s 2) 2 2)]
+                      e)
+                  e)
+      (ats e) (e @ ['succ x] (ats x) ['add a b] (el-cat (ats a) (ats b))
+                   ['mul a b] (? (num? a) (ats b) (num? b) (ats a) [e])
+                   (num? e ? () [e]))
+      (uq l) (l @ (x . u) (: w (uq u) (any (y \ y = x) w ? w (x . w))) ())
+      (ix e as k) (as @ (x . u) (x = e ? k (ix e u (k + 1))) (no e))
+      (vadd u v) (u @ (x . w) ((x + <v) . vadd w >v) ())
+      (vsc c v) (map (x \ c * x) v)
+      (dn r) (: g (foldl gcd 0 (el-cat (r 0) (r 1))) (g > 1 ? [(map (x \ x // g) (r 0)) (map (x \ x // g) (r 1))] r))
+      (ok? r) ((r 0) 0 < 0 && all (x \ x <= 0) >(r 0))
+      (wt r) +(r 1)
+      (best rs) (sort (map (r \ [(wt r) r]) rs) @ ((_ r) . _) r ())
+      (comb p q j) (: a ((p 0) j) b (0 - (q 0) j) (dn [(vadd (vsc b (p 0)) (vsc a (q 0))) (vadd (vsc b (p 1)) (vsc a (q 1)))]))
+      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs)
+                    (el-cat (filter (r \ (r 0) j <= 0) rs) (catmap (p \ map (q \ comb p q j) neg) pos)))
+      (fm rs j n) (: ok (filter ok? rs)
+                   (? (two? ok) ((best ok) 1) (j > n || #rs > 4000) () (fm (step rs j) (j + 1) n)))
+      (lams k) (k < 1 ? () ((k - 1) . lams (k - 1)))
+      (body ex)
+      (: xs (map (f \ [(cn (f 0)) (cn (f 1)) (f 2)]) (el-cat ex fs))
+         as (uq (catmap (f \ el-cat (ats (f 0)) (ats (f 1))) xs))
+         n #as m #xs
+         (u k c) (map (i \ i = k ? c 0) ^(n + 1))
+         (vec e) (e @ ['succ x] (vadd (u 0 1) (vec x)) ['add a b] (vadd (vec a) (vec b))
+                      ['mul a b] (? (num? a) (vsc a (vec b)) (num? b) (vsc b (vec a)) (u (1 + ix e as 0) 1))
+                      (num? e ? (u 0 e) (u (1 + ix e as 0) 1)))
+         (rf e) (e @ ['succ x] ['lsucc (rf x)] ['add a b] ['ladd (rf a) (rf b)]
+                     ['mul a b] (? (num? a) ['lmulc a (rf b)] (num? b) ['lmulr (rf a) b] ['lvar (ix e as 0)])
+                     (num? e ? ['lnum e] ['lvar (ix e as 0)]))
+         rs (map (k \ [(vadd (vec ((xs k) 1)) (vsc -1 (vec ((xs k) 0)))) (map (i \ i = k ? 1 0) ^m)]) ^m)
+         c (fm rs 1 n)
+         (one k f) (: l (f 0) r (f 1) p (f 2) ck (c k)
+                    (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck (X l) (X r) p]]))
+         (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (X (a 0)) (X (a 1)) (X (g 0)) (X (g 1)) (a 2) (g 2)]]) f w) (no 'sum))
+         env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
+       (? (c == ()) (no ['none as rs])
+        (: s (sum (map (k \ one k (xs k)) (filter (k \ c k > 0) ^m)))
+         ['natlehtonegnatgth (X (s 0)) (X (s 1)) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
+      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [[['succ b] a ['lgt2le (X a) (X b) 'linq]]])]]
+    (? (G == 0) (scare 'el-lin-goal t)
+     (: (ab _) ['absurd (body ())]
+      ((R G) @ ['paths 'bool g c] (gtb g @ [a b] (? (c == 'false) (le a b)
+                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
+               ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
+               'empty (body ())
+               (ab 0)))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
@@ -1076,7 +1210,7 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (memq <t '(by sym trans cong rw) || el-by? <t || el-by? >t))
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin) || el-by? <t || el-by? >t))
    (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
@@ -1121,11 +1255,23 @@
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (. (el cx en d b (V Gt)) ns)))
-     ['ind l n c]
-      (: l2 (A l)
-       (el-fam (Ty l2) () @ [nm ps]
-        (Sp (el-cat ((intern "\(nm)_rect") . map R ps) [['el-raw (el-motck cx en d G (V l2) (Ty l2))] n c l2]))
-        (scare 'el-ind t)))
+     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ('bdec . hs) (: was (peep ELH 2 0)
+                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, r))
+     ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
+     ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
+     ('lin . hs) (: was (peep ELH 2 0)
+                    r (trap (_ \ (pin ELH 2 1, el cx en d (el-lin cx en d R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                  (pin ELH 2 was, r))
+     'lin (el cx en d ['lin] G)
+     ; a method per constructor, nat's and bool's too
+     ('ind . lms)
+      (: l <lms ms >lms l2 (A l) T (Ty l2) b (el-res T) M (el-motck cx en d G (V l2) T)
+       (? (memq b '(nat bool)) (el-rec cx en d (el-cat [(intern "\(b)_rect") M] (el-cat ms [l2])))
+        (el-fam T () @ [nm ps]
+         (Sp (el-cat ((intern "\(nm)_rect") . map R ps) (['el-raw M] . el-cat ms [l2])))
+         (scare 'el-ind t))))
      ['cases w f g]
       (: w2 (A w)
        (Ty w2 @ ['coprod A1 B1]
