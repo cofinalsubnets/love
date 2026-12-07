@@ -23,11 +23,13 @@
 (: (vsucc v0) (: v (ung v0) (charm? v ? (v + 1) ['succ v]))
    ; a definition's value glued to its name and the operands it was given, last first: the
    ; value as computed, which every reader takes through ung, and the name readback can show.
-   ; the operands sit behind a function, so a walk of the value as data sees only the value
+   ; the operands sit behind a function, so a walk of the value as data sees only the value.
+   ; made only while the elaborator runs, GLUE 0 set: the kernel computes on bare values
+   GLUE {}
    (gl? v) (two? v && <v == 'gl)
    (ung v) (gl? v ? (ung (v 3)) v)
    (gargs v) (v 2 0)
-   (glue x v) (v @ ['nv _] v ['gl x (_ \ ()) v])
+   (glue x v) (peep GLUE 0 0 && !(two? v && <v == 'nv) ? ['gl x (_ \ ()) v] v)
    (vstrip v) (? (gl? v) (vstrip (v 3)) (two? v && <v != 'clo) (map vstrip v) v)
 
    ; a uu closure ('clo f) carries a love function, so applying one is an application, not a
@@ -72,7 +74,7 @@
    (lzy th) ['lz {0 th}]
    (lzm m th) (ung m @ ['lam q] (kof q @ 1 0 2 (lzy th) (th 0)) (th 0))
    (frc v) (two? v && <v == 'lz ? (v 1 @ c (peep c 1 0 ? (c 0) (: x ((c 0) 0) (pin c 0 x, pin c 1 1, x)))) v)
-   (vof-sym en x) (frc (assq x en @ (_ y) y (GLOB x @ (_ y) (glue x y) (scare 'uu-unbound x))))
+   (vof-sym en x) (assq x en @ (_ y) (frc y) (GLOB x @ (_ y) (glue x (frc y)) (scare 'uu-unbound x)))
 
    ; --- comp: a term walked once into a love function of the env. vof-sym stays inside the
    ; (\ en ..): a later defn must be visible to a term compiled earlier.
@@ -407,6 +409,9 @@
                 (peep GLOB nm () != ()) (scare 'uu-taken nm)
                 (ureset nm))
    (ulabs t) (uon? 0 ? (ulab t) t)
+   ; th run with glue made, as a proof's check compares names before it unfolds them
+   (glued th) (: was (peep GLUE 0 0)
+               (trap (_ \ (pin GLUE 0 1, th 0 @ r (pin GLUE 0 was, r))) 0 (a \ b \ (pin GLUE 0 was, scare a b))))
    (defn nm T0 t0)
    (: _ (gnew nm) t (sugar t0) T (ulabs (sugar T0)) u (ulabs t) Tv (usort 0 0 0 T, vog 0 T)
     (chk 0 0 0 u Tv,
@@ -424,7 +429,7 @@
    ; never builds its beta-normal form
    (defq nm T0 t0)
    (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (usort 0 0 0 T, vog 0 T)
-    (chk 0 0 0 u Tv,
+    (glued (_ \ chk 0 0 0 u Tv),
      upoly nm T (ucommit nm),
      pin GLOB nm [Tv ['nv nm]], pin STM nm [(sugar T0)],
      nm))
@@ -1197,13 +1202,13 @@
    ; it elaborates with UU : UU, as it is untrusted; defq checks its term with universes
    (elq nm T0 t0)
    ; each its own metavariables and patterns, so none outlives it
-   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {})
+   (: _ (pin EL 0 {}, pin EL 1 {}, pin EL 2 {}, pin GLUE 0 1)
       was (univ 0)
       T (sugar T0)
       t (trap (_ \ (: G (chk 0 0 0 T 'UU, pin ELH 0 (foldl (l \ c \ el-ins c l) () (catmap el-cand (el-uniq (el-cat (el-heads T) (peep ELH 1 ()))))), vog 0 T)
                      (pin ELH 4 T, el 0 0 0 (sugar t0) G))) 0
-               (a \ b \ (univ was, pin ELH 4 (), scare a b)))
-      _ (pin ELH 4 ())
+               (a \ b \ (univ was, pin ELH 4 (), pin GLUE 0 0, scare a b)))
+      _ (pin ELH 4 (), pin GLUE 0 0)
       _ (univ was)
       ; a level var read back stays bare in the term made: defq gives it its own
       (strip u) (? (two? u) (u @ ['UU l] (charm? l ? u 'UU) (map strip u)) u)
