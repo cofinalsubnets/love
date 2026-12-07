@@ -218,6 +218,7 @@
      'test (pin w-st 'fl 0,
             w-val (f 1) + w-val (f 2) + [['i64.and] ['local.set (w-A 0)] ['i64.const 0] ['local.set (w-B 0)]])
      'set  (w-cond (f 1) + '((i64.extend_i32_u)) + w-set (f 2))
+     'cmov (w-val (f 3) + w-val (f 2) + w-cond (f 1) + '((select)) + w-set (f 2))
      ('jmp || 'jmp8) (w-jmp (f 1) d)
      ('br || 'br8)   (w-cond (f 1) + [['if]] + w-jump (f 2) (d + 1) + [['end]])
      ;; a table jump here: the loop's own br_table carries each jmpt's labels past its segments

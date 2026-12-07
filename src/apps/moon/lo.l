@@ -1197,10 +1197,11 @@
          ['un _ a] (1 + loops a)
          ['cast _ a] (loops a)
          0)
+   (lowsel? g) (wasm? g && !(abl? g 'wsel))        ; wasm's select
    (losel g env c a b)
     (? (relish? c && a = ['num 1] && b = ['num 0]) (lox g env c)
        (relish? c && a = ['num 0] && b = ['num 1]) (lox g env ['un 'not c])
-       !(x64? g || a64? g) 'no
+       !(x64? g || a64? g || lowsel? g) 'no
        (wrany? c || callish? c || two? (knum g c)) 'no
        (lominmax g env c a b @ 'no (losel1 g env c a b) v v))
    ; minsd and maxsd are x64's, fmin's NaN apart
@@ -1601,7 +1602,7 @@
              (lobr g env e 0 lf @ 'bad 'bad
                 f ['int d (f + [['li d 1] ['jmp ld] ['label lf] ['li d 0] ['label ld]])]))))
          ['cond c a b]
-          ((fsel? g ? (losel g env c a b) 'no) @ sel (sel != 'no ? sel
+          ((fsel? g || lowsel? g ? (losel g env c a b) 'no) @ sel (sel != 'no ? sel
           ; arms a select would run but for their cost: no guess which is colder, so tailarm leaves the else
           (nlab g ".lo" @ le ((fsel? g && lospec? g env a && lospec? g env b ? (pin g 'hot (le . g 'hot))), nlab g ".lo" @ ld
              (lobr g env c 0 le @ 'bad 'bad
