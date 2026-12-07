@@ -2554,10 +2554,21 @@
         (? (two? >l && (<l = <>l)) (sh-uniq >l)
            (<l . sh-uniq >l)))
    (sh-verbnames _) (map string (keys (cite 'verbs 'tab)))
-   (sh-cmds S w)                                  ; command candidates for prefix w
-     (sh-uniq (sort (filter (sh-prefix? w) sh-binames +   ; the dispatch table itself, so none is missed
-                     (? (2 = (sh-mode S) 0) () (filter (sh-prefix? w) (sh-verbnames 0))) +
-                     (catmap (filter (sh-prefix? w) * readdir) (sh-pathdirs ())))))
+   ; smart case: a lowercase letter typed matches either case, any other byte only itself
+   (sh-lower? b) (97 <= b < 123)
+   (sh-blank? s) (:- (go 0) (go i) (i = #s || ((s i = 32 || s i = 9) && go (i + 1))))
+   (sh-iprefix? p s) (: n #p ((n <= #s) && (:- (go 0) (go i) (i = n || ((p i = s i || (sh-lower? (p i) && s i = p i - 32)) && go (i + 1))))))
+   (sh-nocase? S) (sh-vget S "LUSH_COMPLETE_CASE" @ (_ . v) (v != "sensitive") 1)
+   ; w and its mask again, each lowercase letter a live class of its two cases
+   (sh-ifold w m)
+     (foldl (a \ i \ (: b (w i)
+                         (? (sh-lower? b) [(<a + "[" + string b + string (b - 32) + "]") (<>a + "1111")]
+                            [(<a + string b) (<>a + string (m i))])))
+            ["" ""] ^#w)
+   (sh-cmds S p)                                  ; command candidates, by the prefix test p
+     (sh-uniq (sort (filter p sh-binames +   ; the dispatch table itself, so none is missed
+                     (? (2 = (sh-mode S) 0) () (filter p (sh-verbnames 0))) +
+                     (catmap (filter p * readdir) (sh-pathdirs ())))))
    (sh-dirp q) (: st (stat q) (two? st && (16384 = (61440 & (st 2)))))
    ; pathname candidates for the text w and its glob mask, a live ~ unfolded and folded again
    (sh-fileca w m til)
@@ -2599,9 +2610,14 @@
         wd (sh-word s) st <wd q (wd 1) w (wd 2) m (wd 3)
         raw (snip s st #s)
         til (#w && w 0 = 126 && m 0 = 49)
-        (? !#raw ()
+        (? (sh-blank? s) [0 "\t" ()]                    ; a blank line takes a tab
+           (!#raw && sh-cmdpos? s st) ()                 ; no command word yet: nothing
            (: cmdp (sh-cmdpos? s st && sh-rfind w 47 < 0 && !til)
-              cands (? cmdp (sh-cmds S w) (sh-fileca w m til))
+              (cands1 p wm) (? cmdp (sh-cmds S p) (sh-fileca <wm <>wm til))
+              ex (cands1 (sh-prefix? w) [w m])
+              ; exact case first; with none, a lowercase letter takes either case
+              cands (? (two? ex || !(sh-nocase? S) || sh-globby? w m || !(any sh-lower? (map w ^#w))) ex
+                       (cands1 (sh-iprefix? w) (sh-ifold w m)))
               ; a directory keeps its quote open for what follows it
               (pick p) (: d (? cmdp 0 til (sh-dirp (getenv "HOME" + snip p 1 #p)) (sh-dirp p))
                           b (sh-spell p q til)
@@ -2611,7 +2627,7 @@
                  (: cs (map pick cands)
                     com (sh-whole (sh-common cands) <cands)
                     (? (atom? >cands) [#raw (<<cs + <cs 1) cs]
-                       [#raw (? (sh-prefix? w com && #w < #com) (sh-spell com q til) raw) cs]))))))
+                       [#raw (? (sh-iprefix? w com && (#w < #com || w != com)) (sh-spell com q til) raw) cs]))))))
 
    ; --- the loops ---------------------------------------------------------------
    (sh-cooked S buf)
