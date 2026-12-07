@@ -351,6 +351,9 @@ bool k_fd_blocks(int fd) {
  struct k_source *s = k_source(fd);
  return s && s->ready && !s->ready(fd); }
 
+// COM1 for a firmware's guest, where the seat has one (x64)
+__attribute__((weak)) void serial_guest(void) { }
+
 // a seat with no timer interrupt (wasm) catches kticks up here
 __attribute__((weak)) void k_tick_sync(void) { }
 
@@ -2286,7 +2289,7 @@ void kmain(void) {
  if (!guest) archinit();
  // the door's date, else the RTC, reachable once archinit has mapped it
  if (!kboot.date) kboot.date = k_rtc();
- if (!guest) serial_init();
+ if (!guest) serial_init(); else serial_guest();
  // only meminit is required: without fbinit or cbinit the kernel runs on serial alone
  if (meminit()) {
   if (fbinit()) cbinit();        // the framebuffer console
