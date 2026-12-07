@@ -203,7 +203,8 @@
    (emit-ind e)
    (: nm (e 1) g (e 2 @ [ps is cs] (indsig nm ps is cs)) T (leann nm)
       _ (pin bases 'UU "Type")
-      hd ("inductive " + T + cat (map (b \ " (" + string <b + " : " + u2l (b 1) + ")") (g 'ps)) + " : " + arrows (g 'is) + "Type where\n")
+      ; an index fixed in every constructor stays an index, so .rec takes uu's order
+      hd ("set_option inductive.autoPromoteIndices false in\ninductive " + T + cat (map (b \ " (" + string <b + " : " + u2l (b 1) + ")") (g 'ps)) + " : " + arrows (g 'is) + "Type where\n")
       cs (cat (map (c \ "  | " + leann <c + " : " + arrows (c 1) + u2l (c 2) + "\n") (g 'cs)))
       ab (cat (map (c \ "abbrev " + leann <c + " : " + arrows (g 'ps) + arrows (c 1) + u2l (c 2) + " := @" + T + "." + leann <c + "\n") (g 'cs)))
       ; the recursor's motive lands in any universe, so a family can eliminate into UU
