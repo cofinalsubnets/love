@@ -219,7 +219,7 @@
                (pick l x act) (l @ (r . u) (free? r x act ? r (pick u x act)) _ ())
                (hreg x fl) (filter (r \ elem r fl) (map (y \ y < np ? (nms y) (loc y)) (hint x)))
                ; a spill's weight: its touches, each 8^loop depth, a branch's cold way down to a sixteenth
-               spn (raspans fs) fqw (rafreq fs sc)
+               spn (raspans fs) fqw (rafreq g fs sc)
                wt (foldl (t \ i \ ((vwt spn i @ v (max (v / 16) (min v (fqw i)))) @ w (ud i @ [u d] (map (x \ pin t x (peep t x 0 + w)) (vun u d), t)))) {} ^n)
                (wt? x) (peep wt x 0)
                ; coalescing: a copy's two sides take one interval where their ranges never meet, the
@@ -536,30 +536,35 @@
                        (go (i + 1) cur () (f . acc)))))))
        (pin g 'dlst (), go 0 'none () ()))
    ; each form's estimated frequency, its block's: one at entry; of a branch's two ways the one
-   ; inside more loops goes 7 in 8, else each half; solved by sweeps, so a loop weighs about 8
-   (rafreq fs sc)
-    (: n #fs
-       bs (rev (rablocks sc n))
+   ; inside more loops goes 7 in 8, else each half; solved by sweeps, so a loop weighs about 8.
+   ; the solve sees only the blocks' ways by ordinal, so g keeps the last and a round that only
+   ; added spill code takes it again
+   (rafreq g fs sc)
+    (: bs (rev (rablocks sc #fs))
        sp (raspans fs)
        (dep i) #(filter (s \ s 0 <= i && i <= s 1) sp)
-       bof {}
-       (fill i e s) (i <= e ? (pin bof i s, fill (i + 1) e s))
-       _ (map (b \ fill (b 0) (b 1) (b 0)) bs)
+       ord {} bof {}
+       (fill i e k) (i <= e ? (pin bof i k, fill (i + 1) e k))
+       _ (foldl (k \ b \ (pin ord (b 0) k, fill (b 0) (b 1) k, k + 1)) 0 bs)
        (ways ss) (ss @ [a] [[a 1]]
                        [a b] (: da (dep a) db (dep b)
                                 (? (da = db) [[a 0.5] [b 0.5]] (db < da) [[a 0.875] [b 0.125]] [[a 0.125] [b 0.875]]))
                        l (map (x \ [x (1 / #l)]) l))
-       inc {}
-       _ (map (b \ map (w \ (w @ [t p] (pin inc t ([(b 0) p] . peep inc t ())))) (ways (sc (b 1)))) bs)
-       fq {}
-       (sweep l d) (l @ ([s _] . u)
-                         (: v (foldl (a \ e \ a + peep fq (e 0) 0 * e 1) (s = 0 ? 1 0) (peep inc s ()))
-                            o (peep fq s 0)
-                            (pin fq s v, sweep u (max d (abs (v - o) / (v + 1)))))
-                        _ d)
-       (fix k) (sweep bs 0 < 0.001 || k = 0 ? 0 (fix (k - 1)))
-       _ (fix 400)
+       ky (map (b \ map (w \ (w @ [t p] [(ord t) p])) (ways (sc (b 1)))) bs)
+       fq (g 'rafk = ky ? (g 'rafv) (rafsolve ky @ v (pins g 'rafk ky 'rafv v, v)))
        (i \ peep fq (bof i) 0))
+   ; ky: per block, its ways [ordinal share] -> per ordinal its frequency
+   (rafsolve ky)
+    (: m #ky
+       inc {}
+       _ (foldl (k \ ws \ (map (w \ (w @ [t p] (pin inc t ([k p] . inc t)))) ws, k + 1)) 0 ky)
+       fq {}
+       (sweep s d) (s < m ? (: v (foldl (a \ e \ a + peep fq (e 0) 0 * e 1) (s = 0 ? 1 0) (inc s))
+                               o (peep fq s 0)
+                               (pin fq s v, sweep (s + 1) (max d (abs (v - o) / (v + 1)))))
+                         d)
+       (fix k) (sweep 0 0 < 0.001 || k = 0 ? 0 (fix (k - 1)))
+       (fix 400, fq))
    ; a vreg split at the calls it outlives, cr: per call those of vs. its slot is written after each
    ; def and read back before each read its register may not hold (a forward must-availability
    ; where a call holds none), or read back after each such call instead, or also written only
@@ -586,7 +591,7 @@
               (pin aout i o, sw (i + 1) c2)))
        (fix _) (sw 0 0 @ 1 (fix 0) 0)
        _ (two? vs ? (fix 0))
-       fq (two? vs ? (rafreq fs sc))
+       fq (two? vs ? (rafreq g fs sc))
        (has a) (ain a @ 'all () h h)
        ; per vreg its weights: the calls it outlives, its defs, its reads, those reads unheld
        wc {} wd {} wr {} wm {}
