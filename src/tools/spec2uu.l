@@ -83,9 +83,9 @@
                   '// "Z.quot" '% "Z.rem"  'gcd "Z.gcd"
                   '& "Z.land"  '| "Z.lor"  '^ "Z.lxor"  0)
    (shiftf h) (h @ '<< "shlz" '>> "shrz" 0)  ; shifts: no width, and a negative count reverses
-   ; a word-lane operand: a charm, a nested bitwise tree of them, or a numeral
+   ; a word-lane operand: an integer, a nested bitwise tree of them, or a numeral
    ; spine that lands back in a charm
-   (wz? o) (? (charm? o) 1
+   (wz? o) (? (whole? o) 1
               (len3? o && elem <o '(& | ^)) (wz? <>o && wz? <>>o)
               (two? o && charm? <o && allv? o) (charm? (ev o))
               0)
@@ -106,6 +106,33 @@
    (lam1? x) (lamform? x && atom? >>>x && nom? <>x)           ; exactly (\ p b), p a nom
    (inlam f k) (: v ("v" + show (peep vc 0 0)) _ (pin vc 0 (1 + peep vc 0 0))
                   _ (pin vtab <>f v) r (k v) _ (pull vtab <>f 0) r)
+   ; -- bindings: (: n v .. b), (@ e x b) and ((\ p .. b) a ..) as nested lets of fresh vars --
+   (bind n k) (: v ("v" + show (peep vc 0 0)) _ (pin vc 0 (1 + peep vc 0 0)) o (peep vtab n 0)
+                 _ (pin vtab n v) r (k v) _ (o ? (pin vtab n o) (pull vtab n 0)) r)
+   (says? n x) (? (x == n) 1 (two? x) (says? n <x || says? n >x) 0)
+   (pairs l) (two? l && two? >l ? ([<l <>l] . pairs >>l) ())
+   (zip2 a b) (two? a && two? b ? ([<a <b] . zip2 >a >b) ())
+   ; a `:` laid in order: distinct noms, no value reading its own row or a later one, since
+   ; letrec* answers those from outside or forever
+   (rowsok? rs) (two? rs ? (nom? (<rs 0) && !(any (r \ says? (r 0) (<rs 1)) rs) &&
+                            !(any (r \ r 0 == <rs 0) >rs) && rowsok? >rs) 1)
+   (letof x) (? (two? x && <x == ': && two? >x)
+                 (: xs >x rs (pairs (init xs)) (#xs % 2 = 1 && rowsok? rs ? [rs (last xs) 0] 0))
+                (len4? x && <x == '@ && nom? (x 2)) [[[(x 2) (x 1)]] (x 3) 1]
+                (two? x && lamform? <x && two? >x)
+                 (: ps (init ><x) (all nom? ps && #ps = #>x ? [(zip2 ps >x) (last <x) 1] 0))
+                0)
+   ; the rows' values (outer scope when the third slot says so) and the body all integers
+   (rowsv? rs b o) (two? rs ? (intv? (<rs 1) && bind (<rs 0) (_ \ rowsv? >rs b o)) (intv? b))
+   (outv? rs b) (all (r \ intv? (r 1)) rs && rowsv? (map (r \ [(r 0) 0]) rs) b 1)
+   ; a quoted list of charms applied to a closed index inside it
+   (inix? x) (two? x && qlist? <x && un2? x && concrete-int? <>x &&
+              (ev <>x @ i (charm? i && 0 <= i && i < #(<x 1))))
+   (letv? x) (letof x @ [rs b o] (o ? (outv? rs b) (rowsv? rs b 0)) 0)
+   (rowst rs ts b) (two? rs ? (: t (ts ? <ts (tv (<rs 1)))
+                                 (bind (<rs 0) (v \ ['ap ['fun v (rowst >rs (ts ? >ts 0) b)] t])))
+                       (tv b))
+   (lett x) (letof x @ [rs b o] (rowst rs (o ? (map (r \ tv (r 1)) rs) 0) b) 0)
    ; a function term (map/fold/compose argument, or a beta head) -> its fun, else 0
    (tfn f) (? (atom? f) 0
               (atom? >f && binop <f) (binop <f)                   ; (+) -- the escaped operator
@@ -312,24 +339,26 @@
 
    ; integer-valued term? a fixnum, a bound param, an operator tree, a reducer or indexer,
    ; a fold, a beta/compose, a numeral spine, or a predicate (its 1|0 charm)
-   (intv? x) (? (charm? x) 1
+   (intv? x) (? (whole? x) 1
                 (nom? x) (peep vtab x 0 ? 1 0)
                 (two? x) (<x @ h
                             (? (binop h)     (len3? x &&
                                               (elem h '(& | ^)             ; bitwise is the word lane:
-                                               ? (wz? <>x && wz? <>>x)        ; a big operand leaves Z
+                                               ? (wz? <>x && wz? <>>x)        ; two's complement, any width
                                                  (intv? <>x && intv? <>>x)))
                                (shiftf h)    (len3? x && charm? <>x && charm? <>>x)
                                (satf h)        (un2? x && (intv? <>x || listv? <>x || hashv? <>x ||
                                                              qnlist? <>x || lamform? <>x ||
                                                              (hasg? <>x && glist? <>x)))
                                (h = 'peep)  (len4? x && (hashv? <>x || listv? <>x) && intv? <>>x && intv? <>>>x)
-                               (lop? h)       (un2? x && (listv? <>x || qnlist? <>x))
+                               (lop? h)       (un2? x && (listv? <>x || qnlist? <>x || (h = 'net && intv? <>x)))
                                (h = 'abs)   (un2? x && intv? <>x)
                                (elem h '(cap caup last)) (un2? x && lst? <>x)
                                (elem h '(foldl foldr))
                                               (len4? x && tfn2 <>x && intv? <>>x && lst? <>>>x)
                                (hashv? h)     (un2? x && intv? <>x)          ; ({..} k) map lookup
+                               (letof x)      (letv? x)
+                               (inix? x)      1
                                (two? h && un2? x) (tfn h && intv? <>x)       ; direct beta / an applied section
                                (charm? h)     (allv? x ||
                                                (len3? x && tfn <>x && intv? <>>x))  ; n-fold compose
@@ -344,7 +373,7 @@
                           (!(nom? x) && atom? x))
 
    ; translate an integer-valued term to a Z expression
-   (tv x) (? (charm? x) (N x)
+   (tv x) (? (whole? x) (N x)
              (nom? x) (peep vtab x "?")                          ; a lambda param in flight
              (: h <x b (binop h)
                 (? b [b (tv <>x) (tv <>>x)]
@@ -353,7 +382,7 @@
                                         (hasg? <>x && glist? <>x) ["gsat" (tgsum (gels <>x))]
                                         (listv? <>x || qnlist? <>x) ["satZ" ["asum" (tl <>x)]]
                                         ["satZ" (tv <>x)])  ; the preamble's clamp
-                   (h = 'net)   ["asum" (tl <>x)]
+                   (h = 'net)   (intv? <>x ? (tv <>x) ["asum" (tl <>x)])
                    (h = 'tally) ["Z.of_nat" ["length" (tl <>x)]]
                    (h = 'max)  ["amax" (tl <>x)]
                    (h = 'min)  ["amin" (tl <>x)]
@@ -367,6 +396,8 @@
                    (h = 'peep)  (hashv? <>x ? ["hget" (th <>x) (tv <>>x) (tv <>>>x)]
                                      ["nth" ["Z.to_nat" (tv <>>x)] (tl <>x) (tv <>>>x)])
                    (hashv? h)     ["hget" (th h) (tv <>x) (N 0)]          ; ({..} k) -- lookup, default 0
+                   (letof x)    (lett x)
+                   (inix? x)    ["nth" ["Z.to_nat" (tv <>x)] (tl h) (N 0)]
                    (two? h && tfn h) ['ap (tfn h) (tv <>x)]             ; beta / applied section
                    (charm? h && allv? x) (spine (tv h) >x)               ; (app .. ..) power spine
                    (charm? h) ["Nat.iter" ["Z.to_nat" (tv h)] (tfn <>x) (tv <>>x)]  ; n-fold compose
@@ -413,6 +444,7 @@
                                    (? (intv? a)  ["Z.leb" (tv a) (N 0)]
                                       (listv? a) ["Z.leb" ["asum" (tl a)] (N 0)]
                                       (unitv? a) "true"                              ; the unit is nothing
+                                      (hasu? a && uz? a) ["Z.leb" ["unet" (tuz a)] (N 0)]
                                       (lamform? a || hashv? a) "false"                ; a closure or tablet nets 1
                                       (hasg? a && gz? a) ["negb" ["gpos" (tg a)]]    ; a twin is true iff lex-positive
                                       (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
@@ -426,6 +458,7 @@
                                  ["existsb" (tfb <>f) (tl <>>f)] 0)
                    !(len3? f) 0
                    (h = '==) (idv <>f <>>f)                        ; the verdict, or 0 (skip)
+                   (h = '!=) (tp ['= <>f <>>f] @ p (p ? ["negb" p] 0))
                    (h = '=) (? (intv? <>f && intv? <>>f)   ["Z.eqb" (tv <>f) (tv <>>f)]
                                  (listv? <>f && listv? <>>f) ["leqb" (tl <>f) (tl <>>f)]
                                  ; gaussian =: numeric within the band, a zero-im twin = its charm
