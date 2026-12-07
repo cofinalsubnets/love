@@ -995,8 +995,8 @@
       (fact h) (el-ty cx en d (el-inf cx en d h) @
                 ['paths T a b]
                  (: Tr (R T) ar (R a) br (R b)
-                  (? (Tr == 'nat) [[ar br ['lpath2le (X ar) (X br) h]] [br ar ['lpath2le (X br) (X ar) ['sym h]]]]
-                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [[x y h]] (br == 'true) [[['succ y] x ['lgt2le (X x) (X y) h]]] (no [h ar br])) (no [h ar br]))
+                  (? (Tr == 'nat) [['req ar br h] ['rqe ar br h]]
+                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [['rle x y h]] (br == 'true) [['rgt x y h]] (no [h ar br])) (no [h ar br]))
                      (emb T @ [_ to _] (fact [to (X ar) (X br) h]) (no h))))
                 (no h))
       ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
@@ -1048,15 +1048,18 @@
       (nla e) (e @ ['succ x] (nla x) ['add a b] (el-cat (nla a) (nla b))
                   ['mul a b] (? (num? a) (nla b) (num? b) (nla a) [e]) ())
       (pas e) (e @ ['succ x] (pas x) ['add a b] (el-cat (pas a) (pas b)) ['mul a b] (el-cat (pas a) (pas b)) (num? e ? () [e]))
-      (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 0)) (nla (f 1))) xs)) ps (uq (catmap pas ns))
+      (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 1)) (nla (f 2))) xs)) ps (uq (catmap pas ns))
                    (q e) (e @ ['succ x] ['qadd ['qnum 1] (q x)] ['add a b] ['qadd (q a) (q b)] ['mul a b] ['qmul (q a) (q b)]
                               (num? e ? ['qnum e] ['qvar (ix e ps 0)]))
                    pe (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] ps)
-                 (map (f \ [(al (cn (f 0))) (al (cn (f 1))) (f 2)]) (catmap (e \ fact ['pnormsound pe (q e)]) ns)))
+                 (map nf (catmap (e \ fact ['pnormsound pe (q e)]) ns)))
+      ; a fact is [kind a b proof]; its row says lo <= hi
+      (nf f) [(f 0) (al (cn (f 1))) (al (cn (f 2))) (f 3)]
+      (lh f) (f 0 @ 'rgt [['succ (f 2)] (f 1)] 'rqe [(f 2) (f 1)] [(f 1) (f 2)])
       (body ex)
-      (: xs0 (map (f \ [(al (cn (f 0))) (al (cn (f 1))) (f 2)]) (el-cat ex fs))
+      (: xs0 (map nf (el-cat ex fs))
          xs (<t == 'nlin ? (el-cat xs0 (ring xs0)) xs0)
-         as (uq (catmap (f \ el-cat (ats (f 0)) (ats (f 1))) xs))
+         as (uq (catmap (f \ el-cat (ats (f 1)) (ats (f 2))) xs))
          n #as m #xs
          (u k c) (map (i \ i = k ? c 0) ^(n + 1))
          (vec e) (e @ ['succ x] (vadd (u 0 1) (vec x)) ['add a b] (vadd (vec a) (vec b))
@@ -1065,20 +1068,20 @@
          (rf e) (e @ ['succ x] ['lsucc (rf x)] ['add a b] ['ladd (rf a) (rf b)]
                      ['mul a b] (? (num? a) ['lmulc a (rf b)] (num? b) ['lmulr (rf a) b] ['lvar (ix e as 0)])
                      (num? e ? ['lnum e] ['lvar (ix e as 0)]))
-         rs (map (k \ [(vadd (vec ((xs k) 1)) (vsc -1 (vec ((xs k) 0)))) (map (i \ i = k ? 1 0) ^m)]) ^m)
+         rs (map (k \ (: v (lh (xs k)) [(vadd (vec (v 1)) (vsc -1 (vec (v 0)))) (map (i \ i = k ? 1 0) ^m)])) ^m)
          c (fm rs 1 n)
-         (one k f) (: l (f 0) r (f 1) p (f 2) ck (c k)
-                    (ck == 1 ? f [['mul ck l] ['mul ck r] ['natlehmulc ck (X l) (X r) p]]))
-         (sum u) (u @ (f . w) (foldl (a \ g \ [['add (a 0) (g 0)] ['add (a 1) (g 1)] ['natlehplus (X (a 0)) (X (a 1)) (X (g 0)) (X (g 1)) (a 2) (g 2)]]) f w) (no 'sum))
          env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
+         (cert ks) (foldr (k \ r \ [['lcons 'lrow [((xs k) 0) (rf ((xs k) 1)) (rf ((xs k) 2))] (r 0)] ['lcons 'nat (c k) (r 1)]
+                                     ['tpair ((xs k) 3) (r 2)]])
+                          [['lnil 'lrow] ['lnil 'nat] 'tt] ks)
+       ; one lcert: the atoms once, each fact its own proof, the multiples checked by computation
        (? (c == ()) (no ['none as rs])
-        (: s (sum (map (k \ one k (xs k)) (filter (k \ c k > 0) ^m)))
-         ['natlehtonegnatgth (X (s 0)) (X (s 1)) (s 2) ['lsound env (rf (s 0)) (rf (s 1)) ['idpath 'true]]])))
-      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [[['succ b] a ['lgt2le (X a) (X b) 'linq]]])]]
+        (cert (filter (k \ c k > 0) ^m) @ [rows cs H] ['lcert env rows cs ['idpath 'true] H])))
+      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [['rgt a b 'linq]])]]
     (? (G == 0) (scare 'el-lin-goal t)
      (: (ab _) ['absurd (body ())]
       ((R G) @ ['paths 'bool g c] (gtb g @ [a b] (? (c == 'false) (le a b)
-                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [[a b 'linq]])]] (ab 0)) (ab 0))
+                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [['rle a b 'linq]])]] (ab 0)) (ab 0))
                ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
                'empty (body ())
                (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) (<t . hs)] (ab 0)) (ab 0)) (ab 0))))))
