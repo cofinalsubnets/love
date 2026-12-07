@@ -20,14 +20,14 @@
    U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
           nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect))
 
-(: (vsucc v0) (: v (ung v0) (charm? v ? (v + 1) ['succ v]))
+(: (vsucc v) (charm? v ? (v + 1) (two? v && <v == 'gl ? (vsucc (ung v)) ['succ v]))
    ; a definition's value glued to its name and the operands it was given, last first: the
    ; value as computed, which every reader takes through ung, and the name readback can show.
    ; the operands sit behind a function, so a walk of the value as data sees only the value.
    ; made only while the elaborator runs, GLUE 0 set: the kernel computes on bare values
    GLUE {}
    (gl? v) (two? v && <v == 'gl)
-   (ung v) (gl? v ? (ung (v 3)) v)
+   (ung v) (two? v && <v == 'gl ? (ung (v 3)) v)
    (gargs v) (v 2 0)
    (glue x v) (peep GLUE 0 0 && !(two? v && <v == 'nv) ? ['gl x (_ \ ()) v] v)
    (vstrip v) (? (gl? v) (vstrip (v 3)) (two? v && <v != 'clo) (map vstrip v) v)
@@ -37,28 +37,30 @@
    ; saying how f reads its argument: 1 never, 2 only under a lambda or a branch, 0 at once
    (capp cl v) (<>cl v)
    (vapp f a) (f @ ['lam cl] (capp cl a) ['gl x k v] (: as (k 0) ['gl x (_ \ (a . as)) (vapp v a)]) ['na f a])
-   (dop1 v) (ung v @ ['chain a _] a ['np1 v])
-   (dop2 v) (ung v @ ['chain _ b] b ['np2 v])
+   ; a bare value meets its arms first; a glue its value's, as the last arm
+   (dop1 v) (v @ ['chain a _] a ['gl _ _ _] (ung v @ ['chain a _] a ['np1 v]) ['np1 v])
+   (dop2 v) (v @ ['chain _ b] b ['gl _ _ _] (ung v @ ['chain _ b] b ['np2 v]) ['np2 v])
    ; a step that reads its recursive result only under a lambda or a branch gets a memo cell
-   (donr P z s m0) (: m (ung m0) (charm? m ?
+   (donr P z s m) (charm? m ?
     (m = 0 ? z
      (: m1 (vapp s (m - 1))  k (ung m1 @ ['lam q] (kof q) 0)
         (go i acc) (i = (m - 1) ? acc (go (i + 1) (vapp (vapp s i) acc)))
       (? (k = 1) (vapp m1 0)
          (k = 2) (vapp m1 (lzy (_ \ donr P z s (m - 1))))
          (vapp m1 (go 0 z)))))
-    (m @ ['succ n] (vapp (vapp s n) (donr P z s n)) ['nnr P z s m])))
+    (m @ ['succ n] (vapp (vapp s n) (donr P z s n)) ['gl _ _ _] (donr P z s (ung m)) ['nnr P z s m]))
    ; a step that never reads its recursive result needs none computed, a case and no fold:
    ; a double recursion, natgtb or natminus, costs a sum of its literals and not their binomial
-   (dosr P z s m0) (: m (ung m0) (charm? m ? (m = 0 ? z (vapp (vapp s (m - 1)) 0))
-    (m @ ['succ n] (vapp (vapp s n) 0) ['nnr P z s m])))
+   (dosr P z s m) (charm? m ? (m = 0 ? z (vapp (vapp s (m - 1)) 0))
+    (m @ ['succ n] (vapp (vapp s n) 0) ['gl _ _ _] (dosr P z s (ung m)) ['nnr P z s m]))
    (reads? x t) (t == x || two? t && (reads? x <t || reads? x >t))
    (stepless? s) (s @ ['lam _ ['lam u b]] !(reads? u b) 0)
-   (dobr P x y v) (ung v @ 'true x  'false y  ['nbr P x y v])
-   (dour P x v) (ung v @ 'tt x ['nur P x v])
-   (docr P f g v) (ung v @ ['i1 a] (vapp f a) ['i2 b] (vapp g b) ['ncr P f g v])
+   (dobr P x y v) (v @ 'true x  'false y  ['gl _ _ _] (ung v @ 'true x  'false y  ['nbr P x y v]) ['nbr P x y v])
+   (dour P x v) (v @ 'tt x ['gl _ _ _] (ung v @ 'tt x ['nur P x v]) ['nur P x v])
+   (docr P f g v) (v @ ['i1 a] (vapp f a) ['i2 b] (vapp g b) ['gl _ _ _] (ung v @ ['i1 a] (vapp f a) ['i2 b] (vapp g b) ['ncr P f g v])
+                    ['ncr P f g v])
    (doer P v) ['ner P v]
-   (dojr P r ev) (ung ev @ ['refl _] r ['njr P r ev])
+   (dojr P r ev) (ev @ ['refl _] r ['gl _ _ _] (ung ev @ ['refl _] r ['njr P r ev]) ['njr P r ev])
    ; a flag is worked out the first time it is asked for, once for every closure a compile makes
    (kcell f) {1 f}
    (kof q) (q 2 @ c (c == () ? 0 (peep c 0 () @ k (k != () ? k (: v ((c 1) 0) (pin c 0 v, v))))))
@@ -124,16 +126,17 @@
    (spine en f cas) (cas @ [a] (vapp f (a en)) (a . u) (spine en (vapp f (a en)) u) f)
 
    vog (flip comp)                               ; compile, then run
-   ; out of the module a value is the one computed, every glue taken off
-   (vof en t) (vstrip (vog en t))
+   ; out of the module a value is the one computed, every glue taken off; none is made unless
+   ; a proof is being made
+   (vof en t) (peep GLUE 0 0 ? (vstrip (vog en t)) (vog en t))
 
    ; --- universes: on unless (univ 0), which gives UU : UU. each bare UU a level var, a level a fixnum or
    ; ('lv k n), var k plus n. a constraint x+a <= y+b is an edge x -> y of weight a-b in one
    ; graph, 'z the zero; a definition's edges wait in UST 'p until it commits
    (univ on) (: was (peep UST 'on 1) (pin UST 'on on, was))
    (uon? _) (peep UST 'on 1)
-   (univ? v0) (: v (ung v0) (v == 'UU || two? v && <v == 'U))
-   (ulvl v0) (: v (ung v0) (v == 'UU ? 0 <>v))
+   (univ? v) (v == 'UU || two? v && (<v == 'U || (<v == 'gl && univ? (ung v))))
+   (ulvl v) (? (v == 'UU) 0 (<v == 'gl) (ulvl (ung v)) <>v)
    (umk l) (l == 0 ? 'UU ['U l])
    (lsucc l) (charm? l ? (l + 1) ['lv <>l (<>>l + 1)])
    (unode l) (charm? l ? ['z l] [<>l <>>l])
@@ -288,12 +291,13 @@
    ; a codomain that never reads its binder is laid without the argument's value
    (carg q en a) (kof q == 1 ? 0 (vog en a))
    (inf-spine cx en d f as)
-   (as @ (a . u) (ung f @ ('pi A q) (chk cx en d a A, inf-spine cx en d (capp q (carg q en a)) u)
-                   (scare 'uu-not-a-pi as)) f)
+   (as @ (a . u) (f @ ('pi A q) (chk cx en d a A, inf-spine cx en d (capp q (carg q en a)) u)
+                      ['gl _ _ _] (inf-spine cx en d (ung f) as)
+                      (scare 'uu-not-a-pi as)) f)
 
    ; each arm matches the term, then the type; the inner else is the mismatch
    (chk cx en d t T0)
-   (: T (ung T0)
+   (: T (two? T0 && <T0 == 'gl ? (ung T0) T0)
    (t @
       ['lam x b]   (T @ ('pi A q) (['nv d] @ fr
                                      (chk ([x A] . cx) ([x fr] . en) (d + 1) b (capp q fr)))
@@ -473,7 +477,7 @@
          (stuck vs))
         (stuck vs)))
     full)
-   (kdec v) (: (u v acc) (ung v @ ['na f a] (u f (a . acc)) ['nv c] (c . acc) ()) (u v ()))
+   (kdec v) (: (u v acc) (v @ ['na f a] (u f (a . acc)) ['nv c] (c . acc) ['gl _ _ w] (u w acc) ()) (u v ()))
 
    ; (defind nm (x A ..) (i I ..) (c (y B ..) (nm x .. j ..)) ..): a family over params x and
    ; indices i; constructor c takes fields y and lands at indices j. nm and each c are names
@@ -818,12 +822,14 @@
    (el-nm en k) (en @ ((x v) . u) (v @ ['nv j] (j = k ? x (el-nm u k)) (el-nm u k)) (el-fresh k))
 
    ; --- readback; s is [value name], a scrutinee to abstract ---
-   (el-rb en s d v)
+   (el-rb en s d v) (el-rbw en s d v 1)
+   ; w 0: a written term was already sought for this value, under a glue it wore
+   (el-rbw en s d v w)
    (? (two? s && two? v && conv d v <s) (s 1)
       (atom? v) v
-      (gl? v) (: u (ung v) (atom? u ? u (el-gl en s d v)))
+      (gl? v) (: u (ung v) (atom? u ? u (el-gl en s d v w)))
       (: R (x \ el-rb en s d x)
-         wf (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
+         wf (w && peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
          fd (two? wf || peep ELH 2 0 = 1 ? () (el-refold en R s d v))
        (? (two? wf) <wf
           (two? fd) <fd
@@ -941,15 +947,15 @@
     (map (x \ x 1) (k 1 == '* ? (peep ix k ()) (el-cmerge (peep ix k ()) (peep ix [<k '*] ())))))
    ; a glue of a head the refolds may read as, given its operands and its value still of its
    ; unfolding's tag, reads as that head with no match. else its value reads back
-   (el-gl en s d v)
+   (el-gl en s d v w)
    (: nm (v 1) as (rev (gargs v))
-      wt (peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
+      wt (w && peep ELH 2 0 = 2 && !(two? s) && peep ELC 1 0 == en ? (el-wfold en d v) ())
       g (peep ELH 2 0 = 1 ? () (el-garity nm))
       k (g @ [k tg] (: u (ung v) (two? u && <u == tg ? k ())) ())
       ft (two? wt || !(charm? k) || #as < k || el-hides s d (v 3) as ? () (as @ () nm (nm . map (el-rb en s d) as)))
     (? (two? wt) <wt
        (ft != () && el-tyok en d ft) ft
-       (el-rb en s d (v 3))))
+       (el-rbw en s d (v 3) 0)))
    ; each head's operand count and its unfolding's tag, a head the refolds name by itself
    (el-garity nm)
    (: cs (peep ELH 0 ()) c (peep ELH 6 ())
@@ -961,9 +967,21 @@
    ; back under it; a level of no known type refuses it
    ; a written term of the goal or a hypothesis, convertible to v: the smallest reads for it
    (el-wfold en d v)
-   (: tg (ung v @ u (two? u ? <u u))
-      (go cs) (cs @ ([t w g _] . u) (g == tg && wtry (_ \ conv d v w && el-tyok en d t) ? [t] (go u)) ())
-    (go (peep ELC 3 ())))
+   (: (go cs) (cs @ ([t w _ _] . u) (wtry (_ \ conv d v w && el-tyok en d t) ? [t] (go u)) ())
+    (go (el-wfor v)))
+   ; the written terms whose key may meet v's, smallest first: laid once for each list
+   (el-wfor v)
+   (: cs (peep ELC 3 ()) c (peep ELC 4 ())
+      ix (two? c && <c == cs ? (c 1)
+          (: t {}
+             (put k x) (pin t k (x . peep t k ()))
+             (lay i u) (u @ (e . w) (: k (e 2) (put k [i e], put <k [i e], lay (i + 1) w)) ())
+           (lay 0 cs, each (keys t) (k \ pin t k (rev (t k))), pin ELC 4 [cs t], t)))
+      k (el-wkey v)
+    (map (x \ x 1) (k 1 == '* ? (peep ix <k ()) (el-cmerge (peep ix k ()) (peep ix [<k '*] ())))))
+   ; a value's tag, and a neutral's head variable as conv compares it: neutrals of two heads differ
+   (el-wkey v) (: u (ung v) (? (atom? u) [u '*] (<u = 'na || <u = 'nv) [<u (el-whd u)] [<u '*]))
+   (el-whd x) (ung x @ ['na f _] (el-whd f) ['nv k] k '*)
    (el-tyok en d t)
    (peep ELH 2 0 != 2 || (peep ELC 1 0 == en && (trap (_ \ (el-inf2 en d t, 1)) 0 (_ \ _ \ 0))))
    (el-inf2 en d t) (: bs (peep ELC 2 ()) (inf (el-cat (map (b \ [<b (b 1)]) bs) (peep ELC 0 ())) (el-cat (map (b \ [<b (b 2)]) bs) en) d t))
@@ -1264,7 +1282,7 @@
    (wcands en W t)
    (W @ [Wg Wh]
     (: ts (el-uniq (el-cat (Wg == () ? () (wsubs Wg)) (el-cat (catmap (h \ wsubs (h 1)) Wh) (catmap wsubs (wtys Wh (two? t ? (map (u \ wtry (_ \ sugar u)) t) t))))))
-       cs (catmap (t \ wfree '_ t ? () (wtry (_ \ (: v (el-vof en t) u (ung v) [[t v (two? u ? <u u) (el-size 0 t)]])))) ts)
+       cs (catmap (t \ wfree '_ t ? () (wtry (_ \ (: v (el-vof en t) [[t v (el-wkey v) (el-size 0 t)]])))) ts)
      (sort (map (c \ [(c 3) c]) cs) @ l (map (p \ p 1) l)))
     ())
    ; a written goal no longer the goal is dropped
