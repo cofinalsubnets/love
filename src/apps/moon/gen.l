@@ -5549,7 +5549,7 @@
                   ['ldxb d b i s o] ['ldxbl d b i s o] ['ldxh d b i s o] ['ldxhl d b i s o] _ f)
    ; the relocatable object view: the .o emitter turns the names into a symbol table + relocations;
    ; the static fns ride as lnames (local func symbols, so nm/gdb see real boundaries)
-   (cgen-obj ast stbl sigs weaks xtra tgt)          ; -> (1 textforms dataforms funcnames globnames nifforms imgforms lnames xsecs bssforms rodataforms xfnsecs asecs scopes) | ()
+   (cgen-obj ast stbl sigs weaks xtra tgt)          ; -> (1 textforms dataforms funcnames globnames nifforms imgforms lnames xsecs bssforms rodataforms xfnsecs asecs scopes fpva) | ()
     (xnar tgt (cgen-core ast stbl sigs weaks xtra tgt) @ r
        (? (gripe? r) r                               ; a named cause rides out
           !(two? r) ()
@@ -5620,5 +5620,5 @@
                     (pfsec <>r + catmap (x \ pfsec (x 1)) xfns))
              [1 <>r <dat fnames gnames
                 <>dat <>>dat (lnames + lvars + lals) (<>>>dat + pfs) <>>>>dat <>>>>>dat
-                xfns (asecs-live <r [<>r (map (x \ x 1) xfns)]) (<r 'dlv)]))))
+                xfns (asecs-live <r [<>r (map (x \ x 1) xfns)]) (<r 'dlv) (<r 'fpva)]))))
 ) ; module 'moon

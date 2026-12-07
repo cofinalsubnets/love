@@ -2006,7 +2006,10 @@
                            'bad 'bad
                            ; past a prototype's named ones the four-word pair's place is no va_arg's
                            ([vt _ _] && va && t32w? g && 0 < #ptys <= i && wval? g vt) (lono g 'vaw)
-                           v (go u (i + 1) (acc + [(rvva i v)])))
+                           ; an argument past the named ones (a variadic's, or no prototype's) that is no integer
+                           ; or pointer: the file may print a float
+                           v ((#ptys <= i && !(losc? <v || d128? <v || llt? <v) ? (pin g 'fpva 1)),
+                              go u (i + 1) (acc + [(rvva i v)])))
                 acc)
           ; a returned aggregate lands in a temp; in the memory class its address is the hidden first arg
           sret (losr? g rt)

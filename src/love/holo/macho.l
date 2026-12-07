@@ -77,6 +77,7 @@
        _ (map (ob \ map (sy \ two? sy && 0 < sy 3 && elem (sy 1) '(1 2) ? (pin defs <sy 1)) (syms ob)) objs)
        (foldl (\ a ob (foldl (\ a2 sy (two? sy && sy 1 = 2 && sy 3 = 0 && !(defs <sy) && (nelem <sy a2)
                                          && (nelem <sy ldsynth) && !(ld-bracket? <sy)
+                                         && (nelem <sy '("__moon_nofp" "__moon_fp"))   ; mooncc's notes, no imports
                                          ? (a2 + [<sy]) a2))
                              a (syms ob)))
               () objs))

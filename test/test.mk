@@ -1480,6 +1480,8 @@ test_holowasm: host
 	@$(gsh) test/gate/wasmdrop.sh $(ho) $m $(NODE)
 	@echo TEST test/gate/wasmsw.sh "(a dense switch is a br_table)"
 	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/nofp.sh "(printf's float door)"
+	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
