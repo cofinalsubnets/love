@@ -41,7 +41,7 @@
      ("Z.abs" . 'bzabs) ("negb" . 'negb) ("true" . 'true) ("false" . 'false) ("Nat.iter" . 'bzit)
      ("appZ" . 'zgappZ) ("asum" . 'zgasum) ("aprod" . 'zgaprod) ("amax" . 'zgamax) ("amin" . 'zgamin)
      ("vscale" . 'zgvscale) ("srep" . 'zglsrep) ("iotaZ" . 'zgiotaZ) ("satZ" . 'zgsatZ) ("leqb" . 'zgleqb)
-     ("vaddt" . 'zgvaddt) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
+     ("vaddt" . 'zgvaddt) ("sidx" . 'zgsidx) ("snip" . 'zgsnip) ("spin" . 'zgspin) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
      ("umul" . 'zgumul) ("ulmul" . 'zgulmul) ("ueq" . 'zgueq) ("unet" . 'zgunet) ("ulop" . 'zgulop)
      ("uleq" . 'zguleq) ("insortby" . 'zginsortby) ("insort" . 'zginsort) ("lexltb" . 'zglexltb)
      ("gadd" . 'zggadd) ("gsub" . 'zggsub) ("gmul" . 'zggmul) ("gconj" . 'zggconj) ("geqb" . 'zggeqb)
@@ -179,18 +179,31 @@
    (qnom? x) (two? x && <x = bs && un2? x && nom? <>x)     ; 'ef
    (txt? x) (? (string? x) 1
                (atom? x) 0
+               (string? <x) (all txtl? >x)                   ; a string applied to texts appends them
                (<x @ ('+ && len3? x) (txt? <>x && txt? <>>x)
                      ('* && len3? x) (txt? <>x && charm? <>>x)
-                     ('string && un2? x) (txt? <>x)
+                     ('string && un2? x) (txtl? <>x)
+                     (('nom || 'intern) && un2? x) (txt? <>x && #(ttl <>x) > 0)   ; "" interns to ()
+                     ('snip && len4? x) (txt? <>x && intv? <>>x && intv? <>>>x)
+                     ('pin && len4? x) (txt? <>x && intv? <>>x && intv? <>>>x)
                      0))
-   (tband x) (string? x ? 1
+   (txtl? x) (txt? x || (qnom? x && !(<>x = ())))          ; a symbol's text is its spelling
+   (tband x) (? (string? x) 1  (qnom? x) 0  (string? <x) 1
                 (<x @ '+ (tband <>x = 0 ? (tband <>>x) 1)   ; a string wins
-                      '* (tband <>x)
+                      ('* || 'snip || 'pin) (tband <>x)
+                      ('nom || 'intern) 0
                       1))
-   (ttl x) (string? x ? (bytes x)
+   (ttl x) (? (string? x) (bytes x)
+              (qnom? x) (bytes (show <>x))
+              (string? <x) (foldl (\ a t ['app a (ttl t)]) (ttl <x) >x)
               (<x @ '+ ['app (ttl <>x) (ttl <>>x)]
                     '* ["srep" ["Z.abs_nat" (tv <>>x)] (ttl <>x)]
-                    (ttl <>x)))                             ; string: the spelling itself
+                    'snip ["snip" (tv <>>x) (tv <>>>x) (ttl <>x)]
+                    'pin ["spin" (tv <>>x) (tv <>>>x) (ttl <>x)]
+                    (ttl <>x)))                             ; string, nom, intern: the spelling itself
+   ; a string applied to an index: its byte, or () outside it
+   (sidx? x) (two? x && string? <x && un2? x && intv? <>x)
+   (sidxin? x) (sidx? x && concrete-int? <>x && (ev <>x @ i (charm? i && 0 <= i && i < #<x)))
 
    ; -- gaussian twins: exact complex over Z as (re im) pairs; the unit rides + and -, the
    ;    sign and order are lex on (re, im)
@@ -359,6 +372,7 @@
                                (hashv? h)     (un2? x && intv? <>x)          ; ({..} k) map lookup
                                (letof x)      (letv? x)
                                (inix? x)      1
+                               (sidxin? x)    1
                                (two? h && un2? x) (tfn h && intv? <>x)       ; direct beta / an applied section
                                (charm? h)     (allv? x ||
                                                (len3? x && tfn <>x && intv? <>>x))  ; n-fold compose
@@ -398,6 +412,7 @@
                    (hashv? h)     ["hget" (th h) (tv <>x) (N 0)]          ; ({..} k) -- lookup, default 0
                    (letof x)    (lett x)
                    (inix? x)    ["nth" ["Z.to_nat" (tv <>x)] (tl h) (N 0)]
+                   (sidxin? x)  ["nth" ["Z.to_nat" (tv <>x)] (ttl h) (N 0)]
                    (two? h && tfn h) ['ap (tfn h) (tv <>x)]             ; beta / applied section
                    (charm? h && allv? x) (spine (tv h) >x)               ; (app .. ..) power spine
                    (charm? h) ["Nat.iter" ["Z.to_nat" (tv h)] (tfn <>x) (tv <>>x)]  ; n-fold compose
@@ -445,6 +460,8 @@
                                       (listv? a) ["Z.leb" ["asum" (tl a)] (N 0)]
                                       (unitv? a) "true"                              ; the unit is nothing
                                       (hasu? a && uz? a) ["Z.leb" ["unet" (tuz a)] (N 0)]
+                                      (txt? a) ["Z.leb" ["asum" (ttl a)] (N 0)]
+                                      (sidx? a) ["Z.leb" ["unet" ["sidx" (tv <>a) (ttl <a)]] (N 0)]
                                       (lamform? a || hashv? a) "false"                ; a closure or tablet nets 1
                                       (hasg? a && gz? a) ["negb" ["gpos" (tg a)]]    ; a twin is true iff lex-positive
                                       (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
@@ -455,6 +472,11 @@
                      (<>f @ ['= a b] (arr? a && arr? b ?
                                        [(h = 'aall ? "leqb" "vmeq") (tl a) (tl b)] 0)
                             _ 0)
+                   ; (long? n x): x chains at least n cells; an atom chains none
+                   (h = 'long?) (len3? f && intv? <>f ?
+                                  (<>>f @ x (? (qlist? x) ["Z.leb" (tv <>f) ["Z.of_nat" ["length" (tl x)]]]
+                                               (string? x || whole? x || qnom? x || x = ()) ["Z.leb" (tv <>f) (N 0)]
+                                               0)) 0)
                    (h = 'elem) (len3? f && intv? <>f && lst? <>>f ?
                                      ["existsb" ["Z.eqb" (tv <>f)] (tl <>>f)] 0)
                    (h = 'all) (len3? f && lst? <>>f && tfb <>f ?
@@ -484,7 +506,7 @@
                                  (!(mintv? <>f) && !(mintv? <>>f) &&
                                   (hasu? <>f || hasu? <>>f) && ul? <>f && ul? <>>f)
                                    ["uleq" (tul <>f) (tul <>>f)]
-                                 (txt? <>f && txt? <>>f)
+                                 (txtl? <>f && txtl? <>>f)
                                    (tband <>f = tband <>>f ?
                                     ["leqb" (ttl <>f) (ttl <>>f)] 0)                    ; same band, same spelling
                                  (litband <>f >= 0 && litband <>>f >= 0 &&

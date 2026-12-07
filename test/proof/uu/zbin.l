@@ -1,6 +1,6 @@
-; test/proof/uu/zbin.l -- binary integers and the models spec2coq's laws are stated over.
+; test/proof/uu/zbin.l -- binary integers and the models spec2uu's laws are stated over.
 ; a numeral is its bits, so a law about 3^27 computes in uu's kernel in steps of its length.
-; spec2coq's uu printer lays test/spec.l's closed asserts over these, each (idpath true)
+; src/tools/spec2uu.l lays test/spec.l's closed asserts over these, each (idpath true)
 
 ; --- bpos: 1, 2p and 2p+1 ---
 (test
@@ -185,7 +185,7 @@
  (defn zglsrep (pi n nat l (list bz) (list bz))
    (lam n l (nat_rect (lam q (list bz)) (lnil bz) (lam k ih (lcat bz l ih)) n))))
 
-; --- spec2coq's preamble, at love's width: the charm ceiling is 2^62 - 1 ---
+; --- the integer models, at love's width: the charm ceiling is 2^62 - 1 ---
 (test
  (defn zgappZ (pi n bz x bz bz) (lam n x (bzpow x n)))
  (defn zgasum (pi v (list bz) bz) (lam v (zglfoldr bzadd bz0 v)))
@@ -303,3 +303,25 @@
  (defn zgvband (pi v zgvk bz)
    (zgvk10 bz (bzp (bpO bpH)) (bzp (bpO bpH)) (bzp (bpO bpH)) bzone bz0 (bzp (bpI bpH)) (bzp (bpO (bpO bpH)))
      (bzp (bpO bpH)) (bzp (bpI (bpO (bpO bpH)))) (bzp (bpI (bpO (bpO bpH)))))))
+
+; --- a string is its bytes: an index outside it answers (), a snip clamps to it, a pin lays
+; --- its byte's low 8 bits and leaves an index outside alone ---
+(test
+ (defn zglnopt (pi n nat l (list bz) bzo)
+   (lam n l (lrec bz (lam q (pi n nat bzo))
+     (lam n bznone)
+     (lam x t ih (lam n (nat_rect (lam q bzo) (bzsome x) (lam k r (ih k)) n)))
+     l n)))
+ (defn zgsidx (pi i bz l (list bz) bzo)
+   (lam i l (lif bzo (bzltb i bz0) bznone (zglnopt (bztonat i) l))))
+ (defn zgsnip (pi a bz b bz l (list bz) (list bz))
+   (lam a b l (let lo (bzmax a bz0)
+                (zgltake bz (bztonat (bzsub (bzmin b (bzofnat (llen bz l))) lo)) (zglskip bz (bztonat lo) l)))))
+ (defn zglset (pi n nat v bz l (list bz) (list bz))
+   (lam n v l (lrec bz (lam q (pi n nat (list bz)))
+     (lam n (lnil bz))
+     (lam x t ih (lam n (nat_rect (lam q (list bz)) (lcons bz v t) (lam k r (lcons bz x (ih k))) n)))
+     l n)))
+ (defn zgspin (pi i bz v bz l (list bz) (list bz))
+   (lam i v l (lif (list bz) (bzltb i bz0) l
+                (zglset (bztonat i) (bzland v (bzp (bpI (bpI (bpI (bpI (bpI (bpI (bpI bpH))))))))) l)))))
