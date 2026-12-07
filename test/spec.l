@@ -320,35 +320,35 @@
 (test
  (6 = #(star-tray '(2 3) 0)) (2 = rank (star-tray '(2 3) 0)) ('(2 3) = shape (star-tray '(2 3) 0))
  (star-tray = (tier (star-tray '(2 3) 0))) (20 = (peep @(10 20 30) 1 -1)) (-1 = (peep @(10 20 30) 9 -1))
- (3 = (peep (star-tray '(2 2) '(1 2 3 4)) '(1 0) -1)) (@(11 22 33) = @(1 2 3) + @(10 20 30))
- (@(2 4 6) = @(1 2 3) * 2) (gem-tray = (tier ((star-tray '(2) 0) + 1.5))) (star-tray = (tier ((star-tray '(3) 0) < 1)))
+ (3 = (peep (star-tray '(2 2) '(1 2 3 4)) '(1 0) -1)) (aall (@(11 22 33) = @(1 2 3) + @(10 20 30)))
+ (aall (@(2 4 6) = @(1 2 3) * 2)) (gem-tray = (tier ((star-tray '(2) 0) + 1.5))) (star-tray = (tier ((star-tray '(3) 0) < 1)))
  (60 = (net @(10 20 30))) (30 = (amax @(10 30 20))) (5 = (net 5)) (aall (1 < 2))
- (@(0 1 2) = (iota 3)) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))   ; iota: jot's range as a z-array
- (aall (@(2.0 3.0) = ((1 / 2) @(4.0 9.0)))) (@(3.5 5.5) = @(7 11) / 2) (@(3 5) = @(7 11) // 2)
- (@(4 6) = @(8 12) / 2) !(star-tray '(3) 0) ("@(10 20 30)" = show @(10 20 30))
+ (aall (@(0 1 2) = (iota 3))) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))   ; iota: jot's range as a z-array
+ (aall (@(2.0 3.0) = ((1 / 2) @(4.0 9.0)))) (aall (@(3.5 5.5) = @(7 11) / 2)) (aall (@(3 5) = @(7 11) // 2))
+ (aall (@(4 6) = @(8 12) / 2)) !(star-tray '(3) 0) ("@(10 20 30)" = show @(10 20 30))
  (aall (@(10 20 30) = (galaxy 3 [10 20 30]))) !(@(1 2 3) + @(1 2))
  (0 = (@(1 2 3) = @(1 2))) (0 = ('sym = @(1 2 3))) (0 = ("ab" = @(1 2)))   ; a shape/kind mismatch is 0
  (aall (@(1 2 3) = @(1 2 3))) !(aall (@(1 2 3) = @(1 2 9)))                ; `=` is a mask; aall asks the whole question
  (tray? (@(1 2 3) = @(1 2 9))) (aany (@(1 2 3) = @(1 2 9)))
- (@(1 2) = (gem-tray '(2) '(1.0 2.0)))                                     ; ..across tiers, like (= 5 5.0)
+ (aall (@(1 2) = (gem-tray '(2) '(1.0 2.0))))                                     ; ..across tiers, like (= 5 5.0)
  (0 = (net (star-tray '(0) 0))) (1 = (prod (star-tray '(0) 0))) (aall (star-tray '(0) 0))
  ("@()" = show (star-tray '(0) 0)) (0 = #((star-tray '(0) 0) + 1))
  (32 = (inner @(1 2 3) @(4 5 6))) (star-tray = (tier (outer @(1 2) @(3 4))))   ; +.x dot; o.x outer
  ; the width law: a galaxy's cells are machine words, so its arithmetic wraps
- (@(8 9) = (@(3 4) + ((200 2) + 5)))              ; a big truncates into the cell
+ (aall (@(8 9) = (@(3 4) + ((200 2) + 5))))              ; a big truncates into the cell
  (star-tray = (tier (@(3 4) + (200 2))))          ; ..and never leaves the tray band
  (sun? (3 + (200 2)))                             ; the star lane grows exact instead
  (galaxy '(2) [(200 2) (200 2)] @ o                  ; ..as does an object tray
   (aall (o = ((o + (galaxy '(2) [1 1])) - (galaxy '(2) [1 1])))))
  (word ? ("@(infinity infinity)" = show (@(1.0e308 1.0e308) * @(10.0 10.0))) 1)    ; a gem-tray saturates, never wraps
- (word ? (@(-9223372036854775808 0) = (@(9223372036854775807 0) + @(1 0))) 1)   ; max+1 -> min
- (word ? (@(9223372036854775807 0) = (@(-9223372036854775808 0) - @(1 0))) 1)   ; ...min-1 -> max
+ (word ? (aall (@(-9223372036854775808 0) = (@(9223372036854775807 0) + @(1 0)))) 1)   ; max+1 -> min
+ (word ? (aall (@(9223372036854775807 0) = (@(-9223372036854775808 0) - @(1 0)))) 1)   ; ...min-1 -> max
  ; the bitwise five broadcast too -- the word lane, elementwise
- (@(240 19) = (@(255 16) ^ @(15 3))) (@(15 0) = (@(255 16) & @(15 3))) (@(12 6) = (@(8 4) | @(4 2)))
- (@(8 16 24) = (@(1 2 3) << 3)) (@(4 -4) = (@(8 -8) >> 1))       ; >> stays arithmetic per cell
- (@(240 252) = (255 ^ @(15 3))) (@(2 16) = (@(1 1) << @(1 4)))   ; a star broadcasts; counts can be per-cell
- (@(10 -1 0 0) = (@(5 -5 1 -1) >> @(-1 70 70 -70))) (@(0 -1 0) = (@(1 -1 3) << @(70 -1 -2)))   ; a count past the
- (@(-2 2) = (@(-8 8) >> 2)) (@(5 6) = (@(6 5) ^ @(3 3))) (@(2 1) = (@(6 5) & 3)) (@(13 14) = (12 | @(1 2)))  ; word empties; < 0 turns
+ (aall (@(240 19) = (@(255 16) ^ @(15 3)))) (aall (@(15 0) = (@(255 16) & @(15 3)))) (aall (@(12 6) = (@(8 4) | @(4 2))))
+ (aall (@(8 16 24) = (@(1 2 3) << 3))) (aall (@(4 -4) = (@(8 -8) >> 1)))       ; >> stays arithmetic per cell
+ (aall (@(240 252) = (255 ^ @(15 3)))) (aall (@(2 16) = (@(1 1) << @(1 4))))   ; a star broadcasts; counts can be per-cell
+ (aall (@(10 -1 0 0) = (@(5 -5 1 -1) >> @(-1 70 70 -70)))) (aall (@(0 -1 0) = (@(1 -1 3) << @(70 -1 -2))))   ; a count past the
+ (aall (@(-2 2) = (@(-8 8) >> 2))) (aall (@(5 6) = (@(6 5) ^ @(3 3)))) (aall (@(2 1) = (@(6 5) & 3))) (aall (@(13 14) = (12 | @(1 2))))  ; word empties; < 0 turns
  !(@(5 6) | ())                                                  ; ..and () is absent here too
  (() = (@(1.5 2.5) ^ @(1 1)))                                    ; a gem tray is not the word lane
  (() = ((galaxy '(2) [(200 2) (200 2)]) & @(255 255)))              ; ..nor an object tray
