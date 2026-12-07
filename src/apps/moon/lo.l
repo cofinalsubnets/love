@@ -2616,10 +2616,11 @@
             ('cont . _) (assoc 'cont env @ [_ L] [['jmp L]] 'bad)
             ['goto nm] [['jmp (name "\(g 'fn).\(nm)")]]
             ; goto *e: a table jump over every label whose address the fn takes
+            ; ..wasm's sites share one, the hub at the fn's end
             ['igoto e]
              (map (nm \ name "\(g 'fn).\(nm)") (g 'ltaken) @
                 () (lono g 'igoto)
-                ls (lox g env e @ [_ r fs] (fs + (wasm? g ? (lomk g @ i [['mov i r] ['sub i i 1] ['jmpt i () ls]]) [['jmpt r <ls ls]])) 'bad))
+                ls (lox g env e @ [_ r fs] (fs + (wasm? g ? (lohub g @ [ix L] [['mov ix r] ['jmp L]]) [['jmpt r <ls ls]])) 'bad))
             ['lbl nm] [['label (name "\(g 'fn).\(nm)")]]
             ['switch ce body] (loswitch g env ce body)
             ['case lo hi] (assoc 'sw env @ [_ tab _] (tab "\(lo):\(hi)" @ () 'bad L [['label L]]) 'bad)
@@ -2798,6 +2799,9 @@
    ; wasm: a label's value is its place among the labels the fn takes the address of, from 1;
    ; goto * is a table jump over them, and a value that names none lands on the last
    (lolix g nm) (: (go l i) (? (atom? l) 0 (<l = nm) i (go >l (i + 1))) (go (g 'ltaken) 1))
+   ; the hub's index register and label, made at the fn's first goto *
+   (lohub g) (g 'ighub || (pin g 'ighub [(lomk g) (nlab g ".ig")], g 'ighub))
+   (lohubz g) (g 'ighub @ [ix L] [['label L] ['sub ix ix 1] ['jmpt ix () (map (nm \ name "\(g 'fn).\(nm)") (g 'ltaken))]] _ ())
    ; the table lane: six keys or more, a third full at least, no wide
    ; range, -fno-jump-tables off. rel32 cells off the table's label, one unsigned compare to the
    ; default -> forms | ()
@@ -2940,7 +2944,7 @@
           ; riscv's saves ride csframe here, so every exit restores at its marker
           _ (rvx? g || v6m? g ? (pin g 'epi ('((rests)) + peep g 'epi epi)))
           sr (sret ? (lomk g))
-          _ (pins g 'lotk (lotaken (f 3) (map cap (filter lovq? (f 2)))) 'lobare (av? g ? (lobare (f 3) ())) 'loaddr (av? g ? (loaddr (f 3) ())) 'lowhy () 'losret sr
+          _ (pins g 'lotk (lotaken (f 3) (map cap (filter lovq? (f 2)))) 'lobare (av? g ? (lobare (f 3) ())) 'loaddr (av? g ? (loaddr (f 3) ())) 'lowhy () 'ighub () 'losret sr
                   'loret (? (rt = 'void) () (lofl? rt) (sfa? g ? (rt = 'float && !(av? g) ? '(r0) (rp g)) '(f0)) (a64? g && rt = 'f128) '(f0) (wval? g rt) (lowabi g) (pair? g rt) (ia32? g ? '(r0 r2) '(r0 r1)) (stru? rt && !sret) (filter (x \ !(two? x)) (lorregs g (lopcs g rt))) '(r0)))
           ; the params, each file's registers in order, the rest above the link at ovb step 8
           ; ..past the a0-a7 block a riscv variadic fn pushes
@@ -3018,7 +3022,7 @@
              (pins g 'vagp gi 'vaxmm fi 'vaov ov 'lova va,
               (va ? (lovasave g)) @ vs
               (loitems g env (f 3 @ ['blk items] items x [x]) @ 'bad 'bad
-                 body (dlrec g -1 () env () () 0, lobuild g f (vs + pe + body + fz0 g <>f + peep g 'epi epi))))))
+                 body (dlrec g -1 () env () () 0, lobuild g f (vs + pe + body + fz0 g <>f + peep g 'epi epi + lohubz g))))))
        (pin g 'lowhy ['fn (sig @ (rt . p . va . _) [rt va (map (x \ <>x) params)] 'nosig)
                            (g 'abad)], 'bad))
 
