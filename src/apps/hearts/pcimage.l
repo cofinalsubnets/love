@@ -140,7 +140,7 @@
        nsec (read (as 5))
        at (read (opt 6 "0"))
        _ (2 * #kernel + #(ird || "") + 16 * 1048576 < nsec * 512 || gone "the FAT holds no second bzImage")
-       fs [["EFI/BOOT/BOOTX64.EFI" (rd (as 3))] ["love.elf" (rd (as 4))] ["love.stay" "stay\n"]
+       fs [["EFI/BOOT/BOOTX64.EFI" (rd (as 3))] ["love.elf" (rd (as 4))]
            ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
        (uwrite (odir + "/fat.img") (fatimg at "HEARTS" nsec (fs + (ird ? [["root.cpio" ird]] ()))),
         say err "hearts-pcimage: fat.img\n"))
