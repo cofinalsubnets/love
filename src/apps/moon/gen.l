@@ -2603,7 +2603,7 @@
                  (ffold <>>e @ f
                     (? (bad? f || nan? f) 'no
                        (<>e = 'bool) (f = 0.0 ? 0 1)          ; to _Bool is a compare, never a truncation
-                       (icast <>e (ceil (f // 1)))))))
+                       (icast <>e (ftrunc f))))))
        'un
         (icfold <>>e @ v
            (? (v = 'no) 'no (<>e = 'neg) -v (<>e = 'bnot) (-v - 1) 'no))

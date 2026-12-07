@@ -88,13 +88,13 @@ static love_inline size_t b2w(size_t b) {
 # define love_major0 (1u << 16)      // ~512 KB
 #endif
 #ifndef gc_qn
-# define gc_qn 2   // q = gc_qn / gc_qd: the nursery's ceiling, q of the live set (gcsize.v's nurse)
+# define gc_qn 2   // q = gc_qn / gc_qd: the nursery's ceiling, q of the live set (gcsize.l's nurse)
 #endif
 #ifndef gc_qd
 # define gc_qd 1
 #endif
 #ifndef gc_fn
-# define gc_fn 2   // f = gc_fn / gc_fd: a major leaves room for f of its survivors (gcsize.v's more)
+# define gc_fn 2   // f = gc_fn / gc_fd: a major leaves room for f of its survivors (gcsize.l's more)
 #endif
 #ifndef gc_fd
 # define gc_fd 1
