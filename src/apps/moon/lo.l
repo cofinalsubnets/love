@@ -749,11 +749,11 @@
     (av? g && stru? ty && (g 'utag) <>ty && !(lotk? g nm) && nelem nm (g 'lobare)
      && (tsz g ty @ n (elem n '(2 4 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt ((losv? mt || wval? g mt) && tsz g mt = n)) <e)))))
    (lopunt g ty) (tsz g ty @ 8 'ullong 4 'ulong _ 'uint)
-   ; avr's split: a struct of four to eight bytes, each member a scalar on a word boundary, its address
+   ; avr's split: a struct of two to eight bytes, each member a scalar on a word boundary, its address
    ; never taken, lives as its words in vregs, the low word first; a whole read lays it in a temp
    (losplit? g ty nm)
     (av? g && stru? ty && !((g 'utag) <>ty) && !(lotk? g nm) && nelem nm (g 'loaddr)
-     && (tsz g ty @ n (elem n '(4 6 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt
+     && (tsz g ty @ n (elem n '(2 4 6 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt
            ((losv? mt || wval? g mt) && f 1 % 2 = 0 && tsz g mt % 2 = 0)) <e)))))
    (lowords g ty) (map (_ \ lomk g) ^(tsz g ty // 2))
    ; the words of a member n bytes wide at o: one word a register, more a list
