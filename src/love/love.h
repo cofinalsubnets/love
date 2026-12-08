@@ -356,6 +356,11 @@ struct g {
  uint32_t rem_n, rem_hi, rem_miss;   // bounded by LvRemCap
  intptr_t scare;                          // why the last scare: an oom's ask, or a Scare case
  uintptr_t c0_floor;                      // the lowest C stack address a compile may reach, set by its first
+ // the last tray lvm_vbin made, the cell that asked and the slot it was pushed to, no root: a
+ // vbin further on may write its answer over it while it is still there and only loads have run
+ // (own_fresh). a collection or a jump clears it
+ word fresh, *fresh_sp;
+ union u *fresh_at;
 #ifdef LvGcCheck
  bool unpacked;                           // the registers ahead of hp and sp (Pack, Unpack)
 #endif
@@ -942,6 +947,12 @@ static love_inline int numf_cmp(word a, word b) {
  return c == 2 || !gemp(a) ? c : -c; }
 // the one float box-write, under Have(gem_req): NaN collapses to () so the order stays total;
 // glaze's lanes emit the same collapse
+bool own_fresh(struct g*, word, union u*);
+// an operand of kind p the lane at Ip may write its answer over, else 0
+#define own_of(p, a, b) (g->fresh && (a) == g->fresh && Sp == g->fresh_sp && p(a) && own_fresh(g, a, Ip) ? (a) \
+                        : g->fresh && (b) == g->fresh && Sp + 1 == g->fresh_sp && p(b) && own_fresh(g, b, Ip) ? (b) : 0)
+// the lane's answer r, where Push will put it
+#define fresh_set(r) (g->fresh = (r), g->fresh_at = Ip, g->fresh_sp = Sp + 1)
 static love_inline word mk_gem(word **hpp, flo_t v) {
  if (v != v) return ZeroPoint;
  struct gem *f = (struct gem*) *hpp;

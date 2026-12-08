@@ -64,6 +64,26 @@ static struct { lvm_t *op; char s[4]; } const thr_ldt[] = {
  {lvm_arg0, "0"}, {lvm_arg1, "1"}, {lvm_arg2, "2"}, {lvm_arg3, "3"},
  {lvm_quo0, "z"}, {lvm_quo1, "o"}, {lvm_quo2, "t"}, {lvm_quo3, "h"}, {lvm_quom1, "m"}, {lvm_quom2, "n"} };
 static int thr_run(struct thr *t, union u *p, union u *st);
+
+// the cells a load spans, 0 for any other op: one that applies is no load
+static love_inline int own_load(lvm_t *op) {
+ if (op == lvm_arg0 || op == lvm_arg1 || op == lvm_arg2 || op == lvm_arg3 || op == lvm_quo0 || op == lvm_quo1
+  || op == lvm_quo2 || op == lvm_quo3 || op == lvm_quom1 || op == lvm_quom2) return 1;
+ if (op == lvm_arg || op == lvm_quote) return 2;
+ if (op == lvm_aa || op == lvm_aq || op == lvm_qa || op == lvm_qq) return 3;
+ return 0; }
+
+// x is g->fresh, made at fresh_at, and only loads lie between that cell and ip: so nothing has
+// held it, and the lane at ip may write over it. a few cells at most
+bool own_fresh(struct g *g, word x, union u *ip) {
+ union u *p = g->fresh_at;
+ if (x != g->fresh || !p || (uintptr_t) p >= (uintptr_t) ip) return false;
+ p += 1;
+ for (int k = 0; k < 4 && (uintptr_t) p < (uintptr_t) ip; k++) {
+  int w = own_load(p->ap);
+  if (!w) return false;
+  p += w; }
+ return p == ip; }
 #define ThrDeep 2048                                  // conds nested past this read as 0
 // the then arm first, which finds the join; the else arm runs to it.
 // 0 fails, 1 returns t->node, 2 joins at t->at with t->s

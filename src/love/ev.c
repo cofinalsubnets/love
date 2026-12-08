@@ -1199,7 +1199,7 @@ lvm(lvm_callk) {
  Sp[1] = f_val;
  love_musttail return Ap(lvm_ap, g); }
 
-lvm(lvm_jump) { Ip = Ip[1].m; love_musttail return Continue(); }
+lvm(lvm_jump) { Ip = Ip[1].m, g->fresh = 0; love_musttail return Continue(); }   // a join is not the way own_fresh walked
 // the only compiled truthiness branch (`?`, `&&`, `||`): a compound is measured
 lvm(lvm_cond) {
  word x = Sp[0];
