@@ -1354,7 +1354,7 @@
  ; ..what makes a scene, by its source as the binary carries it, so another build of the same
  ; makers finds the scenes the last one kept; one with no source, its own bytes
  scene-by (map (n \ "src/apps/lore/\(n).l") ['bough 'brush 'grove 'mesh 'neon 'sky 'starmap 'swatch 'toys 'vec 'view 'world]
-           + ["src/apps/stow.l"] + map (n \ "src/love/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
+           + ["src/apps/stow.l"] + map (n \ "src/love/lore/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
  (scene-made get) (: rs (map (f \ get f @ r (two? r ? [f <>r] ())) scene-by)
    (all two? rs && sha256 (cats (map (q \ "\(q 0) \(#(q 1))\n\(q 1)") rs))))
  ; ..memoized under the binary's stat

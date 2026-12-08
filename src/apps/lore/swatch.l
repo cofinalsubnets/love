@@ -198,7 +198,7 @@
    (seed? <l || two? (layer <l 0 [1 1])) (swatch-fault >l)
    (: q <l (inner q @ () [q (hint q)] (swatch-fault (inner q) @ () [q (hint q)] e e))))
  (swatch-texel w h l) (: ls (layers (unart l w h) 211 [w h]) g [0.5 0.5 0.5] (\ x y (run ls g (f x) (f y))))
- ; ..the same recipe as data for swatch-pic (src/love/swatch.c): each layer [boxes kind nums
+ ; ..the same recipe as data for swatch-pic (src/love/lore/swatch.c): each layer [boxes kind nums
  ; seed paint paint], a within's box laid on each of its layers; a paint [tag a b c d]
  shapes {'fill 0 'rows 1 'cols 2 'rect 3 'disc 4 'grid 5 'checker 6 'stripes 7 'dots 8 'patches 9 'cracks 12 'grain 13 'cells 14 'oval 15
          'relief 17 'stain 18}

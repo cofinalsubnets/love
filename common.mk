@@ -121,7 +121,7 @@ love_tu = love.c gc.c ev.c task.c io.c tablet.c snap.c num.c arr.c thrun.c
 # that links the runtime links them: the libraries the core itself calls.
 love_codec = compress/gz.c compress/zstd.c
 # the nif libraries, a folder a kind
-love_libs = compress audio picture crypto archive
+love_libs = compress audio picture crypto archive lore
 core_tu = $(love_tu) $(love_codec)
 love_tu_c = $(patsubst %,$S/love/%,$(core_tu))
 love_c = $(love_tu_c) $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/ctype/ucd.c
