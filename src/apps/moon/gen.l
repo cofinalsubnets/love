@@ -3601,7 +3601,7 @@
                      (<><ps @ pty                               ; a d128 param would bind only its lo word -- a real call takes it
                         (flo? pty && !(dbl? pty) || d128? pty ? ()
                            ; a struct the body never names binds nothing
-                           (stru? pty || arr? pty) && ment? <<ps <>>>f ? ()
+                           ((stru? pty || arr? pty) && ment? <<ps <>>>f) ? ()
                            (pok >ps (n + 1)))))
        (ment? nm x) (? !(two? x) () (x @ ('var v) (v = nm) (ment? nm <x || ment? nm >x)))
        (? !(two? sig) ()

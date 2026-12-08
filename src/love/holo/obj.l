@@ -799,9 +799,9 @@
    (i3-ehdec s pc)
     (: c (s pc) (op n mn w os) (n . [['op mn w os]]) w1 (102 = c && 64 <= s (pc + 1) && s (pc + 1) <= 79)
        (w1 ? (op 2 'inc 2 [['rg (s (pc + 1) & 7) 2]])
-        64 <= c && c <= 79 ? (op 1 'inc 4 [['rg (c & 7) 4]])
-        160 <= c && c <= 161 ? (op 5 'mov 4 [['rg 0 4] ['im 0]])
-        162 <= c && c <= 163 ? (op 5 'nop 4 ())
+        (64 <= c && c <= 79) ? (op 1 'inc 4 [['rg (c & 7) 4]])
+        (160 <= c && c <= 161) ? (op 5 'mov 4 [['rg 0 4] ['im 0]])
+        (162 <= c && c <= 163) ? (op 5 'nop 4 ())
         (x64-decode s pc)))
    ; the instruction at pc: [state successors indirect?]; one decode.l cannot read refuses
    (x-ehstep z s pc st nm lo hi rl)
@@ -841,47 +841,47 @@
           (2 . (h & 3 @
              0 (: o8 ((bt 10 3 << 3) | (bt 5 2 << 6))
                   (h = 0 ? ['trap]
-                     f3 = 0 ? ['addi (pr 2) 2 ((bt 7 4 << 6) | (bt 11 2 << 4) | (bt 5 1 << 3) | (bt 6 1 << 2))]
-                     f3 = 1 ? ['ld (32 + pr 2) (pr 7) o8]
-                     f3 = 2 ? (x32 ? ['ld (pr 2) (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6))] ['wr (pr 2)])
-                     f3 = 3 ? (x32 ? ['no] ['ld (pr 2) (pr 7) o8])
-                     f3 = 6 && x32 ? ['sd (pr 2) (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6))]
-                     f3 = 5 ? ['sd (32 + pr 2) (pr 7) o8]
-                     f3 = 7 && !x32 ? ['sd (pr 2) (pr 7) o8]
-                     f3 = 6 || f3 = 7 ? ['st (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6)) 4] ['no]))
+                     (f3 = 0) ? ['addi (pr 2) 2 ((bt 7 4 << 6) | (bt 11 2 << 4) | (bt 5 1 << 3) | (bt 6 1 << 2))]
+                     (f3 = 1) ? ['ld (32 + pr 2) (pr 7) o8]
+                     (f3 = 2) ? (x32 ? ['ld (pr 2) (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6))] ['wr (pr 2)])
+                     (f3 = 3) ? (x32 ? ['no] ['ld (pr 2) (pr 7) o8])
+                     (f3 = 6 && x32) ? ['sd (pr 2) (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6))]
+                     (f3 = 5) ? ['sd (32 + pr 2) (pr 7) o8]
+                     (f3 = 7 && !x32) ? ['sd (pr 2) (pr 7) o8]
+                     (f3 = 6 || f3 = 7) ? ['st (pr 7) ((bt 10 3 << 3) | (bt 6 1 << 2) | (bt 5 1 << 6)) 4] ['no]))
              1 (f3 = 0 ? ['addi rd rd im6]
-                f3 = 1 ? (x32 ? ['jal 1 cj] ['addiw rd rd im6])
-                f3 = 2 ? ['addi rd 0 im6]
-                f3 = 3 ? (rd = 2 ? ['addi 2 2 (o-sx ((bt 12 1 << 9) | (bt 6 1 << 4) | (bt 5 1 << 6) | (bt 3 2 << 7) | (bt 2 1 << 5)) 10)]
+                (f3 = 1) ? (x32 ? ['jal 1 cj] ['addiw rd rd im6])
+                (f3 = 2) ? ['addi rd 0 im6]
+                (f3 = 3) ? (rd = 2 ? ['addi 2 2 (o-sx ((bt 12 1 << 9) | (bt 6 1 << 4) | (bt 5 1 << 6) | (bt 3 2 << 7) | (bt 2 1 << 5)) 10)]
                                    ['lui rd (im6 << 12)])
-                f3 = 4 ? ['wr (pr 7)]
-                f3 = 5 ? ['jal 0 cj]
+                (f3 = 4) ? ['wr (pr 7)]
+                (f3 = 5) ? ['jal 0 cj]
                 ['br cb])
              (f3 = 0 ? ['wr rd]
-              f3 = 1 ? ['ld (32 + rd) 2 ((bt 12 1 << 5) | (bt 5 2 << 3) | (bt 2 3 << 6))]
-              f3 = 2 ? (x32 ? ['ld rd 2 ((bt 12 1 << 5) | (bt 4 3 << 2) | (bt 2 2 << 6))] ['wr rd])
-              f3 = 6 && x32 ? ['sd r2 2 ((bt 9 4 << 2) | (bt 7 2 << 6))]
-              f3 = 3 && x32 ? ['no]
-              f3 = 7 && x32 ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
-              f3 = 6 ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
-              f3 = 3 ? ['ld rd 2 ((bt 12 1 << 5) | (bt 5 2 << 3) | (bt 2 3 << 6))]
-              f3 = 4 ? (bt 12 1 = 0 ? (r2 = 0 ? ['jalr 0 rd] ['add rd 0 r2])
-                        rd = 0 ? ['trap] r2 = 0 ? ['jalr 1 rd] ['add rd rd r2])
-              f3 = 5 ? ['sd (32 + r2) 2 ((bt 10 3 << 3) | (bt 7 3 << 6))]
-              f3 = 7 ? ['sd r2 2 ((bt 10 3 << 3) | (bt 7 3 << 6))]
+              (f3 = 1) ? ['ld (32 + rd) 2 ((bt 12 1 << 5) | (bt 5 2 << 3) | (bt 2 3 << 6))]
+              (f3 = 2) ? (x32 ? ['ld rd 2 ((bt 12 1 << 5) | (bt 4 3 << 2) | (bt 2 2 << 6))] ['wr rd])
+              (f3 = 6 && x32) ? ['sd r2 2 ((bt 9 4 << 2) | (bt 7 2 << 6))]
+              (f3 = 3 && x32) ? ['no]
+              (f3 = 7 && x32) ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
+              (f3 = 6) ? ['st 2 ((bt 9 4 << 2) | (bt 7 2 << 6)) 4]
+              (f3 = 3) ? ['ld rd 2 ((bt 12 1 << 5) | (bt 5 2 << 3) | (bt 2 3 << 6))]
+              (f3 = 4) ? (bt 12 1 = 0 ? (r2 = 0 ? ['jalr 0 rd] ['add rd 0 r2])
+                        (rd = 0) ? ['trap] (r2 = 0) ? ['jalr 1 rd] ['add rd rd r2])
+              (f3 = 5) ? ['sd (32 + r2) 2 ((bt 10 3 << 3) | (bt 7 3 << 6))]
+              (f3 = 7) ? ['sd r2 2 ((bt 10 3 << 3) | (bt 7 3 << 6))]
               ['no])))
           (: w (o-w32 s pc) op (w & 127) d ((w >> 7) & 31) g3 ((w >> 12) & 7) a ((w >> 15) & 31) b ((w >> 20) & 31)
              i (o-sx (w >> 20) 12) si (o-sx (((w >> 25) << 5) | d) 12) f7 (w >> 25)
              (4 . (op @
                0x13 (g3 = 0 ? ['addi d a i] ['wr d])
                0x1B (g3 = 0 ? ['addiw d a i] ['wr d])
-               0x33 (g3 = 0 && f7 = 0 ? ['add d a b] g3 = 0 && f7 = 32 ? ['sub d a b] ['wr d])
+               0x33 (g3 = 0 && f7 = 0 ? ['add d a b] (g3 = 0 && f7 = 32) ? ['sub d a b] ['wr d])
                0x37 ['lui d (o-sx (w & 0xFFFFF000) 32)]
                0x03 (g3 = (x32 ? 2 3) ? ['ld d a i] ['wr d])
                0x07 (g3 = 3 ? ['ld (32 + d) a i] ['wr (32 + d)])
-               0x23 (g3 = (x32 ? 2 3) ? ['sd b a si] g3 < 4 ? ['st a si (1 << g3)] ['no])
+               0x23 (g3 = (x32 ? 2 3) ? ['sd b a si] (g3 < 4) ? ['st a si (1 << g3)] ['no])
                ; an fp store, else a vector's: no offset, up to 8 registers of 128 bytes
-               0x27 (g3 = 3 ? ['sd (32 + b) a si] g3 = 2 || g3 = 1 ? ['st a si (1 << g3)] ['st a 0 1024])
+               0x27 (g3 = 3 ? ['sd (32 + b) a si] (g3 = 2 || g3 = 1) ? ['st a si (1 << g3)] ['st a 0 1024])
                0x6F ['jal d (o-sx (((w >> 31) << 20) | (((w >> 12) & 255) << 12) | (((w >> 20) & 1) << 11) | (((w >> 21) & 1023) << 1)) 21)]
                0x67 ['jalr d a]
                0x63 ['br (o-sx (((w >> 31) << 12) | (((w >> 7) & 1) << 11) | (((w >> 25) & 63) << 5) | (((w >> 8) & 15) << 1)) 13)]
@@ -973,7 +973,7 @@
     (: op (w >> 26) a ((w >> 21) & 31) b ((w >> 16) & 31) d ((w >> 11) & 31) f (w & 63)
        i (o-sx (w & 65535) 16) u (w & 65535) to (i * 4 + 4)
        (op @ 0 (f @ 8 ['jalr 0 a] 9 ['jalr d a] 13 ['trap] 0x21 ['add d a b] 0x23 ['sub d a b]
-                    0x25 (b = 0 ? ['add d a 0] a = 0 ? ['add d 0 b] ['wr d])
+                    0x25 (b = 0 ? ['add d a 0] (a = 0) ? ['add d 0 b] ['wr d])
                     _ ['wr d])
              1 (b & 16 = 0 ? ['br to] ['jal 31 to])
              2 ['jal 0 ()] 3 ['jal 31 ()]
@@ -981,7 +981,7 @@
              9 ['addi b a i]
              13 (a = 0 || a = 1 && b = 1 ? ['ori b a u] ['wr b])
              15 ['lui b (o-sx (u << 16) 32)]
-             17 (a = 8 ? ['br to] a = 0 || a = 2 || a = 3 ? ['wr b] ['no])
+             17 (a = 8 ? ['br to] (a = 0 || a = 2 || a = 3) ? ['wr b] ['no])
              28 ['wr d] 31 (f = 32 ? ['wr d] ['wr b])
              35 ['ld b a i] 43 ['sd b a i]
              (32 || 33 || 34 || 36 || 37 || 38 || 48) ['wr b]
@@ -1030,7 +1030,7 @@
           (h < 0x4400) (one (elem (h >> 6 & 15) '(8 10 11) ? ['no] ['wr a]))
           (h < 0x4800) (: rd (a | (h >> 4 & 8)) rm (h >> 3 & 15) k (h >> 8 & 3)
                           (? (k = 1) (one ['no])
-                             (k = 3) (one (h & 128 ? ['call] rm = 14 ? ['ret] ['jump]))
+                             (k = 3) (one (h & 128 ? ['call] (rm = 14) ? ['ret] ['jump]))
                              (rd = 15) (one ['jump])
                              (one (k = 2 ? ['addi rd rm 0] ['add rd rd rm]))))
           (h < 0x5000) (one ['wr d])
@@ -1081,7 +1081,7 @@
               ; strex at an offset, strexb..d at rn, else strd before or after its writeback
               (: st (? (h & 0xFFF0 = 0xE840) ['st a (4 * i8) 4] (h & 0xFFF0 = 0xE8C0) ['st a 0 8]
                        ['st a (h & 0x0100 ? (4 * sgn (h & 128)) 0) 8])
-                 (all (st . t-wrs ((h & 32 ? [a] ()) + (h & 0xFFF0 = 0xE840 ? [rd] h & 0xFFF0 = 0xE8C0 ? [(k & 15)] ()))))))
+                 (all (st . t-wrs ((h & 32 ? [a] ()) + (h & 0xFFF0 = 0xE840 ? [rd] (h & 0xFFF0 = 0xE8C0) ? [(k & 15)] ()))))))
           (h & 0xFFEF = 0xEA4F && k & 0x70F0 = 0) (one ['addi rd (k & 15) 0])
           (h & 0xFE00 = 0xEA00)
            (? (rd = 15) (one ['no])
@@ -1128,7 +1128,7 @@
           (: nx (pc + n < hi ? [(pc + n)] ())
              to (v = () || elem pc rl ? () (pc + v @ t (lo <= t && t < hi ? [t] ())))
              ; t16's far jump is a bl, its target in the function and not its start
-             k (: c <(last is) (c != 'bl ? c mp = 3 && two? to && <to != lo ? 'jmp 'call))
+             k (: c <(last is) (c != 'bl ? c (mp = 3 && two? to && <to != lo) ? 'jmp 'call))
              (ef i) (i @ (('call || 'bl) . _) ['jal 14 ()] ['br] ['br 0] _ i)
              [(foldl (\ st i (rv-ehst mp st (ef i) nm)) st is)
               (? (elem k '(ret jump trap)) () (k = 'jmp) to (k = 'br) (nx + to) nx)
