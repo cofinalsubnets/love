@@ -119,8 +119,9 @@
 
    ; --- the boot files -----------------------------------------------------------
    ; a panic reboots, and the pc's loader then boots what it boots by default. the screen is
-   ; the console; the first serial port, where there is one, hears the kernel too
-   cmd "rdinit=/bin/helm console=ttyS0,115200 console=tty0 panic=10"
+   ; the console; the first serial port, where there is one, hears the kernel too. love wakes its
+   ; image by faults it takes itself, which linux reports for pid 1 as unhandled: not on the screen
+   cmd "rdinit=/bin/helm console=ttyS0,115200 console=tty0 panic=10 sysctl.debug.exception-trace=0"
    (bootl initrd) ("(timeout 3)\n(default 0)\n(entry \"hearts\" \"/bzImage\" \"" + cmd + "\""
                    + (initrd ? " \"/root.cpio\"" "") + ")\n")
 

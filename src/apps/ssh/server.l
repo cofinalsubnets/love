@@ -4,7 +4,8 @@
 ;   (sshd-serve port hk keys me quiet)  serve each connection as a task -> the listen's nom on failure
 ;   (ssh-keywrite path seed pub comment) an openssh-key-v1 key, 0600, and its .pub -> 1 | reason
 ;   (ssh-keyout seed pub comment pass rounds)  the key file's text, locked when pass is not ""
-;   (ssh-keyfile path txt)              txt in a new file, 0600 -> 1 | reason
+;   (ssh-keyfile path txt)              txt in a new file, 0600, on the disk before it answers -> 1 | reason
+;   (ssh-ownkey path comment tell)      a key of our own at path, made when absent or torn -> [seed pub] | reason
 ;   (ssh-authorized path)               the ed25519 keys authorized_keys grants
 ;   (ssh-me _)                          this process's user off /etc/passwd: [name home shell];
 ;                                       where the file has no line, its name, HOME and SHELL
@@ -40,7 +41,19 @@
    (ssh-keyfile path txt)
     (openfd path 3 @ fd
        (? !(charm? fd) ("cannot create " + path + " (" + show fd + ")")
-          (: p (fdopen fd) _ (say p txt) (close p, 1))))
+          (: p (fdopen fd) _ (say p txt) _ (close p)
+             (nom? (fsync path 0) ? ("cannot sync " + path) 1))))
+   ; made when absent, and made again when it does not read as a key (a crash tore it), the old
+   ; one kept as .bad; tell hears each
+   (ssh-ownkey path comment tell)
+    (: (mk _) (: seed (rnd 32) pub (ed-pub seed) w (ssh-keywrite path seed pub comment)
+                 (? (string? w) w (tell ("made a host key, " + path + " (" + sd-fpr pub + ")"), [seed pub])))
+       k (two? (stat path) ? (ssh-key path (\ _ ())) (mk 0))
+       (? (string? k && two? (stat path))
+           (: _ (tell (k + "; kept as " + path + ".bad, and a new one made"))
+              _ (rename path (path + ".bad")) _ (unlink (path + ".pub"))
+              (mk 0))
+          k))
    (ssh-keywrite path seed pub comment)
     (ssh-keyfile path (ssh-keyout seed pub comment "" 0) @ w
        (? (string? w) w
