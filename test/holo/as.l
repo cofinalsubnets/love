@@ -509,15 +509,15 @@
       ("fxch st(1)" "d9c9" "fxch %st(1)")
       ("fstp st(0)" "ddd8" "fstp %st(0)")
       ("fld1" "d9e8" "fld1")))
-   ;; thread-local symbols: one value from either dialect, laid as gas lays them (the field a
-   ;; sign-extended disp32 off no base) with the tls relocation in place of the bytes
-   (law-tls att intel want)
+   ;; a modified symbol: one value from either dialect, laid as gas lays it, its relocation in
+   ;; place of the bytes. a tls field off no base is a sign-extended disp32
+   (law-mod att intel want)
       (att-read att @ v
        (chk-eq (att + ".intel") v (intel-read intel),
         chk-eq (att + ".att.show") v (att-read (att-show v)),
         chk-eq (att + ".intel.show") v (intel-read (intel-show v)),
         chk-eq (att + ".lay") want (as-instrm 64 <v)))
-   _ (foldl (_ \ t \ law-tls (t 0) (t 1) (t 2)) 0 '(
+   _ (foldl (_ \ t \ law-mod (t 0) (t 1) (t 2)) 0 '(
       ("movl %fs:tls@tpoff, %edx" "mov edx, DWORD PTR fs:\"tls\"@tpoff" (100 139 20 37 (fix 4 (elf 23) tls 0)))
       ("movl $1, %fs:tls@tpoff" "mov DWORD PTR fs:\"tls\"@tpoff, 1" (100 199 4 37 (fix 4 (elf 23) tls 0) 1 0 0 0))
       ("addl %fs:a@tpoff(,%rdi,4), %eax" "add eax, DWORD PTR fs:\"a\"@tpoff[0+rdi*4]" (100 3 4 189 (fix 4 (elf 23) a 0)))
@@ -526,9 +526,40 @@
       ("movq ex@gottpoff(%rip), %rax" "mov rax, QWORD PTR \"ex\"@gottpoff[rip]" (72 139 5 (fix 4 (elf 22) ex -4)))
       ("movzbl %fs:c@tpoff, %eax" "movzx eax, BYTE PTR fs:\"c\"@tpoff" (100 15 182 4 37 (fix 4 (elf 23) c 0)))
       ("movq %rax, %fs:l@tpoff" "mov QWORD PTR fs:\"l\"@tpoff, rax" (100 72 137 4 37 (fix 4 (elf 23) l 0)))))
+   ; a got slot: gotpcrelx where a link may relax the load, rex_gotpcrelx past a rex, else
+   ; gotpcrel; a plt at rip plt32, and a branch's sym@plt its target
+   _ (foldl (_ \ t \ law-mod (t 0) (t 1) (t 2)) 0 '(
+      ("movq g@GOTPCREL(%rip), %rax" "mov rax, QWORD PTR \"g\"@GOTPCREL[rip]" (72 139 5 (fix 4 (elf 42) g -4)))
+      ("movl g@GOTPCREL(%rip), %eax" "mov eax, DWORD PTR g@GOTPCREL[rip]" (139 5 (fix 4 (elf 41) g -4)))
+      ("movl g@GOTPCREL(%rip), %r9d" "mov r9d, DWORD PTR g@GOTPCREL[rip]" (68 139 13 (fix 4 (elf 42) g -4)))
+      ("movq g+8@GOTPCREL(%rip), %rcx" "mov rcx, QWORD PTR g@GOTPCREL[rip+8]" (72 139 13 (fix 4 (elf 42) g 4)))
+      ("call *f@GOTPCREL(%rip)" "call [QWORD PTR \"f\"@GOTPCREL[rip]]" (255 21 (fix 4 (elf 41) f -4)))
+      ("jmp *f@GOTPCREL(%rip)" "jmp [QWORD PTR \"f\"@GOTPCREL[rip]]" (255 37 (fix 4 (elf 41) f -4)))
+      ("pushq g@GOTPCREL(%rip)" "push QWORD PTR g@GOTPCREL[rip]" (255 53 (fix 4 (elf 41) g -4)))
+      ("subq g@GOTPCREL(%rip), %rax" "sub rax, QWORD PTR g@GOTPCREL[rip]" (72 43 5 (fix 4 (elf 42) g -4)))
+      ("testq %rax, g@GOTPCREL(%rip)" "test QWORD PTR g@GOTPCREL[rip], rax" (72 133 5 (fix 4 (elf 42) g -4)))
+      ("addq %rax, g@GOTPCREL(%rip)" "add QWORD PTR g@GOTPCREL[rip], rax" (72 1 5 (fix 4 (elf 9) g -4)))
+      ("leaq g@GOTPCREL(%rip), %rcx" "lea rcx, g@GOTPCREL[rip]" (72 141 13 (fix 4 (elf 9) g -4)))
+      ("movw g@GOTPCREL(%rip), %ax" "mov ax, WORD PTR g@GOTPCREL[rip]" (102 139 5 (fix 4 (elf 9) g -4)))
+      ("movzbl g@GOTPCREL(%rip), %eax" "movzx eax, BYTE PTR g@GOTPCREL[rip]" (15 182 5 (fix 4 (elf 9) g -4)))
+      ("incq g@GOTPCREL(%rip)" "inc QWORD PTR g@GOTPCREL[rip]" (72 255 5 (fix 4 (elf 9) g -4)))
+      ("cmpl $1, g@GOTPCREL(%rip)" "cmp DWORD PTR g@GOTPCREL[rip], 1" (131 61 (fix 4 (elf 9) g -5) 1))
+      ("movl $1, g@GOTPCREL(%rip)" "mov DWORD PTR g@GOTPCREL[rip], 1" (199 5 (fix 4 (elf 9) g -8) 1 0 0 0))
+      ("leaq f@PLT(%rip), %rax" "lea rax, f@PLT[rip]" (72 141 5 (fix 4 (elf 4) f -4)))
+      ("call f@PLT" "call \"f\"@PLT" (232 (fix 4 rel32 f 0)))
+      ("jmp f@PLT" "jmp f@PLT" (233 (fix 4 rel32 f 0)))
+      ("jne f@PLT" "jne f@PLT" (15 133 (fix 4 rel32 f 0)))))
    ; the general and local dynamic models' modifiers refuse by name
-   _ (chk-eq "tls.tlsgd" 'as-tlsmod (trap (_ \ att-read "leaq x@tlsgd(%rip), %rdi") 0 (a \ b \ a)))
-   _ (chk-eq "tls.dtpoff.intel" 'as-tlsmod (trap (_ \ intel-read "lea rax, x@dtpoff[rax]") 0 (a \ b \ a)))
+   (refuses nm f) (chk-eq nm 'as-symmod (trap f 0 (a \ b \ a)))
+   _ (chk-eq "tls.tlsgd" 'as-symmod (trap (_ \ att-read "leaq x@tlsgd(%rip), %rdi") 0 (a \ b \ a)))
+   _ (chk-eq "tls.dtpoff.intel" 'as-symmod (trap (_ \ intel-read "lea rax, x@dtpoff[rax]") 0 (a \ b \ a)))
+   ; ..and a got slot or plt outside rip and a branch, or a modifier not read
+   _ (refuses "got.imm" (_ \ as-instrm 64 <(att-read "movq $g@GOTPCREL, %rax")))
+   _ (refuses "got.abs" (_ \ as-instrm 64 <(att-read "movq g@GOTPCREL, %rax")))
+   _ (refuses "plt.mov" (_ \ att-read "movl f@PLT, %eax"))
+   _ (refuses "plt.mov.intel" (_ \ intel-read "mov eax, f@PLT"))
+   _ (refuses "plt.off" (_ \ att-read "call f+4@PLT"))
+   _ (refuses "got.got" (_ \ att-read "movq g@GOT(%rip), %rax"))
    ; the operand-size prefix by mode: in a 16-bit segment the 32-bit width takes 66
    _ (chk-eq "osz.m16.movl" [102 137 195] (as-instrm 16 <(att-read "movl %eax, %ebx")))
    _ (chk-eq "osz.m16.movw" [137 195] (as-instrm 16 <(att-read "movw %ax, %bx")))
