@@ -2036,6 +2036,10 @@
                            'bad 'bad
                            ; past a prototype's named ones the four-word pair's place is no va_arg's
                            ([vt _ _] && va && t32w? g && 0 < #ptys <= i && wval? g vt) (lono g 'vaw)
+                           ; wasm lays a variadic's float apart from a fixed call's, and no prototype says which
+                           ([vt _ _] && va = -1 && wasm? g && (lofl? vt || gcplx? vt))
+                            (cl @ [['call s]] (nolane g (tgtno g "float argument to '\(show s)' without a prototype"))
+                                  _ (nolane g (tgtno g "float argument to a call without a prototype")))
                            ; an argument past the named ones (a variadic's, or no prototype's) that is no integer
                            ; or pointer: the file may print a float
                            v ((#ptys <= i && !(losc? <v || d128? <v || llt? <v) ? (pin g 'fpva 1)),
