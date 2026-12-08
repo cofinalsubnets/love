@@ -854,26 +854,28 @@
    (lounm g ty vt)
     (: fs (filter (f \ f 1 = 0 && losv? (f 2)) <(peep (g 'stag) <>ty 0))
        (? !(losv? vt) () (filter (f \ f 2 = vt) fs @ (f . _) <f _ (filter (f \ tsz g (f 2) = tsz g vt) fs @ (f . _) <f _ ()))))
-   (lowno g nm w) (nolane g "no lane for \(nm) on a \(show w)-byte object\(ontgt g)")
+   (lowno g nm w) (nolane g (tgtno g "\(nm) of a \(show w)-byte object"))
    (loarity g who n va m)
     (pin g 'arity "\(who) wants \(show n)\(va ? " or more" "")\(n = 1 ? " argument" " arguments"), given \(show m)", lono g 'arity)
    ; what a refusal says, unless its arm named it already
    (lorefuse g)
     (g 'nolane ? 'bad
        (g 'lowhy @ ['var nm] (pin g 'undecl nm, 'bad)
-                   why (nolane g "no lane for \(lowant g why)\(ontgt g)")))
+                   why (nolane g (tgtno g (lowant g why)))))
    (lowant g why)
-    (why @ ('fn . _) (g 'abad ? "alloca where an operand is parked on the stack" "this function's signature")
+    (why @ ('fn . _) (g 'abad ? "alloca where an operand is parked on the stack" "function of this signature")
            'complex "C99 complex arithmetic"
-           'vla "this variable-length array"
-           'igoto "a computed goto"
-           'vaw "a variadic __int128"
-           'msabi "an ms_abi call with a float or struct in its signature"
-           ('abi || ('abi _)) "this signature's wide values"
-           ['arg t] "passing this \(tsz g t)-byte struct by value"
-           ['ret t] "returning this \(tsz g t)-byte struct by value"
-           (('vaarg . _) || 'vaarg) "this va_arg"
-           ['atomic _] "this atomic operation"
+           'vla "variable-length array"
+           'igoto "computed goto"
+           'vaw "variadic __int128"
+           'msabi "ms_abi call with a float or struct in its signature"
+           ('abi || ('abi _)) "wide values in a signature"
+           ['arg t] "\(tsz g t)-byte struct argument by value"
+           ['ret t] "\(tsz g t)-byte struct returned by value"
+           (('vaarg . _) || 'vaarg) "va_arg of this type"
+           ['atomic _] "atomic operation of this kind"
+           ['call nm] (string? nm ? nm (show nm))
+           ['level nm] "\(nm) past level 0"
            (('wide _) || ('cast 'u128 _)) "__int128 here"
            _ (show why))
    ; a frame address become a value: no sibling call may jump past it
@@ -1891,7 +1893,7 @@
                      (pin g 'fesc 1, pin g 'fpin 1,
                       ['(ptr void) d (nm = "__builtin_frame_address" ? [['lean d 'r4 0]]
                                         [['ldu1 d 'r4 2] ['ldu1 t 'r4 3] ['shl d 8] ['or d d t]])])))
-                 _ (lono g ['call nm]))
+                 _ (lono g ['level nm]))
           (elem nm '("__builtin_return_address" "__builtin_frame_address"))
            ; riscv's saved ra rides a padded push, and its saved s0 is no caller's base
            (as @ ([['num k]] && 0 <= k && !(rvx? g && 0 < k) && !(wasm? g && nm = "__builtin_return_address"))
@@ -1899,7 +1901,7 @@
                      (pin g 'fesc 1, pin g 'fpin 1,
                       ['(ptr void) d (['lean d 'r4 0] . map (_ \ ['ld d d 0]) ^k +
                                       (nm = "__builtin_return_address" ? [['ld d d (rvx? g ? 16 (wsize g))]]))]))
-                 _ (lono g ['call nm]))
+                 _ (lono g [(wasm? g && nm = "__builtin_return_address" ? 'call 'level) nm]))
           (elem nm '("__builtin_clz" "__builtin_clzl" "__builtin_clzll"))
            (: w (nm = "__builtin_clzll" || !(nm = "__builtin_clz") && 8 = tmlong (gtm g))
               (llp? g && w ? (lobp g env <as 0 (clzops g w))
