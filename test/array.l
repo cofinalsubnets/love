@@ -107,6 +107,15 @@
  (all id (1 < 2))
  !(all id (2 < 1))
  (all id (star-tray '(2) '(1 2) < star-tray '(2) '(3 4)))
+ ; all and any walk a tray's cells at any rank, a text's bytes, a list's elements
+ (all (x \ x > 2) (star-tray '(2 2) '(3 4 5 6)))
+ !(all (x \ x > 3) (star-tray '(2 2) '(3 4 5 6)))
+ (any (x \ x = 6) (star-tray '(2 2) '(3 4 5 6)))
+ (all id (iota 0)) !(any id (iota 0))
+ !(all id '(1 0))
+ (all (c \ c > 96) "ab") !(all (c \ c > 97) "ab") (any (c \ c = 98) 'ab)
+ (all (c \ c > 96) 'ab = all (c \ c > 96) (chars 'ab))
+ ('(97 98) = chars 'ab)
 
  ; --- truthiness is the net (spec.l); only the shapes an array adds
  !(gem-tray '(2 2) 0)           ; a zero float array, at rank 2

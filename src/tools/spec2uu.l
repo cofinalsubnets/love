@@ -281,14 +281,15 @@
                        ('map && len3? x) (<>>x = ())
                        0))
    ; == on literals: noms intern, a charm is its word, every unit-reading form is the one
-   ; unit; a quoted nonempty list or a lambda is fresh, never ==; the unit is not == 0
+   ; unit; two unequal quoted lists are never ==, equal ones and lambdas may merge, so they
+   ; translate to nothing; the unit is not == 0
    (qplist? x) (two? x && <x = bs && un2? x && two? <>x)
    (idv a b) (? (qnom? a && qnom? b) (<>a = <>b ? "true" "false")
                 (unitv? a && unitv? b) "true"
                 (charm? a && charm? b) (a = b ? "true" "false")
                 ((unitv? a && charm? b)  || (charm? a && unitv? b) ||
                  (unitv? a && qnom? b)   || (qnom? a && unitv? b) ||
-                 (qplist? a && qplist? b) || (lamform? a && lamform? b) ||
+                 (qplist? a && qplist? b && a != b) ||
                  (lamform? a && charm? b) || (charm? a && lamform? b)) "false"
                 0)
 

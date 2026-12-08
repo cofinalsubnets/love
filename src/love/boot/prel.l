@@ -174,18 +174,23 @@
    (last l) (? (two? (cup l)) (last (cup l)) (cap l))
    (each l f) (? (two? l) (: _ (f (cap l)) (each (cup l) f)))
    (ldel x l) (? (two? l) (? (= (cap l) x) (cup l) (. (cap l) (ldel x (cup l)))))
-   ; truth bits (0/1), not (), over a list, a tray's cells, or a number as one cell. id over a
-   ; tray is aall's or aany's scan in C, which stops at the first cell that decides
-   (all f l) (? (tray? l) (? (== f id) (aall l)
-                             (: n (tally l) (go i) (? (< i n) (? (f (tcell l i)) (go (+ i 1)) 0) 1) (go 0)))
-                (two? l) (? (f (cap l)) (all f (cup l)) 0)
-                (numeric? l) (? (f l) 1 0)
-                1)
-   (any f l) (? (tray? l) (? (== f id) (aany l)
-                             (: n (tally l) (go i) (? (< i n) (? (f (tcell l i)) 1 (go (+ i 1))) 0) (go 0)))
-                (two? l) (? (f (cap l)) 1 (any f (cup l)))
-                (numeric? l) (? (f l) 1 0)
-                0)
+   ; truth bits (0/1), not (), over a list, a tray's cells, a text's bytes as chars reads them,
+   ; or a number as one cell. id over a tray is aall's or aany's scan in C, which stops at the
+   ; first cell that decides
+   (allc f n c) (: (go i) (? (< i n) (? (f (c i)) (go (+ i 1)) 0) 1) (go 0))   ; cells c 0 .. n-1
+   (anyc f n c) (: (go i) (? (< i n) (? (f (c i)) 1 (go (+ i 1))) 0) (go 0))
+   (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+             (two? l) (? (f (cap l)) (all f (cup l)) 0)
+             (string? l) (allc f (tally l) l)
+             (nom? l) (: t (string l) (allc f (tally t) t))
+             (numeric? l) (? (f l) 1 0)
+             1)
+   (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+             (two? l) (? (f (cap l)) 1 (any f (cup l)))
+             (string? l) (anyc f (tally l) l)
+             (nom? l) (: t (string l) (anyc f (tally t) t))
+             (numeric? l) (? (f l) 1 0)
+             0)
    ; iterate `step` until `size` stops changing. size must be strictly monotone under step until
    ; the fixpoint, and is read before the step, so a step that mutates in place is still seen.
    (monofix st step size) (: b (size st) nx (step st) (? (= (size nx) b) nx (monofix nx step size)))
