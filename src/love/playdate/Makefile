@@ -136,7 +136,7 @@ $(o)/Source/pdxinfo: Source/pdxinfo
 # whole program, so it lands atomically)
 pds_l = stubs.l $(S)/apps/x11.l $(addprefix $(S)/apps/harp/,harp.l ops.l play.l) $(S)/apps/lore/rove.l $(S)/apps/harp/horn.l \
   $(addprefix $(S)/apps/lore/,mixer.l view.l vec.l flicker.l walk.l starmap.l sky.l) $(S)/apps/json.l \
-  $(addprefix $(S)/apps/lore/,mesh.l gesture.l stones.l apartment.l) stones.l
+  $(addprefix $(S)/apps/lore/,mesh.l gesture.l stones.l) stones.l
 $(hd)/stones.h: Makefile $(pds_l) $(S)/tools/lcat.l | $(m)
 	@echo LOVE	$@
 	@mkdir -p $(hd)

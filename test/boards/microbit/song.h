@@ -1,4 +1,4 @@
-// the stones song, apartment.l's, for the speaker: a drone of two sines under a music-box
+// the stones song, stones.l's, for the speaker: a drone of two sines under a music-box
 // phrase every 17 s or so, its echoes off a delay line; every voice tones_run's operators
 #pragma once
 #include <stdint.h>
