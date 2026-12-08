@@ -47,6 +47,8 @@ void cb_attr(struct cb *c, uint32_t fg, uint32_t bg) {
   c->cur_fg = c->cur_bg = cb_ink(cb_def, 0), c->cur_face = 0; }
 
 void cb_open(struct cb *c, uint16_t rows, uint16_t cols, uint32_t sn) {
+  static struct cb const z;   // the kernel's memory comes unwiped: every header field starts 0
+  *c = z;
   c->wpos = c->spos = 0;
   c->rows = rows, c->cols = cols, c->cw = 8, c->ch = 16, c->pgen = 0;
   cb_store(c, sn);

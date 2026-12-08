@@ -5,6 +5,8 @@
 ; carry weight.
 ;   efiboot -- firmware enters here.
 ;   efi_call -- every UEFI service goes back OUT through this; efi_back, a protocol of ours IN.
+;   efi_call_on(top, fn, a, b, c) -- one service on the stack ending at top: StartImage, whose
+;     child may write over low memory, ours stack and all, once it has left boot services.
 ;   efi_go(tables, entry) -- the instructions C cannot spell: interrupts off,
 ;     our tables in, jump to the kernel. never returns.
 
@@ -46,6 +48,19 @@
       (mov r1 r5)
       (callr r0)
       (add sp sp 56)
+      (ret)
+      ;; efi_call_on: sysv (top fn a b c) to ms fn(a, b, c) on top's stack. rsi, ms callee-saved,
+      ;; keeps ours; top is 16-aligned, so the shadow leaves the call aligned
+      (label efi_call_on)
+      (mov r0 r5)                 ; rax = fn
+      (mov r5 sp)                 ; rsi = our stack
+      (mov sp r6)                 ; theirs
+      (sub sp sp 32)              ; shadow
+      (mov r6 r1)                 ; b (sysv rcx), by rdi
+      (mov r1 r2)                 ; ms rcx = a (sysv rdx)
+      (mov r2 r6)                 ; ms rdx = b; c rides r8 as-is
+      (callr r0)
+      (mov sp r5)
       (ret)
       ;; efi_back: a protocol we install, called by firmware or a child image. `this` (rcx)
       ;; leads with the ms entry, then the sysv C it lands in: fn(this, rdx, r8, r9, arg5)
@@ -93,12 +108,17 @@
       (mov r7 r0)
       (mov r0 r1) (mov r1 r2) (mov r2 r3) (mov r3 r4) (mov r4 r5) (mov r5 r6)
       (jmpr r7)
+      ;; efi_call_on keeps this stack: (top fn a b c) slides to fn(a, b, c)
+      (label efi_call_on)
+      (mov r9 r1)
+      (mov r0 r2) (mov r1 r3) (mov r2 r4)
+      (jmpr r9)
       ;; efi_back: a protocol we install. `this` leads with this entry, then the C it lands in,
       ;; which takes the arguments as they came
       (label efi_back)
       (ld r9 r0 8)
       (jmpr r9)
-      ;; efi_stay(ttbr1, entry, tcr): love.stay's switch. TTBR0, MAIR and VBAR stay the
+      ;; efi_stay(ttbr1, entry, tcr): the guest's switch. TTBR0, MAIR and VBAR stay the
       ;; firmware's, interrupts on; TTBR1 walked from here
       (label efi_stay)
       (msr ttbr1_el1 r0)
@@ -127,7 +147,7 @@
       (isb)
       (jmpr r1))                  ; the kernel's entry, never back
 
-   efi-exports '("efi_back" "efi_call" "efi_call6" "efi_go" "efi_stay")
+   efi-exports '("efi_back" "efi_call" "efi_call6" "efi_call_on" "efi_go" "efi_stay")
    (efi-tgt arch) (arch @ "a64" 'a64 'x64)
    (efi-ir arch)  (arch @ "a64" efi-ir-a64 efi-ir-x64)
    (mkboot out arch objs)
