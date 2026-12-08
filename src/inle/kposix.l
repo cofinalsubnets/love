@@ -1,5 +1,5 @@
-; src/inle/seat.l -- what this machine is that a host is not. kmain.c runs it after the prel
-; and module layers, so its bindings shadow the hosted ones (getenv reads envt here)
+; src/inle/kposix.l -- the posix words a host's OS answers, answered by the kernel. kmain.c runs
+; it after the prel and module layers, so its bindings shadow the hosted ones (getenv reads envt here)
 
 ; which kernel this is; kore's uname respells it through os-uname
 (: love-os 'inle)
@@ -38,6 +38,10 @@
 ; value: a splice would sit above the kernel's own shadows a host-written crew relies on
 (: open (cite 'posix 'open) close (cite 'posix 'close) stat (cite 'posix 'stat)
    unlink (cite 'posix 'unlink)
+   ; a process here is a task (src/inle/tasks.l), and the spawn doors below run them themselves
+   task-slot (cite 'tasks 'task-slot) task-run (cite 'tasks 'task-run) task-still (cite 'tasks 'task-still)
+   task-fdw (cite 'tasks 'task-fdw) task-map (cite 'tasks 'task-map) task-wait (cite 'tasks 'task-wait)
+   _ (pin (cite 'tasks 'task-on) 0 1)
    (k-bn p) (: n #p
               (go i r) (i < n ? (go (i + 1) (p i = 47 ? (i + 1) r)) (snip p r n))
               (go 0 0))
@@ -165,3 +169,10 @@
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))
+
+; a woken crew's seat-doors wrappers (main.c) read the door off the tablet: aim them here
+(? (elem 'seat-doors (names ()))
+   (: _ (pin seat-doors 0 spawn) _ (pin seat-doors 1 spawnio)
+      _ (pin seat-doors 2 spawnmap) _ (pin seat-doors 3 wait)
+      _ (pin seat-doors 4 tether) (pin seat-doors 5 still))
+   0)

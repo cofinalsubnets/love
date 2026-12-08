@@ -1,5 +1,5 @@
-; spec2coq: generate Coq from test/spec.l, the generated half beside test/proof/rocq/spec.v's
-; hand-written laws. each (test ..) operand is opfix-factored and translated to a theorem
+; spec2coq: generate Coq from test/spec.l, the generated half beside test/proof/uu/spec.l's
+; laws. each (test ..) operand is opfix-factored and translated to a theorem
 ; closed by vm_compute, over models covering every exact, computable domain in the corpus:
 ;   * Z / list Z / assoc lists for value equalities: integer algebra, lists, strings, arrays,
 ;     hashes, list functions with their function arguments as Coq funs; predicates as 1|0
@@ -9,7 +9,7 @@
 ;   * gaussian twins over Z as (re,im): order and sign lex, truth and $ read the real part
 ;   * lambdas as de Bruijn terms: function = is alpha + structural, never eta/beta
 ;   * == on literals: interned noms and charms by value, fresh allocations never, () is not 0
-; floats, transcendental complex and quantified laws are left to spec.v; untranslatable
+; floats, transcendental complex and quantified laws are left to spec.l; untranslatable
 ; asserts are counted as UNMODELED, never silently dropped. Z not nat: (3 3 3) = 3^27.
 ;   out/love src/tools/spec2coq.l > test/proof/rocq/gen.v
 
@@ -303,7 +303,7 @@
                    (satf h)        (? (lamform? <>x || hashv? <>x) "1"          ; a closure nets 1, and a tablet is one
                                         (hasg? <>x && glist? <>x) ("(gsat " + tgsum (gels <>x) + ")")
                                         (listv? <>x || qnlist? <>x) ("(satZ (asum " + tl <>x + "))")
-                                        ("(satZ " + tv <>x + ")"))  ; spec.v's clamp
+                                        ("(satZ " + tv <>x + ")"))  ; the preamble's clamp
                    (h = 'net)   ("(asum " + tl <>x + ")")
                    (h = 'tally) ("(Z.of_nat (length " + tl <>x + "))")
                    (h = 'max)  ("(amax " + tl <>x + ")")
@@ -461,11 +461,9 @@
      "   so vm_compute RUNS both sides (Coq's bytecode VM -- fast even on bignums like\n"
      "   2^64) to a normal form, and reflexivity checks the two results are identical.\n"
      "   A church numeral n applied to x is x ** n (`appZ`); a list/string nets the\n"
-     "   sum of its elements/bytes (`asum`). The MODEL IS SHARED: this file imports\n"
-     "   test/proof/rocq/spec.v and checks against ITS definitions -- appZ/asum/aprod/amax/vscale/srep\n"
-     "   verbatim, iotaZ the Z-arg face, app_appZ proving appZ IS the nat `app` -- so the\n"
-     "   generated instances and the hand-written LAWS speak one model. The defs below are\n"
-     "   gen-only (no spec.v twin): amin, leqb, the TOTAL vaddt (spec.v's vadd is option-\n"
+     "   sum of its elements/bytes (`asum`). appZ asum aprod amax vscale srep iotaZ satZ are\n"
+     "   test/proof/uu/spec.l's, where their laws are proved (sp-app-appZ: appZ is the nat\n"
+     "   lane); the rest are gen-only: amin, leqb, the TOTAL vaddt (spec.l's vadd is option-\n"
      "   valued for its shape-mismatch law), vquot, hget, the syntactic kind lattice,\n"
      "   the word shifts (count mod 64), the option-lifted UNIT lane (None rides uop/ulop,\n"
      "   () being the unit of + alone, and is ABSORBED by uabs/umul/ulmul -- every numeric\n"
@@ -473,9 +471,18 @@
      "   gaussian twins (exact complex over Z; sign and order LEX on (re, im)), and the\n"
      "   de Bruijn lambda terms (function = is alpha + structural: lteqb). *)\n"
      "From Stdlib Require Import ZArith List.\n"
-     "Require Import spec.\n"
      "Import ListNotations.\n"
      "Open Scope Z_scope.\n"
+     ; spec.l's models, at love's width: the charm ceiling is 2^62 - 1
+     "Definition appZ (n x:Z):Z := Z.pow x n.\n"
+     "Definition asum (v:list Z):Z := fold_right Z.add 0 v.\n"
+     "Definition aprod (v:list Z):Z := fold_right Z.mul 1 v.\n"
+     "Definition amax (v:list Z):Z := match v with nil=>0 | x::xs=>fold_right Z.max x xs end.\n"
+     "Definition vscale (c:Z) (v:list Z):list Z := map (Z.mul c) v.\n"
+     "Definition srep {A} (n:nat) (s:list A):list A := concat (repeat s n).\n"
+     "Definition iotaZ (n:Z):list Z := map Z.of_nat (seq 0 (Z.to_nat n)).\n"
+     "Definition maxcharm:Z := 2^62 - 1.\n"
+     "Definition satZ (n:Z):Z := Z.min maxcharm (Z.max 0 n).\n"
      "Definition amin (l:list Z):Z := match l with nil=>0 | x::xs=>fold_right Z.min x xs end.\n"
      "Fixpoint leqb (a b:list Z):bool := match a,b with nil,nil=>true | x::a',y::b'=>andb (Z.eqb x y) (leqb a' b') | _,_=>false end.\n"
      "Fixpoint vaddz (a b:list Z):list Z := match a,b with x::a',y::b'=>(x+y)::vaddz a' b' | _,_=>nil end.\n"
@@ -511,7 +518,7 @@
      "Definition gsat (a:Z*Z):Z := if gpos a then satZ (fst a) else 0.\n"
      "Inductive ltm := LV (n:nat) | LO (o:Z) | LN (z:Z) | LAp (f a:ltm) | LLam (b:ltm).\n"
      "Fixpoint lteqb (a b:ltm):bool := match a,b with LV n,LV m=>Nat.eqb n m | LO n,LO m=>Z.eqb n m | LN n,LN m=>Z.eqb n m | LAp f x,LAp g y=>andb (lteqb f g) (lteqb x y) | LLam s,LLam t=>lteqb s t | _,_=>false end.\n"
-     ; the kind lattice (vkind/vband avoid spec.v's value/band)
+     ; the kind lattice
      "Inductive vkind := Vz | Vflo | Vcx | Vstr | Vsym | Vpair | Vmap | Varr | Vunit | Vbot.\n"
      "Definition fixp  v := match v with Vz   => true | _ => false end.\n"
      "Definition flop  v := match v with Vflo => true | _ => false end.\n"

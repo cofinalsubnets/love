@@ -40,8 +40,9 @@ $gcc -c $d/probe.c -o $d/probe.o 2>/dev/null && $ld $d/probe.o -o $d/probe 2>/de
 pc() { [ $1 = gcc ] && echo "$gcc" || echo "$clang"; }
 peer() { `pc $1` $fl -c "$2.c" -o "$2.$1.o" || die "$1 $2"; }
 moon() { "$m" mooncc $tf -c "$1.c" -o "$1.moon.o" 2> "$1.err"; }
-# what an object leaves undefined, beyond the calls it is for and a binary128 long double's helpers
-calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset)$' | /usr/bin/grep -vE '^__[a-z]+tf[a-z0-9]*$'; }
+# what an object leaves undefined, beyond the calls it is for, a binary128 long double's helpers
+# and mooncc's word on floats past the named arguments
+calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset|__moon_(no)?fp)$' | /usr/bin/grep -vE '^__[a-z]+tf[a-z0-9]*$'; }
 cnt() { /usr/bin/grep -c '^static void t' "$d/$1-caller.c"; }
 # bin NAME LINK..: a binary for the batch. pair GROUP CALLER CALLEE: one group's calls, NAME GROUP.CALLER.CALLEE
 jobs=
@@ -81,7 +82,7 @@ done
 # what a signature cannot see: saved registers, alignment, al, va_list handed over, callbacks, setjmp
 cp $src/seam-m.c $src/seam-p.c $d
 moon $d/seam-m || { cat $d/seam-m.err; die seam-m; }
-c=`$nm -u $d/seam-m.moon.o | awk '{print $2}' | /usr/bin/grep -v '^p_'`; [ -z "$c" ] || die "seam calls $c"
+c=`$nm -u $d/seam-m.moon.o | awk '{print $2}' | /usr/bin/grep -vE '^(p_|__moon_(no)?fp$)'`; [ -z "$c" ] || die "seam calls $c"
 for p in gcc clang; do
   peer $p $d/seam-m; `pc $p` $fl -DLIVE=232 -c $d/seam-p.c -o $d/seam-p.$p.o || die "$p seam-p"
   `pc $p` $fl -DLIVE=232 -DHELD -c $d/seam-p.c -o $d/seam-h.$p.o || die "$p seam-p"

@@ -5,7 +5,7 @@
    rejects (uu 'rejects)                    ; not defn/defq/elq/axm: a bound head hides its macro,
                                             ; and the macro is what quotes their operands
    lof (uu 'lof) bridge (uu 'bridge) univ (uu 'univ) kof (uu 'kof)
-   elfold (uu 'elfold) ELT (uu 'ELT))
+   elfold (uu 'elfold) linembed (uu 'linembed) ELT (uu 'ELT))
 ; ..so hoist the three macros here, in a form of their own: c0 compiles a whole form at once
 (: _ (transcribe 'uu '(defn defq defvc defvcs axm defcx defind elq)))
 
@@ -1512,7 +1512,7 @@
    (by (intro n)
      (exact (trans (natmultcomm n 1) (natmultl1 n))))))
 
-; spec.v's numeral lane: uu-app n x = x^n
+; the numeral lane: uu-app n x = x^n
 (test
  (defn uu-app (pi n nat x nat nat)
    (lam n x (nat_rect (lam q nat) 1 (lam p r (mul x r)) n)))

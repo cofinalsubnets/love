@@ -1,6 +1,6 @@
 #include "../impl.h"
 
-/* a forked child becomes sh -c cmd: $LOVE_SH's words when set (love lush -a), else /bin/sh */
+/* a forked child becomes sh -c cmd: $LOVE_SH's words when set (love lush --auto), else /bin/sh */
 static void __love_shc(char const *cmd) {
   char const *e = getenv("LOVE_SH");
   char b[1024], *av[20];

@@ -1,5 +1,5 @@
 (* oracle_drive.ml -- drives the EXTRACTED reference normalizer (normalizer.ml,
-   coqc'd from test/proof/rocq/extract.v on spec.v's proven subst/shift) against ev.
+   coqc'd from test/proof/rocq/extract.v's subst/shift) against ev.
 
    Generates random closed AFFINE de Bruijn terms (each bound var used <=1 =>
    strongly normalizing), normalizes each with the extracted `nf`, and prints
