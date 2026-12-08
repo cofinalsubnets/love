@@ -1,8 +1,8 @@
 /* avr's interrupt handlers held to a host's checksum: timer1's compare A (a signal handler) and
  * compare B (an interrupt handler, A nesting in it) fire every few ten thousand cycles while main works
- * the helpers, each handler stirring every call-clobbered register itself. a register a handler
- * left changed moves main's checksum off the host's (-DHOST, no interrupts); the fifth byte says
- * every pass agreed */
+ * the helpers. A calls out, keeping every call-clobbered register; B calls nothing, keeping only what
+ * it writes. a register a handler left changed moves main's checksum off the host's (-DHOST, no
+ * interrupts); the fifth byte says every pass agreed */
 #include <stdint.h>
 #ifdef HOST
 #include <stdio.h>
@@ -13,7 +13,7 @@
 #define R8(a) (*(volatile uint8_t *) (a))
 
 static volatile uint32_t junk = 12345;
-static volatile uint16_t na, nb;
+static volatile uint16_t na, nb, tw;
 
 __attribute__((noinline)) static void stir(void) {
   uint32_t a = junk;
@@ -24,7 +24,12 @@ __attribute__((noinline)) static void stir(void) {
 void __vector_11(void) __attribute__((signal));
 void __vector_11(void) { na++; stir(); }
 void __vector_12(void) __attribute__((interrupt));
-void __vector_12(void) { nb++; stir(); }
+void __vector_12(void) {
+  uint16_t x = nb + 1;
+  nb = x;
+  x ^= x << 3;
+  tw = x * 40503u + (x >> 5) + tw;
+}
 #endif
 
 static uint32_t h;

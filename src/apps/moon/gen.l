@@ -1089,7 +1089,7 @@
        _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
-       _ (arm '(cmp test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       _ (arm '(cmp cmpc test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
@@ -1235,9 +1235,16 @@
    (anymust? (a . u)) (must? a || anymust? u)
    ; a musttail is its author's word nothing reads the frame past the jump, so a value escape
    ; still jumps; a frame address laid as an arg still refuses (lw), best-effort
-   (sibcall g fs) (? (nsib? g) (anymust? fs ? (nolane g "a musttail call, and -fno-optimize-sibling-calls") fs)
-                     ; an interrupt handler leaves by its own reti
-                     (peep (g 'isrs) (g 'fn) ()) (anymust? fs ? (nolane g "a musttail call in an interrupt handler") fs)
+   ; an interrupt handler leaves by its own reti, a preserve_all fn by its own pops, which sit
+   ; between the return and any argument or answer the stack carries
+   (sibcall g fs) (? (peep (g 'isrs) (g 'fn) ())
+                      (: sg (peep (g 'sigs) (g 'fn) ['void ()])
+                         (? (anymust? fs) (nolane g "a musttail call in an interrupt handler")
+                            (peep (g 'isrs) (g 'fn) () = 'keep
+                             && (2 < #sg && sg 2 || 18 < +(map (t \ (tsz g t + 1) // 2 * 2) <>sg) || <sg != 'void && 8 < tsz g <sg))
+                             (nolane g "a preserve_all fn whose arguments or answer do not all ride registers")
+                            fs))
+                     (nsib? g) (anymust? fs ? (nolane g "a musttail call, and -fno-optimize-sibling-calls") fs)
                      (g 'fesc || g 'fescv && abl? g 'fescv || v6m? g)   ; v6m's pop-pc epilogue can't restore lr for a jmp
                       (anymust? fs ? (scare 'musttail-escape (g 'fn)), fs)
                      (peep g 'epi epi @ ej
@@ -5297,7 +5304,8 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
-          'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt
+          'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt | keep (preserve_all)
+          'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
@@ -5431,12 +5439,26 @@
                      fr (filter (f \ !(dlab? f)) fm)
                      pr (cg-frefs fr {})
                      (filter pr (keys (cg-refs fr {}))))))
+           ; avr: a preserve_all fn, and each fn laid ahead of one, lays the fns its body names ahead
+           ; of itself, so loisr knows what each call writes (clobs). a name only dead code holds is
+           ; laid too, so this stays off every other fn
+           pw {}                                ; laid ahead of a preserve_all fn
+           seen {}                              ; ..its names already put ahead once
+           (strs x acc) (? (string? x) (x . acc) !(two? x) acc (strs >x (strs <x acc)))
+           (ahead nm) (? (!(av? g) || seen nm || !(peep (g 'isrs) nm () = 'keep || pw nm)) ()
+                         (: _ (pin seen nm 1)
+                            cs (foldl (a \ s \ (two? (fnix s) && !(laid s) && s != nm && nelem s a ? (a + [s]) a))
+                                      () (rev (strs (fnix nm) ())))
+                            _ (foldl (_ \ s \ (pin pw s 1, 0)) 0 cs)
+                            cs))
            (drive q)
             (gripe? (g 'genfail) || !(two? q) ? 0
                (<q @ nm
                   (laid nm ? (drive >q)
-                     (drive (foldl (a \ x \ unom x @ t (t && !(laid t) ? (t . a) a))
-                                   >q (lay1 nm))))))
+                     (ahead nm @ cs
+                        (two? cs ? (drive (cs + q))
+                           (drive (foldl (a \ x \ unom x @ t (t && !(laid t) ? (t . a) a))
+                                         >q (lay1 nm))))))))
            ; the sectioned bodies first, in declaration order: a named section's layout is the program's
            ; (love.c reads a kind by dividing a sentinel's offset), and the worklist would tile them in discovery
            ; order. an unused static is no root here either: a reference lays it, as anywhere else

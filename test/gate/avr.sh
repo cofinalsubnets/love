@@ -6,7 +6,8 @@
 # clang's object as llvm-objdump does; test/holo/avrobj.l lays an object
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
 # and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it; test/avr/isr.c's interrupt
-# handlers fire on qemu's uno through work that answers as the host's
+# handlers fire on qemu's uno through work that answers as the host's; test/avr/keep.c holds each
+# runtime helper to every register but its answer; test/avr/dend.c's copy ends on the image's last byte
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -226,6 +227,12 @@ $love objcopy -O binary "$d/rt.elf" "$d/rt.bin" || fail "objcopy could not lay r
 got=$(arun "$d/rt.bin")
 [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "$want" ] || fail "rt.c on the 328p: $got, the host $want"
 rt="; mooncc's avr link answers as the host"
+# test/avr/dend.c: copied bytes ending short of .bss's alignment, copied no further than the image
+$love mooncc -t avr -mmcu=atmega328p -O2 -Itest/avr test/avr/dend.c -o "$d/dend.elf" || fail "mooncc could not link test/avr/dend.c for the 328p"
+$love objcopy -O binary "$d/dend.elf" "$d/dend.bin" || fail "objcopy could not lay dend.elf's flash"
+got=$(arun "$d/dend.bin")
+[ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(15 0)" ] || fail "dend.c on the 328p: $got, (15 0) wanted"
+rt="$rt, its data copied to the image's last byte"
 if command -v qemu-system-avr > /dev/null 2>&1; then
   rm -f "$d/rt.got"
   qemu-system-avr -M uno -display none -monitor none -serial "file:$d/rt.got" -bios "$d/rt.bin" < /dev/null > "$d/rtq.log" 2>&1 &
@@ -265,6 +272,12 @@ printf 'void g(void);\nvoid __vector_3(void) __attribute__((signal));\nvoid __ve
 $love mooncc -t avr -O2 -c "$d/mt.c" -o "$d/mt.o" > "$d/mt.log" 2>&1 && fail "a handler's musttail laid, past its reti"
 grep -q 'a musttail call in an interrupt handler' "$d/mt.log" || { cat "$d/mt.log"; fail "a handler's musttail refused otherwise than by name"; }
 rt="$rt, signal refused off avr and a musttail in a handler"
+printf 'long long f(long long a, long long b, long long c) __attribute__((preserve_all));\nlong long f(long long a, long long b, long long c) { return a + b + c; }\n' > "$d/pa.c"
+$love mooncc -t avr -O2 -c "$d/pa.c" -o "$d/pa.o" > "$d/pa.log" 2>&1 && fail "a preserve_all fn laid with an argument the stack carries"
+grep -q 'a preserve_all fn whose arguments or answer do not all ride registers' "$d/pa.log" || { cat "$d/pa.log"; fail "a preserve_all fn's stack argument refused otherwise than by name"; }
+$love mooncc -c "$d/pa.c" -o "$d/pa.o" > "$d/pa.log" 2>&1 && fail "preserve_all laid on x64, where it means nothing here"
+grep -q 'attribute__((preserve_all)) is not carried out' "$d/pa.log" || { cat "$d/pa.log"; fail "preserve_all on x64 refused otherwise than by name"; }
+rt="$rt, preserve_all refused off avr and past the registers"
 if command -v clang > /dev/null 2>&1; then
   clang --target=avr -mmcu=atmega328p -O2 -ffreestanding -w -c test/avr/rt.c -o "$d/rtc.o" || fail "clang could not lay rt.c"
   $love mooncc -t avr -mmcu=atmega328p "$d/rtc.o" -o "$d/rtc.elf" || fail "mooncc could not link clang's rt.o"
@@ -272,6 +285,13 @@ if command -v clang > /dev/null 2>&1; then
   got=$(arun "$d/rtc.bin")
   [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "$want" ] || fail "clang's rt.o over our runtime: $got, the host $want"
   rt="$rt, clang's object over our runtime alike"
+  # test/avr/keep.c: every wrapped helper keeps each register but its answer, as avr-gcc's callers assume
+  clang --target=avr -mmcu=atmega328p -O2 -ffreestanding -w -Itest/avr -c test/avr/keep.c -o "$d/keep.o" || fail "clang could not lay keep.c"
+  $love mooncc -t avr -mmcu=atmega328p "$d/keep.o" -o "$d/keep.elf" || fail "mooncc could not link clang's keep.o"
+  $love objcopy -O binary "$d/keep.elf" "$d/keep.bin" || fail "objcopy could not lay keep.elf's flash"
+  got=$(arun "$d/keep.bin")
+  [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(39 0)" ] || fail "keep.c: $got, (39 0) wanted: 39 helpers, no register changed"
+  rt="$rt, its helpers keeping every register but their answers"
 else
   gate_partly "$name: clang's object over our runtime unchecked (no clang)"
 fi

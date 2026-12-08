@@ -1983,13 +1983,16 @@
                          (scare 'link-run-bss start))
                       _ (!copy? && cur > start ? (scare 'link-run-back start))
                       fo (copy? ? fpos (fpos + start - cur))
+                      ; [end fpos bytes-end]: bss lays no bytes, and a lane holding none is its own
+                      ; alignment's pad alone, which a copy run's file (and __data_end__) never ends on
                       w (foldl (\ a l (: f <>a nm (ld-lanenm l)
                                          c (sv ("__lb" + nm)) n (sv ("__le" + nm))
+                                         f2 (l = 'bss ? f (f + n - c))
                                          (pin lpos l [c f (n - c)],
-                                          [n (l = 'bss ? f (f + n - c))])))
-                               [start fo] ls)
+                                          [n f2 (l = 'bss || copy? && !(0 < foldl (\ s o (s + ld-lanesz o l)) 0 objs) ? (a 2) f2)])))
+                               [start fo fo] ls)
                       (go >rs (copy? ? cur <w) <>w (copied || copy?)
-                          ([kind start fo (<>w - fo) (<w - start) ls fl] . acc))))
+                          ([kind start fo (w 2 - fo) (<w - start) ls fl (<>w - fo)] . acc))))   ; 3 the bytes the file carries, 7 its whole span
                (go lruns org foff () ()))
        ; -- each run within its room: an at run's from its start through the last loaded byte
        ; (the copied loads ride after it), a copy run's memory
@@ -2020,7 +2023,7 @@
           (pins glo "__data_start__" [dv 0]
                     "__data_end__"   [(dv + df) 0]
                     "__data_load__"  [(fladdr da) 0]
-                    "__bss_start__"  [(dv + df) 0]
+                    "__bss_start__"  [(dv + <cps 7) 0]
                     "__bss_end__"    [(dv + dm) 0]))
        ; -- the file bytes from org, .bss excluded, for a boot rom's length field
        _ (last plan @ pN
@@ -2040,7 +2043,7 @@
                       pad (fp < r 2 ? [(ld-zeros (r 2 - fp))])
                       e (foldl (a \ l \ ldemit cx l <a objs >a)
                                [(r 1)] (filter (!== 'bss) (r 5)))
-                      (go >rs (r 2 + r 3) (acc + pad + >e))))
+                      (go >rs (r 2 + r 7) (acc + pad + >e))))   ; the whole span: an empty lane still lays its pad
                (go plan foff ()))
        fend <body  pieces <>body
        ; -- the section headers and symbol table, past every loaded byte, one header per lane
