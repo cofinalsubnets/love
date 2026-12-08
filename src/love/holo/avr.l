@@ -207,6 +207,31 @@
    (avr-mulb d a b) (av-mulb (ap d) (ap a) (ap b) () ())
    (avr-mulbb d a b) (catall [(a2 'mul (ap a) (ap b)) (aw-mov (ap d) 0) (a1 'clr 1)])
 
+   ;; byte ops: d's low byte alone, its high left as it was
+   (ab-mv d a) (d = a ? () (a2 'mov d a))
+   ;; d += k: inc and dec, subi from r16, the rest through r30
+   (ab-addk d k)
+    (? (k = 0) () (k = 1) (a1 'inc d) (k = 255) (a1 'dec d)
+       (16 <= d) (ao 'subi [(aR d) (aK ((256 - k) & 255))])
+       (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 'add d 30)]))
+   ;; d = a o b for a commuting o
+   (avr-bop o d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (? (reg? b) (: bn (ap b) (d = bn ? (a2 o d a) (catall [(ab-mv d a) (a2 o d bn)])))
+          (o = 'add) (catall [(ab-mv d a) (ab-addk d (au16 b & 255))])
+          (catall [(ab-mv d a) (ab-log o (o @ 'and 'andi 'or 'ori _ ()) d (au16 b & 255))])))
+   ;; d = a - b: b's own register negated, then a added
+   (avr-subb d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (? !(reg? b) (catall [(ab-mv d a) (ab-addk d ((0 - au16 b) & 255))])
+          (: bn (ap b) (d = bn && d != a ? (catall [(a1 'neg d) (a2 'add d a)]) (catall [(ab-mv d a) (a2 'sub d bn)])))))
+   (avr-mulbl d a b)
+    (catall [(reg? b ? (a2 'mul (ap a) (ap b)) (catall [(ao 'ldi [(aR 30) (aK (au16 b & 255))]) (a2 'mul (ap a) 30)]))
+             (a2 'mov (ap d) 0) (a1 'clr 1)])
+   (avr-shlb d k) (: n (ap d) (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
+   (avr-ldb d base off) (av-at base off 1 @ [bs p q] (catall [bs (av-ldb (ap d) p q)]))
+   (avr-cmpb a b) (reg? b ? (a2 'cp (ap a) (ap b)) (av-cpb 'cp (ap a) (au16 b & 255)))
+
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
    ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
    ;; again as 'z). a frame slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
@@ -382,6 +407,9 @@
           ('shrc . (d \ av-sh1 'shr (ap d))) ('sarc . (d \ av-sh1 'sar (ap d)))
           ('rorc . (d \ : n (ap d) (catall [(a1 'ror (n + 1)) (a1 'ror n)])))
           ('mid . avr-mid) ('imulb . avr-mulb) ('imulbb . avr-mulbb)
+         ('cmpb . avr-cmpb) ('addb . avr-bop 'add) ('andb . avr-bop 'and) ('orb . avr-bop 'or) ('xorb . avr-bop 'eor)
+         ('subb . avr-subb) ('mulb . avr-mulbl) ('lib . (d \ k \ ab-li (ap d) k)) ('negb . (d \ a1 'neg (ap d)))
+         ('notb . (d \ a1 'com (ap d))) ('shlb . avr-shlb) ('ldb . avr-ldb)
           ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
           ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
           ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)

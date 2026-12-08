@@ -1089,7 +1089,12 @@
        _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
-       _ (arm '(cmp cmpc test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       _ (arm '(cmp cmpc test cmpb) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       ; avr's byte ops (nm.l nmbyte): the low byte alone, the high one no reader takes
+       _ (arm '(addb subb andb orb xorb mulb) (g \ f \ [(rg1 <>>f + rg1 <>>>f) [<>f] 1]))
+       _ (arm '(lib) (g \ f \ [() [<>f] 1]))
+       _ (arm '(negb notb shlb) (g \ f \ [[<>f] [<>f] 1]))
+       _ (arm '(ldb) (g \ f \ [[<>>f] [<>f] 1]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
