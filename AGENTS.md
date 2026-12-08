@@ -169,6 +169,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ;   order. the door, tty and line editor words (udoor uopt ttytake sgr edln ..) are cli's;
 ;   read/reads parse (a first form, every form) and load runs a port's forms; all base, beside show
 ; - cap/cup are total: <() = >() = (); (= a b) across types answers 0, never dies
+; - equal lambdas may be ==: love is free to merge equivalent code. a unique name is a mint
 ; - trays (@(..), iota): every numeric word is elementwise with broadcast, = and != too;
 ;   a whole question is a reduction -- all id or any id of a mask, net/prod/amax/amin of a tray --
 ;   and max/min are the binary pair. abs is elementwise, norm a tray's L2 norm; floor and int take a float

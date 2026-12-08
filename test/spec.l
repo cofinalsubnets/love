@@ -377,6 +377,8 @@
  (20 = <>(assoc 2 [[1 10] [2 20]])) ('(1 2) = (take 2 '(1 2 3 4))) ('(3 4) = (drop 2 '(1 2 3 4)))
  (3 = (last '(1 2 3))) ('(1 2) = (init '(1 2 3))) (elem 3 '(1 2 3)) !(elem 9 '(1 2 3))
  (all (x \ 0 < x) '(1 2 3)) (any (x \ 2 < x) '(1 2 3))
+ (all (x \ 0 < x) @(1 2 3)) (any (x \ 2 < x) @(1 2 3)) !(all (x \ 1 < x) @(1 2 3))   ; a tray's cells
+ (all (c \ 96 < c) "abc") (any (c \ c = 98) "abc") !(any (c \ c = 100) 'abc)       ; a text's bytes, as chars reads them
  (7 = ('(7 8 9) 0)) (9 = ('(7 8 9) 2)) !('(7 8 9) -1) !('(7 8 9) 9)   ; a charm indexes; a negative is out of range
  !('(7 8 9) 3) !('(7 8 9) -4) !('(7 8 9) 'x) !('(7 8 9) ())        ; out of range, and every non-index operand, is ()
  ('(1 2 3 4) = ('(1 2) '(3 4))) (('(1 2) '(3 4)) = '(1 2) + '(3 4))              ; a chain juxtaposes: the append, agreeing with +

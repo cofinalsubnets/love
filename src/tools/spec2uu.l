@@ -41,7 +41,7 @@
      ("Z.abs" . 'bzabs) ("negb" . 'negb) ("true" . 'true) ("false" . 'false) ("Nat.iter" . 'bzit)
      ("appZ" . 'zgappZ) ("asum" . 'zgasum) ("aprod" . 'zgaprod) ("amax" . 'zgamax) ("amin" . 'zgamin)
      ("vscale" . 'zgvscale) ("srep" . 'zglsrep) ("iotaZ" . 'zgiotaZ) ("satZ" . 'zgsatZ) ("leqb" . 'zgleqb)
-     ("vaddt" . 'zgvaddt) ("sidx" . 'zgsidx) ("snip" . 'zgsnip) ("spin" . 'zgspin) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
+     ("vaddt" . 'zgvaddt) ("sidx" . 'zgsidx) ("snip" . 'zgsnip) ("spin" . 'zgspin) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("vzip" . 'zgvzip) ("vmapl" . 'zgvmapl) ("vmapr" . 'zgvmapr) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
      ("umul" . 'zgumul) ("ulmul" . 'zgulmul) ("ueq" . 'zgueq) ("unet" . 'zgunet) ("ulop" . 'zgulop)
      ("uleq" . 'zguleq) ("insortby" . 'zginsortby) ("insort" . 'zginsort) ("lexltb" . 'zglexltb)
      ("gadd" . 'zggadd) ("gsub" . 'zggsub) ("gmul" . 'zggmul) ("gconj" . 'zggconj) ("geqb" . 'zggeqb)
@@ -294,7 +294,20 @@
                 0)
 
    ; the kind of a collection value -- arrays broadcast elementwise, lists append
-   (arr? x) (arrv? x || iotav? x ||
+   ; a tray's bitwise op or shift, cell by cell, when no cell can leave the word: operand
+   ; cells under 2**31 and counts under 32, love's own answer the witness
+   (bwop h) (h @ '& "Z.land" '| "Z.lor" '^ "Z.lxor" '<< "shlz" '>> "shrz" 0)
+   (cells v) (? (tray? v) (map v ^#v) [v])
+   (small? v k) (all (c \ whole? c && abs c < k) (cells v))
+   (warr? x) (len3? x && bwop <x != 0
+              && (arr? <>x && (arr? <>>x || intv? <>>x) || intv? <>x && arr? <>>x)
+              && (trap (_ \ (: a (ev <>x) b (ev <>>x)
+                              (small? a 2147483648 && small? b (elem <x '(<< >>) ? 32 2147483648)))) 0 (_ \ _ \ 0)))
+   (wtl x) (: f (bwop <x) a <>x b <>>x
+            (? (arr? a && arr? b) ["vzip" f (tl a) (tl b)]
+               (arr? a) ["vmapr" f (tl a) (tv b)]
+               ["vmapl" f (tv a) (tl b)]))
+   (arr? x) (arrv? x || iotav? x || warr? x ||
              (len3? x && (<x @ '+ (arr? <>x && arr? <>>x)
                                ('* || '//) (arr? <>x && intv? <>>x)
                                0)))
@@ -329,6 +342,7 @@
              (arrv? x)   ('zl . map zv >x)
              (iotav? x)  ["iotaZ" (tv <>x)]
              (string? x) (bytes x)
+             (warr? x)   (wtl x)
              (<x @ h                                          ; the broadcast / append / repeat ops
                 (? (h = '+)  (? (arr? x)    ["vaddt" (tl <>x) (tl <>>x)]
                                   (intv? <>x)  (tl <>>x)   ; a number against a list is the unit
@@ -468,10 +482,12 @@
                                       (hasg? a && glist? a) ["negb" ["gpos" (tgsum (gels a))]]
                                       (tp a @ p (p ? ["negb" p] 0))))
                    (kpred h)  (tk <>f @ t (t = "Vbot" ? 0 [(kpred h) t]))
-                   ; all id asks a mask the whole question, any id whether any cell matches
+                   ; all id asks a mask the whole question, any id whether any cell matches;
+                   ; a number is one cell, so a comparison asks itself
                    ((h = 'all || h = 'any) && len3? f && <>f == 'id)
                      (<>>f @ ['= a b] (arr? a && arr? b ?
                                         [(h = 'all ? "leqb" "vmeq") (tl a) (tl b)] 0)
+                             [(c && elem c '(< <= > >=)) a b] (intv? a && intv? b ? (tp <>>f) 0)
                              _ 0)
                    ; (long? n x): x chains at least n cells; an atom chains none
                    (h = 'long?) (len3? f && intv? <>f ?
@@ -480,10 +496,12 @@
                                                0)) 0)
                    (h = 'elem) (len3? f && intv? <>f && lst? <>>f ?
                                      ["existsb" ["Z.eqb" (tv <>f)] (tl <>>f)] 0)
-                   (h = 'all) (len3? f && lst? <>>f && tfb <>f ?
-                                 ["forallb" (tfb <>f) (tl <>>f)] 0)
-                   (h = 'any) (len3? f && lst? <>>f && tfb <>f ?
-                                 ["existsb" (tfb <>f) (tl <>>f)] 0)
+                   ; over a list, a tray's cells, or a text's bytes
+                   ((h = 'all || h = 'any) && len3? f && tfb <>f)
+                     (: c <>>f q (h = 'all ? "forallb" "existsb")
+                      (? (lst? c || arr? c) [q (tfb <>f) (tl c)]
+                         (txtl? c) [q (tfb <>f) (ttl c)]
+                         0))
                    !(len3? f) 0
                    (h = '==) (idv <>f <>>f)                        ; the verdict, or 0 (skip)
                    (h = '!=) (tp ['= <>f <>>f] @ p (p ? ["negb" p] 0))

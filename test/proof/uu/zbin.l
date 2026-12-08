@@ -221,6 +221,16 @@
  (defn zgvaddt (pi a (list bz) b (list bz) (list bz))
    (lam a b (lif (list bz) (nateqb (llen bz a) (llen bz b)) (zgvaddz a b) (lnil bz))))
  (defn zgvquot (pi c bz l (list bz) (list bz)) (lam c (lmap bz bz (lam e (bzquot e c)))))
+ ; a dyadic cell by cell at equal length, a mismatch (); a number against a tray broadcasts
+ (defn zgvzipz (pi f (pi a bz b bz bz) a (list bz) b (list bz) (list bz))
+   (lam f a (lrec bz (lam q (pi b (list bz) (list bz)))
+     (lam b (lnil bz))
+     (lam x t ih (lam b (lrec bz (lam q (list bz)) (lnil bz) (lam y u r (lcons bz (f x y) (ih u))) b)))
+     a)))
+ (defn zgvzip (pi f (pi a bz b bz bz) a (list bz) b (list bz) (list bz))
+   (lam f a b (lif (list bz) (nateqb (llen bz a) (llen bz b)) (zgvzipz f a b) (lnil bz))))
+ (defn zgvmapl (pi f (pi a bz b bz bz) c bz v (list bz) (list bz)) (lam f c (lmap bz bz (f c))))
+ (defn zgvmapr (pi f (pi a bz b bz bz) v (list bz) c bz (list bz)) (lam f v c (lmap bz bz (lam e (f e c)) v)))
  (defn zghget (pi m (list bzz) k bz d bz bz)
    (lam m k d (lrec bzz (lam q bz) d (lam p t ih (lif bz (bzeqb k (bzfst p)) (bzsnd p) ih)) m)))
  ; None is (): it rides every lifted dyadic, except * where it annihilates
