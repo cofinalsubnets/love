@@ -1680,6 +1680,8 @@ static love_noinline bool vquot_needs_float(int op, word a, word b) {
 lvm(lvm_vbin) {
  int op = (int) g->b;
  word a = Sp[0], b = Sp[1];
+ word own = own_of(trayp, a, b);                             // an answer only loads have passed
+ g->fresh = 0;
  bool atray = trayp(a), btray = trayp(b);
  // complex first, as a complex scalar isn't isnum; with love_O, the love_O lane wins
  if (((atray && tray(a)->type == love_C) || (btray && tray(b)->type == love_C) || twinp(a) || twinp(b))
@@ -1705,11 +1707,14 @@ lvm(lvm_vbin) {
  if ((op == vop_quot || op == vop_fquot) && !fdom && vquot_needs_float(op, a, b)) fdom = true, ct = love_R;
  enum tray_type rt = cmp ? love_Z : (enum tray_type) ct;   // a compare: a Z mask
  uintptr_t bytes = tray_bytes(rt, R, n);
- Have(b2w(bytes));
- a = Sp[0], b = Sp[1];                                       // re-read post-Have
- struct tray *r = ini_tray((struct tray*) Hp, rt, R); Hp += b2w(bytes);
- bshape_put(r->shape, R, a, b);
- vbin_fill(r, a, b, op, fdom);
+ struct tray *r = own && tray(own)->type == rt && tray(own)->rank == R && tray_nelem(tray(own)) == n ? tray(own) : 0;
+ if (!r) {                                                   // the whole shape and type, else a new one
+  Have(b2w(bytes));
+  a = Sp[0], b = Sp[1];                                      // re-read post-Have
+  r = ini_tray((struct tray*) Hp, rt, R); Hp += b2w(bytes);
+  bshape_put(r->shape, R, a, b); }
+ vbin_fill(r, a, b, op, fdom);                               // each cell read before it is written
+ fresh_set(word(r));
  love_musttail return Push(word(r)); }
 
 // pow, atan2 and the like, broadcasting: lvm_vbin's float twin

@@ -391,6 +391,7 @@ love_noinline struct g *please(struct g *g, uintptr_t req0) {
  return g; }
 static struct g *please_(struct g *g, uintptr_t req0) {
  if (req0 > words_max) return encode(g, status_scare);   // before any sum can wrap
+ g->fresh = 0;                                           // a moved tray is no longer the one named
  uintptr_t seen_young = (uintptr_t)(g->hp - g->end),
            major_free = (uintptr_t)((g->major_base + g->major_len) - g->major_hp);
  // a major on a rem-set miss, or when the major lacks room for a worst-case promotion --
