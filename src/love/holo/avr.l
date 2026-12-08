@@ -398,12 +398,12 @@
                      (c = 1) ()
                      (a2 'mov c 1))
    (av-turns c n body) (: t (n % 256 = 0 ? 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
-   ;; copy: Z the source, X the destination (X kept), r1 the count, zero again after
+   ;; copy: Z the source, X the destination, r1 the count, zero again after. X holds no value
+   ;; across a form (moon's pool leaves it out), and lo.l's loisr counts it as written here
    (avr-blkcpy d s n)
     (n < 1 ? ()
-       (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (av-count 1 n) (aw-mov 30 (ap s)) (aw-mov 26 (ap d))
-                (av-turns 1 n (catall [(ao 'ld [(aR 0) ['ptr "Z+"]]) (ao 'st [['ptr "X+"] (aR 0)])]))
-                (ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]))
+       (catall [(av-count 1 n) (aw-mov 30 (ap s)) (aw-mov 26 (ap d))
+                (av-turns 1 n (catall [(ao 'ld [(aR 0) ['ptr "Z+"]]) (ao 'st [['ptr "X+"] (aR 0)])]))]))
    ;; zero: Z the destination, r0 the count
    (avr-blkz d n)
     (n < 1 ? () (catall [(av-count 0 n) (aw-mov 30 (ap d)) (av-turns 0 n (ao 'st [['ptr "Z+"] (aR 1)]))]))

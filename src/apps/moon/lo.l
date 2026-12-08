@@ -3334,7 +3334,7 @@
    ; an avr interrupt handler: r0, r1 and SREG, then the call-clobbered pairs, kept around the
    ; fn's own frame, r1 zeroed; interrupt opens the gate again (sei) once they are kept; each ret a
    ; reti. a preserve_all fn keeps the pairs alone, but its answer's, and rets. each keeps only Z,
-   ; holo's scratch, and the pairs it writes: those its registers name and its callees' -- a
+   ; holo's scratch, and the pairs it writes: those its registers name, blkcpy's X, and its callees' -- a
    ; preserve_all fn's or a wrapped helper's answer, __csave's X and Z, an earlier strong fn of the
    ; unit its own (clobs) -- any other call, or an asm, all of them
    (avouts sz) (? (sz < 1) () (sz <= 2) [24] (sz <= 4) [22 24] [18 20 22 24])
@@ -3364,6 +3364,7 @@
                           (<x = 'jmp && !(labs <>x)) (un acc (cost <>x))
                           (elem <x '(callr jmpr asm)) 'all
                           (<x = 'cuse) acc
+                          (<x = 'blkcpy) (walk >x (un acc [26]))
                           (foldl (a \ y \ (a = 'all ? a (walk y a))) acc x))
           us (g 'hasasm ? 'all (walk fs []))
           _ (g 'clobs != () ? (pin (g 'clobs) (g 'fn) (us = 'all ? 'all (filter (p \ 18 <= p) us))))

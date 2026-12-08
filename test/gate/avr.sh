@@ -283,6 +283,11 @@ $love mooncc -t avr -mmcu=atmega328p -Os -c "$d/zr.c" -o "$d/zr.o" || fail "moon
 $love objdump -d "$d/zr.o" > "$d/zr.txt" 2>&1
 [ "$(grep -c 'movw	r30' "$d/zr.txt")" = 1 ] || { cat "$d/zr.txt"; fail "a run of stores off one pointer moved it into Z more than once"; }
 rt="$rt, a run of them off one pointer moving it into Z once"
+printf 'struct s { long a, b, c, d, e; };\nstruct s A, B;\nvoid __vector_1(void) __attribute__((signal));\nvoid __vector_1(void) { A = B; }\nvoid cp(struct s *d, struct s const *s) { *d = *s; }\n' > "$d/bx.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/bx.c" -o "$d/bx.o" || fail "mooncc could not lay bx.c for the 328p"
+$love objdump -d "$d/bx.o" > "$d/bx.txt" 2>&1
+[ "$(grep -c 'push	r26' "$d/bx.txt")" = 1 ] && [ "$(sed -n '/<cp>:/,$p' "$d/bx.txt" | grep -c 'push')" = 0 ] || { cat "$d/bx.txt"; fail "a block copy kept X itself, or a handler copying a block left X unkept"; }
+rt="$rt, a block copy writing X unkept but in a handler, which keeps it"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
