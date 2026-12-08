@@ -27,7 +27,7 @@ struct k_boot {
  // qemu's -initrd or PVH's first module, read-only at /proc/initrd; 0 = none
  void const *initrd;
  uintptr_t initrd_len;
- // a guest of the firmware (uefi/loader.c with love.stay beside it): boot services live on,
+ // a guest of the firmware (uefi/loader.c launched without "native"): boot services live on,
  // the devices stay theirs. 0 = we own the machine
  void *efi_st;                       // the EFI system table
  void *efi_image;                    // our image handle, LoadImage's parent

@@ -1180,7 +1180,7 @@ lvm(lvm_add_string) {
  Ip++; love_musttail return Continue(); }
 lvm(lvm_0) {                             // unsupported mix (array <-> string)
  love_musttail return Push(ZeroPoint); }
-// the unit lane: the dispatchers catch a mint first, but the matrix stands on its own (mx.v)
+// the unit lane: the dispatchers catch a mint first, but the matrix stands on its own (uumxlaw.l)
 lvm(lvm_bin_unit) {                       // a point is the identity; of two, the greater stands
  word a = Sp[0], b = Sp[1];
  love_musttail return Push(nomp(a) ? (nomp(b) && love_mint_cmp(g, a, b) > 0 ? a : b) : a); }

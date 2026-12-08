@@ -1,4 +1,4 @@
-// efi.c -- the kernel as the firmware's guest (love.stay), on x64 and a64: its keys are ConIn's,
+// efi.c -- the kernel as the firmware's guest, on x64 and a64: its keys are ConIn's,
 // its files the volume's, and kexec is LoadImage. kboot.efi_call is the loader's efi_call6
 #if defined(__x86_64__) || defined(__aarch64__)
 #include <errno.h>

@@ -25,7 +25,7 @@ void fbdraw(void);                     // kmain.c: paint the console ring to the
 void k_hda_init(void *dma), k_horn_poll(void);
 
 // the arch backend (<a>/arch.c) gives kmain these
-void archinit(void), serial_init(void), serial_putc(int), k_reset(void), k_fault_trigger(intptr_t n);
+void archinit(void), serial_init(void), serial_guest(void), serial_putc(int), k_reset(void), k_fault_trigger(intptr_t n);
 uint64_t k_rtc(void);                  // the machine's own clock, unix seconds (0 = none)
 
 // the x64 virtualization doors (src/inle/x64/svm.c, src/inle/x64/vmx.c)

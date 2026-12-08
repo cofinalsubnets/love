@@ -1577,8 +1577,11 @@
          ; a float of a wide value: a constant only, folded exactly
          (['cast ty x] && lofl? ty && wval? g (lopeek g env x))
           (cfold tm-lp64 x @ (v && cint? v) (lox g env ['cast ty ['flo (0.0 + v)]]) _ (lox g env x @ 'bad 'bad v2 (lotr g v2 ty)))
-         ; an integer of a constant float: folded as a constant context folds it, no float laid
-         (['cast ty x] && ity? ty && !(wval? g ty) && lofl? (lopeek g env x) && cint? (cfold (gtm g) e))
+         ; an integer of a constant float: folded as a constant context folds it, no float laid.
+         ; the operand is known float by the folds, never by lowering it, which nested casts
+         ; would repeat at every level
+         (['cast ty x] && ity? ty && !(wval? g ty) && !(cint? (cfold (gtm g) x)) && fcfold (gtm g) x != 'bad
+          && cint? (cfold (gtm g) e))
           (lox g env ['cast ty ['num (cfold (gtm g) e)]])
          ; gcc's cast to a union: the member of the operand's type takes it
          (['cast ty x] && stru? ty && !(gcplx? ty) && lounm g ty (lopeek g env x) != ())

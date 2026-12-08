@@ -62,7 +62,7 @@
    (mx-lanes rw) (: (go (e . u)) (<e @ ^rw >e (go u))  ; the row's seven
                   (go mx-rows))
    (mx-lane rw c) (mx-lanes rw (mx-col c))            ; the lane at (row rw, column c)
-   ; the whole square of lane noms in enum order, for mx2coq.l and the C
+   ; the whole square of lane noms in enum order, for mx2uu.l and the C
    (mx-grid asg) (map (k \ (map (c \ (mx-lane (mx-rowof asg k) c)) mx-kinds)) mx-kinds)
    mx-add (mx-grid mx-add-of)
    mx-mul (mx-grid mx-mul-of)
