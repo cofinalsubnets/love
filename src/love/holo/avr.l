@@ -344,6 +344,23 @@
           (nom? oi && 16 <= n) (ao oi [(aR n) (aK k)])
           (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)])))
    (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
+   ;; a block of n bytes, a byte a turn through post-increment: the count in a byte register c the
+   ;; loop runs down to zero, a first loop of n % 256 turns (0 is 256) and a 256 after for each
+   ;; whole 256 left, c zero again at each; the count rides r30, set before Z
+   (av-loop c body) (catall [body (a1 'dec c) (ao 'brne [['rel (0 - (#body + 4))]])])
+   (av-count c n) (? (n % 256 != 0) (catall [(ao 'ldi [(aR 30) (aK (n % 256))]) (a2 'mov c 30)])
+                     (c = 1) ()
+                     (a2 'mov c 1))
+   (av-turns c n body) (: t (n % 256 = 0 ? 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
+   ;; copy: Z the source, X the destination (X kept), r1 the count, zero again after
+   (avr-blkcpy d s n)
+    (n < 1 ? ()
+       (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (av-count 1 n) (aw-mov 30 (ap s)) (aw-mov 26 (ap d))
+                (av-turns 1 n (catall [(ao 'ld [(aR 0) ['ptr "Z+"]]) (ao 'st [['ptr "X+"] (aR 0)])]))
+                (ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]))
+   ;; zero: Z the destination, r0 the count
+   (avr-blkz d n)
+    (n < 1 ? () (catall [(av-count 0 n) (aw-mov 30 (ap d)) (av-turns 0 n (ao 'st [['ptr "Z+"] (aR 1)]))]))
 
    avr-emitters (emsof
         [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmpw 'cp) ('cmpc . avr-cmpw 'cpc) ('test . avr-test)
@@ -367,6 +384,7 @@
           ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
           ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
           ('jmpr . avr-jmpr) ('jmpt . avr-jmpt) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
+          ('blkcpy . avr-blkcpy) ('blkz . avr-blkz)
           ('raw . 1)
           ('ret . (ao 'ret ()))
           ('nop . (le16 0))

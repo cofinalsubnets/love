@@ -1094,6 +1094,9 @@
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
        _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
+       ; avr's byte loops read their pointers and keep them; the bytes they move nothing here sees
+       _ (arm '(blkcpy) (g \ f \ [[<>f <>>f] () ()]))
+       _ (arm '(blkz) (g \ f \ [[<>f] () ()]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))

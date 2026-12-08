@@ -1045,13 +1045,21 @@
    (locopy g s d doff sz) (locopya g s d doff sz (wsize g))
    ; ..no wider than an alignment a, where a member's load keeps to its own
    (locopya g s d doff sz a)
-    (lomk g @ t (catmap ([p k] \ [[(uldop k) t s p] [(stw k) d (doff + p) t]]) (alchunks sz (loch g a))))
+    (? (loblk? g sz 4) (loptr g d doff @ [fd d2] (loptr g s 0 @ [fs s2] (fd + fs + [['blkcpy d2 s2 sz]])))
+       (lomk g @ t (catmap ([p k] \ [[(uldop k) t s p] [(stw k) d (doff + p) t]]) (alchunks sz (loch g a)))))
+   ; avr: a block past k bytes moves a byte a turn of holo's loop (blkcpy, blkz), fewer bytes than
+   ; a load and store a word
+   (loblk? g sz k) (av? g && k < sz && !(abl? g 'blk))
+   ; ..each pointer a register of its own: a frame or stack base and an offset take a lea -> [fs r]
+   (loptr g b off) (? (off = 0 && nelem b '(sp r4 fp)) [() b] (lomk g @ t [[['lea t b off]] t]))
    (loch g a) (mal? g ? (salk g a) (wsize g))
    ; an aggregate in the frame: zeroed, then filled from its braces (cgzero and cgfill's arms)
    ; a span of 16 words or more zeroes four words a turn of a loop, from the top down, the
-   ; words past the last four and the bytes past the last word straight after
+   ; words past the last four and the bytes past the last word straight after; avr's past 6 bytes
+   ; is holo's byte loop
    (lozero g off span)
-    (lomk g @ z
+    (? (loblk? g span 6) (loptr g 'r4 off @ [fs q] (fs + [['blkz q span]]))
+     (lomk g @ z
        (: w (wsize g) b (4 * w) n (span < 16 * w ? 0 (span - span % b))
           (go o rem) (? (w <= rem) (['st 'r4 o z] . go (o + w) (rem - w))
                         (0 < rem) (['st1 'r4 o z] . go (o + 1) (rem - 1))
@@ -1060,7 +1068,7 @@
                   (lomk g @ q (lomk g @ c (lomk g @ a (nlab g ".z" @ l1 (nlab g ".z" @ l2
                      [['lea q 'r4 off] ['li c n] ['label l1] ['cmp c 0] ['br 'eq l2] ['sub c c b] ['mov a q] ['add a a c]
                       ['st a 0 z] ['st a w z] ['st a (2 * w) z] ['st a (3 * w) z] ['jmp l1] ['label l2]]))))))
-          (['li z 0] . loop + go (off + n) (span - n))))
+          (['li z 0] . loop + go (off + n) (span - n)))))
    ; the zeroing, less each store the fill lays over whole, and the fill less each zero it stores
    ; where no other of its stores lands, when the fill reads nothing of the frame and calls
    ; nothing that might
@@ -1068,9 +1076,12 @@
     (: sw {'st 8 'stsd 8 'st4 4 'stss 4 'st2 2 'st1 1}
        (st? f) (two? f && peep sw <f 0 > 0 && f 1 = 'r4 && cint? (f 2))
        (rd? f) (two? f && (elem <f '(call callr asm fix) || !(st? f) && elem 'r4 >f))
-       ; a register holding 0: set once, by an li of 0
-       defs (foldl (t \ f \ (two? f && !(st? f) ? (pin t (f 1) (peep t (f 1) 0 + 1)) t)) {} fs)
-       (zero? r) (defs r = 1 && any (f \ f = ['li r 0]) fs)
+       ; a register holding 0: each write an li of 0, a copy of such a register, or its own extend
+       xs '(sx1 sx2 sx4 zx1 zx2 zx4)
+       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && f 1 = r) fs)
+                      (!(elem r seen) && any (f \ !(elem <f xs)) ws
+                       && all (f \ (f @ ['li _ 0] 1 ['mov _ q] (zr q (r . seen)) _ (elem <f xs && #f = 2))) ws))
+       (zero? r) (zr r ())
        (zst? f) (st? f && elem <f '(st st4 st2 st1) && zero? (f 3))
        (cover l) (foldl (t \ f \ (foldl (t2 \ b \ pin t2 (f 2 + b) 1) t ^(sw <f))) {} (filter st? l))
        nz (cover (filter (f \ !(zst? f)) fs))

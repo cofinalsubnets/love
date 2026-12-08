@@ -7,7 +7,8 @@
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
 # and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it; test/avr/isr.c's interrupt
 # handlers fire on qemu's uno through work that answers as the host's; test/avr/keep.c holds each
-# runtime helper to every register but its answer; test/avr/dend.c's copy ends on the image's last byte
+# runtime helper to every register but its answer; test/avr/dend.c's copy ends on the image's last byte;
+# test/avr/blk.c's block copies and fills loop a byte a turn
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -233,6 +234,13 @@ $love objcopy -O binary "$d/dend.elf" "$d/dend.bin" || fail "objcopy could not l
 got=$(arun "$d/dend.bin")
 [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(15 0)" ] || fail "dend.c on the 328p: $got, (15 0) wanted"
 rt="$rt, its data copied to the image's last byte"
+# test/avr/blk.c: struct copies and zero fills as byte loops, past 256 bytes too
+$love mooncc -t avr -mmcu=atmega328p -O2 -Itest/avr test/avr/blk.c -o "$d/blk.elf" || fail "mooncc could not link test/avr/blk.c for the 328p"
+$love objcopy -O binary "$d/blk.elf" "$d/blk.bin" || fail "objcopy could not lay blk.elf's flash"
+$love objdump -d "$d/blk.elf" | /usr/bin/grep -q 'ld	r0, Z+' || fail "blk.c's copies laid no ld r0, Z+ loop"
+got=$(arun "$d/blk.bin")
+[ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(0)" ] || fail "blk.c on the 328p: $got, (0) wanted: no byte copied or zeroed wrong"
+rt="$rt, its block copies and zero fills byte loops"
 if command -v qemu-system-avr > /dev/null 2>&1; then
   rm -f "$d/rt.got"
   qemu-system-avr -M uno -display none -monitor none -serial "file:$d/rt.got" -bios "$d/rt.bin" < /dev/null > "$d/rtq.log" 2>&1 &
