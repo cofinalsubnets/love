@@ -135,7 +135,7 @@
    (opt i d) (#as > i ? (as i) d)
    stamp (read (opt (verb = "root" ? 3 7) "0"))
    ; the boot files beside their loader, wherever it sits: inle reads them from its own directory
-   (boots efi ird kernel) [[efi (rd (as 3))] ["love.elf" (rd (as 4))] ["love.stay" "stay\n"]
+   (boots efi ird kernel) [[efi (rd (as 3))] ["love.elf" (rd (as 4))]
                                 ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
    (mkroot _)
     (: love (rd (as 2))

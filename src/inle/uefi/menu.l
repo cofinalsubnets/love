@@ -1,4 +1,4 @@
-; src/inle/uefi/menu.l -- the boot menu, love.cmd's program on an ESP beside love.stay. boot.l
+; src/inle/uefi/menu.l -- the boot menu, love.cmd's program for the firmware's guest. boot.l
 ; on the volume names the entries; an arrow or a digit picks one, the timeout boots the
 ; default, and the firmware starts it. an image that returns, or a refused load, comes back to
 ; the menu with its status. the last row is love's own shell.

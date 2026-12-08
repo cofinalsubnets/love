@@ -1024,15 +1024,16 @@ $(k_espd)/EFI/BOOT/$(k_efiname) $(k_espd)/love.elf:
 	@cp $< $@
 # the boot line an ESP carries: a firmware door has no -append, so the loader reads
 # this file beside love.elf. only the gates ask for one -- `make uefi` ships an ESP
-# that comes up in the console shell, which is what a person wants off a usb stick.
-$(k_espd)/love.cmd:
+# that comes up in the console shell, the firmware's guest, which is what a person wants
+# off a usb stick. the gates' guest chains to a native boot running the corpus
+$(k_espd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'test/kernel/all.l' > $@
-# test_uefi_stay's ESP: love.stay keeps the firmware, love.cmd runs test/kernel/stay.l, and
-# boot.l names efihello.efi for the menu to start
+	@echo 'src/inle/uefi/native.l test/kernel/all.l' > $@
+# test_uefi_stay's ESP: the kernel stays the firmware's guest, love.cmd runs
+# test/kernel/stay.l, and boot.l names efihello.efi for the menu to start
 k_stayd = $(ko)/esp-stay-$a
-k_stay = $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/love.stay $(k_stayd)/love.cmd \
+k_stay = $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/love.cmd \
   $(k_stayd)/boot.l $(k_stayd)/efihello.efi
 $(k_uefid)/efihello.o: test/kernel/c/efihello.c $(ho)/love
 	@echo 'MOON	'$@
@@ -1049,11 +1050,7 @@ $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/boot.l $(k_stayd
 	@echo '$(t_cp)	'$@
 	@mkdir -p $(dir $@)
 	@cp $< $@
-$(k_stayd)/love.stay:
-	@echo '$(t_sh)	'$@
-	@mkdir -p $(dir $@)
-	@echo stay > $@
-$(k_stayd)/love.cmd:
+$(k_stayd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
 	@echo 'test/kernel/stay.l' > $@

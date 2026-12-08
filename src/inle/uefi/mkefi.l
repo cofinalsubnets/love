@@ -118,7 +118,7 @@
       (label efi_back)
       (ld r9 r0 8)
       (jmpr r9)
-      ;; efi_stay(ttbr1, entry, tcr): love.stay's switch. TTBR0, MAIR and VBAR stay the
+      ;; efi_stay(ttbr1, entry, tcr): the guest's switch. TTBR0, MAIR and VBAR stay the
       ;; firmware's, interrupts on; TTBR1 walked from here
       (label efi_stay)
       (msr ttbr1_el1 r0)

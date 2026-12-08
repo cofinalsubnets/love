@@ -1,5 +1,5 @@
-; test/kernel/stay.l -- test_uefi_stay's corpus: the kernel as the firmware's guest (love.stay
-; beside love.elf) and the boot menu on it (src/inle/uefi/menu.l). the menu's rows, keys, frames
+; test/kernel/stay.l -- test_uefi_stay's corpus: the kernel as the firmware's guest and the
+; boot menu on it (src/inle/uefi/menu.l). the menu's rows, keys, frames
 ; and boots through doors of its own, then through the firmware's: test/kernel/boot.l off the
 ; volume, and test/kernel/c/efihello.c started, answering 42
 (borrow 'posix)
