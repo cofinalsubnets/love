@@ -652,6 +652,62 @@ if [ "$arch" = x64 ]; then
     || fail "uvpool: the box could not run the pool's law -- got: $pout"
   echo "$pout" | grep -q "rc=0" || fail "uvpool: the pool's law on $os -- got: $pout"
   echo "$t: UV-pool -- love's pool took its widths, and drew one frame at each"
+  # kore's everyday tools there, each answer set beside the box's own: free and uptime read
+  # linux's /proc, laid on a BSD from its sysctl nodes (kore's uproc)
+  cat > "$d/kore.sh" <<'EOF'
+PATH=$PATH:/sbin:/usr/sbin
+cd /tmp/uvkore
+echo "host=$(hostname)"; echo "lhost=$(./love hostname)"
+echo "uname=$(uname -s)"; echo "luname=$(./love uname -s)"
+echo "id=$(id -u)"; echo "lid=$(./love id -u)"
+echo "now=$(date +%s)"; echo "lnow=$(./love date +%s)"
+PATH=$PATH:/sbin:/usr/sbin    # an ssh shell's path may leave out sysctl's
+pm=$(sysctl -n hw.physmem64 2>/dev/null || sysctl -n hw.physmem); echo "physkb=$((pm / 1024))"
+echo "lfree=$(./love free -k | ./love awk '/^Mem:/ { print $2, $7 }')"
+bt=$(sysctl -n kern.boottime)
+case "$bt" in *"sec = "*) echo "boot=$(echo "$bt" | sed 's/.*{ sec = \([0-9]*\).*/\1/')" ;;
+              *[!0-9]*) echo "boot=$(date -d "$bt" +%s)" ;; *) echo "boot=$bt" ;; esac
+echo "lboot=$(./love date -u -d "$(./love uptime -s)" +%s)"
+echo "load=$(sysctl -n vm.loadavg | tr -d '{}')"
+echo "lload=$(./love uptime | sed 's/.*load average: //; s/,//g')"
+echo "sort=$(printf 'b\na\nc\n' | ./love sort | ./love tr '\n' ' ')"
+echo "wc=$(printf 'x\ny\n' | ./love wc -l)"
+echo "cut=$(printf 'a:b\n' | ./love cut -d: -f2)"
+echo "seq=$(./love seq 3 | ./love tr '\n' ,)"
+echo "expr=$(./love expr 6 \* 7)"
+echo "grep=$(printf 'a\nb\nab\n' | ./love grep -c b)"
+echo "ls=$(./love ls /tmp/uvkore)"
+echo "ps=$(ps -o pid= -o ppid= -p $$ | tr -s ' ' | sed 's/^ //')"
+echo "lps=$(./love ps -o pid= -o ppid= -o comm= -p $$ | tr -s ' ' | sed 's/^ //')"
+echo "lpsn=$(./love ps ax | ./love wc -l | tr -d ' ')"
+sleep 60 & sp=$!; echo "sp=$sp"    # a process of its own to find: a daemon may retitle itself
+echo "pgrep=$(pgrep -x sleep | grep -c "^$sp\$")"; echo "lpgrep=$(./love pgrep -x sleep | grep -c "^$sp\$")"
+kill $sp
+for n in kern.ostype kern.hostname hw.ncpu kern.maxproc; do
+  echo "sc.$n=$(sysctl -n $n)"; echo "lsc.$n=$(./love sysctl -n $n)"; done
+echo "lsca=$(./love sysctl -a | ./love wc -l | tr -d ' ')"
+EOF
+  kout=$($box 'rm -rf /tmp/uvkore && mkdir /tmp/uvkore && cd /tmp/uvkore && cat > love && chmod +x love' < "$ho/love" \
+    && $box 'sh -s; cd / && rm -rf /tmp/uvkore' < "$d/kore.sh") || fail "uvkore: the box could not run kore -- got: $kout"
+  kv() { echo "$kout" | sed -n "s/^$1=//p"; }
+  for k in host uname id; do [ "$(kv l$k)" = "$(kv $k)" ] || fail "uvkore: $k says $(kv l$k), the box $(kv $k)"; done
+  dn=$(( $(kv lnow) - $(kv now) )); [ "$dn" -ge -2 ] && [ "$dn" -le 2 ] || fail "uvkore: date is ${dn}s off the box's"
+  set -- $(kv lfree); pk=$(kv physkb)
+  [ -n "$1" ] && [ $(( $1 * 100 / pk )) -ge 99 ] && [ "$1" -le "$pk" ] || fail "uvkore: free's total ${1}kB, the box ${pk}kB"
+  [ "${2:-0}" -gt 0 ] && [ "$2" -le "$1" ] || fail "uvkore: free's available ${2}kB of ${1}kB"
+  db=$(( $(kv lboot) - $(kv boot) )); [ "$db" -ge -300 ] && [ "$db" -le 300 ] || fail "uvkore: uptime's boot is ${db}s off the box's"
+  set -- $(kv lload); [ $# = 3 ] || fail "uvkore: uptime's load reads '$*'"
+  ll=$3; set -- $(kv load)
+  echo "$ll $3" | awk '{ d = $1 - $2; exit !(d < 0.1 && d > -0.1) }' || fail "uvkore: uptime's load $(kv lload), the box $(kv load)"
+  [ "$(kv sort)" = "a b c " ] && [ "$(kv wc | tr -d ' ')" = 2 ] && [ "$(kv cut)" = b ] && [ "$(kv seq)" = 1,2,3, ] \
+    && [ "$(kv expr)" = 42 ] && [ "$(kv grep)" = 2 ] && [ "$(kv ls)" = love ] || fail "uvkore: the plain tools -- got: $kout"
+  [ "$(kv lps)" = "$(kv ps) sh" ] || fail "uvkore: ps -p says '$(kv lps)', the box '$(kv ps) sh'"
+  [ "$(kv lpsn)" -gt 5 ] || fail "uvkore: ps ax listed $(kv lpsn) lines"
+  [ "$(kv pgrep)" = 1 ] && [ "$(kv lpgrep)" = 1 ] || fail "uvkore: pgrep -x sleep found pid $(kv sp) $(kv lpgrep) times, the box's $(kv pgrep)"
+  for n in kern.ostype kern.hostname hw.ncpu kern.maxproc; do
+    [ -n "$(kv "sc.$n")" ] && [ "$(kv "lsc.$n")" = "$(kv "sc.$n")" ] || fail "uvkore: sysctl $n says '$(kv "lsc.$n")', the box '$(kv "sc.$n")'"; done
+  [ "$(kv lsca)" -gt 100 ] || fail "uvkore: sysctl -a listed $(kv lsca) lines"
+  echo "$t: UV-kore -- free, uptime, ps, pgrep, sysctl, hostname, date, id and the plain tools answered as the box does"
 fi
 } ;;
 esac
