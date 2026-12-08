@@ -3411,10 +3411,10 @@
    (lozr g fs)
     (? (!(av? g) || abl? g 'lozr) fs
        (: pm (cite 'holo 'avr-preg)
-          lds '(ld ld2 ldu2 ld1 ldu1)
+          lds '(ld ld2 ldu2 ld1 ldu1 ldb)
           sts '(st st2 st1)
           (dl? f) (f @ ('label nm) (starts? (show nm) ".dl") _ ())
-          (wd o) (elem o '(ld1 ldu1 st1) ? 1 2)
+          (wd o) (elem o '(ld1 ldu1 ldb st1) ? 1 2)
           (go l zb)
            (l @ (f . u)
               (? (dl? f) (f . go u zb)
