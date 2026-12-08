@@ -95,7 +95,9 @@ if [ "$(uname -m)" = x86_64 ]; then
     done
   fi
   korerun nm -u "$ho/.kore-arm.o" > "$o" || fail "kore nm -u"
-  [ "$(cat "$o")" = "                 U f" ] || fail "kore nm -u (want the one undefined nom)"
+  # f, and mooncc's word on floats past the named arguments
+  [ "$(LC_ALL=C sort "$o")" = "                 U f
+                 w __moon_nofp" ] || fail "kore nm -u (want f and the float marker, nothing else)"
   korerun nm -g "$ho/.kore-arf.o" > "$o" || fail "kore nm -g"
   grep -q ' T f$' "$o" || fail "kore nm -g (want T f)"
   korerun nm "$ho/.kore-arf.o" "$ho/.kore-arm.o" > "$o" || fail "kore nm (two files)"

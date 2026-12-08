@@ -236,8 +236,8 @@
 
    ; the in-image shell, decided once: where the shell we would spawn is this binary, the
    ; line runs here, one wake per make. asked through the module: standalone cook has no lush
-   ; aboard, and the from-reads answer () -- the spawn lane. a mode letter in .SHELLFLAGS
-   ; (-ac, -gc, -pc) is the mode the shell is asked under.
+   ; aboard, and the from-reads answer () -- the spawn lane. a mode in .SHELLFLAGS
+   ; (--auto -c, -gc, -pc) is the mode the shell is asked under.
    (inimg sh fl)
    (: k (join " " (sh . fl)) v (peep cookbox k 'no)
        (v != 'no ? v

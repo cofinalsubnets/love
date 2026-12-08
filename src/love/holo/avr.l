@@ -274,16 +274,21 @@
     (: n (ap d) body (av-sh1 op n) m #body
        (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (0 - m - 4)]])]))
 
-   ;; compares: cp and cpc leave Z, C and S for the pair; test the and's against zero
-   (avr-cmp a b)
+   ;; compares: cp and cpc leave Z, C and S for the pair, cmpc's carrying a lower word's on;
+   ;; a literal byte by cpi, r1 or r30, as ldi keeps the flags. test the and's against zero
+   (av-cpb mn n k) (? (k = 0) (a2 mn n 1)
+                      (mn = 'cp && 16 <= n) (ao 'cpi [(aR n) (aK k)])
+                      (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 mn n 30)]))
+   (avr-cmpw lo a b)
     (: an (ap a)
-       (? (reg? b) (aw-op2 'cp 'cpc an (ap b))
-          (au16 b = 0) (catall [(a2 'cp an 1) (a2 'cpc (an + 1) 1)])
-          (catall [(aw-li 30 (au16 b)) (aw-op2 'cp 'cpc an 30)])))
+       (reg? b ? (aw-op2 lo 'cpc an (ap b))
+          (au16 b @ k (catall [(av-cpb lo an (k & 255)) (av-cpb 'cpc (an + 1) (k >> 8))]))))
    (avr-test a b)
-    (catall [(aw-mov 30 (ap a))
+    (? (!(reg? b) && (au16 b < 256 || au16 b & 255 = 0))
+        (: k (au16 b) n (ap a + (k < 256 ? 0 1)) (catall [(a2 'mov 30 n) (ao 'andi [(aR 30) (aK (k < 256 ? k (k >> 8)))])]))
+     (catall [(aw-mov 30 (ap a))
              (reg? b ? (aw-op2 'and 'and 30 (ap b)) (catall [(ao 'andi [(aR 30) (aK (au16 b & 255))]) (ao 'andi [(aR 31) (aK (au16 b >> 8))])]))
-             (a2 'cp 30 1) (a2 'cpc 31 1)])
+             (a2 'cp 30 1) (a2 'cpc 31 1)]))
    ;; a condition as [one-branch or two]: (br n) its short branch skipping n bytes when it fails
    av-inv {'eq 'brne 'ne 'breq 'lt 'brge 'ge 'brlt 'below 'brsh 'ae 'brlo 's 'brpl 'ns 'brmi}
    (av-skip cond n)
@@ -303,14 +308,17 @@
    (av7? v) (-128 <= v <= 126)
    (avr-short ins c rel)
     (? (<ins = 'jmp) (-4096 <= rel - 2 <= 4094 ? [(fix 2 'av13 (ins 1) (av-w 'rjmp [['rel 0]]))])
-       (: cond (ins 1) l (ins 2)
-          (? (peep av-dir cond ()) (av7? (rel - 2) ? (av-rel (av-dir cond) l))
-             !(av7? (rel - 2) && av7? (rel - 4)) ()
-             (cond @ 'gt (catall [(ao 'breq [['rel 2]]) (av-rel 'brge l)])
-                     'above (catall [(ao 'breq [['rel 2]]) (av-rel 'brsh l)])
-                     'le (catall [(av-rel 'breq l) (av-rel 'brlt l)])
-                     'be (catall [(av-rel 'breq l) (av-rel 'brlo l)])
-                     ()))))
+       ; out of a branch's reach, the condition skips an rjmp
+       (: cond (ins 1) l (ins 2) sk (av-skip cond 2) m #sk
+          (? (peep av-dir cond () && av7? (rel - 2)) (av-rel (av-dir cond) l)
+             (!(peep av-dir cond ()) && av7? (rel - 2) && av7? (rel - 4))
+              (cond @ 'gt (catall [(ao 'breq [['rel 2]]) (av-rel 'brge l)])
+                      'above (catall [(ao 'breq [['rel 2]]) (av-rel 'brsh l)])
+                      'le (catall [(av-rel 'breq l) (av-rel 'brlt l)])
+                      'be (catall [(av-rel 'breq l) (av-rel 'brlo l)])
+                      ())
+             (-4096 <= rel - m - 2 <= 4094) (catall [sk [(fix 2 'av13 l (av-w 'rjmp [['rel 0]]))]])
+             ())))
    (avr-set cond d) (: n (ap d) (catall [(a2 'mov n 1) (a2 'mov (n + 1) 1) (av-skip cond 2) (a1 'inc n)]))
    (avr-call label) [(fix 4 'avcall label 0x940e0000)]
    (avr-callr d) (catall [(aw-mov 30 (ap d)) (ao 'icall ())])
@@ -326,11 +334,19 @@
     (: n (ap d) t (16 <= n ? n 30)
        (catall [[(fix 2 'avlo8pm label (av-ldiw t)) (fix 2 'avhi8pm label (av-ldiw (t + 1)))] (aw-mov n t)]))
    ;; the pair kit's carry ops: two-byte ops whose carry runs through
-   (avr-cy o1 o2 d a b) (aw-ncomm o1 o2 d a b)
+   (avr-cy o1 o2 d a b)
+    (? (reg? b) (aw-ncomm o1 o2 d a b)
+       (: dn (ap d) k (au16 b) (catall [(aw-mov dn (ap a)) (ab-cy o1 dn (k & 255)) (ab-cy o2 (dn + 1) (k >> 8))])))
+   ;; a literal byte into a carry op: 0 is r1, subi and sbci from r16, the rest through r30
+   (ab-cy o n k)
+    (: oi (o @ 'sub 'subi 'sbc 'sbci _ ())
+       (? (k = 0) (a2 o n 1)
+          (nom? oi && 16 <= n) (ao oi [(aR n) (aK k)])
+          (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)])))
    (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
 
    avr-emitters (emsof
-        [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmp) ('test . avr-test)
+        [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmpw 'cp) ('cmpc . avr-cmpw 'cpc) ('test . avr-test)
           ('add . avr-addsp 'add) ('sub . avr-addsp 'sub)
           ('and . avr-log 'and 'andi) ('or . avr-log 'or 'ori) ('xor . avr-log 'eor ())
           ('imul . avr-mul)
