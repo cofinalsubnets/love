@@ -3380,8 +3380,34 @@
                 [o e] (? ff (8 + 10 * e < 4 * n + 26 + e * (4 * n + 22) ? ([<hd (ldi 26 lo) (ldi 27 nf) ['call '__csavef]] + o) fs)
                          (6 + 4 * e < 4 * n + e * (4 * n + 2)) ([<hd (ldi 26 lo) ['call '__csave]] + >hd + o)
                          fs)))))
+   ; avr: Z kept across a run of loads and stores: one off a base at a reach of ldd's displacement
+   ; leaves the base's pair in Z (holo's av-at), so the next one off that pair reads through 'z and
+   ; lays no movw. a frame slot in reach keeps Z; any other form, or a label a jump may reach, forgets it
+   (lozr g fs)
+    (? (!(av? g) || abl? g 'lozr) fs
+       (: pm (cite 'holo 'avr-preg)
+          lds '(ld ld2 ldu2 ld1 ldu1)
+          sts '(st st2 st1)
+          (dl? f) (f @ ('label nm) (starts? (show nm) ".dl") _ ())
+          (wd o) (elem o '(ld1 ldu1 st1) ? 1 2)
+          (go l zb)
+           (l @ (f . u)
+              (? (dl? f) (f . go u zb)
+                 !(two? f && #f = 4 && (elem <f lds || elem <f sts)) (f . go u ())
+                 (: ld (elem <f lds)
+                    b (ld ? (f 2) (f 1)) off (ld ? (f 3) (f 2))
+                    p (peep pm b ())
+                    dp (ld ? (peep pm (f 1) ()) ())
+                    near (charm? off && 0 <= off && off + wd <f <= 64)
+                    f2 (p != () && p = zb && near ? (ld ? [<f (f 1) 'z off] [<f 'z off (f 3)]) f)
+                    z2 (? (b = 'fp) (near ? zb ())
+                          (p = () || p = 28 || !near) ()
+                          p)
+                    (f2 . go u (ld && dp != () && dp = z2 ? () z2))))
+              _ ())
+          (go fs ())))
    ; the frame and emit tail
    (lotail g ir)
-    (ir = 'bad ? 'bad (loisr g (avcsv g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
-     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir)))))))))))))))))))))))))))))
+    (ir = 'bad ? 'bad (loisr g (lozr g (avcsv g (dp 'final (xtpool g (fldcut g (thunks g (pushsv g (rjoin g (t2pm g (absg g (rawclean (a64sp g (twmv g (bprot g (frrec g (swrap g
+     (tailarm g (kelse g (jmpm g (csdrop g (cskeep g (rvunframe g (unframe g (lov6s g (csframe g (t2op3 g (deadlabk (cg-refs (g 'fasecs) {}) (v6m? g ? (t16la ir) ir))))))))))))))))))))))))))))))
 )) ; module 'moon

@@ -124,7 +124,7 @@
    ;; lr cell stands for, so lr's push and pop lay nothing. every reach stays a relocation:
    ;; a branch skips a jmp, a call is a call --
    avr-preg {'r0 24 'r1 22 'r2 20 'r3 18 'r7 26 'r12 26 'r8 16 'r9 14 'r10 12 'r11 10
-             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28}
+             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28 'z 30}   ; z: lo.l's lozr, Z already holding the base
    (ap r) (look avr-preg r 'avr-badreg)
    (ao mn ops) (avr-bytes 'avr5 mn ops)
    (aR n) ['r n]
@@ -195,8 +195,8 @@
                    (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)]))))
 
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
-   ;; ldd reaches riding Z's displacement. a frame slot's sum keeps SREG in r0: a reload may fall
-   ;; between a carry's two ops
+   ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
+   ;; again as 'z). a frame slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
    (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
     (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]

@@ -270,6 +270,11 @@ $love mooncc -t avr -mmcu=atmega328p -Os -c "$d/off.c" -o "$d/off.o" || fail "mo
 $love objdump -d "$d/off.o" > "$d/off.txt" 2>&1
 ! grep -q adiw "$d/off.txt" && grep -q 'Z+4' "$d/off.txt" || { cat "$d/off.txt"; fail "a field off a pointer argument summed into Z, not ldd's displacement"; }
 rt="$rt, a field near a pointer read through ldd's displacement"
+printf 'struct s { int a, b, c; };\nvoid k(struct s *p, int v) { p->a = v; p->b = v; p->c = v; }\n' > "$d/zr.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/zr.c" -o "$d/zr.o" || fail "mooncc could not lay zr.c for the 328p"
+$love objdump -d "$d/zr.o" > "$d/zr.txt" 2>&1
+[ "$(grep -c 'movw	r30' "$d/zr.txt")" = 1 ] || { cat "$d/zr.txt"; fail "a run of stores off one pointer moved it into Z more than once"; }
+rt="$rt, a run of them off one pointer moving it into Z once"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
