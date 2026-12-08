@@ -333,7 +333,7 @@
    ;; any count register, unguarded: the pair shifts keep their high word in r1
    (thumb-shiftv op d c)
       (: dn (rn d) cn (rn c)
-         base (op @ 'shlv 0xFA00 'shrv 0xFA20 'sarv 0xFA40 (scare 'badshiftv op))
+         base (op @ 'shlv 0xFA00 'shrv 0xFA20 'sarv 0xFA40 'rorv4 0xFA60 (scare 'badshiftv op))
          (t32 ((base | dn) << 16 | (0xF000 | (dn << 8 | cn)))))
 
    (thumb-div d a b)  (: dn (rn d) an (rn a) bn (rn b) (t32 ((0xFB90 | an) << 16 | (0xF0F0 | (dn << 8 | bn)))))   ; sdiv
@@ -587,7 +587,7 @@
           ('zx1 . thumb-zx 1) ('zx2 . thumb-zx 2) ('zx4 . thumb-zx 4)
           ('shlv . thumb-shiftv 'shlv) ('shrv . thumb-shiftv 'shrv) ('sarv . thumb-shiftv 'sarv)
           ('shl . thumb-shift 'shl) ('shr . thumb-shift 'shr) ('sar . thumb-shift 'sar)
-          ('rol . thumb-shift 'rol) ('ror . thumb-shift 'ror)
+          ('rol . thumb-shift 'rol) ('ror . thumb-shift 'ror) ('ror4 . thumb-shift 'ror) ('rorv4 . thumb-shiftv 'rorv4)
           ('lea . thumb-lea) ('lean . thumb-lea)
           ('la . thumb-la) ('lal . thumb-lal) ('lalp . thumb-lalp) ('lap . thumb-lap) ('lapool . thumb-lapool) ('addpc . thumb-addpc)
           ('leax . thumb-leax) ('ldx . thumb-ldx) ('ldxb . thumb-ldxb) ('stx . thumb-stx) ('stxb . thumb-stxb)

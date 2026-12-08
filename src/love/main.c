@@ -57,10 +57,10 @@ static bool on_inle(void) {
 #endif
 }
 
-// ..and forks where the kernel copies its machine, x64's; elsewhere a shell's own stage is a
-// task in its heap
+// ..and forks where the kernel copies its machine: x64's, a64's and rv64's. on wasm a shell's
+// own stage is a task in its heap
 static bool inle_tasks(void) {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
  return false;
 #else
  return on_inle();
@@ -302,8 +302,7 @@ static char const glaze_off[] = "";
 // the session tail of both the egg boot and the image wake, love0's too; the rest is post.l's cli-line
 static struct g *run_program(struct g *g, bool replp) {
   if (replp) (void) raw_mode(1);
-  if (__love_osv > 0 && inle_tasks()) g = evals_(g, "(task-doors-on 0)");
-  else if (__love_osv > 0 && on_inle()) g = evals_(g, "(pin (cite 'posix) 'forks 1)");
+  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(g, "(pin (cite 'posix) 'forks 1)");
   g = love_open(g);
   char const *ng = getenv("LOVE_NO_GLAZE");
   if (ng && *ng) g = evals_(g, glaze_off);
@@ -314,10 +313,6 @@ static struct g *run_program(struct g *g, bool replp) {
 struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load, char const *bake_out,
                struct image_opt const *bake_opt);
 #else
-// src/inle/tasks.l, by which a process on inle runs its own stages
-static char const src_tasks[] =
-#include "tasks.h"
- ;
 #ifdef LvBakeSrc
 #include "archive/srctree.h"
 static char const src_distlist[] =
@@ -446,7 +441,7 @@ static struct g *bake_eval_file(struct g *g, char const *path) {
   return ok(g) ? evals_(g, "(: bake-load ())") : g; }
 
 // a bake's profile, mode 0 plain: the heap laid by the carried hot.prof's ranges, the glaze kept
-// to the leaves hot.calls counted 1024 times or more. 1 (--profile calls) lays the counting image,
+// to the leaves hot.calls counted 2 ** 10 times or more. 1 (--profile calls) lays the counting image,
 // 2 (--profile layout CALLS) page-sized chunks and no ranges, the glaze kept by CALLS
 struct bake_prof { int mode; char const *calls; struct image_opt o; uint64_t *hot; char *keep; };
 
@@ -466,12 +461,12 @@ static int bake_prof_open(struct bake_prof *b) {
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
   b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0 };
   if (h) b->hot = image_nums(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh / 2;
-  if (c) {                                        // "index count" rows -> glaze.l's akeep, spaced
+  if (c) {                                        // "index exponent" rows -> glaze.l's akeep, spaced
     uint64_t *r = image_nums(c, cn, &nc);
     char *w = b->keep = love_realloc(NULL, 21 * (nc / 2) + 1);
     if (w) *w = 0;
     for (uintptr_t j = 0; w && j + 1 < nc; j += 2)
-      if (r[j + 1] >= 1024) w += sprintf(w, w == b->keep ? "%lu" : " %lu", (unsigned long) r[j]);
+      if (r[j + 1] >= 10) w += sprintf(w, w == b->keep ? "%lu" : " %lu", (unsigned long) r[j]);
     if (r) love_realloc(r, 0); }
   if (cf) love_realloc(cf, 0);
   return 1; }
@@ -497,45 +492,16 @@ static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake
 
   g = evals_(g,
     "(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait"
-    "   tether0 tether  still0 still  tty0 tty  settty0 settty  raw0 raw  ttyfg0 ttyfg  ttypg0 ttypg"
-    "   seat-doors (: t (tablet 11) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
+    "   tether0 tether  still0 still"
+    "   seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
     "                 _ (pin t 2 spawnmap0) _ (pin t 3 wait0)"
-    "                 _ (pin t 4 tether0) _ (pin t 5 still0) _ (pin t 6 tty0) _ (pin t 7 settty0)"
-    "                 _ (pin t 8 raw0) _ (pin t 9 ttyfg0) _ (pin t 10 ttypg0) t)"
+    "                 _ (pin t 4 tether0) _ (pin t 5 still0) t)"
     "   (spawn argv) (peep seat-doors 0 0 argv)"
     "   (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)"
     "   (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)"
     "   (wait p) (peep seat-doors 3 0 p)"
     "   (tether argv) (peep seat-doors 4 0 argv)"
-    "   (still p sig) (peep seat-doors 5 0 p sig)"
-    "   (tty fd) (peep seat-doors 6 0 fd)"
-    "   (settty fd r c) (peep seat-doors 7 0 fd r c)"
-    "   (raw on) (peep seat-doors 8 0 on)"
-    "   (ttyfg pg) (peep seat-doors 9 0 pg)"
-    "   (ttypg fd) (peep seat-doors 10 0 fd))");
-  // where inle has no fork, a shell's own stage (['thunk f]) runs as a task in its heap
-  g = evals_(g, src_tasks);
-  g = evals_(g,
-    "(: (task-doors-on _)"
-    "   (: (th? a) (two? a && <a = 'thunk)  (nofg gp) 0"
-    "      (run a f0 f1 f2 pg fg) (task-run [<>a] a f0 f1 f2 pg fg nofg)"
-    "      (io i o e) (: (one n f) (charm? f && 0 <= f ? [(n . f)] ()) (one 0 i + (one 1 o + one 2 e)))"
-    // a process started from inside a task takes the stdio that task wears
-    "      (host a m cl pg fg) (spawnmap0 a (task-worn m) cl pg fg)"
-    "      _ (pin seat-doors 0 (\\ a (? (th? a) (run a -1 -1 -1 -1 0)"
-    "                                (two? (worn ())) (host a () () -1 0)"
-    "                                (spawn0 a))))"
-    "      _ (pin seat-doors 1 (\\ a i o e cl pg fg"
-    "                         (? (th? a) (run a (task-fdw i) (task-fdw o) (task-fdw e) pg fg)"
-    "                            (two? (worn ())) (host a (io i o e) cl pg fg)"
-    "                            (spawnio0 a i o e cl pg fg))))"
-    "      _ (pin seat-doors 2 (\\ a m cl pg fg"
-    "                         (th? a ? (task-map m (\\ x y z (run a x y z pg fg)))"
-    "                            (host a m cl pg fg))))"
-    "      _ (pin seat-doors 3 (\\ p (task? p ? (task-wait p) (wait0 p))))"
-    "      (pin seat-doors 5 (\\ p s (? (task? p) (task-still p s)"
-    "                                   (charm? p && p < 0 && two? (task-members -p)) (task-still p s)"
-    "                                   (still0 p s))))))");
+    "   (still p sig) (peep seat-doors 5 0 p sig))");
 
   // FIXME why pull from book here? that's mop's job
   // a bake pulls book past the crew, and bake-calls with it: the glaze's while the crew bakes
@@ -732,13 +698,15 @@ int main(int argc, char const **argv) {
 #if defined(__moonlibc__)
         __love_osv  < 0 ? "inle" :
         __love_osv == 1 ? (on_inle() ? "inle" : "linux") : __love_osv == 2 ? "freebsd" : __love_osv == 3 ? "netbsd"
-        : __love_osv == 4 ? "macos" : 0;
+        : __love_osv == 4 ? "macos" : __love_osv == 5 ? "dragonfly" : 0;
 #elif defined(__linux__)
         "linux";
 #elif defined(__FreeBSD__)
         "freebsd";
 #elif defined(__NetBSD__)
         "netbsd";
+#elif defined(__DragonFly__)
+        "dragonfly";
 #elif defined(__APPLE__)
         "macos";
 #else

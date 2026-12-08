@@ -1,5 +1,6 @@
-/* the gcc-shaped predefines (<stdint>/<limits>/<float.h> names); __LDBL_* answer
- * double's values; __LINE__ counts the TU from 1. each check adds 1: the exit code is the pass count. */
+/* the gcc-shaped predefines (<stdint>/<limits>/<float.h> names); __LDBL_* answer double's,
+ * binary128's, x87's or avr's binary64, as long double is laid; __LINE__ counts the TU from 1. each check adds 1: the exit
+ * code is the pass count. */
 
 #include <float.h>
 
@@ -35,14 +36,16 @@ int main(void)
 	r += 1.0 + e > 1.0 && 1.0 + e / 4 == 1.0;   /* DBL_EPSILON is the real ulp */
 	r += __FLT_MANT_DIG__ == 24 && __DBL_MANT_DIG__ == 53;
 #ifdef __mooncc__
-	r += __LDBL_MANT_DIG__ == __DBL_MANT_DIG__;   /* the deliberate deviation */
+#if defined __x86_64__ || defined __i386__
+	r += __LDBL_MANT_DIG__ == (sizeof(long double) == sizeof(double) ? __DBL_MANT_DIG__ : 64);
+#else
+	r += __LDBL_MANT_DIG__ == (sizeof(long double) == sizeof(double) ? __DBL_MANT_DIG__ : sizeof(long double) == 8 ? 53 : 113);
+#endif
 #else
 	r += 1;                           /* gcc's long double is its own */
 #endif
 	r += __FLT_RADIX__ == 2 && __DBL_DIG__ == 15;
-	/* <float.h> must tell the SAME story as the predefines -- nothing checked
-	 * that before, and the header drifted to an x87 long double this compiler
-	 * has no lane for, handing out an LDBL_MAX that overflowed to infinity. */
+	/* <float.h> tells the same story as the predefines, its LDBL_MAX finite */
 	r += LDBL_MANT_DIG == __LDBL_MANT_DIG__ && DBL_MANT_DIG == __DBL_MANT_DIG__
 	     && FLT_MANT_DIG == __FLT_MANT_DIG__;
 	r += LDBL_MAX / 2 < LDBL_MAX && DBL_MAX / 2 < DBL_MAX;   /* both FINITE */

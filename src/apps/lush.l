@@ -57,6 +57,7 @@
      'sh-pos 0                                   ; the positionals, a list of strings
      'sh-arg0 0                                  ; $0 (the script path, or the shell)
      'sh-eflag 0 'sh-uflag 0 'sh-xflag 0         ; set -e / -u / -x
+     'sh-aflag 0 'sh-fflag 0                     ; set -a / -f
                                                  ; sh-mflag, absent until sh-main pins it: the mode, 0 autonomous,
                                                  ; 1 gregarious, 2 precarious
      'sh-lastbg 0                                ; $!: the last background pid
@@ -880,6 +881,7 @@
    (sh-setvar S nm v)                             ; an exported name stays exported
     (? (sh-ro? S nm) (sh-rosay S nm)
        (string? (getenv nm)) (setenv nm v)
+       (S 'sh-aflag) (pull (S 'sh-vars) nm 0, setenv nm v)   ; set -a exports what it sets
        (pin (S 'sh-vars) nm v))
 
    ; --- $(( .. )): C's integer operators by precedence climbing. each step answers
@@ -1175,10 +1177,10 @@
    ; a finished field: join the runs; a live glob char sends it to sh-glob,
    ; no match keeps the word (the POSIX default)
    (sh-mrep k c) (k < 1 ? "" (sh-mrep (k - 1) c + c))
-   (sh-field1 runs)
+   (sh-field1 nog runs)                          ; nog: set -f, no glob at all
      (: rs (rev runs)
         t (foldl (a \ r \ a + <r) "" rs)
-        gb (foldl (\ a r (? a a (>r && sh-anyglob <r))) 0 rs)
+        gb (!nog && foldl (\ a r (? a a (>r && sh-anyglob <r))) 0 rs)
         (? gb
            (: m (foldl (\ a r (a + (sh-mrep #<r (? >r "1" "0")))) "" rs)
               g (sh-glob t m)
@@ -1187,7 +1189,7 @@
    (sh-fields S segs)
      (: st (wsegs S (sh-tilde segs) [() () 0])
         fs (rev (closef (st 0) (st 1) (st 2)))
-        (catmap sh-field1 fs)))
+        (catmap (sh-field1 (S 'sh-fflag)) fs)))
 ) ; module 'lush
 
 ; --- lush 🐚 the evaluator -- AST to processes ---
@@ -1401,6 +1403,9 @@
    (sh-dotl? w) (: n #w (2 < n && snip w (n - 2) n = ".l"))
    ; inle and wasm fork only in a process whose kernel copies it (posix's forks); elsewhere a stage is a task
    (sh-forkseat? _) (? (elem 'love-os (names ())) (!(elem (ev 'love-os) '(inle wasm)) || ?(cite 'posix 'forks)) 1)
+   ; ..and a stage is a task once the tasks module (src/inle/tasks.l) has aimed the spawn doors
+   ; at them: raised at the first, a no-op after it and on a kernel, whose doors are its own
+   (sh-tasks _) (cite 'tasks 'task-doors-on 0)
    ; a .l script's #! line -> the argv it starts under, or () when that is not this
    ; binary (env's love by PATH, a spelled path by stat)
    (sh-shebang S p)
@@ -1527,18 +1532,38 @@
               (sh-readset S f >nms ln (? (j < n) <(delim f ln j n) j) n))))
    (sh-rtrim f s) (:- (go #s) (go k)
     (0 < k && sh-ifw? f (s (k - 1)) ? (go (k - 1)) (snip s 0 k)))
+   ; a mode word, or a prefix of only one: --auto, --greg, --prec
+   (sh-modeof a)
+     (: ks (filter (k \ 2 < #a && #a <= #k && a = snip k 0 #a) (keys sh-modes))
+        (? (two? ks && atom? >ks) (sh-modes <ks)))
+   ; set's options by letter and by -o name, each the shell's flag
+   sh-onames ["allexport" "errexit" "noglob" "nounset" "xtrace"]
+   sh-oflags ['sh-aflag 'sh-eflag 'sh-fflag 'sh-uflag 'sh-xflag]
+   (sh-oflag nm) (:- (go 0) (go i) (i = #sh-onames ? () (sh-onames i = nm ? (sh-oflags i) (go (i + 1)))))
+   (sh-lflag b) (b @ 97 'sh-aflag 101 'sh-eflag 102 'sh-fflag 117 'sh-uflag 120 'sh-xflag _ ())
+   ; a lone -o lists the options, a lone +o as the set lines that make them again
+   (sh-olist S plus)
+     (: (line i) (: nm (sh-onames i) on (S (sh-oflags i))
+                    (? plus ((on ? "set -o " "set +o ") + nm)
+                       (nm + foldl (a \ _ \ a + " ") "" ^(12 - #nm) + (on ? "on" "off"))))
+        (each ^#sh-onames (i \ puts (line i + "\n")), 0))
+   ; a bad option is a special builtin's error: said, status 2, and the end of a script
+   (sh-setbad S msg) (say err ("lush: set: " + msg + "\n"), pin S 'sh-status 2, (? (S 'sh-tty) 2 (sh-leave S 2)))
+   (sh-seto S on nm rest)
+     (? !(string? nm) (sh-olist S !on)
+        (sh-oflag nm @ (f && f != ()) (pin S f on, (sh-setb S) rest)
+           (sh-setbad S (nm + ": invalid option name"))))
    (sh-setb S args)
      (atom? args ? 0
       (: a <args
          (? (a = "--") (pin S 'sh-pos >args, 0)
-            (charm? (sh-modes a)) (sh-setmode S (sh-modes a), (sh-setb S) >args)
+            (charm? (sh-modeof a)) (sh-setmode S (sh-modeof a), (sh-setb S) >args)
             (1 < #a && (a 0 = 45 || a 0 = 43))
-              (:- (go 1) on (a 0 = 45 ? 1 0) (go i)
-               (i = #a ? (sh-setb S >args)
-                (a i @ 101 (pin S 'sh-eflag on)
-                       117 (pin S 'sh-uflag on)
-                       120 (pin S 'sh-xflag on),
-                 go (i + 1))))
+              (:- (go 1 0) on (a 0 = 45 ? 1 0) (go i o)
+               (? (i = #a) (? o (sh-seto S on (? >args <>args ()) (? >args >>args ())) (sh-setb S >args))
+                  (a i = 111) (go (i + 1) 1)               ; o: the next word names an option
+                  (sh-lflag (a i) @ (f && f != ()) (pin S f on, go (i + 1) o)
+                     (sh-setbad S (string (a 0) + string (a i) + ": invalid option")))))
             (pin S 'sh-pos args, 0))))
    (sh-dotb S args)
      (? (atom? args) (cmderr S ". wants a file")
@@ -1882,7 +1907,7 @@
                 spawnmap (sh-spawnv S (st 1)) fm allclose pg fgi)))
          ; no fork: the stage runs as a task on a copy of our state
          !(sh-forkseat? 0)
-          (spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
+          (sh-tasks 0, spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
                     base allclose pg fgi)
          (: p (fork 0)
             (? (p = 0)
@@ -2296,7 +2321,7 @@
    (sh-dirback d) (? (charm? d) (: r (fchdir d) (close d, r)) (chdir d))
    (sh-subsave S _)
      (: s [(sh-dirhold 0) (sh-tabsnap (S 'sh-vars)) (sh-tabsnap (S 'sh-funcs)) (S 'sh-pos) (S 'sh-arg0)
-             [(S 'sh-eflag) (S 'sh-uflag) (S 'sh-xflag)] (environ 0) (S 'sh-subrds)]
+             [(S 'sh-eflag) (S 'sh-uflag) (S 'sh-xflag) (S 'sh-aflag) (S 'sh-fflag)] (environ 0) (S 'sh-subrds)]
         (pin S 'sh-subrds (), s))
    (sh-subback S s)
      (: _ (sh-dirback (s 0), sh-tabback (S 'sh-vars) (s 1), sh-tabback (S 'sh-funcs) (s 2),
@@ -2306,26 +2331,28 @@
            pin S 'sh-subrds (s 7))
         f (s 5)
         (pin S 'sh-eflag (f 0), pin S 'sh-uflag (f 1), pin S 'sh-xflag (f 2),
+         pin S 'sh-aflag (f 3), pin S 'sh-fflag (f 4),
          sh-envback (s 6), 0))
 
    ; --- one line run as a subshell would, for a caller in this image instead of a
    ; spawned sh; sh-subsave's state is restored. -> (1 status), or () for flags not served
-   (sh-oneflags fl)                            ; ("-ec") -> (1 e u x m) | () not ours; m () with no a g p
-     (:- (go fl 0 0 0 ())
-     (go l e u x m)
-       (atom? l ? [1 e u x m]
+   (sh-oneflags fl)                            ; ("-ec") -> (1 e u x m a) | () not ours; m () with no mode
+     (:- (go fl 0 0 0 () 0)
+     (go l e u x m a)
+       (atom? l ? [1 e u x m a]
         (: w <l n #w
-         (n >= 2 && w 0 = 45 ?
-          (:- (ch 1 e u x m)
-           (ch k e2 u2 x2 m2)
-            (n <= k ? (go >l e2 u2 x2 m2)
-             (w k @ 99 (ch (k + 1) e2 u2 x2 m2)      ; c, the command marker
-                   101 (ch (k + 1) 1 u2 x2 m2)
-                   117 (ch (k + 1) e2 1 x2 m2)
-                   120 (ch (k + 1) e2 u2 1 m2)
-                   97 (ch (k + 1) e2 u2 x2 0)         ; a g p, the mode
-                   103 (ch (k + 1) e2 u2 x2 1)
-                   112 (ch (k + 1) e2 u2 x2 2))))))))
+         (? (charm? (sh-modeof w)) (go >l e u x (sh-modeof w) a)   ; --auto, a mode word
+            (n >= 2 && w 0 = 45)
+            (:- (ch 1 e u x m a)
+             (ch k e2 u2 x2 m2 a2)
+              (n <= k ? (go >l e2 u2 x2 m2 a2)
+               (w k @ 99 (ch (k + 1) e2 u2 x2 m2 a2)      ; c, the command marker
+                     97 (ch (k + 1) e2 u2 x2 m2 1)         ; a, allexport
+                     101 (ch (k + 1) 1 u2 x2 m2 a2)
+                     117 (ch (k + 1) e2 1 x2 m2 a2)
+                     120 (ch (k + 1) e2 u2 1 m2 a2)
+                     103 (ch (k + 1) e2 u2 x2 1 a2)        ; g p, the mode
+                     112 (ch (k + 1) e2 u2 x2 2 a2))))))))
    ; f under mode m, sh-mflag and the word verdicts put back after; a () m or the
    ; mode already standing calls f as it is
    (sh-inmode S m f)
@@ -2340,7 +2367,7 @@
         (? (atom? fs) ()
            (: sv (sh-subsave S ())
               _ (pin S 'sh-online (1 + (S 'sh-online)), pin S 'sh-eflag (fs 1),
-                 pin S 'sh-uflag (fs 2), pin S 'sh-xflag (fs 3))
+                 pin S 'sh-uflag (fs 2), pin S 'sh-xflag (fs 3), pin S 'sh-aflag (fs 5))
               ; trap turns sh-leave's scare into the status; any other is said and fails
               r (trap (\ _ (mind (_ \ (sh-inmode S) (fs 4) (_ \ (sh-line S) src)) ()
                                  (\ _ (pin S 'sh-online ((S 'sh-online) - 1),
@@ -2519,7 +2546,7 @@
      (: n #s
         (go i) (i @ ^n () (s i . go (i + 1)))
         (go 0))
-   (sh-histpath _) (cite 'path 'nest 0 + "/run/lush_history")
+   (sh-histpath _) (cite 'path 'rundir 0 + "/lush_history")
    (sh-histload S _)
      (: p (sh-histpath 0)
         (? (two? (stat p))
@@ -2554,10 +2581,21 @@
         (? (two? >l && (<l = <>l)) (sh-uniq >l)
            (<l . sh-uniq >l)))
    (sh-verbnames _) (map string (keys (cite 'verbs 'tab)))
-   (sh-cmds S w)                                  ; command candidates for prefix w
-     (sh-uniq (sort (filter (sh-prefix? w) sh-binames +   ; the dispatch table itself, so none is missed
-                     (? (2 = (sh-mode S) 0) () (filter (sh-prefix? w) (sh-verbnames 0))) +
-                     (catmap (filter (sh-prefix? w) * readdir) (sh-pathdirs ())))))
+   ; smart case: a lowercase letter typed matches either case, any other byte only itself
+   (sh-lower? b) (97 <= b < 123)
+   (sh-blank? s) (:- (go 0) (go i) (i = #s || ((s i = 32 || s i = 9) && go (i + 1))))
+   (sh-iprefix? p s) (: n #p ((n <= #s) && (:- (go 0) (go i) (i = n || ((p i = s i || (sh-lower? (p i) && s i = p i - 32)) && go (i + 1))))))
+   (sh-nocase? S) (sh-vget S "LUSH_COMPLETE_CASE" @ (_ . v) (v != "sensitive") 1)
+   ; w and its mask again, each lowercase letter a live class of its two cases
+   (sh-ifold w m)
+     (foldl (a \ i \ (: b (w i)
+                         (? (sh-lower? b) [(<a + "[" + string b + string (b - 32) + "]") (<>a + "1111")]
+                            [(<a + string b) (<>a + string (m i))])))
+            ["" ""] ^#w)
+   (sh-cmds S p)                                  ; command candidates, by the prefix test p
+     (sh-uniq (sort (filter p sh-binames +   ; the dispatch table itself, so none is missed
+                     (? (2 = (sh-mode S) 0) () (filter p (sh-verbnames 0))) +
+                     (catmap (filter p * readdir) (sh-pathdirs ())))))
    (sh-dirp q) (: st (stat q) (two? st && (16384 = (61440 & (st 2)))))
    ; pathname candidates for the text w and its glob mask, a live ~ unfolded and folded again
    (sh-fileca w m til)
@@ -2599,9 +2637,14 @@
         wd (sh-word s) st <wd q (wd 1) w (wd 2) m (wd 3)
         raw (snip s st #s)
         til (#w && w 0 = 126 && m 0 = 49)
-        (? !#raw ()
+        (? (sh-blank? s) [0 "\t" ()]                    ; a blank line takes a tab
+           (!#raw && sh-cmdpos? s st) ()                 ; no command word yet: nothing
            (: cmdp (sh-cmdpos? s st && sh-rfind w 47 < 0 && !til)
-              cands (? cmdp (sh-cmds S w) (sh-fileca w m til))
+              (cands1 p wm) (? cmdp (sh-cmds S p) (sh-fileca <wm <>wm til))
+              ex (cands1 (sh-prefix? w) [w m])
+              ; exact case first; with none, a lowercase letter takes either case
+              cands (? (two? ex || !(sh-nocase? S) || sh-globby? w m || !(any sh-lower? (map w ^#w))) ex
+                       (cands1 (sh-iprefix? w) (sh-ifold w m)))
               ; a directory keeps its quote open for what follows it
               (pick p) (: d (? cmdp 0 til (sh-dirp (getenv "HOME" + snip p 1 #p)) (sh-dirp p))
                           b (sh-spell p q til)
@@ -2611,7 +2654,7 @@
                  (: cs (map pick cands)
                     com (sh-whole (sh-common cands) <cands)
                     (? (atom? >cands) [#raw (<<cs + <cs 1) cs]
-                       [#raw (? (sh-prefix? w com && #w < #com) (sh-spell com q til) raw) cs]))))))
+                       [#raw (? (sh-iprefix? w com && (#w < #com || w != com)) (sh-spell com q til) raw) cs]))))))
 
    ; --- the loops ---------------------------------------------------------------
    (sh-cooked S buf)
@@ -2681,23 +2724,27 @@
       (n <= k ? [1 c? rest]
        (a k @
           99 (go (k + 1) 1)
-          97 (pin S 'sh-mflag 0, go (k + 1) c?)    ; -a autonomous
+          97 (pin S 'sh-aflag 1, go (k + 1) c?)    ; -a allexport, as set -a
+          102 (pin S 'sh-fflag 1, go (k + 1) c?)   ; -f no glob
           103 (pin S 'sh-mflag 1, go (k + 1) c?)   ; -g gregarious
           112 (pin S 'sh-mflag 2, go (k + 1) c?)   ; -p precarious
           101 (pin S 'sh-eflag 1, go (k + 1) c?)
           117 (pin S 'sh-uflag 1, go (k + 1) c?)
           120 (pin S 'sh-xflag 1, go (k + 1) c?))))
-   sh-usage "usage: sh [-aegpuxc] [--login] [-c CMD [NAME [ARG..]]] [FILE [ARG..]]
+   sh-usage "usage: sh [-aefgpuxc] [--login] [-c CMD [NAME [ARG..]]] [FILE [ARG..]]
   -c CMD            run CMD
+  -a                export every name assigned
   -e                leave on a failing command
+  -f                no glob
   -u                an unset name is an error
   -x                trace what runs
-  -a, --autonomous  our verbs before PATH
+  --autonomous      our verbs before PATH
   -g, --gregarious  our verbs after PATH (the default)
   -p, --precarious  PATH alone, ours never inserted
   --login           a login shell: the profiles are read
-with no mode flag, LUSHFLAGS' last a, g or p sets the mode; `set --autonomous` (and
---gregarious, --precarious) changes it in a running shell
+with no mode flag, LUSHFLAGS' last a, g or p sets the mode (a there is autonomous); `set --autonomous` (and
+--gregarious, --precarious) changes it in a running shell. a mode word may be cut short
+while it stays one: --auto, --greg, --prec
 no file and no -c is a shell: a repl on a tty, cooked script off stdin otherwise"
    (sh-main1 S args)
      (sh-snapign S 0,                           ; first: what our caller had turned off
@@ -2709,7 +2756,7 @@ no file and no -c is a shell: a repl on a tty, cooked script off stdin otherwise
         (: a <args
            (a @- (sh-file S a >args)
             "--login" (pin S 'sh-login 1, (sh-args S) >args)
-              (a && charm? (sh-modes a)) (pin S 'sh-mflag (sh-modes a), (sh-args S) >args)
+              (a && charm? (sh-modeof a)) (pin S 'sh-mflag (sh-modeof a), (sh-args S) >args)
               ; the long forms only: -h is `set -h` in every shell, and -v is `set -v`
               "--help" (puts (sh-usage + "\n"), flush out, quit 0)
               "--version"

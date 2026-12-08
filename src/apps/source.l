@@ -292,7 +292,7 @@
    (seed-cont _) (elem 'love-os (names ()) && (ev 'love-os = 'macos) ? 'macho 'elf)
    ; the OS a cross lay is for, named only where this machine is not a hosted OS (inle): linux
    (seed-os _) (elem 'love-os (names ()) && ev 'love-os @ n
-                  (nom? n && !(elem n '(linux freebsd netbsd)) ? 'linux ()))
+                  (nom? n && !(elem n '(linux freebsd netbsd dragonfly)) ? 'linux ()))
 
    ; a format: android's one app for both abis, raw, so each phone bakes its image on first run
    seed-formats '("apk" "aab")
@@ -518,6 +518,7 @@ else ~/.love), with lush beside it
                (src-vers? <as) (src-vers "nest")
                (say err "love nest: unknown option \(<as)\n", say err nest-usage, quit 2))
             0)
+       _ (cite 'path 'nonest? 0 ? (src-die "nest: no nest (LOVE_NEST is empty)") 0)
        home (getenv "HOME")
        _ (string? home && #home ? 0 (src-die "nest: no HOME"))
        me (selfpath 0)
@@ -536,7 +537,7 @@ else ~/.love), with lush beside it
         0))
 
    ; a binding, not a body: the letrec stays body-less, so every name above is the
-   ; module's -- (cite 'source 'src-arm) for serve and doom -- and the pins still run at load
+   ; module's -- (cite 'source 'src-arm) for serve -- and the pins still run at load
    _ (pins (cite 'verbs 'tab)
       'source source-main
       'src    source-main

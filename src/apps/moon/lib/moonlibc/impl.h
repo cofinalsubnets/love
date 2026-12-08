@@ -72,6 +72,7 @@ static int __love_cas(int volatile *p, int *e, int v, int mo) {
 #endif
 #if defined(__x86_64__) && defined(LvOsTranslate)
 # define LvMac 1                /* macos: mksys's xnu leaves, a mach-o's kernel */
+# define LvDfly 1               /* dragonfly, x64 alone: its own leaves in mksys */
 #endif
 #if defined(__ARM_EABI__) || defined(__i386__)
 extern long __love_sys8(long n, long a, long b, long c, long d, long e, long f, long g, long h);   /* a BSD's mmap: 8 words */
@@ -109,6 +110,7 @@ struct _IO_FILE {
   unsigned char *rb;
   struct _IO_FILE *next;                     /* the open streams past the standard three (stdio/fflush.c) */
   char **mp; size_t *ms;                     /* open_memstream's: buf grows, and every write lays it here */
+  int (*put)(struct _IO_FILE *, void const *, size_t);   /* and its writer, so only a program that opens one links it */
 };
 
 /* freebsd's syscall numbers, machine-independent; os.c pairs them with the canonical.
@@ -1194,6 +1196,31 @@ struct __nb_kevent {                  /* __kevent50's record: 40 bytes, no ext,
   void *udata;
 };
 extern void __love_nbstat(struct __nb_stat const *f, struct stat *st);
+/* ---- dragonfly (osv 5), x64 alone: freebsd's numbers below 400 and most of its records,
+ * netbsd's padded classics (mmap lseek ftruncate, extpread's flags in the pad), its own
+ * stat, dirent and *at spellings (os.c's __love_bsdat) */
+struct __df_stat {                    /* 128 bytes: a 32-bit dev and nlink, mode 16-bit */
+  unsigned long long ino;
+  unsigned int nlink, dev;
+  unsigned short mode, _p0;
+  unsigned int uid, gid, rdev;
+  struct timespec atim, mtim, ctim;
+  long long size, blocks;
+  unsigned int oblksize, flags, gen;
+  int lspare;
+  long long blksize, qspare;
+};
+#if defined(LvOsTranslate) && defined(__x86_64__)
+_Static_assert(sizeof(struct __df_stat) == 128, "dragonfly's stat is 128 bytes");
+#endif
+struct __df_dirent {                  /* getdirentries' record: name at 16, reclen its own sum */
+  unsigned long long ino;
+  unsigned short namlen;
+  unsigned char type, _p0;
+  unsigned int _p1;
+  char name[256];
+};
+extern void __love_dfstat(struct __df_stat const *f, struct stat *st);
 #ifdef LvNbTramp
 extern void __love_nb_sigtramp(void);   /* mksys: the ucontext register; setcontext */
 #endif
@@ -1246,9 +1273,12 @@ extern long __love_macfork(void);
 extern long __love_macpipe(void);          /* the ends as one word, the second high */
 extern void __love_mac_sigtramp(void);
 #endif
+#ifdef LvDfly
+extern long __love_dfpipe2(long fl);       /* dragonfly's pipe2: the ends as one word, the second high */
+#endif
 extern void __love_macstat(struct __mac_stat const *f, struct stat *st);
 extern void __love_macsofl(int fd, long t);   /* SOCK_CLOEXEC/NONBLOCK, by fcntl */
-extern int __love_macat(long n, long *w);   /* an *at call's args, made xnu's: 1 if it was one */
+extern int __love_bsdat(long n, long *w);   /* an *at call's args, made xnu's or dragonfly's: 1 if it was one */
 extern void __love_tiomac(struct __fb_termios const *f, struct __mac_termios *m),
             __love_tiounmac(struct __mac_termios const *m, struct __fb_termios *f);
 
@@ -1290,6 +1320,8 @@ extern char const *__love_progname;
 void __fmtnum(void (*put)(void *, int), void *ctx, unsigned long long v, unsigned base,
               int neg, int prec, int width, int fl, int up);
 int __fmtsgn(int neg, int fl);
+void __fmt_fp(void (*put)(void *, int), void *ctx, void const *v, int ld, int conv,
+              int prec, int width, int fl);
 void __pad(void (*put)(void *, int), void *ctx, int n, int ch), __femit(void *ctx, int c),
      __semit(void *ctx, int c);
 int (*__ctclass(char const *nm, size_t n))(int);

@@ -35,6 +35,23 @@ void __love_nbstat(struct __nb_stat const *f, struct stat *st) {
   st->st_mtim = __love_nbts(f->mtim);
   st->st_ctim = __love_nbts(f->ctim); }
 
+/* ..and dragonfly's */
+void __love_dfstat(struct __df_stat const *f, struct stat *st) {
+  memset(st, 0, sizeof *st);
+  st->st_dev = f->dev;
+  st->st_ino = f->ino;
+  st->st_nlink = f->nlink;
+  st->st_mode = f->mode;
+  st->st_uid = f->uid;
+  st->st_gid = f->gid;
+  st->st_rdev = f->rdev;
+  st->st_size = f->size;
+  st->st_blksize = f->blksize;
+  st->st_blocks = f->blocks;
+  st->st_atim = f->atim;
+  st->st_mtim = f->mtim;
+  st->st_ctim = f->ctim; }
+
 #ifdef __ILP32__
 /* a 32-bit target asks statx and lays its answer across: no stat64 call fills a 64-bit time */
 static dev_t lxdev(unsigned int ma, unsigned int mi) {
@@ -137,6 +154,11 @@ int fstat(int fd, struct stat *st) {
     struct __nb_stat f;
     long r = er(sc2(NR_fstat, fd, (long) &f));
     if (r >= 0) __love_nbstat(&f, st);
+    return (int) r; }
+  if (__love_osv == 5) {
+    struct __df_stat f;
+    long r = er(sc2(NR_fstat, fd, (long) &f));
+    if (r >= 0) __love_dfstat(&f, st);
     return (int) r; }
   return (int) er(sc2(NR_fstat, fd, (long) st)); }
 #endif

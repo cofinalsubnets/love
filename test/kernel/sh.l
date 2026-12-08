@@ -52,7 +52,7 @@
     test (((cite 'view 'view-deep?) 0) = 1) (s1 = "truecolor\n")))
 ; a window's text comes whole: one byte after a last key is that key's; a held key's repeats
 ; in front of it go first, or the new key would read as the held one
-(: d ['down 30] u ['up 30]
+(: d ['down 30] u ['up 30] kwin-lay (cite 'window 'kwin-lay)
    (test (kwin-lay [d] "" = [d])
          (kwin-lay [d] "a" = [d ['text "a"]])
          (kwin-lay [d] "wwa" = [['text "wwa"] d])
@@ -60,7 +60,7 @@
          (kwin-lay () "a" = [['text "a"]])))
 ; a shell here has no process to replace, and exec still runs its word: a driving make's love0
 ; is a script of just that
-(: (r-in a) (cite 'doom 'run-in "/home" a)
+(: (r-in a) (: here (cwd 0) _ (chdir "/home") p (spawn a) st (charm? p ? (wait p) 1) (chdir here, st))
    (test (r-in ["sh" "-c" "exec love -e 0"] = 0)
          (r-in ["sh" "-c" "(exec love -e 0)"] = 0)
          (r-in ["sh" "-c" "exec no-such-word"] = 127)))

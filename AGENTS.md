@@ -24,7 +24,7 @@ Instructions for any coding agent in this tree.
 ; utilities.
 ;
 ; inle runs on x64, a64 and rv64, as wasm, and on several boards, and includes
-; a virtual console, filesystem, and doom port.
+; a virtual console and filesystem.
 ;
 ; the love artifact includes all these components in a single binary together
 ; with a compressed copy of its own source code, which it can use to identically
@@ -144,9 +144,11 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ; - 3 / 2 = 1.5 && 3 // 2 = 1: / returns a float, use // for int
 ; - (-17 % 8) = -1: % and // truncate toward zero; hand-roll floor-mod
 ; - (: a b  b 5 ..) is ";; missing b": every row and the body see every row, and a read before
-;   its row has run takes the outer binding, missing when there is none. a name bound twice in
-;   one `:` is one cell each row updates, so (: (g x) (g x + 10) ..) wraps nothing: it recurs
-;   forever. a module file bakes the same way -- `name value` runs at bake, `(name args)` defers
+;   its row has run takes the outer binding, missing when there is none; a name bound once to a
+;   lambda holds it from the start, so a value row may call a function defined below it. a name
+;   bound twice in one `:` is one cell each row updates, so (: (g x) (g x + 10) ..) wraps
+;   nothing: it recurs forever. a module file bakes the same way -- `name value` runs at bake,
+;   `(name args)` defers
 ; - argument and operand order is unspecified, and interpreted and native code may differ even
 ;   in one run: [(rnd g) (rnd g)] is either order. read a port, cursor or rand draw into
 ;   ordered : rows first
@@ -234,9 +236,11 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/love/holo/mips.l`, `src/love/holo/decode.l`, `test/holo/mipsrun.l`, `test/holo/mipscodec.l`, `test/holo/mipslink.l`, `test/holo/mipsrel.c`, `test/holo/mipsrela.s`, `test/holo/mipsrelg.s`, `test/holo/mipsrelb.c`, `test/holo/mipsrelm.c`, `test/holo/mipstp.c`, `test/gate/mips.sh` -> `test_mips` `test_ccmips`
 - `src/apps/sb/*` -> `test_sb`
 - `src/apps/roster.l` -> `test_roster`
+- `src/apps/uu.l`, `test/proof/uu/*`, `src/love/boot/prel.l`, `src/tools/spec2uu.l`, `test/spec.l` -> `test_uuproof`
 - `src/apps/hearts/*`, `test/gate/hearts-objtool.sh` -> `test_hearts` `test_hearts_boot` `test_hearts_objtool` `test_hearts_x64`
 - `src/inle/a64/*`, `src/inle/mkboot.l`, `src/tools/kflat.l` -> `test_kernel_rpi3`
-- `test_teensy41_board` `test_ch32v203_board` `test_mips_router` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
+- `src/inle/x64/vmx.c`, `test/kernel/vmx.l` -> `test_kernel_vmx`, which boots on a `vt-x` host
+- `test_teensy41_board` `test_ch32v203_board` `test_mips_router` `test_avr328p_board` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
 <!-- /lanes -->
 
 `test_slow` runs last, on the exact tree that lands. The `test_cc%` lanes are pattern rules in `test/test.mk`, so grepping for `^test_cc...:` misses them.

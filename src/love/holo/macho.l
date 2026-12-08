@@ -77,6 +77,7 @@
        _ (map (ob \ map (sy \ two? sy && 0 < sy 3 && elem (sy 1) '(1 2) ? (pin defs <sy 1)) (syms ob)) objs)
        (foldl (\ a ob (foldl (\ a2 sy (two? sy && sy 1 = 2 && sy 3 = 0 && !(defs <sy) && (nelem <sy a2)
                                          && (nelem <sy ldsynth) && !(ld-bracket? <sy)
+                                         && (nelem <sy '("__moon_nofp" "__moon_fp"))   ; mooncc's notes, no imports
                                          ? (a2 + [<sy]) a2))
                              a (syms ob)))
               () objs))
@@ -108,10 +109,11 @@
                           (: k (off + <l - a0)
                              (go >l (k + 8) (le64 (rle64 s k + d) . snip s o k . acc))))))
 
-   (macholink target srcs dyn? dylibs pie ident prod)
+   (macholink target srcs dyn? dylibs pie ident prod gc)
     (: cpu (macho-cpus target)
        _ (two? cpu || scare 'macho-target target)
-       objs0 (map (p \ ld-read <p <>p (peep elf-machines target 0)) srcs)
+       ; --gc-sections as ldlink drops, so the two lay the same set
+       objs0 (map (p \ ld-read <p <>p (peep elf-machines target 0)) srcs @ os (gc ? (ld-gc os ["_start"]) os))
        _ (ld-tls? objs0 ? (scare 'link-tls target))   ; a thread template is ldlink's alone
        wimps (dyn? ? (macho-weak-undefs objs0) ())
        imps (dyn? ? (ld-imports objs0 + wimps) ()) ni #imps
@@ -126,7 +128,7 @@
        ; laid as ldlink lays the same set, so the code is the same bytes: text at its header
        ; room's place in a page, each cut lifting the address a page, the -pie table past the
        ; nifs, and the image's place in a page its data end's
-       ehs (ld-ehsz 0 (5 + ?img?) 1)
+       ehs (ld-ehsz 0 (5 + ?img?) (ld-notesz 62))
        ths (hdrsz + (ehs - hdrsz) % pg @ h (h < hdrsz ? (h + pg) h))
        lay (ldlay objs base ths pg 2)
        end <lay n0 <>lay o0 <>>lay d0 <>>>lay t1 (lay 4) o1 (lay 5)
@@ -142,8 +144,8 @@
        p0 (peep (plt 'base) 1 0)
        _ (each ^ni (k \ pin glo (imps k) [(p0 + 16 * k) 0]))
        ; a "libsys." word an object defines is dyld's to fill, weakly: its code reads it the same
-       ; in every container
-       lsw (filter (n \ starts? n "libsys.") (sort (keys glo)))
+       ; in every container; one --gc-sections dropped is no word
+       lsw (filter (n \ starts? n "libsys." && !((glo n) @ g (2 < #g && g 2 == 'gone))) (sort (keys glo)))
        _ (pin plt 'src (string (catall (map (k \ ld-plt-x64 (p0 + 16 * k) (dend + 8 * k)) ^ni))))
        ent (: e (glo (dyn? ? "__love_main" "_start"))
               o1 <objs
@@ -326,7 +328,7 @@
        ro0 (cmo + ld-align 8 ncm)
        img? (two? im && 0 < im 1)
        base 0
-       hdrsz (ld-ehsz 0 (4 + ?img? + 1) 1)
+       hdrsz (ld-ehsz 0 (4 + ?img? + 1) (ld-notesz 62))
        S (<tx - (base + hdrsz))
        (back a) (a - S)
        rows (map (k \ (: o (ro0 + 10 * k) i (m (o + 8))

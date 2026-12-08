@@ -1,5 +1,6 @@
 #pragma once
-/* ieee-754 binary32 and binary64; mooncc's long double lays as a double, so LDBL_ restates DBL_ */
+/* ieee-754 binary32 and binary64; a long double laid as a double restates DBL_, a binary128, x87
+ * or avr's binary64 one takes the predefines */
 #define FLT_RADIX        2
 #define FLT_ROUNDS       1     /* round to nearest */
 #define FLT_EVAL_METHOD  0     /* each type at its own width */
@@ -42,7 +43,7 @@
 #define LDBL_EPSILON     2.22044604925031308085e-16L
 
 #ifdef __AVR__
-/* avr's double and long double are binary32: DBL_ and LDBL_ restate FLT_ */
+/* avr's double is binary32, and so its long double under -mlong-double=32: DBL_ and LDBL_ restate FLT_ */
 #undef DBL_MANT_DIG
 #undef LDBL_MANT_DIG
 #undef DBL_DIG
@@ -81,4 +82,27 @@
 #define LDBL_EPSILON    ((long double) FLT_EPSILON)
 #undef DECIMAL_DIG
 #define DECIMAL_DIG      9
+#endif
+
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64 || defined __AVR__ && __LDBL_MANT_DIG__ == 53
+#undef LDBL_MANT_DIG
+#undef LDBL_DIG
+#undef LDBL_MIN_EXP
+#undef LDBL_MAX_EXP
+#undef LDBL_MIN_10_EXP
+#undef LDBL_MAX_10_EXP
+#undef LDBL_MAX
+#undef LDBL_MIN
+#undef LDBL_EPSILON
+#undef DECIMAL_DIG
+#define LDBL_MANT_DIG    __LDBL_MANT_DIG__
+#define LDBL_DIG         __LDBL_DIG__
+#define LDBL_MIN_EXP     __LDBL_MIN_EXP__
+#define LDBL_MAX_EXP     __LDBL_MAX_EXP__
+#define LDBL_MIN_10_EXP  __LDBL_MIN_10_EXP__
+#define LDBL_MAX_10_EXP  __LDBL_MAX_10_EXP__
+#define LDBL_MAX         __LDBL_MAX__
+#define LDBL_MIN         __LDBL_MIN__
+#define LDBL_EPSILON     __LDBL_EPSILON__
+#define DECIMAL_DIG      __DECIMAL_DIG__
 #endif

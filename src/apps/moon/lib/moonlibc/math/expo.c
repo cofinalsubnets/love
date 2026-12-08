@@ -7,8 +7,6 @@
 /* ---- the exponent ---- */
 double scalbn(double x, int n) { return ldexp(x, n); }
 double scalbln(double x, long n) { return ldexp(x, n > INT_MAX ? INT_MAX : n < INT_MIN ? INT_MIN : (int) n); }
-long double ldexpl(long double x, int n) { return ldexp(x, n); }
-long double frexpl(long double x, int *e) { return frexp(x, e); }
 int ilogb(double x) {
   if (x != x || x == 0) return INT_MIN;
   if (x - x != 0) return INT_MAX;

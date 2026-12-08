@@ -91,6 +91,16 @@ moonrun -mno-sse -c "$ho/.vns.c" -o "$ho/.vns.o" || fail "mooncc -mno-sse refuse
 # a name spelled like a float register is no float code
 printf 'int f815x(int a){ return a + 1; }\nint g(int a){ return f815x(a); }\n' > "$ho/.fnm.c"
 moonrun -mno-sse -c "$ho/.fnm.c" -o "$ho/.fnm.o" || fail "mooncc -mno-sse took a function named f815x for float code"
+# a float constant made an integer is no float code: a cast, an initializer, an argument, a
+# local set once from a constant (test/cc/419-floatconst.c checks the values)
+printf 'unsigned long mul(unsigned long, unsigned, unsigned);\nint a(int r){ if (r < 0) return -41.25 * 4; return r + (int)(41.25 * 4); }\nunsigned b(unsigned d){ unsigned c = 27e6; return c / d; }\nunsigned long m(unsigned long x){ return mul(x, 3, 1e6); }\nstruct c { unsigned short r, g; };\nvoid h(struct c *o, int k){ unsigned v = 0x3ff; o->r = v; if (k) o->g = v * 0.5; else o->g = 0.22 * v; }\n' > "$ho/.fck.c"
+moonrun -O2 -mno-sse -mno-sse2 -mno-80387 -c "$ho/.fck.c" -o "$ho/.fck.o" || fail "mooncc -mno-sse took a folded float constant for float code"
+# -msse after -mno-sse asks the sse file back, as the kernel's float units do; x87 off leaves x64's float
+printf 'double d(double a){ return a * 2; }\n' > "$ho/.fms.c"
+moonrun -mno-sse -mno-sse2 -mno-80387 -msse -msse2 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused float under -mno-sse .. -msse -msse2"
+moonrun -mno-80387 -c "$ho/.fms.c" -o "$ho/.fms.o" || fail "mooncc refused x64 float under -mno-80387 alone"
+moonrun -mno-sse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took float code under -mno-sse"
+moonrun -mno-sse2 -msse -c "$ho/.fms.c" -o "$ho/.fms.o" 2>/dev/null && fail "mooncc took double code under -msse with -mno-sse2"
 printf 'struct t { int a, b, c; };\nstatic const struct t tab[] = {{1,2,3},{4,5,6},{7,8,9}};\nextern __typeof__(tab) tab_alias __attribute__((alias("tab")));\nint big[7] = {1};\nvoid push(void){ static int q __attribute__((section(".init.data"))) = 3; q++; }\n' > "$ho/.dsz.c"
 moonrun -c "$ho/.dsz.c" -o "$ho/.dsz.o" || fail "mooncc: a sized data object"
 [ "$(readelf -sW "$ho/.dsz.o" | awk '$8 == "tab_alias" {print $3}')" = 36 ] || fail "a data alias's symbol does not carry its table's 36 bytes"
@@ -311,6 +321,12 @@ done
 printf 'int g(void *);\nint f(int c, int n) { return g(c ? __builtin_alloca(n) : 0); }\n' > "$ho/.alr.c"
 moonrun -c "$ho/.alr.c" -o "$ho/.alr.o" 2> "$ho/.alr.log" && fail "an alloca under a parked operand compiled"
 grep -q 'no lane for alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
+# a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
+printf 'int x;\n__attribute' > "$ho/.bat.c"
+timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
+rb=$?
+[ $rb -eq 124 ] && fail "a bare __attribute at the end of input hung the parser"
+[ $rb -ne 0 ] && grep -q 'parse error' "$ho/.bat.log" || fail "a bare __attribute at the end of input was not refused as a parse error (exit $rb)"
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"
@@ -483,6 +499,20 @@ moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1
   && fail "tls: a plain read of gcc's thread-local linked"
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
 
+# gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
+# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S
+for o in 0 2; do
+  $cc_g -O$o -fPIC -fno-plt -c -o "$ho/.gotp$o.o" test/cc/got/peer.c || fail "got: gcc -O$o could not build peer.c"
+  $cc_g -O$o -fPIC -fno-plt -S -o "$ho/.gotp$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S could not build peer.c"
+  moonrun -c -o "$ho/.gotps$o.o" "$ho/.gotp$o.s" > "$ho/.got.log" 2>&1 \
+    || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's got loads"; }
+  for p in gotp gotps; do
+    moonrun -o "$ho/.got$o" test/cc/got/host.c "$ho/.$p$o.o" > "$ho/.got.log" 2>&1 \
+      || { cat "$ho/.got.log" >&2; fail "got: mooncc could not link $p -O$o's got loads"; }
+    "$ho/.got$o" || fail "got: $p -O$o's got loads reach the wrong place under mooncc's link (exit $?)"
+  done
+done
+
 # ms_abi across compilers: gcc's definitions and calls against mooncc's trampolines and shuffles
 $cc_g -O2 -ffreestanding -fno-stack-protector -fno-pie -c -o "$ho/.peerms.o" test/cc/msabi/peer.c \
   || fail "msabi: gcc could not build peer.c"
@@ -536,7 +566,7 @@ printf '__attribute__((section(".data"))) int far(void) { return 7; }\n' > "$ho/
 for t in t16 t32; do
   moonrun -t $t -c -o "$ho/.farbl.o" "$ho/.farbl.c" > /dev/null 2>&1 && moonrun -t $t -c -o "$ho/.farbr.o" "$ho/.farbr.c" > /dev/null 2>&1 \
     || fail "mooncc -t $t the far call"
-  r=$(echo "(borrow 'holo) (: ps [\"$ho/.farbl.o\" \"$ho/.farbr.o\"] (puts (show (trap (_ \\ ldbare32 '$t [['at 0x10000000 'text 'rodata] ['at 0x20000000 'data 'bss]] (map (p \\ [p <>(uread p)]) ps) () () @ _ 'linked) 0 (a \\ b \\ [a b])))))" | "$m" 2>&1)
+  r=$(echo "(borrow 'holo) (: ps [\"$ho/.farbl.o\" \"$ho/.farbr.o\"] (puts (show (trap (_ \\ ldbare32 '$t [['at 0x10000000 'text 'rodata] ['at 0x20000000 'data 'bss]] (map (p \\ [p <>(uread p)]) ps) () () () @ _ 'linked) 0 (a \\ b \\ [a b])))))" | "$m" 2>&1)
   case "$r" in *link-range*far*) ;; *) fail "$t: a bl past its reach linked: $r" ;; esac
 done
 
@@ -581,6 +611,17 @@ moonrun -D ONLY -c -o "$ho/.kinl.o" "$ho/.kinl.c" > /dev/null 2>&1 || fail "moon
 [ "$(objdump -d "$ho/.kinl.o" | grep -c call)" = 0 ] || fail "an unrolled call on a constant stayed a call"
 moonrun -o "$ho/.kinl" "$ho/.kinl.c" || fail "mooncc: the unrolled switch probe linked"
 [ "$("$ho/.kinl")" = "1 0 0 0" ] || fail "an unrolled switch's constant splices answer wrong"
+# under -Os a small counted loop stays a loop, unless its copies are what lets sra seat an array
+printf 'int s8(int const *v) { int s = 0; for (int k = 0; k < 8; k++) s += v[k] * k; return s; }\n' > "$ho/.osu.c"
+printf 'double h3(double const *v) { double a[3]; for (int k = 0; k < 3; k++) a[k] = v[k]; return a[0] * a[1] - a[2]; }\n' > "$ho/.osa.c"
+for o in -O2 -Os; do for p in osu osa; do
+  moonrun $o -c -o "$ho/.$p.o" "$ho/.$p.c" > /dev/null 2>&1 || fail "mooncc $o the $p unroll probe"
+  n=$(objdump -d "$ho/.$p.o" | grep -c '	j[a-z]* ')
+  case $o$p in
+    -Ososu) [ "$n" -gt 0 ] || fail "-Os unrolled a plain counted loop" ;;
+    *) [ "$n" = 0 ] || fail "mooncc $o left the $p probe's loop rolled" ;;
+  esac
+done; done
 # ..and a param the body writes keeps its arg, never its constant
 cat > "$ho/.kinlw.c" <<'EOF'
 #include <stdio.h>
@@ -1494,6 +1535,8 @@ clref 'static void d(int *p){ (void)p; }\nint m(int x){ if (x) goto in; { int k 
   "a jump into the scope of a cleanup variable" "a goto into the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(int x){ switch (x) { int k __attribute__((cleanup(d))) = 1; case 1: return k; } return 0; }\n' \
   "a jump into the scope of a cleanup variable" "a case into the scope was not refused"
+clref 'static void d(int *p){ (void)p; }\nint m(int x){ void *t = &&out; { int k __attribute__((cleanup(d))) = 1; if (x) goto *t; return k; } out: return 0; }\n' \
+  "a jump into the scope of a cleanup variable" "a computed goto out of the scope was not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ int __attribute__((cleanup(d))) a = 1, b = 2; return a + b; }\n' \
   "a cleanup wants one automatic variable" "the specifiers of two declarators were not refused"
 clref 'static void d(int *p){ (void)p; }\nint m(void){ static int k __attribute__((cleanup(d))) = 1; return k; }\n' \
@@ -1739,6 +1782,17 @@ moonrun "$ho/.cc9.c" "$ho/.ccx" > "$ho/.cc9.out" 2>&1
 grep -q "conflicting types for 'foo'" "$ho/.cc9.out" || fail "mooncc redeclared type must refuse: $(head -1 "$ho/.cc9.out")"
 printf 'extern int a[];\nint a[4];\nint x;\nint x = 3;\nint main(void) { return x - 3; }\n' > "$ho/.cc10.c"
 moonrun "$ho/.cc10.c" "$ho/.cc10" > /dev/null 2>&1 && "$ho/.cc10" || fail "mooncc compatible redeclarations"
+# C11 6.7p3: a typedef named again at file scope names the same type, however spelled
+printf 'typedef int w;\ntypedef unsigned int w;\nint main(void) { return 0; }\n' > "$ho/.cc11.c"
+moonrun "$ho/.cc11.c" "$ho/.ccx" > "$ho/.cc11.out" 2>&1
+grep -q "conflicting types for typedef 'w'" "$ho/.cc11.out" || fail "mooncc retyped typedef must refuse: $(head -1 "$ho/.cc11.out")"
+printf 'typedef unsigned long z;\ntypedef unsigned long z;\ntypedef long int y;\ntypedef long y;\nint main(void) { z a = 0; y b = 0; return (int) (a + b); }\n' > "$ho/.cc12.c"
+moonrun "$ho/.cc12.c" "$ho/.cc12" > /dev/null 2>&1 && "$ho/.cc12" || fail "mooncc a typedef named again as itself"
+# stddef.h and stdlib.h lay one wchar_t: unsigned on AAPCS, int on SysV
+printf '#include <stddef.h>\n#include <stdlib.h>\nwchar_t c;\n' > "$ho/.wch.c"
+for t in x64 a64 t32 rv64; do
+  moonrun -t $t -c "$ho/.wch.c" -o "$ho/.wch.o" > "$ho/.wch.out" 2>&1 || fail "mooncc -t $t: stddef.h and stdlib.h disagree on wchar_t: $(head -1 "$ho/.wch.out")"
+done
 # C11 6.7.4p7: plain inline lays no external symbol; extern inline lays it
 printf 'inline int twice(int x) { return 2 * x; }\n' > "$ho/.inl.h"
 printf '#include "%s"\nint a(int x) { return twice(x); }\n' "$ho/.inl.h" > "$ho/.inla.c"
@@ -2553,14 +2607,14 @@ done
 echo "mooncc: a program that names nothing of libc's starts through the runtime's __love_start ok"
 
 # -- the carried runtime is kernel-neutral
-# every hosted kernel takes the carried archive; a warm cache hides a refusal, so ask
-# the binary what it carries, then drop the cache so the clock means something
-for a in x64 a64 rv64 i386 t32a rv32 wasm; do
-  n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$a\")))) 0)" | head -1)
-  case $n in ''|*[!0-9]*) n=0;; esac
-  [ "$n" -gt 100000 ] \
-    || fail "carried runtime: this binary carries no $a archive (runtime-ar answered $n bytes)"
-done
+# the binary carries its own isa's archive, and the other isas' links take the ones make
+# built (-rt); a warm cache hides a refusal, so ask the binary what it carries, then
+# drop the cache so the clock means something
+ra=$(uname -m | sed 's/x86_64/x64/; s/aarch64/a64/; s/riscv64/rv64/')
+n=$(LOVE_NO_IMAGE= "$m" -q -e "(: _ (puts (show (tally (\"\" + cite (quote tree) (quote runtime-ar) \"$ra\")))) 0)" | head -1)
+case $n in ''|*[!0-9]*) n=0;; esac
+[ "$n" -gt 100000 ] \
+  || fail "carried runtime: this binary carries no $ra archive (runtime-ar answered $n bytes)"
 rm -f out/cache/moon/*.a                      # the clock below must measure the carried read
 printf '#include <stdio.h>\nint main(void){ printf("os lane\\n"); return 0; }\n' > "$ho/.os.c"
 for os in linux freebsd netbsd; do
@@ -2593,7 +2647,7 @@ if have qemu-riscv32; then
 fi
 moonrun -t i386 -os netbsd "$ho/.os.c" -o "$ho/.os.i386nb" > /dev/null 2>&1 \
   && fail "carried runtime: -t i386 -os netbsd linked -- it took linux's archive for a BSD"
-echo "mooncc: the carried runtime is kernel-neutral (linux/freebsd/netbsd all take it on x64, a64 and rv64; i386's BSDs still refuse) ok"
+echo "mooncc: the runtime is kernel-neutral (linux/freebsd/netbsd all take the carried one, and rv64's and rv32's the built one; i386's BSDs still refuse) ok"
 # the built runtime: the bootstrap compiler carries no archive, so its link reads the groups
 # make laid (-rt out/rt) where it would compile them. the same members in the same order as
 # the carried archive, so its hello is love's own byte for byte, and no archive is cached for it
@@ -2605,7 +2659,6 @@ moon0 -rt out/rt "$ho/.os.c" -o "$ho/.rt.blt" > "$ho/.rt.say" 2>&1 || fail "buil
 cmp -s "$ho/.rt.car" "$ho/.rt.blt" || fail "built runtime: the hello it links is not the carried runtime's"
 [ "$("$ho/.rt.blt")" = "os lane" ] || fail "built runtime: its hello does not run"
 # a directory short of the roster is said once and the cache answers, with the same bytes
-ra=$(uname -m | sed 's/x86_64/x64/; s/aarch64/a64/; s/riscv64/rv64/')
 rm -rf "$ho/.rt.short"; mkdir -p "$ho/.rt.short/$ra"; cp "out/rt/$ra/ctype.a" "$ho/.rt.short/$ra/"
 moon0 -rt "$ho/.rt.short" "$ho/.os.c" -o "$ho/.rt.sht" > "$ho/.rt.say" 2>&1 || fail "built runtime: a short directory does not fall to the cache"
 [ "$(grep -c 'lacks .* members' "$ho/.rt.say")" = 1 ] || fail "built runtime: a short directory is not said once (got '$(cat "$ho/.rt.say")')"
@@ -2614,3 +2667,28 @@ cmp -s "$ho/.rt.car" "$ho/.rt.sht" || fail "built runtime: the cache's hello is 
 moon0 -rt out/rt -t i386 -os netbsd "$ho/.os.c" -o "$ho/.rt.nb" > /dev/null 2>&1 \
   && fail "built runtime: -t i386 -os netbsd linked -- it took linux's groups for a BSD"
 echo "mooncc: the built runtime answers the bootstrap link (whole or not at all; refused where the carried one is) ok"
+
+# -ffunction-sections -fdata-sections under --gc-sections (an executable's default): a function and a datum nothing reaches
+# leave the link, each from its own section; a used static stays; the program answers as without
+printf '__attribute__((noinline)) static int dead(int x) { return x * 3; }\nstatic const char gonestr[] = "never";\nint gone(int x) { return dead(x) + gonestr[x]; }\nint gonev = 5;\n__attribute__((used)) static int kept(void) { return 9; }\nint livev = 41;\n__attribute__((noinline)) int live(int x) { return x + 1; }\nint main(void) { return live(livev) - 42; }\n' > "$ho/.gcs.c"
+moonrun -ffunction-sections -fdata-sections -c "$ho/.gcs.c" -o "$ho/.gcs.o" || fail "mooncc -ffunction-sections -fdata-sections"
+[ "$(readelf -SW "$ho/.gcs.o" | grep -c '\.text\.')" -ge 4 ] || fail "-ffunction-sections laid no section a function"
+moonrun -Wl,--gc-sections "$ho/.gcs.o" -o "$ho/.gcs" && "$ho/.gcs" || fail "a --gc-sections link of function sections ran wrong"
+moonrun -Wl,--no-gc-sections "$ho/.gcs.o" -o "$ho/.gcs0" || fail "the same object linked whole"
+g=$(readelf -sW "$ho/.gcs" | awk '{print $8}')
+g0=$(readelf -sW "$ho/.gcs0" | awk '{print $8}')
+for n in gone dead gonev gonestr; do
+  echo "$g" | grep -qx "$n" && fail "--gc-sections kept $n, which nothing reaches"
+  echo "$g0" | grep -qx "$n" || fail "the whole link lost $n"
+done
+for n in kept live livev main; do echo "$g" | grep -qx "$n" || fail "--gc-sections dropped $n"; done
+[ "$(wc -c < "$ho/.gcs")" -lt "$(wc -c < "$ho/.gcs0")" ] || fail "--gc-sections dropped no bytes"
+# unasked, a one-step build cuts and drops the dead; a -c object stays whole, as gcc's
+moonrun "$ho/.gcs.c" -o "$ho/.gcs1" && "$ho/.gcs1" || fail "a one-step build of function sections ran wrong"
+readelf -sW "$ho/.gcs1" | awk '{print $8}' | grep -qx gone && fail "a one-step build kept gone, which nothing reaches"
+moonrun -c "$ho/.gcs.c" -o "$ho/.gcsc.o" || fail "mooncc -c the sections program"
+[ "$(readelf -SW "$ho/.gcsc.o" | grep -c '\.text\.')" = 0 ] || fail "-c cut a section a function unasked"
+# an alias laid just before its target shares the target's section
+moonrun -ffunction-sections -fdata-sections -Wl,--gc-sections test/cc/103-alias.c -o "$ho/.gcsal" || fail "mooncc -ffunction-sections: aliases"
+"$ho/.gcsal"; [ $? = 66 ] || fail "-ffunction-sections parted an alias from its target"
+echo "mooncc: -ffunction-sections and -fdata-sections cut a section a name, --gc-sections drops the dead ok"

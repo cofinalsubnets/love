@@ -15,9 +15,6 @@ vapass w1
 vapass al16
 vapass al16m
 varight empty
-wrong ldouble
-wrong ea
-vawrong ldouble
 split flex clang
 split pka clang
 split flexl clang
@@ -26,7 +23,3 @@ vasplit flex clang
 vasplit pka clang
 vasplit flexl clang
 vasplit flexn clang
-layout ldouble.sizeof 8 16
-layout ldouble.align 8 16
-layout ea.sizeof 8 16
-layout ea.align 8 16

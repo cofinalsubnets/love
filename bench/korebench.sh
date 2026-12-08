@@ -439,7 +439,7 @@ printf '%-16s' "sh"
 base=
 for l in $have; do
   case $l in
-    kore)    v=$(med "$m" sh -a "$W/loop.sh") ;;
+    kore)    v=$(med "$m" sh --auto "$W/loop.sh") ;;
     busybox) v=$(med busybox ash "$W/loop.sh") ;;
     gnu)     command -v bash > /dev/null 2>&1 && v=$(med bash "$W/loop.sh") || v=- ;;
     *)       printf '%14s' "-"; continue ;;
@@ -455,7 +455,7 @@ printf '%-16s' "sh +cat"
 base=
 for l in $have; do
   case $l in
-    kore)    v=$(med "$m" sh -a "$W/spawn.sh") ;;
+    kore)    v=$(med "$m" sh --auto "$W/spawn.sh") ;;
     busybox) v=$(PATH=$W/bb:$PATH med busybox ash "$W/spawn.sh") ;;
     gnu)     command -v bash > /dev/null 2>&1 && v=$(med bash "$W/spawn.sh") || v=- ;;
     *)       printf '%14s' "-"; continue ;;
@@ -591,7 +591,7 @@ scale uniq      uniq -c
 # its program on stdin, sh takes it as a file. the sizes are turns, not bytes.
 IN=$W/bc1; a=$(medin "$m" bc); IN=$W/bc2; b=$(medin "$m" bc); IN=$W/bc4; c=$(medin "$m" bc)
 slope "bc (turns)" "$a" "$b" "$c"
-a=$(med "$m" sh -a "$W/sh1"); b=$(med "$m" sh -a "$W/sh2"); c=$(med "$m" sh -a "$W/sh4")
+a=$(med "$m" sh --auto "$W/sh1"); b=$(med "$m" sh --auto "$W/sh2"); c=$(med "$m" sh --auto "$W/sh4")
 slope "sh (turns)" "$a" "$b" "$c"
 echo
 

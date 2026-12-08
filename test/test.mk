@@ -9,18 +9,18 @@
   test_cct32 test_ccport test_clay test_cli test_nest test_cookdiff test_cpio test_cts test_cts_a64 test_tfm test_caja test_gpic test_grap test_chem \
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
-  test_forge test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gc test_gcheck test_gcstress test_gcstress_full \
-  test_gates test_gen test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
+  test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gcheck test_gcstress test_gcstress_full \
+  test_gates test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
-  test_mps2_build test_mps2_wake test_mx test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
-  test_objcopy test_playdate test_proof test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
-  test_refuzz test_reloc32 test_rtall test_root test_roster test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_doomwasm test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
-  test_t32 test_t32sp test_xtensa test_mips test_avr test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
-  test_uuhomgen test_uukind test_uulean test_uumx test_uusplgen test_uuvallaw test_uuwm \
+  test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
+  test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
+  test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
+  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
+  test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
-  uuvallaw uuwm vmret waits test_doomx test_doomx-run test_doomwasm-run test_gcstress_bake test_kernel_uproc test_web test_wgetnet
+  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet
 
 # the gates' laws read a closure made at run time as compiled when made; test/host/glazehot.l
 # reads the default, a compile at its call past glaze.l's hot-calls
@@ -34,30 +34,30 @@ test:
 test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep test_stdinbuf test_stdincorpus test_seat test_cli test_nest test_spin test_cookdiff test_glazebench test_dist test_seed test_roster test_moon test_as test_links test_kernel_wasm test_harp
 
 # the core's gate: test_extra's local, unheavy lanes
-test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm test_uukind \
-	test_gc test_extract test_big test_mx test_tools test_web test_doc test_glaze test_hook test_envimage test_sat \
+test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm test_uukind \
+	test_extract test_big test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
-	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_raw_bake test_drat \
+	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof test_raw_bake test_drat \
 	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_cct32a test_cct16 test_cct32 \
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
-test_extra: test_filemode test_walkroom test_hashrun waits test_front test_proof test_gen test_uugen test_uulean test_uuwm \
-	test_uukind test_gc test_gcheck test_gcstress test_extract test_big test_mx \
-	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_holo test_holowasm test_as \
+test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm \
+	test_uukind test_gcheck test_gcstress test_extract test_big \
+	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_sfdisk test_holo test_holowasm test_as \
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
-	test_uuhomgen test_uusplgen test_uumx test_uuvallaw \
+	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
 	test_cca64 test_cci386 test_cci386m16 test_cct32a test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_ccwasm test_cct16 test_cct32 test_ccport test_cts_a64 test_cts_rv64 test_cts_wasm \
 	test_raw_a64 test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
 	test_virt test_t16 test_t32 test_t32sp test_xtensa test_mips test_avr \
 	test_mps2 test_mps2_t1 test_mps2_wake test_nucleo446_smoke test_rp2040_board test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32_board test_esp32s3_board test_esp32c6_board test_links \
-	test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
+	test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 	test_inle
 
 # $m is the warm love (the baked image); an egg-boot gate sets LOVE_NO_IMAGE=1 itself
@@ -188,7 +188,7 @@ test_front: $(ho)/front $(ho)/frontseat
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
-hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/mus.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/wad.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l
+hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
 hostnif_tests += test/host/manifest.l   # the spreadsheet, raised off /love
 hostnif_tests += test/host/thumbkeys.l   # the arm family's questions, by a hand table
 hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
@@ -201,6 +201,9 @@ hostnif_tests += test/host/xz.l test/host/bz2.l test/host/zstd.l   # the xz, bzi
 hostnif_tests += test/host/crypt.l   # the shadow hashes, against drepper's vectors and libxcrypt
 hostnif_tests += test/host/login.l   # love login over a fake root: accounts, groups, the utmp record
 hostnif_tests += test/host/greet.l test/host/opens.l   # love greet headless: its keys, its box, laid over a saver
+hostnif_tests += test/host/cachedir.l   # where the caches go: LOVE_CACHE, the nest's, or none
+hostnif_tests += test/host/rundir.l     # where run state goes: LOVE_RUN, the nest's run, or not the nest
+hostnif_tests += test/host/nonest.l     # LOVE_NEST= is no nest: readers miss, keepers refuse
 hostnif_tests += test/host/sky.l    # lore's sky: the air's tables, the clouds and the light off them
 hostnif_tests += test/host/pool.l   # the thread pool: widths, LOVE_THREADS and love.l, a fork's child
 hostnif_tests += test/host/init.l   # init's mounts: () is ok, an error says its name
@@ -306,6 +309,10 @@ test_sat: host
 	@cat $(filter-out src/apps/sat/cli.l,$(satfiles)) test/law/sat.l \
 	  | $(gsh) test/gate/run.sh sat "$m" "sat: Stages 1-3 ok|src/apps/sat/dimacs: ok|src/apps/sat/flat: ok"
 	@$(gsh) test/gate/satverb.sh $m
+# `love sfdisk` raised off /love: dumps, round trips, refusals, and util-linux sfdisk's bytes where it is
+test_sfdisk: host
+	@echo TEST src/apps/sfdisk.l + love sfdisk
+	@$(gsh) test/gate/sfdisk.sh $m
 # flat.l's refutations checked by drat-trim (fetched into out/drat; skips offline)
 test_drat: host
 	@cd src/apps/sat && ./dratcheck.sh || { echo "FAIL drat"; exit 1; }
@@ -618,11 +625,12 @@ test_xfixpoint: $(x_o) $(x_seat_o) $(love0) $(ho)/mooncc0.image
 test_fat: dist-fat
 	@sh test/gate/fat.sh $(fat) $a $(xa) $(xqemu) "$(love0)" $(ho) $(xd) $(uname_$(xa))
 # one binary answers every kernel alike, on a bee host with cap freebsd-x64/netbsd-x64 (-a64, -rv64,
-# -arm, -i386 likewise) (or FBSD_SSH/NBSD_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1 adds `love seed` there
-.PHONY: test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
+# -arm, -i386 likewise) or dragonfly-x64 (or FBSD_SSH/NBSD_SSH/DFLY_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1
+# adds `love seed` there
+.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
 # test_OS_ISA: the local half under qemu-user; rv64 hosts are riscv64 guests (the doors are each
 # kernel's number register: linux a7, freebsd t0, netbsd t6), arm and i386 the 64-bit boxes' 32-bit lanes
-test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 \
+test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
 	@$(gsh) test/gate/osbox.sh $(ho) $(love0) $(subst _, ,$(@:test_%=%))
 # macos: a mach-o for the box (cap macos-x64) beside each leg's ELF, the two answering alike
@@ -670,6 +678,11 @@ test_mips: host
 # holo's avr: its table against llvm, its interpreter by the manual's flags and qemu's uno
 test_avr: host
 	@$(gsh) test/gate/avr.sh "$m" $(ho)
+# ..by name, not in test_extra: test/avr's rt.c and isr.c written into an atmega328p's flash through its
+# optiboot, on a host with avr328p-uart, and read off its uart
+test_avr328p_board: host
+	@echo TEST test/avr "(on an atmega328p)"
+	@$(gsh) test/gate/avr328pboard.sh $(ho)/love $(ho)
 # ..by hand, not in test_extra: test_ccmips's hosted programs on a mips-exec box, a router, held to qemu-mips
 test_mips_router: test_ccmips
 	@$(gsh) test/gate/mipsrouter.sh $(ho)/love $(ho)
@@ -890,6 +903,7 @@ test_holo: host
 	@cat test/00-init.l test/law/lds.l | $(gsh) test/gate/run.sh lds "$m" "test/law/lds:"
 	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
 	@cat test/00-init.l test/law/ld.l | $(gsh) test/gate/run.sh ld "$m" "test/law/ld:"
+	@cat test/00-init.l test/law/ldgc.l | $(gsh) test/gate/run.sh ldgc "$m" "test/law/ldgc:"
 	@$(gsh) test/gate/machobind.sh "$m"
 	@$(gsh) test/gate/beorder.sh $m $(ho)
 # the x86-64 assembler (dialect.l's lay over x64.l's table): goldens from /usr/bin/as; asrefuse, dialect, decode, objdump, the x86-64,
@@ -951,16 +965,12 @@ OCAMLOPT ?= $(ocamlopt_at)
 LEAN     ?= $(lean_at)
 # the scratch coqc strews beside a .v, and what an extracted ocaml ref leaves
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
-dclean = rm -f $(foreach n,$1,test/proof/rocq/$n_ref.ml test/proof/rocq/$n_ref.mli test/proof/rocq/$n_drive)
 
 ifeq ($(COQC),)
-test_proof test_gc test_gen test_uugen test_mx:
+test_uugen:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs rocq/coqc)"
 else
-# spec.v -- test/spec.l's headline laws in Rocq, kept for test_gen and test_extract; always
-# `-R . ""` from test/proof/rocq, or its logical name differs
-rocq_kept = test/proof/rocq/spec.vo test/proof/rocq/patch.vo
-# a kept .vo depends on a witness rewritten only when coqc --version changes
+# the built stdlib depends on a witness rewritten only when coqc --version changes
 .PHONY: force_coqc
 force_coqc: ;
 rocq_ver = $(ho)/.coqc-version
@@ -971,30 +981,10 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,spec.v patch.v gc.v gcsize.v extract.v big.v enc.v encmem.v encli.v) \
-  src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
+rocq_srcs = $(addprefix test/proof/rocq/,extract.v big.v) src/tools/uu2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
 coqc = $(COQC) -R $(abspath $(rocq_std))/Stdlib Stdlib
-$(rocq_kept): test/proof/rocq/%.vo: test/proof/rocq/%.v $(rocq_ver) $(rocq_std)/.built
-	@echo TEST test/proof/rocq/$*.v "(coqc)"
-	@cd test/proof/rocq && $(coqc) -q -R . "" $*.v
-test_proof: $(rocq_kept)
-	@echo "test_proof: spec.v + patch.v check (the .vo IS the evidence, so a re-run is quiet)"
-# gc.v -- the minor is sound under a complete barrier, its pause bounded, the drain a fixpoint
-test_gc: $(rocq_std)/.built
-	@echo TEST test/proof/rocq/gc.v "(coqc)"
-	@$(coqc) -q test/proof/rocq/gc.v
-	@echo TEST test/proof/rocq/gcsize.v "(coqc)"
-	@$(coqc) -q test/proof/rocq/gcsize.v
-	@$(call vclean,gc gcsize)
-# src/tools/spec2coq.l turns test/spec.l's numeral facts into gen.v, regenerated every run
-test_gen: host $(rocq_kept)
-	@echo 'LOVE	'test/proof/rocq/gen.v "(src/tools/spec2coq.l on $m)"
-	@$m src/tools/spec2coq.l > test/proof/rocq/gen.v
-	@echo TEST test/proof/rocq/gen.v "(coqc, against spec.v's shared model)"
-	@cd test/proof/rocq && $(coqc) -R . "" gen.v
-	@$(call vclean,gen)
 # src/tools/uu2coq.l: a proof term checked by uu's kernel, re-checked by coqc
 test_uugen: host $(rocq_std)/.built $(uuvc)
 	@echo 'LOVE	'test/proof/rocq/uugen.v "(src/tools/uu2coq.l on $m)"
@@ -1002,21 +992,34 @@ test_uugen: host $(rocq_std)/.built $(uuvc)
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/uugen.v
 	@$(call vclean,uugen)
-# src/love/mx.l modelled in Rocq by src/tools/mx2coq.l, a second derivation beside mx.h
-test_mx: host $(rocq_std)/.built
-	@echo 'LOVE	'test/proof/rocq/mx.v "(src/tools/mx2coq.l on $m)"
-	@cat src/love/mx.l src/tools/mx2coq.l | $m > test/proof/rocq/mx.v
-	@echo TEST test/proof/rocq/mx.v "(the dispatch matrices: band factorization + dispatch commutativity, coqc)"
-	@cd test/proof/rocq && $(coqc) -q mx.v >/dev/null
-	@$(call vclean,mx)
 endif
 
+# x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
+# (test/uuencmem.l) and the immediate load (test/uuencli.l), laid by uu2l. on every case the
+# kernel, the laid code and holo agree, and llvm-mc's decoder reads the laid bytes back
+# each: the uu file, its gate script, its sweep's count, and the two lines that say it passed
+encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm uuencli:encli:512:encli:enclillvm
+test_encver: encver-uu
+.PHONY: encver-uu
+encver-uu: host
+	@echo TEST test/gate/encver.l test/gate/encmem.l test/gate/encli.l "(the laid uu encoders: kernel, holo, llvm-mc)"
+	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
+	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
+	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
+	   cat test/00-init.l test/uu.l $$f test/gate/$$g.l | ENCVER_NOLLVM=$$n $m > out/.$$g.out 2>&1; r=$$?; \
+	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
+	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
+	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \
+	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt out/.enclillvm.txt; \
+	 done; \
+	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm, enclillvm skipped: no llvm-mc)"; fi
+
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
-test_extract test_big test_encver:
+test_extract test_big:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs coqc + ocamlopt)"
 else
 # extract.v's normalizer, extracted to OCaml and fuzzed against ev. run the oracle once into a file
-test_extract: host $(rocq_kept)
+test_extract: host $(rocq_std)/.built
 	@echo TEST test/proof/rocq/extract.v "(coqc extraction -> ocaml ref vs ev)"
 	@cd test/proof/rocq && $(coqc) -R . "" extract.v >/dev/null \
 	  && rm -f normalizer.mli && $(OCAMLOPT) -w -a normalizer.ml oracle_drive.ml -o oracle_drive
@@ -1041,25 +1044,6 @@ test_big: host $(rocq_std)/.built
 	@$(call vclean,big)
 	@rm -f test/proof/rocq/bigref.ml test/proof/rocq/bigref.mli test/proof/rocq/big_drive \
 	  test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.big_oracle.l out/.big_oracle.out
-# reference x86-64 encoders proved to invert decode, extracted and held byte-identical to holo
-encver = enc:1792:reg-direct encmem:6144:memory encli:320:immediate
-test_encver: host $(rocq_std)/.built
-	@echo TEST test/proof/rocq/enc.v test/proof/rocq/encmem.v test/proof/rocq/encli.v "(coqc round-trip proofs -> ocaml refs vs holo, byte-exact)"
-	@cd test/proof/rocq && $(coqc) -q enc.v >/dev/null && $(coqc) -q encmem.v >/dev/null && $(coqc) -q encli.v >/dev/null \
-	  && rm -f enc_ref.mli encmem_ref.mli encli_ref.mli \
-	  && $(OCAMLOPT) -w -a enc_ref.ml enc_drive.ml -o enc_drive >/dev/null \
-	  && $(OCAMLOPT) -w -a encmem_ref.ml encmem_drive.ml -o encmem_drive >/dev/null \
-	  && $(OCAMLOPT) -w -a encli_ref.ml encli_drive.ml -o encli_drive >/dev/null
-	@for s in $(encver); do n=$${s%%:*}; r=$${s#*:}; c=$${r%%:*}; l=$${r#*:}; \
-	   o=out/.$${n}_oracle; \
-	   test/proof/rocq/$${n}_drive > $$o.l; \
-	   { cat src/love/holo/holo.l src/love/holo/x64.l; echo "(borrow 'holo)"; cat $$o.l; } | $m > $$o.out 2>&1; r=$$?; \
-	   { [ $$r -eq 0 ] && grep -q "$$c / $$c PASS" $$o.out; } \
-	     || { echo "FAIL the $$n oracle, $$l (exit $$r):"; cat $$o.out; exit 1; }; \
-	   cat $$o.out; done
-	@$(call vclean,enc encmem encli)
-	@$(call dclean,enc encmem encli)
-	@rm -f test/proof/rocq/*.cmi test/proof/rocq/*.cmx test/proof/rocq/*.o out/.enc_oracle.* out/.encmem_oracle.* out/.encli_oracle.*
 endif
 
 # src/tools/uu2lean.l: the uu corpus re-checked by Lean 4, a second kernel
@@ -1071,11 +1055,8 @@ test_uulean: host $(uuvc)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
-	@echo TEST out/uulean "(lean, a module at a time, each over the ones before)"
-	@: > out/.uulean.out; for f in $$(cat out/uulean/order); do \
-	  LEAN_PATH=out/uulean $(LEAN) -o out/uulean/$$f.olean out/uulean/$$f.lean >> out/.uulean.out 2>&1 \
-	    || { cat out/.uulean.out; exit 1; }; \
-	done; if grep -q sorryAx out/.uulean.out; then cat out/.uulean.out; exit 1; fi
+	@echo TEST out/uulean "(lean: the chain a module at a time, then the leaves' shards side by side)"
+	@sh test/gate/uulean.sh "$(LEAN)" out/uulean
 endif
 
 # random IR via holo against objdump and llvm-mc, and the x86-64 encoder against itself
@@ -1116,6 +1097,20 @@ $(eval $(call uu_corpus,uuhomgen,dest2uu,test/proto/dest.l))   # dest.l's code g
 $(eval $(call uu_corpus,uusplgen,spl2uu,test/proto/spl.l))   # spl.l's call-site compilers
 $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
+# uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
+test_uuproof: host
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l src/tools/spec2uu.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
+	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
+	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/uupatch.l test/uuval.l test/uuvalband.l; \
+	  for f in pull lin gcsize ring spec zbin; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; \
+	  $m src/tools/spec2uu.l 2> out/.spec2uu.err; } \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|spec2uu: ok"
+# prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
+.PHONY: boxgen
+boxgen: host
+	@echo 'LOVE	'src/love/boot/prel.l "(src/tools/boxgen.l)"
+	@(cat test/00-init.l test/uu.l test/uubox.l src/tools/boxgen.l; echo '(boxgen-write "src/love/boot/prel.l")') \
+	  | $m > out/.boxgen.out 2>&1 || { cat out/.boxgen.out; exit 1; }
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
 test_wake: $(ho)/love
@@ -1150,18 +1145,6 @@ test_disk: host $(S)/tools/ktest.l
 test_wgetnet: host
 	@echo TEST test/host/wgetnet.l "(wget over TLS 1.3 to a live peer)"
 	@cat test/00-init.l test/host/wgetnet.l | $(gsh) test/gate/run.sh wgetnet "$m" "wgetnet: ok"
-
-# the doom lanes: their source and IWAD fetched into dl/ first, else a loud skip; then the lane
-test_doomx test_doomwasm:
-	@DL=$(dl) sh test/gate/dl.sh doomgeneric doom1.wad || exit 1; \
-	 if [ -d $(dl)/doomgeneric ] && [ -f $(dl)/doom1.wad ]; then $(MAKE) -s $@-run; \
-	 else sh test/gate/skip.sh gate-skip "$@: skipped (no dl/doomgeneric or dl/doom1.wad: could not fetch them)"; fi
-
-# doom on X under Xvfb: opt-in
-test_doomx-run: $(R)/test/host/doomx.l
-	@$(MAKE) -s host DOOM=1
-	@echo TEST test/host/doomx.l "(doom on X, 300 frames under Xvfb, a held key)"
-	@cat test/00-init.l test/host/doomx.l | $(gsh) test/gate/run.sh doomx "$R/out/doom/love" "doomx: ok"
 
 test_kverb: host
 	@$(MAKE) -s $(k_elf)
@@ -1265,6 +1248,8 @@ inle_x64 = test_disk test_uefi test_uefi_stay test_kboot test_kernel_uproc test_
 inle_wasm = test_kernel_wasm
 inle_a64 = test_kernel_a64 test_kernel_uproc_a64 test_uefi_a64 test_uefi_stay_a64
 test_inle: host
+	@echo TEST test/gate/knifs.l "(the kernel's own words: none bound in the hosted book)"
+	@$m test/gate/knifs.l src/inle/kwords.c
 	@$(MAKE) -s $(src_tree) out/rootfs.tar
 	@rm -rf out/inle && mkdir -p out/inle
 	@$(MAKE) -s inle-rv64
@@ -1329,7 +1314,7 @@ WASMOPT ?= $(wasmopt_at)
 wasmopt_flags = --enable-memory64 --enable-bulk-memory --enable-nontrapping-float-to-int
 holo_wasm = out/.holo.wasm out/.holo2.wasm out/.holo3.wasm
 ifeq ($(NODE),)
-test_kernel_wasm test_doomwasm-run test_seedwasm test_nestwasm test_holowasm:
+test_kernel_wasm test_seedwasm test_nestwasm test_holowasm:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node)"
 else
 # test_kernel_wasm -- the kernel corpus on out/love.wasm's woken image, the (reset) read as the exit.
@@ -1431,50 +1416,6 @@ test_kernel_wasm: host
 	 grep -qx "cprog: ok" out/wasm/cprog.log || { tail -5 out/wasm/cprog.log; echo "FAIL test_kernel_wasm (cprog)"; exit 1; }
 	@echo "  cprog: ok -- a C hello and a C cat, as the process shell and the kernel's run them"
 
-# doom on wasm: draws, sounds, quits from its menu by key (a game deaf to keys outruns --for).
-# DOOM=1 builds in out/doom; then kexec boots it off the origin
-test_doomwasm-run:
-	@$(MAKE) -s wasm DOOM=1
-	@echo TEST test/kernel/doomrun.l "(doom on the wasm seat: a frame, the horn, and quit by key)"
-	@rm -f out/wasm/doom.ppm out/wasm/doom.raw
-	@INLE_RAM=512 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --dump out/wasm/doom.ppm --horn out/wasm/doom.raw \
-	   --after 12 --press "Escape ArrowUp Enter KeyY" --for 60 \
-	   --image out/doom/wasm/love.image $(R)/out/doom/love.wasm test/kernel/doomrun.l \
-	   < /dev/null > out/wasm/doom.log 2>&1 \
-	 && grep -q "I_InitGraphics: DOOM screen size" out/wasm/doom.log \
-	 && grep -q "doomsnd: the horn is open" out/wasm/doom.log \
-	 && test -s out/wasm/doom.ppm && test -s out/wasm/doom.raw \
-	   || { tail -20 out/wasm/doom.log; echo "FAIL test_doomwasm"; exit 1; }
-	@echo "  doomwasm: ok -- drew, sounded, and quit from the menu"
-	@rm -rf out/wasm/origin && mkdir -p out/wasm/origin && cp out/doom/love.wasm out/wasm/origin/doom.wasm
-	@$(MAKE) -s wasm
-	@echo TEST test/kernel/kexec.l "(the machine fetches the doom module off its origin and boots it in place of itself)"
-	@rm -f out/wasm/kexec.ppm
-	@INLE_RAM=512 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --dump out/wasm/kexec.ppm --origin out/wasm/origin \
-	   --after "I_InitGraphics: Auto-scaling" --press "Escape ArrowUp Enter KeyY" --for 300 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/kexec.l \
-	   < /dev/null > out/wasm/kexec.log 2>&1 \
-	 && grep -q "inle: booting /d.wasm" out/wasm/kexec.log \
-	 && grep -q "I_InitGraphics: DOOM screen size" out/wasm/kexec.log \
-	 && grep -q "doom-rc=0" out/wasm/kexec.log && test -s out/wasm/kexec.ppm \
-	   || { tail -20 out/wasm/kexec.log; echo "FAIL test_doomwasm (kexec)"; exit 1; }
-	@echo "  kexec: ok -- fetched, booted, drawn, and quit"
-	@echo TEST test/kernel/sitedoom.l "(love doom boots the origin's prebuilt, and with none goes on to build)"
-	@rm -rf out/wasm/origin0 && mkdir -p out/wasm/origin0 out/wasm/origin/out/doom && cp out/doom/love.wasm out/wasm/origin/out/doom/site.wasm && cp out/doom/wasm/love.image out/wasm/origin/out/doom/site.image
-	@INLE_RAM=512 $(NODE) $(S)/inle/wasm/inle.mjs --fb 640x400 --origin out/wasm/origin \
-	   --after "I_InitGraphics: Auto-scaling" --press "Escape ArrowUp Enter KeyY" --for 150 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/sitedoom.l \
-	   < /dev/null > out/wasm/sitedoom.log 2>&1; \
-	 grep -q "inle: booting /doom-site.wasm and its image" out/wasm/sitedoom.log \
-	 && grep -q "I_InitGraphics: DOOM screen size" out/wasm/sitedoom.log \
-	   || { tail -20 out/wasm/sitedoom.log; echo "FAIL test_doomwasm (sitedoom prebuilt)"; exit 1; }
-	@INLE_RAM=512 $(NODE) $(S)/inle/wasm/inle.mjs --origin out/wasm/origin0 --for 60 \
-	   --image out/wasm/love.image $(R)/out/love.wasm test/kernel/sitedoom.l \
-	   < /dev/null > out/wasm/sitedoom0.log 2>&1; \
-	 grep -q "laying the source" out/wasm/sitedoom0.log && ! grep -q "booting /doom-site" out/wasm/sitedoom0.log \
-	   || { tail -20 out/wasm/sitedoom0.log; echo "FAIL test_doomwasm (sitedoom fallback)"; exit 1; }
-	@echo "  sitedoom: ok -- the prebuilt booted, and with none it went on to build"
-
 # test_seedwasm -- `love seed x64` on wasm, nothing under it. the collector gets an eighth of
 # INLE_RAM; selfpack needs 768. ~6 minutes, opt-in
 test_seedwasm: host
@@ -1511,6 +1452,10 @@ test_holowasm: host
 	@$(NODE) test/holo/loader.mjs out/.holo3.wasm
 	@echo TEST test/gate/wasmdrop.sh "(the wasm link's drop)"
 	@$(gsh) test/gate/wasmdrop.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/wasmsw.sh "(a dense switch is a br_table)"
+	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/nofp.sh "(printf's float door)"
+	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json

@@ -37,7 +37,7 @@ static int os_faultlane(int s, long code) {
 static long os_faultcode(int s, long c) {
   static signed char const fbfpe[] = {0, 2, 1}, mfpe[] = {0, 3, 4, 5, 6, 7, 8, 1, 2},
                            mill[] = {0, 1, 4, 5, 2, 3, 6, 7, 8};
-  if (__love_osv == 2 && s == SIGFPE && c <= 2) return fbfpe[c];
+  if ((__love_osv == 2 || __love_osv == 5) && s == SIGFPE && c <= 2) return fbfpe[c];
   if (__love_osv == 4 && s == SIGFPE && c <= 8) return mfpe[c];
   if (__love_osv == 4 && s == SIGILL && c <= 8) return mill[c];
   return c; }
@@ -53,21 +53,32 @@ static long os_sicode(int s, long c) {
     case 0x10006: return 0x80;   /* SI_KERNEL */
     case 0x10007: return -6;     /* SI_LWP; linux's nearest is SI_TKILL */
     default: return c; }
-  if (__love_osv == 3) switch (c) {
+  if (__love_osv == 3 || __love_osv == 5) switch (c) {   /* dragonfly's band is netbsd's */
     case -3: return -4;          /* SI_ASYNCIO */
     case -4: return -3;          /* SI_MESGQ */
     case -5: return -6;          /* SI_LWP; linux's -5 is SI_SIGIO, a different thing */
     default: return c; }         /* USER, QUEUE and TIMER already agree */
   return c; }
+/* dragonfly sends SIGCHLD with no code or status: the child's state, read by wait6 with
+ * WNOWAIT|WNOHANG (P_PID; exited, stopped, continued), leaving it to be reaped. a child
+ * already reaped keeps the zeros */
+static void dfchld(siginfo_t *o) {
+  int st = 0;
+  if (__love_fb(548, 0, o->si_pid, (long) &st, 0x1f, 0, 0) != o->si_pid) return;
+  if ((st & 0x7f) == 0) o->si_code = CLD_EXITED, o->si_status = (st >> 8) & 0xff;
+  else if ((st & 0xff) == 0x7f) o->si_code = CLD_STOPPED, o->si_status = (int) __love_sigcan((st >> 8) & 0xff);
+  else if (st == 0x13) o->si_code = CLD_CONTINUED, o->si_status = SIGCONT;
+  else o->si_code = st & 0x80 ? CLD_DUMPED : CLD_KILLED, o->si_status = (int) __love_sigcan(st & 0x7f); }
 void __love_sicanon(void const *n, siginfo_t *o) {
   memset(o, 0, sizeof *o);
-  if (__love_osv == 2 || __love_osv == 4) {   /* macos keeps freebsd's head and its sender band */
+  if (__love_osv == 2 || __love_osv == 4 || __love_osv == 5) {   /* macos and dragonfly keep freebsd's head */
     struct __fb_siginfo const *f = n;
     o->si_signo = (int) __love_sigcan(f->signo), o->si_errno = f->err;
     o->si_code = (int) os_sicode(o->si_signo, f->code);
     if (os_faultlane(o->si_signo, o->si_code)) o->si_addr = f->addr;
     else { o->si_pid = f->pid, o->si_uid = f->uid;
-           if (o->si_signo == SIGCHLD) o->si_status = f->status; } }
+           if (o->si_signo == SIGCHLD) o->si_status = f->status; }
+    if (__love_osv == 5 && o->si_signo == SIGCHLD && !o->si_code && o->si_pid > 0) dfchld(o); }
   else if (__love_osv == 3) {
     struct __nb_siginfo const *b = n;
     o->si_signo = (int) __love_sigcan(b->signo), o->si_errno = b->err;

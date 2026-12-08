@@ -32,20 +32,26 @@
    (rapool g) (ragp g + ragf g)
    ; what a call clobbers: the caller-saved gp file and every float register the pool takes, but t32's d8 up
    ; and their odd halves
-   (racl g) (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g)))
-   ; the vregs lo.l mints: %nK on the gp file, %wK on the float file
-   (lomk g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%n\(k)"))
-   (lomkf g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), name "%w\(k)"))
-   ; a symbol orders by its spelling, so a prefix is a range: %n.. and %w.., the float file f0..f9..
-   vn0 (name "%n") vn1 (name "%o") vw0 (name "%w") vw1 (name "%x") vf0 (name "f0") vf1 (name "f:")
-   (lovr? x) (nom? x && (vn0 <= x && x < vn1 || vw0 <= x && x < vw1))
-   (lofr? x) (nom? x && (vw0 <= x && x < vw1 || vf0 <= x && x < vf1))
+   (racl g) (wasm? g && !(abl? g 'wclob) ? '(r0 r1 f0 f1)
+               (lvgp g + (aa32? g ? (filter (r \ !(elem r '(f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30))) (ragf g)) (ragf g))))
+   ; the vregs lo.l mints: %nK on the gp file, %wK on the float file. a mint marks its vreg in the
+   ; fn's 'lovt, a float one in 'lovf too, so a test is a lookup; the laws plant theirs by lomark
+   (lomk g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), lomark g 0 (name "%n\(k)")))
+   (lomkf g) (peep g 'lon 0 @ k (pin g 'lon (k + 1), lomark g 1 (name "%w\(k)")))
+   (lotab g k) (g k @ () (: t {} (pin g k t, t)) t t)
+   (lomark g fl v) (pin (lotab g 'lovt) v 1, (fl ? (pin (lotab g 'lovf) v 1)), v)
+   ; a symbol orders by its spelling, so a prefix is a range: the float file f0..f9..
+   vf0 (name "f0") vf1 (name "f:") vw0 (name "%w") vw1 (name "%x")
+   ; ..and by spelling, where no fn is at hand: lomv's callers
+   (lofr0? x) (nom? x && (vw0 <= x && x < vw1 || vf0 <= x && x < vf1))
+   (lovr? g x) (nom? x && g 'lovt x = 1)
+   (lofr? g x) (nom? x && (g 'lovf x = 1 || vf0 <= x && x < vf1))
    ; the unit's pool as a set, and a call's clobbers in it, laid once per unit
    (rasets g) (g 'rasets @
                  () (: p (rapool g) s [(foldl (t \ r \ pin t r 1) {} p) (filter (r \ elem r p) (racl g))]
                        (pin g 'rasets s, s))
                  s s)
-   (raok? g x) (lovr? x || (<(rasets g)) x)
+   (raok? g x) (lovr? g x || (<(rasets g)) x)
    ; the float forms rdsp does not see: two-address ops, copies, compares, the gp crossings
    rafbin '(addsd subsd mulsd divsd minsd maxsd addss subss mulss divss minss maxss xorpd andpd)
    ; the three-address ops, and those of them that commute
@@ -202,7 +208,7 @@
                ; half too; any other single takes either. two singles at one d's halves clash only
                ; when one of them is wide
                wv {}
-               (wmark x) (lovr? x && lofr? x ? (pin wv (id x) 1) 0)
+               (wmark x) (lovr? g x && lofr? g x ? (pin wv (id x) 1) 0)
                _ (sp64? g ? (map (f \ (two? f && elem <f rawide ? (map wmark >f)
                                         (f @ ('fix . u . d . _) (map wmark (u + d)) _ 0))) fs))
                (wid? x) (peep wv x 0 = 1)
@@ -214,7 +220,7 @@
                (pick l x act) (l @ (r . u) (free? r x act ? r (pick u x act)) _ ())
                (hreg x fl) (filter (r \ elem r fl) (map (y \ y < np ? (nms y) (loc y)) (hint x)))
                ; a spill's weight: its touches, each 8^loop depth, a branch's cold way down to a sixteenth
-               spn (raspans fs) fqw (rafreq fs sc)
+               spn (raspans fs) fqw (rafreq g fs sc)
                wt (foldl (t \ i \ ((vwt spn i @ v (max (v / 16) (min v (fqw i)))) @ w (ud i @ [u d] (map (x \ pin t x (peep t x 0 + w)) (vun u d), t)))) {} ^n)
                (wt? x) (peep wt x 0)
                ; coalescing: a copy's two sides take one interval where their ranges never meet, the
@@ -223,9 +229,9 @@
                rep {} org {} mem {}
                (find x) (rep x @ () x r (find r))
                (rmerge a b) (? (atom? a) b (atom? b) a (<<a < <<b) (<a . rmerge >a b) (<b . rmerge a >b))
-               (cls x) (lofr? (nms x))
+               (cls x) (lofr? g (nms x))
                ; a cmov's two sides never share a register
-               ap (foldl (t \ f \ (f @ (['cmov _ x y] && lovr? x && lovr? y) (: a (id x) b (id y) (pin t a (b . peep t a ()), pin t b (a . peep t b ()))) _ t)) {} fs)
+               ap (foldl (t \ f \ (f @ (['cmov _ x y] && lovr? g x && lovr? g y) (: a (id x) b (id y) (pin t a (b . peep t a ()), pin t b (a . peep t b ()))) _ t)) {} fs)
                (apart? a b) (any (x \ any (y \ elem y (peep ap x ())) (b . peep mem b ())) (a . peep mem a ()))
                ; per file, the vregs live at each position; a merge keeps to where all fit
                pz (foldl (t \ x \ (: c (cls x ? 'f 'g) d (peep t c {})
@@ -249,7 +255,7 @@
                      pin mem a (b . (peep mem b () + peep mem a ())), pin rep b a, pin rmc a 1,
                     wid? b ? (pin wv a 1))))
                cw (sortby (p \ q \ p 2 > q 2)
-                          (catmap (i \ (ft i @ ([('mov || 'movapd || 'movss) a b] && lovr? a && lovr? b)
+                          (catmap (i \ (ft i @ ([('mov || 'movapd || 'movss) a b] && lovr? g a && lovr? g b)
                                                  [[(id a) (id b) (vwt spn i @ v (max (v / 16) (min v (fqw i))))]] _ ())) ^n))
                _ (map (c \ (c @ [x y _] (join x y) _ 0)) cw)
                vs2 (sortby (a \ b \ lo a < lo b || lo a = lo b && a < b) (filter (x \ rep x = ()) vs))
@@ -280,7 +286,7 @@
                                w (mates x w a2 @ ys
                                   (pin loc x (loc w), scan fl u (x . filter (y \ y != w && nelem y ys) a2) (nms w . (map nms ys + sp)))))
                           r (pin loc x r, scan fl u (x . a2) sp))))
-               (fv? x) (lofr? (nms x))
+               (fv? x) (lofr? g (nms x))
                (scan (ragp g) (filter (x \ !(fv? x)) vs2) () () @ 'bad 'bad
                   sg (scan (ragf g) (filter fv? vs2) () sg @ 'bad 'bad
                         sp (: _ (map (x \ pin rg x (org x)) (keys org))
@@ -317,15 +323,15 @@
                                 (pin t v f) _ t)) {} fs)
        (redo v r) (rem v @ [op _ k] [op r k])
        ss (filter (v \ !(two? (rem v))) sp)
-       sl (foldl (t \ v \ pin t v (ssl v @ () (nslot g 8) k k)) {} ss)
+       sl (foldl (t \ v \ pin t v (ssl v @ () (nslot g (cellw g)) k k)) {} ss)
        _ (pin g 'rasls (map sl ss + g 'rasls), dlslot g ss sl)
-       (tmp v) ((lofr? v ? (lomkf g) (lomk g)) @ k (pin nosp k 1, k))
+       (tmp v) ((lofr? g v ? (lomkf g) (lomk g)) @ k (pin nosp k 1, k))
        (go fs c)
         (fs @ ((f . u) && two? >f && rem (f 1) == f) (go u c)
               (([('ld || 'ldsd) v 'r4 o] && sl v = o) . u) (go u c)
               (([('st || 'stsd) 'r4 o v] && sl v = o) . u) (go u c)
-              ((['mov p v] && !(lovr? p) && two? (rem v) && raget c v = ()) . u) ((redo v p) . go u c)
-              ((['mov p v] && !(lovr? p) && elem v sp && raget c v = ()) . u)   ; a fixed register's reload needs no temp, which might take another's
+              ((['mov p v] && !(lovr? g p) && two? (rem v) && raget c v = ()) . u) ((redo v p) . go u c)
+              ((['mov p v] && !(lovr? g p) && elem v sp && raget c v = ()) . u)   ; a fixed register's reload needs no temp, which might take another's
                (['ld p 'r4 (sl v)] . go u c)
               ; t32's odd s-register goes by r12 with the float file full: to and from its slot straight,
               ; a store through s30, as a far slot wants r12 for its address
@@ -333,7 +339,7 @@
                (['movdxr 'f15 'r12] . ['stss 'r4 (sl v) 'f15] . go u (filter (e \ <e != v) c))
               ((['movdxr v r] && aa32? g && elem v sp) . u)
                (['st 'r4 (sl v) r] . go u (filter (e \ <e != v) c))
-              ((['movdrx r v] && aa32? g && elem v sp && !(lovr? r) && raget c v = ()) . u)
+              ((['movdrx r v] && aa32? g && elem v sp && !(lovr? g r) && raget c v = ()) . u)
                (['ld r 'r4 (sl v)] . go u c)
               (f . u)
                (: c0 (f @ ((_ . _) && dlab? f) c (('label || 'call || 'callr) . _) () _ c)
@@ -342,8 +348,8 @@
                       (: us (filter (x \ elem x sp) u0) ds (filter (x \ elem x sp) d0)
                          vs (foldl (a \ x \ elem x a ? a (x . a)) () (us + ds))
                          m (foldl (t \ v \ pin t v (raget c0 v @ () (tmp v) k k)) {} vs)
-                         lds (map (v \ (two? (rem v) ? (redo v (m v)) [(lofr? v ? 'ldsd 'ld) (m v) 'r4 (sl v)])) (filter (v \ raget c0 v = ()) us))
-                         sts (map (v \ [(lofr? v ? 'stsd 'st) 'r4 (sl v) (m v)]) ds)
+                         lds (map (v \ (two? (rem v) ? (redo v (m v)) [(lofr? g v ? 'ldsd 'ld) (m v) 'r4 (sl v)])) (filter (v \ raget c0 v = ()) us))
+                         sts (map (v \ [(lofr? g v ? 'stsd 'st) 'r4 (sl v) (m v)]) ds)
                          c2 (take nk (map (v \ [v (m v)]) vs + filter (e \ nelem <e vs) c0))
                          ((vs @ () [f] _ (lds + [(map (x \ peep m x x) f)] + sts)) + go u c2))
                      _ (f . go u c0)))
@@ -374,22 +380,22 @@
        _ (fix 0)
        ; the entry run: up to the first label, jump, branch, call or return
        k (: (go i) (i < n && (dlab? (ft i) || nelem (hd i) '(label jmp br call callr ret jmpt fix)) ? (go (i + 1)) i) (go 0))
-       dfs (foldl (t \ i \ (raops g (ft i) @ [_ d] (map (x \ pin t x (i . t x)) (filter lovr? d), t) _ t)) {} ^n)
-       outs (foldl (t \ i \ (in? i ? t (raops g (ft i) @ [u d] (map (x \ pin t x 1) (filter lovr? (u + d)), t) _ t))) {} ^n)
+       dfs (foldl (t \ i \ (raops g (ft i) @ [_ d] (map (x \ pin t x (i . t x)) (filter (lovr? g) d), t) _ t)) {} ^n)
+       outs (foldl (t \ i \ (in? i ? t (raops g (ft i) @ [u d] (map (x \ pin t x 1) (filter (lovr? g) (u + d)), t) _ t))) {} ^n)
        vs (filter (v \ outs v && (dfs v @ [i] (i < k) _ ()))
-                  (raund () (catmap (i \ raops g (ft i) @ [_ d] (filter lovr? d) _ ()) ^k)))
+                  (raund () (catmap (i \ raops g (ft i) @ [_ d] (filter (lovr? g) d) _ ()) ^k)))
        ; an asm goto out of the region has no edge to lay copies on
        (? (!(two? vs) || !(any (i \ !(in? i)) ^n) ||
            any (i \ in? i && hd i = 'fix && 4 < #(ft i) && any (j \ !(in? j)) (sc i)) ^n) fs
-          (: tw (foldl (t \ v \ pin t v (lofr? v ? (lomkf g) (lomk g))) {} vs)
+          (: tw (foldl (t \ v \ pin t v (lofr? g v ? (lomkf g) (lomk g))) {} vs)
              _ (pin g 'dltw (map (v \ [(tw v) v]) vs))
-             (cp v) [(lofr? v ? 'movapd 'mov) v (tw v)]
+             (cp v) [(lofr? g v ? 'movapd 'mov) v (tw v)]
              cps (map cp vs)
              (ren f) (f @ (('fix || 'cdef) . _) f (_ . _) (map (x \ peep tw x x) f) f)
              stubs {}
              (stub L) (stubs L @ () (nlab g ".lo" @ T (pin stubs L T, T)) T T)
              ; a fall into a call copies ahead of its argument setup, whose registers the copies may take
-             (setup? i) (dlab? (ft i) || ft i @ ('cuse . _) 1 ((op . d . _) && elem op '(mov movapd movss li la lea)) (!(lovr? d)) _ 0)
+             (setup? i) (dlab? (ft i) || ft i @ ('cuse . _) 1 ((op . d . _) && elem op '(mov movapd movss li la lea)) (!(lovr? g d)) _ 0)
              (back i) (0 < i && in? (i - 1) && setup? (i - 1) ? (back (i - 1)) i)
              pre {}
              _ (map (i \ (in? i && i + 1 < n && !(in? (i + 1)) && setup? i ? (pin pre (back i) 1))) ^n)
@@ -506,7 +512,7 @@
        ; at the entry a param is where it came till the copy off its register: (v reg index)..
        ent (: (go i a)
                (? (n <= i) a
-                  (ft i @ ([('mov || 'movapd || 'movss) v p] && !(lovr? p) && !(any (e \ e 1 = p) a))
+                  (ft i @ ([('mov || 'movapd || 'movss) v p] && !(lovr? g p) && !(any (e \ e 1 = p) a))
                            (go (i + 1) (own v @ () a l (map (b \ [b p i]) l + a)))
                           ((_ . _) && dlab? (ft i)) (go (i + 1) a)
                           _ a))
@@ -531,30 +537,35 @@
                        (go (i + 1) cur () (f . acc)))))))
        (pin g 'dlst (), go 0 'none () ()))
    ; each form's estimated frequency, its block's: one at entry; of a branch's two ways the one
-   ; inside more loops goes 7 in 8, else each half; solved by sweeps, so a loop weighs about 8
-   (rafreq fs sc)
-    (: n #fs
-       bs (rev (rablocks sc n))
+   ; inside more loops goes 7 in 8, else each half; solved by sweeps, so a loop weighs about 8.
+   ; the solve sees only the blocks' ways by ordinal, so g keeps the last and a round that only
+   ; added spill code takes it again
+   (rafreq g fs sc)
+    (: bs (rev (rablocks sc #fs))
        sp (raspans fs)
        (dep i) #(filter (s \ s 0 <= i && i <= s 1) sp)
-       bof {}
-       (fill i e s) (i <= e ? (pin bof i s, fill (i + 1) e s))
-       _ (map (b \ fill (b 0) (b 1) (b 0)) bs)
+       ord {} bof {}
+       (fill i e k) (i <= e ? (pin bof i k, fill (i + 1) e k))
+       _ (foldl (k \ b \ (pin ord (b 0) k, fill (b 0) (b 1) k, k + 1)) 0 bs)
        (ways ss) (ss @ [a] [[a 1]]
                        [a b] (: da (dep a) db (dep b)
                                 (? (da = db) [[a 0.5] [b 0.5]] (db < da) [[a 0.875] [b 0.125]] [[a 0.125] [b 0.875]]))
                        l (map (x \ [x (1 / #l)]) l))
-       inc {}
-       _ (map (b \ map (w \ (w @ [t p] (pin inc t ([(b 0) p] . peep inc t ())))) (ways (sc (b 1)))) bs)
-       fq {}
-       (sweep l d) (l @ ([s _] . u)
-                         (: v (foldl (a \ e \ a + peep fq (e 0) 0 * e 1) (s = 0 ? 1 0) (peep inc s ()))
-                            o (peep fq s 0)
-                            (pin fq s v, sweep u (max d (abs (v - o) / (v + 1)))))
-                        _ d)
-       (fix k) (sweep bs 0 < 0.001 || k = 0 ? 0 (fix (k - 1)))
-       _ (fix 400)
+       ky (map (b \ map (w \ (w @ [t p] [(ord t) p])) (ways (sc (b 1)))) bs)
+       fq (g 'rafk = ky ? (g 'rafv) (rafsolve ky @ v (pins g 'rafk ky 'rafv v, v)))
        (i \ peep fq (bof i) 0))
+   ; ky: per block, its ways [ordinal share] -> per ordinal its frequency
+   (rafsolve ky)
+    (: m #ky
+       inc {}
+       _ (foldl (k \ ws \ (map (w \ (w @ [t p] (pin inc t ([k p] . inc t)))) ws, k + 1)) 0 ky)
+       fq {}
+       (sweep s d) (s < m ? (: v (foldl (a \ e \ a + peep fq (e 0) 0 * e 1) (s = 0 ? 1 0) (inc s))
+                               o (peep fq s 0)
+                               (pin fq s v, sweep (s + 1) (max d (abs (v - o) / (v + 1)))))
+                         d)
+       (fix k) (sweep 0 0 < 0.001 || k = 0 ? 0 (fix (k - 1)))
+       (fix 400, fq))
    ; a vreg split at the calls it outlives, cr: per call those of vs. its slot is written after each
    ; def and read back before each read its register may not hold (a forward must-availability
    ; where a call holds none), or read back after each such call instead, or also written only
@@ -564,8 +575,8 @@
    (rasplit g fs vs cr)
     (: n #fs
        ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
-       (ld v) [(lofr? v ? 'ldsd 'ld) v 'r4 (sl v)]
-       (st v) [(lofr? v ? 'stsd 'st) 'r4 (sl v) v]
+       (ld v) [(lofr? g v ? 'ldsd 'ld) v 'r4 (sl v)]
+       (st v) [(lofr? g v ? 'stsd 'st) 'r4 (sl v) v]
        ud (foldl (t \ i \ pin t i (raops g (ft i) @ [u d] [(filter (x \ elem x vs) u) (filter (x \ elem x vs) d)] _ [() ()])) {} ^n)
        sc (vsucc fs)
        pr (foldl (t \ i \ foldl (t2 \ j \ pin t2 j (i . t2 j)) t (sc i)) {} ^n)
@@ -581,7 +592,7 @@
               (pin aout i o, sw (i + 1) c2)))
        (fix _) (sw 0 0 @ 1 (fix 0) 0)
        _ (two? vs ? (fix 0))
-       fq (two? vs ? (rafreq fs sc))
+       fq (two? vs ? (rafreq g fs sc))
        (has a) (ain a @ 'all () h h)
        ; per vreg its weights: the calls it outlives, its defs, its reads, those reads unheld
        wc {} wd {} wr {} wm {}
@@ -598,7 +609,7 @@
                                    (pin t v (? (a <= b && a <= e) [1 1] (b <= e) [1 0] [0 0])) t)))
                    {} vs)
        ok (filter (v \ two? (plan v)) vs)
-       sl (foldl (t \ v \ pin t v (nslot g 8)) {} ok)
+       sl (foldl (t \ v \ pin t v (nslot g (cellw g))) {} ok)
        (sd? v) (<(plan v)) (rr? v) (plan v 1)
        (at i) (filter (v \ two? (plan v)) (peep cr i ()))
        ; a call's stores go ahead of its cuse, where its argument registers are still live, and
@@ -654,29 +665,31 @@
      (two? (g 'rasls) && !(abl? g 'drl) ? (go fs) fs))
    ; the forms over their registers: a copy onto itself gone, a fix its body; rasubk keeps the use
    ; markers for the passes over registers that read them
-   (rasubk fs loc)
-    (: (sub x) (lovr? x ? (loc x) x)
+   (rasubk g fs loc)
+    (: (sub x) (lovr? g x ? (loc x) x)
        (catmap (f \ (f @ ('fix . _ . _ . fs . _) fs
                          ([('mov || 'movapd || 'movss) a b] && sub a = sub b) ()
                          (_ . _) [(map sub f)]
                          [f])) fs))
    (raunmark fs) (filter (f \ f @ (('cuse || 'cdef) . _) 0 _ 1) fs)
-   (rasub fs loc) (raunmark (rasubk fs loc))
+   (rasub g fs loc) (raunmark (rasubk g fs loc))
    ; dead defs: a pure form whose every def is a vreg no other form reads goes, to a fixpoint.
    ; no flag-setter a branch reads is pure here: lo.l lays a compare before every branch
    rapure (foldl (t \ op \ pin t op 1) {} '(li la lea mov movapd movss negss fimm add sub and or xor imul shl shr sar not neg
                                               sx1 sx2 sx4 zx1 zx2 zx4 set movqxr movdxr movqrx movdrx movqrr movrrq))
    (radce g fs)
-    (: cnt (foldl (t \ f \ (raops g f @ [u _] (foldl (t2 \ x \ (lovr? x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs)
+    (: cnt (foldl (t \ f \ (raops g f @ [u _] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs)
        (own x u) #(filter (y \ y = x) u)
-       (dead? f) (two? f && rapure <f &&
-                  (raops g f @ [u d] (two? d && all (x \ lovr? x && peep cnt x 0 = own x u) d) _ ()))
+       ; a frame read is pure where no name lives in memory, so none is volatile
+       fr (!(two? (g 'lotk)) && !(g 'twice))
+       (dead? f) (two? f && (rapure <f || fr && <f = 'ld && f 2 = 'r4) &&
+                  (raops g f @ [u d] (two? d && all (x \ lovr? g x && peep cnt x 0 = own x u) d) _ ()))
        ; a form that goes gives back its reads, so a walk from the end takes a chain at once
-       (kill f) (raops g f @ [u _] (map (x \ lovr? x ? (pin cnt x (peep cnt x 0 - 1))) u))
+       (kill f) (raops g f @ [u _] (map (x \ lovr? g x ? (pin cnt x (peep cnt x 0 - 1))) u))
        (go fs) (foldl (a \ f \ (dead? f ? (kill f, a) (f . a))) () (rev fs) @ f2 (#f2 < #fs ? (go f2) fs))
        (go fs))
    ; -> forms over registers | 'bad
-   (raall g fs) (raplan g fs @ 'bad 'bad [f2 loc] (rasub f2 loc))
+   (raall g fs) (raplan g fs @ 'bad 'bad [f2 loc] (rasub g f2 loc))
 
    ; -- the laws' checks over a fn's forms: MOON_LOLAW=1 pins what breaks on g 'lolaw --
    ; a physical register but the frame and stack bases
@@ -686,23 +699,30 @@
    ; the forms with a fixed register operand: the count in rcx, a divide's rax
    rafixed '(fix call callr ret shlv shrv sarv div rem udiv urem)
    (raund a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
-   ; -> [forms reads-defs live-in live-out], tablets by index, over names
+   ; -> [forms reads-defs live-in live-out live-out?]: forms and reads-defs tablets by index, live-in
+   ; and live-out an index's names, live-out? a name and an index. a set is a mask, a bit a name
    (ralive g fs)
     (: n #fs ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
        ud (foldl (t \ i \ (raops g (ft i) @ 'bad (pin t i [() ()]) p (pin t i p))) {} ^n)
+       ix {} nms {'l ()}
+       (bit x) (ix x @ () (#(nms 'l) @ k (pins nms 'l (x . nms 'l), pin ix x (1 << k), 1 << k)) b b)
+       (mask l) (foldl (a \ x \ a | bit x) 0 l)
+       um {} dm {}
+       _ (map (i \ (ud i @ [u d] (pin um i (mask u), pin dm i (mask d)))) ^n)
        sc (vsucc fs) lin {} lout {}
        (sw i chg)
         (i < 0 ? chg
-           (: o (foldl (a \ j \ raund a (lin j)) () (sc i))
-              li (ud i @ [u d] (raund u (filter (x \ nelem x d) o)))
-              c2 (#li != #(lin i) ? 1 chg)
+           (: o (foldl (a \ j \ a | peep lin j 0) 0 (sc i))
+              li (um i | (o ^ (o & dm i)))
+              c2 (li != peep lin i 0 ? 1 chg)
               (pin lout i o, pin lin i li, sw (i - 1) c2)))
        (fix _) (sw (n - 1) 0 @ 1 (fix 0) 0)
-       (fix 0, [ft ud lin lout]))
+       (names m) (filter (x \ m & ix x != 0) (nms 'l))
+       (fix 0, [ft ud (i \ names (peep lin i 0)) (i \ names (peep lout i 0)) (x \ i \ peep lout i 0 & peep ix x 0 != 0)]))
    ; a physical register named outside the glue, or live across a form that is not glue (an sp
    ; adjustment is the arm targets' frame teardown)
    (rachkp g fs)
-    (ralive g fs @ [ft ud lin lout]
+    (ralive g fs @ [ft ud lin lout _]
        (catmap (i \ (ft i @ (hd . a)
                        (? (elem hd raglue || elem hd rafixed || elem hd '(lea add sub) && <a = 'sp) ()
                           (filter (raphys? g) a @ () (filter (x \ raphys? g x && elem x (lout i) && nelem x <>(ud i)) (lin i) @
@@ -712,7 +732,7 @@
                ^#fs))
    ; a vreg read where some path reaches without its def: defined-on-entry by a forward fixpoint, top 'all
    (rachkd g fs)
-    (ralive g fs @ [ft ud _ _]
+    (ralive g fs @ [ft ud _ _ _]
        (: n #fs sc (vsucc fs)
           pr (foldl (t \ i \ foldl (t2 \ j \ pin t2 j (i . t2 j)) t (sc i)) {} ^n)
           dout {}
@@ -721,20 +741,20 @@
           (sz s) (s @ 'all -1 _ #s)
           (sw i chg)
            (n <= i ? chg
-              (: o (din i @ 'all 'all s (raund s (filter lovr? <>(ud i))))
+              (: o (din i @ 'all 'all s (raund s (filter (lovr? g) <>(ud i))))
                  c2 (sz o != sz (peep dout i 'all) ? 1 chg)
                  (pin dout i o, sw (i + 1) c2)))
           (fix _) (sw 0 0 @ 1 (fix 0) 0)
           (fix 0,
            catmap (i \ (din i @ 'all ()
-                          s (filter (x \ lovr? x && nelem x s) <(ud i) @ () () vs [['undef vs (ft i)]])))
+                          s (filter (x \ lovr? g x && nelem x s) <(ud i) @ () () vs [['undef vs (ft i)]])))
                   ^n)))
    ; a vreg live across a call, homed in a register the call clobbers
    (rachkc g fs loc)
-    (ralive g fs @ [ft _ _ lout]
+    (ralive g fs @ [ft _ _ lout _]
        (: cs (racl g)
           (catmap (i \ (ft i @ (('call || 'callr) . _)
-                          (filter (x \ lovr? x && elem (loc x) cs) (lout i) @ () () vs [['call (map (x \ [x (loc x)]) vs) (ft i)]])
+                          (filter (x \ lovr? g x && elem (loc x) cs) (lout i) @ () () vs [['call (map (x \ [x (loc x)]) vs) (ft i)]])
                           _ ()))
                   ^#fs)))
    (rachk g fs f2 loc) (rachkp g fs + rachkd g fs + rachkc g f2 loc)

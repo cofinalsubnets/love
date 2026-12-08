@@ -36,15 +36,31 @@
    w-fregs {'f0 0 'f1 1 'f2 2 'f3 3 'f4 4 'f5 5 'f6 6 'f7 7
             'f8 8 'f9 9 'f10 10 'f11 11 'f12 12 'f13 13 'f14 14
             'f15 15 'f16 16 'f17 17 'f18 18 'f19 19}
+   ;; a function that reads ni and nf of its argument registers has those alone for parameters,
+   ;; so the uni numbers are names: w-loc lays one where this function keeps it -- the
+   ;; parameters, the argument registers that are not, the rest in their order. 41 on stay put
+   w-perms {}
+   (w-perm ni nf)
+    (peep w-perms (ni * 16 + nf) () @ p
+       (string? p ? p
+          (pin w-perms (ni * 16 + nf)
+               (string (map (i \ (? (i < 8) (i < ni ? i (i + nf))
+                                    (i < 16) (i - 8 < nf ? (ni + i - 8) (i + 25))
+                                    (i < 41) (i + nf - 8)
+                                    i))
+                            ^57)),
+           w-perms (ni * 16 + nf))))
+   (w-loc i) (w-st 'pm i)
    (w-reg r) (: n (peep w-regs r -1)                 ; r0 is 0, so the miss is -1
-                (? (n < 0) (scare 'wasm-badreg r) (w-uni? 0) (n < 8 ? n (n + 8)) n))
+                (? (n < 0) (scare 'wasm-badreg r) (w-uni? 0) (w-loc (n < 8 ? n (n + 8))) n))
    (w-freg r) (peep w-fregs r -1 @ n
-                 (? (n < 0) (scare 'wasm-badfreg r) (w-uni? 0) (n < 8 ? (n + 8) (n + 33)) (n + 33)))
-   (w-lab _) (w-uni? 0 ? 37 29)
-   (w-A _) (w-uni? 0 ? 38 30)  (w-B _) (w-uni? 0 ? 39 31)  (w-V _) (w-uni? 0 ? 40 32)
+                 (? (n < 0) (scare 'wasm-badfreg r) (w-uni? 0) (w-loc (n < 8 ? (n + 8) (n + 33))) (n + 33)))
+   (w-lab _) (w-uni? 0 ? (w-loc 37) 29)
+   (w-A _) (w-uni? 0 ? (w-loc 38) 30)  (w-B _) (w-uni? 0 ? (w-loc 39) 31)  (w-V _) (w-uni? 0 ? (w-loc 40) 32)
    w-FA 53  w-FB 54
    w-me 55  w-jb 56                          ; a __sigsetjmp caller's activation, and a caught buffer
-   (w-locals n) (w-uni? 0 ? '((21 i64) (1 i32) (3 i64) (14 f64))
+   (w-locals n) (w-uni? 0 ? (peep w-st 'me () @ s (two? s ? [[(29 - <s) 'i64] '(1 i32) '(3 i64) [(22 - <>s) 'f64]]
+                                                       '((21 i64) (1 i32) (3 i64) (14 f64))))
                    [[(29 - n) 'i64] '(1 i32) '(3 i64) '(22 f64)])
    (w-val x) (? (x = 'sp) '((global.get 0)) (reg? x) [['local.get (w-reg x)]] [['i64.const x]])
    (w-set r) (r = 'sp ? '((global.set 0)) [['local.set (w-reg r)]])
@@ -130,9 +146,17 @@
    w-fnbase (1 << 40)
    (w-fnaddr i) (w-fnbase + 8 * i)
    (w-sym x) (peep (peep w-st 'env {}) x ())
-   (w-args e) (w-uni? 0 ? (catmap (i \ [['local.get i]]) (jot 16))
+   ;; a callee's shape, (ni nf ri rf) off the link's 'sg by its index: the argument registers
+   ;; it takes and the answers it leaves. () is the whole sixteen and four, a callr's type
+   (w-sig e) (two? e ? (peep (peep w-st 'sg {}) (e 1) ()) ())
+   (w-res s) (two? s ? (s 2 + 4 * s 3) 10)
+   (w-get i) ['local.get (w-loc i)]
+   (w-put i) ['local.set (w-loc i)]
+   (w-args e) (w-uni? 0 ? (w-sig e @ s (two? s ? (map w-get ^<s + map (i \ w-get (i + 8)) ^<>s) (map w-get ^16)))
                  (catmap (i \ [['local.get i]]) ^(e 2)))
-   (w-rets _) (w-uni? 0 ? [['local.set 9] ['local.set 8] ['local.set 1] ['local.set 0]] [['local.set 0]])
+   (w-rets e) (w-uni? 0 ? (w-sig e @ s (two? s ? (map (i \ w-put (i + 8)) (rev ^(s 3)) + map w-put (rev ^(s 2)))
+                                          [(w-put 9) (w-put 8) (w-put 1) (w-put 0)]))
+                 [['local.set 0]])
    (w-indirect d op) (w-uni? 0 ? (w-args () + w-val d
                                   + [['i64.const w-fnbase] ['i64.sub] ['i64.const 3] ['i64.shr_u]
                                      ['i32.wrap_i64] [op 0 0]])
@@ -148,15 +172,21 @@
    (w-jmp l d) (: labs (peep w-st 'labs {}) j (peep labs l -1)
                   (0 <= j ? (w-jump l d)
                      (w-sym l @ e
-                        (? (two? e && <e = 'fn && w-uni? 0) (w-args e + [['return_call (e 1)]])
+                        ; a return_call's answers are the caller's own; the link sees that they are
+                        (? (two? e && <e = 'fn && w-uni? 0)
+                            (w-res (w-sig e) = w-res (peep w-st 'me ()) ? (w-args e + [['return_call (e 1)]])
+                               (w-args e + [['call (e 1)]] + w-rets e + w-ret 0))
                            (two? e && <e = 'null) '((unreachable))
                            (scare 'wasm-nolabel l)))))
    (w-call x) (w-sym x @ e
-                 (? (x = '__love_wthrow && peep w-st 'tag 0) '((local.get 0) (throw 0))
+                 (? (x = '__love_wthrow && peep w-st 'tag 0) (w-val 'r0 + '((throw 0)))
                     (two? e && <e = 'null) '((unreachable))         ; the C guards the call; reaching it is a trap
                     !(two? e && <e = 'fn) (scare 'wasm-nocall x)
-                    (w-args e + [['call (e 1)]] + w-rets 0)))
-   (w-ret _) (w-uni? 0 ? '((local.get 0) (local.get 1) (local.get 8) (local.get 9) (return)) '((local.get 0) (return)))
+                    (w-args e + [['call (e 1)]] + w-rets e)))
+   (w-ret _) (w-uni? 0 ? (peep w-st 'me () @ s
+                            ((two? s ? (map w-get ^(s 2) + map (i \ w-get (i + 8)) ^(s 3))
+                                [(w-get 0) (w-get 1) (w-get 8) (w-get 9)]) + '((return))))
+                '((local.get 0) (return)))
 
    ;; one IR form, at segment depth d. refused: sys (the kernel is an import, __love_sys), tp,
    ;; raw, the 128-bit lane
@@ -171,6 +201,8 @@
      'mulo (w-mulo (f 1) (f 2) (f 3) (f 5) d)
      ('shl || 'shr || 'sar || 'rol || 'ror || 'shlv || 'shrv || 'sarv || 'rorv)
            (w-val (f 1) + w-val (f 2) + [[(w-alu <f)]] + w-set (f 1))
+     ('ror4 || 'rorv4)                                   ; the 32-bit rotate, zero-extending
+           (w-val (f 1) + '((i32.wrap_i64)) + w-val (f 2) + '((i32.wrap_i64) (i32.rotr) (i64.extend_i32_u)) + w-set (f 1))
      'neg  ([['i64.const 0]] + w-val (f 1) + '((i64.sub)) + w-set (f 1))
      'not  (w-val (f 1) + '((i64.const -1) (i64.xor)) + w-set (f 1))
      'inc  (w-val (f 1) + '((i64.const 1) (i64.add)) + w-set (f 1))
@@ -186,8 +218,15 @@
      'test (pin w-st 'fl 0,
             w-val (f 1) + w-val (f 2) + [['i64.and] ['local.set (w-A 0)] ['i64.const 0] ['local.set (w-B 0)]])
      'set  (w-cond (f 1) + '((i64.extend_i32_u)) + w-set (f 2))
+     'cmov (w-val (f 3) + w-val (f 2) + w-cond (f 1) + '((select)) + w-set (f 2))
      ('jmp || 'jmp8) (w-jmp (f 1) d)
      ('br || 'br8)   (w-cond (f 1) + [['if]] + w-jump (f 2) (d + 1) + [['end]])
+     ;; a table jump here: the loop's own br_table carries each jmpt's labels past its segments
+     ;; ('jx: the lists and where each begins), so the index, held to the list, is the label local
+     'jmpt (: n #(f 3)
+              (base l) (? (atom? l) (scare 'wasm-nojmpt (f 3)) (<(<l) = f 3) (<l 1) (base >l))
+              (w-val (f 1) + '((i32.wrap_i64)) + [['i32.const (n - 1)]] + w-val (f 1) + [['i64.const n]]
+               + '((i64.lt_u) (select)) + [['i32.const (base (peep w-st 'jx ()))] '(i32.add) ['local.set (w-lab 0)] ['br d]]))
      ('ld || 'ld1 || 'ld2 || 'ld4 || 'ldu1 || 'ldu2 || 'ldu4) (w-load <f (w-mem (f 2) (f 3)) (f 1))
      ('st || 'st1 || 'st2 || 'st4) (w-store <f (w-mem (f 1) (f 2)) (f 3))
      'ldx  (w-load 'ld (w-memx (f 2) (f 3) (f 4) (f 5)) (f 1))
@@ -201,9 +240,10 @@
      'push (w-push (f 1))
      'pop  (w-pop (f 1))
      'call (w-call (f 1))
-     'wsj [['local.get 0] ['local.get w-me] '(i64.store 3 0) '(local.get 0) '(global.get 0) '(i64.store 3 8)
-           '(local.get 0) ['i64.const (peep (peep w-st 'labs {}) (f 1) -1)] '(i64.store 3 16) '(i64.const 0) '(local.set 0)]
-     'callr (w-indirect (f 1) 'call_indirect + w-rets 0)
+     'wsj (w-reg 'r0 @ a
+             [['local.get a] ['local.get w-me] '(i64.store 3 0) ['local.get a] '(global.get 0) '(i64.store 3 8)
+              ['local.get a] ['i64.const (peep (peep w-st 'labs {}) (f 1) -1)] '(i64.store 3 16) '(i64.const 0) ['local.set a]])
+     'callr (w-indirect (f 1) 'call_indirect + w-rets ())
      'jmpr  (w-indirect (f 1) 'return_call_indirect)
      'ret  (w-ret 0)
      ;; raw bytes are refused but for an empty asm and gen.l's rv64 sync idioms, on one thread:
@@ -260,7 +300,7 @@
    ;; pass 1, in the IR's order -- the flags mode reads emission order, so every form is
    ;; lowered here and the emission below only arranges. a block is [code kind target cond]:
    ;; kind 'jmp (to a label), 'br (to a label on cond, an i32, else on to the next block),
-   ;; 'fall, 'end (cond the lowered exit: ret, a tail call, a trap)
+   ;; 'sw (a jmpt: to the cond'th of its labels, an i32 in range), 'fall, 'end (cond the lowered exit: ret, a tail call, a trap)
    (w-blocks prog)
     (: labset (w-labels prog)
        labs {}
@@ -272,21 +312,102 @@
                  ((op = 'jmp || op = 'jmp8) && labset (f 1)) (go >l () (mk cur 'jmp (f 1) () . acc))
                  (op = 'br || op = 'br8) (go >l () (mk cur 'br (f 2) (w-cond (f 1)) . acc))
                  (op = 'mulo) (go >l () (mk cur 'br (f 5) (w-mulo-cond (f 1) (f 2) (f 3)) . acc))
+                 (op = 'jmpt) (go >l () (mk cur 'sw (f 3) (w-val (f 1) + '((i32.wrap_i64))) . acc))
                  (elem op '(jmp jmp8 ret jmpr trap)) (go >l () (mk cur 'end () (w-ins f 0) . acc))
                  (go >l (rev (w-ins f 0) + cur) acc))))
        bs (go prog () ())
-       ((map (b \ [<b (b 1) ((b 1) @ ('jmp || 'br) (labs (b 2)) ()) (b 3)]) bs) . labs))
+       ((map (b \ [<b (b 1) ((b 1) @ ('jmp || 'br) (labs (b 2)) 'sw (map labs (b 2)) ()) (b 3)]) bs) . labs))
    (w-abl? nm) (: s (getenv "MOON_ABLATE") t (show nm) n (string? s ? #s 0) m #t   ; nm anywhere in it
                   (go i) (? (n < i + m) 0 (snip s i (i + m) = t) 1 (go (i + 1)))
                   (n ? (go 0) 0))
+   ;; the lowered blocks tidied (MOON_ABLATE=wtidy leaves them as laid): a local set and read
+   ;; back at once is a tee, or neither where nothing reads it after -- at once, or past plain
+   ;; pushes, which then go ahead of the value's own forms; a set nothing reads is a drop, which
+   ;; goes with a plain push ahead of it. liveness is read off the wasm, a bit a local, over the
+   ;; blocks' own edges; a function whose forms carry control of their own is left
+   w-ctl {'if 1 'else 1 'end 1 'block 1 'loop 1 'br 1 'br_if 1 'br_table 1 'try_table 1}
+   ;; what a form pops, where it pushes one and does nothing else
+   w-ar (foldl (t \ o \ pin t o 2)
+               (foldl (t \ o \ pin t o 1)
+                      (foldl (t \ o \ pin t o 0) {} '(local.get i64.const i32.const f64.const global.get))
+                      '(i64.eqz i32.eqz i64.clz i64.ctz i64.popcnt i64.extend8_s i64.extend16_s i64.extend32_s
+                        i64.extend_i32_u i64.extend_i32_s i32.wrap_i64 i64.reinterpret_f64 f64.reinterpret_i64
+                        i32.reinterpret_f32 f32.reinterpret_i32 f64.promote_f32 f32.demote_f64
+                        f64.convert_i64_s f64.convert_i64_u f32.convert_i64_s f32.convert_i64_u
+                        i64.trunc_sat_f64_s i64.trunc_sat_f64_u i64.trunc_sat_f32_s i64.trunc_sat_f32_u
+                        i64.load i64.load8_s i64.load16_s i64.load32_s i64.load8_u i64.load16_u i64.load32_u
+                        f64.load i32.load))
+               '(i64.add i64.sub i64.mul i64.div_s i64.div_u i64.rem_s i64.rem_u i64.and i64.or i64.xor
+                 i64.shl i64.shr_u i64.shr_s i64.rotl i64.rotr i64.eq i64.ne i64.lt_s i64.le_s i64.gt_s
+                 i64.ge_s i64.lt_u i64.le_u i64.gt_u i64.ge_u i32.and i32.or i32.rotr f64.add f64.sub f64.mul f64.div
+                 f32.add f32.sub f32.mul f32.div f64.eq f64.lt f64.le))
+   (w-tidy bs succs)
+    (: n #bs
+       (bit i) (1 << i)
+       (has m i) (0 < (m & bit i))
+       (off m i) (has m i ? (m - bit i) m)
+       ; a run's reads ahead of a write and its writes, onto g k; () where a form carries control
+       ; or names a local past 59
+       (gk l g k) (atom? l ? [g k]
+                    (<l @ f
+                       (!(two? f) ? (gk >l g k)
+                          (<f @ 'local.get (<>f @ i (59 < i ? () (gk >l (has k i ? g (g | bit i)) k)))
+                                ('local.set || 'local.tee) (<>f @ i (59 < i ? () (gk >l g (k | bit i))))
+                                op (peep w-ctl op 0 ? () (gk >l g k))))))
+       gks {} sst {} lin {}
+       _ (foldl (i \ b \ (pin gks i (gk <b 0 0 @ a (two? a ? (gk (b 3) <a (a 1)) ())), pin sst i (succs i), i + 1)) 0 bs)
+       (out i) (foldl (m \ j \ (j < n ? (m | peep lin j 0) m)) 0 (sst i))
+       (pass i ch) (i < 0 ? ch
+                      ((gks i) @ [g k] (: o (out i) v (g | (o - (o & k)))
+                                         (v = peep lin i 0 ? (pass (i - 1) ch) (pin lin i v, pass (i - 1) 1)))))
+       (fix _) (pass (n - 1) 0 ? (fix 0) 0)
+       ; the forms, last first, that push the one value on top and do nothing else -> how many | -1
+       (prod u need m) (? (need = 0) m
+                          (atom? u || 48 < m) -1
+                          (peep w-ar <(<u) -1 @ a (a < 0 ? -1 (prod >u (need - 1 + a) (m + 1)))))
+       ; the plain pushes ahead of a read of i -> how many | -1
+       (lead a i k) (? !(two? a) -1
+                       (<a = ['local.get i]) k
+                       (3 < k) -1
+                       (peep w-ar <(<a) -1 = 0) (lead >a i (k + 1))
+                       -1)
+       ; back over a run: r the forms last first, acc what stays, lv the live set after each of
+       ; acc's, live the one after the point -> [forms live]
+       (back r acc lv live)
+        (atom? r ? [acc live]
+           (: x <r u >r
+              ((two? x ? <x 0) @
+                 'local.get
+                  (<>x @ i (two? acc && <(<acc) = 'drop ? (back u >acc >lv live) (back u (x . acc) (live . lv) (live | bit i))))
+                 'local.set
+                  (: i <>x
+                     k (lead acc i 0)
+                     m (? (k = 0) 0 (0 < k) (prod u 1 0) -1)
+                     (? (0 <= k && 0 <= m)
+                         ((drop k lv) 0 @ la
+                            (back ((has la i ? [['local.tee i]] ()) + take m u + rev (take k acc) + drop m u)
+                                  (drop (k + 1) acc) (drop (k + 1) lv) la))
+                        (has live i) (back u (x . acc) (live . lv) (off live i))
+                        (back u ('(drop) . acc) (live . lv) live)))
+                 'local.tee
+                  (<>x @ i (has live i ? (back u (x . acc) (live . lv) (off live i)) (back u acc lv live)))
+                 ('i64.const || 'i32.const || 'f64.const || 'global.get)
+                  (two? acc && <(<acc) = 'drop ? (back u >acc >lv live) (back u (x . acc) (live . lv) live))
+                 _ (back u (x . acc) (live . lv) live))))
+       ; a block's condition is laid straight after its code, so the two are one run
+       (blk i b) [<(back (rev (b 3) + rev <b) () () (out i)) (b 1) (b 2) ()]
+       (? (any (i \ !(two? (gks i))) ^n) bs
+          (fix 0, rev >(foldl (a \ b \ ((<a + 1) . (blk <a b . >a))) [0] bs))))
    ;; the body, or () where the graph is irreducible
    (w-reloop prog)
-    (: bs <(w-blocks prog) n #bs
-       (succs i) (: b (bs i) nx (i + 1 < n ? [(i + 1)] ())
+    (: bs0 <(w-blocks prog) n #bs0
+       (succs i) (: b (bs0 i) nx (i + 1 < n ? [(i + 1)] ())
                     ((b 1) @ 'jmp [(b 2)]
                             'br  (elem (b 2) nx ? nx ((b 2) . nx))
+                            'sw  (foldl (a \ j \ elem j a ? a (j . a)) () (b 2))
                             'fall nx
                             ()))
+       bs (w-abl? 'wtidy ? bs0 (w-tidy bs0 succs))
        ;; reverse postorder from the entry; what it misses is dead and never laid
        seen {}
        (visit i acc) (seen i ? acc (pin seen i 1, i . foldl (a \ j \ visit j a) acc (succs i)))
@@ -310,7 +431,9 @@
        ;; irreducible, and the dispatch loop keeps that function
        reducible (foldl (\ a u (a && foldl (\ a2 v (a2 && (rk u < rk v || dom? v u))) 1 (succs u))) 1 rpo)
        hds (foldl (t \ v \ pin t v (foldl (\ a u (a || dom? v u)) 0 (pr v))) {} rpo)
-       mgs (foldl (t \ v \ pin t v (2 <= #(filter (u \ !(dom? v u)) (pr v)))) {} rpo)
+       ;; a br_table inlines no target: each wears a block
+       swt (foldl (t \ i \ ((bs i) 1 = 'sw ? (foldl (t2 \ j \ pin t2 j 1) t ((bs i) 2)) t)) {} rpo)
+       mgs (foldl (t \ v \ pin t v (peep swt v 0 || 2 <= #(filter (u \ !(dom? v u)) (pr v)))) {} rpo)
        (hd? v) (peep hds v 0)  (mg? v) (peep mgs v 0)
        (merge-kids x) (filter (v \ v != 0 && mg? v && idom v = x) (rev rpo))   ; last in order outermost
        ;; the emission. ctx: the labels open around the point, innermost first --
@@ -331,6 +454,8 @@
            ((b 1) @ 'jmp  (branch x (b 2) ctx)
                    'fall (branch x nx ctx)
                    'end  (b 3)
+                   'sw   (map (y \ depth (dom? y x ? ('loop . y) ('block . y)) ctx 0) (b 2) @ ds
+                            (b 3 + [['br_table ds (ds (#ds - 1))]]))
                    'br   (: t (b 2) cc (b 3)
                             (? (t = nx) (cc + '((drop)) + branch x nx ctx)
                                (needs-br? x t) (cc + [['br_if (depth (dom? t x ? ('loop . t) ('block . t)) ctx 0)]] + branch x nx ctx)
@@ -349,7 +474,7 @@
     ('((global.get 1)) + [['local.tee w-me]] + '((i64.const 1) (i64.add) (global.set 1) (loop) (block i64) (try_table void ((0 0))))
      + body
      + '((end) (unreachable) (end)) + [['local.set w-jb] ['local.get w-jb] '(i64.load 3 0) ['local.get w-me] '(i64.eq) '(if void)
-        ['local.get w-jb] '(i64.load 3 24) '(local.set 0)
+        ['local.get w-jb] '(i64.load 3 24) ['local.set (w-reg 'r0)]
         ['local.get w-jb] '(i64.load 3 8) '(global.set 0)
         ['local.get w-jb] '(i64.load 3 16) '(i32.wrap_i64) ['local.set (w-lab 0)] '(br 1) '(end)
         ['local.get w-jb] '(throw 0) '(end) '(unreachable)])
@@ -357,6 +482,7 @@
    (wasm-fn prog0 mode env)
     (: uni (mode = 'uni)
        _ (pin w-st 'uni (uni ? 1 0)) _ (pin w-st 'fl 0) _ (pin w-st 'env env)
+       _ (pin w-st 'pm (peep w-st 'me () @ s (two? s ? (w-perm <s <>s) (w-perm 8 8))))
        _ (pin w-st 'labs {})
        sj (uni && peep w-st 'tag 0 && elem '(call __sigsetjmp) prog0)
        prog (sj ? (w-sjsites prog0 0) prog0)
@@ -365,9 +491,12 @@
           (: _ (pin w-st 'fl 0)
              s (w-segs prog) segs <s k (#segs - 1)
              _ (pin w-st 'labs >s)
+             jls (foldl (a \ f \ (two? f && <f = 'jmpt && !(elem (f 3) a) ? (f 3 . a) a)) () prog)
+             jx (rev >(foldl (a \ ls \ ((<a + #ls) . ([ls <a] . >a))) [(k + 1)] (rev jls)))
+             _ (pin w-st 'jx jx)
              (seg j) (catmap (f \ (w-ins f (k - j))) (segs j))
              loop ('((loop)) + catmap (_ \ '((block))) ^(k + 1)
-                   + [['local.get (w-lab 0)] ['br_table ^(k + 1) 0]]
+                   + [['local.get (w-lab 0)] ['br_table (map (j \ j) ^(k + 1) + catmap (e \ map (l \ peep >s l 0) <e) jx) 0]]
                    + catall (map (j \ ('((end)) + seg j)) ^(k + 1))
                    + '((end) (unreachable)))
              ((w-locals (uni ? 0 mode) + (sj ? '((2 i64))))
@@ -408,6 +537,7 @@
                 ('la || 'lar) [<f (f 1) (m (f 2))]
                 'br [<f (f 1) (m (f 2))]
                 'mulo [<f (f 1) (f 2) (f 3) (f 4) (m (f 5))]
+                'jmpt [<f (f 1) (f 2) (map m (f 3))]
                 'raw [<f (map (x \ (two? x && <x = 'fix ? [<x (x 1) (x 2) (m (x 3)) (x 4)] x)) (f 1))]
                 f)))
    ;; the noms a stream defines (its labels) and the ones it names
@@ -477,6 +607,7 @@
        (? !(two? r && two? <r) () (two? h) (wo-fill <r (wo-blobs text >(<h) (<>h + <<h))) <r))
    ;; opts: 'imports (name ..) the functions the environment supplies; 'exports (name ..) | 'all,
    ;; and under a list 'exports? (name ..), exported where defined; a list drops what it cannot reach;
+   ;; 'offers (name ..), exported where the drop kept it, and no root;
    ;; 'stack bytes; 'base addr; 'marker the drop's marker, reach unless a law hands another: the
    ;; laws' door. an input is a tu, or its text -- read here, so the link holds
    ;; one copy of the program
@@ -624,19 +755,86 @@
                   (ff s) (seen s @ () (pin seen s 1, two? (syms (nom s))))
                   ; a named list: each must stand; an 'exports? name rides only where defined
                   (e = 'all ? (catmap (p \ filter ff (p 1)) parts)
-                     (e + filter (s \ two? (syms (nom s))) (peep opts 'exports? ()))))
+                     (map (s \ pin seen s 1) e, e + filter ff (peep opts 'exports? () + peep opts 'offers ()))))
        _ (pin w-st 'tag (two? (syms '__love_wthrow)))
+       ;; 8. the shapes. under its label a function wears gen.l's (sig ni nf ri rf): the argument
+       ;; registers it reads, the answers it leaves. one with none, or whose address code or data
+       ;; takes, keeps the whole sixteen and four, a callr's type. a tail call is a return_call,
+       ;; whose answers are the caller's own: functions a jmp joins share the wider answers, and
+       ;; one with a jmpr leaves all four. MOON_ABLATE=wsig reads no sig
+       nfn #fns
+       (sig? fm) (two? fm && two? <fm && <(<fm) = 'sig)
+       nosig (w-abl? 'wsig)
+       (fnix x) (peep syms x () @ e (two? e && <e = 'fn ? (e 1) -1))
+       tk {} jr {} sg0 {}
+       (take x) (fnix x @ j (0 <= j ? (pin tk j 1) 0))
+       (scan i a f)
+        (!(two? f) ? a
+           (<f @ ('la || 'lar) (take (f 2), a)
+                 'lapool (take (f 1), a)
+                 'raw (two? (f 1) ? (map (x \ (two? x && <x = 'fix ? (take (x 3)) 0)) (f 1), a) a)
+                 ('jmp || 'jmp8) (fnix (f 1) @ j (0 <= j ? ((i . j) . a) a))
+                 'jmpr (pin jr i 1, a)
+                 a))
+       el >(foldl (a \ f \ (: i (ni + <a) fm (f 1)
+                            hd (sig? fm)
+                            _ (hd && !nosig ? (pin sg0 i >(<fm)) 0)
+                            ((<a + 1) . foldl (scan i) >a (hd ? >fm fm))))
+                  '(0) fns)
+       _ (map take (keys ({} @ t (map (d \ (w-refs d t)) dlanes, t))))
+       rs {}
+       _ (map (i \ (pin rs i (two? (sg0 i) && !(tk i) && !(jr i) ? (sg0 i 2 + 4 * sg0 i 3) 10))) ^(ni + nfn))
+       (wide a b) (max (a % 4) (b % 4) + 4 * max (a // 4) (b // 4))
+       (rfix _) (foldl (ch \ e \ (: a (rs <e) b (rs >e) j (wide a b)
+                                   (a = j && b = j ? ch (pin rs <e j, pin rs >e j, 1))))
+                       0 el ? (rfix 0) 0)
+       _ (rfix 0)
+       sg {}
+       _ (map (i \ (two? (sg0 i) && !(tk i) ? (pin sg i [(sg0 i 0) (sg0 i 1) (rs i % 4) (rs i // 4)]) 0)) ^(ni + nfn))
+       _ (pin w-st 'sg sg)
+       ;; one type a shape, in the functions' order
+       (tykey s) (s 0 + 9 * s 1 + 81 * s 2 + 243 * s 3)
+       tyix {}
+       tys (rev (foldl (a \ k \ (sg (ni + k) @ s
+                                  (!(two? s) || 0 < peep tyix (tykey s) 0 ? a
+                                     (pin tyix (tykey s) (2 + #a), s . a))))
+                       () ^nfn))
+       (tyof i) (sg i @ s (two? s ? (tyix (tykey s)) 0))
        ;; each function lowered and encoded as it comes, a body a string from here on
-       funcs (map (f \ (wasm-fn (f 1) 'uni syms @ r [0 (wentry <r >r)])) fns)
-       {'types '(((i64 i64 i64 i64 i64 i64 i64 i64 f64 f64 f64 f64 f64 f64 f64 f64) (i64 i64 f64 f64)) ((i64) ()))
+       funcs (rev >(foldl (a \ f \ (: i (ni + <a) fm (f 1)
+                                     _ (pin w-st 'me (sg i))
+                                     ((<a + 1) . (wasm-fn (sig? fm ? >fm fm) 'uni syms @ r [(tyof i) (wentry <r >r)]) . >a)))
+                          '(0) fns))
+       _ (pins w-st 'me () 'sg {})
+       ;; the face stays the whole sixteen and four, what a host calls and a process lays in the
+       ;; table: an export of a narrower function names a wrapper that hands on what it reads
+       ;; and fills the answers out
+       th {}
+       wraps (rev (foldl (a \ x \ (: i (symidx (nom x)) s (sg i)
+                                    (!(two? s) || 0 < peep th i 0 ? a
+                                       (: c (s 2) d (s 3)
+                                          (pin th i (ni + nfn + #a),
+                                           [0 (wentry ()
+                                                (map (j \ ['local.get j]) ^<s + map (j \ ['local.get (j + 8)]) ^<>s
+                                                 + [['call i]]
+                                                 + (c < 2 && 0 < d ? (map (j \ ['local.set (j + 8)]) (rev ^d)
+                                                                      + map (j \ ['local.get j]) (filter (j \ c <= j) '(0 1))
+                                                                      + '((local.get 8) (local.get 9)))
+                                                      (map (j \ ['local.get j]) (filter (j \ c <= j) '(0 1))
+                                                       + map (j \ ['local.get (j + 8)]) (filter (j \ d <= j) '(0 1))))))]
+                                           . a)))))
+                         () exports))
+       (face x) (symidx (nom x) @ i (peep th i i))
+       {'types ('(((i64 i64 i64 i64 i64 i64 i64 i64 f64 f64 f64 f64 f64 f64 f64 f64) (i64 i64 f64 f64)) ((i64) ()))
+                + map (s \ [(map (_ \ 'i64) ^<s + map (_ \ 'f64) ^<>s) (map (_ \ 'i64) ^(s 2) + map (_ \ 'f64) ^(s 3))]) tys)
         'tags (peep w-st 'tag 0 ? '(1))
         'imports (map (x \ ["env" (show x) '(func 0)]) imps)
-        'funcs funcs
-        'table (ni + tally fns) 'elem ^(ni + tally fns)
+        'funcs (funcs + wraps)
+        'table (ni + nfn) 'elem ^(ni + nfn)
         'memory [pages]
         'globals [['i64 1 [['i64.const sp0]]] ['i64 1 [['i64.const 1]]]]
         ; the table too, which a process re-aims at its own doors (proc.mjs)
-        'exports (map (s \ [s 'func (symidx (nom s))]) exports + '(("mem" memory 0) ("table" table 0)))
+        'exports (map (s \ [s 'func (face s)]) exports + '(("mem" memory 0) ("table" table 0)))
         'data [(base . string img)]
         'names (map (i \ [i (show (imps i))]) ^ni + map (i \ [(i + ni) (show (fns i 0))]) (jot #fns))
         'start -1}))

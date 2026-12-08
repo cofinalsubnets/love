@@ -157,7 +157,7 @@ static flo_t rz_moon(struct rz const *r, flo_t lx, flo_t ly, flo_t lz, flo_t v) 
  for (intptr_t i = 0; i < r->nb && v > 0; i++) {
   flo_t const *b = r->bl[i], dx = (lx - b[0]) / b[3], dy = (ly - b[1]) / b[3], d = love_sqrt(dx * dx + dy * dy),
               t = (lz - b[2]) / b[4], w = (flo_t) 0.08 + (flo_t) 0.02 * t;
-  if (d >= 1 + w || (d * d < 1 && t * t <= 1 - d * d + (flo_t) 0.02) || t <= 0) continue;   // ..beside it, before it, or on it
+  if (d >= 1 + w || t <= 0) continue;   // ..beside it or before it: its own far side, lit none by the moon, as well
   flo_t const u = (d - (1 - w)) / (2 * w);
   v *= u <= 0 ? 0 : u * u * (3 - 2 * u); }
  if (r->sp[0] > 0) {

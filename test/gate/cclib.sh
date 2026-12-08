@@ -1,7 +1,9 @@
 # test/gate/cclib.sh -- the C gates' shared helpers, dotted after skip.sh.
-# fail reads $name; moonrun runs love $m's mooncc, moonc the one in $ho
+# fail reads $name; moonrun runs love $m's mooncc over the runtimes make built (out/rt), moonc
+# the one in $ho
 fail() { echo "FAIL $name: $*" >&2; exit 1; }
-moonrun() { LOVE_NO_IMAGE= "$m" mooncc "$@"; }
+rtd=$(pwd)/out/rt
+moonrun() { LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" "$@"; }
 moonc() { LOVE_NO_IMAGE= "$ho/love" mooncc "$@"; }
 have() { command -v "$1" > /dev/null 2>&1; }
 # refusal ST LOG SRC: mooncc's refusal of SRC exited ST, not a signal, and LOG names SRC

@@ -3,7 +3,7 @@
 (borrow 'posix)
 (chdir "/love")
 ; whole paths: a law may leave the cwd where it ran
-; a love process first: where no door hands an image in, it bakes one (seat.l), before any law
+; a love process first: where no door hands an image in, it bakes one (kposix.l), before any law
 ; times a process
 (: (feed p) (open ("/love/" + p) "r" @ q (port? q ? (load q, close q) (scare 'no-corpus-member p)))
    _ (proc-main ["love" "-e" "0"])

@@ -10,7 +10,7 @@
 // the device, by __love_osv at run time:
 //   - inle: k_horn_* (inle/hda.c)
 //   - linux: /dev/snd/pcmC*D*p (capture *c) by ALSA ioctls, no libasound
-//   - freebsd: /dev/dsp, OSS; netbsd: /dev/sound, audio(4)
+//   - freebsd and dragonfly: /dev/dsp, OSS; netbsd: /dev/sound, audio(4)
 //   - macos: an AudioQueue, AudioToolbox by dyld at the first open (playback only; a static
 //     link answers ENODEV)
 //   - HORN=sock:PATH: a unix listener (the droid bridge): a le u32 rate, then stereo frames;
@@ -405,7 +405,7 @@ static int dev_open(char const *name, int rate, int dir, int *chans, int *wid, i
  if (__love_osv == 1) return alsa_open(name, rate, dir, chans, wid, err);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_open(name, rate, dir, chans, err);
+ if (__love_osv == 2 || __love_osv == 5) return oss_open(name, rate, dir, chans, err);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_open(name, rate, dir, chans, err);
@@ -417,7 +417,7 @@ static intptr_t dev_land(int fd, unsigned char const *src, uintptr_t n) {
  if (__love_osv == 1) return alsa_land(fd, src, n);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_land(fd, src, n);
+ if (__love_osv == 2 || __love_osv == 5) return oss_land(fd, src, n);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_io(fd, 0, (unsigned char*) src, n);
@@ -429,7 +429,7 @@ static intptr_t dev_take(int fd, unsigned char *dst, uintptr_t n) {
  if (__love_osv == 1) return alsa_take(fd, dst, n);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_take(fd, dst, n);
+ if (__love_osv == 2 || __love_osv == 5) return oss_take(fd, dst, n);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_io(fd, 1, dst, n);
@@ -441,7 +441,7 @@ static uintptr_t dev_lag(int fd, int dir, uintptr_t fb) {
  if (__love_osv == 1) return alsa_lag(fd);
 #endif
 #if horn_oss
- if (__love_osv == 2) return oss_lag(fd, dir, fb);
+ if (__love_osv == 2 || __love_osv == 5) return oss_lag(fd, dir, fb);
 #endif
 #if horn_sun
  if (__love_osv == 3) return sun_lag(fd, dir, fb);
@@ -505,41 +505,10 @@ static uintptr_t sink_take(struct horn *h, uintptr_t frames) {
  h->wpos = putcharm(getcharm(h->wpos) + (intptr_t) frames);
  return frames; }
 
-// the C face, for a program with no heap in hand (doom's mixer): one device, kept
-static int horn_c_fd = -1, horn_c_sock;
-
-int love_horn_open(int rate) {
- if (horn_at_seat) return k_horn_open(rate);
-#if !love_horn_seat
- if (horn_c_fd >= 0 && horn_c_sock) sock_shut(horn_c_fd);
- else if (horn_c_fd >= 0) dev_shut(horn_c_fd);
- char const *dev = getenv("HORN");
- if (dev && !*dev) dev = NULL;
- int err = 0, ch = 2, wid = 2;
- horn_c_sock = horn_sock_name(dev);
- horn_c_fd = horn_c_sock ? sock_open(dev + 5, rate, 0, &err)
-           : dev && !strcmp(dev, "none") ? -1 : dev_open(dev, rate, 0, &ch, &wid, &err);
-#endif
- return horn_c_fd < 0 ? -1 : 0; }
-
-intptr_t love_horn_write(unsigned char const *src, uintptr_t n) {
- if (horn_at_seat) return k_horn_write(src, n);
- return horn_c_fd < 0 ? -1 : horn_c_sock ? sock_land(horn_c_fd, src, n) : dev_land(horn_c_fd, src, n & ~(uintptr_t) 3); }
-
-uintptr_t love_horn_lag(void) {
- if (horn_at_seat) return k_horn_lag();
- return horn_c_fd < 0 ? 0 : horn_c_sock ? sock_lag(horn_c_fd, 0, 4) : dev_lag(horn_c_fd, 0, 4); }
-
 // a seat may tap the sink's pcm (the browser's WebAudio); the default takes nothing
 __attribute__((weak)) void love_horn_tap(unsigned char const *pcm, uintptr_t frames,
                                        uintptr_t chans, uintptr_t rate) {
  (void) pcm, (void) frames, (void) chans, (void) rate; }
-
-void love_horn_close(void) {
- if (horn_at_seat) { k_horn_close(); return; }
- if (horn_c_fd >= 0 && horn_c_sock) sock_shut(horn_c_fd);
- else if (horn_c_fd >= 0) dev_shut(horn_c_fd);
- horn_c_fd = -1; }
 
 // a mono run is doubled through a stack frame; the answer is in the caller's bytes
 static intptr_t horn_put(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {

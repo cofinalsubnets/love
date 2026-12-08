@@ -370,7 +370,8 @@ static void input(br *b) {
     int handled = 1;
     if (AInputEvent_getType(e) == 1) {
       int k = AKeyEvent_getKeyCode(e), down = AKeyEvent_getAction(e) == 0;
-      handled = k != 4 || b->d->nunder || b->d->back;   /* back backs out, or a window over a love takes it */
+      handled = k != 24 && k != 25 && k != 164          /* the volume keys are the system's */
+             && (k != 4 || b->d->nunder || b->d->back);   /* back backs out, or a window over a love takes it */
       if (handled) put(b, 'K', down, k, down ? typed(b, e) : 0);
     } else {
       int raw = AMotionEvent_getAction(e), ac = raw & 0xff, ix = raw >> 8 & 0xff, vh = vis(b);

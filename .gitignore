@@ -14,10 +14,7 @@ vgcore.*
 # downloaded, never built: OVMF, package sources. outside out/ so `make clean`
 # leaves it -- `make distclean` is what takes it.
 /dl/
-# test/proof/rocq/coqc build artifacts (test/proof/rocq/spec.v is checked by `make test_proof`).
-# test/proof/rocq/gen.v is GENERATED and TEST-ONLY: test_gen lays it from test/spec.l and checks it in
-# the same recipe, so a copy in the tree proves nothing the run does not.
-test/proof/rocq/gen.v
+# test/proof/rocq/coqc build artifacts.
 # (Benches are the exception -- regenerated manually, too slow for per-commit.)
 *.vo
 *.vok
@@ -49,7 +46,6 @@ __pycache__/
 
 # the engineering narratives: read through and purged locally, never shipped
 
-# the generated proof terms: test_uugen and test_mx write them on EVERY run, so a
+# the generated proof terms: test_uugen writes them on EVERY run, so a
 # committed copy is 810 KB nothing ever reads
 test/proof/rocq/uugen.v
-test/proof/rocq/mx.v

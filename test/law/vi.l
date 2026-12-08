@@ -261,6 +261,18 @@
       ((vfeed (view '("a" "b" "c" "d" "e") "3G" 4) (bytes "zb") 'top) = 0)
       ; the view slides, the cursor does not
       (at (vfeed (view '("a" "b" "c" "d" "e") "3G" 4) (bytes "zt")) = '(2 0)))
+   ; ^D ^U as vim's on 20 text rows: the view and the cursor move by half (10), a count sets the
+   ; step for later ones too, and the view stops with the last line at the bottom. a frame
+   ; between keys, as when run, settles the view
+   (scrolled ks) (: ls (map (i \ show (i + 1)) ^100)
+                    st (foldl (st \ k \ (vfeed st (bytes k) @ s (vframe s, s))) (view ls "" 21) ks)
+                    [(st 'top) (st 'row)])
+   _ (test
+      ([10 10] = scrolled ["\x04"]) ([10 14] = scrolled ["5G" "\x04"])
+      ([80 89] = scrolled ["80Gzt" "\x04"]) ([80 99] = scrolled ["80Gzt" "\x04" "\x04"])
+      ([80 99] = scrolled ["G" "\x04"]) ([70 89] = scrolled ["G" "\x15"])
+      ([6 6] = scrolled ["3\x04" "\x04"]) ([0 0] = scrolled ["\x15"])
+      ([0 4] = scrolled ["15G" "\x15"]) ([0 0] = scrolled ["10Gzt" "5G" "\x15"]))
    _ (test
       (lns (vgob '("foo bar") ((bytes "A") + [23])) = '("foo "))
       (lns (vgob '("foo bar") ((bytes "A") + [23 23])) = '(""))

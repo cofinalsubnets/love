@@ -71,6 +71,19 @@
       ('(6) = ev '((\ _ (: fs (map (\ x (x + bxn)) [5]) bxn 10 fs)) 0))
       ('(missing bxm) = trap (_ \ ev '(: fs (map (\ x (x + bxm)) [5]) bxm 10 fs)) 0 (a \ b \ [a b])))
 
+; a hoisted lambda runs before the value rows above it: a constant there is still missing to it
+(: (lem s) (trap (_ \ ev s) 0 (a \ b \ [a b])))
+(test ('(missing v) = lem '(: a (f 0) v 5 f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v (+ 2 3) f (\ x v) a))
+      ('(missing v) = lem '(: q 3 a (f 0) v (q + 1) f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v (tally (rev "abcde")) f (\ x v) a))
+      ('(missing v) = lem '(: a (f 0) v 5 f (\ x v) v 6 a))
+      (5 = lem '(: v 5 a (f 0) f (\ x v) a))
+      (7 = lem '(: a (f 0) (f x) 7 a))
+      (8 = lem '((\ _ (: a (f 0) (f x) (x + 8) a)) 0)))
+; a top-level let's define row holds from the start under the glaze as well
+(: lea (lef 0) (lef x) 7 (test (7 = lea)))
+
 ; (f x) body and f (\ x body) are one function row: generated lets, each run in both spellings
 (: (bxsp x) (? (atom? x) x (<x == ': ? (': . bxrows >x) (map bxsp x)))
    (bxrows bs) (? (atom? bs) bs (atom? >bs) [(bxsp <bs)]
@@ -93,7 +106,7 @@
      [687 '((\ y ((\ x ((\ a ((\ b ((\ g ((\ f (: (g y) a (g (+ b ((\ y 6) 3))))) (\ z (+ z 1000)))) (\ z (+ z 1000)))) 105)) 687)) 159)) 427)]
      [-839 '((\ x ((\ a ((\ y ((\ b ((\ g (: (g y) (g (: (g a) y a 0 x y 5)) (cap (map (\ x (- (- a a) (cap (map (\ x x) (list a))))) (list x))))) (\ z (+ z 1000)))) 556)) 577)) 839)) 566)]
      ['missing '((\ b ((\ f ((\ y ((\ a (: x ((\ y (- ((\ y a) a) (f x))) (: (f y) 1 0)) (: a (cap (map (\ a x) (list 3))) b (+ x 5) (f a) (: x 9 a b b x y) (- 6 a)))) 832)) 681)) (\ z (+ z 1000)))) 281)]
-     [1000 '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
+     ['missing '((\ g ((\ f ((\ b ((\ x (: a (: a (g x) (g y) (- a y) b (+ x a) (f x) 4 (g x)) b (- 9 a) (: (g x) a (f y) (- x x) (cap (map (\ y a) (list 3)))))) 742)) 210)) (\ z (+ z 1000)))) (\ z (+ z 1000)))]
      ['missing '((\ b ((\ g ((\ y (: (f y) (cap (map (\ a (+ (+ 6 4) (cap (map (\ x x) (list 8))))) (list ((\ y (cap (map (\ a a) (list 7)))) 5)))) (f (? (< 0 (cap (map (\ a 8) (list 1)))) (+ a a) x)))) 381)) (\ z (+ z 1000)))) 600)]
      ['missing '((\ a ((\ f (: a ((\ a (cap (map (\ x (cap (map (\ a 9) (list a)))) (list 9)))) x) (: a (? (< 0 4) x 2) (g y) 5 (+ b 4)))) (\ z (+ z 1000)))) 429)]
      ]

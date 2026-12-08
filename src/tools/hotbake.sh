@@ -3,11 +3,11 @@
 # a short run touches first, by the hot.prof the binary carries, so a lazy wake decodes a few
 # chunks, not one in two, and glazes by the hot.calls it carries.
 #   sh src/tools/hotbake.sh -p RAW PROF CAT  profile RAW, writing the word ranges to PROF
-#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "index count" to CALLS for those kept
+#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "index exponent" to CALLS for those kept
 # the call profile: a leaf (a body that neither loops nor drives), or one the glaze's cost rule
-# declines, keeps its native only when the workloads below called it 1024 times or more; each is
-# known by its place in the bake. its bake gives each a counting cell, and each count is the last
-# power of two it passed.
+# declines, keeps its native only when the workloads below called it 2 ** 10 times or more; each is
+# known by its place in the bake. its bake gives each a counting cell, each count the last power
+# of two it passed, and CALLS keeps that power's exponent.
 # the word ranges are of the image the call profile glazes, so -p bakes by the tree's hot.calls.
 # the profile is kept in the tree so the image is a function of the tree alone, not of the
 # page size or libc of the machine that bakes it. a change to anything baked moves the
@@ -64,12 +64,14 @@ if [ "${1:-}" = -c ]; then
   for p in ps-args lf-lines r1-chain; do run pic "t/test/gpic/$p.pic"; done
   run libra t/src/apps/kore/core.l
   run -e "(borrow '(vi cli posix)) (: (bytes s) (: (go i acc) (i < 0 ? acc (go (i - 1) (s i . acc))) (go (#s - 1) ())) ls (split \"\\n\" (slurp (open \"t/src/apps/kore/text.l\" \"r\"))) ks \"/lines\\rnnnciwrows\\033jjddp10jyyP:s/acc/ac/g\\r:%s/n/N/g\\rGggdGu200jx.x.x.\\033:1,40>\\r\" (go k st) (k = 0 ? st (go (k - 1) (vfeed st (bytes ks)))) _ (go 20 (vnew ls \"t.l\")) 0)"
-  run -e "(borrow 'saver) (: (go nms) (two? nms ? ((: (f t) (t < 8 ? (saver-frame <nms 40 120 (t * 100) (), f (t + 1)) 0)) 0, go >nms) 0) _ (go saver-names) 0)"
+  # the savers at a fixed moon, and court in its own run below at a fixed time: a saver left to the
+  # clock would profile the hour (pom's phase) and the year (court's)
+  run -e "(borrow 'saver) (: (go nms) (two? nms ? ((: (f t) (t < 8 ? (saver-frame <nms 40 120 (t * 100) 0.5, f (t + 1)) 0)) 0, go >nms) 0) _ (go (filter (n \\ !(n = \"court\")) saver-names)) 0)"
   for g in court stones; do
     run -e "(borrow '($g view posix)) (: kb (view-bind view-binds $g-binds) st ($g-new 120 40 [(1.0 * 1790812800 + 15.0 * 3600.0) 3600]$([ $g = stones ] && echo ' 7')) keys [107 107 107 104 107 108 107 106 107 107] (go i) (i < 10 ? ($g-step st (kb (keys (i % 10))), $g-move st, $g-frame st, go (i + 1)) 0) _ (go 0) 0)"
   done
   [ -s "$d/count" ] || { echo "hotbake: $raw counted no calls" >&2; exit 1; }
-  (cd "$d" && env -i PATH="$d" love awk '$2 > m[$1] { m[$1] = $2 } END { for (i in m) if (m[i] >= 1024) print i, m[i] }' count \
+  (cd "$d" && env -i PATH="$d" love awk '$2 > m[$1] { m[$1] = $2 } END { for (i in m) { e = 0; for (v = m[i]; v > 1; v = int(v / 2)) e++; if (e >= 10) print i, e } }' count \
      | env -i PATH="$d" love sort -n) > "$calls"
 elif [ "${1:-}" = -p ]; then
   raw=$2 prof=$3 cat=$4

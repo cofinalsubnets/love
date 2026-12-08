@@ -4,6 +4,8 @@
 #include <stdint.h>
 #ifdef HOST
 #include <stdio.h>
+#else
+#include "uart.h"
 #endif
 
 static uint32_t h = 7;
@@ -21,8 +23,8 @@ static void report(uint32_t v) {
 #ifdef HOST
   printf("(%u %u %u %u)\n", (unsigned) (v & 255), (unsigned) (v >> 8 & 255), (unsigned) (v >> 16 & 255), (unsigned) (v >> 24));
 #else
-  *(volatile uint8_t *) 0xc1 = 8;                     /* the uno's transmitter on */
-  for (int i = 0; i < 4; i++) *(volatile uint8_t *) 0xc6 = v >> (8 * i);
+  uart_on();
+  for (int i = 0; i < 4; i++) uart_put(v >> (8 * i));
 #endif
 }
 

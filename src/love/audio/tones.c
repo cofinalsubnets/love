@@ -1,5 +1,5 @@
 // src/love/audio/tones.c -- the tones doors: voices as small graphs of operators (tones.h, run
-// by tonerun.c) for harp's timbres, doom's FM instruments, the gamelan's chimes. love lays each
+// by tonerun.c) for harp's timbres and the gamelan's chimes. love lays each
 // voice's operators and decides their envelopes (src/apps/harp/ops.l); this hands them the frames.
 // (tones ops st n f0 rate) -> a float tray: n frames of left, n of right, then each operator's
 //   last two outputs (for its feedback, handed back next time as st; any other st, () say, is

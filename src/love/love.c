@@ -261,14 +261,14 @@ word love_err(struct g *g, int e) {
 // a board has no exchange, and starts one core before any interrupt
 static int once_lock, once_done;
 static love_inline void once_take(int *l) {
-#if !defined(__arm__) || (defined(__linux__) && __STDC_HOSTED__)
+#if !defined(__arm__) || (defined(__unix__) && __STDC_HOSTED__)
  while (__sync_lock_test_and_set(l, 1)) continue;
 #else
  (void) l;
 #endif
  }
 static love_inline void once_give(int *l) {
-#if !defined(__arm__) || (defined(__linux__) && __STDC_HOSTED__)
+#if !defined(__arm__) || (defined(__unix__) && __STDC_HOSTED__)
  __sync_lock_release(l);
 #else
  (void) l;
@@ -1180,7 +1180,7 @@ lvm(lvm_add_string) {
  Ip++; love_musttail return Continue(); }
 lvm(lvm_0) {                             // unsupported mix (array <-> string)
  love_musttail return Push(ZeroPoint); }
-// the unit lane: the dispatchers catch a mint first, but the matrix stands on its own (mx.v)
+// the unit lane: the dispatchers catch a mint first, but the matrix stands on its own (uumxlaw.l)
 lvm(lvm_bin_unit) {                       // a point is the identity; of two, the greater stands
  word a = Sp[0], b = Sp[1];
  love_musttail return Push(nomp(a) ? (nomp(b) && love_mint_cmp(g, a, b) > 0 ? a : b) : a); }

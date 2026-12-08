@@ -24,8 +24,7 @@ esac
 
 # the roster, one line each: <number> <cause>. these hold on every target
 roster_refuses='
-00201 a ## paste that MAKES a macro name, which is then invoked with arguments
-00204 a register-exhausted SSE-class by-value argument -- five float HFAs (the gp twin landed, this one did not)
+00204 a struct of long doubles: x64 refuses its va_arg, a binary128 one (a64 rv64 wasm) refuses it by value
 00216 designated RANGE initializers -- [1 ... 5] = v
 '
 # compiled clean and answered wrong: none on every target

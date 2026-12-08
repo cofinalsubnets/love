@@ -83,6 +83,7 @@ for l in $(sed -n 's/^lanes: gone dropped \([^ ]*\) .*/\1/p' "$t/out/lanes/remot
 done
 cmp -s "$t/dl/chibicc/.pin" "$t/far/up/dl/chibicc/.pin" || fail "up's dl/ did not take this box's chibicc"
 grep -- '--whole' "$t/calls" | grep -q 'test_d$' || fail "the alone lane went to a host without --whole"
+grep -- ' make ' "$t/calls" | grep -qv -- ' env -u LOVE_CACHE ' && fail "a lane went to a host without dropping this tree's LOVE_CACHE"
 grep -- '--whole' "$t/calls" | grep -qv 'test_d$' && fail "a lane beside others went to a host with --whole"
 echo "lanesremote: a placed lane runs on the host that answers (test_${on# }), the one a host dropped here, the local one here"
 rm -rf "$t"

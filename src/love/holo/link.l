@@ -60,8 +60,10 @@
    ; a segment's address for file offset f: the next page at or after v plus f's place in a
    ; page, the least fresh-page address with p_vaddr = p_offset (mod a). a < 2 packs tight.
    (ld-lift a v f) (a < 2 ? v (ld-align a v + f % a))
-   ; an executable's header room: the elf header, n phdrs, and netbsd's note
-   (ld-ehsz w32 n nb?) ((w32 ? 52 64) + (w32 ? 32 56) * n + (nb? ? 24 0))
+   ; an executable's header room: the elf header, n phdrs, and nz bytes of ident notes
+   (ld-ehsz w32 n nz) ((w32 ? 52 64) + (w32 ? 32 56) * n + nz)
+   ; the ident notes a BSD's exec wants: netbsd's everywhere, dragonfly's on x64 after it
+   (ld-notesz mach) (mach = 62 ? 52 24)
    ; relocation arithmetic is modular; % truncates, so a negative sum is folded up
    (ld-u64 v) (v % 18446744073709551616 @ r
                  (r < 0 ? (r + 18446744073709551616) r))
@@ -181,7 +183,7 @@
    ; the field: w32 w16 w8 S+A, r32 r16 r8 S+A-P. the numbers collide across machines, so
    ; the machine picks the row first
    ld-rtab {62 (ld-cls '((1 8 abs) (10 4 u32) (11 4 s32) (12 2 u16) (14 1 u8) (2 4 pc32) (4 4 pc32) (24 8 pc)
-                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff)))
+                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff) (9 4 gotpcrel) (41 4 gotpcrelx) (42 4 gotpcrelx)))
             183 (ld-cls '((257 8 abs) (258 4 abs32) (260 8 pc) (261 4 pc32) (273 4 ld19) (274 4 adr21)
                           (275 4 adrp21) (277 4 addlo12) (278 4 addlo12) (279 4 b14) (280 4 b19) (282 4 b26)
                           (283 4 b26) (284 4 lo12s2) (285 4 lo12s4) (286 4 lo12s8) (299 4 lo12s16)
@@ -275,13 +277,14 @@
    (ld-arnext s off) (ld-arsz s off @ z (off + 60 + z + z % 2))
    (ld-be32 s i) ((s i << 8 | s (i + 1)) << 16 | (s (i + 2) << 8 | s (i + 3)))
    (ld-ar? s) (8 <= #s && snip s 0 8 = "!<arch>\n")
-   ; nom -> the member header offset that defines it; the first definer wins
-   (ld-arsyms id s)
+   ; nom -> the member header offset that defines it; the first definer wins, the last for a nom in `late`
+   (ld-arsyms id s) (ld-arsyms9 id s ())
+   (ld-arsyms9 id s late)
     (: _ (ld-arfld s 8 16 != "/" ? (scare 'link-ar-noindex id))
        d0 68 n (ld-be32 s d0) t {}
        (go i o) (n <= i ? t
                    (ld-cstr s o @ nom
-                      (o-has? t nom ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
+                      (o-has? t nom && !(elem nom late) ? 0 (pin t nom (ld-be32 s (d0 + 4 + 4 * i))),
                        go (i + 1) (o + 1 + #nom))))
        (go 0 (d0 + 4 + 4 * n)))
    ; the "//" table of names past 15 characters (a member named "/<offset>", entries
@@ -426,6 +429,11 @@
                  (bind = 1) (go (i + 1) ds (<sy . us) ss)
                  (go (i + 1) ds us ss))))    ; a weak undef resolves to 0, owing nothing
        (go 1 () () ()))
+   ; whether an object carries the weak undefined nom `w`: a note a compiler leaves a link
+   (ld-wkundef? id bs mach w)
+    (: ob (ld-read id bs mach) sy9 (peep ob 'syms 0) n (peep ob 'nsym 0)
+       (go i) (i < n && (sy9 i @ sy (sy 1 = 2 && !(0 < sy 3) && <sy = w ? 1 (go (i + 1)))))
+       (go 1))
    ; --- writing one: `ar rcs`, deterministic (date/uid/gid 0, mode 644) and always indexed.
    ; `ms` is ((name bytes)..), names unique: a repeated one is unreachable through the index.
    (ld-arp w s) (#s < w ? (ld-arp w (s + " ")) s)
@@ -496,8 +504,9 @@
          (any (du \ du 4) duos)]))
    ; pull the members the index names for owed noms, each pull's undefineds joining the owed,
    ; until none hits -> (picked-srcs owed); `dt` grows in place.
-   (arpull path s dt owed mach)
-    (: idx (ld-arsyms path s) lt (ld-arlong s) seen {}
+   (arpull path s dt owed mach) (arpull9 path s dt owed mach ())
+   (arpull9 path s dt owed mach late)
+    (: idx (ld-arsyms9 path s late) lt (ld-arlong s) seen {}
        (go u picked)
         (: hit (foldl (\ a nm (two? a ? a
                                  (idx nm @ o
@@ -598,13 +607,59 @@
 
    ; the symbol book: name -> (addr weak?), and 'tls after a thread-local's, every defined
    ; global/weak across the set. strong beats weak, two strongs scare, the first weak stands.
+   ; -- the sections no root reaches, dropped (--gc-sections). the roots: the first object's
+   ; every section (crt0, whose text is the entry), every section of a lane past text, rodata,
+   ; data and bss, every SHF_GNU_RETAIN one, and the definitions of the names in keep. a reached section reaches what its
+   ; relocations name: a local or a section in its own object, a global (its own object's def
+   ; too, which another may override) at its first strong definition, else its first weak. a dropped section leaves 'secs, 'lanes and 'relas for 'drops, where the
+   ; script's scan skips it, and 'gone, where ldsyms and ldpatch find it. -> objs
+   ld-gclanes '(text rodata data bss)
+   (ld-gc objs keep)
+    (: M 1048576
+       ks (ld-zip objs)
+       ot (foldl (t \ [k ob] \ pin t k ob) {} ks)
+       ; each object's relas by section index: (index entry ..)
+       rt (foldl (t \ [k ob] \ pin t k (foldl (\ u x (pin u <x >x)) {} (ob 'relas))) {} ks)
+       defs (foldl (d \ [k ob] \
+                     (: syms (ob 'syms) secs (ob 'secs)
+                        (foldl (\ d2 i (: sy (syms i) bind (sy 1) shx (sy 3)
+                                         (? (!(elem bind '(1 2)) || !(0 < shx < 65280) || atom? (secs shx)) d2
+                                            (d2 <sy @ o (atom? o || (o 1 = 2 && bind = 1) ? (pin d2 <sy [(k * M + shx) bind]) d2)))))
+                               d >(^(ob 'nsym)))))
+                   {} ks)
+       (succ v) (: k (v // M) i (v % M) ob (ot k) syms (ob 'syms) secs (ob 'secs)
+                   (foldl (\ a e (: sy (syms (e 2)) shx (sy 3)
+                                    (? (elem (sy 1) '(1 2)) (defs <sy @ d (two? d ? (<d . a) a))
+                                       (0 < shx < 65280) (two? (secs shx) ? ((k * M + shx) . a) a)
+                                       a)))
+                          () (peep (rt k) i ())))
+       roots (foldl (a \ [k ob] \ (: secs (ob 'secs)
+                                   (foldl (\ a2 i (k = 0 || !(elem <(secs i) ld-gclanes) || 0 < (((ob 'sec) i @ h (h 2)) & 2097152)
+                                                    ? ((k * M + i) . a2) a2))
+                                          a (keys secs))))
+                    (foldl (\ a nm (defs nm @ d (two? d ? (<d . a) a))) () keep) ks)
+       seen {}
+       (walk todo) (? (atom? todo) 0
+                      (seen <todo) (walk >todo)
+                      (: v <todo _ (pin seen v 1) (walk (succ v + >todo))))
+       _ (walk roots)
+       (prune ko)
+        (: k <ko ob <>ko secs (ob 'secs) ls (ob 'lanes)
+           gone (foldl (\ g i (seen (k * M + i) ? g (pin g i 1))) {} (keys secs))
+           (atom? (keys gone) ? ob
+              (pins ob 'secs (foldl (\ t i (gone i ? t (pin t i (secs i)))) {} (keys secs))
+                       'lanes (foldl (\ t l (pin t l (filter (i \ !(gone i)) (ls l)))) {} (keys ls))
+                       'relas (filter (x \ !(gone <x)) (ob 'relas))
+                       'drops (foldl (\ d i (pin d i 1)) (ob 'drops) (keys gone))
+                       'gone gone)))
+       (map prune ks))
    (ldsyms objs)
     (: glo {}
        (one ob i)
         (peep ob 'nsym 0 <= i ? 0
            (: sy (peep (peep ob 'syms 0) i ())
               bind (sy 1) shx (sy 3)
-              (shx = 0 || !(elem bind '(1 2)) ? (one ob (i + 1))
+              (shx = 0 || !(elem bind '(1 2)) || peep (peep ob 'gone {}) shx 0 ? (one ob (i + 1))
                  (: nm <sy
                     _ (two? (peep (peep ob 'secs 0) shx ()) ? 0
                          (scare 'link-sym-section nm))
@@ -616,8 +671,13 @@
                         (old 1) (pin glo nm e)
                         (scare 'link-dup nm)),
                      one ob (i + 1))))))
+       ; a global gone with its section, marked so the debug sections that still name it lay
+       ; the tombstone
+       (tomb ob) (: g (peep ob 'gone {}) syms (peep ob 'syms {})
+                    (each >(^(peep ob 'nsym 0)) (i \ (syms i @ sy (g (sy 3) && elem (sy 1) '(1 2) && atom? (glo <sy) && pin glo <sy [0 1 'gone])))))
        ((: (each os) (atom? os ? 0 (one <os 1, each >os))
            (each objs)),
+        each objs tomb,
         glo))
 
    ; every laid named lane -> (start end), for ldres's generic bracket
@@ -690,16 +750,19 @@
               ; a -shared import's dynsym index, () for anything this link defines
               dyn (? relbox (peep relbox 'dyn 0) 0)
               ix (? (dyn = 1 && sy 3 = 0) (peep (relbox 'imp) <sy ()) ())
+              ; a section --gc-sections dropped, or a global gone with one: only a debug section
+              ; still names it, and lays lld's tombstone
+              gone (peep (peep ob 'gone {}) (sy 3) 0 || (sy 3 = 0 && ((glo <sy) @ g (2 < #g && g 2 == 'gone))))
               sv (? (sy 2 = 3)
-                    (two? (peep (peep ob 'secs 0) (sy 3) ()) ? 0
+                    (two? (peep (peep ob 'secs 0) (sy 3) ()) || gone ? 0
                         (scare 'link-sym-section (peep ob 'id 0)),
                      peep (peep ob 'base 0) (sy 3) 0)
                     ; a defined local resolves in its own object, never the book (clang
                     ; relocates against .L labels)
                     (sy 1 = 0 && 0 < sy 3 < 65280)
-                     (two? (peep (peep ob 'secs 0) (sy 3) ()) ? 0
+                     (two? (peep (peep ob 'secs 0) (sy 3) ()) || gone ? 0
                          (scare 'link-sym-section <sy),
-                      peep (peep ob 'base 0) (sy 3) 0 + sy 4)
+                      gone ? 0 (peep (peep ob 'base 0) (sy 3) 0 + sy 4))
                     ; a weak undefined symbol resolves to zero
                     (sy 1 = 2 && sy 3 = 0 && atom? (glo <sy)) 0
                     (ldres glo n0 n1 r0 r1 xt <sy))
@@ -728,7 +791,9 @@
                   (kind = 96 ? (ldarmgot s (off0 + ro) (charm? ix ? (peep relbox 'got 0 + 4 * (ix - 1))) sv (base + ro) <sy @ [np bs]
                                   (go np >es (bs + (snip s pos (off0 + ro) . acc))))
                      (go (off0 + ro + 4) >es
-                        (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy
+                        ; a debug word naming what --gc-sections dropped: the tombstone, every bit
+                        (((gone && string? <se && kind = 2) ? (le32 4294967295)
+                            (ldarm be s (off0 + ro) (charm? ix && kind = 2 ? 0 sv) kind (base + ro) <sy))
                          . (snip s pos (off0 + ro) . acc)))))
                  (: ; ld-mgot's mips kinds: S + A less _gp, or less the site (_gp_disp's lo four back)
                     mk (? (peep ob 'mach 0 != 8 || kind < 256) 0
@@ -765,8 +830,22 @@
                           (: wd (rle32 s (off0 + ro)) lo ((gs + ad) & 4095)
                              ((wd & 4290772992) = 2432696320 && (lo & 7) = 0 ?
                                 (le32 (4181721088 | ((lo >> 3) << 10) | (wd & 1023))))))
-                    gk (two? dx || two? da || charm? gs && k == 'adrp21 && ad = 0)
-                    sg (gk ? (ld-u64 (gs + ad)) sa)
+                    ; ..and a got load of one is from its slot; of a symbol the link defines, relaxed as
+                    ; ld does: a mov from the slot a lea, a call through it an addr32 call, a jump
+                    ; through it a jump a byte back and a nop. any other wants a got this link does not lay
+                    gp (elem k '(gotpcrel gotpcrelx))
+                    gv (? gp (: v (s64 (ld-u64 ((charm? gs ? (gs + ad) sa) - (base + ro))))
+                                (fits32 v ? v (scare 'link-range <sy))))
+                    px (? (gp && !(charm? gs))
+                          (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) ok (k == 'gotpcrelx && pos <= o - 2)
+                             (? (ok && op = 139) [141 md]
+                                (ok && op = 255 && md = 21) [103 232]
+                                (ok && op = 255 && md = 37) [233 (byte (ld-u32 (gv + 1)))]
+                                (scare 'link-got <sy))))
+                    gk (two? dx || two? da || charm? gs && (gp || k == 'adrp21 && ad = 0))
+                    ; the tombstone: every bit of the field, but -2 where -1 selects a base
+                    tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
+                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad)) sa)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.
@@ -787,6 +866,8 @@
                     bs (? (two? ax) ax
                           (two? da) da
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
+                          (two? px && <px = 233) (snip (le32 (ld-u32 (gv + 1))) 1 4 + [144])
+                          gp (le32 (ld-u32 gv))
                           ; GOTTPOFF's addend is the -4 of its rip-relative field, gone with the got
                           (elem k '(tpoff32 gottpoff))
                            (: v (s64 (ld-u64 ((k == 'gottpoff ? sv sa) - tp)))
@@ -794,9 +875,9 @@
                                le32 (ld-u32 v)))
                           (: r (ld-fix be row (map (i \ s (off0 + ro + i)) ^w) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
-                    g3 (two? gx ? gx dx)
+                    g3 (? (two? gx) gx (two? dx) dx px)
                     (go (off0 + ro + w) >es
-                        (? (two? g3) (bs . g3 . snip s pos (off0 + ro - 3) . acc)
+                        (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
                            (bs . snip s pos (off0 + ro) . acc)))))))
        (go off0 (ent (ob 'relas)) ()))
 
@@ -1381,10 +1462,11 @@
                     () ("_gp" . "__gnu_local_gp" . map (m \ "__got." + m) gn) gn ())
        (need ? (map fix objs + [(ld-read "<got>" (elf-flat (got 0)) mach)]) objs))
 
-   (ldlink target pie org srcs prod readme sf)
+   (ldlink target pie org srcs prod readme sf gc)
     (: mach (peep elf-machines target 0)
        _ (0 < mach ? 0 (scare 'link-target target))
-       objs (map (p \ ld-read <p <>p mach) srcs @ os (mach = 8 ? (ld-mgot os mach) os))
+       objs (map (p \ ld-read <p <>p mach) srcs @ os (: os2 (gc ? (ld-gc os ["_start"]) os)
+                                                        (mach = 8 ? (ld-mgot os2 mach) os2)))
        rv (mach = 243)
        ; a thread template (x64 and a64): .tdata then .tbss as file zeros, past the nifs, a pt_tls
        tls? (ld-tls? objs)
@@ -1404,7 +1486,7 @@
        ; an alloc section so strip keeps it, on the ISAs that can meet a BSD
        bsd? (elem mach '(62 183 243 3) || thumb-hosted? target)
        nb? (wx? && bsd?)
-       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) nb?)
+       hdrsz (ld-ehsz w32 ((wx? ? 4 1) + ?img? + ?nb? + ?tls?) (nb? ? (ld-notesz mach) 0))
        nrel (pie ? (ld-nabs objs) 0)
        tal (ld-tlsalign objs)
        sv (ld-script objs (ld-dscript objs base hdrsz pg wx? pie nrel tal) ld-homesec)
@@ -1470,9 +1552,13 @@
        ist (img? ? (ld-align 16 iaddr) iaddr)
        isho (ioff + (ist - iaddr))
        iszr (iend - ist)
-       nbo (hdrsz - 24)
+       nz (ld-notesz mach)
+       nbo (hdrsz - nz)
        nbnote (nb? ? (catall [(le32 7) (le32 4) (le32 1)                 ; namesz descsz netbsd_tag
-                              '(78 101 116 66 83 68 0 0) (le32 1000000000)]))   ; "NetBSD\0\0", 10.0
+                              '(78 101 116 66 83 68 0 0) (le32 1000000000)   ; "NetBSD\0\0", 10.0
+                              (mach = 62 ? (catall [(le32 10) (le32 4) (le32 1)   ; nt_dragonfly_abi_tag
+                                                    '(68 114 97 103 111 110 70 108 121 0 0 0)   ; "DragonFly\0\0\0"
+                                                    (le32 600400)]) ())]))     ; 6.4
        st (ld-stab (L 'rows) (w32 ? elf-sym32 elf-sym) (w32 ? 16 24))
        ; e_shstrndx and .symtab's sh_link are fixed at 10 and 9, so new sections go last.
        ; an object says love_nifs, a C identifier, so GNU ld synthesizes its brackets; the
@@ -1481,7 +1567,7 @@
        ; ld-dbg's sections, the file's last before the headers: no loader reads them
        dbg (peep L 'dbg ())
        shstr (o-strtab ('(".text" ".rodata" ".data" ".love.nifs" ".love.rela" ".bss" ".love.image"
-                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.netbsd.ident")
+                          ".symtab" ".strtab" ".shstrtab" ".comment" ".love.README" ".note.tag")
                         + (tls? ? '(".tdata")) + map cap dbg))
        (snm k) (<>shstr k)
        symo (ld-align 8 endf) symz #<st
@@ -1508,7 +1594,7 @@
                     (shf (snm 9) 3 0 0 ssto sstz 0 0 1 0)
                     (shf (snm 10) 1 48 0 cmto cmtz 0 0 1 1)                     ; .comment: merge|strings, no alloc
                     (0 < rdmz ? (shf (snm 11) 1 32 0 rdmo rdmz 0 0 1 0) ())    ; .love.README: strings, no alloc
-                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo 24 0 0 4 0))     ; sht_note, alloc: strip keeps it
+                    (nb? ? (shf (snm 12) 7 2 (base + nbo) nbo nz 0 0 4 0))     ; sht_note, alloc: strip keeps it
                     (tls? ? (shf (snm 13) 1 1027 tl0 (tl0 - base - sk) (tl1 - tl0) 0 0 tal 0))]
                    + o-mapi (\ k d (shf (snm (13 + ?tls? + k)) 1 (d 1) 0 (dos k) (d 2) 0 0 1 (d 1 & 32 ? 1 0))) dbg))   ; alloc|write|tls
        ; w^x: headers + code r-x; literals r; .data through love_rela, bss in memsz, rw; the
@@ -1520,7 +1606,7 @@
                     (phf 1 6 (d0 - base - sk) d0 d0 (dend - d0) (bend - d0) pg)]
                  [(phf 1 7 0 base base (dend - base) (bend - base) pg)])
             + (img? ? [(phf 1 6 isho ist ist iszr iszr pg)])
-            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) 24 24 4)])
+            + (nb? ? [(phf 4 4 nbo (base + nbo) (base + nbo) nz nz 4)])
             + (tls? ? [(phf 7 4 (tl0 - base - sk) tl0 tl0 (tl1 - tl0) (tl1 - tl0) tal)])
             ; ..and pt_gnu_stack rw: without it a 32-bit arm kernel reads every map as
             ; executable, for the process and all it execs
@@ -1872,13 +1958,13 @@
            () objs)
    ; which 32-bit reloc patcher a machine's objects take: i386's, arm's (1), or none
    (ld-rel32 mach) (? (mach = 3) 'i386 (mach = 40) 1 ())
-   (ldbare32 target runs srcs pns rel?)
+   (ldbare32 target runs srcs pns rel? gc)
     (: mach (peep elf-machines target 0)
        _ (0 >= mach  ? (scare 'link-target target))
        _ (atom? runs ? (scare 'link-no-map target))
        ; the re-encoder is the arm32 family's (see ldarm), else the target's own
        be (backends (thumb? target ? 't32 target))
-       objs (map (p \ ld-read <p <>p mach) srcs)
+       objs (map (p \ ld-read <p <>p mach) srcs @ os (gc && !rel? ? (ld-gc os ()) os))
        _ (ld-tls? objs ? (scare 'link-tls target))   ; a thread template is ldlink's alone
        ; expand each run's lanes in place: every lane followed by the named lanes homed with
        ; it, unless the map names them itself (a table the silicon reads at a fixed address)
@@ -1911,13 +1997,16 @@
                          (scare 'link-run-bss start))
                       _ (!copy? && cur > start ? (scare 'link-run-back start))
                       fo (copy? ? fpos (fpos + start - cur))
+                      ; [end fpos bytes-end]: bss lays no bytes, and a lane holding none is its own
+                      ; alignment's pad alone, which a copy run's file (and __data_end__) never ends on
                       w (foldl (\ a l (: f <>a nm (ld-lanenm l)
                                          c (sv ("__lb" + nm)) n (sv ("__le" + nm))
+                                         f2 (l = 'bss ? f (f + n - c))
                                          (pin lpos l [c f (n - c)],
-                                          [n (l = 'bss ? f (f + n - c))])))
-                               [start fo] ls)
+                                          [n f2 (l = 'bss || copy? && !(0 < foldl (\ s o (s + ld-lanesz o l)) 0 objs) ? (a 2) f2)])))
+                               [start fo fo] ls)
                       (go >rs (copy? ? cur <w) <>w (copied || copy?)
-                          ([kind start fo (<>w - fo) (<w - start) ls fl] . acc))))
+                          ([kind start fo (w 2 - fo) (<w - start) ls fl (<>w - fo)] . acc))))   ; 3 the bytes the file carries, 7 its whole span
                (go lruns org foff () ()))
        ; -- each run within its room: an at run's from its start through the last loaded byte
        ; (the copied loads ride after it), a copy run's memory
@@ -1948,7 +2037,7 @@
           (pins glo "__data_start__" [dv 0]
                     "__data_end__"   [(dv + df) 0]
                     "__data_load__"  [(fladdr da) 0]
-                    "__bss_start__"  [(dv + df) 0]
+                    "__bss_start__"  [(dv + <cps 7) 0]
                     "__bss_end__"    [(dv + dm) 0]))
        ; -- the file bytes from org, .bss excluded, for a boot rom's length field
        _ (last plan @ pN
@@ -1968,7 +2057,7 @@
                       pad (fp < r 2 ? [(ld-zeros (r 2 - fp))])
                       e (foldl (a \ l \ ldemit cx l <a objs >a)
                                [(r 1)] (filter (!== 'bss) (r 5)))
-                      (go >rs (r 2 + r 3) (acc + pad + >e))))
+                      (go >rs (r 2 + r 7) (acc + pad + >e))))   ; the whole span: an empty lane still lays its pad
                (go plan foff ()))
        fend <body  pieces <>body
        ; -- the section headers and symbol table, past every loaded byte, one header per lane

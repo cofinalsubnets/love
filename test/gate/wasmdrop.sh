@@ -38,6 +38,14 @@ has "$w/a.wasm" __love_start || fail "__love_start is not exported"
 has "$w/a.wasm" bycall && fail "a reached function is exported unasked"
 printf 'int wake(int a, int b) { return a + b; }\nint main(void) { return 0; }\n' > "$w/k.c"
 cc -o "$w/k.wasm" "$w/k.c" && has "$w/k.wasm" wake || fail "a wake the program defines is not kept for the loader"
+# the heap door: laid and shown where the program allocates or names an export, else neither
+has "$w/k.wasm" malloc && fail "a program that never allocates shows malloc"
+inmod "$w/k.wasm" __mslot && fail "a program that never allocates lays the allocator"
+printf '#include <stdio.h>\nint main(void) { puts("x"); fputc(10, stdout); return 0; }\n' > "$w/p.c"
+cc -o "$w/p.wasm" "$w/p.c" || fail "a program that writes a stream does not link"
+inmod "$w/p.wasm" __mslot && fail "a program that only writes a stream lays the allocator"
+printf '#include <stdlib.h>\nint main(void) { char *volatile p = malloc(8); free(p); return 0; }\n' > "$w/h.c"
+cc -o "$w/h.wasm" "$w/h.c" && has "$w/h.wasm" malloc && has "$w/h.wasm" free || fail "a program that allocates does not show its heap door"
 # a name the loader is asked for and the link did not keep is refused by name
 o=$("$node" test/holo/drop.mjs "$w/a.wasm" extra_fn)
 [ "$o" = "no export extra_fn" ] || fail "a ccall of a dropped function is not refused by name (got '$o')"
@@ -45,6 +53,7 @@ o=$("$node" test/holo/drop.mjs "$w/a.wasm" extra_fn)
 cc -Wl,--export=extra_fn -o "$w/b.wasm" "$w/a.c" || fail "--export does not link"
 [ "$("$node" test/holo/drop.mjs "$w/b.wasm" extra_fn)" = 77 ] || fail "an exported function does not answer"
 inmod "$w/b.wasm" unreached_fn && fail "--export of one name kept another"
+has "$w/b.wasm" malloc && has "$w/b.wasm" free || fail "a named export does not bring the heap door its strings ride"
 o=$(cc -Wl,--export=no_such_fn -o "$w/c.wasm" "$w/a.c" 2>&1) && fail "an export nothing defines linked"
 echo "$o" | grep -q "no_such_fn" || fail "an export nothing defines is not named (got '$o')"
 # --export-all, and a module with no main, lay and show every function

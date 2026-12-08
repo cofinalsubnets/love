@@ -12,11 +12,18 @@ int pipe2(int *fds, int fl) {
     if (pipe(fds) < 0) return -1;
     if (fdfl(fds[0], fl) < 0 || fdfl(fds[1], fl) < 0) { close(fds[0]), close(fds[1]); return -1; }
     return 0; }
+#ifdef LvDfly
+  if (__love_osv == 5) {                   /* dragonfly's answers the ends in registers */
+    long r = __love_dfpipe2(__love_ofb(fl));
+    if (__love_parked(r)) { errno = (int) __love_errfb(-r - 4096); return -1; }
+    fds[0] = (int) r, fds[1] = (int) (r >> 32);
+    return 0; }
+#endif
   return (int) er(sc2(NR_pipe2, (long) fds, __love_osv >= 2 ? __love_ofb(fl) : fl)); }
 
 int dup3(int a, int b, int fl) {
   if (a == b || (fl & ~O_CLOEXEC)) { errno = EINVAL; return -1; }
-  if (__love_osv == 2) return (int) er(fb3(NR_fb_fcntl, a, fl ? 18 : 10, b));   /* F_DUP2FD(_CLOEXEC) */
+  if (__love_osv == 2 || __love_osv == 5) return (int) er(fb3(NR_fb_fcntl, a, fl ? 18 : 10, b));   /* F_DUP2FD(_CLOEXEC) */
   if (__love_osv == 3) return (int) er(fb3(454, a, b, __love_ofb(fl)));          /* netbsd's dup3 */
   if (__love_osv == 4) {
     if (dup2(a, b) < 0) return -1;

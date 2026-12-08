@@ -376,12 +376,13 @@
                'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
-   ; main.c pins `love-os` per run off __love_osv: one binary meets four kernels
-   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'macos "Darwin" 'inle "Inle"}
+   ; main.c pins `love-os` per run off __love_osv: one binary meets five kernels
+   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'macos "Darwin" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
    os-canon {'linux 'linux  'gnu-linux 'linux
              'freebsd 'freebsd  'fbsd 'freebsd
-             'netbsd 'netbsd
+             'netbsd 'netbsd  'nbsd 'netbsd
+             'dragonfly 'dragonfly  'dfly 'dragonfly
              'macos 'macos  'darwin 'macos  'osx 'macos  'macosx 'macos  'mac 'macos
              'inle 'inle}
    osof (os-canon * name)
@@ -1147,14 +1148,44 @@
 ;   (pclean l lim)-> that list cleaned, lim bounding how far '..' may climb out of it
 ;   (pprefixes p) -> the directory prefixes of p, outermost first
 ;   (nest _)      -> the nest: $LOVE_NEST, else $XDG_DATA_HOME/love, else $HOME/.love,
-;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone
+;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone.
+;                    LOVE_NEST set and empty says no nest: /dev/null, where nothing is and
+;                    nothing can be made, so every reader misses and every writer fails
+;   (nonest? _)   -> that: a writer that keeps something asks first, and refuses out loud
+;   (cachedir _)  -> where caches go, each under its own leaf made on first write: $LOVE_CACHE,
+;                    else the nest's cache; () when LOVE_CACHE is set and empty or there is no nest,
+;                    and a caller with () or a leaf it cannot make goes uncached
+;   (rundir _)    -> where run state goes, each app under its own leaf: $LOVE_RUN, else the nest's
+;                    run. LOVE_RUN set and empty, or no nest, says not the nest: the user's runtime dir where
+;                    there is one, else a temp dir by uid. no child is told: each resolves its own
+;   (runsafe d)   -> d made for its owner alone; () or what is wrong with it
+;   (runcheck _)  -> runsafe of that dir when it is the one in use, as a line to die with
 
-(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest)
+(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest nonest? cachedir rundir runsafe runcheck)
 (: (lastslash p) ((: (go j) (0 < j ? (p (j - 1) = 47 ? j (go (j - 1))) 0)) #p)
    (nest _) (: (set? v) (string? v && 0 < #v)
                (getenv "LOVE_NEST" @ e
-                (set? e ? e (getenv "XDG_DATA_HOME" @ x
-                             (set? x ? (x + "/love") (getenv "HOME" @ h ((string? h ? h "") + "/.love")))))))
+                (? (set? e) e (string? e) "/dev/null"
+                   (getenv "XDG_DATA_HOME" @ x
+                    (set? x ? (x + "/love") (getenv "HOME" @ h ((string? h ? h "") + "/.love")))))))
+   (nonest? _) (nest 0 = "/dev/null")
+   (cachedir _) (getenv "LOVE_CACHE" @ c
+              (? (string? c) (0 < #c ? c ())
+                 (nonest? 0 ? () (nest 0 + "/cache"))))
+   (runtmp _) (: u (show (cite 'posix 'getuid 0)) ru ("/run/user/" + u)
+                 (? (two? (cite 'posix 'stat ru)) (ru + "/love")
+                    (getenv "TMPDIR" @ t ((string? t && 0 < #t ? t "/tmp") + "/love-" + u))))
+   (rundir _) (getenv "LOVE_RUN" @ r (? (string? r && 0 < #r) r (string? r || nonest? 0) (runtmp 0) (nest 0 + "/run")))
+   ; a temp dir is anyone's to plant: ours, a directory and no link, closed to the rest, or refused
+   (runsafe d) (: _ (cite 'posix 'mkdir d 448) st (cite 'posix 'lstat d)
+                  (? !(two? st) "\(d) cannot be made"
+                     (st 2 // 4096 != 4) "\(d) is not a directory"
+                     (st 4 != cite 'posix 'getuid 0) "\(d) is not ours"
+                     (0 < st 2 % 64) "\(d) is open to others"
+                     ()))
+   (runcheck _) (getenv "LOVE_RUN" @ r
+                 (!(string? r && 0 < #r) && (string? r || nonest? 0) &&
+                  (runsafe (runtmp 0) @ m (string? m && "love: no nest for run state and \(m)"))))
    ; the leaf after the last '/', and the head before it with the slash kept ("" for none)
    (pbase p) (snip p (lastslash p) #p)
    (phead p) (snip p 0 (lastslash p))
@@ -1694,7 +1725,10 @@
    ; (lazy p vs ms ns) stands for a file left out with what a read of it recorded: its verbs,
    ; its modules, and the units it borrows from, each spelled.
    ; a unit is an app, src/apps/NAME.l or src/apps/NAME/; any other path is its own
-   (unit p) (p @ ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
+   ; lore's files are a unit each, lore/NAME, so a game raises the engine files it borrows, not
+   ; the whole engine; lore.l, the door, is lore
+   (unit p) (p @ "src/apps/lore/lore.l" "lore" ("src/apps/lore/" + n + ".l") ("lore/" + n)
+               ("src/apps/" + u + "/" + _) u ("src/apps/" + u + ".l") u p)
    (settle _) (ros 'cur @ c
                 (each (keys tab) (k \ (string? (prov k) ? 0 (pin prov k c))),
                  each (keys (lib ())) (k \ (nom? k && !(string? (mods k)) ? (pin mods k c) 0))))
@@ -1821,7 +1855,7 @@
 ;   (cli-line ln tty) a frontend's whole tail: the argv[0] lookup, the rail, the repl, stdin
 ; a forked lush child calls cli-line too, in place of exec'ing this binary.
 
-(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc
+(module '(cli shell welp edraw edln edlnc edlay cli-rail cli-line stage stage-run stage-hold stage-say stage-fresh stage-settle stage-text ttysize ttytake ttygive edkey edtap edgc edpics
           uopt uopt1 uoptv uoptun uoptbad uoptstray uoptp uoptlast uask uvers love-build udoor edcmd edsgr edwide edcut edpad edfit sgr
           ednew edstep edput ednl edclear edempty? edchars edtext edcol edparses? edframe edload
           edleft edright edbsp eddel edhome edend edtop edbot edup eddown uphist downhist eddetach
@@ -1831,6 +1865,9 @@
    ; on when the terminal confirms mode ?2027 (grapheme clusters): the cursor then steps and
    ; deletes by cluster
    edgc {'on 0 'asked 0}
+   ; how the terminal shows pictures, as it answered ttytake's 'pics: 'pics 0 none, 1 kitty,
+   ; 2 sixel; 'opx a cell's [w h] pixels; 'asked while its answers are on their way
+   edpics {'pics 0 'opx () 'asked 0}
 
    ; a host binding, or () where it is absent (freestanding)
    (want n) (elem n (names ()) ? (ev n))
@@ -2005,13 +2042,21 @@
                                           (c = 126 && [126 49 48 50 91 27] = take 6 q ? (drop 6 q) (go q)))))
                         (pin edpasted () (rev (go ())),
                          -13))))
-   ; a DECRQM answer (ESC [ ? Ps ; Pm $ y) is a miss; ?2027 set (1 or 3) turns edgc on
-   (edrqm p) (: m (ednum p 0) v (<>m = 59 ? (ednum p 0) [0 0])
-                (<>v = 36 ? (see p) 0,
-                 <m = 2027 && <>v = 36 ? (pin edgc 'on (<v = 1 || <v = 3 ? 1 0)) 0,
+   ; an answer after ESC [ ? is a miss: DECRQM (Ps ; Pm $ y), ?2027 set (1 or 3) turning edgc
+   ; on; DA (.. c), the 'pics query's last, its 4 sixels where kitty said nothing
+   (edrqm p) (: (nums acc) (ednum p 0 @ [n f] (f = 59 ? (nums (n . acc)) [(rev (n . acc)) f]))
+                q (nums ()) ns <q f <>q
+                (f = 36 ? (see p, <ns = 2027 ? (pin edgc 'on (ns = [2027 1] || ns = [2027 3] ? 1 0)) 0) 0,
+                 f = 99 && edpics 'asked ? (pins edpics 'asked 0 'pics (edpics 'pics = 0 && elem 4 ns ? 2 (edpics 'pics))) 0,
                  0))
-   ; ..a page key, plain; a modified one (; M ~) is a miss, read whole
-   (edpage p k) (see p @ 126 k 59 (see p, see p, 0) 0)
+   ; ..a page key, plain; a modified one (; M ~) is a miss, read whole, as is the 'pics
+   ; query's ESC [ 6 ; h ; w t, a cell's pixels
+   (edpage p k) (see p @ 126 k
+                   59 (ednum p 0 @ h (<>h = 59 ? (ednum p 0 @ w (<>w = 116 ? (pin edpics 'opx [<w <h]) 0)) 0, 0))
+                   0)
+   ; an APC to its ST, a miss: kitty's answer to the 'pics query turns its pictures on
+   (edapc p) (: (go acc) (see p @ c (? (c < 0) acc (c = 27) (see p, acc) (go (acc + string c))))
+                (go "" = "Gi=31;OK" ? (pin edpics 'pics 1) 0, 0))
    (edcsi p) (: c (see p) e (peep arrow c 0)
                (e != 0 ? e
                   (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)  0)
@@ -2032,6 +2077,7 @@
                    !(heed p 25) 27   ; a sequence's next byte inside 25 ms, else escape alone
                    (see p @ c2
                       (? (c2 = 91) (edcsi p)
+                         (c2 = 95 && edpics 'asked) (edapc p)
                          (c2 = 79) (peep arrow (see p) 0)    ; SS3: application cursor mode's arrows, home, end
                          (97 <= c2 <= 122) (256 + c2)
                          (c2 = -1) 27
@@ -2042,12 +2088,13 @@
    (ttysize rmin cmin) (tty 1 @ ws [(two? ws && rmin < <ws ? <ws 24) (two? ws && cmin < <>ws ? <>ws 80)])
    ; raw, on the alternate screen, with modes: 'mouse (sgr reports), 'tap (a press alone,
    ; sgr), 'paste (bracketed), 'hide (the cursor), 'nokeys (a phone's keyboard away), ('title t)
-   ; (pushed, popped on the way out).
+   ; (pushed, popped on the way out), 'pics (asks how it shows pictures: edpics, read by edkey).
    ; ttygive undoes what ttytake set, shows the cursor, and eats the keys still queued
    (ttyon m) (m @ 'mouse "\e[?1000h\e[?1006h" 'tap "\e[?9h\e[?1006h" 'paste "\e[?2004h" 'hide "\e[?25l" 'nokeys "\e[?7727h"
-                  ('title t) ("\e[22;0t\e]2;\(t)\a") "")
-   (ttyoff m) (m @ 'mouse "\e[?1003l\e[?1002l\e[?1000l\e[?1006l" 'tap "\e[?1006l\e[?9l" 'paste "\e[?2004l" 'nokeys "\e[?7727l" ('title _) "\e[23;0t" "")
-   (ttytake ms) (raw 1, say out ("\e[?1049h\e[2J" + catmap ttyon ms), flush out)
+                  'pics "\e_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\e\\\e[16t\e[c" ('title t) ("\e[22;0t\e]2;\(t)\a") "")
+   (ttyoff m) (m @ 'mouse "\e[?1003l\e[?1002l\e[?1000l\e[?1006l" 'tap "\e[?1006l\e[?9l" 'paste "\e[?2004l" 'nokeys "\e[?7727l" ('title _) "\e[23;0t"
+                  'pics (edpics 'pics = 1 ? "\e_Ga=d,d=A,q=2\e\\" "") "")
+   (ttytake ms) (elem 'pics ms ? (pin edpics 'asked 1) 0, raw 1, say out ("\e[?1049h\e[2J" + catmap ttyon ms), flush out)
    (ttygive ms) (say out ("\e[0m" + catmap ttyoff (rev ms) + "\e[?25h\e[?1049l"), flush out, two? (tty 0) ? (unkey ()), raw 0)
 
    ; --- the stage: a full-screen tty app as a tablet of functions
@@ -2067,10 +2114,11 @@
        st {'over 0 'dirt 1 'size ()}
        glass {}
        lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ f (lit? f ? (f glass) (w \ h \ t \ t)))
-       (fresh _) (pin glass 'last (), pin st 'dirt 1)
+       (fresh _) (pin glass 'seen {}, pin st 'dirt 1)
        (over? _) (st 'over || (d 'over?) ())
-       (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (pin st 'dirt 1)))
-       (paint g) (: _ (pins st 'dirt 0 'size g) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
+       ; a miss wants a frame only when the terminal said something new of itself
+       (key c) (? (c = -7) (pin st 'over 1) (: _ (d 'step c) (c = 0 && stage-knows? glass ? 0 (pin st 'dirt 1))))
+       (paint g) (: _ (pins st 'dirt 0 'size g) _ (stage-pics glass) (say out (lay (g 1) <g (d 'show (g 1) <g)), flush out))
        _ (pins d 'fresh fresh 'paint (_ \ paint (ttysize 7 19)) 'away (f \ (ttygive ms, f (), ttytake ms, fresh ())))
        ; no tick: the frame, then a key, in turn; SIGWINCH (28) paints between keys
        (turns _) (: _ (paint (ttysize 7 19)) _ (key (rd kp)) (over? () ? 0 (turns ())))
@@ -2081,14 +2129,35 @@
                           (_ \ (freeze t, cite 'posix 'close sig)))))
        ; a tick: the keys on a task of their own, a frame when a key, the tick or the size says
        (keys _) (: _ (key (rd kp)) (over? () ? 0 (keys ())))
-       (beats _) (: g (ttysize 7 19) due (tk ())
-                    _ (? (due || st 'dirt || g != st 'size) (paint g) 0)
-                    (over? () ? 0 (: _ (rest per) (beats ()))))
+       (beats _) (over? () ? 0
+                    (: g (ttysize 7 19) due (tk ())
+                       _ (? (due || st 'dirt || g != st 'size) (paint g) 0)
+                       _ (rest per)
+                       (beats ())))
        (visit _) (? !tk (winch () @ stop (mind turns () stop))
                     (: up (twirl keys 0) _ (beats ()) (landed? up ? 0 (freeze up))))
        (ttytake ms,
         mind visit () (_ \ ((peep d 'shut (_ \ 0)) (), ttygive ms)),
         0))
+   ; a stage driven by the app's own loop: (stage-hold ms f) runs f with the tty taken under
+   ; ttytake's modes ms, and gives it back however f ends. inside, (stage-say t) paints the
+   ; frame text t through the grid as stage-run's go; one glass for the hold, so a level that
+   ; hands on to the next keeps it. a fresh hold starts on a blank screen; outside a hold t is
+   ; said as it stands. (stage-fresh _) paints the next frame whole, after another painter
+   stage-held {'ms () 'glass {} 'lay ()}
+   (stage-say t) (: g (ttysize 7 19) ms (stage-held 'ms) lay (stage-held 'lay) _ (stage-pics (stage-held 'glass))
+                   (say out (lit? lay ? (lay (g 1) <g ((elem 'hide ms ? "\e[?25l" "") + t)) t), flush out))
+   (stage-fresh _) (pin (stage-held 'glass) 'seen {})
+   ; what edpics learned, onto a stage's glass: limn shows pictures by it, whole when it moves
+   (stage-knows? gl) (peep gl 'pics () = edpics 'pics && peep gl 'opx () = edpics 'opx)
+   (stage-pics gl) (stage-knows? gl ? 0 (pins gl 'pics (edpics 'pics) 'opx (edpics 'opx) 'seen {}))
+   (stage-hold ms f)
+    (: gl {}
+       lay (trap (_ \ cite 'limn 'limn-show) 0 (a \ b \ ()) @ s (lit? s ? (s gl) (w \ h \ t \ t)))
+       was [(stage-held 'ms) (stage-held 'glass) (stage-held 'lay)]
+       (pins stage-held 'ms ms 'glass gl 'lay lay,
+        ttytake ms,
+        mind f () (_ \ (ttygive ms, pins stage-held 'ms <was 'glass <>was 'lay (was 2)))))
    ; show answers the frame for a screen w by h, step takes a key, over? says when to leave
    (stage show step over?) (stage-run {'show show 'step step 'over? over?})
    ; a whole frame: rows from the top, each erased before it is written (a row filling the
@@ -2572,7 +2641,12 @@
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
-      _  (setenv "LOVE_NEST" (cite 'path 'nest 0))  ; resolved once; children and C read it
+      ; the nest resolved once, for children: each resolves its own cache and run from it, and
+      ; no nest is handed down as said
+      _  (setenv "LOVE_NEST" (cite 'path 'nest 0))
+      _  (cite 'path 'runcheck 0 @ m (string? m ? (say err m, put err 10, quit 1) 0))
+      _  (each '("BEE_HIVE" "BEE_LOCKS" "PIER_RUN" "PLAYER_RUN")
+               (n \ string? (getenv n) ? (say err "love: \(n) is no longer read; LOVE_RUN names the one run directory", put err 10) 0))
       f  (V 'seat <ln)
       (charm0 (? f          (trap (_ \ (f >ln)) () (\ a b (a @ 'leave (charm0 b) (scare a b))))
                  (two? >ln) (cli-rail ln)

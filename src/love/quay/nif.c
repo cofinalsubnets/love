@@ -23,7 +23,8 @@
 //   (pasted scr s)       -> s    s as a paste into this screen (cb_pasted), bracketed
 //                                when asked (?2004)
 //   (picture scr slot k) -> n|s  a live picture's width (k 0), height (1), gen (2), pixels
-//                                as base64 rgba (3) or raw (4), tile span w (5) h (6)
+//                                as base64 rgba (3) or raw (4), tile span w (5) h (6),
+//                                base64 rgb (7) when every pixel is set
 //   (reply scr)          -> (b ..) drain the reply queue (DSR/DA) as byte charms
 //   (clipped scr)        -> s    the last whole osc 52 body (Pc;Pd) as it came, once; () for none
 //   (wet scr k)          -> n    dirty-row bits, read-and-cleared
@@ -309,6 +310,11 @@ static lvm(lvm_mouse) {
   Sp[4] = word(s); }
  Sp += 4; Ip += 1; love_musttail return Continue(); }
 
+// ..whether any of n pixels is unset
+static int cb_unset(uint32_t const *px, uintptr_t n) {
+ for (uintptr_t i = 0; i < n; i++) if (!(px[i] >> 24)) return 1;
+ return 0; }
+
 // (picture ..): pixels laid straight from the store, counted first for Have
 static lvm(lvm_picture) {
  struct cb *c = scr_ok(Sp[0]);
@@ -318,16 +324,18 @@ static lvm(lvm_picture) {
  word out = ZeroPoint;
  if (im && k >= 0 && k < 3) out = putcharm(k == 0 ? im->w : k == 1 ? im->h : im->gen);
  else if (im && (k == 5 || k == 6)) out = putcharm(k == 5 ? cb_iw(im) : cb_ih(im));
- else if (im && k == 3 && (uint64_t) im->off + (uint64_t) im->w * im->h <= (c->sn - cb_shead) / 4u) {
+ else if (im && (k == 3 || k == 7) && (uint64_t) im->off + (uint64_t) im->w * im->h <= (c->sn - cb_shead) / 4u
+          && !(k == 7 && cb_unset(cb_ipx(c) + im->off, (uintptr_t) im->w * im->h))) {
   static char const abc[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  uintptr_t const nb = (uintptr_t) im->w * im->h * 4u, n = (nb + 2) / 3 * 4;
+  uint32_t const bp = k == 3 ? 4u : 3u;
+  uintptr_t const nb = (uintptr_t) im->w * im->h * bp, n = (nb + 2) / 3 * 4;
   Have(str_width(n));
   struct str *s = ini_str(str(Hp), n); Hp += str_width(n);
   uint32_t const *px = cb_ipx(c) + im->off;
   uint8_t *o = (uint8_t*) txt(s);
   uint32_t acc = 0, got = 0;
   for (uintptr_t i = 0; i < nb; i++) {
-   uint32_t const v = px[i / 4], j = i % 4;
+   uint32_t const v = px[i / bp], j = i % bp;
    acc = acc << 8 | (j == 0 ? v >> 16 & 255u : j == 1 ? v >> 8 & 255u : j == 2 ? v & 255u : v >> 24 ? 255u : 0u);
    if (++got == 3) {
     *o++ = (uint8_t) abc[acc >> 18 & 63], *o++ = (uint8_t) abc[acc >> 12 & 63];
@@ -416,9 +424,22 @@ static uintptr_t limn_u8(uint8_t *o, uintptr_t at, uint32_t cp) {
       b[2] = (uint8_t) (0x80 | (cp >> 6 & 63)), b[3] = (uint8_t) (0x80 | (cp & 63)), n = 4;
  for (int i = 0; i < n; i++, at++) if (o) o[at] = b[i];
  return at; }
-// a colour word's SGR, base 38 for the fg and 48 for the bg
+// an rgb that is exactly an entry of xterm's cube (16-231) or grey ramp (232-255): its index,
+// else -1. 0-15 are left alone, as terminal themes move them
+static int limn_x256(uint32_t v) {
+ uint32_t const x[3] = { v >> 16 & 255, v >> 8 & 255, v & 255 };
+ if (x[0] == x[1] && x[1] == x[2] && x[0] >= 8 && x[0] <= 238 && (x[0] - 8) % 10 == 0) return 232 + (int) ((x[0] - 8) / 10);
+ int n = 0;
+ for (int i = 0; i < 3; i++) {
+  if (x[i] && (x[i] < 95 || (x[i] - 95) % 40)) return -1;
+  n = n * 6 + (x[i] ? (int) (x[i] - 95) / 40 + 1 : 0); }
+ return 16 + n; }
+// a colour word's SGR, base 38 for the fg and 48 for the bg; an rgb on xterm's palette by its
+// index, which says the same colour shorter
 static uintptr_t limn_ink(uint8_t *o, uintptr_t at, uint32_t base, uint32_t k) {
  uint32_t const v = k & 0xffffffu;
+ int const x = (k >> 24 & 3) == cb_rgb ? limn_x256(v) : -1;
+ if (x >= 0) return limn_n(o, limn_s(o, limn_n(o, at, base), ";5;"), (uint32_t) x);
  switch (k >> 24 & 3) {
   case cb_idx: return limn_n(o, limn_s(o, limn_n(o, at, base), ";5;"), v);
   case cb_rgb: at = limn_s(o, limn_n(o, at, base), ";2;");
@@ -499,6 +520,284 @@ love_noinline static struct g *host_limned(struct g *g) {
  return g; }
 static lvm(lvm_limned) { LvmCallp(g, 5, host_limned) }
 
+// --- the sheet: a pane's glass as the outer terminal holds it, at row0 col0 there: each cell's
+// key as limnd said it (~0 unknown), and the cursor and pen the terminal was left in (-1
+// unknown). wide: the pane spans the terminal, so EL reaches its edge and a scroll moves only
+// its rows; at col0 0, CR and CR LF reach its first column
+struct sheet { uint32_t rows, cols, row0, col0, wide; int32_t cr, cc, pn[3]; uint32_t k[][4]; };
+#define sht_m1 0x74656873u   // "shet"
+static struct sheet *sheet_ok(word x) {
+ struct str *s = state_str(x);
+ uint32_t const *m = s && s->len >= scr_head + sizeof(struct sheet) ? (uint32_t const*) s->bytes : 0;
+ return m && m[0] == scr_m0 && m[1] == sht_m1 ? (struct sheet*) (s->bytes + scr_head) : 0; }
+
+// grid cell i's key: the glyph word as seen (a selection reverses it), fg, bg, and what the
+// word does not say: a cluster's marks hashed, a picture's gen. 0 for no cell
+static int limn_blank(uint32_t const kk[4]);
+// a face a blank shows: reverse, underline, strike
+#define limn_shows ((uint32_t) (cb_rev | cb_under | cb_strike))
+// a blank's fg: none shows, so any pen will do
+#define limn_any (~0u)
+static int limn_key(struct cb const *c, intptr_t i, uint32_t kk[4]) {
+ struct cb_cell const *e = cb_at(c, i);
+ if (!e) return 0;
+ uint32_t const *v = cb_clu(c, e->g);
+ uint32_t g = e->g, x = 0;
+ if (c->sel0 <= i && i < c->sel1) g ^= (uint32_t) cb_rev << 24;
+ if (v) for (int m = 0; m < cb_clun; m++) x = (x ^ v[m]) * 16777619u;
+ else if (g & cb_pic) { struct cb_img const *im = cb_img(c, cb_tslot(g)); x = im ? im->gen : 0; }
+ kk[0] = g, kk[1] = e->fg & ~cb_soft & 0x3ffffffu, kk[2] = e->bg, kk[3] = x;
+ if (limn_blank(kk)) kk[0] = ' ', kk[1] = limn_any;   // one key for every blank on a ground
+ return 1; }
+// a blank an erase says as well: no glyph, one column, no face that shows on a blank
+static int limn_blank(uint32_t const kk[4]) {
+ uint32_t const g = kk[0];
+ return (!cb_cp(g) || cb_cp(g) == ' ') && !(g & 0x00e00000u) && !((g >> 24) & limn_shows); }
+static int limn_lead(uint32_t const *s) { return s[0] != ~0u && cb_wide(s[0]) == cb_lead; }
+static void limn_lose(struct sheet *h, uint32_t row, uint32_t t) {
+ if (t < h->cols) for (int j = 0; j < 4; j++) h->k[row * h->cols + t][j] = ~0u; }
+
+// the pen taken to a key's, the shorter of a delta and a respec when one is known. a blank
+// keeps the fg and faces held, but those that show on it
+static uintptr_t limn_to(uint8_t *o, uintptr_t at, intptr_t pn[3], uint32_t const kk[4]) {
+ int const any = kk[1] == limn_any, held = pn[0] >= 0;
+ intptr_t const fa = any ? (held ? pn[0] & ~(intptr_t) limn_shows : 0) : kk[0] >> 24,
+                fg = any ? (held ? pn[1] : 0) : kk[1], bg = kk[2];
+ if (pn[0] == fa && pn[1] == fg && pn[2] == bg) return at;
+ int const d = pn[0] >= 0 && limn_pen(0, 0, pn, fa, fg, bg, 1) < limn_pen(0, 0, pn, fa, fg, bg, 0);
+ at = limn_pen(o, at, pn, fa, fg, bg, d);
+ pn[0] = fa, pn[1] = fg, pn[2] = bg;
+ return at; }
+// a glyph word said: a cluster whole, a wide lead with more to it erased first and stepped past
+static uintptr_t limn_glyph(struct cb const *c, uint8_t *o, uintptr_t at, uint32_t g0) {
+ uint32_t const *v = cb_clu(c, g0);
+ uint32_t const g = v ? (g0 & 0xffe00000u) | cb_cp(v[0]) : g0;
+ int const vs = cb_wide(g) == cb_lead && v && cb_cp(v[1]);
+ if (vs) at = limn_s(o, at, "\033[2X\0337");
+ at = limn_u8(o, at, cb_cp(g));
+ for (int m = 1; v && m < cb_clun && cb_cp(v[m]); m++) at = limn_u8(o, at, cb_cp(v[m]));
+ if (vs) at = limn_s(o, at, "\0338\033[2C");
+ return at; }
+
+// the cursor taken to sheet column t of row: kept, a short run of plain cells in the pen held
+// said again, CUF, CR, CR LF, else CUP. base is the grid cell at the row's column 0, and every
+// cell between the cursor and t shows its key, so the run needs no sheet
+static uintptr_t limn_move(struct cb const *c, struct sheet const *h, uint8_t *o, uintptr_t at, int32_t *cr,
+                           int32_t *cc, intptr_t const pn[3], uint32_t row, uint32_t t, intptr_t base) {
+ if (*cr == (int32_t) row && *cc == (int32_t) t) return at;
+ if (*cr == (int32_t) row && *cc >= 0 && (uint32_t) *cc < t && t - (uint32_t) *cc <= 3) {
+  uint32_t kk[4], j = (uint32_t) *cc;
+  for (; j < t; j++)
+   if (!limn_key(c, base + j, kk) || cb_cp(kk[0]) >= 0x80 || kk[0] & 0x00e00000u || kk[3] || kk[2] != pn[2]
+       || (kk[1] == limn_any ? pn[0] < 0 || pn[0] & limn_shows : (intptr_t) (kk[0] >> 24) != pn[0] || kk[1] != pn[1])) break;
+  if (j == t) {
+   for (j = (uint32_t) *cc; j < t; j++) limn_key(c, base + j, kk), at = limn_u8(o, at, cb_cp(kk[0]));
+   *cc = (int32_t) t;
+   return at; } }
+ if (*cr == (int32_t) row && *cc >= 0 && (uint32_t) *cc < t && (uint32_t) *cc < h->cols) {
+  at = limn_s(o, at, "\033[");
+  if (t - (uint32_t) *cc > 1) at = limn_n(o, at, t - (uint32_t) *cc);
+  at = limn_s(o, at, "C"); }
+ else if (!h->col0 && t == 0 && *cr == (int32_t) row) at = limn_s(o, at, "\r");
+ else if (!h->col0 && t == 0 && *cr >= 0 && (uint32_t) *cr + 1 == row) at = limn_s(o, at, "\r\n");
+ else {
+  at = limn_n(o, limn_s(o, at, "\033["), h->row0 + row + 1);
+  if (h->col0 + t) at = limn_n(o, limn_s(o, at, ";"), h->col0 + t + 1);
+  at = limn_s(o, at, "H"); }
+ *cr = (int32_t) row, *cc = (int32_t) t;
+ return at; }
+
+// grid cells k..k+n-1 into sheet row from column q, said only where they differ from it. a
+// tile that differs is bare ground under kitty (pk 1), a run of them one pen and spaces; pk 0
+// stops there, the cursor on it, for limn.l to paint; pk 2 steps over tiles. o 0 only counts,
+// and changes nothing: so no choice reads a sheet cell this pass has written, and a wide char
+// a write breaks is carried as force
+static uintptr_t limn_diff(struct cb const *c, struct sheet *h, uint8_t *o, intptr_t k, intptr_t n,
+                           uint32_t row, uint32_t q, intptr_t pk, intptr_t *took) {
+ uintptr_t at = 0;
+ int32_t cr = h->cr, cc = h->cc;
+ intptr_t pn[3] = { h->pn[0], h->pn[1], h->pn[2] }, force = -1, i = 0;
+ intptr_t const base = k - (intptr_t) q,
+                m = row < h->rows && q < h->cols ? (n < (intptr_t) (h->cols - q) ? n : (intptr_t) (h->cols - q)) : 0;
+ *took = n;
+ for (; i < m; i++) {
+  uint32_t const t = q + (uint32_t) i, *s = h->k[row * h->cols + t];
+  uint32_t kk[4];
+  if (!limn_key(c, k + i, kk) || cb_wide(kk[0]) == cb_tail || (kk[0] & cb_pic && pk == 2)) continue;
+  if ((intptr_t) t != force && !memcmp(kk, s, sizeof kk)) continue;
+  at = limn_move(c, h, o, at, &cr, &cc, pn, row, t, base);
+  if (kk[0] & cb_pic && pk == 1) {          // kitty's picture lies under: the cell is its bare ground
+   uint32_t const bk[4] = { ' ', limn_any, kk[2], 0 };
+   int const brk = limn_lead(s);
+   at = limn_s(o, limn_to(o, at, pn, bk), " ");
+   if (o) {
+    if (t > 0 && cb_wide(s[0]) == cb_tail && s[0] != ~0u) limn_lose(h, row, t - 1);
+    if (brk) limn_lose(h, row, t + 1);
+    memcpy(h->k[row * h->cols + t], kk, sizeof kk); }
+   force = brk ? (intptr_t) t + 1 : -1;
+   cc = (int32_t) t + 1;
+   continue; }
+  if (kk[0] & cb_pic) {                     // limn.l paints the tile, in a pen of its own
+   force = limn_lead(s) ? (intptr_t) t + 1 : force;
+   if (o) {
+    if (limn_lead(s)) limn_lose(h, row, t + 1);
+    memcpy(h->k[row * h->cols + t], kk, sizeof kk); }
+   cc = (int32_t) t + 1, pn[0] = pn[1] = pn[2] = -1, *took = i;
+   break; }
+  if (limn_blank(kk)) {                     // a run of changed blanks on one ground: erased
+   intptr_t e = i + 1;
+   uint32_t ek[4];
+   while (e < m && limn_key(c, k + e, ek) && limn_blank(ek) && ek[2] == kk[2]
+          && ((intptr_t) (q + e) == force || memcmp(ek, h->k[row * h->cols + q + e], sizeof ek))) e++;
+   intptr_t x = e;                            // ..and on through blanks already there, to the edge
+   while (x < m && limn_key(c, k + x, ek) && limn_blank(ek) && ek[2] == kk[2]) x++;
+   int const edge = h->wide && q + (uint32_t) x == h->cols;
+   if (edge) e = x;
+   if ((edge && e - i >= 3) || e - i >= 5) {
+    uint32_t const *z = h->k[row * h->cols + q + e - 1];
+    int const brk = !edge && limn_lead(z);
+    at = limn_to(o, at, pn, kk);
+    at = edge ? limn_s(o, at, "\033[K") : limn_s(o, limn_n(o, limn_s(o, at, "\033["), (uint32_t) (e - i)), "X");
+    if (o) {
+     if (t > 0 && cb_wide(s[0]) == cb_tail && s[0] != ~0u) limn_lose(h, row, t - 1);
+     if (brk) limn_lose(h, row, q + (uint32_t) e);
+     for (intptr_t j = i; j < e; j++) limn_key(c, k + j, ek), memcpy(h->k[row * h->cols + q + j], ek, sizeof ek); }
+    force = brk ? (intptr_t) q + e : -1;
+    i = e - 1;
+    continue; } }
+  int const wide = cb_wide(kk[0]) == cb_lead && t + 1 < h->cols;
+  uint32_t const *nx = wide ? h->k[row * h->cols + t + 1] : s;
+  int const brk = limn_lead(nx);             // a lead under the cell this one ends in: its tail goes
+  at = limn_glyph(c, o, limn_to(o, at, pn, kk), kk[0]);
+  if (o) {
+   if (t > 0 && cb_wide(s[0]) == cb_tail && s[0] != ~0u) limn_lose(h, row, t - 1);
+   if (brk) limn_lose(h, row, t + (wide ? 2 : 1));
+   memcpy(h->k[row * h->cols + t], kk, sizeof kk);
+   if (wide) {
+    uint32_t tk[4];
+    if (limn_key(c, k + i + 1, tk)) memcpy(h->k[row * h->cols + t + 1], tk, sizeof tk);
+    else limn_lose(h, row, t + 1); } }
+  force = brk ? (intptr_t) t + (wide ? 2 : 1) : -1;
+  cc = (int32_t) (t + (cb_wide(kk[0]) == cb_lead ? 2 : 1));
+  if ((uint32_t) cc > h->cols) cc = (int32_t) h->cols; }
+ if (o) h->cr = cr, h->cc = cc, h->pn[0] = (int32_t) pn[0], h->pn[1] = (int32_t) pn[1], h->pn[2] = (int32_t) pn[2];
+ return at; }
+
+// (sheet rows cols row0 col0 wide) -> sh: every cell, the cursor and the pen unknown
+love_noinline static struct g *host_sheet(struct g *g) {
+ word *a = g->sp;
+ if (!(a[0] & a[1] & a[2] & a[3] & a[4] & 1)) return a[0] = ZeroPoint, g;
+ intptr_t const r = getcharm(a[0]), k = getcharm(a[1]), r0 = getcharm(a[2]), k0 = getcharm(a[3]);
+ if (r < 1 || k < 1 || r > 65535 || k > 65535 || r * k > (intptr_t) 1 << 22 || r0 < 0 || k0 < 0 || r0 > 65535 || k0 > 65535)
+  return a[0] = ZeroPoint, g;
+ uint32_t const wide = getcharm(a[4]) > 0 && k0 == 0;
+ uintptr_t const n = scr_head + sizeof(struct sheet) + (uintptr_t) r * (uintptr_t) k * 16u;
+ union u *o = new_state(&g, n, 0);
+ if (!o) return g;
+ struct str *s = ((struct state*) o)->str;
+ ((uint32_t*) s->bytes)[0] = scr_m0, ((uint32_t*) s->bytes)[1] = sht_m1;
+ struct sheet *h = (struct sheet*) (s->bytes + scr_head);
+ h->rows = (uint32_t) r, h->cols = (uint32_t) k, h->row0 = (uint32_t) r0, h->col0 = (uint32_t) k0, h->wide = wide;
+ h->cr = h->cc = -1, h->pn[0] = h->pn[1] = h->pn[2] = -1;
+ memset(h->k, 0xff, (uintptr_t) r * (uintptr_t) k * 16u);
+ return g->sp[0] = word(o), g; }
+static lvm(lvm_sheet) { LvmCallp(g, 4, host_sheet) }
+
+// (blur sh k) -> sh: what else was said to the terminal moved its cursor (k 1), its pen (2), or both (3)
+static lvm(lvm_blur) {
+ struct sheet *h = sheet_ok(Sp[0]);
+ intptr_t const k = (Sp[1] & 1) ? getcharm(Sp[1]) : 0;
+ if (h && k & 1) h->cr = h->cc = -1;
+ if (h && k & 2) h->pn[0] = h->pn[1] = h->pn[2] = -1;
+ Sp[1] = h ? Sp[0] : ZeroPoint;
+ Sp += 1; Ip += 1; love_musttail return Continue(); }
+
+// (limnd scr sh k n row q pk) -> (s took): cells k..k+n-1 into sheet row from column q (limn_diff)
+love_noinline static struct g *host_limnd(struct g *g) {
+ word *a = g->sp;
+ struct cb *c = scr_ok(a[0]);
+ struct sheet *h = sheet_ok(a[1]);
+ if (!c || !h || !(a[2] & a[3] & a[4] & a[5] & a[6] & 1) || getcharm(a[3]) < 0 || getcharm(a[4]) < 0
+     || getcharm(a[5]) < 0 || getcharm(a[4]) > 65535 || getcharm(a[5]) > 65535) return a[0] = ZeroPoint, g;
+ intptr_t const k = getcharm(a[2]), n = getcharm(a[3]), pk = getcharm(a[6]);
+ uint32_t const row = (uint32_t) getcharm(a[4]), q = (uint32_t) getcharm(a[5]);
+ intptr_t took = 0;
+ uintptr_t const len = limn_diff(c, h, 0, k, n, row, q, pk, &took);
+ if (!ok(g = have(g, str_width(len) + 2 * chain_req))) return g;
+ a = g->sp, c = scr_ok(a[0]), h = sheet_ok(a[1]);
+ struct str *s = ini_str(bump(g, str_width(len)), len);
+ limn_diff(c, h, (uint8_t*) txt(s), k, n, row, q, pk, &took);
+ word const l = word(ini_chain((struct chain*) bump(g, chain_req), putcharm(took), ZeroPoint));
+ a[0] = word(ini_chain((struct chain*) bump(g, chain_req), word(s), l));
+ return g; }
+static lvm(lvm_limnd) { LvmCallp(g, 6, host_limnd) }
+
+// grid row gi (the view's, history below 0) shows as sheet row si does
+static int limn_rowq(struct cb const *c, struct sheet const *h, intptr_t gi, uint32_t si) {
+ uint32_t kk[4];
+ for (uint32_t t = 0; t < h->cols; t++)
+  if (!limn_key(c, gi * (intptr_t) h->cols + t, kk) || memcmp(kk, h->k[si * h->cols + t], sizeof kk)) return 0;
+ return 1; }
+static uint32_t limn_hits(struct cb const *c, struct sheet const *h, intptr_t v, intptr_t d) {
+ uint32_t n = 0;
+ for (intptr_t i = 0; i < (intptr_t) h->rows; i++)
+  if (0 <= i + d && i + d < (intptr_t) h->rows && limn_rowq(c, h, i - v, (uint32_t) (i + d))) n++;
+ return n; }
+// the shift that keeps the most rows, tried only where row 0 or the sheet's row 0 went, and
+// only past the rows kept still and two more; 0 for none. a wide sheet over a grid as wide.
+// the margin is the rows that move, from the first kept to the last, so a row past them stays
+static intptr_t limn_roll(struct cb const *c, struct sheet const *h, intptr_t v, uint32_t *top, uint32_t *bot) {
+ if (!h->wide || c->cols != h->cols) return 0;
+ uint32_t const r = h->rows, h0 = limn_hits(c, h, v, 0);
+ if (r - h0 < 3) return 0;
+ intptr_t best = 0;
+ uint32_t bh = h0 + 2;
+ for (intptr_t k = 1; k < (intptr_t) r; k++)
+  for (int sg = 1; sg >= -1; sg -= 2) {
+   intptr_t const d = sg * k;
+   if (!(d > 0 ? limn_rowq(c, h, -v, (uint32_t) d) : limn_rowq(c, h, -d - v, 0))) continue;
+   uint32_t const n = limn_hits(c, h, v, d);
+   if (n > bh) best = d, bh = n; }
+ if (!best) return 0;
+ intptr_t lo = -1, hi = -1;
+ for (intptr_t i = 0; i < (intptr_t) r; i++)
+  if (0 <= i + best && i + best < (intptr_t) r && limn_rowq(c, h, i - v, (uint32_t) (i + best))) hi = i, lo = lo < 0 ? i : lo;
+ *top = (uint32_t) (best > 0 ? lo : lo + best), *bot = (uint32_t) (best > 0 ? hi + best : hi);
+ return best; }
+// the scroll by d in sheet rows top..bot (DECSTBM, then IND or RI); with o, the sheet rows moved too
+static uintptr_t limn_rollsay(struct sheet *h, uint8_t *o, intptr_t d, uint32_t top, uint32_t bot) {
+ uint32_t const w = h->cols, m = (uint32_t) (d > 0 ? d : -d), n = bot - top + 1;
+ uintptr_t at = limn_n(o, limn_s(o, 0, "\033["), h->row0 + top + 1);
+ at = limn_s(o, limn_n(o, limn_s(o, at, ";"), h->row0 + bot + 1), "r");
+ at = limn_s(o, limn_n(o, limn_s(o, at, "\033["), h->row0 + (d > 0 ? bot : top) + 1), "H");
+ for (uint32_t j = m; j > 0; j--) at = limn_s(o, at, d > 0 ? "\033D" : "\033M");
+ at = limn_s(o, at, "\033[r");
+ if (o) {
+  uintptr_t const row = (uintptr_t) w * 16u;
+  if (d > 0) memmove(h->k[top * w], h->k[(top + m) * w], (n - m) * row), memset(h->k[(bot + 1 - m) * w], 0xff, m * row);
+  else memmove(h->k[(top + m) * w], h->k[top * w], (n - m) * row), memset(h->k[top * w], 0xff, m * row);
+  h->cr = h->cc = -1; }
+ return at; }
+
+// (rolled scr sh v) -> s: the scroll that brings the sheet nearest the grid's view, v lines
+// back, said and done to the sheet; "" for none
+love_noinline static struct g *host_rolled(struct g *g) {
+ word *a = g->sp;
+ struct cb *c = scr_ok(a[0]);
+ struct sheet *h = sheet_ok(a[1]);
+ if (!c || !h || !(a[2] & 1)) return a[0] = ZeroPoint, g;
+ uint32_t top = 0, bot = 0;
+ intptr_t const d = limn_roll(c, h, getcharm(a[2]), &top, &bot);
+ if (!d) return a[0] = word(EmptyString), g;
+ uintptr_t const len = limn_rollsay(h, 0, d, top, bot);
+ if (!ok(g = have(g, str_width(len)))) return g;
+ a = g->sp, h = sheet_ok(a[1]);
+ struct str *s = ini_str(bump(g, str_width(len)), len);
+ limn_rollsay(h, (uint8_t*) txt(s), d, top, bot);
+ a[0] = word(s);
+ return g; }
+static lvm(lvm_rolled) { LvmCallp(g, 2, host_rolled) }
+
 static union u const
   nif_screen[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_screen}, {lvm_ret0}},
   nif_scribe[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_scribe}, {lvm_ret0}},
@@ -517,4 +816,8 @@ static union u const
   nif_select[]  = {{lvm_cur}, {.x = putcharm(4)}, {lvm_select},  {lvm_ret0}},
   nif_copied[]  = {{lvm_cur}, {.x = putcharm(3)}, {lvm_copied},  {lvm_ret0}},
   nif_picture[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_picture}, {lvm_ret0}},
-  nif_limned[]  = {{lvm_cur}, {.x = putcharm(6)}, {lvm_limned},  {lvm_ret0}};
+  nif_limned[]  = {{lvm_cur}, {.x = putcharm(6)}, {lvm_limned},  {lvm_ret0}},
+  nif_sheet[]   = {{lvm_cur}, {.x = putcharm(5)}, {lvm_sheet},   {lvm_ret0}},
+  nif_blur[]    = {{lvm_cur}, {.x = putcharm(2)}, {lvm_blur},    {lvm_ret0}},
+  nif_limnd[]   = {{lvm_cur}, {.x = putcharm(7)}, {lvm_limnd},   {lvm_ret0}},
+  nif_rolled[]  = {{lvm_cur}, {.x = putcharm(3)}, {lvm_rolled},  {lvm_ret0}};

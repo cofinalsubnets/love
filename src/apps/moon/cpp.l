@@ -34,7 +34,7 @@
              "noplt" 'hint "nocf_check" 'hint "indirect_branch" 'hint "function_return" 'hint
              "common" 'hint "nocommon" 'hint
              "constructor" 'do "destructor" 'do "ifunc" 'no "weakref" 'no "mode" 'do "vector_size" 'no
-             "transparent_union" 'do "naked" 'no "interrupt" 'avr "signal" 'avr "patchable_function_entry" 'do
+             "transparent_union" 'do "naked" 'no "interrupt" 'avr "signal" 'avr "preserve_all" 'avr "patchable_function_entry" 'do
              "no_profile_instrument_function" 'do
              ; i386's conventions: gcc ignores them on every target here
              "regparm" 'hint "stdcall" 'hint "fastcall" 'hint "thiscall" 'hint "pcs" 'no
@@ -214,7 +214,7 @@
                      commahh (prevhh && pv? q2 ",")
                      (? commahh                                 ; GNU `, ## __VA_ARGS__` elision: the ## is a marker, not a paste
                          (>acc @ acc2                       ; drop the ## already emitted (no join)
-                            (two? va ? (go >ml t q1 (revcat (ex 'va va) acc2))         ; args present: keep the comma
+                            (two? va ? (go >ml t q1 (revcat va acc2))                  ; args present: the comma, and them unexpanded
                                (go >ml t q1 (two? acc2 && pv? <acc2 "," ? >acc2 acc2))))      ; empty: drop the comma too
                         ; a real `## __VA_ARGS__` paste: unexpanded; an empty tail is a placemarker
                         prevhh (go >ml t q1 (revcat (two? va ? va [(tok 'pmark "" line)]) acc))
@@ -274,7 +274,9 @@
                           (atom? ca ? (expr rest macs (t . acc))
                              (: args <ca after <>ca
                                 params <>m mbody <>>m mvar <>>>m
-                                hs (iname nm . hof t)
+                                ; the name's hideset and its `)`'s, both (Prosser): a name one
+                                ; expansion laid, called past its end, is free of it
+                                hs (iname nm . hinter (hof t) (hof (ca 3)))
                                 body (subst mbody params args mvar (lof t) macs <>>ca)
                                 (expr (mapadd body hs (lof t) (spaced? (ca 3)) after) macs acc))))
                       (expr rest macs (t . acc)))))))
@@ -293,6 +295,7 @@
    (hunion h hs) (? (atom? h) hs  (sufq? h hs) hs  (hun h hs))
    (hun l hs) (? (atom? l) hs (eleq <l hs) (hun >l hs) (<l . hun >l hs))
    (sufq? h l) (? (h == l) 1 (atom? l) 0 (sufq? h >l))
+   (hinter h k) (? (h == k) h (atom? h) () (eleq <h k) (<h . hinter >h k) (hinter >h k))
    ; -- #line's operand: a digit sequence, or what one macro-expands to (C11 6.10.4p3).
    ; () when it is neither, which is the directive doing nothing. --
    (lnum body macs)

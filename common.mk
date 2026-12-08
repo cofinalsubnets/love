@@ -2,6 +2,8 @@
 # root first, so these resolve from any cwd; output lands in $R/out/<frontend>/.
 R ?= .
 S = $(R)/src
+# every love this build runs keeps its caches in the tree's own out/, never the nest's
+export LOVE_CACHE = $(abspath $(R)/out)/cache
 # dl/ is untracked: LOVE_DL names it, else the nearest one at or above the tree, so a worktree
 # or a nest made inside a checkout reads the checkout's, and one outside any reads the nest's etc/dl
 dl := $(firstword $(LOVE_DL) $(shell sh $(S)/tools/dlfind.sh $(R)) $(R)/dl)
@@ -95,8 +97,8 @@ htco := $(if $(filter 0,$(tco)),0,$(shell printf 'int f(int);\nint g(int x) { __
 
 # tco earns a tree the way HCC does: a tco=0 love is a different binary at the same path, so
 # sharing out would rebuild the world each make and a test would run whichever flavour came
-# last. DOOM earns one on the same reading -- two extra TUs and a flag on every kernel TU.
-hsuf := $(if $(HCC),/cc,)$(if $(DOOM),/doom,)$(if $(filter 0,$(tco)),/tco0,)
+# last.
+hsuf := $(if $(HCC),/cc,)$(if $(filter 0,$(tco)),/tco0,)
 
 # the corpus: the harness first, the spec second, then uu.l -- front-loaded EXPLICITLY so its
 # dependents (uukind*, uulay, uupatch, uuwm*) see it whatever the collation orders, a locale
@@ -163,7 +165,7 @@ c_c = $(addprefix $S/apps/moon/lib/moonlibc/string/,memchr.c memcmp.c memcpy.c m
   $(addprefix $S/apps/moon/lib/moonlibc/proc/,atexit.c execv.c execvp.c exit.c fexecve.c) \
   $(addprefix $S/apps/moon/lib/moonlibc/env/,getenv.c setenv.c unsetenv.c) \
   $(addprefix $S/apps/moon/lib/moonlibc/stdio/,fflush.c femit.c pad.c semit.c) \
-  $S/apps/moon/lib/moonlibc/fmt/fprintf.c \
+  $(addprefix $S/apps/moon/lib/moonlibc/fmt/,fprintf.c fmtfp.c) \
   $S/apps/moon/lib/moonlibc/os.c
 
 # CANCEL MAKE'S LEX RULE. `.l` is Lex's extension, so a built-in `%.c: %.l` stands over every

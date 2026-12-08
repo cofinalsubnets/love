@@ -7,6 +7,8 @@
    d "/tmp/l-wfs"
    f (d + "/a")
    e (d + "/e")
+   n0 #(environ 0)
+   c "/home/.love/cache"
  (test
    ; -- create: `w` and `a` under a live directory mint the file
    !(mkdir d 493)
@@ -93,6 +95,19 @@
    ; from the boot
    ("/home" = getenv "HOME")
    ("truecolor" = getenv "COLORTERM")
+   ; the cache is the nest's, in the ramfs as any file is, and kept the boot through
+   (c = cite 'path 'cachedir 0)
+   (elem (getenv "LOVE_CACHE") [() c])
+   (elem (mkdir "/home/.love" 493) [() 'eexist])    ; an earlier link may have made them
+   (elem (mkdir c 493) [() 'eexist])
+   (wr (c + "/wfs") "kept")
+   ("kept" = rd (c + "/wfs"))
+   ; -- the ramfs's room is the heap's, which statfs says (bsize blocks bfree ..)
+   (statfs "/" @ s (two? s && 0 < s 2 <= s 1))
+   ('enoent = statfs (d + "/nope"))
+   ; no nest is /dev/null: nothing under it is, or can be made
+   (mkdir "/dev/null/x" 448, !(two? (stat "/dev/null/x")))
+   (open "/dev/null/x" "w" @ q !(hot? q))
    (getenv "WFS" = ())                      ; unset is the real ()
    !(setenv "WFS" "1")
    ("1" = getenv "WFS")
@@ -100,10 +115,10 @@
    ("2" = getenv "WFS")
    (elem "WFS=2" (environ 0))
    !(setenv "WFS2" "x")
-   (4 = #(environ 0))
+   (n0 + 2 = #(environ 0))
    !(setenv "WFS2" ())                  ; a non-string value unsets
    (getenv "WFS2" = ())
-   (3 = #(environ 0))
+   (n0 + 1 = #(environ 0))
    ('badarg = setenv 7 "x")
    (getenv 7 = ())
    ; -- which kernel this is
@@ -139,4 +154,6 @@
    !(unlink (d + "/ee/x"))
    !(rmdir (d + "/ee"))
    !(rmdir d)
-   (stat d = 'enoent)))
+   (stat d = 'enoent)
+   !(unlink (c + "/wfs"))
+   (rmdir c, rmdir "/home/.love", 1)))              ; only when nothing else is cached

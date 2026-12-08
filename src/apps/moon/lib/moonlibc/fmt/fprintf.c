@@ -1,173 +1,4 @@
 #include "../impl.h"
-
-static unsigned long long const bd_p10[9] = {
-  1ULL, 10ULL, 100ULL, 1000ULL, 10000ULL, 100000ULL, 1000000ULL, 10000000ULL, 100000000ULL };
-/* the digit at index k, BdU the units place, larger further right; outside the array every
- * digit is zero, so any precision prints with no buffer */
-static unsigned bd_dig(unsigned long long const *d, int k) {
-  if (k < 0 || k >= BdD) return 0;
-  return (unsigned) (d[k / 9] / bd_p10[8 - k % 9] % 10ULL); }
-/* both walks carry the live range's bound, so a shift costs the digits that exist */
-static int bd_mul2(unsigned long long *d, int lo, int hi, int s) {
-  unsigned long long carry = 0;
-  int i;
-  for (i = hi; i >= 0; i--) {
-    if (i < lo && !carry) break;
-    unsigned long long cur = (d[i] << s) + carry;
-    d[i] = cur % BdB;
-    carry = cur / BdB; }
-  return i + 1 < lo ? i + 1 : lo; }
-static int bd_div2(unsigned long long *d, int lo, int hi, int s) {
-  unsigned long long rem = 0, m = 1ULL << s;
-  int i;
-  for (i = lo; i < BdN; i++) {
-    if (i > hi && !rem) break;
-    unsigned long long cur = rem * BdB + d[i];
-    d[i] = cur / m;
-    rem = cur % m; }
-  return i - 1 > hi ? i - 1 : hi; }
-/* zero every digit after index k */
-static void bd_trunc(unsigned long long *d, int k) {
-  int i;
-  if (k >= BdD) return;
-  if (k < 0) i = 0;
-  else { d[k / 9] -= d[k / 9] % bd_p10[8 - k % 9]; i = k / 9 + 1; }
-  for (; i < BdN; i++) d[i] = 0; }
-/* add one at digit index k, carrying toward index 0; 324 integer digits hold any double's 309 */
-static int bd_inc(unsigned long long *d, int k, int lo) {
-  int i = k / 9;
-  unsigned long long add = bd_p10[8 - k % 9];
-  while (i >= 0) {
-    d[i] += add;
-    if (d[i] < BdB) break;
-    d[i] -= BdB; add = 1; i--; }
-  return i >= 0 && i < lo ? i : lo; }
-/* round to keep digits through index k: the value is exact, so a tie is real and goes to even */
-static int bd_round(unsigned long long *d, int k, int lo) {
-  unsigned n = bd_dig(d, k + 1);
-  int up = n > 5;
-  if (n == 5) {
-    int j = k + 2, any = 0, lim = (j + 8) / 9 * 9;
-    for (; j < lim && j < BdD; j++) if (bd_dig(d, j)) { any = 1; break; }
-    if (!any) for (j = lim / 9; j < BdN; j++) if (d[j]) { any = 1; break; }
-    up = any || (bd_dig(d, k) & 1); }
-  bd_trunc(d, k);
-  return up ? bd_inc(d, k, lo) : lo; }
-/* the index of the most significant nonzero digit, or the units place for a zero */
-static int bd_msd(unsigned long long const *d, int lo) {
-  for (int i = lo; i < BdN; i++)
-    if (d[i]) { int k = i * 9; while (!bd_dig(d, k)) k++; return k; }
-  return BdU; }
-static void __fmtflo(void (*put)(void *, int), void *ctx, double v, int conv,
-                     int prec, int width, int fl) {
-  unsigned long long bits;
-  memcpy(&bits, &v, sizeof bits);
-  int neg = (int) (bits >> 63);            /* the sign bit, so -0.0 prints -0 */
-  int be = (int) ((bits >> 52) & 0x7ffULL);
-  unsigned long long man = bits & 0xfffffffffffffULL;
-  int up = conv == 'E' || conv == 'G' || conv == 'F' || conv == 'A';
-  if (up) conv += 32;
-  int sgn = __fmtsgn(neg, fl);
-
-  /* the 0 flag does not reach inf and nan: they pad with spaces */
-  if (be == 0x7ff) {
-    char const *w = man ? "nan" : "inf";
-    int len = 3 + (sgn ? 1 : 0);
-    int pad = width > len ? width - len : 0;
-    if (!(fl & FfLeft)) __pad(put, ctx, pad, 32);
-    if (sgn) put(ctx, sgn);
-    for (int i = 0; i < 3; i++) put(ctx, up ? w[i] - 32 : w[i]);
-    if (fl & FfLeft) __pad(put, ctx, pad, 32);
-    return; }
-
-  /* %a: a subnormal keeps the -1022 exponent with a leading 0, and a mantissa rounding past f
-     is not renormalised (0.999999 at %.1a is 0x2.0p-1) */
-  if (conv == 'a') {
-    int lead = be ? 1 : 0;
-    int xe = be ? be - 1023 : man ? -1022 : 0;
-    int nd = 13;
-    if (prec >= 0 && prec < 13) {
-      nd = prec;
-      unsigned g = (unsigned) ((man >> (48 - 4 * nd)) & 0xfULL);
-      unsigned long long rest = man & ((1ULL << (48 - 4 * nd)) - 1);
-      int odd = nd ? (int) ((man >> (52 - 4 * nd)) & 1ULL) : lead & 1;
-      int rup = g > 8 || (g == 8 && (rest || odd));
-      man &= ~((1ULL << (52 - 4 * nd)) - 1);
-      if (rup) { man += 1ULL << (52 - 4 * nd);
-                 if (man >> 52) { man &= 0xfffffffffffffULL; lead++; } } }
-    else if (prec >= 0) nd = prec;                    /* past 13, all zeros */
-    else while (nd && !((man >> (52 - 4 * nd)) & 0xfULL)) nd--;
-    int pt = nd > 0 || (fl & FfAlt);
-    int ax = xe < 0 ? -xe : xe;
-    int nx = 1; for (int t = ax; t >= 10; t /= 10) nx++;
-    int len = (sgn ? 1 : 0) + 2 + 1 + (pt ? 1 + nd : 0) + 2 + nx;
-    int pad = width > len ? width - len : 0;
-    if (!(fl & (FfLeft | FfZero))) __pad(put, ctx, pad, 32);
-    if (sgn) put(ctx, sgn);
-    put(ctx, '0'); put(ctx, up ? 'X' : 'x');
-    if (!(fl & FfLeft) && (fl & FfZero)) __pad(put, ctx, pad, 48);
-    put(ctx, (char) ('0' + lead));
-    if (pt) {
-      put(ctx, '.');
-      for (int j = 0; j < nd; j++) {
-        unsigned h = j < 13 ? (unsigned) ((man >> (48 - 4 * j)) & 0xfULL) : 0;
-        put(ctx, h < 10 ? '0' + h : (up ? 55 : 87) + h); } }
-    put(ctx, up ? 'P' : 'p');
-    put(ctx, xe < 0 ? '-' : '+');
-    for (int t = nx; t; t--) { int q = ax; for (int u = 1; u < t; u++) q /= 10; put(ctx, '0' + q % 10); }
-    if (fl & FfLeft) __pad(put, ctx, pad, 32);
-    return; }
-
-  unsigned long long bd[BdN];
-  for (int i = 0; i < BdN; i++) bd[i] = 0;
-  unsigned long long m = be ? man | 0x10000000000000ULL : man;
-  int e2 = be ? be - 1075 : -1074;               /* the value is m * 2^e2 */
-  bd[BdI - 1] = m % BdB;
-  bd[BdI - 2] = m / BdB;                       /* m < 2^53, so two limbs */
-  int lo = BdI - 2, hi = BdI - 1;
-  for (int s = e2; s > 0; ) { int k = s > 30 ? 30 : s; lo = bd_mul2(bd, lo, hi, k); s -= k; }
-  for (int s = -e2; s > 0; ) { int k = s > 30 ? 30 : s; hi = bd_div2(bd, lo, hi, k); s -= k; }
-
-  int msd = bd_msd(bd, lo);
-  int fprec, cut, strip = 0;
-  if (conv == 'g') {
-    int p = prec < 0 ? 6 : prec ? prec : 1;
-    lo = bd_round(bd, msd + p - 1, lo);
-    msd = bd_msd(bd, lo);                        /* 999 -> 1000 moves it */
-    int dexp = BdU - msd;
-    conv = (dexp < -4 || dexp >= p) ? 'e' : 'f';
-    fprec = conv == 'e' ? p - 1 : p - 1 - dexp;
-    if (fprec < 0) fprec = 0;
-    strip = !(fl & FfAlt); }
-  else {
-    fprec = prec < 0 ? 6 : prec;
-    cut = conv == 'e' ? msd + fprec : BdU + fprec;
-    lo = bd_round(bd, cut, lo);
-    msd = bd_msd(bd, lo); }
-
-  /* one digit at msd for %e, else the integer part, at least the units place's 0 */
-  int i0 = conv == 'e' ? msd : msd < BdU ? msd : BdU;
-  int i1 = conv == 'e' ? msd : BdU;
-  if (strip) while (fprec && !bd_dig(bd, i1 + fprec)) fprec--;
-  int pt = fprec > 0 || (fl & FfAlt);
-  int xe = BdU - msd, ax = xe < 0 ? -xe : xe, nx = 1;
-  for (int t = ax; t >= 10; t /= 10) nx++;
-  if (nx < 2) nx = 2;                            /* the exponent shows two */
-
-  int len = (sgn ? 1 : 0) + (i1 - i0 + 1) + (pt ? 1 + fprec : 0)
-          + (conv == 'e' ? 2 + nx : 0);
-  int pad = width > len ? width - len : 0;
-  if (!(fl & (FfLeft | FfZero))) __pad(put, ctx, pad, 32);
-  if (sgn) put(ctx, sgn);
-  if (!(fl & FfLeft) && (fl & FfZero)) __pad(put, ctx, pad, 48);
-  for (int k = i0; k <= i1; k++) put(ctx, '0' + bd_dig(bd, k));
-  if (pt) { put(ctx, '.');
-            for (int j = 1; j <= fprec; j++) put(ctx, '0' + bd_dig(bd, i1 + j)); }
-  if (conv == 'e') {
-    put(ctx, up ? 'E' : 'e');
-    put(ctx, xe < 0 ? '-' : '+');
-    for (int t = nx; t; t--) { int q = ax; for (int u = 1; u < t; u++) q /= 10; put(ctx, '0' + q % 10); } }
-  if (fl & FfLeft) __pad(put, ctx, pad, 32); }
 /* one directive, parsed: its value's place (pos, 0 = the next argument), the width and the
  * precision -- or the argument each comes from (wa/pa: -1 the next, n the n-th) -- the length
  * (H hh, h, l for every word-wide one, Q for the 64-bit ones, L) and the conversion */
@@ -204,25 +35,31 @@ static char const *__fparse(char const *f, struct __fsp *sp) {
   else if (*f == 'l') { f++; sp->len = 'l'; if (*f == 'l') { f++; sp->len = 'Q'; } }
   sp->conv = *f;
   return f; }
-/* what a directive's value is read as: an int, a word (long, a pointer), a long long, or a double */
+/* what a directive's value is read as: an int, a word (long, a pointer), a long long, a double, or a
+ * long double: binary128's or x87's own, else narrowed to a double */
 static int __fkind(struct __fsp const *sp) {
   int c = sp->conv;
   if (c == 's' || c == 'p' || c == 'n') return 'l';
-  if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') return 'd';
+  if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') return sp->len == 'L' ? 'D' : 'd';
   return sp->len == 'l' || sp->len == 'Q' ? sp->len : 'i'; }
 /* the arguments: off the va_list in order, or -- once a directive names one by number
  * (POSIX's %n$) -- fetched whole first, each by the kind its directives read it as */
 #define FArgMax 64
+#if __LDBL_MANT_DIG__ == 113 || __LDBL_MANT_DIG__ == 64
+union __farg { long long i; double d; long double q; };
+#define FArgQ(v, ap) ((v).q = va_arg(ap, long double))
+#else
 union __farg { long long i; double d; };
+#define FArgQ(v, ap) ((v).d = (double) va_arg(ap, long double))
+#endif
 struct __fargs { va_list ap; union __farg a[FArgMax + 1]; int npos, next; };
-static union __farg __fget(struct __fargs *A, int pos, int kind) {
-  union __farg v;
-  if (A->npos) { v = pos > 0 && pos <= FArgMax ? A->a[pos] : A->a[0]; return v; }
-  if (kind == 'd') v.d = va_arg(A->ap, double);
-  else if (kind == 'Q') v.i = va_arg(A->ap, long long);
-  else if (kind == 'l') v.i = va_arg(A->ap, long);
-  else v.i = va_arg(A->ap, int);
-  return v; }
+static void __fget(struct __fargs *A, int pos, int kind, union __farg *v) {
+  if (A->npos) { *v = pos > 0 && pos <= FArgMax ? A->a[pos] : A->a[0]; return; }
+  if (kind == 'd') v->d = va_arg(A->ap, double);
+  else if (kind == 'D') FArgQ(*v, A->ap);
+  else if (kind == 'Q') v->i = va_arg(A->ap, long long);
+  else if (kind == 'l') v->i = va_arg(A->ap, long);
+  else v->i = va_arg(A->ap, int); }
 /* the count every directive owes (%n reads it, the call answers it), and a sticky failure */
 struct __fcount { void (*put)(void *, int); void *ctx; long n; int bad; };
 static void __fcput(void *c, int ch) { struct __fcount *k = c; k->n++; k->put(k->ctx, ch); }
@@ -254,6 +91,7 @@ static int __fmt(void (*put0)(void *, int), void *ctx0, char const *fmt, va_list
       if (sp.pos > 0 && sp.pos <= FArgMax) { kd[sp.pos] = __fkind(&sp); if (sp.pos > top) top = sp.pos; } }
     for (int i = 1; i <= top; i++) {
       if (kd[i] == 'd') A.a[i].d = va_arg(A.ap, double);
+      else if (kd[i] == 'D') FArgQ(A.a[i], A.ap);
       else if (kd[i] == 'i') A.a[i].i = va_arg(A.ap, int);
       else if (kd[i] == 'Q') A.a[i].i = va_arg(A.ap, long long);
       else A.a[i].i = va_arg(A.ap, long); } }
@@ -264,12 +102,13 @@ static int __fmt(void (*put0)(void *, int), void *ctx0, char const *fmt, va_list
     fmt = __fparse(fmt + 1, &sp);
     if (!*fmt) { for (; at < fmt; at++) put(ctx, *at); fmt--; continue; }
     int fl = sp.fl, width = sp.width, prec = sp.prec;
-    if (sp.wa) { width = (int) __fget(&A, sp.wa, 'i').i; if (width < 0) { fl |= FfLeft; width = -width; } }
-    if (sp.pa) { prec = (int) __fget(&A, sp.pa, 'i').i; if (prec < 0) prec = -1; }
+    union __farg v;
+    if (sp.wa) { __fget(&A, sp.wa, 'i', &v); width = (int) v.i; if (width < 0) { fl |= FfLeft; width = -width; } }
+    if (sp.pa) { __fget(&A, sp.pa, 'i', &v); prec = (int) v.i; if (prec < 0) prec = -1; }
     if (fl & FfLeft) fl &= ~FfZero;
     if (fl & FfPlus) fl &= ~FfSpc;         /* + outranks the space */
     int c = sp.conv;
-    union __farg v = __fget(&A, sp.pos, __fkind(&sp));
+    __fget(&A, sp.pos, __fkind(&sp), &v);
     if (c == 's' && sp.len == 'l') {       /* a wide string in the C locale: ascii, past it EILSEQ */
       int const *w = (int const *) (long) v.i;
       if (!w) w = (int const *) L"(null)";
@@ -307,8 +146,8 @@ static int __fmt(void (*put0)(void *, int), void *ctx0, char const *fmt, va_list
                            : sp.len == 'h' ? (unsigned short) v.i
                       : sp.len == 'H' ? (unsigned char) v.i : (unsigned int) v.i;
       __fmtnum(put, ctx, u, c == 'u' ? 10 : c == 'o' ? 8 : 16, 0, prec, width, fl & ~(c == 'u' ? FfAlt : 0), c == 'X'); }
-    else if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A')
-      __fmtflo(put, ctx, v.d, c, prec, width, fl);
+    else if (c == 'f' || c == 'F' || c == 'e' || c == 'E' || c == 'g' || c == 'G' || c == 'a' || c == 'A') {
+      __fmt_fp(put, ctx, &v, sp.len == 'L', c, prec, width, fl); }
     else if (c == 'p') {                     /* glibc's: 0x and the hex, or (nil) */
       if (v.i) __fmtnum(put, ctx, (unsigned long) v.i, 16, 0, prec, width, fl | FfAlt, 0);
       else { int pad = width > 5 ? width - 5 : 0;

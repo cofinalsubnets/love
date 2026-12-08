@@ -46,13 +46,13 @@ smoke)
   printf '#include <stdio.h>\nint main(void) { printf("bare door\\n"); return 0; }\n' > "$s/bare/hi.c"
   # timeout 15: the carried runtime makes this ~0.2 s; a fall back to
   # compiling 197 members (~28 s) is a regression this leg must SEE
-  ( cd "$s/bare" && HOME=$PWD/home timeout 15 env -u LOVE_NO_IMAGE -u LOVE_NEST -u XDG_DATA_HOME "$dabs" cc hi.c && ./a.out ) > "$s/bare.log" 2>&1 \
+  ( cd "$s/bare" && HOME=$PWD/home timeout 15 env -u LOVE_NO_IMAGE -u LOVE_NEST -u XDG_DATA_HOME -u LOVE_CACHE "$dabs" cc hi.c && ./a.out ) > "$s/bare.log" 2>&1 \
                                                    || { tail -3 "$s/bare.log"; fail "the bare cc door (or it took the 28 s compile lane)"; }
   grep -q "bare door" "$s/bare.log"                || fail "bare cc: the exe did not answer"
   [ -z "$(ls -A "$s/bare/home")" ]                 || fail "bare cc: wrote into HOME ($(ls -A "$s/bare/home"))"
-  # ..and nothing in the cwd but the two files this leg accounts for. the runtime cache
-  # seats itself at out/cache/moon under a BUILD tree, so a door with no out/ must make
-  # none -- the HOME leg above cannot see that one any more.
+  # ..and nothing in the cwd but the two files this leg accounts for. the carried runtime
+  # answers a stock binary, so no cache is made, in HOME's nest or here; LOVE_CACHE is unset
+  # above so the build's own does not stand in.
   [ "$(ls -A "$s/bare" | grep -vx -e home -e hi.c -e a.out | wc -l)" -eq 0 ] \
                                                    || fail "bare cc: wrote into the cwd ($(ls -A "$s/bare"))"
   run "$dist" -e '(? (2 = (1 + 1)) (quit 0) (quit 1))' || fail "-e still evals"

@@ -1109,34 +1109,48 @@ lvm(lvm_uncn) {
  Ip = Ip[2 + n].m;
  love_musttail return Continue(); }
 
-// a closure's entry applied to its imports: known short, so straight to the miss's partial
-lvm(lvm_part) { love_musttail return Ap(lvm_apo_miss, g); }
-lvm(lvm_tpart) { love_musttail return Ap(lvm_apo_miss, g); }
+// the partial of a cur f of m over the frame [a1..an f], m > n: [cur m-n]? [uncn n a1..an f+2],
+// laid at k; the caller has room and moves Hp past it
+#define PartWords(n, m) (((m) - (n) > 1 ? 2 : 0) + (n) + 3 + Width(struct tag))
+static love_inline word part_lay(union u *k, word *sp, size_t n, size_t m) {
+ size_t c = m - n > 1 ? 2 : 0;
+ union u *j = k + c;
+ if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
+ j[0].ap = lvm_uncn, j[1].x = putcharm(n);
+ for (size_t i = 0; i < n; i++) j[2 + i].x = sp[i];
+ j[2 + n].m = cell(sp[n]) + 2;
+ return word(tagthread(k, c + n + 3)); }
 
-// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is one partial,
-// [cur m-n]? [uncn n a1..an f+2]; else a thread over the values runs the l2r chain and jumps
-// back past the apo, or tail calls for a tapo
+// a closure's entry applied to its imports: the entry is a cur of imports + params, so always
+// short, and the answer is its partial
+lvm(lvm_part) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n, Sp[0] = p, Ip += 2;
+ love_musttail return Continue(); }
+
+lvm(lvm_tpart) {
+ size_t n = getcharm(Ip[1].x), m = getcharm(cell(Sp[n])[1].x), drop = getcharm(Ip[2].x), req = PartWords(n, m);
+ Have(req);
+ word p = part_lay(cell(Hp), Sp, n, m);
+ Hp += req;
+ Sp += n + drop + 1, Ip = cell(Sp[0]), Sp[0] = p;   // ret over the frame
+ love_musttail return Continue(); }
+#undef PartWords
+
+// an apo whose callee is not a cur of n, frame [a1..an f]: a cur of more is its partial; else a
+// thread over the values runs the l2r chain and jumps back past the apo, or tail calls for a tapo
 lvm(lvm_apo_miss) {
- bool tail = Ip[0].ap == lvm_tapo || Ip[0].ap == lvm_tpart;
+ bool tail = Ip[0].ap == lvm_tapo;
  size_t n = getcharm(Ip[1].x), drop = tail ? getcharm(Ip[2].x) : 0;
  word f = Sp[n];
- size_t m = evenp(f) && cell(f)[0].ap == lvm_cur ? getcharm(cell(f)[1].x) : 0;
- if (m > n) {
-  size_t c = m - n > 1 ? 2 : 0, S = c + n + 3;
-  Have(S + Width(struct tag));
-  union u *k = (union u*) Hp, *j = k + c;
-  Hp += S + Width(struct tag);
-  if (c) k[0].ap = lvm_cur, k[1].x = putcharm(m - n);
-  j[0].ap = lvm_uncn, j[1].x = putcharm(n);
-  for (size_t i = 0; i < n; i++) j[2 + i].x = Sp[i];
-  j[2 + n].m = cell(Sp[n]) + 2;
-  Sp += n, Sp[0] = word(tagthread(k, S));
-  if (!tail) { Ip += 2; love_musttail return Continue(); }
-  Ip = cell(Sp[drop + 1]), Sp[drop + 1] = Sp[0], Sp += drop + 1;   // ret over the frame
-  love_musttail return Continue(); }
+ if (evenp(f) && cell(f)[0].ap == lvm_cur && (size_t) getcharm(cell(f)[1].x) > n)   // a cur of more: its partial
+  love_musttail return Ap((tail ? lvm_tpart : lvm_part), g);
  size_t S = 2 * n + 4;
  Have(S + Width(struct tag));
- union u *k = (union u*) Hp, *j = k;
+ union u *k = cell(Hp), *j = k;
  Hp += S + Width(struct tag);
  j[0].ap = lvm_quote, j[1].x = Sp[n], j += 2;
  for (size_t i = 0; i + 1 < n; i++) j[0].ap = lvm_quoteap, j[1].x = Sp[i], j += 2;
@@ -1151,17 +1165,12 @@ lvm(lvm_ret) {
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }
 
 lvm(lvm_ret0) {
- Ip = cell(Sp[1]);
- Sp[1] = Sp[0];
- Sp += 1;
- love_musttail return Continue(); }
+ Ip = cell(Sp[1]); Sp[1] = Sp[0]; Sp += 1; love_musttail return Continue(); }
 // [result, charm(bb - entry), entry]: the result to Sp[0], then the blob's resume label.
 // Ip is dead across a call-out, the blobs keep theirs in a Sp slot
 static lvm(lvm_resume) {
  lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
- Sp[2] = Sp[0];
- Sp += 2;
- love_musttail return Ap(t, g); }
+ Sp[2] = Sp[0]; Sp += 2; love_musttail return Ap(t, g); }
 
 // kcall : x = Sp[0], k = Ip[1] -> Ip = k, Sp[0] = x
 lvm(lvm_kcall) {
@@ -1338,8 +1347,14 @@ fldc(lvm_argtwocond, chainp(v) && !nomp(v))            // two? answers a charm: 
 static love_inline bool termp(struct g *g, word x) {
  return (x & 3) == thread_tag && in_live_pool(g, (word const*) (x & ~(word) 3)); }
 
+// (trim k): a heap thread's -1 slack ahead of its entry k goes. a static nif, data, or a thread
+// with a live word ahead (a native's header) stays as it is
 lvm(lvm_trim) {
- if (evenp(Sp[0])) clip(g, cell(Sp[0]));
+ word x = Sp[0];
+ if (evenp(x) && in_live_pool(g, ptr(x)) && !datp(x)) {
+  union u *k = cell(x), *h = tag_head(ttag(g, k));
+  while (h < k && h->x == (word) -1) h++;
+  if (h == k) clip(g, k); }
  Ip++;
  love_musttail return Continue(); }
 

@@ -202,11 +202,6 @@
  ; as the box
  (view-help-box ls w r) (: bw (2 + foldl max 0 (map vlen ls)) rows (map (l \ " " + pad l (bw - 2) " " + " ") ([""] + ls + [""]))
    [(max 0 ((w - bw) // 2)) (max 0 ((r - #rows) // 2)) rows])
- ; ..to a terminal, over the frame and in the same synchronised update, so the two are
- ; shown as one: inside the frame's own, or one of its own round them
- (view-synced f o) (: e (esc + "[?2026l") n #e
-   (? (n <= #f && snip f (#f - n) #f = e) (snip f 0 (#f - n) + o + e)
-      (esc + "[?2026h" + f + o + e)))
  (view-help-say st ls) (view-box-say st (view-help-box ls (st 'w) (st 'h // 2)))
  (view-box-say st b) (b @ [x0 y0 rows]
    (foldl (+) "" (map (i \ esc + "[" + show (y0 + i + 1) + ";" + show (x0 + 1) + "H"
@@ -266,7 +261,7 @@
                (: l (con-lay con (sh 0) (sh 1)) q (l 0) at [(q 0) (q 1)] pw (max 4 (q 2)) pr (max 2 (q 3)) _ (pin pn 'con (l 1))
                   (? (pw != st 'w || 2 * pr != st 'h || at != pn 'at)
                      (pin st 'pane (con 'on ? (slip-box (con 'ps) 'scene) ()), pin pn 'at at, pin gz 'g (),
-                      lv 'size st pw pr, win ? 0 (say out (esc + "[2J"))))))
+                      lv 'size st pw pr, win ? 0 (stage-say (esc + "[2J"))))))
    held {}
    ; ..a held letter as shift has it now, either shift down, whichever was pressed first
    shifts {}
@@ -405,7 +400,7 @@
              _ (resize ())
              _ (pin st 'over (? !win {} (two? (pn 'con)) (view-box-bands st (con-box con (pn 'con))) (hs 'on) (view-help-bands st hl) (pc 'back && clock (pc 'back) <= view-back-ms) (view-band st (snip (pad " Back again to leave" (st 'w) " ") 0 (st 'w)) (st 'h // 2) [20 20 20 233]) {}))
              _ (win ? (lv 'frame st)
-                    (lv 'frame st @ f (say out (esc + "[H" + (? (two? (pn 'con)) (view-synced (con-shift f (pn 'at 0) (pn 'at 1)) (view-box-say st (con-box con (pn 'con)))) (hs 'on) (view-synced f (view-help-say st hl)) f)), flush out)))
+                    (lv 'frame st @ f (stage-say (esc + "[H" + (? (two? (pn 'con)) (con-shift f (pn 'at 0) (pn 'at 1) + view-box-say st (con-box con (pn 'con))) (hs 'on) (f + view-help-say st hl) f)))))
              _ (slow-said (clock 0 - t1))
              _ (gauged? () ? (steer (clock 0 - t1) (t1 - t0) l0 (clock 0)))
              (each acts (a \ (? (elem a ['finer 'coarser]) (pin gz 'on 0, view-rescale lv st a)
@@ -418,7 +413,8 @@
                 (clock 0 - t0 @ spent
                    (spent < tick ? (rest (tick - spent)),
                     go ()))))
-   _ (win ? 0 (say out (esc + "[2J")))
+   ; kitty's pictures pass the grid only once the stage knows the terminal shows them
+   _ (win ? 0 (st 'kitty ? (pin edpics 'pics 1) 0, stage-say (esc + "[2J")))
    _ (go ())
    ; ..and the card goes back before the next level asks for it
    _ (hn ? (flush hn, close hn))
@@ -429,10 +425,7 @@
     st))
  ; ..and the verb around a walk: the screen raised here and put back here, taps on for
  ; the rove floors a walk hands over to
- (view-run walk) (ttytake rove-modes,
-                  walk (),
-                  ttygive rove-modes,
-                  0)
+ (view-run walk) (stage-hold rove-modes walk, 0)
  ; ..or a window, unless its words asked for the terminal: 640 by 400 and given back after,
  ; and one that can't be had is the terminal's unless it was asked for. walk takes o with
  ; 'win the window, and done answers what to say to the terminal once it is down. a phone
@@ -466,7 +459,7 @@
            s (draw {'win win 'box b 'ms (now - t0) 'n (at 'n) 'fresh (at 'n = 0 || b != at 'box) 'what what 'part part})
            (pins at 'n (at 'n + 1) 'last now 'box b,
             (? (tablet? win) (s @ [y0 y1] (window-show win y0 y1) _ (window-show win (b 1) (b 3)))
-               (string? s) (say out s, flush out)),
+               (string? s) (stage-say s)),
             ()))))
    (\ what part (what @
      'busy (pin at 'busy part, ())

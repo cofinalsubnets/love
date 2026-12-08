@@ -9,7 +9,11 @@ typedef __SIZE_TYPE__ size_t;
 #else
 typedef unsigned long size_t;
 #endif
+#ifdef __WCHAR_TYPE__
+typedef __WCHAR_TYPE__ wchar_t;   /* stddef.h's: the ABI's, or -fshort-wchar's unsigned short */
+#else
 typedef int wchar_t;
+#endif
 #include <alloca.h>   /* as glibc's default features lay it */
 void *malloc(size_t), *calloc(size_t, size_t), *realloc(void*, size_t),
      *reallocarray(void*, size_t, size_t), free(void*), *aligned_alloc(size_t, size_t);

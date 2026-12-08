@@ -14,9 +14,11 @@
 ; the defn/defq/axm macros live in this module's macro table.
 
 ; --- the kernel: values, evaluation, conversion, checking ---
-(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ vcs-of vof)
+(module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
-(: GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {})
+(: RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
+   U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
+          nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect))
 
 (: (vsucc v) (charm? v ? (v + 1) ['succ v])
 
@@ -517,6 +519,8 @@
       each cTs (c \ (usort 0 0 0 (c 1), fields-le 0 0 0 (c 1) 0 np f, pinax <c (c 1) ['nv <c])),
       usort 0 0 0 rT,
       ucommit nm,
+      pin RECT rnm [np nc ni ct],
+      each cs (c \ pin CON <c (np + #(c 1))),
       pin BRIDGE nm ['hit (lcur (np + ni) () (_ \ ['ty nm]))],
       each cTs (c \ c @ [c _ fs] (pin BRIDGE c ['hit (lcur (np + #fs) () (as \ ('in . (c . as))))])),
       pinax rnm rT (kcur K () (rect-of xs nc ct (vs \ foldl (\ f a ['na f a]) ['nv rnm] vs) vapp (f \ ['lam ['clo f]]) kdec vof lzm)),
@@ -535,8 +539,6 @@
    (ki1 a) ['i1 a]
    (ki2 a) ['i2 a]
    (krefl a) ['refl a]
-   (knrec s z n) (foldl (flip s) z ^n)
-   (kbrec x y b) (b @ 'true x y)
    (kcrec f g v) (v @ ['i1 a] (f a) ['i2 b] (g b))
    (kseq e r) r
 
@@ -547,38 +549,227 @@
                ['nv nm])))
 
    (u2app t bs) (map (a \ u2 a bs) t)
+   ; a love primitive by its name, or by value where a uu binder shadows the name
+   (kcap x) <x (kcup x) >x (kcons a b) (a . b) (keq a b) (a == b) (kplus a b) (a + b) (kminus a b) (a - b)
+   (prim nm f bs) (two? (look nm bs) ? f nm)
+   ; a binder in bs is its name, or [name form] when a method's operand is laid in its place;
+   ; the nearest wins. answers [what x reads as], () when x is free
+   (look x bs) (two? bs && (<bs == x ? [x] (two? <bs && <<bs == x ? [(<bs 1)] (look x >bs))))
+   (lams t n) (n == 0 ? [() t] (t @ ['lam x b] (lams b (n - 1) @ [xs u] [(x . xs) u]) 0))
+   ; a spine: a family's recursor, over-applied or not; a small definition; a constructor in full
+   ; ((f a) b) is (f a b), so a definition laid in place hands a recursor its whole spine
+   (u2spine t bs)
+   (: h <t r >t fr (nom? h && !(two? (look h bs))) m (fr ? (peep RECT h 0) 0) k (fr ? (peep CON h 0) 0)
+    (? (two? h && nom? <h && !(memq <h U2KW)) (u2 (h + r) bs)
+       (m && #r >= m 0 + m 1 + m 2 + 2)
+        (: K (m 0 + m 1 + m 2 + 2) f (u2rect m (take K r) bs) (#r == K ? f (f . map (a \ u2 a bs) (drop K r))))
+       (inl? h r bs) (u2 (inline h r) bs)
+       (k && #r == k && src? 0 && lsh h != 0) (lsh h == 'nil ? () [(prim '. kcons bs) . map (a \ u2 a bs) (drop (#r - 2) r)])
+       (k && #r == k) (foldr (a \ l \ [(prim '. kcons bs) a l]) () (['\ 'in] . (['\ h] . map (a \ u2 a bs) r)))
+       (u2app t bs)))
+   ; a small definition (under 120 nodes) applied in full is laid in place: its binders fresh,
+   ; an argument read once and under no lambda substituted, so a lazy branch stays lazy; any
+   ; other let-bound
+   (tsize t) (two? t ? (tsize <t + tsize >t) 1)
+   (nlams t) (t @ ['lam _ b] (1 + nlams b) 0)
+   (inl? h r bs) (nom? h && !(two? (look h bs)) && BRIDGE h == () && (SRC h @ (src) (tsize src < peep U2S 2 120 && nlams src <= #r && nlams src > 0) 0))
+   (fresh t m) (? (nom? t) (assq t m @ (_ v) v t)
+                  (atom? t) t
+                  (t @ ['lam x b]       (: y (mint 0) ['lam y (fresh b ([x y] . m))])
+                       ['let x a b]     (: y (mint 0) ['let y (fresh a m) (fresh b ([x y] . m))])
+                       [('pi || 'total2) x A B] (: y (mint 0) [<t y (fresh A m) (fresh B ([x y] . m))])
+                       (map (u \ fresh u m) t)))
+   (occ x t) (? (t == x) 1 (two? t) (occ x <t + occ x >t) 0)
+   (underlam x t) (two? t && (t @ ['lam _ b] (occ x b > 0) (any (underlam x) t)))
+   (tsubst x a t) (? (t == x) a (two? t) (map (tsubst x a) t) t)
+   (inline h r)
+   (: n (nlams (SRC h 0)) src (fresh (SRC h 0) ())
+      (bind t as) (t @ ['lam x b]
+                     (: a <as body (bind b >as)
+                      (atom? a || occ x body < 2 && !(underlam x body) ? (tsubst x a body) ['let x a body]))
+                     t)
+      body (bind src (take n r))
+    (#r == n ? body (body . drop n r)))
+   ; nat_rect as a counting loop; a step that never reads its ih is a case, one step from n - 1
+   (u2nrec z s n bs)
+   (: nv (mint 0) eq (prim '== keq bs)
+    (stepless? s
+     ? [': nv (u2 n bs) ['? [eq nv 0] (u2 z bs) [(u2 s bs) [(prim '- kminus bs) nv 1] 0]]]
+     (: sf (mint 0) go (mint 0) i (mint 0) acc (mint 0)
+      [': sf (u2 s bs) nv (u2 n bs)
+          go ['\ i acc ['? [eq i nv] acc [go [(prim '+ kplus bs) i 1] [sf i acc]]]]
+        [go 0 (u2 z bs)]])))
+   ; a projection of a pair in line; a neutral, which only an axiom makes, through the helper
+   (u2proj w f k bs)
+   (: x (mint 0) c (prim 'cap kcap bs) d (prim 'cup kcup bs)
+    [': x (u2 w bs) ['? [(prim '== keq bs) [c x] ['\ 'chain]] [c (k == 1 ? [d x] [d [d x]])] [f x]]])
+   ; a family's recursor: one local recursion matching each constructor. a method that never
+   ; reads an ih is handed 0 for it, so a case costs no descent
+   (u2rect m r bs)
+   (: np (m 0) nc (m 1) ct (m 3) ms (take nc (drop (np + 1) r))
+      go (mint 0) v (mint 0) a (mint 0) c (mint 0) cu (prim 'cup kcup bs)
+      nl (src? 0 && lshape? ct)
+      (arm k) (ct k @ [c _ fs]
+        (: mt (ms k) nf #fs nb (nf + #(filter (f \ f 1 != 0) fs)) ln (lams mt nb)
+           (used i) (ln @ [xs b] (reads? (xs i) b) 1)
+           ; a field by cap and cup, not by applying the list: glazed code declines that
+           (fld i) (nl ? [(i == 0 ? (prim 'cap kcap bs) cu) v] [(prim 'cap kcap bs) (foldl (f \ _ \ [cu f]) a ^(np + i))])
+           (ih i) ((fs i) 1 @ [zs _]
+                      (: ns (map (_ \ mint 0) zs)
+                         (two? ns ? ['\ . (ns + [[go (fld i . ns)]])] [go (fld i)])))
+           (args i j) (i == nf ? ()
+                       (fld i . ((fs i) 1 == 0 ? (args (i + 1) (j + 1))
+                                 ((used (j + 1) ? (ih i) 0) . args (i + 1) (j + 2)))))
+           ; a literal method's operands laid in place: a field is a cheap index; an ih read once and
+           ; under no lambda goes where it is read, so a lazy branch never runs it; else it is bound
+           (lay xs b nf i j bs)
+            (? (i == nf) (u2 b bs)
+               (: e [(xs j) (fld i)]
+                ((fs i) 1 == 0 ? (lay xs b nf (i + 1) (j + 1) (e . bs))
+                 (: y (xs (j + 1)) f (ih i)
+                  (? !(reads? y b) (lay xs b nf (i + 1) (j + 2) ([y 0] . (e . bs)))
+                     (occ y b < 2 && !(underlam y b)) (lay xs b nf (i + 1) (j + 2) ([y f] . (e . bs)))
+                     (: z (mint 0) [': z f (lay xs b nf (i + 1) (j + 2) ([y z] . (e . bs)))]))))))
+         (ln @ [xs b] [c (lay xs b nf 0 0 bs)] [c ((u2 mt bs) . args 0 0)])))
+      arms (map arm ^nc)
+      (chain l) (#l == 1 ? [(<l 1)] ([(prim '== keq bs) c ['\ (<l 0)]] . (<l 1) . chain >l))
+    [': go ['\ v (nl ? ['? ['atom? v] (arms 0 1) (arms 1 1)]
+                        [': a [cu [cu v]] [': c [(prim 'cap kcap bs) [cu v]] ('? . chain arms)]])]
+      [go (u2 (last r) bs)]])
+   ; source mode lays a family of a fieldless constructor and a two-field one as love's list
+   (src? _) (peep U2S 0 () != ())
+   (lshape? ct) (#ct == 2 && (ct 0 @ [_ _ fs] (#fs == 0) 0) && (ct 1 @ [_ _ fs] (#fs == 2) 0))
+   (lsh h) ((: (go ks) (? (atom? ks) 0
+                          (: ct (RECT <ks 3)
+                           (? (lshape? ct && ct 0 0 == h) 'nil (lshape? ct && ct 1 0 == h) 'cons (go >ks))))
+             go) (keys RECT))
 
    ; the eliminators reorder their operands to the k- helpers'
    (u2 t bs)
    (? (charm? t) t
       (nom? t)
       (? (t = 'zero) 0
+         (src? 0 && memq t '(true false)) (t == 'true ? 1 0)
          (memq t '(UU nat bool unit empty tt true false)) (qlit t)
-         (memq t bs) t
-         (qlit (uglo t)))
+         (two? (look t bs)) <(look t bs)
+         (peep U2S 0 () @ () (qlit (uglo t)) f (pin U2S 1 (t . peep U2S 1 ()), f t)))
       (t @
          ['lam x b]   ['\ x (u2 b (x . bs))]
          ['let x a b] [': x (u2 a bs) (u2 b (x . bs))]
          ['the T u]   (u2 u bs)
          (('pi || 'total2 || 'coprod || 'paths) . _) (qlit ['ty <t])
-         ['tpair a b] [kchain (u2 a bs) (u2 b bs)]
-         ['pr1 w]     [kp1 (u2 w bs)]
-         ['pr2 w]     [kp2 (u2 w bs)]
-         ['succ n]    [ksucc (u2 n bs)]
+         ['tpair a b] (src? 0 ? [(prim '. kcons bs) (u2 a bs) (u2 b bs)] [kchain (u2 a bs) (u2 b bs)])
+         ['pr1 w]     (src? 0 ? [(prim 'cap kcap bs) (u2 w bs)] (u2proj w kp1 1 bs))
+         ['pr2 w]     (src? 0 ? [(prim 'cup kcup bs) (u2 w bs)] (u2proj w kp2 2 bs))
+         ['succ n]    (src? 0 ? [(prim '+ kplus bs) (u2 n bs) 1] [ksucc (u2 n bs)])
          ['ii1 a]     [ki1 (u2 a bs)]
          ['ii2 b]     [ki2 (u2 b bs)]
          ['idpath a]  [krefl (u2 a bs)]
-         ['nat_rect _ z s n]     [knrec (u2 s bs) (u2 z bs) (u2 n bs)]
-         ['bool_rect _ x y w]    [kbrec (u2 x bs) (u2 y bs) (u2 w bs)]
+         ['nat_rect _ z s n]     (u2nrec z s n bs)
+         ['bool_rect _ x y w]    (src? 0 ? ['? (u2 w bs) (u2 x bs) (u2 y bs)]
+                                  ['? [(prim '== keq bs) (u2 w bs) ['\ 'true]] (u2 x bs) (u2 y bs)])
          ['unit_rect _ u w]      [kseq (u2 w bs) (u2 u bs)]
          ['coprod_rect _ f g w]  [kcrec (u2 f bs) (u2 g bs) (u2 w bs)]
          ['paths_rect _ r e]     [kseq (u2 e bs) (u2 r bs)]
          ['empty_rect _ e]       [kseq (u2 e bs) (qlit 'ner)]
-         (u2app t bs)))
+         (u2spine t bs)))
 
    (uu2l t) (u2 t ())
    (lof t) (ev (u2 t ()))
-   (bridge nm f) (pin BRIDGE nm ['hit f], nm))
+   (bridge nm f) (pin BRIDGE nm ['hit f], nm)
+
+   ; uu2src: definitions laid as love source, a global read as (nf name). answers [[name form] ..]
+   ; for nms, every global they reach and the k- helpers the forms call; a bridged name's form is
+   ; () for the caller to supply. a mint becomes a plain name no form reads
+   KSRC [[kchain 'kchain '(\ a b (. 'chain (. a (. b ()))))]
+         [kp1 'kp1 '(\ v (? (== (cap v) 'chain) (cap (cup v)) (. 'np1 (. v ()))))]
+         [kp2 'kp2 '(\ v (? (== (cap v) 'chain) (cap (cup (cup v))) (. 'np2 (. v ()))))]
+         [ksucc 'ksucc '(\ v (+ v 1))]
+         [ki1 'ki1 '(\ a (. 'i1 (. a ())))] [ki2 'ki2 '(\ a (. 'i2 (. a ())))] [krefl 'krefl '(\ a (. 'refl (. a ())))]
+         [kcrec 'kcrec '(\ f g v (? (== (cap v) 'i1) (f (cap (cup v))) (g (cap (cup v)))))]
+         [kseq 'kseq '(\ e r r)]
+         [kcap 'kcap '(\ x (cap x))] [kcup 'kcup '(\ x (cup x))] [kcons 'kcons '(\ a b (. a b))]
+         [keq 'keq '(\ a b (== a b))] [kplus 'kplus '(\ a b (+ a b))] [kminus 'kminus '(\ a b (- a b))]]
+   (uu2src nf lim nms)
+   (: (lay nm) (SRC nm @ (src)
+                  (: _ (pin U2S 0 nf) _ (pin U2S 1 ()) _ (pin U2S 2 lim)
+                     f (trap (_ \ u2 src ()) 0 (a \ b \ (pin U2S 0 (), scare a b)))
+                     _ (pin U2S 0 (), pin U2S 2 120)
+                   [f (peep U2S 1 ())])
+                  (scare 'uu2src-nosrc nm))
+      (go todo done out) (? (atom? todo) (rev out)
+                            (elem <todo done) (go >todo done out)
+                            (BRIDGE <todo @ (_ _) (go >todo (<todo . done) ([<todo ()] . out))
+                             (lay <todo @ [f rs] (go (>todo + rev rs) (<todo . done) ([<todo f] . out)))))
+      ds (go nms () ())
+      (mint? x) (show x @ ("(mint " + _) 1 0)
+      (kname x) ((: (k l) (atom? l ? () (<<l == x ? [(<l 1)] (k >l)))) KSRC)
+      ks {}
+      (kn x) (? (two? x) (kn <x . kn >x) (nom? x) x
+                 (kname x @ [n] (pin ks n 1, nf n) (show x @ ("(\\" + _) (scare 'uu2src-closure x) x)))
+      ; a global laid as a constant goes where it is read: a row would be read before it runs
+      (const? d) (two? (d 1) && <(d 1) == '\ && #(d 1) == 2)
+      cs (foldl (t \ d \ (const? d ? (pin t (nf (d 0)) (d 1)) t)) {} ds)
+      (sub x) (? (two? x) (sub <x . sub >x) (nom? x) (peep cs x x) x)
+      d1 (map (d \ [(d 0) (kn (sub (d 1)))]) (filter (d \ !(const? d)) ds))
+      ; a let-bound lambda becomes a row of its own, the locals it reads leading its params, so
+      ; the glaze compiles it once and no closure is built per call
+      (lam? x) (two? x && <x == '\ && #x > 2)
+      (quo? x) (two? x && <x == '\ && #x == 2)
+      (let? x) (two? x && <x == ':)
+      (pairs l) (atom? >l ? () ([<l <>l] . pairs >>l))
+      (fv x bnd) (? (nom? x) (elem x bnd ? () [x]) (atom? x) () (quo? x) ()
+                    (lam? x) (fv (last x) (init >x + bnd))
+                    (let? x) (: b2 (map cap (pairs >x) + bnd) (catmap (r \ fv (r 1) b2) (pairs >x) + fv (last x) b2))
+                    (catmap (e \ fv e bnd) x))
+      (uniq l) (foldl (a \ v \ (elem v a ? a (a + [v]))) () l)
+      ; n read in x as g with vs: applied in place, bare as the partial
+      (call n g vs x) (? (x == n) (atom? vs ? g (g . vs))
+                         (atom? x) x
+                         (quo? x) x
+                         (lam? x) (elem n (init >x) ? x ('\ . init >x + [(call n g vs (last x))]))
+                         (let? x) (elem n (map cap (pairs >x)) ? x (map (e \ call n g vs e) x))
+                         (<x == n) (g . vs + map (e \ call n g vs e) >x)
+                         (map (e \ call n g vs e) x))
+      LF {}
+      (lf x sc own) (? (atom? x) x
+                       (quo? x) x
+                       (lam? x) ('\ . init >x + [(lf (last x) (init >x + sc) own)])
+                       (let? x) (lflet x sc own)
+                       (map (e \ lf e sc own) x))
+      (lflet x sc own)
+      (: rs (pairs >x) s2 (map cap rs + sc)
+         rs1 (map (r \ [(r 0) (lf (r 1) s2 own)]) rs) b1 (lf (last x) s2 own)
+         lns (map cap (filter (r \ lam? (r 1)) rs1))
+         (go2 rs b todo)
+         (? (atom? todo) [rs b]
+            (: n <todo v ((filter (r \ r 0 == n) rs) 0 1)
+               vs (uniq (filter (s \ elem s s2 && s != n) (fv v ())))
+               (? (any (s \ elem s lns) vs) (go2 rs b >todo)
+                  (: k (peep LF 0 0) _ (pin LF 0 (k + 1)) G (nom (show own + "/" + show k)) g (nf G)
+                     _ (pin LF 1 ([G ('\ . vs + init >v + [(call n g vs (last v))])] . peep LF 1 ()))
+                   (go2 (map (r \ [(r 0) (call n g vs (r 1))]) (filter (r \ r 0 != n) rs)) (call n g vs b) >todo)))))
+         res (go2 rs1 b1 lns)
+       (atom? (res 0) ? (res 1) (': . catmap 1 (res 0) + [(res 1)])))
+      _ (pin LF 0 0, pin LF 1 ())
+      ; (\ a (\ b t)) is (\ a b t); ((\ x t) y) with y a name or a number is t with y for x
+      (unc x) (? (atom? x) x
+                 (quo? x) x
+                 (lam? x) (: b (unc (last x)) ps (init >x) (lam? b ? ('\ . ps + >b) ('\ . ps + [b])))
+                 (: y (map unc x)
+                  (lam? <y && #<y == 3 && #y == 2 && (nom? (y 1) || charm? (y 1))
+                   ? (call (<y 1) (y 1) () (<y 2)) y)))
+      d2 (map (d \ [(d 0) (lf (unc (d 1)) () (d 0))]) d1)
+      d3 (d2 + rev (peep LF 1 ()))
+      (noms x) (? (two? x) (noms <x + noms >x) (nom? x) [x] ())
+      used (foldl (t \ x \ pin t x 1) {} (noms d3))
+      (fresh i) (: s (nom ("m" + show i)) (peep used s 0 ? (fresh (i + 1)) [s (i + 1)]))
+      mm {}
+      (mn x i) (? (two? x) (mn <x i @ [a j] (mn >x j @ [b k] [(a . b) k]))
+                  (mint? x) (peep mm x () @ () (fresh i @ [s j] (pin mm x s, [s j])) s [s i])
+                  [x i])
+      (mns l i) (atom? l ? [() i] (mn <l i @ [a j] (mns >l j @ [b k] [(a . b) k])))
+    (map (e \ [(e 1) (e 2)]) (filter (e \ peep ks (e 1) 0) KSRC) + <(mns d3 0))))
 
 ; --- the elaborator: motives, endpoints and type arguments found from the goal. untrusted, as
 ; --- uu2l: it hands defq a term, so its bugs can only be refused. (elq nm T t) proves T by t
@@ -705,7 +896,22 @@
               (go u)))
           (go u))
        ())
-    (go (peep ELH 0 ())))
+    (two? v ? (go (el-cfor v)) ()))
+   ; the candidates a value's head may refold to, in their order: by tag and the name heading an
+   ; application or a constant, a pattern headed by its own variable tried with every name.
+   ; laid once for each candidate list
+   (el-hd x) (x @ ['na f _] (el-hd (el-res f)) ['nv k] (el-pm? x ? '* k) '*)
+   (el-ckey v) (<v = 'na || <v = 'nv ? [<v (el-hd v)] [<v '*])
+   (el-cmerge a b) (? (atom? a) b (atom? b) a (<a 0 < <b 0) (<a . el-cmerge >a b) (<b . el-cmerge a >b))
+   (el-cfor v)
+   (: cs (peep ELH 0 ()) c (peep ELH 'cfor ())
+      ix (two? c && <c == cs ? (c 1)
+          (: t {}
+             (lay i u) (u @ (e . w) (: k (el-patc (e 0) (e 1) (e 2) @ [p _] (el-ckey p))
+                                     (pin t k ([i e] . peep t k ()), lay (i + 1) w)) ())
+           (lay 0 cs, each (keys t) (k \ pin t k (rev (t k))), pin ELH 'cfor [cs t], t)))
+      k (el-ckey v)
+    (map (x \ x 1) (k 1 == '* ? (peep ix k ()) (el-cmerge (peep ix k ()) (peep ix [<k '*] ())))))
    ; under ELH 2 = 2 a refold stands only if it infers in the goal's context and the binders read
    ; back under it; a level of no known type refuses it
    ; a written term of the goal or a hypothesis, convertible to v: the smallest reads for it
@@ -734,15 +940,190 @@
       (atom? t) ()
       (catmap el-heads t))
    (el-uniq l) (l @ (x . u) (: w (el-uniq u) (memq x w ? w (x . w))) ())
+   ; (bdec h ..): a bool goal b = true or false, or any goal a hypothesis refutes, from hypotheses
+   ; e = true or false. the atoms are what andb, orb, negb and a bool-valued bool_rect leave; each
+   ; is split by ifb, largest first, under the hypotheses generalized, until a leaf is rfl or absurd
+   (el-bdec cx R G t hs)
+   (: (nm? h) (atom? h && two? (assq h cx))
+      zs (map (i \ intern ("bdh" + show i)) ^(#hs))
+      (lets u v) (u @ (h . w) ['let <v h (lets w >v)] ('bdec . zs))
+      (side T) (T @ ['paths 'bool e c] ((c = 'true || c = 'false) ? [e c] ()) ())
+      (ite e) (e @ ['bool_rect ['lam _ 'bool] x y c] [c x y] ['andb a b] [a b 'false] ['orb a b] [a 'true b]
+                   ['negb a] [a 'false 'true] ())
+      (look e s) (s @ ([k v] . w) (k = e ? v (look e w)) 'u)
+      (ev e s) (? (e = 'true) 1 (e = 'false) 0 (two? (ite e)) (ev3 (ite e) s) (look e s))
+      ; an unknown condition leaves the term stuck, whatever its arms say
+      (ev3 i s) (: c (ev <i s) (? (c = 1) (ev (i 1) s) (c = 0) (ev (i 2) s) 'u))
+      (ats e) (? (e = 'true || e = 'false) () (two? (ite e)) (catmap ats (ite e)) [e])
+      (uniq l) (l @ (x . u) (: w (uniq u) (any (y \ y = x) w ? w (x . w))) ())
+      (lams u b) (u @ (h . w) ['lam h (lams w b)] b)
+    (? (G == 0) (scare 'el-bdec-goal t)
+       (any (h \ !(nm? h)) hs) (lets hs zs)
+     (: hy (map (h \ side (R (assq h cx 1)) @ p (two? p ? (h . p) (scare 'el-bdec-shape [t h]))) hs)
+        gl (side (R G))
+        as (map (p \ p 1) (sort (map (a \ [(0 - #(show a)) a]) (uniq (catmap ats (el-cat (two? gl ? [<gl] ()) (map (p \ p 1) hy)))))))
+        (bad u s) (u @ ([h e c] . w) (: v (ev e s) (? (v = 1 && c = 'false) ['absurd ['nopathstruetofalse h]]
+                                                       (v = 0 && c = 'true) ['absurd ['nopathsfalsetotrue h]] (bad w s))) ())
+        ; a leaf under a split takes the hypotheses it generalized; one at the top uses them in place
+        (tree u s top)
+        (: b (bad hy s) g (two? gl ? (ev <gl s) 'u) want ((two? gl && gl 1 = 'true) ? 1 0)
+           (leaf x) (top ? x (lams hs x))
+         (? (two? b) (leaf b)
+            (two? gl && g = want) (leaf 'rfl)
+            (two? gl && g = 1 - want && all (p \ ev (p 1) s != 'u) hy) (scare 'el-bdec-false [t s])
+            (two? u) ['ifb <u ['lam 'bde (tree >u ([<u 1] . s) 0)] ['lam 'bde (tree >u ([<u 0] . s) 0)]]
+            (scare (two? gl && g = 1 - want ? 'el-bdec-false 'el-bdec-stuck) [t s])))
+        r (tree as () 1)
+      (two? hs && two? r && <r == 'ifb ? ['rev hs (tree as () 0)] r))))
+   ; (noconf h): any goal, from h : a = b where a and b start with different constructors.
+   ; h goes through a map to bool that is true on a's constructor alone
+   (el-noconf cx en d R G t h)
+   (: h2 (el-inf cx en d h)
+      (hd x) (two? x ? (hd <x) x)
+      (spine x) (x @ [f a] (el-cat (spine f) [a]) [x])
+      (con x) (charm? x ? (x = 0 ? 'zero 'succ) (hd x))
+      (lams k b) (k < 1 ? b ['lam (intern ("ncv" + show k)) (lams (k - 1) b)])
+      (tf c ca) (c == ca ? 'true 'false)
+    (? (G == 0) (scare 'el-noconf-goal t)
+     (el-ty cx en d h2 @
+      ['paths T a b]
+       (: Ts (R T) ca (con (R a)) cb (con (R b)) Tn (hd Ts) ps >(spine Ts)
+          P ['lam 'ncq 'bool]
+          D (? (Tn == 'nat) ['nat_rect P (tf 'zero ca) (lams 2 (tf 'succ ca)) 'ncw]
+               (Tn == 'bool) ['bool_rect P (tf 'true ca) (tf 'false ca) 'ncw]
+               (peep RECT (intern "\(Tn)_rect") 0 @ [np nc ni ct]
+                (ni > 0 ? (scare 'el-noconf-indexed t)
+                 (el-cat ((intern "\(Tn)_rect") . ps)
+                  (P . el-cat (map (k \ k @ [c _ fs] (lams (#fs + #(filter (f \ (f 1) != 0) fs)) (tf c ca))) ct) ['ncw])))
+                (scare 'el-noconf-type [t Ts])))
+        (? (ca == cb) (scare 'el-noconf-same [t ca])
+         ['absurd ['nopathstruetofalse ['maponpaths Ts 'bool ['lam 'ncw D] (R a) (R b) h]]]))
+      (scare 'el-noconf t))))
+   ; (lin h ..): a <= b, b < a or a = b over nat, as natgtb or paths, or any goal the facts refute,
+   ; from facts of those forms. an atom is what add, succ, a numeral and a numeral's multiple
+   ; leave; fourier-motzkin finds a multiple of each fact whose sum lsound shows impossible
+   (el-lin cx en d R G t hs)
+   (: (no w) (scare 'el-lin [t (R G) w])
+      ; a term read back passes as it is, laid folded where a fold checks
+      (fo a) (: was (peep ELH 2 0) r (trap (_ \ (pin ELH 2 0, R (el-vof en a))) 0 (_ \ _ \ a)) (pin ELH 2 was, r))
+      (X e) (charm? e ? e ['el-raw (fo e)])
+      (emb T) (filter (e \ conv d T (e 0)) (peep ELH 5 ()) @ (e . _) e ())
+      (fact h) (el-ty cx en d (el-inf cx en d h) @
+                ['paths T a b]
+                 (: Tr (R T) ar (R a) br (R b)
+                  (? (Tr == 'nat) [['req ar br h] ['rqe ar br h]]
+                     (Tr == 'bool) (gtb ar @ [x y] (? (br == 'false) [['rle x y h]] (br == 'true) [['rgt x y h]] (no [h ar br])) (no [h ar br]))
+                     (emb T @ [_ to _] (fact [to (X ar) (X br) h]) (no h))))
+                (no h))
+      ; natgtb n m reads back as its nat_rect over n applied to m, or with n a numeral k as k nat_rects
+      ; down m and its predecessors
+      (gtb e) (e @ ['natgtb x y] [x y] [['nat_rect ['lam _ ['pi _ 'nat 'bool]] ['lam _ 'false] _ x] y] [x y] ['nat_rect ['lam _ 'bool] 'true ['lam j ['lam _ u]] m] (gtk u j 1 @ 0 () k [k m]) ())
+      (gtk u j k) (? (u == 'false) k
+                     (u @ ['nat_rect ['lam _ 'bool] 'true ['lam i ['lam _ v]] q] (q == j ? (gtk v i (k + 1)) 0) 0))
+      fs (catmap fact hs)
+      (num? e) (charm? e && e >= 0)
+      ; a value reads back normal: add's nat_rect over its first, and a numeral's multiple's
+      (sstep? s) (s @ ['lam _ ['lam r ['succ q]]] (q == r) 0)
+      (oc v e) (? (e == v) 1 (atom? e) 0 (any (oc v) e))
+      ; binders renamed by their nesting, so an atom read at two depths is one atom
+      (lk v m) (m @ ([a b] . r) (a == v ? b (lk v r)) v)
+      (al e) (: (go e m k) (e @ ['lam v b] (: w (intern "lnb\(k)") ['lam w (go b ([v w] . m) (k + 1))])
+                               [('pi || 'total2) v t b] (: w (intern "lnb\(k)") [(e 0) w (go t m k) (go b ([v w] . m) (k + 1))])
+                               (atom? e ? (lk e m) (map (x \ go x m k) e)))
+                (go e () 0))
+      (cn e) (e @ ['succ x] ['succ (cn x)]
+                  ['nat_rect ['lam _ 'nat] m s n]
+                   (? (sstep? s) ['add (cn n) (cn m)]
+                      (m == 0 && (s @ ['lam i ['lam pm ['nat_rect ['lam _ 'nat] k s2 q]]] (q == pm && sstep? s2 && !(oc i k) && !(oc pm k)) 0))
+                       ['mul (cn n) (cn ((s 2) 2 2))]
+                      e)
+                  e)
+      (ats e) (e @ ['succ x] (ats x) ['add a b] (el-cat (ats a) (ats b))
+                   ['mul a b] (? (num? a) (ats b) (num? b) (ats a) [e])
+                   (num? e ? () [e]))
+      (uq l) (l @ (x . u) (: w (uq u) (any (y \ y = x) w ? w (x . w))) ())
+      (ix e as k) (as @ (x . u) (x = e ? k (ix e u (k + 1))) (no e))
+      (vadd u v) (u @ (x . w) ((x + <v) . vadd w >v) ())
+      (vsc c v) (map (x \ c * x) v)
+      (dn r) (: g (foldl gcd 0 (el-cat (r 0) (r 1))) (g > 1 ? [(map (x \ x // g) (r 0)) (map (x \ x // g) (r 1))] r))
+      (ok? r) ((r 0) 0 < 0 && all (x \ x <= 0) >(r 0))
+      (wt r) +(r 1)
+      (best rs) (sort (map (r \ [(wt r) r]) rs) @ ((_ r) . _) r ())
+      (comb p q j) (: a ((p 0) j) b (0 - (q 0) j) (dn [(vadd (vsc b (p 0)) (vsc a (q 0))) (vadd (vsc b (p 1)) (vsc a (q 1)))]))
+      ; an equation, a row whose negation is also a row, eliminates j by substitution and adds no rows
+      (twin pos neg) (pos @ (p . w) (: n (map (x \ 0 - x) (p 0)) (filter (q \ (q 0) = n) neg) @ (q . _) [p q] (twin w neg)) ())
+      (step rs j) (: pos (filter (r \ (r 0) j > 0) rs) neg (filter (r \ (r 0) j < 0) rs) z (filter (r \ (r 0) j == 0) rs)
+                    (twin pos neg @ [p q]
+                     (el-cat z (el-cat (map (r \ comb p r j) (filter (r \ r != q) neg)) (map (r \ comb r q j) (filter (r \ r != p) pos))))
+                     (two? pos ? (el-cat z (catmap (p \ map (q \ comb p q j) neg) pos)) (el-cat z neg))))
+      (fm rs j n) (: ok (filter ok? rs)
+                   (? (two? ok) ((best ok) 1) (j > n || #rs > 4000) () (fm (step rs j) (j + 1) n)))
+      (lams k) (k < 1 ? () ((k - 1) . lams (k - 1)))
+      ; nlin: each product of non-numerals equals its ring normal form, pnormsound over one env, so a
+      ; monomial reads back one way wherever it came from
+      (nla e) (e @ ['succ x] (nla x) ['add a b] (el-cat (nla a) (nla b))
+                  ['mul a b] (? (num? a) (nla b) (num? b) (nla a) [e]) ())
+      (pas e) (e @ ['succ x] (pas x) ['add a b] (el-cat (pas a) (pas b)) ['mul a b] (el-cat (pas a) (pas b)) (num? e ? () [e]))
+      ; the env is typed in place, then each proof names it lnenv, which the certificate's let binds
+      (ring xs) (: ns (uq (catmap (f \ el-cat (nla (f 1)) (nla (f 2))) xs)) ps (uq (catmap pas ns))
+                   (q e) (e @ ['succ x] ['qadd ['qnum 1] (q x)] ['add a b] ['qadd (q a) (q b)] ['mul a b] ['qmul (q a) (q b)]
+                              (num? e ? ['qnum e] ['qvar (ix e ps 0)]))
+                   pe (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] ps)
+                 [pe (map (f \ nf [(f 0) (f 1) (f 2) ['pnormsound 'lnenv ((f 3) 2)]])
+                          (catmap (e \ fact ['pnormsound pe (q e)]) ns))])
+      ; a fact is [kind a b proof]; its row says lo <= hi
+      (nf f) [(f 0) (al (cn (f 1))) (al (cn (f 2))) (f 3)]
+      (lh f) (f 0 @ 'rgt [['succ (f 2)] (f 1)] 'rqe [(f 2) (f 1)] [(f 1) (f 2)])
+      (body ex)
+      (: xs0 (map nf (el-cat ex fs))
+         rg (<t == 'nlin ? (ring xs0) [() ()])
+         xs (el-cat xs0 (rg 1))
+         as (uq (catmap (f \ el-cat (ats (f 1)) (ats (f 2))) xs))
+         n #as m #xs
+         (u k c) (map (i \ i = k ? c 0) ^(n + 1))
+         (vec e) (e @ ['succ x] (vadd (u 0 1) (vec x)) ['add a b] (vadd (vec a) (vec b))
+                      ['mul a b] (? (num? a) (vsc a (vec b)) (num? b) (vsc b (vec a)) (u (1 + ix e as 0) 1))
+                      (num? e ? (u 0 e) (u (1 + ix e as 0) 1)))
+         (rf e) (e @ ['succ x] ['lsucc (rf x)] ['add a b] ['ladd (rf a) (rf b)]
+                     ['mul a b] (? (num? a) ['lmulc a (rf b)] (num? b) ['lmulr (rf a) b] ['lvar (ix e as 0)])
+                     (num? e ? ['lnum e] ['lvar (ix e as 0)]))
+         rs (map (k \ (: v (lh (xs k)) [(vadd (vec (v 1)) (vsc -1 (vec (v 0)))) (map (i \ i = k ? 1 0) ^m)])) ^m)
+         c (fm rs 1 n)
+         env (foldr (a \ e \ ['lcons 'nat (X a) e]) ['lnil 'nat] as)
+         (cert ks) (foldr (k \ r \ [['lcons 'lrow [((xs k) 0) (rf ((xs k) 1)) (rf ((xs k) 2))] (r 0)] ['lcons 'nat (c k) (r 1)]
+                                     ['tpair ((xs k) 3) (r 2)]])
+                          [['lnil 'lrow] ['lnil 'nat] 'tt] ks)
+       ; one lcert: the atoms once, each fact its own proof, the multiples checked by computation
+       (? (c == ()) (no ['none as rs])
+        (cert (filter (k \ c k > 0) ^m) @ [rows cs H]
+         (: p ['lcert env rows cs ['idpath 'true] H] (<t == 'nlin ? ['let 'lnenv (rg 0) p] p)))))
+      (le a b) ['negnatgthtoleh (X a) (X b) ['lam 'linq (body [['rgt a b 'linq]])]]
+    (? (G == 0) (scare 'el-lin-goal t)
+     (: (ab _) ['absurd (body ())]
+      ((R G) @ ['paths 'bool g c] (gtb g @ [a b] (? (c == 'false) (le a b)
+                                                    (c == 'true) ['lnle2gt (X a) (X b) ['lam 'linq (body [['rle a b 'linq]])]] (ab 0)) (ab 0))
+               ['paths 'nat a b] ['isantisymmnatleh (X a) (X b) (le a b) (le b a)]
+               'empty (body ())
+               (G @ ['paths T _ _] (emb T @ [_ _ fr] ((R G) @ ['paths _ a b] [fr (X a) (X b) (<t . hs)] (ab 0)) (ab 0)) (ab 0))))))
    ; x by t in u; the readback names a binder by its depth, so none shadows x
    (el-subst x t u) (? (u == x) t (atom? u) u (map (el-subst x t) u))
    (elfold ts) (pin ELH 1 (map sugar ts), 1)
+   ; (linembed T to from): lin reads a path in T as a nat path by (to a b e), and proves one from a nat
+   ; path by (from a b p)
+   (linembed T to from) (pin ELH 5 ([(el-vof () T) to from] . peep ELH 5 ()), 1)
 
    ; the goal with s read as a fresh binder: the motive of an eliminator of s
    (el-motive en d G s)
    (: z (el-fresh d) ['lam z (el-rb en [s z] (d + 1) G)])
    ; ..and in a script, s of type A, a fold under the binder checked by it
    (el-motA en d G s A) (: z (el-fresh d) ['lam z (el-bind z A s (_ \ el-rb en [s z] (d + 1) G))])
+   ; ..and in a term, a motive whose folds do not infer under its binder reads back unfolded
+   (el-motck cx en d G s A)
+   (: M (el-motive en d G s)
+    (trap (_ \ (inf ([(M 1) A] . cx) ([(M 1) ['nv d]] . en) (d + 1) (M 2), M)) 0
+          (_ \ _ \ (: was (peep ELH 2 0)
+                    (trap (_ \ (pin ELH 2 1, el-motive en d G s @ r (pin ELH 2 was, r))) 0
+                          (a \ b \ (pin ELH 2 was, scare a b)))))))
    (el-bind x A v th) (: bs (peep ELC 2 ())
                        (trap (_ \ (pin ELC 2 ([x A v] . bs), th 0 @ r (pin ELC 2 bs, r))) 0
                              (a \ b \ (pin ELC 2 bs, scare a b))))
@@ -838,15 +1219,19 @@
       ts {}
       (hole? a) (a = '_)
       (needs-goal? a) (two? a && memq <a '(lam tpair ii1 ii2 rev ind nind cases ifb rw rfl absurd by))
-      (try i a)
-      (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
-       (? (two? (peep ts i 0)) 0
-          (hole? a) 0
-          (open && (needs-goal? a || a = 'rfl)) 0
-          open (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1))
-          (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1))))
-      (pass _) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try i a))) n) (go 0 as 0))
-      (loop _) (pass 0 > 0 ? (loop 0) 0)
+      ; once nothing else moves, a lambda takes a goal open past its binder in this spine's
+      ; holes alone: its body's type then solves them
+      (hk _) (catmap 1 (map (i \ as i == '_ ? [((ms i) 1)] ()) (jot #as)))
+      (late? D) (D @ ['pi A _] (!(el-open? (el-rb en 0 d A)) && (: k (hk 0) (two? k && all (m \ elem <m k) (el-metas (el-rb en 0 d D))))) 0)
+      (lam? a) (two? a && <a == 'lam)
+      (try late i a)
+      (? (two? (peep ts i 0) || hole? a || late && !(lam? a)) 0
+         (: D (Z (dom i)) open (el-open? (el-rb en 0 d D))
+          (? (open && !(late && late? D)) (? (needs-goal? a || a = 'rfl) 0
+               (: b (el-inq cx en d a D) (pin ts i [b], el-uni d D (el-ty cx en d b), el-solve (ms i) (el-vof en b), 1)))
+             (: b (el cx en d a D) (pin ts i [b], el-solve (ms i) (el-vof en b), 1)))))
+      (pass late) (: (go i u n) (u @ (a . w) (go (i + 1) w (n + (try late i a))) n) (go 0 as 0))
+      (loop _) (pass 0 > 0 || pass 1 > 0 ? (loop 0) 0)
       (arg i a) (peep ts i 0 @ b (two? b ? <b (hole? a ?
                    (el-rb en 0 d (Z (ms i)) @ b (el-open? b ? (scare 'el-hole [t i]) b))
                    (scare 'el-stuck [t i]))))
@@ -859,7 +1244,7 @@
    (el-inf cx en d t) (el-inq cx en d t 0)
    (el-inq cx en d t G) (two? t && (!(memq <t '(pi total2 paths coprod succ idpath nat_rect bool_rect unit_rect coprod_rect empty_rect paths_rect)) || el-rec? t) ? (el cx en d t G) t)
    ; a recursor laid whole passes as it is, but one with a script inside checks its methods by its motive
-   (el-by? t) (two? t && (memq <t '(by sym trans cong rw) || el-by? <t || el-by? >t))
+   (el-by? t) (two? t && (memq <t '(by sym trans cong rw lin nlin) || el-by? <t || el-by? >t))
    (el-rec? t) (two? t && memq <t '(nat_rect bool_rect unit_rect coprod_rect paths_rect) && el-by? t)
    (el-rec cx en d t)
    (: M (x \ vof [['M (el-vof en x)]])
@@ -897,31 +1282,44 @@
      ['cong f p] (Sp ['maponpaths '_ '_ f '_ '_ p])
      ['rw e h] (: e2 (A e)
                 (Ty e2 @ ['paths A1 x y]
-                 (: M (el-motive en d G y) Mv (V M)
+                 (: M (el-motck cx en d G y A1) Mv (V M)
                   ['transportf (R A1) M (R x) (R y) e2 (el cx en d h (el-app Mv x))])
                  (scare 'el-rw t)))
      ['rev hs b]
       (: ns (two? hs ? hs [hs])
          (wrap u) (u @ (h . w) ['pi h (R (assq h cx 1)) (wrap w)] (R G))
        (: Gt (wrap ns) (. (el cx en d b (V Gt)) ns)))
-     ['ind l n c]
-      (: l2 (A l)
-       (el-fam (Ty l2) () @ [nm ps]
-        (Sp (el-cat ((intern "\(nm)_rect") . map R ps) [['el-raw (el-motive en d G (V l2))] n c l2]))
-        (scare 'el-ind t)))
+     ; read back unfolded, so ifb's abstraction finds an atom a folded definition would hide
+     ('bdec . hs) (: was (peep ELH 2 0)
+                     r (trap (_ \ (pin ELH 2 1, el cx en d (el-bdec cx R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                   (pin ELH 2 was, r))
+     ['noconf h] (el cx en d (el-noconf cx en d R G t h) G)
+     ; read back unfolded: a normal form is one spelling, where a fold may hide what another shows
+     (('lin || 'nlin) . hs) (: was (peep ELH 2 0)
+                    r (trap (_ \ (pin ELH 2 1, el cx en d (el-lin cx en d R G t hs) G)) 0 (a \ b \ (pin ELH 2 was, scare a b)))
+                  (pin ELH 2 was, r))
+     'lin (el cx en d ['lin] G)
+     'nlin (el cx en d ['nlin] G)
+     ; a method per constructor, nat's and bool's too
+     ('ind . lms)
+      (: l <lms ms >lms l2 (A l) T (Ty l2) b (el-res T) M (el-motck cx en d G (V l2) T)
+       (? (memq b '(nat bool)) (el-rec cx en d (el-cat [(intern "\(b)_rect") M] (el-cat ms [l2])))
+        (el-fam T () @ [nm ps]
+         (Sp (el-cat ((intern "\(nm)_rect") . map R ps) (['el-raw M] . el-cat ms [l2])))
+         (scare 'el-ind t))))
      ['cases w f g]
       (: w2 (A w)
        (Ty w2 @ ['coprod A1 B1]
-        (: M (el-motive en d G (V w2)) Mv (V M)
+        (: M (el-motck cx en d G (V w2) ['coprod A1 B1]) Mv (V M)
            e2 [['A A1] ['B B1] ['M Mv]]
          ['coprod_rect M (el cx en d f (vof e2 '(pi a A (M (ii1 a)))))
                          (el cx en d g (vof e2 '(pi b B (M (ii2 b))))) w2])
         (scare 'el-cases t)))
      ['ifb c f g]
       (: c2 (A c)
-       (Sp ['gdest c2 ['el-raw (el-motive en d G (V c2))] f g]))
+       (Sp ['ldest c2 ['el-raw (el-motck cx en d G (V c2) 'bool)] f g]))
      ['nind n z c]
-      (: n2 (A n) M (el-motive en d G (V n2)) Mv (V M) e2 [['M Mv]]
+      (: n2 (A n) M (el-motck cx en d G (V n2) 'nat) Mv (V M) e2 [['M Mv]]
        ['nat_rect M (el cx en d z (vof e2 '(M 0))) (el cx en d c (vof e2 '(pi j nat (pi ih (M j) (M (succ j)))))) n2])
      ['let x a b] (: a2 (A a) ['let x a2 (el ([x (Ty a2)] . cx) ([x (V a2)] . en) d b G)])
      ['the T b] ['the T (el cx en d b (V T))]

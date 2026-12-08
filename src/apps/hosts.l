@@ -16,7 +16,8 @@
 ; slots), apart-CAP (hosts its work never runs beside), and any other line a fact for --where.
 ; a slot is an exclusive lock, host-NAME-N or host-NAME-CAP-N. an env cap list takes its hosts
 ; over the registry's: KTEST_A64_HOSTS (a64-exec, kvm-a64), KTEST_VMX_HOSTS (vt-x),
-; FBSD_SSH NBSD_SSH FBSD_ARM64_SSH NBSD_ARM64_SSH (freebsd-x64 netbsd-x64 freebsd-a64 netbsd-a64)
+; FBSD_SSH NBSD_SSH FBSD_ARM64_SSH NBSD_ARM64_SSH DFLY_SSH (freebsd-x64 netbsd-x64 freebsd-a64 netbsd-a64
+; dragonfly-x64)
 (module (hosts hosts-all hosts-with hosts-live hosts-ssh hosts-take hosts-free hosts-line hosts-on)
 (borrow 'posix)
 
@@ -44,7 +45,8 @@
    hs-envs [["KTEST_A64_HOSTS" ["a64-exec" "kvm-a64"]] ["KTEST_A64_HOST" ["a64-exec" "kvm-a64"]]
             ["KTEST_VMX_HOSTS" ["vt-x"]]
             ["FBSD_SSH" ["freebsd-x64"]] ["NBSD_SSH" ["netbsd-x64"]]
-            ["FBSD_ARM64_SSH" ["freebsd-a64"]] ["NBSD_ARM64_SSH" ["netbsd-a64"]]]
+            ["FBSD_ARM64_SSH" ["freebsd-a64"]] ["NBSD_ARM64_SSH" ["netbsd-a64"]]
+            ["DFLY_SSH" ["dragonfly-x64"]]]
    (hs-of-env k v caps)
     (? (starts? k "KTEST_")
        (map (w \ (cite 'kore 'usplit 58 w @ p {"name" <p "reach" ["ssh" <p] "slots" (two? >p ? (hs-num <>p) 1) "caps" caps}))
@@ -142,7 +144,7 @@
    ; --hosts: the registry, a line a host
    (hs-text _)
     (: hs (hosts-all 0)
-       (? !(two? hs) ("no hosts: " + hs-path 0 + " names none\n")
+       (? !(two? hs) ("no hosts: " + (hs-path 0 @ p (starts? p "/dev/null/" ? "no nest (LOVE_NEST is empty)" (p + " names none"))) + "\n")
           (foldl (\ a h (a + h "name" + "  " + show (h "slots") + (h "slots" = 1 ? " slot  " " slots  ")
                          + join " " (h "caps") + "  " + join " " (h "reach") + "\n"))
                  "" hs)))

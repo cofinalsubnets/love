@@ -25,7 +25,7 @@
    (x86-scale s) (s @ 1 0 2 1 4 2 8 3 (scare 'badscale s))
    (x86-shift-ext op) (op @ 'shl 4 'shr 5 'sar 7 'rol 0 'ror 1 (scare 'badshift op))
    ;; the shortest displacement, and a byte forced for a base whose disp-less slot is taken (ebp/r13)
-   (x86-md bn disp) (? !(charm? disp) (scare 'mem-disp disp)
+   (x86-md bn disp) (? !(whole? disp && fits32 disp) (scare 'mem-disp disp)
                        (disp = 0 && bn & 7 != 5) 0 (fits8 disp) 1 2)
    (x86-dispb md disp) (md @ 0 () 1 [(byte disp)] (le32 disp))
    ;; [base+disp] over register numbers: an esp/r12 base takes a SIB byte
@@ -453,7 +453,7 @@
     (o @ ('seg _ m) (x6e-mem rf m)
          ('rip () d) [([(x86-modrm 0 rf 5)] + (fix? d ? (d 1 = 4 ? [d] ()) (le32 d))) 0 0]
          ('mem b ix sc d)
-          (? (!(charm? d) || !(fits32 d) || ix = 4) ()
+          (? (!(whole? d) || !(fits32 d) || ix = 4) ()
              (b < 0) [([(x86-modrm 0 rf 4) (x86-sib (x86-scale sc) (ix < 0 ? 4 ix) 5)] + le32 d) (ix < 0 ? 0 (ix >> 3)) 0]
              (: md (x6md b d)
                 dsp (x6e-dsp md d)
@@ -473,7 +473,8 @@
           (: sy (two? more ? <more ()) a32 (#more > 1 && more 1 = 'a32)
              (? (b >= 32 || ix >= 32) (md = 64 ? () (x6e-m16 rf b ix sc d sy @ () () m (m + [(md = 32 ? [103] ())])))
                 (sy = () && md = 64 && !a32 && n = 1) (x6e-mem rf o @ () () m (m + [()]))
-                (: d4 (sy ? [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (charm? d && fits32 d ? (le32 d) ()))
+                (: d4 (? (two? sy) (elem <sy '(gotpcrel plt) ? (scare 'as-symmod sy) [(fix 4 ['elf (<sy = 'gottpoff ? 22 23)] <>sy d)])   ; a tls symbol: its elf relocation; a got slot or plt is rip's
+                         sy [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
                    a67 (? (md = 64) (a32 ? [103] ()) (md = 16) [103] ())
                    (? (d4 = () || ix = 4) ()
                       (md = 16 && b < 0 && ix < 0) [([(x86-modrm 0 rf 6)] + (sy ? [(fix 2 'abs16 sy d)] (le16 d))) 0 0 ()]
@@ -495,7 +496,7 @@
     (: rm (x6e-a16rm (b0 < 0 ? -1 (b0 - 32)) (ix0 < 0 ? -1 (ix0 - 32)))
        (? (rm < 0 || sc != 1) ()
           sy [[(x86-modrm 2 rf rm) (fix 2 'abs16 sy d)] 0 0]
-          !(charm? d) ()
+          !(whole? d) ()
           (d = 0 && rm != 6) [[(x86-modrm 0 rf rm)] 0 0]
           (fits8 d) [[(x86-modrm 1 rf rm) (byte d)] 0 0]
           [([(x86-modrm 2 rf rm)] + le16 d) 0 0]))
@@ -506,7 +507,7 @@
    (x6e-dsp md d) (md @ 0 () 1 [(byte d)] (le32 d))
    ;; the lay of an immediate of kind l, for the operand size: a number -> bytes, or ()
    (x6e-immf l osz byte?)
-    (: (in lo hi f) (v \ (charm? v && x6e-in lo v hi) ? (f v) ())
+    (: (in lo hi f) (v \ (whole? v && x6e-in lo v hi) ? (f v) ())
        (b1 v) [(byte v)]
        (? (l = "Uv" && osz = 8) le64
           (l @ "Ib" (in -128 (byte? ? 255 127) b1)
@@ -583,7 +584,7 @@
                    (eo = ()) (gi >= 0 || ad != () ? () [() 0 0])
                    (x6e-rg? eo) [[(x86-modrm 3 rf (eo 1))] 0 (eo 1 >> 3 & 1)]
                    (<eo = 'st) [[(x86-modrm 3 rf (eo 1))] 0 0]
-                   (md = 64 && el = () && (eo @ ('mem b ix sc d) (ix < 0 && sc = 1 && charm? b && 0 <= b && b < 32 && charm? d && fits32 d) 0)) 'base
+                   (md = 64 && el = () && (eo @ ('mem b ix sc d) (ix < 0 && sc = 1 && charm? b && 0 <= b && b < 32 && whole? d && fits32 d) 0)) 'base
                    'mem)
              ; [b+d]: all but the displacement, laid once
              mb (mk = 'base ? (eo @ ('mem b _ _ d) (: md (x6md b d) [md [((b & 7) = 4 ? [(x86-modrm md rf 4) (x86-sib 0 4 b)] [(x86-modrm md rf b)]) 0 (b >> 3)]])) ())
@@ -687,7 +688,7 @@
                      ((c < 0 || zc < 0) ? -1 ((zc * 128 + c) * 16 + 6)))
        (<o = 'lbl) ((fix? (o 1) && 0 < o 1 1 && o 1 1 < 16) ? ((64 + o 1 1) * 16 + 10) -1)
        (o @ ('rg n w) ((charm? n && 0 <= n && n < 32 && x6wc w >= 0) ? ((n * 8 + x6wc w) * 16 + 1) -1)
-            ('mem b ix sc d) (? !(charm? d) 2 (ix < 0 && sc != 1) (fits32 d ? 18 2) (x6mq b ix d))
+            ('mem b ix sc d) (? !(whole? d) 2 (ix < 0 && sc != 1) (fits32 d ? 18 2) (x6mq b ix d))
             ('rip () d) ((fix? d ? (d 1 = 4 ? 1 2) 0) * 16 + 3)
             ('seg s m) (x6q m @ q ((q < 0 || q >= 512 || !(charm? s && 0 <= s && s < 8)) ? -1 ((s * 32 + (q >> 4)) * 16 + 4)))
             ('ind x) (x6q x @ q ((q < 0 || q >= 4096) ? -1 (q * 16 + 5)))
@@ -698,7 +699,7 @@
    ;; an immediate's class: a fix by its width, a number by the ranges it fits
    (x6ic v)
     (? (fix? v) ((0 < v 1 && v 1 < 16) ? (64 + v 1) -1)
-       (charm? v) ((-128 <= v && v <= 127) ? (v < 0 ? 59 63)
+       (whole? v) ((-128 <= v && v <= 127) ? (v < 0 ? 59 63)
                      (foldl (\ c q (c * 2 + (x6e-in (q 0) v (q 1) ? 1 0))) 0 x6-ranges))
        127)
    ;; the operands' shapes in one integer, 16 bits each, under their count and the width; -1
@@ -768,10 +769,10 @@
    (x6gm mn w d m) (: dn (rn d) (x6at mn w (x6k2 w (x6rq dn w) (x6mq (m 1) (m 2) (m 4))) [['rg dn w] m]))
    (x6gi mn w d v) (: dn (rn d) (x6at mn w (x6k2 w (x6rq dn w) (x6iq v)) [['rg dn w] ['im v]]))
    (x6x r) ['rg (xrn r) 16]
-   (x6m b off) (rn b @ bn (charm? off ? ['mem bn -1 1 off] (scare 'mem-disp off)))
+   (x6m b off) (rn b @ bn (whole? off ? ['mem bn -1 1 off] (scare 'mem-disp off)))
    (x6mr b off) (b = 'rip && two? off ? (x6rip <off <>off) (x6m b off))
    (x6rip lbl k) ['rip () (fix 4 'rel32 lbl k)]
-   (MX b ix sc d) (: bn (rn b) xn (rn ix) (charm? d ? ['mem bn xn sc d] (scare 'mem-disp d)))
+   (MX b ix sc d) (: bn (rn b) xn (rn ix) (whole? d ? ['mem bn xn sc d] (scare 'mem-disp d)))
    (x6i v) ['im v]
    (x6j f) ['lbl f]
    ;; a rip displacement measures from the instruction's end: the bytes after its field come off
@@ -870,10 +871,10 @@
    ;; a load into d at width w by name, a store from s
    (ldw mn w d base off)
     (: dn (rn d) bn (rn base)
-       (charm? off ? (x6at mn w (x6k2 w (x6rq dn w) (x6mq bn -1 off)) [['rg dn w] ['mem bn -1 1 off]]) (scare 'mem-disp off)))
+       (whole? off ? (x6at mn w (x6k2 w (x6rq dn w) (x6mq bn -1 off)) [['rg dn w] ['mem bn -1 1 off]]) (scare 'mem-disp off)))
    (stw w base off s)
     (: sn (rn s) bn (rn base)
-       (charm? off ? (x6at 'mov w (x6k2 w (x6mq bn -1 off) (x6rq sn w)) [['mem bn -1 1 off] ['rg sn w]]) (scare 'mem-disp off)))
+       (whole? off ? (x6at 'mov w (x6k2 w (x6mq bn -1 off) (x6rq sn w)) [['mem bn -1 1 off] ['rg sn w]]) (scare 'mem-disp off)))
    (emit-ld d base off)   (ldw 'mov 8 d base off)
    (emit-st base off s)   (stw 8 base off s)
    (emit-lea d base off)  (ldw 'lea 8 d base off)

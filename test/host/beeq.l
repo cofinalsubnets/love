@@ -8,9 +8,9 @@
    bq-app "bee"            ; the binary's verb, baked from this tree: the lane makes `host` first
    bq-root (bq-home + "/out/.beeq-" + show (getpid 0))
    _ (mkdir bq-root 493)
-   ; a session running these passes its own hive down -- BEE_HIVE, BEE_NAME, BEE_AS -- and a
+   ; a session running these passes its own down -- LOVE_RUN, BEE_NAME, BEE_AS -- and a
    ; world would read the live sessions and write its cells among them: HOME alone says here
-   _ (map (\ k (setenv k ())) ["BEE_HIVE" "BEE_NAME" "BEE_AS"])
+   _ (map (\ k (setenv k ())) ["LOVE_RUN" "BEE_NAME" "BEE_AS"])
    (bq-put p s) (: f (open p "w") _ (say f s) (close f))
    (bq-get p) (: f (open p "r") (hot? f ? (: s (slurp f) _ (close f) s) ""))
    bq-find fsub
@@ -31,7 +31,7 @@
     (: d (bq-root + "/" + nm) r (d + "/repo")
        _ (map (\ p (mkdir p 493)) [d (d + "/.love") (d + "/.love/etc")])
        _ (bq-put (d + "/.love/etc/bee.l") "(heavy-max 1)\n(heavy-load 1000000)\n") ; never held back by the box's own load
-       w {'dir d 'repo r 'locks (d + "/locks") 'env ("HOME=" + bq-sq d + " LOVE_NEST=" + bq-sq (d + "/.love") + " BEE_LOCKS=" + bq-sq (d + "/locks"))}
+       w {'dir d 'repo r 'locks (d + "/run/locks") 'env ("HOME=" + bq-sq d + " LOVE_NEST=" + bq-sq (d + "/.love") + " LOVE_RUN=" + bq-sq (d + "/run"))}
        _ (hark ["git" "init" "-q" "-b" "test" r])
        _ (bq-put (r + "/f") "one\n")
        _ (bq-git w ["add" "f"]) _ (bq-git w ["commit" "-q" "-m" "one"])
@@ -131,10 +131,10 @@
        _ (bq-git w ["commit" "-q" "-m" br])
        (bq-sha w "HEAD"))
    ; a session's cell in the world's hive, idle; the notes left in its inbox, in order
-   (bq-cell w nm) (: d (w 'dir + "/.love/run/hive/" + nm)
+   (bq-cell w nm) (: d (w 'dir + "/run/hive/" + nm)
                      _ (hark ["mkdir" "-p" (d + "/inbox") (d + "/read")])
                      (bq-put (d + "/card") ("pid " + show (getpid 0) + "\ncwd /\nstate idle\nsince 0\n")))
-   (bq-note w nm) (: d (w 'dir + "/.love/run/hive/" + nm + "/inbox") fs (readdir d)
+   (bq-note w nm) (: d (w 'dir + "/run/hive/" + nm + "/inbox") fs (readdir d)
                      (foldl (\ a f (a + bq-get (d + "/" + f))) "" (two? fs ? (sort fs) ())))
    ; test/gate/lanes.sh, a stub: each lane passes, but one with a file red-LANE here, and a host
    ; in on-LANE or back-LANE is said; its arguments to out/args
@@ -425,6 +425,56 @@
       !(has? q3 "\nkeep ") !(has? q3 "\n4 dan "))
    0)
 
+; a join carrying a row's head folds into that row's union when it waits, else keeps its slot
+(: w (bq-world "foldstack") lq bq-q
+   (sha r) (bq-sha w r)
+   (branch nm from files) (: _ (bq-commit w nm from files) (bq-git w ["checkout" "-q" "test"]))
+   _ (branch "a1" "test" [["a1.txt" "a\n"]])
+   _ (branch "b1" "test" [["b1.txt" "b\n"]])
+   _ (branch "c1" "b1" [["c1.txt" "c\n"]])
+   _ (branch "e1" "test" [["e1.txt" "e\n"]])
+   _ (branch "d1" "e1" [["d1.txt" "d\n"]])
+   _ (branch "f1" "test" [["f1.txt" "f\n"]])
+   calls (bq-calls w lq "")
+   (join nm id br more) (calls nm [[id "queue_row" (foldl (\ t k (pin t k (more k))) {"state" "waiting" "branch" br "gated_head" (sha br)} (keys more))]])
+   a (join "ant" 1 "a1" {"leader" "queen"})
+   b (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "b1" "gated_head" (sha "b1") "keep" "1"}]
+                   [3 "queue_row" {"state" "waiting" "branch" "b1" "keep" "0"}]])
+   c (join "carol" 4 "c1" {})                                  ; cut from row 2, behind row 1
+   e (calls "eve" [[5 "queue_row" {"state" "waiting" "branch" "e1" "gated_head" (sha "e1") "keep" "1"}]
+                   [6 "queue_row" {"state" "gating" "branch" "e1"}]])
+   d (join "dan" 7 "d1" {})                                    ; stacked on a gating row
+   f (join "fay" 8 "f1" {})                                    ; carries none
+   q (bq-out (bq-git w ["cat-file" "-p" lq]))
+   (row p) (: ls (filter (\ l (starts? l (p + " "))) (lines q)) (? (two? ls) (words <ls) ()))
+   _ (test
+      (row "1" 5 = "waiting") (row "2" 5 = "waiting")
+      (has? (c 4) "folded into row 2 (bob)") (row "3" 5 = "folded-into-2")
+      (row "4" 5 = "gating")
+      !(has? (d 7) "folded into") (row "5" 5 = "waiting")
+      (has? (d 7) "kept its own slot: it carries the heads of row 4 (gating); fold it once 4 lands")
+      (has? (f 8) "folded into row 1 (ant)") (row "6" 5 = "folded-into-1"))
+   0)
+
+; a union written gating or green carries the heads folded into it, or the write is refused
+(: w (bq-world "foldheads") lq bq-q
+   (sha r) (bq-sha w r)
+   (branch nm from files) (: _ (bq-commit w nm from files) (bq-git w ["checkout" "-q" "test"]))
+   _ (branch "a1" "test" [["a1.txt" "a\n"]])
+   _ (branch "b1" "a1" [["b1.txt" "b\n"]])
+   calls (bq-calls w lq "")
+   a (calls "ant" [[1 "queue_row" {"state" "waiting" "branch" "a1" "gated_head" (sha "a1") "leader" "queen"}]])
+   b (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "b1" "gated_head" (sha "b1")}]])
+   g (calls "ant" [[3 "queue_row" {"state" "gating" "branch" "a1"}]
+                   [4 "queue_row" {"state" "gating" "branch" "a1" "gated_head" (sha "b1")}]])
+   q (bq-out (bq-git w ["cat-file" "-p" lq]))
+   (row p) (: ls (filter (\ l (starts? l (p + " "))) (lines q)) (? (two? ls) (words <ls) ()))
+   _ (test
+      (has? (b 2) "folded into row 1 (ant)")
+      (has? (g 3) "lacks the head of row 2 (bob), folded into row 1")
+      (has? (g 4) "row now: 1 ant a1") (row "1" 5 = "gating") (row "1" 4 = sha "b1"))
+   0)
+
 ; queue_gate: the head row's union gated by bee -- every owed lane through test/gate/lanes.sh (a stub
 ; here) under the heavy lock, the row green with each result or waiting with its reds and the rows owing
 ; them; refused off the head, or dirty; after a split only the red lanes run again. the first gate
@@ -531,7 +581,7 @@
    (sha r) (bq-sha w r) (row p) (bq-row w p) _ (bq-stub w)
    calls (bq-calls w lq "")
    _ (calls "ant" [[1 "queue_row" {"state" "waiting" "branch" "ant" "gated_on" (sha "test") "gated_head" (sha "ant") "leader" "queen"}]])
-   _ (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "union" "gated_on" (sha "test") "gated_head" (sha "union")}]])
+   _ (calls "bob" [[2 "queue_row" {"state" "waiting" "branch" "union" "gated_on" (sha "test") "gated_head" (sha "test")}]])
    _ (calls "queen" [[3 "queue_row" {"session" "bob" "row" "2" "state" "folded-into-1"}]])
    _ (calls "bob" [[4 "queue_row" {"state" "waiting" "branch" "bob" "gated_on" (sha "ant") "gated_head" (sha "bob") "keep" "1"}]])
    _ (bq-git w ["checkout" "-q" "bob"])

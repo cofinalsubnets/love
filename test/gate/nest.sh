@@ -12,7 +12,7 @@ H=$PWD/out/.nest
 fails=0
 fail() { echo "FAIL nest: $*"; fails=$((fails+1)); }
 fresh() { rm -rf "$H"; mkdir -p "$H/.local/bin"; }
-nest() { LOVE_NEST= XDG_DATA_HOME= HOME=$H "$love" nest "$@" 2>&1; }
+nest() { env -u LOVE_NEST XDG_DATA_HOME= HOME=$H "$love" nest "$@" 2>&1; }
 
 # the name: love, the version, and 8 hex of the carried source; the same on every ask
 ver=$("$love" --version)
@@ -34,7 +34,7 @@ for t in kore sb cook libra mooncc lux; do
 done
 [ "$(readlink "$H/.local/bin/lush")" = "$H/.love/bin/lush" ] || fail "no ~/.local/bin compat link"
 [ "$("$H/.love/bin/lush" -c 'echo ok')" = ok ] || fail "the linked lush does not run"
-[ "$("$H/.love/bin/lush" -ac 'basename /x/ok')" = ok ] || fail "lush -ac does not run a verb"
+[ "$("$H/.love/bin/lush" --auto -c 'basename /x/ok')" = ok ] || fail "lush --auto -c does not run a verb"
 
 # the same build again lays nothing, and a file the nest did not lay stays, with its link
 b=$H/.love/bin l=$H/.local/bin
@@ -54,7 +54,7 @@ cmp -s "$love" "$b/love" || fail "another love was not replaced"
 [ "$(readlink "$b/lush")" = love ] || fail "lush was not linked again"
 
 # XDG_DATA_HOME, with no LOVE_NEST, names the nest's parent
-out=$(LOVE_NEST= XDG_DATA_HOME=$H/xdg HOME=$H "$love" nest 2>&1); st=$?
+out=$(env -u LOVE_NEST XDG_DATA_HOME=$H/xdg HOME=$H "$love" nest 2>&1); st=$?
 [ $st = 0 ] || fail "an xdg nest exits $st: $out"
 [ "$out" = "love nest: installed ~/xdg/love/bin/love ($ver)" ] || fail "an xdg nest said: $out"
 cmp -s "$love" "$H/xdg/love/bin/love" || fail "an xdg nest did not lay this binary"

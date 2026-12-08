@@ -94,7 +94,7 @@ All of C89 passes. What remains is C99/C11/GNU.
 | `_Atomic` | `_Atomic int a;` — both spellings; `__STDC_NO_ATOMICS__` says so, which is C11's own door for the absence |
 | brace elision continuing **past** an anonymous union member | `{1,2,3,{4,5}}` over `struct { int a,b; union { int c,d; }; struct S1 s; }` — elision *into* the union is fine |
 | a `##` paste that makes a macro NAME | `CAT(A,B)(x)` where `AB` is itself a macro — the pasted name is not rescanned as an invocation |
-| a register-exhausted **SSE**-class by-value argument | five float HFAs — the gp twin landed 2026-08-08 (below), this one did not |
+| a struct of long doubles | `va_arg(ap, struct { long double a; })` refused on x64; on a64, rv64 and wasm, where long double is binary128, the struct refuses by value as an `aligned(16)` one does (x64's x87 one passes in memory; i386 takes it by va_arg too) |
 
 The rows below `_Atomic` are what `test_cts` found (doc/misc/moon.md); `test/gate/cts.sh` names
 the program each one came from.
@@ -287,8 +287,9 @@ compilers agree at 21) and the t32 `#if` checker run against arm-none-eabi-gcc.
 Three deliberate deviations, all in the compiler's favor of honesty:
 - `__CHAR_UNSIGNED__` stays **out** everywhere — gcc's arm/riscv char is unsigned, ours is
   signed on every target, and a predefine describes *this* compiler.
-- the `__LDBL_*` rows answer **double's** values — no `long double` here, so a consumer takes
-  its double lane, the one we can compile (`__DECIMAL_DIG__` is 17, not x87's 21).
+- the `__LDBL_*` rows answer binary128's values on a64, rv64 and wasm, x87's on x64 and i386,
+  binary64's on avr (avr-gcc's long double, a float's under `-mlong-double=32`), and **double's**
+  on the rest (`__DECIMAL_DIG__` is 17 there).
 - `__SIZEOF_INT128__` stays **x64-only** where real gcc also defines it on a64/rv64 —
   only gen's x64 lane carries d128, and claiming it elsewhere invites code we refuse.
 
@@ -705,12 +706,10 @@ rv64 (and wasm, on rv64's lanes) pass a composite past 16 bytes by reference bot
 pointer (x8 on a64, a0 on rv64) -- save, on a64, an HFA of three or four doubles, which
 refuses.
 
-**The register-exhausted by-value composite is x64-only, and even there only the gp half.**
-A 9..16B aggregate argument with too few *integer* registers left now goes wholly to the
-overflow block on x64 (SysV's rule; the param side already bound it there, and the shape is
-`xdrawcursor(int,int,Glyph,int,int,Glyph)` in st). **The SSE twin still refuses**: five
-`struct { float a,b,c; }` by value exhausts xmm0–7 and `cgfn` gives up — the same rule, the
-other register file, and c-testsuite's 00204 is the probe.
+**The register-exhausted by-value composite on x64.**
+A 9..16B aggregate argument with too few registers left goes wholly to the overflow block
+(SysV's rule): the gp half (`xdrawcursor(int,int,Glyph,int,int,Glyph)` in st) and the SSE
+twin, five `struct { float a,b,c; }` by value past xmm0–7.
 **a64, rv64 and t32 take the gp case by different rules:**
 AAPCS64 closes the gp file behind a stack composite (C.13), rv64 SPLITS one across the
 register/stack seam, and t32's family splits at r3 only while the stack is empty (the
@@ -1234,8 +1233,8 @@ fn that calls; clang's a64 leaves keep none either), `-fshort-enums` on the AAPC
 ident), `-fstrict-flex-arrays[=N]` (`__builtin_object_size` answers
 its unknown), `-fms-extensions`, the placement, alignment, inlining and diagnostic hints,
 `-mno-red-zone` (no store below sp), `-mtune=`, `-mcmodel=kernel` and `=small` on x64 (code
-rip-relative, data words abs64, no abs32 anywhere), `-mno-fp-ret-in-387` on x64 (long double is
-double, returned in xmm0).
+rip-relative, data words abs64, no abs32 anywhere), `-mno-fp-ret-in-387` on x64 (float and double
+return in xmm0; the kernel has no long double, which returns on st(0)).
 
 **refused by name, exit 2:** every other `-f`/`-m`. the ones the kernel asks, by row:
 - `-mcmodel=medium|large`; `-mstack-alignment=` but 8 and 16; `-mindirect-branch=thunk|thunk-inline`
