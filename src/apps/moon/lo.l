@@ -1152,7 +1152,10 @@
              (? (q != 'no) q
                 (u && pow2? n) 'no
                 (pow2? n) (loz g a b @ [_ x fx] (lodivp g rem x fx rt n bw))
-                (aa32? g || wasm? g || xt? g || av? g || n < 3 || !(n < 1 << (u ? bw (bw - 1)))) 'no
+                (aa32? g || xt? g || av? g || n < 3) 'no
+                ; wasm has no high multiply: a 32-bit operand's whole product fits the word
+                (wasm? g) (tsz g rt = 4 && n < 1 << (u ? 32 31) ? (loz g a b @ [_ x fx] (lodivm g rem u x fx rt n 32)) 'no)
+                !(n < 1 << (u ? bw (bw - 1))) 'no
                 (loz g a b @ [_ x fx] (lodivm g rem u x fx rt n bw))))
          _ 'no)
    ; a literal by a literal: C's answer, truncated toward zero; an unsigned negative one only at the word
@@ -1170,11 +1173,14 @@
           (? (n = 1) [rt d (rem ? (fx + [['li d 0]]) (fx + [['mov d x]]))]
              rem [rt d (fx + bias + lork g 'and t (0 - n) + [['mov d x] ['sub d d t]])]
              [rt t (fx + bias + [['sar t k]])]))))
-   ; Granlund-Montgomery's reciprocal, magic1's M, its 65th bit folded back
-   (lodivm g rem u x fx rt n bw)
-    (magic1 n bw !u @ [m s add]
+   ; Granlund-Montgomery's reciprocal, magic1's M, its top bit folded back. mw the reciprocal's
+   ; width: the word's, or half of it where the product's high half is a shift away
+   (lodivm g rem u x fx rt n mw)
+    (magic1 n mw !u @ [m s add]
        (lomk g @ t (lomk g @ f
-          (: hi (fx + lomulh g u t m x)
+          (: bw (8 * wsize g)
+             hi (fx + (mw = bw ? (lomulh g u t m x)
+                         [['li t (u && m < 0 ? (m + (1 << mw)) m)] ['imul t t x] [(u ? 'shr 'sar) t mw]]))
              (back q a) (lork g 'imul q n + [['mov a x] ['sub a a q]])
              (? !u (: q (hi + (add ? [['add t t x]]) + (0 < s ? [['sar t s]]) + [['mov f x] ['sar f (bw - 1)] ['sub t t f]])
                       (rem ? [rt f (q + back t f)] [rt t q]))
