@@ -4,6 +4,7 @@
 ; zero fitted is legal only with a reason in `forge-why`: else it reads like a pass
 (: _ (borrow "src/apps/forge.l")
    (die m) (say err ("forge-gate: " + m + "\n"), flush err, quit 1)
+   aall (cite 'guts 'aall)                     ; the C twin, off the book
    fitted (forge-fit 0)
    ; read before the bogus kernel below, whose decline would else answer for a fit that died silently
    why0 (forge-why 0)
@@ -27,8 +28,8 @@
        (top-tray '(2) ['a 'b]) (top-tray '(2) [() ()])
        5 0 -3 2.5 () "text" '(1 2 3)]
 
-   ; `=` is a mask on a tray; aall asks the whole question
-   (same? a b) (aall (a = b))
+   ; `=` is a mask on a tray; all id asks the whole question
+   (same? a b) (all id (a = b))
    (chk1 nm f g xs)
     (filter (x \ !(same? (f x) (g x))) xs @ bad
        (!bad ? (say out ("  " + nm + ": agrees on " + show #xs + " shapes\n"))

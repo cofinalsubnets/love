@@ -809,7 +809,7 @@
  ; ..what is under brought up by k, 256 to one; a hole left one
  (lit c k) (? (charm? k && k = 256) c
    (: (ch j) (min 255 ((c >> j & 255) * k >> 8)) p ((ch 16 << 16) | (ch 8 << 8) | ch 0) m (c < 0)
-      (aany m ? (c * m + p * (1 - m)) p)))
+      (any id m ? (c * m + p * (1 - m)) p)))
  (over c o) (? !(tray? c) o (: m (o < 0) (c * m + o * (1 - m))))
  ; ..a screen's live layers painted: [picture k missing], k what is under is still to be
  ; brought up by, missing 1 while a view has no shot yet
@@ -1009,7 +1009,7 @@
  (deep-of lv bs sf) (: ps (catmap (b \ cats (b 'land)) (filter (b \ two? (b 'land)) (lv 'brushes)))
    (col k) (gem-tray [#ps] (map (p \ 1.0 * p k) ps)) X (col 0) Y (col 1) Z (col 2)
    (under lo hi) (? (#ps = 0) -1e9
-     (: m ((X >= lo 0 - 2.5) * (X <= hi 0 + 2.5) * (Z >= lo 2 - 2.5) * (Z <= hi 2 + 2.5)) (aany m ? (amin (Y + (1 - m) * 1e9)) -1e9)))
+     (: m ((X >= lo 0 - 2.5) * (X <= hi 0 + 2.5) * (Z >= lo 2 - 2.5) * (Z <= hi 2 + 2.5)) (any id m ? (amin (Y + (1 - m) * 1e9)) -1e9)))
    air (map (b \ [(b 'lo) (b 'hi) (under (b 'lo) (b 'hi))]) (filter (b \ b 'air = 1 && !(peep b 'sheer 0) && b 'land = ()) bs))
    ports (filter (q \ q 1 1 > q 2 - 0.01 && q 0 1 < q 2) air) sunk (filter (q \ q 1 1 <= q 2 - 0.01) air)
    c (foldl (\ a q (max a (q 1 1))) -1e9 sunk) fl (foldl (\ a q (min a (q 0 1))) 1e9 sunk)

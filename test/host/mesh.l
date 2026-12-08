@@ -160,7 +160,7 @@
        (amax (ch 0) = peep (ch 0) mid 0.0) (0.9 < peep (ch 0) mid 0.0) (peep (ch 0) 0 1.0 = 0.0)
        (amax (away 0) = 0.0) (peep (short 0) 6 1.0 = 0.0) (0.0 < peep (ch 0) 6 0.0)
        (peep (kept 0) 14 1.0 = 0.0) (0.0 < peep (ch 0) 14 0.0) (peep (kept 0) mid 0.0 = peep (ch 0) mid 0.0)
-       (far = [0.0 0.0 0.0]) (aall (both 1 = 1.0 + ch 1 + ch 1))
+       (far = [0.0 0.0 0.0]) (all id (both 1 = 1.0 + ch 1 + ch 1))
        (peep (lm 0) (mid * 8 + 5) 0.0 = 2.0 * peep (ch 0) mid 0.0) (peep (lm 0) (mid * 8) 1.0 = 0.0)
        (amin (peep (sh 0) (iota 25 * 8 + 6) 0.0) = 0.5)
        (amax (texs (sh 1)) = -1) (amax (texs (gl 1)) = -2) (gl 0 = sh 0)
@@ -168,10 +168,10 @@
        (b2 0 = b1 0) (lm 0 = mesh-lamps fl [0.0 0.0 0.0] [ch] [2.0] 1.0 0)
        (l4 = [1.0]) (peep (b4 0) (mid * 8 + 5) 0.0 = c3) (k4 = [1.0]) (mesh-lit-ks fl [2.0] = [2.0])
        (peep (b5 0) (mid * 8 + 5) 0.0 = 2.0 * c3)
-       (shape (b6 0) = [(8 * ln)]) (all (k \ aall (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
-       (all (j \ aall (tint j * ([0.1 0.2 0.3] j + cu j + far j + cd j) = peep (b6 0) (iota ln * 8 + 5 + j) 9.0)) ^3)
+       (shape (b6 0) = [(8 * ln)]) (all (k \ all id (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
+       (all (j \ all id (tint j * ([0.1 0.2 0.3] j + cu j + far j + cd j) = peep (b6 0) (iota ln * 8 + 5 + j) 9.0)) ^3)
        (sl 1 = [0 2 0 0 0 0 0 0]) (#(sl 2) = 24 * ln) (0 < #(fl3 'live 'ix) < ln)
-       (all (j \ aall (slot 0 j cu) && aall (slot 1 j cd) && aall (bare j) && amax (cu j) > 0.0 && amax (cd j) > 0.0) ^3)
+       (all (j \ all id (slot 0 j cu) && all id (slot 1 j cd) && all id (bare j) && amax (cu j) > 0.0 && amax (cd j) > 0.0) ^3)
        (amax (peep (sl 2) (iota (18 * ln) // 18 * 24 + 6 + iota (18 * ln) % 18) 1.0) = 0.0)))
 ; --- batches: each starts with no texture, whatever the batch before it last used
 (: W 40 H 24 white [1.0 1.0 1.0]
