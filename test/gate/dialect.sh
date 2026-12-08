@@ -35,7 +35,8 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
     'call *f@GOTPCREL(%rip)' 'jmp *f@GOTPCREL(%rip)' 'pushq g@GOTPCREL(%rip)' 'xorq g@GOTPCREL(%rip), %rax' \
     'testl %eax, g@GOTPCREL(%rip)' 'addq %rax, g@GOTPCREL(%rip)' 'leaq g@GOTPCREL(%rip), %rcx' \
     'movw g@GOTPCREL(%rip), %ax' 'movzbl g@GOTPCREL(%rip), %eax' 'cmpl $1, g@GOTPCREL(%rip)' \
-    'movl $1, g@GOTPCREL(%rip)' 'leaq f@PLT(%rip), %rax' 'call f@PLT' 'jmp f@PLT' 'jne f@PLT' > $d/mod.s
+    'movl $1, g@GOTPCREL(%rip)' 'leaq f@PLT(%rip), %rax' 'call f@PLT' 'jmp f@PLT' 'jne f@PLT' \
+    'movabsq $g, %rax' 'movabsq $g-1, %rcx' 'movabs g+8, %eax' 'movabs %al, g' > $d/mod.s
   as --64 -o $d/mod.gas.o $d/mod.s && $love mooncc -c $d/mod.s -o $d/mod.moon.o || exit 1
   for o in gas moon; do readelf -rW $d/mod.$o.o | awk '/R_X86/ {print $1, $3, $5, $6, $7}' | sort > $d/mod.$o.r; done
   cmp -s $d/mod.gas.r $d/mod.moon.r || { echo "FAIL test/holo/dialect: modified symbols' relocations"; diff $d/mod.gas.r $d/mod.moon.r; exit 1; }
@@ -44,6 +45,18 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
   as --64 -o $d/ucn.gas.o $d/att/138-ucn.s && $love mooncc -c $d/intel/138-ucn.s -o $d/ucn.moon.o || exit 1
   for o in gas moon; do readelf -sW $d/ucn.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $3, $4, $5, $8}' | sort > $d/ucn.$o.s; done
   cmp -s $d/ucn.gas.s $d/ucn.moon.s || { echo "FAIL test/holo/dialect: utf-8 names' symbols"; diff $d/ucn.gas.s $d/ucn.moon.s; exit 1; }
+  # what gcc's kernel output leans on: local commons' type and size, a link-order section per
+  # symbol it follows, a `#` in a string past an escaped quote
+  printf '%s\n' '.text' '.globl f' '.type f, @function' 'f: ret' '.size f, .-f' 'g: ret' \
+    '.section __pfe,"awo",@progbits,f' '.quad f' '.section __pfe,"awo",@progbits,g' '.quad g' \
+    '.section .rodata' '.string "\"a#b"' '.local lc' '.comm lc,8,8' '.lcomm lb,4' > $d/kobj.s
+  as --64 -o $d/kobj.gas.o $d/kobj.s && $love mooncc -c $d/kobj.s -o $d/kobj.moon.o || exit 1
+  for o in gas moon; do
+    { readelf -sW $d/kobj.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $3, $4, $5, $8}' | sort
+      readelf -SW $d/kobj.$o.o | sed 's/\[ */[/' | awk '{n[$1] = $2} $2 == "__pfe" {p[$1] = $9} END {for (i in p) print "__pfe", n["[" p[i] "]"]}' | sort
+      objcopy -O binary -j .rodata $d/kobj.$o.o /dev/stdout | od -An -tx1; } > $d/kobj.$o.t
+  done
+  cmp -s $d/kobj.gas.t $d/kobj.moon.t || { echo "FAIL test/holo/dialect: commons, link-order sections, strings"; diff $d/kobj.gas.t $d/kobj.moon.t; exit 1; }
 fi
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l

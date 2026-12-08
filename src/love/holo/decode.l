@@ -151,7 +151,17 @@
                  (fin ate pos [['op <r iw ops]]))))
        (try l) (? !(two? l) (? vx (1 . [(dc-byte (dc-at s i))]) (mp = 0) (fin 0 k [(dc-byte c)]) (fin 0 (j + 1) [(dc-byte 15)]))
                   (fits? (<l 4) ? (lay <l) (try >l)))
-       (try (peep x64-tabix (mp * 256 + oc) ())))
+       ; movabs: rex.w b8+r's eight-byte immediate where mov would lay four, and a0..a3's
+       ; eight-byte address
+       (wide _) (? (mp != 0 || vx) ()
+                   (184 <= c <= 191 && pf p 'w && fits32 (dc-imm s k 8))
+                    (fin 0 (k + 8) [['op 'movabs 8 [(dc-reg (c & 7 | pf p 'b << 3) 8 rexp) ['im (dc-imm s k 8)]]]])
+                   (160 <= c <= 163)
+                    (: ww ((c & 1) = 0 ? 1 w) a ['mem -1 -1 1 (dc-le s k 8)]
+                       m (nom? (pf p 'seg) ? ['seg (pf p 'seg) a] a) r (dc-reg 0 ww rexp)
+                       (fin 0 (k + 8) [['op 'movabs ww (c < 162 ? [r m] [m r])]]))
+                   ())
+       (wide 0 @ () (try (peep x64-tabix (mp * 256 + oc) ())) r r))
 
    ;; every instruction with its offset, targets made absolute
    (dc-abs base off n o)
