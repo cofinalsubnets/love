@@ -240,7 +240,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
     g = mapput(push(intern(strof(g, errnames[n].n)), 1, putcharm(errnames[n].v)));
    if (ok(g)) g->errs = pop1(g); }
   // g->nom, in its enum's order; g->kreg: name -> (serial . table), pinned by post.l's `coin`
-  { char const *p = kind_names " name + * ap - net star / payload < = int ceil lambda cask port coin"
+  { char const *p = kind_names " name + * ap - / < = int ceil lambda cask vat port coin"
                                " \\ list hash tuple tablet iota mono torn @ , weave : ? oom deep deadlock code apply missing";
     for (int i = 0; ok(g) && i < NomN; i++) {
      while (*p == ' ') p++;
@@ -625,9 +625,12 @@ static lvm(lvm_cats) {
    prev = w; } }
  love_musttail return Answer(head); }
 
-// applying a cask yields 1; byte-identical to lvm_port_io, kept apart by noicf so caskp and iop never collide
+// applying a cask reads its bytes, as its string applied does
 lvm(lvm_cask) {
- Ip = cell(*++Sp); *Sp = ZeroPoint; love_musttail return Continue(); }
+ Ip = cell(cask(word(Ip))->str); love_musttail return Ap(data_string_apply, g); }
+// applying a vat indexes its tray, as the tray applied does
+lvm(lvm_vat) {
+ Ip = cell(vat(word(Ip))->tray); love_musttail return Ap(data_tray_apply, g); }
 // (cask n): a zeroed n-byte mutable cask; (cask charlist): one holding those bytes. n <= 0 is ""
 static lvm(lvm_casknew) {
  bool listp = chainp(Sp[0]);

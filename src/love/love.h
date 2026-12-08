@@ -238,6 +238,8 @@ struct str {
  char bytes[]; };
 // a cask: mutable bytes behind a 2-word wrapper, known by its ap
 struct cask { lvm_t *ap; struct str *str; };
+// a vat: a numeric tray written in place, behind a 2-word wrapper, known by its ap
+struct vat { lvm_t *ap; struct tray *tray; };
 // a mint: a nameless point, its hot and serial
 struct mint {
  lvm_t *ap;
@@ -266,6 +268,7 @@ struct tray {
 #define mint_req Width(struct mint)
 #define nom_req Width(struct nom)
 #define cask(_) ((struct cask*)(_))
+#define vat(_) ((struct vat*)(_))
 #define tray(_) ((struct tray*)(_))
 #define sym(_) ((struct mint*)(_))
 #define nom(_) ((struct nom*)(_))
@@ -297,8 +300,8 @@ struct port_vt;
 #include "kinds.h"
 // g->nom, interned at boot: enum q's rows, a kind table's keys and the built-in coins' names, the
 // reader's and compiler's names, and the scares' tags
-enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnNet, KnStar, KnDiv,
-       KnPayload, KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnPort, KnCoin,
+enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnDiv,
+       KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnVat, KnPort, KnCoin,
        RnQuote, RnList, RnHash, RnTuple, RnTablet, RnIota, RnMono, RnTorn, RnAt, RnComma, RnWeave,
        RnDef, RnCond, NomOom, NomDeep, NomDeadlock, NomCode, NomApply, NomMissing, NomN };
 // a scare past 0 and up is an oom, the ask its value; a runtime one's two words are on the stack
@@ -445,7 +448,7 @@ struct port_vt {
  struct g *(*writen)(struct g*, unsigned char const*, uintptr_t);
  intptr_t (*readn)(struct g*, unsigned char*, uintptr_t);
  uintptr_t (*athand)(struct g*, uintptr_t); };
-lvm_t lvm_ret0, lvm_cur, lvm_port_io, lvm_help, lvm_cask,
+lvm_t lvm_ret0, lvm_cur, lvm_port_io, lvm_help, lvm_cask, lvm_vat,
 // a nif parks: set next_wake_at or next_wait_fd, leave Ip, tail to lvm_yield_sw; it re-runs
       lvm_yield_sw,
 // a nif ends the task: stack down to the retval, Ip at a {lvm_task_exit} cell, tail to it
@@ -773,6 +776,8 @@ static love_inline bool packp(word _) { return evenp(_) && cell(_)->ap == lvm_tr
 static love_inline bool nomp(word x) { return evenp(x) && (cell(x)->ap == lvm_sym || cell(x)->ap == lvm_nom); }
 // not a data kind: the GC walks a cask as a length-2 thread, forwarding its str free
 static love_inline bool caskp(word _) { return evenp(_) && cell(_)->ap == lvm_cask; }
+// ..and a vat likewise, its tray forwarded free; numeric, so a write in place needs no barrier
+static love_inline bool vatp(word _) { return evenp(_) && cell(_)->ap == lvm_vat; }
 
 // --- the instruction roster ---
 char const *nif_name(intptr_t);
@@ -812,7 +817,7 @@ lvm_t lvm_kcall,
  lvm_trayctor, lvm_iota, lvm_rank, lvm_alen, lvm_shape, lvm_atype,
  lvm_bitlen,
  lvm_asum, lvm_aprod, lvm_max, lvm_min, lvm_aall, lvm_aany, lvm_max2, lvm_min2, lvm_floor, lvm_inner, lvm_outer,
- lvm_litp, lvm_hotp,
+ lvm_litp, lvm_hotp, lvm_vatnew,
  lvm_nif,         // emitted bytes -> a native
  lvm_nifx,        // ..with an extras word at Ip+32, GC-walked, so value[1] stays the plain twin
  lvm_calloutdrive, lvm_calloutresume,   // the drive addresses as fixnums (probes)
@@ -1069,6 +1074,8 @@ enum vop { vop_add, vop_sub, vop_mul, vop_quot, vop_rem, vop_fquot,
            vop_band, vop_bor, vop_bxor, vop_bsl, vop_bsr, vop_max, vop_min,
            vop_lt, vop_le, vop_gt, vop_ge, vop_eq, };
 static love_inline bool trayp(word _) { return packp(_) && tray(_)->rank >= 1; }
+// a tray, or a vat's: what a reader that takes either reads; NULL for anything else
+static love_inline struct tray *tray_of(word x) { return vatp(x) ? vat(x)->tray : trayp(x) ? tray(x) : NULL; }
 static love_inline bool galaxyp(word _) { return trayp(_) && tray(_)->type != love_O; }
 static love_inline bool objtrayp(word _) { return trayp(_) && tray(_)->type == love_O; }
 // FIXME a max rank is not on purpose

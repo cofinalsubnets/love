@@ -528,9 +528,12 @@ static void rz_draw(struct rz *r, struct tray *vt, intptr_t const ix[3], struct 
 static flo_t rz_opt(word o, uintptr_t i, flo_t d) {
  return galaxyp(o) && i < tray_nelem(tray(o)) ? tray_get_flo(tray(o), i) : d; }
 
+// a batch's verts, a numeric tray or a vat's; else 0
+static struct tray *rz_vt(word v) { struct tray *t = tray_of(v); return t && t->type != love_O ? t : 0; }
+
 // a batch: verts and tris both trays, or lists of them pairwise
 static int rz_ok(word v, word t, uintptr_t st) {
- return galaxyp(v) && galaxyp(t) && !(tray_nelem(tray(v)) % st) && !(tray_nelem(tray(t)) % 4); }
+ return rz_vt(v) && galaxyp(t) && !(tray_nelem(rz_vt(v)) % st) && !(tray_nelem(tray(t)) % 4); }
 
 static int rz_batches(word v, word t, uintptr_t st) {
  if (rz_ok(v, t, st)) return 1;
@@ -588,10 +591,10 @@ static int rz_faces(struct rz const *r, struct tray *tt) {
 // each batch's vertices put through, one after another in pv
 static void rz_prep(struct rz const *r) {
  flo_t *pv = r->pv;
- if (galaxyp(r->vs)) rz_verts(r, tray(r->vs), (intptr_t) tray_nelem(tray(r->vs)) / r->stride, pv, rz_faces(r, tray(r->ts)));
+ if (rz_vt(r->vs)) rz_verts(r, rz_vt(r->vs), (intptr_t) tray_nelem(rz_vt(r->vs)) / r->stride, pv, rz_faces(r, tray(r->ts)));
  else for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t)) {
-  intptr_t const nv = (intptr_t) tray_nelem(tray(A(v))) / r->stride;
-  rz_verts(r, tray(A(v)), nv, pv, rz_faces(r, tray(A(t)))), pv += rz_pv * nv; } }
+  intptr_t const nv = (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride;
+  rz_verts(r, rz_vt(A(v)), nv, pv, rz_faces(r, tray(A(t)))), pv += rz_pv * nv; } }
 
 // a worker's share of the frame: its rows laid with the ground, then every batch drawn on them,
 // then laid out a word a pixel. drawn under, a pixel not bare stands nearest of all, so a tile
@@ -627,9 +630,9 @@ static void rz_run(struct rz *r) {
  if (gz) for (intptr_t y = rz_own(r, 0); y < H; y = rz_own(r, y + 1))
   for (intptr_t i = y * W, e = i + W; i < e; i++) gz[i] = 2;
  for (r->gzp = r->gz != 0; r->gzp >= 0; r->gzp--) {
-  if (galaxyp(r->vs)) rz_batch(r, tray(r->vs), tray(r->ts), r->tx);
+  if (rz_vt(r->vs)) rz_batch(r, rz_vt(r->vs), tray(r->ts), r->tx);
   else for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t))
-   rz_batch(r, tray(A(v)), tray(A(t)), r->tx), r->pv += rz_pv * (intptr_t) tray_nelem(tray(A(v))) / r->stride,
+   rz_batch(r, rz_vt(A(v)), tray(A(t)), r->tx), r->pv += rz_pv * (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride,
   r->bk = r->bk ? r->bk + tray_nelem(tray(A(t))) / 4 : 0;
   r->pv = pv, r->bk = bk; }
  r->gzp = 0;
@@ -661,9 +664,9 @@ static void rz_bin(struct rz const *r, struct tray *vt, struct tray *tt, flo_t c
 static void rz_bins(struct rz *r, intptr_t nb) {
  flo_t const *pv = r->pv;
  intptr_t *bk = r->bk;
- if (galaxyp(r->vs)) { rz_bin(r, tray(r->vs), tray(r->ts), pv, bk, nb); return; }
+ if (rz_vt(r->vs)) { rz_bin(r, rz_vt(r->vs), tray(r->ts), pv, bk, nb); return; }
  for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t))
-  rz_bin(r, tray(A(v)), tray(A(t)), pv, bk, nb), pv += rz_pv * (intptr_t) tray_nelem(tray(A(v))) / r->stride, bk += tray_nelem(tray(A(t))) / 4; }
+  rz_bin(r, rz_vt(A(v)), tray(A(t)), pv, bk, nb), pv += rz_pv * (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride, bk += tray_nelem(tray(A(t))) / 4; }
 
 // a band of rows, drawn on its own copy of the frame's state
 static void rz_bandrun(void *c, intptr_t i) {
@@ -690,8 +693,8 @@ love_noinline static struct g *host_raster(struct g *g) {
  intptr_t const W = getcharm(a[0]), H = getcharm(a[1]);
  if (W < 1 || H < 1 || W > rz_side_max || H > rz_side_max) { a[0] = ZeroPoint; return g; }
  uintptr_t nv = 0, nt = 0;   // the vertices and the triangles of all the batches
- if (galaxyp(a[4])) nv = tray_nelem(tray(a[4])) / st, nt = tray_nelem(tray(a[5])) / 4;
- else for (word v = a[4], t = a[5]; chainp(v); v = B(v), t = B(t)) nv += tray_nelem(tray(A(v))) / st, nt += tray_nelem(tray(A(t))) / 4;
+ if (rz_vt(a[4])) nv = tray_nelem(rz_vt(a[4])) / st, nt = tray_nelem(tray(a[5])) / 4;
+ else for (word v = a[4], t = a[5]; chainp(v); v = B(v), t = B(t)) nv += tray_nelem(rz_vt(A(v))) / st, nt += tray_nelem(tray(A(t))) / 4;
  word const o0 = chainp(a[7]) ? A(a[7]) : a[7];
  intptr_t const fl = (intptr_t) rz_opt(o0, 5, 0),
                 TW = (W + 7) / 8, TH = (H + 7) / 8;

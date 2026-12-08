@@ -69,7 +69,7 @@ static word
 // lvm_* that appear as an object's ap but are not in love_def1[]
 static lvm_t *const image_extra_aps[] = {
  lvm_chain, lvm_tray, lvm_sym, lvm_nom, lvm_str, lvm_big, lvm_gembox, lvm_twinbox,  // data sentinels
- lvm_tab, lvm_cask, lvm_coin, lvm_port_io,                                            // ..and thread aps
+ lvm_tab, lvm_cask, lvm_vat, lvm_coin, lvm_port_io,                                   // ..and thread aps
  lvm_cur, lvm_help, lvm_ret0, lvm_ap, lvm_ret,                                         // dispatchers
  // embedded directly by compiled threads; odd on thumb, so else they pass as fixnums
  lvm_callk, lvm_kcall, lvm_jump, lvm_scare, lvm_unc,
@@ -928,7 +928,7 @@ static void img_hashcons(struct g *g) {
   for (union u *p = cell(base); ptr(p) < hp; ) {
    uintptr_t sz = hc_stride(g, fzm, base, p, &fz), off = (uintptr_t) (ptr(p) - base);
    if (!fz && sz > 1 && !in_data(p->ap) && fzm && fzm[off] != 2
-       && p->ap != lvm_cask
+       && p->ap != lvm_cask && p->ap != lvm_vat
        && p->ap != lvm_coin && p->ap != lvm_port_io && p->ap != lvm_cur) {
     int parked = 0;
     uintptr_t hv = 1469598103934665603u;

@@ -2,7 +2,9 @@
 ; snip copies a range out; out of range either is a silent no-op
 (test
  ; --- a cask is its own kind ---
- !(string? (cask 4)) !(charm? (cask 4))
+ !(string? (cask 4)) !(charm? (cask 4)) (kind (cask 4) = 'cask)
+ ; ..read applied as its string: a byte by index, () out of range, a string appended
+ (cask 3 @ b (pin b 1 66, b 1 = 66 && b 0 = 0 && b 7 = () && #(b "z") = 4 && b "z" 3 = 122 && string? (b "z")))
 
  ; --- an out-of-range pin or peep is a silent no-op, never a crash ---
  (cask 2 @ b (pin b 5 1, pin b -1 1, 0 = peep b 0 0 + peep b 1 0))

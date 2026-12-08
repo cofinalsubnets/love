@@ -1186,6 +1186,7 @@ static flo_t bytes_net(char const *p, uintptr_t n) {
 // the real part of a leaf's net, what every observer reads; x leafp
 flo_t net_re(word x) {
   if (charmp(x)) return (flo_t) getcharm(x);
+  if (vatp(x)) x = word(vat(x)->tray);
   if (caskp(x)) return bytes_net((char const*) cask(x)->str->bytes, cask(x)->str->len);
   if (tabp(x) || !datp(x)) return 1;                                // a table, fn or port: truthy,
   switch (typ(x)) {                                                 // never its contents
@@ -1206,6 +1207,7 @@ flo_t net_re(word x) {
     default: return 1; } }
 flo_t net_im(word x) {
   if (twinp(x)) return twin_im(x);
+  if (vatp(x)) x = word(vat(x)->tray);
   if (!trayp(x) || tray(x)->type != love_C) return 0;
   flo_t *d = tray_data(tray(x)), s = 0;
   for (uintptr_t i = 0, n = tray_nelem(tray(x)); i < n; i++) s += net_flo(d[2 * i + 1]);
@@ -1367,6 +1369,7 @@ intptr_t love_count(struct g *g, word l) {
  while (coinp(l)) l = coin_melt(l);
  if (strp(l)) return (intptr_t) len(l);
  if (caskp(l)) return (intptr_t) len(cask(l)->str);
+ if (vatp(l)) return (intptr_t) tray_nelem(vat(l)->tray);
  if (tabp(l)) return (intptr_t) map_len(l);
  if (trayp(l)) return (intptr_t) tray_nelem(tray(l));
  if (nomp(l)) { struct str *nm = nom_str(g, l); return nm ? (intptr_t) len(nm) : 0; }

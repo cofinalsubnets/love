@@ -3,7 +3,7 @@
 ; the world is lore's: x right, y up, z ahead when 'th is 0, 'th turning toward x.
 (module (mesh mesh mesh-join mesh-move mesh-quad mesh-box mesh-grid mesh-lathe mesh-sheet mesh-rod mesh-dots mesh-halo mesh-normals
          mesh-keep mesh-keep-all mesh-pack mesh-bake mesh-bake-sun mesh-sun-view mesh-sun-snap mesh-sun-map mesh-sun-spread mesh-open
-         mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
+         mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-copy mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
          mesh-view mesh-eye mesh-aim mesh-dirs mesh-spot mesh-step mesh-sky mesh-sky-memo mesh-haze mesh-frame mesh-gpu mesh-coarse mesh-flat
          mesh-cells mesh-kitty mesh-kitty? mesh-mode mesh-size mesh-dims mesh-sway mesh-show mesh-win mesh-paint mesh-gone
          mesh-glb mesh-glb-of)
@@ -157,9 +157,9 @@
  (mesh-lamps pk amb chs ks gain) (: c (pk 'cols) n (pk 'n) z (c 0 * 0.0)
    (lit j) (gain * c (8 + j) * foldl (\ a i (a + ks i * chs i j)) (z + amb j) ^#chs)
    [(lace [(c 0) (c 1) (c 2) (c 3) (c 4) (lit 0) (lit 1) (lit 2)]) (pk 'tris)])
- ; ..the same kept on the packed mesh, only colours rewritten: amb, chs and gain are the
- ; first call's, and after it only the vertices a lamp reaches change, only when the ks of
- ; the lamps that reach it do
+  ; ..the same kept on the packed mesh in a vat, only colours rewritten in place: amb, chs and
+ ; gain are the first call's, and after it only the vertices a lamp reaches change, only when
+ ; the ks of the lamps that reach it do. what moves its verts takes mesh-copy's
  (mesh-lamps! pk amb chs ks gain)
   (: (lit c8 base chs j) (gain * c8 j * foldl (\ a i (a + ks i * chs i j)) (base j) ^#chs)
      (pins3 v ix l) (foldl (\ v k (pin v (ix + 5 + k) (l k))) v ^3)
@@ -169,14 +169,16 @@
            v (lace (map c ^5 + map (lit c8 base chs) ^3))
            on (iota (foldl (\ a ch (a + ch 0 + ch 1 + ch 2)) z chs > 0.0)) (g t) (peep t on 0.0)
            r (filter (i \ net (chs i 0 + chs i 1 + chs i 2) > 0.0) ^#chs)
-           _ (pins pk 'buf v 'live {'ix (on * 8) 'c8 (map g c8) 'base (map g base) 'chs (map (map g) chs) 'r r 'ks (map ks r)})
-           [v (pk 'tris)])
+           V (vat v) _ (pins pk 'buf V 'live {'ix (on * 8) 'c8 (map g c8) 'base (map g base) 'chs (map (map g) chs) 'r r 'ks (map ks r)})
+           [V (pk 'tris)])
       ; ..and nothing written while the lamps stand where they stood
       b (: lv (pk 'live) kr (map ks (lv 'r)) [(#(lv 'ix) = 0 || lv 'ks = kr ? b
-                           (: _ (pin lv 'ks kr) l (lit (lv 'c8) (lv 'base) (lv 'chs))    ; one pin: each copies the tray
+                           (: _ (pin lv 'ks kr) l (lit (lv 'c8) (lv 'base) (lv 'chs))
                               i3 (peep lv 'i3 () @ () (: i (int (lace (map (k \ lv 'ix + 5 + k) ^3))) (pin lv 'i3 i, i)) i i)
-                              v (pin b i3 (lace (map l ^3))) (pin pk 'buf v, v)))
+                              (pin b i3 (lace (map l ^3)))))
                           (pk 'tris)])))
+ ; ..verts to write on: a vat's copied out, a tray as it is, which pin copies
+ (mesh-copy v) (kind v = 'vat ? (v (iota #v)) v)
  ; ..the ks of the lamps that reach a mesh mesh-lamps! keeps, all of them before it has
  (mesh-lit-ks pk ks) (pk 'live @ () ks lv (map ks (lv 'r)))
  ; ..a mesh mesh-lamps! keeps, for a gpu to light: [verts li cols], its verts lit with the lamps
@@ -187,7 +189,7 @@
       (pk 'slots @ ()
          (: ix (lv 'ix) on (ix // 8) n (pk 'n) c8 (lv 'c8)
             (pins a i l) (pin a (int (lace i)) (lace l))   ; one pin: each copies its tray
-            v (pins (pk 'buf) (map (j \ ix + 5 + j) ^3) (map (j \ c8 j * lv 'base j) ^3))
+            v (pins (mesh-copy (pk 'buf)) (map (j \ ix + 5 + j) ^3) (map (j \ c8 j * lv 'base j) ^3))
             cs (pins (iota (24 * n) * 0.0) (map (j \ on * 24 + j) ^(3 * #r)) (map (j \ c8 (j % 3) * lv 'chs (r (j // 3)) (j % 3)) ^(3 * #r)))
             q [v (r + map (_ \ 0) ^(8 - #r)) cs]
             (pin pk 'slots q, q))
@@ -311,7 +313,7 @@
  (sky-keep sm n p mm e lt wx sim) (: q (peep sm 'e e) ds (sim - peep sm 'sim sim) l (peep sm 'lt [(lt 'sun) (lt 'expo)])
    ok (peep sm 'n 0 = n && peep sm 'p 0.0 = p && peep sm 'wx () == wx && l 0 = lt 'sun && l 1 = lt 'expo && 2 ds < 3600.0)
    z (iota (6 * mm) * 0.0)
-   _ (? !ok (pins sm 'n n 'p p 'wx wx 'cs (map (_ \ z) ^7) 'at (z - 1e9) 'all -1e9 'e e)
+   _ (? !ok (pins sm 'n n 'p p 'wx wx 'cs (map (_ \ vat z) ^7) 'at (vat (z - 1e9)) 'all -1e9 'e e)
         (2 (e 0 - q 0) + 2 (e 2 - q 2) > 2 sky-move) (pins sm 'all -1e9 'e e))
    (pins sm 'lt [(lt 'sun) (lt 'expo)] 'sim sim))
  (sky-grid v lt wx e sim k f sm) (sky-mesh v lt wx e sim k sm @ () f m
@@ -388,7 +390,7 @@
              old (sim - sm 'all > sky-age) _ (old ? (pin sm 'all sim) 0)
              A (old ? (iota #N) (iota (sm 'at N < -1e8))) NA (N A)
              cA (#A @ 0 () (ask NA (dir NA)))
-             _ (#A @ 0 () (pins sm 'cs (map (j \ pin (sm 'cs j) NA (cA j)) ^7) 'at (pin (sm 'at) NA (NA * 0.0 + sim)) 'ver (peep sm 'ver 0 + 1)))
+             _ (#A @ 0 () (each ^7 (j \ pin (sm 'cs j) NA (cA j)), pin (sm 'at) NA (NA * 0.0 + sim), pin sm 'ver (peep sm 'ver 0 + 1)))
              (map (j \ sm 'cs j N) ^7)))
      ; ..the mesh about the eye. a quad an edge crosses cut, clear at a corner and cloud at
      ; another, its corners' asks eased between, so the edge bends within it, but on a face's

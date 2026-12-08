@@ -1025,11 +1025,12 @@ lvm(lvm_melt) {
  Sp[0] = coinp(Sp[0]) ? coin_melt(Sp[0]) : Sp[0];
  love_musttail return Next(1); }
 // (kind x) -> the kind's nom, refined in the hot row: a coin's own name or coin,
-// else lambda, cask, port
+// else lambda, cask, vat, port
 lvm(lvm_kind) {
  word x = Sp[0], n = ZeroPoint;
  if (coinp(x)) { n = kind_get(g, coin_kind(x), KnName); if (n == ZeroPoint) n = g->nom[KnCoin]; }
  else if (caskp(x)) n = g->nom[KnCask];
+ else if (vatp(x)) n = g->nom[KnVat];
  else if (iop(x)) n = g->nom[KnPort];
  else if (kind(x) == KHot) n = g->nom[KnLambda];
  if (n == ZeroPoint) n = g->nom[kind(x)];
@@ -1236,7 +1237,7 @@ lvm(lvm_quote) {
  Ip += 2;
  love_musttail return Continue(); }
 
-// a port applied answers 1, as 0 does; the cask's twin body, kept apart by noicf
+// a port applied answers 1, as 0 does
 lvm(lvm_port_io) {
  Ip = cell(*++Sp);
  *Sp = putcharm(1);

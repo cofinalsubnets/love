@@ -213,7 +213,7 @@
    fp (bent (fd 'x) (fd 'z) (fd 'L) (max -1.2 (min 1.2 sway)) 0.0 fu)
    ; shadows: each point down the sun to the dirt, darkening the pixel it lands on
    (cast p) (: k (p 1 / max (s 1) 0.05) [(p 0 - k * s 0) 0.0 (p 2 - k * s 2)])
-   shp (sunup ? (pin (pin (iota (w * h) * 0) (to-screen st (cast fp) 0) 1) (to-screen st (cast rp) 0) 1) (iota (w * h) * 0))
+   shp (sunup ? (pin (pin (vat (iota (w * h) * 0)) (to-screen st (cast fp) 0) 1) (to-screen st (cast rp) 0) 1) (iota (w * h) * 0))
    shg (only G shp)
    ; ..lit as it faces: the sky's light most on what looks up, the sun on what turns to it
    nd (max 0.0 (nx * s 0 + ny * s 1 + nz * s 2))
@@ -223,8 +223,9 @@
    hazec (sky-irr lt 1.05 (0.2 * lt 'sunk))
    gc (cmix (cm alb irr) hazec far)
 
+   ; ..the picture's three planes, vats each pin below writes in place, read out for the tone
    z0 (st 'dx * 0.0)
-   colg (map (k \ pin (pin z0 G (gc k)) S (hv k)) ^3)
+   colg (map (k \ pin (pin (vat z0) G (gc k)) S (hv k)) ^3)
    (put col d c) (: ix (d 0) (map (k \ pin (col k) ix (c k)) ^3))
    (behind col d) (: ix (d 0) (map (k \ peep (col k) ix 0.0) ^3))
    ; --- the stars by night, a pixel each ---
@@ -270,7 +271,7 @@
    ri2 (to-screen st [(rp 0 + 0.0018 * rf rme) (rp 1) (rp 2)] 0)
    ri2m (over -1 (rf rme > 0.5) ri2)
    col1 (map (k \ pin (pin (pin (col0 k) fi (fcol k)) ri (rcol k)) ri2m (rcol k)) ^3)
-   (sky-tone lt col1))
+   (sky-tone lt (map (v \ v (iota #v)) col1)))
  ; the picture: 24-bit where the terminal takes it, else the palette dithered
  (meadow-frame st g wx deep) (: w (st 'w) h (st 'h) c (meadow-pens st g wx)
    px (deep ? (view-deep-pens c) (view-cube-pens c (st 'bay * 0.5 + 0.25)))

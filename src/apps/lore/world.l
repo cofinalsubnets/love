@@ -344,7 +344,7 @@
    (mesh-join (map (u \ bar [x (y + u) m] [r r l]) [0.3 0.55 (H - r)] + map (v \ bar [x (y + 0.5 * H) v] [r (0.5 * H) r]) [a b])))
  ; ..a lit mesh b swung an clockwise from above about a hinge at x z, and raised o unless ()
  (swing-about b pk x z an o) (: cl (pk 'cols) t (turn an (cl 0 - x) (cl 2 - z)) I (iota (pk 'n) * 8)
-   v (pin (pin (b 0) I (x + t 0)) (I + 2) (z + t 1))
+   v (pin (pin (mesh-copy (b 0)) I (x + t 0)) (I + 2) (z + t 1))
    [(o @ () v _ (pin v (I + 1) (cl 1 + o))) (b 1)])
  ; ..a leaf's lit mesh b swung out about its hinge, w of the way open, and raised o
  (leaf-swung b pk c q w o) (: g (leaf-hinge c q) (swing-about b pk (g 0) (g 1) (-0.5 * pi * q 0 * q 1 * w) o))
@@ -1446,7 +1446,7 @@
  ; ..a packed mesh laid on it, and a frame's [verts tris], 8 a vertex
  (bent sf pk) (: c (pk 'cols) {'n (pk 'n) 'tris (pk 'tris) 'cols (sf 'at (c 0) (c 1) (c 2) + drop 3 c)})
  (bent-tris sf b) (: w (wide? b ? 11 8) v (b 0) i (iota (#v // w) * w) (g k) (v (i + k)) p (sf 'at (g 0) (g 1) (g 2))
-   ([(foldl (\ u k (pin u (i + k) (p k))) (v + 0.0) ^3) (b 1)] + drop 2 b))
+   ([(foldl (\ u k (pin u (i + k) (p k))) (mesh-copy v + 0.0) ^3) (b 1)] + drop 2 b))
  ; ..the scene's still meshes laid on it once, each chunk's ball where it is laid, and the
  ; lights' fittings
  (balled q) (: c (q 'pk 'cols) lo (map (amin * c) ^3) hi (map (amax * c) ^3)
@@ -1745,7 +1745,7 @@
    lf (leaves lv)
    (hinged b pk d i) (: s (door-leaf st i) L (filter (L \ L 'door = i) lf @ () () l <l) an (leaf-an s) e (s 'end)
      (e = 0.0 ? b (: t (an / e) o (sc 'doors-swung i (e < 0.0 ? 0 1)) ob (relit (o 0) (o 1)) c (iota (pk 'n) * 8 + 5)
-                     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (b 0) ^3)
+                     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (mesh-copy (b 0)) ^3)
                      (swing-about [v (b 1)] pk (L 'a 0) (L 'a 2) an ()))))
    (door i) (: pk (sc 'doors i) b (relit pk (sc 'doors-lit i)) d (lv 'doors i) A (d 'ax @ 'z 0 2)
               (d 'hand @ 1 (hinged b pk d i) (lit-shifted b pk A (ds i * (d 'w - 0.05)))))
@@ -1753,7 +1753,7 @@
    (glazed? i) (lv 'doors i 'glass != ())
    doors (map door (filter (i \ !(glazed? i)) ^#(lv 'doors))) glazed (map door (filter glazed? ^#(lv 'doors)))
    ; ..each car where it has got to along its track, its door's leaves slid apart; none once gone
-   (moved b pk k o) [(pin (b 0) (iota (pk 'n) * 8 + k) (pk 'cols k + o)) (b 1)]
+   (moved b pk k o) [(pin (mesh-copy (b 0)) (iota (pk 'n) * 8 + k) (pk 'cols k + o)) (b 1)]
    ; ..or on a gpu, off a surface, laid once by its name x and moved there by the gpu
    (shifted b pk k o x) (mo ? (named pk b x + [() (map (j \ j = k ? (1.0 * o) 0.0) ^3)]) (moved b pk k o))
    (lit-shifted b pk k o) (shifted b pk k o (mesh-lit-ks pk dk))
@@ -1777,7 +1777,7 @@
    (sheet c) (: d (map (j \ drift (c 'flow j * st 'mt) (c 'wh j)) ^2)
      (? (gk && st 'gpu 'g != ()) (slotted c () @ b (b + (#b < 4 ? [()] ()) + [([0.0 0.0 0.0] + d)]))
         (: b (relight c) pk (c 'pk) ix (iota (pk 'n) * 8)
-           (foldl (\ b j (c 'flow j @ 0.0 b [(pin (b 0) (ix + 3 + j) (pk 'cols (3 + j) + d j)) (b 1)])) b ^2))))
+           (foldl (\ b j (c 'flow j @ 0.0 b [(pin (mesh-copy (b 0)) (ix + 3 + j) (pk 'cols (3 + j) + d j)) (b 1)])) b ^2))))
    sheets (map sheet
                (sc 'sheets))
    ; ..each ball where it is, made again only once it has moved

@@ -503,7 +503,7 @@ static int eqv_at(struct g *g, word a, word b) {
     for (uintptr_t i = 0; i < n; i++) *w++ = tray_get_obj(va, i), *w++ = tray_get_obj(vb, i);
     break; }
    // a partial is its base and captures pairwise, another function its thread; a carrier
-   // (tablet, cask, port) is itself alone
+   // (tablet, cask, vat, port) is itself alone
    case eq_fn: {
     a = fn_meaning(c, a), b = fn_meaning(c, b);
     if (a == b) break;
