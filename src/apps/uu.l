@@ -1286,10 +1286,11 @@
         (u @ ['nnr P z s m] (donr P z s m) ['nbr P x y w] (dobr P x y w) ['nur P x w] (dour P x w)
              ['ncr P f g w] (docr P f g w) ['njr P r e] (dojr P r e) ['np1 w] (dop1 w) ['np2 w] (dop2 w) u))))
    (el-same-all? u v) (? (two? u && two? v) (<u == <v && el-same-all? >u >v) (u == v))
-   ; f a, a stuck recursor's spine applied afresh
+   ; f a, a stuck recursor's spine applied afresh; a glue keeps its name
    (el-vre f a)
-   (: (spn f as) (ung f @ ['na g b] (spn g (b . as)) h [h as])
-    (spn f [a] @ [h as] (h @ ['nv k] (? (nom? k && two? (peep RECT k 0)) (foldl vapp (vof-sym () k) as) (vapp f a)) (vapp f a))))
+   (? (two? f && <f == 'gl) ['gl (f 1) (_ \ (a . (f 2) 0)) (el-vre (f 3) a)]
+   (: (spn f as) (f @ ['na g b] (spn g (b . as)) h [h as])
+    (spn f [a] @ [h as] (h @ ['nv k] (? (nom? k && two? (peep RECT k 0)) (foldl vapp (vof-sym () k) as) (vapp f a)) (vapp f a)))))
    ; the open metavariables a value's readback would name, found on the value: solved ones
    ; followed, a solved head applied, binders opened at fresh levels
    (el-vmetas d v)
