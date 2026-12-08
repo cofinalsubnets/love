@@ -1095,6 +1095,9 @@
        _ (arm '(lib) (g \ f \ [() [<>f] 1]))
        _ (arm '(negb notb shlb) (g \ f \ [[<>f] [<>f] 1]))
        _ (arm '(ldb) (g \ f \ [[<>>f] [<>f] 1]))
+       ; avr's global loads and stores (nm.l nmlds): a label for the base
+       _ (arm '(ldg ldg1 ldgu1 ldgb) (g \ f \ [() [<>f] 1]))
+       _ (arm '(stg stg1) (g \ f \ [[(f 3)] () ()]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
@@ -5263,7 +5266,8 @@
    ; (r8, f0, sp) is one only at an op's label operand (cg-labpos) or in a form holo lays whole: a
    ; static named r8 dies unless a call, jmp or la names it. a label op missing here scares undef-label
    cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
-              'ldsdl [2] 'mulo [5] 'jmpt [2 3]}
+              'ldsdl [2] 'mulo [5] 'jmpt [2 3]
+              'ldg [2] 'ldg1 [2] 'ldgu1 [2] 'ldgb [2] 'stg [1] 'stg1 [1]}
    cg-wholeops '(raw addr fix)
    (cg-regnom? x) (: s (show x) n #s
                      (? (s = "sp" || s = "fp") 1

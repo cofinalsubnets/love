@@ -231,6 +231,11 @@
    (avr-shlb d k) (: n (ap d) (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
    (avr-ldb d base off) (av-at base off 1 @ [bs p q] (catall [bs (av-ldb (ap d) p q)]))
    (avr-cmpb a b) (reg? b ? (a2 'cp (ap a) (ap b)) (av-cpb 'cp (ap a) (au16 b & 255)))
+   ;; a global's bytes by lds and sts: the opcode's word, then the address, s + k by R_AVR_16
+   (av-gs op n s k) (catall [(le16 (op | n << 4)) [(fix 2 'av16 s ((k & 0xffffffff) << 32))]])
+   (avr-ldg d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (av-gs 0x9000 (n + 1) s (k + 1))]))
+   (avr-ldg1 sx d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (sx ? (aw-sx1 n) (a2 'mov (n + 1) 1))]))
+   (avr-stg s k v) (: n (ap v) (catall [(av-gs 0x9200 n s k) (av-gs 0x9200 (n + 1) s (k + 1))]))
 
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
    ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
@@ -408,6 +413,8 @@
          ('cmpb . avr-cmpb) ('addb . avr-bop 'add) ('andb . avr-bop 'and) ('orb . avr-bop 'or) ('xorb . avr-bop 'eor)
          ('subb . avr-subb) ('mulb . avr-mulbl) ('lib . (d \ k \ ab-li (ap d) k)) ('negb . (d \ a1 'neg (ap d)))
          ('notb . (d \ a1 'com (ap d))) ('shlb . avr-shlb) ('ldb . avr-ldb)
+         ('ldg . avr-ldg) ('ldg1 . avr-ldg1 1) ('ldgu1 . avr-ldg1 ()) ('ldgb . (d \ s \ k \ av-gs 0x9000 (ap d) s k))
+         ('stg . avr-stg) ('stg1 . (s \ k \ v \ av-gs 0x9200 (ap v) s k))
           ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
           ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
           ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)
