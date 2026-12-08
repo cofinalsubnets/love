@@ -1770,7 +1770,7 @@
                         (go >l (<l . acc)))
           (lone? f) (two? f && elem <f '(push pop) && elem <>f '(fp lr))
           r (go fs ())
-          (any lone? r ? (nolane g "a frame record split\(ontgt g)") r))))
+          (any lone? r ? (nolane g (tgtno g "split frame record")) r))))
    ; t32's frame by register list: the saves and the frame record push as one, each exit pops them
    ; with pc. the saves sit just under fp (a free one pads them to an even count), so every negative fp offset
    ; moves down past them; sp-relative ones hold. a fn whose fp or exits read any other way keeps its frame
@@ -3162,8 +3162,8 @@
              "nc" 'ae "ae" 'ae "nb" 'ae "a" 'above "nbe" 'above "be" 'be "na" 'be
              "g" 'gt "nle" 'gt "ge" 'ge "nl" 'ge "l" 'lt "nge" 'lt "le" 'le "ng" 'le
              "s" 's "ns" 'ns "o" 'vs "no" 'vc "p" 'p "np" 'np}
-   (ontgt g) " on \(peep g 'tgt 'x64)"
-   (asmwhy a b) "it has no lane for (\(show a) \(show b))"
+   ; what a refusal says: the target, then what it lacks
+   (tgtno g x) "\(peep g 'tgt 'x64): no \(x)"
    (dblab g d) (u64 (fbits d) @ u
                   (pin (g 'dbls) u 1,
                    dbname u))
@@ -3293,7 +3293,7 @@
                  (0 < #c2 && c2 0 = 64)
                   ; a flag output: a picked register the condition sets right after the body
                   (h = 61 && nom? fc && x64t? g ? (oconv >l (['f 'pick <><l 1 fc] . acc))
-                     (asmno g "an asm flag output \"\(c)\"\(ontgt g)"))
+                     (asmno g (tgtno g "asm flag output \"\(c)\"")))
                  (bad? k || elem k '(imm either) || two? k && <k != 'one) (asmno g "an asm output constrained \"\(c)\"")
                  ; a memory output is the asm's own store: its address rides a register, as "m" in
                  (k = 'mem) (oconv >l ((riptext <><l @ v (v ? ['g v 0 0] ['b 'pick ['addr <><l] 0])) . acc))
@@ -3407,7 +3407,7 @@
                                                        'f (md \ 'bad)       ; a flag output has no spelling
                                                        (freg? a9 ? (ftext a9) (rtext a9 <>>>e2))) . acc))))
                          txt (asmsub tmpl (optext ops9 asgn () + map ltext tls))
-                         (? (bad? txt) (asmno g "an asm operand the template spells with a modifier it has no lane for")
+                         (? (bad? txt) (asmno g (tgtno g "such asm operand modifier"))
                             (!neutral? && nom? (gas-nolong tgt txt))
                              (asmno g "an asm \"\(show (gas-nolong tgt txt))\", which 64-bit mode has no encoding for")
                             [ops9 asgn (filter (r9 \ nelem r9 saves) ckill + vkill) saves csops labs tls txt neutral? scr]))))))))
@@ -5370,7 +5370,7 @@
        asrc (foldl (a \ f \ <f = 'tasm ? "\(a)\(<>f)\n" a) "" <>ast)
        _ (pin g 'asecs (0 < #asrc ? (trap (gas-top tgt) asrc
                                          (a \ b \ (a = 'leave ? (scare a b)
-                                                     (pin g 'genfail (gripe () () () "an assembly line \(asmwhy a b)"), ()))))))
+                                                     (pin g 'genfail (gripe () () () (tgtno g "(\(show a) \(show b)) in file-scope asm")), ()))))))
        ; its `.set a, t` onto a name the C defines: an alias of the C's own
        _ (foldl (_ \ al \ (: t <>al
                             ((any (f \ <f = 'fn && <>f = t) <>ast) || peep (g 'glob) t () ?
