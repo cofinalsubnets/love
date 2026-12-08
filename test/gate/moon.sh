@@ -611,6 +611,17 @@ moonrun -D ONLY -c -o "$ho/.kinl.o" "$ho/.kinl.c" > /dev/null 2>&1 || fail "moon
 [ "$(objdump -d "$ho/.kinl.o" | grep -c call)" = 0 ] || fail "an unrolled call on a constant stayed a call"
 moonrun -o "$ho/.kinl" "$ho/.kinl.c" || fail "mooncc: the unrolled switch probe linked"
 [ "$("$ho/.kinl")" = "1 0 0 0" ] || fail "an unrolled switch's constant splices answer wrong"
+# under -Os a small counted loop stays a loop, unless its copies are what lets sra seat an array
+printf 'int s8(int const *v) { int s = 0; for (int k = 0; k < 8; k++) s += v[k] * k; return s; }\n' > "$ho/.osu.c"
+printf 'double h3(double const *v) { double a[3]; for (int k = 0; k < 3; k++) a[k] = v[k]; return a[0] * a[1] - a[2]; }\n' > "$ho/.osa.c"
+for o in -O2 -Os; do for p in osu osa; do
+  moonrun $o -c -o "$ho/.$p.o" "$ho/.$p.c" > /dev/null 2>&1 || fail "mooncc $o the $p unroll probe"
+  n=$(objdump -d "$ho/.$p.o" | grep -c '	j[a-z]* ')
+  case $o$p in
+    -Ososu) [ "$n" -gt 0 ] || fail "-Os unrolled a plain counted loop" ;;
+    *) [ "$n" = 0 ] || fail "mooncc $o left the $p probe's loop rolled" ;;
+  esac
+done; done
 # ..and a param the body writes keeps its arg, never its constant
 cat > "$ho/.kinlw.c" <<'EOF'
 #include <stdio.h>
