@@ -50,7 +50,7 @@
                  (? (string? w) w (tell ("made a host key, " + path + " (" + sd-fpr pub + ")"), [seed pub])))
        k (two? (stat path) ? (ssh-key path (\ _ ())) (mk 0))
        (? (string? k && two? (stat path))
-           (: _ (tell (k + "; kept as " + path + ".bad, and a new one made"))
+           (: _ (tell ("replacing bad " + path + ", backup at " + path + ".bad"))
               _ (rename path (path + ".bad")) _ (unlink (path + ".pub"))
               (mk 0))
           k))
