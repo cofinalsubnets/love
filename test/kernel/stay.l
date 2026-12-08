@@ -136,7 +136,7 @@
            (0 <= findsub f "arch returned 7") (0 <= findsub f "hello in 3s")
            (lines f = 8) (lines (bm-show c st 40 4) = 3))
    _ (bm-step c st 101)
-   (test (0 <= findsub (bm-show c st 40 12) "hello: ")))
+   (test (0 <= findsub (bm-show c st 40 12) "editing hello:")))
 
 ; --- the boot words through doors of the law's own; no boot.l is the shell alone
 (: log {}
