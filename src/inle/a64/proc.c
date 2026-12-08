@@ -374,14 +374,16 @@ static long k_uload(struct k_uctx *c, uint8_t const *e, uintptr_t n, uint64_t *p
   if (n < sizeof *h || memcmp(e, ELFMAG, SELFMAG) || e[EI_CLASS] != ELFCLASS64
       || e[EI_DATA] != ELFDATA2LSB || h->e_machine != EM_AARCH64
       || (h->e_type != ET_EXEC && h->e_type != ET_DYN)
-      || h->e_phoff + (uint64_t) h->e_phnum * sizeof(Elf64_Phdr) > n) return -ENOEXEC;
+      || h->e_phentsize != sizeof(Elf64_Phdr) || h->e_phoff > n
+      || h->e_phnum > (n - h->e_phoff) / sizeof(Elf64_Phdr)) return -ENOEXEC;
   uint64_t base = h->e_type == ET_DYN ? k_upie : 0;
   Elf64_Phdr const *ph = (Elf64_Phdr const*) (e + h->e_phoff);
   *phdr = 0, *phn = h->e_phnum;
   for (int i = 0; i < h->e_phnum; i++) {
     Elf64_Phdr const *p = &ph[i];
     if (p->p_type != PT_LOAD) continue;
-    if (p->p_offset + p->p_filesz > n || p->p_filesz > p->p_memsz) return -ENOEXEC;
+    if (p->p_filesz > p->p_memsz || p->p_offset > n || p->p_filesz > n - p->p_offset)
+      return -ENOEXEC;
     uint64_t lo = base + p->p_vaddr, hi = lo + p->p_memsz;
     if (hi < lo || hi > k_utop - k_ustack - 4096) return -ENOEXEC;
     long r = k_umap(c, lo, hi, p->p_flags & PF_W, p->p_flags & PF_X);
