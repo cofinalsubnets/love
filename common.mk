@@ -89,7 +89,11 @@ override HCC := $(filter-out 0,$(HCC))
 # src/love/love.h's own default of 1, wasm's return_call being worth 1.31x. love0 takes its own
 # cc's answer (l0tco). PINNED to 0 on love0's twins (out/00 and out/gcs0, the trampoline's
 # coverage) and the two seats with no sibcall, mps2's t16 face and the playdate simulator.
-tco ?= 1
+# prof=1: the sampler's love (src/love/prof.c: LOVE_PROF=FILE), a tco=0 love whose ev names each
+# thread it writes, in a tree of its own. LvProf reaches no other build
+override prof := $(filter 1,$(prof))
+hprof := $(if $(prof),-D LvProf=1,)
+tco ?= $(if $(prof),0,1)
 # ..but what $(CC) compiles of the vm (liblove.a: out/front, an HCC love) takes it only where
 # $(CC) has musttail (gcc 15+, clang): an older gcc gets the trampoline, mooncc's
 # build untouched
@@ -98,7 +102,7 @@ htco := $(if $(filter 0,$(tco)),0,$(shell printf 'int f(int);\nint g(int x) { __
 # tco earns a tree the way HCC does: a tco=0 love is a different binary at the same path, so
 # sharing out would rebuild the world each make and a test would run whichever flavour came
 # last.
-hsuf := $(if $(HCC),/cc,)$(if $(filter 0,$(tco)),/tco0,)
+hsuf := $(if $(HCC),/cc,)$(if $(prof),/profile,$(if $(filter 0,$(tco)),/tco0,))
 
 # the corpus: the harness first, the spec second, then uu.l -- front-loaded EXPLICITLY so its
 # dependents (uukind*, uulay, uupatch, uuwm*) see it whatever the collation orders, a locale

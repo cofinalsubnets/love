@@ -205,7 +205,9 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
    {"max-charm", {.x = putcharm((word)((uintptr_t)-1 >> 2))}, 0},
    {"min-charm", {.x = putcharm(-(word)((uintptr_t)-1 >> 2) - 1)}, 0},
    // glazed code tail-jumps, which only the threaded build honors: auto.l reads this
-   {"love-tco", {.x = putcharm(tco)}, 0}, };
+   {"love-tco", {.x = putcharm(tco)}, 0},
+   // a profiling love: ev names each thread it writes (prof.c)
+   {"love-prof", {.x = putcharm(LvProf)}, 0}, };
   g = defn(g, def0, countof(def0));
   // the book, the orth map (the chain stays C-side), read after the rows above: each one
   // allocates, so a copy taken with them could be moved
