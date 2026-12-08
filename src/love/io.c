@@ -431,6 +431,7 @@ static intptr_t ci_readn(struct g *g, unsigned char *dst, uintptr_t n) {
 
 // land what fits, else grow and answer 0: src may be the string being printed, which
 // str0 can move, so the caller re-derives and comes back
+enum { to_first = 64 };
 static struct g *to_writen(struct g *g, unsigned char const *src, uintptr_t n) {
  struct to *o = (struct to*) g->io;
  uintptr_t i = getcharm(o->i), cap = len(o->buf);
@@ -439,7 +440,8 @@ static struct g *to_writen(struct g *g, unsigned char const *src, uintptr_t n) {
   memcpy(txt(o->buf) + i, src, k);
   o->i = putcharm(i + k);
   return g->b = (intptr_t) k, g; }
- if (!ok(g = str0(g, cap ? cap * 2 : iobuf))) return core_of(g)->b = 0, g;
+ // ..first as big as the first write, no smaller than to_first: a shown number needs no page
+ if (!ok(g = str0(g, cap ? cap * 2 : n < to_first ? to_first : n))) return core_of(g)->b = 0, g;
  o = (struct to*) g->io;                  // re-derived: g->io is traced
  struct str *nb = str(g->sp[0]);
  memcpy(txt(nb), txt(o->buf), i);
