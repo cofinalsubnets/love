@@ -499,6 +499,20 @@ moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1
   && fail "tls: a plain read of gcc's thread-local linked"
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
 
+# gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
+# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S
+for o in 0 2; do
+  $cc_g -O$o -fPIC -fno-plt -c -o "$ho/.gotp$o.o" test/cc/got/peer.c || fail "got: gcc -O$o could not build peer.c"
+  $cc_g -O$o -fPIC -fno-plt -S -o "$ho/.gotp$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S could not build peer.c"
+  moonrun -c -o "$ho/.gotps$o.o" "$ho/.gotp$o.s" > "$ho/.got.log" 2>&1 \
+    || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's got loads"; }
+  for p in gotp gotps; do
+    moonrun -o "$ho/.got$o" test/cc/got/host.c "$ho/.$p$o.o" > "$ho/.got.log" 2>&1 \
+      || { cat "$ho/.got.log" >&2; fail "got: mooncc could not link $p -O$o's got loads"; }
+    "$ho/.got$o" || fail "got: $p -O$o's got loads reach the wrong place under mooncc's link (exit $?)"
+  done
+done
+
 # ms_abi across compilers: gcc's definitions and calls against mooncc's trampolines and shuffles
 $cc_g -O2 -ffreestanding -fno-stack-protector -fno-pie -c -o "$ho/.peerms.o" test/cc/msabi/peer.c \
   || fail "msabi: gcc could not build peer.c"
@@ -597,6 +611,17 @@ moonrun -D ONLY -c -o "$ho/.kinl.o" "$ho/.kinl.c" > /dev/null 2>&1 || fail "moon
 [ "$(objdump -d "$ho/.kinl.o" | grep -c call)" = 0 ] || fail "an unrolled call on a constant stayed a call"
 moonrun -o "$ho/.kinl" "$ho/.kinl.c" || fail "mooncc: the unrolled switch probe linked"
 [ "$("$ho/.kinl")" = "1 0 0 0" ] || fail "an unrolled switch's constant splices answer wrong"
+# under -Os a small counted loop stays a loop, unless its copies are what lets sra seat an array
+printf 'int s8(int const *v) { int s = 0; for (int k = 0; k < 8; k++) s += v[k] * k; return s; }\n' > "$ho/.osu.c"
+printf 'double h3(double const *v) { double a[3]; for (int k = 0; k < 3; k++) a[k] = v[k]; return a[0] * a[1] - a[2]; }\n' > "$ho/.osa.c"
+for o in -O2 -Os; do for p in osu osa; do
+  moonrun $o -c -o "$ho/.$p.o" "$ho/.$p.c" > /dev/null 2>&1 || fail "mooncc $o the $p unroll probe"
+  n=$(objdump -d "$ho/.$p.o" | grep -c '	j[a-z]* ')
+  case $o$p in
+    -Ososu) [ "$n" -gt 0 ] || fail "-Os unrolled a plain counted loop" ;;
+    *) [ "$n" = 0 ] || fail "mooncc $o left the $p probe's loop rolled" ;;
+  esac
+done; done
 # ..and a param the body writes keeps its arg, never its constant
 cat > "$ho/.kinlw.c" <<'EOF'
 #include <stdio.h>
