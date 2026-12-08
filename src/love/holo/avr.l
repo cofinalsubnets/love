@@ -207,13 +207,15 @@
    (avr-mulb d a b) (av-mulb (ap d) (ap a) (ap b) () ())
    (avr-mulbb d a b) (catall [(a2 'mul (ap a) (ap b)) (aw-mov (ap d) 0) (a1 'clr 1)])
 
-   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
-   ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
+   ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
+   ;; ldd reaches riding Z's displacement. a frame slot's sum keeps SREG in r0: a reload may fall
+   ;; between a carry's two ops
    (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
     (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
        (: b (ap base)
           (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
+             (b != 28 && 0 <= off && off + n <= 64) [(aw-mov 30 b) 30 off]
              (b = 28) [(av-sreg (catall [(aw-mov 30 b) (aw-addk 30 off)])) 30 0]
              [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
    (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])

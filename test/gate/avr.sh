@@ -265,6 +265,11 @@ for f in "8 53" "8 53 -mlong-double=64" "4 24 -mlong-double=32"; do
   $love mooncc -t avr -mmcu=atmega328p -DW=$1 -DM=$2 ${3:-} -c "$d/ldw.c" -o "$d/ldw.o" || fail "avr's long double not $1 bytes of $2 bits${3:+ under $3}"
 done
 rt="$rt, its long double avr-gcc's either width"
+printf 'struct s { int a, b, c; };\nint g(struct s *p, struct s *q) { return p->b + q->c; }\n' > "$d/off.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/off.c" -o "$d/off.o" || fail "mooncc could not lay off.c for the 328p"
+$love objdump -d "$d/off.o" > "$d/off.txt" 2>&1
+! grep -q adiw "$d/off.txt" && grep -q 'Z+4' "$d/off.txt" || { cat "$d/off.txt"; fail "a field off a pointer argument summed into Z, not ldd's displacement"; }
+rt="$rt, a field near a pointer read through ldd's displacement"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
