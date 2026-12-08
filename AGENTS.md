@@ -239,6 +239,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/uu.l`, `test/proof/uu/*`, `src/love/boot/prel.l`, `src/tools/spec2uu.l`, `test/spec.l` -> `test_uuproof`
 - `src/apps/hearts/*`, `test/gate/hearts-objtool.sh` -> `test_hearts` `test_hearts_boot` `test_hearts_objtool` `test_hearts_x64`
 - `src/inle/a64/*`, `src/inle/mkboot.l`, `src/tools/kflat.l` -> `test_kernel_rpi3`
+- `src/inle/x64/vmx.c`, `test/kernel/vmx.l` -> `test_kernel_vmx`, which boots on a `vt-x` host
 - `test_teensy41_board` `test_ch32v203_board` `test_mips_router` `test_avr328p_board` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
 <!-- /lanes -->
 
