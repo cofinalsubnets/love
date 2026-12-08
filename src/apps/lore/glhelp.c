@@ -41,7 +41,9 @@
 //   air W H OFF       the sky's air table, kept: W by H colours of three floats, rows first
 //   skyp N OFF        N floats from OFF: the next frames' sky asked a pixel at a time, as sky.l's
 //                     sky-colour-at asks it: sky-gpu's numbers, then the view's right, up and ahead, its focal
-//                     length in pixels, the radians between pixels, its width and height
+//                     length in pixels, the radians between pixels, its width and height,
+//                     the sun's share for the clouds' shadows, the veil's colour as it shows and its share,
+//                     then 1 under a turn, the light's height, and the turn's three rows
 //   sky ID TONE [EX EY EZ]
 //                     the next frame's sky: buf ID drawn last, only where the frame is bare,
 //                     exposed by TONE, onto a glow kept there or through a glass's tint; its
@@ -168,7 +170,7 @@ enum {
  X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
  X(GLint, glGetUniformLocation, (GLuint, const GLchar *)) \
  X(void, glUniform1f, (GLint, GLfloat)) X(void, glUniform1i, (GLint, GLint)) \
- X(void, glUniform1fv, (GLint, GLsizei, const GLfloat *)) X(void, glUniform1iv, (GLint, GLsizei, const GLint *)) \
+ X(void, glUniform1fv, (GLint, GLsizei, const GLfloat *)) X(void, glUniform4fv, (GLint, GLsizei, const GLfloat *)) X(void, glUniform1iv, (GLint, GLsizei, const GLint *)) \
  X(void, glUniform2f, (GLint, GLfloat, GLfloat)) X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat)) \
  X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) X(void, glScissor, (GLint, GLint, GLsizei, GLsizei)) \
  X(void, glUniformMatrix4fv, (GLint, GLsizei, unsigned char, const GLfloat *)) \
@@ -235,7 +237,7 @@ struct helper {
  float *scn; int nscn, cscn; int *ids; int cids; struct seen *sn; int csn;   // the scene, 8 floats a buf; a frame's ids, the scene's laid in
  float *mul; int cmul; float kb[1024]; GLint u_sh;   // ..each id's colour times, from the lights' strengths
  float *vis; int nvis, cvis;   // ..and the marks
- GLuint cmt, amt, fva, fvb; float kp[64]; int nkp; GLint u_kp, u_skm, u_csh;   // the sky a pixel at a time: its map, a triangle over all, its numbers
+ GLuint cmt, amt, fva, fvb; float kp[208]; int nkp; GLint u_kp, u_skm, u_csh, u_opn;   // the sky a pixel at a time: its map, a triangle over all, its numbers
  char line[1 << 16], one[1 << 16]; size_t got; };
 
 static void *need(void *h, const char *n) {
@@ -273,7 +275,7 @@ static char const vsrc[] =
  "layout(location=8) in vec3 l4; layout(location=9) in vec3 l5; layout(location=10) in vec3 l6; layout(location=11) in vec3 l7; layout(location=12) in vec3 sd;\n"
  "uniform int li[8]; uniform float ks[128]; uniform float sh;\n"
  "uniform mat4 m; uniform mat4 lm; uniform vec2 vp; uniform int bb; uniform vec3 br; uniform vec3 bu; uniform vec3 off; uniform vec2 uvo;\n"
- "uniform highp sampler2D cm; uniform highp float kp[51]; uniform float csh;\n"
+ "uniform highp sampler2D cm; uniform highp float kp[66]; uniform float csh;\n"
  "float cl(vec2 x) { vec2 i = floor(x), u = x - i; ivec2 a = ivec2(mod(i, 128.0)), b = ivec2(mod(i + 1.0, 128.0));\n"
  "  float q0 = texelFetch(cm, a, 0).r, q1 = texelFetch(cm, ivec2(b.x, a.y), 0).r, q2 = texelFetch(cm, ivec2(a.x, b.y), 0).r, q3 = texelFetch(cm, b, 0).r;\n"
  "  float lo = q0 + u.x * (q1 - q0), hi = q2 + u.x * (q3 - q2); return lo + u.y * (hi - lo); }\n"
@@ -305,7 +307,14 @@ static char const fsrc[] =
  "uniform highp sampler2D fbt; uniform highp sampler2D gbt; uniform int fg;\n"
  "uniform highp sampler2D lz; uniform int cls; uniform highp sampler2D sm; uniform int sun; uniform float bias; uniform ivec2 ss; uniform float soft; uniform float shd[31];\n"
  "uniform highp sampler2D dz; uniform vec4 gz; uniform float rq; uniform highp sampler2D ov5; uniform int sp;\n"
- "uniform highp sampler2D cm; uniform highp sampler2D am; uniform float kp[51]; uniform int skm;\n"
+ "uniform highp sampler2D cm; uniform highp sampler2D am; uniform float kp[66]; uniform int skm; uniform highp vec4 opn[34];\n"
+ // ..indoors, whether ray d climbs out through an open top, as world.l's shut asks: opn[0] on, the
+ // eye's height and the bend, opn[1] the stretch and how many, then each top's x z ends and height
+ "bool opened(vec3 d) { if (opn[0].x < 0.5) return true; float a = 0.5 * (opn[0].z * d.x * d.x + opn[0].w * d.z * d.z); int n = int(opn[1].z);\n"
+ "  for (int i = 0; i < 16; i++) { if (i >= n) break; vec4 b = opn[2 + 2 * i]; float c = opn[3 + 2 * i].x - opn[0].y, q = d.y * d.y + 4.0 * a * c, g = d.y + sqrt(max(q, 0.0));\n"
+ "   if (q < 0.0 || g <= 1e-6) continue; float t = 2.0 * c / g, x = kp[0] + t * opn[1].x * d.x, z = kp[1] + t * opn[1].y * d.z;\n"
+ "   if (b.x <= x && x <= b.z && b.y <= z && z <= b.w) return true; }\n"
+ "  return false; }\n"
  // ..the sky down ray d, sky.l's sky-colour-at step for step: the cloud map bilinear and
  // wrapping, the deck where d crosses it, two layers and a swell, the light on them
  "float cl(vec2 x) { vec2 i = floor(x), u = x - i; ivec2 a = ivec2(mod(i, 128.0)), b = ivec2(mod(i + 1.0, 128.0));\n"
@@ -320,27 +329,37 @@ static char const fsrc[] =
  "vec3 smogby(vec3 c, float f) { float k = kp[25], l = mean(c); if (k == 0.0) return c;\n"
  "  vec3 t = mix(vec3(kp[30], kp[31], kp[32]), vec3(kp[33], kp[34], kp[35]), clamp(1.6 * l, 0.0, 1.0)); return mix(c, t * l, k * f); }\n"
  "float clouded(float c) { return kp[23] == 3.0 ? max(c, 0.93) : c; }\n"
- "vec3 air(vec3 d, vec3 s) { ivec2 z = textureSize(am, 0); float q = length(d.xz) * length(s.xz), c = q > 1e-9 ? dot(d.xz, s.xz) / q : 1.0;\n"
- "  vec2 p = clamp(vec2(sqrt(max((1.0 - c) / 2.0, 0.0)), sqrt(max(d.y, 0.0))), 0.0, 1.0) * vec2(z - 1); ivec2 i = min(ivec2(p), z - 2); vec2 u = p - vec2(i);\n"
+ "vec3 air(vec3 d, vec3 s, float y) { ivec2 z = textureSize(am, 0); float q = length(d.xz) * length(s.xz), c = q > 1e-9 ? dot(d.xz, s.xz) / q : 1.0;\n"
+ "  vec2 p = clamp(vec2(sqrt(max((1.0 - c) / 2.0, 0.0)), sqrt(max(y, 0.0))), 0.0, 1.0) * vec2(z - 1); ivec2 i = min(ivec2(p), z - 2); vec2 u = p - vec2(i);\n"
  "  return mix(mix(texelFetch(am, i, 0).rgb, texelFetch(am, i + ivec2(1, 0), 0).rgb, u.x), mix(texelFetch(am, i + ivec2(0, 1), 0).rgb, texelFetch(am, i + ivec2(1, 1), 0).rgb, u.x), u.y); }\n"
- "float mar(vec3 d, vec3 s, vec3 W, float n, float w) { return w * clamp((thk(deck(normalize(d + n * s)), W) - kp[2]) * 5.0, 0.0, 1.0); }\n"
+ // ..under a turn (kp[55]) the clouds fixed in the world, as sky.l's orb-thick lays them: d turned
+ // by kp[57..65], the map on each axis's plane, blended to each axis
+ "bool tn() { return kp[55] > 0.5; }\n"
+ "vec3 wd(vec3 d) { return d.x * vec3(kp[57], kp[58], kp[59]) + d.y * vec3(kp[60], kp[61], kp[62]) + d.z * vec3(kp[63], kp[64], kp[65]); }\n"
+ "float orb(vec3 w, vec3 W) { vec3 q = w * w; q *= q; q *= q; float t = 0.0;\n"
+ "  for (int k = 0; k < 3; k++) { float a = w[(k + 1) % 3], b = w[(k + 2) % 3], o = (w[k] < 0.0 ? 37.0 : 0.0) + 11.0 * float(k);\n"
+ "   t += q[k] * thk(vec2(a * 4.5 + o, b * 4.5 - o), W); }\n"
+ "  return t / (q.x + q.y + q.z); }\n"
+ "float tk(vec3 d, vec3 W) { return tn() ? orb(wd(d), W) : thk(deck(d), W); }\n"
+ "float mar(vec3 d, vec3 s, vec3 W, float n, float w) { return w * clamp((tk(normalize(d + n * s), W) - kp[2]) * 5.0, 0.0, 1.0); }\n"
  "vec3 skyc(vec3 d) {\n"
- "  float dy = d.y, up = clamp(dy, 0.0, 1.0), fp = kp[47] * 1800.0 / (dlow(dy) * 400.0);\n"
+ "  bool T = tn(); float dy = d.y, dh = T ? abs(dy) : dy, up = clamp(dh, 0.0, 1.0), fp = T ? kp[47] * 4.5 : kp[47] * 1800.0 / (dlow(dy) * 400.0);\n"
  "  vec3 q = vec3(2.0, 4.6, 0.4) * fp, W = 1.0 / (1.0 + q * q);\n"
  "  float sd = 0.2 * sqrt(0.49 * (1.0 - W.x * W.x) + 0.09 * (1.0 - W.y * W.y) + 0.0324 * (1.0 - W.z * W.z));\n"
  "  vec3 dark = vec3(0.012, 0.016, 0.04) + 0.06 * (1.0 - up) * vec3(0.6, 0.45, 0.3);\n"
- "  float hk = clamp(1.0 - dy / 0.06, 0.0, 1.0); vec3 s = vec3(kp[9], kp[10], kp[11]);\n"
- "  float th = thk(deck(d), W), od = mar(d, s, W, 0.012, 0.6) + mar(d, s, W, 0.03, 0.8) + mar(d, s, W, 0.06, 1.0) + mar(d, s, W, 0.11, 1.2), mu = dot(d, s), day = kp[12], tw = kp[13], oc = kp[18], sm = kp[25], ed = kp[2];\n"
+ "  float hk = clamp(1.0 - dh / 0.06, 0.0, 1.0); vec3 s = vec3(kp[9], kp[10], kp[11]); float hi = T ? kp[56] : s.y, hu = clamp((hi + 0.005) / 0.05, 0.0, 1.0);\n"
+ "  float ay = T ? dy + (hi - s.y) * (1.0 - abs(dy)) : dy; vec3 A = air(vec3(d.x, ay, d.z), s, T ? sqrt(ay * ay + 0.04) : ay);\n"
+ "  float th = tk(d, W), od = mar(d, s, W, 0.012, 0.6) + mar(d, s, W, 0.03, 0.8) + mar(d, s, W, 0.06, 1.0) + mar(d, s, W, 0.11, 1.2), mu = dot(d, s), day = kp[12], tw = kp[13], oc = kp[18], sm = kp[25], ed = kp[2];\n"
  "  vec3 sunc = vec3(kp[15], kp[16], kp[17]), amb = vec3(kp[19], kp[20], kp[21]);\n"
- "  float disc = clamp((mu - 0.9995) * 4000.0, 0.0, 1.0) * clamp(0.5 + 300.0 * dy, 0.0, 1.0);\n"
- "  vec3 sky0 = (1.0 - day) * dyed(dark) + mix(dyed(air(d, s)), air(d, s), kp[36] > 0.5 ? 1.0 : 0.6 * tw) + 3.0 * disc * kp[14] * sqrt(sunc);\n"
+ "  float disc = clamp((mu - 0.9995) * 4000.0, 0.0, 1.0) * (T ? 1.0 : clamp(0.5 + 300.0 * dy, 0.0, 1.0));\n"
+ "  vec3 sky0 = (1.0 - day) * dyed(dark) + mix(dyed(A), A, kp[36] > 0.5 ? 1.0 : 0.6 * tw) + 3.0 * disc * kp[14] * sqrt(sunc);\n"
  "  float core = clamp((th - ed) * 5.0, 0.0, 1.0), own = od + 0.6 * core, li = 0.65 * exp(-0.9 * own) + 0.35 * exp(-0.25 * own) + 0.9 * (1.0 - core) * exp((mu - 1.0) * 9.0);\n"
  "  float body = (kp[24] == 1.0 ? 0.8 : 1.0) * (1.0 - 0.45 * sm)\n"
  "   * (1.0 - 0.6 * sm * clamp((th - 0.3) * 2.2, 0.0, 1.0) + 0.5 * sm * clamp((0.4 - th) * 3.0, 0.0, 1.0));\n"
- "  vec3 cd = dyed(body * ((0.95 - 0.35 * core - 0.2 * oc * core) * amb + li * clamp((s.y + 0.005) / 0.05, 0.0, 1.0) * (1.0 - 0.6 * oc) * (0.75 + 0.3 * s.y) * sunc\n"
+ "  vec3 cd = dyed(body * ((0.95 - 0.35 * core - 0.2 * oc * core) * amb + li * hu * (1.0 - 0.6 * oc) * (0.75 + 0.3 * hi) * sunc\n"
  "   + tw * (0.3 + 0.7 * li) * vec3(0.5, 0.22, 0.14) + 0.8 * (1.0 - day) * vec3(0.06, 0.05, 0.045)));\n"
  "  float sg = kp[26] > 0.5 ? clamp(1.0 - 1.6 * dy, 0.0, 1.0) : 1.0, hz = clamp(1.2 * kp[22], 0.0, 1.0);\n"
- "  float x = max(0.0, th - ed); cd += kp[14] * (3.0 * disc * exp(-18.0 * x) + clamp((s.y + 0.005) / 0.05, 0.0, 1.0) * 0.6 * exp(-8.0 * x) * exp((mu - 1.0) * 120.0)) * sqrt(sunc);\n"
+ "  float x = max(0.0, th - ed); cd += kp[14] * (3.0 * disc * exp(-18.0 * x) + hu * 0.6 * exp(-8.0 * x) * exp((mu - 1.0) * 120.0)) * sqrt(sunc);\n"
  "  float g = clamp(0.5 + (th - ed) / sqrt(0.0016 + 2.0 * sd * sd), 0.0, 1.0);\n"
  "  return smogby(mix(sky0, cd, clouded(g + 0.85 * hk * (hz - g))), sg); }\n"
  "float lit(int i, int j, float z) { return i < 0 || j < 0 || i >= ss.x || j >= ss.y || z <= texelFetch(sm, ivec2(i, j), 0).r ? 1.0 : 0.0; }\n"
@@ -367,7 +386,7 @@ static char const fsrc[] =
  "  if (d >= 1.0 + w || t <= 0.0) continue;\n"
  "  v *= smoothstep(0.0, 1.0, (d - (1.0 - w)) / (2.0 * w)); }\n"
  " if (shd[1] > 0.0) { vec4 l = vec4(lp, 1.0); float x = dot(vec4(shd[2], shd[3], shd[4], shd[5]), l), z = dot(vec4(shd[6], shd[7], shd[8], shd[9]), l);\n"
- "  v += (1.0 - v) * smoothstep(0.0, 1.0, 2.0 * (1.25 - length(vec2(x, z)))); }\n"
+ "  v += (1.0 - v) * shd[1] * smoothstep(0.0, 1.0, 2.0 * (1.25 - length(vec2(x, z)))); }\n"
  " return v; }\n"
  "#if defined(FETCH_EXT)\n"
  "inout vec4 o; vec4 o1;\n"
@@ -381,14 +400,16 @@ static char const fsrc[] =
  "out vec4 o; vec4 o1;\n"
  "#endif\n"
  "void main(){ vec3 C = col, S = scol; float E = uv.x;\n"
- " if (mode == 5 && skm != 0) { float U = (gl_FragCoord.x - 0.5 * kp[48]) / kp[46], V = (0.5 * kp[49] - gl_FragCoord.y) / kp[46];\n"
- "  C = skyc(normalize(vec3(kp[43], kp[44], kp[45]) + U * vec3(kp[37], kp[38], kp[39]) + V * vec3(kp[40], kp[41], kp[42]))), S = vec3(0.0); }\n"
+ " bool shut = false; if (mode == 5 && skm != 0) { if (floor(texelFetch(fbt, ivec2(gl_FragCoord.xy), 0).a * 255.0 + 0.5) > 192.0) discard; float U = (gl_FragCoord.x - 0.5 * kp[48]) / kp[46], V = (0.5 * kp[49] - gl_FragCoord.y) / kp[46];\n"
+ "  vec3 d = normalize(vec3(kp[43], kp[44], kp[45]) + U * vec3(kp[37], kp[38], kp[39]) + V * vec3(kp[40], kp[41], kp[42])); shut = !opened(d); C = shut ? vec3(0.0) : skyc(d), S = vec3(0.0); }\n"
  " vec3 c = (C + S * (sun != 0 ? moon(vis()) : mode == 5 ? clamp(0.5 + E, 0.0, 1.0) : 1.0)) * 255.0, t = vec3(1.0); bool gl = mode >= 2;\n"
  " if (cls != 0) { float d = texelFetch(lz, ivec2(gl_FragCoord.xy), 0).r, z = gl_FragCoord.z;\n"
  "  if (cls == 1 ? !(d < 1.0 && z > d) : !(d >= 1.0 || z < d)) discard; }\n"
  " if (has != 0) { vec4 k = texture(tx, uv / ts); if (k.a < 0.5) discard; if (gl) t = k.rgb; else c *= k.rgb; }\n"
  " if (fz.y > 0.0) { float f = clamp((w - fz.x) * fz.y, 0.0, 1.0); if (gl) c -= c * f, t += (1.0 - t) * f; else if (mode == 1) c -= c * f; else c += (fog - c) * f; }\n"
  " if (tone > 0.0) c = 255.0 * (1.0 - exp(-tone * c / 255.0));\n"
+ // ..a sky asked a pixel at a time veiled as it shows, toward the veil's own colour
+ " if (mode == 5 && skm != 0 && kp[54] > 0.0 && !shut) c = mix(c, 255.0 * vec3(kp[51], kp[52], kp[53]), kp[54]);\n"
  " if (mode == 1 && rq > 0.0) { float q = max(1.0 - dot(uv, uv) * rq, 0.0); c *= q * q * q * q; }\n"
  " if (mode == 1 && gz.w > 0.0) { float d = texelFetch(dz, ivec2(gl_FragCoord.xy), 0).r * 2.0 - 1.0;\n"
  "  if (d > -1.0 && d < 1.0) c *= clamp((2.0 * gz.x * gz.y / (gz.y + gz.x - d * (gz.y - gz.x)) - w + gz.z) / gz.w, 0.0, 1.0); }\n"
@@ -565,7 +586,7 @@ static int setup(struct helper *H, int x) {
  glUniform1i(glGetUniformLocation(H->prog, "dz"), 6);
  glUniform1i(glGetUniformLocation(H->prog, "ov5"), 7); H->u_sp = glGetUniformLocation(H->prog, "sp");
  glUniform1i(glGetUniformLocation(H->prog, "cm"), 8); glUniform1i(glGetUniformLocation(H->prog, "am"), 9);
- H->u_kp = glGetUniformLocation(H->prog, "kp"); H->u_skm = glGetUniformLocation(H->prog, "skm"); H->u_csh = glGetUniformLocation(H->prog, "csh");
+ H->u_kp = glGetUniformLocation(H->prog, "kp"); H->u_skm = glGetUniformLocation(H->prog, "skm"); H->u_csh = glGetUniformLocation(H->prog, "csh"); H->u_opn = glGetUniformLocation(H->prog, "opn");
  glPixelStorei(GL_PACK_ALIGNMENT, 4); glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
  glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS);
  return 1; }
@@ -918,9 +939,9 @@ static void cmd_air(struct helper *H, int w, int h, size_t off) {
  glActiveTexture(GL_TEXTURE0);
  dprintf(H->out, "ok\n"); }
 static void cmd_skyp(struct helper *H, int n, size_t off) {
- float const *p = n >= 50 && n <= 64 ? (float const*) bytes(H, off, 4 * (size_t) n) : NULL;
+ float const *p = n >= 50 && n <= 208 ? (float const*) bytes(H, off, 4 * (size_t) n) : NULL;
  if (!p) { dprintf(H->out, "err skyp args\n"); return; }
- memcpy(H->kp, p, 4 * (size_t) n);
+ memset(H->kp, 0, sizeof H->kp); memcpy(H->kp, p, 4 * (size_t) n);
  H->nkp = n;
  dprintf(H->out, "ok\n"); }
 static void cmd_sky(struct helper *H, int id, double tone, double const *e) {
@@ -1196,7 +1217,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
  // ..the clouds' shadows, where the sky is asked a pixel at a time
  int const cs = H->spend && H->sky < 0 && H->cmt && H->nkp >= 51 && H->kp[50] > 0;
  glUniform1f(H->u_csh, cs ? 1 / H->kp[50] : 0);
- if (cs) glUniform1fv(H->u_kp, 51, H->kp), glActiveTexture(GL_TEXTURE8), glBindTexture(GL_TEXTURE_2D, H->cmt), glActiveTexture(GL_TEXTURE0);
+ if (cs) glUniform1fv(H->u_kp, 66, H->kp), glActiveTexture(GL_TEXTURE8), glBindTexture(GL_TEXTURE_2D, H->cmt), glActiveTexture(GL_TEXTURE0);
  int glassy = 0;
  for (int pass = 0; pass < 2; pass++) {
   if (pass) lap(H, T_SOLID);
@@ -1266,7 +1287,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
   else {
    static float const id4[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
    glUniformMatrix4fv(H->u_m, 1, 1, id4); glUniform3f(H->u_off, 0, 0, 0); glUniform2f(H->u_uvo, 0, 0);
-   glUniform1fv(H->u_kp, 51, H->kp); glUniform1i(H->u_skm, 1);
+   glUniform1fv(H->u_kp, 66, H->kp); glUniform4fv(H->u_opn, 34, H->kp + 66); glUniform1i(H->u_skm, 1);
    glActiveTexture(GL_TEXTURE8); glBindTexture(GL_TEXTURE_2D, H->cmt); glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D, H->amt); glActiveTexture(GL_TEXTURE0);
    glBindVertexArray(H->fva); glDrawArrays(GL_TRIANGLES, 0, 3);
    glUniform1i(H->u_skm, 0); glUniformMatrix4fv(H->u_m, 1, 1, m); }

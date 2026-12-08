@@ -4,6 +4,7 @@
 (borrow 'quay)
 (borrow 'mesh)
 (borrow 'view)     ; pi
+(borrow 'lore)     ; deep-text
 (borrow '(sky json lore))
 (: W 40 H 24 white [1.0 1.0 1.0]
    (mh-cat l) (foldr (+) () l)
@@ -272,5 +273,41 @@
    dk (filter (i \ fb i != fno i) ^(40 * 24))
  (test (dk != ()) (all (i \ fb i < fno i) dk) (all (i \ (i % 40) > 20) dk) (all (i \ fsp i = fno i) ^(40 * 24))))
 
+; the pens in C as in love: the 256 palette's, colours over and under 0 to 1, greys, each
+; dither; and 24-bit ones off a frame's words, a bare pixel's -1 among them
+(: n 4000 (fr x) (x - floor x) i (iota n)
+   c [(fr (i * 0.6180339) * 1.4 - 0.2) (fr (i * 0.4142135) * 1.4 - 0.2) (fr (i * 0.7320508) * 1.4 - 0.2)]
+   gr (fr (i * 0.3819660)) g3 [gr gr (gr + 0.01)] bay (view-bayer 80 50)
+   (test (aall (view-cube-pens c bay = cube-pens-l c bay)) (aall (view-cube-pens c 0.5 = cube-pens-l c 0.5))
+         (aall (view-cube-pens g3 bay = cube-pens-l g3 bay))
+         (: fr (i * 2654435761 % 16777216 - (i % 7 = 0)) (aall (view-deep-frame-pens fr = view-deep-pens (mesh-flat fr))))
+         (aall (view-cube-pens [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay = cube-pens-l [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay))))
+; ..and the 24-bit text in C as in love: runs of one pen, either half alone changing, a band's
+; ascii over a row and one past its edge, an odd height, and a band of more than ascii left to love
+(: w 37 h 11 i (iota (w * h)) px (i * 7919 % 9 // 3 * 70001 % 262144)
+   bs {1 [3 "hud 12:00" 5 262143] 4 [30 "past the edge" 0 4095]} bu {2 [1 "café" 1 2]}
+   (test (view-deep-frame w h px {} = view-deep-frame-l w h px {}) (view-deep-frame w h px bs = view-deep-frame-l w h px bs)
+         (view-deep-frame w h px bu = view-deep-frame-l w h px bu)
+         (deep-text w h px (map (y \ bs y) ^(h // 2)) = view-deep-frame-l w h px bs)
+         (deep-text w h px (map (y \ bu y) ^(h // 2)) = ()) (deep-text w h (i * 1.0) [] = ())))
+; ..and glows laid in C as in love: plain glows, tints past 33554431, a lit pixel among them,
+; colours one word or a tray, and indices off the frame left to love
+(: n 3000 i (iota n) f (i * 2654435761 % 100663296 - 67108864) t (i * 40503 % 16777216)
+   S (iota (f < 0)) s (S * 69069 % 16777216) G (peep f S 0 @ F ((F < 0) * (-1 - F)))
+   (test (aall (glow-into t f S s = pin t S (mesh-glowed s G))) (aall (glow-into f f S 1193046 = pin f S (mesh-glowed (S * 0 + 1193046) G)))
+         (aall (glow-into t f (iota 9) 4660 = pin t (iota 9) (mesh-glowed (iota 9 * 0 + 4660) (peep f (iota 9) 0 @ F ((F < 0) * (-1 - F))))))
+         (glow-into t f (abut [S (gem-tray [1] [n])]) s = ()) (glow-into t f S 0.5 = ())))
+; ..and the sky's pixels in C as in love: their directions through a turned and tilted eye,
+; their tone as words, and stars found among them by search
+(: v (mesh-eye 97 61 [1.0 1.6 -2.0] 0.7 0.3 0.1 1.1 0.05 100.0) w (v 'w) h (v 'h) n (w * h)
+   ix (iota ((iota n * 7 % 5) < 2)) foc (w / 2.0 / tan (v 'fov / 2.0)) r (v 'r) u (v 'u) f (v 'f)
+   U ((ix % w + 0.5 - w / 2.0) / foc) V ((h / 2.0 - (ix // w + 0.5)) / foc)
+   x (f 0 + U * r 0 + V * u 0) y (f 1 + U * r 1 + V * u 1) z (f 2 + U * r 2 + V * u 2) l (sqrt (2 x + 2 y + 2 z))
+   d (mesh-dirs v ix) c [(ix * 0.0013) (ix % 17 * 0.11) (ix % 5 * 0.7 - 0.2)]
+   (q j) (int (min 1.0 (max 0.0 (1.0 - exp -(2.1 * c j))) * 255.0 + 0.5))   ; vec's sat
+   sp (iota 200 * 37 - 900 @ t (int t))
+   (test (aall (d 0 = x / l)) (aall (d 1 = y / l)) (aall (d 2 = z / l))
+         (aall (tone-words 2.1 c = ((q 0 << 16) | (q 1 << 8) | q 2)))
+         (aall (rank-in ix sp = peep (pin (iota n * 0 - 1) ix (iota #ix)) sp -1)) (rank-in (rev ix) sp = ())))
 (test_fin ())
 (puts "mesh: ok\n")

@@ -37,7 +37,6 @@
    gx (eye 0 + t * dx) gz (eye 2 + t * dz)
    e 0.05 hy0 (hill gx gz)
    nrm (unit [(hy0 - hill (gx + e) gz) e (hy0 - hill gx (gz + e))])
-   _ (pins st 'nx (nrm 0) 'ny (nrm 1) 'nz (nrm 2) 'dist t)
    ; ..and the sky through a lens: each column's sky rows span horizon to overhead, and across,
    ; sunrise to sunset, so the sun rises off the hilltops and crosses the picture. kc the
    ; column's sky rows
@@ -51,6 +50,8 @@
    G (iota gnd) S (iota sky) (sr k) (peep (st k) S 0.0)
    (pins st 'w w 'h h 'cy cy 'foc (w / 2.0) 'dx dx 'dy dy 'dz dz 'gnd gnd
             'gx gx 'gz gz 'G G 'S S 'stars-h -99.0 'alb (land (peep gx G 0.0) (peep gz G 0.0))
+            ; ..the land's own pixels' normals and haze, which nothing after this moves
+            'gn (map (k \ peep (nrm k) G 0.0) ^3) 'far (1.0 - exp -(peep t G 0.0 / 160.0))
             'rays (sky-rays () (sr 'sdx) (sr 'sdy) (sr 'sdz) (eye 0) (eye 2) 0.0)
             'quarters (: q (S % w % 2 + S // w % 2 * 2)
                          (map (k \ iota (q = k) @ Q [Q (sky-rays () (peep (sr 'sdx) Q 0.0) (peep (sr 'sdy) Q 0.0) (peep (sr 'sdz) Q 0.0) (eye 0) (eye 2) 0.0)]) [0 3 1 2]))
@@ -189,7 +190,7 @@
    ; the sky behind, and the dirt under, each where it shows
    hv (sky-colour-thick lt wx (st 'rays) sim (thick-kept st lt wx sim))
    alb (st 'alb)
-   nx (only G (st 'nx)) ny (only G (st 'ny)) nz (only G (st 'nz))
+   nx (st 'gn 0) ny (st 'gn 1) nz (st 'gn 2)
    ; ..the shadows, the blades' points thrown down the sun onto the dirt
    sunup (0.02 < s 1)
    fd (st 'field) c (g 'c)
@@ -219,7 +220,7 @@
    nd (max 0.0 (nx * s 0 + ny * s 1 + nz * s 2))
    irr (sky-irr lt (0.95 * (0.55 + 0.45 * ny)) ((1 - shg) * lt 'sunk * nd))
    ; ..and the far hills paling into the air
-   far (1.0 - exp -(only G (st 'dist) / 160.0))
+   far (st 'far)
    hazec (sky-irr lt 1.05 (0.2 * lt 'sunk))
    gc (cmix (cm alb irr) hazec far)
 
@@ -264,7 +265,9 @@
    (mu-of p) (: qx (p 0 - eye 0) qy (p 1 - eye 1) qz (p 2 - eye 2) d (sqrt (2 qx + 2 qy + 2 qz))
                 ((qx * s 0 + qy * s 1 + qz * s 2) / d))
    dry0 (net rwt / max 1 n * 0.6)
-   fcol (shade (green (fd 'hue) fu dry0 0.0) fu (mu-of fp))
+   ; ..the meadow's green kept until the row's wilt moves it
+   fg (peep st 'fgreen () @ q (two? q && q 0 = dry0 ? (q 1) (green (fd 'hue) fu dry0 0.0 @ c (pin st 'fgreen [dry0 c], c))))
+   fcol (shade fg fu (mu-of fp))
    rcol0 (shade (green (rf rme * 0.8) u (rf rwt) 0.0) u (mu-of rp))
    rcol (cmix rcol0 (c+ (c* 1.4 rcol0) (c* (0.3 + 0.7 * lt 'day) [0.05 0.12 0.0])) (rf rme))
    fi (to-screen st fp 0) ri (to-screen st rp 0)   ; ..you are a pixel wider, so you read among the rest
