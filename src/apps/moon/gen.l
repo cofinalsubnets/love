@@ -5308,6 +5308,7 @@
           'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
+       _ (2 ** (8 * wsize g - 1) @ m (pin g 'nmlim [-m m]))   ; a word's signed bounds [lo hi), for nm
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never
        ainls (two? xtra && 5 < #xtra ? (xtra 5))
