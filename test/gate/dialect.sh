@@ -40,6 +40,10 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
   for o in gas moon; do readelf -rW $d/mod.$o.o | awk '/R_X86/ {print $1, $3, $5, $6, $7}' | sort > $d/mod.$o.r; done
   cmp -s $d/mod.gas.r $d/mod.moon.r || { echo "FAIL test/holo/dialect: modified symbols' relocations"; diff $d/mod.gas.r $d/mod.moon.r; exit 1; }
   echo "test/holo/dialect: $(wc -l < $d/mod.gas.r) modified symbols' relocations as gas lays them"
+  # utf-8 names, bare in at&t and quoted in intel: the symbols gas lays
+  as --64 -o $d/ucn.gas.o $d/att/138-ucn.s && $love mooncc -c $d/intel/138-ucn.s -o $d/ucn.moon.o || exit 1
+  for o in gas moon; do readelf -sW $d/ucn.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $3, $4, $5, $8}' | sort > $d/ucn.$o.s; done
+  cmp -s $d/ucn.gas.s $d/ucn.moon.s || { echo "FAIL test/holo/dialect: utf-8 names' symbols"; diff $d/ucn.gas.s $d/ucn.moon.s; exit 1; }
 fi
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l

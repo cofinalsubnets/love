@@ -413,14 +413,16 @@
     (? (atom? fs) ()
        (two? >fs && <fs = ['raw [240]] && <>fs 0 = 'raw) (['raw (gx-lockin (fs 1 1))] . gx-lock >>fs)
        (<fs . gx-lock >fs))
-   (gx-exactm md tgt src)
+   (gx-exactm md tgt src) (gx-exacti md tgt (att-read src))
+   ; ..of items read in either dialect
+   (gx-exacti md tgt its)
     ; both refusing, as-instrm's word stands: it names the instruction, the template lane an operand
     (gx-lock (catmap (it \ (? (<it != 'op) (gx-item it)
                      (gx-jx md tgt it @ j (two? j ? [j]
                         (trap (i \ [['raw (as-instrm md i)]]) it
                               (\ a b (md != gx-md tgt ? (scare a b)
                                        (trap (i \ (g32? tgt ? (gx-w32 (gx-item i)) (gx-item i))) it (\ _ _ (scare a b))))))))))
-            (gx-locals (att-read src))))
+            (gx-locals its)))
 
    ;; a64, the ARM dialect: dst first, xN/wN/sp/xzr, #imm, [base, #off], b.cond.
    ;; operands: (reg rN w) | (imm n) | (mem base off) | (memw base off), pre-indexed |
@@ -1837,9 +1839,10 @@
                        (go j (acc + snip s i j))))
                  (go (i + 1) (acc + string c)))))
        (go 0 ""))
-   ; a leading `name:`'s colon, or -1
+   ; a leading `name:`'s colon, or -1; the name may be quoted, as gcc's intel text spells it
    ; (blanks may stand before it: cpp spaces a macro's `0 :`)
-   (gf-labat s) (: n #s j ((: (g j) (j < n && gidc? (s j) ? (g (j + 1)) j)) 0)
+   (gf-labat s) (: n #s q (0 < n && s 0 = 34 ? (xa-idx (snip s 1 n) 34) -1)
+                   j (0 <= q ? (q + 2) ((: (g j) (j < n && gidc? (s j) ? (g (j + 1)) j)) 0))
                    k ((: (g k) (k < n && blank? (s k) ? (g (k + 1)) k)) j)
                    (0 < j && k < n && s k = 58 ? k -1))
    ; a directive's name runs to its identifier's end: a .S line spells `.long((x)-.)` unspaced
@@ -2166,7 +2169,7 @@
                     (pin secs nm [<r <>r (revcat fs <>>r)]))
        (flush _) (st 'run @ r
                     (two? r ? (xa-join "\n" (rev r) @ t
-                                 (pin st 'run (), emit (gx86? tgt ? (map jxsite (gx-exactm (st 'md) tgt t)) (gas-text tgt t))))
+                                 (pin st 'run (), emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt ((peep st 'syn 0 ? intel-read att-read) t))) (gas-text tgt t))))
                        0))
        ; a 'jx's site, a name settle's offsets keep
        (jxsite f) (two? f && <f = 'jx ?
@@ -2295,9 +2298,9 @@
               ; what the pre-pass left: an alias, or a value over labels only .size reads. the
               ; kernel's SYM_END sizes f by `.set .L__sym_size_f, .-f`: f's end label lays here
               (elem mn '(".set" ".equ"))
-               (: v (cats (split " " (xa-trim <>xs)))
+               (: v (xa-unquote (cats (split " " (xa-trim <>xs))))
                   (? (gf-ident? v) (pin st 'alias ([(xa-unquote <xs) (xa-unquote <>xs)] . peep st 'alias ()))
-                     (starts? (xa-unquote <xs) ".L__sym_size_" && starts? v ".-") (emit [['label (fn-end (snip v 2 #v))]])
+                     (starts? (xa-unquote <xs) ".L__sym_size_" && starts? v ".-") (emit [['label (fn-end (xa-unquote (snip v 2 #v)))]])
                      ; over labels: its tokens, `.` a label here, for the words laid once layout holds
                      (any (t \ <t = 'lref || <t = 'sym) (gtoks <>xs))
                       (: k (peep st 'sxs 0) here (pfx + ".Lset" + show k)
@@ -2379,13 +2382,17 @@
               (elem mn '(".code16" ".code16gcc" ".code32" ".code64"))
                (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16)) (scare 'gas-directive mn))
               (elem mn '(".ltorg" ".pool")) (pool (st 'cur))
+              ; the x86 syntax the lines after it are in
+              (elem mn '(".intel_syntax" ".att_syntax"))
+               (gx86? tgt && elem (xa-trim rest) ["" (mn = ".att_syntax" ? "prefix" "noprefix")]
+                ? (pin st 'syn (mn = ".intel_syntax")) (scare 'gas-directive (mn + " " + rest)))
               (scare 'gas-directive mn)))
        (line s0)
         (xa-trim s0 @ s
            (0 = #s ? 0
               (gf-labat s @ c
                  (? (0 <= c)
-                    (xa-trim (snip s 0 c) @ l
+                    (xa-unquote (xa-trim (snip s 0 c)) @ l
                        (flush 0,
                         xa-allof? l digit? 0 ?
                           (: n (gdecv l) k (1 + peep lc n 0) (pin lc n k,
@@ -2406,7 +2413,7 @@
        (dline t)
         (: os (xa-ops (xa-rest t)) c (foldl (\ a o (two? a ? a (dcut o @ d (two? d && diff? (d 1) ? d ())))) () os)
            (sent bs) ((: (g j) (? (j + 4 > #bs) () (snip bs j (j + 4) = [120 86 52 18]) j (g (j + 1)))) 0)
-           (? (!(gx86? tgt) || atom? c) ()
+           (? (!(gx86? tgt) || peep st 'syn 0 || atom? c) ()
               (trap (_ \ (gx-exactm (st 'md) tgt t)) 0 (\ _ _ ()) @ ok
                  ; an immediate read as one name is no constant: push takes `a-b` whole
                  (two? ok && !(c 0 = "$" && any (f \ <f != 'raw || !(all charm? <>f)) ok) ? ()
@@ -2436,7 +2443,7 @@
        sxn (foldl (\ t l (xa-trim l @ u
                             (0 < #u && u 0 = 46 ?
                                (gf-dsplit u @ (mn r) (xa-oplist r @ xs
-                                  (elem mn '(".set" ".equ")) && two? >xs && !(gf-ident? (xa-trim <>xs))
+                                  (elem mn '(".set" ".equ")) && two? >xs && !(gf-ident? (xa-unquote (xa-trim <>xs)))
                                    && !(starts? (xa-unquote <xs) ".L__sym_size_")
                                    && any (k \ <k = 'lref || <k = 'sym) (gtoks <>xs) ? (pin t (xa-trim <xs) 1) t))
                                t)))
