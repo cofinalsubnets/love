@@ -163,6 +163,13 @@
        (synth-cell st w h (12 * cw) (y0 - 1) = ()) (synth-cell st w h (31 * cw) y0 = 31)
        (l1 = 1) (l2 = 0)))
 
+; the strip's first key, 0, lets go like any other
+(: w 640 h 400 st (synth-new ()) y0 (synth-trows * 16 + 16)
+   _ (synth-wlay st w h)
+   _ (synth-wstep st ['press 1 3 (y0 + 10)]) t1 (st 'tk) h1 (#(st 'hv))
+   _ (synth-wstep st ['release 1 3 (y0 + 10)])
+ (test (t1 = 0) (h1 = 1) (st 'tk = ()) (#(st 'hv) = 0)))
+
 ; the window's buffer, under the keys: ctrl-w w goes between them, a click on the buffer gives
 ; it the keys; there the keys type, esc is vi's, :send sends; enter on the keys sends it too
 (: w 640 h (synth-top + 320) win {'w w 'h h 'paper (cask (w * h * 4))} st (synth-new ())
