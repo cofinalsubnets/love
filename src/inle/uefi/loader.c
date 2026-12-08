@@ -19,7 +19,6 @@ extern u8 efi_back[];
 extern uintptr_t efi_call_on(void *top, void *fn, uintptr_t a, uintptr_t b, uintptr_t c);
 
 #define HHDM 0xffff800000000000ull
-#define GUESTHEAP 0x80000000u    // a memory type from the OS loaders' range: the guest's heap
 
 static u8
  lip_guid[16] = {0xa1,0x31,0x1b,0x5b,0x62,0x95,0xd2,0x11,0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b},
@@ -78,7 +77,7 @@ static void kcmdline(void *root, struct k_boot *kb) {
  kb->cmdline[i] = 0; }
 
 // the guest's heap: one allocation, most of the largest free run below 4G (both hhdms end
-// there), in a type a native boot it chains to counts as free
+// there), LoaderData, which any OS it starts counts as free
 static u64 stayheap(void *handle, struct k_boot *kb) {
  efi_call(bs[32], 0, 0, 0, 0, 0);                      // the boot manager's watchdog off
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0, best = 0, bestn = 0;
@@ -94,7 +93,7 @@ static u64 stayheap(void *handle, struct k_boot *kb) {
  // under 1G (dragonfly's trampoline) gets them there, clear of a kernel it lays at 2M on
  u64 n = bestn - 65536;
  best += 65536 * 4096ull;
- if (efi_call(bs[5], 2, GUESTHEAP, n, (u64) &best, 0)) return die("no pages for the heap");
+ if (efi_call(bs[5], 2, 2, n, (u64) &best, 0)) return die("no pages for the heap");
  kb->ram_n = 1, kb->ram[0].base = best, kb->ram[0].len = n * 4096;
  kb->efi_st = sys, kb->efi_image = handle, kb->efi_call = efi_call6, kb->efi_back = efi_back;
  kb->efi_call_on = efi_call_on;
@@ -352,8 +351,10 @@ u64 efi_main(void *handle, void *st) {
 #endif
   return stay(handle, kb, entry); }
 
- // kboot.ram: conventional (7) only, so the heap never eats the tables or the kernel, and a
- // guest's heap, dead once efi_go jumps: this stack may be in it, but the kernel brings its own
+ // kboot.ram: conventional (7) and LoaderData (2), dead once efi_go jumps, a guest's heap among
+ // it: this stack may be in it, but the kernel brings its own. the kernel is LoaderCode, and our
+ // own image holds the tables efi_go runs on, so a LoaderData run touching it stays out
+ u64 imb = ((u64*) lip)[8], ims = ((u64*) lip)[9];
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0;
  if (efi_call(bs[7], (u64) &msz, (u64) mmap, (u64) &key, (u64) &dsz, (u64) &dvr))
   return die("GetMemoryMap failed");
@@ -364,8 +365,9 @@ u64 efi_main(void *handle, void *st) {
    return die("ExitBootServices refused twice"); }
  for (u64 o = 0; o + dsz <= msz; o += dsz) {
   u8 *d = mmap + o;
-  if (*(u32 *) d != 7 && *(u32 *) d != GUESTHEAP) continue;
+  u32 ty = *(u32 *) d;
   u64 pa = *(u64 *) (d + 8), np = *(u64 *) (d + 24);
+  if (ty != 7 && (ty != 2 || (pa < imb + ims && imb < pa + np * 4096))) continue;
   if (pa < 0x100000) continue;                         // low memory stays the firmware's
   if (pa >= 0x100000000ull) continue;                  // above the mapped 4G
   u64 pe = pa + np * 4096, wb = (hi + 0x1fffff) & ~0x1fffffull;
