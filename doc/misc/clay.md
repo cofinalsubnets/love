@@ -34,7 +34,7 @@ about C needs a semantics for it, and for general C that is a CompCert-sized job
 in reach is a shallow embedding of a narrow subset -- fixed-width integers, arrays without
 aliasing, no escaping pointers -- which fits the bignum limb helpers, already modelled
 against `Z` in `test/proof/rocq/big.v` and fuzzed by `big_drive`. the prover target is uu
-(`src/apps/uu.l`); rocq and lean are export legs, as `mx2coq.l`/`uu2coq.l` are.
+(`src/apps/uu.l`); rocq and lean are export legs, as `uu2coq.l`/`uu2lean.l` are.
 
 past that, differentials pay better than proofs. the compiler stays trusted whatever is
 proved about the datum, and every mooncc codegen bug in the run of five that prompted this
@@ -57,7 +57,7 @@ numbered as code comments cite them.
 0. **clay itself.** the node grammar as data (`clay-tags`), `clay-show`, `clay-ok?`.
 1. **G1**, the round-trip gate over `test/cc/`.
 2. **the dispatch matrices.** `mx.l` is the table; `mx.h` is laid from it through clay, and
-   `src/tools/mx2coq.l` reads the same table for `test/proof/rocq/mx.v`. `tools/mxdump.c`
+   `src/tools/mx2uu.l` reads the same table for `test/uumx.l`. `tools/mxdump.c`
    and its `$(CC)` step went.
    - 2b. the kind lattice (`enum q`, `KN`) laid into `kinds.h` from the grid's own roster.
    - 2c. the rep roster (`enum d`) split off it, so the exhaustive switches lost their

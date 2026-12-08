@@ -4,8 +4,8 @@
 ;
 ;   love src/tools/mx2uu.l > test/uumx.l        (or: make uumx)
 ;
-; the uu twin of src/tools/mx2coq.l, deriving the band partition the same way, so the two
-; exports cannot disagree about a band. a square is a grid, not a flat list: every walk rides
+; a band is a class of kinds with one row and column in both matrices. a square is a
+; grid, not a flat list: every walk rides
 ; `npred`, O(index) under the eager NbE. every kind and lane is emitted by name, so a bounded
 ; forall that stopped covering a grown roster cannot pass for the wrong reason.
 ;
@@ -41,7 +41,7 @@
 
    ; --- the noms the artifact wears ---
    (kn i) ("mx" + string (kinds i))                  ; mxkcharm ..
-   ; a lane's C prefix comes off: lvm_addn -> mxLaddn, matching mx.v's Laddn
+   ; a lane's C prefix comes off: lvm_addn -> mxLaddn
    (ln x) (string x @ t ("mxL" + (t @ ("lvm_" + r) r t)))
    lanes ((: (go rows acc)                           ; distinct lanes, appearance order
             (atom? rows ? (rev acc)
@@ -69,8 +69,7 @@
    _ (pl "; refresh with `make uumx`. love's `+` and `*` dispatch matrices as uu terms:")
    _ (pl "; a kind is its index in mx.l's enum roster (which IS the dispatch lattice), a")
    _ (pl "; lane its index in appearance order, a band its class id under row+column")
-   _ (pl "; equality across both matrices -- the partition src/tools/mx2coq.l derives too, off")
-   _ (pl "; the same datum, so the Rocq model and this one cannot disagree about a band.")
+   _ (pl "; equality across both matrices. uu2coq and uu2lean carry it to rocq and lean.")
    _ (pl "; test/uumxlaw.l then proves the laws OF this table -- the same love datum")
    _ (pl "; love.c's mx.h is laid from -- so a dispatch edit that breaks the band quotient,")
    _ (pl "; or the mirror symmetry, fails a proof at `make test`. Substrate: test/uu.l.")

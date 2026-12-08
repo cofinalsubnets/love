@@ -166,7 +166,7 @@
              'shlc 1 'rolc 1 'shrc 1 'sarc 1 'rorc 1
              'blkcpy 3 'blkz 2                ; avr's byte loops: (blkcpy d s n), (blkz d n)
              'jmp 1 'jmp8 1 'jmpr 1 'jmpm 2 'jmpt 3 'callr 1 'callm 2 'call 1 'raw 1 'lapool 1 'addpc 1 'l32r 2
-             'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'cmpc 2 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
+             'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'cmpc 2 'mid 3 'imulb 3 'imulbb 3 'cmpb 2 'addb 3 'subb 3 'andb 3 'orb 3 'xorb 3 'mulb 3 'lib 2 'negb 1 'notb 1 'shlb 2 'ldb 3 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
              'asis 1 'la 2 'lapm 2 'lal 3 'lalp 3 'lap 2 'laa 3 'lar 2 'lia 2 'ldseg 2 'pushl 1 'stseg 2 'segst 3 'segld 3 'pushseg 2 'popseg 2 'clz 2
              'shl 2 'shr 2 'sar 2 'rol 2 'ror 2 'ror4 2
              'lsl 3 'lsr 3 'asr 3 'mvn 2 'uxtb 2 'uxth 2 'uxtw 2 'sxtb 2 'sxth 2 'sxtw 2 'ubfx 4   ; the three-register twins, t32's ubfx
