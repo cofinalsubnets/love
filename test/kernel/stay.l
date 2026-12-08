@@ -74,6 +74,28 @@
    _ (bm-step c s3 27)
    (test (nil? (s3 'edit)) (nil? (s3 'pick))))          ; escape leaves it, the row's line kept
 
+; --- the line in hand: a cursor the keys move and edit at, the line wrapped to the screen
+(: c (bm-conf """(entry "arch" "/vmlinuz.efi" "rw quiet")""")
+   st (bm-new c "")
+   (keys l) (each l (bm-step c st))
+   _ (keys [101 -5 -2 -2 120])
+   _ (test (st 'edit = "rwx quiet") (st 'at = 3))      ; home, two rights, a byte put there
+   _ (keys [-1 -4])
+   _ (test (st 'edit = "rw quiet") (st 'at = 2))       ; delete takes the byte at the cursor
+   _ (keys [11 -1 21])
+   _ (test (st 'edit = "w") (st 'at = 0))              ; ^K cuts the rest, ^U what is before
+   _ (keys [127 -1])
+   _ (test (st 'edit = "w") (st 'at = 0))              ; nothing before, nothing taken
+   _ (keys (5 . map (_ \ 97) ^150))
+   f (bm-show c st 40 20)
+   _ (test (st 'at = 151) (st 'ew = 39) (0 <= findsub f "editing arch:")
+           (0 <= findsub f (string (map (_ \ 97) ^39))))  ; wrapped, not clipped
+   _ (keys [-8])
+   _ (test (st 'at = 112))                             ; up a row of the wrap
+   _ (keys [-9 -9])
+   _ (bm-step c st 13)
+   (test (st 'pick = [(c 'rows 0) ("w" + string (map (_ \ 97) ^150))])))
+
 ; --- the timeout: none at 0, the default once it runs out, a frame when the seconds move
 (: c0 (bm-conf """(timeout 0) (entry "a" "/a.efi" "x")""")
    s0 (bm-new c0 "")
