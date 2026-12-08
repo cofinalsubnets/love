@@ -415,6 +415,7 @@
                                         1 = t a && 2 = t b && 2 = #t)) ; distinct mints are distinct map keys
  (97 = ("abc" 0)) (294 = $"abc") (3 = #"abc") (4 = $3.9) (0 = $-3.9) (all id (abs @(-3 4) = @(3 4))) (5.0 = (norm @(3 4)))
  !(string 0) !!(string 1) (1 = #(string 0))          ; a NUL nets nothing, but (string 0) holds one byte
+ ("," = string 300) ("A" = string 65) ("-42" = show -42) ("(1 -2 3)" = show '(1 -2 3))   ; a low byte; signed decimals
  !(snip ("a" + 0) 1 2) (97 = $("a" + 0))        ; ..an all-NUL text is nothing
  ("bidden" = (snip "forbidden planet" 3 9)) !("hi" 9)
  ; an empty answer keeps its kind; only a non-text input answers 0

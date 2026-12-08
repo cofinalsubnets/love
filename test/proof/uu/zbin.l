@@ -335,3 +335,25 @@
  (defn zgspin (pi i bz v bz l (list bz) (list bz))
    (lam i v l (lif (list bz) (bzltb i bz0) l
                 (zglset (bztonat i) (bzland v (bzp (bpI (bpI (bpI (bpI (bpI (bpI (bpI bpH))))))))) l)))))
+
+; --- show and string of integers as bytes
+(test
+ ; show as bytes: an integer's decimal, a flat list "(a b)", a tray "@(a b)". the digit loop
+ ; runs on the bit count, which bounds the decimal digits
+ (defn zgdigs (pi n bz (list bz))
+   (lam n ((nat_rect (lam q (pi m bz (pi acc (list bz) (list bz))))
+             (lam m acc acc)
+             (lam k ih (lam m acc (lif (list bz) (bzeqb m bz0) acc
+                                    (ih (bzquot m (bzp (bpO (bpI (bpO bpH))))) (lcons bz (bzadd (bzp (bpO (bpO (bpO (bpO (bpI bpH)))))) (bzrem m (bzp (bpO (bpI (bpO bpH)))))) acc)))))
+             (succ (bzbits n)))
+           n (lnil bz))))
+ (defn zgshowz (pi n bz (list bz))
+   (lam n (lif (list bz) (bzeqb n bz0) (lcons bz (bzp (bpO (bpO (bpO (bpO (bpI bpH)))))) (lnil bz))
+            (lif (list bz) (bzltb n bz0) (lcons bz (bzp (bpI (bpO (bpI (bpI (bpO bpH)))))) (zgdigs (bzopp n))) (zgdigs n)))))
+ (defn zgsepz (pi l (list bz) (list bz))
+   (lam l (lrec bz (lam q (list bz)) (lnil bz)
+            (lam x t ih (lcat bz (zgshowz x) (lrec bz (lam q (list bz)) (lnil bz) (lam y u r (lcons bz (bzp (bpO (bpO (bpO (bpO (bpO bpH)))))) ih)) t))) l)))
+ (defn zgshowl (pi l (list bz) (list bz)) (lam l (lcons bz (bzp (bpO (bpO (bpO (bpI (bpO bpH)))))) (lcat bz (zgsepz l) (lcons bz (bzp (bpI (bpO (bpO (bpI (bpO bpH)))))) (lnil bz))))))
+ (defn zgshowt (pi l (list bz) (list bz)) (lam l (lcons bz (bzp (bpO (bpO (bpO (bpO (bpO (bpO bpH))))))) (zgshowl l))))
+ ; (string n): one byte, n's low eight bits
+ (defn zgsbyte (pi n bz (list bz)) (lam n (lcons bz (bzland n (bzp (bpI (bpI (bpI (bpI (bpI (bpI (bpI bpH))))))))) (lnil bz)))))

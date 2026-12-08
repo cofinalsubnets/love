@@ -41,7 +41,7 @@
      ("Z.abs" . 'bzabs) ("negb" . 'negb) ("true" . 'true) ("false" . 'false) ("Nat.iter" . 'bzit)
      ("appZ" . 'zgappZ) ("asum" . 'zgasum) ("aprod" . 'zgaprod) ("amax" . 'zgamax) ("amin" . 'zgamin)
      ("vscale" . 'zgvscale) ("srep" . 'zglsrep) ("iotaZ" . 'zgiotaZ) ("satZ" . 'zgsatZ) ("leqb" . 'zgleqb)
-     ("vaddt" . 'zgvaddt) ("sidx" . 'zgsidx) ("snip" . 'zgsnip) ("spin" . 'zgspin) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("vzip" . 'zgvzip) ("vmapl" . 'zgvmapl) ("vmapr" . 'zgvmapr) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
+     ("vaddt" . 'zgvaddt) ("sidx" . 'zgsidx) ("snip" . 'zgsnip) ("spin" . 'zgspin) ("vmeq" . 'zgvmeq) ("vquot" . 'zgvquot) ("vzip" . 'zgvzip) ("showz" . 'zgshowz) ("showl" . 'zgshowl) ("showt" . 'zgshowt) ("sbyte" . 'zgsbyte) ("vmapl" . 'zgvmapl) ("vmapr" . 'zgvmapr) ("hget" . 'zghget) ("uop" . 'zguop) ("uabs" . 'zguabs)
      ("umul" . 'zgumul) ("ulmul" . 'zgulmul) ("ueq" . 'zgueq) ("unet" . 'zgunet) ("ulop" . 'zgulop)
      ("uleq" . 'zguleq) ("insortby" . 'zginsortby) ("insort" . 'zginsort) ("lexltb" . 'zglexltb)
      ("gadd" . 'zggadd) ("gsub" . 'zggsub) ("gmul" . 'zggmul) ("gconj" . 'zggconj) ("geqb" . 'zggeqb)
@@ -182,7 +182,8 @@
                (string? <x) (all txtl? >x)                   ; a string applied to texts appends them
                (<x @ ('+ && len3? x) (txt? <>x && txt? <>>x)
                      ('* && len3? x) (txt? <>x && charm? <>>x)
-                     ('string && un2? x) (txtl? <>x)
+                     ('string && un2? x) (txtl? <>x || intv? <>x || <>x = ())
+                     ('show && un2? x) (showable? <>x)
                      (('nom || 'intern) && un2? x) (txt? <>x && #(ttl <>x) > 0)   ; "" interns to ()
                      ('snip && len4? x) (txt? <>x && intv? <>>x && intv? <>>>x)
                      ('pin && len4? x) (txt? <>x && intv? <>>x && intv? <>>>x)
@@ -191,16 +192,26 @@
    (tband x) (? (string? x) 1  (qnom? x) 0  (string? <x) 1
                 (<x @ '+ (tband <>x = 0 ? (tband <>>x) 1)   ; a string wins
                       ('* || 'snip || 'pin) (tband <>x)
+                      ('show || 'string) 1
                       ('nom || 'intern) 0
                       1))
    (ttl x) (? (string? x) (bytes x)
               (qnom? x) (bytes (show <>x))
               (string? <x) (foldl (\ a t ['app a (ttl t)]) (ttl <x) >x)
-              (<x @ '+ ['app (ttl <>x) (ttl <>>x)]
+              (<x @ 'show (tshow <>x)
+                    'string (? (intv? <>x) ["sbyte" (tv <>x)] (<>x = ()) (bytes "") (ttl <>x))
+                    '+ ['app (ttl <>x) (ttl <>>x)]
                     '* ["srep" ["Z.abs_nat" (tv <>>x)] (ttl <>x)]
                     'snip ["snip" (tv <>>x) (tv <>>>x) (ttl <>x)]
                     'pin ["spin" (tv <>>x) (tv <>>>x) (ttl <>x)]
                     (ttl <>x)))                             ; string, nom, intern: the spelling itself
+   ; show of an integer, the unit, a flat list of integers, or a rank-1 tray of them
+   (showable? y) (intv? y || y = () || qzlist? y || arrv? y || iotav? y)
+   (qzlist? y) (qlist? y && all whole? <>y || two? y && <y = 'list && two? >y && all whole? >y)
+   (tshow y) (? (intv? y) ["showz" (tv y)]
+                (y = ()) (bytes "()")
+                (qzlist? y) ["showl" (<y = 'list ? ('zl . map tv >y) (tl y))]
+                ["showt" (tl y)])
    ; a string applied to an index: its byte, or () outside it
    (sidx? x) (two? x && string? <x && un2? x && intv? <>x)
    (sidxin? x) (sidx? x && concrete-int? <>x && (ev <>x @ i (charm? i && 0 <= i && i < #<x)))
@@ -379,7 +390,8 @@
                                                              qnlist? <>x || lamform? <>x ||
                                                              (hasg? <>x && glist? <>x)))
                                (h = 'peep)  (len4? x && (hashv? <>x || listv? <>x) && intv? <>>x && intv? <>>>x)
-                               (lop? h)       (un2? x && (listv? <>x || qnlist? <>x || (h = 'net && intv? <>x)))
+                               (lop? h)       (un2? x && (listv? <>x || qnlist? <>x || (h = 'net && intv? <>x)
+                                                             || (h = 'tally && txt? <>x)))
                                (h = 'abs)   (un2? x && intv? <>x)
                                (elem h '(cap caup last)) (un2? x && lst? <>x)
                                (elem h '(foldl foldr))
@@ -412,7 +424,7 @@
                                         (listv? <>x || qnlist? <>x) ["satZ" ["asum" (tl <>x)]]
                                         ["satZ" (tv <>x)])  ; the preamble's clamp
                    (h = 'net)   (intv? <>x ? (tv <>x) ["asum" (tl <>x)])
-                   (h = 'tally) ["Z.of_nat" ["length" (tl <>x)]]
+                   (h = 'tally) ["Z.of_nat" ["length" (txt? <>x ? (ttl <>x) (tl <>x))]]
                    (h = 'max)  ["amax" (tl <>x)]
                    (h = 'min)  ["amin" (tl <>x)]
                    (h = 'prod) ["aprod" (tl <>x)]
