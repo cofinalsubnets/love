@@ -672,7 +672,7 @@
                     (op = '?)
                      (: ct (fbk ? (asafe 0 cl <as) (aguard (asafe 0 cl <as)))
                         (ct = 'bad ? 'bad
-                           (: ca (asafe tl 0 <>as)  cb (asafe tl 0 <>>as)      ; the arms are alternatives; either call poisons the sequel
+                           (: ca (asafe tl ct <>as)  cb (asafe tl ct <>>as)    ; each arm follows the test; either call poisons the sequel
                               (ca = 'bad || cb = 'bad ? 'bad (ca || cb)))))
                     (sfq && tl && op = self && #as = a - ni)
                      (aseq cl as @ 'bad 'bad 0)                ; the self back edge
