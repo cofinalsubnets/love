@@ -711,6 +711,7 @@
     (? (lofl? vt && lofl? ty) [ty r fs]
        (llt? vt || llt? ty) (lono g ['avr 'llong])
        (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
+       (lofl? ty && lokfl? vt r fs && !(abl? g 'avkfl)) (lox g () (: v ['flo (0.0 + (<fs 2))] (ty = 'float ? ['cast 'float v] v)))
        (lofl? ty)
         (: u (usg? vt || ptr? vt || vt = 'bool) d (lomkf g)
            ws (pair? g vt ? [r ()] (lomk g @ h [[r h] (u ? [['li h 0]] [['mov h r] ['sar h 15]])]))
