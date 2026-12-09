@@ -45,7 +45,7 @@
      ["" ["test/host/*" "test/gate/lanes.sh"] ["test_hostnif"]
       "; a path a lane's recipe in `test/test.mk` names owes that lane, a source as well as a test (`test/gate/gcshard.sh` -> `test_gcstress` `test_gcstress_bake`, `src/apps/vi/core.l` -> `test_vi`)"]
      ["" ["test/gate/lanes.sh"] ["test_lanesremote"] ""]
-     ["" ["src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/macho.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
+     ["" ["src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
      ["" ["src/love/snap.c"] ["test_boards"] ", whose links bake their own images through it"]
      ["" ["test/boards/*" "src/inle/port.mk"] ["test_boards"] ""]
      ["" ["src/apps/caja/*" "test/caja/*" "test/gate/caja.sh"] ["test_caja"] ""]
@@ -56,8 +56,8 @@
      ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
       ["src/love/*.c" "src/love/*.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]
       ", in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it"]
-     ["what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet}.c` and the glaze"
-      ["src/love/gc.c" "src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/macho.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
+     ["what the bake runs, `src/love/{gc,snap,image,elfbake,ev,io,love,map,tablet}.c` and the glaze"
+      ["src/love/gc.c" "src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
        "src/love/map.c" "src/love/tablet.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
      ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]

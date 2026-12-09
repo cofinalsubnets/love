@@ -376,14 +376,13 @@
                'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
-   ; main.c pins `love-os` per run off __love_osv: one binary meets five kernels
-   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'macos "Darwin" 'inle "Inle"}
+   ; main.c pins `love-os` per run off __love_osv: one binary meets every kernel
+   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
    os-canon {'linux 'linux  'gnu-linux 'linux
              'freebsd 'freebsd  'fbsd 'freebsd
              'netbsd 'netbsd  'nbsd 'netbsd
              'dragonfly 'dragonfly  'dfly 'dragonfly
-             'macos 'macos  'darwin 'macos  'osx 'macos  'macosx 'macos  'mac 'macos
              'inle 'inle}
    osof (os-canon * name)
    ; a nom or string -> the canonical nom, () for an unknown one
