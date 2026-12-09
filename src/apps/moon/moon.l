@@ -287,7 +287,7 @@
        sm "0x\(hex 55 n)\(l? ? "L" "")" um "0x\(hex 102 n)\(l? ? "UL" "U")"
        (sz t v) "__SIZEOF_\(t)__=\(show v)"
        ["__INT_WIDTH__=\(show (8 * tmint tm))" "__LONG_WIDTH__=\(show (8 * tmlong tm))"
-        "__LONG_MAX__=0x\(hex 55 (tmlong tm))L"
+        "__INT_MAX__=0x\(hex 55 (tmint tm))" "__LONG_MAX__=0x\(hex 55 (tmlong tm))L"
         (sz "INT" (tmint tm)) (sz "LONG" (tmlong tm)) (sz "LONG_LONG" (tmll tm)) (sz "DOUBLE" (tmdbl tm))
         (sz "POINTER" n) (sz "SIZE_T" n) (sz "PTRDIFF_T" n)
         "__SIZE_TYPE__=\(s)unsigned int" "__SIZE_MAX__=\(um)" "__SIZE_WIDTH__=\(w)"
@@ -344,6 +344,7 @@
              "__DBL_EPSILON__=1.19209289550781250000000000000000000e-7"
              "__DBL_DENORM_MIN__=1.40129846432481707092372958328991613e-45"
              "__DBL_NORM_MAX__=3.40282346638528859811704183484516925e+38" "__DBL_HAS_DENORM__=1"
+             "__DBL_MAX__=3.40282346638528859811704183484516925e+38"
              "__DBL_HAS_INFINITY__=1" "__DBL_HAS_QUIET_NAN__=1"
              "__LDBL_MANT_DIG__=24" "__LDBL_DIG__=6" "__LDBL_DECIMAL_DIG__=9" "__LDBL_MIN_EXP__=(-125)"
              "__LDBL_MIN_10_EXP__=(-37)" "__LDBL_MAX_EXP__=128" "__LDBL_MAX_10_EXP__=38"

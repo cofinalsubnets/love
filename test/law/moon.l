@@ -481,6 +481,8 @@
       ((plit tm-lp64 ['ulnum 4294967296 1]) = '(cast ulong (num 4294967296)))
       (elem "__SIZE_MAX__=0xffffU" (modeldefs '(2 4 8 4 2)))
       (elem "__LONG_MAX__=0x7fffffffL" (modeldefs '(2 4 8 4 2)))
+      (elem "__INT_MAX__=0x7fff" (modeldefs '(2 4 8 4 2)))
+      (elem "__INT_MAX__=0x7fffffff" (modeldefs tm-lp64))
       (elem "__SIZEOF_DOUBLE__=4" (modeldefs '(2 4 8 4 2)))
       ((tysz '(2 4 8 4 2) {} 'int) = 2)
       ((tysz '(2 4 8 4 2) {} 'double) = 4)
