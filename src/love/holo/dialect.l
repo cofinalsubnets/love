@@ -199,14 +199,16 @@
    ;; gcc quotes a symbol in its Intel output: "main", and "printf"@PLT -- splice the quotes out
    (xa-unquote s) (: j (#s >= 2 && s 0 = 34 ? (xa-idx (snip s 1 #s) 34) -1)
                      (j < 0 ? s (snip s 1 (j + 1) + snip s (j + 2) #s)))
-   ;; '#' or '//' starts a comment to end of line -- outside a quoted string
+   ;; '#' or '//' starts a comment to end of line -- outside a quoted string, where \" is no end
    (xa-decomment s) ((: (g i q) (? (i >= #s) s
+                                    (q && s i = 92) (g (i + 2) q)
                                     (s i = 34) (g (i + 1) !q)
                                     (!q && (s i = 35 || (s i = 47 && i + 1 < #s && s (i + 1) = 47))) (snip s 0 i)
                                     (g (i + 1) q))) 0 0)
    ;; a statement ends at a newline or, outside quotes, at `;` -- as GNU has it
    (xa-lines s) (#s @ n
                    ((: (g i st q acc) (? (i >= n) (rev (snip s st n . acc))
+                                         (q && s i = 92) (g (i + 2) st q acc)
                                          (s i = 34) (g (i + 1) st !q acc)
                                          (s i = 10 || s i = 59 && !q) (g (i + 1) (i + 1) 0 (snip s st i . acc))
                                          (g (i + 1) st q acc))) 0 0 0 ()))
@@ -634,7 +636,7 @@
                     + (as-tab md (name (show stem + (sw @ 1 "b" 2 "w" 4 "d" "q"))) 0 () @ b
                          (two? b ? b (scare 'as-strop ops)))))))))
    ; BMI's names, a width suffix past them
-   ;; an instruction of the value: (op mn w ops), ops destination first. movabs is mov by range; a high-byte register (16 up) lays as 4..7
+   ;; an instruction of the value: (op mn w ops), ops destination first. movabs keeps its 64-bit field; a high-byte register (16 up) lays as 4..7
    (as-instr it) (as-instrm 64 it)
    ;; ah..bh share their slots with spl..dil, which a REX selects: one beside a REX is refused,
    ;; as gas refuses it, where laying it would name the other register
@@ -646,6 +648,20 @@
    (as-instrm md it)
     (as-instrm1 md it @ bs
        (? (md = 64 && any as-hb? (it 3) && as-rexed? bs) (scare 'as-highbyte-rex (it 1)) bs))
+   ;; movabs keeps its 64-bit field, as gas and llvm: rex.w b8+r io, or a0..a3 by a moffs64
+   (as-movabs ops)
+    (: (r8 r) [(72 + ((r >> 3) & 1)) (184 + (r & 7))]
+       (ad m) (#m > 5 ? [(fix 8 'abs64 (m 5) (m 4))] (le64 (m 4)))
+       (pf w) (w @ 8 [72] 2 [102] ())
+       ; a %fs:-style override ahead of the rest
+       (bare m) (two? m && <m = 'seg ? (m 2) m)
+       (sg m) (two? m && <m = 'seg ? (m 1 @ 'fs [100] 'gs [101] 'es [38] 'cs [46] 'ss [54] 'ds [62] ()) ())
+       (moffs? m) (bare m @ b (two? b && <b = 'mem && b 1 < 0 && b 2 < 0))
+       (ops @ [('rg r 8) ('im v)] (whole? v ? (r8 r + le64 v) ())
+              [('rg r 8) ('ims s)] (r8 r + [(xa-symoff (show s) @ so (as-modfix so (fix 8 'abs64 <so >so)))])
+              [('rg 0 w) m] (moffs? m ? (sg m + pf w + [(w = 1 ? 160 161)] + ad (bare m)) ())
+              [m ('rg 0 w)] (moffs? m ? (sg m + pf w + [(w = 1 ? 162 163)] + ad (bare m)) ())
+              _ ()))
    (as-instrm1 md it)
     (: mn (it 1 = 'movabs ? 'mov (it 1)) w (it 2) ops0 (it 3)
      ; a %fs:/%gs: operand: the override byte ahead of the same instruction over the bare operand
@@ -658,7 +674,8 @@
      ops (? (mn = 'imul && #ops1 = 2 && <(ops1 0) = 'rg && elem <(ops1 1) '(im ims)) [(ops1 0) (ops1 0) (ops1 1)]
             (mn = 'xchg && #ops1 = 2 && all (o \ <o = 'rg) ops1) (rev ops1)
             ops1)
-     (? (two? (as-stro md mn ops0)) (as-stro md mn ops0)
+     (? (md = 64 && it 1 = 'movabs && two? (as-movabs ops)) (as-movabs ops)
+        (two? (as-stro md mn ops0)) (as-stro md mn ops0)
         (two? sg) ([(<>sg @ 'fs 100 'gs 101 'es 38 'cs 46 'ss 54 62)]
                    + as-instrm1 md ['op (it 1) w (map (o \ (two? o && <o = 'seg) ? <>>o o) ops0)])
         (two? (as-tab md mn w ops)) (as-tab md mn w ops)

@@ -220,6 +220,7 @@
      (x6t-dig 1 0 '(Ew) '((iw 0) (mod m)) '(sldt str)) (x6t-dig 1 0 '(Ew) '((iw 0)) '(() () lldt () verr verw)) (x6t-dig 1 0 '(Ew) () '(() () () ltr))
      [(x6t-r 'nop 1 31 '(Ev) ())]                                       ; the long nops
      (x6t-dig 1 24 '(Eq) '((mod m) (iw 0)) '(prefetchnta prefetcht0 prefetcht1 prefetcht2))
+     (x6t-dig 1 13 '(Eq) '((mod m) (iw 0)) '(prefetch prefetchw prefetchwt1))
      [(x6t-r 'endbr64 1 30 () '((p f3) (rm 250) (x 1))) (x6t-r 'endbr32 1 30 () '((p f3) (rm 251) (x 1)))]
      (map (e \ x6t-r (e 1) 1 1 () [['rm <e]])
           '((248 swapgs) (208 xgetbv) (209 xsetbv) (249 rdtscp) (202 clac) (200 monitor) (201 mwait)

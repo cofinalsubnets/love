@@ -142,6 +142,8 @@
           (go bytes 0))
        bytes)
 
+   ; a link-order section read from assembly is one per symbol it follows: its name to a 2 byte
+   (o-unlink nm) ((: (g j) (? (j >= #nm) nm (nm j = 2) (snip nm 0 j) (g (j + 1)))) 0)
    ; a lane is one laid section: (name type flags align bytes relocs labels).
    ; o-wix: every label -> (shndx offset), 1-based, the first lane's that has it.
    ; o-where reads it, () for none.
@@ -423,9 +425,9 @@
           rs))
        rels (map (o-rels32 * ln-rl) lanes)
        (rcnt i) #(ln-rl (ln i))
-       shnames (map cap lanes
+       shnames (map (l \ o-unlink <l) lanes
                 + '(".symtab" ".strtab")
-                + map (l \ ".rel" + <l) lanes
+                + map (l \ ".rel" + o-unlink <l) lanes
                 + '(".shstrtab"))
        shstr (o-shstrtab shnames)
        shstrblob <shstr shoffs (o-rows <>shstr)
@@ -1698,9 +1700,9 @@
        ; a .rela only where a section has relocations: objtool walks an empty one's first entry
        rl (filter (i \ rcnt i > 0) ^nsec)  nrel #rl
 
-       shnames (map cap lanes
+       shnames (map (l \ o-unlink <l) lanes
                 + '(".symtab" ".strtab")
-                + map (i \ ".rela" + <(ln i)) rl
+                + map (i \ ".rela" + o-unlink <(ln i)) rl
                 + '(".shstrtab"))
        shstr (o-shstrtab shnames)
        shstrblob <shstr shoffs (o-rows <>shstr)

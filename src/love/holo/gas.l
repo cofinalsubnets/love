@@ -1709,7 +1709,10 @@
              <d)
        fl (<>d | (1 < #xs ? (gf-flags (xa-unquote (xs 1))) 0))
        es (0 < (fl & 16) && 3 < #xs ? (xa-trim (xs 3) @ e (xa-num? e ? (xa-num e) 0)) 0)
-       [nm ty (fl | es << 32)])
+       ; a link-order section is its own per symbol it follows, past its entsize when it merges:
+       ; its name carries the symbol behind a 2 byte, which obj.l's header drops
+       li (0 < (fl & 16) ? 4 3) lk (0 < (fl & 128) && li < #xs ? (xa-unquote (xa-trim (xs li))) ())
+       [(string? lk ? (nm + string 2 + lk) nm) ty (fl | es << 32)])
    (gf-width tgt mn) (? (mn = ".byte") 1
                         (elem mn '(".short" ".value" ".2byte" ".hword")) 2
                         (mn = ".word") (gx86? tgt ? 2 4)
@@ -2311,13 +2314,15 @@
               ; exported, and bound weak: a strong definition elsewhere wins
               (mn = ".weak") (map xa-unquote xs @ ws (pin st 'globl (rev ws + st 'globl), pin st 'weak (ws + peep st 'weak ())))
               (mn = ".local") (pin st 'local (map xa-unquote xs + peep st 'local ()))
-              ; a common symbol: its zeros in .bss at its alignment, and exported unless .local said
+              ; a common symbol: its zeros in .bss at its alignment, an object of its size, and
+              ; exported unless .local said
               (elem mn '(".comm" ".lcomm"))
                (: nm (xa-unquote <xs) sz (num <>xs)
                   al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
                   c (st 'cur) pv (st 'prev)
                   (goto ".bss" (gf-dflt ".bss"),
-                   emit [['align al]], pin labs nm ".bss", emit [['label (name nm)]],
+                   emit [['align al]], pin labs nm ".bss", emit [['label (name nm)] ['label (fn-obj nm)]],
+                   pin st 'sizes ([nm sz] . peep st 'sizes ()),
                    raw (map (i \ 0) ^sz),
                    pins st 'cur c 'prev pv,
                    mn = ".comm" && (nelem nm (st 'local)) ? (pin st 'globl (nm . st 'globl)) 0))
