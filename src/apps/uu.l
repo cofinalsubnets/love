@@ -16,7 +16,7 @@
 ; --- the kernel: values, evaluation, conversion, checking ---
 (module '(uu axm bridge capp chk conv defcx defind defn defq defvc defvcs elfold elq ELT GLOB HELPC indsig kof linembed lof rejects sugar ucommit ucompact ufresh ule ulive ureset univ uu2src vcs-of vof)
 ; STM: each statement as written; only the elaborator's readback reads it, never a check
-(: RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
+(: KT {} RECT {} CON {} GLOB {} STM {} HELPC {} SRC {} CMEM {} BRIDGE {} CX {} IND {} UST {} UPOT {} UOUT {} UORG {} UPOLY {} U2S {}
    U2KW '(lam let the pi total2 coprod paths tpair pr1 pr2 succ ii1 ii2 idpath
           nat_rect bool_rect unit_rect coprod_rect paths_rect empty_rect))
 
@@ -80,48 +80,54 @@
 
    ; --- comp: a term walked once into a love function of the env. vof-sym stays inside the
    ; (\ en ..): a later defn must be visible to a term compiled earlier.
-   ; arms run most frequent first (lam and succ are half); they are exclusive, so order is free.
    (comp t)
    (? (charm? t) (en \ t)
       (nom? t) (? (memq t '(UU nat bool unit empty tt true false)) (en \ t)
                   (t = 'zero) (en \ 0)
                   (en \ vof-sym en t))
-      ; a spine's list head matches no tag, so it falls through to the else
+      (compk t (i \ comp (t i))))
+   ; a term's tree: [its function, then each element's tree], built once for a check to run
+   ; again and again; (sub c i) is element i's
+   (ctree t) (atom? t ? [(comp t)] (: ks (map ctree t) (compk t (i \ <(ks i)) . ks)))
+   (sub c i) (c (i + 1))
+   ; a node from ks, element i's function. arms run most frequent first (lam and succ are half);
+   ; they are exclusive, so order is free. a spine's list head matches no tag: the else
+   (compk t ks)
       (t @
-         ['lam x b]             (: cb (comp b) k (kcell (_ \ reads? x b ? (strict? x b ? 0 2) 1))
+         ['lam x b]             (: cb (ks 2) k (kcell (_ \ reads? x b ? (strict? x b ? 0 2) 1))
                                  (en \ ['lam ['clo (v \ cb ([x v] . en)) k]]))
-         ['succ a]              (comp a @ ca (en \ vsucc (ca en)))
-         ['pi x A B]            (: cA (comp A) cB (comp B) k (kcell (_ \ reads? x B ? 0 1))
+         ['succ a]              (ks 1 @ ca (en \ vsucc (ca en)))
+         ['pi x A B]            (: cA (ks 2) cB (ks 3) k (kcell (_ \ reads? x B ? 0 1))
                                  (en \ ['pi (cA en) ['clo (v \ cB ([x v] . en)) k]]))
-         ['paths A a b]         (: cA (comp A) ca (comp a) cb (comp b)
+         ['paths A a b]         (: cA (ks 1) ca (ks 2) cb (ks 3)
                                  (en \ ['paths (cA en) (ca en) (cb en)]))
-         ['nat_rect P z s n]    (: cP (comp P) cz (comp z) cs (comp s) cn (comp n)
+         ['nat_rect P z s n]    (: cP (ks 1) cz (ks 2) cs (ks 3) cn (ks 4)
                                    go (stepless? s ? dosr donr)
                                  (en \ go (cP en) (cz en) (cs en) (cn en)))
-         ['tpair a b]           (: ca (comp a) cb (comp b) (en \ ['chain (ca en) (cb en)]))
-         ['idpath a]            (comp a @ ca (en \ ['refl (ca en)]))
-         ['paths_rect P r e]    (: cP (comp P) cr (comp r) ce (comp e)
+         ['tpair a b]           (: ca (ks 1) cb (ks 2) (en \ ['chain (ca en) (cb en)]))
+         ['idpath a]            (ks 1 @ ca (en \ ['refl (ca en)]))
+         ['paths_rect P r e]    (: cP (ks 1) cr (ks 2) ce (ks 3)
                                  (en \ dojr (cP en) (cr en) (ce en)))
-         ['bool_rect P x y w]   (: cP (comp P) cx (comp x) cy (comp y) cw (comp w)   ; only the branch taken
+         ['bool_rect P x y w]   (: cP (ks 1) cx (ks 2) cy (ks 3) cw (ks 4)   ; only the branch taken
                                  (en \ (cw en @ v (ung v @ 'true (cx en) 'false (cy en) ['nbr (cP en) (cx en) (cy en) v]))))
-         ['coprod A B]          (: cA (comp A) cB (comp B) (en \ ['coprod (cA en) (cB en)]))
-         ['coprod_rect P f g w] (: cP (comp P) cf (comp f) cg (comp g) cw (comp w)
+         ['coprod A B]          (: cA (ks 1) cB (ks 2) (en \ ['coprod (cA en) (cB en)]))
+         ['coprod_rect P f g w] (: cP (ks 1) cf (ks 2) cg (ks 3) cw (ks 4)
                                  (en \ docr (cP en) (cf en) (cg en) (cw en)))
-         ['empty_rect P e]      (: cP (comp P) ce (comp e) (en \ doer (cP en) (ce en)))
-         ['unit_rect P u x]     (: cP (comp P) cu (comp u) cx (comp x)
+         ['empty_rect P e]      (: cP (ks 1) ce (ks 2) (en \ doer (cP en) (ce en)))
+         ['unit_rect P u x]     (: cP (ks 1) cu (ks 2) cx (ks 3)
                                  (en \ dour (cP en) (cu en) (cx en)))
          ['UU ['lp i n]]        (en \ ['U (assq 'uu-lvls en @ (_ L) (L i @ ['lv k m] ['lv k (m + n)]) (scare 'uu-level-unbound i))])
          ['UU 0]                (en \ 'UU)
          ['UU l]                (en \ ['U l])
-         ['the T u]             (comp u)                    ; the ascription is the term
-         ['let x a b]           (: ca (comp a) cb (comp b) (en \ cb ([x (ca en)] . en)))
-         ['total2 x A B]        (: cA (comp A) cB (comp B) k (kcell (_ \ reads? x B ? 0 1))
+         ['the T u]             (ks 2)                      ; the ascription is the term
+         ['let x a b]           (: ca (ks 2) cb (ks 3) (en \ cb ([x (ca en)] . en)))
+         ['total2 x A B]        (: cA (ks 2) cB (ks 3) k (kcell (_ \ reads? x B ? 0 1))
                                  (en \ ['sig (cA en) ['clo (v \ cB ([x v] . en)) k]]))
-         ['pr1 w]               (comp w @ ca (en \ dop1 (ca en)))
-         ['pr2 w]               (comp w @ ca (en \ dop2 (ca en)))
-         ['ii1 a]               (comp a @ ca (en \ ['i1 (ca en)]))
-         ['ii2 b]               (comp b @ ca (en \ ['i2 (ca en)]))
-         (: cf (comp <t) cas (map comp >t) (en \ spine en (cf en) cas))))
+         ['pr1 w]               (ks 1 @ ca (en \ dop1 (ca en)))
+         ['pr2 w]               (ks 1 @ ca (en \ dop2 (ca en)))
+         ['ii1 a]               (ks 1 @ ca (en \ ['i1 (ca en)]))
+         ['ii2 b]               (ks 1 @ ca (en \ ['i2 (ca en)]))
+         (: cf (ks 0) cas (map (i \ ks (i + 1)) (jot (#t - 1))) (en \ spine en (cf en) cas)))
 
    (spine en f cas) (cas @ [a] (vapp f (a en)) (a . u) (spine en (vapp f (a en)) u) f)
 
@@ -242,6 +248,8 @@
    (uany _) (uon? 0 ? ['U (ufresh 0)] 'UU)
    ; a type: its level
    (usort cx en d A) (inf cx en d A @ T (univ? T ? (ulvl T) (scare 'uu-not-a-type A)))
+   ; a closed statement checked a type, and its value
+   (ksort T) (: c (ctree T) (usortc 0 0 0 T c, <c 0))
    ; a <= b: universes climb, a pi's codomain with them
    (cumul d a0 b0)
    (: a (ung a0) b (ung b0)
@@ -289,101 +297,112 @@
         (assq x cx @ (_ T) T (GLOB x @ (g . _) (UPOLY x @ p (two? p ? (uinst p) g)) (scare 'uu-unbound x))))
 
    ; a codomain that never reads its binder is laid without the argument's value
-   (carg q en a) (kof q == 1 ? 0 (vog en a))
-   (inf-spine cx en d f as)
-   (as @ (a . u) (f @ ('pi A q) (chk cx en d a A, inf-spine cx en d (capp q (carg q en a)) u)
-                      ['gl _ _ _] (inf-spine cx en d (ung f) as)
+   (carg q en c) (kof q == 1 ? 0 (<c en))
+   (inf-spine cx en d f as cs)
+   (as @ (a . u) (f @ ('pi A q) (chkc cx en d a <cs A, inf-spine cx en d (capp q (carg q en <cs)) u >cs)
+                      ['gl _ _ _] (inf-spine cx en d (ung f) as cs)
                       (scare 'uu-not-a-pi as)) f)
 
+   ; the kernel walks a term beside its tree c (ctree), so each subterm is compiled once however
+   ; often its value is asked for; chk and inf build the tree
+   (chk cx en d t T0) (chkc cx en d t (ctree t) T0)
+   (inf cx en d t) (infc cx en d t (ctree t))
+   (usortc cx en d A c) (infc cx en d A c @ T (univ? T ? (ulvl T) (scare 'uu-not-a-type A)))
+   ; a motive's type, compiled the first time it is asked for
+   (kt k t) (peep KT k () @ f (f != () ? f (: g (comp t) (pin KT k g, g))))
+
    ; each arm matches the term, then the type; the inner else is the mismatch
-   (chk cx en d t T0)
+   (chkc cx en d t c T0)
    (: T (two? T0 && <T0 == 'gl ? (ung T0) T0)
    (t @
       ['lam x b]   (T @ ('pi A q) (['nv d] @ fr
-                                     (chk ([x A] . cx) ([x fr] . en) (d + 1) b (capp q fr)))
+                                     (chkc ([x A] . cx) ([x fr] . en) (d + 1) b (sub c 2) (capp q fr)))
                         (scare 'uu-lam-needs-pi t))
-      ['tpair a b] (T @ ['sig A q] (chk cx en d a A,
-                                    chk cx en d b (capp q (carg q en a)))
+      ['tpair a b] (T @ ['sig A q] (chkc cx en d a (sub c 1) A,
+                                    chkc cx en d b (sub c 2) (capp q (carg q en (sub c 1))))
                         (scare 'uu-tpair-needs-total2 t))
-      ['ii1 a]     (T @ ['coprod A _] (chk cx en d a A) (scare 'uu-ii1-needs-coprod t))
-      ['ii2 b]     (T @ ['coprod _ B] (chk cx en d b B) (scare 'uu-ii2-needs-coprod t))
+      ['ii1 a]     (T @ ['coprod A _] (chkc cx en d a (sub c 1) A) (scare 'uu-ii1-needs-coprod t))
+      ['ii2 b]     (T @ ['coprod _ B] (chkc cx en d b (sub c 1) B) (scare 'uu-ii2-needs-coprod t))
       ['idpath a]  (T @ ['paths A av bv]
-                          (: v (chk cx en d a A, vog en a)
+                          (: ca (sub c 1) v (chkc cx en d a ca A, <ca en)
                            (conv d v av && conv d v bv || scare 'uu-idpath-mismatch t))
                         (scare 'uu-idpath-needs-paths t))
-      ['let x a b] (: Av (inf cx en d a)
-                      va (vog en a)
-                    (chk ([x Av] . cx) ([x va] . en) d b T))
-      (inf cx en d t @ Ti
+      ['let x a b] (: ca (sub c 2) Av (infc cx en d a ca)
+                      va (<ca en)
+                    (chkc ([x Av] . cx) ([x va] . en) d b (sub c 3) T))
+      (infc cx en d t c @ Ti
          (cumul d Ti T || scare 'uu-type-mismatch t))))
 
    ; the else is the spine; a tag at the wrong length reaches it too and scares unbound
-   (inf cx en d t)
+   (infc cx en d t c)
    (? (charm? t) 'nat
       (nom? t) (inf-sym cx t)
       (t @
          [('pi || 'total2) x A B]
-          (: i (usort cx en d A) fr ['nv d]
-           (umk (umax i (usort ([x (vog en A)] . cx) ([x fr] . en) (d + 1) B))))
-         ['coprod A B] (umk (umax (usort cx en d A) (usort cx en d B)))
+          (: cA (sub c 2) i (usortc cx en d A cA) fr ['nv d]
+           (umk (umax i (usortc ([x (<cA en)] . cx) ([x fr] . en) (d + 1) B (sub c 3)))))
+         ['coprod A B] (umk (umax (usortc cx en d A (sub c 1)) (usortc cx en d B (sub c 2))))
          ['paths A a b]
-          (: l (usort cx en d A) Av (vog en A)
-           (chk cx en d a Av, chk cx en d b Av, umk l))
+          (: cA (sub c 1) l (usortc cx en d A cA) Av (<cA en)
+           (chkc cx en d a (sub c 2) Av, chkc cx en d b (sub c 3) Av, umk l))
          ['UU l] (umk (lsucc l))
-         ['succ n] (chk cx en d n 'nat, 'nat)
+         ['succ n] (chkc cx en d n (sub c 1) 'nat, 'nat)
          ['idpath a]
-          (: Av (inf cx en d a) v (vog en a) ['paths Av v v])
+          (: ca (sub c 1) Av (infc cx en d a ca) v (<ca en) ['paths Av v v])
          ['pr1 w]
-          (ung (inf cx en d w) @ ['sig A _] A (scare 'uu-pr1-needs-total2 t))
+          (ung (infc cx en d w (sub c 1)) @ ['sig A _] A (scare 'uu-pr1-needs-total2 t))
          ['pr2 w]
-          (ung (inf cx en d w) @ ['sig _ q] (capp q (dop1 (vog en w))) (scare 'uu-pr2-needs-total2 t))
+          (: cw (sub c 1) (ung (infc cx en d w cw) @ ['sig _ q] (capp q (dop1 (<cw en))) (scare 'uu-pr2-needs-total2 t)))
          ['the T u]
-          (: Tv (usort cx en d T, vog en T) (chk cx en d u Tv, Tv))
+          (: cT (sub c 1) Tv (usortc cx en d T cT, <cT en) (chkc cx en d u (sub c 2) Tv, Tv))
          ['let x a b]
-          (: Av (inf cx en d a) va (vog en a) (inf ([x Av] . cx) ([x va] . en) d b))
+          (: ca (sub c 2) Av (infc cx en d a ca) va (<ca en) (infc ([x Av] . cx) ([x va] . en) d b (sub c 3)))
          ['nat_rect P z s n]
-          (: Pv (chk cx en d n 'nat,
-                 chk cx en d P ['pi 'nat ['clo (uany 0 @ U (_ \ U))]],
-                 vog en P)
-           (chk cx en d z (vapp Pv 0),
-            chk cx en d s (vog [['P Pv]] '(pi k nat (pi r (P k) (P (succ k))))),
-            vapp Pv (vog en n)))
+          (: cP (sub c 1) Pv (chkc cx en d n (sub c 4) 'nat,
+                 chkc cx en d P cP ['pi 'nat ['clo (uany 0 @ U (_ \ U))]],
+                 <cP en)
+           (chkc cx en d z (sub c 2) (vapp Pv 0),
+            chkc cx en d s (sub c 3) (kt 'kns '(pi k nat (pi r (P k) (P (succ k)))) [['P Pv]]),
+            vapp Pv (<(sub c 4) en)))
          ['bool_rect P x y w]
-          (: Pv (chk cx en d w 'bool,
-                 chk cx en d P ['pi 'bool ['clo (uany 0 @ U (_ \ U))]],
-                 vog en P)
-           (chk cx en d x (vapp Pv 'true),
-            chk cx en d y (vapp Pv 'false),
-            vapp Pv (vog en w)))
+          (: cP (sub c 1) Pv (chkc cx en d w (sub c 4) 'bool,
+                 chkc cx en d P cP ['pi 'bool ['clo (uany 0 @ U (_ \ U))]],
+                 <cP en)
+           (chkc cx en d x (sub c 2) (vapp Pv 'true),
+            chkc cx en d y (sub c 3) (vapp Pv 'false),
+            vapp Pv (<(sub c 4) en)))
          ['unit_rect P u w]
-          (: Pv (chk cx en d w 'unit,
-                 chk cx en d P ['pi 'unit ['clo (uany 0 @ U (_ \ U))]],
-                 vog en P)
-           (chk cx en d u (vapp Pv 'tt),
-            vapp Pv (vog en w)))
+          (: cP (sub c 1) Pv (chkc cx en d w (sub c 3) 'unit,
+                 chkc cx en d P cP ['pi 'unit ['clo (uany 0 @ U (_ \ U))]],
+                 <cP en)
+           (chkc cx en d u (sub c 2) (vapp Pv 'tt),
+            vapp Pv (<(sub c 3) en)))
          ['empty_rect P e]
-          (chk cx en d e 'empty,
-           chk cx en d P ['pi 'empty ['clo (uany 0 @ U (_ \ U))]],
-           vapp (vog en P) (vog en e))
+          (: cP (sub c 1) ce (sub c 2)
+           (chkc cx en d e ce 'empty,
+            chkc cx en d P cP ['pi 'empty ['clo (uany 0 @ U (_ \ U))]],
+            vapp (<cP en) (<ce en)))
          ['coprod_rect P f g w]
-          (ung (inf cx en d w) @
-           ['coprod A B]
-            (: Pv (chk cx en d P (vog [['A A] ['B B] ['K (uany 0)]] '(pi x (coprod A B) K)),
-                   vog en P)
-             (chk cx en d f (vog [['A A] ['P Pv]] '(pi a A (P (ii1 a)))),
-              chk cx en d g (vog [['B B] ['P Pv]] '(pi b B (P (ii2 b)))),
-              vapp Pv (vog en w)))
-           (scare 'uu-coprod_rect t))
+          (: cP (sub c 1) cw (sub c 4)
+           (ung (infc cx en d w cw) @
+            ['coprod A B]
+             (: Pv (chkc cx en d P cP (kt 'kcp '(pi x (coprod A B) K) [['A A] ['B B] ['K (uany 0)]]),
+                    <cP en)
+              (chkc cx en d f (sub c 2) (kt 'kca '(pi a A (P (ii1 a))) [['A A] ['P Pv]]),
+               chkc cx en d g (sub c 3) (kt 'kcb '(pi b B (P (ii2 b))) [['B B] ['P Pv]]),
+               vapp Pv (<cw en)))
+            (scare 'uu-coprod_rect t)))
          ['paths_rect P r e]
-          (ung (inf cx en d e) @
-           ['paths A av bv]
-            (: Pv (chk cx en d P (vog [['A A] ['a av] ['K (uany 0)]] '(pi b A (pi e (paths A a b) K))),
-                   vog en P)
-             (chk cx en d r (vapp (vapp Pv av) ['refl av]),
-              vapp (vapp Pv bv) (vog en e)))
-           (scare 'uu-paths_rect t))
+          (: cP (sub c 1) ce (sub c 3)
+           (ung (infc cx en d e ce) @
+            ['paths A av bv]
+             (: Pv (chkc cx en d P cP (kt 'kjp '(pi b A (pi e (paths A a b) K)) [['A A] ['a av] ['K (uany 0)]]),
+                    <cP en)
+              (chkc cx en d r (sub c 2) (vapp (vapp Pv av) ['refl av]),
+               vapp (vapp Pv bv) (<ce en)))
+            (scare 'uu-paths_rect t)))
          (('lam || 'tpair || 'ii1 || 'ii2) . _) (scare 'uu-cannot-infer t)
-         (inf-spine cx en d (inf cx en d <t) >t))))
+         (inf-spine cx en d (infc cx en d <t (c 1)) >t >>c))))
 
 ; --- drivers: defn checks then pins; an axiom's value is its own neutral name; rejects runs a
 ; sugar, gone before the kernel sees a term: (pi x A y B C) and (lam x y b) nest, and a context
@@ -417,10 +436,10 @@
    (glued th) (: was (peep GLUE 0 0)
                (trap (_ \ (pin GLUE 0 1, th 0 @ r (pin GLUE 0 was, r))) 0 (a \ b \ (pin GLUE 0 was, scare a b))))
    (defn nm T0 t0)
-   (: _ (gnew nm) t (sugar t0) T (ulabs (sugar T0)) u (ulabs t) Tv (usort 0 0 0 T, vog 0 T)
-    (chk 0 0 0 u Tv,
+   (: _ (gnew nm) t (sugar t0) T (ulabs (sugar T0)) u (ulabs t) cu (ctree u) Tv (ksort T)
+    (chkc 0 0 0 u cu Tv,
      upoly nm T (ucommit nm),
-     pin GLOB nm [Tv (vog 0 u)],
+     pin GLOB nm [Tv (<cu 0)],
      pin SRC nm [t], pin STM nm [(sugar T0)],
      nm))
    (axm nm T0)
@@ -432,7 +451,7 @@
    ; Qed: checked like defn, then sealed with its own neutral as value, so applying the proof
    ; never builds its beta-normal form
    (defq nm T0 t0)
-   (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (usort 0 0 0 T, vog 0 T)
+   (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (ksort T)
     (glued (_ \ chk 0 0 0 u Tv),
      upoly nm T (ucommit nm),
      pin GLOB nm [Tv ['nv nm]], pin STM nm [(sugar T0)],
@@ -440,7 +459,7 @@
    ; an obligation no one cites: checked, its type not kept. the mark tells the exporters it
    ; ran, and a cite of it is unbound
    (defvc nm T0 t0)
-   (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (usort 0 0 0 T, vog 0 T)
+   (: _ (gnew nm) T (ulabs (sugar T0)) u (ulabs (sugar t0)) Tv (ksort T)
     (chk 0 0 0 u Tv,
      ucompact () (ucommit nm),
      pin GLOB nm 1,
