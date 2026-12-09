@@ -82,9 +82,9 @@
    ; (\ en ..): a later defn must be visible to a term compiled earlier.
    (comp t)
    (? (charm? t) (en \ t)
-      (nom? t) (? (memq t '(UU nat bool unit empty tt true false)) (en \ t)
-                  (t = 'zero) (en \ 0)
-                  (en \ vof-sym en t))
+      (nom? t) (t @ ('UU || 'nat || 'bool || 'unit || 'empty || 'tt || 'true || 'false) (en \ t)
+                    'zero (en \ 0)
+                    (en \ vof-sym en t))
       (compk t (i \ comp (t i))))
    ; a term's tree: [its function, then each element's tree], built once for a check to run
    ; again and again; (sub c i) is element i's
