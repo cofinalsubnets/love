@@ -2925,7 +2925,7 @@
    cache {}
    (memo e mk) (: g (peep cache e 0) (g ? g (: h (mk e) (pin cache e h, h))))
    ; auto-ev: a whole-form lambda -> native (cached), else the base interpreter. a creation hook cannot sit here: pre-macroexpansion
-   ; it would disturb a macro's data args, and the cache would make equal closures ==-identical, against !(== (\ x E) (\ x E))
+   ; it would disturb a macro's data args. equal closures may be == (the bake merges equal code); a mint is the unique name
    ; canon: a free nom respelled by the value it names, toward the canonical spelling ((: add +) reads +, link reads .), so a synonym
    ; meets the recognizers, which read source by name. gv is ala's global read, pinned into gvbox by the hook's first closure; before that the spelling stands
    gvbox {}
@@ -3111,8 +3111,18 @@
            (revcat l acc) (? (two? l) (revcat (cup l) (. (cap l) acc)) acc)
            (rev l) (revcat l ())
            (assoc x l) (? (two? l) (? (= x (cap (cap l))) (cap l) (assoc x (cup l))))
-           (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) 1)
-           (any f l) (? (two? l) (? (f (cap l)) 1 (any f (cup l))) 0)
+           (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) (all f (cup l)) 0)
+                     (string? l) (allc f (tally l) l)
+                     (nom? l) (: t (string l) (allc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     1)
+           (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) 1 (any f (cup l)))
+                     (string? l) (anyc f (tally l) l)
+                     (nom? l) (: t (string l) (anyc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     0)
            (zip a b) (? (two? a) (? (two? b) (. (. (cap a) (cap b)) (zip (cup a) (cup b)))))
            (drop n l) (? n (drop (- n 1) (cup l)) l)
            (take n l) (? n (? (two? l) (. (cap l) (take (- n 1) (cup l)))))

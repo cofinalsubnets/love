@@ -52,12 +52,12 @@
 
  ; --- array tower: each tier with a matching array and a scalar broadcast ---
  (gem-tray = tier (@(10 20) + @(1.5 2.5)))      ; Z + R -> widens to R
- (aall (@(11.5 22.5) = @(10 20) + @(1.5 2.5)))
- (aall (@(3.0 5.0) = @(1.5 2.5) + @(1.5 2.5))) ; R + R
+ (all id (@(11.5 22.5) = @(10 20) + @(1.5 2.5)))
+ (all id (@(3.0 5.0) = @(1.5 2.5) + @(1.5 2.5))) ; R + R
  ((2 ~ 4) = peep (mx-ac + mx-ac) 0 0)            ; C + C (packed complex)
  (top-tray = tier (mx-ao + mx-ao))               ; O + O stays exact
  ((2 * (100 2)) = peep (mx-ao + mx-ao) 0 0)
- (aall (@(12 22) = @(10 20) + 2))       ; Z + scalar (broadcast, no widen)
+ (all id (@(12 22) = @(10 20) + 2))       ; Z + scalar (broadcast, no widen)
  ((11 ~ 2) = peep ((10 ~ 0) + mx-ac) 0 0) ; C array + complex scalar
  ((11 ~ 2) = peep (@(10 20) + mx-ac) 0 0) ; R/Z array + C array (real promotes)
 
@@ -87,7 +87,7 @@
  (-1 = (i * i))                                 ; complex * complex (i^2 bridges to real)
  ((-5 ~ 10) = ((1 ~ 2) * (3 ~ 4)))              ; Gaussian product
  ((4 ~ 6) = (2 * (2 ~ 3)))                      ; fix * complex
- (aall (@(20 60) = @(10 30) * 2))             ; Z array * scalar
+ (all id (@(20 60) = @(10 30) * 2))             ; Z array * scalar
  ((2 ~ 4) = peep ((2 ~ 0) * mx-ac) 0 0)         ; complex scalar * C array
  (top-tray = tier (mx-ao * mx-ao))              ; O * O exact
  ((80 2) = peep (top-tray '(2) [(40 2) (40 2)] * top-tray '(2) [(40 2) (40 2)]) 0 0)   ; 2^40 * 2^40 exact (an int tray would wrap)
@@ -110,14 +110,14 @@
  (3 = (5 - 2))   (2.5 = (5 - 2.5))      ; fix/float tower
  ((100 2) = (((100 2) + 5) - 5))        ; bignum
  ((-2 ~ -2) = ((1 ~ 2) - (3 ~ 4)))      ; complex
- (aall (@(9 18) = @(10 20) - @(1 2))) ; array elementwise
+ (all id (@(9 18) = @(10 20) - @(1 2))) ; array elementwise
  !('(1) - '(2))                         ; non-numeric -> nil
 
  ; --- `/` true, `//` truncating; array broadcast ---
  (2.5 = (5 / 2))   (2 = (5 // 2))   (2.5 = (5 / 2.0)) ; / promotes, // truncates
  (32 = ((100 2) / (95 2)))                            ; bignum exact (2^5) stays integer
  (gem? (1 / 0))                                       ; /0 -> IEEE inf (float)
- (aall (@(5 10) = @(10 20) / 2))                    ; array / scalar
+ (all id (@(5 10) = @(10 20) / 2))                    ; array / scalar
  !("a" / 2)                                           ; non-numeric -> nil
 
  ; --- `%` (fmod on floats); complex -> nil ---
@@ -147,9 +147,9 @@
  (3 <= 3)   (3 >= 3)   !(3 < 3)   !(3 > 3)   (5 > 3)   (5 >= 3)
  ("ab" <= "ab")   ('b > 'a)   ('(1) >= '(1))
  ; --- array operand: comparison is elementwise (a 0/1 mask), not the scalar order ---
- (aall (@(1 2) < 10))   (star-tray = tier (@(1 2) < 10))   ; the mask is an int tray
+ (all id (@(1 2) < 10))   (star-tray = tier (@(1 2) < 10))   ; the mask is an int tray
  (1 = peep (@(1 5) < @(3 2)) 0 0)   (0 = peep (@(1 5) < @(3 2)) 1 0)
- (aall (@(1 2) <= @(1 2)))   (aall (@(2 2) >= @(1 2)))
+ (all id (@(1 2) <= @(1 2)))   (all id (@(2 2) >= @(1 2)))
  !(@(1 2) < "x")  ; array vs non-number -> nil
  !(mx-ac < mx-ac) ; a complex array is unordered -> nil
  ; --- 0/0 answers nil, no NaN to be unordered ---
@@ -173,7 +173,7 @@
  (: A (star-tray '(2 3) '(1 2 3 4 5 6)) B (star-tray '(3 2) '(7 8 9 10 11 12)) C (inner A B)
     ('(2 2) = shape C && 58 = peep C '(0 0) 0 && 64 = peep C '(0 1) 0
         && 139 = peep C '(1 0) 0 && 154 = peep C '(1 1) 0))   ; 2x2 matmul, every cell
- (aall (@(6 15) = (inner (star-tray '(2 3) '(1 2 3 4 5 6)) @(1 1 1))))   ; matrix . vector
+ (all id (@(6 15) = (inner (star-tray '(2 3) '(1 2 3 4 5 6)) @(1 1 1))))   ; matrix . vector
  (outer @(1 2 3) @(10 20) @ O
   ('(3 2) = shape O && 10 = peep O '(0 0) 0 && 60 = peep O '(2 1) 0))    ; outer
  (gem-tray = tier (outer @(1 2) @(3.0 4.0)))     ; outer widens on an inexact operand

@@ -290,7 +290,7 @@
       ? (\ v S (: at (pin (iota (v 'w * v 'h) * 0 - 1) S (iota #S)) d (mesh-dirs v S)
                   (shine (sky-colour-at lt wx (mesh-step v 1) (d 0) (d 1) (d 2) (e 0) (e 2) sim) (peep at (mesh-spot v X Y Z) -1))))
         [(v \ -1)
-         (\ v f B (? (!(aany (f < 0))) f (lay v f (sky-grid v lt wx e sim k f sm) (x \ x < 0))))
+         (\ v f B (? (!(any id (f < 0))) f (lay v f (sky-grid v lt wx e sim k f sm) (x \ x < 0))))
          [(v \ (: q (getenv "LORE_SKY_PX" != "0" ? (sky-gpu lt wx (e 0) (e 2) sim) ())
                   (? (two? q) [() () (1.5 * lt 'expo) (spots v (S \ S >= 0)) e
                                [(q 0 + map (x \ 1.0 * x) (v 'r + v 'u + v 'f + [(v 'w / 2.0 / tan (v 'fov / 2.0)) (mesh-step v 1) (v 'w) (v 'h) (0.02 < lt 'sun 1 && 0.0 < lt 'bare ? (lt 'disc / lt 'bare) 0.0)])) (q 1) (q 2)]]

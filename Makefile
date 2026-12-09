@@ -1026,7 +1026,7 @@ $(k_espd)/EFI/BOOT/$(k_efiname) $(k_espd)/love.elf:
 # this file beside love.elf. only the gates ask for one -- `make uefi` ships an ESP
 # that comes up in the console shell, the firmware's guest, which is what a person wants
 # off a usb stick. the gates' guest chains to a native boot running the corpus
-$(k_espd)/love.cmd:
+$(k_espd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
 	@echo 'src/inle/uefi/native.l test/kernel/all.l' > $@
@@ -1050,7 +1050,7 @@ $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/boot.l $(k_stayd
 	@echo '$(t_cp)	'$@
 	@mkdir -p $(dir $@)
 	@cp $< $@
-$(k_stayd)/love.cmd:
+$(k_stayd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
 	@echo 'test/kernel/stay.l' > $@

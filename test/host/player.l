@@ -33,7 +33,7 @@
    _ (test (run1 flat nz 2 = nz)
            (pl-chan (run1 (bus-co 44100 (map (_ \ 0) ^10) 0 50 0 1) nz 2) 2 0
               = (pl-chan nz 2 0 @ v (int (v * 0.5 + (v >= 0) * 0.5 - (v < 0) * 0.5))))
-           (aall (pl-chan (run1 (bus-co 44100 (map (_ \ 0) ^10) 0 100 100 1) nz 2) 2 0 = 0))
+           (all id (pl-chan (run1 (bus-co 44100 (map (_ \ 0) ^10) 0 100 100 1) nz 2) 2 0 = 0))
            (pl-chan (run1 (bus-co 44100 (map (_ \ 0) ^10) 0 100 100 1) nz 2) 2 1 = pl-chan nz 2 1)
            ((cite 'dsp 'biquads) nz 3 flat "" = 'badarg)
            ; a filter blown past full scale (y = x + 4 y1) holds the rail it ran to

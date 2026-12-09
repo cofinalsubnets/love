@@ -1,6 +1,6 @@
-; test/proof/uu/zbin.l -- binary integers and the models spec2coq's laws are stated over.
+; test/proof/uu/zbin.l -- binary integers and the models spec2uu's laws are stated over.
 ; a numeral is its bits, so a law about 3^27 computes in uu's kernel in steps of its length.
-; spec2coq's uu printer lays test/spec.l's closed asserts over these, each (idpath true)
+; src/tools/spec2uu.l lays test/spec.l's closed asserts over these, each (idpath true)
 
 ; --- bpos: 1, 2p and 2p+1 ---
 (test
@@ -185,7 +185,7 @@
  (defn zglsrep (pi n nat l (list bz) (list bz))
    (lam n l (nat_rect (lam q (list bz)) (lnil bz) (lam k ih (lcat bz l ih)) n))))
 
-; --- spec2coq's preamble, at love's width: the charm ceiling is 2^62 - 1 ---
+; --- the integer models, at love's width: the charm ceiling is 2^62 - 1 ---
 (test
  (defn zgappZ (pi n bz x bz bz) (lam n x (bzpow x n)))
  (defn zgasum (pi v (list bz) bz) (lam v (zglfoldr bzadd bz0 v)))
@@ -209,10 +209,28 @@
      (lam b (lnil bz))
      (lam x t ih (lam b (lrec bz (lam q (list bz)) (lnil bz) (lam y u r (lcons bz (bzadd x y) (ih u))) b)))
      a)))
+ ; a tray's = is a mask, true when some cell matches; a shape mismatch answers 0
+ (defn zgvanyz (pi a (list bz) b (list bz) bool)
+   (lam a (lrec bz (lam q (pi b (list bz) bool))
+     (lam b false)
+     (lam x t ih (lam b (lrec bz (lam q bool) false (lam y u r (orb (bzeqb x y) (ih u))) b)))
+     a)))
+ (defn zgvmeq (pi a (list bz) b (list bz) bool)
+   (lam a b (andb (nateqb (llen bz a) (llen bz b)) (zgvanyz a b))))
  ; love adds elementwise only at equal length; a mismatch answers () (net 0)
  (defn zgvaddt (pi a (list bz) b (list bz) (list bz))
    (lam a b (lif (list bz) (nateqb (llen bz a) (llen bz b)) (zgvaddz a b) (lnil bz))))
  (defn zgvquot (pi c bz l (list bz) (list bz)) (lam c (lmap bz bz (lam e (bzquot e c)))))
+ ; a dyadic cell by cell at equal length, a mismatch (); a number against a tray broadcasts
+ (defn zgvzipz (pi f (pi a bz b bz bz) a (list bz) b (list bz) (list bz))
+   (lam f a (lrec bz (lam q (pi b (list bz) (list bz)))
+     (lam b (lnil bz))
+     (lam x t ih (lam b (lrec bz (lam q (list bz)) (lnil bz) (lam y u r (lcons bz (f x y) (ih u))) b)))
+     a)))
+ (defn zgvzip (pi f (pi a bz b bz bz) a (list bz) b (list bz) (list bz))
+   (lam f a b (lif (list bz) (nateqb (llen bz a) (llen bz b)) (zgvzipz f a b) (lnil bz))))
+ (defn zgvmapl (pi f (pi a bz b bz bz) c bz v (list bz) (list bz)) (lam f c (lmap bz bz (f c))))
+ (defn zgvmapr (pi f (pi a bz b bz bz) v (list bz) c bz (list bz)) (lam f v c (lmap bz bz (lam e (f e c)) v)))
  (defn zghget (pi m (list bzz) k bz d bz bz)
    (lam m k d (lrec bzz (lam q bz) d (lam p t ih (lif bz (bzeqb k (bzfst p)) (bzsnd p) ih)) m)))
  ; None is (): it rides every lifted dyadic, except * where it annihilates
@@ -295,3 +313,47 @@
  (defn zgvband (pi v zgvk bz)
    (zgvk10 bz (bzp (bpO bpH)) (bzp (bpO bpH)) (bzp (bpO bpH)) bzone bz0 (bzp (bpI bpH)) (bzp (bpO (bpO bpH)))
      (bzp (bpO bpH)) (bzp (bpI (bpO (bpO bpH)))) (bzp (bpI (bpO (bpO bpH)))))))
+
+; --- a string is its bytes: an index outside it answers (), a snip clamps to it, a pin lays
+; --- its byte's low 8 bits and leaves an index outside alone ---
+(test
+ (defn zglnopt (pi n nat l (list bz) bzo)
+   (lam n l (lrec bz (lam q (pi n nat bzo))
+     (lam n bznone)
+     (lam x t ih (lam n (nat_rect (lam q bzo) (bzsome x) (lam k r (ih k)) n)))
+     l n)))
+ (defn zgsidx (pi i bz l (list bz) bzo)
+   (lam i l (lif bzo (bzltb i bz0) bznone (zglnopt (bztonat i) l))))
+ (defn zgsnip (pi a bz b bz l (list bz) (list bz))
+   (lam a b l (let lo (bzmax a bz0)
+                (zgltake bz (bztonat (bzsub (bzmin b (bzofnat (llen bz l))) lo)) (zglskip bz (bztonat lo) l)))))
+ (defn zglset (pi n nat v bz l (list bz) (list bz))
+   (lam n v l (lrec bz (lam q (pi n nat (list bz)))
+     (lam n (lnil bz))
+     (lam x t ih (lam n (nat_rect (lam q (list bz)) (lcons bz v t) (lam k r (lcons bz x (ih k))) n)))
+     l n)))
+ (defn zgspin (pi i bz v bz l (list bz) (list bz))
+   (lam i v l (lif (list bz) (bzltb i bz0) l
+                (zglset (bztonat i) (bzland v (bzp (bpI (bpI (bpI (bpI (bpI (bpI (bpI bpH))))))))) l)))))
+
+; --- show and string of integers as bytes
+(test
+ ; show as bytes: an integer's decimal, a flat list "(a b)", a tray "@(a b)". the digit loop
+ ; runs on the bit count, which bounds the decimal digits
+ (defn zgdigs (pi n bz (list bz))
+   (lam n ((nat_rect (lam q (pi m bz (pi acc (list bz) (list bz))))
+             (lam m acc acc)
+             (lam k ih (lam m acc (lif (list bz) (bzeqb m bz0) acc
+                                    (ih (bzquot m (bzp (bpO (bpI (bpO bpH))))) (lcons bz (bzadd (bzp (bpO (bpO (bpO (bpO (bpI bpH)))))) (bzrem m (bzp (bpO (bpI (bpO bpH)))))) acc)))))
+             (succ (bzbits n)))
+           n (lnil bz))))
+ (defn zgshowz (pi n bz (list bz))
+   (lam n (lif (list bz) (bzeqb n bz0) (lcons bz (bzp (bpO (bpO (bpO (bpO (bpI bpH)))))) (lnil bz))
+            (lif (list bz) (bzltb n bz0) (lcons bz (bzp (bpI (bpO (bpI (bpI (bpO bpH)))))) (zgdigs (bzopp n))) (zgdigs n)))))
+ (defn zgsepz (pi l (list bz) (list bz))
+   (lam l (lrec bz (lam q (list bz)) (lnil bz)
+            (lam x t ih (lcat bz (zgshowz x) (lrec bz (lam q (list bz)) (lnil bz) (lam y u r (lcons bz (bzp (bpO (bpO (bpO (bpO (bpO bpH)))))) ih)) t))) l)))
+ (defn zgshowl (pi l (list bz) (list bz)) (lam l (lcons bz (bzp (bpO (bpO (bpO (bpI (bpO bpH)))))) (lcat bz (zgsepz l) (lcons bz (bzp (bpI (bpO (bpO (bpI (bpO bpH)))))) (lnil bz))))))
+ (defn zgshowt (pi l (list bz) (list bz)) (lam l (lcons bz (bzp (bpO (bpO (bpO (bpO (bpO (bpO bpH))))))) (zgshowl l))))
+ ; (string n): one byte, n's low eight bits
+ (defn zgsbyte (pi n bz (list bz)) (lam n (lcons bz (bzland n (bzp (bpI (bpI (bpI (bpI (bpI (bpI (bpI bpH))))))))) (lnil bz)))))
