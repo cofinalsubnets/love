@@ -651,7 +651,7 @@
        ; the float lane on every arithmetic guard costs a run-time compile its size, so past the bake
        ; it rides only a body that spells a float
        flk  (targets tgt 'float && (aopgv 'bake-count 0 || string? (aopgv 'bake-calls 0) || aflo? body || any aflo? inits))
-       ovs  (fbk ? '(bit + - < = cap cup . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
+       ovs  (fbk ? '(bit + - < = . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
        ovals (map (o \ o = 'bit ? bit <<(filter (p \ o = <>p) aopv)) ovs)   ; the glaze's own values: the book's may be a module's namesake
        nd0  (drok ? (amax (amble-depth go cx body) (foldl (\ acd i (amax acd (amble-depth 0 cx i))) 0 inits)) 0)
        nd   (nd0 + (fbk ? 1 0))                                  ; the stubs read the right operand off one spill past its op
@@ -679,12 +679,12 @@
                     (trm && tl && op = '. && atself? self (a - ni) <>as)
                      (aseq cl (<as . >(<>as)) @ 'bad 'bad 0)    ; the cons-tail back edge
                     (op = go) (fbk ? (aseq cl as) (aguard (aseq cl as)))     ; the named-let back edge
-                    (elem oop '(two? ==)) (aseq cl as)
+                    (elem oop '(two? == cap cup)) (aseq cl as)                   ; total, inline: no guard
                     (oop && along? ex) (aseq cl as)
                     (oop = '= && (aqnom? <as || aqnom? <>as || lit? eqv)) (aseq cl as)
                     (oop = 'tally && elem 'tally gn && atom? >as) (aseq cl as)
                     (op = amble-lam) (two? >>as ? (aguard cl) cl)            ; the site's room guard, over frame reads
-                    (elem oop '(cap cup . + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
+                    (elem oop '(. + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
                     (oop = 'peep) (aguard (aseq cl as))         ; reads: a guard, never a call-out
                     (acomp? op) (aseq cl ex @ 'bad 'bad 1)                  ; the head runs before the args
                     (aseq cl as @ 'bad 'bad 1)))))
@@ -839,11 +839,14 @@
                  (acg sx d + [['li T 1] ['test A 1] ['br 'ne ln]
                               ['ld X A 0] (reach tgt A 0) ['cmp X A] ['br 'ne ln]
                               ['li T 3] ['label ln] ['mov A T]])))
+             ; a non-chain's cap is itself and its cup (), as C's: no guard, no call-out
              (acap sx d off) (kn? sx ? (acg sx d + [['ld A A off]])
-                              (acg sx d + fb1 (off = W ? 'cap 'cup)
-                                           [['test A 1] ['br 'ne 'deopt]
-                                            ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne 'deopt]
-                                            ['ld A A off]]))
+                              (: nl (mint 0) pr (mint 0) en (mint 0)
+                                 (acg sx d + (off = W
+                                  ? [['test A 1] ['br 'ne en] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne en]
+                                     ['ld A A off] ['label en]]
+                                  [['test A 1] ['br 'ne nl] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'eq pr]
+                                   ['label nl] ['ld A SP gbo] ['jmp en] ['label pr] ['ld A A off] ['label en]]))))
              ; (long? k x): k two? steps down the cups, any a fact has proven skipped
              (along lk x d) (: no (mint 0) en (mint 0)
               (: (step f i) (i < lk ? ((kn? f ? () [['test A 1] ['br 'ne no] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne no]])
