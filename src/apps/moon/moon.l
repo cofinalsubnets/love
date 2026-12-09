@@ -1549,9 +1549,10 @@
                  (pullx "fmt_fmtfp.o" @ p1 (any (m \ elem "__moon_fp" (tuw (m 1))) p1 ? (pullx "fmt_fmtnofp.o") p1)))
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
-       m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
-                                           {'imports '("__love_sys") 'exports (map show wx)
-                                            'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
+       m (trap (a \ wasm-link a (pin (whole? ? {'imports '("__love_sys") 'exports 'all}
+                                                {'imports '("__love_sys") 'exports (map show wx)
+                                                 'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap})
+                                       'mem32 (t 'wm32 ? 1 0)))
                all
                (a \ b \ a @ 'wasm-undefined
                           (udie 1 "cc: wasm: no \(join " " (map show b)), wanted by \(join " " ins)")
@@ -1796,6 +1797,8 @@
           ; exports every function. nothing to an elf
           ("-Wl,--export-all" . r) (flags r (pin t 'wxall 1))
           (("-Wl,--export=" + n) . r) (flags r (fpush t 'wx n))
+          ; wasm's memory 32-bit, each access wrapping its address; pointers stay eight bytes
+          ("-mmemory32" . r) (flags r (pin t 'wm32 1))
           ((a . r) && elem a '("-rdynamic" "-Wl,-E" "-Wl,--export-dynamic")) (flags r (fpush t 'dl a))
           ((a . d . r) && elem a '("-Wl,-rpath" "-Wl,--rpath") && starts? d "-Wl,") (flags r (fpush t 'dl a))
           ((a . r) && any (starts? a) '("-Wl,-rpath," "-Wl,-rpath=" "-Wl,--rpath," "-Wl,--rpath=")) (flags r (fpush t 'dl a))
