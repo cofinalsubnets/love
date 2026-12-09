@@ -460,7 +460,7 @@
   ; between hides y; a narrowing's scope (segnar) binds nothing
   segone (mint 0) segk (mint 0) segal (mint 0) segnar (mint 0)
   (seget x se) (? (atom? se) () (: v (peep <se x 0) (? (v == segone) () (two? v) (<v == segk || <v == segal ? () v) (seget x >se))))
-  (sekind x se) (? (atom? se) () (: v (peep <se x 0) (? (v == segone) () (two? v) (<v == segk ? <>v <v == segal ? (v 2)) (sekind x >se))))
+  (sekind x se) (? (atom? se) () (: v (peep <se x 0) (? (v == segone) () (two? v) (<v == segk ? <>v (<v == segal) ? (v 2)) (sekind x >se))))
   ; the local x reads as, x itself unless an alias whose y is seen here as where it was bound
   (cpal x se) (: v (cpent x se) (two? v && <v == segal && cpsee <>v x se ? <>v x))
   (cpent x se) (? (atom? se) () (: v (peep <se x 0) (v == 0 ? (cpent x >se) v)))
@@ -676,7 +676,7 @@
   ; stand in, since absence from se doesn't tell local from global.
   ; the atom test stays out of the @ chain: as the pin ^x it would compile to a deep `=`
   (cprop x se fl op bnd pb) (atom? x ?
-   (nom? x ? (cpent x se @ (n . e . _) (n == segal ? (cpsee e x se ? e x) n == segk ? x e) x) x)   ; const/known-lambda var -> value, an alias its local
+   (nom? x ? (cpent x se @ (n . e . _) (n == segal ? (cpsee e x se ? e x) (n == segk) ? x e) x) x)   ; const/known-lambda var -> value, an alias its local
    (<x @
    '\ (cplam x se fl op bnd pb)
    ': (ln >x @ ns (: s (sehide ns se) dn (filter (n \ n != '_ && 1 < #(filter (m \ m == n) ns)) ns)

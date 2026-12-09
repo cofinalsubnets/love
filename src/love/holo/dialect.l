@@ -573,7 +573,7 @@
    as-loops {'loop 226 'loope 225 'loopz 225 'loopne 224 'loopnz 224 'jecxz 227 'jrcxz 227 'jcxz 227}
 
    ;; an immediate spelled unsigned in w bytes, as the signed value those bytes hold
-   (as-sx w v) (: f (1 << 8 * w) (v >= f // 2 && v < f ? (v - f) w < 4 && 0 - f < v && v < 0 - (f // 2) ? (v + f) (w = 4 ? (as-lo32 v) v)))
+   (as-sx w v) (: f (1 << 8 * w) (v >= f // 2 && v < f ? (v - f) (w < 4 && 0 - f < v && v < 0 - (f // 2)) ? (v + f) (w = 4 ? (as-lo32 v) v)))
    ; a dword's constant of 64 bits whose high half is all ones, or a negative past -2^31: its low dword, as gas
    (as-lo32 v) (: hi (1 << 32) s ((hi - 1) * hi < v && v < hi * hi ? (v - hi * hi) v)
                   (0 - hi < s && s < 0 - (hi // 2) ? (s + hi) s))
