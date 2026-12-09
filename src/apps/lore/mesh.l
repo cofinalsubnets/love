@@ -283,7 +283,7 @@
      sun-r 0.0316                       ; the disc's radius, acos 0.9995 as sky.l draws it
      ; ..the disc while it is up, the stars by night, on the pixels ok holds of: [S C] their indices,
      ; -1 for none, and their colours, or (); a gpu asked a pixel at a time draws the disc itself
-     px (getenv "LORE_SKY_PX" != "0")
+     (px? _) (getenv "LORE_SKY_PX" != "0")
      ; ..each asked only for those ok holds of, () for none
      (stars v ok) (: sp (mesh-spot v X Y Z) K (iota (ok sp))
                     (#K @ 0 () (: x (X K) y (Y K) z (Z K) s {'x x 'y y 'z z 'b (ss 'b K) 'ph (ss 'ph K) 'tint (map (t \ t K) (ss 'tint))}
@@ -291,7 +291,7 @@
      (spots v ok) (? (1.0 <= lt 'day * 3.0) (disc v ok)
                      (: st (stars v ok) (? (lt 'hi < (two? (lt 'turn) ? -0.4 -0.06)) st (st = ()) (disc v ok)
                                            (disc v ok @ () st d (map (k \ glued (st k) (d k)) ^2)))))
-     (spots-px v ok) (px ? (1.0 <= lt 'day * 3.0 ? () (stars v ok)) (spots v ok))
+     (spots-px v ok) (px? 0 ? (1.0 <= lt 'day * 3.0 ? () (stars v ok)) (spots v ok))
      ; ..of those the view says may be seen, as indoors only those up through an open top
      (seen-ok v) (peep v 'sky-ok () @ () (S \ S >= 0) k (S \ (S >= 0) * (k S > 0)))
      (glued a b) (: n #a i (iota (n + #b)) (over (peep b (i - n) 0) (i < n) (peep a i 0)))
@@ -304,7 +304,7 @@
                   (shine (sky-colour-at lt wx (mesh-step v 1) (d 0) (d 1) (d 2) (e 0) (e 2) sim) ix)))
         [(v \ -1)
          (\ v f B (? (!(any id (f < 0))) f (lay v f (sky-grid v lt wx e sim k f sm) (x \ x < 0))))
-         [(v \ (: q (px ? (sky-gpu lt wx (e 0) (e 2) sim) ())
+         [(v \ (: q (px? 0 ? (sky-gpu lt wx (e 0) (e 2) sim) ())
                   (? (two? q) [() () (1.5 * lt 'expo) (spots-px v (seen-ok v)) e
                                [(q 0 + map (x \ 1.0 * x) (v 'r + v 'u + v 'f + [(v 'w / 2.0 / tan (v 'fov / 2.0)) (mesh-step v 1) (v 'w) (v 'h) (0.02 < lt 'sun 1 && 0.0 < lt 'bare && !(two? (lt 'turn)) ? (lt 'disc / lt 'bare) 0.0)]) + q 3) (q 1) (q 2)]]
                      (sky-mesh v lt wx e sim k sm @ () () m (m + [(spots v (S \ S >= 0)) e])))))
