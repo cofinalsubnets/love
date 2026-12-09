@@ -845,7 +845,8 @@
     (: test (ana c <b)
        then (ana c <>b)
        rest (clauses >>b)
-       (kim = pro test ? (peek 3 test ? (then * tojoin) rest)   ; constant test -> pick a branch
+       ; both peeled alike: kim is a closure, and pro peels a one-import partial but not an uncn
+       (pro kim = pro test ? (peek 3 test ? (then * tojoin) rest)   ; constant test -> pick a branch
         (x \ (test (n \
          (: k (push c 'alt * rest x)                  ; k = the false branch (the rest)
             j (then (tojoin k) $ 2 + n)                    ; true: then, jump to join, into k
@@ -895,9 +896,18 @@
    d (sco c (init exp) imp)
    ic (pin (tablet 0) 'l ())                       ; this lambda's inner-closure record, filled by the alas under it
    _ (pin d 'inl ic)
-   k (ana d (last exp) (k0 d))
+   ; a profiling love names the thread: the binding's name, its enclosing lambdas' after it, an
+   ; anonymous one counted, in a cell ahead of the entry, where the sampler reads it off the head.
+   ; love-prof is a constant, so elsewhere the arms fold away and no row of theirs is left
+   k (love-prof
+      ? (: (up s) (? !(tablet? s) 0 (peep s 'pnm 0 @ 0 (up (s 'par)) _ s))
+           o (up c)
+           b (? (nm == 0 || mint? nm) (: t (tablet? o ? o (rootc c)) j (peep t 'anon 0 + 1) (pin t 'anon j, j)) nm)
+           (pin d 'pnm (b . (tablet? o ? (o 'pnm) ())), ana d (last exp) (k0 d)))
+      (ana d (last exp) (k0 d)))
    a (ary d)
-   e (trim ((a = 1 ? k (em2 lvm_cur a k)) 0))
+   e (love-prof ? (seek 1 (trim (poke -1 (d 'pnm) ((a = 1 ? k (em2 lvm_cur a k)) 1))))
+                (trim ((a = 1 ? k (em2 lvm_cur a k)) 0)))
    os (assq exp (rootc c 'src))
    ; the surface (\ imps.. params.. body), for the hook to compile from
    s ('\ . (d 'imp + (two? os ? >>os exp)))

@@ -1221,6 +1221,26 @@ static love_inline word ini_tablet(union u *h, word b, uint64_t serial, uintptr_
 #define topof(g) ((word*)g+g->len)
 struct tag { union u *head; union u end[]; };
 struct tag *ttag(struct g*, union u*);
+// the sampler (prof.c, make prof=1 into out/profile): a tco=0 love, whose ops keep g->ip live, on
+// hosted x64 or a64, whose thread pointer moonlibc lays. its ev lays each thread [name | entry ..]
+#ifndef LvProf
+#define LvProf 0
+#endif
+#if LvProf
+#if tco || !(defined(__x86_64__) || defined(__aarch64__)) || defined(__wasm__) || defined(Love0) || defined(__APPLE__)
+#error "LvProf: a tco=0 love on hosted x64 or a64"
+#endif
+extern int prof_on;
+extern _Thread_local struct g *prof_g;
+#define prof_seat(g) (prof_on ? (void) (prof_g = (g)) : (void) 0)
+void prof_wake(void), prof_start(struct g*), prof_report(struct g*);
+struct tag *ttag_lim(struct g*, union u*, uintptr_t*);
+#else
+#define prof_seat(g) ((void) 0)
+#define prof_wake() ((void) 0)
+#define prof_start(g) ((void) 0)
+#define prof_report(g) ((void) 0)
+#endif
 static love_inline union u *tag_head(struct tag *t) {
  return cell(word(t->head) & ~(word) 3); }
 // a state over a fresh n-byte string, its first `clear` bytes zeroed, for a host lane to lay a C
