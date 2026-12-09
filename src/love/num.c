@@ -1362,9 +1362,11 @@ bool numband(struct g *g, word x) { return cmp_rank(g, x) == 2; }
 static love_inline intptr_t cmp3(struct g *g, word a, word b) { return cmp3w(g, a, b); }
 intptr_t love_cmp3(struct g *g, word a, word b) { return cmp3(g, a, b); }
 
-// (tally x): how many, never how much -- charms, links, cells, keys, a symbol's spelling
+// (tally x): how many, never how much -- charms, links, cells, keys, a symbol's spelling. a
+// starred coin is a number and answers 0; another coin counts its payload
 intptr_t love_count(struct g *g, word l) {
- while (coinp(l)) l = coin_melt(l);
+ for (; coinp(l); l = coin_melt(l))
+  if (kind_get(g, coin_kind(l), KnStar) == putcharm(1)) return 0;
  if (strp(l)) return (intptr_t) len(l);
  if (caskp(l)) return (intptr_t) len(cask(l)->str);
  if (tabp(l)) return (intptr_t) map_len(l);
@@ -1374,7 +1376,15 @@ intptr_t love_count(struct g *g, word l) {
  while (chainp(l)) n++, l = B(l);
  return n; }
 
+// a coin whose kind has a tally method answers that, called out
 lvm(lvm_tally) {
+ word f = coinp(Sp[0]) ? kind_get(g, coin_kind(Sp[0]), KnTally) : ZeroPoint;
+ if (f != ZeroPoint) {
+  Have(2);
+  word *dst = Sp - 2;
+  dst[0] = Sp[0], dst[1] = kind_get(g, coin_kind(Sp[0]), KnTally), dst[2] = word(Ip + 1);
+  Sp = dst; Ip = (union u*) callout_drive;
+  love_musttail return Continue(); }
  Sp[0] = putcharm(love_count(g, Sp[0]));
  love_musttail return Next(1); }
 

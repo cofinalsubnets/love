@@ -240,7 +240,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
     g = mapput(push(intern(strof(g, errnames[n].n)), 1, putcharm(errnames[n].v)));
    if (ok(g)) g->errs = pop1(g); }
   // g->nom, in its enum's order; g->kreg: name -> (serial . table), pinned by post.l's `coin`
-  { char const *p = kind_names " name + * ap - net star / payload < = int ceil lambda cask port coin"
+  { char const *p = kind_names " name + * ap - net star / payload < = int ceil lambda cask port coin tally"
                                " \\ list hash tuple tablet iota mono torn @ , weave : ? oom deep deadlock code apply missing";
     for (int i = 0; ok(g) && i < NomN; i++) {
      while (*p == ' ') p++;

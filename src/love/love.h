@@ -298,7 +298,7 @@ struct port_vt;
 // g->nom, interned at boot: enum q's rows, a kind table's keys and the built-in coins' names, the
 // reader's and compiler's names, and the scares' tags
 enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnNet, KnStar, KnDiv,
-       KnPayload, KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnPort, KnCoin,
+       KnPayload, KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnPort, KnCoin, KnTally,
        RnQuote, RnList, RnHash, RnTuple, RnTablet, RnIota, RnMono, RnTorn, RnAt, RnComma, RnWeave,
        RnDef, RnCond, NomOom, NomDeep, NomDeadlock, NomCode, NomApply, NomMissing, NomN };
 // a scare past 0 and up is an oom, the ask its value; a runtime one's two words are on the stack
