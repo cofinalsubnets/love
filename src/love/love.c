@@ -148,6 +148,19 @@ static struct { short v; char n[16]; } const errnames[] = {
  {126,"enokey"}, {127,"ekeyexpired"}, {128,"ekeyrevoked"}, {129,"ekeyrejected"}, {130,"eownerdead"},
  {131,"enotrecoverable"}, {132,"erfkill"}, {133,"ehwpoison"} };
 
+// g->nom from nom_names, a word each; a count that disagrees with the enum fails the boot
+static struct g *nom_init(struct g *g) {
+ char const *p = nom_names;
+ for (int i = 0; ok(g) && i < NomN; i++) {
+  while (*p == ' ') p++;
+  if (!*p) return encode(g, status_scare);
+  char nm[16], *q = nm;
+  while (*p && *p != ' ' && q < nm + sizeof nm - 1) *q++ = *p++;
+  *q = 0;
+  if (ok(g = intern(strof(g, nm)))) g->nom[i] = pop1(g); }
+ while (*p == ' ') p++;
+ return *p && ok(g) ? encode(g, status_scare) : g; }
+
 static struct g *ini_0(struct g*g, uintptr_t len0) {
  memset(g, 0, sizeof(struct g));
  g->len = len0;
@@ -239,16 +252,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
    for (uintptr_t n = countof(errnames); ok(g) && n--;)
     g = mapput(push(intern(strof(g, errnames[n].n)), 1, putcharm(errnames[n].v)));
    if (ok(g)) g->errs = pop1(g); }
-  // g->nom, in its enum's order; g->kreg: name -> (serial . table), pinned by post.l's `coin`
-  { char const *p = kind_names " name + * ap - net star / payload < = int ceil lambda cask port coin tally"
-                               " \\ list hash tuple tablet iota mono torn @ , weave : ? oom deep deadlock code apply missing";
-    for (int i = 0; ok(g) && i < NomN; i++) {
-     while (*p == ' ') p++;
-     char nm[16], *q = nm;
-     while (*p && *p != ' ') *q++ = *p++;
-     *q = 0;
-     if (ok(g = intern(strof(g, nm)))) g->nom[i] = pop1(g); } }
-  if (ok(g = map_new(g))) g->kreg = pop1(g);
+  if (ok(g = nom_init(g)) && ok(g = map_new(g))) g->kreg = pop1(g);
  }
  return g; }
 
