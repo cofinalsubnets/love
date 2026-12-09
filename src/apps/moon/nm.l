@@ -70,7 +70,7 @@
    (nmcov n) (n < 1 ? 0 (2 * nmcov (n // 2) + 1))
    (nmin? a b) (<b <= <a && a 1 <= b 1)
    (nmor a b) [(min <a <b) (max (a 1) (b 1))]
-   (nmnn x) (two? x && 0 <= <x)
+   (nmnn (lo . _)) (0 <= lo)
    ; two values both in [-c-1 c] mix their bits there
    (nmbits x y) (nmcov (max (max (x 1) (-1 - <x)) (max (y 1) (-1 - <y))) @ c [(-1 - c) c])
    (nmand x y) (? (nmnn x && nmnn y) [0 (min (x 1) (y 1))] (nmnn x) [0 (x 1)] (nmnn y) [0 (y 1)]
