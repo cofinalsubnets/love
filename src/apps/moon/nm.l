@@ -342,11 +342,13 @@
     (: dr (foldl (t \ f \ (f @ (('cdef . _) && !(abl? g 'nmdecl)) t
                                 _ (raops g f @ [_ d] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t d) _ t))) {} fs)
        (one? x) (lovr? g x && peep dr x 0 = 1)
+       ; avr: an address two loads or stores read stays one pair, Z kept across them, not one ldx each
+       nu (av? g && !(abl? g 'ldxone) ? (foldl (t \ f \ (raops g f @ (u . _) (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs) {})
        (go fs av rv)
         (fs @ (f . u)
                (f @ ((_ . _) && dlab? f) (f . go u av rv)
                     ('label . _) (f . go u {} {})
-                    _ (nmfold g f av @ f2
+                    _ (nmfold g f av nu @ f2
                        (raops g f2 @ [rs ds]
                           (: _ (map (d \ (map (t \ pin av t ()) (rv d), pin av d (), pin rv d ())) ds)
                              e (f2 @ ([('add || 'lea || 'imul || 'and) t _ _] && one? t && nelem t rs) rs
@@ -359,15 +361,16 @@
               _ ())
        (go fs {} {}))
    (nmav av x) (av x)
-   (nmfold g f0 av)
+   (nmfold g f0 av nu)
     (: (cpy x) (nmav av x @ ['mov _ y] y _ x)
        f (f0 @ (('fix || 'cdef || 'cuse) . _) f0 (_ . _) (map cpy f0) f0)
        ; a scale is a literal, or a register a literal loaded (a64 multiplies registers alone)
        (scl s) (cint? s ? s (nmav av s @ ['li _ k] k _ ()))
        (base b o) (nmav av b @ ([('add || 'lea) _ b2 k] && cint? k && cint? o && fits32 (o + k)) [b2 (o + k)] _ ())
-       (idx b o) (nmav av b @ (['add _ b2 x] && lovr? g x)
-                               (nmav av x @ (['imul _ i s] && elem (scl s) '(1 2 4 8)) [b2 i (scl s) o] _ [b2 x 1 o])
-                              _ ())
+       (idx b o) (? (1 < peep nu b 0) ()
+                    (nmav av b @ (['add _ b2 x] && lovr? g x)
+                                  (nmav av x @ (['imul _ i s] && elem (scl s) '(1 2 4 8)) [b2 i (scl s) o] _ [b2 x 1 o])
+                                 _ ()))
        (f @ ([op d b o] && elem op (ldops9 + fldops))
              (base b o @ [b2 o2] [op d b2 o2]
                 _ (nmxop g op @ () f xo (idx b o @ [b2 i s o2] (nmxfar g xo o2 ? f [xo d b2 i s o2]) _ f)))
