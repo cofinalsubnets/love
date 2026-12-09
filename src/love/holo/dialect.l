@@ -103,7 +103,7 @@
                        ((name (xa-unquote (snip s 0 i))) . (xa-imm (snip s (s i = 43 ? (i + 1) i) #s)))))
 
    ;; the lexer: one line -> tokens (sym "s") (num n) (pct "reg") (lref n dir) (ch c) (op "<<")
-   (galpha? c) (alpha? c || c = 95 || c = 46)
+   (galpha? c) (alpha? c || c = 95 || c = 46 || c >= 128)   ; a utf-8 byte is a name's, as gas takes it
    (gidc? c) (galpha? c || digit? c)
    (ghex? c) (hexv c >= 0)
    (gdecv s) (foldl (a \ i \ a * 10 + s i - 48) 0 ^#s)
@@ -131,6 +131,9 @@
                 (c = 39 && i + 1 < n)
                  (go (xa-chq s i) (['num (s (i + 1) = 92 && i + 2 < n ? (s (i + 2) @ 110 10 116 9 114 13 98 8 102 12 118 11 97 7 48 0 e e) (s (i + 1)))] . acc))
                 (galpha? c) (span i gidc? @ j (go j (['sym (snip s i j)] . acc)))
+                ; a quoted name, as gcc's intel text spells every symbol
+                (c = 34 && 0 <= xa-idx (snip s (i + 1) n) 34)
+                 (xa-idx (snip s (i + 1) n) 34 @ k (go (i + k + 2) (['sym (snip s (i + 1) (i + k + 1))] . acc)))
                 (c = 37 && i + 1 < n && galpha? (s (i + 1)))
                  (span (i + 1) gidc? @ j (go j (['pct (snip s (i + 1) j)] . acc)))
                 ((c = 60 || c = 62 || c = 124 || c = 38) && i + 1 < n && s (i + 1) = c)   ; << >> || &&
