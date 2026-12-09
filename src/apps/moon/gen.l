@@ -4639,6 +4639,53 @@
    ; a decl entry with nothing past its init but a mask, and that not volatile: no register,
    ; ask or section, so a pass may read the object as a value
    (dbare? p) (#p = 3 || #p = 7 && take 3 >>>p = [() 0 ()] && !(p 6 & 2))
+   ; -- a read of a const global this unit initializes, at a constant place, reads as its bytes'
+   ; cast literal: an integer scalar no local shadows, not volatile, weak or in a named section
+   ; (love bake writes .image after the link), with no relocation under it --
+   (gkld g f)
+    (: cs (g 'consts || {}) sc (g 'sects || {}) wk (g 'weaks || ())
+       im (g 'gkim @ () (: t {} _ (pin g 'gkim t) t) t9 t9)
+       loc (foldl (t \ n \ pin t n 1) {} (pdecls (f 3) (map cap <>>f)))
+       ity '(bool char schar cchar uchar short ushort int uint long ulong llong ullong)
+       (root nm) (? (loc nm || cs nm != 1 || sc nm || elem nm wk || g 'fns nm) ()
+                    (peep (g 'glob) nm 0 @ en (two? en && two? <>>en ? [nm 0 <>en] ())))
+       ; an lvalue's object -> (name byteoffset type) | ()
+       (ref e) (e @ ('var nm) (root nm)
+                    ('deref ('bin '+ a i)) (elt a i @ () (elt i a) r r)
+                    ('deref a) (elt a '(num 0))
+                    ('dot b m) (ref b @ [nm o ty] (mem ty m @ [o2 t2] [nm (o + o2) t2] _ ()) _ ())
+                    _ ())
+       (elt a i) (ref a @ [nm o ty] (arr? ty ? (icfold i @ k ((cint? k && 0 <= k && k < <>>ty) ? [nm (o + k * tsz g <>ty) <>ty] ())) ()) _ ())
+       (mem ty m) (stru? ty ? (peep (g 'stag) <>ty 0 @ e (two? e ? (assoc m <e @ fl ((two? fl && #fl = 3) ? [<>fl <>>fl] ())) ())) ())
+       (img nm) (peep im nm () @ () (cgimage g <>(g 'glob nm) <>>(g 'glob nm) @ b (pin im nm (bad? b ? 'bad b), im nm)) b b)
+       ; n bytes at o of an image, () where a relocation lies under them
+       (slice b o n)
+        (: (go l p acc) (? (o + n <= p || !(two? l)) (#acc = n ? (rev acc) ())
+                           (: x <l w (fixit? x ? <>x (string? x ? #x 1))
+                              (? (p + w <= o) (go >l (p + w) acc)
+                                 (fixit? x) ()
+                                 (string? x) (go >l (p + w) (foldl (a \ i \ ((o <= p + i && p + i < o + n) ? (x i . a) a)) acc ^w))
+                                 (go >l (p + w) (x . acc)))))
+           (go b 0 ()))
+       (num bs ty) (: n #bs u (foldl (a \ y \ a * 256 + y) 0 (mp? g ? bs (rev bs))) h (2 ** (8 * n - 1))
+                      ((usg? ty || ty = 'bool || u < h) ? u (u - h - h)))
+       (lit x) (ref x @ [nm o ty]
+                  (elem ty ity ?
+                     (img nm @ 'bad () b (slice b o (tsz g ty) @ () () bs
+                        (cnum g ['cast ty ['num (num bs ty)]] @ cv (two? cv ? ['cast ty ['num <cv]] ()))))
+                     ())
+                  _ ())
+       ; x itself where nothing under it folded; an operator over a folded read folds in C's types
+       (eqs a b) (? !(two? a) 1 (<a == <b) (eqs >a >b) ())
+       (rd x) (map sub x @ y
+                 (? (eqs y x) x
+                    (elem <y '(bin un cast)) (cfty (gtm g) y @ [v ty] ((cint? v && elem ty ity) ? (cnum g ['cast ty ['num v]] @ cv (two? cv ? ['cast ty ['num <cv]] y)) y) _ y)
+                    y))
+       (sub x) (? (atom? x) x
+                  (x @ (('addr || 'asm || 'szof) . _) x
+                       (('var || 'deref || 'dot) . _) (lit x @ () (rd x) k k)
+                       (rd x)))
+       (two? (keys cs) ? ([<f <>f <>>f (sub (f 3))] + >>>>f) f))
    ; -- AST constant propagation: a scalar local declared once from a folding initializer, never
    ; written or &-taken, shadowing nothing, reads as its cast literal and its decl drops. runs to a fixpoint --
    ; it runs to its fixpoint, so a tree it answered once answers itself again
@@ -5061,7 +5108,7 @@
    (cgfn g f)                                       ; ('fn name params ('blk items)) -> forms | 'bad
     ; ..and once more past the prune: an arm it dropped may have been a name's other value
     (: _ (pin g 'ainln {'k 0})
-       f' (bcpfin g (: k0 (kprop g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f)))))))))))
+       f' (bcpfin g (: k0 (kprop g (gkld g (lprop g (phome g (respell (oalign g (nopcall g (ainl g (nopcall g (lprop g (kcall g (respell f))))))))))))
                       u0 (unrl g k0 @ u9 (u9 = k0 ? u9 (kinl g u9)))
                       k1 (srs g (sra g (u0 = k0 ? k0 (kprop g u0))))
                       (ovfold g k1 @ k2 (two? k2 ? (kprop g k2) k1)))

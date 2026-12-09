@@ -2548,7 +2548,8 @@ static void h(void){}
 void (*const fnp[1])(void) = { h };
 long wtbl[2] = {1,2};
 const long rozero[2];
-int main(){ return (int)(rotbl[3] + romsg[0] + wtbl[0] + rozero[0]
+volatile int r3 = 3;   /* rotbl and romsg read at places no fold knows, so they stay laid */
+int main(){ return (int)(rotbl[r3] + romsg[r3 - 3] + wtbl[0] + rozero[0]
                          + (mutp!=0) + (fnp[0]!=0)); }
 EOF
 moonrun "$ho/.ro.c" -o "$ho/.rox" > /dev/null 2>&1 || fail "mooncc const-lane compile"
