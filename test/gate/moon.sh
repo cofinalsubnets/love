@@ -539,6 +539,19 @@ moonrun -t t32 -Os -c -o "$ho/.oszs.o" "$ho/.osz.c" > /dev/null 2>&1 || fail "mo
 a=$(wc -c < "$ho/.oszs.o"); b=$(wc -c < "$ho/.osz2.o")
 [ "$a" -lt "$b" ] || fail "t32 -Os no smaller: $a bytes against $b"
 
+# -Os: a static called once goes into its caller at any size the gate allows; one whose address
+# is taken too stays laid and called
+cat > "$ho/.once.c" <<'EOF'
+int g(int);
+static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int adr(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+int (*keep)(int, int) = adr;
+int f(int a, int b) { return one(a, b) + adr(b, a); }
+EOF
+moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
+nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
+nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
+
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
 printf 'int h(int *p, int n);\nint k(int *a, int n) { int t[100]; for (int i = 0; i < 100; i++) t[i] = a[i] + n; int s = 0; for (int i = 0; i < n; i++) s += h(t, i) * a[i]; return s + t[n %% 100]; }\n' > "$ho/.t2x.c"
