@@ -123,4 +123,19 @@
    (test (has? log "listening on port") (has? log ("accepted publickey for " + user))
          (has? log "connection closed: ")))
 
+; a key of sshd's own: made when absent, kept when whole, and when torn (a crash mid-write)
+; kept as .bad and made again
+(: d ((cwd 0) + "/out/.sshdt/own")
+   _ (hark ["rm" "-rf" d]) _ (mkdir d 448)
+   k (d + "/key")
+   heard (tablet 4)
+   (tell m) (pin heard 'n (1 + peep heard 'n 0), pin heard 'last m)
+   a (ssh-ownkey k "t@sshd" tell)
+   _ (test (two? a) (heard 'n = 1) (has? (heard 'last) "made a host key"))
+   b (ssh-ownkey k "t@sshd" tell)
+   _ (test (b = a) (heard 'n = 1))
+   _ (: q (open k "w") _ (say q "-----BEGIN OPENSSH PRIVATE KEY-----\ntorn") (close q))
+   c (ssh-ownkey k "t@sshd" tell)
+   (test (two? c) (c != a) (heard 'n = 3) (two? (stat (k + ".bad"))) ((ssh-key k (\ _ ())) = c)))
+
 (test_fin (), puts "sshd: ok", putc 10, 0)
