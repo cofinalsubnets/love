@@ -1,7 +1,8 @@
 // src/inle/uefi/loader.c -- BOOTX64.EFI / BOOTAA64.EFI: load love.elf off our volume, fill its
-// kboot, lay the page tables, ExitBootServices, jump. mkefi.l's thunks are efi_call and efi_go.
+// kboot, and start it as the firmware's guest (efi_stay); with LoadOptions "native CMD", lay
+// the page tables, ExitBootServices, jump (efi_go). mkefi.l's thunks are efi_call and efi_go.
 // integer-only: the x86 entry thunk saves only rsi/rdi, so ms_abi's xmm6..15 must stay untouched.
-// love.stay beside it keeps boot services: the kernel never returns, so the rule holds
+// the guest keeps boot services: the kernel never returns, so the rule holds
 
 #include "../kboot.h"
 
@@ -15,6 +16,7 @@ extern uintptr_t efi_call6(void *fn, uintptr_t a, uintptr_t b, uintptr_t c, uint
 extern void efi_go(u64 pml4, u64 entry);
 extern void efi_stay(u64 pml4, u64 entry, u64 tcr);
 extern u8 efi_back[];
+extern uintptr_t efi_call_on(void *top, void *fn, uintptr_t a, uintptr_t b, uintptr_t c);
 
 #define HHDM 0xffff800000000000ull
 
@@ -40,7 +42,28 @@ static u8 mmap[32768];                 // the UEFI memory map, GetMemoryMap-fill
 // 12 bits are its flags, so the alignment is the contract
 static u64 pt[8 * 512] __attribute__((aligned(4096)));
 
-// love.cmd beside love.elf is the boot line, the firmware door's -append; absent is ordinary
+// our directory: the file path's nodes joined, cut after the last backslash (one alone for the root).
+// a device path's string may sit unaligned, so it is read a byte at a time
+static u16 home[128];
+static u64 homen;
+static void homedir(void *lip) {
+ u8 *dp = ((u8**) lip)[4];                             // LoadedImage.FilePath
+ homen = 0;
+ for (; dp && dp[0] != 0x7f; dp += dp[2] | dp[3] << 8) {
+  if (dp[0] != 4 || dp[1] != 4) continue;              // media, file path
+  u64 n = ((u64) (dp[2] | dp[3] << 8) - 4) / 2;
+  for (u64 i = 0; i < n && homen < 126; i++) {
+   u16 c = (u16) (dp[4 + 2 * i] | dp[5 + 2 * i] << 8);
+   if (!c) break;
+   if (c == '/') c = '\\';
+   if (c == '\\' && homen && home[homen - 1] == '\\') continue;
+   if (c != '\\' && !homen) home[homen++] = '\\';
+   home[homen++] = c; } }
+ while (homen && home[homen - 1] != '\\') homen--;
+ if (!homen) home[homen++] = '\\';
+ home[homen] = 0; }
+
+// love.cmd beside love.elf is the guest's boot line, the firmware door's -append; absent is ordinary
 static void kcmdline(void *root, struct k_boot *kb) {
  void *cf = 0;
  static u16 cname[9] = {'l','o','v','e','.','c','m','d',0};
@@ -53,7 +76,8 @@ static void kcmdline(void *root, struct k_boot *kb) {
   kb->cmdline[i] = (char) cbuf[i];                // stops at the trailing newline
  kb->cmdline[i] = 0; }
 
-// love.stay's heap: one allocation, most of the largest free run below 4G (both hhdms end there)
+// the guest's heap: one allocation, most of the largest free run below 4G (both hhdms end
+// there), LoaderData, which any OS it starts counts as free
 static u64 stayheap(void *handle, struct k_boot *kb) {
  efi_call(bs[32], 0, 0, 0, 0, 0);                      // the boot manager's watchdog off
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0, best = 0, bestn = 0;
@@ -65,10 +89,14 @@ static u64 stayheap(void *handle, struct k_boot *kb) {
   if (*(u32 *) d == 7 && pa >= 0x100000 && pa + np * 4096 <= 0x100000000ull && np > bestn)
    best = pa, bestn = np; }
  if (bestn < 131072) return die("no free run of 512M below 4G");
- u64 n = bestn - 65536;                                // 256M stays the firmware's, for what it loads
+ // the run's low 256M stays the firmware's, for what it loads: a loader that asks for pages high
+ // under 1G (dragonfly's trampoline) gets them there, clear of a kernel it lays at 2M on
+ u64 n = bestn - 65536;
+ best += 65536 * 4096ull;
  if (efi_call(bs[5], 2, 2, n, (u64) &best, 0)) return die("no pages for the heap");
  kb->ram_n = 1, kb->ram[0].base = best, kb->ram[0].len = n * 4096;
  kb->efi_st = sys, kb->efi_image = handle, kb->efi_call = efi_call6, kb->efi_back = efi_back;
+ kb->efi_call_on = efi_call_on;
  return 0; }
 
 #if !defined(__aarch64__)
@@ -82,7 +110,7 @@ static u64 rdcr3(void) {
  asm volatile ("mov %%cr3, %0" : "=r"(v));
  return v; }
 
-// love.stay beside love.elf: the kernel runs as the firmware's guest, boot services alive.
+// the kernel as the firmware's guest, boot services alive.
 // the firmware keeps its interrupts, tables and devices, and the low half of the map is its own
 static u64 stay(void *handle, struct k_boot *kb, u64 entry) {
  u64 t = rdtsc();
@@ -106,10 +134,10 @@ static u64 mslot(u64 mair, u64 a) {
  for (u64 i = 0; i < 8; i++) if ((mair >> 8 * i & 0xff) == a) return i;
  return 8; }
 
-// love.stay on a64: TTBR0, VBAR and MAIR stay the firmware's, so its interrupts land in its
+// the guest on a64: TTBR0, VBAR and MAIR stay the firmware's, so its interrupts land in its
 // own vectors; only the hhdm is ours, under TTBR1, its blocks laid in the firmware's attributes
 static u64 stay(void *handle, struct k_boot *kb, u64 entry) {
- if (rdel() != 1) return die("love.stay wants the firmware at EL1");
+ if (rdel() != 1) return die("the guest wants the firmware at EL1");
  u64 mair = rdmair(), wb = mslot(mair, 0xff), dev = mslot(mair, 0);
  if (dev == 8) dev = mslot(mair, 4);
  if (wb == 8 || dev == 8) return die("the firmware's MAIR has no write-back or device slot");
@@ -142,12 +170,29 @@ u64 efi_main(void *handle, void *st) {
  void *lip = 0, *sfs = 0, *root = 0, *f = 0;
  if (efi_call(bs[19], (u64) handle, (u64) lip_guid, (u64) &lip, 0, 0))
   return die("no LoadedImage protocol");
+ // LoadOptions (UCS-2, LoadedImage +48 its size, +56 it): "native" alone or before a space
+ // boots natively, the rest the boot line; anything else, or none, is the firmware's guest
+ u16 *opt = ((u16 **) lip)[7];
+ u64 on = opt ? *(u32 *) ((u8 *) lip + 48) / 2 : 0, ni = 0;
+ static char const nw[7] = "native";
+ while (ni < 6 && ni < on && opt[ni] == (u16) nw[ni]) ni++;
+ int native = ni == 6 && (on == 6 || opt[6] == 0 || opt[6] == ' ');
  if (efi_call(bs[19], (u64) ((void**) lip)[3], (u64) sfs_guid, (u64) &sfs, 0, 0))
   return die("no filesystem on the boot volume");
  if (efi_call(((void**) sfs)[1], (u64) sfs, (u64) &root, 0, 0, 0))
   return die("cannot open the boot volume");
+ // our own directory, from our file path: love.elf and love.cmd sit beside us
+ // wherever we were put (\hearts\), else at the root (a fallback path's \EFI\BOOT\)
  static u16 name[9] = {'l','o','v','e','.','e','l','f',0};
- if (efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
+ homedir(lip);
+ void *dir = 0;
+ if (homen > 1) {
+  home[homen - 1] = 0;                                 // the name without its last backslash
+  if (!efi_call(((void**) root)[1], (u64) root, (u64) &dir, (u64) home, 1, 0)
+      && !efi_call(((void**) dir)[1], (u64) dir, (u64) &f, (u64) name, 1, 0)) root = dir, homen--;
+  else homen = 0; }
+ else homen = 0;
+ if (!f && efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
   return die("no love.elf beside BOOTX64.EFI");
 
  // size it (FILE_INFO.FileSize at +8), take pages, read it whole
@@ -236,7 +281,16 @@ u64 efi_main(void *handle, void *st) {
     break; } } }
  if (!kb) return die("no kboot symbol in love.elf");
  kb->hhdm = HHDM;
- kcmdline(root, kb);
+ if (!native) kcmdline(root, kb);
+ else {
+  u64 i = 0;
+  for (u64 j = 7; j < on && opt[j] >= 32 && opt[j] < 127 && i + 1 < sizeof kb->cmdline; j++)
+   kb->cmdline[i++] = (char) opt[j];
+  kb->cmdline[i] = 0; }
+ for (u64 i = 0; i < homen && i + 1 < sizeof kb->efi_home; i++)   // "\hearts" as "/hearts"
+  kb->efi_home[i] = home[i] == '\\' ? '/' : (char) home[i], kb->efi_home[i + 1] = 0;
+ // the file's pages go back: the kernel was copied out of them, and a native boot counts them
+ efi_call(bs[6], buf, (fsz + 4095) / 4096, 0, 0, 0);
 
  // a GOP is not a framebuffer: PixelBltOnly (format 3, virtio-gpu under edk2) has no address,
  // so the base and the format are the test
@@ -291,15 +345,16 @@ u64 efi_main(void *handle, void *st) {
 #endif
 
  // a64's guest runs where it was linked, the firmware's identity under it
- void *sf = 0;
- static u16 sname[10] = {'l','o','v','e','.','s','t','a','y',0};
- if (!efi_call(((void**) root)[1], (u64) root, (u64) &sf, (u64) sname, 1, 0)) {
+ if (!native) {
 #if defined(__aarch64__)
-  if (kbase != lo) return die("love.stay wants the kernel at its link address");
+  if (kbase != lo) return die("the guest wants the kernel at its link address");
 #endif
   return stay(handle, kb, entry); }
 
- // kboot.ram: conventional (7) only, so the heap never eats this stack, the tables or the kernel
+ // kboot.ram: conventional (7) and LoaderData (2), dead once efi_go jumps, a guest's heap among
+ // it: this stack may be in it, but the kernel brings its own. the kernel is LoaderCode, and our
+ // own image holds the tables efi_go runs on, so a LoaderData run touching it stays out
+ u64 imb = ((u64*) lip)[8], ims = ((u64*) lip)[9];
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0;
  if (efi_call(bs[7], (u64) &msz, (u64) mmap, (u64) &key, (u64) &dsz, (u64) &dvr))
   return die("GetMemoryMap failed");
@@ -310,8 +365,9 @@ u64 efi_main(void *handle, void *st) {
    return die("ExitBootServices refused twice"); }
  for (u64 o = 0; o + dsz <= msz; o += dsz) {
   u8 *d = mmap + o;
-  if (*(u32 *) d != 7) continue;
+  u32 ty = *(u32 *) d;
   u64 pa = *(u64 *) (d + 8), np = *(u64 *) (d + 24);
+  if (ty != 7 && (ty != 2 || (pa < imb + ims && imb < pa + np * 4096))) continue;
   if (pa < 0x100000) continue;                         // low memory stays the firmware's
   if (pa >= 0x100000000ull) continue;                  // above the mapped 4G
   u64 pe = pa + np * 4096, wb = (hi + 0x1fffff) & ~0x1fffffull;
