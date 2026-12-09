@@ -45,18 +45,35 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
   as --64 -o $d/ucn.gas.o $d/att/138-ucn.s && $love mooncc -c $d/intel/138-ucn.s -o $d/ucn.moon.o || exit 1
   for o in gas moon; do readelf -sW $d/ucn.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $3, $4, $5, $8}' | sort > $d/ucn.$o.s; done
   cmp -s $d/ucn.gas.s $d/ucn.moon.s || { echo "FAIL test/holo/dialect: utf-8 names' symbols"; diff $d/ucn.gas.s $d/ucn.moon.s; exit 1; }
-  # what gcc's kernel output leans on: local commons' type and size, a link-order section per
+  # what gcc's kernel output leans on: local commons' place, type and size, a link-order section per
   # symbol it follows, a `#` in a string past an escaped quote
   printf '%s\n' '.text' '.globl f' '.type f, @function' 'f: ret' '.size f, .-f' 'g: ret' \
     '.section __pfe,"awo",@progbits,f' '.quad f' '.section __pfe,"awo",@progbits,g' '.quad g' \
-    '.section .rodata' '.string "\"a#b"' '.local lc' '.comm lc,8,8' '.lcomm lb,4' > $d/kobj.s
+    '.section .rodata' '.string "\"a#b"' '.bss' 'bx: .zero 4' '.local lc' '.comm lc,8,8' '.lcomm lb,4' 'by: .zero 4' > $d/kobj.s
   as --64 -o $d/kobj.gas.o $d/kobj.s && $love mooncc -c $d/kobj.s -o $d/kobj.moon.o || exit 1
   for o in gas moon; do
-    { readelf -sW $d/kobj.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $3, $4, $5, $8}' | sort
+    { readelf -sW $d/kobj.$o.o | awk '$4 != "FILE" && $4 != "SECTION" && NR > 3 {print $2, $3, $4, $5, $8}' | sort
       readelf -SW $d/kobj.$o.o | sed 's/\[ */[/' | awk '{n[$1] = $2} $2 == "__pfe" {p[$1] = $9} END {for (i in p) print "__pfe", n["[" p[i] "]"]}' | sort
       objcopy -O binary -j .rodata $d/kobj.$o.o /dev/stdout | od -An -tx1; } > $d/kobj.$o.t
   done
   cmp -s $d/kobj.gas.t $d/kobj.moon.t || { echo "FAIL test/holo/dialect: commons, link-order sections, strings"; diff $d/kobj.gas.t $d/kobj.moon.t; exit 1; }
+  # unwind and line rows as gas lays them: each .cfi_ op and advance width, two sections;
+  # .loc's options, a row laid at the next instruction or at once by a view, a view read as data
+  printf '%s\n' '.file 0 "/d" "u.c"' '.file 1 "u.c"' '.file 2 "sub/h.h"' '.text' 'f: .cfi_startproc' \
+    '.loc 1 2 3' 'pushq %rbp' '.cfi_def_cfa_offset 16' '.cfi_offset %rbp, -16' '.loc 1 3 1 prologue_end' 'movq %rsp, %rbp' \
+    '.cfi_def_cfa_register %rbp' '.cfi_remember_state' '.skip 70' '.loc 2 1 7 is_stmt 0 view .LVU1' \
+    '.loc 2 1 9 discriminator 2 view .LVU2' '.cfi_offset 3, 8' '.cfi_rel_offset 12, -8' '.skip 300' '.cfi_escape 0x2e,0x10' \
+    '.cfi_undefined 14' '.cfi_same_value 15' '.cfi_register 13, 3' '.cfi_val_offset 2, -24' '.loc 1 900 1 is_stmt 1' \
+    '.skip 70000' '.cfi_restore 3' '.cfi_restore_state' '.cfi_def_cfa 7, 8' '.loc 1 4 2 epilogue_begin' 'ret' '.cfi_endproc' \
+    '.section .text.unlikely,"ax",@progbits' 'g: .cfi_startproc' '.loc 1 9 1' 'subq $40, %rsp' '.cfi_adjust_cfa_offset 40' \
+    '.loc 1 10 1' 'addq $40, %rsp' '.cfi_adjust_cfa_offset -40' 'ret' '.cfi_endproc' '.loc 1 11 1' \
+    '.data' '.uleb128 .LVU2' '.byte .LVU1' > $d/uw.s
+  as --64 --compress-debug-sections=none -o $d/uw.gas.o $d/uw.s && $love mooncc -c $d/uw.s -o $d/uw.moon.o || exit 1
+  for o in gas moon; do
+    { for s in .eh_frame .debug_line .debug_line_str .data; do readelf -x $s $d/uw.$o.o | tail -n +3; done
+      readelf -rW $d/uw.$o.o | awk '/^Relocation section/ {on = /eh_frame|debug_line/; next} on && NF >= 5 {print $1, $3, $5, $6, $7}' | sort; } > $d/uw.$o.t
+  done
+  cmp -s $d/uw.gas.t $d/uw.moon.t || { echo "FAIL test/holo/dialect: .cfi_ and .loc rows"; diff $d/uw.gas.t $d/uw.moon.t; exit 1; }
 fi
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l

@@ -2135,6 +2135,68 @@
                      (nm? <l && <>l = ['ch 45] && nm? <>>l) 1
                      (go >l))
            (go ts))))
+   ; -- unwind rows: a .cfi_ directive's dwarf bytes. the data factor and the cfa at entry are
+   ; the CIE obj.l lays for the isa; a cfa state is [reg off saved], saved remember_state's --
+   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32))
+   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32) -4 -8)
+   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] [2 0 ()])
+   gf-x64dw ["rax" "rdx" "rcx" "rbx" "rsi" "rdi" "rbp" "rsp" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" "rip"]
+   gf-rvdw ["zero" "ra" "sp" "gp" "tp" "t0" "t1" "t2" "s0" "s1" "a0" "a1" "a2" "a3" "a4" "a5" "a6" "a7"
+            "s2" "s3" "s4" "s5" "s6" "s7" "s8" "s9" "s10" "s11" "t3" "t4" "t5" "t6"]
+   gf-rvfdw ["ft0" "ft1" "ft2" "ft3" "ft4" "ft5" "ft6" "ft7" "fs0" "fs1" "fa0" "fa1" "fa2" "fa3" "fa4" "fa5" "fa6" "fa7"
+             "fs2" "fs3" "fs4" "fs5" "fs6" "fs7" "fs8" "fs9" "fs10" "fs11" "ft8" "ft9" "ft10" "ft11"]
+   (gf-ix l s) ((: (g i) (? (i >= #l) -1 (l i = s) i (g (i + 1)))) 0)
+   ; a register by number or by the isa's name -> its dwarf number
+   (gf-dwreg tgt s0)
+    (: s (starts? s0 "%" ? (snip s0 1 #s0) s0)
+       (num t) (xa-allof? t digit? 0 ? (gdecv t) -1)
+       (pre ps) (foldl (\ a p (a >= 0 || !(starts? s p) ? a (num (snip s #p #s)))) -1 ps)
+       (or a b) (a >= 0 ? a b)
+       (off k v) (v >= 0 ? (k + v) -1)
+       n (? (tgt = 'x64) (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
+            (tgt = 'a64) (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
+            (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
+       r (or (num s) n)
+       (r >= 0 ? r (scare 'gas-cfi s0)))
+   ; a slot's offset over the data factor, which divides it
+   (gf-cffac tgt o) (gf-cfdf tgt @ d (o % d = 0 ? (o // d) (scare 'gas-cfi o)))
+   ; a directive's bytes and the cfa state after it, [bytes cs]
+   (gf-cfop tgt mn xs cs)
+    (@ cs [cr co sv]
+       (: (r i) (gf-dwreg tgt (xs i))
+          (n i) (gimm (gtoks (xs i)))
+          (u v) (gf-leb v 0)
+          (sl v) (gf-leb v 1)
+          (fac o) (gf-cffac tgt o)
+          (off a o) (fac o @ f (? (f >= 0 && a < 64) ((128 + a) . u f) (f >= 0) ([5] + u a + u f) ([17] + u a + sl f)))
+          (cfo o) [(o >= 0 ? (14 . u o) (19 . sl (fac o))) [cr o sv]]
+          (mn @ ".cfi_def_cfa" (: a (r 0) o (n 1) [(o >= 0 ? ([12] + u a + u o) ([18] + u a + sl (fac o))) [a o sv]])
+                ".cfi_def_cfa_register" (r 0 @ a [(13 . u a) [a co sv]])
+                ".cfi_def_cfa_offset" (cfo (n 0))
+                ".cfi_adjust_cfa_offset" (cfo (co + n 0))
+                ".cfi_offset" [(off (r 0) (n 1)) cs]
+                ".cfi_rel_offset" [(off (r 0) (n 1 - co)) cs]
+                ".cfi_val_offset" (: a (r 0) f (fac (n 1)) [(f >= 0 ? ([20] + u a + u f) ([21] + u a + sl f)) cs])
+                ".cfi_restore" [(catmap (k \ (r k @ a (a < 64 ? [(192 + a)] (6 . u a)))) ^#xs) cs]
+                ".cfi_undefined" [(catmap (k \ (7 . u (r k))) ^#xs) cs]
+                ".cfi_same_value" [(8 . u (r 0)) cs]
+                ".cfi_register" [([9] + u (r 0) + u (r 1)) cs]
+                ".cfi_remember_state" [[10] [cr co ([cr co] . sv)]]
+                ".cfi_restore_state" (two? sv ? [[11] [<<sv <><sv >sv]] (scare 'gas-cfi mn))
+                ".cfi_escape" [(map (x \ (gimm (gtoks x) & 255)) xs) cs]
+                (".cfi_window_save" || ".cfi_negate_ra_state") [[45] cs]
+                _ (scare 'gas-directive mn))))
+   ; a directive's words, split at blanks and commas, a quoted one unquoted -> (text quoted?)
+   (gf-words s)
+    (: n #s
+       (str i acc) (? (i >= n) [i acc] (s i = 92) (str (i + 2) (acc + string (s (i + 1)))) (s i = 34) [(i + 1) acc]
+                      (str (i + 1) (acc + string (s i))))
+       (go i acc) (? (i >= n) (rev acc)
+                     (elem (s i) [32 9 44]) (go (i + 1) acc)
+                     (s i = 34) (str (i + 1) "" @ [j t] (go j ([t 1] . acc)))
+                     (: j ((: (g j) (j < n && nelem (s j) [32 9 44 34] ? (g (j + 1)) j)) i)
+                        (go j ([(snip s i j) 0] . acc))))
+       (go 0 ()))
    ; does gas-text read it whole: instructions, and labels on lines of their own
    (gas-plain? tgt src)
     (all (l \ (: s (xa-trim l) c (gf-labat s)
@@ -2165,6 +2227,7 @@
        lits {}                                      ; section -> its pool waiting, [label width expr] latest first
        lc {}                                        ; N -> how many `N:` so far
        sx {}                                        ; a .set over labels -> its tokens
+       lsec {}                                      ; a .loc's label -> the section it lays in
        (rl n d) (pfx + show (glabel n (d = 102 ? (1 + peep lc n 0) (peep lc n 0))))
        (row nm td) (two? (secs nm) ? 0
                       (pin st 'order (nm . (st 'order)), pin secs nm [<td <>td ()]))
@@ -2245,6 +2308,57 @@
        (wx ts w) (: k (peep st 'wxs 0) here (pfx + ".Lwx" + show k)
                     (pin st 'wxs (k + 1),
                      ['wordx (map (t \ (t @ ('lref n d) ['sym (rl n d)] ('sym ".") ['sym here] _ t)) ts) w here]))
+       ; .cfi_: a label here and its bytes, the advance between two laid once obj.l knows where they
+       ; land. the open frame is st 'cfi, [start rows cs], rows latest first; outside one (an inline
+       ; asm's, in its compiler's frame) a directive lays nothing
+       (cfl _) (: k (peep st 'cfis 0) l (pfx + ".Lcfi" + show k)
+                  (pin st 'cfis (k + 1), emit [['label (name l)]], l))
+       (cfi mn rest)
+        (: xs (filter (x \ 0 < #x) (map xa-trim (xa-oplist rest))) f (peep st 'cfi ())
+           (? !(gf-cfi? tgt) 0
+              (mn = ".cfi_sections") (pin st 'cfsec (map xa-unquote xs))
+              (mn = ".cfi_startproc")
+               (? (two? f) (scare 'gas-cfi mn)
+                  (two? xs) (scare 'gas-directive (mn + " " + rest))   ; simple: a CIE of its own
+                  (pin st 'cfi [(cfl 0) () (gf-cfa0 tgt)]))
+              ; no personality and no lsda, as 255 says
+              (elem mn '(".cfi_personality" ".cfi_lsda")) (two? xs && num <xs = 255 ? 0 (scare 'gas-directive mn))
+              (atom? f) 0
+              (mn = ".cfi_endproc") (pin st 'fdes ([<f (cfl 0) (rev <>f)] . peep st 'fdes ()), pin st 'cfi ())
+              (gf-cfop tgt mn xs (f 2) @ [bs cs] (pin st 'cfi [<f ([(cfl 0) bs] . <>f) cs]))))
+       ; .file N [dir] name: a line table's file, N 0 the unit's own; .file name alone names the object
+       (lfile rest)
+        (: ws (gf-words rest) qs (map cap (filter (w \ w 1) >ws))
+           (? (atom? ws || <ws 1) 0
+              (nelem "md5" (map cap ws) && 0 < #qs && #qs < 3)
+               (pin st 'lfiles ([(gdecv <<ws) (#qs = 2 ? <qs "") (qs (#qs - 1))] . peep st 'lfiles ()))
+              (scare 'gas-directive (".file " + rest))))
+       ; .loc file line [col] [is_stmt v] [isa v] [discriminator v] [view v] [prologue_end] ..: its
+       ; row [label file line col stmt disc pe eb isa], the label laid where the next instruction or
+       ; .loc is, in that one's section, or here when it names a view, as gas places it; is_stmt and
+       ; isa hold for the rows after.
+       ; a view's name reads as its number once layout holds
+       (lpend _) (peep st 'lpend () @ l (string? l ? (flush 0, emit [['label (name l)]], pin st 'lpend (), pin lsec l (st 'cur)) 0))
+       (lloc rest)
+        (: ws (map cap (gf-words rest)) c? (2 < #ws && xa-allof? (ws 2) digit? 0)
+           k (peep st 'locs 0) l (pfx + ".Lloc" + show k)
+           (opt os r)
+            (? (atom? os) r
+               (<os @ "is_stmt" (opt >>os (pin r 4 (gdecv <>os)))
+                      "isa" (opt >>os (pin r 8 (gdecv <>os)))
+                      "discriminator" (opt >>os (pin r 5 (gdecv <>os)))
+                      "view" (opt >>os (pin r 9 <>os))
+                      "prologue_end" (opt >os (pin r 6 1))
+                      "epilogue_begin" (opt >os (pin r 7 1))
+                      "basic_block" (opt >os r)
+                      _ (scare 'gas-directive (".loc " + rest))))
+           sk (peep st 'lsticky [1 0])
+           r (opt (drop (c? ? 3 2) ws) {4 (sk 0) 8 (sk 1) 5 0 6 0 7 0 9 ""})
+           (lpend 0, pin st 'locs (k + 1), pin st 'lpend l,
+            pin st 'lsticky [(r 4) (r 8)],
+            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8)] . peep st 'lrows ()),
+            pin st 'views ([(xa-allof? (r 9) digit? 0 || starts? (r 9) "-" ? "" (r 9)) l] . peep st 'views ()),
+            (r 9 = "" ? 0 (lpend 0))))
        (dir mn rest)
         (: xs (xa-oplist rest) w (gf-width tgt mn)
            (? (0 < w)
@@ -2314,14 +2428,14 @@
               ; exported, and bound weak: a strong definition elsewhere wins
               (mn = ".weak") (map xa-unquote xs @ ws (pin st 'globl (rev ws + st 'globl), pin st 'weak (ws + peep st 'weak ())))
               (mn = ".local") (pin st 'local (map xa-unquote xs + peep st 'local ()))
-              ; a common symbol: its zeros in .bss at its alignment, an object of its size, and
-              ; exported unless .local said
+              ; a common symbol: its zeros at its alignment in .bss's subsection 1, after the
+              ; section's own, as gas allocates it; an object of its size, exported unless .local said
               (elem mn '(".comm" ".lcomm"))
-               (: nm (xa-unquote <xs) sz (num <>xs)
+               (: nm (xa-unquote <xs) sz (num <>xs) sb (".bss" + string 1 + "1")
                   al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
                   c (st 'cur) pv (st 'prev)
-                  (goto ".bss" (gf-dflt ".bss"),
-                   emit [['align al]], pin labs nm ".bss", emit [['label (name nm)] ['label (fn-obj nm)]],
+                  (goto sb (gf-dflt ".bss"),
+                   emit [['align al]], pin labs nm sb, emit [['label (name nm)] ['label (fn-obj nm)]],
                    pin st 'sizes ([nm sz] . peep st 'sizes ()),
                    raw (map (i \ 0) ^sz),
                    pins st 'cur c 'prev pv,
@@ -2377,8 +2491,10 @@
               (mn = ".holoabs") (pin st 'abs ([(xa-unquote <xs) (num <>xs)] . peep st 'abs ()))
               (elem mn '(".hidden" ".protected" ".internal"))
                (pin st 'vis (map (n \ [(xa-unquote (xa-trim n)) (mn @ ".hidden" 2 ".protected" 3 1)]) xs + peep st 'vis ()))
-              ; what a static link never reads: unwind rows
-              (elem mn '(".file" ".ident" ".thumb_func") || starts? mn ".cfi_") 0
+              (starts? mn ".cfi_") (cfi mn rest)
+              (mn = ".file" && gf-cfi? tgt) (lfile rest)
+              (mn = ".loc" && gf-cfi? tgt) (lloc rest)
+              (elem mn '(".file" ".ident" ".thumb_func")) 0
               ; gas takes every undefined name as external already
               (mn = ".extern") 0
               ; the ISA a line may use: every one this reader knows, always
@@ -2406,9 +2522,10 @@
                         line (snip s (c + 1) #s)))
                     (s 0 = 46) (flush 0, gf-dsplit s @ d (dir <d <>d))
                     (lit (gf-lsub s rl) @ t
-                       (gf-ldiff? tgt t || (tgt = 'a64 && any (k \ <k = 'sym && sxn <>k) (gtoks t)) ?
-                          (flush 0, emit [['insx t]])
-                          (dline t @ fs (two? fs ? (flush 0, emit fs) (pin st 'run (t . (st 'run)))))))))))
+                       (lpend 0,
+                        (gf-ldiff? tgt t || (tgt = 'a64 && any (k \ <k = 'sym && sxn <>k) (gtoks t)) ?
+                           (flush 0, emit [['insx t]])
+                           (dline t @ fs (two? fs ? (flush 0, emit fs) (pin st 'run (t . (st 'run))))))))))))
        ; an x86 operand over two labels, `$(a - b)` or `(a - b)(%reg)`, which no instruction
        ; lays alone: laid over a sentinel, its four bytes then wait like a word (a 'wordx). () when not one
        (dcut o) (? (0 < #o && o 0 = 36) ["$" (snip o 1 #o) ""]
@@ -2453,8 +2570,18 @@
                                    && any (k \ <k = 'lref || <k = 'sym) (gtoks <>xs) ? (pin t (xa-trim <xs) 1) t))
                                t)))
                   {} ls)
+       ; ..and a .loc's view name, a number once layout holds
+       _ (foldl (\ _ l (xa-trim l @ u
+                          (starts? u ".loc" && 4 < #u && elem (u 4) [32 9] ?
+                             (: ws (map cap (gf-words (snip u 4 #u))) i (gf-ix ws "view") v (i >= 0 && i + 1 < #ws ? (ws (i + 1)) "")
+                                (0 < #v && !(xa-allof? v digit? 0 || starts? v "-") ? (pin sxn v 1) 0))
+                             0)))
+                0 ls)
        _ (foldl (\ _ x (line x)) 0 ls)
        _ (flush 0)
+       _ (two? (peep st 'cfi ()) ? (scare 'gas-cfi ".cfi_startproc") 0)
+       ; a .loc nothing follows lays no row
+       _ (peep st 'lpend () @ l (string? l ? (pin st 'lrows (filter (r \ <r != l) (st 'lrows)), pin st 'views (filter (v \ v 1 != l) (st 'views))) 0))
        _ (foldl (\ _ nm (pool nm)) 0 (rev (st 'order)))      ; each pool still waiting ends its section
        ; each subsection after its section's own forms, in number order; a function's home has no
        ; tail of its own, so its subsections go to hsub, the section the function lands in
@@ -2482,7 +2609,15 @@
                                                                   0 (rev <>>(secs nm)),
                                                             0)))
                           0 (st 'order),
+                    views t,
                     t))
+       ; a .loc's view: 0 where its address moved on since the last .loc in its section, else one
+       ; more; a view's name reads as it
+       (views t) (: last {}
+                    (foldl (\ _ e (@ e [v l] (: o (t l) s (lsec l) p (peep last s ())
+                                                  n (two? p && <p = o ? (<>p + 1) 0)
+                                                  (pin last s [o n], v = "" ? 0 (pin t v n)))))
+                           0 (rev (peep st 'views ()))))
        ; a .set name reads as its tokens, to a depth
        (sxp ts n) (n > 8 ? ts (catmap (k \ (k @ ('sym s) (two? (sx s) ? ([['ch 40]] + sxp (sx s) (n + 1) + [['ch 41]]) [k]) _ [k])) ts))
        (ev f t) (gimm (map (k \ (k @ ('sym s) (peep t s () @ v (charm? v ? ['num v] (scare 'gas-skip s)))
@@ -2644,13 +2779,19 @@
        habn (map cap (st 'abs)) xaln (map cap (st 'xal))
        hund (filter (l \ !(string? (labs l) || elem l habn || elem l xaln || elem l (st 'weak))) (uniq (rev (st 'globl))))
        hvis (st 'vis)
-       h8 (two? hund || two? hvis)
+       ; ..and a ninth, the .cfi_ frames: [sections frames], each frame [start end rows]; a tenth,
+       ; the line rows: [v5 files rows], files (n dir name), a .loc's row as lloc lays it
+       cfv (peep st 'fdes () @ fs (two? fs ? [(peep st 'cfsec [".eh_frame"]) (rev fs)] ()))
+       lnv (peep st 'lrows () @ rs (two? rs ? [(any (f \ <f = 0) (st 'lfiles)) (sort (peep st 'lfiles ())) (rev rs)] ()))
+       hcf (two? cfv || two? lnv ? [cfv] ())
+       h8 (two? hund || two? hvis || two? hcf)
        ([(filter (r \ two? (r 3) || elem <r (st 'named)) (map sec (rev (st 'order))))
          (filter exec? def) (filter (l \ !(exec? l)) def) (rev (st 'weak))]
         + (peep st 'xal () @ x (two? x || two? habs || two? hsz || h8 ? [(rev x)] ()))
         + (two? habs || two? hsz || h8 ? [habs] ())
         + (two? hsz || h8 ? [hsz] ())
-        + (h8 ? [[hund hvis]] ())))
+        + (h8 ? [[hund hvis]] ())
+        + hcf + (two? lnv ? [lnv] ())))
 
    ;; text -> IR, by target
    (gas-text tgt src)
