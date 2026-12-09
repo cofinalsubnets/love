@@ -223,6 +223,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz`
 - what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l` -> `test_inle`
+- moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l` -> `test_hostnif`, which runs love's own C as mooncc lays it
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
 - what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - calls between compilers on x64, i386, a64 and rv64, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64`
