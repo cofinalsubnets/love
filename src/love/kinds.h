@@ -2,7 +2,7 @@
 //
 enum q { KMint, KNom, KCharm, KSun, KGem, KTwin, KTrayZ, KTrayR, KTrayC, KTrayO, KString, KChain, KTablet, KHot, KN };
 enum d { DMint, DNom, DGem, DTwin, DBig, DTray, DString, DChain, DTab };
-#define kind_names "mint nom charm sun gem twin trayz trayr trayc trayo string chain tablet hot"
+#define kind_names "mint", "nom", "charm", "sun", "gem", "twin", "trayz", "trayr", "trayc", "trayo", "string", "chain", "tablet", "hot"
 //
 // the data slot layout: the sentinels tile one section at data_stride in
 // enum d order, so a value's rep is arithmetic on its ap -- love.c's DSENT,

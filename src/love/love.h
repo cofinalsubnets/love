@@ -301,8 +301,9 @@ enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnNet, KnStar, KnDiv,
        KnPayload, KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnPort, KnCoin, KnTally,
        RnQuote, RnList, RnHash, RnTuple, RnTablet, RnIota, RnMono, RnTorn, RnAt, RnComma, RnWeave,
        RnDef, RnCond, NomOom, NomDeep, NomDeadlock, NomCode, NomApply, NomMissing, NomN };
-#define nom_names kind_names " name + * ap - net star / payload < = int ceil lambda cask port coin tally" \
-                  " \\ list hash tuple tablet iota mono torn @ , weave : ? oom deep deadlock code apply missing"
+#define nom_names kind_names, "name", "+", "*", "ap", "-", "net", "star", "/", "payload", "<", "=", "int", \
+ "ceil", "lambda", "cask", "port", "coin", "tally", "\\", "list", "hash", "tuple", "tablet", "iota", "mono", \
+ "torn", "@", ",", "weave", ":", "?", "oom", "deep", "deadlock", "code", "apply", "missing"
 // a scare past 0 and up is an oom, the ask its value; a runtime one's two words are on the stack
 enum { ScareRuntime = -1, ScareDeep = -2, ScareDeadlock = -3, ScareCode = -4, ScareApply = -5 };   // past runtime, in nom's order
 // lisp functions C calls, by (seal-hook n f)'s n; the task's own sit in its node: -1 help, -2 stdio
