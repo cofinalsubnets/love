@@ -1245,7 +1245,22 @@
    ; df: the same rows as .debug_frame, for -g: no augmentation, each fde's cie and pc relocated
    x-dcie [20 0 0 0 255 255 255 255 1 0 1 120 16 12 7 8 144 1 0 0 0 0 0 0]
    o-dcie [12 0 0 0 255 255 255 255 1 0 1 124 30 12 31 0]
-   (o-eh lanes uw x df)
+   ; riscv's eh CIE, as llvm-mc lays it: data -8 (rv32 -4), ra x1, the cfa sp+0
+   rv-cie [16 0 0 0 0 0 0 0 1 122 82 0 1 120 1 1 27 12 2 0]
+   rv32-cie [16 0 0 0 0 0 0 0 1 122 82 0 1 124 1 1 27 12 2 0]
+   ; ..a frame an assembly text's .cfi_ rows give, [start end rows], each row (label bytes): the
+   ; bytes as written, an advance between two labels apart. -> an fde's [lo k hi 'cfi ins ()]
+   (o-cfrow lanes x r)
+    (@ r [s e rows]
+       (: k (name s)
+          l (filter (ln \ o-has? (ln 6) k) lanes @ ls (two? ls ? <ls (scare 'obj-cfi s)))
+          lb (l 6) lo (lb k)
+          ins (foldl (\ acc rw (@ acc [at bs] (: p (lb (name <rw)) d (p - at)
+                                                (? (d < 0) (scare 'obj-cfi s) [p (bs + (d = 0 ? () (o-ehadv x d)) + <>rw)]))))
+                     [lo ()] rows)
+          [lo k (lb (name e)) 'cfi (ins 1) ()]))
+   (o-eh lanes uw x df) (o-ehr lanes uw () x df)
+   (o-ehr lanes uw recs x df)
     (: (at1 l) (: lb (l 6) s (string (o-flat (l 4)))
                   rl (map cap (filter (r \ elem (r 1) (x @ 'x64 '(rel32) 'i386 '(rel32 rel8 rel16 pc8) ('rv64 || 'rv32) '(j21 cj b13 cb pcrel) 'mips '(mj26 mb16) (_ && thumb? x) '(b bcc bl b16 b8 cbz) _ '(b26 b19 b14))) (l 5)))
                   ; by address, one record where names alias
@@ -1253,25 +1268,97 @@
                                                     (o-has? lb k && o-has? lb e ? [(lb k) k (lb e) s rl lb] ())))
                                              uw)))
                   (filter (f \ !(any (g \ <g = <f && g 1 != f 1 && g 1 < f 1) fs)) fs))
-       fns (catall (map (l \ ((l 2 & 4) = 0 ? () (at1 l))) lanes))
+       fns (catall (map (l \ ((l 2 & 4) = 0 ? () (at1 l))) lanes) + map (o-cfrow lanes x) recs)
        (? (atom? fns) ()
           (: (one acc f)
               (@ acc [bs rs]
                  (@ f [lo k hi s rl lb]
                     ; under -g a function whose rows refuse lays no fde, and gdb unwinds it as it can
-                    (: ins (df ? (trap (_ \ o-ehrows x s lo hi rl lb k) 0 (_ \ _ \ 'none)) (o-ehrows x s lo hi rl lb k))
+                    (: ins (? (s = 'cfi) rl df (trap (_ \ o-ehrows x s lo hi rl lb k) 0 (_ \ _ \ 'none)) (o-ehrows x s lo hi rl lb k))
                        fo #bs
                        (? (ins == 'none) acc
                           df (: z (elem x '(x64 a64 rv64) ? 8 4) n (4 + 2 * z + #ins) pad ((z - (4 + n) % z) % z)
                                 [(bs + o-u4 x (n + pad) + le32 0 + o-zeros z + (z = 8 ? (le64 (hi - lo)) (o-u4 x (hi - lo))) + ins + o-zeros pad)
                                  ([(fo + 8) (z = 8 ? 'abs64 'abs32) k 0 0] . [(fo + 4) 'abs32 (name ".dbg.frame") 0 0] . rs)])
-                          (: n (13 + #ins) pad ((4 - n % 4) % 4)
+                          ; each fde ends 4-aligned, the last at the pointer's size, as gas and llvm-mc lay them
+                          (: n (13 + #ins) al (f = fns (#fns - 1) && elem x '(x64 a64 rv64) ? 8 4) pad ((al - (fo + 4 + n) % al) % al)
                              [(bs + le32 (n + pad) + le32 (fo + 4) + le32 0 + le32 (hi - lo) + [0] + ins + o-zeros pad)
                               ([(fo + 8) 'secrel32 k 0 0] . rs)])))))
-             r (foldl one [(? df (x @ 'x64 x-dcie 'i386 i3-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie (_ && thumb? x) t-dcie _ o-dcie) (x = 'x64 ? x-cie o-cie)) ()] fns)
+             r (foldl one [(? df (x @ 'x64 x-dcie 'i386 i3-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie (_ && thumb? x) t-dcie _ o-dcie) (x @ 'x64 x-cie 'rv64 rv-cie 'rv32 rv32-cie _ o-cie)) ()] fns)
              (? df [".debug_frame" 1 0 8 <r (rev <>r) {(name ".dbg.frame") 0}]
                 [".eh_frame" 1 2 8 <r (rev <>r) {}]))))
 
+   ; -- an assembly text's line table from its .file and .loc rows, as gas lays it: v5 where the
+   ; text names file 0, its names in .debug_line_str, else v3 with them inline; a sequence per
+   ; section from its first row to its end. ln [v5 files rows]: files (n dir name), rows
+   ; (label file line col stmt disc pe eb isa) -- the lanes with .debug_line filled
+   ; a row's line and address step: a special opcode where one holds them, as gas picks
+   (o-lninc ld ad)
+    (: big (ld + 5 < 0 || ld + 5 >= 14)
+       pre (big ? (3 . sleb ld) ())
+       tmp ((big ? 0 ld) + 18)
+       (? (ad = 0 && (big || ld = 0)) (pre + [1])
+          (ad < 273 && tmp + ad * 14 <= 255) (pre + [(tmp + ad * 14)])
+          (ad < 273 && tmp + (ad - 17) * 14 <= 255) (pre + [8 (tmp + (ad - 17) * 14)])
+          (pre + (2 . uleb ad) + [(big ? 1 tmp)])))
+   (o-lines lanes ln x)
+    (@ ln [v5 files rows]
+       (: asz (elem x '(x64 a64 rv64) ? 8 4) mi (x = 'a64 ? 4 1)
+          ab (asz = 8 ? 'abs64 'abs32)
+          (lix l) (: k (name l) ((: (g i) (? (i >= #lanes) (scare 'obj-loc l) (o-has? ((lanes i) 6) k) i (g (i + 1)))) 0))
+          (addr r) (((lanes (lix <r)) 6) (name <r))
+          ; a file's name split at its last /, the part before its dir, else the dir .file gave; v5's
+          ; dir 0 is file 0's
+          (cut nm) ((: (g j) (? (j < 0) ["" nm] (nm j = 47) [(snip nm 0 j) (snip nm (j + 1) #nm)] (g (j - 1)))) (#nm - 1))
+          d0 (v5 ? (filter (f \ <f = 0) files @ z (two? z ? [(z 0 1)] [""])) ())
+          fe (map ([n d nm] \ (cut nm @ [cd b] [(cd = "" ? d cd) b])) (filter (f \ v5 || <f != 0) files))
+          dirs (foldl (\ a e (e 0 = "" || elem (e 0) a ? a (a + [(e 0)]))) d0 fe)
+          (dix d) (d = "" ? 0 ((: (g i) (dirs i = d ? (v5 ? i (i + 1)) (g (i + 1)))) 0))
+          ; the line_strp names, appended to .debug_line_str
+          si (o-mapi (\ i l (: s (lanes i) (s 0 = ".debug_line_str" ? i ()))) lanes @ z (filter charm? z))
+          sl (two? si ? (lanes <si) [".debug_line_str" 1 (48 | (1 << 32)) 1 () () {}])
+          s0 (o-blen (sl 4))
+          strs (v5 ? (dirs + map (e \ e 1) fe) ())
+          sofs (foldl (\ a s (a + [(a (#a - 1) + #s + 1)])) [s0] strs)
+          _ (foldl (\ _ i (pin (sl 6) (name (".Llstr" + show i)) (sofs i))) 0 ^#strs)
+          sl2 [(sl 0) (sl 1) (sl 2) (sl 3) ((sl 4) + catmap (s \ o-strbytes s + [0]) strs) (sl 5) (sl 6)]
+          ; the header: v5's tables by line_strp, each a relocation at its place
+          (sp i) [(le32 0) [[0 'abs32 (name (".Llstr" + show i)) 0 0]]]
+          tabs (? v5 (: dl (o-mapi (\ i _ (sp i)) dirs)
+                        fl (o-mapi (\ i e (sp (#dirs + i) @ [b r] [(b + uleb (dix (e 0))) r])) fe)
+                        ([[([1 1 31] + uleb #dirs) ()]] + dl + [[([2 1 31 2 15] + uleb #fe) ()]] + fl))
+                     [[(catmap (d \ o-strbytes d + [0]) dirs + [0]
+                        + catmap (e \ o-strbytes (e 1) + [0] + uleb (dix (e 0)) + [0 0]) fe + [0]) ()]])
+          std ([mi] + (v5 ? [1] ()) + [1 251 14 13 0 1 1 1 1 0 0 0 1 0 0 1])
+          ; pieces [bytes relocs], relocs at offsets inside their piece
+          (join ps) (foldl (\ a p (@ a [bs rs] [(bs + <p) (rs + map ([o k l x v] \ [(o + #bs) k l x v]) (p 1))])) [() ()] ps)
+          hd (join ([[std ()]] + tabs))
+          ; the sequences, in the order their sections' first rows come
+          lns (foldl (\ a r (lix <r @ i (elem i a ? a (a + [i])))) () rows)
+          (seq i)
+           (: rs (filter (r \ lix <r = i) rows)
+              (step st r)
+               (@ st [b f ln c stm isa at]
+                  (@ r [l rf rl rc rs rd pe eb ri]
+                     (: p (addr r)
+                        ch ((rf != f ? (4 . uleb rf) ()) + (rc != c ? (5 . uleb rc) ())
+                            + (rd != 0 ? ([0 (1 + #(uleb rd)) 4] + uleb rd) ()) + (ri != isa ? (12 . uleb ri) ())
+                            + (rs != stm ? [6] ()) + (pe ? [10] ()) + (eb ? [11] ()))
+                        sa (at = () ? [[([0 (asz + 1) 2] + o-zeros asz) [[3 ab (name l) 0 0]]]] ())
+                        [(b + [[ch ()]] + sa + [[(o-lninc (rl - ln) ((p - (at = () ? p at)) // mi)) ()]]) rf rl rc rs ri p])))
+              e (foldl step [() 1 1 0 1 0 ()] rs)
+              d ((o-blen ((lanes i) 4) - e 6) // mi)
+              (<e + [[((? (d = 17) [8] (d > 0) (2 . uleb d) ()) + [0 1 1]) ()]]))
+          pg (join (catmap seq lns))
+          vh (v5 ? (le16 5 + [asz 0]) (le16 3))
+          body (join [[vh ()] [(le32 #<hd) ()] hd pg])
+          un (join [[(le32 #<body) ()] body])
+          li (o-mapi (\ i l (l 0 = ".debug_line" ? i ())) lanes @ z (filter charm? z))
+          dl (two? li ? (lanes <li) [".debug_line" 1 0 1 () () {}])
+          b0 (o-blen (dl 4))
+          dl2 [(dl 0) (dl 1) (dl 2) (dl 3) ((dl 4) + <un) ((dl 5) + map ([o k l x v] \ [(o + b0) k l x v]) (un 1)) (dl 6)]
+          (put ls n new) (? (any (l \ l 0 = n) ls) (map (l \ (l 0 = n ? new l)) ls) (ls + [new]))
+          (put (v5 ? (put lanes ".debug_line_str" sl2) lanes) ".debug_line" dl2)))
    ; -g's line tables, after the lay: each mark lo laid is a label .dl.K:LINE:FILE (.dlf.K: a
    ; body's `{`), each code lane with one a sequence, and a compile unit (name, dir, the lanes
    ; as its ranges) over them, a subprogram for each function laid, at its body's `{`, its
@@ -1556,8 +1643,15 @@
               secs)
        ; -g's third word: the unit's unwind tables are .eh_frame, else -g lays .debug_frame
        df (5 < #ax && two? (ax 5) && !(ax 5 2))
-       lanes1 ((a64 || target = 'x64 || elem target '(rv64 rv32 mips) && df) && two? uw ? (o-eh lanes0 uw target df @ e (two? e ? (lanes0 + [e]) lanes0)) lanes0)
-       lanes (5 < #ax && two? (ax 5) ? (lanes1 + o-dwarf lanes1 (ax 5) (funcnames + loc0) funcnames target) lanes1)
+       cuw ((a64 || target = 'x64 || elem target '(rv64 rv32 mips) && df) ? uw ())
+       ; an assembly text's .cfi_ frames, [sections frames], to the sections .cfi_sections names
+       cf (6 < #ax ? (ax 6) ())
+       (cfr d) (two? cf && elem (d ? ".debug_frame" ".eh_frame") <cf ? (cf 1) ())
+       (frame d u) (two? u || two? (cfr d) ? (o-ehr lanes0 u (cfr d) target d @ e (two? e ? [e] ())) ())
+       lanes1 (lanes0 + frame df cuw + frame (df ? 0 1) ())
+       lanes2 (5 < #ax && two? (ax 5) ? (lanes1 + o-dwarf lanes1 (ax 5) (funcnames + loc0) funcnames target) lanes1)
+       ; an assembly text's .loc rows: its .debug_line
+       lanes (7 < #ax && two? (ax 7) ? (o-lines lanes2 (ax 7) target) lanes2)
        nsec #lanes
        wx (o-wix lanes) lnt (o-rows lanes)
        (ln i) (lnt i)
@@ -1664,7 +1758,7 @@
                  ; an 8-byte word measured from its own start
                  'rel64 (erela off si (a64 ? ra-prel64 r-pc64) ((sa + aux) - 8))
                  ; an FDE's pc_begin: the section symbol, so a weak function's is its own
-                 'secrel32 (o-where wx lbl @ w (erela off (ssi <w) (a64 ? ra-prel32 r-pc32) <>w))
+                 'secrel32 (o-where wx lbl @ w (erela off (ssi <w) (? a64 ra-prel32 rv rr-pc32 r-pc32) <>w))
                  'pc32 (erela off si (? a64 ra-prel32 rv rr-pc32 r-pc32) ((sa + aux) - 4))
                  ; x64 counts from the field's end, so the -4. a weak fn binds plt32, as does a
                  ; branch (E8/E9 call/jmp, 0F 8x jcc) whatever it reaches, as llvm-mc lays it;
