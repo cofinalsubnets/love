@@ -12,7 +12,7 @@ static volatile long vl[3] = {7, -9, 0};
 static const int tab[16] = {3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3};
 static uint32_t h = 2166136261u;
 
-static void mix(long x) { h = (h ^ (uint32_t) x ^ (uint32_t) (x >> 32)) * 16777619u; }
+static void mix(long long x) { h = (h ^ (uint32_t) x ^ (uint32_t) (x >> 32)) * 16777619u; }
 
 __attribute__((noinline)) static void set(struct box *b) { b->o = (struct opt) { b->mode == 2 ? 512 : 0, 0, 0 }; }
 __attribute__((noinline)) static void setr(struct box *b) { b->o = (struct opt) { 0, 0, b->mode == 2 ? 0 : 77 }; }
