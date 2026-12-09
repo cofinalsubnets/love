@@ -26,7 +26,7 @@
         sort-main sparse split-main srun stat-main strip-main stty-main microcom-main sync-main df-main time-main tac-main tail-main
         tee-main test-main top-main
         touch-main lift-main tr-main true-main truncate-main tsort-main uatoi ubase uclk ucopy udiff udirp ujoin
-        umount-main mkswap-main swapon-main swapoff-main uname-main unexpand-main uniq-main unlink-main uptime-main
+        umount-main mkswap-main swapon-main swapoff-main sysctl-main uname-main unexpand-main uniq-main unlink-main uptime-main
         users-main uset usignames usplit ustatf utag utty uupsay wc-main who-main whoami-main xargs-main yes-main
         cal-main clear-main dd-main hostname-main logname-main strings-main timeout-main tty-main
         hostid-main dnsdomainname-main setsid-main watch-main pathchk-main mountpoint-main shred-main
@@ -1171,7 +1171,7 @@
             'hostid hostid-main 'dnsdomainname dnsdomainname-main 'reset reset-main
             'pinky pinky-main
             ; the /proc family -- no nif of their own, /proc is a filesystem
-            'ps ps-main 'free free-main 'uptime uptime-main 'top top-main
+            'ps ps-main 'free free-main 'uptime uptime-main 'top top-main 'sysctl sysctl-main
             'pidof pidof-main 'pgrep pgrep-main 'pkill pkill-main
             'killall killall-main 'pwdx pwdx-main
             'kill kill-main 'xargs xargs-main 'time time-main
@@ -1343,6 +1343,7 @@
   keys: q quit, space or r repaint, c the command line, P M T N the orders"
     'free "usage: free [-b|-k|-m|-g|-h] [-tw]"
     'uptime "usage: uptime [-p|-s]"
+    'sysctl "usage: sysctl [-enNqw] {-a | NAME[=VALUE]..}"
     'pidof "usage: pidof [-s] NAME.."
     'pgrep "usage: pgrep [-acflnovx] [-d DELIM] [-u USER,..] [PATTERN]"
     'pkill "usage: pkill [-SIG] [-efnovx] [-u USER,..] [PATTERN]"
