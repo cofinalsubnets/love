@@ -775,11 +775,10 @@ static love_inline bool nomp(word x) { return evenp(x) && (cell(x)->ap == lvm_sy
 static love_inline bool caskp(word _) { return evenp(_) && cell(_)->ap == lvm_cask; }
 
 // --- the instruction roster ---
-char const *nif_name(intptr_t);
 lvm_t lvm_kcall,
  lvm_seal, lvm_heard, lvm_worn, lvm_myself,
  lvm_nilp, lvm_intern,
- lvm_saturate, lvm_ceil, lvm_peep, lvm_nifnom, lvm_cask, lvm_bcopy, lvm_xlat,
+ lvm_saturate, lvm_ceil, lvm_peep, lvm_cask,
  lvm_coin, lvm_coinmk, lvm_melt, lvm_coinp, lvm_kind, lvm_sub_coin, lvm_quot_coin,
  lvm_charmp, lvm_tabp, lvm_band, lvm_bor, lvm_gem, lvm_gemp,
  lvm_sin, lvm_cos, lvm_tan, lvm_atan, lvm_asin, lvm_acos, lvm_atan2, lvm_exp, lvm_sqrt, lvm_log, lvm_pow,
@@ -1243,6 +1242,9 @@ struct tag *ttag_lim(struct g*, union u*, uintptr_t*);
 #endif
 static love_inline union u *tag_head(struct tag *t) {
  return cell(word(t->head) & ~(word) 3); }
+// the terminator pointed back at k: the thread heads there, the cells before it dropped
+static love_inline union u *clip(struct g *g, union u *k) {
+ return tagthread(k, cell(ttag(g, k)) - k); }
 // a state over a fresh n-byte string, its first `clear` bytes zeroed, for a host lane to lay a C
 // state into; NULL when the room was refused (*gp is then not ok)
 union u *new_state(struct g **gp, uintptr_t n, uintptr_t clear);

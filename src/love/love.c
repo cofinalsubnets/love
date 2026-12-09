@@ -19,7 +19,8 @@ static lvm_t
  lvm_apof, lvm_stack, lvm_cap, lvm_casknew, lvm_chainp, lvm_clock, lvm_cup,
  lvm_gauge, lvm_intf, lvm_key, lvm_kreg, lvm_link, lvm_mint, lvm_mintp, lvm_lib, lvm_namep,
  lvm_nclock, lvm_nomctor, lvm_nomp, lvm_numericp, lvm_please, lvm_setstack, lvm_setp,
- lvm_snip, lvm_sitsp, lvm_subidx, lvm_cats, lvm_strp, lvm_sub, lvm_subn, lvm_sunp, lvm_tune, _lvm_help_scare, _lvm_yield_c;
+ lvm_snip, lvm_sitsp, lvm_subidx, lvm_cats, lvm_strp, lvm_sub, lvm_subn, lvm_sunp, lvm_tune, _lvm_help_scare, _lvm_yield_c,
+ lvm_nifnom, lvm_bcopy, lvm_xlat;
 static struct g
  *ini_0(struct g*g, uintptr_t len0);
 static uintptr_t stringlen(struct g *g, word x);
@@ -108,7 +109,7 @@ lvm(lvm_help) {
  c->b = code_of(g);
  love_musttail return Ap(_lvm_help_scare, c); }
 
-char const *nif_name(intptr_t x) {
+static char const *nif_name(intptr_t x) {
  intptr_t j = def_index(x);
  return j < 0 ? 0 : def1[j].n; }
 word nif_word(char const *nm) {                 // strlen + memcmp: the boards link no strcmp
@@ -116,6 +117,15 @@ word nif_word(char const *nm) {                 // strlen + memcmp: the boards l
  for (uintptr_t i = 0; i < countof(def1); i++)
   if (strlen(def1[i].n) == n && !memcmp(def1[i].n, nm, n)) return def1[i].v.x;
  return 0; }
+// (nifnom f): a nif's roster spelling, or (); the book can't say, two names may share one nif
+static lvm(lvm_nifnom) {
+ char const *nm = nif_name(Sp[0]);
+ if (!nm) love_musttail return Answer(ZeroPoint);
+ uintptr_t n = strlen(nm);
+ Have(str_width(n));
+ struct str *s = ini_str(str(Hp), n); Hp += str_width(n);
+ memcpy(txt(s), nm, n);
+ love_musttail return Answer(word(s)); }
 
 // the canonical (linux) errno names for g->errs. 41 and 58 are blanks; os.c maps an
 // unknown to 41, which lands 'eunknown
@@ -650,6 +660,41 @@ static lvm(lvm_casknew) {
  cask(k)->str = s;
  tagthread(k, Width(struct cask));
  love_musttail return Answer(word(k)); }
+// (pour dst doff src soff n): n bytes into cask dst, clamped to both; answers dst
+static lvm(lvm_bcopy) {
+ word dst = Sp[0], src = Sp[2];
+ if (caskp(dst) && (strp(src) || caskp(src))) {
+  struct str *d = cask(dst)->str, *s = bytes_of(src);
+  intptr_t doff = getcharm(Sp[1]), soff = getcharm(Sp[3]), n = getcharm(Sp[4]),
+           dl = len(d), sl = len(s);
+  if (n < 0) n = 0;
+  if (doff < 0) doff = 0;
+  if (soff < 0) soff = 0;
+  if (doff + n > dl) n = dl - doff;
+  if (soff + n > sl) n = sl - soff;
+  if (n > 0) memmove(txt(d) + doff, txt(s) + soff, n); }
+ love_musttail return Answerp(4, dst); }
+
+// (xlat s tbl dst): s through a 512-byte table into cask dst, the count written: tbl[c] c's
+// image, tbl[256 + c] its mode, 0 drop, 1 write, 2 squeeze. () on bad shapes; dst holds #s
+static lvm(lvm_xlat) {
+ word s = Sp[0], t = Sp[1], d = Sp[2];
+ if (!(strp(s) || caskp(s)) || !(strp(t) || caskp(t)) || !caskp(d))
+  love_musttail return Answerp(2, ZeroPoint);
+ struct str *ss = bytes_of(s), *ts = bytes_of(t), *ds = cask(d)->str;
+ uintptr_t n = len(ss);
+ if (len(ts) < 512 || len(ds) < n) love_musttail return Answerp(2, ZeroPoint);
+ unsigned char const *sp = (unsigned char const*) txt(ss), *tb = (unsigned char const*) txt(ts);
+ unsigned char *dp = (unsigned char*) txt(ds);
+ uintptr_t k = 0;
+ int last = -1;
+ for (uintptr_t i = 0; i < n; i++) {
+  unsigned c = sp[i], m = tb[256 + c];
+  if (!m) continue;
+  unsigned v = tb[c];
+  if (m == 2 && (int) v == last) continue;
+  dp[k++] = (unsigned char) v, last = (int) v; }
+ love_musttail return Answerp(2, putcharm((intptr_t) k)); }
 
 union u *new_state(struct g **gp, uintptr_t n, uintptr_t clear) {
  uintptr_t sreq = str_width(n), breq = Width(struct state) + Width(struct tag);

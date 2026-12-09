@@ -2,6 +2,10 @@
 // and the survivors before into the major block, a major copies all of it into a fresh block;
 // the rem set lets a minor skip the tenured bulk
 #include "love.h"
+// the pools are independent blocks, in any order
+bool in_heap(struct g *c, word x) {
+ return (ptr(x) >= ptr(c) && ptr(x) < ptr(c) + c->len) || (ptr(x) >= c->major_base && ptr(x) < c->major_hp)
+     || (ptr(x) >= c->sv_base && ptr(x) < c->sv_hp); }
 // one pass's state, on the driver's C stack: meaningless between collections
 struct gcx {
  word const *p0, *t0;        // the from-space under trace
