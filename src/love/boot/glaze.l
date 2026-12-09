@@ -796,7 +796,7 @@
                             (: fb (mint 0) en (mint 0)
                                (refb fin fb + [['jmp en] ['label fb]] + ovload op + adrive ovo + [['label en]])))
              (atruth _) (: fb (fbk ? (mint 0) 'deopt) tk (mint 0)                                     ; the truth guard and its stub: bit's value answers 0/1, back to the compare
-                         [[['test A 1] ['br 'eq fb] ['label tk]]
+                         [[['test A 1] ['br 'ne tk] ['ld X SP gbo] ['cmp A X] ['br 'ne fb] ['li A 1] ['label tk]]   ; () is 0 inline
                           (fbk ? ([['label fb]] + ovload 'bit + adrive ovo + [['jmp tk]]) ())])   ; ovload spares A
              (aar op sa sb d)
               (abin sa sb d (fb2 op d (afl op
