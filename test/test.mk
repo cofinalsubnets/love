@@ -20,7 +20,7 @@
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
-  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet
+  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet test_webgl
 
 # the gates' laws read a closure made at run time as compiled when made; test/host/glazehot.l
 # reads the default, a compile at its call past glaze.l's hot-calls
@@ -1474,6 +1474,22 @@ test_holowasm: host
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
+endif
+
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
+# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
+CHROMIUM ?= $(chromium_at)
+test_webgl: host
+ifneq ($(and $(NODE),$(CHROMIUM)),)
+	@$(MAKE) -s wasm
+	@echo TEST test/gate/webgl.l "(chromium: lore's gpu on webgl 2, aboard the page's machine)"
+	@$(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl.log 2>&1 || { tail -30 $(ko)/wasm/webgl.log; echo "FAIL test_webgl"; exit 1; }
+	@grep -a "gpu: drawn" $(ko)/wasm/webgl.log
+	@grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl.log
+else
+	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
 
 # --- the two binary-shape gates, both skipping when their tool is absent ---

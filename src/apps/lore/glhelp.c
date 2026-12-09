@@ -65,7 +65,11 @@
 //                     of facets's words to OFF, rows top first, each 8 bytes. an ID -9 - G is scene group G.
 //                     CLEAR is the ground, or with CLEAR below 0 bare
 //   quit [WHY]         done, WHY told the app's log
+// built for wasm (mooncc -t wasm -Wl,--allow-undefined) it is a process of the browser's inle:
+// its gl the page's webgl 2, each call an import src/inle/wasm/gl.mjs answers, no egl, no window
+#ifndef __wasm__
 #include <dlfcn.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -192,6 +196,24 @@ enum {
 #define DECL(r, n, a) static r (*n) a;
 EGLFNS(DECL)
 GLFNS(DECL)
+#ifdef __wasm__
+#define WDECL(r, n, a) r webgl_##n a;
+GLFNS(WDECL)
+int webgl_open(void);
+void webgl_glTexImage2Dv(long const *), webgl_glBlitFramebufferv(long const *), webgl_glGetStringb(GLenum, char *, long);
+// ..those whose integers are past uni's eight go as words in memory, and a string comes back laid here
+void webgl_glTexImage2D(GLenum t, GLint l, GLint i, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p) {
+ long const a[9] = { t, l, i, w, h, b, f, ty, (long) (intptr_t) p };
+ webgl_glTexImage2Dv(a); }
+void webgl_glBlitFramebuffer(GLint a0, GLint b0, GLint c0, GLint d0, GLint a1, GLint b1, GLint c1, GLint d1, GLbitfield m, GLenum f) {
+ long const a[10] = { a0, b0, c0, d0, a1, b1, c1, d1, m, f };
+ webgl_glBlitFramebufferv(a); }
+const unsigned char *webgl_glGetString(GLenum e) {
+ static char ex[8192], other[512];
+ char *b = e == 0x1F03 ? ex : other;
+ webgl_glGetStringb(e, b, e == 0x1F03 ? (long) sizeof ex : (long) sizeof other);
+ return (const unsigned char *) b; }
+#endif
 static EGLDisplay (*eglGetPlatformDisplay) (GLenum, void *, const intptr_t *);   // egl 1.5: not before android 10
 // ..a 32-bit libc's off_t is its own width, not our headers': its 64-bit names take a long long
 static long long (*seek64) (int, long long, int);
@@ -229,6 +251,7 @@ struct helper {
                                                                // ws is on; ps the pbuffer current without one
  GLuint dprog; GLint ud_m, ud_off, ud_vp;   // the lenses' depths
  GLuint sprog, stex, kprog, kq; GLint us_r, us_wh, us_swz, us_zk;
+ GLuint krprog, krt, krf; GLint ukr_w; int krh; unsigned char *kra;   // wasm's keep: the rows bare, a column read back
  GLuint kt[2]; int kv[2], ks;   // the frames kept unread, none of it the cpu's: a copy each, the next drawn over neither
  GLuint pprog, pva, pvb, ot, ofb; GLint up_sz; int ow, oh;   // spots, laid on ot
  int opend; GLint u_sp; int sW, sH;   // ..laid there for the next frame's sky, where it goes under glass too
@@ -245,6 +268,21 @@ static void *need(void *h, const char *n) {
 
 // the shared file, mapped whole again once it has grown
 static unsigned char *bytes(struct helper *H, size_t off, size_t n) {
+#ifdef __wasm__
+ // ..a process's map is a copy of its own: the range read again each time, into a mirror of the file
+ off_t const e = lseek(H->fd, 0, SEEK_END);
+ if (e < 0 || off > (size_t) e || n > (size_t) e - off) return NULL;
+ if ((size_t) e > H->sz) {
+  unsigned char *m = realloc(H->map, (size_t) e);
+  if (!m) return NULL;
+  H->map = m, H->sz = (size_t) e; }
+ if (lseek(H->fd, (off_t) off, SEEK_SET) < 0) return NULL;
+ for (size_t k = 0; k < n; ) {
+  ssize_t const r = read(H->fd, H->map + off + k, n - k);
+  if (r <= 0) return NULL;
+  k += (size_t) r; }
+ return H->map + off;
+#else
  // ..its size by lseek: a struct stat laid by our headers is not the system libc's
  long long const e = seek64(H->fd, 0, SEEK_END);
  if (e < 0) return NULL;
@@ -253,7 +291,22 @@ static unsigned char *bytes(struct helper *H, size_t off, size_t n) {
   H->sz = (size_t) e;
   H->map = H->sz ? map64(NULL, H->sz, PROT_READ | PROT_WRITE, MAP_SHARED, H->fd, 0) : NULL;
   if (H->map == MAP_FAILED) H->map = NULL, H->sz = 0; }
- return H->map && off <= H->sz && n <= H->sz - off ? H->map + off : NULL; }
+ return H->map && off <= H->sz && n <= H->sz - off ? H->map + off : NULL;
+#endif
+}
+
+// what bytes gave written to the file: a map's own, a copy's by its fd
+static void put_back(struct helper *H, size_t off, size_t n) {
+#ifdef __wasm__
+ if (lseek(H->fd, (off_t) off, SEEK_SET) < 0) return;
+ for (size_t k = 0; k < n; ) {
+  ssize_t const r = write(H->fd, H->map + off + k, n - k);
+  if (r <= 0) return;
+  k += (size_t) r; }
+#else
+ (void) H, (void) off, (void) n;
+#endif
+}
 
 // ..head its first line, with what follows it there, or NULL for its own
 static GLuint headed(int o, GLenum k, const char *head, const char *src) {
@@ -459,6 +512,13 @@ static char const kfsrc[] =
  "precision highp float; precision highp int; uniform highp sampler2D t; out vec4 o;\n"
  "void main(){ if (texelFetch(t, ivec2(gl_FragCoord.xy), 0).a > 192.5 / 255.0) discard; o = vec4(0.0); }\n";
 
+// ..the same asked a row at a time, a pixel each in a column: where a query has no answer
+static char const krsrc[] =
+ "#version 300 es\n"
+ "precision highp float; precision highp int; uniform highp sampler2D t; uniform int w; out vec4 o;\n"
+ "void main(){ int y = int(gl_FragCoord.y); o = vec4(0.0);\n"
+ "  for (int x = 0; x < w; x++) if (texelFetch(t, ivec2(x, y), 0).a <= 192.5 / 255.0) { o = vec4(1.0); return; } }\n";
+
 static GLuint program(GLuint vs, GLuint fs) {
  GLuint p = glCreateProgram(); GLint ok = 0;
  glAttachShader(p, vs); glAttachShader(p, fs); glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, &ok);
@@ -471,6 +531,12 @@ static int has_ext(char const *l, char const *n) {
  return 0; }
 
 static int setup(struct helper *H, int x) {
+#ifdef __wasm__
+ (void) x;
+ if (!webgl_open()) { dprintf(H->out, "err no webgl 2\n"); return 0; }
+#define LOADW(r, n, a) n = webgl_##n;
+ GLFNS(LOADW)
+#else
  // ..mesa's names, else android's
  void *egl = dlopen("libEGL.so.1", RTLD_NOW), *gl = dlopen("libGLESv2.so.2", RTLD_NOW);
  if (!egl) egl = dlopen("libEGL.so", RTLD_NOW);
@@ -507,6 +573,7 @@ static int setup(struct helper *H, int x) {
  EGLSurface ps = c && !eglMakeCurrent(d, NULL, NULL, c) ? eglCreatePbufferSurface(d, cf, pa) : NULL;
  if (!c || (ps && !eglMakeCurrent(d, ps, ps, c)) || (!ps && !eglMakeCurrent(d, NULL, NULL, c))) { dprintf(H->out, "err no gles 3 context\n"); return 0; }
  H->d = d, H->cf = cf, H->c = c, H->ps = ps;
+#endif
  char const *ex = (char const *) glGetString(0x1F03);   // GL_EXTENSIONS
  // ..0 does without two colours, or without fetching, as a driver with none must
  char const *du = getenv("LOVE_GPU_DUAL"), *fe = getenv("LOVE_GPU_FETCH");
@@ -530,6 +597,11 @@ static int setup(struct helper *H, int x) {
  GLuint kfs = shader(H->out, GL_FRAGMENT_SHADER, kfsrc);
  if (!kfs || !(H->kprog = program(uvs, kfs))) { dprintf(H->out, "err link\n"); return 0; }
  glUseProgram(H->kprog); glUniform1i(glGetUniformLocation(H->kprog, "t"), 0);
+#ifdef __wasm__
+ GLuint krs = shader(H->out, GL_FRAGMENT_SHADER, krsrc);
+ if (!krs || !(H->krprog = program(uvs, krs))) { dprintf(H->out, "err link\n"); return 0; }
+ glUseProgram(H->krprog); glUniform1i(glGetUniformLocation(H->krprog, "t"), 0); H->ukr_w = glGetUniformLocation(H->krprog, "w");
+#endif
  GLuint pvs = shader(H->out, GL_VERTEX_SHADER, pvsrc), pfs = shader(H->out, GL_FRAGMENT_SHADER, pfsrc);
  if (!pvs || !pfs || !(H->pprog = program(pvs, pfs))) { dprintf(H->out, "err link\n"); return 0; }
  glUseProgram(H->pprog); H->up_sz = glGetUniformLocation(H->pprog, "sz");
@@ -1030,6 +1102,26 @@ static void mode(struct helper *H, int m) {
  else if (m == 6) glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE);
  else if (m == 7) glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_SRC_ALPHA);
  else if (m == 4) glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE); }
+#ifdef __wasm__
+// ..webgl answers a query only after its task, and a process never yields: each row of the frame
+// asked in one pass, a column h high read back, any pixel bare where one is 1
+static GLuint rows_bare(struct helper *H, int w, int h) {
+ if (H->krh != h) {
+  if (!H->krt) glGenTextures(1, &H->krt), glGenFramebuffers(1, &H->krf);
+  glBindTexture(GL_TEXTURE_2D, H->krt); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  glBindFramebuffer(GL_FRAMEBUFFER, H->krf); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, H->krt, 0);
+  unsigned char *a = realloc(H->kra, 4 * (size_t) h);
+  if (!a) return 1;
+  H->kra = a, H->krh = h; }
+ glBindFramebuffer(GL_FRAMEBUFFER, H->krf); glViewport(0, 0, 1, h);
+ glUseProgram(H->krprog); glUniform1i(H->ukr_w, w); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, H->rb);
+ glDrawArrays(GL_TRIANGLES, 0, 3);
+ glReadPixels(0, 0, 1, h, GL_RGBA, GL_UNSIGNED_BYTE, H->kra);
+ glViewport(0, 0, w, h);
+ for (int y = 0; y < h; y++) if (H->kra[4 * y]) return 1;
+ return 0; }
+#endif
+
 // a run of glass, m 2 or 3: in one draw with two colours or a fetch, else a triangle at a time, its tint and then its colour
 static void glass(struct helper *H, int m, int n, uintptr_t at) {
  if (H->dual || H->fetch) { mode(H, m); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, (void*) (4 * at)); return; }
@@ -1280,8 +1372,12 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
    glBindFramebuffer(GL_FRAMEBUFFER, H->lf); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDepthMask(0);
    glUseProgram(H->kprog); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, H->rb);
    any = 1;
+#ifdef __wasm__
+   any = rows_bare(H, w, h);
+#else
    glBeginQuery(GL_ANY_SAMPLES_PASSED, H->kq); glDrawArrays(GL_TRIANGLES, 0, 3); glEndQuery(GL_ANY_SAMPLES_PASSED);
    glGetQueryObjectuiv(H->kq, GL_QUERY_RESULT, &any);
+#endif
    glBindFramebuffer(GL_FRAMEBUFFER, H->fb); glEnable(GL_DEPTH_TEST); glDepthMask(1); glUseProgram(H->prog); }
   if (!any) {
    int const k = H->ks;
@@ -1310,6 +1406,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
     x = ch(255 * f[2]) << 16 | ch(255 * f[1]) << 8 | ch(255 * f[0]) | (ch(1020 * f[3]) / 4) << 24; } }
   int64_t const o = A > 192 ? q | (int64_t) (A == 254) << 32 : q ? -1 - q : A ? -33554432 - (int64_t) x : -1;
   memcpy(out + 8 * i, &o, 8); }
+ put_back(H, (size_t) v[2], 8 * N);
  lap(H, T_BACK); answered(H, "ok"); }
 
 // a line from fd 0, its newline gone; 0 at the end
@@ -1337,7 +1434,8 @@ static int serve(struct helper *H, char const *file, int x) {
  if (H->xd && soft() && !(sf && !strcmp(sf, "1"))) {
   eglMakeCurrent(H->d, NULL, NULL, NULL), eglTerminate(H->d), H->xd = NULL;
   if (!setup(H, 0)) return 3; }
- dprintf(H->out, "ready %s\n", glGetString(GL_RENDERER));
+ // ..said with how its glass blends where that is a triangle at a time, a step coarser
+ dprintf(H->out, "ready %s%s\n", glGetString(GL_RENDERER), H->dual || H->fetch ? "" : ", glass a triangle at a time");
  for (char *l; (l = next_line(H)); ) {
   int id, a, b, c, k; long off, at; double tone;
   if (H->timed) lap(H, T_READ);

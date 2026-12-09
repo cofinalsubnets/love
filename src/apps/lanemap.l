@@ -52,6 +52,8 @@
      ["" ["src/apps/tfm.l" "test/gate/tfm.sh" "test/gate/tfm.l"] ["test_tfm" "test_caja"] ", which caja borrows for its fonts"]
      ["" ["src/apps/moon/lib/moonlibc/math/tf.c" "test/gate/softfp128.*"] ["test_softfp128"] ""]
      ["" ["src/apps/pic/*" "test/gate/fzgen.l"] ["test_gpic" "test_grap" "test_chem"] ""]
+     ["" ["src/apps/lore/glhelp.c" "src/apps/lore/gpu.l" "test/host/gpu.l" "src/inle/wasm/gl.mjs" "src/inle/wasm/proc.mjs" "test/gate/webgl.*"] ["test_webgl"]
+      ", lore's gpu in headless chromium's webgl 2 aboard inle"]
      ["the rest of the core, `src/love/*.c` and `src/love/boot/*.l`" ["src/love/*.c" "src/love/boot/*.l"] ["test_core"] ""]
      ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
       ["src/love/*.c" "src/love/*.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]

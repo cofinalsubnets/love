@@ -609,7 +609,7 @@
     (: h (text @ ("wo1 " + _) (wo-head text) ())
        r (sound (two? h ? (snip text <>h (<>h + <<h)) text))
        (? !(two? r && two? <r) () (two? h) (wo-fill <r (wo-blobs text >(<h) (<>h + <<h))) <r))
-   ;; opts: 'imports (name ..) the functions the environment supplies; 'exports (name ..) | 'all,
+   ;; opts: 'imports (name ..) the functions the environment supplies, or 'any; 'exports (name ..) | 'all,
    ;; and under a list 'exports? (name ..), exported where defined; a list drops what it cannot reach;
    ;; 'offers (name ..), exported where the drop kept it, and no root;
    ;; 'stack bytes; 'base addr; 'marker the drop's marker, reach unless a law hands another: the
@@ -725,7 +725,7 @@
        _ (pin wkall 'main 1)                            ; a module with its own exports has no main
        _ (map (x \ (peep wkall x 0 ? (pin syms x '(null)) 0)) owed0)
        owed (filter (x \ !(peep wkall x 0)) owed0)
-       allowed (map nom (opts 'imports))
+       allowed (opts 'imports = 'any ? owed (map nom (opts 'imports)))     ; 'any: whatever is owed
        bad (filter (x \ (nelem x allowed)) owed)
        _ (two? bad ? (scare 'wasm-undefined bad) 0)
        imps (filter (x \ (elem x owed)) allowed)
