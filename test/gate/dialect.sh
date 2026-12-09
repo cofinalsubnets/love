@@ -57,6 +57,29 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
       objcopy -O binary -j .rodata $d/kobj.$o.o /dev/stdout | od -An -tx1; } > $d/kobj.$o.t
   done
   cmp -s $d/kobj.gas.t $d/kobj.moon.t || { echo "FAIL test/holo/dialect: commons, link-order sections, strings"; diff $d/kobj.gas.t $d/kobj.moon.t; exit 1; }
+  # an object's metadata as gas lays it: the file symbol, exported commons, .ident's .comment,
+  # notes and thread templates typed by name, a thread-local reach by its symbol in code and in
+  # -g's offsets, each section at its alignment in the file, .rela's info link
+  printf '%s\n' '.file "a/b.c"' '.text' '.p2align 2' 'f: movl %fs:t@tpoff, %eax' 'movq e@GOTPCREL(%rip), %rax' 'call f' \
+    '.data' '.byte 5' '.align 8' 'v: .quad 2' '.ident "X 1"' '.section .note.foo,"a"' '.byte 1' '.p2align 2' '.long 1' \
+    '.section .tdata,"awT",@progbits' 's: .byte 3' '.section .tbss,"awT",@nobits' 't: .zero 4' '.section .rodata' '.byte 1' '.section .debug_info,"",@progbits' \
+    '.long t@dtpoff, 0' '.quad s@dtpoff' '.long xt@dtpoff' \
+    '.ident "Y"' '.comm a,4' '.comm b,24' '.comm c,100,64' '.comm d,3' '.local l' '.comm l,3' > $d/meta.s
+  as --64 -o $d/meta.gas.o $d/meta.s && $love mooncc -c $d/meta.s -o $d/meta.moon.o || exit 1
+  for o in gas moon; do
+    { readelf -sW $d/meta.$o.o | awk 'NR > 3 && $4 != "SECTION" && $8 != "_GLOBAL_OFFSET_TABLE_" {print $2, $3, $4, $5, ($7 ~ /^[0-9]+$/ ? "in" : $7), $8}' | sort
+      readelf -SW $d/meta.$o.o | sed 's/\[ */[/' | awk '$2 ~ /^\.(text|data|bss|comment|note\.foo|tdata|tbss|rodata|rela\.text)$/ {print $2, $3, ($3 == "NOBITS" || $3 == "RELA" ? "-" : $5), $6, $7, (NF == 11 ? $8 : "-"), $NF}' | sort
+      readelf -rW $d/meta.$o.o | awk 'NF >= 5 && $1 ~ /^0/ {print $1, $3, $5, $6, $7}'
+      readelf -x .comment $d/meta.$o.o | tail -n +3; } > $d/meta.$o.t
+  done
+  cmp -s $d/meta.gas.t $d/meta.moon.t || { echo "FAIL test/holo/dialect: file symbol, commons, .comment, notes, tls, offsets"; diff $d/meta.gas.t $d/meta.moon.t; exit 1; }
+  # commons at link: one slot for a name two objects share, at its alignment; a definition wins
+  printf '%s\n' '.text' '.globl seta' 'seta: movl $7, cb+4(%rip)' 'ret' '.comm cb,64,32' '.comm c1,1' > $d/cma.s
+  printf '%s\n' '.text' '.globl getb' 'getb: movl cb+4(%rip), %eax' 'ret' '.comm cb,64,32' '.comm c2,4' > $d/cmb.s
+  printf '%s\n' '#include <stdio.h>' 'void seta(void); int getb(void); extern char cb[64]; extern int c2; char c1 = 5;' \
+    'int main(void) { seta(); c2 = 3; printf("%d %d %d %d\n", getb(), (int)((unsigned long)cb % 32), c1, c2); return 0; }' > $d/cmm.c
+  $love mooncc $d/cma.s $d/cmb.s $d/cmm.c -o $d/cm || exit 1
+  [ "$($d/cm)" = "7 0 5 3" ] || { echo "FAIL test/holo/dialect: commons at link"; $d/cm; exit 1; }
   # unwind and line rows as gas lays them: each .cfi_ op and advance width, two sections;
   # .loc's options, a row laid at the next instruction or at once by a view, a view read as data
   printf '%s\n' '.file 0 "/d" "u.c"' '.file 1 "u.c"' '.file 2 "sub/h.h"' '.text' 'f: .cfi_startproc' \

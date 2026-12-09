@@ -1686,15 +1686,19 @@
    ;; read here scares
    (gf-kin? nm b) (nm = b || starts? nm (b + "."))
    ; a section's defaults by its name, kept under any flags it is given as well: the standard
-   ; four and their dotted kin, .init/.fini, and otherwise none -- not even allocated
+   ; four and their dotted kin, .init/.fini, the thread templates, notes, and otherwise none --
+   ; not even allocated
    (gf-dflt nm) (? (gf-kin? nm ".text" || elem nm '(".init" ".fini")) [1 6]
                    (gf-kin? nm ".data") [1 3]
                    (gf-kin? nm ".bss") [8 3]
                    (gf-kin? nm ".rodata") [1 2]
+                   (gf-kin? nm ".tdata") [1 1027]
+                   (gf-kin? nm ".tbss") [8 1027]
+                   (gf-kin? nm ".note") [7 0]
                    [1 0])
    ; M merges and S holds strings, each piece entsize bytes; o orders the section by the one
-   ; its words reach (shf_link_order)
-   (gf-flags s) (foldl (\ a c (c @ 97 (a | 2) 119 (a | 1) 120 (a | 4) 77 (a | 16) 83 (a | 32) 111 (a | 128)
+   ; its words reach (shf_link_order); T holds a thread's template
+   (gf-flags s) (foldl (\ a c (c @ 97 (a | 2) 119 (a | 1) 120 (a | 4) 77 (a | 16) 83 (a | 32) 111 (a | 128) 84 (a | 1024)
                                   (scare 'gas-section-flag (string c))))
                        0 (chars s))
    ; .section name[, "flags"[, @type[, entsize]]] -> [name type flags], a merge's entsize
@@ -2366,13 +2370,16 @@
                (emit (rev (foldl (\ acc f (<f = 'raw && two? acc && <<acc = 'raw ?   ; neighbouring words lay as one raw
                                               (['raw (<><acc + <>f)] . >acc) (f . acc)))
                                  ()
-                                 (map (e \ (gtoks e @ ts
+                                 (map (e \ (xa-trim e @
+                                             ; a thread-local's offset in its block, as -g's locations name it
+                                             (s + "@dtpoff") (tgt = 'x64 && elem w '(4 8) ? ['raw [['fix w ['elf (w = 4 ? 21 17)] (name s) 0]]] (scare 'gas-data e))
+                                             _ (gtoks e @ ts
                                               (1 < #(filter (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts) &&
                                                !(any (t \ t = ['sym "."]) ts) || any (t \ <t = 'sym && sxn <>t) ts ? (wx ts w)
                                                  ; ..and one over `.` no fix carries, `(sym - .) / 8`
                                                  (trap (e \ ['raw (gf-word tgt w e rl)]) e
                                                        (\ a b (a = 'gas-data && any (t \ t = ['sym "."]) ts && any (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts ?
-                                                                  (wx ts w) (scare a b)))))))
+                                                                  (wx ts w) (scare a b))))))))
                                       xs))))
               ; a LEB128: a constant's bytes, else ('lebx toks signed n) waits like a .skip, n its length so far
               (elem mn '(".uleb128" ".sleb128"))
@@ -2428,18 +2435,24 @@
               ; exported, and bound weak: a strong definition elsewhere wins
               (mn = ".weak") (map xa-unquote xs @ ws (pin st 'globl (rev ws + st 'globl), pin st 'weak (ws + peep st 'weak ())))
               (mn = ".local") (pin st 'local (map xa-unquote xs + peep st 'local ()))
-              ; a common symbol: its zeros at its alignment in .bss's subsection 1, after the
-              ; section's own, as gas allocates it; an object of its size, exported unless .local said
+              ; a common symbol exported: shn_common for the link to place, aligned to its size's
+              ; power of two up to 16 unless given
+              (mn = ".comm" && (nelem (xa-unquote <xs) (st 'local)))
+               (: nm (xa-unquote <xs) sz (num <>xs)
+                  al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k < sz ? (p2 (k * 2)) k) (p2 1)))
+                  (pin st 'comm ([nm sz al] . peep st 'comm ())))
+              ; a local one: its zeros at its alignment in .bss's subsection 1, after the section's
+              ; own, as gas allocates it, an object of its size; unaligned unless given, but .lcomm's
+              ; to its size's power of two up to 16
               (elem mn '(".comm" ".lcomm"))
                (: nm (xa-unquote <xs) sz (num <>xs) sb (".bss" + string 1 + "1")
-                  al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
+                  al (? (two? >>xs) (num <>>xs) (mn = ".comm") 1 (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
                   c (st 'cur) pv (st 'prev)
                   (goto sb (gf-dflt ".bss"),
                    emit [['align al]], pin labs nm sb, emit [['label (name nm)] ['label (fn-obj nm)]],
                    pin st 'sizes ([nm sz] . peep st 'sizes ()),
                    raw (map (i \ 0) ^sz),
-                   pins st 'cur c 'prev pv,
-                   mn = ".comm" && (nelem nm (st 'local)) ? (pin st 'globl (nm . st 'globl)) 0))
+                   pins st 'cur c 'prev pv))
               ; a fill named (.balign 16, 0x90) is laid as asked, not as nops
               (mn = ".balign") (emit [(['align (num <xs)] + gf-fill xs)])
               (mn = ".p2align") (emit [(['align (1 << num <xs)] + gf-fill xs)])
@@ -2492,9 +2505,18 @@
               (elem mn '(".hidden" ".protected" ".internal"))
                (pin st 'vis (map (n \ [(xa-unquote (xa-trim n)) (mn @ ".hidden" 2 ".protected" 3 1)]) xs + peep st 'vis ()))
               (starts? mn ".cfi_") (cfi mn rest)
+              ; .file "name": the object's stt_file symbol
+              (mn = ".file" && starts? (xa-trim rest) "\"") (peep st 'fname () @ f (string? f ? 0 (pin st 'fname (xa-unquote (xa-trim rest)))))
               (mn = ".file" && gf-cfi? tgt) (lfile rest)
+              ; .ident "text": a merging string in .comment, after the leading empty one
+              (mn = ".ident")
+               (: c (st 'cur) pv (st 'prev)
+                  (goto ".comment" [1 (48 | 1 << 32)],
+                   (peep st 'ident 0 ? 0 (pin st 'ident 1, raw [0])),
+                   raw (catall (gf-strs (xa-trim rest)) + [0]),
+                   pins st 'cur c 'prev pv))
               (mn = ".loc" && gf-cfi? tgt) (lloc rest)
-              (elem mn '(".file" ".ident" ".thumb_func")) 0
+              (elem mn '(".file" ".thumb_func")) 0
               ; gas takes every undefined name as external already
               (mn = ".extern") 0
               ; the ISA a line may use: every one this reader knows, always
@@ -2783,7 +2805,10 @@
        ; the line rows: [v5 files rows], files (n dir name), a .loc's row as lloc lays it
        cfv (peep st 'fdes () @ fs (two? fs ? [(peep st 'cfsec [".eh_frame"]) (rev fs)] ()))
        lnv (peep st 'lrows () @ rs (two? rs ? [(any (f \ <f = 0) (st 'lfiles)) (sort (peep st 'lfiles ())) (rev rs)] ()))
-       hcf (two? cfv || two? lnv ? [cfv] ())
+       ; ..and an eleventh, [file commons]: the stt_file name or (), each common (name size align)
+       hmv (peep st 'fname () @ f (string? f || two? (peep st 'comm ()) ? [f (rev (peep st 'comm ()))] ()))
+       hcf (two? cfv || two? lnv || two? hmv ? [cfv] ())
+       hln (two? lnv || two? hmv ? [lnv] ())
        h8 (two? hund || two? hvis || two? hcf)
        ([(filter (r \ two? (r 3) || elem <r (st 'named)) (map sec (rev (st 'order))))
          (filter exec? def) (filter (l \ !(exec? l)) def) (rev (st 'weak))]
@@ -2791,7 +2816,7 @@
         + (two? habs || two? hsz || h8 ? [habs] ())
         + (two? hsz || h8 ? [hsz] ())
         + (h8 ? [[hund hvis]] ())
-        + hcf + (two? lnv ? [lnv] ())))
+        + hcf + hln + (two? hmv ? [hmv] ())))
 
    ;; text -> IR, by target
    (gas-text tgt src)

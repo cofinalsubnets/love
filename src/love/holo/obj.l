@@ -1659,7 +1659,12 @@
        (ln-fsz l) (ln-ty l = 8 ? 0 (o-blen (ln-bs l)))     ; a NOBITS lane owns no file bytes
        allrel (catall (map ln-rl lanes))
        ext0 (o-exts wx allrel)
-       exts (ext0 + filter (u \ (nelem u ext0)) (map name (3 < #ax ? (ax 3) ())))
+       ; an asm text's stt_file name and its commons, each (name size align)
+       amv (8 < #ax ? (ax 8) ())
+       fname (two? amv && string? <amv ? <amv ())  nfile (string? fname ? 1 0)
+       comt (foldl (\ t c (pin t (name <c) >c)) {} (two? amv ? <>amv ()))
+       exts0 (ext0 + filter (u \ (nelem u ext0)) (map name (3 < #ax ? (ax 3) ())))
+       exts (exts0 + filter (u \ (nelem u exts0)) (map (c \ name <c) (two? amv ? <>amv ())))
        vist (foldl (\ t p (pin t (name <p) <>p)) {} (4 < #ax ? (ax 4) ()))
        (o-vis nm b) (peep vist (name nm) 0 @ v (v = 0 ? b (o-putbs b (w32 ? 13 5) [v])))
        ; x64: a reach with a constant into a merging section names its label; section + constant
@@ -1667,7 +1672,12 @@
        (rel-c k aux) (k @ ('rel32 || 'pc32) (aux - 4) 'rel64 (aux - 8) aux)
        (mrg? r) (: w (o-where wx (r 2))
                    (two? w && 0 < ((ln (<w - 1)) 2 & 16) && !(o-has? gbset (r 2)) && rel-c (r 1) (r 3) != 0))
-       mlabs (target = 'x64 ? (uniq (map (r \ show (r 2)) (filter mrg? allrel))) ())
+       ; ..and a thread-local reach names its label, as gas and llvm lay it
+       (tlsk? k) (k @ ['elf n] (16 <= n && n <= 23) _ 0)
+       (tlsl? r) (tlsk? (r 1) && two? (o-where wx (r 2)) && !(o-has? gbset (r 2)))
+       mlabs (target = 'x64 ? (uniq (map (r \ show (r 2)) (filter (r \ mrg? r || tlsl? r) allrel))) ())
+       ; a name a thread-local reach names is stt_tls, defined here or not
+       tlsx (target = 'x64 ? (o-names (map (r \ show (r 2)) (filter (r \ tlsk? (r 1)) allrel))) {})
        mset (o-names mlabs)
        loc0s (o-names loc0)
        mnew (filter (l \ !(o-has? loc0s (intern l))) mlabs)
@@ -1676,24 +1686,25 @@
        ; a section symbol only for a section some relocation reaches through one
        fnk (o-names (map name funcnames)) gk (o-names (map name globnames))
        (viasec r) (? ((r 1) = 'secrel32) (o-where wx (r 2))
-                     (o-has? mset (r 2) && rel-c (r 1) (r 3) != 0) ()
+                     (o-has? mset (r 2) && (rel-c (r 1) (r 3) != 0 || tlsk? (r 1))) ()
                      (o-has? fnk (r 2) || o-has? gk (r 2)) ()
                      (o-where wx (r 2)))
        sref (foldl (t \ r \ (viasec r @ w (two? w ? (pin t <w 1) t))) {} allrel)
        sord (filter (i \ peep sref (i + 1) 0 = 1) ^nsec)  nss #sord
-       ssix (foldl (t \ j \ pin t (sord j + 1) (j + 1)) {} ^nss)
+       ssix (foldl (t \ j \ pin t (sord j + 1) (j + 1 + nfile)) {} ^nss)
        (ssi x) (peep ssix x 0)
-       locidx (o-idx (map name locnames) (1 + nss))
+       locidx (o-idx (map name locnames) (1 + nfile + nss))
 
-       ; -- symbol indices: NULL, a section symbol each reached, the local statics, funcs, globs,
-       ; exts. every local ahead of the first global, where .symtab's sh_info points --
+       ; -- symbol indices: NULL, the file, a section symbol each reached, the local statics, funcs,
+       ; globs, exts. every local ahead of the first global, where .symtab's sh_info points --
        nloc (#locnames + #labss) nfun #funcnames nglob #globnames nabs #abss
-       fstart (1 + nss + nloc) gstart (fstart + nfun) estart (gstart + nglob + nabs)
+       fstart (1 + nfile + nss + nloc) gstart (fstart + nfun) estart (gstart + nglob + nabs)
        extidx (o-idx exts estart)
        fnidx (o-idx (map name funcnames) fstart)   ; relocs to a global bind these
        gidx (o-idx (map name globnames) gstart)
 
-       symnames (map (s \ peep anames s s) (locnames + map cap labss + funcnames + globnames + map cap abss + map string exts))
+       symnames (map (s \ peep anames s s) (locnames + map cap labss + funcnames + globnames + map cap abss + map string exts)
+                 + (string? fname ? [fname] ()))
        str (o-strtab symnames)
        strblob <str stroffs (o-rows <>str)
 
@@ -1703,10 +1714,11 @@
        dsz (o-dsizes secs)
        (o-size nm) (peep dsz (string? nm ? nm (show nm)) 0)
        ; a data name's type and size: an asm text's as its .type and .size say, else an object
-       ; the extent of its data
+       ; the extent of its data; in a thread's template, stt_tls
        (o-asm? nm) (o-has? adata (name nm) || o-has? mnews (name nm))
-       (o-xtype nm) (two? (o-where wx (fn-obj nm)) ? 1 (o-ftype wx nm))
-       (o-dtype nm) (o-asm? nm ? (o-xtype nm) 1)
+       (o-tls? nm) (o-where wx (name nm) @ w (two? w && 0 < ((ln (<w - 1)) 2 & 1024)))
+       (o-xtype nm) (? (o-tls? nm) 6 (two? (o-where wx (fn-obj nm))) 1 (o-ftype wx nm))
+       (o-dtype nm) (o-asm? nm ? (o-xtype nm) (o-tls? nm ? 6 1))
        (o-xsize w nm) (o-gsize wx (szt (name nm)) @ z (charm? z ? z (o-fsize wx w nm)))
        (o-dsize w nm) (o-asm? nm ? (o-xsize w nm) (o-size nm))
        symbytes
@@ -1726,14 +1738,17 @@
            ; an absolute symbol: stt_notype, shn_abs
            lasyms (catall (o-mapi (\ i p (esym (stroffs (#locnames + i)) 0 0 65521 <>p 0)) labss))
            asyms (catall (o-mapi (\ i p (esym (stroffs (nloc + nfun + nglob + i)) 1 0 65521 <>p 0)) abss))
-           ; a weak undef resolves to zero at static link
-           esyms (catall (o-mapi (\ i e (o-vis e (esym (stroffs (nloc + nfun + nglob + nabs + i))
-                                               (o-has? wkset e ? 2 1) 0 0 0 0)))
+           ; a weak undef resolves to zero at static link; a common is shn_common, its value its alignment
+           esyms (catall (o-mapi (\ i e (o-vis e (: so (stroffs (nloc + nfun + nglob + nabs + i))
+                                                  (peep comt e () @ c (two? c ? (esym so 1 1 65522 (c 1) (c 0))
+                                                                          (esym so (o-has? wkset e ? 2 1) (o-has? tlsx e ? 6 0) 0 0 0))))))
                                  exts))
            ; an stt_section symbol per section reached, in section order
            ssyms (catall (map (i \ esym 0 0 3 (i + 1) 0 0) sord))
-           (catall [(esym 0 0 0 0 0 0) ssyms lsyms lasyms fsyms gsyms asyms esyms]))    ; the NULL symbol leads
-       nsym (1 + nss + nloc + nfun + nglob + nabs + #exts)
+           ; the file, stt_file under shn_abs
+           flsyms (string? fname ? (esym (stroffs (#symnames - 1)) 0 4 65521 0 0) ())
+           (catall [(esym 0 0 0 0 0 0) flsyms ssyms lsyms lasyms fsyms gsyms asyms esyms]))    ; the NULL symbol leads
+       nsym (1 + nfile + nss + nloc + nfun + nglob + nabs + #exts)
 
        ; -- the relocations, by the fixup's kind, never the section. --
        ; a label -> (symidx base-addend): a global binds itself (base 0), as gas does, so the
@@ -1746,7 +1761,7 @@
        rabs (? a64 ra-abs64 rv rr-64 r-64)
        (o-rels rs)
         (catall (map (\ [off k lbl aux pv]
-           (: sl (o-has? mset lbl && rel-c k aux != 0 ? [(peep locidx lbl 0) 0] (secsym lbl)) si <sl sa <>sl
+           (: sl (o-has? mset lbl && (rel-c k aux != 0 || target = 'x64 && tlsk? k) ? [(peep locidx lbl 0) 0] (secsym lbl)) si <sl sa <>sl
               (k @
                  ['elf n] (erela off si n (sa + aux))                     ; a relocation by number, as `.reloc` gives it
                  ; aux is the constant byte offset of a &arr[i] / &s.field
@@ -1802,23 +1817,25 @@
        shstrblob <shstr shoffs (o-rows <>shstr)
        shname shoffs
 
-       ; -- file layout: header, section contents packed tight (sh_addralign places them),
-       ; then the sht. the indices: 0 NULL, the content sections, .symtab, .strtab, a .rela
-       ; per relocated section, .shstrtab last. --
+       ; -- file layout: header, each section's contents at its alignment, then the sht. the
+       ; indices: 0 NULL, the content sections, .symtab, .strtab, a .rela per relocated section,
+       ; .shstrtab last. --
        i-sym (1 + nsec) i-str (2 + nsec)
        i-shs (nsec + nrel + 3) nsh (nsec + nrel + 4)
        h-sz (w32 ? 52 64)
+       (up o a) (a < 2 ? o (o + (a - o % a) % a))
        ; the content offsets, in section order; a NOBITS sh_offset is a placeholder.
        (o-offs i off acc) (nsec <= i ? [(rev acc) off]
-                             (o-offs (i + 1) (off + ln-fsz (ln i)) (off . acc)))
+                             (up off ((ln i) 3) @ o (o-offs (i + 1) (o + ln-fsz (ln i)) (o . acc))))
        co (o-offs 0 h-sz ())    coffs (o-rows <co)
-       sym-off <>co             sym-sz (nsym * symz)
+       sym-off (up <>co wa)     sym-sz (nsym * symz)
        str-off (sym-off + sym-sz) str-sz #strblob
        (o-roffs i off acc) (nsec <= i ? [(rev acc) off]
-                              (o-roffs (i + 1) (off + rcnt i * rlz) (off . acc)))
+                              (rcnt i = 0 ? (o-roffs (i + 1) off (off . acc))
+                                 (up off wa @ o (o-roffs (i + 1) (o + rcnt i * rlz) (o . acc)))))
        ro (o-roffs 0 (str-off + str-sz) ())    roffs (o-rows <ro)
        shs-off <>ro             shs-sz #shstrblob
-       sht-off (shs-off + shs-sz)
+       sht-off (up (shs-off + shs-sz) wa)
 
        ; a link-order section's sh_link: the section its first word reaches
        (o-link l) (0 < (l 2 & 128) && two? (l 5) ? (o-where wx (l 5 0 2) @ w (two? w ? <w 0)) 0)
@@ -1826,9 +1843,9 @@
               + o-mapi (\ i l (eshdr (shname i) (ln-ty l) (l 2 & 4294967295)   ; 1..nsec the content sections
                                   0 (coffs i) (o-blen (ln-bs l)) (o-link l) 0 (l 3) (l 2 >> 32)))
                        lanes
-              + [(eshdr (shname nsec) 2 0 0 sym-off sym-sz i-str ((1 + nss) + nloc) wa symz)    ; .symtab link=.strtab info=first-global
+              + [(eshdr (shname nsec) 2 0 0 sym-off sym-sz i-str (1 + nfile + nss + nloc) wa symz)    ; .symtab link=.strtab info=first-global
                  (eshdr (shname (nsec + 1)) 3 0 0 str-off str-sz 0 0 1 0)]                    ; .strtab
-              + o-mapi (\ j i (eshdr (shname (nsec + 2 + j)) 4 0                          ; a .rela per relocated section, link=.symtab
+              + o-mapi (\ j i (eshdr (shname (nsec + 2 + j)) 4 64                         ; a .rela per relocated section, link=.symtab, shf_info_link
                                   0 (roffs i) (rcnt i * rlz) i-sym (i + 1) wa rlz))
                        rl
               + [(eshdr (shname (nsec + nrel + 2)) 3 0 0 shs-off shs-sz 0 0 1 0)]))             ; .shstrtab
@@ -1841,10 +1858,12 @@
              (le32 (? xt 768 mp 0x70001001 av (be 'eflags) w32 1 (machine = 243) 5 0)) (le16 h-sz) (le16 0)  ; e_flags (riscv: RVC | FLOAT_ABI_DOUBLE, rv32 soft; xtensa xt_insn | xt_lit; mips32r2 o32 noreorder; avr its backend's family number, the relaxable 0x80 clear), e_ehsize, e_phentsize=0
              (le16 0) (le16 shz) (le16 nsh)                               ; e_phnum=0, e_shentsize, e_shnum
              (le16 i-shs)])                                               ; e_shstrndx
+       ; each piece (offset size bytes) after the zeros that reach its offset
+       (pack at ps) (atom? ps ? () (<ps @ [o z b] ([(o-zeros (o - at)) b] + pack (o + z) >ps)))
        (elf-order machine
         (catall ([hdr]
-                 + map (l \ (ln-ty l = 8 ? () (ln-bs l))) lanes           ; a NOBITS lane writes nothing
-                 + [symbytes strblob]
-                 + relas
-                 + [shstrblob sht])))))
+                 + pack h-sz (o-mapi (\ i l [(coffs i) (ln-fsz l) (ln-ty l = 8 ? () (ln-bs l))]) lanes   ; a NOBITS lane writes nothing
+                              + [[sym-off sym-sz symbytes] [str-off str-sz strblob]]
+                              + map (i \ [(roffs i) (rcnt i * rlz) (relas i)]) rl
+                              + [[shs-off shs-sz shstrblob] [sht-off 0 sht]]))))))
 ) ; module 'holo
