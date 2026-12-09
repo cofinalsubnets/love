@@ -1487,6 +1487,13 @@ ifneq ($(and $(NODE),$(CHROMIUM)),)
 	   > $(ko)/wasm/webgl.log 2>&1 || { tail -30 $(ko)/wasm/webgl.log; echo "FAIL test_webgl"; exit 1; }
 	@grep -a "gpu: drawn" $(ko)/wasm/webgl.log
 	@grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl.log
+	@echo TEST test/gate/webgl.l "(chromium on the box's gpu: glass in one draw, where the gpu has two colours)"
+	@WEBGL_ANGLE=vulkan $(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl-gpu.log 2>&1 || { tail -30 $(ko)/wasm/webgl-gpu.log; echo "FAIL test_webgl (gpu)"; exit 1; }
+	@h=`grep -a "^gpu: how" $(ko)/wasm/webgl-gpu.log`; echo "$$h"; case "$$h" in \
+	   *"triangle at a time"*) case "$$h" in *SwiftShader*|*llvmpipe*) echo "test_webgl: no gpu here, its leg drew in software";; \
+	                            *) echo "FAIL test_webgl: a gpu, its glass a triangle at a time"; exit 1;; esac;; \
+	   *"gpu: how none"*) echo "test_webgl: no gpu here";; esac
 else
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
