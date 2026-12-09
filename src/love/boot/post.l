@@ -220,7 +220,7 @@
    (go n r) (jug 0 @ o (dsay o n r (dlevels n r) 0, slurp o))
    go))
 
-(: (chars s) (map s ^#s)                      ; a string is an atom, so map needs the indices
+(: (chars s) (: t (nom? s ? (string s) s) (map t ^#t))   ; a nom by its spelling; a string is an atom, so map needs the indices
    (findsub s sub) (#sub = 0 ? 0 (fsub s sub 0))        ; -1 when absent
    (has? s sub)    (0 <= findsub s sub)
    (starts? s p)   (string? s && string? p ? (sits? s 0 p) (#p <= #s && snip s 0 #p = p ? 1 0))   ; a ?-name owes a bit, and && gives ()

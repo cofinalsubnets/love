@@ -76,8 +76,8 @@
  (6 * 100 2 = *oa-x)
  (100 2 = amax (top-tray '(3) [5 (100 2) 7]))
  (-3 = amin (top-tray '(3) [5 -3 7]))
- (aall (top-tray '(2) '(1 2)))
- !(aall (top-tray '(2) '(1 0)))
+ (all id (top-tray '(2) '(1 2)))
+ !(all id (top-tray '(2) '(1 0)))
  $(top-tray '(2) '(0 5))
  !$(top-tray '(2) '(0 0))
 
@@ -114,7 +114,7 @@
  (8 = #(galaxy [2.0 3.5] [1 2 3 4 5 6 7 8]))
  ; @ reader macro: @(e …) is sugar for a rank-1 array, type inferred
  (top-tray = tier @((100 2) 1))
- (aall (@(1 2 3) = galaxy 3 [1 2 3])))
+ (all id (@(1 2 3) = galaxy 3 [1 2 3])))
 
 ; --- the measure recurses into each element, so an all-zero tray nets 0 ---
 (: oa-z2 (galaxy 2 [(0 ~ 0) (0 ~ 0)])
@@ -133,13 +133,13 @@
    oa-k2 @(("a" + "b") [1 2] 'sym)
    oa-t (pin (pin {} oa-k1 1) oa-k2 2))
 (test
- (aall (oa-k1 = oa-k2)) (dig oa-k1 = dig oa-k2)
+ (all id (oa-k1 = oa-k2)) (dig oa-k1 = dig oa-k2)
  (2 = peep oa-t oa-k1 0)            ; one key, pinned twice
  (1 = #(keys oa-t))
- !(aall (oa-k1 = @("ab" [1 3] 'sym)))   ; a cell apart is a key apart: the mask has a 0
+ !(all id (oa-k1 = @("ab" [1 3] 'sym)))   ; a cell apart is a key apart: the mask has a 0
  !(dig oa-k1 = dig @("ab" [1 3] 'sym))
  (0 = (oa-k1 = @("ab" [1 2])))      ; ..and so is a shape apart: no mask, a 0
- (aall (top-tray [2 2] ["a" "b" "c" "d"] = top-tray [2 2] [("" + "a") "b" "c" "d"]))   ; rank-N alike, cell by cell
+ (all id (top-tray [2 2] ["a" "b" "c" "d"] = top-tray [2 2] [("" + "a") "b" "c" "d"]))   ; rank-N alike, cell by cell
  (dig (top-tray [2 2] ["a" "b" "c" "d"]) = dig (top-tray [2 2] [("" + "a") "b" "c" "d"]))
  ; the cells move and the key stays findable
  (0 = oa-churn 80) (2 = peep oa-t oa-k1 0) (dig oa-k1 = dig oa-k2))
@@ -148,12 +148,12 @@
 (: oa-tt   @(@(1 2) @(3 4))
    oa-deep @(@(@(1 2) @(3 4)) @(@(5 6) @(7 8))))
 (test
- (aall ((oa-tt + 1) = @(@(2 3) @(4 5))))
- (aall ((oa-tt + oa-tt) = @(@(2 4) @(6 8))))
- (aall ((2 * oa-tt) = @(@(2 4) @(6 8))))
- (aall ((oa-tt * @(10 100)) = @(@(10 20) @(300 400))))   ; cell by cell: @(1 2) * 10, @(3 4) * 100
- (aall ((oa-tt < 3) = @(@(1 1) @(0 0))))                 ; a comparison answers a mask per cell
- (aall ((oa-deep + 1) = @(@(@(2 3) @(4 5)) @(@(6 7) @(8 9)))))
+ (all id ((oa-tt + 1) = @(@(2 3) @(4 5))))
+ (all id ((oa-tt + oa-tt) = @(@(2 4) @(6 8))))
+ (all id ((2 * oa-tt) = @(@(2 4) @(6 8))))
+ (all id ((oa-tt * @(10 100)) = @(@(10 20) @(300 400))))   ; cell by cell: @(1 2) * 10, @(3 4) * 100
+ (all id ((oa-tt < 3) = @(@(1 1) @(0 0))))                 ; a comparison answers a mask per cell
+ (all id ((oa-deep + 1) = @(@(@(2 3) @(4 5)) @(@(6 7) @(8 9)))))
  (2 = peep (@(1 (1 /// 3)) + 1) 0 0)                     ; a ratio cell takes its own +
  ((4 /// 3) = peep (@(1 (1 /// 3)) + 1) 1 0)
  ("ac" = peep (@("a" 'b) + @("c" "d")) 0 0)              ; ..and a text cell its own
@@ -168,10 +168,10 @@
  ; by 0, as the scalar: // an infinity, % the numerator, a big as a small
  (7 // 0 = peep (@((100 2) 7) // 0) 0 0)
  (7 // 0 = peep (@((100 2) 7) // 0) 1 0)
- (aall ((@((100 2) 7) % 0) = @((100 2) 7)))
+ (all id ((@((100 2) 7) % 0) = @((100 2) 7)))
  (7 // 0 = peep (@(1 7) // 0) 1 0)                       ; an int tray goes float for it
  (-7 // 0 = peep (@(1 -7) // @(2 0)) 1 0)
- (aall ((@(7 9) // @(2 3)) = @(3 3)))                    ; ..and stays int when no divisor is 0
+ (all id ((@(7 9) // @(2 3)) = @(3 3)))                    ; ..and stays int when no divisor is 0
  (!(gem? (peep (@(7 9) // 2) 0 0))))
 
 ; ordering object trays leaves them as they were, and answers one order both ways round
@@ -193,6 +193,6 @@
  (9 = oa-at (oa-i / oa-q) 3)
  ((9 /// 2) = peep ((top-tray [2 2] [1 2 3 4]) + (1 /// 2)) [1 1] ())
  (gem? (oa-at ((iota 2 + 0.5) + oa-q) 0))                ; a float cell: the inexact wins
- (aall ((oa-i < oa-q) = @(1 0 0 0))) (aall ((oa-q < oa-i) = @(0 1 1 1)))
- (aall ((oa-i = oa-q) = @(0 0 0 0))) (aall ((@(1 (1 /// 3)) = oa-q) = @(0 1)))
+ (all id ((oa-i < oa-q) = @(1 0 0 0))) (all id ((oa-q < oa-i) = @(0 1 1 1)))
+ (all id ((oa-i = oa-q) = @(0 0 0 0))) (all id ((@(1 (1 /// 3)) = oa-q) = @(0 1)))
  !(oa-i & oa-q))

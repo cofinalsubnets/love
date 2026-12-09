@@ -140,12 +140,12 @@
 ; 'net too -- net keeps it whole so a sum of rationals stays rational, truth wants its sign
 (: (netsum a l) (? (two? l) (netsum (+ a (net (cap l))) (cup l)) (+ a (net l)))
    (ktab x) (: e (kreg 0 (kind x)) (? (two? e) (cup e) ()))
-   ; an object tray (atype 3) nets its elements; peep reads a flat index at rank 1 and a
-   ; row-major coordinate list above it
-   (onet x) (: sh (shape x) n (prod sh)
-              (dec i s) (? (two? (cup s)) (: r (prod (cup s)) (. (// i r) (dec (% i r) (cup s)))) (. i ()))
-              (go i a) (? (< i n) (go (+ i 1) (+ a (net (peep x (? (two? (cup sh)) (dec i sh) i) ())))) a)
-              (go 0 0))
+   ; a tray's cell i in row-major order: peep reads a flat index at rank 1 and a coordinate
+   ; list above it
+   (tdec i s) (? (two? (cup s)) (: r (prod (cup s)) (. (// i r) (tdec (% i r) (cup s)))) (. i ()))
+   (tcell x i) (: sh (shape x) (peep x (? (two? (cup sh)) (tdec i sh) i) ()))
+   ; an object tray (atype 3) nets its elements
+   (onet x) (: n (tally x) (go i a) (? (< i n) (go (+ i 1) (+ a (net (tcell x i)))) a) (go 0 0))
    (net x) (? (tray? x) (? (= 3 (atype x)) (onet x) (asum x))
               (constellation? x) x
               (two? x) (netsum 0 x)
@@ -174,8 +174,23 @@
    (last l) (? (two? (cup l)) (last (cup l)) (cap l))
    (each l f) (? (two? l) (: _ (f (cap l)) (each (cup l) f)))
    (ldel x l) (? (two? l) (? (= (cap l) x) (cup l) (. (cap l) (ldel x (cup l)))))
-   (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) 1)   ; truth bits (0/1), not ()
-   (any f l) (? (two? l) (? (f (cap l)) 1 (any f (cup l))) 0)
+   ; truth bits (0/1), not (), over a list, a tray's cells, a text's bytes as chars reads them,
+   ; or a number as one cell. id over a tray is aall's or aany's scan in C, which stops at the
+   ; first cell that decides
+   (allc f n c) (: (go i) (? (< i n) (? (f (c i)) (go (+ i 1)) 0) 1) (go 0))   ; cells c 0 .. n-1
+   (anyc f n c) (: (go i) (? (< i n) (? (f (c i)) 1 (go (+ i 1))) 0) (go 0))
+   (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+             (two? l) (? (f (cap l)) (all f (cup l)) 0)
+             (string? l) (allc f (tally l) l)
+             (nom? l) (: t (string l) (allc f (tally t) t))
+             (numeric? l) (? (f l) 1 0)
+             1)
+   (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+             (two? l) (? (f (cap l)) 1 (any f (cup l)))
+             (string? l) (anyc f (tally l) l)
+             (nom? l) (: t (string l) (anyc f (tally t) t))
+             (numeric? l) (? (f l) 1 0)
+             0)
    ; iterate `step` until `size` stops changing. size must be strictly monotone under step until
    ; the fixpoint, and is read before the step, so a step that mutates in place is still seen.
    (monofix st step size) (: b (size st) nx (step st) (? (= (size nx) b) nx (monofix nx step size)))

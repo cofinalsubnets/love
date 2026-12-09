@@ -551,11 +551,11 @@
        m (f 'sspm || (f 'sspr || f 'ssps ? (x86 ? 'tls 'sysreg) 'global))
        r (f 'sspr || (m = 'tls ? (tgt = 'x64 ? "fs" "gs")))
        o (charm? (f 'sspo) ? (f 'sspo) (m = 'tls ? (tgt = 'x64 ? 40 20) 0))
-       (? !(elem tgt '(x64 i386 a64)) (udie 2 "cc: -fstack-protector -- no canary lane on \(tgt)")
-          (x86 ? (m = 'sysreg) (m = 'tls)) (udie 2 "cc: -mstack-protector-guard=\(m) -- no such guard on \(tgt)")
+       (? !(elem tgt '(x64 i386 a64)) (udie 2 "cc: \(tgt): no -fstack-protector")
+          (x86 ? (m = 'sysreg) (m = 'tls)) (udie 2 "cc: \(tgt): no -mstack-protector-guard=\(m)")
           (m = 'tls && !(elem r '("fs" "gs"))) (udie 2 "cc: -mstack-protector-guard-reg=\(r) -- x86's guard sits off fs or gs")
           (m = 'sysreg && !(elem r '("sp_el0" "tpidr_el0" "tpidr_el1" "tpidrro_el0")))
-           (udie 2 "cc: -mstack-protector-guard-reg=\(r) -- no lane for that system register")
+           (udie 2 "cc: \(tgt): no -mstack-protector-guard-reg=\(r)")
           (m = 'sysreg && !(0 <= o <= 32760 && o % 8 = 0))
            (udie 2 "cc: -mstack-protector-guard-offset=\(o) -- a64's is a word offset under 32768")
           (!x86 && f 'ssps) (udie 2 "cc: -mstack-protector-guard-symbol -- x86 only")
@@ -713,7 +713,7 @@
                           (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])]
                  ; arm32 has no local func symbols
                  (? (tgt = 'wasm)
-                    (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
+                    (? (two? <at) (udie 1 "cc: wasm: no file-scope asm, in \(src)")
                        (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' (weaks + mark)])))
                     (elf32? tgt)
                     (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
@@ -1551,7 +1551,7 @@
                                             'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
                all
                (a \ b \ a @ 'wasm-undefined
-                          (udie 1 "cc: no wasm lane for \(join " " (map show b)), wanted by \(join " " ins)")
+                          (udie 1 "cc: wasm: no \(join " " (map show b)), wanted by \(join " " ins)")
                           'wasm-unresolved
                           (udie 1 "cc: nothing defines \(show b), wanted by the wasm link of \(join " " ins)")
                           (scare a b)))
@@ -1607,7 +1607,7 @@
        _ (dx && !(elem tgt '(x64 a64 rv64) || bionic && thumb-hosted? tgt) && udie 1 "cc: -dynamic-linker links on x64, a64 and rv64, and arm under /system")
        ; the two --emit-relocs cannot answer: 64-bit has its own table under -pie, and t32's
        ; `la` splits an address across MOVW/MOVT
-       _ (relo && !arm? && udie 2 "cc: --emit-relocs is the arm32 lane's; a 64-bit link carries its own table under -pie")
+       _ (relo && !arm? && udie 2 "cc: \(tgt): no --emit-relocs; a 64-bit link carries its own table under -pie")
        _ (relo && tgt = 't32 && udie 2 "cc: --emit-relocs cannot answer -t t32: its `la` splits an address across MOVW/MOVT, which no loader can slide -- -t t32sp pools it")
        ; the board's map: -Ttext alone is one region (code and data share a memory); -Tdata
        ; splits it as an xip mcu wants -- .data stored after the code, copied off __data_load__;
@@ -2062,7 +2062,7 @@
        _ (f 'cfb && !(elem (f 'tgt) '(x64 i386 i386m16)) && udie 2 "cc: -fcf-protection lays on x86 only")
        _ (f 'pfe && !(elem (f 'tgt) '(x64 i386 a64 rv64 rv32)) && udie 2 "cc: -fpatchable-function-entry -- no nop pad on \(f 'tgt)")
        a32x (filter (a \ !(? (a = "-mabi=aapcs-linux") (thumb-hosted? (f 'tgt)) (thumb? (f 'tgt)))) (f 'a32))
-       _ (two? a32x && udie 2 "cc: \(<a32x) -- an arm ask; no lane on \(f 'tgt)")
+       _ (two? a32x && udie 2 "cc: \(f 'tgt): no \(<a32x)")
        _ (f 'pic && !(elem (f 'tgt) '(x64 a64 rv64 wasm t32a i386)) && udie 2 "cc: \(f 'pic) -- mooncc's code is absolute on \(f 'tgt)")
        _ (f 'ssp && pin f 'sspg (sspguard f))
        _ (pin f 'nofp (fpoff? f))
@@ -2071,7 +2071,7 @@
        x6 (f 'tgt != 'i386 ? (f 'x6f)
              (filter (a \ !(elem a ["-mskip-rax-setup" "-mstack-alignment=8"] || (f 'nofp && a = "-mno-fp-ret-in-387"))) (f 'x6f)))
        _ (f 'tgt = 'i386 && elem "-mstack-alignment=8" (f 'x6f) && !(elem 'sa4 (f 'xk)) && pin f 'xk ('sa4 . f 'xk))
-       _ (two? x6 && f 'tgt != 'x64 && udie 2 "cc: \(<x6) -- an x86-64 ask; no lane on \(f 'tgt)")
+       _ (two? x6 && f 'tgt != 'x64 && udie 2 "cc: \(f 'tgt): no \(<x6)")
        _ (elem 'thki (f 'xk) && !(elem (f 'tgt) '(x64 i386)) && udie 2 "cc: -mretpoline lays on x86 only")
        _ ((elem 'thk (f 'xk) || elem 'thki (f 'xk)) && pin f 'njt 1)   ; a table jump is an indirect one: a switch compares instead
        _ (f 'pic && f 'tgt = 'i386 && pin f 'njt 1)                       ; ..and i386's table holds absolute words

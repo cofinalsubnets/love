@@ -5,7 +5,7 @@
    law-corpus (law-flat + law-jot)
    ; a law is (nom . closure), holding when every value answers 1 (a tray, a mask of all 1)
    (law-bad f) (: (go l) (? (atom? l) ()
-                            (aall (1 = f <l)) (go >l)
+                            (all id (1 = f <l)) (go >l)
                             [1 <l])                       ; (1 witness) -- presence, not the value
                   (go law-corpus))
    (law-run r) (: nom <r f <>r b (law-bad f)
@@ -62,7 +62,7 @@
                ; chain * chain reassociates into another nesting; text demotes to repetition
                (ok? y z) (? (coin? y || coin? z) 1
                             (ch x && (ch y || ch z) && !(txt? y) && !(txt? z)) 1
-                            (aall (((x * y) * z) = (x * (y * z)))))   ; a tray's = is a mask
+                            (all id (((x * y) * z) = (x * (y * z)))))   ; a tray's = is a mask
                (all (y \ all (ok? y) ws) ws)))]
       ; --- * on chains is the cartesian product: associative up to reL, the reassociation iso
       ['mul-reassoc
@@ -88,7 +88,7 @@
        (x \ lit? x || coin? x ? 1
             (: ms [0 1 2 5]
                nums [0 2 -5 2.5 (twin 3 4)]
-               act (all (m \ all (n \ aall ((x * (m + n)) = ((x * m) + (x * n)))) ms) ms)
+               act (all (m \ all (n \ all id ((x * (m + n)) = ((x * m) + (x * n)))) ms) ms)
                num (two? x || tray? x || string? x || (x = () ? 0 (nom? x)) ? 1
                     (all (y \ all (z \ (x * (y + z)) = ((x * y) + (x * z))) nums) nums))
                cart (two? x
