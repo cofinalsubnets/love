@@ -676,7 +676,7 @@
   ; stand in, since absence from se doesn't tell local from global.
   ; the atom test stays out of the @ chain: as the pin ^x it would compile to a deep `=`
   (cprop x se fl op bnd pb) (atom? x ?
-   (nom? x ? (cpent x se @ (n . e . _) (n == segal ? (cpsee e x se ? e x) (n == segk) ? x e) x) x)   ; const/known-lambda var -> value, an alias its local
+   (nom? x ? (cpent x se @ (n . e . _) (n == segal ? (cpsee e x se ? e x) (n == segk || lambp e) ? x e) x) x)   ; a const var -> its value, an alias its local; a lambda stays its name
    (<x @
    '\ (cplam x se fl op bnd pb)
    ': (ln >x @ ns (: s (sehide ns se) dn (filter (n \ n != '_ && 1 < #(filter (m \ m == n) ns)) ns)
