@@ -2,12 +2,12 @@
 # src/tools/hotbake.sh -- the profiles of the hot-first bake: a plain `love bake` lays the objects
 # a short run touches first, by the hot.prof the binary carries, so a lazy wake decodes a few
 # chunks, not one in two, and glazes by the hot.calls it carries.
-#   sh src/tools/hotbake.sh -p RAW PROF CAT  profile RAW, writing the word ranges to PROF
-#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "index exponent" to CALLS for those kept
+#   sh src/tools/hotbake.sh -p RAW PROF CAT  profile RAW, writing "anchor offset length" ranges to PROF
+#   sh src/tools/hotbake.sh -c RAW CALLS CAT profile RAW's calls, writing "key exponent" to CALLS for those kept
 # the call profile: a leaf (a body that neither loops nor drives), or one the glaze's cost rule
 # declines, keeps its native only when the workloads below called it 2 ** 10 times or more; each is
-# known by its place in the bake. its bake gives each a counting cell, each count the last power
-# of two it passed, and CALLS keeps that power's exponent.
+# known by its name key (glaze.l nmkey), so one profile serves every arch. its bake gives each a
+# counting cell, each count the last power of two it passed, and CALLS keeps that power's exponent.
 # the word ranges are of the image the call profile glazes, so -p bakes by the tree's hot.calls.
 # the profile is kept in the tree so the image is a function of the tree alone, not of the
 # page size or libc of the machine that bakes it. a change to anything baked moves the
@@ -16,7 +16,8 @@
 # hot.calls: a profile never measures itself, so one pass is its fixed point.
 # `bake --profile layout` bakes RAW with page-sized stream chunks, and -p runs the fixed workloads below on
 # that, each recording the chunks it woke (LOVE_TOUCH_OUT). both bakes are of the one crew,
-# so their heaps agree word for word. the workloads read only files made here and the tree's
+# so their heaps agree word for word. each range is kept by the nearest string before it, the same
+# bytes on every arch, and the bake finds it again in its own heap (snap.c img_resolve). the workloads read only files made here and the tree's
 # own sources, under an empty environment, and the binary runs as `love` off PATH: a verb is found by the name it
 # is run as, so any other name touches other slots.
 set -u
@@ -72,12 +73,12 @@ if [ "${1:-}" = -c ]; then
   done
   [ -s "$d/count" ] || { echo "hotbake: $raw counted no calls" >&2; exit 1; }
   (cd "$d" && env -i PATH="$d" love awk '$2 > m[$1] { m[$1] = $2 } END { for (i in m) { e = 0; for (v = m[i]; v > 1; v = int(v / 2)) e++; if (e >= 10) print i, e } }' count \
-     | env -i PATH="$d" love sort -n) > "$calls"
+     | env -i PATH="$d" love sort) > "$calls"
 elif [ "${1:-}" = -p ]; then
   raw=$2 prof=$3 cat=$4
   d=$(mktemp -d) || exit 1
   trap 'rm -rf "$d"' EXIT
-  env LOVE_NO_IMAGE=1 "$raw" bake --profile layout "$here/hot.calls" -o "$d/love" -l "$cat" || exit 1
+  env LOVE_NO_IMAGE=1 LOVE_ANCHOR_OUT="$d/anchors" "$raw" bake --profile layout "$here/hot.calls" -o "$d/love" -l "$cat" || exit 1
   mkdir "$d/w" || exit 1
   i=0
   while [ $i -lt 40 ]; do
@@ -114,7 +115,16 @@ elif [ "${1:-}" = -p ]; then
   # ..and make's, after it
   echo '0 0' >> "$d/touch"
   run make -n
-  cp "$d/touch" "$prof"
+  # each "a b" by its anchor, the last string at or before a that is the only one of its bytes; key 0 the base
+  { echo '0 0'; cat "$d/anchors" 2> /dev/null; } > "$d/anc"
+  (cd "$d" && env -i PATH="$d" love awk 'FNR == 1 { pass++ }
+    pass == 1 { c[$2]++; next }
+    pass == 2 { if (c[$2] == 1) { n++; o[n] = $1 + 0; k[n] = $2 } next }
+    { a = $1 + 0; b = $2 + 0
+      if (a >= b) { print "0 0 0"; next }
+      lo = 1; hi = n
+      while (lo < hi) { m = int((lo + hi + 1) / 2); if (o[m] <= a) lo = m; else hi = m - 1 }
+      print k[lo], a - o[lo], b - a }' anc anc touch) > "$prof"
 else
   echo "usage: hotbake.sh -c RAW CALLS CAT | -p RAW PROF CAT" >&2
   exit 2

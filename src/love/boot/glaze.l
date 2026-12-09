@@ -436,7 +436,7 @@
    ; for the globals amble can name, filled at the first ask; the readers are cited before the mop
    aopix {}
    aopnf (cite 'guts 'nifop)  aopgv (cite 'guts 'gv)
-   akeep {}                                                               ; bake-calls's bake indices, read at the first ask
+   akeep {}                                                               ; bake-calls's name keys, read at the first ask
    (akeepw v i j) (? (i < j) (pin akeep (snip v i j) 1) 0)
    (akeepfill v i j) (? (j = #v) (akeepw v i j)
                         (v j = 32) (: _ (akeepw v i j) (akeepfill v (j + 1) (j + 1)))
@@ -620,7 +620,7 @@
        ; rule declines, only where the profile called it often; a counting image (bake-count,
        ; `bake --profile calls`) gives each a counting cell instead
        cnt  (aopgv 'bake-count 0 && (!drv || cst))
-       kept (string? (aopgv 'bake-calls 0) && akeep? (show (: fz (aopgv 'fires 0) (tablet? fz ? (peep fz 'ix 0) 0))))
+       kept (string? (aopgv 'bake-calls 0) && akeep? (: fz (aopgv 'fires 0) (tablet? fz ? (peep fz 'nk "") "")))
        drok (lts != 'bad && (!cst || cnt || kept))          ; a declining body or refused lets skip the walks
        dvok (? cnt 1 (string? (aopgv 'bake-calls 0)) (drv && !cst || kept) txok)
        csx  (drok ? (map (f \ [f (farq f ?                   ; only a letrec-local can be a sibling, and farq is the cheap gate
@@ -3010,6 +3010,15 @@
        gvbox (G 'gvbox)                                                     ; canon reads globals through ala's gv, pinned here on the first closure
        probebox (G 'probebox)  stale? (G 'stale?)  rowgv (G 'rowgv)
        (hit x) (pin fires () (1 + peep fires () 0), x)
+       ; a closure's name key, the call profile's: its name and the nth of that name, else the last
+       ; key and the anonymous ones since. the bake's order drifts across arches, the names do not;
+       ; a mint's spelling is its serial, so a mint counts as anonymous
+       nms (tablet 0)
+       (nmkey nm) (? (nom? nm && !(mint? nm))
+                     (: c (1 + peep nms nm 0)  k (show nm + ":" + show c)
+                        _ (pin nms nm c)  _ (pin fires 'last k)  _ (pin fires 'an 0)  k)
+                     (: c (1 + peep fires 'an 0)  _ (pin fires 'an c)
+                        (peep fires 'last "-" + "+" + show c)))
        ; grp-ok?: autogroup's recognizer over the defs jitgroupirx compiles. jgir-ok? only says the ops exist -- a body past
        ; the grammar reaches cggir, whose ? chain ends in a silent () that emits no code
        (grp-ok? gds) (: cands (map (gd \ [<<gd (#<gd - 1)]) gds) (#(grpfix gds cands) = #gds))
@@ -3028,7 +3037,8 @@
        ; outside a bake, a closure made at run time waits for its call past hot-calls (LOVE_GLAZE_HOT=N; off never compiles, any other word at once)
        hot-calls 1024
        (natjit e s a gv farq lams nm ti ta inl rt)
-        (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake, the call profile's key
+        (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
+           _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it
            hn (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
                  (gv 'cmdline 0 == 0) ()                                 ; a bake: main.c binds cmdline only past one
@@ -3042,7 +3052,7 @@
               L (hotcell e a (\ L (deferpatch L (natnow e s a gz farq (frozen lams nm sv) nm ti ta inl 0))) hn)
               (L == () ? (natnow e s a gz farq lams nm ti ta inl rt) L))
            (: r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
-              (r == e && peep fires 'cc 0 = ix ? (countcell e a ix) r))))
+              (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r))))
        ; the self cell as it is now: a later compile reads its own import row as this one would
        ; a waiting compile keeps only its own value, not a copy of every sibling's row
        (self-now lams nm) (assoc nm lams @ () 0 sc (peep >sc 0 0))

@@ -18,7 +18,7 @@ static char *bake_scratch(struct g *g, char const *path) {
   if (t) snprintf(t, (size_t) n + 1, "%s.bake.%ld", path, pid);
   return t; }
 
-// a profile's text -> its numbers in order: hot.prof's "a b" word ranges, hot.calls's "index
+// a profile's text -> its numbers in order: hot.prof's "anchor offset length" rows, hot.calls's "index
 // exponent" rows. *n of them, NULL for none
 uint64_t *image_nums(unsigned char const *s, uintptr_t sn, uintptr_t *n) {
   uint64_t *r = NULL, v = 0;
