@@ -5,9 +5,11 @@
 struct opt { long a; void *p; long c; };
 struct box { int mode; struct opt o; };
 struct wide { long a, b, c, d, e, f; };
+struct cfg { int w, h, lvl, pad, z; };
 
 static volatile int vm[4] = {0, 2, 3, -2};
 static volatile long vl[3] = {7, -9, 0};
+static const int tab[16] = {3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3};
 static uint32_t h = 2166136261u;
 
 static void mix(long x) { h = (h ^ (uint32_t) x ^ (uint32_t) (x >> 32)) * 16777619u; }
@@ -24,6 +26,12 @@ __attribute__((noinline)) static struct wide copy(int m, long x) {
   return w;
 }
 
+/* a ternary laid as branches writes its register in both arms */
+__attribute__((noinline)) static struct cfg conf(int l) {
+  struct cfg c = { 20, 15, l < 16 ? tab[l] : 0, l < 4 ? 0 : 64, 0 };
+  return c;
+}
+
 int main(void) {
   for (int i = 0; i < 4; i++) {
     struct box b = { vm[i], { 1, &b, 3 } };
@@ -34,6 +42,10 @@ int main(void) {
       mix(w.a); mix(w.b); mix(w.c); mix(w.d); mix(w.e); mix(w.f);
       mix(v.a); mix(v.b); mix(v.c); mix(v.d); mix(v.e); mix(v.f);
     }
+  }
+  for (int l = 0; l < 20; l += 3) {
+    struct cfg c = conf(l);
+    mix(c.w); mix(c.h); mix(c.lvl); mix(c.pad); mix(c.z);
   }
   return (h ^ h >> 8 ^ h >> 16) & 255;
 }
