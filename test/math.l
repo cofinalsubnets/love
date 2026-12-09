@@ -78,14 +78,14 @@
 
     ; --- power elementwise over arrays, broadcast ---
     (gem-tray = tier (2.0 (star-tray '(2) '(2 3))))                ; array^2.0 -> float array
-    (aall (2 (gem-tray '(3) '(1 2 3)) = gem-tray '(3) '(1 4 9))) ; array ^ scalar
-    (aall (2 ** gem-tray '(3) '(1 2 3) = gem-tray '(3) '(2 4 8))) ; scalar ^ array
-    (aall (gem-tray '(3) '(1 2 3) ** gem-tray '(3) '(2 2 2)   ; array ^ array
+    (all id (2 (gem-tray '(3) '(1 2 3)) = gem-tray '(3) '(1 4 9))) ; array ^ scalar
+    (all id (2 ** gem-tray '(3) '(1 2 3) = gem-tray '(3) '(2 4 8))) ; scalar ^ array
+    (all id (gem-tray '(3) '(1 2 3) ** gem-tray '(3) '(2 2 2)   ; array ^ array
            =  gem-tray '(3) '(1 4 9)))
     (near 1.570796326794897 (peep (arg ((gem-tray '(2) '(1 0)) ~ (gem-tray '(2) '(1 1)))) 1 0))
 
     ; --- bignum + array: the bignum demotes to the element form, full magnitude in a float
     ;     array, low bits in an int array ---
-    (aall (star-tray '(2) '(1 2) + 18446744073709551621        ; 2^64 + 5 -> low word 5
+    (all id (star-tray '(2) '(1 2) + 18446744073709551621        ; 2^64 + 5 -> low word 5
            = star-tray '(2) '(6 7)))
     (1e19 < peep (gem-tray '(2) '(0 0) + 18446744073709551616) 0 0)))  ; 2^64 full magnitude

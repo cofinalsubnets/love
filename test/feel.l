@@ -192,7 +192,7 @@
    (test
     ([49 343 2401] = [(fl-sq 7) (fl-cu 7) (fl-qu 7)])
     (all (x \ show [(fl-sq x) (fl-cu x) (fl-qu x)] = show (fl-ip x)) [1.1 -0.0 0.1 -3.7 1e200 (70 2) (0 ~ 1) (1.5 ~ -0.0)])
-    (aall (fl-sq @(1 2 3) = @(1 4 9))) (aall (fl-cu @(1.5 -2.0) = @(3.375 -8.0)))
+    (all id (fl-sq @(1 2 3) = @(1 4 9))) (all id (fl-cu @(1.5 -2.0) = @(3.375 -8.0)))
     ([2 3 4] = [((fl-sq (+ 1)) 0) ((fl-cu (+ 1)) 0) ((fl-qu (+ 1)) 0)])   ; a function: its church power
     (2 = (fl-sq [1 2]) 0)                                                 ; data too: [1 2] ([1 2] 0)
     (5 = (: (f g x) (2 g x) (f (+ 2) 1)))))                               ; a second operand: church, not lowered

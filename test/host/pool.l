@@ -17,7 +17,7 @@
    ; the parent draws on its pool first, so the child forks with one made and its workers left behind
    _ (pl-frame "4!")
    pid (fork 0)
-   _ (pid = 0 && (: f (pl-frame "4!") (uwrite pl-out (? (aall (f = pl-one)) "same" "differs")), quit 0))
+   _ (pid = 0 && (: f (pl-frame "4!") (uwrite pl-out (? (all id (f = pl-one)) "same" "differs")), quit 0))
    _ (wait pid)
    said (uread pl-out @ r (two? r ? <>r ""))
    _ (unlink pl-out))
@@ -32,7 +32,7 @@
  (pl-w "3!" 2 = 2)
  (pl-w "2" 64 <= 2)
  ; the frame the same at any width, and in a fork's child
- (aall (pl-frame "3!" = pl-one))
+ (all id (pl-frame "3!" = pl-one))
  (said = "same"))
 
 (test_fin (), puts "pool: ok -- widths, the margin, the frame alike at any width and in a fork\n", 0)

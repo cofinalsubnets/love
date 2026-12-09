@@ -90,8 +90,8 @@
      c (cask 24) _ ((cite 'guts 'pinv) c 0 8 8 @(5 -2 -33554437))
      (test
       (24 = fdpush w c 0 0 24)
-      (fdtray r 0 3 @ t (tray? t && #t = 3 && aall (t = @(5 -2 -33554437))))
-      (fdtray r 8 5 @ t (#t = 2 && aall (t = @(-2 -33554437))))      ; short at the end: 2 there
+      (fdtray r 0 3 @ t (tray? t && #t = 3 && all id (t = @(5 -2 -33554437))))
+      (fdtray r 8 5 @ t (#t = 2 && all id (t = @(-2 -33554437))))      ; short at the end: 2 there
       (fdtray r 0 0 @ t (tray? t && #t = 0))
       ('ebadf = fdtray -1 0 1)
       (nom? (fdtray r -1 1)) (nom? (fdtray r 0 -1)) (nom? (fdtray r "0" 1))
