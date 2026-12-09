@@ -97,6 +97,6 @@
 (: (av-t-rd p) (open p "r" @ q (hot? q ? (: s (slurp q) (close q, s)) ""))
    (av-t-s16 s) ((cite 'guts 'peepv) (: c (cask #s) (pour c 0 s 0 #s, c)) 0 2 2 (#s // 2) @ t (t - 65536 * (t >= 32768)))
    (av-t-full a b) (? (#a != #b || #a < 2) 0
-                      (: d (av-t-s16 a - av-t-s16 b) (net (d * d) / (#a // 2) < 1 / 12 && aall (d <= 2) && aall (d >= -2)))))
+                      (: d (av-t-s16 a - av-t-s16 b) (net (d * d) / (#a // 2) < 1 / 12 && all id (d <= 2) && all id (d >= -2)))))
 
 (hear test-strict)

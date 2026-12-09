@@ -641,39 +641,3 @@ static lvm(lvm_countcell) {
  tagthread(k, w);
  love_musttail return Answerp(2, word(k + 1)); }
 LvDef("countcell", countcell, 3, "guts");
-
-// (pour dst doff src soff n): n bytes into cask dst, clamped to both; answers dst
-lvm(lvm_bcopy) {
- word dst = Sp[0], src = Sp[2];
- if (caskp(dst) && (strp(src) || caskp(src))) {
-  struct str *d = cask(dst)->str, *s = bytes_of(src);
-  intptr_t doff = getcharm(Sp[1]), soff = getcharm(Sp[3]), n = getcharm(Sp[4]),
-           dl = len(d), sl = len(s);
-  if (n < 0) n = 0;
-  if (doff < 0) doff = 0;
-  if (soff < 0) soff = 0;
-  if (doff + n > dl) n = dl - doff;
-  if (soff + n > sl) n = sl - soff;
-  if (n > 0) memmove(txt(d) + doff, txt(s) + soff, n); }
- love_musttail return Answerp(4, dst); }
-
-// (xlat s tbl dst): s through a 512-byte table into cask dst, the count written: tbl[c] c's
-// image, tbl[256 + c] its mode, 0 drop, 1 write, 2 squeeze. () on bad shapes; dst holds #s
-lvm(lvm_xlat) {
- word s = Sp[0], t = Sp[1], d = Sp[2];
- if (!(strp(s) || caskp(s)) || !(strp(t) || caskp(t)) || !caskp(d))
-  love_musttail return Answerp(2, ZeroPoint);
- struct str *ss = bytes_of(s), *ts = bytes_of(t), *ds = cask(d)->str;
- uintptr_t n = len(ss);
- if (len(ts) < 512 || len(ds) < n) love_musttail return Answerp(2, ZeroPoint);
- unsigned char const *sp = (unsigned char const*) txt(ss), *tb = (unsigned char const*) txt(ts);
- unsigned char *dp = (unsigned char*) txt(ds);
- uintptr_t k = 0;
- int last = -1;
- for (uintptr_t i = 0; i < n; i++) {
-  unsigned c = sp[i], m = tb[256 + c];
-  if (!m) continue;
-  unsigned v = tb[c];
-  if (m == 2 && (int) v == last) continue;
-  dp[k++] = (unsigned char) v, last = (int) v; }
- love_musttail return Answerp(2, putcharm((intptr_t) k)); }

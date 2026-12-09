@@ -303,7 +303,7 @@
                   ix (rank-in S sp @ (r && tray? r) r _ (peep (pin (iota (v 'w * v 'h) * 0 - 1) S (iota #S)) sp -1))
                   (shine (sky-colour-at lt wx (mesh-step v 1) (d 0) (d 1) (d 2) (e 0) (e 2) sim) ix)))
         [(v \ -1)
-         (\ v f B (? (!(aany (f < 0))) f (lay v f (sky-grid v lt wx e sim k f sm) (x \ x < 0))))
+         (\ v f B (? (!(any id (f < 0))) f (lay v f (sky-grid v lt wx e sim k f sm) (x \ x < 0))))
          [(v \ (: q (px ? (sky-gpu lt wx (e 0) (e 2) sim) ())
                   (? (two? q) [() () (1.5 * lt 'expo) (spots-px v (seen-ok v)) e
                                [(q 0 + map (x \ 1.0 * x) (v 'r + v 'u + v 'f + [(v 'w / 2.0 / tan (v 'fov / 2.0)) (mesh-step v 1) (v 'w) (v 'h) (0.02 < lt 'sun 1 && 0.0 < lt 'bare && !(two? (lt 'turn)) ? (lt 'disc / lt 'bare) 0.0)]) + q 3) (q 1) (q 2)]]

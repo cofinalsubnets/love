@@ -162,7 +162,7 @@
        (amax (ch 0) = peep (ch 0) mid 0.0) (0.9 < peep (ch 0) mid 0.0) (peep (ch 0) 0 1.0 = 0.0)
        (amax (away 0) = 0.0) (peep (short 0) 6 1.0 = 0.0) (0.0 < peep (ch 0) 6 0.0)
        (peep (kept 0) 14 1.0 = 0.0) (0.0 < peep (ch 0) 14 0.0) (peep (kept 0) mid 0.0 = peep (ch 0) mid 0.0)
-       (far = [0.0 0.0 0.0]) (aall (both 1 = 1.0 + ch 1 + ch 1))
+       (far = [0.0 0.0 0.0]) (all id (both 1 = 1.0 + ch 1 + ch 1))
        (peep (lm 0) (mid * 8 + 5) 0.0 = 2.0 * peep (ch 0) mid 0.0) (peep (lm 0) (mid * 8) 1.0 = 0.0)
        (amin (peep (sh 0) (iota 25 * 8 + 6) 0.0) = 0.5)
        (amax (texs (sh 1)) = -1) (amax (texs (gl 1)) = -2) (gl 0 = sh 0)
@@ -170,10 +170,10 @@
        (b2 0 == b1 0) (lm 0 = mesh-lamps fl [0.0 0.0 0.0] [ch] [2.0] 1.0 0)
        (l4 = [1.0]) (c4 = c3) (k4 = [1.0]) (mesh-lit-ks fl [2.0] = [2.0])
        (c5 = 2.0 * c3)
-       (#(b6 0) = 8 * ln) (all (k \ aall (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
-       (all (j \ aall (tint j * ([0.1 0.2 0.3] j + cu j + far j + cd j) = peep (b6 0) (iota ln * 8 + 5 + j) 9.0)) ^3)
+       (#(b6 0) = 8 * ln) (all (k \ all id (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
+       (all (j \ all id (tint j * ([0.1 0.2 0.3] j + cu j + far j + cd j) = peep (b6 0) (iota ln * 8 + 5 + j) 9.0)) ^3)
        (sl 1 = [0 2 0 0 0 0 0 0]) (#(sl 2) = 24 * ln) (0 < #(fl3 'live 'ix) < ln)
-       (all (j \ aall (slot 0 j cu) && aall (slot 1 j cd) && aall (bare j) && amax (cu j) > 0.0 && amax (cd j) > 0.0) ^3)
+       (all (j \ all id (slot 0 j cu) && all id (slot 1 j cd) && all id (bare j) && amax (cu j) > 0.0 && amax (cd j) > 0.0) ^3)
        (amax (peep (sl 2) (iota (18 * ln) // 18 * 24 + 6 + iota (18 * ln) % 18) 1.0) = 0.0)))
 ; --- batches: each starts with no texture, whatever the batch before it last used
 (: W 40 H 24 white [1.0 1.0 1.0]
@@ -278,10 +278,10 @@
 (: n 4000 (fr x) (x - floor x) i (iota n)
    c [(fr (i * 0.6180339) * 1.4 - 0.2) (fr (i * 0.4142135) * 1.4 - 0.2) (fr (i * 0.7320508) * 1.4 - 0.2)]
    gr (fr (i * 0.3819660)) g3 [gr gr (gr + 0.01)] bay (view-bayer 80 50)
-   (test (aall (view-cube-pens c bay = cube-pens-l c bay)) (aall (view-cube-pens c 0.5 = cube-pens-l c 0.5))
-         (aall (view-cube-pens g3 bay = cube-pens-l g3 bay))
-         (: fr (i * 2654435761 % 16777216 - (i % 7 = 0)) (aall (view-deep-frame-pens fr = view-deep-pens (mesh-flat fr))))
-         (aall (view-cube-pens [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay = cube-pens-l [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay))))
+   (test (all id (view-cube-pens c bay = cube-pens-l c bay)) (all id (view-cube-pens c 0.5 = cube-pens-l c 0.5))
+         (all id (view-cube-pens g3 bay = cube-pens-l g3 bay))
+         (: fr (i * 2654435761 % 16777216 - (i % 7 = 0)) (all id (view-deep-frame-pens fr = view-deep-pens (mesh-flat fr))))
+         (all id (view-cube-pens [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay = cube-pens-l [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay))))
 ; ..and the 24-bit text in C as in love: runs of one pen, either half alone changing, a band's
 ; ascii over a row and one past its edge, an odd height, and a band of more than ascii left to love
 (: w 37 h 11 i (iota (w * h)) px (i * 7919 % 9 // 3 * 70001 % 262144)
@@ -294,8 +294,8 @@
 ; colours one word or a tray, and indices off the frame left to love
 (: n 3000 i (iota n) f (i * 2654435761 % 100663296 - 67108864) t (i * 40503 % 16777216)
    S (iota (f < 0)) s (S * 69069 % 16777216) G (peep f S 0 @ F ((F < 0) * (-1 - F)))
-   (test (aall (glow-into t f S s = pin t S (mesh-glowed s G))) (aall (glow-into f f S 1193046 = pin f S (mesh-glowed (S * 0 + 1193046) G)))
-         (aall (glow-into t f (iota 9) 4660 = pin t (iota 9) (mesh-glowed (iota 9 * 0 + 4660) (peep f (iota 9) 0 @ F ((F < 0) * (-1 - F))))))
+   (test (all id (glow-into t f S s = pin t S (mesh-glowed s G))) (all id (glow-into f f S 1193046 = pin f S (mesh-glowed (S * 0 + 1193046) G)))
+         (all id (glow-into t f (iota 9) 4660 = pin t (iota 9) (mesh-glowed (iota 9 * 0 + 4660) (peep f (iota 9) 0 @ F ((F < 0) * (-1 - F))))))
          (glow-into t f (abut [S (gem-tray [1] [n])]) s = ()) (glow-into t f S 0.5 = ())))
 ; ..and the sky's pixels in C as in love: their directions through a turned and tilted eye,
 ; their tone as words, and stars found among them by search
@@ -306,8 +306,8 @@
    d (mesh-dirs v ix) c [(ix * 0.0013) (ix % 17 * 0.11) (ix % 5 * 0.7 - 0.2)]
    (q j) (int (min 1.0 (max 0.0 (1.0 - exp -(2.1 * c j))) * 255.0 + 0.5))   ; vec's sat
    sp (iota 200 * 37 - 900 @ t (int t))
-   (test (aall (d 0 = x / l)) (aall (d 1 = y / l)) (aall (d 2 = z / l))
-         (aall (tone-words 2.1 c = ((q 0 << 16) | (q 1 << 8) | q 2)))
-         (aall (rank-in ix sp = peep (pin (iota n * 0 - 1) ix (iota #ix)) sp -1)) (rank-in (rev ix) sp = ())))
+   (test (all id (d 0 = x / l)) (all id (d 1 = y / l)) (all id (d 2 = z / l))
+         (all id (tone-words 2.1 c = ((q 0 << 16) | (q 1 << 8) | q 2)))
+         (all id (rank-in ix sp = peep (pin (iota n * 0 - 1) ix (iota #ix)) sp -1)) (rank-in (rev ix) sp = ())))
 (test_fin ())
 (puts "mesh: ok\n")

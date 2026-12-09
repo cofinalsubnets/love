@@ -14,7 +14,7 @@
           (all (i \ all (k \ qs (i + 1) k <= qs i k) ^3 && qs (i + 1) 2 / qs (i + 1) 0 < qs i 2 / qs i 0) ^5)))
  (test (near3 1e-12 (sun -0.5) (sun -0.9)))
  ; the sky: none of it negative, blue overhead, white by the horizon at noon
- (test (all (t \ aall (0.0 <= t)) [noon set low night]))
+ (test (all (t \ all id (0.0 <= t)) [noon set low night]))
  (test (: s (sk 0.7) z (at s 0 (h - 1)) g (at s (w - 1) 1) (2.0 * z 0 < z 2 && g 2 / g 0 < 1.8)))
  ; ..alike all round under an overhead sun, all round at the zenith under any
  (test (all (j \ near3 1e-9 (at noon 0 j) (at noon (w - 1) j)) ^h))
@@ -28,11 +28,11 @@
           (z 2 / z 0 < y 2 / y 0)))
  (test (air-lay [1 2] = ()) (air-sky a (gem-tray [2] [0.0 1.0]) w h 1.0 = ()) (air-sky a lay 1 h 1.0 = ()) (air-sun noon 1.0 = ()))
  ; ..laid a few rows at a time as at once, and nothing for rows or a table not as said
- (test (: t (iota (3 * w * h) * 0.0) _ (air-rows a lay t [w h 0.3 0 5]) _ (air-rows a lay t [w h 0.3 5 h]) (aall (t = sk 0.3))))
+ (test (: t (iota (3 * w * h) * 0.0) _ (air-rows a lay t [w h 0.3 0 5]) _ (air-rows a lay t [w h 0.3 5 h]) (all id (t = sk 0.3))))
  (test (air-rows a lay (iota 6 * 0.0) [w h 0.3 0 5] = ()) (air-rows a lay (iota (3 * w * h) * 0.0) [w h 0.3 0 (h + 1)] = ()))
  ; ..toned as the eye sees it, in C as in love
  (test (: t (sk 0.3) l (net t / #t) i (iota #t // 3 * 3) m (max 1e-9 (0.3 * t i + 0.6 * t (i + 1) + 0.1 * t (i + 2)))
-          (aall (air-seen t [0.35 5.2 0.0536 0.2] = t * (m ** -0.35 * (5.2 * (max l 1e-9 / 0.0536) ** -0.2))))))
+          (all id (air-seen t [0.35 5.2 0.0536 0.2] = t * (m ** -0.35 * (5.2 * (max l 1e-9 / 0.0536) ** -0.2))))))
  (test (air-seen (iota 4 * 1.0) [0.35 5.2 0.0536 0.2] = ()) (air-seen (sk 0.3) [1 2] = ()))
  ; the table down rays: a node's own colour at its ray, both sides of the sun alike, between two
  ; nodes the colours between, and clamped below the horizon; under a turn the same above as below
@@ -119,13 +119,13 @@
     wxs [(sky-weather 0) (sky-weather 1) (sky-weather 2) (sky-weather 3) (pins (sky-weather 1) 'smog 0.6)
          (pins (sky-weather 2) 'fall 1) (pins (sky-weather 1) 'disc 0.4) (pins (sky-weather 0) 'sky [[1.0 0.5 0.0] [0.2 0.2 0.2]])]
     suns (map (v \ c* (1.0 / sqrt (dot v v)) v) [[0.3 0.75 0.5] [0.1 0.02 0.9] [-0.4 -0.1 0.7] [0.05 0.999 0.0]])
-    (same a b) (all (k \ aall (a k = b k)) ^#a)
+    (same a b) (all (k \ all id (a k = b k)) ^#a)
     (both wx s t) (: lt (pins (sky-light s wx sim) 'turn t) R (sky-rays t dx dy dz 3.0 -2.0 0.004)
                      T (sky-thick-rays lt wx R sim)
                      (same T (sky-thick-l lt wx R sim) && same (sky-colour-thick lt wx R sim T) (sky-paint-l lt wx R sim 1.0 T)))
   (test (all (wx \ all (s \ both wx s ()) suns) wxs) (all (s \ both (sky-weather 1) s ax) suns)
         (all (a \ (: R (sky-rays () dx dy dz 3.0 -2.0 a) L (sky-rays-l () dx dy dz 3.0 -2.0 a)
-                     (all (k \ aall (R k = L k)) ['fp 'sd 'hk] && all (k \ same (R k) (L k)) ['W 'dark 'd])))
+                     (all (k \ all id (R k = L k)) ['fp 'sd 'hk] && all (k \ same (R k) (L k)) ['W 'dark 'd])))
              [0.0 0.004 0.02])
         (: t (gem-tray [2] [0.1 0.2]) q [0.0 0.0 0.0 1.0 0.0 0.5 1800.0 400.0 0.012 0.6 0.03 0.8 0.06 1.0 0.11 1.2]
            p [0.0 0.0 0.0 0.0 0.0 0.0 0.3] m (sky-maps () 'cloud)

@@ -10,17 +10,17 @@
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
   test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gcheck test_gcstress test_gcstress_full \
-  test_gates test_gen test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
+  test_gates test_glaze test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
-  test_mps2_build test_mps2_wake test_mx test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
+  test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
   test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_prof test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
-  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet
+  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet test_webgl
 
 # the gates' laws read a closure made at run time as compiled when made; test/host/glazehot.l
 # reads the default, a compile at its call past glaze.l's hot-calls
@@ -34,8 +34,8 @@ test:
 test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep test_stdinbuf test_stdincorpus test_seat test_cli test_nest test_spin test_cookdiff test_glazebench test_dist test_seed test_roster test_moon test_as test_links test_kernel_wasm test_harp
 
 # the core's gate: test_extra's local, unheavy lanes
-test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_gen test_uugen test_uulean test_uuwm test_uukind \
-	test_extract test_big test_mx test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
+test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm test_uukind \
+	test_extract test_big test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
 	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
@@ -43,13 +43,13 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 	test_asmops test_dtb test_ffalloc test_elf32 test_objcopy test_fat test_cci386 test_cci386m16 test_cct32a test_cct16 test_cct32 \
 	test_cts_rv64 test_cts_wasm test_t16 test_t32 test_t32sp
 
-test_extra: test_filemode test_walkroom test_hashrun waits test_front test_gen test_uugen test_uulean test_uuwm \
-	test_uukind test_gcheck test_gcstress test_extract test_big test_mx \
+test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm \
+	test_uukind test_gcheck test_gcstress test_extract test_big \
 	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_sfdisk test_holo test_holowasm test_as \
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
-	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
+	test_drv test_hdiff test_ccwarn test_tco0 test_prof nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
@@ -485,6 +485,14 @@ endef
 $(foreach s,$(uu_gen),$(eval $(call uu_dep,$(s))))
 .PHONY: uuvc
 uuvc: $(uuvc)
+# test/spec.l's closed asserts as uu laws over test/proof/uu/zbin.l, out of the corpus: the
+# uu lanes read it, and uu2coq and uu2lean carry it to rocq and lean
+uuspec = $(uuvc_d)/uuspecgen.l
+$(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
+	@echo 'LOVE	'$@
+	@mkdir -p $(@D)
+	@LOVE_NO_IMAGE= $(love0) src/tools/spec2uu.l > $@.tmp 2> out/.spec2uu.err < /dev/null \
+	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
 src/love/gpark_gen.h: src/love/boot/glaze.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
@@ -564,6 +572,11 @@ test_tco0: host $(love0) $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory tco=0 host
 	@$(MAKE) --no-print-directory tco=0 test_host
 	@echo "test_tco0: the trampoline builds, bakes and passes the host corpus"
+# test_prof -- make prof=1's sampler: its ev names threads, LOVE_PROF reports them, the real
+# love carries neither. its own tree, out/profile
+test_prof: host
+	@$(MAKE) --no-print-directory prof=1 host
+	@$(gsh) test/gate/prof.sh out/profile/love $(ho)/love $(ho)
 # test_hdiff -- gcc and clang each link the whole vm at tco=1: build, answer, quick suite, ret-free
 gate_cc += test_hdiff
 # test_ccwarn -- gcc and clang build love0 and the vm with -Werror
@@ -967,7 +980,7 @@ LEAN     ?= $(lean_at)
 vclean = rm -f $(foreach n,$1,test/proof/rocq/$n.vo test/proof/rocq/$n.vok test/proof/rocq/$n.vos test/proof/rocq/$n.glob test/proof/rocq/.$n.aux)
 
 ifeq ($(COQC),)
-test_gen test_uugen test_mx:
+test_uugen:
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs rocq/coqc)"
 else
 # the built stdlib depends on a witness rewritten only when coqc --version changes
@@ -981,32 +994,17 @@ $(rocq_ver): force_coqc
 # the stdlib the proofs import, built by this coqc from its own .v: a packaged stdlib's .vo
 # refuse a coqc of another version. coqc carries it
 rocq_std = $(ho)/rocq
-rocq_srcs = $(addprefix test/proof/rocq/,extract.v big.v) \
-  src/tools/spec2coq.l src/tools/uu2coq.l src/tools/mx2coq.l
+rocq_srcs = $(addprefix test/proof/rocq/,extract.v big.v) src/tools/uu2coq.l
 $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
 coqc = $(COQC) -R $(abspath $(rocq_std))/Stdlib Stdlib
-# src/tools/spec2coq.l turns test/spec.l's numeral facts into gen.v, regenerated every run
-test_gen: host $(rocq_std)/.built
-	@echo 'LOVE	'test/proof/rocq/gen.v "(src/tools/spec2coq.l on $m)"
-	@$m src/tools/spec2coq.l > test/proof/rocq/gen.v
-	@echo TEST test/proof/rocq/gen.v "(coqc)"
-	@cd test/proof/rocq && $(coqc) -R . "" gen.v
-	@$(call vclean,gen)
 # src/tools/uu2coq.l: a proof term checked by uu's kernel, re-checked by coqc
-test_uugen: host $(rocq_std)/.built $(uuvc)
+test_uugen: host $(rocq_std)/.built $(uuvc) $(uuspec)
 	@echo 'LOVE	'test/proof/rocq/uugen.v "(src/tools/uu2coq.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2coq.l > test/proof/rocq/uugen.v
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
 	@$(coqc) -q test/proof/rocq/uugen.v
 	@$(call vclean,uugen)
-# src/love/mx.l modelled in Rocq by src/tools/mx2coq.l, a second derivation beside mx.h
-test_mx: host $(rocq_std)/.built
-	@echo 'LOVE	'test/proof/rocq/mx.v "(src/tools/mx2coq.l on $m)"
-	@cat src/love/mx.l src/tools/mx2coq.l | $m > test/proof/rocq/mx.v
-	@echo TEST test/proof/rocq/mx.v "(the dispatch matrices: band factorization + dispatch commutativity, coqc)"
-	@cd test/proof/rocq && $(coqc) -q mx.v >/dev/null
-	@$(call vclean,mx)
 endif
 
 # x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
@@ -1066,7 +1064,7 @@ ifeq ($(LEAN),)
 test_uulean:
 	@sh test/gate/skip.sh gate-skip "test_uulean: skipped (needs lean)"
 else
-test_uulean: host $(uuvc)
+test_uulean: host $(uuvc) $(uuspec)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
@@ -1113,12 +1111,13 @@ $(eval $(call uu_corpus,uusplgen,spl2uu,test/proto/spl.l))   # spl.l's call-site
 $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
-test_uuproof: host
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws)"
+test_uuproof: host $(uuspec)
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
 	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/uupatch.l test/uuval.l test/uuvalband.l; \
-	  for f in pull lin gcsize ring spec; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; } \
-	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok"
+	  for f in pull lin gcsize ring spec zbin; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; \
+	  cat $(uuspec); echo '(puts "uuspecgen: ok") (putc 10)'; } \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|uuspecgen: ok"
 # prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
 .PHONY: boxgen
 boxgen: host
@@ -1216,7 +1215,7 @@ test_uefi: host $(S)/tools/ktest.l
 	 && $m $(S)/tools/ktest.l $(ko)/esp-x64 $$fw x64; fi
 endif
 
-# the kernel as the firmware's guest (love.stay), and the boot menu on it starting an image
+# the kernel as the firmware's guest, and the boot menu on it starting an image
 ifneq ($a,x64)
 test_uefi_stay:
 	@sh test/gate/skip.sh gate-skip "test_uefi_stay: skipped (host arch $a is not x64)"
@@ -1250,7 +1249,7 @@ else
 test_uefi_stay_a64: host $(S)/tools/ktest.l
 	@DL=$(dl) sh test/gate/dl.sh edk2-ovmf || exit 1; fw=$(dl)/edk2-ovmf/ovmf-code-aarch64.fd; \
 	 if [ ! -f $$fw ]; then sh test/gate/skip.sh gate-skip "test_uefi_stay_a64: skipped (no dl/edk2-ovmf: could not fetch it)"; else \
-	 $(MAKE) -s a=a64 $(addprefix $(ko)/esp-stay-a64/,EFI/BOOT/BOOTAA64.EFI love.elf love.stay love.cmd boot.l efihello.efi) \
+	 $(MAKE) -s a=a64 $(addprefix $(ko)/esp-stay-a64/,EFI/BOOT/BOOTAA64.EFI love.elf love.cmd boot.l efihello.efi) \
 	 && echo TEST $(ko)/esp-stay-a64 "(serial, headless, the firmware's guest and the boot menu; TCG, ceiling 900s)" \
 	 && $m $(S)/tools/ktest.l $(ko)/esp-stay-a64 $$fw a64 "efihello: one two"; fi
 endif
@@ -1470,9 +1469,27 @@ test_holowasm: host
 	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
 	@echo TEST test/gate/nofp.sh "(printf's float door)"
 	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/mem32.sh "(a 32-bit memory under -mmemory32)"
+	@$(gsh) test/gate/mem32.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
+endif
+
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
+# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
+CHROMIUM ?= $(chromium_at)
+test_webgl: host
+ifneq ($(and $(NODE),$(CHROMIUM)),)
+	@$(MAKE) -s wasm
+	@echo TEST test/gate/webgl.l "(chromium: lore's gpu on webgl 2, aboard the page's machine)"
+	@$(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl.log 2>&1 || { tail -30 $(ko)/wasm/webgl.log; echo "FAIL test_webgl"; exit 1; }
+	@grep -a "gpu: drawn" $(ko)/wasm/webgl.log
+	@grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl.log
+else
+	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
 
 # --- the two binary-shape gates, both skipping when their tool is absent ---

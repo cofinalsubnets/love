@@ -30,7 +30,6 @@ static struct g
  *ioputn(struct g *g, intptr_t n, uint8_t b);
 static struct bio *rbio_of(struct g *g, struct io *i);
 static uintptr_t ci_athand(struct g *g, uintptr_t n);
-static union u *fn_unc0(union u *k);
 static void io_close(struct g *g, void *p);
 // every write can collect: an op spanning several parks its heap operand on g->sp and
 // re-reads it across each, never a raw pointer over the edge
@@ -593,55 +592,6 @@ void scare_face(struct g *g) {
 
 static love_inline struct g*gfputbn(struct g *g, intptr_t n, uint8_t b, struct io *o) {
  return g->io = o, ioputn(g, n, b); }
-
-// a partial is a thread headed by a chain of unc cells (or [lvm_cur n] and the chain). an unc
-// cell holds one arg at [1] and a link at [2]; an uncn cell [uncn n x1..xn link] n of them in
-// application order. outer cells hold the newest; the base is the last link - 2
-static love_inline bool fn_uncp(union u *u) { return u[0].ap == lvm_unc || u[0].ap == lvm_uncn; }
-static love_inline int fn_uncw(union u *u) { return u[0].ap == lvm_unc ? 1 : (int) getcharm(u[1].x); }
-static love_inline union u *fn_link(union u *u) { return u[0].ap == lvm_unc ? u[2].m : u[2 + getcharm(u[1].x)].m; }
-bool fn_partialp(union u *k) {
- return fn_uncp(k) || (k[0].ap == lvm_cur && fn_uncp(k + 2)); }
-static love_inline union u *fn_unc0(union u *k) {
- return k[0].ap == lvm_cur ? k + 2 : k; }       // first unc cell
-union u *fn_base(union u *k, int *nargs) { // base value + captured-arg count
- union u *u = fn_unc0(k), *link;
- int n = 0;
- for (;;) { link = fn_link(u); n += fn_uncw(u); if (!fn_uncp(link)) break; u = link; }
- return *nargs = n, link - 2; }
-word fn_arg(union u *k, int i, int nargs) { // i-th arg in application order
- union u *u = fn_unc0(k);
- int at = nargs - fn_uncw(u);                   // the first index this cell holds
- while (i < at) u = fn_link(u), at -= fn_uncw(u);
- return u[0].ap == lvm_unc ? u[1].x : u[2 + i - at].x; }
-// what = and the hash read a function as: a native unwraps to its bytecode twin, which may be
-// native again. a native's code word is the arena's, repeated one word ahead (tablet.c's
-// nifx). x may be a return address mid-thread, so it is read at the value, never walked
-word fn_meaning(struct g *c, word x) {
- while (evenp(x) && in_heap(c, x)) {
-  union u *k = cell(x), *cd = k[0].ap == lvm_cur ? k + 2 : k;
-  lvm_t *e = cd[0].ap == lvm_lazy ? k[-1].ap : cd[0].ap;      // a woken entry, its chunk unseated
-  if ((e != lvm_deferfwd && e != lvm_firstcall && e != lvm_countfwd && !code_in(c, (uintptr_t) e)) || k[-1].ap != e) break;   // or a deferred one, declined or not called yet
-  x = cd[1].x; }
- return x; }
-// threads that are carriers, not code: known by identity, never by their words
-bool fn_carrier(union u *k) {
- return k[0].ap == lvm_cask || k[0].ap == lvm_vat || k[0].ap == lvm_coin || k[0].ap == lvm_port_io; }
-
-// the pools are independent blocks, in any order
-bool in_heap(struct g *c, word x) {
- return (ptr(x) >= ptr(c) && ptr(x) < ptr(c) + c->len) || (ptr(x) >= c->major_base && ptr(x) < c->major_hp)
-     || (ptr(x) >= c->sv_base && ptr(x) < c->sv_hp); }
-
-// (nifnom f): a nif's roster spelling, or (); the book can't say, two names may share one nif
-lvm(lvm_nifnom) {
- char const *nm = nif_name(Sp[0]);
- if (!nm) love_musttail return Answer(ZeroPoint);
- uintptr_t n = strlen(nm);
- Have(str_width(n));
- struct str *s = ini_str(str(Hp), n); Hp += str_width(n);
- memcpy(txt(s), nm, n);
- love_musttail return Answer(word(s)); }
 
 // (fgetc port): a non-port reads EOF, so a misused loop ends. a charm is a raw fd, no pushback
 lvm(lvm_fgetc) {

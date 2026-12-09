@@ -1,5 +1,41 @@
-// thrun.c -- the symbolic run of a thread ev wrote, which lamform prints and threadir hands the glaze
+// thread.c -- threads read back: the symbolic run of one ev wrote (thrun), which lamform prints
+// and threadir hands the glaze; the reading of a function = and the hash share, a partial's base
+// and args and a native's twin; and the cell doors, which read and patch a thread by index
 #include "love.h"
+
+// a partial is a thread headed by a chain of unc cells (or [lvm_cur n] and the chain). an unc
+// cell holds one arg at [1] and a link at [2]; an uncn cell [uncn n x1..xn link] n of them in
+// application order. outer cells hold the newest; the base is the last link - 2
+static love_inline bool fn_uncp(union u *u) { return u[0].ap == lvm_unc || u[0].ap == lvm_uncn; }
+static love_inline int fn_uncw(union u *u) { return u[0].ap == lvm_unc ? 1 : (int) getcharm(u[1].x); }
+static love_inline union u *fn_link(union u *u) { return u[0].ap == lvm_unc ? u[2].m : u[2 + getcharm(u[1].x)].m; }
+bool fn_partialp(union u *k) {
+ return fn_uncp(k) || (k[0].ap == lvm_cur && fn_uncp(k + 2)); }
+static love_inline union u *fn_unc0(union u *k) {
+ return k[0].ap == lvm_cur ? k + 2 : k; }       // first unc cell
+union u *fn_base(union u *k, int *nargs) { // base value + captured-arg count
+ union u *u = fn_unc0(k), *link;
+ int n = 0;
+ for (;;) { link = fn_link(u); n += fn_uncw(u); if (!fn_uncp(link)) break; u = link; }
+ return *nargs = n, link - 2; }
+word fn_arg(union u *k, int i, int nargs) { // i-th arg in application order
+ union u *u = fn_unc0(k);
+ int at = nargs - fn_uncw(u);                   // the first index this cell holds
+ while (i < at) u = fn_link(u), at -= fn_uncw(u);
+ return u[0].ap == lvm_unc ? u[1].x : u[2 + i - at].x; }
+// what = and the hash read a function as: a native unwraps to its bytecode twin, which may be
+// native again. a native's code word is the arena's, repeated one word ahead (tablet.c's
+// nifx). x may be a return address mid-thread, so it is read at the value, never walked
+word fn_meaning(struct g *c, word x) {
+ while (evenp(x) && in_heap(c, x)) {
+  union u *k = cell(x), *cd = k[0].ap == lvm_cur ? k + 2 : k;
+  lvm_t *e = cd[0].ap == lvm_lazy ? k[-1].ap : cd[0].ap;      // a woken entry, its chunk unseated
+  if ((e != lvm_deferfwd && e != lvm_firstcall && e != lvm_countfwd && !code_in(c, (uintptr_t) e)) || k[-1].ap != e) break;   // or a deferred one, declined or not called yet
+  x = cd[1].x; }
+ return x; }
+// threads that are carriers, not code: known by identity, never by their words
+bool fn_carrier(union u *k) {
+ return k[0].ap == lvm_cask || k[0].ap == lvm_vat || k[0].ap == lvm_coin || k[0].ap == lvm_port_io; }
 
 // (thrun p s ops cfg) -> (node . pairs), each pair (slot . node), every slot a fresh mint; 0 for
 // a thread ev does not write. s the frame's slots, top first; ops 0 or the op names allowed;
@@ -200,3 +236,88 @@ static struct g *thrun(struct g *g) {
   want = (uintptr_t) (g->hp - hp0);
   g->hp = hp0, g->next_serial = sn; } }
 LvmWrap(lvm_thrun, thrun)
+
+// the cell doors: peek/poke move values, pick/place instructions, so no code address reaches
+// love (pick answers an op index). a wrong cell is safe and meaningless; only bounds are checked:
+// a write lands in a live pool, never in () or a static nif
+// a terminator: 2 mod 4 into a live pool, which no pointer, charm or instruction is (thumb's
+// are odd, wasm's 8 apart)
+static love_inline bool termp(struct g *g, word x) {
+ return (x & 3) == thread_tag && in_live_pool(g, (word const*) (x & ~(word) 3)); }
+
+// (trim k): a heap thread's -1 slack ahead of its entry k goes. a static nif, data, or a thread
+// with a live word ahead (a native's header) stays as it is
+lvm(lvm_trim) {
+ word x = Sp[0];
+ if (evenp(x) && in_live_pool(g, ptr(x)) && !datp(x)) {
+  union u *k = cell(x), *h = tag_head(ttag(g, k));
+  while (h < k && h->x == (word) -1) h++;
+  if (h == k) clip(g, k); }
+ Ip++;
+ love_musttail return Continue(); }
+
+// (seek i v): the cell i away, or () past the object. up crosses out at a terminator; down,
+// where the object below may not be a thread, is held to v's own head
+lvm(lvm_seek) {
+ intptr_t i = getcharm(Sp[0]);
+ word v = Sp[1], r = ZeroPoint;
+ if (evenp(v)) {
+  union u *b = cell(v), *e = b + i;
+  if (!in_live_pool(g, ptr(b))) r = word(e);       // a static nif: no terminator to ask
+  else if (in_live_pool(g, ptr(e))) {
+   union u *p = i < 0 ? e : b + 1, *q = i < 0 ? b : e + 1;
+   while (p < q && !termp(g, p->x)) p++;
+   if (p == q && (i >= 0 || e >= tag_head(ttag(g, b)))) r = word(e); } }
+ Sp[1] = r, Sp++, Ip++;
+ love_musttail return Continue(); }
+
+// (stem v): the head of v's object, which a lambda's value hides behind a leading source
+// cell. (span v): the cells from v to the terminator. both () off the heap
+lvm(lvm_stem) {
+ Sp[0] = evenp(Sp[0]) && in_heap(g, Sp[0]) ? word(tag_head(ttag(g, cell(Sp[0])))) : ZeroPoint;
+ Ip++;
+ love_musttail return Continue(); }
+
+lvm(lvm_span) {
+ Sp[0] = evenp(Sp[0]) && in_heap(g, Sp[0])
+  ? putcharm(cell(ttag(g, cell(Sp[0]))) - cell(Sp[0])) : ZeroPoint;
+ Ip++;
+ love_musttail return Continue(); }
+
+lvm(lvm_peek) {
+ word w = evenp(Sp[1]) ? (cell(Sp[1]) + getcharm(Sp[0]))->x : ZeroPoint;
+ Sp[1] = cellval(g, w), Sp++, Ip++;
+ love_musttail return Continue(); }
+
+// (pick i v): the instruction at cell i as its op index, () where a value sits
+lvm(lvm_pick) {
+ word w = evenp(Sp[1]) ? (cell(Sp[1]) + getcharm(Sp[0]))->x : ZeroPoint;
+ intptr_t j = op_index((intptr_t) w);
+ Sp[1] = j < 0 ? ZeroPoint : putcharm(j), Sp++, Ip++;
+ love_musttail return Continue(); }
+
+lvm(lvm_poke) {
+ if (!evenp(Sp[2])) { *(Sp += 2) = ZeroPoint; love_musttail return Next(1); }
+ union u *c = cell(Sp[2]) + getcharm(Sp[0]);
+ Pack(g);                    // young reads g->hp, which the live Hp may be ahead of
+ if (!in_live_pool(g, ptr(c)) || termp(g, c->x)) { *(Sp += 2) = ZeroPoint; love_musttail return Next(1); }  // never over the wall
+ gen_wb_cell(g, c, Sp[1]);   // the cell is in a tagged span, never a chain's field
+ c->x = Sp[1]; *(Sp += 2) = word(c); love_musttail return Next(1); }
+
+// (place i c v): instruction c into cell i, barriered as poke is
+lvm(lvm_place) {
+ intptr_t a = charmp(Sp[1]) ? op_resolve(getcharm(Sp[1])) : 0;   // an index is a charm, always
+ if (!evenp(Sp[2]) || !a) { *(Sp += 2) = ZeroPoint; love_musttail return Next(1); }
+ union u *c = cell(Sp[2]) + getcharm(Sp[0]);
+ Pack(g);
+ if (!in_live_pool(g, ptr(c)) || termp(g, c->x)) { *(Sp += 2) = ZeroPoint; love_musttail return Next(1); }
+ gen_wb_cell(g, c, (word) a);
+ c->x = (word) a; *(Sp += 2) = word(c); love_musttail return Next(1); }
+
+lvm(lvm_spin) {
+ size_t n = getcharm(Sp[0]);
+ Have(n + Width(struct tag));
+ union u *k = (union u*) Hp;
+ Hp += n + Width(struct tag);
+ Sp[0] = word(memset(tagthread(k, n), -1, n * sizeof(word)));
+ love_musttail return Next(1); }

@@ -191,7 +191,7 @@
           'cracks 4 'grain 4 'cells 1 'oval 4 'ball 4 'relief 1 'stain 1 'fbm 1 'within 4}
  (fine-of k q) (? (!(two? q) || <q = 'seed) q
    (: n (<q @ 'poly (#q - 2) 'noise (#q - 2) h (peep lengths h 0))
-      (<q . map (i \ (: a (q (i + 1)) (i < n ? (k * a) two? a ? (fine-of k a) a))) ^(#q - 1))))
+      (<q . map (i \ (: a (q (i + 1)) (i < n ? (k * a) (two? a) ? (fine-of k a) a))) ^(#q - 1))))
  (swatch-fine k l) (any art? l ? () (map (fine-of k) l))
  (swatch-fault l) (? (atom? l) ()
    (art? <l) (art-ok? <l ? (swatch-fault >l) [<l "(art KIND n), KIND drip fields grid discs or any"])

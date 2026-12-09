@@ -72,6 +72,7 @@ love_doorlvm(lvm_exit) {
  union u *t = g->tasks;
  if (t && (t[2].x & 1) && getcharm(t[2].x) && inle_tasks()) love_musttail return Ap(lvm_task_quit, g);
  int rc = (int) getcharm(Sp[0]);
+ prof_report(g);
  stdin_give(g), fin(g);                          // as main's end: the finalizers drain each port's residue
  for (;;) exit(rc); }
 
@@ -649,6 +650,7 @@ int main(int argc, char const **argv) {
   else if (argc == 2 && !strcmp(argv[1], "wake"))
    return fprintf(stderr, "love: wake needs an image path\n"), 2;
   // a named image that will not wake is an error, never an egg boot in its place
+  prof_wake();
   int why = 0;
   if (image_load_path && !(g = image_load(image_load_path, &why))) {
    static char const *const says[] = { "torn", "another format, arch or word", "baked by a binary whose tables differ",
@@ -717,9 +719,11 @@ int main(int argc, char const **argv) {
         if (ok(g)) g->sp++; }
       if (ok(g = boot_env(g))) g->sp++; }
     if (!bake) g = stdin_take(g);
+    prof_start(g);
     g = image_load_path ? run_program(g, !argp && isatty(STDIN_FILENO))
                         : boot(g, argp, bake, bake_load, bake_out, bake_opt); }
   if (code_of(g) == status_scare) scare_face(g);
+  prof_report(core_of(g));
   // the status is cli-line's charm at sp[0]; a scare answers 1 through fin
   int rc = (image_load_path || argp) && ok(g) && charmp(g->sp[0])
          ? (int) (getcharm(g->sp[0]) & 255) : 0;

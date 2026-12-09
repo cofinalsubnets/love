@@ -77,7 +77,7 @@
    _ (test (all (j \ ops-t-worst (K j) (F j) (2 * n + 2 * k) < 1e-3) ^3) (0.1 < sqrt (amax (K 2 * K 2))))
    ; ..and with the scratch in a workspace kept across the runs, the same answer to the bit, less it
    ws ((cite 'dsp 'tones-ws) (k * n)) W (three (\ st f0 (ops-run R os st n f0 rate ws)))
-   _ (test (all (j \ #(W j) = 2 * n + 2 * k && aall (W j = peep (K j) (iota (2 * n + 2 * k)) 0.0)) ^3))
+   _ (test (all (j \ #(W j) = 2 * n + 2 * k && all id (W j = peep (K j) (iota (2 * n + 2 * k)) 0.0)) ^3))
    ; a GENMIDI voice fed back, its modulator into its carrier, held then let go, three runs carried
    (ops-t-b l) (foldl (\ a c (a + string c)) "" l)
    v (ops-t-b [33 241 36 0 64 20 10 33 242 18 0 0 0 0 0 0])

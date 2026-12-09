@@ -273,12 +273,12 @@ $(1)_seat_o = $$($(2))/love/noblob.o
 $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
 $$($(2))/love/love.o: out/lib/love_version.h   # only this TU carries the version id
 $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
 $$($(2))/love/main.o: out/lib/distlist.h
 $$($(2))/love/cats.o: out/lib/baked.h
 $$($(2))/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
@@ -1024,15 +1024,16 @@ $(k_espd)/EFI/BOOT/$(k_efiname) $(k_espd)/love.elf:
 	@cp $< $@
 # the boot line an ESP carries: a firmware door has no -append, so the loader reads
 # this file beside love.elf. only the gates ask for one -- `make uefi` ships an ESP
-# that comes up in the console shell, which is what a person wants off a usb stick.
-$(k_espd)/love.cmd:
+# that comes up in the console shell, the firmware's guest, which is what a person wants
+# off a usb stick. the gates' guest chains to a native boot running the corpus
+$(k_espd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
-	@echo 'test/kernel/all.l' > $@
-# test_uefi_stay's ESP: love.stay keeps the firmware, love.cmd runs test/kernel/stay.l, and
-# boot.l names efihello.efi for the menu to start
+	@echo 'src/inle/uefi/native.l test/kernel/all.l' > $@
+# test_uefi_stay's ESP: the kernel stays the firmware's guest, love.cmd runs
+# test/kernel/stay.l, and boot.l names efihello.efi for the menu to start
 k_stayd = $(ko)/esp-stay-$a
-k_stay = $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/love.stay $(k_stayd)/love.cmd \
+k_stay = $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/love.cmd \
   $(k_stayd)/boot.l $(k_stayd)/efihello.efi
 $(k_uefid)/efihello.o: test/kernel/c/efihello.c $(ho)/love
 	@echo 'MOON	'$@
@@ -1049,11 +1050,7 @@ $(k_stayd)/EFI/BOOT/$(k_efiname) $(k_stayd)/love.elf $(k_stayd)/boot.l $(k_stayd
 	@echo '$(t_cp)	'$@
 	@mkdir -p $(dir $@)
 	@cp $< $@
-$(k_stayd)/love.stay:
-	@echo '$(t_sh)	'$@
-	@mkdir -p $(dir $@)
-	@echo stay > $@
-$(k_stayd)/love.cmd:
+$(k_stayd)/love.cmd: Makefile
 	@echo '$(t_sh)	'$@
 	@mkdir -p $(dir $@)
 	@echo 'test/kernel/stay.l' > $@
@@ -1288,7 +1285,7 @@ wasm_seat: $(k_mod) $(if $(NODE),$(ko)/wasm/love.image,)
 # is given and builds nothing.
 # ..copied under a second make, whose stat of the module is after the seat laid it
 site-wasm: wasm
-	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,)
+	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,) web/wasm/glhelp.wasm.gz web/wasm/glhelp.key
 # ..and each gzipped beside itself, for kiosko to send; never in a commit
 sitegz = $(if $(LOVE),$(LOVE),out/love) gzip -c -9 $< > $@.tmp && mv $@.tmp $@
 %.wasm.gz: %.wasm
@@ -1299,6 +1296,14 @@ web/wasm/love.wasm: $(ko)/love.wasm
 	@mkdir -p web/wasm; echo '$(t_cp)	'$@; cp $< $@
 web/wasm/love.image: $(ko)/wasm/love.image
 	@echo '$(t_cp)	'$@; cp $< $@
+# lore's gpu helper for a page (src/apps/lore/gpu.l), so its first frame needs no build aboard;
+# the key is the one gpu.l asks it to carry, and a stale pair is built aboard as before
+web/wasm/glhelp.wasm: src/apps/lore/glhelp.c $(mdep)
+	@mkdir -p web/wasm; echo 'MOON	'$@
+	@$m cc -t wasm -os inle -O2 -Wl,--allow-undefined -o $@.tmp $< && mv $@.tmp $@
+web/wasm/glhelp.key: src/apps/lore/glhelp.c src/apps/lore/gpu.l $(mdep)
+	@echo 'KEY	'$@
+	@echo "(borrow '(posix gpu)) (puts (gpu-key (slurp (open \"src/apps/lore/glhelp.c\" \"r\")) \"wasm32\"))" | $m > $@.tmp && mv $@.tmp $@
 # the heap image, one for the kernel and every process: hosted love's, baked off the same cat
 # the host's own bake reads. the kernel boots once under node, and a process on it -- the egg,
 # no image to wake -- bakes the cat through the kernel's /mnt/host, which is a directory here.
@@ -1307,7 +1312,7 @@ web/wasm/love.image: $(ko)/wasm/love.image
 # the bake's own RAM: the cat warm plus the image being written is more than the terminal's
 # default span.
 $(ko)/wasm/love.image: $(ko)/love.wasm $(ho)/.dist-cat.l src/inle/wasm/cpu.mjs src/inle/wasm/inle.mjs \
-                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs
+                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs src/inle/wasm/gl.mjs
 	@echo 'BAKE	'$@
 	@rm -rf $(ko)/wasm/bake && mkdir -p $(ko)/wasm/bake && cp $(ho)/.dist-cat.l $(ko)/wasm/bake/cat.l
 	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm proc bake -l /mnt/host/cat.l /mnt/host/love.image \

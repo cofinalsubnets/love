@@ -2,8 +2,7 @@
 ; refresh with `make uumx`. love's `+` and `*` dispatch matrices as uu terms:
 ; a kind is its index in mx.l's enum roster (which IS the dispatch lattice), a
 ; lane its index in appearance order, a band its class id under row+column
-; equality across both matrices -- the partition src/tools/mx2coq.l derives too, off
-; the same datum, so the Rocq model and this one cannot disagree about a band.
+; equality across both matrices. uu2coq and uu2lean carry it to rocq and lean.
 ; test/uumxlaw.l then proves the laws OF this table -- the same love datum
 ; love.c's mx.h is laid from -- so a dispatch edit that breaks the band quotient,
 ; or the mirror symmetry, fails a proof at `make test`. Substrate: test/uu.l.

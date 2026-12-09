@@ -42,6 +42,7 @@
    task-slot (cite 'tasks 'task-slot) task-run (cite 'tasks 'task-run) task-still (cite 'tasks 'task-still)
    task-fdw (cite 'tasks 'task-fdw) task-map (cite 'tasks 'task-map) task-wait (cite 'tasks 'task-wait)
    _ (pin (cite 'tasks 'task-on) 0 1)
+   k-held {}                                    ; a process's stand-in task -> the process
    (k-bn p) (: n #p
               (go i r) (i < n ? (go (i + 1) (p i = 47 ? (i + 1) r)) (snip p r n))
               (go 0 0))
@@ -95,7 +96,10 @@
    ; ['thunk f]: a shell's own stage, run as (f ()), for lush on this forkless seat
    (k-spawn1 argv f0 f1 f2 pg fg)
      (task-run (? (<argv = 'thunk) [<>argv] (k-prog argv)) argv f0 f1 f2 pg fg ttyfg)
-   (still p sig) (task-still p sig)
+   ; ..and a process's stand-in stilled ends the process too, which it holds by k-held
+   (still p sig) (: ts ((cite 'tasks 'task-named) p) r (task-still p sig)
+                    _ (r = 0 && sig != 0 ? (each ts (t \ k-held t @ k (charm? k ? (kstill k sig, pull k-held t 0) 0))) 0)
+                    r)
    (k-fdw x) (task-fdw x)
    (spawn argv) (k-spawn1 argv -1 -1 -1 -1 0)
    ; exec: this task becomes the program and never comes back
@@ -164,8 +168,8 @@
      (: _ (elem 47 <argv || elem <argv ["bake" "wake"] ? () (k-image 0))
         (kproc (k-words argv) (k-words (environ 0)) @ r
            (!(two? r) ? (say err (<argv + ": " + show r), put err 10, 126)
-              (: q (cite 'posix 'fdopen >r) _ (k-pump q) _ (slurp q) _ (close q)
-                 (kreap <r @ s (charm? s ? s 1))))))
+              (: me (getpid 0) _ (pin k-held me <r) q (cite 'posix 'fdopen >r) _ (k-pump q) _ (slurp q) _ (close q)
+                 _ (pull k-held me 0) (kreap <r @ s (charm? s ? s 1))))))
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))

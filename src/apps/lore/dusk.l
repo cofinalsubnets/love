@@ -159,7 +159,7 @@
  ; laid in the pixel whose stretch of the face holds it, and only while seams stand apart
  (wall-over c y st tb) (: foc (st 'foc) hz (st 'hz) tw (tb 'tw) hx (tb 'hx) dusk (tb 'dusk)
    on (tb 'win * (tb 'wt <= y) * (y < tb 'wf))
-   (? !(aany on) c
+   (? !(any id on) c
       (: yw (eh - (y + 0.5 - hz) * tw / foc)
          k (dusk < 0.6 ? 0 1)
          base (over (over (wall-pens k) (60.0 < tw) (wall-pens 1)) (120.0 < tw) (wall-pens 2))

@@ -23,12 +23,12 @@
  ("-infinity" = show (1.0 / rd -0.0))                ; the sign survived the loop
  ("infinity" = show (1.0 / rd 0.0))
  ; ,-prefixed constructor forms reconstruct an equal value
- (aall (@(1 2 3) = rt @(1 2 3)))
- (aall (star-tray '(2 2) '(1 2 3 4) = rt (star-tray '(2 2) '(1 2 3 4))))
- (aall (gem-tray '(2) '(1.5 2.5) = rt (gem-tray '(2) '(1.5 2.5))))
+ (all id (@(1 2 3) = rt @(1 2 3)))
+ (all id (star-tray '(2 2) '(1 2 3 4) = rt (star-tray '(2 2) '(1 2 3 4))))
+ (all id (gem-tray '(2) '(1.5 2.5) = rt (gem-tray '(2) '(1.5 2.5))))
  ((2 ~ -3) = rt (2 ~ -3))
  ; complex arrays round-trip (ca-* from complex.l)
- (aall (ca-v = rt ca-v))
- (aall (ca-m = rt ca-m))
+ (all id (ca-v = rt ca-v))
+ (all id (ca-m = rt ca-m))
  (100 = peep (rt {1 100 2 200}) 1 0)
  (200 = peep (rt {1 100 2 200}) 2 0))

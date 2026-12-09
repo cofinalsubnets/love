@@ -29,7 +29,7 @@
    (op-vecs v) (: b (av-t-rd (vd + "/testvector" + v + ".bit")) r (av-t-rd (vd + "/testvector" + v + ".dec"))
                   (av-t-full (op-vec b 2 0) r && op-mono (op-vec b 1 0) r))
    ; -6 dB of output gain (-1536 in Q7.8) is every sample times 10^(-6/20), to the step
-   (op-half a b) (#a = #b && 2 < #a && (: d (av-t-s16 b - av-t-s16 a * 0.5011872336272722) (aall (d <= 1) && aall (d >= -1))))
+   (op-half a b) (#a = #b && 2 < #a && (: d (av-t-s16 b - av-t-s16 a * 0.5011872336272722) (all id (d <= 1) && all id (d >= -1))))
    _ (test (opus-new 3 0 = 1) (opus-new 2 32768 = 1) (kind (opus-new 2 0) = 'port)
            (opus-packet (cask 64) "" 0 = 1))
    _ (? (0 < #(av-t-rd (vd + "/testvector01.bit")))

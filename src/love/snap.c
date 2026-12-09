@@ -1,4 +1,3 @@
-// FIXME merge with image.c
 // snap.c -- the heap-image snapshot (doc/misc/snapshot.md): the compacted live heap with every
 // pointer-bearing word encoded in place; the core owns the buffer codec, the host the file io
 #include "love.h"

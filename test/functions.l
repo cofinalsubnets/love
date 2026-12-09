@@ -28,8 +28,8 @@
  (10 = ((0 (+ 1)) 10))                                                      ; (0 f) = 1 = identity numeral -> 10 unchanged
  (1 = (0 'anything))                                                        ; 0 is const-1: (0 x) = 1 for every x
  ((cask 4) 9 = ())                                                          ; a cask applied reads as its string: past the end, ()
- (aall ((2 (star-tray '(3) '(2 3 4))) = star-tray '(3) '(4 9 16)))          ; array operand: elementwise ** broadcast
- (aall ((5 ** star-tray '(3) '(2 3 4)) = gem-tray '(3) '(25.0 125.0 625.0)))  ; a tray exponent: 5 ** [2 3 4] elementwise
+ (all id ((2 (star-tray '(3) '(2 3 4))) = star-tray '(3) '(4 9 16)))          ; array operand: elementwise ** broadcast
+ (all id ((5 ** star-tray '(3) '(2 3 4)) = gem-tray '(3) '(25.0 125.0 625.0)))  ; a tray exponent: 5 ** [2 3 4] elementwise
  (4 = (star-tray '(3) '(2 3 4) 2))                                          ; a tray applied indexes
  (13 = (((3 ~ 4) (+ 1)) 10))                                                ; complex operator on a fn: compose ($ (3 ~ 4)) = 3, the real part
  (10 = (((-3 ~ 4) (+ 1)) 10))                                               ; ... but a complex sorting negative saturates to 0

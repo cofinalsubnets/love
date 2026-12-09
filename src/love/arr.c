@@ -160,7 +160,7 @@ lvm(data_pair_apply) {
                 if (chainp(l)) v = A(l); } }
  Ip = cell(*++Sp); *Sp = v; love_musttail return Continue(); }
 
-// the + and * dispatch matrices, generated from mx.l with the rocq model mx.v: edit mx.l, not mx.h
+// the + and * dispatch matrices, generated from mx.l with the uu model uumx.l: edit mx.l, not mx.h
 #include "mx.h"
 
 // any value -> the kind it dispatches as; a tray dispatches by element tier

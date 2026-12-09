@@ -140,10 +140,10 @@
    (chdefs tgt uc) (filter (d \ d != "__CHAR_UNSIGNED__") (archdefs tgt) + (uchar? tgt uc = 1 ? ["__CHAR_UNSIGNED__"] ()))
    ; the OS predefines: gcc's spellings but the unprefixed linux/unix, which collide with
    ; identifiers, and no __linux__: moonlibc's one binary meets every kernel, so a program finds
-   ; an api by configure, not by the kernel's name. takes a flag's text or love-os's nom; 'inle
-   ; refuses: a compile there owes -os
+   ; an api by configure, not by the kernel's name. takes a flag's text or love-os's nom
    (toos s) ((string? s ? (name s) s) @
     'linux   'linux
+    'inle    'linux      ; its processes speak linux's numbers, src/inle/sys.c's door: its own when it has one
     'none    'none
     'freebsd 'freebsd
     'netbsd  'netbsd
@@ -287,7 +287,7 @@
        sm "0x\(hex 55 n)\(l? ? "L" "")" um "0x\(hex 102 n)\(l? ? "UL" "U")"
        (sz t v) "__SIZEOF_\(t)__=\(show v)"
        ["__INT_WIDTH__=\(show (8 * tmint tm))" "__LONG_WIDTH__=\(show (8 * tmlong tm))"
-        "__LONG_MAX__=0x\(hex 55 (tmlong tm))L"
+        "__INT_MAX__=0x\(hex 55 (tmint tm))" "__LONG_MAX__=0x\(hex 55 (tmlong tm))L"
         (sz "INT" (tmint tm)) (sz "LONG" (tmlong tm)) (sz "LONG_LONG" (tmll tm)) (sz "DOUBLE" (tmdbl tm))
         (sz "POINTER" n) (sz "SIZE_T" n) (sz "PTRDIFF_T" n)
         "__SIZE_TYPE__=\(s)unsigned int" "__SIZE_MAX__=\(um)" "__SIZE_WIDTH__=\(w)"
@@ -344,6 +344,7 @@
              "__DBL_EPSILON__=1.19209289550781250000000000000000000e-7"
              "__DBL_DENORM_MIN__=1.40129846432481707092372958328991613e-45"
              "__DBL_NORM_MAX__=3.40282346638528859811704183484516925e+38" "__DBL_HAS_DENORM__=1"
+             "__DBL_MAX__=3.40282346638528859811704183484516925e+38"
              "__DBL_HAS_INFINITY__=1" "__DBL_HAS_QUIET_NAN__=1"
              "__LDBL_MANT_DIG__=24" "__LDBL_DIG__=6" "__LDBL_DECIMAL_DIG__=9" "__LDBL_MIN_EXP__=(-125)"
              "__LDBL_MIN_10_EXP__=(-37)" "__LDBL_MAX_EXP__=128" "__LDBL_MAX_10_EXP__=38"
@@ -551,11 +552,11 @@
        m (f 'sspm || (f 'sspr || f 'ssps ? (x86 ? 'tls 'sysreg) 'global))
        r (f 'sspr || (m = 'tls ? (tgt = 'x64 ? "fs" "gs")))
        o (charm? (f 'sspo) ? (f 'sspo) (m = 'tls ? (tgt = 'x64 ? 40 20) 0))
-       (? !(elem tgt '(x64 i386 a64)) (udie 2 "cc: -fstack-protector -- no canary lane on \(tgt)")
-          (x86 ? (m = 'sysreg) (m = 'tls)) (udie 2 "cc: -mstack-protector-guard=\(m) -- no such guard on \(tgt)")
+       (? !(elem tgt '(x64 i386 a64)) (udie 2 "cc: \(tgt): no -fstack-protector")
+          (x86 ? (m = 'sysreg) (m = 'tls)) (udie 2 "cc: \(tgt): no -mstack-protector-guard=\(m)")
           (m = 'tls && !(elem r '("fs" "gs"))) (udie 2 "cc: -mstack-protector-guard-reg=\(r) -- x86's guard sits off fs or gs")
           (m = 'sysreg && !(elem r '("sp_el0" "tpidr_el0" "tpidr_el1" "tpidrro_el0")))
-           (udie 2 "cc: -mstack-protector-guard-reg=\(r) -- no lane for that system register")
+           (udie 2 "cc: \(tgt): no -mstack-protector-guard-reg=\(r)")
           (m = 'sysreg && !(0 <= o <= 32760 && o % 8 = 0))
            (udie 2 "cc: -mstack-protector-guard-offset=\(o) -- a64's is a word offset under 32768")
           (!x86 && f 'ssps) (udie 2 "cc: -mstack-protector-guard-symbol -- x86 only")
@@ -710,10 +711,12 @@
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])]
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])
+                          ; the asm's .cfi_ frames, its .loc rows, its file name and commons
+                          (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols
                  (? (tgt = 'wasm)
-                    (? (two? <at) (udie 1 "cc: a file-scope asm has no wasm lane, in \(src)")
+                    (? (two? <at) (udie 1 "cc: wasm: no file-scope asm, in \(src)")
                        (show (wasm-labels anames [tforms' dforms fnames gnames nforms iforms lnames xsecs bforms rforms xfns' (weaks + mark)])))
                     (elf32? tgt)
                     (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
@@ -1546,12 +1549,14 @@
                  (pullx "fmt_fmtfp.o" @ p1 (any (m \ elem "__moon_fp" (tuw (m 1))) p1 ? (pullx "fmt_fmtnofp.o") p1)))
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
-       m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
-                                           {'imports '("__love_sys") 'exports (map show wx)
-                                            'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
+       imps (t 'wundef ? 'any '("__love_sys"))
+       m (trap (a \ wasm-link a (pin (whole? ? {'imports imps 'exports 'all}
+                                                {'imports imps 'exports (map show wx)
+                                                 'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap})
+                                       'mem32 (t 'wm32 ? 1 0)))
                all
                (a \ b \ a @ 'wasm-undefined
-                          (udie 1 "cc: no wasm lane for \(join " " (map show b)), wanted by \(join " " ins)")
+                          (udie 1 "cc: wasm: no \(join " " (map show b)), wanted by \(join " " ins)")
                           'wasm-unresolved
                           (udie 1 "cc: nothing defines \(show b), wanted by the wasm link of \(join " " ins)")
                           (scare a b)))
@@ -1607,7 +1612,7 @@
        _ (dx && !(elem tgt '(x64 a64 rv64) || bionic && thumb-hosted? tgt) && udie 1 "cc: -dynamic-linker links on x64, a64 and rv64, and arm under /system")
        ; the two --emit-relocs cannot answer: 64-bit has its own table under -pie, and t32's
        ; `la` splits an address across MOVW/MOVT
-       _ (relo && !arm? && udie 2 "cc: --emit-relocs is the arm32 lane's; a 64-bit link carries its own table under -pie")
+       _ (relo && !arm? && udie 2 "cc: \(tgt): no --emit-relocs; a 64-bit link carries its own table under -pie")
        _ (relo && tgt = 't32 && udie 2 "cc: --emit-relocs cannot answer -t t32: its `la` splits an address across MOVW/MOVT, which no loader can slide -- -t t32sp pools it")
        ; the board's map: -Ttext alone is one region (code and data share a memory); -Tdata
        ; splits it as an xip mcu wants -- .data stored after the code, copied off __data_load__;
@@ -1645,7 +1650,7 @@
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|none|freebsd|netbsd|dragonfly|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-Wl,--allow-undefined] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|inle|none|freebsd|netbsd|dragonfly|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s
@@ -1792,7 +1797,11 @@
           ; the wasm link's face: a named export is a root of its drop, --export-all lays and
           ; exports every function. nothing to an elf
           ("-Wl,--export-all" . r) (flags r (pin t 'wxall 1))
+          ; ..and every function nothing defines an import from env, as wasm-ld's flag takes it
+          ("-Wl,--allow-undefined" . r) (flags r (pin t 'wundef 1))
           (("-Wl,--export=" + n) . r) (flags r (fpush t 'wx n))
+          ; wasm's memory 32-bit, each access wrapping its address; pointers stay eight bytes
+          ("-mmemory32" . r) (flags r (pin t 'wm32 1))
           ((a . r) && elem a '("-rdynamic" "-Wl,-E" "-Wl,--export-dynamic")) (flags r (fpush t 'dl a))
           ((a . d . r) && elem a '("-Wl,-rpath" "-Wl,--rpath") && starts? d "-Wl,") (flags r (fpush t 'dl a))
           ((a . r) && any (starts? a) '("-Wl,-rpath," "-Wl,-rpath=" "-Wl,--rpath," "-Wl,--rpath=")) (flags r (fpush t 'dl a))
@@ -2062,7 +2071,7 @@
        _ (f 'cfb && !(elem (f 'tgt) '(x64 i386 i386m16)) && udie 2 "cc: -fcf-protection lays on x86 only")
        _ (f 'pfe && !(elem (f 'tgt) '(x64 i386 a64 rv64 rv32)) && udie 2 "cc: -fpatchable-function-entry -- no nop pad on \(f 'tgt)")
        a32x (filter (a \ !(? (a = "-mabi=aapcs-linux") (thumb-hosted? (f 'tgt)) (thumb? (f 'tgt)))) (f 'a32))
-       _ (two? a32x && udie 2 "cc: \(<a32x) -- an arm ask; no lane on \(f 'tgt)")
+       _ (two? a32x && udie 2 "cc: \(f 'tgt): no \(<a32x)")
        _ (f 'pic && !(elem (f 'tgt) '(x64 a64 rv64 wasm t32a i386)) && udie 2 "cc: \(f 'pic) -- mooncc's code is absolute on \(f 'tgt)")
        _ (f 'ssp && pin f 'sspg (sspguard f))
        _ (pin f 'nofp (fpoff? f))
@@ -2071,7 +2080,7 @@
        x6 (f 'tgt != 'i386 ? (f 'x6f)
              (filter (a \ !(elem a ["-mskip-rax-setup" "-mstack-alignment=8"] || (f 'nofp && a = "-mno-fp-ret-in-387"))) (f 'x6f)))
        _ (f 'tgt = 'i386 && elem "-mstack-alignment=8" (f 'x6f) && !(elem 'sa4 (f 'xk)) && pin f 'xk ('sa4 . f 'xk))
-       _ (two? x6 && f 'tgt != 'x64 && udie 2 "cc: \(<x6) -- an x86-64 ask; no lane on \(f 'tgt)")
+       _ (two? x6 && f 'tgt != 'x64 && udie 2 "cc: \(f 'tgt): no \(<x6)")
        _ (elem 'thki (f 'xk) && !(elem (f 'tgt) '(x64 i386)) && udie 2 "cc: -mretpoline lays on x86 only")
        _ ((elem 'thk (f 'xk) || elem 'thki (f 'xk)) && pin f 'njt 1)   ; a table jump is an indirect one: a switch compares instead
        _ (f 'pic && f 'tgt = 'i386 && pin f 'njt 1)                       ; ..and i386's table holds absolute words

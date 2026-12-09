@@ -216,7 +216,7 @@
    yq (min (floor (2 * hz - 1 - y2)) (hz - 1))
    (band r r1 acc) (r <= r1 ?
                       (yq = r @ m
-                       (band (r + 1) r1 (aany m ? (over acc m (peep (dark-at r st tb mn t) x2 haze-pen)) acc)))
+                       (band (r + 1) r1 (any id m ? (over acc m (peep (dark-at r st tb mn t) x2 haze-pen)) acc)))
                       acc)
    c (band (amin yq) (amax yq) haze-pen)
    c2 (over c (y2 < peep (tb 'bots) x2 0.0) haze-pen)

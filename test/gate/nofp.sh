@@ -30,7 +30,7 @@ void say(const char *f, ...);
 int main(void) { say("%d %.2f\n", 7, 0.5); return 0; }
 XEOF
 # no prototype in sight: every argument is unnamed. C leaves the call undefined, and the
-# register ABIs carry it; wasm, whose variadic call is its own shape, does not
+# register ABIs carry it; wasm, whose variadic call is its own shape, refuses a float there
 cat > "$w/kr.c" <<'XEOF'
 int printf();
 int main(void) { printf("%.3f\n", 0.125); return 0; }
@@ -53,6 +53,14 @@ legs() {  # tag, compile flags.., then how a product runs
 wrun() { "$node" src/inle/wasm/loader.js "$1"; }
 nrun() { "$1"; }
 legs wasm wrun -t wasm
+cat > "$w/kri.c" <<'XEOF'
+int printf();
+int main(void) { printf("%d %s\n", 42, "x"); return 0; }
+XEOF
+cc -t wasm -o "$w/kri.wasm" "$w/kri.c" || fail "wasm: an unprototyped call of integers does not build"
+[ "$(wrun "$w/kri.wasm")" = "42 x" ] || fail "wasm: an unprototyped call of integers prints wrong: $(wrun "$w/kri.wasm")"
+if cc -t wasm -o "$w/kr.wasm" "$w/kr.c" 2> "$w/kr.err"; then fail "wasm: a float to an unprototyped printf compiles"; fi
+grep -q "wasm: no float argument to 'printf' without a prototype" "$w/kr.err" || fail "wasm: the refusal does not name the call: $(head -2 "$w/kr.err")"
 case $(uname -m) in
 x86_64)
   legs x64 nrun

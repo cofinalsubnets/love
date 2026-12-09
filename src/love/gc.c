@@ -2,6 +2,10 @@
 // and the survivors before into the major block, a major copies all of it into a fresh block;
 // the rem set lets a minor skip the tenured bulk
 #include "love.h"
+// the pools are independent blocks, in any order
+bool in_heap(struct g *c, word x) {
+ return (ptr(x) >= ptr(c) && ptr(x) < ptr(c) + c->len) || (ptr(x) >= c->major_base && ptr(x) < c->major_hp)
+     || (ptr(x) >= c->sv_base && ptr(x) < c->sv_hp); }
 // one pass's state, on the driver's C stack: meaningless between collections
 struct gcx {
  word const *p0, *t0;        // the from-space under trace
@@ -372,6 +376,7 @@ struct g *gen_grow(struct g *g, uintptr_t len1) {
  memcpy(h->sp, g->sp, sh * sizeof(word));
  h->n_resize += 1;
  if (h->len > h->max_len) h->max_len = h->len;
+ prof_seat(h);                       // before g goes: a tick reads the g it finds
  love_realloc(g, 0);
  return h; }
 
@@ -590,6 +595,18 @@ word *wb_grow(struct g *g, struct wbuf *b, word *w, uintptr_t k) {
  if (!p) return g->b = (word) n, NULL;
  if (st) memcpy(p, b->lo, used * sizeof(word));
  return b->hi = p + n, (b->lo = p) + used; }
+#if LvProf
+// ttag's walk, or NULL where none ends k's pool, or none within *n words, which it spends: a
+// sampler's k may be any word
+struct tag *ttag_lim(struct g *g, union u *k, uintptr_t *n) {
+ word *lo, *hi;
+ if (ptr(k) >= g->major_base && ptr(k) < g->major_hp) lo = g->major_base, hi = g->major_hp;
+ else if (ptr(k) >= g->sv_base && ptr(k) < g->sv_hp) lo = g->sv_base, hi = g->sv_hp;
+ else if (ptr(k) >= ptr(g) && ptr(k) < (word*) g->hp) lo = ptr(g), hi = (word*) g->hp;
+ else return NULL;
+ for (; ptr(k) < hi && *n; k++, --*n) if (tagp(k->x, lo, hi)) return (struct tag*) k;
+ return NULL; }
+#endif
 struct tag *ttag(struct g *g, union u *k) {
  // k forward to its terminator, in whichever pool holds it
  word *lo, *hi;
