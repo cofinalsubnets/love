@@ -252,7 +252,7 @@ $(love0): $(love0_o)
 	@LOVE_NO_IMAGE= $(l0cc) $(cflags) -pie -o $@ $(love0_o)
 endif
 # love's objects take linux's predefines on every host: moonlibc picks the running kernel at
-# run time, so a mac's or a BSD's rebuild compiles the same objects. a link still names its own
+# run time, so a BSD's rebuild compiles the same objects. a link still names its own
 moonc = $(moon0) -os linux
 # THE MOONCC OBJECT LANE: love's own C compiled by mooncc into one odir, worn twice -- at
 # the host's arch, and at the cross arch $(xa) names. $(call moonlane,NAME,DIRVAR,CCVAR,
@@ -321,13 +321,6 @@ $(ho)/love.raw $(ho)/love.cand.raw: out/moonlibc.o $(moon_o) out/src.o out/rootf
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
 	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
-# love for macos: love.raw's objects in its order, as dyld's mach-o (the horn reaches AudioToolbox through
-# libSystem's dlopen), so the code is the same bytes in both. unbaked -- the image is its own binary's,
-# so the bake runs on the box (test_macos_love)
-$(ho)/love-macos.raw: out/moonlibc.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
-	@echo 'MOON	'$@
-	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -os macos -pie $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
 $(ho)/love.praw: out/moonlibc.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
@@ -355,7 +348,7 @@ holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l src/love/h
   src/love/holo/t16.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
   src/love/holo/mips.l src/love/holo/avr.l src/love/holo/text.l src/love/holo/dialect.l
 # the object floor every reader of a backend goes out through
-holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l src/love/holo/macho.l
+holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l
 # the kernel's link: kore's alone, mooncc never reads it
 holo_ld = src/love/holo/ld.l
 # the compiler over them

@@ -16,6 +16,10 @@ from source with a single command.
 - <code>love seed a64 DIR</code> an egg for another machine, baking itself on its first run there
 - <code>love apk MAIN.l</code> an android app running MAIN.l (src/apps/droid)
 
+love runs on linux, freebsd, netbsd and dragonfly, and in the browser. on a mac, use the
+browser build ([index.html](index.html)) or love in a linux VM: a64 love on apple silicon,
+x64 love on an intel mac.
+
 ## language
 
 the love programming language is a dynamically typed lisp superset extended with

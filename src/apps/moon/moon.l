@@ -148,7 +148,6 @@
     'freebsd 'freebsd
     'netbsd  'netbsd
     'dragonfly 'dragonfly
-    'macos   'macos
              (udie 2 "cc: unknown os \(string s)"))
    ; the ground: main.c pins `love-os` per run, since one binary meets three kernels. read as
    ; data (a bare ref would fold the bake's absence in); unpinned owes a diagnostic, not a guess
@@ -157,14 +156,13 @@
        (nom? n ? (toos n)
                  (udie 2 "cc: cannot tell which kernel this is -- name one with -os")))
    ; an unnamed os is the one binary, whichever kernel runs it, never the host's: the host's
-   ; kernel is pinned to the flags where a link takes it (a mach-o, a t32 love's)
+   ; kernel is pinned to the flags where a link takes it (a t32 love's)
    (osdefs os)
     (? !os '("__unix__" "__unix")
        (os @ 'none    ()
              'freebsd '("__FreeBSD__=14" "__unix__" "__unix")   ; stable/14, whose syscall.h the tables speak
              'netbsd  '("__NetBSD__" "__unix__" "__unix")
              'dragonfly '("__DragonFly__" "__unix__" "__unix")
-             'macos   '("__APPLE__" "__MACH__")
              'linux   '("__unix__" "__unix")
                       (udie 2 "cc: no predefines for os \(os)")))
    ; what -mbranch-protection lays, as acle names it (gen.l's bprot): the a key, non-leaf
@@ -869,8 +867,7 @@
    ; ldlink binds the static exe. __love_start is weak here (calls main); moonlibc overrides it.
    ; x64's entry serves every kernel: linux zeroes rdi, freebsd hands the vector base there with
    ; a pad word maybe below argc, so zero says linux and freebsd pushes once to restore parity.
-   ; netbsd rides the linux side, where 60 is umask: it returns, and 1 exits. dyld's exe enters
-   ; at __love_main (macho.l's lc_main), so an ELF and a mach-o carry the same code bytes
+   ; netbsd rides the linux side, where 60 is umask: it returns, and 1 exits
    crt0 '((cmp r6 0)
           (br ne c0-fb)
           (mov r6 sp)
@@ -884,14 +881,6 @@
           (li r5 0)
           (call __love_start)
           (mov r6 r0) (li r0 1) (sys)
-          ;; main(argc, argv, envp, apple) on an aligned stack; argv still points into the
-          ;; kernel's block, so argc is the word below it. one kernel: 4 says which
-          (label __love_main)
-          (lea r6 r5 -8)
-          (and sp sp -16)
-          (li r5 4)
-          (call __love_start)
-          (mov r6 r0) (li r0 33554433) (sys)
           (label __love_start)
           (push r6)
           (lea r5 r6 8)
@@ -899,20 +888,6 @@
           (call main)
           (pop r6)
           (ret))
-   ; the macos entry: one kernel, so the second word says which. dyld aligns the stack on 8
-   ; alone, so it is aligned here, as crt1.o does
-   crt0-macos '((mov r6 sp)
-                (and sp sp -16)
-                (li r5 4)
-                (call __love_start)
-                (mov r6 r0) (li r0 33554433) (sys)
-                (label __love_start)
-                (push r6)
-                (lea r5 r6 8)
-                (ld r6 r6 0)
-                (call main)
-                (pop r6)
-                (ret))
    ; the i386 entry: argc at [esp], the vector's address and what ebx says of the kernel handed to
    ; __love_start as cdecl arguments with esp 16-aligned at the call, then exit_group 252 (exit 1,
    ; a BSD's, if it returns)
@@ -1442,7 +1417,7 @@
                     (elf-flat (cc-objbytes src (rtflags tgt os vb is ds))))])
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
-   (rtpull srcs tgt os nostd vb imp? bare rtd)
+   (rtpull srcs tgt os nostd vb bare rtd)
     (: mach (peep elf-machines tgt 0)
        ; crt0's __love_start is weak, so a runtime in reach owes its own outright when the set owes
        ; the runtime anything or lays a constructor: nothing else pulls it. a set that owes nothing
@@ -1465,7 +1440,7 @@
                  (arpull9 "moon-runtime" ar dt owed mach ["__fmt_fp"] @ p1
                     (any (m \ ld-wkundef? <m <>m mach "__moon_fp") <p1 ? (arpull "moon-runtime" ar <(ldledger srcs mach) owed mach) p1)))) @ pr
              ; the owe left at the end is exactly what nothing defines, said whole
-             (two? <>pr && !imp? && undie <>pr,
+             (two? <>pr && undie <>pr,
               <pr))))
    ; -- the wasm link -- objects are gen tuples as text (or a container, wasm-tu-read), the
    ; runtime the same members for wasm, by need; __love_sys, the page loader's, is the one import.
@@ -1567,23 +1542,12 @@
         0))
    (cc-link ins dst t) (t 'tgt @ 'wasm (cc-wasm ins dst t) (cc-link-elf ins dst t))
    (cc-link-elf ins dst (t @ {'is is 'ds ds 'tgt tgt 'os os 'pie pie 'org org 'dorg dorg
-                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'fws fws 'static static 'ip ip 'xk xk 'gcs gc}))
+                          'nostd nostd 'vb vb 'ni ni 'rdme rdme 'relo relo 'so so 'libs libs 'static static 'ip ip 'xk xk 'gcs gc}))
     ; a BSD links where mksys lays the translation tail (impl.h's LvOsTranslate):
     ; x64, a64 and rv64. elsewhere os.c has no tables for it, so it is refused here
     (: _ (elem os '(freebsd netbsd) && !(elem tgt '(x64 a64 rv64))
           && udie 1 "cc: -os \(os) links on x64, a64 and rv64 only")
        _ (os = 'dragonfly && tgt != 'x64 && udie 1 "cc: -os dragonfly links on x64 only")
-       ; a mach-o: static, fixed-base, its entry knowing the kernel
-       mac? (os = 'macos)
-       ; ..dyld's by default: libSystem, -framework and -l load, and what the runtime lacks is
-       ; imported. -static keeps xnu's calls alone
-       dyld? (mac? && !static)
-       _ (mac? && static && (two? fws || two? libs) && udie 2 "cc: -static on macos loads no framework or library")
-       dylibs (mac? ? (map (f \ "/System/Library/Frameworks/\(f).framework/Versions/A/\(f)") fws
-                       + map (l \ "/usr/lib/lib\(l).dylib") (filter (l \ !(elem l ["c" "m" "dl" "pthread" "System"])) libs)) ())
-       _ (mac? && tgt != 'x64 && udie 1 "cc: -os macos links on x64 only")
-       ; a mach-o is an executable at a fixed base
-       _ (mac? && (so || charm? org) && udie 2 "cc: -os macos lays an executable: no -shared or -Ttext")
        ars (filter dota? ins)
        srcs (map (f \ (? (dotsrc? f) [f (elf-flat (cc-objbytes f t))]
                          (doto? f) (uread f @ r
@@ -1601,13 +1565,12 @@
        dev (av && (t 'mmcu || udie 2 "cc: an avr link needs -mmcu=chip, whose row lays the vectors and the memory map"))
        _ (av && (pie || so || charm? org || charm? dorg) && udie 2 "cc: an avr link lays its chip's map: no -pie, -shared, -Ttext or -Tdata")
        _ (arm? && pie && udie 2 "cc: -pie needs an MMU; a bare link is bare metal")
-       _ (mac? && pie && !dyld? && udie 2 "cc: -pie on macos is dyld's: -static lays a fixed base")
        _ (so && (pie || arm?) && udie 2 "cc: -shared lays a shared object alone, on a hosted target")
        _ (arm? && !(charm? org) && udie 2 "cc: a bare link needs -Ttext <addr>")
        ; -dynamic-linker: a pie the system's loader runs, its libc the one that loader keeps
        ; (android's under /system), what it lacks imported from the -l libraries
        dx (string? ip)
-       _ (dx && (so || static || mac? || arm?) && udie 2 "cc: -dynamic-linker lays a hosted executable: no -shared, -static or bare link")
+       _ (dx && (so || static || arm?) && udie 2 "cc: -dynamic-linker lays a hosted executable: no -shared, -static or bare link")
        bionic (dx && starts? ip "/system/")
        _ (dx && !(elem tgt '(x64 a64 rv64) || bionic && thumb-hosted? tgt) && udie 1 "cc: -dynamic-linker links on x64, a64 and rv64, and arm under /system")
        ; the two --emit-relocs cannot answer: 64-bit has its own table under -pie, and t32's
@@ -1627,8 +1590,8 @@
        ; moonlibc is laid hard-float: a softfp link takes its libc from the loader, or none
        _ (elem 'sfp xk && !(so || dx || nostd) && udie 2 "cc: -mfloat-abi=softfp links with -shared, -dynamic-linker or -nostdlib: moonlibc passes floats in the float file")
        c9 (? dx (tgt @ 'a64 (bionic ? crt0-bionic-a64 crt0-glibc-a64) 'rv64 crt0-glibc-rv (_ && thumb-hosted? tgt) crt0-bionic-arm crt0-glibc-x64)
-             mac? (dyld? ? crt0 crt0-macos) (tgt @ 'a64 crt0-a64 'rv64 crt0-rv 'rv32 crt0-rv32 'mips crt0-mips ('i386 || 'i386m16) crt0-i386 (_ && thumb-hosted? tgt) crt0-arm crt0))   ; x64's serves every kernel
-       ent (? dx ["_start" "atexit"] (tgt = 'x64 && !(mac? && !dyld?)) '("__love_start" "__love_main") '("__love_start"))
+             (tgt @ 'a64 crt0-a64 'rv64 crt0-rv 'rv32 crt0-rv32 'mips crt0-mips ('i386 || 'i386m16) crt0-i386 (_ && thumb-hosted? tgt) crt0-arm crt0))   ; x64's serves every kernel
+       ent (? dx ["_start" "atexit"] '("__love_start"))
        all (? av (["crt0" (elf-flat (crt0-avr dev))] . srcs)
               (arm? || so) srcs
                    (["crt0" (elf-flat (objelf tgt (dx ? (['label '_start] . c9 + crt-atexit tgt) c9) () ent () (dx ? ["atexit"] ent) () () () () ()))] . srcs))
@@ -1636,21 +1599,20 @@
        ; line named is what the link meant, and the implicit one is the fallback.
        lib (all + arload all ars tgt)
        ; a shared object pulls no runtime: what it owes it imports, from the -l libraries
-       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb dyld? (arm? || av) (t 'rtd)))
+       set (so || dx ? lib (lib + rtpull lib tgt os nostd vb (arm? || av) (t 'rtd)))
        prod "love \(<(usplit 43 love-version))"
        ; an image past its chip's room is the program's refusal, not an internal one
        ps (? av (trap (_ \ ldbare32 tgt runs set () relo gc) 0
                       (a \ b \ (a = 'link-overfull ? (udie 1 "cc: the image overfills \(dev)'s \((b 0) < 0x800000 ? "flash" "RAM"): \(b 1) bytes, room for \(b 2)")
                                   (scare a b))))
              arm? (ldbare32 tgt runs set () relo gc)
-             mac? (macholink tgt set dyld? dylibs pie (last (usplit 47 dst)) prod gc)
              (so || dx) (ldshared tgt (last (usplit 47 dst)) (map (l \ l @ (":" + f) f "lib\(l).so") libs) set prod (dx ? ip ()) (elem 'sfp xk))
              (ldlink tgt pie org set prod rdme (elem 'sfp xk) gc))
        ; the ei_osabi brand is ldlink's, so kore's `ld` and this driver agree
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-Wl,--allow-undefined] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|inle|none|freebsd|netbsd|dragonfly|macos] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-Wl,--allow-undefined] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|inle|none|freebsd|netbsd|dragonfly] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s
@@ -1740,14 +1702,14 @@
                  (udie 2 "cc: -mbranch-protection=\(w) -- mooncc lays: none bti pac-ret pac-ret+bti")))
    (dirn d) (#d @ n (? !n d (d (n - 1) = 47) d "\(d)/"))
    (obase p) (pbase p @ b "\(snip b 0 (#b - 1))o")   ; dir/x.c -> x.o (in the cwd, gcc-shaped)
-   ; the flags are one tablet, each a pin at its own arm; is ds ins libs fws collect reversed
+   ; the flags are one tablet, each a pin at its own arm; is ds ins libs collect reversed
    ; and are righted at the end, every other key last-one-wins
    (fpush t k v) (pin t k (v . t k))
    (xkon t k) (elem k (t 'xk) ? t (fpush t 'xk k))
    ; every key seeded: a map pattern matches on presence, so a key pinned only with its flag
    ; would fail the consumers' destructure exactly when the flag is absent
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
-                    'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'fws () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
+                    'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
                     'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
                    'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs 1 'ffs 'auto 'fds 'auto}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
@@ -1759,7 +1721,7 @@
            (pins t 'is (rev (t 'is)) 'isy (rev (t 'isy)) 'ia (rev (t 'ia))
                   'ds (rev (t 'ds))
                   'ins (rev (t 'ins)) 'fis (rev (t 'fis))
-                  'libs (rev (t 'libs)) 'fws (rev (t 'fws))))
+                  'libs (rev (t 'libs))))
           ("-c" . r) (flags r (pin t 'c 1))
           ; -S: -c's object, said as assembly
           ("-S" . r) (flags r (pin (pin t 'c 1) 'S 1))
@@ -1813,10 +1775,7 @@
           (("-dynamic-linker" || "-Wl,-dynamic-linker" || "-Wl,--dynamic-linker") . p . r) (flags r (pin t 'ip p))
           ((("-Wl,-dynamic-linker," + p) || ("-Wl,--dynamic-linker=" + p)) . r) (flags r (pin t 'ip p))
           ((("-l" + w) . r) && #w) (flags r (fpush t 'libs w))
-          ; -framework NAME: a macos framework, dyld's to load; what no object defines is
-          ; imported from it (or from libSystem, always loaded)
-          ("-framework" . w . r) (flags r (fpush t 'fws w))
-          ; -static: the output already is, but on macos, where dyld's exe is the default
+          ; -static: the output already is; -dynamic-linker refuses it
           ("-static" . r) (flags r (pin t 'static 1))
           ; --emit-relocs: keep the ABS32 sites in .rel.* beside a linked image, for a loader
           ; that slides it (arm32 only)
@@ -2053,8 +2012,6 @@
        _ (f 'tgt = 'wasm && !(f 'os) && pin f 'os 'linux)
        ; no kernel runs on an avr
        _ (f 'tgt = 'avr && (f 'os ? (f 'os != 'none && udie 2 "cc: -os \(f 'os) -- avr runs no kernel: -os none") (pin f 'os 'none)))
-       ; on macos an x64 link is a mach-o unless -os names another kernel: it meets no ELF
-       _ (f 'tgt = 'x64 && !(f 'os) && elem 'love-os (names ()) && host-os 0 = 'macos && pin f 'os 'macos)
        ; t32 with a kernel named is the hosted profile, keyed t32a, and with none a board's.
        ; the hosted key unnamed takes the kernel under a t32 love, else linux
        _ (f 'tgt = 't32a && (f 'os ? (f 'os = 'none && pin f 'tgt 't32)
