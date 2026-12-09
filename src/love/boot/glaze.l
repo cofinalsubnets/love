@@ -1734,6 +1734,7 @@
    ; so its raw words need hiding only at a yield: lspark copies the segment into a string, whose bytes
    ; the collector moves whole and never reads
    (lsroom tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['lea 'r10 'sp 0] ['cmp 'r10 'r9] '(br below OVF)]
+   (lsroomS tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['cmp (greg tgt 'sp) 'r9] '(br below DEOPT)]   ; the outer's, on Sp
    ; the switch onto love's stack: sp to Sp aligned down to a slot, the machine sp pushed there, the
    ; anchor on it; a 16-byte slot keeps Sp's offset below it, tagged, in its second word
    (lsenter tgt) (: S (greg tgt 'sp)
@@ -1790,7 +1791,7 @@
                  [['adds A A A] '(br vs DEOPT) ['or A A 1] ['st S 0 A] ['add IP IP (2 * wd tgt)] ['ld T IP 0] ['jmpr T]])
        ls (peep gkn 1 0)
        lsargs (foldl (\ a i (bcat [a [['ld A S (wd tgt * i)] ['test A 1] '(br eq OVF) ['sar A 1] ['push A]]])) () (rangeL 0 k))
-       (ls ? (bcat [(hsave tgt) [['push OVFR]] (saveargsir tgt 4)
+       (ls ? (bcat [(lsroomS tgt) (hsave tgt) [['push OVFR]] (saveargsir tgt 4)             ; room before a word lands below Sp
                     (lsenter tgt) [['lea OVFR 'sp 0]] lsargs                                  ; the anchor holds the machine sp
                     [['call entry] ['add 'sp 'sp (ss * k)] ['ld 'r10 'sp 0] ['lea 'sp 'r10 0]] (restargsir tgt 4) [['pop OVFR]] (hrest tgt)
                     epi
