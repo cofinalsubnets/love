@@ -7,7 +7,8 @@
 # whose relocations are llvm-mc's, which lld links alike; test/holo/avrlink.l links through holo as lld does
 # and test/avr/rt.c through mooncc's avr crt0 and runtime, run as the host runs it; test/avr/isr.c's interrupt
 # handlers fire on qemu's uno through work that answers as the host's; test/avr/keep.c holds each
-# runtime helper to every register but its answer; test/avr/dend.c's copy ends on the image's last byte
+# runtime helper to every register but its answer; test/avr/dend.c's copy ends on the image's last byte;
+# test/avr/blk.c's block copies and fills loop a byte a turn
 # usage: avr.sh LOVE OUTDIR
 . test/gate/skip.sh
 set -u
@@ -233,6 +234,13 @@ $love objcopy -O binary "$d/dend.elf" "$d/dend.bin" || fail "objcopy could not l
 got=$(arun "$d/dend.bin")
 [ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(15 0)" ] || fail "dend.c on the 328p: $got, (15 0) wanted"
 rt="$rt, its data copied to the image's last byte"
+# test/avr/blk.c: struct copies and zero fills as byte loops, past 256 bytes too
+$love mooncc -t avr -mmcu=atmega328p -O2 -Itest/avr test/avr/blk.c -o "$d/blk.elf" || fail "mooncc could not link test/avr/blk.c for the 328p"
+$love objcopy -O binary "$d/blk.elf" "$d/blk.bin" || fail "objcopy could not lay blk.elf's flash"
+$love objdump -d "$d/blk.elf" | /usr/bin/grep -q 'ld	r0, Z+' || fail "blk.c's copies laid no ld r0, Z+ loop"
+got=$(arun "$d/blk.bin")
+[ "${got#avr: halt 1 }" != "$got" ] && [ "${got##* out }" = "(0)" ] || fail "blk.c on the 328p: $got, (0) wanted: no byte copied or zeroed wrong"
+rt="$rt, its block copies and zero fills byte loops"
 if command -v qemu-system-avr > /dev/null 2>&1; then
   rm -f "$d/rt.got"
   qemu-system-avr -M uno -display none -monitor none -serial "file:$d/rt.got" -bios "$d/rt.bin" < /dev/null > "$d/rtq.log" 2>&1 &
@@ -265,6 +273,21 @@ for f in "8 53" "8 53 -mlong-double=64" "4 24 -mlong-double=32"; do
   $love mooncc -t avr -mmcu=atmega328p -DW=$1 -DM=$2 ${3:-} -c "$d/ldw.c" -o "$d/ldw.o" || fail "avr's long double not $1 bytes of $2 bits${3:+ under $3}"
 done
 rt="$rt, its long double avr-gcc's either width"
+printf 'struct s { int a, b, c; };\nint g(struct s *p, struct s *q) { return p->b + q->c; }\n' > "$d/off.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/off.c" -o "$d/off.o" || fail "mooncc could not lay off.c for the 328p"
+$love objdump -d "$d/off.o" > "$d/off.txt" 2>&1
+! grep -q adiw "$d/off.txt" && grep -q 'Z+4' "$d/off.txt" || { cat "$d/off.txt"; fail "a field off a pointer argument summed into Z, not ldd's displacement"; }
+rt="$rt, a field near a pointer read through ldd's displacement"
+printf 'struct s { int a, b, c; };\nvoid k(struct s *p, int v) { p->a = v; p->b = v; p->c = v; }\n' > "$d/zr.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/zr.c" -o "$d/zr.o" || fail "mooncc could not lay zr.c for the 328p"
+$love objdump -d "$d/zr.o" > "$d/zr.txt" 2>&1
+[ "$(grep -c 'movw	r30' "$d/zr.txt")" = 1 ] || { cat "$d/zr.txt"; fail "a run of stores off one pointer moved it into Z more than once"; }
+rt="$rt, a run of them off one pointer moving it into Z once"
+printf 'struct s { long a, b, c, d, e; };\nstruct s A, B;\nvoid __vector_1(void) __attribute__((signal));\nvoid __vector_1(void) { A = B; }\nvoid cp(struct s *d, struct s const *s) { *d = *s; }\n' > "$d/bx.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/bx.c" -o "$d/bx.o" || fail "mooncc could not lay bx.c for the 328p"
+$love objdump -d "$d/bx.o" > "$d/bx.txt" 2>&1
+[ "$(grep -c 'push	r26' "$d/bx.txt")" = 1 ] && [ "$(sed -n '/<cp>:/,$p' "$d/bx.txt" | grep -c 'push')" = 0 ] || { cat "$d/bx.txt"; fail "a block copy kept X itself, or a handler copying a block left X unkept"; }
+rt="$rt, a block copy writing X unkept but in a handler, which keeps it"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }

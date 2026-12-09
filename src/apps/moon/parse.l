@@ -2327,7 +2327,7 @@
    (qslot ent q) (0 < q ? (take 6 (ent + drop #ent '(() () () () 0 ())) + [q]) ent)
    ; params := void | type '*'* id (, ..)* [, ...]   -> (entries rest variadic?)
    (pparams ps ts acc)
-    (? (peekp ts ")") [(rev acc) >ts ()]
+    (? (peekp ts ")") [(rev acc) >ts (atom? acc ? -1 ())]   ; () is no prototype: -1, false as a test
        (two? ts && tkw? <ts 'void && peekp >ts ")") [() >>ts ()]
        !(tyat? ps ts) ()
        (pbty ps ts @ br
