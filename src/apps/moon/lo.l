@@ -1085,9 +1085,9 @@
     (: sw {'st 8 'stsd 8 'st4 4 'stss 4 'st2 2 'st1 1}
        (st? f) (two? f && peep sw <f 0 > 0 && f 1 = 'r4 && cint? (f 2))
        (rd? f) (two? f && (elem <f '(call callr asm fix) || !(st? f) && elem 'r4 >f))
-       ; a register holding 0: each write an li of 0, a copy of such a register, or its own extend
+       ; a register holding 0: each form that writes it, by raops, an li of 0, a copy of such a register, or its own extend
        xs '(sx1 sx2 sx4 zx1 zx2 zx4)
-       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && f 1 = r) fs)
+       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && (raops g f @ [_ d] (elem r d) _ 1)) fs)
                       (!(elem r seen) && any (f \ !(elem <f xs)) ws
                        && all (f \ (f @ ['li _ 0] 1 ['mov _ q] (zr q (r . seen)) _ (elem <f xs && #f = 2))) ws))
        (zero? r) (zr r ())
