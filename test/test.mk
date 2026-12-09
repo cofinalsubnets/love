@@ -265,6 +265,9 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=64 $m" "glaze-tail: ok" test/glaze-tail.l
 	@echo TEST test/glaze-yield.l "(a native loop yields to a waiting peer, every lane)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-yield: ok" test/glaze-yield.l
+	@echo TEST test/glaze-callout.l "(the call-out and fold lanes resume, guard and test as the interpreter, hot and eager)"
+	@$(gsh) test/gate/run.sh -a hook "timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
+	@$(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
