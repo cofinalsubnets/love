@@ -1281,7 +1281,7 @@ wasm_seat: $(k_mod) $(if $(NODE),$(ko)/wasm/love.image,)
 # is given and builds nothing.
 # ..copied under a second make, whose stat of the module is after the seat laid it
 site-wasm: wasm
-	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,)
+	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,) web/wasm/glhelp.wasm.gz web/wasm/glhelp.key
 # ..and each gzipped beside itself, for kiosko to send; never in a commit
 sitegz = $(if $(LOVE),$(LOVE),out/love) gzip -c -9 $< > $@.tmp && mv $@.tmp $@
 %.wasm.gz: %.wasm
@@ -1292,6 +1292,14 @@ web/wasm/love.wasm: $(ko)/love.wasm
 	@mkdir -p web/wasm; echo '$(t_cp)	'$@; cp $< $@
 web/wasm/love.image: $(ko)/wasm/love.image
 	@echo '$(t_cp)	'$@; cp $< $@
+# lore's gpu helper for a page (src/apps/lore/gpu.l), so its first frame needs no build aboard;
+# the key is the one gpu.l asks it to carry, and a stale pair is built aboard as before
+web/wasm/glhelp.wasm: src/apps/lore/glhelp.c $(mdep)
+	@mkdir -p web/wasm; echo 'MOON	'$@
+	@$m cc -t wasm -os inle -O2 -Wl,--allow-undefined -o $@.tmp $< && mv $@.tmp $@
+web/wasm/glhelp.key: src/apps/lore/glhelp.c src/apps/lore/gpu.l $(mdep)
+	@echo 'KEY	'$@
+	@echo "(borrow '(posix gpu)) (puts (gpu-key (slurp (open \"src/apps/lore/glhelp.c\" \"r\")) \"wasm32\"))" | $m > $@.tmp && mv $@.tmp $@
 # the heap image, one for the kernel and every process: hosted love's, baked off the same cat
 # the host's own bake reads. the kernel boots once under node, and a process on it -- the egg,
 # no image to wake -- bakes the cat through the kernel's /mnt/host, which is a directory here.
@@ -1300,7 +1308,7 @@ web/wasm/love.image: $(ko)/wasm/love.image
 # the bake's own RAM: the cat warm plus the image being written is more than the terminal's
 # default span.
 $(ko)/wasm/love.image: $(ko)/love.wasm $(ho)/.dist-cat.l src/inle/wasm/cpu.mjs src/inle/wasm/inle.mjs \
-                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs
+                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs src/inle/wasm/gl.mjs
 	@echo 'BAKE	'$@
 	@rm -rf $(ko)/wasm/bake && mkdir -p $(ko)/wasm/bake && cp $(ho)/.dist-cat.l $(ko)/wasm/bake/cat.l
 	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm proc bake -l /mnt/host/cat.l /mnt/host/love.image \

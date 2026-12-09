@@ -140,10 +140,10 @@
    (chdefs tgt uc) (filter (d \ d != "__CHAR_UNSIGNED__") (archdefs tgt) + (uchar? tgt uc = 1 ? ["__CHAR_UNSIGNED__"] ()))
    ; the OS predefines: gcc's spellings but the unprefixed linux/unix, which collide with
    ; identifiers, and no __linux__: moonlibc's one binary meets every kernel, so a program finds
-   ; an api by configure, not by the kernel's name. takes a flag's text or love-os's nom; 'inle
-   ; refuses: a compile there owes -os
+   ; an api by configure, not by the kernel's name. takes a flag's text or love-os's nom
    (toos s) ((string? s ? (name s) s) @
     'linux   'linux
+    'inle    'linux      ; its processes speak linux's numbers, src/inle/sys.c's door: its own when it has one
     'none    'none
     'freebsd 'freebsd
     'netbsd  'netbsd
@@ -1521,8 +1521,9 @@
                  (pullx "fmt_fmtfp.o" @ p1 (any (m \ elem "__moon_fp" (tuw (m 1))) p1 ? (pullx "fmt_fmtnofp.o") p1)))
        all (base + map (m \ m 1) picked)
        ; a name nothing answers is the program's refusal, not an internal one
-       m (trap (a \ wasm-link a (whole? ? {'imports '("__love_sys") 'exports 'all}
-                                           {'imports '("__love_sys") 'exports (map show wx)
+       imps (t 'wundef ? 'any '("__love_sys"))
+       m (trap (a \ wasm-link a (whole? ? {'imports imps 'exports 'all}
+                                           {'imports imps 'exports (map show wx)
                                             'exports? (two? wx ? (wasm-face + wasm-heap) wasm-face) 'offers wasm-heap}))
                all
                (a \ b \ a @ 'wasm-undefined
@@ -1607,7 +1608,7 @@
        nw (ld-write dst ps)
        (nom? nw && udie 1 "cc: cannot write \(dst) -- \(nw)",
         chmod dst 493))
-   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|none|freebsd|netbsd|dragonfly] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
+   usage "usage: mooncc [-c] [-pie] [-shared] [-dynamic-linker path] [--emit-relocs] [-rt dir] [-Wl,--export=name] [-Wl,--export-all] [-Wl,--allow-undefined] [-x c] [-t x64|a64|rv64|rv32|xtensa|mips|t32|avr] [-mmcu=chip] [-os linux|inle|none|freebsd|netbsd|dragonfly] [-Ttext addr] [-Tdata addr] [-I dir] [-D name[=val]] [-U name] [-lname] [-freadme=F] [-o out] in.c|in.o|lib.a|- .."
    ; a flag's numeric argument: 0x.. hex or decimal (-Ttext 0x80000000)
    (tonum s)
     (: n #s
@@ -1754,6 +1755,8 @@
           ; the wasm link's face: a named export is a root of its drop, --export-all lays and
           ; exports every function. nothing to an elf
           ("-Wl,--export-all" . r) (flags r (pin t 'wxall 1))
+          ; ..and every function nothing defines an import from env, as wasm-ld's flag takes it
+          ("-Wl,--allow-undefined" . r) (flags r (pin t 'wundef 1))
           (("-Wl,--export=" + n) . r) (flags r (fpush t 'wx n))
           ((a . r) && elem a '("-rdynamic" "-Wl,-E" "-Wl,--export-dynamic")) (flags r (fpush t 'dl a))
           ((a . d . r) && elem a '("-Wl,-rpath" "-Wl,--rpath") && starts? d "-Wl,") (flags r (fpush t 'dl a))
