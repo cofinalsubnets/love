@@ -8,10 +8,10 @@
    head "(: (pad k) (map (j \\ j) ^k) (mv i) (: _ (pad (i % 5)) (please 1)) "
    space (head + "K (cite 'dsp 'space) n 4000 z (iota n * 0.0) imp ((iota n = 0) * 1.0) P (gem-tray [16] [44100.0 0.0 0.0 0.0 0.0 0.0 0.0 0.01 0.0 1.0 1.0 1.0 1.0 1.0 0.0 0.0]) "
           + "sz (K z z () P) (one f) (: m (cask sz) _ (K z z m P) _ (K imp z m P) (map (i \\ (: _ (f i) (K z z m P))) ^40)) "
-          + "a (one (\\ 0)) b (one mv) (puts (all (i \\ two? (b i) && aall (<(a i) = <(b i)) && aall (>(a i) = >(b i))) ^40 ? \"same\" \"not the same\")))")
+          + "a (one (\\ 0)) b (one mv) (puts (all (i \\ two? (b i) && all id (<(a i) = <(b i)) && all id (>(a i) = >(b i))) ^40 ? \"same\" \"not the same\")))")
    limit (head + "L (cite 'dsp 'limit) n 512 z (iota n * 0.9) P (gem-tray [4] [44100.0 1.0 0.5 0.4]) sz (L z z () P) "
           + "(one f) (: m (cask sz) (map (i \\ (: _ (f i) (L z z m P))) ^40)) "
-          + "a (one (\\ 0)) b (one mv) (puts (all (i \\ two? (b i) && aall (<(a i) = <(b i))) ^40 ? \"same\" \"not the same\")))")
+          + "a (one (\\ 0)) b (one mv) (puts (all (i \\ two? (b i) && all id (<(a i) = <(b i))) ^40 ? \"same\" \"not the same\")))")
    opus (head + "on (cite 'ogg 'opus-new) op (cite 'ogg 'opus-packet) (one f) (: s (on 2 0) (map (i \\ (: _ (f i) (op s \"\" 0))) ^40)) "
          + "a (one (\\ 0)) b (one mv) (puts (all (i \\ string? (b i) && 0 < #(b i) && a i = b i) ^40 ? \"same\" \"not the same\")))")
    (ok? r) (<r = 0 && has? >r "same" && !(has? >r "not the same"))

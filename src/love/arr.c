@@ -160,7 +160,7 @@ lvm(data_pair_apply) {
                 if (chainp(l)) v = A(l); } }
  Ip = cell(*++Sp); *Sp = v; love_musttail return Continue(); }
 
-// the + and * dispatch matrices, generated from mx.l with the rocq model mx.v: edit mx.l, not mx.h
+// the + and * dispatch matrices, generated from mx.l with the uu model uumx.l: edit mx.l, not mx.h
 #include "mx.h"
 
 // any value -> the kind it dispatches as; a tray dispatches by element tier
@@ -503,7 +503,7 @@ static int eqv_at(struct g *g, word a, word b) {
     for (uintptr_t i = 0; i < n; i++) *w++ = tray_get_obj(va, i), *w++ = tray_get_obj(vb, i);
     break; }
    // a partial is its base and captures pairwise, another function its thread; a carrier
-   // (tablet, cask, port) is itself alone
+   // (tablet, cask, vat, port) is itself alone
    case eq_fn: {
     a = fn_meaning(c, a), b = fn_meaning(c, b);
     if (a == b) break;

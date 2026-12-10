@@ -58,7 +58,7 @@ done
 for t in x64 a64 rv64 rv32 t32 t32sp t32a; do
   case $t in t32|t32sp) os=;; t32a) os='-os linux';; *) os='-os linux'
     [ -z "$dd" ] || "$dd" --debug-frame "$d/two.$t" | grep -q ' FDE ' || { echo "FAIL $name: $t has no fde"; exit 1; };; esac
-  mc -t $t $os -g -Isrc/love -Isrc/inle -Iout -Iout/lib -I. -c src/love/raster.c -o "$d/raster.o"
+  mc -t $t $os -g -Isrc/love -Isrc/inle -Iout -Iout/lib -I. -c src/love/lore/raster.c -o "$d/raster.o"
   if [ -n "$dd" ]; then
     "$dd" --debug-info "$d/raster.o" | awk '/DW_TAG/ {f = /subprogram/} f && /low_pc/ {gsub(/[^0-9a-fx]/, "", $2); print substr($2, 3)}' | sed 's/^0*//' | sort -u > "$d/r.fns"
     "$dd" --debug-frame "$d/raster.o" | sed -n 's/.* FDE .*pc=0*\([0-9a-f]*\)\.\.\..*/\1/p' | sort -u > "$d/r.fdes"

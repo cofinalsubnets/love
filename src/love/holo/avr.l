@@ -124,7 +124,7 @@
    ;; lr cell stands for, so lr's push and pop lay nothing. every reach stays a relocation:
    ;; a branch skips a jmp, a call is a call --
    avr-preg {'r0 24 'r1 22 'r2 20 'r3 18 'r7 26 'r12 26 'r8 16 'r9 14 'r10 12 'r11 10
-             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28}
+             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28 'z 30}   ; z: lo.l's lozr, Z already holding the base
    (ap r) (look avr-preg r 'avr-badreg)
    (ao mn ops) (avr-bytes 'avr5 mn ops)
    (aR n) ['r n]
@@ -186,21 +186,61 @@
     (? (reg? b) (aw-comm o o d a b)
        (: dn (ap d) k (au16 b)
           (catall [(aw-mov dn (ap a)) (ab-log o oi dn (k & 255)) (ab-log o oi (dn + 1) (k >> 8))])))
-   ;; d = a * b's low word: three byte products into Z, then r1 cleared
+   ;; d = a * b's low word: three byte products into Z, then r1 cleared; a literal in -256..255
+   ;; is a byte's, from r30, or r26 when a is in Z
    (avr-mul d a0 b0)
+    (? !(reg? b0)
+        (: k (au16 b0) x (ap a0 = 30 ? 26 30)
+           (catall [(x = 26 ? (ao 'push [(aR 26)]) ()) (ao 'ldi [(aR x) (aK (k & 255))])
+                    (av-mulb (ap d) (ap a0) x (k >> 8 ? (ap a0) ()) (x = 26 ? (ao 'pop [(aR 26)]) ()))]))
     (: a (ap a0) (aw-src b0 @ [bs b0n]
        (: b (b0n = 30 ? 26 b0n)
           (catall [bs (b0n = 30 ? (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (aw-mov 26 30)]) ())
                    (a2 'mul a b) (aw-mov 30 0) (a2 'mul a (b + 1)) (a2 'add 31 0) (a2 'mul (a + 1) b) (a2 'add 31 0)
-                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)]))))
+                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)])))))
 
-   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
-   ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
+   ;; d = a * a byte in bn: two products, r31 the hi's partial once a's hi is read; less a's
+   ;; low byte from the hi for a negative literal's 255. pre lands before d is written
+   (av-mulb dn an bn neg pre)
+    (catall [(a2 'mul (an + 1) bn) (a2 'mov 31 0) (a2 'mul an bn) (a2 'add 1 31)
+             (neg ? (a2 'sub 1 neg) ()) pre (aw-mov dn 0) (a1 'clr 1)])
+   (avr-mulb d a b) (av-mulb (ap d) (ap a) (ap b) () ())
+   (avr-mulbb d a b) (catall [(a2 'mul (ap a) (ap b)) (aw-mov (ap d) 0) (a1 'clr 1)])
+
+   ;; byte ops: d's low byte alone, its high left as it was
+   (ab-mv d a) (d = a ? () (a2 'mov d a))
+   ;; d += k: inc and dec, subi from r16, the rest through r30
+   (ab-addk d k)
+    (? (k = 0) () (k = 1) (a1 'inc d) (k = 255) (a1 'dec d)
+       (16 <= d) (ao 'subi [(aR d) (aK ((256 - k) & 255))])
+       (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 'add d 30)]))
+   ;; d = a o b for a commuting o
+   (avr-bop o d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (? (reg? b) (: bn (ap b) (d = bn ? (a2 o d a) (catall [(ab-mv d a) (a2 o d bn)])))
+          (o = 'add) (catall [(ab-mv d a) (ab-addk d (au16 b & 255))])
+          (catall [(ab-mv d a) (ab-log o (o @ 'and 'andi 'or 'ori _ ()) d (au16 b & 255))])))
+   ;; d = a - b: b's own register negated, then a added
+   (avr-subb d0 a0 b)
+    (: d (ap d0) a (ap a0)
+       (? !(reg? b) (catall [(ab-mv d a) (ab-addk d ((0 - au16 b) & 255))])
+          (: bn (ap b) (d = bn && d != a ? (catall [(a1 'neg d) (a2 'add d a)]) (catall [(ab-mv d a) (a2 'sub d bn)])))))
+   (avr-mulbl d a b)
+    (catall [(reg? b ? (a2 'mul (ap a) (ap b)) (catall [(ao 'ldi [(aR 30) (aK (au16 b & 255))]) (a2 'mul (ap a) 30)]))
+             (a2 'mov (ap d) 0) (a1 'clr 1)])
+   (avr-shlb d k) (: n (ap d) (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
+   (avr-ldb d base off) (av-at base off 1 @ [bs p q] (catall [bs (av-ldb (ap d) p q)]))
+   (avr-cmpb a b) (reg? b ? (a2 'cp (ap a) (ap b)) (av-cpb 'cp (ap a) (au16 b & 255)))
+
+   ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
+   ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
+   ;; again as 'z). a frame slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
    (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
     (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
        (: b (ap base)
           (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
+             (b != 28 && 0 <= off && off + n <= 64) [(aw-mov 30 b) 30 off]
              (b = 28) [(av-sreg (catall [(aw-mov 30 b) (aw-addk 30 off)])) 30 0]
              [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
    (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])
@@ -270,6 +310,12 @@
                          'sar (catall [(a2 'mov n (n + 1)) (a1 'lsl (n + 1)) (a2 'sbc (n + 1) (n + 1))]))
                    (catall (map (_ \ (op @ 'shl (a1 'lsl (n + 1)) 'shr (a1 'lsr n) 'sar (a1 'asr n))) ^(k - 8)))])))
    ;; by a count in c: r0 counts down, the body skipped into at its test
+   ;; d = a's low byte over b's high, the hi first when d is a, through r0 when d is both
+   (avr-mid d a b)
+    (: dn (ap d) an (ap a) bn (ap b)
+       (? (dn != an) (catall [(a2 'mov dn (bn + 1)) (a2 'mov (dn + 1) an)])
+          (dn != bn) (catall [(a2 'mov (dn + 1) an) (a2 'mov dn (bn + 1))])
+          (catall [(a2 'mov 0 an) (a2 'mov dn (bn + 1)) (a2 'mov (dn + 1) 0)])))
    (avr-shiftv op d c)
     (: n (ap d) body (av-sh1 op n) m #body
        (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (0 - m - 4)]])]))
@@ -344,6 +390,23 @@
           (nom? oi && 16 <= n) (ao oi [(aR n) (aK k)])
           (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)])))
    (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
+   ;; a block of n bytes, a byte a turn through post-increment: the count in a byte register c the
+   ;; loop runs down to zero, a first loop of n % 256 turns (0 is 256) and a 256 after for each
+   ;; whole 256 left, c zero again at each; the count rides r30, set before Z
+   (av-loop c body) (catall [body (a1 'dec c) (ao 'brne [['rel (0 - (#body + 4))]])])
+   (av-count c n) (? (n % 256 != 0) (catall [(ao 'ldi [(aR 30) (aK (n % 256))]) (a2 'mov c 30)])
+                     (c = 1) ()
+                     (a2 'mov c 1))
+   (av-turns c n body) (: t (n % 256 = 0 ? 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
+   ;; copy: Z the source, X the destination, r1 the count, zero again after. X holds no value
+   ;; across a form (moon's pool leaves it out), and lo.l's loisr counts it as written here
+   (avr-blkcpy d s n)
+    (n < 1 ? ()
+       (catall [(av-count 1 n) (aw-mov 30 (ap s)) (aw-mov 26 (ap d))
+                (av-turns 1 n (catall [(ao 'ld [(aR 0) ['ptr "Z+"]]) (ao 'st [['ptr "X+"] (aR 0)])]))]))
+   ;; zero: Z the destination, r0 the count
+   (avr-blkz d n)
+    (n < 1 ? () (catall [(av-count 0 n) (aw-mov 30 (ap d)) (av-turns 0 n (ao 'st [['ptr "Z+"] (aR 1)]))]))
 
    avr-emitters (emsof
         [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmpw 'cp) ('cmpc . avr-cmpw 'cpc) ('test . avr-test)
@@ -360,6 +423,10 @@
           ('shlc . (d \ av-sh1 'shl (ap d))) ('rolc . (d \ : n (ap d) (catall [(a1 'rol n) (a1 'rol (n + 1))])))
           ('shrc . (d \ av-sh1 'shr (ap d))) ('sarc . (d \ av-sh1 'sar (ap d)))
           ('rorc . (d \ : n (ap d) (catall [(a1 'ror (n + 1)) (a1 'ror n)])))
+          ('mid . avr-mid) ('imulb . avr-mulb) ('imulbb . avr-mulbb)
+         ('cmpb . avr-cmpb) ('addb . avr-bop 'add) ('andb . avr-bop 'and) ('orb . avr-bop 'or) ('xorb . avr-bop 'eor)
+         ('subb . avr-subb) ('mulb . avr-mulbl) ('lib . (d \ k \ ab-li (ap d) k)) ('negb . (d \ a1 'neg (ap d)))
+         ('notb . (d \ a1 'com (ap d))) ('shlb . avr-shlb) ('ldb . avr-ldb)
           ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
           ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
           ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)
@@ -367,6 +434,7 @@
           ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
           ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
           ('jmpr . avr-jmpr) ('jmpt . avr-jmpt) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
+          ('blkcpy . avr-blkcpy) ('blkz . avr-blkz)
           ('raw . 1)
           ('ret . (ao 'ret ()))
           ('nop . (le16 0))

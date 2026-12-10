@@ -1,4 +1,4 @@
-// elfbake.c -- image_lay's ELF writer; macho.c is the other
+// elfbake.c -- image_lay, the ELF writer
 #define _GNU_SOURCE
 #include "love.h"
 #include <string.h>
@@ -17,7 +17,7 @@ static int bake_phdr(struct dl_phdr_info *in, size_t sz, void *d) {
 
 // lay the image into .image, which must end the last segment: append where it sits, rewrite
 // its one phdr and shdr, fsync, rename. 0 done, >0 not laid for growth, <0 a failure
-int image_lay_elf(int src, int dst, void const *buf, uintptr_t len, char *win) {
+int image_lay(int src, int dst, void const *buf, uintptr_t len, char *win) {
   ElfW(Ehdr) eh;
   ElfW(Shdr) *sh = NULL;
   ElfW(Phdr) *ph = NULL;

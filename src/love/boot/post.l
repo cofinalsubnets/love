@@ -220,7 +220,7 @@
    (go n r) (jug 0 @ o (dsay o n r (dlevels n r) 0, slurp o))
    go))
 
-(: (chars s) (map s ^#s)                      ; a string is an atom, so map needs the indices
+(: (chars s) (: t (nom? s ? (string s) s) (map t ^#t))   ; a nom by its spelling; a string is an atom, so map needs the indices
    (findsub s sub) (#sub = 0 ? 0 (fsub s sub 0))        ; -1 when absent
    (has? s sub)    (0 <= findsub s sub)
    (starts? s p)   (string? s && string? p ? (sits? s 0 p) (#p <= #s && snip s 0 #p = p ? 1 0))   ; a ?-name owes a bit, and && gives ()
@@ -376,14 +376,13 @@
                'avr 'avr}
    ; uname's machine and a gnu triple's head; () for the embedded targets
    arch-uname {'x64 "x86_64" 'a64 "aarch64" 'rv64 "riscv64" 't32 "armv7l" 't32a "armv7l"}
-   ; main.c pins `love-os` per run off __love_osv: one binary meets five kernels
-   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'macos "Darwin" 'inle "Inle"}
+   ; main.c pins `love-os` per run off __love_osv: one binary meets every kernel
+   os-uname {'linux "Linux" 'freebsd "FreeBSD" 'netbsd "NetBSD" 'dragonfly "DragonFly" 'inle "Inle"}
    ; the kernels' vocabulary likewise, one word per OS
    os-canon {'linux 'linux  'gnu-linux 'linux
              'freebsd 'freebsd  'fbsd 'freebsd
              'netbsd 'netbsd  'nbsd 'netbsd
              'dragonfly 'dragonfly  'dfly 'dragonfly
-             'macos 'macos  'darwin 'macos  'osx 'macos  'macosx 'macos  'mac 'macos
              'inle 'inle}
    osof (os-canon * name)
    ; a nom or string -> the canonical nom, () for an unknown one

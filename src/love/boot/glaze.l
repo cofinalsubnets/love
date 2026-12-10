@@ -672,7 +672,7 @@
                     (op = '?)
                      (: ct (fbk ? (asafe 0 cl <as) (aguard (asafe 0 cl <as)))
                         (ct = 'bad ? 'bad
-                           (: ca (asafe tl 0 <>as)  cb (asafe tl 0 <>>as)      ; the arms are alternatives; either call poisons the sequel
+                           (: ca (asafe tl ct <>as)  cb (asafe tl ct <>>as)    ; each arm follows the test; either call poisons the sequel
                               (ca = 'bad || cb = 'bad ? 'bad (ca || cb)))))
                     (sfq && tl && op = self && #as = a - ni)
                      (aseq cl as @ 'bad 'bad 0)                ; the self back edge
@@ -1739,6 +1739,7 @@
    ; so its raw words need hiding only at a yield: lspark copies the segment into a string, whose bytes
    ; the collector moves whole and never reads
    (lsroom tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['lea 'r10 'sp 0] ['cmp 'r10 'r9] '(br below OVF)]
+   (lsroomS tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['cmp (greg tgt 'sp) 'r9] '(br below DEOPT)]   ; the outer's, on Sp
    ; the switch onto love's stack: sp to Sp aligned down to a slot, the machine sp pushed there, the
    ; anchor on it; a 16-byte slot keeps Sp's offset below it, tagged, in its second word
    (lsenter tgt) (: S (greg tgt 'sp)
@@ -1812,7 +1813,7 @@
                  [['adds A A A] '(br vs DEOPT) ['or A A 1] ['st S 0 A] ['add IP IP (2 * wd tgt)] ['ld T IP 0] ['jmpr T]])
        ls (peep gkn 1 0)
        lsargs (foldl (\ a i (bcat [a [['ld A S (wd tgt * i)] ['test A 1] '(br eq OVF) ['sar A 1] ['push A]]])) () (rangeL 0 k))
-       (ls ? (bcat [(hsave tgt) [['push OVFR]] (saveargsir tgt 4)
+       (ls ? (bcat [(lsroomS tgt) (hsave tgt) [['push OVFR]] (saveargsir tgt 4)             ; room before a word lands below Sp
                     (lsenter tgt) [['lea OVFR 'sp 0]] lsargs                                  ; the anchor holds the machine sp
                     [['call entry] ['add 'sp 'sp (ss * k)] ['ld 'r10 'sp 0] ['lea 'sp 'r10 0]] (restargsir tgt 4) [['pop OVFR]] (hrest tgt)
                     epi
@@ -2950,7 +2951,7 @@
    cache {}
    (memo e mk) (: g (peep cache e 0) (g ? g (: h (mk e) (pin cache e h, h))))
    ; auto-ev: a whole-form lambda -> native (cached), else the base interpreter. a creation hook cannot sit here: pre-macroexpansion
-   ; it would disturb a macro's data args, and the cache would make equal closures ==-identical, against !(== (\ x E) (\ x E))
+   ; it would disturb a macro's data args. equal closures may be == (the bake merges equal code); a mint is the unique name
    ; canon: a free nom respelled by the value it names, toward the canonical spelling ((: add +) reads +, link reads .), so a synonym
    ; meets the recognizers, which read source by name. gv is ala's global read, pinned into gvbox by the hook's first closure; before that the spelling stands
    gvbox {}
@@ -3136,8 +3137,18 @@
            (revcat l acc) (? (two? l) (revcat (cup l) (. (cap l) acc)) acc)
            (rev l) (revcat l ())
            (assoc x l) (? (two? l) (? (= x (cap (cap l))) (cap l) (assoc x (cup l))))
-           (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) 1)
-           (any f l) (? (two? l) (? (f (cap l)) 1 (any f (cup l))) 0)
+           (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) (all f (cup l)) 0)
+                     (string? l) (allc f (tally l) l)
+                     (nom? l) (: t (string l) (allc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     1)
+           (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) 1 (any f (cup l)))
+                     (string? l) (anyc f (tally l) l)
+                     (nom? l) (: t (string l) (anyc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     0)
            (zip a b) (? (two? a) (? (two? b) (. (. (cap a) (cap b)) (zip (cup a) (cup b)))))
            (drop n l) (? n (drop (- n 1) (cup l)) l)
            (take n l) (? n (? (two? l) (. (cap l) (take (- n 1) (cup l)))))

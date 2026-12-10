@@ -37,12 +37,12 @@
    ; the lead and below the last frame's
    (song! _) (: sng (pd-at 'song)
      (? sng (: h (sng 'h) l0 (horn-lag h) ld (song-lead-of (pace! (pd-at 'pace)))
-              _ (song-fill h ld (_ \ (cite 'apartment 'apartment-song-feed) sng))
+              _ (song-fill h ld (_ \ stones-song-feed sng))
               lw (pd-at 'full && l0 * 2 < ld && l0 < pd-at 'l0)
               (pins pd-at 'l0 l0 'full (pd-at 'full || ld <= horn-lag h), lw))
         (pd-at 'pace) 0
         (: hn (horn song-rate 2 @ q (nom? q ? () q))
-           _ (pins pd-at 'pace (pin (pacer ()) 'gap pd-gap) 'song (hn ? ((cite 'apartment 'apartment-song-new) hn (wheel (clock 0)))))
+           _ (pins pd-at 'pace (pin (pacer ()) 'gap pd-gap) 'song (hn ? (stones-song-new hn (wheel (clock 0)))))
            (song! ()))))
    ; ..sized again for step i: the kept sky is the old size's
    (pd-size st i) (: d (pd-dims (pd-scales i))

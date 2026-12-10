@@ -109,6 +109,9 @@ static char const src_crewlist[] =
 #include "crewlist.h"
 ;
 
+// COM1 for a firmware's guest, where the seat has one (x64)
+__attribute__((weak)) void serial_guest(void) { }
+
 void kmain(void) {
 #if defined(__x86_64__)
  // before any other C: a struct copy may be movups, a silent triple fault while SSE is masked
@@ -122,14 +125,16 @@ void kmain(void) {
  // a guest of the firmware keeps its interrupts, tables and devices: theirs, not ours
  bool guest = kboot.efi_st != 0;
  if (!guest) archinit();
+ k_cpu_fast();
  // the door's date, else the RTC, reachable once archinit has mapped it
  if (!kboot.date) kboot.date = k_rtc();
- if (!guest) serial_init();
+ if (!guest) serial_init(); else serial_guest();
  // only meminit is required: without fbinit or cbinit the kernel runs on serial alone
  if (meminit()) {
   if (fbinit()) cbinit();        // the framebuffer console
  // kmallocw memory, so pa = va - khhdm holds for everything the device reads
-  if (!guest) k_blk_init(kmallocwa(b2w(320), 16));
+  if (!guest) k_blk_init(kmallocwa(b2w(320), 16)), k_nvme_init(kmallocwa(b2w(24576), 4096));
+  else k_efi_disk_init();
  // hda: rings, buffer list and position buffer in one 128-aligned block; the sample ring apart
   if (!guest) k_hda_init(kmallocwa(b2w(3840), 128));
  // baked_pick reads the transpose's re-based image as the hosted start does; NULL bakes the egg

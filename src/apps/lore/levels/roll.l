@@ -72,7 +72,7 @@
 ;     heeded the spot goes after the roller, faster the more it heeds it, from a walk after a
 ;     brush to at once past nine tenths. then it holds it: over half a minute the beam and its
 ;     spot fade, the circle grows into a sun or a moon, thrown, whose light comes from where it
-;     hung, and the mist and the ambient turn to colours across the wheel from the roller's.
+;     hung, and the land and the mist turn to colours across the wheel from the roller's.
 ;     its spot a moving light ---
 (: beam-feat
    (:
@@ -89,20 +89,20 @@
      ; ..the roller's colour, as it shows in the light, of a hue h
      (hue! st h) (player-of st @ () () b (pin b 'hue (tint h 0.9 1.0)))
      ; ..the fall, thrown when the beam holds the roller from a spot at P: a sun or a moon, its
-     ;   way up from P to the circle, the mist's hue and the ambient's on either side of the one
-     ;   across from the roller's, a sun's bright and its light warm, a moon's dim and cold
+     ;   way up from P to the circle, the land's own colour and the mist's about the hue across
+     ;   from the roller's, its light near white: a sun's bright and warm, a moon's dim and cold
      (fall! st s P) (: bm (placed st 'beam 0 'data) sf (st 'sc 'surf) lx (sf 'lx) lz (sf 'lz) O (peep s 'o P)
        a (c- [(near-to (O 0) (P 0) lx) (bm 'h) (near-to (O 1) (P 1) lz)] [(P 0) (land-under st (P 0) (P 1)) (P 1)]) u (c* (1.0 / sqrt (dot a a)) a)
        g (clock 0 % 1000003) day (hash01 (g + 3) < 0.5) hc (s 'hue + 0.5)
-       hs (hc + 0.16 * (hash01 (g + 5) - 0.5)) hg (hc + 0.3 * (hash01 (g + 9) - 0.5))
+       hs (hc + 0.16 * (hash01 (g + 5) - 0.5)) hl (hc + 0.1 * (hash01 (g + 9) - 0.5))
        ; ..and the sky over it of a hue of its own off the land's, across, a third or a quarter
        ;   round, or beside it: by day bright, paler low down, its clouds near white; by night
        ;   dark, its clouds that hue; clouds as thrown, and as they lie at an hour thrown
        hk (hs + [0.5 0.3333 -0.3333 0.25 -0.25 0.0833 -0.0833] (int (7.0 * hash01 (g + 13))))
        cv (['clear 'partly 'partly 'mostly] (int (4.0 * hash01 (g + 17)))) hr (24.0 * hash01 (g + 21))
        (pin s 'fall {'t (s 't) 'day day 'd u
-                     'mist (day ? (tint hs 0.7 0.65) (tint hs 0.9 0.14)) 'amb (day ? (tint hg 0.7 0.3) (tint hg 0.9 0.08))
-                     'c (day ? (tint hs 0.85 1.2) (tint hk 0.7 0.5))
+                     'mist (day ? (tint hs 0.7 0.65) (tint hs 0.9 0.14)) 'land (tint hl 0.85 1.74)
+                     'amb (day ? [0.2 0.2 0.2] [0.04 0.045 0.05]) 'c (day ? [0.74 0.7 0.63] [0.3 0.33 0.37])
                      'mid (day ? (tint hk 0.35 1.1) (tint hk 0.5 0.1)) 'top (day ? (tint hk 0.65 0.85) (tint hk 0.7 0.05))
                      'cloud (day ? (tint hk 0.1 1.0) (tint hk 0.5 1.0)) 'cover cv 'hour hr}))
      ; ..how far through its fall the beam is, 0 before
@@ -175,7 +175,7 @@
        (? (!(tablet? bm) || !(tablet? s) || !(tablet? sf) || fallen s >= 1.0) ()
           (: lx (sf 'lx) lz (sf 'lz) r (bm 'r) x (s 'p 0) z (s 'p 1) O (peep s 'o (s 'p)) fk (fallen s)
              D [(near-to (O 0) x lx) (bm 'h) (near-to (O 1) z lz)] a (c- [x (land-under st x z) z] D) L (sqrt (dot a a))
-             [{'at D 'c (c* ((1.0 - fk) * 1.36 * L * L) (bm 'c)) 'r (2.0 * L) 'aim a 'cone [(atan (0.75 * r / L)) (atan (1.25 * r / L))]}])))
+             [{'at D 'fade (1.0 - fk) 'c (c* ((1.0 - fk) * 1.36 * L * L) (bm 'c)) 'r (2.0 * L) 'aim a 'cone [(atan (0.75 * r / L)) (atan (1.25 * r / L))]}])))
      ; ..the air as far through the fall as it is, from the level's own to the fall's; the sky
      ;   coming out from behind the mist's colour in steps, its foot the mist's so the land
      ;   meets it; its sun where the light comes from, kept down for a moon so the stars come
@@ -185,11 +185,11 @@
        (? (!(tablet? fl)) ()
           (: lv (st 'lvl) k (fallen s) ml (lv 'moonlight) (mix a b) (map (j \ a j + k * (b j - a j)) ^3)
              q (floor (sky-steps * k) / sky-steps)
-             m0 (lv 'mist 'c) d (fl 'd) mm (mix m0 (fl 'mist)) foot (map (j \ -(log (1.0 - min 0.99 (m0 j + q * (fl 'mist j - m0 j)))) / 1.5) ^3)
-             {'mist mm 'ambient (mix (peep lv 'ambient [0.0 0.0 0.0]) (fl 'amb))
+             m0 (lv 'mist 'c) d (fl 'd) mm (mix m0 (fl 'mist)) foot (map (j \ -(log (1.0 - min 0.99 (fl 'mist j))) / 1.5) ^3)
+             {'mist mm 'ambient (mix (peep lv 'ambient [0.0 0.0 0.0]) (fl 'amb)) 'land (mix [1.0 1.0 1.0] (fl 'land))
               'moon [(mix (ml 'd) d) (mix (ml 'c) (fl 'c))]
               'sky {'sun (fl 'day ? d [(d 0) -0.25 (d 2)]) 'cover (fl 'cover) 'dye (fl 'cloud)
-                    'gradient [foot (fl 'mid) (fl 'top)] 'disc 0.0 'veil (1.0 - q) 'hour (fl 'hour)}})))
+                    'gradient [foot (fl 'mid) (fl 'top)] 'disc 0.0 'veil (1.0 - k) 'hour (fl 'hour)}})))
      ; ..four tones over a root thrown once, justly: in the hollow a minor seventh, 10:12:15:18;
      ;   out of it the seventh glides up to the octave, 10:12:15:20; and as the land takes its
      ;   colours the third goes major with it, 4:5:6:8. each tone's phase run on from the last

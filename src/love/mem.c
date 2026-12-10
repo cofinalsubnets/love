@@ -48,16 +48,17 @@ static bool slot_fit(uintptr_t len, intptr_t o, intptr_t w, intptr_t s, uintptr_
  if (room < (uintptr_t) w) return false;
  return n - 1 <= (room - (uintptr_t) w) / (uintptr_t) s; }
 
-// object and complex trays never go down a byte at a time
+// object and complex trays never go down a byte at a time; a vat goes as its tray
 static bool numtray(word x) {
- return trayp(x) && (tray(x)->type == love_Z || tray(x)->type == love_R); }
+ struct tray *t = tray_of(x);
+ return t && (t->type == love_Z || t->type == love_R); }
 
 static lvm(lvm_pinv) {
  word c = Sp[0], out = ZeroPoint;
  if (caskp(c) && charmp(Sp[1]) && charmp(Sp[2])
      && charmp(Sp[3]) && numtray(Sp[4])) {
   intptr_t o = getcharm(Sp[1]), w = getcharm(Sp[2]), s = getcharm(Sp[3]);
-  struct tray *v = tray(Sp[4]);
+  struct tray *v = tray_of(Sp[4]);
   uintptr_t n = tray_nelem(v);
   struct str *st = cask(c)->str;
   if (slot_fit(st->len, o, w, s, n)) {
@@ -73,7 +74,7 @@ static lvm(lvm_pinf) {
  word c = Sp[0], out = ZeroPoint;
  if (caskp(c) && charmp(Sp[1]) && charmp(Sp[2]) && numtray(Sp[3])) {
   intptr_t o = getcharm(Sp[1]), s = getcharm(Sp[2]);
-  struct tray *v = tray(Sp[3]);
+  struct tray *v = tray_of(Sp[3]);
   uintptr_t n = tray_nelem(v);
   struct str *st = cask(c)->str;
   if (slot_fit(st->len, o, 4, s, n)) {

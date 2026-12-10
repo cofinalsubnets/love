@@ -17,8 +17,8 @@
    (tp? ('p . v . _) s) (v = s)
    (tkw? ('kw . v . _) k) (v = k)
    (idv? ('id . v . _) s) (v = s)
-   (idat? ts) (two? ts && tkk <ts = 'id)         ; an identifier heads ts
-   (strat? ts) (two? ts && tkk <ts = 'str)
+   (idat? (tk . _)) (tkk tk = 'id)         ; an identifier heads ts
+   (strat? (tk . _)) (tkk tk = 'str)
    cx-door {}                                       ; cgram.l's parse, laid after this file
    ; -- where a refusal stood --
    ; cpp's spans ((index file)..) ride a marker token at the head; raw lexer output reads ().
@@ -1739,11 +1739,12 @@
                    (sfits n (tmlong tm)) 'long
                    (n < (2 ** 63) ? 'llong 'ullong))
    ; a const float expression -> its gem | 'bad; gen.l's ffold is the image-time twin
-   (fcfold tm e)
+   (fcfold tm e) (atom? e ? 'bad (cfold tm e @ iv (cint? iv ? (0.0 + iv) (fcfold1 tm e))))
+   ; e's double once cfold has said it is no integer: a cast's fold asks this of its operand, its
+   ; own cfold of it already made, so a tower of casts folds each level once
+   (fcfold1 tm e)
     (atom? e ? 'bad
-       (cfold tm e @ iv
-          (? (cint? iv) (0.0 + iv)
-             (<e = 'flo) (0.0 + <>e)
+          (? (<e = 'flo) (0.0 + <>e)
              (<e = 'flq) (0.0 + cflo <>e)
              (<e = 'cast) (elem <>e '(double float ldouble) ? (fcfold tm <>>e) 'bad)
              (<e = 'un) (fcfold tm <>>e @ v
@@ -1754,7 +1755,7 @@
                     (op = '+) (a + b) (op = '-) (a - b) (op = '*) (a * b)
                     (op = '/) (b = 0.0 ? 'bad (a / b))
                     'bad))
-             'bad)))
+             'bad))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
    ; a finite double truncated toward zero, exactly at any size: past ceil's reach, an integral
    ; double halves exactly. an infinity or nan (undefined in C) takes ceil's answer, never halving
@@ -1798,7 +1799,7 @@
                              (ptr? ty) (wr (tmptr tm = 8 ? 'ulong 'uint) <r)
                              r)                       ; a type this fold does not know: the value rides
                  !(ity? ty) ()
-                 (fcfold tm <>>e @ f
+                 (fcfold1 tm <>>e @ f
                     (? (f = 'bad) ()
                        (ty = 'bool) [(f = 0.0 ? 0 1) 'bool]   ; to _Bool is a compare, never a truncation
                        (wr ty (ftrunc f))))))           ; and every other one truncates toward zero
@@ -1840,7 +1841,7 @@
              (charm? v && v <= 0 ? (blame r4 (strat? r2 ? "static assertion failed: \(tkv <r2)"
                                                          "static assertion failed"))
                 ['(tdef) >r4]))))
-   (sassert? ts) (two? ts && idv? <ts "_Static_assert")
+   (sassert? (tk . _)) (idv? tk "_Static_assert")
 
    ; decl := type [dtor [= asn] (, dtor [= asn])*] ;
    ; a local's __attribute__((cleanup(f))) comes off its tokens first, and the block gets
@@ -2127,7 +2128,7 @@
                          ())))))))
    ; a label is a flat marker a block splices beside its statement. an arm has no list, so it
    ; takes the marker run with the statement under it as one block.
-   (markerp s) (two? s && elem <s '(lbl case dflt))
+   (markerp (h . _)) (elem h '(lbl case dflt))
    (parm ps ts)
     ((: (go ts acc)
         (pstmt ps ts @ r
@@ -2326,7 +2327,7 @@
    (qslot ent q) (0 < q ? (take 6 (ent + drop #ent '(() () () () 0 ())) + [q]) ent)
    ; params := void | type '*'* id (, ..)* [, ...]   -> (entries rest variadic?)
    (pparams ps ts acc)
-    (? (peekp ts ")") [(rev acc) >ts ()]
+    (? (peekp ts ")") [(rev acc) >ts (atom? acc ? -1 ())]   ; () is no prototype: -1, false as a test
        (two? ts && tkw? <ts 'void && peekp >ts ")") [() >>ts ()]
        !(tyat? ps ts) ()
        (pbty ps ts @ br

@@ -42,10 +42,31 @@ const at = async (p) => {
   catch (e) { if (e?.name !== 'TypeMismatchError') throw e; }
   return ['d', await d.getDirectoryHandle(n)]; };
 
-// an open file: a reader keeps the File it opened, a writer a writable stream -- or, where
-// the browser has none (Safari's private storage), the sync access handle this worker may hold
+// an open file: its path's node, which every handle on the path shares, and whether it
+// writes. a stream's bytes reach the file whole only at its close, so the node keeps them
+// meanwhile -- each write in order, and where a truncate cut -- and a read lays them over
+// the file as it was: a read sees every write before it, through any handle, as posix has
+// it. past `held` bytes kept, the stream lands and opens again. where the browser has no
+// stream (Safari's private storage) the node holds the sync access handle, which writes in place
 let next = 1;
-const files = new Map();
+const files = new Map(), nodes = new Map(), held = 16 << 20;
+const node = (key, fh) => {
+  if (!nodes.has(key)) nodes.set(key, { key, fh, refs: 0, writers: 0, w: null, sync: null,
+                                        ext: [], held: 0, size: 0, cut: Infinity, base: null });
+  return nodes.get(key); };
+// ..the file as it last landed, and the size a reader sees
+const base = async (nd) => nd.base ??= await nd.fh.getFile();
+const size = async (nd) => nd.sync ? nd.sync.getSize() : nd.w ? nd.size : (await base(nd)).size;
+// ..its stream's bytes landed: the file holds them all, and the node keeps none
+const land = async (nd, again) => {
+  await nd.w.close();
+  nd.ext = [], nd.held = 0, nd.cut = Infinity, nd.base = null;
+  nd.w = again ? await nd.fh.createWritable({ keepExistingData: true }) : null; };
+const cut = async (nd, n) => {
+  if (nd.sync) { nd.sync.truncate(n); return; }
+  await nd.w.truncate(n);
+  nd.size = n, nd.cut = Math.min(nd.cut, n);
+  nd.ext = nd.ext.filter((e) => e.off < n).map((e) => e.off + e.b.length > n ? { off: e.off, b: e.b.subarray(0, n - e.off) } : e); };
 const open = async (p, m) => {
   const [d, n] = await parent(p);
   if (n === undefined) return -E.EISDIR;
@@ -55,57 +76,78 @@ const open = async (p, m) => {
   catch (e) {
     if (e?.name !== 'TypeMismatchError') throw e;
     return -E.EISDIR; }
-  const f = { fh, file: null, w: null, sync: null, size: 0 };
-  if (m !== 'r') {
-    f.size = m === 'w' ? 0 : (await fh.getFile()).size;
-    if (fh.createWritable) f.w = await fh.createWritable({ keepExistingData: m !== 'w' });
-    else if (fh.createSyncAccessHandle) { f.sync = await fh.createSyncAccessHandle(); if (m === 'w') f.sync.truncate(0); }
-    else return -E.EACCES; }
-  files.set(next, f);
+  const nd = node(names(p).join('/'), fh), wr = m !== 'r';
+  nd.refs++;
+  try {
+    if (wr && !nd.w && !nd.sync) {
+      if (fh.createWritable) nd.size = (await base(nd)).size, nd.w = await fh.createWritable({ keepExistingData: true });
+      else if (fh.createSyncAccessHandle) nd.sync = await fh.createSyncAccessHandle();
+      else return --nd.refs || nodes.delete(nd.key), -E.EACCES; }
+    if (m === 'w') await cut(nd, 0); }
+  catch (e) {
+    if (wr && !nd.writers) { if (nd.w) await nd.w.abort?.(); nd.sync?.close(); nd.w = nd.sync = null; }
+    if (!--nd.refs) nodes.delete(nd.key);
+    throw e; }
+  if (wr) nd.writers++;
+  files.set(next, { nd, wr });
   return next++; };
-const file = async (f) => f.file ??= await f.fh.getFile();
 
 const win = (ring) => new Uint8Array(ring, host_at, host_win);
 const ops = {
   stat: async (q, ring, f64) => {
     const [k, h] = await at(q.path);
     if (k === 'd') { f64[1] = 0, f64[2] = 0, f64[3] = 0o40755; return 0; }
-    const fl = await h.getFile();
-    f64[1] = fl.size, f64[2] = fl.lastModified, f64[3] = 0o100644;
+    const fl = await h.getFile(), nd = nodes.get(names(q.path).join('/'));
+    f64[1] = nd ? await size(nd) : fl.size, f64[2] = fl.lastModified, f64[3] = 0o100644;
     return 0; },
   open: (q) => open(q.path, q.m),
+  // ..the file as it landed, cut where a truncate cut it, and every kept write over it
   pread: async (q, ring) => {
     const f = files.get(q.h);
     if (!f) return -E.EBADF;
-    if (f.sync) { const b = win(ring).subarray(0, q.n); return f.sync.read(b, { at: q.off }); }
-    const fl = await file(f), b = new Uint8Array(await fl.slice(q.off, q.off + q.n).arrayBuffer());
-    win(ring).set(b);
-    return b.length; },
+    const nd = f.nd, w = win(ring);
+    if (nd.sync) return nd.sync.read(w.subarray(0, q.n), { at: q.off });
+    if (!nd.w) {
+      const b = new Uint8Array(await (await base(nd)).slice(q.off, q.off + q.n).arrayBuffer());
+      w.set(b);
+      return b.length; }
+    const n = Math.max(0, Math.min(q.n, nd.size - q.off)), out = w.subarray(0, n);
+    out.fill(0);
+    const fl = await base(nd), top = Math.min(fl.size, nd.cut, q.off + n);
+    if (top > q.off) out.set(new Uint8Array(await fl.slice(q.off, top).arrayBuffer()));
+    for (const e of nd.ext) {
+      const a = Math.max(e.off, q.off), z = Math.min(e.off + e.b.length, q.off + n);
+      if (a < z) out.set(e.b.subarray(a - e.off, z - e.off), a - q.off); }
+    return n; },
   pwrite: async (q, ring) => {
     const f = files.get(q.h);
-    if (!f || !(f.w || f.sync)) return -E.EBADF;
-    const b = win(ring).slice(0, q.n);
-    if (f.sync) f.sync.write(b, { at: q.off });
-    else await f.w.write({ type: 'write', position: q.off, data: b });
-    f.size = Math.max(f.size, q.off + q.n);
+    if (!f || !f.wr) return -E.EBADF;
+    const nd = f.nd, b = win(ring).slice(0, q.n);
+    if (nd.sync) { nd.sync.write(b, { at: q.off }); return q.n; }
+    await nd.w.write({ type: 'write', position: q.off, data: b });
+    nd.ext.push({ off: q.off, b }), nd.held += q.n, nd.size = Math.max(nd.size, q.off + q.n);
+    if (nd.held > held) await land(nd, true);
     return q.n; },
   trunc: async (q) => {
     const f = files.get(q.h);
-    if (!f || !(f.w || f.sync)) return -E.EBADF;
-    if (f.sync) f.sync.truncate(q.n); else await f.w.truncate(q.n);
-    f.size = q.n;
+    if (!f || !f.wr) return -E.EBADF;
+    await cut(f.nd, q.n);
     return 0; },
+  // ..the last writer's close lands the bytes, whole
   close: async (q) => {
     const f = files.get(q.h);
     if (!f) return -E.EBADF;
     files.delete(q.h);
-    if (f.sync) { f.sync.flush(); f.sync.close(); }
-    if (f.w) await f.w.close();                            // the bytes land here, whole
+    const nd = f.nd;
+    if (f.wr && !--nd.writers) {
+      if (nd.sync) { nd.sync.flush(); nd.sync.close(); nd.sync = null; nd.base = null; }
+      if (nd.w) await land(nd, false); }
+    if (!--nd.refs) nodes.delete(nd.key);
     return 0; },
   fstat: async (q, ring, f64) => {
     const f = files.get(q.h);
     if (!f) return -E.EBADF;
-    f64[1] = f.w || f.sync ? (f.sync ? f.sync.getSize() : f.size) : (await file(f)).size;
+    f64[1] = await size(f.nd);
     f64[2] = Date.now(), f64[3] = 0o100644;
     return 0; },
   // the listing, a kind byte, the name and a NUL each, sorted so it reads the same twice;
@@ -193,7 +235,7 @@ const take = (m) => {
     const on = (q) => { ready = ready.then(() => serve(q, lane)); };
     isNode ? port.on('message', on) : port.addEventListener('message', (e) => on(e.data));
     port.start?.(); }
-  if ('root' in m) ready = ready.then(async () => { files.clear(); root = await rooted(m.root); });
+  if ('root' in m) ready = ready.then(async () => { files.clear(); nodes.clear(); root = await rooted(m.root); });
   if (m.put) ready = ready.then(() => put(m.put, m.bytes))
     .then(() => self_.postMessage({ put: m.put }), (e) => self_.postMessage({ put: m.put, error: String(e?.message ?? e) })); };
 if (self_) isNode ? self_.on('message', take) : self_.addEventListener('message', (e) => take(e.data));

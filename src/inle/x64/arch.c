@@ -49,8 +49,8 @@ void k_exception(struct k_frame *fr) {
 // touching nothing but I/O ports. input rides IRQ4 into kb_int's queue, bytes verbatim
 #define COM1 0x3f8
 
-// once from kmain, after archinit (the IDT is live)
-void serial_init(void) {
+// 115200 8N1 with the FIFO on, then ier
+static void serial_line(uint8_t ier) {
   k_outb(COM1 + 1, 0x00);    // interrupts off while configuring
   k_outb(COM1 + 3, 0x80);    // DLAB: address the divisor latch
   k_outb(COM1 + 0, 0x01);    // divisor low  = 1  -> 115200 baud
@@ -58,7 +58,12 @@ void serial_init(void) {
   k_outb(COM1 + 3, 0x03);    // 8 bits, no parity, 1 stop; DLAB off
   k_outb(COM1 + 2, 0xc7);    // FIFO: enable, clear, 14-byte threshold
   k_outb(COM1 + 4, 0x0b);    // DTR, RTS, OUT2 (OUT2 gates the IRQ line)
-  k_outb(COM1 + 1, 0x01); }  // IER: interrupt when receive data arrives
+  k_outb(COM1 + 1, ier); }
+
+// once from kmain, after archinit (the IDT is live): an interrupt when receive data arrives
+void serial_init(void) { serial_line(0x01); }
+// a firmware's guest: the same line, no interrupt, since the firmware owns them
+void serial_guest(void) { serial_line(0x00); }
 
 // the mc146818 RTC: no door answers a boot date, so (clock 0) is a date only through this.
 // -> unix seconds, or 0 when the chip says nothing
@@ -89,10 +94,15 @@ uint64_t k_rtc(void) {
   return (uint64_t) (civil_days(2000 + (int64_t) y, mo, d) * 86400
                      + h * 3600 + mi * 60 + s); }
 
+// a port that once never came ready is left alone: each byte would wait the bound out
+static bool serial_dead;
 void serial_putc(int c) {
+  if (serial_dead) return;
   if (c == '\n') serial_putc('\r');
   // bounded, so an absent or wedged port cannot hang output
-  for (int i = 0; i < 100000 && !(k_inb(COM1 + 5) & 0x20); i++) {}
+  int i = 0;
+  while (i < 100000 && !(k_inb(COM1 + 5) & 0x20)) i++;
+  if (i == 100000) { serial_dead = true; return; }
   k_outb(COM1, (uint8_t) c); }
 
 // IRQ4, from uart_isr: one interrupt can cover several bytes, so drain the FIFO
@@ -123,3 +133,44 @@ void k_fault_trigger(intptr_t n) {
     default:  // #UD: invalid opcode
       k_ud2();
       break; } }
+
+// the clock the firmware left: an intel cpu it parks low runs the menu and the shell at a crawl,
+// so the top ratio is asked, by hwp's request where the firmware turned hwp on, else eist's
+// perf_ctl. a hypervisor's cpu, or one with neither, is left as found
+static uint32_t k_cpu_was, k_cpu_ask, k_cpu_nom;    // ratios: found, asked (0 untouched), nominal
+static void k_cpuid4(uint32_t l, uint32_t r[4]) {
+  asm volatile ("cpuid" : "=a"(r[0]), "=b"(r[1]), "=c"(r[2]), "=d"(r[3]) : "0"(l), "2"(0)); }
+void k_cpu_fast(void) {
+  uint32_t r[4], six[4];
+  k_cpuid4(0, r);
+  if (r[0] < 6 || r[1] != 0x756e6547 || r[3] != 0x49656e69 || r[2] != 0x6c65746e) return;   // GenuineIntel
+  k_cpuid4(1, r);
+  if ((r[0] >> 8 & 15) != 6 || r[2] >> 31 || !(r[2] >> 7 & 1)) return;   // family 6, no hypervisor, eist
+  k_cpuid4(6, six);
+  if (!(six[2] & 1)) return;                          // aperf/mperf, for the report
+  k_cpu_nom = k_rdmsr(0xce) >> 8 & 0xff;              // platform_info: the nominal ratio
+  k_cpu_was = k_rdmsr(0x198) >> 8 & 0xff;             // perf_status
+  if (six[0] >> 7 & 1 && k_rdmsr(0x770) & 1) {        // hwp on: min = max = its highest, epp 0
+    uint32_t hi = k_rdmsr(0x771) & 0xff;
+    if (hi) k_wrmsr(0x774, hi | hi << 8), k_cpu_ask = hi;
+    return; }
+  uint64_t misc = k_rdmsr(0x1a0);
+  if (!(misc >> 16 & 1)) {                            // eist off: on, unless the firmware locked it
+    if (misc >> 20 & 1) return;
+    k_wrmsr(0x1a0, misc |= 1ull << 16); }
+  uint32_t top = k_cpu_nom;
+  if (!(misc >> 38 & 1)) {                            // turbo allowed: the one-core limit
+    uint32_t t = k_rdmsr(0x1ad) & 0xff;
+    if (t > top) top = t; }
+  if (top) k_wrmsr(0x199, (k_rdmsr(0x199) & ~0xffffull) | top << 8), k_cpu_ask = top; }
+
+// (cpu-clock ()): the clock as it runs, measured over 20 ms of spin -> (mhz found asked nominal) | ()
+long k_cpu_state(uint32_t out[4]) {
+  if (!k_cpu_nom) return -1;
+  uint64_t const t = k_rdtsc(), a = k_rdmsr(0xe8), m = k_rdmsr(0xe7);
+  uint64_t const span = kboot.tsc_khz ? kboot.tsc_khz * 20 : (uint64_t) k_cpu_nom * 2000000;
+  while (k_rdtsc() - t < span) asm volatile ("pause");
+  uint64_t const da = k_rdmsr(0xe8) - a, dm = k_rdmsr(0xe7) - m;
+  out[0] = dm ? (uint32_t) (da * 100 * k_cpu_nom / dm) : 0;   // mperf runs at the nominal ratio, 100 MHz a step
+  out[1] = k_cpu_was, out[2] = k_cpu_ask, out[3] = k_cpu_nom;
+  return 0; }
