@@ -2670,15 +2670,33 @@
            t (offs 0) t1 (offs 1)
            ; a short jump grows once its label leaves rel8's reach (another section lies a stride
            ; off), this text, or turns global; a short immediate once its value leaves imm8 or is
-           ; no constant. neither shrinks, and neither is asked until the pads hold
-           (grow f) (t1 (show (f 2)) @ d (charm? d && (nelem (show (f 2)) (st 'globl)) && fits8 (d - (t1 (f 6) + 2)) ? [f]
-                                           (pin ch 'g 1, [[(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)]])))
+           ; no constant. neither shrinks, and neither is asked until the pads hold.
+           ; a section's jumps are asked in order, as gas does: s the bytes grown ahead this pass,
+           ; a label behind at its new place, one ahead moved by s less what each pad between takes
+           (walk nm)
+            (: fs (rev <>>(secs nm)) nl {}
+               al (: (go l off acc) (atom? l ? acc
+                                       (go >l (off + fsz <l off) (elem <(<l) '(align dalign) ? ([off (<l 1)] . acc) acc)))
+                     (go fs 0 ()))
+               (ahead tl s off) (foldl (\ s2 p (off < p 0 && p 0 <= tl ? (s2 - (s2 % (p 1))) s2)) s al)
+               (go l off s acc)
+                (atom? l ? acc
+                   (: f <l z (fsz f off)
+                      (? (<f = 'label) (pin nl (show (f 1)) (off + s), go >l (off + z) s (f . acc))
+                         (elem <f '(align dalign)) (go >l (off + z) (s + fsz f (off + s) - z) (f . acc))
+                         (<f = 'jx && f 5 = 2)
+                          (: lb (show (f 2)) tl (t lb)
+                             same (charm? tl && charm? (t1 lb) && t1 lb - t1 (f 6) = tl - t (f 6))
+                             tg (peep nl lb () @ b (charm? b ? b (charm? tl ? (tl + ahead tl s off) 0)))
+                             (same && nelem lb (st 'globl) && fits8 (tg - (off + s + 2)) ?
+                                (go >l (off + z) s (f . acc))
+                                (pin ch 'g 1, go >l (off + z) (s + f 4 - 2) ([(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)] . acc))))
+                         (<f = 'imx) (go >l (off + z) s (grim f + acc))     ; grim answers stored order, reversed
+                         (go >l (off + z) s (f . acc)))))
+               (go fs 0 0 ()))
            (grim f) (trap (_ \ (fits8 (skv f t))) 0 (\ _ _ 0) @ ok
                        (ok ? [f] (pin ch 'g 1, [['wordx (f 1) (f 5) (f 6)] ['raw (snip (f 2) 0 (f 3) + [(f 4)] + snip (f 2) (f 3 + 1) #(f 2))]])))
-           (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (catmap (f \ (? (two? f && <f = 'jx && f 5 = 2) (grow f)
-                                                                                     (two? f && <f = 'imx) (grim f)
-                                                                                     [f])) <>>r)])))
-                            0 (st 'order))
+           (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (walk nm)]))) 0 (st 'order))
            (again _) (n > 64 ? (scare 'gas-skip-settle src) (settle (n + 1)))
            (foldl (\ _ nm (: r (secs nm)
                              fs (map (f \ (? (skip? f)
