@@ -694,14 +694,14 @@
       !(= (peep (assemble 'x64   (coreir 'x64   '(x) '(+ x 1) (deoptir 'x64 0))) 'bytes 0)
           (peep (assemble 'a64 (coreir 'a64 '(x) '(+ x 1) (deoptir 'a64 0))) 'bytes 0))       ; per-target codegen differs
       ; call-out bridge: the drive IR lays for a64 too, and differs from x64
-      (< 0 (tally (peep (assemble 'a64 (calloutir 'a64 '+ 'i)) 'bytes 0)))                         ; global-F sum-over-(F i)
-      (< 0 (tally (peep (assemble 'a64 (calloutframeir 'a64 1 0 2 '+ 'i)) 'bytes 0)))              ; frame F@1 N@0 arity 2
-      !(= (peep (assemble 'x64   (calloutir 'x64 '+ 'i)) 'bytes 0)
-          (peep (assemble 'a64 (calloutir 'a64 '+ 'i)) 'bytes 0))                                  ; per-target callout codegen differs
-      !(= (peep (assemble 'x64 (calloutir 'x64 '+ 'i)) 'bytes 0)
-          (peep (assemble 'x64 (calloutir 'x64 '* 'i)) 'bytes 0))                                      ; the * fold lays differently from + (mulo accumulator)
-      !(= (peep (assemble 'x64 (calloutir 'x64 '+ 'i)) 'bytes 0)
-          (peep (assemble 'x64 (calloutir 'x64 '+ '(* i i))) 'bytes 0))                                ; a computed arg (F (* i i)) lays differently from bare (F i)
+      (< 0 (tally (peep (assemble 'a64 (calloutir 'a64 '+ 'i '<)) 'bytes 0)))                         ; global-F sum-over-(F i)
+      (< 0 (tally (peep (assemble 'a64 (calloutframeir 'a64 1 0 2 '+ 'i '<)) 'bytes 0)))              ; frame F@1 N@0 arity 2
+      !(= (peep (assemble 'x64   (calloutir 'x64 '+ 'i '<)) 'bytes 0)
+          (peep (assemble 'a64 (calloutir 'a64 '+ 'i '<)) 'bytes 0))                                  ; per-target callout codegen differs
+      !(= (peep (assemble 'x64 (calloutir 'x64 '+ 'i '<)) 'bytes 0)
+          (peep (assemble 'x64 (calloutir 'x64 '* 'i '<)) 'bytes 0))                                      ; the * fold lays differently from + (mulo accumulator)
+      !(= (peep (assemble 'x64 (calloutir 'x64 '+ 'i '<)) 'bytes 0)
+          (peep (assemble 'x64 (calloutir 'x64 '+ '(* i i) '<)) 'bytes 0))                                ; a computed arg (F (* i i)) lays differently from bare (F i)
       ; group lane (jitgroupir): mutually recursive first-order integer fns
       (55 = ((jitgroupir [(. '(fib n) '(? (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))] 'fib 'x64) 10))
       (= ((ev '(: (fib n) (? (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))) fib)) 25)
@@ -759,7 +759,7 @@
                 (mkhir 'a64 '(fib) 'fib '(n) '(? (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))])) 'bytes 0)))
       ; rv64: every lane assembles
       (< 0 (tally (peep (assemble 'rv64 (coreir 'rv64 '(x y) '(+ (* x x) y) (deoptir 'rv64 1))) 'bytes 0)))
-      (< 0 (tally (peep (assemble 'rv64 (calloutir 'rv64 '+ 'i)) 'bytes 0)))
+      (< 0 (tally (peep (assemble 'rv64 (calloutir 'rv64 '+ 'i '<)) 'bytes 0)))
       (< 0 (tally (peep (assemble 'rv64 (bcat [(mkouterir 'rv64 1 'fib 1 0 () () () () ())
                 (mkhir 'rv64 '(fib) 'fib '(n) '(? (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))])) 'bytes 0)))
       (< 0 (tally (peep (assemble 'rv64 '((ucomisd f0 f0) (br np x) (xorpd f0 f0) (label x))) 'bytes 0)))

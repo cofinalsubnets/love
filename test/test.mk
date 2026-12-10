@@ -267,6 +267,9 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-yield: ok" test/glaze-yield.l
 	@echo TEST test/glaze-park.l "(a deep group recursion parks and resumes beside an allocating peer, 384 MB)"
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=384 $m" "glaze-park: ok" test/glaze-park.l
+	@echo TEST test/glaze-callout.l "(the call-out and fold lanes resume, guard and test as the interpreter, hot and eager)"
+	@$(gsh) test/gate/run.sh -a hook "timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
+	@$(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
