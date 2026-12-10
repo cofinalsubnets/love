@@ -126,7 +126,9 @@
     ; two lets down: zb's let rebinds za under it, which zc imports
     (1 = ((\ za (: (zc zd) (: q (zc za) (: za 1 (zb zf) (: y (zc 1) (za w) 1 y) zb)) 1)) 5))
     ; zc read before the inner let binds it reads zc's own row: that name stays
-    (0 = ((_ \ (: (zc zd) (: zf zc zc zd zc 0) (zc 4))) 0)))
+    (0 = ((_ \ (: (zc zd) (: zf zc zc zd zc 0) (zc 4))) 0))
+    ; an inner let reading zd before its own zd row reads the param, through a lambda applied in place
+    (1 = ((_ \ (: (zc zd) ((\ zf (zf zd)) (\ zb (: zf zd zc 1 zd 1))) (zc 2))) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test

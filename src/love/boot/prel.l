@@ -886,12 +886,12 @@
                       (atom? >bs) [(apsub <bs n m)]
                       (: nd (dsug <bs <>bs) ((<nd == n ? m <nd) . apsub >nd n m . apren >>bs n m)))
    ; apok: every read of n in x is one apsub can follow: none inside a macro form or a pattern param,
-   ; whose binders it cannot see, and no inner let making n a cell, whose reads before its row want
-   ; the outer n by its spelling
+   ; whose binders it cannot see, and no inner let making n a cell or reading n up to its row, reads
+   ; that want the outer n by its spelling
    (apocc n x) (? (two? x) (apocc n <x || apocc n >x) (x == n))
    (apok n x) (? (atom? x) 1
                   (<x == '\) (atom? >>x ? 1 (: r (lp x) (all nom? <r ? (elem n <r || apok n >r) (!(apocc n <r) && apok n >r))))
-                  (<x == ':) (!(elem n (ln >x) && elem n (apcells >x)) && apokl n >x)
+                  (<x == ':) (!(elem n (ln >x) && (elem n (apcells >x) || apearly n >x)) && apokl n >x)
                   (nom? <x && macros <x) !(apocc n x)
                   (all (e \ apok n e) x))
    (apokl n bs) (? (atom? bs) 1
