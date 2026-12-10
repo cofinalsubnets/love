@@ -272,31 +272,35 @@ test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"
 	@$(gsh) test/gate/glazebench.sh $m $a
 # test_glazefuzz -- 3000 random closures, glazed vs LOVE_NO_GLAZE=1; `fires=` proves work;
-# a budget makes a runaway corpus die ;; oom (peak ~95 MB)
+# a budget makes a runaway corpus die ;; oom (peak ~95 MB). glazed twice: compiled when made, and
+# compiled at a later call through hotcell as a run past the ceiling is (LOVE_GLAZE_HOT=2)
 test_glazefuzz: host
-	@echo TEST test/gate/glazefuzz.l "(glaze differential fuzz: glazed vs interpreted)"
-	@on=out/.gfuzz_on.out; off=out/.gfuzz_off.out; \
-	  LOVE_NO_IMAGE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$on 2>/dev/null \
-	    || { echo "FAIL glazefuzz: the GLAZED run died"; exit 1; }; \
+	@echo TEST test/gate/glazefuzz.l "(glaze differential fuzz: glazed when made and when hot, vs interpreted)"
+	@off=out/.gfuzz_off.out; \
 	  LOVE_NO_IMAGE=1 LOVE_NO_GLAZE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$off 2>/dev/null \
 	    || { echo "FAIL glazefuzz: the INTERPRETED run died"; exit 1; }; \
-	  fon=`sed -n 's/^fires=//p' $$on`; foff=`sed -n 's/^fires=//p' $$off`; \
-	  [ -n "$$fon" ] && [ -n "$$foff" ] \
-	    || { echo "FAIL glazefuzz: no fires= trailer -- a run stopped early"; exit 1; }; \
-	  [ "$$fon" -gt 0 ] \
-	    || { echo "FAIL glazefuzz: the glazed run native-backed NOTHING (fires=0) -- the fuzz proved nothing"; exit 1; }; \
-	  [ "$$foff" -eq 0 ] \
-	    || { echo "FAIL glazefuzz: LOVE_NO_GLAZE=1 still fired (fires=$$foff)"; exit 1; }; \
-	  sed '$$d' $$on > $$on.body; sed '$$d' $$off > $$off.body; \
-	  cmp -s $$on.body $$off.body \
-	    || { echo "FAIL glazefuzz: the glaze DISAGREES with the interpreter"; \
-	         echo "  first differing case:"; \
-	         cmp $$on.body $$off.body 2>&1 | head -1; \
-	         n=`cmp $$on.body $$off.body 2>/dev/null | sed -n 's/.*line \([0-9]*\).*/\1/p'`; \
-	         [ -n "$$n" ] && { echo "  glazed: `sed -n $${n}p $$on.body`"; \
-	                           echo "  interp: `sed -n $${n}p $$off.body`"; }; \
-	         exit 1; }; \
-	  echo "  $$fon closures native-backed, `wc -l < $$on.body` cases, all agree"
+	  foff=`sed -n 's/^fires=//p' $$off`; \
+	  [ "$$foff" = 0 ] || { echo "FAIL glazefuzz: LOVE_NO_GLAZE=1 fired or stopped early (fires=$$foff)"; exit 1; }; \
+	  sed '$$d' $$off > $$off.body; \
+	  for hot in eager 2; do \
+	    on=out/.gfuzz_$$hot.out; \
+	    LOVE_GLAZE_HOT=$$hot LOVE_NO_IMAGE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$on 2>/dev/null \
+	      || { echo "FAIL glazefuzz: the GLAZED run died (LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    fon=`sed -n 's/^fires=//p' $$on`; \
+	    [ -n "$$fon" ] || { echo "FAIL glazefuzz: no fires= trailer, the run stopped early (LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    [ "$$fon" -gt 0 ] \
+	      || { echo "FAIL glazefuzz: the glazed run native-backed NOTHING (fires=0, LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    sed '$$d' $$on > $$on.body; \
+	    cmp -s $$on.body $$off.body \
+	      || { echo "FAIL glazefuzz: the glaze DISAGREES with the interpreter (LOVE_GLAZE_HOT=$$hot)"; \
+	           echo "  first differing case:"; \
+	           cmp $$on.body $$off.body 2>&1 | head -1; \
+	           n=`cmp $$on.body $$off.body 2>/dev/null | sed -n 's/.*line \([0-9]*\).*/\1/p'`; \
+	           [ -n "$$n" ] && { echo "  glazed: `sed -n $${n}p $$on.body`"; \
+	                             echo "  interp: `sed -n $${n}p $$off.body`"; }; \
+	           exit 1; }; \
+	    echo "  LOVE_GLAZE_HOT=$$hot: $$fon closures native-backed, `wc -l < $$on.body` cases, all agree"; \
+	  done
 else
 test_hook:
 	@sh test/gate/skip.sh gate-skip "test_hook: skipped (the hook emits for x64 / a64 / rv64; host arch is $a)"
