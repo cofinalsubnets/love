@@ -45,7 +45,7 @@
    mr-pc16  10                                      ; R_MIPS_PC16       (S + A - P) >> 2 into a branch's offset
    ; ... avr: a fixup's kind and R_AVR_'s number. a branch counts from P + 2, which the linker
    ; takes off; pm is a word address, neg the negated one
-   avr-rels {'av7 2 'av13 3 'av16pm 5 'avcall 18
+   avr-rels {'av7 2 'av13 3 'av16 4 'av16pm 5 'avcall 18
              'avlo8 6 'avhi8 7 'avlo8neg 9 'avhi8neg 10 'avlo8pm 12 'avhi8pm 13}
    ; every R_AVR_ by number
    avr-rnames ["NONE" "32" "7_PCREL" "13_PCREL" "16" "16_PM" "LO8_LDI" "HI8_LDI" "HH8_LDI" "LO8_LDI_NEG" "HI8_LDI_NEG"

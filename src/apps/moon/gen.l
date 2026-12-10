@@ -260,7 +260,7 @@
                  'wdivmod '(__divmodhi4 __udivmodhi4) 'rvf 1 'soft 1 'farjmp 1 'savepush 1 'ovsoft 1 'isr 1 'codefix 'av16pm 'adci 1
                  'cs '(r8 r9 r10 r11 r13 r14 r15 r16) 'lvgp '(r0 r1 r2 r3 r7 r12) 'ragp '(r0 r1 r2 r3 r8 r9 r10 r11 r13 r14 r15 r16)
                  'ragf () 'cspool '(r8 r9 r10 r11 r13 r14 r15 r16) 'awid () 'fence () 'bar [['raw '(0 0)]] 'nop '(raw (0 0)) 'nobare '(raw)
-                 'passes '(kelse tailarm loisr lozr avcsv nmbyte)}}
+                 'passes '(kelse tailarm loisr lozr avcsv nmbyte nmlds idxshare)}}
                  ; ret+Y; a pair's low word the lower register; r17:r16 down to r3:r2 its pools; r25..r18, Z, X its caller-saved
    (tf g k) (peep (peep tfacts (peep g 'tgt 'x64) tfdef) k (tfdef k))
    (tpass? g n) (elem n (tf g 'passes))
@@ -1179,6 +1179,9 @@
        _ (arm '(lib) (g \ f \ [() [<>f] 1]))
        _ (arm '(negb notb shlb) (g \ f \ [[<>f] [<>f] 1]))
        _ (arm '(ldb) (g \ f \ [[<>>f] [<>f] 1]))
+       ; avr's global loads and stores (nm.l nmlds): a label for the base
+       _ (arm '(ldg ldg1 ldgu1 ldgb) (g \ f \ [() [<>f] 1]))
+       _ (arm '(stg stg1) (g \ f \ [[(f 3)] () ()]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
@@ -5336,7 +5339,8 @@
    ; (r8, f0, sp) is one only at an op's label operand (cg-labpos) or in a form holo lays whole: a
    ; static named r8 dies unless a call, jmp or la names it. a label op missing here scares undef-label
    cg-labpos {'call [1] 'jmp [1] 'jmp8 [1] 'br [2] 'br8 [2] 'la [2] 'lapm [2] 'lar [2] 'lia [2] 'l32r [2]
-              'ldsdl [2] 'mulo [5] 'jmpt [2 3]}
+              'ldsdl [2] 'mulo [5] 'jmpt [2 3]
+              'ldg [2] 'ldg1 [2] 'ldgu1 [2] 'ldgb [2] 'stg [1] 'stg1 [1]}
    cg-wholeops '(raw addr fix)
    (cg-regnom? x) (: s (show x) n #s
                      (? (s = "sp" || s = "fp") 1
