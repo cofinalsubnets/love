@@ -168,13 +168,13 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	 done
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
-$(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld \
+$(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
-$(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld \
+$(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
@@ -265,6 +265,8 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=64 $m" "glaze-tail: ok" test/glaze-tail.l
 	@echo TEST test/glaze-yield.l "(a native loop yields to a waiting peer, every lane)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-yield: ok" test/glaze-yield.l
+	@echo TEST test/glaze-park.l "(a deep group recursion parks and resumes beside an allocating peer, 384 MB)"
+	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=384 $m" "glaze-park: ok" test/glaze-park.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
@@ -441,23 +443,24 @@ test_psnap: $(love0) $(ho)/mooncc0.image $(psnap_legs)
 # the generated headers, dest:source:value:check, written by `make mx` and diffed by test_clay;
 # a refresh is gated by `make test`
 mx_gen = src/love/mx.h:src/love/mx.l:mx-h:mx-ok src/love/kinds.h:src/love/mx.l:kinds-h:mx-ok src/love/nifs.h:src/love/nifs.l:nifs-h:nifs-ok \
-         src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok src/love/love_data.ld:src/love/mx.l:mx-ld:mx-ok \
+         src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok \
          src/love/compress/inf_gen.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run_gen.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st_gen.h:src/love/compress/inf.l:inf-sh:inf-ok \
          src/love/compress/bz_gen.h:src/love/compress/bz.l:bz-h:bz-ok \
          src/love/compress/lz_gen.h:src/love/compress/lz.l:lz-h:lz-ok \
-         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok \
-         src/love/gpark_gen.h:src/love/gpark.l:gpark-h:gpark-ok
+         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok
 # the obligations vc.l lays beside the headers, common.mk's uuvc: the corpus reads them out of
 # out/, never the tree, since the carried specs lay them again. love0 lays them, so no lane waits
 # on the bake; test_clay holds love to the same bytes
 uu_gen = $(uuvc_d)/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
          $(uuvc_d)/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/love/mag.l:mag-vc:mag-ok
+# love0's other lays, the Makefile's rules: test_clay holds love to them as to uu_gen's
+l0_gen = out/lib/gpark_gen.h:src/love/gpark.l:gpark-h:gpark-ok out/lib/love_data.ld:src/love/mx.l:mx-ld:mx-ok
 # \# is load-bearing: a bare # in a make variable starts a comment
 mxsplit = d=$${s%%:*}; r=$${s\#*:}; l=$${r%%:*}; r=$${r\#*:}; v=$${r%%:*}; k=$${r\#*:}; o=out/.`basename $$d`
 # the egg lane: the crew in the warm book shadows names these generators use
 mxlay   = LOVE_NO_IMAGE=1 $m -l $$l -e "(: _ (? $$k 0 (quit 1)) _ (puts $$v) (quit 0))"
 mx: host
-	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h src/love/love_data.ld inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h gpark_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l + gpark.l on $m)"
+	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o || exit 1; done
 	@for s in $(mx_gen); do $(mxsplit); mv $$o $$d; done
 # each header depends on its table alone ($(m) would close a loop); with no love it stands
@@ -493,20 +496,19 @@ $(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
 	@mkdir -p $(@D)
 	@LOVE_NO_IMAGE= $(love0) src/tools/spec2uu.l > $@.tmp 2> out/.spec2uu.err < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
-src/love/gpark_gen.h: src/love/boot/glaze.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
-test_clay: host $(uuvc)
+test_clay: host $(uuvc) out/lib/gpark_gen.h out/lib/love_data.ld
 	@echo TEST test/gate/clay.l "(clay G1: (cparse (clay-show c)) == c over test/cc)"
 	@$m -l test/gate/clay.l < /dev/null
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d is not what $$l lays -- run: make mx"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@for s in $(uu_gen); do $(mxsplit); $(mxlay) > $$o; \
+	@for s in $(uu_gen) $(l0_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d, love0's lay, is not what $$l lays on $m"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, src/love/love_data.ld, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h, mag_gen.h and gpark_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l and uumagvc.l lay the same on love0 and $m"
-	@for s in $(mx_gen) $(uu_gen); do $(mxsplit); rm -f $$o; done
+	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h and mag_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark_gen.h and love_data.ld lay the same on love0 and $m"
+	@for s in $(mx_gen) $(uu_gen) $(l0_gen); do $(mxsplit); rm -f $$o; done
 	@echo TEST test/gate/clayeq.l "(moon-uu rung 1: mooncc's parse of gz.c, bz2.c, xz.c and num.c holds the clay vc.l laid)"
 	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf_gen.h" "inf_run_gen.h" "inf_st_gen.h"] inf-specs)' < /dev/null
 	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz_gen.h"] bz-specs)' < /dev/null
@@ -558,7 +560,7 @@ gate_hm += test_reloc32
 # test_rtall -- every header name links on every carried isa, from the carried archive alone
 gate_hm += test_rtall
 # every love C file and moonlibc by mooncc, the system linker binding; opt-in, x64 only
-test_selfhost: host $(uuvc)
+test_selfhost: host $(uuvc) out/lib/love_data.ld
 	@echo TEST $(ho)/love-selfhost
 	@$(raw_env) $(gsh) test/gate/selfhost.sh $(ho) $m $t
 # the gcc-free fixpoint: test_selfhost plus our libc, lm.c, sys.o and linker. raw_env is shared

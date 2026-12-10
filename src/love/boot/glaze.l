@@ -1748,15 +1748,15 @@
                          [['lea 'r10 'sp 0] ['lea 'sp S 0] ['push 'r10]]))
    (lsorig tgt OV) (: S (greg tgt 'sp)                                              ; Sp again, off the anchor
       (slotsz tgt = 16 ? [['ld 'r9 OV 8] ['sar 'r9 1] ['lea S OV 16] ['add S S 'r9]] [['lea S OV (wd tgt)]]))
-   ; the park by copy, in the binary (gpark_gen.h, `make mx`) at reach 14: a site pushes its args and
+   ; the park by copy, in the binary (gpark.l's out/lib/gpark_gen.h) at reach 14: a site pushes its args and
    ; calls it, its return riding the segment. it lays [sp, anchor slot] at Hp as a string, puts the
    ; machine state back, then [Ip, the string] above the fair resume frame, itself the base. at bb
    ; the outer's saves are made again and the string's words but its top slot laid back below the
-   ; new anchor, and it returns. no room, no yield
+   ; new anchor, and it returns; short of room there, the resume frame asks for it first. no room, no yield
    (lspark tgt k) (saveargsir tgt k + [(reach tgt 'r10 14) ['callr 'r10]] + restargsir tgt k)
    (gpark tgt) (: S (greg tgt 'sp) IP (greg tgt 'ip) T (greg tgt 'tmp) A (greg tgt 'acc) HP (greg tgt 'hp)
                   W (wd tgt) OV (govf tgt) ss (slotsz tgt) bb (mint 0) sk (mint 0)
-                  l1 (mint 0) l2 (mint 0) l3 (mint 0) l4 (mint 0)
+                  l1 (mint 0) l2 (mint 0) l3 (mint 0) l4 (mint 0) rm (mint 0)
       ([['label 'gbase]] + hsave tgt
       + [['lea 'r10 'sp 0] ['lea 'r9 OV ss] ['sub 'r9 'r9 'r10]                      ; r9 = the segment's bytes
          ['lea T HP (3 * W)] ['add T T 'r9] ['cmp 'r10 T] ['br 'below sk]
@@ -1768,14 +1768,18 @@
       + [['st S (-1 * W) A] ['st S (-2 * W) IP] ['sub S S (2 * W)]
          ['li T 1] ['st S (-3 * W) T] ['lar T bb] ['lar 'r10 'gbase] ['sub T T 'r10] ['leax T T T 1 1]
          ['st S (-2 * W) T] ['st S (-1 * W) 'r10] (reach tgt IP 12) ['sub S S (3 * W)] ['ld T IP 0] ['jmpr T]
-         ['label bb] ['add S S W] ['ld IP S 0] ['ld A S W] ['add S S (2 * W)]]
+         ['label bb] ['add S S W] ['ld A S W] ['ld 'r9 A W] ['lea 'r10 HP (16 * W)] ['add 'r10 'r10 'r9]
+         ['cmp S 'r10] ['br 'ae rm]                                                    ; room for the segment and a margin, else
+         ['shr 'r9 2] ['add 'r9 'r9 33] ['st S (-3 * W) 'r9] ['lar T bb] ['lar 'r10 'gbase] ['sub T T 'r10]  ; ask the fair resume for its words
+         ['leax T T T 1 1] ['st S (-2 * W) T] ['st S (-1 * W) 'r10] (reach tgt IP 12) ['sub S S (3 * W)] ['ld T IP 0] ['jmpr T]
+         ['label rm] ['ld IP S 0] ['add S S (2 * W)]]
       + hsave tgt + [['push OV]] + saveargsir tgt 4
       + lsenter tgt + [['lea OV 'sp 0]
          ['ld 'r9 A W] ['sub 'r9 'r9 ss] ['lea 'r10 OV 0] ['sub 'r10 'r10 'r9] ['lea 'sp 'r10 0] ['add A A (2 * W)]
          ['label l3] ['cmp 'r9 0] ['br 'eq l4] ['ld T A 0] ['st 'r10 0 T] ['add A A W] ['add 'r10 'r10 W]
          ['sub 'r9 'r9 W] ['jmp l3] ['label l4] ['label sk]]
       + hrest tgt + ['(ret)]))
-   ; tally in the binary (gpark_gen.h, `make mx`) at reach 15, called by a site with A the value: A
+   ; tally in the binary (gpark.l's out/lib/gpark_gen.h) at reach 15, called by a site with A the value: A
    ; answers its tally for a fixnum, mint, chain, string or map, as love_count does; anything else comes
    ; back as it went, even, and the site drives tally. clobbers T, the anchor and scratch, no stack
    (gtally tgt) (: A (greg tgt 'acc) T (greg tgt 'tmp) X (greg tgt 'anchor) SC (greg tgt 'scratch) W (wd tgt)

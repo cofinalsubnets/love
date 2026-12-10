@@ -1,7 +1,7 @@
 ; src/love/gpark.l -- the group lane's park and the glaze's tally as bytes: glaze.l's gpark and gtally
-; assembled per target, laid into gpark_gen.h by `make mx`. their only addresses are their own labels
-; and g's reach, so the bytes run wherever the link puts them. glaze and the backends load from
-; source, so the bytes follow the tree, not the love that lays them
+; assembled per target, laid into out/lib/gpark_gen.h by love0 in the build. their only addresses
+; are their own labels and g's reach, so the bytes run wherever the link puts them. glaze and the
+; backends load from source, so the bytes follow the tree, not the love that lays them
 (:
    _ (borrow "src/love/holo/x64.l")
    _ (borrow "src/love/holo/a64.l")
@@ -22,6 +22,6 @@
             (cats (lines (bytes 'gpark t)))
             "    \".balign 16\\n.globl \" GtallySym \"\\n\" GtallySym \":\\n\"\n"
             (cats (lines (bytes 'gtally t))) "    );\n"]))
-   gpark-h (cats ["// gpark_gen.h -- laid by src/love/gpark.l, `make mx`, from glaze.l's gpark and gtally. edit those.\n"
+   gpark-h (cats ["// gpark_gen.h -- laid by src/love/gpark.l in the build, from glaze.l's gpark and gtally. edit those.\n"
                   (cats (map arm rows)) "#endif\n"])
    gpark-ok (all (r \ 0 < #(bytes 'gpark <r) && 0 < #(bytes 'gtally <r)) rows))
