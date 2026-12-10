@@ -91,7 +91,8 @@
 ;; the operand size, iw the item's width when not its first register's (p a push's, o the
 ;; operand size), i64 a row a 64-bit segment refuses, sr Q's register, x rep and repne go to
 ;; a mandatory f3 or f2, ate the rep it reads, fw a wait that may lead an escape, vex or evex
-;; its length L (0 xmm, 1 ymm, 2 zmm), n the bytes an EVEX disp8 counts in
+;; its length L (0 xmm, 1 ymm, 2 zmm), n the bytes an EVEX disp8 counts in; M a mask register
+;; (k0..k7) in the reg field, R one in r/m
 (: x6t-cc '(o no b ae e ne be a s ns p np l ge le g)
    (x6t-ccn pre k) (name (pre + show (x6t-cc k)))
    x6t-alu '(add or adc sbb and sub xor cmp)
@@ -301,7 +302,9 @@
      (map (e \ x6t-r (e 1) 2 <e '(V W) '((p 66) (x 1))) (x6t-s38 + x6t-sx + '((23 ptest) (28 pabsb) (29 pabsw) (30 pabsd)
                                                          (16 pblendvb) (20 blendvps) (21 blendvpd) (219 aesimc) (207 gf2p8mulb))))
      (map (e \ x6t-r (e 1) 3 <e '(V W ub) '((p 66) (x 1))) (x6t-s3a + '((223 aeskeygenassist) (206 gf2p8affineqb) (207 gf2p8affineinvqb))))
-     [(x6t-r 'movntdqa 2 42 '(V W) '((p 66) (mod m) (x 1)))
+     [(x6t-r 'movntdq 1 231 '(W V) '((p 66) (mod m) (x 1))) (x6t-r 'movntpd 1 43 '(W V) '((p 66) (mod m) (x 1)))
+      (x6t-r 'movntps 1 43 '(W V) '((p none) (mod m) (x 1)))
+      (x6t-r 'movntdqa 2 42 '(V W) '((p 66) (mod m) (x 1)))
       (x6t-r 'sha1nexte 2 200 '(V W) '((p none) (x 1))) (x6t-r 'sha1msg1 2 201 '(V W) '((p none) (x 1)))
       (x6t-r 'sha1msg2 2 202 '(V W) '((p none) (x 1))) (x6t-r 'sha1rnds4 3 204 '(V W ub) '((p none) (x 1)))
       (x6t-r 'pinsrw 1 196 '(V Ed ub) '((p 66) (x 1))) (x6t-r 'pextrw 1 197 '(Gd W ub) '((p 66) (mod r) (x 1)))
@@ -340,6 +343,7 @@
      (catmap (e \ x6t-v (x6t-vn (e 1)) 1 112 '(V W ub) [['p <e]] x6t-l01) '((66 pshufd) (f3 pshufhw) (f2 pshuflw)))
      (catmap (e \ x6t-v (x6t-vn (e 1)) 2 <e '(V W) '((p 66)) x6t-l01) '((23 ptest) (28 pabsb) (29 pabsw) (30 pabsd)))
      (catmap (e \ x6t-v (x6t-vn (e 1)) 2 <e '(V Wx) '((p 66)) x6t-l01) x6t-sx)
+     (catmap (e \ x6t-v (e 1) 1 <e '(W V) [['p (e 2)] '(mod m)] x6t-l01) '((231 vmovntdq 66) (43 vmovntps none) (43 vmovntpd 66)))
      (catall [(x6t-v 'vmovntdqa 2 42 '(V W) '((p 66) (mod m)) x6t-l01) (x6t-v 'vaesimc 2 219 '(V W) '((p 66)) '(0))
       (x6t-v 'vaeskeygenassist 3 223 '(V W ub) '((p 66)) '(0))])
      ; ..the shifts by an immediate: vvvv the destination, reg the digit
@@ -403,6 +407,23 @@
             (124 vpbroadcastq 2 (V Eq) 1) (67 vshufi64x2 3 (V H W ub) 1)))
      (catmap (e \ x6t-e (e 1) 1 115 '(H W ub) [['p 66] ['d <e] ['w (e 2)] '(mod r)] '(2))
              '((7 vpslldq 0) (3 vpsrldq 0) (6 vpsllq 1) (2 vpsrlq 1)))
+     ; ..the moves at every length, a stream store's too
+     (catmap (e \ x6t-e (e 1) 1 <e (e 2) [['p (e 3)] ['w (e 4)]] '(0 1 2))
+          '((40 vmovaps (V W) none 0) (41 vmovaps (W V) none 0) (40 vmovapd (V W) 66 1) (41 vmovapd (W V) 66 1)
+            (16 vmovups (V W) none 0) (17 vmovups (W V) none 0) (16 vmovupd (V W) 66 1) (17 vmovupd (W V) 66 1)))
+     (catmap (e \ x6t-e (e 1) 1 <e '(W V) [['p (e 2)] ['w (e 3)] '(mod m)] '(0 1 2))
+          '((231 vmovntdq 66 0) (43 vmovntps none 0) (43 vmovntpd 66 1)))
+     ; ..AVX-512BW's bytes and words: a compare's answer and vpmovb2m's in a mask register, a
+     ; mask spread to a vector by vpmovm2b
+     (catmap (e \ x6t-e (e 1) 1 <e (e 2) '((p 66) (w 0)) '(0 1 2))
+          '((252 vpaddb (V H W)) (253 vpaddw (V H W)) (248 vpsubb (V H W)) (249 vpsubw (V H W))
+            (100 vpcmpgtb (M H W)) (101 vpcmpgtw (M H W)) (116 vpcmpeqb (M H W)) (117 vpcmpeqw (M H W))))
+     (catmap (e \ x6t-e (e 1) 1 113 '(H W ub) [['p 66] ['d <e] '(w 0)] '(0 1 2))
+             '((2 vpsrlw) (4 vpsraw) (6 vpsllw)))
+     (catmap (e \ x6t-e (e 1) 2 <e '(V Wx) [['p 66] '(w 0) ['n (e 2)]] '(0 1 2))
+             '((120 vpbroadcastb 1) (121 vpbroadcastw 2)))
+     (catmap (e \ x6t-e (e 1) 2 <e (e 2) [['p 'f3] ['w (e 3)] (e 4)] '(0 1 2))
+          '((40 vpmovm2b (V R) 0 (mod r)) (40 vpmovm2w (V R) 1 (mod r)) (41 vpmovb2m (M W) 0 (mod r)) (41 vpmovw2m (M W) 1 (mod r))))
      ;; the system rows by mode, i64 those a 64-bit segment refuses. a segment register: to it
      ;; never 66, from it 66 only into a register; the control and debug registers whole
      [(x6t-r 'mov 0 140 '(Ew S) '((mod m))) (x6t-r 'mov 0 140 '(Ev S) '((mod r))) (x6t-r 'mov 0 142 '(S Ew) ())
@@ -530,7 +551,7 @@
         (filter (i \ elem (wl i) '(v p y) && elem (rl i) '(G E Z A)) ^n)
         (any (i \ elem (wl i) '(v p y z) && nelem (rl i) '(V W H L)) ^n || a 'ow != () || elem (a 'iw) '(p o))
         (any (i \ wl i = 'b && nelem (rl i) '(I U J)) ^n)
-        (idx '(G V S C D)) (idx '(E W N T)) (idx '(Z))
+        (idx '(G V S C D M)) (idx '(E W N T R)) (idx '(Z))
         (catmap (ro \ filter (i \ rl i = ro) ^n) '(G E Z A) @ (i . _) i _ -1)
         (a 'ow) (a 'iw) (a 'p) (a 'mod) (a 'rm) (a 'd) (a 'w) (a 'b)
         ((r 1 @ 0 () 1 [15] 2 [15 56] [15 58]) + [(r 2)]) (a 'p @ 'f3 [243] 'f2 [242] _ ()) (elem 'p wl || a 'iw = 'p)
@@ -561,6 +582,7 @@
              'E (gpr? o l || x6e-mem? o) ('V || 'H || 'L) (vec? o l) 'W (vec? o l || x6e-mem? o) 'B (gpr? o l)
              'N (two? o && <o = 'ind && (x6e-rg? (o 1) && o 1 2 = (md = 64 ? 8 osz) || x6e-mem? (o 1)))
              'S (two? o && <o = 'sr) 'C (two? o && <o = 'cr) 'D (two? o && <o = 'dr)
+             ('M || 'R) (two? o && <o = 'kr)
              'T (two? o && <o = 'st && charm? (o 1)) 'K (o = ['st] || o = ['st 0])
              'Q (o = ['sr sk]) 'DX (o = ['rg 2 2])
              'O (two? o && <o = 'mem && o 1 < 0 && o 2 < 0 && #o < 7)
@@ -573,18 +595,18 @@
        ; outside 64 no 64-bit register, and no 64-bit push
        (? (#ops != n || (i6 && md = 64) || (md != 64 && (any (o \ x6e-rg? o && o 2 = 8) ops || hasp && osz = 8)) || (iw != w && !(jn && iw = 0 && md != 64 && (w = 2 || w = 4))) || !(oks ops rl wl)
            || (ow != () && w > 0 && vsz && w != ow) || (hasp && md = 64 && osz = 4)
-           || (o66 && (ap = 'none)) || (mod = 'r && ei >= 0 && !(x6e-rg? (ops ei) || <(ops ei) = 'st || <(ops ei) = 'ind && x6e-rg? (ops ei 1)))
+           || (o66 && (ap = 'none)) || (mod = 'r && ei >= 0 && !(x6e-rg? (ops ei) || elem <(ops ei) '(st kr) || <(ops ei) = 'ind && x6e-rg? (ops ei 1)))
            || (mod = 'm && ei >= 0 && (x6e-rg? (ops ei) || <(ops ei) = 'ind && x6e-rg? (ops ei 1))))
            ()
           (: eo (ei < 0 ? () (ops ei @ ('ind x) x x x))
              go (gi < 0 ? () (ops gi))
              rf (? (ad != ()) ad (gi < 0) 0
-                   (go @ ('sr d) d ('cr c) c ('dr c) c ('rg c _) c 0))
+                   (go @ ('sr d) d ('cr c) c ('dr c) c ('kr c) c ('rg c _) c 0))
              ; the modrm: fixed, none, a register's, or a memory operand's, laid per call
              mk (? (rm != ()) [[rm] 0 0]
                    (eo = ()) (gi >= 0 || ad != () ? () [() 0 0])
                    (x6e-rg? eo) [[(x86-modrm 3 rf (eo 1))] 0 (eo 1 >> 3 & 1)]
-                   (<eo = 'st) [[(x86-modrm 3 rf (eo 1))] 0 0]
+                   (<eo = 'st || <eo = 'kr) [[(x86-modrm 3 rf (eo 1))] 0 0]
                    (md = 64 && el = () && (eo @ ('mem b ix sc d) (ix < 0 && sc = 1 && charm? b && 0 <= b && b < 32 && whole? d && fits32 d) 0)) 'base
                    'mem)
              ; [b+d]: all but the displacement, laid once
@@ -597,8 +619,9 @@
              zb (zi >= 0 ? (ops zi 1 >> 3 & 1) ())
              sg (eo @ ('seg s _) (x86-seg s) _ ())
              pre1 (catall [(o66 && (vsz || jn) || ap = 66 ? [102] ()) pfx])
-             ; VEX's C5 when the map is 0F and W X B are clear, else C4; EVEX's 62 (no masks, no
-             ; registers past 15). R X B and vvvv ride inverted, the mandatory prefix as pp
+             ; VEX's C5 when the map is 0F and W X B are clear, else C4; EVEX's 62 (a mask register
+             ; as an operand, never a write mask; no registers past 15). R X B and vvvv ride
+             ; inverted, the mandatory prefix as pp
              hv (hi < 0 ? 0 (ops hi 1)) vv ((15 - hv) & 15) pp (ap @ 66 1 'f3 2 'f2 3 0) Wb (W ? 1 0)
              en (el != () ? (nn != () ? nn vw) 1)
              (vexb X B)
