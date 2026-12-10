@@ -74,7 +74,7 @@
  (world-reading s tk) (: r (trap (_ \ (sounds s @ 'torn ['torn]
                                        ds (run-forms (src-last ds) tk)))
                              () (\ a b ['scare a b]))
-   (? (tablet? r) (r 'kind @ 'level (check r) "the file's last form should be (level NAME PART ..)")
+   (? (tablet? r) (r 'kind @ 'level (check (pin r 'text s)) "the file's last form should be (level NAME PART ..)")
       (two? r && <r = 'scare) (r 1 @ 'level (r 2) ";; \(r 1) \(string? (r 2) ? (r 2) (show (r 2)))")
       (two? r && <r = 'torn) "a form is not finished: a ( without its )"
       "the file's last form should be (level NAME PART ..)"))
@@ -436,8 +436,10 @@
  ;     either way, or only toward the dark it opens on. tapped shut, it opens to the end away
  ;     from who tapped it, or its one end; it stops where it would meet the body ---
  (leaves lv) (: (range r e) (r @ () (e = 0.0 ? [(0.0 - swing-wide) swing-wide] [(min 0.0 e) (max 0.0 e)]) _ (map (x \ x * pi / 180.0) r))
-   (door i) (: d (lv 'doors i) l (d 'c - 0.5 * d 'w) m (0.5 * (d 'a + d 'b)) r (range (peep d 'range ()) ((d 'ax @ 'z -1.0 1.0) * d 'out * swing-wide))
-              {'door i 'a (P (d 'ax) l (d 'y) m) 'b (P (d 'ax) (l + d 'w) (d 'y) m) 'foot (d 'y) 'top (d 'y + d 'h) 'lo (r 0) 'hi (r 1) 'pace door-v})
+   ; ..a door's hinge in from its jamb by half its thickness and a hair, so open it stands
+   ; clear of the jamb's face rather than through it
+   (door i) (: d (lv 'doors i) l (d 'c - 0.5 * d 'w + door-t + 0.005) m (0.5 * (d 'a + d 'b)) r (range (peep d 'range ()) ((d 'ax @ 'z -1.0 1.0) * d 'out * swing-wide))
+              {'door i 'a (P (d 'ax) l (d 'y) m) 'b (P (d 'ax) (d 'c + 0.5 * d 'w) (d 'y) m) 'foot (d 'y) 'top (d 'y + d 'h) 'lo (r 0) 'hi (r 1) 'pace door-v})
    (gate i) (: g (lv 'gates i) a (g 'a) b (g 'b) r (range (peep g 'range ()) (g 'swing * pi / 180.0))
               {'gate i 'a a 'b b 'foot (min (a 1) (b 1)) 'top (max (a 1) (b 1) + g 'h) 'lo (r 0) 'hi (r 1) 'pace swing-v})
    (map door (filter (i \ lv 'doors i 'hand = 1) ^#(lv 'doors)) + map gate ^#(peep lv 'gates ())))
@@ -530,8 +532,12 @@
  ; ..a bulb: its glass white-hot and tinted, a glow round it, its light soft on what is near
  (bulb-light lv b) (: p (b 'at) c (b 'c) r (room-in lv (p 0) (p 1) (p 2)) top (max 0.01 (max (c 0) (max (c 1) (c 2))))
    tint (c* (1.0 / top) c)
-   (light [{'at [p] 'c c 'r 6.0 'soft 0.35 'keep (inside-y r)}] (b 'how)
+   (light (peep b 'unlit 0 ? () [{'at [p] 'c c 'r 6.0 'soft 0.35 'keep (inside-y r)}]) (b 'how)
           [[(mesh-pack (nub p 0.04 (cmix tint white 0.55))) 4.0]] [[(mesh-pack (mesh-halo [p] 0.35 tint)) 0.9]]))
+ ; ..and a flashing one's glass dark, a hair inside the lit glass, so it is there between flashes
+ (bulb-dark lv b) (: c (b 'c) top (max 0.01 (max (c 0) (max (c 1) (c 2))))
+   (light () () [[(mesh-pack (nub (b 'at) 0.034 (c* 0.32 (cmix (c* (1.0 / top) c) white 0.9)))) 1.0]] ()))
+ (flashing? b) (: h (b 'how) (two? h && elem <h ['blink 'beacon]))
  ; ..a sconce: its face white-hot, standing out from the wall, its light thrown the way it looks
  (sconce-light lv q) (: a (q 'at) n (c+ (q 'np) (c* -1.0 a)) d (c+ (q 'up) (c* -1.0 a)) l (cross n d) L (q 'len) s 0.25
    (pt kn kd kl) (c+ a (c+ (c* kn n) (c+ (c* kd d) (c* kl l))))
@@ -579,7 +585,7 @@
              [[(mesh-pack (nub p 0.035 [0.1 1.0 0.25])) 2.5]] ())])
    (side (d 'a) -0.01 + side (d 'b) 0.01))
  (lights-of lv) (map (strip-light lv) (filter (s \ !(peep s 'unlit 0)) (lv 'strips)) + map (bulb-light lv) (lv 'bulbs)
-                 + map (sconce-light lv) (lv 'sconces)
+                 + map (bulb-dark lv) (filter flashing? (lv 'bulbs)) + map (sconce-light lv) (lv 'sconces)
                  + map (sign-light lv) (lv 'signs) + map (flame-light lv) (lv 'flames)
                  + catmap (i \ door-lights lv i (lv 'doors i)) ^#(lv 'doors)
                  + map (bare-light lv) (peep lv 'lights-from ())
@@ -779,16 +785,21 @@
  ; ..a screen: a texture whose live layers are painted again each frame, bottom to top, onto
  ; its own picture; placed and shaped by the first decal wearing it. each layer compiled
  ; to a tablet keeping its own: a view its camera and last shot, a sequence its step
+ ; ..or by the first spinner's face wearing it, a decal about its middle
+ (spin-decal s) {'w (s 'w) 'h (s 'h) 'when () 'at (c+ (s 'at) [0.0 (0.5 * s 'h) 0.0])}
  (screens-of lv tt) (catmap (t \ (: l (peep t 'live ())
      (? (atom? l) ()
-        (: i (tix tt (t 'name)) d <(filter (d \ d 'tex = t 'name) (lv 'decals)) ls (live-of tt l) vs (views-in ls)
+        (: i (tix tt (t 'name)) ls (live-of tt l) vs (views-in ls)
+           d <(filter (d \ d 'tex = t 'name) (lv 'decals) + map spin-decal (filter (s \ elem (t 'name) (s 'ts)) (lv 'spins)))
            [{'i i 'w (tt i 1) 'h (tt i 2) 'a (d 'w / d 'h) 'live ls
              'eye (any (v \ v 'pov = 'eye) vs ? 1 0) 'cams (any (v \ v 'pov != 'eye) vs ? 1 0)
-             'when (d 'when) 'mid (d 'at) 'rad (0.5 * sqrt (sq (d 'w) + sq (d 'h)))}]))))
+             'when (d 'when) 'mid (d 'at) 'rad (0.5 * sqrt (sq (d 'w) + sq (d 'h))) 'src (peep d 'src ())}]))))
    (textures lv))
  (live-of tt l) (map (q \ (? (atom? q) {'k 'tex 'i (tix tt q)}
                             (<q = 'view) {'k 'view 'pov (fpov (q 1)) 'memo {}}
                             (<q = 'clock) {'k 'clock 'at (q 1) 'z (q 2) 'font (q 3) 'c (q 4)}
+                            (<q = 'paint) {'k 'paint 'f (q 1)}
+                            (<q = 'code) {'k 'code}
                             (<q = 'cycle) {'k 'cycle 'ts (map (tix tt) (q 1)) 'secs (1.0 * q 2)}
                             (<q = 'sequence) {'k 'seq 'steps (map (s \ {'ls (live-of tt (s 0)) 'secs (s 1) 'cry (#s > 2 ? (s 2) ())}) (q 1))}
                             {'k <q}))
@@ -832,6 +843,8 @@
              'scan [c (k * q 'wt >> 8) no]
              'tex (under (fitted q tx (v 'i)))
              'cycle (: ts (v 'ts) (under (fitted q tx (ts (int (st 'mt / v 'secs) % #ts)))))
+             'paint (under (v 'f (q 'X) (q 'Y) (st 'mt)))
+             'code (under (code-pic st q v))
              'clock (? !(tray? c) a [(clocked q v (local-now q) (charm? k && k = 256 ? (c + 0) (lit c k))) 256 no])
              'seq (: r (painted st q tx (v 'steps (seq-step st q v) 'ls)) (!(tray? (r 0)) ? [c k (no || r 2)] [(over (lit c k) (lit (r 0) (r 1))) 256 (no || r 2)]))
              a))
@@ -850,6 +863,79 @@
             (pins v 'st t 'six (star-tray [#l] l), v 'six)))
    (b k) (int (255.0 * c k + 0.5))
    (#ix = 0 ? f (pin f ix ((b 0 << 16) | (b 1 << 8) | b 2))))
+ ; --- a code screen: love's own text as vi paints it, rows of code-cols cells of the 8x16
+ ;     face, a row on every code-step seconds: first the level from a little before the form
+ ;     that placed it, then at each end a .l the binary carries, picked by where the screen
+ ;     is and how many it has shown ---
+ code-cols 64 code-step 0.7
+ (code-hex h) (foldl (\ a c (a * 16 + (c <= 57 ? (c - 48) (c >= 97 ? (c - 87) (c - 55))))) 0 (drop 1 (chars h)))
+ ; ..vi's theme: each class its group's colour, the text and its ground the Normal row's
+ (code-row g) (filter (r \ <r = g) (cite 'vi 'hue-theme) @ (r . _) r _ ())
+ (code-pens _) (: nm (code-row 'Normal) fg (two? nm ? (code-hex (nm 2)) 13684944)
+   {'fg fg 'bg (#nm > 5 ? (code-hex (nm 5)) 1184274)
+    'of (foldl (\ t c (code-row (c 1) @ () t r (pin t <c (code-hex (r 2))))) {} (cite 'vi 'hue-classes))})
+ ; ..a line's cells, [code-point colour] for each character, and the string state it leaves
+ (code-cells lx bk pn l in) (: r (lx bk l in 1) n #l fg (pn 'fg)
+   cb (foldl (\ t q (q 2 > q 1 ? (pin t (iota (q 2 - q 1) + q 1) (peep (pn 'of) (q 0) fg)) t)) (iota n * 0 + fg) (r 0))
+   (b i k) (i + k < n ? (l (i + k) & 63) 0)
+   (go i acc) (? (n <= i) (rev acc)
+                 (: c (l i) m (? (c < 128) 1 (c < 224) 2 (c < 240) 3 4)
+                    cp (m @ 1 (c = 9 ? 32 c) 2 (((c & 31) << 6) | b i 1) 3 (((c & 15) << 12) | (b i 1 << 6) | b i 2)
+                             _ (((c & 7) << 18) | (b i 1 << 12) | (b i 2 << 6) | b i 3))
+                    (go (i + m) ([cp (cb i)] . acc))))
+   [(go 0 ()) (r 1)])
+ ; ..in rows, a long line carried on under its indent and two more, each row padded out
+ (code-wrap cs fg) (: (lead l k) (two? l && <l 0 = 32 ? (lead >l (k + 1)) k) ind (min 24 (2 + lead cs 0))
+   (row r) (r + map (_ \ [32 fg]) ^(code-cols - #r))
+   ; ..at the row's last space past its middle, where it has one
+   (cut l w) (: sp (filter (i \ (l i) 0 = 32) (drop (w // 2) ^w)) (two? sp ? (1 + <(rev sp)) w))
+   (go l w pad acc) (#l <= w ? (rev (row (pad + l) . acc)) (: k (cut l w) (go (drop k l) (code-cols - ind) (map (_ \ [32 fg]) ^ind) (row (pad + take k l) . acc))))
+   (go cs code-cols () ()))
+ ; ..vi's lexer and pens, found once
+ (code-kit st) (peep st 'ckit () @ () (: k {'bk ((cite 'vi 'hue-book) ()) 'lx (cite 'vi 'hue-lex) 'pn (code-pens ())} (pin st 'ckit k, k)) k k)
+ ; ..each glyph shown so far its slot of 128 bits, of 256, past them the first's
+ (code-font st) (peep st 'cfont () @ () (: f {'ix {} 'n 0 'bits (iota (128 * 256) * 0)} (pin st 'cfont f, f)) f f)
+ (code-slot st cp) (: f (code-font st)
+   (peep (f 'ix) cp () @ k (charm? k ? k
+     (f 'n < 256 ? (: k (f 'n) G (iota 128) w (star-tray [16] (map (r \ (cite 'quay 'fontrow) () cp r) ^16))
+                     _ (pin f 'bits (pin (f 'bits) (G + 128 * k) ((w (G // 8) >> (15 - G % 8)) & 1)))
+                     (, (pin (f 'ix) cp k) (pin f 'n (k + 1)) k))
+        0))))
+ ; ..every .l the binary carries, sorted, found once; a name with a dot in it is no directory
+ (code-files st) (peep st 'cfiles () @ () (: (walk d) (readdir d @ fs (catmap (f \ (#f @ n (? (2 < n && snip f (n - 2) n = ".l") [(d + "/" + f)] (elem 46 f) () (walk (d + "/" + f))))) (two? fs ? fs ())))
+                                         l (sort (walk "/love")) (pin st 'cfiles l, l))
+                       l l)
+ ; ..a screen's lines for its turn k
+ (code-text st q k) (? (k = 0)
+   (: s (peep (st 'lvl) 'text "") sp (q 'src @ () () p (world-span s p))
+      ln (two? sp ? #(filter (c \ c = 10) (chars (snip s 0 (sp 0)))) 0)
+      (drop (max 0 (ln - 2)) (split "\n" s)))
+   (: fs (code-files st) m (q 'mid) a (abs (int (m 0 * 131 + m 2 * 17)))
+      (two? fs ? (uread (fs ((a * a * 31 + k * k * 977 + k * 7919) % #fs)) @ [1 t] (split "\n" t) _ ()) ())))
+ ; ..a turn begun now: its lines yet to lay, the lexer's state after the last, the rows laid
+ ; and not yet scrolled past, from row top, n laid in all
+ (code-begin st q v k) (pins v 'turn k 't0 (st 'mt) 'R () 'c {'ls (code-text st q k) 'in 0 'rows () 'top 0 'n 0})
+ ; ..lines laid until there are k rows, or none are left
+ (code-more st c k) (? (k <= c 'n || atom? (c 'ls)) c
+   (: K (code-kit st) r (code-cells (K 'lx) (K 'bk) (K 'pn) <(c 'ls) (c 'in))
+      rs (map (w \ [(map (e \ code-slot st (e 0)) w) (map (e \ e 1) w)]) (code-wrap (r 0) (K 'pn 'fg)))
+      (code-more st {'ls >(c 'ls) 'in (r 1) 'rows (c 'rows + rs) 'top (c 'top) 'n (c 'n + #rs)} k)))
+ ; ..each texel's row, cell and bit, once
+ (code-grid q v) (peep v 'grid () @ () (: X (q 'X) Y (q 'Y) g {'nr (amax Y // 16 + 1) 'yr (Y // 16) 'ci (min (code-cols - 1) (X // 8)) 'gl ((Y % 16) * 8 + X % 8)}
+                                         (pin v 'grid g, g))
+                     g g)
+ ; ..a screen's picture, repainted only as the rows step on; a turn ends once its last row is
+ ; a quarter of the way up, and not before a dozen steps
+ (code-pic st q v) (: g (code-grid q v) nr (g 'nr) _ (peep v 'c () @ () (code-begin st q v 0) _ 0)
+   R (int ((st 'mt - v 't0) / code-step)) c (code-more st (v 'c) (R + nr))
+   (? (atom? (c 'ls) && R >= max 12 (c 'n - (nr // 4))) (, (code-begin st q v (v 'turn + 1)) (code-pic st q v))
+      (peep v 'R () = R ? (v 'pic)
+         (: K (code-kit st) fg (K 'pn 'fg) bl (code-slot st 32) rs (drop (R - c 'top) (c 'rows))
+            _ (pin v 'c (pins c 'rows rs 'top R)) ws (take nr rs)
+            ws (ws + map (_ \ [(map (_ \ bl) ^code-cols) (map (_ \ fg) ^code-cols)]) ^(nr - #ws))
+            S (star-tray [(nr * code-cols)] (catmap (w \ w 0) ws)) C (star-tray [(nr * code-cols)] (catmap (w \ w 1) ws))
+            cell (g 'yr * code-cols + g 'ci) bit (code-font st 'bits (S cell * 128 + g 'gl))
+            (pins v 'R R 'pic (bit * C cell + (1 - bit) * K 'pn 'bg), v 'pic)))))
  ; ..the textures with each screen on painted over its own, unless a view in it has no shot yet
  (fed st tx) (: fs (filter (screen-on? st) (st 'sc 'feeds))
    (? (atom? fs) tx
@@ -898,18 +984,20 @@
    c [e (atan2 (dk 0) (dk 2) * 180.0 / pi) (atan2 (dk 1) (sqrt (2 (dk 0) + 2 (dk 2))) * 180.0 / pi) fv (tau * die 4)]
    (pins v 'picks (n0 + 1) 'cam c, c))
  (spin-light lv txs s) (: p (c+ (s 'at) [0.0 (0.5 * s 'h) 0.0])
-   (light [{'at [p] 'c (c* 1.25 (c+ (avg-col txs (s 't1)) (avg-col txs (s 't2)))) 'r (s 'w + 10.0) 'soft 2.0
+   (light [{'at [p] 'c (c* (2.5 / #(s 'ts)) (foldl (\ a t (c+ a (avg-col txs t))) [0.0 0.0 0.0] (s 'ts))) 'r (s 'w + 10.0) 'soft 2.0
             'keep (kept lv p)}]
           () () ()))
  ; ..a glowing orb lights what is round it, far, in the colour it comes to
  orb-shine 10.0
  (orb-light txs o) (: r (o 'r)
    (light [{'at [(o 'at)] 'c (c* (orb-shine * r * r) (avg-col txs (o 'tex))) 'r (20.0 * r) 'soft r 'wrap 0.3}] () () ()))
- ; ..its four faces about its middle's foot, outward, the two pictures in turn
+ ; ..its four faces about its middle's foot, outward, its pictures in turn, and a lid
+ ; wearing the first
  (spin-mesh s tt) (: w (s 'w) h (s 'h)
    (face i) (: f (i * pi / 2.0) n [(sin f) 0.0 (cos f)] a [(0.5 * w * sin f) (0.5 * h) (0.5 * w * cos f)]
-     (decal-mesh {'at a 'np (c+ a n) 'up (c+ a [0.0 1.0 0.0]) 'w w 'h h 'tex (i % 2 @ 0 (s 't1) (s 't2))} tt))
-   (mesh-pack (mesh-join (map face ^4))))
+     (decal-mesh {'at a 'np (c+ a n) 'up (c+ a [0.0 1.0 0.0]) 'w w 'h h 'tex (s 'ts (i % #(s 'ts)))} tt))
+   lid (decal-mesh {'at [0.0 h 0.0] 'np [0.0 (h + 1.0) 0.0] 'up [0.0 h 1.0] 'w w 'h w 'tex (s 'ts 0)} tt)
+   (mesh-pack (mesh-join (map face ^4 + [lid]))))
  spin-v 0.35                              ; radians a second
  ; ..turned to where it has got to at mt, shining
  (spin-at s pk mt) [(mesh-shine (turned-pk pk 0.0 0.0 (spin-v * mt) (s 'at)) glow-shine)]
@@ -1373,8 +1461,9 @@
                      @ h (string? h ? (scene-put f h, h))))))
  ; ..the level by its stowed bytes, for show takes seconds over a big one, less where it is come
  ; to, but on a surface, whose sun stands over the start
- ; ..and never what a level plays, whose feats are its code and make no scene
- (scene-of lv) (: sf (tablet? (peep lv 'surface ())) (foldl (\ t k (pin t k (lv k))) {} (filter (k \ k != 'plays && (sf || k != 'start)) (keys lv))))
+ ; ..and never what a level plays, whose feats are its code and make no scene, nor its text,
+ ; which only its screens read
+ (scene-of lv) (: sf (tablet? (peep lv 'surface ())) (foldl (\ t k (pin t k (lv k))) {} (filter (k \ k != 'plays && k != 'text && (sf || k != 'start)) (keys lv))))
  (scene-key d lv dir) (scene-id d @ id
    (string? id && sha256 (cats (["lore-scene 3\n" id "\n" (stow-canon (scene-of lv) @ b (string? b ? b (show lv))) "\n"]
                                 + map (f \ uread f @ r "\(f)\n\(two? r ? <>r "")\n") (scene-files lv dir)))))
@@ -1901,10 +1990,12 @@
  ; ..ld () or (_ \ tick), a fresh tick for each time the scene is made, kept to make it again
  (loader st) (st 'load @ () () f (f ()))
  (state-new w h lv dir ld) (: s (lv 'start) tk (ld @ () () f (f ())) sc (view-busy tk (_ \ scene-kept lv dir tk))
-   (world-size (movers! {'px (s 'at 0) 'pz (s 'at 1) 'py (s 'y + eye-h) 'th (s 'deg * pi / 180.0) 'ph (s 'pitch * pi / 180.0) 't 0 'mt 0.0 'gt 0.0
+   st (world-size (movers! {'px (s 'at 0) 'pz (s 'at 1) 'py (s 'y + eye-h) 'th (s 'deg * pi / 180.0) 'ph (s 'pitch * pi / 180.0) 't 0 'mt 0.0 'gt 0.0
                    'lvl lv 'sc sc 'load ld 'dir dir 'loop (two? (lv 'decks) ? (loop-new ()) ()) 'cut () 'ct 0.0 'deep 0 'kitty 0 'kp 1
                    'done 0 'msg () 'msg-t 0.0 'err 0} lv sc ())
-                  w (h // 2)))
+                  w (h // 2))
+   ; ..a level with a code screen finds love's files now, while it is still loading
+   _ (any (q \ any (v \ v 'k = 'code) (q 'live)) (sc 'feeds) && code-files st) st)
  (world-size st w r) (mesh-size st w r)
  ; ..a car's state: 'ph waiting, its door opening, shutting, held shut, going and gone; 't the
  ; seconds in it, 'door how open, 'o how far along its track, 'v how fast
@@ -3081,7 +3172,7 @@
  ; ..each form's arguments: p a point, v a way (swung, not shifted), b a bearing, s points, r a
  ; drape's rows of them, P parts, _ left be; only quarter swings for rw-square, none for rw-still
  rw-kinds {'book "pb" 'plush "pb" 'mattress "pb" 'pencil "pb_" 'telescope "pb__" 'start "pb_" 'shot "_pb_" 'orb "p___"
-           'ball "p" 'bulb "p_" 'rod "pp___" 'cut "pppP" 'spinner "p____" 'decal "pvv___" 'glow "P" 'when "_P" 'switch "_P"
+           'ball "p" 'bulb "p_" 'rod "pp___" 'cut "pppP" 'spinner "p___" 'decal "pvv___" 'glow "P" 'when "_P" 'switch "_P"
            'neon "pv___" 'sconce "pvv__" 'sign "p___" 'poster "p___" 'flames "_s" 'prism "_s" 'drape "_r"
            'coarse "_P" 'whole "P" 'skin "_P" 'solid "P" 'air "P" 'box "pp" 'room "pp" 'street "pp"
            'window "pp_" 'door "p__" 'strip-light "p" 'bin "p_____"

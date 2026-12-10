@@ -654,12 +654,13 @@
  (test (eighths "1.5" = 0) (0 < eighths "2.85")))
 ;; the street's words: a sign facing its own way, a lit board, the spinning square; hanzi
 ;; a glyph and a half wider than latin's
-(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (spinner [5 3 5] 1 1 t t) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (whole (solid (box [1 0 1] [2 1 2]))))")
+(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (spinner [5 3 5] 1 1 [t t]) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (unlit (bulb [2 3 1] (rgb 0 0 1))) (whole (solid (box [1 0 1] [2 1 2]))))")
    wh (neon-strokes "中心") wl (neon-strokes "HI")
  (test (tablet? sl) (#(sl 'signs) = 1) (sl 'signs 0 'n = [0.0 0.0 -1.0]) (#(sl 'decals) = 1) (sl 'decals 0 'glow = 1) (sl 'decals 0 'w = 3)
-       (#(sl 'spins) = 1) (sl 'spins 0 't1 = sl 'spins 0 't2) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
+       (#(sl 'spins) = 1) (sl 'spins 0 'ts = [(sl 'spins 0 'ts 0) (sl 'spins 0 'ts 0)]) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (sl 'bulbs 0 'unlit = 0) (sl 'bulbs 1 'unlit = 1) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (flames (rgb 1 0 0) 3))") "(flames (rgb r g b) [[x y z] ..])") (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (whole 3))") "(whole BRUSH)")
-       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3 3))") "(spinner [x y z] width height TEXTURE TEXTURE)")))
+       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3))") "(spinner [x y z] width height [TEXTURE ..])")
+       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (unlit 3))") "(unlit (bulb ..))")))
 ;; a drape: its rows, a gap (), mirrored front up with the rest; in the scene two
 ;; triangles to each four corners there, a vertex to each corner
 (: dl "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [4 3 4]) (start [2 0 1] 0 0) "
@@ -967,7 +968,10 @@
  (test (#(twl 'trees) = 1) (0.59 < t0 < 0.61) (t1 > 4.6) (t2 = t1) (t3 < t2 - 0.5) (t4 > 4.6) (4.45 < t5 < 4.55) (tst 'px > 1.0)
        (has? (lv "(tree [0 0 0] 'x (texture 8 8 1 '((fill (grey 0.4)))))") "(tree [x y z] seed TEXTURE)"))
 ; a screen: its own picture till a frame is seen, then that frame, its picture's green in
-; it, and the overlay's own colour where it is not a hole; a clock's time hh:mm:ss
+; it, and the overlay's own colour where it is not a hole; a clock's time hh:mm:ss; the
+; level's own paint, here blue on the left half and a hole to the wall on the right; a
+; spinner's faces screens too; the level's own text, a row of it lit on vi's ground, the
+; built-in face's A
 (: fq "(: o (texture 8 4 1 '((fill hole) (rect 0 0 4 4 (rgb 1 0 0))))) (: m (texture 8 4 1 ['(fill (rgb 0 1 0)) ['view 'eye] ['cycle [o] 1]])) "
    fl (world-read (fq + "(level \"t\" (room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 m)) (start [2 0 1] 0 0))"))
    (lq s) (world-read (fq + "(level \"t\" " + s + ")"))
@@ -977,6 +981,13 @@
    (ch c k) (c >> k & 255)
    row (map (x \ peep f2 (8 * 16 + x) 0) ^16)
    (bad t) (lq ("(room [0 0 0] [1 1 1]) (glow (decal [0 1 0] [0 0 1] [0 1 0] 1 1 " + t + "))"))
+   pq "(texture 8 4 1 ['(fill (rgb 1 0 0)) ['paint (\\ X Y t ((X < 4) * 256 - 1))]])"
+   pst (world-new 16 16 (lq ("(room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 " + pq + ")) (start [2 0 1] 0 0)")) "")
+   p1 (world-pens pst) p2 (world-pens pst) prow (map (x \ peep p2 (8 * 16 + x) 0) ^16)
+   cq "(texture 64 32 1 ['(fill (rgb 1 0 0)) ['code 1]])"
+   cst (world-new 32 32 (lq ("(room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 " + cq + ")) (start [2 0 1] 0 0)")) "")
+   c1 (world-pens cst) c2 (world-pens cst) cv (cst 'sc 'feeds 0 'live 0)
+   sps (world-new 16 16 (lq ("(room [0 0 0] [4 3 4]) (spinner [2 1 2] 1 1 [m " + pq + "]) (start [2 0 1] 0 0)")) "")
  (test (#(fst 'sc 'feeds) = 1) (ch (peep f1 (8 * 16 + 8) 0) 8 > ch (peep f1 (8 * 16 + 8) 0) 16)
        (any (c \ ch c 8 > ch c 16 + 40) row) (any (c \ ch c 16 > ch c 8 + 40) row)
        (#ss = 8 && ss 2 = 58 && ss 5 = 58 && all (c \ 48 <= c && c <= 57) (map ss [0 1 3 4 6 7]))
@@ -985,6 +996,12 @@
        (has? (bad "(texture 8 4 1 [['view 'eye] '(fill 0.5)])") "a live layer, one of")
        (has? (bad "(texture 8 4 1 [['cycle [m] 1]])") "(cycle [TEXTURE ..] seconds)")
        (has? (bad "(fine 2 m)") "(fine k TEXTURE)")
+       (any (c \ ch c 0 > ch c 16 + 40) prow) (any (c \ ch c 0 <= ch c 16) prow)
+       (#(sps 'sc 'feeds) = 2)
+       (tray? (cv 'pic) && #(cv 'pic) = 64 * 32) (amin (cv 'pic) = 1184274) (amax (cv 'pic) > 1184274)
+       (any (r \ (cite 'quay 'fontrow) () 65 r > 0) ^16) ((cite 'quay 'fontrow) () 32 8 = 0)
+       (has? (bad "(texture 8 4 1 [['code]])") "(code KEY)")
+       (has? (bad "(texture 8 4 1 [['paint 3]])") "(paint (\\ X Y t ..))")
        (has? (lq "(room [0 0 0] [4 3 4]) (skin {'all m} (solid (box [1 0 1] [2 1 2])))") "goes only on a decal")))
 ; a vined tree waiting on the loop: not climbed till it first plays, a tap on the deck, and
 ; then not till its vines have grown to the fork, drawn as they go
@@ -1026,6 +1043,11 @@
    o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) _ (world-move ows) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
  (test ([o0 o1 o2 o3] = [[1.0 1.0 0.0] [1.0 0.5 1.0] [0.0 0.5 1.0] [1.0 0.5 1.0]]) (has? (lv "(given 4 (dim 0) (strip-light [5 4 5]))") "(given SIG change LIGHT)")
        (has? (lv "(when 'loop (room [0 0 0] [1 1 1]))") "(when SIG PART)"))
+; a beacon's glass stays between its flashes, dark, a steady light of its own; a steady bulb
+; has none
+(: (lts s) (world-new 8 8 (lv ("(room [0 0 0] [4 3 4]) " + s + " (start [2 0 1] 0 0)")) "" 'sc 'lights)
+   bk (lts "(beacon 1 0.1 (bulb [2 2 2] (rgb 1 0 0)))") st0 (lts "(bulb [2 2 2] (rgb 1 0 0))")
+ (test (#bk = #st0 + 1) (#(bk 1 'shine) = 1) (bk 1 'how = ()) (atom? (bk 1 'lamps))))
 ; a switch: a tap on its decal turns its signal up, a light waiting on it lit, and a tap again down
 (: swl (lv "(room [0 0 0] [10 4 10]) (switch 'lamp (decal [5 1.6 6.4] [0 0 -1] [0 1 0] 1 1 (texture 8 8 1 '((fill 0.5))))) (when 'lamp (bulb [2 2 2] (rgb 1 1 1))) (start [5 0 5.3] 0 0)")
    sws (world-new 8 8 swl "") (sk _) (world-ks (sws 'sc) 0.0 [] (peep sws 'sig {})) s0 [(sig? sws 'lamp) (sk ())]

@@ -206,8 +206,45 @@
              (poly 56 67 59 67 74 76 71 76 (rgb 0.35 1 0.35)) (poly 70 67 73 67 57 76 54 76 (rgb 0.35 1 0.35))
              (poly 60 55 62.4 55 70.4 64 68 64 (rgb 0.35 1 0.35)) (poly 67.6 55 70 55 60 64 57.6 64 (rgb 0.35 1 0.35))
              (rect 62.6 24 65.4 40 (rgb 0.35 1 0.35)) (disc 64 24 3.2 (rgb 0.8 1 0.8)) (rect 36 88 92 91 (rgb 0.35 1 0.35))))))
-(: spin1 (fine 4 (texture 64 48 5 '((fill (rgb 0.95 0.08 0.6)) (disc 32 22 15 (rgb 0.2 0.9 1)) (disc 32 22 9 (rgb 0.95 0.08 0.6)) (rect 6 40 58 44 (grey 0.97))))))
-(: spin2 (fine 4 (texture 64 48 5 '((fill (rgb 1 0.85 0.08)) (rect 0 0 64 6 0.05) (rect 0 42 64 48 0.05) (poly 10 34 32 10 54 34 (rgb 0.9 0.08 0.08))))))
+; ..the spinner's four faces, each painted afresh every frame from its texels' places and
+; the time: 80 by 56 texels, their middle 40 28. a colour packed from three of 0 to 1
+(: (packed r g b) (: (ch v) (max 0 (min 255 (int (v * 255.0)))) ((ch r << 16) | (ch g << 8) | ch b)))
+; ..plasma: four waves summed, one of them rings round a wandering middle, through a palette
+(: plasma-pal (: a (iota 256 * (pi / 128.0)) (packed (0.5 + 0.5 * sin a) (0.5 + 0.5 * sin (a + 2.1)) (0.5 + 0.5 * sin (a + 4.2)))))
+(: (plasma X Y t) (: x (X * 0.11) y (Y * 0.11) cx (4.4 + 2.5 * sin (0.37 * t)) cy (3.1 + 1.8 * cos (0.29 * t))
+   v (sin (x + t) + sin (1.3 * y - 0.9 * t) + sin (0.6 * (x + y) + 0.7 * t) + sin (1.4 * sqrt ((x - cx) ** 2 + (y - cy) ** 2) - 1.6 * t))
+   (plasma-pal (int ((v + 4.0) * 32.0) % 256))))
+; ..a tunnel flown down: each texel's way in and way round a checker, dark at the far end
+(: (tunnel X Y t) (: dx (X - 40.0) dy (Y - 28.0) d (sqrt (dx * dx + dy * dy) + 0.5)
+   u (int (700.0 / d + 24.0 * t)) v (int (atan2 dy dx * (32.0 / pi) + 3.0 * t))
+   k (((u >> 3) ^ (v >> 2)) & 1) f (min 1.0 (d / 30.0))
+   (packed (f * (0.2 + 0.7 * k)) (f * (0.15 + 0.25 * k)) (f * (0.95 - 0.5 * k)))))
+; ..a checker turned and zoomed, shaded along its rows
+(: (roto X Y t) (: a (0.4 * t) s (1.2 + 0.8 * sin (0.5 * t)) x (X - 40.0) y (Y - 28.0)
+   u ((x * cos a - y * sin a) * s + 30.0 * t) v ((x * sin a + y * cos a) * s)
+   k ((floor (u / 10.0) + floor (v / 10.0)) & 1) g (0.5 + 0.5 * sin (0.06 * u))
+   (packed (0.95 * k + 0.1 * g) (0.25 + 0.55 * k * g) (0.35 + 0.6 * (1 - k) * g))))
+; ..bars of copper rising and falling over a dark sky, each wavering along
+(: bar-cs [[1.0 0.25 0.2] [1.0 0.7 0.15] [0.3 1.0 0.35] [0.2 0.6 1.0] [0.8 0.3 1.0]])
+(: (copper X Y t) (: y (Y * 1.0) w (2.5 * sin (X * 0.1 + 2.0 * t))
+   (bar k) (: c (bar-cs k) b (max 0.0 (1.0 - abs (y - 28.0 - 21.0 * sin (1.7 * t + 0.75 * k) - w) / 3.5)) (j \ b * c j))
+   bs (map bar ^5) (sum j) (foldl (\ a b (a + b j)) (y * 0.0) bs)
+   (packed (sum 0 + 0.03) (sum 1 + 0.03) (sum 2 + 0.08 + y / 280.0))))
+(: (spin-face f l) (texture 80 56 5 [l ['paint f]]))
+(: spins [(spin-face plasma '(fill (rgb 0.6 0.4 0.6))) (spin-face tunnel '(fill (rgb 0.35 0.2 0.6)))
+          (spin-face roto '(fill (rgb 0.6 0.45 0.4))) (spin-face copper '(fill (rgb 0.3 0.25 0.3)))])
+; ..a nest of aerials on a roof at y, each mast [dx dz h] up from x z: a bar across near its
+; top, every other one a second lower and turned, a red beacon at each tip flashing at a
+; pace and a step of its own, thrown from where it stands, and a blue light at the end of
+; every other top bar. none lights anything: from the street they are points of colour over
+; the parapet
+(: (jit a b) (: s (43758.5453 * sin (12.9898 * a + 78.233 * b)) (abs (s - int s))))
+(: (aerials x y z ms) (: (mast i m) (: px (x + m 0) pz (z + m 1) h (m 2) t (y + h) per (1.3 + 0.7 * jit px pz)
+      (bar f l ax) (: b (y + f * h) (rod [(px - l * (1 - ax)) b (pz - l * ax)] [(px + l * (1 - ax)) b (pz + l * ax)] 0.025 4 mastgrey))
+      [(rod [px y pz] [px t pz] 0.055 4 mastgrey) (bar 0.88 0.45 (i % 2))
+       (i % 2 = 0 ? [(bar 0.6 0.7 1)] [(unlit (bulb [(px + 0.45 * (1 - i % 2)) (y + 0.88 * h) (pz + 0.45 * (i % 2))] (rgb 0.15 0.35 1)))])
+       (ripple per 0.3 (per * jit pz px) (unlit (bulb [px (t + 0.06) pz] (rgb 1 0.08 0.04))))])
+   (map (i \ mast i (ms i)) ^#ms)))
 ; ..the street sweeper: yellow paint scuffed, a dark cab, the drums' worn
 ; steel, and caution bars; the garage it came out of, ribbed, a bar of the same at its top
 ; and its foot
@@ -327,7 +364,8 @@
 (: (wwin z0 z1 y0 y1 f d m) [(skin {'all m} (air (box [(f - 0.1) y0 z0] [(f + d) y1 z1])))
                              (decal [(f + d - 0.01) (0.5 * (y0 + y1)) (0.5 * (z0 + z1))] [-1 0 0] [0 1 0] (z1 - z0) (y1 - y0) darkpane)])
 ;; ..the grav shafts: walls of dark cabling bound in clamps, a plate floor and ceiling,
-; and on each a steel ring round a triangle of three glowing blue lamps
+; and on each a steel ring round a triangle of three glowing blue lamps, all painted finer
+; than they are drawn, so their edges are smooth
 (: cabling (texture 64 64 1.2
             '((fill (rgb 0.04 0.04 0.05))
               (cols 2 7 (rgb 0.1 0.1 0.12)) (cols 9 12 (rgb 0.07 0.08 0.1)) (cols 14 20 (rgb 0.12 0.12 0.13))
@@ -336,12 +374,12 @@
               (cols 4 5 (shade 1.6)) (cols 16 17 (shade 1.6)) (cols 30 31 (shade 1.6)) (cols 44 45 (shade 1.6)) (cols 58 59 (shade 1.6))
               (noise 2 12 0.3)
               (rows 28 34 (rgb 0.2 0.2 0.22)) (rows 28 29 (rgb 0.3 0.3 0.33)) (rows 33 34 0.08))))
-(: shaftplate (texture 32 32 1 '((fill (rgb 0.15 0.16 0.18)) (noise 4 0.2) (grid 32 32 1 0.07))))
-(: gravring (texture 64 64 1.6 '((fill hole) (disc 32 32 31 (rgb 0.55 0.58 0.63)) (disc 32 32 27 (rgb 0.3 0.32 0.36)) (noise 6 0.15))))
-(: gravlamps (texture 64 64 1.6
+(: shaftplate (fine 4 (texture 32 32 1 '((fill (rgb 0.15 0.16 0.18)) (noise 4 0.2) (grid 32 32 1 0.07)))))
+(: gravring (fine 4 (texture 64 64 1.6 '((fill hole) (disc 32 32 31 (rgb 0.55 0.58 0.63)) (disc 32 32 27 (rgb 0.3 0.32 0.36)) (noise 6 0.15)))))
+(: gravlamps (fine 4 (texture 64 64 1.6
               '((fill hole)
                 (disc 32 18 8 (rgb 0.25 0.6 1)) (disc 20 39 8 (rgb 0.25 0.6 1)) (disc 44 39 8 (rgb 0.25 0.6 1))
-                (disc 32 18 4 (rgb 0.75 0.95 1)) (disc 20 39 4 (rgb 0.75 0.95 1)) (disc 44 39 4 (rgb 0.75 0.95 1)))))
+                (disc 32 18 4 (rgb 0.75 0.95 1)) (disc 20 39 4 (rgb 0.75 0.95 1)) (disc 44 39 4 (rgb 0.75 0.95 1))))))
 (: (shaft-pane x y) (window [(x - 0.7) y 15.9] [(x + 0.7) (y + 1.3) 16.4] glass @ (a p) [(skin {'all concrete} a) p]))
 (: (shaft x) [(skin {'walls cabling 'floor shaftplate 'ceiling shaftplate} (room [(x - 1) -9 16.3] [(x + 1) 12 18.3]))
               (decal [x -8.99 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravring) (glow (decal [x -8.98 17.3] [0 1 0] [0 0 1] 1.6 1.6 gravlamps))
@@ -355,13 +393,14 @@
     (window [(x0 + 0.2) y0 z0] [(x1 - 0.15) y1 z1] t @ (a p) p)]))
 ;; ..a screen on a wall, 0.9 wide from 0.85 over the floor to 2.6, a window's head, in a
 ; thin dark bezel 6 cm off the wall: the floor under its middle at x y z,
-; facing n along x or z; its face lit blank
+; facing n along x or z; on its face this file, from the line that put it there, then
+; love's others
 (: bezel (texture 16 16 1 '((fill (rgb 0.1 0.1 0.11)) (noise 4 0.2))))
-(: screenface (texture 8 8 1 '((fill (grey 0.97)))))
+(: (screenface at) (texture 512 1024 0.82 ['(fill (rgb 0.07 0.07 0.07)) ['code at]]))
 (: (wallscreen at n) (: x (at 0) y (at 1) z (at 2) nx (n 0) nz (n 2)
    a [(x + nz * 0.45) (y + 0.85) (z - nx * 0.45)] b [(x - nz * 0.45 + nx * 0.06) (y + 2.6) (z + nx * 0.45 + nz * 0.06)]
    [(skin {'all bezel} (solid (box (map (i \ min (a i) (b i)) ^3) (map (i \ max (a i) (b i)) ^3))))
-    (glow (decal [(x + nx * 0.065) (y + 1.725) (z + nz * 0.065)] n [0 1 0] 0.82 1.67 screenface))]))
+    (glow (decal [(x + nx * 0.065) (y + 1.725) (z + nz * 0.065)] n [0 1 0] 0.82 1.67 (screenface at)))]))
 ;; ..a buttress the width of a back block's face about x: flying up from that face at z 8,
 ; level with the head of the lowest shaft pane, south two thirds across, then 4 deep under
 ; the ceiling to the front block's face at z 4
@@ -1043,14 +1082,13 @@
   (wallscreen [-43.5 9 20.5] [0 0 1])
   (skin {'all concrete} (street [-33 8 17.6] [-28.4 9.2 20.3]))
   (repeat 5 [-0.6 -0.1667 0] [(skin {'all concrete} (solid (box [-29 7 17.6] [-28.4 8.833 20.3])))])
-  (door [-33.25 8 19.35] 1.2 2.2)
-  ; ..and left of the door, a window onto the steps
-  (window [-33.55 8.85 17.85] [-32.95 10.2 18.5] glass)
-  ; ..in from the door, apples on the right and potatoes and onions on the left; along the
-  ; west wall carrots, radishes and cabbages
-  (stand -37 17.7 -34.6 18.6 's 'apple 1)
-  (stand -37 14.4 -35.9 15.3 'n 'potato 2)
-  (stand -35.7 14.4 -34.6 15.3 'n 'onion 3)
+  ; ..a glass door, hung at its south jamb and swung out over the landing
+  (swing 0 90 (by-hand (glazed glass (door [-33.25 8 18.3] 1.0 2.2))))
+  ; ..in from the door between the stands, apples on the right against the north wall,
+  ; potatoes and onions on the left; along the west wall carrots, radishes and cabbages
+  (stand -37 19.1 -34.6 20 's 'apple 1)
+  (stand -37 16.6 -35.9 17.5 'n 'potato 2)
+  (stand -35.7 16.6 -34.6 17.5 'n 'onion 3)
   (stand -44.5 18.1 -43.6 19.6 'e 'carrot 4)
   (stand -44.5 16.4 -43.6 17.9 'e 'radish 5)
   (stand -44.5 14.4 -43.6 16.2 'e 'cabbage 6)
@@ -1108,7 +1146,10 @@
   (shopsign -34.09 1 stammer)
   (shopsign -34.41 -1 1)
   (skin {'all darkmetal} (solid (box [-39.2 22.5 16.8] [-38.8 25 17.2])))
-  (spinner [-39 25 17] 5 3.5 spin1 spin2)
+  (spinner [-39 25 17] 5 3.5 spins)
+  ; ..and two nests of aerials, the bigger at its back east corner
+  (aerials -35.4 22.5 10.4 [[0 0 5.5] [0.9 0.5 3.8] [-0.7 0.9 2.6] [0.3 -0.8 4.4]])
+  (aerials -43.6 22.5 19.4 [[0 0 3.2] [0.6 -0.5 2.2]])
   ; ..across that block's face a security monitor showing the street what the eye sees
   (glow (decal [-26.5 19 11.83] [0 0 1] [0 1 0] 13 7 streetcam))
   ; ..and high on the east wall over the road a square black board, a green radio mast on it sending three
@@ -1215,6 +1256,9 @@
   ; of broad dark panes sunk deep in each face, a heavy lip round its roof
   (skin {'all concrete} (solid (box [-45 8.85 33] [-33 26 47])))
   (skin {'all concrete} (solid (box [-45 24.4 32.3] [-32.3 26.6 47])))
+  ; ..aerials on its roof, a nest by the corner over the shop and another at the back
+  (aerials -35.2 26.6 35.2 [[0 0 6] [1 0.6 4.5] [-0.8 0.5 3.2] [0.4 1.2 2.4]])
+  (aerials -42.6 26.6 44.2 [[0 0 4.2] [0.7 -0.4 2.8] [-0.5 -0.7 3.5]])
   (map (q \ slot (q 0) (q 1) 'z) (catmap (y \ map (x \ [x y]) [-42.4 -38]) [16.9 20.5]))
   (map (q \ slot (q 0) (q 1) 'x) (catmap (y \ map (z \ [z y]) [38.5 43.5]) [16.9 20.5]))
   ; ..and a steel girder from its corner near the shop's roof, out to the office's first
