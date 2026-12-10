@@ -193,7 +193,7 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x) fs0 (apart (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs))
+           (: fs (lflat >x) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
               fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
@@ -256,11 +256,6 @@
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
-   ; an enclosing let's lambda sibling, met under this let, is rebuilt from its imports by name:
-   ; a name of this let's that a sibling it reads imports takes a fresh one, so the import reads past it
-   (apart fs) (: rs (catmap (f \ f 0) (peep c 'fr ()))
-                im (catmap (r \ apocc <r fs ? >r ()) rs)
-                (two? im ? (lapart fs im) fs))
    (wxl1 c x r bnd) (wxl2 c x (relam x r (deeper (_ \ wx >r (<r + bnd)))))
    (wxl2 c x lam) (push c 'src (>lam . x), lam)            ; surface src for ala, stashed even on identity to keep the assoc order
    (wxb bs bnd fr) (?
@@ -270,7 +265,7 @@
      (keep3 bs <nd (wxd >nd bnd fr) (wxb >>bs bnd fr))))
    (wxd d bnd fr) (!(lambp d) ? (wx d bnd)                        ; a lambda def walks under its let's frame
                      (push c 'fr fr, (: w (wx d bnd) (pop c 'fr, w))))
-   (mark y) (tablet? c ? (wx y ()) y)                   ; c 0 answers the lowering unmarked
+   (mark y) (tablet? c ? (wx (alpha y ()) ()) y)                   ; c 0 answers the lowering unmarked
    (mark (lo ? x (lower x))))
   ; feel's helpers that read nothing of its frame: built once here, not at each compile
   ; lflat: (: a b (: c d e)) -> (: a b c d e). three gates: both lets carry a body (a body-less
@@ -281,6 +276,26 @@
                (lend >>bs))             ; the body's one-cell tail, 0 = body-less
   (lsub? (': . u)) (two? (lend u))                 ; a spliceable inner let?
   (lup bs) (atom? >bs ? ><bs (<bs . lup >bs))               ; the body's list, in its place
+  ; alpha, before feel: an enclosing let's lambda row, met under a let, is rebuilt there from its
+  ; imports by name, so a name of that let's that such a row's text holds takes a fresh one and the
+  ; import reads past it. frs: per enclosing let, [its lambda rows' names, every name their texts hold]
+  (anoms x a) (? (nom? x) (elem x a ? a (x . a)) (two? x) (anoms >x (anoms <x a)) a)
+  ; each answers its x itself when nothing in it changes
+  (alpha x frs) (?
+   (atom? x) x
+   (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs) (b == >r ? x ('\ . <r + [b]))))
+   (<x == ':) (: im (catmap (f \ any (s \ apocc s >x) <f ? (f 1) ()) frs)
+                 fs (two? im ? (lapart >x im) >x)
+                 ls (filter (p \ lambp >p) (alprs fs))
+                 fr [(map cap ls) (foldl (a \ p \ anoms >p a) () ls)]
+                 f2 (alphal fs (two? ls ? (fr . frs) frs))
+                 (f2 == >x ? x (': . f2)))
+   (mapi (e \ alpha e frs) x))
+  (alprs bs) (atom? bs || atom? >bs ? () (dsug <bs <>bs . alprs >>bs))
+  (alphal bs frs) (? (atom? bs) bs
+                     (atom? >bs) (keep1 bs (alpha <bs frs))
+                     (: nd (dsug <bs <>bs) v (alpha >nd frs) r (alphal >>bs frs)
+                        (v == >nd && r == >>bs ? bs (<nd . v . r))))
   ; lrd/lrdl: does x read any name in ms? a let in x reads its body, and a name of its own read
   ; before its row reads the outer one: its names bind nothing here
   (lrd ms x bnd) (?
