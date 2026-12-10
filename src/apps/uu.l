@@ -85,19 +85,21 @@
       (nom? t) (t @ ('UU || 'nat || 'bool || 'unit || 'empty || 'tt || 'true || 'false) (en \ t)
                     'zero (en \ 0)
                     (en \ vof-sym en t))
-      (compk t (i \ comp (t i))))
+      (compk t (i \ comp (t i)) (i \ lazc (t i))))
    ; a term's tree: [its function, then each element's tree], built once for a check to run
    ; again and again; (sub c i) is element i's
-   (ctree t) (atom? t ? [(comp t)] (: ks (map ctree t) (compk t (i \ <(ks i)) . ks)))
+   (ctree t) (atom? t ? [(comp t)] (: ks (map ctree t) (compk t (i \ <(ks i)) (i \ <(ks i)) . ks)))
    (sub c i) (c (i + 1))
+   ; a binder's body compiled the first time it runs: a term run once may never open it
+   (lazc t) (: c {} (en \ (peep c 0 () @ f (f != () ? f (: g (comp t) (pin c 0 g, g)))) en))
    ; a node from ks, element i's function. arms run most frequent first (lam and succ are half);
    ; they are exclusive, so order is free. a spine's list head matches no tag: the else
-   (compk t ks)
+   (compk t ks bs)
       (t @
-         ['lam x b]             (: cb (ks 2) k (kcell (_ \ reads? x b ? (strict? x b ? 0 2) 1))
+         ['lam x b]             (: cb (bs 2) k (kcell (_ \ reads? x b ? (strict? x b ? 0 2) 1))
                                  (en \ ['lam ['clo (v \ cb ([x v] . en)) k]]))
          ['succ a]              (ks 1 @ ca (en \ vsucc (ca en)))
-         ['pi x A B]            (: cA (ks 2) cB (ks 3) k (kcell (_ \ reads? x B ? 0 1))
+         ['pi x A B]            (: cA (ks 2) cB (bs 3) k (kcell (_ \ reads? x B ? 0 1))
                                  (en \ ['pi (cA en) ['clo (v \ cB ([x v] . en)) k]]))
          ['paths A a b]         (: cA (ks 1) ca (ks 2) cb (ks 3)
                                  (en \ ['paths (cA en) (ca en) (cb en)]))
@@ -121,7 +123,7 @@
          ['UU l]                (en \ ['U l])
          ['the T u]             (ks 2)                      ; the ascription is the term
          ['let x a b]           (: ca (ks 2) cb (ks 3) (en \ cb ([x (ca en)] . en)))
-         ['total2 x A B]        (: cA (ks 2) cB (ks 3) k (kcell (_ \ reads? x B ? 0 1))
+         ['total2 x A B]        (: cA (ks 2) cB (bs 3) k (kcell (_ \ reads? x B ? 0 1))
                                  (en \ ['sig (cA en) ['clo (v \ cB ([x v] . en)) k]]))
          ['pr1 w]               (ks 1 @ ca (en \ dop1 (ca en)))
          ['pr2 w]               (ks 1 @ ca (en \ dop2 (ca en)))
