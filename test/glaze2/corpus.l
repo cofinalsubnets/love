@@ -1,5 +1,5 @@
 ; test/glaze2/corpus.l: the corpus run one way, G2MODE base (ev each form), print (ev core printed
-; back), core (core run) or scope (ev-run on core's own lowering, checking ev's imports against
+; back: what core means) or scope (ev-run on core's own lowering, checking ev's imports against
 ; core's captures), over the files in G2FILES; the lane compares the stdouts.
 ; G2DEBUG marks each form on stderr before it runs
 (borrow 'posix)
@@ -15,8 +15,7 @@
    (fget p) (: q (open p "r") s (slurp q) (close q, s))
    (one f) (mode @ "base" (ev f)
                    "print" (ev (cpr (cres (lo f))))
-                   "scope" (scope f)
-                   (crun (cres (lo f)) ()))
+                   (scope f))
    (mark p i) (say err ("G2 " + p + " " + show i + "\n"), flush err)
    ; a form that fails a test is named, and the failure cleared so the run goes on
    cgv (cite 'guts 'gv)

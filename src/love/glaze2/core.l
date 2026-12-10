@@ -8,8 +8,6 @@
    cbodyless? (cg 'bodyless?) cglob? (cg 'glob?) ccellnew (cg 'cellnew) ccellread (cg 'cellread)
    cgone (mint 0)
    cbind {}
-   cwr {}
-   ccls {}
    cfn {}                                     ; a lambda row's binder -> its lam node
    csrc {'l () 'b ()}                         ; (source tail . lam node) and every binder made, newest first
    (cbname b) <(cbind b)

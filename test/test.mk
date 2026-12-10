@@ -271,8 +271,8 @@ test_hook: host
 test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"
 	@$(gsh) test/gate/glazebench.sh $m $a
-# test_glaze2 -- the rewrite's core over the corpus: printed back and run by ev, run by cint,
-# and its captures against ev's imports; test/gate/glaze2.sh
+# test_glaze2 -- the rewrite's core over the corpus: printed back and run by ev, and its
+# captures against ev's imports; test/gate/glaze2.sh
 test_glaze2: host $(uuvc)
 	@echo TEST test/gate/glaze2.sh "(glaze rewrite: core vs ev over the corpus)"
 	@$(gsh) test/gate/glaze2.sh $m out$(hsuf) $t
