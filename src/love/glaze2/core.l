@@ -18,7 +18,7 @@
    (cpr y) (y @
      ['const v] (cbake v)
      ['local b] (cbkind b @ 'cell [ccellread b ['\ (cbname b)]] 'glob (cbname b) b)
-     ['global n v] (cbake v)
+     ['global n v] n                                   ; by name: ev folds it as it folds the source
      ['late n] n
      ['app h as] (cpr h . map cpr as)
      ['prim v as] (cbake v . map cpr as)
