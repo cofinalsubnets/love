@@ -34,7 +34,7 @@
 //         soft, none at all lead in front of it; and how far round a place the sun's view is
 //         asked, in its texels, 0 the place alone; and a spread, 0 none, the texels that reach
 //         widens by for each of the sun's depths between a place and what shades it, from soft
-//         up to 8; and a spot, 1 or 0, then 8 numbers taking the place in the sun's view to x
+//         up to 8; and a spot, how strong, 0 for none, then 8 numbers taking the place in the sun's view to x
 //         and z off its middle over its reach, the sun's shadows fading inside 1.25 to none
 //         inside 0.75; and up to 4 balls, a count then each its middle in the sun's view and its
 //         reach across and deep there, shading behind it
@@ -151,7 +151,7 @@ love_noinline static flo_t rz_vis(struct rz const *r, flo_t lx, flo_t ly, flo_t 
  return r->spread > 0 ? rz_spread(r, sx, sy, z, k) : k > 0 ? rz_rings(r, sx, sy, z, k) : rz_tap(r, sx, sy, z); }
 
 // ..and then the balls' shade, each a round shadow behind it; and the spot's light, where the
-// sun counts for less and its shadows fade: sp a flag, then x and z off the spot's middle over
+// sun counts for less and its shadows fade: sp how strong it is, 0 for none, then x and z off the spot's middle over
 // its reach, each four along the sun's view, and bl a ball's middle and its reach across and deep
 static flo_t rz_moon(struct rz const *r, flo_t lx, flo_t ly, flo_t lz, flo_t v) {
  for (intptr_t i = 0; i < r->nb && v > 0; i++) {
@@ -163,7 +163,7 @@ static flo_t rz_moon(struct rz const *r, flo_t lx, flo_t ly, flo_t lz, flo_t v) 
  if (r->sp[0] > 0) {
   flo_t const x = r->sp[1] * lx + r->sp[2] * ly + r->sp[3] * lz + r->sp[4], z = r->sp[5] * lx + r->sp[6] * ly + r->sp[7] * lz + r->sp[8],
               u = 2 * ((flo_t) 1.25 - love_sqrt(x * x + z * z)), k = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
-  v += (1 - v) * k; }
+  v += (1 - v) * k * r->sp[0]; }
  return v; }
 
 // the first row from y on that is this worker's
@@ -528,9 +528,12 @@ static void rz_draw(struct rz *r, struct tray *vt, intptr_t const ix[3], struct 
 static flo_t rz_opt(word o, uintptr_t i, flo_t d) {
  return galaxyp(o) && i < tray_nelem(tray(o)) ? tray_get_flo(tray(o), i) : d; }
 
+// a batch's verts, a numeric tray or a vat's; else 0
+static struct tray *rz_vt(word v) { struct tray *t = tray_of(v); return t && t->type != love_O ? t : 0; }
+
 // a batch: verts and tris both trays, or lists of them pairwise
 static int rz_ok(word v, word t, uintptr_t st) {
- return galaxyp(v) && galaxyp(t) && !(tray_nelem(tray(v)) % st) && !(tray_nelem(tray(t)) % 4); }
+ return rz_vt(v) && galaxyp(t) && !(tray_nelem(rz_vt(v)) % st) && !(tray_nelem(tray(t)) % 4); }
 
 static int rz_batches(word v, word t, uintptr_t st) {
  if (rz_ok(v, t, st)) return 1;
@@ -588,10 +591,10 @@ static int rz_faces(struct rz const *r, struct tray *tt) {
 // each batch's vertices put through, one after another in pv
 static void rz_prep(struct rz const *r) {
  flo_t *pv = r->pv;
- if (galaxyp(r->vs)) rz_verts(r, tray(r->vs), (intptr_t) tray_nelem(tray(r->vs)) / r->stride, pv, rz_faces(r, tray(r->ts)));
+ if (rz_vt(r->vs)) rz_verts(r, rz_vt(r->vs), (intptr_t) tray_nelem(rz_vt(r->vs)) / r->stride, pv, rz_faces(r, tray(r->ts)));
  else for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t)) {
-  intptr_t const nv = (intptr_t) tray_nelem(tray(A(v))) / r->stride;
-  rz_verts(r, tray(A(v)), nv, pv, rz_faces(r, tray(A(t)))), pv += rz_pv * nv; } }
+  intptr_t const nv = (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride;
+  rz_verts(r, rz_vt(A(v)), nv, pv, rz_faces(r, tray(A(t)))), pv += rz_pv * nv; } }
 
 // a worker's share of the frame: its rows laid with the ground, then every batch drawn on them,
 // then laid out a word a pixel. drawn under, a pixel not bare stands nearest of all, so a tile
@@ -627,9 +630,9 @@ static void rz_run(struct rz *r) {
  if (gz) for (intptr_t y = rz_own(r, 0); y < H; y = rz_own(r, y + 1))
   for (intptr_t i = y * W, e = i + W; i < e; i++) gz[i] = 2;
  for (r->gzp = r->gz != 0; r->gzp >= 0; r->gzp--) {
-  if (galaxyp(r->vs)) rz_batch(r, tray(r->vs), tray(r->ts), r->tx);
+  if (rz_vt(r->vs)) rz_batch(r, rz_vt(r->vs), tray(r->ts), r->tx);
   else for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t))
-   rz_batch(r, tray(A(v)), tray(A(t)), r->tx), r->pv += rz_pv * (intptr_t) tray_nelem(tray(A(v))) / r->stride,
+   rz_batch(r, rz_vt(A(v)), tray(A(t)), r->tx), r->pv += rz_pv * (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride,
   r->bk = r->bk ? r->bk + tray_nelem(tray(A(t))) / 4 : 0;
   r->pv = pv, r->bk = bk; }
  r->gzp = 0;
@@ -661,9 +664,9 @@ static void rz_bin(struct rz const *r, struct tray *vt, struct tray *tt, flo_t c
 static void rz_bins(struct rz *r, intptr_t nb) {
  flo_t const *pv = r->pv;
  intptr_t *bk = r->bk;
- if (galaxyp(r->vs)) { rz_bin(r, tray(r->vs), tray(r->ts), pv, bk, nb); return; }
+ if (rz_vt(r->vs)) { rz_bin(r, rz_vt(r->vs), tray(r->ts), pv, bk, nb); return; }
  for (word v = r->vs, t = r->ts; chainp(v); v = B(v), t = B(t))
-  rz_bin(r, tray(A(v)), tray(A(t)), pv, bk, nb), pv += rz_pv * (intptr_t) tray_nelem(tray(A(v))) / r->stride, bk += tray_nelem(tray(A(t))) / 4; }
+  rz_bin(r, rz_vt(A(v)), tray(A(t)), pv, bk, nb), pv += rz_pv * (intptr_t) tray_nelem(rz_vt(A(v))) / r->stride, bk += tray_nelem(tray(A(t))) / 4; }
 
 // a band of rows, drawn on its own copy of the frame's state
 static void rz_bandrun(void *c, intptr_t i) {
@@ -690,8 +693,8 @@ love_noinline static struct g *host_raster(struct g *g) {
  intptr_t const W = getcharm(a[0]), H = getcharm(a[1]);
  if (W < 1 || H < 1 || W > rz_side_max || H > rz_side_max) { a[0] = ZeroPoint; return g; }
  uintptr_t nv = 0, nt = 0;   // the vertices and the triangles of all the batches
- if (galaxyp(a[4])) nv = tray_nelem(tray(a[4])) / st, nt = tray_nelem(tray(a[5])) / 4;
- else for (word v = a[4], t = a[5]; chainp(v); v = B(v), t = B(t)) nv += tray_nelem(tray(A(v))) / st, nt += tray_nelem(tray(A(t))) / 4;
+ if (rz_vt(a[4])) nv = tray_nelem(rz_vt(a[4])) / st, nt = tray_nelem(tray(a[5])) / 4;
+ else for (word v = a[4], t = a[5]; chainp(v); v = B(v), t = B(t)) nv += tray_nelem(rz_vt(A(v))) / st, nt += tray_nelem(tray(A(t))) / 4;
  word const o0 = chainp(a[7]) ? A(a[7]) : a[7];
  intptr_t const fl = (intptr_t) rz_opt(o0, 5, 0),
                 TW = (W + 7) / 8, TH = (H + 7) / 8;
@@ -889,6 +892,231 @@ static lvm(lvm_mix_quads) {
    for (uintptr_t j = 0; j < n; j++) d[i * n + j] += tray_get_flo(tw, j) * a; } }
  love_musttail return Answerp(3, word(o)); }
 
+// (cube-pens [r g b] bay [sq lo hi]): view.l's view-cube-pens in one pass, the same pens. r g b
+// trays a pixel each, 0 to 1; bay a tray as long or one number, each pixel's dither; sq the
+// cube's six steps' lights squared, lo and hi the grey ramp's 24 below and above
+static flo_t cp_sat(flo_t v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+static intptr_t cp_floor(flo_t x) { intptr_t f = (intptr_t) x; return (flo_t) f > x ? f - 1 : f; }
+static intptr_t cp_dith(flo_t a2, flo_t b2, flo_t v, flo_t bay) { return bay < (love_pow(v, 2) - a2) / (b2 - a2); }
+static intptr_t cp_ix(flo_t const *sq, flo_t v, flo_t bay) {
+ flo_t const u = cp_sat(v), x = (flo_t) 95.0 / (flo_t) 255.0 <= u ? 1 + (u * 255 - 95) / 40 : u * 255 / 95;
+ intptr_t lo = cp_floor(x);
+ lo = lo > 4 ? 4 : lo, lo = lo < 0 ? 0 : lo;
+ return lo + cp_dith(sq[lo], sq[lo + 1], u, bay); }
+static word cp_at(word l, int k) { while (k--) l = B(l); return A(l); }
+static bool cp_flos(word l, struct tray **o, int n, uintptr_t const *len) {
+ for (int k = 0; k < n; k++, l = B(l)) {
+  if (!chainp(l) || !galaxyp(A(l)) || tray(A(l))->type != love_R || tray_nelem(tray(A(l))) < len[k]) return 0;
+  o[k] = tray(A(l)); }
+ return 1; }
+static lvm(lvm_cube_pens) {
+ struct tray *c[3], *t[3];
+ word const b = Sp[1];
+ uintptr_t const n = chainp(Sp[0]) && galaxyp(A(Sp[0])) ? tray_nelem(tray(A(Sp[0]))) : 0, lc[3] = {n, n, n}, lt[3] = {6, 24, 24};
+ if (!cp_flos(Sp[0], c, 3, lc) || !cp_flos(Sp[2], t, 3, lt) || !(isnum(b) || (galaxyp(b) && tray_nelem(tray(b)) >= n)))
+  love_musttail return Answerp(2, ZeroPoint);
+ uintptr_t const sz = b2w(tray_bytes(love_Z, 1, n));
+ Have(sz);
+ for (int k = 0; k < 3; k++) c[k] = tray(cp_at(Sp[0], k)), t[k] = tray(cp_at(Sp[2], k));   // re-read past the Have
+ struct tray *o = ini_tray((struct tray*) Hp, love_Z, 1); Hp += sz;
+ o->shape[0] = n;
+ intptr_t *d = tray_data(o);
+ flo_t const *r = tray_data(c[0]), *g0 = tray_data(c[1]), *bl = tray_data(c[2]),
+             *sq = tray_data(t[0]), *glo = tray_data(t[1]), *ghi = tray_data(t[2]);
+ bool const one = isnum(Sp[1]);
+ flo_t const b1 = one ? toflo(Sp[1]) : 0;
+ flo_t const *bt = one ? NULL : tray_data(tray(Sp[1]));
+ for (uintptr_t i = 0; i < n; i++) {
+  flo_t const ba = one ? b1 : bt[i], R = r[i], G = g0[i], B_ = bl[i],
+              mx = R > (G > B_ ? G : B_) ? R : (G > B_ ? G : B_), mn = R < (G < B_ ? G : B_) ? R : (G < B_ ? G : B_);
+  if (mx - mn < (flo_t) 0.08) {
+   flo_t const y = cp_sat((flo_t) 0.299 * R + (flo_t) 0.587 * G + (flo_t) 0.114 * B_);
+   intptr_t gl = cp_floor((y * 255 - 8) / 10);
+   gl = gl > 22 ? 22 : gl, gl = gl < -1 ? -1 : gl;
+   intptr_t const dd = cp_dith(glo[gl + 1], ghi[gl + 1], y, ba);
+   d[i] = gl + dd < 0 ? 16 : 232 + gl + dd; }
+  else d[i] = 16 + 36 * cp_ix(sq, R, ba) + 6 * cp_ix(sq, G, ba) + cp_ix(sq, B_, ba); }
+ love_musttail return Answerp(2, word(o)); }
+
+// (deep-pens f): a frame's 0xrrggbb words as view.l's 24-bit pens, six bits a channel, its
+// shape kept: mesh-flat then view-deep-pens in one pass
+static intptr_t dp_q(intptr_t c) { return (intptr_t) (cp_sat((flo_t) c / (flo_t) 255.0) * 63 + (flo_t) 0.5); }
+static lvm(lvm_deep_pens) {
+ word const x = Sp[0];
+ if (!galaxyp(x) || tray(x)->type != love_Z) love_musttail return Answer(ZeroPoint);
+ uintptr_t const n = tray_nelem(tray(x)), rk = tray(x)->rank, sz = b2w(tray_bytes(love_Z, rk, n));
+ Have(sz);
+ struct tray *const f = tray(Sp[0]), *o = ini_tray((struct tray*) Hp, love_Z, rk); Hp += sz;
+ for (uintptr_t k = 0; k < rk; k++) o->shape[k] = f->shape[k];
+ intptr_t const *a = tray_data(f);
+ intptr_t *d = tray_data(o);
+ for (uintptr_t i = 0; i < n; i++)
+  d[i] = dp_q(a[i] >> 16 & 255) * 4096 + dp_q(a[i] >> 8 & 255) * 64 + dp_q(a[i] & 255);
+ love_musttail return Answer(word(o)); }
+
+// (deep-text w h px rows): view.l's view-deep-frame, the text of a frame of 24-bit pens
+// px w wide, two rows a cell; rows each cell row's band, () or [x0 text f b], its text ascii;
+// () where any is not as it says
+static uintptr_t dt_dec(char *o, intptr_t v) {
+ char t[24];
+ int n = 0;
+ do t[n++] = (char) ('0' + v % 10), v /= 10; while (v);
+ if (o) for (int k = 0; k < n; k++) o[k] = t[n - 1 - k];
+ return (uintptr_t) n; }
+static uintptr_t dt_put(char *o, char const *s, uintptr_t n) { if (o) memcpy(o, s, n); return n; }
+static uintptr_t dt_tint(char *o, intptr_t c) {
+ uintptr_t n = 0;
+ for (int k = 12; k >= 0; k -= 6) {
+  if (k < 12) n += dt_put(o ? o + n : 0, ";", 1);
+  n += dt_dec(o ? o + n : 0, (c >> k & 63) * 255 / 63); }
+ return n; }
+// ..a row's band, or 0 for none
+static bool dt_band(word e, intptr_t *x0, struct str **t, intptr_t *f, intptr_t *b) {
+ word q[4];
+ for (int k = 0; k < 4; k++, e = B(e)) {
+  if (!chainp(e)) return 0;
+  q[k] = A(e); }
+ if (!(q[0] & q[2] & q[3] & 1) || !strp(q[1])) return 0;
+ return *x0 = getcharm(q[0]), *t = str(q[1]), *f = getcharm(q[2]), *b = getcharm(q[3]), 1; }
+static intptr_t dt_text(char *o, intptr_t w, intptr_t h, struct tray *px, word rows) {
+ intptr_t const *a = tray_data(px), n = (intptr_t) tray_nelem(px);
+ uintptr_t m = 0;
+ char const esc = 27;
+ #define DT(s, l) (m += dt_put(o ? o + m : 0, (s), (l)))
+ for (intptr_t y = 0; y < h / 2; y++, rows = B(rows)) {
+  if (!chainp(rows)) return -1;
+  intptr_t x0 = 0, bf = 0, bb = 0, f = -1, b = -1, i = 2 * y * w;
+  struct str *t = NULL;
+  bool const bd = chainp(A(rows)) && dt_band(A(rows), &x0, &t, &bf, &bb);
+  if (chainp(A(rows)) && !bd) return -1;
+  if (bd) for (uintptr_t k = 0; k < t->len; k++) if ((uint8_t) txt(t)[k] >= 128) return -1;
+  for (intptr_t x = 0; x < w; x++) {
+   bool const tx = bd && x0 <= x && x < x0 + (intptr_t) t->len;
+   intptr_t const f2 = tx ? bf : i + x < n ? a[i + x] : 0, b2 = tx ? bb : i + w + x < n ? a[i + w + x] : 0;
+   if (f2 < 0 || f2 >= 1 << 18 || b2 < 0 || b2 >= 1 << 18) return -1;
+   if (f2 != f || b2 != b) {
+    DT(&esc, 1);
+    if (f2 == f) DT("[48;2;", 6), m += dt_tint(o ? o + m : 0, b2);
+    else if (b2 == b) DT("[38;2;", 6), m += dt_tint(o ? o + m : 0, f2);
+    else DT("[38;2;", 6), m += dt_tint(o ? o + m : 0, f2), DT(";48;2;", 6), m += dt_tint(o ? o + m : 0, b2);
+    DT("m", 1); }
+   if (tx) DT(txt(t) + (x - x0), 1);
+   else DT("\xe2\x96\x80", 3);
+   f = f2, b = b2; }
+  DT(&esc, 1), DT("[0m", 3);
+  if (y + 1 < h / 2) DT("\r\n", 2); }
+ #undef DT
+ return (intptr_t) m; }
+static lvm(lvm_deep_text) {
+ word const p = Sp[2];
+ if (!(Sp[0] & Sp[1] & 1) || getcharm(Sp[0]) < 1 || getcharm(Sp[1]) < 0 || !galaxyp(p) || tray(p)->type != love_Z)
+  love_musttail return Answerp(3, ZeroPoint);
+ intptr_t const w = getcharm(Sp[0]), h = getcharm(Sp[1]), n = dt_text(NULL, w, h, tray(p), Sp[3]);
+ if (n < 0) love_musttail return Answerp(3, ZeroPoint);
+ uintptr_t const req = str_width((uintptr_t) n);
+ Have(req);
+ struct str *o = ini_str(str(Hp), (uintptr_t) n);
+ Hp += req;
+ dt_text(txt(o), w, h, tray(Sp[2]), Sp[3]);
+ love_musttail return Answerp(3, word(o)); }
+
+// (glow-into t f S s): t with each pixel S's colour s laid on f's glow there, mesh.l's glowed:
+// f under 0 a glow -1 - f, past 33554431 a tint; s a word or a tray of S's; () where any is not
+static intptr_t gi_ch(intptr_t s, intptr_t g, int k) {
+ intptr_t const c = s >> k & 255;
+ if (g >= 33554431) {
+  intptr_t const v = g - 33554431, x = c * (v >> k & 255) / 255 + 4 * (v >> 24);
+  return x < 255 ? x : 255; }
+ intptr_t const x = c + (g >> k & 255);
+ return x < 255 ? x : 255; }
+static bool gi_z(word x, uintptr_t n) { return galaxyp(x) && tray(x)->type == love_Z && (n == (uintptr_t) -1 || tray_nelem(tray(x)) == n); }
+static lvm(lvm_glow_into) {
+ word const t = Sp[0], f = Sp[1], S = Sp[2], s = Sp[3];
+ if (!gi_z(t, -1) || !gi_z(f, -1) || !gi_z(S, -1) || tray(S)->rank != 1 || !((s & 1) || gi_z(s, tray_nelem(tray(S)))))
+  love_musttail return Answerp(3, ZeroPoint);
+ uintptr_t const n = tray_nelem(tray(t)), nf = tray_nelem(tray(f)), m = tray_nelem(tray(S));
+ intptr_t const *ix = tray_data(tray(S));
+ for (uintptr_t i = 0; i < m; i++) if (ix[i] < 0 || (uintptr_t) ix[i] >= n) love_musttail return Answerp(3, ZeroPoint);
+ uintptr_t const rk = tray(t)->rank, sz = b2w(tray_bytes(love_Z, rk, n));
+ Have(sz);
+ struct tray *const a = tray(Sp[0]), *o = ini_tray((struct tray*) Hp, love_Z, rk); Hp += sz;
+ for (uintptr_t k = 0; k < rk; k++) o->shape[k] = a->shape[k];
+ intptr_t *d = tray_data(o);
+ intptr_t const *fa = tray_data(tray(Sp[1])), *sa = Sp[3] & 1 ? NULL : tray_data(tray(Sp[3])), s1 = Sp[3] & 1 ? getcharm(Sp[3]) : 0;
+ ix = tray_data(tray(Sp[2]));
+ memcpy(d, tray_data(a), n * sizeof(intptr_t));
+ for (uintptr_t i = 0; i < m; i++) {
+  intptr_t const j = ix[i], F = (uintptr_t) j < nf ? fa[j] : 0, g = F < 0 ? -1 - F : 0, c = sa ? sa[i] : s1;
+  d[j] = gi_ch(c, g, 16) << 16 | gi_ch(c, g, 8) << 8 | gi_ch(c, g, 0); }
+ love_musttail return Answerp(3, word(o)); }
+
+// (pix-dirs ix [w h foc r0 r1 r2 u0 u1 u2 f0 f1 f2]): mesh.l's mesh-dirs, the unit directions
+// through pixels ix of a view w by h, [x y z] trays
+static bool pd_nums(word l, flo_t *o, int n) {
+ for (int k = 0; k < n; k++, l = B(l)) {
+  if (!chainp(l) || !isnum(A(l))) return 0;
+  o[k] = toflo(A(l)); }
+ return 1; }
+static lvm(lvm_pix_dirs) {
+ flo_t q[12];
+ if (!galaxyp(Sp[0]) || tray(Sp[0])->type != love_Z || tray(Sp[0])->rank != 1 || !pd_nums(Sp[1], q, 12)
+     || !(A(Sp[1]) & 1) || !(A(B(Sp[1])) & 1) || getcharm(A(Sp[1])) < 1)
+  love_musttail return Answerp(1, ZeroPoint);
+ uintptr_t const n = tray_nelem(tray(Sp[0])), sz = b2w(tray_bytes(love_R, 1, n));
+ Have(3 * (sz + chain_req));
+ struct tray *o[3];
+ word l = ZeroPoint;
+ for (int k = 3; k--; ) {
+  o[k] = ini_tray((struct tray*) Hp, love_R, 1), Hp += sz, o[k]->shape[0] = n;
+  l = word(ini_chain((struct chain*) Hp, (intptr_t) word(o[k]), (intptr_t) l)), Hp += chain_req; }
+ intptr_t const *ix = tray_data(tray(Sp[0])), w = (intptr_t) q[0];
+ flo_t const hw = q[0] / 2, hh = q[1] / 2, foc = q[2], *r = q + 3, *u = q + 6, *f = q + 9;
+ flo_t *X = tray_data(o[0]), *Y = tray_data(o[1]), *Z = tray_data(o[2]);
+ for (uintptr_t i = 0; i < n; i++) {
+  flo_t const U = ((flo_t) (ix[i] % w) + (flo_t) 0.5 - hw) / foc, V = (hh - ((flo_t) (ix[i] / w) + (flo_t) 0.5)) / foc,
+   x = f[0] + U * r[0] + V * u[0], y = f[1] + U * r[1] + V * u[1], z = f[2] + U * r[2] + V * u[2],
+   m = love_sqrt(love_pow(x, 2) + love_pow(y, 2) + love_pow(z, 2));
+  X[i] = x / m, Y[i] = y / m, Z[i] = z / m; }
+ love_musttail return Answerp(1, l); }
+
+// (tone-words k [r g b]): sky.l's sky-tone under the gain k, each pixel as mesh.l's word
+static intptr_t tw_q(flo_t c, flo_t k) { return (intptr_t) (cp_sat(1 - love_exp(-(k * c))) * 255 + (flo_t) 0.5); }
+static lvm(lvm_tone_words) {
+ struct tray *c[3];
+ uintptr_t const n = chainp(Sp[1]) && galaxyp(A(Sp[1])) ? tray_nelem(tray(A(Sp[1]))) : 0, lc[3] = {n, n, n};
+ if (!isnum(Sp[0]) || !cp_flos(Sp[1], c, 3, lc)) love_musttail return Answerp(1, ZeroPoint);
+ for (int k = 0; k < 3; k++) if (tray_nelem(c[k]) != n) love_musttail return Answerp(1, ZeroPoint);
+ uintptr_t const sz = b2w(tray_bytes(love_Z, 1, n));
+ Have(sz);
+ for (int k = 0; k < 3; k++) c[k] = tray(cp_at(Sp[1], k));   // re-read past the Have
+ struct tray *o = ini_tray((struct tray*) Hp, love_Z, 1); Hp += sz;
+ o->shape[0] = n;
+ intptr_t *d = tray_data(o);
+ flo_t const k = toflo(Sp[0]), *R = tray_data(c[0]), *G = tray_data(c[1]), *Bl = tray_data(c[2]);
+ for (uintptr_t i = 0; i < n; i++) d[i] = tw_q(R[i], k) << 16 | tw_q(G[i], k) << 8 | tw_q(Bl[i], k);
+ love_musttail return Answerp(1, word(o)); }
+
+// (rank-in S x): where each of x stands in S, ascending, else -1
+static lvm(lvm_rank_in) {
+ word const S = Sp[0], x = Sp[1];
+ if (!galaxyp(S) || tray(S)->type != love_Z || tray(S)->rank != 1 || !galaxyp(x) || tray(x)->type != love_Z)
+  love_musttail return Answerp(1, ZeroPoint);
+ uintptr_t const m = tray_nelem(tray(S)), n = tray_nelem(tray(x)), rk = tray(x)->rank;
+ intptr_t const *s = tray_data(tray(S));
+ for (uintptr_t i = 1; i < m; i++) if (s[i - 1] >= s[i]) love_musttail return Answerp(1, ZeroPoint);
+ uintptr_t const sz = b2w(tray_bytes(love_Z, rk, n));
+ Have(sz);
+ struct tray *const a = tray(Sp[1]), *o = ini_tray((struct tray*) Hp, love_Z, rk); Hp += sz;
+ for (uintptr_t k = 0; k < rk; k++) o->shape[k] = a->shape[k];
+ intptr_t const *v = tray_data(a);
+ intptr_t *d = tray_data(o);
+ s = tray_data(tray(Sp[0]));
+ for (uintptr_t i = 0; i < n; i++) {
+  uintptr_t lo = 0, hi = m;
+  while (lo < hi) { uintptr_t const md = lo + (hi - lo) / 2; if (s[md] < v[i]) lo = md + 1; else hi = md; }
+  d[i] = lo < m && s[lo] == v[i] ? (intptr_t) lo : -1; }
+ love_musttail return Answerp(1, word(o)); }
+
 // FIXME namespace these
 LvDef("facets", raster, 8, "lore");
 LvDef("frame-bytes", frame_bytes, 3, "lore");
@@ -896,3 +1124,10 @@ LvDef("frame-paint", frame_paint, 5, "lore");
 LvDef("lace", lace, 1, "lore");
 LvDef("abut", abut, 1, "lore");
 LvDef("mix-quads", mix_quads, 4, "lore");
+LvDef("cube-pens", cube_pens, 3, "lore");
+LvDef("deep-pens", deep_pens, 1, "lore");
+LvDef("deep-text", deep_text, 4, "lore");
+LvDef("glow-into", glow_into, 4, "lore");
+LvDef("pix-dirs", pix_dirs, 2, "lore");
+LvDef("tone-words", tone_words, 2, "lore");
+LvDef("rank-in", rank_in, 2, "lore");

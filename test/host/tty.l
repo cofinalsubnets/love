@@ -161,20 +161,16 @@
  _ (say sm' "\e", flush sm')
  _ (waitfor <sy)
  _ (test (has? a2 "last C4") (has? a3 "latched") (has? a4 "INSERT") (has? a5 "last D4") !(has? a5 "last C5"))
-; shaft and court: a frame of half blocks, and q ends it
+; court: a frame of half blocks, and q ends it
  (blocks m acc k n) ((k < n ? (see m) -1) @ c
                        (c < 0 ? acc
                         (: acc2 (acc + string c) l #acc2
                            (blocks m acc2 (k + (3 <= l && "▀" = snip acc2 (l - 3) l)) n))))
- sh (spawn "env HORN=none out/love lore shaft" 12 70)
- shm >sh
- b1 (blocks shm "" 0 840)
- ((say shm "q", flush shm),
-  slurp shm,
-  waitfor <sh,
-  test (840 <= #b1 // 3),
-  (: cs (spawn "env HORN=none out/love lore court" 12 70) csm >cs
-     b2 (blocks csm "" 0 840)
-     ((say csm "q", flush csm), slurp csm, waitfor <cs, test (840 <= #b2 // 3))),
+ cs (spawn "env HORN=none out/love lore court" 12 70) csm >cs
+ b2 (blocks csm "" 0 840)
+ ((say csm "q", flush csm),
+  slurp csm,
+  waitfor <cs,
+  test (840 <= #b2 // 3),
   test_fin (),
   puts "tty: ok"))

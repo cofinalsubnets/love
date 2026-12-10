@@ -651,7 +651,7 @@
        ; the float lane on every arithmetic guard costs a run-time compile its size, so past the bake
        ; it rides only a body that spells a float
        flk  (targets tgt 'float && (aopgv 'bake-count 0 || string? (aopgv 'bake-calls 0) || aflo? body || any aflo? inits))
-       ovs  (fbk ? '(bit + - < = cap cup . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
+       ovs  (fbk ? '(bit + - < = . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
        ovals (map (o \ o = 'bit ? bit <<(filter (p \ o = <>p) aopv)) ovs)   ; the glaze's own values: the book's may be a module's namesake
        nd0  (drok ? (amax (amble-depth go cx body) (foldl (\ acd i (amax acd (amble-depth 0 cx i))) 0 inits)) 0)
        nd   (nd0 + (fbk ? 1 0))                                  ; the stubs read the right operand off one spill past its op
@@ -672,19 +672,19 @@
                     (op = '?)
                      (: ct (fbk ? (asafe 0 cl <as) (aguard (asafe 0 cl <as)))
                         (ct = 'bad ? 'bad
-                           (: ca (asafe tl 0 <>as)  cb (asafe tl 0 <>>as)      ; the arms are alternatives; either call poisons the sequel
+                           (: ca (asafe tl ct <>as)  cb (asafe tl ct <>>as)    ; each arm follows the test; either call poisons the sequel
                               (ca = 'bad || cb = 'bad ? 'bad (ca || cb)))))
                     (sfq && tl && op = self && #as = a - ni)
                      (aseq cl as @ 'bad 'bad 0)                ; the self back edge
                     (trm && tl && op = '. && atself? self (a - ni) <>as)
                      (aseq cl (<as . >(<>as)) @ 'bad 'bad 0)    ; the cons-tail back edge
                     (op = go) (fbk ? (aseq cl as) (aguard (aseq cl as)))     ; the named-let back edge
-                    (elem oop '(two? ==)) (aseq cl as)
+                    (elem oop '(two? == cap cup)) (aseq cl as)                   ; total, inline: no guard
                     (oop && along? ex) (aseq cl as)
                     (oop = '= && (aqnom? <as || aqnom? <>as || lit? eqv)) (aseq cl as)
                     (oop = 'tally && elem 'tally gn && atom? >as) (aseq cl as)
                     (op = amble-lam) (two? >>as ? (aguard cl) cl)            ; the site's room guard, over frame reads
-                    (elem oop '(cap cup . + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
+                    (elem oop '(. + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
                     (oop = 'peep) (aguard (aseq cl as))         ; reads: a guard, never a call-out
                     (acomp? op) (aseq cl ex @ 'bad 'bad 1)                  ; the head runs before the args
                     (aseq cl as @ 'bad 'bad 1)))))
@@ -796,7 +796,7 @@
                             (: fb (mint 0) en (mint 0)
                                (refb fin fb + [['jmp en] ['label fb]] + ovload op + adrive ovo + [['label en]])))
              (atruth _) (: fb (fbk ? (mint 0) 'deopt) tk (mint 0)                                     ; the truth guard and its stub: bit's value answers 0/1, back to the compare
-                         [[['test A 1] ['br 'eq fb] ['label tk]]
+                         [[['test A 1] ['br 'ne tk] ['ld X SP gbo] ['cmp A X] ['br 'ne fb] ['li A 1] ['label tk]]   ; () is 0 inline
                           (fbk ? ([['label fb]] + ovload 'bit + adrive ovo + [['jmp tk]]) ())])   ; ovload spares A
              (aar op sa sb d)
               (abin sa sb d (fb2 op d (afl op
@@ -839,11 +839,14 @@
                  (acg sx d + [['li T 1] ['test A 1] ['br 'ne ln]
                               ['ld X A 0] (reach tgt A 0) ['cmp X A] ['br 'ne ln]
                               ['li T 3] ['label ln] ['mov A T]])))
+             ; a non-chain's cap is itself and its cup (), as C's: no guard, no call-out
              (acap sx d off) (kn? sx ? (acg sx d + [['ld A A off]])
-                              (acg sx d + fb1 (off = W ? 'cap 'cup)
-                                           [['test A 1] ['br 'ne 'deopt]
-                                            ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne 'deopt]
-                                            ['ld A A off]]))
+                              (: nl (mint 0) pr (mint 0) en (mint 0)
+                                 (acg sx d + (off = W
+                                  ? [['test A 1] ['br 'ne en] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne en]
+                                     ['ld A A off] ['label en]]
+                                  [['test A 1] ['br 'ne nl] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'eq pr]
+                                   ['label nl] ['ld A SP gbo] ['jmp en] ['label pr] ['ld A A off] ['label en]]))))
              ; (long? k x): k two? steps down the cups, any a fact has proven skipped
              (along lk x d) (: no (mint 0) en (mint 0)
               (: (step f i) (i < lk ? ((kn? f ? () [['test A 1] ['br 'ne no] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne no]])
@@ -1731,6 +1734,7 @@
    ; so its raw words need hiding only at a yield: lspark copies the segment into a string, whose bytes
    ; the collector moves whole and never reads
    (lsroom tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['lea 'r10 'sp 0] ['cmp 'r10 'r9] '(br below OVF)]
+   (lsroomS tgt) [['lea 'r9 (greg tgt 'hp) (wd tgt * 4096)] ['cmp (greg tgt 'sp) 'r9] '(br below DEOPT)]   ; the outer's, on Sp
    ; the switch onto love's stack: sp to Sp aligned down to a slot, the machine sp pushed there, the
    ; anchor on it; a 16-byte slot keeps Sp's offset below it, tagged, in its second word
    (lsenter tgt) (: S (greg tgt 'sp)
@@ -1787,7 +1791,7 @@
                  [['adds A A A] '(br vs DEOPT) ['or A A 1] ['st S 0 A] ['add IP IP (2 * wd tgt)] ['ld T IP 0] ['jmpr T]])
        ls (peep gkn 1 0)
        lsargs (foldl (\ a i (bcat [a [['ld A S (wd tgt * i)] ['test A 1] '(br eq OVF) ['sar A 1] ['push A]]])) () (rangeL 0 k))
-       (ls ? (bcat [(hsave tgt) [['push OVFR]] (saveargsir tgt 4)
+       (ls ? (bcat [(lsroomS tgt) (hsave tgt) [['push OVFR]] (saveargsir tgt 4)             ; room before a word lands below Sp
                     (lsenter tgt) [['lea OVFR 'sp 0]] lsargs                                  ; the anchor holds the machine sp
                     [['call entry] ['add 'sp 'sp (ss * k)] ['ld 'r10 'sp 0] ['lea 'sp 'r10 0]] (restargsir tgt 4) [['pop OVFR]] (hrest tgt)
                     epi
@@ -2925,7 +2929,7 @@
    cache {}
    (memo e mk) (: g (peep cache e 0) (g ? g (: h (mk e) (pin cache e h, h))))
    ; auto-ev: a whole-form lambda -> native (cached), else the base interpreter. a creation hook cannot sit here: pre-macroexpansion
-   ; it would disturb a macro's data args, and the cache would make equal closures ==-identical, against !(== (\ x E) (\ x E))
+   ; it would disturb a macro's data args. equal closures may be == (the bake merges equal code); a mint is the unique name
    ; canon: a free nom respelled by the value it names, toward the canonical spelling ((: add +) reads +, link reads .), so a synonym
    ; meets the recognizers, which read source by name. gv is ala's global read, pinned into gvbox by the hook's first closure; before that the spelling stands
    gvbox {}
@@ -3111,8 +3115,18 @@
            (revcat l acc) (? (two? l) (revcat (cup l) (. (cap l) acc)) acc)
            (rev l) (revcat l ())
            (assoc x l) (? (two? l) (? (= x (cap (cap l))) (cap l) (assoc x (cup l))))
-           (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) 1)
-           (any f l) (? (two? l) (? (f (cap l)) 1 (any f (cup l))) 0)
+           (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) (all f (cup l)) 0)
+                     (string? l) (allc f (tally l) l)
+                     (nom? l) (: t (string l) (allc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     1)
+           (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+                     (two? l) (? (f (cap l)) 1 (any f (cup l)))
+                     (string? l) (anyc f (tally l) l)
+                     (nom? l) (: t (string l) (anyc f (tally t) t))
+                     (numeric? l) (? (f l) 1 0)
+                     0)
            (zip a b) (? (two? a) (? (two? b) (. (. (cap a) (cap b)) (zip (cup a) (cup b)))))
            (drop n l) (? n (drop (- n 1) (cup l)) l)
            (take n l) (? n (? (two? l) (. (cap l) (take (- n 1) (cup l)))))

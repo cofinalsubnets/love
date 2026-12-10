@@ -93,7 +93,7 @@
  ((0 ~ 0) = peep ca-z 0 0)   ((2 ~ 2) = peep ca-a 1 0)
 
  ((2 ~ 4) = peep (ca-v + ca-v) 0 0)
- (aall (ca-v = (ca-v + twin-tray '(2) 0)))
+ (all id (ca-v = (ca-v + twin-tray '(2) 0)))
  ((-5 ~ 10) = peep (twin-tray '(2) [(1 ~ 1) (1 ~ 2)] * ca-v) 1 0)
  ((1 ~ 2) = peep ((ca-v * ca-v) / ca-v) 0 0)
 
@@ -109,7 +109,7 @@
 
  ; --- accessors elementwise: re/im/arg go real, conj stays complex ---
  (@(1.0 3.0) = re ca-v)   (@(2.0 4.0) = im ca-v)
- (aall (ca-v = conj (conj ca-v)))
+ (all id (ca-v = conj (conj ca-v)))
  ((1 ~ -2) = peep (conj ca-v) 0 0)   ((3 ~ -4) = peep (conj ca-v) 1 0)
  (twin-tray = tier (conj ca-v))
  (near (pi / 2) (peep (arg (twin-tray '(1) [(0 ~ 1)])) 0 0))
@@ -117,13 +117,13 @@
 
  ; --- comparisons answer a mask ---
  (ca-v = ca-v)
- !(aall (ca-v = twin-tray '(2) [(9 ~ 9) (3 ~ 4)]))
- (aany (ca-v = twin-tray '(2) [(9 ~ 9) (3 ~ 4)]))
- (aall (ca-v = ca-v))
- (aall (@(1 0) = (ca-v < twin-tray '(2) [(1 ~ 5) (0 ~ 0)])))    ; re tie -> im 2<5 ; 3>0
- (aall (@(0 1) = (ca-v > twin-tray '(2) [(1 ~ 5) (0 ~ 0)])))
- (aall (ca-v <= ca-v))   (aall (ca-v >= ca-v))
- (aall (@(1 0) = (ca-v < (2 ~ 0))))             ; a complex scalar broadcasts
+ !(all id (ca-v = twin-tray '(2) [(9 ~ 9) (3 ~ 4)]))
+ (any id (ca-v = twin-tray '(2) [(9 ~ 9) (3 ~ 4)]))
+ (all id (ca-v = ca-v))
+ (all id (@(1 0) = (ca-v < twin-tray '(2) [(1 ~ 5) (0 ~ 0)])))    ; re tie -> im 2<5 ; 3>0
+ (all id (@(0 1) = (ca-v > twin-tray '(2) [(1 ~ 5) (0 ~ 0)])))
+ (all id (ca-v <= ca-v))   (all id (ca-v >= ca-v))
+ (all id (@(1 0) = (ca-v < (2 ~ 0))))             ; a complex scalar broadcasts
  !(ca-v % ca-v)   !(ca-v // ca-v)
 
  ; --- reductions; max/min answer () ---
@@ -133,15 +133,15 @@
  !(amax ca-v)   !(amin ca-v)
 
  ; --- an element is true by its real part ---
- (aall ca-v)
- !(aall (twin-tray '(2) [(0 ~ 0) (1 ~ 1)]))
- !(aall (twin-tray '(2) [(0 ~ 1) (1 ~ 1)]))        ; i has no real part
- !(aall (twin-tray '(1) [(-1 ~ 5)]))
+ (all id ca-v)
+ !(all id (twin-tray '(2) [(0 ~ 0) (1 ~ 1)]))
+ !(all id (twin-tray '(2) [(0 ~ 1) (1 ~ 1)]))        ; i has no real part
+ !(all id (twin-tray '(1) [(-1 ~ 5)]))
  $(twin-tray '(2) [(0 ~ 0) (1 ~ 1)])                ; the element sum (1 ~ 1) sorts positive
  !$ca-z
 
  ; --- abs of a complex array is its moduli, norm the L2 norm over every (re, im) ---
- (aall (abs (twin-tray '(2) [(3 ~ 4) (0 ~ -2)]) = @(5.0 2.0)))
+ (all id (abs (twin-tray '(2) [(3 ~ 4) (0 ~ -2)]) = @(5.0 2.0)))
  (5.0 = norm (twin-tray '(1) [(3 ~ 4)]))
  (near ((1 / 2) 30) (norm ca-v))
 

@@ -57,6 +57,9 @@
                                           ; light, and how coarse far from every one
  lamp-cell 0.125 lamp-bow 0.03           ; ..and finer still where a lamp's light across a cell
                                           ; bows from straight by more than lamp-bow of itself
+ bend-top 1.0                             ; ..and no coarser on a surface where a texture draws lines:
+                                          ; a wider piece fanned round corners on its edges bends by its
+                                          ; chords, and the lines jog where they cross
  watch-every 10                           ; frames between looks at the files
  the-level "src/apps/lore/levels/earth.l"
  ; --- the level, read: (world-read s) runs a level file's text into a tablet {'name 'start
@@ -218,6 +221,8 @@
  ; textures, each [name w h metres lay]; a floor's and ceiling's laid from x 0 z 0, a wall's
  ; along it and its foot on the brush's; then turned and shifted as the skin's entry, else
  ; the texture's own, lays it, [degrees [du dv]]
+ ; ..whether a texture's layers draw straight lines across it
+ (lined? t) (any (l \ two? l && elem <l ['rows 'cols 'grid 'checker]) (peep t 'layers ()) ? 1 0)
  (tix tt nm) (: (go l i a) (atom? l ? a (go >l (i + 1) (<l 0 = nm ? i a))) (go tt 0 0))
  (look tt) (\ n b (: c (? (0.7 < n 1) 'floor (n 1 < -0.7) 'ceiling 'wall)
                      e (foldl (\ a e (e 0 = c ? e a)) () (b 'skin))
@@ -344,7 +349,7 @@
    (mesh-join (map (u \ bar [x (y + u) m] [r r l]) [0.3 0.55 (H - r)] + map (v \ bar [x (y + 0.5 * H) v] [r (0.5 * H) r]) [a b])))
  ; ..a lit mesh b swung an clockwise from above about a hinge at x z, and raised o unless ()
  (swing-about b pk x z an o) (: cl (pk 'cols) t (turn an (cl 0 - x) (cl 2 - z)) I (iota (pk 'n) * 8)
-   v (pin (pin (b 0) I (x + t 0)) (I + 2) (z + t 1))
+   v (pin (pin (mesh-copy (b 0)) I (x + t 0)) (I + 2) (z + t 1))
    [(o @ () v _ (pin v (I + 1) (cl 1 + o))) (b 1)])
  ; ..a leaf's lit mesh b swung out about its hinge, w of the way open, and raised o
  (leaf-swung b pk c q w o) (: g (leaf-hinge c q) (swing-about b pk (g 0) (g 1) (-0.5 * pi * q 0 * q 1 * w) o))
@@ -404,7 +409,7 @@
      pc (vine-petals (int (4.0 * h01 (k + 900)) % 4)) pb (c* 0.72 pc)
      (at a r) (c+ m (c+ (c* (r * cos a) w) (c* (r * sin a) up))) a0 (tau * h01 (k + 800)) e (0.012 + 0.2 * R)
      (mesh-join (map (j \ (: a (a0 + tau * j / 5.0) (fan [m (at (a - 0.5) (0.5 * R)) (at (a - 0.24) (0.95 * R)) (at (a + 0.24) (0.95 * R)) (at (a + 0.5) (0.5 * R))] [pb pc pc pc pc]))) ^5
-                 + [(fan (map (j \ at (a0 + tau * j / 6.0) e) ^6) (map (_ \ vine-eye) ^6))])))
+                 + [(fan (map (j \ c+ (c* 0.006 o) (at (a0 + tau * j / 6.0) e)) ^6) (map (_ \ vine-eye) ^6))])))
    (strand j) (: th0 (tau * (j + 0.4 * h01 j) / vine-n) tn (1.0 + 0.6 * h01 (j + 10)) dl (1.2 * h01 (j + 20))
      up (filter two? (map (i \ (: y (y0 + i * vine-st) (cen y @ () () c (: th (th0 + tau * tn * (y - y0) / (top - y0) + 0.3 * sin (2.7 * y + j)) r (c 2 + vine-r)
                                                                          [(c 0 + r * sin th) y (c 1 + r * cos th)]))))
@@ -413,7 +418,9 @@
      m (max 1 (int (sqrt (dot (c- p1 p0) (c- p1 p0)) / vine-st))) ps (map (i \ c+ p0 (c* (i / (1.0 * m)) (c- p1 p0))) ^m + up)
      ss (rev (foldl (\ a i ((<a + sqrt (dot (c- (ps (i + 1)) (ps i)) (c- (ps (i + 1)) (ps i)))) . a)) [0.0] ^(#ps - 1)))
      (at i) (dl + ss i / vine-v)
-     (map (i \ [(at (i + 1)) (mesh-rod (ps i) (ps (i + 1)) vine-r vine-stem 6 -1 1.0)]) ^(#ps - 1)
+     ; ..each piece of stem a radius longer each way, so none parts from the next at a bend
+     (rod p q) (: u (c* vine-r (unit (c- q p))) (mesh-rod (c- p u) (c+ q u) vine-r vine-stem 6 -1 1.0))
+     (map (i \ [(at (i + 1)) (rod (ps i) (ps (i + 1)))]) ^(#ps - 1)
       + map (i \ [(at i + 0.3) (leaf (ps i) (out (ps i)) (j * 1000 + i))]) (filter (i \ i % 2 = 1 && ps i 1 > f 1 + 0.65) ^#ps)
       + map (i \ [(at i + 1.5) (flower (ps i) (out (ps i)) (j * 1000 + i))]) (filter (i \ i % 5 = 2 && ps i 1 > f 1 + 0.9) ^#ps)))
    ps (catmap strand ^vine-n) ms (map (q \ ps (q 1)) (sort (map (i \ [(ps i 0) i]) ^#ps)))
@@ -596,7 +603,8 @@
   1.0)
  (world-ks sc mt ds sg) (map (i \ bright (sc 'lights i 'how) mt i ds sg) ^#(sc 'lights))
  amb [0.025 0.025 0.03]
- ; the sky's day, an equinox, and its latitude; asked every sky-k of kitty's pixels
+ ; the sky's day, an equinox, and its latitude; asked every sky-k of kitty's pixels, and of
+ ; a window's however few: every pixel asked costs more than the grid
  sky-day 20716.0
  lat 0.7103490055616922                  ; 40.7 degrees, a literal: a fold at bake reads it
  sky-k 2
@@ -663,10 +671,10 @@
  (lamp-on lp p n x) (: l (c- p x) d2 (dot l l) d (sqrt (d2 + 1e-9)) w (peep lp 'wrap 0.0) r (lp 'r) q (d2 / (r * r))
    lam (sat ((dot n l / d + w) / (1.0 + w))) em (lp 'n @ () 1.0 m (sat (0.25 - dot m l / d))) f (sat (1.0 - q * q))
    c (lp 'c) (lam * em * f * f / (d2 + sq (peep lp 'soft 0.1)) * max (c 0) (max (c 1) (c 2)) / #(lp 'at)))
- (coarse? lps tf tm db) (: all-pts (lamp-pts lps)
+ (coarse? lps tf tm db ln) (: all-pts (lamp-pts lps)
   ; ..asked of a face first, so its pieces weigh only the lamps that reach it, and the open
   ; on it once
-  (\ f n (: pts (map (all-pts 'at) (reach-ix all-pts f)) tx (map tf (tm (box-lo f) (box-hi f)))
+  (\ f n b (: pts (map (all-pts 'at) (reach-ix all-pts f)) tx (map tf (tm (box-lo f) (box-hi f))) lined (ln @ () 0 g (g n b))
      sk (db @ () () (sky-on-face f n db))
      (col j) (gem-tray [#pts] (map (q \ 1.0 * q 0 j) pts)) PX (col 0) PY (col 1) PZ (col 2) R (gem-tray [#pts] (map (q \ 1.0 * q 1) pts))
   (\ ps c (: lo (map (k \ foldl (\ a p (min a (p k))) 1e9 ps) ^3) hi (map (k \ foldl (\ a p (max a (p k))) -1e9 ps) ^3)
@@ -685,7 +693,7 @@
     ; light, drawn straight between them, says
     m (c* (1.0 / #ps) (foldl c+ [0.0 0.0 0.0] ps))
     (bow i) (: q (pts i) (g x) (lamp-on (q 3) (q 0) n x) a (g m) [(abs (a - net (map g ps) / #ps)) a])
-    (? (c > troffer-cut && any meets? tx) 1 (two? sk && c > cell && sky? ()) 1
+    (? (lined && c > bend-top) 1 (c > troffer-cut && any meets? tx) 1 (two? sk && c > cell && sky? ()) 1
        (#pts = 0 || 6.0 * c - 0.5 <= 0.0) 0
        (: dx (out 0 PX) dy (out 1 PY) dz (out 2 PZ) L (min R (6.0 * c - 0.5))
           ix (iota (2 dx + 2 dy + 2 dz < 2 L)) on (filter (i \ lit? (pts i 2) (pts i 0)) (map ix ^#ix))
@@ -809,7 +817,7 @@
  ; ..what is under brought up by k, 256 to one; a hole left one
  (lit c k) (? (charm? k && k = 256) c
    (: (ch j) (min 255 ((c >> j & 255) * k >> 8)) p ((ch 16 << 16) | (ch 8 << 8) | ch 0) m (c < 0)
-      (aany m ? (c * m + p * (1 - m)) p)))
+      (any id m ? (c * m + p * (1 - m)) p)))
  (over c o) (? !(tray? c) o (: m (o < 0) (c * m + o * (1 - m))))
  ; ..a screen's live layers painted: [picture k missing], k what is under is still to be
  ; brought up by, missing 1 while a view has no shot yet
@@ -1009,7 +1017,7 @@
  (deep-of lv bs sf) (: ps (catmap (b \ cats (b 'land)) (filter (b \ two? (b 'land)) (lv 'brushes)))
    (col k) (gem-tray [#ps] (map (p \ 1.0 * p k) ps)) X (col 0) Y (col 1) Z (col 2)
    (under lo hi) (? (#ps = 0) -1e9
-     (: m ((X >= lo 0 - 2.5) * (X <= hi 0 + 2.5) * (Z >= lo 2 - 2.5) * (Z <= hi 2 + 2.5)) (aany m ? (amin (Y + (1 - m) * 1e9)) -1e9)))
+     (: m ((X >= lo 0 - 2.5) * (X <= hi 0 + 2.5) * (Z >= lo 2 - 2.5) * (Z <= hi 2 + 2.5)) (any id m ? (amin (Y + (1 - m) * 1e9)) -1e9)))
    air (map (b \ [(b 'lo) (b 'hi) (under (b 'lo) (b 'hi))]) (filter (b \ b 'air = 1 && !(peep b 'sheer 0) && b 'land = ()) bs))
    ports (filter (q \ q 1 1 > q 2 - 0.01 && q 0 1 < q 2) air) sunk (filter (q \ q 1 1 <= q 2 - 0.01) air)
    c (foldl (\ a q (max a (q 1 1))) -1e9 sunk) fl (foldl (\ a q (min a (q 0 1))) 1e9 sunk)
@@ -1169,7 +1177,7 @@
    (kept k f) (: c (ov k) (? (two? c) <c (: v (f ()) (pin ov k [v], v))))
    (idof k) (: i (oi k) (i @ () (: j (memo 'n) (pins memo 'n (j + 1) 'made (memo 'made + 1), pin oi k j, j)) i))
    _ (burn lv kept tick)
-   txs (textures lv) tt (map (t \ [(t 'name) (t 'w) (t 'h) (t 'm) (t 'lay)]) txs)
+   txs (textures lv) tt (map (t \ [(t 'name) (t 'w) (t 'h) (t 'm) (t 'lay) (lined? t)]) txs)
    ls (lights-of lv + map (glow-light lv txs tt) (filter (d \ d 'glow = 1) (lv 'decals)) + map (spin-light lv txs) (lv 'spins)
        + map (orb-light txs) (filter (o \ peep o 'glow 0 = 1 && o 'at 1 > pocket-cut lv) (lv 'orbs)))
    ptex (map (p \ poster-tex (file-of dir p) (p 'at 3) (p 'at 4)) ps)
@@ -1277,7 +1285,7 @@
    sk' (sky-on sf lv (sky-of lv)) L (scene-light lv sf sk' bs ls) la (L 'la) ob (L 'ob) DB (L 'DB) up (L 'up)
    dyn (L 'dyn) still (L 'still) lit (L 'lit)
    cks (map (c \ [(c 0) (kept ['pack (c 0)] (c 1))])
-            (chunks-kept bs [cell-top lamp-cell (coarse? lps tft tfm (tablet? sk' && two? ob && up ? DB ()))] (look tt) chunk-m more kp))
+            (chunks-kept bs [cell-top lamp-cell (coarse? lps tft tfm (tablet? sk' && two? ob && up ? DB ()) (tablet? sf ? (\ n b (tt ((look tt) n b 0) 5)) ()))] (look tt) chunk-m more kp))
    _ (pins memo 'pts pst 'wi wi 'ti ti 'tfb tfb, fresh ? (pin memo 'size (memo 'made)))
    drs (map (d \ kept ['door (vals d) tt] (_ \ mesh-pack (door-mesh d tt))) (lv 'doors))
    ; ..a car lit where it stands, and by its own lamp, which goes with it
@@ -1354,7 +1362,7 @@
  ; ..what makes a scene, by its source as the binary carries it, so another build of the same
  ; makers finds the scenes the last one kept; one with no source, its own bytes
  scene-by (map (n \ "src/apps/lore/\(n).l") ['bough 'brush 'grove 'mesh 'neon 'sky 'starmap 'swatch 'toys 'vec 'view 'world]
-           + ["src/apps/stow.l"] + map (n \ "src/love/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
+           + ["src/apps/stow.l"] + map (n \ "src/love/lore/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
  (scene-made get) (: rs (map (f \ get f @ r (two? r ? [f <>r] ())) scene-by)
    (all two? rs && sha256 (cats (map (q \ "\(q 0) \(#(q 1))\n\(q 1)") rs))))
  ; ..memoized under the binary's stat
@@ -1446,7 +1454,7 @@
  ; ..a packed mesh laid on it, and a frame's [verts tris], 8 a vertex
  (bent sf pk) (: c (pk 'cols) {'n (pk 'n) 'tris (pk 'tris) 'cols (sf 'at (c 0) (c 1) (c 2) + drop 3 c)})
  (bent-tris sf b) (: w (wide? b ? 11 8) v (b 0) i (iota (#v // w) * w) (g k) (v (i + k)) p (sf 'at (g 0) (g 1) (g 2))
-   ([(foldl (\ u k (pin u (i + k) (p k))) (v + 0.0) ^3) (b 1)] + drop 2 b))
+   ([(foldl (\ u k (pin u (i + k) (p k))) (mesh-copy v + 0.0) ^3) (b 1)] + drop 2 b))
  ; ..the scene's still meshes laid on it once, each chunk's ball where it is laid, and the
  ; lights' fittings
  (balled q) (: c (q 'pk 'cols) lo (map (amin * c) ^3) hi (map (amax * c) ^3)
@@ -1506,9 +1514,12 @@
  ; ..a mesh lit, its moon's light apart; kept on it if k, as a still chunk's. or under the air
  ; ev a feat would have, env-at's: the moon's light laid again from its way and colour, and the
  ; ambient's change added as the ambient lies, by facing, out of the dark rooms; kept for that ev
- (moon-lit c k ev) (: pk (c 'pk) q (ev = () ? (peep pk 'moon11 ()) (peep pk 'moonev () @ () () e (e 0 = ev ? (e 1) ())))
+ ; ..and, a chunk of the land (ld), its own colour times the air's 'land
+ (moon-lit c k ev ld) (: pk (c 'pk) q (ev = () ? (peep pk 'moon11 ()) (peep pk 'moonev () @ () () e (e 0 = ev ? (e 1) ())))
    (? (tray? q) [q (pk 'tris) 11]
-      (: cl (pk 'cols) l (c 'lit) b0 (l 'base) m0 (peep l 'moon [0.0 0.0 0.0])
+      (: c0 (pk 'cols) p (ld && ev != () ? (ev 4) ())
+         cl (two? p ? (take 8 c0 + map (j \ c0 (8 + j) * p j) ^3) c0)
+         l (c 'lit) b0 (l 'base) m0 (peep l 'moon [0.0 0.0 0.0])
          m (? (ev = ()) m0
               (: o (peep l 'open 1.0) d (ev 2) n (cl 5 * d 0 + cl 6 * d 1 + cl 7 * d 2) (map (j \ o * n * (n > 0.0) * ev 3 j) ^3)))
          b (? (ev = ()) b0
@@ -1519,22 +1530,23 @@
  ; ..whether a chunk's light under ev is kept already, so the gpu may keep it by name
  (moon-kept? pk ev) (ev = () || peep pk 'moonev () @ () 0 e (e 0 = ev))
  ; --- the air a feat would have, its 'env (st): {'mist [r g b] 'ambient [r g b] 'moon [[x y z]
- ;     [r g b]] 'sky SKY}, each said over the level's own, the first feat's to say one; or (). a
+ ;     [r g b]] 'land [r g b] 'sky SKY}, each said over the level's own, 'land the colour the
+ ;     land's own is times, the first feat's to say one; or (). a
  ;     SKY {'sun [x y z] 'cover COVER 'gradient [(rgb ..) ..] 'dye (rgb ..) 'disc D 'veil V 'hour H},
  ;     a level's sky's words but the sun's way, its disc's share D (1), the share V (0) the
  ;     mist's colour hides it by, its clouds and stars as at hour H (12), is painted where nothing is drawn, the land met by the mist
  ;     past it; made again only as it changes. the rest is laid
  ;     on a level with a moonlight and a mist, again each frame it changes: the mist's colour,
  ;     the moon's way, its shadows cast again as that moves past a step, and their light. as
- ;     env-at answers it, [mist ambient's-change way colour] ---
- env-step 64.0
+ ;     env-at answers it, [mist ambient's-change way colour land] ---
+ env-step 64.0 veil-steps 32.0
  (env-of st) (foldl (\ a f (a = () ? (f 'env st) a)) () (feats-of (st 'lvl) 'env))
  (env-at st) (: lv (st 'lvl) e (env-of st) ml (peep lv 'moonlight ())
    (? (!(tablet? e) || !(tablet? ml)) ()
       (: m (peep e 'moon ()) d (two? m ? (m 0) (ml 'd)) l (sqrt (dot d d))
          [(peep e 'mist ()) (e 'ambient @ () [0.0 0.0 0.0] a (c- a (peep lv 'ambient [0.0 0.0 0.0])))
-          (map (x \ floor (env-step * x / l + 0.5) / env-step) d) (two? m ? (m 1) (ml 'c))])))
- (env-sky st lv sf q mc) (: n (q 'sun) l (sqrt (dot n n)) k [(map (x \ x / l) n) (peep q 'cover 'clear) (peep q 'gradient ()) (peep q 'dye ()) (peep q 'disc 1.0) (peep q 'veil 0.0) (1.0 * peep q 'hour 12.0) (two? mc ? (map (x \ floor (env-step * x + 0.5) / env-step) mc) ())] was (peep st 'env-sky ())
+          (map (x \ floor (env-step * x / l + 0.5) / env-step) d) (two? m ? (m 1) (ml 'c)) (peep e 'land ())])))
+ (env-sky st lv sf q mc) (: n (q 'sun) l (sqrt (dot n n)) k [(map (x \ x / l) n) (peep q 'cover 'clear) (peep q 'gradient ()) (peep q 'dye ()) (peep q 'disc 1.0) (floor (veil-steps * peep q 'veil 0.0 + 0.5) / veil-steps) (1.0 * peep q 'hour 12.0) (two? mc && peep q 'veil 0.0 > 0.0 ? (map (x \ floor (env-step * x + 0.5) / env-step) mc) ())] was (peep st 'env-sky ())
    (? (two? was && was 0 = k) (was 1)
       (: at (sky-day * 86400.0 + 3600.0 * k 6) sim (sky-rest (int sky-day) (3600.0 * k 6))
          wx (pins (sky-weather (foldl (\ a i (sky-covers i = k 1 ? i a)) 0 ^4)) 'sky (k 2) 'dye (k 3) 'twinkle 1.0 'base (at - sim) 'disc (k 4) 'veil (k 5 > 0.0 && two? (k 7) ? [(k 7) (k 5)] ()))
@@ -1556,17 +1568,17 @@
    sv (mesh-sun-view {'sun md} c moon-half moon-deep) was (peep st 'moonmap ())
    land (? (tablet? was && was 'at = c && peep was 'd md = md) (was 'map)
            (: cs (filter (q \ tablet? (peep q 'pk ())) (st 'sc 'chunks))
-              bs (map (q \ moon-lit q 1 ()) cs) m (mesh-sun-map sv [(map (b \ b 0) bs) (map (b \ b 1) bs)] moon-n)
+              bs (map (q \ moon-lit q 1 () 0) cs) m (mesh-sun-map sv [(map (b \ b 0) bs) (map (b \ b 1) bs)] moon-n)
               (pin st 'moonmap {'at c 'd md 'map m}, m)))
    ; ..the place in the moon's view taken back to the world's: the view's rows A, its inverse's I
    A (map (i \ map (j \ sv (4 * i + j)) ^4) ^3) (ax i) (cross (A ((i + 1) % 3)) (A ((i + 2) % 3)))
    det (dot (A 0) (ax 0)) I (map (k \ map (j \ ax j k / det) ^3) ^3) (back k) (I k + [-(dot (I k) (map (j \ A j 3) ^3))])
    (seen p) (map (i \ dot (A i) p + A i 3) ^3)
    ; ..the pool as x and z off its middle over its reach
-   po (moving-lights st @ () () l (pool-of st <l))
+   ml (moving-lights st) po (ml @ () () l (pool-of st <l)) pf (ml @ () 1.0 l (1.0 * peep <l 'fade 1.0))
    spot (? (two? po)
            (: r (po 3 / 1.25) S [(po 0) (po 2)] X (back 0) Z (back 2)
-              (cats [[1.0] (map (j \ X j / r) ^3) [((X 3 - S 0) / r)] (map (j \ Z j / r) ^3) [((Z 3 - S 1) / r)]]))
+              (cats [[pf] (map (j \ X j / r) ^3) [((X 3 - S 0) / r)] (map (j \ Z j / r) ^3) [((Z 3 - S 1) / r)]]))
            (map (_ \ 0.0) ^9))
    ; ..up to four balls, each its middle and its reach across and deep
    bl (take 4 bs)
@@ -1630,7 +1642,9 @@
  ; ..what is seen: the shot under way, if any, else the player's eye
  ; ..a roller's eye laid again as it is drawn, behind the ball the way it looks now, so a
  ; turn between steps never looks from where the last step left it
- (world-pens st) (: sh (st 'cut @ () () c <c) _ (atom? sh && roller? st ? (surf-wrap! (cam! st)) st)
+ ; ..one new sky table a frame at most: past it, a coarser one
+ (world-pens st) (: _ (air-room 1) (world-pens0 st))
+ (world-pens0 st) (: sh (st 'cut @ () () c <c) _ (atom? sh && roller? st ? (surf-wrap! (cam! st)) st)
    (tablet? sh && tablet? (sh 'sky) ? (sky-pens st sh) (level-pens st sh)))
  ; ..a sky alone, its clock running from the cut
  (sky-pens st sh) (: k (peep st 'kp 1) dm (mesh-dims st) w <dm h (dm 1) sk (sky-of sh) e [0.0 eye-h 0.0]
@@ -1652,9 +1666,13 @@
    ev (env-at st)
    ms (peep lv 'mist () @ m (tablet? m && ev != () && two? (ev 0) ? {'c (ev 0) 'near (m 'near) 'far (m 'far)} m)) (untone x) (-255.0 / gain * log (1.0 - min 0.99 x))
    esk (env-of st @ () () q (tablet? q ? (peep q 'sky ()) ()))
-   sk (sky-here (sc 'surf) (tablet? esk ? (env-sky st lv (sc 'surf) esk (tablet? ms ? (ms 'c) ())) (sc 'sky)) e) sim (tablet? sk ? (sk 'sim + st 'mt) 0.0)
+   ; ..its veil laid over the frame's sky pixels, the sky kept under it, but on a gpu
+   vf (tablet? esk && !(tablet? (peep st 'gpu ())) ? (peep esk 'veil 0.0) 0.0)
+   esk' (vf > 0.0 ? (pin (foldl (\ t k (pin t k (esk k))) {} (keys esk)) 'veil 0.0) esk)
+   sk (sky-here (sc 'surf) (tablet? esk ? (env-sky st lv (sc 'surf) esk' (tablet? ms ? (ms 'c) ())) (sc 'sky)) e) sim (tablet? sk ? (sk 'sim + st 'mt) 0.0)
    (in? lo hi) !(any (k \ e k <= lo k || hi k + 0.1 <= e k) ^3)
-   out (cam? && peep sh 'out 0 = 1 || tablet? esk || tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
+   ; ..or above everything the level builds, nothing over the eye
+   out (cam? && peep sh 'out 0 = 1 || tablet? esk || tablet? sk && all (b \ b 'hi 1 <= e 1) (sc 'brushes) || tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
         && !(tablet? (sc 'surf) && any (b \ b 'air = 1 && !(peep b 'open 0) && b 'land = () && in? (b 'lo) (b 'hi)) (sc 'brushes)))
    ; ..on a surface, the eye's view laid there, and the sky seen as from the level's own
    sf (sc 'surf) fr (tablet? sf ? 300.0 (out ? 150.0 60.0))
@@ -1664,20 +1682,44 @@
           out (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 50.0) fr])
           [0.0 0.0 0.0 30.0 60.0])
    ; ..the sky asked about every sky-k pixels a 160 across, or a kitty column, however shown
-   sk0 (tablet? sk ? (mesh-sky (sk 'ss) (sk 'lt) (sk 'wx) e sim (st 'mt) (max k (w // 160) @ 1 1 q (sky-k * q)) (cam? ? (sh 'memo) (mesh-sky-memo st))) 0)
-   sky (? (!(tablet? sf) || charm? sk0) sk0 (two? sk0) [(_ \ <sk0 vl) (\ _ f B (sk0 1 vl f B))] (\ _ S (sk0 vl S)))
+   sk0 (tablet? sk ? (mesh-sky (sk 'ss) (sk 'lt) (sk 'wx) e sim (st 'mt) (max k (w // 160) @ 1 (tablet? (st 'win) ? sky-k 1) q (sky-k * q)) (cam? ? (sh 'memo) (mesh-sky-memo st))) 0)
+   ; ..on a surface the gpu's part kept: a sky asked a pixel at a time by the level's own view,
+   ;   or, where the surface does not turn the view there, its mesh with its eye where the gpu's
+   ;   camera stands; else the cpu's grid
+   flat (all (k \ v k = vl k) ['r 'u 'f])
+   (gk3 q) (? (#q > 5 && two? (q 5)) q (flat && two? q && #q > 4) (take 4 q + [(v 'e)] + drop 5 q) ())
+   sky1 (? (!(tablet? sf) || charm? sk0) sk0
+           (two? sk0) [(_ \ <sk0 vl) (\ _ f B (sk0 1 vl f B))
+                       + (#sk0 > 2 ? [[(_ \ gk3 (sk0 2 0 vl)) (\ _ g (sk0 2 1 vl g)) (_ \ sk0 2 2 vl)]] [])]
+           (\ _ S (sk0 vl S)))
+   (b8 x) (int (255.0 * x + 0.5)) vw (vf > 0.0 && tablet? ms ? (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2)) 0)
+   (veiled s) (: (ch k) (int ((1.0 - vf) * (s >> k & 255) + vf * (vw >> k & 255) + 0.5)) ((ch 16 << 16) | (ch 8 << 8) | ch 0))
+   sky (? (vf <= 0.0 || !(tablet? ms)) sky1 (charm? sky1) (veiled sky1)
+          (two? sky1) [(sky1 0) (\ v f B (: S (iota (f < 0)) g ((sky1 1) v f B) (#S @ 0 g (pin g S (veiled (g S))))))]
+          (\ v S (veiled (sky1 v S))))
    ; ..indoors the sky only up through an open top, and elsewhere the dark: past what is
    ; drawn, or a crack between two surfaces. on a surface a ray climbs off it as the ground
    ; bends away under it, half the bend over the way gone squared
    kb (tablet? sf ? (sf 'bend (e 0) (e 1) (e 2)) [0.0 0.0]) pr (tablet? sf ? (sf 'per (e 0) (e 1) (e 2)) [1.0 1.0])
-   (shut S) (: d (mesh-dirs vl S) a (0.5 * (kb 0 * d 0 * d 0 + kb 1 * d 2 * d 2))
+   (shut S) (iota (up-through S = 0))
+   (up-through S) (: d (mesh-dirs vl S) a (0.5 * (kb 0 * d 0 * d 0 + kb 1 * d 2 * d 2))
      (on b) (: c (b 1 1 - e 1) q (2 (d 1) + 4.0 * a * c) g (d 1 + sqrt (max q 0.0)) up ((q >= 0.0) * (g > 1e-6))
               t (2.0 * c / max g 1e-6) x (e 0 + t * pr 0 * d 0) z (e 2 + t * pr 1 * d 2)
               (up * (b 0 0 <= x) * (x <= b 1 0) * (b 0 2 <= z) * (z <= b 1 2)))
-     (iota (foldl (\ m b (max m (on b))) (d 1 * 0) (sc 'open) = 0)))
-   bare (? (tablet? ms && !(tablet? esk)) (: (b8 x) (int (255.0 * x + 0.5)) (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2)))
+     (foldl (\ m b (max m (on b))) (d 1 * 0) (sc 'open)))
+   ; ..on a gpu asking the sky a pixel at a time, the same up to open-n open tops, kept after
+   ; its numbers: the eye's height, the bend, the stretch, how many, each top's x z ends and
+   ; height; the stars only those up through one
+   open-n 16 ob (sc 'open)
+   (opened q) (? (!(two? q)) q
+     (: m ([1.0 (e 1) (kb 0) (kb 1) (pr 0) (pr 1) (1.0 * #ob) 0.0] + catmap (b \ [(b 0 0) (b 0 2) (b 1 0) (b 1 2) (b 1 1) 0.0 0.0 0.0]) ob)
+        (take 5 q + [([(q 5 0 + m)] + drop 1 (q 5))])))
+   gs (two? sky && #sky > 2 && #ob <= open-n ? (sky 2) ())
+   _ (!out && two? gs ? (pin vl 'sky-ok up-through) 0)
+   bare (? (tablet? ms && !(tablet? esk)) (b8 (ms 'c 0) * 65536 + b8 (ms 'c 1) * 256 + b8 (ms 'c 2))
            (out || charm? sky) sky
-           (two? sky) [(sky 0) (\ v f B (: g ((sky 1) v f B) S (iota (f < 0)) (pin g (peep S (shut S) 0) 0)))]
+           (two? sky) ([(sky 0) (\ v f B (: g ((sky 1) v f B) S (iota (f < 0)) (pin g (peep S (shut S) 0) 0)))]
+                       + (two? gs ? [[(v \ opened (gs 0 v)) (gs 1) (gs 2)]] []))
            (\ v S (pin (sky v S) (shut S) 0)))
    dk (map ks (sc 'dyn))
    (relit pk l) (mesh-lamps! pk (l 'base) (l 'chs) dk 1.0) (relight c) (relit (c 'pk) (c 'lit))
@@ -1737,7 +1779,7 @@
                                 (pin pk 'ball b, b))
                  b b)
    ; ..a chunk's, its moon's light apart, named for the gpu as that
-   (moon-named c) (: kp (moon-kept? (c 'pk) ev) b (moon-lit c 1 ev) (gk && kp ? [(b 0) (b 1) [(gpu-name st (c 'pk)) (ev = () ? 'moon ['moon ev]) 11]] b))
+   (moon-named c) (: kp (moon-kept? (c 'pk) ev) b (moon-lit c 1 ev 1) (gk && kp ? [(b 0) (b 1) [(gpu-name st (c 'pk)) (ev = () ? 'moon ['moon ev]) 11]] b))
    hall (map (q \ sm ? (moon-named (cks (q 1))) (hall-of (cks (q 1))))
              (sort (map (i \ [(far (cks i)) i]) (filter (i \ !(peep ht i 0) && seen? (cks i)) can))))
    ; ..each door slid open along its wall into the wall's thickness, or one opened by hand
@@ -1745,7 +1787,7 @@
    lf (leaves lv)
    (hinged b pk d i) (: s (door-leaf st i) L (filter (L \ L 'door = i) lf @ () () l <l) an (leaf-an s) e (s 'end)
      (e = 0.0 ? b (: t (an / e) o (sc 'doors-swung i (e < 0.0 ? 0 1)) ob (relit (o 0) (o 1)) c (iota (pk 'n) * 8 + 5)
-                     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (b 0) ^3)
+                     v (foldl (\ v k (pin v (c + k) ((1.0 - t) * b 0 (c + k) + t * ob 0 (c + k)))) (mesh-copy (b 0)) ^3)
                      (swing-about [v (b 1)] pk (L 'a 0) (L 'a 2) an ()))))
    (door i) (: pk (sc 'doors i) b (relit pk (sc 'doors-lit i)) d (lv 'doors i) A (d 'ax @ 'z 0 2)
               (d 'hand @ 1 (hinged b pk d i) (lit-shifted b pk A (ds i * (d 'w - 0.05)))))
@@ -1753,7 +1795,7 @@
    (glazed? i) (lv 'doors i 'glass != ())
    doors (map door (filter (i \ !(glazed? i)) ^#(lv 'doors))) glazed (map door (filter glazed? ^#(lv 'doors)))
    ; ..each car where it has got to along its track, its door's leaves slid apart; none once gone
-   (moved b pk k o) [(pin (b 0) (iota (pk 'n) * 8 + k) (pk 'cols k + o)) (b 1)]
+   (moved b pk k o) [(pin (mesh-copy (b 0)) (iota (pk 'n) * 8 + k) (pk 'cols k + o)) (b 1)]
    ; ..or on a gpu, off a surface, laid once by its name x and moved there by the gpu
    (shifted b pk k o x) (mo ? (named pk b x + [() (map (j \ j = k ? (1.0 * o) 0.0) ^3)]) (moved b pk k o))
    (lit-shifted b pk k o) (shifted b pk k o (mesh-lit-ks pk dk))
@@ -1777,7 +1819,7 @@
    (sheet c) (: d (map (j \ drift (c 'flow j * st 'mt) (c 'wh j)) ^2)
      (? (gk && st 'gpu 'g != ()) (slotted c () @ b (b + (#b < 4 ? [()] ()) + [([0.0 0.0 0.0] + d)]))
         (: b (relight c) pk (c 'pk) ix (iota (pk 'n) * 8)
-           (foldl (\ b j (c 'flow j @ 0.0 b [(pin (b 0) (ix + 3 + j) (pk 'cols (3 + j) + d j)) (b 1)])) b ^2))))
+           (foldl (\ b j (c 'flow j @ 0.0 b [(pin (mesh-copy (b 0)) (ix + 3 + j) (pk 'cols (3 + j) + d j)) (b 1)])) b ^2))))
    sheets (map sheet
                (sc 'sheets))
    ; ..each ball where it is, made again only once it has moved
@@ -1791,7 +1833,7 @@
    bds (map (b \ (: q (seen-at (b 'p)) on (map (at-cone q) (filter (reaches? q (b 'r)) mls))
                      d (? (two? on) (pin b 'pk (), ball-pk sc b q on) (q != b 'p) (ball-pk sc b q ()) (tablet? (b 'pk)) (b 'pk) (: d (ball-pk sc b q ()) (pin b 'pk d, d)))
                      w (b 'kind = 'wisp)
-                     [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0 ev) (relight d)) (w ? () [q (b 'r)])]))
+                     [(? w (mesh-shine (d 'pk) (wisp-k st b)) sm (moon-lit d 0 ev 0) (relight d)) (w ? () [q (b 'r)])]))
             (st 'balls))
    balls (map (x \ x 0) bds) casts (filter two? (map (x \ x 1) bds))
    spins (catmap (i \ spin-at (lv 'spins i) (sc 'spins i) (st 'mt)) ^#(lv 'spins))
@@ -2344,7 +2386,7 @@
  ;     inner radians of its aim and none past outer; lit afresh each frame: on the balls it
  ;     reaches, a roller showing its own colour as far as it is lit; and on the land, a pool
  ;     where it falls, the nearest ball in it shadowing it; the first's pool outshining the
- ;     moon's shadows ---
+ ;     moon's shadows as far as its 'fade, 0 to 1 ---
  ; ..a pool's glass: what lies under dimmed by as much as pool-dim toward the middle, along a
  ; ramp of pool-n texels, and the light's own added
  pool-n 64 pool-dim 0.8 pool-glow 0.24
@@ -2353,7 +2395,7 @@
  (nearby st p c) (: sf (st 'sc 'surf) (tablet? sf ? [(near-to (p 0) (c 0) (sf 'lx)) (p 1) (near-to (p 2) (c 2) (sf 'lz))] p))
  ; ..each a lamp at the copy of it nearest the eye
  (moving-lights st) (: e [(st 'px) (st 'py) (st 'pz)]
-   (map (l \ {'at [(nearby st (l 'at) e)] 'c (l 'c) 'r (l 'r) 'soft (peep l 'soft 0.1) 'aim (peep l 'aim ()) 'cone (peep l 'cone ())}) (catmap (f \ f 'lights st) (feats-of (st 'lvl) 'lights))))
+   (map (l \ {'at [(nearby st (l 'at) e)] 'c (l 'c) 'r (l 'r) 'soft (peep l 'soft 0.1) 'aim (peep l 'aim ()) 'cone (peep l 'cone ()) 'fade (peep l 'fade 1.0)}) (catmap (f \ f 'lights st) (feats-of (st 'lvl) 'lights))))
  ; ..how far into a light's cone x lies, 1 where it has none
  (in-cone lp x) (: a (lp 'aim) k (lp 'cone)
    (? (a = ()) 1.0 (: d (c- x (lp 'at 0)) cs (dot a d / sqrt (dot a a * dot d d + 1e-12))
@@ -2367,23 +2409,34 @@
          (hit y) (: t ((p 1 - y) / max 1e-6 -(u 1)) [t (c+ p (c* t u))])
          g (hit (land-under st (p 0) (p 2))) q (hit (land-under st (g 1 0) (g 1 2))) t (q 0)
          (? (u 1 >= 0.0 || t >= r) () [(q 1 0) (q 1 1) (q 1 2) (t * tan (lp 'cone 1))]))))
- ; ..the pool's mesh, soft at its rim, laid round the ball in it so its shadow keeps round
- (pool-mesh st lp P) (: c (lp 'c) m (max 1e-6 (max (c 0) (max (c 1) (c 2)))) R0 (P 3) up [0.0 1.0 0.0] wt (st 'sc 'pool-at)
+ ; ..the pool's mesh, soft at its rim, laid round the ball in it so its shadow keeps round;
+ ; every point at once, the middle and then pool-rings rings of pool-sides
+ pool-rings 12 pool-sides 32
+ (pool-mesh st lp P) (: c (lp 'c) m (max 1e-6 (max (c 0) (max (c 1) (c 2)))) R0 (P 3) wt (st 'sc 'pool-at)
    bs (map (b \ (: q (nearby st (b 'p) P) [(sqrt (2 (q 0 - P 0) + 2 (q 2 - P 2))) (q 0) (q 2) (b 'r)])) (st 'balls))
    b (foldl (\ a q (q 0 < R0 + q 3 && (a = () || q 0 < a 0) ? q a)) () bs) on (two? b)
    C (on ? [(b 1) (b 2)] [(P 0) (P 2)]) R (R0 + (on ? (b 0) 0.0))
-   (lit x z) (? !on 1.0 (smooth ((sqrt (2 (x - b 1) + 2 (z - b 2)) - 0.85 * b 3) / (0.3 * b 3))))
-   (pv x z) (: y (land-under st x z) k (sat (lamp-on lp (lp 'at 0) up [x y z] * in-cone lp [x y z]) * lit x z) g (pool-glow * k / m)
-     [x (y + 0.04) z (0.5 + (pool-n - 1) * k) 0.5 (g * c 0) (g * c 1) (g * c 2)])
    qs ((on ? (map (* (b 3)) [0.6 0.9 1.0 1.1 1.25 1.5]) [])
-       @ q (q + map (j \ (: q0 (q = () ? 0.0 (q (#q - 1))) (q0 + (R - q0) * (j + 1) / 12.0))) ^12))
-   nr #qs ns 32
-   vs ([(pv (C 0) (C 1))] + catmap (q \ map (i \ (: a (tau * i / ns) (pv (C 0 + q * cos a) (C 1 + q * sin a)))) ^ns) qs)
-   g (-3 - wt) (fan i) [0 (1 + i) (1 + (i + 1) % ns) g]
-   (band j i) (: a (1 + j * ns) b (a + ns) [[(a + i) (b + i) (b + (i + 1) % ns) g] [(a + i) (b + (i + 1) % ns) (a + (i + 1) % ns) g]])
+       @ q (q + map (j \ (: q0 (q = () ? 0.0 (q (#q - 1))) (q0 + (R - q0) * (j + 1) / pool-rings))) ^pool-rings))
+   nr #qs ns pool-sides (cl x) (min 1.0 (max 0.0 x))
+   K (iota (nr * ns)) a (K % ns * (tau / ns)) q ((gem-tray [nr] qs) (K // ns))
+   X (abut [(gem-tray [1] [(1.0 * C 0)]) (C 0 + q * cos a)]) Z (abut [(gem-tray [1] [(1.0 * C 1)]) (C 1 + q * sin a)])
+   Y (gem-tray [#X] (map (i \ 1.0 * land-under st (X i) (Z i)) ^#X))
+   ; ..the light there as lamp-on throws it on the land facing up, through its cone
+   p (lp 'at 0) LX (p 0 - X) LY (p 1 - Y) LZ (p 2 - Z) d2 (LX * LX + LY * LY + LZ * LZ) d (sqrt (d2 + 1e-9))
+   w (peep lp 'wrap 0.0) r (lp 'r) rq (d2 / (r * r)) f (cl (1.0 - rq * rq))
+   lam (cl ((LY / d + w) / (1.0 + w))) em (lp 'n @ () 1.0 n (cl (0.25 - (n 0 * LX + n 1 * LY + n 2 * LZ) / d)))
+   lo (lam * em * f * f / (d2 + sq (peep lp 'soft 0.1)) * m / #(lp 'at))
+   cn (lp 'aim @ () 1.0 A (: k (lp 'cone) cs (0.0 - (A 0 * LX + A 1 * LY + A 2 * LZ) / sqrt (dot A A * d2 + 1e-12))
+                             (smooth ((cs - cos (k 1)) / (cos (k 0) - cos (k 1))))))
+   lt (? !on 1.0 (: dx (X - b 1) dz (Z - b 2) (smooth ((sqrt (dx * dx + dz * dz) - 0.85 * b 3) / (0.3 * b 3)))))
+   k (cl (lo * cn) * lt) g (pool-glow * k / m)
+   vs (lace [X (Y + 0.04) Z (0.5 + (pool-n - 1) * k) (X * 0.0 + 0.5) (g * c 0) (g * c 1) (g * c 2)])
+   g' (-3 - wt) (fan i) [0 (1 + i) (1 + (i + 1) % ns) g']
+   (band j i) (: a (1 + j * ns) b (a + ns) [[(a + i) (b + i) (b + (i + 1) % ns) g'] [(a + i) (b + (i + 1) % ns) (a + (i + 1) % ns) g']])
    ; ..each triangle laid both ways round, so the cull keeps it from either side
    ts (map fan ^ns + catmap (j \ catmap (band j) ^ns) ^(nr - 1)) ts' (ts + map ([a b c t] \ [a c b t]) ts)
-   [(gem-tray [(8 * #vs)] (cats vs)) (star-tray [(4 * #ts')] (cats ts'))])
+   [vs (star-tray [(4 * #ts')] (cats ts'))])
  (pools-of st ls) (catmap (lp \ pool-of st lp @ () () P [(pool-mesh st lp P)]) ls)
  ; ..each feat's first picture's number among the scene's textures, those of the level first
  (pics-at lv n) (foldl (\ a f [(a 0 + #(f 'pics)) (pin (a 1) (f 'key) (a 0))]) [n {}] (feats-of lv 'pics) 1)

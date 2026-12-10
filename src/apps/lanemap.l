@@ -45,19 +45,22 @@
      ["" ["test/host/*" "test/gate/lanes.sh"] ["test_hostnif"]
       "; a path a lane's recipe in `test/test.mk` names owes that lane, a source as well as a test (`test/gate/gcshard.sh` -> `test_gcstress` `test_gcstress_bake`, `src/apps/vi/core.l` -> `test_vi`)"]
      ["" ["test/gate/lanes.sh"] ["test_lanesremote"] ""]
-     ["" ["src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/macho.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
+     ["" ["src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
      ["" ["src/love/snap.c"] ["test_boards"] ", whose links bake their own images through it"]
+     ["`src/love/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/love/boot/ev.l`" ["src/love/prof.c" "test/gate/prof.sh"] ["test_prof"] ""]
      ["" ["test/boards/*" "src/inle/port.mk"] ["test_boards"] ""]
      ["" ["src/apps/caja/*" "test/caja/*" "test/gate/caja.sh"] ["test_caja"] ""]
      ["" ["src/apps/tfm.l" "test/gate/tfm.sh" "test/gate/tfm.l"] ["test_tfm" "test_caja"] ", which caja borrows for its fonts"]
      ["" ["src/apps/moon/lib/moonlibc/math/tf.c" "test/gate/softfp128.*"] ["test_softfp128"] ""]
      ["" ["src/apps/pic/*" "test/gate/fzgen.l"] ["test_gpic" "test_grap" "test_chem"] ""]
+     ["" ["src/apps/lore/glhelp.c" "src/apps/lore/gpu.l" "test/host/gpu.l" "src/inle/wasm/gl.mjs" "src/inle/wasm/proc.mjs" "test/gate/webgl.*"] ["test_webgl"]
+      ", lore's gpu in headless chromium's webgl 2 aboard inle"]
      ["the rest of the core, `src/love/*.c` and `src/love/boot/*.l`" ["src/love/*.c" "src/love/boot/*.l"] ["test_core"] ""]
      ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
       ["src/love/*.c" "src/love/*.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]
       ", in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it"]
-     ["what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet}.c` and the glaze"
-      ["src/love/gc.c" "src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/macho.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
+     ["what the bake runs, `src/love/{gc,snap,image,elfbake,ev,io,love,map,tablet}.c` and the glaze"
+      ["src/love/gc.c" "src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
        "src/love/map.c" "src/love/tablet.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
      ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
@@ -78,6 +81,9 @@
        "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
        "src/love/holo/decode.l" "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "src/love/holo/pe.l"]
       ["test_inle"] ""]
+     ["moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l`"
+      ["src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l"]
+      ["test_hostnif"] ", which runs love's own C as mooncc lays it"]
      ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
       ["src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
        "src/love/holo/obj.l" "src/love/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]
@@ -100,9 +106,10 @@
      ["" ["src/love/holo/mips.l" "src/love/holo/decode.l" "test/holo/mipsrun.l" "test/holo/mipscodec.l" "test/holo/mipslink.l" "test/holo/mipsrel.c" "test/holo/mipsrela.s" "test/holo/mipsrelg.s" "test/holo/mipsrelb.c" "test/holo/mipsrelm.c" "test/holo/mipstp.c" "test/gate/mips.sh"] ["test_mips" "test_ccmips"] ""]
      ["" ["src/apps/sb/*"] ["test_sb"] ""]
      ["" ["src/apps/roster.l"] ["test_roster"] ""]
-     ["" ["src/apps/uu.l" "test/proof/uu/*" "src/love/boot/prel.l"] ["test_uuproof"] ""]
+     ["" ["src/apps/uu.l" "test/proof/uu/*" "src/love/boot/prel.l" "src/tools/spec2uu.l" "test/spec.l"] ["test_uuproof"] ""]
      ["" ["src/apps/hearts/*" "test/gate/hearts-objtool.sh"] ["test_hearts" "test_hearts_boot" "test_hearts_objtool" "test_hearts_x64"] ""]
-     ["" ["src/inle/a64/*" "src/inle/mkboot.l" "src/tools/kflat.l"] ["test_kernel_rpi3"] ""]]
+     ["" ["src/inle/a64/*" "src/inle/mkboot.l" "src/tools/kflat.l"] ["test_kernel_rpi3"] ""]
+     ["" ["src/inle/x64/vmx.c" "test/kernel/vmx.l"] ["test_kernel_vmx"] ", which boots on a `vt-x` host"]]
    lanes-heavy ["test_slow" "test_extra" "test_inle" "test_kernel_%" "test_gcstress" "test_gcstress_bake" "test_gcstress_full" "test_boards"
                 "test_hearts" "test_hearts_boot" "test_hearts_x64" "moon-flex" "moon-bison"]
    lanes-cost {"test" 195 "test_uuproof" 155 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70

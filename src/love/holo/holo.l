@@ -164,6 +164,7 @@
              'afix 4                         ; ..and gas's address fixes: (afix kind word label addend)
              'push 1 'pop 1 'neg 1 'not 1 'inc 1 'dec 1 'tp 1
              'shlc 1 'rolc 1 'shrc 1 'sarc 1 'rorc 1
+             'blkcpy 3 'blkz 2                ; avr's byte loops: (blkcpy d s n), (blkz d n)
              'jmp 1 'jmp8 1 'jmpr 1 'jmpm 2 'jmpt 3 'callr 1 'callm 2 'call 1 'raw 1 'lapool 1 'addpc 1 'l32r 2
              'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'cmpc 2 'mid 3 'imulb 3 'imulbb 3 'cmpb 2 'addb 3 'subb 3 'andb 3 'orb 3 'xorb 3 'mulb 3 'lib 2 'negb 1 'notb 1 'shlb 2 'ldb 3 'ldg 3 'ldg1 3 'ldgu1 3 'ldgb 3 'stg 3 'stg1 3 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
              'asis 1 'la 2 'lapm 2 'lal 3 'lalp 3 'lap 2 'laa 3 'lar 2 'lia 2 'ldseg 2 'pushl 1 'stseg 2 'segst 3 'segld 3 'pushseg 2 'popseg 2 'clz 2
@@ -312,21 +313,24 @@
                (x . resolve-open >items labels be (addr + 1) open))))
 
    ;; -- branch relaxation fused with layout: (jmp l) / (br c l) take a short form where the
-   ;; target provably fits. one pessimistic pass is sound, as distances at the all-long layout
-   ;; only shrink, provided the span crosses no 'align (counted by an era pinned per label) and
-   ;; the target is a label of this prog. each form lowers once. a backend opts in by pinning
-   ;; 'short, (\ ins chunk rel -> bytes | ()): a shorter encoding of the jmp/br given its long
-   ;; chunk and pessimistic distance, or () to keep it; any width (riscv drops a whole jal).
-   ;; `longs` names labels that stay long (the object writer's weak set, kept as relocations).
-   ;; (lal d l p) is la of l whose word sits at p, a pool ahead: the hook may load it from there,
-   ;; and so (lalp d l p), and (flal f g k p) a single's bits k.
-   ;; its span may cross aligns, each counted at its widest pad on top of the distance.
-   ;; 'fuse, (\ cmp br rel -> bytes | ()): one encoding of a cmp and the br right after it, asked
-   ;; only where nothing on either path reads the flags the pair no longer sets.
+   ;; target fits, as gas does: every one starts short, a round lays them all at the distances
+   ;; the last round's layout gives, one that misses stays long for good, and the rounds stop
+   ;; when no length moves. rounds that never settle fall back to one pessimistic pass, sound
+   ;; as distances at the all-long layout only shrink where the span crosses no 'align (an era
+   ;; pinned per label). only a label of this prog is reached short. each form lowers once.
+   ;; a backend opts in by pinning 'short, (\ ins chunk rel -> bytes | ()): a shorter encoding
+   ;; of the jmp/br given its long chunk and distance, or () to keep it; any width (riscv drops
+   ;; a whole jal). `longs` names labels that stay long (the object writer's weak set).
+   ;; (lal d l p) is la of l whose word sits at p, a pool: the hook may load it from there,
+   ;; and so (lalp d l p), and (flal f g k p) a single's bits k. the pessimistic pass takes a
+   ;; pool only ahead, each align past it counted at its widest pad.
+   ;; 'fuse, (\ cmp br body -> bytes | ()): one encoding of a cmp and the br right after it, body
+   ;; the bytes from the pair's end to the target, asked only where nothing on either path reads
+   ;; the flags the pair no longer sets.
    ;; local names avoid scan/rw/skip, which collide with moon/kore names in a cat'd stream. --
    (laylax prog be at0 labels longs)
       (!(lit? (peep be 'short 0)) ? (lay prog be at0 () labels)
-         (: spots {} eras {} grows {}
+         (: spots {} eras {} grows {} ffs {}
             ;; pass one: cache each form's (len . reversed chunk); a label is (0 . ())
             (plumb p addr era acc)
                (atom? p ? (rev acc)
@@ -341,8 +345,11 @@
                         (: r (revonto (lower-with be (flagidiom be ins >p)) () 0)
                            (plumb >p (addr + <r) era (r . acc))))))
             chunks (plumb prog at0 0 ())
-            ;; the pessimistic address of a label this span may legally reach, or ()
+            ix0 ^(tally chunks)
             short-of (peep be 'short 0)
+            (aim ins) (<ins @ 'jmp (ins 1) 'br (ins 2) ('lal || 'lalp) (ins 3) (ins 4))
+            (near? l) (!(peep longs l 0) && imm? (spots l))
+            ;; the pessimistic address of a label this span may legally reach, or ()
             (tgt-of l era)
                (spots l @ t
                   (? !(imm? t) ()
@@ -356,39 +363,76 @@
                      (peep longs l 0) ()
                      (peep eras l -1 < era) ()
                      (t + (peep grows (eras l) 0 - peep grows era 0))))
+            ;; a form's distance to its target and a fused pair's body (j the form after it, kk the
+            ;; pair laid long), or () to keep it long: pessimistic, all short and none fused, or
+            ;; at the last round's layout (pl its labels, pat its forms' addresses)
+            (d0 ins i pa era)
+               (: t (elem <ins '(jmp br) ? (tgt-of (aim ins) era) (pool-of (aim ins) era))
+                  (imm? t ? (t - pa)))
+            (b0 br i j kk pa era) (d0 br i pa era @ d (imm? d ? (d - kk)))
+            (d1 ins i pa era) (near? (aim ins) ? 0)
+            (b1 br i j kk pa era) ()
+            (dr pl pat fl ins i pa era)
+               (? (peep fl i 0) () !(near? (aim ins)) () (pl (aim ins) - pat i))
+            (bdr pl pat fl b i j kk pa era)
+               (? (peep fl i 0) () !(near? (aim b)) ()
+                  (peep pat j () @ a (imm? a ? (pl (aim b) - a))))
             ;; ..a cmp and its branch laid as one, from the hook, where the flags die with them
             fuse-with (peep be 'fuse 0)
             ; -g's marks between the two go ahead of both
             (past l) (two? l && dlmark? <l ? (past >l) l)
-            (fuse-of ins rest0 era pa)
-               (: rest (past rest0) (? (!(lit? fuse-with) || <ins != 'cmp || !(two? rest) || <(<rest) != 'br) ()
-                  (tgt-of (<rest 2) era @ t
-                     (? !(imm? t) ()
-                        (fuse-with ins <rest (t - pa) @ sc
-                           (two? sc && flagfree be >rest 128 && flagjump be >rest (<rest 2) 128 ? sc ()))))))
-            ;; pass two: pessimistic addresses (pa) decide, final ones (fa) pin labels and pads
-            (stitch p cs pa fa era items)
-               (atom? p ? (rev items . labels)
-                  (: ins <p  k <<cs  c ><cs  fu (fuse-of ins >p era pa)
+            (past-ix l x) (two? l && dlmark? <l ? (past-ix >l >x) <x)
+            (flagsok i rest)
+               (peep ffs i -1 @ v
+                  (v != -1 ? v
+                     (: b (flagfree be >rest 128 && flagjump be >rest (<rest 2) 128 ? 1 0) (pin ffs i b, b))))
+            (fuse-of md fl ins rest0 cs ix i k pa era)
+               (: rest (past rest0)
+                  (? (!(lit? fuse-with) || <ins != 'cmp || !(two? rest) || <(<rest) != 'br) ()
+                     (: d (md 1 <rest i (past-ix rest0 >ix) (k + <<cs) pa era)
+                        (? !(imm? d) ()
+                           !(flagsok i rest) ()
+                           (fuse-with ins <rest d @ sc (two? sc ? sc (pin fl i 1, 0)))))))
+            ;; pass two: md's distance (0) and body (1) decide each form; final addresses (fa) pin
+            ;; labels and pads, nl the labels, at each form's address, ln each jmp/br's length.
+            ;; pa is the all-long address
+            (stitch md fl p cs ix pa fa era items nl at ln)
+               (atom? p ? (rev items)
+                  (: ins <p  k <<cs  c ><cs  i <ix  _ (pin at i fa)  fu (fuse-of md fl ins >p >cs >ix i k pa era)
                      (? (<ins = 'label)
-                        (pin labels (ins 1) (label-addr ins fa), stitch >p >cs pa fa era items)
+                        (pin nl (ins 1) (label-addr ins fa), stitch md fl >p >cs >ix pa fa era items nl at ln)
                         (two? fu)
-                        (dlmark? <>p ? (pin labels (<>p 1) fa, stitch (ins . >>p) (<cs . >>cs) pa fa era items)
+                        (dlmark? <>p ? (pin nl (<>p 1) fa, stitch md fl (ins . >>p) (<cs . >>cs) (i . >>ix) pa fa era items nl at ln)
                            (: r (revonto fu items 0)
-                              (stitch >>p >>cs (pa + k + <<>cs) (fa + <r) era >r)))
+                              (pin at <>ix (fa + <r), pin ln i <r,
+                               stitch md fl >>p >>cs >>ix (pa + k + <<>cs) (fa + <r) era >r nl at ln)))
                         (<ins = 'align)
                         (pad-ins be fa ins @ pad
-                           (stitch >p >cs (pa + k) (fa + tally pad) (era + 1)
-                                   (rev pad + items)))
+                           (stitch md fl >p >cs >ix (pa + k) (fa + tally pad) (era + 1) (rev pad + items) nl at ln))
                         (elem <ins '(jmp br lal lalp flal))
-                        (: t (<ins @ 'jmp (tgt-of (ins 1) era) 'br (tgt-of (ins 2) era) ('lal || 'lalp) (pool-of (ins 3) era) (pool-of (ins 4) era))
-                           sc (imm? t ? (short-of ins (rev c) (t - pa)))
+                        (: d (md 0 ins i pa era)
+                           sc (imm? d ? (short-of ins (rev c) d))
                            (two? sc ?
                               (: r (revonto sc items 0)          ; <r counts bytes, not items
-                                 (stitch >p >cs (pa + k) (fa + <r) era >r))
-                              (stitch >p >cs (pa + k) (fa + k) era (c + items))))
-                        (stitch >p >cs (pa + k) (fa + k) era (c + items)))))   ; c is cached reversed
-            (stitch prog chunks at0 at0 0 ())))
+                                 (pin ln i <r,
+                                  stitch md fl >p >cs >ix (pa + k) (fa + <r) era >r nl at ln))
+                              (pin ln i k, (imm? d ? (pin fl i 1)),
+                               stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln)))
+                        (stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln))))   ; c is cached reversed
+            (round md fl)
+               (: nl {} at {} ln {}
+                  its (stitch md fl prog chunks ix0 at0 at0 0 () nl at ln)
+                  [its nl at ln])
+            (same? a b) (tally (keys a) = tally (keys b) && foldl (\ ok j (ok && (peep b j -1 = a j))) 1 (keys a))
+            ;; round 0 lays every reachable form short, binding none long, as its distances are
+            ;; made up; a round whose lengths match the last's is laid at its own addresses, so it stands
+            (settle n fl prev)
+               (: cur (n = 0 ? (round [d1 b1] {}) (round [(dr (prev 1) (prev 2) fl) (bdr (prev 1) (prev 2) fl)] fl))
+                  (? (n > 0 && same? (cur 3) (prev 3)) cur
+                     (n >= 12) ()
+                     (settle (n + 1) fl cur)))
+            (done w) (: nl (w 1) (foldl (\ t j (pin t j (nl j))) labels (keys nl), (w 0 . labels)))
+            (settle 0 {} () @ w (two? w ? (done w) (done (round [d0 b0] {}))))))
 
    ;; -- assemble PROG for target -> { 'bytes 'labels }. assemble-at's `lbls` pre-binds labels
    ;; outside the blob (an address may be negative); the blob's own labels layer on top. --

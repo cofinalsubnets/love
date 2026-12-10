@@ -124,7 +124,7 @@
    ;; lr cell stands for, so lr's push and pop lay nothing. every reach stays a relocation:
    ;; a branch skips a jmp, a call is a call --
    avr-preg {'r0 24 'r1 22 'r2 20 'r3 18 'r7 26 'r12 26 'r8 16 'r9 14 'r10 12 'r11 10
-             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28}
+             'r13 8 'r14 6 'r15 4 'r16 2 'fp 28 'z 30}   ; z: lo.l's lozr, Z already holding the base
    (ap r) (look avr-preg r 'avr-badreg)
    (ao mn ops) (avr-bytes 'avr5 mn ops)
    (aR n) ['r n]
@@ -242,13 +242,15 @@
    (avr-ldg1 sx d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (sx ? (aw-sx1 n) (a2 'mov (n + 1) 1))]))
    (avr-stg s k v) (: n (ap v) (catall [(av-gs 0x9200 n s k) (av-gs 0x9200 (n + 1) s (k + 1))]))
 
-   ;; the address base + off into a pointer register able to reach it: [bytes ptr q]. a frame
-   ;; slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
+   ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
+   ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
+   ;; again as 'z). a frame slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
    (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
     (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
        (: b (ap base)
           (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
+             (b != 28 && 0 <= off && off + n <= 64) [(aw-mov 30 b) 30 off]
              (b = 28) [(av-sreg (catall [(aw-mov 30 b) (aw-addk 30 off)])) 30 0]
              [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
    (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])
@@ -401,6 +403,23 @@
           (nom? oi && 16 <= n) (ao oi [(aR n) (aK k)])
           (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)])))
    (avr-ors d a b) (catall [(aw-comm 'or 'or d a b) (a2 'cp (ap d) 1) (a2 'cpc (ap d + 1) 1)])
+   ;; a block of n bytes, a byte a turn through post-increment: the count in a byte register c the
+   ;; loop runs down to zero, a first loop of n % 256 turns (0 is 256) and a 256 after for each
+   ;; whole 256 left, c zero again at each; the count rides r30, set before Z
+   (av-loop c body) (catall [body (a1 'dec c) (ao 'brne [['rel (0 - (#body + 4))]])])
+   (av-count c n) (? (n % 256 != 0) (catall [(ao 'ldi [(aR 30) (aK (n % 256))]) (a2 'mov c 30)])
+                     (c = 1) ()
+                     (a2 'mov c 1))
+   (av-turns c n body) (: t (n % 256 = 0 ? 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
+   ;; copy: Z the source, X the destination, r1 the count, zero again after. X holds no value
+   ;; across a form (moon's pool leaves it out), and lo.l's loisr counts it as written here
+   (avr-blkcpy d s n)
+    (n < 1 ? ()
+       (catall [(av-count 1 n) (aw-mov 30 (ap s)) (aw-mov 26 (ap d))
+                (av-turns 1 n (catall [(ao 'ld [(aR 0) ['ptr "Z+"]]) (ao 'st [['ptr "X+"] (aR 0)])]))]))
+   ;; zero: Z the destination, r0 the count
+   (avr-blkz d n)
+    (n < 1 ? () (catall [(av-count 0 n) (aw-mov 30 (ap d)) (av-turns 0 n (ao 'st [['ptr "Z+"] (aR 1)]))]))
 
    avr-emitters (emsof
         [('li . avr-li) ('mov . avr-mov) ('cmp . avr-cmpw 'cp) ('cmpc . avr-cmpw 'cpc) ('test . avr-test)
@@ -430,6 +449,7 @@
           ('inc . (d \ avr-add d d 1)) ('dec . (d \ avr-add d d -1))
           ('set . avr-set) ('jmp . av-jmp) ('br . avr-br) ('call . avr-call)
           ('jmpr . avr-jmpr) ('jmpt . avr-jmpt) ('callr . avr-callr) ('la . avr-la) ('lapm . avr-lapm)
+          ('blkcpy . avr-blkcpy) ('blkz . avr-blkz)
           ('raw . 1)
           ('ret . (ao 'ret ()))
           ('nop . (le16 0))

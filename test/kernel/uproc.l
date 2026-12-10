@@ -5,7 +5,8 @@
 ; it beside a process that computes without a call, which only the timer stops: love's tasks keep
 ; their turns, a C cat in a pipe waits on its writer, and lush as a process keeps answering, a C
 ; program on its PATH. a C fork's child runs on a copy of its parent, a mapping's pages shared
-; till one side writes. a seat with no /proc/initrd skips
+; till one side writes, and an ELF whose offsets wrap past 2**64 is refused. a seat with no
+; /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
   (: o "/tmp/uproc.out"
@@ -22,6 +23,15 @@
                 (st . (slurp r @ t (close r, t))))
      _ (mkdir "/tmp/c" 493)
      _ (cp "/proc/initrd" "/tmp/c/hello")
+     ; hello with an offset moved past 2**64 - 16, so an unchecked sum wraps back inside it
+     rdle (cite 'bytes 'rdle) wrle (cite 'bytes 'wrle)
+     elf (open "/proc/initrd" "r" @ i (slurp i @ t (close i, t)))
+     ph (rdle elf 32 8)
+     ld (: (go k) (rdle elf (ph + 56 * k) 4 = 1 ? (ph + 56 * k) (go (k + 1))) (go 0))
+     (wrap name at) (open ("/tmp/c/" + name) "w" @ q
+                     (say q (snip elf 0 at + wrle -16 8 + snip elf (at + 8) #elf), close q))
+     _ (wrap "wrapseg" (ld + 8))
+     _ (wrap "wrapph" 32)
      _ (chdir "/tmp")
      _ (setenv "HELLO" "hi")
      s (spawn ["proc" "/tmp/c/hello" "spin" "/tmp/go"])
@@ -39,6 +49,8 @@
      d (onto (_ \ proc-main ["/tmp/c/hello" "poke"]))
      k (onto (_ \ proc-main ["/tmp/c/hello" "fork"]))
      cw (onto (_ \ proc-main ["/tmp/c/hello" "cow"]))
+     ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
+     wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
      _ (open "/tmp/go" "w" @ q (close q))
      g (wait s)
@@ -55,6 +67,8 @@
               (>k != "forked: kid 9 mark 1 heap P\n") ("fork: wrote " + show >k)
               (<cw != 0) ("cow: status " + show <cw + ", not 0")
               (>cw != "cow: 9 inplace 1 copied 1 mine 1\n") ("cow: wrote " + show >cw)
+              (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
+              (<wp != 126) ("the program headers' offset wrapping: status " + show <wp + ", not 126")
               (t > 2000) ("beside the spinner, a rest of 30 ms took " + show t)
               (g != 5) ("the spinner: status " + show g + ", not 5")
               (<>h != 4) ("lush as a process: status " + show <>h + ", not 4")

@@ -27,7 +27,7 @@ for f in src/love/*.c; do
   [ ! -s "$d/g/$b.o.text" ] || "$ho/love" readelf -S "$d/g/$b.g.o" | grep -q 'debug_line' || { echo "FAIL $name: -g lays no lines for $b.c"; exit 1; }
   cmp -s "$d/g/$b.o.text" "$d/g/$b.g.o.text" || { echo "FAIL $name: -g changes $b.c's code"; exit 1; }
 done
-for f in src/love/arr.c src/love/gc.c src/love/raster.c src/love/vfs.c src/apps/moon/lib/moonlibc/math/lm.c; do
+for f in src/love/arr.c src/love/gc.c src/love/lore/raster.c src/love/vfs.c src/apps/moon/lib/moonlibc/math/lm.c; do
   b=`basename $f .c`
   cd0 $f "-t t32" "$d/g/$b.t.o" && cd0 $f "-t t32 -g" "$d/g/$b.tg.o" || { echo "FAIL $name: mooncc -t t32 $f"; exit 1; }
   [ -s "$d/g/$b.t.o.text" ] && cmp -s "$d/g/$b.t.o.text" "$d/g/$b.tg.o.text" || { echo "FAIL $name: -g changes $b.c's code on t32"; exit 1; }

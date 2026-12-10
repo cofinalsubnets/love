@@ -183,7 +183,7 @@
    ; the field: w32 w16 w8 S+A, r32 r16 r8 S+A-P. the numbers collide across machines, so
    ; the machine picks the row first
    ld-rtab {62 (ld-cls '((1 8 abs) (10 4 u32) (11 4 s32) (12 2 u16) (14 1 u8) (2 4 pc32) (4 4 pc32) (24 8 pc)
-                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff)))
+                         (18 8 tpoff) (23 4 tpoff32) (22 4 gottpoff) (9 4 gotpcrel) (41 4 gotpcrelx) (42 4 gotpcrelx)))
             183 (ld-cls '((257 8 abs) (258 4 abs32) (260 8 pc) (261 4 pc32) (273 4 ld19) (274 4 adr21)
                           (275 4 adrp21) (277 4 addlo12) (278 4 addlo12) (279 4 b14) (280 4 b19) (282 4 b26)
                           (283 4 b26) (284 4 lo12s2) (285 4 lo12s4) (286 4 lo12s8) (299 4 lo12s16)
@@ -329,6 +329,19 @@
        (nm = ".note.pvh") 'note
        (ld-any nm ty fl))
 
+   ; an object's commons (shn_common, the value its alignment) as its own: zeros in a .bss.common
+   ; past its sections, each symbol defined weak there, so a definition elsewhere wins
+   (ld-common r)
+    (: sy (r 'syms) k (r 'shnum) cms (filter (i \ (sy i) 3 = 65522) ^(r 'nsym))
+       (? (atom? cms) r
+          (: lay (foldl (\ a i (: e (sy i) al (max 1 (e 4)) o (ld-align al <a)
+                                  [(o + e 5) (max al (a 1)) (pin (a 2) i o)]))
+                        [0 1 {}] cms)
+             (pin r 'sec (spread (map (r 'sec) ^k + [[".bss.common" 8 3 0 <lay (lay 1) 0 0 0]])),
+              pin r 'shnum (k + 1),
+              pin r 'syms (spread (map (i \ (peep (lay 2) i () @ o (charm? o ? (sy i @ e [<e 2 (e 2) k o (e 5) (e 6)]) (sy i)))) ^(r 'nsym))),
+              r))))
+
    ; parse one relocatable object (id names it in scares) -> a tablet
    ;   'id 'src            the name and the raw bytes
    ;   'secs               section index -> (lane off size align home), the placed ones
@@ -340,7 +353,7 @@
    ;   'dsecs / 'drelas    a debug section's index -> (name off size align flags), and its relas
    ; layout pins 'base later, section index -> load address; ld-dbg 'dbase, -> its offset
    (ld-read id s mach)
-    (: r (ld-obj id s 1) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
+    (: r (ld-common (ld-obj id s 1)) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
        _ (r 'type = 1 && r 'mach = mach ? 0 (scare 'link-machine id))
        secs {} lanes {} drops {} dsecs {}
        ; 'pic: a mips object laid pic (e_flags bit 1), each function's gp from $t9
@@ -830,7 +843,19 @@
                           (: wd (rle32 s (off0 + ro)) lo ((gs + ad) & 4095)
                              ((wd & 4290772992) = 2432696320 && (lo & 7) = 0 ?
                                 (le32 (4181721088 | ((lo >> 3) << 10) | (wd & 1023))))))
-                    gk (two? dx || two? da || charm? gs && k == 'adrp21 && ad = 0)
+                    ; ..and a got load of one is from its slot; of a symbol the link defines, relaxed as
+                    ; ld does: a mov from the slot a lea, a call through it an addr32 call, a jump
+                    ; through it a jump a byte back and a nop. any other wants a got this link does not lay
+                    gp (elem k '(gotpcrel gotpcrelx))
+                    gv (? gp (: v (s64 (ld-u64 ((charm? gs ? (gs + ad) sa) - (base + ro))))
+                                (fits32 v ? v (scare 'link-range <sy))))
+                    px (? (gp && !(charm? gs))
+                          (: o (off0 + ro) op (s (o - 2)) md (s (o - 1)) ok (k == 'gotpcrelx && pos <= o - 2)
+                             (? (ok && op = 139) [141 md]
+                                (ok && op = 255 && md = 21) [103 232]
+                                (ok && op = 255 && md = 37) [233 (byte (ld-u32 (gv + 1)))]
+                                (scare 'link-got <sy))))
+                    gk (two? dx || two? da || charm? gs && (gp || k == 'adrp21 && ad = 0))
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
                     sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad)) sa)
@@ -854,6 +879,8 @@
                     bs (? (two? ax) ax
                           (two? da) da
                           (k == 'tpoff) (le64 (ld-u64 (sa - tp)))
+                          (two? px && <px = 233) (snip (le32 (ld-u32 (gv + 1))) 1 4 + [144])
+                          gp (le32 (ld-u32 gv))
                           ; GOTTPOFF's addend is the -4 of its rip-relative field, gone with the got
                           (elem k '(tpoff32 gottpoff))
                            (: v (s64 (ld-u64 ((k == 'gottpoff ? sv sa) - tp)))
@@ -861,9 +888,9 @@
                                le32 (ld-u32 v)))
                           (: r (ld-fix be row (map (i \ s (off0 + ro + i)) ^w) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
-                    g3 (two? gx ? gx dx)
+                    g3 (? (two? gx) gx (two? dx) dx px)
                     (go (off0 + ro + w) >es
-                        (? (two? g3) (bs . g3 . snip s pos (off0 + ro - 3) . acc)
+                        (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
                            (bs . snip s pos (off0 + ro) . acc)))))))
        (go off0 (ent (ob 'relas)) ()))
 

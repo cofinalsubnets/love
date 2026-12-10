@@ -53,7 +53,7 @@
 ;   (smog-hue (rgb r g b))             the smog's colour, as bright: none, a brown to an orange
 ;   (dye (rgb r g b))                  the sky's own blue, its dark at night and its clouds
 ;                                      that colour, as bright; under smog the smog a band low down
-;   (atmosphere [N ..])                the sky's air, its 14 numbers as src/love/air.c says them;
+;   (atmosphere [N ..])                the sky's air, its 14 numbers as src/love/lore/air.c says them;
 ;                                      none, the earth's
 ;   (gradient [(rgb r g b) ..])        the sky painted, two colours or more evenly up from the
 ;                                      horizon to overhead, as bright as the day and on

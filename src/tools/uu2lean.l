@@ -49,6 +49,8 @@
    _ (load (open "test/proof/uu/gcsize.l" "r"))
    _ (load (open "test/proof/uu/ring.l" "r"))
    _ (load (open "test/proof/uu/spec.l" "r"))
+   _ (load (open "test/proof/uu/zbin.l" "r"))
+   _ (load (open (uvd + "uuspecgen.l") "r"))
    _ (load (open "test/uukindlaw.l" "r"))          ; load + certify uu's corpus (populates GLOB)
    bs (intern "\\")
    b8 "⟨"  b9 "⟩"
@@ -88,7 +90,7 @@
       "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
       "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
       "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
-      "test/proof/uu/spec.l"]) ())
+      "test/proof/uu/spec.l" "test/proof/uu/zbin.l" (uvd + "uuspecgen.l")]) ())
 
    ; a def must be whole (a paren slip reads () as its term) and pinned (a partial defn is a
    ; truthy closure that pins nothing). `= ()`, not `!`: a term of 0 is a legal def

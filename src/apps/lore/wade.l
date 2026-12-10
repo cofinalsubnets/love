@@ -1,7 +1,7 @@
 ; wade -- a night river, first person: sky, moon and stars, black forest on both banks, all of
 ; it mirrored in the water and rippled where the player wades. the moon goes where the wading
 ; takes it, arcing down to the horizon and contracting into the lamp of a lamppost in the
-; river; the level ends at its foot and hands on to the apartment.
+; river; the level ends at its foot and hands on to the dusk.
 ; two pixels to a cell; the view is ninety degrees wide whatever the width. nothing is
 ; stored: trees hash their bank, row and place along the looping river, stars their bearing
 ; and height cells, so both hold still as the player moves. the water mirrors: each pixel's
@@ -216,7 +216,7 @@
    yq (min (floor (2 * hz - 1 - y2)) (hz - 1))
    (band r r1 acc) (r <= r1 ?
                       (yq = r @ m
-                       (band (r + 1) r1 (aany m ? (over acc m (peep (dark-at r st tb mn t) x2 haze-pen)) acc)))
+                       (band (r + 1) r1 (any id m ? (over acc m (peep (dark-at r st tb mn t) x2 haze-pen)) acc)))
                       acc)
    c (band (amin yq) (amax yq) haze-pen)
    c2 (over c (y2 < peep (tb 'bots) x2 0.0) haze-pen)
@@ -282,14 +282,14 @@
  (wade-song-new h st) (gamelan-new h st)
  (wade-song-feed s) (gamelan-feed s tune)
  ; --- the walk, on view's loop: walking on by itself, or at the lamppost settling on the lamp
- ; over settle-ms, then the apartment ---
+ ; over settle-ms, then the dusk ---
  (wade-walk _) (view-walk {'new wade-new 'size wade-size 'frame wade-frame 'key wade-step 'fps fps
                            'binds (view-bind view-binds walk-binds) 'listed walk-listed
                            'tick (st \ (? (st 'done-at) (clock (st 'done-at) / (1.0 * settle-ms) @ s
                                                             (wade-settle st (1.0 < s ? 1.0 s)))
                                           (st 'walk) (wade-move st 0.25)))
                            'song (view-song wade-song-new wade-song-feed)
-                           'linger (settle-ms + done-ms) 'next ['apartment 'apartment-walk]})
+                           'linger (settle-ms + done-ms) 'next ['dusk 'dusk-walk]})
  (wade-run _) (view-run wade-walk)
  wade-usage "usage: love play wade   (h l turn, k j wade, u n look, space walks on to the lamppost; ? the keys, q or esc leaves)"
  (wade-main as) (view-main "wade" wade-usage (as \ view-words as []) wade-run as)

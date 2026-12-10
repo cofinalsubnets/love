@@ -46,7 +46,7 @@ if [ "$(uname -m)" = x86_64 ]; then
     ( cd "$ho/.kore-thin-kore" && LOVE_NO_IMAGE= "$ma" ar t vmlinux.a ) > "$o"
     ( cd "$ho/.kore-thin-llvm" && llvm-ar t vmlinux.a ) > "$g"; same "ar t (thin)"
   fi
-  "$m" -l "$ho/.mooncc-cat.l" -e '(: _ (borrow holo) _ (borrow moon) (write-bytes "'"$ho"'/.kore-crt0.o" (objelf (intern "x64") crt0 () (quote ("__love_start" "__love_main")) () (quote ("__love_start" "__love_main")) () () () () ())))' >/dev/null 2>&1
+  "$m" -l "$ho/.mooncc-cat.l" -e '(: _ (borrow holo) _ (borrow moon) (write-bytes "'"$ho"'/.kore-crt0.o" (objelf (intern "x64") crt0 () (quote ("__love_start")) () (quote ("__love_start")) () () () () ())))' >/dev/null 2>&1
   [ -s "$ho/.kore-crt0.o" ] || fail "kore ld: crt0 lay"
   moonc "$ho/.kore-arm.o" "$ho/.kore-arf.o" -o "$ho/.kore-mc.elf" >/dev/null 2>&1 || fail "kore ld: mooncc link"
   korerun ld "$ho/.kore-crt0.o" "$ho/.kore-arm.o" "$ho/.kore-arf.o" -o "$ho/.kore-ld.elf" || fail "kore ld"
@@ -95,7 +95,9 @@ if [ "$(uname -m)" = x86_64 ]; then
     done
   fi
   korerun nm -u "$ho/.kore-arm.o" > "$o" || fail "kore nm -u"
-  [ "$(cat "$o")" = "                 U f" ] || fail "kore nm -u (want the one undefined nom)"
+  # f, and mooncc's word on floats past the named arguments
+  [ "$(LC_ALL=C sort "$o")" = "                 U f
+                 w __moon_nofp" ] || fail "kore nm -u (want f and the float marker, nothing else)"
   korerun nm -g "$ho/.kore-arf.o" > "$o" || fail "kore nm -g"
   grep -q ' T f$' "$o" || fail "kore nm -g (want T f)"
   korerun nm "$ho/.kore-arf.o" "$ho/.kore-arm.o" > "$o" || fail "kore nm (two files)"

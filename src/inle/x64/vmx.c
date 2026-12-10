@@ -6,6 +6,8 @@
 #include "asmops.h"
 #include <stdint.h>
 
+extern uint8_t k_tss[104];                 // mkvec.l's, the TR archinit loads
+
 #define msr_feature_control 0x3au
 #define msr_vmx_basic       0x480u
 #define msr_vmx_pinbased    0x481u
@@ -96,8 +98,8 @@
 #define seg_tr 7
 
 #define vmx_pg     4096u
-// vmxon, VMCS, guest code, its directory, GDT, TSS, four EPT levels
-#define vmx_pages  10u
+// vmxon, VMCS, guest code, its directory, GDT, four EPT levels
+#define vmx_pages  9u
 // guest-physical, made so only by the EPT
 #define gpa_code   0x0000u
 #define gpa_pd     0x1000u
@@ -106,6 +108,11 @@
 #define vmx_tr_sel 0x18u
 
 uintptr_t k_vmx_need(void) { return vmx_pages * vmx_pg + vmx_pg - 1; }
+
+static uint64_t rflags(void) {
+  uint64_t f;
+  asm volatile ("pushfq\n popq %0" : "=r"(f) :: "memory");
+  return f; }
 
 static void vmx_zero(unsigned char *p, uintptr_t n) { while (n--) *p++ = 0; }
 static uint64_t pa_of(void const *va) { return (uint64_t) ((uintptr_t) va - khhdm); }
@@ -142,11 +149,10 @@ int k_vmx_spike(void *mem, uint64_t *reason, uint64_t *rax, uint64_t *rip,
                 *guest = base + 2 * vmx_pg,
                 *gpd   = base + 3 * vmx_pg,   // the guest's 4 MiB-page directory
                 *gdt   = base + 4 * vmx_pg,
-                *tss   = base + 5 * vmx_pg,
-                *ept4  = base + 6 * vmx_pg,   // the four EPT levels, pml4 down to pt
-                *ept3  = base + 7 * vmx_pg,
-                *ept2  = base + 8 * vmx_pg,
-                *ept1  = base + 9 * vmx_pg;
+                *ept4  = base + 5 * vmx_pg,   // the four EPT levels, pml4 down to pt
+                *ept3  = base + 6 * vmx_pg,
+                *ept2  = base + 7 * vmx_pg,
+                *ept1  = base + 8 * vmx_pg;
   vmx_zero(base, vmx_pages * vmx_pg);
 
   // CPUID exits unconditionally under VMX; the hlt is a backstop
@@ -177,8 +183,9 @@ int k_vmx_spike(void *mem, uint64_t *reason, uint64_t *rax, uint64_t *rip,
   w64(gdt, 0x00, 0);
   w64(gdt, 0x08, 0x00209a0000000000ull);                 // mkboot.l's code selector
   w64(gdt, 0x10, 0x0000920000000000ull);                 // ..and its data twin
-  // limit 0x67, type 9 (available), present
-  uint64_t tb = (uint64_t) (uintptr_t) tss;
+  // limit 0x67, type 9 (available), present. the kernel's own TSS: an exit loads TR from these
+  // fields and nothing loads it back, so it must outlive this block and keep the live rsp0
+  uint64_t tb = (uint64_t) (uintptr_t) k_tss;
   w64(gdt, 0x18, 0x67u | ((tb & 0xffffffu) << 16) | (0x89ull << 40)
                  | (((tb >> 24) & 0xffu) << 56));
   w64(gdt, 0x20, tb >> 32);
@@ -282,6 +289,9 @@ int k_vmx_spike(void *mem, uint64_t *reason, uint64_t *rax, uint64_t *rip,
   k_vmwrite(f_guest_sysenter_sp, 0);
   k_vmwrite(f_guest_sysenter_ip, 0);
 
+  // an exit leaves RFLAGS at 0x2, interrupts off: the caller's IF comes back below, or the
+  // timer stops for this task
+  uint64_t const fl = rflags();
   int bad = k_vmlaunch(rax);
   *reason = bad ? 0 : (k_vmread(f_exit_reason) & 0xffff);
   *rip = bad ? 0 : k_vmread(f_guest_rip);
@@ -289,4 +299,5 @@ int k_vmx_spike(void *mem, uint64_t *reason, uint64_t *rax, uint64_t *rip,
   // the GDT back before these pages stop being ours, and VMX off for the next ask
   k_lgdt(gdtr);
   k_vmxoff();
+  if (fl & 0x200) k_sti();
   return bad ? 1 : 0; }

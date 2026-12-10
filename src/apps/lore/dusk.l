@@ -1,9 +1,9 @@
-; dusk -- the level after the apartment: a dry river through the desert at sunset, first
+; dusk -- the level after the river: a dry river through the desert at sunset, first
 ; person. the sun arcs down ahead and sets behind a parking garage; walking into the hole in
-; its face ends the level, and the garage (garage.l) takes the screen.
+; its face ends the level, and the court takes the screen.
 ; nothing is stored: a bush hashes its bank and place along the looping river, a mesa its
 ; bearing. dusk-new/step/move/frame are pure; only dusk-walk and dusk-run touch the tty and
-; horn. dusk-walk takes a raised stage, so the apartment hands over. HORN=none plays silent.
+; horn. dusk-walk takes a raised stage, so the river hands over. HORN=none plays silent.
 (module (dusk dusk-run dusk-walk dusk-main dusk-new dusk-size dusk-step dusk-move dusk-settle
          dusk-frame dusk-tables dusk-song-new dusk-song-feed sun-at bush-of garage-top
          bed-w gz gw gh hole-w hole-h arc-z end-z done-ms sp loop fps pelog song-chunk
@@ -159,7 +159,7 @@
  ; laid in the pixel whose stretch of the face holds it, and only while seams stand apart
  (wall-over c y st tb) (: foc (st 'foc) hz (st 'hz) tw (tb 'tw) hx (tb 'hx) dusk (tb 'dusk)
    on (tb 'win * (tb 'wt <= y) * (y < tb 'wf))
-   (? !(aany on) c
+   (? !(any id on) c
       (: yw (eh - (y + 0.5 - hz) * tw / foc)
          k (dusk < 0.6 ? 0 1)
          base (over (over (wall-pens k) (60.0 < tw) (wall-pens 1)) (120.0 < tw) (wall-pens 2))
@@ -210,14 +210,14 @@
  (dusk-song-new h st) (gamelan-new h st)
  (dusk-song-feed s) (gamelan-feed s tune)
  ; --- the walk, on view's loop: walking on by itself, or in the hole settling a frame at a
- ; time, then the garage ---
+ ; time, then the court ---
  (dusk-walk _) (view-walk {'new dusk-new 'size dusk-size 'frame dusk-frame 'key dusk-step 'fps fps
                            'binds (view-bind view-binds walk-binds) 'listed walk-listed
                            'tick (st \ (? (st 'done) (dusk-settle st) (st 'walk) (dusk-move st 0.25)))
                            'song (view-song dusk-song-new dusk-song-feed)
-                           'linger done-ms 'next ['garage 'garage-walk]})
+                           'linger done-ms 'next ['court 'court-walk]})
  (dusk-run _) (view-run dusk-walk)
- dusk-usage "usage: love play dusk   (h l turn, k walks on, u n look, space walks on to the garage; ? the keys, q or esc leaves)"
+ dusk-usage "usage: love play dusk   (h l turn, k walks on, u n look, space walks on to the court; ? the keys, q or esc leaves)"
  (dusk-main as) (view-main "dusk" dusk-usage (as \ view-words as []) dusk-run as)
  _ ((cite 'lore 'lore-enlist) 'dusk (udoor 'dusk dusk-main dusk-usage 1 1)))
 ) ; module dusk
