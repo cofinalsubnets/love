@@ -36,10 +36,33 @@ __attribute__((noinline)) static int ident(int x) {
 __attribute__((noinline)) static int sum(void) { int s = 0; for (int i = 0; i < 4; i++) s += i * 3; return s; }
 __attribute__((noinline)) static int same(int c) { int x = c ? 9 : 9; int y = 4; if (c) y = 4; return x * y; }
 __attribute__((noinline)) static int again(int c) { int t = 3; t = 5; t = c + t; return t; }
+/* a known value a builtin's kit or an asm writes in place keeps no stale literal */
+#define K(nm, ty, v, e) __attribute__((noinline)) static long long nm(void) { ty w = v; return (long long) (e) + 1; }
+K(k1, unsigned, 0x1234u, __builtin_clz(w) - 8 * (int) sizeof w)
+K(k2, unsigned long long, 0x123456789ull, __builtin_clzll(w))
+K(k3, unsigned, 0x1200u, __builtin_ctz(w))
+#ifndef __arm__                          /* mooncc's 32-bit arm lays no ctzll of a variable */
+K(k4, unsigned long long, 0x1234000000ull, __builtin_ctzll(w))
+#else
+K(k4, unsigned, 0x34000000u, __builtin_ctz(w))
+#endif
+K(k5, uint32_t, 0x11223344u, __builtin_bswap32(w))
+K(k6, uint64_t, 0x0102030405060708ull, __builtin_bswap64(w))
+K(k7, uint16_t, 0x1234u, __builtin_bswap16(w))
+K(k8, unsigned, 0xf0f0u, __builtin_popcount(w))
+K(k9, unsigned long long, 0xf0f0f0f0f0ull, __builtin_popcountll(w))
+K(k10, unsigned, 0x1234u, __builtin_parity(w))
+K(k11, int, 0x10, __builtin_ffs(w))
+#ifdef __x86_64__
+__attribute__((noinline)) static long long k12(void) { long long w = 5; __asm__("add $3, %0" : "+r"(w)); return w + 1; }
+#else
+static long long k12(void) { return 9; }
+#endif
 
 int main(void) {
   mix(reads()); mix(local(v5)); mix(local(-v5)); mix(vol()); mix(shadow[vo]);
   mix(mixed(vz)); mix(mixed(vo)); mix(ident(v5)); mix(ident(-v5)); mix(sum());
   mix(same(vz)); mix(same(vo)); mix(again(v5)); mix(bx.r[0].s[1]); mix(longs());
+  mix(k1()); mix(k2()); mix(k3()); mix(k4()); mix(k5()); mix(k6()); mix(k7()); mix(k8()); mix(k9()); mix(k10()); mix(k11()); mix(k12());
   return (h ^ h >> 8 ^ h >> 16) & 255;
 }
