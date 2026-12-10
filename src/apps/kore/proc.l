@@ -1048,7 +1048,7 @@
 
    (uprocs _)                          ; every numeric name under /proc, ascending
     (: r (readdir "/proc")
-       (two? r ? (sort (map uatoi (filter udigs? r)))))
+       (two? r ? (sort (map uatoi (filter udigs? r))) (ubsdpids 0)))
    ; a stat line -> (pid comm state ppid pgrp session tty_nr ..). the comm is taken between
    ; the first "(" and the last ")": a name like `a b)c` would shift every later field
    (ustatf ln)
@@ -1063,12 +1063,12 @@
          (atom? h ? ()
           ((uatoi <h) . ((snip ln (a + 1) b) . (words (snip ln (b + 1) n))))))))
    (upstat pid)                        ; a pid -> its stat fields | ()
-    (uread (("/proc/" + show pid) + "/stat") @ r
+    (uproc (("/proc/" + show pid) + "/stat") @ r
      (two? r ? (ustatf <>r)))
    (upself _)                          ; the same for this very process
-    (uread "/proc/self/stat" @ r (two? r ? (ustatf <>r)))
+    (uproc "/proc/self/stat" @ r (two? r ? (ustatf <>r)))
    (upcmd pid)                         ; the cmdline, NULs to spaces, or () when empty
-    (uread (("/proc/" + show pid) + "/cmdline") @ r
+    (uproc (("/proc/" + show pid) + "/cmdline") @ r
      (atom? r ? ()
       (: s <>r n #s
          o (jug 0 @ j (each ^n (k \ say j ((s k) = 0 ? " " (string (s k)))), slurp j))
@@ -1108,15 +1108,99 @@
        ds (0 < d ? (show d + (d = 1 ? " day, " " days, ")) "")
        (0 < (d + hh) ? ((ds + upad 2 (show hh)) + (":" + zpad 2 (show mm)))
         (show mm + " min")))
+   ; a /proc text where the kernel keeps one -> (1 text) | (). a BSD keeps these in sysctl:
+   ; there the same text is laid from its nodes (meminfo, loadavg), netbsd's by number, as
+   ; it finds no names. the time up is the monotonic clock's, which counts from the boot
+   (uproc p) (uread p @ (1 t) [1 t] (ubsdproc p @ (t && string? t) [1 t] ()))
+   (uos _) (uname 0 @ (s . _) s "")
+   (uf2 x s) ((x * 100 + s // 2) // s @ c "\(c // 100).\(zpad 2 (show (c % 100)))")   ; x/s, two places
+   ; a BSD's process record, from its own headers: its size, the mibs of one pid, of every
+   ; process and of one's argv, and each field as [offset bytes]
+   (ubsdk os)
+    (? (os = "FreeBSD")
+       {'size 1088 'one (p \ [1 14 1 p]) 'all [1 14 0] 'args (p \ [1 14 7 p]) 'vszpg 0
+        'pid [72 4] 'ppid [76 4] 'pgid [80 4] 'tpgid [84 4] 'sid [88 4] 'tdev [560 8] 'uid [168 4]
+        'vsz [256 8] 'rss [264 8] 'start [336 8] 'stat [388 1] 'nice [389 1] 'comm [447 20]
+        'nlwp [596 4] 'ut [608 8] 'uu [616 8] 'st [624 8] 'su [632 8]}
+       (os = "DragonFly")
+       {'size 992 'one (p \ [1 14 1 p]) 'all [1 14 0] 'args (p \ [1 14 7 p]) 'vszpg 0
+        'pid [220 4] 'ppid [224 4] 'pgid [228 4] 'tpgid [284 4] 'sid [236 4] 'tdev [280 4] 'uid [132 4]
+        'vsz [312 8] 'rss [320 8] 'start [96 8] 'stat [12 4] 'lstat [676 4] 'nice [300 4]
+        'comm [112 17] 'nlwp [296 4] 'ut [368 8] 'uu [376 8] 'st [384 8] 'su [392 8]}
+       (os = "NetBSD")                 ; kinfo_proc2, its size asked for in the mib
+       {'size 680 'one (p \ [1 47 1 p 680 1]) 'all [1 47 0 0 680 100000] 'args (p \ [1 48 p 1])
+        'vszpg 1 'pid [116 4] 'ppid [120 4] 'pgid [128 4] 'tpgid [132 4] 'sid [124 4] 'tdev [220 4]
+        'uid [136 4] 'vsz [664 8] 'rss [432 4] 'start [456 4] 'stat [360 1] 'nice [363 1]
+        'comm [368 24] 'nlwp [616 8] 'ut [464 4] 'uu [468 4] 'st [472 4] 'su [476 4]}
+       ())
+   (ubsdf k r i fld) (k fld @ (o w) (rdle r (i + o) w) 0)     ; a field of the record at i
+   (ubsdpids _)                        ; every pid in the process table, ascending
+    (: k (ubsdk (uos 0)) r (? k (sysctl (k 'all) ()))
+       (? (string? r) (sort (map (i \ ubsdf k r (i * k 'size) 'pid) ^(#r // k 'size)))))
+   (ubsdproc p)
+    (: os (uos 0)
+       nb (os = "NetBSD")
+       (sc name mib) (sysctl (nb ? mib name) ())
+       (num x) (? (string? x && 0 < #x) (rdle x 0 (min 8 #x)))
+       pg (sysconf () @ (z . _) (charm? z ? z 4096) 4096)
+       (row k v) (? (charm? v) "\(k): \(v * pg // 1024) kB\n" "")
+       up (nclock 0 // 1000000000)
+       (? !(elem os ["FreeBSD" "NetBSD" "DragonFly"]) ()
+          (p = "/proc/meminfo")
+           (: tot (sysconf () 3 @ n (? (charm? n) n))
+              u (? nb (sc () [2 5]))                 ; uvmexp_sysctl, its words int64
+              (at i) (? (string? u && (i + 1) * 8 <= #u) (rdle u (i * 8) 8))
+              fr (? nb (at 4) (num (sc "vm.stats.vm.v_free_count" ())))
+              ia (? nb (at 6) (num (sc "vm.stats.vm.v_inactive_count" ())))
+              sw (? nb (at 17)) su (? nb (at 18))
+              (row "MemTotal" tot + row "MemFree" fr
+               + row "MemAvailable" (? (charm? fr) (fr + (? (charm? ia) ia 0)))
+               + row "Inactive" ia + row "SwapTotal" sw
+               + row "SwapFree" (? (charm? sw && charm? su) (sw - su))))
+          (p = "/proc/uptime") "\(up).00 0.00\n"
+          (p = "/proc/stat") "btime \(clock 0 // 1000 - up)\n"
+          (p = "/proc/loadavg")
+           (sc "vm.loadavg" [2 2] @ (l && string? l && 24 <= #l)    ; three fixed points, the scale last
+            (: w (? (#l = 32) 8 4) s (rdle l (#l - 8) 8) (a i) (uf2 (rdle l (i * w) w) s)
+               "\(a 0) \(a 1) \(a 2) 0/0 0\n")
+            ())
+          (p @ ("/proc/" + n + "/" + f) (ubsdpid os (? (n = "self") (getpid 0) (udigs? n) (uatoi n)) f pg up) ())))
+   ; /proc/PID/{stat,statm,cmdline} laid from the pid's record, as linux writes them: times in
+   ; ticks of 100, the start since the boot, the size in bytes, the resident set in pages
+   (ubsdpid os pid f pg up)
+    (: k (ubsdk os)
+       r (? (k && charm? pid) (sysctl ((k 'one) pid) ()))
+       (v fld) (ubsdf k r 0 fld)
+       (sg x w) (? (x < 2 ** (8 * w - 1)) x (x - 2 ** (8 * w)))
+       (tk s u) (v s * 100 + v u // 10000)
+       nodev (k 'tdev @ (_ w) (2 ** (8 * w) - 1) -1)
+       (state _) (: s (v 'stat)
+                    (at l i) (l i @ (c && string? c) c "?")
+                    (? (os = "FreeBSD") (at ["?" "R" "R" "S" "T" "Z" "D" "D"] s)
+                       (os = "NetBSD") (at ["?" "R" "S" "Z" "T" "Z" "Z"] s)
+                       (s = 2) (at ["S" "R" "T" "S"] (v 'lstat))         ; dragonfly's live one: its lwp's
+                       (at ["?" "R" "S" "T" "Z" "D"] s)))
+       (nice _) (? (os = "NetBSD") (v 'nice - 20) (sg (v 'nice) (k 'nice 1)))
+       vsz (? (string? r) (v 'vsz * (k 'vszpg = 1 ? pg 1)))
+       boot (clock 0 // 1000 - up)
+       (? !(string? r && k 'size <= #r) ()
+          (f = "stat")
+           ("\(pid) (\(ucz r (k 'comm 0) (k 'comm 1))) \(state 0) \(v 'ppid) \(v 'pgid) \(v 'sid) "
+            + "\(v 'tdev @ t (t = nodev ? 0 t)) \(sg (v 'tpgid) 4) 0 0 0 0 0 \(tk 'ut 'uu) \(tk 'st 'su) 0 0 20 "
+            + "\(nice 0) \(v 'nlwp) 0 \(max 0 (v 'start - boot) * 100) \(vsz) \(v 'rss)\n")
+          (f = "statm") "\(vsz // pg) \(v 'rss) 0 0 0 0 0\n"
+          (f = "cmdline") (sysctl ((k 'args) pid) ())
+          (f = "uid") (show (v 'uid))
+          ()))
    (umeminfo _)                        ; /proc/meminfo -> a tablet, the kB counts by name
-    (: r (uread "/proc/meminfo")
+    (: r (uproc "/proc/meminfo")
        t {}
        (one ln) (ln @ (k + ":" + v) (words v @ ws (two? ws ? (pin t (intern k) (uatoi <ws)) 0)) 0)
        (two? r ? (foldl (_ \ ln \ one ln) 0 (lines <>r)) 0,
         t))
 
    ; the owner is the owner of /proc/PID: one stat, not a read of /proc/PID/status
-   (upuid p) (stat ("/proc/" + show p) @ st (5 < #st ? (st 4) -1))
+   (upuid p) (stat ("/proc/" + show p) @ st (5 < #st ? (st 4) (uproc ("/proc/" + show p + "/uid") @ (1 u) (uatoi u) -1)))
    ; the columns: [header right-aligned? cell-of]. a cell reads the stat fields f, the pid
    ; and a box of the clock readings, and answers text
    (ups-cols b)
@@ -1129,7 +1213,7 @@
                      (mon3 (ymd 1 - 1) + zpad 2 (show (ymd 2)))))
        (args p f) (upargs p @ c (string? c ? c ""))
        ; statm's resident pages, which the kernel keeps exact where stat's may lag
-       (rss p f) (: r (uread ("/proc/" + show p + "/statm")) w (two? r ? (words <>r))
+       (rss p f) (: r (uproc ("/proc/" + show p + "/statm")) w (two? r ? (words <>r))
                     (show (4 * (two? >w ? (uatoi <>w) (uatoi (f 23))))))
        ; the state and procps' marks after it: < or N for the nice, s a session leader,
        ; l threaded, + in the terminal's foreground group
@@ -1167,13 +1251,19 @@
        bl (cats (map chars bsd))
        every? (t 101 || t 65 || elem 97 bl || elem 120 bl ? 1 0)
        ; not `list`: [a b] is (list a b), and a local of that name would take every one
-       (csv c) (uoptv t c @ v (v ? (filter (w \ 0 < #w) (usplit 44 (replace v " " ",")))))
+       ; -o, -p and -u add up where spelled again, as procps's do: every value, in order
+       (vals c) (: (go a) (? !(two? a) () (<a = "--") ()
+                             (<a @ w (? (2 < #w && w 0 = 45 && w 1 = c) ([(snip w 2 #w)] + go >a)
+                                        (w = "-" + string c && two? >a) ([<>a] + go >>a)
+                                        (go >a))))
+                  (go as))
+       (csv c) (filter (w \ 0 < #w) (usplit 44 (join "," (map (v \ replace v " " ",") (vals c)))))
        pids (map uatoi (csv 112))
        users (csv 117)
        self (upself 0)
        mine (self ? (uatoi (self 6)) 0)
        myuid (getuid 0)
-       up (: r (uread "/proc/uptime") w (two? r ? <(words <>r) "0") k (findsub w ".") (uatoi (k < 0 ? w (snip w 0 k))))
+       up (: r (uproc "/proc/uptime") w (two? r ? <(words <>r) "0") k (findsub w ".") (uatoi (k < 0 ? w (snip w 0 k))))
        now (clock 0 // 1000)
        b {'up up 'now now 'boot (now - up) 'mem (peep (umeminfo 0) 'MemTotal 1)}
        cols (ups-cols b)
@@ -1232,11 +1322,101 @@
         t 116 ? (say out (urpad 8 "Total:" + cell (tot + st) + cell (tot - av + st - sf) + cell (fre + sf) + "\n")) 0,
         flush out, 0))
 
+   ; -- sysctl: the kernel's tunables by dotted name. linux keeps them as files under /proc/sys;
+   ; a BSD in its sysctl tree, freebsd's and dragonfly's named and typed by the kernel (name2oid,
+   ; oidfmt, next), netbsd's found by asking each node its children (CTL_QUERY). -a every one,
+   ; -n the values alone, -N the names alone, -e quiet on an unknown name, NAME=VALUE a write
+   ; (-w names it). a struct shows where its shape is known, and is passed over otherwise --
+   (sysctl-main as)
+    (: fo (uflags "sysctl" as () "aeNnqw")
+       t <fo
+       os (uos 0)
+       fb (elem os ["FreeBSD" "DragonFly"])
+       nb (os = "NetBSD")
+       sep (? fb ": " " = ")
+       st {'rc 0}
+       (sgn v w) (? (v < 2 ** (8 * w - 1)) v (v - 2 ** (8 * w)))
+       (ints s) (map (i \ sgn (rdle s (i * 4) 4) 4) ^(#s // 4))
+       (nums s w sg) (join " " (map (i \ show (rdle s (i * w) w @ v (? sg (sgn v w) v))) ^(#s // w)))
+       (cstr s) (ucz s 0 #s)
+       (lavg s) (: w (? (#s = 32) 8 4) sc (rdle s (#s - 8) 8)
+                   "{ \(uf2 (rdle s 0 w) sc) \(uf2 (rdle s w w) sc) \(uf2 (rdle s (2 * w) w) sc) }")
+       (bytes? s) (string? s && 0 < #s)
+       ; freebsd's: a name -> its mib; a mib -> [type format], its name, the next leaf's mib
+       (fmib n) (sysctl [0 3] n @ (s && bytes? s) (ints s) ())
+       (ffmt m) (sysctl ([0 4] + m) () @ (s && bytes? s) [(rdle s 0 4 & 15) (ucz s 4 (#s - 4))] ())
+       (fname m) (sysctl ([0 1] + m) () @ (s && bytes? s) (cstr s) ())
+       (fnext m) (sysctl ([0 2] + m) () @ (s && bytes? s) (ints s) ())
+       (fwid ty) (? (elem ty [2 6 14 15]) 4 (elem ty [4 7 8 9]) 8 (elem ty [10 12]) 1 (elem ty [11 13]) 2 0)
+       (fval ty fm s) (? (ty = 3) (cstr s)
+                         (ty = 5) (? (fm = "S,loadavg") (lavg s)
+                                     (fm = "S,timeval") "{ sec = \(rdle s 0 8), usec = \(rdle s 8 8) }")
+                         (0 < fwid ty) (nums s (fwid ty) (elem ty [2 4 7 12 13 14])))
+       (fenc ty v) (? (ty = 3) v (0 < fwid ty) (wrle (uatoi v) (fwid ty)))
+       ; netbsd's: a node's children as [num name type size], each a 96-byte sysctlnode
+       q (wrle 16777216 4 + join "" (map (_ \ string 0) ^92))      ; SYSCTL_VERSION, the question
+       (kids m) (sysctl (m + [-2]) q @ (s && bytes? s)
+                 (map (i \ [(sgn (rdle s (i * 96 + 4) 4) 4) (ucz s (i * 96 + 8) 32) (rdle s (i * 96) 4 & 15)])
+                      ^(#s // 96)) ())
+       (nfind n) (: (go m ty ps) (? !(two? ps) [m ty]
+                                    (filter (k \ k 1 = <ps) (kids m) @ (k . _) (go (m + [<k]) (k 2) >ps) ()))
+                    (go [] 1 (usplit 46 n)))
+       (nval ty s n) (? (ty = 3) (cstr s) (ty = 2) (nums s 4 1) (ty = 4) (nums s 8 1) (ty = 6) (show (s 0))
+                        (ty = 5 && n = "vm.loadavg") (lavg s))
+       (nenc ty v) (? (ty = 3) v (ty = 2) (wrle (uatoi v) 4) (ty = 4) (wrle (uatoi v) 8) (ty = 6) (string (uatoi v)))
+       ; linux's: a name is a path under /proc/sys
+       (lpath n) ("/proc/sys/" + replace n "." "/")
+       (lval p) (uread p @ (1 s) (? (0 < #s && s (#s - 1) = 10) (snip s 0 (#s - 1)) s) ())
+       ; one leaf's line, or () where it has no value to show
+       (line n v) (? !(string? v) () (t 78) n (t 110) v (n + sep + v))
+       (out1 n v) (line n v @ (l && string? l) (say out (l + "\n")) 0)
+       (unknown n) (pin st 'rc 1, (t 101 ? 0 (say err ("sysctl: unknown oid '" + n + "'\n"))))
+       ; every leaf under a node, in the kernel's order
+       (fall m) (: (go c) (fnext c @ (x && two? x && (!(two? m) || snip x 0 #m = m))
+                                  (: _ (fname x @ n (string? n ? (ffmt x @ (ty fm) (out1 n (fval ty fm (sysctl x ()))) 0) 0))
+                                     (go x))
+                                  0)
+                  (go m))
+       (nall m pre) (each (kids m) (k \ (: n (pre + k 1) c (m + [<k])
+                                           (? (k 2 = 1) (nall c (n + ".")) (out1 n (nval (k 2) (sysctl c ()) n))))))
+       (lall d) (readdir d @ (r && two? r)
+                 (each (sort r) (e \ (: p (d + "/" + e)
+                                       (? (udirp p) (lall p) (out1 (replace (snip p 10 #p) "/" ".") (lval p))))))
+                 0)
+       ; a name: shown, or a whole node's leaves, or written with =
+       (one a) (: eq (findsub a "=")
+                  n (? (eq < 0) a (snip a 0 eq)) v (? (eq < 0) () (snip a (eq + 1) #a))
+                  (? fb (fmib n @ (m && two? m)
+                         (ffmt m @ (ty fm)
+                          (? (ty = 1) (fall m)
+                             (string? v) (sysctl m (fenc ty v) @ (o && string? o)
+                                          (t 113 ? 0 (say out (n + sep + fval ty fm o + " -> " + v + "\n")))
+                                          (pin st 'rc 1, say err ("sysctl: cannot set " + n + "\n")))
+                             (out1 n (fval ty fm (sysctl m ()))))
+                          (unknown n))
+                         (unknown n))
+                     nb (nfind n @ (m ty)
+                         (? (ty = 1) (nall m (n + "."))
+                            (string? v) (sysctl m (nenc ty v) @ (o && string? o)
+                                         (t 113 ? 0 (say out (n + sep + v + "\n")))
+                                         (pin st 'rc 1, say err ("sysctl: cannot set " + n + "\n")))
+                            (out1 n (nval ty (sysctl m ()) n)))
+                         (unknown n))
+                     (: p (lpath n)
+                        (? (udirp p) (lall p)
+                           (string? v) (uwrite p (v + "\n") @ 1 (t 113 ? 0 (say out (n + sep + v + "\n")))
+                                        (pin st 'rc 1, say err ("sysctl: cannot set " + n + "\n")))
+                           (lval p @ (s && string? s) (out1 n s) (unknown n))))))
+       ((? (t 97) (? fb (fall []) nb (nall [] "") (lall "/proc/sys"))
+           !(two? (fo 1)) (udie 1 "usage: sysctl [-enNqw] {-a | NAME[=VALUE]..}")
+           (each (fo 1) one)),
+        flush out, flush err, st 'rc))
+
    ; -- uptime: the clock, how long since boot, the users the host's utmp holds, and
    ; the three load averages. with no utmp to read the users field is left out, never
    ; a made-up 0. the time of day is utc, for the reason `date` gives --
    (uupticks _)                        ; /proc/uptime's first number in centiseconds --
-    (uread "/proc/uptime" @ r         ; user_hz, the scale a starttime is already in
+    (uproc "/proc/uptime" @ r         ; user_hz, the scale a starttime is already in
      (atom? r ? 0
       (words <>r @ w
        (atom? w ? 0
@@ -1245,7 +1425,7 @@
            ((uatoi <p) * 100 + uatoi fr))))))
    (uupsecs _) (uupticks 0 // 100)   ; ..and the whole seconds uptime prints
    (uloadav _)                         ; /proc/loadavg's three figures, as one phrase
-    (: l (uread "/proc/loadavg")
+    (: l (uproc "/proc/loadavg")
        ws (two? l ? (words <>l))
        (2 < #ws ? (((ws 0 + ", ") + (ws 1 + ", ")) + ws 2)
         "0.00, 0.00, 0.00"))
@@ -1261,7 +1441,7 @@
                       flush out, uleave 0)) 0)
        ; the boot is /proc/stat's btime, the kernel's own record of it, where now less the
        ; uptime would fall either side of a second
-       _ (<fo 115 ? (: st (uread "/proc/stat")
+       _ (<fo 115 ? (: st (uproc "/proc/stat")
                        bl (two? st ? (filter (l \ starts? l "btime ") (lines <>st)))
                        b (two? bl ? (uatoi (snip <bl 6 #<bl)) ((clock 0) // 1000 - secs))
                        ymd (civil (b // 86400)) tod (uclk (b % 86400))

@@ -4,6 +4,7 @@
 (borrow 'quay)
 (borrow 'mesh)
 (borrow 'view)     ; pi
+(borrow 'lore)     ; deep-text
 (borrow '(sky json lore))
 (: W 40 H 24 white [1.0 1.0 1.0]
    (mh-cat l) (foldr (+) () l)
@@ -131,22 +132,23 @@
    lm (mesh-lamps fl [0.0 0.0 0.0] [ch] [2.0] 1.0)
    sh (mesh-shine fl 0.5)
    gl (mesh-glow sh)
-   ; ..relit in place: one buffer, colours the latest
-   b1 (mesh-lamps! fl [0.0 0.0 0.0] [ch] [1.0] 1.0) c1 (peep (b1 0) (mid * 8 + 5) 0.0)
+   ; ..relit in place: one vat, colours the latest, so each answer read as it comes
+   (now b) (mesh-copy (b 0)) (mv b) (peep (b 0) (mid * 8 + 5) 0.0)
+   b1 (mesh-lamps! fl [0.0 0.0 0.0] [ch] [1.0] 1.0) c1 (mv b1)
    b2 (mesh-lamps! fl [0.0 0.0 0.0] [ch] [3.0] 1.0)
    ; ..a lamp out of its reach changing rewrites nothing, and is not in what names it
    fl2 (mesh-pack (mesh-sheet [-2.0 0.0 -2.0] [4.0 0.0 0.0] [0.0 0.0 4.0] 4 4 [0.0 1.0 0.0] (p \ [0.0 0.0]) -1 white))
    b3 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 1.0] 1.0) _ (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 1.0] 1.0)
-   c3 (peep (b3 0) (mid * 8 + 5) 0.0) b4 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 5.0] 1.0) k4 (mesh-lit-ks fl2 [1.0 5.0]) l4 (fl2 'live 'ks)
-   s4 (show (b4 0))
-   b5 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [2.0 5.0] 1.0)
-   ; ..its one pin lays what a pin a colour did, a strength past all number too, and on a tray of its
-   ; own: the one before is as it was
+   c3 (mv b3) b4 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [1.0 5.0] 1.0) k4 (mesh-lit-ks fl2 [1.0 5.0]) l4 (fl2 'live 'ks)
+   t4 (now b4) c4 (mv b4)
+   b5 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [2.0 5.0] 1.0) t5 (now b5) c5 (mv b5)
+   ; ..its one pin lays what a pin a colour did, a strength past all number too, in the one vat
    l5 (fl2 'live) nan (1.0 / 0.0)
    (three v ks) (foldl (\ v j (pin v (l5 'ix + 5 + j) (1.0 * l5 'c8 j * foldl (\ a i (a + ks i * l5 'chs i j)) (l5 'base j) ^#(l5 'chs)))) v ^3)
-   e5 (three (b4 0) [2.0 5.0]) s5 (show (b5 0))
-   b7 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [nan 5.0] 1.0) e7 (three (b5 0) [nan 5.0])
-   _ (test (s5 = show e5) (show (b4 0) = s4) (s5 != s4) (show (b7 0) = show e7) (show (b5 0) = s5) (has? (show (b7 0)) "infinity"))
+   e5 (three t4 [2.0 5.0])
+   b7 (mesh-lamps! fl2 [0.0 0.0 0.0] [ch far] [nan 5.0] 1.0) e7 (three t5 [nan 5.0]) t7 (now b7)
+   _ (test (show t5 = show e5) (show t5 != show t4) (show t7 = show e7) (has? (show t7) "infinity")
+           (b7 0 == b4 0) (kind (b7 0) = 'vat) (show (mesh-copy t4) = show t4))
    ; ..its lamps' slots for a gpu: each slot's light where that lamp is, 0 past them and where none reaches
    fl3 (mesh-pack (mesh-sheet [-2.0 0.0 -2.0] [4.0 0.0 0.0] [0.0 0.0 4.0] 4 4 [0.0 1.0 0.0] (p \ [(p 0) (3.0 + p 2)]) -1 [0.5 1.0 0.25]))
    cd (mesh-lamp fl3 {'at [[-2.0 1.0 -2.0]] 'c [0.2 0.7 0.4] 'r 2.0}) cu (mesh-lamp fl3 {'at [[0.0 1.0 0.0]] 'c [1.0 0.5 0.3] 'r 1.5})
@@ -165,10 +167,10 @@
        (amin (peep (sh 0) (iota 25 * 8 + 6) 0.0) = 0.5)
        (amax (texs (sh 1)) = -1) (amax (texs (gl 1)) = -2) (gl 0 = sh 0)
        (c1 = peep (lm 0) (mid * 8 + 5) 0.0 / 2.0) (peep (b2 0) (mid * 8 + 5) 0.0 = 3.0 * c1)
-       (b2 0 = b1 0) (lm 0 = mesh-lamps fl [0.0 0.0 0.0] [ch] [2.0] 1.0 0)
-       (l4 = [1.0]) (peep (b4 0) (mid * 8 + 5) 0.0 = c3) (k4 = [1.0]) (mesh-lit-ks fl [2.0] = [2.0])
-       (peep (b5 0) (mid * 8 + 5) 0.0 = 2.0 * c3)
-       (shape (b6 0) = [(8 * ln)]) (all (k \ all id (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
+       (b2 0 == b1 0) (lm 0 = mesh-lamps fl [0.0 0.0 0.0] [ch] [2.0] 1.0 0)
+       (l4 = [1.0]) (c4 = c3) (k4 = [1.0]) (mesh-lit-ks fl [2.0] = [2.0])
+       (c5 = 2.0 * c3)
+       (#(b6 0) = 8 * ln) (all (k \ all id (fl3 'cols k = peep (b6 0) (iota ln * 8 + k) 9.0)) ^5)
        (all (j \ all id (tint j * ([0.1 0.2 0.3] j + cu j + far j + cd j) = peep (b6 0) (iota ln * 8 + 5 + j) 9.0)) ^3)
        (sl 1 = [0 2 0 0 0 0 0 0]) (#(sl 2) = 24 * ln) (0 < #(fl3 'live 'ix) < ln)
        (all (j \ all id (slot 0 j cu) && all id (slot 1 j cd) && all id (bare j) && amax (cu j) > 0.0 && amax (cd j) > 0.0) ^3)
@@ -271,5 +273,41 @@
    dk (filter (i \ fb i != fno i) ^(40 * 24))
  (test (dk != ()) (all (i \ fb i < fno i) dk) (all (i \ (i % 40) > 20) dk) (all (i \ fsp i = fno i) ^(40 * 24))))
 
+; the pens in C as in love: the 256 palette's, colours over and under 0 to 1, greys, each
+; dither; and 24-bit ones off a frame's words, a bare pixel's -1 among them
+(: n 4000 (fr x) (x - floor x) i (iota n)
+   c [(fr (i * 0.6180339) * 1.4 - 0.2) (fr (i * 0.4142135) * 1.4 - 0.2) (fr (i * 0.7320508) * 1.4 - 0.2)]
+   gr (fr (i * 0.3819660)) g3 [gr gr (gr + 0.01)] bay (view-bayer 80 50)
+   (test (all id (view-cube-pens c bay = cube-pens-l c bay)) (all id (view-cube-pens c 0.5 = cube-pens-l c 0.5))
+         (all id (view-cube-pens g3 bay = cube-pens-l g3 bay))
+         (: fr (i * 2654435761 % 16777216 - (i % 7 = 0)) (all id (view-deep-frame-pens fr = view-deep-pens (mesh-flat fr))))
+         (all id (view-cube-pens [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay = cube-pens-l [(i % 2) (i % 3 * 0.0) (i * 0.0)] bay))))
+; ..and the 24-bit text in C as in love: runs of one pen, either half alone changing, a band's
+; ascii over a row and one past its edge, an odd height, and a band of more than ascii left to love
+(: w 37 h 11 i (iota (w * h)) px (i * 7919 % 9 // 3 * 70001 % 262144)
+   bs {1 [3 "hud 12:00" 5 262143] 4 [30 "past the edge" 0 4095]} bu {2 [1 "café" 1 2]}
+   (test (view-deep-frame w h px {} = view-deep-frame-l w h px {}) (view-deep-frame w h px bs = view-deep-frame-l w h px bs)
+         (view-deep-frame w h px bu = view-deep-frame-l w h px bu)
+         (deep-text w h px (map (y \ bs y) ^(h // 2)) = view-deep-frame-l w h px bs)
+         (deep-text w h px (map (y \ bu y) ^(h // 2)) = ()) (deep-text w h (i * 1.0) [] = ())))
+; ..and glows laid in C as in love: plain glows, tints past 33554431, a lit pixel among them,
+; colours one word or a tray, and indices off the frame left to love
+(: n 3000 i (iota n) f (i * 2654435761 % 100663296 - 67108864) t (i * 40503 % 16777216)
+   S (iota (f < 0)) s (S * 69069 % 16777216) G (peep f S 0 @ F ((F < 0) * (-1 - F)))
+   (test (all id (glow-into t f S s = pin t S (mesh-glowed s G))) (all id (glow-into f f S 1193046 = pin f S (mesh-glowed (S * 0 + 1193046) G)))
+         (all id (glow-into t f (iota 9) 4660 = pin t (iota 9) (mesh-glowed (iota 9 * 0 + 4660) (peep f (iota 9) 0 @ F ((F < 0) * (-1 - F))))))
+         (glow-into t f (abut [S (gem-tray [1] [n])]) s = ()) (glow-into t f S 0.5 = ())))
+; ..and the sky's pixels in C as in love: their directions through a turned and tilted eye,
+; their tone as words, and stars found among them by search
+(: v (mesh-eye 97 61 [1.0 1.6 -2.0] 0.7 0.3 0.1 1.1 0.05 100.0) w (v 'w) h (v 'h) n (w * h)
+   ix (iota ((iota n * 7 % 5) < 2)) foc (w / 2.0 / tan (v 'fov / 2.0)) r (v 'r) u (v 'u) f (v 'f)
+   U ((ix % w + 0.5 - w / 2.0) / foc) V ((h / 2.0 - (ix // w + 0.5)) / foc)
+   x (f 0 + U * r 0 + V * u 0) y (f 1 + U * r 1 + V * u 1) z (f 2 + U * r 2 + V * u 2) l (sqrt (2 x + 2 y + 2 z))
+   d (mesh-dirs v ix) c [(ix * 0.0013) (ix % 17 * 0.11) (ix % 5 * 0.7 - 0.2)]
+   (q j) (int (min 1.0 (max 0.0 (1.0 - exp -(2.1 * c j))) * 255.0 + 0.5))   ; vec's sat
+   sp (iota 200 * 37 - 900 @ t (int t))
+   (test (all id (d 0 = x / l)) (all id (d 1 = y / l)) (all id (d 2 = z / l))
+         (all id (tone-words 2.1 c = ((q 0 << 16) | (q 1 << 8) | q 2)))
+         (all id (rank-in ix sp = peep (pin (iota n * 0 - 1) ix (iota #ix)) sp -1)) (rank-in (rev ix) sp = ())))
 (test_fin ())
 (puts "mesh: ok\n")

@@ -97,7 +97,7 @@ const fetchOpen = (url) => {
       if (!under(root, real)) return -EACCES;
       body = new Uint8Array(readFileSync(real)); }
     else {
-      const u = neturl(url, self.location.href);
+      const u = neturl(url, origin ?? self.location.href);
       if (!u) return -EACCES;
       const x = new XMLHttpRequest();
       x.open('GET', u, false);

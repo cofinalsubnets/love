@@ -323,12 +323,12 @@
 ; off android: the system's opener, here a fake on PATH that keeps what it was given
 (: do-d ((getenv "TMPDIR" @ t (string? t ? t "/tmp")) + "/droid-open-" + show (getpid 0))
    _ (hark ["mkdir" "-p" do-d])
-   _ (each ["xdg-open" "open"] (p \ uwrite (do-d + "/" + p) ("#!/bin/sh\necho \"$0 $1\" > " + do-d + "/got\n")))
-   _ (hark ["chmod" "755" (do-d + "/xdg-open") (do-d + "/open")])
+   _ (uwrite (do-d + "/xdg-open") ("#!/bin/sh\necho \"$0 $1\" > " + do-d + "/got\n"))
+   _ (hark ["chmod" "755" (do-d + "/xdg-open")])
    do-r (hark ["env" ("PATH=" + do-d + ":" + getenv "PATH") "out/love" "open" "https://x"])
    do-g (uread (do-d + "/got"))
    _ (hark ["rm" "-rf" do-d])
-   (test (<do-r = 0) (do-g = [1 (do-d + "/" + (love-os = 'macos ? "open" "xdg-open") + " https://x\n")])))
+   (test (<do-r = 0) (do-g = [1 (do-d + "/xdg-open https://x\n")])))
 
 ; the bundle's protobufs: protoc reads these against aapt2's schema, a phone or bundletool the rest
 (: dr-man (ap-manifest "pics.salt.t" "t" () 1 {'code 7 'name "v" 'target 36 'debug 0})

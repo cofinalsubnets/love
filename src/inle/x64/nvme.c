@@ -14,7 +14,9 @@ static void bputn(uintptr_t v) { bput_n(serial_putc, v, 10); }
 // per command: 64K, so the PRP list is one page's 17 entries at most
 #define k_nvme_chunk 128
 #define k_nvme_qn 8                            // entries in each queue
-#define k_nvme_spin ((uint32_t) 1 << 24)       // bound on any wait: a dead drive refuses
+// bound on any wait, in tsc cycles: 30 s at 5 GHz, longer on a slower clock. a busy host's
+// drive may lag for seconds; only a dead one refuses
+#define k_nvme_wait ((uint64_t) 150000000000)
 
 static struct {
   uint64_t sectors;                            // in 512-byte units; 0 = no drive
@@ -42,9 +44,9 @@ static int nv_go(int q, uint8_t op, uint32_t nsid, uint64_t prp1, uint64_t prp2,
   *t = (uint16_t) ((*t + 1) % k_nvme_qn);
   w32(knv.r + 0x1000 + (2 * q) * knv.dstrd, *t);          // the submission tail's doorbell
   volatile uint8_t *c = cq + 16 * *h;
-  uint32_t spin = 0;
+  uint64_t const t0 = k_rdtsc();
   while ((r32(c + 12) >> 16 & 1) != *ph)
-    if (++spin == k_nvme_spin) return knv.sectors = 0, bputs("disk: nvme stopped answering, dropped\r\n"), -1;
+    if (k_rdtsc() - t0 > k_nvme_wait) return knv.sectors = 0, bputs("disk: nvme stopped answering, dropped\r\n"), -1;
   uint32_t st = r32(c + 12) >> 17;
   *h = (uint16_t) ((*h + 1) % k_nvme_qn);
   if (!*h) *ph ^= 1;
@@ -53,7 +55,7 @@ static int nv_go(int q, uint8_t op, uint32_t nsid, uint64_t prp1, uint64_t prp2,
 
 // CSTS.RDY to r, bounded
 static int nv_rdy(uint32_t r) {
-  for (uint32_t spin = 0; spin < k_nvme_spin; spin++) {
+  for (uint64_t const t0 = k_rdtsc(); k_rdtsc() - t0 <= k_nvme_wait;) {
     uint32_t s = r32(knv.r + 0x1c);
     if (s & 2) return 0;                                   // CFS: the controller is fatal
     if ((s & 1) == r) return 1; }

@@ -320,6 +320,10 @@
    _ (chk-eq "rlx.weak-stays-long" "e90b0000004839c80f8402000000ffe6c3" ; both wf-targets held long by the longs set
         ({} @ lg (pin lg 'wf 1,
                           rx '((jmp wf) (cmp r0 r1) (br eq wf) (jmpr r5) (label wf) (ret)) lg)))
+   ;; a span across an align is judged where the pad falls, as gas does: a loop's entry jump
+   ;; over its aligned head goes short
+   _ (chk-eq "rlx.align" "eb0e" (snip (rx '((jmp b) (align 16) (label b) (ret)) {}) 0 4))
+   _ (chk-eq "rlx.align.far" "e9" (snip (rx ('(jmp b) . map (_ \ '(ret)) ^130 + '((align 16) (label b) (ret))) {}) 0 2))
    _ (chk-eq "rlx.labels" 10
         (laylax '((label top) (cmp r0 r1) (br eq done) (dec r0) (jmp top) (label done) (ret))
                 rx-be 0 {} {} @ p
@@ -1410,16 +1414,16 @@
       ("t2.mrspsp"  "eff30983"          ((mrs r3 psp))))               ; mrs r3, psp
    _ (foldl (_ \ t \ chk2 (t 0) (t 1) 't32 (t 2)) 0 t2tests)
    ;; -- laylax on t32: an in-reach b or bcc goes narrow (b t2 +-2KB, bcc t1 +-256), judged at
-   ;; the all-wide layout; goldens from llvm-mc --filetype=obj --
+   ;; the final layout; goldens from llvm-mc --filetype=obj --
    tx-be (peep backends 't32 ())
    (tx prog longs) (laylax prog tx-be 0 {} longs @ p (resolve <p >p tx-be 0))
    (txn op n) (#(tx ([op] + map (_ \ '(nop)) ^n + ['(label far)]) {}))
    _ (chk-eq "t2.rlx.loop" "00bf01d000bffbe77047"
         (hexs (tx '((label top) (nop) (br eq done) (nop) (jmp top) (label done) (ret)) {})))
-   _ (chk-eq "t2.rlx.b.edge" 2048 (txn '(jmp far) 1023))      ; 2046 ahead at the wide layout
-   _ (chk-eq "t2.rlx.b.wide" 2052 (txn '(jmp far) 1024))
-   _ (chk-eq "t2.rlx.bcc.edge" 256 (txn '(br ne far) 127))    ; 254 ahead
-   _ (chk-eq "t2.rlx.bcc.wide" 260 (txn '(br ne far) 128))
+   _ (chk-eq "t2.rlx.b.edge" 2050 (txn '(jmp far) 1024))      ; 2046 ahead of a narrow b
+   _ (chk-eq "t2.rlx.b.wide" 2054 (txn '(jmp far) 1025))
+   _ (chk-eq "t2.rlx.bcc.edge" 258 (txn '(br ne far) 128))    ; 254 ahead
+   _ (chk-eq "t2.rlx.bcc.wide" 262 (txn '(br ne far) 129))
    _ (chk-eq "t2.rlx.weak-stays-long" "00f000b800bf"
         ({} @ lg (pin lg 'wf 1, hexs (tx '((jmp wf) (label wf) (nop)) lg))))
    ;; a low register's cmp with 0 and its eq or ne go cbz or cbnz, forward, where no path reads
