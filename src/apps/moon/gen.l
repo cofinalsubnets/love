@@ -16,6 +16,9 @@
            (and r0 r0 r2) (shl r0 24) (or r0 r0 r1))
    ; calls that return twice: what lives across one lives in memory
    twicefns '("setjmp" "_setjmp" "__setjmp" "sigsetjmp" "__sigsetjmp" "savectx" "vfork" "getcontext" "__builtin_setjmp")
+   ; the bytes of params and locals a caller takes on from the statics only -O2's once arm admits:
+   ; their slots stack, so past this a short-reach frame pays at every access
+   oncebud 32
    csx64 '(r11 r12 r13 r14)                         ; x64's borrowable callee-saved r12..r15
    (csx g) (ia32? g ? '(r5 r6) csx64)              ; ..i386's: esi edi
    ; unsigned 64 -> double: cvtsi2sd is signed, so sum the halves (each exact) as hi*2^32 + lo
@@ -3603,10 +3606,15 @@
             ('var _) 1
             (foldl (n \ y \ n + aweigh y) 0 x)))
    ; the size gate: 99 straight, 43 branchy, and what the sites cost together, more where one sits
-   ; in a loop; -Os, what a call costs, or a static called once, whose own copy then goes
-   (inlgate g nm st w)
+   ; in a loop; -Os, what a call costs. a static called once, its address never taken, goes in
+   ; whole, its own copy then dropped; at -O2 not where that call sits in a loop, nor with asm or
+   ; a setjmp to carry along
+   (inlgate g nm st w b)
     (: n (peep (g 'csites) nm 0)
-       (? (osz? g) (? (n < 2 && w <= 400 && !(peep (g 'fadr) nm ()) && elem (peep (g 'sfns) nm ()) [1 'inl]) 1 (w <= (st ? 8 4)))
+       once (n < 2 && w <= 400 && !(peep (g 'fadr) nm ()) && elem (peep (g 'sfns) nm ()) [1 'inl])
+       (rough? x) (? !(two? x) () (x @ ('asm . _) 1 ('call . ('var c) . _) (elem c twicefns || rough? >x) (rough? <x || rough? >x)))
+       (? (osz? g) (once ? 1 (w <= (st ? 8 4)))
+          (once && !(peep (g 'cloop) nm ()) && !(rough? b)) (((st ? 99 43) < w ? (pin (g 'once) nm 1) 0), 1)
           ((st ? 99 43) < w) ()
           (n < 2) 1
           (w * n <= (? (peep (g 'cloop) nm ()) 800 100))))
@@ -3627,7 +3635,7 @@
           (flo? rt && !(dbl? rt) || stru? rt) ()
           (sig 2) ()                            ; variadic stays a real call
           !(pok <>>f 0) ()
-          (!aln && !(inlgate g <>f (straight? items) (aweigh <>>>f))) ()
+          (!aln && !(inlgate g <>f (straight? items) (aweigh <>>>f) <>>>f)) ()
           (asmneed? g <>>f <>>>f) !(noinlj? <>>>f)
           !(noinl? <>>>f)))
    ; -- the AST inliner: a call to an inline candidate, evaluated by its statement before anything it
@@ -3789,6 +3797,14 @@
        (cand nm) (g 'ainl2 @ () (cand0 nm) s9 (peep s9 nm 0 ? (cand0 nm) ()))
        (cand0 nm) (peep memo nm 'no @ c
                     (c @ 'no (acand g nm @ c9 (pin memo nm c9, c9)) c))
+       ; the statics the once arm alone admits that this caller takes: in its text order, while their
+       ; params and locals fit oncebud. chosen before the walk, which may meet sites in any order
+       oks (: (calls x a) (? !(two? x) a (x @ ('call . ('var nm) . r) (calls r (nm . a)) (calls >x (calls <x a))))
+              (bytes nm) (cand nm @ c (two? c ? (foldl (a \ p \ a + tsz g <>p) 0 (<c + c 5)) 0))
+              (go l b ok) (? !(two? l) ok
+                             (!(peep (g 'once) <l ()) || elem <l ok) (go >l b ok)
+                             (bytes <l @ n (b + n <= oncebud ? (go >l (b + n) (<l . ok)) (go >l b ok))))
+              (go (rev (calls (rf 3) ())) 0 ()))
        crt <(peep (g 'sigs) <>rf ['long ()])
        ; a call's value in its return type: a truth value needs no conversion to an integer type
        (cv e rt) (elem rt '(bool char schar cchar uchar short ushort int uint long ulong) &&
@@ -3819,7 +3835,7 @@
                 (!(peep (g 'ineed) nm () || peep (g 'alw) nm ()) && 3 < #d) ()
                 ; noinstr's no_profile_instrument_function takes always_inline alone, as clang does
                 (elem <>rf (g 'nopro) && !(peep (g 'alw) nm ())) ()
-                (cand nm))
+                (!(peep (g 'once) nm ()) || elem nm oks ? (cand nm) ()))
            xh (two? mode && <mode = 'exprh)
            xo (xh || mode = 'expr)
            xi (two? mode && <mode = 'into)             ; ('into v T): the body's returns store to v, cast T when given
@@ -5304,7 +5320,7 @@
           'abl (ablenv 0)                           ; the pricing knob, read per unit at run time
           'census (cenv 0)
           'laid {}                                  ; names already on 'globs (a tentative repeat lays no twin)
-          'fns {} 'csites {} 'fadr {} 'cloop {} 'inl {} 'inlk {} 'nocap {} 'ineed {} 'alw {} 'nopf {} 'fnret {} 'kretm {} 'ainlc {} 'dlfnl {} 'stag stbl 'sigs sigs
+          'fns {} 'csites {} 'fadr {} 'cloop {} 'once {} 'inl {} 'inlk {} 'nocap {} 'ineed {} 'alw {} 'nopf {} 'fnret {} 'kretm {} 'ainlc {} 'dlfnl {} 'stag stbl 'sigs sigs
           'tgt tgt                                  ; (the epilogue is per fn: cgfn pins g 'epi)
           'weaks weaks                              ; the unit's weak names, never speculated
           'sects (two? xtra ? <>>xtra {})

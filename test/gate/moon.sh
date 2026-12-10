@@ -565,6 +565,22 @@ EOF
 moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
 nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
 nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
+# -O2 too, but not one called in a loop, one past oncebud, nor one that calls setjmp
+cat > "$ho/.once2.c" <<'EOF'
+int g(int);
+static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int lup(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int big(int a, int b) { long long t[5] = {0}; for (int i = 0; i < a; i++) { if (i & 1) t[i % 5] += g(b * i); else t[i % 5] ^= g(a - i); } return (int) (t[0] + t[4]); }
+int setjmp(void *);
+static int sj(int a, int b) { char j[8]; int s = setjmp(j); for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+int f(int a, int b) { int s = one(a, b) + big(b, a); for (int k = 0; k < b; k++) s += lup(k, a); return s; }
+int h(int a, int b) { return sj(a, b); }
+EOF
+moonrun -O2 -c -o "$ho/.once2.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -O2 the once probe"
+nm "$ho/.once2.o" | grep -q ' one$' && fail "-O2: a static called once kept its own copy"
+nm "$ho/.once2.o" | grep -q ' lup$' || fail "-O2: a static called once in a loop went in whole"
+nm "$ho/.once2.o" | grep -q ' big$' || fail "-O2: a static past oncebud went in whole"
+nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
