@@ -281,12 +281,13 @@
                (lend >>bs))             ; the body's one-cell tail, 0 = body-less
   (lsub? (': . u)) (two? (lend u))                 ; a spliceable inner let?
   (lup bs) (atom? >bs ? ><bs (<bs . lup >bs))               ; the body's list, in its place
-  ; lrd/lrdl: does x read any name in ms?
+  ; lrd/lrdl: does x read any name in ms? a let in x reads its body, and a name of its own read
+  ; before its row reads the outer one: its names bind nothing here
   (lrd ms x bnd) (?
    (nom? x) (elem x ms && nil? (elem x bnd))
    (atom? x) 0
    (<x == '\) (atom? >>x ? 0 (: r (lp x) (lrd ms >r (<r + bnd))))
-   (<x == ':) (lrdl ms >x (ln >x + bnd))
+   (<x == ':) (lrdl ms >x bnd || lrd ms (lend >x) bnd)
    (any (e \ lrd ms e bnd) x))
   (lrdl ms bs bnd) (? (atom? bs) 0
    (atom? >bs) 0                                                    ; the trailing body is not a def

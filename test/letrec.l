@@ -123,3 +123,9 @@
     (7 = (: k (: (f a) (? a (: f f (c u) 1 f) (c 3)) (f 1)) (c x) 7 (k 0)))      ; the inner f boxed
     (100 = (: k (: (f a) (? a (: (c u) 100 r (f 0) (q z) (c z) r (q 1)) (c 3)) (f 1)) (c x) 7 k))  ; q's c is the inner
     (7 = ((_ \ (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k)) 0)))
+; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
+(: lrglob 9)
+(test
+    (9 = ((_ \ (: a (: q 1 lrglob) (: (lrglob b) 7 a))) 0))      ; an inner let's body reads the global
+    (9 = ((_ \ (: a (: lrglob lrglob lrglob) (: (lrglob b) 7 a))) 0))  ; a read before its row, the global
+    (9 = (: d 9 (: a (: q 1 d) (: (d b) 7 a)))))
