@@ -66,7 +66,7 @@
    ; at every 16th tick, a slice near the interpreter's, a peer on the run ring or a parked task takes the
    ; lane's yield yl, which falls through. r s scratch; fair rides past reach, the ring and the parked
    ; are g's words 3 and 4 (love.h asserts all three)
-   nreach 15                                                          ; 0 chain 1 str 2 map 3 nom 4 mint 5 gem 6 cask 7 drive 8 resume 9 cur 10 unc 11 gap 12 fair 13 setcup 14 park
+   nreach 16                                                          ; 0 chain 1 str 2 map 3 nom 4 mint 5 gem 6 cask 7 drive 8 resume 9 cur 10 unc 11 gap 12 fair 13 setcup 14 park 15 tally
    (fairo tgt) (reach-offset 0 + nreach * wd tgt)
    (fairtk tgt r s o ok yl) (: G (greg tgt 'g) W (wd tgt) py (mint 0)
                              ([['li r 64] ['st G o r] ['ld r G (o + W)] ['add r r 1] ['st G (o + W) r] ['test r 15] ['br 'ne ok]
@@ -651,7 +651,7 @@
        ; the float lane on every arithmetic guard costs a run-time compile its size, so past the bake
        ; it rides only a body that spells a float
        flk  (targets tgt 'float && (aopgv 'bake-count 0 || string? (aopgv 'bake-calls 0) || aflo? body || any aflo? inits))
-       ovs  (fbk ? '(bit + - < = cap cup . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
+       ovs  (fbk ? '(bit + - < = . <= > >= * // % & | ^) ())   ; the most driven first: a stub walks to its own
        ovals (map (o \ o = 'bit ? bit <<(filter (p \ o = <>p) aopv)) ovs)   ; the glaze's own values: the book's may be a module's namesake
        nd0  (drok ? (amax (amble-depth go cx body) (foldl (\ acd i (amax acd (amble-depth 0 cx i))) 0 inits)) 0)
        nd   (nd0 + (fbk ? 1 0))                                  ; the stubs read the right operand off one spill past its op
@@ -679,12 +679,12 @@
                     (trm && tl && op = '. && atself? self (a - ni) <>as)
                      (aseq cl (<as . >(<>as)) @ 'bad 'bad 0)    ; the cons-tail back edge
                     (op = go) (fbk ? (aseq cl as) (aguard (aseq cl as)))     ; the named-let back edge
-                    (elem oop '(two? ==)) (aseq cl as)
+                    (elem oop '(two? == cap cup)) (aseq cl as)                   ; total, inline: no guard
                     (oop && along? ex) (aseq cl as)
                     (oop = '= && (aqnom? <as || aqnom? <>as || lit? eqv)) (aseq cl as)
                     (oop = 'tally && elem 'tally gn && atom? >as) (aseq cl as)
                     (op = amble-lam) (two? >>as ? (aguard cl) cl)            ; the site's room guard, over frame reads
-                    (elem oop '(cap cup . + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
+                    (elem oop '(. + - * // % & | ^ < <= > >= =)) (fbk ? (aseq cl as) (aguard (aseq cl as)))   ; stubs in fallback mode
                     (oop = 'peep) (aguard (aseq cl as))         ; reads: a guard, never a call-out
                     (acomp? op) (aseq cl ex @ 'bad 'bad 1)                  ; the head runs before the args
                     (aseq cl as @ 'bad 'bad 1)))))
@@ -839,11 +839,14 @@
                  (acg sx d + [['li T 1] ['test A 1] ['br 'ne ln]
                               ['ld X A 0] (reach tgt A 0) ['cmp X A] ['br 'ne ln]
                               ['li T 3] ['label ln] ['mov A T]])))
+             ; a non-chain's cap is itself and its cup (), as C's: no guard, no call-out
              (acap sx d off) (kn? sx ? (acg sx d + [['ld A A off]])
-                              (acg sx d + fb1 (off = W ? 'cap 'cup)
-                                           [['test A 1] ['br 'ne 'deopt]
-                                            ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne 'deopt]
-                                            ['ld A A off]]))
+                              (: nl (mint 0) pr (mint 0) en (mint 0)
+                                 (acg sx d + (off = W
+                                  ? [['test A 1] ['br 'ne en] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne en]
+                                     ['ld A A off] ['label en]]
+                                  [['test A 1] ['br 'ne nl] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'eq pr]
+                                   ['label nl] ['ld A SP gbo] ['jmp en] ['label pr] ['ld A A off] ['label en]]))))
              ; (long? k x): k two? steps down the cups, any a fact has proven skipped
              (along lk x d) (: no (mint 0) en (mint 0)
               (: (step f i) (i < lk ? ((kn? f ? () [['test A 1] ['br 'ne no] ['ld X A 0] (reach tgt T 0) ['cmp X T] ['br 'ne no]])
@@ -954,14 +957,19 @@
                  ['label ld] ['ld A SP (spill d)] ['label dr]]
                + adrivet cso t
                + [['label en]]))
-             (atally sx d) (: ld (mint 0) en (mint 0)                                                       ; (tally X) on a text: A = tag([X+8]); anything else drives the tally global off its gn slot
-              (acg sx d
+             ; (tally X): gtally answers a fixnum, mint, chain, text or map; else (an even A back) drives
+             ; the tally global off its gn slot. where no gtally is laid, a text inline and the rest drives
+             (atally sx d) (: ld (mint 0) en (mint 0)
+              (targets tgt 'group
+               ? (acg sx d + hsave tgt + [(reach tgt T 15) ['callr T]] + hrest tgt + [['test A 1] ['br 'ne en]]
+                  + adrive (gbo + W * (1 + posof 'tally gn 0)) + [['label en]])
+               (acg sx d
                + [['test A 1] ['br 'ne ld]
                     ['ld X A 0] (reach tgt SC 1) ['cmp X SC] ['br 'ne ld]
                     ['ld X A W] ['leax A X X 1 1] ['jmp en]
                     ['label ld]]
                + adrive (gbo + W * (1 + posof 'tally gn 0))
-               + [['label en]]))
+               + [['label en]])))
              ; asat: a saturated n-ary call. a callee cur cell of arity exactly n takes the apn frame
              ; [args cont tag base] and enters its body at cell+2; anything else drives the chain over the same spills
              (asat as cso d) (: bb (mint 0)  sw (mint 0)  dn (mint 0)  n #as  w (n + 3)
@@ -1766,6 +1774,23 @@
          ['label l3] ['cmp 'r9 0] ['br 'eq l4] ['ld T A 0] ['st 'r10 0 T] ['add A A W] ['add 'r10 'r10 W]
          ['sub 'r9 'r9 W] ['jmp l3] ['label l4] ['label sk]]
       + hrest tgt + ['(ret)]))
+   ; tally in the binary (gpark_gen.h, `make mx`) at reach 15, called by a site with A the value: A
+   ; answers its tally for a fixnum, mint, chain, string or map, as love_count does; anything else comes
+   ; back as it went, even, and the site drives tally. clobbers T, the anchor and scratch, no stack
+   (gtally tgt) (: A (greg tgt 'acc) T (greg tgt 'tmp) X (greg tgt 'anchor) SC (greg tgt 'scratch) W (wd tgt)
+                   ch (mint 0) lp (mint 0) dn (mint 0) st (mint 0) tb (mint 0) z (mint 0)
+      [['test A 1] ['br 'ne z] ['ld X A 0]
+       (reach tgt T 0) ['cmp X T] ['br 'eq ch]
+       (reach tgt SC 1) ['cmp X SC] ['br 'eq st]
+       (reach tgt SC 4) ['cmp X SC] ['br 'eq z]
+       (reach tgt SC 2) ['cmp X SC] ['br 'eq tb]
+       '(ret)
+       ['label st] ['ld X A W] ['leax A X X 1 1] '(ret)
+       ['label tb] ['ld X A (tab-len tgt)] ['leax A X X 1 1] '(ret)
+       ['label z] ['li A 1] '(ret)
+       ['label ch] ['li SC 0]                                                   ; T holds the chain's tag
+       ['label lp] ['add SC SC 1] ['ld A A (2 * W)] ['test A 1] ['br 'ne dn] ['ld X A 0] ['cmp X T] ['br 'eq lp]
+       ['label dn] ['leax A SC SC 1 1] '(ret)])
    ; mkouterir: the entry's outer -- anchor = sp, kind-guard and push the args, call H_entry, putfix + Continue.
    ; OVF restores sp from the anchor, abandoning the group's frames, then falls into deopt
    (mkouterir tgt k entry arity valt smask mmask bufmask cmask pmask)              ; valt: a value-typed entry stores acc as-is, with no putfix
