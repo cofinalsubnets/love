@@ -972,11 +972,9 @@
                 ("rw" 0) ("suid" 0) ("dev" 0) ("exec" 0) ("async" 0) ("defaults" 0))
    (umnt-opt w)
     (assoc w umnt-flags @ r (two? r ? <>r))
-   (umnt-bits ws acc)
-    (atom? ws ? acc
-     (umnt-opt <ws @ b
-      (charm? b ? () (udie 1 ("mount: -o " + <ws + " is not a flag this mount can carry")),
-       umnt-bits >ws (acc | b))))
+   ; -o's words: a flag's a bit, the rest the fs's own options, passed on as one string
+   (umnt-bits ws) (foldl (a \ w \ a | umnt-opt w) 0 (filter (w \ charm? (umnt-opt w)) ws))
+   (umnt-data ws) (join "," (filter (w \ !(charm? (umnt-opt w))) ws))
 
    ; bare `mount` reads /proc/self/mounts, which is where the kernel keeps the answer.
    ; there is no /etc/mtab here and writing one would be a second truth to keep.
@@ -997,12 +995,14 @@
         _ (two? o ? () (udie 1 "mount: -t and -o each want a value"))
         _ (uoptbad as t "to" @ c (!c ? () (udie 1 ("mount: unknown option -" + string c))))
         ty (uoptv t 116 @ v (string? v ? v "auto"))
-        ob (uoptv t 111 @ v (string? v ? (umnt-bits (usplit 44 v) 0) 0))
+        ow (uoptv t 111 @ v (string? v ? (filter tally (usplit 44 v)) ()))
+        ob (umnt-bits ow)
+        od (umnt-data ow)
         fs <>>o
         _ (two? >fs ? () (udie 1 "usage: mount [-t TYPE] [-o OPTS] SRC TGT   (or bare, to list)"))
         src <fs tgt <>fs
-        _ (lit? (cite 'posix 'mountf) ? () (udie 1 "mount: no mount on this seat"))
-        e (mountf src tgt ty ob)
+        _ (lit? (cite 'posix 'mountd) ? () (udie 1 "mount: no mount on this seat"))
+        e (od = "" ? (mountf src tgt ty ob) (mountd src tgt ty ob od))
         (e ? (udie 1 ("mount: cannot mount " + src + " on " + tgt + ": " + show e)) 0)))
    (umount-main as0)
     (: as (uflags "umount" as0 () "" 1)
