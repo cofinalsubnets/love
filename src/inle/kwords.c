@@ -9,44 +9,67 @@ love_klvm(lvm_getpid) {
   Sp[0] = putcharm(k_cur_pid(g));
   love_musttail return Next(1); }
 
-// the disk, fat.l's block door over blk.c. DMA rides a love string's own bytes: nothing
-// allocates between post and completion, so the collector cannot move them
-// (disk _)         -> the sector count, 0 when no disk.
-// (disk-read l n)  -> a string of n*512 bytes off sector l | ().
-// (disk-write l s) -> the sectors written | () (s must be whole sectors).
+// the disks, fat.l's block door: virtio's over blk.c first, then nvme's (x64/nvme.c), then the
+// firmware's whole media (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
+// and completion, so the collector cannot move them. d is a disk's number, () the first
+// (disk d)           -> its sector count, 0 when there is no disk d.
+// (disk-read d l n)  -> a string of n*512 bytes off sector l | ().
+// (disk-write d l s) -> the sectors written | () (s must be whole sectors).
 void k_blk_init(void *dma);
 uint64_t k_blk_sectors(void);
 int k_blk_rw(uint64_t lba, uint32_t n, void *buf, int wr);
+__attribute__((weak)) void k_nvme_init(void *dma) { (void) dma; }
+__attribute__((weak)) uint64_t k_nvme_sectors(void) { return 0; }
+__attribute__((weak)) int k_nvme_rw(uint64_t lba, uint32_t n, void *buf, int wr) {
+  return (void) lba, (void) n, (void) buf, (void) wr, -1; }
+__attribute__((weak)) void k_efi_disk_init(void) {}
+__attribute__((weak)) uint64_t k_efi_disk_sectors(uint32_t d) { return (void) d, 0; }
+__attribute__((weak)) int k_efi_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
+  return (void) d, (void) lba, (void) n, (void) buf, (void) wr, -1; }
+
+// a disk's number off a word: () the first, a non-number past every disk
+static uint32_t k_disk_no(word w) {
+  if (w == ZeroPoint) return 0;
+  intptr_t d = (w & 1) ? getcharm(w) : -1;
+  return d >= 0 && d < 1 << 16 ? (uint32_t) d : UINT32_MAX; }
+static uint64_t k_disk_sectors(uint32_t d) {
+  if (k_blk_sectors()) { if (!d) return k_blk_sectors(); d--; }
+  if (k_nvme_sectors()) { if (!d) return k_nvme_sectors(); d--; }
+  return k_efi_disk_sectors(d); }
+static int k_disk_rw(uint32_t d, uint64_t lba, uint32_t n, void *buf, int wr) {
+  if (k_blk_sectors()) { if (!d) return k_blk_rw(lba, n, buf, wr); d--; }
+  if (k_nvme_sectors()) { if (!d) return k_nvme_rw(lba, n, buf, wr); d--; }
+  return k_efi_disk_rw(d, lba, n, buf, wr); }
 
 static lvm(lvm_disk) {
-  Sp[0] = putcharm((intptr_t) k_blk_sectors());
+  Sp[0] = putcharm((intptr_t) k_disk_sectors(k_disk_no(Sp[0])));
   love_musttail return Next(1); }
 
 static lvm(lvm_disk_read) {
-  word lw = Sp[0], nw = Sp[1];
+  word lw = Sp[1], nw = Sp[2];
+  uint32_t d = k_disk_no(Sp[0]);
   intptr_t lba = (lw & 1) ? getcharm(lw) : -1,
            n   = (nw & 1) ? getcharm(nw) : -1;
-  if (lba < 0 || n <= 0 || n > 1 << 24) love_musttail return Answerp(1, ZeroPoint);
+  if (lba < 0 || n <= 0 || n > 1 << 24) love_musttail return Answerp(2, ZeroPoint);
   uintptr_t const req = str_width((uintptr_t) n * 512);
   Have(req);
   struct str *o = ini_str(str(Hp), (uintptr_t) n * 512);
   Hp += req;
-  word const r = k_blk_rw((uint64_t) lba, (uint32_t) n, txt(o), 0) < 0 ? ZeroPoint : word(o);
-  love_musttail return Answerp(1, r); }
+  word const r = k_disk_rw(d, (uint64_t) lba, (uint32_t) n, txt(o), 0) < 0 ? ZeroPoint : word(o);
+  love_musttail return Answerp(2, r); }
 
-
-love_noinline static word k_disk_write(word lw, word sw) {
+love_noinline static word k_disk_write(word dw, word lw, word sw) {
  intptr_t lba = (lw & 1) ? getcharm(lw) : -1;
  if (lba < 0 || !strp(sw)) return ZeroPoint;
  struct str *s = (struct str*) sw;
  if (!s->len || s->len % 512) return ZeroPoint;
- if (k_blk_rw((uint64_t) lba, (uint32_t) (s->len / 512), s->bytes, 1) < 0)
+ if (k_disk_rw(k_disk_no(dw), (uint64_t) lba, (uint32_t) (s->len / 512), s->bytes, 1) < 0)
   return ZeroPoint;
  return putcharm((intptr_t) (s->len / 512)); }
 
 static lvm(lvm_disk_write) {
-  Sp[1] = k_disk_write(Sp[0], Sp[1]);
-  love_musttail return Nextp(1, 1); }
+  Sp[2] = k_disk_write(Sp[0], Sp[1], Sp[2]);
+  love_musttail return Nextp(1, 2); }
 
 // (fetch url path): url laid as the ramfs file at path where a seat has a network (wasm),
 // 0 | -errno
@@ -84,6 +107,30 @@ static lvm(lvm_kexec_initrd) {
   Sp[2] = k_lvm_kexec_initrd(Sp[0], Sp[1], Sp[2]);
   love_musttail return Nextp(1, 2); }
 
+// (kexec-image img cmd rd): the image's own bytes started, rd () for no initrd (a guest of the
+// firmware). img may be [bytes guid path]: the bytes read off the GPT partition whose unique
+// GUID is guid's 16 bytes, at path there, which the image is told it came from
+__attribute__((weak)) long k_kexec_image(void const *img, uintptr_t in, uint8_t const *g, char const *fp,
+                                         uintptr_t fpn, char const *cmd, uintptr_t cn,
+                                         void const *rd, uintptr_t rn) {
+  return (void) img, (void) in, (void) g, (void) fp, (void) fpn, (void) cmd, (void) cn, (void) rd,
+         (void) rn, -ENOSYS; }
+love_noinline static word k_lvm_kexec_image(word iw, word cw, word rw) {
+  word gw = ZeroPoint, fw = ZeroPoint;
+  if (chainp(iw)) {
+    if (!chainp(B(iw)) || !chainp(BB(iw))) return ZeroPoint;
+    gw = AB(iw), fw = A(BB(iw)), iw = A(iw);
+    if (!strp(gw) || len(gw) != 16 || !strp(fw)) return ZeroPoint; }
+  if (!strp(iw) || !strp(cw) || (rw != ZeroPoint && !strp(rw))) return ZeroPoint;
+  struct str *i = (struct str*) iw, *c = (struct str*) cw, *r = rw == ZeroPoint ? 0 : (struct str*) rw;
+  return putcharm((intptr_t) k_kexec_image(i->bytes, i->len,
+                                           gw == ZeroPoint ? 0 : (uint8_t const*) txt(gw),
+                                           fw == ZeroPoint ? 0 : txt(fw), fw == ZeroPoint ? 0 : len(fw),
+                                           c->bytes, c->len, r ? r->bytes : 0, r ? r->len : 0)); }
+static lvm(lvm_kexec_image) {
+  Sp[2] = k_lvm_kexec_image(Sp[0], Sp[1], Sp[2]);
+  love_musttail return Nextp(1, 2); }
+
 // (efi-read path): a file off the volume the firmware booted us from, by its own reader (a
 // guest of the firmware) -> the bytes | ()
 __attribute__((weak)) long k_efi_open(char const *p, uintptr_t pn, void **fh) {
@@ -100,6 +147,21 @@ love_noinline static struct g *k_efi_readp(struct g *g) {
   return g->sp[1] = g->sp[0], g->sp += 1, g; }
 static lvm(lvm_efi_read) {
  LvmCall(g, k_efi_readp) }
+
+// the clock the firmware left, raised where the arch can (x64/arch.c), and (cpu-clock ()) as it runs:
+// (mhz found asked nominal), the three ratios of 100 MHz, asked 0 where untouched | ()
+__attribute__((weak)) void k_cpu_fast(void) { }
+__attribute__((weak)) long k_cpu_state(uint32_t out[4]) { return (void) out, -1; }
+love_noinline static struct g *k_cpup(struct g *g) {
+  uint32_t v[4];
+  if (k_cpu_state(v) < 0) return g->sp[0] = ZeroPoint, g;
+  if (!ok(g = have(g, 4 * Width(struct chain)))) return g;
+  word l = ZeroPoint;
+  for (int i = 3; i >= 0; i--)
+    l = word(ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm((intptr_t) v[i]), l));
+  return g->sp[0] = l, g; }
+static lvm(lvm_cpu) {
+ LvmCall(g, k_cpup) }
 
 // the svm spike (x64/svm.c): (svm ()) the capability, (svm-run ()) one guest -> (exitcode rax rip) | ()
 #if defined(__x86_64__)
@@ -179,6 +241,16 @@ static lvm(lvm_kreap) {
   long r = charmp(Sp[0]) ? k_proc_reap(getcharm(Sp[0])) : -EINVAL;
   Sp[0] = r == -EAGAIN ? ZeroPoint : r < 0 ? love_err(g, (int) -r) : putcharm(r);
   love_musttail return Next(1); }
+
+// (kstill pid sig) -- a process ended by a signal (sys.c's kill): 0, or the refusal
+long k_proc_kill(long pid, long sig);
+love_noinline static struct g *k_kstill(struct g *g) {
+  word p = g->sp[0], s = g->sp[1];
+  if (!charmp(p) || !charmp(s)) return g->sp[0] = badarg(g), g;
+  long r = k_proc_kill(getcharm(p), getcharm(s));
+  return g->sp[0] = r < 0 ? love_err(g, (int) -r) : ZeroPoint, g; }
+static lvm(lvm_kstill) {
+  LvmCallp(g, 1, k_kstill) }
 
 // (kpump _): a turn for each process the kernel runs (sys.c's k_proc_pump): 0 none, 1 all
 // waiting on a call, 2 one wants another turn
@@ -331,12 +403,14 @@ static union u
   nif_gpio_dir[] = {{lvm_cur}, {.x = putcharm(2)}, {kgpio_dir}, {lvm_ret0}},
   nif_gpio_put[] = {{lvm_cur}, {.x = putcharm(2)}, {kgpio_put}, {lvm_ret0}},
   nif_disk[] = {{lvm_disk}, {lvm_ret0}},
-  nif_disk_read[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_disk_read}, {lvm_ret0}},
-  nif_disk_write[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_disk_write}, {lvm_ret0}},
+  nif_disk_read[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_disk_read}, {lvm_ret0}},
+  nif_disk_write[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_disk_write}, {lvm_ret0}},
   nif_fetch[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_fetch}, {lvm_ret0}},
   nif_kexec[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kexec}, {lvm_ret0}},
   nif_kexec_initrd[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_initrd}, {lvm_ret0}},
+  nif_kexec_image[] = {{lvm_cur}, {.x = putcharm(3)}, {lvm_kexec_image}, {lvm_ret0}},
   nif_efi_read[] = {{lvm_efi_read}, {lvm_ret0}},
+  nif_cpu[] = {{lvm_cpu}, {lvm_ret0}},
 #if defined(__x86_64__)
   nif_svm[] = {{lvm_svm}, {lvm_ret0}},
   nif_svm_run[] = {{lvm_svm_run}, {lvm_ret0}},
@@ -347,6 +421,7 @@ static union u
   nif_kopenpty[] = {{lvm_kopenpty}, {lvm_ret0}},
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
+  nif_kstill[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kstill}, {lvm_ret0}},
   nif_kpump[] = {{lvm_kpump}, {lvm_ret0}};
 
 // knifs, apart from love_nifs: the hosted book must not carry reset, fault, the disk or the
@@ -375,10 +450,13 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   // where a seat can run them (sys.c)
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
+  {"kstill", {.k = nif_kstill}},
   {"kpump", {.k = nif_kpump}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},
+  {"kexec-image", {.k = nif_kexec_image}},
   {"efi-read", {.k = nif_efi_read}},
+  {"cpu-clock", {.k = nif_cpu}},
   // a board's pins (k_gpio), () where it has none
   {"gpio_init", {.k = nif_gpio_init}},
   {"gpio_dir", {.k = nif_gpio_dir}},

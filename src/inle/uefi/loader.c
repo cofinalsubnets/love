@@ -16,9 +16,9 @@ extern uintptr_t efi_call6(void *fn, uintptr_t a, uintptr_t b, uintptr_t c, uint
 extern void efi_go(u64 pml4, u64 entry);
 extern void efi_stay(u64 pml4, u64 entry, u64 tcr);
 extern u8 efi_back[];
+extern uintptr_t efi_call_on(void *top, void *fn, uintptr_t a, uintptr_t b, uintptr_t c);
 
 #define HHDM 0xffff800000000000ull
-#define GUESTHEAP 0x80000000u    // a memory type from the OS loaders' range: the guest's heap
 
 static u8
  lip_guid[16] = {0xa1,0x31,0x1b,0x5b,0x62,0x95,0xd2,0x11,0x8e,0x3f,0x00,0xa0,0xc9,0x69,0x72,0x3b},
@@ -42,6 +42,27 @@ static u8 mmap[32768];                 // the UEFI memory map, GetMemoryMap-fill
 // 12 bits are its flags, so the alignment is the contract
 static u64 pt[8 * 512] __attribute__((aligned(4096)));
 
+// our directory: the file path's nodes joined, cut after the last backslash (one alone for the root).
+// a device path's string may sit unaligned, so it is read a byte at a time
+static u16 home[128];
+static u64 homen;
+static void homedir(void *lip) {
+ u8 *dp = ((u8**) lip)[4];                             // LoadedImage.FilePath
+ homen = 0;
+ for (; dp && dp[0] != 0x7f; dp += dp[2] | dp[3] << 8) {
+  if (dp[0] != 4 || dp[1] != 4) continue;              // media, file path
+  u64 n = ((u64) (dp[2] | dp[3] << 8) - 4) / 2;
+  for (u64 i = 0; i < n && homen < 126; i++) {
+   u16 c = (u16) (dp[4 + 2 * i] | dp[5 + 2 * i] << 8);
+   if (!c) break;
+   if (c == '/') c = '\\';
+   if (c == '\\' && homen && home[homen - 1] == '\\') continue;
+   if (c != '\\' && !homen) home[homen++] = '\\';
+   home[homen++] = c; } }
+ while (homen && home[homen - 1] != '\\') homen--;
+ if (!homen) home[homen++] = '\\';
+ home[homen] = 0; }
+
 // love.cmd beside love.elf is the guest's boot line, the firmware door's -append; absent is ordinary
 static void kcmdline(void *root, struct k_boot *kb) {
  void *cf = 0;
@@ -56,7 +77,7 @@ static void kcmdline(void *root, struct k_boot *kb) {
  kb->cmdline[i] = 0; }
 
 // the guest's heap: one allocation, most of the largest free run below 4G (both hhdms end
-// there), in a type a native boot it chains to counts as free
+// there), LoaderData, which any OS it starts counts as free
 static u64 stayheap(void *handle, struct k_boot *kb) {
  efi_call(bs[32], 0, 0, 0, 0, 0);                      // the boot manager's watchdog off
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0, best = 0, bestn = 0;
@@ -68,10 +89,14 @@ static u64 stayheap(void *handle, struct k_boot *kb) {
   if (*(u32 *) d == 7 && pa >= 0x100000 && pa + np * 4096 <= 0x100000000ull && np > bestn)
    best = pa, bestn = np; }
  if (bestn < 131072) return die("no free run of 512M below 4G");
- u64 n = bestn - 65536;                                // 256M stays the firmware's, for what it loads
- if (efi_call(bs[5], 2, GUESTHEAP, n, (u64) &best, 0)) return die("no pages for the heap");
+ // the run's low 256M stays the firmware's, for what it loads: a loader that asks for pages high
+ // under 1G (dragonfly's trampoline) gets them there, clear of a kernel it lays at 2M on
+ u64 n = bestn - 65536;
+ best += 65536 * 4096ull;
+ if (efi_call(bs[5], 2, 2, n, (u64) &best, 0)) return die("no pages for the heap");
  kb->ram_n = 1, kb->ram[0].base = best, kb->ram[0].len = n * 4096;
  kb->efi_st = sys, kb->efi_image = handle, kb->efi_call = efi_call6, kb->efi_back = efi_back;
+ kb->efi_call_on = efi_call_on;
  return 0; }
 
 #if !defined(__aarch64__)
@@ -156,8 +181,18 @@ u64 efi_main(void *handle, void *st) {
   return die("no filesystem on the boot volume");
  if (efi_call(((void**) sfs)[1], (u64) sfs, (u64) &root, 0, 0, 0))
   return die("cannot open the boot volume");
+ // our own directory, from our file path: love.elf and love.cmd sit beside us
+ // wherever we were put (\hearts\), else at the root (a fallback path's \EFI\BOOT\)
  static u16 name[9] = {'l','o','v','e','.','e','l','f',0};
- if (efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
+ homedir(lip);
+ void *dir = 0;
+ if (homen > 1) {
+  home[homen - 1] = 0;                                 // the name without its last backslash
+  if (!efi_call(((void**) root)[1], (u64) root, (u64) &dir, (u64) home, 1, 0)
+      && !efi_call(((void**) dir)[1], (u64) dir, (u64) &f, (u64) name, 1, 0)) root = dir, homen--;
+  else homen = 0; }
+ else homen = 0;
+ if (!f && efi_call(((void**) root)[1], (u64) root, (u64) &f, (u64) name, 1, 0))
   return die("no love.elf beside BOOTX64.EFI");
 
  // size it (FILE_INFO.FileSize at +8), take pages, read it whole
@@ -252,6 +287,8 @@ u64 efi_main(void *handle, void *st) {
   for (u64 j = 7; j < on && opt[j] >= 32 && opt[j] < 127 && i + 1 < sizeof kb->cmdline; j++)
    kb->cmdline[i++] = (char) opt[j];
   kb->cmdline[i] = 0; }
+ for (u64 i = 0; i < homen && i + 1 < sizeof kb->efi_home; i++)   // "\hearts" as "/hearts"
+  kb->efi_home[i] = home[i] == '\\' ? '/' : (char) home[i], kb->efi_home[i + 1] = 0;
  // the file's pages go back: the kernel was copied out of them, and a native boot counts them
  efi_call(bs[6], buf, (fsz + 4095) / 4096, 0, 0, 0);
 
@@ -314,8 +351,10 @@ u64 efi_main(void *handle, void *st) {
 #endif
   return stay(handle, kb, entry); }
 
- // kboot.ram: conventional (7) only, so the heap never eats the tables or the kernel, and a
- // guest's heap, dead once efi_go jumps: this stack may be in it, but the kernel brings its own
+ // kboot.ram: conventional (7) and LoaderData (2), dead once efi_go jumps, a guest's heap among
+ // it: this stack may be in it, but the kernel brings its own. the kernel is LoaderCode, and our
+ // own image holds the tables efi_go runs on, so a LoaderData run touching it stays out
+ u64 imb = ((u64*) lip)[8], ims = ((u64*) lip)[9];
  u64 msz = sizeof mmap, key = 0, dsz = 0, dvr = 0;
  if (efi_call(bs[7], (u64) &msz, (u64) mmap, (u64) &key, (u64) &dsz, (u64) &dvr))
   return die("GetMemoryMap failed");
@@ -326,8 +365,9 @@ u64 efi_main(void *handle, void *st) {
    return die("ExitBootServices refused twice"); }
  for (u64 o = 0; o + dsz <= msz; o += dsz) {
   u8 *d = mmap + o;
-  if (*(u32 *) d != 7 && *(u32 *) d != GUESTHEAP) continue;
+  u32 ty = *(u32 *) d;
   u64 pa = *(u64 *) (d + 8), np = *(u64 *) (d + 24);
+  if (ty != 7 && (ty != 2 || (pa < imb + ims && imb < pa + np * 4096))) continue;
   if (pa < 0x100000) continue;                         // low memory stays the firmware's
   if (pa >= 0x100000000ull) continue;                  // above the mapped 4G
   u64 pe = pa + np * 4096, wb = (hi + 0x1fffff) & ~0x1fffffull;

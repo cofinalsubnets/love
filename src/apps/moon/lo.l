@@ -1085,9 +1085,9 @@
     (: sw {'st 8 'stsd 8 'st4 4 'stss 4 'st2 2 'st1 1}
        (st? f) (two? f && peep sw <f 0 > 0 && f 1 = 'r4 && cint? (f 2))
        (rd? f) (two? f && (elem <f '(call callr asm fix) || !(st? f) && elem 'r4 >f))
-       ; a register holding 0: each write an li of 0, a copy of such a register, or its own extend
+       ; a register holding 0: each form that writes it, by raops, an li of 0, a copy of such a register, or its own extend
        xs '(sx1 sx2 sx4 zx1 zx2 zx4)
-       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && f 1 = r) fs)
+       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && (raops g f @ [_ d] (elem r d) _ 1)) fs)
                       (!(elem r seen) && any (f \ !(elem <f xs)) ws
                        && all (f \ (f @ ['li _ 0] 1 ['mov _ q] (zr q (r . seen)) _ (elem <f xs && #f = 2))) ws))
        (zero? r) (zr r ())
@@ -1170,7 +1170,10 @@
              (? (q != 'no) q
                 (u && pow2? n) 'no
                 (pow2? n) (loz g a b @ [_ x fx] (lodivp g rem x fx rt n bw))
-                (aa32? g || wasm? g || xt? g || av? g || n < 3 || !(n < 1 << (u ? bw (bw - 1)))) 'no
+                (aa32? g || xt? g || av? g || n < 3) 'no
+                ; wasm has no high multiply: a 32-bit operand's whole product fits the word
+                (wasm? g) (tsz g rt = 4 && n < 1 << (u ? 32 31) ? (loz g a b @ [_ x fx] (lodivm g rem u x fx rt n 32)) 'no)
+                !(n < 1 << (u ? bw (bw - 1))) 'no
                 (loz g a b @ [_ x fx] (lodivm g rem u x fx rt n bw))))
          _ 'no)
    ; a literal by a literal: C's answer, truncated toward zero; an unsigned negative one only at the word
@@ -1188,11 +1191,14 @@
           (? (n = 1) [rt d (rem ? (fx + [['li d 0]]) (fx + [['mov d x]]))]
              rem [rt d (fx + bias + lork g 'and t (0 - n) + [['mov d x] ['sub d d t]])]
              [rt t (fx + bias + [['sar t k]])]))))
-   ; Granlund-Montgomery's reciprocal, magic1's M, its 65th bit folded back
-   (lodivm g rem u x fx rt n bw)
-    (magic1 n bw !u @ [m s add]
+   ; Granlund-Montgomery's reciprocal, magic1's M, its top bit folded back. mw the reciprocal's
+   ; width: the word's, or half of it where the product's high half is a shift away
+   (lodivm g rem u x fx rt n mw)
+    (magic1 n mw !u @ [m s add]
        (lomk g @ t (lomk g @ f
-          (: hi (fx + lomulh g u t m x)
+          (: bw (8 * wsize g)
+             hi (fx + (mw = bw ? (lomulh g u t m x)
+                         [['li t (u && m < 0 ? (m + (1 << mw)) m)] ['imul t t x] [(u ? 'shr 'sar) t mw]]))
              (back q a) (lork g 'imul q n + [['mov a x] ['sub a a q]])
              (? !u (: q (hi + (add ? [['add t t x]]) + (0 < s ? [['sar t s]]) + [['mov f x] ['sar f (bw - 1)] ['sub t t f]])
                       (rem ? [rt f (q + back t f)] [rt t q]))
@@ -3222,7 +3228,7 @@
        (ret4? f) (f @ ['raw ([194 4 0] || [102 194 4 0])] 1 ['jmpr 'r3] 1 _ 0)
        ret4 (filter ret4? fs9 @ (x . _) x _ ())
        fs0 (? (sp64? g) (losoft g fs9) (w32s? g || av? g) (lov6 g (losoft g fs9)) (v6m? g) (map (f \ ret4? f ? '(ret) f) (lov6 g (losoft g fs9))) (ia32? g) (map (f \ ret4? f ? '(ret) f) fs9) fs9)
-       (leak? f) (two? f && !(elem <f '(fix jmpt)) && any two? >f)
+       (leak? (h . t)) (!(elem h '(fix jmpt)) && any two? t)
        (? (llp? g && (g 'lowhy || any leak? fs0)) (lono g ['pairleak (filter leak? fs0 @ (x . _) x _ ())])
     (mprof 'ra0 (_ \ raentry g (t2nx g fs0 @ fs1 ((sp64? g ? (t2mov g) 1) ((t32f? g ? (t2fimm g) 1) (li32 (getenv "MOON_NONM" @ () (mprof 'nm (_ \ nmall g fs1)) _ (radce g fs1))))))) @ fs
      ((getenv "MOON_LOLOG" @ "2" (map (x \ (putx x, putc 10)) fs) 0),

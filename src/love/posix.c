@@ -512,10 +512,9 @@ static lvm(lvm_cwd) {
  love_musttail return Answer(word(o)); }           // over the dummy arg
 
 // (selfpath _) -> the running binary's path, or (). no argv[0] fallback: baked code folds
-// `cmdline` to the bake's line. a ladder: macos's proc_info, linux's link, netbsd's, then
-// the sysctl doors, dragonfly's first where its KERN_PROC_PATHNAME is 9 (freebsd's 12)
+// `cmdline` to the bake's line. a ladder: linux's link, netbsd's, then the sysctl doors,
+// dragonfly's first where its KERN_PROC_PATHNAME is 9 (freebsd's 12)
 #if defined(__moonlibc__)
-unsigned long __love_selfpath(char *b, unsigned long n);
 # define love_osv_dragonfly() (__love_osv == 5)
 #elif defined(__DragonFly__)
 # define love_osv_dragonfly() 1
@@ -523,10 +522,6 @@ unsigned long __love_selfpath(char *b, unsigned long n);
 # define love_osv_dragonfly() 0
 #endif
 love_noinline size_t host_selfpath(char *b, size_t n) {
-#if defined(__moonlibc__)
- size_t k = __love_selfpath(b, n);
- if (k) return k;
-#endif
  ssize_t r = readlink("/proc/self/exe", b, n - 1);
  if (r <= 0) r = readlink("/proc/curproc/exe", b, n - 1);
  if (r > 0) {
@@ -1090,6 +1085,45 @@ love_noinline static struct g *host_posix_uname(struct g *g) {
 static lvm(lvm_posix_uname) {
  LvmCall(g, host_posix_uname) }
 
+// (sysctl node new) -> the node's bytes, or () where the kernel has none: a node by name as
+// "vm.loadavg" where the kernel finds one (freebsd, dragonfly), or by its mib's numbers
+// as a list; new, () or a string, the bytes handed in (a write, or a query's question)
+love_noinline static struct g *host_posix_sysctl(struct g *g) {
+#if defined(LvHaveSysctl)
+# if defined(__moonlibc__)
+ if (__love_osv < 2) return g->sp[0] = ZeroPoint, g;   // linux and inle keep theirs in /proc
+# endif
+ int mib[24];
+ size_t m = 0, n = 0;
+ char const *p = str_c(g->sp[0]);
+ if (p) {
+  int q[2] = { 0, 3 };                            // sysctl.name2oid
+  size_t k = sizeof mib;
+  if (!sysctl(q, 2, mib, &k, p, strlen(p))) m = k / sizeof *mib; }
+ else for (word l = g->sp[0]; chainp(l) && charmp(A(l)) && m < 24; l = B(l)) mib[m++] = (int) getcharm(A(l));
+ // the new bytes leave the heap first: the answer's allocation may move them
+ word nw = g->sp[1];
+ size_t nn = strp(nw) ? str(nw)->len : 0;
+ char *nb = nn ? malloc(nn) : NULL;
+ if (nn && !nb) return g->sp[0] = ZeroPoint, g;
+ if (nn) memcpy(nb, txt(nw), nn);
+ // a table may grow between asking its size and reading it: room for an eighth more
+ char *b = NULL;
+ if (!m || sysctl(mib, (unsigned) m, NULL, &n, nb, nn)
+     || !(b = malloc(n += n / 8 + 64)) || sysctl(mib, (unsigned) m, b, &n, nb, nn))
+  return free(b), free(nb), g->sp[0] = ZeroPoint, g;
+ free(nb);
+ g = str0(g, n);
+ if (ok(g)) memcpy(txt(g->sp[0]), b, n), g->sp[1] = g->sp[0], g->sp += 1;
+ free(b);
+ return g;
+#else
+ return g->sp[0] = ZeroPoint, g;
+#endif
+}
+static lvm(lvm_posix_sysctl) {
+ LvmCallp(g, 1, host_posix_sysctl) }
+
 // (sysconf _) -> (pagesize cpus-conf cpus-online phys-pages avphys-pages), () where none
 static lvm(lvm_posix_sysconf) {
  int const k[] = { _SC_PAGESIZE, _SC_NPROCESSORS_CONF, _SC_NPROCESSORS_ONLN,
@@ -1184,6 +1218,7 @@ LvDef("cwd", cwd, 1, "posix");
 LvDef("selfpath", selfpath, 1, "posix");
 LvDef("uname", posix_uname, 1, "posix");
 LvDef("sysconf", posix_sysconf, 1, "posix");
+LvDef("sysctl", posix_sysctl, 2, "posix");
 LvDef("pipe", pipe, 1, "posix");
 LvDef("openfd", openfd, 2, "posix");
 LvDef("spawnio", spawnio, 7, NULL);

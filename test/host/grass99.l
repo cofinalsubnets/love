@@ -8,7 +8,7 @@
 (borrow 'score)    ; the tune's reader
 
 (: (chat s i) (2097151 & glass s i 0)
-   (sane c) (all (k \ aall (0.0 <= c k) && aall (c k <= 1.0)) ^3)
+   (sane c) (all (k \ all id (0.0 <= c k) && all id (c k <= 1.0)) ^3)
    g (grass-new 23 80 (wheel 12)) me (g 'me)
    _ (each (g 'bs) (b \ pins b 'wf 1.0 'hy 80.0))
    _ (pins g 'tdays '(58.0 58.0 58.0 58.0 58.0 58.0 58.0) 'covers '(0.5 0.5 0.5 0.5 0.5 0.5 0.5))

@@ -3,7 +3,7 @@
 ; runs a level, and the small arithmetic the scenes share. a scene that colours every
 ; pixel says its colours as pens here too: 24-bit, or the 256 palette dithered.
 (module (view esc pi clamp flo wrap over throw sgr view! view-hz view-size view-rays
-         view-frame view-walk view-run view-bayer view-deep-pens view-cube-pens view-deep-frame
+         view-frame view-walk view-run view-bayer view-deep-pens view-deep-frame-pens view-deep-frame-l view-cube-pens cube-pens-l view-deep-frame
          view-deep? view-words view-flag view-window view-arg view-scale view-main view-song view-stage view-set1
          view-binds view-bind view-walking view-repeat view-listed view-help view-help-say view-help-bands
          view-pen view-band
@@ -12,7 +12,7 @@
 (borrow horn)                          ; the pacer, the horn's lead, the keys drained
 (borrow slip console)                ; the console's pane beside the scene's
 (borrow window)                        ; a level in a window of its own, its keys held
-(borrow lore)                          ; frame-paint, in C
+(borrow lore)                          ; frame-paint, cube-pens, deep-pens, deep-text, in C
 (borrow posix)    ; close, for the horn
 (:
  esc (string 27)
@@ -64,6 +64,8 @@
  (view-bayer w h) (: i (iota (w * h)) (bayer (i // w % 4 * 4 + i % w % 4) / 16.0 + 1.0 / 32.0))
  ; 24-bit, six bits a channel packed
  (view-deep-pens c) (: (q v) (int (sat1 v * 63.0 + 0.5)) (q (c 0) * 4096 + q (c 1) * 64 + q (c 2)))
+ ; ..straight from a frame's 0xrrggbb words, raster.c's, as mesh-flat then view-deep-pens
+ (view-deep-frame-pens f) (deep-pens f @ () (view-deep-pens (map (k \ (f >> k & 255) / 255.0) [16 8 0])) p p)
  ; ..or the 256 palette's cube or grey ramp, dithered between the two steps round each part
  ; by bay. the upper step's share is the one that mixes to the part's light (its square,
  ; near enough to the eye's), not its code: the cube's first step is 0 to 95, and a code
@@ -75,7 +77,9 @@
  grey-lo (iota 24 - 1 @ gl (over ((8.0 + 10.0 * gl) / 255.0) (gl < 0) 0.0) @ a (2 a))
  grey-hi (iota 24 - 1 @ gl ((18.0 + 10.0 * gl) / 255.0) @ b (2 b))
  (dith a2 b2 v bay) (over 0 (bay < (2 v - a2) / (b2 - a2)) 1)
- (view-cube-pens c bay) (: (ix v) (: u (sat1 v)
+ (view-cube-pens c bay) (cube-pens c bay [cube-sq grey-lo grey-hi] @ () (cube-pens-l c bay) p p)
+ ; ..raster.c's, as love: for what it does not take, trays of other than floats
+ (cube-pens-l c bay) (: (ix v) (: u (sat1 v)
      lo (max 0 (min 4 (floor (over (u * 255.0 / 95.0) (95.0 / 255.0 <= u) (1.0 + (u * 255.0 - 95.0) / 40.0)))))
      (lo + dith (peep cube-sq lo 0.0) (peep cube-sq (lo + 1) 0.0) u bay))
    r (c 0) g (c 1) bl (c 2)
@@ -96,14 +100,19 @@
                    n (peep tints -1 0)
                    _ (60000 < n ? (each (keys tints) (k \ pin tints k ())))
                    (pins tints c s2 -1 (n + 1), s2))))
- (deep-sgr f b f2 b2) (? (f2 = f) (esc + "[48;2;" + tint b2 + "m")
-                         (b2 = b) (esc + "[38;2;" + tint f2 + "m")
-                         (esc + "[38;2;" + tint f2 + ";48;2;" + tint b2 + "m"))
- (view-deep-frame w h px bands) (: j (jug 0)
+ ; ..said a piece at a time into j, no string made of them
+ (deep-sgr j f b f2 b2) (say j esc,
+   (? (f2 = f) (say j "[48;2;", say j (tint b2))
+      (b2 = b) (say j "[38;2;", say j (tint f2))
+      (say j "[38;2;", say j (tint f2), say j ";48;2;", say j (tint b2))),
+   say j "m")
+ (view-deep-frame w h px bands) (deep-text w h px (map (y \ bands y) ^(h // 2)) @ (t && string? t) t _ (view-deep-frame-l w h px bands))
+ ; ..the love way, a band of any text: raster.c's deep-text takes the rest
+ (view-deep-frame-l w h px bands) (: j (jug 0)
    (row x f b i bd) (x < w ?
      (: tx (two? bd && bd 0 <= x < bd 0 + #(bd 1))
         f2 (tx ? (bd 2) (peep px (i + x) 0)) b2 (tx ? (bd 3) (peep px (i + w + x) 0))
-        (f2 != f || b2 != b ? (say j (deep-sgr f b f2 b2)),
+        (f2 != f || b2 != b ? (deep-sgr j f b f2 b2),
          say j (tx ? (string (bd 1 (x - bd 0))) "▀"),
          row (x + 1) f2 b2 i bd)))
    (rows y) (y < h // 2 ? (row 0 -1 -1 (2 * y * w) (bands y),
@@ -125,6 +134,7 @@
  ; finest first, at step i, a frame's goal in ms with the song's feed counted in it
  ; ..g 'wait, pinned before each frame, the ms of it spent waiting on a helper that draws, ()
  ; where the pixels are lore's own: past that wait nothing is the pixels', so no coarser step wins
+ view-gauge-n 15 view-gauge-r 5
  (view-gauge pix i goal) {'pix pix 'i i 'goal goal 'p () 'f () 'at () 'low () 'sl () 'bk () 'wait () 'w () 'seen {}}
  ; ..a frame's paint and feed ms, and whether the horn is running low, at clock t: the step
  ; to draw at. coarser half a second after a step on a low horn, a second after it over the
@@ -132,19 +142,32 @@
  ; this one's; back a step a second on where this one's is not under 0.9 of the finer's,
  ; measured; finer three seconds from a step, where its frame is guessed under 0.8 of the
  ; goal, or tried where this one's is under half the goal and the finer's is not measured;
- ; neither within three seconds of a low horn, but back where this step is over the goal. a step's frame is its own, a
- ; slow mean with a spike held to twice it, measured half a second on and kept half a minute,
+ ; neither within three seconds of a low horn, but back where this step is over the goal. a step's frame is its own, the
+ ; median of its last frames, measured half a second on and kept half a minute,
  ; else a line through this step's and the nearest other measured, a part fixed and a part by
  ; the pixels, else the pixels' share of this one. the feed's share is a slow mean, so a
  ; phrase's spike leans on the horn's lead rather than the picture
  (view-gauged g ms fd low t) (: (avg o x k) (o @ () (1.0 * x) (o + k * (x - o)))
    p (avg (g 'p) ms 0.25) f (avg (g 'f) fd 0.0625) at (g 'at @ () t a a) i (g 'i) pix (g 'pix)
    b (g 'goal - f) held (t - at) lw (low ? t (g 'low)) quiet (lw = () || 3000 <= t - lw)
-   sl (g 'sl @ () (min (1.0 * ms) (2.0 * p)) o (o + 0.0625 * (min ms (2.0 * o) - o)))
+   ; ..this step's frame the median of its last view-gauge-n, so a spike moves it not
+   hs (: l ((g 'sl @ () [] _ (peep g 'hs [])) + [(1.0 * ms)]) (#l > view-gauge-n ? >l l))
+   sl (: q (sort hs) (q (#q // 2)))
+   ; ..and of its last view-gauge-r, what a step left or tried is measured against, so a level
+   ;   grown busier in the last half second is judged as it is now
+   ; ..but for spikes, frames over twice the median
+   sp (2.0 * sl) r5 (drop (max 0 (#hs - view-gauge-r)) hs)
+   rl (: q (sort (filter (x \ x <= sp) r5)) (q = () ? sl (q (#q // 2))))
+   ; ..a horn low just after a spike is the spike's, which no step helps
+   lo (low && !(any (x \ x > sp) (drop (max 0 (#hs - 2)) hs)))
+   ; ..and where its frame has gone half again over or under what it was half a second on, the
+   ;   level has changed under the steps: what they measured, a veto and a wait are forgotten
+   rf (peep g 'rf ()) moved (500 <= held && rf != () && (sl > 1.5 * rf || 1.5 * sl < rf))
+   rf' (? (held < 500) () (rf = () || moved) sl rf)
    w (g 'wait @ () () wt (avg (g 'w) (min (1.0 * wt) (1.0 * ms)) 0.0625))
    ; ..what a coarser step can save, at most
    (saves k) (w = () || 0.1 * sl < w * (1.0 - pix k / (1.0 * pix i)))
-   sn (g 'seen) _ (500 <= held ? (pin sn i [sl t]))
+   sn (moved ? (tablet 0) (g 'seen)) _ (500 <= held ? (pin sn i [rl t]))
    (fresh k) (sn k @ [q s] (t - s <= 30000 ? q) ())
    (guess k) (fresh k @ ()
                (: ws (filter (m \ m != i && fresh m != ()) ^#pix)
@@ -154,11 +177,18 @@
                         (a + c * pix k))))
                q q)
    bk (0 < i && 1000 <= held && (quiet || b < sl) && (fresh (i - 1) @ () 0 q (0.9 * q <= sl)))
-   j (? (i + 1 < #pix && (low && 500 <= held || b < sl && (g 'bk = i ? 5000 1000) <= held) && saves (i + 1) && guess (i + 1) < 0.9 * sl) (i + 1)
+   ; ..a coarser step tried and kept only where it saved a sixth, measured a second on, a low
+   ; horn's too; one
+   ; that did not, not tried again from the same step for half a minute
+   tr (peep g 'try ()) vt (moved ? (tablet 0) (peep g 'vt (tablet 0)))
+   paid (two? tr && tr 0 + 1 = i && 1000 <= held ? (sl < 0.85 * tr 1 ? 1 -1) 0)
+   (vetoed k) (peep vt k () @ () 0 u (t - u < 30000))
+   j (? (paid < 0) (: _ (pin vt i t) (i - 1))
+        (i + 1 < #pix && (lo && 500 <= held || b < sl && (g 'bk = i && !moved ? 5000 1000) <= held) && saves (i + 1) && guess (i + 1) < 0.9 * sl && !(vetoed (i + 1))) (i + 1)
         bk (i - 1)
         (0 < i && 3000 <= held && quiet && (guess (i - 1) < 0.8 * b || fresh (i - 1) = () && sl < 0.5 * b)) (i - 1)
         i)
-   (pins g 'p (j = i ? p (guess j)) 'sl (j = i ? sl ()) 'bk (? (j = i) (g 'bk) (bk && j < i) j ()) 'w (j = i ? w ()) 'f f 'at (j = i ? at t) 'low lw 'i j, j))
+   (pins g 'hs hs 'vt vt 'seen sn 'rf (j = i ? rf' ()) 'try (? (j = i + 1) [i rl] (j = i && paid = 0) tr ()) 'p (j = i ? p (guess j)) 'sl (j = i ? sl ()) 'bk (? (j = i) (g 'bk) (bk && j < i) j ()) 'w (j = i ? w ()) 'f f 'at (j = i ? at t) 'low lw 'i j, j))
  ; ..the walking ones, which act again while a window's key is held: after a pause, then
  ; at a pace (ms), like a keyboard's own repeat
  view-repeat [250 110]
@@ -373,13 +403,22 @@
    ; horn low once what it holds would last under a frame and a quarter, the last one's, and falling
    scales [1 2 4 8]
    (gauged? _) (gz 'on && 10 <= st 't && (tablet? win || st 'kitty) && st 'pic-w != ())
-   (steer paint feed l0 t) (: g (gz 'g @ () (: g0 (view-gauge [64 16 4 1] (scale-step (peep st 'scale 2)) (1.0 * tick)) (pin gz 'g g0, g0)) g g)
+   ; ..but where the gpu draws on the window: its pixels cost it next to nothing, so a coarser
+   ;   step buys nothing, and the scale holds at 1
+   (steer paint feed l0 t) (: gp (peep st 'gpu ())
+     (? (!phone && tablet? gp && peep gp 'win 0 = 1 && peep gp 'g () != ())
+        (peep st 'scale 2 = 1 ? () (view-scaled lv st 1))
+        (steer0 paint feed l0 t)))
+   (steer0 paint feed l0 t) (: g (gz 'g @ () (: g0 (view-gauge [64 16 4 1] (scale-step (peep st 'scale 2)) (1.0 * tick)) (pin gz 'g g0, g0)) g g)
      per (gz 't @ () tick u (t - u))
-     lw (hn && l0 * 1000 < 1.25 * per * song-rate && l0 < gz 'l0) i (g 'i)
+     ; ..a major collection's frame not gauged, nor the horn's low in the quarter second after
+     ;   it, a pause the scale cannot help
+     mj (: gs (gauge 0) (gs 3 - gs 11)) mt (mj != peep gz 'mj mj ? t (peep gz 'mt -1000)) cw (t - mt < 250)
+     lw (hn && !cw && l0 * 1000 < 1.25 * per * song-rate && l0 < gz 'l0) i (g 'i)
      ; ..a phone's window is drawn by its helper alone
      gp (st 'gpu) hp (phone && tablet? gp && tablet? (gp 'g)) _ (pin g 'wait (hp ? (peep gp 'wait 0) ())) _ (hp ? (pin gp 'wait 0))
-     j (view-gauged g paint feed lw t)
-     (pins gz 'l0 l0 't t, j != i ? (scale-said i j paint (g 'wait), view-scaled lv st (scales j))))
+     j (mt = t ? i (view-gauged g paint feed lw t))
+     (pins gz 'l0 l0 't t 'mj mj 'mt mt, j != i ? (scale-said i j paint (g 'wait), view-scaled lv st (scales j))))
    ; ..the steps, in a phone's log
    (scale-said i j paint wt) (phone ? (cite 'said 'said "lore: scale \(scales i) to \(scales j) on a frame of \(paint) ms, \(wt) waiting") ())
      ; ..a slow frame the helper split, in a phone's log: tenths of a ms by part, of the frame before

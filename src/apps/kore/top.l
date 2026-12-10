@@ -271,7 +271,7 @@
        "\(tp-d1 $ kb * 10 // 1048576)G")
    (tr-upt s) (s // 86400 @ d
                  ((0 < d ? (show d + (d @ 1 " day, " " days, ")) "") + uclk (s % 86400)))
-   (tr-load _) (: l (uread "/proc/loadavg") ws (two? l ? (words <>l))
+   (tr-load _) (: l (uproc "/proc/loadavg") ws (two? l ? (words <>l))
                   (2 < #ws ? "\(ws 0) \(ws 1) \(ws 2)" "0.00 0.00 0.00"))
 
    ; ---- the meters --------------------------------------------------------------

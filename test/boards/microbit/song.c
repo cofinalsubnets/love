@@ -1,4 +1,4 @@
-// the stones song: apartment.l's numbers, its dice an xorshift of the board's own
+// the stones song: stones.l's numbers, its dice an xorshift of the board's own
 #include "song.h"
 
 float lm_expf(float);
@@ -8,7 +8,7 @@ float lm_expf(float);
 #define sg_semi ((tn_flo) 0.057762265046662105)       // ln 2 / 12
 #define sg_gain ((tn_flo) 0.56)                      // its loudest at about 0.95 of the range
 
-// two octaves over apartment.l's, where the board's small speaker sounds
+// two octaves over stones.l's, where the board's small speaker sounds
 static tn_flo const phrase[3] = { 18.5f, 20.5f, 11.5f };
 static tn_flo const drone_notes[2] = { -0.5f, 6.5f };
 // a note's returns: frames behind it (0.09 0.21 0.37 s), and how loud

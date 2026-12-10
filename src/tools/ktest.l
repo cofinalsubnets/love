@@ -109,11 +109,16 @@
                (d + ["-device" "virtio-blk-device,drive=d0"
                      "-global" "virtio-mmio.force-legacy=false"])
                (d + ["-device" "virtio-blk-pci,drive=d0"])))
+   ; q35's second scratch disk, on nvme (src/inle/x64/nvme.c): 40000 sectors, its laws raw only
+   nvme (iso + ".nvme")
+   _    (mmio? ? 0 (hark ["truncate" "-s" "20480000" nvme]))
+   nargs (mmio? ? () ["-drive" ("file=" + nvme + ",if=none,format=raw,id=n0")
+                      "-device" "nvme,serial=love,drive=n0"])
    ; raspi3ap: the zero 2 w's bcm2837 and 512M, the dtb's 448M of it inle's. its console is
    ; the mini uart, serial1. KTEST_MEM: a lane's own
    mem  (env-of "KTEST_MEM" @ m (string? m ? m (pi? ? "512M" "1536M")))
    qemu (["timeout" ceil ("qemu-system-" + arch-mach (intern (pi? ? "a64" arch))) "-m" mem]
-         + mach + kvm + (pi? ? () dargs)               ; the pi has no virtio: its card is rung 6's
+         + mach + kvm + (pi? ? () (dargs + nargs))     ; the pi has no virtio: its card is rung 6's
          + (pi? ? ["-serial" "null" "-serial" "stdio"] ["-serial" "stdio"])
          + ["-display" "none" "-no-reboot"] + media)
    ; far: the elf or the esp and its firmware go over in a dir of their own, the disk
@@ -130,7 +135,7 @@
               _ (img? ? (hark ["cp" (iso + ".dtb") (d + "/" + b + ".dtb")]) 0)
               _ (string? rd ? (hark ["cp" rd (d + "/" + base rd)]) 0)
               x (hark ["sh" "-c" ((cite 'hosts 'hosts-line) <slot d
-                                    ["sh" "-c" ("truncate -s 35840000 " + b + ".disk && exec"
+                                    ["sh" "-c" ("truncate -s 35840000 " + b + ".disk && truncate -s 20480000 " + b + ".nvme && exec"
                                                 + foldl (\ a w (a + " '" + w + "'")) "" rel)])])
               _ (hark ["rm" "-rf" d])
               x)

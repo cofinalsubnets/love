@@ -243,7 +243,7 @@
        (go "" "" (map txt (jot #txt))))
    ; --- the tree's braces: the opener ends its header, the closer its block's last line, an else
    ;     starts its own, and a bare body joins its header's line if it fits
-   (blk? s) (two? s && <s = 'blk)
+   (blk? ('blk . _)) 1
    (lastnl t k) (k < 0 || t k = 10 ? k (lastnl t (k - 1)))
    (lead t k) (sits? t k " " ? (lead t (k + 1)) k)
    (one-line? t) (#t <= 120 && lastnl t (#t - 2) < 0)

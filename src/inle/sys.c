@@ -30,12 +30,13 @@ static long k_openat(long dfd, char const *p, long fl, long mode) {   // mode is
   if (fl & O_DIRECTORY) {                       // opendir's lane, read-only by nature
     if (acc != O_RDONLY) return -EINVAL;
     return k_fs_opendir(p, strlen(p)); }
+  // O_RDWR as O_WRONLY: a written file's handle reads as well
   char m = acc == O_RDONLY ? 'r'
-         : acc != O_WRONLY ? 0
+         : acc != O_WRONLY && acc != O_RDWR ? 0
          : (fl & O_APPEND) ? 'a'
          : (fl & O_TRUNC) ? 'w'
          : (fl & O_CREAT) ? 'c' : 'o';
-  if (!m) return -EINVAL;                       // the ramfs has no O_RDWR door
+  if (!m) return -EINVAL;
   r = k_fs_open(p, strlen(p), m);
   // a directory opened read-only: the face keeps 'r' misses cheap, so it is found here,
   // -EISDIR for an explicit entry, a stat for a synthesized one
@@ -411,6 +412,10 @@ long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en,
     return r; }
   *wr = w[0];
   return k_pid_next++; }
+
+// ..ended by a signal from the kernel, as its own kill would: the task standing in for it is
+// the one a shell stills
+long k_proc_kill(long pid, long sig) { return k_proc_call(pid, NR_kill, pid, sig, 0, 0, 0, 0); }
 
 // -> the status as a shell reads it, the slot freed; -EAGAIN while it runs
 long k_proc_reap(long pid) {
