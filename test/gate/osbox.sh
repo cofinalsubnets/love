@@ -622,6 +622,7 @@ echo "ps=$(ps -o pid= -o ppid= -p $$ | tr -s ' ' | sed 's/^ //')"
 echo "lps=$(./love ps -o pid= -o ppid= -o comm= -p $$ | tr -s ' ' | sed 's/^ //')"
 echo "lpsn=$(./love ps ax | ./love wc -l | tr -d ' ')"
 sleep 60 & sp=$!; echo "sp=$sp"    # a process of its own to find: a daemon may retitle itself
+i=0; until pgrep -x sleep | grep -q "^$sp\$" || [ $i -ge 50 ]; do sleep 0.1; i=$((i + 1)); done    # forked, not yet sleep
 echo "pgrep=$(pgrep -x sleep | grep -c "^$sp\$")"; echo "lpgrep=$(./love pgrep -x sleep | grep -c "^$sp\$")"
 kill $sp
 for n in kern.ostype kern.hostname hw.ncpu kern.maxproc; do
