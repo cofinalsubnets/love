@@ -1612,6 +1612,9 @@
               (? (elem a valued?)
                  (two? >l ? (valued a <>l @ () "ld: unsupported: \(a) \(<>l)" (go >>l))
                     "ld: \(a) wants a value")
+                 ; @file: its words in place, as kbuild's ld -r of a module's .mod
+                 (1 < #a && a 0 = 64)
+                 (: s <>(uread (aft a "@")) (string? s ? (go (words s + >l)) ("ld: cannot read " + a)))
                  (0 < #a && a 0 = 45 && a != "-")
                  (flag a = () ? ("ld: unsupported option " + a) (go >l))
                  (pin o 'ins (['in a (o 'whole)] . o 'ins), go >l))))
