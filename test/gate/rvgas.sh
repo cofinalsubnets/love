@@ -1,8 +1,8 @@
 #!/bin/sh
 # test/gate/rvgas.sh -- gas reads the riscv table: every full-length, non-branch instruction in
-# rvcodec.sh's objects, as llvm-objdump spells it without aliases, assembled by mooncc and by
+# codec.sh's objects, as llvm-objdump spells it without aliases, assembled by mooncc and by
 # llvm-mc (no C, so each line is one word); both disassembled must be the same text, a target
-# note aside (mooncc compresses, so addresses move). run after rvcodec.sh; skips without llvm.
+# note aside (mooncc compresses, so addresses move). run after codec.sh; skips without llvm.
 # usage: rvgas.sh LOVE OUTDIR      (from the repo root; LOVE is a word list, not a path)
 . test/gate/skip.sh
 set -u
