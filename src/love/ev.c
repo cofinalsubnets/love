@@ -766,9 +766,11 @@ lvm(lvm_calloutdrive) { love_musttail return Answer(putcharm((intptr_t) callout_
 // the blob's out-of-pool base, never a stack-interior pointer gcp would be fed
 union u const callout_resume[] = { {lvm_ap}, {.ap = lvm_resume} };
 lvm(lvm_calloutresume) { love_musttail return Answer(putcharm((intptr_t) callout_resume)); }
-// a native's countdown spent with a peer waiting, off the same resume frame [x, charm(bb - entry), entry]
+// a native's countdown spent with a peer waiting, off the same resume frame [x, charm(bb - entry), entry];
+// x is a fixnum, the room to have before the resume
 union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume} };
 static lvm(lvm_fair) {
+ Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob
  if (g->tasks->m == g->tasks && !g->parked) love_musttail return Continue();
  g->next_wait_fd = -1, g->next_wake_at = 0;
