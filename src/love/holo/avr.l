@@ -185,7 +185,12 @@
    (avr-log o oi d a b)
     (? (reg? b) (aw-comm o o d a b)
        (: dn (ap d) k (au16 b)
-          (catall [(aw-mov dn (ap a)) (ab-log o oi dn (k & 255)) (ab-log o oi (dn + 1) (k >> 8))])))
+          (catall [(aw-mov dn (ap a)) (ab-log o oi dn (k & 255))
+                   (av-z2? k (ab-logz o oi dn (k & 255)) ? (a2 o (dn + 1) 30) (ab-log o oi (dn + 1) (k >> 8)))])))
+   ;; whether ab-log lays byte k through r30
+   (ab-logz o oi n k) (!(k = 0 || k = 255) && !(oi && 16 <= n))
+   ;; a word's two bytes alike, the low one already in r30: the high one reads it there
+   (av-z2? k z) (k & 255 = k >> 8 && z)
    ;; d = a * b's low word: three byte products into Z, then r1 cleared; a literal in -256..255
    ;; is a byte's, from r30, or r26 when a is in Z
    (avr-mul d a0 b0)
@@ -231,6 +236,11 @@
    (avr-shlb d k) (: n (ap d) (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
    (avr-ldb d base off) (av-at base off 1 @ [bs p q] (catall [bs (av-ldb (ap d) p q)]))
    (avr-cmpb a b) (reg? b ? (a2 'cp (ap a) (ap b)) (av-cpb 'cp (ap a) (au16 b & 255)))
+   ;; a global's bytes by lds and sts: the opcode's word, then the address, s + k by R_AVR_16
+   (av-gs op n s k) (catall [(le16 (op | n << 4)) [(fix 2 'av16 s ((k & 0xffffffff) << 32))]])
+   (avr-ldg d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (av-gs 0x9000 (n + 1) s (k + 1))]))
+   (avr-ldg1 sx d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (sx ? (aw-sx1 n) (a2 'mov (n + 1) 1))]))
+   (avr-stg s k v) (: n (ap v) (catall [(av-gs 0x9200 n s k) (av-gs 0x9200 (n + 1) s (k + 1))]))
 
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
    ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
@@ -328,7 +338,8 @@
    (avr-cmpw lo a b)
     (: an (ap a)
        (reg? b ? (aw-op2 lo 'cpc an (ap b))
-          (au16 b @ k (catall [(av-cpb lo an (k & 255)) (av-cpb 'cpc (an + 1) (k >> 8))]))))
+          (au16 b @ k (catall [(av-cpb lo an (k & 255))
+                               (av-z2? k (k & 255 != 0 && !(lo = 'cp && 16 <= an)) ? (a2 'cpc (an + 1) 30) (av-cpb 'cpc (an + 1) (k >> 8)))]))))
    (avr-test a b)
     (? (!(reg? b) && (au16 b < 256 || au16 b & 255 = 0))
         (: k (au16 b) n (ap a + (k < 256 ? 0 1)) (catall [(a2 'mov 30 n) (ao 'andi [(aR 30) (aK (k < 256 ? k (k >> 8)))])]))
@@ -382,7 +393,9 @@
    ;; the pair kit's carry ops: two-byte ops whose carry runs through
    (avr-cy o1 o2 d a b)
     (? (reg? b) (aw-ncomm o1 o2 d a b)
-       (: dn (ap d) k (au16 b) (catall [(aw-mov dn (ap a)) (ab-cy o1 dn (k & 255)) (ab-cy o2 (dn + 1) (k >> 8))])))
+       (: dn (ap d) k (au16 b)
+          (catall [(aw-mov dn (ap a)) (ab-cy o1 dn (k & 255))
+                   (av-z2? k (k & 255 != 0 && !(elem o1 '(sub sbc) && 16 <= dn)) ? (a2 o2 (dn + 1) 30) (ab-cy o2 (dn + 1) (k >> 8)))])))
    ;; a literal byte into a carry op: 0 is r1, subi and sbci from r16, the rest through r30
    (ab-cy o n k)
     (: oi (o @ 'sub 'subi 'sbc 'sbci _ ())
@@ -427,6 +440,8 @@
          ('cmpb . avr-cmpb) ('addb . avr-bop 'add) ('andb . avr-bop 'and) ('orb . avr-bop 'or) ('xorb . avr-bop 'eor)
          ('subb . avr-subb) ('mulb . avr-mulbl) ('lib . (d \ k \ ab-li (ap d) k)) ('negb . (d \ a1 'neg (ap d)))
          ('notb . (d \ a1 'com (ap d))) ('shlb . avr-shlb) ('ldb . avr-ldb)
+         ('ldg . avr-ldg) ('ldg1 . avr-ldg1 1) ('ldgu1 . avr-ldg1 ()) ('ldgb . (d \ s \ k \ av-gs 0x9000 (ap d) s k))
+         ('stg . avr-stg) ('stg1 . (s \ k \ v \ av-gs 0x9200 (ap v) s k))
           ('shlv . avr-shiftv 'shl) ('shrv . avr-shiftv 'shr) ('sarv . avr-shiftv 'sar)
           ('lea . avr-lead) ('lean . avr-lead) ('leax . avr-leax)
           ('ldx . avr-ldx 2) ('ldxb . avr-ldx 1) ('ldxh . avr-ldx 2) ('stx . avr-stx 2) ('stxb . avr-stx 1)

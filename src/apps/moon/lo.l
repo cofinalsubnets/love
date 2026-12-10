@@ -711,6 +711,7 @@
     (? (lofl? vt && lofl? ty) [ty r fs]
        (llt? vt || llt? ty) (lono g ['avr 'llong])
        (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
+       (lofl? ty && lokfl? vt r fs && !(abl? g 'avkfl)) (lox g () (: v ['flo (0.0 + (<fs 2))] (ty = 'float ? ['cast 'float v] v)))
        (lofl? ty)
         (: u (usg? vt || ptr? vt || vt = 'bool) d (lomkf g)
            ws (pair? g vt ? [r ()] (lomk g @ h [[r h] (u ? [['li h 0]] [['mov h r] ['sar h 15]])]))
@@ -749,11 +750,11 @@
     (av? g && stru? ty && (g 'utag) <>ty && !(lotk? g nm) && nelem nm (g 'lobare)
      && (tsz g ty @ n (elem n '(2 4 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt ((losv? mt || wval? g mt) && tsz g mt = n)) <e)))))
    (lopunt g ty) (tsz g ty @ 8 'ullong 4 'ulong _ 'uint)
-   ; avr's split: a struct of four to eight bytes, each member a scalar on a word boundary, its address
+   ; avr's split: a struct of two to eight bytes, each member a scalar on a word boundary, its address
    ; never taken, lives as its words in vregs, the low word first; a whole read lays it in a temp
    (losplit? g ty nm)
     (av? g && stru? ty && !((g 'utag) <>ty) && !(lotk? g nm) && nelem nm (g 'loaddr)
-     && (tsz g ty @ n (elem n '(4 6 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt
+     && (tsz g ty @ n (elem n '(2 4 6 8) && (g 'stag <>ty @ e (two? e && all (f \ (f 2) @ mt
            ((losv? mt || wval? g mt) && f 1 % 2 = 0 && tsz g mt % 2 = 0)) <e)))))
    (lowords g ty) (map (_ \ lomk g) ^(tsz g ty // 2))
    ; the words of a member n bytes wide at o: one word a register, more a list
@@ -3125,9 +3126,9 @@
         (sf-cc c @ [h k] [['call h] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
        (fcc c tail9 u)
         (sf-cc c @ [h k] [['call (sf-ccs h)] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
-       ; avr: a single either way, two words over ap and rp, a compare's answer a signed byte
+       ; avr: a single either way, two words over ap and rp, a compare's answer a signed byte, tested as one
        (acc c tail9 u)
-        (avr-fcc c @ [h k] [['call h] '(sx1 r0) '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
+        (avr-fcc c @ [h k] ([['call h]] + (abl? g 'fccb ? '((sx1 r0) (cmp r0 0)) '((cmpb r0 0))) + [(tail9 k)]) _ (lono g ['softcc c], []))
        (av2 x y) (ap g 0 @ [a b] (ap g 2 @ [c e] [(ga x a b) (ga y c e) ['cuse a b c e]]))
        (go l)
         (!(two? l) ? l
