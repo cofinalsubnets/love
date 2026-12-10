@@ -31,6 +31,19 @@
      !(truncate f 5 0)
      ((string [102 73 86 0 0]) = rd f)
      (openfd f 0 @ fd (5 = lseek fd 0 2 && 1 = lseek fd 1 0 && !(close fd)))
+     ; -- read and write at once, a write read before its close through any fd, a truncate
+     ; and a stretch past the end read so too, and all of it landed at the close --
+     ((: a (openfd f 6) w (fdopen a) _ (say w "ab") _ (flush w)
+         s (rd f) b (openfd f 0) t (slurp b) _ (close b)
+         _ (truncate f 1 0) u (rd f) v (stat f)
+         _ (close w) [(charm? a) s t u <v (rd f)])
+      = [1 (string [97 98 86 0 0]) (string [97 98 86 0 0]) "a" 1 "a"])
+     ((: a (openfd f 6) w (fdopen a) _ (lseek a 3 0) _ (say w "z") _ (flush w)
+         s (rd f) _ (close w) [s (rd f) <(stat f)])
+      = [(string [97 0 0 122]) (string [97 0 0 122]) 4])
+     !(truncate f 0 0)
+     !(truncate f 5 0)
+     (uwrite-at f 0 "fIV")
      ; -- absence, and the doors that refuse --
      ('enoent = stat (d + "/none"))
      !(port? (open (d + "/none") "r"))

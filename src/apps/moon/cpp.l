@@ -460,7 +460,7 @@
     (: stk (peep macs "#pack" [0])
        (num? t) (kof t = 'num && elem (vof t) '(1 2 4 8 16))
        (set stk2) (pin macs "#pack" stk2, <stk2)
-       (shut? l) (two? l && pv? <l ")")
+       (shut? (h . _)) (pv? h ")")
        n #b
        (? !(two? b && pv? <b "(") ()
           (n = 2 && shut? >b) (set (0 . >stk))
@@ -471,8 +471,7 @@
           ()))
    ; -- #pragma push_macro/pop_macro: a per-name stack in macs under a key no identifier spells,
    ; each cell the entry saved (() = undefined). a pop with nothing saved does nothing, as gcc --
-   (pragmac? body) (two? body && idt? <body &&
-                    elem (vof <body) '("push_macro" "pop_macro"))
+   (pragmac? (h . _)) (idt? h && elem (vof h) '("push_macro" "pop_macro"))
    (dopragmac macs body)
     (>body @ r
        (!(two? r && pv? <r "(" && two? >r && (kof <>r = 'str) &&

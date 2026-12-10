@@ -94,6 +94,13 @@
    ; in milliseconds since the epoch as on the host
    (!dated || 1600000000000 < clock 0)))
 
+; read and write at once (O_RDWR), its write read through a second fd before it closes
+(: g "/tmp/l-fs-rw" _ (open g "w" @ q (say q "12345", close q))
+   a (openfd g 6) w (fdopen a) _ (say w "ab") _ (flush w)
+   b (openfd g 0) s (slurp b) _ (close b) _ (close w)
+   c (openfd g 0) t (slurp c) _ (close c) _ (unlink g)
+ (test (charm? a) (s = "ab345") (t = "ab345")))
+
 ; the tree's tls roots ride the initrd, under /love, for src/apps/tls/verify.l
 (: r (: q (open "src/apps/tls/roots.pem" "r") s (slurp q) (close q, s))
  (test (100 < #(filter (l \ l = "-----BEGIN CERTIFICATE-----") (split "\n" r)))))

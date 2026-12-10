@@ -70,17 +70,17 @@
    (nmcov n) (n < 1 ? 0 (2 * nmcov (n // 2) + 1))
    (nmin? a b) (<b <= <a && a 1 <= b 1)
    (nmor a b) [(min <a <b) (max (a 1) (b 1))]
-   (nmnn x) (two? x && 0 <= <x)
+   (nmnn (lo . _)) (0 <= lo)
    ; two values both in [-c-1 c] mix their bits there
    (nmbits x y) (nmcov (max (max (x 1) (-1 - <x)) (max (y 1) (-1 - <y))) @ c [(-1 - c) c])
    (nmand x y) (? (nmnn x && nmnn y) [0 (min (x 1) (y 1))] (nmnn x) [0 (x 1)] (nmnn y) [0 (y 1)]
                   (two? x && two? y) (nmbits x y) ())
    ; a word holds a bound as signed; one worked exactly that fits did not wrap
-   (nmlim g) (2 ** (8 * wsize g - 1))
-   (nmok g x) (two? x && -(nmlim g) <= <x && x 1 < nmlim g)
+   ; g 'nmlim: a signed word's bounds [lo hi), pinned by cgen-core
+   (nmok g x) (two? x && (g 'nmlim @ [lo hi] (lo <= <x && x 1 < hi)))
    ; x's bounds where (x cc y) holds, an unknown x the whole word
    (nmcut g x cc y)
-    ((two? x ? x [-(nmlim g) (nmlim g - 1)]) @ [lo hi]
+    ((two? x ? x (g 'nmlim @ [l h] [l (h - 1)])) @ [lo hi]
        (!(two? y) ? x
           (cc @ 'lt [lo (min hi (y 1 - 1))] 'le [lo (min hi (y 1))]
                 'gt [(max lo (<y + 1)) hi] 'ge [(max lo <y) hi]

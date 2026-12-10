@@ -5,7 +5,7 @@
 // syscall door, and this file is the kernel under it: linux's numbers, the handful the
 // artifact issues -- write, mmap over memory.grow, clock_gettime, exit -- and ENOSYS for
 // the rest. the type law is the arity: every wasm param and answer is an i64, so a number
-// crosses as a BigInt and comes back as a Number; the memory is 64-bit, so a view's
+// crosses as a BigInt and comes back as a Number; a view's
 // offset is a Number and a pointer to wasm is a BigInt.
 //
 //   const M = await Love({ wasm, print, printErr })
@@ -41,6 +41,11 @@ export default async function Love(opts = {}) {
   let memory, brk = 0,                                     // brk: the mmap bump, page-aligned bytes
       uni = false;                                         // moon's convention: 16 params in, (i64 i64 f64 f64) out
   const u8 = () => new Uint8Array(memory.buffer);
+  // a 64-bit memory grows by a BigInt, a 32-bit one by a Number: asked once, with a growth of none
+  let wide;
+  const grow = (pages) => {
+    if (wide === undefined) try { memory.grow(0n); wide = true; } catch (e) { wide = false; }
+    try { memory.grow(wide ? BigInt(pages) : pages); return true; } catch (e) { return false; } };
 
   // the kernel: (n a b c d e f) as BigInts, the answer a BigInt (negative errno on refusal)
   const sys = (...a) => { const r = sys1(...a); return uni ? [r, 0n, 0, 0] : r; },
@@ -58,7 +63,7 @@ export default async function Love(opts = {}) {
         if (!brk) brk = memory.buffer.byteLength;
         const at = brk;
         if (at + pages * PAGE > memory.buffer.byteLength)
-          if (memory.grow(BigInt(pages)) < 0n) return BigInt(-12);   // ENOMEM
+          if (!grow(pages)) return BigInt(-12);                      // ENOMEM
         brk = at + pages * PAGE;
         return BigInt(at); }
       case NR.clock_gettime: {                            // timespec {i64 sec, i64 nsec} at b

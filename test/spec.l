@@ -640,5 +640,6 @@
  (test !(smt 'called)                                  ; nothing applied smf2
          (elem 'smq2 (keys mq))))                     ; ..and both forms landed
 
-; --- odds & ends --- show renders a reparsable form; an opaque handle is a constant function.
-(test (string? (show @(1 2 3))) !(cask 4 'x))
+; --- odds & ends --- show renders a reparsable form; an opaque handle is a constant function,
+; and a cask or a vat reads applied as its string or tray
+(test (string? (show @(1 2 3))) (out 'x = 1) ((cask 4) 9 = ()) ((vat @(5 6)) 1 = 6))

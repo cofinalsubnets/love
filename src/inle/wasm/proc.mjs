@@ -2,12 +2,13 @@
 // of its own, entered at moonlibc's __love_start as a hosted program. its memory, its clock and
 // its sleeps are answered here; every other call goes to the kernel through the mailbox, which
 // the kernel's worker serves (cpu.mjs) and src/inle/sys.c's k_proc_call answers. the numbers
-// are x64's, moonlibc's on wasm.
+// are x64's, moonlibc's on wasm. a module that imports webgl_ names has gl.mjs's gles over webgl 2.
 //
 //   in:  { module, pid, argv, env, box, ring }   the compiled module, the pid, its words, the
 //                                                mailbox (procbox.mjs), and the kernel's ring
 //                                                to wake it by
 import { box_at, box_win } from './procbox.mjs';
+import { glImports } from './gl.mjs';
 
 const isNode = typeof process !== 'undefined' && !!process.versions?.node;
 const port = isNode ? (await import('node:worker_threads')).parentPort
@@ -130,7 +131,10 @@ function run({ module, pid, argv, env, box: boxb, ring }) {
         return kcall(n, [a, b, c, d, e, f]); } } };
   const sys = (...a) => { const r = sys1(...a); return uni ? [r, 0n, 0, 0] : r; };
 
-  const inst = new WebAssembly.Instance(module, { env: { __love_sys: sys } }), ex = inst.exports;
+  // a module built to borrow the page's gl (gl.mjs) finds it beside the one call every process has
+  const imps = { __love_sys: sys };
+  if (WebAssembly.Module.imports(module).some((i) => i.name.startsWith('webgl_'))) Object.assign(imps, glImports(() => memory));
+  const inst = new WebAssembly.Instance(module, { env: imps }), ex = inst.exports;
   memory = ex.mem ?? ex.memory;
   // love as a process is the kernel's module: each door's slot takes the hosted body (love.h)
   if (ex.table) {

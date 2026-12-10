@@ -44,7 +44,7 @@ extern long __love_sys(long n, long a, long b, long c, long d, long e, long f);
 #if defined(__arm__) && !defined(__ARM_EABI__) || defined(__xtensa__)
 # define LvBare 1
 #endif
-#if defined(LvBare) || !defined(__unix__) && !defined(__APPLE__)
+#if defined(LvBare) || !defined(__unix__)
 # define LvOsNone 1
 #endif
 /* the read-modify-writes: plain where the core has none (v6-m, xtensa's lx6), whose one
@@ -71,7 +71,6 @@ static int __love_cas(int volatile *p, int *e, int v, int mo) {
 # define LvNbTramp 1            /* netbsd's signal return path */
 #endif
 #if defined(__x86_64__) && defined(LvOsTranslate)
-# define LvMac 1                /* macos: mksys's xnu leaves, a mach-o's kernel */
 # define LvDfly 1               /* dragonfly, x64 alone: its own leaves in mksys */
 #endif
 #if defined(__ARM_EABI__) || defined(__i386__)
@@ -932,21 +931,10 @@ static int __love_tbsdn(long n) {
   return n == NR_clock_gettime || n == NR_nanosleep || n == NR_ppoll || n == NR_pselect6
       || n == NR_utimensat; }
 #endif
-#ifdef LvMac
-/* dyld's exe: xnu's unix call n through libSystem, LvNoDoor where none answers (os.c) */
-#define LvNoDoor (-0x7fffffffL)
-extern long __love_door(long n, long a, long b, long c, long d, long e, long f);
-extern long __love_macclock(int ck, struct timespec *ts);   /* LvNoDoor without libSystem */
-extern unsigned long __love_macslide(void);
-struct __mac_osigact;
-extern long __love_macsigact(long sig, struct __mac_osigact const *a, struct __mac_osigact *old);
-#endif
 /* the syscall path, one copy in os.c: __love_call translates canonical numbers, __love_fb
  * takes a kernel's own; both answer a parked BSD error as its canonical errno */
 long __love_call(long n, long a, long b, long c, long d, long e, long f),
      __love_fb(long n, long a, long b, long c, long d, long e, long f);
-/* xnu's unix calls answer in their class: the BSD number with this bit */
-#define LvMacUnix 0x2000000L
 #if defined(__ARM_EABI__) || defined(__i386__)
 static long __love_fb8(long n, long a, long b, long c, long d, long e, long f, long g, long h) {
   long r = __love_sys8(n, a, b, c, d, e, f, g, h);
@@ -1097,13 +1085,13 @@ struct __fb_msghdr {                  /* BOTH BSDs: int-wide lengths, 48 bytes (
   int flags;
 };
 /* a BSD's cmsg: the 12-byte head (len level type, all ints), its data at the head rounded
- * up to the kernel's alignment -- 8 on 64-bit and netbsd's arm, 4 on i386, freebsd's arm and macos */
+ * up to the kernel's alignment -- 8 on 64-bit and netbsd's arm, 4 on i386 and freebsd's arm */
 #ifdef __ARM_EABI__
 static unsigned long __love_cmh(void) { return __love_osv == 3 ? 16 : 12; }
 static unsigned long __love_cma(void) { return __love_osv == 3 ? 8 : 4; }
 #else
-static unsigned long __love_cmh(void) { return sizeof(long) == 8 && __love_osv != 4 ? 16 : 12; }
-static unsigned long __love_cma(void) { return __love_osv == 4 ? 4 : sizeof(long); }   /* macos aligns on 4 */
+static unsigned long __love_cmh(void) { return sizeof(long) == 8 ? 16 : 12; }
+static unsigned long __love_cma(void) { return sizeof(long); }
 #endif
 struct __fb_termios {                 /* 44 bytes: 4 flag words, 20 chars, 2 speeds, no c_line */
   unsigned int c_iflag, c_oflag, c_cflag, c_lflag;
@@ -1213,6 +1201,17 @@ struct __df_stat {                    /* 128 bytes: a 32-bit dev and nlink, mode
 #if defined(LvOsTranslate) && defined(__x86_64__)
 _Static_assert(sizeof(struct __df_stat) == 128, "dragonfly's stat is 128 bytes");
 #endif
+struct __df_kevent {                  /* 32 bytes: freebsd's head with no ext */
+  unsigned long ident;
+  short filter;
+  unsigned short flags;
+  unsigned int fflags;
+  long data;
+  void *udata;
+};
+#if defined(LvOsTranslate) && defined(__x86_64__)
+_Static_assert(sizeof(struct __df_kevent) == 32, "dragonfly's kevent is 32 bytes");
+#endif
 struct __df_dirent {                  /* getdirentries' record: name at 16, reclen its own sum */
   unsigned long long ino;
   unsigned short namlen;
@@ -1224,63 +1223,10 @@ extern void __love_dfstat(struct __df_stat const *f, struct stat *st);
 #ifdef LvNbTramp
 extern void __love_nb_sigtramp(void);   /* mksys: the ucontext register; setcontext */
 #endif
-/* ---- the fourth kernel: macos (xnu), the only one a mach-o meets. crt0 says so
- * (osv 4) and nothing is probed. its unix calls are the classic BSD band in a
- * class of their own (LvMacUnix); signals, sa flags, the siginfo head, termios
- * bits and msghdr are freebsd's. its own: these records, AT_FDCWD -2 and the AT_
- * bits, the calls it never had (clock_gettime, nanosleep, pipe2, getcwd,
- * utimensat), fork and pipe answering in two registers, and a userland sigtramp
- * that hands sigreturn a token. */
-struct __mac_stat {                   /* stat64, 144 bytes: a birth time after ctime */
-  int dev;
-  unsigned short mode, nlink;
-  unsigned long long ino;
-  unsigned int uid, gid;
-  int rdev;
-  struct timespec atim, mtim, ctim, btim;
-  long long size, blocks;
-  int blksize;
-  unsigned int flags, gen;
-  int lspare;
-  long long qspare[2];
-};
-struct __mac_dirent {                 /* getdirentries64's record: namlen before type */
-  unsigned long long ino, seekoff;
-  unsigned short reclen, namlen;
-  unsigned char type;
-  char name[1024];
-};
-struct __mac_sigact { void *h, *tramp; unsigned int mask; int flags; };   /* the tramp rides in.. */
-struct __mac_osigact { void *h; unsigned int mask; int flags; };          /* ..and not back out */
-struct __mac_kevent {                 /* 32 bytes: freebsd's head with no ext */
-  unsigned long ident;
-  short filter;
-  unsigned short flags;
-  unsigned int fflags;
-  long data;
-  void *udata;
-};
-struct __mac_termios {                /* freebsd's bits in long-wide words: 72 bytes */
-  unsigned long c_iflag, c_oflag, c_cflag, c_lflag;
-  unsigned char c_cc[20];
-  unsigned long c_ispeed, c_ospeed;
-};
-#ifdef LvMac
-_Static_assert(sizeof(struct __mac_stat) == 144, "macos's stat64 is 144 bytes");
-_Static_assert(sizeof(struct __mac_termios) == 72, "macos's termios is 72 bytes");
-_Static_assert(sizeof(struct __mac_kevent) == 32, "macos's kevent is 32 bytes");
-extern long __love_macfork(void);
-extern long __love_macpipe(void);          /* the ends as one word, the second high */
-extern void __love_mac_sigtramp(void);
-#endif
 #ifdef LvDfly
 extern long __love_dfpipe2(long fl);       /* dragonfly's pipe2: the ends as one word, the second high */
 #endif
-extern void __love_macstat(struct __mac_stat const *f, struct stat *st);
-extern void __love_macsofl(int fd, long t);   /* SOCK_CLOEXEC/NONBLOCK, by fcntl */
-extern int __love_bsdat(long n, long *w);   /* an *at call's args, made xnu's or dragonfly's: 1 if it was one */
-extern void __love_tiomac(struct __fb_termios const *f, struct __mac_termios *m),
-            __love_tiounmac(struct __mac_termios const *m, struct __fb_termios *f);
+extern int __love_bsdat(long n, long *w);   /* an *at call's args, made dragonfly's: 1 if it was one */
 
 #if defined(__aarch64__) || defined(__riscv)
 /* the probe's leaves: netbsd/aarch64 reads the svc immediate and SIGSYSes the register
