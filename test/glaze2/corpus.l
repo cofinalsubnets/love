@@ -58,7 +58,7 @@
    (sclam ix ns bn t n) (: k #t
      ; the shortest surface ending so: a longer one may be a merged curry, (x \ y \ y) for (y \ y)
      m (foldl (a \ u \ (#u >= k && (a == () || #u < #a) && drop (#u - k) u = t ? u a)) () (peep ix (lastp t) ()))
-     (? (m == ()) (bump 'miss)
+     (? (m == ()) (: _ (bump 'miss) (say err ("G2 scope miss: " + cut (show t) + "\n")))
         (: e1 (sort (foldl (a \ i \ uni a (capi ns bn n i)) () (take (#m - k) m)))
            co (sort (capm n ()))
            (e1 = co ? (bump 'match)
