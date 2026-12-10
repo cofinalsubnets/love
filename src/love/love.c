@@ -84,15 +84,19 @@ struct g *defv(struct g *g, char const *nm) {
 
 // the nif registry and def1, its name table: generated from nifs.l -- edit that, not nifs.h
 #include "nifs.h"
-// the group lane's park, glaze.l's gpark as bytes: out/lib/gpark_gen.h, laid by gpark.l on love0,
-// which never glazes and goes without
+// the group lane's park and the glaze's tally, glaze.l's gpark and gtally as bytes: out/lib/gpark_gen.h,
+// laid by gpark.l on love0, which never glazes and goes without
 #if !defined(Love0) && (defined(__x86_64__) || defined(__aarch64__) || (defined(__riscv) && (!defined(__riscv_xlen) || __riscv_xlen == 64)))
 #define GparkSym "love_gpark"
+#define GtallySym "love_gtally"
 #include "gpark_gen.h"
 extern char const love_gpark[];
 #define GparkAt ((word) love_gpark)
+extern char const love_gtally[];
+#define GtallyAt ((word) love_gtally)
 #else
 #define GparkAt ((word) 0)
+#define GtallyAt ((word) 0)
 #endif
 
 static lvm(_lvm_yield_c) { return Pack(g), g; }
@@ -181,7 +185,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
  g->reach[ReachNom] = (word) lvm_nom, g->reach[ReachMint] = (word) lvm_sym, g->reach[ReachGem] = (word) lvm_gembox;
  g->reach[ReachCask] = (word) lvm_cask, g->reach[ReachDrive] = (word) callout_drive, g->reach[ReachResume] = (word) callout_resume;
  g->fair = 64, g->ticks = 0, g->reach[ReachCur] = (word) lvm_cur, g->reach[ReachUnc] = (word) lvm_unc, g->reach[ReachGap] = map_gap;
- g->reach[ReachFair] = (word) callout_fair, g->reach[ReachSetcup] = (word) callout_setcup, g->reach[ReachPark] = GparkAt;
+ g->reach[ReachFair] = (word) callout_fair, g->reach[ReachSetcup] = (word) callout_setcup, g->reach[ReachPark] = GparkAt, g->reach[ReachTally] = GtallyAt;
  // book + macro maps, then the main task thread
  if (ok(g = map_new(g)) && ok(g = map_new(g)) && ok(g = have(g, 9))) {
   union u *M = bump(g, 9);            // sp[0]=macro, sp[1]=book
