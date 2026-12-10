@@ -169,8 +169,9 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ;   order. the door, tty and line editor words (udoor uopt ttytake sgr edln ..) are cli's;
 ;   read/reads parse (a first form, every form) and load runs a port's forms; all base, beside show
 ; - cap/cup are total: <() = >() = (); (= a b) across types answers 0, never dies
+; - equal lambdas may be ==: love is free to merge equivalent code. a unique name is a mint
 ; - trays (@(..), iota): every numeric word is elementwise with broadcast, = and != too;
-;   a whole question is a reduction -- aall/aany of a mask, net/prod/amax/amin of a tray --
+;   a whole question is a reduction -- all id or any id of a mask, net/prod/amax/amin of a tray --
 ;   and max/min are the binary pair. abs is elementwise, norm a tray's L2 norm; floor and int take a float
 ;   tray to an int tray; peep by a tray of indices gathers, a miss the default
 
@@ -236,9 +237,10 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/love/holo/mips.l`, `src/love/holo/decode.l`, `test/holo/mipsrun.l`, `test/holo/mipscodec.l`, `test/holo/mipslink.l`, `test/holo/mipsrel.c`, `test/holo/mipsrela.s`, `test/holo/mipsrelg.s`, `test/holo/mipsrelb.c`, `test/holo/mipsrelm.c`, `test/holo/mipstp.c`, `test/gate/mips.sh` -> `test_mips` `test_ccmips`
 - `src/apps/sb/*` -> `test_sb`
 - `src/apps/roster.l` -> `test_roster`
-- `src/apps/uu.l`, `test/proof/uu/*`, `src/love/boot/prel.l` -> `test_uuproof`
+- `src/apps/uu.l`, `test/proof/uu/*`, `src/love/boot/prel.l`, `src/tools/spec2uu.l`, `test/spec.l` -> `test_uuproof`
 - `src/apps/hearts/*`, `test/gate/hearts-objtool.sh` -> `test_hearts` `test_hearts_boot` `test_hearts_objtool` `test_hearts_x64`
 - `src/inle/a64/*`, `src/inle/mkboot.l`, `src/tools/kflat.l` -> `test_kernel_rpi3`
+- `src/inle/x64/vmx.c`, `test/kernel/vmx.l` -> `test_kernel_vmx`, which boots on a `vt-x` host
 - `test_teensy41_board` `test_ch32v203_board` `test_mips_router` `test_avr328p_board` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
 <!-- /lanes -->
 

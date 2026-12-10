@@ -1,6 +1,6 @@
 ; src/apps/hearts/image.l -- rung 0's image: a GPT disk for qemu virt (a64). the disk:
 ;   1 ESP (FAT32): love's boot menu -- EFI/BOOT/BOOTAA64.EFI (src/inle/uefi/loader.c), love.elf,
-;     love.stay, love.cmd, boot.l -- and the Image it starts
+;     love.cmd, boot.l -- and the Image it starts
 ;   2 root (squashfs, deflated), 3 data (ext4)
 ; a root: love as /bin/love, helm's script as init (/bin/helm), src/apps/hearts/dev.l and app.l.
 ; the parts lie back to back from 1 MiB, each `at` where the one before it ends.
@@ -95,7 +95,7 @@
    r1 (sqfs-make (root love "v1") stamp 'zlib)
    rsz (32 * mib)
    _ (#r1 <= rsz * 512 || gone "the root outgrows its part")
-   esp (fatimg (128 * mib) [["EFI/BOOT/BOOTAA64.EFI" efi] ["love.elf" kelf] ["love.stay" "stay\n"]
+   esp (fatimg (128 * mib) [["EFI/BOOT/BOOTAA64.EFI" efi] ["love.elf" kelf]
                             ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" bootl] ["Image" image]])
    data (ext4-image (ext4-make 16384 (made "data") (made "data hash") stamp) 16384)
    ps [["esp" esp-type mib (128 * mib) esp]

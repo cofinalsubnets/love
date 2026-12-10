@@ -11,8 +11,8 @@
    (fc-n f c) (net (f = c))
    (fc-by k vs ts) (: _ (setenv "LOVE_THREADS" k) f (facets 512 320 7 fc-id vs ts () ())
                       _ (setenv "LOVE_THREADS" ()) f)
-   (fc-shared vs ts) (: f1 (fc-by "1" vs ts) (aall (f1 = fc-by "2!" vs ts) && aall (f1 = fc-by "8!" vs ts)))
-   (fc-flatten fl) (shape fl = [48] && aall (fl = peep ab (iota 48) 0))
+   (fc-shared vs ts) (: f1 (fc-by "1" vs ts) (all id (f1 = fc-by "2!" vs ts) && all id (f1 = fc-by "8!" vs ts)))
+   (fc-flatten fl) (shape fl = [48] && all id (fl = peep ab (iota 48) 0))
    red 16711680 blue 255
    ; the screen as two halves, red and blue, and the same drawn blue first
    sq (fc-g [(fc-vx -1 -1 0 0 0 1 0 0) (fc-vx 1 -1 0 0 0 1 0 0) (fc-vx 1 1 0 0 0 1 0 0)
@@ -152,14 +152,14 @@
       (fc-n (fc-under [[0 1 2 -1]] [[3 4 5 -1]]) blue = 16) (fc-n (fc-under [[3 4 5 -1]] [[0 1 2 -1]]) blue = 16)
       (fc-n (fc-under [] []) 7 = 16) (fc-n (fc-under [[3 4 5 -1]] []) red = 16)
       ; lace: row i the i-th of each column, a number in every row; () on a ragged or odd column
-      (lace [@(1 2) 5 @(3.5 4)] @ x (shape x = [6] && aall (x = @(1.0 5.0 3.5 2.0 5.0 4.0))))
-      (lace [@(7) (70 2)] @ x (shape x = [2] && aall (x = @(7.0 1.1805916207174113e21))))
+      (lace [@(1 2) 5 @(3.5 4)] @ x (shape x = [6] && all id (x = @(1.0 5.0 3.5 2.0 5.0 4.0))))
+      (lace [@(7) (70 2)] @ x (shape x = [2] && all id (x = @(7.0 1.1805916207174113e21))))
       (lace [@(1 2) @(1 2 3)] = ()) (lace [@(1 2) 'a] = ())
       ; edge, 256: of the second colour 0.5 + u, 0 to 1; without it all of it
       (fc-n (edged -5 288.0) blue = 16) (fc-n (edged 5 288.0) (red | blue) = 16) (fc-n (edged -5 32.0) (red | blue) = 16)
       ; abut: trays laid one after another, as floats
-      (abut [@(1 2) @() @(3.5)] @ x (shape x = [3] && aall (x = @(1.0 2.0 3.5)))) (abut [@(1) 'a] = ())
+      (abut [@(1 2) @() @(3.5)] @ x (shape x = [3] && all id (x = @(1.0 2.0 3.5)))) (abut [@(1) 'a] = ())
       ; mix-quads: x at each quad's points, its corners named by C and weighed by W
       (mix-quads @(1.0 10.0 100.0) [@(0 1) @(1 2)] [@(1.0 0.5) @(0.0 0.5)] @(1 0)
-       @ x (shape x = [4] && aall (x = @(10.0 55.0 1.0 5.5))))
+       @ x (shape x = [4] && all id (x = @(10.0 55.0 1.0 5.5))))
       (mix-quads @(1.0) [@(0)] [@(1.0)] @(1) = ()) (mix-quads @(1.0) [@(1)] [@(1.0)] @(0) = ())))

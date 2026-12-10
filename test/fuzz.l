@@ -113,8 +113,8 @@
                                                (: a (fz-rep n fz-elem st) b (fz-rep n fz-elem >a)
                                                   ([(star-tray [n] <a) (star-tray [n] <b)] . >b))))))
 (test
- (fz-ok 250 40 fz-arrpair (v \ aall (<v + <>v = <>v + <v)))
- (fz-ok 250 41 fz-arrpair (v \ aall (<v * <>v = <>v * <v)))
+ (fz-ok 250 40 fz-arrpair (v \ all id (<v + <>v = <>v + <v)))
+ (fz-ok 250 41 fz-arrpair (v \ all id (<v * <>v = <>v * <v)))
  (fz-ok 250 42 fz-arrpair (v \ +(<v + <>v) = +<v + +<>v)))
 
 ; ---- strings ----

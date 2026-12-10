@@ -99,9 +99,9 @@ build() {
   moon $f-caller; a=$?; moon $f-callee; b=$?
   case "$a$b" in
     00) ;;
-    01) /usr/bin/grep -q "no lane for this va_arg on $t" $f-callee.err && echo "$3refuse $2" || echo "other $1 `tail -n1 $f-callee.err`"; return ;;
-    11) /usr/bin/grep -q 'no lane for' $f-caller.err && /usr/bin/grep -q 'no lane for' $f-callee.err && echo "$3pass $2" || echo "other $1 `tail -n1 $f-callee.err`"; return ;;
-    10) /usr/bin/grep -q 'no lane for' $f-caller.err && echo "$3pass $2" || echo "other $1 `tail -n1 $f-caller.err`"; return ;;
+    01) /usr/bin/grep -q "$t: no va_arg of this type" $f-callee.err && echo "$3refuse $2" || echo "other $1 `tail -n1 $f-callee.err`"; return ;;
+    11) /usr/bin/grep -q "$t: no " $f-caller.err && /usr/bin/grep -q "$t: no " $f-callee.err && echo "$3pass $2" || echo "other $1 `tail -n1 $f-callee.err`"; return ;;
+    10) /usr/bin/grep -q "$t: no " $f-caller.err && echo "$3pass $2" || echo "other $1 `tail -n1 $f-caller.err`"; return ;;
     *) echo "other $1 $a$b `cat $f-caller.err $f-callee.err | tail -n1`"; return ;;
   esac
   for p in gcc clang; do

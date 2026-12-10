@@ -101,7 +101,7 @@ echo "  t32: --emit-relocs refused up front, naming the split immediate"
 LOVE_NO_IMAGE= "$m" mooncc -Ttext 0x0 --emit-relocs -o "$d/no64.elf" "$d/rel.c" \
   > "$d/no64.err" 2>&1 \
   && fail "x64 took --emit-relocs, which lays no table there"
-grep -q -- "--emit-relocs is the arm32 lane" "$d/no64.err" \
+grep -q -- "no --emit-relocs" "$d/no64.err" \
   || fail "x64 refused for the wrong reason: $(cat "$d/no64.err")"
 echo "  x64: --emit-relocs refused as a flag the seat has no answer for"
 

@@ -299,11 +299,11 @@
  (3 = $(galaxy 2 [(3 ~ 4) (0 ~ 0)])) ((0.0 ~ 8.0) = (net (galaxy 2 [(3 ~ 4) (-3 ~ 4)]))))
 (test
  (twin (star-tray '(2 2) '(1 2 3 4)) (star-tray '(2 2) '(5 6 7 8)) @ m
-  (aall (re m = star-tray '(2 2) '(1 2 3 4)) && aall (im m = star-tray '(2 2) '(5 6 7 8))
-      && aall (m = twin (re m) (im m)) && '(2 2) = shape (re m)         ; the parts rebuild the whole
+  (all id (re m = star-tray '(2 2) '(1 2 3 4)) && all id (im m = star-tray '(2 2) '(5 6 7 8))
+      && all id (m = twin (re m) (im m)) && '(2 2) = shape (re m)         ; the parts rebuild the whole
       && gem-tray = tier (re m) && gem-tray = tier (im m)))
- (aall ((re @(1 2 3)) = @(1 2 3))) (star-tray = (tier (re @(1 2 3))))     ; a real tray is its own re,
- (aall ((im @(1 2 3)) = @(0 0 0))) (star-tray = (tier (im @(1.5 2.5))))   ; and its im is 0, shaped
+ (all id ((re @(1 2 3)) = @(1 2 3))) (star-tray = (tier (re @(1 2 3))))     ; a real tray is its own re,
+ (all id ((im @(1 2 3)) = @(0 0 0))) (star-tray = (tier (im @(1.5 2.5))))   ; and its im is 0, shaped
  ("@()" = show (re (twin-tray '(0) 0))) ("@()" = show (im @()))           ; an empty tray stays a tray
  !(re (top-tray '(2) 0)) !(im (top-tray '(2) 0)))                         ; an object tray is no number
 
@@ -311,8 +311,8 @@
 ; (galaxy shape [elem..]) infers; @(..) rank-1 literal; (iota n) 0..n-1. an array is rank >= 1 at any
 ; tally, so @(5) is an array; a rank-0 point is its scalar. empties stay arrays, carrying the units.
 ; + - * // < = and the bitwise five broadcast numpy-style (`/` goes r on one inexact cell); `=` and
-; `<` answer 0/1 masks and aall/aany ask the whole question; a shape mismatch or a non-numeric
-; operand reads 0. reduce net/prod/amax/amin/aall; inner (+.x), outer (o.x).
+; `<` answer 0/1 masks and all id/any id ask the whole question; a shape mismatch or a non-numeric
+; operand reads 0. reduce net/prod/amax/amin/all id; inner (+.x), outer (o.x).
 ; the width law: the representation picks the regime, not the operator. a star's + - * // % grow
 ; exact; a z-tray's cells are machine words, so they wrap and a big truncates in. on a tray the
 ; bitwise five are the word lane and refuse a gem or object tray whole. an object tray boxes its
@@ -320,39 +320,39 @@
 (test
  (6 = #(star-tray '(2 3) 0)) (2 = rank (star-tray '(2 3) 0)) ('(2 3) = shape (star-tray '(2 3) 0))
  (star-tray = (tier (star-tray '(2 3) 0))) (20 = (peep @(10 20 30) 1 -1)) (-1 = (peep @(10 20 30) 9 -1))
- (3 = (peep (star-tray '(2 2) '(1 2 3 4)) '(1 0) -1)) (@(11 22 33) = @(1 2 3) + @(10 20 30))
- (@(2 4 6) = @(1 2 3) * 2) (gem-tray = (tier ((star-tray '(2) 0) + 1.5))) (star-tray = (tier ((star-tray '(3) 0) < 1)))
- (60 = (net @(10 20 30))) (30 = (amax @(10 30 20))) (5 = (net 5)) (aall (1 < 2))
- (@(0 1 2) = (iota 3)) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))   ; iota: jot's range as a z-array
- (aall (@(2.0 3.0) = ((1 / 2) @(4.0 9.0)))) (@(3.5 5.5) = @(7 11) / 2) (@(3 5) = @(7 11) // 2)
- (@(4 6) = @(8 12) / 2) !(star-tray '(3) 0) ("@(10 20 30)" = show @(10 20 30))
- (aall (@(10 20 30) = (galaxy 3 [10 20 30]))) !(@(1 2 3) + @(1 2))
+ (3 = (peep (star-tray '(2 2) '(1 2 3 4)) '(1 0) -1)) (all id (@(11 22 33) = @(1 2 3) + @(10 20 30)))
+ (all id (@(2 4 6) = @(1 2 3) * 2)) (gem-tray = (tier ((star-tray '(2) 0) + 1.5))) (star-tray = (tier ((star-tray '(3) 0) < 1)))
+ (60 = (net @(10 20 30))) (30 = (amax @(10 30 20))) (5 = (net 5)) (all id (1 < 2))
+ (all id (@(0 1 2) = (iota 3))) (star-tray = (tier (iota 3))) !(iota 0) !(iota -1) (4950 = (net (iota 100)))   ; iota: jot's range as a z-array
+ (all id (@(2.0 3.0) = ((1 / 2) @(4.0 9.0)))) (all id (@(3.5 5.5) = @(7 11) / 2)) (all id (@(3 5) = @(7 11) // 2))
+ (all id (@(4 6) = @(8 12) / 2)) !(star-tray '(3) 0) ("@(10 20 30)" = show @(10 20 30))
+ (all id (@(10 20 30) = (galaxy 3 [10 20 30]))) !(@(1 2 3) + @(1 2))
  (0 = (@(1 2 3) = @(1 2))) (0 = ('sym = @(1 2 3))) (0 = ("ab" = @(1 2)))   ; a shape/kind mismatch is 0
- (aall (@(1 2 3) = @(1 2 3))) !(aall (@(1 2 3) = @(1 2 9)))                ; `=` is a mask; aall asks the whole question
- (tray? (@(1 2 3) = @(1 2 9))) (aany (@(1 2 3) = @(1 2 9)))
- (@(1 2) = (gem-tray '(2) '(1.0 2.0)))                                     ; ..across tiers, like (= 5 5.0)
- (0 = (net (star-tray '(0) 0))) (1 = (prod (star-tray '(0) 0))) (aall (star-tray '(0) 0))
+ (all id (@(1 2 3) = @(1 2 3))) !(all id (@(1 2 3) = @(1 2 9)))                ; `=` is a mask; all id asks the whole question
+ (tray? (@(1 2 3) = @(1 2 9))) (any id (@(1 2 3) = @(1 2 9)))
+ (all id (@(1 2) = (gem-tray '(2) '(1.0 2.0))))                                     ; ..across tiers, like (= 5 5.0)
+ (0 = (net (star-tray '(0) 0))) (1 = (prod (star-tray '(0) 0))) (all id (star-tray '(0) 0))
  ("@()" = show (star-tray '(0) 0)) (0 = #((star-tray '(0) 0) + 1))
  (32 = (inner @(1 2 3) @(4 5 6))) (star-tray = (tier (outer @(1 2) @(3 4))))   ; +.x dot; o.x outer
  ; the width law: a galaxy's cells are machine words, so its arithmetic wraps
- (@(8 9) = (@(3 4) + ((200 2) + 5)))              ; a big truncates into the cell
+ (all id (@(8 9) = (@(3 4) + ((200 2) + 5))))              ; a big truncates into the cell
  (star-tray = (tier (@(3 4) + (200 2))))          ; ..and never leaves the tray band
  (sun? (3 + (200 2)))                             ; the star lane grows exact instead
  (galaxy '(2) [(200 2) (200 2)] @ o                  ; ..as does an object tray
-  (aall (o = ((o + (galaxy '(2) [1 1])) - (galaxy '(2) [1 1])))))
+  (all id (o = ((o + (galaxy '(2) [1 1])) - (galaxy '(2) [1 1])))))
  (word ? ("@(infinity infinity)" = show (@(1.0e308 1.0e308) * @(10.0 10.0))) 1)    ; a gem-tray saturates, never wraps
- (word ? (@(-9223372036854775808 0) = (@(9223372036854775807 0) + @(1 0))) 1)   ; max+1 -> min
- (word ? (@(9223372036854775807 0) = (@(-9223372036854775808 0) - @(1 0))) 1)   ; ...min-1 -> max
+ (word ? (all id (@(-9223372036854775808 0) = (@(9223372036854775807 0) + @(1 0)))) 1)   ; max+1 -> min
+ (word ? (all id (@(9223372036854775807 0) = (@(-9223372036854775808 0) - @(1 0)))) 1)   ; ...min-1 -> max
  ; the bitwise five broadcast too -- the word lane, elementwise
- (@(240 19) = (@(255 16) ^ @(15 3))) (@(15 0) = (@(255 16) & @(15 3))) (@(12 6) = (@(8 4) | @(4 2)))
- (@(8 16 24) = (@(1 2 3) << 3)) (@(4 -4) = (@(8 -8) >> 1))       ; >> stays arithmetic per cell
- (@(240 252) = (255 ^ @(15 3))) (@(2 16) = (@(1 1) << @(1 4)))   ; a star broadcasts; counts can be per-cell
- (@(10 -1 0 0) = (@(5 -5 1 -1) >> @(-1 70 70 -70))) (@(0 -1 0) = (@(1 -1 3) << @(70 -1 -2)))   ; a count past the
- (@(-2 2) = (@(-8 8) >> 2)) (@(5 6) = (@(6 5) ^ @(3 3))) (@(2 1) = (@(6 5) & 3)) (@(13 14) = (12 | @(1 2)))  ; word empties; < 0 turns
+ (all id (@(240 19) = (@(255 16) ^ @(15 3)))) (all id (@(15 0) = (@(255 16) & @(15 3)))) (all id (@(12 6) = (@(8 4) | @(4 2))))
+ (all id (@(8 16 24) = (@(1 2 3) << 3))) (all id (@(4 -4) = (@(8 -8) >> 1)))       ; >> stays arithmetic per cell
+ (all id (@(240 252) = (255 ^ @(15 3)))) (all id (@(2 16) = (@(1 1) << @(1 4))))   ; a star broadcasts; counts can be per-cell
+ (all id (@(10 -1 0 0) = (@(5 -5 1 -1) >> @(-1 70 70 -70)))) (all id (@(0 -1 0) = (@(1 -1 3) << @(70 -1 -2))))   ; a count past the
+ (all id (@(-2 2) = (@(-8 8) >> 2))) (all id (@(5 6) = (@(6 5) ^ @(3 3)))) (all id (@(2 1) = (@(6 5) & 3))) (all id (@(13 14) = (12 | @(1 2))))  ; word empties; < 0 turns
  !(@(5 6) | ())                                                  ; ..and () is absent here too
  (() = (@(1.5 2.5) ^ @(1 1)))                                    ; a gem tray is not the word lane
  (() = ((galaxy '(2) [(200 2) (200 2)]) & @(255 255)))              ; ..nor an object tray
- (@(1 3 5 7 9) @ m (aall (@(0 1 1 1 0) = ((m > 2) & (m < 8)))))  ; masks combine
+ (@(1 3 5 7 9) @ m (all id (@(0 1 1 1 0) = ((m > 2) & (m < 8)))))  ; masks combine
  (inner (star-tray '(2 3) '(1 2 3 4 5 6)) (star-tray '(3 2) '(7 8 9 10 11 12)) @ M    ; 2x2 matmul
   (('(2 2) = (shape M)) && 154 = (peep M '(1 1) 0))) !(inner @(1 2 3) @(1 2))
  ; a tray is immutable: pin answers a fresh one
@@ -377,6 +377,8 @@
  (20 = <>(assoc 2 [[1 10] [2 20]])) ('(1 2) = (take 2 '(1 2 3 4))) ('(3 4) = (drop 2 '(1 2 3 4)))
  (3 = (last '(1 2 3))) ('(1 2) = (init '(1 2 3))) (elem 3 '(1 2 3)) !(elem 9 '(1 2 3))
  (all (x \ 0 < x) '(1 2 3)) (any (x \ 2 < x) '(1 2 3))
+ (all (x \ 0 < x) @(1 2 3)) (any (x \ 2 < x) @(1 2 3)) !(all (x \ 1 < x) @(1 2 3))   ; a tray's cells
+ (all (c \ 96 < c) "abc") (any (c \ c = 98) "abc") !(any (c \ c = 100) 'abc)       ; a text's bytes, as chars reads them
  (7 = ('(7 8 9) 0)) (9 = ('(7 8 9) 2)) !('(7 8 9) -1) !('(7 8 9) 9)   ; a charm indexes; a negative is out of range
  !('(7 8 9) 3) !('(7 8 9) -4) !('(7 8 9) 'x) !('(7 8 9) ())        ; out of range, and every non-index operand, is ()
  ('(1 2 3 4) = ('(1 2) '(3 4))) (('(1 2) '(3 4)) = '(1 2) + '(3 4))              ; a chain juxtaposes: the append, agreeing with +
@@ -411,8 +413,9 @@
  ((mint 0) < 0)                                                                     ; every symbol sits below the numbers
  (: a (mint 0) b (mint 0) t {} (pin t a 1, pin t b 2,
                                         1 = t a && 2 = t b && 2 = #t)) ; distinct mints are distinct map keys
- (97 = ("abc" 0)) (294 = $"abc") (3 = #"abc") (4 = $3.9) (0 = $-3.9) (aall (abs @(-3 4) = @(3 4))) (5.0 = (norm @(3 4)))
+ (97 = ("abc" 0)) (294 = $"abc") (3 = #"abc") (4 = $3.9) (0 = $-3.9) (all id (abs @(-3 4) = @(3 4))) (5.0 = (norm @(3 4)))
  !(string 0) !!(string 1) (1 = #(string 0))          ; a NUL nets nothing, but (string 0) holds one byte
+ ("," = string 300) ("A" = string 65) ("-42" = show -42) ("(1 -2 3)" = show '(1 -2 3))   ; a low byte; signed decimals
  !(snip ("a" + 0) 1 2) (97 = $("a" + 0))        ; ..an all-NUL text is nothing
  ("bidden" = (snip "forbidden planet" 3 9)) !("hi" 9)
  ; an empty answer keeps its kind; only a non-text input answers 0

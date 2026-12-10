@@ -56,7 +56,7 @@
         = [['wall 0] ['floor 0] ['ceiling 0]])
        (map (t \ t 'name) (two 'textures) = [0 1]) (two 'brushes 1 'skin = [['wall 0] ['floor 1]])
        ; ..each face drawn with the texture its skin names: moss on the second room's floor
-       (: ts (world-new 8 8 two "" 'sc 'chunks 0 'pk 'tris) (aany (peep ts (iota (#ts // 4) * 4 + 3) -1 = 1)))
+       (: ts (world-new 8 8 two "" 'sc 'chunks 0 'pk 'tris) (any id (peep ts (iota (#ts // 4) * 4 + 3) -1 = 1)))
        (has? (lv "(skin {'walls (texture 32 32 1 '((fill 1) (stripes 4 2 (grey 0.5))))} (room [0 0 0] [2 2 2]))")
              "got (stripes 4 2 (grey 0.5)) want (stripes every w slant PAINT)")
        (has? (lv "(skin {'walls (texture 32 32 0 '((fill 1)))} (room [0 0 0] [2 2 2]))") "(texture width height metres LAYERS)")
@@ -639,7 +639,7 @@
  (test (#(hi 0) = 6) (#(sp 0) = 6) (hi 1 < sp 1) (0 < s 'tube 'n) (0 < s 'halo 'n) (two? (s 'lamp 'at))
        (all (p \ p 2 < 0.0) (s 'lamp 'at)) (s 'w = 0.3 * hi 1)
        ; ..its halo level with the tubes, off the wall
-       (aall (abs (s 'halo 'cols 2 + 0.0505) < 1e-9))))
+       (all id (abs (s 'halo 'cols 2 + 0.0505) < 1e-9))))
 ; a halo: a disc a point, its vertices all there and their u v the offsets the eye turns them by,
 ; its colour whole in the middle and none at the rim
 (: h (mesh-halo [[1.0 2.0 3.0] [0.0 0.0 0.0]] 0.5 [1.0 0.0 0.0]) vs (h 0) n (#vs // 2) (r v) (sqrt (v 3 * v 3 + v 4 * v 4))
@@ -936,7 +936,7 @@
    far (filter (k \ csc 'chunks k 'lo 2 > 10.0) ^#(csc 'chunks)) ce [1.0 1.6 2.0]
    (cut th) (sort (keys (cells-seen csc (mesh-eye 40 24 ce th 0.0 0.0 1.5 0.05 60.0) ce)))
    (same th) (: _ (pins cst 'px 1.0 'pz 2.0 'th th 'sky-memo ()) a (world-pens cst) c (csc 'cells)
-               _ (pin csc 'cells ()) b (world-pens cst) _ (pin csc 'cells c) (aall (a = b)))
+               _ (pin csc 'cells ()) b (world-pens cst) _ (pin csc 'cells c) (all id (a = b)))
    cwr (world-new 8 8 (lv "(surface 'torus 40 20) (room [0 0 2] [3 3 6]) (room [37 0 2] [40 3 6]) (start [1 0 4] 90 0)") "")
  (test (#cc = 4) (to 0 = [2]) (to 1 = [2]) (to 2 = [0 1]) (to 3 = ()) (two? far)
        (all (th \ two? (cut th) && !(any (k \ elem k far) (cut th))) [0.0 1.6 3.2 4.7]) (all same [0.0 1.6 3.2 4.7])

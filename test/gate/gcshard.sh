@@ -72,8 +72,8 @@ egg="env LOVE_NO_IMAGE=1"
 pre="test/00-init.l test/spec.l test/uu.l"
 fin=test/zz-fin.l
 # the texts vc.l lays stand in out/uu, each at its basename's place
-ls out/uu/*.l > /dev/null 2>&1 || fail "no laid texts in out/uu (make uuvc)"
-ls test/*.l out/uu/*.l | awk -F/ '{ print $NF, $0 }' | LC_ALL=C sort | awk '{ print $2 }' \
+ls out/uu/*vc.l > /dev/null 2>&1 || fail "no laid texts in out/uu (make uuvc)"
+ls test/*.l out/uu/*vc.l | awk -F/ '{ print $NF, $0 }' | LC_ALL=C sort | awk '{ print $2 }' \
   | grep -v -e '/00-init\.l$' -e '/spec\.l$' -e '/uu\.l$' \
   -e '/glaze-x86\.l$' -e '/glaze-hook\.l$' -e '/glaze-tail\.l$' -e '/zz-fin\.l$' > $w/rest
 mark='(do (putc 10) (puts "@@gcshard ") (putx (clock test_t0)) (putc 10))'

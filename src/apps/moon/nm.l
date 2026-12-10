@@ -429,7 +429,10 @@
                                      _ [f])) + go u)
                      ())
        (x86? g ? (go (dlflo go fs))
-          (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]] _ [f])) fs)))
+          (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]]
+                            ; avr's byte literal rides as the immediate
+                            (['imul d a k] && av? g && p2 k) [['mov d a] ['shl d (lg k)]]
+                            _ [f])) fs)))
    ; a wide literal or an address a loop makes again each time round, one-def, is made once ahead of
    ; the outermost loop entered only by its head or a jump to its test; the same one again is a
    ; copy. a few to a loop, each a register held across it. -> fs itself when nothing moves
@@ -550,9 +553,107 @@
              (f . u) (go (f . acc) u)
              _ (rev acc))
        (go () fs))
+   ; avr: a compare of two values extended alike is a byte's, unsigned when both are
+   ; zero-extended; then a value whose high byte no reader takes is worked a byte at a time, and
+   ; its extension goes
+   nmbop {'add 'addb 'sub 'subb 'and 'andb 'or 'orb 'xor 'xorb 'imul 'mulb 'li 'lib 'neg 'negb 'not 'notb
+          'shl 'shlb 'ldu1 'ldb 'ld1 'ldb 'mov 'mov}
+   nmbun {'lt 'below 'le 'be 'gt 'above 'ge 'ae}
+   nmbcc '(eq ne lt le gt ge below be above ae)
+   (nmbyte g fs) (!(av? g) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
+   ; each vreg a bit, in the order first asked
+   (nmbits1 _) (: ix {} nb {'n 0} (x \ ix x @ () (nb 'n @ k (pin nb 'n (k + 1), pin ix x (1 << k), 1 << k)) b b))
+   ; forward, the vregs zero- and sign-extended from their low byte as [z s], over every way in
+   (nmbcmp g fs)
+    (: n #fs ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
+       sc (vsucc fs)
+       pr (foldl (t \ i \ foldl (t2 \ j \ pin t2 j (i . t2 j)) t (sc i)) {} ^n)
+       bit (nmbits1 0)
+       (zx? w x) (cint? x ? (0 <= x && x <= 255) (lovr? g x && w 0 & bit x != 0))
+       (sx? w x) (cint? x ? (-128 <= x && x <= 127) (lovr? g x && w 1 & bit x != 0))
+       (clr w ds) (foldl (v \ x \ (lovr? g x ? (bit x @ m [((v 0 | m) ^ m) ((v 1 | m) ^ m)]) v)) w ds)
+       (step w f)
+        (: (one t z s) (!(lovr? g t) ? w (clr w [t] @ v (bit t @ m [(v 0 | (z ? m 0)) (v 1 | (s ? m 0))])))
+           (f @ ['zx1 t] (one t 1 0)
+                ['sx1 t] (one t 0 1)
+                (('ldu1 || 'ldxb) . t . _) (one t 1 0)
+                ('ld1 . t . _) (one t 0 1)
+                (['li t k] && cint? k) (one t (0 <= k && k <= 255) (-128 <= k && k <= 127))
+                ['mov t a] (one t (zx? w a) (sx? w a))
+                ['and t x y] (one t (zx? w x || zx? w y) (sx? w x && sx? w y))
+                [('or || 'xor) t x y] (one t (zx? w x && zx? w y) (sx? w x && sx? w y))
+                ['set _ t] (one t 1 1)
+                (['shr t k] && cint? k && 8 <= k) (one t 1 0)
+                _ (raops g f @ [_ ds] (clr w ds) _ w)))
+       out {} top [-1 -1]
+       (inw i) (i = 0 ? [0 0] (foldl (a \ p \ (out p @ () a o [(a 0 & o 0) (a 1 & o 1)])) top (peep pr i ())))
+       (sw i chg)
+        (n <= i ? chg
+           (: o (step (inw i) (ft i)) p (out i)
+              (pin out i o, sw (i + 1) (two? p && p 0 = o 0 && p 1 = o 1 ? chg 1))))
+       (fix _) (sw 0 0 @ 1 (fix 0) 0)
+       _ (fix 0)
+       ; the br and set run reading a compare's flags, none past it
+       (rdrs j) (ft j @ ((('br || 'set) . cc . _) && elem cc nmbcc) (j . rdrs (j + 1)) _ ())
+       (flg? f) (two? f && elem <f '(br set cmov cmpc adc sbc adcs sbcs))
+       (kind i)
+        (ft i @ (['cmp a b] && lovr? g a)
+                 (: w (inw i) rs (rdrs (i + 1))
+                    (two? rs && !(flg? (ft (i + 1 + #rs))) ?
+                       (? (zx? w a && zx? w b) ['u rs] (sx? w a && sx? w b) ['s rs] ())))
+                _ ())
+       (go i)
+        (n <= i ? ()
+           (kind i @ () (ft i . go (i + 1))
+                     [k rs] ([['cmpb (ft i 1) (ft i 2)]]
+                             + map (j \ (ft j @ (op . cc . r) (op . (k = 'u ? (peep nmbun cc cc) cc) . r))) rs
+                             + go (i + 1 + #rs))))
+       (go 0))
+   ; back, the vregs whose high byte a reader past each form takes; a form whose answer's high
+   ; byte none takes, and that reads only its operands' low bytes, is the byte op
+   (nmbhi g fs)
+    (: n #fs ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
+       ud (foldl (t \ i \ (raops g (ft i) @ 'bad (pin t i [() ()]) p (pin t i p))) {} ^n)
+       sc (vsucc fs)
+       bit (nmbits1 0)
+       (mask l) (foldl (a \ x \ a | bit x) 0 l)
+       br (g 'lobret)
+       ; the forms a byte op can lay
+       (nok f) (f @ [('add || 'sub || 'and || 'or || 'xor || 'imul) d x y] (lovr? g d && lovr? g x && (lovr? g y || cint? y))
+                    ['li d k] (lovr? g d && cint? k)
+                    [('neg || 'not) d] (lovr? g d)
+                    ['shl d k] (lovr? g d && cint? k)
+                    [('ldu1 || 'ld1) d b o] (lovr? g d && lovr? g b && cint? o)
+                    ; a register past the allocator's, sp's, has readers raops does not name
+                    ['mov d _] (raok? g d)
+                    _ 0)
+       ; what a byte op still reads whole: a load's address
+       (full f) (f @ [('ldu1 || 'ld1) _ b _] [b] _ ())
+       (hin i o)
+        (: f (ft i) p (ud i) u <p md (mask <>p) kill ((o | md) ^ md)
+           (f @ [('zx1 || 'sx1) _] kill
+                ['st1 b _ v] (kill | mask (filter (x \ x != v || x = b) u))
+                ['cmpb _ _] kill
+                (['test _ k] && cint? k && 0 <= k && k <= 255) kill
+                ['ret] (br ? kill (kill | mask u))
+                ((op . t . _) && nok f && o & bit t = 0) (kill | mask (full f))
+                _ (kill | mask u)))
+       hl {} ho {}
+       (sw i chg)
+        (i < 0 ? chg
+           (: o (foldl (a \ j \ a | peep hl j 0) 0 (sc i)) h (hin i o)
+              (pin ho i o, sw (i - 1) (h != peep hl i 0 ? (pin hl i h, 1) chg))))
+       (fix _) (sw (n - 1) 0 @ 1 (fix 0) 0)
+       _ (fix 0)
+       (rw i f)
+        (: o (peep ho i 0)
+           (f @ ([('zx1 || 'sx1) t] && lovr? g t && o & bit t = 0) ()
+                ((op . t . r) && op != 'mov && nok f && o & bit t = 0) [(nmbop op . t . r)]
+                _ [f]))
+       (catmap (i \ rw i (ft i)) ^n))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a

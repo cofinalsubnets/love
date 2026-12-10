@@ -153,7 +153,7 @@
              (: ix (iota 200 + 10)
                 (amp v) (mkvoice 10 v 1000 1 ix)
                 a (amp {'s "sin" 'note 0})  b (amp {'s "sin" 'note 0 'slide 0})  c (amp {'s "sin" 'note 0 'slide 12})
-                (aall (a = b) && !(aall (a = c)))))
+                (all id (a = b) && !(all id (a = c)))))
 
    ; --- mini-notation ---
    (m s) (map (x \ [(qnum (evwb x)) (qnum (evwe x)) (evv x)])

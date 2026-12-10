@@ -277,7 +277,7 @@
     (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
        (u < 256 || u = b * 65537 || u = c * 16777472 || u = b * 16843009 || u // (u & (0 - u)) < 256))
    ; may this op take n as its immediate? (the sweeps ask before rewriting a reg-reg form)
-   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
+   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n || av? g && -256 <= n < 256)   ; imul imm: x64's three-operand form, riscv materializes, avr's a byte; a64/t32 have none
                        ('add || 'sub) (immok g 'addsub n)
                        'cmp (immok g 'cmp n)
                        (immok g 'log n || aa32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
@@ -1089,11 +1089,23 @@
        _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
-       _ (arm '(cmp cmpc test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       _ (arm '(cmp cmpc test cmpb) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       ; avr's byte ops (nm.l nmbyte): the low byte alone, the high one no reader takes
+       _ (arm '(addb subb andb orb xorb mulb) (g \ f \ [(rg1 <>>f + rg1 <>>>f) [<>f] 1]))
+       _ (arm '(lib) (g \ f \ [() [<>f] 1]))
+       _ (arm '(negb notb shlb) (g \ f \ [[<>f] [<>f] 1]))
+       _ (arm '(ldb) (g \ f \ [[<>>f] [<>f] 1]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
        _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
+       ; avr's middle bytes: d's low byte b's high, its high byte a's low
+       _ (arm '(mid) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
+       ; avr's multiply of a word by a byte, and of two bytes: the operands' high bytes are zero
+       _ (arm '(imulb imulbb) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
+       ; avr's byte loops read their pointers and keep them; the bytes they move nothing here sees
+       _ (arm '(blkcpy) (g \ f \ [[<>f <>>f] () ()]))
+       _ (arm '(blkz) (g \ f \ [[<>f] () ()]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))
@@ -1770,7 +1782,7 @@
                         (go >l (<l . acc)))
           (lone? f) (two? f && elem <f '(push pop) && elem <>f '(fp lr))
           r (go fs ())
-          (any lone? r ? (nolane g "a frame record split\(ontgt g)") r))))
+          (any lone? r ? (nolane g (tgtno g "split frame record")) r))))
    ; t32's frame by register list: the saves and the frame record push as one, each exit pops them
    ; with pc. the saves sit just under fp (a free one pads them to an even count), so every negative fp offset
    ; moves down past them; sp-relative ones hold. a fn whose fp or exits read any other way keeps its frame
@@ -3162,8 +3174,8 @@
              "nc" 'ae "ae" 'ae "nb" 'ae "a" 'above "nbe" 'above "be" 'be "na" 'be
              "g" 'gt "nle" 'gt "ge" 'ge "nl" 'ge "l" 'lt "nge" 'lt "le" 'le "ng" 'le
              "s" 's "ns" 'ns "o" 'vs "no" 'vc "p" 'p "np" 'np}
-   (ontgt g) " on \(peep g 'tgt 'x64)"
-   (asmwhy a b) "it has no lane for (\(show a) \(show b))"
+   ; what a refusal says: the target, then what it lacks
+   (tgtno g x) "\(peep g 'tgt 'x64): no \(x)"
    (dblab g d) (u64 (fbits d) @ u
                   (pin (g 'dbls) u 1,
                    dbname u))
@@ -3293,7 +3305,7 @@
                  (0 < #c2 && c2 0 = 64)
                   ; a flag output: a picked register the condition sets right after the body
                   (h = 61 && nom? fc && x64t? g ? (oconv >l (['f 'pick <><l 1 fc] . acc))
-                     (asmno g "an asm flag output \"\(c)\"\(ontgt g)"))
+                     (asmno g (tgtno g "asm flag output \"\(c)\"")))
                  (bad? k || elem k '(imm either) || two? k && <k != 'one) (asmno g "an asm output constrained \"\(c)\"")
                  ; a memory output is the asm's own store: its address rides a register, as "m" in
                  (k = 'mem) (oconv >l ((riptext <><l @ v (v ? ['g v 0 0] ['b 'pick ['addr <><l] 0])) . acc))
@@ -3407,7 +3419,7 @@
                                                        'f (md \ 'bad)       ; a flag output has no spelling
                                                        (freg? a9 ? (ftext a9) (rtext a9 <>>>e2))) . acc))))
                          txt (asmsub tmpl (optext ops9 asgn () + map ltext tls))
-                         (? (bad? txt) (asmno g "an asm operand the template spells with a modifier it has no lane for")
+                         (? (bad? txt) (asmno g (tgtno g "such asm operand modifier"))
                             (!neutral? && nom? (gas-nolong tgt txt))
                              (asmno g "an asm \"\(show (gas-nolong tgt txt))\", which 64-bit mode has no encoding for")
                             [ops9 asgn (filter (r9 \ nelem r9 saves) ckill + vkill) saves csops labs tls txt neutral? scr]))))))))
@@ -4753,7 +4765,7 @@
    ; -- a small counted loop unrolled: for (T k = A; k < B; k++) of at most 16 trips, its copies small
    ; in all, a body that neither writes k, takes its address, nor leaves early. each copy reads k as
    ; its literal and spells its own locals apart. a body indexing a small local array by k may run
-   ; larger: its copies are what lets sra seat the array --
+   ; larger: its copies are what lets sra seat the array. under -Os only such a loop unrolls --
    (unrl g f)
     (: tm (gtm g)
        (size x) (? (atom? x) 1 (<x = 'loc) 0 (foldl (a \ y \ a + size y) 0 x))   ; a line mark weighs nothing
@@ -4810,7 +4822,8 @@
                  (: t (trip ini cnd stp)
                     n (two? t ? (t 3 - t 2) -1)
                     b2 (walk body)
-                    (? (n < 0 || 16 < n || (akx? b2 <t ? 2048 512) < n * size b2 || nogo? b2 <t) ['for ini cnd stp b2]
+                    (? (n < 0 || 16 < n || (akx? b2 <t ? 2048 512) < n * size b2 || nogo? b2 <t || (osz? g && !(akx? b2 <t)))
+                       ['for ini cnd stp b2]
                        (: ds (dnames b2)
                           ['blk (map (i \ copy b2 <t <>t (t 2 + i) ds) ^n)])))
                 (map walk x)))
@@ -5376,7 +5389,7 @@
        asrc (foldl (a \ f \ <f = 'tasm ? "\(a)\(<>f)\n" a) "" <>ast)
        _ (pin g 'asecs (0 < #asrc ? (trap (gas-top tgt) asrc
                                          (a \ b \ (a = 'leave ? (scare a b)
-                                                     (pin g 'genfail (gripe () () () "an assembly line \(asmwhy a b)"), ()))))))
+                                                     (pin g 'genfail (gripe () () () (tgtno g "(\(show a) \(show b)) in file-scope asm")), ()))))))
        ; its `.set a, t` onto a name the C defines: an alias of the C's own
        _ (foldl (_ \ al \ (: t <>al
                             ((any (f \ <f = 'fn && <>f = t) <>ast) || peep (g 'glob) t () ?
