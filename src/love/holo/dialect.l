@@ -338,7 +338,7 @@
          ; x87's stack: %st, %st(i)
          (t 0 = 37 && starts? (xa-nows t) "%st" && (#(xa-nows t) = 3 || xa-nows t 3 = 40))
           (xa-nows t @ u ['st (#u = 3 ? 0 (xa-imm (snip u 4 (#u - 1))))])
-         (t 0 = 37) (: nm (xa-trim (snip t 1 #t)) cr (xa-cr nm) dr (xa-dr nm) sr (xa-sr nm) kr (xa-kr nm)
+         (t 0 = 37) (: nm (lower (xa-trim (snip t 1 #t))) cr (xa-cr nm) dr (xa-dr nm) sr (xa-sr nm) kr (xa-kr nm)   ; gas takes %Zmm14
                        (? (two? cr) cr (two? dr) dr (two? sr) sr (two? kr) kr (at-reglook nm)))
          (t 0 = 36) (snip t 1 #t @ v
                        (? (xa-num? v) ['im (xa-num v)]

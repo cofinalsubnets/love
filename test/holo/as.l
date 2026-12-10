@@ -300,6 +300,9 @@
    _ (law-sy "movq table+16(%rbx), %rax" "mov\trax, QWORD PTR table[rbx+16]")
    _ (law-sy "movq table-8(%rbx,%rcx,4), %rax" "mov\trax, QWORD PTR table[rbx+rcx*4-8]")
    ;; ah..bh where no REX is needed lay as gas lays them
+   ;; a register's name in any case, as gas reads it (linux's raid6 spells one %Zmm14)
+   _ (chk "regcase.zmm" "62511d48fce4" "vpaddb %Zmm12, %zmm12, %ZMM12")
+   _ (chk "regcase.gpr" "4889c3" "mov %RAX, %Rbx")
    _ (chk "highbyte.sib" "887c5808" "movb %bh, 8(%rax,%rbx,2)")
    _ (chk "highbyte.movz" "0fb6c4" "movzbl %ah, %eax")
    _ (law2 "lens.semi" '((op xor 4 ((rg 2 4) (rg 2 4))) (op mov 4 ((rg 0 4) (im 1))) (op div 4 ((rg 1 4))))
