@@ -40,30 +40,38 @@
    ; every name in the lowered form: an import named nowhere in it is a cell's box, feel's own
    (nomsin x t) (? (nom? x) (pin t x 1) (two? x) (nomsin >x (nomsin <x t)) t)
    (uni a r) (foldl (x \ y \ (elem y x ? x (y . x))) a r)
-   ; core's captures: a binder by name, a lambda row by its own captures
-   (capb b seen) (? (elem b seen) ()
-                    (cbkind b == 'cell) ["cell"]
-                    (peep cfn b () != ()) (capm (cfn b) (b . seen))
-                    [(show (cbname b))])
-   (capm m seen) (foldl (a \ b \ uni a (capb b seen)) () (m 2))
+   ; core's captures: a binder by name, a lambda row by its own captures, each row expanded once
+   (capbs bs) (: vis {}
+     (go a b) (? (peep vis b 0) a
+                 (: _ (pin vis b 1)
+                    (? (cbkind b == 'cell) (uni a ["cell"])
+                       (peep cfn b () != ()) (foldl go a (cfn b 2))
+                       (uni a [(show (cbname b))]))))
+     (foldl go () bs))
+   (capm m) (capbs (m 2))
    ; an import: feel's box a cell, a name of this form's lambda row its captures
-   ; ev's import names a binder: the one this lambda captures by that name, else any of this form's
+   ; ev's import names a binder: the one this lambda reaches by that name, through its lambda rows'
+   ; captures too, else any of this form's
+   (reach bs) (: vis {}
+     (go a b) (? (peep vis b 0) a (: _ (pin vis b 1) (peep cfn b () == () ? (b . a) (foldl go (b . a) (cfn b 2)))))
+     (foldl go () bs))
    (capi ns bn n i) (? !(peep ns i 0) ["cell"]
-                     (: own (filter (b \ cbname b == i) (n 2)) bs (two? own ? own (peep bn i ()))
+                     (: own (filter (b \ cbname b == i) (reach (n 2))) bs (two? own ? own (peep bn i ()))
                       (? (any id (map (b \ cbkind b == 'cell) bs)) ["cell"]
-                         (#bs = 1 && peep cfn <bs () != ()) (capb <bs ())
+                         (#bs = 1 && peep cfn <bs () != ()) (capbs bs)
                          [(show i)])))
    ; surfaces filed by their last param, the name before the body
    (lastp u) (#u < 2 ? () (u (#u - 2)))
    (sclam ix ns bn t n) (: k #t
-     ; the shortest surface ending so: a longer one may be a merged curry, (x \ y \ y) for (y \ y)
-     m (foldl (a \ u \ (#u >= k && (a == () || #u < #a) && drop (#u - k) u = t ? u a)) () (peep ix (lastp t) ()))
-     (? (m == ()) (: _ (bump 'miss) (say err ("G2 scope miss: " + cut (show t) + "\n")))
-        (: e1 (sort (foldl (a \ i \ uni a (capi ns bn n i)) () (take (#m - k) m)))
-           co (sort (capm n ()))
-           (e1 = co ? (bump 'match)
-              (: _ (bump 'bad)
-                 (say err ("G2 scope: " + cut (show t) + "\n  ev " + show e1 + "\n  core " + show co + "\n")))))))
+     ; every surface ending so, any of them agreeing: one text may stand in several scopes, and a
+     ; longer surface may be a merged curry, (x \ y \ y) for (y \ y)
+     ms (filter (u \ #u >= k && drop (#u - k) u = t) (peep ix (lastp t) ()))
+     co (sort (capm n))
+     (evi m) (sort (foldl (a \ i \ uni a (capi ns bn n i)) () (take (#m - k) m)))
+     (? (ms == ()) (: _ (bump 'miss) (say err ("G2 scope miss: " + cut (show t) + "\n")))
+        (any (m \ evi m = co) ms) (bump 'match)
+        (: _ (bump 'bad)
+           (say err ("G2 scope: " + cut (show t) + "\n  ev " + show (evi <ms) + "\n  core " + show co + "\n")))))
    (cut s) (#s < 300 ? s (snip s 0 300))
 
    ; the scope tally ahead of each file: the corpus's last file quits
