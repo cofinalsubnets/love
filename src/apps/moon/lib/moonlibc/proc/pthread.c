@@ -160,9 +160,7 @@ static long __pt_bsd(struct __pthread *d, void **sp, void *tp) {
 #endif
 
 int pthread_create(pthread_t *t, pthread_attr_t const *at, void *(*fn)(void *), void *arg) {
-#ifdef LvBsdThreads
-  if (__love_osv == 4) return EAGAIN;           /* macos: bsdthread_create is not spoken here */
-#else
+#ifndef LvBsdThreads
   if (__love_osv >= 2) return EAGAIN;           /* BSD threads only on the 64-bit ISAs */
 #endif
   __pt_reap();

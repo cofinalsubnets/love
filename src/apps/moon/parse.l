@@ -17,8 +17,8 @@
    (tp? ('p . v . _) s) (v = s)
    (tkw? ('kw . v . _) k) (v = k)
    (idv? ('id . v . _) s) (v = s)
-   (idat? ts) (two? ts && tkk <ts = 'id)         ; an identifier heads ts
-   (strat? ts) (two? ts && tkk <ts = 'str)
+   (idat? (tk . _)) (tkk tk = 'id)         ; an identifier heads ts
+   (strat? (tk . _)) (tkk tk = 'str)
    cx-door {}                                       ; cgram.l's parse, laid after this file
    ; -- where a refusal stood --
    ; cpp's spans ((index file)..) ride a marker token at the head; raw lexer output reads ().
@@ -1841,7 +1841,7 @@
              (charm? v && v <= 0 ? (blame r4 (strat? r2 ? "static assertion failed: \(tkv <r2)"
                                                          "static assertion failed"))
                 ['(tdef) >r4]))))
-   (sassert? ts) (two? ts && idv? <ts "_Static_assert")
+   (sassert? (tk . _)) (idv? tk "_Static_assert")
 
    ; decl := type [dtor [= asn] (, dtor [= asn])*] ;
    ; a local's __attribute__((cleanup(f))) comes off its tokens first, and the block gets
@@ -2128,7 +2128,7 @@
                          ())))))))
    ; a label is a flat marker a block splices beside its statement. an arm has no list, so it
    ; takes the marker run with the statement under it as one block.
-   (markerp s) (two? s && elem <s '(lbl case dflt))
+   (markerp (h . _)) (elem h '(lbl case dflt))
    (parm ps ts)
     ((: (go ts acc)
         (pstmt ps ts @ r

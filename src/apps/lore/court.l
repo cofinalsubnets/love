@@ -1,4 +1,4 @@
-; court -- the inner courtyard of an apartment block, first person: the level after the shaft.
+; court -- the inner courtyard of an apartment block, first person: the level after the dusk.
 ; the walls and floor are texel maps laid once a run, the tree is grove's grown to tree-habit,
 ; the sun, sky and weather are sky's at a fixed latitude on a clock that runs fast; all drawn
 ; in triangles through mesh.l. court-new, court-step, court-move and court-frame are pure;

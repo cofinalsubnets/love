@@ -380,7 +380,7 @@
         (e = 'move && two? (st 'ps 'held)) (wmoved st (ps \ slip-drag ps (r 1) (r 2)))
         (e = 'move) (: i (synth-cell st <wh (wh 1) (r 1) (r 2))
                        (charm? (st 'tk) && charm? i && i != st 'tk && !(st 'latch) ? (wlift st, wtouch st i) st))
-        (e = 'release) (slip-drop (st 'ps) ? st charm? (st 'tk) ? (wlift st) st)
+        (e = 'release) (slip-drop (st 'ps) ? st (charm? (st 'tk)) ? (wlift st) st)
         (e = 'paste) (synth-focus st = 'vi ? ((st 'fc) 3 k, pin st 'vd 1) st)
         (e = 'text) (synth-focus st = 'vi && !(ms 'ctrl) && !(ms 'alt) ? (wfeed st (chars k)) st)
         (e != 'down) st

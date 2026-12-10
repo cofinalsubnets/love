@@ -521,7 +521,8 @@ export async function loveMachine(root) {
     else if (m.copy !== undefined) { copied = m.copy; if (fresh()) copy(); }
     else if (m.hold !== undefined) hold(m.hold);
     else if (m.lift !== undefined) lifted(m);
-    else if (m.fault) halt('the machine faulted: ' + m.fault); };
+    else if (m.fault) halt('the machine faulted: ' + m.fault)
+    else if (m.serial !== undefined && link.has('log')) console.log(m.serial); };   // ?log: the serial line to the console, a gate's ears
   cpu.onerror = e => halt('the machine stopped: ' + e.message);
   // the canvas measured as REAL pixels -- its own box times a ratio -- and the scale a
   // glyph pixel gets there. the kernel settles rows and columns from the two, so the
@@ -615,7 +616,8 @@ export async function loveMachine(root) {
     for (; Math.abs(spun) >= 48; spun -= Math.sign(spun) * 48) send(0, spun < 0 ? 64 : 65, e); },
     { passive: false });
   const host = seat(root, chip);
-  cpu.postMessage({ wasm, ring, ram: Number(at('ram', 1024)), cmd: at('boot', 'sh --login'), fb, image, host },
+  cpu.postMessage({ wasm, ring, ram: Number(at('ram', 1024)), cmd: at('boot', 'sh --login'), fb, image, host,
+                    origin: location.href },
                   image ? [wasm, image, host.port] : [wasm, host.port]);
   // the box reflowed -- the window resized, or the island's column did. the new size goes
   // into the ring and the kernel re-makes its console at it; the canvas itself is left

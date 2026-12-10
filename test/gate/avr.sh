@@ -288,6 +288,10 @@ $love mooncc -t avr -mmcu=atmega328p -Os -c "$d/bx.c" -o "$d/bx.o" || fail "moon
 $love objdump -d "$d/bx.o" > "$d/bx.txt" 2>&1
 [ "$(grep -c 'push	r26' "$d/bx.txt")" = 1 ] && [ "$(sed -n '/<cp>:/,$p' "$d/bx.txt" | grep -c 'push')" = 0 ] || { cat "$d/bx.txt"; fail "a block copy kept X itself, or a handler copying a block left X unkept"; }
 rt="$rt, a block copy writing X unkept but in a handler, which keeps it"
+printf '"m" __INT_MAX__ __DBL_MAX__\n' > "$d/lim.c"
+got=$($love mooncc -t avr -mmcu=atmega328p -E "$d/lim.c" | grep '"m"' | sed 's/^ *//')
+[ "$got" = '"m" 0x7fff 3.40282346638528859811704183484516925e+38' ] || fail "the 328p's __INT_MAX__ and __DBL_MAX__: $got, int's and float's wanted"
+rt="$rt, __INT_MAX__ and __DBL_MAX__ its int's and double's"
 printf 'void f(void) __attribute__((signal));\nvoid f(void) {}\n' > "$d/sig.c"
 $love mooncc -c "$d/sig.c" -o "$d/sig.o" > "$d/sig.log" 2>&1 && fail "signal laid on x64, where it means nothing"
 grep -q 'attribute__((signal)) is not carried out' "$d/sig.log" || { cat "$d/sig.log"; fail "signal on x64 refused otherwise than by name"; }
