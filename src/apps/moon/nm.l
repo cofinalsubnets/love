@@ -292,7 +292,7 @@
                            (cint? y && imma g op y) [op d a y]
                            (cint? x && elem op racomm && imma g op x) [op d b x]
                            f))
-                    ([op d a b] && av? g && elem op '(adds adc adcs subs sbc sbcs)) (k b @ () f n [op d a n])
+                    ([op d a b] && tf g 'adci && elem op '(adds adc adcs subs sbc sbcs)) (k b @ () f n [op d a n])
                     ([o a b] && elem o '(cmp cmpc)) (k b @ () f n (imma g 'cmp n ? [o a n] f))
                     ([op b o v] && x86? g && nmsi op) (k v @ () f n (k b @ () [(nmsi op) b o n] _ f))
                     ['mov d y] (k y @ () f n ['li d n])
@@ -373,7 +373,7 @@
                                 _ (raops g f @ [_ d] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t d) _ t))) {} fs)
        (one? x) (lovr? g x && peep dr x 0 = 1)
        ; avr: an address two loads or stores read stays one pair, Z kept across them, not one ldx each
-       nu (av? g && !(abl? g 'ldxone) ? (foldl (t \ f \ (raops g f @ (u . _) (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs) {})
+       nu (tpass? g 'idxshare && !(abl? g 'ldxone) ? (foldl (t \ f \ (raops g f @ (u . _) (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs) {})
        (go fs av rv)
         (fs @ (f . u)
                (f @ ((_ . _) && dlab? f) (f . go u av rv)
@@ -463,8 +463,8 @@
                      ())
        (x86? g ? (go (dlflo go fs))
           (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]]
-                            ; avr's byte literal rides as the immediate
-                            (['imul d a k] && av? g && p2 k) [['mov d a] ['shl d (lg k)]]
+                            ; a byte literal that rides as the immediate
+                            (['imul d a k] && tf g 'mul8 && p2 k) [['mov d a] ['shl d (lg k)]]
                             _ [f])) fs)))
    ; a wide literal or an address a loop makes again each time round, one-def, is made once ahead of
    ; the outermost loop entered only by its head or a jump to its test; the same one again is a
@@ -593,7 +593,7 @@
           'shl 'shlb 'ldu1 'ldb 'ld1 'ldb 'mov 'mov}
    nmbun {'lt 'below 'le 'be 'gt 'above 'ge 'ae}
    nmbcc '(eq ne lt le gt ge below be above ae)
-   (nmbyte g fs) (!(av? g) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
+   (nmbyte g fs) (!(tpass? g 'nmbyte) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
    ; each vreg a bit, in the order first asked
    (nmbits1 _) (: ix {} nb {'n 0} (x \ ix x @ () (nb 'n @ k (pin nb 'n (k + 1), pin ix x (1 << k), 1 << k)) b b))
    ; forward, the vregs zero- and sign-extended from their low byte as [z s], over every way in
@@ -689,7 +689,7 @@
    nmgw {'ld 2 'ld2 2 'ldu2 2 'ld1 1 'ldu1 1 'ldb 1 'st 2 'st2 2 'st1 1}
    nmgop {'ld 'ldg 'ld2 'ldg 'ldu2 'ldg 'ld1 'ldg1 'ldu1 'ldgu1 'ldb 'ldgb 'st 'stg 'st2 'stg 'st1 'stg1}
    (nmlds g fs)
-    (!(av? g) || abl? g 'lds ? fs
+    (!(tpass? g 'nmlds) || abl? g 'lds ? fs
        (: lab {} nd {} nb {}
           (ld? op) (elem op '(ld ld2 ldu2 ld1 ldu1 ldb))
           (st? op) (elem op '(st st2 st1))
@@ -709,7 +709,7 @@
                   fs)))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a
