@@ -1487,12 +1487,23 @@
    ; a tree of double literals, which folds as the runtime would answer: a float inside rounds first
    (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (lokq? a && lokd? b))) ['cast 'double x] (lokn? x) 0)
    (lokn? e) (e @ ['num _] 1 (['cast ty x] && ity? ty) (lokn? x) (lokd? e))   ; a propagated local arrives cast
+   ; a file-scope integer of more than a word, no block's name, not volatile -> [label type] | ()
+   (lonw g env nm)
+    (assoc nm env @ (_ . _) ()
+       _ (lovar g env nm @ (['g lbl ty0] && ity? ty0 && (wval? g ty0 || pair? g ty0) && peep (g 'gqs) nm 0 & 2 = 0) [lbl ty0] _ ()))
    (lokq? e) (e @ ['num _] 1 (['cast ty x] && ity? ty) (lokq? x) 0)   ; an integer literal, cast or not
    (lox0 g env e)
     (e @ () ['void () ()]
          ['lov v] v                                 ; a value already lowered
          ((('bin || 'un) . _) && lokd? e && gem? (lofold g e)) (lox g env ['flo (lofold g e)])
          (['cast 'float x] && <x != 'flo && lokd? x && gem? (lofold g x)) (lox g env ['cast 'float ['flo (lofold g x)]])
+         ; a word or less read off a file-scope integer past a word, not volatile: its low word's load alone
+         ((['cast ty ['var nm]] && ity? ty && !(wval? g ty || pair? g ty)) && two? (lonw g env nm))
+          (lonw g env nm @ [lbl ty0]
+             (lomk g @ t (lox g env ['cast ty ['lov (loload g [(wty g) t [['la t lbl]]] (wty g) (mp? g ? (tsz g ty0 - wsize g) 0))]])))
+         ; a shift, product or quotient of two integer literals: its value, never a helper's call
+         ((['bin op a b] && elem op '(shl shr * / %) && lokq? a && lokq? b) && (cfty (gtm g) e @ [v ty] (cint? v && ity? ty) _ ()))
+          (cfty (gtm g) e @ [v ty] (lox g env ['cast ty ['num v]]))
          ; avr: past an int a long's pair, past that long long's four words
          (['num v] && av? g && !(-32768 <= v && v <= 32767))
           (? (-2147483648 <= v && v <= 4294967295)
