@@ -3675,10 +3675,10 @@
             ('var _) 1
             (foldl (n \ y \ n + aweigh y) 0 x)))
    ; the size gate: 99 straight, 43 branchy, and what the sites cost together, more where one sits
-   ; in a loop; -Os, what a call costs
+   ; in a loop; -Os, what a call costs, or a static called once, whose own copy then goes
    (inlgate g nm st w)
     (: n (peep (g 'csites) nm 0)
-       (? (osz? g) (w <= (st ? 8 4))
+       (? (osz? g) (? (n < 2 && w <= 400 && !(peep (g 'fadr) nm ()) && elem (peep (g 'sfns) nm ()) [1 'inl]) 1 (w <= (st ? 8 4)))
           ((st ? 99 43) < w) ()
           (n < 2) 1
           (w * n <= (? (peep (g 'cloop) nm ()) 800 100))))
@@ -4389,14 +4389,18 @@
        (!(ia32? g) || abl? g 'phome || vari || !(two? hit) || !(callin? bd) || vaish? bd ? f
           ([<f <>f (map (p \ elem p hit ? ("\(<p)`p" . >p) p) ps)
             ['blk (map (p \ ['decl [[<p <>p ['var "\(<p)`p"]]]]) hit + <>bd)]] + >>>>f)))
-   (respell f)
-    (: cnt {}
+   ; a local spelled like a name the fn also reads free (a block extern's global) takes a fresh
+   ; spelling too, so no spelling means two things
+   (respell f) (rsp f {} @ [r cnt fr] ((filter (n \ peep fr n ()) (keys cnt)) @ cl
+                  (two? cl ? <(rsp f (foldl (t \ n \ pin t n 1) {} cl)) r)))
+   (rsp f force)
+    (: cnt {} fr {}
        (fresh nm) (1 + peep cnt nm 0 @ k
                      (pin cnt nm k,
-                      k = 1 ? nm "\(nm)`\(k)"))
+                      (k = 1 && !(peep force nm ())) ? nm "\(nm)`\(k)"))
        (re e env)                                   ; an expression (or a type): mentions respell
         (atom? e ? e
-           (e @ ('var nm) (assoc nm env @ a (two? a ? ['var <>a] e))
+           (e @ ('var nm) (assoc nm env @ a (two? a ? ['var <>a] (pin fr nm 1, e)))
                 ; a statement expression's items are a statement run, its value in their scope
                 ('sexpr items v ty) (rsle items env () @ r ['sexpr <r (re v <>r) ty])
                 (map (x \ re x env) e)))
@@ -4436,7 +4440,7 @@
                 ('switch ce items) ['switch (re ce env) (rsl items env ())]
                 (re s env)))
        env0 (foldl (a2 \ p \ (fresh <p, [<p <p] . a2)) () <>>f)
-       [<f <>f <>>f (rs (f 3) env0)])
+       [[<f <>f <>>f (rs (f 3) env0)] cnt fr])
    ; a body of nothing but `return;`
    (empty? b) (b @ ('blk items) (all (it \ it = '(nop) || (<it = 'ret && !(two? >it && two? <>it))) items) ())
    ; a statement calling such a function is its impure arguments alone: gcc's reading too, so the
@@ -5373,7 +5377,7 @@
           'abl (ablenv 0)                           ; the pricing knob, read per unit at run time
           'census (cenv 0)
           'laid {}                                  ; names already on 'globs (a tentative repeat lays no twin)
-          'fns {} 'csites {} 'cloop {} 'inl {} 'inlk {} 'nocap {} 'ineed {} 'alw {} 'nopf {} 'fnret {} 'kretm {} 'ainlc {} 'dlfnl {} 'stag stbl 'sigs sigs
+          'fns {} 'csites {} 'fadr {} 'cloop {} 'inl {} 'inlk {} 'nocap {} 'ineed {} 'alw {} 'nopf {} 'fnret {} 'kretm {} 'ainlc {} 'dlfnl {} 'stag stbl 'sigs sigs
           'tgt tgt                                  ; (the epilogue is per fn: cgfn pins g 'epi)
           'weaks weaks                              ; the unit's weak names, never speculated
           'sects (two? xtra ? <>>xtra {})
@@ -5390,6 +5394,7 @@
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
           'utag (two? xtra && 14 < #xtra ? (xtra 14) {})   ; the union tags
+          'sfns (two? xtra ? <xtra {})              ; the statics: 1, inl, or used when they must stay
           'isrs (two? xtra && 15 < #xtra ? (xtra 15) {})   ; avr's interrupt handlers: name -> signal | interrupt | keep (preserve_all)
           'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
@@ -5427,6 +5432,7 @@
        _ (: (go x lp) (? !(two? x) 0
                          (x @ ('call . ('var nm) . r) (pin (g 'csites) nm (1 + peep (g 'csites) nm 0),
                                                        (lp ? (pin (g 'cloop) nm 1) 0), go r lp)
+                              ('var nm) (pin (g 'fadr) nm 1, 0)
                               (('while || 'for || 'do) . r) (go r 1)
                               (go <x lp, go >x lp)))
             (go <>ast ()))
