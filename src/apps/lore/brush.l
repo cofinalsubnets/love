@@ -66,15 +66,18 @@
    hs (foldl (\ t i (foldl (\ t k (pin t k (i . t k))) t (cells (tt i)))) {} ^#ts)
    ps (cats rows) bx (box-of ps)
    {'air 0 'planes () 'faces () 'land {'tris tt 'cells hs} 'lo [(bx 0 0) -1000.0 (bx 0 2)] 'hi (bx 1) 'low (bx 0 1)})
- ; ..the land's height at x z, and its facing there, or () off it
- (land-at L x z) (: tt (L 'tris)
+ ; ..the land's height at x z, and its facing there, or () off it; with nf, the height alone
+ (land-at L x z) (land-on L x z 0)
+ (land-on L x z nf) (: tt (L 'tris)
    (on i) (: q (tt i) a (q 0) b (q 1) c (q 2) d ((b 2 - c 2) * (a 0 - c 0) + (c 0 - b 0) * (a 2 - c 2))
      (? (mag d < 1e-12) ()
         (: u (((b 2 - c 2) * (x - c 0) + (c 0 - b 0) * (z - c 2)) / d) v (((c 2 - a 2) * (x - c 0) + (a 0 - c 0) * (z - c 2)) / d) w (1.0 - u - v)
-           (u >= -1e-9 && v >= -1e-9 && w >= -1e-9 ? [(u * a 1 + v * b 1 + w * c 1) (unit (cross (c- c a) (c- b a)) @ n (n 1 < 0.0 ? (c* -1.0 n) n))] ()))))
+           (? (u < -1e-9 || v < -1e-9 || w < -1e-9) ()
+              nf (u * a 1 + v * b 1 + w * c 1)
+              [(u * a 1 + v * b 1 + w * c 1) (unit (cross (c- c a) (c- b a)) @ n (n 1 < 0.0 ? (c* -1.0 n) n))]))))
    (go l) (? (atom? l) () (on <l @ () (go >l) h h))
    (go (L 'cells (cell x z))))
- (land-y b x z) (land-at (b 'land) x z @ () () h (h 0))
+ (land-y b x z) (land-on (b 'land) x z 1)
  ; --- the medium at a place: the last brush holding it says, and solid where none does ---
  (inside? b p) (b 'land @ () (all (pl \ side pl p <= 0.0) (b 'planes)) L (land-at L (p 0) (p 2) @ () 0 h (p 1 <= h 0)))
  (brush-medium bs p) (: (go l) (? (atom? l) 0 (inside? <l p) (<l 'air) (go >l)) (go (rev bs)))
@@ -203,8 +206,8 @@
  (weave ps) (: w (poly-weave ps) {'n (w 0) 'cols (w 1) 'tris (w 2)})
  (part m) [(gem-tray [(11 * #(m 0))] (map (x \ 1.0 * x) (cats (m 0)))) (star-tray [(4 * #(m 1))] (cats (m 1)))]
  (pack-part pk) [(lace (pk 'cols)) (pk 'tris)]
- ; ..cell a number, or [coarse fine on]: (on face n) the split? for the pieces of a face
- ; facing n; packed
+ ; ..cell a number, or [coarse fine on]: (on face n b) the split? for the pieces of a face
+ ; of brush b facing n; packed
  (brush-mesh bs cell look) (weave (map pack-part (brush-chunks bs cell look 1e9 ())))
  ; ..and packed a chunk each, the pieces k metres square in plan, and with them more
  ; meshes, each [p mesh], in the chunk p is in
@@ -249,8 +252,8 @@
      (mine? f) (!(tablet? want) || peep want [(f 2) (f 4)] 0 = 1)
      (fresh? q) (!(tablet? prev) || peep dq q 0)
      ; ..a brush marked whole goes uncut
-     (cut ps n b) (? (peep b 'whole 0) [ps] (charm? cell || gem? cell) (poly-grid ps cell) (grids ps (cell 0) (cell 1) (cell 2 ps n)))
-     cks (tablet? kp ? (tab (map (f \ ['cut (f 3) (peep (bt (f 2)) 'whole 0) ((kp 'reach) (f 0))]) fs)) ())
+     (cut ps n b) (? (peep b 'whole 0) [ps] (charm? cell || gem? cell) (poly-grid ps cell) (grids ps (cell 0) (cell 1) (cell 2 ps n b)))
+     cks (tablet? kp ? (tab (map (f \ ['cut (f 3) (peep (bt (f 2)) 'whole 0) ((kp 'reach) (f 0)) (look (f 1) (bt (f 2)) 0)]) fs)) ())
      CI (tablet? kp ? (tab (map (i \ (kp 'id) (cks i)) ^nf)) ())
      LI (tablet? kp ? (tab (map (b \ (kp 'id) ((kp 'look) b)) bs)) ())
      pcf (map (i \ (: f (FT i) _ (tick 'cuts (i / nf)) (map (p \ [p (f 1) (f 2)]) (keep kp (_ \ cks i) (_ \ cut (f 0) (f 1) (bt (f 2))))))) ^nf) PT (tab pcf)

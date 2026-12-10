@@ -16,7 +16,7 @@
   test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
   test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_prof test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
@@ -49,7 +49,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
-	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
+	test_drv test_hdiff test_ccwarn test_tco0 test_prof nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
@@ -188,7 +188,7 @@ test_front: $(ho)/front $(ho)/frontseat
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
-hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
+hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
 hostnif_tests += test/host/manifest.l   # the spreadsheet, raised off /love
 hostnif_tests += test/host/thumbkeys.l   # the arm family's questions, by a hand table
 hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
@@ -485,6 +485,14 @@ endef
 $(foreach s,$(uu_gen),$(eval $(call uu_dep,$(s))))
 .PHONY: uuvc
 uuvc: $(uuvc)
+# test/spec.l's closed asserts as uu laws over test/proof/uu/zbin.l, out of the corpus: the
+# uu lanes read it, and uu2coq and uu2lean carry it to rocq and lean
+uuspec = $(uuvc_d)/uuspecgen.l
+$(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
+	@echo 'LOVE	'$@
+	@mkdir -p $(@D)
+	@LOVE_NO_IMAGE= $(love0) src/tools/spec2uu.l > $@.tmp 2> out/.spec2uu.err < /dev/null \
+	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
 src/love/gpark_gen.h: src/love/boot/glaze.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
@@ -564,6 +572,11 @@ test_tco0: host $(love0) $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory tco=0 host
 	@$(MAKE) --no-print-directory tco=0 test_host
 	@echo "test_tco0: the trampoline builds, bakes and passes the host corpus"
+# test_prof -- make prof=1's sampler: its ev names threads, LOVE_PROF reports them, the real
+# love carries neither. its own tree, out/profile
+test_prof: host
+	@$(MAKE) --no-print-directory prof=1 host
+	@$(gsh) test/gate/prof.sh out/profile/love $(ho)/love $(ho)
 # test_hdiff -- gcc and clang each link the whole vm at tco=1: build, answer, quick suite, ret-free
 gate_cc += test_hdiff
 # test_ccwarn -- gcc and clang build love0 and the vm with -Werror
@@ -979,7 +992,7 @@ $(rocq_std)/.built: $(rocq_ver) test/gate/rocqstd.sh $(rocq_srcs)
 	@sh test/gate/rocqstd.sh "$(COQC)" $(rocq_std) $(rocq_srcs)
 coqc = $(COQC) -R $(abspath $(rocq_std))/Stdlib Stdlib
 # src/tools/uu2coq.l: a proof term checked by uu's kernel, re-checked by coqc
-test_uugen: host $(rocq_std)/.built $(uuvc)
+test_uugen: host $(rocq_std)/.built $(uuvc) $(uuspec)
 	@echo 'LOVE	'test/proof/rocq/uugen.v "(src/tools/uu2coq.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2coq.l > test/proof/rocq/uugen.v
 	@echo TEST test/proof/rocq/uugen.v "(coqc)"
@@ -1044,7 +1057,7 @@ ifeq ($(LEAN),)
 test_uulean:
 	@sh test/gate/skip.sh gate-skip "test_uulean: skipped (needs lean)"
 else
-test_uulean: host $(uuvc)
+test_uulean: host $(uuvc) $(uuspec)
 	@rm -rf out/uulean; mkdir -p out/uulean
 	@echo 'LOVE	'out/uulean "(src/tools/uu2lean.l on $m)"
 	@UUVC=$(uuvc_d) $m src/tools/uu2lean.l out/uulean > out/uulean/order
@@ -1091,13 +1104,13 @@ $(eval $(call uu_corpus,uusplgen,spl2uu,test/proto/spl.l))   # spl.l's call-site
 $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
-test_uuproof: host
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l src/tools/spec2uu.l "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
+test_uuproof: host $(uuspec)
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
 	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/uupatch.l test/uuval.l test/uuvalband.l; \
 	  for f in pull lin gcsize ring spec zbin; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; \
-	  $m src/tools/spec2uu.l 2> out/.spec2uu.err; } \
-	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|spec2uu: ok"
+	  cat $(uuspec); echo '(puts "uuspecgen: ok") (putc 10)'; } \
+	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|uuspecgen: ok"
 # prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
 .PHONY: boxgen
 boxgen: host
@@ -1195,7 +1208,7 @@ test_uefi: host $(S)/tools/ktest.l
 	 && $m $(S)/tools/ktest.l $(ko)/esp-x64 $$fw x64; fi
 endif
 
-# the kernel as the firmware's guest (love.stay), and the boot menu on it starting an image
+# the kernel as the firmware's guest, and the boot menu on it starting an image
 ifneq ($a,x64)
 test_uefi_stay:
 	@sh test/gate/skip.sh gate-skip "test_uefi_stay: skipped (host arch $a is not x64)"
@@ -1229,7 +1242,7 @@ else
 test_uefi_stay_a64: host $(S)/tools/ktest.l
 	@DL=$(dl) sh test/gate/dl.sh edk2-ovmf || exit 1; fw=$(dl)/edk2-ovmf/ovmf-code-aarch64.fd; \
 	 if [ ! -f $$fw ]; then sh test/gate/skip.sh gate-skip "test_uefi_stay_a64: skipped (no dl/edk2-ovmf: could not fetch it)"; else \
-	 $(MAKE) -s a=a64 $(addprefix $(ko)/esp-stay-a64/,EFI/BOOT/BOOTAA64.EFI love.elf love.stay love.cmd boot.l efihello.efi) \
+	 $(MAKE) -s a=a64 $(addprefix $(ko)/esp-stay-a64/,EFI/BOOT/BOOTAA64.EFI love.elf love.cmd boot.l efihello.efi) \
 	 && echo TEST $(ko)/esp-stay-a64 "(serial, headless, the firmware's guest and the boot menu; TCG, ceiling 900s)" \
 	 && $m $(S)/tools/ktest.l $(ko)/esp-stay-a64 $$fw a64 "efihello: one two"; fi
 endif
@@ -1449,6 +1462,8 @@ test_holowasm: host
 	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
 	@echo TEST test/gate/nofp.sh "(printf's float door)"
 	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/mem32.sh "(a 32-bit memory under -mmemory32)"
+	@$(gsh) test/gate/mem32.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json

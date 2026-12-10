@@ -119,11 +119,12 @@
     vis))
 
  ; --- the painter: one frame said into a port as painted cells. cell answers (glyph hue) for
- ; an index, the hue a pen or (fg bg); one SGR per hue change, a ground put off after its glyph ---
+ ; an index, the hue a pen or (fg bg); one SGR per hue change, a ground put off after its glyph,
+ ; each pen's said once and kept ---
  pens {}
- (pen n) (two? n ? ("\e[38;5;" + show <n + ";48;5;" + show <>n + "m")
-          (pens n @ s (string? s ? s
-           ("\e[38;5;" + show n + "m" @ s2 (pin pens n s2, s2)))))
+ (pen n) (: k (two? n ? (-1 - 256 * <n - <>n) n)
+            (pens k @ s (string? s ? s
+             ((two? n ? ("\e[38;5;" + show <n + ";48;5;" + show <>n + "m") ("\e[38;5;" + show n + "m")) @ s2 (pin pens k s2, s2)))))
  ; a pen's rgb and the pen nearest an rgb, over the cube and the grey ramp both
  levels [0 95 135 175 215 255]
  (pen-rgb c) (? (232 <= c) (8 + 10 * (c - 232) @ v [v v v])

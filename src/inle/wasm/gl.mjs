@@ -116,6 +116,7 @@ export function glImports(memory) {
     glUniform1f: (I, X) => gl.uniform1f(locs.get(i32(I[0])), f32(X[0])),
     glUniform1i: (I) => gl.uniform1i(locs.get(i32(I[0])), i32(I[1])),
     glUniform1fv: (I) => gl.uniform1fv(locs.get(i32(I[0])), floats(ptr(I[2]), i32(I[1]))),
+    glUniform4fv: (I) => gl.uniform4fv(locs.get(i32(I[0])), floats(ptr(I[2]), 4 * i32(I[1]))),
     glUniform1iv: (I) => gl.uniform1iv(locs.get(i32(I[0])), ints(ptr(I[2]), i32(I[1]))),
     glUniform2f: (I, X) => gl.uniform2f(locs.get(i32(I[0])), f32(X[0]), f32(X[1])),
     glUniform3f: (I, X) => gl.uniform3f(locs.get(i32(I[0])), f32(X[0]), f32(X[1]), f32(X[2])),

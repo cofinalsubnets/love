@@ -70,10 +70,10 @@ pd_local_c = $(wildcard *.c)
 # heap, so the doors src/love/fd.c carries on a hosted love have nobody here to answer them.
 # src/love/horn.c where the boards take src/love/nohorn.c: this device has a speaker, so it answers
 # love_horn_writen for real -- see love_horn_seat in the flags below, and k_horn_* in main.c.
-# the song's tones go before horn.c, as the core's own (port.mk's love_m) do in src/inle/mps2's
-# baker, then the stones' rasterizer, lamps, sky tables and the pool they run on, and the packer: the nif
+# the song's tones go before bare.c and horn.c, as src/inle/mps2's baker-pds lays them (pds_skel),
+# then the stones' rasterizer, lamps, sky tables and the pool they run on, and the packer: the nif
 # rows must lie in the baker's order, or the image's fingerprint refuses it and the egg bakes here
-pd_shared_c = $(love_c) $(S)/apps/moon/lib/moonlibc/math/lmf.c $(f_c) $(S)/love/audio/tones.c $(S)/love/audio/tonerun.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/raster.c $(S)/love/lamp.c $(S)/love/air.c $(S)/love/pool.c $(S)/love/mem.c
+pd_shared_c = $(love_c) $(S)/apps/moon/lib/moonlibc/math/lmf.c $(f_c) $(S)/love/audio/tones.c $(S)/love/audio/tonerun.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/lore/raster.c $(S)/love/lore/lamp.c $(S)/love/lore/air.c $(S)/love/pool.c $(S)/love/mem.c
 # the bare-metal runtime, and the whole of it. the six moonlibc string members every
 # port takes (src/inle/port.mk's libc_m, out of the same source -- there is no second libc
 # in this tree), plus rt.c: the calls mooncc's own lowering makes where the machine
@@ -136,7 +136,7 @@ $(o)/Source/pdxinfo: Source/pdxinfo
 # whole program, so it lands atomically)
 pds_l = stubs.l $(S)/apps/x11.l $(addprefix $(S)/apps/harp/,harp.l ops.l play.l) $(S)/apps/lore/rove.l $(S)/apps/harp/horn.l \
   $(addprefix $(S)/apps/lore/,mixer.l view.l vec.l flicker.l walk.l starmap.l sky.l) $(S)/apps/json.l \
-  $(addprefix $(S)/apps/lore/,mesh.l gesture.l stones.l apartment.l) stones.l
+  $(addprefix $(S)/apps/lore/,mesh.l gesture.l stones.l) stones.l
 $(hd)/stones.h: Makefile $(pds_l) $(S)/tools/lcat.l | $(m)
 	@echo LOVE	$@
 	@mkdir -p $(hd)

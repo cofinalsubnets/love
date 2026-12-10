@@ -169,8 +169,9 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 ;   order. the door, tty and line editor words (udoor uopt ttytake sgr edln ..) are cli's;
 ;   read/reads parse (a first form, every form) and load runs a port's forms; all base, beside show
 ; - cap/cup are total: <() = >() = (); (= a b) across types answers 0, never dies
+; - equal lambdas may be ==: love is free to merge equivalent code. a unique name is a mint
 ; - trays (@(..), iota): every numeric word is elementwise with broadcast, = and != too;
-;   a whole question is a reduction -- aall/aany of a mask, net/prod/amax/amin of a tray --
+;   a whole question is a reduction -- all id or any id of a mask, net/prod/amax/amin of a tray --
 ;   and max/min are the binary pair. abs is elementwise, norm a tray's L2 norm; floor and int take a float
 ;   tray to an int tray; peep by a tray of indices gathers, a miss the default
 
@@ -203,6 +204,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `test/gate/lanes.sh` -> `test_lanesremote`
 - `src/love/snap.c`, `src/love/image.c`, `src/love/elfbake.c`, `Makefile`, `common.mk`, `src/tools/hotbake.sh` -> `test_ccwarn` `test_hdiff` `test_inle`
 - `src/love/snap.c` -> `test_boards`, whose links bake their own images through it
+- `src/love/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/love/boot/ev.l` -> `test_prof`
 - `test/boards/*`, `src/inle/port.mk` -> `test_boards`
 - `src/apps/caja/*`, `test/caja/*`, `test/gate/caja.sh` -> `test_caja`
 - `src/apps/tfm.l`, `test/gate/tfm.sh`, `test/gate/tfm.l` -> `test_tfm` `test_caja`, which caja borrows for its fonts
@@ -221,6 +223,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz`
 - what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l` -> `test_inle`
+- moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l` -> `test_hostnif`, which runs love's own C as mooncc lays it
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
 - what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - calls between compilers on x64, i386, a64 and rv64, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64`

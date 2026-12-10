@@ -9,7 +9,7 @@
                     st (h-wf <md)
                     _ (close >md)
                     [<st (split "\r\n" o) o])
-   games ["apartment" "court" "dream" "dusk" "garage" "grass88" "grass99" "roll" "saver" "shaft" "slop" "stones" "tower" "wade"]
+   games ["court" "dream" "dusk" "grass88" "grass99" "roll" "saver" "slop" "stones" "tower" "wade"]
    ls (lo-run [lo-love "play"])
    old (lo-run [lo-love "lore"])
    help (lo-run [lo-love "play" "--help"])

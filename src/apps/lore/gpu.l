@@ -246,7 +246,7 @@
  ; where its tris are the very ones. one not drawn for a while is dropped
  (batch s i v t k st) (? (k = 'once) (once s i v t st) (: nt (#t // 4) b (s 'bufs)
    nm (two? k && #k = 2)
-   key (k = () ? [st #v nt (net (v * weights s #v)) (net (t * weights s #t))] ['k (nm ? <k k) st]) e (peep b key ())
+   key (k = () ? [st #v nt (net ((kind v = 'vat ? (v (iota #v)) v) * weights s #v)) (net (t * weights s #t))] ['k (nm ? <k k) st]) e (peep b key ())
    _ (pin (s 'used) key (s 'fr))
    (kept r f) (string? r ? r (pin b key f, f))
    (lay id) (gpu-buf (s 'g) id v t st @ () (: _ (id = s 'n ? (pin s 'n (id + 1))) _ (pin (s 'lamped) id ()) _ (pin (s 'placed) id ()) (kept () [id (nm ? (k 1) ()) t #v])) r r)

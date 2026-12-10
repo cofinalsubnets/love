@@ -165,7 +165,7 @@
        (pin s6 'w 30, K 'ww-fit s6,
         test (s6 'lw = 30) (n0 < s6 'nl) (seen? (s6 'links 4))
              (0 <= fsub (s6 'ls (s6 'links 4)) "here it is" 0)
-             (aall (map (l \ #l <= 30) (s6 'ls))),
+             (all id (map (l \ #l <= 30) (s6 'ls))),
         test (K 'ww-fit s6 = 0))),
     ; latin-1 by <meta> read off file: (kiosko's utf-8 header would win); gzip; <base>
     (: gl (get ("file://" + sroot + "/l.html") 8) body (K 'ww-body)

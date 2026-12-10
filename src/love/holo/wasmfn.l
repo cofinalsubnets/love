@@ -127,16 +127,18 @@
    w-ld {'ld '(i64.load 3) 'ld1 '(i64.load8_s 0) 'ld2 '(i64.load16_s 1) 'ld4 '(i64.load32_s 2)
          'ldu1 '(i64.load8_u 0) 'ldu2 '(i64.load16_u 1) 'ldu4 '(i64.load32_u 2)}
    w-st-ops {'st '(i64.store 3) 'st1 '(i64.store8 0) 'st2 '(i64.store16 1) 'st4 '(i64.store32 2)}
-   (w-load op m d) (w-ld op @ r (<m + [[<r (r 1) >m]] + w-set d))
-   (w-store op m s) (w-st-ops op @ r (<m + w-val s + [[<r (r 1) >m]]))
+   ;; a 32-bit memory takes an i32 address: the i64's low half
+   (w-ea a) (peep w-st 'm32 0 ? (a + '((i32.wrap_i64))) a)
+   (w-load op m d) (w-ld op @ r (w-ea <m + [[<r (r 1) >m]] + w-set d))
+   (w-store op m s) (w-st-ops op @ r (w-ea <m + w-val s + [[<r (r 1) >m]]))
    ;; push and pop move sp by 16, the word at the low end: the frame stays 16-aligned, and
    ;; gen.l's frame offsets count on it
-   (w-push s) ('((global.get 0) (i64.const 16) (i64.sub) (global.set 0) (global.get 0)) + w-val s + '((i64.store 3 0)))
-   (w-pop d) ('((global.get 0) (i64.load 3 0)) + w-set d + '((global.get 0) (i64.const 16) (i64.add) (global.set 0)))
+   (w-push s) ('((global.get 0) (i64.const 16) (i64.sub) (global.set 0)) + w-ea '((global.get 0)) + w-val s + '((i64.store 3 0)))
+   (w-pop d) (w-ea '((global.get 0)) + '((i64.load 3 0)) + w-set d + '((global.get 0) (i64.const 16) (i64.add) (global.set 0)))
    ;; r0 <-> [r1], w bytes: the old value (sign-extended) lands in r0
    (w-xchg w)
-    (w-val 'r1 + [[(w = 4 ? 'i64.load32_s 'i64.load) (w = 4 ? 2 3) 0] ['local.set (w-A 0)]]
-     + w-val 'r1 + w-val 'r0 + [[(w = 4 ? 'i64.store32 'i64.store) (w = 4 ? 2 3) 0]]
+    (w-ea (w-val 'r1) + [[(w = 4 ? 'i64.load32_s 'i64.load) (w = 4 ? 2 3) 0] ['local.set (w-A 0)]]
+     + w-ea (w-val 'r1) + w-val 'r0 + [[(w = 4 ? 'i64.store32 'i64.store) (w = 4 ? 2 3) 0]]
      + [['local.get (w-A 0)]] + w-set 'r0)
 
    ;; env: name -> (fn idx [n]) | (data addr) | (null). a call under uni hands every argument
@@ -241,8 +243,9 @@
      'pop  (w-pop (f 1))
      'call (w-call (f 1))
      'wsj (w-reg 'r0 @ a
-             [['local.get a] ['local.get w-me] '(i64.store 3 0) ['local.get a] '(global.get 0) '(i64.store 3 8)
-              ['local.get a] ['i64.const (peep (peep w-st 'labs {}) (f 1) -1)] '(i64.store 3 16) '(i64.const 0) ['local.set a]])
+             (w-ea [['local.get a]] @ ea
+                (ea + [['local.get w-me] '(i64.store 3 0)] + ea + '((global.get 0) (i64.store 3 8))
+                 + ea + [['i64.const (peep (peep w-st 'labs {}) (f 1) -1)] '(i64.store 3 16) '(i64.const 0) ['local.set a]])))
      'callr (w-indirect (f 1) 'call_indirect + w-rets ())
      'jmpr  (w-indirect (f 1) 'return_call_indirect)
      'ret  (w-ret 0)
@@ -279,10 +282,10 @@
      'movqrx (w-fval (f 2) + '((i64.reinterpret_f64)) + w-set (f 1))
      'cvtsd2ss (w-fval (f 2) + '((f32.demote_f64) (i32.reinterpret_f32) (i64.extend_i32_u) (f64.reinterpret_i64)) + w-fset (f 1))
      'cvtss2sd (w-fval (f 2) + '((i64.reinterpret_f64) (i32.wrap_i64) (f32.reinterpret_i32) (f64.promote_f32)) + w-fset (f 1))
-     'ldsd (w-mem (f 2) (f 3) @ m (<m + [['f64.load 3 >m]] + w-fset (f 1)))
-     'stsd (w-mem (f 1) (f 2) @ m (<m + w-fval (f 3) + [['f64.store 3 >m]]))
-     'ldss (w-mem (f 2) (f 3) @ m (<m + [['i32.load 2 >m]] + '((i64.extend_i32_u) (f64.reinterpret_i64)) + w-fset (f 1)))
-     'stss (w-mem (f 1) (f 2) @ m (<m + w-fval (f 3) + '((i64.reinterpret_f64) (i32.wrap_i64)) + [['i32.store 2 >m]]))
+     'ldsd (w-mem (f 2) (f 3) @ m (w-ea <m + [['f64.load 3 >m]] + w-fset (f 1)))
+     'stsd (w-mem (f 1) (f 2) @ m (w-ea <m + w-fval (f 3) + [['f64.store 3 >m]]))
+     'ldss (w-mem (f 2) (f 3) @ m (w-ea <m + [['i32.load 2 >m]] + '((i64.extend_i32_u) (f64.reinterpret_i64)) + w-fset (f 1)))
+     'stss (w-mem (f 1) (f 2) @ m (w-ea <m + w-fval (f 3) + '((i64.reinterpret_f64) (i32.wrap_i64)) + [['i32.store 2 >m]]))
            (scare 'wasm-noins <f))
    ;; split at the labels: (segments . label tablet), the entry segment 0, labels 1..k in order
    (w-segs prog)
@@ -471,13 +474,14 @@
    ;; a __sigsetjmp caller around its dispatch loop: the next activation, and a catch that lands
    ;; a buffer of its own or throws it on
    (w-sjwrap body)
-    ('((global.get 1)) + [['local.tee w-me]] + '((i64.const 1) (i64.add) (global.set 1) (loop) (block i64) (try_table void ((0 0))))
-     + body
-     + '((end) (unreachable) (end)) + [['local.set w-jb] ['local.get w-jb] '(i64.load 3 0) ['local.get w-me] '(i64.eq) '(if void)
-        ['local.get w-jb] '(i64.load 3 24) ['local.set (w-reg 'r0)]
-        ['local.get w-jb] '(i64.load 3 8) '(global.set 0)
-        ['local.get w-jb] '(i64.load 3 16) '(i32.wrap_i64) ['local.set (w-lab 0)] '(br 1) '(end)
-        ['local.get w-jb] '(throw 0) '(end) '(unreachable)])
+    (w-ea [['local.get w-jb]] @ jb
+     ('((global.get 1)) + [['local.tee w-me]] + '((i64.const 1) (i64.add) (global.set 1) (loop) (block i64) (try_table void ((0 0))))
+      + body
+      + '((end) (unreachable) (end)) + [['local.set w-jb]] + jb + ['(i64.load 3 0) ['local.get w-me] '(i64.eq) '(if void)]
+      + jb + ['(i64.load 3 24) ['local.set (w-reg 'r0)]]
+      + jb + '((i64.load 3 8) (global.set 0))
+      + jb + ['(i64.load 3 16) '(i32.wrap_i64) ['local.set (w-lab 0)] '(br 1) '(end)
+              ['local.get w-jb] '(throw 0) '(end) '(unreachable)]))
    ;; -> (locals . body). mode: 'uni, or the parameter count of the per-arity lane
    (wasm-fn prog0 mode env)
     (: uni (mode = 'uni)
@@ -757,6 +761,7 @@
                   (e = 'all ? (catmap (p \ filter ff (p 1)) parts)
                      (map (s \ pin seen s 1) e, e + filter ff (peep opts 'exports? () + peep opts 'offers ()))))
        _ (pin w-st 'tag (two? (syms '__love_wthrow)))
+       _ (pin w-st 'm32 (peep opts 'mem32 0))
        ;; 8. the shapes. under its label a function wears gen.l's (sig ni nf ri rf): the argument
        ;; registers it reads, the answers it leaves. one with none, or whose address code or data
        ;; takes, keeps the whole sixteen and four, a callr's type. a tail call is a return_call,
@@ -831,7 +836,7 @@
         'imports (map (x \ ["env" (show x) '(func 0)]) imps)
         'funcs (funcs + wraps)
         'table (ni + nfn) 'elem ^(ni + nfn)
-        'memory [pages]
+        'memory [pages] 'mem64 (peep opts 'mem32 0 ? 0 1)
         'globals [['i64 1 [['i64.const sp0]]] ['i64 1 [['i64.const 1]]]]
         ; the table too, which a process re-aims at its own doors (proc.mjs)
         'exports (map (s \ [s 'func (face s)]) exports + '(("mem" memory 0) ("table" table 0)))

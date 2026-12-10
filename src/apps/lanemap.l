@@ -47,6 +47,7 @@
      ["" ["test/gate/lanes.sh"] ["test_lanesremote"] ""]
      ["" ["src/love/snap.c" "src/love/image.c" "src/love/elfbake.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
      ["" ["src/love/snap.c"] ["test_boards"] ", whose links bake their own images through it"]
+     ["`src/love/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/love/boot/ev.l`" ["src/love/prof.c" "test/gate/prof.sh"] ["test_prof"] ""]
      ["" ["test/boards/*" "src/inle/port.mk"] ["test_boards"] ""]
      ["" ["src/apps/caja/*" "test/caja/*" "test/gate/caja.sh"] ["test_caja"] ""]
      ["" ["src/apps/tfm.l" "test/gate/tfm.sh" "test/gate/tfm.l"] ["test_tfm" "test_caja"] ", which caja borrows for its fonts"]
@@ -80,6 +81,9 @@
        "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
        "src/love/holo/decode.l" "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "src/love/holo/pe.l"]
       ["test_inle"] ""]
+     ["moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l`"
+      ["src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l"]
+      ["test_hostnif"] ", which runs love's own C as mooncc lays it"]
      ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
       ["src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
        "src/love/holo/obj.l" "src/love/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]

@@ -48,42 +48,42 @@
  ('ok = (: (go i) (? (i < 300000) (? ((star-tray () [(2 ** 70)]) = (2 ** 70)) (go (i + 1)) i) 'ok) (go 0)))
 
  ; --- scalar broadcast
- (aall (star-tray '(3) '(11 21 31) = (star-tray '(3) '(10 20 30) + 1)))
- (aall (star-tray '(3) '(9 19 29) = (star-tray '(3) '(10 20 30) - 1)))
- (aall (star-tray '(2) '(4 6) = (star-tray '(2) '(2 3) * 2)))
- (aall (star-tray '(2) '(3 5) = (star-tray '(2) '(7 11) // 2)))
+ (all id (star-tray '(3) '(11 21 31) = (star-tray '(3) '(10 20 30) + 1)))
+ (all id (star-tray '(3) '(9 19 29) = (star-tray '(3) '(10 20 30) - 1)))
+ (all id (star-tray '(2) '(4 6) = (star-tray '(2) '(2 3) * 2)))
+ (all id (star-tray '(2) '(3 5) = (star-tray '(2) '(7 11) // 2)))
  (gem-tray = tier (star-tray '(2) '(7 11) / 2))                 ; `/` promotes (7/2 inexact) -> r
- (aall (gem-tray '(2) '(3.5 5.5) = (star-tray '(2) '(7 11) / 2)))
- (aall (star-tray '(2) '(4 6) = (star-tray '(2) '(8 12) / 2)))   ; `/` stays z when every element divides evenly
- (aall (gem-tray '(2) [9223372036854775808.0 2.0] = (@(-9223372036854775808 4) / @(-1 2))))   ; -2^63 / -1 is past z
- (aall (star-tray '(2) '(1 1) = (star-tray '(2) '(7 11) % 2)))
- (aall (star-tray '(3) '(2 4 6) = (1 + star-tray '(3) '(1 3 5))))
+ (all id (gem-tray '(2) '(3.5 5.5) = (star-tray '(2) '(7 11) / 2)))
+ (all id (star-tray '(2) '(4 6) = (star-tray '(2) '(8 12) / 2)))   ; `/` stays z when every element divides evenly
+ (all id (gem-tray '(2) [9223372036854775808.0 2.0] = (@(-9223372036854775808 4) / @(-1 2))))   ; -2^63 / -1 is past z
+ (all id (star-tray '(2) '(1 1) = (star-tray '(2) '(7 11) % 2)))
+ (all id (star-tray '(3) '(2 4 6) = (1 + star-tray '(3) '(1 3 5))))
 
  ; --- array (op) array, same shape
- (aall ((star-tray '(3) '(11 22 33)) = (star-tray '(3) '(10 20 30) + star-tray '(3) '(1 2 3))))
- (aall ((star-tray '(3) '(9 18 27)) = (star-tray '(3) '(10 20 30) - star-tray '(3) '(1 2 3))))
+ (all id ((star-tray '(3) '(11 22 33)) = (star-tray '(3) '(10 20 30) + star-tray '(3) '(1 2 3))))
+ (all id ((star-tray '(3) '(9 18 27)) = (star-tray '(3) '(10 20 30) - star-tray '(3) '(1 2 3))))
 
  ; --- numpy broadcasting
- (aall ((star-tray '(3 3) '(11 21 31 12 22 32 13 23 33)) = (star-tray '(3 1) '(1 2 3) + star-tray '(1 3) '(10 20 30))))
+ (all id ((star-tray '(3 3) '(11 21 31 12 22 32 13 23 33)) = (star-tray '(3 1) '(1 2 3) + star-tray '(1 3) '(10 20 30))))
  ; size-1 axis stretches
- (aall ((star-tray '(2 2) '(11 21 12 22)) = (star-tray '(2 2) '(1 1 2 2) + star-tray '(1 2) '(10 20))))
+ (all id ((star-tray '(2 2) '(11 21 12 22)) = (star-tray '(2 2) '(1 1 2 2) + star-tray '(1 2) '(10 20))))
 
  ; --- mixed element types promote to the widest
  (gem-tray = tier (star-tray '(2) 0 + 1.5))
- (aall (gem-tray '(2) '(1.5 1.5) = (star-tray '(2) 0 + 1.5)))
+ (all id (gem-tray '(2) '(1.5 1.5) = (star-tray '(2) 0 + 1.5)))
  (star-tray = tier (star-tray '(2) 0 + star-tray '(2) 0))
  (star-tray = tier (star-tray '(2) 0 + 1))                ; scalar int never widens the array
 
  ; --- comparison -> 0/1 array
- (aall (star-tray '(3) '(1 2 3) < 10))
- !(aall (star-tray '(3) '(1 2 30) < 10))
+ (all id (star-tray '(3) '(1 2 3) < 10))
+ !(all id (star-tray '(3) '(1 2 30) < 10))
  (sat (star-tray '(3) '(1 20 30) < 10))
  !(sat (star-tray '(3) '(10 20 30) < 5))
- (aall (star-tray '(3) '(1 0 1) = (star-tray '(3) '(1 5 2) < 3)))
+ (all id (star-tray '(3) '(1 0 1) = (star-tray '(3) '(1 5 2) < 3)))
  (star-tray = tier (star-tray '(3) 0 < 1))               ; bool array is z
  ; whole-array equality is just (= a b) -- `=` answers {0,1} on every kind
- (aall (star-tray '(2) '(5 6) = star-tray '(2) '(5 6)))
- !(aall (star-tray '(2) '(5 6) = star-tray '(2) '(5 7)))
+ (all id (star-tray '(2) '(5 6) = star-tray '(2) '(5 6)))
+ !(all id (star-tray '(2) '(5 6) = star-tray '(2) '(5 7)))
 
  ; --- reductions
  (60 = net (star-tray '(3) '(10 20 30)))
@@ -92,28 +92,37 @@
  (10 = amin (star-tray '(3) '(20 10 30)))
  (6.0 = net (gem-tray '(3) '(1.0 2.0 3.0)))
  (21 = net (star-tray '(2 3) '(1 2 3 4 5 6)))
- (aall (star-tray '(3) '(1 2 3)))
- !(aall (star-tray '(3) '(1 0 3)))
- !(aall (star-tray '(2) '(1 -1)))             ; ..and a negative one: the truth law, not nonzero
- !(aall (gem-tray '(2) '(1.5 -0.5)))
+ (all id (star-tray '(3) '(1 2 3)))
+ !(all id (star-tray '(3) '(1 0 3)))
+ !(all id (star-tray '(2) '(1 -1)))             ; ..and a negative one: the truth law, not nonzero
+ !(all id (gem-tray '(2) '(1.5 -0.5)))
  (sat (star-tray '(3) '(0 0 3)))
  !(sat (star-tray '(3) 0))
 
  ; --- reductions are the identity on a scalar (rank-agnostic idiom) ---
  (5 = net 5)
  (5 = amax 5)
- (1 = aall 1)
- (0 = aall 0)
- (aall (1 < 2))
- !(aall (2 < 1))
- (aall (star-tray '(2) '(1 2) < star-tray '(2) '(3 4)))
+ (1 = all id 1)
+ (0 = all id 0)
+ (all id (1 < 2))
+ !(all id (2 < 1))
+ (all id (star-tray '(2) '(1 2) < star-tray '(2) '(3 4)))
+ ; all and any walk a tray's cells at any rank, a text's bytes, a list's elements
+ (all (x \ x > 2) (star-tray '(2 2) '(3 4 5 6)))
+ !(all (x \ x > 3) (star-tray '(2 2) '(3 4 5 6)))
+ (any (x \ x = 6) (star-tray '(2 2) '(3 4 5 6)))
+ (all id (iota 0)) !(any id (iota 0))
+ !(all id '(1 0))
+ (all (c \ c > 96) "ab") !(all (c \ c > 97) "ab") (any (c \ c = 98) 'ab)
+ (all (c \ c > 96) 'ab = all (c \ c > 96) (chars 'ab))
+ ('(97 98) = chars 'ab)
 
  ; --- truthiness is the net (spec.l); only the shapes an array adds
  !(gem-tray '(2 2) 0)           ; a zero float array, at rank 2
  (nil? @(-2 1)) !(nil? @(-2 3)) ; the cells sum before the gate
 
  ; --- elementwise transcendentals
- (aall (gem-tray '(2) '(2.0 3.0) = ((1 / 2) (gem-tray '(2) '(4.0 9.0)))))
+ (all id (gem-tray '(2) '(2.0 3.0) = ((1 / 2) (gem-tray '(2) '(4.0 9.0)))))
  (gem-tray = tier ((1 / 2) (star-tray '(3) 0)))
 
  ; --- print: rank 1 as @(…), rank 2+ as (galaxy '(shape) [elem …]) ---
@@ -127,18 +136,18 @@
     (star-tray = tier (galaxy [2] [(2 ** (w - 1)) (0 - 2 ** (w - 1))]) && star-tray = tier (galaxy [2] [(2 ** w - 1) (0 - 2 ** w)])))
  (top-tray = tier (galaxy [1] [(2 ** 63)])) (top-tray = tier (galaxy [1] [(0 - 2 ** 63 - 1)])) (top-tray = tier (galaxy [1] [(2 ** 70)]))
  (top-tray = tier (galaxy [1] [(1 /// 2)])) (gem-tray = tier (galaxy [2] ['a 1.5]))
- (aall (@(0 2) = galaxy [2] ['a 2])) (aall (@(1.0 2.0) = gem-tray [2] [1 2]))
- (aall (@(1 2) = galaxy 2 [1 2]))
+ (all id (@(0 2) = galaxy [2] ['a 2])) (all id (@(1.0 2.0) = gem-tray [2] [1 2]))
+ (all id (@(1 2) = galaxy 2 [1 2]))
  ("@(1.5 2.5)" = show (gem-tray '(2) '(1.5 2.5)))
  ("@(1 2 3)" = show (star-tray '(3) '(1 2 3)))   ; z aliases the word-int kind
  ; @(…) reads back to an equal array; the explicit form is a plain constructor call
- (aall (star-tray '(3) '(10 20 30) = @(10 20 30)))
- (aall (gem-tray '(2) '(1.5 2.5) = @(1.5 2.5)))
- (aall (star-tray '(2 2) '(1 2 3 4) = star-tray '(2 2) '(1 2 3 4)))
+ (all id (star-tray '(3) '(10 20 30) = @(10 20 30)))
+ (all id (gem-tray '(2) '(1.5 2.5) = @(1.5 2.5)))
+ (all id (star-tray '(2 2) '(1 2 3 4) = star-tray '(2 2) '(1 2 3 4)))
  ; the printed form reads back to an equal array
- (aall (star-tray '(3) '(10 20 30) = tuple 10 20 30))
- (aall (star-tray '(2 2) '(1 2 3 4) = star-tray '(2 2) '(1 2 3 4)))
- (aall (gem-tray '(2) '(1.5 2.5) = tuple 1.5 2.5))
+ (all id (star-tray '(3) '(10 20 30) = tuple 10 20 30))
+ (all id (star-tray '(2 2) '(1 2 3 4) = star-tray '(2 2) '(1 2 3 4)))
+ (all id (gem-tray '(2) '(1.5 2.5) = tuple 1.5 2.5))
 
  ; --- non-conforming / non-numeric -> nil ---
  !(star-tray '(3) 0 + star-tray '(4) 0)
@@ -150,7 +159,7 @@
 (star-tray '(0) 0 @ e
  (test
   ("@()" = (show e)) ('(0) = (shape e)) (1 = (rank e)) (0 = #e)
-  (0 = (net e)) (1 = (prod e)) (aall e)                         ; the monoid units
+  (0 = (net e)) (1 = (prod e)) (all id e)                         ; the monoid units
   !e (0 = $e)
   (0 = #(e + e)) (0 = #(e * 2)) (0 = #(1 + e))
   (0 = #(e < 1)) (0 = #(e = e))
@@ -164,65 +173,65 @@
 
 ; --- the apl rule: `=` and `!=` are masks, a whole question a reduction; max/min binary ---
 (test
- (aall (@(1 0 1) = (@(1 2 3) = @(1 5 3))))
- (aall (@(0 1 0) = (@(1 2 3) != @(1 5 3))))
- (aall (@(0 1 0) = (@(1 2 3) = 2)))
+ (all id (@(1 0 1) = (@(1 2 3) = @(1 5 3))))
+ (all id (@(0 1 0) = (@(1 2 3) != @(1 5 3))))
+ (all id (@(0 1 0) = (@(1 2 3) = 2)))
  (0 = (@(1 2) = @(1 2 3)))                           ; non-conformant: 0, not a mask
- (aall (@(1 1) = @(1 1))) !(aall (@(1 2) = @(1 3)))
- (aany (@(1 2) = @(1 3))) !(aany (@(1 2) = @(5 6))) !(aany (star-tray '(0) 0))
- (aany (star-tray '(2) '(-1 1))) !(aany (star-tray '(2) '(-1 0)))   ; the truth law
- (1 = aany 1) (0 = aany 0)
+ (all id (@(1 1) = @(1 1))) !(all id (@(1 2) = @(1 3)))
+ (any id (@(1 2) = @(1 3))) !(any id (@(1 2) = @(5 6))) !(any id (star-tray '(0) 0))
+ (any id (star-tray '(2) '(-1 1))) !(any id (star-tray '(2) '(-1 0)))   ; the truth law
+ (1 = any id 1) (0 = any id 0)
  (5 = max 3 5) (3 = min 3 5) (charm? (max 3 5))
  (2.5 = max 2.5 -1) (-1 = min 2.5 -1)
- (aall (@(3 5 3) = max @(1 5 2) 3)) (aall (@(1 3 2) = min @(1 5 2) 3))
- (aall (@(1.5 4.0) = max @(1.5 2.0) @(0.0 4.0)))
+ (all id (@(3 5 3) = max @(1 5 2) 3)) (all id (@(1 3 2) = min @(1 5 2) 3))
+ (all id (@(1.5 4.0) = max @(1.5 2.0) @(0.0 4.0)))
  (star-tray = tier (max @(1 5 2) 3))
  ("b" = max "a" "b") ('(2) = max '(1) '(2))          ; the order < keeps, across kinds
  (30 = amax @(10 30 20)) (10 = amin @(20 10 30))
  (2 = floor 2.7) (-3 = floor -2.5) (2 = floor 2) (charm? (floor 2.7))
- (aall (@(1 -3) = floor @(1.5 -2.5))) (aall (@(1 2) = floor @(1 2)))
+ (all id (@(1 -3) = floor @(1.5 -2.5))) (all id (@(1 2) = floor @(1 2)))
  (star-tray = tier (floor @(1.5 -2.5))) (star-tray = tier (floor @(1 2)))   ; ..to an int tray, as the scalar
- (aall (@(1 -2) = int @(1.5 -2.5))) (star-tray = tier (int @(1.5 -2.5)))   ; int truncates the same way
- (aall (@(1 2) = int @(1 2)))
+ (all id (@(1 -2) = int @(1.5 -2.5))) (star-tray = tier (int @(1.5 -2.5)))   ; int truncates the same way
+ (all id (@(1 2) = int @(1 2)))
  ; gather: peep by an index tray, in the indices' shape and the tray's kind
- (aall (@(30 10 -1) = peep @(10 20 30) @(2 0 5) -1))
- (aall (@(1.5 0.5) = peep @(0.5 1.5) @(1 0) 0)) (gem-tray = tier (peep @(0.5 1.5) @(1 0) 0))
+ (all id (@(30 10 -1) = peep @(10 20 30) @(2 0 5) -1))
+ (all id (@(1.5 0.5) = peep @(0.5 1.5) @(1 0) 0)) (gem-tray = tier (peep @(0.5 1.5) @(1 0) 0))
  ('(2 2) = shape (peep @(7 8 9) (star-tray '(2 2) '(0 1 2 0)) 0))
  (star-tray = tier (peep @(7 8 9) @(1) 0.5))
  ('x = peep @(1 2) @(0) 'x) ('x = peep @(1 2) @(0.0) 'x)
  ; scatter: pin by an index tray into a fresh tray; a later index wins, a miss skipped
- (aall (@(10 9 30) = pin @(10 20 30) @(1) @(9)))
- (aall (@(1 7 7) = pin @(1 2 3) @(2 1) 7))
- (aall (@(0.0 2.5) = pin @(0.0 1.0) @(1) @(2.5))) (gem-tray = tier (pin @(0.0 1.0) @(1) 2))
- (aall (@(5 0) = pin @(0 0) @(0 0) @(4 5)))
- (aall (@(1 2) = pin @(1 2) @(-1 9) @(7 8)))
+ (all id (@(10 9 30) = pin @(10 20 30) @(1) @(9)))
+ (all id (@(1 7 7) = pin @(1 2 3) @(2 1) 7))
+ (all id (@(0.0 2.5) = pin @(0.0 1.0) @(1) @(2.5))) (gem-tray = tier (pin @(0.0 1.0) @(1) 2))
+ (all id (@(5 0) = pin @(0 0) @(0 0) @(4 5)))
+ (all id (@(1 2) = pin @(1 2) @(-1 9) @(7 8)))
  ; a float into an int tray saturates, as floor does, on every isa
  (: m (word ? (2 ** 63 - 1) (2 ** 31 - 1))
-    (aall (star-tray '(4) [m (0 - m - 1) m 2] = pin (pin (pin (pin @(0 0 0 0) 0 1e30) 1 -1e30) 2 9223372036854775808.0) 3 2.7)))
- (star-tray = tier (pin @(1 2) @(0) @(3.5))) (aall (@(3 2) = pin @(1 2) @(0) @(3.5)))
- (aall (@(1 2) = pin @(1 2) @(0 1) @(5)))                    ; values the wrong length: untouched
- (: a @(1 2) _ (pin a @(0) 9) (aall (a = @(1 2))))           ; the tray pinned is left as it was
+    (all id (star-tray '(4) [m (0 - m - 1) m 2] = pin (pin (pin (pin @(0 0 0 0) 0 1e30) 1 -1e30) 2 9223372036854775808.0) 3 2.7)))
+ (star-tray = tier (pin @(1 2) @(0) @(3.5))) (all id (@(3 2) = pin @(1 2) @(0) @(3.5)))
+ (all id (@(1 2) = pin @(1 2) @(0 1) @(5)))                    ; values the wrong length: untouched
+ (: a @(1 2) _ (pin a @(0) 9) (all id (a = @(1 2))))           ; the tray pinned is left as it was
  ; where: iota of a mask, the flat indices it holds at
- (aall (@(1 2 4) = iota @(0 1 1 0 3))) (aall (@(0 2) = iota @(0.5 0.0 -1.0)))
+ (all id (@(1 2 4) = iota @(0 1 1 0 3))) (all id (@(0 2) = iota @(0.5 0.0 -1.0)))
  (0 = #(iota @(0 0))) (star-tray = tier (iota (@(1.0 2.0) < 1.5)))
- (aall (@(1 3) = iota (star-tray '(2 2) '(0 1 0 1))))
- (: m (@(5 1 7 2) > 3) w (iota m) (aall (@(5 7) = peep @(5 1 7 2) w 0))))
+ (all id (@(1 3) = iota (star-tray '(2 2) '(0 1 0 1))))
+ (: m (@(5 1 7 2) > 3) w (iota m) (all id (@(5 7) = peep @(5 1 7 2) w 0))))
 
 ; --- a tray applied indexes, as (peep t k ()): an index or [i j ..] by axis its element, an
 ; int tray of indices gathers in its shape, () where any misses; its power is ** ---
 (test
  (6 = @(5 6 7) 1) (2.5 = @(1.5 2.5) 1) (() = @(5 6 7) 3) (() = @(5 6 7) -1) (() = @() 0)
  (() = @(5 6 7) 'a) (() = @(5 6 7) 1.0) (3 = star-tray '(2 2) '(1 2 3 4) [1 0])
- (aall (@(7 5) = @(5 6 7) @(2 0))) (aall (@(2.5 2.5) = @(1.5 2.5) @(1 1))) (() = @(5 6 7) @(0 3))
+ (all id (@(7 5) = @(5 6 7) @(2 0))) (all id (@(2.5 2.5) = @(1.5 2.5) @(1 1))) (() = @(5 6 7) @(0 3))
  ('(2 2) = shape (@(5 6 7) (star-tray '(2 2) '(0 1 2 0))))
  ([5 7] = map @(5 6 7) [0 2]) (peep @(5 6 7) 3 0 = 0)
- (aall (@(2.0 4.0 8.0) = 2 ** @(1 2 3))) (aall (@(1 4 9) = @(1 2 3) ** 2))
- (aall (@(1.0 8.0) = @(1 2) ** @(2 3))) (aall (@(2.0) = 4.0 ** @(0.5))))
+ (all id (@(2.0 4.0 8.0) = 2 ** @(1 2 3))) (all id (@(1 4 9) = @(1 2 3) ** 2))
+ (all id (@(1.0 8.0) = @(1 2) ** @(2 3))) (all id (@(2.0) = 4.0 ** @(0.5))))
 
 ; an int tray against floats compares exactly, at the edge of the word's float mantissa
 (: m (word ? (53 2) (24 2)) z (star-tray '(2) [(m + 1) m]) f (gem-tray '(2) [(m + 0.0) (m + 0.0)])
    b (70 2) fb (gem-tray '(1) [(b + 0.0)])
-   (test (aall (@(0 1) = (z = f))) (aall (@(1 0) = (z > f))) (aall (@(1 0) = (f < z)))
-         (aall (@(0 1) = (z = m + 0.0))) (aall (@(1 1) = (z >= m + 0.0))) !(elem z [f])
-         (aall (@(1) = (fb = b))) (aall (@(1) = (fb < b + 1))) (aall (@(0) = (fb = b + 1)))
-         (aall (@(1 1) = (z < 1 / 0.0)))))
+   (test (all id (@(0 1) = (z = f))) (all id (@(1 0) = (z > f))) (all id (@(1 0) = (f < z)))
+         (all id (@(0 1) = (z = m + 0.0))) (all id (@(1 1) = (z >= m + 0.0))) !(elem z [f])
+         (all id (@(1) = (fb = b))) (all id (@(1) = (fb < b + 1))) (all id (@(0) = (fb = b + 1)))
+         (all id (@(1 1) = (z < 1 / 0.0)))))

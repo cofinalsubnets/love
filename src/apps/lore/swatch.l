@@ -191,14 +191,14 @@
           'cracks 4 'grain 4 'cells 1 'oval 4 'ball 4 'relief 1 'stain 1 'fbm 1 'within 4}
  (fine-of k q) (? (!(two? q) || <q = 'seed) q
    (: n (<q @ 'poly (#q - 2) 'noise (#q - 2) h (peep lengths h 0))
-      (<q . map (i \ (: a (q (i + 1)) (i < n ? (k * a) two? a ? (fine-of k a) a))) ^(#q - 1))))
+      (<q . map (i \ (: a (q (i + 1)) (i < n ? (k * a) (two? a) ? (fine-of k a) a))) ^(#q - 1))))
  (swatch-fine k l) (any art? l ? () (map (fine-of k) l))
  (swatch-fault l) (? (atom? l) ()
    (art? <l) (art-ok? <l ? (swatch-fault >l) [<l "(art KIND n), KIND drip fields grid discs or any"])
    (seed? <l || two? (layer <l 0 [1 1])) (swatch-fault >l)
    (: q <l (inner q @ () [q (hint q)] (swatch-fault (inner q) @ () [q (hint q)] e e))))
  (swatch-texel w h l) (: ls (layers (unart l w h) 211 [w h]) g [0.5 0.5 0.5] (\ x y (run ls g (f x) (f y))))
- ; ..the same recipe as data for swatch-pic (src/love/swatch.c): each layer [boxes kind nums
+ ; ..the same recipe as data for swatch-pic (src/love/lore/swatch.c): each layer [boxes kind nums
  ; seed paint paint], a within's box laid on each of its layers; a paint [tag a b c d]
  shapes {'fill 0 'rows 1 'cols 2 'rect 3 'disc 4 'grid 5 'checker 6 'stripes 7 'dots 8 'patches 9 'cracks 12 'grain 13 'cells 14 'oval 15
          'relief 17 'stain 18}

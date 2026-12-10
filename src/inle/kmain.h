@@ -25,6 +25,9 @@ extern struct mem *kmem;
 extern uintptr_t kram_words;           // free RAM in words, summed by meminit
 void k_seat_init(void);                // sys.c: environ and the std streams
 void k_blk_init(void *dma);
+void k_nvme_init(void *dma);           // x64/nvme.c, else kwords.c's weak none
+void k_efi_disk_init(void);            // efi.c, a guest's disks
+void k_cpu_fast(void);                 // x64/arch.c, the clock raised
 
 struct k_fbs {
   volatile uint32_t *_;

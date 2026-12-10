@@ -2,7 +2,9 @@
 ; snip copies a range out; out of range either is a silent no-op
 (test
  ; --- a cask is its own kind ---
- !(string? (cask 4)) !(charm? (cask 4))
+ !(string? (cask 4)) !(charm? (cask 4)) (kind (cask 4) = 'cask)
+ ; ..read applied as its string: a byte by index, () out of range, a string appended
+ (cask 3 @ b (pin b 1 66, b 1 = 66 && b 0 = 0 && b 7 = () && #(b "z") = 4 && b "z" 3 = 122 && string? (b "z")))
 
  ; --- an out-of-range pin or peep is a silent no-op, never a crash ---
  (cask 2 @ b (pin b 5 1, pin b -1 1, 0 = peep b 0 0 + peep b 1 0))
@@ -67,13 +69,13 @@
     (: c (cask 32) v @(5 -2 -33554437 4294967296)
        _ (lay c 0 8 8 v)
        g (see c 0 8 8 4) lo (see c 0 4 8 4) hi (see c 4 4 8 4)
-       (test (4 = #g) (word ? (aall (g = v)) 1) (aall (g = (hi - 4294967296 * (hi >= 2147483648)) * 4294967296 + lo))
-             (word ? (aall (see c 8 8 8 2 = @(-2 -33554437))) 1))),
+       (test (4 = #g) (word ? (all id (g = v)) 1) (all id (g = (hi - 4294967296 * (hi >= 2147483648)) * 4294967296 + lo))
+             (word ? (all id (see c 8 8 8 2 = @(-2 -33554437))) 1))),
 
     ; a byte and three bytes, each its own way, 5 apart
     (: c (cask 20) v @(200 7 255 1) u @(16777215 65536 258 0)
        _ (lay c 0 1 5 v) _ (lay c 1 3 5 u)
-       (test (aall (see c 0 1 5 4 = v)) (aall (see c 1 3 5 4 = u)) (aall (see c 1 2 5 4 = u & 65535)))),
+       (test (all id (see c 0 1 5 4 = v)) (all id (see c 1 3 5 4 = u)) (all id (see c 1 2 5 4 = u & 65535)))),
 
     ; the empty run fits anywhere inside the cask, and lays nothing
     (cask 4 @ c (test (c = lay c 4 1 1 (iota 0)))),

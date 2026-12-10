@@ -320,7 +320,7 @@ for t in x64 a64 rv64 t32a i386; do
 done
 printf 'int g(void *);\nint f(int c, int n) { return g(c ? __builtin_alloca(n) : 0); }\n' > "$ho/.alr.c"
 moonrun -c "$ho/.alr.c" -o "$ho/.alr.o" 2> "$ho/.alr.log" && fail "an alloca under a parked operand compiled"
-grep -q 'no lane for alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
+grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
@@ -500,12 +500,17 @@ moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
 
 # gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
-# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S
+# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S, whose
+# -masm=intel twin assembles to the same object
 for o in 0 2; do
   $cc_g -O$o -fPIC -fno-plt -c -o "$ho/.gotp$o.o" test/cc/got/peer.c || fail "got: gcc -O$o could not build peer.c"
   $cc_g -O$o -fPIC -fno-plt -S -o "$ho/.gotp$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S could not build peer.c"
+  $cc_g -O$o -fPIC -fno-plt -S -masm=intel -o "$ho/.gotpi$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S -masm=intel could not build peer.c"
   moonrun -c -o "$ho/.gotps$o.o" "$ho/.gotp$o.s" > "$ho/.got.log" 2>&1 \
     || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's got loads"; }
+  moonrun -c -o "$ho/.gotpi$o.o" "$ho/.gotpi$o.s" > "$ho/.got.log" 2>&1 \
+    || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's intel got loads"; }
+  cmp -s "$ho/.gotps$o.o" "$ho/.gotpi$o.o" || fail "got: gcc -O$o's intel -S assembled to another object than its at&t -S"
   for p in gotp gotps; do
     moonrun -o "$ho/.got$o" test/cc/got/host.c "$ho/.$p$o.o" > "$ho/.got.log" 2>&1 \
       || { cat "$ho/.got.log" >&2; fail "got: mooncc could not link $p -O$o's got loads"; }
@@ -893,9 +898,9 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "a transparent union wants"
 printf 'int f(int *p, int *r) { __atomic_load(p, r, 5); return *r; }\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load was taken"
 printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c"
-moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a 1-byte object on rv64" || fail "a byte atomic add was laid on rv64"
+moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
-moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a 4-byte object on t16" || fail "an atomic add was laid on t16"
+moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "t16: no __sync_fetch_and_add of a 4-byte object" || fail "an atomic add was laid on t16"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"
@@ -1553,7 +1558,7 @@ taref() {
 taref 'asm(".stabs 1");\n' x64 "gas-directive" "an unread directive was not refused"
 taref 'asm(".data\\na: .long a - b\\n.text\\nb:");\n' x64 "gas-data" "a label difference across sections was not refused"
 taref 'int f(void){return 0;}\nasm(".data\\n.long f - .");\n' t32 "gas-data-pcrel" "a pc-relative word on arm32 was not refused"
-taref 'asm(".data\\n.byte 1");\n' wasm "no wasm lane" "the wasm lane took a file-scope asm"
+taref 'asm(".data\\n.byte 1");\n' wasm "wasm: no file-scope asm" "wasm took a file-scope asm"
 # an "i" operand must be constant: not a local, nor a global a local shadows
 taref 'int f(int b){asm("# %%0" : : "i"(b)); return 0;}\n' x64 "not a constant" "a local as an \"i\" operand was not refused"
 taref 'int g;\nint f(void){int g = 1; g++; asm("# %%c0" : : "i"(&g)); return g;}\n' x64 "not a constant" "a shadowed global as an \"i\" operand was not refused"
@@ -1561,7 +1566,7 @@ taref 'asm(".data\\n2: .quad 0\\n.org 2b + 4");\n' x64 "gas-org" "an .org behind
 # a reached .error refuses by name
 taref 'asm(".set .Lx, 2\\n.if (.Lx != 1)\\n.error \\"bad\\"\\n.endif");\n' x64 "gas-error" "a reached .error was not refused"
 # a flag output has an x64 lane only
-taref 'int f(long x){int z; asm("cmp %%1, #0" : "=@cceq"(z) : "r"(x)); return z;}\n' a64 "an asm flag output" "an a64 flag output was not refused by name"
+taref 'int f(long x){int z; asm("cmp %%1, #0" : "=@cceq"(z) : "r"(x)); return z;}\n' a64 "a64: no asm flag output" "an a64 flag output was not refused by name"
 # a %gs: store to an absolute address has no register to reach it through
 taref 'void f(long x){asm volatile("movq %%0, %%%%gs:40" : : "r"(x));}\n' x64 "gas-x64-seg" "a gs store to an absolute address was not refused"
 # opcodes 64-bit mode dropped refuse by name

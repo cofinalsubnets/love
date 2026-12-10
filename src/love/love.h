@@ -238,6 +238,8 @@ struct str {
  char bytes[]; };
 // a cask: mutable bytes behind a 2-word wrapper, known by its ap
 struct cask { lvm_t *ap; struct str *str; };
+// a vat: a numeric tray written in place, behind a 2-word wrapper, known by its ap
+struct vat { lvm_t *ap; struct tray *tray; };
 // a mint: a nameless point, its hot and serial
 struct mint {
  lvm_t *ap;
@@ -266,6 +268,7 @@ struct tray {
 #define mint_req Width(struct mint)
 #define nom_req Width(struct nom)
 #define cask(_) ((struct cask*)(_))
+#define vat(_) ((struct vat*)(_))
 #define tray(_) ((struct tray*)(_))
 #define sym(_) ((struct mint*)(_))
 #define nom(_) ((struct nom*)(_))
@@ -297,8 +300,8 @@ struct port_vt;
 #include "kinds.h"
 // g->nom, interned at boot: enum q's rows, a kind table's keys and the built-in coins' names, the
 // reader's and compiler's names, and the scares' tags
-enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnNet, KnStar, KnDiv,
-       KnPayload, KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnPort, KnCoin,
+enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnDiv,
+       KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnVat, KnPort, KnCoin,
        RnQuote, RnList, RnHash, RnTuple, RnTablet, RnIota, RnMono, RnTorn, RnAt, RnComma, RnWeave,
        RnDef, RnCond, NomOom, NomDeep, NomDeadlock, NomCode, NomApply, NomMissing, NomN };
 // a scare past 0 and up is an oom, the ask its value; a runtime one's two words are on the stack
@@ -356,6 +359,11 @@ struct g {
  uint32_t rem_n, rem_hi, rem_miss;   // bounded by LvRemCap
  intptr_t scare;                          // why the last scare: an oom's ask, or a Scare case
  uintptr_t c0_floor;                      // the lowest C stack address a compile may reach, set by its first
+ // the last tray lvm_vbin made, the cell that asked and the slot it was pushed to, no root: a
+ // vbin further on may write its answer over it while it is still there and only loads have run
+ // (own_fresh). a collection or a jump clears it
+ word fresh, *fresh_sp;
+ union u *fresh_at;
 #ifdef LvGcCheck
  bool unpacked;                           // the registers ahead of hp and sp (Pack, Unpack)
 #endif
@@ -445,7 +453,7 @@ struct port_vt {
  struct g *(*writen)(struct g*, unsigned char const*, uintptr_t);
  intptr_t (*readn)(struct g*, unsigned char*, uintptr_t);
  uintptr_t (*athand)(struct g*, uintptr_t); };
-lvm_t lvm_ret0, lvm_cur, lvm_port_io, lvm_help, lvm_cask,
+lvm_t lvm_ret0, lvm_cur, lvm_port_io, lvm_help, lvm_cask, lvm_vat,
 // a nif parks: set next_wake_at or next_wait_fd, leave Ip, tail to lvm_yield_sw; it re-runs
       lvm_yield_sw,
 // a nif ends the task: stack down to the retval, Ip at a {lvm_task_exit} cell, tail to it
@@ -770,13 +778,14 @@ static love_inline bool packp(word _) { return evenp(_) && cell(_)->ap == lvm_tr
 static love_inline bool nomp(word x) { return evenp(x) && (cell(x)->ap == lvm_sym || cell(x)->ap == lvm_nom); }
 // not a data kind: the GC walks a cask as a length-2 thread, forwarding its str free
 static love_inline bool caskp(word _) { return evenp(_) && cell(_)->ap == lvm_cask; }
+// ..and a vat likewise, its tray forwarded free; numeric, so a write in place needs no barrier
+static love_inline bool vatp(word _) { return evenp(_) && cell(_)->ap == lvm_vat; }
 
 // --- the instruction roster ---
-char const *nif_name(intptr_t);
 lvm_t lvm_kcall,
  lvm_seal, lvm_heard, lvm_worn, lvm_myself,
  lvm_nilp, lvm_intern,
- lvm_saturate, lvm_ceil, lvm_peep, lvm_nifnom, lvm_cask, lvm_bcopy, lvm_xlat,
+ lvm_saturate, lvm_ceil, lvm_peep, lvm_cask,
  lvm_coin, lvm_coinmk, lvm_melt, lvm_coinp, lvm_kind, lvm_sub_coin, lvm_quot_coin,
  lvm_charmp, lvm_tabp, lvm_band, lvm_bor, lvm_gem, lvm_gemp,
  lvm_sin, lvm_cos, lvm_tan, lvm_atan, lvm_asin, lvm_acos, lvm_atan2, lvm_exp, lvm_sqrt, lvm_log, lvm_pow,
@@ -809,7 +818,7 @@ lvm_t lvm_kcall,
  lvm_trayctor, lvm_iota, lvm_rank, lvm_alen, lvm_shape, lvm_atype,
  lvm_bitlen,
  lvm_asum, lvm_aprod, lvm_max, lvm_min, lvm_aall, lvm_aany, lvm_max2, lvm_min2, lvm_floor, lvm_inner, lvm_outer,
- lvm_litp, lvm_hotp,
+ lvm_litp, lvm_hotp, lvm_vatnew,
  lvm_nif,         // emitted bytes -> a native
  lvm_nifx,        // ..with an extras word at Ip+32, GC-walked, so value[1] stays the plain twin
  lvm_calloutdrive, lvm_calloutresume,   // the drive addresses as fixnums (probes)
@@ -939,6 +948,12 @@ static love_inline int numf_cmp(word a, word b) {
  return c == 2 || !gemp(a) ? c : -c; }
 // the one float box-write, under Have(gem_req): NaN collapses to () so the order stays total;
 // glaze's lanes emit the same collapse
+bool own_fresh(struct g*, word, union u*);
+// an operand of kind p the lane at Ip may write its answer over, else 0
+#define own_of(p, a, b) (g->fresh && (a) == g->fresh && Sp == g->fresh_sp && p(a) && own_fresh(g, a, Ip) ? (a) \
+                        : g->fresh && (b) == g->fresh && Sp + 1 == g->fresh_sp && p(b) && own_fresh(g, b, Ip) ? (b) : 0)
+// the lane's answer r, where Push will put it
+#define fresh_set(r) (g->fresh = (r), g->fresh_at = Ip, g->fresh_sp = Sp + 1)
 static love_inline word mk_gem(word **hpp, flo_t v) {
  if (v != v) return ZeroPoint;
  struct gem *f = (struct gem*) *hpp;
@@ -1066,6 +1081,8 @@ enum vop { vop_add, vop_sub, vop_mul, vop_quot, vop_rem, vop_fquot,
            vop_band, vop_bor, vop_bxor, vop_bsl, vop_bsr, vop_max, vop_min,
            vop_lt, vop_le, vop_gt, vop_ge, vop_eq, };
 static love_inline bool trayp(word _) { return packp(_) && tray(_)->rank >= 1; }
+// a tray, or a vat's: what a reader that takes either reads; NULL for anything else
+static love_inline struct tray *tray_of(word x) { return vatp(x) ? vat(x)->tray : trayp(x) ? tray(x) : NULL; }
 static love_inline bool galaxyp(word _) { return trayp(_) && tray(_)->type != love_O; }
 static love_inline bool objtrayp(word _) { return trayp(_) && tray(_)->type == love_O; }
 // FIXME a max rank is not on purpose
@@ -1218,8 +1235,31 @@ static love_inline word ini_tablet(union u *h, word b, uint64_t serial, uintptr_
 #define topof(g) ((word*)g+g->len)
 struct tag { union u *head; union u end[]; };
 struct tag *ttag(struct g*, union u*);
+// the sampler (prof.c, make prof=1 into out/profile): a tco=0 love, whose ops keep g->ip live, on
+// hosted x64 or a64, whose thread pointer moonlibc lays. its ev lays each thread [name | entry ..]
+#ifndef LvProf
+#define LvProf 0
+#endif
+#if LvProf
+#if tco || !(defined(__x86_64__) || defined(__aarch64__)) || defined(__wasm__) || defined(Love0) || defined(__APPLE__)
+#error "LvProf: a tco=0 love on hosted x64 or a64"
+#endif
+extern int prof_on;
+extern _Thread_local struct g *prof_g;
+#define prof_seat(g) (prof_on ? (void) (prof_g = (g)) : (void) 0)
+void prof_wake(void), prof_start(struct g*), prof_report(struct g*);
+struct tag *ttag_lim(struct g*, union u*, uintptr_t*);
+#else
+#define prof_seat(g) ((void) 0)
+#define prof_wake() ((void) 0)
+#define prof_start(g) ((void) 0)
+#define prof_report(g) ((void) 0)
+#endif
 static love_inline union u *tag_head(struct tag *t) {
  return cell(word(t->head) & ~(word) 3); }
+// the terminator pointed back at k: the thread heads there, the cells before it dropped
+static love_inline union u *clip(struct g *g, union u *k) {
+ return tagthread(k, cell(ttag(g, k)) - k); }
 // a state over a fresh n-byte string, its first `clear` bytes zeroed, for a host lane to lay a C
 // state into; NULL when the room was refused (*gp is then not ok)
 union u *new_state(struct g **gp, uintptr_t n, uintptr_t clear);

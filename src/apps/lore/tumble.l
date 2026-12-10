@@ -11,7 +11,7 @@
 ; (tb-floor n d) a half-space brush; (tb-world bodies brushes) {'bodies 'brushes 'g}, and W's 'bv
 ;   {i u} brush i moving at u, still where none; (tb-faces W fs)
 ;   the world's faces, each [ps n], a convex polygon facing n with solid behind it
-; (tb-step W dt) on in substeps no longer than tb-h, by tumble-step in C (src/love/tumble.c), or
+; (tb-step W dt) on in substeps no longer than tb-h, by tumble-step in C (src/love/lore/tumble.c), or
 ;   here where W's 'engine is 'love; (tb-energy W) kinetic plus height's
 (module (tumble tb-sphere tb-box tb-floor tb-world tb-faces tb-step tb-energy tb-wake tb-rot tb-corners tb-h qaxis qmul)
 (borrow vec)

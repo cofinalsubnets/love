@@ -196,15 +196,12 @@
     L "src/apps/lore/grass.l" '() '("grass") '("lore/rove" "harp"),
     L "src/apps/lore/grass99.l" '() '("grass99") '("lore/rove" "lore/grass" "lore/meadow"),
     L "src/apps/lore/wade.l" '() '("wade") '("lore/rove" "lore/view" "lore/flicker" "lore/walk" "lore/gamelan"),
-    L "src/apps/lore/apartment.l" '() '("apartment") '("lore/rove" "harp"),
     L "src/apps/lore/dusk.l" '() '("dusk") '("lore/rove" "lore/view" "lore/walk" "lore/gamelan"),
-    L "src/apps/lore/garage.l" '() '("garage") '("lore/rove" "harp"),
-    L "src/apps/lore/shaft.l" '() '("shaft") '("lore/rove" "lore/view" "lore/flicker" "harp"),
     L "src/apps/lore/court.l" '() '("court") '("lore/rove" "lore/view" "lore/vec" "lore/sky" "lore/grove" "lore/flicker" "lore/walk" "lore/mesh"),
     L "src/apps/lore/bough.l" '() '("bough") '("lore/vec" "lore/mesh" "lore/grove"),
     L "src/apps/lore/decay.l" '() '("decay") '(),
     L "src/apps/lore/scenery.l" '() '("scenery") '("lore/view" "lore/swatch" "stow" "lore/vec"),
-    L "src/apps/lore/stones.l" '() '("stones") '("lore/console" "lore/rove" "lore/view" "lore/vec" "lore/flicker" "lore/walk" "lore/sky" "lore/mesh" "lore/gesture" "lore/mixer" "window"),
+    L "src/apps/lore/stones.l" '() '("stones") '("lore/console" "lore/rove" "lore/view" "lore/vec" "lore/flicker" "lore/walk" "lore/sky" "lore/mesh" "lore/gesture" "lore/mixer" "harp" "window"),
     L "src/apps/lore/toys.l" '() '("toys") '("lore/mesh" "lore/vec"),
     L "src/apps/lore/tumble.l" '() '("tumble") '("lore/vec"),
     L "src/apps/lore/world.l" '() '("world") '("lore/rove" "libra" "lore/view" "window" "mitty" "lore/console" "lore/vec" "lore/mesh" "lore/gpu" "lore/neon" "stow" "lore/brush" "lore/swatch" "lore/flicker" "lore/walk" "lore/mixer" "lore/sky" "lore/bough" "lore/toys" "lore/decay" "lore/gesture" "lore/tumble"),
@@ -266,7 +263,6 @@
       "src/apps/helm/sup.l" 1
       "src/apps/helm/unit.l" 1
       "src/apps/kanren.l" 1
-      "src/apps/lore/apartment.l" 1
       "src/apps/lore/bough.l" 1
       "src/apps/lore/brush.l" 1
       "src/apps/lore/console.l" 1
@@ -276,7 +272,6 @@
       "src/apps/lore/dusk.l" 1
       "src/apps/lore/flicker.l" 1
       "src/apps/lore/gamelan.l" 1
-      "src/apps/lore/garage.l" 1
       "src/apps/lore/gesture.l" 1
       "src/apps/lore/gpu.l" 1
       "src/apps/lore/grass.l" 1
@@ -291,7 +286,6 @@
       "src/apps/lore/said.l" 1
       "src/apps/lore/saver.l" 1
       "src/apps/lore/scenery.l" 1
-      "src/apps/lore/shaft.l" 1
       "src/apps/lore/sky.l" 1
       "src/apps/lore/slop.l" 1
       "src/apps/lore/starmap.l" 1

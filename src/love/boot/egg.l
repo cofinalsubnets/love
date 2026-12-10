@@ -11,7 +11,7 @@
  ; nomop keeps them all. a start that loads more first finds `mop` under latemop
  (ev' '(:
    m '(cellread seal-hook stack setstack lib enter leave gv trim peek poke pick place seek stem span
-       dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx feels apx iop letc ev-lower ev-run gone jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod alen a-dim a-emax a-rank a-shape a-type pureset cpkinds cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
+       dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx feels apx iop letc ev-lower ev-run gone jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type pureset cpkinds cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
    n (filter (\ k (? (nom? k) (= "lvm_" (snip (string k) 0 4)))) (keys book))
    M (lib ())
    ; the module may already hold rows bound from C at boot: join them, don't replace
@@ -22,7 +22,7 @@
    _ (each n p)
    _ (pin M 'guts F)
    ; what a run may still cite: none reaches a word by address or writes a cell it did not lay
-   kept '(peepw pinw peepv pinv pinf pind peepd threadir)
+   kept '(peepw pinw peepv pinv pinf pind peepd threadir aall aany)
    ; a book name goes only while it is still the one moved: a later file may bind its own
    (off k) (: v (peep F k miss) (? (== v miss) 0 (== v (peep book k miss)) (pull book k k) 0))
    (mop _) (: _ (pull book 'latemop 0)

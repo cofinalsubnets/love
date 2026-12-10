@@ -734,7 +734,7 @@ straddle, and 266 sits on wasm's unsupported list.
   across a VARIADIC seam on v6-M.
 - **signed 64-bit `/` and `%` on t32** call out to the runtime's own `__divdi3`/`__moddi3`
   (src/apps/moon/lib/rt.c) on all three targets.
-- **the `__sync` spin-lock pair on t16** — `no lane for <name> on t16`: v6-M has no
+- **the `__sync` spin-lock pair on t16** — `t16: no <name> of a <n>-byte object`: v6-M has no
   LDREX/STREX. t32's family takes the pair through them, a dmb behind; `bswap64` and
   `popcountll` ride every target, a 32-bit one a word at a time.
 - **a packed member at an odd address on t16** faults (v6-M has no unaligned `ldrh`/`ldr`):

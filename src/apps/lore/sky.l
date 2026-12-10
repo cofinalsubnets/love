@@ -12,8 +12,8 @@
 ; 'turn, the eye's axes in the world's, has the sky's clouds fixed in the world, far
 ; off as the stars, not a deck over the eye, and the sky all round, below the eye's
 ; horizon too: sky-lit's csun then sky-orb-cloud's
-(module (sky thick-n thick-t air-earth air-of air-at air-base air-amb air-sunc air-hue air-own sky-sun sky-body sky-light sky-lit sky-orb-cloud sky-through sky-maps sky-weather turns lap sky-cover sky-cloud sky-colour-of sky-colour-at sky-ends sky-near sky-rays sky-colour-rays sky-thick-rays sky-colour-thick sky-tone
-         sky-irr sky-gpu sky-stars sky-stars! sky-covers sky-says sky-falls sky-fall sky-drops sky-round sky-rest bil cloud-n day-secs rgb)
+(module (sky thick-n thick-t air-earth air-of air-room air-at air-base air-amb air-sunc air-hue air-own sky-sun sky-body sky-light sky-lit sky-orb-cloud sky-through sky-maps sky-weather turns lap sky-cover sky-cloud sky-colour-of sky-colour-at sky-ends sky-near sky-rays sky-colour-rays sky-thick-rays sky-colour-thick sky-tone
+         sky-irr sky-gpu sky-stars sky-stars! sky-covers sky-says sky-falls sky-fall sky-drops sky-round sky-rest bil cloud-n day-secs rgb sky-thick-l sky-paint-l sky-rays-l)
 (borrow view vec starmap lore)      ; lore: air.c's tables, in C
 (:
  (day-secs s) (s - 86400.0 * floor (s / 86400.0))
@@ -171,7 +171,8 @@
  ; --- the air: hillaire's tables, earth's (air.c says the numbers), the sky's laid again as
  ; the sun's height moves a step; its light brought up toward the eye's, the dark ones most ---
  air-earth [0.005802 0.013558 0.0331 8.0 0.003996 0.00444 1.2 0.00065 0.001881 0.000085 25.0 15.0 0.8 0.3]
- air-w 128 air-h 64 air-kept 16 airs {}
+ air-w 128 air-h 64 air-kept 16 air-slice 16 airs {}
+ air-step (tau / 180.0) air-lerp (tau / 60.0) air-dark -0.3
  air-noon 0.0536 air-gain 5.2 air-p 0.2 air-q 0.35
  ; ..what is kept of a weather's air and its painted sky, the earth's a kit too: its tables
  (kit wx) (: k [(peep wx 'air () @ () air-earth a a) (peep wx 'sky ())] q (peep airs k ()) (tablet? q ? q (: t {'a <k 'p (k 1)} (pin airs k t, t))))
@@ -186,14 +187,48 @@
  (ramp f v day) (: n (#f - 1) x (v * n) i (min (max 0 (n - 1)) (floor x)) t (x - i)
    (map (k \ (: col (gem-tray [#f] (map (q \ 1.0 * q k) f)) ((peep col i 0.0 * (1.0 - t) + peep col (i + 1) 0.0 * t) * day))) ^3))
  (air-raw wx w h y) (: K (kit wx) (K 'p = () ? (air-sky (K 'a) (air-base wx) w h y) (painted (K 'p) y w h)))
- ; ..the sky's table by the sun's height, a painted one's colours as they are
- (air-of wx sy) (: K (kit wx) k (int (floor (sy * 2048.0 + 0.5))) t (peep K k ())
-   (tray? t ? t
-    (: t (air-raw wx air-w air-h (k / 2048.0)) t' (K 'p = () ? (air-seen t) t)
-       _ (air-kept < #(keys K) ? (each (filter charm? (keys K)) (k \ pin K k ())) 0)
-       (pin K k t', t'))))
- (air-seen t) (: l (net t / #t) i (iota #t // 3 * 3) m (max 1e-9 (0.3 * t i + 0.6 * t (i + 1) + 0.1 * t (i + 2)))
-   (t * (m ** -air-q * (air-gain * (max l 1e-9 / air-noon) ** -air-p))))
+ ; ..the sky's table by the sun's height, a painted one's colours as they are, between two laid
+ ; about it: every 512th of the height near the horizon, 256th lower, air-step of its angle from
+ ; air-lerp up; past air-dark all as dark as there. under a room (air-room), between two of a
+ ; coarser ladder, 64ths and three steps of the angle, while either of those two is missing
+ (air-of wx sy) (: K (kit wx) y (max air-dark (min 1.0 sy)) a (asin y)
+   (peep K 'last () @ (L && L 0 = y) (L 1)
+    _ (: (lay s k) (air-kept! K s k (_ \ (air-spend 0, air-laid wx k)))
+         (has s k) (tray? (peep (peep K s {}) k ()))
+         ; ..each [set below above share], then the next past either end
+         (by s n) (: x (y * n) i (floor x) (at j) (j / n) [s (at i) (at (i + 1)) (x - i) (at (i + 2)) (at (i - 1))])
+         (arc s m) (: x (a / (m * air-step)) i (floor x) (top j) (sin (min (j * m * air-step) (tau / 4.0)))
+                     [s (top i) (top (i + 1)) (x - i) (top (i + 2)) (top (i - 1))])
+         (ks p) (p 3 < 1e-9 ? [(p 1)] [(p 1) (p 2)])
+         (mix p) (: s (p 0) f (p 3) (f < 1e-9 ? (lay s (p 1)) (lay s (p 1) * (1.0 - f) + lay s (p 2) * f)))
+         ; ..air-slice rows of s's table k laid, and kept once all are, one table at a time
+         (grow s k) (? (K 'p != ()) (lay s k)
+                       (: g (peep K 'grow () @ (q && q 0 = s && q 1 = k) q _ [s k (iota (3 * air-w * air-h) * 0.0) 0])
+                          j1 (min air-h (g 3 + air-slice))
+                          _ (air-spend 0, air-rows (K 'a) (air-base wx) (g 2) [air-w air-h k (g 3) j1])
+                          (j1 < air-h ? (pin K 'grow [s k (g 2) j1])
+                             (pin K 'grow (), air-kept! K s k (_ \ air-seen (g 2) [air-q air-gain air-noon air-p])))))
+         fine (? (a < air-lerp) (by 'low (mag (y + 0.03) < 0.06 ? 512.0 256.0)) (arc 'grid 1))
+         miss (filter (k \ !(has (fine 0) k)) (ks fine))
+         room (peep airs 'room ())
+         ok (room = () || peep K 'last () = () || !(two? miss))
+         t (ok ? (mix fine) (mix (? (a < air-lerp) (by 'lowc 64.0) (arc 'gridc 3))))
+         ; ..what room is left lays rows of one missed, else of the next the way the height goes
+         up (y >= peep K 'y y) _ (pin K 'y y)
+         nx (two? miss ? (miss 0) (up ? (fine 4) (fine 5)))
+         _ (ok ? (pin K 'last [y t]) 0)
+         _ (room != () && room > 0 && air-dark <= nx && nx <= 1.0 && !(has (fine 0) nx) ? (grow (fine 0) nx) 0)
+         t)))
+ ; ..at most n tables laid until the next, () for no bound; and one laid
+ (air-room n) (pin airs 'room n)
+ (air-spend _) (peep airs 'room () @ () () n (pin airs 'room (n - 1)))
+ (air-laid wx y) (: t (air-raw wx air-w air-h y) (kit wx 'p = () ? (air-seen t [air-q air-gain air-noon air-p]) t))
+ ; ..a table kept in K's s by k, made by mk; past air-kept of them, the farthest let go
+ (air-kept! K s k mk) (: c (peep K s {}) t (peep c k ())
+   (tray? t ? t (: t (mk ()) (pin K s (pin (#(keys c) < air-kept ? c (far c k)) k t), t))))
+ ; ..c without the table farthest from k
+ (far c k) (: ks (keys c) f (foldl (\ b x (mag (x - k) > mag (b - k) ? x b)) <ks ks)
+   (foldl (\ t x (x = f ? t (pin t x (c x)))) {} ks))
  ; ..down rays, the sun's height and bearing, t under a 'turn
  (air-at wx sy sx sz t dx dy dz) (: A (air-of wx sy) (f x) (tray? x ? (1.0 * x) (gem-tray [1] [(1.0 * x)]))
    q (air-look A [air-w air-h sx sz (t ? 1 0)] [(f dx) (f dy) (f dz)])
@@ -233,7 +268,13 @@
  ; sky nearer than it, what a body in front of it shows ---
  ; ..what of it the rays alone settle, B the light's 'turn: a scene whose rays stay put
  ; lays it once. under a 'turn the sky is all round, as high below the eye's horizon as above
- (rays-of B dx dy dz ex ez a) (: dh (two? B ? (max dy -dy) dy) up (sat dh)
+ (rays-of B dx dy dz ex ez a) (? (two? B || !(tray? dy)) (rays-l B dx dy dz ex ez a)
+   (sky-rays-c dx dy dz [a ex ez deck tile fine] @ (q && two? q)
+      {'dx dx 'dy dy 'dz dz 'ex ex 'ez ez 'B B 'fp (q 10) 'sd (q 5) 'W [(q 2) (q 3) (q 4)]
+       'dark [(q 6) (q 7) (q 8)] 'hk (q 9) 'd [(q 0) (q 1)]}
+      _ (rays-l B dx dy dz ex ez a)))
+ ; ..the love way, under a 'turn too; air.c's sky-rays-c lays the rest
+ (rays-l B dx dy dz ex ez a) (: dh (two? B ? (max dy -dy) dy) up (sat dh)
    fp (two? B ? (a * orb-k) (deck-fp a dy))
    {'dx dx 'dy dy 'dz dz 'ex ex 'ez ez 'B B 'fp fp 'sd (thick-sd fp) 'W (thick-seen fp)
     'dark (c+ [0.012 0.016 0.04] (c* (0.06 * (1.0 - up)) [0.6 0.45 0.3]))
@@ -248,14 +289,30 @@
    [(exp -(thin * x)) (exp -(hazy * x))])
  ; ..[th od]: the cloud down the rays, and what of it lies on toward the sun, in steps
  marches [[0.012 0.6] [0.03 0.8] [0.06 1.0] [0.11 1.2]]
- (thick-by lt wx R sim) (: mp (sky-maps ()) s (lt 'sun) ed (edge wx sim)
+ (thick-by lt wx R sim) (thick-c lt wx R sim @ (t && two? t) t _ (thick-l lt wx R sim))
+ ; ..off the deck, in C (air.c's sky-march), () where it takes another way
+ (thick-c lt wx R sim) (? (two? (R 'B) || !(tray? (R 'dx))) ()
+   (: mp (sky-maps ()) s (lt 'sun) d (R 'd)
+      (sky-march (mp 'cloud) (map (q \ 1.0 * sim * lap wx (q 0) (q 1)) drifts + [fine]) [(d 0) (d 1) (R 'dx) (R 'dy) (R 'dz)] (R 'W)
+                 ([(R 'ex) (R 'ez) (s 0) (s 1) (s 2) (edge wx sim) deck tile] + cats marches))))
+ (thick-l lt wx R sim) (: mp (sky-maps ()) s (lt 'sun) ed (edge wx sim)
    dx (R 'dx) dy (R 'dy) dz (R 'dz) ex (R 'ex) ez (R 'ez) B (R 'B) fp (R 'fp) W (R 'W)
    (th-of d dx dy dz) (? (two? B) (orb-thick wx mp (map (j \ dx * B 0 j + dy * B 1 j + dz * B 2 j) ^3) sim fp)
                          ((two? d ? d (deck-at dx dy dz ex ez sim)) @ e (thick-w wx mp (e 0) (e 1) sim W)))
    (step q) (: n (q 0) X (dx + n * s 0) Y (dy + n * s 1) Z (dz + n * s 2) l (sqrt (2 X + 2 Y + 2 Z))
                (q 1 * sat ((th-of () (X / l) (Y / l) (Z / l) - ed) * 5.0)))
    [(th-of (R 'd) dx dy dz) (foldl (\ a q (a + step q)) 0.0 marches)])
- (paint-with lt wx R sim far T) (paint-mix lt wx R sim far T (sat (0.5 + (T 0 - edge wx sim) / sqrt (0.0016 + 2.0 * sq (R 'sd)))))
+ (paint-with lt wx R sim far T) (paint-c lt wx R sim far T @ (c && two? c) c _ (paint-l lt wx R sim far T))
+ (paint-l lt wx R sim far T) (paint-mix lt wx R sim far T (sat (0.5 + (T 0 - edge wx sim) / sqrt (0.0016 + 2.0 * sq (R 'sd)))))
+ ; ..with no dye or veil, in C (air.c's sky-paint) but for the air down the rays; () where it
+ ; takes another way
+ (paint-c lt wx R sim far T) (? (peep wx 'dye () != () || peep wx 'veil () != () || !(tray? (R 'dx))) ()
+   (: s (lt 'sun) hi (lt 'hi) sy (s 1) t? (two? (R 'B)) dy (R 'dy) h (smog-ends wx)
+      ay (t? ? (dy + (hi - sy) * (1.0 - max dy -dy)) dy)
+      (sky-paint [(R 'dx) dy (R 'dz) (R 'hk) (R 'sd) (T 0) (T 1)] (R 'dark) (air-at wx hi (s 0) (s 2) t? (R 'dx) ay (R 'dz))
+                 ([(s 0) sy (s 2) hi (lt 'day) (lt 'tw) (lt 'bare) (peep wx 'disc 1.0) far (lt 'cover) (edge wx sim) (peep wx 'smog 0.0)
+                   (sky-fall wx @ 1 0.8 1.0) (sat (1.2 * sky-cover wx sim)) (wx 'cover = 3) (t? ? 1 0)]
+                  + lt 'amb + lt 'sunc + map sqrt (lt 'sunc) + h 0 + h 1))))
  ; ..the colour as the share g of the sample past the edge, a number or a tray
  (paint-mix lt wx R sim far T) (: s (lt 'sun) sx (s 0) sy (s 1) sz (s 2) hi (lt 'hi) t? (two? (R 'B)) oc (lt 'cover)
    dx (R 'dx) dy (R 'dy) dz (R 'dz) th (T 0) od (T 1)
@@ -303,17 +360,21 @@
    sd (thick-sd (two? (lt 'turn) ? (p * orb-k) (deck-fp p dy)))
    [c0 (c+ (f 1.0) (c* -1.0 c0)) ((T 0 - edge wx sim) / sqrt (0.0016 + 2.0 * sq sd))])
  ; ..what a gpu takes to draw the deck a ray at a time as sky-colour-at does, a list of
- ; numbers, the cloud map and the air's table: the eye's ex ez, the edge, each layer's drift in its map's
- ; texels, the sun, the light, the cover, and the weather's fall, smog, dye, the
- ; smog's two colours and whether the sky is painted; () under a 'turn
- (sky-gpu lt wx ex ez sim) (? (two? (lt 'turn) || peep wx 'veil () != ()) ()
+ ; numbers, the cloud map, the air's table and the veil: the eye's ex ez, the edge, each layer's drift in
+ ; its map's texels, the sun, the light, the cover, and the weather's fall, smog, dye, the
+ ; smog's two colours and whether the sky is painted; then the veil, and a 'turn: 1, the light's
+ ; height and the turn's rows, or 0s
+ (sky-gpu lt wx ex ez sim) (: B (lt 'turn) t? (two? B)
    (: n (1.0 * cloud-n) (dr r k o) (: x (sim * lap wx r k * k + o) (x - n * floor (x / n)))
       s (lt 'sun) d (peep wx 'dye ()) (f x) (1.0 * x)
       [(map f ([ex ez (edge wx sim) (dr 0.006 16.0 0.0) (dr 0.0025 16.0 0.0) (dr 0.011 37.0 11.3) (dr -0.004 37.0 -5.1)
                (dr 0.002 3.0 40.0) (dr 0.001 3.0 17.0) (s 0) (s 1) (s 2) (lt 'day) (lt 'tw) (lt 'bare * peep wx 'disc 1.0)]
               + lt 'sunc + [(lt 'cover)] + lt 'amb
               + [(sky-cover wx sim) (wx 'cover) (sky-fall wx) (peep wx 'smog 0.0) (two? d ? 1 0)]
-              + (two? d ? d [1.0 1.0 1.0]) + smog-ends wx 0 + smog-ends wx 1 + [(peep wx 'sky () = () ? 0 1)])) (sky-maps () 'cloud) (air-of wx (s 1))]))
+              + (two? d ? d [1.0 1.0 1.0]) + smog-ends wx 0 + smog-ends wx 1 + [(peep wx 'sky () = () ? 0 1)])) (sky-maps () 'cloud) (air-of wx (lt 'hi))
+       ; ..and the veil laid over it as it shows, its colour and its share
+       (map f ((peep wx 'veil () @ () [0.0 0.0 0.0 0.0] q (q 0 + [(q 1)]))
+               + (t? ? ([1.0 (lt 'hi)] + cats B) [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0])))]))
  ; ..and the sky nearer than the moon: no sun's disc
  (sky-near lt wx dx dy dz ex ez sim) (paint lt wx dx dy dz ex ez sim 0.0 0.0)
  ; ..down rays a scene keeps, laid once by sky-rays, B its light's 'turn
@@ -322,6 +383,10 @@
  ; ..its clouds apart, [th ts] trays down R's rays, so a scene may keep some a while
  (sky-thick-rays lt wx R sim) (thick-by lt wx R sim)
  (sky-colour-thick lt wx R sim T) (paint-with lt wx R sim 1.0 T)
+ ; ..each the love way, whatever C could take
+ (sky-thick-l lt wx R sim) (thick-l lt wx R sim)
+ (sky-rays-l B dx dy dz ex ez a) (rays-l B dx dy dz ex ez a)
+ (sky-paint-l lt wx R sim far T) (paint-l lt wx R sim far T)
  ; --- the stars: starmap.l's catalogue turned by sidereal time over latitude, trays 'x 'y
  ; 'z [east up north] with brightness 'b, twinkle 'ph, 'tint. laid a pixel each, not read
  ; off a map per ray, which would stretch them overhead and lose them low ---

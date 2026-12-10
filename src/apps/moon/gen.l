@@ -277,7 +277,7 @@
     (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
        (u < 256 || u = b * 65537 || u = c * 16777472 || u = b * 16843009 || u // (u & (0 - u)) < 256))
    ; may this op take n as its immediate? (the sweeps ask before rewriting a reg-reg form)
-   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n)   ; imul imm: x64's three-operand form, riscv materializes; a64/t32 have none
+   (imma g op n) (op @ 'imul ((x64t? g || rvx? g) && !(av? g) && fits32 n || av? g && -256 <= n < 256)   ; imul imm: x64's three-operand form, riscv materializes, avr's a byte; a64/t32 have none
                        ('add || 'sub) (immok g 'addsub n)
                        'cmp (immok g 'cmp n)
                        (immok g 'log n || aa32? g && !(v6m? g) && elem op '(and or) && -2147483648 <= n < 4294967296
@@ -993,7 +993,7 @@
    (cxf32? g ty) (ia32? g && gcplx? ty && cxb ty = 'float)     ; i386: a float complex returns on edx:eax
    ; a VLA ('varr elt dim-expr [idx]): a local's idx keys g 'vslots -> (ptrslot sizeslot);
    ; a pointee carries just the expr, re-evaluated at each scale site
-   (gvarr? ty) (two? ty && <ty = 'varr)
+   (gvarr? ('varr . _)) 1
    (varel ty) <>ty                             ; the element type (const-sized)
    (varn ty) <>>ty                             ; the dim expression (an AST)
    ; reader ops, not `at`: the laws cat gen.l without holo, where `at` is unbound
@@ -1034,7 +1034,7 @@
    ; v6-M vararg: pop pc can't drop the r0-r3 block after it, so lr pops into r3 (bit0 keeps thumb)
    epi-t16va '((lea sp fp 0) (pop r4) (pop fp) (pop r3) (add sp sp 16) (jmpr r3))
    ; exit tests: a jmp out of the fn is an exit too, but only the label table tells (xjmp?)
-   (retx? f) (two? f && (<f = 'ret || <f = 'pop && <>f = 'pc))
+   (retx? (h . t)) (h = 'ret || h = 'pop && <t = 'pc)
    (xit? f) (retx? f || two? f && <f = 'jmpr)
    (xjmp? f t)                                      ; a jmp/br to no label in t: a sibcall
     (: tg (? !(two? f) () (<f = 'jmp) <>f (<f = 'br) <>>f ())
@@ -1089,11 +1089,23 @@
        _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
-       _ (arm '(cmp cmpc test) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       _ (arm '(cmp cmpc test cmpb) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       ; avr's byte ops (nm.l nmbyte): the low byte alone, the high one no reader takes
+       _ (arm '(addb subb andb orb xorb mulb) (g \ f \ [(rg1 <>>f + rg1 <>>>f) [<>f] 1]))
+       _ (arm '(lib) (g \ f \ [() [<>f] 1]))
+       _ (arm '(negb notb shlb) (g \ f \ [[<>f] [<>f] 1]))
+       _ (arm '(ldb) (g \ f \ [[<>>f] [<>f] 1]))
        _ (arm unops (g \ f \ [[<>f] [<>f] 1]))
        ; avr's one-bit shifts through the carry: a word's half of a pair's, never dropped, as the
        ; other half reads the carry it leaves
        _ (arm '(shlc rolc shrc sarc rorc) (g \ f \ [[<>f] [<>f] ()]))
+       ; avr's middle bytes: d's low byte b's high, its high byte a's low
+       _ (arm '(mid) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
+       ; avr's multiply of a word by a byte, and of two bytes: the operands' high bytes are zero
+       _ (arm '(imulb imulbb) (g \ f \ [[<>>f <>>>f] [<>f] 1]))
+       ; avr's byte loops read their pointers and keep them; the bytes they move nothing here sees
+       _ (arm '(blkcpy) (g \ f \ [[<>f <>>f] () ()]))
+       _ (arm '(blkz) (g \ f \ [[<>f] () ()]))
        ; vmov Df, Rlo, Rlo+1 names only the low half: qtwin spells the high one, else a dead-store sweep
        ; kills a live read
        _ (arm '(movqxr) (g \ f \ [([<>>f] + (dp? g ? (qtwin <>>f) ())) () ()]))
@@ -1303,7 +1315,7 @@
    (a64sp g fs)
     (cz g 'a64sp fs (: (sw? f) (two? f && (elem <f '(push pop) || f 1 = 'sp && nelem <f (stops9 + siops + stxops + fstxops)))
        (spk? f k) (two? f && <f = k && f 1 = 'sp && f 2 = 'sp && charm? (f 3))
-       (ctl? f) (two? f && elem <f '(label br br8 cbr tbr jmp jmpm jmpr jmpt ret))
+       (ctl? (h . _)) (elem h '(label br br8 cbr tbr jmp jmpm jmpr jmpt ret))
        (reb f F d) (: bp (peep a4base <f -1) up (peep uoff <f -1) sc (peep a64sc <f -1)
                       (? (sc < 0 || bp < 0 || up < 0 || f 1 = 'sp || f bp != 'fp || !(charm? (f up))) f
                          (F + d + f up @ n
@@ -1605,7 +1617,7 @@
    (rjoin g fs)
     (cz g 'rjoin fs (? !(osz? g) fs
        (: (bar? f) (!(two? f) || elem <f '(label br jmp jmpr ret raw jmpm))
-          (ret? f) (two? f && (<f = 'ret || <f = 'popm && elem 'pc (f 1)))
+          (ret? (h . t)) (h = 'ret || h = 'popm && elem 'pc <t)
           blks (: (go l i run acc)
                   (? !(two? l) (rev acc)
                      (ret? <l) (go >l (i + 1) () ([i (rev (<l . run))] . acc))
@@ -1710,8 +1722,8 @@
     (cz g 'tailarm fs (aa32? g ? fs                                            ; thumb's short branches stay put
        (: hot (g 'hot) cold (g 'cold)
           labs (map (f \ f 1) (filter (f \ two? f && <f = 'label) fs))
-          (term? f) (two? f && elem <f '(jmp jmpr jmpm ret))
-          (exit? f) (two? f && (elem <f '(jmpr jmpm ret) || <f = 'jmp && nelem (f 1) labs))
+          (term? (h . _)) (elem h '(jmp jmpr jmpm ret))
+          (exit? (h . t)) (elem h '(jmpr jmpm ret) || h = 'jmp && nelem <t labs)
           (run l L acc n c)                                   ; -> [run rest] | ()
            (!(two? l) || (c ? 96 48) < n ? ()
               (<l @ f
@@ -1768,9 +1780,9 @@
                         (<l = '(push lr) && <>l = '(push fp)) (go >>l ('(frpush) . acc))
                         (<l = '(pop fp) && <>l = '(pop lr)) (go >>l ('(frpop) . acc))
                         (go >l (<l . acc)))
-          (lone? f) (two? f && elem <f '(push pop) && elem <>f '(fp lr))
+          (lone? (h . t)) (elem h '(push pop) && elem <t '(fp lr))
           r (go fs ())
-          (any lone? r ? (nolane g "a frame record split\(ontgt g)") r))))
+          (any lone? r ? (nolane g (tgtno g "split frame record")) r))))
    ; t32's frame by register list: the saves and the frame record push as one, each exit pops them
    ; with pc. the saves sit just under fp (a free one pads them to an even count), so every negative fp offset
    ; moves down past them; sp-relative ones hold. a fn whose fp or exits read any other way keeps its frame
@@ -2009,7 +2021,7 @@
           (: saves <s9 rs (map (p \ p 1) saves) bod <>s9 n #bod
              fv (foldl (t \ i \ pin t i (bod i)) {} (jot n))
              lix (foldl (t \ i \ fv i @ f (two? f && <f = 'label ? (pin t (f 1) i) t)) {} (jot n))
-             (uncond? f) (two? f && elem <f '(jmp jmpm jmpr ret ud2))
+             (uncond? (h . _)) (elem h '(jmp jmpm jmpr ret ud2))
              (epi? f) (two? f && (<f = 'add && f 1 = 'sp && f 2 = 'sp && f 3 = N ||
                                   <f = 'ld && f 2 = 'sp && elem [(f 3) (f 1)] saves))
              (needs? f) (? (!(two? f) || epi? f) ()
@@ -2042,7 +2054,7 @@
                  (two? bad ? (settle (foldl (t \ j \ pin t j 1) B bad)) P))
              P (settle {})
              (inP i) (P i)
-             (exit? f) (two? f && (elem <f '(jmpm jmpr ret) || <f = 'jmp && !(charm? (peep lix (f 1) ()))))
+             (exit? (h . t)) (elem h '(jmpm jmpr ret) || h = 'jmp && !(charm? (peep lix <t ())))
              ; the ways out: a branch to an outside label, or a fall into an outside form
              (uniq l) (foldl (a \ j \ elem j a ? a (j . a)) () l)
              jb (uniq (foldl (a \ i \ (: f (fv i) t (tgt f) j (t ? (lix t))
@@ -2560,7 +2572,7 @@
    ; an address's word: avr's function or code label address is a word address, R_AVR_16_PM's
    (imfix g r) (av? g && (g 'fns (string <r) || elem <r (peep g 'codels ())) ? [['fix 2 'av16pm <r <>r]] [['fix (wsize g) (wsize g @ 2 'abs16 4 'abs32 _ 'abs64) <r <>r]])
    ; a pointer an abs64 fixup -- one list item but eight bytes, so lengths go through imbytelen
-   (fixit? x) (two? x && <x = 'fix)
+   (fixit? ('fix . _)) 1
    (imbytelen l) (foldl (a \ x \ a + (fixit? x ? <>x (string? x ? #x 1))) 0 l)
    ; // and %, not & and >>: a big's bitwise ops are undefined. raw bytes only: bfover feeds
    ; it merged unit bits, so bool normalization stays in imgbytes
@@ -3162,8 +3174,8 @@
              "nc" 'ae "ae" 'ae "nb" 'ae "a" 'above "nbe" 'above "be" 'be "na" 'be
              "g" 'gt "nle" 'gt "ge" 'ge "nl" 'ge "l" 'lt "nge" 'lt "le" 'le "ng" 'le
              "s" 's "ns" 'ns "o" 'vs "no" 'vc "p" 'p "np" 'np}
-   (ontgt g) " on \(peep g 'tgt 'x64)"
-   (asmwhy a b) "it has no lane for (\(show a) \(show b))"
+   ; what a refusal says: the target, then what it lacks
+   (tgtno g x) "\(peep g 'tgt 'x64): no \(x)"
    (dblab g d) (u64 (fbits d) @ u
                   (pin (g 'dbls) u 1,
                    dbname u))
@@ -3221,8 +3233,8 @@
    ; its own value; `a < b ? a : b` and its twins are minsd/maxsd (strict lt/gt: <= differs on a
    ; signed zero); calm, deref-free, non-trapping int arms ride a cmov -- both arms evaluate before
    ; the condition, so nothing that could fault, trap or be written by it may speculate
-   (relish? e) (two? e && (e @ ('bin op _ _) (elem op '(eq ne lt le gt ge))
-                              ('land _ _) 1 ('lor _ _) 1 ('un 'not _) 1 ()))
+   (relish? e) (e @ ('bin op _ _) (elem op '(eq ne lt le gt ge))
+                    ('land _ _) 1 ('lor _ _) 1 ('un 'not _) 1 ())
    (rot4? g) (x64t? g || a64? g || wasm? g || t32w? g)             ; carries the rotate ops (ror4/rorv/rorv4); elsewhere the shifts stand
    (rotc? g w big n)                                ; big reads (W - n), n pure and shared
     (big @ ('bin '- wide sub)
@@ -3293,7 +3305,7 @@
                  (0 < #c2 && c2 0 = 64)
                   ; a flag output: a picked register the condition sets right after the body
                   (h = 61 && nom? fc && x64t? g ? (oconv >l (['f 'pick <><l 1 fc] . acc))
-                     (asmno g "an asm flag output \"\(c)\"\(ontgt g)"))
+                     (asmno g (tgtno g "asm flag output \"\(c)\"")))
                  (bad? k || elem k '(imm either) || two? k && <k != 'one) (asmno g "an asm output constrained \"\(c)\"")
                  ; a memory output is the asm's own store: its address rides a register, as "m" in
                  (k = 'mem) (oconv >l ((riptext <><l @ v (v ? ['g v 0 0] ['b 'pick ['addr <><l] 0])) . acc))
@@ -3407,7 +3419,7 @@
                                                        'f (md \ 'bad)       ; a flag output has no spelling
                                                        (freg? a9 ? (ftext a9) (rtext a9 <>>>e2))) . acc))))
                          txt (asmsub tmpl (optext ops9 asgn () + map ltext tls))
-                         (? (bad? txt) (asmno g "an asm operand the template spells with a modifier it has no lane for")
+                         (? (bad? txt) (asmno g (tgtno g "such asm operand modifier"))
                             (!neutral? && nom? (gas-nolong tgt txt))
                              (asmno g "an asm \"\(show (gas-nolong tgt txt))\", which 64-bit mode has no encoding for")
                             [ops9 asgn (filter (r9 \ nelem r9 saves) ckill + vkill) saves csops labs tls txt neutral? scr]))))))))
@@ -3608,7 +3620,7 @@
                      (<><ps @ pty                               ; a d128 param would bind only its lo word -- a real call takes it
                         (flo? pty && !(dbl? pty) || d128? pty ? ()
                            ; a struct the body never names binds nothing
-                           (stru? pty || arr? pty) && ment? <<ps <>>>f ? ()
+                           ((stru? pty || arr? pty) && ment? <<ps <>>>f) ? ()
                            (pok >ps (n + 1)))))
        (ment? nm x) (? !(two? x) () (x @ ('var v) (v = nm) (ment? nm <x || ment? nm >x)))
        (? !(two? sig) ()
@@ -3877,7 +3889,7 @@
                        (into e) (cv e rt @ v [['expr ['asn ['var rv] (mode 2 ? ['cast (mode 2) v] v)]]])
                        ; a test pushed down: each return's value decides the caller's if in place, the arms copied under
                        ; armk (walked one level up by hs); a re-pushed arm stays absent under its armk
-                       (arm? a) (two? a && (<a != 'armk || arm? <>a))
+                       (arm? (h . t)) (h != 'armk || arm? <t)
                        (pt e) (: v (cv e rt) kc (cnum g v)
                                  (two? kc ?                    ; a constant return is its arm
                                      (: a ((<kc = 0) = (<>mode = 1) ? (mode 2) (mode 3)) (arm? a ? [['armk a]]))
@@ -4297,7 +4309,7 @@
                      (e @ ('var n) (n = nm ? 1 0)
                           ('addr ('var n)) (n = nm ? 99 0)
                           (foldl (a \ x \ a + cnt nm x) 0 e)))
-       (callin? e) (two? e && ((<e == 'call) || callin? <e || callin? >e))
+       (callin? (h . t)) (h == 'call || callin? h || callin? t)
        (vaish? e) (two? e && ((e @ ('var n) (elem n '("__builtin_va_start" "__builtin_va_arg" "__builtin_va_end" "__builtin_va_copy")) ()) || vaish? <e || vaish? >e))
        vari (peep (g 'sigs) <>f () @ s (two? s && s 2))
        ps (f 2) bd (f 3)
@@ -5309,6 +5321,7 @@
           'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'pfel ()}                                 ; the pads laid, newest first
+       _ (2 ** (8 * wsize g - 1) @ m (pin g 'nmlim [-m m]))   ; a word's signed bounds [lo hi), for nm
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
        ; and the inline table -- always_inline at any size, noinline never
        ainls (two? xtra && 5 < #xtra ? (xtra 5))
@@ -5371,7 +5384,7 @@
        asrc (foldl (a \ f \ <f = 'tasm ? "\(a)\(<>f)\n" a) "" <>ast)
        _ (pin g 'asecs (0 < #asrc ? (trap (gas-top tgt) asrc
                                          (a \ b \ (a = 'leave ? (scare a b)
-                                                     (pin g 'genfail (gripe () () () "an assembly line \(asmwhy a b)"), ()))))))
+                                                     (pin g 'genfail (gripe () () () (tgtno g "(\(show a) \(show b)) in file-scope asm")), ()))))))
        ; its `.set a, t` onto a name the C defines: an alias of the C's own
        _ (foldl (_ \ al \ (: t <>al
                             ((any (f \ <f = 'fn && <>f = t) <>ast) || peep (g 'glob) t () ?
