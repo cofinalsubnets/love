@@ -711,6 +711,7 @@
     (? (lofl? vt && lofl? ty) [ty r fs]
        (llt? vt || llt? ty) (lono g ['avr 'llong])
        (ty = 'bool) (lotest g [vt r fs] @ [_ d f2] ['bool d f2])
+       (lofl? ty && lokfl? vt r fs && !(abl? g 'avkfl)) (lox g () (: v ['flo (0.0 + (<fs 2))] (ty = 'float ? ['cast 'float v] v)))
        (lofl? ty)
         (: u (usg? vt || ptr? vt || vt = 'bool) d (lomkf g)
            ws (pair? g vt ? [r ()] (lomk g @ h [[r h] (u ? [['li h 0]] [['mov h r] ['sar h 15]])]))
@@ -3125,9 +3126,9 @@
         (sf-cc c @ [h k] [['call h] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
        (fcc c tail9 u)
         (sf-cc c @ [h k] [['call (sf-ccs h)] '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
-       ; avr: a single either way, two words over ap and rp, a compare's answer a signed byte
+       ; avr: a single either way, two words over ap and rp, a compare's answer a signed byte, tested as one
        (acc c tail9 u)
-        (avr-fcc c @ [h k] [['call h] '(sx1 r0) '(cmp r0 0) (tail9 k)] _ (lono g ['softcc c], []))
+        (avr-fcc c @ [h k] ([['call h]] + (abl? g 'fccb ? '((sx1 r0) (cmp r0 0)) '((cmpb r0 0))) + [(tail9 k)]) _ (lono g ['softcc c], []))
        (av2 x y) (ap g 0 @ [a b] (ap g 2 @ [c e] [(ga x a b) (ga y c e) ['cuse a b c e]]))
        (go l)
         (!(two? l) ? l
