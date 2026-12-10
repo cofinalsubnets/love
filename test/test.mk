@@ -1469,10 +1469,11 @@ test_holowasm: host
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
 endif
 
-# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
-# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium and firefox (test/gate/webgl.mjs):
+# lore's glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
 chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
 CHROMIUM ?= $(chromium_at)
+FIREFOX ?= $(shell command -v firefox 2>/dev/null)
 test_webgl: host
 ifneq ($(and $(NODE),$(CHROMIUM)),)
 	@$(MAKE) -s wasm
@@ -1488,6 +1489,12 @@ ifneq ($(and $(NODE),$(CHROMIUM)),)
 	   *"two passes"*) case "$$h" in *SwiftShader*|*llvmpipe*) echo "test_webgl: no gpu here, its leg drew in software";; \
 	                            *) echo "FAIL test_webgl: a gpu, its glass in two passes"; exit 1;; esac;; \
 	   *"gpu: how none"*) echo "test_webgl: no gpu here";; esac
+	@echo TEST test/gate/webgl.l "(firefox: the same, on a display of its own where it has none)"
+	@if [ -z "$(FIREFOX)" ] || { [ -z "$$DISPLAY" ] && ! command -v Xvfb >/dev/null; }; then \
+	   . test/gate/skip.sh; gate_partly "  (firefox skipped: needs firefox, and a display or Xvfb)"; \
+	 else $(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/firefox $(FIREFOX) 1200 \
+	   > $(ko)/wasm/webgl-ff.log 2>&1 || { tail -30 $(ko)/wasm/webgl-ff.log; echo "FAIL test_webgl (firefox)"; exit 1; }; \
+	   grep -a "^gpu: how" $(ko)/wasm/webgl-ff.log; grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl-ff.log; fi
 else
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
