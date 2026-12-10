@@ -871,8 +871,40 @@
                   (': . boxlet (prebox f0 (ln f0 + b) d 1) b))
     (nom? <x && !(elem <x b) && macros <x) x              ; a macro form waits for c0, which boxes it in scope
     (prebox x b d 2)))
-; c0's door: out the names an enclosing binder holds, d under a lambda
-(: (boxfix fs out d) (boxlet (prebox fs (ln fs + out) d 1) out))
+; lapart: a let's names that ns holds, each a fresh one, read through the rows and body where nothing
+; rebinds them. apsub reads x's free n as m; aplsub does so through a let's rows; apren renames its binding
+(: (apsub x n m) (?
+    (nom? x) (x == n ? m x)
+    (atom? x) x
+    (<x == '\) (atom? >>x ? x (: r (lp x) (elem n <r ? x ('\ . <r + [(apsub >r n m)]))))
+    (<x == ':) (elem n (ln >x) ? x (': . aplsub >x n m))
+    (map (e \ apsub e n m) x))
+   (aplsub bs n m) (? (atom? bs) bs
+                      (atom? >bs) [(apsub <bs n m)]
+                      (: nd (dsug <bs <>bs) (<nd . apsub >nd n m . aplsub >>bs n m)))
+   (apren bs n m) (? (atom? bs) bs
+                      (atom? >bs) [(apsub <bs n m)]
+                      (: nd (dsug <bs <>bs) ((<nd == n ? m <nd) . apsub >nd n m . apren >>bs n m)))
+   ; apok: every read of n in x is one apsub can follow: none inside a macro form or a pattern param,
+   ; whose binders it cannot see, and no inner let making n a cell, whose reads before its row want
+   ; the outer n by its spelling
+   (apocc n x) (? (two? x) (apocc n <x || apocc n >x) (x == n))
+   (apok n x) (? (atom? x) 1
+                  (<x == '\) (atom? >>x ? 1 (: r (lp x) (all nom? <r ? (elem n <r || apok n >r) (!(apocc n <r) && apok n >r))))
+                  (<x == ':) (!(elem n (ln >x) && elem n (apcells >x)) && apokl n >x)
+                  (nom? <x && macros <x) !(apocc n x)
+                  (all (e \ apok n e) x))
+   (apokl n bs) (? (atom? bs) 1
+                    (atom? >bs) (apok n <bs)
+                    (: nd (dsug <bs <>bs) (apok n >nd && apokl n >>bs)))
+   ; a name boxfix makes a cell leaves the let anyway, and its reads before its row want the outer
+   ; binding of its spelling: it stays
+   (apcells fs) (bodyless? fs ? () (: prs <(bpr fs) es (breads prs) hs (hoist prs es) (boxset (hoisted hs prs) (hoisted hs es))))
+   (lapart fs ns) (: cs (apcells fs)
+     (foldl (bs \ n \ apren bs n (mint 0)) fs (filter (n \ elem n ns && !(elem n cs) && apokl n fs) (ln fs)))))
+; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
+; from its imports by name, so under a lambda a let's name that shadows one goes apart first
+(: (boxfix fs out d) (: f1 (d ? (lapart fs out) fs) (boxlet (prebox f1 (ln f1 + out) d 1) out)))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;

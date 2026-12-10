@@ -117,3 +117,9 @@
     (3 = ((x \ (: f (y \ x)  x 3  (f 0))) 9))                    ; a lambda reads the later row, never the param
     (4 = ((x \ (: (g u) x  x 4  (g 0))) 9))
     (1 = (: (f a b) (a + b)  k (y \ y)  h (x \ (: f k (f x 1)))  (h 2))))   ; the inner f's arity, not the outer's
+; --- an outer let's lambda row rebuilt under an inner let binding a name it imports ---
+(test
+    (7 = (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k))     ; f's c, not the inner c
+    (7 = (: k (: (f a) (? a (: f f (c u) 1 f) (c 3)) (f 1)) (c x) 7 (k 0)))      ; the inner f boxed
+    (100 = (: k (: (f a) (? a (: (c u) 100 r (f 0) (q z) (c z) r (q 1)) (c 3)) (f 1)) (c x) 7 k))  ; q's c is the inner
+    (7 = ((_ \ (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k)) 0)))

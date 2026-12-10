@@ -193,7 +193,7 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+           (: fs (lflat >x) fs0 (apart (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs))
               fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
@@ -256,6 +256,11 @@
     (grow s) (: s2 (foldl (a \ m \ (two? (wt m) ? (foldl (b \ v \ (elem v b ? b (v . b))) a >(wt m)) a)) s s)
                 (#s2 = #s ? s (grow s2)))
     (<bf . map (r \ <r . filter (v \ !(two? (wt v))) (grow >r)) rows))
+   ; an enclosing let's lambda sibling, met under this let, is rebuilt from its imports by name:
+   ; a name of this let's that a sibling it reads imports takes a fresh one, so the import reads past it
+   (apart fs) (: rs (catmap (f \ f 0) (peep c 'fr ()))
+                im (catmap (r \ apocc <r fs ? >r ()) rs)
+                (two? im ? (lapart fs im) fs))
    (wxl1 c x r bnd) (wxl2 c x (relam x r (deeper (_ \ wx >r (<r + bnd)))))
    (wxl2 c x lam) (push c 'src (>lam . x), lam)            ; surface src for ala, stashed even on identity to keep the assoc order
    (wxb bs bnd fr) (?
