@@ -63,13 +63,13 @@
    (nmskip fs) (fs @ ((('label . _) && !(dlab? <fs)) . _) fs (_ . u) (nmskip u) _ ())
    (nmpast fs) (fs @ (('label . _) . u) (nmpast u) _ fs)
    ; in a block, a pure def written again before any read goes: the later write a whole one, by a
-   ; pure form not reading it. a label, a transfer, or any other write keeps it
+   ; pure form not reading it. a label, a transfer, raw bytes, or any other write keeps it
    nmfull '(li la lea mov add sub and or xor imul shl shr sar not neg sx1 sx2 sx4 zx1 zx2 zx4)
    (nmover g fs)
     (: (ud f) (raops g f @ [u d] [u d] _ ())
        (whole? f x) (two? f && elem <f nmfull && (ud f @ [u d] (d = [x] && nelem x u) _ ()))
        (dead? x l) (l @ (f . v) (? (dlab? f) (dead? x v)
-                                   (ud f @ [u d] (? (elem x u) () (elem x d) (whole? f x) (elem <f '(label jmp br ret call callr fix)) () (dead? x v)) _ ()))
+                                   (ud f @ [u d] (? (elem x u) () (elem x d) (whole? f x) (elem <f '(label jmp br ret call callr fix raw)) () (dead? x v)) _ ()))
                        _ ())
        (go l) (l @ (f . v) (? (whole? f (f 1) && lovr? g (f 1) && !(nmflg? v) && dead? (f 1) v) (go v) (f . go v)) _ ())
        (go fs))
@@ -319,7 +319,10 @@
                                  ('label . _) {}
                                  ['li d n] (pin t d (nmw g n))
                                  ['mov d y] (kb t y @ () (pin t d ()) n (pin t d n))
-                                 _ (raops g f2 @ [_ ds] (foldl (t2 \ d \ pin t2 d ()) t ds) _ t))))
+                                 ; a kit writes its operands as well as its defs, and raw bytes or a form raops
+                                 ; can't read may write anything
+                                 (('fix || 'raw) . _) {}
+                                 _ (raops g f2 @ [_ ds] (foldl (t2 \ d \ pin t2 d ()) t ds) _ {}))))
              _ ())
        ; an op over values known in the block: their literal, or an identity's operand
        (kf t f)
