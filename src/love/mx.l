@@ -1,6 +1,7 @@
 ; mx.l -- love.c's `+` and `*` dispatch matrices as data, the kind lattice they index, and
 ; what derives from it: mx.h and kinds.h (through clay), love_data.ld, and the Rocq model.
-; edit this file, not mx.h / kinds.h / love_data.ld. `make mx` refreshes, test_clay diffs.
+; edit this file, not mx.h / kinds.h. `make mx` refreshes them, the build lays out/lib/love_data.ld,
+; test_clay diffs both.
 (borrow 'posix)
 (:
    ; --- the kinds: `enum q`, so this order is the dispatch lattice, each lane a contiguous
@@ -168,7 +169,7 @@
    slots-clay
     [['note ("the data slot layout: the sentinels tile one section at data_stride in\n"
               + "enum d order, so a value's rep is arithmetic on its ap -- love.c's DSENT,\n"
-              + "love.h's love_typ, src/love/love_data.ld. each #if is a default, the guard a -D door.")]
+              + "love.h's love_typ, out/lib/love_data.ld. each #if is a default, the guard a -D door.")]
      (mx-knob "data_section" mx-sections)
      (mx-knob "data_stride" mx-strides)
      ['cpp-def "data_n" #mx-reps]]

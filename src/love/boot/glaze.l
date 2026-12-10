@@ -1760,7 +1760,7 @@
                          [['lea 'r10 'sp 0] ['lea 'sp S 0] ['push 'r10]]))
    (lsorig tgt OV) (: S (greg tgt 'sp)                                              ; Sp again, off the anchor
       (slotsz tgt = 16 ? [['ld 'r9 OV 8] ['sar 'r9 1] ['lea S OV 16] ['add S S 'r9]] [['lea S OV (wd tgt)]]))
-   ; the park by copy, in the binary (gpark_gen.h, `make mx`) at reach 14: a site pushes its args and
+   ; the park by copy, in the binary (gpark.l's out/lib/gpark_gen.h) at reach 14: a site pushes its args and
    ; calls it, its return riding the segment. it lays [sp, anchor slot] at Hp as a string, puts the
    ; machine state back, then [Ip, the string] above the fair resume frame, itself the base. at bb
    ; the outer's saves are made again and the string's words but its top slot laid back below the
