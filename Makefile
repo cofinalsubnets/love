@@ -75,6 +75,12 @@ out/lib/gpark_gen.h: $(gpark_l) | $(love0)
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
+# the data sentinels' tiling for the host links (common.mk's data_ld); love0 links without it
+out/lib/love_data.ld: src/love/mx.l | $(love0)
+	@echo 'LOVE	'$@
+	@mkdir -p out/lib
+	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? mx-ok 0 (quit 1)) _ (puts mx-ld) (quit 0))" > $@.tmp < /dev/null \
+	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
 # the boards carry module 'fat alone: 'fatcmd borrows posix
 out/lib/fat.h: src/apps/fat.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
@@ -314,7 +320,7 @@ out/.mksys-cat.l: $(mksys_l) out/.mksys-cat.list
 	@mkdir -p $(dir $@)
 	@cat $(mksys_l) > $@
 ifneq ($(HCC),)
-$(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld
+$(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld
 	@echo '$(t_ld)	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ $(host_o) $(seat_o) $(ho)/liblove.a $(image_ldflags) $(data_ld)

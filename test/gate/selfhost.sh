@@ -8,7 +8,7 @@
 # takes kqueue, sysctl and __love_birth from it), so moonlibc is what they link against --
 # compiled member by member into an archive, so ld takes a member only where a symbol
 # asks. crt0 is mooncc's own, laid with a _start the ld can name, and sys.o is mksys's,
-# as test_raw lays it. the load table rides love_data.ld; the -pie reloc table is empty.
+# as test_raw lays it. the load table rides out/lib's love_data.ld; the -pie reloc table is empty.
 #
 # usage: gate_love_c=.. gate_host_c=.. gate_seat_c=.. selfhost.sh OUTDIR LOVE CORPUS.l ..
 . test/gate/skip.sh
@@ -43,7 +43,7 @@ ar rcs "$d/libmoon.a" "$d/libc/"*.o || fail "ar the libc"
   echo "((cite 'moon 'mksys-x64) \"$d/sys.o\")"
 } | "$m" || fail "lay sys.o"
 
-${CC:-cc} -static -nostdlib -Wl,-T,src/love/love_data.ld \
+${CC:-cc} -static -nostdlib -Wl,-T,out/lib/love_data.ld \
     -Wl,--defsym=__start_love_rela=0 -Wl,--defsym=__stop_love_rela=0 \
     -o "$ho/love-selfhost" "$d/crt0.o" "$d/obj/"*.o "$d/sys.o" "$d/libmoon.a" \
   || fail "link the all-mooncc binary"
