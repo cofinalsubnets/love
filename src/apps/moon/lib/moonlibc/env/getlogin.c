@@ -3,7 +3,7 @@
 
 /* the login name into b: 0, or ENXIO/ENOTTY with no login known, ERANGE short. linux
  * keeps the login's uid in /proc/self/loginuid (unset is -1); utmp is not read. the BSDs
- * and macos answer getlogin(2) */
+ * answer getlogin(2) */
 int getlogin_r(char *b, size_t n) {
   if (__love_osv >= 2) {
     char k[256] = {0};

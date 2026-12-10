@@ -266,7 +266,7 @@ $(love0): $(love0_o)
 	@LOVE_NO_IMAGE= $(l0cc) $(cflags) -pie -o $@ $(love0_o)
 endif
 # love's objects take linux's predefines on every host: moonlibc picks the running kernel at
-# run time, so a mac's or a BSD's rebuild compiles the same objects. a link still names its own
+# run time, so a BSD's rebuild compiles the same objects. a link still names its own
 moonc = $(moon0) -os linux
 # THE MOONCC OBJECT LANE: love's own C compiled by mooncc into one odir, worn twice -- at
 # the host's arch, and at the cross arch $(xa) names. $(call moonlane,NAME,DIRVAR,CCVAR,
@@ -287,12 +287,12 @@ $(1)_seat_o = $$($(2))/love/noblob.o
 $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
 $$($(2))/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h   # only this TU carries the version id and the park
 $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
 $$($(2))/love/main.o: out/lib/distlist.h
 $$($(2))/love/cats.o: out/lib/baked.h
 $$($(2))/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
@@ -335,13 +335,6 @@ $(ho)/love.raw $(ho)/love.cand.raw: out/moonlibc.o $(moon_o) out/src.o out/rootf
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
 	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
-# love for macos: love.raw's objects in its order, as dyld's mach-o (the horn reaches AudioToolbox through
-# libSystem's dlopen), so the code is the same bytes in both. unbaked -- the image is its own binary's,
-# so the bake runs on the box (test_macos_love)
-$(ho)/love-macos.raw: out/moonlibc.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
-	@echo 'MOON	'$@
-	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -os macos -pie $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
 $(ho)/love.praw: out/moonlibc.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
@@ -369,7 +362,7 @@ holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l src/love/h
   src/love/holo/t16.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
   src/love/holo/mips.l src/love/holo/avr.l src/love/holo/text.l src/love/holo/dialect.l
 # the object floor every reader of a backend goes out through
-holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l src/love/holo/macho.l
+holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l
 # the kernel's link: kore's alone, mooncc never reads it
 holo_ld = src/love/holo/ld.l
 # the compiler over them
@@ -446,7 +439,7 @@ cajafiles = src/apps/tfm.l src/apps/caja/box.l src/apps/caja/par.l src/apps/caja
 # kanren and uu: the provers, which only tests, tools and the bench borrow. bee: beeverb.l holds its verb
 # lore's engine and games, a unit a file, and the greeter that borrows its saver. lore.l, the
 # door and the registry, stays baked: it grows boot's lore module, so no carry row could raise it
-lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/apartment.l src/apps/lore/dusk.l src/apps/lore/garage.l src/apps/lore/shaft.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/saver.l src/apps/lore/roll.l src/apps/greet.l
+lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/dusk.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/saver.l src/apps/lore/roll.l src/apps/greet.l
 carryfiles = src/apps/kanren.l src/inle/tasks.l src/apps/uu.l src/apps/bee.l src/apps/sfdisk.l $(lorefiles) $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
 $(ho)/.dist.list: force_dist_list
 	@mkdir -p $(dir $@)
@@ -1299,7 +1292,7 @@ wasm_seat: $(k_mod) $(if $(NODE),$(ko)/wasm/love.image,)
 # is given and builds nothing.
 # ..copied under a second make, whose stat of the module is after the seat laid it
 site-wasm: wasm
-	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,)
+	@$(MAKE) -s web/wasm/love.wasm.gz $(if $(NODE),web/wasm/love.image.gz,) web/wasm/glhelp.wasm.gz web/wasm/glhelp.key
 # ..and each gzipped beside itself, for kiosko to send; never in a commit
 sitegz = $(if $(LOVE),$(LOVE),out/love) gzip -c -9 $< > $@.tmp && mv $@.tmp $@
 %.wasm.gz: %.wasm
@@ -1310,6 +1303,14 @@ web/wasm/love.wasm: $(ko)/love.wasm
 	@mkdir -p web/wasm; echo '$(t_cp)	'$@; cp $< $@
 web/wasm/love.image: $(ko)/wasm/love.image
 	@echo '$(t_cp)	'$@; cp $< $@
+# lore's gpu helper for a page (src/apps/lore/gpu.l), so its first frame needs no build aboard;
+# the key is the one gpu.l asks it to carry, and a stale pair is built aboard as before
+web/wasm/glhelp.wasm: src/apps/lore/glhelp.c $(mdep)
+	@mkdir -p web/wasm; echo 'MOON	'$@
+	@$m cc -t wasm -os inle -O2 -Wl,--allow-undefined -o $@.tmp $< && mv $@.tmp $@
+web/wasm/glhelp.key: src/apps/lore/glhelp.c src/apps/lore/gpu.l $(mdep)
+	@echo 'KEY	'$@
+	@echo "(borrow '(posix gpu)) (puts (gpu-key (slurp (open \"src/apps/lore/glhelp.c\" \"r\")) \"wasm32\"))" | $m > $@.tmp && mv $@.tmp $@
 # the heap image, one for the kernel and every process: hosted love's, baked off the same cat
 # the host's own bake reads. the kernel boots once under node, and a process on it -- the egg,
 # no image to wake -- bakes the cat through the kernel's /mnt/host, which is a directory here.
@@ -1318,7 +1319,7 @@ web/wasm/love.image: $(ko)/wasm/love.image
 # the bake's own RAM: the cat warm plus the image being written is more than the terminal's
 # default span.
 $(ko)/wasm/love.image: $(ko)/love.wasm $(ho)/.dist-cat.l src/inle/wasm/cpu.mjs src/inle/wasm/inle.mjs \
-                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs
+                       src/inle/wasm/proc.mjs src/inle/wasm/procbox.mjs src/inle/wasm/gl.mjs
 	@echo 'BAKE	'$@
 	@rm -rf $(ko)/wasm/bake && mkdir -p $(ko)/wasm/bake && cp $(ho)/.dist-cat.l $(ko)/wasm/bake/cat.l
 	@INLE_RAM=1024 $(NODE) src/inle/wasm/inle.mjs --host $(ko)/wasm/bake $(ko)/love.wasm proc bake -l /mnt/host/cat.l /mnt/host/love.image \

@@ -139,7 +139,10 @@
  (: t (tablet 0) _ (pin t 0 0)                        ; a false link never reaches the rest
     (bump v) (pin t 0 999, 9)
     r (2 < 1 < (bump ()))
-    (!r && (0 = (peep t 0 0)))))
+    (!r && (0 = (peep t 0 0))))
+ ; a chain lays its links' && alone, no name a local could re-aim
+ ((opfix '(a < b <= c)) = '(&& (< a b) (<= b c)))
+ (: bit (_ \ 1024) ([(0 <= 5 <= 255) (0 <= 300 <= 255)] = [1 0])))
 (test
  (!(catch (_ \ grip 7 '^^ 60)))                     ; a lane with no key is refused, never minted
 

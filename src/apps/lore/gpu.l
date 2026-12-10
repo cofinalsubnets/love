@@ -2,7 +2,9 @@
 ; loads the system's gles through dlopen. $LOVE_GLHELP where it names one (an apk's, from the lib
 ; dir an app may run), else built once and kept in the nest's cache, keyed by its
 ; source: by mooncc, an executable naming the system's loader, else by the
-; system's cc. LOVE_GPU_CC picks one, moon or cc. under android's bridge, its socket
+; system's cc; on inle in a browser, a wasm process drawing with the page's webgl: the page's
+; own web/wasm/glhelp.wasm where web/wasm/glhelp.key says it is this source's, else built.
+; LOVE_GPU_CC picks one, moon or cc. under android's bridge, its socket
 ; LOVE_GPU_FACE instead: glhelp in the app's own process, on the app's window. the bulk rides a
 ; file both hold (a tmpfs, else TMPDIR), a line each way says what to do with it.
 ;   (gpu-open x)                 a helper, or a nom with why: 'no-helper 'no-gpu; with x, one
@@ -66,7 +68,7 @@
 ;                                one drawn meanwhile; after a start or a stop the frame itself,
 ;                                then it once more
 ;   (gpu-state g)                s for a helper g: the bufs it holds, each by what it holds
-(module (gpu unwords gpu-said gpu-open gpu-win gpu-show gpu-tex gpu-buf gpu-verts gpu-lamps gpu-suns gpu-scene gpu-vis gpu-sun gpu-drop gpu-place gpu-under gpu-frame gpu-send gpu-take gpu-close gpu-how gpu-state gpu-facets)
+(module (gpu unwords gpu-said gpu-open gpu-win gpu-show gpu-tex gpu-buf gpu-verts gpu-lamps gpu-suns gpu-scene gpu-vis gpu-sun gpu-drop gpu-place gpu-under gpu-frame gpu-send gpu-take gpu-close gpu-how gpu-state gpu-facets gpu-key)
 (borrow posix hashes)
 (:
  (dir? p) (stat p @ s (two? s && 16384 = 61440 & <>>s))
@@ -77,6 +79,7 @@
               (hot? q ? (slurp q @ t (close q, t))
                  (open "src/apps/lore/glhelp.c" "r" @ q (hot? q ? (slurp q @ t (close q, t)) ()))))
  (here? p) (two? (stat p))
+ (text p) (open p "r" @ q (hot? q ? (slurp q @ t (close q, t))))
  ; ..the system loader a mooncc build names: the one the system's own shell names (its
  ; PT_INTERP), else by the machine; and the libraries it names, bionic's or glibc's
  (le t o n) (: (go i a) (i < 0 ? a (go (i - 1) (a * 256 + peep t (o + i) 0))) (go (n - 1) 0))
@@ -100,16 +103,26 @@
      how (getenv "LOVE_GPU_CC" @ () 'any "moon" 'moon "cc" 'cc w (scare 'gpu-cc w))
      gh (getenv "LOVE_GLHELP")
      (? (string? gh && here? gh) [gh] !(string? src) 'no-source !(string? d) 'no-cache
-        (: key (snip (sha256 (src + m)) 0 12) cf (d + "/glhelp-" + key + ".c")
+        (: key (gpu-key src m) cf (d + "/glhelp-" + key + ".c")
            mb (d + "/glhelp-" + key + ".moon") cb (d + "/glhelp-" + key + ".cc") ld (loader m)
            ; ..each made under a name of its own and moved into place: shards build at once
            tmp ("." + show (getpid 0))
            _ (here? cf ? 0 (open (cf + tmp) "w" @ q (say q src, close q, rename (cf + tmp) cf)))
            (made f argv) (here? f || (0 = run (argv (f + tmp)) && !(rename (f + tmp) f)))
-           (moon? _) (how != 'cc && string? ld && here? ld
-                      && made mb (o \ ([(selfpath 0) "cc" "-O2" "-dynamic-linker" ld "-o" o cf] + libs ld)))
+           ; ..inle in a browser: a process of wasm, its gl the page's webgl (src/inle/wasm/gl.mjs), the
+           ; page's when its key is this one's, else built by the love verb, as inle has no path for itself
+           (got u f) (0 = ev 'fetch u f)
+           (paged f) (elem 'fetch (names ())
+                      && (: kf (f + tmp + "k") k (got "web/wasm/glhelp.key" kf ? (text kf) ()) _ (unlink kf)
+                            (k = key && got "web/wasm/glhelp.wasm" (f + tmp) && !(rename (f + tmp) f))))
+           (moon? _) (how != 'cc
+                      && (? (m = "wasm32") (here? mb || paged mb || made mb (o \ ["love" "cc" "-t" "wasm" "-os" "inle" "-O2" "-Wl,--allow-undefined" "-o" o cf]))
+                            (string? ld && here? ld
+                             && made mb (o \ ([(selfpath 0) "cc" "-O2" "-dynamic-linker" ld "-o" o cf] + libs ld)))))
            (cc? _) (how != 'moon && made cb (o \ ["cc" "-O2" "-o" o cf]))
            (? (moon? ()) [mb] (cc? ()) [cb] 'no-compiler))))
+ ; ..the cache's key for glhelp's source src on machine m: web/wasm/glhelp.key is its "wasm32"
+ (gpu-key src m) (snip (sha256 (src + m)) 0 12)
  ; ..a line from the helper, its newline gone; () once it has gone
  (line q) (: (go acc) (see q @ c (c < 0 ? (acc = "" ? () acc) (c = 10 ? acc (go (acc + string [c]))))) (go ""))
  ; ..LOVE_GPU_TIME, the ms past which a frame's helper says where it went, time-on when not set, () never
@@ -233,7 +246,7 @@
  ; where its tris are the very ones. one not drawn for a while is dropped
  (batch s i v t k st) (? (k = 'once) (once s i v t st) (: nt (#t // 4) b (s 'bufs)
    nm (two? k && #k = 2)
-   key (k = () ? [st #v nt (net (v * weights s #v)) (net (t * weights s #t))] ['k (nm ? <k k) st]) e (peep b key ())
+   key (k = () ? [st #v nt (net ((kind v = 'vat ? (v (iota #v)) v) * weights s #v)) (net (t * weights s #t))] ['k (nm ? <k k) st]) e (peep b key ())
    _ (pin (s 'used) key (s 'fr))
    (kept r f) (string? r ? r (pin b key f, f))
    (lay id) (gpu-buf (s 'g) id v t st @ () (: _ (id = s 'n ? (pin s 'n (id + 1))) _ (pin (s 'lamped) id ()) _ (pin (s 'placed) id ()) (kept () [id (nm ? (k 1) ()) t #v])) r r)

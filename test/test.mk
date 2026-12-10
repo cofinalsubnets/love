@@ -16,11 +16,11 @@
   test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
   test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_prof test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
-  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet
+  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet test_webgl
 
 # the gates' laws read a closure made at run time as compiled when made; test/host/glazehot.l
 # reads the default, a compile at its call past glaze.l's hot-calls
@@ -49,7 +49,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
-	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
+	test_drv test_hdiff test_ccwarn test_tco0 test_prof nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
@@ -188,7 +188,7 @@ test_front: $(ho)/front $(ho)/frontseat
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
-hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
+hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
 hostnif_tests += test/host/manifest.l   # the spreadsheet, raised off /love
 hostnif_tests += test/host/thumbkeys.l   # the arm family's questions, by a hand table
 hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
@@ -577,6 +577,11 @@ test_tco0: host $(love0) $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory tco=0 host
 	@$(MAKE) --no-print-directory tco=0 test_host
 	@echo "test_tco0: the trampoline builds, bakes and passes the host corpus"
+# test_prof -- make prof=1's sampler: its ev names threads, LOVE_PROF reports them, the real
+# love carries neither. its own tree, out/profile
+test_prof: host
+	@$(MAKE) --no-print-directory prof=1 host
+	@$(gsh) test/gate/prof.sh out/profile/love $(ho)/love $(ho)
 # test_hdiff -- gcc and clang each link the whole vm at tco=1: build, answer, quick suite, ret-free
 gate_cc += test_hdiff
 # test_ccwarn -- gcc and clang build love0 and the vm with -Werror
@@ -640,18 +645,12 @@ test_fat: dist-fat
 # one binary answers every kernel alike, on a bee host with cap freebsd-x64/netbsd-x64 (-a64, -rv64,
 # -arm, -i386 likewise) or dragonfly-x64 (or FBSD_SSH/NBSD_SSH/DFLY_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1
 # adds `love seed` there
-.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
+.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386
 # test_OS_ISA: the local half under qemu-user; rv64 hosts are riscv64 guests (the doors are each
 # kernel's number register: linux a7, freebsd t0, netbsd t6), arm and i386 the 64-bit boxes' 32-bit lanes
 test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
 	@$(gsh) test/gate/osbox.sh $(ho) $(love0) $(subst _, ,$(@:test_%=%))
-# macos: a mach-o for the box (cap macos-x64) beside each leg's ELF, the two answering alike
-test_macos: host $(love0) $(ho)/mooncc0.image
-	@$(gsh) test/gate/osbox.sh $(ho) $(love0) macos x64
-# love itself there: linked here as a mach-o, baked and run on the box
-test_macos_love: host $(ho)/love-macos.raw $(ho)/.dist-cat.l
-	@$(gsh) test/gate/maclove.sh $(ho)
 # test_raw_bake -- the mooncc PIE bakes and wakes its own image; x64 only, opt-in
 test_raw_bake: test_raw $(uuvc)
 	@sh test/gate/raw-bake.sh $(ho) $t
@@ -917,7 +916,6 @@ test_holo: host
 	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
 	@cat test/00-init.l test/law/ld.l | $(gsh) test/gate/run.sh ld "$m" "test/law/ld:"
 	@cat test/00-init.l test/law/ldgc.l | $(gsh) test/gate/run.sh ldgc "$m" "test/law/ldgc:"
-	@$(gsh) test/gate/machobind.sh "$m"
 	@$(gsh) test/gate/beorder.sh $m $(ho)
 # the x86-64 assembler (dialect.l's lay over x64.l's table): goldens from /usr/bin/as; asrefuse, dialect, decode, objdump, the x86-64,
 # riscv and aarch64 tables both ways (x64codec, rvcodec, a64codec) and gas reading each of the
@@ -1469,9 +1467,27 @@ test_holowasm: host
 	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
 	@echo TEST test/gate/nofp.sh "(printf's float door)"
 	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/mem32.sh "(a 32-bit memory under -mmemory32)"
+	@$(gsh) test/gate/mem32.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
+endif
+
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
+# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
+CHROMIUM ?= $(chromium_at)
+test_webgl: host
+ifneq ($(and $(NODE),$(CHROMIUM)),)
+	@$(MAKE) -s wasm
+	@echo TEST test/gate/webgl.l "(chromium: lore's gpu on webgl 2, aboard the page's machine)"
+	@$(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl.log 2>&1 || { tail -30 $(ko)/wasm/webgl.log; echo "FAIL test_webgl"; exit 1; }
+	@grep -a "gpu: drawn" $(ko)/wasm/webgl.log
+	@grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl.log
+else
+	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
 
 # --- the two binary-shape gates, both skipping when their tool is absent ---

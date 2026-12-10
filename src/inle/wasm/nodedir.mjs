@@ -1,8 +1,8 @@
 // src/inle/wasm/nodedir.mjs -- a directory under node wearing the File System Access API's
 // shape, the part hostfs.mjs asks of it: so node (inle.mjs --host DIR, the gate) runs the
 // page's own worker over real files. a refusal is thrown with the DOMException name the
-// browser gives the same miss. a writer writes in place, where a browser lays the bytes
-// whole at the close; a run that only reads a file after its writer closed sees the same.
+// browser gives the same miss. a writer writes a swap file beside its own, moved over it at
+// the close, as chromium does: the file reads as it was until then.
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 
@@ -15,6 +15,7 @@ const miss = (e, p) => {
   return e; };
 const kindOf = async (p) => { try { return (await fs.stat(p)).isDirectory() ? 'directory' : 'file'; } catch (e) { throw miss(e, p); } };
 
+let swaps = 0;
 class NodeFile {
   constructor(p, name) { this.p = p; this.name = name; this.kind = 'file'; }
   async getFile() {
@@ -27,7 +28,10 @@ class NodeFile {
                try { if (n) await h.read(buf, 0, n, a); } finally { await h.close(); }
                return buf.buffer.slice(buf.byteOffset, buf.byteOffset + n); } }) }; }
   async createWritable({ keepExistingData = false } = {}) {
-    const h = await fs.open(this.p, keepExistingData ? 'r+' : 'w');
+    const p = this.p, swap = `${p}.${swaps++}.crswap`;
+    try { keepExistingData ? await fs.copyFile(p, swap) : await (await fs.open(swap, 'w')).close(); }
+    catch (e) { throw miss(e, p); }
+    const h = await fs.open(swap, 'r+');
     let at = 0;
     return {
       write: async (x) => {
@@ -36,7 +40,8 @@ class NodeFile {
         await h.write(d, 0, d.length, w.position ?? at);
         at = (w.position ?? at) + d.length; },
       truncate: (n) => h.truncate(n),
-      close: () => h.close() }; }
+      close: async () => { await h.close(); await fs.rename(swap, p); },
+      abort: async () => { await h.close(); await fs.unlink(swap); } }; }
   async move(d, name) {
     const to = join(d.p, name);
     try { await fs.rename(this.p, to); } catch (e) { throw miss(e, to); }

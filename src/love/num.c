@@ -1186,6 +1186,7 @@ static flo_t bytes_net(char const *p, uintptr_t n) {
 // the real part of a leaf's net, what every observer reads; x leafp
 flo_t net_re(word x) {
   if (charmp(x)) return (flo_t) getcharm(x);
+  if (vatp(x)) x = word(vat(x)->tray);
   if (caskp(x)) return bytes_net((char const*) cask(x)->str->bytes, cask(x)->str->len);
   if (tabp(x) || !datp(x)) return 1;                                // a table, fn or port: truthy,
   switch (typ(x)) {                                                 // never its contents
@@ -1206,6 +1207,7 @@ flo_t net_re(word x) {
     default: return 1; } }
 flo_t net_im(word x) {
   if (twinp(x)) return twin_im(x);
+  if (vatp(x)) x = word(vat(x)->tray);
   if (!trayp(x) || tray(x)->type != love_C) return 0;
   flo_t *d = tray_data(tray(x)), s = 0;
   for (uintptr_t i = 0, n = tray_nelem(tray(x)); i < n; i++) s += net_flo(d[2 * i + 1]);
@@ -1369,6 +1371,7 @@ intptr_t love_count(struct g *g, word l) {
   if (kind_get(g, coin_kind(l), KnStar) == putcharm(1)) return 0;
  if (strp(l)) return (intptr_t) len(l);
  if (caskp(l)) return (intptr_t) len(cask(l)->str);
+ if (vatp(l)) return (intptr_t) tray_nelem(vat(l)->tray);
  if (tabp(l)) return (intptr_t) map_len(l);
  if (trayp(l)) return (intptr_t) tray_nelem(tray(l));
  if (nomp(l)) { struct str *nm = nom_str(g, l); return nm ? (intptr_t) len(nm) : 0; }
@@ -1687,6 +1690,8 @@ static love_noinline bool vquot_needs_float(int op, word a, word b) {
 lvm(lvm_vbin) {
  int op = (int) g->b;
  word a = Sp[0], b = Sp[1];
+ word own = own_of(trayp, a, b);                             // an answer only loads have passed
+ g->fresh = 0;
  bool atray = trayp(a), btray = trayp(b);
  // complex first, as a complex scalar isn't isnum; with love_O, the love_O lane wins
  if (((atray && tray(a)->type == love_C) || (btray && tray(b)->type == love_C) || twinp(a) || twinp(b))
@@ -1712,11 +1717,14 @@ lvm(lvm_vbin) {
  if ((op == vop_quot || op == vop_fquot) && !fdom && vquot_needs_float(op, a, b)) fdom = true, ct = love_R;
  enum tray_type rt = cmp ? love_Z : (enum tray_type) ct;   // a compare: a Z mask
  uintptr_t bytes = tray_bytes(rt, R, n);
- Have(b2w(bytes));
- a = Sp[0], b = Sp[1];                                       // re-read post-Have
- struct tray *r = ini_tray((struct tray*) Hp, rt, R); Hp += b2w(bytes);
- bshape_put(r->shape, R, a, b);
- vbin_fill(r, a, b, op, fdom);
+ struct tray *r = own && tray(own)->type == rt && tray(own)->rank == R && tray_nelem(tray(own)) == n ? tray(own) : 0;
+ if (!r) {                                                   // the whole shape and type, else a new one
+  Have(b2w(bytes));
+  a = Sp[0], b = Sp[1];                                      // re-read post-Have
+  r = ini_tray((struct tray*) Hp, rt, R); Hp += b2w(bytes);
+  bshape_put(r->shape, R, a, b); }
+ vbin_fill(r, a, b, op, fdom);                               // each cell read before it is written
+ fresh_set(word(r));
  love_musttail return Push(word(r)); }
 
 // pow, atan2 and the like, broadcasting: lvm_vbin's float twin

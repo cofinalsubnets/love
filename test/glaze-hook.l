@@ -87,6 +87,12 @@
        ("ebadebadebadebadebadebadebadebadebadebad" = (f (jug 0) 40 9)))     ; a self-call loop restarts at the running iteration
     (: f (ev '(: (build o n) ((: (go m k) (? (<= m 0) (slurp o) (: _ (put o (+ 97 (% k 5))) (go (- m 1) (+ (* k 7) 3))))) n 9) build))
        ("ebadebadebadebadebadebadebadebadebadebad" = (f (jug 0) 40)))       ; a named-let restarts the whole loop
+    ; ... and an arm's room guard follows the test's call: a full nursery there replays no call
+    (: k {0}
+       h (\ i (: _ (pin k 0 (1 + peep k 0 0)) [i]))
+       f (ev '(: (run h n) ((: (go i acc) (? (< i n) (: m (h i) (? (atom? m) acc (go (+ i 1) (. (\ y (+ y (cap m))) acc)))) acc)) 0 ()) run))
+       r (f h 1000000)
+       (1000000 = peep k 0 0 && 1000000 = tally r))
     ; --- a constant past fixnum range is no immediate: declined, never laid truncated
     (: f (ev '(\ x (: y 6000000000000000000 (+ x y))))
        (6000000000000000000 = (f 0) && (f 0 = ((x \ (: y 6000000000000000000 (x + y))) 0))))
