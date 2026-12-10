@@ -128,7 +128,10 @@
     ; zc read before the inner let binds it reads zc's own row: that name stays
     (0 = ((_ \ (: (zc zd) (: zf zc zc zd zc 0) (zc 4))) 0))
     ; an inner let reading zd before its own zd row reads the param, through a lambda applied in place
-    (1 = ((_ \ (: (zc zd) ((\ zf (zf zd)) (\ zb (: zf zd zc 1 zd 1))) (zc 2))) 0)))
+    (1 = ((_ \ (: (zc zd) ((\ zf (zf zd)) (\ zb (: zf zd zc 1 zd 1))) (zc 2))) 0))
+    ; the inner zc, a lambda calling itself, still goes apart: zf's zc is the param
+    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (zf 0) (zc 1)) zc) (zf 1)) (zb 7))) 0))
+    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (? zd (zc 0) (zf 0)) (zc 1)) zc) (zf 1)) (zb 7))) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test

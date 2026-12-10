@@ -900,8 +900,12 @@
    ; a name boxfix makes a cell leaves the let anyway, and its reads before its row want the outer
    ; binding of its spelling: it stays
    (apcells fs) (bodyless? fs ? () (: prs <(bpr fs) es (breads prs) hs (hoist prs es) (boxset (hoisted hs prs) (hoisted hs es))))
-   ; a read up to its first row, a closure's too, wants the outer one of its spelling: it stays
-   (apearly n bs) (two? bs && two? >bs && (apocc n <>bs || <(dsug <bs 0) != n && apearly n >>bs))
+   ; a read up to its first row, a closure's too, wants the outer one of its spelling: it stays. a
+   ; name bound once to a lambda holds it from the start, so every read is its own
+   (apearly n bs) (!(apfn1 n bs) && apearly1 n bs)
+   (apearly1 n bs) (two? bs && two? >bs && (apocc n <>bs || <(dsug <bs 0) != n && apearly1 n >>bs))
+   (apfn1 n bs) (: ds (filter (d \ <d == n) (aprows bs)) (#ds = 1 && lambp ><ds))
+   (aprows bs) (atom? bs || atom? >bs ? () (dsug <bs <>bs . aprows >>bs))
    (lapart fs ns) (: cs (apcells fs)
      (foldl (bs \ n \ apren bs n (mint 0)) fs (filter (n \ elem n ns && !(elem n cs) && !(apearly n fs) && apokl n fs) (ln fs)))))
 ; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
