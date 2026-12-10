@@ -97,6 +97,13 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
       readelf -rW $d/uw.$o.o | awk '/^Relocation section/ {on = /eh_frame|debug_line/; next} on && NF >= 5 {print $1, $3, $5, $6, $7}' | sort; } > $d/uw.$o.t
   done
   cmp -s $d/uw.gas.t $d/uw.moon.t || { echo "FAIL test/holo/dialect: .cfi_ and .loc rows"; diff $d/uw.gas.t $d/uw.moon.t; exit 1; }
+  # jumps sized in order, as gas does: four that grow move the align ahead, which then takes up
+  # their growth, so a short je over it still reaches
+  printf '%s\n' '.text' 'f:' 'je .Lfar' 'je .Lfar' 'je .Lfar' 'je .Lfar' 'je .Lnear' '.p2align 6,0xcc' \
+    '.fill 80,1,0x90' '.Lnear: ret' '.fill 200,1,0x90' '.Lfar: ret' > $d/jx.s
+  as --64 -o $d/jx.gas.o $d/jx.s && $love mooncc -c $d/jx.s -o $d/jx.moon.o || exit 1
+  for o in gas moon; do objcopy -O binary -j .text $d/jx.$o.o /dev/stdout | od -An -tx1 > $d/jx.$o.t; done
+  cmp -s $d/jx.gas.t $d/jx.moon.t || { echo "FAIL test/holo/dialect: jumps over an align"; diff $d/jx.gas.t $d/jx.moon.t; exit 1; }
 fi
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l
