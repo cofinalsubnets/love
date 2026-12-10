@@ -2271,6 +2271,9 @@
        (num e) (gimm (gtoks e))
        ; an align's fill byte, when one is named (.balign 4,,3 names none)
        (gf-fill xs) (two? >xs && 0 < #(xa-trim <>xs) ? [(num <>xs & 255)] ())
+       ; and its most bytes to skip (.p2align 4,,10): past it, no pad
+       (gf-al n xs) (: f (gf-fill xs)
+                       (two? >>xs && 0 < #(xa-trim (xs 2)) ? ['align n (two? f ? <f ()) (num (xs 2))] (['align n] + f)))
        ; .org label+k (or k from the section's start): zeros up to it, over data laid since
        (org e)
         (gtoks e @ ts
@@ -2454,9 +2457,9 @@
                    raw (map (i \ 0) ^sz),
                    pins st 'cur c 'prev pv))
               ; a fill named (.balign 16, 0x90) is laid as asked, not as nops
-              (mn = ".balign") (emit [(['align (num <xs)] + gf-fill xs)])
-              (mn = ".p2align") (emit [(['align (1 << num <xs)] + gf-fill xs)])
-              (mn = ".align") (emit [(['align (gx86? tgt ? (num <xs) (1 << num <xs))] + gf-fill xs)])   ; bytes on x86, a power elsewhere
+              (mn = ".balign") (emit [(gf-al (num <xs) xs)])
+              (mn = ".p2align") (emit [(gf-al (1 << num <xs) xs)])
+              (mn = ".align") (emit [(gf-al (gx86? tgt ? (num <xs) (1 << num <xs)) xs)])   ; bytes on x86, a power elsewhere
               (elem mn '(".section" ".pushsection"))
                (gf-sect xs @ d
                   (mn = ".pushsection" ? (pin st 'stk ([(st 'cur) (st 'prev)] . (st 'stk))) 0,
@@ -2618,7 +2621,7 @@
        ; offsets in place, again until the sizes hold; then it lays its fill
        (width l) (foldl (\ a x (a + (? (string? x) #x (two? x) (x 1) 1))) 0 l)
        (noms x t) (? (nom? x) (pin t x 1) (atom? x) t (noms >x (noms <x t)))
-       (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) ((<>f - off % <>f) % <>f) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
+       (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) (: k ((<>f - off % <>f) % <>f) (charm? (f 3) && k > f 3 ? 0 k)) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
                          (width (holo-bytes-open tgt [f] (noms f {}))))
        ; label -> its offset, each section's shifted by k times its own large stride
        (offs k) (: t {} si {'i 1}
@@ -2671,26 +2674,32 @@
            ; a short jump grows once its label leaves rel8's reach (another section lies a stride
            ; off), this text, or turns global; a short immediate once its value leaves imm8 or is
            ; no constant. neither shrinks, and neither is asked until the pads hold.
-           ; a section's jumps are asked in order, as gas does: s the bytes grown ahead this pass,
-           ; a label behind at its new place, one ahead moved by s less what each pad between takes
+           ; a jump no label here can end is long from the first layout, as gas lays it; the rest
+           ; are asked in order, a section at a time: s the bytes grown ahead this pass, a label
+           ; behind at its new place, one ahead moved by s, or past a pad left where it was, and a
+           ; jump now beyond it waits a pass
+           (near? f) (: lb (show (f 2)) tl (t lb)
+                        (charm? tl && charm? (t1 lb) && t1 lb - t1 (f 6) = tl - t (f 6) && nelem lb (st 'globl)))
+           (long f) [(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)]
+           (far _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (map (f \ (two? f && <f = 'jx && f 5 = 2 && !(near? f) ? (pin ch 'g 1, long f) f)) <>>r)])))
+                          0 (st 'order))
            (walk nm)
             (: fs (rev <>>(secs nm)) nl {}
                al (: (go l off acc) (atom? l ? acc
-                                       (go >l (off + fsz <l off) (elem <(<l) '(align dalign) ? ([off (<l 1)] . acc) acc)))
+                                       (go >l (off + fsz <l off) (elem <(<l) '(align dalign) ? (off . acc) acc)))
                      (go fs 0 ()))
-               (ahead tl s off) (foldl (\ s2 p (off < p 0 && p 0 <= tl ? (s2 - (s2 % (p 1))) s2)) s al)
                (go l off s acc)
                 (atom? l ? acc
                    (: f <l z (fsz f off)
                       (? (<f = 'label) (pin nl (show (f 1)) (off + s), go >l (off + z) s (f . acc))
                          (elem <f '(align dalign)) (go >l (off + z) (s + fsz f (off + s) - z) (f . acc))
                          (<f = 'jx && f 5 = 2)
-                          (: lb (show (f 2)) tl (t lb)
-                             same (charm? tl && charm? (t1 lb) && t1 lb - t1 (f 6) = tl - t (f 6))
-                             tg (peep nl lb () @ b (charm? b ? b (charm? tl ? (tl + ahead tl s off) 0)))
-                             (same && nelem lb (st 'globl) && fits8 (tg - (off + s + 2)) ?
+                          (: lb (show (f 2)) tl (t lb) b (peep nl lb ())
+                             pad (!(charm? b) && charm? tl && any (p \ off < p && p <= tl) al)
+                             tg (charm? b ? b (charm? tl ? (pad ? tl (tl + s)) 0))
+                             (near? f && (pad && tg < off + s || fits8 (tg - (off + s + 2))) ?
                                 (go >l (off + z) s (f . acc))
-                                (pin ch 'g 1, go >l (off + z) (s + f 4 - 2) ([(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)] . acc))))
+                                (pin ch 'g 1, go >l (off + z) (s + f 4 - 2) (long f . acc))))
                          (<f = 'imx) (go >l (off + z) s (grim f + acc))     ; grim answers stored order, reversed
                          (go >l (off + z) s (f . acc)))))
                (go fs 0 0 ()))
@@ -2710,6 +2719,7 @@
                              (pin secs nm [<r <>r fs])))
                   0 (st 'order),
             (? (ch 'c) (again 0)                       ; a chain of pads settles one a pass
+               (!(st 'far) && (pin st 'far 1, far 0, peep ch 'g 0)) (again 0)
                (grows 0, peep ch 'g 0) (again 0)
                (two? (ch 'back)) (scare 'gas-org-back (ch 'back))
                0)))

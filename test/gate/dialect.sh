@@ -97,13 +97,21 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
       readelf -rW $d/uw.$o.o | awk '/^Relocation section/ {on = /eh_frame|debug_line/; next} on && NF >= 5 {print $1, $3, $5, $6, $7}' | sort; } > $d/uw.$o.t
   done
   cmp -s $d/uw.gas.t $d/uw.moon.t || { echo "FAIL test/holo/dialect: .cfi_ and .loc rows"; diff $d/uw.gas.t $d/uw.moon.t; exit 1; }
-  # jumps sized in order, as gas does: four that grow move the align ahead, which then takes up
-  # their growth, so a short je over it still reaches
+  # jumps sized in order, as gas does. jx: four that grow move the align ahead, which then takes up
+  # their growth, so a short je over it still reaches. jy: a jump past an align leaves its label
+  # where it was, so the je waits a pass, and the jmp back, asked while it waits, stays long.
+  # al: a pad past its most bytes is not laid
   printf '%s\n' '.text' 'f:' 'je .Lfar' 'je .Lfar' 'je .Lfar' 'je .Lfar' 'je .Lnear' '.p2align 6,0xcc' \
     '.fill 80,1,0x90' '.Lnear: ret' '.fill 200,1,0x90' '.Lfar: ret' > $d/jx.s
-  as --64 -o $d/jx.gas.o $d/jx.s && $love mooncc -c $d/jx.s -o $d/jx.moon.o || exit 1
-  for o in gas moon; do objcopy -O binary -j .text $d/jx.$o.o /dev/stdout | od -An -tx1 > $d/jx.$o.t; done
-  cmp -s $d/jx.gas.t $d/jx.moon.t || { echo "FAIL test/holo/dialect: jumps over an align"; diff $d/jx.gas.t $d/jx.moon.t; exit 1; }
+  printf '%s\n' '.text' 'f:' 'jmp .Lend' '.fill 29,1,0x90' '.p2align 5,0xcc' 'je .Lj' '.Lt:' '.fill 95,1,0x90' \
+    '.p2align 5,0xcc' 'nop' 'jmp .Lt' '.Lj: ret' '.fill 200,1,0x90' '.Lend: ret' > $d/jy.s
+  printf '%s\n' '.text' 'f: ret' 'ret' '.p2align 4,0xcc,10' '.p2align 3,0xcc' 'ret' '.section .rodata' '.byte 1' \
+    '.p2align 3,,4' '.byte 2' '.p2align 3,,8' '.byte 3' > $d/al.s
+  for t in jx jy al; do
+    as --64 -o $d/$t.gas.o $d/$t.s && $love mooncc -c $d/$t.s -o $d/$t.moon.o || exit 1
+    for o in gas moon; do for s in .text .rodata; do objcopy -O binary -j $s $d/$t.$o.o /dev/stdout; done | od -An -tx1 > $d/$t.$o.t; done
+    cmp -s $d/$t.gas.t $d/$t.moon.t || { echo "FAIL test/holo/dialect: $t, jumps and pads over an align"; diff $d/$t.gas.t $d/$t.moon.t; exit 1; }
+  done
 fi
 { cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l
