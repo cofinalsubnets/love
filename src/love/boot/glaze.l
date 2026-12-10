@@ -231,21 +231,22 @@
       ['(label deopt) ['lea 'sp AN 0] ['sub SP SP W] ['jmp 'codeopt0]])
    ; codeopt: the rest in the interpreter from where the loop stands, so no call runs twice. the
    ; reserved slots become its args in place, [hi i k f lo r] under the entry frame: the sum split
-   ; into halves, the counter, k = 1 when r, a call's answer, is pending (codeopt), 0 when not
-   ; (codeopt0). Sp = R-8 on either, R[5] the rest, a cur entered at its body
+   ; at 16 bits, which fit a fixnum at every word size, the counter, k = 1 when r, a call's answer,
+   ; is pending (codeopt), 0 when not (codeopt0). Sp = R-8 on either, R[5] the rest, a cur entered
+   ; at its body
    (corestir tgt op) (: A (greg tgt 'acc) IP (greg tgt 'ip) SP (greg tgt 'sp) T (greg tgt 'tmp) U (greg tgt 'scratch) W (wd tgt)
       [['label 'codeopt0] ['li T 1] ['st SP 0 T] ['li U 1] ['jmp 'cdo] ['label 'codeopt] ['li U 3] ['label 'cdo]
        ['ld IP SP (6 * W)] ['ld T SP 0] ['st SP (6 * W) T] ['st SP (3 * W) U]
        ['ld T SP (2 * W)] ['leax T T T 1 1] ['st SP (2 * W) T]
        ['ld A SP W] (op = '+ ? ['sar A 1] ['mov A A])
-       ['mov T A] ['sar T 32] ['leax T T T 1 1] ['st SP W T]
-       ['shl A 32] ['shr A 32] ['leax A A A 1 1] ['st SP (5 * W) A]
+       ['mov T A] ['sar T 16] ['leax T T T 1 1] ['st SP W T]
+       ['shl A (8 * W - 16)] ['shr A (8 * W - 16)] ['leax A A A 1 1] ['st SP (5 * W) A]
        ['add SP SP W] ['lea IP IP (2 * W)] ['ld T IP 0] ['jmpr T]])
    ; the rest's source: the loop over the lambda's own params, started at the slots' state
    (corest lam) (: ps (init >lam)
       ((last >lam) @ [[': [GO I A] ['? [cmp I N] [GO ['+ I 1] [op A [_ ARG]]] A]] _ _]
          (: h (nom 0) i0 (nom 0) k (nom 0) f (nom 0) lo (nom 0) r (nom 0)
-            a0 ['+ ['* h 4294967296] lo]
+            a0 ['+ ['* h 65536] lo]
             (ev (['\ h i0 k f lo r] + ps
                  + [[[': [GO I A] ['? [cmp I N] [GO ['+ I 1] [op A [f ARG]]] A]] ['? k ['+ i0 1] i0] ['? k [op a0 r] a0]]])))
          0))
