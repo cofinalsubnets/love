@@ -31,7 +31,7 @@
    (bump k) (pin sc k (sc k + 1))
    (scope f) (: l (lo f) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2hrec 'l ()) c (cres l)
                 v (er l)
-                ix (foldl (t \ u \ (: k (show (last u)) (pin t k (u . peep t k ())))) {} (g2hrec 'l))
+                ix (foldl (t \ u \ (: k (lastp u) (pin t k (u . peep t k ())))) {} (g2hrec 'l))
                 ns (nomsin l {})
                 bn (foldl (t \ b \ pin t (cbname b) (b . peep t (cbname b) ())) {} (csrc 'b))
                 _ (each (csrc 'l) (p \ sclam ix ns bn <p >p))
@@ -53,9 +53,11 @@
                       (? (any id (map (b \ cbkind b == 'cell) bs)) ["cell"]
                          (#bs = 1 && peep cfn <bs () != ()) (capb <bs ())
                          [(show i)])))
-   (sclam ix ns bn t n) (: k #t st (show t)
+   ; surfaces filed by their last param, the name before the body
+   (lastp u) (#u < 2 ? () (u (#u - 2)))
+   (sclam ix ns bn t n) (: k #t
      ; the shortest surface ending so: a longer one may be a merged curry, (x \ y \ y) for (y \ y)
-     m (foldl (a \ u \ (#u >= k && (a == () || #u < #a) && show (drop (#u - k) u) = st ? u a)) () (peep ix (show (last t)) ()))
+     m (foldl (a \ u \ (#u >= k && (a == () || #u < #a) && drop (#u - k) u = t ? u a)) () (peep ix (lastp t) ()))
      (? (m == ()) (bump 'miss)
         (: e1 (sort (foldl (a \ i \ uni a (capi ns bn n i)) () (take (#m - k) m)))
            co (sort (capm n ()))
@@ -65,6 +67,6 @@
    (cut s) (#s < 300 ? s (snip s 0 300))
 
    ; the scope tally ahead of each file: the corpus's last file quits
-   (sctally p) (mode == "scope" ? (say err ("G2 scope match miss bad " + show [(sc 'match) (sc 'miss) (sc 'bad)] + " before " + p + "\n")) 0)
+   (sctally p) (mode = "scope" ? (say err ("G2 scope match miss bad " + show [(sc 'match) (sc 'miss) (sc 'bad)] + " before " + p + "\n")) 0)
    (each (words (getenv "G2FILES"))
      (p \ (: _ (sctally p) fs (reads (fget p)) (each (zip ^#fs fs) (z \ (dbg ? (mark p <z, one >z, after p <z >z) (one >z))))))))

@@ -17,8 +17,9 @@
    (cr x E top) (?
      (nom? x) (x == () ? ['const ()] (cvar x E))
      (atom? x) ['const x]
-     (atom? >x) (cr <x E top)                                  ; (x) is x
      (: h <x (?
+       (atom? >x && (h == '? || h == ': || h == '\)) ['const ()]   ; (?) (:) (\) are ()
+       (atom? >x) (cr h E top)                                  ; (x) is x
        (h == '\) (atom? >>x ? ['const <>x] (clam x E))
        (h == '?) (cif >x E top)
        (h == ':) (clet >x E top)
