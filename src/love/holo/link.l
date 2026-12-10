@@ -329,6 +329,19 @@
        (nm = ".note.pvh") 'note
        (ld-any nm ty fl))
 
+   ; an object's commons (shn_common, the value its alignment) as its own: zeros in a .bss.common
+   ; past its sections, each symbol defined weak there, so a definition elsewhere wins
+   (ld-common r)
+    (: sy (r 'syms) k (r 'shnum) cms (filter (i \ (sy i) 3 = 65522) ^(r 'nsym))
+       (? (atom? cms) r
+          (: lay (foldl (\ a i (: e (sy i) al (max 1 (e 4)) o (ld-align al <a)
+                                  [(o + e 5) (max al (a 1)) (pin (a 2) i o)]))
+                        [0 1 {}] cms)
+             (pin r 'sec (spread (map (r 'sec) ^k + [[".bss.common" 8 3 0 <lay (lay 1) 0 0 0]])),
+              pin r 'shnum (k + 1),
+              pin r 'syms (spread (map (i \ (peep (lay 2) i () @ o (charm? o ? (sy i @ e [<e 2 (e 2) k o (e 5) (e 6)]) (sy i)))) ^(r 'nsym))),
+              r))))
+
    ; parse one relocatable object (id names it in scares) -> a tablet
    ;   'id 'src            the name and the raw bytes
    ;   'secs               section index -> (lane off size align home), the placed ones
@@ -340,7 +353,7 @@
    ;   'dsecs / 'drelas    a debug section's index -> (name off size align flags), and its relas
    ; layout pins 'base later, section index -> load address; ld-dbg 'dbase, -> its offset
    (ld-read id s mach)
-    (: r (ld-obj id s 1) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
+    (: r (ld-common (ld-obj id s 1)) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
        _ (r 'type = 1 && r 'mach = mach ? 0 (scare 'link-machine id))
        secs {} lanes {} drops {} dsecs {}
        ; 'pic: a mips object laid pic (e_flags bit 1), each function's gp from $t9

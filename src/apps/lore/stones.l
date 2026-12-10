@@ -5,7 +5,8 @@
 ; only stones-walk and stones-run touch the tty.
 (module (stones stones-run stones-walk stones-main stones-new stones-tap menu-top stones-size stones-detail stones-step stones-look stones-binds stones-move acts ghost-on? post-batch stones-light
          stones-frame stones-pens stones-steps stones-opts stones-field stones-ground stones-blocks slot-x
-         fps eye-h zc floor-r row-w row-h rows rim-r exit-z lat)
+         fps eye-h zc floor-r row-w row-h rows rim-r exit-z lat
+         stones-song-new stones-song-feed song-chunk phrase phrase-first phrase-every drone-voice)
 (borrow console)
 (borrow rove cli)
 (borrow view)                          ; the screen, the pens, the hash, the loop
@@ -17,8 +18,69 @@
 (borrow gesture)                       ; the eye's kneel, its acts, its rise
 (borrow mixer)                         ; a foot's sound
 (borrow horn)                          ; song-rate
+(borrow play)                          ; the song's voices, the mix
+(borrow ops)                           ; the drone's operators
 (borrow window)                        ; how big a tap's window is
 (:
+ ; the song: a music-box phrase (g a c, a quarter tone flat, semitones from middle c) every so
+ ; many seconds at an octave the die picks, lower slower and longer, each note echoed softer and
+ ; later; under it a drone of the phrase's c and g two octaves down, swelling and wavering. a
+ ; chunk at a time into any port: (stones-song-new h sd) into port h, its die spun from sd;
+ ; (stones-song-feed s) one chunk
+ song-chunk (song-rate // 30)
+ song-gain 5200.0
+ song-mixall (cite 'dsp 'mixall)
+ song-loop (cite 'dsp 'tones-loop)
+ phrase [-5.5 -3.5 -12.5]
+ phrase-gap 1.2                         ; seconds from one note of it to the next
+ phrase-ring 3.0                        ; ..and how long a note takes to die away
+ phrase-slow 1.2                        ; ..both by this much more for each octave down, less for each up
+ phrase-every 17                        ; seconds between phrases..
+ phrase-vary 3                          ; ..give or take up to this many
+ phrase-first 2
+ phrase-octaves 3                       ; the octave: one of this many, about middle c's
+ phrase-echoes '((0.09 0.45) (0.21 0.28) (0.37 0.16))   ; a note's returns: seconds behind it, and how loud
+ drone-notes [-24.5 -17.5]              ; the phrase's c and g, two octaves under middle c's, flat as they are
+ drone-gain 2.22
+ drone-swell 0.05                       ; the undulation, in cycles a second..
+ drone-swell-db 3.74                    ; ..and how much of the drone it takes away at its ebb
+ drone-loop 20                          ; seconds till it repeats
+ drone-waver 0.3                        ; the pitch's wander, in cycles a second..
+ drone-waver-depth 2.0                  ; ..and its reach, in radians of phase
+ ; the drone is a voice like the box's, its end frame never reached: the two notes summed,
+ ; the phase wavering, the swell taking its dB. every rate a whole number of cycles a loop,
+ ; so the voice repeats exactly and a single float keeps its phase small an hour in
+ (drone-voice _) (: (fit f) (floor (f * drone-loop + 0.5) / drone-loop)
+                    (op n) (: f (fit (261.6255653005986 * exp (n * ln2-12)))
+                       {'f f 'wave 0 'l (1.0 / #drone-notes) 'segs [[0.0 1 1.0 0.0 0.0]]
+                        'vib (drone-waver-depth * drone-waver / f) 'vrate drone-waver
+                        'trem drone-swell-db 'trate drone-swell})
+                    v (ops-voice (map op drone-notes) 0 1099511627776 1.0 1.0 song-rate)
+                    (lp ix) (ix % (drone-loop * song-rate))
+                    [(v 0) (ix \ v 1 (lp ix)) (drone-gain * 0.5) (drone-gain * 0.5) (ix \ v 4 (lp ix))
+                     (song-loop && v 5 && song-loop (v 5) (drone-loop * song-rate))])
+ (stones-song-new h st) {'h h 'fpos 0 'vs [[0 (drone-voice ())]] 'sb {st}
+                      'next (phrase-first * song-rate) 'struck 0}
+ (strike! s at v) (pin s 'vs (s 'vs + [[at (mkvoice at v song-rate)]]))
+ ; a note and its echoes: one voice heard again from what it laid, where mixall sums; else
+ ; each echo a voice of its own
+ (note! s at v) (: vo (song-mixall && mkvoice at v song-rate)
+                   (? (#vo = 6) (pin s 'vs (s 'vs + [[at (echoed vo (map (e \ [(int (<e * song-rate)) (e 1)]) phrase-echoes))]]))
+                      (strike! s at v,
+                       each phrase-echoes (e \ strike! s (at + int (<e * song-rate)) (pin (pins {} 's (v 's) 'note (v 'note) 'legato (v 'legato)) 'gain (v 'gain * e 1))))))
+ (phrase! s) (: sb (s 'sb) base (s 'fpos)
+                (rr sb lr) (roll sb phrase-octaves @ ^lr (rr sb lr) nr nr)
+                nr (rr sb (s 'lr))
+                o (nr - phrase-octaves // 2)
+                oct (12.0 * o)
+                slow (-o phrase-slow)                       ; phrase-slow to the -o
+                (each ^#phrase (i \ note! s (base + int (i * phrase-gap * slow * song-rate))
+                                       {'s "box" 'note (phrase i + oct) 'gain 0.7 'legato (phrase-ring * slow)}),
+                 (pins s 'struck (s 'struck + 1) 'lr nr
+                         'next (base + song-rate * (phrase-every - phrase-vary + roll sb (2 * phrase-vary + 1))))))
+ (stones-song-feed s) (:
+   _ (s 'next <= s 'fpos + song-chunk ? (phrase! s))
+   (song-out s song-chunk song-gain))
  fps 20
  lat (37.0 * pi / 180.0)               ; the colorado plateau
  eye-h 1.6 body-r 0.25
@@ -635,8 +697,8 @@
                'fps fps 'linger 800 'next () 'win (o 'win)
                ; ..a walking key held walks, but not through the choices
                'held (st \ !(charm? (st 'dlg)))
-               ; ..to apartment's music box and its drone, a foot's sound laid in
-               'song (hn \ ((hn ? ((cite 'apartment 'apartment-song-new) hn (wheel (clock 0)))) @ s (s ? (st \ (stones-steps s st, (cite 'apartment 'apartment-song-feed) s)))))})
+               ; ..to the song and its drone, a foot's sound laid in
+               'song (hn \ ((hn ? (stones-song-new hn (wheel (clock 0)))) @ s (s ? (st \ (stones-steps s st, stones-song-feed s)))))})
  ; ..a tap: on the choices, the one it lands on; kneeling, it stands; else the bottom of the
  ; screen, or the altar where it is seen, kneels
  (stones-tap st x y) (? (charm? (st 'dlg)) (y // 16 - menu-top st - 1 @ i (0 <= i < #acts ? [(49 + i)] ()))

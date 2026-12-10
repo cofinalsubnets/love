@@ -1,7 +1,7 @@
 ; test/host/stones.l -- the canyon and the bowl, headless. a crew module, not in the corpus:
 ; cat test/00-init.l test/host/00-host.l test/host/stones.l | out/love
 
-(borrow '(stones vec))
+(borrow '(stones vec rove))
 (borrow 'view)     ; pi, wrap
 (: stones-kb (view-bind view-binds stones-binds))
 
@@ -201,11 +201,38 @@
    (test (lq = ()) (rq = ()) (top = ()) (foot = [13]) (on = [13]) (air = ()) (side = ()) (up = [13]) (tap1 = [49]) (tap5 = [53]) (off = ())
          (tall = 3) (wide = 4)))
 
-(test_fin ())
 ;; a foot in the sand: a walk asks for it, and it joins the song at once, a voice that sounds and ends
 (: fs (stones-new 80 48 [(1.0 * 1790812800 + 12.0 * 3600.0) 3600] 1) fv {'fpos 1000 'vs []}
    _ (pins fs 'sw 3.1 'sfx ()) _ (each ^30 (_ \ (stones-step fs (stones-kb 119), pin fs 'dt (1.0 / 30.0), stones-move fs)))
    heard (map cap (peep fs 'sfx ())) _ (stones-steps fv fs) V (fv 'vs 0 1)
  (test (two? heard) (all (s \ snip s 0 10 = "step sand ") heard) (peep fs 'sfx () = ()) (#(fv 'vs) = #heard)
        (1000 < V 0) (0.0 < amax (abs ((V 1) (iota 2000 + 1000)))) (0.0 = amax (abs ((V 1) (iota 100 + V 0))))))
+;; the song into a jug: the drone at once, the phrase soon and every so often, each note echoed
+(: j (jug 0) s (stones-song-new j (wheel 7))
+   _ (each ^5 (i \ stones-song-feed s))
+   quiet (slurp j) k0 (s 'struck)
+   n0 #(s 'vs)
+   _ (each ^(30 * (phrase-first + 1)) (i \ stones-song-feed s))
+   heard (slurp j) k1 (s 'struck)
+   _ (each ^(30 * 3 * phrase-every) (i \ stones-song-feed s))
+   k2 (s 'struck)
+   s2 (stones-song-new (jug 0) (wheel 7))
+   _ (each ^(5 + 30 * (phrase-first + 1) + 30 * 3 * phrase-every) (i \ stones-song-feed s2))
+   j2 (jug 0) d (stones-song-new j2 (wheel 9))
+   _ (each ^40 (i \ stones-song-feed d))
+   loud (slurp j2)
+ (test (#quiet = 5 * 4 * song-chunk) (any (i \ 0 != quiet (i * 89)) ^(#quiet // 89)) (k0 = 0)   ; the drone before any phrase
+       (n0 = 1)
+       (drone-voice () 1 (iota 4800) @ y (1.0 < amax y - amin y))     ; a wave, not a level
+       (k1 = 1) (any (i \ 0 != heard (i * 89)) ^(#heard // 89))
+       ; a phrase is its notes, each heard again at its echoes from what it laid
+       (: s3 (stones-song-new (jug 0) (wheel 7)) _ (stones-song-feed s3, pin s3 'next 0, stones-song-feed s3)
+          vs >(s3 'vs)
+          (#vs = #phrase && all (v \ #(v 1) = 7 && v 1 0 < 1099511627776) vs))
+       (2 <= k2 - k1 <= 4)
+       (s2 'struck = k2) (s2 'next = s 'next)
+       (#loud = 40 * 4 * song-chunk) (any (i \ 0 != loud (i * 89)) ^400)))
+
+
+(test_fin ())
 (puts "stones: ok\n")

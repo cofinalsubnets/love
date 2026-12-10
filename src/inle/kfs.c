@@ -249,6 +249,13 @@ static int k_row(char *b, int at, char const *k, uintptr_t v) {
   at = k_dec(b, at, v);
   b[at++] = '\n';
   return at; }
+// linux's shape, `Key:` and kB, for the readers written against it (free, top, cook -j)
+static int k_kb(char *b, int at, char const *k, uintptr_t words) {
+  while (*k) b[at++] = *k++;
+  b[at++] = ':', b[at++] = ' ';
+  at = k_dec(b, at, words * sizeof(uintptr_t) / 1024);
+  for (char const *u = " kB\n"; *u; u++) b[at++] = *u;
+  return at; }
 
 static int k_meminfo(char *b) {
   uintptr_t free = 0, blocks = 0, big = 0, up = 1;
@@ -265,7 +272,11 @@ static int k_meminfo(char *b) {
   for (int i = 0; i < k_fs.n; i++)
     if (k_fs.ents[i].live) ents++, bytes += k_fs.ents[i].own ? k_fs.ents[i].cap : 0;
   at = k_row(b, at, "fs-entries", ents);
-  return k_row(b, at, "fs-heap-bytes", bytes); }
+  at = k_row(b, at, "fs-heap-bytes", bytes);
+  // no page cache: what is free is all there is to have
+  at = k_kb(b, at, "MemTotal", kram_words);
+  at = k_kb(b, at, "MemFree", free);
+  return k_kb(b, at, "MemAvailable", free); }
 
 // the program word, then the raw boot line, as linux writes its own
 static int k_bootline(char *b) {

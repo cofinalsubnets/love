@@ -27,7 +27,7 @@
  (10 = ((-3 (+ 1)) 10)) (1 = (-3 (+ 1)))                                    ; (-3 f) = (0 f) = 1 -- negatives have no church content
  (10 = ((0 (+ 1)) 10))                                                      ; (0 f) = 1 = identity numeral -> 10 unchanged
  (1 = (0 'anything))                                                        ; 0 is const-1: (0 x) = 1 for every x
- !(cask 4 'anything)                                                        ; opaque handles (cask/port) hold nothing to answer
+ ((cask 4) 9 = ())                                                          ; a cask applied reads as its string: past the end, ()
  (all id ((2 (star-tray '(3) '(2 3 4))) = star-tray '(3) '(4 9 16)))          ; array operand: elementwise ** broadcast
  (all id ((5 ** star-tray '(3) '(2 3 4)) = gem-tray '(3) '(25.0 125.0 625.0)))  ; a tray exponent: 5 ** [2 3 4] elementwise
  (4 = (star-tray '(3) '(2 3 4) 2))                                          ; a tray applied indexes

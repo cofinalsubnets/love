@@ -158,8 +158,8 @@ lvm(lvm_litp) {
  bool lit = !coinp(x) && kind(x) >= KTablet;
  Sp[0] = lit ? putcharm(1) : zero;
  love_musttail return Next(1); }
-// (hot? x): a cask or a port
-op11(lvm_hotp, (caskp(Sp[0]) || iop(Sp[0])) ? putcharm(1) : zero)
+// (hot? x): a cask, a vat or a port
+op11(lvm_hotp, (caskp(Sp[0]) || vatp(Sp[0]) || iop(Sp[0])) ? putcharm(1) : zero)
 
 lvm(lvm_dig) {
  Sp[0] = putcharm(hash(g, Sp[0]));
@@ -227,18 +227,13 @@ lvm(data_tray_apply) {
  love_musttail return Continue(); }
 // (pin tray idx vals): the scatter into a fresh copy, a later index winning, out of range
 // skipped. vals a number or a numeric tray idx's length, else the tray unchanged
-static lvm(lvm_scatter) {
- struct tray *v = tray(Sp[0]), *ki = tray(Sp[1]);
- word z = Sp[2];
+static bool scatter_ok(struct tray *v, struct tray *ki, word z) {
  bool zt = trayp(z);
- if (v->type > love_R || ki->type >= love_R
-     || !(zt ? tray(z)->type <= love_R && tray_nelem(tray(z)) == tray_nelem(ki) : (charmp(z) || gemp(z))))
-  love_musttail return Answerp(2, Sp[0]);
- uintptr_t req = b2w(love_tray_bytes(v));
- Have(req);
- struct tray *r = (struct tray*) Hp; Hp += req;
- memcpy(r, tray(Sp[0]), love_tray_bytes(tray(Sp[0])));
- ki = tray(Sp[1]), z = Sp[2];
+ return v->type <= love_R && ki->type < love_R
+     && (zt ? tray(z)->type <= love_R && tray_nelem(tray(z)) == tray_nelem(ki) : (charmp(z) || gemp(z))); }
+// ..its writes into r, fresh or a vat's
+static void scatter_fill(struct tray *r, struct tray *ki, word z) {
+ bool zt = trayp(z);
  uintptr_t n = tray_nelem(ki), m = tray_nelem(r);
  intptr_t *k = tray_data(ki);
  struct tray *zv = zt ? tray(z) : 0;
@@ -250,10 +245,32 @@ static lvm(lvm_scatter) {
    d[j] = !zt ? zf : zr ? ((flo_t*) tray_data(zv))[i] : (flo_t) ((intptr_t*) tray_data(zv))[i]; } }
  else { intptr_t *d = tray_data(r);
   for (uintptr_t i = 0; i < n; i++) { intptr_t j = k[i]; if (j >= 0 && (uintptr_t) j < m)
-   d[j] = !zt ? zi : zr ? (intptr_t) ((flo_t*) tray_data(zv))[i] : ((intptr_t*) tray_data(zv))[i]; } }
+   d[j] = !zt ? zi : zr ? (intptr_t) ((flo_t*) tray_data(zv))[i] : ((intptr_t*) tray_data(zv))[i]; } } }
+static lvm(lvm_scatter) {
+ if (!scatter_ok(tray(Sp[0]), tray(Sp[1]), Sp[2])) love_musttail return Answerp(2, Sp[0]);
+ uintptr_t req = b2w(love_tray_bytes(tray(Sp[0])));
+ Have(req);
+ struct tray *r = (struct tray*) Hp; Hp += req;
+ memcpy(r, tray(Sp[0]), love_tray_bytes(tray(Sp[0])));
+ scatter_fill(r, tray(Sp[1]), Sp[2]);
  love_musttail return Answerp(2, word(r)); }
+// (vat t): a numeric tray's copy, that pin writes in place; a vat's tray copied too; else ()
+lvm(lvm_vatnew) {
+ struct tray *t = tray_of(Sp[0]);
+ if (!t || t->type == love_O) { Sp[0] = ZeroPoint; love_musttail return Next(1); }
+ uintptr_t tb = love_tray_bytes(t), treq = b2w(tb), breq = Width(struct vat) + Width(struct tag);
+ Have(treq + breq);
+ t = tray_of(Sp[0]);                            // post-Have
+ struct tray *c = (struct tray*) Hp; Hp += treq;
+ memcpy(c, t, tb);
+ union u *k = (union u*) Hp; Hp += breq;
+ vat(k)->ap = lvm_vat, vat(k)->tray = c;
+ tagthread(k, Width(struct vat));
+ Sp[0] = word(k);
+ love_musttail return Next(1); }
 
 lvm(lvm_peep) {                                // (peep coll key default)
+ if (vatp(Sp[0])) Sp[0] = word(vat(Sp[0])->tray);   // a vat reads as its tray
  word x = Sp[0], k = Sp[1], z = Sp[2], n;
  if (caskp(x)) {
   struct str *s = cask(x)->str;
@@ -294,7 +311,7 @@ lvm(lvm_peep) {                                // (peep coll key default)
     if (chainp(x)) z = A(x); } }
  love_musttail return Answerp(2, z); }
 
-// (pin coll key val): a map or cask in place; text, a chain or a tray answer a fresh one.
+// (pin coll key val): a map, cask or vat in place; text, a chain or a tray answer a fresh one.
 // out of range or wrong kind answers coll unchanged
 lvm(lvm_pin) {
  word x = Sp[0], n;
@@ -304,6 +321,11 @@ lvm(lvm_pin) {
  if (caskp(x)) {
   if (charmp(Sp[1]) && charmp(Sp[2]) && (n = getcharm(Sp[1])) >= 0 && n < (word) len(cask(x)->str))
    txt(cask(x)->str)[n] = (char) getcharm(Sp[2]);
+  love_musttail return Answerp(2, x); }
+ if (vatp(x)) {                                  // an index or an int tray of them, as a tray's pin
+  struct tray *v = vat(x)->tray;
+  if (trayp(Sp[1])) { if (scatter_ok(v, tray(Sp[1]), Sp[2])) scatter_fill(v, tray(Sp[1]), Sp[2]); }
+  else if ((n = tray_off(v, Sp[1])) >= 0) tray_put(v, (uintptr_t) n, Sp[2]);
   love_musttail return Answerp(2, x); }
  if (evenp(x) && datp(x)) switch (typ(x)) {
   default: break;
@@ -619,39 +641,3 @@ static lvm(lvm_countcell) {
  tagthread(k, w);
  love_musttail return Answerp(2, word(k + 1)); }
 LvDef("countcell", countcell, 3, "guts");
-
-// (pour dst doff src soff n): n bytes into cask dst, clamped to both; answers dst
-lvm(lvm_bcopy) {
- word dst = Sp[0], src = Sp[2];
- if (caskp(dst) && (strp(src) || caskp(src))) {
-  struct str *d = cask(dst)->str, *s = bytes_of(src);
-  intptr_t doff = getcharm(Sp[1]), soff = getcharm(Sp[3]), n = getcharm(Sp[4]),
-           dl = len(d), sl = len(s);
-  if (n < 0) n = 0;
-  if (doff < 0) doff = 0;
-  if (soff < 0) soff = 0;
-  if (doff + n > dl) n = dl - doff;
-  if (soff + n > sl) n = sl - soff;
-  if (n > 0) memmove(txt(d) + doff, txt(s) + soff, n); }
- love_musttail return Answerp(4, dst); }
-
-// (xlat s tbl dst): s through a 512-byte table into cask dst, the count written: tbl[c] c's
-// image, tbl[256 + c] its mode, 0 drop, 1 write, 2 squeeze. () on bad shapes; dst holds #s
-lvm(lvm_xlat) {
- word s = Sp[0], t = Sp[1], d = Sp[2];
- if (!(strp(s) || caskp(s)) || !(strp(t) || caskp(t)) || !caskp(d))
-  love_musttail return Answerp(2, ZeroPoint);
- struct str *ss = bytes_of(s), *ts = bytes_of(t), *ds = cask(d)->str;
- uintptr_t n = len(ss);
- if (len(ts) < 512 || len(ds) < n) love_musttail return Answerp(2, ZeroPoint);
- unsigned char const *sp = (unsigned char const*) txt(ss), *tb = (unsigned char const*) txt(ts);
- unsigned char *dp = (unsigned char*) txt(ds);
- uintptr_t k = 0;
- int last = -1;
- for (uintptr_t i = 0; i < n; i++) {
-  unsigned c = sp[i], m = tb[256 + c];
-  if (!m) continue;
-  unsigned v = tb[c];
-  if (m == 2 && (int) v == last) continue;
-  dp[k++] = (unsigned char) v, last = (int) v; }
- love_musttail return Answerp(2, putcharm((intptr_t) k)); }

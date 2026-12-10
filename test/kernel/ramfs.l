@@ -62,6 +62,18 @@
    ; the glyph scale: the one vt file not a colour, and resized rather than repainted by a write
    (port? (open "/proc/vt/scale" "r"))))
 
+; meminfo also speaks linux's rows, `Key: n kB`, which free, top and cook -j read: the total
+; is ram-words, a word 4 or 8 bytes, and nothing is available beyond what is free
+(: m (open "/proc/meminfo" "r" @ q (slurp q @ s (close q, s)))
+   (row k) (filter (l \ (snip l 0 #k = k) && elem (l #k) [32 58]) (split "\n" m) @
+            (l . _) (read (words l 1)) -1)
+   (kb w) [(w * 8 // 1024) (w * 4 // 1024)]
+ (test
+   (0 < row "MemTotal")
+   (elem (row "MemTotal") (kb (row "ram-words")))
+   (elem (row "MemFree") (kb (row "free-words")))
+   (row "MemAvailable" = row "MemFree")))
+
 ; /dev/{null,zero} hold no bytes: null is the source table's empty slot, zero that slot with a
 ; read door that fills; the rows exist so stat and dents see them
 (: (rd p) (open p "r" @ q (port? q ? (slurp q @ s (close q, s))))

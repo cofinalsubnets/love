@@ -90,6 +90,9 @@ Start the interactive shell:
 **LOVE_CACHE**
 :   Where love keeps what it can make again: the compiled C runtime (`moon/`), lore's scenes (`lore/`), the GPU helper (`glhelp/`). When unset, `cache/` in the nest, made on first use. Set and empty, or with **LOVE_NEST** set and empty, nothing is cached. A cache that cannot be written is gone without, never an error. A love does not set it for its children: each resolves its own. A build sets it to its own `out/cache`.
 
+**LOVE_PROF**
+:   In a profiling love (`make prof=1`, whose `love-prof` is 1), the file a sampled run writes at exit: ticks of 1 ms of CPU time named by the love function they land in, as `count name` rows, by self time, by time on the stack, and by caller. A name is the binding's, then its enclosing functions'; an anonymous one is numbered. Any other love ignores it.
+
 # FILES
 
 `pack/NAME/`, in the nest

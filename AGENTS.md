@@ -17,7 +17,7 @@ Instructions for any coding agent in this tree.
 ; of scheme, haskell, and apl.
 ;
 ; mooncc builds statically linked executables that run on linux, freebsd,
-; netbsd and macos, using a built in custom libc, for x64, a64 and rv64,
+; netbsd and dragonfly, using a built in custom libc, for x64, a64 and rv64,
 ; with t16, t32, i386 and wasm as further targets.
 ;
 ; kore includes sh, make, vi, as, nc, gzip/gunzip, and lots of other
@@ -202,16 +202,18 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/lush.l`, `src/apps/cook.l`, `src/apps/bee.l`, `src/apps/lanemap.l`, `src/apps/hosts.l` -> `test_hostnif`
 - `test/host/*`, `test/gate/lanes.sh` -> `test_hostnif`; a path a lane's recipe in `test/test.mk` names owes that lane, a source as well as a test (`test/gate/gcshard.sh` -> `test_gcstress` `test_gcstress_bake`, `src/apps/vi/core.l` -> `test_vi`)
 - `test/gate/lanes.sh` -> `test_lanesremote`
-- `src/love/snap.c`, `src/love/image.c`, `src/love/elfbake.c`, `src/love/macho.c`, `Makefile`, `common.mk`, `src/tools/hotbake.sh` -> `test_ccwarn` `test_hdiff` `test_inle`
+- `src/love/snap.c`, `src/love/image.c`, `src/love/elfbake.c`, `Makefile`, `common.mk`, `src/tools/hotbake.sh` -> `test_ccwarn` `test_hdiff` `test_inle`
 - `src/love/snap.c` -> `test_boards`, whose links bake their own images through it
+- `src/love/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/love/boot/ev.l` -> `test_prof`
 - `test/boards/*`, `src/inle/port.mk` -> `test_boards`
 - `src/apps/caja/*`, `test/caja/*`, `test/gate/caja.sh` -> `test_caja`
 - `src/apps/tfm.l`, `test/gate/tfm.sh`, `test/gate/tfm.l` -> `test_tfm` `test_caja`, which caja borrows for its fonts
 - `src/apps/moon/lib/moonlibc/math/tf.c`, `test/gate/softfp128.*` -> `test_softfp128`
 - `src/apps/pic/*`, `test/gate/fzgen.l` -> `test_gpic` `test_grap` `test_chem`
+- `src/apps/lore/glhelp.c`, `src/apps/lore/gpu.l`, `test/host/gpu.l`, `src/inle/wasm/gl.mjs`, `src/inle/wasm/proc.mjs`, `test/gate/webgl.*` -> `test_webgl`, lore's gpu in headless chromium's webgl 2 aboard inle
 - the rest of the core, `src/love/*.c` and `src/love/boot/*.l` -> `test_core`
 - the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*` -> `test_gcstress`, in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it
-- what the bake runs, `src/love/{gc,snap,image,elfbake,macho,ev,io,love,map,tablet}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
+- what the bake runs, `src/love/{gc,snap,image,elfbake,ev,io,love,map,tablet}.c` and the glaze -> `test_gcstress_bake`, which runs test_gcstress's shards as well: owing both runs it alone
 - `src/love/boot/glaze.l` -> `test_inle`, whose kernels run the glaze too
 - the corpus, a `.l` directly in `test/` -> `test_raw` `test_raw_a64` `test_raw_rv64` `test_love_rv64` `test_love_t32` `test_love_a64` `test_inle` `test_kernel_rpi3`, whose recipes read it as common.mk's `$t`, the kernels' through `test/kernel/all.l`
 - `test/kernel/*` -> `test_inle` `test_kernel_rpi3`
@@ -221,6 +223,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - `src/love/holo/*` -> `test_holo` `test_as` `test_holofuzz`
 - what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l` -> `test_inle`
+- moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l` -> `test_hostnif`, which runs love's own C as mooncc lays it
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
 - what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - calls between compilers on x64, i386, a64 and rv64, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64`

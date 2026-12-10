@@ -452,15 +452,13 @@
                 e (. op (. pv (. v ()))) t (op-chn-rest v (cuup r))
                 bd (? (two? t) (. '&& (. e (. t ()))) e)
                 (? (== v z) bd (. ': (. v (. z (. bd ())))))))))
-   ; the whole run wears a `bit`, so a chain answers 0 or 1 whichever operand && hands back;
-   ; it sits outside the binds, so the short-circuit and evaluation order hold
+   ; a chain is its links' && alone: a scalar link answers 0 or 1, so the chain does
    (op-chn nm os)
     (: a (cap os) b (caup os) u (? (atom? a) a (nom 0)) v (? (atom? b) b (nom 0))
        e (. nm (. u (. v ()))) t (op-chn-rest v (cuup os))
        bd (? (two? t) (. '&& (. e (. t ()))) e)
        b2 (? (== v b) bd (. ': (. v (. b (. bd ())))))
-       b3 (? (== u a) b2 (. ': (. u (. a (. b2 ())))))
-       (. 'bit (. b3 ())))
+       (? (== u a) b2 (. ': (. u (. a (. b2 ()))))))
    ; fold a frame with what it has: nothing collected gives the plain symbol, a shortfall the
    ; partial application. kind tests throughout the walk, never truth: (0) or ("") nets zero.
    ; an operator symbol as an operand is wrapped, (x), or the next pass reads it infix again
