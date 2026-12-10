@@ -2826,12 +2826,14 @@
                                                                          a2 (<l . a2))))
                                                 (go2 acc ()))
                                          ; a const object with an initializer is a .rodata candidate,
-                                         ; per declarator (only some carry a star); init-less rides .bss
+                                         ; per declarator (only some carry a star); init-less rides .bss.
+                                         ; 1 a plain one, whose reads may fold; 2 a volatile one
+                                         vol (leadkw? ps ts 'volatile)
                                          _ (!(leadconst? ps ts) ? ()
                                               (: (goc l) (atom? l ? 1
                                                             (<l @ p
                                                                (cobj? <>p && two? <>>p ?
-                                                                  (pin (ps 'consts) <p 1),
+                                                                  (pin (ps 'consts) <p (vol || peep (ps 'gqs) <p 0 & 2 != 0 ? 2 1)),
                                                                 goc >l)))
                                                  (goc vps)))
                                          ; C11 6.7.6.2p2: no variably modified object at file scope
