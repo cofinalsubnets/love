@@ -3900,6 +3900,8 @@
            xi (two? mode && <mode = 'into)             ; ('into v T): the body's returns store to v, cast T when given
            val? (xo || xi || elem mode '(val br))
            pm (two? mode && !xh && !xi)
+           ; a body read by nothing after it lays in a block, so its cells come back at its end
+           (bk l) (abl? g 'inlblk ? l [['blk l]])
            (two? c ?
               (: ps <c body <>c rt <>>c loc (c 3) fr (c 4) dl (c 5) jl (c 6 || jf)
                  one (body @ (('ret e)) (two? e) ())          ; the whole body one `return e`
@@ -4009,7 +4011,8 @@
                              (aelim rb (e \ (? !(two? e) () rv [['expr ['asn ['var rv] e]]] [['expr e]])) 1))
                        (? (el = 'no) ()
                           jl [(pre + hitems el (nm . d)) (mode = 'ret || pm || xi || !jrv ? () ['var jrv])]
-                          (mode = 'ret || pm || xi) [(pre + hitems el (nm . d)) ()]
+                          (mode = 'ret || xi) [(bk (pre + hitems el (nm . d))) ()]
+                          pm [(pre + hitems el (nm . d)) ()]
                           tr1 [(pre + <el) <>el]
                           xo [pre (cv <><rb rt)]
                           (val? && one) (hx <><rb (nm . d) @ r [(pre + <r) (cv <>r rt)])
@@ -4017,10 +4020,11 @@
                              ; one return, the last statement: the value is a decl from it (kprop reads those)
                              rl (rev el)
                              tl (two? rl ? (<rl @ ('expr ('asn ('var ^rv) e)) [e] ()))
-                             st (? !rv el
-                                   (two? tl && nr9 = 1) (rev (['decl [[rv rt <tl]]] . >rl))
-                                   (['decl [[rv rt]]] . el))
-                             [(pre + hitems st (nm . d)) (rv ? ['var rv])])))))))
+                             ; ..unless the body holds an array or a struct, whose cells a block hands back
+                             mem (!(abl? g 'inlblk) && any (p \ arr? <>p || stru? <>p) dl)
+                             (? !rv [(bk (pre + hitems el (nm . d))) ()]
+                                (two? tl && nr9 = 1 && !mem) [(pre + hitems (rev (['decl [[rv rt <tl]]] . >rl)) (nm . d)) ['var rv]]
+                                [(['decl [[rv rt]]] . bk (pre + hitems el (nm . d))) ['var rv]]))))))))
        ; a test that pushes down -> (inv nm as) | (): a call, or its !, to a candidate of many returns
        (pcall c)
         (: pc (c @ ('call ('var nm) as) [0 nm as] ('un 'not ('call ('var nm) as)) [1 nm as]
@@ -4678,9 +4682,13 @@
                  (x @ ('var v) (assoc v kenv @ e (two? e ? <>e x))
                       ('asn . ('var v) . rhs . _) ['asn ['var v] (rd rhs)]
                       (map rd x)))
-       ; top: the body's own list, where an item's writes are counted (a nested one starts with nothing)
+       ; top: the body's own list, where an item's writes are counted (a nested one starts with nothing).
+       ; a block there with no label is entered from above alone: the run goes on through it
        (blk items env ng top)
-        (!(two? items) ? ()
+        (? !(two? items) (pin gs 'end [env ng], ())
+           (top && !(abl? g 'blkrun) && (<items @ ('blk is) !(lab? is) ()))
+            (: in (blk <>(<items) env ng top) o (gs 'end)
+               (['blk in] . blk >items <o <>o top))
            (: it <items
               r (pin sst 'w (), pin sst 'n (), sk it 47)
               ws (sst 'w) wk (sst 'n)
