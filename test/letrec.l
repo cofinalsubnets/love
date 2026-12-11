@@ -150,7 +150,10 @@
     (1 = ((_ \ (: (zb zd) (? (: zd 0 zb) (: zc 5 zf (\ za zb) zd zd zb zd 3) za) za 1 za 1 zd (zb 1 1) zd)) 0))
     ; an inlined argument's binder renames a let's lambda row apart: read before its row, it holds still
     (2 = ((\ za (: zc (zd 2) (zd zb) zb zc)) (\ zd 1)))
-    (2 = ((\ za zq (: zc (zd 2) (zd zb) zb zc)) (\ zd 1) 0)))
+    (2 = ((\ za zq (: zc (zd 2) (zd zb) zb zc)) (\ zd 1) 0))
+    ; and a value row so renamed, read before its row, is missing by its own name
+    ('(missing zd) = trap (_ \ ((\ zc (zc (: zf 9 zf (zc zf) zd 2 (zc zb) ((\ za zb zd) 1 1) 1))) (\ za (: (zd za zb) 1 1)))) 0 (a \ b \ [a b]))
+    ('(missing zd) = trap (_ \ (: zc (\ za (: (zd za zb) 1 1)) (zc (: zf 9 zf (zc zf) zd 2 (zc zb) ((\ za zb zd) 1 1) 1)))) 0 (a \ b \ [a b])))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test
