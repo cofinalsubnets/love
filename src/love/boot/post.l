@@ -305,8 +305,9 @@
 
 
 ; --- coin: a user kind, a table of methods keyed by the noms the C side reads:
-; name + * ap hot - net star /, net one of payload tally ratio. (coin 'nm spec) registers
-; it and answers its constructor; spec is a tablet, or (z \ {'+ ..}) of the constructor.
+; name + * ap hot - net star / tally, net one of payload tally ratio. # without a tally method:
+; 0 for a star, else the payload's. (coin 'nm spec) registers it and answers its constructor;
+; spec is a tablet, or (z \ {'+ ..}) of the constructor.
 ; a method takes both operands raw; (lift z f) lowers them and re-strikes.
 ; (kinds ()) lists names in registration order, (kinds 'nm) answers the table.
 (: (coin nm spec)

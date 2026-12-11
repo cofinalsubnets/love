@@ -42,7 +42,9 @@ export function glImports(memory) {
     const n = w * h * (chans[fmt] ?? 4);
     return ty === 0x1406 ? new Float32Array(buf(), p, n) : ty === 0x1405 ? new Uint32Array(buf(), p, n) : new Uint8Array(buf(), p, n); };
 
-  const want = ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear'];
+  // ..webgl's names for these, said as gles names them: glass in one draw by two colours where the gpu has them
+  const want = ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear', 'WEBGL_blend_func_extended'];
+  const said = { WEBGL_blend_func_extended: 'EXT_blend_func_extended' };
   let exts = '';
 
   const F = {
@@ -53,11 +55,11 @@ export function glImports(memory) {
               : null; }
       catch { gl = null; }
       if (!gl) return 0;
-      exts = want.filter((e) => gl.getExtension(e)).map((e) => 'GL_' + e).join(' ');
+      exts = want.filter((e) => gl.getExtension(e)).map((e) => 'GL_' + (said[e] ?? e)).join(' ');
       return 1; },
     glGetStringb: (I) => {
       const e = u32(I[0]), b = ptr(I[1]), cap = i32(I[2]);
-      const s = e === 0x1F03 ? exts : e === 0x1F01 ? 'webgl 2: ' + (gl.getParameter(gl.RENDERER) ?? '') : String(gl.getParameter(e) ?? '');
+      const s = e === 0x1F03 ? exts : e === 0x1F01 ? 'webgl 2: ' + (gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info') ? 0x9246 : gl.RENDERER) ?? '') : String(gl.getParameter(e) ?? '');
       const x = enc.encode(s).subarray(0, Math.max(0, cap - 1));
       u8().set(x, b), u8()[b + x.length] = 0;
       return b; },

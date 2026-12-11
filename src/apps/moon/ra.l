@@ -11,24 +11,8 @@
    ; park, and its float file is caller-saved whole; t32 keeps r4 out, r12 to the park and holo, d15
    ; to holo's scratch, and takes d8-d14 last, callee-saved; t32 takes r4 last, by a name of
    ; its own, q4, that a4ize spells r4 once the frame's r4 is fp
-   (ragp g) (? (a64? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28)
-               (rv? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26)
-               (xt? g) '(r0 r1 r2 r3 r5 r6 r7 r9 r10 r11)
-               (mp? g) '(r0 r1 r2 r3 r5 r6 r8 r9 r10 r11)
-               (av? g) '(r0 r1 r2 r3 r8 r9 r10 r11 r13 r14 r15 r16)
-               (v6m? g) '(r0 r1 r2 r3 r5 r6)
-               (t2c? g && !(abl? g 't2q4)) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 q4)
-               (aa32? g) '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10)
-               (ia32? g) '(r0 r1 r2 r5 r6 r3)
-               '(r0 r1 r2 r5 r6 r7 r8 r9 r10 r3 r11 r12 r13 r14))
-   (ragf g) (? (a64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31)
-               (w32s? g || av? g) ()
-               (rv64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19)
-               (v6m? g) ()
-               (sp64? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30)
-               (aa32? g) '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14)
-               (ia32? g) '(f0 f1 f2 f3 f4 f5 f6 f7)
-               '(f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15))
+   (ragp g) (t2c? g && !(abl? g 't2q4) ? '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 q4) (tf g 'ragp))
+   (ragf g) (tf g 'ragf)
    (rapool g) (ragp g + ragf g)
    ; what a call clobbers: the caller-saved gp file and every float register the pool takes, but t32's d8 up
    ; and their odd halves
