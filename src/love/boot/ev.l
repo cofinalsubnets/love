@@ -265,7 +265,7 @@
      (keep3 bs <nd (wxd >nd bnd fr) (wxb >>bs bnd fr))))
    (wxd d bnd fr) (!(lambp d) ? (wx d bnd)                        ; a lambda def walks under its let's frame
                      (push c 'fr fr, (: w (wx d bnd) (pop c 'fr, w))))
-   (mark y) (tablet? c ? (wx (alpha y () c) ()) y)                   ; c 0 answers the lowering unmarked
+   (mark y) (tablet? c ? (wx (alpha y () c !(c 'par)) ()) y)                   ; c 0 answers the lowering unmarked
    (mark (lo ? x (lower x))))
   ; feel's helpers that read nothing of its frame: built once here, not at each compile
   ; lflat: (: a b (: c d e)) -> (: a b c d e). four gates: both lets carry a body (a body-less
@@ -281,12 +281,13 @@
   ; imports by name, so a name of that let's that such a row could import takes a fresh one through
   ; the let (prel's lapart) and the import reads past it; c 'orig keeps each fresh name's old
   ; spelling for its cell's thunk. frs: per enclosing let, [its lambda rows' names, every name their
-  ; texts hold, and the names of the outer frames those reach]
+  ; texts hold, and the names of the outer frames those reach]. top: outside every lambda and let
+  ; body, where a body-less let binds globals, read by name at run time, so it is no frame
   (anoms x a) (? (nom? x || mint? x) (elem x a ? a (x . a)) (two? x) (anoms >x (anoms <x a)) a)
   ; each answers its x itself when nothing in it changes
-  (alpha x frs c) (?
+  (alpha x frs c top) (?
    (atom? x) x
-   (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c) (b == >r ? x ('\ . <r + [b]))))
+   (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c 0) (b == >r ? x ('\ . <r + [b]))))
    (<x == ':) (: o1 (peep c 'orig ())
                  ; a let reads a row where its text does, and where a name of its holds the row as its old
                  ; spelling: a cell's thunk reads it there, and the census follows the pair
@@ -299,16 +300,16 @@
                  rt (q \ (: h (mint? >q && elem <q ax ? (assoc >q bk) ()) (two? h ? (<q . >h) q)))
                  _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + map rt o0)) 0)
                  fs <r
-                 ls (filter (p \ lambp >p) (alprs fs))
+                 ls (top && bodyless? fs ? () (filter (p \ lambp >p) (alprs fs)))
                  n0 (foldl (a \ p \ anoms >p a) () ls)
                  fr [(map cap ls) (n0 + catmap (f \ any (s \ elem s n0) <f ? (f 1) ()) frs)]
-                 f2 (alphal fs (two? ls ? (fr . frs) frs) c)
+                 f2 (alphal fs (two? ls ? (fr . frs) frs) c top)
                  (f2 == >x ? x (': . f2)))
-   (mapi (e \ alpha e frs c) x))
+   (mapi (e \ alpha e frs c top) x))
   (alprs bs) (atom? bs || atom? >bs ? () (dsug <bs <>bs . alprs >>bs))
-  (alphal bs frs c) (? (atom? bs) bs
-                     (atom? >bs) (keep1 bs (alpha <bs frs c))
-                     (: nd (dsug <bs <>bs) v (alpha >nd frs c) r (alphal >>bs frs c)
+  (alphal bs frs c top) (? (atom? bs) bs
+                     (atom? >bs) (keep1 bs (alpha <bs frs c 0))
+                     (: nd (dsug <bs <>bs) v (alpha >nd frs c top) r (alphal >>bs frs c top)
                         (v == >nd && r == >>bs ? bs (<nd . v . r))))
   ; lrd/lrdl: does x read any name in ms? a let in x reads its body, and a name of its own read
   ; before its row reads the outer one: its names bind nothing here
