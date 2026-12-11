@@ -280,29 +280,33 @@
   ; alpha, before feel: an enclosing let's lambda row, met under a let, is rebuilt there from its
   ; imports by name, so a name of that let's that such a row could import takes a fresh one through
   ; the let (prel's lapart) and the import reads past it; c 'orig keeps each fresh name's old
-  ; spelling for its cell's thunk. frs: per enclosing let, [its lambda rows' names, every name their
-  ; texts hold, and the names of the outer frames those reach]. top: outside every lambda and let
-  ; body, where a body-less let binds globals, read by name at run time, so it is no frame
-  (anoms x a) (? (nom? x || mint? x) (elem x a ? a (x . a)) (two? x) (anoms >x (anoms <x a)) a)
+  ; spelling for its cell's thunk. frs: per enclosing let, [its lambda rows' names, a list of sets of
+  ; names: every name their texts hold, and the outer frames' sets those reach]. top: outside every
+  ; lambda and let body, where a body-less let binds globals, read by name at run time, so it is
+  ; no frame. names go in sets, so each let's text is walked once
+  (anset x t) (? (nom? x || mint? x) (pin t x 1) (two? x) (anset >x (anset <x t)) t)
   ; each answers its x itself when nothing in it changes
   (alpha x frs c top) (?
    (atom? x) x
    (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c 0) (b == >r ? x ('\ . <r + [b]))))
-   (<x == ':) (: o1 (peep c 'orig ())
+   (<x == ':) (: o0 (peep c 'orig ())
                  ; a let reads a row where its text does, and where a name of its holds the row as its old
                  ; spelling: a cell's thunk reads it there, and the census follows the pair
-                 im (catmap (f \ any (s \ apocc s >x || any (n \ apo n o1 == s) (ln >x)) <f ? (f 1) ()) frs)
+                 ns (ln >x)
+                 tx (anset >x {})
+                 to (foldl (t \ n \ pin t (apo n o0) 1) {} ns)
+                 hs (filter (f \ any (s \ peep tx s 0 || peep to s 0) <f) frs)
+                 im (filter (n \ any (f \ any (u \ peep u n 0) (f 1)) hs) ns)
                  r (two? im ? (lapart >x im) (>x . ()))
-                 o0 (peep c 'orig ())                       ; an old spelling itself fresh reads what it did
                  ; a mint renamed again: pairs of this let's inner binders that named it name its new one.
                  ; only those: an inlined body copies its binders, mints and all, elsewhere
-                 bk (map (p \ >p . <p) >r) ax (two? >r ? (anoms <r ()) ())
-                 rt (q \ (: h (mint? >q && elem <q ax ? (assoc >q bk) ()) (two? h ? (<q . >h) q)))
+                 bk (map (p \ >p . <p) >r) ax (two? >r ? (anset <r {}) {})
+                 rt (q \ (: h (mint? >q && peep ax <q 0 ? (assoc >q bk) ()) (two? h ? (<q . >h) q)))
                  _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + map rt o0)) 0)
                  fs <r
                  ls (top && bodyless? fs ? () (filter (p \ lambp >p) (alprs fs)))
-                 n0 (foldl (a \ p \ anoms >p a) () ls)
-                 fr [(map cap ls) (n0 + catmap (f \ any (s \ elem s n0) <f ? (f 1) ()) frs)]
+                 n0 (foldl (t \ p \ anset >p t) {} ls)
+                 fr [(map cap ls) (n0 . catmap (f \ any (s \ peep n0 s 0) <f ? (f 1) ()) frs)]
                  f2 (alphal fs (two? ls ? (fr . frs) frs) c top)
                  (f2 == >x ? x (': . f2)))
    (mapi (e \ alpha e frs c top) x))
