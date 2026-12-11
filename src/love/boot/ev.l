@@ -622,12 +622,15 @@
                  ; a name read at or before its first row starts at its outer value: when the
                  ; substitution or a rename moves that, it is bound around the let by its new name.
                  ; a substituted value stands anywhere, so any read binds it; a renamed outer may
-                 ; not exist, so only a bare read, which would have scared anyway
+                 ; not exist, so only a bare read, which would have scared anyway. a name bound
+                 ; once to a lambda holds it from the start and reads no outer
                  (outer n) (: r (assq n ren @ (_ . m) m n) s (assq n env) o (s @ (_ . v) v n)
-                              (n == '_ || r == o || !((two? s ? oearly bearly) n >y) ? () [r o]))
+                              (n == '_ || r == o || lam1 n || !((two? s ? oearly bearly) n >y) ? () [r o]))
+                 (lam1 n) (#(filter (== n) nms) = 1 && lambp (rowof n >y))
                  out (catmap outer un)
               (atom? out ? in (': . out + [in])))
    (map (e \ bsub env e) x))
+  (rowof n bs) (? (atom? bs || atom? >bs) () (<bs == n) <>bs (rowof n >>bs))   ; over dsrows' (n d ..)
   (dsrows bs) (atom? >bs ? bs (dsug <bs <>bs @ (n . d) (n . d . dsrows >>bs)))   ; (f a) B as f (\ a B), so the renaming sees f
   (beta lam as) (: r (lp lam) ps <r np #ps                               ; apply a lambda to args (curried)
    (#as < np ?                                                             ; under-saturated -> substitute the given,
