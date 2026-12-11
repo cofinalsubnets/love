@@ -2,7 +2,7 @@
 ; part labelled HEARTS that the pc's loader chainloads (EFI/BOOT/BOOTX64.EFI, love's boot menu,
 ; src/inle/uefi), the bzImage it starts with the root built in (CONFIG_INITRAMFS_SOURCE), and
 ; the mutable dirs overlaid from a btrfs when there is one (rw-l)
-;   love .. pcimage.l root OUT LOVE [STAMP [SITE]]       writes OUT/root.cpio, the kernel's input
+;   love .. pcimage.l root OUT LOVE [STAMP [SITE [MODS]]]   writes OUT/root.cpio, the kernel's input
 ;   love .. pcimage.l fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]]   writes OUT/fat.img
 ;   love .. pcimage.l dir OUT KERNEL EFI KELF [INITRD]      writes the same files into OUT, a
 ;     directory to lay on a FAT already there (/hearts on an ESP), the loader as hearts.efi
@@ -12,7 +12,8 @@
 ;   sectors, 0 by default), STAMP the one time every file carries (seconds, default 0): the same
 ;   inputs give the same bytes on any host. INITRD a cpio the menu hands a kernel that carries
 ;   no root of its own. SITE a directory laid into /etc, this pc's own: hostname and
-;   ssh/authorized_keys
+;   ssh/authorized_keys, or - for none. MODS a directory of .ko files: /lib/modules, loaded at boot
+;   by the devices present (mods-l)
 ; a root: love as /bin/love and /bin/sh, helm's script as init (/bin/helm), a shell on tty1,
 ; dhcp on the first wire (src/apps/wifi's -w), sshd, their state in /root and /var
 (borrow '(bytes posix fat tar cpio sqfs hashes))
@@ -46,10 +47,11 @@
      (service app (exec "/bin/love" "/app/run.l") (restart no))
      (oneshot host (exec "/bin/love" "/app/host.l"))
      (oneshot rw (exec "/bin/love" "/app/rw.l"))
+     (oneshot mods (exec "/bin/love" "/app/mods.l"))
      (oneshot boot (exec "/bin/love" "/app/boot.l"))
      ; the console's own session, so a ^C there reaches what runs there; -w keeps one shell:
      ; helm starts a group leader, so setsid forks, and a parent gone is a restart
-     (service console (after rw)
+     (service console (after rw mods)
        (exec "/bin/love" "sh" "-c" "exec /bin/love setsid -cw /bin/love sh < /dev/tty1 > /dev/tty1 2>&1")
        (env "HOME" "/root") (restart always))
      (service net (after rw host)
@@ -87,6 +89,47 @@
         _ (each ["etc" "root" "var" "home"] lay)
         (umkdirs "/root/.ssh" 448, umkdirs "/var/log" 493, 0))
      """)
+   ; the modules a device here asks for, ahead of the console so a gpu's driver takes the screen
+   ; before the shell draws there: each /lib/modules/*.ko whose .modinfo alias globs a device's
+   ; modalias, what it depends on first, each once
+   mods-l """
+     (borrow '(bytes posix))
+     (: md "/lib/modules"
+        (tell s) (say err ("mods: " + s + "\n"))
+        (rd f) (uread f @ [1 s] s "")
+        ; .modinfo's key=value texts, off an ELF64's section table
+        (info b)
+         (? (#b < 64) ()
+            (: so (rdle b 40 8) se (rdle b 58 2) sn (rdle b 60 2)
+               (sh i k n) (rdle b (so + i * se + k) n)
+               st (sh (rdle b 62 2) 24 8)
+               (nm i) (: p (st + sh i 0 4) (z j) (b j = 0 ? j (z (j + 1))) (snip b p (z p)))
+               ms (filter (i \ nm i = ".modinfo") ^sn)
+               (atom? ms ? () (: o (sh <ms 24 8) (split (string [0]) (snip b o (o + sh <ms 32 8)))))))
+        (vals kv k) (: p (k + "=") (map (x \ snip x #p #x) (filter (x \ starts? x p) kv)))
+        (us s) (string (map (i \ (s i @ 45 95 c c)) ^#s))
+        ; (name file depends aliases)
+        ms (map (f \ : kv (info (rd (md + "/" + f))) n (vals kv "name")
+                    [(us (two? n ? <n (snip f 0 (#f - 3)))) f   ; - and _ are one in a module's name
+                     (vals kv "depends" @ [d] (map us (filter (x \ x != "") (split "," d))) ())
+                     (vals kv "alias")])
+                (filter (f \ f @ (_ + ".ko") 1 0) (readdir md @ (l && two? l) (sort l) ())))
+        ; each bus's devices' modaliases
+        (kids d) (readdir d @ (l && two? l) l ())
+        devs (foldl (a \ bus \ : d ("/sys/bus/" + bus + "/devices/")
+                      (foldl (a2 \ x \ rd (d + x + "/modalias") @ "" a2 s ((s @ (t + "\n") t s) . a2)) a (kids d)))
+                    () (kids "/sys/bus"))
+        (want m) (any (p \ any (d \ fnmatch p d) devs) (m 3))
+        tab (foldl (t \ m \ pin t <m m) {} ms)
+        done {}
+        (load n) (? (peep done n 0) 0
+                    (: m (tab n) _ (pin done n 1)
+                       (atom? m ? (tell ("no module " + n))
+                          (each (m 2) load,
+                           insmod (md + "/" + m 1) "" @ r
+                             (nom? r ? (tell (m 1 + " refused (" + show r + ")")) (tell ("loaded " + n)))))))
+        (each (filter want ms) (m \ load <m), 0))
+     """
    ; the FAT on /boot, read-write: an update writes there
    boot-l (part-l + """
         d (part "hearts" 5)
@@ -108,15 +151,16 @@
    (fil mode b) ['file mode b]
    (link t) ['link t]
    app-wifi (map (f \ [f (fil 420 (rd ("src/apps/wifi/" + f)))]) ["dhcp.l" "netlink.l" "wifi.l"])
-   (root love ver site)
+   (root love ver site mods)
     (dir [["app" (dir [["boot.l" (fil 420 boot-l)] ["host.l" (fil 420 host-l)] ["run.l" (fil 420 app-l)]
+                       ["mods.l" (fil 420 mods-l)]
                        ["rw.l" (fil 420 rw-l)] ["wifi" (dir app-wifi)]])]
         ["bin" (dir [["helm" (fil 493 helm)] ["love" (fil 493 love)] ["sh" (link "love")]])]
         ["boot" (dir ())] ["dev" (dir [["console" ['chr 384 [5 1]]]])]
         ["etc" (dir (sort (site + [["helm.l" (fil 420 helm-conf)] ["version" (fil 420 (ver + "\n"))]
                                    ["passwd" (fil 420 "root:x:0:0:root:/root:/bin/sh\n")]
                                    ["resolv.conf" (link "/run/resolv.conf")]])))]
-        ["home" (dir ())] ["proc" (dir ())] ["root" ['dir 448 ()]] ["run" (dir ())] ["rw" (dir ())]
+        ["home" (dir ())] ["lib" (dir [["modules" (dir (map (m \ m @ [n b] [n (fil 420 b)]) mods))]])] ["proc" (dir ())] ["root" ['dir 448 ()]] ["run" (dir ())] ["rw" (dir ())]
         ["sys" (dir ())] ["tmp" (dir ())] ["usr" (dir [["bin" (dir ())] ["src" (dir ())]])]
         ["var" (dir ())]])
    ; the tree as cpio entries, each directory ahead of what it holds
@@ -150,8 +194,10 @@
                                 ["love.cmd" "src/inle/uefi/menu.l\n"] ["boot.l" (bootl ird)] ["bzImage" kernel]]
    (mkroot _)
     (: love (rd (as 2))
-       site (#as > 4 ? (sqfs-tree (as 4) @ ['dir _ ks] ks ()) ())
-       (uwrite (odir + "/root.cpio") (cpio-pack (rev (walk "" (root love "v1" site) ()))),
+       site (#as > 4 && as 4 != "-" ? (sqfs-tree (as 4) @ ['dir _ ks] ks ()) ())
+       ; MODS: a directory of .ko files, laid flat in /lib/modules
+       mods (#as > 5 ? (: d (as 5) (map (f \ [f (rd (d + "/" + f))]) (filter (f \ f @ (_ + ".ko") 1 0) (sort (readdir d))))) ())
+       (uwrite (odir + "/root.cpio") (cpio-pack (rev (walk "" (root love "v1" site mods) ()))),
         say err "hearts-pcimage: root.cpio\n"))
    (mkfat _)
     (: kernel (rd (as 2))
@@ -171,4 +217,4 @@
    (? (verb = "root" && 2 < #as) (mkroot 0)
       (verb = "fat" && 5 < #as) (mkfat 0)
       (verb = "dir" && 4 < #as) (mkdir_ 0)
-      (gone "usage: pcimage.l root OUT LOVE [STAMP [SITE]] | fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]] | dir OUT KERNEL EFI KELF [INITRD]")))
+      (gone "usage: pcimage.l root OUT LOVE [STAMP [SITE [MODS]]] | fat OUT KERNEL EFI KELF SECTORS [AT [STAMP [INITRD]]] | dir OUT KERNEL EFI KELF [INITRD]")))

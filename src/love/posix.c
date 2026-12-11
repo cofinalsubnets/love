@@ -696,6 +696,21 @@ static love_inline word host_mountd(struct g *g, word a, word b, word c, word f,
  return mount(src, tgt, typ, (unsigned long) getcharm(f), dat) ? love_err(g, errno) : ZeroPoint; }
 static lvm(lvm_mountd) {
   Sp[4] = host_mountd(g, Sp[0], Sp[1], Sp[2], Sp[3], Sp[4]); Sp += 4; love_musttail return Next(1); }
+// (insmod path params): a kernel module's file into the running kernel, linux's finit_module
+#if defined(__moonlibc__)
+static int lv_finit(int fd, char const *p) { return finit_module(fd, p, 0); }
+#else
+static int lv_finit(int fd, char const *p) { return (int) syscall(SYS_finit_module, fd, p, 0); }
+#endif
+static love_inline word host_insmod(struct g *g, word a, word b) {
+ char const *f = str_c(a), *p = str_c(b);
+ if (!f || !p) return badarg(g);
+ int fd = open(f, O_RDONLY | O_CLOEXEC);
+ if (fd < 0) return love_err(g, errno);
+ int r = lv_finit(fd, p), e = errno;
+ close(fd);
+ return r ? love_err(g, e) : ZeroPoint; }
+static lvm(lvm_insmod) { Sp[1] = host_insmod(g, Sp[0], Sp[1]); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_umount) {
   char const *t = str_c(Sp[0]);
   Sp[0] = !t ? badarg(g) : (umount(t) ? love_err(g, errno) : ZeroPoint);
@@ -777,6 +792,7 @@ static lvm(lvm_reboot) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(
 static lvm(lvm_mount) { Sp[2] = love_err(g, ENOSYS); Sp += 2; love_musttail return Next(1); }
 static lvm(lvm_mountf) { Sp[3] = love_err(g, ENOSYS); Sp += 3; love_musttail return Next(1); }
 static lvm(lvm_mountd) { Sp[4] = love_err(g, ENOSYS); Sp += 4; love_musttail return Next(1); }
+static lvm(lvm_insmod) { Sp[1] = love_err(g, ENOSYS); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_umount) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_swapon) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_swapoff) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
@@ -1242,6 +1258,7 @@ LvDef("mkdir", mkdir, 2, "posix");
 LvDef("mount", mount, 3, "posix");
 LvDef("mountf", mountf, 4, "posix");
 LvDef("mountd", mountd, 5, "posix");
+LvDef("insmod", insmod, 2, "posix");
 LvDef("umount", umount, 1, "posix");
 LvDef("chroot", chroot, 1, "posix");
 LvDef("sync", sync, 1, "posix");

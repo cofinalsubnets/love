@@ -6,3 +6,4 @@
 #define RB_DISABLE_CAD 0
 int reboot(int);
 int reboot2(char const *);   // linux's restart2, not posix
+int finit_module(int, char const *, int);   // linux's, a module by its file
