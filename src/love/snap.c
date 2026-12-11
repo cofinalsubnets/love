@@ -407,15 +407,16 @@ static uintptr_t img_remap(struct img_ctx const *x, uintptr_t bo) {
  return x->nob[lo] * sizeof(word) + (bo - x->ob[lo] * sizeof(word)); }
 
 // a profile's anchor: a string, whose bytes are the same on every arch, so a range kept as
-// (anchor, offset, length) finds its words in any arch's heap. 0 for none, the heap's base
+// (anchor, offset, length) finds its words in any arch's heap. 32 bits: a key two strings share
+// only misplaces a range. 0 for none, the heap's base
 static uint64_t img_akey(unsigned char const *fzm, word const *base, union u *p) {
  if ((fzm && fzm[ptr(p) - base]) || love_typ(p) != DString) return 0;
  struct str const *s = str(p);
  uint64_t r = 1469598103934665603u ^ (uint64_t) s->len * 1099511628211u;
  for (uintptr_t i = 0; i < s->len; i++) r = (r ^ (unsigned char) s->bytes[i]) * 1099511628211u;
- return r | 1; }
+ return ((r ^ r >> 32) & 0xffffffffu) | 1; }
 
-// the anchors of a layout bake's heap, "offset key" a line, for the profile to carry its ranges by
+// the anchors of a layout bake's heap, "offset key" a line, the key hex, for the profile to carry its ranges by
 static void img_anchors_out(struct g *g, unsigned char const *fzm, word const *base, word const *hp) {
 #if !ImageLazy
  (void) g, (void) fzm, (void) base, (void) hp; }
@@ -431,8 +432,8 @@ static void img_anchors_out(struct g *g, unsigned char const *fzm, word const *b
   if (!v[1]) continue;
   int n = 0;
   for (int h = 0; h < 2; h++) {
-   char d[24]; int m = 0;
-   do d[m++] = (char) ('0' + v[h] % 10), v[h] /= 10; while (v[h]);
+   char d[24]; int m = 0; unsigned r = h ? 16 : 10;
+   do d[m++] = "0123456789abcdef"[v[h] % r], v[h] /= r; while (v[h]);
    while (m) b[n++] = d[--m];
    b[n++] = h ? '\n' : ' '; }
   if (write(fd, b, (size_t) n) < 0) break; }

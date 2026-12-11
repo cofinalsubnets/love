@@ -115,16 +115,23 @@ elif [ "${1:-}" = -p ]; then
   # ..and make's, after it
   echo '0 0' >> "$d/touch"
   run make -n
-  # each "a b" by its anchor, the last string at or before a that is the only one of its bytes; key 0 the base
+  # each "a b" by its anchor, the last string at or before a that is the only one of its bytes; key 0 the base.
+  # a class's ranges only add weight, so each class goes in heap order, an anchor written once for its run
   { echo '0 0'; cat "$d/anchors" 2> /dev/null; } > "$d/anc"
   (cd "$d" && env -i PATH="$d" love awk 'FNR == 1 { pass++ }
     pass == 1 { c[$2]++; next }
     pass == 2 { if (c[$2] == 1) { n++; o[n] = $1 + 0; k[n] = $2 } next }
     { a = $1 + 0; b = $2 + 0
-      if (a >= b) { print "0 0 0"; next }
+      if (a >= b) { print cl++ + 0, 1, 0, 0, 0, 0; next }
       lo = 1; hi = n
       while (lo < hi) { m = int((lo + hi + 1) / 2); if (o[m] <= a) lo = m; else hi = m - 1 }
-      print k[lo], a - o[lo], b - a }' anc anc touch) > "$prof"
+      print cl + 0, 0, a, k[lo], a - o[lo], b - a }' anc anc touch |
+    env -i PATH="$d" love sort -n -k1,1 -k2,2 -k3,3 -k6,6 |
+    env -i PATH="$d" love awk 'NF != 6 { print "hotbake: a bad range: " $0 > "/dev/stderr"; exit 1 }
+      $2 == 1 { print "0 0 0"; p = ""; next }
+      { k = $4 "" }
+      k == p { print $5, $6; next }
+      { print k, $5, $6; p = k }') > "$prof"
 else
   echo "usage: hotbake.sh -c RAW CALLS CAT | -p RAW PROF CAT" >&2
   exit 2

@@ -461,7 +461,7 @@ static int bake_prof_open(struct bake_prof *b) {
   unsigned char const *h = b->mode ? NULL : bsrc_file("src/tools/hot.prof", &hn),
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
   b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0 };
-  if (h) b->hot = image_nums(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh / 3;   // (anchor, offset, length) rows
+  if (h) b->hot = image_prof(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh;       // (anchor, offset, length) rows
   if (c && (b->keep = love_realloc(NULL, cn + 1))) {   // "key exponent" rows -> glaze.l's akeep, spaced
     char *w = b->keep;
     for (uintptr_t i = 0; i < cn; ) {

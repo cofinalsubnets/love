@@ -618,7 +618,7 @@ void *image_save(struct g*, uintptr_t *outlen, struct image_bad*);
 // first, more ranges ahead of fewer
 struct image_opt { uintptr_t chunk; uint64_t const *hot; uintptr_t nhot; };
 void *image_save2(struct g*, uintptr_t *outlen, struct image_bad*, struct image_opt const*);
-uint64_t *image_nums(unsigned char const *s, uintptr_t sn, uintptr_t *n);
+uint64_t *image_prof(unsigned char const *s, uintptr_t sn, uintptr_t *n);
 struct g
  *love_image_load(void const *buf, uintptr_t len, int kept);   // kept: buf outlives the session; 2: and the image may wake lazily
 int image_why(void const *buf, uintptr_t len);   // a header refused: 0 no, 1 another format, 2 another binary's, 3 other C, 4 damaged
