@@ -193,7 +193,7 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+           (: fs (lflat >x (peep c 'orig ())) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
               fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
@@ -268,9 +268,10 @@
    (mark y) (tablet? c ? (wx (alpha y () c) ()) y)                   ; c 0 answers the lowering unmarked
    (mark (lo ? x (lower x))))
   ; feel's helpers that read nothing of its frame: built once here, not at each compile
-  ; lflat: (: a b (: c d e)) -> (: a b c d e). three gates: both lets carry a body (a body-less
-  ; inner would hand the outer's names its defglob lane), the names are disjoint, and no inner
-  ; name is read by an outer def, since merging widens every outer def's scope.
+  ; lflat: (: a b (: c d e)) -> (: a b c d e). four gates: both lets carry a body (a body-less
+  ; inner would hand the outer's names its defglob lane), the names are disjoint, no inner name
+  ; is read by an outer def, since merging widens every outer def's scope, and no inner name is
+  ; a fresh one with a pair in o, whose read before its row wants a binding outside the inner let
   (lend bs) (? (atom? bs) ()
                (atom? >bs) bs
                (lend >>bs))             ; the body's one-cell tail, 0 = body-less
@@ -313,12 +314,13 @@
   (lrdl ms bs bnd) (? (atom? bs) 0
    (atom? >bs) 0                                                    ; the trailing body is not a def
    (: nd (dsug <bs <>bs) (lrd ms >nd bnd || lrdl ms >>bs bnd)))
-  (lflat bs) (: t (lend bs)
+  (lflat bs o) (: t (lend bs)
    (!(two? t && lsub? <t) ? bs
     (: b <t ns (ln bs) ms (ln >b)
      (? (any (m \ elem m ns) ms) bs                            ; a name collision
         (lrdl ms bs ns) bs                                          ; an outer def reads an inner name
-        (lflat (lup bs))))))
+        (any (m \ two? (assoc m o)) ms) bs                         ; a fresh name's read before its row wants what is outside
+        (lflat (lup bs) o)))))
   ; --- the identity kit: unchanged -> the original, no copy --------------------------------
   ; a `:`-bound non-tail call allocates where an arg/tail-position call is free, so a walk
   ; result rides to its comparison as a sibling-call argument, never a fresh binding.
