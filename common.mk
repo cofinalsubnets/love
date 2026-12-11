@@ -203,5 +203,5 @@ cflags += -fdebug-prefix-map=$(abspath $(R))=.
 ifeq ($(filter FreeBSD NetBSD,$(shell uname -s)),)
 cflags += -D_POSIX_C_SOURCE=200809L
 endif
-# the data-sentinel tiling src/love/love.h's love_typ reads (src/love/love.c's DSENT), on every ld/lld link.
-data_ld = -Wl,-T,$S/love/love_data.ld
+# the data-sentinel tiling, laid by the Makefile from mx.l, that src/love/love.h's love_typ reads (src/love/love.c's DSENT), on every ld/lld link.
+data_ld = -Wl,-T,$(R)/out/lib/love_data.ld

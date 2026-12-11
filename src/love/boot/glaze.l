@@ -66,7 +66,7 @@
    ; at every 16th tick, a slice near the interpreter's, a peer on the run ring or a parked task takes the
    ; lane's yield yl, which falls through. r s scratch; fair rides past reach, the ring and the parked
    ; are g's words 3 and 4 (love.h asserts all three)
-   nreach 15                                                          ; 0 chain 1 str 2 map 3 nom 4 mint 5 gem 6 cask 7 drive 8 resume 9 cur 10 unc 11 gap 12 fair 13 setcup 14 park
+   nreach 16                                                          ; 0 chain 1 str 2 map 3 nom 4 mint 5 gem 6 cask 7 drive 8 resume 9 cur 10 unc 11 gap 12 fair 13 setcup 14 park 15 tally
    (fairo tgt) (reach-offset 0 + nreach * wd tgt)
    (fairtk tgt r s o ok yl) (: G (greg tgt 'g) W (wd tgt) py (mint 0)
                              ([['li r 64] ['st G o r] ['ld r G (o + W)] ['add r r 1] ['st G (o + W) r] ['test r 15] ['br 'ne ok]
@@ -184,7 +184,7 @@
        accir  (op @ '+ ([['adds ACC ACC A]] + ldeopt tgt 0)
                     '* (: dl (mint 0) ok (mint 0)                                                ; mulo sets no a64 flag, so it branches
                         ([['mulo ACC ACC A (greg tgt 'scratch) dl] ['jmp ok] ['label dl]] + deoptbody tgt 0 + [['label ok]])))
-       pre  [['ld N S 0] ['sar N 1] ['li CV 0] ['li ACC (foldinit op)]]   ; N assumed a fixnum
+       pre  ([['ld N S 0] ['test N 1]] + zdeopt tgt 0 + [['sar N 1] ['li CV 0] ['li ACC (foldinit op)]])   ; N a fixnum, else the twin from entry
        (asmt tgt (pre + ['(label top) ['cmp CV N] ['br (exitcc cmp) 'end]]
               + bodyir + accir + [['inc CV]] + fairbit tgt CV (greg tgt 'tmp) A (lyield tgt [N CV ACC]) + ['(jmp top) '(label end) ['mov A ACC]] + loopepi tgt)))
    ; (\ n (sum_{i<n} body(i))) as a native counted loop, an x86 self-test helper
@@ -202,7 +202,7 @@
       (op = '* ? [['sar A 1] ['ld T SP W] ['mulo T T A SC 'codeopt] ['st SP W T]]
          [['sub A A 1] ['ld T SP W] ['adds T T A] ['br 'vc 'sok] ['jmp 'codeopt] ['label 'sok] ['st SP W T]]))
    (coend tgt op) (: A (greg tgt 'acc) SP (greg tgt 'sp) W (wd tgt)
-      (op = '* ? [['ld A SP 0] ['adds A A A] ['br 'vc 'etag] ['sub SP SP W] ['jmp 'codeopt] ['label 'etag] ['or A A 1]]  ; overflow -> deopt at Sp = R-8
+      (op = '* ? [['ld A SP 0] ['adds A A A] ['br 'vc 'etag] ['sub SP SP W] ['jmp 'codeopt0] ['label 'etag] ['or A A 1]]  ; overflow -> the rest at Sp = R-8
          [['ld A SP 0]]))
    ; caargir: a computed arg over the counter -> acc raw. exprp admits only the counter as a name,
    ; so a nom loads unguarded; nesting rides the machine stack, so coff is constant across sub-exprs
@@ -228,18 +228,47 @@
           + [['adds A A A] ['br 'vs 'deopt] ['or A A 1] ['st SP (-4 * W) A]])))
    ; caargdeopt: unwind the machine sp to the anchor, Sp R -> R-8, fall into codeopt; computed args only
    (caargdeopt tgt) (: SP (greg tgt 'sp) AN (greg tgt 'anchor) W (wd tgt)
-      ['(label deopt) ['lea 'sp AN 0] ['sub SP SP W] ['jmp 'codeopt]])
-   (calloutir tgt op arg)
+      ['(label deopt) ['lea 'sp AN 0] ['sub SP SP W] ['jmp 'codeopt0]])
+   ; codeopt: the rest in the interpreter from where the loop stands, so no call runs twice. the
+   ; reserved slots become its args in place, [hi i k f lo r] under the entry frame: the sum split
+   ; at 16 bits, which fit a fixnum at every word size, the counter, k = 1 when r, a call's answer,
+   ; is pending (codeopt), 0 when not (codeopt0). Sp = R-8 on either, R[5] the rest, a cur entered
+   ; at its body. codeoptr, at Sp = R with none pending, writes nothing below R: the loop's top
+   ; takes it short of room for a call frame
+   (corestir tgt op) (: A (greg tgt 'acc) IP (greg tgt 'ip) SP (greg tgt 'sp) T (greg tgt 'tmp) U (greg tgt 'scratch) W (wd tgt)
+      [['label 'codeopt0] ['li T 1] ['st SP 0 T] ['li U 1] ['jmp 'cdo] ['label 'codeopt] ['li U 3] ['label 'cdo]
+       ['ld IP SP (6 * W)] ['ld T SP 0] ['st SP (6 * W) T] ['add SP SP W] ['jmp 'cdr]
+       ['label 'codeoptr] ['ld IP SP (5 * W)] ['li T 1] ['st SP (5 * W) T] ['li U 1]
+       ['label 'cdr] ['st SP (2 * W) U]
+       ['ld T SP W] ['leax T T T 1 1] ['st SP W T]
+       ['ld A SP 0] (op = '+ ? ['sar A 1] ['mov A A])
+       ['mov T A] ['sar T 16] ['leax T T T 1 1] ['st SP 0 T]
+       ['shl A (8 * W - 16)] ['shr A (8 * W - 16)] ['leax A A A 1 1] ['st SP (4 * W) A]
+       ['lea IP IP (2 * W)] ['ld T IP 0] ['jmpr T]])
+   ; the rest's source: the loop over the lambda's own params, started at the slots' state
+   (corest lam) (: ps (init >lam)
+      ((last >lam) @ [[': [GO I A] ['? [cmp I N] [GO ['+ I 1] [op A [_ ARG]]] A]] _ _]
+         (: h (nom 0) i0 (nom 0) k (nom 0) f (nom 0) lo (nom 0) r (nom 0)
+            a0 ['+ ['* h 65536] lo]
+            (ev (['\ h i0 k f lo r] + ps
+                 + [[[': [GO I A] ['? [cmp I N] [GO ['+ I 1] [op A [f ARG]]] A]] ['? k ['+ i0 1] i0] ['? k [op a0 r] a0]]])))
+         0))
+   (cocmp lam) ((last >lam) @ [[': _ ['? [cmp _ _] _ _]] _ _] cmp '<)
+   (calloutir tgt op arg cmp)
     (: A (greg tgt 'acc)  IP (greg tgt 'ip)  SP (greg tgt 'sp)  T (greg tgt 'tmp)  U (greg tgt 'scratch)  W (wd tgt)
+       HP (greg tgt 'hp)
        (['(label entry0)                                      ; the resume-offset anchor (lvm_resume jumps base + tagged offset)
+          ['lea T HP (W * (5 + 7 + 4))] ['cmp SP T] ['br 'below 'twin0]   ; room: R, the result slot, a call frame and the floor, else the twin
           ['sub SP SP (6 * W)]                                     ; Sp = R
-          ['ld U IP (4 * W)] ['st SP (3 * W) U]                        ; R[3] clos, the nifx extras slot (IP still &value[0])
-          ['ld U IP W]  ['st SP (5 * W) U]                         ; R[5] the twin, value[1]
-          ['ld T SP (6 * W)] ['sar T 1] ['st SP (2 * W) T]            ; R[2] sn = untag(arg @ R[6])
+          ['ld U IP (4 * W)] ['ld T U W] ['st SP (3 * W) T]           ; R[3] clos, the extras pair's cap (IP still &value[0])
+          ['ld U U (2 * W)] ['st SP (5 * W) U]                     ; R[5] the rest, its cup
           ['li T 1] ['st SP 0 T] ['li T 0] ['st SP W T]   ; R[0] sa = tag(0), tagged so gate 2 checks the fixnum boundary; R[1] SC = 0
-          ['lar T 'entry0] ['st SP (4 * W) T]]                     ; R[4] the blob base
+          ['lar T 'entry0] ['st SP (4 * W) T]                      ; R[4] the blob base
+          ['ld T SP (6 * W)] ['test T 1] ['br 'ne 'ngood] ['sub SP SP W] ['jmp 'codeopt0]   ; a bound not a fixnum: the rest from 0
+          ['label 'ngood] ['sar T 1] ['st SP (2 * W) T]]            ; R[2] sn = untag(arg @ R[6])
         + ['(label top)
-           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br 'ge 'end]]
+           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]
+           ['lea T HP (W * (5 + 4))] ['cmp SP T] ['br 'below 'codeoptr]]   ; room for the call frame, else the rest from here
         + caarg tgt arg
         + [['ld T SP (3 * W)] ['st SP (-3 * W) T]                      ; F[1] = clos
            ['lar T 'bb] ['ld U SP (4 * W)] ['subs T T U]          ; F[2] = tag(&bb - base): an odd charm, GC-walk-clean
@@ -258,35 +287,41 @@
         + [['add SP SP (6 * W)] ['st SP 0 A]
            ['ld IP SP W] ['st SP W A] ['add SP SP W]         ; inline ret0
            ['ld T IP 0] ['jmpr T]]
-        + ['(label codeopt)                                    ; both gates; Sp = R-8 on entry
-           ['ld A SP (6 * W)]                                       ; the twin, before restoring Sp
-           ['add SP SP (7 * W)]                                     ; Sp = entry; Sp[0] = the original tagged n
-           ['mov IP A] ['ld A IP 0] ['jmpr A]]
+        + [['label 'twin0] ['ld T IP W] ['mov IP T] ['ld T IP 0] ['jmpr T]]   ; short of room at entry: the twin, value[1], on the entry frame
+        + corestir tgt op
         + (nom? arg ? () (caargdeopt tgt))))
    (jitcalloutsum clos) (jitcalloutx clos ['\ 'n 0] '+ 'i 'i 'x64)
+   ; the loop a call-out lane lays, as source, for a caller that hands no loop (the self-tests)
+   (cosrc op iv arg) (: n (nom 0) go (nom 0) a (nom 0) f (nom 0)
+      ['\ n [[': [go iv a] ['? ['< iv n] [go ['+ iv 1] [op a [f arg]]] a]] 0 (foldinit op)]])
    (jitcalloutx clos src op iv arg tgt)
     (: fop (op = '* ? (*) (+))  a0 (foldinit op)                             ; the op as a value: a bare `* +` mid-list mis-factors
        argfn (nom? arg ? 0 (ev ['\ iv arg]))
        twin (nom? arg ? (n \ foldl (\ a i (fop a (clos i))) a0 ^n)
                          (n \ foldl (\ a i (fop a (clos (argfn i)))) a0 ^n))
-       (nifx (emit (asmt tgt (calloutir tgt op arg))) twin 1 clos))   ; clos rides the extras slot
+       lam (charm? (corest src) ? (cosrc op iv arg) src)
+       (nifx (emit (asmt tgt (calloutir tgt op arg (cocmp lam)))) twin 1 (clos . corest lam)))   ; clos and the rest ride the extras slot
    ; --- the captured / multi-arg call-out ---
    ; the same sum over (F i), F and N read from the frame at Sp[8*idx]. a is the whole frame size
    ; (cont at Sp[a]), the ret hand-rolled since the call-out clobbers Ip; a>=2, so the twin e is a cur cell
-   (calloutframeir tgt Fidx Nidx a op arg)
+   (calloutframeir tgt Fidx Nidx a op arg cmp)
     (: A (greg tgt 'acc)  IP (greg tgt 'ip)  SP (greg tgt 'sp)  T (greg tgt 'tmp)  U (greg tgt 'scratch)  W (wd tgt)
+       HP (greg tgt 'hp)
        (['(label entry0)
           ['ld U SP (W * Fidx)]
           ['ld A SP (W * Nidx)] ['test A 1] ['br 'ne 'ngood]]
-        + [['ld T IP W] ['lea IP T (2 * W)] ['ld T IP 0] ['jmpr T]]   ; N not a fixnum -> e's body (Sp = E, IP valid)
-        + ['(label ngood) ['sar A 1]
-           ['ld T IP W]                                        ; T = e, value[1]
+        + [['label 'twin0] ['ld T IP W] ['lea IP T (2 * W)] ['ld T IP 0] ['jmpr T]]   ; N not a fixnum, or short of room -> e's body (Sp = E, IP valid)
+        + ['(label ngood)
+           ['lea T HP (W * (5 + 7 + 4))] ['cmp SP T] ['br 'below 'twin0]   ; room: R, the result slot, a call frame and the floor
+           ['sar A 1]
+           ['ld T IP (4 * W)]                                  ; T = the rest, the extras slot
            ['sub SP SP (6 * W)]                                     ; Sp = R
-           ['st SP (3 * W) U] ['st SP (2 * W) A] ['st SP (5 * W) T]         ; sf = F ; sn = N ; Se = e
+           ['st SP (3 * W) U] ['st SP (2 * W) A] ['st SP (5 * W) T]         ; sf = F ; sn = N ; the rest
            ['li T 1] ['st SP 0 T] ['li T 0] ['st SP W T]   ; sa = tag(0) ; SC = 0
            ['lar T 'entry0] ['st SP (4 * W) T]]                     ; the blob base
         + ['(label top)
-           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br 'ge 'end]]
+           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]
+           ['lea T HP (W * (5 + 4))] ['cmp SP T] ['br 'below 'codeoptr]]   ; room for the call frame, else the rest from here
         + caarg tgt arg
         + [['ld T SP (3 * W)] ['st SP (-3 * W) T]                      ; F[1] = sf
            ['lar T 'bb] ['ld U SP (4 * W)] ['subs T T U]          ; F[2] = tag(&bb - base)
@@ -304,13 +339,10 @@
         + [['add SP SP (6 * W)] ['st SP 0 A]
            ['ld IP SP (W * a)] ['st SP (W * a) A] ['add SP SP (W * a)]   ; hand-rolled lvm_ret(n=a)
            ['ld T IP 0] ['jmpr T]]
-        + ['(label codeopt)                                    ; Sp = R-8 on entry
-           ['ld T SP (6 * W)]                                       ; Se, before restoring Sp
-           ['add SP SP (7 * W)]                                     ; Sp = E, the frame intact for e's body
-           ['lea IP T (2 * W)] ['ld T IP 0] ['jmpr T]]
+        + corestir tgt op
         + (nom? arg ? () (caargdeopt tgt))))
    (njit-calloutframe src Fidx Nidx a e op arg tgt)
-    (nif (emit (asmt tgt (calloutframeir tgt Fidx Nidx a op arg))) e a)   ; e, the source-shaped twin, is the deopt target
+    (nifx (emit (asmt tgt (calloutframeir tgt Fidx Nidx a op arg (cocmp src)))) e a (corest src))   ; e the twin, a bound not a fixnum enters it
    ; --- amble: the boring-tier translator ---
    ; a per-op translation of what every other lane declined: values stay tagged, temporaries ride
    ; reserved vm-sp slots (GC roots), never the machine stack; a surprise deopts by restart (asafe)
@@ -957,14 +989,19 @@
                  ['label ld] ['ld A SP (spill d)] ['label dr]]
                + adrivet cso t
                + [['label en]]))
-             (atally sx d) (: ld (mint 0) en (mint 0)                                                       ; (tally X) on a text: A = tag([X+8]); anything else drives the tally global off its gn slot
-              (acg sx d
+             ; (tally X): gtally answers a fixnum, mint, chain, text or map; else (an even A back) drives
+             ; the tally global off its gn slot. where no gtally is laid, a text inline and the rest drives
+             (atally sx d) (: ld (mint 0) en (mint 0)
+              (targets tgt 'group
+               ? (acg sx d + hsave tgt + [(reach tgt T 15) ['callr T]] + hrest tgt + [['test A 1] ['br 'ne en]]
+                  + adrive (gbo + W * (1 + posof 'tally gn 0)) + [['label en]])
+               (acg sx d
                + [['test A 1] ['br 'ne ld]
                     ['ld X A 0] (reach tgt SC 1) ['cmp X SC] ['br 'ne ld]
                     ['ld X A W] ['leax A X X 1 1] ['jmp en]
                     ['label ld]]
                + adrive (gbo + W * (1 + posof 'tally gn 0))
-               + [['label en]]))
+               + [['label en]])))
              ; asat: a saturated n-ary call. a callee cur cell of arity exactly n takes the apn frame
              ; [args cont tag base] and enters its body at cell+2; anything else drives the chain over the same spills
              (asat as cso d) (: bb (mint 0)  sw (mint 0)  dn (mint 0)  n #as  w (n + 3)
@@ -1743,15 +1780,15 @@
                          [['lea 'r10 'sp 0] ['lea 'sp S 0] ['push 'r10]]))
    (lsorig tgt OV) (: S (greg tgt 'sp)                                              ; Sp again, off the anchor
       (slotsz tgt = 16 ? [['ld 'r9 OV 8] ['sar 'r9 1] ['lea S OV 16] ['add S S 'r9]] [['lea S OV (wd tgt)]]))
-   ; the park by copy, in the binary (gpark_gen.h, `make mx`) at reach 14: a site pushes its args and
+   ; the park by copy, in the binary (gpark.l's out/lib/gpark_gen.h) at reach 14: a site pushes its args and
    ; calls it, its return riding the segment. it lays [sp, anchor slot] at Hp as a string, puts the
    ; machine state back, then [Ip, the string] above the fair resume frame, itself the base. at bb
    ; the outer's saves are made again and the string's words but its top slot laid back below the
-   ; new anchor, and it returns. no room, no yield
+   ; new anchor, and it returns; short of room there, the resume frame asks for it first. no room, no yield
    (lspark tgt k) (saveargsir tgt k + [(reach tgt 'r10 14) ['callr 'r10]] + restargsir tgt k)
    (gpark tgt) (: S (greg tgt 'sp) IP (greg tgt 'ip) T (greg tgt 'tmp) A (greg tgt 'acc) HP (greg tgt 'hp)
                   W (wd tgt) OV (govf tgt) ss (slotsz tgt) bb (mint 0) sk (mint 0)
-                  l1 (mint 0) l2 (mint 0) l3 (mint 0) l4 (mint 0)
+                  l1 (mint 0) l2 (mint 0) l3 (mint 0) l4 (mint 0) rm (mint 0)
       ([['label 'gbase]] + hsave tgt
       + [['lea 'r10 'sp 0] ['lea 'r9 OV ss] ['sub 'r9 'r9 'r10]                      ; r9 = the segment's bytes
          ['lea T HP (3 * W)] ['add T T 'r9] ['cmp 'r10 T] ['br 'below sk]
@@ -1763,13 +1800,34 @@
       + [['st S (-1 * W) A] ['st S (-2 * W) IP] ['sub S S (2 * W)]
          ['li T 1] ['st S (-3 * W) T] ['lar T bb] ['lar 'r10 'gbase] ['sub T T 'r10] ['leax T T T 1 1]
          ['st S (-2 * W) T] ['st S (-1 * W) 'r10] (reach tgt IP 12) ['sub S S (3 * W)] ['ld T IP 0] ['jmpr T]
-         ['label bb] ['add S S W] ['ld IP S 0] ['ld A S W] ['add S S (2 * W)]]
+         ['label bb] ['add S S W] ['ld A S W] ['ld 'r9 A W] ['lea 'r10 HP (16 * W)] ['add 'r10 'r10 'r9]
+         ['cmp S 'r10] ['br 'ae rm]                                                    ; room for the segment and a margin, else
+         ['shr 'r9 2] ['add 'r9 'r9 33] ['st S (-3 * W) 'r9] ['lar T bb] ['lar 'r10 'gbase] ['sub T T 'r10]  ; ask the fair resume for its words
+         ['leax T T T 1 1] ['st S (-2 * W) T] ['st S (-1 * W) 'r10] (reach tgt IP 12) ['sub S S (3 * W)] ['ld T IP 0] ['jmpr T]
+         ['label rm] ['ld IP S 0] ['add S S (2 * W)]]
       + hsave tgt + [['push OV]] + saveargsir tgt 4
       + lsenter tgt + [['lea OV 'sp 0]
          ['ld 'r9 A W] ['sub 'r9 'r9 ss] ['lea 'r10 OV 0] ['sub 'r10 'r10 'r9] ['lea 'sp 'r10 0] ['add A A (2 * W)]
          ['label l3] ['cmp 'r9 0] ['br 'eq l4] ['ld T A 0] ['st 'r10 0 T] ['add A A W] ['add 'r10 'r10 W]
          ['sub 'r9 'r9 W] ['jmp l3] ['label l4] ['label sk]]
       + hrest tgt + ['(ret)]))
+   ; tally in the binary (gpark.l's out/lib/gpark_gen.h) at reach 15, called by a site with A the value: A
+   ; answers its tally for a fixnum, mint, chain, string or map, as love_count does; anything else comes
+   ; back as it went, even, and the site drives tally. clobbers T, the anchor and scratch, no stack
+   (gtally tgt) (: A (greg tgt 'acc) T (greg tgt 'tmp) X (greg tgt 'anchor) SC (greg tgt 'scratch) W (wd tgt)
+                   ch (mint 0) lp (mint 0) dn (mint 0) st (mint 0) tb (mint 0) z (mint 0)
+      [['test A 1] ['br 'ne z] ['ld X A 0]
+       (reach tgt T 0) ['cmp X T] ['br 'eq ch]
+       (reach tgt SC 1) ['cmp X SC] ['br 'eq st]
+       (reach tgt SC 4) ['cmp X SC] ['br 'eq z]
+       (reach tgt SC 2) ['cmp X SC] ['br 'eq tb]
+       '(ret)
+       ['label st] ['ld X A W] ['leax A X X 1 1] '(ret)
+       ['label tb] ['ld X A (tab-len tgt)] ['leax A X X 1 1] '(ret)
+       ['label z] ['li A 1] '(ret)
+       ['label ch] ['li SC 0]                                                   ; T holds the chain's tag
+       ['label lp] ['add SC SC 1] ['ld A A (2 * W)] ['test A 1] ['br 'ne dn] ['ld X A 0] ['cmp X T] ['br 'eq lp]
+       ['label dn] ['leax A SC SC 1 1] '(ret)])
    ; mkouterir: the entry's outer -- anchor = sp, kind-guard and push the args, call H_entry, putfix + Continue.
    ; OVF restores sp from the anchor, abandoning the group's frames, then falls into deopt
    (mkouterir tgt k entry arity valt smask mmask bufmask cmask pmask)              ; valt: a value-typed entry stores acc as-is, with no putfix

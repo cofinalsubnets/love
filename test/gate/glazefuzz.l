@@ -1,6 +1,6 @@
 ; test/gate/glazefuzz.l -- the glaze's differential fuzz: random closures in the hook's shapes,
 ; run plain and under LOVE_NO_GLAZE=1, stdouts byte-identical. the leaf pools carry values the
-; integer lanes must decline; gfz4's ledger catches a deopt restarting over a call-out; 100 and
+; integer lanes must decline; gfz4/gfz5's ledger catches a deopt restarting over a call-out; 100 and
 ; bleaf reach past fixnum range. `fires=` proves work: nonzero glazed, zero plain.
 
 ; file mode's help quits on every scare: a missing read (bleaf's free names) answers the zero
@@ -31,6 +31,7 @@
    (gfz3 i) (i < 2 ? '(1 2) i)
    FZL {}                                  ; gfz4's ledger: a lane whose deopt
    (gfz4 i) (pin FZL 'n (1 + peep FZL 'n 0), (i + 1))        ; restarts over it diverges on the count
+   (gfz5 i) (pin FZL 'n (1 + peep FZL 'n 0), (i = 2 ? 1.5 (i + 1)))   ; and a deopt after the effect
    _ (rng-set (wheel 20260729))                    ; fixed seed: both runs generate the same forms
    (pick l) (l (rand #l))
    ; bleaf is hostile: k/acc are frame params where bound and free elsewhere (a free read
@@ -40,7 +41,7 @@
    fleaf (_ \ pick '(x 0.5 1.5 2.0 3 1))
    iop   (_ \ pick '(+ - * < > = // %))
    fop   (_ \ pick '(+ - *))
-   gfn   (_ \ pick '(gfz0 gfz1 gfz2 gfz3 gfz4))
+   gfn   (_ \ pick '(gfz0 gfz1 gfz2 gfz3 gfz4 gfz5))
    ; argument order is unspecified, so every draw is its own binding, last operand first
    (xpr d lf op) (d < 1 ? (lf 0)                 ; an expression of depth d over a leaf and an operator generator
                   (: e (d - 1)
@@ -67,7 +68,7 @@
                11 ['\ 'n [[': ['go 'i 'a] ['? '(< i n) ['go '(+ i 1) ['+ 'a (xpr 1 bleaf iop)]] 'a]] 0 0]]          ; counted loop
                12 ['\ 'x [(iop 0) 'x (pick '(1 2)) (pick '(1 2))]]                                 ; the tower ((op x k) k): every arithmetic lane must decline
                ['\ 'x ['? '(< x 1) (bleaf 0) (xpr 2 bleaf iop)]])                                  ; branchy fall-through
-   (try f i a) (i % 14 @ 1 (f a a) 10 (f gfz0 a) (f a))   ; two ints for the n-ary leaf, (f n) for the frame call-out
+   (try f i a) (i % 14 @ 1 (f a a) 10 (f (i % 28 = 10 ? gfz0 gfz5) a) (f a))   ; two ints for the n-ary leaf, (f g n) for the frame call-out
    fires (trap (_ \ ev 'fires) 0 (a \ b \ {}))                 ; no glaze loaded, no counter: zero fires
    n0 (peep fires () 0)
    (run i) (: s (shape i)  f (ev s)

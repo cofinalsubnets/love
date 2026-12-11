@@ -2,8 +2,9 @@
 // into test/gate/webgl.l, its serial line read off the page's console (machine.js's ?log) through
 // the devtools protocol. the tree is served here with the headers that isolate a page, so the
 // machine has its shared memory; chromium draws webgl in software (swiftshader), which is what a
-// box without a gpu offers and what the law's tolerance was laid for. passes on `gpu: drawn` and
-// `gpu: ok`, fails on FAILED, a fault, or the time running out.
+// box without a gpu offers and what the law's tolerance was laid for; WEBGL_ANGLE=vulkan draws on
+// the box's gpu instead. passes on `gpu: drawn` and `gpu: ok`, fails on FAILED, a fault, or the time
+// running out.
 //   usage: node test/gate/webgl.mjs ROOT WASM IMAGE PROFILE [CHROMIUM] [SECONDS] [LAW]
 //          WASM and IMAGE as paths under ROOT; PROFILE a directory chromium may keep, emptied first
 import { createServer } from 'node:http';
@@ -33,7 +34,9 @@ const port = server.address().port;
 const page = `http://127.0.0.1:${port}/index.html?log&wasm=/${wasm}&image=/${image}&boot=${encodeURIComponent(law)}`;
 
 rmSync(prof, { recursive: true, force: true }); mkdirSync(prof, { recursive: true });
-const br = spawn(chrome, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
+const angle = process.env.WEBGL_ANGLE === 'vulkan' ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist']
+              : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const br = spawn(chrome, ['--headless=new', ...angle, '--no-first-run',
                           '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${prof}`, 'about:blank'],
                  { stdio: ['ignore', 'ignore', 'ignore'] });
 let said = '', status = null;
