@@ -933,8 +933,8 @@ test_as: host
 	@$(gsh) test/gate/decode.sh "$m" $(ho)
 	@$(gsh) test/gate/x64codec.sh "$m" $(ho)
 	@$(gsh) test/gate/objdump.sh "$m" $(ho)
-	@$(gsh) test/gate/rvcodec.sh "$m" $(ho)
-	@$(gsh) test/gate/a64codec.sh "$m" $(ho)
+	@$(gsh) test/gate/codec.sh "$m" $(ho) rv64
+	@$(gsh) test/gate/codec.sh "$m" $(ho) a64
 	@$(gsh) test/gate/rvgas.sh "$m" $(ho)
 	@$(gsh) test/gate/a64gas.sh "$m" $(ho)
 # test_elf32 -- holo's ELF32 writer judged by Linux under qemu-arm: thumb write+exit returns 42

@@ -2,17 +2,19 @@
 # test/gate/objdump.sh -- love objdump -d against llvm-objdump -d, line for line: every test/cc
 # file compiled to an object by gcc and clang at -O0 and -O2 for x86-64, and by mooncc and clang
 # for rv64 and a64; the two disassemblies must be the same text. llvm is told rv64gc, since
-# mooncc's objects carry no attributes. skips without llvm-objdump or a C compiler.
+# mooncc's objects carry no attributes; codec.sh reads its rv64 and a64 objects after. skips
+# without llvm-objdump or a C compiler.
 # usage: objdump.sh LOVE OUTDIR      (from the repo root; LOVE is a word list, not a path)
 . test/gate/skip.sh
 set -u
 love=$1 ho=$2
+d=$ho/.objdump
+rm -rf $d
 command -v llvm-objdump > /dev/null 2>&1 || gate_skip "test_objdump: no llvm-objdump, skipped"
 ccs=
 for c in gcc clang; do command -v $c > /dev/null 2>&1 && ccs="$ccs $c"; done
 [ -n "$ccs" ] || gate_skip "test_objdump: no C compiler, skipped"
-d=$ho/.objdump
-rm -rf $d && mkdir -p $d
+mkdir -p $d
 . test/gate/jobs.sh
 jobs_for 512
 # one object: llvm's text and ours, its count of differing lines in its file's $d/$b.r
