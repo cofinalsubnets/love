@@ -1,19 +1,7 @@
-; core: one resolved tree, every read pointing at its binder. made from ev-lower's output.
-; nodes: [const v] [local b] [global n v] [late n] [app h as] [prim v as] [if t a e]
-;        [lam ps caps body] [let rows body bodyless]
-; a binder is a mint; cbind holds its row [name kind outer]: kind par fn val cell glob, outer
-; the node a cell starts from (a local or global of its name outside the let), else ()
+; core's printer: core -> love source, binders as mints, cells explicit. core and its resolver
+; (cres, cbind) are ev.l's
 (: cg (cite 'guts)
-   cgv (cg 'gv) cbpr (cg 'bpr) cboxset (cg 'boxset) clambp (cg 'lambp) clp (cg 'lp)
-   cbodyless? (cg 'bodyless?) cglob? (cg 'glob?) ccellnew (cg 'cellnew) ccellread (cg 'cellread)
-   cgone (mint 0)
-   cbind {}
-   cfn {}                                     ; a lambda row's binder -> its lam node
-   csrc {'l () 'b ()}                         ; (source tail . lam node) and every binder made, newest first
-   (cbname b) <(cbind b)
-   (cbkind b) (cbind b 1)
-
-   ; print: core -> love source, binders as mints, cells explicit
+   ccellnew (cg 'cellnew) ccellread (cg 'cellread)
    (cbake v) (v == () || !(nom? v || two? v) ? v ['\ v])
    (cpr y) (y @
      ['const v] (cbake v)

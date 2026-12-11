@@ -4,7 +4,7 @@
 set -u
 love=$1; o=$2; shift 2
 src=src/love/glaze2
-cat $src/core.l $src/resolve.l test/glaze2/corpus.l > $o/.g2.l || exit 1
+cat $src/core.l test/glaze2/corpus.l > $o/.g2.l || exit 1
 # generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
