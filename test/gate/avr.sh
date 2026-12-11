@@ -288,6 +288,11 @@ $love mooncc -t avr -mmcu=atmega328p -Os -c "$d/bx.c" -o "$d/bx.o" || fail "moon
 $love objdump -d "$d/bx.o" > "$d/bx.txt" 2>&1
 [ "$(grep -c 'push	r26' "$d/bx.txt")" = 1 ] && [ "$(sed -n '/<cp>:/,$p' "$d/bx.txt" | grep -c 'push')" = 0 ] || { cat "$d/bx.txt"; fail "a block copy kept X itself, or a handler copying a block left X unkept"; }
 rt="$rt, a block copy writing X unkept but in a handler, which keeps it"
+printf 'struct i2 { int i; };\nstruct i2 mk(int v) { struct i2 r; r.i = v; return r; }\n' > "$d/s2.c"
+$love mooncc -t avr -mmcu=atmega328p -Os -c "$d/s2.c" -o "$d/s2.o" || fail "mooncc could not lay s2.c for the 328p"
+$love objdump -d "$d/s2.o" > "$d/s2.txt" 2>&1
+! grep -q 'r28\|0x3d' "$d/s2.txt" || { cat "$d/s2.txt"; fail "a two-byte struct laid a frame, not its word"; }
+rt="$rt, a two-byte struct a word"
 printf '"m" __INT_MAX__ __DBL_MAX__\n' > "$d/lim.c"
 got=$($love mooncc -t avr -mmcu=atmega328p -E "$d/lim.c" | grep '"m"' | sed 's/^ *//')
 [ "$got" = '"m" 0x7fff 3.40282346638528859811704183484516925e+38' ] || fail "the 328p's __INT_MAX__ and __DBL_MAX__: $got, int's and float's wanted"

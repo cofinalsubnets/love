@@ -193,7 +193,7 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+           (: fs (lflat >x (peep c 'orig ())) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
               fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
@@ -202,7 +202,7 @@
      (fold c (mapi (e \ wx e bnd) x) bnd)))
    ; nestbox: a let's nested lets boxed first, so the census sees a cell's read of its outer.
    ; a sibling, so the rewrite it holds is laid once, as the census's is
-   (nestbox fs b d) (prebox fs b d 1)
+   (nestbox fs b d) (prebox fs (b + peep c 'orig ()) d 1)
    ; census: one walk of the defs answers boxfix's read graph and, per lambda sibling, the names
    ; it captures, resolved as ana will. an enclosing let's lambda sibling, seen from inside one of
    ; that let's lambda defs, is rebuilt at each reference from its imports, so its row reads there
@@ -233,7 +233,7 @@
     (own? x) (0 <= peep vt x -1 < #ns)                                              ; one of this let's names
     es (map (r \ <r . foldl (a \ e \ (own? <e ? ((<e . <>e) . a) a)) () >r) rs)  ; the sibling reads, for boxfix
     (tab l) (foldl (t \ r \ pin t <r r) {} l)                                      ; rows by name
-    bf (boxfix-es bs es bnd) cs >bf ct (tab cs)
+    bf (boxfix-es bs es (bnd + peep c 'orig ())) cs >bf ct (tab cs)   ; a fresh cell's thunk by its old spelling
     (cell v) (: p (ct v) (two? p ? <>p v))
     (add y sh acc) (elem y sh || elem y acc ? acc (y . acc))
     ; res: a read into (row . seen). a name resolves the same at every read but one an outer
@@ -265,33 +265,67 @@
      (keep3 bs <nd (wxd >nd bnd fr) (wxb >>bs bnd fr))))
    (wxd d bnd fr) (!(lambp d) ? (wx d bnd)                        ; a lambda def walks under its let's frame
                      (push c 'fr fr, (: w (wx d bnd) (pop c 'fr, w))))
-   (mark y) (tablet? c ? (wx y ()) y)                   ; c 0 answers the lowering unmarked
+   (mark y) (tablet? c ? (wx (alpha y () c) ()) y)                   ; c 0 answers the lowering unmarked
    (mark (lo ? x (lower x))))
   ; feel's helpers that read nothing of its frame: built once here, not at each compile
-  ; lflat: (: a b (: c d e)) -> (: a b c d e). three gates: both lets carry a body (a body-less
-  ; inner would hand the outer's names its defglob lane), the names are disjoint, and no inner
-  ; name is read by an outer def, since merging widens every outer def's scope.
+  ; lflat: (: a b (: c d e)) -> (: a b c d e). four gates: both lets carry a body (a body-less
+  ; inner would hand the outer's names its defglob lane), the names are disjoint, no inner name
+  ; is read by an outer def, since merging widens every outer def's scope, and no inner name is
+  ; a fresh one with a pair in o, whose read before its row wants a binding outside the inner let
   (lend bs) (? (atom? bs) ()
                (atom? >bs) bs
                (lend >>bs))             ; the body's one-cell tail, 0 = body-less
   (lsub? (': . u)) (two? (lend u))                 ; a spliceable inner let?
   (lup bs) (atom? >bs ? ><bs (<bs . lup >bs))               ; the body's list, in its place
-  ; lrd/lrdl: does x read any name in ms?
+  ; alpha, before feel: an enclosing let's lambda row, met under a let, is rebuilt there from its
+  ; imports by name, so a name of that let's that such a row could import takes a fresh one through
+  ; the let (prel's lapart) and the import reads past it; c 'orig keeps each fresh name's old
+  ; spelling for its cell's thunk. frs: per enclosing let, [its lambda rows' names, every name their
+  ; texts hold, and the names of the outer frames those reach]
+  (anoms x a) (? (nom? x || mint? x) (elem x a ? a (x . a)) (two? x) (anoms >x (anoms <x a)) a)
+  ; each answers its x itself when nothing in it changes
+  (alpha x frs c) (?
+   (atom? x) x
+   (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c) (b == >r ? x ('\ . <r + [b]))))
+   (<x == ':) (: o1 (peep c 'orig ()) ns (ln >x) cs (filter (n \ #(filter (m \ m == n) ns) > 1) ns)
+                 ; a let reads a row where its text does, and where a cell of its holds the row as its old
+                 ; spelling: the cell's thunk reads it there
+                 im (catmap (f \ any (s \ apocc s >x || any (n \ apo n o1 == s) cs) <f ? (f 1) ()) frs)
+                 r (two? im ? (lapart >x im) (>x . ()))
+                 o0 (peep c 'orig ())                       ; an old spelling itself fresh reads what it did
+                 bk (map (p \ >p . <p) >r)                  ; a mint renamed again: pairs that named it name its new one
+                 rt (q \ (: h (mint? >q ? (assoc >q bk) ()) (two? h ? (<q . >h) q)))
+                 _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + map rt o0)) 0)
+                 fs <r
+                 ls (filter (p \ lambp >p) (alprs fs))
+                 n0 (foldl (a \ p \ anoms >p a) () ls)
+                 fr [(map cap ls) (n0 + catmap (f \ any (s \ elem s n0) <f ? (f 1) ()) frs)]
+                 f2 (alphal fs (two? ls ? (fr . frs) frs) c)
+                 (f2 == >x ? x (': . f2)))
+   (mapi (e \ alpha e frs c) x))
+  (alprs bs) (atom? bs || atom? >bs ? () (dsug <bs <>bs . alprs >>bs))
+  (alphal bs frs c) (? (atom? bs) bs
+                     (atom? >bs) (keep1 bs (alpha <bs frs c))
+                     (: nd (dsug <bs <>bs) v (alpha >nd frs c) r (alphal >>bs frs c)
+                        (v == >nd && r == >>bs ? bs (<nd . v . r))))
+  ; lrd/lrdl: does x read any name in ms? a let in x reads its body, and a name of its own read
+  ; before its row reads the outer one: its names bind nothing here
   (lrd ms x bnd) (?
    (nom? x) (elem x ms && nil? (elem x bnd))
    (atom? x) 0
    (<x == '\) (atom? >>x ? 0 (: r (lp x) (lrd ms >r (<r + bnd))))
-   (<x == ':) (lrdl ms >x (ln >x + bnd))
+   (<x == ':) (lrdl ms >x bnd || lrd ms (lend >x) bnd)
    (any (e \ lrd ms e bnd) x))
   (lrdl ms bs bnd) (? (atom? bs) 0
    (atom? >bs) 0                                                    ; the trailing body is not a def
    (: nd (dsug <bs <>bs) (lrd ms >nd bnd || lrdl ms >>bs bnd)))
-  (lflat bs) (: t (lend bs)
+  (lflat bs o) (: t (lend bs)
    (!(two? t && lsub? <t) ? bs
     (: b <t ns (ln bs) ms (ln >b)
      (? (any (m \ elem m ns) ms) bs                            ; a name collision
         (lrdl ms bs ns) bs                                          ; an outer def reads an inner name
-        (lflat (lup bs))))))
+        (any (m \ two? (assoc m o)) ms) bs                         ; a fresh name's read before its row wants what is outside
+        (lflat (lup bs) o)))))
   ; --- the identity kit: unchanged -> the original, no copy --------------------------------
   ; a `:`-bound non-tail call allocates where an arg/tail-position call is free, so a walk
   ; result rides to its comparison as a sibling-call argument, never a fresh binding.

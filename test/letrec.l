@@ -117,3 +117,35 @@
     (3 = ((x \ (: f (y \ x)  x 3  (f 0))) 9))                    ; a lambda reads the later row, never the param
     (4 = ((x \ (: (g u) x  x 4  (g 0))) 9))
     (1 = (: (f a b) (a + b)  k (y \ y)  h (x \ (: f k (f x 1)))  (h 2))))   ; the inner f's arity, not the outer's
+; --- an outer let's lambda row rebuilt under an inner let binding a name it imports ---
+(test
+    (7 = (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k))     ; f's c, not the inner c
+    (7 = (: k (: (f a) (? a (: f f (c u) 1 f) (c 3)) (f 1)) (c x) 7 (k 0)))      ; the inner f boxed
+    (100 = (: k (: (f a) (? a (: (c u) 100 r (f 0) (q z) (c z) r (q 1)) (c 3)) (f 1)) (c x) 7 k))  ; q's c is the inner
+    (7 = ((_ \ (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k)) 0))
+    ; two lets down: zb's let rebinds za under it, which zc imports
+    (1 = ((\ za (: (zc zd) (: q (zc za) (: za 1 (zb zf) (: y (zc 1) (za w) 1 y) zb)) 1)) 5))
+    ; zc read before the inner let binds it reads zc's own row: that name stays
+    (0 = ((_ \ (: (zc zd) (: zf zc zc zd zc 0) (zc 4))) 0))
+    ; an inner let reading zd before its own zd row reads the param, through a lambda applied in place
+    (1 = ((_ \ (: (zc zd) ((\ zf (zf zd)) (\ zb (: zf zd zc 1 zd 1))) (zc 2))) 0))
+    ; the inner zc, a lambda calling itself, still goes apart: zf's zc is the param
+    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (zf 0) (zc 1)) zc) (zf 1)) (zb 7))) 0))
+    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (? zd (zc 0) (zf 0)) (zc 1)) zc) (zf 1)) (zb 7))) 0))
+    ; a cell goes apart too: the inner zd, bound twice, reads za, which imports zb's zd
+    (1 = ((_ \ (: (zb zb zc zd) (: (za zb) (? (< zb 1) (: zd 1 zf 1 za (: zd za zd zf 1) 1) (za zd)) 1) (zb 1 2 3))) 0))
+    ; a body let whose zd goes apart stays its own: zd read before its row is the outer cell's
+    (1 = ((_ \ (: (zc zf za zb) zd zd 1 zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0))
+    (1 = ((_ \ (: (zc zf za zb) zd zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0))
+    ; the inner zd, bound twice, starts as the row zd, rebuilt there: its import zc goes apart
+    (1 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 1)) (zb 1 2 3))) 0))
+    (4 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 0)) (zb 1 2 3))) 0))
+    ; a let renamed apart twice: an inner let's read before its row follows its binder's newest name
+    (7 = ((_ \ (: (zc zd) (: (za zb) (: za 7 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0))
+    (2 = ((_ \ (: (zc zd) (: (za zb) (: za 1 za 2 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0)))
+; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
+(: lrglob 9)
+(test
+    (9 = ((_ \ (: a (: q 1 lrglob) (: (lrglob b) 7 a))) 0))      ; an inner let's body reads the global
+    (9 = ((_ \ (: a (: lrglob lrglob lrglob) (: (lrglob b) 7 a))) 0))  ; a read before its row, the global
+    (9 = (: d 9 (: a (: q 1 d) (: (d b) 7 a)))))
