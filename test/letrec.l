@@ -131,7 +131,9 @@
     (1 = ((_ \ (: (zc zd) ((\ zf (zf zd)) (\ zb (: zf zd zc 1 zd 1))) (zc 2))) 0))
     ; the inner zc, a lambda calling itself, still goes apart: zf's zc is the param
     (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (zf 0) (zc 1)) zc) (zf 1)) (zb 7))) 0))
-    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (? zd (zc 0) (zf 0)) (zc 1)) zc) (zf 1)) (zb 7))) 0)))
+    (7 = ((_ \ (: (zb zc) (: (zf za) (? za (: (zc zd) (? zd (zc 0) (zf 0)) (zc 1)) zc) (zf 1)) (zb 7))) 0))
+    ; a cell goes apart too: the inner zd, bound twice, reads za, which imports zb's zd
+    (1 = ((_ \ (: (zb zb zc zd) (: (za zb) (? (< zb 1) (: zd 1 zf 1 za (: zd za zd zf 1) 1) (za zd)) 1) (zb 1 2 3))) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test

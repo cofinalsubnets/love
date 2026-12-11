@@ -886,28 +886,24 @@
                       (atom? >bs) [(apsub <bs n m)]
                       (: nd (dsug <bs <>bs) ((<nd == n ? m <nd) . apsub >nd n m . apren >>bs n m)))
    ; apok: every read of n in x is one apsub can follow: none inside a macro form or a pattern param,
-   ; whose binders it cannot see, and no inner let making n a cell or reading n up to its row, reads
-   ; that want the outer n by its spelling
+   ; whose binders it cannot see, and no inner let reading n up to its row, a read that wants the
+   ; outer n by its spelling
    (apocc n x) (? (two? x) (apocc n <x || apocc n >x) (x == n))
    (apok n x) (? (atom? x) 1
                   (<x == '\) (atom? >>x ? 1 (: r (lp x) (all nom? <r ? (elem n <r || apok n >r) (!(apocc n <r) && apok n >r))))
-                  (<x == ':) (!(elem n (ln >x) && (elem n (apcells >x) || apearly n >x)) && apokl n >x)
+                  (<x == ':) (!(elem n (ln >x) && apearly n >x) && apokl n >x)
                   (nom? <x && macros <x) !(apocc n x)
                   (all (e \ apok n e) x))
    (apokl n bs) (? (atom? bs) 1
                     (atom? >bs) (apok n <bs)
                     (: nd (dsug <bs <>bs) (apok n >nd && apokl n >>bs)))
-   ; a name boxfix makes a cell leaves the let anyway, and its reads before its row want the outer
-   ; binding of its spelling: it stays
-   (apcells fs) (bodyless? fs ? () (: prs <(bpr fs) es (breads prs) hs (hoist prs es) (boxset (hoisted hs prs) (hoisted hs es))))
    ; a read up to its first row, a closure's too, wants the outer one of its spelling: it stays. a
    ; name bound once to a lambda holds it from the start, so every read is its own
    (apearly n bs) (!(apfn1 n bs) && apearly1 n bs)
    (apearly1 n bs) (two? bs && two? >bs && (apocc n <>bs || <(dsug <bs 0) != n && apearly1 n >>bs))
    (apfn1 n bs) (: ds (filter (d \ <d == n) (aprows bs)) (#ds = 1 && lambp ><ds))
    (aprows bs) (atom? bs || atom? >bs ? () (dsug <bs <>bs . aprows >>bs))
-   (lapart fs ns) (: cs (apcells fs)
-     (foldl (bs \ n \ apren bs n (mint 0)) fs (filter (n \ elem n ns && !(elem n cs) && !(apearly n fs) && apokl n fs) (ln fs)))))
+   (lapart fs ns) (foldl (bs \ n \ apren bs n (mint 0)) fs (filter (n \ elem n ns && !(apearly n fs) && apokl n fs) (ln fs))))
 ; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
 ; from its imports by name, so under a lambda a let's name that shadows one goes apart first
 (: (boxfix fs out d) (: f1 (d ? (lapart fs out) fs) (boxlet (prebox f1 (ln f1 + out) d 1) out)))
