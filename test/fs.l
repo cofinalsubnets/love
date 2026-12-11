@@ -89,6 +89,12 @@
     ; the os lane is compiled in, not its stub ('enosys)
     (mount "" "/" "no-such-fs" @ e
      (test (nom? e) !(e = 'enosys))),
+    (mountd "" "/" "no-such-fs" 0 "x=1" @ e
+     (test (nom? e) !(e = 'enosys))),
+
+    ; insmod: a file not there is refused before the kernel is asked; a seat without it, enosys
+    (cite 'linux 'insmod @ f
+     (lit? f ? (test (elem (f (d + "/none.ko") "") '(enoent enosys))) 0)),
 
     ; reboot refuses what is neither a how nor a text, before any syscall; no law sends one
     (test ((reboot 'x) = 'badarg) ((reboot 3) = 'badarg)),
