@@ -570,7 +570,8 @@ EOF
 moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
 nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
 nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
-# -O2 too, but not one called in a loop, one past oncebud, nor one that calls setjmp
+# -O2 too, but not one called in a loop, nor one that calls setjmp; on a short-reach target
+# (i386) not one past its oncebud either
 cat > "$ho/.once2.c" <<'EOF'
 int g(int);
 static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
@@ -584,7 +585,9 @@ EOF
 moonrun -O2 -c -o "$ho/.once2.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -O2 the once probe"
 nm "$ho/.once2.o" | grep -q ' one$' && fail "-O2: a static called once kept its own copy"
 nm "$ho/.once2.o" | grep -q ' lup$' || fail "-O2: a static called once in a loop went in whole"
-nm "$ho/.once2.o" | grep -q ' big$' || fail "-O2: a static past oncebud went in whole"
+nm "$ho/.once2.o" | grep -q ' big$' && fail "-O2: a static called once with an array kept its own copy"
+moonrun -t i386 -O2 -c -o "$ho/.once2i.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -t i386 -O2 the once probe"
+nm "$ho/.once2i.o" | grep -q ' big$' || fail "-O2 i386: a static past oncebud went in whole"
 nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
