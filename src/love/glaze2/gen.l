@@ -6,6 +6,9 @@
 (: _ 0
    g2pool '(za zb zc zd zf)
    g2nums [0 1 2 3 -1 7 1.5 0.25 -2.5 4611686018427387903 -4611686018427387904 4611686018427387904]
+   ; a weight the caller sets: that many in a hundred a let where any shape could stand, its names
+   ; drawn from three, so most rows are cells. 0 draws nothing more
+   g2w {'let 0}
    (gp l) (l (rand #l))
    (gch n) (rand 100 < n)                                       ; n in a hundred
    (grot l i) (i < 1 ? l (grot (>l + [<l]) (i - 1)))
@@ -20,7 +23,8 @@
      (? (two? vs && gch 70) (gp vs)
         (gch 5) ['~ (gp g2nums) (gp g2nums)]
         (gp g2nums)))
-   (gx env d) (d < 1 || gch 12 ? (gleaf env)
+   (gx env d) (? (d < 1 || gch 12) (gleaf env)
+     (g2w 'let > 0 && gch (g2w 'let)) (glet env (d - 1))
      (: e (d - 1) fs (filter (x \ x 1 == 'f) env) cs (gnames env 'c)
       (rand 13 @
         0 [(gp '(+ - * // % < = /)) (gx env e) (gx env e)]
@@ -54,8 +58,9 @@
    ; a let: a name drawn twice is one cell, a value; a name drawn once may be a lambda, calling
    ; only the lambda rows above it; a value row calls any of them, and reads any row, run or not
    ; a value row never shadows a function: read before it runs, it would answer the function
-   (glet env e) (: n (1 + rand 4)
-     ns0 (map (_ \ gp g2pool) ^n)
+   (glet env e) (: n (1 + rand (g2w 'let > 0 ? 6 4))
+     pool (g2w 'let > 0 ? (take 3 g2pool) g2pool)
+     ns0 (map (_ \ gp pool) ^n)
      fnn (map cap (filter (r \ r 1 != 'v) env))
      vp (filter (x \ !(elem x fnn)) g2pool @ () ['zv] l l)
      (cnt x l) #(filter (== x) l)
