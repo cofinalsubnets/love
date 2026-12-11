@@ -198,7 +198,8 @@
                  && r 19 0 <= 1 && r 19 1 <= 1 && r 19 2 <= 1 && 8 < r 19 3 && r 19 4 = 0 && all (f \ f <= gk) (r 20) && r 21 0 <= 1 && 8 < r 21 1))
    moon (drawn "moon")
    ; ..where it blends glass a triangle at a time, as webgl does, as near as with one colour below
-   mk (: g (gpu-open ()) (? (two? g) 8 (: h (gpu-how g) (gpu-close g, (h @ (p + ", glass a triangle at a time") 60 8)))))
+   hw (: g (gpu-open ()) (? (two? g) () (: h (gpu-how g) (gpu-close g, h))))
+   mk (hw @ (p + ", glass a triangle at a time") 60 8)
    cc (drawn "cc")
    ; ..and where the driver blends with one colour alone, glass in two, rounded at each
    _ (setenv "LOVE_GPU_DUAL" "0") one (drawn "moon")
@@ -223,6 +224,8 @@
    t0 (tm "0") t1 (tm "99999") t2 (tm "")
    ; ..said, so a lane that owes a gpu (test/gate/webgl.mjs) can tell a frame drawn from a refusal
    _ (puts ("gpu: " + (? (<moon = 'no-gpu || <moon = 'no-helper) ("none, " + show (moon 1)) "drawn") + "\n"))
+   ; ..and how: its renderer, and its glass where that is a triangle at a time
+   _ (puts ("gpu: how " + (string? hw ? hw "none") + "\n"))
    ; ..and what a build drew, where it was more than a step off
    _ (each [["moon" moon mk] ["one" one 60] ["ftc" ftc 60]] (r \ (near? (r 2) (r 1) ? 0 (puts ("gpu: " + r 0 + " " + show (r 1) + "\n")))))
    _ (elem die ['none [1 () () 1]] ? 0 (puts ("gpu: die " + show die + "\n")))

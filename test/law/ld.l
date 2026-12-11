@@ -39,6 +39,13 @@
       (oc-cat <st = "\0.text\0.altinstructions\0.dynstr\0.gnu.version\0.dynsym\0.gnu.hash\0.note\0.gnu.version_d\0.dynamic\0.shstrtab\0.rodata\0")
       (<>st ".hash" = 57) (<>st ".gnu.hash" = 53) (<>st ".rodata" = 103)))
 
+;; a response file's words stand in its place, as kbuild's ld -r of a module's parts
+(: f "out/.ldrsp.mod" q (open f "w") _ (say q "fs/a/inode.o\nfs/a/super.o  vars.o\n", close q)
+   r (ld-args ["-r" "-o" "fs/a/a.o" ("@" + f) "z.o"])
+   _ (unlink f)
+   (test (r 'reloc = 1) (r 'out = "fs/a/a.o")
+         (r 'ins = [['in "fs/a/inode.o" 0] ['in "fs/a/super.o" 0] ['in "vars.o" 0] ['in "z.o" 0]])))
+
 ; --- kbuild's $(LD) lines: the vdso's, vmlinux's inputs in order, and what a probe is refused
 (: v (ld-args ["-EL" "-maarch64elf" "-z" "norelro" "-z" "noexecstack" "-shared" "-soname=linux-vdso.so.1" "-Bsymbolic"
                "--build-id=sha1" "-n" "-z" "force-bti" "--orphan-handling=warn" "-T" "vdso.lds" "a.o" "b.o" "-o" "vdso.so.dbg"])
@@ -60,6 +67,7 @@
       (ld-args ["--hash-style=gnu"] = "ld: unsupported option --hash-style=gnu")
       (ld-args ["-o"] = "ld: -o wants a value")
       (ld-args ["-maarch64elfb"] = "ld: unsupported option -maarch64elfb")
+      (ld-args ["@out/.ld-nofile.mod"] = "ld: cannot read @out/.ld-nofile.mod")
       ((ld-args ["-v"]) 'ver = 1)
       (ld-num "0x10000" = 65536) (ld-num "4096" = 4096) (ld-num "4k" = ())))
 
