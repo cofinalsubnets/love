@@ -93,7 +93,7 @@
    ; before the shell draws there: each /lib/modules/*.ko whose .modinfo alias globs a device's
    ; modalias, what it depends on first, each once
    mods-l """
-     (borrow '(bytes posix))
+     (borrow '(bytes posix linux))
      (: md "/lib/modules"
         (tell s) (say err ("mods: " + s + "\n"))
         (rd f) (uread f @ [1 s] s "")

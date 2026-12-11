@@ -1258,7 +1258,7 @@ LvDef("mkdir", mkdir, 2, "posix");
 LvDef("mount", mount, 3, "posix");
 LvDef("mountf", mountf, 4, "posix");
 LvDef("mountd", mountd, 5, "posix");
-LvDef("insmod", insmod, 2, "posix");
+LvDef("insmod", insmod, 2, "linux");
 LvDef("umount", umount, 1, "posix");
 LvDef("chroot", chroot, 1, "posix");
 LvDef("sync", sync, 1, "posix");
