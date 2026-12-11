@@ -12,6 +12,10 @@
    smq (sm 3)
    ; nets by tally, not content
    cnt (coin 'cnt {'net (c \ #(melt c))})
+   ; a star with no tally, a tally method, a star with one
+   st (coin 'st {'star 1})
+   ct (coin 'ct {'tally (c \ #(melt c) - 1)})
+   sk (coin 'sk {'star 1 'tally (_ \ 5)})
    (tail-from k l) (? (atom? l) () (<l = k) l (tail-from k >l))
    (test
     ; --- what a coin is ---
@@ -78,8 +82,15 @@
     !(a * sm 3)
     (sm 5 = sm 2 + sm 3)
 
-    ; --- tally delegates to the payload ---
+    ; --- tally: a kind's method, else 0 for a star, else the payload's ---
     (3 = #(sm [7 8 9]))
+    (3 = #(sm (sm [7 8 9])))
+    (0 = #(st [7 8 9]))
+    (0 = #(1 /// 2))
+    (0 = #(sm (st [7 8 9])))
+    (2 = #(ct [7 8 9]))
+    (5 = #(sk [7 8 9]))
+    ([2 0 3] = map tally [(ct [7 8 9]) (st [1]) [1 2 3]])
 
     ; --- a 'net method: truth reads "has any", never "sums green" ---
     (2 = $(cnt [1 -5]))
