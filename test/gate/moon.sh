@@ -2727,3 +2727,27 @@ moonrun -c "$ho/.gcs.c" -o "$ho/.gcsc.o" || fail "mooncc -c the sections program
 moonrun -ffunction-sections -fdata-sections -Wl,--gc-sections test/cc/103-alias.c -o "$ho/.gcsal" || fail "mooncc -ffunction-sections: aliases"
 "$ho/.gcsal"; [ $? = 66 ] || fail "-ffunction-sections parted an alias from its target"
 echo "mooncc: -ffunction-sections and -fdata-sections cut a section a name, --gc-sections drops the dead ok"
+
+# a 64-bit compare of known values is its answer, on a word pair too; a word read off a wide global
+# loads that word alone, a volatile one every word; a shift of two literals calls no helper
+cat > "$ho/.wfold.c" <<'EOF'
+long long g64;
+volatile long long v64;
+int lo32(void) { return (int) g64; }
+int vlo(void) { return (int) v64; }
+int kcmp(void) { long long a = -0x100000001LL, b = -1; return a < b; }
+unsigned long long sh(void) { return 1ULL << 40; }
+EOF
+moonrun -t rv32 -O2 -c -o "$ho/.wfold.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t rv32 the wide fold probe"
+if command -v llvm-objdump > /dev/null; then
+  llvm-objdump -d --no-show-raw-insn "$ho/.wfold.o" > "$ho/.wfold.d"
+  wbody() { sed -n "/<$1>:/,/ret/p" "$ho/.wfold.d"; }
+  [ "$(wbody lo32 | grep -c 'lw')" = 1 ] || fail "rv32: a word of a wide global loaded more than the word"
+  [ "$(wbody vlo | grep -c 'lw')" = 2 ] || fail "rv32: a word of a volatile wide global skipped a load"
+  wbody kcmp | grep -qE 'slt|sltu|bne|beq|blt' && fail "rv32: a 64-bit compare of known values was laid"
+else
+  gate_partly "  (the wide fold probe's shapes skipped, no llvm-objdump)"
+fi
+moonrun -t avr -O2 -c -o "$ho/.wfoldav.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t avr the wide fold probe"
+readelf -sW "$ho/.wfoldav.o" | grep -q '__ashldi3' && fail "avr: a shift of two literals called __ashldi3"
+echo "mooncc: wide compares of known values fold, a wide global's word loads alone ok"
