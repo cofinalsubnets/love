@@ -570,6 +570,22 @@ EOF
 moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
 nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
 nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
+# -O2 too, but not one called in a loop, one past oncebud, nor one that calls setjmp
+cat > "$ho/.once2.c" <<'EOF'
+int g(int);
+static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int lup(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int big(int a, int b) { long long t[5] = {0}; for (int i = 0; i < a; i++) { if (i & 1) t[i % 5] += g(b * i); else t[i % 5] ^= g(a - i); } return (int) (t[0] + t[4]); }
+int setjmp(void *);
+static int sj(int a, int b) { char j[8]; int s = setjmp(j); for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+int f(int a, int b) { int s = one(a, b) + big(b, a); for (int k = 0; k < b; k++) s += lup(k, a); return s; }
+int h(int a, int b) { return sj(a, b); }
+EOF
+moonrun -O2 -c -o "$ho/.once2.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -O2 the once probe"
+nm "$ho/.once2.o" | grep -q ' one$' && fail "-O2: a static called once kept its own copy"
+nm "$ho/.once2.o" | grep -q ' lup$' || fail "-O2: a static called once in a loop went in whole"
+nm "$ho/.once2.o" | grep -q ' big$' || fail "-O2: a static past oncebud went in whole"
+nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
@@ -2711,3 +2727,27 @@ moonrun -c "$ho/.gcs.c" -o "$ho/.gcsc.o" || fail "mooncc -c the sections program
 moonrun -ffunction-sections -fdata-sections -Wl,--gc-sections test/cc/103-alias.c -o "$ho/.gcsal" || fail "mooncc -ffunction-sections: aliases"
 "$ho/.gcsal"; [ $? = 66 ] || fail "-ffunction-sections parted an alias from its target"
 echo "mooncc: -ffunction-sections and -fdata-sections cut a section a name, --gc-sections drops the dead ok"
+
+# a 64-bit compare of known values is its answer, on a word pair too; a word read off a wide global
+# loads that word alone, a volatile one every word; a shift of two literals calls no helper
+cat > "$ho/.wfold.c" <<'EOF'
+long long g64;
+volatile long long v64;
+int lo32(void) { return (int) g64; }
+int vlo(void) { return (int) v64; }
+int kcmp(void) { long long a = -0x100000001LL, b = -1; return a < b; }
+unsigned long long sh(void) { return 1ULL << 40; }
+EOF
+moonrun -t rv32 -O2 -c -o "$ho/.wfold.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t rv32 the wide fold probe"
+if command -v llvm-objdump > /dev/null; then
+  llvm-objdump -d --no-show-raw-insn "$ho/.wfold.o" > "$ho/.wfold.d"
+  wbody() { sed -n "/<$1>:/,/ret/p" "$ho/.wfold.d"; }
+  [ "$(wbody lo32 | grep -c 'lw')" = 1 ] || fail "rv32: a word of a wide global loaded more than the word"
+  [ "$(wbody vlo | grep -c 'lw')" = 2 ] || fail "rv32: a word of a volatile wide global skipped a load"
+  wbody kcmp | grep -qE 'slt|sltu|bne|beq|blt' && fail "rv32: a 64-bit compare of known values was laid"
+else
+  gate_partly "  (the wide fold probe's shapes skipped, no llvm-objdump)"
+fi
+moonrun -t avr -O2 -c -o "$ho/.wfoldav.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t avr the wide fold probe"
+readelf -sW "$ho/.wfoldav.o" | grep -q '__ashldi3' && fail "avr: a shift of two literals called __ashldi3"
+echo "mooncc: wide compares of known values fold, a wide global's word loads alone ok"
