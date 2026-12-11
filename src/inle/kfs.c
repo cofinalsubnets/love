@@ -109,13 +109,18 @@ static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pi
 static bool k_fs_init(void) {
   if (k_fs.ents) return true;
   if (!k_fs.bakes && !vfs_untar(&k_fs, k_tree, srctree, srctree_len, rootfs, rootfs_len)) return false;
+  // the door's image, else the kernel's own baked one, so a love process wakes rather than bakes.
+  // an unbaked binary's stub is two words, no image
+  void const *im = kboot.image;
+  uintptr_t imn = kboot.image_len;
+  if (!imn && !(baked_pick(&im, &imn) && imn > 2 * sizeof(uint64_t))) imn = 0;
   int bn = k_fs.extra ? 0 : k_baked(NULL, 0),
-      xn = bn + (!k_fs.extra && kboot.image_len) + (!k_fs.extra && kboot.initrd_len);
+      xn = bn + (!k_fs.extra && imn) + (!k_fs.extra && kboot.initrd_len);
   if (xn > 0) {
     struct vfs_file *xr = k_grab((uintptr_t) xn * sizeof *xr);
     if (!xr) return false;
     int m = bn ? k_baked(xr, bn) : 0;
-    if (kboot.image_len) xr[m++] = (struct vfs_file) { k_pimg, kboot.image, kboot.image_len, 0 };
+    if (imn) xr[m++] = (struct vfs_file) { k_pimg, im, imn, 0 };
     if (kboot.initrd_len) xr[m++] = (struct vfs_file) { k_pinitrd, kboot.initrd, kboot.initrd_len, 0 };
     k_fs.extra = xr, k_fs.extra_n = m; }
   // laid empty and owned; one with `to` is a link, its target heap since k_ent_gc frees it
