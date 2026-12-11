@@ -347,7 +347,7 @@ static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintp
 static char const k_self[] = "/proc/self/exe";
 
 // a path to a program runs as itself; anything else, a bare word above all, is love's,
-// woken from the door's /proc/image, else from the one kposix.l baked, else bare. the prime's
+// woken from /proc/image (the door's, else the kernel's own), else from the one kposix.l baked, else bare. the prime's
 // own verbs, bake and wake, are always bare
 static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t an,
                       char const *ev, uintptr_t en) {
