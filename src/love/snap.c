@@ -410,7 +410,7 @@ static uintptr_t img_remap(struct img_ctx const *x, uintptr_t bo) {
 // (anchor, offset, length) finds its words in any arch's heap. 32 bits: a key two strings share
 // only misplaces a range. 0 for none, the heap's base
 static uint64_t img_akey(unsigned char const *fzm, word const *base, union u *p) {
- if ((fzm && fzm[ptr(p) - base]) || love_typ(p) != DString) return 0;
+ if ((fzm && fzm[ptr(p) - base]) || !in_data(p->ap) || love_typ(p) != DString) return 0;   // love_typ means a kind only on a data cell
  struct str const *s = str(p);
  uint64_t r = 1469598103934665603u ^ (uint64_t) s->len * 1099511628211u;
  for (uintptr_t i = 0; i < s->len; i++) r = (r ^ (unsigned char) s->bytes[i]) * 1099511628211u;
