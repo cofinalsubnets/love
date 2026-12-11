@@ -38,7 +38,7 @@
                 v)
    (drop n l) (n < 1 ? l (drop (n - 1) >l))
    ; every name in the lowered form: an import named nowhere in it is a cell's box, feel's own
-   (nomsin x t) (? (nom? x) (pin t x 1) (two? x) (nomsin >x (nomsin <x t)) t)
+   (nomsin x t) (? (nom? x || mint? x) (pin t x 1) (two? x) (nomsin >x (nomsin <x t)) t)
    (uni a r) (foldl (x \ y \ (elem y x ? x (y . x))) a r)
    ; core's captures: a binder by name, a lambda row by its own captures, each row expanded once
    (capbs bs) (: vis {}

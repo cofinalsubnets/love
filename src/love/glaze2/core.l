@@ -30,5 +30,5 @@
    (cplet rows b bl) (: cs (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
      (': . catmap (c \ [c (cbind c 2 @ () [tablet 0] o [ccellnew ['\ (mint 0) (cpr o)]])]) cs
           + catmap (r \ (: v <r (cbkind v @ 'cell ['_ ['pin v ['\ (cbname v)] (cpr <>r)]] 'glob [(cbname v) (cpr <>r)] [v (cpr <>r)]))) rows
-          + (bl ? () [(cpr b)])))
+          + (bl && any (r \ cbkind <r == 'glob) rows ? () [(cpr b)])))   ; a local body-less let answers its last name
    _ 0)

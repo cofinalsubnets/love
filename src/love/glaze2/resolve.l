@@ -15,7 +15,7 @@
    (cvar n E) (: b (clook n E ())
      (b == () ? (: v (cgv n cgone) (v == cgone ? ['late n] ['global n v])) ['local b]))
    (cr x E top) (?
-     (nom? x) (x == () ? ['const ()] (cvar x E))
+     (nom? x || mint? x) (x == () ? ['const ()] (cvar x E))   ; a mint is a name, as lowering lays one
      (atom? x) ['const x]
      (: h <x (?
        (atom? >x && (h == '? || h == ': || h == '\)) ['const ()]   ; (?) (:) (\) are ()
@@ -60,8 +60,9 @@
      es (map (r \ <r . (r 2)) rows)
      hs (hoist prs es)
      (up r) (elem <r hs)
-     rows2 (filter up rows + filter (r \ !(up r)) rows)
-     bx (cboxset (map (r \ <r . (prs (lidx2 r rows) @ (_ . d) d)) rows2) (map (r \ <r . (r 2)) rows2))
+     ; a global let neither boxes nor hoists: each row defines its global in turn
+     rows2 (glob ? rows (filter up rows + filter (r \ !(up r)) rows))
+     bx (glob ? () (cboxset (map (r \ <r . (prs (lidx2 r rows) @ (_ . d) d)) rows2) (map (r \ <r . (r 2)) rows2)))
      ; kinds: a lambda bound once is fn, a boxed name a cell starting from its outer binding
      _ (each un (n \ (: b (t n) c (filter (== n) ns)
          (pin cbind b [n (? (elem n bx) 'cell glob 'glob (#c = 1 && clambp (cdef n prs)) 'fn 'val)
