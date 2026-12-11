@@ -793,7 +793,7 @@
       (atom? >bs) (bref <bs (ns + bnd) u acc)
       (: nd (dsug <bs <>bs) (brefl >>bs ns bnd u (bref >nd (ns + bnd) u acc))))
      (map (p \ <p . bref >p 0 0 ()) prs))
-   (mkcs bx) (map (v \ v . mint 0 . v) bx)
+   (mkcs bx out) (map (v \ v . mint 0 . apo v out) bx)   ; a cell keyed and named by its old spelling
    ; a cell starts with the name's outer binding, a lexical one in out or a global bound now,
    ; read through a thunk at the cell's first read; with none it starts empty
    ; a cell starts as a thunk of its outer binding, read by its old spelling when it took a fresh one:
@@ -841,7 +841,7 @@
        (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
    (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
       (() == bx && atom? hs ? ()
-       (: cs (mkcs bx) ns0 (map cap prs)
+       (: cs (mkcs bx out) ns0 (map cap prs)
           (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))

@@ -147,7 +147,13 @@
     ; a name renamed apart whose old spelling is a row: the census reads the row there, so its let goes apart
     (1 = ((_ \ (: (lrf lrf) (lrb lrf 3) (: (lrb lrc) (? (< lrc 1) (lrf 1 lrc) (: (lrf lrd) (: lrd lrb lrd) lrd 1 lrb 1 lrd 1 1)) (lrb 2)))) 0))
     ; a copy of an inlined body keeps its binders' mints: a rename elsewhere leaves its pairs be
-    (1 = ((_ \ (: (zb zd) (? (: zd 0 zb) (: zc 5 zf (\ za zb) zd zd zb zd 3) za) za 1 za 1 zd (zb 1 1) zd)) 0)))
+    (1 = ((_ \ (: (zb zd) (? (: zd 0 zb) (: zc 5 zf (\ za zb) zd zd zb zd 3) za) za 1 za 1 zd (zb 1 1) zd)) 0))
+    ; an inlined argument's binder renames a let's lambda row apart: read before its row, it holds still
+    (2 = ((\ za (: zc (zd 2) (zd zb) zb zc)) (\ zd 1)))
+    (2 = ((\ za zq (: zc (zd 2) (zd zb) zb zc)) (\ zd 1) 0))
+    ; and a value row so renamed, read before its row, is missing by its own name
+    ('(missing zd) = trap (_ \ ((\ zc (zc (: zf 9 zf (zc zf) zd 2 (zc zb) ((\ za zb zd) 1 1) 1))) (\ za (: (zd za zb) 1 1)))) 0 (a \ b \ [a b]))
+    ('(missing zd) = trap (_ \ (: zc (\ za (: (zd za zb) 1 1)) (zc (: zf 9 zf (zc zf) zd 2 (zc zb) ((\ za zb zd) 1 1) 1)))) 0 (a \ b \ [a b])))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test
