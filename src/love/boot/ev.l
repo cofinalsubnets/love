@@ -287,7 +287,10 @@
   (alpha x frs c) (?
    (atom? x) x
    (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c) (b == >r ? x ('\ . <r + [b]))))
-   (<x == ':) (: im (catmap (f \ any (s \ apocc s >x) <f ? (f 1) ()) frs)
+   (<x == ':) (: o1 (peep c 'orig ())
+                 ; a let reads a row where its text does, and where a cell of its holds the row as its old
+                 ; spelling: the cell's thunk reads it there
+                 im (catmap (f \ any (s \ apocc s >x || any (n \ apo n o1 == s) (ln >x)) <f ? (f 1) ()) frs)
                  r (two? im ? (lapart >x im) (>x . ()))
                  o0 (peep c 'orig ())                       ; an old spelling itself fresh reads what it did
                  _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + o0)) 0)

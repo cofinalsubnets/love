@@ -136,7 +136,10 @@
     (1 = ((_ \ (: (zb zb zc zd) (: (za zb) (? (< zb 1) (: zd 1 zf 1 za (: zd za zd zf 1) 1) (za zd)) 1) (zb 1 2 3))) 0))
     ; a body let whose zd goes apart stays its own: zd read before its row is the outer cell's
     (1 = ((_ \ (: (zc zf za zb) zd zd 1 zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0))
-    (1 = ((_ \ (: (zc zf za zb) zd zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0)))
+    (1 = ((_ \ (: (zc zf za zb) zd zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0))
+    ; the inner zd, bound twice, starts as the row zd, rebuilt there: its import zc goes apart
+    (1 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 1)) (zb 1 2 3))) 0))
+    (4 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 0)) (zb 1 2 3))) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test
