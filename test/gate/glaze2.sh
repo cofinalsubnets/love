@@ -5,8 +5,17 @@ set -u
 love=$1; o=$2; shift 2
 src=src/love/glaze2
 cat $src/core.l $src/resolve.l test/glaze2/corpus.l > $o/.g2.l || exit 1
+# generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
+cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
+grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }
+grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-gen.err || { echo "FAIL glaze2: ev refuses generated forms: `grep -a '^G2 gen ' $o/.g2-gen.err`"; exit 1; }
+fs=
+for f in "$@"; do
+  case $f in *zz-fin.l) fs="$fs $o/.g2-gen.l $f";; *) fs="$fs $f";; esac
+done
 for mode in base print scope; do
-  LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2DEBUG=1 G2MODE=$mode G2FILES="$*" \
+  LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2DEBUG=1 G2MODE=$mode G2FILES="$fs" \
     $love $o/.g2.l > $o/.g2-$mode.out 2> $o/.g2-$mode.err &
 done
 wait
@@ -28,5 +37,6 @@ cmp -s $o/.g2-base.cmp $o/.g2-scope.cmp || fail "scope's output differs from bas
 grep -a -A2 '^G2 scope:' $o/.g2-scope.err | head -9
 grep -a -q '^G2 scope:' $o/.g2-scope.err && fail "a lambda's imports differ from its captures"
 grep -a '^G2 scope match' $o/.g2-scope.err | tail -1 | sed 's/^/  /'
+sed 's/^/  /' $o/.g2-gen.err
 [ $rc = 0 ] && echo "  glaze2: base, print and scope agree"
 exit $rc
