@@ -80,8 +80,18 @@
        t))))
    (foldl add {} (catmap keys (stack ())))))
 
+; napof: v is a non-nif multi-arg fn the n>1 call args saturate -> its arity, the width of the
+; leading n-ary apply; a surplus arg curries onto that answer, not the head. 1 = a value that
+; is no cur, which takes its args one at a time; 0 = unknown (not yet bound, or a cur the args
+; leave short), the optimistic apply. the peeps are `==`-safe: a non-fn value never matches the cur
+(: napof (: cur (pick 0 (+))
+   (v \ args \ (? (charm? v) 1
+                  (cur !== pick 0 v) (v == () ? 0 1)
+                  (: ar (peek 1 v) (1 < ar && ar <= #args ? ar 0))))))
+
 ; core: one resolved tree, every read pointing at its binder. nodes: [const v] [local b]
-; [global n v] [late n] [app h as] [prim v as] [if t a e] [lam ps caps body] [let rows body bodyless].
+; [global n v] [late n] [iop w h as] [apx n h as] [if t a e] [lam ps caps body] [let rows body bodyless],
+; iop and apx fold's decision as feel lays them, h the head it folded from.
 ; a binder is a mint; cbind holds its row [name kind outer]: kind par fn val cell glob, outer the
 ; node a cell starts from (a local or global of its name outside the let), else ()
 (: cbind {}
@@ -113,7 +123,20 @@
        (h == '\) (atom? >>x ? ['const <>x] (clam x E))
        (h == '?) (cif >x E top)
        (h == ':) (clet >x E top)
-       ['app (cr h E top) (map (e \ cr e E top) >x)])))
+       (capp (cr h E top) (map (e \ cr e E top) >x)))))
+   ; an app: a global head, or a value one, takes fold's decision, the args read as constants
+   ; where they are; any other head is the optimistic apply
+   (capp hd as) (: t <hd
+     v (? (t == 'global) (hd 2) (t == 'const) (hd 1) cgone)
+     f (? (t == 'global) (feels v) (t == 'const && !(charm? v || two? v)) (feels v) ())
+     (? f (cfd (f (a \ <a == 'const ? (1 . a 1) ()) as) hd v)
+        (t == 'global) ['apx (napof v as) hd as]
+        ['apx 0 hd as]))
+   ; the decision as core: an iop keeps the head it came from, and a head nothing folded into
+   ; stays the node it was
+   (cfd d hd v) (? (<d == 'const) d
+                   (<d == 'iop) ['iop (d 1) hd (d 2)]
+                   ['apx (d 1) (d 2 == v ? hd ['const (d 2)]) (d 3)])
    ; top: outside every lambda, where ev's scope is the root. a let's body is a lambda to ev
    (cif cs E top) (? (atom? cs) ['const ()]
                      (atom? >cs) (cr <cs E top)
@@ -431,13 +454,6 @@
              (? <c (1 . !>c)
                 (atom? >t && atom? <t && !(nom? <t)) (1 . !<t)  ; (c) == c: a folded test lands wrapped
                 0))
-  ; napof: v is a non-nif multi-arg fn the n>1 call args saturate -> its arity, the width of the
-  ; leading n-ary apply; a surplus arg curries onto that answer, not the head. 1 = a value that
-  ; is no cur, which takes its args one at a time; 0 = unknown (not yet bound, or a cur the args
-  ; leave short), the optimistic apply. the peeps are `==`-safe: a non-fn value never matches lvm_cur.
-  (napof v args) (? (charm? v) 1
-                    (lvm_cur !== pick 0 v) (v == () ? 0 1)
-                    (: ar (peek 1 v) (1 < ar && ar <= #args ? ar 0)))
   ; fold: un-shadowed global head -> ap (fold/iop/apx); else an apx node (apx n head . args)
   ; carrying the strategy: n > 1 = the leading n-ary apply's width, 0 = the l2r chain.
   (fold c x bnd) (: h <x
