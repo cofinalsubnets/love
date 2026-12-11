@@ -837,8 +837,8 @@ k_pie_dep = $(mooncc_dep)
 k_pie_o = $(kart_o)
 else
 ifneq ($(and $(filter $a,$(xa)),$(wildcard $S/inle/$a/proc.c)),)
-# rv64 has no host to bake on: its raw love goes in, and the boot bakes (kposix.l's k-image)
-k_pie_in = $(if $(filter rv64,$a),$(xd)/love,$(xd)/love.baked)
+# baked on a host of its arch, else under qemu-user: far faster than a boot's own bake under tcg
+k_pie_in = $(xd)/love.baked
 k_pie_o = $(if $(kb),$(xbkart_o),$(xkart_o))
 endif
 endif
