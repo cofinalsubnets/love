@@ -314,9 +314,7 @@ static Ana(ana_v) {
  for (struct env *d = *c;; d = d->par) {
   if (zerop(d)) {
    if ((y = stacklook(g, 0, x))) return ana_q(g, c, y);
-   // an undefined global, lvm_index's at run time; captured only when nested, since at top
-   // level imps would alias an uninitialized arg slot
-   if (!zerop((*c)->par)) g = ana_imp(g, c, &x);
+   // an undefined global, lvm_index's at run time
    return c0_ix(g, c, lvm_index, x); }
   // a name a let binds: its lambda once built, else a slot here or an import from beneath
   if ((y = assq(g, eget(d, ELets), x)) && zerop(B(y))) {
@@ -530,8 +528,7 @@ static struct g *rev(struct g *g, word l) {          // -> the reversed copy, pu
  for (; ok(g) && chainp(l); l = B(l)) g = gxl(push(g, 1, A(l)));
  return forget(); }
 
-// a lexically bound nom shadows a macro (ev.l's wx/cprop twin); binders only, since imps
-// may record undefined globals
+// a lexically bound nom shadows a macro (ev.l's wx/cprop twin)
 static bool lexbound(struct g *g, struct env *d, word x) {
  for (; !zerop(d); d = d->par)
   if (memq(g, eget(d, EArgs), x) || memq(g, eget(d, EStack), x) ||

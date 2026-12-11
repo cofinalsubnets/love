@@ -116,3 +116,10 @@
 (: (tl2 _) (: v (: h (\ _ (gg 1)) h) gg (\ y (y + 1)) (v 0))
    (tl3 _) (: v (: h (\ _ (gg 1)) h) (gg y) (y + 2) (v 0))
    (test (2 = tl2 ()) (3 = tl3 ())))
+
+; --- a global read in a lambda's body resolves when the read runs, not when the closure is
+; made: a later form may define it, and one never read may stay unbound ---
+(: (fwd1 y) (fwd9 y))
+(: fwdk ((_ \ (\ y (fwd9 y))) 0))
+(: (fwd9 y) (y + 1))
+(test (4 = fwd1 3) (4 = fwdk 3) (9 = ((\ q 9) (\ r fwd-never))))
