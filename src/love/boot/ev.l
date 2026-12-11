@@ -317,7 +317,7 @@
      ': (? (atom? >x) ':
            (atom? >>x) (keep x (keep1 >x (wx <>x bnd)) ':)
            ; a local body-less let answers its last row: that name is its body, so it scopes whole
-           (: fs (lflat >x (peep c 'orig ())) fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
+           (: fs >x fs0 (dp 'n > 0 && bodyless? fs ? (fs + [(last (ln fs))]) fs)
               fs1 (nestbox fs0 (ln fs0 + bnd) (dp 'n > 0))   ; nested lets box first
               cr (census fs1 bnd) bs <cr rows >cr    ; boxfix rides the census
               ns (ln bs)
@@ -392,15 +392,6 @@
    (mark y) (tablet? c ? (wx (alpha y () c !(c 'par)) ()) y)                   ; c 0 answers the lowering unmarked
    (mark (lo ? x (lower x))))
   ; feel's helpers that read nothing of its frame: built once here, not at each compile
-  ; lflat: (: a b (: c d e)) -> (: a b c d e). four gates: both lets carry a body (a body-less
-  ; inner would hand the outer's names its defglob lane), the names are disjoint, no inner name
-  ; is read by an outer def, since merging widens every outer def's scope, and no inner name is
-  ; a fresh one with a pair in o, whose read before its row wants a binding outside the inner let
-  (lend bs) (? (atom? bs) ()
-               (atom? >bs) bs
-               (lend >>bs))             ; the body's one-cell tail, 0 = body-less
-  (lsub? (': . u)) (two? (lend u))                 ; a spliceable inner let?
-  (lup bs) (atom? >bs ? ><bs (<bs . lup >bs))               ; the body's list, in its place
   ; alpha, before feel: an enclosing let's lambda row, met under a let, is rebuilt there from its
   ; imports by name, so a name of that let's that such a row could import takes a fresh one through
   ; the let (prel's lapart) and the import reads past it; c 'orig keeps each fresh name's old
@@ -439,24 +430,6 @@
                      (atom? >bs) (keep1 bs (alpha <bs frs c 0))
                      (: nd (dsug <bs <>bs) v (alpha >nd frs c top) r (alphal >>bs frs c top)
                         (v == >nd && r == >>bs ? bs (<nd . v . r))))
-  ; lrd/lrdl: does x read any name in ms? a let in x reads its body, and a name of its own read
-  ; before its row reads the outer one: its names bind nothing here
-  (lrd ms x bnd) (?
-   (nom? x) (elem x ms && nil? (elem x bnd))
-   (atom? x) 0
-   (<x == '\) (atom? >>x ? 0 (: r (lp x) (lrd ms >r (<r + bnd))))
-   (<x == ':) (lrdl ms >x bnd || lrd ms (lend >x) bnd)
-   (any (e \ lrd ms e bnd) x))
-  (lrdl ms bs bnd) (? (atom? bs) 0
-   (atom? >bs) 0                                                    ; the trailing body is not a def
-   (: nd (dsug <bs <>bs) (lrd ms >nd bnd || lrdl ms >>bs bnd)))
-  (lflat bs o) (: t (lend bs)
-   (!(two? t && lsub? <t) ? bs
-    (: b <t ns (ln bs) ms (ln >b)
-     (? (any (m \ elem m ns) ms) bs                            ; a name collision
-        (lrdl ms bs ns) bs                                          ; an outer def reads an inner name
-        (any (m \ two? (assoc m o)) ms) bs                         ; a fresh name's read before its row wants what is outside
-        (lflat (lup bs) o)))))
   ; --- the identity kit: unchanged -> the original, no copy --------------------------------
   ; a `:`-bound non-tail call allocates where an arg/tail-position call is free, so a walk
   ; result rides to its comparison as a sibling-call argument, never a fresh binding.
