@@ -160,6 +160,8 @@
    ; a func symbol's size: its end label's offset less its own, in the same lane, else 0
    (o-fsize wx w nm) (o-where wx (fn-end nm) @ e (two? e && <e = <w ? (<>e - <>w) 0))
    (o-ftype wx nm) (two? (o-where wx (fn-type nm)) ? 2 0)        ; stt_func | stt_notype
+   ; a64's $x.N and $d.N, spelled $x and $d
+   (o-map? nm) (: s (string? nm ? nm (show nm)) (starts? s "$x." || starts? s "$d."))
    ; a size its text gave: a constant, or ('dif end start) over labels, -> st_size; () when neither
    (o-gsize wx z)
     (? (charm? z) z
@@ -1625,8 +1627,8 @@
        ; a weak-defined function's callers go through a relocation, so a strong override wins;
        ; the relaxer must keep them long too
        wkset (o-names wknames)
-       ; ..and on x64 a reach to any global, as gas leaves it: the linker may bind it elsewhere
-       gbset (target = 'x64 ? (o-names (wknames + funcnames + globnames)) wkset)
+       ; ..and on x64 and a64 a reach to any global, as gas and llvm leave it: the linker may bind it elsewhere
+       gbset (target = 'x64 || a64 ? (o-names (wknames + funcnames + globnames)) wkset)
        _ (atom? secs ? (scare 'obj-no-sections target))
        (exec? s) (0 < s 2 & 4)
        ; the relaxer, for executable sections only; a holo bake without laylax is a stale
@@ -1703,7 +1705,7 @@
        fnidx (o-idx (map name funcnames) fstart)   ; relocs to a global bind these
        gidx (o-idx (map name globnames) gstart)
 
-       symnames (map (s \ peep anames s s) (locnames + map cap labss + funcnames + globnames + map cap abss + map string exts)
+       symnames (map (s \ peep anames s s @ n (o-map? n ? (snip n 0 2) n)) (locnames + map cap labss + funcnames + globnames + map cap abss + map string exts)
                  + (string? fname ? [fname] ()))
        str (o-strtab symnames)
        strblob <str stroffs (o-rows <>str)
@@ -1724,7 +1726,8 @@
        symbytes
         (: lsyms (catall (o-mapi (\ i ls (: w (o-place ls)                ; stb_local: a func, or an object in data
                                             x (exec? (ln (<w - 1)))
-                                            (esym (stroffs i) 0 (x ? (o-xtype ls) (o-dtype ls)) <w <>w (x ? (o-xsize w ls) (o-dsize w ls)))))
+                                            m (o-map? ls)              ; a mapping symbol: stt_notype, no size
+                                            (esym (stroffs i) 0 (? m 0 x (o-xtype ls) (o-dtype ls)) <w <>w (? m 0 x (o-xsize w ls) (o-dsize w ls)))))
                                  locnames))
            fsyms (catall (o-mapi (\ i fs (o-place fs @ w
                                             (o-vis fs (esym (stroffs (nloc + i))
