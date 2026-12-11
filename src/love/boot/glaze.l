@@ -233,15 +233,18 @@
    ; reserved slots become its args in place, [hi i k f lo r] under the entry frame: the sum split
    ; at 16 bits, which fit a fixnum at every word size, the counter, k = 1 when r, a call's answer,
    ; is pending (codeopt), 0 when not (codeopt0). Sp = R-8 on either, R[5] the rest, a cur entered
-   ; at its body
+   ; at its body. codeoptr, at Sp = R with none pending, writes nothing below R: the loop's top
+   ; takes it short of room for a call frame
    (corestir tgt op) (: A (greg tgt 'acc) IP (greg tgt 'ip) SP (greg tgt 'sp) T (greg tgt 'tmp) U (greg tgt 'scratch) W (wd tgt)
       [['label 'codeopt0] ['li T 1] ['st SP 0 T] ['li U 1] ['jmp 'cdo] ['label 'codeopt] ['li U 3] ['label 'cdo]
-       ['ld IP SP (6 * W)] ['ld T SP 0] ['st SP (6 * W) T] ['st SP (3 * W) U]
-       ['ld T SP (2 * W)] ['leax T T T 1 1] ['st SP (2 * W) T]
-       ['ld A SP W] (op = '+ ? ['sar A 1] ['mov A A])
-       ['mov T A] ['sar T 16] ['leax T T T 1 1] ['st SP W T]
-       ['shl A (8 * W - 16)] ['shr A (8 * W - 16)] ['leax A A A 1 1] ['st SP (5 * W) A]
-       ['add SP SP W] ['lea IP IP (2 * W)] ['ld T IP 0] ['jmpr T]])
+       ['ld IP SP (6 * W)] ['ld T SP 0] ['st SP (6 * W) T] ['add SP SP W] ['jmp 'cdr]
+       ['label 'codeoptr] ['ld IP SP (5 * W)] ['li T 1] ['st SP (5 * W) T] ['li U 1]
+       ['label 'cdr] ['st SP (2 * W) U]
+       ['ld T SP W] ['leax T T T 1 1] ['st SP W T]
+       ['ld A SP 0] (op = '+ ? ['sar A 1] ['mov A A])
+       ['mov T A] ['sar T 16] ['leax T T T 1 1] ['st SP 0 T]
+       ['shl A (8 * W - 16)] ['shr A (8 * W - 16)] ['leax A A A 1 1] ['st SP (4 * W) A]
+       ['lea IP IP (2 * W)] ['ld T IP 0] ['jmpr T]])
    ; the rest's source: the loop over the lambda's own params, started at the slots' state
    (corest lam) (: ps (init >lam)
       ((last >lam) @ [[': [GO I A] ['? [cmp I N] [GO ['+ I 1] [op A [_ ARG]]] A]] _ _]
@@ -253,7 +256,9 @@
    (cocmp lam) ((last >lam) @ [[': _ ['? [cmp _ _] _ _]] _ _] cmp '<)
    (calloutir tgt op arg cmp)
     (: A (greg tgt 'acc)  IP (greg tgt 'ip)  SP (greg tgt 'sp)  T (greg tgt 'tmp)  U (greg tgt 'scratch)  W (wd tgt)
+       HP (greg tgt 'hp)
        (['(label entry0)                                      ; the resume-offset anchor (lvm_resume jumps base + tagged offset)
+          ['lea T HP (W * (5 + 7 + 4))] ['cmp SP T] ['br 'below 'twin0]   ; room: R, the result slot, a call frame and the floor, else the twin
           ['sub SP SP (6 * W)]                                     ; Sp = R
           ['ld U IP (4 * W)] ['ld T U W] ['st SP (3 * W) T]           ; R[3] clos, the extras pair's cap (IP still &value[0])
           ['ld U U (2 * W)] ['st SP (5 * W) U]                     ; R[5] the rest, its cup
@@ -262,7 +267,8 @@
           ['ld T SP (6 * W)] ['test T 1] ['br 'ne 'ngood] ['sub SP SP W] ['jmp 'codeopt0]   ; a bound not a fixnum: the rest from 0
           ['label 'ngood] ['sar T 1] ['st SP (2 * W) T]]            ; R[2] sn = untag(arg @ R[6])
         + ['(label top)
-           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]]
+           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]
+           ['lea T HP (W * (5 + 4))] ['cmp SP T] ['br 'below 'codeoptr]]   ; room for the call frame, else the rest from here
         + caarg tgt arg
         + [['ld T SP (3 * W)] ['st SP (-3 * W) T]                      ; F[1] = clos
            ['lar T 'bb] ['ld U SP (4 * W)] ['subs T T U]          ; F[2] = tag(&bb - base): an odd charm, GC-walk-clean
@@ -281,6 +287,7 @@
         + [['add SP SP (6 * W)] ['st SP 0 A]
            ['ld IP SP W] ['st SP W A] ['add SP SP W]         ; inline ret0
            ['ld T IP 0] ['jmpr T]]
+        + [['label 'twin0] ['ld T IP W] ['mov IP T] ['ld T IP 0] ['jmpr T]]   ; short of room at entry: the twin, value[1], on the entry frame
         + corestir tgt op
         + (nom? arg ? () (caargdeopt tgt))))
    (jitcalloutsum clos) (jitcalloutx clos ['\ 'n 0] '+ 'i 'i 'x64)
@@ -299,18 +306,22 @@
    ; (cont at Sp[a]), the ret hand-rolled since the call-out clobbers Ip; a>=2, so the twin e is a cur cell
    (calloutframeir tgt Fidx Nidx a op arg cmp)
     (: A (greg tgt 'acc)  IP (greg tgt 'ip)  SP (greg tgt 'sp)  T (greg tgt 'tmp)  U (greg tgt 'scratch)  W (wd tgt)
+       HP (greg tgt 'hp)
        (['(label entry0)
           ['ld U SP (W * Fidx)]
           ['ld A SP (W * Nidx)] ['test A 1] ['br 'ne 'ngood]]
-        + [['ld T IP W] ['lea IP T (2 * W)] ['ld T IP 0] ['jmpr T]]   ; N not a fixnum -> e's body (Sp = E, IP valid)
-        + ['(label ngood) ['sar A 1]
+        + [['label 'twin0] ['ld T IP W] ['lea IP T (2 * W)] ['ld T IP 0] ['jmpr T]]   ; N not a fixnum, or short of room -> e's body (Sp = E, IP valid)
+        + ['(label ngood)
+           ['lea T HP (W * (5 + 7 + 4))] ['cmp SP T] ['br 'below 'twin0]   ; room: R, the result slot, a call frame and the floor
+           ['sar A 1]
            ['ld T IP (4 * W)]                                  ; T = the rest, the extras slot
            ['sub SP SP (6 * W)]                                     ; Sp = R
            ['st SP (3 * W) U] ['st SP (2 * W) A] ['st SP (5 * W) T]         ; sf = F ; sn = N ; the rest
            ['li T 1] ['st SP 0 T] ['li T 0] ['st SP W T]   ; sa = tag(0) ; SC = 0
            ['lar T 'entry0] ['st SP (4 * W) T]]                     ; the blob base
         + ['(label top)
-           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]]
+           ['ld T SP W] ['ld U SP (2 * W)] ['cmp T U] ['br (exitcc cmp) 'end]
+           ['lea T HP (W * (5 + 4))] ['cmp SP T] ['br 'below 'codeoptr]]   ; room for the call frame, else the rest from here
         + caarg tgt arg
         + [['ld T SP (3 * W)] ['st SP (-3 * W) T]                      ; F[1] = sf
            ['lar T 'bb] ['ld U SP (4 * W)] ['subs T T U]          ; F[2] = tag(&bb - base)
