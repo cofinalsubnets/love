@@ -54,7 +54,7 @@ host_cs=$HOST_C
 host_cs="$host_cs $R/src/love/noblob.c"
 # common.mk's $(data_ld), owed by any link: the sentinels' tiling is love.h's love_typ, and
 # ld left alone orders love.data.N as emitted -- lvm_str under lvm_sym, strings as closures
-LDFLAGS="-Wl,-T,$R/src/love/love_data.ld"
+LDFLAGS="-Wl,-T,$R/out/lib/love_data.ld"
 
 # wall-clock ms of a command, in a subshell so a cd cannot leak
 wall() { t0=$(date +%s.%N); ( eval "$1" ) >/dev/null 2>&1; t1=$(date +%s.%N)

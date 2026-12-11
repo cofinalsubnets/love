@@ -239,8 +239,12 @@
    ;; items accumulate reversed so a whole-program lay stays linear.
    ;; ('align n) pads with the backend's 'pad, the fewest nops to the exact count, else its nop
    ;; unit cycled; a cycled pad is never executed, so a torn unit is harmless. ('align n b), a fill
-   ;; asked for, repeats the byte b --
-   (pad-ins be addr ins) (two? (drop 2 ins) ? (map (i \ ins 2) ^((ins 1 - addr % ins 1) % ins 1)) (pad-to be addr (ins 1)))
+   ;; asked for, repeats the byte b, and ('align n b m) lays nothing where the pad passes m bytes, b ()
+   ;; for no fill --
+   (pad-ins be addr ins) (: k ((ins 1 - addr % ins 1) % ins 1)
+                            (? (charm? (ins 3) && k > ins 3) ()
+                               (charm? (ins 2)) (map (i \ ins 2) ^k)
+                               (pad-to be addr (ins 1))))
    (pad-to be addr n)
       (: k ((n - addr % n) % n)
          pad (be 'pad)
@@ -291,7 +295,8 @@
                   (lay >prog be (addr + <r) >r labels))
                ; ..and in a section nothing executes, zeros (or the fill asked for): the pad is data a reader sees
                (<ins = 'dalign)
-               (: r (revonto (map (i \ (two? (drop 2 ins) ? (ins 2) 0)) ^((ins 1 - addr % ins 1) % ins 1)) items 0)
+               (: k ((ins 1 - addr % ins 1) % ins 1)
+                  r (revonto (map (i \ (charm? (ins 2) ? (ins 2) 0)) ^(charm? (ins 3) && k > ins 3 ? 0 k)) items 0)
                   (lay >prog be (addr + <r) >r labels))
                (: r (revonto (lower-with be (flagidiom be ins >prog)) items 0)
                   (lay >prog be (addr + <r) >r labels)))))
