@@ -196,7 +196,11 @@
                  && r 10 = ['(z a b d e) 1 1] && r 11 = [3840 1280] && r 12 <= 4 && all (f \ f <= 4) (r 13) && all (f \ f <= 4) (r 14) && all (f \ f <= 4) (r 15)
                  && all (f \ f 0 = 0 && f 1 0 <= 1 && f 1 1 <= 16) (r 16) && r 17 = ['kept 1] && r 18 < 200
                  && r 19 0 <= 1 && r 19 1 <= 1 && r 19 2 <= 1 && 8 < r 19 3 && r 19 4 = 0 && all (f \ f <= gk) (r 20) && r 21 0 <= 1 && 8 < r 21 1))
-   moon (drawn "moon") cc (drawn "cc")
+   moon (drawn "moon")
+   ; ..where it blends glass a triangle at a time, as webgl does, as near as with one colour below
+   hw (: g (gpu-open ()) (? (two? g) () (: h (gpu-how g) (gpu-close g, h))))
+   mk (hw @ (p + ", glass a triangle at a time") 60 8)
+   cc (drawn "cc")
    ; ..and where the driver blends with one colour alone, glass in two, rounded at each
    _ (setenv "LOVE_GPU_DUAL" "0") one (drawn "moon")
    ; ..or in one draw by fetching the colour there, as mesa's software driver can
@@ -204,7 +208,7 @@
    ; ..a helper that dies lets go, its words kept, and the frame is the cpu's
    die (: g (gpu-open ()) (? (two? g) 'none
      (: s (gpu-state g) f (_ \ gpu-facets s W H -1 mat [verts] [tris] [(int (gem-tray [8 8] ckl))] (gem-tray [8] [40.0 60.0 80.0 0.3 0.9 64.0 1.5 0.0]) () () ())
-        a (f ()) _ (hark ["kill" "-9" (show (g 'pid))]) _ (rest 100) b (f ()) [(tray? a) b (s 'g) (string? (s 'fail))])))
+        a (f ()) _ (still (g 'pid) 9) _ (rest 100) b (f ()) [(tray? a) b (s 'g) (string? (s 'fail))])))
    ; ..what is posted answers at the frame: a bad one's words, then none; and more than the file
    ; holds at once, each as laid
    po (: g (gpu-open ()) (? (two? g) 'none
@@ -218,16 +222,23 @@
      (? (two? g) 'none (: _ (gpu-buf g 1 verts tris 8) f (gpu-frame g W H mat [1] [bg 0.0 0.0 0.0 0.0 0.0 0.0 0])
         s (peep g 'split ()) _ (gpu-close g) [(tray? f) (string? s ? (s @ "uploads \(b)" 1 0) 0)])))
    t0 (tm "0") t1 (tm "99999") t2 (tm "")
-   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (fine? moon) (fine? cc) (near? 60 one) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])))
+   ; ..said, so a lane that owes a gpu (test/gate/webgl.mjs) can tell a frame drawn from a refusal
+   _ (puts ("gpu: " + (? (<moon = 'no-gpu || <moon = 'no-helper) ("none, " + show (moon 1)) "drawn") + "\n"))
+   ; ..and how: its renderer, and its glass where that is a triangle at a time
+   _ (puts ("gpu: how " + (string? hw ? hw "none") + "\n"))
+   ; ..and what a build drew, where it was more than a step off
+   _ (each [["moon" moon mk] ["one" one 60] ["ftc" ftc 60]] (r \ (near? (r 2) (r 1) ? 0 (puts ("gpu: " + r 0 + " " + show (r 1) + "\n")))))
+   _ (elem die ['none [1 () () 1]] ? 0 (puts ("gpu: die " + show die + "\n")))
+   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (near? mk moon) (fine? cc) (near? 60 one) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])))
 ; a frame's numbers laid as 4-byte floats, whatever the machine's word
-(: fw-n (cwd 0 + "/out/.gpu-frame-" + show (getpid 0)) _ (close (open fw-n "w")) fw-l (open (fw-n + ".l") "w")
+(: fw-n ((? (two? (readdir "out")) (cwd 0 + "/out") "/tmp") + "/.gpu-frame-" + show (getpid 0)) _ (close (open fw-n "w")) fw-l (open (fw-n + ".l") "w")
    _ (gpu-send {'w (openfd fw-n 1) 'room 0 'to fw-l} 2 2 (1.5 * iota 16) [7 -9] [-1 0.5 0.0 0.0 0.0 0.0 0.0 0]) _ (close fw-l)
    (all n) (: q (open n "r") t (slurp q) (close q, unlink n, t))
    fw-b (all fw-n) fw-s (all (fw-n + ".l")) (wd i) (map (k \ fw-b (4 * i + k)) ^4))
-; a face that is refused: no gpu, from the baked image alone
-(: gf ("/tmp/gpu-refused-" + show (getpid 0) + ".l") _ (uwrite gf "(puts (show ((cite 'mesh 'mesh-gpu) {})))") _ (setenv "LOVE_GPU_FACE" "/tmp/gpu-no-such-face")
+; a face that is refused: no gpu, from the baked image alone; where there is an out/love to ask
+(? (two? (stat "out/love")) (: gf ("/tmp/gpu-refused-" + show (getpid 0) + ".l") _ (uwrite gf "(puts (show ((cite 'mesh 'mesh-gpu) {})))") _ (setenv "LOVE_GPU_FACE" "/tmp/gpu-no-such-face")
    r (hark ["out/love" gf]) _ (setenv "LOVE_GPU_FACE" ()) _ (unlink gf)
- (test (<r = 0) (>r = "off")))
+ (test (<r = 0) (>r = "off"))))
 (test (fw-s = "frame 2 2 0 26 0\n") (104 <= #fw-b) (wd 1 = [0 0 0 63]) (wd 23 = [0 0 180 65]) (wd 24 = [0 0 224 64]) (wd 25 = [0 0 16 193]))
 (test_fin ())
 (puts "gpu: ok\n")

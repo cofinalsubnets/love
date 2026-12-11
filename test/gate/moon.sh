@@ -500,12 +500,17 @@ moonrun -o "$ho/.tlsplain" "$ho/.tlsplain.c" "$ho/.tlsd.o" > "$ho/.tls.log" 2>&1
 grep -q link-tls-plain "$ho/.tls.log" || { cat "$ho/.tls.log" >&2; fail "tls: a plain read of a thread-local was not refused by name"; }
 
 # gcc's got loads linked by mooncc (-fPIC -fno-plt): a load from the slot relaxed to a lea, a call and
-# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S
+# a tail jump through it to direct ones, as ld does; at -O0 and -O2, and again from gcc's -S, whose
+# -masm=intel twin assembles to the same object
 for o in 0 2; do
   $cc_g -O$o -fPIC -fno-plt -c -o "$ho/.gotp$o.o" test/cc/got/peer.c || fail "got: gcc -O$o could not build peer.c"
   $cc_g -O$o -fPIC -fno-plt -S -o "$ho/.gotp$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S could not build peer.c"
+  $cc_g -O$o -fPIC -fno-plt -S -masm=intel -o "$ho/.gotpi$o.s" test/cc/got/peer.c || fail "got: gcc -O$o -S -masm=intel could not build peer.c"
   moonrun -c -o "$ho/.gotps$o.o" "$ho/.gotp$o.s" > "$ho/.got.log" 2>&1 \
     || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's got loads"; }
+  moonrun -c -o "$ho/.gotpi$o.o" "$ho/.gotpi$o.s" > "$ho/.got.log" 2>&1 \
+    || { cat "$ho/.got.log" >&2; fail "got: mooncc could not assemble gcc -O$o's intel got loads"; }
+  cmp -s "$ho/.gotps$o.o" "$ho/.gotpi$o.o" || fail "got: gcc -O$o's intel -S assembled to another object than its at&t -S"
   for p in gotp gotps; do
     moonrun -o "$ho/.got$o" test/cc/got/host.c "$ho/.$p$o.o" > "$ho/.got.log" 2>&1 \
       || { cat "$ho/.got.log" >&2; fail "got: mooncc could not link $p -O$o's got loads"; }
@@ -2577,7 +2582,8 @@ static void h(void){}
 void (*const fnp[1])(void) = { h };
 long wtbl[2] = {1,2};
 const long rozero[2];
-int main(){ return (int)(rotbl[3] + romsg[0] + wtbl[0] + rozero[0]
+volatile int r3 = 3;   /* rotbl and romsg read at places no fold knows, so they stay laid */
+int main(){ return (int)(rotbl[r3] + romsg[r3 - 3] + wtbl[0] + rozero[0]
                          + (mutp!=0) + (fnp[0]!=0)); }
 EOF
 moonrun "$ho/.ro.c" -o "$ho/.rox" > /dev/null 2>&1 || fail "mooncc const-lane compile"

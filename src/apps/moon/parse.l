@@ -17,8 +17,8 @@
    (tp? ('p . v . _) s) (v = s)
    (tkw? ('kw . v . _) k) (v = k)
    (idv? ('id . v . _) s) (v = s)
-   (idat? ts) (two? ts && tkk <ts = 'id)         ; an identifier heads ts
-   (strat? ts) (two? ts && tkk <ts = 'str)
+   (idat? (tk . _)) (tkk tk = 'id)         ; an identifier heads ts
+   (strat? (tk . _)) (tkk tk = 'str)
    cx-door {}                                       ; cgram.l's parse, laid after this file
    ; -- where a refusal stood --
    ; cpp's spans ((index file)..) ride a marker token at the head; raw lexer output reads ().
@@ -1545,7 +1545,8 @@
                            (old = 'none ? (pull (ps 'globals) nm 0) (pin (ps 'globals) nm old), r))
    ; an initializer: an assignment-expr or ('init (item..)), an item plain | ('dfield name
    ; init) | ('didx n init). dbuild nests a designator chain (.a.b = v, C99 6.7.9), coalescing
-   ; a run that shares its head into one sub-init, else the member would image twice.
+   ; the chains that share a head into one sub-init, else the later would zero the earlier's
+   ; members (.r.t = 1, .p = 3, .r.s = 5 keeps r.t).
    (pinit ps ts)
     (peekp ts "{" ?
         (: (items ts2 acc)
@@ -1656,19 +1657,19 @@
        (: pv <prs path <pv v <>pv
           (atom? path ? (v . dbuild >prs)
              (: h <path
-                (grab l acc)                         ; consecutive pairs whose head = h, stripped
-                 (atom? l ? [(rev acc) ()]
-                    (<<l @ p2
-                       (two? p2 && <p2 = h ?
-                          (grab >l ([>p2 <><l] . acc))
-                          [(rev acc) l])))
-                gr (grab >prs [[>path v]])
+                (hd? p) (two? <p && <<p = h)
+                ; the window: through the last pair headed h before a plain item, whose
+                ; place the merged member takes, so a plain item after it goes on from there
+                (span l i last) (atom? l || atom? <<l ? last (span >l (i + 1) (hd? <l ? i last)))
+                n (span >prs 1 0 + 1)
+                win (take n prs)
+                gr (map (p \ [><p <>p]) (filter hd? win))
                 ; a whole value for the head overrides all the run laid before it (6.7.9p19)
                 (fromleaf l k) (atom? l ? k (fromleaf >l (atom? <<l ? l k)))
-                subs (fromleaf <gr <gr)
+                subs (fromleaf gr gr)
                 sub (dbuild subs)
                 node (atom? >subs && atom? <<subs ? <sub ['init sub])
-                ([(<h = 'f ? 'dfield 'didx) <>h node] . dbuild <>gr)))))
+                (dbuild (filter (p \ !(hd? p)) win) + ([(<h = 'f ? 'dfield 'didx) <>h node] . dbuild (drop n prs)))))))
    ; -> (((path value)..) rest) | (): a range designator is one item per index, taken alone
    ; and on an array only, as gcc does, capped at 64k items so a runaway bound refuses
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
@@ -1841,7 +1842,7 @@
              (charm? v && v <= 0 ? (blame r4 (strat? r2 ? "static assertion failed: \(tkv <r2)"
                                                          "static assertion failed"))
                 ['(tdef) >r4]))))
-   (sassert? ts) (two? ts && idv? <ts "_Static_assert")
+   (sassert? (tk . _)) (idv? tk "_Static_assert")
 
    ; decl := type [dtor [= asn] (, dtor [= asn])*] ;
    ; a local's __attribute__((cleanup(f))) comes off its tokens first, and the block gets
@@ -2128,7 +2129,7 @@
                          ())))))))
    ; a label is a flat marker a block splices beside its statement. an arm has no list, so it
    ; takes the marker run with the statement under it as one block.
-   (markerp s) (two? s && elem <s '(lbl case dflt))
+   (markerp (h . _)) (elem h '(lbl case dflt))
    (parm ps ts)
     ((: (go ts acc)
         (pstmt ps ts @ r
@@ -2826,12 +2827,14 @@
                                                                          a2 (<l . a2))))
                                                 (go2 acc ()))
                                          ; a const object with an initializer is a .rodata candidate,
-                                         ; per declarator (only some carry a star); init-less rides .bss
+                                         ; per declarator (only some carry a star); init-less rides .bss.
+                                         ; 1 a plain one, whose reads may fold; 2 a volatile one
+                                         vol (leadkw? ps ts 'volatile)
                                          _ (!(leadconst? ps ts) ? ()
                                               (: (goc l) (atom? l ? 1
                                                             (<l @ p
                                                                (cobj? <>p && two? <>>p ?
-                                                                  (pin (ps 'consts) <p 1),
+                                                                  (pin (ps 'consts) <p (vol || peep (ps 'gqs) <p 0 & 2 != 0 ? 2 1)),
                                                                 goc >l)))
                                                  (goc vps)))
                                          ; C11 6.7.6.2p2: no variably modified object at file scope

@@ -121,7 +121,7 @@
    (fwop f w op a b)
     (: sg (1 << (f + w)) x (fx a f w) y (fx b f w) sa (fsgn a f w) sb (fsgn b f w) sx (sa ^ sb)
        inf? (z \ z = 'inf || z = '-inf)
-       (zr? z) (two? z && <z = 0)
+       (zr? (0 . _)) 1
        (? (x = 'nan || y = 'nan) (fnan f w)
           (op = '-) (fwop f w '+ a (b ^ sg))
           (op = '+) (? (inf? x && inf? y) (x = y ? a (fnan f w)) (inf? x) a (inf? y) b

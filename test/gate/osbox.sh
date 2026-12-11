@@ -1,9 +1,8 @@
 #!/bin/sh
 # test/gate/osbox.sh -- the multi-os gate: one default-lane binary answers linux and a bsd
 # box with the same text and status, leg by leg; *_SEED=1 adds `love seed` on the box.
-# macos meets no ELF: each leg links a mach-o twin for the box, and the two answer alike.
 # the box: *_SSH, else bee's host with the cap OS-ARCH; skips without one
-# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|dragonfly|macos [x64|a64|rv64|t32|i386]
+# usage: osbox.sh OUTDIR LOVE0 freebsd|netbsd|dragonfly [x64|a64|rv64|t32|i386]
 . test/gate/skip.sh
 set -u
 
@@ -25,7 +24,6 @@ case "$os-$arch" in
   netbsd-t32)  box=${NBSD_ARM_SSH:-${NBSD_ARM64_SSH:-}}; sd= ;;
   freebsd-i386) box=${FBSD_I386_SSH:-${FBSD_SSH:-}}; sd= ;;
   netbsd-i386)  box=${NBSD_I386_SSH:-${NBSD_SSH:-}}; sd= ;;
-  macos-x64)    box=${MAC_SSH:-}; sd= ;;
   *) echo "osbox: no box is defined for $os on $arch" >&2; exit 1 ;;
 esac
 [ -n "$box" ] || box=$("$ho/love" bee --on "$os-$arch" --ssh 2>/dev/null) || box=
@@ -155,9 +153,6 @@ int main(void) {
 EOF
 
 moon0() { "$love0" wake "$ho/mooncc0.image" mooncc "$@"; }
-# a leg's binary for the box: the local one, or its mach-o twin linked beside it
-twin() { [ "$os" != macos ] || moon0 -os macos "$d/$1.c" -o "$d/$2.mac"; }
-boxbin() { if [ "$os" = macos ]; then echo "$d/$1.mac"; else echo "$d/$1"; fi; }
 
 # uv1: entry, errno, sigsetjmp, and the EI_OSABI=9 brand freebsd's loader needs.
 # run four times: a crt0 reading argv wrong flips by stack address
@@ -183,65 +178,21 @@ int main(int argc, char **argv) {
   return 42; }
 EOF
 moon0 $mt "$d/uv1.c" -o "$d/uv1" || fail "uv1: the default-lane compile"
-twin uv1 uv1 || fail "uv1: the mach-o compile"
 [ "$(dd if="$d/uv1" bs=1 skip=7 count=1 2>/dev/null | od -An -tu1 | tr -d ' ')" = 9 ] \
   || fail "uv1: not born branded EI_OSABI=9"
 lout=$(for i in 1 2 3 4; do run "$d/uv1" one two; echo "rc=$?"; done)
-fout=$($box 'cat > /tmp/uv1 && chmod +x /tmp/uv1 && for i in 1 2 3 4; do /tmp/uv1 one two; echo "rc=$?"; done' < "$(boxbin uv1)") \
+fout=$($box 'cat > /tmp/uv1 && chmod +x /tmp/uv1 && for i in 1 2 3 4; do /tmp/uv1 one two; echo "rc=$?"; done' < "$d/uv1") \
   || fail "uv1: the box could not take or run it"
 [ "$lout" = "$fout" ] || fail "uv1: the kernels disagree -- linux[$lout] $os[$fout]"
 echo "$lout" | grep -q "uv1: argc=3 jmp=7 ebadf=ok kill=ok" || fail "uv1 body -- got: $lout"
 echo "$lout" | grep -q "rc=42" || fail "uv1 exit -- got: $lout"
-# dyld's exe enters by LC_MAIN; -static keeps the raw one, LC_UNIXTHREAD, and answers alike
-if [ "$os" = macos ]; then
-  moon0 -os macos -static "$d/uv1.c" -o "$d/uv1s.mac" || fail "uv1: the -static mach-o compile"
-  lc=$($box 'cat > /tmp/uv1 && otool -l /tmp/uv1 | grep -c "cmd LC_MAIN"; otool -l /tmp/uv1 | grep -c "cmd LC_UNIXTHREAD"' < "$d/uv1.mac")
-  [ "$lc" = "1
-0" ] || fail "uv1: dyld's exe enters other than by LC_MAIN alone -- got: $lc"
-  sout=$($box 'cat > /tmp/uv1s && chmod +x /tmp/uv1s && otool -l /tmp/uv1s | grep -c "cmd LC_UNIXTHREAD"; for i in 1 2 3 4; do /tmp/uv1s one two; echo "rc=$?"; done' < "$d/uv1s.mac")
-  [ "$sout" = "1
-$lout" ] || fail "uv1: the -static exe -- got: $sout"
-  # dyld's exe asks libSystem by name: an inserted getpid answers it (flat binds), never -static's trap
-  printf '#include <stdio.h>\n#include <unistd.h>\nint main(void) { printf("%%d\\n", (int) getpid()); return 0; }\n' > "$d/door.c"
-  moon0 -os macos "$d/door.c" -o "$d/door.mac" && moon0 -os macos -static "$d/door.c" -o "$d/doors.mac" || fail "door: the mach-o compiles"
-  $box 'cat > /tmp/door && chmod +x /tmp/door' < "$d/door.mac" || fail "door: the box could not take it"
-  $box 'cat > /tmp/doors && chmod +x /tmp/doors' < "$d/doors.mac" || fail "door: the box could not take -static's"
-  dout=$($box 'printf "int getpid(void) { return 4242; }\n" > /tmp/ip.c && cc -dynamiclib -o /tmp/ip.dylib /tmp/ip.c &&
-    DYLD_INSERT_LIBRARIES=/tmp/ip.dylib /tmp/door; DYLD_INSERT_LIBRARIES=/tmp/ip.dylib /tmp/doors') || fail "door: the box's run -- got: $dout"
-  [ "$(echo "$dout" | head -1)" = 4242 ] || fail "door: dyld's exe did not ask libSystem's getpid -- got: $dout"
-  [ "$(echo "$dout" | tail -1)" != 4242 ] || fail "door: the -static exe reached libSystem -- got: $dout"
-  # -pie: dyld slides it, rebasing each pointer in data and rodata; two runs, two addresses
-  cat > "$d/pie.c" <<'EOF'
-#include <stdio.h>
-static int seven(void) { return 7; }
-static int (*tab[2])(void) = {seven, 0};
-static int (*const rtab[1])(void) = {seven};
-static char const *msg = "pie";
-int main(void) { printf("%s %d %d %d\n%lx\n", msg, tab[0](), rtab[0](), !tab[1], (unsigned long) &seven); return 0; }
-EOF
-  moon0 -os macos -pie "$d/pie.c" -o "$d/pie.mac" || fail "pie: the mach-o compile"
-  ! moon0 -os macos -static -pie "$d/pie.c" -o "$d/pies.mac" 2>/dev/null || fail "pie: -static -pie linked"
-  pout=$($box 'cat > /tmp/pie && chmod +x /tmp/pie && otool -hv /tmp/pie | grep -c " PIE"; /tmp/pie; /tmp/pie' < "$d/pie.mac") \
-    || fail "pie: the box's run -- got: $pout"
-  [ "$(echo "$pout" | sed -n '1p;2p;4p')" = "1
-pie 7 7 1
-pie 7 7 1" ] || fail "pie: the slid exe -- got: $pout"
-  [ "$(echo "$pout" | sed -n 3p)" != "$(echo "$pout" | sed -n 5p)" ] || fail "pie: two runs at one address -- got: $pout"
-  # dyld's exe is signed ad hoc at link: codesign reads it valid, and a byte flipped under it not
-  cs=$($box 'codesign -v /tmp/door && codesign -v /tmp/pie && echo signed; cp /tmp/pie /tmp/piex &&
-    perl -e '"'"'open F, "+<", $ARGV[0]; seek F, 4096, 0; read F, $c, 1; seek F, 4096, 0; print F chr(255 ^ ord $c)'"'"' /tmp/piex &&
-    { codesign -v /tmp/piex 2> /dev/null && echo kept || echo caught; }') || fail "sign: the box's codesign -- got: $cs"
-  [ "$cs" = "signed
-caught" ] || fail "sign: dyld's exe and its signature -- got: $cs"
-fi
 
 echo "$t: UV1 -- ONE default-lane binary answered both kernels the same"
 
 # uv2: rung2.c -- open flags, stat, dirent, mmap, signals, fork, translated at runtime
 moon0 $mt "$d/rung2.c" -o "$d/uv2" || fail "uv2: the default-lane compile"
-twin rung2 uv2 || fail "uv2: the mach-o compile"
 l2=$(run "$d/uv2" < /dev/null; echo "rc=$?")   # rung2.c asserts isatty(0)==0
-f2=$($box 'cat > /tmp/uv2 && chmod +x /tmp/uv2 && /tmp/uv2; echo "rc=$?"' < "$(boxbin uv2)") \
+f2=$($box 'cat > /tmp/uv2 && chmod +x /tmp/uv2 && /tmp/uv2; echo "rc=$?"' < "$d/uv2") \
   || fail "uv2: the box could not take or run it"
 [ "$l2" = "$f2" ] || fail "uv2: the kernels disagree -- linux[$l2] $os[$f2]"
 echo "$l2" | grep -q "rc=42" || fail "uv2 exit -- got: $l2"
@@ -358,9 +309,8 @@ int main(void) {
 }
 EOF
 moon0 $mt "$d/uvnet.c" -o "$d/uvnet" || fail "uvnet: the default-lane compile"
-twin uvnet uvnet || fail "uvnet: the mach-o compile"
 ln=$(run "$d/uvnet" < /dev/null; echo "rc=$?")
-fn=$($box 'cat > /tmp/uvnet && chmod +x /tmp/uvnet && /tmp/uvnet; echo "rc=$?"' < "$(boxbin uvnet)") \
+fn=$($box 'cat > /tmp/uvnet && chmod +x /tmp/uvnet && /tmp/uvnet; echo "rc=$?"' < "$d/uvnet") \
   || fail "uvnet: the box could not take or run it"
 [ "$ln" = "$fn" ] || fail "uvnet: the kernels disagree -- linux[$ln] $os[$fn]"
 echo "$ln" | grep -q "net all" || fail "uvnet battery -- got: $ln"
@@ -427,9 +377,8 @@ int main(void) {
 }
 EOF
 moon0 $mt "$d/uvsig.c" -o "$d/uvsig" || fail "uvsig: the default-lane compile"
-twin uvsig uvsig || fail "uvsig: the mach-o compile"
 ls2=$(run "$d/uvsig" < /dev/null; echo "rc=$?")
-fs2=$($box 'cat > /tmp/uvsig && chmod +x /tmp/uvsig && /tmp/uvsig; echo "rc=$?"' < "$(boxbin uvsig)") \
+fs2=$($box 'cat > /tmp/uvsig && chmod +x /tmp/uvsig && /tmp/uvsig; echo "rc=$?"' < "$d/uvsig") \
   || fail "uvsig: the box could not take or run it"
 [ "$ls2" = "$fs2" ] || fail "uvsig: the kernels disagree -- linux[$ls2] $os[$fs2]"
 echo "$ls2" | grep -q "uvsig: usr1=10 chld=17 canonical" || fail "uvsig body -- got: $ls2"
@@ -472,9 +421,8 @@ int main(void) {
 }
 EOF
 moon0 $mt "$d/uvpty.c" -o "$d/uvpty" || fail "uvpty: the default-lane compile"
-twin uvpty uvpty || fail "uvpty: the mach-o compile"
 lp=$(run "$d/uvpty" < /dev/null; echo "rc=$?")
-fp=$($box 'cat > /tmp/uvpty && chmod +x /tmp/uvpty && /tmp/uvpty; echo "rc=$?"' < "$(boxbin uvpty)") \
+fp=$($box 'cat > /tmp/uvpty && chmod +x /tmp/uvpty && /tmp/uvpty; echo "rc=$?"' < "$d/uvpty") \
   || fail "uvpty: the box could not take or run it"
 [ "$lp" = "$fp" ] || fail "uvpty: the kernels disagree -- linux[$lp] $os[$fp]"
 echo "$lp" | grep -q "pty all" || fail "uvpty battery -- got: $lp"
@@ -567,16 +515,9 @@ int main(void) {
   return 42; }
 EOF
 moon0 $mt "$d/uvsi.c" -o "$d/uvsi" || fail "uvsi: the default-lane compile"
-twin uvsi uvsi || fail "uvsi: the mach-o compile"
 lout=$(run "$d/uvsi"; echo "rc=$?")
-fout=$($box 'cat > /tmp/uvsi && chmod +x /tmp/uvsi && /tmp/uvsi; echo "rc=$?"' < "$(boxbin uvsi)") \
+fout=$($box 'cat > /tmp/uvsi && chmod +x /tmp/uvsi && /tmp/uvsi; echo "rc=$?"' < "$d/uvsi") \
   || fail "uvsi: the box could not take or run it"
-# xnu fills a sent SIGBUS as a fault of its own (BUS_ADRERR, no sender), its libc's
-# handlers reading the same: there is no sender to give back, so that line is not compared
-if [ "$os" = macos ]; then
-  echo "$fout" | grep -q "uvsi: sbus signo=7 code=2 pid=0" || fail "uvsi: xnu's sent bus fault -- got: $fout"
-  lout=$(echo "$lout" | grep -v "uvsi: sbus"); fout=$(echo "$fout" | grep -v "uvsi: sbus")
-fi
 [ "$lout" = "$fout" ] || fail "uvsi: the kernels disagree -- linux[$lout] $os[$fout]"
 echo "$lout" | grep -q "uvsi: chld signo=17 code=1 status=7 pid=1" \
   || fail "uvsi child lane -- got: $lout"
@@ -584,7 +525,7 @@ echo "$lout" | grep -q "uvsi: usr1 signo=10 code=0 pid=1" \
   || fail "uvsi sender band -- got: $lout"
 echo "$lout" | grep -q "uvsi: segv signo=11 code=1 addr=0x12340000" \
   || fail "uvsi fault lane -- got: $lout"
-[ "$os" = macos ] || echo "$lout" | grep -q "uvsi: sbus signo=7 code=0 pid=1" \
+echo "$lout" | grep -q "uvsi: sbus signo=7 code=0 pid=1" \
   || fail "uvsi sent-fault lane -- got: $lout"
 echo "$lout" | grep -q "rc=42" || fail "uvsi exit -- got: $lout"
 
@@ -592,9 +533,9 @@ echo "$t: UV-siginfo -- one SA_SIGINFO record read the same on both kernels"
 
 # uvth: threads -- thr_new and _umtx_op on freebsd, _lwp_create and __futex on netbsd, clone
 # on linux: four threads count under a mutex and a condition, each its own self, joined, and a
-# timed wait that times out. the BSDs thread on the 64-bit ISAs; macos does not yet
+# timed wait that times out. the BSDs thread on the 64-bit ISAs
 case "$os-$arch" in
-  *-x64|*-a64|*-rv64) [ "$os" = macos ] || {
+  *-x64|*-a64|*-rv64) {
 cat > "$d/uvth.c" <<'EOF'
 #include <pthread.h>
 #include <stdio.h>
@@ -652,6 +593,63 @@ if [ "$arch" = x64 ]; then
     || fail "uvpool: the box could not run the pool's law -- got: $pout"
   echo "$pout" | grep -q "rc=0" || fail "uvpool: the pool's law on $os -- got: $pout"
   echo "$t: UV-pool -- love's pool took its widths, and drew one frame at each"
+  # kore's everyday tools there, each answer set beside the box's own: free and uptime read
+  # linux's /proc, laid on a BSD from its sysctl nodes (kore's uproc)
+  cat > "$d/kore.sh" <<'EOF'
+PATH=$PATH:/sbin:/usr/sbin
+cd /tmp/uvkore
+echo "host=$(hostname)"; echo "lhost=$(./love hostname)"
+echo "uname=$(uname -s)"; echo "luname=$(./love uname -s)"
+echo "id=$(id -u)"; echo "lid=$(./love id -u)"
+echo "now=$(date +%s)"; echo "lnow=$(./love date +%s)"
+PATH=$PATH:/sbin:/usr/sbin    # an ssh shell's path may leave out sysctl's
+pm=$(sysctl -n hw.physmem64 2>/dev/null || sysctl -n hw.physmem); echo "physkb=$((pm / 1024))"
+echo "lfree=$(./love free -k | ./love awk '/^Mem:/ { print $2, $7 }')"
+bt=$(sysctl -n kern.boottime)
+case "$bt" in *"sec = "*) echo "boot=$(echo "$bt" | sed 's/.*{ sec = \([0-9]*\).*/\1/')" ;;
+              *[!0-9]*) echo "boot=$(date -d "$bt" +%s)" ;; *) echo "boot=$bt" ;; esac
+echo "lboot=$(./love date -u -d "$(./love uptime -s)" +%s)"
+echo "load=$(sysctl -n vm.loadavg | tr -d '{}')"
+echo "lload=$(./love uptime | sed 's/.*load average: //; s/,//g')"
+echo "sort=$(printf 'b\na\nc\n' | ./love sort | ./love tr '\n' ' ')"
+echo "wc=$(printf 'x\ny\n' | ./love wc -l)"
+echo "cut=$(printf 'a:b\n' | ./love cut -d: -f2)"
+echo "seq=$(./love seq 3 | ./love tr '\n' ,)"
+echo "expr=$(./love expr 6 \* 7)"
+echo "grep=$(printf 'a\nb\nab\n' | ./love grep -c b)"
+echo "ls=$(./love ls /tmp/uvkore)"
+echo "ps=$(ps -o pid= -o ppid= -p $$ | tr -s ' ' | sed 's/^ //')"
+echo "lps=$(./love ps -o pid= -o ppid= -o comm= -p $$ | tr -s ' ' | sed 's/^ //')"
+echo "lpsn=$(./love ps ax | ./love wc -l | tr -d ' ')"
+sleep 60 & sp=$!; echo "sp=$sp"    # a process of its own to find: a daemon may retitle itself
+i=0; until pgrep -x sleep | grep -q "^$sp\$" || [ $i -ge 50 ]; do sleep 0.1; i=$((i + 1)); done    # forked, not yet sleep
+echo "pgrep=$(pgrep -x sleep | grep -c "^$sp\$")"; echo "lpgrep=$(./love pgrep -x sleep | grep -c "^$sp\$")"
+kill $sp
+for n in kern.ostype kern.hostname hw.ncpu kern.maxproc; do
+  echo "sc.$n=$(sysctl -n $n)"; echo "lsc.$n=$(./love sysctl -n $n)"; done
+echo "lsca=$(./love sysctl -a | ./love wc -l | tr -d ' ')"
+EOF
+  kout=$($box 'rm -rf /tmp/uvkore && mkdir /tmp/uvkore && cd /tmp/uvkore && cat > love && chmod +x love' < "$ho/love" \
+    && $box 'sh -s; cd / && rm -rf /tmp/uvkore' < "$d/kore.sh") || fail "uvkore: the box could not run kore -- got: $kout"
+  kv() { echo "$kout" | sed -n "s/^$1=//p"; }
+  for k in host uname id; do [ "$(kv l$k)" = "$(kv $k)" ] || fail "uvkore: $k says $(kv l$k), the box $(kv $k)"; done
+  dn=$(( $(kv lnow) - $(kv now) )); [ "$dn" -ge -2 ] && [ "$dn" -le 2 ] || fail "uvkore: date is ${dn}s off the box's"
+  set -- $(kv lfree); pk=$(kv physkb)
+  [ -n "$1" ] && [ $(( $1 * 100 / pk )) -ge 99 ] && [ "$1" -le "$pk" ] || fail "uvkore: free's total ${1}kB, the box ${pk}kB"
+  [ "${2:-0}" -gt 0 ] && [ "$2" -le "$1" ] || fail "uvkore: free's available ${2}kB of ${1}kB"
+  db=$(( $(kv lboot) - $(kv boot) )); [ "$db" -ge -300 ] && [ "$db" -le 300 ] || fail "uvkore: uptime's boot is ${db}s off the box's"
+  set -- $(kv lload); [ $# = 3 ] || fail "uvkore: uptime's load reads '$*'"
+  ll=$3; set -- $(kv load)
+  echo "$ll $3" | awk '{ d = $1 - $2; exit !(d < 0.1 && d > -0.1) }' || fail "uvkore: uptime's load $(kv lload), the box $(kv load)"
+  [ "$(kv sort)" = "a b c " ] && [ "$(kv wc | tr -d ' ')" = 2 ] && [ "$(kv cut)" = b ] && [ "$(kv seq)" = 1,2,3, ] \
+    && [ "$(kv expr)" = 42 ] && [ "$(kv grep)" = 2 ] && [ "$(kv ls)" = love ] || fail "uvkore: the plain tools -- got: $kout"
+  [ "$(kv lps)" = "$(kv ps) sh" ] || fail "uvkore: ps -p says '$(kv lps)', the box '$(kv ps) sh'"
+  [ "$(kv lpsn)" -gt 5 ] || fail "uvkore: ps ax listed $(kv lpsn) lines"
+  [ "$(kv pgrep)" = 1 ] && [ "$(kv lpgrep)" = 1 ] || fail "uvkore: pgrep -x sleep found pid $(kv sp) $(kv lpgrep) times, the box's $(kv pgrep)"
+  for n in kern.ostype kern.hostname hw.ncpu kern.maxproc; do
+    [ -n "$(kv "sc.$n")" ] && [ "$(kv "lsc.$n")" = "$(kv "sc.$n")" ] || fail "uvkore: sysctl $n says '$(kv "lsc.$n")', the box '$(kv "sc.$n")'"; done
+  [ "$(kv lsca)" -gt 100 ] || fail "uvkore: sysctl -a listed $(kv lsca) lines"
+  echo "$t: UV-kore -- free, uptime, ps, pgrep, sysctl, hostname, date, id and the plain tools answered as the box does"
 fi
 } ;;
 esac

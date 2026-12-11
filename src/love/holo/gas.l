@@ -413,14 +413,16 @@
     (? (atom? fs) ()
        (two? >fs && <fs = ['raw [240]] && <>fs 0 = 'raw) (['raw (gx-lockin (fs 1 1))] . gx-lock >>fs)
        (<fs . gx-lock >fs))
-   (gx-exactm md tgt src)
+   (gx-exactm md tgt src) (gx-exacti md tgt (att-read src))
+   ; ..of items read in either dialect
+   (gx-exacti md tgt its)
     ; both refusing, as-instrm's word stands: it names the instruction, the template lane an operand
     (gx-lock (catmap (it \ (? (<it != 'op) (gx-item it)
                      (gx-jx md tgt it @ j (two? j ? [j]
                         (trap (i \ [['raw (as-instrm md i)]]) it
                               (\ a b (md != gx-md tgt ? (scare a b)
                                        (trap (i \ (g32? tgt ? (gx-w32 (gx-item i)) (gx-item i))) it (\ _ _ (scare a b))))))))))
-            (gx-locals (att-read src))))
+            (gx-locals its)))
 
    ;; a64, the ARM dialect: dst first, xN/wN/sp/xzr, #imm, [base, #off], b.cond.
    ;; operands: (reg rN w) | (imm n) | (mem base off) | (memw base off), pre-indexed |
@@ -1684,15 +1686,19 @@
    ;; read here scares
    (gf-kin? nm b) (nm = b || starts? nm (b + "."))
    ; a section's defaults by its name, kept under any flags it is given as well: the standard
-   ; four and their dotted kin, .init/.fini, and otherwise none -- not even allocated
+   ; four and their dotted kin, .init/.fini, the thread templates, notes, and otherwise none --
+   ; not even allocated
    (gf-dflt nm) (? (gf-kin? nm ".text" || elem nm '(".init" ".fini")) [1 6]
                    (gf-kin? nm ".data") [1 3]
                    (gf-kin? nm ".bss") [8 3]
                    (gf-kin? nm ".rodata") [1 2]
+                   (gf-kin? nm ".tdata") [1 1027]
+                   (gf-kin? nm ".tbss") [8 1027]
+                   (gf-kin? nm ".note") [7 0]
                    [1 0])
    ; M merges and S holds strings, each piece entsize bytes; o orders the section by the one
-   ; its words reach (shf_link_order)
-   (gf-flags s) (foldl (\ a c (c @ 97 (a | 2) 119 (a | 1) 120 (a | 4) 77 (a | 16) 83 (a | 32) 111 (a | 128)
+   ; its words reach (shf_link_order); T holds a thread's template
+   (gf-flags s) (foldl (\ a c (c @ 97 (a | 2) 119 (a | 1) 120 (a | 4) 77 (a | 16) 83 (a | 32) 111 (a | 128) 84 (a | 1024)
                                   (scare 'gas-section-flag (string c))))
                        0 (chars s))
    ; .section name[, "flags"[, @type[, entsize]]] -> [name type flags], a merge's entsize
@@ -1707,7 +1713,10 @@
              <d)
        fl (<>d | (1 < #xs ? (gf-flags (xa-unquote (xs 1))) 0))
        es (0 < (fl & 16) && 3 < #xs ? (xa-trim (xs 3) @ e (xa-num? e ? (xa-num e) 0)) 0)
-       [nm ty (fl | es << 32)])
+       ; a link-order section is its own per symbol it follows, past its entsize when it merges:
+       ; its name carries the symbol behind a 2 byte, which obj.l's header drops
+       li (0 < (fl & 16) ? 4 3) lk (0 < (fl & 128) && li < #xs ? (xa-unquote (xa-trim (xs li))) ())
+       [(string? lk ? (nm + string 2 + lk) nm) ty (fl | es << 32)])
    (gf-width tgt mn) (? (mn = ".byte") 1
                         (elem mn '(".short" ".value" ".2byte" ".hword")) 2
                         (mn = ".word") (gx86? tgt ? 2 4)
@@ -1837,9 +1846,10 @@
                        (go j (acc + snip s i j))))
                  (go (i + 1) (acc + string c)))))
        (go 0 ""))
-   ; a leading `name:`'s colon, or -1
+   ; a leading `name:`'s colon, or -1; the name may be quoted, as gcc's intel text spells it
    ; (blanks may stand before it: cpp spaces a macro's `0 :`)
-   (gf-labat s) (: n #s j ((: (g j) (j < n && gidc? (s j) ? (g (j + 1)) j)) 0)
+   (gf-labat s) (: n #s q (0 < n && s 0 = 34 ? (xa-idx (snip s 1 n) 34) -1)
+                   j (0 <= q ? (q + 2) ((: (g j) (j < n && gidc? (s j) ? (g (j + 1)) j)) 0))
                    k ((: (g k) (k < n && blank? (s k) ? (g (k + 1)) k)) j)
                    (0 < j && k < n && s k = 58 ? k -1))
    ; a directive's name runs to its identifier's end: a .S line spells `.long((x)-.)` unspaced
@@ -2129,6 +2139,68 @@
                      (nm? <l && <>l = ['ch 45] && nm? <>>l) 1
                      (go >l))
            (go ts))))
+   ; -- unwind rows: a .cfi_ directive's dwarf bytes. the data factor and the cfa at entry are
+   ; the CIE obj.l lays for the isa; a cfa state is [reg off saved], saved remember_state's --
+   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32))
+   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32) -4 -8)
+   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] [2 0 ()])
+   gf-x64dw ["rax" "rdx" "rcx" "rbx" "rsi" "rdi" "rbp" "rsp" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" "rip"]
+   gf-rvdw ["zero" "ra" "sp" "gp" "tp" "t0" "t1" "t2" "s0" "s1" "a0" "a1" "a2" "a3" "a4" "a5" "a6" "a7"
+            "s2" "s3" "s4" "s5" "s6" "s7" "s8" "s9" "s10" "s11" "t3" "t4" "t5" "t6"]
+   gf-rvfdw ["ft0" "ft1" "ft2" "ft3" "ft4" "ft5" "ft6" "ft7" "fs0" "fs1" "fa0" "fa1" "fa2" "fa3" "fa4" "fa5" "fa6" "fa7"
+             "fs2" "fs3" "fs4" "fs5" "fs6" "fs7" "fs8" "fs9" "fs10" "fs11" "ft8" "ft9" "ft10" "ft11"]
+   (gf-ix l s) ((: (g i) (? (i >= #l) -1 (l i = s) i (g (i + 1)))) 0)
+   ; a register by number or by the isa's name -> its dwarf number
+   (gf-dwreg tgt s0)
+    (: s (starts? s0 "%" ? (snip s0 1 #s0) s0)
+       (num t) (xa-allof? t digit? 0 ? (gdecv t) -1)
+       (pre ps) (foldl (\ a p (a >= 0 || !(starts? s p) ? a (num (snip s #p #s)))) -1 ps)
+       (or a b) (a >= 0 ? a b)
+       (off k v) (v >= 0 ? (k + v) -1)
+       n (? (tgt = 'x64) (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
+            (tgt = 'a64) (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
+            (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
+       r (or (num s) n)
+       (r >= 0 ? r (scare 'gas-cfi s0)))
+   ; a slot's offset over the data factor, which divides it
+   (gf-cffac tgt o) (gf-cfdf tgt @ d (o % d = 0 ? (o // d) (scare 'gas-cfi o)))
+   ; a directive's bytes and the cfa state after it, [bytes cs]
+   (gf-cfop tgt mn xs cs)
+    (@ cs [cr co sv]
+       (: (r i) (gf-dwreg tgt (xs i))
+          (n i) (gimm (gtoks (xs i)))
+          (u v) (gf-leb v 0)
+          (sl v) (gf-leb v 1)
+          (fac o) (gf-cffac tgt o)
+          (off a o) (fac o @ f (? (f >= 0 && a < 64) ((128 + a) . u f) (f >= 0) ([5] + u a + u f) ([17] + u a + sl f)))
+          (cfo o) [(o >= 0 ? (14 . u o) (19 . sl (fac o))) [cr o sv]]
+          (mn @ ".cfi_def_cfa" (: a (r 0) o (n 1) [(o >= 0 ? ([12] + u a + u o) ([18] + u a + sl (fac o))) [a o sv]])
+                ".cfi_def_cfa_register" (r 0 @ a [(13 . u a) [a co sv]])
+                ".cfi_def_cfa_offset" (cfo (n 0))
+                ".cfi_adjust_cfa_offset" (cfo (co + n 0))
+                ".cfi_offset" [(off (r 0) (n 1)) cs]
+                ".cfi_rel_offset" [(off (r 0) (n 1 - co)) cs]
+                ".cfi_val_offset" (: a (r 0) f (fac (n 1)) [(f >= 0 ? ([20] + u a + u f) ([21] + u a + sl f)) cs])
+                ".cfi_restore" [(catmap (k \ (r k @ a (a < 64 ? [(192 + a)] (6 . u a)))) ^#xs) cs]
+                ".cfi_undefined" [(catmap (k \ (7 . u (r k))) ^#xs) cs]
+                ".cfi_same_value" [(8 . u (r 0)) cs]
+                ".cfi_register" [([9] + u (r 0) + u (r 1)) cs]
+                ".cfi_remember_state" [[10] [cr co ([cr co] . sv)]]
+                ".cfi_restore_state" (two? sv ? [[11] [<<sv <><sv >sv]] (scare 'gas-cfi mn))
+                ".cfi_escape" [(map (x \ (gimm (gtoks x) & 255)) xs) cs]
+                (".cfi_window_save" || ".cfi_negate_ra_state") [[45] cs]
+                _ (scare 'gas-directive mn))))
+   ; a directive's words, split at blanks and commas, a quoted one unquoted -> (text quoted?)
+   (gf-words s)
+    (: n #s
+       (str i acc) (? (i >= n) [i acc] (s i = 92) (str (i + 2) (acc + string (s (i + 1)))) (s i = 34) [(i + 1) acc]
+                      (str (i + 1) (acc + string (s i))))
+       (go i acc) (? (i >= n) (rev acc)
+                     (elem (s i) [32 9 44]) (go (i + 1) acc)
+                     (s i = 34) (str (i + 1) "" @ [j t] (go j ([t 1] . acc)))
+                     (: j ((: (g j) (j < n && nelem (s j) [32 9 44 34] ? (g (j + 1)) j)) i)
+                        (go j ([(snip s i j) 0] . acc))))
+       (go 0 ()))
    ; does gas-text read it whole: instructions, and labels on lines of their own
    (gas-plain? tgt src)
     (all (l \ (: s (xa-trim l) c (gf-labat s)
@@ -2159,6 +2231,7 @@
        lits {}                                      ; section -> its pool waiting, [label width expr] latest first
        lc {}                                        ; N -> how many `N:` so far
        sx {}                                        ; a .set over labels -> its tokens
+       lsec {}                                      ; a .loc's label -> the section it lays in
        (rl n d) (pfx + show (glabel n (d = 102 ? (1 + peep lc n 0) (peep lc n 0))))
        (row nm td) (two? (secs nm) ? 0
                       (pin st 'order (nm . (st 'order)), pin secs nm [<td <>td ()]))
@@ -2166,7 +2239,7 @@
                     (pin secs nm [<r <>r (revcat fs <>>r)]))
        (flush _) (st 'run @ r
                     (two? r ? (xa-join "\n" (rev r) @ t
-                                 (pin st 'run (), emit (gx86? tgt ? (map jxsite (gx-exactm (st 'md) tgt t)) (gas-text tgt t))))
+                                 (pin st 'run (), emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt ((peep st 'syn 0 ? intel-read att-read) t))) (gas-text tgt t))))
                        0))
        ; a 'jx's site, a name settle's offsets keep
        (jxsite f) (two? f && <f = 'jx ?
@@ -2198,6 +2271,9 @@
        (num e) (gimm (gtoks e))
        ; an align's fill byte, when one is named (.balign 4,,3 names none)
        (gf-fill xs) (two? >xs && 0 < #(xa-trim <>xs) ? [(num <>xs & 255)] ())
+       ; and its most bytes to skip (.p2align 4,,10): past it, no pad
+       (gf-al n xs) (: f (gf-fill xs)
+                       (two? >>xs && 0 < #(xa-trim (xs 2)) ? ['align n (two? f ? <f ()) (num (xs 2))] (['align n] + f)))
        ; .org label+k (or k from the section's start): zeros up to it, over data laid since
        (org e)
         (gtoks e @ ts
@@ -2239,6 +2315,57 @@
        (wx ts w) (: k (peep st 'wxs 0) here (pfx + ".Lwx" + show k)
                     (pin st 'wxs (k + 1),
                      ['wordx (map (t \ (t @ ('lref n d) ['sym (rl n d)] ('sym ".") ['sym here] _ t)) ts) w here]))
+       ; .cfi_: a label here and its bytes, the advance between two laid once obj.l knows where they
+       ; land. the open frame is st 'cfi, [start rows cs], rows latest first; outside one (an inline
+       ; asm's, in its compiler's frame) a directive lays nothing
+       (cfl _) (: k (peep st 'cfis 0) l (pfx + ".Lcfi" + show k)
+                  (pin st 'cfis (k + 1), emit [['label (name l)]], l))
+       (cfi mn rest)
+        (: xs (filter (x \ 0 < #x) (map xa-trim (xa-oplist rest))) f (peep st 'cfi ())
+           (? !(gf-cfi? tgt) 0
+              (mn = ".cfi_sections") (pin st 'cfsec (map xa-unquote xs))
+              (mn = ".cfi_startproc")
+               (? (two? f) (scare 'gas-cfi mn)
+                  (two? xs) (scare 'gas-directive (mn + " " + rest))   ; simple: a CIE of its own
+                  (pin st 'cfi [(cfl 0) () (gf-cfa0 tgt)]))
+              ; no personality and no lsda, as 255 says
+              (elem mn '(".cfi_personality" ".cfi_lsda")) (two? xs && num <xs = 255 ? 0 (scare 'gas-directive mn))
+              (atom? f) 0
+              (mn = ".cfi_endproc") (pin st 'fdes ([<f (cfl 0) (rev <>f)] . peep st 'fdes ()), pin st 'cfi ())
+              (gf-cfop tgt mn xs (f 2) @ [bs cs] (pin st 'cfi [<f ([(cfl 0) bs] . <>f) cs]))))
+       ; .file N [dir] name: a line table's file, N 0 the unit's own; .file name alone names the object
+       (lfile rest)
+        (: ws (gf-words rest) qs (map cap (filter (w \ w 1) >ws))
+           (? (atom? ws || <ws 1) 0
+              (nelem "md5" (map cap ws) && 0 < #qs && #qs < 3)
+               (pin st 'lfiles ([(gdecv <<ws) (#qs = 2 ? <qs "") (qs (#qs - 1))] . peep st 'lfiles ()))
+              (scare 'gas-directive (".file " + rest))))
+       ; .loc file line [col] [is_stmt v] [isa v] [discriminator v] [view v] [prologue_end] ..: its
+       ; row [label file line col stmt disc pe eb isa], the label laid where the next instruction or
+       ; .loc is, in that one's section, or here when it names a view, as gas places it; is_stmt and
+       ; isa hold for the rows after.
+       ; a view's name reads as its number once layout holds
+       (lpend _) (peep st 'lpend () @ l (string? l ? (flush 0, emit [['label (name l)]], pin st 'lpend (), pin lsec l (st 'cur)) 0))
+       (lloc rest)
+        (: ws (map cap (gf-words rest)) c? (2 < #ws && xa-allof? (ws 2) digit? 0)
+           k (peep st 'locs 0) l (pfx + ".Lloc" + show k)
+           (opt os r)
+            (? (atom? os) r
+               (<os @ "is_stmt" (opt >>os (pin r 4 (gdecv <>os)))
+                      "isa" (opt >>os (pin r 8 (gdecv <>os)))
+                      "discriminator" (opt >>os (pin r 5 (gdecv <>os)))
+                      "view" (opt >>os (pin r 9 <>os))
+                      "prologue_end" (opt >os (pin r 6 1))
+                      "epilogue_begin" (opt >os (pin r 7 1))
+                      "basic_block" (opt >os r)
+                      _ (scare 'gas-directive (".loc " + rest))))
+           sk (peep st 'lsticky [1 0])
+           r (opt (drop (c? ? 3 2) ws) {4 (sk 0) 8 (sk 1) 5 0 6 0 7 0 9 ""})
+           (lpend 0, pin st 'locs (k + 1), pin st 'lpend l,
+            pin st 'lsticky [(r 4) (r 8)],
+            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8)] . peep st 'lrows ()),
+            pin st 'views ([(xa-allof? (r 9) digit? 0 || starts? (r 9) "-" ? "" (r 9)) l] . peep st 'views ()),
+            (r 9 = "" ? 0 (lpend 0))))
        (dir mn rest)
         (: xs (xa-oplist rest) w (gf-width tgt mn)
            (? (0 < w)
@@ -2246,13 +2373,16 @@
                (emit (rev (foldl (\ acc f (<f = 'raw && two? acc && <<acc = 'raw ?   ; neighbouring words lay as one raw
                                               (['raw (<><acc + <>f)] . >acc) (f . acc)))
                                  ()
-                                 (map (e \ (gtoks e @ ts
+                                 (map (e \ (xa-trim e @
+                                             ; a thread-local's offset in its block, as -g's locations name it
+                                             (s + "@dtpoff") (tgt = 'x64 && elem w '(4 8) ? ['raw [['fix w ['elf (w = 4 ? 21 17)] (name s) 0]]] (scare 'gas-data e))
+                                             _ (gtoks e @ ts
                                               (1 < #(filter (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts) &&
                                                !(any (t \ t = ['sym "."]) ts) || any (t \ <t = 'sym && sxn <>t) ts ? (wx ts w)
                                                  ; ..and one over `.` no fix carries, `(sym - .) / 8`
                                                  (trap (e \ ['raw (gf-word tgt w e rl)]) e
                                                        (\ a b (a = 'gas-data && any (t \ t = ['sym "."]) ts && any (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts ?
-                                                                  (wx ts w) (scare a b)))))))
+                                                                  (wx ts w) (scare a b))))))))
                                       xs))))
               ; a LEB128: a constant's bytes, else ('lebx toks signed n) waits like a .skip, n its length so far
               (elem mn '(".uleb128" ".sleb128"))
@@ -2295,9 +2425,9 @@
               ; what the pre-pass left: an alias, or a value over labels only .size reads. the
               ; kernel's SYM_END sizes f by `.set .L__sym_size_f, .-f`: f's end label lays here
               (elem mn '(".set" ".equ"))
-               (: v (cats (split " " (xa-trim <>xs)))
+               (: v (xa-unquote (cats (split " " (xa-trim <>xs))))
                   (? (gf-ident? v) (pin st 'alias ([(xa-unquote <xs) (xa-unquote <>xs)] . peep st 'alias ()))
-                     (starts? (xa-unquote <xs) ".L__sym_size_" && starts? v ".-") (emit [['label (fn-end (snip v 2 #v))]])
+                     (starts? (xa-unquote <xs) ".L__sym_size_" && starts? v ".-") (emit [['label (fn-end (xa-unquote (snip v 2 #v)))]])
                      ; over labels: its tokens, `.` a label here, for the words laid once layout holds
                      (any (t \ <t = 'lref || <t = 'sym) (gtoks <>xs))
                       (: k (peep st 'sxs 0) here (pfx + ".Lset" + show k)
@@ -2308,20 +2438,28 @@
               ; exported, and bound weak: a strong definition elsewhere wins
               (mn = ".weak") (map xa-unquote xs @ ws (pin st 'globl (rev ws + st 'globl), pin st 'weak (ws + peep st 'weak ())))
               (mn = ".local") (pin st 'local (map xa-unquote xs + peep st 'local ()))
-              ; a common symbol: its zeros in .bss at its alignment, and exported unless .local said
-              (elem mn '(".comm" ".lcomm"))
+              ; a common symbol exported: shn_common for the link to place, aligned to its size's
+              ; power of two up to 16 unless given
+              (mn = ".comm" && (nelem (xa-unquote <xs) (st 'local)))
                (: nm (xa-unquote <xs) sz (num <>xs)
-                  al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
+                  al (two? >>xs ? (num <>>xs) (: (p2 k) (k < 16 && k < sz ? (p2 (k * 2)) k) (p2 1)))
+                  (pin st 'comm ([nm sz al] . peep st 'comm ())))
+              ; a local one: its zeros at its alignment in .bss's subsection 1, after the section's
+              ; own, as gas allocates it, an object of its size; unaligned unless given, but .lcomm's
+              ; to its size's power of two up to 16
+              (elem mn '(".comm" ".lcomm"))
+               (: nm (xa-unquote <xs) sz (num <>xs) sb (".bss" + string 1 + "1")
+                  al (? (two? >>xs) (num <>>xs) (mn = ".comm") 1 (: (p2 k) (k < 16 && k * 2 <= sz ? (p2 (k * 2)) k) (p2 1)))
                   c (st 'cur) pv (st 'prev)
-                  (goto ".bss" (gf-dflt ".bss"),
-                   emit [['align al]], pin labs nm ".bss", emit [['label (name nm)]],
+                  (goto sb (gf-dflt ".bss"),
+                   emit [['align al]], pin labs nm sb, emit [['label (name nm)] ['label (fn-obj nm)]],
+                   pin st 'sizes ([nm sz] . peep st 'sizes ()),
                    raw (map (i \ 0) ^sz),
-                   pins st 'cur c 'prev pv,
-                   mn = ".comm" && (nelem nm (st 'local)) ? (pin st 'globl (nm . st 'globl)) 0))
+                   pins st 'cur c 'prev pv))
               ; a fill named (.balign 16, 0x90) is laid as asked, not as nops
-              (mn = ".balign") (emit [(['align (num <xs)] + gf-fill xs)])
-              (mn = ".p2align") (emit [(['align (1 << num <xs)] + gf-fill xs)])
-              (mn = ".align") (emit [(['align (gx86? tgt ? (num <xs) (1 << num <xs))] + gf-fill xs)])   ; bytes on x86, a power elsewhere
+              (mn = ".balign") (emit [(gf-al (num <xs) xs)])
+              (mn = ".p2align") (emit [(gf-al (1 << num <xs) xs)])
+              (mn = ".align") (emit [(gf-al (gx86? tgt ? (num <xs) (1 << num <xs)) xs)])   ; bytes on x86, a power elsewhere
               (elem mn '(".section" ".pushsection"))
                (gf-sect xs @ d
                   (mn = ".pushsection" ? (pin st 'stk ([(st 'cur) (st 'prev)] . (st 'stk))) 0,
@@ -2369,8 +2507,19 @@
               (mn = ".holoabs") (pin st 'abs ([(xa-unquote <xs) (num <>xs)] . peep st 'abs ()))
               (elem mn '(".hidden" ".protected" ".internal"))
                (pin st 'vis (map (n \ [(xa-unquote (xa-trim n)) (mn @ ".hidden" 2 ".protected" 3 1)]) xs + peep st 'vis ()))
-              ; what a static link never reads: unwind rows
-              (elem mn '(".file" ".ident" ".thumb_func") || starts? mn ".cfi_") 0
+              (starts? mn ".cfi_") (cfi mn rest)
+              ; .file "name": the object's stt_file symbol
+              (mn = ".file" && starts? (xa-trim rest) "\"") (peep st 'fname () @ f (string? f ? 0 (pin st 'fname (xa-unquote (xa-trim rest)))))
+              (mn = ".file" && gf-cfi? tgt) (lfile rest)
+              ; .ident "text": a merging string in .comment, after the leading empty one
+              (mn = ".ident")
+               (: c (st 'cur) pv (st 'prev)
+                  (goto ".comment" [1 (48 | 1 << 32)],
+                   (peep st 'ident 0 ? 0 (pin st 'ident 1, raw [0])),
+                   raw (catall (gf-strs (xa-trim rest)) + [0]),
+                   pins st 'cur c 'prev pv))
+              (mn = ".loc" && gf-cfi? tgt) (lloc rest)
+              (elem mn '(".file" ".thumb_func")) 0
               ; gas takes every undefined name as external already
               (mn = ".extern") 0
               ; the ISA a line may use: every one this reader knows, always
@@ -2379,13 +2528,17 @@
               (elem mn '(".code16" ".code16gcc" ".code32" ".code64"))
                (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16)) (scare 'gas-directive mn))
               (elem mn '(".ltorg" ".pool")) (pool (st 'cur))
+              ; the x86 syntax the lines after it are in
+              (elem mn '(".intel_syntax" ".att_syntax"))
+               (gx86? tgt && elem (xa-trim rest) ["" (mn = ".att_syntax" ? "prefix" "noprefix")]
+                ? (pin st 'syn (mn = ".intel_syntax")) (scare 'gas-directive (mn + " " + rest)))
               (scare 'gas-directive mn)))
        (line s0)
         (xa-trim s0 @ s
            (0 = #s ? 0
               (gf-labat s @ c
                  (? (0 <= c)
-                    (xa-trim (snip s 0 c) @ l
+                    (xa-unquote (xa-trim (snip s 0 c)) @ l
                        (flush 0,
                         xa-allof? l digit? 0 ?
                           (: n (gdecv l) k (1 + peep lc n 0) (pin lc n k,
@@ -2394,9 +2547,10 @@
                         line (snip s (c + 1) #s)))
                     (s 0 = 46) (flush 0, gf-dsplit s @ d (dir <d <>d))
                     (lit (gf-lsub s rl) @ t
-                       (gf-ldiff? tgt t || (tgt = 'a64 && any (k \ <k = 'sym && sxn <>k) (gtoks t)) ?
-                          (flush 0, emit [['insx t]])
-                          (dline t @ fs (two? fs ? (flush 0, emit fs) (pin st 'run (t . (st 'run)))))))))))
+                       (lpend 0,
+                        (gf-ldiff? tgt t || (tgt = 'a64 && any (k \ <k = 'sym && sxn <>k) (gtoks t)) ?
+                           (flush 0, emit [['insx t]])
+                           (dline t @ fs (two? fs ? (flush 0, emit fs) (pin st 'run (t . (st 'run))))))))))))
        ; an x86 operand over two labels, `$(a - b)` or `(a - b)(%reg)`, which no instruction
        ; lays alone: laid over a sentinel, its four bytes then wait like a word (a 'wordx). () when not one
        (dcut o) (? (0 < #o && o 0 = 36) ["$" (snip o 1 #o) ""]
@@ -2406,7 +2560,7 @@
        (dline t)
         (: os (xa-ops (xa-rest t)) c (foldl (\ a o (two? a ? a (dcut o @ d (two? d && diff? (d 1) ? d ())))) () os)
            (sent bs) ((: (g j) (? (j + 4 > #bs) () (snip bs j (j + 4) = [120 86 52 18]) j (g (j + 1)))) 0)
-           (? (!(gx86? tgt) || atom? c) ()
+           (? (!(gx86? tgt) || peep st 'syn 0 || atom? c) ()
               (trap (_ \ (gx-exactm (st 'md) tgt t)) 0 (\ _ _ ()) @ ok
                  ; an immediate read as one name is no constant: push takes `a-b` whole
                  (two? ok && !(c 0 = "$" && any (f \ <f != 'raw || !(all charm? <>f)) ok) ? ()
@@ -2436,13 +2590,23 @@
        sxn (foldl (\ t l (xa-trim l @ u
                             (0 < #u && u 0 = 46 ?
                                (gf-dsplit u @ (mn r) (xa-oplist r @ xs
-                                  (elem mn '(".set" ".equ")) && two? >xs && !(gf-ident? (xa-trim <>xs))
+                                  (elem mn '(".set" ".equ")) && two? >xs && !(gf-ident? (xa-unquote (xa-trim <>xs)))
                                    && !(starts? (xa-unquote <xs) ".L__sym_size_")
                                    && any (k \ <k = 'lref || <k = 'sym) (gtoks <>xs) ? (pin t (xa-trim <xs) 1) t))
                                t)))
                   {} ls)
+       ; ..and a .loc's view name, a number once layout holds
+       _ (foldl (\ _ l (xa-trim l @ u
+                          (starts? u ".loc" && 4 < #u && elem (u 4) [32 9] ?
+                             (: ws (map cap (gf-words (snip u 4 #u))) i (gf-ix ws "view") v (i >= 0 && i + 1 < #ws ? (ws (i + 1)) "")
+                                (0 < #v && !(xa-allof? v digit? 0 || starts? v "-") ? (pin sxn v 1) 0))
+                             0)))
+                0 ls)
        _ (foldl (\ _ x (line x)) 0 ls)
        _ (flush 0)
+       _ (two? (peep st 'cfi ()) ? (scare 'gas-cfi ".cfi_startproc") 0)
+       ; a .loc nothing follows lays no row
+       _ (peep st 'lpend () @ l (string? l ? (pin st 'lrows (filter (r \ <r != l) (st 'lrows)), pin st 'views (filter (v \ v 1 != l) (st 'views))) 0))
        _ (foldl (\ _ nm (pool nm)) 0 (rev (st 'order)))      ; each pool still waiting ends its section
        ; each subsection after its section's own forms, in number order; a function's home has no
        ; tail of its own, so its subsections go to hsub, the section the function lands in
@@ -2457,7 +2621,7 @@
        ; offsets in place, again until the sizes hold; then it lays its fill
        (width l) (foldl (\ a x (a + (? (string? x) #x (two? x) (x 1) 1))) 0 l)
        (noms x t) (? (nom? x) (pin t x 1) (atom? x) t (noms >x (noms <x t)))
-       (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) ((<>f - off % <>f) % <>f) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
+       (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) (: k ((<>f - off % <>f) % <>f) (charm? (f 3) && k > f 3 ? 0 k)) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
                          (width (holo-bytes-open tgt [f] (noms f {}))))
        ; label -> its offset, each section's shifted by k times its own large stride
        (offs k) (: t {} si {'i 1}
@@ -2470,7 +2634,15 @@
                                                                   0 (rev <>>(secs nm)),
                                                             0)))
                           0 (st 'order),
+                    views t,
                     t))
+       ; a .loc's view: 0 where its address moved on since the last .loc in its section, else one
+       ; more; a view's name reads as it
+       (views t) (: last {}
+                    (foldl (\ _ e (@ e [v l] (: o (t l) s (lsec l) p (peep last s ())
+                                                  n (two? p && <p = o ? (<>p + 1) 0)
+                                                  (pin last s [o n], v = "" ? 0 (pin t v n)))))
+                           0 (rev (peep st 'views ()))))
        ; a .set name reads as its tokens, to a depth
        (sxp ts n) (n > 8 ? ts (catmap (k \ (k @ ('sym s) (two? (sx s) ? ([['ch 40]] + sxp (sx s) (n + 1) + [['ch 41]]) [k]) _ [k])) ts))
        (ev f t) (gimm (map (k \ (k @ ('sym s) (peep t s () @ v (charm? v ? ['num v] (scare 'gas-skip s)))
@@ -2501,15 +2673,39 @@
            t (offs 0) t1 (offs 1)
            ; a short jump grows once its label leaves rel8's reach (another section lies a stride
            ; off), this text, or turns global; a short immediate once its value leaves imm8 or is
-           ; no constant. neither shrinks, and neither is asked until the pads hold
-           (grow f) (t1 (show (f 2)) @ d (charm? d && (nelem (show (f 2)) (st 'globl)) && fits8 (d - (t1 (f 6) + 2)) ? [f]
-                                           (pin ch 'g 1, [[(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)]])))
+           ; no constant. neither shrinks, and neither is asked until the pads hold.
+           ; a jump no label here can end is long from the first layout, as gas lays it; the rest
+           ; are asked in order, a section at a time: s the bytes grown ahead this pass, a label
+           ; behind at its new place, one ahead moved by s, or past a pad left where it was, and a
+           ; jump now beyond it waits a pass
+           (near? f) (: lb (show (f 2)) tl (t lb)
+                        (charm? tl && charm? (t1 lb) && t1 lb - t1 (f 6) = tl - t (f 6) && nelem lb (st 'globl)))
+           (long f) [(f 0) (f 1) (f 2) (f 3) (f 4) (f 4) (f 6) (f 7)]
+           (far _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (map (f \ (two? f && <f = 'jx && f 5 = 2 && !(near? f) ? (pin ch 'g 1, long f) f)) <>>r)])))
+                          0 (st 'order))
+           (walk nm)
+            (: fs (rev <>>(secs nm)) nl {}
+               al (: (go l off acc) (atom? l ? acc
+                                       (go >l (off + fsz <l off) (elem <(<l) '(align dalign) ? (off . acc) acc)))
+                     (go fs 0 ()))
+               (go l off s acc)
+                (atom? l ? acc
+                   (: f <l z (fsz f off)
+                      (? (<f = 'label) (pin nl (show (f 1)) (off + s), go >l (off + z) s (f . acc))
+                         (elem <f '(align dalign)) (go >l (off + z) (s + fsz f (off + s) - z) (f . acc))
+                         (<f = 'jx && f 5 = 2)
+                          (: lb (show (f 2)) tl (t lb) b (peep nl lb ())
+                             pad (!(charm? b) && charm? tl && any (p \ off < p && p <= tl) al)
+                             tg (charm? b ? b (charm? tl ? (pad ? tl (tl + s)) 0))
+                             (near? f && (pad && tg < off + s || fits8 (tg - (off + s + 2))) ?
+                                (go >l (off + z) s (f . acc))
+                                (pin ch 'g 1, go >l (off + z) (s + f 4 - 2) (long f . acc))))
+                         (<f = 'imx) (go >l (off + z) s (grim f + acc))     ; grim answers stored order, reversed
+                         (go >l (off + z) s (f . acc)))))
+               (go fs 0 0 ()))
            (grim f) (trap (_ \ (fits8 (skv f t))) 0 (\ _ _ 0) @ ok
                        (ok ? [f] (pin ch 'g 1, [['wordx (f 1) (f 5) (f 6)] ['raw (snip (f 2) 0 (f 3) + [(f 4)] + snip (f 2) (f 3 + 1) #(f 2))]])))
-           (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (catmap (f \ (? (two? f && <f = 'jx && f 5 = 2) (grow f)
-                                                                                     (two? f && <f = 'imx) (grim f)
-                                                                                     [f])) <>>r)])))
-                            0 (st 'order))
+           (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (walk nm)]))) 0 (st 'order))
            (again _) (n > 64 ? (scare 'gas-skip-settle src) (settle (n + 1)))
            (foldl (\ _ nm (: r (secs nm)
                              fs (map (f \ (? (skip? f)
@@ -2523,6 +2719,7 @@
                              (pin secs nm [<r <>r fs])))
                   0 (st 'order),
             (? (ch 'c) (again 0)                       ; a chain of pads settles one a pass
+               (!(st 'far) && (pin st 'far 1, far 0, peep ch 'g 0)) (again 0)
                (grows 0, peep ch 'g 0) (again 0)
                (two? (ch 'back)) (scare 'gas-org-back (ch 'back))
                0)))
@@ -2632,13 +2829,22 @@
        habn (map cap (st 'abs)) xaln (map cap (st 'xal))
        hund (filter (l \ !(string? (labs l) || elem l habn || elem l xaln || elem l (st 'weak))) (uniq (rev (st 'globl))))
        hvis (st 'vis)
-       h8 (two? hund || two? hvis)
+       ; ..and a ninth, the .cfi_ frames: [sections frames], each frame [start end rows]; a tenth,
+       ; the line rows: [v5 files rows], files (n dir name), a .loc's row as lloc lays it
+       cfv (peep st 'fdes () @ fs (two? fs ? [(peep st 'cfsec [".eh_frame"]) (rev fs)] ()))
+       lnv (peep st 'lrows () @ rs (two? rs ? [(any (f \ <f = 0) (st 'lfiles)) (sort (peep st 'lfiles ())) (rev rs)] ()))
+       ; ..and an eleventh, [file commons]: the stt_file name or (), each common (name size align)
+       hmv (peep st 'fname () @ f (string? f || two? (peep st 'comm ()) ? [f (rev (peep st 'comm ()))] ()))
+       hcf (two? cfv || two? lnv || two? hmv ? [cfv] ())
+       hln (two? lnv || two? hmv ? [lnv] ())
+       h8 (two? hund || two? hvis || two? hcf)
        ([(filter (r \ two? (r 3) || elem <r (st 'named)) (map sec (rev (st 'order))))
          (filter exec? def) (filter (l \ !(exec? l)) def) (rev (st 'weak))]
         + (peep st 'xal () @ x (two? x || two? habs || two? hsz || h8 ? [(rev x)] ()))
         + (two? habs || two? hsz || h8 ? [habs] ())
         + (two? hsz || h8 ? [hsz] ())
-        + (h8 ? [[hund hvis]] ())))
+        + (h8 ? [[hund hvis]] ())
+        + hcf + hln + (two? hmv ? [hmv] ())))
 
    ;; text -> IR, by target
    (gas-text tgt src)

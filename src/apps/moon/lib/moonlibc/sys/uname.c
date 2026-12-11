@@ -3,7 +3,7 @@
 #include "../impl.h"
 
 /* a kern.* or hw.* string into a field, cut to 64. freebsd's version carries a newline and
- * tabs, which its libc turns to spaces; macos's runs past the field */
+ * tabs, which its libc turns to spaces */
 static void uts_mib(int a, int b, char *out) {
   int mib[2] = { a, b };
   char t[256];

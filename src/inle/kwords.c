@@ -242,6 +242,16 @@ static lvm(lvm_kreap) {
   Sp[0] = r == -EAGAIN ? ZeroPoint : r < 0 ? love_err(g, (int) -r) : putcharm(r);
   love_musttail return Next(1); }
 
+// (kstill pid sig) -- a process ended by a signal (sys.c's kill): 0, or the refusal
+long k_proc_kill(long pid, long sig);
+love_noinline static struct g *k_kstill(struct g *g) {
+  word p = g->sp[0], s = g->sp[1];
+  if (!charmp(p) || !charmp(s)) return g->sp[0] = badarg(g), g;
+  long r = k_proc_kill(getcharm(p), getcharm(s));
+  return g->sp[0] = r < 0 ? love_err(g, (int) -r) : ZeroPoint, g; }
+static lvm(lvm_kstill) {
+  LvmCallp(g, 1, k_kstill) }
+
 // (kpump _): a turn for each process the kernel runs (sys.c's k_proc_pump): 0 none, 1 all
 // waiting on a call, 2 one wants another turn
 long k_proc_pump(void);
@@ -411,6 +421,7 @@ static union u
   nif_kopenpty[] = {{lvm_kopenpty}, {lvm_ret0}},
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
+  nif_kstill[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kstill}, {lvm_ret0}},
   nif_kpump[] = {{lvm_kpump}, {lvm_ret0}};
 
 // knifs, apart from love_nifs: the hosted book must not carry reset, fault, the disk or the
@@ -439,6 +450,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   // where a seat can run them (sys.c)
   {"kproc", {.k = nif_kproc}},
   {"kreap", {.k = nif_kreap}},
+  {"kstill", {.k = nif_kstill}},
   {"kpump", {.k = nif_kpump}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},

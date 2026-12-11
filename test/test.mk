@@ -16,11 +16,11 @@
   test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
   test_objcopy test_playdate test_core test_raw test_raw_a64 test_raw_bake test_raw_rv64 test_love_a64 test_love_rv64 test_love_t32 \
   test_refuzz test_reloc32 test_rtall test_root test_roster test_sfdisk test_rp2040 test_rp2040_board test_rp2350 test_rp2350_board test_nucleo446_board test_microbit_board test_trinkey_board test_nrf52840_board test_teensy41_ram_board test_esp32 test_esp32_board test_esp32s3_board test_esp32c6 test_esp32c6_board test_ch32v203 test_ch32v203_board test_teensy41_board test_rvboot test_sat test_sb test_seat test_seed \
-  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_teensy41 test_t16 \
+  test_dwarf test_dwarfcode test_nestwasm test_seedwasm test_selfhost test_slow test_softfp test_softfp128 test_spin test_stdinbuf test_stdincorpus test_tco0 test_prof test_teensy41 test_t16 \
   test_t32 test_t32sp test_xtensa test_mips test_avr test_avr328p_board test_mips_router test_tools test_uefi test_uefi_a64 test_uefi_stay test_uefi_stay_a64 test_ulp test_uugen \
   test_uuhomgen test_uukind test_uulean test_uumx test_uuproof test_uusplgen test_uuvallaw test_uuwm \
   test_vec test_vi test_virt test_virt_build test_wake test_walkroom test_hashrun test_xfixpoint uuhomgen uukind uumx uusplgen \
-  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet
+  uuvallaw uuwm vmret waits test_gcstress_bake test_kernel_uproc test_web test_wgetnet test_webgl
 
 # the gates' laws read a closure made at run time as compiled when made; test/host/glazehot.l
 # reads the default, a compile at its call past glaze.l's hot-calls
@@ -49,7 +49,7 @@ test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen
 	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
-	test_drv test_hdiff test_ccwarn test_tco0 nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
+	test_drv test_hdiff test_ccwarn test_tco0 test_prof nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
 	test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof \
 	test_fixpoint test_xfixpoint test_raw_bake test_drat test_vec \
 	test_asmops test_dtb test_ffalloc test_rvboot test_elf32 test_objcopy test_distboot test_fat \
@@ -168,13 +168,13 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	 done
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
-$(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld \
+$(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
-$(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld \
+$(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
@@ -188,7 +188,7 @@ test_front: $(ho)/front $(ho)/frontseat
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
-hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/apartment.l test/host/garage.l test/host/shaft.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
+hostnif_tests = test/host/gcpause.l test/host/gcage.l test/host/gcroom.l test/host/gcbudget.l test/host/mop.l test/host/stow.l test/host/deepeq.l test/host/wharf.l test/host/slip.l test/host/cb.l test/host/rune.l test/host/pty.l test/host/loader.l test/host/rdiff.l test/host/run.l test/host/luxui.l test/host/sh.l test/host/pier.l test/host/vi.l test/host/overlay.l test/host/bake.l test/host/rove.l test/host/tty.l test/host/lapiz.l test/host/papel.l test/host/kiosko.l test/host/site.l test/host/sbhttp.l test/host/salt.l test/host/libra.l test/host/clay.l test/host/tls.l test/host/tlsc.l test/host/ssh.l test/host/sshd.l test/host/gz.l test/host/gzc.l test/host/png.l test/host/imgenc.l test/host/jpeg.l test/host/webp.l test/host/pnm.l test/host/bmp.l test/host/qoi.l test/host/im.l test/host/font.l test/host/story.l test/host/design.l test/host/slop.l test/host/score.l test/host/grass.l test/host/grass99.l test/host/wade.l test/host/dusk.l test/host/court.l test/host/saver.l test/host/stones.l test/host/world.l test/host/brush.l test/host/swatch.l test/host/gpu.l test/host/flicker.l test/host/walk.l test/host/gesture.l test/host/mesh.l test/host/lore.l test/host/synth.l test/host/opl.l test/host/ops.l test/host/aplay.l test/host/flac.l test/host/icy.l test/host/ogg.l test/host/mp3.l test/host/opus.l test/host/player.l test/host/hexedit.l test/host/seek.l test/host/ptui.l test/host/mc.l test/host/torrent.l test/host/pom.l test/host/tuner.l test/host/helm.l test/host/wget.l test/host/www.l test/host/smallweb.l test/host/net.l test/host/netstack.l test/host/netsock.l test/host/netduct.l test/host/netstream.l test/host/ed.l test/host/cook.l test/host/x11.l test/host/window.l test/host/lorewin.l test/host/mittywin.l test/host/kitpng.l test/host/bee.l test/host/beeq.l test/host/locks.l test/host/hosts.l test/host/showbig.l test/host/bigprint.l test/host/lovefs.l test/host/droid.l test/host/imgcheck.l test/host/sshkeys.l test/host/uubox.l test/host/uuearly.l test/host/uusound.l
 hostnif_tests += test/host/manifest.l   # the spreadsheet, raised off /love
 hostnif_tests += test/host/thumbkeys.l   # the arm family's questions, by a hand table
 hostnif_tests += test/host/chucho.l   # the mail reader, headless, likewise
@@ -265,6 +265,11 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=64 $m" "glaze-tail: ok" test/glaze-tail.l
 	@echo TEST test/glaze-yield.l "(a native loop yields to a waiting peer, every lane)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-yield: ok" test/glaze-yield.l
+	@echo TEST test/glaze-park.l "(a deep group recursion parks and resumes beside an allocating peer, 384 MB)"
+	@$(gsh) test/gate/run.sh -a hook "env LOVE_BUDGET_MB=384 $m" "glaze-park: ok" test/glaze-park.l
+	@echo TEST test/glaze-callout.l "(the call-out and fold lanes resume, guard and test as the interpreter, hot and eager)"
+	@$(gsh) test/gate/run.sh -a hook "timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
+	@$(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
@@ -272,31 +277,35 @@ test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"
 	@$(gsh) test/gate/glazebench.sh $m $a
 # test_glazefuzz -- 3000 random closures, glazed vs LOVE_NO_GLAZE=1; `fires=` proves work;
-# a budget makes a runaway corpus die ;; oom (peak ~95 MB)
+# a budget makes a runaway corpus die ;; oom (peak ~95 MB). glazed twice: compiled when made, and
+# compiled at a later call through hotcell as a run past the ceiling is (LOVE_GLAZE_HOT=2)
 test_glazefuzz: host
-	@echo TEST test/gate/glazefuzz.l "(glaze differential fuzz: glazed vs interpreted)"
-	@on=out/.gfuzz_on.out; off=out/.gfuzz_off.out; \
-	  LOVE_NO_IMAGE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$on 2>/dev/null \
-	    || { echo "FAIL glazefuzz: the GLAZED run died"; exit 1; }; \
+	@echo TEST test/gate/glazefuzz.l "(glaze differential fuzz: glazed when made and when hot, vs interpreted)"
+	@off=out/.gfuzz_off.out; \
 	  LOVE_NO_IMAGE=1 LOVE_NO_GLAZE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$off 2>/dev/null \
 	    || { echo "FAIL glazefuzz: the INTERPRETED run died"; exit 1; }; \
-	  fon=`sed -n 's/^fires=//p' $$on`; foff=`sed -n 's/^fires=//p' $$off`; \
-	  [ -n "$$fon" ] && [ -n "$$foff" ] \
-	    || { echo "FAIL glazefuzz: no fires= trailer -- a run stopped early"; exit 1; }; \
-	  [ "$$fon" -gt 0 ] \
-	    || { echo "FAIL glazefuzz: the glazed run native-backed NOTHING (fires=0) -- the fuzz proved nothing"; exit 1; }; \
-	  [ "$$foff" -eq 0 ] \
-	    || { echo "FAIL glazefuzz: LOVE_NO_GLAZE=1 still fired (fires=$$foff)"; exit 1; }; \
-	  sed '$$d' $$on > $$on.body; sed '$$d' $$off > $$off.body; \
-	  cmp -s $$on.body $$off.body \
-	    || { echo "FAIL glazefuzz: the glaze DISAGREES with the interpreter"; \
-	         echo "  first differing case:"; \
-	         cmp $$on.body $$off.body 2>&1 | head -1; \
-	         n=`cmp $$on.body $$off.body 2>/dev/null | sed -n 's/.*line \([0-9]*\).*/\1/p'`; \
-	         [ -n "$$n" ] && { echo "  glazed: `sed -n $${n}p $$on.body`"; \
-	                           echo "  interp: `sed -n $${n}p $$off.body`"; }; \
-	         exit 1; }; \
-	  echo "  $$fon closures native-backed, `wc -l < $$on.body` cases, all agree"
+	  foff=`sed -n 's/^fires=//p' $$off`; \
+	  [ "$$foff" = 0 ] || { echo "FAIL glazefuzz: LOVE_NO_GLAZE=1 fired or stopped early (fires=$$foff)"; exit 1; }; \
+	  sed '$$d' $$off > $$off.body; \
+	  for hot in eager 2; do \
+	    on=out/.gfuzz_$$hot.out; \
+	    LOVE_GLAZE_HOT=$$hot LOVE_NO_IMAGE=1 LOVE_BUDGET_MB=400 $m test/gate/glazefuzz.l > $$on 2>/dev/null \
+	      || { echo "FAIL glazefuzz: the GLAZED run died (LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    fon=`sed -n 's/^fires=//p' $$on`; \
+	    [ -n "$$fon" ] || { echo "FAIL glazefuzz: no fires= trailer, the run stopped early (LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    [ "$$fon" -gt 0 ] \
+	      || { echo "FAIL glazefuzz: the glazed run native-backed NOTHING (fires=0, LOVE_GLAZE_HOT=$$hot)"; exit 1; }; \
+	    sed '$$d' $$on > $$on.body; \
+	    cmp -s $$on.body $$off.body \
+	      || { echo "FAIL glazefuzz: the glaze DISAGREES with the interpreter (LOVE_GLAZE_HOT=$$hot)"; \
+	           echo "  first differing case:"; \
+	           cmp $$on.body $$off.body 2>&1 | head -1; \
+	           n=`cmp $$on.body $$off.body 2>/dev/null | sed -n 's/.*line \([0-9]*\).*/\1/p'`; \
+	           [ -n "$$n" ] && { echo "  glazed: `sed -n $${n}p $$on.body`"; \
+	                             echo "  interp: `sed -n $${n}p $$off.body`"; }; \
+	           exit 1; }; \
+	    echo "  LOVE_GLAZE_HOT=$$hot: $$fon closures native-backed, `wc -l < $$on.body` cases, all agree"; \
+	  done
 else
 test_hook:
 	@sh test/gate/skip.sh gate-skip "test_hook: skipped (the hook emits for x64 / a64 / rv64; host arch is $a)"
@@ -441,23 +450,24 @@ test_psnap: $(love0) $(ho)/mooncc0.image $(psnap_legs)
 # the generated headers, dest:source:value:check, written by `make mx` and diffed by test_clay;
 # a refresh is gated by `make test`
 mx_gen = src/love/mx.h:src/love/mx.l:mx-h:mx-ok src/love/kinds.h:src/love/mx.l:kinds-h:mx-ok src/love/nifs.h:src/love/nifs.l:nifs-h:nifs-ok \
-         src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok src/love/love_data.ld:src/love/mx.l:mx-ld:mx-ok \
+         src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok \
          src/love/compress/inf_gen.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run_gen.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st_gen.h:src/love/compress/inf.l:inf-sh:inf-ok \
          src/love/compress/bz_gen.h:src/love/compress/bz.l:bz-h:bz-ok \
          src/love/compress/lz_gen.h:src/love/compress/lz.l:lz-h:lz-ok \
-         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok \
-         src/love/gpark_gen.h:src/love/gpark.l:gpark-h:gpark-ok
+         src/love/mag_gen.h:src/love/mag.l:mag-h:mag-ok
 # the obligations vc.l lays beside the headers, common.mk's uuvc: the corpus reads them out of
 # out/, never the tree, since the carried specs lay them again. love0 lays them, so no lane waits
 # on the bake; test_clay holds love to the same bytes
 uu_gen = $(uuvc_d)/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
          $(uuvc_d)/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/love/mag.l:mag-vc:mag-ok
+# love0's other lays, the Makefile's rules: test_clay holds love to them as to uu_gen's
+l0_gen = out/lib/gpark_gen.h:src/love/gpark.l:gpark-h:gpark-ok out/lib/love_data.ld:src/love/mx.l:mx-ld:mx-ok
 # \# is load-bearing: a bare # in a make variable starts a comment
 mxsplit = d=$${s%%:*}; r=$${s\#*:}; l=$${r%%:*}; r=$${r\#*:}; v=$${r%%:*}; k=$${r\#*:}; o=out/.`basename $$d`
 # the egg lane: the crew in the warm book shadows names these generators use
 mxlay   = LOVE_NO_IMAGE=1 $m -l $$l -e "(: _ (? $$k 0 (quit 1)) _ (puts $$v) (quit 0))"
 mx: host
-	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h src/love/love_data.ld inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h gpark_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l + gpark.l on $m)"
+	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h "(src/love/mx.l + src/love/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o || exit 1; done
 	@for s in $(mx_gen); do $(mxsplit); mv $$o $$d; done
 # each header depends on its table alone ($(m) would close a loop); with no love it stands
@@ -493,20 +503,19 @@ $(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
 	@mkdir -p $(@D)
 	@LOVE_NO_IMAGE= $(love0) src/tools/spec2uu.l > $@.tmp 2> out/.spec2uu.err < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
-src/love/gpark_gen.h: src/love/boot/glaze.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
-test_clay: host $(uuvc)
+test_clay: host $(uuvc) out/lib/gpark_gen.h out/lib/love_data.ld
 	@echo TEST test/gate/clay.l "(clay G1: (cparse (clay-show c)) == c over test/cc)"
 	@$m -l test/gate/clay.l < /dev/null
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d is not what $$l lays -- run: make mx"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@for s in $(uu_gen); do $(mxsplit); $(mxlay) > $$o; \
+	@for s in $(uu_gen) $(l0_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d, love0's lay, is not what $$l lays on $m"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, src/love/love_data.ld, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h, mag_gen.h and gpark_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l and uumagvc.l lay the same on love0 and $m"
-	@for s in $(mx_gen) $(uu_gen); do $(mxsplit); rm -f $$o; done
+	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h and mag_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark_gen.h and love_data.ld lay the same on love0 and $m"
+	@for s in $(mx_gen) $(uu_gen) $(l0_gen); do $(mxsplit); rm -f $$o; done
 	@echo TEST test/gate/clayeq.l "(moon-uu rung 1: mooncc's parse of gz.c, bz2.c, xz.c and num.c holds the clay vc.l laid)"
 	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf_gen.h" "inf_run_gen.h" "inf_st_gen.h"] inf-specs)' < /dev/null
 	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz_gen.h"] bz-specs)' < /dev/null
@@ -558,7 +567,7 @@ gate_hm += test_reloc32
 # test_rtall -- every header name links on every carried isa, from the carried archive alone
 gate_hm += test_rtall
 # every love C file and moonlibc by mooncc, the system linker binding; opt-in, x64 only
-test_selfhost: host $(uuvc)
+test_selfhost: host $(uuvc) out/lib/love_data.ld
 	@echo TEST $(ho)/love-selfhost
 	@$(raw_env) $(gsh) test/gate/selfhost.sh $(ho) $m $t
 # the gcc-free fixpoint: test_selfhost plus our libc, lm.c, sys.o and linker. raw_env is shared
@@ -572,6 +581,11 @@ test_tco0: host $(love0) $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory tco=0 host
 	@$(MAKE) --no-print-directory tco=0 test_host
 	@echo "test_tco0: the trampoline builds, bakes and passes the host corpus"
+# test_prof -- make prof=1's sampler: its ev names threads, LOVE_PROF reports them, the real
+# love carries neither. its own tree, out/profile
+test_prof: host
+	@$(MAKE) --no-print-directory prof=1 host
+	@$(gsh) test/gate/prof.sh out/profile/love $(ho)/love $(ho)
 # test_hdiff -- gcc and clang each link the whole vm at tco=1: build, answer, quick suite, ret-free
 gate_cc += test_hdiff
 # test_ccwarn -- gcc and clang build love0 and the vm with -Werror
@@ -635,18 +649,12 @@ test_fat: dist-fat
 # one binary answers every kernel alike, on a bee host with cap freebsd-x64/netbsd-x64 (-a64, -rv64,
 # -arm, -i386 likewise) or dragonfly-x64 (or FBSD_SSH/NBSD_SSH/DFLY_SSH); skips without. FBSD_SEED=1/NBSD_SEED=1
 # adds `love seed` there
-.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386 test_macos test_macos_love
+.PHONY: test_dragonfly test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386
 # test_OS_ISA: the local half under qemu-user; rv64 hosts are riscv64 guests (the doors are each
 # kernel's number register: linux a7, freebsd t0, netbsd t6), arm and i386 the 64-bit boxes' 32-bit lanes
 test_freebsd test_netbsd test_freebsd_a64 test_netbsd_a64 test_freebsd_rv64 test_netbsd_rv64 test_dragonfly \
 test_freebsd_t32 test_netbsd_t32 test_freebsd_i386 test_netbsd_i386: host $(love0) $(ho)/mooncc0.image
 	@$(gsh) test/gate/osbox.sh $(ho) $(love0) $(subst _, ,$(@:test_%=%))
-# macos: a mach-o for the box (cap macos-x64) beside each leg's ELF, the two answering alike
-test_macos: host $(love0) $(ho)/mooncc0.image
-	@$(gsh) test/gate/osbox.sh $(ho) $(love0) macos x64
-# love itself there: linked here as a mach-o, baked and run on the box
-test_macos_love: host $(ho)/love-macos.raw $(ho)/.dist-cat.l
-	@$(gsh) test/gate/maclove.sh $(ho)
 # test_raw_bake -- the mooncc PIE bakes and wakes its own image; x64 only, opt-in
 test_raw_bake: test_raw $(uuvc)
 	@sh test/gate/raw-bake.sh $(ho) $t
@@ -912,7 +920,6 @@ test_holo: host
 	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
 	@cat test/00-init.l test/law/ld.l | $(gsh) test/gate/run.sh ld "$m" "test/law/ld:"
 	@cat test/00-init.l test/law/ldgc.l | $(gsh) test/gate/run.sh ldgc "$m" "test/law/ldgc:"
-	@$(gsh) test/gate/machobind.sh "$m"
 	@$(gsh) test/gate/beorder.sh $m $(ho)
 # the x86-64 assembler (dialect.l's lay over x64.l's table): goldens from /usr/bin/as; asrefuse, dialect, decode, objdump, the x86-64,
 # riscv and aarch64 tables both ways (x64codec, rvcodec, a64codec) and gas reading each of the
@@ -1464,9 +1471,34 @@ test_holowasm: host
 	@$(gsh) test/gate/wasmsw.sh $(ho) $m $(NODE)
 	@echo TEST test/gate/nofp.sh "(printf's float door)"
 	@$(gsh) test/gate/nofp.sh $(ho) $m $(NODE)
+	@echo TEST test/gate/mem32.sh "(a 32-bit memory under -mmemory32)"
+	@$(gsh) test/gate/mem32.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
 	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
+endif
+
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
+# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
+CHROMIUM ?= $(chromium_at)
+test_webgl: host
+ifneq ($(and $(NODE),$(CHROMIUM)),)
+	@$(MAKE) -s wasm
+	@echo TEST test/gate/webgl.l "(chromium: lore's gpu on webgl 2, aboard the page's machine)"
+	@$(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl.log 2>&1 || { tail -30 $(ko)/wasm/webgl.log; echo "FAIL test_webgl"; exit 1; }
+	@grep -a "gpu: drawn" $(ko)/wasm/webgl.log
+	@grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl.log
+	@echo TEST test/gate/webgl.l "(chromium on the box's gpu: glass in one draw, where the gpu has two colours)"
+	@WEBGL_ANGLE=vulkan $(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
+	   > $(ko)/wasm/webgl-gpu.log 2>&1 || { tail -30 $(ko)/wasm/webgl-gpu.log; echo "FAIL test_webgl (gpu)"; exit 1; }
+	@h=`grep -a "^gpu: how" $(ko)/wasm/webgl-gpu.log`; echo "$$h"; case "$$h" in \
+	   *"triangle at a time"*) case "$$h" in *SwiftShader*|*llvmpipe*) echo "test_webgl: no gpu here, its leg drew in software";; \
+	                            *) echo "FAIL test_webgl: a gpu, its glass a triangle at a time"; exit 1;; esac;; \
+	   *"gpu: how none"*) echo "test_webgl: no gpu here";; esac
+else
+	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif
 
 # --- the two binary-shape gates, both skipping when their tool is absent ---
