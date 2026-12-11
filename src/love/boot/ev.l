@@ -287,13 +287,15 @@
   (alpha x frs c) (?
    (atom? x) x
    (<x == '\) (atom? >>x ? x (: r (lp x) b (alpha >r frs c) (b == >r ? x ('\ . <r + [b]))))
-   (<x == ':) (: o1 (peep c 'orig ())
+   (<x == ':) (: o1 (peep c 'orig ()) ns (ln >x) cs (filter (n \ #(filter (m \ m == n) ns) > 1) ns)
                  ; a let reads a row where its text does, and where a cell of its holds the row as its old
                  ; spelling: the cell's thunk reads it there
-                 im (catmap (f \ any (s \ apocc s >x || any (n \ apo n o1 == s) (ln >x)) <f ? (f 1) ()) frs)
+                 im (catmap (f \ any (s \ apocc s >x || any (n \ apo n o1 == s) cs) <f ? (f 1) ()) frs)
                  r (two? im ? (lapart >x im) (>x . ()))
                  o0 (peep c 'orig ())                       ; an old spelling itself fresh reads what it did
-                 _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + o0)) 0)
+                 bk (map (p \ >p . <p) >r)                  ; a mint renamed again: pairs that named it name its new one
+                 rt (q \ (: h (mint? >q ? (assoc >q bk) ()) (two? h ? (<q . >h) q)))
+                 _ (two? >r ? (pin c 'orig (map (p \ <p . apo >p o0) >r + map rt o0)) 0)
                  fs <r
                  ls (filter (p \ lambp >p) (alprs fs))
                  n0 (foldl (a \ p \ anoms >p a) () ls)

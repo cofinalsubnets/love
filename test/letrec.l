@@ -139,7 +139,10 @@
     (1 = ((_ \ (: (zc zf za zb) zd zd 1 za -1 (: zd (zc -2.5 zd zd) 1))) 0))
     ; the inner zd, bound twice, starts as the row zd, rebuilt there: its import zc goes apart
     (1 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 1)) (zb 1 2 3))) 0))
-    (4 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 0)) (zb 1 2 3))) 0)))
+    (4 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 0)) (zb 1 2 3))) 0))
+    ; a let renamed apart twice: an inner let's read before its row follows its binder's newest name
+    (7 = ((_ \ (: (zc zd) (: (za zb) (: za 7 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0))
+    (2 = ((_ \ (: (zc zd) (: (za zb) (: za 1 za 2 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test
