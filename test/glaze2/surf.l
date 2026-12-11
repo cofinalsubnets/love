@@ -53,6 +53,10 @@
    (hv h) (? (mint? h || two? h) none (nom? h) (cgv h none) h)
    (app? x) (two? x && !(q? x) && <x != '? && <x != ': && <x != '\ && <x != ti && <x != ta && hv <x !== none)
    (kon? x) (atom? x ? (x == () || !(nom? x || mint? x)) (q? x))
+   ; k is the fold of x: a pure global over constants, whose answer k is
+   (kv k) (q? k ? <>k k)
+   (fold? k x) (: v (hv <x)
+     (pureset v && all kon? >x && trap (_ \ foldl (f \ y \ f (kv y)) v >x = kv k) 0 (_ \ _ \ 0)))
    (fd a b M) (?
      (a == ti || a == ta) (a == b ? () (a . b))
      (mint? a) (: m (peep M a none)
@@ -64,8 +68,8 @@
           (pin M a b, ())))
      (q? a && !(two? b) && <>a = b) (exc 'quote a b, ())
      (q? b && !(two? a) && <>b = a) (exc 'quote a b, ())
-     (kon? a && app? b) (exc 'fold a b, ())
-     (kon? b && app? a) (exc 'fold a b, ())
+     (kon? a && app? b) (fold? a b ? (exc 'fold a b, ()) (a . b))
+     (kon? b && app? a) (fold? b a ? (exc 'fold-back a b, ()) (a . b))
      ; a cell's quoted name: the surface's a fresh one, its old spelling the binder's or lost
      (q? a && q? b && mint? <>b && <>a !== <>b && (nom? <>a || mint? <>a)) (exc (sp <>b = <>a ? 'requote 'requote-lost) a b, ())
      (atom? a || q? a) (a = b ? () (a . b))
@@ -108,8 +112,22 @@
                         th (catmap (c \ (cbind c 2 @ () () o [(site 'thunk [(mint 0) (csurf 0 id o)] [(mint 0) (csurf 1 id o)])])) (cscells rows))
                         (sites b (foldl (c \ r \ sites <>r c 1) (th + (: bt (rev (evens l) + [(last l)]) (site 'let bt bt . a))) rows) 1))
      a)
-   (hit s) (: w (peep C 'see 0) _ (pin C 'see 0)
-              _ (two? w && peep T 'seen 0 < 10 ? (add 'seen 1, say err ("G2 see " + show (s 'k) + "\n  core    " + cut (show <w) + "\n  surface " + cut (show >w) + "\n")) 0)
+   ; G2VERDICT: the glaze's own alets, and the op words a frame's names mask, asked of core's
+   ; print, as csnames spells it (kept) and every binder its mint (mints), and of the surface; a site's answers tallied by what it carries
+   vd (getenv "G2VERDICT" @ v (string? v && 0 < #v))
+   ga (vd ? (cite 'glaze 'alets) 0) gn (vd ? (cite 'glaze 'aopnames) ())
+   (spell x) (? (two? x) (spell <x . spell >x) (mint? x && peep cbind x () != ()) (N 'f x) x)
+   (shd ps l) (: env (ps + (l == 'bad ? () l)) (filter (n \ elem n env) gn))
+   (verdict s) (: c0 (s (N 'st ? 't 'm)) (verd "kept" (spell c0), verd "mints" (blank c0)))
+   (blank x) (? (two? x) (blank <x . blank >x) (mint? x && peep cbind x () != () && cbname x == '_) '_ x)
+   (verd w c) (: v (N 'v)
+     la (ga (last c) ()) lb (ga (last v) ())
+     av (? (la == 'bad && lb == 'bad) 'same (la == 'bad) 'core-bad (lb == 'bad) 'surf-bad (#la = #lb) 'same 'slots)
+     sv (shd (init c) la = shd (init v) lb ? 'same 'mask)
+     cl (? (peep C 'twin 0 > 0) 'twin (peep C 'respelt 0 + peep C 'requote 0 + peep C 'requote-lost 0 > 0) 'respelt 'exact)
+     (add (w + " " + show cl + " lets " + show av + " ops " + show sv) 1))
+   (hit s) (: w (peep C 'see 0) _ (pin C 'see 0) _ (vd ? (verdict s) 0)
+              _ (two? w && peep T 'seen 0 < 10 ? (add 'seen 1, say err ("G2 see " + show (s 'k) + "\n  core    " + cut (show <w) + "\n  surface " + cut (show >w) + "\n  in core    " + cut (show (s (N 'st ? 't 'm))) + "\n  in surface " + cut (show (N 'v)) + "\n")) 0)
               (pin s 'hit 1, each (keys C) (c \ (c != 'see && C c > 0 ? (add (N 'st ? (show c + "/plain") c) (C c)) 0)), 1))
    shown {'n 0}
    cap0 (getenv "G2SHOW" @ v (string? v && 0 < #v ? (read v) 12))
@@ -136,7 +154,7 @@
      v (er l)
      _ (ss == () ? (pin g2s 'l ()) 0)
      _ (each (g2s 'l) (sr \ (: u >(nz <sr) st >sr n #u
-          (pair s v) (each (keys C) (c \ pin C c 0), pin C 'see 0, fdl (s (st ? 't 'm)) v {} == () ? (hit s) 0)
+          (pair s v) (each (keys C) (c \ pin C c 0), pin C 'see 0, pin N 'v v, fdl (s (st ? 't 'm)) v {} == () ? (hit s) 0)
           zk (st ? 'z 'zm)
           _ (pin N 'st st)
           ; the same size first: the exceptions that change a size are few
