@@ -18,6 +18,12 @@ for mode in base print scope; do
   LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2DEBUG=1 G2MODE=$mode G2FILES="$fs" \
     $love $o/.g2.l > $o/.g2-$mode.out 2> $o/.g2-$mode.err &
 done
+# a knob: the generated forms printed back under a 16 MB budget, so collections fall often among
+# core's cells; it answers what base does
+LOVE_BUDGET_MB=16 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=print G2FILES=$o/.g2-gen.l \
+  $love $o/.g2.l > $o/.g2-tight.out 2> $o/.g2-tight.err &
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=base G2FILES=$o/.g2-gen.l \
+  $love $o/.g2.l > $o/.g2-genbase.out 2> $o/.g2-genbase.err &
 wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
@@ -36,7 +42,9 @@ grep -a -q '^G2 FAIL' $o/.g2-scope.err && fail "scope fails a test"
 cmp -s $o/.g2-base.cmp $o/.g2-scope.cmp || fail "scope's output differs from base's"
 grep -a -A2 '^G2 scope:' $o/.g2-scope.err | head -9
 grep -a -q '^G2 scope:' $o/.g2-scope.err && fail "a lambda's imports differ from its captures"
+[ -s $o/.g2-genbase.out ] && cmp -s $o/.g2-genbase.out $o/.g2-tight.out \
+  || fail "under a 16 MB budget print answers otherwise: `tail -1 $o/.g2-tight.err`"
 grep -a '^G2 scope match' $o/.g2-scope.err | tail -1 | sed 's/^/  /'
 sed 's/^/  /' $o/.g2-gen.err
-[ $rc = 0 ] && echo "  glaze2: base, print and scope agree"
+[ $rc = 0 ] && echo "  glaze2: base, print and scope agree, print under a 16 MB budget too"
 exit $rc
