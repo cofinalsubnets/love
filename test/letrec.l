@@ -118,6 +118,7 @@
     (4 = ((x \ (: (g u) x  x 4  (g 0))) 9))
     (1 = (: (f a b) (a + b)  k (y \ y)  h (x \ (: f k (f x 1)))  (h 2))))   ; the inner f's arity, not the outer's
 ; --- an outer let's lambda row rebuilt under an inner let binding a name it imports ---
+(: lrb 0)
 (test
     (7 = (: k (: (f a) (? a (: (c u) 100 r (f 0) r) (c 3)) (f 1)) (c x) 7 k))     ; f's c, not the inner c
     (7 = (: k (: (f a) (? a (: f f (c u) 1 f) (c 3)) (f 1)) (c x) 7 (k 0)))      ; the inner f boxed
@@ -142,7 +143,11 @@
     (4 = ((_ \ (: (zb zc zd zf) (: (zd zf) (? zf (: (zb zd zf) 9 zc) (: zd 3 zc 2 zd 4 zd)) (zd 0)) (zb 1 2 3))) 0))
     ; a let renamed apart twice: an inner let's read before its row follows its binder's newest name
     (7 = ((_ \ (: (zc zd) (: (za zb) (: za 7 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0))
-    (2 = ((_ \ (: (zc zd) (: (za zb) (: za 1 za 2 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0)))
+    (2 = ((_ \ (: (zc zd) (: (za zb) (: za 1 za 2 zf (: zd za za zd za 1 zd) (: zc 0.25 zc za zf)) (za 1)) (zc 4))) 0))
+    ; a name renamed apart whose old spelling is a row: the census reads the row there, so its let goes apart
+    (1 = ((_ \ (: (lrf lrf) (lrb lrf 3) (: (lrb lrc) (? (< lrc 1) (lrf 1 lrc) (: (lrf lrd) (: lrd lrb lrd) lrd 1 lrb 1 lrd 1 1)) (lrb 2)))) 0))
+    ; a copy of an inlined body keeps its binders' mints: a rename elsewhere leaves its pairs be
+    (1 = ((_ \ (: (zb zd) (? (: zd 0 zb) (: zc 5 zf (\ za zb) zd zd zb zd 3) za) za 1 za 1 zd (zb 1 1) zd)) 0)))
 ; --- a body let spliced into its outer let: a row's own let reading the name, free there ---
 (: lrglob 9)
 (test
