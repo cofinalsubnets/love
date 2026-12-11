@@ -1364,11 +1364,13 @@
     (!(two? f) ? f
        ((i = up ? (charm? <f ? (fr + <f) (scare 'rv-slot-nonum f)) <f)
           . rvreb >f (i + 1) up fr))
-   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go hottest nearest
-   ; Y, each moved whole, so every reference keeps its place in its slot. any fp it cannot place, an
-   ; overlap, or a reference between slots leaves the frame as laid
+   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go nearest Y by
+   ; references per byte, each moved whole, so every reference keeps its place in its slot. any fp it cannot place
+   ; or a reference between slots leaves the frame as laid; cells that overlap, a block's handed on
+   ; to the next, move as one
    (avperm g fs fr)
-    (: sl (sort (map (s \ [<s <>s]) (g 'slots)))
+    (: (mrg l) (l @ ([a n] . [b m] . u) (b < a + n ? (mrg ([a (max n (b + m - a))] . u)) ([a n] . mrg >l)) _ l)
+       sl (mrg (sort (map (s \ [<s <>s]) (g 'slots))))
        (ref f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
                   (bp >= 0 && up >= 0 && f bp = 'fp && charm? (f up) ? (f up)))
        (odd? f) (two? f && ref f = () && elem 'fp >f && nelem f '((lea fp sp 0) (push fp) (pop fp)))
@@ -1379,7 +1381,7 @@
            && all (f \ (ref f @ () 1 o (o < lo || hi <= o || two? (owner o)))) fs)
        (? !ok fs
           (: cnt (foldl (t \ f \ (ref f @ () t o (owner o @ () t s (pin t <s (peep t <s 0 + 1))))) {} fs)
-             order (map (x \ >x) (sort (map (s \ [(0 - peep cnt <s 0) <s <>s]) sl)))
+             order (map (x \ >x) (sort (map (s \ [(0 - (peep cnt <s 0 / <>s)) <s <>s]) sl)))
              moved (foldl (a \ s \ (a @ [t c] [(pin t <s c) (c + <>s)])) [{} lo] order @ [t _] t)
              (map (f \ (ref f @ () f o (owner o @ () f s (reop f (peep uoff <f -1) (o - <s + peep moved <s 0))))) fs))))
    (rvslots fs fr)
@@ -3502,6 +3504,7 @@
     (pins g
      'off (g 'sspf ? 16 8)      ; the frame cursor: slot -8 = saved r3 (see epi), -16 the canary
      'slots ()                 ; the frame's object map ((off n)..; nslot appends)
+     'offhw 0                  ; the deepest 'off a block reached before handing its cells back
      'fesc ()                  ; escape flag (the sibcall gate reads it)
      'fescv ()                 ; ..a frame address become a value (a musttail call still jumps)
      'lpm ()                   ; lprop's answers: the fn's tree passes are done with them
