@@ -127,11 +127,24 @@
    ; an app: a global head, or a value one, takes fold's decision, the args read as constants
    ; where they are; any other head is the optimistic apply
    (capp hd as) (: t <hd
-     v (? (t == 'global) (hd 2) (t == 'const) (hd 1) cgone)
+     v (chv hd)
      f (? (t == 'global) (feels v) (t == 'const && !(charm? v || two? v)) (feels v) ())
-     (? f (cfd (f (a \ <a == 'const ? (1 . a 1) ()) as) hd v)
+     tw (t == 'global ? (cjot v as) ())
+     (? (two? tw) tw
+        f (cfd (f (a \ <a == 'const ? (1 . a 1) ()) as) hd v)
         (t == 'global) ['apx (napof v as) hd as]
         ['apx 0 hd as]))
+   (chv h) (? (<h == 'global) (h 2) (<h == 'const) (h 1) cgone)   ; a head's value, as fold reads it
+   ; a walker over (jot N): its twin over N, a number's own when N is a number or a tally
+   (cjot v as) (: jf (nom? v ? () (jotfuse v))
+     a (two? jf && jf 1 = #as ? (as <jf) ())
+     N (two? a && <a == 'apx && a 1 = 0 && chv (a 2) == jotfuse 'jot && #(a 3) = 1 ? <(a 3) ())
+     (two? N ? ['apx (napof v as) ['const (cjnum? N ? (jf 3) (jf 2))] (csub as <jf N)] ()))
+   (cjnum? N) (: ops (jotfuse 'ops) T (two? ops ? (ops 4) cgone)
+     (? (<N == 'const) (charm? (N 1))
+        (two? ops && #(N 3) = 1) (? (<N == 'iop) (N 1 == pick 0 T) (<N == 'apx) (chv (N 2) == T) 0)
+        0))
+   (csub as k n) (k = 0 ? (n . >as) (<as . csub >as (k - 1) n))
    ; the decision as core: an iop keeps the head it came from, and a head nothing folded into
    ; stays the node it was
    (cfd d hd v) (? (<d == 'const) d
