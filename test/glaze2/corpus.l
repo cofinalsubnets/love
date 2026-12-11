@@ -4,9 +4,11 @@
 ; G2DEBUG marks each form on stderr before it runs
 (borrow 'posix)
 
-; scope's recorder, bound as the glaze hook: ev hands it each lambda's surface (\ imports.. params.. body)
-(: g2hrec {'l ()})
-(getenv "G2MODE" = "scope" ? (ev '(: (natjit e s a gv farq lamsup nm iop apx inl rootc) (pin g2hrec 'l (>s . g2hrec 'l), e))) 0)
+; scope's recorder, bound as the glaze hook: ev hands it each lambda's surface (\ imports.. params.. body),
+; and its alpha's (fresh . old) pairs
+(: g2hrec {'l () 'o ()})
+(getenv "G2MODE" = "scope" ? (ev '(: (natjit e s a gv farq lamsup nm iop apx inl rootc)
+                                      (pin g2hrec 'l (>s . g2hrec 'l), pin g2hrec 'o (peep rootc 'orig ()), e))) 0)
 
 (: lo (cite 'guts 'ev-lower) er (cite 'guts 'ev-run)
    mode (getenv "G2MODE")
@@ -29,7 +31,7 @@
    ; count a once-bound lambda row as its own captures, and a cell as "cell"
    sc {'match 0 'miss 0 'bad 0}
    (bump k) (pin sc k (sc k + 1))
-   (scope f) (: l (lo f) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2hrec 'l ()) c (cres l)
+   (scope f) (: l (lo f) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2hrec 'l ()) _ (pin g2hrec 'o ()) c (cres l)
                 v (er l)
                 ix (foldl (t \ u \ (: k (lastp u) (pin t k (u . peep t k ())))) {} (g2hrec 'l))
                 ns (nomsin l {})
@@ -55,6 +57,8 @@
    (reach bs) (: vis {}
      (go a b) (? (peep vis b 0) a (: _ (pin vis b 1) (peep cfn b () == () ? (b . a) (foldl go (b . a) (cfn b 2)))))
      (foldl go () bs))
+   ; a name alpha renamed apart is read by its old spelling
+   (spell ns i) (? (peep ns i 0) i (: p (assoc i (g2hrec 'o)) (two? p ? (spell ns >p) i)))
    (capi ns bn n i) (? !(peep ns i 0) ["cell"]
                      (: own (filter (b \ cbname b == i) (reach (n 2))) bs (two? own ? own (peep bn i ()))
                       (? (any id (map (b \ cbkind b == 'cell) bs)) ["cell"]
@@ -67,7 +71,7 @@
      ; longer surface may be a merged curry, (x \ y \ y) for (y \ y)
      ms (filter (u \ #u >= k && drop (#u - k) u = t) (peep ix (lastp t) ()))
      co (sort (capm n))
-     (evi m) (sort (foldl (a \ i \ uni a (capi ns bn n i)) () (take (#m - k) m)))
+     (evi m) (sort (foldl (a \ i \ uni a (capi ns bn n (spell ns i))) () (take (#m - k) m)))
      (? (ms == ()) (: _ (bump 'miss) (say err ("G2 scope miss: " + cut (show t) + "\n")))
         (any (m \ evi m = co) ms) (bump 'match)
         (: _ (bump 'bad)
