@@ -1017,21 +1017,19 @@ endif
 # x86-64 encoders proved in uu to invert a decoder: reg-direct (test/uuenc.l), base+disp
 # (test/uuencmem.l) and the immediate load (test/uuencli.l), laid by uu2l. on every case the
 # kernel, the laid code and holo agree, and llvm-mc's decoder reads the laid bytes back
-# each: the uu file, its gate script, its sweep's count, and the two lines that say it passed
-encver_uu = uuenc:encver:1792:encver:encllvm uuencmem:encmem:10240:encmem:encmemllvm uuencli:encli:512:encli:enclillvm
-test_encver: encver-uu
-.PHONY: encver-uu
-encver-uu: host
-	@echo TEST test/gate/encver.l test/gate/encmem.l test/gate/encli.l "(the laid uu encoders: kernel, holo, llvm-mc)"
+# each: its sweep's name, its count, and its llvm line's name; test/gate/encver.l runs all three
+encver_uu = encver:1792:encllvm encmem:10240:encmemllvm encli:512:enclillvm
+test_encver: host
+	@echo TEST test/gate/encver.l "(the laid uu encoders: kernel, holo, llvm-mc)"
 	@command -v llvm-mc >/dev/null 2>&1 && n= || n=1; \
-	 for s in $(encver_uu); do u=$${s%%:*}; s=$${s#*:}; g=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; s=$${s#*:}; k=$${s%%:*}; v=$${s#*:}; \
-	   f=test/uuenc.l; [ $$u = uuenc ] || f="$$f test/$$u.l"; \
-	   cat test/00-init.l test/uu.l $$f test/gate/$$g.l | ENCVER_NOLLVM=$$n $m > out/.$$g.out 2>&1; r=$$?; \
-	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.$$g.out \
-	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.$$g.out; }; } \
-	     || { echo "FAIL the laid $$u encoder (exit $$r):"; grep -v '^\.*$$' out/.$$g.out | tail -20; exit 1; }; \
-	   grep -o "enc[a-z]*:.*" out/.$$g.out; rm -f out/.$$g.out out/.encllvm.txt out/.encmemllvm.txt out/.enclillvm.txt; \
+	 cat test/00-init.l test/uu.l test/uuenc.l test/uuencmem.l test/uuencli.l test/gate/encver.l \
+	   | ENCVER_NOLLVM=$$n $m > out/.encver.out 2>&1; r=$$?; \
+	 for s in $(encver_uu); do k=$${s%%:*}; s=$${s#*:}; c=$${s%%:*}; v=$${s#*:}; \
+	   { [ $$r -eq 0 ] && grep -q "$$k: $$c / $$c PASS" out/.encver.out \
+	     && { [ -n "$$n" ] || grep -q "$$v: $$c / $$c PASS" out/.encver.out; }; } \
+	     || { echo "FAIL the laid $$k encoder (exit $$r):"; grep -v '^\.*$$' out/.encver.out | tail -20; exit 1; }; \
 	 done; \
+	 grep -o "enc[a-z]*:.*" out/.encver.out; rm -f out/.encver.out out/.encllvm.txt out/.encmemllvm.txt out/.enclillvm.txt; \
 	 if [ -n "$$n" ]; then . test/gate/skip.sh; gate_partly "  (encllvm, encmemllvm, enclillvm skipped: no llvm-mc)"; fi
 
 ifeq ($(and $(COQC),$(OCAMLOPT)),)
