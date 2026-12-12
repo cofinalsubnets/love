@@ -704,7 +704,9 @@
                  (cut ss) (two? cuts ? (o-cut ss cuts (fns + gns + lnames)
                                              (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))
                                              (tgt = 'xtensa)) ss)
-                 locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
+                 ; an a64 mapping symbol only where gas laid the whole unit: moon's own code carries none
+                 locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have
+                                  (filter (s \ !(peep have s 0) && (dotS? src || dots? src || !(o-map? s))) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())

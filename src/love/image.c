@@ -18,23 +18,39 @@ static char *bake_scratch(struct g *g, char const *path) {
   if (t) snprintf(t, (size_t) n + 1, "%s.bake.%ld", path, pid);
   return t; }
 
-// a profile's text -> its numbers in order: hot.prof's "a b" word ranges, hot.calls's "index
-// exponent" rows. *n of them, NULL for none
-uint64_t *image_nums(unsigned char const *s, uintptr_t sn, uintptr_t *n) {
-  uint64_t *r = NULL, v = 0;
-  uintptr_t cap = 0;
-  int in = 0;
+static uint64_t image_num(unsigned char const *s, uintptr_t a, uintptr_t b, unsigned base) {
+  uint64_t v = 0;
+  for (; a < b; a++) v = base * v + (uint64_t) (s[a] <= '9' ? s[a] - '0' : (s[a] | 32) - 'a' + 10);
+  return v; }
+
+// hot.prof's text -> its rows, (anchor, offset, length) each. a line is "anchor offset length",
+// the anchor hex, or "offset length" under the anchor of the line before. *n rows, NULL for none
+uint64_t *image_prof(unsigned char const *s, uintptr_t sn, uintptr_t *n) {
+  uint64_t *r = NULL, key = 0;
+  uintptr_t cap = 0, i = 0;
   *n = 0;
-  for (uintptr_t i = 0; i <= sn; i++) {
-    int c = i < sn ? s[i] : -1;
-    if (c >= '0' && c <= '9') { v = 10 * v + (uint64_t) (c - '0'), in = 1; continue; }
-    if (!in) continue;
+  while (i < sn) {
+    uintptr_t t[3][2];
+    int k = 0;
+    for (;;) {
+      while (i < sn && s[i] == ' ') i++;
+      if (i >= sn || s[i] == '\n') break;
+      uintptr_t a = i;
+      while (i < sn && s[i] != ' ' && s[i] != '\n') i++;
+      if (k < 3) t[k][0] = a, t[k][1] = i;
+      k++; }
+    i++;
+    if (k != 2 && k != 3) continue;
     if (*n + 1 > cap) {
-      uint64_t *t = love_realloc(NULL, (cap = cap ? 2 * cap : 1024) * sizeof *t);
-      if (!t) break;
-      if (r) memcpy(t, r, *n * sizeof *t), love_realloc(r, 0);
-      r = t; }
-    r[(*n)++] = v, v = 0, in = 0; }
+      uint64_t *u = love_realloc(NULL, 3 * (cap = cap ? 2 * cap : 1024) * sizeof *u);
+      if (!u) break;
+      if (r) memcpy(u, r, 3 * *n * sizeof *u), love_realloc(r, 0);
+      r = u; }
+    if (k == 3) key = image_num(s, t[0][0], t[0][1], 16);
+    r[3 * *n] = key;
+    r[3 * *n + 1] = image_num(s, t[k - 2][0], t[k - 2][1], 10);
+    r[3 * *n + 2] = image_num(s, t[k - 1][0], t[k - 1][1], 10);
+    ++*n; }
   return r; }
 
 // the one bake to a file. the path is sp[0], a root, read after the dump moves it; noinline

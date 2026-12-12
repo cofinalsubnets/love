@@ -455,20 +455,27 @@ static unsigned char *bake_read(char const *p, uintptr_t *n) {
   return *n = b ? (uintptr_t) l : 0, b; }
 
 static int bake_prof_open(struct bake_prof *b) {
-  uintptr_t hn = 0, cn = 0, nh = 0, nc = 0;
+  uintptr_t hn = 0, cn = 0, nh = 0;
   unsigned char *cf = b->mode == 2 ? bake_read(b->calls, &cn) : NULL;
   if (b->mode == 2 && !cf) return fprintf(stderr, "love: bake: cannot read %s\n", b->calls), 0;
   unsigned char const *h = b->mode ? NULL : bsrc_file("src/tools/hot.prof", &hn),
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
   b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0 };
-  if (h) b->hot = image_nums(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh / 2;
-  if (c) {                                        // "index exponent" rows -> glaze.l's akeep, spaced
-    uint64_t *r = image_nums(c, cn, &nc);
-    char *w = b->keep = love_realloc(NULL, 21 * (nc / 2) + 1);
-    if (w) *w = 0;
-    for (uintptr_t j = 0; w && j + 1 < nc; j += 2)
-      if (r[j + 1] >= 10) w += sprintf(w, w == b->keep ? "%lu" : " %lu", (unsigned long) r[j]);
-    if (r) love_realloc(r, 0); }
+  if (h) b->hot = image_prof(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh;       // (anchor, offset, length) rows
+  if (c && (b->keep = love_realloc(NULL, cn + 1))) {   // "key exponent" rows -> glaze.l's akeep, spaced
+    char *w = b->keep;
+    for (uintptr_t i = 0; i < cn; ) {
+      uintptr_t k0 = i, k1, e = 0;
+      while (i < cn && c[i] != ' ' && c[i] != '\n') i++;
+      k1 = i;
+      while (i < cn && c[i] == ' ') i++;
+      while (i < cn && c[i] >= '0' && c[i] <= '9') e = 10 * e + (uintptr_t) (c[i++] - '0');
+      while (i < cn && c[i] != '\n') i++;
+      i++;
+      if (e >= 10 && k1 > k0) {
+        if (w > b->keep) *w++ = ' ';
+        memcpy(w, c + k0, k1 - k0), w += k1 - k0; } }
+    *w = 0; }
   if (cf) love_realloc(cf, 0);
   return 1; }
 
