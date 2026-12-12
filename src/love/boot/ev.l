@@ -204,15 +204,23 @@
    (cout n E) (: b (clook n E ()) (b != () ? ['local b] (glob? n ? ['late n] ())))
    (x \ cr x () 1)))
 
-; cana: core -> the marked form ana compiles. a binder is its mint (a global's, its name); a let is
-; letc with a capture row per lambda row. a cell is boxed first, pinned at its rows, read off its box
+; cana: core -> the marked form ana compiles. a binder keeps its name but where an enclosing one
+; spells it, there its mint, so no name in the text shadows another; a global's is its name, a cell's
+; box a mint. a let is letc with a capture row per lambda row. a cell is boxed first, pinned at its
+; rows, read off its box
 (: cana (:
    cnew' (gv 'cellnew ()) cread (gv 'cellread ()) cpin (gv 'pin ()) ctab (gv 'tablet ())
    ; a call cana lays itself, marked as fold marks one with no constant operand
    (mk v as) (: f (feels v) d (f ? (f (_ \ ()) as) ())
      (? (two? d && <d == 'iop) (iop . d 1 . as) (two? d && <d == 'apx) (apx . d 1 . v . as) (apx . 0 . v . as)))
    (q v) (v == () || !(nom? v || mint? v || two? v) ? v ['\ v])
-   (nm b) (cbkind b == 'glob ? (cbname b) (cbm b))
+   (nm b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
+   ; spell binders in scope S, each seeing the ones before it: answers S with their spellings
+   (spell S bs) (foldl (S \ b \ (: n (cbname b)
+                       s (? (cbkind b == 'glob) n
+                            (cbkind b != 'cell && (nom? n || mint? n) && !(elem n S)) n
+                            (cbm b))
+                       (pin b 's s, s . S))) S bs)
    (fn? b) (cbkind b != 'cell && cbfn b != ())
    ; a capture row: each binder read across the lambda, in read order. a lambda row of a let whose
    ; lambda rows enclose it (D) is rebuilt there from its own captures; in a let's body it is an import
@@ -221,7 +229,7 @@
                  (: _ (pin vis (cbm b) 1)
                     (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(nm b)]))))
      (foldl go () (rev bs)))
-   (pr D y) (: (go e) (pr D e) (y @
+   (pr D S y) (: (go e) (pr D S e) (y @
      ['const v] (q v)
      ['local b] (cbkind b == 'cell ? (mk cread [(cbm b) ['\ (cbname b)]]) (nm b))
      ['global n v] n
@@ -229,19 +237,20 @@
      ['iop op h as] (iop . op . map go as)
      ['apx n h as] (apx . n . go h . map go as)
      ['if t a e] (e = ['const ()] ? ['? (go t) (go a)] ['? (go t) (go a) (go e)])
-     ['lam ps _ b] ('\ . map nm ps + [(<b == 'lam ? [(go b)] (go b))])   ; a lambda body stays its own
-     ['let rows b bl] (plet D rows b bl)
+     ['lam ps _ b] (: S2 (spell S ps) (go2 e) (pr D S2 e)
+                      ('\ . map nm ps + [(<b == 'lam ? [(go2 b)] (go2 b))]))   ; a lambda body stays its own
+     ['let rows b bl] (plet D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
      (scare 'cana y)))
    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
-   (plet D rows b bl) (:
+   (plet D S rows b bl) (:
      fs (filter fn? (map cap rows))
      Dr (foldl (t \ v \ pin t (cbm v) 1) (foldl (t \ k \ pin t k 1) {} (keys D)) fs)   ; under its lambda rows
-     bx (catmap (c \ [(cbm c) (cbout c @ () (mk ctab [0]) o (mk cnew' [['\ (mint 0) (pr D o)]]))]) (cells rows))
-     rs (catmap (r \ (: v <r d (pr (fn? v ? Dr D) <>r)
+     bx (catmap (c \ [(cbm c) (cbout c @ () (mk ctab [0]) o (mk cnew' [['\ (mint 0) (pr D S o)]]))]) (cells rows))
+     rs (catmap (r \ (: v <r d (pr (fn? v ? Dr D) S <>r)
                        (cbkind v @ 'cell ['_ (mk cpin [(cbm v) ['\ (cbname v)] d])] [(nm v) d]))) rows)
      (letc . map (v \ nm v . row Dr (cbfn v 2)) fs . bx + rs
-      + (bl && two? rows && cbkind <<rows == 'glob ? () [(pr D b)])))   ; a body-less global let defines its names
-   (y \ pr {} y)))
+      + (bl && two? rows && cbkind <<rows == 'glob ? () [(pr D S b)])))   ; a body-less global let defines its names
+   (y \ pr {} () y)))
 
 ; ev = opfix (factor sigils), lower, cres (core), cana (its marked print), ana. its book doors:
 ; ev-lower answers the lowering alone, ev-run compiles a form lowered already
