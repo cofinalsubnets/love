@@ -31,7 +31,7 @@
    ; count a once-bound lambda row as its own captures, and a cell as "cell"
    sc {'match 0 'miss 0 'bad 0}
    (bump k) (pin sc k (sc k + 1))
-   (scope f) (: l (lo f) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2hrec 'l ()) _ (pin g2hrec 'o ()) c (cres l)
+   (scope f) (: l (lo f) _ (pin csrc 'on 1) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2hrec 'l ()) _ (pin g2hrec 'o ()) c (cres l)
                 v (er l)
                 ix (foldl (t \ u \ (: k (lastp u) (pin t k (u . peep t k ())))) {} (g2hrec 'l))
                 ns (nomsin l {})
@@ -44,10 +44,10 @@
    (uni a r) (foldl (x \ y \ (elem y x ? x (y . x))) a r)
    ; core's captures: a binder by name, a lambda row by its own captures, each row expanded once
    (capbs bs) (: vis {}
-     (go a b) (? (peep vis b 0) a
-                 (: _ (pin vis b 1)
+     (go a b) (? (peep vis (cbm b) 0) a
+                 (: _ (pin vis (cbm b) 1)
                     (? (cbkind b == 'cell) (uni a ["cell"])
-                       (peep cfn b () != ()) (foldl go a (cfn b 2))
+                       (cbfn b != ()) (foldl go a (cbfn b 2))
                        (uni a [(show (cbname b))]))))
      (foldl go () bs))
    (capm m) (capbs (m 2))
@@ -55,14 +55,14 @@
    ; ev's import names a binder: the one this lambda reaches by that name, through its lambda rows'
    ; captures too, else any of this form's
    (reach bs) (: vis {}
-     (go a b) (? (peep vis b 0) a (: _ (pin vis b 1) (peep cfn b () == () ? (b . a) (foldl go (b . a) (cfn b 2)))))
+     (go a b) (? (peep vis (cbm b) 0) a (: _ (pin vis (cbm b) 1) (cbfn b == () ? (b . a) (foldl go (b . a) (cbfn b 2)))))
      (foldl go () bs))
    ; a name alpha renamed apart is read by its old spelling
    (spell ns i) (? (peep ns i 0) i (: p (assoc i (g2hrec 'o)) (two? p ? (spell ns >p) i)))
    (capi ns bn n i) (? !(peep ns i 0) ["cell"]
                      (: own (filter (b \ cbname b == i) (reach (n 2))) bs (two? own ? own (peep bn i ()))
                       (? (any id (map (b \ cbkind b == 'cell) bs)) ["cell"]
-                         (#bs = 1 && peep cfn <bs () != ()) (capbs bs)
+                         (#bs = 1 && cbfn <bs != ()) (capbs bs)
                          [(show i)])))
    ; surfaces filed by their last param, the name before the body
    (lastp u) (#u < 2 ? () (u (#u - 2)))
