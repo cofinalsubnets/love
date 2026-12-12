@@ -4,7 +4,7 @@
 ; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
 (module 'glaze2
-(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbkind (cg 'cbkind)  miss (mint 0)
+(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn
@@ -47,6 +47,16 @@
    ; a name ev passes through for an inner closure a binder nothing reads. a glob capture vlo
    ; reads by name; one ev does not import (a letrec sibling's) declines
    ; a global let's own name ev reads off the let's frame, so imports, where core reads it by name
+   ; ev's let-body lambda comes with 'fv for its captures: the binders its body reads free, in
+   ; first-read order. a glob row declines, as inglob does
+   (fv y) (? (atom? y) () (y @ ['const _] () ['quote _] () ['local b] (cbkind b == 'glob ? () [b])
+     ['lam _ cs _] (filter (c \ cbkind c != 'glob) cs)
+     ['let rows b _] (: bd (map cap rows) (filter (v \ !(any (== v) bd)) (catmap fv (map (r \ r 1) rows) + catmap fv (map cbout (filter (v \ cbkind v == 'cell) bd)) + fv b)))
+     _ (catmap fv y)))
+   (uniq l) (foldl (a \ x \ (any (== x) a ? a (a + [x]))) () l)
+   (fvlam y) (y @ ['lam ps 'fv b] (: f (uniq (filter (v \ !(any (== v) ps)) (fv b)))
+                                    (any (v \ cbkind v == 'glob) ps || #(uniq (map cbname f)) != #f ? () ['lam ps f b]))
+                  _ y)
    (gimp? y is) (any (c \ cbkind c == 'glob && any (== (cbname c)) is) (y 2))
    (rerow y is) (y @ ['lam ps cs b]
      (: (bnd n) (gfind (c \ cbname c == n) cs @ () {'m (mint 0) 'n n 'k 'par} c c)
@@ -54,6 +64,6 @@
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
    (g2hook e s rt) (? (g2st 'busy) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y0 is] (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is @ () (bump 'sib 1, e) y (lay y e)))))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is @ () (bump 'sib 1, e) y (lay y e))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))

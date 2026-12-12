@@ -264,7 +264,11 @@
                        [(nm v) <d (nm v) >d])))
               rows)
      tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
-     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+     ms (catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+     ; ale's body lambda takes the names as params: its plain body and core, by the marked binds' tail
+     _ (two? tl && two? ms ? (: bs ((cells rows) + map (r \ cbkind <r == 'cell ? {'m (mint 0) 'n '_ 'k 'par} <r) rows)
+                               (pin c 'lbody ((>ms . [(rev bs) (cup <tl) b]) . peep c 'lbody ()))) 0)
+     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . ms)
       . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + map cup tl)))
    (c \ y \ <(pr c {} () y))))
 
@@ -1023,8 +1027,13 @@
        pin q 'sites 0,
        pin c 'sn s,
        pin c 'lets ol,
-       ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites)
-       ana c ('\ . revcat (map cap prs) [body]))
+       ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites);
+       ; its surface and core, where plet left them, for a hook
+       (: L ('\ . revcat (map cap prs) [body])  r (rootc c)
+          _ (assq b (peep r 'lbody ()) @ () 0
+               [_ bs pb y] (#bs = #prs ? (: p ('\ . revcat (map cap prs) [pb])
+                                          (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0))
+          (ana c L)))
     h (kap #prs)
     (pin c 'sn s,
      f * g * h))))
