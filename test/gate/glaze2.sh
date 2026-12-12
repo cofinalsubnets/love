@@ -61,7 +61,7 @@ v=`grep -a '^G2 VLO [0-9]' $o/.g2-vlo.err | tail -1`
 case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`";; *", 0 scares") ;; *) fail "vlo scares: `grep -a '^G2 VLO-SCARE' $o/.g2-vlo.err | head -3`";; esac
 echo "  $v"
 t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
-case $t in *" 0 refused") echo "  $t";; *) fail "tail A refuses: $t";; esac
+case $t in *" 0 refused, "*) echo "  $t";; *) fail "tail A refuses: $t";; esac
 grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -2 $o/.g2-frame.out $o/.g2-frame.err`"
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`"
 sed 's/^/  /' $o/.g2-gen.err
