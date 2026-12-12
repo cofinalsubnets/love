@@ -1350,7 +1350,8 @@
    z3f (fnf 'g3 <>irZ3)
    _ (test
       (two? irZ3)
-      (3 = #(filter (f \ two? f && <f = 'sx4) z3f)))   ; na's entry, the body's write, the step
+      (2 = #(filter (f \ two? f && <f = 'sx4) z3f))    ; the body's write and the step; na's entry
+      (any (f \ two? f && <f = 'cmp4) z3f))          ; goes, a cmp4 its one reader
    ; with a call remaining there is no ride, so an int param keeps its slot
    irZp (cgn "long ext(long); long h3(int n, long *a) { long s = 0; for (int i = 0; i < n; i++) { s = s + ext(a[i]) + n; } return s; } int main() { return 0; }")
    zpf (fnf 'h3 <>irZp)

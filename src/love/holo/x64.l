@@ -815,6 +815,7 @@
    (emit-mov d s) (emit-movw 8 d s)
    ;; cmp against 0 is test, the same flags: 3 bytes for 4
    (emit-cmp a b) (!(reg? b) && b = 0 ? (emit-test a a) (alu-step 8 57 7 a b))
+   (emit-cmp4 a b) (!(reg? b) && b = 0 ? (x6gg 'test 4 a a) (alu-step 4 57 7 a b))   ; the low words alone
 
    ;; b8+rd id zero-extends an unsigned 32; C7 /0 id sign-extends a negative 32; else movabs.
    ;; a symbol survives arithmetic, so imm is checked a number
@@ -1226,7 +1227,7 @@
 
    ;; a row is a partial application, a nullary row its bytes, raw the identity (1)
    x64-emitters (emsof
-        [('li . emit-li) ('li2 . emit-li2) ('mov . emit-mov) ('cmp . emit-cmp) ('imul . emit-imul)
+        [('li . emit-li) ('li2 . emit-li2) ('mov . emit-mov) ('cmp . emit-cmp) ('cmp4 . emit-cmp4) ('imul . emit-imul)
          ('ld . emit-ld) ('st . emit-st)
          ('lea . emit-lea) ('lean . emit-lea)              ; lean: the same bytes, unseen by the sibcall escape check
          ('ldx . emit-ldx) ('stx . emit-stx) ('leax . emit-leax)
@@ -1333,7 +1334,7 @@
         ;; fresh set: inc/dec keep CF, a shift by 0 keeps all, imul/idiv leave some undefined
         'zeroxor 1
         'flagr '(br set cmov adc sbb)
-        'flagw '(cmp cmpm cmprm test add sub and or xor alu4 shl4 andx4 orx4 xorx4 andm4 orm4 xorm4 adds subs neg mulo ucomisd ucomiss)
+        'flagw '(cmp cmp4 cmpm cmprm test add sub and or xor alu4 shl4 andx4 orx4 xorx4 andm4 orm4 xorm4 adds subs neg mulo ucomisd ucomiss)
         'short x86-short}
    (defbackend 'x64 x64))
 ) ; module 'holo

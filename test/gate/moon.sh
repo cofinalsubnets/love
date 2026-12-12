@@ -72,7 +72,7 @@ done
 # -g lays line tables: each statement's line at its code, a body with a prologue its `{` at the
 # entry, an arm laid out of line its statement's, an inlined copy its function's `{`; -g0 lays
 # none, and the code is the same either way
-printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nint q(int a) { if (a)\n    return sq(a);\n  return 7; }\n' > "$ho/.dwl.c"
+printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nlong q(int a) { if (a)\n    return sq(a);\n  return a; }\n' > "$ho/.dwl.c"
 moonrun -g -c "$ho/.dwl.c" -o "$ho/.dwl.o" || fail "mooncc -g"
 [ "$(readelf -W --debug-dump=decodedline "$ho/.dwl.o" | awk '$1 ~ /\.dwl\.c$/ {print $2}' | tr '\n' ' ')" = "2 3 5 5 7 1 - " ] ||
   fail "-g's line rows are not each statement's, at its code"
@@ -1417,6 +1417,22 @@ done
 moonrun -O2 -c -o "$ho/.ivk.o" "$ho/.ivk.c" > /dev/null 2>&1 || fail "counter compile (the held loops)"
 [ "$(objdump -d -M intel "$ho/.ivk.o" | grep -c movsxd)" = 0 ] || fail "a counter its bound holds still re-narrows"
 echo "mooncc: a for's counter re-narrows only where its bound lets it leave an int"
+# a compare of two ints, or two unsigneds, reads the low words alone and owes no re-narrow; one
+# side wider than 32 bits keeps the whole word (test/cc/443-cmp4.c holds the answers)
+cat > "$ho/.c4k.c" <<'EOF'
+int f(int a, int b, int c) { int t = a + b; return t < c; }
+unsigned u(unsigned a, unsigned b) { unsigned t = a * b; return t < a ? 7 : 9; }
+int w(int a, long b) { int t = a + 1; return t < b; }
+int l(int a, int b, int c) { long t = (long) a + b; return t > c; }
+EOF
+moonrun -O2 -c -o "$ho/.c4k.o" "$ho/.c4k.c" > /dev/null 2>&1 || fail "cmp4 compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.c4k.o" > "$ho/.c4k.txt"
+c4fn() { sed -n "/<$1>:/,/ret/p" "$ho/.c4k.txt"; }
+[ "$(c4fn f | grep -c movsxd)$(c4fn u | grep -c movsxd)" = 00 ] || fail "a compare of two ints still re-narrows"
+c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
+c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
+c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
+echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
 
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
