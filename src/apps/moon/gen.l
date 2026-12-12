@@ -2747,6 +2747,14 @@
                   'no)
             (imaddr g c @ a (a = 'no ? 'no 1)))
        (? (t = 'no) 'no t <>>e <>>>e))
+   ; imaddr asked from a function's code: a compound literal there is automatic, no image-time
+   ; address, so one the probe would lay as a static is taken back and the answer is 'no
+   (improbe g e)
+    (: u0 (g 'undecl) c0 (g 'clits) n0 (peep g 'clitn 0) a (imaddr g e)
+       _ (pin g 'undecl u0)
+       (#(g 'clits) = #c0 ? a
+          (each ^(peep g 'clitn 0 - n0) (i \ pull (g 'clitm) [(g 'clitg) (n0 + i)] 0),
+           pins g 'clits c0 'clitn n0, 'no)))
    ; a constant address at image time -> (label byteoffset ptrtype) | 'no; a cast retypes, so
    ; a later + scales by the new pointee
    (imaddr g e)
@@ -3149,7 +3157,7 @@
        (? (cint? k) k
           (local? e2) 'no
           ; a probe: what it fails to resolve is no refusal's cause, so the pin is left as found
-          ((: u0 (g 'undecl) a (imaddr g e2) (pin g 'undecl u0, a)) @ a
+          (improbe g e2 @ a
              (a @ 'no 'no
                   (: nm (nom? <a ? (show <a) <a) (<>a @ 0 nm (<>a < 0 ? "\(nm)\(<>a)" "\(nm)+\(<>a)")))))))
    ; an operand's byte width, off its type by static peek (a register spells by it on x64)
@@ -4668,7 +4676,7 @@
        (lcl? x) (? !(two? x) () (x @ ('var v) (two? (peep tys v ())) (lcl? <x || lcl? >x)))
        ; a block static's address is one too: every name in it one of this fn's statics
        (onlys x) (? !(two? x) 1 (<x = 'var) (sds <>x) (onlys <x && onlys >x))
-       (iaddr e) (!(lcl? e) && (onlys e || (: u0 (g 'undecl) a (imaddr g e) (pin g 'undecl u0, a != 'no))))
+       (iaddr e) (!(lcl? e) && (onlys e || improbe g e != 'no))
        (imm? c) ((: (go i) (? (#c <= i) () (elem (c i) '(105 110)) 1 (go (i + 1)))) 0)
        (iop env o) (imm? <o ? (<>o @ ('var v) (assoc v env @ e (two? e && two? >>e ? (<o . <>e . >>o) o)) o) o)
        (ias env x) (x @ ('asm . _) (map (j \ (j = 3 ? (map (iop env) (x 3)) (x j))) ^#x)
@@ -4837,7 +4845,7 @@
            ; a pointer an asm names as an immediate reads as its address constant (a spliced jump label's
            ; key); a block static's address is one too: every name in it one of this fn's statics
            (ptr? ty) (ivs nm && (init @ ('addr . _) 1 ('cast _ ('addr . _)) 1 ()) &&
-                      (imaddr g init != 'no || onlys init) ?
+                      (improbe g init != 'no || onlys init) ?
                         ['cast ty init])
            !(elem ty '(bool char schar cchar uchar short ushort int uint long ulong)) ()
            (: v (bcpopen? (gtm g) init ? 'no (cfold (gtm g) init @ cv (cint? cv ? cv 'no)))   ; any constant init, folded in C's types
