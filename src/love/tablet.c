@@ -610,7 +610,7 @@ static lvm(lvm_hotcell) {
  love_musttail return Answerp(3, word(k + 1)); }
 LvDef("hotcell", hotcell, 4, "guts");
 // a profiling bake's counting cell: deferfwd's, its E the call count; at each power of two N, the
-// closure's place in the bake, and the count append to LOVE_BAKE_COUNT (src/tools/hotbake.sh)
+// closure's name key and the count append to LOVE_BAKE_COUNT (src/tools/hotbake.sh)
 lvm(lvm_countfwd) {
  intptr_t n = getcharm(Ip[4].x) + 1;
  Ip[4].x = putcharm(n);
@@ -618,12 +618,14 @@ lvm(lvm_countfwd) {
  if (!(n & (n - 1))) {
   char const *f = getenv("LOVE_BAKE_COUNT");
   FILE *o = f && *f ? fopen(f, "a") : NULL;
-  if (o) fprintf(o, "%ld %ld\n", (long) getcharm(Ip[5].x), (long) n), fclose(o); }
+  word k = Ip[5].x;                                // the closure's name key, a text
+  if (o && strp(k)) fprintf(o, "%.*s %ld\n", (int) len(k), txt(k), (long) n);
+  if (o) fclose(o); }
 #endif
  union u *e = cell(Ip[1].x);
  Ip = Ip[-2].ap == lvm_cur && oddp(Ip[-1].x) ? e + 2 : e;
  love_musttail return Continue(); }
-// (countcell interp arity ix): a counting cell forwarding to interp
+// (countcell interp arity key): a counting cell forwarding to interp
 static lvm(lvm_countcell) {
  word f = Sp[0];
  intptr_t ar = oddp(Sp[1]) ? getcharm(Sp[1]) : 0;
