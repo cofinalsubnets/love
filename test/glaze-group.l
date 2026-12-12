@@ -18,3 +18,8 @@
    bad (filter (i \ !(nat? (fs i) && rs i = want i)) ^#fs)
    (two? bad ? (puts ("glaze-group: " + show (map (i \ [i (nat? (fs i)) (rs i)]) bad) + "\n"))
       (puts "glaze-group: ok\n")))
+; a loop written lowered, flat and under an outer entry: the group lane where the target has one,
+; another lane where it has none (t32), the interpreter's answer either way, each past the ceiling
+(: (cbf k b) (: go (\ k b (k < 1 ? b (go (k // 2) (b + 1)))) (go k b))
+   (cbo n) (: go (\ k b (k < 1 ? b (go (k // 2) (b + 1)))) (go n 0))
+   (test (20106 = foldl (\ a i (a + cbf i 0 + cbo i)) 0 ^1100)))

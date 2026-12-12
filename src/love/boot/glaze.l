@@ -3058,7 +3058,7 @@
        njit-loop (G 'njit-loop)  njit-loop-n (G 'njit-loop-n)
        calloutinfo (G 'calloutinfo)  jitcalloutx (G 'jitcalloutx)
        calloutinfo-frame (G 'calloutinfo-frame)  njit-calloutframe (G 'njit-calloutframe)
-       qualfr (G 'qualfr)  jitfrx (G 'jitfrx)  flo ((G 'targets) arch 'float)
+       qualfr (G 'qualfr)  jitfrx (G 'jitfrx)  flo ((G 'targets) arch 'float)  grp ((G 'targets) arch 'group)
        anat-defs (G 'anat-defs)  jgir-ok? (G 'jgir-ok?)  jgir-rerun-ok? (G 'jgir-rerun-ok?)  jitgroupirx (G 'jitgroupirx)  grpfix (G 'grpfix)
        njit-amble (G 'njit-amble)
        ga (G 'glazeasm)                                                   ; the egg's holo till the blob's reload pins its own, glazed;
@@ -3145,9 +3145,9 @@
                           gnames (map caap gdefs)
                           flat? (okshape && elem <tail gnames && >tail = ps)
                           osym '__outer  agdefs (okshape ? (gdefs + [((osym . ps) . tail)]) ())
-                          (? (flat? && grp-ok? gdefs && jgir-ok? gdefs () && jgir-rerun-ok? gdefs () && gdefs-ok? gdefs)
+                          (? (grp && flat? && grp-ok? gdefs && jgir-ok? gdefs () && jgir-rerun-ok? gdefs () && gdefs-ok? gdefs)   ; a target with the group lane
                              (hit (jitgroupirx gdefs <tail arch e ()))
-                             (okshape && !(elem osym gnames) && opnd-ok? ps tail && grp-ok? agdefs && jgir-ok? agdefs () && jgir-rerun-ok? agdefs () && gdefs-ok? gdefs)
+                             (grp && okshape && !(elem osym gnames) && opnd-ok? ps tail && grp-ok? agdefs && jgir-ok? agdefs () && jgir-rerun-ok? agdefs () && gdefs-ok? gdefs)
                              (hit (jitgroupirx agdefs osym arch e ()))
                              (: aj (njit-amble s a e gv farq lams nm ti ta inl arch)                 ; the last lane
                                 (aj ? (hit aj)
