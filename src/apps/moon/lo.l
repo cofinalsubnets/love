@@ -931,6 +931,13 @@
               (lorv g ['b [(wty g) r ()] fl off a] @ l
                  (lotr g (lorv g ['b [(wty g) r ()] fh (off + 8) a]) 'ullong @ h
                     (lobf9v g bt (lobin g '| l (lobfk g 'shl h nl) ()) @ [t d f2] [t d (fs + f2)]))))
+          ; a unit past two words, on a short word: the field as one or two pieces in pairs, joined
+          (['b [_ r fs] bt off a] && lobfq? g bt)
+           (lobfq g bt @ [fl ol fh oh nl]
+              (lotr g (lorv g ['b [(wty g) r ()] fl (off + ol) a]) 'ullong @ l
+                 (? !(two? fh) (lobf9v g bt l @ [t d f2] [t d (fs + f2)])
+                    (lotr g (lorv g ['b [(wty g) r ()] fh (off + oh) a]) 'ullong @ h
+                       (lobf9v g bt (lobin g '| l (lobfk g 'shl h nl) ()) @ [t d f2] [t d (fs + f2)])))))
           ; a bitfield: its unit, then two shifts (sar signed, shr unsigned; a bool never sign-extends);
           ; a unit up to two words as their pair, shifted within its width
           (['b [_ r fs] bt off a] && wsize g < tsz g bt)
@@ -969,6 +976,15 @@
           [['st b (plo g off) l] ['st b (phi g off) h]]))
    ; the unsigned pair of words a unit up to two words rides in: a 32-bit target's long long, avr's long | ()
    (lobfpt g bt) ((wsize g < 4 ? 'ulong 'ullong) @ t (pair? g t && tsz g bt <= tsz g t ? t ()))
+   ; a unit over a pair and up to two, on a word under four bytes: avr's long long
+   (lobfq? g bt) (wsize g < 4 && tsz g 'ulong < tsz g bt && tsz g bt <= 2 * tsz g 'ulong)
+   ; its field as pieces in pair-wide units inside it: the low one's field and offset, the high one's
+   ; or (), and the low one's width
+   (lobfq g bt)
+    (: p (tsz g 'ulong) n (tsz g bt) o (bt 2) w (bt 3)
+       b0 (min (o // 8) (n - p)) s0 (o - 8 * b0) w0 (min w (8 * p - s0))
+       b1 (min (b0 + p) (n - p)) s1 (8 * (b0 + p - b1))
+       [['bitfield 'ulong s0 w0 p] b0 (w0 < w ? ['bitfield 'ulong s1 (w - w0) p] ()) b1 w0])
    ; a field over nine bytes, as the field in the first eight, the one in the last, and the first's width
    ; ..big-endian, its shift o counted from the ninth byte's bottom: the eight bytes' low bits, the
    ; ninth's top ones, and the ninth's width
@@ -978,8 +994,9 @@
    (lobfk g op v k) (lomk g @ t (lobin g op v ['int t [['li t k]]] [k]))
    (lobf9v g bt u)
     (: sh (64 - bt 3) (lotr g (sh = 0 ? u (lobfk g 'shr (lotr g (lobfk g 'shl u sh) (usg? <>bt ? 'ullong 'llong)) sh)) (pprom (gtm g) bt)))
-   ; a field's two words as the value it promotes to
-   (lobfwv g bt l h fs) (pprom (gtm g) bt @ t (pair? g t ? [t [l h] fs] [t l fs]))
+   ; a field's two words as the value it promotes to: a pair, widened past it, or the low word
+   (lobfwv g bt l h fs)
+    (pprom (gtm g) bt @ t (? (pair? g t) [t [l h] fs] (wval? g t) (lotr g [(usg? <>bt ? 'ulong 'long) [l h] fs] t) [t l fs]))
    ; -- -mstrict-align: no access wider than the alignment its address carries --
    ; what a member at o keeps of its struct's alignment
    (loma g ty o) (lowb o @ 0 (tal g ty) lb (min (tal g ty) lb))
@@ -1044,6 +1061,13 @@
                     (lost g ['b [(wty g) b ()] fl off a] c @ [f1 _]
                        (lost g ['b [(wty g) b ()] fh (off + 8) a] (lobfk g 'shr c nl) @ [f2 _]
                           (lobf9v g bt c @ [t d f3] [(vfs u + f1 + f2 + f3) [t d ()]]))))))
+          (['b [_ b _] bt off a] && lobfq? g bt)
+           (lobfq g bt @ [fl ol fh oh nl]
+              (lotr g v 'ullong @ u
+                 (['ullong (vreg u) ()] @ c
+                    (lost g ['b [(wty g) b ()] fl (off + ol) a] c @ [f1 _]
+                       ((two? fh ? (lost g ['b [(wty g) b ()] fh (off + oh) a] (lobfk g 'shr c nl) @ [f2 _] f2) ()) @ f2
+                          (lobf9v g bt c @ [t d f3] [(vfs u + f1 + f2 + f3) [t d ()]]))))))
           (['b [_ b _] bt off a] && wsize g < tsz g bt)
            (: w (bt 3) wm ((1 << w) - 1) fm (wm << bt 2) pt (lobfpt g bt) nb (16 * wsize g)
               hw (1 << (8 * wsize g)) (lw x) (x % hw) (hiw x) (x // hw)
@@ -1060,7 +1084,7 @@
                     _ (lono g ['bfunit (tsz g bt)])))))
           ['b [_ b _] bt off a]
            (: uty <>bt bitoff <>>bt width <>>>bt mask ((1 << width) - 1) cmask (0 - (mask << bitoff) - 1)
-              (lotr g v (pair? g uty ? (uwty g) uty) @ [_ c fs]
+              (lotr g v (pair? g uty || wval? g uty ? (uwty g) uty) @ [_ c fs]
                  (: k (lomk g) m (lomk g) u (lomk g) x (lomk g)
                     (lobfld g bt b off a @ [_ u fu]
                        [(fs + [['mov m c] ['li k (cfit g (wty g) mask)] ['and m m k]] + fu + [['li k (cfit g (wty g) cmask)] ['and u u k]
