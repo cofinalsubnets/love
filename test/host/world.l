@@ -1169,6 +1169,23 @@
       _ (go 40) b (s 'balls 0) _ (pins b 'p [1.0 0.5 1.2] 'v [0.0 1.0 4.0] 'rest 0) _ (go 30) (b 'p 2))
    dr "(door [1 0 2.1] 0.9 2)" dh "(by-hand (door [1 0 2.1] 0.9 2))"
  (test (dshot dr "[5.5 0 0.5]" 0 < 2.0) (dshot dr "[1.5 0 1.0]" 0 > 2.3) (dshot dh "[5.5 0 0.5]" 0 < 2.0) (dshot dh "[5.5 0 0.5]" 1 > 2.3)))
+; a door by itself: shut while no one is near, swung open away from the body as it comes up
+; on either side, shut again once it goes; its leaf clad, holed and kicked as the words say,
+; and each word asked of a door
+(: bsl (lv "(room [0 0 -4] [2 2 2]) (room [0 0 2.2] [2 2 8]) (by-self (door [1 0 2.1] 0.9 2)) (start [1 0 -3] 0 0)")
+   bss (world-new 8 8 bsl "") (bgo z n) (each ^n (_ \ (pins bss 'px 1.0 'pz z 'dt (1.0 / 30.0), world-move bss)))
+   _ (bgo -3.0 30) b0 (bss 'leaves 0 'g) _ (bgo 1.2 40) b1 [(bss 'leaves 0 'g) (bss 'leaves 0 'end)]
+   _ (bgo -3.0 60) b2 (bss 'leaves 0 'g) _ (bgo 3.0 40) b3 [(bss 'leaves 0 'g) (bss 'leaves 0 'end)]
+   bt "(texture 8 8 1 '((fill 0.5)))" bd "(by-self (door [1 0 2.1] 0.9 2))"
+   (bl d) (lv ("(room [0 0 0] [2 2 2]) (room [0 0 2.2] [2 2 4]) " + d + " (start [1 0 1] 0 0)"))
+   bp (bl ("(kick 0.3 (porthole 0.15 " + bt + " (clad " + bt + " " + bd + ")))")) bpd (bp 'doors 0)
+   (tris l) (#((world-new 8 8 l "") 'sc 'doors 0 'tris))
+ (test (bsl 'doors 0 'hand = 1) (bsl 'doors 0 'self = 1) (b0 = 0.0) (b1 0 = 1.0) (b2 = 0.0) (b3 0 = 1.0) (b1 1 * b3 1 < 0.0)
+       (bpd 'port = 0.15) (bpd 'kick = 0.3) (bpd 'clad != ()) (bpd 'glass != ()) (tris bp > tris (bl bd))
+       (has? (bl ("(porthole 0 " + bt + " " + bd + ")")) "(porthole r TEXTURE (door ..))")
+       (has? (bl "(kick 'x (door [1 0 2.1] 0.9 2))") "(kick h (door ..))")
+       (has? (bl ("(clad 3 " + bd + ")")) "(clad TEXTURE (door ..))")
+       (has? (lv "(by-self (room [0 0 0] [1 1 1]))") "(by-self (door ..))")))
 ; a ball let fall in a car lands on its floor, not the track's bed under it, comes back off its
 ; end, and rides out on its floor as the car leaves, held in it, not thrown about
 (: cr (lv "(room [-30 -1 -3.2] [30 3 6]) (solid (box [-30 -1 -0.2] [30 0 6])) (start [0 0 3] 0 0) (train [-5 0 -2.8] [5 2.3 -0.2] (door [0 0 -0.2] 1.2 2) -40) (ball [2 0 -1.5])")

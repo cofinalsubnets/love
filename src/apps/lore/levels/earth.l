@@ -470,9 +470,10 @@
 (: burners (texture 64 32 0.8 '((fill (rgb 0.08 0.08 0.09)) (disc 16 16 11 (rgb 0.22 0.22 0.24)) (disc 16 16 8 (rgb 0.08 0.08 0.09))
                                 (disc 48 16 11 (rgb 0.22 0.22 0.24)) (disc 48 16 8 (rgb 0.08 0.08 0.09)) (grid 32 32 2 (rgb 0.2 0.2 0.22)))))
 ;; ..its kitchen: the counter's back in stained boards, black rubber mats holed against
-;; slipping, and on the shop's side of the staff door its sign
+;; slipping, the staff door's brushed steel, and on the shop's side of it its sign
 (: counterwood (texture 32 32 0.8 '((fill (rgb 0.42 0.27 0.15)) (grain 8 1 1 10 (shade 0.78)) (rows 0 1 (shade 0.6)) (noise 4 0.12))))
 (: kitchmat (feel 'soft (texture 32 32 0.4 '((fill (grey 0.06)) (dots 4 4 1 (grey 0.012)) (bevel 32 32 1 (grey 0.13) (grey 0.03))))))
+(: brushed (texture 32 64 1 '((fill (rgb 0.7 0.71 0.72)) (noise 32 1 0.07) (noise 1 64 0.02))))
 (: staffsign (texture 80 40 0.6 ([['fill '(grey 0.95)] ['rect 2 2 78 38 '(grey 0.1)] ['rect 4 4 76 36 '(grey 0.95)]]
                                  + type 6 8 2 "EMPLOYEES" '(grey 0.1) + type 24 24 2 "ONLY" '(rgb 0.75 0.08 0.06))))
 (: tubwhite (texture 8 8 0.3 '((fill (rgb 0.86 0.87 0.83)) (noise 2 0.05))))
@@ -1121,8 +1122,8 @@
   (wallscreen [-43.5 9 20.5] [0 0 1])
   (skin {'all concrete} (street [-33 8 17.6] [-28.4 9.2 20.3]))
   (repeat 5 [-0.6 -0.1667 0] [(skin {'all concrete} (solid (box [-29 7 17.6] [-28.4 8.833 20.3])))])
-  ; ..a glass door, hung at its south jamb and swung out over the landing
-  (swing 0 90 (by-hand (glazed glass (door [-33.25 8 18.3] 1.0 2.2))))
+  ; ..a sliding glass door, opening as one comes up the steps
+  (glazed glass (door [-33.25 8 18.3] 1.0 2.2))
   ; ..in from the door between the stands, apples on the right against the north wall,
   ; potatoes and onions on the left; along the west wall carrots, radishes and cabbages
   (stand -37 19.1 -34.6 20 's 'apple 1)
@@ -1375,12 +1376,13 @@
   (decal [-36.35 9.1 4.697] [0 0 -1] [0 1 0] 0.3 2.2 shopwall)
   (decal [-36.35 10.197 4.15] [0 -1 0] [0 0 1] 0.3 1.1 shopwall)
   ; ..the corridor east of it, north from the doorway, on its east wall a heavy door into
-  ; the walk-in and at its end a door by hand out onto the shop floor, signed for the staff
+  ; the walk-in and at its end a swinging door out onto the shop floor, signed for the staff:
+  ; brushed steel, a porthole, a black kick plate, and swung open by itself either way
   (skin {'walls shopwall} (room [-36.2 8 3.45] [-34.8 10.6 11.8]))
   (bulb [-35.5 10.45 4.4] (rgb 1 0.92 0.8))
   (bulb [-35.5 10.45 7.7] (rgb 1 0.92 0.8))
   (bulb [-35.5 10.45 10.9] (rgb 1 0.92 0.8))
-  (by-hand (door [-35.5 8 11.9] 0.9 2.1))
+  (kick 0.3 (porthole 0.15 glass (clad brushed (by-self (door [-35.5 8 11.9] 0.9 2.1)))))
   (decal [-35.5 10.45 12.01] [0 0 1] [0 1 0] 0.6 0.3 staffsign)
   (door [-34.65 8 8.6] 1.4 2.3)
   ; ..the walk-in, deep and high: one long shelf of cartons on its back wall; along it the

@@ -124,8 +124,9 @@
  (doors-of lv) (: (place d) (: x (d 0) z (d 1) hs (map (r \ hits r x z) (lv 'rooms))
                                  zs (catmap cap hs) xs (catmap caup hs)
                                  hd (#d > 5 ? (d 5) 0) gl (#d > 6 ? (d 6) ()) ln (#d > 7 ? (d 7) ()) rg (#d > 8 ? (d 8) ())
-                                 (? (#zs = 2) {'ax 'z 'c x 'a (min (zs 0) (zs 1)) 'b (max (zs 0) (zs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg}
-                                    (#xs = 2) {'ax 'x 'c z 'a (min (xs 0) (xs 1)) 'b (max (xs 0) (xs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg}
+                                 (o k) (#d > k ? (d k) ()) fit (\ q (pins q 'clad (o 9) 'port (o 10) 'kick (o 11) 'self (o 12 @ () 0 v v)))
+                                 (? (#zs = 2) (fit {'ax 'z 'c x 'a (min (zs 0) (zs 1)) 'b (max (zs 0) (zs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg})
+                                    (#xs = 2) (fit {'ax 'x 'c z 'a (min (xs 0) (xs 1)) 'b (max (xs 0) (xs 1)) 'w (d 2) 'h (d 3) 'y (d 4) 'hand hd 'glass gl 'lens ln 'range rg})
                                     "a door must sit in the wall between two rooms: \(show ('door . d))"))
    ps (map (q \ string? q ? q (pin q 'out (outward lv q))) (map place (lv 'doors)))
    (any string? ps ? <(filter string? ps) ps))
@@ -240,13 +241,45 @@
  ; ..a packed mesh turned an about the upright through x z, and moved o: its facings with it
  (turned-pk pk x z an o) (: c (pk 'cols) t (turn an (c 0 - x) (c 2 - z)) n (turn an (c 5) (c 7))
    {'n (pk 'n) 'tris (pk 'tris) 'cols (map (k \ k @ 0 (x + o 0 + t 0) 1 (c 1 + o 1) 2 (z + o 2 + t 1) 5 (n 0) 7 (n 1) _ (c k)) ^#c)})
- ; ..one opened by hand a plain leaf, a knob either side of it away from its hinge; a glazed one
- ; a pane in a frame
+ ; ..one opened by hand a plain leaf, a knob either side of it away from its hinge, but one that
+ ; opens by itself; a glazed one a pane in a frame, a porthole's a leaf round its window; a kick
+ ; plate across the foot of any leaf. its faces in its own texture, or the level's door's
  (door-mesh d tt) (: ax (d 'ax) m (0.5 * (d 'a + d 'b)) l0 (d 'c - 0.5 * d 'w) w (d 'w) h (d 'h)
-   y0 (d 'y) p (P ax l0 y0 (m - door-t)) q (P ax (l0 + w) (y0 + h) (m + door-t)) i (tix tt 'door) t (tt i)
-   leaf (slab p q (s \ [(t 1 / w * ((s $ ax @ 'z 0 2) - l0)) (t 2 / h * (y0 + h - s 1))]) i white)
+   y0 (d 'y) p (P ax l0 y0 (m - door-t)) q (P ax (l0 + w) (y0 + h) (m + door-t)) i (tix tt (peep d 'clad () @ () 'door c c)) t (tt i)
+   (uv s) [(t 1 / w * ((s $ ax @ 'z 0 2) - l0)) (t 2 / h * (y0 + h - s 1))]
    (knob s) (nub (P ax (l0 + w - 0.07) (y0 + 0.95) (m + s * (door-t + 0.03))) 0.025 [0.78 0.62 0.3])
-   (? (d 'glass != ()) (glazed-mesh d tt) (d 'hand = 1) (mesh-join [leaf (knob 1.0) (knob -1.0)]) leaf))
+   k (peep d 'kick ()) kp (P ax (l0 + 0.01) y0 (m - door-t - 0.002)) kq (P ax (l0 + w - 0.01) (y0 + (k @ () 0.0 v v)) (m + door-t + 0.002))
+   body (? (peep d 'port () != ()) (port-mesh d tt i uv) (d 'glass != ()) (glazed-mesh d tt) (slab p q uv i white))
+   (mesh-join ([body] + (k = () ? () [(slab (map (j \ min (kp j) (kq j)) ^3) (map (j \ max (kp j) (kq j)) ^3) (_ \ [0.0 0.0]) -1 [0.025 0.025 0.027])])
+               + (d 'hand = 1 && peep d 'self 0 = 0 && d 'glass = () ? [(knob 1.0) (knob -1.0)] ()))))
+ ; ..a leaf round a porthole: each face a ring of quads from the window's rim out to the leaf's
+ ; edge along rays through its corners, the edges bars, the hole lined and ringed in steel and
+ ; the glass across its middle as a glazed door's is
+ (port-mesh d tt i uv) (: ax (d 'ax) m (0.5 * (d 'a + d 'b)) l0 (d 'c - 0.5 * d 'w) w (d 'w) h (d 'h) y0 (d 'y) r (d 'port)
+   ac (l0 + 0.5 * w) yc (min (y0 + 1.55) (y0 + h - r - 0.12)) n 32 steel [0.62 0.63 0.65]
+   cs (map (q \ atan2 (q 1 - yc) (q 0 - ac)) [[(l0 + w) (y0 + h)] [l0 (y0 + h)] [l0 y0] [(l0 + w) y0]])
+   ans (sort (map (j \ tau * j / n - pi) ^n + cs) @ l (l + [(<l + tau)]))
+   (rim an) (: dx (cos an) dy (sin an) tx (? (dx > 1e-9) ((l0 + w - ac) / dx) (dx < -1e-9) ((l0 - ac) / dx) 1e9)
+              ty (? (dy > 1e-9) ((y0 + h - yc) / dy) (dy < -1e-9) ((y0 - yc) / dy) 1e9) u (min tx ty) [(ac + u * dx) (yc + u * dy)])
+   (circ an rr) [(ac + rr * cos an) (yc + rr * sin an)]
+   ; ..a ring of quads between f0 and f1 of each angle, (f an) its corner there; its front toward
+   ; the face s, the angles taken the other way round where the first way faces back
+   (fronted s f) (: g (f ans) N (P ax 0.0 0.0 s) v (g 0 0) (v 5 * N 0 + v 6 * N 1 + v 7 * N 2 < 0.0 ? (f (rev ans)) g))
+   (band s f0 f1 z tex col) (fronted s (as \ mesh-grid (#as - 1) 1 (\ a j (: q ((j = 0 ? f0 f1) (as a)) v (P ax (q 0) (q 1) z) (v + (tex < 0 ? [0.0 0.0] (uv v))))) tex col))
+   (face s) (band s (an \ circ an r) rim (m + s * door-t) i white)
+   (ring s) (band s (an \ circ an r) (an \ circ an (r + 0.025)) (m + s * (door-t + 0.003)) -1 steel)
+   (bar a0 a1 b0 b1) (: p (P ax a0 b0 (m - door-t)) q (P ax a1 b1 (m + door-t)) (slab (map (k \ min (p k) (q k)) ^3) (map (k \ max (p k) (q k)) ^3) uv i white))
+   ; ..the hole's own wall, facing in toward its middle
+   (tube as) (mesh-grid (#as - 1) 1 (\ a j (: an (as a) (P ax (ac + r * cos an) (yc + r * sin an) (m + (2 * j - 1) * door-t)) + [0.0 0.0])) -1 steel)
+   lining (: g (tube ans) v (g 0 0) N (P ax (0.0 - cos (ans 0)) (0.0 - sin (ans 0)) 0.0) (v 5 * N 0 + v 6 * N 1 + v 7 * N 2 < 0.0 ? (tube (rev ans)) g))
+   e 0.002 gi (tix tt (d 'glass)) g0 (-3 - gi) gt (tt gi) G (#ans - 1)
+   (disc s) (fronted s (as \ mesh-grid G 1 (\ a j (: an (as a) v (P ax (ac + j * r * cos an) (yc + j * r * sin an) m)
+                                                    (v + [(gt 1 / (2.0 * r) * ((v $ ax @ 'z 0 2) - ac + r)) (gt 2 / (2.0 * r) * (yc + r - v 1))])))
+                                  g0 [0.14 0.15 0.15]))
+   (mesh-join [(face 1.0) (face -1.0) (ring 1.0) (ring -1.0)
+               (bar l0 (l0 + e) y0 (y0 + h)) (bar (l0 + w - e) (l0 + w) y0 (y0 + h)) (bar l0 (l0 + w) y0 (y0 + e)) (bar l0 (l0 + w) (y0 + h - e) (y0 + h))
+               lining
+               (disc 1.0) (disc -1.0)]))
  ; ..its frame door-fr wide in the door's texture, a sheet of glass each way across the middle,
  ; the one facing its lens's point a lens
  door-fr 0.05
@@ -2160,7 +2193,7 @@
    (go i) (: d (lv 'doors i) o (st 'doors i) p (P (d 'ax) (d 'c) 0.0 (0.5 * (d 'a + d 'b)))
              want (sq (p 0 - x) + sq (p 2 - z) < sq door-near ? 1.0 0.0)
              (d 'hand @ 1 (door-leaf st i 'g) (want < o ? (max want (o - door-v * dt)) (min want (o + door-v * dt)))))
-   _ (leaves-step! st dt)
+   _ (self-swing! st) _ (leaves-step! st dt)
    _ (pins st 'mt (st 'mt + dt) 'doors (map go ^#(lv 'doors)))
    _ (pins st 'held 0 'aloft 0) _ (fly || rl ? st (feats-carry st dt))
    _ (foldl (\ st i (lift-step st (lv 'lifts i) (st 'lifts i) dt)) st ^#(lv 'lifts))
@@ -2297,9 +2330,15 @@
  (leaf-at st k) (: ls (leaves (st 'lvl)) ss (leaf-segs st)
    (looked-at st #ls hand-reach (j \ peep (ls j) k () = () ? () (: s (ss j) (p \ s 5 <= p 1 && p 1 <= s 4 + 0.2 && seg-gap s [(p 0) (p 2)] < 0.12)))))
  ; ..tapped: shut, swung open to the end away from the eye; else shut again the way it came
- (swing! st j) (: L (leaves (st 'lvl) j) s (st 'leaves j) a (L 'a) b (L 'b)
-   side ((st 'px - a 0) * (b 2 - a 2) - (st 'pz - a 2) * (b 0 - a 0))
-   e (? (s 'g > 0.0) (s 'end) (L 'hi = 0.0) (L 'lo) (L 'lo = 0.0) (L 'hi) (side > 0.0) (L 'lo) (L 'hi))
+ (swing-end st L s) (: a (L 'a) b (L 'b) side ((st 'px - a 0) * (b 2 - a 2) - (st 'pz - a 2) * (b 0 - a 0))
+   (? (s 'g > 0.0) (s 'end) (L 'hi = 0.0) (L 'lo) (L 'lo = 0.0) (L 'hi) (side > 0.0) (L 'lo) (L 'hi)))
+ ; ..or one that swings by itself: open, away from the player, while they are near it, shut once not
+ (self-swing! st) (: lv (st 'lvl) ls (leaves lv) x (st 'px) z (st 'pz)
+   (each ^#ls (j \ (: L (ls j) i (peep L 'door ()) s (st 'leaves j)
+                     (? (i = () || lv 'doors i 'self != 1) st
+                        (: d (lv 'doors i) p (P (d 'ax) (d 'c) 0.0 (0.5 * (d 'a + d 'b))) near (sq (p 0 - x) + sq (p 2 - z) < sq door-near)
+                           (? (near && s 'want = 0) (pins s 'want 1 'end (swing-end st L s)) (!near && s 'want = 1) (pin s 'want 0) st)))))))
+ (swing! st j) (: L (leaves (st 'lvl) j) s (st 'leaves j) a (L 'a) e (swing-end st L s)
    _ (pins s 'want (1 - s 'want) 'end e)
    (L 'door = () ? st (cry st "thud" [(a 0) (a 2)])))
  ; ..what a tap does; () where it meets none

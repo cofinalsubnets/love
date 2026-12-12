@@ -106,6 +106,13 @@
 ;                                      the end away from who taps it, or its one end
 ;   (glazed TEXTURE DOOR)              the door a pane of glass in a thin frame, sliding; a
 ;                                      train's car glazed so, its long walls glass in bays
+;   (by-self DOOR)                     a door swung on its hinge as by hand, but opened by
+;                                      itself as one comes near, away from them, and shut
+;                                      again once no one is
+;   (clad TEXTURE DOOR)                its leaf faced in TEXTURE, not the level's door's
+;   (porthole r TEXTURE DOOR)          a round window of radius r in its leaf at the eye,
+;                                      glass in TEXTURE in a steel ring
+;   (kick h DOOR)                      a black plate h high across the foot of each face
 ;   (dark ROOM)                        a room the ambient does not reach: lit by its lamps alone
 ;   (train [x y z] [x y z] DOOR leave) a car on rails, its inside between two corners and a
 ;                                      (door ..) in a long wall: it opens as the level starts,
@@ -391,7 +398,7 @@
 ;   (mirror-x c PARTS) (mirror-z c PARTS)  the parts, and again reflected where x or z is c
 ;
 ; a word given what it does not take stops the level, saying what it takes.
-(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
+(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand by-self clad porthole kick swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
          across troffer unlit stammer buzz breathe blink given beacon ripple dim texture fine feel laid skin textures repeat move turn mirror-x mirror-z rgb)
 (borrow view swatch stow)
 (:
@@ -492,6 +499,11 @@
  (by-hand d) (kind? d ['door] ? (with d 'hand 1) (no "(by-hand (door ..))" d))
  (swing lo hi d) (: u "(swing LO HI (by-hand (door ..))) or (swing LO HI (gate ..))"
    (? (!(charm? lo) || !(charm? hi) || lo > 0 || hi < 0) (no u [lo hi]) (kind? d ['gate] || kind? d ['door] && peep d 'hand 0 = 1) (with d 'range [(1.0 * lo) (1.0 * hi)]) (no u d)))
+ (by-self d) (kind? d ['door] ? (with (with d 'hand 1) 'self 1) (no "(by-self (door ..))" d))
+ (clad t d) (: u "(clad TEXTURE (door ..))" (? (!(texture? t)) (no u t) (kind? d ['door]) (with d 'clad t) (no u d)))
+ (porthole r t d) (: u "(porthole r TEXTURE (door ..))"
+   (? (!(num? r) || r <= 0) (no u r) (!(texture? t)) (no u t) (kind? d ['door]) (with (with d 'port (f r)) 'glass t) (no u d)))
+ (kick h d) (: u "(kick h (door ..))" (? (!(num? h) || h <= 0) (no u h) (kind? d ['door]) (with d 'kick (f h)) (no u d)))
  (glazed t d) (: u "(glazed TEXTURE (door ..)) or (glazed TEXTURE (train ..))" (? (!(texture? t)) (no u t) (kind? d ['door 'car]) (with d 'glass t) (no u d)))
  (dark r) (kind? r ['room] && !(peep r 'open 0) ? (with r 'dark 1) (no "(dark (room ..))" r))
  (tree at seed t) (: u "(tree [x y z] seed TEXTURE)" p (P at u)
@@ -1432,6 +1444,7 @@
    skins (catmap (b \ map (bare * b 'skin) (sort (keys (b 'skin)))) bs)
    worn (map (d \ d 'tex) (of 'drape + of 'pane + of 'tree)
          + map (d \ d 'glass) (filter (d \ peep d 'glass () != ()) (of 'door + of 'car))
+         + map (d \ d 'clad) (filter (d \ peep d 'clad () != ()) (of 'door))
          + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence)
          + catmap (q \ filter texture? (map (q 'data) (sort (keys (q 'data))))) (of 'play))
    used0 (foldl (\ a t (: k (texkey t) (peep a k () = () ? (pin (pin a k 1) 'l (t . a 'l)) a))) {'l ()}
@@ -1473,7 +1486,8 @@
        'rooms (map (r \ (: a (lo2 (r 'lo) (r 'hi)) b (hi2 (r 'lo) (r 'hi)) [(a 0) (a 2) (b 0) (b 2) (b 1) (a 1)])) (of 'room))
        'brushes (map (b \ b 'kind = 'land ? {'air 0 'land (b 'rows) 'skin (skin-of b) 'src (b 'src)}
                          {'air (b 'kind @ 'room 1 (b 'air)) 'shape (shape-of b) 'cuts (b 'cuts) 'skin (skin-of b) 'whole (peep b 'whole 0) 'open (peep b 'open 0) 'sheer (peep b 'sheer 0) 'opening (peep b 'opening 0) 'src (b 'src) 'xf (peep b 'xf xf-id)}) bs)
-       'doors (map (d \ (: a (d 'at) [(a 0) (a 2) (d 'w) (d 'h) (a 1) (peep d 'hand 0) (d 'glass @ () () g (tname g)) (peep d 'lens ()) (peep d 'range ())])) (of 'door))
+       'doors (map (d \ (: a (d 'at) [(a 0) (a 2) (d 'w) (d 'h) (a 1) (peep d 'hand 0) (d 'glass @ () () g (tname g)) (peep d 'lens ()) (peep d 'range ())
+                                         (peep d 'clad () @ () () t (tname t)) (peep d 'port ()) (peep d 'kick ()) (peep d 'self 0)])) (of 'door))
        'darks (map (r \ [(lo2 (r 'lo) (r 'hi)) (hi2 (r 'lo) (r 'hi))]) (filter (r \ peep r 'dark 0) (of 'room)))
        'trees (map (m \ {'at (m 'at) 'seed (m 'seed) 'tex (tname (m 'tex)) 'vine (peep m 'vine 0) 'when (peep m 'when ()) 'xf (peep m 'xf xf-id) 'size (m 'size)
                           'burnt (peep m 'burnt 0) 'cuts (m 'cuts) 'hole (peep m 'hole 0)}
