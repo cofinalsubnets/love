@@ -338,14 +338,22 @@
     (each (<ins @ 'call () 'jmp () ('la || 'lar) [ins 1] >ins)   ; those name a symbol
          (o \ elem o i386-wide && scare 'i386-badreg [o ins]),
      lower-via ems ins)
-   (i386-be ems)
+   ; gas's pads: a form for each length to the widest, the remainder's ahead of the widest ones,
+   ; and from three widest a short jmp over the rest
+   i3-nop32 [[144] [102 144] [141 118 0] [141 116 38 0] [46 141 116 38 0]
+             [141 182 0 0 0 0] [141 180 38 0 0 0 0] [46 141 180 38 0 0 0 0]]
+   i3-nop16 [[144] [137 246] [141 116 0] [141 180 0 0] [46 141 180 0 0]]
+   (i3-nops t n) (: m #t ((n % m = 0 ? () (t (n % m - 1))) + catall (map (_ \ t (m - 1)) ^(n // m))))
+   (i3-pad t k) (k < 3 * #t ? (i3-nops t k) ([235 (k - 2)] + i3-nops t (k - 2)))
+   (i386-be ems m16)
     {'lower (i386-lower ems)
      'patch x86-patch
      'nop '(144)
+     'pad (i3-pad (m16 ? i3-nop16 i3-nop32))
      'zeroxor 1
      'flagr '(br set cmov adc sbb adcs sbcs carry)
      'flagw '(cmp cmpm cmprm test add sub and or xor andx4 orx4 xorx4 andm4 orm4 xorm4 adds subs adcs sbcs ors neg mulo ucomisd ucomiss)
      'short x86-short}
-   _ (defbackend 'i386 (i386-be i386-ems32))
-   (defbackend 'i386m16 (i386-be i386-ems16)))
+   _ (defbackend 'i386 (i386-be i386-ems32 0))
+   (defbackend 'i386m16 (i386-be i386-ems16 1)))
 ) ; module 'holo

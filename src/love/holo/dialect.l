@@ -707,7 +707,7 @@
           (as-sfx mn) (name (snip t 0 (#t - 1)))
           (mn @ 'wait 'fwait 'fildq 'fildll 'fistpq 'fistpll 'fisttpq 'fisttpll (as-brn mn))))
    ; the nullaries a suffix sizes, and a suffix's width
-   (as-sfx mn) (show mn @ t (#t > 3 && elem (t (#t - 1)) [119 108 113] && elem (name (snip t 0 (#t - 1))) '(pushf popf pusha popa ret lret iret)))
+   (as-sfx mn) (show mn @ t (#t > 3 && elem (t (#t - 1)) [119 108 113] && elem (name (snip t 0 (#t - 1))) '(pushf popf pusha popa ret lret iret leave)))
    (as-sw t) (t (#t - 1) @ 98 1 119 2 108 4 113 8 0)
    (as-brn mn) (mn @ ('callw || 'calll || 'callq) 'call ('jmpw || 'jmpl || 'jmpq) 'jmp ('ljmpw || 'ljmpl) 'ljmp
                      ('lcallw || 'lcalll) 'lcall 'loopz 'loope 'loopnz 'loopne

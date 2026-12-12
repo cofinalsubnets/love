@@ -190,7 +190,10 @@
                           (549 4 tphi12) (550 4 tplo12) (551 4 tplo12nc) (553 4 tpst0) (555 4 tpst1)
                           (557 4 tpst2) (559 4 tpst3) (571 4 tpst4) (541 4 gottprel21) (542 4 gottprel12)))
             ; call_plt spans the auipc pair
-            243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)))
+            ; ..gas's auipc pair, its lo naming the auipc's label; branches; and a - b's ADD then SUB
+            243 (ld-cls '((1 4 abs32) (2 8 abs) (57 4 pc32) (17 4 j21) (19 8 pcrel) (26 4 hi20) (27 4 lo12i) (28 4 lo12s)
+                          (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
+                          (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)))
             ; slot0 is a j's or a call0's offset, the opcode in the field says which
             94 (ld-cls '((1 4 abs32) (20 3 slot0)))
             ; big-endian: the word's own kind, not abs32's little-endian one
@@ -225,6 +228,10 @@
           (k == 's32) (: v (s64 (ld-u64 sa)) (fits32 v ? (le32 v)))
           (k == 'u16) (: v (ld-u64 sa) (v <= 65535 ? (le16 v)))
           (k == 'u8) (: v (ld-u64 sa) (v <= 255 ? [v]))
+          ; riscv's a - b: the field's own value plus S+A, then less the SUB's, wrapping at its width
+          (elem k '(add sub)) (: w <r m (2 ** (8 * w)) o (foldl (\ a i (a + (bs i << 8 * i))) 0 ^w)
+                                 v (((k == 'add ? (o + sa) (o - sa)) % m + m) % m)
+                                 (map (i \ v >> 8 * i & 255) ^w))
           ; i386's, as lld checks them: the absolute in either range, a pc16 within 17 bits
           (elem k '(w32 r32 w16 r16 w8 r8))
            (: w <r v (s64 (ld-u64 (elem k '(w32 w16 w8) ? sa (sa - p)))) h (2 ** (8 * w))
@@ -752,13 +759,16 @@
    (ldpatch ob ix base [glo n0 n1 r0 r1 relbox rv arm? be xt tp])
     (: s (peep ob 'src 0) se (peep (peep ob 'secs 0) ix ())
        off0 (se 1) sz (se 2)
+       his {}                                     ; riscv: each auipc's S+A-P, by its address
        (ent es) (? (atom? es) ()
                    (<<es = ix) ><es
                    (ent >es))
        (go pos es acc)
         (atom? es ? (rev (snip s pos (off0 + sz) . acc))
            (: e <es ro <e kind (e 1) ad (e 3)
-              _ (pos - off0 <= ro ? 0 (scare 'link-unsorted (peep ob 'id 0)))
+              ; riscv's SUB rides the ADD just laid at its offset, reading the field it wrote
+              sub? (rv && 37 <= kind && kind <= 40 && pos - off0 = ro + <(ld-rk 243 kind) && two? acc && two? <acc)
+              _ (sub? || pos - off0 <= ro ? 0 (scare 'link-unsorted (peep ob 'id 0)))
               sy (peep (peep ob 'syms 0) (e 2) ())
               ; a -shared import's dynsym index, () for anything this link defines
               dyn (? relbox (peep relbox 'dyn 0) 0)
@@ -858,7 +868,12 @@
                     gk (two? dx || two? da || charm? gs && (gp || k == 'adrp21 && ad = 0))
                     ; the tombstone: every bit of the field, but -2 where -1 selects a base
                     tv ((w = 8 ? (ld-u64 -1) 4294967295) - (elem <se [".debug_ranges" ".debug_loc"] ? 1 0))
-                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad)) sa)
+                    ; a pcrel lo reads its auipc's value: the target that lays it there
+                    sg (? (gone && string? <se) tv gk (ld-u64 (gs + ad))
+                          (rv && (kind = 24 || kind = 25))
+                           (peep his sv () @ h (charm? h ? (h + base + ro - 4) (scare 'link-pcrel-lo <sy)))
+                          sa)
+                    _ (rv && kind = 23 ? (pin his (base + ro) (s64 (ld-u64 (sa - (base + ro))))) 0)
                     ; -pie: record each abs64 site for the startup relocator to add the base.
                     ; -shared: record (site import value) for the loader, an import's addend or
                     ; the link-time value; a weak undefined stays zero.
@@ -886,12 +901,13 @@
                            (: v (s64 (ld-u64 ((k == 'gottpoff ? sv sa) - tp)))
                               (fits32 v ? 0 (scare 'link-range <sy),
                                le32 (ld-u32 v)))
-                          (: r (ld-fix be row (map (i \ s (off0 + ro + i)) ^w) sg (base + ro))
+                          (: r (ld-fix be row (sub? ? <acc (map (i \ s (off0 + ro + i)) ^w)) sg (base + ro))
                              (two? r ? r (scare 'link-range [<sy (ld-hex (base + ro)) (ld-hex sg)]))))
                     g3 (? (two? gx) gx (two? dx) dx px)
-                    (go (off0 + ro + w) >es
-                        (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
-                           (bs . snip s pos (off0 + ro) . acc)))))))
+                    (? sub? (go pos >es (bs . >acc))
+                       (go (off0 + ro + w) >es
+                           (? (two? g3) (bs . g3 . snip s pos (off0 + ro - #g3) . acc)
+                              (bs . snip s pos (off0 + ro) . acc))))))))
        (go off0 (ent (ob 'relas)) ()))
 
    ; emit one lane in layout order, zero-padding up to each base -> (end . pieces)
@@ -2063,7 +2079,7 @@
        relbox (rel? ? {0 ()})    ; the emit-relocs sites
        ; .bss's bounds, where no copied region brackets them, answered to a name that asks
        xt (ld-extents objs @ t (lpos 'bss @ q (two? q ? (pin t "__bss" [<q (<q + q 2)]) t)))
-       cx [glo n0 (<nif + nif 2) org org relbox () (ld-rel32 mach) be xt ()]
+       cx [glo n0 (<nif + nif 2) org org relbox (mach = 243) (ld-rel32 mach) be xt ()]
        body (: (go rs fp acc)
                 (atom? rs ? [fp acc]
                    (: r <rs

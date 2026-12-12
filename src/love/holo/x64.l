@@ -451,12 +451,14 @@
       (x6t-r 'mov 0 162 '(Ob Ab) '((i64 1))) (x6t-r 'mov 0 163 '(Ov Av) '((i64 1)))]
      ;; the far returns and pusha at a suffix's operand size; the prefixes as instructions, as
      ;; gas reads `rep; movsb` (the decoder reads them as prefixes first)
-     [(x6t-r 'lret 0 203 () '((iw o))) (x6t-r 'iret 0 207 () '((iw o))) (x6t-r 'ret 0 195 () '((iw o) (i64 1)))
-      (x6t-r 'pusha 0 96 () '((iw o) (i64 1))) (x6t-r 'popa 0 97 () '((iw o) (i64 1)))
+     [(x6t-r 'lret 0 203 () '((iw o))) (x6t-r 'iret 0 207 () '((iw o))) (x6t-r 'ret 0 195 () '((iw o) (i64 1))) (x6t-r 'ret 0 194 '(Uw) '((iw o) (i64 1)))
+      (x6t-r 'pusha 0 96 () '((iw o) (i64 1))) (x6t-r 'popa 0 97 () '((iw o) (i64 1))) (x6t-r 'leave 0 201 () '((iw o) (i64 1)))
       (x6t-r 'lock 0 240 () ()) (x6t-r 'rep 0 243 () ()) (x6t-r 'repe 0 243 () ()) (x6t-r 'repz 0 243 () ())
       (x6t-r 'repne 0 242 () ()) (x6t-r 'repnz 0 242 () ())
       ; crc32 by its source's width, the item's; rdpid's register whole, no REX.W; ud1
       (x6t-r 'crc32 2 240 '(Gd Eb) '((p f2) (w 0) (iw 1) (x 1))) (x6t-r 'crc32 2 240 '(Gq Eb) '((p f2) (w 1) (iw 1) (x 1)))
+      ; invpcid: the type in a register at the mode's width, no REX.W; the descriptor in memory
+      (x6t-r 'invpcid 2 130 '(Gd Ed) '((p 66) (x 1) (w 0) (mod m))) (x6t-r 'invpcid 2 130 '(Gq Eq) '((p 66) (x 1) (w 0) (mod m)))
       (x6t-r 'crc32 2 241 '(Gd Ev) '((p f2) (ow 2) (iw o) (x 1))) (x6t-r 'crc32 2 241 '(Gd Ev) '((p f2) (ow 4) (iw o) (x 1)))
       (x6t-r 'crc32 2 241 '(Gq Eq) '((p f2) (w 1) (iw o) (x 1)))
       (x6t-r 'ud1 1 185 '(Gv Ev) ())]
