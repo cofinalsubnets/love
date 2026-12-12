@@ -88,18 +88,18 @@
              (: c (? (p <= 4095) p (dn = 13) 4092 4095)       ; sp drops its low bits, so its steps stay words
                 (chunks (p - c) d (acc + one src c))))
          (? (dn = 13 && rn a = 13 && pos <= 508 && pos % 4 = 0)    ; add/sub sp, #imm7*4
-             (t16 ((fop = 'add ? 0xB000 0xB080) | (pos >> 2)))
+             (t16 ((fop @ 'add 0xB000 0xB080) | (pos >> 2)))
             (dn <= 7 && rn a = 13 && fop = 'add && pos <= 1020 && pos % 4 = 0)   ; add Rd, sp, #imm8*4
              (t16 (0xA800 | (dn << 8 | (pos >> 2))))
             (pos <= 4095) (one a pos)
             (pos < 1048576 && dn < 13 && rn a < 13)
-             (: lo (pos & 4095)
-                (thumb-dpimm (fop @ 'add 0xF100 0xF1A0) dn (rn a) (thumb-mimm (pos - lo)) + (lo = 0 ? () (one d lo))))
+             (pos & 4095 @ lo
+                (thumb-dpimm (fop @ 'add 0xF100 0xF1A0) dn (rn a) (thumb-mimm (pos - lo)) + (lo @ 0 () (one d lo))))
             (chunks pos a ())))
    ;; ThumbExpandImm backwards: n's low word -> i:imm3:imm8 as 12 bits, -1 when it has none
    (thumb-mimm n)
       (: u (n & 4294967295) b (u & 255) c (u >> 8 & 255)
-         (rot r) (? (31 < r) -1
+         (rot r) (31 < r ? -1
                     (: v (((u << r) | (u >> (32 - r))) & 4294967295)
                        (128 <= v <= 255 ? (r << 7 | v & 127) (rot (r + 1)))))
          (? (u < 256) u
@@ -115,7 +115,7 @@
             (0 <= nf && elem op '(and or)) (thumb-dpimm (op @ 'and 0xF020 0xF060) (rn d) (rn a) nf)   ; bic, orn
             (op = 'and && 0 < b < 4294967296 && 0 = b & (b + 1)) (thumb-ubfx d a 0 (thumb-runw b))   ; a low run
             (scare 'thumb-logimm [op d a b])))
-   (thumb-runw m) (: (go k v) (v = 0 ? k (go (k + 1) (v >> 1))) (go 0 m))
+   (thumb-runw m) (: (go k v) (v @ 0 k (go (k + 1) (v >> 1))) (go 0 m))
    ;; ubfx d, s, #lsb, #w: w bits from lsb, zero-extended
    (thumb-ubfx d s lsb w)
       (t32 ((0xF3C0 | rn s) << 16 | ((lsb >> 2 & 7) << 12 | (rn d << 8 | ((lsb & 3) << 6 | (w - 1))))))
@@ -130,15 +130,15 @@
    (thumb-lo? r) (atom? r && peep thumb-regs r 99 <= 7)
    ;; add Rdn, Rm (t2) keeps the flags and reaches the high registers, though not sp or pc
    (thumb-add d a b)
-      (? !(reg? b) (thumb-aluop 'add d a b)
+      (!(reg? b) ? (thumb-aluop 'add d a b)
          (: dn (rn d) an (rn a) bn (rn b) m (? (dn = an) bn (dn = bn) an -1)
-            (? (m < 0 || elem 13 [dn an bn] || elem 15 [dn an bn]) (thumb-alu-rrr 0xEB00 d a b)
+            (m < 0 || elem 13 [dn an bn] || elem 15 [dn an bn] ? (thumb-alu-rrr 0xEB00 d a b)
                (t16 (0x4400 | ((dn >> 3) << 7 | (m << 3 | dn & 7)))))))
    ;; the flag-setting ops go 16-bit on low registers: outside an it block t1 and t2 set the
    ;; flags as the wide forms do. the two-register ones are Rdn op= Rm, so d is a (or b, commuting)
    thumb-alu2 {'ands 0x4000 'eors 0x4040 'adcs 0x4140 'sbcs 0x4180 'ors 0x4300 'muls 0x4340 'bics 0x4380}
    (thumb-alus op d a b)
-      (: (wide o) (o = 'muls ? (scare 'thumb-muls-wide [o d a b]) (thumb-aluop o d a b))
+      (: (wide o) (o @ 'muls (scare 'thumb-muls-wide [o d a b]) (thumb-aluop o d a b))
          (? !(thumb-lo? d && thumb-lo? a) (wide op)
             (elem op '(adds subs))
             (? (thumb-lo? b) (t16 ((op @ 'adds 0x1800 0x1A00) | (rn b << 6 | (rn a << 3 | rn d))))
@@ -157,7 +157,7 @@
    (thumb-shs3 op d s c)
       (: ty (op @ 'lsls 0 'lsrs 1 'asrs 2 (scare 'badshift op))
          (? (reg? c)
-            (? (thumb-lo? d && rn d = rn s && thumb-lo? c) (t16 ((0x4080 + ty * 64) | (rn c << 3 | rn d)))
+            (thumb-lo? d && rn d = rn s && thumb-lo? c ? (t16 ((0x4080 + ty * 64) | (rn c << 3 | rn d)))
                (t32 ((0xFA10 + ty * 32 | rn s) << 16 | (0xF000 | (rn d << 8 | rn c)))))
             (thumb-lo? d && thumb-lo? s && min ty 1 <= c <= 31)
             (t16 (ty << 11 | (c << 6 | (rn s << 3 | rn d))))
@@ -170,23 +170,23 @@
             (elem o '(add sub lea lean) && #ins = 4)
             (: a (ins 2) b (ins 3)
                (? !(lo a) ()
-                  (lo b) (o @ 'add ['adds d a b] 'sub ['subs d a b] ())
+                  (lo b) (o @ 'add ['adds d a b] 'sub ['subs d a b])
                   !(charm? b) ()
-                  (: k (o = 'sub ? -b b) p (abs k)
-                     (0 < p && (p <= 7 || rn d = rn a && p <= 255) ? [(k < 0 ? 'subs 'adds) d a p] ()))))
+                  (: k (o @ 'sub -b b) p (abs k)
+                     (0 < p && (p <= 7 || rn d = rn a && p <= 255) ? [(k < 0 ? 'subs 'adds) d a p]))))
             (elem o '(and or xor imul bic) && #ins = 4)
             (: a (ins 2) b (ins 3)
                (lo a && lo b && (rn d = rn a || o != 'bic && rn d = rn b)
-                ? [(o @ 'and 'ands 'or 'ors 'xor 'eors 'imul 'muls 'bics) d a b] ()))
+                ? [(o @ 'and 'ands 'or 'ors 'xor 'eors 'imul 'muls 'bics) d a b]))
             (elem o '(shl shr sar) && #ins = 3)
-            (ins 2 @ c (charm? c && 1 <= c <= 31 ? [(o @ 'shl 'lsls 'shr 'lsrs 'asrs) d d c] ()))
+            (ins 2 @ c (charm? c && 1 <= c <= 31 ? [(o @ 'shl 'lsls 'shr 'lsrs 'asrs) d d c]))
             (elem o '(lsl lsr asr) && #ins = 4)
             (: s (ins 2) c (ins 3)
-               (lo s && (? (charm? c) (1 <= c <= 31) (rn d = rn s && lo c)) ? [(o @ 'lsl 'lsls 'lsr 'lsrs 'asrs) d s c] ()))
-            (elem o '(shlv shrv sarv)) (lo (ins 2) ? [(o @ 'shlv 'lsls 'shrv 'lsrs 'asrs) d d (ins 2)] ())
+               (lo s && (charm? c ? (1 <= c <= 31) (rn d = rn s && lo c)) ? [(o @ 'lsl 'lsls 'lsr 'lsrs 'asrs) d s c]))
+            (elem o '(shlv shrv sarv)) (lo (ins 2) ? [(o @ 'shlv 'lsls 'shrv 'lsrs 'asrs) d d (ins 2)])
             (o = 'neg) ['rsbs d d 0]
             (o = 'not) ['mvns d d]
-            (o = 'mvn) (lo (ins 2) ? ['mvns d (ins 2)] ())
+            (o = 'mvn) (lo (ins 2) ? ['mvns d (ins 2)])
             (o = 'inc) ['adds d d 1]
             (o = 'dec) ['subs d d 1]
             ()))
@@ -218,8 +218,8 @@
    (thumb-clz d s) (: dn (rn d) sn (rn s) (t32 ((0xFAB0 | sn) << 16 | (0xF080 | (dn << 8 | sn)))))
    ;; [Rn,#imm12] (T3), else [Rn,#-imm8] (T4), else r12 = base+off and [r12,#0]
    (thumb-mem-far bn off)                                    ; r12 = Rbn +- imm12, else r12 = off ; r12 += Rbn
-      (? (-4095 <= off <= 4095)
-         (: k (abs off) (t32 (((off < 0 ? 0xF2A0 0xF200) | ((k >> 11 & 1) << 10 | bn)) << 16 | ((k >> 8 & 7) << 12 | (0xC00 | k & 255)))))
+      (-4095 <= off <= 4095 ?
+         (abs off @ k (t32 (((off < 0 ? 0xF2A0 0xF200) | ((k >> 11 & 1) << 10 | bn)) << 16 | ((k >> 8 & 7) << 12 | (0xC00 | k & 255)))))
          (thumb-li 'r12 off + t32 (0xEB0C << 16 | (0x0C00 | bn))))
    (thumb-mem-r lbase ubase dt bn off)
       (? (0 <= off <= 4095)
@@ -256,7 +256,7 @@
    (thumb-shamt scale) (scale @ 1 0 2 1 4 2 8 3 (scare 'badscale scale))
    (thumb-addsh d b ix amt)                                   ; ADD.W Rd, Rb, Rix, LSL #amt
       (: dn (rn d) bn (rn b) xn (rn ix)
-         (amt = 0 ? (thumb-add d b ix) (t32 ((0xEB00 | bn) << 16 | (dn << 8 | ((amt & 3) << 6 | xn))))))
+         (amt @ 0 (thumb-add d b ix) (t32 ((0xEB00 | bn) << 16 | (dn << 8 | ((amt & 3) << 6 | xn))))))
    (thumb-leax d base ix scale disp)
       (catall [(thumb-addsh d base ix (thumb-shamt scale))
                 (disp @ 0 () (thumb-addsub-imm 'add d d disp))])
@@ -287,13 +287,13 @@
    ;; other the single-register form
    (thumb-rmask rs) (foldl (\ m r (m | (1 << rn r))) 0 rs)
    (thumb-pushm rs)
-      (: m (thumb-rmask rs)
+      (thumb-rmask rs @ m
          (? (0 = (m & 0xBF00)) (t16 (0xB400 | ((m >> 14 & 1) << 8 | (m & 255))))
             (0 < (m & 0xA000)) (scare 'thumb-push-list rs)
             (atom? >rs) (thumb-push <rs)
             (t32 (0xE92D0000 | m))))
    (thumb-popm rs)
-      (: m (thumb-rmask rs)
+      (thumb-rmask rs @ m
          (? (0 = (m & 0x7F00)) (t16 (0xBC00 | ((m >> 15 & 1) << 8 | (m & 255))))
             (0 < (m & 0x2000) || (m & 0xC000) = 0xC000) (scare 'thumb-pop-list rs)
             (atom? >rs) (thumb-pop <rs)
@@ -315,8 +315,8 @@
    ;; MOV.W Rd, Rm, <type> #count; type lsl 0 lsr 1 asr 2 ror 3. rol is ror the other way; a
    ;; whole-word rotate is no change (ror #0 would be rrx)
    (thumb-shift op d c)
-      (? (op = 'rol) (thumb-shift 'ror d ((32 - c) & 31))
-         (op = 'ror && (c & 31) = 0) ()
+      (? (op = 'rol) (thumb-shift 'ror d (32 - c & 31))
+         (op = 'ror && c & 31 = 0) ()
          (c = 0) ()                                  ; lsr/asr #0 would mean 32
          (thumb-shift1 op d c))
    (thumb-shift1 op d c) (thumb-shr3 op d d c)
@@ -428,7 +428,7 @@
    (thumb-movrrq lo hi f)                                     ; vmov Rlo, Rhi, Df, any two
       (t32 ((0xEC50 | rn hi) << 16 | (rn lo << 12 | (0xB10 | frn f))))
    (thumb-xorpd d s)                                          ; zeroing only (d = s): vmov Dd, r12, r12 of a 0
-      (? (d = s) (thumb-movw 'r12 0 + thumb-movqrr d 'r12 'r12) (scare 'thumb-xorpd-general [d s]))
+      (d = s ? (thumb-movw 'r12 0 + thumb-movqrr d 'r12 'r12) (scare 'thumb-xorpd-general [d s]))
    (thumb-movqrx glo f)                                       ; vmov Rlo, Rlo+1, Df (the pair out)
       (: gn (rn glo) fn (frn f)
          (t32 ((0xEC50 | gn + 1) << 16 | (gn << 12 | (0xB10 | fn)))))
@@ -454,8 +454,8 @@
    (thumb-stsspi p s) (t32 ((0xECA0 | rn p) << 16 | (0xA01 | fD s)))   ; VSTMIA Rp!, {Ss}
    (thumb-ldpi4 d p) (t32 ((0xF850 | rn p) << 16 | (rn d << 12 | 0xB04)))     ; LDR Rd, [Rp], #4
    (thumb-stpi4 p s) (t32 ((0xF840 | rn p) << 16 | (rn s << 12 | 0xB04)))     ; STR Rs, [Rp], #4
-   (thumb-cvtss2sd d s) (: dn (frn d) (t32 (0xEEB7 << 16 | (dn << 12 | (0xAC0 | fM s)))))   ; vcvt.F64.F32 Dd, Ss
-   (thumb-cvtsd2ss d s) (: sn (frn s) (t32 (0xEEB7 << 16 | (0xBC0 | sn | fD d))))   ; vcvt.F32.F64 Sd, Ds
+   (thumb-cvtss2sd d s) (frn d @ dn (t32 (0xEEB7 << 16 | (dn << 12 | (0xAC0 | fM s)))))   ; vcvt.F64.F32 Dd, Ss
+   (thumb-cvtsd2ss d s) (frn s @ sn (t32 (0xEEB7 << 16 | (0xBC0 | sn | fD d))))   ; vcvt.F32.F64 Sd, Ds
    ;; VMOV Sk,Rt / Rt,Sk by number: an AAPCS-VFP argument may be odd. Vn = k >> 1, the odd bit N
    (thumb-movsnxr k g) (rn g @ gn (t32 ((0xEE00 | k >> 1) << 16 | (gn << 12 | (0xA10 | (k & 1) << 7)))))
    (thumb-movsnrx g k) (rn g @ gn (t32 ((0xEE10 | k >> 1) << 16 | (gn << 12 | (0xA10 | (k & 1) << 7)))))
@@ -486,7 +486,7 @@
    (thumb-a128 sp9) (thumb-wchain thumb-addc ())
    (thumb-s128 sp9) (thumb-wchain thumb-subc 1)                 ; the cell less the value
    ;; against zero in r12: negate, step by one
-   (thumb-wk ops k) (thumb-movw 'r12 k + catall (map (i \ (i = 1 ? (thumb-movw 'r12 0) ())
+   (thumb-wk ops k) (thumb-movw 'r12 k + catall (map (i \ (i @ 1 (thumb-movw 'r12 0))
                                                     + thumb-aluop (ops i) (thumb-w4 i) (thumb-w4 i) 'r12) ^4))
    thumb-n128 (thumb-movw 'r12 0 + catall (map (i \ thumb-aluop (thumb-subc i) (thumb-w4 i) 'r12 (thumb-w4 i)) ^4))
    thumb-inc128 (thumb-wk thumb-addc 1)
@@ -510,12 +510,12 @@
    (thumb-shl128 c)
       (: k (c // 32) s (c % 32) w thumb-w4
          (thumb-wmove (map (i \ (3 - i @ j (j < k ? [(w j)] [(w j) (w (j - k))]))) ^4)
-          + (0 < s ? (catall (map (i \ (3 - i @ j (j < 1 ? (thumb-shift 'shl (w 0) s) (thumb-funnel (w j) (w (j - 1)) s)))) ^4)) ())))
+          + (0 < s ? (catall (map (i \ (3 - i @ j (j < 1 ? (thumb-shift 'shl (w 0) s) (thumb-funnel (w j) (w (j - 1)) s)))) ^4)))))
    (thumb-shrx128 c sar?)
       (: k (c // 32) s (c % 32) w thumb-w4
-         ((sar? ? (thumb-mov 'r12 'r3 + thumb-shift 'sar 'r12 31) ())
-          + catall (map (j \ (3 - k < j ? (sar? ? (thumb-mov (w j) 'r12) (thumb-movw (w j) 0)) (k = 0 ? () (thumb-mov (w j) (w (j + k)))))) ^4)
-          + (0 < s ? (catall (map (j \ (j = 3 ? (thumb-shift (sar? ? 'sar 'shr) 'r3 s) (thumb-funnelr (w j) (w (j + 1)) s))) ^4)) ())))
+         ((sar? ? (thumb-mov 'r12 'r3 + thumb-shift 'sar 'r12 31))
+          + catall (map (j \ (3 - k < j ? (sar? ? (thumb-mov (w j) 'r12) (thumb-movw (w j) 0)) (k @ 0 () (thumb-mov (w j) (w (j + k)))))) ^4)
+          + (0 < s ? (catall (map (j \ (j @ 3 (thumb-shift (sar? ? 'sar 'shr) 'r3 s) (thumb-funnelr (w j) (w (j + 1)) s))) ^4)))))
    (thumb-shr128 c) (thumb-shrx128 c ())
    (thumb-sar128 c) (thumb-shrx128 c 1)
    ;; by r12 (0..127), a bit a loop: lsl by the carry chain, or lsr/asr down through rrx
@@ -524,7 +524,7 @@
       (: b2 (body + thumb-addsub-imm 'sub 'r12 'r12 1)
          head (thumb-cmp 'r12 0)
          (head + t16 (0xD000 | #b2 // 2 & 255)                  ; beq past the b
-          + b2 + t16 (0xE000 | (0 - (#head + #b2 + 6)) // 2 & 2047)))   ; b to the head
+          + b2 + t16 (0xE000 | -(#head + #b2 + 6) // 2 & 2047)))   ; b to the head
    (thumb-wchain2 ops) (catall (map (k \ thumb-aluop (ops k) (thumb-w4 k) (thumb-w4 k) (thumb-w4 k)) ^4))
    thumb-shl128v (thumb-wloop (thumb-wchain2 '(adds adcs adcs adc)))
    thumb-shr128v (thumb-wloop (thumb-shs 1 'r3 'r3 1 + thumb-shs 3 'r2 'r2 0 + thumb-shs 3 'r1 'r1 0 + thumb-shs 3 'r0 'r0 0))
@@ -545,7 +545,7 @@
    (thumb-dsb opt) (look thumb-bopt opt 'thumb-barrier-opt @ o (t32 (0xF3BF8F40 | o)))
    (thumb-dmb opt) (look thumb-bopt opt 'thumb-barrier-opt @ o (t32 (0xF3BF8F50 | o)))
    ;; MRRC pN, opc1, Rt, Rt2, cM: a 64-bit coprocessor read, A-profile's generic timer
-   (thumb-cpn s pre) (: t (show s) (#t > 1 && t 0 = pre ? (foldl (\ a c (a * 10 + c - 48)) 0 (chars (snip t 1 #t))) (scare 'thumb-coproc s)))
+   (thumb-cpn s pre) (show s @ t (#t > 1 && t 0 = pre ? (foldl (\ a c (a * 10 + c - 48)) 0 (chars (snip t 1 #t))) (scare 'thumb-coproc s)))
    (thumb-mrrc cp opc d d2 crm)
       (t32 (0xEC500000 | rn d2 << 16 | rn d << 12 | thumb-cpn cp 112 << 8 | (opc & 15) << 4 | thumb-cpn crm 99 & 15))
    ;; bkpt #imm8: 0xab is the semihosting call, how a board without a uart exits qemu
@@ -626,7 +626,7 @@
    ;;   bcc T3: imm21 = S:J2:J1:imm6:imm11:0, cond in hw1 from aux
    (thumb-patch kind target site width aux)
       (target - (site + 4) @ o
-         (kind @ ('b || 'bl) (tbw o (kind = 'bl ? 0xD000 0x9000))
+         (kind @ ('b || 'bl) (tbw o (kind @ 'bl 0xD000 0x9000))
             'bcc
             (: _ (thumb-bcc-reach? o ? 0 (scare 'thumb-bcc-reach o))
                imm11 (o >> 1 & 2047)  imm6 (o >> 12 & 63)
@@ -656,7 +656,7 @@
             (scare 'badfix kind)))
    (thumb-bcc-reach? o) (-1048576 <= o && o <= 1048574)
    ;; a REL movw/movt's addend is its imm16 sign-extended, the high half's too: lap's own
-   (thumb-lapa kind aux) (kind = 'movw16p ? (thumb-mw16 0xF240 aux 65524) (thumb-mw16 0xF2C0 aux 65528))
+   (thumb-lapa kind aux) (kind @ 'movw16p (thumb-mw16 0xF240 aux 65524) (thumb-mw16 0xF2C0 aux 65528))
 
    ;; the linker's door. ARM is rel: movw16/movt16 read Rd back out of hw2, and the field must
    ;; equal patch's own zero-addend encoding or it refuses -- no inverse scatter. the thumb bit
@@ -665,9 +665,9 @@
    (thumb-refix kind bs target site width)
       (: o (target - (site + 4))
          aux (? (elem kind '(movw16 movt16 movw16p movt16p)) (bs 3 & 15)      ; MOVW/MOVT t3: Rd, hw2 bits 11:8
-                (kind = 'bcc) ((((bs 1 << 8) | bs 0) >> 6) & 15)  ; Bcc t3: the cond, hw1 bits 9:6
+                (kind = 'bcc) ((bs 1 << 8 | bs 0) >> 6 & 15)  ; Bcc t3: the cond, hw1 bits 9:6
                 0)
-         ((? (elem kind '(movw16p movt16p)) (thumb-lapa kind aux) (thumb-patch kind 0 0 width aux)) = bs ? 0 (scare 'thumb-refix-addend kind),
+         ((elem kind '(movw16p movt16p) ? (thumb-lapa kind aux) (thumb-patch kind 0 0 width aux)) = bs ? 0 (scare 'thumb-refix-addend kind),
           (? (elem kind '(b bl) && !(tbw-reach? o)) ()
              (kind = 'bcc && !(thumb-bcc-reach? o)) ()
              (thumb-patch kind target site width aux))))
@@ -682,15 +682,15 @@
                                                         (rel <= 4094) [(fix 4 'ldlw (ins 3) dn)]
                                                         ()))
             (#c != 1 || !(fix? x)) ()
-            (fix-k x = 'b) (-2048 <= o <= 2046 ? [(fix 2 'b16 (fix-l x) 0)] ())
-            (fix-k x = 'bcc) (-256 <= o <= 254 ? [(fix 2 'b8 (fix-l x) (fix-a x))] ())
+            (fix-k x = 'b) (-2048 <= o <= 2046 ? [(fix 2 'b16 (fix-l x) 0)])
+            (fix-k x = 'bcc) (-256 <= o <= 254 ? [(fix 2 'b8 (fix-l x) (fix-a x))])
             ()))
 
    ;; a low register's compare with 0 and its eq or ne branch go cbz or cbnz. the 6 bytes laid
    ;; leave a body that only shrinks, and at least 2 bytes of it, as cbz can't reach its own next
    (thumb-fuse a b body)
-      (? (a 2 != 0 || !(thumb-lo? (a 1)) || !(elem (b 1) '(eq ne)) || body < 2 || 128 < body) ()
-         [(fix 2 'cbz (b 2) ((b 1 = 'ne ? 8 0) | rn (a 1)))])
+      (a 2 != 0 || !(thumb-lo? (a 1)) || !(elem (b 1) '(eq ne)) || body < 2 || 128 < body ? ()
+         [(fix 2 'cbz (b 2) ((b 1 @ 'ne 8 0) | rn (a 1)))])
 
    ;; a compiled tail or indirect call, or a pop into the pc: aapcs keeps no flags across any
    (thumb-flagend ins) (elem <ins '(jmpr callr callm) || <ins = 'popm && elem 'pc (ins 1))

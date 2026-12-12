@@ -52,9 +52,9 @@
    (x86-patch kind target site width aux)
       (kind @ ('rel32 || 'pc32) (le32 (target + aux - (site + width)))
           'rel64 (le64 (target + aux - (site + width)))
-          'rel16 (: d (target + aux - (site + width))
+          'rel16 (target + aux - (site + width) @ d
                     (-32768 <= d <= 32767 ? 0 (scare 'rel16-range d), le16 d))
-          'rel8  (: d (target - (site + width))          ; the relaxer proved the fit; this
+          'rel8  (target - (site + width) @ d            ; the relaxer proved the fit; this
                     (fits8 d ? 0 (scare 'rel8-range d),   ; scare is the net under that proof
                      [(byte d)]))
           'abs64 (le64 (target + aux))
@@ -65,7 +65,7 @@
          'abs32s ((target + aux) @ v (fits32 v ? (le32 (v < 0 ? (v + 4294967296) v)) (scare 'abs32s-range v)))
          'abs16 ((target + aux) % 65536 @ v (le16 (v < 0 ? (v + 65536) v)))
          'abs8 ((target + aux) % 256 @ v [(v < 0 ? (v + 256) v)])
-         'pc8 (: d (target + aux - (site + width))       ; a hand-laid short jump
+         'pc8 (target + aux - (site + width) @ d         ; a hand-laid short jump
                  (fits8 d ? 0 (scare 'pc8-range d), [(byte d)]))
          (scare 'badfix kind))
    ;; rel8 measures from the end of the 2-byte short form. a re-lower, not a rewrite: the short
@@ -463,7 +463,7 @@
      (x6t-dig 1 199 '(Eq) '((mod r) (p f3) (x 1)) '(() () () () () () () rdpid))
      (x6t-dig 1 199 '(Ed) '((mod r) (p f3) (x 1) (i64 1)) '(() () () () () () () rdpid))])
    ;; the rows by map and opcode, in table order
-   x64-tabix (foldl (\ t r (: k (r 1 * 256 + r 2) (pin t k (peep t k () + [r])))) {} x64-tab)
+   x64-tabix (foldl (\ t r (r 1 * 256 + r 2 @ k (pin t k (t k + [r])))) {} x64-tab)
    ;; the encoder: a row lays operands written as the decoder's (decode.l), Intel order; of the
    ;; rows of a name that take them, the shortest, the first on a tie
    (x64-role k) (show k @ t (? (elem t ["CL" "ub" "DX"]) t (#t = 1) t (snip t 0 1)))
@@ -472,32 +472,31 @@
    (x6e-mem? o) (two? o && elem <o '(mem rip seg))
    ;; a memory operand's modrm, sib and displacement with reg field rf -> [bytes X B], or ()
    (x6e-mem rf o)
-    (o @ ('seg _ m) (x6e-mem rf m)
-         ('rip () d) [([(x86-modrm 0 rf 5)] + (fix? d ? (d 1 = 4 ? [d] ()) (le32 d))) 0 0]
-         ('mem b ix sc d)
+    (o @ ['seg _ m] (x6e-mem rf m)
+         ['rip () d] [([(x86-modrm 0 rf 5)] + (fix? d ? (d 1 @ 4 [d]) (le32 d))) 0 0]
+         ['mem b ix sc d]
           (? (!(whole? d) || !(fits32 d) || ix = 4) ()
              (b < 0) [([(x86-modrm 0 rf 4) (x86-sib (x86-scale sc) (ix < 0 ? 4 ix) 5)] + le32 d) (ix < 0 ? 0 (ix >> 3)) 0]
              (: md (x6md b d)
                 dsp (x6e-dsp md d)
                 hd (? (ix >= 0 || (b & 7) = 4) [(x86-modrm md rf 4) (x86-sib (x86-scale sc) (ix < 0 ? 4 ix) b)]
                       [(x86-modrm md rf b)])
-                [(hd + dsp) (ix < 0 ? 0 (ix >> 3)) (b >> 3)]))
-         ())
+                [(hd + dsp) (ix < 0 ? 0 (ix >> 3)) (b >> 3)])))
    ;; ..in a segment of md bits, as gas lays it -> [bytes X B 67]: 16-bit addressing (registers 32
    ;; up), 67 where the address is not the segment's width (a 32-bit one in 64 marks field 6
    ;; 'a32), a bare address by the segment's form, a symbol in field 5 the displacement's fix
    (x6e-memm md rf o) (x6e-memmn md rf o 1)
    ;; ..its disp8 counted in units of n bytes (EVEX's), 1 elsewhere
    (x6e-memmn md rf o n)
-    (o @ ('seg _ m) (x6e-memmn md rf m n)
-         ('rip _ _) (md = 64 ? (x6e-mem rf o @ () () m (m + [()])) ())
+    (o @ ['seg _ m] (x6e-memmn md rf m n)
+         ['rip _ _] (md @ 64 (x6e-mem rf o @ () () m (m + [()])))
          ('mem . b . ix . sc . d . more)
           (: sy (two? more ? <more ()) a32 (#more > 1 && more 1 = 'a32)
-             (? (b >= 32 || ix >= 32) (md = 64 ? () (x6e-m16 rf b ix sc d sy @ () () m (m + [(md = 32 ? [103] ())])))
+             (? (b >= 32 || ix >= 32) (md @ 64 () (x6e-m16 rf b ix sc d sy @ () () m (m + [(md @ 32 [103])])))
                 (sy = () && md = 64 && !a32 && n = 1) (x6e-mem rf o @ () () m (m + [()]))
-                (: d4 (? (two? sy) (elem <sy '(gotpcrel plt) ? (scare 'as-symmod sy) [(fix 4 ['elf (<sy = 'gottpoff ? 22 23)] <>sy d)])   ; a tls symbol: its elf relocation; a got slot or plt is rip's
-                         sy [(fix 4 (md = 64 ? 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
-                   a67 (? (md = 64) (a32 ? [103] ()) (md = 16) [103] ())
+                (: d4 (? (two? sy) (elem <sy '(gotpcrel plt) ? (scare 'as-symmod sy) [(fix 4 ['elf (<sy @ 'gottpoff 22 23)] <>sy d)])   ; a tls symbol: its elf relocation; a got slot or plt is rip's
+                         sy [(fix 4 (md @ 64 'abs32s 'abs32d) sy d)] (whole? d && fits32 d ? (le32 d) ()))
+                   a67 (md @ 64 (a32 ? [103]) 16 [103])
                    (? (d4 = () || ix = 4) ()
                       (md = 16 && b < 0 && ix < 0) [([(x86-modrm 0 rf 6)] + (sy ? [(fix 2 'abs16 sy d)] (le16 d))) 0 0 ()]
                       (md = 32 && b < 0 && ix < 0) [([(x86-modrm 0 rf 5)] + (sy ? [(fix 4 'abs32 sy d)] (le32 d))) 0 0 ()]
@@ -505,8 +504,7 @@
                       (: m (? sy 2 (d = 0 && (b & 7) != 5) 0 (d % n = 0 && fits8 (d // n)) 1 2)
                          hd (? (ix >= 0 || (b & 7) = 4) [(x86-modrm m rf 4) (x86-sib (x86-scale sc) (ix < 0 ? 4 ix) b)]
                                [(x86-modrm m rf b)])
-                         [(hd + (m @ 0 () 1 [(byte (d // n))] d4)) (ix < 0 ? 0 (ix >> 3)) (b >> 3) a67])))))
-         ())
+                         [(hd + (m @ 0 () 1 [(byte (d // n))] d4)) (ix < 0 ? 0 (ix >> 3)) (b >> 3) a67]))))))
    ;; 16-bit addressing: a base and an index (either order) -> rm by their numbers (bx 3 bp 5 si 6
    ;; di 7), -1 for no row; bp alone has no disp-less form
    (x6e-a16rm b ix) (: x (b < ix ? ix b) y (b < ix ? b ix)
@@ -523,21 +521,21 @@
           (fits8 d) [[(x86-modrm 1 rf rm) (byte d)] 0 0]
           [([(x86-modrm 2 rf rm)] + le16 d) 0 0]))
    ;; an immediate's bytes by kind, or () when it does not fit
-   (x6e-in lo v hi) ((lo <= v) && (v <= hi))
+   (x6e-in lo v hi) (lo <= v && v <= hi)
    ;; [b+d]'s mod: none, a byte, a dword
-   (x6md b d) (? (d = 0 && (b & 7) != 5) 0 (fits8 d) 1 2)
+   (x6md b d) (? (d = 0 && b & 7 != 5) 0 (fits8 d) 1 2)
    (x6e-dsp md d) (md @ 0 () 1 [(byte d)] (le32 d))
    ;; the lay of an immediate of kind l, for the operand size: a number -> bytes, or ()
    (x6e-immf l osz byte?)
     (: (in lo hi f) (v \ (whole? v && x6e-in lo v hi) ? (f v) ())
        (b1 v) [(byte v)]
-       (? (l = "Uv" && osz = 8) le64
+       (l = "Uv" && osz = 8 ? le64
           (l @ "Ib" (in -128 (byte? ? 255 127) b1)
-               "Iz" (? (osz = 2) (in -32768 65535 le16)
-                       (osz = 8) (in -2147483648 2147483647 le32)
-                       (in -2147483648 4294967295 le32))
+               "Iz" (osz @ 2 (in -32768 65535 le16)
+                           8 (in -2147483648 2147483647 le32)
+                           (in -2147483648 4294967295 le32))
                "Id" (in -2147483648 2147483647 le32)
-               "Uv" (osz = 2 ? (in -32768 65535 le16) (in -2147483648 4294967295 le32))
+               "Uv" (osz @ 2 (in -32768 65535 le16) (in -2147483648 4294967295 le32))
                "Uw" (in 0 65535 le16)
                "ub" (in -128 255 b1)
                (v \ ()))))
@@ -546,15 +544,15 @@
    (x6e-plan r)
     (: ks (r 3) at (r 4) n #ks (a k) (peep at k ())
        rl (map (k \ name (x64-role k)) ks) wl (map (k \ x64-wl k @ "" '- l (name l)) ks)
-       (idx role) (filter (i \ elem (rl i) role) ^n @ (i . _) i _ -1)
+       (idx role) (filter (i \ elem (rl i) role) ^n @ (i . _) i -1)
        [r n rl wl
         (filter (i \ elem (wl i) '(v p y) && elem (rl i) '(G E Z A)) ^n)
         (any (i \ elem (wl i) '(v p y z) && nelem (rl i) '(V W H L)) ^n || a 'ow != () || elem (a 'iw) '(p o))
         (any (i \ wl i = 'b && nelem (rl i) '(I U J)) ^n)
         (idx '(G V S C D M)) (idx '(E W N T R)) (idx '(Z))
-        (catmap (ro \ filter (i \ rl i = ro) ^n) '(G E Z A) @ (i . _) i _ -1)
+        (catmap (ro \ filter (i \ rl i = ro) ^n) '(G E Z A) @ (i . _) i -1)
         (a 'ow) (a 'iw) (a 'p) (a 'mod) (a 'rm) (a 'd) (a 'w) (a 'b)
-        ((r 1 @ 0 () 1 [15] 2 [15 56] [15 58]) + [(r 2)]) (a 'p @ 'f3 [243] 'f2 [242] _ ()) (elem 'p wl || a 'iw = 'p)
+        ((r 1 @ 0 () 1 [15] 2 [15 56] [15 58]) + [(r 2)]) (a 'p @ 'f3 [243] 'f2 [242]) (elem 'p wl || a 'iw = 'p)
         (filter (i \ elem (rl i) '(I U ub J L O)) ^n @ is (map (i \ [i (show (ks i))]) is))
         (r 2) (a 'vex) (a 'evex) (a 'n) (idx '(H B)) (r 1) (a 'i64) (a 'sr)])
    ;; a row's lay for operands of this shape, or (): all the shape decides, once, and a
@@ -565,7 +563,7 @@
     (p @ [_ n rl wl szc vsz byte? gi ei zi gwi ow iw0 ap mod rm ad aw ab opb pfx hasp ims oc vl el nn hi mp i6 sk]
      (: ; the operand size: ow, else a sized register's, else the item's
        sized (filter (i \ x6e-rg? (ops i) && ops i 2 >= 2) szc)
-       dsz (md = 16 ? 2 4)
+       dsz (md @ 16 2 4)
        osz (? (ow != ()) ow (two? sized) (ops <sized 2) (w > 1) w dsz)
        o66 (osz != dsz && (osz = 2 || osz = 4))
        (wd l) (l @ 'b 1 'w 2 'd 4 'q 8 'v osz 'p osz 'y osz 0)
@@ -574,13 +572,13 @@
        (vwd l) (l @ 'x 16 'y 32 vw)
        (vec? o l) (x6e-rg? o && o 2 = vwd l && o 1 < 16)
        ; a field's width, for a fix laid in it
-       (fw l) (l @ ("Jb" || "Ib" || "ub") 1 "Jz" (osz = 2 ? 2 4) "Id" 4 "Uw" 2 ("Iz" || "Uv") (osz = 2 ? 2 (l = "Uv" && osz = 8 ? 8 4)) 0)
-       (gpr? o l) (x6e-rg? o && (o 2 = wd l) && ((o 1 < 16) || (wd l = 1 && (o 1 < 24))))
+       (fw l) (l @ ("Jb" || "Ib" || "ub") 1 "Jz" (osz @ 2 2 4) "Id" 4 "Uw" 2 ("Iz" || "Uv") (osz @ 2 2 (l = "Uv" && osz = 8 ? 8 4)) 0)
+       (gpr? o l) (x6e-rg? o && o 2 = wd l && (o 1 < 16 || wd l = 1 && o 1 < 24))
        (ok o r l)
         (r @ 'G (gpr? o l) 'Z (gpr? o l && (o 1 & 7) = (oc & 7))
              'A (gpr? o l && o 1 = 0) 'CL (o = ['rg 1 1])
              'E (gpr? o l || x6e-mem? o) ('V || 'H || 'L) (vec? o l) 'W (vec? o l || x6e-mem? o) 'B (gpr? o l)
-             'N (two? o && <o = 'ind && (x6e-rg? (o 1) && o 1 2 = (md = 64 ? 8 osz) || x6e-mem? (o 1)))
+             'N (two? o && <o = 'ind && (x6e-rg? (o 1) && o 1 2 = (md @ 64 8 osz) || x6e-mem? (o 1)))
              'S (two? o && <o = 'sr) 'C (two? o && <o = 'cr) 'D (two? o && <o = 'dr)
              ('M || 'R) (two? o && <o = 'kr)
              'T (two? o && <o = 'st && charm? (o 1)) 'K (o = ['st] || o = ['st 0])
@@ -590,7 +588,7 @@
        (oks os rs ls) (? !(two? os) 1 (ok <os <rs <ls) (oks >os >rs >ls) 0)
        ; the item's width as the decoder names it: iw, else the first general register kind's.
        ; outside 64 a target's or an indirect one's is the operand size it names
-       iw (? (iw0 = 'p) (md = 64 ? (osz = 2 ? 2 8) osz) (iw0 = 'o) w (iw0 != ()) iw0 (gwi < 0 ? 0 (wd (wl gwi))))
+       iw (iw0 @ 'p (md @ 64 (osz @ 2 2 8) osz) 'o w (iw0 != () ? iw0 (gwi < 0 ? 0 (wd (wl gwi)))))
        jn (any (r \ elem r '(J N)) rl)
        ; outside 64 no 64-bit register, and no 64-bit push
        (? (#ops != n || (i6 && md = 64) || (md != 64 && (any (o \ x6e-rg? o && o 2 = 8) ops || hasp && osz = 8)) || (iw != w && !(jn && iw = 0 && md != 64 && (w = 2 || w = 4))) || !(oks ops rl wl)
@@ -598,31 +596,31 @@
            || (o66 && (ap = 'none)) || (mod = 'r && ei >= 0 && !(x6e-rg? (ops ei) || elem <(ops ei) '(st kr) || <(ops ei) = 'ind && x6e-rg? (ops ei 1)))
            || (mod = 'm && ei >= 0 && (x6e-rg? (ops ei) || <(ops ei) = 'ind && x6e-rg? (ops ei 1))))
            ()
-          (: eo (ei < 0 ? () (ops ei @ ('ind x) x x x))
+          (: eo (ei < 0 ? () (ops ei @ ['ind x] x x x))
              go (gi < 0 ? () (ops gi))
              rf (? (ad != ()) ad (gi < 0) 0
-                   (go @ ('sr d) d ('cr c) c ('dr c) c ('kr c) c ('rg c _) c 0))
+                   (go @ ['sr d] d ['cr c] c ['dr c] c ['kr c] c ['rg c _] c 0))
              ; the modrm: fixed, none, a register's, or a memory operand's, laid per call
              mk (? (rm != ()) [[rm] 0 0]
                    (eo = ()) (gi >= 0 || ad != () ? () [() 0 0])
                    (x6e-rg? eo) [[(x86-modrm 3 rf (eo 1))] 0 (eo 1 >> 3 & 1)]
                    (<eo = 'st || <eo = 'kr) [[(x86-modrm 3 rf (eo 1))] 0 0]
-                   (md = 64 && el = () && (eo @ ('mem b ix sc d) (ix < 0 && sc = 1 && charm? b && 0 <= b && b < 32 && whole? d && fits32 d) 0)) 'base
+                   (md = 64 && el = () && (eo @ ['mem b ix sc d] (ix < 0 && sc = 1 && charm? b && 0 <= b && b < 32 && whole? d && fits32 d) 0)) 'base
                    'mem)
              ; [b+d]: all but the displacement, laid once
-             mb (mk = 'base ? (eo @ ('mem b _ _ d) (: md (x6md b d) [md [((b & 7) = 4 ? [(x86-modrm md rf 4) (x86-sib 0 4 b)] [(x86-modrm md rf b)]) 0 (b >> 3)]])) ())
+             mb (mk @ 'base (eo @ ['mem b _ _ d] (x6md b d @ md [md [(b & 7 @ 4 [(x86-modrm md rf 4) (x86-sib 0 4 b)] [(x86-modrm md rf b)]) 0 (b >> 3)]])))
              ; a byte register 4..7 forces a REX; ah..bh refuse one
              bregs (filter (o \ x6e-rg? o && o 2 = 1) ops)
              frc (any (o \ 4 <= o 1 && o 1 <= 7) bregs) hib (any (o \ o 1 >= 16) bregs)
-             W ((aw = 1) || (vsz && (osz = 8) && !hasp))
+             W (aw = 1 || vsz && osz = 8 && !hasp)
              R (rf >> 3 & 1)
-             zb (zi >= 0 ? (ops zi 1 >> 3 & 1) ())
-             sg (eo @ ('seg s _) (x86-seg s) _ ())
-             pre1 (catall [(o66 && (vsz || jn) || ap = 66 ? [102] ()) pfx])
+             zb (zi >= 0 ? (ops zi 1 >> 3 & 1))
+             sg (eo @ ['seg s _] (x86-seg s))
+             pre1 (catall [(o66 && (vsz || jn) || ap = 66 ? [102]) pfx])
              ; VEX's C5 when the map is 0F and W X B are clear, else C4; EVEX's 62 (a mask register
              ; as an operand, never a write mask; no registers past 15). R X B and vvvv ride
              ; inverted, the mandatory prefix as pp
-             hv (hi < 0 ? 0 (ops hi 1)) vv ((15 - hv) & 15) pp (ap @ 66 1 'f3 2 'f2 3 0) Wb (W ? 1 0)
+             hv (hi < 0 ? 0 (ops hi 1)) vv (15 - hv & 15) pp (ap @ 66 1 'f3 2 'f2 3 0) Wb (W ? 1 0)
              en (el != () ? (nn != () ? nn vw) 1)
              (vexb X B)
               (? (el != ()) [98 ((1 - R) << 7 | (1 - X) << 6 | (1 - B) << 5 | 16 | mp) (Wb << 7 | vv << 3 | 4 | pp) (L << 5 | 8)]
@@ -634,66 +632,66 @@
                                  B (? (zb != ()) zb (two? mrm) (mrm 2) 0)
                                  rex? (W || R || X || B || frc)
                                  (? !(two? mrm) ()
-                                    vx (md != 64 && (R || X || B || hv > 7) ? () (sg + (#mrm > 3 ? (mrm 3) ()) + vexb X B + [oc] + <mrm))
+                                    vx (md != 64 && (R || X || B || hv > 7) ? () (sg + (#mrm > 3 ? (mrm 3)) + vexb X B + [oc] + <mrm))
                                     ((rex? && (hib || md != 64)) || (ab = 1 && B = 0)) ()
-                                    (sg + (#mrm > 3 ? (mrm 3) ()) + pre1 + (rex? ? [(64 | (W ? 8 0) | R << 2 | X << 1 | B)] ()) + opb + <mrm)))
+                                    (sg + (#mrm > 3 ? (mrm 3)) + pre1 + (rex? ? [(64 | (W ? 8 0) | R << 2 | X << 1 | B)]) + opb + <mrm)))
                    ; ..once, where no memory operand lays it
-                   hd0 (? (mk = 'mem) () (mk = 'base) (head (mb 1)) (head mk))
+                   hd0 (mk @ 'mem () 'base (head (mb 1)) (head mk))
                    ; each immediate or target's lay, of the operand and where its field starts
                    (lay1 l)
-                    (: w (fw l) z (? (l = "Jb") 1 (l = "Jz") w 0) im (x6e-immf l osz byte?)
+                    (: w (fw l) z (l @ "Jb" 1 "Jz" w 0) im (x6e-immf l osz byte?)
                        (? (l = "L") (\ o at [(o 1 << 4)])
                           ; an absolute address at the segment's address width
                           (starts? l "O")
                            (\ o at (: d (o 4) sy (#o > 5 ? (o 5) ()) k (md = 16 ? 2 4)
-                                      (? (nom? sy) [(fix k (k = 2 ? 'abs16 'abs32) sy d)]
-                                         (k = 2) (0 <= d && d < 65536 ? (le16 d) ()) (fits32 d || 0 <= d && d < 1 << 32) (le32 d) ())))
+                                      (? (nom? sy) [(fix k (k @ 2 'abs16 'abs32) sy d)]
+                                         (k = 2) (0 <= d && d < 65536 ? (le16 d)) (fits32 d || 0 <= d && d < 1 << 32) (le32 d) ())))
                        (\ o at
                           (: v (o 1)
-                             (? (fix? v) (v 1 = w ? [v] ())
-                                (z = 1) (: d (v - (at + 1)) (fits8 d ? [(byte d)] ()))
-                                (z = 4) (: d (v - (at + 4)) (fits32 d ? (le32 d) ()))
-                                (im v @ b ((two? b && (#o < 3 || o 2 = #b)) ? b ())))))))
+                             (? (fix? v) (v 1 = w ? [v])
+                                (z = 1) (v - (at + 1) @ d (fits8 d ? [(byte d)]))
+                                (z = 4) (v - (at + 4) @ d (fits32 d ? (le32 d)))
+                                (im v @ b (two? b && (#o < 3 || o 2 = #b) ? b)))))))
                    lays (map (q \ [(q 0) (lay1 (q 1))]) ims)
                    ; the immediates and targets, in order, after hd
                    (tail hd pc is acc ops)
                     (? !(two? is) acc
                        (: q <is b ((q 1) (ops (q 0)) (pc + #hd + #acc))
                           (b = () ? () (tail hd pc >is (acc + b) ops))))
-                   (eo-of ops) (ops ei @ ('ind x) x x x)
+                   (eo-of ops) (ops ei @ ['ind x] x x x)
                    (? (mk != 'mem && hd0 = ()) ()
                       (!(two? ims) && mk = 'base) (mb 0 @ 0 (\ ops pc hd0)
                                                         1 (\ ops pc (hd0 + [(byte (eo-of ops 4))]))
                                                         (\ ops pc (hd0 + le32 (eo-of ops 4))))
-                      !(two? ims) (mk = 'mem ? (\ ops pc (head (x6e-memmn md rf (eo-of ops) en))) (\ ops pc hd0))
+                      !(two? ims) (mk @ 'mem (\ ops pc (head (x6e-memmn md rf (eo-of ops) en))) (\ ops pc hd0))
                       ; a head laid once and one immediate or target, at a known offset
                       (mk != 'mem && mk != 'base && #lays = 1)
                        (: i (lays 0 0) f (lays 0 1) nh #hd0
                           (\ ops pc (f (ops i) (pc + nh) @ () () b (hd0 + b))))
                       (\ ops pc
-                         (: hd (? (mk = 'mem) (head (x6e-memmn md rf (eo-of ops) en))
-                                  (mk = 'base) (hd0 + x6e-dsp (mb 0) (eo-of ops 4))
-                                  hd0)
-                            (? (hd = ()) () (tail hd pc lays () ops @ t (t = () ? () (hd + t)))))))))))) _ ())
+                         (: hd (mk @ 'mem (head (x6e-memmn md rf (eo-of ops) en))
+                                       'base (hd0 + x6e-dsp (mb 0) (eo-of ops 4))
+                                       hd0)
+                            (? (hd = ()) () (tail hd pc lays () ops @ t (t = () ? () (hd + t)))))))))))))
    ;; a row's bytes for the operands, pc where the instruction starts (a target is absolute), or ()
    (x6e-lay p w ops pc) (x6e-stage p w ops @ () () f (f ops pc))
    (x6e-laym md p w ops pc) (x6e-stagem md p w ops @ () () f (f ops pc))
 
    ;; each name's rows as plans, in table order
-   x64-byname (foldl (\ t r (pin t <r (peep t <r () + [(x6e-plan r)]))) {} x64-tab)
+   x64-byname (foldl (\ t r (pin t <r (t <r + [(x6e-plan r)]))) {} x64-tab)
    ;; an instruction by name from the decoder's operands -> its bytes, the shortest row's. a
    ;; target, immediate or rip displacement may be a fix of its field's width
    (x64-enc mn w ops pc)
-    (: bs (filter two? (map (p \ x6e-lay p w ops pc) (peep x64-byname mn ())))
-       (? !(two? bs) (scare 'x64-enc [mn w ops])
-          (foldl (\ b x (#x < #b ? x b)) <bs >bs)))
+    (filter two? (map (p \ x6e-lay p w ops pc) (x64-byname mn)) @ bs
+     (!(two? bs) ? (scare 'x64-enc [mn w ops])
+      (foldl (\ b x (#x < #b ? x b)) <bs >bs)))
    ;; ..in a segment of md bits, or (); on a tie the row without the accumulator's, as gas
    (x64-encm md mn w ops pc)
-    (: ls (filter (l \ two? (l 1)) (map (p \ [(elem 'A (p 2)) (x6e-laym md p w ops pc)]) (peep x64-byname mn ())))
-       (two? ls ? (foldl (\ b x (#(x 1) < #(b 1) || (#(x 1) = #(b 1) && b 0 && !(x 0)) ? x b)) <ls >ls 1) ()))
+    (filter (l \ two? (l 1)) (map (p \ [(elem 'A (p 2)) (x6e-laym md p w ops pc)]) (x64-byname mn)) @ ls
+     (two? ls ? (foldl (\ b x (#(x 1) < #(b 1) || #(x 1) = #(b 1) && b 0 && !(x 0) ? x b)) <ls >ls 1)))
    ;; a rip operand's rel32 measures from its own field's end: its addend steps back over the
    ;; bytes laid after it, an immediate's, a fix counting its width
-   (riptail bs) (bs @ (b . r) (fix? b && fix-k b = 'rel32 ? (fix 4 'rel32 (b 3) (b 4 - x6blen r) . r) (b . riptail r)) _ ())
+   (riptail bs) (bs @ (b . r) (fix? b && fix-k b = 'rel32 ? (fix 4 'rel32 (b 3) (b 4 - x6blen r) . r) (b . riptail r)))
    (x6blen l) (foldl (\ n x (n + (fix? x ? (x 1) 1))) 0 l)
    ;; the lowering's: by name, or the row of opcode k (map * 256 + opcode) when the form matters.
    ;; each takes the row chosen once for its operands' shape, an integer: a register itself, a
@@ -706,29 +704,29 @@
    ;; an operand's shape in 16 bits, a tag in the low four; -1 where it has none
    (x6q o)
     (? (atom? o) -1
-       (<o = 'rg) (o @ ('rg n w) ((charm? n && 0 <= n && n < 32 && x6wc w >= 0) ? ((n * 8 + x6wc w) * 16 + 1) -1) _ -1)
+       (<o = 'rg) (o @ ['rg n w] (charm? n && 0 <= n && n < 32 && x6wc w >= 0 ? ((n * 8 + x6wc w) * 16 + 1) -1) -1)
        (<o = 'im) (: v (o 1) z >>o c (x6ic v)
                      zc (? (z = ()) 0 (#z = 1 && charm? (z 0) && 0 <= z 0 && z 0 < 15) (z 0 + 1) -1)
-                     ((c < 0 || zc < 0) ? -1 ((zc * 128 + c) * 16 + 6)))
-       (<o = 'lbl) ((fix? (o 1) && 0 < o 1 1 && o 1 1 < 16) ? ((64 + o 1 1) * 16 + 10) -1)
-       (o @ ('rg n w) ((charm? n && 0 <= n && n < 32 && x6wc w >= 0) ? ((n * 8 + x6wc w) * 16 + 1) -1)
-            ('mem b ix sc d) (? !(whole? d) 2 (ix < 0 && sc != 1) (fits32 d ? 18 2) (x6mq b ix d))
-            ('rip () d) ((fix? d ? (d 1 = 4 ? 1 2) 0) * 16 + 3)
-            ('seg s m) (x6q m @ q ((q < 0 || q >= 512 || !(charm? s && 0 <= s && s < 8)) ? -1 ((s * 32 + (q >> 4)) * 16 + 4)))
-            ('ind x) (x6q x @ q ((q < 0 || q >= 4096) ? -1 (q * 16 + 5)))
-            ('sr n) ((charm? n && 0 <= n && n < 8) ? (n * 16 + 7) -1)
-            ('cr n) ((charm? n && 0 <= n && n < 16) ? (n * 16 + 8) -1)
-            ('dr n) ((charm? n && 0 <= n && n < 16) ? (n * 16 + 9) -1)
-            _ -1))
+                     (c < 0 || zc < 0 ? -1 ((zc * 128 + c) * 16 + 6)))
+       (<o = 'lbl) (fix? (o 1) && 0 < o 1 1 && o 1 1 < 16 ? ((64 + o 1 1) * 16 + 10) -1)
+       (o @ ['rg n w] (charm? n && 0 <= n && n < 32 && x6wc w >= 0 ? ((n * 8 + x6wc w) * 16 + 1) -1)
+            ['mem b ix sc d] (? !(whole? d) 2 (ix < 0 && sc != 1) (fits32 d ? 18 2) (x6mq b ix d))
+            ['rip () d] ((fix? d ? (d 1 @ 4 1 2) 0) * 16 + 3)
+            ['seg s m] (x6q m @ q (q < 0 || q >= 512 || !(charm? s && 0 <= s && s < 8) ? -1 ((s * 32 + (q >> 4)) * 16 + 4)))
+            ['ind x] (x6q x @ q (q < 0 || q >= 4096 ? -1 (q * 16 + 5)))
+            ['sr n] (charm? n && 0 <= n && n < 8 ? (n * 16 + 7) -1)
+            ['cr n] (charm? n && 0 <= n && n < 16 ? (n * 16 + 8) -1)
+            ['dr n] (charm? n && 0 <= n && n < 16 ? (n * 16 + 9) -1)
+            -1))
    ;; an immediate's class: a fix by its width, a number by the ranges it fits
    (x6ic v)
-    (? (fix? v) ((0 < v 1 && v 1 < 16) ? (64 + v 1) -1)
-       (whole? v) ((-128 <= v && v <= 127) ? (v < 0 ? 59 63)
+    (? (fix? v) (0 < v 1 && v 1 < 16 ? (64 + v 1) -1)
+       (whole? v) (-128 <= v && v <= 127 ? (v < 0 ? 59 63)
                      (foldl (\ c q (c * 2 + (x6e-in (q 0) v (q 1) ? 1 0))) 0 x6-ranges))
        127)
    ;; the operands' shapes in one integer, 16 bits each, under their count and the width; -1
    ;; for none. jn: a name with a target row, where a number laid as one has no shape
-   (x6key mn w ops) (: c (x6wc w) ((#ops > 3 || c < 0) ? -1 (x6kf (x64-jn mn) (#ops * 8 + c) ops)))
+   (x6key mn w ops) (x6wc w @ c (#ops > 3 || c < 0 ? -1 (x6kf (x64-jn mn) (#ops * 8 + c) ops)))
    (x6kf jn k os) (? !(two? os) k
                      (jn && <<os = 'im && !(fix? (<os 1))) -1
                      (x6q <os @ q (q < 0 ? -1 (x6kf jn (k * 65536 + q) >os))))
@@ -736,18 +734,18 @@
     (: hit (key < 0 ? () (peep t key ())) lb (hit = () ? () (hit ops 0))
        (two? lb ? lb
           (: bs (filter (b \ two? (b 1)) (map (p \ (x6e-stage p w ops @ () [p ()] f [f (f ops 0)])) ps))
-             (two? bs ? (: b (short ? (foldl (\ b x (#(x 1) < #(b 1) ? x b)) <bs >bs) <bs)
-                           (key < 0 ? 0 (pin t key (b 0)), b 1)) ()))))
-   (x6tab t k) (peep t k () @ () (: u {} (pin t k u, u)) u u)
-   (x6h t key ops) (key < 0 ? () (peep t key () @ () () f (f ops 0)))
+             (two? bs ? ((short ? (foldl (\ b x (#(x 1) < #(b 1) ? x b)) <bs >bs) <bs) @ b
+                         (key < 0 ? 0 (pin t key (b 0)), b 1))))))
+   (x6tab t k) (t k @ () ({} @ u (pin t k u, u)) u u)
+   (x6h t key ops) (key < 0 ? () (t key @ () () f (f ops 0)))
    (x6at mn w key ops)
-    (: t (x6tab x6-rows mn)
-       (x6h t key ops @ () (x6c t 1 key (peep x64-byname mn ()) w ops @ () (scare 'x64-enc [mn w ops]) b b) b b))
+    (x6tab x6-rows mn @ t
+     (x6h t key ops @ () (x6c t 1 key (x64-byname mn) w ops @ () (scare 'x64-enc [mn w ops]) b b) b b))
    (x6kat k mn w key ops)
-    (: t (x6tab (x6tab x6-krows k) mn)
-       (x6h t key ops @ ()
-        (x6c t 0 key (filter (p \ p 0 1 * 256 + p 0 2 = k) (peep x64-byname mn ())) w ops @ () (scare 'x64-enc [mn k w ops]) b b)
-        b b))
+    (x6tab (x6tab x6-krows k) mn @ t
+     (x6h t key ops @ ()
+      (x6c t 0 key (filter (p \ p 0 1 * 256 + p 0 2 = k) (x64-byname mn)) w ops @ () (scare 'x64-enc [mn k w ops]) b b)
+      b b))
    (x6 mn w ops) (x6at mn w (x6key mn w ops) ops)
    (x6k k mn w ops) (x6kat k mn w (x6key mn w ops) ops)
    ;; the keys of the shapes an emitter knows, x6key's for the same operands: a register n at
@@ -758,10 +756,10 @@
                     18)
    (x6iq v) (x6ic v @ c (c < 0 ? -1 (c * 16 + 6)))
    (x6k1 w a) ((8 + x6wc w) * 65536 + a)
-   (x6k2 w a b) ((a < 0 || b < 0) ? -1 (((16 + x6wc w) * 65536 + a) * 65536 + b))
+   (x6k2 w a b) (a < 0 || b < 0 ? -1 (((16 + x6wc w) * 65536 + a) * 65536 + b))
    ;; ..and a cond's name by its stem, once
    x6-ccm {}
-   (x6ccn pre c f) (: t (x6tab x6-ccm pre) (peep t c () @ () (: n (f c) (pin t c n, n)) n n)))
+   (x6ccn pre c f) (x6tab x6-ccm pre @ t (t c @ () (f c @ n (pin t c n, n)) n n)))
 
 (: x64-regs {'sp 4 'r0 0 'r1 1 'r2 2 'r3 3 'r4 5
              'r5 6 'r6 7 'r7 8 'r8 9 'r9 10
@@ -781,7 +779,7 @@
    ;; for 0x88, where it spells spl/bpl/sil/dil instead of ah/ch/dh/bh
    (mrex w opc r x b)
       (w = 1 || r >= 8 || x >= 8 || b >= 8 || bytesrc? opc r
-       ? [(rex w (hi r) (hi x) (hi b))] ())
+       ? [(rex w (hi r) (hi x) (hi b))])
    (bytesrc? opc r) (opc = '(136) && 4 <= r <= 7)
    (mem regf base disp) (x86-mem regf (rn base) disp)
 
@@ -790,8 +788,8 @@
    (x6g r w) ['rg (rn r) w]
    ;; register and register, register and immediate, by their key
    (x6gg mn w d s) (: dn (rn d) sn (rn s) (x6at mn w (x6k2 w (x6rq dn w) (x6rq sn w)) [['rg dn w] ['rg sn w]]))
-   (x6gm mn w d m) (: dn (rn d) (x6at mn w (x6k2 w (x6rq dn w) (x6mq (m 1) (m 2) (m 4))) [['rg dn w] m]))
-   (x6gi mn w d v) (: dn (rn d) (x6at mn w (x6k2 w (x6rq dn w) (x6iq v)) [['rg dn w] ['im v]]))
+   (x6gm mn w d m) (rn d @ dn (x6at mn w (x6k2 w (x6rq dn w) (x6mq (m 1) (m 2) (m 4))) [['rg dn w] m]))
+   (x6gi mn w d v) (rn d @ dn (x6at mn w (x6k2 w (x6rq dn w) (x6iq v)) [['rg dn w] ['im v]]))
    (x6x r) ['rg (xrn r) 16]
    (x6m b off) (rn b @ bn (whole? off ? ['mem bn -1 1 off] (scare 'mem-disp off)))
    (x6mr b off) (b = 'rip && two? off ? (x6rip <off <>off) (x6m b off))
@@ -819,10 +817,10 @@
    ;; b8+rd id zero-extends an unsigned 32; C7 /0 id sign-extends a negative 32; else movabs.
    ;; a symbol survives arithmetic, so imm is checked a number
    (emit-li d imm)
-      (: _ (constellation? imm ? 0 (scare 'badimm imm))
-         (? (0 <= imm <= 4294967295) (x6gi 'mov 4 d imm)
-            (fits32 imm) (x6k 199 'mov 8 [(x6g d 8) (x6i imm)])
-            (x6gi 'mov 8 d imm)))
+      (constellation? imm ? 0 (scare 'badimm imm),
+       ? (0 <= imm <= 4294967295) (x6gi 'mov 4 d imm)
+         (fits32 imm) (x6k 199 'mov 8 [(x6g d 8) (x6i imm)])
+         (x6gi 'mov 8 d imm))
    ;; d's low word <- imm by 66 B8+r iw; the rest of d stays
    (emit-li2 d imm) (x6 'mov 2 [(x6g d 2) (x6i imm)])
 
@@ -857,8 +855,7 @@
    shift-ext x86-shift-ext
    ;; D1 /ext for a count of 1, else C1 /ext ib; at w 4 the 32-bit write zero-extends
    (emit-shiftw w op d c)
-      (: g (x6g d w) _ (shift-ext op)
-         (c @ 1 (x6 op w [g]) (x6gi op w d c)))
+      (x6g d w @ g (shift-ext op, c @ 1 (x6 op w [g]) (x6gi op w d c)))
    (emit-shift op d c) (emit-shiftw 8 op d c)
    (emit-shift4 op d c) (emit-shiftw 4 op d c)
 
@@ -869,28 +866,28 @@
    ;; movzx r32 in place, which clears the top half: no REX.W
    (emit-zxl w d) (emit-zxml w d d)
    ;; d = s's low byte or word into r32, which clears the top half
-   (emit-zxml w d s) (: g (x6g d 4) (x6 (w @ 1 'movzb 'movzw) 4 [g (x6g s w)]))
+   (emit-zxml w d s) (x6g d 4 @ g (x6 (w @ 1 'movzb 'movzw) 4 [g (x6g s w)]))
    ;; rsp cannot index (4 means none), and it is sp, never an r0..r14
    (emit-ldx d base index scale disp)
     (: dn (rn d) m (MX base index scale disp) (x6at 'mov 8 (x6k2 8 (x6rq dn 8) (x6mq (m 1) (m 2) disp)) [['rg dn 8] m]))
    (emit-stx base index scale disp s)
     (: sn (rn s) m (MX base index scale disp) (x6at 'mov 8 (x6k2 8 (x6mq (m 1) (m 2) disp) (x6rq sn 8)) [m ['rg sn 8]]))
-   (emit-leax d base index scale disp) (: g (x6g d 8) (x6 'lea 8 [g (MX base index scale disp)]))
-   (emit-ldxb d base index scale disp) (: g (x6g d 8) (x6 'movzb 8 [g (MX base index scale disp)]))
-   (emit-ldxh d base index scale disp) (: g (x6g d 8) (x6 'movzw 8 [g (MX base index scale disp)]))
-   (emit-ldxbl d base index scale disp) (: g (x6g d 4) (x6 'movzb 4 [g (MX base index scale disp)]))
-   (emit-ldxhl d base index scale disp) (: g (x6g d 4) (x6 'movzw 4 [g (MX base index scale disp)]))
-   (emit-ldxw d base index scale disp) (: g (x6g d 4) (x6 'mov 4 [g (MX base index scale disp)]))
-   (emit-ldxsw d base index scale disp) (: g (x6g d 8) (x6 'movsl 8 [g (MX base index scale disp)]))
+   (emit-leax d base index scale disp) (x6g d 8 @ g (x6 'lea 8 [g (MX base index scale disp)]))
+   (emit-ldxb d base index scale disp) (x6g d 8 @ g (x6 'movzb 8 [g (MX base index scale disp)]))
+   (emit-ldxh d base index scale disp) (x6g d 8 @ g (x6 'movzw 8 [g (MX base index scale disp)]))
+   (emit-ldxbl d base index scale disp) (x6g d 4 @ g (x6 'movzb 4 [g (MX base index scale disp)]))
+   (emit-ldxhl d base index scale disp) (x6g d 4 @ g (x6 'movzw 4 [g (MX base index scale disp)]))
+   (emit-ldxw d base index scale disp) (x6g d 4 @ g (x6 'mov 4 [g (MX base index scale disp)]))
+   (emit-ldxsw d base index scale disp) (x6g d 8 @ g (x6 'movsl 8 [g (MX base index scale disp)]))
    ;; and/or/xor r32 by a DWORD (23/0B/33 /r); the 32-bit write zeroes the top
-   (emit-andx4 d base index scale disp) (: g (x6g d 4) (x6 'and 4 [g (MX base index scale disp)]))
-   (emit-orx4 d base index scale disp) (: g (x6g d 4) (x6 'or 4 [g (MX base index scale disp)]))
-   (emit-xorx4 d base index scale disp) (: g (x6g d 4) (x6 'xor 4 [g (MX base index scale disp)]))
-   (emit-andm4 d base off) (: g (x6g d 4) (x6 'and 4 [g (x6m base off)]))
+   (emit-andx4 d base index scale disp) (x6g d 4 @ g (x6 'and 4 [g (MX base index scale disp)]))
+   (emit-orx4 d base index scale disp) (x6g d 4 @ g (x6 'or 4 [g (MX base index scale disp)]))
+   (emit-xorx4 d base index scale disp) (x6g d 4 @ g (x6 'xor 4 [g (MX base index scale disp)]))
+   (emit-andm4 d base off) (x6g d 4 @ g (x6 'and 4 [g (x6m base off)]))
    (emit-decm base off) (x6 'dec 8 [(x6m base off)])                ; dec qword [base+off], the flags set
-   (emit-orm4 d base off) (: g (x6g d 4) (x6 'or 4 [g (x6m base off)]))
-   (emit-xorm4 d base off) (: g (x6g d 4) (x6 'xor 4 [g (x6m base off)]))
-   (emit-stxb base index scale disp s) (: g (x6g s 1) (x6 'mov 1 [(MX base index scale disp) g]))
+   (emit-orm4 d base off) (x6g d 4 @ g (x6 'or 4 [g (x6m base off)]))
+   (emit-xorm4 d base off) (x6g d 4 @ g (x6 'xor 4 [g (x6m base off)]))
+   (emit-stxb base index scale disp s) (x6g s 1 @ g (x6 'mov 1 [(MX base index scale disp) g]))
 
    ;; a load into d at width w by name, a store from s
    (ldw mn w d base off)
@@ -923,38 +920,38 @@
    (x64-mw w op8 op regf base off tl)
     (: fn (rn regf) rip (base = 'rip) bn (rip ? 0 (rn base))
        rx (w = 8 || fn >= 8 || bn >= 8 || (w = 1 && 4 <= fn <= 7))
-       ((w @ 2 [102] ()) + (rx ? [(rex (w @ 8 1 0) (hi fn) 0 (hi bn))])
+       ((w @ 2 [102]) + (rx ? [(rex (w @ 8 1 0) (hi fn) 0 (hi bn))])
         + (w @ 1 op8 op)
         + (rip ? [(modrm 0 (lo fn) 5) (fix 4 'rel32 <off (<>off - tl))] (mem fn base off))))
-   (mrw mn w base off s) (: g (x6g s w) (x6r mn w [(x6mr base off) g]))
+   (mrw mn w base off s) (x6g s w @ g (x6r mn w [(x6mr base off) g]))
    (emit-xaddm w base off s) (mrw 'xadd w base off s)
    (emit-cmpxchgm w base off s) (mrw 'cmpxchg w base off s)
    (emit-xchgm w base off s) (mrw 'xchg w base off s)
    ;; op m, y: 00+8k/01+8k /r, or 80 /k ib, 83 /k ib, 81 /k id|iw
    (emit-alum op w base off y)
-    (: _ (elem op x6t-alu ? 0 (scare 'x64-alum op))
-       (reg? y ? (mrw op w base off y) (x6r op w [(x6mr base off) (x6i y)])))
+    (elem op x6t-alu ? 0 (scare 'x64-alum op),
+     reg? y ? (mrw op w base off y) (x6r op w [(x6mr base off) (x6i y)]))
    ;; op d, m: 02+8k/03+8k /r
    (emit-alurm op w d base off)
-    (: _ (elem op x6t-alu ? 0 (scare 'x64-alurm op))
-       g (x6g d w) (x6r op w [g (x6mr base off)]))
+    (elem op x6t-alu ? 0 (scare 'x64-alurm op),
+     x6g d w @ g (x6r op w [g (x6mr base off)]))
    ;; adc/sbb d, y: 10/11 and 18/19 /r, or 80/83/81 /2 /3, or the accumulator's 14/15 and 1c/1d
    (emit-carry op w d y)
-    (: _ (elem op '(adc sbb) ? 0 (scare 'x64-carry op))
-       (? (reg? y) (x6k ((op @ 'adc 16 24) + (w @ 1 0 1)) op w [(x6g d w) (x6g y w)])
-          (x6 op w [(x6g d w) (x6i y)])))
+    (elem op '(adc sbb) ? 0 (scare 'x64-carry op),
+     reg? y ? (x6k ((op @ 'adc 16 24) + (w @ 1 0 1)) op w [(x6g d w) (x6g y w)])
+       (x6 op w [(x6g d w) (x6i y)]))
    ;; test m, y: 84/85 /r, or F6/F7 /0
    (emit-testm w base off y) (reg? y ? (mrw 'test w base off y) (x6r 'test w [(x6mr base off) (x6i y)]))
    ;; inc dec not neg m: FE/FF /0 /1, F6/F7 /2 /3
    (emit-unm op w base off)
-    (: _ (elem op '(inc dec not neg) ? 0 (scare 'x64-unm op))
-       (x6r op w [(x6mr base off)]))
+    (elem op '(inc dec not neg) ? 0 (scare 'x64-unm op),
+     x6r op w [(x6mr base off)])
    ;; bt bts btr btc m, y: 0F A3/AB/B3/BB /r, or 0F BA /4../7 ib
    (emit-btm op w base off y)
-    (: _ (elem op '(bt bts btr btc) ? 0 (scare 'x64-btm op))
-       (? (w = 1) (scare 'x64-btm-byte op)
-          (reg? y) (mrw op w base off y)
-          (x6r op w [(x6mr base off) (x6i y)])))
+    (elem op '(bt bts btr btc) ? 0 (scare 'x64-btm op),
+     ? (w = 1) (scare 'x64-btm-byte op)
+       (reg? y) (mrw op w base off y)
+       (x6r op w [(x6mr base off) (x6i y)]))
 
    ;; store immediate: mov r/m, imm by C6/C7 /0; the quad sign-extends its imm32
    (siw w base off n) (x6 'mov w [(x6m base off) (x6i n)])
@@ -1040,26 +1037,26 @@
    (emit-divq s) (x6 'div 8 [(x6g s 8)])
    (emit-divl s) (x6 'div 4 [(x6g s 4)])                  ; edx:eax / r32
    ;; the TLS block's first word is its own address: mov d, fs:[0]
-   (emit-tp d) (: g (x6g d 8) (x6 'mov 8 [g ['seg 'fs ['mem -1 -1 1 0]]]))
+   (emit-tp d) (x6g d 8 @ g (x6 'mov 8 [g ['seg 'fs ['mem -1 -1 1 0]]]))
    ;; lock cmpxchg [ptr], new: the old value lands in the accumulator, which must be r0
    (emit-cas w acc new ptr)
-    (acc @ 'r0 (: g (x6g new (w @ 1 8 4)) (240 . x6 'cmpxchg (w @ 1 8 4) [(x6m ptr 0) g]))
+    (acc @ 'r0 (x6g new (w @ 1 8 4) @ g (240 . x6 'cmpxchg (w @ 1 8 4) [(x6m ptr 0) g]))
      (scare 'cas-acc acc))
    ;; movsx/movsxd in place
-   (emit-sx w d) (: g (x6g d 8) (x6 (w @ 1 'movsb 2 'movsw 'movsl) 8 [g (x6g d w)]))
+   (emit-sx w d) (x6g d 8 @ g (x6 (w @ 1 'movsb 2 'movsw 'movsl) 8 [g (x6g d w)]))
    ;; movzx in place; w=4 is mov r32,r32
    (emit-zx w d) (emit-zxm w d d)
    ;; d = s's low w bytes, zero-extended; at w 4 the mov r32,r32 by 8B
    (emit-zxmw ow w d s)
-    (? (w = 4) (: g (x6g d 4) (x6k 139 'mov 4 [g (x6g s 4)]))
-       (: g (x6g d ow) (x6 (w @ 1 'movzb 'movzw) ow [g (x6g s w)])))
+    (w @ 4 (x6g d 4 @ g (x6k 139 'mov 4 [g (x6g s 4)]))
+     (x6g d ow @ g (x6 (w @ 1 'movzb 'movzw) ow [g (x6g s w)])))
    (emit-zxm w d s) (emit-zxmw 8 w d s)
    ;; D3 /ext counts by cl, which is why the IR pins the count to r1 (rcx); d must differ
    (emit-shiftv op d c)
-      (: _ (reg-eq c 'r1 || (scare 'shiftv-count-not-r1 [op d c]),
-            reg-eq d 'r1 && (scare 'shiftv-dst-is-r1 [op d c]))
-         w (op @ 'rorv4 4 8)                                      ; rorv4 zero-extends
-         (x6 (op @ 'shlv 'shl 'shrv 'shr 'sarv 'sar 'ror) w [(x6g d w) ['rg 1 1]]))
+      (reg-eq c 'r1 || scare 'shiftv-count-not-r1 [op d c],
+       reg-eq d 'r1 && scare 'shiftv-dst-is-r1 [op d c],
+       (op @ 'rorv4 4 8) @ w                                     ; rorv4 zero-extends
+       (x6 (op @ 'shlv 'shl 'shrv 'shr 'sarv 'sar 'ror) w [(x6g d w) ['rg 1 1]]))
 
    ;; 50+rd / 58+rd, REX.B for r8+; an immediate push is 6A ib or 68 id, sign-extended
    (emit-push s) (? (reg? s) (x6 'push 8 [(x6g s 8)])
@@ -1077,20 +1074,20 @@
    (emit-call label) (x6t4 'call label)
    ;; rip-relative lea
    (emit-la d label) (emit-laa d label 0)
-   (emit-laa d label k) (: dn (rn d) (x6at 'lea 8 (x6k2 8 (x6rq dn 8) 19) [['rg dn 8] (x6rip label k)]))
+   (emit-laa d label k) (rn d @ dn (x6at 'lea 8 (x6k2 8 (x6rq dn 8) 19) [['rg dn 8] (x6rip label k)]))
    ;; lia: the linked address by movabs, not where the pc runs -- for a kernel linked high that
    ;; runs low until paging is on
    (emit-lia d label) (x6 'mov 8 [(x6g d 8) (x6i (fix 8 'abs64 label 0))])
    ;; d <- segment register n (es cs ss ds fs gs = 0..5) by 8C /r; REX.W zero-extends it
    (emit-ldseg d n)
-    (: g (x6g d 8)
-       (0 <= n <= 5 ? 0 (scare 'x64-segnum n),
-        x6 'mov 2 [g ['sr n]]))
+    (x6g d 8 @ g
+     (0 <= n <= 5 ? 0 (scare 'x64-segnum n),
+      x6 'mov 2 [g ['sr n]]))
    ;; n <- s by 8E /r; segst/segld the pair over memory, 16 bits and no 66
    (emit-stseg n s)
-    (: g (x6g s 4)
-       (0 <= n <= 5 ? 0 (scare 'x64-segnum n),
-        x6 'mov 2 [['sr n] g]))
+    (x6g s 4 @ g
+     (0 <= n <= 5 ? 0 (scare 'x64-segnum n),
+      x6 'mov 2 [['sr n] g]))
    (emit-segst n base off) (rn base @ bn ((hi bn != 0 ? [(rex 0 0 0 1)]) + ([140] + mem n base off)))
    (emit-segld n base off) (rn base @ bn ((hi bn != 0 ? [(rex 0 0 0 1)]) + ([142] + mem n base off)))
    (emit-pushl label) (x6 'push 8 [(x6i (fix 4 'abs32s label 0))])
@@ -1099,17 +1096,17 @@
    ;; the same over a register, a legacy prefix ahead of the REX
    (emit-rdig pfx opc dig w r)
     (rn r @ n
-       (pfx + (w @ 2 [102] ()) + ((w = 8 || n >= 8) ? [(rex (w @ 8 1 0) 0 0 (hi n))]) + opc + [(modrm 3 dig (lo n))]))
+       (pfx + (w @ 2 [102]) + (w = 8 || n >= 8 ? [(rex (w @ 8 1 0) 0 0 (hi n))]) + opc + [(modrm 3 dig (lo n))]))
    ;; opc d, s at width w: lar, lsl (0F 02, 0F 03 /r)
    (emit-rrop opc w d s)
     (: dn (rn d) sn (rn s)
-       ((w @ 2 [102] ()) + ((w = 8 || dn >= 8 || sn >= 8) ? [(rex (w @ 8 1 0) (hi dn) 0 (hi sn))]) + opc + [(modrm 3 (lo dn) (lo sn))]))
-   (emit-invpcid r base off) (: g (x6g r 8) (x6r 'invpcid 0 [g (x6mr base off)]))   ; 66 0F 38 82 /r  invpcid r, m128
+       ((w @ 2 [102]) + (w = 8 || dn >= 8 || sn >= 8 ? [(rex (w @ 8 1 0) (hi dn) 0 (hi sn))]) + opc + [(modrm 3 (lo dn) (lo sn))]))
+   (emit-invpcid r base off) (x6g r 8 @ g (x6r 'invpcid 0 [g (x6mr base off)]))   ; 66 0F 38 82 /r  invpcid r, m128
    (emit-movntim w base off s) (mrw 'movnti w base off s)
    ;; a string op by its stem (A4..AF, 6C..6F); 66 or REX.W widens the odd byte
    (emit-str op w)
-    (: _ (elem op '(movs cmps stos lods scas ins outs) ? 0 (scare 'x64-str op))
-       (x6 (name (show op + (w @ 1 "b" 2 "w" 8 "q" "d"))) 0 []))
+    (elem op '(movs cmps stos lods scas ins outs) ? 0 (scare 'x64-str op),
+     x6 (name (show op + (w @ 1 "b" 2 "w" 8 "q" "d"))) 0 [])
    (emit-jmp  label)     (x6t4 'jmp label)
    ;; the table and its targets are for the analyses, not the machine
    (emit-jmpt d tl labs) (emit-jmpr d)
@@ -1118,8 +1115,8 @@
    (emit-jmp8 label)     (x6t1 'jmp label)
    (emit-br8 cond label) (x6t1 (jcc-mn "j" cond) label)
    ;; FF /4 and FF /2; no REX.W, the operand size is 64 already
-   (emit-jmpr d) (: dn (rn d) (x6at 'jmp 0 (x6k1 0 (x6rq dn 8 * 16 + 5)) [['ind ['rg dn 8]]]))
-   (emit-callr d) (: dn (rn d) (x6at 'call 0 (x6k1 0 (x6rq dn 8 * 16 + 5)) [['ind ['rg dn 8]]]))
+   (emit-jmpr d) (rn d @ dn (x6at 'jmp 0 (x6k1 0 (x6rq dn 8 * 16 + 5)) [['ind ['rg dn 8]]]))
+   (emit-callr d) (rn d @ dn (x6at 'call 0 (x6k1 0 (x6rq dn 8 * 16 + 5)) [['ind ['rg dn 8]]]))
    (emit-jmpm base off) (x6r 'jmp 0 [['ind (x6m base off)]])
    ;; imul sets OF exactly when the product leaves signed 64, so jo; t is unused
    (emit-mulo d a b t lbl) (emit-imul d a b + x6t4 'jo lbl)
@@ -1145,7 +1142,7 @@
    (emit-set cond d) (emit-set1 cond d + emit-zxm 1 d d)
    ;; setcc alone (0F 9x), the upper bytes kept. a REX, bare 0x40 for 4..7, names the low byte,
    ;; not ah..bh
-   (emit-set1 cond d) (: mn (jcc-mn "set" cond) (x6 mn 1 [(x6g d 1)]))
+   (emit-set1 cond d) (jcc-mn "set" cond @ mn (x6 mn 1 [(x6g d 1)]))
    ;; rdx:rax-fixed: rdx is saved round it. a divisor in rax gets a stack cell; one in rdx reads
    ;; the save's. clobbers rax
    (emit-div remf sgn d a b)
@@ -1166,10 +1163,10 @@
    (xrn r) (look x64-xregs r 'badxreg)
    x64-sse x86-sse
    ;; a map 1 opcode under its legacy prefix (0 for none), pfx * 256 + k -> the table's first name
-   x64-pxn (foldl (\ t r (: k ((r 4 'p @ () 0 'none 0 66 102 'f3 243 242) * 256 + r 2)
-                             (r 1 = 1 && peep t k () = () ? (pin t k <r) t)))
+   x64-pxn (foldl (\ t r ((r 4 'p @ () 0 'none 0 66 102 'f3 243 242) * 256 + r 2 @ k
+                           (r 1 = 1 && t k = () ? (pin t k <r) t)))
                   {} x64-tab)
-   (x6p pfx k w ops) (x6 (peep x64-pxn (pfx * 256 + k) () @ () (scare 'x64-sse [pfx k]) n n) w ops)
+   (x6p pfx k w ops) (x6 (x64-pxn (pfx * 256 + k) @ () (scare 'x64-sse [pfx k]) n n) w ops)
    (emit-sse op d s)
       (: meta (peep x64-sse op 0) dn (x6x d) sn (x6x s) (x6p (meta 0) (meta 1) 0 [dn sn]))
    (emit-cmppd d s imm) (: dn (x6x d) sn (x6x s) (x6 'cmppd 0 [dn sn (x6i imm)]))      ; imm 1 lt 2 le
@@ -1183,33 +1180,33 @@
    (emit-movqxr x g) (: xn (x6x x) gn (x6g g 8) (x6 'movq 8 [xn gn]))
    (emit-movqrx g x) (: xn (x6x x) gn (x6g g 8) (x6 'movq 8 [gn xn]))
    ;; movsd/movss to and from memory: F2/F3 0F 11 /r stores, 0F 10 /r loads
-   (emit-stsd base disp s) (: x (x6x s) (x6 'movsd 0 [(x6m base disp) x]))
-   (emit-ldsd d base disp) (: x (x6x d) (x6 'movsd 0 [x (x6m base disp)]))
-   (emit-stss base disp s) (: x (x6x s) (x6 'movss 0 [(x6m base disp) x]))
-   (emit-ldss d base disp) (: x (x6x d) (x6 'movss 0 [x (x6m base disp)]))
-   (emit-ldsdl d label) (: x (x6x d) (x6 'movsd 0 [x (x6rip label 0)]))                  ; xmm(d) <- [rip+label]
+   (emit-stsd base disp s) (x6x s @ x (x6 'movsd 0 [(x6m base disp) x]))
+   (emit-ldsd d base disp) (x6x d @ x (x6 'movsd 0 [x (x6m base disp)]))
+   (emit-stss base disp s) (x6x s @ x (x6 'movss 0 [(x6m base disp) x]))
+   (emit-ldss d base disp) (x6x d @ x (x6 'movss 0 [x (x6m base disp)]))
+   (emit-ldsdl d label) (x6x d @ x (x6 'movsd 0 [x (x6rip label 0)]))                  ; xmm(d) <- [rip+label]
    ;; a scalar op with its source in memory: d op= [base+disp], or [rip+label]
    (emit-fopm op d base disp)
       (emit-fop op d (x6m base disp))
    (emit-fopl op d label) (emit-fop op d (x6rip label 0))
    (emit-fop op d m) (: meta (peep x64-sse op 0) x (x6x d) (x6p (meta 0) (meta 1) 0 [x m]))
-   (emit-ldsdx d base index scale disp) (: x (x6x d) (x6 'movsd 0 [x (MX base index scale disp)]))
-   (emit-stsdx base index scale disp s) (: x (x6x s) (x6 'movsd 0 [(MX base index scale disp) x]))
-   (emit-ldssx d base index scale disp) (: x (x6x d) (x6 'movss 0 [x (MX base index scale disp)]))
-   (emit-stssx base index scale disp s) (: x (x6x s) (x6 'movss 0 [(MX base index scale disp) x]))
+   (emit-ldsdx d base index scale disp) (x6x d @ x (x6 'movsd 0 [x (MX base index scale disp)]))
+   (emit-stsdx base index scale disp s) (x6x s @ x (x6 'movsd 0 [(MX base index scale disp) x]))
+   (emit-ldssx d base index scale disp) (x6x d @ x (x6 'movss 0 [x (MX base index scale disp)]))
+   (emit-stssx base index scale disp s) (x6x s @ x (x6 'movss 0 [(MX base index scale disp) x]))
 
    ;; the system lane, for kernels. lgdt/lidt/invlpg/sgdt/sidt are 0F 01 by Modrm digit; no REX.W
    (emit-m0f mn base off) (x6 mn 0 [(x6m base off)])
    ;; 0F 20 reads, 0F 22 writes; the CR number in Modrm.reg (REX.R reaches cr8), no REX.W
    (emit-cr k n g)
-      (: gn (x6g g 8)
-         (0 <= n <= 15 ? 0 (scare 'x64-crnum n),
-          x6 'mov 8 (k @ 'cr [gn ['cr n]] 'wcr [['cr n] gn] 'dr [gn ['dr n]] [['dr n] gn])))
+      (x6g g 8 @ gn
+       (0 <= n <= 15 ? 0 (scare 'x64-crnum n),
+        x6 'mov 8 (k @ 'cr [gn ['cr n]] 'wcr [['cr n] gn] 'dr [gn ['dr n]] [['dr n] gn])))
    ;; the VMX pointer ops, 0F C7 /6 [paddr] under a legacy prefix, which must lead the REX
    (emit-vmp mn base off) (x6 mn 0 [(x6m base off)])
    ;; vmread/vmwrite: Modrm.reg the field, rm the GPR; no REX.W
-   (emit-vmread d f) (: g (x6g d 8) (x6 'vmread 8 [g (x6g f 8)]))      ; d <- vmcs[f]
-   (emit-vmwrite f s) (: g (x6g f 8) (x6 'vmwrite 8 [g (x6g s 8)]))   ; vmcs[f] <- s
+   (emit-vmread d f) (x6g d 8 @ g (x6 'vmread 8 [g (x6g f 8)]))      ; d <- vmcs[f]
+   (emit-vmwrite f s) (x6g f 8 @ g (x6 'vmwrite 8 [g (x6g s 8)]))   ; vmcs[f] <- s
    (emit-ldcr d n) (emit-cr 'cr n d)        ; d <- crn
    (emit-stcr n s) (emit-cr 'wcr n s)       ; crn <- s
    (emit-lddr d n) (emit-cr 'dr n d)        ; d <- drn

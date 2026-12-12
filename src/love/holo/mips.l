@@ -59,19 +59,19 @@
          'exsz ((v - 1 & 31) << 11) 'insz (((acc >> 6 & 31) + v - 1 & 31) << 11)
          (scare 'mips-enc-kind k))
    (me-word row vs)
-    (: (go w ks vs) (? !(two? ks) w (go (w | me-op <ks <vs w) >ks >vs)) (go (row 1) (row 3) vs))
-   mips-byname (foldl (\ t r (peep t <r () = () ? (pin t <r r) t)) {} mips-tab)
-   (mips-word mn vs) (peep mips-byname mn () @ row (two? row ? (me-word row vs) (scare 'mips-enc mn)))
+    (: (go w ks vs) (!(two? ks) ? w (go (w | me-op <ks <vs w) >ks >vs)) (go (row 1) (row 3) vs))
+   mips-byname (foldl (\ t r (t <r = () ? (pin t <r r) t)) {} mips-tab)
+   (mips-word mn vs) (mips-byname mn @ row (two? row ? (me-word row vs) (scare 'mips-enc mn)))
    (mo mn vs) (be32 (mips-word mn vs))
    ;; decode.l's operands to the raw ones by the row's kinds: a branch counts from its slot
    (mips-vals row ops pc)
     (map (i \ ops i @ o (? (<o = 'mem) >o (<o = 'lbl && row 3 i = 'b16) (o 1 - pc - 4) (o 1))) ^#ops)
    (mips-enc mn ops pc)
-    (peep mips-byname mn () @ row (two? row ? (me-word row (mips-vals row ops pc)) (scare 'mips-enc mn)))
+    (mips-byname mn @ row (two? row ? (me-word row (mips-vals row ops pc)) (scare 'mips-enc mn)))
 
    mips-regs {'r0 2 'r1 3 'r2 4 'r3 5 'r4 6 'r5 7 'r6 8 'r7 9
               'r8 16 'r9 17 'r10 18 'r11 19 'sp 29 'fp 30 'lr 31}
-   (mr r) (? (r = 'at) 1 (r = 't9) 25 (look mips-regs r 'badreg))
+   (mr r) (r @ 'at 1 't9 25 (look mips-regs r 'badreg))
 
    (m16? k) (-32768 <= k <= 32767)
    (mu16? k) (0 <= k <= 65535)
@@ -84,14 +84,14 @@
     (: v (msx32 v0) lo (v & 0xffff) hi (v >> 16 & 0xffff)
        (? (m16? v) (mo 'addiu [dn 0 v])
           (mu16? v) (mo 'ori [dn 0 v])
-          (catall [(mo 'lui [dn hi]) (lo = 0 ? () (mo 'ori [dn dn lo]))])))
+          (catall [(mo 'lui [dn hi]) (lo @ 0 () (mo 'ori [dn dn lo]))])))
    (mips-li d imm) (m-li (mr d) imm)
    (mips-mov d s) (mr d = mr s ? () (mo 'addu [(mr d) (mr s) 0]))
    ;; a scratch other than r
-   (msc r) (r = 1 ? 25 1)
+   (msc r) (r @ 1 25 1)
    ;; d = s + k: addiu, else k through a scratch
    (m-addk dn sn k0)
-    (: k (msx32 k0)
+    (msx32 k0 @ k
        (? (k = 0) (dn = sn ? () (mo 'addu [dn sn 0]))
           (m16? k) (mo 'addiu [dn sn k])
           (catall [(m-li (msc sn) k) (mo 'addu [dn sn (msc sn)])])))
@@ -104,28 +104,28 @@
     (: dn (mr d) an (mr a)
        (? (reg? b) (mo (malu op) [dn an (mr b)])
           (op = 'add) (m-addk dn an b)
-          (op = 'sub) (m-addk dn an (0 - b))
+          (op = 'sub) (m-addk dn an -b)
           (mu16? b) (mo (malui op) [dn an b])
           (mbr an b @ [bs bn] (bs + mo (malu op) [dn an bn]))))
-   (mips-mul d a b) (: an (mr a) (mbr an b @ [bs bn] (bs + mo 'mul [(mr d) an bn])))
+   (mips-mul d a b) (mr a @ an (mbr an b @ [bs bn] (bs + mo 'mul [(mr d) an bn])))
    ;; hi or lo of a multiply or divide: op the hi/lo producer, take mfhi or mflo
    (mips-hilo op take d a b)
-    (: an (mr a) (mbr an b @ [bs bn] (catall [bs (mo op (elem op '(div divu) ? [0 an bn] [an bn])) (mo take [(mr d)])])))
+    (mr a @ an (mbr an b @ [bs bn] (catall [bs (mo op (elem op '(div divu) ? [0 an bn] [an bn])) (mo take [(mr d)])])))
    (mips-rem op d a b t) (mips-hilo op 'mfhi d a b)
 
    ;; a load or store of register tn at base + off: off past 16 bits goes through $1
    (m-mem op tn bn off)
-    (? (m16? off) (mo op [tn [off bn]])
+    (m16? off ? (mo op [tn [off bn]])
        (: lo (msx16 off) hi ((off - lo) >> 16 & 0xffff)
           (catall [(mo 'lui [1 hi]) (mo 'addu [1 1 bn]) (mo op [tn [lo 1]])])))
    (mips-ld op d base off) (m-mem op (mr d) (mr base) off)
    (mips-st op base off s) (m-mem op (mr s) (mr base) off)
 
-   (mips-sx w d) (mr d @ dn (w @ 1 (mo 'seb [dn dn]) 2 (mo 'seh [dn dn]) ()))
-   (mips-zx w d) (mr d @ dn (w @ 1 (mo 'andi [dn dn 255]) 2 (mo 'andi [dn dn 65535]) ()))
+   (mips-sx w d) (mr d @ dn (w @ 1 (mo 'seb [dn dn]) 2 (mo 'seh [dn dn])))
+   (mips-zx w d) (mr d @ dn (w @ 1 (mo 'andi [dn dn 255]) 2 (mo 'andi [dn dn 65535])))
    mshi {'shl 'sll 'shr 'srl 'sar 'sra 'ror4 'rotr}
    mshv {'shlv 'sllv 'shrv 'srlv 'sarv 'srav 'rorv4 'rotrv}
-   (mips-shift op d c) (: dn (mr d) k (c & 31) (k = 0 ? () (mo (mshi op) [dn dn k])))
+   (mips-shift op d c) (: dn (mr d) k (c & 31) (k @ 0 () (mo (mshi op) [dn dn k])))
    (mips-shiftv op d c) (mr d @ dn (mo (mshv op) [dn dn (mr c)]))
 
    (mips-lea d base off) (m-addk (mr d) (mr base) off)
@@ -133,7 +133,7 @@
    (m-ea tn base index scale)
     (: bn (mr base) in (mr index)
        sh (scale @ 1 0 2 1 4 2 8 3 (scare 'mips-badscale scale))
-       (sh = 0 ? (mo 'addu [tn bn in]) (catall [(mo 'sll [1 in sh]) (mo 'addu [tn bn 1])])))
+       (sh @ 0 (mo 'addu [tn bn in]) (catall [(mo 'sll [1 in sh]) (mo 'addu [tn bn 1])])))
    (mips-leax d base index scale disp) (mr d @ dn (m-ea dn base index scale + m-addk dn dn disp))
    (m-memx op tn base index scale disp)
     (m-ea 1 base index scale
@@ -160,7 +160,7 @@
              (catall [(m-li 25 b) (mo 'and [1 an 25])]))
        (mflag 1 0, bs))
    (mips-decm base off)
-    (: bn (mr base)
+    (mr base @ bn
        (m16? off ? 0 (scare 'mips-decm-far off),
         mflag 1 0,
         catall [(mo 'lw [1 [off bn]]) (mo 'addiu [1 1 -1]) (mo 'sw [1 [off bn]])]))
@@ -171,7 +171,7 @@
    (mslt sl x y nz label) (catall [(mo sl [1 x y]) (mbf (nz ? 'bne 'beq) [1 0] label)])
    (mips-br cond label)
     (: a (mips-flags 'a) b (mips-flags 'b)
-       (? (b = 0)
+       (b @ 0
           (cond @ 'eq (mbf 'beq [a 0] label) 'ne (mbf 'bne [a 0] label)
                   ('lt || 's) (mbf 'bltz [a] label) ('ge || 'ns) (mbf 'bgez [a] label)
                   'gt (mbf 'bgtz [a] label) 'le (mbf 'blez [a] label)
@@ -238,29 +238,29 @@
    ;; a field's word: mb16 counts words from the delay slot, mj26 a word target in the slot's
    ;; 256MB region, mhi16 the half mlo16's signed low half carries into
    (mips-fits? kind target site)
-    (? (kind = 'mb16) (target - (site + 4) @ o (0 = o & 3 && -131072 <= o <= 131071))
-       (kind = 'mj26) (0 = target & 3 && (site + 4) >> 28 = target >> 28)
-       1)
+    (kind @ 'mb16 (target - (site + 4) @ o (0 = o & 3 && -131072 <= o <= 131071))
+            'mj26 (0 = target & 3 && (site + 4) >> 28 = target >> 28)
+            1)
    (mips-field kind target site w)
-    (? (kind = 'mb16) (w | (target - (site + 4)) >> 2 & 0xffff)
-       (kind = 'mj26) (w | target >> 2 & 0x3ffffff)
-       (kind = 'mhi16) (w | (target + 0x8000) >> 16 & 0xffff)
-       (kind = 'mlo16) (w | target & 0xffff)
-       ; a link's own: a GOT16's lw of a page turned to the lui of the high half, its rt kept
-       (kind = 'mgotlui) (0x3c000000 | w & 0x1f0000 | (target + 0x8000) >> 16 & 0xffff)
-       (scare 'badfix kind))
+    (kind @ 'mb16 (w | (target - (site + 4)) >> 2 & 0xffff)
+            'mj26 (w | target >> 2 & 0x3ffffff)
+            'mhi16 (w | (target + 0x8000) >> 16 & 0xffff)
+            'mlo16 (w | target & 0xffff)
+            ; a link's own: a GOT16's lw of a page turned to the lui of the high half, its rt kept
+            'mgotlui (0x3c000000 | w & 0x1f0000 | (target + 0x8000) >> 16 & 0xffff)
+            (scare 'badfix kind))
    (mips-patch kind target site width aux)
-    (? (kind = 'abs32) (be32 (target + aux))
+    (kind @ 'abs32 (be32 (target + aux))
        (mips-fits? kind target site ? (be32 (mips-field kind target site aux))
           (scare 'mips-fix-range [kind target site])))
    ;; a link's field: the word its object left, its field cleared (a REL object's addend rode
    ;; there) and the value or'd in; () out of reach. target is S + A, a branch's A counting
    ;; from the branch itself (-4 to its slot)
    (mips-refix kind bs target site width)
-    (: t (kind = 'mb16 ? (target + 4) target)
+    (: t (kind @ 'mb16 (target + 4) target)
        w (bs 0 << 24 | bs 1 << 16 | bs 2 << 8 | bs 3)
-       m (kind = 'mj26 ? 0x3ffffff 0xffff)
-       (? (kind = 'mabs32) (be32 target)
+       m (kind @ 'mj26 0x3ffffff 0xffff)
+       (kind @ 'mabs32 (be32 target)
           (mips-fits? kind t site ? (be32 (mips-field kind t site (w & (4294967295 ^ m)))))))
 
    mips {'lower mips-lower 'patch mips-patch 'refix mips-refix 'nop mnop}
