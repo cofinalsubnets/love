@@ -240,10 +240,11 @@
    ;; ('align n) pads with the backend's 'pad, the fewest nops to the exact count, else its nop
    ;; unit cycled; a cycled pad is never executed, so a torn unit is harmless. ('align n b), a fill
    ;; asked for, repeats the byte b, and ('align n b m) lays nothing where the pad passes m bytes, b ()
-   ;; for no fill --
+   ;; for no fill; ('align n b m 1) leads with a one-byte nop --
    (pad-ins be addr ins) (: k ((ins 1 - addr % ins 1) % ins 1)
                             (? (charm? (ins 3) && k > ins 3) ()
                                (charm? (ins 2)) (map (i \ ins 2) ^k)
+                               (4 < #ins && ins 4 = 1 && k > 0) (144 . pad-to be (addr + 1) (ins 1))   ; x86 code after data
                                (pad-to be addr (ins 1))))
    (pad-to be addr n)
       (: k ((n - addr % n) % n)

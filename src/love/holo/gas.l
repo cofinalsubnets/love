@@ -408,6 +408,16 @@
           (m = 'jmp) ['jx it <>(os 0) 235 r 2 () md]
           (ghas? gx-cc m) ['jx it <>(os 0) (x86-jcc (gx-cc m) - 16) (r + 1) 2 () md]
           ()))
+   ; .code16gcc: the stack's ops and calls with no suffix are 32-bit, as gcc's code needs
+   gx-g16ops '(call ret lret leave lcall pushf popf pusha popa)
+   (gx16g on its)
+    (? !on its
+       (map (it \ (it @ ['op m 0 os] (? (elem m gx-g16ops) ['op (intern (show m + "l")) 0 os]
+                                         (elem m '(push pop) && !(any (o \ <o = 'rg) os)) ['op m 4 os]
+                                         it)
+                     ['op ('push || 'pop) 8 os] (any (o \ <o = 'rg) os ? it ['op (it 1) 4 os])
+                     _ it))
+            its))
    ; a lone lock sits after the next instruction's segment and size prefixes
    (gx-lockin bs) (two? bs && elem <bs '(38 46 54 62 100 101 102 103) ? (<bs . gx-lockin >bs) (240 . bs))
    (gx-lock fs)
@@ -2242,9 +2252,10 @@
            (go ts))))
    ; -- unwind rows: a .cfi_ directive's dwarf bytes. the data factor and the cfa at entry are
    ; the CIE obj.l lays for the isa; a cfa state is [reg off saved], saved remember_state's --
-   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32))
-   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32) -4 -8)
-   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] [2 0 ()])
+   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32 i386 i386m16))
+   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32 || 'i386 || 'i386m16) -4 -8)
+   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] ('i386 || 'i386m16) [4 4 ()] [2 0 ()])
+   gf-i3dw ["eax" "ecx" "edx" "ebx" "esp" "ebp" "esi" "edi" "eip"]
    gf-x64dw ["rax" "rdx" "rcx" "rbx" "rsi" "rdi" "rbp" "rsp" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" "rip"]
    gf-rvdw ["zero" "ra" "sp" "gp" "tp" "t0" "t1" "t2" "s0" "s1" "a0" "a1" "a2" "a3" "a4" "a5" "a6" "a7"
             "s2" "s3" "s4" "s5" "s6" "s7" "s8" "s9" "s10" "s11" "t3" "t4" "t5" "t6"]
@@ -2259,6 +2270,7 @@
        (or a b) (a >= 0 ? a b)
        (off k v) (v >= 0 ? (k + v) -1)
        n (? (tgt = 'x64) (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
+            (elem tgt '(i386 i386m16)) (gf-ix gf-i3dw s)
             (tgt = 'a64) (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
             (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
        r (or (num s) n)
@@ -2336,6 +2348,7 @@
        sx {}                                        ; a .set over labels -> its tokens
        lsec {}                                      ; a .loc's label -> the section it lays in
        mst {}                                       ; a64: section -> its mapping state, 'x or 'd
+       xdt {}                                       ; x86: section -> 1 where data was laid last
        (rl n d) (pfx + show (glabel n (d = 102 ? (1 + peep lc n 0) (peep lc n 0))))
        (row nm td) (two? (secs nm) ? 0
                       (pin st 'order (nm . (st 'order)), pin secs nm [<td <>td ()]))
@@ -2343,7 +2356,7 @@
                     (pin secs nm [<r <>r (revcat fs <>>r)]))
        (flush _) (st 'run @ r
                     (two? r ? (xa-join "\n" (rev r) @ t
-                                 (pin st 'run (), mapk 'x 0, emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt ((peep st 'syn 0 ? intel-read att-read) t))) (rvm (gas-text tgt t)))))
+                                 (pin st 'run (), mapk 'x 0, emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt (gx16g (peep st 'g16 0) ((peep st 'syn 0 ? intel-read att-read) t)))) (rvm (gas-text tgt t)))))
                        0))
        ; riscv: a table word squeezes as gas does under rvc; under norvc every form stays wide
        ; riscv's options in force: rvc, relax, the xlen and the isa, and what they spell
@@ -2372,6 +2385,7 @@
        (mapk k0 fr) (: on ((tgt = 'a64 || grv? tgt) && home != "")
                        nm (st 'cur) b (gf-base nm) s (peep mst b ())
                        _ (on ? (row nm (nm = home ? htd (gf-dflt nm))) 0)
+                       _ (? (gx86? tgt && k0 != 'a) (pin xdt nm (k0 = 'd ? 1 0)) 0)
                        x (on && 0 < ((secs nm 1) & 4))
                        k (k0 = 'a ? (x ? 'x 'd) k0)
                        ; riscv marks code sections alone, its $x spelling the isa in force
@@ -2407,8 +2421,12 @@
        ; an align's fill byte, when one is named (.balign 4,,3 names none)
        (gf-fill xs) (two? >xs && 0 < #(xa-trim <>xs) ? [(num <>xs & 255)] ())
        ; and its most bytes to skip (.p2align 4,,10): past it, no pad
-       (gf-al n xs) (: f (gf-fill xs)
-                       (two? >>xs && 0 < #(xa-trim (xs 2)) ? ['align n (two? f ? <f ()) (num (xs 2))] (['align n] + f)))
+       ; x86 code after data pads with a lone nop first, as gas does
+       (gf-al n xs) (: f (gf-fill xs) sc (secs (st 'cur))
+                       d (gx86? tgt && atom? f && two? sc && 0 < ((sc 1) & 4) && (peep xdt (st 'cur) 0) = 1)
+                       (? (two? >>xs && 0 < #(xa-trim (xs 2))) ['align n (two? f ? <f ()) (num (xs 2)) d]
+                          d ['align n () () 1]
+                          (['align n] + f)))
        ; .org label+k (or k from the section's start): zeros up to it, over data laid since
        (org e)
         (gtoks e @ ts
@@ -2498,7 +2516,7 @@
            r (opt (drop (c? ? 3 2) ws) {4 (sk 0) 8 (sk 1) 5 0 6 0 7 0 9 ""})
            (lpend 0, pin st 'locs (k + 1), pin st 'lpend l,
             pin st 'lsticky [(r 4) (r 8)],
-            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8)] . peep st 'lrows ()),
+            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8) (r 9 = "-0")] . peep st 'lrows ()),
             pin st 'views ([(xa-allof? (r 9) digit? 0 || starts? (r 9) "-" ? "" (r 9)) l] . peep st 'views ()),
             (r 9 = "" ? 0 (lpend 0))))
        (dir mn rest)
@@ -2709,7 +2727,7 @@
                   (pin st 'aeabi (map (r \ <r = nm ? [(r 0) (r 1) (r 2) (r 3 + [[tg <>ws]])] r) (peep st 'aeabi ()))))
               ; the x86 segment the lines after it run in: their operand and address widths
               (elem mn '(".code16" ".code16gcc" ".code32" ".code64"))
-               (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16)) (scare 'gas-directive mn))
+               (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16), pin st 'g16 (mn = ".code16gcc")) (scare 'gas-directive mn))
               (elem mn '(".ltorg" ".pool")) (pool (st 'cur))
               ; the x86 syntax the lines after it are in
               (elem mn '(".intel_syntax" ".att_syntax"))
