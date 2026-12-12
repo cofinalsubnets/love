@@ -8,6 +8,7 @@ cat $src/core.l test/glaze2/corpus.l > $o/.g2.l || exit 1
 cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
 # generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
+cat $src/tailA.l test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
 grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }
 grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-gen.err || { echo "FAIL glaze2: ev refuses generated forms: `grep -a '^G2 gen ' $o/.g2-gen.err`"; exit 1; }
@@ -29,8 +30,9 @@ LOVE_BUDGET_MB=16 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=print G2F
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=base G2FILES=$o/.g2-gen.l \
   $love $o/.g2.l > $o/.g2-genbase.out 2> $o/.g2-genbase.err &
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l > $o/.g2-surf.out 2> $o/.g2-surf.err &
-# vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image
-G2FILES="$fs" $love test/glaze2/vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
+# vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image,
+# each through tail A (radce, raall, holo) under its stand-in frame
+G2TAIL=dce G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
 wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
@@ -55,6 +57,8 @@ echo "  $s"
 v=`grep -a '^G2 VLO [0-9]' $o/.g2-vlo.err | tail -1`
 case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`";; *", 0 scares") ;; *) fail "vlo scares: `grep -a '^G2 VLO-SCARE' $o/.g2-vlo.err | head -3`";; esac
 echo "  $v"
+t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
+case $t in *" 0 refused") echo "  $t";; *) fail "tail A refuses: $t";; esac
 sed 's/^/  /' $o/.g2-gen.err
 sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
 [ $rc = 0 ] && echo "  glaze2: base and print agree, print under a 16 MB budget too; each surface is core's print"
