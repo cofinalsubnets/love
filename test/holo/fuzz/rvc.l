@@ -106,8 +106,14 @@
    (demv s) (norm s @ t
              (? (pfx? t "add ")
                 (idx-of t ", zero, " @ c
-                 (charm? c ? ("mv " + (snip t 4 c) + ", " + (snip t (c + 8) #t)) t))
-                t))
+                 (charm? c ? ("mv " + (snip t 4 c) + ", " + (snip t (c + 8) #t)) (comm t)))
+                (comm t)))
+   ; add, and, or, xor and addw commute: `op d, a, d` squeezes as `op d, d, a`
+   (comm t) (: sp (idx-of t " ") op (charm? sp ? (snip t 0 sp) "")
+               (? (!(elem op ["add" "and" "or" "xor" "addw"])) t
+                  (split ", " (snip t (sp + 1) #t) @ [d a b]
+                     (b = d && a != d ? (op + " " + d + ", " + d + ", " + a) t)
+                     _ t)))
    (firstn n l) (n < 1 || atom? l ? () (<l . firstn (n - 1) >l))
 
    _ (#d32 = npair ? 0
