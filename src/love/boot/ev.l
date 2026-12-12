@@ -234,14 +234,16 @@
    ; pr answers (marked . plain): the marked form ana compiles, and the plain one the hook is handed
    ; for a lambda (its calls by their heads, its constants as the text quotes them), stashed in
    ; c 'src against the marked tail ana meets
-   (pr c D S y) (: (go e) (pr c D S e) (both x) (x . x) (gol es) (map go es) (y @
+   (pr c D S y) (: (go e) (pr c D S e) (both x) (x . x) (gol es) (map go es)
+     (rp h) (<h == 'global ? (pin (c 'row) (h 1) (h 2)) 0)   ; a call's global head in the row, as fold pinned it
+     (y @
      ['const v] (both (q v))
      ['quote v] (both ['\ v])
      ['local b] (cbkind b == 'cell ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
      ['global n v] (both n)
      ['late n] (both n)
-     ['iop op h as] (: A (gol as) ((iop . op . map cap A) . (>(go h) . map cup A)))
-     ['apx n h as] (: H (go h) A (gol as) ((apx . n . <H . map cap A) . (>H . map cup A)))
+     ['iop op h as] (: _ (rp h) A (gol as) ((iop . op . map cap A) . (>(go h) . map cup A)))
+     ['apx n h as] (: _ (rp h) H (go h) A (gol as) ((apx . n . <H . map cap A) . (>H . map cup A)))
      ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
      ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
                       m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
