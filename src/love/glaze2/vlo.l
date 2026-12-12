@@ -1,0 +1,82 @@
+; vlo: core -> lo.l's forms over vregs, every value a tagged word. stage 1's generic lowering:
+; every node goes through its primitive's own value, nothing declines. the frame and the call
+; protocol are the v forms', which a tail lays; vlo names no register and no tag. a vreg or a
+; label is a mint, which a tail maps to its own
+;   (vparam d i) (vcap d i) (vconst d k) (vlate d n) (vcall d f as) (vtail f as) (vtruth d x)
+;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), and lo.l's (mov d x) (cmp x 0) (br eq L)
+;   (jmp L) (label L). k indexes the pool, i the inner lambdas, both in the answer; a () in
+;   vclos's captures is a letrec sibling's, which a vcapset fills once the sibling is made
+(: vlo (:
+   cg (cite 'guts)  cgv (cg 'gv)
+   cbkind (cg 'cbkind)  cbm (cg 'cbm)  cbname (cg 'cbname)  cbout (cg 'cbout)   ; guts': an image keeps them there only
+   ; s: 'fs the forms newest first, 'k the pool, 'l the inner lambdas, 'e a binder's mint -> its
+   ; vreg, 'fix the holes left to fill
+   (emit s f) (pin s 'fs (f . s 'fs))
+   (vr _) (mint 0)
+   (idx v l i) (? (atom? l) -1 (<l == v) i (idx v >l (i + 1)))
+   (pool s v) (: k (s 'k) i (idx v k 0) (i < 0 ? (pin s 'k (k + [v]), #k) i))
+   (konst s v) (: d (vr 0) (emit s ['vconst d (pool s v)], d))
+   (bvr s b) (peep (s 'e) (cbm b) ())
+   (bind s b d) (pin (s 'e) (cbm b) d)
+   (ret s tl d) (tl ? (emit s ['vret d], ()) d)
+   ; tl: the node is in tail position, so it returns and answers ()
+   (lw s y tl) (y @
+     ['const v] (ret s tl (konst s v))
+     ['quote v] (ret s tl (konst s v))
+     ['fold v _] (ret s tl (konst s v))
+     ['global _ v] (ret s tl (konst s v))
+     ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
+     ['local b] (ret s tl (rd s b))
+     ['iop _ h as] (call s h as tl)
+     ['apx _ h as] (call s h as tl)
+     ['if t a e] (lif s t a e tl)
+     ['lam _ _ _] (ret s tl (clos s y))
+     ['let rows b _] (llet s rows b tl)
+     (scare 'vlo y))
+   (rd s b) (cbkind b @
+     'glob (: d (vr 0) (emit s ['vlate d (cbname b)], d))
+     'cell (app s (konst s (cg 'cellread)) [(bvr s b) (konst s (cbname b))] 0)
+     (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
+   (call s h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) (app s f A tl))
+   (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
+   (lif s t a e tl) (: c (vr 0) L1 (vr 0)
+     _ (emit s ['vtruth c (lw s t 0)])
+     _ (emit s ['cmp c 0])
+     _ (emit s ['br 'eq L1])
+     (? tl (lw s a 1, emit s ['label L1], lw s e 1, ())
+        (: d (vr 0) L2 (vr 0)
+           _ (emit s ['mov d (lw s a 0)])
+           _ (emit s ['jmp L2])
+           _ (emit s ['label L1])
+           _ (emit s ['mov d (lw s e 0)])
+           _ (emit s ['label L2])
+           d)))
+   ; a capture: its vreg, a glob read by name in the lambda, a sibling not made yet a hole
+   (capv s d i b) (? (cbkind b == 'glob) (konst s ())
+                     (bvr s b @ () (pin s 'fix ([d i b] . s 'fix), ()) v v))
+   (clos s y) (y @ ['lam _ cs _]
+     (: i #(s 'l) _ (pin s 'l (s 'l + [y])) d (vr 0)
+        (emit s ['vclos d i (map (z \ capv s d <z >z) (zip ^#cs cs))], d)))
+   (fixes s) (pin s 'fix (filter (f \ f @ [d i b] (bvr s b @ () 1 v (emit s ['vcapset d i v], 0))) (s 'fix)))
+   ; a cell starts as cellnew over a thunk of its outer binding, or a bare tablet; each row pins it
+   (newcell s c) (cbout c @
+     () (app s (konst s tablet) [(konst s 0)] 0)
+     o (: p {'m (mint 0) 'n (mint 0) 'k 'par}
+          (app s (konst s (cg 'cellnew)) [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
+   (llet s rows b tl) (:
+     cs (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
+     _ (each cs (c \ bind s c (newcell s c)))
+     _ (each rows (r \ (: v <r x (lw s <>r 0)
+         (cbkind v @ 'cell (app s (konst s (cgv 'pin 0)) [(bvr s v) (konst s (cbname v)) x] 0)
+                     'glob (emit s ['vdef (cbname v) x])
+                     (bind s v x)))))
+     _ (fixes s)
+     (lw s b tl))
+   (x \ x @ ['lam ps cs b]
+     (: s {'fs () 'k () 'l () 'e {} 'fix ()}
+        _ (each (zip ^#ps ps) (z \ (: d (vr 0) (emit s ['vparam d <z], bind s >z d))))
+        _ (each (zip ^#cs cs) (z \ (cbkind >z == 'glob ? 0 (: d (vr 0) (emit s ['vcap d <z], bind s >z d)))))
+        _ (lw s b 1)
+        _ (two? (s 'fix) ? (scare 'vlo-hole (map (f \ cbname (f 2)) (s 'fix))) 0)
+        {'fs (rev (s 'fs)) 'k (s 'k) 'l (s 'l)})
+     (scare 'vlo-not-a-lambda x))))
