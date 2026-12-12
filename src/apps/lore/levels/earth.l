@@ -509,9 +509,12 @@
 ; ..a drain standing up out of the floor at x z, r round, its open mouth at y
 (: (standpipe x z r y) [(rod [x 8 z] [x y z] r 10 steelk) (rod [x (y - 0.03) z] [x y z] (r + 0.012) 10 steelk)
                         (rod [x y z] [x (y + 0.002) z] (r - 0.01) 10 darkmetal)])
-;; ..and its walk-in: black, gridded as a training booth is, a steel shelf, the cartons; and
+;; ..and its walk-in: black, gridded as a training booth is, its lines astride a tile's edges
+;; and laid half a metre on so they meet in its corners; a steel shelf, the cartons; and
 ;; the pink orb hanging there, mottled and banded so its turning shows, as the others are
-(: holo (texture 64 64 1 '((fill (rgb 0.01 0.012 0.016)) (grid 16 16 1 (rgb 0.03 0.28 0.24)) (grid 64 64 2 (rgb 0.12 0.95 0.75)))))
+(: holotex (texture 64 64 1 '((fill (rgb 0.01 0.012 0.016)) (grid 64 64 1 (rgb 0.12 0.95 0.75))
+                              (rows 63 64 (rgb 0.12 0.95 0.75)) (cols 63 64 (rgb 0.12 0.95 0.75))))
+   holo (laid holotex 0 [0.5 0.5]) holowall (laid holotex 0 [0.5 0.25]))
 (: pinkorb (texture 128 64 8 '((fill (rgb 0.96 0.46 0.7)) (patches 8 0.35 (shade 0.8)) (patches 4 0.2 (rgb 1 0.78 0.9))
                                (noise 6 0.08) (rows 30 34 (shade 0.86)))))
 (: shelfsteel (texture 16 16 0.5 '((fill (rgb 0.5 0.52 0.55)) (noise 4 0.15))))
@@ -527,7 +530,7 @@
      tops [cardtop apples cardtop potatoes cardtop cardtop onions cardtop cabbages cardtop]
      (go z i acc) (: w (ws ((i + k) % 8)) h (min (hs ((3 * i + k) % 8)) (top - y - 0.04))
        (z + w > 10.27 ? acc
-          (go (z + w + 0.03) (i + 1) ((whole (skin {'walls cardboard 'floor (tops ((i + 2 * k) % 10))} (solid (box [-25.57 y z] [-25.07 (y + h) (z + w)])))) . acc))))
+          (go (z + w + 0.03) (i + 1) ((whole (skin {'walls cardboard 'floor (tops ((i + 2 * k) % 10))} (solid (box [-26.07 y z] [-25.57 (y + h) (z + w)])))) . acc))))
      (go (6.78 + 0.04 * k) 0 ())))
 
 ;; the office tower on the street's north side, east of the office: it comes apart as it
@@ -1306,7 +1309,9 @@
        [[-39.1 0.2 lidgreen] [-38.65 0.26 lidblue] [-38.2 0.18 lidred]])
   ; ..black mats where the cooks and the dishwasher stand
   (map (q \ whole (skin {'all kitchmat} (solid (box [(q 0) 8 (q 1)] [(q 2) 8.015 (q 3)]))))
-       [[-41.6 6.85 -40.8 9.65] [-41.65 10.8 -40.95 11.9] [-42.45 3.62 -39.15 4.45] [-37.45 6.9 -36.98 7.6] [-38.05 7.7 -37.3 11.9]])
+       [[-41.6 6.85 -40.8 9.65] [-41.65 10.8 -40.95 11.9] [-42.45 3.62 -39.15 4.45] [-37.45 5.4 -36.98 6.1] [-38.05 7.7 -37.3 11.9]])
+  ; ..along the east wall from the doorway, set 1.5 metres south of where they are written:
+  (move [0 0 -1.5] [
   ; ..the hand sink on the east wall north of the doorway, its soap and its towels over it, its
   ; drain dropping clear into one standing up from the floor
   (whole (skin {'all steelk} (solid (box [-36.95 8.72 6.95] [-36.5 8.95 7.55]))))
@@ -1361,13 +1366,13 @@
   (map (k \ (: x (-37.12 + 0.2 * (k // 4)) z (10.12 + 0.22 * (k % 4)) h (0.14 + 0.03 * (k % 3))
              [(rod [x 9.26 z] [x (9.26 + h) z] 0.055 10 tubwhite) (rod [x (9.26 + h) z] [x (9.29 + h) z] 0.058 10 ([lidred lidgreen lidyellow lidblue] (k % 4)))]))
        ^8)
-  (map (z \ [(rod [-36.92 9.81 z] [-36.92 10.05 z] 0.16 12 tubwhite) (rod [-36.92 10.05 z] [-36.92 10.08 z] 0.165 12 lidyellow)]) [10.2 10.65])
-  ; ..and a counter over fridges by the front counter
-  (whole (skin {'all steelk} (solid (box [-37.25 8 11] [-36.5 8.86 11.95]))))
-  (whole (skin {'all steelk} (solid (box [-37.3 8.86 10.98] [-36.5 8.92 11.96]))))
-  (whole (skin {'all darkmetal} (solid (box [-37.26 8 11] [-37.25 8.12 11.95]))))
-  (whole (skin {'all darkmetal} (solid (box [-37.26 8.16 11.47] [-37.25 8.82 11.48]))))
-  (map (z \ rod [-37.29 8.74 z] [-37.29 8.74 (z + 0.34)] 0.012 6 steelk) [11.07 11.54])
+  (map (z \ [(rod [-36.92 9.81 z] [-36.92 10.05 z] 0.16 12 tubwhite) (rod [-36.92 10.05 z] [-36.92 10.08 z] 0.165 12 lidyellow)]) [10.2 10.65])])
+  ; ..and a long counter over three fridges by the front counter
+  (whole (skin {'all steelk} (solid (box [-37.25 8 9.5] [-36.5 8.86 11.95]))))
+  (whole (skin {'all steelk} (solid (box [-37.3 8.86 9.48] [-36.5 8.92 11.96]))))
+  (whole (skin {'all darkmetal} (solid (box [-37.26 8 9.5] [-37.25 8.12 11.95]))))
+  (map (z \ whole (skin {'all darkmetal} (solid (box [-37.26 8.16 z] [-37.25 8.82 (z + 0.01)])))) [10.31 11.13])
+  (map (z \ rod [-37.29 8.74 z] [-37.29 8.74 (z + 0.6)] 0.012 6 steelk) [9.6 10.42 11.24])
   ; ..the doorway to the corridor at the end of the dish pit's aisle, its jambs and head the
   ; corridor's, each faced in one
   ; panel lit at its corners, the kitchen's light and the corridor's meeting smoothly across
@@ -1385,23 +1390,32 @@
   (kick 0.3 (porthole 0.15 glass (clad brushed (by-self (door [-35.5 8 11.9] 0.9 2.1)))))
   (decal [-35.5 10.45 12.01] [0 0 1] [0 1 0] 0.6 0.3 staffsign)
   (door [-34.65 8 8.6] 1.4 2.3)
-  ; ..the walk-in, deep and high: one long shelf of cartons on its back wall; along it the
-  ; mattress, and by it the telescope looking west toward the door,
-  ; the end looked through by the bed, an open diary and its pencils beside it; up before it
-  ; the orb, turning fast, its pixels twice the world's
-  (skin {'all holo} (room [-34.5 8 5.5] [-25 12 11.5]))
+  ; ..the walk-in, deep and high, its floor in three bands from the door: the kitchen's height
+  ; either side of a sunken path in, a sunken band across with the mattress lying in it
+  ; foot to the door, and the kitchen's height again before one long shelf of cartons on the
+  ; back wall; each fall between them a quarter metre down a slope of two in one, the path's
+  ; from the door's sill. on the left of the path in, the telescope looking up at the orb over
+  ; the path's end; an open diary and its pencils on the floor beside the bed; the orb turning
+  ; fast, its pixels twice the world's
+  (: wi {'floor holo 'ceiling holo 'walls holowall}
+     (raised lo hi) (skin wi (solid (box lo hi)))
+    [(skin wi (room [-34.5 7.75 5.5] [-25.5 12 11.5]))
+     (cut [-34.5 8 7.3] [-29.775 8 7.3] [-34.5 7.75 7.425] (cut [-29.9 8 5.5] [-29.9 8 7.425] [-29.775 7.75 5.5] (raised [-34.5 7.75 5.5] [-29.775 8 7.425])))
+     (cut [-34.5 8 9.9] [-29.775 8 9.9] [-34.5 7.75 9.775] (cut [-29.9 8 9.775] [-29.9 8 11.5] [-29.775 7.75 9.775] (raised [-34.5 7.75 9.775] [-29.775 8 11.5])))
+     (cut [-34.5 8 7.3] [-34.5 8 9.9] [-34.375 7.75 7.3] (raised [-34.5 7.75 7.3] [-34.375 8 9.9]))
+     (cut [-26.7 8 5.5] [-26.7 8 11.5] [-26.825 7.75 5.5] (raised [-26.825 7.75 5.5] [-25.5 8 11.5]))])
   (strip-light [-33 12 8.5])
   (strip-light [-30 12 8.5])
   (strip-light [-27 12 8.5])
-  (map (z \ whole (skin {'all shelfsteel} (solid (box [-25.6 8 z] [-25 10.45 (z + 0.04)])))) [6.7 8.5 10.31])
-  (map (y \ whole (skin {'all shelfsteel} (solid (box [-25.6 y 6.7] [-25 (y + 0.03) 10.35])))) [8.12 8.72 9.32 9.92 10.42])
+  (map (z \ whole (skin {'all shelfsteel} (solid (box [-26.1 8 z] [-25.5 10.45 (z + 0.04)])))) [6.7 8.5 10.31])
+  (map (y \ whole (skin {'all shelfsteel} (solid (box [-26.1 y 6.7] [-25.5 (y + 0.03) 10.35])))) [8.12 8.72 9.32 9.92 10.42])
   (map (k \ cartons (8.15 + 0.6 * k) (8.72 + 0.6 * k) k) ^4)
-  (wake-bed 'walk-in [-26.25 8 7.1] 0)       ; woken in, come back from the ring
-  (telescope [-27.9 8 8.05] 270 35 (rgb 0.18 0.22 0.5))
-  (book [-27.2 8 7.25] -110)
-  (pencil [-27.35 8 7.42] 70 (rgb 0.95 0.75 0.1))
-  (pencil [-27.33 8 7.5] 82 (rgb 0.2 0.45 0.8))
-  (coarse 8 (glow (orb [-29.8 10.63 8.05] 0.6 pinkorb 1.5)))
+  (wake-bed 'walk-in [-29.25 7.75 8.6] 90)   ; woken in, come back from the ring
+  (telescope [-31.8 8 6.4] 45 26 (rgb 0.18 0.22 0.5))
+  (book [-28.0 7.75 7.6] -110)
+  (pencil [-28.15 7.75 7.77] 70 (rgb 0.95 0.75 0.1))
+  (pencil [-28.13 7.75 7.85] 82 (rgb 0.2 0.45 0.8))
+  (coarse 8 (glow (orb [-29.6 10.63 8.6] 0.6 pinkorb 1.5)))
   (skin {'all darkmetal} (solid (box [-34.4 12 20.5] [-34.1 19.8 22.2])))
   (shopsign -34.09 1 stammer)
   (shopsign -34.41 -1 1)
@@ -1523,9 +1537,11 @@
   (map (q \ slot (q 0) (q 1) 'x) (catmap (y \ map (z \ [z y]) [38.5 43.5]) [16.9 20.5]))
   ; ..and a steel girder from its corner near the shop's roof, out to the office's first
   ; beam, along through the points of all four and through the one on the column, and back
-  ; the same way to the building east; a red beacon flashing under it at each free point
+  ; the same way to the building east; a red beacon flashing under it at each free point, the
+  ; girder laid in pieces meeting over each so a corner of its underside takes the light
   (mirror-x 0 [(whole (skin {'all darkmetal} (solid (prism 0.8 [[-33.855 21.2 34.418] [-14.361 21.2 21.314] [-15.142 21.2 20.152] [-34.636 21.2 33.256]]))))])
-  (whole (skin {'all darkmetal} (solid (box [-15.2 21.2 20.2] [15.2 22 21.6]))))
+  (: xs [-15.2 -14.5 -13.5 -12.5 -5.5 -4.5 -3.5 12.5 13.5 14.5 15.2]
+    (map (i \ map (q \ whole (skin {'all darkmetal} (solid (box [(xs i) 21.2 (q 0)] [(xs (i + 1)) 22 (q 1)])))) [[20.2 20.9] [20.9 21.6]]) ^10))
   (map (x \ blink (bulb [x 21.08 20.9] (rgb 1 0.06 0.03))) [-13.5 -4.5 13.5])
   ; the office tower east of the office, its door on the pavement, alleys either side of it
   ; and behind; over the roofs the sky open to the top of the climb, its floor the roofs
