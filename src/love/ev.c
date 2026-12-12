@@ -765,7 +765,12 @@ lvm(lvm_calloutresume) { love_musttail return Answer(putcharm((intptr_t) callout
 // x is a fixnum, the room to have before the resume
 // ..and at word 2 the fair that resumes in place: the record stays in the blob's frame and Sp
 // is where it was, so a native with no room left can still ask for x words
-union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek} };
+// ..and from word 4 a pair of rows for n = 2..8, six words each: [apo n resume] over the frame
+// [a1..an f charm(bb - entry) entry], a native's n-ary call by the interpreter's own apply and its
+// miss path, and [tapo n 0] over [a1..an f ret], its tail once the native has dropped its frame
+#define callout_n(n) {.ap = lvm_apo}, {.x = putcharm(n)}, {.ap = lvm_resume}, {.ap = lvm_tapo}, {.x = putcharm(n)}, {.x = putcharm(0)}
+union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek},
+ callout_n(2), callout_n(3), callout_n(4), callout_n(5), callout_n(6), callout_n(7), callout_n(8) };
 static lvm(lvm_fair) {
  Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob
