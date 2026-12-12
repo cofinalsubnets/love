@@ -260,14 +260,12 @@
                      [(cbm c') (o == () ? (mk ctab [0]) (mk cnew' [['\ (mint 0) <o]]))
                       (cbm c') (o == () ? [ctab 0] [cnew' ['\ (mint 0) >o]])])) (cells rows))
      rs (map (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r)
-                    L >>d   ; a lambda row with params prints plain as written, (f x) body
-                    (? (cbkind v == 'cell) (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])])
-                       (fn? v && <<>r == 'lam && two? (<>r 1)) [(nm v) <d (nm v . rev >(rev L)) (rev L 0)]
+                    (cbkind v == 'cell ? (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])])
                        [(nm v) <d (nm v) >d])))
               rows)
      tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
      ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
-      . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + (bl ? () (map cup tl)))))
+      . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + map cup tl)))
    (c \ y \ <(pr c {} () y))))
 
 ; ev = opfix (factor sigils), lower, cres (core), cana (its marked print), ana. its book doors:

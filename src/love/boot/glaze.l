@@ -3120,10 +3120,12 @@
               (stale? gv s) e                                               ; the source lanes read it by name, the thread's off the twin
               !(all nom? ps) e                                                        ; a pattern binder in the frame declines every source lane
               (flo && qualfr s) (hit (jitfrx s arch e))                                      ; deopt to e, never (ev s), which re-enters ala
-                (: ci (calloutinfo s)
+                (: cs (last s @ [[': GO ['\ I A B] GO2] X Y]   ; the call-out lanes read a loop row as written,
+                                (GO == GO2 ? (init s + [[[': [GO I A] B] X Y]]) s) s)   ; (: (go i a) B), not lowered
+                   ci (calloutinfo cs)
                    fv (ci && !(farq <ci) && gv <ci 0)
-                   (lit? fv ? (ci @ [_ op iv arg] (hit (jitcalloutx fv s op iv arg arch)))
-                      (calloutinfo-frame s @ [F N op arg] (hit (njit-calloutframe s F N a e op arg arch))
+                   (lit? fv ? (ci @ [_ op iv arg] (hit (jitcalloutx fv cs op iv arg arch)))
+                      (calloutinfo-frame cs @ [F N op arg] (hit (njit-calloutframe cs F N a e op arg arch))
                        ; the group lane: a first-order mutually recursive arith group under the frame, its tail either (entry frame..) --
                        ; flat -- or any arith over group calls through a synthetic ((__outer . frame) . tail) entry. post-feel every def is name (\ p.. B)
                        (: pd (two? body && <body = ': ? (anat-defs >body) ())
