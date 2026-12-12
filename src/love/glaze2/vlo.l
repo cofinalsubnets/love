@@ -6,7 +6,11 @@
 ;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), and lo.l's (mov d x) (cmp x 0) (br eq L)
 ;   (jmp L) (label L). k indexes the pool, i the inner lambdas, both in the answer; a () in
 ;   vclos's captures is a letrec sibling's, which a vcapset fills once the sibling is made.
-;   the answer: fs, k, l, and np nc, the params and captures as the callee takes them
+;   the answer: fs, k, l, and np nc, the params and captures as the callee takes them.
+; it rides the glaze's baked text, so its guts are cited before the boot's mop
+(module 'glaze2
+; vcore: a form's core, as the hook and the laws take it
+(: vcore (: lo ((cite 'guts) 'ev-lower)  cres ((cite 'guts) 'cres) (f \ cres (lo f))))
 (: vlo (:
    cg (cite 'guts)  cgv (cg 'gv)
    cbkind (cg 'cbkind)  cbm (cg 'cbm)  cbname (cg 'cbname)  cbout (cg 'cbout)   ; guts': an image keeps them there only
@@ -81,3 +85,4 @@
         _ (two? (s 'fix) ? (scare 'vlo-hole (map (f \ cbname (f 2)) (s 'fix))) 0)
         {'fs (rev (s 'fs)) 'k (s 'k) 'l (s 'l) 'np #ps 'nc #cs})   ; nc counts every capture, a glob's slot holding ()
      (scare 'vlo-not-a-lambda x))))
+)

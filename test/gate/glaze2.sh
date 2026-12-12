@@ -1,6 +1,6 @@
 # test_glaze2: the glaze rewrite's core held to ev over the corpus, run two ways on the egg:
 # base (ev) and print (core printed back, run by ev: what core means); and the surface law, each surface ev hands the hook against csurf's print of
-# core. usage: glaze2.sh LOVE OUTDIR FILE..
+# core; and vlo, baked, over every lambda of them on the image. usage: glaze2.sh LOVE OUTDIR FILE..
 set -u
 love=$1; o=$2; shift 2
 src=src/love/glaze2
@@ -29,6 +29,8 @@ LOVE_BUDGET_MB=16 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=print G2F
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=base G2FILES=$o/.g2-gen.l \
   $love $o/.g2.l > $o/.g2-genbase.out 2> $o/.g2-genbase.err &
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l > $o/.g2-surf.out 2> $o/.g2-surf.err &
+# vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image
+G2FILES="$fs" $love test/glaze2/vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
 wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
@@ -50,6 +52,9 @@ s=`grep -a '^G2 surf ((' $o/.g2-surf.err | tail -1`
 case $s in *zz-fin.l) ;; *) fail "surf stopped early: `grep -a -v '^G2 ' $o/.g2-surf.err | tail -1`";; esac
 case $s in *"(diff 0)"*) ;; *) fail "a surface ev hands the hook is no print of core's";; esac
 echo "  $s"
+v=`grep -a '^G2 VLO [0-9]' $o/.g2-vlo.err | tail -1`
+case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`";; *", 0 scares") ;; *) fail "vlo scares: `grep -a '^G2 VLO-SCARE' $o/.g2-vlo.err | head -3`";; esac
+echo "  $v"
 sed 's/^/  /' $o/.g2-gen.err
 sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
 [ $rc = 0 ] && echo "  glaze2: base and print agree, print under a 16 MB budget too; each surface is core's print"
