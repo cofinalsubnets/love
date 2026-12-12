@@ -321,6 +321,10 @@ done
 printf 'int g(void *);\nint f(int c, int n) { return g(c ? __builtin_alloca(n) : 0); }\n' > "$ho/.alr.c"
 moonrun -c "$ho/.alr.c" -o "$ho/.alr.o" 2> "$ho/.alr.log" && fail "an alloca under a parked operand compiled"
 grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
+# a C error lo meets says so in C's words: a case value twice, on avr where 1 << 16 is 0
+printf 'enum { A = 1 << 4, B = 1 << 16 };\nint f(int c) { switch (c) { case 0: return 1; case B: return 2; case A: return 3; } return 0; }\n' > "$ho/.dcv.c"
+moonrun -t avr -c "$ho/.dcv.c" -o "$ho/.dcv.o" 2> "$ho/.dcv.log" && fail "a duplicate case value compiled on avr"
+grep -q ': duplicate case value 0 (in f)' "$ho/.dcv.log" || fail "a duplicate case value refused without naming it"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1

@@ -151,10 +151,10 @@ case $tgt in
       356-vafnval 390-qualon"
     # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), a
     # _Thread_local of its own wants a tp the board never sets (142), and its long double is
-    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413)
+    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413, 442)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds 405-ldouble 413-ldbits"
+      152-rotate 378-extbounds 405-ldouble 413-ldbits 442-ldret"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'
@@ -282,13 +282,13 @@ case $tgt in
     x64ref=1
     exitonly=1
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
-    # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
-    # 253's cases, which overlap on a 16-bit int
+    # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, a bit-field
+    # in a four-word unit, and 253's cases, which overlap on a 16-bit int
     refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
       220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      412-vaagg"
+      412-vaagg 441-bfquad"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
