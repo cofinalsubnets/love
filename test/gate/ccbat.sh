@@ -282,13 +282,13 @@ case $tgt in
     x64ref=1
     exitonly=1
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
-    # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, a bit-field
-    # in a four-word unit, and 253's cases, which overlap on a 16-bit int
+    # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
+    # 253's cases, which overlap on a 16-bit int
     refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
       220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      412-vaagg 441-bfquad"
+      412-vaagg"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
