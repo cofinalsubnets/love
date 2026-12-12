@@ -7,12 +7,15 @@
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
    prims {'truth (x \ ?x) 'clos (h \ h)}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
-   (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
+   ; ..and t32's q4, moon's name for r4 in its pool, is r4
+   (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ (map (x \ x == 'q4 ? 'r4 x) f)) fs)
    (lay y miss) (: g (tctx tgt) r (vlo y)
      o (pins {} 'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss miss)
      fr (frame r o)
      al (tailA g () (fr 'fs))
      _ (al == 'bad ? (scare 'frame-ra y) 0)
+     ; r4 is moon's frame base: named, the allocator spilled, and a native has no such frame
+     _ (any (f \ elem 'r4 f) al ? (scare 'frame-spill y) 0)
      by ((cite 'glaze 'asmt) tgt (swap (row 'tmp) al))
      ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n)
                       ['inner i] (inst (r 'l i) miss 0) _ (scare 'frame-pool p)) (fr 'pool))
@@ -34,5 +37,22 @@
        _ (one '(\ a ((\ x (+ x a)) 5)) [2] 7 m)
        _ (one '(\ a b (map (\ x (* x a)) b)) [3 [1 2 3]] [3 6 9] m)
        _ (one '(\ a (\ b (\ c [a b c]))) [1 2 3] [1 2 3] m)
+       ; an n-ary call and its tail: a cur of exactly n, then each miss -- a partial, a number, a cur of
+       ; more, a native of another width -- and 8 arguments, and 9, which chain
+       k2 (ev 'ev '(\ x y (- x y)))  k3 (ev 'ev '(\ x y z (+ x (* y z))))  n3 (inst (vcore '(\ x y z (+ x (* y z)))) m k3)
+       s8 (ev 'ev '(\ a b c d e f g h (+ a (+ b (+ c (+ d (+ e (+ f (+ g h)))))))))
+       s9 (ev 'ev '(\ a b c d e f g h i (+ a (+ b (+ c (+ d (+ e (+ f (+ g (+ h i))))))))))
+       tl '(\ f a b (f a b))  nt '(\ f a b (+ 1 (f a b)))  nt5 '(\ f a b ((f a b) 5))
+       _ (one tl [k2 9 4] 5 m)             _ (one nt [k2 9 4] 6 m)
+       _ (one tl [(k3 1) 2 3] 7 m)         _ (one nt [(k3 1) 2 3] 8 m)
+       _ (one tl [2 3 2] ((2 3) 2) m)      _ (one nt [2 3 2] (1 + (2 3) 2) m)
+       _ (one tl [k3 1 2 5] 11 m)          _ (one nt5 [k3 1 2] 11 m)
+       _ (one tl [n3 1 2 5] 11 m)          _ (one nt5 [n3 1 2] 11 m)
+       _ (one '(\ f a b c d e g h i (f a b c d e g h i)) [s8 1 2 3 4 5 6 7 8] 36 m)
+       _ (one '(\ f a b c d e g h i (+ 1 (f a b c d e g h i))) [s8 1 2 3 4 5 6 7 8] 37 m)
+       _ (one '(\ f a b c d e g h i j (f a b c d e g h i j)) [s9 1 2 3 4 5 6 7 8 9] 45 m)
+       _ (one '(\ f a b c d e g h i j (+ 1 (f a b c d e g h i j))) [s9 1 2 3 4 5 6 7 8 9] 46 m)
+       ; a tail call wider than the frame's own argument
+       _ (one '(\ a (+ a (* 2 3))) [1] 7 m)
        0)))
    0)
