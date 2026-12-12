@@ -589,6 +589,20 @@ nm "$ho/.once2.o" | grep -q ' big$' && fail "-O2: a static called once with an a
 moonrun -t i386 -O2 -c -o "$ho/.once2i.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -t i386 -O2 the once probe"
 nm "$ho/.once2i.o" | grep -q ' big$' || fail "-O2 i386: a static past oncebud went in whole"
 nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
+# ..nor into a caller with a musttail return, whose jump a spliced body's cells could block
+cat > "$ho/.once3.c" <<'EOF'
+struct g;
+typedef struct g *(*vm)(struct g *);
+struct g { vm k; unsigned char *p; int n; };
+static void ks(unsigned char *o, int n) {
+	unsigned st[16] = {1, 2, 3}; unsigned char b[64];
+	for (int i = 0; i < n; i += 64) {
+		for (int j = 0; j < 64; j++) st[j & 15] = st[j & 15] * 33 + j, b[j] = (unsigned char) st[j & 15];
+		for (int j = 0; j < 64 && i + j < n; j++) o[i + j] ^= b[j]; } }
+struct g *f(struct g *g) { ks(g->p, g->n); __attribute__((musttail)) return g->k(g); }
+EOF
+moonrun -O2 -c -o "$ho/.once3.o" "$ho/.once3.c" > /dev/null 2>&1 || fail "-O2: a static called once from a musttail caller broke its jump"
+nm "$ho/.once3.o" | grep -q ' ks$' || fail "-O2: a static called once went into a musttail caller"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it

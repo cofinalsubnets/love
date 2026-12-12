@@ -3875,6 +3875,8 @@
        ; in its text order while their params and locals fit it. chosen before the walk, which may meet
        ; sites in any order
        bud (tf g 'oncebud)
+       ; a caller with a musttail return takes none: a spliced body's cells could leave the jump unprovable
+       mt (: (has x) (? !(two? x) () (x @ ['ret _ _] 1 (has <x || has >x))) (has (rf 3)))
        oks (!bud ? () (: (calls x a) (? !(two? x) a (x @ ('call . ('var nm) . r) (calls r (nm . a)) (calls >x (calls <x a))))
               (bytes nm) (cand nm @ c (two? c ? (foldl (a \ p \ a + tsz g <>p) 0 (<c + c 5)) 0))
               (go l b ok) (? !(two? l) ok
@@ -3911,7 +3913,7 @@
                 (!(peep (g 'ineed) nm () || peep (g 'alw) nm ()) && 3 < #d) ()
                 ; noinstr's no_profile_instrument_function takes always_inline alone, as clang does
                 (elem <>rf (g 'nopro) && !(peep (g 'alw) nm ())) ()
-                (!bud || !(peep (g 'once) nm ()) || elem nm oks ? (cand nm) ()))
+                (!(peep (g 'once) nm ()) || (!mt && (!bud || elem nm oks)) ? (cand nm) ()))
            xh (two? mode && <mode = 'exprh)
            xo (xh || mode = 'expr)
            xi (two? mode && <mode = 'into)             ; ('into v T): the body's returns store to v, cast T when given
