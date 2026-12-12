@@ -5,6 +5,7 @@
    (cbake v) (v == () || !(nom? v || two? v) ? v ['\ v])
    (cpr y) (y @
      ['const v] (cbake v)
+     ['quote v] ['\ v]
      ['local b] (cbkind b @ 'cell [ccellread (cbm b) ['\ (cbname b)]] 'glob (cbname b) (cbm b))
      ['global n v] n                                   ; by name: ev folds it as it folds the source
      ['late n] n

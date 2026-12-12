@@ -89,7 +89,8 @@
                   (cur !== pick 0 v) (v == () ? 0 1)
                   (: ar (peek 1 v) (1 < ar && ar <= #args ? ar 0))))))
 
-; core: one resolved tree, every read pointing at its binder. nodes: [const v] [local b]
+; core: one resolved tree, every read pointing at its binder. nodes: [const v] [quote v] (a constant
+; the text quotes) [local b]
 ; [global n v] [late n] [iop w h as] [apx n h as] [if t a e] [lam ps caps body] [let rows body bodyless],
 ; iop and apx fold's decision as feels makes it, h the head it folded from.
 ; a binder is its row, a tablet: m its mint, n its name, k its kind (par fn val cell glob), o the
@@ -122,7 +123,7 @@
      (: h <x (?
        (atom? >x && (h == '? || h == ': || h == '\)) ['const ()]   ; (?) (:) (\) are ()
        (atom? >x) (cr h E top)                                  ; (x) is x
-       (h == '\) (atom? >>x ? ['const <>x] (clam x E))
+       (h == '\) (atom? >>x ? ['quote <>x] (clam x E))
        (h == '?) (cif >x E top)
        (h == ':) (clet >x E top)
        (capp (cr h E top) (map (e \ cr e E top) >x)))))
@@ -130,20 +131,21 @@
    ; where they are; any other head is the optimistic apply
    (capp hd as) (: t <hd
      v (chv hd)
-     f (? (t == 'global) (feels v) (t == 'const && !(charm? v || two? v)) (feels v) ())
+     f (? (t == 'global) (feels v) (ck? hd && !(charm? v || two? v)) (feels v) ())
      tw (t == 'global ? (cjot v as) ())
      (? (two? tw) tw
-        f (cfd (f (a \ <a == 'const ? (1 . a 1) ()) as) hd v)
+        f (cfd (f (a \ ck? a ? (1 . a 1) ()) as) hd v)
         (t == 'global) ['apx (napof v as) hd as]
         ['apx 0 hd as]))
-   (chv h) (? (<h == 'global) (h 2) (<h == 'const) (h 1) cgone)   ; a head's value, as fold reads it
+   (chv h) (? (<h == 'global) (h 2) (ck? h) (h 1) cgone)   ; a head's value, as fold reads it
+   (ck? n) (<n == 'const || <n == 'quote)
    ; a walker over (jot N): its twin over N, a number's own when N is a number or a tally
    (cjot v as) (: jf (nom? v ? () (jotfuse v))
      a (two? jf && jf 1 = #as ? (as <jf) ())
      N (two? a && <a == 'apx && a 1 = 0 && chv (a 2) == jotfuse 'jot && #(a 3) = 1 ? <(a 3) ())
      (two? N ? ['apx (napof v as) ['const (cjnum? N ? (jf 3) (jf 2))] (csub as <jf N)] ()))
    (cjnum? N) (: ops (jotfuse 'ops) T (two? ops ? (ops 4) cgone)
-     (? (<N == 'const) (charm? (N 1))
+     (? (ck? N) (charm? (N 1))
         (two? ops && #(N 3) = 1) (? (<N == 'iop) (N 1 == pick 0 T) (<N == 'apx) (chv (N 2) == T) 0)
         0))
    (csub as k n) (k = 0 ? (n . >as) (<as . csub >as (k - 1) n))
@@ -204,15 +206,23 @@
    (cout n E) (: b (clook n E ()) (b != () ? ['local b] (glob? n ? ['late n] ())))
    (x \ cr x () 1)))
 
-; cana: core -> the marked form ana compiles. a binder is its mint (a global's, its name); a let is
-; letc with a capture row per lambda row. a cell is boxed first, pinned at its rows, read off its box
+; cana: core -> the marked form ana compiles. a binder keeps its name but where an enclosing one
+; spells it, there its mint, so no name in the text shadows another; a global's is its name, a cell's
+; box a mint. a let is letc with a capture row per lambda row. a cell is boxed first, pinned at its
+; rows, read off its box
 (: cana (:
    cnew' (gv 'cellnew ()) cread (gv 'cellread ()) cpin (gv 'pin ()) ctab (gv 'tablet ())
    ; a call cana lays itself, marked as fold marks one with no constant operand
    (mk v as) (: f (feels v) d (f ? (f (_ \ ()) as) ())
      (? (two? d && <d == 'iop) (iop . d 1 . as) (two? d && <d == 'apx) (apx . d 1 . v . as) (apx . 0 . v . as)))
    (q v) (v == () || !(nom? v || mint? v || two? v) ? v ['\ v])
-   (nm b) (cbkind b == 'glob ? (cbname b) (cbm b))
+   (nm b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
+   ; spell binders in scope S, each seeing the ones before it: answers S with their spellings
+   (spell S bs) (foldl (S \ b \ (: n (cbname b)
+                       s (? (cbkind b == 'glob) n
+                            (cbkind b != 'cell && (nom? n || mint? n) && !(elem n S)) n
+                            (cbm b))
+                       (pin b 's s, s . S))) S bs)
    (fn? b) (cbkind b != 'cell && cbfn b != ())
    ; a capture row: each binder read across the lambda, in read order. a lambda row of a let whose
    ; lambda rows enclose it (D) is rebuilt there from its own captures; in a let's body it is an import
@@ -221,27 +231,39 @@
                  (: _ (pin vis (cbm b) 1)
                     (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(nm b)]))))
      (foldl go () (rev bs)))
-   (pr D y) (: (go e) (pr D e) (y @
-     ['const v] (q v)
-     ['local b] (cbkind b == 'cell ? (mk cread [(cbm b) ['\ (cbname b)]]) (nm b))
-     ['global n v] n
-     ['late n] n
-     ['iop op h as] (iop . op . map go as)
-     ['apx n h as] (apx . n . go h . map go as)
-     ['if t a e] (e = ['const ()] ? ['? (go t) (go a)] ['? (go t) (go a) (go e)])
-     ['lam ps _ b] ('\ . map nm ps + [(<b == 'lam ? [(go b)] (go b))])   ; a lambda body stays its own
-     ['let rows b bl] (plet D rows b bl)
+   ; pr answers (marked . plain): the marked form ana compiles, and the plain one the hook is handed
+   ; for a lambda (its calls by their heads, its constants as the text quotes them), stashed in
+   ; c 'src against the marked tail ana meets
+   (pr c D S y) (: (go e) (pr c D S e) (both x) (x . x) (gol es) (map go es)
+     (rp h) (<h == 'global ? (pin (c 'row) (h 1) (h 2)) 0)   ; a call's global head in the row, as fold pinned it
+     (y @
+     ['const v] (both (q v))
+     ['quote v] (both ['\ v])
+     ['local b] (cbkind b == 'cell ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
+     ['global n v] (both n)
+     ['late n] (both n)
+     ['iop op h as] (: _ (rp h) A (gol as) ((iop . op . map cap A) . (>(go h) . map cup A)))
+     ['apx n h as] (: _ (rp h) H (go h) A (gol as) ((apx . n . <H . map cap A) . (>H . map cup A)))
+     ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
+     ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
+                      m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
+                      (pin c 'src ((>m . p) . c 'src), (m . p)))
+     ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
      (scare 'cana y)))
    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
-   (plet D rows b bl) (:
+   (plet c D S rows b bl) (:
      fs (filter fn? (map cap rows))
      Dr (foldl (t \ v \ pin t (cbm v) 1) (foldl (t \ k \ pin t k 1) {} (keys D)) fs)   ; under its lambda rows
-     bx (catmap (c \ [(cbm c) (cbout c @ () (mk ctab [0]) o (mk cnew' [['\ (mint 0) (pr D o)]]))]) (cells rows))
-     rs (catmap (r \ (: v <r d (pr (fn? v ? Dr D) <>r)
-                       (cbkind v @ 'cell ['_ (mk cpin [(cbm v) ['\ (cbname v)] d])] [(nm v) d]))) rows)
-     (letc . map (v \ nm v . row Dr (cbfn v 2)) fs . bx + rs
-      + (bl && two? rows && cbkind <<rows == 'glob ? () [(pr D b)])))   ; a body-less global let defines its names
-   (y \ pr {} y)))
+     bx (map (c' \ (: o (cbout c' @ () () o (pr c D S o))
+                     [(cbm c') (o == () ? (mk ctab [0]) (mk cnew' [['\ (mint 0) <o]]))
+                               (o == () ? [ctab 0] [cnew' ['\ (mint 0) >o]])])) (cells rows))
+     rs (map (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r)
+                    (cbkind v @ 'cell (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) (cpin . as + [>d])]) [(nm v) <d >d])))
+              rows)
+     tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
+     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+      . (': . catmap (x \ [<x (x 2)]) bx + catmap (x \ [<x (x 2)]) rs + map cup tl)))
+   (c \ y \ <(pr c {} () y))))
 
 ; ev = opfix (factor sigils), lower, cres (core), cana (its marked print), ana. its book doors:
 ; ev-lower answers the lowering alone, ev-run compiles a form lowered already
@@ -259,7 +281,7 @@
   peepv (gv 'peep ())
   apv (gv 'apcap ())
   (evk x lo) (: c (sco 0 [()] ())
-                k (trim (ana c (cana (cres (lo ? x (lower x)))) (k0 c) 0 0))
+                k (trim (ana c (cana c (cres (lo ? x (lower x)))) (k0 c) 0 0))
                 _ (each (rev (peep c 'defer ())) (t \ t 0))   ; the glaze's compiles that waited on a sibling
                 k)
   (sco p a i) {'arg a 'imp i 'par p 'sn 0 'st {} 'row (!p ? {} (p 'row))}
