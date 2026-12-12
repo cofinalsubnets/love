@@ -5,7 +5,8 @@
 ;   (vparam d i) (vcap d i) (vconst d k) (vlate d n) (vcall d f as) (vtail f as) (vtruth d x)
 ;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), and lo.l's (mov d x) (cmp x 0) (br eq L)
 ;   (jmp L) (label L). k indexes the pool, i the inner lambdas, both in the answer; a () in
-;   vclos's captures is a letrec sibling's, which a vcapset fills once the sibling is made
+;   vclos's captures is a letrec sibling's, which a vcapset fills once the sibling is made.
+;   the answer: fs, k, l, and np nc, the params and captures as the callee takes them
 (: vlo (:
    cg (cite 'guts)  cgv (cg 'gv)
    cbkind (cg 'cbkind)  cbm (cg 'cbm)  cbname (cg 'cbname)  cbout (cg 'cbout)   ; guts': an image keeps them there only
@@ -78,5 +79,5 @@
         _ (each (zip ^#cs cs) (z \ (cbkind >z == 'glob ? 0 (: d (vr 0) (emit s ['vcap d <z], bind s >z d)))))
         _ (lw s b 1)
         _ (two? (s 'fix) ? (scare 'vlo-hole (map (f \ cbname (f 2)) (s 'fix))) 0)
-        {'fs (rev (s 'fs)) 'k (s 'k) 'l (s 'l)})
+        {'fs (rev (s 'fs)) 'k (s 'k) 'l (s 'l) 'np #ps 'nc #cs})   ; nc counts every capture, a glob's slot holding ()
      (scare 'vlo-not-a-lambda x))))
