@@ -2992,6 +2992,8 @@
                  (pin (g 'glob) lbl [lbl ty (fix <>>p)],
                   (4 < #p && 0 < p 4 ? (pin (g 'aligns) lbl (p 4))),
                   (5 < #p ? (pin (g 'sects) lbl (p 5))),
+                  ; a const one with an initializer is a .rodata candidate, as a file-scope one: 2 volatile
+                  (6 < #p && 0 < (p 6 & 1) && two? <>>p ? (pin (g 'consts) lbl (0 < (p 6 & 2) ? 2 1))),
                   pin g 'statics (lbl . g 'statics),
                   [nm 'g lbl ty] . e2)))
            env ps)

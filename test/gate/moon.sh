@@ -2615,6 +2615,21 @@ for s in "R rotbl" "R romsg" "B mutp" "D fnp" "D wtbl" "B rozero"; do
   grep -q " $s\$" "$ho/.ro.nm" \
     || fail "const lane: '$s' is not where it belongs ($(grep " ${s#* }\$" "$ho/.ro.nm"))"
 done
+# a block-scope static const lays as a file-scope one: .data holds the writable table alone
+cat > "$ho/.rob.c" <<'EOF'
+long bs(int i){ static const long t[4][2] = {{3,5},{7,9},{11,13},{15,17}};
+                static const char m[] = "ro"; static volatile const int v = 4;
+                static long w[2] = {1,2};
+                return t[i][1] + m[0] + v + w[0]++; }
+EOF
+printf 'long bs(int);int main(){ return (int)(bs(1) + bs(3) - 200); }\n' > "$ho/.robm.c"
+secsz() { readelf -SW "$1" | awk -v n="$2" '{sub(/^ *\[ *[0-9]+\] */,"")} $1 == n {print $5}'; }
+moonrun -fno-pie -c "$ho/.rob.c" -o "$ho/.rob.o" > /dev/null 2>&1 || fail "mooncc block-static const compile"
+[ "$(secsz "$ho/.rob.o" .data)" = 000010 ] \
+  || fail "a block-scope static const is in .data (.data is $(secsz "$ho/.rob.o" .data) bytes, want 000010: w alone)"
+moonrun "$ho/.robm.c" "$ho/.rob.o" -o "$ho/.robx" > /dev/null 2>&1 || fail "mooncc block-static const link"
+"$ho/.robx"; a=$?
+[ $a -eq 65 ] || fail "block-static const semantics (got $a want 65 = 128 + 137 - 200)"
 
 echo "mooncc: cc (laws + a $(ls test/cc/*.c | wc -l)-program gcc battery + interop + our own linker) ok"
 
