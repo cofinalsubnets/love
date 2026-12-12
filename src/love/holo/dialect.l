@@ -515,7 +515,7 @@
    (intel-read s) (xa-read s in-insn)
 
    (in-mem-op o)
-      (<o @ 'rip ("[rip" + (xa-sym? <>o ? ("+" + xa-symtxt <>o + at-off <>>o) (<>>o < 0 ? show <>>o ("+" + show <>>o))) + "]")
+      (<o @ 'rip ("[rip" + (xa-sym? <>o ? ("+" + xa-symtxt <>o + at-off <>>o) (<>>o < 0 ? (show <>>o) ("+" + show <>>o))) + "]")
             (: b (o 1) ix (o 2) sc (o 3) d (o 4) sy (5 < #o ? (o 5))
                bs (b < 0 ? "" (xa-mregname b))
                xs (ix < 0 ? "" ((#bs @ 0 "" "+") + xa-mregname ix + (sc @ 1 "" ("*" + show sc))))
