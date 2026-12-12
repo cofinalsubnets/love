@@ -404,11 +404,9 @@ else:1 14
 elt:1 12
 elt:2 13
 elval:1 15
-emit-alu:2 19
 emit-imul:2+1 15
 emit-la:2+1 18
 emit-laa:2 18
-emit-li2:2+3 19
 emit-pop:2 11
 emit-shift:2 15
 emit-shiftw:2 15
