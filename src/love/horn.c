@@ -11,8 +11,6 @@
 //   - inle: k_horn_* (inle/hda.c)
 //   - linux: /dev/snd/pcmC*D*p (capture *c) by ALSA ioctls, no libasound
 //   - freebsd and dragonfly: /dev/dsp, OSS; netbsd: /dev/sound, audio(4)
-//   - macos: an AudioQueue, AudioToolbox by dyld at the first open (playback only; a static
-//     link answers ENODEV)
 //   - HORN=sock:PATH: a unix listener (the droid bridge): a le u32 rate, then stereo frames;
 //     HORN_IN=sock:PATH the same, the u32's top byte the channels
 //   - HORN=none: a sink that keeps time and discards, so every gate sees the ring's shape;
@@ -28,10 +26,10 @@
 #include <fcntl.h>
 #include <sys/ioctl.h>
 
-enum { horn_sink, horn_dev, horn_seat, horn_sock, horn_seat_in, horn_aq };
+enum { horn_sink, horn_dev, horn_seat, horn_sock, horn_seat_in };
 // all charms. wpos, t0: the sink's frames and the ms it drains from; dir 0 out, 1 in;
-// dchans, dwid: the device's channels and bytes a sample; aq the macos queue
-struct horn { struct bio b; word kind, rate, chans, wpos, t0, dir, dchans, dwid, aq; };
+// dchans, dwid: the device's channels and bytes a sample
+struct horn { struct bio b; word kind, rate, chans, wpos, t0, dir, dchans, dwid; };
 
 // the sink keeps a quarter second: what a small card's ring holds
 #define sink_ms 250
@@ -319,83 +317,6 @@ static void sock_shut(int fd) { (void) fd; }
 #endif
 static int horn_sock_name(char const *dev) { return horn_sockdoor && dev && !strncmp(dev, "sock:", 5); }
 
-// macos: AudioToolbox by dlopen, moonlibc's libsys word, so only dyld's exe reaches it. the
-// queue's thread takes what the ring holds, silence for the rest, so it never starves; a full
-// ring answers 0. one writer, one reader, x86's ordered stores: no lock. off the heap, unmoved
-#if defined(__moonlibc__) && defined(__x86_64__) && !love_horn_seat
-#define horn_mac 1
-extern void *(*volatile __ls_dlopen)(char const *path, int mode) __asm__("libsys.dlopen");
-extern void *(*volatile __ls_dlsym)(void *lib, char const *name) __asm__("libsys.dlsym");
-typedef struct { double rate; uint32_t fmt, flags, bpp, fpp, bpf, ch, bits, res; } aq_fmt;
-typedef struct { uint32_t cap; void *data; uint32_t size; } aq_buf;   // AudioQueueBuffer's head
-enum { aq_nbuf = 3, aq_frames = 1024, aq_ring = 4096 };              // ~64 ms queued, ~85 more in the ring
-struct aq {
- void *q;
- int (*enqueue)(void *, aq_buf *, uint32_t, void const *);
- int (*dispose)(void *, unsigned char);
- uintptr_t volatile w, r;                       // bytes written and read, ever
- unsigned char ring[aq_ring * 4]; };
-
-static void aq_fill(void *u, void *q, aq_buf *b) {
- struct aq *a = u;
- uintptr_t r = a->r, n = a->w - r, cap = sizeof a->ring, at = r % cap;
- if (n > b->cap) n = b->cap;
- uintptr_t k = n < cap - at ? n : cap - at;
- memcpy(b->data, a->ring + at, k);
- memcpy((unsigned char*) b->data + k, a->ring, n - k);
- memset((unsigned char*) b->data + n, 0, b->cap - n);
- a->r = r + n;
- b->size = b->cap;
- a->enqueue(q, b, 0, NULL); }
-
-static intptr_t aq_open(int rate, int *err) {
- void *lib = __ls_dlopen ? __ls_dlopen("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox", 2) : NULL;
- int (*mk)(aq_fmt const *, void (*)(void *, void *, aq_buf *), void *, void *, void *, uint32_t, void **) =
-  lib ? (int (*)(aq_fmt const *, void (*)(void *, void *, aq_buf *), void *, void *, void *, uint32_t, void **)) __ls_dlsym(lib, "AudioQueueNewOutput") : NULL;
- int (*mkbuf)(void *, uint32_t, aq_buf **) = lib ? (int (*)(void *, uint32_t, aq_buf **)) __ls_dlsym(lib, "AudioQueueAllocateBuffer") : NULL;
- int (*start)(void *, void const *) = lib ? (int (*)(void *, void const *)) __ls_dlsym(lib, "AudioQueueStart") : NULL;
- struct aq *a = mk && mkbuf && start ? love_realloc(NULL, sizeof *a) : NULL;
- if (!a) return *err = ENODEV, -1;
- memset(a, 0, sizeof *a);
- a->enqueue = (int (*)(void *, aq_buf *, uint32_t, void const *)) __ls_dlsym(lib, "AudioQueueEnqueueBuffer");
- a->dispose = (int (*)(void *, unsigned char)) __ls_dlsym(lib, "AudioQueueDispose");
- aq_fmt f = { rate, 0x6c70636d, 12, 4, 1, 4, 2, 16, 0 };          // lpcm, signed and packed: s16 stereo
- if (!a->enqueue || !a->dispose || mk(&f, aq_fill, a, NULL, NULL, 0, &a->q)) return love_realloc(a, 0), *err = ENODEV, -1;
- for (int i = 0; i < aq_nbuf; i++) {
-  aq_buf *b;
-  if (!mkbuf(a->q, aq_frames * 4, &b)) aq_fill(a, a->q, b); }
- if (start(a->q, NULL)) return a->dispose(a->q, 1), love_realloc(a, 0), *err = EIO, -1;
- return (intptr_t) a; }
-
-static intptr_t aq_land(intptr_t p, unsigned char const *src, uintptr_t n) {
- struct aq *a = (struct aq*) p;
- uintptr_t w = a->w, cap = sizeof a->ring, room = cap - (w - a->r), at = w % cap;
- n &= ~(uintptr_t) 3;
- if (n > room) n = room & ~(uintptr_t) 3;
- uintptr_t k = n < cap - at ? n : cap - at;
- memcpy(a->ring + at, src, k);
- memcpy(a->ring, src + k, n - k);
- a->w = w + n;
- return (intptr_t) n; }
-
-// the ring's frames, and the queue's buffers, which always hold a buffer's worth each
-static uintptr_t aq_lag(intptr_t p) {
- struct aq *a = (struct aq*) p;
- return (a->w - a->r) / 4 + aq_nbuf * aq_frames; }
-
-// dispose waits out the queue's thread, so nothing calls back into the ring once it is gone
-static void aq_shut(intptr_t p) {
- struct aq *a = (struct aq*) p;
- a->dispose(a->q, 1);
- love_realloc(a, 0); }
-#else
-#define horn_mac 0
-static intptr_t aq_open(int rate, int *err) { return *err = ENODEV, -1; }
-static intptr_t aq_land(intptr_t p, unsigned char const *src, uintptr_t n) { return -1; }
-static uintptr_t aq_lag(intptr_t p) { return 0; }
-static void aq_shut(intptr_t p) { (void) p; }
-#endif
-
 // the door by the kernel we woke on, else ENODEV; land, take and lag ask as open did, since
 // __love_osv never moves under a run. *chans is asked and answered, fb a device frame's bytes
 #if horn_alsa || horn_oss || horn_sun
@@ -513,7 +434,7 @@ __attribute__((weak)) void love_horn_tap(unsigned char const *pcm, uintptr_t fra
 // a mono run is doubled through a stack frame; the answer is in the caller's bytes
 static intptr_t horn_put(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {
  return kind == horn_dev ? dev_land(fd, src, n) : kind == horn_sock ? sock_land(fd, src, n)
-      : kind == horn_aq ? aq_land(getcharm(h->aq), src, n) : k_horn_write(src, n); }
+      : k_horn_write(src, n); }
 love_noinline static intptr_t horn_mono(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {
  unsigned char t[4096];
  if (n > sizeof t / 2) n = sizeof t / 2;
@@ -591,7 +512,6 @@ static void horn_fin(struct g *g, void *p) {
  else if (kind == horn_sock && fd >= 0) sock_shut((int) fd);
  else if (kind == horn_seat) k_horn_close();
  else if (kind == horn_seat_in) k_horn_in_close();
- else if (kind == horn_aq) aq_shut(getcharm(h->aq));
  h->b.f.fd = putcharm(-1);
  h->kind = putcharm(horn_sink); }
 
@@ -612,7 +532,6 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
  if (rate < 8000 || rate > 192000 || chans < 1 || chans > 2)
   return g->sp[1] = badarg(g), g->sp += 1, g;
  int kind = horn_sink, fd = -1, dchans = dir ? (int) chans : 2, dwid = 2;
- intptr_t aq = -1;
  if (horn_at_seat) {
   kind = dir ? horn_seat_in : horn_seat;
   if ((dir ? k_horn_in_open((int) rate, (int) chans) : k_horn_open((int) rate)) < 0)
@@ -628,9 +547,6 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
    fd = sock_open(dev + 5, (int) rate, dir ? (int) chans : 0, &err);
    if (fd < 0) return g->sp[1] = love_err(g, err), g->sp += 1, g;
    kind = horn_sock; }
-  else if (horn_mac && __love_osv == 4 && !none) {
-   if (dir || (aq = aq_open((int) rate, &err)) < 0) return g->sp[1] = love_err(g, dir ? ENODEV : err), g->sp += 1, g;
-   kind = horn_aq; }
   else if (dir && horn_doorless && !none) return g->sp[1] = love_err(g, ENODEV), g->sp += 1, g;
   else if (!horn_doorless && !none) {
    fd = dev_open(dev, (int) rate, dir, &dchans, &dwid, &err);
@@ -641,7 +557,6 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
  if (!ok(g = have(g, n + Width(struct tag) + Width(struct fz) + 1))) {
   if (kind == horn_dev) dev_shut(fd); else if (kind == horn_sock) sock_shut(fd); else if (kind == horn_seat) k_horn_close();
   else if (kind == horn_seat_in) k_horn_in_close();
-  else if (kind == horn_aq) aq_shut(aq);
   return g; }
  union u *k = bump(g, n + Width(struct tag));
  struct horn *h = (struct horn*) k;
@@ -657,7 +572,6 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
  h->dir = putcharm(dir);
  h->dchans = putcharm(dchans);
  h->dwid = putcharm(dwid);
- h->aq = putcharm(aq);
  h->wpos = putcharm(0);
  h->t0 = putcharm((intptr_t) love_tick());
  *--g->sp = (word) tagthread(k, n);
@@ -690,7 +604,6 @@ static lvm(lvm_horn_lag) {
                               (uintptr_t) getcharm(h->dwid) * (uintptr_t) getcharm(h->dchans)); break;
   case horn_sock: lag = sock_lag((int) getcharm(h->b.f.fd), dir, dir ? fb : 4); break;
   case horn_seat_in: lag = k_horn_in_lag(); break;
-  case horn_aq: lag = aq_lag(getcharm(h->aq)); break;
   default: lag = k_horn_lag(); }
  if (dir) lag += h->b.rbuf && !charmp(h->b.rbuf) ? (uintptr_t) (getcharm(h->b.rlen) - getcharm(h->b.rpos)) / fb : 0;
  else lag += io_wpending(g, (struct io*) h) / fb;

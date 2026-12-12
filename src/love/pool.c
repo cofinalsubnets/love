@@ -17,7 +17,7 @@
 // grows only when two reads in a row allow it, so a loaded box runs serial. LOVE_THREADS is
 // read each call: 1 is off, N a cap, N! exactly N whatever the load (the laws, and the
 // measure's forced widths).
-// serial where there are no threads (inle, wasm, macos, love0, a 32-bit BSD, a board), inside a
+// serial where there are no threads (inle, wasm, love0, a 32-bit BSD, a board), inside a
 // worker, and in a fork's child until the pool is made again there.
 #include "love.h"
 #if defined(__mooncc__) && !defined(__wasm__) && __STDC_HOSTED__
@@ -199,7 +199,7 @@ static void pool_fresh(struct pool *p) {
 static struct pool the_pool;
 static struct pool *pool_of(void) {
  struct pool *p = &the_pool;
- if (__love_osv < 1 || __love_osv == 4 || __love_osv > 5) return NULL;   // threads are clone's, thr_new's, _lwp_create's and lwp_create's
+ if (__love_osv < 1 || __love_osv > 5) return NULL;   // threads are clone's, thr_new's, _lwp_create's and lwp_create's
  if (!p->ncpu) {
   long c = sysconf(_SC_NPROCESSORS_ONLN);
   p->ncpu = c < 1 ? 1 : (int) c;

@@ -1,4 +1,4 @@
-/* termios, canonical <-> the BSDs' and macos's */
+/* termios, canonical <-> the BSDs' */
 #include "impl.h"
 
 #ifndef LvOsTranslate
@@ -66,19 +66,4 @@ void __love_tiocan(struct __fb_termios const *f, struct termios *t) {
       t->c_cc[i] = c == 0xff && i != 5 && i != 6 ? 0 : c; }
   t->c_cflag |= __love_bcode(f->c_ospeed) | (f->c_ispeed != f->c_ospeed ? __love_bcode(f->c_ispeed) << 16 : 0);
   t->c_ispeed = f->c_ispeed; t->c_ospeed = f->c_ospeed; }
-
-#ifdef LvMac
-/* its termios: freebsd's bits, each word a long */
-void __love_tiomac(struct __fb_termios const *f, struct __mac_termios *m) {
-  memset(m, 0, sizeof *m);
-  m->c_iflag = f->c_iflag, m->c_oflag = f->c_oflag, m->c_cflag = f->c_cflag, m->c_lflag = f->c_lflag;
-  memcpy(m->c_cc, f->c_cc, 20);
-  m->c_ispeed = f->c_ispeed, m->c_ospeed = f->c_ospeed; }
-void __love_tiounmac(struct __mac_termios const *m, struct __fb_termios *f) {
-  memset(f, 0, sizeof *f);
-  f->c_iflag = (unsigned int) m->c_iflag, f->c_oflag = (unsigned int) m->c_oflag;
-  f->c_cflag = (unsigned int) m->c_cflag, f->c_lflag = (unsigned int) m->c_lflag;
-  memcpy(f->c_cc, m->c_cc, 20);
-  f->c_ispeed = (unsigned int) m->c_ispeed, f->c_ospeed = (unsigned int) m->c_ospeed; }
-#endif
 #endif

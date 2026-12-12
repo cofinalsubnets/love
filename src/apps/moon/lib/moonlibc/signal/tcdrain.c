@@ -1,7 +1,7 @@
 #include "../impl.h"
 #include <termios.h>
 
-/* linux's TCSBRK/TCXONC/TCFLSH, and the BSDs' and xnu's shared tty ioctls */
+/* linux's TCSBRK/TCXONC/TCFLSH, and the BSDs' shared tty ioctls */
 static int __tio(int fd, unsigned long lx, unsigned long bsd, long a) {
   return __love_osv >= 2 ? (int) er(fb3(NR_fb_ioctl, fd, (long) bsd, a)) : ioctl(fd, lx, a); }
 int tcdrain(int fd) { return __tio(fd, LvTCSBRK, 0x2000745eUL, 1); }

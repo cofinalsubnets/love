@@ -67,6 +67,20 @@ $(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@$(lcat_love) src/tools/lcat.l $< > $@
+# glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
+# its sources, not the love that lays it, and test_clay holds out/love to the same bytes
+gpark_l = src/love/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
+out/lib/gpark_gen.h: $(gpark_l) | $(love0)
+	@echo 'LOVE	'$@
+	@mkdir -p out/lib
+	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
+	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
+# the data sentinels' tiling for the host links (common.mk's data_ld); love0 links without it
+out/lib/love_data.ld: src/love/mx.l | $(love0)
+	@echo 'LOVE	'$@
+	@mkdir -p out/lib
+	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? mx-ok 0 (quit 1)) _ (puts mx-ld) (quit 0))" > $@.tmp < /dev/null \
+	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
 # the boards carry module 'fat alone: 'fatcmd borrows posix
 out/lib/fat.h: src/apps/fat.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
@@ -202,7 +216,7 @@ $(ho)/o/%.o: $(S)/%.c $(love_h) $(ho)/.hostcc
 # the baked source rides src/love/cats.c; main.c bakes the dist roster a bare `love bake` reads
 $(ho)/o/love/cats.o: out/lib/baked.h
 $(ho)/o/love/main.o: out/lib/distlist.h
-$(ho)/o/love/love.o: out/lib/love_version.h
+$(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
 $(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
 $(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/lovefs.o $(ho)/o/love/posix.o \
@@ -252,7 +266,7 @@ $(love0): $(love0_o)
 	@LOVE_NO_IMAGE= $(l0cc) $(cflags) -pie -o $@ $(love0_o)
 endif
 # love's objects take linux's predefines on every host: moonlibc picks the running kernel at
-# run time, so a mac's or a BSD's rebuild compiles the same objects. a link still names its own
+# run time, so a BSD's rebuild compiles the same objects. a link still names its own
 moonc = $(moon0) -os linux
 # THE MOONCC OBJECT LANE: love's own C compiled by mooncc into one odir, worn twice -- at
 # the host's arch, and at the cross arch $(xa) names. $(call moonlane,NAME,DIRVAR,CCVAR,
@@ -274,7 +288,7 @@ $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
 	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
-$$($(2))/love/love.o: out/lib/love_version.h   # only this TU carries the version id
+$$($(2))/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h   # only this TU carries the version id and the park
 $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
@@ -306,7 +320,7 @@ out/.mksys-cat.l: $(mksys_l) out/.mksys-cat.list
 	@mkdir -p $(dir $@)
 	@cat $(mksys_l) > $@
 ifneq ($(HCC),)
-$(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.hostcc $(S)/love/love_data.ld
+$(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld
 	@echo '$(t_ld)	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ $(host_o) $(seat_o) $(ho)/liblove.a $(image_ldflags) $(data_ld)
@@ -321,13 +335,6 @@ $(ho)/love.raw $(ho)/love.cand.raw: out/moonlibc.o $(moon_o) out/src.o out/rootf
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
 	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
-# love for macos: love.raw's objects in its order, as dyld's mach-o (the horn reaches AudioToolbox through
-# libSystem's dlopen), so the code is the same bytes in both. unbaked -- the image is its own binary's,
-# so the bake runs on the box (test_macos_love)
-$(ho)/love-macos.raw: out/moonlibc.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
-	@echo 'MOON	'$@
-	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -os macos -pie $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
 $(ho)/love.praw: out/moonlibc.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
@@ -355,7 +362,7 @@ holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l src/love/h
   src/love/holo/t16.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
   src/love/holo/mips.l src/love/holo/avr.l src/love/holo/text.l src/love/holo/dialect.l
 # the object floor every reader of a backend goes out through
-holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l src/love/holo/macho.l
+holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l
 # the kernel's link: kore's alone, mooncc never reads it
 holo_ld = src/love/holo/ld.l
 # the compiler over them
@@ -928,7 +935,7 @@ kart_objs: $(kart_o)
 
 $(k_elf): $(k_pie_o)
 
-$(k_odir)/love/love.o: out/lib/love_version.h
+$(k_odir)/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
 kcppflags += -DLvHaveVersionH      # only src/love/love.c reads it; cook has no target-specific variable
 
 klay_l = $S/apps/kore/text.l $S/apps/kore/u.l $S/apps/kore/asbook.l \

@@ -43,23 +43,39 @@
        (pins c 'rows (c 'rows + [(c 'shell . >bm-shell)]) 'default (c 'default < n ? (c 'default) 0)))
 
    ; the state: 'cur the row, 'until the timeout's clock or (), 'edit the line being edited or
-   ; (), 'pick [row cmd] once chosen or ['reset], 'msg the last boot's word, 'back 1 when the
-   ; timeout reboots
+   ; () and 'at its cursor, 'ew the width it was last wrapped to, 'pick [row cmd] once chosen
+   ; or ['reset], 'msg the last boot's word, 'back 1 when the timeout reboots
    (bm-new c msg) {'cur (c 'default) 'until (0 < c 'timeout ? (clock 0 + 1000 * c 'timeout))
                    'edit () 'pick () 'msg msg 'shown ()}
    (bm-left st) (st 'until @ () () u (max 0 ((u - clock 0 + 999) // 1000)))
 
    (bm-fit s w) (#s <= w ? s (snip s 0 (max 0 w)))
-   (bm-foot st r w)
-    (? (string? (st 'edit)) "\(bm-fit <r 16): \(bm-fit (st 'edit) (w - 20))"
-       (st 'until) (st 'back ? "a reboot in \(bm-left st)s, a key waits" "\(<r) in \(bm-left st)s, a key waits")
-       "arrows or a digit pick, enter boots, e edits the line")
+   ; the line being edited as rows of w, each [text col], col the cursor's cell in it or -1;
+   ; a cell past the end holds a cursor there. at most k rows, the cursor's among them
+   (bm-wrap s at w k)
+    (: t (s + " ") n (max 1 w) m ((#t + n - 1) // n) cr (at // n) k (max 1 k)
+       (row i) [(snip t (i * n) (min #t (i * n + n))) (i = cr ? (at - i * n) -1)]
+       i0 (max 0 (min (m - k) (cr - k + 1)))
+       (map row (map (+ i0) ^(min k m))))
+   ; the foot's rows, [text col] as bm-wrap's: the countdown, the help, or the line in hand
+   (bm-foot st r w k)
+    (? (string? (st 'edit))
+        (: ew (max 8 w)
+           (pin st 'ew ew,
+            [["editing \(bm-fit <r (ew - 8)):" -1]] + bm-wrap (st 'edit) (st 'at) ew (k - 2)
+              + [[(bm-fit "enter boots, esc leaves, arrows home end move, ^K ^U cut" ew) -1]]))
+       (st 'until) [[(st 'back ? "a reboot in \(bm-left st)s, a key waits" "\(<r) in \(bm-left st)s, a key waits") -1]]
+       [["arrows or a digit pick, enter boots, e edits the line" -1]])
+   ; a row with its cursor's cell lit
+   (bm-lit [t col]) (col < 0 ? t (snip t 0 col + sgr 7 (snip t col (col + 1)) + snip t (col + 1) #t))
    (bm-show c st w h) (c 'saver ? (bm-glass c st w h) (bm-plain c st w h))
    (bm-plain c st w h)
     (: rows (c 'rows) cur (st 'cur)
        (row i r) (: s "\(i + 1)  \(bm-fit <r (w - 8))" (i = cur ? (sgr 7 " \(s) ") "  \(s)"))
        (lines i l) (two? l ? (row i <l . lines (i + 1) >l) ())
-       body ([(c 'title) ""] + lines 0 rows + ["" (st 'msg) (bm-foot st (rows cur) w)])
+       ed (string? (st 'edit))                                ; the line in hand has the screen
+       foot (map bm-lit (bm-foot st (rows cur) (w - 1) (ed ? (h - 3) (h - 6 - #rows))))
+       body ([(c 'title) ""] + (ed ? foot (lines 0 rows + ["" (st 'msg)] + foot)))
        ("\e[H" + catmap (l \ "\(l)\e[K\r\n") (take (h - 1) body) + "\e[J"))
    ; the saver for an h by w screen, made again when the size moves
    (bm-sv c st w h)
@@ -68,35 +84,51 @@
    ; the menu as a box at the middle of the saver, its row lit; the whole canvas each frame
    (bm-glass c st w h)
     (: rows (c 'rows) cur (st 'cur) s (bm-sv c st w h)
-       ls ([[(c 'title) 0] ["" 0]] + map (i \ ["\(i + 1)  \((rows i) 0)" (i = cur)]) ^#rows
-           + [["" 0] [(st 'msg) 0] [(bm-foot st (rows cur) w) 0]])
+       ed (string? (st 'edit))
+       foot (map ([t col] \ [t 0 col]) (bm-foot st (rows cur) (min 76 (w - 6)) (ed ? (h - 6) (h - 8 - #rows))))
+       ls ([[(c 'title) 0 -1] ["" 0 -1]]
+           + (ed ? foot (map (i \ ["\(i + 1)  \((rows i) 0)" (i = cur) -1]) ^#rows
+                         + [["" 0 -1] [(st 'msg) 0 -1]] + foot)))
        bw (min w (4 + foldl (a \ l \ max a #<l) 0 ls)) bh (min h (#ls + 2))
        y0 ((h - bh) // 2) x0 ((w - bw) // 2)
        (lay put) (: blank (string (map (_ \ 32) ^bw))
                     _ (each ^bh (j \ put (y0 + j) x0 blank 252 236))
-                    (each ^(bh - 2) (j \ ls j @ [t hi]
+                    (each ^(bh - 2) (j \ ls j @ [t hi col]
                        (: u (bm-fit t (bw - 4))
                           (hi ? (put (y0 + 1 + j) (x0 + 1) (" " + u + snip blank 0 (bw - 3 - #u)) 236 252)
-                              (put (y0 + 1 + j) (x0 + 2) u 252 236))))))
+                              (: _ (put (y0 + 1 + j) (x0 + 2) u 252 236)
+                                 (0 <= col < #u ? (put (y0 + 1 + j) (x0 + 2 + col) (snip u col (col + 1)) 236 252) 0)))))))
        (pin s 'all 1, saver-over s (clock 0 - s 't0) lay))
 
-   ; a key; the first one stops the timeout
+   ; the line in hand as s, the cursor at a, held to it
+   (bm-ed st s a) (pins st 'edit s 'at (max 0 (min #s a)))
+   ; a key; the first one stops the timeout. editing, the cursor moves by arrows, home and end
+   ; (^A ^E), a row of the wrap by up and down; backspace and delete take a byte, ^K the rest,
+   ; ^U what is before it
    (bm-step c st k)
-    (: rows (c 'rows) n #rows cur (st 'cur) e (st 'edit)
+    (: rows (c 'rows) n #rows cur (st 'cur) e (st 'edit) a (st 'at) ew (peep st 'ew 70)
        (go i) (pin st 'cur ((i % n + n) % n))
        (pick i cmd) (pin st 'pick [(rows i) cmd])
        (pin st 'until (),
         (? (string? e)
             (? (k = 13 || k = 10) (pick cur e)
-               (k = 27) (pin st 'edit ())
-               (k = 127 || k = 8) (pin st 'edit (snip e 0 (max 0 (#e - 1))))
-               (k = 21) (pin st 'edit "")
-               (32 <= k <= 126) (pin st 'edit (e + string k))
+               (k = 27) (pins st 'edit () 'at ())
+               (k = 127 || k = 8) (? (0 < a) (bm-ed st (snip e 0 (a - 1) + snip e a #e) (a - 1)) st)
+               (k = -4) (bm-ed st (snip e 0 a + snip e (min #e (a + 1)) #e) a)
+               (k = 11) (bm-ed st (snip e 0 a) a)
+               (k = 21) (bm-ed st (snip e a #e) 0)
+               (k = -1) (bm-ed st e (a - 1))
+               (k = -2) (bm-ed st e (a + 1))
+               (k = -5 || k = 1) (bm-ed st e 0)
+               (k = -6 || k = 5) (bm-ed st e #e)
+               (k = -8) (bm-ed st e (a < ew ? a (a - ew)))
+               (k = -9) (bm-ed st e (a + ew <= #e ? (a + ew) a))
+               (32 <= k <= 126) (bm-ed st (snip e 0 a + string k + snip e a #e) (a + 1))
                st)
           (? (k = -8 || k = 107) (go (cur - 1))
              (k = -9 || k = 106) (go (cur + 1))
              (k = 13 || k = 10) (pick cur ((rows cur) 2))
-             (k = 101 && !(nil? ((rows cur) 1))) (pin st 'edit ((rows cur) 2))
+             (k = 101 && !(nil? ((rows cur) 1))) ((rows cur) 2 @ l (bm-ed st l #l))
              (49 <= k <= 57 && k - 49 < n) (pick (k - 49) ((rows (k - 49)) 2))
              st))))
    ; the timeout picks the default, or after a boot that came back the reboot; a frame is

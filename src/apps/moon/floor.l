@@ -20,10 +20,10 @@
    tm-ilp32 '(4 4 8 8 4)
    tm-ip16 '(2 4 8 4 2)                  ; avr: a 16-bit int and pointer, double a float's 4 bytes
    (tmrow tgt) (? (tgt = 'x64) tm-lp64 (elem tgt '(t32 t32sp t32a t16 i386 i386m16 rv32 xtensa mips)) tm-ilp32 (tgt = 'avr) tm-ip16 tm-lp64)
-   ; how a long double lays, clang's: binary128 ('f128) on a64 but apple's, rv64 and wasm; x87's
+   ; how a long double lays, clang's: binary128 ('f128) on a64, rv64 and wasm; x87's
    ; extended ('f80) on x64 and i386; avr-gcc's binary64 ('f64) on avr, whose double is a float's;
-   ; a double on arm, mips, xtensa and apple's a64; rv32's binary128 lays a double yet
-   (tmldof tgt os) (? (elem tgt '(rv64 wasm) || tgt = 'a64 && os != 'macos) 'f128 (elem tgt '(x64 i386 i386m16)) 'f80 (tgt = 'avr) 'f64 'double)
+   ; a double on arm, mips and xtensa; rv32's binary128 lays a double yet
+   (tmldof tgt os) (? (elem tgt '(rv64 wasm a64)) 'f128 (elem tgt '(x64 i386 i386m16)) 'f80 (tgt = 'avr) 'f64 'double)
    (tmof tgt os) (tmrow tgt + [(tmldof tgt os)])
    (wchu? tgt) (elem tgt '(a64 t32 t32sp t32a t16))   ; wchar_t is unsigned int
    thumbt? (cite 'holo 'thumb?)

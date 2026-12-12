@@ -109,10 +109,11 @@ if [ -z "$rl" ]; then
     a=$?
     [ "$a" -eq 42 ] || fail "lld's link of the pic objects answered $a, want 42"
   fi
-  # a jal from outside pic into a pic function, whose gp wants $t9: refused by name
+  # a jal from outside pic into a pic function, whose gp wants $t9: refused by name. no root
+  # reaches f, so the link keeps every section
   printf 'int bump(int);\nint f(void) { return bump(1); }\n' > "$d/rel/la.c"
   $love mooncc -t mips -os none -c -o "$d/rel/la.o" "$d/rel/la.c" || fail "mooncc could not lay la.c"
-  ! $love mooncc -t mips -os linux -nostdlib -o "$d/rel/la.elf" "$d/rel/pm.o" "$d/rel/relm.o" "$d/rel/pic.o" "$d/rel/rela.o" "$d/rel/relg.o" "$d/rel/la.o" "$d/rel/picb.o" > "$d/rel/la.log" 2>&1 \
+  ! $love mooncc -t mips -os linux -nostdlib -Wl,--no-gc-sections -o "$d/rel/la.elf" "$d/rel/pm.o" "$d/rel/relm.o" "$d/rel/pic.o" "$d/rel/rela.o" "$d/rel/relg.o" "$d/rel/la.o" "$d/rel/picb.o" > "$d/rel/la.log" 2>&1 \
     && grep -q link-mips-la25 "$d/rel/la.log" || { cat "$d/rel/la.log"; fail "a jal into a pic function was not refused by name"; }
   rl="; REL objects from clang (and an archive of one) linked beside mooncc's to 42, plain and pic, a jal into pic refused"
 else

@@ -64,8 +64,6 @@
          (br eq sj-fb)
          (cmp r1 3)
          (br eq sj-nb)
-         (cmp r1 4)
-         (br eq sj-mac)
          (cmp r1 5)
          (br eq sj-fb)               ; dragonfly's sigprocmask is freebsd's
          (li r6 0)                   ; rdi = SIG_BLOCK
@@ -86,13 +84,6 @@
          (sys)
          (li r0 0)
          (ret)
-         (label sj-mac)
-         (li r6 1)
-         (sub sp sp 8)
-         (call __love_macmask)       ; xnu's sigprocmask, a 4-byte set: by libSystem or the trap
-         (add sp sp 8)
-         (li r0 0)
-         (ret)
 
          ; -- siglongjmp(buf, val): the mask first, then the file, then the saved rip.
          ;    val and buf ride rbp/rbx: freebsd's syscall exit zeroes the scratch registers
@@ -107,8 +98,6 @@
          (br eq lj-fb)
          (cmp r1 3)
          (br eq lj-nb)
-         (cmp r1 4)
-         (br eq lj-mac)
          (cmp r1 5)
          (br eq lj-fb)
          (li r6 2)                   ; rdi = SIG_SETMASK
@@ -126,11 +115,6 @@
          (li r0 293)                 ; __sigprocmask14
          (sys)
          (jmp lj-file)
-         (label lj-mac)
-         (li r6 3)
-         (sub sp sp 8)
-         (call __love_macmask)       ; rbp and rbx ride the call
-         (add sp sp 8)
          (label lj-file)
          (mov r0 r4)                 ; rax <- val, before rbp is restored
          (ld r4  r3 8)               ; rbp
@@ -205,63 +189,21 @@
          (li r0 1)                   ; exit
          (sys)
 
-         ; -- __love_mac_sigtramp: xnu enters with (handler, style, sig, info, uctx, token)
-         ;    and wants sigreturn(uctx, style, token); the three ride callee-saved registers
-         (label __love_mac_sigtramp)
-         (mov r3 r7)                 ; rbx <- uctx
-         (mov r11 r5)                ; r12 <- style
-         (mov r12 r8)                ; r13 <- token
-         (mov r0 r6)                 ; the handler
-         (mov r6 r2)                 ; rdi <- sig
-         (mov r5 r1)                 ; rsi <- info
-         (mov r2 r3)                 ; rdx <- uctx
-         (and sp sp -16)
-         (callr r0)
-         (mov r6 r3)
-         (mov r5 r11)
-         (mov r2 r12)
-         (li r0 33554616)            ; sigreturn 184
-         (sys)
-         (li r6 -1)
-         (li r0 33554433)            ; exit
-         (sys)
-
-         ; -- __love_macfork: xnu's child gets the parent's pid and rdx 1; answer it 0
-         (label __love_macfork)
-         (li r0 33554434)            ; fork 2
-         (cmp r0 0)
-         (sys)
-         (br below mf-err)
-         (cmp r2 0)
-         (br eq mf-out)
-         (li r0 0)
-         (label mf-out)
-         (ret)
-         (label mf-err)
-         (neg r0)
-         (lea r0 r0 -4096)
-         (ret)
-
-         ; -- __love_macpipe: eax and edx answered as one word, edx high
-         (label __love_macpipe)
-         (li r0 33554474)            ; pipe 42
-         (cmp r0 0)
-         (sys)
-         (br below mf-err)
-         (shl r2 32)
-         (or r0 r0 r2)
-         (ret)
-
-         ; -- __love_dfpipe2(fl): dragonfly's pipe2 answers its ends the same way
+         ; -- __love_dfpipe2(fl): dragonfly's pipe2 answers its ends in eax and edx, one
+         ;    word with edx high
          (label __love_dfpipe2)
          (mov r5 r6)                 ; rsi <- fl
          (li r6 0)                   ; rdi: the array it never writes
          (li r0 538)
          (cmp r0 0)
          (sys)
-         (br below mf-err)
+         (br below df-err)
          (shl r2 32)
          (or r0 r0 r2)
+         (ret)
+         (label df-err)
+         (neg r0)
+         (lea r0 r0 -4096)
          (ret))
 
          (arch = 'i386)
@@ -1449,7 +1391,7 @@
        (objelf arch ir ()
                (? (arch = 'x64)
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret" "__love_nb_sigtramp" "__love_clone" "__love_tp"
-                    "__love_mac_sigtramp" "__love_macfork" "__love_macpipe" "__love_dfpipe2")
+                    "__love_dfpipe2")
                   (arch = 'a64)
                   '("__love_sys" "__love_sys7" "__sigsetjmp" "siglongjmp" "__love_sigret"
                     "__love_nb_sigtramp" "__love_nbp20" "__love_nbp202" "__love_clone" "__love_tp")

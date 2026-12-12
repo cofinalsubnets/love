@@ -1,4 +1,4 @@
-/* sockets: families, addresses, types, flags and options, canonical <-> the BSDs' and macos's */
+/* sockets: families, addresses, types, flags and options, canonical <-> the BSDs' */
 #include "impl.h"
 
 #ifndef LvOsTranslate
@@ -12,8 +12,8 @@ unsigned int __love_sain(void const *a, unsigned int n, void *out) { memcpy(out,
 void __love_saout(void *a, unsigned int n) { }
 #else
 /* inet6 moves; the BSD sockaddr fronts a length byte where linux's 16-bit family sits */
-long __love_affb(long a) { return a == 10 ? (__love_osv == 4 ? 30 : __love_osv == 3 ? 24 : 28) : a; }
-long __love_afcan(long a) { return a == (__love_osv == 4 ? 30 : __love_osv == 3 ? 24 : 28) ? 10 : a; }
+long __love_affb(long a) { return a == 10 ? (__love_osv == 3 ? 24 : 28) : a; }
+long __love_afcan(long a) { return a == (__love_osv == 3 ? 24 : 28) ? 10 : a; }
 unsigned int __love_sain(void const *a, unsigned int n, void *out) {
   unsigned char const *s = a;
   unsigned char *b = out;
@@ -37,7 +37,6 @@ void __love_saout(void *a, unsigned int n) {
 /* socket type: CLOEXEC and NONBLOCK move high */
 long __love_sotype(long t) {
   long o = t & 0xff;
-  if (__love_osv == 4) return o;        /* macos has neither: __love_macsofl sets them after */
   if (t & 0x800)   o |= 0x20000000;
   if (t & 0x80000) o |= 0x10000000;
   return o; }
@@ -46,7 +45,7 @@ long __love_msgfb(long f) {
   long o = f & 3;                       /* OOB 1, PEEK 2 agree */
   if (f & 0x40)   o |= 0x80;            /* MSG_DONTWAIT */
   if (f & 0x100)  o |= 0x40;            /* MSG_WAITALL */
-  if (f & 0x4000) o |= __love_osv == 4 ? 0x80000 : __love_osv == 3 || __love_osv == 5 ? 0x400 : 0x20000;   /* MSG_NOSIGNAL */
+  if (f & 0x4000) o |= __love_osv == 3 || __love_osv == 5 ? 0x400 : 0x20000;   /* MSG_NOSIGNAL */
   return o; }
 /* recvmsg's msg_flags come back the other way */
 long __love_msgcan(long f) {
@@ -60,7 +59,7 @@ long __love_msgcan(long f) {
 int __love_sofb(long *lv, long *op) {
   if (*lv == 0) switch (*op) {
     case 2: *op = 4; return 0;          /* IP_TTL */
-    case 12: *op = __love_osv == 4 ? 24 : __love_osv == 3 ? 23 : 65; return 0;   /* IP_RECVTTL */
+    case 12: *op = __love_osv == 3 ? 23 : 65; return 0;   /* IP_RECVTTL */
     default: return -1; }
   if (*lv == 41) switch (*op) {
     case 16: *op = 4; return 0;         /* IPV6_UNICAST_HOPS */
@@ -92,11 +91,4 @@ int __love_sofb(long *lv, long *op) {
     case 38: if (__love_osv != 2) return -1; *op = 0x1016; return 0;   /* SO_PROTOCOL: freebsd's alone */
     case 39: if (__love_osv != 2) return -1; *op = 0x1019; return 0; } /* SO_DOMAIN */
   return -1; }
-
-#ifdef LvMac
-/* the socket type's two flag bits, which xnu never took, set on the new fd */
-void __love_macsofl(int fd, long t) {
-  if (t & 0x80000) fcntl(fd, F_SETFD, FD_CLOEXEC);
-  if (t & 0x800) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK); }
-#endif
 #endif

@@ -1,11 +1,11 @@
 #include <sys/event.h>
 #include "../impl.h"
 
-#if defined(LvMac) || defined(LvDfly)
-/* macos and dragonfly: freebsd's head in 32 bytes, no ext, repacked through a buffer like netbsd's */
-static int __love_mackev(int kq, struct kevent const *ch, int nch,
-                         struct kevent *ev, int nev, struct timespec const *ts) {
-  struct __mac_kevent b[8];
+#ifdef LvDfly
+/* dragonfly: freebsd's head in 32 bytes, no ext, repacked through a buffer like netbsd's */
+static int __love_dfkev(int kq, struct kevent const *ch, int nch,
+                        struct kevent *ev, int nev, struct timespec const *ts) {
+  struct __df_kevent b[8];
   for (int at = 0; at < nch; at += 8) {
     int k = nch - at > 8 ? 8 : nch - at;
     for (int i = 0; i < k; i++) {
@@ -34,8 +34,8 @@ static int __love_mackev(int kq, struct kevent const *ch, int nch,
 int kevent(int kq, struct kevent const *ch, int nch,
            struct kevent *ev, int nev, struct timespec const *ts) {
   if (__love_osv < 2) { errno = ENOSYS; return -1; }
-#if defined(LvMac) || defined(LvDfly)
-  if (__love_osv >= 4) return __love_mackev(kq, ch, nch, ev, nev, ts);
+#ifdef LvDfly
+  if (__love_osv == 5) return __love_dfkev(kq, ch, nch, ev, nev, ts);
 #endif
   int nb = __love_osv == 3;
   long nr = nb ? 435 : NR_fb_kevent;   /* __kevent50 */

@@ -1,4 +1,4 @@
-/* signals, sa flags and the siginfo head, canonical <-> the BSDs' and macos's */
+/* signals, sa flags and the siginfo head, canonical <-> the BSDs' */
 #include "impl.h"
 
 #ifndef LvOsTranslate
@@ -32,19 +32,16 @@ struct __nb_siginfo { int signo, code, err;
 static int os_faultlane(int s, long code) {
   return (s == SIGILL || s == SIGTRAP || s == SIGFPE || s == SIGBUS || s == SIGSEGV)
          && code > 0 && code < 0x80; }
-/* a fault's si_code as linux numbers it: freebsd swaps FPE_INTDIV and FPE_INTOVF, macos orders
- * its FPE and ILL codes its own way; SEGV, BUS and TRAP agree on all four */
+/* a fault's si_code as linux numbers it: freebsd swaps FPE_INTDIV and FPE_INTOVF; SEGV, BUS
+ * and TRAP agree on all */
 static long os_faultcode(int s, long c) {
-  static signed char const fbfpe[] = {0, 2, 1}, mfpe[] = {0, 3, 4, 5, 6, 7, 8, 1, 2},
-                           mill[] = {0, 1, 4, 5, 2, 3, 6, 7, 8};
+  static signed char const fbfpe[] = {0, 2, 1};
   if ((__love_osv == 2 || __love_osv == 5) && s == SIGFPE && c <= 2) return fbfpe[c];
-  if (__love_osv == 4 && s == SIGFPE && c <= 8) return mfpe[c];
-  if (__love_osv == 4 && s == SIGILL && c <= 8) return mill[c];
   return c; }
 /* si_code's sender band, and a fault's code */
 static long os_sicode(int s, long c) {
   if (os_faultlane(s, c)) return os_faultcode(s, c);
-  if (__love_osv == 2 || __love_osv == 4) switch (c) {
+  if (__love_osv == 2) switch (c) {
     case 0x10001: return 0;      /* SI_USER */
     case 0x10002: return -1;     /* SI_QUEUE */
     case 0x10003: return -2;     /* SI_TIMER */
@@ -71,7 +68,7 @@ static void dfchld(siginfo_t *o) {
   else o->si_code = st & 0x80 ? CLD_DUMPED : CLD_KILLED, o->si_status = (int) __love_sigcan(st & 0x7f); }
 void __love_sicanon(void const *n, siginfo_t *o) {
   memset(o, 0, sizeof *o);
-  if (__love_osv == 2 || __love_osv == 4 || __love_osv == 5) {   /* macos and dragonfly keep freebsd's head */
+  if (__love_osv == 2 || __love_osv == 5) {   /* dragonfly keeps freebsd's head */
     struct __fb_siginfo const *f = n;
     o->si_signo = (int) __love_sigcan(f->signo), o->si_errno = f->err;
     o->si_code = (int) os_sicode(o->si_signo, f->code);

@@ -1,5 +1,5 @@
 #pragma once
-/* threads on linux and the 64-bit BSDs (macos's create answers EAGAIN), 8M stacks unless an
+/* threads on linux and the 64-bit BSDs, 8M stacks unless an
    attribute says, a mutex's kind ignored. errno is each thread's; stdio takes no lock */
 #include <sys/types.h>
 #include <time.h>

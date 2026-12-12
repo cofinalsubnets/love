@@ -51,14 +51,28 @@
                       (f . u) (f . go u)
                       _ ())
           (go fs)))
-   ; nothing reaches past a jump or a return but through a label; a jump to a label just after
-   ; it goes
+   ; nothing reaches past a jump or a return but through a label; a jump or branch to a label just
+   ; after it goes
    (nmreach fs)
     (fs @ ((['jmp L] . u) && nmnext? u L) (nmreach u)
+          ((['cmp _ _] . ['br _ L] . u) && nmnext? u L && !(nmflg? (nmpast u))) (nmreach u)
+          ((['br _ L] . u) && nmnext? u L) (nmreach u)
           (f . u) (f . nmreach (f @ (('jmp || 'ret) . _) (nmskip u) _ u))
           _ ())
    (nmnext? fs L) (fs @ (['label x] . u) (x = L || nmnext? u L) _ ())
    (nmskip fs) (fs @ ((('label . _) && !(dlab? <fs)) . _) fs (_ . u) (nmskip u) _ ())
+   (nmpast fs) (fs @ (('label . _) . u) (nmpast u) _ fs)
+   ; in a block, a pure def written again before any read goes: the later write a whole one, by a
+   ; pure form not reading it. a label, a transfer, raw bytes, or any other write keeps it
+   nmfull '(li la lea mov add sub and or xor imul shl shr sar not neg sx1 sx2 sx4 zx1 zx2 zx4)
+   (nmover g fs)
+    (: (ud f) (raops g f @ [u d] [u d] _ ())
+       (whole? f x) (two? f && elem <f nmfull && (ud f @ [u d] (d = [x] && nelem x u) _ ()))
+       (dead? x l) (l @ (f . v) (? (dlab? f) (dead? x v)
+                                   (ud f @ [u d] (? (elem x u) () (elem x d) (whole? f x) (elem <f '(label jmp br ret call callr fix raw)) () (dead? x v)) _ ()))
+                       _ ())
+       (go l) (l @ (f . v) (? (whole? f (f 1) && lovr? g (f 1) && !(nmflg? v) && dead? (f 1) v) (go v) (f . go v)) _ ())
+       (go fs))
 
    ; a value's bounds [lo hi], forward through a block: an extension that cannot change its
    ; operand goes
@@ -278,7 +292,7 @@
                            (cint? y && imma g op y) [op d a y]
                            (cint? x && elem op racomm && imma g op x) [op d b x]
                            f))
-                    ([op d a b] && av? g && elem op '(adds adc adcs subs sbc sbcs)) (k b @ () f n [op d a n])
+                    ([op d a b] && tf g 'adci && elem op '(adds adc adcs subs sbc sbcs)) (k b @ () f n [op d a n])
                     ([o a b] && elem o '(cmp cmpc)) (k b @ () f n (imma g 'cmp n ? [o a n] f))
                     ([op b o v] && x86? g && nmsi op) (k v @ () f n (k b @ () [(nmsi op) b o n] _ f))
                     ['mov d y] (k y @ () f n ['li d n])
@@ -291,18 +305,54 @@
        ; a compare of two known values decides its branch or select, lo.l laying a compare before each. in a
        ; block a value of more defs is known too, from its last literal
        (kb t x) (cint? x ? (nmw g x) (peep t x () @ () (k x) n n))
+       ; a compare chain, low word first, every word known: its truth, the form reading the flags and what
+       ; follows; () when a later form reads the flags too, unless a branch taken leaves them behind
+       (kcv t l)
+        (: (known? l) (foldl (a \ x \ a && cint? x) 1 l)
+           ; the words as one number, each a word's bits whatever its literal's spelling, signed where cc is
+           (kw ws cc) (: b (2 ** (8 * wsize g)) m (b ** #ws) v (foldl (a \ w \ a * b + (w % b + b) % b) 0 (rev ws))
+                       (elem cc '(lt le gt ge) && m // 2 <= v ? (v - m) v))
+           (go l xs ys)
+            (l @ (['cmpc a b] . u) (go u (xs + [a]) (ys + [b]))
+                 ((f . u) && (f @ (('br || 'set || 'cmov) . cc . _) (peep nmcc cc ()) _ ()))
+                  (: as (map (kb t) xs) bs (map (kb t) ys)
+                   (!(known? as && known? bs) ? ()
+                    (: z (nmcc (f 1) (kw as (f 1)) (kw bs (f 1)) ? 1 0)
+                     (nmflg? u && !(z && <f = 'br) ? () [z f u]))))
+                 _ ())
+         (l @ (['cmp a b] . u) (go u [a] [b]) _ ()))
        (kbr l t)
-        (l @ ((['cmp a b] . ['br cc L] . u) && cint? (kb t a) && cint? (kb t b) && peep nmcc cc ())
-              (nmcc cc (kb t a) (kb t b) ? (['jmp L] . kbr u t) (kbr u t))
-             ((['cmp a b] . ['cmov cc d s] . u) && cint? (kb t a) && cint? (kb t b) && peep nmcc cc ())
-              (kbr (nmcc cc (kb t a) (kb t b) ? (['mov d s] . u) u) t)
+        (l @ ((['cmp _ _] . _) && two? (kcv t l))
+              (kcv t l @ [1 ['br _ L] u] (['jmp L] . kbr u t)
+                         [0 ['br _ _] u] (kbr u t)
+                         [z ['cmov _ d s] u] (kbr (z = 1 ? (['mov d s] . u) u) t)
+                         [z ['set _ d] u] (kbr (['li d z] . u) t))
+             ; a cmov of the value its target already holds, and its compare when nothing else reads the flags
+             ((['cmp _ _] . ['cmov _ d s] . u) && cint? (kb t d) && kb t d = kb t s && !(nmflg? u)) (kbr u t)
+             ((['cmov _ d s] . u) && cint? (kb t d) && kb t d = kb t s) (kbr u t)
              (f . u)
-              (f . kbr u (f @ ((_ . _) && dlab? f) t
-                              ('label . _) {}
-                              ['li d n] (pin t d (nmw g n))
-                              ['mov d y] (kb t y @ () (pin t d ()) n (pin t d n))
-                              _ (raops g f @ [_ ds] (foldl (t2 \ d \ pin t2 d ()) t ds) _ t)))
+              (: f2 (f @ ([op _ _ _] && elem op raalu && !(nmflg? u)) (kf t f) _ f)
+                 (f2 . kbr u (f2 @ ((_ . _) && dlab? f2) t
+                                 ('label . _) {}
+                                 ['li d n] (pin t d (nmw g n))
+                                 ['mov d y] (kb t y @ () (pin t d ()) n (pin t d n))
+                                 ; a kit writes its operands as well as its defs, and raw bytes or a form raops
+                                 ; can't read may write anything
+                                 (('fix || 'raw) . _) {}
+                                 _ (raops g f2 @ [_ ds] (foldl (t2 \ d \ pin t2 d ()) t ds) _ {}))))
              _ ())
+       ; an op over values known in the block: their literal, or an identity's operand
+       (kf t f)
+        (f @ [op d a b]
+             (: x (kb t a) y (kb t b) n (cint? x && cint? y ? (nmk op x y))
+                (? (cint? n && (wsize g < 4 || fits32 n)) ['li d (nmw g n)]
+                   ((x = 0 || y = 0) && elem op '(and imul)) ['li d 0]
+                   ((y = 0 && elem op '(add sub or xor)) || (y = 1 && op = 'imul)) (mv d a)
+                   ((x = 0 && elem op '(add or xor)) || (x = 1 && op = 'imul)) (mv d b)
+                   f))
+             _ f)
+       ; a copy of an operand, which may be a literal the op took as its immediate
+       (mv d v) (cint? v ? ['li d (nmw g v)] ['mov d v])
        (kbr (catmap (f \ (f @ ([('mov || 'movapd) x _] && peep cp x ()) ()
                          (_ . _) (map r f @ f2 (dv f2 @ () [(imm f2)] fs2 fs2))
                          [f])) fs) {}))
@@ -323,8 +373,10 @@
                       (op = 'sar) [(k >> n)]
                       (op = 'shr) [((k < 0 ? (k + h + h) k) >> n)]
                       (k * n 2 @ r (0 - h <= r && r < h ? [r])))
+       ; a value past the word's two spellings wraps into it
+       (fit r) (0 - h <= r && r < h + h ? r ((r % (h + h) + h + h) % (h + h) @ z (z < h ? z (z - h - h))))
        (go fs)
-        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t (nmw g ((nmun op) k))] . u))
+        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t (fit (nmw g ((nmun op) k)))] . u))
               ((['li t k] . [op t2 n] . u) && t = t2 && cint? k && cint? n && elem op '(shl shr sar) && two? (sh op k n))
                (go (['li t <(sh op k n)] . u))
               ; a count lo.l copied to r1 for the one shift after it, known: the immediate shift
@@ -342,11 +394,13 @@
     (: dr (foldl (t \ f \ (f @ (('cdef . _) && !(abl? g 'nmdecl)) t
                                 _ (raops g f @ [_ d] (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t d) _ t))) {} fs)
        (one? x) (lovr? g x && peep dr x 0 = 1)
+       ; avr: an address two loads or stores read stays one pair, Z kept across them, not one ldx each
+       nu (tpass? g 'idxshare && !(abl? g 'ldxone) ? (foldl (t \ f \ (raops g f @ (u . _) (foldl (t2 \ x \ (lovr? g x ? (pin t2 x (peep t2 x 0 + 1)) t2)) t u) _ t)) {} fs) {})
        (go fs av rv)
         (fs @ (f . u)
                (f @ ((_ . _) && dlab? f) (f . go u av rv)
                     ('label . _) (f . go u {} {})
-                    _ (nmfold g f av @ f2
+                    _ (nmfold g f av nu @ f2
                        (raops g f2 @ [rs ds]
                           (: _ (map (d \ (map (t \ pin av t ()) (rv d), pin av d (), pin rv d ())) ds)
                              e (f2 @ ([('add || 'lea || 'imul || 'and) t _ _] && one? t && nelem t rs) rs
@@ -359,15 +413,16 @@
               _ ())
        (go fs {} {}))
    (nmav av x) (av x)
-   (nmfold g f0 av)
+   (nmfold g f0 av nu)
     (: (cpy x) (nmav av x @ ['mov _ y] y _ x)
        f (f0 @ (('fix || 'cdef || 'cuse) . _) f0 (_ . _) (map cpy f0) f0)
        ; a scale is a literal, or a register a literal loaded (a64 multiplies registers alone)
        (scl s) (cint? s ? s (nmav av s @ ['li _ k] k _ ()))
        (base b o) (nmav av b @ ([('add || 'lea) _ b2 k] && cint? k && cint? o && fits32 (o + k)) [b2 (o + k)] _ ())
-       (idx b o) (nmav av b @ (['add _ b2 x] && lovr? g x)
-                               (nmav av x @ (['imul _ i s] && elem (scl s) '(1 2 4 8)) [b2 i (scl s) o] _ [b2 x 1 o])
-                              _ ())
+       (idx b o) (? (1 < peep nu b 0) ()
+                    (nmav av b @ (['add _ b2 x] && lovr? g x)
+                                  (nmav av x @ (['imul _ i s] && elem (scl s) '(1 2 4 8)) [b2 i (scl s) o] _ [b2 x 1 o])
+                                 _ ()))
        (f @ ([op d b o] && elem op (ldops9 + fldops))
              (base b o @ [b2 o2] [op d b2 o2]
                 _ (nmxop g op @ () f xo (idx b o @ [b2 i s o2] (nmxfar g xo o2 ? f [xo d b2 i s o2]) _ f)))
@@ -430,8 +485,8 @@
                      ())
        (x86? g ? (go (dlflo go fs))
           (catmap (f \ (f @ (['imul d a k] && lovr? g k && p2 (kv k)) [['mov d a] ['shl d (lg (kv k))]]
-                            ; avr's byte literal rides as the immediate
-                            (['imul d a k] && av? g && p2 k) [['mov d a] ['shl d (lg k)]]
+                            ; a byte literal that rides as the immediate
+                            (['imul d a k] && tf g 'mul8 && p2 k) [['mov d a] ['shl d (lg k)]]
                             _ [f])) fs)))
    ; a wide literal or an address a loop makes again each time round, one-def, is made once ahead of
    ; the outermost loop entered only by its head or a jump to its test; the same one again is a
@@ -560,7 +615,7 @@
           'shl 'shlb 'ldu1 'ldb 'ld1 'ldb 'mov 'mov}
    nmbun {'lt 'below 'le 'be 'gt 'above 'ge 'ae}
    nmbcc '(eq ne lt le gt ge below be above ae)
-   (nmbyte g fs) (!(av? g) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
+   (nmbyte g fs) (!(tpass? g 'nmbyte) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
    ; each vreg a bit, in the order first asked
    (nmbits1 _) (: ix {} nb {'n 0} (x \ ix x @ () (nb 'n @ k (pin nb 'n (k + 1), pin ix x (1 << k), 1 << k)) b b))
    ; forward, the vregs zero- and sign-extended from their low byte as [z s], over every way in
@@ -651,9 +706,32 @@
                 ((op . t . r) && op != 'mov && nok f && o & bit t = 0) [(nmbop op . t . r)]
                 _ [f]))
        (catmap (i \ rw i (ft i)) ^n))
+   ; avr: a global's address read only by loads and stores at fixed offsets, three bytes in all
+   ; or fewer, goes: each lays lds or sts at the label (ldg ldg1 ldgu1 ldgb stg stg1)
+   nmgw {'ld 2 'ld2 2 'ldu2 2 'ld1 1 'ldu1 1 'ldb 1 'st 2 'st2 2 'st1 1}
+   nmgop {'ld 'ldg 'ld2 'ldg 'ldu2 'ldg 'ld1 'ldg1 'ldu1 'ldgu1 'ldb 'ldgb 'st 'stg 'st2 'stg 'st1 'stg1}
+   (nmlds g fs)
+    (!(tpass? g 'nmlds) || abl? g 'lds ? fs
+       (: lab {} nd {} nb {}
+          (ld? op) (elem op '(ld ld2 ldu2 ld1 ldu1 ldb))
+          (st? op) (elem op '(st st2 st1))
+          ; a use of x: its bytes when x is the base at a fixed offset, else 'no
+          (use f x) (f @ ((op . d . b . o . _) && ld? op && b = x && cint? o) (nmgw op)
+                         ((op . b . o . v . _) && st? op && b = x && v != x && cint? o) (nmgw op)
+                         _ 'no)
+          (add t x k) (peep t x 0 @ a (pin t x (a = 'no || k = 'no ? 'no (a + k))))
+          _ (map (f \ (f @ ['la t s] (lovr? g t ? (pin lab t s)) _ 0,
+                       raops g f @ (u . d . _) (map (x \ lovr? g x ? (add nd x 1)) d, map (x \ lovr? g x ? (add nb x (use f x))) u) _ 0))
+                 fs)
+          (go? t) (lab t != () && nd t = 1 && nb t != 'no && 0 < nb t && nb t <= 3)
+          (catmap (f \ f @ (['la t _] && go? t) ()
+                           ((op . d . b . r) && ld? op && go? b) [(nmgop op . d . lab b . r)]
+                           ((op . b . r) && st? op && go? b) [(nmgop op . lab b . r)]
+                           _ [f])
+                  fs)))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (x64? g || a64? g) (nmhoist g r @ h (h == r ? r (nmfix g h))) (aa32? g && !(v6m? g)) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a
@@ -733,6 +811,6 @@
                 (nmfwd1 g (map (i \ (rw i @ [v t] (map (x \ x = v ? t x) (ft i)) _ (ft i))) ^n) (k - 1))))))
    ; a decided branch's dead arm may hold a value's other def: round again without it
    (nmfix g fs)
-    (nmround g (nmround g fs) @ r
+    (nmover g (nmround g (nmround g fs)) @ r
        (deadlabk (cg-refs (g 'fasecs) {}) (nmreach r) @ d (#d < #r ? (nmfix g d) d)))
 )) ; module 'moon

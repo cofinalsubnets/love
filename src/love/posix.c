@@ -512,10 +512,9 @@ static lvm(lvm_cwd) {
  love_musttail return Answer(word(o)); }           // over the dummy arg
 
 // (selfpath _) -> the running binary's path, or (). no argv[0] fallback: baked code folds
-// `cmdline` to the bake's line. a ladder: macos's proc_info, linux's link, netbsd's, then
-// the sysctl doors, dragonfly's first where its KERN_PROC_PATHNAME is 9 (freebsd's 12)
+// `cmdline` to the bake's line. a ladder: linux's link, netbsd's, then the sysctl doors,
+// dragonfly's first where its KERN_PROC_PATHNAME is 9 (freebsd's 12)
 #if defined(__moonlibc__)
-unsigned long __love_selfpath(char *b, unsigned long n);
 # define love_osv_dragonfly() (__love_osv == 5)
 #elif defined(__DragonFly__)
 # define love_osv_dragonfly() 1
@@ -523,10 +522,6 @@ unsigned long __love_selfpath(char *b, unsigned long n);
 # define love_osv_dragonfly() 0
 #endif
 love_noinline size_t host_selfpath(char *b, size_t n) {
-#if defined(__moonlibc__)
- size_t k = __love_selfpath(b, n);
- if (k) return k;
-#endif
  ssize_t r = readlink("/proc/self/exe", b, n - 1);
  if (r <= 0) r = readlink("/proc/curproc/exe", b, n - 1);
  if (r > 0) {

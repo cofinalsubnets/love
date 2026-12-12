@@ -148,7 +148,8 @@
     (st < 0 ? 255 st)))
 
 ; sshd serves the user it runs as. the host key is -h's, else the system's if readable, else
-; ~/.ssh/sshd_ed25519_key, made on first use. never detaches; logs to stderr (-D -e accepted)
+; ~/.ssh/sshd_ed25519_key, made on first use and again when torn (ssh-ownkey). never detaches;
+; logs to stderr (-D -e accepted)
 (: (sshd-main as)
  (:
     usage "usage: sshd [-Deq] [-p port] [-h host_key_file] [-o AuthorizedKeysFile=path]"
@@ -178,14 +179,9 @@
     sys "/etc/ssh/ssh_host_ed25519_key"
     own (home + "/.ssh/sshd_ed25519_key")
     hkp (? (string? (o 'hk)) (o 'hk) (readable? sys) sys own)
-    _ (? (hkp = own && !(readable? own))
-         (: _ (mkdir (home + "/.ssh") 448)
-            seed (rnd 32) pub (ed-pub seed)
-            w (ssh-keywrite own seed pub ((me 0) + "@sshd"))
-            (? (string? w) (die w)
-               (say err ("sshd: made a host key, " + own + " (SHA256:" + b64e (sha (sstr "ssh-ed25519" + sstr pub)) 0 + ")\n"))))
-         0)
-    hk (ssh-key hkp (\ _ ()))
+    _ (? (hkp = own) (mkdir (home + "/.ssh") 448) 0)
+    hk (? (hkp = own) (ssh-ownkey own ((me 0) + "@sshd") (m \ say err ("sshd: " + m + "\n")))
+          (ssh-key hkp (\ _ ())))
     _ (? (string? hk) (die hk) 0)
     _ (chdir home)
     _ (map (kv \ setenv (kv 0) (kv 1)) [["HOME" home] ["USER" (me 0)] ["LOGNAME" (me 0)] ["SHELL" (me 2)]])

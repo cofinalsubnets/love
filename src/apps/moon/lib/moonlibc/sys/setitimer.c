@@ -1,7 +1,7 @@
 #include "../impl.h"
 #include <sys/time.h>
 
-/* netbsd's and macos's timeval keeps its usec in an int, the word's top half noise */
+/* netbsd's timeval keeps its usec in an int, the word's top half noise */
 static void itcut(struct itimerval *v) {
   if (v && __love_osv >= 3)
     v->it_interval.tv_usec = (int) v->it_interval.tv_usec, v->it_value.tv_usec = (int) v->it_value.tv_usec; }

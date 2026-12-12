@@ -688,10 +688,9 @@
 
    ;; a low register's compare with 0 and its eq or ne branch go cbz or cbnz. the 6 bytes laid
    ;; leave a body that only shrinks, and at least 2 bytes of it, as cbz can't reach its own next
-   (thumb-fuse a b rel)
-      (rel - 6 @ body
-         (? (a 2 != 0 || !(thumb-lo? (a 1)) || !(elem (b 1) '(eq ne)) || body < 2 || 128 < body) ()
-            [(fix 2 'cbz (b 2) ((b 1 = 'ne ? 8 0) | rn (a 1)))]))
+   (thumb-fuse a b body)
+      (? (a 2 != 0 || !(thumb-lo? (a 1)) || !(elem (b 1) '(eq ne)) || body < 2 || 128 < body) ()
+         [(fix 2 'cbz (b 2) ((b 1 = 'ne ? 8 0) | rn (a 1)))])
 
    ;; a compiled tail or indirect call, or a pop into the pc: aapcs keeps no flags across any
    (thumb-flagend ins) (elem <ins '(jmpr callr callm) || <ins = 'popm && elem 'pc (ins 1))

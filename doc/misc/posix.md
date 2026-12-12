@@ -133,7 +133,7 @@ report reads.
 which is what makes a `mktemp` a claim and not a guess. `spawn` answers a pid or the
 failure's nom, and a child that cannot exec `_exit(127)`s. `setenv` with a non-string value
 unsets (the absence lane). Wrap at the call boundary — readdir/stat struct layouts and errno
-values differ across Linux/*BSD/mac, so the `call_X` worker normalizes and love sees a stable
+values differ across Linux and the BSDs, so the `call_X` worker normalizes and love sees a stable
 shape.
 
 The shell's job control rides this: per-job process groups + tcsetpgrp handoff (`spawnio`

@@ -1,12 +1,12 @@
 #include "../impl.h"
 #include <sys/resource.h>
 
-/* linux's numbering; the BSDs differ after RSS (memlock 6, nproc 7, nofile 8, as 10,
- * macos's 5) and spell infinity as the top signed value */
+/* linux's numbering; the BSDs differ after RSS (memlock 6, nproc 7, nofile 8, as 10)
+ * and spell infinity as the top signed value */
 int __love_rlres(int r) {
   if (__love_osv < 2) return r;
   switch (r) { case RLIMIT_MEMLOCK: return 6; case RLIMIT_NPROC: return 7;
-               case RLIMIT_NOFILE: return 8; case RLIMIT_AS: return __love_osv == 4 ? 5 : 10; default: return r; } }
+               case RLIMIT_NOFILE: return 8; case RLIMIT_AS: return 10; default: return r; } }
 int getrlimit(int r, struct rlimit *l) {
 #if defined(__riscv) && defined(__ILP32__) || defined(__mips__)
   unsigned long long k[2];                              /* rv32 and mips: prlimit64's two 64-bit words */

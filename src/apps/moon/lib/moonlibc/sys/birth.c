@@ -1,7 +1,7 @@
 #include "../impl.h"
 
 
-/* birth time: 0 filled | 1 none kept | -1, errno set. the BSDs and macos keep it in stat,
+/* birth time: 0 filled | 1 none kept | -1, errno set. the BSDs keep it in stat,
  * where none reads as a date (freebsd -1, netbsd 0); linux needs statx. nofollow is 0x200
  * there, 0x100 on linux */
 int __love_birth(char const *p, int follow, struct timespec *out) {
@@ -11,11 +11,6 @@ int __love_birth(char const *p, int follow, struct timespec *out) {
     if (er(sc4(NR_newfstatat, AT_FDCWD, (long) p, (long) &f, follow ? 0 : 0x200)) < 0) return -1;
     if (f.st_birthtim.tv_sec < 0) return 1;
     return *out = __love_fbts(f.st_birthtim), 0; }
-  if (__love_osv == 4) {
-    struct __mac_stat f;
-    if (er(sc4(NR_newfstatat, AT_FDCWD, (long) p, (long) &f, follow ? 0 : 0x200)) < 0) return -1;
-    if (f.btim.tv_sec <= 0) return 1;
-    return *out = f.btim, 0; }
   if (__love_osv == 3) {
     struct __nb_stat f;
     if (er(sc4(NR_newfstatat, AT_FDCWD, (long) p, (long) &f, follow ? 0 : 0x200)) < 0) return -1;

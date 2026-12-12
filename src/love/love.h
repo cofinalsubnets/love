@@ -300,10 +300,13 @@ struct port_vt;
 #include "kinds.h"
 // g->nom, interned at boot: enum q's rows, a kind table's keys and the built-in coins' names, the
 // reader's and compiler's names, and the scares' tags
-enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnDiv,
-       KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnVat, KnPort, KnCoin,
+enum { KnName = KN, KnAdd, KnMul, KnApply, KnSub, KnStar, KnDiv,
+       KnLt, KnEq, KnInt, KnCeil, KnLambda, KnCask, KnVat, KnPort, KnCoin, KnTally,
        RnQuote, RnList, RnHash, RnTuple, RnTablet, RnIota, RnMono, RnTorn, RnAt, RnComma, RnWeave,
        RnDef, RnCond, NomOom, NomDeep, NomDeadlock, NomCode, NomApply, NomMissing, NomN };
+#define nom_names kind_names, "name", "+", "*", "ap", "-", "star", "/", "<", "=", "int", \
+ "ceil", "lambda", "cask", "vat", "port", "coin", "tally", "\\", "list", "hash", "tuple", "tablet", "iota", "mono", \
+ "torn", "@", ",", "weave", ":", "?", "oom", "deep", "deadlock", "code", "apply", "missing"
 // a scare past 0 and up is an oom, the ask its value; a runtime one's two words are on the stack
 enum { ScareRuntime = -1, ScareDeep = -2, ScareDeadlock = -3, ScareCode = -4, ScareApply = -5 };   // past runtime, in nom's order
 // lisp functions C calls, by (seal-hook n f)'s n; the task's own sit in its node: -1 help, -2 stdio
@@ -348,7 +351,7 @@ struct g {
  struct code *code;
  struct cfree *cfree;
  // binary addresses a native reads off g, as a blob holding one could not ride an image
- word reach[15];
+ word reach[16];
  intptr_t fair;   // right past reach, where the glaze reads it: native code's countdown, a step
                   // or a call takes one, at 0 it refills
  uintptr_t ticks; // the refills and the vm's fairness yields: work in 64-step units
@@ -402,7 +405,7 @@ struct g {
     } *io; }; }; };
  intptr_t end[]; };
 // the glaze reads these off g by place: fair right past reach, the run ring and the parked at words 3 and 4
-_Static_assert(offsetof(struct g, fair) == offsetof(struct g, reach) + 15 * sizeof(word), "fair rides past reach");
+_Static_assert(offsetof(struct g, fair) == offsetof(struct g, reach) + 16 * sizeof(word), "fair rides past reach");
 _Static_assert(offsetof(struct g, tasks) == 3 * sizeof(word) && offsetof(struct g, parked) == 4 * sizeof(word), "the native's peer test");
 
 // --- nif registration ---
@@ -543,11 +546,8 @@ size_t host_selfpath(char*, size_t);
 // ..image.c..
 struct image_opt;
 int bake_move(int src, int dst, uint64_t soff, uint64_t doff, uint64_t n, char *win);
-// ..elfbake.c and macho.c, each declining (>0) a container not its own: 0 laid, >0 not laid
-// for growth, <0 failed
-int image_lay(int src, int dst, void const *buf, uintptr_t len, char *win),
-    image_lay_elf(int src, int dst, void const *buf, uintptr_t len, char *win),
-    image_lay_macho(int src, int dst, void const *buf, uintptr_t len, char *win);
+// ..elfbake.c's: 0 laid, >0 not laid for growth, <0 failed
+int image_lay(int src, int dst, void const *buf, uintptr_t len, char *win);
 int image_bake(struct g*, char const *out, int bare, struct image_opt const*), baked_pick(void const **blob, uintptr_t *blen);
 struct g *image_load(char const*, int*), *image_dump(struct g*, char const*, struct image_opt const*);
 extern uint64_t baked_image[];
@@ -1177,7 +1177,7 @@ union u *map_fill_back(union u*, uintptr_t);
 
 // --- coins ---
 // a typed hot [lvm_coin, kind, payload], a plain thread on the KHot row (lvm_addh/mulh). the
-// kind a tablet keyed by g->knom, a named one in g->kreg
+// kind a tablet keyed by g->nom, a named one in g->kreg
 struct coin { lvm_t *ap; word kind; word payload; };
 static love_inline bool coinp(word _) { return evenp(_) && cell(_)->ap == lvm_coin; }
 static love_inline word coin_kind(word x) { return ((struct coin*) x)->kind; }
@@ -1334,7 +1334,7 @@ int nif_cell(union u const *k);
 int love_once(void), ops_fill(void);
 size_t code_len(char *code);
 // g->reach's slots: the emitter's `reach` law names them the same
-enum { ReachChain, ReachStr, ReachMap, ReachNom, ReachMint, ReachGem, ReachCask, ReachDrive, ReachResume, ReachCur, ReachUnc, ReachGap, ReachFair, ReachSetcup, ReachPark };
+enum { ReachChain, ReachStr, ReachMap, ReachNom, ReachMint, ReachGem, ReachCask, ReachDrive, ReachResume, ReachCur, ReachUnc, ReachGap, ReachFair, ReachSetcup, ReachPark, ReachTally };
 union u *fn_base(union u *k, int *nargs);
 struct g
  *eval(struct g *g),

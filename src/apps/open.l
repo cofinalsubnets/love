@@ -1,5 +1,5 @@
 ; open -- a link or a file, handed to what the system opens it with: xdg-open on linux and the
-; bsds, macos's open, and under android's bridge a view intent through its door (LOVE_DROID)
+; bsds, and under android's bridge a view intent through its door (LOVE_DROID)
 ;   love open URL|FILE
 ; android lends another app none of this one's files, so there only a link opens
 (module (open open-main open-link?)
@@ -19,7 +19,6 @@
      (close s, two? r ? (udie 1 ("open: " + r 1)) 0))
  (open-main as)
   (as @ [x] (? (getenv "LOVE_DROID" @ p (string? p && 0 < #p)) (open-droid x)
-               (love-os = 'macos) (open-run "open" x)
                (elem love-os ['linux 'freebsd 'netbsd 'dragonfly]) (open-run "xdg-open" x)
                (udie 1 ("open: nothing opens things on " + show love-os)))
         _ (udie 2 open-usage))

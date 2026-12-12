@@ -1,7 +1,7 @@
 #include "../impl.h"
 
 /* the *at calls by their own names. linux's AT_ bits become the BSDs' (freebsd's and
- * netbsd's agree; os.c shifts them for macos): eacc reads 0x200 as AT_EACCESS */
+ * netbsd's agree; os.c makes them dragonfly's): eacc reads 0x200 as AT_EACCESS */
 static int atfb(int fl, int eacc) {
   if (__love_osv < 2) return fl;
   int r = fl & AT_SYMLINK_FOLLOW;
@@ -20,12 +20,6 @@ int fstatat(int d, char const *p, struct stat *st, int fl) {
     struct __fb_stat k;
     if ((r = er(sc4(NR_newfstatat, d, (long) p, (long) &k, f))) >= 0) __love_fbstat(&k, st);
     return (int) r; }
-#ifdef LvMac
-  if (__love_osv == 4) {
-    struct __mac_stat k;
-    if ((r = er(sc4(NR_newfstatat, d, (long) p, (long) &k, f))) >= 0) __love_macstat(&k, st);
-    return (int) r; }
-#endif
   if (__love_osv == 3) {
     struct __nb_stat k;
     if ((r = er(sc4(NR_newfstatat, d, (long) p, (long) &k, f))) >= 0) __love_nbstat(&k, st);

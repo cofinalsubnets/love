@@ -8,10 +8,6 @@ int ptsname_r(int fd, char *b, size_t n) {
     struct { int cfd, sfd; char cn[1024], sn[1024]; } g;      /* ptmget */
     if (fb3(NR_fb_ioctl, fd, 0x48087448L, (long) &g) < 0) return ENOTTY;   /* TIOCPTSNAME */
     l = snprintf(k, sizeof k, "%s", g.sn); }
-  else if (__love_osv == 4) {
-    char m[128];
-    if (fb3(NR_fb_ioctl, fd, 0x40807453L, (long) m) < 0) return ENOTTY;   /* TIOCPTYGNAME: the whole path */
-    l = snprintf(k, sizeof k, "%s", m); }
   else if (__love_osv == 2) {
     struct { int len; void *buf; } a = { (int) sizeof k - 5, k + 5 };
     if (fb3(NR_fb_ioctl, fd, (long) (0x80006678UL | sizeof a << 16), (long) &a) < 0) return ENOTTY;   /* FIODGNAME, sized by the struct */
