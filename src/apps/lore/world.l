@@ -1733,6 +1733,14 @@
  ; turn between steps never looks from where the last step left it
  ; ..one new sky table a frame at most: past it, a coarser one
  (world-pens st) (: _ (air-room 1) (world-pens0 st))
+ ; ..the level's first frame drawn while it loads and thrown away, past any shot and on the cpu
+ ; so no window sees it: what a first frame makes and keeps (chunks, screens, lamps' light)
+ ; made under the loading screen, not in the frame after the shot. the memo spent, as a kept
+ ; scene's is, so a reading again outside the editor makes its scene anew; then a major, so
+ ; the next is sized by what is left and not due a second into play
+ (world-warm st) (: g (peep st 'gpu ()) c (peep st 'cut ())
+   (view-busy (loader st) (_ \ (pins st 'gpu 'off 'cut (), world-pens st, pin (st 'sc) 'memo {'n 0 'made 1 'size 0}, please 1)),
+    pins st 'gpu g 'cut c))
  (world-pens0 st) (: sh (st 'cut @ () () c <c) _ (atom? sh && roller? st ? (surf-wrap! (cam! st)) st)
    (tablet? sh && tablet? (sh 'sky) ? (sky-pens st sh) (level-pens st sh)))
  ; ..a sky alone, its clock running from the cut
@@ -3080,7 +3088,7 @@
                                         'win (o 'win) 'path p 'scale (peep o 'scale 2) 'sway (peep o 'sway 0))
                                _ (phone? st ? (pins st 'msg thumb-text 'msg-t 0.0))
                                _ (mesh-gpu st)         ; its helper built while loading, not in a frame
-                               (world-watch (world-size st w (h // 2)))))
+                               (world-warm (world-watch (world-size st w (h // 2))))))
                'stick [119 115 97 100 87] 'tap world-tap 'winds world-winds? 'leans world-walks? 'lean walk-lean 'hop world-hop 'poised world-poised
                'size world-size 'frame world-frame 'key world-step 'look world-look 'mouse world-mouse
                'binds (view-bind view-binds world-binds) 'listed (view-listed (mover lv 'acts + (taps? lv ? ['tap] ()) + ['where]))
