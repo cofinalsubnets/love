@@ -7,15 +7,14 @@
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
    prims {'truth (x \ ?x) 'clos (h \ h)}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
-   ; ..and t32's q4, moon's name for r4 in its pool, is r4
-   (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ (map (x \ x == 'q4 ? 'r4 x) f)) fs)
+   (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
    (lay y miss) (: g (tctx tgt) r (vlo y)
      o (pins {} 'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss miss)
      fr (frame r o)
      al (tailA g () (fr 'fs))
      _ (al == 'bad ? (scare 'frame-ra y) 0)
-     ; r4 is moon's frame base: named, the allocator spilled, and a native has no such frame
-     _ (any (f \ elem 'r4 f) al ? (scare 'frame-spill y) 0)
+     ; tail A answers 'spill where the allocator ran out: a native has no machine frame
+     _ (al == 'spill ? (scare 'frame-spill y) 0)
      by ((cite 'glaze 'asmt) tgt (swap (row 'tmp) al))
      ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n)
                       ['inner i] (inst (r 'l i) miss 0) _ (scare 'frame-pool p)) (fr 'pool))
