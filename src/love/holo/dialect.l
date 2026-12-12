@@ -11,6 +11,7 @@
 ;   ('label sym)  ('globl sym)  ('dir name rest)     -- rest is the directive's tail, verbatim
 ; an operand:
 ;   ('rg enc w)   a register, w in 1/2/4/8 (16 an xmm register, 32 a ymm, 64 a zmm; ah..bh sit at 20..23)   ('cr n) ('dr n)
+;   ('kr n)       an AVX-512 mask register, k0..k7
 ;   ('im n)  ('ims sym)  ('lbl sym)  ('rip sym off)  ('ind o)  ('sr n)
 ;   ('mem base index scale disp [sym])   an absent register is -1
 ; a statement ends at a newline or a `;`, a comment starts at `#` or `//`, and an immediate may
@@ -54,6 +55,7 @@
    (xa-gpr? o) (<o = 'rg && <>>o < 16)
    (xa-cr s) (#s = 3 && s 0 = 99 && s 1 = 114 && digit? (s 2) ? ['cr (s 2 - 48)] ())
    (xa-dr s) (#s = 3 && s 0 = 100 && (s 1 = 98 || s 1 = 114) && 48 <= s 2 <= 55 ? ['dr (s 2 - 48)] ())   ; db or dr
+   (xa-kr s) (#s = 2 && s 0 = 107 && 48 <= s 1 <= 55 ? ['kr (s 1 - 48)] ())
    (xa-sr s) (: (go l i) (? !(two? l) () (<l = s) ['sr i] (go >l (i + 1)))   ; es..gs = 0..5
               (go '("es" "cs" "ss" "ds" "fs" "gs") 0))
    ;; an immediate written as a C expression, `~(1 << 2)`
@@ -336,8 +338,8 @@
          ; x87's stack: %st, %st(i)
          (t 0 = 37 && starts? (xa-nows t) "%st" && (#(xa-nows t) = 3 || xa-nows t 3 = 40))
           (xa-nows t @ u ['st (#u = 3 ? 0 (xa-imm (snip u 4 (#u - 1))))])
-         (t 0 = 37) (: nm (xa-trim (snip t 1 #t)) cr (xa-cr nm) dr (xa-dr nm) sr (xa-sr nm)
-                       (? (two? cr) cr (two? dr) dr (two? sr) sr (at-reglook nm)))
+         (t 0 = 37) (: nm (lower (xa-trim (snip t 1 #t))) cr (xa-cr nm) dr (xa-dr nm) sr (xa-sr nm) kr (xa-kr nm)   ; gas takes %Zmm14
+                       (? (two? cr) cr (two? dr) dr (two? sr) sr (two? kr) kr (at-reglook nm)))
          (t 0 = 36) (snip t 1 #t @ v
                        (? (xa-num? v) ['im (xa-num v)]
                           (xa-mod? v) ['ims (xa-modims v)]
@@ -400,6 +402,7 @@
       (<o @ 'rg ("%" + xa-regname o)
             'cr ("%cr" + show <>o)
             'dr ("%db" + show <>o)
+            'kr ("%k" + show <>o)
             'sr ("%" + snip "escsssdsfsgs" (2 * <>o) (2 * <>o + 2))
             'st ("%st(" + show <>o + ")")
             'im ("$" + show <>o)
@@ -489,8 +492,8 @@
             (sz > 0) (scare 'as-segment t)
             (xa-num? t) (0 . [(xa-branch? mn0 || xa-cc? mn0 ? 'lbl 'im) (xa-num t)])
             (xa-expr? t) (0 . ['im (gimm (gtoks t))])
-            (: r (xa-reg t) cr (xa-cr t) dr (xa-dr t)
-               (? (two? r) (0 . r) (two? cr) (0 . cr) (two? dr) (0 . dr)
+            (: r (xa-reg t) cr (xa-cr t) dr (xa-dr t) kr (xa-kr t)
+               (? (two? r) (0 . r) (two? cr) (0 . cr) (two? dr) (0 . dr) (two? kr) (0 . kr)
                   (nom? (xa-plt t)) (xa-branch? mn0 || xa-cc? mn0 ? (0 . ['lbl (xa-plt t)]) (scare 'as-symmod t))
                   (0 . ['lbl (name (xa-unquote t))])))))
    (in-insn mn rest)
@@ -532,6 +535,7 @@
       (<o @ 'rg (xa-regname o)
             'cr ("cr" + show <>o)
             'dr ("dr" + show <>o)
+            'kr ("k" + show <>o)
             'sr (snip "escsssdsfsgs" (2 * <>o) (2 * <>o + 2))
             'st ("st(" + show <>o + ")")
             'im (show <>o)

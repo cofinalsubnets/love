@@ -769,7 +769,17 @@
       (elem '(label g) (ob 2))                        ; a global label lives in data
       !(elem '(call main) (ob 1))                     ; no _start/crt0 in an object (the linker's crt calls main)
       (two? (cob "int only(int x) { return x + 1; }"))      ; a library TU (no main) still emits an object
-      (gripe? (cob "int main() { return nope; }"))))        ; an undeclared name refuses, naming it
+      (gripe? (cob "int main() { return nope; }"))         ; an undeclared name refuses, naming it
+      ; a compound literal in a function is automatic: an asm operand's probe for an image-time
+      ; address lays no static copy of it (linux's efi stub refuses the orphan's abs64)
+      ((cob "struct dp { unsigned short n; unsigned long a; } __attribute__((packed));
+             static const unsigned long long gdt[] = { 0, 1, 2 };
+             static inline void ld(const struct dp *d) { __asm__ volatile(\"lgdt %0\" :: \"m\" (*d)); }
+             void f(void) { ld(&(struct dp){ sizeof(gdt) - 1, (unsigned long)gdt }); }" 2)
+       = '((label gdt) (raw (0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0))))
+      ; ..while a static initializer's compound literal is its own object, laid beside the data
+      (elem ".C.0" (map (x \ show <>x) (filter (x \ two? x && <x = 'label)
+                                     (cob "int *p = (int []){ 1, 2 }; int main() { return *p; }" 2))))))
 
 ; --- __attribute__((section(NAME))): a named section is its own stream. love_nifs, .love.image
 ; and .data mean something to the object writer; every other name rides out as its own section.

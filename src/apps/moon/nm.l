@@ -305,11 +305,28 @@
        ; a compare of two known values decides its branch or select, lo.l laying a compare before each. in a
        ; block a value of more defs is known too, from its last literal
        (kb t x) (cint? x ? (nmw g x) (peep t x () @ () (k x) n n))
+       ; a compare chain, low word first, every word known: its truth, the form reading the flags and what
+       ; follows; () when a later form reads the flags too, unless a branch taken leaves them behind
+       (kcv t l)
+        (: (known? l) (foldl (a \ x \ a && cint? x) 1 l)
+           ; the words as one number, each a word's bits whatever its literal's spelling, signed where cc is
+           (kw ws cc) (: b (2 ** (8 * wsize g)) m (b ** #ws) v (foldl (a \ w \ a * b + (w % b + b) % b) 0 (rev ws))
+                       (elem cc '(lt le gt ge) && m // 2 <= v ? (v - m) v))
+           (go l xs ys)
+            (l @ (['cmpc a b] . u) (go u (xs + [a]) (ys + [b]))
+                 ((f . u) && (f @ (('br || 'set || 'cmov) . cc . _) (peep nmcc cc ()) _ ()))
+                  (: as (map (kb t) xs) bs (map (kb t) ys)
+                   (!(known? as && known? bs) ? ()
+                    (: z (nmcc (f 1) (kw as (f 1)) (kw bs (f 1)) ? 1 0)
+                     (nmflg? u && !(z && <f = 'br) ? () [z f u]))))
+                 _ ())
+         (l @ (['cmp a b] . u) (go u [a] [b]) _ ()))
        (kbr l t)
-        (l @ ((['cmp a b] . ['br cc L] . u) && cint? (kb t a) && cint? (kb t b) && peep nmcc cc ())
-              (nmcc cc (kb t a) (kb t b) ? (['jmp L] . kbr u t) (kbr u t))
-             ((['cmp a b] . ['cmov cc d s] . u) && cint? (kb t a) && cint? (kb t b) && peep nmcc cc ())
-              (kbr (nmcc cc (kb t a) (kb t b) ? (['mov d s] . u) u) t)
+        (l @ ((['cmp _ _] . _) && two? (kcv t l))
+              (kcv t l @ [1 ['br _ L] u] (['jmp L] . kbr u t)
+                         [0 ['br _ _] u] (kbr u t)
+                         [z ['cmov _ d s] u] (kbr (z = 1 ? (['mov d s] . u) u) t)
+                         [z ['set _ d] u] (kbr (['li d z] . u) t))
              ; a cmov of the value its target already holds, and its compare when nothing else reads the flags
              ((['cmp _ _] . ['cmov _ d s] . u) && cint? (kb t d) && kb t d = kb t s && !(nmflg? u)) (kbr u t)
              ((['cmov _ d s] . u) && cint? (kb t d) && kb t d = kb t s) (kbr u t)
@@ -356,8 +373,10 @@
                       (op = 'sar) [(k >> n)]
                       (op = 'shr) [((k < 0 ? (k + h + h) k) >> n)]
                       (k * n 2 @ r (0 - h <= r && r < h ? [r])))
+       ; a value past the word's two spellings wraps into it
+       (fit r) (0 - h <= r && r < h + h ? r ((r % (h + h) + h + h) % (h + h) @ z (z < h ? z (z - h - h))))
        (go fs)
-        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t (nmw g ((nmun op) k))] . u))
+        (fs @ ((['li t k] . [op t2] . u) && t = t2 && cint? k && peep nmun op ()) (go (['li t (fit (nmw g ((nmun op) k)))] . u))
               ((['li t k] . [op t2 n] . u) && t = t2 && cint? k && cint? n && elem op '(shl shr sar) && two? (sh op k n))
                (go (['li t <(sh op k n)] . u))
               ; a count lo.l copied to r1 for the one shift after it, known: the immediate shift

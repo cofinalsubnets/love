@@ -227,11 +227,17 @@ struct tex { int id; GLuint gl; int w, h; };
 // a round glow's code: rgl and its radius in mm
 enum { rgl = 1 << 22 };
 static int roundg(int t) { return t > rgl && t < rgl + 1000000; }
-struct buf { int id, nv, S, glow; GLuint vao, vb, ib, lb, sb; int nrun; struct run *runs; int li[8]; float off[5]; };   // glow: its runs all glow; lb its lamps', sb its sun's; off where it is moved
+// facets's texture codes past 2^24: a pane's class, 1 drawn only behind the nearest lens, 2
+// only before it; a lens a glass less 2^24
+enum { lensed = 1 << 24 };
+static int class(int t) { return t >= lensed - 1 ? (t + 1) / lensed : 0; }
+static int code(int t) { return t <= -3 - lensed ? t + lensed : t >= lensed - 1 ? (t + 1) % lensed - 1 : t; }
+struct buf { int id, nv, S, glow; GLuint vao, vb, ib, lb, sb; int nrun; struct run *runs; int li[8]; float off[5]; float *gp; uint32_t *gi; };   // glow: its runs all glow; lb its lamps', sb its sun's; off where it is moved; gp gi its places and triangles where glass goes by batches
 struct seen { float w, k; int id; };
 // a frame's time by what it went on, in us, while timed: the ms asked plus 1
 enum { T_READ, T_UP, T_LIGHT, T_SUN, T_SHOW, T_SETUP, T_SOLID, T_GLASS, T_SKY, T_KEEP, T_BACK, T_N };
 static char const *const t_name[T_N] = { "idle", "uploads", "lights", "sun", "show", "setup", "solid", "glass", "sky", "keep", "readback" };
+struct gtri;
 struct helper {
  int timed; long long tus[T_N], tat;
  int fd; size_t sz; unsigned char *map;
@@ -260,6 +266,7 @@ struct helper {
  float *scn; int nscn, cscn; int *ids; int cids; struct seen *sn; int csn;   // the scene, 8 floats a buf; a frame's ids, the scene's laid in
  float *mul; int cmul; float kb[1024]; GLint u_sh;   // ..each id's colour times, from the lights' strengths
  float *vis; int nvis, cvis;   // ..and the marks
+ int batch, *gcut, ccut, cgbox, gw, gh; struct gtri *gbox; float fm[16];   // glass by batches: where each ends, the triangles of the one being laid, the frame's size and matrix
  GLuint cmt, amt, fva, fvb; float kp[208]; int nkp; GLint u_kp, u_skm, u_csh, u_opn;   // the sky a pixel at a time: its map, a triangle over all, its numbers
  char line[1 << 16], one[1 << 16]; size_t got; };
 
@@ -597,7 +604,7 @@ static int setup(struct helper *H, int x) {
 #endif
  char const *ex = (char const *) glGetString(0x1F03);   // GL_EXTENSIONS
  // ..0 does without two colours, or without fetching, as a driver with none must
- char const *du = getenv("LOVE_GPU_DUAL"), *fe = getenv("LOVE_GPU_FETCH");
+ char const *du = getenv("LOVE_GPU_DUAL"), *fe = getenv("LOVE_GPU_FETCH"), *ba = getenv("LOVE_GPU_BATCH");
  H->dual = ex && strstr(ex, "GL_EXT_blend_func_extended") != NULL && !(du && !strcmp(du, "0"));
  GLuint vs = shader(H->out, GL_VERTEX_SHADER, vsrc), fs = 0;
  H->fetch = H->dual || !ex || (fe && !strcmp(fe, "0")) ? 0 : has_ext(ex, "GL_EXT_shader_framebuffer_fetch") ? 1 : has_ext(ex, "GL_ARM_shader_framebuffer_fetch") ? 2 : 0;
@@ -605,7 +612,8 @@ static int setup(struct helper *H, int x) {
                                 : "#version 300 es\n#extension GL_ARM_shader_framebuffer_fetch : require\n#define FETCH_ARM\n", fsrc))) H->fetch = 0;
  if (!fs) fs = shader(H->out, GL_FRAGMENT_SHADER, fsrc);
  if (!vs || !fs) return 0;
- note(H->dual ? "glass by two colours" : H->fetch == 1 ? "glass by EXT fetch" : H->fetch ? "glass by ARM fetch" : "glass a triangle at a time");
+ H->batch = !H->dual && !H->fetch && !(ba && !strcmp(ba, "0"));
+ note(H->dual ? "glass by two colours" : H->fetch == 1 ? "glass by EXT fetch" : H->fetch ? "glass by ARM fetch" : H->batch ? "glass in two passes, by batches" : "glass a triangle at a time");
  GLuint uvs = shader(H->out, GL_VERTEX_SHADER, uvsrc), ufs = shader(H->out, GL_FRAGMENT_SHADER, ufsrc);
  if (!uvs || !ufs) return 0;
  if (!(H->prog = program(vs, fs)) || !(H->uprog = program(uvs, ufs))) { dprintf(H->out, "err link\n"); return 0; }
@@ -719,7 +727,8 @@ static void buf_free(struct buf *b) {
  if (b->lb) glDeleteBuffers(1, &b->lb);
  if (b->sb) glDeleteBuffers(1, &b->sb);
  b->lb = b->sb = 0; memset(b->li, 0, sizeof b->li);
- free(b->runs); b->runs = NULL; b->nrun = 0; }
+ free(b->runs); b->runs = NULL; b->nrun = 0;
+ free(b->gp); free(b->gi); b->gp = NULL, b->gi = NULL; }
 
 static int bytex(void const *a, void const *b) {
  int32_t x, y; memcpy(&x, (char const*) a + 12, 4); memcpy(&y, (char const*) b + 12, 4);
@@ -749,7 +758,7 @@ static void cmd_buf(struct helper *H, int id, int nv, int nt, size_t off, int S)
   ix[3*i] = (uint32_t) t[0], ix[3*i+1] = (uint32_t) t[1], ix[3*i+2] = (uint32_t) t[2]; }
  struct buf *b = buf_of(H, id);
  if (b) buf_free(b);
- else { H->bufs = grow(H->bufs, &H->cbuf, H->nbuf, sizeof *H->bufs); b = H->bufs + H->nbuf++; b->id = id; b->lb = b->sb = 0; memset(b->li, 0, sizeof b->li); }
+ else { H->bufs = grow(H->bufs, &H->cbuf, H->nbuf, sizeof *H->bufs); b = H->bufs + H->nbuf++; b->id = id; b->lb = b->sb = 0; b->gp = NULL, b->gi = NULL; memset(b->li, 0, sizeof b->li); }
  memset(b->off, 0, sizeof b->off);
  glGenVertexArrays(1, &b->vao); glBindVertexArray(b->vao);
  glGenBuffers(1, &b->vb); glBindBuffer(GL_ARRAY_BUFFER, b->vb);
@@ -762,7 +771,14 @@ static void cmd_buf(struct helper *H, int id, int nv, int nt, size_t off, int S)
  glGenBuffers(1, &b->ib); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b->ib);
  glBufferData(GL_ELEMENT_ARRAY_BUFFER, 12 * (intptr_t) nt, ix, GL_STATIC_DRAW);
  glBindVertexArray(0);
- free(tr); free(ix);
+ free(tr);
+ // ..its places and triangles kept, where its glass goes by batches the cpu finds
+ int gl = 0;
+ for (int r = 0; r < nrun; r++) gl |= code(runs[r].tex) <= -3;
+ if (gl && H->batch && (b->gp = malloc(12 * (size_t) nv + 1))) {
+  for (int v = 0; v < nv; v++) memcpy(b->gp + 3 * v, p + 4 * (size_t) S * v, 12);
+  b->gi = ix, ix = NULL; }
+ free(ix);
  b->runs = runs, b->nrun = nrun, b->nv = nv, b->S = S, b->glow = nrun > 0;
  for (int r = 0; r < nrun; r++) b->glow &= runs[r].tex == -2 || roundg(runs[r].tex);
  dprintf(H->out, "ok\n"); }
@@ -776,6 +792,7 @@ static void cmd_verts(struct helper *H, int id, int nv, size_t off, int S) {
  glBindBuffer(GL_ARRAY_BUFFER, b->vb);
  glBufferSubData(GL_ARRAY_BUFFER, 0, 4 * (intptr_t) S * nv, p);
  glBindBuffer(GL_ARRAY_BUFFER, 0);
+ for (int v = 0; b->gp && v < nv; v++) memcpy(b->gp + 3 * v, p + 4 * (size_t) S * v, 12);
  dprintf(H->out, "ok\n"); }
 
 // a buf's lamps: for each vertex 8 slots of light, slot k the colour lamp LK gives it at full
@@ -1103,11 +1120,6 @@ static int words(char *s, double *v, int max) {
 // a channel as facets rounds it
 static uint32_t ch(float c) { int k = (int) (c + 0.5f); return (uint32_t) (k < 0 ? 0 : k > 255 ? 255 : k); }
 
-// facets's texture codes past 2^24: a pane's class, 1 drawn only behind the nearest lens, 2
-// only before it; a lens a glass less 2^24
-enum { lensed = 1 << 24 };
-static int class(int t) { return t >= lensed - 1 ? (t + 1) / lensed : 0; }
-static int code(int t) { return t <= -3 - lensed ? t + lensed : t >= lensed - 1 ? (t + 1) % lensed - 1 : t; }
 
 // a run's state: opaque writes its depth, a glow or a glass leaves it and blends
 static void mode(struct helper *H, int m) {
@@ -1143,11 +1155,73 @@ static GLuint rows_bare(struct helper *H, int w, int h) {
  return 0; }
 #endif
 
-// a run of glass, m 2 or 3: in one draw with two colours or a fetch, else a triangle at a time, its tint and then its colour
-static void glass(struct helper *H, int m, int n, uintptr_t at) {
+// a glass triangle in pixels, as the vertex shader lays it: its corners, where they were, its box
+struct gtri { float x[3], y[3], b[4], p[3][3]; };
+// ..or 0 where a corner is behind the eye
+static int triplace(struct helper *H, struct buf const *b, uint32_t const *t, struct gtri *g) {
+ float const *m = H->fm;
+ g->b[0] = g->b[1] = 1e30f, g->b[2] = g->b[3] = -1e30f;
+ for (int k = 0; k < 3; k++) {
+  float const *v = b->gp + 3 * t[k], P[3] = { v[0] + b->off[0], v[1] + b->off[1], v[2] + b->off[2] };
+  float q[4];
+  for (int i = 0; i < 4; i++) q[i] = m[4 * i] * P[0] + m[4 * i + 1] * P[1] + m[4 * i + 2] * P[2] + m[4 * i + 3];
+  if (!(q[3] > 0)) return 0;
+  float const sx = (q[0] / q[3] * 0.5f + 0.5f) * H->gw, sy = (q[1] / q[3] * 0.5f + 0.5f) * H->gh;
+  if (!(sx > -1e6f && sx < 1e6f && sy > -1e6f && sy < 1e6f)) return 0;
+  g->x[k] = sx, g->y[k] = sy, memcpy(g->p[k], P, sizeof P);
+  g->b[0] = sx < g->b[0] ? sx : g->b[0], g->b[1] = sy < g->b[1] ? sy : g->b[1], g->b[2] = sx > g->b[2] ? sx : g->b[2], g->b[3] = sy > g->b[3] ? sy : g->b[3]; }
+ return 1; }
+
+// ..a line along an edge of a with b wholly past it: b's corners a pixel or more beyond, but one
+// that is a corner of the edge itself, from the same place and so laid to the same bits
+static int parts(struct gtri const *a, struct gtri const *b) {
+ for (int e = 0; e < 3; e++) {
+  int const i = e, j = (e + 1) % 3, k = (e + 2) % 3;
+  float const dx = a->x[j] - a->x[i], dy = a->y[j] - a->y[i], l2 = dx * dx + dy * dy;   // ..a pixel away: the cross's square past l2
+  if (!(l2 > 1e-6f)) continue;
+  float const sk = dx * (a->y[k] - a->y[i]) - dy * (a->x[k] - a->x[i]);
+  if (!(sk * sk > 1e-6f * l2)) continue;
+  int past = 1;
+  for (int c = 0; past && c < 3; c++) {
+   if (!memcmp(b->p[c], a->p[i], sizeof b->p[c]) || !memcmp(b->p[c], a->p[j], sizeof b->p[c])) continue;
+   float const sc = dx * (b->y[c] - a->y[i]) - dy * (b->x[c] - a->x[i]);
+   past = (sk > 0 ? sc < 0 : sc > 0) && sc * sc >= l2; }
+  if (past) return 1; }
+ return 0; }
+static int apart(struct gtri const *a, struct gtri const *b) {
+ return a->b[2] + 1 < b->b[0] || b->b[2] + 1 < a->b[0] || a->b[3] + 1 < b->b[1] || b->b[3] + 1 < a->b[1] || parts(a, b) || parts(b, a); }
+
+// ..a run's triangles cut into batches of neighbours no two of which share a pixel: where each ends
+enum { batch_most = 64 };
+static int glass_cuts(struct helper *H, struct buf const *b, int n, uintptr_t at) {
+ int const nt = n / 3;
+ int *c = grow(H->gcut, &H->ccut, nt + 1, sizeof *c);
+ struct gtri *gt = c ? grow(H->gbox, &H->cgbox, batch_most, sizeof *gt) : NULL;
+ if (!gt) return -1;
+ H->gcut = c, H->gbox = gt;
+ int nc = 0, k = 0;
+ for (int i = 0; i < nt; i++) {
+  struct gtri *x = gt + k;
+  if (!triplace(H, b, b->gi + at + 3 * (uintptr_t) i, x)) {   // ..one placed nowhere alone
+   if (k) c[nc++] = i;
+   c[nc++] = i + 1, k = 0; continue; }
+  int ok = k < batch_most;
+  for (int j = 0; ok && j < k; j++) ok = apart(x, gt + j);
+  if (!ok) c[nc++] = i, gt[0] = *x, k = 0;
+  k++; }
+ if (k) c[nc++] = nt;
+ return nc; }
+
+// a run of glass, m 2 or 3: in one draw with two colours or a fetch, else its tint and then its colour,
+// a batch of triangles that share no pixel at a time, or a triangle at a time where none is found
+static void glass(struct helper *H, int m, int n, uintptr_t at, int nc) {
  if (H->dual || H->fetch) { mode(H, m); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, (void*) (4 * at)); return; }
- for (int i = 0; i + 3 <= n; i += 3)
-  for (int k = 0; k < 2; k++) mode(H, k ? m : m + 4), glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, (void*) (4 * (at + (uintptr_t) i))); }
+ if (nc > 0)
+  for (int i = 0, s = 0; i < nc; s = H->gcut[i++])
+   for (int k = 0; k < 2; k++) mode(H, k ? m : m + 4), glDrawElements(GL_TRIANGLES, 3 * (H->gcut[i] - s), GL_UNSIGNED_INT, (void*) (4 * (at + 3 * (uintptr_t) s)));
+ else
+  for (int i = 0; i + 3 <= n; i += 3)
+   for (int k = 0; k < 2; k++) mode(H, k ? m : m + 4), glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, (void*) (4 * (at + (uintptr_t) i))); }
 
 enum { scene_id = -9, groups = 2 };
 static void cmd_scene(struct helper *H, int n, size_t off) {
@@ -1267,6 +1341,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
  float m[16];
  for (int i = 0; i < 16; i++) m[i] = (float) v[11 + i];
  glUniformMatrix4fv(H->u_m, 1, 1, m);   // row-major, so transposed
+ memcpy(H->fm, m, sizeof H->fm), H->gw = w, H->gh = h;
  // ..the bufs to draw, the scene's laid where its id is
  int *ids = grow(H->ids, &H->cids, n - lead + groups * H->nscn, sizeof *ids), ni = 0;
  float *mul = grow(H->mul, &H->cmul, n - lead + groups * H->nscn, sizeof *mul);
@@ -1333,9 +1408,10 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
     if (t) glBindTexture(GL_TEXTURE_2D, t->gl), glUniform2f(H->u_ts, (float) t->w, (float) t->h);
     uintptr_t const at = (uintptr_t) b->runs[r].at;
     if (m != 2) { mode(H, m); glDrawElements(GL_TRIANGLES, b->runs[r].n, GL_UNSIGNED_INT, (void*) (4 * at)); continue; }
-    glass(H, 2, b->runs[r].n, at);
+    int const nc = H->dual || H->fetch || !b->gi || (ey && b->glow) ? 0 : glass_cuts(H, b, b->runs[r].n, at);
+    glass(H, 2, b->runs[r].n, at, nc);
     glBindFramebuffer(GL_FRAMEBUFFER, H->gb);   // ..and on what is bare, its tint and sheen
-    glass(H, 3, b->runs[r].n, at);
+    glass(H, 3, b->runs[r].n, at, nc);
     glBindFramebuffer(GL_FRAMEBUFFER, H->fb); glassy = 1; } } }
  glUniform1i(H->u_bb, 0); glUniform4f(H->u_gz, 0, 0, 0, 0); glUniform1f(H->u_rq, 0);
  // ..last, where any glass fell on the bare: in any order, a glow there is what it shows
@@ -1455,8 +1531,8 @@ static int serve(struct helper *H, char const *file, int x) {
  if (H->xd && soft() && !(sf && !strcmp(sf, "1"))) {
   eglMakeCurrent(H->d, NULL, NULL, NULL), eglTerminate(H->d), H->xd = NULL;
   if (!setup(H, 0)) return 3; }
- // ..said with how its glass blends where that is a triangle at a time, a step coarser
- dprintf(H->out, "ready %s%s\n", glGetString(GL_RENDERER), H->dual || H->fetch ? "" : ", glass a triangle at a time");
+ // ..said with how its glass blends where that is in two passes, a step coarser
+ dprintf(H->out, "ready %s%s\n", glGetString(GL_RENDERER), H->dual || H->fetch ? "" : ", glass in two passes");
  for (char *l; (l = next_line(H)); ) {
   int id, a, b, c, k; long off, at; double tone;
   if (H->timed) lap(H, T_READ);
