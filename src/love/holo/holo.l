@@ -352,7 +352,9 @@
             chunks (plumb prog at0 0 ())
             ix0 ^(tally chunks)
             short-of (peep be 'short 0)
-            (aim ins) (<ins @ 'jmp (ins 1) 'br (ins 2) ('lal || 'lalp) (ins 3) (ins 4))
+            ;; an asis jmp or br relaxes too, as the hook lays it: riscv's norvc keeps it uncompressed
+            (core ins) (<ins = 'asis && elem <(ins 1) '(jmp br) ? (ins 1) ins)
+            (aim ins) (core ins @ i (<i @ 'jmp (i 1) 'br (i 2) ('lal || 'lalp) (i 3) (i 4)))
             (near? l) (!(peep longs l 0) && imm? (spots l))
             ;; the pessimistic address of a label this span may legally reach, or ()
             (tgt-of l era)
@@ -372,13 +374,20 @@
             ;; pair laid long), or () to keep it long: pessimistic, all short and none fused, or
             ;; at the last round's layout (pl its labels, pat its forms' addresses)
             (d0 ins i pa era)
-               (: t (elem <ins '(jmp br) ? (tgt-of (aim ins) era) (pool-of (aim ins) era))
+               (: t (elem <(core ins) '(jmp br) ? (tgt-of (aim ins) era) (pool-of (aim ins) era))
                   (imm? t ? (t - pa)))
             (b0 br i j kk pa era) (d0 br i pa era @ d (imm? d ? (d - kk)))
             (d1 ins i pa era) (near? (aim ins) ? 0)
             (b1 br i j kk pa era) ()
             (dr pl pat fl ins i pa era)
                (? (peep fl i 0) () !(near? (aim ins)) () (pl (aim ins) - pat i))
+            ;; gas's passes instead: a form reads from where it lies now, a target behind it where
+            ;; this round laid it, one ahead where the last round did; a form grows or shrinks each
+            ;; round as its distance says, none bound long
+            gm (peep be 'gasrelax 0)
+            ;; ..its first estimate before any frag ahead has an address, a target ahead read at 0
+            (g1 ins fa nl) (? !(near? (aim ins)) () (peep nl (aim ins) () @ t ((imm? t ? t 0) - fa)))
+            (gd pl ins fa nl) (? !(near? (aim ins)) () (peep nl (aim ins) () @ t ((imm? t ? t (pl (aim ins))) - fa)))
             (bdr pl pat fl b i j kk pa era)
                (? (peep fl i 0) () !(near? (aim b)) ()
                   (peep pat j () @ a (imm? a ? (pl (aim b) - a))))
@@ -414,14 +423,14 @@
                         (<ins = 'align)
                         (pad-ins be fa ins @ pad
                            (stitch md fl >p >cs >ix (pa + k) (fa + tally pad) (era + 1) (rev pad + items) nl at ln))
-                        (elem <ins '(jmp br lal lalp flal))
-                        (: d (md 0 ins i pa era)
+                        (elem <(core ins) '(jmp br lal lalp flal))
+                        (: d (gm ? (md 2 ins fa nl) (md 0 ins i pa era))
                            sc (imm? d ? (short-of ins (rev c) d))
                            (two? sc ?
                               (: r (revonto sc items 0)          ; <r counts bytes, not items
                                  (pin ln i <r,
                                   stitch md fl >p >cs >ix (pa + k) (fa + <r) era >r nl at ln))
-                              (pin ln i k, (imm? d ? (pin fl i 1)),
+                              (pin ln i k, (imm? d && !gm ? (pin fl i 1)),
                                stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln)))
                         (stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln))))   ; c is cached reversed
             (round md fl)
@@ -432,7 +441,7 @@
             ;; round 0 lays every reachable form short, binding none long, as its distances are
             ;; made up; a round whose lengths match the last's is laid at its own addresses, so it stands
             (settle n fl prev)
-               (: cur (n = 0 ? (round [d1 b1] {}) (round [(dr (prev 1) (prev 2) fl) (bdr (prev 1) (prev 2) fl)] fl))
+               (: cur (n = 0 ? (round [d1 b1 g1] {}) (round [(dr (prev 1) (prev 2) fl) (bdr (prev 1) (prev 2) fl) (gd (prev 1))] fl))
                   (? (n > 0 && same? (cur 3) (prev 3)) cur
                      (n >= 12) ()
                      (settle (n + 1) fl cur)))
