@@ -30,7 +30,7 @@ static bool
  lexbound(struct g *g, struct env *d, word x);
 static lvm_t
  ap_next, help_ret_more, help_ret_scare, lvm_add_coin, lvm_coin_op, lvm_mul_coin,
- lvm_numap, lvm_numtap, lvm_resume, lvm_fair, lvm_setcup;
+ lvm_numap, lvm_numtap, lvm_resume, lvm_fair, lvm_fairk, lvm_resumek, lvm_setcup;
 static struct g
  *love_raise(struct g *c, union u const *K),
  *ana_ap(struct g *g, struct env **c, intptr_t x),
@@ -763,7 +763,9 @@ union u const callout_resume[] = { {lvm_ap}, {.ap = lvm_resume} };
 lvm(lvm_calloutresume) { love_musttail return Answer(putcharm((intptr_t) callout_resume)); }
 // a native's countdown spent with a peer waiting, off the same resume frame [x, charm(bb - entry), entry];
 // x is a fixnum, the room to have before the resume
-union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume} };
+// ..and at word 2 the fair that resumes in place: the record stays in the blob's frame and Sp
+// is where it was, so a native with no room left can still ask for x words
+union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek} };
 static lvm(lvm_fair) {
  Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob
@@ -1158,6 +1160,15 @@ lvm(lvm_apo_miss) {
  Sp += n + 1 + drop;
  love_musttail return Continue(); }
 
+static lvm(lvm_resumek) {
+ lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
+ love_musttail return Ap(t, g); }
+static lvm(lvm_fairk) {
+ Have(getcharm(Sp[0]));
+ Ip += 1;
+ if (g->tasks->m == g->tasks && !g->parked) love_musttail return Continue();
+ g->next_wait_fd = -1, g->next_wake_at = 0;
+ love_musttail return Ap(lvm_yield_sw, g); }
 lvm(lvm_ret) {
  word n = getcharm(Ip[1].x) + 1;
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }
