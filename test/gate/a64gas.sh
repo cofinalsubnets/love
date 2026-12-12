@@ -1,7 +1,7 @@
 #!/bin/sh
-# test/gate/a64gas.sh -- gas reads the aarch64 table: every non-branch instruction in a64codec.sh's
+# test/gate/a64gas.sh -- gas reads the aarch64 table: every non-branch instruction in codec.sh's
 # objects, as llvm-objdump spells it, assembled by mooncc and by llvm-mc; both disassembled must be
-# the same text. run after a64codec.sh; skips without llvm.
+# the same text. run after codec.sh; skips without llvm.
 # usage: a64gas.sh LOVE OUTDIR      (from the repo root; LOVE is a word list, not a path)
 . test/gate/skip.sh
 set -u

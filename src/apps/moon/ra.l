@@ -453,15 +453,50 @@
                       _ o)
            (s < i ? (walk s (i - 1) o2)))
        _ (map (b \ (b @ [s e] (walk s e (lout s)))) bs)
-       (keep l i) (l @ (f . u) (dead i ? (keep u (i + 1)) (f . keep u (i + 1))) _ ())
+       ; slots that hold values at once share no cell: a store's slot (a single's stss too) against each
+       ; slot live past it; the rest fold onto the fewest cells, the shallowest first, when the slots
+       ; are the frame's last cells, one cell apart. a slot named any other way keeps the frame as it is
+       (sto f) (f @ ([('st || 'stsd || 'stss) 'r4 o _] && isl o) [o] _ ())
+       (ldo f) (f @ ([('ld || 'ldsd) _ 'r4 o] && isl o) [o] _ ())
+       (nsl? l) (l @ ('r4 o . u) (isl o || nsl? (o . u)) (_ . u) (nsl? u) _ ())
+       sx {} odd {}
+       _ (foldl (i \ f \ (sto f @ [k] (pin sx i k) _ (two? (ldo f) || !(two? f) || !(nsl? f) ? 0 (pin odd 0 1)), i + 1)) 0 fs)
+       ig {}
+       (adj a b) (pin ig a (raund [b] (peep ig a ())), pin ig b (raund [a] (peep ig b ())))
+       (iw s i o)
+        (: _ (sx i @ () 0 k (map (x \ (x != k ? (adj k x) 0)) o))
+           o2 (sl i @ ['ld k] (raund [k] o) ['st k] (filter (x \ x != k) o) _ o)
+           (s < i ? (iw s (i - 1) o2)))
+       ord (rev (sort (keys isl)))
+       tight (two? ord && peep g 'off 0 = 0 - ord (#ord - 1)
+              && all (i \ ord i = (<ord - (i * cellw g))) ^#ord)
+       col {}
+       (pick nb c) (elem c nb ? (pick nb (c + 1)) c)
+       nc (? (odd 0 || !tight || abl? g 'slotcol) #ord
+             (: _ (map (b \ (b @ [s e] (iw s e (lout s)))) bs)
+                _ (map (o \ pin col o (pick (map (x \ peep col x -1) (peep ig o ())) 0)) ord)
+                (foldl (a \ o \ max a (col o + 1)) 0 ord)))
+       ; worth it only when the frame, aligned, ends sooner
+       sh (nc < #ord && aup (0 - ord (nc - 1)) (tf g 'fal) < aup (peep g 'off 0) (tf g 'fal))
+       (rm o) (ord (col o))
+       (rmf f) (!sh ? f (f @ ([op 'r4 o v] && isl o) [op 'r4 (rm o) v] ([op d 'r4 o] && isl o) [op d 'r4 (rm o)] _ f))
+       _ (sh ? (racells g ord nc (map (o \ [o (rm o)]) ord)) 0)
+       (keep l i) (l @ (f . u) (dead i ? (keep u (i + 1)) (rmf f . keep u (i + 1))) _ ())
        (keep fs 0))
+   ; the slots folded onto their first nc cells, mv each old one's new: ra's slots and -g's map
+   ; follow, and the frame ends at the last one kept
+   (racells g ord nc mv)
+    (: dl (peep g 'dlsl {}) d2 {}
+       _ (map (e \ (e @ [o n] (peep dl o () @ () 0 l (pin d2 n (raund l (peep d2 n ())))))) mv)
+       gone (drop nc ord)
+       (pins g 'rasls (take nc ord) 'dlsl d2 'off (0 - ord (nc - 1)) 'slots (filter (s \ nelem <s gone) (g 'slots))))
 
    ; -g's register locals: a mark ahead of a form where the homes of the C's vregs change, and at
    ; each block's start, since the tail may move one. 'dlst holds each mark's (k ((v home)..)), all
    ; of them from there to the next: ('r reg), or ('f o) its slot's. a home lasts while a read of it
    ; is ahead, so it holds what the C's name does.
    ; the first mark is the entry's, the function's lowest k
-   (dlslot g vs sl) (g 'dlsl @ () 0 t (map (v \ pin t (sl v) v) vs))
+   (dlslot g vs sl) (g 'dlsl @ () 0 t (map (v \ pin t (sl v) (raund [v] (peep t (sl v) ()))) vs))
    ; own: each vreg and slot that holds a C vreg's value -> those it holds
    (dlstates g fs loc)
     (: al (g 'dlal @ () {} t t)
@@ -472,7 +507,7 @@
        _ (map (v \ chain v v) vs)
        _ (map (e \ (own (e 1) @ () 0 l (put <e l))) (g 'dltw))
        sls (peep g 'dlsl {})
-       _ (map (o \ (own (sls o) @ () 0 l (put o l))) (keys sls))
+       _ (map (o \ map (v \ (own v @ () 0 l (put o l))) (sls o)) (keys sls))
        (g 'dlcur && dlcfa g && two? vs ? (dlstates1 g fs loc own) (pin g 'dlst (), fs)))
    (dlstates1 g fs loc own)
     (: n #fs
