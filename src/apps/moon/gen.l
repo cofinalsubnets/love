@@ -3192,7 +3192,7 @@
     (neutral? || gas-plain? tgt txt && !(any (f \ two? f && <f = 'pushl) (gas-text tgt txt)) ?
        [['raw (: prog (neutral? ? (asm-text txt) (gas-text tgt txt))                 (asmkeep (asmho tgt prog (cg-refs prog {})) txt))]]
        (: pf "\(nlab g "\(g 'fn).asm")."
-          r (gas-top-in tgt txt "" [1 6] pf (peep (g 'sects) (g 'fn) ".text"))
+          r (gas-top-in tgt txt "" [1 6] pf (peep (g 'sects) (g 'fn) ".text") ())
           _ (two? (r 4) ? (scare 'gas-alias <>(<(r 4))))      ; a template's alias has no C name to land on
           home (foldl (a \ x \ <x = "" ? (x 3) a) () <r)
           ; the prefix rides along: what dead code removes of the home, the record follows out
@@ -5436,7 +5436,7 @@
           'xfns ()                                  ; (secname forms) per fn that named a section, newest first
           'fasecs ()                                ; a function's asm sections, one gas-top reading each
           'romemo {}                                ; a global's image, laid once and read by every walk
-          'mo (two? xtra && 10 < #xtra ? (xtra 10) [() () () () () () () () () () () () () () () () () ()])   ; the asks: [strict-align branch-protection regparm pre-686 -Os no-float unsigned-char no-jump-tables no-builtin align-functions no-sibcalls auto-var-zero ibt wrapv patchable-entry stack-guard x86-kernel no-pie]
+          'mo (two? xtra && 10 < #xtra ? (xtra 10) [() () () () () () () () () () () () () () () () () () ()])   ; the asks: [strict-align branch-protection regparm pre-686 -Os no-float unsigned-char no-jump-tables no-builtin align-functions no-sibcalls auto-var-zero ibt wrapv patchable-entry stack-guard x86-kernel no-pie march]
           'pfes (two? xtra && 11 < #xtra ? (xtra 11) {})   ; fn name -> its own patchable_function_entry (N M)
           'nopro (two? xtra && 12 < #xtra ? (xtra 12) ())  ; no_profile_instrument_function names
           'famt (two? xtra && 13 < #xtra ? (xtra 13) {})   ; the struct tags ending in a flexible array
@@ -5508,7 +5508,7 @@
                     (one <>f)))))
        ; the file-scope asm, one text in declaration order (gas's section state runs across them)
        asrc (foldl (a \ f \ <f = 'tasm ? "\(a)\(<>f)\n" a) "" <>ast)
-       _ (pin g 'asecs (0 < #asrc ? (trap (gas-top tgt) asrc
+       _ (pin g 'asecs (0 < #asrc ? (trap (gas-top-ma tgt (g 'mo 18)) asrc
                                          (a \ b \ (a = 'leave ? (scare a b)
                                                      (pin g 'genfail (gripe () () () (tgtno g "(\(show a) \(show b)) in file-scope asm")), ()))))))
        ; its `.set a, t` onto a name the C defines: an alias of the C's own
