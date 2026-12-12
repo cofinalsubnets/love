@@ -1379,4 +1379,40 @@
    (ms-obj n) (tops n @ r (objsecsn 'x64 (objsec-merge [[".text" 1 6 4 ()]] <r) (r 1) (r 2) (r 3) () {} [() ()] ()))
    (test (test-linear ms-obj 1000) (test-grows test-words ms-obj 1000)))
 
+; riscv under relaxation: holo lays gas's worst-case pads, each an R_RISCV_ALIGN, and a RELAX
+; behind each pair; ld-rvalign cuts every pad to its place, the labels landing aligned
+(: src """
+	.text
+	.globl	sum
+sum:	li	a5,0
+	beqz	a1,.L9
+	.p2align 4
+.L3:	lw	a4,0(a0)
+	addi	a1,a1,-1
+	bnez	a1,.L3
+	.p2align 3
+.L9:	lla	a3,tbl
+	tail	bump
+	.p2align 5
+	.globl	bump
+bump:	addiw	a0,a0,1
+	ret
+	.data
+tbl:	.dword	.L9-.L3
+"""
+   r (gas-top-ma 'rv64 ["rv64gc" 1] src)
+   o (ld-obj "rx" (elf-flat (objsecsn 'rv64 (objsec-merge [[".text" 1 6 2 ()]] <r) (r 1) (r 2) (r 3) () {} [() ()] ())) 1)
+   (tx b) (<(filter (i \ b 'sec i 0 = ".text") ^(b 'shnum)))
+   (kinds b) (map (e \ e 1) (b 'rela (tx b)))
+   (at b nm) (<(filter (e \ <e = nm) (map (b 'syms) ^(b 'nsym))) 4)
+   ; read before the cut, which pins its object in place
+   pads (map (e \ e 3) (filter (e \ e 1 = 43) (o 'rela (tx o))))  nrx #(filter (k \ k = 51) (kinds o))
+   z0 (o 'sec (tx o) 4)  g0 (at o "bump" - at o ".L9")
+   a (ld-rvalign o)
+   (test
+      (pads = [14 6 30]) (nrx = 3)
+      (any (k \ elem k '(43 51)) (kinds a) = 0)
+      (map (nm \ at a nm % (nm @ ".L3" 16 ".L9" 8 _ 32)) [".L3" ".L9" "bump"] = [0 0 0])
+      (a 'sec (tx a) 4 < z0) (at a "bump" - at a ".L9" < g0)))
+
 (test_fin (), say err "test/law/ld: ok", put err 10, 0)

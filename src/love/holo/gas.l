@@ -2344,15 +2344,23 @@
                     (pin secs nm [<r <>r (revcat fs <>>r)]))
        (flush _) (st 'run @ r
                     (two? r ? (xa-join "\n" (rev r) @ t
-                                 (pin st 'run (), mapk 'x 0, emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt (gx16g (peep st 'g16 0) ((peep st 'syn 0 ? intel-read att-read) t)))) (rvm (gas-text tgt t)))))
+                                 (pin st 'run (), mapk 'x 0, (grv? tgt ? (rxmark 0) 0), emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt (gx16g (peep st 'g16 0) ((peep st 'syn 0 ? intel-read att-read) t)))) (rvm (gas-text tgt t)))))
                        0))
        ; riscv: a table word squeezes as gas does under rvc; under norvc every form stays wide
        ; riscv's options in force: rvc, relax, the xlen and the isa, and what they spell
        (mkropt c rl x l) (: e (c = 1 ? (rv-isclose x ("c" . l)) (filter (y \ nelem y rv-cfam) l))
                             {'rvc c 'relax rl 'x x 'isa l 'nm (rv-isname x e) 'c (elem "c" e)})
        (ropt0 _) (peep st 'ropt () @ r
-                    (tablet? r ? r (rv-ispars (string? ma ? ma (tgt = 'rv32 ? "rv32gc" "rv64gc")) @ [x l]
-                                      (mkropt (elem "c" l) 1 x l @ o (pin st 'ropt o, o)))))
+                    (tablet? r ? r (: m (string? ma ? ma (two? ma && string? <ma ? <ma ()))
+                                      rl (!(string? ma) && two? ma && ma 1 = 1 ? 1 0)   ; [march relax]: relaxation asked for
+                                      (rv-ispars (string? m ? m (tgt = 'rv32 ? "rv32gc" "rv64gc")) @ [x l]
+                                         (mkropt (elem "c" l) rl x l @ o (pin st 'ropt o, o))))))
+       ; riscv: where a section's relaxation turns on or off, a label .LrxR.N that obj.l reads
+       rxst {}
+       (rxmark _) (: nm (st 'cur) r (ropt0 0 'relax)
+                     (r != peep rxst nm 0 ? (peep st 'nrx 0 @ n (pin st 'nrx (n + 1), pin rxst nm r,
+                                                              emit [['label (name (".Lrx" + show r + "." + show n))]]))
+                        0))
        (rvm fs) (: c (grv? tgt ? (ropt0 0 'c) 1)
                    (? !(grv? tgt) fs
                       !c (map (f \ (<f = 'label ? f ['asis f])) fs)
@@ -2410,6 +2418,16 @@
        (gf-fill xs) (two? >xs && 0 < #(xa-trim <>xs) ? [(num <>xs & 255)] ())
        ; and its most bytes to skip (.p2align 4,,10): past it, no pad
        ; x86 code after data pads with a lone nop first, as gas does
+       ; riscv code under relaxation pads the worst case, the linker's to trim: a label .LraK.N marks
+       ; its K bytes for obj.l's R_RISCV_ALIGN, c.nop first where K is 2 mod 4, as gas lays them
+       (gf-ral n xs) (: sc (secs (st 'cur)) m (ropt0 0 'rvc ? 2 4) k (n - m)
+                        (? (grv? tgt && ropt0 0 'relax = 1 && two? sc && 0 < ((sc 1) & 4) && atom? (gf-fill xs)
+                            && atom? >>xs && k > 0)
+                           (peep st 'nrx 0 @ c (pin st 'nrx (c + 1),
+                              [['label (name (".Lra" + show k + "." + show c))]
+                               ['raw ((k % 4 = 2 ? [1 0] ()) + catall (map (_ \ [19 0 0 0]) ^(k // 4)))]
+                               ['align n () 0]]))   ; lays nothing, but the section takes the alignment
+                           [(gf-al n xs)]))
        (gf-al n xs) (: f (gf-fill xs) sc (secs (st 'cur))
                        d (gx86? tgt && atom? f && two? sc && 0 < ((sc 1) & 4) && (peep xdt (st 'cur) 0) = 1)
                        (? (two? >>xs && 0 < #(xa-trim (xs 2))) ['align n (two? f ? <f ()) (num (xs 2)) d]
@@ -2619,9 +2637,9 @@
                    raw (map (i \ 0) ^sz),
                    pins st 'cur c 'prev pv))
               ; a fill named (.balign 16, 0x90) is laid as asked, not as nops
-              (mn = ".balign") (mapk 'a 1, emit [(gf-al (num <xs) xs)])
-              (mn = ".p2align") (mapk 'a 1, emit [(gf-al (1 << num <xs) xs)])
-              (mn = ".align") (mapk 'a 1, emit [(gf-al (gx86? tgt ? (num <xs) (1 << num <xs)) xs)])   ; bytes on x86, a power elsewhere
+              (mn = ".balign") (mapk 'a 1, emit (gf-ral (num <xs) xs))
+              (mn = ".p2align") (mapk 'a 1, emit (gf-ral (1 << num <xs) xs))
+              (mn = ".align") (mapk 'a 1, emit (gf-ral (gx86? tgt ? (num <xs) (1 << num <xs)) xs))   ; bytes on x86, a power elsewhere
               (elem mn '(".section" ".pushsection"))
                (gf-sect xs @ d
                   (mn = ".pushsection" ? (pin st 'stk ([(st 'cur) (st 'prev)] . (st 'stk))) 0,
