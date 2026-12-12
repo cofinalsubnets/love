@@ -3058,7 +3058,7 @@
        njit-loop (G 'njit-loop)  njit-loop-n (G 'njit-loop-n)
        calloutinfo (G 'calloutinfo)  jitcalloutx (G 'jitcalloutx)
        calloutinfo-frame (G 'calloutinfo-frame)  njit-calloutframe (G 'njit-calloutframe)
-       qualfr (G 'qualfr)  jitfrx (G 'jitfrx)  flo ((G 'targets) arch 'float)
+       qualfr (G 'qualfr)  jitfrx (G 'jitfrx)  flo ((G 'targets) arch 'float)  grp ((G 'targets) arch 'group)
        anat-defs (G 'anat-defs)  jgir-ok? (G 'jgir-ok?)  jgir-rerun-ok? (G 'jgir-rerun-ok?)  jitgroupirx (G 'jitgroupirx)  grpfix (G 'grpfix)
        njit-amble (G 'njit-amble)
        ga (G 'glazeasm)                                                   ; the egg's holo till the blob's reload pins its own, glazed;
@@ -3067,7 +3067,7 @@
        (asm t ir) (ga 'f t ir)
        gvbox (G 'gvbox)                                                     ; canon reads globals through ala's gv, pinned here on the first closure
        probebox (G 'probebox)  stale? (G 'stale?)  rowgv (G 'rowgv)
-       (hit x) (pin fires () (1 + peep fires () 0), x)
+       (hit l x) (pin fires () (1 + peep fires () 0), pin fires 'lane l, x)   ; l names the lane, for LOVE_GLAZE_LANES
        ; a closure's name key, the call profile's: its name and the nth of that name, else the last
        ; key and the anonymous ones since. the bake's order drifts across arches, the names do not;
        ; a mint's spelling is its serial, so a mint counts as anonymous
@@ -3109,7 +3109,9 @@
            (: sv (self-now lams nm)
               L (hotcell e a (\ L (deferpatch L (natnow e s a gz farq (frozen lams nm sv) nm ti ta inl 0))) hn)
               (L == () ? (natnow e s a gz farq lams nm ti ta inl rt) L))
-           (: r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
+           (: _ (pin fires 'lane 'defer)  r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
+              ; LOVE_GLAZE_LANES: each closure the bake compiles, by name key and the lane that took it
+              _ (getenv "LOVE_GLAZE_LANES" ? (say err ("lane " + show (peep fires 'nk 0) + " " + show (r == e ? 'declined (fires 'lane)) + "\n")) 0)
               (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r))))
        ; the self cell as it is now: a later compile reads its own import row as this one would
        ; a waiting compile keeps only its own value, not a copy of every sibling's row
@@ -3124,16 +3126,18 @@
            lf (thleaf t)
            lp (two? lf ? 0 (thloop t))
            (? deep e
-              (two? lf) (hit (nif (emit (peep (asm arch (coreir arch (init >lf) (last lf) (deoptir arch (a = 1 ? 0 1)))) 'bytes 0)) e a))
-              (two? lp) (thcount lp @ [B I op cmp] (hit (njit-loop B I op cmp e))
-                         (hit (njit-loop-n (lp 0) (lp 1) (lp 2) (lp 3) (lp 4) (lp 5) e)))
+              (two? lf) (hit 'leaf (nif (emit (peep (asm arch (coreir arch (init >lf) (last lf) (deoptir arch (a = 1 ? 0 1)))) 'bytes 0)) e a))
+              (two? lp) (thcount lp @ [B I op cmp] (hit 'loop (njit-loop B I op cmp e))
+                         (hit 'loopn (njit-loop-n (lp 0) (lp 1) (lp 2) (lp 3) (lp 4) (lp 5) e)))
               (stale? gv s) e                                               ; the source lanes read it by name, the thread's off the twin
               !(all nom? ps) e                                                        ; a pattern binder in the frame declines every source lane
-              (flo && qualfr s) (hit (jitfrx s arch e))                                      ; deopt to e, never (ev s), which re-enters ala
-                (: ci (calloutinfo s)
+              (flo && qualfr s) (hit 'float (jitfrx s arch e))                                      ; deopt to e, never (ev s), which re-enters ala
+                (: cs (last s @ [[': GO ['\ I A B] GO2] X Y]   ; the call-out lanes read a loop row as written,
+                                (GO == GO2 ? (init s + [[[': [GO I A] B] X Y]]) s) s)   ; (: (go i a) B), not lowered
+                   ci (calloutinfo cs)
                    fv (ci && !(farq <ci) && gv <ci 0)
-                   (lit? fv ? (ci @ [_ op iv arg] (hit (jitcalloutx fv s op iv arg arch)))
-                      (calloutinfo-frame s @ [F N op arg] (hit (njit-calloutframe s F N a e op arg arch))
+                   (lit? fv ? (ci @ [_ op iv arg] (hit 'callout (jitcalloutx fv cs op iv arg arch)))
+                      (calloutinfo-frame cs @ [F N op arg] (hit 'calloutframe (njit-calloutframe cs F N a e op arg arch))
                        ; the group lane: a first-order mutually recursive arith group under the frame, its tail either (entry frame..) --
                        ; flat -- or any arith over group calls through a synthetic ((__outer . frame) . tail) entry. post-feel every def is name (\ p.. B)
                        (: pd (two? body && <body = ': ? (anat-defs >body) ())
@@ -3143,12 +3147,12 @@
                           gnames (map caap gdefs)
                           flat? (okshape && elem <tail gnames && >tail = ps)
                           osym '__outer  agdefs (okshape ? (gdefs + [((osym . ps) . tail)]) ())
-                          (? (flat? && grp-ok? gdefs && jgir-ok? gdefs () && jgir-rerun-ok? gdefs () && gdefs-ok? gdefs)
-                             (hit (jitgroupirx gdefs <tail arch e ()))
-                             (okshape && !(elem osym gnames) && opnd-ok? ps tail && grp-ok? agdefs && jgir-ok? agdefs () && jgir-rerun-ok? agdefs () && gdefs-ok? gdefs)
-                             (hit (jitgroupirx agdefs osym arch e ()))
+                          (? (grp && flat? && grp-ok? gdefs && jgir-ok? gdefs () && jgir-rerun-ok? gdefs () && gdefs-ok? gdefs)   ; a target with the group lane
+                             (hit 'group (jitgroupirx gdefs <tail arch e ()))
+                             (grp && okshape && !(elem osym gnames) && opnd-ok? ps tail && grp-ok? agdefs && jgir-ok? agdefs () && jgir-rerun-ok? agdefs () && gdefs-ok? gdefs)
+                             (hit 'groupouter (jitgroupirx agdefs osym arch e ()))
                              (: aj (njit-amble s a e gv farq lams nm ti ta inl arch)                 ; the last lane
-                                (aj ? (hit aj)
+                                (aj ? (hit 'amble aj)
                                    (defer e s a gv farq lams nm ti ta inl rt))))))))))
        ; a decline that a sibling not yet built may have caused: amble asked again as though every
        ; sibling were (entry 1), and if that would compile, a cell of a native's shape stands in
