@@ -134,6 +134,8 @@
                         "E" (go >ks pos (md 2 . acc)) "W" (go >ks pos (md 2 . acc))
                         "N" (go >ks pos (['ind (md 2)] . acc)) "S" (go >ks pos (['sr (md 3)] . acc))
                         "C" (go >ks pos (['cr <>(md 1)] . acc)) "D" (go >ks pos (['dr <>(md 1)] . acc))
+                        "M" (go >ks pos (['kr (<>(md 1) & 7)] . acc))
+                        "R" (go >ks pos ((md 2 @ ('rg n _) ['kr (n & 7)] x x) . acc))
                         "Z" (go >ks pos (dc-reg (oc & 7 | pf p 'b << 3) (wd (x64-wl q)) rexp . acc))
                         "A" (go >ks pos (dc-reg 0 (wd (x64-wl q)) rexp . acc))
                         "CL" (go >ks pos (['rg 1 1] . acc))

@@ -431,7 +431,7 @@ test_vi: host
 # mooncc: the pipeline's goldens, then compile-and-run against a gcc -O0 differential
 moonrun = $m mooncc
 # love0 for the inline-asm checks: the bootstrap lane binds its own `post`
-test_moon: host $(love0) $(ho)/mooncc0.image test_psnap
+test_moon: host $(love0) $(ho)/mooncc0.image test_psnap $(call rt_for,x64 a64 rv64 rv32 i386)
 	@$(gsh) test/gate/moon.sh $(ho) $m $(love0)
 # the parser's prefix memo: its laws, then its oracle -- each runtime group of an isa compiled
 # with every unit parsed whole is the archive the build laid. psnap_isas="$(rt_isas)" runs them all
@@ -527,13 +527,13 @@ test_moonfuzz: host
 	@echo TEST test/gate/moonfuzz.l "(moon refusal fuzz: 8 mutants per file over test/cc)"
 	@LOVE_BUDGET_MB=400 timeout 600 $m -l test/gate/moonfuzz.l < /dev/null || { $(fuzzlate); exit 1; }
 # calls between mooncc and gcc, clang on x64, i386, a64 (an a64 host, else qemu) and rv64 (qemu), drawn from a seed. ABI_N=2000 ABI_SEED=7 for more
-test_abi: host
+test_abi: host $(call rt_for,x64)
 	@$(gsh) test/gate/abi.sh $(ho) $m x64 $${ABI_N:-200} $${ABI_SEED:-1}
-test_abi_i386: host
+test_abi_i386: host $(call rt_for,i386)
 	@$(gsh) test/gate/abi.sh $(ho) $m i386 $${ABI_N:-200} $${ABI_SEED:-1}
-test_abi_a64: host
+test_abi_a64: host $(call rt_for,a64)
 	@$(gsh) test/gate/abi.sh $(ho) $m a64 $${ABI_N:-200} $${ABI_SEED:-1}
-test_abi_rv64: host
+test_abi_rv64: host $(call rt_for,rv64)
 	@$(gsh) test/gate/abi.sh $(ho) $m rv64 $${ABI_N:-200} $${ABI_SEED:-1}
 # test_forge -- love-written nifs via holo agree with the C nif they deopt into; none fitted fails
 test_forge: host
@@ -542,10 +542,13 @@ test_forge: host
 # every test/cc/*.c by `mooncc -t $*`, plain and -Os, held to its references; the table is in ccbat.sh
 test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_cci386 test_cci386m16 test_ccwasm test_cct16 test_cct32 test_cct32a: test_cc%: host
 	@$(gsh) test/gate/ccbat.sh $* $(ho) $m
+# the runtimes each links; avr's and real mode's are their own
+$(foreach i,a64 rv64 rv32 xtensa mips i386 wasm t16 t32a,$(eval test_cc$i: $(call rt_for,$i)))
+test_cct32: $(call rt_for,t32 t16 t32sp)
 # c-testsuite held to its shipped stdout, misses rostered in cts.sh
-test_cts: host
+test_cts: host $(call rt_for,x64)
 	@DL=$(dl) $(gsh) test/gate/cts.sh x64 $(ho) $m
-test_cts_a64 test_cts_rv64 test_cts_wasm: test_cts_%: host
+test_cts_a64 test_cts_rv64 test_cts_wasm: test_cts_%: host $(call rt_isa_a,%)
 	@DL=$(dl) $(gsh) test/gate/cts.sh $* $(ho) $m
 # the tests fetch their pinned, hash-checked inputs into dl/ themselves, once (test/gate/dl.sh
 # holds the pins; `make clean` keeps dl/); a failed fetch skips loudly
@@ -554,10 +557,12 @@ test_ccport: host
 	@DL=$(dl) $(gsh) test/gate/ccport.sh $(ho) $m
 # test_libc -- test/libc/*.c built by mooncc and by gcc, outputs compared
 gate_hm += test_libc
+test_libc: $(call rt_for,x64 a64 rv64 wasm i386)
 # test_ulp -- the math floor built by both compilers must agree bit for bit
 gate_hm += test_ulp
 # test_softfp -- rt.c's soft fpu/umull/clz against hardware, system cc and mooncc's backends
 gate_hm += test_softfp
+test_softfp: $(call rt_for,x64 a64 rv64)
 # test_softfp128 -- moonlibc's binary128 helpers (tf.c) against a native binary128, and mooncc's
 # builds of them on five targets against those answers
 gate_hm += test_softfp128
@@ -933,8 +938,8 @@ test_as: host
 	@$(gsh) test/gate/decode.sh "$m" $(ho)
 	@$(gsh) test/gate/x64codec.sh "$m" $(ho)
 	@$(gsh) test/gate/objdump.sh "$m" $(ho)
-	@$(gsh) test/gate/rvcodec.sh "$m" $(ho)
-	@$(gsh) test/gate/a64codec.sh "$m" $(ho)
+	@$(gsh) test/gate/codec.sh "$m" $(ho) rv64
+	@$(gsh) test/gate/codec.sh "$m" $(ho) a64
 	@$(gsh) test/gate/rvgas.sh "$m" $(ho)
 	@$(gsh) test/gate/a64gas.sh "$m" $(ho)
 # test_elf32 -- holo's ELF32 writer judged by Linux under qemu-arm: thumb write+exit returns 42
@@ -1286,7 +1291,7 @@ test_kernel_a64: host $(S)/tools/ktest.l
 # test_kernel_uproc's laws on a64: its own mooncc-built C program, EL0, address spaces of their own
 test_kernel_uproc_a64: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 $(ko)/love-a64.elf
-	@mkdir -p $(ko)/uproc-a64 && $(ho)/love mooncc -t a64 test/kernel/c/hello.c -o $(ko)/uproc-a64/hello
+	@mkdir -p $(ko)/uproc-a64 && $(ho)/love mooncc -rt out/rt -t a64 test/kernel/c/hello.c -o $(ko)/uproc-a64/hello
 	@echo TEST $(ko)/love-a64.elf "(C programs and love as a64 processes: EL0, address spaces of their own)"
 	@KTEST_CEIL=1800 KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc-a64/hello \
 	   $m $(S)/tools/ktest.l $(ko)/love-a64.elf - a64 "uproc: ok"
@@ -1316,7 +1321,7 @@ test_kernel_rv64: host $(S)/tools/ktest.l
 # no image rides in, so the first love process bakes one as a process: ~20 min of tcg, hence the ceiling.
 test_kernel_uproc_rv64: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=rv64 $(ko)/love-rv64.elf
-	@mkdir -p $(ko)/uproc-rv64 && $(ho)/love mooncc -t rv64 test/kernel/c/hello.c -o $(ko)/uproc-rv64/hello
+	@mkdir -p $(ko)/uproc-rv64 && $(ho)/love mooncc -rt out/rt -t rv64 test/kernel/c/hello.c -o $(ko)/uproc-rv64/hello
 	@echo TEST $(ko)/love-rv64.elf "(C programs and love as rv64 processes: U-mode, address spaces of their own)"
 	@KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc-rv64/hello KTEST_CEIL=3000 \
 	   $m $(S)/tools/ktest.l $(ko)/love-rv64.elf - rv64 "uproc: ok"
@@ -1478,10 +1483,11 @@ test_holowasm: host
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
 endif
 
-# test_webgl -- test/host/gpu.l aboard inle in headless chromium (test/gate/webgl.mjs): lore's
-# glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
+# test_webgl -- test/host/gpu.l aboard inle in headless chromium and firefox (test/gate/webgl.mjs):
+# lore's glhelp built by the machine's own mooncc, its gl the page's webgl 2 in software
 chromium_at := $(shell command -v chromium 2>/dev/null || command -v chromium-browser 2>/dev/null || command -v google-chrome 2>/dev/null)
 CHROMIUM ?= $(chromium_at)
+FIREFOX ?= $(shell command -v firefox 2>/dev/null)
 test_webgl: host
 ifneq ($(and $(NODE),$(CHROMIUM)),)
 	@$(MAKE) -s wasm
@@ -1494,9 +1500,15 @@ ifneq ($(and $(NODE),$(CHROMIUM)),)
 	@WEBGL_ANGLE=vulkan $(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/chromium $(CHROMIUM) 1200 \
 	   > $(ko)/wasm/webgl-gpu.log 2>&1 || { tail -30 $(ko)/wasm/webgl-gpu.log; echo "FAIL test_webgl (gpu)"; exit 1; }
 	@h=`grep -a "^gpu: how" $(ko)/wasm/webgl-gpu.log`; echo "$$h"; case "$$h" in \
-	   *"triangle at a time"*) case "$$h" in *SwiftShader*|*llvmpipe*) echo "test_webgl: no gpu here, its leg drew in software";; \
-	                            *) echo "FAIL test_webgl: a gpu, its glass a triangle at a time"; exit 1;; esac;; \
+	   *"two passes"*) case "$$h" in *SwiftShader*|*llvmpipe*) echo "test_webgl: no gpu here, its leg drew in software";; \
+	                            *) echo "FAIL test_webgl: a gpu, its glass in two passes"; exit 1;; esac;; \
 	   *"gpu: how none"*) echo "test_webgl: no gpu here";; esac
+	@echo TEST test/gate/webgl.l "(firefox: the same, on a display of its own where it has none)"
+	@if [ -z "$(FIREFOX)" ] || { [ -z "$$DISPLAY" ] && ! command -v Xvfb >/dev/null; }; then \
+	   . test/gate/skip.sh; gate_partly "  (firefox skipped: needs firefox, and a display or Xvfb)"; \
+	 else $(NODE) test/gate/webgl.mjs . $(ko)/love.wasm $(ko)/wasm/love.image $(CURDIR)/$(ko)/wasm/firefox $(FIREFOX) 1200 \
+	   > $(ko)/wasm/webgl-ff.log 2>&1 || { tail -30 $(ko)/wasm/webgl-ff.log; echo "FAIL test_webgl (firefox)"; exit 1; }; \
+	   grep -a "^gpu: how" $(ko)/wasm/webgl-ff.log; grep -a "served web/wasm/glhelp.wasm" $(ko)/wasm/webgl-ff.log; fi
 else
 	@sh test/gate/skip.sh gate-skip "$@: skipped (needs node and chromium)"
 endif

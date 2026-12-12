@@ -564,8 +564,8 @@ out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
 $(foreach i,$(rt_all),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
-# the lanes link every isa: each runtime built here, which their -rt names
-host: $(rt_all_a)
+# a lane that links with -rt out/rt names the isas it links for; one it misses falls to the cache
+rt_for = $(foreach i,$(1),$(call rt_isa_a,$i))
 # hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
 rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)
 out/rt/t32a.list: force_dist_list $(rt_t32a_a)
