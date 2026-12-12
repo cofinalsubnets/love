@@ -1,15 +1,38 @@
-; hook: LOVE_GLAZE=2's compile at each closure natjit sees, beside the old glaze. the surface
-; (\ imports.. params.. body) goes through vcore and vlo, then through glaze2's 'frame where
-; one is pinned: (frame r) answers [forms bytes] or 'bad. stage 1 keeps nothing yet, so the
-; old glaze runs the closure; g2st counts. a compile's own closures come back through natjit,
-; and busy turns them away
+; hook: LOVE_GLAZE=2's compile, in natnow's place: each closure natjit sees, the core cana
+; printed its surface from through vlo, frame and tail A, installed with ev's entry
+; as its twin. a letrec hole (no capset yet) or an inner lambda (no twin of its own yet)
+; declines to the entry. g2st counts; a compile's own closures come back through natjit, and
+; busy turns them away
 (module 'glaze2
-(: g2st {'lam 0 'fs 0 'tf 0 'nb 0 'bad 0 'scare 0 'busy 0}
+(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbkind (cg 'cbkind)  miss (mint 0)
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'bad 0 'scare 0 'busy 0}
    (bump k n) (pin g2st k (g2st k + n))
-   (g2hook s) (? (g2st 'busy) 0
-     (: _ (pin g2st 'busy 1)
-        _ (trap (_ \ (: r (vlo (vcore s))  f (peep (cite 'glaze2) 'frame 0)
-                       _ (bump 'lam 1)  _ (bump 'fs #(r 'fs))
-                       (f ? (f r @ 'bad (bump 'bad 1) [n b] (bump 'tf n, bump 'nb b)) 0)))
-              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"))))
-        (pin g2st 'busy 0, 0)))))
+   ; the frame's primitives: a closure is its entry applied to its captures in turn
+   prims {'truth (x \ ?x)  'clos (h \ h)
+          'late (n \ gv n miss @ v (v == miss ? (scare 'missing n) v))
+          'def (n \ x \ (pin <(stack ()) n x, x))}
+   ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
+   (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
+   (lay y e) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  g (tctx tgt)  r (vlo y)
+     (? (any (f \ <f == 'vcapset) (r 'fs)) (bump 'hole 1, e)
+        (two? (r 'l)) (bump 'inner 1, e)
+        (: o {'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss 0}
+           fr (frame r o)  al (tailA g () (fr 'fs))
+           (al == 'bad ? (bump 'bad 1, e)
+              (: by ((G 'asmt) tgt (swap (row 'tmp) al))
+                 ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) _ (scare 'glaze2-pool p)) (fr 'pool))
+                 (bump 'nat 1, bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) ex))))))
+   ; the core cana printed this surface from: its tail past the imports is the print's own
+   (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
+   ; the frame takes its captures first, ev's entry its imports: the row is laid in ev's order,
+   ; a name ev passes through for an inner closure a binder nothing reads. a glob capture vlo
+   ; reads by name; one ev does not import (a letrec sibling's) declines
+   (rerow y is) (y @ ['lam ps cs b]
+     (: (bnd n) (gfind (c \ cbname c == n) cs @ () {'m (mint 0) 'n n 'k 'par} c c)
+        (any (c \ cbkind c != 'glob && !(any (== (cbname c)) is)) cs ? () ['lam ps (map bnd is) b])))
+   (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
+   (g2hook e s rt) (? (g2st 'busy) e
+     (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y0 is] (rerow y0 is @ () (bump 'sib 1, e) y (lay y e))))
+             0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"), e)))
+        (pin g2st 'busy 0, n)))))

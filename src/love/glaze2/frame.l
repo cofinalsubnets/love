@@ -8,10 +8,11 @@
 ;   homes; then the captures, the params and the return cell as the caller left them
 ;   a call lays [x f charm(bb - entry0) entry0] under Sp and leaves through the resume thread; a
 ;   call short of room asks the in-place fair for it first, off the kept record
-;   (frame r o): r vlo's answer; o 'mk a fresh vreg, 'row the target's roles, 'keep its callee-saved
+;   (frame r o): r vlo's answer; o 'mk a fresh vreg, 'row the target's roles and its 'keep, the callee-saved
 ;   registers, 'w the word, 'ro reach's offset in g, 'miss every reserve misses once
 ;   -> 'fs the forms, 'pool what the extras list holds, in order: (k i) vlo's
 ;   constant, (q v) a value, (prim n) a primitive by name, (inner i) an inner lambda; 'ar the arity
+(module 'glaze2
 (: frame (:
    (idx v l i) (? (atom? l) -1 (<l = v) i (idx v >l (i + 1)))
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
@@ -71,7 +72,7 @@
      ; a read: [the vreg, the forms before]; a write: [the vreg, the forms after]
      (use v) (home v @ () [(reg v) ()] off (: t (mk 0) [t [['ld t S off]]]))
      (def v) (home v @ () [(reg v) ()] off (: t (mk 0) [t [['st S off t]]]))
-     marks ([Gr Ir Hr Sr] + o 'keep)
+     marks ([Gr Ir Hr Sr] + row 'keep)
      take [('cdef . marks) ['mov G Gr] ['mov H Hr] ['mov S Sr]]
      ; out by the cell at ip, Sp at sp
      (leave ip sp) (: t (mk 0)
@@ -125,3 +126,4 @@
      _ (a < 1 ? (scare 'frame-arity a) 0)
      {'fs (pro + body + cold 'fs + twin) 'pool (s 'pool) 'ar a 'slots F})
    frame))
+)

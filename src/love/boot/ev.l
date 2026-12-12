@@ -249,7 +249,7 @@
      ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
      ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
                       m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
-                      (pin c 'src ((>m . p) . c 'src), (m . p)))
+                      (pin c 'src ((>m . p) . c 'src), pin c 'core ((>p . y) . peep c 'core ()), (m . p)))   ; core by the surface's tail, for a hook
      ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
      (scare 'cana y)))
    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)

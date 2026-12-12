@@ -75,7 +75,7 @@
       (say out ("\"" + string (row s i (e - 1) ()) + "\"\n"), zrows s e n)))
 
    ; the boot files by name; holo's live beside src/love/boot
-   home {'holo "src/love/holo/" 'x64 "src/love/holo/" 'a64 "src/love/holo/" 'rv64 "src/love/holo/" 't32 "src/love/holo/" 'vlo "src/love/glaze2/" 'hook "src/love/glaze2/"}
+   home {'holo "src/love/holo/" 'x64 "src/love/holo/" 'a64 "src/love/holo/" 'rv64 "src/love/holo/" 't32 "src/love/holo/" 'vlo "src/love/glaze2/" 'hook "src/love/glaze2/" 'frame "src/love/glaze2/" 'tailA "src/love/glaze2/"}
    (path n) (peep home n "src/love/boot/" + show n + ".l")
    (slurp-file p) (: q (open p "r") _ (!q ? (die ("cannot open " + p))) s (slurp q) (close q, s))
    ; a file's minified text, once: post and holo ride five blobs
@@ -112,11 +112,11 @@
      ; stage 1's vlo and its hook with it, citing guts before the mop; holo again under the hook, so it is
      ; glazed, and the glaze assembles with it
      "#if defined(__arm__)"
-     ['src_glaze_z ['glaze 'vlo 'hook 'holo 'x64 'a64 't32 repin]]
+     ['src_glaze_z ['glaze 'vlo 'frame 'tailA 'hook 'holo 'x64 'a64 't32 repin]]
      "#elif defined(__riscv)"
-     ['src_glaze_z ['glaze 'vlo 'hook 'holo 'x64 'a64 'rv64 repin]]
+     ['src_glaze_z ['glaze 'vlo 'frame 'tailA 'hook 'holo 'x64 'a64 'rv64 repin]]
      "#else"
-     ['src_glaze_z ['glaze 'vlo 'hook 'holo 'x64 'a64 repin]]
+     ['src_glaze_z ['glaze 'vlo 'frame 'tailA 'hook 'holo 'x64 'a64 repin]]
      "#endif"
      "#endif"]
    (text items) (foldl (\ a i (a + (string? i ? i (file i)))) "" items)

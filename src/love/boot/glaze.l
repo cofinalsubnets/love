@@ -39,14 +39,18 @@
    ; every frame slot and cell field the lanes address. group: the group lane runs here. float: the
    ; float lanes run here, their gem a double. save: the C convention leaves too few free registers,
    ; so a blob saves what it uses (tsave)
+   ; 'keep: the callee-saved registers moon's allocator would take, which glaze2's frame holds back
    targets {'x64  {'g 'r6 'ip 'r5 'hp 'r2 'sp 'r1 'acc 'r0 'tmp 'r7 'anchor 'r8 'scratch 'r10
-                   'loop '(r8 r9 r10) 'args '(r3 r12 r13 r14) 'ovf 'r11 'slot 8 'link 0 'kept 12 'packed 1 'word 8 'group 1 'float 1}
+                   'loop '(r8 r9 r10) 'args '(r3 r12 r13 r14) 'ovf 'r11 'slot 8 'link 0 'kept 12 'packed 1 'word 8 'group 1 'float 1
+                   'keep '(r3 r11 r12 r13 r14)}
             'a64  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1}
+                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1
+                   'keep '(r19 r20 r21 r22 r23 r24 r25 r26 r27 r28)}
             'rv64 {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 14 'packed 0 'word 8 'group 1 'float 1}
+                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 14 'packed 0 'word 8 'group 1 'float 1
+                   'keep '(r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26)}
             't32  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args () 'ovf () 'slot 4 'link 1 'kept 4 'packed 0 'word 4 'group 0 'float 0 'save 1}}
+                   'loop '(r6 r7 r8) 'args () 'ovf () 'slot 4 'link 1 'kept 4 'packed 0 'word 4 'group 0 'float 0 'save 1 'keep ()}}
    letc (cite 'guts 'letc)                 ; (letc rows . binds): the hook's twin carries it where a surface is missing
    threadir (cite 'guts 'threadir)
    leafops '(+ - * // % & | ^ < <= > >= =)   ; the ops the integer lanes emit
@@ -3095,8 +3099,8 @@
        ; outside a bake, a closure made at run time waits for its call past hot-calls (LOVE_GLAZE_HOT=N; off never compiles, any other word at once)
        hot-calls 1024
        (natjit e s a gv farq lams nm ti ta inl rt)
-        (: _ (getenv "LOVE_GLAZE" = "2" ? ((cite 'glaze2 'g2hook) s) 0)       ; stage 1's compile, beside this one
-           _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
+        (getenv "LOVE_GLAZE" = "2" ? ((cite 'glaze2 'g2hook) e s rt)        ; stage 1's compile, in natnow's place
+        (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
            _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it
            hn (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
@@ -3111,7 +3115,7 @@
               L (hotcell e a (\ L (deferpatch L (natnow e s a gz farq (frozen lams nm sv) nm ti ta inl 0))) hn)
               (L == () ? (natnow e s a gz farq lams nm ti ta inl rt) L))
            (: r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
-              (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r))))
+              (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r)))))
        ; the self cell as it is now: a later compile reads its own import row as this one would
        ; a waiting compile keeps only its own value, not a copy of every sibling's row
        (self-now lams nm) (assoc nm lams @ () 0 sc (peep >sc 0 0))

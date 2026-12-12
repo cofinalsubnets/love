@@ -1,6 +1,6 @@
 # test_glaze2: the glaze rewrite's core held to ev over the corpus, run two ways on the egg:
 # base (ev) and print (core printed back, run by ev: what core means); and the surface law, each surface ev hands the hook against csurf's print of
-# core; and vlo, baked, over every lambda of them on the image. usage: glaze2.sh LOVE OUTDIR FILE..
+# core; and vlo, baked, over every lambda of them on the image, laid by the frame; the frame's law. usage: glaze2.sh LOVE OUTDIR FILE..
 set -u
 love=$1; o=$2; shift 2
 src=src/love/glaze2
@@ -8,7 +8,8 @@ cat $src/core.l test/glaze2/corpus.l > $o/.g2.l || exit 1
 cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
 # generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
-cat $src/tailA.l test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
+cat test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
+cat test/00-init.l test/glaze2/frame.l test/zz-fin.l > $o/.g2frame.l || exit 1
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
 grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }
 grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-gen.err || { echo "FAIL glaze2: ev refuses generated forms: `grep -a '^G2 gen ' $o/.g2-gen.err`"; exit 1; }
@@ -31,8 +32,10 @@ LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=base G2FILES=$o/.g2-gen.l \
   $love $o/.g2.l > $o/.g2-genbase.out 2> $o/.g2-genbase.err &
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l > $o/.g2-surf.out 2> $o/.g2-surf.err &
 # vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image,
-# each through tail A (radce, raall, holo) under its stand-in frame
+# each laid by the frame, through tail A (radce, raall) and assembled
 G2TAIL=dce G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
+# the frame's law: lambdas installed and called beside the interpreter, plain and every reserve missing
+$love $o/.g2frame.l > $o/.g2-frame.out 2> $o/.g2-frame.err &
 wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
@@ -59,6 +62,8 @@ case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`"
 echo "  $v"
 t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
 case $t in *" 0 refused") echo "  $t";; *) fail "tail A refuses: $t";; esac
+grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -2 $o/.g2-frame.out $o/.g2-frame.err`"
+echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`"
 sed 's/^/  /' $o/.g2-gen.err
 sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
 [ $rc = 0 ] && echo "  glaze2: base and print agree, print under a 16 MB budget too; each surface is core's print"
