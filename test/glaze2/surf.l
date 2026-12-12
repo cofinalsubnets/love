@@ -44,7 +44,9 @@
    ; walker over jot core has as its twin, a let's lambdas core moved up, an else the text spells () and core's print leaves out, a binder the surface spells fresh (respelt)
    ; or csnames does (kept), and a mark core does not carry
    none (mint 0)
-   N {'f id 'st 0}                            ; the form's binder spellings, csnames's; the surface at hand stashed
+   ; the form's binder spellings, csnames's; the surface at hand stashed; its binders by mint
+   N {'f id 'st 0 'b {}}
+   (bof x) (mint? x ? (peep (N 'b) x ()) ())
    C {}                                       ; one attempt's exceptions, kept when it matches
    see (getenv "G2SEE" @ v (string? v && 0 < #v ? v 0))     ; a class to show, a few of its pairs
    (exc k a b) (see && show k = see ? (pin C 'see (a . b)) 0, pin C k (peep C k 0 + 1))
@@ -63,8 +65,8 @@
        (? (m !== none) (m == b ? () (a . b))
           !(nom? b || mint? b) (a . b)
           (b == ()) (a . b)
-          (peep cbind a () != () && cbkind a != 'cell && !(mint? b) && sp b != cbname a) (a . b)
-          (peep cbind a () != () && cbkind a != 'cell && mint? (N 'f a) != mint? b) (exc (mint? b ? 'respelt 'kept) a b, pin M a b, ())
+          (bof a != () && cbkind (bof a) != 'cell && !(mint? b) && sp b != cbname (bof a)) (a . b)
+          (bof a != () && cbkind (bof a) != 'cell && mint? (N 'f (bof a)) != mint? b) (exc (mint? b ? 'respelt 'kept) a b, pin M a b, ())
           (pin M a b, ())))
      (q? a && !(two? b) && <>a = b) (exc 'quote a b, ())
      (q? b && !(two? a) && <>b = a) (exc 'quote a b, ())
@@ -87,7 +89,7 @@
      (fdl a b M))
    ; core's leading rows that bind a lambda once, by spelling; the text's rows with those first
    (hrun l) (? (atom? l || atom? >l) ()
-               (mint? <l && peep cbind <l () != () && cbkind <l == 'fn) (cbname <l . hrun >>l)
+               (bof <l != () && cbkind (bof <l) == 'fn) (cbname (bof <l) . hrun >>l)
                ())
    (hrow n l) (? (atom? l || atom? >l) () (sp <l == n) [<l <>l] (hrow n >>l))
    (hrest h l) (? (atom? l || atom? >l) l (elem (sp <l) h) (hrest h >>l) (<l . <>l . hrest h >>l))
@@ -106,20 +108,20 @@
      ['iop _ h as] (foldl (b \ e \ sites e b ul) a as)
      ['apx _ h as] (foldl (b \ e \ sites e b ul) (sites h a ul) as)
      ['if t x e] (sites e (sites x (sites t a ul) ul) ul)
-     ['lam ps _ b] (sites b (site 'lam >(csurf (ul ? 0 2) id y) >(csurf 1 id y) . a) ul)
-     ['let rows b _] (: l (cslet 1 id rows b)
+     ['lam ps _ b] (sites b (site 'lam >(csurf (ul ? 0 2) cbm y) >(csurf 1 cbm y) . a) ul)
+     ['let rows b _] (: l (cslet 1 cbm rows b)
                         ; a cell's thunk of its outer binding is a lambda ev compiles
-                        th (catmap (c \ (cbind c 2 @ () () o [(site 'thunk [(mint 0) (csurf 0 id o)] [(mint 0) (csurf 1 id o)])])) (cscells rows))
+                        th (catmap (c \ (cbout c @ () () o [(site 'thunk [(mint 0) (csurf 0 cbm o)] [(mint 0) (csurf 1 cbm o)])])) (cscells rows))
                         (sites b (foldl (c \ r \ sites <>r c 1) (th + (: bt (rev (evens l) + [(last l)]) (site 'let bt bt . a))) rows) 1))
      a)
    ; G2VERDICT: the glaze's own alets, and the op words a frame's names mask, asked of core's
    ; print, as csnames spells it (kept) and every binder its mint (mints), and of the surface; a site's answers tallied by what it carries
    vd (getenv "G2VERDICT" @ v (string? v && 0 < #v))
    ga (vd ? (cite 'glaze 'alets) 0) gn (vd ? (cite 'glaze 'aopnames) ())
-   (spell x) (? (two? x) (spell <x . spell >x) (mint? x && peep cbind x () != ()) (N 'f x) x)
+   (spell x) (? (two? x) (spell <x . spell >x) (bof x != ()) (N 'f (bof x)) x)
    (shd ps l) (: env (ps + (l == 'bad ? () l)) (filter (n \ elem n env) gn))
    (verdict s) (: c0 (s (N 'st ? 't 'm)) (verd "kept" (spell c0), verd "mints" (blank c0)))
-   (blank x) (? (two? x) (blank <x . blank >x) (mint? x && peep cbind x () != () && cbname x == '_) '_ x)
+   (blank x) (? (two? x) (blank <x . blank >x) (bof x != () && cbname (bof x) == '_) '_ x)
    (verd w c) (: v (N 'v)
      la (ga (last c) ()) lb (ga (last v) ())
      av (? (la == 'bad && lb == 'bad) 'same (la == 'bad) 'core-bad (lb == 'bad) 'surf-bad (#la = #lb) 'same 'slots)
@@ -135,7 +137,7 @@
    ; a surface no site prints: the site nearest it by its params' spellings, then by size
    (miss st u n ix) (shown 'n >= cap0 ? 0 (:
      _ (pin shown 'n (shown 'n + 1))
-     (pn x) (? (mint? x && peep cbind x () != ()) (cbname x) (nom? x || mint? x) (sp x) x)
+     (pn x) (? (bof x != ()) (cbname (bof x)) (nom? x || mint? x) (sp x) x)
      (pen s k) ((map pn (init (s 't)) = map pn (init (drop (n - k) u)) ? 0 1000000) + (st ? (s 'k == 'let ? 500000 0) (s 'k == 'let ? 0 500000)))
      cands (catmap (k \ map (s \ (pen s k + abs (csize (s 't) - csize (drop (n - k) u)) . s)) (peep ix k ())) (map (+ 1) ^n))
      best (foldl (a \ p \ (a == () || <p < <a ? p a)) () cands)
@@ -146,8 +148,9 @@
                      + "\n  apart at core " + cut (show <d) + "\n        surface " + cut (show >d) + "\n"))))))
    (one f) (:
      l (lo f)
-     _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2s 'l ()) _ (pin g2s 'o ())
+     _ (pin csrc 'on 1) _ (pin csrc 'l ()) _ (pin csrc 'b ()) _ (pin g2s 'l ()) _ (pin g2s 'o ())
      c (cres l)
+     _ (pin N 'b (foldl (t \ b \ pin t (cbm b) b) {} (csrc 'b)))
      _ (pin N 'f (csnames 0 c))
      ss (sites c () 0)
      ix (foldl (t \ s \ (: k #(s 't) (pin t k (s . peep t k ())))) {} ss)   ; a site's two prints are one length

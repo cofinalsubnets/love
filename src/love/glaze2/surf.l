@@ -24,11 +24,11 @@
      ['let rows b _] (': . cslet mk nm rows b)
      (scare 'core-surf y)))
    ; the cells of a let's rows, in row order
-   (cscells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
+   (cscells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
    ; a let's binding list, its body always there: a body-less one answers its last name
    (cslet mk nm rows b) (: (go e) (csurf mk nm e)
     (mk == 2 ? (catmap (r \ [(cbkind <r == 'glob ? (cbname <r) (nm <r)) (go <>r)]) rows + [(go b)])
-     (catmap (c \ [(nm c) (cbind c 2 @ () (smk mk tablet [0]) o (smk mk scn [['\ (mint 0) (go o)]]))]) (cscells rows)
+     (catmap (c \ [(nm c) (cbout c @ () (smk mk tablet [0]) o (smk mk scn [['\ (mint 0) (go o)]]))]) (cscells rows)
       + catmap (r \ (: v <r d (go <>r)
                        (cbkind v @ 'cell ['_ (smk mk pin [(nm v) ['\ (cbname v)] d])] 'glob [(cbname v) d] [(nm v) d]))) rows
       + [(go b)])))
@@ -42,17 +42,17 @@
        ['iop _ h as] (each as (w sc))
        ['apx _ h as] (each (h . as) (w sc))
        ['if c a b] (each [c a b] (w sc))
-       ['lam ps _ b] (: _ (each ps (p \ pin t p (cbname p))) (w (map cbname ps + sc) b))
+       ['lam ps _ b] (: _ (each ps (p \ pin t (cbm p) (cbname p))) (w (map cbname ps + sc) b))
        ['let rows b _] (:
          _ (each rows (r \ (: v <r n (cbname v)
-              (? (peep t v none !== none) 0
-                 (cbkind v == 'cell) (pin t v (mint 0))
-                 (cbkind v == 'glob) (pin t v n)
-                 (pin t v (fresh && elem n sc ? (mint 0) n))))))
-         sc2 (map (r \ t <r) rows + sc)
+              (? (peep t (cbm v) none !== none) 0
+                 (cbkind v == 'cell) (pin t (cbm v) (mint 0))
+                 (cbkind v == 'glob) (pin t (cbm v) n)
+                 (pin t (cbm v) (fresh && elem n sc ? (mint 0) n))))))
+         sc2 (map (r \ t (cbm <r)) rows + sc)
          _ (each rows (r \ w sc2 <>r))
          (w sc2 b))
        0)
      _ (w () y)
-     (b \ peep t b (cbname b)))
+     (b \ peep t (cbm b) (cbname b)))
    _ 0)
