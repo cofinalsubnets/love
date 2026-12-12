@@ -855,9 +855,9 @@
          (lox g env e @ ([ty r fs] && stru? ty) ['a [ty r fs] ty 0] 'bad 'bad _ (lono g ['lval <e])))
    ; the type of e without its forms (arrays undecayed), every accumulator handed back: peekty over a lo env
    (lopeek g env e)
-    (: o0 (peep g 'off 0) sl0 (g 'slots) s0 (g 'strs) fe0 (g 'fesc) w0 (g 'lowhy)
+    (: o0 (peep g 'off 0) h0 (peep g 'offhw 0) sl0 (g 'slots) s0 (g 'strs) fe0 (g 'fesc) w0 (g 'lowhy)
        ty (lolv g env e @ (('v || 'a || 'b || 'u) . _ . ty . _) ty _ (lox g env e @ [t _ _] t _ 'bad))
-       (pins g 'off o0 'slots sl0 'strs s0 'fesc fe0 'lowhy w0, ty))
+       (pins g 'off o0 'offhw h0 'slots sl0 'strs s0 'fesc fe0 'lowhy w0, ty))
    ; a register variable named as an asm operand: its register | ()
    (lovpin g env e) (e @ ['var nm] (lovar g env nm @ ['v r _] (g 'lopins r) _ ()) _ ())
    ; a refusal, its first cause kept for lorefuse
@@ -2688,7 +2688,11 @@
                                         [f2 ws] (f2 + catmap (i \ lorgmv [(rs i) (ws i)]) ^#pcs + epj)))
                                  h (fs + locopya g r h 0 (tsz g rt) (tal g vt) + [['mov 'r0 h]] + epj))
                    'bad)))
-            ['blk items] (loitems g env items)
+            ; a block's cells come back at its end, the frame kept to the deepest any block reached
+            ['blk items]
+             (abl? g 'blkoff ? (loitems g env items)
+                (: o0 (peep g 'off 0) r (loitems g env items)
+                   (pins g 'offhw (max (peep g 'offhw 0) (peep g 'off 0)) 'off o0, r)))
             ['if c t]
              (nlab g ".lo" @ le (lohint g t le, loseq [(br c 0 le) (st t env) (lol [['label le]])]))
             ['if c t el]
@@ -3128,7 +3132,7 @@
              (pins g 'vagp gi 'vaxmm fi 'vaov ov 'lova va,
               (va ? (lovasave g)) @ vs
               (loitems g env (f 3 @ ['blk items] items x [x]) @ 'bad 'bad
-                 body (dlrec g -1 () env () () 0, lobuild g f (vs + pe + body + fz0 g <>f + peep g 'epi epi + lohubz g))))))
+                 body (dlrec g -1 () env () () 0, pin g 'off (max (peep g 'off 0) (peep g 'offhw 0)), lobuild g f (vs + pe + body + fz0 g <>f + peep g 'epi epi + lohubz g))))))
        (pin g 'lowhy ['fn (sig @ (rt . p . va . _) [rt va (map (x \ <>x) params)] 'nosig)
                            (g 'abad)], 'bad))
 

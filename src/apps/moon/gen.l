@@ -16,9 +16,6 @@
            (and r0 r0 r2) (shl r0 24) (or r0 r0 r1))
    ; calls that return twice: what lives across one lives in memory
    twicefns '("setjmp" "_setjmp" "__setjmp" "sigsetjmp" "__sigsetjmp" "savectx" "vfork" "getcontext" "__builtin_setjmp")
-   ; the bytes of params and locals a caller takes on from the statics only -O2's once arm admits:
-   ; their slots stack, so past this a short-reach frame pays at every access
-   oncebud 32
    csx64 '(r11 r12 r13 r14)                         ; x64's borrowable callee-saved r12..r15
    (csx g) (ia32? g ? '(r5 r6) csx64)              ; ..i386's: esi edi
    ; unsigned 64 -> double: cvtsi2sd is signed, so sum the halves (each exact) as hi*2^32 + lo
@@ -193,7 +190,9 @@
    ; code's address as a word's fix. the files: cs callee-saved, lvgp caller-saved gp, ragp and
    ; ragf what the allocator colours, cspool what residency borrows; awid the exclusive loop's
    ; widths, fence a full fence, bar a compiler-only one, nop a padding nop; nobare what a bare fn may not hold;
-   ; adci the carry chain's ops take a literal; passes the passes the target runs past the shared ones
+   ; adci the carry chain's ops take a literal; passes the passes the target runs past the shared ones;
+   ; oncebud the bytes of params and locals a caller takes on from the statics only -O2's once arm
+   ; admits, on a short-reach frame, where a callee's cells live beside the caller's and pay at every access
    tfdef {'args argregs 'park 'r3 'ovb 16 'al 16 'cell 8 'ldk 'f128 'wpart 8 'wkit '(r0 r2) 'wabi '(r0 r1)
           'sgrain 4 'salign 16 'fal 16 'codela 'la 'atomw 16
           'cs ('(r3 r4) + csx64) 'lvgp '(r0 r1 r2 r5 r6 r7 r8 r9 r10) 'ragp '(r0 r1 r2 r5 r6 r7 r8 r9 r10 r3 r11 r12 r13 r14)
@@ -247,19 +246,19 @@
                    'ragf '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f8 f9 f10 f11 f12 f13 f14 f24 f25 f26 f27 f28 f29 f30)}
            't32a {'args argregs-t32 'park 'r12 'ovb 8 'al 8 'nomulh 1 'kit 1 'wlane 1 'wpart 4 'wkit '(r0 r1 r2 r3) 'wabi '(r0 r1 r2 r3)
                   'cs t2cs 'lvgp t2lv 'ragp t2ra 'ragf t2f 'cspool t2pool 'awid '(1 2 4) 'fence t2fence 'bar t2bar 'nop rvnop 'passes t2pass}
-           't16 {'args argregs-t32 'park 'r12 'ovb 12 'al 8 'nomulh 1 'ret4 1 'soft 1   ; lr+fp+r4
+           't16 {'args argregs-t32 'park 'r12 'ovb 12 'al 8 'nomulh 1 'ret4 1 'soft 1 'oncebud 32   ; lr+fp+r4
                  'cs t2cs 'lvgp t2lv 'ragp '(r0 r1 r2 r3 r5 r6) 'ragf () 'awid () 'fence t2fence 'bar t2bar 'nop rvnop
                  'cspool '(r5 r6) 'passes '(t2nx lov6s t16la)}   ; the 16-bit str/ldr reach r0-r7 only, and r7 is fp
-           'i386 {'ovb 8 'al 4 'ldk 'f80 'vaptr 1 'ret4 1   ; its args are -mregparm's
+           'i386 {'ovb 8 'al 4 'ldk 'f80 'vaptr 1 'ret4 1 'oncebud 32   ; its args are -mregparm's
                   'cs '(r3 r4 r5 r6) 'lvgp '(r0 r1 r2) 'ragp '(r0 r1 r2 r5 r6 r3) 'ragf '(f0 f1 f2 f3 f4 f5 f6 f7)
                   'cspool '(r5 r6) 'awid '(1 2 4) 'passes '(kelse tailarm absg pushsv)}   ; ebx ebp esi edi; esi edi, and ebx where nothing parks there (cgfn)
-           'i386m16 {'ovb 8 'al 4 'ldk 'f80 'vaptr 1 'ret4 1
+           'i386m16 {'ovb 8 'al 4 'ldk 'f80 'vaptr 1 'ret4 1 'oncebud 32
                      'cs '(r3 r4 r5 r6) 'lvgp '(r0 r1 r2) 'ragp '(r0 r1 r2 r5 r6 r3) 'ragf '(f0 f1 f2 f3 f4 f5 f6 f7)
                      'cspool '(r5 r6) 'awid '(1 2 4) 'passes '(kelse tailarm absg pushsv)}
            'avr {'args argregs-av 'park 'r7 'ovb 4 'hi1st 1 'al 1 'cell 2 'ldk 'f64
                  'wlane 1 'wvreg 1 'wpart 2 'wkit '(r3 r2 r1 r0) 'wabi '(r3 r2 r1 r0)
                  'sgrain 1 'salign 1 'fal 2 'vaptr 1 'csargs '(r8 r9 r10 r11 r13) 'bret 1 'atomw 1 'codela 'lapm 'split 1
-                 'ptrsx 1 'noshv 1 'subk 1 'nomulh 1 'mul8 1 'nocplx 1 'blkloop 1 'ovfr '(r0 r1)
+                 'ptrsx 1 'noshv 1 'subk 1 'nomulh 1 'mul8 1 'nocplx 1 'blkloop 1 'ovfr '(r0 r1) 'oncebud 32
                  'wdivmod '(__divmodhi4 __udivmodhi4) 'rvf 1 'soft 1 'farjmp 1 'savepush 1 'ovsoft 1 'isr 1 'codefix 'av16pm 'adci 1
                  'cs '(r8 r9 r10 r11 r13 r14 r15 r16) 'lvgp '(r0 r1 r2 r3 r7 r12) 'ragp '(r0 r1 r2 r3 r8 r9 r10 r11 r13 r14 r15 r16)
                  'ragf () 'cspool '(r8 r9 r10 r11 r13 r14 r15 r16) 'awid () 'fence () 'bar [['raw '(0 0)]] 'nop '(raw (0 0)) 'nobare '(raw)
@@ -1367,11 +1366,13 @@
     (!(two? f) ? f
        ((i = up ? (charm? <f ? (fr + <f) (scare 'rv-slot-nonum f)) <f)
           . rvreb >f (i + 1) up fr))
-   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go hottest nearest
-   ; Y, each moved whole, so every reference keeps its place in its slot. any fp it cannot place, an
-   ; overlap, or a reference between slots leaves the frame as laid
+   ; avr reaches only Y+0..63 by a displacement: past 64 bytes of frame its slots go nearest Y by
+   ; references per byte, each moved whole, so every reference keeps its place in its slot. any fp it cannot place
+   ; or a reference between slots leaves the frame as laid; cells that overlap, a block's handed on
+   ; to the next, move as one
    (avperm g fs fr)
-    (: sl (sort (map (s \ [<s <>s]) (g 'slots)))
+    (: (mrg l) (l @ ([a n] . [b m] . u) (b < a + n ? (mrg ([a (max n (b + m - a))] . u)) ([a n] . mrg >l)) _ l)
+       sl (mrg (sort (map (s \ [<s <>s]) (g 'slots))))
        (ref f) (: bp (two? f ? (peep a4base <f -1) -1) up (two? f ? (peep uoff <f -1) -1)
                   (bp >= 0 && up >= 0 && f bp = 'fp && charm? (f up) ? (f up)))
        (odd? f) (two? f && ref f = () && elem 'fp >f && nelem f '((lea fp sp 0) (push fp) (pop fp)))
@@ -1382,7 +1383,7 @@
            && all (f \ (ref f @ () 1 o (o < lo || hi <= o || two? (owner o)))) fs)
        (? !ok fs
           (: cnt (foldl (t \ f \ (ref f @ () t o (owner o @ () t s (pin t <s (peep t <s 0 + 1))))) {} fs)
-             order (map (x \ >x) (sort (map (s \ [(0 - peep cnt <s 0) <s <>s]) sl)))
+             order (map (x \ >x) (sort (map (s \ [(0 - (peep cnt <s 0 / <>s)) <s <>s]) sl)))
              moved (foldl (a \ s \ (a @ [t c] [(pin t <s c) (c + <>s)])) [{} lo] order @ [t _] t)
              (map (f \ (ref f @ () f o (owner o @ () f s (reop f (peep uoff <f -1) (o - <s + peep moved <s 0))))) fs))))
    (rvslots fs fr)
@@ -3513,6 +3514,7 @@
     (pins g
      'off (g 'sspf ? 16 8)      ; the frame cursor: slot -8 = saved r3 (see epi), -16 the canary
      'slots ()                 ; the frame's object map ((off n)..; nslot appends)
+     'offhw 0                  ; the deepest 'off a block reached before handing its cells back
      'fesc ()                  ; escape flag (the sibcall gate reads it)
      'fescv ()                 ; ..a frame address become a value (a musttail call still jumps)
      'lpm ()                   ; lprop's answers: the fn's tree passes are done with them
@@ -3877,14 +3879,16 @@
        (cand nm) (g 'ainl2 @ () (cand0 nm) s9 (peep s9 nm 0 ? (cand0 nm) ()))
        (cand0 nm) (peep memo nm 'no @ c
                     (c @ 'no (acand g nm @ c9 (pin memo nm c9, c9)) c))
-       ; the statics the once arm alone admits that this caller takes: in its text order, while their
-       ; params and locals fit oncebud. chosen before the walk, which may meet sites in any order
-       oks (: (calls x a) (? !(two? x) a (x @ ('call . ('var nm) . r) (calls r (nm . a)) (calls >x (calls <x a))))
+       ; the statics the once arm alone admits that this caller takes: where the target has a oncebud,
+       ; in its text order while their params and locals fit it. chosen before the walk, which may meet
+       ; sites in any order
+       bud (tf g 'oncebud)
+       oks (!bud ? () (: (calls x a) (? !(two? x) a (x @ ('call . ('var nm) . r) (calls r (nm . a)) (calls >x (calls <x a))))
               (bytes nm) (cand nm @ c (two? c ? (foldl (a \ p \ a + tsz g <>p) 0 (<c + c 5)) 0))
               (go l b ok) (? !(two? l) ok
                              (!(peep (g 'once) <l ()) || elem <l ok) (go >l b ok)
-                             (bytes <l @ n (b + n <= oncebud ? (go >l (b + n) (<l . ok)) (go >l b ok))))
-              (go (rev (calls (rf 3) ())) 0 ()))
+                             (bytes <l @ n (b + n <= bud ? (go >l (b + n) (<l . ok)) (go >l b ok))))
+              (go (rev (calls (rf 3) ())) 0 ())))
        crt <(peep (g 'sigs) <>rf ['long ()])
        ; a call's value in its return type: a truth value needs no conversion to an integer type
        (cv e rt) (elem rt '(bool char schar cchar uchar short ushort int uint long ulong) &&
@@ -3915,12 +3919,14 @@
                 (!(peep (g 'ineed) nm () || peep (g 'alw) nm ()) && 3 < #d) ()
                 ; noinstr's no_profile_instrument_function takes always_inline alone, as clang does
                 (elem <>rf (g 'nopro) && !(peep (g 'alw) nm ())) ()
-                (!(peep (g 'once) nm ()) || elem nm oks ? (cand nm) ()))
+                (!bud || !(peep (g 'once) nm ()) || elem nm oks ? (cand nm) ()))
            xh (two? mode && <mode = 'exprh)
            xo (xh || mode = 'expr)
            xi (two? mode && <mode = 'into)             ; ('into v T): the body's returns store to v, cast T when given
            val? (xo || xi || elem mode '(val br))
            pm (two? mode && !xh && !xi)
+           ; a body read by nothing after it lays in a block, so its cells come back at its end
+           (bk l) (abl? g 'inlblk ? l [['blk l]])
            (two? c ?
               (: ps <c body <>c rt <>>c loc (c 3) fr (c 4) dl (c 5) jl (c 6 || jf)
                  one (body @ (('ret e)) (two? e) ())          ; the whole body one `return e`
@@ -4030,7 +4036,8 @@
                              (aelim rb (e \ (? !(two? e) () rv [['expr ['asn ['var rv] e]]] [['expr e]])) 1))
                        (? (el = 'no) ()
                           jl [(pre + hitems el (nm . d)) (mode = 'ret || pm || xi || !jrv ? () ['var jrv])]
-                          (mode = 'ret || pm || xi) [(pre + hitems el (nm . d)) ()]
+                          (mode = 'ret || xi) [(bk (pre + hitems el (nm . d))) ()]
+                          pm [(pre + hitems el (nm . d)) ()]
                           tr1 [(pre + <el) <>el]
                           xo [pre (cv <><rb rt)]
                           (val? && one) (hx <><rb (nm . d) @ r [(pre + <r) (cv <>r rt)])
@@ -4038,10 +4045,11 @@
                              ; one return, the last statement: the value is a decl from it (kprop reads those)
                              rl (rev el)
                              tl (two? rl ? (<rl @ ('expr ('asn ('var ^rv) e)) [e] ()))
-                             st (? !rv el
-                                   (two? tl && nr9 = 1) (rev (['decl [[rv rt <tl]]] . >rl))
-                                   (['decl [[rv rt]]] . el))
-                             [(pre + hitems st (nm . d)) (rv ? ['var rv])])))))))
+                             ; ..unless the body holds an array or a struct, whose cells a block hands back
+                             mem (!(abl? g 'inlblk) && any (p \ arr? <>p || stru? <>p) dl)
+                             (? !rv [(bk (pre + hitems el (nm . d))) ()]
+                                (two? tl && nr9 = 1 && !mem) [(pre + hitems (rev (['decl [[rv rt <tl]]] . >rl)) (nm . d)) ['var rv]]
+                                [(['decl [[rv rt]]] . bk (pre + hitems el (nm . d))) ['var rv]]))))))))
        ; a test that pushes down -> (inv nm as) | (): a call, or its !, to a candidate of many returns
        (pcall c)
         (: pc (c @ ('call ('var nm) as) [0 nm as] ('un 'not ('call ('var nm) as)) [1 nm as]
@@ -4699,9 +4707,13 @@
                  (x @ ('var v) (assoc v kenv @ e (two? e ? <>e x))
                       ('asn . ('var v) . rhs . _) ['asn ['var v] (rd rhs)]
                       (map rd x)))
-       ; top: the body's own list, where an item's writes are counted (a nested one starts with nothing)
+       ; top: the body's own list, where an item's writes are counted (a nested one starts with nothing).
+       ; a block there with no label is entered from above alone: the run goes on through it
        (blk items env ng top)
-        (!(two? items) ? ()
+        (? !(two? items) (pin gs 'end [env ng], ())
+           (top && !(abl? g 'blkrun) && (<items @ ('blk is) !(lab? is) ()))
+            (: in (blk <>(<items) env ng top) o (gs 'end)
+               (['blk in] . blk >items <o <>o top))
            (: it <items
               r (pin sst 'w (), pin sst 'n (), sk it 47)
               ws (sst 'w) wk (sst 'n)
