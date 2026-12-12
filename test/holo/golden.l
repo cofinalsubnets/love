@@ -937,7 +937,7 @@
         [(gas-reg 'a64 'r0 8 0) (gas-reg 'a64 'r9 4 0) (gas-reg 'a64 'r9 4 120) (gas-reg 'a64 'sp 8 0)
          (gas-reg 'rv64 'r0 8 0) (gas-reg 'rv64 'r8 8 0) (gas-reg 't32 'r3 4 0)
          (gas-imm 'a64 3 0) (gas-imm 't32 3 0) (gas-mem 'a64 'r1) (gas-mem 'rv64 'r1)])
-   _ (chk-eq "gas.regname" '(r0 r14 r2 sp () r9 r0 r7 () r5)
+   _ (chk-eq "gas.regname" '(r0 r14 r2 sp () r9 r0 r7 t6 r5)
         [(gas-regname 'x64 "rax") (gas-regname 'x64 "r15") (gas-regname 'x64 "edx") (gas-regname 'x64 "rsp")
          (gas-regname 'x64 "nope") (gas-regname 'a64 "x9") (gas-regname 'a64 "x0") (gas-regname 'rv64 "a7")
          (gas-regname 'rv64 "t6") (gas-regname 't32 "r5")])
@@ -1610,7 +1610,7 @@
       ("rv.addi"     "13854506"          ((add r0 r1 100)))            ; addi a0, a1, 100
       ("rv.subi"     "1385c5f9"          ((sub r0 r1 100)))            ; addi a0, a1, -100 (sub flips)
       ("rv.andi"     "1d89"              ((and r0 r0 7)))              ; andi a0, a0, 7
-      ("rv.addi.big" "b70f0100912f3385f501"     ((add r0 r1 65540)))   ; lui t6,16 ; addiw t6,t6,4 ; add a0,a1,t6
+      ("rv.addi.big" "c16f912f3385f501"         ((add r0 r1 65540)))   ; c.lui t6,16 ; c.addiw t6,4 ; add a0,a1,t6
       ("rv.neg"      "3305a040"          ((neg r0)))                   ; neg a0 (sub a0, x0, a0)
       ("rv.not"      "93c6f6ff"          ((not r3)))                   ; not a3 (xori -1)
       ;; shifts and rotates (no rotate in the base ISA: srli/slli/or through x31)
@@ -1623,7 +1623,7 @@
       ("rv.ld"       "03358800"          ((ld r0 r6 8)))               ; ld a0, 8(a6)
       ("rv.st"       "88e5"              ((st r1 8 r0)))               ; sd a0, 8(a1)
       ("rv.ld.neg"   "03b545ed"          ((ld r0 r1 -300)))            ; ld a0, -300(a1)
-      ("rv.ld.far"   "b7ef0100ae9f03b50f24"     ((ld r0 r1 123456)))   ; lui t6,30 ; add t6,t6,a1 ; ld a0,576(t6)
+      ("rv.ld.far"   "f96fae9f03b50f24"         ((ld r0 r1 123456)))   ; c.lui t6,30 ; c.add t6,a1 ; ld a0,576(t6)
       ("rv.ld1"      "030587ff"          ((ld1 r0 r4 -8)))             ; lb a0, -8(a4) (sign-extends)
       ("rv.ld2"      "83160101"          ((ld2 r3 sp 16)))             ; lh a3, 16(sp)
       ("rv.ld4"      "8328c7f9"          ((ld4 r7 r4 -100)))           ; lw a7, -100(a4)
@@ -1681,14 +1681,14 @@
       ("rv.jmp"      "6f00800013000000"  ((jmp l) (nop) (label l)))              ; j l ; nop
       ("rv.call"     "97000000e780c00013000000" ((call l) (nop) (label l)))      ; auipc ra,0 ; jalr 12(ra) ; nop
       ("rv.jmpr"     "8287"              ((jmpr r5)))                  ; jr a5
-      ("rv.callr"    "e7800600"          ((callr r3)))                 ; jalr a3
+      ("rv.callr"    "8296"              ((callr r3)))                 ; c.jalr a3
       ("rv.grpfn"    "411106e097000000e7800001369582604101828036858280"
                       ((push lr) (call sib) (add r0 r0 r3) (pop lr) (ret) (label sib) (mov r0 r3) (ret)))
       ("rv.la"       "1705000013050501970800009388880041424300"
                       ((la r0 x) (la r7 x) (label x) (raw (65 66 67 0))))        ; auipc+addi pairs: x at +16, +8
       ("rv.ret"      "8280"              ((ret)))                      ; ret (jalr x0, 0(ra))
       ("rv.sys"      "73000000"          ((sys)))                      ; ecall
-      ("rv.trap"     "73001000"          ((trap)))                     ; ebreak
+      ("rv.trap"     "0290"              ((trap)))                     ; c.ebreak
       ;; the system lane: Zicsr, the fences, the privileged returns. every CSR access is one I-form,
       ;; the pseudos writing x0 into the slot they do not name, so all print back as csrrs/csrrw/csrrc
       ("rv.csrr"     "73250030"          ((csrr r0 mstatus)))          ; csrr a0, mstatus

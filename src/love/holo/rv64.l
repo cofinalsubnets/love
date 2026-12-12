@@ -48,6 +48,24 @@
      (map (r \ rvt-i 0x73 (r 1) (r 2) <r)
           '((csrrw 1 (rd csr rs1)) (csrrs 2 (rd csr rs1)) (csrrc 3 (rd csr rs1))
             (csrrwi 5 (rd csr zimm)) (csrrsi 6 (rd csr zimm)) (csrrci 7 (rd csr zimm))))
+     ;; zba, zbb and zbc, as the kernel's alternatives reach them
+     (map (r \ rvt-r (r 1) (r 2) (r 3) '(rd rs1 rs2) (name <r))
+          '(("sh1add" 0x33 2 16) ("sh2add" 0x33 4 16) ("sh3add" 0x33 6 16) ("add.uw" 0x3b 0 4)
+            ("sh1add.uw" 0x3b 2 16) ("sh2add.uw" 0x3b 4 16) ("sh3add.uw" 0x3b 6 16)
+            ("andn" 0x33 7 32) ("orn" 0x33 6 32) ("xnor" 0x33 4 32) ("min" 0x33 4 5) ("minu" 0x33 5 5)
+            ("max" 0x33 6 5) ("maxu" 0x33 7 5) ("rol" 0x33 1 48) ("ror" 0x33 5 48) ("rolw" 0x3b 1 48)
+            ("rorw" 0x3b 5 48) ("clmul" 0x33 1 5) ("clmulr" 0x33 2 5) ("clmulh" 0x33 3 5)))
+     (map (r \ [(name <r) (r 1) 0xfff0707f '(rd rs1)])
+          '(("clz" 0x60001013) ("ctz" 0x60101013) ("cpop" 0x60201013) ("sext.b" 0x60401013)
+            ("sext.h" 0x60501013) ("clzw" 0x6000101b) ("ctzw" 0x6010101b) ("cpopw" 0x6020101b)
+            ("zext.h" 0x0800403b) ("rev8" 0x6b805013) ("orc.b" 0x28705013)))
+     [['rori 0x60005013 0xfc00707f '(rd rs1 sh6)] (rvt-r 0x1b 5 48 '(rd rs1 sh5) 'roriw)
+      [(name "slli.uw") 0x0800101b 0xfc00707f '(rd rs1 sh6)]]
+     ;; zacas's compare-and-swap and zabha's byte and half atomics, aq and rl the same way
+     (catmap (r \ map (w \ [(rvt-sfx <r (w 0)) (r 1 << 27 | w 1 << 12 | 0x2f) 0xf800707f '(aqrl rd rs2 am)])
+                      (r 2))
+             [['amocas 5 [[".b" 0] [".h" 1] [".w" 2] [".d" 3] [".q" 4]]]
+              ['amoswap 1 [[".b" 0] [".h" 1]]] ['amoadd 0 [[".b" 0] [".h" 1]]]])
      ;; the atomics: aq and rl free, the name's suffix
      (catmap (r \ map (w \ [(rvt-sfx <r (w 0)) (r 1 << 27 | w 1 << 12 | 0x2f)
                             (<r = 'lr ? 0xf9f0707f 0xf800707f) ('aqrl . r 2)])
@@ -170,7 +188,8 @@
             'r8 5 'r9 6 'r10 7 'r11 28 'r12 29
             'r13 18 'r14 19 'r15 9
             'r19 20 'r20 21 'r21 22 'r22 23
-            'r23 24 'r24 25 'r25 26 'r26 27}
+            'r23 24 'r24 25 'r25 26 'r26 27
+            'gp 3 'tp 4 't5 30 't6 31}               ; gas's text only: the lowering's own scratches
    (rvn r) (look rv-regs r 'badreg)
    (rv-reg-eq a b) (rvn a = rvn b)
 
@@ -451,7 +470,7 @@
       (: f3 (w >> 12 & 7) rs1 (w >> 15 & 31)
          (f3 < 2 && (w >> 20 & 31 = 0 && (rvc-p? rs1 && rvcb-fits? rel)) ?
             (rvc-word (f3 = 0 ? "c.beqz" "c.bnez") [rs1 0 0]) ()))
-   (rv-shorten bs label rel)
+   (rv-shorten bs label rel nc)
       (#bs @ n
          (? (n < 5) ()
             !(fix? (bs (n - 1))) ()                  ; the jal fixup
@@ -459,11 +478,19 @@
                    | (bs (n - 3) << 16 | bs (n - 2) << 24)))
                (!(w & 127 = 0x63) ? ()                ; after a B-form hop
                   (: base (w & 0x1FFF07F ^ 0x1000)    ; keep rs2/rs1/funct3/op, flip the cond
-                     cb (rv-cbase base rel)
+                     cb (nc ? () (rv-cbase base rel))
                      (rv-first (n - 5) bs
                       + (imm? cb ? [(fix 2 'cb label cb)]
                            [(fix 4 'b13 label base)])))))))
 
+   ;; out of a branch's reach the hop stays, squeezed to c.beqz/c.bnez +6 over the jal, as gas lays it
+   (rv-hopc bs)
+      (#bs @ n
+         (? (n < 5 || !(fix? (bs (n - 1)))) ()
+            (: w (bs (n - 5) | (bs (n - 4) << 8 | (bs (n - 3) << 16 | bs (n - 2) << 24)))
+               f3 (w >> 12 & 7) rs1 (w >> 15 & 31)
+               (w & 127 = 0x63 && (f3 < 2 && (w >> 20 & 31 = 0 && rvc-p? rs1)) ?
+                  (rv-first (n - 5) bs + rvco (f3 = 0 ? "c.beqz" "c.bnez") [rs1 0 6] + [(bs (n - 1))]) ()))))
    (rv-jmp label)  [(fix 4 'j21 label (rv-word 'jal [0 0]))]
    ;; an absolute address from a literal laid inline: auipc d, 0; ld d, 16(d); j .+16; nop;
    ;; the word. 8-aligned behind an (align 8), so the load is aligned, and reach is the whole space
@@ -475,7 +502,11 @@
    (rv-jmpt d tl labs) (rv-jmpr d)
    ;; auipc pairs: aux packs both base words, the auipc low. pc-relative, so la serves lar too
    (rv-pair r lo) (lo * 4294967296 + rv-word 'auipc [r 0])           ; auipc low, its partner high
-   (rv-call label) [(fix 8 'pcrel label (rv-pair 1 (rv-word 'jalr [1 [0 1]])))]
+   ;; a call stays a relocation even to a label of its own section, as gas lays it
+   (rv-call label) [(fix 8 'pcall label (rv-pair 1 (rv-word 'jalr [1 [0 1]])))]
+   ;; gas's pc-relative pair as two fixes, each word and addend aboard: phi20 the auipc, plo12i
+   ;; or plo12s the word after it, which counts from the auipc
+   (rv-afix k w label ad) [(fix 4 k label (w | (ad & 4294967295) << 32))]
    (rv-callr d)    (rvo 'jalr [1 [0 (rvn d)]])
    (rv-la d label) (rvn d @ dn [(fix 8 'pcrel label (rv-pair dn (rv-word 'addi [dn dn 0])))])
 
@@ -555,7 +586,7 @@
           ('div . rv-div) ('rem . rv-rem) ('udiv . rv-udiv) ('urem . rv-urem)
           ('ldx . rv-ldx) ('stx . rv-stx) ('leax . rv-leax)
           ('ldxb . rv-ldxb) ('ldxh . rv-ldxh) ('stxb . rv-stxb)
-          ('call . rv-call) ('la . rv-la) ('lar . rv-la) ('lia . rv-lia)
+          ('call . rv-call) ('afix . rv-afix) ('la . rv-la) ('lar . rv-la) ('lia . rv-lia)
           ('tp . rv-tp)
           ('movsd . rv-fmov) ('movapd . rv-fmov) ('movss . rv-fmov)
           ('addsd . rv-fp3op 'addsd) ('subsd . rv-fp3op 'subsd)
@@ -605,7 +636,9 @@
        rs1 (w >> 15 & 31) rs2 (w >> 20 & 31) f7 (w >> 25 & 127)
        i (rvc-i12 w) s (rvc-s12 w) sh (rs2 | (f7 & 1) << 5)
        (? (op = 0x13)                                                    ; OP-IMM
-           (? (f3 = 0 && (!(rd = 0) && (rs1 = rd && (!(i = 0) && rvc-s6? i))))
+           (? (f3 = 0 && (rs1 = 2 && (rvc-p? rd && (!(i = 0) && rvc-u? i 4 1020))))
+               (rvco "c.addi4spn" [rd 2 i])
+              (f3 = 0 && (!(rd = 0) && (rs1 = rd && (!(i = 0) && rvc-s6? i))))
                (rvco "c.addi" [rd rd i])
               (f3 = 0 && (rd = 2 && (rs1 = 2 && (!(i = 0) && rvc-s16? i))))
                (rvco "c.addi16sp" [2 2 i])
@@ -622,6 +655,21 @@
               (f3 = 7 && (rvc-p? rd && (rs1 = rd && rvc-s6? i)))
                (rvco "c.andi" [rd rd i])
               ())
+          (op = 0x37)                                                    ; lui, a 6-bit signed page
+           (: u (w >> 12) v (u > 524287 ? (u - 1048576) u)
+              (!(rd = 0) && (!(rd = 2) && (!(v = 0) && rvc-s6? v)) ? (rvco "c.lui" [rd u]) ()))
+          ;; add, addw, and, or and xor commute, as gas squeezes them: rs2 may be the one that is rd
+          (op = 0x33 && (elem f3 '(0 4 6 7) && (f7 = 0 && (rs2 = rd && !(rs1 = rd)))))
+           (rvc-walk (w & 0xfe007fff | rs1 << 20 | rd << 15))
+          (op = 0x3b && (f3 = 0 && (f7 = 0 && (rs2 = rd && !(rs1 = rd)))))
+           (rvc-walk (w & 0xfe007fff | rs1 << 20 | rd << 15))
+          (op = 0x3b)                                                    ; OP-32
+           (? (f3 = 0 && (f7 = 0 && (rvc-p? rd && (rs1 = rd && rvc-p? rs2))))
+               (rvco "c.addw" [rd rd rs2])
+              (f3 = 0 && (f7 = 32 && (rvc-p? rd && (rs1 = rd && rvc-p? rs2))))
+               (rvco "c.subw" [rd rd rs2])
+              ())
+          (w = 0x100073) (rvco "c.ebreak" ())
           (op = 0x1b)                                                    ; OP-IMM-32
            (f3 = 0 && (!(rd = 0) && (rs1 = rd && rvc-s6? i)) ?
                (rvco "c.addiw" [rd rd i]) ())
@@ -642,12 +690,20 @@
           (op = 0x03)                                                    ; LOAD
            (? (f3 = 3 && (rs1 = 2 && (!(rd = 0) && rvc-u? i 8 504)))
                (rvco "c.ldsp" [rd [i 2]])
+              (f3 = 2 && (rs1 = 2 && (!(rd = 0) && rvc-u? i 4 252)))
+               (rvco "c.lwsp" [rd [i 2]])
+              (f3 = 2 && (rvc-p? rs1 && (rvc-p? rd && rvc-u? i 4 124)))
+               (rvco "c.lw" [rd [i rs1]])
               (f3 = 3 && (rvc-p? rs1 && (rvc-p? rd && rvc-u? i 8 248)))
                (rvco "c.ld" [rd [i rs1]])
               ())
           (op = 0x23)                                                    ; store
            (? (f3 = 3 && (rs1 = 2 && rvc-u? s 8 504))
                (rvco "c.sdsp" [rs2 [s 2]])
+              (f3 = 2 && (rs1 = 2 && rvc-u? s 4 252))
+               (rvco "c.swsp" [rs2 [s 2]])
+              (f3 = 2 && (rvc-p? rs1 && (rvc-p? rs2 && rvc-u? s 4 124)))
+               (rvco "c.sw" [rs2 [s rs1]])
               (f3 = 3 && (rvc-p? rs1 && (rvc-p? rs2 && rvc-u? s 8 248)))
                (rvco "c.sd" [rs2 [s rs1]])
               ())
@@ -664,8 +720,9 @@
                (rvco "c.fsd" [rs2 [s rs1]])
               ())
           (op = 0x67)                                                    ; jalr
-           (f3 = 0 && (rd = 0 && (!(rs1 = 0) && i = 0)) ?
-               (rvco "c.jr" [0 [0 rs1]]) ())                            ; ret too
+           (? (f3 = 0 && (rd = 0 && (!(rs1 = 0) && i = 0))) (rvco "c.jr" [0 [0 rs1]])   ; ret too
+              (f3 = 0 && (rd = 1 && (!(rs1 = 0) && i = 0))) (rvco "c.jalr" [1 [0 rs1]])
+              ())
           ()))
 
    ;; word by word through a chunk: plain bytes come four to an instruction, a fixup is one
@@ -683,6 +740,7 @@
    (rv-lower ins) (lower-via @ f
                      (? !(lit? f) (scare 'holo-bake-stale 'lower-via)
                         (<ins = 'raw) (f rv-emitters ins)       ; raw is never squeezed
+                        (<ins = 'asis) (f rv-emitters (ins 1))  ; ..nor what gas lays under norvc
                         (rvc-squeeze (f rv-emitters ins))))
 
    ;; pcrel: hi20 into aux's low word (the auipc), lo12 into its high word, hi rounded for a signed lo
@@ -691,7 +749,7 @@
          (? (kind = 'j21)
             (rb >= -1048576 && rb <= 1048575 ? 0 (scare 'rv-jal-range rb),
              le32 (aux | rve-op 'j rb))
-            (kind = 'pcrel)
+            (kind = 'pcrel || kind = 'pcall)
             (: lo (rv-lo12 rb) hi ((rb - lo) // 4096)
                (hi >= -524288 && hi <= 524287 ? 0 (scare 'rv-pcrel-range rb),
                 le32 (aux % 4294967296 | rve-op 'u20 hi) + le32 (aux // 4294967296 | rve-op 'i12 lo)))
@@ -705,6 +763,11 @@
             (rvcb-fits? rb ? 0 (scare 'rv-cb-range rb),
              le16 (aux | rvce-op 'cb rb))
             (kind = 'abs64) (le64 (target + aux))
+            (elem kind '(phi20 plo12i plo12s))
+            (: w (afix-w aux) v (target + afix-ad aux - (kind = 'phi20 ? site (site - 4))) lo (rv-lo12 v)
+               (kind @ 'phi20 (le32 (w | rve-op 'u20 ((v - lo) // 4096)))
+                       'plo12i (le32 (w | rve-op 'i12 lo))
+                       (le32 (w | rv-fb lo 11 5 25 | rv-fb lo 4 0 7))))
             ; -fno-pie's absolute pair: lui's hi20, then an I or S type's lo12
             (kind = 'hi20) (le32 (aux & 4095 | rve-op 'u20 ((target - rv-lo12 target) // 4096)))
             (kind = 'lo12i) (le32 (aux & 1048575 | rve-op 'i12 (rv-lo12 target)))
@@ -713,12 +776,17 @@
 
    ;; the linker's door. rela: bs holds the base words (two for pcrel). () past the field's reach
    (rv-refix kind bs target site width)
-    (: (w i) (bs i + (bs (i + 1) << 8) + (bs (i + 2) << 16) + (bs (i + 3) << 24))
+    (: (w i) (bs i + (bs (i + 1) << 8) + (width = 2 ? 0 (bs (i + 2) << 16) + (bs (i + 3) << 24)))
        rb (target - site) hi ((rb - rv-lo12 rb) // 4096)
+       ; a jump's or branch's field may hold its offset already, as gas fills one it relocates
+       w0 (kind @ 'j21 (w 0 & 4095) 'b13 (w 0 & 0x1fff07f) 'cj (w 0 & 0xe003) 'cb (w 0 & 0xe383) _ (w 0))
        (? (kind = 'j21 && !(-1048576 <= rb <= 1048575)) ()
-          (kind = 'pcrel && !(-524288 <= hi <= 524287)) ()
+          (kind = 'b13 && !(rvb-fits? rb)) ()
+          (kind = 'cj && !(rvj-fits? rb)) ()
+          (kind = 'cb && !(rvcb-fits? rb)) ()
+          (elem kind '(pcrel pcall phi20 plo12i plo12s) && !(-524288 <= hi <= 524287)) ()
           (kind = 'hi20 && !(-524288 <= (target - rv-lo12 target) // 4096 <= 524287)) ()
-          (rv-patch kind target site width (kind = 'pcrel ? (w 0 + w 4 * 4294967296) (w 0)))))
+          (rv-patch kind target site width (elem kind '(pcrel pcall) ? (w 0 + w 4 * 4294967296) w0))))
 
    rv {}
    rv32 {}
@@ -726,21 +794,25 @@
     pin rv 'patch rv-patch,
     pin rv 'refix rv-refix,
    ;; a br's prefix before the hop is plain bytes, so its element count is its byte count
-    pin rv 'short (\ ins c rel
+    pin rv 'short (\ ins0 c rel
+      (: nc (<ins0 = 'asis) ins (nc ? (ins0 1) ins0)
       (? (<ins = 'jmp)
          (? (#c != 1) ()                 ; the chunk is the lone jal
             !(fix? <c) ()
             (fix-k <c != 'j21) ()
-            (rvj-fits? rel) [(fix 2 'cj (ins 1) (rvc-word "c.j" [0 0]))]
-            ())
+            (nc || !(rvj-fits? rel)) ()
+            [(fix 2 'cj (ins 1) (rvc-word "c.j" [0 0]))])
          (<ins != 'br) ()
          (#c - 5 @ pre
-            (pre < 0 || !(rvb-fits? (rel - pre)) ? ()
-               (rv-shorten c (ins 2) (rel - pre)))))),
+            (? (pre < 0) ()
+               !(rvb-fits? (rel - pre)) (nc ? () (rv-hopc c))
+               (rv-shorten c (ins 2) (rel - pre) nc)))))),
    ;; c.nop pads: at 2 mod 4 a torn wide nop would read as a 32-bit opcode
     pin rv 'nop '(1 0),
-   ;; for the rvc fuzz test only
-    pin rv 'parts {'rvc-of rvc-of 'rv-patch rv-patch 'rv-cbase rv-cbase},
+   ;; relaxed as gas's passes run, so a .s lays as gas lays it
+    pin rv 'gasrelax 1,
+   ;; for the rvc fuzz test, and gas's squeeze of a table word and its .insn registers
+    pin rv 'parts {'rvc-of rvc-of 'rv-patch rv-patch 'rv-cbase rv-cbase 'rvn rvn},
     defbackend 'rv64 rv,
    ;; rv32 (rv32imac, ILP32): the same lowering at a 4-byte word. no rv32 word is one of the
    ;; W, ld/sd or OP-32 forms, so rvc-of squeezes none into an rv64-only C form

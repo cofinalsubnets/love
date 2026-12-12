@@ -16,10 +16,10 @@
      (0 = stage-settle 0 0 1)),
     ; the law the three branches exist for, over a spread rather than by cases
     (test
-     (: (row c t r) (stage-settle c t r @ t2 (sl-in? c t2 r && 0 <= t2)))
+     (: (row c t r) (stage-settle c t r @ t2 (sl-in? c t2 r && 0 <= t2))
       (foldl (a \ c \ foldl (a2 \ t \ foldl (a3 \ r \ a3 && row c t r) a2 [1 2 3 7 24])
                             a ^30)
-             1 ^30)),
+             1 ^30))),
 
 ; --- text: rows from home, each erased first, the status on its own row, the cursor last ---
     (test
