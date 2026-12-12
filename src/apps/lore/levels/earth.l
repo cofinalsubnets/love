@@ -480,6 +480,9 @@
 (: lidblue (texture 8 8 0.3 '((fill (rgb 0.12 0.24 0.55)))))
 (: lidgreen (texture 8 8 0.3 '((fill (rgb 0.16 0.45 0.2)))))
 (: lidyellow (texture 8 8 0.3 '((fill (rgb 0.85 0.7 0.12)))))
+(: bustub (texture 8 8 0.3 '((fill (grey 0.32)) (noise 2 0.08))))
+; ..its drop ceiling, washable tiles on a 0.6 metre grid
+(: kitchceil (texture 64 64 1.2 '((fill (grey 0.88)) (noise 1 0.04) (dots 4 4 0.5 (shade 0.93)) (grid 32 32 1 (grey 0.62)))))
 (: binlid (texture 8 8 0.3 '((fill (rgb 0.7 0.74 0.76)) (noise 2 0.05))))
 (: maple (texture 32 32 0.8 '((fill (rgb 0.8 0.64 0.42)) (grain 8 1 1 10 (shade 0.9)) (noise 4 0.08))))
 (: kraft (texture 8 8 0.3 '((fill (rgb 0.66 0.52 0.34)) (noise 2 0.1))))
@@ -496,9 +499,9 @@
 (: (rk R p) [(R 0 + p 0 * R 2 + p 2 * R 4) (p 1) (R 1 + p 0 * R 3 + p 2 * R 5)])
 (: (rbox R a b) (: p (rk R a) q (rk R b) (box (map (j \ min (p j) (q j)) ^3) (map (j \ max (p j) (q j)) ^3))))
 (: (rrod R a b r n t) (rod (rk R a) (rk R b) r n t))
-; ..wire shelving in R, len by dep: its posts to top, and a shelf of wire at each y
-(: (wire-rack R len dep ys top)
-   [(map (q \ rrod R [(q 0) 8 (q 1)] [(q 0) top (q 1)] 0.012 4 steelk) [[0 0] [len 0] [0 dep] [len dep]])
+; ..wire shelving in R, len by dep: its posts from bot to top, and a shelf of wire at each y
+(: (wire-rack R len dep bot ys top)
+   [(map (q \ rrod R [(q 0) bot (q 1)] [(q 0) top (q 1)] 0.012 4 steelk) [[0 0] [len 0] [0 dep] [len dep]])
     (map (y \ [(rrod R [0 y 0] [len y 0] 0.008 4 steelk) (rrod R [0 y dep] [len y dep] 0.008 4 steelk)
                (map (j \ rrod R [(0.05 + 0.17 * j) y 0] [(0.05 + 0.17 * j) y dep] 0.005 4 steelk) ^(int (len / 0.17)))])
          ys)])
@@ -1140,64 +1143,76 @@
   (glow (decal [-39.25 9.25 12.565] [0 0 1] [0 1 0] 0.34 0.24 regscreen))
   (glow (decal [-39.25 9.25 12.495] [0 0 -1] [0 1 0] 0.34 0.24 cashscreen))
   ; ..behind it the kitchen: along the west wall the range, a tilt skillet and the ovens
-  ; under one hood, and a sandwich station by the counter; an island; along the east wall
-  ; from the hand sink a rack of tins, a pastry table, a rack of stores and a counter over
-  ; fridges; then a row of reach-in fridges across it, a way round their east end, and
-  ; behind them the dish pit; a doorway in the east wall to the corridor, a hand sink by it
-  (skin {'floor quarry 'walls whitetile 'ceiling whitetile} (room [-44.5 8 1.5] [-36.5 12 12]))
+  ; under one hood, and a sandwich station by the counter; an island over fridges; along the
+  ; east wall from the hand sink a rack of tins, a pastry table under shelves, a rack of
+  ; stores and a counter over fridges; then a row of reach-in fridges across it, racks along
+  ; their backs, a way round their east end, and behind them the dish pit; a doorway in the
+  ; east wall to the corridor off their aisle, a hand sink north of it
+  (skin {'floor quarry 'walls whitetile 'ceiling kitchceil} (room [-42.5 8 2.85] [-36.5 12 12]))
   ; ..the counter's back in boards and the hot bar's in steel, laid after the room that
   ; would carve them
-  (whole (skin {'all counterwood} (solid (box [-44.5 8 11.96] [-36.5 8.95 12]))))
+  (whole (skin {'all counterwood} (solid (box [-42.5 8 11.96] [-36.5 8.95 12]))))
   (whole (skin {'all steelk} (solid (box [-42 8.95 11.96] [-40 9.2 12]))))
-  (across (strip-light [-40.5 12 10.3]))
-  (across (strip-light [-40.5 12 7.2]))
-  (across (strip-light [-40.5 12 3.4]))
+  (map (q \ troffer (strip-light [(q 0) 12 (q 1)])) [[-40.5 9.6] [-38.7 9.6] [-39.9 6.6] [-39.9 4.2]])
   ; ..the range, four burners by two, its two ovens under them, a handle along each and its
   ; knobs along the front; the hood over it, the skillet and the ovens
-  (whole (skin {'walls steelk 'floor (laid burners 0 [0.1 0])} (solid (box [-44.5 8 6.8] [-43.7 8.9 8.4]))))
-  (map (z \ [(whole (skin {'all darkmetal} (solid (box [-43.7 8.12 z] [-43.68 8.68 (z + 0.72)]))))
-             (rod [-43.64 8.62 (z + 0.06)] [-43.64 8.62 (z + 0.66)] 0.012 6 steelk)])
+  (whole (skin {'walls steelk 'floor (laid burners 0 [0.1 0])} (solid (box [-42.5 8 6.8] [-41.7 8.9 8.4]))))
+  (map (z \ [(whole (skin {'all darkmetal} (solid (box [-41.7 8.12 z] [-41.68 8.68 (z + 0.72)]))))
+             (rod [-41.64 8.62 (z + 0.06)] [-41.64 8.62 (z + 0.66)] 0.012 6 steelk)])
        [6.86 7.62])
-  (map (j \ rod [-43.7 8.8 (6.9 + 0.2 * j)] [-43.65 8.8 (6.9 + 0.2 * j)] 0.022 8 darkmetal) ^8)
-  (whole (skin {'all steelk} (cut [-43.2 10.95 6.7] [-43.2 10.95 10.7] [-43.55 10.7 6.7] (solid (box [-44.5 10.7 6.7] [-43.2 11.4 10.7])))))
+  (map (j \ rod [-41.7 8.8 (6.9 + 0.2 * j)] [-41.65 8.8 (6.9 + 0.2 * j)] 0.022 8 darkmetal) ^8)
+  (whole (skin {'all steelk} (cut [-41.2 10.95 6.7] [-41.2 10.95 10.7] [-41.55 10.7 6.7] (solid (box [-42.5 10.7 6.7] [-41.2 11.4 10.7])))))
   ; ..the tilt skillet: its pan on a leg and its column, the lid up against the wall, the
   ; hand wheel that tips it on the column's face and a lip to pour from
-  (whole (skin {'all steelk} (solid (box [-44.45 8 9.3] [-43.75 9.05 9.6]))))
-  (whole (skin {'all darkmetal} (solid (box [-43.75 8.9 9.33] [-43.74 9.02 9.57]))))
-  (rod [-43.75 8.6 9.45] [-43.7 8.6 9.45] 0.13 12 darkmetal)
-  (rod [-43.7 8.7 9.45] [-43.62 8.7 9.45] 0.014 6 steelk)
-  (whole (skin {'all steelk} (solid (box [-44.45 8.5 8.5] [-43.75 8.95 9.28]))))
-  (whole (skin {'all steelk} (air (box [-44.38 8.6 8.57] [-43.82 8.95 9.21]))))
-  (whole (skin {'all steelk} (solid (box [-43.75 8.88 8.8] [-43.68 8.95 8.98]))))
-  (map (x \ rod [x 8 8.56] [x 8.5 8.56] 0.025 6 steelk) [-44.38 -43.82])
-  (whole (skin {'all steelk} (solid (box [-44.5 8.95 8.5] [-44.46 9.75 9.28]))))
-  (rod [-44.43 9.65 8.7] [-44.43 9.65 9.08] 0.014 6 steelk)
+  (whole (skin {'all steelk} (solid (box [-42.45 8 9.3] [-41.75 9.05 9.6]))))
+  (whole (skin {'all darkmetal} (solid (box [-41.75 8.9 9.33] [-41.74 9.02 9.57]))))
+  (rod [-41.75 8.6 9.45] [-41.7 8.6 9.45] 0.13 12 darkmetal)
+  (rod [-41.7 8.7 9.45] [-41.62 8.7 9.45] 0.014 6 steelk)
+  (whole (skin {'all steelk} (solid (box [-42.45 8.5 8.5] [-41.75 8.95 9.28]))))
+  (whole (skin {'all steelk} (air (box [-42.38 8.6 8.57] [-41.82 8.95 9.21]))))
+  (whole (skin {'all steelk} (solid (box [-41.75 8.88 8.8] [-41.68 8.95 8.98]))))
+  (map (x \ rod [x 8 8.56] [x 8.5 8.56] 0.025 6 steelk) [-42.38 -41.82])
+  (whole (skin {'all steelk} (solid (box [-42.5 8.95 8.5] [-42.46 9.75 9.28]))))
+  (rod [-42.43 9.65 8.7] [-42.43 9.65 9.08] 0.014 6 steelk)
   ; ..the ovens stacked on their stand: each a dark door, its window and handle, and its
   ; controls in a panel at the side
-  (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.3 (q 1)] 0.02 6 steelk) [[-44.4 9.77] [-43.65 9.77] [-44.4 10.62] [-43.65 10.62]])
-  (whole (skin {'all steelk} (solid (box [-44.45 8.12 9.72] [-43.6 8.15 10.67]))))
-  (map (y \ [(whole (skin {'all steelk} (solid (box [-44.5 y 9.7] [-43.55 (y + 0.8) 10.7]))))
-             (whole (skin {'all darkmetal} (solid (box [-43.55 (y + 0.08) 9.77] [-43.53 (y + 0.72) 10.37]))))
-             (whole (skin {'all cabglass} (solid (box [-43.53 (y + 0.25) 9.85] [-43.525 (y + 0.58) 10.29]))))
-             (rod [-43.47 (y + 0.66) 9.82] [-43.47 (y + 0.66) 10.32] 0.012 6 steelk)
-             (whole (skin {'all darkmetal} (solid (box [-43.55 (y + 0.08) 10.42] [-43.535 (y + 0.72) 10.65]))))
-             (rod [-43.535 (y + 0.55) 10.535] [-43.5 (y + 0.55) 10.535] 0.028 8 steelk)
-             (rod [-43.535 (y + 0.33) 10.535] [-43.5 (y + 0.33) 10.535] 0.028 8 steelk)])
+  (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.3 (q 1)] 0.02 6 steelk) [[-42.4 9.77] [-41.65 9.77] [-42.4 10.62] [-41.65 10.62]])
+  (whole (skin {'all steelk} (solid (box [-42.45 8.12 9.72] [-41.6 8.15 10.67]))))
+  (map (y \ [(whole (skin {'all steelk} (solid (box [-42.5 y 9.7] [-41.55 (y + 0.8) 10.7]))))
+             (whole (skin {'all darkmetal} (solid (box [-41.55 (y + 0.08) 9.77] [-41.53 (y + 0.72) 10.37]))))
+             (whole (skin {'all cabglass} (solid (box [-41.53 (y + 0.25) 9.85] [-41.525 (y + 0.58) 10.29]))))
+             (rod [-41.47 (y + 0.66) 9.82] [-41.47 (y + 0.66) 10.32] 0.012 6 steelk)
+             (whole (skin {'all darkmetal} (solid (box [-41.55 (y + 0.08) 10.42] [-41.535 (y + 0.72) 10.65]))))
+             (rod [-41.535 (y + 0.55) 10.535] [-41.5 (y + 0.55) 10.535] 0.028 8 steelk)
+             (rod [-41.535 (y + 0.33) 10.535] [-41.5 (y + 0.33) 10.535] 0.028 8 steelk)])
        [8.3 9.1])
   ; ..the sandwich station by the counter: a cold cabinet, its board along the front, two
   ; rows of fillings in their pans behind and the lid over them up against the wall
-  (whole (skin {'all steelk} (solid (box [-44.5 8 10.8] [-43.75 8.86 11.95]))))
-  (whole (skin {'all darkmetal} (solid (box [-43.75 8 10.8] [-43.74 8.14 11.95]))))
-  (whole (skin {'all darkmetal} (solid (box [-43.75 8.18 11.37] [-43.74 8.82 11.38]))))
-  (map (z \ rod [-43.71 8.4 z] [-43.71 8.75 z] 0.012 6 steelk) [11.3 11.45])
-  (whole (skin {'all tubwhite} (solid (box [-44 8.86 10.82] [-43.75 8.88 11.93]))))
-  (whole (skin {'all steelk} (solid (box [-44.5 8.86 10.8] [-44 8.96 11.95]))))
+  (whole (skin {'all steelk} (solid (box [-42.5 8 10.8] [-41.75 8.86 11.95]))))
+  (whole (skin {'all darkmetal} (solid (box [-41.75 8 10.8] [-41.74 8.14 11.95]))))
+  (whole (skin {'all darkmetal} (solid (box [-41.75 8.18 11.37] [-41.74 8.82 11.38]))))
+  (map (z \ rod [-41.71 8.4 z] [-41.71 8.75 z] 0.012 6 steelk) [11.3 11.45])
+  (whole (skin {'all tubwhite} (solid (box [-42 8.86 10.82] [-41.75 8.88 11.93]))))
+  (whole (skin {'all steelk} (solid (box [-42.5 8.86 10.8] [-42 8.96 11.95]))))
   (map (k \ (: r (k // 6) c (k % 6)
              (whole (skin {'all ([lettuce tomato cheese onion ham olive] ((k + 3 * r) % 6))}
-                          (solid (box [(-44.45 + 0.21 * r) 8.96 (10.84 + 0.185 * c)] [(-44.27 + 0.21 * r) 8.965 (11.0 + 0.185 * c)]))))))
+                          (solid (box [(-42.45 + 0.21 * r) 8.96 (10.84 + 0.185 * c)] [(-42.27 + 0.21 * r) 8.965 (11.0 + 0.185 * c)]))))))
        ^12)
-  (whole (skin {'all steelk} (solid (box [-44.5 8.96 10.8] [-44.47 9.42 11.95]))))
-  (whole (skin {'all steelk} (solid (box [-41.6 8 8.4] [-39.6 8.9 10.2]))))
+  (whole (skin {'all steelk} (solid (box [-42.5 8.96 10.8] [-42.47 9.42 11.95]))))
+  ; ..the island: a worktop over three fridge doors to the line, a board on it, and over it
+  ; two shelves on posts, squeeze bottles and a tub on the lower and bowls on the upper
+  (whole (skin {'all steelk} (solid (box [-40.3 8 8.2] [-39.1 8.86 10.4]))))
+  (whole (skin {'all steelk} (solid (box [-40.35 8.86 8.18] [-39.05 8.92 10.42]))))
+  (whole (skin {'all darkmetal} (solid (box [-40.31 8 8.2] [-40.3 8.12 10.4]))))
+  (map (z \ whole (skin {'all darkmetal} (solid (box [-40.31 8.16 z] [-40.3 8.82 (z + 0.01)])))) [8.93 9.66])
+  (map (z \ rod [-40.34 8.74 z] [-40.34 8.74 (z + 0.5)] 0.012 6 steelk) [8.31 9.05 9.78])
+  (whole (skin {'all tubwhite} (solid (box [-40.15 8.92 8.6] [-39.6 8.935 9.15]))))
+  (map (z \ rod [-39.7 8.92 z] [-39.7 9.95 z] 0.015 6 steelk) [8.3 10.3])
+  (map (y \ whole (skin {'all steelk} (solid (box [-40.0 y 8.22] [-39.4 (y + 0.03) 10.38])))) [9.45 9.9])
+  (map (j \ rod [-39.7 9.48 (8.45 + 0.1 * j)] [-39.7 9.68 (8.45 + 0.1 * j)] 0.03 8 ([lidred lidyellow tubwhite] (j % 3))) ^8)
+  (whole (skin {'all tubwhite} (solid (box [-39.85 9.48 9.4] [-39.55 9.7 9.75]))))
+  (whole (skin {'all lidblue} (solid (box [-39.86 9.7 9.39] [-39.54 9.72 9.76]))))
+  (map (z \ [(rod [-39.7 9.93 z] [-39.7 10.0 z] 0.15 12 steelk) (rod [-39.7 10.0 z] [-39.7 10.05 z] 0.11 12 steelk)]) [8.6 9.0 9.9])
   ; ..the fridges, three of two doors each, their fronts to the prep side: a seam down each,
   ; a handle by it either side, a grille along the foot and a plate along the top
   (map (x \ [(whole (skin {'all steelk} (solid (box [x 8 5.2] [(x + 1.58) 10 6]))))
@@ -1206,44 +1221,53 @@
              (whole (skin {'all darkmetal} (solid (box [x 9.84 6] [(x + 1.58) 10 6.015]))))
              (rod [(x + 0.7) 8.75 6.05] [(x + 0.7) 9.45 6.05] 0.012 6 steelk)
              (rod [(x + 0.88) 8.75 6.05] [(x + 0.88) 9.45 6.05] 0.012 6 steelk)])
-       [-44.5 -42.9 -41.3])
-  ; ..the dish pit: a sink of three basins on legs under a splash, each its gooseneck tap and
-  ; two handles and its tailpiece into a pipe that drops from the middle, clear of the drain
-  ; standing up out of the floor; a pre-rinse spray on its spring by the drainboard, the
-  ; machine and its table
-  (whole (skin {'all steelk} (solid (box [-44 8.55 1.5] [-41 8.9 2.2]))))
-  (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.55 (q 1)] 0.02 6 steelk) [[-43.95 1.56] [-41.05 1.56] [-43.95 2.14] [-41.05 2.14]])
-  (map (j \ rod [(-43.5 + j) 8.55 1.87] [(-43.5 + j) 8.45 1.87] 0.03 8 steelk) ^3)
-  (rod [-43.53 8.45 1.87] [-41.47 8.45 1.87] 0.035 8 steelk)
-  (rod [-42.5 8.45 1.87] [-42.5 8.36 1.87] 0.035 8 steelk)
-  (standpipe -42.5 1.87 0.07 8.2)
-  (whole (skin {'all steelk} (solid (box [-44 8.9 1.5] [-40.5 9.45 1.56]))))
-  (repeat 3 [1 0 0] [(whole (skin {'all steelk} (air (box [-43.9 8.62 1.62] [-43.1 8.9 2.12]))))
-                     (rod [-43.5 8.9 1.62] [-43.5 9.32 1.62] 0.014 6 steelk)
-                     (rod [-43.5 9.32 1.62] [-43.5 9.32 1.86] 0.012 6 steelk)
-                     (rod [-43.5 9.32 1.86] [-43.5 9.22 1.86] 0.012 6 steelk)
-                     (rod [-43.62 9.05 1.58] [-43.62 9.05 1.66] 0.015 6 steelk)
-                     (rod [-43.38 9.05 1.58] [-43.38 9.05 1.66] 0.015 6 steelk)])
-  (whole (skin {'all steelk} (solid (box [-41 8.86 1.5] [-40.6 8.9 2.2]))))
-  (rod [-41.2 8.9 1.65] [-41.2 10.05 1.65] 0.014 6 steelk)
-  (rod [-41.2 10.05 1.65] [-41.2 10.05 1.9] 0.01 6 steelk)
-  (rod [-41.2 10.05 1.9] [-41.2 9.65 1.9] 0.022 6 darkmetal)
-  (rod [-41.2 9.65 1.9] [-41.2 9.5 1.9] 0.03 6 steelk)
-  (whole (skin {'all steelk} (solid (box [-40.5 8 1.5] [-39.6 10 2.3]))))
-  (whole (skin {'all darkmetal} (solid (box [-40.45 8.95 2.3] [-39.65 9.85 2.31]))))
-  (rod [-40.35 9.8 2.35] [-39.75 9.8 2.35] 0.012 6 steelk)
-  (whole (skin {'all steelk} (solid (box [-39.6 8 1.5] [-38 8.9 2.2]))))
-  ; ..knives on a magnet strip on the west wall by the sink
-  (whole (skin {'all darkmetal} (solid (box [-44.5 9.36 2.0] [-44.47 9.41 2.85]))))
-  (map (j \ (: z (2.06 + 0.11 * j) l ([0.22 0.16 0.26 0.12 0.2 0.24 0.14] j)
-             [(whole (skin {'all steelk} (solid (box [-44.47 (9.38 - l) z] [-44.465 9.4 (z + 0.035)]))))
-              (whole (skin {'all darkmetal} (solid (box [-44.475 9.4 (z + 0.005)] [-44.455 9.52 (z + 0.03)]))))]))
+       [-42.5 -40.92 -39.34])
+  ; ..the dish pit along the back wall: by the west wall a dishwasher under the counter, a
+  ; small rack drying on it; the sink of three basins on legs under a splash, each its
+  ; gooseneck tap and two handles and its tailpiece into a pipe that drops from the middle,
+  ; clear of the drain standing up out of the floor; the pre-rinse spray on its spring at
+  ; its east end, the grease trap under it; and east of it a short counter. down the aisle
+  ; from the doorway, knives on a magnet strip on the west wall
+  (whole (skin {'all steelk} (solid (box [-42.45 8 2.85] [-41.85 8.86 3.55]))))
+  (whole (skin {'all darkmetal} (solid (box [-42.4 8.15 3.55] [-41.9 8.8 3.56]))))
+  (rod [-42.35 8.72 3.6] [-41.95 8.72 3.6] 0.012 6 steelk)
+  (whole (skin {'all steelk} (solid (box [-42.5 8.86 2.85] [-41.8 8.9 3.55]))))
+  (wire-rack [-42.42 3.47 1 0 0 -1] 0.55 0.5 8.9 [8.93 9.22] 9.45)
+  (map (x \ whole (skin {'all tubwhite} (solid (box [x 8.94 3.05] [(x + 0.15) 9.06 3.25])))) [-42.37 -42.18 -41.99])
+  (map (q \ whole (skin {'all (q 1)} (solid (box [-42.37 9.23 (q 0)] [-41.9 9.43 ((q 0) + 0.02)])))) [[3.07 steelk] [3.21 lidgreen] [3.35 tubwhite]])
+  (whole (skin {'all steelk} (solid (box [-41.8 8.55 2.85] [-39.1 8.9 3.55]))))
+  (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.55 (q 1)] 0.02 6 steelk) [[-41.75 2.91] [-39.15 2.91] [-41.75 3.49] [-39.15 3.49]])
+  (map (j \ rod [(-41.325 + 0.9 * j) 8.55 3.22] [(-41.325 + 0.9 * j) 8.45 3.22] 0.03 8 steelk) ^3)
+  (rod [-41.355 8.45 3.22] [-39.495 8.45 3.22] 0.035 8 steelk)
+  (rod [-40.425 8.45 3.22] [-40.425 8.36 3.22] 0.035 8 steelk)
+  (standpipe -40.425 3.22 0.07 8.2)
+  (whole (skin {'all steelk} (solid (box [-42.5 8.9 2.85] [-38.1 9.45 2.91]))))
+  (repeat 3 [0.9 0 0] [(whole (skin {'all steelk} (air (box [-41.7 8.62 2.97] [-40.95 8.9 3.47]))))
+                       (rod [-41.325 8.9 2.97] [-41.325 9.32 2.97] 0.014 6 steelk)
+                       (rod [-41.325 9.32 2.97] [-41.325 9.32 3.21] 0.012 6 steelk)
+                       (rod [-41.325 9.32 3.21] [-41.325 9.22 3.21] 0.012 6 steelk)
+                       (rod [-41.445 9.05 2.93] [-41.445 9.05 3.01] 0.015 6 steelk)
+                       (rod [-41.205 9.05 2.93] [-41.205 9.05 3.01] 0.015 6 steelk)])
+  (rod [-39.2 8.9 2.93] [-39.2 10.05 2.93] 0.014 6 steelk)
+  (rod [-39.2 10.05 2.93] [-39.2 10.05 3.2] 0.01 6 steelk)
+  (rod [-39.2 10.05 3.2] [-39.2 9.65 3.2] 0.022 6 darkmetal)
+  (rod [-39.2 9.65 3.2] [-39.2 9.5 3.2] 0.03 6 steelk)
+  (whole (skin {'all steelk} (solid (box [-41.6 8 2.97] [-40.8 8.32 3.45]))))
+  (whole (skin {'all darkmetal} (solid (box [-41.62 8.32 2.95] [-40.78 8.34 3.47]))))
+  (map (x \ rod [x 8.34 3.21] [x 8.38 3.21] 0.025 6 steelk) [-41.5 -40.9])
+  (rod [-40.95 8.2 2.97] [-40.95 8.2 2.85] 0.035 8 steelk)
+  (whole (skin {'all steelk} (solid (box [-39.1 8.86 2.85] [-38.1 8.9 3.55]))))
+  (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.86 (q 1)] 0.02 6 steelk) [[-39.05 2.91] [-38.15 2.91] [-39.05 3.49] [-38.15 3.49]])
+  (whole (skin {'all darkmetal} (solid (box [-42.5 9.36 3.75] [-42.47 9.41 4.6]))))
+  (map (j \ (: z (3.81 + 0.11 * j) l ([0.22 0.16 0.26 0.12 0.2 0.24 0.14] j)
+             [(whole (skin {'all steelk} (solid (box [-42.47 (9.38 - l) z] [-42.465 9.4 (z + 0.035)]))))
+              (whole (skin {'all darkmetal} (solid (box [-42.475 9.4 (z + 0.005)] [-42.455 9.52 (z + 0.03)]))))]))
        ^7)
-  ; ..the drying rack along the fridges' backs: four wire shelves on their posts, and on
-  ; them stockpots and nested hotel pans, pans on edge, lidded tubs, bowls upturned and
-  ; cutting boards on edge; ladles hung from the top shelf's front
-  (: D [-44.4 4.75 1 0 0 1]
-     [(wire-rack D 1.75 0.4 [8.3 8.85 9.4 9.95] 10.1)
+  ; ..racks along the fridges' backs, end to end. the first: stockpots and nested hotel
+  ; pans, pans on edge, lidded tubs, bowls upturned and cutting boards on edge, ladles
+  ; hung from the top shelf's front
+  (: D [-42.45 4.75 1 0 0 1]
+     [(wire-rack D 1.75 0.4 8 [8.3 8.85 9.4 9.95] 10.1)
       (map (u \ [(rrod D [u 8.31 0.2] [u 8.63 0.2] 0.16 12 steelk) (rrod D [(u - 0.19) 8.58 0.2] [(u + 0.19) 8.58 0.2] 0.012 4 steelk)]) [0.23 0.65])
       (whole (skin {'all steelk} (solid (rbox D [0.95 8.31 0.03] [1.67 8.46 0.37]))))
       (map (k \ whole (skin {'all darkmetal} (solid (rbox D [0.94 (8.34 + 0.035 * k) -0.02] [1.68 (8.35 + 0.035 * k) 0.38])))) ^4)
@@ -1256,10 +1280,33 @@
       (map (j \ whole (skin {'all ([tubwhite lidgreen lidred lidyellow lidblue] j)} (solid (rbox D [(1.0 + 0.13 * j) 9.96 0.05] [(1.02 + 0.13 * j) 10.4 0.35])))) ^5)
       (map (j \ [(rrod D [(0.15 + 0.25 * j) 9.94 -0.03] [(0.15 + 0.25 * j) 9.7 -0.03] 0.006 4 steelk)
                  (rrod D [(0.15 + 0.25 * j) 9.7 -0.03] [(0.15 + 0.25 * j) 9.64 -0.03] 0.04 10 steelk)]) ^6)])
+  ; ..the second: bus tubs, nested tubs, hotel pans and cases of paper
+  (wire-rack [-40.65 4.75 1 0 0 1] 1.4 0.4 8 [8.3 8.85 9.4 9.95] 10.1)
+  (map (x \ [(whole (skin {'all bustub} (solid (box [x 8.31 4.8] [(x + 0.6) 8.62 5.12]))))
+             (map (k \ whole (skin {'all darkmetal} (solid (box [(x - 0.005) (8.4 + 0.1 * k) 4.795] [(x + 0.605) (8.41 + 0.1 * k) 5.125])))) ^3)])
+       [-40.6 -39.93])
+  (map (x \ [(whole (skin {'all tubwhite} (solid (box [x 8.86 4.8] [(x + 0.36) 9.2 5.12]))))
+             (map (k \ whole (skin {'all binlid} (solid (box [(x - 0.005) (8.92 + 0.07 * k) 4.795] [(x + 0.365) (8.93 + 0.07 * k) 5.125])))) ^4)])
+       [-40.6 -40.15 -39.7])
+  (map (x \ [(whole (skin {'all steelk} (solid (box [x 9.41 4.8] [(x + 0.6) 9.56 5.12]))))
+             (map (k \ whole (skin {'all darkmetal} (solid (box [(x - 0.01) (9.44 + 0.035 * k) 4.79] [(x + 0.61) (9.45 + 0.035 * k) 5.13])))) ^4)])
+       [-40.6 -39.93])
+  (map (x \ whole (skin {'all kraft} (solid (box [x 9.96 4.79] [(x + 0.42) 10.26 5.12])))) [-40.6 -40.13 -39.7])
+  ; ..the third, at the fridges' end: cases of towels, cleaners, cloths and a bucket, tubs
+  (wire-rack [-39.2 4.75 1 0 0 1] 1.42 0.4 8 [8.3 8.85 9.4 9.95] 10.1)
+  (map (x \ whole (skin {'all kraft} (solid (box [x 8.31 4.79] [(x + 0.62) 8.7 5.12])))) [-39.15 -38.47])
+  (map (j \ (: x (-39.08 + 0.17 * j) [(rod [x 8.86 4.95] [x 9.12 4.95] 0.04 8 ([lidblue lidgreen lidyellow lidred] (j % 4)))
+                                      (rod [x 9.12 4.95] [x 9.18 4.95] 0.015 6 tubwhite)]))
+       ^8)
+  (map (k \ whole (skin {'all ([tubwhite lidblue] (k % 2))} (solid (box [-39.1 (9.41 + 0.04 * k) 4.82] [-38.7 (9.45 + 0.04 * k) 5.1])))) ^5)
+  (rod [-38.3 9.41 4.95] [-38.3 9.68 4.95] 0.14 12 lidred)
+  (map (q \ (: x (q 0) h (9.96 + q 1) [(whole (skin {'all tubwhite} (solid (box [x 9.96 4.8] [(x + 0.36) h 5.1]))))
+                                     (whole (skin {'all (q 2)} (solid (box [(x - 0.01) h 4.79] [(x + 0.37) (h + 0.02) 5.11]))))]))
+       [[-39.1 0.2 lidgreen] [-38.65 0.26 lidblue] [-38.2 0.18 lidred]])
   ; ..black mats where the cooks and the dishwasher stand
   (map (q \ whole (skin {'all kitchmat} (solid (box [(q 0) 8 (q 1)] [(q 2) 8.015 (q 3)]))))
-       [[-43.6 6.85 -42.8 9.65] [-43.65 10.8 -42.95 11.9] [-44 2.25 -40.6 3.05] [-40.5 2.35 -39.6 3.1] [-37.45 6.9 -36.98 7.6]])
-  ; ..the hand sink on the east wall by the doorway, its soap and its towels over it, its
+       [[-41.6 6.85 -40.8 9.65] [-41.65 10.8 -40.95 11.9] [-42.45 3.62 -39.15 4.45] [-37.45 6.9 -36.98 7.6] [-38.05 7.7 -37.3 11.9]])
+  ; ..the hand sink on the east wall north of the doorway, its soap and its towels over it, its
   ; drain dropping clear into one standing up from the floor
   (whole (skin {'all steelk} (solid (box [-36.95 8.72 6.95] [-36.5 8.95 7.55]))))
   (whole (skin {'all steelk} (air (box [-36.88 8.78 7.02] [-36.58 8.95 7.48]))))
@@ -1271,7 +1318,7 @@
   (whole (skin {'all darkmetal} (solid (box [-36.6 9.3 7.1] [-36.5 9.5 7.25]))))
   (whole (skin {'all steelk} (solid (box [-36.64 9.55 7.3] [-36.5 9.9 7.62]))))
   ; ..north of it a rack of sheet trays and muffin tins
-  (wire-rack [-37.25 7.7 0 1 1 0] 0.6 0.7 [8.15 8.6 9.05 9.5 9.95] 10.1)
+  (wire-rack [-37.25 7.7 0 1 1 0] 0.6 0.7 8 [8.15 8.6 9.05 9.5 9.95] 10.1)
   (map (y \ [(whole (skin {'all steelk} (solid (box [-37.2 (y + 0.01) 7.75] [-36.55 (y + 0.13) 8.25]))))
              (map (k \ whole (skin {'all darkmetal} (solid (box [-37.21 (y + 0.025 + 0.02 * k) 7.74] [-36.54 (y + 0.03 + 0.02 * k) 8.26])))) ^6)])
        [8.15 8.6 9.95])
@@ -1279,18 +1326,32 @@
                       (map (k \ whole (skin {'all darkmetal} (solid (box [(q 0) (y + 0.035 + 0.03 * k) 7.735] [(q 1) (y + 0.04 + 0.03 * k) 8.105])))) ^4)])
                 [[-37.17 -36.9] [-36.9 -36.63]])
        [9.05 9.5])
-  ; ..the pastry table, its maple top on steel legs, a rolling pin on it and three bins of
-  ; flour under it on their casters
-  (whole (skin {'all maple} (solid (box [-37.25 8.84 8.4] [-36.5 8.92 9.9]))))
+  ; ..the pastry table, its maple top on steel legs, a stand mixer and a rolling pin on it,
+  ; three bins of flour under it on their casters, and two shelves over it on the wall:
+  ; bowls and a scale, and lidded tubs
+  (whole (skin {'all (laid maple 90 [0 0])} (solid (box [-37.25 8.84 8.4] [-36.5 8.92 9.9]))))
   (map (q \ rod [(q 0) 8 (q 1)] [(q 0) 8.84 (q 1)] 0.02 6 steelk) [[-37.2 8.45] [-36.55 8.45] [-37.2 9.85] [-36.55 9.85]])
   (map (z \ [(whole (skin {'all tubwhite} (solid (box [-37.18 8.06 z] [-36.56 8.66 (z + 0.42)]))))
              (whole (skin {'all binlid} (solid (box [-37.19 8.66 (z - 0.01)] [-36.55 8.7 (z + 0.43)]))))
              (map (x \ rod [x 8 (z + 0.06)] [x 8.06 (z + 0.06)] 0.03 6 darkmetal) [-37.1 -36.64])])
        [8.47 8.94 9.41])
-  (rod [-36.85 8.955 8.75] [-36.85 8.955 9.2] 0.035 10 maple)
-  (rod [-36.85 8.955 8.62] [-36.85 8.955 9.33] 0.014 6 maple)
+  (rod [-36.95 8.955 9.1] [-36.95 8.955 9.55] 0.035 10 maple)
+  (rod [-36.95 8.955 8.97] [-36.95 8.955 9.68] 0.014 6 maple)
+  (whole (skin {'all lidred} (solid (box [-37 8.92 8.48] [-36.6 8.97 8.68]))))
+  (whole (skin {'all lidred} (solid (box [-36.72 8.97 8.51] [-36.6 9.38 8.65]))))
+  (whole (skin {'all lidred} (solid (box [-37.08 9.26 8.51] [-36.6 9.4 8.65]))))
+  (rod [-36.92 8.97 8.58] [-36.92 9.18 8.58] 0.1 12 steelk)
+  (map (y \ [(whole (skin {'all steelk} (solid (box [-36.85 y 8.45] [-36.5 (y + 0.03) 9.85]))))
+             (map (z \ whole (skin {'all darkmetal} (solid (box [-36.54 (y - 0.15) z] [-36.5 y (z + 0.03)])))) [8.55 9.72])])
+       [9.55 10.05])
+  (map (z \ [(rod [-36.68 9.58 z] [-36.68 9.66 z] 0.14 12 steelk) (rod [-36.68 9.66 z] [-36.68 9.71 z] 0.1 12 steelk)]) [8.65 9.0])
+  (whole (skin {'all steelk} (solid (box [-36.8 9.58 9.35] [-36.55 9.63 9.7]))))
+  (whole (skin {'all darkmetal} (solid (box [-36.81 9.59 9.42] [-36.8 9.62 9.55]))))
+  (map (q \ (: z (q 0) h (10.08 + q 1) [(whole (skin {'all tubwhite} (solid (box [-36.8 10.08 z] [-36.55 h (z + 0.3)]))))
+                                      (whole (skin {'all (q 2)} (solid (box [-36.81 h (z - 0.01)] [-36.54 (h + 0.02) (z + 0.31)]))))]))
+       [[8.5 0.2 lidgreen] [8.95 0.26 lidred] [9.4 0.16 lidyellow]])
   ; ..a rack of stores: sacks, lidded tubs, jars and bulk tubs
-  (wire-rack [-37.25 10 0 1 1 0] 0.9 0.65 [8.15 8.7 9.25 9.8] 10)
+  (wire-rack [-37.25 10 0 1 1 0] 0.9 0.65 8 [8.15 8.7 9.25 9.8] 10)
   (whole (skin {'all kraft} (solid (box [-37.17 8.16 10.05] [-36.68 8.48 10.43]))))
   (whole (skin {'all kraft} (solid (box [-37.15 8.16 10.47] [-36.7 8.42 10.85]))))
   (map (q \ (: z (q 0) h (8.71 + q 1) [(whole (skin {'all tubwhite} (solid (box [-37.17 8.71 z] [-36.75 h (z + 0.36)]))))
@@ -1300,21 +1361,23 @@
              [(rod [x 9.26 z] [x (9.26 + h) z] 0.055 10 tubwhite) (rod [x (9.26 + h) z] [x (9.29 + h) z] 0.058 10 ([lidred lidgreen lidyellow lidblue] (k % 4)))]))
        ^8)
   (map (z \ [(rod [-36.92 9.81 z] [-36.92 10.05 z] 0.16 12 tubwhite) (rod [-36.92 10.05 z] [-36.92 10.08 z] 0.165 12 lidyellow)]) [10.2 10.65])
-  ; ..and a counter over fridges by the front counter, a stand mixer on it
+  ; ..and a counter over fridges by the front counter
   (whole (skin {'all steelk} (solid (box [-37.25 8 11] [-36.5 8.86 11.95]))))
   (whole (skin {'all steelk} (solid (box [-37.3 8.86 10.98] [-36.5 8.92 11.96]))))
   (whole (skin {'all darkmetal} (solid (box [-37.26 8 11] [-37.25 8.12 11.95]))))
   (whole (skin {'all darkmetal} (solid (box [-37.26 8.16 11.47] [-37.25 8.82 11.48]))))
   (map (z \ rod [-37.29 8.74 z] [-37.29 8.74 (z + 0.34)] 0.012 6 steelk) [11.07 11.54])
-  (whole (skin {'all lidred} (solid (box [-37 8.92 11.2] [-36.6 8.97 11.4]))))
-  (whole (skin {'all lidred} (solid (box [-36.72 8.97 11.23] [-36.6 9.38 11.37]))))
-  (whole (skin {'all lidred} (solid (box [-37.08 9.26 11.23] [-36.6 9.4 11.37]))))
-  (rod [-36.92 8.97 11.3] [-36.92 9.18 11.3] 0.1 12 steelk)
-  ; ..the doorway to the corridor, its jambs and head the corridor's
-  (skin {'walls shopwall} (air (box [-36.5 8 5.6] [-36.2 10.2 6.7])))
+  ; ..the doorway to the corridor at the end of the dish pit's aisle, its jambs and head the
+  ; corridor's, each faced in one
+  ; panel lit at its corners, the kitchen's light and the corridor's meeting smoothly across
+  (skin {'walls shopwall} (air (box [-36.5 8 3.6] [-36.2 10.2 4.7])))
+  (decal [-36.35 9.1 3.603] [0 0 1] [0 1 0] 0.3 2.2 shopwall)
+  (decal [-36.35 9.1 4.697] [0 0 -1] [0 1 0] 0.3 2.2 shopwall)
+  (decal [-36.35 10.197 4.15] [0 -1 0] [0 0 1] 0.3 1.1 shopwall)
   ; ..the corridor east of it, north from the doorway, on its east wall a heavy door into
   ; the walk-in and at its end a door by hand out onto the shop floor, signed for the staff
-  (skin {'walls shopwall} (room [-36.2 8 5] [-34.8 10.6 11.8]))
+  (skin {'walls shopwall} (room [-36.2 8 3.45] [-34.8 10.6 11.8]))
+  (bulb [-35.5 10.45 4.4] (rgb 1 0.92 0.8))
   (bulb [-35.5 10.45 7.7] (rgb 1 0.92 0.8))
   (bulb [-35.5 10.45 10.9] (rgb 1 0.92 0.8))
   (by-hand (door [-35.5 8 11.9] 0.9 2.1))
