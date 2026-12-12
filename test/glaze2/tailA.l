@@ -34,4 +34,6 @@
    trailer (catmap (n \ [['label n] '(ret)]) '(vlo_apply vlo_late vlo_truth vlo_clos vlo_capset vlo_def))
    passes (getenv "G2TAIL" = "nm" ? '(nm) ())
    (g2tail r) (: g (tctx 'x64)  a (tailA g passes (stub g r))
-     (a == 'bad ? 'bad (peep (asm 'x64 (a + trailer)) 'bytes () @ () 'bad x [#a (#x - 6)]))))
+     (a == 'bad ? 'bad (peep (asm 'x64 (a + trailer)) 'bytes () @ () 'bad x [#a (#x - 6)])))
+   ; the hook's frame, till frame.l pins its own
+   _ (pin (cite 'glaze2) 'frame g2tail))
