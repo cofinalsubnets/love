@@ -499,6 +499,14 @@
                   (pos % 4096 = 0 && pos >> 12 <= 4095) (a6o mn [(ax 31) (ax an) (aim (pos >> 12)) ['sh 'lsl 12]])
                   (a64-li 'r17 b + a64-cmp a 'r17)))))                      ; past imm12, through x17
 
+   (a64-cmp4 a b)                                           ; the low words alone: subs wzr, wa, wb
+      (rn a @ an
+         (reg? b ? (a6o 'subs [(aw 31) (aw an) (aw (rn b))])
+            (: pos (b < 0 ? -b b) mn (b < 0 ? 'adds 'subs)
+               (? (pos <= 4095) (a6o mn [(aw 31) (aw an) (aim pos)])
+                  (pos % 4096 = 0 && pos >> 12 <= 4095) (a6o mn [(aw 31) (aw an) (aim (pos >> 12)) ['sh 'lsl 12]])
+                  (a64-li 'r17 b + a64-cmp4 a 'r17)))))
+
    (a64-mulh d a b) (a6o 'smulh (axs [d a b]))
    (a64-umulh d a b) (a6o 'umulh (axs [d a b]))
    (a64-imul d a b)                                         ; madd d, a, b, xzr
@@ -975,7 +983,7 @@
    (a64-udf imm) (imm >= 0 && imm <= 65535 ? 0 (scare 'a64-exc-imm imm), a6o 'udf [(aim imm)])
 
    a64-emitters (emsof
-        [('li . a64-li) ('mov . a64-mov) ('cmp . a64-cmp) ('imul . a64-imul)
+        [('li . a64-li) ('mov . a64-mov) ('cmp . a64-cmp) ('cmp4 . a64-cmp4) ('imul . a64-imul)
           ('ld . a64-ld) ('st . a64-st)
           ('ld1 . a64-ld1) ('ld2 . a64-ld2) ('ld4 . a64-ld4)
           ('st1 . a64-st1) ('st2 . a64-st2) ('st4 . a64-st4)

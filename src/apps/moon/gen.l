@@ -216,14 +216,14 @@
    t2bar [['raw '(0 191)]]
    rvnop '(raw (19 0 0 0))
    t2pass '(twmv t2nx t2pm nmlsr)                          ; thumb's short branches keep kelse and tailarm off
-   tfacts {'x64 {'ldk 'f80 'kit 1 'wlane 1 'wvreg 1 'wabi '(r0 r2) 'ovfr '(r0 r1) 'passes '(kelse tailarm jmpm fldop nmhoist)}
+   tfacts {'x64 {'ldk 'f80 'kit 1 'wlane 1 'wvreg 1 'wabi '(r0 r2) 'ovfr '(r0 r1) 'passes '(kelse tailarm jmpm fldop nmhoist cmp4)}
            'a64 {'args argregs-a64 'park 'r15 'ovb 32 'kit 1 'wlane 1 'wvreg 1   ; x15, 2x16
                  'cs '(r19 r20 r21 r22 r23 r24 r25 r26 r27 r28) 'lvgp '(r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15)
                  'ragp '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28)
                  'ragf '(f0 f1 f2 f3 f4 f5 f6 f7 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31)
                  'cspool '(r19 r20 r21 r22 r23 r24 r25 r26 r27 r28)
                  'fence [['raw '(191 59 3 213)]] 'bar [['raw '(31 32 3 213)]] 'nop '(raw (31 32 3 213))
-                 'passes '(kelse tailarm a64sp twmv frrec nmhoist)}
+                 'passes '(kelse tailarm a64sp twmv frrec nmhoist cmp4)}
            'rv64 {'args argregs-a64 'park 'r12 'ovb 32 'kit 1 'wlane 1 'wvreg 1 'rvf 1   ; a0..a7 onto r0..r7; t4
                   'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf rvf64 'cspool rvpool 'awid '(4 8) 'fence rvfence 'bar rvbar 'nop rvnop}
            ; wasm's r16..r18 are riscv's gp tp and flag scratch: plain locals there
@@ -1175,7 +1175,7 @@
        _ (arm '(la laa lapool lapm) (g \ f \ [() [<>f] 1]))
        _ (arm '(set) (g \ f \ [() [<>>f] 1]))
        _ (arm '(cmov) (g \ f \ [[<>>f <>>>f] [<>>f] 1]))
-       _ (arm '(cmp cmpc test cmpb) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
+       _ (arm '(cmp cmpc test cmpb cmp4) (g \ f \ [(rg1 <>f + rg1 <>>f) () ()]))
        ; avr's byte ops (nm.l nmbyte): the low byte alone, the high one no reader takes
        _ (arm '(addb subb andb orb xorb mulb) (g \ f \ [(rg1 <>>f + rg1 <>>>f) [<>f] 1]))
        _ (arm '(lib) (g \ f \ [() [<>f] 1]))
