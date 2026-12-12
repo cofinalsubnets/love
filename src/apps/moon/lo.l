@@ -1109,7 +1109,7 @@
    ; where no other of its stores lands, when the fill reads nothing of the frame and calls
    ; nothing that might
    (lozfill g off span fs)
-    (: sw {'st 8 'stsd 8 'st4 4 'stss 4 'st2 2 'st1 1}
+    (: sw {'st (wsize g) 'stsd 8 'st4 4 'stss 4 'st2 2 'st1 1}   ; a store's bytes: st is a word
        (st? f) (two? f && peep sw <f 0 > 0 && f 1 = 'r4 && cint? (f 2))
        (rd? f) (two? f && (elem <f '(call callr asm fix) || !(st? f) && elem 'r4 >f))
        ; a register holding 0: each form that writes it, by raops, an li of 0, a copy of such a register, or its own extend
