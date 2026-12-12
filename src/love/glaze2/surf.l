@@ -11,6 +11,7 @@
    (csurf mk nm y) (: (go e) (csurf mk nm e) (y @
      ['const v] (csq v)
      ['quote v] ['\ v]
+     ['fold v h] (mk == 1 ? (csq v) (go h))                 ; the head fold chose, marked; as written, plain
      ['local b] (cbkind b == 'cell ? (smk mk scr [(nm b) ['\ (cbname b)]]) (nm b))
      ['global n v] n
      ['late n] n
