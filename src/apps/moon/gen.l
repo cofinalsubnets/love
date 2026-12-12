@@ -5566,12 +5566,12 @@
            ; lay one body -> the noms it still names; a refusal parks in 'genfail (the first cause stands)
            (lay1 nm)
             (: f (fnix nm)
-               _ (pins g 'undecl () 'nolane () 'arity ())   ; fresh per fn: the refusal's pins name this fn's cause
+               _ (pins g 'undecl () 'nolane () 'arity () 'cerr ())   ; fresh per fn: the refusal's pins name this fn's cause
                r (mprof 'fn (_ \ cgfn g f))
                (bad? r ?
                   (: u (g 'undecl)      ; an undeclared id was named
                      nl (g 'nolane)     ; a deliberate refusal named its missing lane
-                     ar (g 'arity)      ; a direct call disagreeing with its own prototype
+                     ar (g 'arity @ () (g 'cerr) a a)   ; a direct call disagreeing with its own prototype, or a C error
                      (gripe? (g 'genfail) ? 0
                         (pin g 'genfail
                              (? u (gripe () () () "undeclared '\(u)' (in \(nm))")

@@ -862,6 +862,8 @@
    (lovpin g env e) (e @ ['var nm] (lovar g env nm @ ['v r _] (g 'lopins r) _ ()) _ ())
    ; a refusal, its first cause kept for lorefuse
    (lono g why) (g 'lowhy @ () (pin g 'lowhy why, 'bad) _ 'bad)
+   ; a refusal C itself makes, said in C's words rather than as a missing lane
+   (locerr g why) (g 'cerr @ () (pin g 'cerr why, lono g 'cerr) _ (lono g 'cerr))
    ; the member at 0 of a scalar's type, else of its size -> its name | ()
    (lounm g ty vt)
     (: fs (filter (f \ f 1 = 0 && losv? (f 2)) <(peep (g 'stag) <>ty 0))
@@ -887,6 +889,10 @@
            (('vaarg . _) || 'vaarg) "va_arg of this type"
            ['atomic _] "atomic operation of this kind"
            ['call nm] (string? nm ? nm (show nm))
+           ['retas vt rt] "\(show vt) returned as \(show rt)"
+           ['bfunit n] "bit-field in a \(n)-byte unit"
+           'case "case range compare at this width"
+           () "lowering (cause unnamed)"
            ['level nm] "\(nm) past level 0"
            (('wide _) || ('cast 'u128 _)) "__int128 here"
            _ (show why))
@@ -925,13 +931,15 @@
               (lorv g ['b [(wty g) r ()] fl off a] @ l
                  (lotr g (lorv g ['b [(wty g) r ()] fh (off + 8) a]) 'ullong @ h
                     (lobf9v g bt (lobin g '| l (lobfk g 'shl h nl) ()) @ [t d f2] [t d (fs + f2)]))))
-          ; a bitfield: its unit, then two shifts (sar signed, shr unsigned; a bool never sign-extends)
+          ; a bitfield: its unit, then two shifts (sar signed, shr unsigned; a bool never sign-extends);
+          ; a unit up to two words as their pair, shifted within its width
           (['b [_ r fs] bt off a] && wsize g < tsz g bt)
-           (: w (bt 3)
-              (lobfwld g bt r off @ [ul uh fu]
-                 (lopshk g 'shl 'ullong (fs + fu) ul uh (64 - (bt 2 + w)) @ [_ [sl sh] f2]
-                    (lopshk g (usg? <>bt ? 'shr 'sar) 'ullong f2 sl sh (64 - w) @ [_ [l h] f3]
-                       (lobfwv g bt l h f3)))))
+           (: w (bt 3) pt (lobfpt g bt) nb (16 * wsize g)
+              (? !pt (lono g ['bfunit (tsz g bt)])
+                 (lobfwld g bt r off @ [ul uh fu]
+                    (lopshk g 'shl pt (fs + fu) ul uh (nb - (bt 2 + w)) @ [_ [sl sh] f2]
+                       (lopshk g (usg? <>bt ? 'shr 'sar) pt f2 sl sh (nb - w) @ [_ [l h] f3]
+                          (lobfwv g bt l h f3))))))
           ['b [_ r fs] bt off a]
            (: uty <>bt bitoff <>>bt width <>>>bt hi (8 * wsize g - (bitoff + width)) lo (8 * wsize g - width)
               (lobfld g bt r off a @ [_ t f2]
@@ -947,16 +955,20 @@
        [[(stop g <>bt) b off u]])
    ; what a packed unit's chunks may assume: v6-M, xtensa, mips and riscv take no word off its alignment
    (lobfal g a) (a ? a (v6m? g || xt? g || mp? g || rvm? g && mal? g ? 1 8))
-   ; a unit past the word, as two: 8 bytes as its type says, or a packed one's chunks
+   ; a unit past the word, as two: as its type says, or a packed one's chunks
    (lobfwld g bt b off)
-    (bfpk? bt
-     ? (mp? g ? (tsz g bt @ n (loga g b (off + n - 4) 4 (lobfal g ()) @ [_ l fl] (loga g b off (n - 4) (lobfal g ()) @ [_ h fh] [l h (fl + fh)])))
-          (loga g b off 4 (lobfal g ()) @ [_ l fl] (loga g b (off + 4) (tsz g bt - 4) (lobfal g ()) @ [_ h fh] [l h (fl + fh)])))
-     (lomk g @ l (lomk g @ h [l h [['ld l b (plo g off)] ['ld h b (phi g off)]]])))
+    (: d (wsize g)
+       (bfpk? bt
+        ? (mp? g ? (tsz g bt @ n (loga g b (off + n - d) d (lobfal g ()) @ [_ l fl] (loga g b off (n - d) (lobfal g ()) @ [_ h fh] [l h (fl + fh)])))
+             (loga g b off d (lobfal g ()) @ [_ l fl] (loga g b (off + d) (tsz g bt - d) (lobfal g ()) @ [_ h fh] [l h (fl + fh)])))
+        (lomk g @ l (lomk g @ h [l h [['ld l b (plo g off)] ['ld h b (phi g off)]]]))))
    (lobfwst g bt b off l h)
-    (? (bfpk? bt && mp? g) (tsz g bt @ n (lostu g b (off + n - 4) 4 (lobfal g ()) l + lostu g b off (n - 4) (lobfal g ()) h))
-       (bfpk? bt) (lostu g b off 4 (lobfal g ()) l + lostu g b (off + 4) (tsz g bt - 4) (lobfal g ()) h)
-       [['st b (plo g off) l] ['st b (phi g off) h]])
+    (: d (wsize g)
+       (? (bfpk? bt && mp? g) (tsz g bt @ n (lostu g b (off + n - d) d (lobfal g ()) l + lostu g b off (n - d) (lobfal g ()) h))
+          (bfpk? bt) (lostu g b off d (lobfal g ()) l + lostu g b (off + d) (tsz g bt - d) (lobfal g ()) h)
+          [['st b (plo g off) l] ['st b (phi g off) h]]))
+   ; the unsigned pair of words a unit up to two words rides in: a 32-bit target's long long, avr's long | ()
+   (lobfpt g bt) ((wsize g < 4 ? 'ulong 'ullong) @ t (pair? g t && tsz g bt <= tsz g t ? t ()))
    ; a field over nine bytes, as the field in the first eight, the one in the last, and the first's width
    ; ..big-endian, its shift o counted from the ninth byte's bottom: the eight bytes' low bits, the
    ; ninth's top ones, and the ninth's width
@@ -1033,16 +1045,19 @@
                        (lost g ['b [(wty g) b ()] fh (off + 8) a] (lobfk g 'shr c nl) @ [f2 _]
                           (lobf9v g bt c @ [t d f3] [(vfs u + f1 + f2 + f3) [t d ()]]))))))
           (['b [_ b _] bt off a] && wsize g < tsz g bt)
-           (: w (bt 3) wm ((1 << w) - 1) fm (wm << bt 2) (lo32 x) (x % 4294967296) (hi32 x) (x // 4294967296)
-              (lotr g v 'ullong @ [_ [cl ch] fs]
-                 (lomk g @ k (lomk g @ ml (lomk g @ mh
-                    (lopshk g 'shl 'ullong () ml mh (bt 2) @ [_ [sl sh] f2]
-                       (lobfwld g bt b off @ [ul uh fu]
-                          ((usg? <>bt ? (lopshk g 'shr 'ullong () ml mh 0) (lopshk g 'shl 'ullong () ml mh (64 - w) @ [_ [tl th] f3] (lopshk g 'sar 'ullong f3 tl th (64 - w)))) @ [_ [al ah] f4]
-                             [(fs + [['mov ml cl] ['li k (lo32 wm)] ['and ml ml k] ['mov mh ch] ['li k (hi32 wm)] ['and mh mh k]] + f2 + fu +
-                               [['li k (4294967295 - lo32 fm)] ['and ul ul k] ['li k (4294967295 - hi32 fm)] ['and uh uh k]
-                                ['or ul ul sl] ['or uh uh sh]] + lobfwst g bt b off ul uh + f4)
-                              (lobfwv g bt al ah ())]))))))))
+           (: w (bt 3) wm ((1 << w) - 1) fm (wm << bt 2) pt (lobfpt g bt) nb (16 * wsize g)
+              hw (1 << (8 * wsize g)) (lw x) (x % hw) (hiw x) (x // hw)
+              (? !pt (lono g ['bfunit (tsz g bt)])
+                 (lotr g v pt @ [_ [cl ch] fs]
+                    (lomk g @ k (lomk g @ ml (lomk g @ mh
+                       (lopshk g 'shl pt () ml mh (bt 2) @ [_ [sl sh] f2]
+                          (lobfwld g bt b off @ [ul uh fu]
+                             ((usg? <>bt ? (lopshk g 'shr pt () ml mh 0) (lopshk g 'shl pt () ml mh (nb - w) @ [_ [tl th] f3] (lopshk g 'sar pt f3 tl th (nb - w)))) @ [_ [al ah] f4]
+                                [(fs + [['mov ml cl] ['li k (lw wm)] ['and ml ml k] ['mov mh ch] ['li k (hiw wm)] ['and mh mh k]] + f2 + fu +
+                                  [['li k (hw - 1 - lw fm)] ['and ul ul k] ['li k (hw - 1 - hiw fm)] ['and uh uh k]
+                                   ['or ul ul sl] ['or uh uh sh]] + lobfwst g bt b off ul uh + f4)
+                                 (lobfwv g bt al ah ())])))))
+                    _ (lono g ['bfunit (tsz g bt)])))))
           ['b [_ b _] bt off a]
            (: uty <>bt bitoff <>>bt width <>>>bt mask ((1 << width) - 1) cmask (0 - (mask << bitoff) - 1)
               (lotr g v (pair? g uty ? (uwty g) uty) @ [_ c fs]
@@ -2654,7 +2669,7 @@
                 cv (? (!sp && tf g 'split && stru? rt && !(losr? g rt) && (e @ ('call . _) 1 _ ()))
                        (: ws (lowords g rt) _ (pin g 'lowant ws) v (lox g env e) _ (pin g 'lowant ()) v))
                 (? sp (lowmv (lorav (lopcs g rt)) sp + epj)
-                   ((cv != () ? cv (lox g env (losv? rt && wval? g (lopeek g env e) || gcplx? rt ? ['cast rt e] e))) @ 'bad 'bad
+                   ((cv != () ? cv (lox g env (losv? rt && (lopeek g env e @ t (wval? g t || x9? g t)) || gcplx? rt ? ['cast rt e] e))) @ 'bad 'bad
                    [_ ('wd . ws) f9] (f9 + lowmv (lorav (lopcs g rt)) ws + epj)
                    ([_ _ fs] && rt = 'void) (fs + epj)
                    ; an int's upper half is the caller's to extend; lp64 has it leave sign-extended, unsigned too
@@ -2687,6 +2702,7 @@
                                               [fs ()] pcs @
                                         [f2 ws] (f2 + catmap (i \ lorgmv [(rs i) (ws i)]) ^#pcs + epj)))
                                  h (fs + locopya g r h 0 (tsz g rt) (tal g vt) + [['mov 'r0 h]] + epj))
+                   [vt _ _] (lono g ['retas vt rt])
                    'bad)))
             ; a block's cells come back at its end, the frame kept to the deepest any block reached
             ['blk items]
@@ -2811,28 +2827,31 @@
    (loswitch g env ce body)
     (lox g env ce @ ([ty r fs] && losc? ty)
        (: tab {}
+          (bad why) (peep tab 'bad () @ () (pin tab 'bad why) _ tab)   ; the first cause stands
           (walk x) (x @ ('switch . _) 0
                         ; a repeated value or default refuses
-                        ['case cv] (lokey g ty cv @ 'bad (pin tab 'bad 1) k (locased tab k k ? (pin tab 'bad 1) (pin tab k (nlab g ".lo"))))
+                        ['case cv] (lokey g ty cv @ 'bad (bad "case label is not an integer constant")
+                                     k (locased tab k k ? (bad "duplicate case value \(show k)") (pin tab k (nlab g ".lo"))))
                         ['case lo hi]
-                         (? !(cint? lo && cint? hi && lo <= hi) (pin tab 'bad 1)
-                            (locased tab (lofit g ty lo) (lofit g ty hi)) (pin tab 'bad 1)
+                         (? !(cint? lo && cint? hi && lo <= hi) (bad "empty or non-constant case range")
+                            (locased tab (lofit g ty lo) (lofit g ty hi)) (bad "case range \(show lo) ... \(show hi) overlaps another case")
                             ; a narrow range a label a value, a wide one a compare of its own
                             (nlab g ".lo" @ L
                                (pin tab "\(lo):\(hi)" L,
                                 hi - lo < 64 ? (map (k \ pin tab (lofit g ty (lo + k)) L) ^(hi - lo + 1))
                                    (pin tab 'rng ([(lofit g ty lo) (hi - lo) L] . tab 'rng)))))
-                        ('dflt . _) (tab 'dflt ? (pin tab 'bad 1) (pin tab 'dflt (nlab g ".lo")))
+                        ('dflt . _) (tab 'dflt ? (bad "two default labels in one switch") (pin tab 'dflt (nlab g ".lo")))
                         (_ . _) (map walk x)
                         0)
           _ (walk body)
-          (tab 'bad ? (lono g 'case)
-             (nlab g ".lo" @ lb
+          (peep tab 'bad () @
+             () (nlab g ".lo" @ lb
                 (: ks (sort (filter cint? (keys tab)))
                    dl (peep tab 'dflt lb)
                    tst (? (wval? g ty) (lochainw g [ty r ()] tab ks) (two? r) (lochainp g [ty r ()] tab ks) (lojt g r tab ks dl @ () (lochain g r tab ks) fs fs))
                    (lost1 g (['brk lb] . ['sw tab ty] . env) body @ 'bad 'bad
-                      fb (fs + tst + [['jmp dl]] + fb + [['label lb]]))))))
+                      fb (fs + tst + [['jmp dl]] + fb + [['label lb]]))))
+             why (locerr g why)))
        'bad)
    ; memset and memcpy of a small constant size, straight-line: not where
    ; a local shadows the name or the fn is the library's own -> the destination | 'no
