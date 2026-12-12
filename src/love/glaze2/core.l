@@ -1,5 +1,6 @@
 ; core's printer: core -> love source, binders as mints, cells explicit. core and its resolver
-; (cres, the binder rows) are ev.l's
+; (cres, the binder rows) are ev.l's. a glaze2 member: the hook prints an inner lambda's twin
+(module 'glaze2
 (: cg (cite 'guts)
    ccellnew (cg 'cellnew) ccellread (cg 'cellread)
    (cbake v) (v == () || !(nom? v || two? v) ? v ['\ v])
@@ -22,3 +23,4 @@
           + catmap (r \ (: v <r (cbkind v @ 'cell ['_ ['pin (cbm v) ['\ (cbname v)] (cpr <>r)]] 'glob [(cbname v) (cpr <>r)] [(cbm v) (cpr <>r)]))) rows
           + (bl && any (r \ cbkind <r == 'glob) rows ? () [(cpr b)])))   ; a local body-less let answers its last name
    _ 0)
+)

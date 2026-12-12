@@ -14,6 +14,7 @@
 (: vlo (:
    cg (cite 'guts)  cgv (cg 'gv)
    cbkind (cg 'cbkind)  cbm (cg 'cbm)  cbname (cg 'cbname)  cbout (cg 'cbout)   ; guts': an image keeps them there only
+   cellread (cg 'cellread)  cellnew (cg 'cellnew)   ; read at load, before the mop pulls them
    ; s: 'fs the forms newest first, 'k the pool, 'l the inner lambdas, 'e a binder's mint -> its
    ; vreg, 'fix the holes left to fill
    (emit s f) (pin s 'fs (f . s 'fs))
@@ -40,7 +41,7 @@
      (scare 'vlo y))
    (rd s b) (cbkind b @
      'glob (: d (vr 0) (emit s ['vlate d (cbname b)], d))
-     'cell (app s (konst s (cg 'cellread)) [(bvr s b) (konst s (cbname b))] 0)
+     'cell (app s (konst s cellread) [(bvr s b) (konst s (cbname b))] 0)
      (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
    (call s h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) (app s f A tl))
    (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
@@ -67,7 +68,7 @@
    (newcell s c) (cbout c @
      () (app s (konst s tablet) [(konst s 0)] 0)
      o (: p {'m (mint 0) 'n (mint 0) 'k 'par}
-          (app s (konst s (cg 'cellnew)) [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
+          (app s (konst s cellnew) [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
    (llet s rows b tl) (:
      cs (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
      _ (each cs (c \ bind s c (newcell s c)))

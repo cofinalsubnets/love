@@ -1,11 +1,11 @@
 ; hook: LOVE_GLAZE=2's compile, in natnow's place: each closure natjit sees, the core cana
 ; printed its surface from through vlo, frame and tail A, installed with ev's entry
-; as its twin. a letrec hole (no capset yet), an inner lambda (no twin of its own yet), a spill
-; or a global let's own row read before it runs declines to the entry. g2st counts; a
+; as its twin; its inner lambdas likewise, each over a twin of its own. a letrec hole (no capset
+; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
 (module 'glaze2
 (: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbkind (cg 'cbkind)  miss (mint 0)
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'bad 0 'spill 0 'scare 0 'busy 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn
    prims {'truth (x \ ?x)  'clos (h \ h)
@@ -22,15 +22,24 @@
      (t 'ok ? (pins r 'fs fs 'k (t 'k)) ()))
    ; the names of a global let's rows the core reads
    (rowreads y) (? (atom? y) () (y @ ['local b] (tablet? b && cbkind b == 'glob ? [(cbname b)] ()) _ (catmap rowreads y)))
+   ; an inner lambda's entry takes its captures, then its params; its twin is ev's of the same,
+   ; printed back with the captures as leading params, and it stands for the entry where lay declines
+   (inner y) (bump 'inner 1, y @ ['lam ps cs b] (lay y (ev (cpr ['lam (cs + ps) () b]))))
+   ; a global let's rows ev reads off its frame, which core spells glob: a let of glob rows
+   ; inside the lambda, or an inner lambda capturing one, is read by name here and declines
+   (inglob y) (? (atom? y) 0
+     (y @ ['let rows _ _] (any (r \ cbkind <r == 'glob) rows || any inglob y)
+          ['lam _ cs b] (any (c \ cbkind c == 'glob) cs || inglob b)
+          _ (any inglob y)))
    (lay y e) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  g (tctx tgt)  r (fold (vlo y) (rowreads y))
-     (? (r == ()) (bump 'gfwd 1, e)
+     (? (inglob (y 3)) (bump 'gin 1, e)
+        (r == ()) (bump 'gfwd 1, e)
         (any (f \ <f == 'vcapset) (r 'fs)) (bump 'hole 1, e)
-        (two? (r 'l)) (bump 'inner 1, e)
         (: o {'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss 0}
            fr (frame r o)  al (tailA g () (fr 'fs))
            (? (al == 'bad) (bump 'bad 1, e) (al == 'spill) (bump 'spill 1, e)
               (: by ((G 'asmt) tgt (swap (row 'tmp) al))
-                 ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) _ (scare 'glaze2-pool p)) (fr 'pool))
+                 ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i)) _ (scare 'glaze2-pool p)) (fr 'pool))
                  (bump 'nat 1, bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) ex))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
