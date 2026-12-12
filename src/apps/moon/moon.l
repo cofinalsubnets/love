@@ -673,12 +673,12 @@
        [(map tb ^(tb 'n)) vs sg lt])
    ; an -march's single letters carry c, or none was given (rv64gc)
    (rvc-ma? tgt ma) (elem tgt '(rv64 rv32) && (!(string? ma) || (: k #ma (go i) (? (i >= k || ma i = 95) 0 (ma i = 99 || ma i = 103) 1 (go (i + 1))) (go 4))))
-   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'march ma 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
+   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'march ma 'mrelax rl 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
        [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
-                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np ma] pfes nopro famt utag isrs ldtag gqs] tgt))
+                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np (rl = () ? ma [ma rl])] pfes nopro famt utag isrs ldtag gqs] tgt))
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
@@ -1715,7 +1715,7 @@
    ; would fail the consumers' destructure exactly when the flag is absent
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
-                    'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe () 'march ()
+                    'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe () 'march () 'mrelax ()
                    'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs 1 'ffs 'auto 'fds 'auto}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
@@ -1921,6 +1921,9 @@
                                          pin t 'march (starts? w "rv" ? w ())))
           ; the float units asked off, and back on: which leave the float file refused is the
           ; target's to say, past the walk (fpoff?)
+          ; riscv's linker relaxation, which an assembly text lays for as gas does
+          ("-mrelax" . r) (flags r (pin t 'mrelax 1))
+          ("-mno-relax" . r) (flags r (pin t 'mrelax 0))
           ("-mno-sse" . r) (flags r (fpset t '(sse1 sse2) 1))
           ("-mno-sse2" . r) (flags r (fpset t '(sse2) 1))
           ("-mno-80387" . r) (flags r (fpset t '(x87) 1))
