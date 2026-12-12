@@ -4,7 +4,7 @@
 ; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
 (module 'glaze2
-(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
+(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn
@@ -55,15 +55,27 @@
      _ (catmap fv y)))
    (uniq l) (foldl (a \ x \ (any (== x) a ? a (a + [x]))) () l)
    (fvlam y) (y @ ['lam ps 'fv b] (: f (uniq (filter (v \ !(any (== v) ps)) (fv b)))
-                                    (any (v \ cbkind v == 'glob) ps || #(uniq (map cbname f)) != #f ? () ['lam ps f b]))
+                                    (any (v \ cbkind v == 'glob) ps || #(uniq (map sp f)) != #f ? () ['lam ps f b]))
                   _ y)
+   ; a binder as ev spells it: its imports and lams by these names
+   (sp b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
    (gimp? y is) (any (c \ cbkind c == 'glob && any (== (cbname c)) is) (y 2))
-   (rerow y is) (y @ ['lam ps cs b]
-     (: (bnd n) (gfind (c \ cbname c == n) cs @ () {'m (mint 0) 'n n 'k 'par} c c)
-        (any (c \ cbkind c != 'glob && !(any (== (cbname c)) is)) cs ? () ['lam ps (map bnd is) b])))
+   ; a sibling function ev reads off its cell, applied to its own imports from this frame: a let
+   ; row binds it so. a name two enclosing lets bind, or an import of the sibling's this frame lacks, declines
+   (rerow y is lams) (y @ ['lam ps cs b]
+     (: (bnd n) (gfind (c \ sp c == n) cs @ () {'m (mint 0) 'n n 's n 'k 'par} c c)
+        (sib c) (: n (sp c) cl (filter (p \ two? p && <p == n) lams)
+          (? (cbkind c != 'fn || #cl != 1) ()
+             (: ns >(peep ><cl 0 [0]) f ['apx 0 ['const cofe] [['const ><cl]]]
+                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 0 f (map (m \ ['local (gfind (b \ sp b == m) bs)]) ns)])]] ()))))
+        bs (map bnd is)
+        ms (filter (c \ cbkind c != 'glob && !(any (== (sp c)) is)) cs)
+        rs (map sib ms)
+        (any (== ()) rs ? () ['lam ps bs (ms == () ? b ['let (map (r \ <r) rs) b 0])])))
+   (cofe x) <(peep x 0 0)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
-   (g2hook e s rt) (? (g2st 'busy) e
+   (g2hook e s rt lams) (? (g2st 'busy) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is @ () (bump 'sib 1, e) y (lay y e))))))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (lay y e))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
