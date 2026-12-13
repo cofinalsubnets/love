@@ -1433,6 +1433,19 @@ c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
 c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
 c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
 echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
+# a branch on a compare kept in a variable branches on the compare's flags: no set, no second
+# test where the branch was its one reader, the set alone where the answer is read again
+# (test/cc/444-setbr.c holds the answers)
+cat > "$ho/.sbk.c" <<'EOF'
+int d(int a, int b) { int t = a <= b; if (t) return 3; return 9; }
+int k(int a, int b, int *q) { int t = a == b; if (!t) *q = 5; return t; }
+EOF
+moonrun -O2 -c -o "$ho/.sbk.o" "$ho/.sbk.c" > /dev/null 2>&1 || fail "setbr compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sbk.o" > "$ho/.sbk.txt"
+sbfn() { sed -n "/<$1>:/,/ret/p" "$ho/.sbk.txt"; }
+[ "$(sbfn d | grep -c 'set\|test')" = 0 ] || fail "a branch on a kept compare sets and tests it again"
+[ "$(sbfn k | grep -c 'test')" = 0 ] || fail "a branch on a kept, re-read compare tests it again"
+echo "mooncc: a branch on a compare kept in a variable reads the compare's flags"
 
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace

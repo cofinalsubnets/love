@@ -737,7 +737,7 @@
                   fs)))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsetbr g (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a
@@ -768,6 +768,19 @@
                         (raops g f @ [_ d] (f . go u (filter (e \ nelem (e 2) d) k)) _ (f . go u ()))))
               _ ())
      (abl? g 'sf ? fs (go fs ())))
+   ; a branch on the 0/1 a set just laid from a compare's flags branches on those flags, which
+   ; nothing between has moved; the set goes too where that test was its answer's one reader
+   (nmsetbr g fs)
+    (: un (nmcnt g fs 1)
+       (go l)
+        (l @ ((c . ['set cc t] . [op t2 0] . ['br bc L] . u)
+               && elem <c '(cmp cmp4 test) && elem op '(cmp cmp4) && t = t2 && elem cc nmbcc
+               && elem bc '(ne eq) && lovr? g t)
+              (: b ['br (bc = 'ne ? cc (nmneg cc)) L]
+                 ([c] + (un t = 1 ? [b] [['set cc t] b]) + go u))
+             (f . u) (f . go u)
+             _ ())
+       (tpass? g 'setbr && !(abl? g 'setbr) ? (go fs) fs))
    ; a 32-bit extension of a vreg whose every reader takes only its low half goes. such a reader:
    ; the extension, a store of 4 bytes or less, a cmp4, or an add, sub, imul, and, or, xor or copy
    ; whose answer is such a vreg in turn or is extended by the next form. a cmp4 none of whose
