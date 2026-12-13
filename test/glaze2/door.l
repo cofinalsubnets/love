@@ -4,7 +4,8 @@
 (: G2 (cite 'glaze2)  tctx (G2 'tctx)  tailA (G2 'tailA)
    nifx (cite 'glaze 'nifx)  tgt love-arch  row ((cite 'glaze 'targets) tgt)
    W (row 'word)  ro (reach-offset 0)
-   g (tctx tgt)  (mk _) ((cite 'moon 'lomk) g)
+   lin (getenv "G2TAIL" = "lin")
+   g (tctx tgt)  (mk _) (lin ? (mint 0) ((cite 'moon 'lomk) g))
    Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
    G (mk 0) H (mk 0) S (mk 0) I (mk 0)
    marks ([Gr Ir Hr Sr] + row 'keep)
@@ -22,7 +23,7 @@
        + [['ld i2 S (3 * W)] ['sub d S H] ['add d d 1] ['st S (4 * W) d] ['add i2 i2 (2 * W)] ['add sp S (4 * W)]]
        + leave i2 sp
        + [['label 'twin] ['ld q I W]] + leave q S)
-   al (tailA g () fs)
+   al (lin ? ((G2 'tailB) row fs) (tailA g () fs))
    _ (test (two? al))
    sw (map (f \ f @ ['ret] ['jmpr Tr] ['la d L] ['lar d L] _ f) al)
    door (nifx (cask ((cite 'glaze 'asmt) tgt sw)) (_ \ -1) 1 ())
