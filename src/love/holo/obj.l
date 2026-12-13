@@ -83,20 +83,28 @@
    ; delta is not). otherwise it is a record (off kind label aux prevbyte) over placeholder
    ; bytes: zeros where RELA overwrites the field, the base word where a reloc patches bits.
    (o-walk be items labels wkset internal? rset)
-    (any fix? items ? (o-walkr be items labels wkset internal? rset 0 () ())
+    (any fix? items ? (o-walkr be items labels wkset internal? rset (o-rxl labels) 0 () ())
        [items ()])
-   (o-walkr be items labels wkset internal? rset off bacc racc)
+   ; riscv: a lane's relaxation by offset, from gas.l's .LrxR.N labels: [off n r] sorted
+   (o-rxl labels) (sort (filter two? (map (k \ show k @ s (starts? s ".Lrx" && #s > 6 ? [(labels k) (read (snip s 6 #s)) (s 4 = 49 ? 1 0)] ())) (keys labels))))
+   ; a section with any relaxing span keeps its code reaches as relocations, norelax spans too: distances move
+   (o-rxat rxl off) (foldl (\ a e (<e <= off ? (e 2) a)) 0 rxl)
+   o-rxk '(j21 b13 cj cb pcrel pcall phi20 plo12i plo12s)
+   (o-walkr be items labels wkset internal? rset rxl off bacc racc)
     (!(two? items) ? [(rev bacc) (rev racc)]
        (<items @ x
           (fix? x ?
               (: lbl (fix-l x) w (fix-w x) k (fix-k x)
-                 (internal? && elem k rset &&
-                  o-has? labels lbl && !(o-has? wkset lbl) && !(elem k '(phi20 plo12i plo12s) && !(o-dotl? lbl)) ?
+                 here (internal? && elem k rset &&
+                       o-has? labels lbl && !(o-has? wkset lbl) && !(elem k '(phi20 plo12i plo12s) && !(o-dotl? lbl)))
+                 (here && !(elem k o-rxk && any (e \ e 2 = 1) rxl) ?
                      (: tgt (peep labels lbl 0)
                         bs (patch-with be k tgt off w (fix-a x))
-                        (o-walkr be >items labels wkset internal? rset (off + w)
+                        (o-walkr be >items labels wkset internal? rset rxl (off + w)
                                  (rev bs + bacc) racc))
                     (: fill (? (elem k a64-afixk) (le32 (afix-w (fix-a x)))
+                               ; riscv: a reach relaxation keeps still reads its offset, as gas fills it
+                               here (patch-with be k (peep labels lbl 0) off w (fix-a x))
                                ; riscv: a jump or branch to a global here still reads its offset, as gas fills it
                                (internal? && elem k '(j21 b13 cj cb) && o-has? labels lbl) (patch-with be k (peep labels lbl 0) off w (fix-a x))
                                (elem k '(b14 j21 b13)) (le32 (fix-a x))
@@ -124,10 +132,10 @@
                        ; carry the byte before the field, the x64 opcode that tells a call
                        ; (PLT32) from an address-of (PC32); a blob head is a string, so 0.
                        ; an 8x is a jcc only after its 0F, else it is a Modrm
-                       (o-walkr be >items labels wkset internal? rset (off + w)
+                       (o-walkr be >items labels wkset internal? rset rxl (off + w)
                                 (rev fill + bacc)
                                 ([off k lbl (fix-a x) (two? bacc && charm? <bacc && (<bacc < 128 || 143 < <bacc || >bacc && <>bacc = 15) ? <bacc 0)] . racc)))))
-             (o-walkr be >items labels wkset internal? rset (off + item-len x) (x . bacc) racc))))
+             (o-walkr be >items labels wkset internal? rset rxl (off + item-len x) (x . bacc) racc))))
    (o-zeros n) (n >= 1 ? (0 . o-zeros (n - 1)))
    (o-take l n) (two? l && n >= 1 ? (<l . o-take >l (n - 1)))
    (o-drop l n) (n < 1 || atom? l ? l (o-drop >l (n - 1)))
@@ -1866,7 +1874,18 @@
                  (k && o-has? avr-rels k) (erela off si (avr-rels k) (sa + afix-ad aux))
                  (scare 'obj-fix k))))
            rs))
-       relas (o-mapi (\ i l (o-rels i (ln-rl l))) lanes)
+       ; riscv under relaxation: an R_RISCV_RELAX after each reloc the linker may shorten, carrying its addend, as gas lays it
+       rxls (map (l \ (rv ? (o-rxl (l 6)) ())) lanes)
+       (rxk? k) (elem k '(pcall pcrel phi20 plo12i plo12s) || (k @ ['elf n] (elem n '(18 19 20 23 24 25 26 27 28 29 30 31 32)) _ 0))
+       ; ..and an R_RISCV_ALIGN at each worst-case code pad gas.l marks .LraK.N, its addend the K bytes
+       (raligns l) (filter two? (map (k \ show k @ s (starts? s ".Lra" ? (s @ (".Lra" + a + "." + _) [(l 6 k) 0 43 (read a)] ()) ())) (keys (l 6))))
+       (o-radd e) (: z (snip e (#e - 8) #e)  v (foldl (\ a i (a * 256 + z (7 - i))) 0 ^8)
+                     (v >= 1 << 63 ? (v - (1 << 64)) v))   ; the last rela's addend
+       (o-relx li rs) (? (atom? (rxls li)) (o-rels li rs)
+                         (: rows (o-mapi (\ i r [<r i (o-rels li [r] @ e (e + (rxk? (r 1) && o-rxat (rxls li) <r = 1 ? (erela <r 0 51 (o-radd e)) ())))]) rs)
+                            als (map (a \ [<a -1 (erela <a 0 43 (a 3))]) (raligns (lanes li)))
+                            (catall (map (x \ x 2) (sort (rows + als))))))
+       relas (o-mapi (\ i l (o-relx i (ln-rl l))) lanes)
        (rcnt i) (#(relas i) // rlz)                ; riscv's pair lays two for one fix
        ; a .rela only where a section has relocations: objtool walks an empty one's first entry
        rl (filter (i \ rcnt i > 0) ^nsec)  nrel #rl

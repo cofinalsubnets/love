@@ -317,7 +317,7 @@ case $tgt in
       326-enum-wide 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
       375-splitcall 377-copyfwd 378-extbounds 380-initcover 381-lowhalf 382-coalesce 384-ptrstep
-      396-swprune 397-typefacts"
+      396-swprune 397-typefacts 443-cmp4"
     # gcc takes a null pointer's compare as no constant; 123's double is binary32 there
     nogcc="123-predef 250-nullcmp-static"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on

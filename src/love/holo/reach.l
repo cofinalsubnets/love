@@ -12,8 +12,8 @@
        _ (map (u \ (pin have <u 1, pin refs <u >u)) units)
        (go work)
         (work @- live
-         (n . rest) (? (peep live n 0 || !(peep have n 0)) (go rest)
-                       (pin live n 1, go (peep refs n () + rest))))
+         (n . rest) (peep live n 0 || !(peep have n 0) ? (go rest)
+                       (pin live n 1, go (refs n + rest))))
        (go roots))
    (reach-keep units live) (filter (u \ peep live <u 0) units))
 ) ; module 'holo

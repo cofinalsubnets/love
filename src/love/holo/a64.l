@@ -28,15 +28,15 @@
        (catall [[[nm u 0xffc00000 [t ['mu sc]]] [(pf ? 'prfum (a6t-in nm "u")) b 0xffe00c00 [t 'mo]]
                  [nm (b | 0x200800) 0xffe00c00 [t ['mr sc]]]]
                 (pf ? () [[nm (b | 0x400) 0xffe00c00 [t 'mpost]] [nm (b | 0xc00) 0xffe00c00 [t 'mpre]]])
-                (int ? [[(a6t-in nm "t") (b | 0x800) 0xffe00c00 [t 'mo]]] ())]))
+                (int ? [[(a6t-in nm "t") (b | 0x800) 0xffe00c00 [t 'mo]]])]))
    (a6t-pair r)
     (: nm <r b (r 1) c (r 2) sc (r 3) (ks k) [[c 'd] [c 'a] [k sc]]
        (catall [[[nm (b | 0x1000000) 0xffc00000 (ks 'mp)] [nm (b | 0x800000) 0xffc00000 (ks 'mpp)]
                  [nm (b | 0x1800000) 0xffc00000 (ks 'mpr)]]
-                (nm = 'ldpsw ? () [[(name (snip (show nm) 0 2 + "np")) b 0xffc00000 (ks 'mp)]])]))
+                (nm @ 'ldpsw () [[(name (snip (show nm) 0 2 + "np")) b 0xffc00000 (ks 'mp)]])]))
    (a6t-sz s) (["b" "h" "" ""] s)
    (a6t-ex s)
-    (: rt (s = 3 ? 'x 'w) b (s << 30 | 0x08007c00)
+    (: rt (s @ 3 'x 'w) b (s << 30 | 0x08007c00)
        (map (r \ [(name (show <r + a6t-sz s)) (b | r 1) (r 2) (r 3)])
             [['stxr 0 0xffe0fc00 [['w 'm] [rt 'd] 'm0]] ['stlxr 0x8000 0xffe0fc00 [['w 'm] [rt 'd] 'm0]]
              ['ldxr 0x5f0000 0xfffffc00 [[rt 'd] 'm0]] ['ldaxr 0x5f8000 0xfffffc00 [[rt 'd] 'm0]]
@@ -44,12 +44,12 @@
              ['ldlar 0xdf0000 0xfffffc00 [[rt 'd] 'm0]] ['ldar 0xdf8000 0xfffffc00 [[rt 'd] 'm0]]]))
    (a6t-al k) (["" "l" "a" "al"] k)
    (a6t-cas s)
-    ((s = 3 ? 'x 'w) @ rt
+    ((s @ 3 'x 'w) @ rt
      (map (k \ [(name ("cas" + a6t-al k + a6t-sz s)) (s << 30 | 0x08a07c00 | (k >> 1) << 22 | (k & 1) << 15)
                 0xffe0fc00 [[rt 'm] [rt 'd] 'm0]])
           ^4))
    (a6t-lse s)
-    ((s = 3 ? 'x 'w) @ rt
+    ((s @ 3 'x 'w) @ rt
      (catmap (k \ map (o \ [(name (show <o + a6t-al k + a6t-sz s))
                            (s << 30 | 0x38200000 | (k >> 1) << 23 | (k & 1) << 22 | o 1 << 12) 0xffe0fc00
                            [[rt 'm] [rt 'd] 'm0]])
@@ -236,7 +236,7 @@
       ['st1 0x0d000000 0xbfffe000 '(lane m0)] ['st1 0x0d004000 0xbfffe400 '(lane m0)]
       ['st1 0x0d008000 0xbfffec00 '(lane m0)] ['st1 0x0d008400 0xbffffc00 '(lane m0)]
       ['ld1 0x0c407000 0xbffff000 '(list1 m0)] ['st1 0x0c007000 0xbffff000 '(list1 m0)]]])
-   a64-byname (foldl (\ t r (pin t <r (peep t <r () + [r]))) {} a64-tab)
+   a64-byname (foldl (\ t r (pin t <r (t <r + [r]))) {} a64-tab)
    ;; the encoder: a row lays operands written as the decoder's (a6d-op), each kind taking its
    ;; operands from the front and answering [bits taken], or () when they are not its own.
    ;; acc is the word so far, which a later kind reads (the width, a shift's element)
@@ -247,16 +247,16 @@
    (bmones v i) ((: (go k) (i + k = 64 || 0 = bmbit v (i + k) ? k (go (k + 1)))) 0)
    (bmctz v)    ((: (go k) (k = 64 || 1 = bmbit v k ? k (go (k + 1)))) 0)
    (bmclo v)    ((: (go k) (k = 64 || 0 = bmbit v (63 - k) ? k (go (k + 1)))) 0)
-   (bmrun? v)   (v = 0 ? 0 (: i (bmctz v) n (bmones v i) (i + n = 64 || 0 = v >> (i + n))))
-   (bmelem v)   ((: (go e) (e = 2 ? 2 (: h (e // 2) m ((1 << h) - 1)
+   (bmrun? v)   (v @ 0 0 (: i (bmctz v) n (bmones v i) (i + n = 64 || 0 = v >> (i + n))))
+   (bmelem v)   ((: (go e) (e @ 2 2 (: h (e // 2) m ((1 << h) - 1)
                                           (v & m = v >> h & m ? (go h) e)))) 64)
    (bitmask-field imm)
       (imm = 0 || imm = -1 ? (scare 'a64-bitmask-imm imm)
          (: e (bmelem imm)
-            m (e = 64 ? -1 ((1 << e) - 1))
+            m (e @ 64 -1 ((1 << e) - 1))
             v (imm & m)
             r (bmrun? v ? (bmctz v @ i [i (bmones v i)])
-                 (: w (v | m ^ -1)                         ; the run wraps the element: ask of its complement
+                 (v | m ^ -1 @ w                         ; the run wraps the element: ask of its complement
                     (bmrun? (w ^ -1) ?
                        (bmclo w @ c [(64 - c) (c + bmones w 0 - (64 - e))]))))
             (r = () || r 1 = e ? (scare 'a64-bitmask-imm imm)    ; a run filling its element is all ones: reserved
@@ -266,7 +266,7 @@
                   nimms ((e - 1 ^ -1) << 1 | ct - 1)    ; the size prefix, then imms = ones-1
                   n (nimms >> 6 & 1 ^ 1)
                   (n << 22 | (immr << 16 | (nimms & 0x3f) << 10))))))
-   (a6e-n o) (o 1 = 32 ? 31 (o 1))
+   (a6e-n o) (o 1 @ 32 31 (o 1))
    (a6e-at f) (f @ 'd 0 'n 5 'm 16 10)
    (a6e-nth l k) (k < #l ? (l k) 0)
    (a6e-ix l x) ((: (go i) (i = #l ? () (l i = x ? i (go (i + 1))))) 0)
@@ -274,117 +274,116 @@
    (a6e-reg c f o)
     (: n (a6e-n o) at (a6e-at f) t <o
        (!(two? o && elem t '(x w f v)) ? ()
-        (c @ 'r (elem t '(x w) ? ((t = 'x ? 0x80000000 0) | n << at) ())
-            'R (elem t '(x w) ? ((t = 'x ? 0x80000000 0) | n << at) ())
-            'x (t = 'x ? (n << at) ()) 'X (t = 'x ? (n << at) ()) 'w (t = 'w ? (n << at) ()) 'W (t = 'w ? (n << at) ())
-            'f (t = 'f ? ((o 1 @ 's 0 'd 0x400000 'h 0xc00000 -1) @ k (k < 0 ? () (k | o 2 << at))) ())
-            'fs (t = 'f && elem (o 1) '(s d) ? ((o 1 = 'd ? 0x400000 0) | o 2 << at) ())
-            'v (t = 'v ? (a6e-arr (o 2) @ k (k = () ? () ((k >> 1) << 22 | (k & 1) << 30 | o 1 << at))) ())
-            'vn (t = 'v ? (a6e-arr (o 2) @ k (k = () || k > 5 ? () ((k >> 1) << 22 | (k & 1) << 30 | o 1 << at))) ())
-            'vb (t = 'v && elem (o 2) ["8b" "16b"] ? ((o 2 = "16b" ? 0x40000000 0) | o 1 << at) ())
-            'vw (t = 'v ? (peep {"8h" 0 "4s" 1 "2d" 2} (o 2) -1 @ k (k < 0 ? () (k << 22 | o 1 << at))) ())
-            'vf (t = 'v ? (peep {"2s" 0 "4s" 0x40000000 "2d" 0x40400000} (o 2) -1 @ k
-                           (k < 0 ? () (k | o 1 << at))) ())
-            (t = 'f && o 1 = c ? (o 2 << at) ()))))
+        (c @ 'r (elem t '(x w) ? ((t @ 'x 0x80000000 0) | n << at))
+            'R (elem t '(x w) ? ((t @ 'x 0x80000000 0) | n << at))
+            'x (t @ 'x (n << at)) 'X (t @ 'x (n << at)) 'w (t @ 'w (n << at)) 'W (t @ 'w (n << at))
+            'f (t @ 'f ((o 1 @ 's 0 'd 0x400000 'h 0xc00000 -1) @ k (k < 0 ? () (k | o 2 << at))))
+            'fs (t = 'f && elem (o 1) '(s d) ? ((o 1 @ 'd 0x400000 0) | o 2 << at))
+            'v (t @ 'v (a6e-arr (o 2) @ k (k = () ? () ((k >> 1) << 22 | (k & 1) << 30 | o 1 << at))))
+            'vn (t @ 'v (a6e-arr (o 2) @ k (k = () || k > 5 ? () ((k >> 1) << 22 | (k & 1) << 30 | o 1 << at))))
+            'vb (t = 'v && elem (o 2) ["8b" "16b"] ? ((o 2 @ "16b" 0x40000000 0) | o 1 << at))
+            'vw (t @ 'v (peep {"8h" 0 "4s" 1 "2d" 2} (o 2) -1 @ k (k < 0 ? () (k << 22 | o 1 << at))))
+            'vf (t @ 'v (peep {"2s" 0 "4s" 0x40000000 "2d" 0x40400000} (o 2) -1 @ k
+                           (k < 0 ? () (k | o 1 << at))))
+            (t = 'f && o 1 = c ? (o 2 << at)))))
    (a6e-op k os acc pc)
-    (: o (two? os ? <os ()) t (two? o ? <o ()) v (two? o ? (o 1) 0)
+    (: o (two? os ? <os) t (two? o ? <o) v (two? o ? (o 1) 0)
        (one b) (b = () ? () [b 1])
        (is s) (t = s)
        sf (acc >> 31 & 1)
-       (? (two? k && elem <k a6t-rcls) (two? o ? (one (a6e-reg <k (k 1) o)) ())
+       (two? k && elem <k a6t-rcls ? (two? o ? (one (a6e-reg <k (k 1) o)))
           (k @
-           'aimm (is 'im ? (a6e-nth os 1 @ ('sh 'lsl 12) [(v << 10 | 0x400000) 2] _ [(v << 10) 1]) ())
-           'bimm (is 'im ? ((trap (_ \ a6e-bimm v sf) 0 (a \ b \ ())) @ b (b = () ? () [b 1])) ())
-           'imm16 (is 'im ? (a6e-nth os 1 @ ('sh 'lsl s) [(v << 5 | (s // 16) << 21) 2] _ [(v << 5) 1]) ())
-           'immr (is 'dec ? [(v << 16 | sf << 22) 1] ())
-           'imms (is 'dec ? [(v << 10) 1] ())
-           'lsb (is 'im ? [(v << 10 | sf << 22) 1] ())
-           'adr (is 'lbl ? (v - pc @ d [((d & 3) << 29 | (d >> 2 & 0x7ffff) << 5) 1]) ())
-           'adrp (is 'lbl ? (v // 4096 - pc // 4096 @ d [((d & 3) << 29 | (d >> 2 & 0x7ffff) << 5) 1]) ())
-           'l26 (is 'lbl ? [((v - pc) // 4 & 0x3ffffff) 1] ())
-           'l19 (is 'lbl ? [(((v - pc) // 4 & 0x7ffff) << 5) 1] ())
-           'l14 (is 'lbl ? [(((v - pc) // 4 & 0x3fff) << 5) 1] ())
-           'tr (elem t '(x w) ? [(a6e-n o) 1] ())
-           'tbit (is 'im ? [((v >> 5) << 31 | (v & 31) << 19) 1] ())
-           'x16 (is 'imx ? [(v << 5) 1] ()) 'u16 (is 'im ? [v 1] ())
-           'hint7 (is 'im ? [(v << 5) 1] ())
+           'aimm (is 'im ? (a6e-nth os 1 @ ['sh 'lsl 12] [(v << 10 | 0x400000) 2] [(v << 10) 1]))
+           'bimm (is 'im ? ((trap (_ \ a6e-bimm v sf) 0 (a \ b \ ())) @ b (b = () ? () [b 1])))
+           'imm16 (is 'im ? (a6e-nth os 1 @ ['sh 'lsl s] [(v << 5 | (s // 16) << 21) 2] [(v << 5) 1]))
+           'immr (is 'dec ? [(v << 16 | sf << 22) 1])
+           'imms (is 'dec ? [(v << 10) 1])
+           'lsb (is 'im ? [(v << 10 | sf << 22) 1])
+           'adr (is 'lbl ? (v - pc @ d [((d & 3) << 29 | (d >> 2 & 0x7ffff) << 5) 1]))
+           'adrp (is 'lbl ? (v // 4096 - pc // 4096 @ d [((d & 3) << 29 | (d >> 2 & 0x7ffff) << 5) 1]))
+           'l26 (is 'lbl ? [((v - pc) // 4 & 0x3ffffff) 1])
+           'l19 (is 'lbl ? [(((v - pc) // 4 & 0x7ffff) << 5) 1])
+           'l14 (is 'lbl ? [(((v - pc) // 4 & 0x3fff) << 5) 1])
+           'tr (elem t '(x w) ? [(a6e-n o) 1])
+           'tbit (is 'im ? [((v >> 5) << 31 | (v & 31) << 19) 1])
+           'x16 (is 'imx ? [(v << 5) 1]) 'u16 (is 'im ? [v 1])
+           'hint7 (is 'im ? [(v << 5) 1])
            'crm (is 'im ? [(v << 8) 1] [(15 << 8) 0])
-           'bar (is 'bar ? [(v << 8) 1] ())
+           'bar (is 'bar ? [(v << 8) 1])
            'isbo (is 'bar ? [(v << 8) 1] [(15 << 8) 0])
-           'pstate (is 'pst && two? >os && <(os 1) = 'im ? [(v << 16 | o 2 << 5 | os 1 1 << 8) 2] ())
-           'sysop (#os >= 5 ? (: r (map (x \ x 1) (snip os 0 4))
+           'pstate (is 'pst && two? >os && <(os 1) = 'im ? [(v << 16 | o 2 << 5 | os 1 1 << 8) 2])
+           'sysop (#os >= 5 ? (map (x \ x 1) (snip os 0 4) @ r
                                  [(a6e-num (r 0) << 16 | a6e-num (r 1) << 12 | a6e-num (r 2) << 8
-                                   | a6e-num (r 3) << 5 | a6e-n (os 4)) 5]) ())
-           'sysl (#os >= 4 ? (: r (map (x \ x 1) (snip os 0 4))
+                                   | a6e-num (r 3) << 5 | a6e-n (os 4)) 5]))
+           'sysl (#os >= 4 ? (map (x \ x 1) (snip os 0 4) @ r
                                 [(a6e-num (r 0) << 16 | a6e-num (r 1) << 12 | a6e-num (r 2) << 8
-                                  | a6e-num (r 3) << 5) 4]) ())
-           'sreg (is 'sys ? [(v << 5) 1] ())
-           'prf (is 'prf ? [v 1] ())
+                                  | a6e-num (r 3) << 5) 4]))
+           'sreg (is 'sys ? [(v << 5) 1])
+           'prf (is 'prf ? [v 1])
            'lsh (is 'sh ? [(a6e-shk (o 1) << 22 | o 2 << 10) 1] [0 0])
            'ash (is 'sh ? [(a6e-shk (o 1) << 22 | o 2 << 10) 1] [0 0])
-           'xm (elem t '(x w) ? [(a6e-n o << 16) 1] ())
+           'xm (elem t '(x w) ? [(a6e-n o << 16) 1])
            'ext (? (is 'ext) [(a6e-extk (o 1) << 13 | o 2 << 10) 1]
                    (is 'sh) [((sf ? 3 2) << 13 | o 2 << 10) 1]
                    [((sf ? 3 2) << 13) 0])
-           'cond (is 'cc ? [(v << 12) 1] ()) 'nzcv (is 'im ? [v 1] ()) 'ccimm (is 'im ? [(v << 16) 1] ())
-           ('mu s) (is 'mem ? [(v << 5 | (o 2 // s) << 10) 1] ())
-           'mo (is 'mem ? [(v << 5 | (o 2 & 511) << 12) 1] ())
-           'mpost (is 'post ? [(v << 5 | (o 2 & 511) << 12) 1] ())
-           'mpre (is 'pre ? [(v << 5 | (o 2 & 511) << 12) 1] ())
-           ('mr s) (is 'memr ? [(v << 5 | a6e-n (o 2) << 16 | (o 3 = 'lsl ? 3 (a6e-extk (o 3))) << 13
-                                 | o 5 << 12) 1] ())
-           ('mp s) (is 'mem ? [(v << 5 | (o 2 // s & 127) << 15) 1] ())
-           ('mpp s) (is 'post ? [(v << 5 | (o 2 // s & 127) << 15) 1] ())
-           ('mpr s) (is 'pre ? [(v << 5 | (o 2 // s & 127) << 15) 1] ())
-           'm0 (is 'mem ? [(v << 5) 1] ())
-           'fz (is 'raw ? [0 1] ()) 'z0 (is 'raw ? [0 1] ())
-           'fimm (is 'raw ? (a6e-fimm v @ i (i = () ? () [(i << 13) 1])) ())
+           'cond (is 'cc ? [(v << 12) 1]) 'nzcv (is 'im ? [v 1]) 'ccimm (is 'im ? [(v << 16) 1])
+           ['mu s] (is 'mem ? [(v << 5 | (o 2 // s) << 10) 1])
+           'mo (is 'mem ? [(v << 5 | (o 2 & 511) << 12) 1])
+           'mpost (is 'post ? [(v << 5 | (o 2 & 511) << 12) 1])
+           'mpre (is 'pre ? [(v << 5 | (o 2 & 511) << 12) 1])
+           ['mr s] (is 'memr ? [(v << 5 | a6e-n (o 2) << 16 | (o 3 @ 'lsl 3 (a6e-extk (o 3))) << 13
+                                 | o 5 << 12) 1])
+           ['mp s] (is 'mem ? [(v << 5 | (o 2 // s & 127) << 15) 1])
+           ['mpp s] (is 'post ? [(v << 5 | (o 2 // s & 127) << 15) 1])
+           ['mpr s] (is 'pre ? [(v << 5 | (o 2 // s & 127) << 15) 1])
+           'm0 (is 'mem ? [(v << 5) 1])
+           'fz (is 'raw ? [0 1]) 'z0 (is 'raw ? [0 1])
+           'fimm (is 'raw ? (a6e-fimm v @ i (i = () ? () [(i << 13) 1])))
            'modi (a6e-modi os acc)
-           'shr (is 'im ? (a6e-ish acc @ e (e < 0 ? () [(((16 << e) - v) << 16) 1])) ())
-           'shl (is 'im ? (a6e-ish acc @ e (e < 0 ? () [(((8 << e) + v) << 16) 1])) ())
-           ('vi f) (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [(8 << (k >> 1) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])) ())
-           ('vin f) (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [(8 << (k >> 1) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])) ())
-           ('viw f) (is 'v ? (peep {"8h" 0 "4s" 1 "2d" 2} (o 2) -1 @ e (e < 0 ? () [(8 << e << 16 | o 1 << a6e-at f) 1])) ())
-           'fbits (is 'im ? [((64 - v) << 10) 1] ())
-           'vsz (is 'f ? (peep {'b 0 'h 1 's 2} (o 1) -1 @ s (s < 0 ? () [(s << 22 | o 2) 1])) ())
-           'vszw (is 'f ? (peep {'h 0 's 1 'd 2} (o 1) -1 @ s (s < 0 ? () [(s << 22 | o 2) 1])) ())
-           'vpsz (is 'f ? [((o 1 = 'd ? 0x400000 0) | o 2) 1] ())
-           'vp (is 'v ? [(o 1 << 5) 1] ())
-           'v2d (is 'v ? [(o 1 << 5) 1] ())
-           ('v4s f) (is 'v ? [(o 1 << a6e-at f) 1] ()) ('v16b f) (is 'v ? [(o 1 << a6e-at f) 1] ())
-           'vd1n (is 'el ? [(o 1 << 5) 1] ()) 'vd1d (is 'el ? [(o 1) 1] ())
-           ('v5 f) (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [((1 << (k >> 1)) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])) ())
-           ('e5 f) (is 'el ? (a6e-ech (o 2) @ e [(((o 3 << (e + 1)) | 1 << e) << 16 | o 1 << a6e-at f) 1]) ())
-           'g5 (elem t '(x w) ? [(a6e-n o << 5) 1] ())
-           'e4 (is 'el ? (a6e-ech (o 2) @ e [((o 3 << e) << 11 | o 1 << 5) 1]) ())
-           's5 (is 'f ? (a6e-ech (o 1) @ e [((1 << e) << 16 | o 2) 1]) ())
-           'tlist (is 'list ? [(v << 5 | (o 2 - 1) << 13) 1] ())
-           'exti (is 'im ? [(v << 11) 1] ())
+           'shr (is 'im ? (a6e-ish acc @ e (e < 0 ? () [(((16 << e) - v) << 16) 1])))
+           'shl (is 'im ? (a6e-ish acc @ e (e < 0 ? () [(((8 << e) + v) << 16) 1])))
+           ['vi f] (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [(8 << (k >> 1) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])))
+           ['vin f] (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [(8 << (k >> 1) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])))
+           ['viw f] (is 'v ? (peep {"8h" 0 "4s" 1 "2d" 2} (o 2) -1 @ e (e < 0 ? () [(8 << e << 16 | o 1 << a6e-at f) 1])))
+           'fbits (is 'im ? [((64 - v) << 10) 1])
+           'vsz (is 'f ? (peep {'b 0 'h 1 's 2} (o 1) -1 @ s (s < 0 ? () [(s << 22 | o 2) 1])))
+           'vszw (is 'f ? (peep {'h 0 's 1 'd 2} (o 1) -1 @ s (s < 0 ? () [(s << 22 | o 2) 1])))
+           'vpsz (is 'f ? [((o 1 @ 'd 0x400000 0) | o 2) 1])
+           'vp (is 'v ? [(o 1 << 5) 1])
+           'v2d (is 'v ? [(o 1 << 5) 1])
+           ['v4s f] (is 'v ? [(o 1 << a6e-at f) 1]) ['v16b f] (is 'v ? [(o 1 << a6e-at f) 1])
+           'vd1n (is 'el ? [(o 1 << 5) 1]) 'vd1d (is 'el ? [(o 1) 1])
+           ['v5 f] (is 'v ? (a6e-arr (o 2) @ k (k = () ? () [((1 << (k >> 1)) << 16 | (k & 1) << 30 | o 1 << a6e-at f) 1])))
+           ['e5 f] (is 'el ? (a6e-ech (o 2) @ e [(((o 3 << (e + 1)) | 1 << e) << 16 | o 1 << a6e-at f) 1]))
+           'g5 (elem t '(x w) ? [(a6e-n o << 5) 1])
+           'e4 (is 'el ? (a6e-ech (o 2) @ e [((o 3 << e) << 11 | o 1 << 5) 1]))
+           's5 (is 'f ? (a6e-ech (o 1) @ e [((1 << e) << 16 | o 2) 1]))
+           'tlist (is 'list ? [(v << 5 | (o 2 - 1) << 13) 1])
+           'exti (is 'im ? [(v << 11) 1])
            'fel (is 'el ? (: d (o 2 = 'd) i (o 3)
-                             [(o 1 << 16 | (d ? 0x400000 0) | (d ? i (i >> 1)) << 11 | (d ? 0 (i & 1)) << 21) 1]) ())
+                             [(o 1 << 16 | (d ? 0x400000 0) | (d ? i (i >> 1)) << 11 | (d ? 0 (i & 1)) << 21) 1]))
            'lane (is 'list ? (: i (o 4)
                               l (o 3 @ "b" [(i >> 3) (i >> 2 & 1) (i & 3)] "h" [(i >> 2) (i >> 1 & 1) ((i & 1) << 1)]
                                        "s" [(i >> 1) (i & 1) 0] [i 0 1])
-                              [(l 0 << 30 | l 1 << 12 | l 2 << 10 | v) 1]) ())
-           'list1 (is 'list ? (a6e-arr (o 3) @ k (k = () ? () [((k & 1) << 30 | (k >> 1) << 10 | v) 1])) ())
-           ())))
+                              [(l 0 << 30 | l 1 << 12 | l 2 << 10 | v) 1]))
+           'list1 (is 'list ? (a6e-arr (o 3) @ k (k = () ? () [((k & 1) << 30 | (k >> 1) << 10 | v) 1]))))))
    (a6e-num t) (read (snip t 1 #t))
    (a6e-shk n) (n @ 'lsl 0 'lsr 1 'asr 2 3)
    (a6e-extk n) (a6e-ix a6t-extn n)
    (a6e-ech c) (c @ 'b 0 'h 1 's 2 'd 3 "b" 0 "h" 1 "s" 2 3)
    (a6e-ish acc) (acc >> 19 & 15 @ h (? (h >= 8) 3 (h >= 4) 2 (h >= 2) 1 (h = 1) 0 -1))
-   (a6e-fimm t) ((: (go i) (i = 256 ? () (a6t-fimm i = t ? i (go (i + 1))))) 0)
+   (a6e-fimm t) ((: (go i) (i @ 256 () (a6t-fimm i = t ? i (go (i + 1))))) 0)
    ;; a logical immediate at the width, as N:immr:imms at bits 22..10; scares when none
    (a6e-bimm v sf) (sf ? (bitmask-field (v >= (63 2) ? (v - (64 2)) v))
-                      (: u (v % 4294967296) (bitmask-field (u + u * 4294967296) @ b
+                      (v % 4294967296 @ u (bitmask-field (u + u * 4294967296) @ b
                                               (b & 0x400000 ? (scare 'a6e-bimm v) b))))
    (a6e-modi os acc)
-    (: o <os rd (<o = 'f ? (o 2) (o 1)) q (elem (o 2) ["16b" "8h" "4s" "2d"] ? 1 0)
+    (: o <os rd (<o @ 'f (o 2) (o 1)) q (elem (o 2) ["16b" "8h" "4s" "2d"] ? 1 0)
        cm (acc >> 12 & 15) i (a6e-nth os 1) s (a6e-nth os 2)
        (lay i8) (q << 30 | (i8 >> 5) << 16 | (i8 & 31) << 5 | rd)
        (? (two? i && <i = 'im)
            (: sh (two? s && <s = 'sh ? (s 2) 0) ms (two? s && <s = 'sh && s 1 = 'msl)
-              b (? ms (sh = 16 ? 0x1000 0) (cm >= 8) ((sh // 8) << 13) ((sh // 8) << 13))
+              b (? ms (sh @ 16 0x1000 0) (cm >= 8) ((sh // 8) << 13) ((sh // 8) << 13))
               [(lay (i 1) | b) (two? s && <s = 'sh ? 3 2)])
           (two? i && <i = 'raw) (a6e-fimm (i 1) @ i8 (i8 = () ? () [(lay i8) 2]))
           (two? i && <i = 'm64)
@@ -394,19 +393,19 @@
    ;; a row's word from its operands, or (): every kind took its own
    (a64-fit r ops pc)
     (: (go ks os acc)
-        (? !(two? ks) (os = () ? acc ())
+        (!(two? ks) ? (os = () ? acc)
            (a6e-op <ks os acc pc @ e (e = () ? () (go >ks (snip os (e 1) #os) (acc | <e)))))
        (go (r 3) ops (r 1) @ w (w = () || w & r 2 != r 1 ? () w)))
    ;; the lowering's word, the first row of the name its operands fit: its forms are its own
    (a64-walk mn ops)
-    (: (go l) (? !(two? l) (scare 'a64-word [mn ops]) (a64-fit <l ops 0 @ w (w = () ? (go >l) w)))
-       (go (peep a64-byname mn ())))
+    (: (go l) (!(two? l) ? (scare 'a64-word [mn ops]) (a64-fit <l ops 0 @ w (w = () ? (go >l) w)))
+       (go (a64-byname mn)))
    ;; ..once per name and operands, which the lowering repeats; a bounded memo, as a bake keeps it
    a6-memo {} a6-memo-n {'n 0}
    (a64-word mn ops)
-    (: k [mn ops] w (peep a6-memo k ())
-       (? (w != ()) w
-          (: w (a64-walk mn ops)
+    (: k [mn ops] w (a6-memo k)
+       (w != () ? w
+          (a64-walk mn ops @ w
              (a6-memo-n 'n < 4096 ? (pin a6-memo k w, pin a6-memo-n 'n (a6-memo-n 'n + 1), w) w)))))
 
 (: ;; r19..r28 are callee-saved. x16 (IP0) is borrowed by the indexed stores, the far-memory lane
@@ -432,10 +431,10 @@
    ;; only on a miss. a key names every operand's value, so it answers what a64-word would
    a6-km {} a6-km-n {'n 0}
    (a6q mn key f)
-    (: t (peep a6-km mn () @ () (: t {} (pin a6-km mn t, t)) t t)
-       w (peep t key ())
-       (? (w != ()) w
-          (: w (a64-word mn (f 0))
+    (: t (a6-km mn @ () ({} @ t (pin a6-km mn t, t)) t t)
+       w (t key)
+       (w != () ? w
+          (a64-word mn (f 0) @ w
              (a6-km-n 'n < 8192 ? (pin t key w, pin a6-km-n 'n (a6-km-n 'n + 1), w) w))))
    (a6qo mn key f) (le32 (a6q mn key f))
    (a6k3 a b c tag) (((a * 32 + b) * 32 + c) * 16 + tag)
@@ -455,11 +454,11 @@
          dn (rn d) u (u64 imm)
          ls (map (a64-lane u) ^4)
          ; movn when more lanes are all ones than zero; movk patches the rest
-         neg (#(filter (l \ l != 65535) ls) < #(filter (l \ l != 0) ls))
+         neg (#(filter (!= 65535) ls) < #(filter (!= 0) ls))
          skip (neg ? 65535 0)
          i0 (: (go k) (? (k = 4) 0 (ls k != skip) k (go (k + 1))) (go 0))
          (catall ((neg ? (a64-hw 'movn dn (65535 - ls i0) i0) (a64-hw 'movz dn (ls i0) i0))
-                  . map (k \ (k != i0 && ls k != skip ? (a64-hw 'movk dn (ls k) k) ())) ^4)))
+                  . map (k \ (k != i0 && ls k != skip ? (a64-hw 'movk dn (ls k) k))) ^4)))
 
    ;; mov is ORR from xzr, where 31 reads as xzr, so a move to or from sp lays add #0
    (a64-mov d s) (: dn (rn d) sn (rn s)
@@ -477,8 +476,8 @@
    ;; imm12, or up to 24 bits as the LSL #12 form plus the low tail (add/sub only: a split S-form
    ;; would leave the tail's flags)
    (a64-addsub-imm op d a imm)
-      (: pos  (imm < 0 ? (0 - imm) imm)
-         fop  (imm < 0 ? (? (op = 'add) 'sub (op = 'sub) 'add (op = 'adds) 'subs 'adds) op)
+      (: pos  (imm < 0 ? -imm imm)
+         fop  (imm < 0 ? (op @ 'add 'sub 'sub 'add 'adds 'subs 'adds) op)
          mn   (peep a64-alu fop 0)
          (? (pos <= 4095) (alu-rri mn d a pos)
             (pos <= 16777215 && elem fop '(add sub))
@@ -495,10 +494,18 @@
    (a64-cmp a b)                                            ; subs xzr, a, b; cmn for a negative imm
       (rn a @ an
          (reg? b ? (rn b @ bn (a6qo 'subs (a6k3 31 an bn 2) (_ \ [(ax 31) (ax an) (ax bn)])))
-            (: pos (b < 0 ? (0 - b) b) mn (b < 0 ? 'adds 'subs)
+            (: pos (b < 0 ? -b b) mn (b < 0 ? 'adds 'subs)
                (? (pos <= 4095) (a6qo mn (a6k3 pos an 31 3) (_ \ [(ax 31) (ax an) (aim pos)]))
                   (pos % 4096 = 0 && pos >> 12 <= 4095) (a6o mn [(ax 31) (ax an) (aim (pos >> 12)) ['sh 'lsl 12]])
                   (a64-li 'r17 b + a64-cmp a 'r17)))))                      ; past imm12, through x17
+
+   (a64-cmp4 a b)                                           ; the low words alone: subs wzr, wa, wb
+      (rn a @ an
+         (reg? b ? (a6o 'subs [(aw 31) (aw an) (aw (rn b))])
+            (: pos (b < 0 ? -b b) mn (b < 0 ? 'adds 'subs)
+               (? (pos <= 4095) (a6o mn [(aw 31) (aw an) (aim pos)])
+                  (pos % 4096 = 0 && pos >> 12 <= 4095) (a6o mn [(aw 31) (aw an) (aim (pos >> 12)) ['sh 'lsl 12]])
+                  (a64-li 'r17 b + a64-cmp4 a 'r17)))))
 
    (a64-mulh d a b) (a6o 'smulh (axs [d a b]))
    (a64-umulh d a b) (a6o 'umulh (axs [d a b]))
@@ -508,21 +515,21 @@
 
    ;; past imm12 and imm9: x16 = bn +- |off|, then op Rt, [x16, #0]
    (a64-far umn rt bn off)
-      (: u (off < 0 ? (0 - off) off)
+      (: u (off < 0 ? -off off)
          l0 (u % 65536) l1 (u // 65536)
          ai (off < 0 ? 'sub 'add)                          ; the immediate form, where Rn=31 reads SP
          hi (u >> 12) lo (u % 4096)
          (bn = 16 ? (scare 'far-base-x16 off) 0,
           u <= 16777215 ?
             (catall [
-              (hi = 0 ? () (a6o ai [(ax 16) (ax bn) (aim hi) ['sh 'lsl 12]]))
-              (lo = 0 ? () (a6o ai [(ax 16) (ax (hi = 0 ? bn 16)) (aim lo)]))
+              (hi @ 0 () (a6o ai [(ax 16) (ax bn) (aim hi) ['sh 'lsl 12]]))
+              (lo @ 0 () (a6o ai [(ax 16) (ax (hi @ 0 bn 16)) (aim lo)]))
               (a6o umn [rt ['mem 16 0]])])
             (u < 4294967296 ? 0 (scare 'mem-range off),
              bn = 31 ? (scare 'far-base-sp off) 0,       ; shifted-reg add reads Rn=31 as XZR, not SP
              catall [
               (a64-hw 'movz 16 l0 0)
-              (l1 = 0 ? () (a64-hw 'movk 16 l1 1))
+              (l1 @ 0 () (a64-hw 'movk 16 l1 1))
               (a6o ai [(ax 16) (ax bn) (ax 16)])
               (a6o umn [rt ['mem 16 0]])])))
    ;; every load/store: LDR/STR imm12 in units of sc, else LDUR/STUR imm9, else far. rt the
@@ -534,7 +541,7 @@
          (off >= -256 && off <= 255 ?
             (a6mem lmn rt bn off)
             (a64-far umn rt bn off)))
-   (a6mem mn rt bn off) (<rt = 'x ? (a6qo mn (a6k3 off bn (rt 1) 4) (_ \ [rt ['mem bn off]])) (a6o mn [rt ['mem bn off]]))
+   (a6mem mn rt bn off) (<rt @ 'x (a6qo mn (a6k3 off bn (rt 1) 4) (_ \ [rt ['mem bn off]])) (a6o mn [rt ['mem bn off]]))
    (a64-mem-sz lmn umn sc c d base off) (a64-mem-raw lmn umn sc (c (rn d)) (rn base) off)
    (a64-ld d base off)  (a64-mem-sz 'ldur 'ldr 8 ax d base off)
    (a64-st base off s)  (a64-mem-sz 'stur 'str 8 ax s base off)
@@ -555,8 +562,8 @@
       (: _ (reg-eq c 'r1 ? 0 (scare 'shiftv-count-not-r1 [op d c]))
          _ (reg-eq d 'r1 ? (scare 'shiftv-dst-is-r1 [op d c]) 0)
          dn (rn d) cn (rn c)
-         mn (? (op = 'shlv) 'lslv (op = 'shrv) 'lsrv (op = 'sarv) 'asrv 'rorv)
-         r (op = 'rorv4 ? aw ax)                            ; rorv4: the W form, count mod 32
+         mn (op @ 'shlv 'lslv 'shrv 'lsrv 'sarv 'asrv 'rorv)
+         r (op @ 'rorv4 aw ax)                            ; rorv4: the W form, count mod 32
          (a6o mn [(r dn) (r dn) (r cn)]))
    (a64-lea d base off)  (a64-addsub-imm 'add d base off)
 
@@ -640,9 +647,9 @@
    (a64-wsel d n m cond)  (look arm-cc cond 'badcc @ cc (a6o 'csel [(ax d) (ax n) (ax m) ['cc cc]]))
    (a64-wmov d m)         (a64-w3 'orr d 31 m)                              ; mov Xd, Xm
    (a64-wshi op d n c)                                                        ; lsl/lsr/asr Xd, Xn, #c
-      (? (op = 'shl) (a6o 'ubfm [(ax d) (ax n) ['dec (64 - c & 63)] ['dec (63 - c)]])
-         (op = 'shr) (a6o 'ubfm [(ax d) (ax n) ['dec c] ['dec 63]])
-         (a6o 'sbfm [(ax d) (ax n) ['dec c] ['dec 63]]))
+      (op @ 'shl (a6o 'ubfm [(ax d) (ax n) ['dec (64 - c & 63)] ['dec (63 - c)]])
+            'shr (a6o 'ubfm [(ax d) (ax n) ['dec c] ['dec 63]])
+            (a6o 'sbfm [(ax d) (ax n) ['dec c] ['dec 63]]))
    (a64-a128 sp9) (a64-wldp + (a64-w3 'adds 0 0 16 + a64-w3 'adc 2 2 17))    ; adds x0,x0,x16; adc x2,x2,x17
    (a64-s128 sp9) (a64-wldp + (a64-w3 'subs 0 16 0 + a64-w3 'sbc 2 17 2))    ; subs x0,x16,x0; sbc x2,x17,x2
    (a64-mw128 sp9) (a6o 'ldr [(ax 16) ['mem 31 0]]                           ; ldr x16,[sp]: the low word alone
@@ -748,27 +755,27 @@
    a64-dec128 (a64-addsub-imm 'subs 'r0 'r0 1 + a64-w3 'sbc 2 2 31) ; subs x0,x0,#1; sbc x2,x2,xzr
 
    ;; base + ix*scale by add lsl, in the dest for loads and leax, in x16 for stores
-   (a64-shiftamt scale) (? (scale = 1) 0 (scale = 2) 1 (scale = 4) 2 (scale = 8) 3 (scare 'badscale scale))
+   (a64-shiftamt scale) (scale @ 1 0 2 1 4 2 8 3 (scare 'badscale scale))
    (a64-addsh dn bn ixn amt) (a6qo 'add (a6k3 (amt * 32 + dn) bn ixn 8) (_ \ [(ax dn) (ax bn) (ax ixn) ['sh 'lsl amt]]))   ; add Xdn, Xbn, Xixn, lsl #amt
    ;; or one word, [Xn, Xm, LSL #s]: no displacement, scale 1 or the element size (S = 1)
    (a64-norof _) (getenv "MOON_ABLATE" @ s (string? s && (s = "rof" || s = "fsel,rof")))
    (a64-rof? scale disp sz) (disp = 0 && (scale = 1 || scale = sz) && !(a64-norof 0))
    (a64-rofs mn rt bn ixn s) (a6o mn [rt ['memr bn (ax ixn) 'lsl 0 s]])
    (a64-ldx d base index scale disp)
-      (a64-rof? scale disp 8 ? (a64-rofs 'ldr (ax (rn d)) (rn base) (rn index) (scale = 8 ? 1 0))   ; ldr Xd, [base, index, lsl #3]
+      (a64-rof? scale disp 8 ? (a64-rofs 'ldr (ax (rn d)) (rn base) (rn index) (scale = 8))   ; ldr Xd, [base, index, lsl #3]
          (rn d @ dn (catall [(a64-addsh dn (rn base) (rn index) (a64-shiftamt scale)) (a64-ld d d disp)])))
    (a64-leax d base index scale disp)
-      (rn d @ dn (catall [(a64-addsh dn (rn base) (rn index) (a64-shiftamt scale)) (disp = 0 ? () (a64-addsub-imm 'add d d disp))]))
+      (rn d @ dn (catall [(a64-addsh dn (rn base) (rn index) (a64-shiftamt scale)) (disp @ 0 () (a64-addsub-imm 'add d d disp))]))
    (a64-stx base index scale disp s)
-      (a64-rof? scale disp 8 ? (a64-rofs 'str (ax (rn s)) (rn base) (rn index) (scale = 8 ? 1 0))   ; str Xs, [base, index, lsl #3]
+      (a64-rof? scale disp 8 ? (a64-rofs 'str (ax (rn s)) (rn base) (rn index) (scale = 8))   ; str Xs, [base, index, lsl #3]
          (catall [(a64-addsh 16 (rn base) (rn index) (a64-shiftamt scale))
                   (a64-mem-raw 'stur 'str 8 (ax (rn s)) 16 disp)]))
    ;; the fp forms: c the register's class, sz its bytes
    (a64-fxld c sz d base index scale disp)
-      (a64-rof? scale disp sz ? (a64-rofs 'ldr (c (frn d)) (rn base) (rn index) (scale = sz ? 1 0))  ; ldr Dd/Sd, [base, index, lsl]
+      (a64-rof? scale disp sz ? (a64-rofs 'ldr (c (frn d)) (rn base) (rn index) (scale = sz))  ; ldr Dd/Sd, [base, index, lsl]
          (catall [(a64-addsh 16 (rn base) (rn index) (a64-shiftamt scale)) (a64-mem-raw 'ldur 'ldr sz (c (frn d)) 16 disp)]))
    (a64-fxst c sz base index scale disp s)
-      (a64-rof? scale disp sz ? (a64-rofs 'str (c (frn s)) (rn base) (rn index) (scale = sz ? 1 0))  ; str Ds/Ss, [base, index, lsl]
+      (a64-rof? scale disp sz ? (a64-rofs 'str (c (frn s)) (rn base) (rn index) (scale = sz))  ; str Ds/Ss, [base, index, lsl]
          (catall [(a64-addsh 16 (rn base) (rn index) (a64-shiftamt scale)) (a64-mem-raw 'stur 'str sz (c (frn s)) 16 disp)]))
    (a64-fldx d base index scale disp) (a64-fxld afd 8 d base index scale disp)
    (a64-fstx base index scale disp s) (a64-fxst afd 8 base index scale disp s)
@@ -883,26 +890,26 @@
        (num p) (snip s #p (#s - 4) @ d
                   (starts? s p && 0 < #d < 3 && foldl (a \ c \ a && 48 <= c <= 57) 1 (chars d) ?
                      (foldl (a \ c \ a * 10 + c - 48) 0 (chars d))))
-       (dbg p o2) (tl = "_el1" ? (num p @ n (charm? n && n < 16 ? (sreg 2 0 0 n o2))))
-       (pmev p cm) (tl = "_el0" ? (num p @ n (charm? n && n < 31 ? (sreg 3 3 14 (cm + (n >> 3)) (n & 7)))))
+       (dbg p o2) (tl @ "_el1" (num p @ n (charm? n && n < 16 ? (sreg 2 0 0 n o2))))
+       (pmev p cm) (tl @ "_el0" (num p @ n (charm? n && n < 31 ? (sreg 3 3 14 (cm + (n >> 3)) (n & 7)))))
        (#s < 8 ? () (dbg "dbgbvr" 4 || dbg "dbgbcr" 5 || dbg "dbgwvr" 6 || dbg "dbgwcr" 7 ||
                      pmev "pmevcntr" 8 || pmev "pmevtyper" 12)))
    ;; gas's generic s<op0>_<op1>_c<n>_c<m>_<op2> names the rest (s0_3_c1_c0_1 is wfit). any case reads
    (a64-sgen s)
-    (: (parts i j acc) (? (#s <= j) (rev ((snip s i j) . acc))
-                          (s j = 95) (parts (j + 1) (j + 1) ((snip s i j) . acc))
+    (: (parts i j acc) (? (#s <= j) (rev (snip s i j . acc))
+                          (s j = 95) (parts (j + 1) (j + 1) (snip s i j . acc))
                           (parts i (j + 1) acc))
        (dec t) (0 < #t && foldl (a \ c \ a && 48 <= c <= 57) 1 (chars t) ?
                   (foldl (a \ c \ a * 10 + c - 48) 0 (chars t)) -1)
        (crx t) (1 < #t && t 0 = 99 ? (dec (snip t 1 #t)) -1)
-       ps (1 < #s && s 0 = 115 ? (parts 1 1 ()) ())
+       ps (1 < #s && s 0 = 115 ? (parts 1 1 ()))
        (#ps != 5 ? ()
           (: o0 (dec <ps) o1 (dec (ps 1)) cn (crx (ps 2)) cm (crx (ps 3)) o2 (dec (ps 4))
              (0 <= o0 <= 3 && 0 <= o1 <= 7 && 0 <= cn <= 15 && 0 <= cm <= 15 && 0 <= o2 <= 7 ?
-                (sreg o0 o1 cn cm o2) ()))))
+                (sreg o0 o1 cn cm o2)))))
    (a64-sysreg nm)
-    (: s (lower (show nm))
-       (peep a64-sysregs (name s) () @ v
+    (lower (show nm) @ s
+       (a64-sysregs (name s) @ v
           (charm? v ? v (a64-sgen s @ k (charm? k ? k (a64-sfam s @ f (charm? f ? f (scare 'badsysreg nm))))))))
    ;; mrs of a write-only register by name scares
    a64-wo {'oslar_el1 1 'icc_dir_el1 1 'icc_sgi1r_el1 1 'icc_eoir1_el1 1 'pmswinc_el0 1}
@@ -912,13 +919,13 @@
     (: v (a64-sysreg nm) rt (a64-sysrt t)
        (v >> 20 & 1 ? (a6o mn (l ? [(ax rt) ['sys (v >> 5)]] [['sys (v >> 5)] (ax rt)]))
           (le32 (0xD5000000 | (l ? 0x200000 0) | v | rt))))
-   (a64-mrs d nm) (? (a64-wo (name (lower (show nm)))) (scare 'badsysreg-wo nm) (a64-sysw 'mrs 1 nm d))   ; MRS Xd, <reg>
+   (a64-mrs d nm) (a64-wo (name (lower (show nm))) ? (scare 'badsysreg-wo nm) (a64-sysw 'mrs 1 nm d))   ; MRS Xd, <reg>
    (a64-msr nm s) (a64-sysw 'msr 0 nm s)                                                              ; MSR <reg>, Xs
 
    ;; MSR (immediate) to a pstate field: op1/op2 name it, the imm4 rides crm
    a64-pstate {'spsel '(0 5) 'daifset '(3 6) 'daifclr '(3 7)}
    (a64-msri fld imm)
-      (peep a64-pstate (name (lower (show fld))) () @ r
+      (a64-pstate (name (lower (show fld))) @ r
          (two? r ? 0 (scare 'badpstate fld),
           imm >= 0 && imm <= 15 ? 0 (scare 'a64-pstate-imm imm),
           a6o 'msr [['pst <r <>r] (aim imm)]))
@@ -963,7 +970,7 @@
                'cvap (sreg 1 3 7 12 1) 'cvadp (sreg 1 3 7 13 1) 'isw (sreg 1 0 7 6 2)
                'csw (sreg 1 0 7 10 2) 'cisw (sreg 1 0 7 14 2) 'gva (sreg 1 3 7 4 3) 'gzva (sreg 1 3 7 4 4)}
    a64-at-ops {'s1e1r (sreg 1 0 7 8 0) 's1e1w (sreg 1 0 7 8 1)}
-   (a64-sysrt t) (t = 'zr ? 31 (rn t))
+   (a64-sysrt t) (t @ 'zr 31 (rn t))
    (a64-sys tab bad op t)
     (look tab op bad @ v
        (a6o 'sys [['raw ("#" + show (v >> 16 & 7))] ['raw ("c" + show (v >> 12 & 15))]
@@ -976,7 +983,7 @@
    (a64-udf imm) (imm >= 0 && imm <= 65535 ? 0 (scare 'a64-exc-imm imm), a6o 'udf [(aim imm)])
 
    a64-emitters (emsof
-        [('li . a64-li) ('mov . a64-mov) ('cmp . a64-cmp) ('imul . a64-imul)
+        [('li . a64-li) ('mov . a64-mov) ('cmp . a64-cmp) ('cmp4 . a64-cmp4) ('imul . a64-imul)
           ('ld . a64-ld) ('st . a64-st)
           ('ld1 . a64-ld1) ('ld2 . a64-ld2) ('ld4 . a64-ld4)
           ('st1 . a64-st1) ('st2 . a64-st2) ('st4 . a64-st4)

@@ -615,31 +615,35 @@
           'shl 'shlb 'ldu1 'ldb 'ld1 'ldb 'mov 'mov}
    nmbun {'lt 'below 'le 'be 'gt 'above 'ge 'ae}
    nmbcc '(eq ne lt le gt ge below be above ae)
-   (nmbyte g fs) (!(tpass? g 'nmbyte) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmbcmp g fs)))
+   (nmbyte g fs) (!(tpass? g 'nmbyte) || abl? g 'byte || any (f \ elem <f '(jmpr jmpm)) fs ? fs (nmbhi g (nmxcmp g fs 1)))
    ; each vreg a bit, in the order first asked
    (nmbits1 _) (: ix {} nb {'n 0} (x \ ix x @ () (nb 'n @ k (pin nb 'n (k + 1), pin ix x (1 << k), 1 << k)) b b))
-   ; forward, the vregs zero- and sign-extended from their low byte as [z s], over every way in
-   (nmbcmp g fs)
+   ; forward, the vregs zero- and sign-extended from their low w bytes as [z s], over every way in;
+   ; a compare whose operands both are reads only those bytes: cmpb for a byte, cmp4 for a word
+   (nmxcmp g fs w)
     (: n #fs ft {} _ (foldl (i \ f \ (pin ft i f, i + 1)) 0 fs)
        sc (vsucc fs)
        pr (foldl (t \ i \ foldl (t2 \ j \ pin t2 j (i . t2 j)) t (sc i)) {} ^n)
        bit (nmbits1 0)
-       (zx? w x) (cint? x ? (0 <= x && x <= 255) (lovr? g x && w 0 & bit x != 0))
-       (sx? w x) (cint? x ? (-128 <= x && x <= 127) (lovr? g x && w 1 & bit x != 0))
-       (clr w ds) (foldl (v \ x \ (lovr? g x ? (bit x @ m [((v 0 | m) ^ m) ((v 1 | m) ^ m)]) v)) w ds)
-       (step w f)
-        (: (one t z s) (!(lovr? g t) ? w (clr w [t] @ v (bit t @ m [(v 0 | (z ? m 0)) (v 1 | (s ? m 0))])))
-           (f @ ['zx1 t] (one t 1 0)
-                ['sx1 t] (one t 0 1)
-                (('ldu1 || 'ldxb) . t . _) (one t 1 0)
-                ('ld1 . t . _) (one t 0 1)
-                (['li t k] && cint? k) (one t (0 <= k && k <= 255) (-128 <= k && k <= 127))
-                ['mov t a] (one t (zx? w a) (sx? w a))
-                ['and t x y] (one t (zx? w x || zx? w y) (sx? w x && sx? w y))
-                [('or || 'xor) t x y] (one t (zx? w x && zx? w y) (sx? w x && sx? w y))
+       zt (w @ 1 'zx1 'zx4) st (w @ 1 'sx1 'sx4)
+       zm (nmext zt 1) sl <(nmext st) sm (nmext st 1)
+       (zk? k) (0 <= k && k <= zm)
+       (sk? k) (sl <= k && k <= sm)
+       (zx? v x) (cint? x ? (zk? x) (lovr? g x && v 0 & bit x != 0))
+       (sx? v x) (cint? x ? (sk? x) (lovr? g x && v 1 & bit x != 0))
+       (clr v ds) (foldl (u \ x \ (lovr? g x ? (bit x @ m [((u 0 | m) ^ m) ((u 1 | m) ^ m)]) u)) v ds)
+       (step v f)
+        (: (one t z s) (!(lovr? g t) ? v (clr v [t] @ u (bit t @ m [(u 0 | (z ? m 0)) (u 1 | (s ? m 0))])))
+           (rng t r) (one t (zk? <r && zk? (r 1)) (sk? <r && sk? (r 1)))
+           (f @ ([op t] && two? (nmext op)) (rng t (nmext op))
+                ((op . t . _) && two? (nmldw op)) (rng t (nmldw op))
+                (['li t k] && cint? k) (one t (zk? k) (sk? k))
+                ['mov t a] (one t (zx? v a) (sx? v a))
+                ['and t x y] (one t (zx? v x || zx? v y) (sx? v x && sx? v y))
+                [('or || 'xor) t x y] (one t (zx? v x && zx? v y) (sx? v x && sx? v y))
                 ['set _ t] (one t 1 1)
-                (['shr t k] && cint? k && 8 <= k) (one t 1 0)
-                _ (raops g f @ [_ ds] (clr w ds) _ w)))
+                (['shr t k] && cint? k && 8 * w <= k) (one t 1 0)
+                _ (raops g f @ [_ ds] (clr v ds) _ v)))
        out {} top [-1 -1]
        (inw i) (i = 0 ? [0 0] (foldl (a \ p \ (out p @ () a o [(a 0 & o 0) (a 1 & o 1)])) top (peep pr i ())))
        (sw i chg)
@@ -648,20 +652,22 @@
               (pin out i o, sw (i + 1) (two? p && p 0 = o 0 && p 1 = o 1 ? chg 1))))
        (fix _) (sw 0 0 @ 1 (fix 0) 0)
        _ (fix 0)
-       ; the br and set run reading a compare's flags, none past it
-       (rdrs j) (ft j @ ((('br || 'set) . cc . _) && elem cc nmbcc) (j . rdrs (j + 1)) _ ())
+       rops (w @ 1 '(br set) '(br set cmov))
+       ; the run reading a compare's flags, none past it
+       (rdrs j) (ft j @ ((op . cc . _) && elem op rops && elem cc nmbcc) (j . rdrs (j + 1)) _ ())
        (flg? f) (two? f && elem <f '(br set cmov cmpc adc sbc adcs sbcs))
        (kind i)
         (ft i @ (['cmp a b] && lovr? g a)
-                 (: w (inw i) rs (rdrs (i + 1))
+                 (: v (inw i) rs (rdrs (i + 1))
                     (two? rs && !(flg? (ft (i + 1 + #rs))) ?
-                       (? (zx? w a && zx? w b) ['u rs] (sx? w a && sx? w b) ['s rs] ())))
+                       (? (zx? v a && zx? v b) ['u rs] (sx? v a && sx? v b) ['s rs] ())))
                 _ ())
+       op (w @ 1 'cmpb 'cmp4)
        (go i)
         (n <= i ? ()
            (kind i @ () (ft i . go (i + 1))
-                     [k rs] ([['cmpb (ft i 1) (ft i 2)]]
-                             + map (j \ (ft j @ (op . cc . r) (op . (k = 'u ? (peep nmbun cc cc) cc) . r))) rs
+                     [k rs] ([[op (ft i 1) (ft i 2)]]
+                             + map (j \ (ft j @ (o . cc . r) (o . (k = 'u ? (peep nmbun cc cc) cc) . r))) rs
                              + go (i + 1 + #rs))))
        (go 0))
    ; back, the vregs whose high byte a reader past each form takes; a form whose answer's high
@@ -763,23 +769,28 @@
               _ ())
      (abl? g 'sf ? fs (go fs ())))
    ; a 32-bit extension of a vreg whose every reader takes only its low half goes. such a reader:
-   ; the extension, a store of 4 bytes or less, or an add, sub, imul, and, or, xor or copy whose
-   ; answer is such a vreg in turn or is extended by the next form
-   (nmlow g fs)
-    (: lv {}
+   ; the extension, a store of 4 bytes or less, a cmp4, or an add, sub, imul, and, or, xor or copy
+   ; whose answer is such a vreg in turn or is extended by the next form. a cmp4 none of whose
+   ; operands lost its high half is a cmp again
+   (nmlow g fs0)
+    (: fs (tpass? g 'cmp4 && !(abl? g 'cmp4) && !(any (f \ elem <f '(jmpr jmpm)) fs0) ? (nmxcmp g fs0 4) fs0)
+       lv {}
        _ (map (f \ (raops g f @ [u _] (map (x \ lovr? g x ? (pin lv x 1)) u) _ 0)) fs)
        ; a form's full reads, nx the form after it
        (full f nx)
         (: (low? t) (lv t = 1 || (nx @ [('zx4 || 'sx4) v] (v = t) _ 0))
            (f @ [('zx4 || 'sx4) _] ()
                 [('st4 || 'st2 || 'st1) b o _] [b o]
+                ['cmp4 _ _] ()
                 [('add || 'sub || 'imul || 'and || 'or || 'xor) t x y] (low? t ? () [x y])
                 ['mov t a] (lovr? g t && low? t ? () [a])
                 _ (raops g f @ [u _] u _ ())))
        (sweep l c) (l @ (f . u) (sweep u (foldl (c2 \ x \ (lv x = 1 ? (pin lv x 0, 1) c2)) c (full f (dlrun u () @ [_ (n . _)] n _ ())))) _ c)
        (fix _) (sweep fs 0 @ 0 0 _ (fix 0))
        _ (fix 0)
-       (filter (f \ !(f @ [('zx4 || 'sx4) v] (lv v = 1) _ 0)) fs))
+       (lo? x) (lovr? g x && lv x = 1)
+       (map (f \ (f @ (['cmp4 a b] && !(lo? a || lo? b)) ['cmp a b] _ f))
+          (filter (f \ !(f @ [('zx4 || 'sx4) v] (lv v = 1) _ 0)) fs)))
    ; in a block, past (mov t v) a read of v reads t while neither is written, where that lets v die
    ; at the copy: ra's copy hint then gives the two one register. a form that also writes v or t
    ; (a cmov onto itself has no encoding), or an asm, ends it. a round leaves the names it moved to the next, over fresh liveness

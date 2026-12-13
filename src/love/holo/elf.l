@@ -103,7 +103,7 @@
    ;; a target with an fpu, mooncc having no softfp lane. a .o carries plain 0x05000000.
    (arm-eflags target) (t32? target ? 83887104 83886080)
    ; an ELF32 link's e_flags: rv32's RVC, xtensa's xt_insn | xt_lit, mips32r2 o32 noreorder, else arm's
-   (elf32-eflags target) (target @ 'rv32 1 'xtensa 768 'mips 0x70001001 _ (arm-eflags target))
+   (elf32-eflags target) (target @ 'rv32 1 'xtensa 768 'mips 0x70001001 (arm-eflags target))
 
    ;; elf64-at's twin at 32 bits. 'entry is the even code address; the thumb bit is the header's.
    (elf32-at base target mkprog data)
@@ -131,7 +131,7 @@
    (elf-swap s0)
     (: s (elf-flat s0) n #s d (s 5) w64 (s 4 = 2) ws (w64 ? 8 4)
        _ (52 < n && elem d '(1 2) ? 0 (scare 'elf-swap-data d))
-       (rd i k) (d = 1 ? (rdle s i k) (rdbe s i k))
+       (rd i k) (d @ 1 (rdle s i k) (rdbe s i k))
        ; each word as (offset width)
        hdr (w64 ? '((16 2) (18 2) (20 4) (24 8) (32 8) (40 8) (48 4) (52 2) (54 2) (56 2) (58 2) (60 2) (62 2))
                   '((16 2) (18 2) (20 4) (24 4) (28 4) (32 4) (36 4) (40 2) (42 2) (44 2) (46 2) (48 2) (50 2)))

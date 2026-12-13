@@ -72,7 +72,7 @@ done
 # -g lays line tables: each statement's line at its code, a body with a prologue its `{` at the
 # entry, an arm laid out of line its statement's, an inlined copy its function's `{`; -g0 lays
 # none, and the code is the same either way
-printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nint q(int a) { if (a)\n    return sq(a);\n  return 7; }\n' > "$ho/.dwl.c"
+printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nlong q(int a) { if (a)\n    return sq(a);\n  return a; }\n' > "$ho/.dwl.c"
 moonrun -g -c "$ho/.dwl.c" -o "$ho/.dwl.o" || fail "mooncc -g"
 [ "$(readelf -W --debug-dump=decodedline "$ho/.dwl.o" | awk '$1 ~ /\.dwl\.c$/ {print $2}' | tr '\n' ' ')" = "2 3 5 5 7 1 - " ] ||
   fail "-g's line rows are not each statement's, at its code"
@@ -1379,6 +1379,60 @@ moonrun -fwrapv -o "$ho/.wvl" "$ho/.wvl.c" > /dev/null 2>&1 || fail "-fwrapv com
 $cc_g -O2 -fwrapv -o "$ho/.wvlg" "$ho/.wvl.c" > /dev/null 2>&1 && "$ho/.wvlg"; b=$?
 [ $a -eq 33 ] && [ $a -eq $b ] || fail "-fwrapv: a counter past INT_MAX (ours $a gcc $b, want 33)"
 echo "mooncc: -fwrapv wraps an int's arithmetic at 32 bits in every lane, held to gcc"
+
+# a for's int counter stepping one toward a bound no wider than an int it was just held under
+# needs no re-narrow; a counter the bound does not hold (<= past a literal, a long bound, a body
+# that writes it or holds a label) still wraps, held to gcc -fwrapv
+cat > "$ho/.ivn.c" <<'EOF'
+#include <stdio.h>
+#include <limits.h>
+#define N __attribute__((noinline))
+N long up(int s) { int i; for (i = s; i < INT_MAX; i++) ; return (long) i; }
+N long down(int s) { int i; for (i = s; i > INT_MIN; i--) ; return (long) i; }
+N long byte(int s, unsigned char k) { int i; for (i = s; i < k; ++i) ; return (long) i; }
+N long le(int s) { int i, c = 0; for (i = s; i <= INT_MAX; i++) if (++c > 4) break; return (long) i; }
+N long wr(int s) { int i, c = 0; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; if (i == INT_MAX - 1) i = INT_MAX; } return (long) i; }
+N long wide(int s, long n) { int i, c = 0; for (i = s; i < n; i++) if (++c > 4) break; return (long) i; }
+N long ptr(int s) { int i, c = 0, *p = &i; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; *p = INT_MAX; } return (long) i; }
+N long lbl(int s, int j) { int i = s, c = 0; if (j) goto in; for (i = s; i < INT_MAX; i++) { in: if (++c > 4) break; } return (long) i; }
+N long lit(int s) { int i, c = 0; for (i = s; i <= 2147483646; i++) ; return (long) i; }
+N long litd(int s) { int i; for (i = s; i >= -2147483647; i--) ; return (long) i; }
+N long mir(int s) { int i, c = 0; for (i = s; 2147483647 >= i; i++) if (++c > 4) break; return (long) i; }
+int main(void) {
+  long r[] = { up(INT_MAX - 3), down(INT_MIN + 3), byte(-2, 200), le(INT_MAX - 1), wr(INT_MAX - 2),
+               wide(INT_MAX - 1, (long) INT_MAX + 3), ptr(INT_MAX - 1), lbl(INT_MAX, 1), lit(INT_MAX - 3), litd(INT_MIN + 3), mir(INT_MAX - 1) };
+  for (unsigned i = 0; i < sizeof r / sizeof *r; i++) printf("%u %ld\n", i, r[i]);
+  return 0; }
+EOF
+cat > "$ho/.ivk.c" <<'EOF'
+float a[480];
+void f(float x) { for (int i = 0; i < 480; i++) a[i] = x; }
+void g(float x) { for (int i = 479; i >= 0; --i) a[i] = x; }
+EOF
+$cc_g -O2 -fwrapv -o "$ho/.ivng" "$ho/.ivn.c" > /dev/null 2>&1 && "$ho/.ivng" > "$ho/.ivng.txt"
+for fl in -fwrapv ""; do
+  moonrun -O2 $fl -o "$ho/.ivn" "$ho/.ivn.c" > /dev/null 2>&1 || fail "counter compile $fl"
+  "$ho/.ivn" | cmp -s - "$ho/.ivng.txt" || fail "a counter the bound does not hold answers other than gcc -fwrapv's $fl"
+done
+moonrun -O2 -c -o "$ho/.ivk.o" "$ho/.ivk.c" > /dev/null 2>&1 || fail "counter compile (the held loops)"
+[ "$(objdump -d -M intel "$ho/.ivk.o" | grep -c movsxd)" = 0 ] || fail "a counter its bound holds still re-narrows"
+echo "mooncc: a for's counter re-narrows only where its bound lets it leave an int"
+# a compare of two ints, or two unsigneds, reads the low words alone and owes no re-narrow; one
+# side wider than 32 bits keeps the whole word (test/cc/443-cmp4.c holds the answers)
+cat > "$ho/.c4k.c" <<'EOF'
+int f(int a, int b, int c) { int t = a + b; return t < c; }
+unsigned u(unsigned a, unsigned b) { unsigned t = a * b; return t < a ? 7 : 9; }
+int w(int a, long b) { int t = a + 1; return t < b; }
+int l(int a, int b, int c) { long t = (long) a + b; return t > c; }
+EOF
+moonrun -O2 -c -o "$ho/.c4k.o" "$ho/.c4k.c" > /dev/null 2>&1 || fail "cmp4 compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.c4k.o" > "$ho/.c4k.txt"
+c4fn() { sed -n "/<$1>:/,/ret/p" "$ho/.c4k.txt"; }
+[ "$(c4fn f | grep -c movsxd)$(c4fn u | grep -c movsxd)" = 00 ] || fail "a compare of two ints still re-narrows"
+c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
+c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
+c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
+echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
 
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace

@@ -809,6 +809,21 @@
                  (foldl (a \ y \ lotaken y a) acc x) (os + is))
          (_ . _) (foldl (a \ y \ lotaken y a) acc x)
          acc)
+   ; a for whose step cannot leave an int: (i < e) holds before it, e no wider than an int, i an
+   ; int in a register the body never writes, the step one toward e. its re-narrow is the identity
+   (loivok g env c stp body)
+    (: (one s) (s @ ['post ['var v] k] ((k = 1 || k = -1) ? [v k])
+                    ['asn ['var v] ['bin op ['var w] ['num 1]]] (v = w && elem op '(+ -) ? [v (op @ '+ 1 -1)])
+                    ['rmw op ['var v] ['num 1]] (elem op '(+ -) ? [v (op @ '+ 1 -1)]))
+       (narrow? e) (elem (lopeek g env e) '(int short schar char cchar uchar ushort bool))
+       ; an inclusive bound takes a literal short of the far end: i <= 9 steps up, i >= 0 down
+       (shy? op e k) (op = (k @ 1 'le 'ge) && (e @ ['num n] (k @ 1 (n < 2147483647) (n > -2147483648))))
+       (bound v k) (c @ ['bin op ['var w] e] (v = w && narrow? e && (op = (k @ 1 'lt 'gt) || shy? op e k))
+                        ['bin op e ['var w]] (v = w && narrow? e && (op = (k @ 1 'gt 'lt) || shy? (op @ 'ge 'le 'le 'ge) e k)))
+       (wr v x) (x @ ['asn ['var w] _] (v = w) ['post ['var w] _] (v = w) ['rmw _ ['var w] _] (v = w))
+       (dirty v x) (x @ (('lbl || 'case || 'asm) . _) 1
+                        (_ . _) (wr v x || any (dirty v) x))
+       (one stp @ [v k] (lovar g env v @ ['v _ 'int] (bound v k && !(dirty v body)))))
 
    ; -- the environment: (name 'v vreg ty) | (name 'm off ty), and ('brk L) ('cont L) ('sw tab ty) --
    (lovar g env nm)
@@ -2756,7 +2771,7 @@
                  [fi e1]
                   (loseq [(lol (fi + (c @ () () _ [['jmp lq]]) + [['label lt]]))
                           (st body (['brk lb] . ['cont lc] . e1)) (row lc)
-                          (u \ (stp @ () () _ (lox g e1 stp @ [_ _ fs] fs 'bad)))
+                          (u \ (stp @ () () _ (lox g e1 stp @ [_ _ fs] (loivok g e1 c stp body ? (filter (f \ !(f @ ['sx4 _] 1)) fs) fs) 'bad)))
                           (u \ (c @ () [['jmp lt] ['label lb]]
                                    _ (lobr g e1 c 1 lt @ 'bad 'bad fs ([['label lq]] + fs + [['label lb]]))))] @ 'bad 'bad fs [fs e1])
                   'bad)) @ [fs _] fs 'bad)))))
