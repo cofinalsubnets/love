@@ -16,25 +16,23 @@
           'def (n \ x \ (pin <(stack ()) n x, x))}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
-   ; a global bound at the compile is read as its value, as ev folds it; one not yet bound is
-   ; read by name when the closure runs, but a global let's own row not yet run ev reads off the
-   ; let's frame, so that declines: ()
-   (fold r rows) (: t {'k (r 'k) 'ok 1}
-     fs (map (f \ f @ ['vlate d n] (gv n miss @ v (v == miss ? (any (== n) rows ? (pin t 'ok 0, f) f)
+   ; a global is what ev folded it to (gz, its scope's row), whatever the book holds by the
+   ; compile; one ev left unfolded it reads by name when the closure runs, and so does this
+   (gzof rt) (: row (peep rt 'row {}) (n \ peep row n miss))
+   (fold r gz) (: t {'k (r 'k) 'ok 1}
+     fs (map (f \ f @ ['vlate d n] (gz n @ v (v == miss ? f
                                                     (: i #(t 'k) (pin t 'k (t 'k + [v]), ['vconst d i])))) _ f) (r 'fs))
      (t 'ok ? (pins r 'fs fs 'k (t 'k)) ()))
-   ; the names of a global let's rows the core reads
-   (rowreads y) (? (atom? y) () (y @ ['local b] (tablet? b && cbkind b == 'glob ? [(cbname b)] ()) _ (catmap rowreads y)))
    ; an inner lambda's entry takes its captures, then its params; its twin is ev's of the same,
    ; printed back with the captures as leading params, and it stands for the entry where lay declines
-   (inner y) (bump 'inner 1, y @ ['lam ps cs b] (lay y (ev (cpr ['lam (cs + ps) () b]))))
+   (inner y gz) (bump 'inner 1, y @ ['lam ps cs b] (lay y (ev (cpr ['lam (cs + ps) () b])) gz))
    ; a global let's rows ev reads off its frame, which core spells glob: a let of glob rows
    ; inside the lambda, or an inner lambda capturing one, is read by name here and declines
    (inglob y) (? (atom? y) 0
      (y @ ['let rows _ _] (any (r \ cbkind <r == 'glob) rows || any inglob y)
           ['lam _ cs b] (any (c \ cbkind c == 'glob) cs || inglob b)
           _ (any inglob y)))
-   (lay y e) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  g (tctx tgt)  r (fold (vlo y) (rowreads y))
+   (lay y e gz) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  g (tctx tgt)  r (fold (vlo y) gz)
      (? (r != () && #(r 'fs) > g2cap) (bump 'big 1, e)
         (inglob (y 3)) (bump 'gin 1, e)
         (r == ()) (bump 'gfwd 1, e)
@@ -43,7 +41,7 @@
            fr (frame r o)  al (tailA g () (fr 'fs))
            (? (al == 'bad) (bump 'bad 1, e) (al == 'spill) (bump 'spill 1, e)
               (: by ((G 'asmt) tgt (swap (row 'tmp) al))
-                 ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i)) _ (scare 'glaze2-pool p)) (fr 'pool))
+                 ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i) gz) _ (scare 'glaze2-pool p)) (fr 'pool))
                  (bump 'nat 1, bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) ex))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
@@ -52,9 +50,9 @@
    ; reads by name; one ev does not import (a letrec sibling's) declines
    ; a global let's own name ev reads off the let's frame, so imports, where core reads it by name
    ; ev's let-body lambda comes with 'fv for its captures: the binders its body reads free, in
-   ; first-read order. a glob row declines, as inglob does
-   (fv y) (? (atom? y) () (y @ ['const _] () ['quote _] () ['local b] (cbkind b == 'glob ? () [b])
-     ['lam _ cs _] (filter (c \ cbkind c != 'glob) cs)
+   ; first-read order, a glob row too: alias makes one ev imports a param
+   (fv y) (? (atom? y) () (y @ ['const _] () ['quote _] () ['local b] [b]
+     ['lam _ cs _] cs
      ['let rows b _] (: bd (map cap rows) (filter (v \ !(any (== v) bd)) (catmap fv (map (r \ r 1) rows) + catmap fv (map cbout (filter (v \ cbkind v == 'cell) bd)) + fv b)))
      _ (catmap fv y)))
    (uniq l) (foldl (a \ x \ (any (== x) a ? a (a + [x]))) () l)
@@ -92,17 +90,17 @@
      (y @ ['lam ps cs b] (: z ['lam ps cs (go (ps + cs) () b)] (has z ? () z))))
    (has x) (? (x == miss) 1 (two? x) (has <x || has >x) 0)
    ; a global let's function row ev reads off its cell, as a sibling's: its name may hold another
-   ; module's, so the name stands only when it holds the row's own; a row with no plain cell to
-   ; check declines (miss)
-   (cellrows y lams) (? (atom? y) y
-     (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)  v (gv n miss)
+   ; module's, so the name stands only when it holds the row's own. a row ev neither folded nor
+   ; built a cell for it reads by name; one whose cell captures declines (miss)
+   (cellrows y lams gz) (? (atom? y) y
+     (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)  v (gz n)
                        (? (cbkind b != 'glob) y
                           (#cl = 1 && >(peep ><cl 0 [0]) == ())
                             (v != miss && v == cofe ><cl ? y ['apx 0 ['const cofe] [['const ><cl]]])
-                          (v == miss) y
+                          (v == miss && cl == ()) y
                           miss))
           ['const _] y  ['quote _] y
-          _ (map (z \ cellrows z lams) y)))
+          _ (map (z \ cellrows z lams gz) y)))
    (sub m y) (? (tablet? y) (gfind (p \ <p == y) m @ () y p (p 1))
                 (atom? y) y
                 (<y == 'const || <y == 'quote) y
@@ -125,6 +123,6 @@
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
    (g2hook e s rt lams inl) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y3 (inners y3 rt inl @ () (bump 'ihole 1, e) y2 (: y0 (cellrows (alias y2 is) lams) (has y0 ? (bump 'shadow 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e))))))))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y3 (inners y3 rt inl @ () (bump 'ihole 1, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz) (has y0 ? (bump 'shadow 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + show (g2st 'lam) + " " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))

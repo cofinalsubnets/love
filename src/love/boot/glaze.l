@@ -3098,16 +3098,24 @@
        ; LOVE_LAZY_GLAZE, read per closure, waits for the closure's first call (hotcell), and the compile sees the siblings as they are then;
        ; outside a bake, a closure made at run time waits for its call past hot-calls (LOVE_GLAZE_HOT=N; off never compiles, any other word at once)
        hot-calls 1024
+       ; the calls a closure waits: 0 its first, () at once (a bake, or LOVE_GLAZE_HOT a word), 'off never
+       (hot-n gv) (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
+                     (gv 'cmdline 0 == 0) ()                                 ; a bake: main.c binds cmdline only past one
+                     (getenv "LOVE_GLAZE_HOT" @ v (string? v && 0 < #v))
+                      (: v (getenv "LOVE_GLAZE_HOT") (dg i n) (i < #v ? (48 <= v i <= 57 ? (dg (i + 1) (n * 10 + v i - 48)) ()) n) (v = "off" ? 'off (dg 0 0)))
+                     hot-calls)
+       ; stage 1's compile, in natnow's place, under the same ceiling: the cells and ev's row are
+       ; read when it runs
+       (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  (go _) ((cite 'glaze2 'g2hook) e s rt lams inl)
+         (? (hn = 'off) e
+            (charm? hn) (hotcell e a (\ L (deferpatch L (go 0))) hn @ () (go 0) L L)
+            (go 0)))
        (natjit e s a gv farq lams nm ti ta inl rt)
-        (getenv "LOVE_GLAZE" = "2" ? ((cite 'glaze2 'g2hook) e s rt lams inl)        ; stage 1's compile, in natnow's place
+        (getenv "LOVE_GLAZE" = "2" ? (g2jit e s a gv rt lams inl)
         (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
            _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it
-           hn (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
-                 (gv 'cmdline 0 == 0) ()                                 ; a bake: main.c binds cmdline only past one
-                 (getenv "LOVE_GLAZE_HOT" @ v (string? v && 0 < #v))
-                  (: v (getenv "LOVE_GLAZE_HOT") (dg i n) (i < #v ? (48 <= v i <= 57 ? (dg (i + 1) (n * 10 + v i - 48)) ()) n) (v = "off" ? 'off (dg 0 0)))
-                 hot-calls)
+           hn (hot-n gv)
            gz (rowgv (peep rt 'row {}))                             ; the names as the twin folded them, whatever the book says by the compile
         (? (hn = 'off) e
            (charm? hn)
