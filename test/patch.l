@@ -1,5 +1,5 @@
 ; test/patch.l -- the patch groupoid: distribution, namespace and repo state as one algebra, commute underneath
-; test/uupatch.l is the uu twin, name for name
+; test/proof/uu/patch.l is the uu twin, name for name
 ; the named-slot model: a tree is a (key . value) assoc, a patch one slot change in context, commute the partial swap
 ; the corpus is one scope: shared helpers carry pt-
 

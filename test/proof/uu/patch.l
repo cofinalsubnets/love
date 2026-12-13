@@ -1,5 +1,5 @@
-; test/uupatch.l -- test/patch.l's laws as uu proof terms, re-checked in rocq and lean
-; loads after test/uu.l and test/uulay.l (sort order), whose list vocabulary it uses
+; test/proof/uu/patch.l -- test/patch.l's laws as uu proof terms, re-checked in rocq and lean
+; loads after test/uu.l and test/uulay.l, whose list vocabulary it uses
 
 ; --- the model: patch, tree, apply, validity, inverse, commute ---
 (test

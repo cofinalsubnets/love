@@ -209,6 +209,10 @@ lvm(lvm_yield_sw) {
  // or compute tasks starve it. catch and exit never take it: Continue() would spin on them
  int fair = !my_wake && my_wait_fd < 0 && Ip->ap != lvm_wait && Ip->ap != lvm_task_exit;
  g->ticks += (uintptr_t) fair;   // one per 64 calls and jumps, the clock-free cost (gauge [16])
+ // a switch copies the stack, so a tall one waits its height in work between switches
+ if (fair) {
+  uintptr_t n = (uintptr_t) (topof(g) - Sp) / (yield_interval * yield_stack);
+  if (++g->yield_skip < n) { g->yield_ctr = 0; love_musttail return Continue(); } }
  // the clock rides the same tick (on wasm a read is a host trip)
  uintptr_t now = g->clock_at;
  if (!fair || ++g->sweep_ctr >= sweep_interval) {
@@ -271,7 +275,7 @@ lvm(lvm_yield_sw) {
   // N already links in: only the ring's own link is an old->young edge
   if (g->parked) { g->parked->m = N; gen_wb(g, (word) g->parked, (word) g->parked->m); }
   else g->parked = N; }
- g->yield_ctr = 0;
+ g->yield_ctr = 0, g->yield_skip = 0;
  union u *me = g->tasks;
  g->tasks = next;
  me->m = me;   // the spent node links nowhere: a remembered one would hold every later node

@@ -105,7 +105,7 @@ htco := $(if $(filter 0,$(tco)),0,$(shell printf 'int f(int);\nint g(int x) { __
 hsuf := $(if $(HCC),/cc,)$(if $(prof),/profile,$(if $(filter 0,$(tco)),/tco0,))
 
 # the corpus: the harness first, the spec second, then uu.l -- front-loaded EXPLICITLY so its
-# dependents (uukind*, uulay, uupatch, uuwm*) see it whatever the collation orders, a locale
+# dependents (uukind*, uulay, uuwm*) see it whatever the collation orders, a locale
 # `ls` putting uukind* first. glaze-x86, glaze-hook, glaze-tail, glaze-yield and glaze-group execute
 # native machine code, so they ride their own arch-guarded targets, never the arch-neutral corpus.
 # the texts vc.l lays (test.mk's uu_gen) stand in out/, each at its basename's place in the order

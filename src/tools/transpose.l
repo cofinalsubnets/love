@@ -21,7 +21,7 @@
    (transpose pie bootb out arch kobs)
    (: kp (kparams arch)
       tgt (kp 0) kbase (kp 1) entnm (kp 2) xw (kp 3)
-      mach (peep elf-machines tgt 0)
+      mach (hf tgt 'em)
 
       ; --- the pie, parsed: program headers, the named sections, the symtab --
       phoff (rle64 pie 32) shoff (rle64 pie 40)
