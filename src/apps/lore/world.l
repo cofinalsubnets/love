@@ -947,14 +947,16 @@
       (two? fs ? (uread (fs ((a * a * 31 + k * k * 977 + k * 7919) % #fs)) @ [1 t] (split "\n" t) _ ()) ())))
  ; ..a turn begun now: its lines yet to lay, the lexer's state after the last, the rows laid
  ; and not yet scrolled past, from row top, n laid in all
- (code-begin st q v k) (pins v 'turn k 't0 (st 'mt) 'R () 'c {'ls (code-text st q k) 'in 0 'rows () 'top 0 'n 0})
+ (code-begin st q v k) (pins v 'turn k 't0 (st 'mt - (k = 0 ? (code-step * code-phase q) 0.0)) 'R () 'c {'ls (code-text st q k) 'in 0 'rows () 'top 0 'n 0})
+ ; ..a screen's first turn begun part way through a step, by where it is, so screens step apart
+ (code-phase q) (: m (q 'mid) h (sin (m 0 * 12.9898 + m 1 * 4.1414 + m 2 * 78.233) * 43758.5453) (h - floor h))
  ; ..lines laid until there are k rows, or none are left
  (code-more st c k) (? (k <= c 'n || atom? (c 'ls)) c
    (: K (code-kit st) r (code-cells (K 'lx) (K 'bk) (K 'pn) <(c 'ls) (c 'in))
       rs (map (w \ [(map (e \ code-slot st (e 0)) w) (map (e \ e 1) w)]) (code-wrap (r 0) (K 'pn 'fg)))
       (code-more st {'ls >(c 'ls) 'in (r 1) 'rows (c 'rows + rs) 'top (c 'top) 'n (c 'n + #rs)} k)))
- ; ..each texel's row, cell and bit, once
- (code-grid q v) (peep v 'grid () @ () (: X (q 'X) Y (q 'Y) g {'nr (amax Y // 16 + 1) 'yr (Y // 16) 'ci (min (code-cols - 1) (X // 8)) 'gl ((Y % 16) * 8 + X % 8)}
+ ; ..each texel's row, cell and bit, and its place, once
+ (code-grid q v) (peep v 'grid () @ () (: X (q 'X) Y (q 'Y) g {'nr (amax Y // 16 + 1) 'yr (Y // 16) 'ci (min (code-cols - 1) (X // 8)) 'gl ((Y % 16) * 8 + X % 8) 'ix (Y * q 'w + X)}
                                          (pin v 'grid g, g))
                      g g)
  ; ..a screen's picture, repainted only as the rows step on; a turn ends once its last row is
@@ -967,10 +969,16 @@
             _ (pin v 'c (pins c 'rows rs 'top R)) ws (take nr rs)
             ws (ws + map (_ \ [(map (_ \ bl) ^code-cols) (map (_ \ fg) ^code-cols)]) ^(nr - #ws))
             S (star-tray [(nr * code-cols)] (catmap (w \ w 0) ws)) C (star-tray [(nr * code-cols)] (catmap (w \ w 1) ws))
-            cell (g 'yr * code-cols + g 'ci) bit (code-font st 'bits (S cell * 128 + g 'gl))
-            (pins v 'R R 'pic (bit * C cell + (1 - bit) * K 'pn 'bg), v 'pic)))))
- ; ..the textures with each screen on painted over its own, unless a view in it has no shot yet
- (fed st tx) (: fs (filter (screen-on? st) (st 'sc 'feeds))
+            (paint yr ci gl) (: cell (yr * code-cols + ci) bit (code-font st 'bits (S cell * 128 + gl)) (bit * C cell + (1 - bit) * K 'pn 'bg))
+            ; ..scrolled up off the last picture where it is the same turn's a few rows back, only
+            ; the rows come on painted
+            r0 (peep v 'R ()) n #(q 'X) k (charm? r0 ? ((R - r0) * 16 * q 'w) 0) old (peep v 'pic ())
+            pic (? (tray? old && 0 < k && k < n) (: T (iota k + (n - k)) (pin (old (min (g 'ix + k) (n - 1))) T (paint (g 'yr T) (g 'ci T) (g 'gl T))))
+                   (paint (g 'yr) (g 'ci) (g 'gl)))
+            (pins v 'R R 'pic pic, pic)))))
+ ; ..the textures with each screen on and in sight, sn, painted over its own, unless a view in
+ ; it has no shot yet
+ (fed st tx sn) (: fs (filter (q \ screen-on? st q && sn q) (st 'sc 'feeds))
    (? (atom? fs) tx
       (: ps (foldl (\ t q (: _ (tray? (peep q 'wt ()) ? 0 (screen-trays q tx)) r (painted st q tx (q 'live))
                             (!(tray? (r 0)) || r 2 ? t (pin t (q 'i) (lit (r 0) (r 1))))))
@@ -1768,11 +1776,15 @@
  (world-pens st) (: _ (air-room 1) (world-pens0 st))
  ; ..the level's first frame drawn while it loads and thrown away, past any shot and on the cpu
  ; so no window sees it: what a first frame makes and keeps (chunks, screens, lamps' light)
- ; made under the loading screen, not in the frame after the shot. the memo spent, as a kept
- ; scene's is, so a reading again outside the editor makes its scene anew; then a major, so
- ; the next is sized by what is left and not due a second into play
+ ; made under the loading screen, not in the frame after the shot; then on a gpu once more,
+ ; taken at once and not shown, so what it is sent first (buffers, textures, lamps) goes
+ ; under the loading screen too. the memo spent, as a kept scene's is, so a reading again
+ ; outside the editor makes its scene anew; then a major, so the next is sized by what is
+ ; left and not due a second into play
  (world-warm st) (: g (peep st 'gpu ()) c (peep st 'cut ())
-   (view-busy (loader st) (_ \ (pins st 'gpu 'off 'cut (), world-pens st, pin (st 'sc) 'memo {'n 0 'made 1 'size 0}, please 1)),
+   (view-busy (loader st) (_ \ (pins st 'gpu 'off 'cut (), world-pens st,
+                                (tablet? g ? (: p (peep g 'pipe 0) (pins st 'gpu g, pin g 'pipe 0, world-pens st, pin g 'pipe p))),
+                                pin (st 'sc) 'memo {'n 0 'made 1 'size 0}, please 1)),
     pins st 'gpu g 'cut c))
  (world-pens0 st) (: sh (st 'cut @ () () c <c) _ (atom? sh && roller? st ? (surf-wrap! (cam! st)) st)
    (tablet? sh && tablet? (sh 'sky) ? (sky-pens st sh) (level-pens st sh)))
@@ -1974,7 +1986,13 @@
    (orb i) (orb-at (lv 'orbs i) (sc 'orbs i) (st 'mt) @ q (peep (lv 'orbs i) 'glow 0 @ 1 (mesh-shine (q 0) 1.0) (relit (q 0) (q 1))))
    (ok i) (lv 'orbs i 'coarse) ois ^#(lv 'orbs)
    orbs (map orb (filter (i \ ok i = 1) ois)) cos' (map orb (filter (i \ ok i > 1) ois) @ l (tablet? sf ? (map (bent-tris sf) l) l)) ck (foldl (\ a i (max a (ok i))) 1 ois)
-   tx (cam? ? (sc 'texs) (fed st (sc 'texs)))
+   ; ..a screen in sight where its ball is in the view and a chunk round it is seen, or no
+   ;   chunk is round it
+   (fck q) (peep q 'cks () @ () (: m (q 'mid) l (filter (i \ net (map (k \ sq (cks i 'mid k - m k)) ^3) <= sq (cks i 'rad)) ^#cks)
+                                  (pin q 'cks [l], l))
+                         l (l 0))
+   (fin? q) (fseen? q && (fck q @ () 1 l (any (i \ !(cut? i)) l)))
+   tx (cam? ? (sc 'texs) (fed st (sc 'texs) fin?))
    _ (two? cos' ? (pin v 'under (mesh-coarse v [(map (b \ b 0) cos') (map (b \ b 1) cos')] tx fog 8 gain ck)))
    ; ..a lift's platform where it has got to, each leaf of its gates swung out as far as it
    ; is open, its pad and tether
