@@ -11,5 +11,5 @@
      (nifx (cask ((cite 'glaze 'asmt) tgt sw)) (ev 'ev src) (fr 'ar) ()))
    a (inst '(\ s (s s)))  b (inst '(\ t (t t)))
    _ (nat? a && nat? b ? 0 (scare 'starve-not-native 0))
-   _ (twirl (_ \ (: (go k) (k < 1000 ? (rest 0, go (k + 1)) (puts "glaze2-starve: ok\n", (cite 'posix 'exit) 0)) (go 0))) ())
+   _ (twirl (_ \ (: (go k) (k < 1000 ? (rest 0, go (k + 1)) (puts "glaze2-starve: ok\n", quit 0)) (go 0))) ())
    (a b))

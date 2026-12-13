@@ -45,21 +45,29 @@ LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-framec.out 2> $o/.g2-framec.err &
 $love $o/.g2door.l > $o/.g2-door.out 2> $o/.g2-door.err &
 # a native applying its argument to itself in tail position forever, and a peer that must still finish
 timeout 60 $love test/glaze2/starve.l > $o/.g2-starve.out 2> $o/.g2-starve.err &
-# the frame's four laws on the other targets, over each cross love's egg
+wait
+# the frame's four laws on the other targets, over each cross love's egg, one target's four at a time.
+# a leg keeps its exit status beside its output
+xleg() { n=$1; shift
+  case $n in
+    framec-*) LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    *) LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+  esac
+  echo $? > $o/.g2-$n.rc; }
 xs=
 for xa in ${G2X:-}; do
   case $xa in a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
   if command -v $qe >/dev/null; then
     xs="$xs $xa"
     q="timeout 1800 $qe out/x-$xa/love"
-    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2frame.l > $o/.g2-frame-$xa.out 2>&1 &
-    LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2frame.l > $o/.g2-framec-$xa.out 2>&1 &
-    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2door.l > $o/.g2-door-$xa.out 2>&1 &
-    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q test/glaze2/starve.l > $o/.g2-starve-$xa.out 2>&1 &
+    xleg frame-$xa $q $o/.g2frame.l &
+    xleg framec-$xa $q $o/.g2frame.l &
+    xleg door-$xa $q $o/.g2door.l &
+    xleg starve-$xa $q test/glaze2/starve.l &
+    wait
   else gate_partly "glaze2: $xa's frame laws skipped (no $qe)"
   fi
 done
-wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
 for mode in base print; do
@@ -91,11 +99,14 @@ grep -a -q 'tests pass' $o/.g2-door.out || fail "the in-place fair's law: `tail 
 grep -a -q '^glaze2-starve: ok' $o/.g2-starve.out || fail "a native's tail calls starve a peer: `tail -1 $o/.g2-starve.err`"
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving"
 for xa in $xs; do
-  for l in frame framec door; do
-    grep -a -q 'tests pass' $o/.g2-$l-$xa.out || fail "$xa, the $l law: `tail -1 $o/.g2-$l-$xa.out`"
+  was=$rc; rc=0
+  for l in frame framec door starve; do
+    case $l in starve) ok='^glaze2-starve: ok';; *) ok='tests pass';; esac
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q "$ok" $o/.g2-$l-$xa.out \
+      || fail "$xa, the $l law, exit `cat $o/.g2-$l-$xa.rc`: `tail -3 $o/.g2-$l-$xa.out | tr '\n' ' '`"
   done
-  grep -a -q '^glaze2-starve: ok' $o/.g2-starve-$xa.out || fail "$xa, a native's tail calls starve a peer: `tail -1 $o/.g2-starve-$xa.out`"
-  echo "  $xa: the frame's laws, collecting too; fair; no starving"
+  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving"
+  [ $was = 0 ] || rc=1
 done
 sed 's/^/  /' $o/.g2-gen.err
 sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
