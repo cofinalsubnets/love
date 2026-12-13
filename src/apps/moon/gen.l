@@ -406,7 +406,7 @@
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
     (: (walk mty acc)
-        (? (flo? mty) (? !acc mty (acc = mty) acc 'no)
+        (? (flo? mty || mty = 'f128) (? !acc mty (acc = mty) acc 'no)
            (arr? mty) (walk <>mty acc)
            (stru? mty) (peep (g 'stag) <>mty 0 @ e2
                           (!(two? e2) ? 'no (fields <e2 acc)))
@@ -435,7 +435,7 @@
    (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
-   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
+   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b ((flo? b || b = 'f128) && tsz g ty <= 4 * tsz g b)))))))
    ; an AAPCS-VFP homogeneous aggregate: one float base, at most four of it
    (t32hfa? g ty) (hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b))
    (srreg g) (a64? g ? 'r8 (argr g 0))              ; where the hidden result pointer rides

@@ -2232,14 +2232,13 @@
    (locr g r) ((x64? g ? 'r10 (pkr g)) @ p [['mov p r] ['callr p]])
    ; an aggregate the SysV rules carry by value: classed in eightbytes, or the memory class
    (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || lo16? g ty))
-   ; a 16-aligned aggregate: x64's, i386's and riscv's lanes take it whole, a64's too but for one
-   ; holding a long double, whose q-register lane is not laid
-   (lo16? g ty) (asalign g ty = 16 && (x64? g || ia32? g || g 'tgt = 'rv64 || a64? g && !((g 'ldtag) <>ty)))
+   ; a 16-aligned aggregate: x64's, i386's, a64's and riscv's lanes take it whole
+   (lo16? g ty) (asalign g ty = 16 && (x64? g || ia32? g || a64? g || g 'tgt = 'rv64))
    ; its stack slot rounds to 16: x64 and riscv by its alignment, a64 by its members' (AAPCS64's
    ; natural alignment, which the aggregate's own aligned attribute does not raise)
    (st16? g ty) (x8in? g ty || stru? ty && (a64? g ? (lonat g ty = 16) (asalign g ty = 16)))
-   ; ..and a64 takes it from an even register
-   (even16? g ty) (a64? g && stru? ty && lonat g ty = 16)
+   ; ..and a64 takes it from an even register, but for a binary128 HFA, which rides q registers
+   (even16? g ty) (a64? g && stru? ty && lonat g ty = 16 && hfab g ty != 'f128)
    (lonat g ty)
     (peep (g 'stag) <>ty 0 @ e
        (!(two? e) ? 8
@@ -2292,7 +2291,8 @@
                                (? (two? pcs && gi + ng <= ngp g && fi + nx <= 8)
                                   (foldl (t \ p \ (t @ [gi fi rg sk pre]
                                             (p @ [c o n] (loeba g c x o n (tal g (vty v)) @ [w fs]
-                                               (c = 'sse ? [gi (fi + 1) (rg + [[(xmmreg fi) w]]) sk (pre + fs)]
+                                               (? (c = 'q) [gi (fi + 1) (rg + [[['q (xmmreg fi)] w]]) sk (pre + fs)]
+                                                  (c = 'sse) [gi (fi + 1) (rg + [[(xmmreg fi) w]]) sk (pre + fs)]
                                                   [(gi + 1) fi (rg + [[(argr g gi) w]]) sk (pre + fs)])))))
                                          [gi fi rg sk pre] pcs)
                                   ; riscv splits a gp pair over the last register and the stack
@@ -2525,7 +2525,8 @@
                          _ (loren2 g () 'r2 (wty g) (ldal g 'r2 a off n 8) @ [_ y fs] (fs + [['mov t y]])))]))
    ; ..no wider than al where -mstrict-align holds it, a float's bits through a word
    (loeba g c a off n al)
-    (? !(sal? g && al < salk g n) (loeb g c a off n)
+    (? (c = 'q) (loeb g 'int a off 8 @ [l f1] (loeb g 'int a (off + 8) 8 @ [h f2] [[l h] (f1 + f2)]))
+       !(sal? g && al < salk g n) (loeb g c a off n)
        (c = 'sse) (loga g a off n al @ [_ t fs] (lomkf g @ w [w (fs + [[(n <= 4 ? 'movdxr 'movqxr) w t]])]))
        (loga g a off n al @ [_ t fs] [t fs]))
    ; an aggregate's register pieces [class offset bytes].. : SysV's eightbytes; AAPCS64's HFA one
@@ -2540,7 +2541,9 @@
               (sz <= 4) [['int 0 sz]]
               ())
           (a64? g)
-           (? (hfab g ty @ b (flo? b && sz <= 4 * tsz g b)) (tsz g (hfab g ty) @ w (map (k \ ['sse (w * k) w]) ^(sz // w)))
+           ; an HFA: a float register a member, a binary128's a q register
+           (? (hfab g ty @ b ((flo? b || b = 'f128) && sz <= 4 * tsz g b))
+               (tsz g (hfab g ty) @ w (map (k \ [(w = 16 ? 'q 'sse) (w * k) w]) ^(sz // w)))
               (16 < sz) 'ref
               (map (k \ ['int (8 * k) (min 8 (sz - 8 * k))]) ^(aslots g ty)))
           ; riscv: SysV's eightbytes to 16 bytes, by reference past them; ilp32's words to 8
@@ -2578,7 +2581,7 @@
     (av? g ? (lorav pcs) (aa32? g && two? pcs && <<pcs = 'sse && <pcs 2 = 4
      ; t32's float HFA: its s slots, an odd one with no name of its own
      ? (map (k \ (0 = k & 1 ? (lo32sn k) ['s k])) ^#pcs)
-     (foldl (s \ p \ (s @ [gs xs acc] (<p = 'sse ? [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
+     (foldl (s \ p \ (s @ [gs xs acc] (? (<p = 'q) [gs (>xs) (acc + [['q <xs]])] (<p = 'sse) [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
            [(a8? g || w32s? g ? '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs)))
    ; avr's answer: two bytes in r25:r24, four from r22, eight from r18, the low word lowest
    (lorav pcs) (: n #pcs (take n (rev (take (n < 2 ? 1 (n < 3 ? 2 4)) '(r0 r1 r2 r3)))))
@@ -2587,7 +2590,7 @@
    (lopst g p b off r) (p @ [c o n] [(? (c = 'sse) (n = 4 ? 'stss 'stsd) (rvhf? g && elem n [1 2 4]) (n @ 1 'st1 2 'st2 'st4) 'st) b (off + o) r])
    ; ..the return registers stored whole into the 8-aligned temp at b+off
    (loebst g pcs b off)
-    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) r [(lopst g (pcs i) b off r)])) ^#pcs))
+    (lorregs g pcs @ rs (catmap (i \ (rs i @ ['s k] (vfpsv k b (off + (pcs i) 1)) ['q f] (loqst b (off + (pcs i) 1) f) r [(lopst g (pcs i) b off r)])) ^#pcs))
 
    ; AAPCS64's va_list {__stack, __gr_top, __vr_top, __gr_offs, __vr_offs}: a scalar from its file's
    ; saves while the offs is negative, else from __stack
@@ -2616,8 +2619,14 @@
                ['(mov r3 r1) '(add r3 r3 16) '(st4 r0 24 r3) '(cmp r3 1) ['br 'ge lov] '(ld r2 r0 8) '(add r2 r2 r1)
                 ['jmp ld] ['label lov] '(ld r2 r0 0)] + al16 'r2 + ['(mov r3 r2) '(add r3 r3 16) '(st r0 0 r3) ['label ld]])
             @ [_ a f2] (loload g [ty a (fs + f2)] ty 0))
-          ; a long double member is laid as a double, which no peer's HFA is
-          (stru? ty && (g 'ldtag) <>ty) (lono g ['vaarg ty])
+          ; an HFA of binary128s: its q saves lie 16 apart, so whole in place, else 16-aligned off the stack
+          (stru? ty && hfab g ty = 'f128 && tsz g ty <= 64)
+           (: n (tsz g ty)
+              (loren2 g [['r0 p]] 'r2 (wty g)
+                 ([['ld4 'r1 'r0 28] '(cmp r1 0) ['br 'ge lov] '(mov r3 r1) ['add 'r3 'r3 n] '(st4 r0 28 r3)
+                   '(cmp r3 1) ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1) ['jmp ld] ['label lov] '(ld r2 r0 0)]
+                  + al16 'r2 + ['(mov r3 r2) ['add 'r3 'r3 n] '(st r0 0 r3) ['label ld]])
+               @ [_ a f2] [ty a (fs + f2)]))
           ; an HFA: a member a v register's save 16 apart, gathered into a frame copy; else whole
           ; off the stack in 8-byte slots
           (stru? ty && hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b))
@@ -3143,7 +3152,7 @@
           _ (pins g 'lotk (lotaken (f 3) (map cap (filter lovq? (f 2)))) 'lobare (tf g 'split ? (lobare (f 3) ())) 'loaddr (tf g 'split ? (loaddr (f 3) ())) 'lowhy () 'ighub () 'losret sr
                   ; avr: a byte's answer, its high byte the caller's to extend (nm.l nmbhi)
                   'lobret (tf g 'bret && elem rt '(char schar cchar uchar bool))
-                  'loret (? (rt = 'void) () (lofl? rt) (sfa? g ? (rt = 'float && !(fpair? g) ? '(r0) (rp g)) '(f0)) (a64? g && rt = 'f128) '(f0) (wval? g rt) (lowabi g) (pair? g rt) (ia32? g ? '(r0 r2) '(r0 r1)) (stru? rt && !sret) (filter (x \ !(two? x)) (lorregs g (lopcs g rt))) '(r0)))
+                  'loret (? (rt = 'void) () (lofl? rt) (sfa? g ? (rt = 'float && !(fpair? g) ? '(r0) (rp g)) '(f0)) (a64? g && rt = 'f128) '(f0) (wval? g rt) (lowabi g) (pair? g rt) (ia32? g ? '(r0 r2) '(r0 r1)) (stru? rt && !sret) (filter (x \ !(two? x)) (map (x \ (x @ ['q f] f _ x)) (lorregs g (lopcs g rt)))) '(r0)))
           ; the params, each file's registers in order, the rest above the link at ovb step 8
           ; ..past the a0-a7 block a riscv variadic fn pushes
           ovo (ovb g + (va && rv64? g ? 64 0))
@@ -3188,7 +3197,8 @@
                                (two? pcs && gi + ng <= ngp g && fi + nx <= 8 ?
                                   (ntmp g ty @ off
                                      (foldl (t \ p \ (t @ [gi fi fs]
-                                               (<p = 'sse ? [gi (fi + 1) (fs + [(lopst g p 'r4 off (xmmreg fi))])]
+                                               (? (<p = 'q) [gi (fi + 1) (fs + loqst 'r4 (off + p 1) (xmmreg fi))]
+                                                  (<p = 'sse) [gi (fi + 1) (fs + [(lopst g p 'r4 off (xmmreg fi))])]
                                                   [(gi + 1) fi (fs + [(lopst g p 'r4 off (argr g gi))])])))
                                             [gi fi ()] pcs @
                                       [g2 f2 fs] (go u g2 f2 ov ([nm 'm off ty] . env) (acc + fs) post)))
