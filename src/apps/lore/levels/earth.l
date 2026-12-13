@@ -823,49 +823,74 @@
 (: (aim a) (: dx (orb-at 0 - scope-at 0) dz (orb-at 2 - scope-at 2) dy (orb-at 1 - scope-at 1 - 1.3)
    (a @ 'deg (atan2 dx dz * 180 / 3.14159265) (atan2 dy (sqrt (2 dx + 2 dz)) * 180 / 3.14159265))))
 
-;; the city round about, for the eye alone: roofs at the street's walls' height out to an
-;; avenue, and past it the ground far below, blocks standing up off it, taller further out,
-;; so none seems to stand on a roof. drapes, not brushes: nothing to walk on, nothing lit apart
-(: city-y 45.0 city-lot 20.0 city-n 8 city-low 27.0)
-(: city-at [32.5 43.0])                  ; the lots' middle, under the climb
-(: city-keep [[-45.0 14.0] [60.0 70.0]]) ; the streets and the climb, no roofs laid
-(: city-back [[-85.0 -26.0] [85.0 96.0]]) ; ..where the roofs end, no blocks in to here
+;; the blocks round the street and the climb, solid to their own roofs over air open to the
+;; sky: [x0 z0 x1 z1 top skin], those behind a street's building at its height and in its
+;; stuff, the rest a storey or more apart from each other, those under the climb to catch
+;; a fall at heights of their own; the air's edge stops a body on them as a void's does
+(: near-lo [-65.0 -10.0] near-hi [80.0 90.0] city-low 8.85)
+(: near-skin {'walls facade 'floor gravel})
+(: near
+   [; ..south of the street, behind its buildings, and a row behind them
+    [-65 0 -45 8.2 36.85 near-skin] [-45 0 -33 8.2 22.5 {'all grime}] [-33 0 -20 8.2 22.5 {'all concrete}]
+    [-20 0 -5.5 8.2 28.6 {'all concrete}] [-5.5 0 12 8.2 15.5 {'all concrete}] [12 0 27 8.2 26.2 {'all concrete}]
+    [27 0 42 8.2 21.2 {'all darkmetal}] [42 0 45 8.2 30.5 {'all darkmetal}] [45 0 60 8.2 40.85 near-skin]
+    [60 0 80 8.2 24.85 near-skin]
+    [-65 -10 -40 0 28.85 near-skin] [-40 -10 -20 0 40.85 near-skin] [-20 -10 0 0 20.85 near-skin]
+    [0 -10 20 0 36.85 near-skin] [20 -10 40 0 32.85 near-skin] [40 -10 60 0 44.85 near-skin] [60 -10 80 0 32.85 near-skin]
+    ; ..west of it, behind the food center, the yard's far wall and the block north
+    [-65 8.2 -45 20.5 22.5 {'all grime}] [-65 20.5 -55 33 45.0 {'all facade}] [-65 33 -45 47 26.0 {'all concrete}]
+    ; ..east of it, behind the dark block, then fronting the street's end and under the climb
+    [45 8.2 60 20.5 30.5 {'all panels}] [45 20.5 60 33 36.85 near-skin] [45 33 60 47 24.85 near-skin]
+    [60 8.2 80 28 44.85 near-skin] [60 28 80 47 28.85 near-skin]
+    ; ..north of it, behind the food center's neighbour, the court's wall and the office
+    [-65 47 -45 56 40.85 near-skin] [-45 47 -33 56 26.0 {'all concrete}] [-33 47 -18 56 33.0 {'all concrete}]
+    [-18 47 18 56 31.5 {'all concrete}] [45 47 60 56 40.85 near-skin] [60 47 80 56 20.85 near-skin]
+    [-65 56 -45 70 28.85 near-skin] [-45 56 -25 70 36.85 near-skin] [-25 56 -5 70 24.85 near-skin]
+    [-5 56 5 70 40.85 near-skin] [5 56 18 70 36.85 near-skin] [18 56 32 70 24.85 near-skin]
+    [32 56 45 70 32.85 near-skin] [45 56 60 70 28.85 near-skin] [60 56 80 70 36.85 near-skin]
+    [-65 70 -40 90 24.85 near-skin] [-40 70 -15 90 40.85 near-skin] [-15 70 10 90 28.85 near-skin]
+    [10 70 35 90 44.85 near-skin] [35 70 60 90 20.85 near-skin] [60 70 80 90 32.85 near-skin]])
+; ..the air over them all, laid under everything in the street so its own carves what it
+; must, then the blocks
+(: near-air (skin {'floor roadmetal} (void [(near-lo 0) city-low (near-lo 1)] [(near-hi 0) 45 (near-hi 1)])))
+(: near-blocks (map (q \ skin (q 5) (solid (box [(q 0) city-low (q 1)] [(q 2) (q 4) (q 3)]))) near))
+; ..their faces on the air's edge, where no air meets them, laid as drapes for the eye
+(: (near-edge q) (: x0 (q 0) z0 (q 1) x1 (q 2) z1 (q 3) y0 city-low y1 (q 4)
+   (side a b) (drape facade [[[(a 0) y0 (a 1)] [(b 0) y0 (b 1)]] [[(a 0) y1 (a 1)] [(b 0) y1 (b 1)]]])
+   (filter two? [(z0 = near-lo 1 ? (side [x0 z0] [x1 z0]) ()) (x1 = near-hi 0 ? (side [x1 z0] [x1 z1]) ())
+                 (z1 = near-hi 1 ? (side [x1 z1] [x0 z1]) ()) (x0 = near-lo 0 ? (side [x0 z1] [x0 z0]) ())])))
+
+;; the city round about, for the eye alone: the ground at the street's, a street round the
+;; blocks by it, and blocks standing up off it out past where the haze takes them. drapes,
+;; not brushes: nothing to walk on, nothing lit apart
+(: city-lot 20.0 city-n 20 city-at [7.5 40.0] city-gap 10.0)
 (: (city-u i j k) (sin (i * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453 @ v (v - floor v)))
-; ..a lot's block, or () for bare ground: its plan inset off the lot's edges, a storey's four
-; metres a step up, more of them the further out
-(: (city-block i j) (: x (city-at 0 + city-lot * i) z (city-at 1 + city-lot * j) r (0.5 * city-lot)
-   d (sqrt (1.0 * (i * i + j * j))) u (city-u i j 0)
-   (u < 0.2 ? ()
+; ..a lot's block, or () for bare ground: its plan inset off the lot's edges, two storeys of
+; four metres and up to ten more, now and then a tower
+(: (city-block i j) (: x (city-at 0 + city-lot * i) z (city-at 1 + city-lot * j) r (0.5 * city-lot) u (city-u i j 0)
+   (u < 0.1 ? ()
       (: a (2.0 + 4.0 * city-u i j 1) b (2.0 + 4.0 * city-u i j 2) c (2.0 + 4.0 * city-u i j 3) e (2.0 + 4.0 * city-u i j 4)
-         h (4.0 * (1 + int (u * u * u * (2.0 + 2.2 * d))))
-         [(x - r + a) (z - r + b) (x + r - c) (z + r - e) (city-y + h)]))))
-(: (city-clear? q) (: k city-back
-   (q 2 < k 0 0 || k 1 0 < q 0 || q 3 < k 0 1 || k 1 1 < q 1)))
+         h (4.0 * (2 + int (u * u * 11.0) + (u > 0.95) * int (200.0 * (u - 0.95))))
+         [(x - r + a) (z - r + b) (x + r - c) (z + r - e) (city-low + h)]))))
+(: (city-clear? q) (q 2 < near-lo 0 - city-gap || near-hi 0 + city-gap < q 0 || q 3 < near-lo 1 - city-gap || near-hi 1 + city-gap < q 1))
 (: city-blocks (filter (q \ two? q && city-clear? q)
                  (catmap (i \ map (j \ city-block (i - city-n) (j - city-n)) ^(2 * city-n + 1)) ^(2 * city-n + 1))))
 ; ..each block four walls of storeys and a gravel roof, its foot a hair under the ground
 (: (city-walls q) (: y0 (city-low - 0.1) y1 (q 4) (ring y) [[(q 0) y (q 1)] [(q 2) y (q 1)] [(q 2) y (q 3)] [(q 0) y (q 3)] [(q 0) y (q 1)]]
    [(drape facade [(ring y0) (ring y1)])
     (drape gravel [[[(q 0) y1 (q 1)] [(q 2) y1 (q 1)]] [[(q 0) y1 (q 3)] [(q 2) y1 (q 3)]]])]))
-; ..and what lies between, every tile on one set of lines, so no corner of one falls along
-; the edge of the next to open a crack: roofs round what is left open, its two corners the
-; streets and the climb leave, then the avenue's wall down to the ground beyond
+; ..and the ground, every tile on one set of lines so no corner of one falls along the edge
+; of the next to open a crack, tiles three lots across, none over the blocks by the street
 (: city-edge (city-lot * (city-n + 0.5)))
-(: (city-span a b) (: n (int ((b - a) / city-lot) + 1) (map (i \ a + (b - a) * i / n) ^n)))
+(: (city-span a b) (: n (int ((b - a) / (3.0 * city-lot)) + 1) (map (i \ a + (b - a) * i / n) ^n)))
 (: (city-lines l) (cat (catmap (i \ city-span (l i) (l (i + 1))) ^(#l - 1)) [(l (#l - 1))]))
-(: city-xs (city-lines [(city-at 0 - city-edge) (city-back 0 0) (city-keep 0 0) 5.0 45.0 (city-keep 1 0) (city-back 1 0) (city-at 0 + city-edge)]))
-(: city-zs (city-lines [(city-at 1 - city-edge) (city-back 0 1) (city-keep 0 1) 20.0 47.0 (city-keep 1 1) (city-back 1 1) (city-at 1 + city-edge)]))
-(: (city-in? x z lo hi) (lo 0 <= x && x < hi 0 && lo 1 <= z && z < hi 1))
-(: (city-open? x z) (city-in? x z (city-keep 0) (city-keep 1) && !(city-in? x z [(city-keep 0 0) 47.0] [5.0 (city-keep 1 1)]) && !(city-in? x z [45.0 (city-keep 0 1)] [(city-keep 1 0) 20.0])))
-(: (city-tile x0 z0 x1 z1) (: y (city-in? x0 z0 (city-back 0) (city-back 1) ? city-y city-low)
-   (drape gravel [[[x0 y z0] [x1 y z0]] [[x0 y z1] [x1 y z1]]])))
+(: city-xs (city-lines [(city-at 0 - city-edge) (near-lo 0) (near-hi 0) (city-at 0 + city-edge)]))
+(: city-zs (city-lines [(city-at 1 - city-edge) (near-lo 1) (near-hi 1) (city-at 1 + city-edge)]))
 (: (city-pairs l) (map (i \ [(l i) (l (i + 1))]) ^(#l - 1)))
-(: city-roofs (catmap (a \ catmap (b \ city-open? (a 0) (b 0) ? () [(city-tile (a 0) (b 0) (a 1) (b 1))]) (city-pairs city-zs)) (city-pairs city-xs)))
-(: city-avenue (: bx (filter (v \ city-back 0 0 <= v <= city-back 1 0) city-xs) bz (filter (v \ city-back 0 1 <= v <= city-back 1 1) city-zs)
-   x0 (city-back 0 0) x1 (city-back 1 0) z0 (city-back 0 1) z1 (city-back 1 1)
-   edge (cat (map (x \ [x z0]) bx) (cat (map (z \ [x1 z]) >bz) (cat (map (x \ [x z1]) >(rev bx)) (map (z \ [x0 z]) >(rev bz)))))
-   (drape facade [(map (p \ [(p 0) city-low (p 1)]) edge) (map (p \ [(p 0) city-y (p 1)]) edge)])))
-(: city [city-roofs city-avenue (map city-walls city-blocks)])
+(: city-ground (catmap (a \ catmap (b \ near-lo 0 <= a 0 && a 1 <= near-hi 0 && near-lo 1 <= b 0 && b 1 <= near-hi 1 ? ()
+                                          [(drape gravel [[[(a 0) city-low (b 0)] [(a 1) city-low (b 0)]] [[(a 0) city-low (b 1)] [(a 1) city-low (b 1)]]])])
+                                (city-pairs city-zs)) (city-pairs city-xs)))
+(: city [city-ground (map near-edge near) (map city-walls city-blocks)])
 
 
 
@@ -1007,6 +1032,8 @@
   (play town-feat [0 0 0] {}) (hum 'traffic [-1000 -1000 -1000] [1000 1000 1000])
   (hum 'musicbox [-1000 -1000 -1000] [1000 1000 1000])
   (skin {'floor roadmetal 'walls facade} (street [-45 8.85 8.2] [45 45 47]))
+  ; ..the air over the blocks round about, and the blocks
+  near-air near-blocks
   (skin {'all paving} (solid (box [-45 8.85 8.2] [45 9 22])))
   (skin {'all paving} (solid (box [-45 8.85 32.2] [-31 9 33])))
   (skin {'all paving} (solid (box [-33 8.85 33] [-31 9 47])))
@@ -1544,8 +1571,8 @@
     (map (i \ map (q \ whole (skin {'all darkmetal} (solid (box [(xs i) 21.2 (q 0)] [(xs (i + 1)) 22 (q 1)])))) [[20.2 20.9] [20.9 21.6]]) ^10))
   (map (x \ blink (bulb [x 21.08 20.9] (rgb 1 0.06 0.03))) [-13.5 -4.5 13.5])
   ; the office tower east of the office, its door on the pavement, alleys either side of it
-  ; and behind; over the roofs the sky open to the top of the climb, its floor the roofs
-  ; round about at the street's walls' height
+  ; and behind; over the roofs the sky open to the top of the climb, a fall from it caught
+  ; by the roofs under it
   (skin {'floor paving 'walls facade} (street [18 8.85 47] [45 45 56]))
   (skin {'all paving} (solid (box [18 8.85 33] [45 9 56])))
   (skin {'floor gravel} (void [5 45 20] [60 140 70]))

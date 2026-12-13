@@ -1804,12 +1804,15 @@
    ; ..or above everything the level builds, nothing over the eye
    out (cam? && peep sh 'out 0 = 1 || tablet? esk || tablet? sk && all (b \ b 'hi 1 <= e 1) (sc 'brushes) || tablet? sk && any (b \ in? (b 0) (b 1)) (sc 'open)
         && !(tablet? (sc 'surf) && any (b \ b 'air = 1 && !(peep b 'open 0) && b 'land = () && in? (b 'lo) (b 'hi)) (sc 'brushes)))
-   ; ..on a surface, the eye's view laid there, and the sky seen as from the level's own
-   sf (sc 'surf) fr (tablet? sf ? 300.0 (out ? 150.0 60.0))
+   ; ..on a surface, the eye's view laid there, and the sky seen as from the level's own; out
+   ; in the open seen further the higher the eye is over the lowest open floor, its haze
+   ; starting a third of the way
+   sf (sc 'surf) gh (max 0.0 (e 1 - foldl (\ a b (min a (b 0 1))) 1e9 (sc 'open)))
+   fr (tablet? sf ? 300.0 (out ? (150.0 + 2.5 * gh) 60.0))
    vl (mesh-eye w h e th ph (tablet? sh ? (peep sh 'ro 0.0) (peep st 'ro 0.0 + hb 3)) (cam? ? (peep sh 'fov fov) fov) 0.05 fr) v (tablet? sf ? (bent-view sf vl) vl)
    _ (!cam? && tablet? (mesh-gpu st) ? (pin v 'gpu (st 'gpu)))
    fog (? (tablet? ms) [(untone (ms 'c 0)) (untone (ms 'c 1)) (untone (ms 'c 2)) (ms 'near) (ms 'far)]
-          out (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 50.0) fr])
+          out (: hz (mesh-haze vl (sk 'lt) (sk 'wx) sim) [(sk 'k * hz 0) (sk 'k * hz 1) (sk 'k * hz 2) (tablet? sf ? 90.0 (fr / 3.0)) fr])
           [0.0 0.0 0.0 30.0 60.0])
    ; ..the sky asked about every sky-k pixels a 160 across, or a kitty column, however shown
    sk0 (tablet? sk ? (mesh-sky (sk 'ss) (sk 'lt) (sk 'wx) e sim (st 'mt) (max k (w // 160) @ 1 (tablet? (st 'win) ? sky-k 1) q (sky-k * q)) (cam? ? (sh 'memo) (mesh-sky-memo st))) 0)

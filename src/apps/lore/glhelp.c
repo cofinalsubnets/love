@@ -369,7 +369,8 @@ static char const fsrc[] =
  "   if (b.x <= x && x <= b.z && b.y <= z && z <= b.w) return true; }\n"
  "  return false; }\n"
  // ..the sky down ray d, sky.l's sky-colour-at step for step: the cloud map bilinear and
- // wrapping, the deck where d crosses it, two layers and a swell, the light on them
+ // wrapping, the deck where d crosses it, two layers and a swell, the light on them; by and
+ // under the horizon but for a turn the deck's cloud given way to a haze
  "float cl(vec2 x) { vec2 i = floor(x), u = x - i; ivec2 a = ivec2(mod(i, 128.0)), b = ivec2(mod(i + 1.0, 128.0));\n"
  "  float q0 = texelFetch(cm, a, 0).r, q1 = texelFetch(cm, ivec2(b.x, a.y), 0).r, q2 = texelFetch(cm, ivec2(a.x, b.y), 0).r, q3 = texelFetch(cm, b, 0).r;\n"
  "  float lo = q0 + u.x * (q1 - q0), hi = q2 + u.x * (q3 - q2); return lo + u.y * (hi - lo); }\n"
@@ -396,13 +397,15 @@ static char const fsrc[] =
  "float tk(vec3 d, vec3 W) { return tn() ? orb(wd(d), W) : thk(deck(d), W); }\n"
  "float mar(vec3 d, vec3 s, vec3 W, float n, float w) { return w * clamp((tk(normalize(d + n * s), W) - kp[2]) * 5.0, 0.0, 1.0); }\n"
  "vec3 skyc(vec3 d) {\n"
- "  bool T = tn(); float dy = d.y, dh = T ? abs(dy) : dy, up = clamp(dh, 0.0, 1.0), fp = T ? kp[47] * 4.5 : kp[47] * 1800.0 / (dlow(dy) * 400.0);\n"
+ "  bool T = tn(); float b = T ? 0.0 : clamp((0.015 - d.y) / 0.02, 0.0, 1.0);\n"
+ "  float dy = d.y, dh = T ? abs(dy) : dy, up = clamp(dh, 0.0, 1.0), fp = T ? kp[47] * 4.5 : kp[47] * 1800.0 / (dlow(dy) * 400.0);\n"
  "  vec3 q = vec3(2.0, 4.6, 0.4) * fp, W = 1.0 / (1.0 + q * q);\n"
  "  float sd = 0.2 * sqrt(0.49 * (1.0 - W.x * W.x) + 0.09 * (1.0 - W.y * W.y) + 0.0324 * (1.0 - W.z * W.z));\n"
  "  vec3 dark = vec3(0.012, 0.016, 0.04) + 0.06 * (1.0 - up) * vec3(0.6, 0.45, 0.3);\n"
  "  float hk = clamp(1.0 - dh / 0.06, 0.0, 1.0); vec3 s = vec3(kp[9], kp[10], kp[11]); float hi = T ? kp[56] : s.y, hu = clamp((hi + 0.005) / 0.05, 0.0, 1.0);\n"
  "  float ay = T ? dy + (hi - s.y) * (1.0 - abs(dy)) : dy; vec3 A = air(vec3(d.x, ay, d.z), s, T ? sqrt(ay * ay + 0.04) : ay);\n"
  "  float th = tk(d, W), od = mar(d, s, W, 0.012, 0.6) + mar(d, s, W, 0.03, 0.8) + mar(d, s, W, 0.06, 1.0) + mar(d, s, W, 0.11, 1.2), mu = dot(d, s), day = kp[12], tw = kp[13], oc = kp[18], sm = kp[25], ed = kp[2];\n"
+ "  th += b * (ed - th); od += b * (1.0 - od);\n"
  "  vec3 sunc = vec3(kp[15], kp[16], kp[17]), amb = vec3(kp[19], kp[20], kp[21]);\n"
  "  float disc = clamp((mu - 0.9995) * 4000.0, 0.0, 1.0) * (T ? 1.0 : clamp(0.5 + 300.0 * dy, 0.0, 1.0));\n"
  "  vec3 sky0 = (1.0 - day) * dyed(dark) + mix(dyed(A), A, kp[36] > 0.5 ? 1.0 : 0.6 * tw) + 3.0 * disc * kp[14] * sqrt(sunc);\n"
