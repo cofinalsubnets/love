@@ -1017,8 +1017,9 @@
            weave >nds)
         (f * g * h)))
     s (pin q 'lam lams,
-       ; ..and on the enclosing lambda's record, whose hook reads a sibling off its cell
-       (: t (lamsco c) (t == 0 ? 0 (pin t 'c (lams + peep t 'c ())))),
+       ; ..and on the enclosing lambda's record, by the marked tail of the row's lambda, whose hook
+       ; reads a sibling off its cell: a name may be any of several lets' there
+       (: t (lamsco c) (t == 0 ? 0 (pin t 'c (foldl (a \ pr \ (lambp >pr ? ((>>pr . >(assoc <pr lams)) . a) a)) (peep t 'c ()) prs)))),
        c 'sn)
     ; the values run in c, which sees a local let's names: a read takes its slot. a global let's
     ; value reads a later name as the global

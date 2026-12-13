@@ -72,11 +72,13 @@
    ; import names; a let's function row is read off its cell (rt 'cells) at each use and at its
    ; row, as ev reads it, so nothing is captured before it is built. a name resolves by spelling in scope, a cell's
    ; to its box. answers () where a lambda or a name is not found
-   (inners y rt inl) (: cks (peep rt 'core ())  cls (peep rt 'cells ())
+   (inners y rt inl) (: cks (peep rt 'core ())  cls (peep rt 'cells ())  srcs (peep rt 'src ())
      (find p l) (gfind p l @ () miss x x)   ; a miss marks the answer, no flag: a literal flag bakes shared
      (args env ns) (map (n \ (: b (find (c \ sp c == n) env) (b == miss ? miss ['local (box b)]))) ns)
      (mk env h ns) (ns == () ? h ['apx 0 h (args env ns)])
-     (cellof v) (find (p \ two? p && <p == sp v) cls)
+     ; a row's cell by its lambda: core's key, the marked tail ev stashed it under, the cell there
+     (cellof l) (: k (find (p \ >p == l) cks) q (k == miss ? miss (find (x \ >>x == <k) srcs))
+                  (q == miss ? miss (find (c \ <c == <q) cls)))
      (go env fm y) (? (atom? y) y (y @
        ['const _] y  ['quote _] y  ['fold _ _] y  ['global _ _] y  ['late _] y
        ['local b] (gfind (p \ <p == b) fm @ () y p (: c >p (c == miss ? miss (mk env ['apx 0 ['const cofe] [['const c]]] >(peep c 0 [0])))))
@@ -84,7 +86,7 @@
                       (r == () ? y (mk env ['const <(r 2)] >(r 2))))
        ['let rows b bl] (: bs (map cap rows) env2 (bs + env)
                           fs (filter (r \ cbkind <r == 'fn && two? (r 1) && (r 1 0) == 'lam) rows)
-                          fm2 (map (r \ (: c (cellof <r) (<r . (c == miss ? miss >c)))) fs + fm)
+                          fm2 (map (r \ (: c (cellof (r 1)) (<r . (c == miss ? miss >c)))) fs + fm)
                           ['let (map (r \ [<r (go env2 fm2 (any (== r) fs ? ['local <r] (r 1)))]) rows) (go env2 fm2 b) bl])
        _ (map (z \ go env fm z) y)))
      (y @ ['lam ps cs b] (: z ['lam ps cs (go (ps + cs) () b)] (has z ? () z))))
