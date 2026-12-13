@@ -6,7 +6,7 @@
 ; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core
 (module 'glaze2
 (: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn
    prims {'truth (x \ ?x)  'clos (h \ h)
@@ -60,7 +60,22 @@
                   _ y)
    ; a binder as ev spells it: its imports and lams by these names
    (sp b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
-   (gimp? y is) (any (c \ cbkind c == 'glob && any (== (cbname c)) is) (y 2))
+   ; a global let's row ev imports is a slot of the let's frame, where core spells a global: an
+   ; alias read plain stands for it throughout, so the native takes it as ev's entry does
+   (alias y is) (: m (map (c \ [c {'m (cbm c) 'n (cbname c) 's (cbname c) 'k 'par}])
+                          (filter (c \ cbkind c == 'glob && any (== (cbname c)) is) (y 2)))
+     (m == () ? y (sub m y)))
+   ; a global let's function row not bound at the compile ev reads off its cell, as a sibling's
+   (cellrows y lams) (? (atom? y) y
+     (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)
+                       (cbkind b == 'glob && gv n miss == miss && #cl = 1 && >(peep ><cl 0 [0]) == ()
+                         ? ['apx 0 ['const cofe] [['const ><cl]]] y))
+          ['const _] y  ['quote _] y
+          _ (map (z \ cellrows z lams) y)))
+   (sub m y) (? (tablet? y) (gfind (p \ <p == y) m @ () y p (p 1))
+                (atom? y) y
+                (<y == 'const || <y == 'quote) y
+                (map (sub m) y))
    ; a sibling function ev reads off its cell, applied to its own imports from this frame: a let
    ; row binds it so. a name two enclosing lets bind, or an import of the sibling's this frame lacks, declines
    (rerow y is lams) (y @ ['lam ps cs b]
@@ -79,6 +94,6 @@
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
    (g2hook e s rt lams) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e))))))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y2 (: y0 (cellrows (alias y2 is) lams) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
