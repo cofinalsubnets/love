@@ -770,15 +770,20 @@
      (abl? g 'sf ? fs (go fs ())))
    ; a branch on the 0/1 a set just laid from a compare's flags branches on those flags, which
    ; nothing between has moved; the set goes too where that test was its answer's one reader
+   ; -g's marks between the four go ahead of them, so -g lays the same code
    (nmsetbr g fs)
     (: un (nmcnt g fs 1)
+       (win u0) (dlrun u0 () @ [m1 (s . u1)]
+                  (dlrun u1 () @ [m2 (k . u2)] (dlrun u2 () @ [m3 (b . u)] [(m1 + m2 + m3) s k b u] _ ()) _ ())
+                  _ ())
        (go l)
-        (l @ ((c . ['set cc t] . [op t2 0] . ['br bc L] . u)
-               && elem <c '(cmp cmp4 test) && elem op '(cmp cmp4) && t = t2 && elem cc nmbcc
-               && elem bc '(ne eq) && lovr? g t)
-              (: b ['br (bc = 'ne ? cc (nmneg cc)) L]
-                 ([c] + (un t = 1 ? [b] [['set cc t] b]) + go u))
-             (f . u) (f . go u)
+        (l @ (c . u0)
+              (win u0 @ ([ms ['set cc t] [op t2 0] ['br bc L] u]
+                          && two? c && elem <c '(cmp cmp4 test) && elem op '(cmp cmp4) && t = t2 && elem cc nmbcc
+                          && elem bc '(ne eq) && lovr? g t)
+                         (: b ['br (bc = 'ne ? cc (nmneg cc)) L]
+                            (ms + [c] + (un t = 1 ? [b] [['set cc t] b]) + go u))
+                        _ (c . go u0))
              _ ())
        (tpass? g 'setbr && !(abl? g 'setbr) ? (go fs) fs))
    ; a 32-bit extension of a vreg whose every reader takes only its low half goes. such a reader:
