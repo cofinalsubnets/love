@@ -1415,4 +1415,35 @@ tbl:	.dword	.L9-.L3
       (map (nm \ at a nm % (nm @ ".L3" 16 ".L9" 8 _ 32)) [".L3" ".L9" "bump"] = [0 0 0])
       (a 'sec (tx a) 4 < z0) (at a "bump" - at a ".L9" < g0)))
 
+; riscv's pass 0 in the link: a call in reach becomes a jal, a tail a c.j, one past a jal's
+; reach keeps its auipc pair, and the code behind each moves up
+(: src """
+	.text
+	.globl	_start
+_start:	call	near
+	tail	near
+	call	far
+near:	ret
+	.skip	1048576
+far:	ret
+"""
+   r (gas-top-ma 'rv64 ["rv64gc" 1] src)
+   ob (elf-flat (objsecsn 'rv64 (objsec-merge [[".text" 1 6 2 ()]] <r) (r 1) (r 2) (r 3) () {} [() ()] ()))
+   dst "out/.klrv"
+   _ (ld-write dst (ldlink 'rv64 0 () [["rv" ob]] "love" () 0 0))
+   s <>(uread dst)
+   ys (ld-syms dst s)
+   _ (unlink dst)
+   (at nm) (<(filter (y \ <y = nm) ys) 4)
+   ; a word or a half at an address, its file offset the address less the base
+   (w a) (rle32 s (a - elf-base))  (h a) (rle16 s (a - elf-base))
+   a0 (at "_start")
+   (test
+      (w a0 & 4095 = 239)                        ; jal ra
+      (h (a0 + 4) & 57347 = 40961)               ; c.j
+      (w (a0 + 6) & 4095 = 151)                  ; auipc ra
+      (w (a0 + 10) & 32767 = 231)                ; jalr ra
+      (at "near" - a0 = 14)
+      (at "far" - at "near" = 1048578)))
+
 (test_fin (), say err "test/law/ld: ok", put err 10, 0)
