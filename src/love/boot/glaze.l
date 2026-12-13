@@ -3099,7 +3099,7 @@
        ; outside a bake, a closure made at run time waits for its call past hot-calls (LOVE_GLAZE_HOT=N; off never compiles, any other word at once)
        hot-calls 1024
        (natjit e s a gv farq lams nm ti ta inl rt)
-        (getenv "LOVE_GLAZE" = "2" ? ((cite 'glaze2 'g2hook) e s rt lams)        ; stage 1's compile, in natnow's place
+        (getenv "LOVE_GLAZE" = "2" ? ((cite 'glaze2 'g2hook) e s rt lams inl)        ; stage 1's compile, in natnow's place
         (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
            _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it

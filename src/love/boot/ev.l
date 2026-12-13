@@ -967,6 +967,8 @@
    ; the surface (\ imps.. params.. body), for the hook to compile from
    s ('\ . (d 'imp + (two? os ? >>os exp)))
    hk (gv 'natjit 0)
+   ; the cells of the lets in this body, on the top scope for the hook it calls next
+   _ (hk ? (pin (rootc c) 'cells (peep ic 'c ())) 0)
    r ((!hk ? e (hq ? (hk e s a gv (farq c) (lamsup c) nm iop apx (ic 'l) (rootc c)) e)) . d 'imp)
    ; the record (exp src-tail (entry . imports)) rides up to the nearest enclosing lambda's,
    ; ahead of its subtree's, so a hook finds an inner lambda site under its body by identity
@@ -1015,6 +1017,8 @@
            weave >nds)
         (f * g * h)))
     s (pin q 'lam lams,
+       ; ..and on the enclosing lambda's record, whose hook reads a sibling off its cell
+       (: t (lamsco c) (t == 0 ? 0 (pin t 'c (lams + peep t 'c ())))),
        c 'sn)
     ; the values run in c, which sees a local let's names: a read takes its slot. a global let's
     ; value reads a later name as the global
@@ -1030,9 +1034,11 @@
        ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites);
        ; its surface and core, where plet left them, for a hook
        (: L ('\ . revcat (map cap prs) [body])  r (rootc c)
-          _ (assq b (peep r 'lbody ()) @ () 0
+          ; only the stage 1 hook takes it: the old glaze compiles a let body from the marked text
+          _ (getenv "LOVE_GLAZE" != "2" ? 0
+             (assq b (peep r 'lbody ()) @ () 0
                [_ bs pb y] (#bs = #prs ? (: p ('\ . revcat (map cap prs) [pb])
-                                          (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0))
+                                          (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0)))
           (ana c L)))
     h (kap #prs)
     (pin c 'sn s,
