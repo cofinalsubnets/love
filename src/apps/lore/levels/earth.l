@@ -1447,7 +1447,7 @@
   (shopsign -34.09 1 stammer)
   (shopsign -34.41 -1 1)
   (skin {'all darkmetal} (solid (box [-39.2 22.5 16.8] [-38.8 25 17.2])))
-  (spinner [-39 25 17] 5 3.5 spins)
+  (capped darkmetal (spinner [-39 25 17] 5 3.5 spins))
   ; ..and two nests of aerials, the bigger at its back east corner
   (aerials -35.4 22.5 10.4 [[0 0 5.5] [0.9 0.5 3.8] [-0.7 0.9 2.6] [0.3 -0.8 4.4]])
   (aerials -43.6 22.5 19.4 [[0 0 3.2] [0.6 -0.5 2.2]])

@@ -1033,15 +1033,20 @@
  (orb-light txs o) (: r (o 'r)
    (light [{'at [(o 'at)] 'c (c* (orb-shine * r * r) (avg-col txs (o 'tex))) 'r (20.0 * r) 'soft r 'wrap 0.3}] () () ()))
  ; ..its four faces about its middle's foot, outward, its pictures in turn, and a lid
- ; wearing the first
- (spin-mesh s tt) (: w (s 'w) h (s 'h)
+ ; wearing the first; or a capped one's lid and base its cap
+ (spin-mesh s tt) (: w (s 'w) h (s 'h) cap (peep s 'cap ())
    (face i) (: f (i * pi / 2.0) n [(sin f) 0.0 (cos f)] a [(0.5 * w * sin f) (0.5 * h) (0.5 * w * cos f)]
      (decal-mesh {'at a 'np (c+ a n) 'up (c+ a [0.0 1.0 0.0]) 'w w 'h h 'tex (s 'ts (i % #(s 'ts)))} tt))
-   lid (decal-mesh {'at [0.0 h 0.0] 'np [0.0 (h + 1.0) 0.0] 'up [0.0 h 1.0] 'w w 'h w 'tex (s 'ts 0)} tt)
-   (mesh-pack (mesh-join (map face ^4 + [lid]))))
+   lid (decal-mesh {'at [0.0 h 0.0] 'np [0.0 (h + 1.0) 0.0] 'up [0.0 h 1.0] 'w w 'h w 'tex (cap = () ? (s 'ts 0) cap)} tt)
+   base (cap = () ? [] [(decal-mesh {'at [0.0 0.0 0.0] 'np [0.0 -1.0 0.0] 'up [0.0 0.0 1.0] 'w w 'h w 'tex cap} tt)])
+   (mesh-pack (mesh-join (map face ^4 + [lid] + base))))
  spin-v 0.35                              ; radians a second
- ; ..turned to where it has got to at mt, shining
- (spin-at s pk mt) [(mesh-shine (turned-pk pk 0.0 0.0 (spin-v * mt) (s 'at)) glow-shine)]
+ ; ..turned to where it has got to at mt, shining; a capped one's lid and base, what faces
+ ; up or down, barely
+ spin-cap-k 0.25
+ (spin-at s pk mt) (: t (turned-pk pk 0.0 0.0 (spin-v * mt) (s 'at))
+   [(peep s 'cap () @ () (mesh-shine t glow-shine)
+      _ (: k (glow-shine + (abs (pk 'cols 6) > 0.5) * (spin-cap-k - glow-shine)) (mesh-lamps t [k k k] () () 1.0)))])
  ; --- an orb: a ball of n by n/2 faces round its middle, west of north as they go so each
  ;     faces out, its texture twice round it and once pole to pole; lit once where it hangs, its turning only its texture sliding round ---
  (orb-mesh o tt) (: r (o 'r) c (o 'at) i (tix tt (o 'tex)) W (tt i 1) H (tt i 2) n 32 m 16 sg (peep o 'in 0 @ 1 -1.0 1.0)

@@ -276,6 +276,8 @@
 ;   (spinner [x y z] width height [TEXTURE ..])  a square of four lit advertisements
 ;                                      turning slowly about its middle at x y z, one to
 ;                                      four textures in turn round it, screens or not
+;   (capped TEXTURE SPINNER)           the spinner shut top and bottom in TEXTURE, its lid
+;                                      not its first picture
 ;   (orb [x y z] radius TEXTURE turns)  a ball hanging in the air about x y z, turning
 ;                                      turns a second about the up through it, lit where it is
 ;   (glow ORB) (glow DECAL)            as bright as its own colours, lit or not, and lighting
@@ -398,7 +400,7 @@
 ;   (mirror-x c PARTS) (mirror-z c PARTS)  the parts, and again reflected where x or z is c
 ;
 ; a word given what it does not take stops the level, saying what it takes.
-(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand by-self clad porthole kick swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
+(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand by-self clad porthole kick swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner capped orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
          across troffer unlit stammer buzz breathe blink given beacon ripple dim texture fine feel laid skin textures repeat move turn mirror-x mirror-z rgb)
 (borrow view swatch stow)
 (:
@@ -779,6 +781,7 @@
  (spinner at w h ts) (: u "(spinner [x y z] width height [TEXTURE ..])"
    (? (!(two? ts) || #ts > 4 || !(all texture? ts)) (no u ts)
       (part 'spin [['at (P at u)] ['w (N w u)] ['h (N h u)] ['ts ts]])))
+ (capped t q) (: u "(capped TEXTURE (spinner ..))" (? (!(texture? t)) (no u t) (kind? q ['spin]) (with q 'cap t) (no u q)))
  (orb at r t turns) (: u "(orb [x y z] radius TEXTURE turns)"
    (? (!(num? r) || r <= 0) (no u r) (!(texture? t)) (no u t)
       (part 'orb [['at (P at u)] ['r (N r u)] ['tex t] ['turns (N turns u)]])))
@@ -1448,7 +1451,7 @@
          + map (o \ o 'tex) (of 'orb + of 'lift + of 'gate + of 'fence)
          + catmap (q \ filter texture? (map (q 'data) (sort (keys (q 'data))))) (of 'play))
    used0 (foldl (\ a t (: k (texkey t) (peep a k () = () ? (pin (pin a k 1) 'l (t . a 'l)) a))) {'l ()}
-                (skins + map (d \ d 'tex) (of 'decal) + catmap (s \ s 'ts) (of 'spin) + worn @ l (l + catmap shown-in l)))
+                (skins + map (d \ d 'tex) (of 'decal) + catmap (s \ s 'ts + (peep s 'cap () @ () () c [c])) (of 'spin) + worn @ l (l + catmap shown-in l)))
    used (rev (used0 'l)) usedn (foldl (\ t i (pin t (texkey (used i)) i)) {} ^#used)
    (tname t) (peep usedn (texkey t) ())
    (skin-of b) (: s (b 'skin) (catmap (k \ (: (e c) ([c (tname (bare (s k)))] + lay (s k)) (k @ 'all (map e ['wall 'floor 'ceiling]) [(e (k @ 'walls 'wall k))])))
@@ -1525,7 +1528,7 @@
                           'glow (peep d 'glow 0) 'when (peep d 'when ()) 'src (peep d 'src ())}) (of 'decal))
        'switches (map (d \ {'at (d 'at) 'np (d 'np) 'up (d 'up) 'w (d 'w) 'h (d 'h) 'name (d 'switch)}) (filter (d \ peep d 'switch () != ()) (of 'decal)))
        'drapes (map (d \ {'rows (d 'rows) 'tex (tname (d 'tex)) 'seen (peep d 'seen 0) 'flow (peep d 'flow [0.0 0.0]) 'along (d 'along) 'wrap (peep d 'wrap 0) 'clear (peep d 'clear 0) 'land (d 'kind @ 'land 1 0) 'shade (peep d 'shade ())}) (of 'drape + of 'land))
-       'spins (map (s \ {'at (s 'at) 'w (s 'w) 'h (s 'h) 'ts (map tname (s 'ts))}) (of 'spin))
+       'spins (map (s \ {'at (s 'at) 'w (s 'w) 'h (s 'h) 'ts (map tname (s 'ts)) 'cap (peep s 'cap () @ () () c (tname c))}) (of 'spin))
        'orbs (map (o \ {'at (o 'at) 'r (o 'r) 'tex (tname (o 'tex)) 'turns (o 'turns) 'coarse (peep o 'coarse 1) 'glow (peep o 'glow 0) 'in (peep o 'in 0) 'src (o 'src) 'xf (peep o 'xf xf-id)}) (of 'orb))
        'signs (map (s \ (: a (s 'at) {'at [(a 0) (a 2) (a 1) (s 'h)] 'n (s 'n) 'text (s 'text) 'c (s 'c) 'how (s 'how) 'unlit (peep s 'unlit 0)})) (of 'sign))
        'textures (map (k \ tex k (dflt k)) (filter (k \ elem k (keys dflt)) ['wall 'floor 'ceiling 'door 'train])

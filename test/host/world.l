@@ -652,14 +652,15 @@
                  (odd? x) (abs (x * 8.0 - 2.0 * floor (x * 4.0) - 1.0) < 1e-6)
                  #(filter (k \ any (i \ k 1 i > 2.9 && odd? (k 0 i)) ^#(k 1)) ks))
  (test (eighths "1.5" = 0) (0 < eighths "2.85")))
-;; the street's words: a sign facing its own way, a lit board, the spinning square; hanzi
+;; the street's words: a sign facing its own way, a lit board, the spinning square, capped; hanzi
 ;; a glyph and a half wider than latin's
-(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (spinner [5 3 5] 1 1 [t t]) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (unlit (bulb [2 3 1] (rgb 0 0 1))) (whole (solid (box [1 0 1] [2 1 2]))))")
+(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (capped t (spinner [5 3 5] 1 1 [t t])) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (unlit (bulb [2 3 1] (rgb 0 0 1))) (whole (solid (box [1 0 1] [2 1 2]))))")
    wh (neon-strokes "中心") wl (neon-strokes "HI")
  (test (tablet? sl) (#(sl 'signs) = 1) (sl 'signs 0 'n = [0.0 0.0 -1.0]) (#(sl 'decals) = 1) (sl 'decals 0 'glow = 1) (sl 'decals 0 'w = 3)
-       (#(sl 'spins) = 1) (sl 'spins 0 'ts = [(sl 'spins 0 'ts 0) (sl 'spins 0 'ts 0)]) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (sl 'bulbs 0 'unlit = 0) (sl 'bulbs 1 'unlit = 1) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
+       (#(sl 'spins) = 1) (sl 'spins 0 'ts = [(sl 'spins 0 'ts 0) (sl 'spins 0 'ts 0)]) (sl 'spins 0 'cap = sl 'spins 0 'ts 0) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (sl 'bulbs 0 'unlit = 0) (sl 'bulbs 1 'unlit = 1) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (flames (rgb 1 0 0) 3))") "(flames (rgb r g b) [[x y z] ..])") (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (whole 3))") "(whole BRUSH)")
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3))") "(spinner [x y z] width height [TEXTURE ..])")
+       (has? (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [1 2 1]) (capped 3 (spinner [0 0 0] 1 1 [t])))") "(capped TEXTURE (spinner ..))")
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (unlit 3))") "(unlit (bulb ..))")))
 ;; a drape: its rows, a gap (), mirrored front up with the rest; in the scene two
 ;; triangles to each four corners there, a vertex to each corner
