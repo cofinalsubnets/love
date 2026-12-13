@@ -2231,9 +2231,10 @@
    ; an indirect call through a park its sibcall jumps by: x64's r11, caller-saved and no arg's
    (locr g r) ((x64? g ? 'r10 (pkr g)) @ p [['mov p r] ['callr p]])
    ; an aggregate the SysV rules carry by value: classed in eightbytes, or the memory class
-   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || lo16? g ty))
-   ; a 16-aligned aggregate: x64's, i386's, a64's and riscv's lanes take it whole
-   (lo16? g ty) (asalign g ty = 16 && (x64? g || ia32? g || a64? g || g 'tgt = 'rv64))
+   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || lo16? g ty || aa32? g))
+   ; a 16-aligned aggregate: x64's, i386's, a64's, riscv's and wasm's lanes take it whole; AAPCS32
+   ; takes any, its alignment capped at 8
+   (lo16? g ty) (asalign g ty = 16 && (x64? g || ia32? g || a64? g || rv64? g))
    ; its stack slot rounds to 16: x64 and riscv by its alignment, a64 by its members' (AAPCS64's
    ; natural alignment, which the aggregate's own aligned attribute does not raise)
    (st16? g ty) (x8in? g ty || stru? ty && (a64? g ? (lonat g ty = 16) (asalign g ty = 16)))
@@ -2286,8 +2287,8 @@
                                    (gi < ngp g ? [(gi + 1) fi (rg + [[(argr g gi) p]]) sk (pre + cp)]
                                       [gi fi rg (sk + [['w ['long p ()] 8]]) (pre + cp)]))))
                         p0 (rvfit g ty p0 gi fi (nv <= i) @ pcs (: ng #(filter (p \ <p = 'int) pcs) nx (#pcs - ng)
-                               ; riscv's unnamed 16-aligned one takes an even pair too
-                               gi (even16? g ty || g 'tgt = 'rv64 && nv <= i && asalign g ty = 16 ? (gi + gi % 2) gi)
+                               ; riscv's and wasm's unnamed 16-aligned one takes an even pair too
+                               gi (even16? g ty || rv64? g && nv <= i && asalign g ty = 16 ? (gi + gi % 2) gi)
                                (? (two? pcs && gi + ng <= ngp g && fi + nx <= 8)
                                   (foldl (t \ p \ (t @ [gi fi rg sk pre]
                                             (p @ [c o n] (loeba g c x o n (tal g (vty v)) @ [w fs]
@@ -2315,7 +2316,8 @@
    ; even one, closing the file behind what goes to the stack, a composite split at r3 while the stack
    ; is empty. a variadic's floats ride the words. -> ['f slot n base] | ['r reg words] | ['x reg regs words] | ['m off] --
    (lo32words g ty) (? (stru? ty) ((aup (tsz g ty) 4) // 4) (wval? g ty) 4 (x9? g ty) 3 (ty = 'double || pair? g ty) 2 1)
-   (lo32al8 g ty) (? (tf g 'al < 8) () (rv32? g) (8 <= tal g ty) (stru? ty) (8 <= asalign g ty) (2 <= lo32words g ty))
+   ; AAPCS32 pairs by the members' natural alignment, not an aligned attribute's
+   (lo32al8 g ty) (? (tf g 'al < 8) () (rv32? g) (8 <= tal g ty) (stru? ty) (aa32? g ? (8 <= lonat g ty) (8 <= asalign g ty)) (2 <= lo32words g ty))
    ; riscv carries an aggregate past 8 bytes by its copy's address, placed as a pointer
    (rvref? g t) (rv32? g && stru? t && 8 < tsz g t)
    ; cdecl: words up the stack; -mregparm's run eax edx ecx, a whole value or none, a variadic none
