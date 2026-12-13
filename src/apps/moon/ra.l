@@ -49,7 +49,7 @@
    raky (: (cls t k ops) (foldl (t \ op \ pin t op k) t ops)
            t0 (cls (cls (cls (cls (cls (cls (cls (cls (cls {} 'fbin rafbin) 'fmv rafmv) 'div divops) 'ctl '(jmp br label))
                  'ucom '(ucomisd ucomiss)) 'fld '(ldsd ldss)) 'fst '(stsd stss)) 'fldx '(ldsdx ldssx)) 'fstx '(stsdx stssx))
-           (foldl (t \ op \ pin t op op) t0 '(cuse cdef fix call callr ret movqrr movrrq ldsdl)))
+           (foldl (t \ op \ pin t op op) t0 '(cuse cdef clo fix call callr ret movqrr movrrq ldsdl)))
    ; a form's [reads defs] over the file and the vregs | 'bad. the answer is the form's own but at
    ; an exit (the fn's return registers), so the unit keeps the rest by their value
    (raops g f)
@@ -61,6 +61,7 @@
         (two? f ? (raky <f @
                      () (gen f)
                      'cuse [>f ()]
+                     'clo [() ()]
                      'cdef [() >f]
                      'fix (f @ ('fix . u . d . _) [u d] _ (gen f))
                      'movqrr (f @ [_ d a b] [[a b] [d]] _ (gen f))
@@ -690,7 +691,7 @@
                          ([('mov || 'movapd || 'movss) a b] && sub a = sub b) ()
                          (_ . _) [(map sub f)]
                          [f])) fs))
-   (raunmark fs) (filter (f \ f @ (('cuse || 'cdef) . _) 0 _ 1) fs)
+   (raunmark fs) (filter (f \ f @ (('cuse || 'cdef || 'clo) . _) 0 _ 1) fs)
    (rasub g fs loc) (raunmark (rasubk g fs loc))
    ; dead defs: a pure form whose every def is a vreg no other form reads goes, to a fixpoint.
    ; no flag-setter a branch reads is pure here: lo.l lays a compare before every branch

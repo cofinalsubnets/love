@@ -1433,6 +1433,33 @@ c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
 c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
 c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
 echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
+# a branch on a compare kept in a variable branches on the compare's flags: no set, no second
+# test where the branch was its one reader, the set alone where the answer is read again
+# (test/cc/444-setbr.c holds the answers)
+cat > "$ho/.sbk.c" <<'EOF'
+int d(int a, int b) { int t = a <= b; if (t) return 3; return 9; }
+int k(int a, int b, int *q) { int t = a == b; if (!t) *q = 5; return t; }
+EOF
+moonrun -O2 -c -o "$ho/.sbk.o" "$ho/.sbk.c" > /dev/null 2>&1 || fail "setbr compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sbk.o" > "$ho/.sbk.txt"
+sbfn() { sed -n "/<$1>:/,/ret/p" "$ho/.sbk.txt"; }
+[ "$(sbfn d | grep -c 'set\|test')" = 0 ] || fail "a branch on a kept compare sets and tests it again"
+[ "$(sbfn k | grep -c 'test')" = 0 ] || fail "a branch on a kept, re-read compare tests it again"
+echo "mooncc: a branch on a compare kept in a variable reads the compare's flags"
+
+# an int a callee takes as int goes unextended; one a long parameter takes is still widened
+# (test/cc/445-sxarg.c holds the answers)
+cat > "$ho/.sxa.c" <<'EOF'
+int f(int); long fl(long);
+int x(int a, int b) { return f(a + b); }
+long y(int a, int b) { return fl(a - b); }
+EOF
+moonrun -O2 -c -o "$ho/.sxa.o" "$ho/.sxa.c" > /dev/null 2>&1 || fail "sxarg compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sxa.o" > "$ho/.sxa.txt"
+sxfn() { sed -n "/<$1>:/,/^$/p" "$ho/.sxa.txt"; }
+[ "$(sxfn x | grep -c 'movsxd')" = 0 ] || fail "an int argument to an int parameter is sign-extended"
+[ "$(sxfn y | grep -c 'movsxd')" != 0 ] || fail "an int argument to a long parameter goes unwidened"
+echo "mooncc: an int argument the callee reads as int goes unextended"
 
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace

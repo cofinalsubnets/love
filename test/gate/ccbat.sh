@@ -304,7 +304,7 @@ case $tgt in
     # refused at one level only, past the 328p's 2 KB of ram, or near a minute on qemu's uno
     skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 172-condsplice 207-repstring
       215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
-      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
+      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr 445-sxarg"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
       109-dstore 119-enumbf 121-truthint 122-uintcmp 123-predef 124-promsz 126-clitbound 128-bswap
@@ -317,7 +317,7 @@ case $tgt in
       326-enum-wide 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
       375-splitcall 377-copyfwd 378-extbounds 380-initcover 381-lowhalf 382-coalesce 384-ptrstep
-      396-swprune 397-typefacts 443-cmp4"
+      396-swprune 397-typefacts 443-cmp4 444-setbr"
     # gcc takes a null pointer's compare as no constant; 123's double is binary32 there
     nogcc="123-predef 250-nullcmp-static"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on

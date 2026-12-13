@@ -737,7 +737,7 @@
                   fs)))
    ; -> the forms normalised; a form whose reads raops cannot say leaves them as they are
    (nmall g fs)
-    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r)))))))))
+    (any (f \ raops g f @ 'bad 1 _ ()) fs ? fs (nmsetbr g (nmlds g (nmbyte g (nmsf g (nmfwd g (nmx4f g (nmlow g (nmfix g (nmreach (nminv g (nmfuse g fs))) @ r (? (tpass? g 'nmhoist) (nmhoist g r @ h (h == r ? r (nmfix g h))) (tpass? g 'nmlsr) (nmlsr g r @ h (h == r ? r (nmfix g h))) r))))))))))
    ; a frame slot read again within a block, while a vreg still holds what was last stored there or
    ; read from it at that width, is a copy of the vreg. a label, a jump, or a form that might write
    ; memory past the frame forgets every slot; a store into the frame, the slots it may touch; a
@@ -768,12 +768,40 @@
                         (raops g f @ [_ d] (f . go u (filter (e \ nelem (e 2) d) k)) _ (f . go u ()))))
               _ ())
      (abl? g 'sf ? fs (go fs ())))
+   ; a branch on the 0/1 a set just laid from a compare's flags branches on those flags, which
+   ; nothing between has moved; the set goes too where that test was its answer's one reader
+   ; -g's marks between the four go ahead of them, so -g lays the same code
+   (nmsetbr g fs)
+    (: un (nmcnt g fs 1)
+       (win u0) (dlrun u0 () @ [m1 (s . u1)]
+                  (dlrun u1 () @ [m2 (k . u2)] (dlrun u2 () @ [m3 (b . u)] [(m1 + m2 + m3) s k b u] _ ()) _ ())
+                  _ ())
+       (go l)
+        (l @ (c . u0)
+              (win u0 @ ([ms ['set cc t] [op t2 0] ['br bc L] u]
+                          && two? c && elem <c '(cmp cmp4 test) && elem op '(cmp cmp4) && t = t2 && elem cc nmbcc
+                          && elem bc '(ne eq) && lovr? g t)
+                         (: b ['br (bc = 'ne ? cc (nmneg cc)) L]
+                            (ms + [c] + (un t = 1 ? [b] [['set cc t] b]) + go u))
+                        _ (c . go u0))
+             _ ())
+       (tpass? g 'setbr && !(abl? g 'setbr) ? (go fs) fs))
    ; a 32-bit extension of a vreg whose every reader takes only its low half goes. such a reader:
    ; the extension, a store of 4 bytes or less, a cmp4, or an add, sub, imul, and, or, xor or copy
    ; whose answer is such a vreg in turn or is extended by the next form. a cmp4 none of whose
    ; operands lost its high half is a cmp again
+   ; a move into a register a (clo r ..) names, ahead of its call or ret, gives the callee 32 bits:
+   ; it is marked (mov t a 'lo) for nmlow, and the clo goes
+   (nmclo g fs)
+    (: (go l s acc)
+        (l @ (f . u) (f @ ('clo . rs) (go u rs acc)
+                          (('call || 'callr || 'ret || 'label || 'jmp || 'br || 'jmpt || 'jmpr || 'jmpm) . _) (go u () (f . acc))
+                          (['mov t a] && elem t s && !(lovr? g t)) (go u s (['mov t a 'lo] . acc))
+                          _ (go u s (f . acc)))
+             _ acc)
+       (go (rev fs) () ()))
    (nmlow g fs0)
-    (: fs (tpass? g 'cmp4 && !(abl? g 'cmp4) && !(any (f \ elem <f '(jmpr jmpm)) fs0) ? (nmxcmp g fs0 4) fs0)
+    (: fs (nmclo g (tpass? g 'cmp4 && !(abl? g 'cmp4) && !(any (f \ elem <f '(jmpr jmpm)) fs0) ? (nmxcmp g fs0 4) fs0))
        lv {}
        _ (map (f \ (raops g f @ [u _] (map (x \ lovr? g x ? (pin lv x 1)) u) _ 0)) fs)
        ; a form's full reads, nx the form after it
@@ -782,6 +810,7 @@
            (f @ [('zx4 || 'sx4) _] ()
                 [('st4 || 'st2 || 'st1) b o _] [b o]
                 ['cmp4 _ _] ()
+                ['mov _ _ 'lo] ()
                 [('add || 'sub || 'imul || 'and || 'or || 'xor) t x y] (low? t ? () [x y])
                 ['mov t a] (lovr? g t && low? t ? () [a])
                 _ (raops g f @ [u _] u _ ())))
@@ -789,7 +818,7 @@
        (fix _) (sweep fs 0 @ 0 0 _ (fix 0))
        _ (fix 0)
        (lo? x) (lovr? g x && lv x = 1)
-       (map (f \ (f @ (['cmp4 a b] && !(lo? a || lo? b)) ['cmp a b] _ f))
+       (map (f \ (f @ (['cmp4 a b] && !(lo? a || lo? b)) ['cmp a b] ['mov t a 'lo] ['mov t a] _ f))
           (filter (f \ !(f @ [('zx4 || 'sx4) v] (lv v = 1) _ 0)) fs)))
    ; in a block, past (mov t v) a read of v reads t while neither is written, where that lets v die
    ; at the copy: ra's copy hint then gives the two one register. a form that also writes v or t
