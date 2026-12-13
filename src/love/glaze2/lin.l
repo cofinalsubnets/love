@@ -37,7 +37,7 @@
         'cdef (f \ live \ ((any vr? live ? (bad 'bad) 0), foldl (l \ r \ del r l) live >f))
         'cuse (f \ live \ foldl add1 live (filter (r \ elem r pool) >f))
         'mov (f \ live \ (: d (f 1) s (f 2) (def d (del s live), pf d s, pf s d, add1 (del d live) s)))
-        'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop
+        'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop 'and hop
         'st (f \ live \ add1 (add1 live (f 1)) (f 3))
         'cmp (f \ live \ (: x (f 2) l (add1 live (f 1)) (nom? x ? (add1 l x) l))))
      (go l live) (? (atom? l) live (: h (H <<l) (h = () ? (bad 'bad, go >l live) (go >l (h <l live)))))

@@ -20,12 +20,24 @@
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
-   ;    (dec d x), and lo's mov cmp br jmp label --
+   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d), and lo's mov cmp br jmp label --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
    (apps d f xs) (two? xs ? (two? >xs ? (: t (mint 0) (['ap t f <xs] . apps d t >xs)) [['ap d f <xs]]) [['mov d f]])
    (prim s d n xs) (kon s ['prim n] @ [p fs] (fs + apps d p xs))
+   ; a primitive by its value. a pair is an even word whose head is the chain sentinel, which no nom's is
+   (pairq x Ln) (: o (mint 0) h (mint 0) c (mint 0)
+     [['odd o x] ['cmp o 0] ['br 'ne Ln] ['fld h x 0] ['chn c] ['cmpv h c] ['br 'ne Ln]])
+   (bit d Ln y) (: Le (mint 0) [['li d y] ['jmp Le] ['label Ln] ['li d (1 - y)] ['label Le]])
+   (vop s d v h as) (: Ln (mint 0) Le (mint 0) x <as
+     (? (v == (==)) ([['cmpv x (as 1)] ['br 'ne Ln]] + bit d Ln 1)
+        (v == two?) (pairq x Ln + bit d Ln 1)
+        (v == atom?) (pairq x Ln + bit d Ln 0)
+        (v == cap) (pairq x Ln + [['fld d x 1] ['jmp Le] ['label Ln] ['mov d x] ['label Le]])
+        (v == cup) (kon s ['q ()] @ n (pairq x Ln + [['fld d x 2] ['jmp Le] ['label Ln]] + <>n + [['mov d <n] ['label Le]]))
+        (1 < #as && #as < 9) [['apn d h as]]
+        (apps d h as)))
    (un s f) (f @
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
@@ -35,12 +47,17 @@
      ['vtail h as] (: t (mint 0) (? (1 < #as && #as < 9) [['tapn h as]]
                                    (two? >as) (apps t h (init as) + [['tap t (last as)]])
                                    [['tap h <as]]))
-     ['vtruth d x] (: t (mint 0) (prim s t 'truth [x] + [['dec d t]]))
+     ; d is 0 for false. a fixnum is true above 0 and () is false; net decides the rest, by the call
+     ['vtruth d x] (: t (mint 0) o (mint 0) z (mint 0) Ls (mint 0) Lz (mint 0) Le (mint 0) n (kon s ['q ()])
+       ([['odd o x] ['cmp o 0] ['br 'eq Ls] ['cmp x 1] ['br 'le Lz] ['dec d x] ['jmp Le] ['label Ls]]
+        + <>n + [['cmpv x <n] ['br 'eq Lz]] + prim s t 'truth [x]
+        + [['dec d t] ['jmp Le] ['label Lz] ['li z 0] ['dec d z] ['label Le]]))
      ['vclos d i cs] (: h (kon s ['inner i])
                         ks (map (c \ (c = () ? (kon s ['q ()]) [c ()])) cs)
                         (<>h + catmap (k \ <>k) ks + prim s d 'clos (<h . map cap ks)))
      ['vcapset c i x] (: n (mint 0) t (mint 0) (['li n i] . prim s t 'capset [c n x]))
      ['vdef n x] (kon s ['q n] @ [c fs] (: t (mint 0) (fs + prim s t 'def [c x])))
+     ['vop d v _ h as] (vop s d v h as)
      ['vret x] [['ret x]]
      _ [f])
    ; a u form's [reads defs]
@@ -48,6 +65,7 @@
      ['ap d h x] [[h x] [d]]   ['tap h x] [[h x] ()]   ['ret x] [[x] ()]
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
+     ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -130,6 +148,10 @@
        ['mov d y] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u]] + post)))
        ['dec d y] (use y @ [u pre] (def d @ [x post] (pre + [['add x u -1]] + post)))
        ['cmp y k] (use y @ [u pre] (pre + [['cmp u k]]))
+       ['cmpv y k] (use y @ [u pre] (use k @ [v pk] (pre + pk + [['cmp u v]])))
+       ['fld d y i] (use y @ [u pre] (def d @ [x post] (pre + [['ld x u (W * i)]] + post)))
+       ['chn d] (def d @ [x post] (['ld x G ro] . post))
+       ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
        ['label L] [['label (lab L)]]

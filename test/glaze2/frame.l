@@ -8,20 +8,23 @@
    lin (getenv "G2TAIL" = "lin")
    _ (test (row 'pool = (filter (x \ !(elem x (row 'keep)) && x != 'q4) ((cite 'moon 'ragp) (tctx tgt)))))
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
-   prims {'truth (x \ ?x) 'clos (h \ h)}
+   ; truth counts its calls: a fixnum or () is decided inline
+   tc {'n 0}
+   prims {'truth (x \ (pin tc 'n (tc 'n + 1), ?x)) 'clos (h \ h)}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
    (lay y) (: g (tctx tgt) r (vlo y)
      o (pins {} 'mk (lin ? (_ \ mint 0) (_ \ (cite 'moon 'lomk) g)) 'row row 'w (row 'word) 'ro (reach-offset 0))
      fr (frame r o)
      al (lin ? ((G2 'tailB) row (fr 'fs)) (tailA g () (fr 'fs)))
-     _ (al == 'bad ? (scare 'frame-ra y) 0)
+     _ (al == 'bad || al == 'back ? (scare 'frame-ra al) 0)
      ; tail A answers 'spill where the allocator ran out: a native has no machine frame
      _ (al == 'spill ? (scare 'frame-spill y) 0)
      by ((cite 'glaze 'asmt) tgt (swap (row 'tmp) al))
      ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n)
                       ['inner i] (inst (r 'l i) 0) _ (scare 'frame-pool p)) (fr 'pool))
-     [by (fr 'ar) ex])
+     ; a frame that calls out lays a resume address
+     [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (l 2)))
    (one src args want) (:
@@ -29,12 +32,46 @@
      _ (test (nat? f))
      got (foldl (h \ x \ h x) f args)
      (test (got = want)))
+   ; a primitive the frame lays whole: the interpreter's answer on every kind, and no way out; under a
+   ; ? the truth call is laid and never taken
+   kinds ['(1 2) '(1) () 0 5 -3 0.5 (100 2) "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
+   (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))  n0 (tc 'n)
+     _ (test (nat? f))
+     _ (test (leaf = !(l 3)))
+     (nargs = 1 ? (each kinds (x \ test (f x == e x)))
+        (each kinds (x \ each kinds (y \ test (f x y == e x y)))),
+      test (tc 'n = n0)))
+   _ (test (getenv "G2VOP"))
+   _ (:
+       _ (whole '(\ a (two? a)) 1 1)     _ (whole '(\ a (atom? a)) 1 1)
+       _ (whole '(\ a (cap a)) 1 1)      _ (whole '(\ a (cup a)) 1 1)
+       _ (whole '(\ a b (== a b)) 2 1)
+       _ (whole '(\ a (cap (cup a))) 1 1)
+       _ (whole '(\ a (? (two? a) (cap a) a)) 1 0)
+       _ (whole '(\ a b (? (== a b) (cup a) (atom? b))) 2 0)
+       ; one that is not laid: the call, and the same answer
+       _ (one '(\ a b (+ a b)) [3 4] 7)
+       0)
    _ (:
        _ (one '(\ a a) [7] 7)
        _ (one '(\ a b (+ a b)) [3 4] 7)
        _ (one '(\ a b c (* a (+ b c))) [2 3 4] 14)
        _ (one '(\ a (? a 'y 'n)) [1] 'y)
        _ (one '(\ a (? a 'y 'n)) [0] 'n)
+       _ (one '(\ a (? a 'y 'n)) [-1] 'n)
+       _ (one '(\ a (? a 'y 'n)) [()] 'n)
+       _ (one '(\ a b (? a (? b 1 2) (? b 3 4))) [5 ()] 2)
+       _ (test (tc 'n = 0))
+       _ (one '(\ a (? a 'y 'n)) ['(1 -0.5)] 'y)
+       _ (one '(\ a (? a 'y 'n)) ['(1 -1.5)] 'n)
+       _ (one '(\ a (? a 'y 'n)) [0.5] 'y)
+       _ (one '(\ a (? a 'y 'n)) [-0.5] 'n)
+       _ (one '(\ a (? a 'y 'n)) [(100 2)] 'y)
+       _ (one '(\ a (? a 'y 'n)) [(0 - 100 2)] 'n)
+       _ (one '(\ a (? a 'y 'n)) ["a"] 'y)
+       _ (one '(\ a (? a 'y 'n)) [-4611686018427387904] 'n)
+       _ (one '(\ a (? a 'y 'n)) [4611686018427387903] 'y)
+       _ (test (tc 'n = 7 + (charm? 4611686018427387903 ? 0 2)))
        _ (one '(\ f x (f (f x))) [(+ 1) 5] 7)
        _ (one '(\ a ((\ x (+ x a)) 5)) [2] 7)
        _ (one '(\ a b (map (\ x (* x a)) b)) [3 [1 2 3]] [3 6 9])
