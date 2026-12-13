@@ -1447,6 +1447,20 @@ sbfn() { sed -n "/<$1>:/,/ret/p" "$ho/.sbk.txt"; }
 [ "$(sbfn k | grep -c 'test')" = 0 ] || fail "a branch on a kept, re-read compare tests it again"
 echo "mooncc: a branch on a compare kept in a variable reads the compare's flags"
 
+# an int a callee takes as int goes unextended; one a long parameter takes is still widened
+# (test/cc/445-sxarg.c holds the answers)
+cat > "$ho/.sxa.c" <<'EOF'
+int f(int); long fl(long);
+int x(int a, int b) { return f(a + b); }
+long y(int a, int b) { return fl(a - b); }
+EOF
+moonrun -O2 -c -o "$ho/.sxa.o" "$ho/.sxa.c" > /dev/null 2>&1 || fail "sxarg compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sxa.o" > "$ho/.sxa.txt"
+sxfn() { sed -n "/<$1>:/,/^$/p" "$ho/.sxa.txt"; }
+[ "$(sxfn x | grep -c 'movsxd')" = 0 ] || fail "an int argument to an int parameter is sign-extended"
+[ "$(sxfn y | grep -c 'movsxd')" != 0 ] || fail "an int argument to a long parameter goes unwidened"
+echo "mooncc: an int argument the callee reads as int goes unextended"
+
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
 cat > "$ho/.pfe.c" <<'EOF'

@@ -304,7 +304,7 @@ case $tgt in
     # refused at one level only, past the 328p's 2 KB of ram, or near a minute on qemu's uno
     skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 172-condsplice 207-repstring
       215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
-      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
+      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr 445-sxarg"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
       109-dstore 119-enumbf 121-truthint 122-uintcmp 123-predef 124-promsz 126-clitbound 128-bswap

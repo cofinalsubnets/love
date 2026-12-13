@@ -2216,7 +2216,8 @@
                     (catmap vfs (hv + vs) + (fv @ [_ ffs] ffs ()) + pre +
                      (blk = 0 ? () ([['sub 'sp 'sp blk]] + sfs)) +
                      catmap lorgmv rg + al +
-                     [('(cuse) + rs + (two? al ? '(r0)))] + cl +
+                     [('(cuse) + rs + (two? al ? '(r0)))] +
+                     (filter (p \ (p @ [_ _ 'lo] 1 _ 0)) rg @ () () l [('clo . map cap l)]) + cl +
                      res + (blk = 0 ? () [['add 'sp 'sp blk]]))]))))
    ; the last call of a musttail ret's forms, marked 'must | 'bad
    (lomust g fs)
@@ -2239,6 +2240,9 @@
    ; the args to their registers in order, each file its own count; an aggregate's eightbytes take
    ; registers only all together, else it goes whole to the block -> [nf rg sk pre]: rg [reg vreg]..,
    ; sk ['w v 8] | ['s v bytes].., pre the eightbyte loads
+   ; an int or unsigned the callee reads 32 bits of: its register is marked, (clo r ..) past the cuse,
+   ; for nmlow to leave its upper half unextended
+   (lo4a? g ty) (elem ty '(int uint) && tpass? g 'sxarg && !(abl? g 'sxarg))
    (loplace g vs nv)
     (foldl (s \ i \ (s @ [gi fi rg sk pre]
               (: v (vs i) ty (vty v) x (vreg v)
@@ -2286,7 +2290,7 @@
                                  (rvhf? g && gi < ngp g)
                                   (lomk g @ t [(gi + 1) fi (rg + [[(argr g gi) t]]) sk (pre + [[(ty = 'float ? 'movdrx 'movqrx) t x]])])
                                  [gi fi rg (sk + [['w v 8]]) pre])
-                    (gi < ngp g) [(gi + 1) fi (rg + [[(argr g gi) x]]) sk pre]
+                    (gi < ngp g) [(gi + 1) fi (rg + [(lo4a? g ty ? [(argr g gi) x 'lo] [(argr g gi) x])]) sk pre]
                     [gi fi rg (sk + [['w v (wsize g)]]) pre]))))
            [0 0 () () ()] ^#vs)
    ; -- AAPCS32's places: a float its lowest free s slot, a double the lowest free d, an HFA its run,

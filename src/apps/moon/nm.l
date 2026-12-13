@@ -785,8 +785,18 @@
    ; the extension, a store of 4 bytes or less, a cmp4, or an add, sub, imul, and, or, xor or copy
    ; whose answer is such a vreg in turn or is extended by the next form. a cmp4 none of whose
    ; operands lost its high half is a cmp again
+   ; a move into a register a (clo r ..) names, ahead of its call or ret, gives the callee 32 bits:
+   ; it is marked (mov t a 'lo) for nmlow, and the clo goes
+   (nmclo g fs)
+    (: (go l s acc)
+        (l @ (f . u) (f @ ('clo . rs) (go u rs acc)
+                          (('call || 'callr || 'ret || 'label || 'jmp || 'br || 'jmpt || 'jmpr || 'jmpm) . _) (go u () (f . acc))
+                          (['mov t a] && elem t s && !(lovr? g t)) (go u s (['mov t a 'lo] . acc))
+                          _ (go u s (f . acc)))
+             _ acc)
+       (go (rev fs) () ()))
    (nmlow g fs0)
-    (: fs (tpass? g 'cmp4 && !(abl? g 'cmp4) && !(any (f \ elem <f '(jmpr jmpm)) fs0) ? (nmxcmp g fs0 4) fs0)
+    (: fs (nmclo g (tpass? g 'cmp4 && !(abl? g 'cmp4) && !(any (f \ elem <f '(jmpr jmpm)) fs0) ? (nmxcmp g fs0 4) fs0))
        lv {}
        _ (map (f \ (raops g f @ [u _] (map (x \ lovr? g x ? (pin lv x 1)) u) _ 0)) fs)
        ; a form's full reads, nx the form after it
@@ -795,6 +805,7 @@
            (f @ [('zx4 || 'sx4) _] ()
                 [('st4 || 'st2 || 'st1) b o _] [b o]
                 ['cmp4 _ _] ()
+                ['mov _ _ 'lo] ()
                 [('add || 'sub || 'imul || 'and || 'or || 'xor) t x y] (low? t ? () [x y])
                 ['mov t a] (lovr? g t && low? t ? () [a])
                 _ (raops g f @ [u _] u _ ())))
@@ -802,7 +813,7 @@
        (fix _) (sweep fs 0 @ 0 0 _ (fix 0))
        _ (fix 0)
        (lo? x) (lovr? g x && lv x = 1)
-       (map (f \ (f @ (['cmp4 a b] && !(lo? a || lo? b)) ['cmp a b] _ f))
+       (map (f \ (f @ (['cmp4 a b] && !(lo? a || lo? b)) ['cmp a b] ['mov t a 'lo] ['mov t a] _ f))
           (filter (f \ !(f @ [('zx4 || 'sx4) v] (lv v = 1) _ 0)) fs)))
    ; in a block, past (mov t v) a read of v reads t while neither is written, where that lets v die
    ; at the copy: ra's copy hint then gives the two one register. a form that also writes v or t
