@@ -6,15 +6,6 @@
 #                    the judge (llvm.sh abi's pinned build); gcc is a witness
 # varight KIND       right as a va_arg, though not as a fixed argument
 # layout WORD OURS THEIRS
-varefuse ea
-pass w1
-pass al16
-pass al16m
-pass empty
-vapass w1
-vapass al16
-vapass al16m
-varight empty
 split flex clang
 split pka clang
 split flexl clang
