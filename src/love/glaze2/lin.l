@@ -1,0 +1,56 @@
+; lin: tail B, an allocator of our own over a frame's lo forms. (tailB row fs) answers them
+; over registers, or 'bad, or 'back, or 'spill where the pool runs out. row is the target's, its
+; 'pool the registers to hand out; any other name in a register's place is a vreg.
+; one walk from the end gives each form's live names, exact while every branch goes forward: a
+; branch to a label not yet met is 'back, and a vreg live into a cdef or a form unknown here 'bad.
+; a def keeps the names live past it, but a mov's source. names then take registers in order of
+; first def, a mov's other side first: none that a name live past one of its defs holds, none
+; defined while it is live. a mov left with one register on both sides is dropped. a register
+; outside the pool rides no live set: nothing can take it
+(module 'glaze2
+(: tailB (:
+   (del x l) (? (atom? l) () (<l = x) >l (<l . del x >l))
+   (add1 l x) (elem x l ? l (x . l))
+   (first l no) (? (atom? l) () (elem <l no) (first >l no) <l)
+   (tailB row fs) (:
+     pool (row 'pool)
+     P (foldl (t \ r \ pin t r 1) {} (pool + row 'keep + [(row 'g) (row 'ip) (row 'hp) (row 'sp) (row 'tmp)]))
+     ; defs: a vreg's live sets, one a def. ban: the registers defined while it is live. twice: the
+     ; vregs with more than one def that are defined while it is live
+     defs {} pref {} ban {} twice {} labs {} col {} st {'ord () 'bad 0 'spill 0}
+     (vr? x) (P x = ())
+     (push t k x) (pin t k (x . peep t k ()))
+     (bad why) (pin st 'bad why, ())
+     (at L) (peep labs L 0 @ 0 (bad 'back) x x)
+     (def d live) (vr? d ? (push defs d live, push st 'ord d) (each live (x \ (vr? x ? (push ban x d) 0))))
+     (pf a b) (vr? a ? (push pref a b) 0)
+     ; a form and the names live past it -> the names live into it
+     (hld f live) (: d (f 1) (def d live, add1 (del d live) (f 2)))
+     (hli f live) (: d (f 1) (def d live, del d live))
+     (hop f live) (: d (f 1) x (f 3) l (add1 (del d live) (f 2))
+                     (def d (<f = 'sub && nom? x ? (add1 live x) live), (nom? x ? (add1 l x) l)))
+     H (pins {}
+        'label (f \ live \ (pin labs (f 1) live, live))
+        'jmp (f \ live \ at (f 1))
+        'br (f \ live \ foldl add1 live (at (f 2)))
+        'ret (f \ live \ ())
+        'cdef (f \ live \ ((any vr? live ? (bad 'bad) 0), foldl (l \ r \ del r l) live >f))
+        'cuse (f \ live \ foldl add1 live (filter (r \ elem r pool) >f))
+        'mov (f \ live \ (: d (f 1) s (f 2) (def d (del s live), pf d s, pf s d, add1 (del d live) s)))
+        'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop
+        'st (f \ live \ add1 (add1 live (f 1)) (f 3))
+        'cmp (f \ live \ (: x (f 2) l (add1 live (f 1)) (nom? x ? (add1 l x) l))))
+     (go l live) (? (atom? l) live (: h (H <<l) (h = () ? (bad 'bad, go >l live) (go >l (h <l live)))))
+     (reg x) (vr? x ? (peep col x ()) x)
+     (paint v) (col v != () ? 0
+       (: no (catmap (l \ map reg l) (defs v) + (map reg (peep twice v ()) + peep ban v ()))
+          r (first (filter (r \ elem r pool) (map reg (peep pref v ())) + pool) no)
+          (r = () ? (pin st 'spill 1) (pin col v r))))
+     (put x) (nom? x ? (peep col x x) x)
+     _ (go (rev fs) ())
+     _ (each (keys defs) (d \ (defs d @ ls (two? >ls ? (each ls (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))) 0))))
+     _ (each (st 'ord) paint)
+     (? (st 'bad != 0) (st 'bad) (st 'spill = 1) 'spill
+        (catmap (f \ (<f = 'cdef || <f = 'cuse ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)))
+   tailB))
+)

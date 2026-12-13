@@ -4,14 +4,17 @@
    nifx (cite 'glaze 'nifx)
    tgt love-arch
    row ((cite 'glaze 'targets) tgt)
+   ; G2TAIL=lin: tail B, whose pool is the registers moon's allocator hands out, less the row's keep
+   lin (getenv "G2TAIL" = "lin")
+   _ (test (row 'pool = (filter (x \ !(elem x (row 'keep)) && x != 'q4) ((cite 'moon 'ragp) (tctx tgt)))))
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
    prims {'truth (x \ ?x) 'clos (h \ h)}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
    (lay y) (: g (tctx tgt) r (vlo y)
-     o (pins {} 'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0))
+     o (pins {} 'mk (lin ? (_ \ mint 0) (_ \ (cite 'moon 'lomk) g)) 'row row 'w (row 'word) 'ro (reach-offset 0))
      fr (frame r o)
-     al (tailA g () (fr 'fs))
+     al (lin ? ((G2 'tailB) row (fr 'fs)) (tailA g () (fr 'fs)))
      _ (al == 'bad ? (scare 'frame-ra y) 0)
      ; tail A answers 'spill where the allocator ran out: a native has no machine frame
      _ (al == 'spill ? (scare 'frame-spill y) 0)

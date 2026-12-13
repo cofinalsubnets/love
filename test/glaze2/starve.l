@@ -3,9 +3,10 @@
 ; the gate's clock ends this. the peer prints and leaves for both
 (: G2 (cite 'glaze2)  vcore (G2 'vcore)  vlo (G2 'vlo)  frame (G2 'frame)  tctx (G2 'tctx)  tailA (G2 'tailA)
    nifx (cite 'glaze 'nifx)  tgt love-arch  row ((cite 'glaze 'targets) tgt)
+   lin (getenv "G2TAIL" = "lin")
    (inst src) (: g (tctx tgt) r (vlo (vcore src))
-     fr (frame r (pins {} 'mk (_ \ (cite 'moon 'lomk) g) 'row row 'w (row 'word) 'ro (reach-offset 0)))
-     al (tailA g () (fr 'fs))
+     fr (frame r (pins {} 'mk (lin ? (_ \ mint 0) (_ \ (cite 'moon 'lomk) g)) 'row row 'w (row 'word) 'ro (reach-offset 0)))
+     al (lin ? ((G2 'tailB) row (fr 'fs)) (tailA g () (fr 'fs)))
      _ (two? al ? 0 (scare 'starve-tail al))
      sw (map (f \ f @ ['ret] ['jmpr (row 'tmp)] ['la d L] ['lar d L] _ f) al)
      (nifx (cask ((cite 'glaze 'asmt) tgt sw)) (ev 'ev src) (fr 'ar) ()))
