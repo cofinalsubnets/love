@@ -1,7 +1,7 @@
 ; test/glaze2/surf.l: the surface law. every surface ev hands the hook while it compiles a form is
-; csurf's print of one of core's sites, mint for mint: a lambda its plain print, the one cana
-; stashes; a let's body under its names reversed and a cell's thunk of its outer binding the
-; marked print, the text ana walks.
+; csurf's print of one of core's sites, mint for mint: a lambda, or a let's body under its names
+; reversed, its plain print, the one ev stashes; where ev stashes none, the let's body and a cell's
+; thunk of its outer binding the marked print, the text ana walks.
 ; over the files in G2FILES; the tally goes to stderr ahead of each file, since the last one quits
 ; G2SHOW n shows the first n surfaces that pair with nothing (12)
 (borrow 'posix)
@@ -66,10 +66,10 @@
      ['apx _ h as] (foldl (b \ e \ sites nm e b) (sites nm h a) as)
      ['if t x e] (sites nm e (sites nm x (sites nm t a)))
      ['lam ps _ b] (sites nm b (site 'lam >(csurf 0 nm y) . a))
-     ['let rows b _] (: l (cslet 1 nm rows b)
+     ['let rows b _] (: l (cslet 0 nm rows b)  w (cslet 1 nm rows b)
                         ; a cell's thunk of its outer binding is a lambda ev compiles
                         th (catmap (c \ (cbout c @ () () o (sites nm o [(site 'thunk [(mint 0) (csurf 1 nm o)])]))) (cscells rows))
-                        (sites nm b (foldl (c \ r \ sites nm <>r c) (th + (: bt (rev (evens l) + [(last l)]) (site 'let bt . a))) rows)))
+                        (sites nm b (foldl (c \ r \ sites nm <>r c) (th + (: (bt l) (rev (evens l) + [(last l)]) (site 'let (bt l) . site 'letw (bt w) . a))) rows)))
      a)
    shown {'n 0}
    cap0 (getenv "G2SHOW" @ v (string? v && 0 < #v ? (read v) 12))
@@ -78,7 +78,7 @@
    (miss st u n ix) (shown 'n >= cap0 ? 0 (:
      _ (pin shown 'n (shown 'n + 1))
      (pn x) (bof x != () ? (cbname (bof x)) x)
-     (pen s k) ((map pn (init (s 't)) = map pn (init (drop (n - k) u)) ? 0 1000000) + (st == (s 'k == 'lam) ? 0 500000))
+     (pen s k) ((map pn (init (s 't)) = map pn (init (drop (n - k) u)) ? 0 1000000) + (st == (s 'k == 'lam || s 'k == 'let) ? 0 500000))
      cands (catmap (k \ map (s \ (pen s k + abs (s 'z - csize (drop (n - k) u)) . s)) (peep ix k ())) (map (+ 1) ^n))
      best (foldl (a \ p \ (a == () || <p < <a ? p a)) () cands)
      (best == () ? (say err ("G2 surf: no site for " + cut (show u) + "\n"))
@@ -96,13 +96,13 @@
      v (er l)
      _ (ss == () ? (pin g2s 'l ()) 0)
      _ (each (g2s 'l) (sr \ (: u >(nz <sr) st >sr n #u
-          ; a stashed text is a lambda's and no other site's
-          (pair s v) (st == (s 'k == 'lam) && s 'z = csize v && same (s 't) v ? (pin s 'hit 1, 1) 0)
+          ; a stashed text is a lambda's or a let body's, in plain print; a walked one a let body's or a thunk's, marked
+          (pair s v) (st == (s 'k == 'lam || s 'k == 'let) && s 'z = csize v && same (s 't) v ? (pin s 'hit 1, 1) 0)
           (try k) (? (k > n) 0
                      (any (s \ pair s (drop (n - k) u)) (peep ix k ())) 1
                      (try (k + 1)))
           (? (try 1) (add (st ? 'lam 'body) 1) (add 'diff 1, miss st u n ix)))))
-     _ (each ss (s \ (s 'hit ? 0 (add (s 'k @ 'lam 'core-lam 'let 'core-let 'core-thunk) 1))))
+     _ (each ss (s \ (s 'hit || s 'k == 'letw ? 0 (add (s 'k @ 'lam 'core-lam 'let 'core-let 'core-thunk) 1))))
      v)
    (tell p) (say err ("G2 surf " + show (map (k \ [k (peep T k 0)]) '(lam body diff core-lam core-let core-thunk)) + " before " + p + "\n"))
    (each (words (getenv "G2FILES")) (p \ (tell p, each (reads (fget p)) one))))
