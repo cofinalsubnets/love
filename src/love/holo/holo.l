@@ -222,11 +222,39 @@
    ;; linker reaches in. --
    backends {}
    (defbackend name be) (pin backends name be)
+   ;; -- the targets' facts, asked by meaning: a -t name's row, then its machine's by e_machine,
+   ;; then hfdef. em the e_machine, pe the coff machine; w64 the 64-bit class; be big-endian; rel
+   ;; REL relocations in the ELF32 class (objsecs32); md x86's code width; thumb arm's thumb code,
+   ;; v6m armv6-M, aprof an A-profile core, spfpu a single-precision fpu; eflags an ELF32 file's
+   ;; e_flags; fam the family the unwinder and dwarf registers follow; minsn dwarf's least
+   ;; instruction; cfa0 and cfdf a .cfi CIE's entry cfa and data factor; isa riscv's default
+   ;; -march; ehpc the pc-relative kinds a frame covers; inpl the kinds resolved in place; pcin a
+   ;; pc-relative reach inside one section moves with it; gbrel a reach to any global stays a
+   ;; relocation; uw a frame per function, 2 always, 1 under .debug_frame --
+   hfdef {'em 0 'pe 0 'w64 0 'be 0 'rel 0 'md 0 'thumb 0 'v6m 0 'aprof 0 'spfpu 0 'eflags 0
+          'minsn 1 'fam 'none 'cfa0 () 'cfdf -8 'isa () 'ehpc '(b26 b19 b14) 'inpl () 'pcin 0 'gbrel 0 'uw 0}
+   hmach {62 {'pe 34404 'fam 'x64 'cfa0 [7 8 ()] 'ehpc '(rel32) 'inpl '(rel32 pc32 rel8 rel16 pc8) 'pcin 1 'gbrel 1 'uw 2}
+          183 {'pe 43620 'minsn 4 'fam 'a64 'cfa0 [31 0 ()] 'cfdf -4 'inpl '(b26 b19 b14 ld19 adr21) 'pcin 1 'gbrel 1 'uw 2}
+          243 {'fam 'rv 'cfa0 [2 0 ()] 'ehpc '(j21 cj b13 cb pcrel pcall) 'inpl '(j21 pcrel b13 cj cb phi20 plo12i plo12s) 'uw 1}
+          40 {'rel 1 'thumb 1 'fam 'arm 'ehpc '(b bcc bl b16 b8 cbz) 'inpl '(b bcc bl b16 b8 cbz ldl16 ldlw vldl)}
+          3 {'rel 1 'fam 'i386 'cfa0 [4 4 ()] 'cfdf -4 'ehpc '(rel32 rel8 rel16 pc8) 'inpl '(rel32 pc32 rel8 rel16 pc8) 'gbrel 1}
+          94 {'eflags 768 'fam 'xtensa 'inpl '(j18 call0 l32r)}
+          8 {'be 1 'eflags 0x70001001 'fam 'mips 'ehpc '(mj26 mb16) 'inpl '(mb16) 'uw 1}
+          83 {'fam 'avr}}
+   harch {'x64 {'em 62 'w64 1 'md 64} 'a64 {'em 183 'w64 1}
+          'rv64 {'em 243 'w64 1 'eflags 5 'isa "rv64gc"} 'rv32 {'em 243 'eflags 1 'isa "rv32gc" 'cfdf -4}
+          'i386 {'em 3 'md 32} 'i386m16 {'em 3 'md 16}
+          't16 {'em 40 'v6m 1 'eflags 83886080} 't32 {'em 40 'eflags 83887104}
+          't32sp {'em 40 'spfpu 1 'eflags 83887104} 't32a {'em 40 'aprof 1 'eflags 83887104}
+          'xtensa {'em 94} 'mips {'em 8} 'avr {'em 83}}
+   ; machine m's fact k, and target t's
+   (hm m k) (peep (peep hmach m {}) k 'hf-none @ v (v = 'hf-none ? (hfdef k) v))
+   (hf t k) (peep harch t {} @ r (peep r k 'hf-none @ v (v = 'hf-none ? (hm (peep r 'em 0) k) v)))
    ; the arm family's questions of a target name
-   (thumb? t) (elem t '(t16 t32 t32sp t32a))   ; thumb code, AAPCS32, EM_ARM
-   (t32? t) (elem t '(t32 t32sp t32a))         ; ..in thumb-2
-   (thumb-hosted? t) (t = 't32a)               ; ..with a kernel under it
-   (aprofile? t) (t = 't32a)                   ; ..on an A-profile core
+   (thumb? t) (hf t 'thumb)                    ; thumb code, AAPCS32, EM_ARM
+   (t32? t) (hf t 'thumb && !(hf t 'v6m))      ; ..in thumb-2
+   (thumb-hosted? t) (hf t 'aprof)             ; ..with a kernel under it
+   (aprofile? t) (hf t 'aprof)                 ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
    (patch-with be k t s w aux) (peep be 'patch 0 k t s w aux)
    ;; the linker's door onto the same encoders: a rel relocation keeps its addend (and a

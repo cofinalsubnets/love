@@ -23,6 +23,8 @@ o = out/$(p_dir)
 # LOVE_NO_IMAGE= leads (the guard against an exported egg): an egg-booted love has no verbs.
 MOONCC = LOVE_NO_IMAGE= out/love mooncc
 lv = $(R)/out/love
+# mc is the compiler a board object is laid by
+mc = $(lv)
 
 # a failed recipe takes its half-written target with it -- else a 0-byte artifact carries a
 # fresh mtime and the next make calls it up to date. the root does not include these

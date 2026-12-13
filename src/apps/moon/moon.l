@@ -713,7 +713,7 @@
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv)])
                           ; the asm's .cfi_ frames, its .loc rows, its file name and commons
                           (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols
@@ -1423,7 +1423,7 @@
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
    (rtpull srcs tgt os nostd vb bare rtd)
-    (: mach (peep elf-machines tgt 0)
+    (: mach (hf tgt 'em)
        ; crt0's __love_start is weak, so a runtime in reach owes its own outright when the set owes
        ; the runtime anything or lays a constructor: nothing else pulls it. a set that owes nothing
        ; runs crt0's tail alone. a bare link has no crt0 to call it. a thread template owes it

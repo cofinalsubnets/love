@@ -334,6 +334,7 @@ struct g {
           sweep_ctr;   // fairness yields since the last parked sweep
  int next_wait_fd,     // -1 none
      next_wait_events; // wait_in, or wait_out (connect's handshake); negated, the fd or the clock wakes it (heed)
+ uint32_t yield_skip; // fairness yields passed over since the last switch
  // the one scratch word: a port refill, a write's count, a Have's ask. set it as the last
  // act before the return that hands it back
  word b;
@@ -407,6 +408,7 @@ struct g {
 // the glaze reads these off g by place: fair right past reach, the run ring and the parked at words 3 and 4
 _Static_assert(offsetof(struct g, fair) == offsetof(struct g, reach) + 16 * sizeof(word), "fair rides past reach");
 _Static_assert(offsetof(struct g, tasks) == 3 * sizeof(word) && offsetof(struct g, parked) == 4 * sizeof(word), "the native's peer test");
+_Static_assert(offsetof(struct g, next_serial) == (sizeof(word) == 8 ? 64 : 40), "the counters and waits pack: yield_skip fills a hole");
 
 // --- nif registration ---
 // .k a nif's threaded code, .ap an lvm_, .x a word; every one immortal (defn). m the module,
@@ -1294,6 +1296,9 @@ static love_inline struct g*pop(struct g*g, uintptr_t n) {
 static love_inline word *task_help(struct g *g) { return &g->tasks[6].x; }
 static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 #define yield_interval 64
+// a fairness switch copies the stack out and in, so a task waits a sixteenth of its stack's words,
+// in work, between them: the copy stays a constant per step however deep the task
+#define yield_stack 16
 // fairness yields between parked sweeps: a sweep is a syscall, a yield is not
 #define sweep_interval 16
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
