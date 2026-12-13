@@ -62,7 +62,7 @@ p() {
 
 # --- the probes. Each is the smallest program that reaches ONE lane, and each
 # DEFINES what it exercises: a bare prototype compiles on every target and would
-# score a lane that is not there (doc/misc/moon-c-gaps, the 16B-return trap).
+# score a lane that is not there.
 p '`__int128`' \
 'unsigned __int128 f(unsigned long a,unsigned long b){return (unsigned __int128)a*b;}'
 p '`_Complex` arithmetic' \
