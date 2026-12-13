@@ -1,6 +1,9 @@
 # test_glaze2: the glaze rewrite's core held to ev over the corpus, run two ways on the egg:
 # base (ev) and print (core printed back, run by ev: what core means); and the surface law, each surface ev hands the hook against csurf's print of
-# core; and vlo, baked, over every lambda of them on the image, laid by the frame; the frame's law. usage: glaze2.sh LOVE OUTDIR FILE..
+# core; and vlo, baked, over every lambda of them on the image, laid by the frame; the frame's law, plain and collecting on every return
+# into a native; the in-place fair's; and the starvation law, under a clock; those four again under qemu-user on each
+# cross love G2X names (a64 rv64 t32, out/x-ARCH/love). usage: glaze2.sh LOVE OUTDIR FILE..
+. test/gate/skip.sh
 set -u
 love=$1; o=$2; shift 2
 src=src/love/glaze2
@@ -10,6 +13,7 @@ cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
 cat test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
 cat test/00-init.l test/glaze2/frame.l test/zz-fin.l > $o/.g2frame.l || exit 1
+cat test/00-init.l test/glaze2/door.l test/zz-fin.l > $o/.g2door.l || exit 1
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
 grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }
 grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-gen.err || { echo "FAIL glaze2: ev refuses generated forms: `grep -a '^G2 gen ' $o/.g2-gen.err`"; exit 1; }
@@ -34,8 +38,27 @@ LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l >
 # vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image,
 # each laid by the frame, through tail A (radce, raall) and assembled
 G2TAIL=dce G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
-# the frame's law: lambdas installed and called beside the interpreter, plain and every reserve missing
+# the frame's law: lambdas installed and called beside the interpreter; again collecting on every
+# return into a native; the in-place fair by a hand-laid native
 $love $o/.g2frame.l > $o/.g2-frame.out 2> $o/.g2-frame.err &
+LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-framec.out 2> $o/.g2-framec.err &
+$love $o/.g2door.l > $o/.g2-door.out 2> $o/.g2-door.err &
+# a native applying its argument to itself in tail position forever, and a peer that must still finish
+timeout 60 $love test/glaze2/starve.l > $o/.g2-starve.out 2> $o/.g2-starve.err &
+# the frame's four laws on the other targets, over each cross love's egg
+xs=
+for xa in ${G2X:-}; do
+  case $xa in a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
+  if command -v $qe >/dev/null; then
+    xs="$xs $xa"
+    q="timeout 1800 $qe out/x-$xa/love"
+    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2frame.l > $o/.g2-frame-$xa.out 2>&1 &
+    LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2frame.l > $o/.g2-framec-$xa.out 2>&1 &
+    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q $o/.g2door.l > $o/.g2-door-$xa.out 2>&1 &
+    LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 $q test/glaze2/starve.l > $o/.g2-starve-$xa.out 2>&1 &
+  else gate_partly "glaze2: $xa's frame laws skipped (no $qe)"
+  fi
+done
 wait
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
@@ -62,8 +85,18 @@ case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`"
 echo "  $v"
 t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
 case $t in *" 0 refused, "*) echo "  $t";; *) fail "tail A refuses: $t";; esac
-grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -2 $o/.g2-frame.out $o/.g2-frame.err`"
-echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`"
+grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -1 $o/.g2-frame.err`"
+grep -a -q 'tests pass' $o/.g2-framec.out || fail "the frame's law, collecting on every return: `tail -1 $o/.g2-framec.err`"
+grep -a -q 'tests pass' $o/.g2-door.out || fail "the in-place fair's law: `tail -1 $o/.g2-door.err`"
+grep -a -q '^glaze2-starve: ok' $o/.g2-starve.out || fail "a native's tail calls starve a peer: `tail -1 $o/.g2-starve.err`"
+echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving"
+for xa in $xs; do
+  for l in frame framec door; do
+    grep -a -q 'tests pass' $o/.g2-$l-$xa.out || fail "$xa, the $l law: `tail -1 $o/.g2-$l-$xa.out`"
+  done
+  grep -a -q '^glaze2-starve: ok' $o/.g2-starve-$xa.out || fail "$xa, a native's tail calls starve a peer: `tail -1 $o/.g2-starve-$xa.out`"
+  echo "  $xa: the frame's laws, collecting too; fair; no starving"
+done
 sed 's/^/  /' $o/.g2-gen.err
 sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
 [ $rc = 0 ] && echo "  glaze2: base and print agree, print under a 16 MB budget too; each surface is core's print"
