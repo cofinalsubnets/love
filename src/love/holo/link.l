@@ -702,7 +702,7 @@
    ; every archive in command order, after every object; `pairs` are read (path bytes)
    (ldarch srcs pairs tgt)
     (atom? pairs ? ()
-       (: mach (peep elf-machines tgt 0)
+       (: mach (hf tgt 'em)
           lg (ldledger srcs mach) dt <lg
           (go ps u acc)
            (atom? ps ? acc
@@ -1648,7 +1648,7 @@
        (need ? (map fix objs + [(ld-read "<got>" (elf-flat (got 0)) mach)]) objs))
 
    (ldlink target pie org srcs prod readme sf gc)
-    (: mach (peep elf-machines target 0)
+    (: mach (hf target 'em)
        _ (0 < mach ? 0 (scare 'link-target target))
        (prep os) (: os2 (gc ? (ld-gc os ["_start"]) os) (mach = 8 ? (ld-mgot os2 mach) os2))
        raw (map (p \ ld-raw <p <>p) srcs)
@@ -1660,7 +1660,7 @@
        tls? (ld-tls? objs0)
        _ (tls? && !(elem mach '(62 183)) ? (scare 'link-tls target))
        ; em_386 and em_arm: ELF32 headers, symbols and REL fields; rv32, xtensa and mips the headers and symbols
-       w32 (elem mach '(3 40 94 8) || target = 'rv32)
+       w32 (hf target 'w64 = 0)
        _ (w32 && pie ? (scare 'link-i386-pie target))
        ; the largest page a kernel may map with: two segments sharing one overlap.
        ; aarch64 meets 4K, 16K and 64K kernels.
@@ -1892,7 +1892,7 @@
            40 ['(10 30) 23 2 21 ld-plt-thm 4096]}
    ; ip names an exe's loader: a pie that loads needed and runs, else ()
    (ldshared target soname needed srcs prod ip sf)
-    (: mach (peep elf-machines target 0)
+    (: mach (hf target 'em)
        dm (ld-dyn mach)
        w32 (mach = 40) wz (w32 ? 4 8) symz (w32 ? 16 24) relz (w32 ? 8 24) dynz (w32 ? 8 16)
        lew (w32 ? le32 le64) symf (w32 ? elf-sym32 elf-sym) shf (w32 ? elf-shdr32 elf-shdr)
@@ -2000,7 +2000,7 @@
        ; a `_start` makes the object runnable too, through the system loader: its entry
        ent (glo "_start" @ e (two? e ? <e 0))
        ; ..a softfp link says so: EF_ARM_ABI_FLOAT_SOFT for the hard bit
-       hdr (w32 ? (elf32-hdrn 3 ent mach (sf ? 83886592 (arm-eflags target)) [shto 16 14] phs) (elf64-hdrn 3 ent mach [shto 16 14] phs))
+       hdr (w32 ? (elf32-hdrn 3 ent mach (sf ? 83886592 (elf32-eflags target)) [shto 16 14] phs) (elf64-hdrn 3 ent mach [shto 16 14] phs))
        ; ..the loader's path after the phdrs, then zeros out to the text
        ipb [((exe ? (chars ip) ()) + ld-zeros (hdrsz - ipo - (exe ? #ip 0)))]
        (hdr . (ipb + >en + pad + [dbytes]
@@ -2014,7 +2014,7 @@
    ; header page, in no PT_LOAD: qemu finds the 32-bit entry through pt_note. `ent` names the
    ; entry symbol; `kimage_end` is synthesized past .bss, where the heap's RAM begins.
    (ldkern target ent vbase bias srcs)
-    (: mach (peep elf-machines target 0)
+    (: mach (hf target 'em)
        _ (0 >= mach ? (scare 'link-target target))
        objs (map (p \ ld-read <p <>p mach) srcs)
        _ (ld-tls? objs ? (scare 'link-tls target))   ; a thread template is ldlink's alone
@@ -2149,7 +2149,7 @@
    ; which 32-bit reloc patcher a machine's objects take: i386's, arm's (1), or none
    (ld-rel32 mach) (? (mach = 3) 'i386 (mach = 40) 1 ())
    (ldbare32 target runs srcs pns rel? gc)
-    (: mach (peep elf-machines target 0)
+    (: mach (hf target 'em)
        _ (0 >= mach  ? (scare 'link-target target))
        _ (atom? runs ? (scare 'link-no-map target))
        ; the re-encoder is the arm32 family's (see ldarm), else the target's own

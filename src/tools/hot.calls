@@ -536,6 +536,8 @@ hit:1 10
 hit:1+1 10
 hitems:1+1 11
 hitems:1+2 11
+hm:1+1 15
+hm:1+2 15
 hof:1 16
 hoist:1 14
 hreg:1 13
@@ -1400,6 +1402,7 @@ tbits:1+2 18
 tdeflist:1+1 10
 thenw:1 10
 thumb?:1 14
+thumb?:1+1 11
 tk:3 13
 tkk:1 13
 tkw?:1 15

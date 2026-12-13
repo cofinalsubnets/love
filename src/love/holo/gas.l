@@ -94,11 +94,11 @@
    t32-names ({} @ t
                 (foldl (\ _ i (pin t (name ("r" + show i)) (name ("r" + show i)))) 0 ^13,
                  pins t 'sp 'sp 'lr 'lr 'pc 'pc))
-   (gx86? tgt) (elem tgt '(x64 i386 i386m16))   ; AT&T: the x64 lane, i386 through gx-w32
+   (gx86? tgt) (hf tgt 'md > 0)                 ; AT&T: the x64 lane, i386 through gx-w32
    ; a line `name = expr`: an identifier, one `=` (not `==`), something after it
    (gf-eqset? t) (: e (xa-idx t 61)
                     (0 < e && e + 1 < #t && t (e + 1) != 61 && gf-ident? (xa-trim (snip t 0 e))))
-   (g32? tgt) (elem tgt '(i386 i386m16))
+   (g32? tgt) (0 < hf tgt 'md < 64)
 
    ;; the dialect's spelling of the neutral file, for operand substitution. `mod` is GNU's
    ;; modifier letter (x64 b/w/k/q, a64 w/x) or 0.
@@ -392,7 +392,7 @@
    (gx-exact src) (gx-exactm 64 'x64 src)
    ;; ..in a segment of md bits (.code16/.code32/.code64): as-instrm at that mode; the template lane
    ;; takes over only in the object's own mode, whose backend lays it
-   (gx-md tgt) (tgt @ 'i386 32 'i386m16 16 64)
+   (gx-md tgt) (hf tgt 'md @ 0 64 m m)
    ;; a jmp or jcc to a plain label: a 'jx, short until settle grows it, as gas relaxes --
    ;; [it label short-op long-size size site md]; the site is flush's to name
    (gx-jx md tgt it)
@@ -1493,7 +1493,7 @@
 
    ;; riscv: dst first, the ABI register names, off(base) memory, the csr pseudos; rv32 reads
    ;; the same text, its backend laying ld and sd at the word
-   (grv? tgt) (elem tgt '(rv64 rv32))
+   (grv? tgt) (hf tgt 'fam = 'rv)
    (gr-reg s) (rv-names (name s))
    (gr-opnd toks)
     (toks @ (('sym s)) (gr-reg s @ r (nom? r ? ['reg r 8] ['sym (name s)]))
@@ -2240,9 +2240,9 @@
            (go ts))))
    ; -- unwind rows: a .cfi_ directive's dwarf bytes. the data factor and the cfa at entry are
    ; the CIE obj.l lays for the isa; a cfa state is [reg off saved], saved remember_state's --
-   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32 i386 i386m16))
-   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32 || 'i386 || 'i386m16) -4 -8)
-   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] ('i386 || 'i386m16) [4 4 ()] [2 0 ()])
+   (gf-cfi? tgt) (two? (hf tgt 'cfa0))
+   (gf-cfdf tgt) (hf tgt 'cfdf)
+   (gf-cfa0 tgt) (hf tgt 'cfa0)
    gf-i3dw ["eax" "ecx" "edx" "ebx" "esp" "ebp" "esi" "edi" "eip"]
    gf-x64dw ["rax" "rdx" "rcx" "rbx" "rsi" "rdi" "rbp" "rsp" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" "rip"]
    gf-rvdw ["zero" "ra" "sp" "gp" "tp" "t0" "t1" "t2" "s0" "s1" "a0" "a1" "a2" "a3" "a4" "a5" "a6" "a7"
@@ -2257,10 +2257,11 @@
        (pre ps) (foldl (\ a p (a >= 0 || !(starts? s p) ? a (num (snip s #p #s)))) -1 ps)
        (or a b) (a >= 0 ? a b)
        (off k v) (v >= 0 ? (k + v) -1)
-       n (? (tgt = 'x64) (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
-            (elem tgt '(i386 i386m16)) (gf-ix gf-i3dw s)
-            (tgt = 'a64) (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
-            (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
+       n (hf tgt 'fam @
+            'x64 (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
+            'i386 (gf-ix gf-i3dw s)
+            'a64 (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
+            _ (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
        r (or (num s) n)
        (r >= 0 ? r (scare 'gas-cfi s0)))
    ; a slot's offset over the data factor, which divides it
@@ -2353,7 +2354,7 @@
        (ropt0 _) (peep st 'ropt () @ r
                     (tablet? r ? r (: m (string? ma ? ma (two? ma && string? <ma ? <ma ()))
                                       rl (!(string? ma) && two? ma && ma 1 = 1 ? 1 0)   ; [march relax]: relaxation asked for
-                                      (rv-ispars (string? m ? m (tgt = 'rv32 ? "rv32gc" "rv64gc")) @ [x l]
+                                      (rv-ispars (string? m ? m (hf tgt 'isa)) @ [x l]
                                          (mkropt (elem "c" l) rl x l @ o (pin st 'ropt o, o))))))
        ; riscv: where a section's relaxation turns on or off, a label .LrxR.N that obj.l reads
        rxst {}
@@ -2364,7 +2365,7 @@
        (rvm fs) (: c (grv? tgt ? (ropt0 0 'c) 1)
                    (? !(grv? tgt) fs
                       !c (map (f \ (<f = 'label ? f ['asis f])) fs)
-                      (tgt != 'rv64) fs
+                      (hf tgt 'w64 = 0) fs
                       (map (f \ (f @ ('raw (bs && #bs = 4)) ((peep (peep backends 'rv64 ()) 'parts ()) 'rvc-of (bs 0 | (bs 1 << 8 | (bs 2 << 16 | bs 3 << 24))) @ w
                                                               (two? w ? ['raw w] f))
                                        ('nop) ['raw '(1 0)]                     ; c.nop, which holo's lowering never lays
@@ -3105,10 +3106,11 @@
 
    ;; text -> IR, by target
    (gas-text tgt src)
-    (? (tgt = 'x64) (gx-text src)
-       (g32? tgt) (gx-text32 tgt src)
-       (: lc {}
-          f (? (tgt = 'a64) ga-line (grv? tgt) gr-line (thumb? tgt) gt-line (scare 'gas-target tgt))
+    (hf tgt 'fam @
+       'x64 (gx-text src)
+       'i386 (gx-text32 tgt src)
+       _ (: lc {}
+          f (hf tgt 'fam @ 'a64 ga-line 'rv gr-line 'arm gt-line _ (scare 'gas-target tgt))
           fs (foldl (\ acc ln (acc + f (glocal (gtoks ln) lc))) () (glines src (grv? tgt)))
           (thumb? tgt ? (gt-asis tgt fs) fs))))
 ) ; module 'holo
