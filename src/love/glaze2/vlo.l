@@ -3,7 +3,9 @@
 ; protocol are the v forms', which a tail lays; vlo names no register and no tag. a vreg or a
 ; label is a mint, which a tail maps to its own
 ;   (vparam d i) (vcap d i) (vconst d k) (vlate d n) (vcall d f as) (vtail f as) (vtruth d x)
-;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), and lo.l's (mov d x) (cmp x 0) (br eq L)
+;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), (vop d v n f as) a primitive at its arity,
+;   v its value (a frame keys on v, n only names it) and f a vreg holding it for the slow call,
+;   and lo.l's (mov d x) (cmp x 0) (br eq L)
 ;   (jmp L) (label L). k indexes the pool, i the inner lambdas, both in the answer; a () in
 ;   vclos's captures is a letrec sibling's, which a vcapset fills once the sibling is made.
 ;   the answer: fs, k, l, and np nc, the params and captures as the callee takes them.
@@ -33,8 +35,8 @@
      ['global _ v] (ret s tl (konst s v))
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
      ['local b] (ret s tl (rd s b))
-     ['iop _ h as] (call s h as tl)
-     ['apx _ h as] (call s h as tl)
+     ['iop _ h as] (h @ ['global n v] (getenv "G2VOP" ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
+     ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 && getenv "G2VOP" ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
      ['if t a e] (lif s t a e tl)
      ['lam _ _ _] (ret s tl (clos s y))
      ['let rows b _] (llet s rows b tl)
@@ -44,6 +46,9 @@
      'cell (app s (konst s cellread) [(bvr s b) (konst s (cbname b))] 0)
      (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
    (call s h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) (app s f A tl))
+   ; a primitive at its arity (a nif ev made an iop, or prel's atom? by its value), for the frame to
+   ; lay inline by its value; G2VOP until the frame takes it
+   (vop s v n h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) d (vr 0) (emit s ['vop d v n f A], ret s tl d))
    (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
    (lif s t a e tl) (: c (vr 0) L1 (vr 0)
      _ (emit s ['vtruth c (lw s t 0)])
