@@ -1122,9 +1122,9 @@ $(eval $(call uu_corpus,uumx,mx2uu,src/love/mx.l))   # the +/* dispatch matrices
 $(eval $(call uu_corpus,uuvallaw,law2uu,test/law.l))   # test/law.l's rows, where they stand
 # uu proofs too slow for the corpus, each file over the corpus's uu chain and the ones before
 test_uuproof: host $(uuspec)
-	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
+	@echo TEST test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l test/proof/uu/gen.l test/proof/uu/patch.l test/proof/uu/pull.l test/proof/uu/lin.l test/proof/uu/gcsize.l test/proof/uu/ring.l test/proof/uu/spec.l test/proof/uu/zbin.l $(uuspec) "(the let law's soundness, the hoist keeps answers, what boxset leaves out needs no cell, prel.l lays the proved boxset, test/patch.l's laws, the patch model's pull, lin's arithmetic, the pools stay bounded, nlin's ring, test/spec.l's headline laws, its closed asserts on binary integers)"
 	@{ cat test/00-init.l test/uu.l test/uubox.l test/uuearly.l test/uusound.l test/proof/uu/hoist.l test/proof/uu/sound.l test/proof/uu/keep.l \
-	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/uupatch.l test/uuval.l test/uuvalband.l; \
+	  test/proof/uu/cells.l test/proof/uu/cellsok.l test/proof/uu/box.l src/tools/boxgen.l test/proof/uu/gen.l test/uulay.l test/uumx.l test/proof/uu/patch.l test/uuval.l test/uuvalband.l; \
 	  for f in pull lin gcsize ring spec zbin; do cat test/proof/uu/$$f.l; echo "(puts \"$$f: ok\") (putc 10)"; done; \
 	  cat $(uuspec); echo '(puts "uuspecgen: ok") (putc 10)'; } \
 	  | $(gsh) test/gate/run.sh uuproof "$m" "uuproof: ok|cells: ok|cellsok: ok|pull: ok|lin: ok|gcsize: ok|ring: ok|spec: ok|zbin: ok|uuspecgen: ok"

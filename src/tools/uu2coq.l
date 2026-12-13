@@ -32,7 +32,7 @@
    _ (load (open "test/uuel.l" "r"))
    _ (load (open "test/uugc.l" "r"))
    _ (load (open "test/uuind.l" "r"))
-   _ (load (open "test/uupatch.l" "r"))
+   _ (load (open "test/proof/uu/patch.l" "r"))
    _ (load (open "test/uuwm.l" "r"))
    _ (load (open "test/uuwmlaw.l" "r"))
    _ (load (open "test/uukind.l" "r"))
@@ -94,7 +94,7 @@
    ents (gather (catmap (f \ reads (open f "r"))
      ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
       (uvd + "uuinfvc.l") "test/uuzb.l" (uvd + "uuzbvc.l") "test/uumag.l" (uvd + "uumagvc.l") "test/uuzx.l"
-      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
+      (uvd + "uuzxvc.l") "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/proof/uu/patch.l"
       "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
       "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uuenc.l" "test/uuencmem.l" "test/uuencli.l"
       "test/proof/uu/pull.l" "test/proof/uu/lin.l" "test/proof/uu/gcsize.l" "test/proof/uu/ring.l"
