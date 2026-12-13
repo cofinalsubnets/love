@@ -8,7 +8,7 @@
 (: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    ; tail A's cost grows faster than a lambda's size: past cap vlo forms (G2CAP) it declines
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn
    prims {'truth (x \ ?x)  'clos (h \ h)
@@ -91,12 +91,16 @@
        _ (map (z \ go env fm z) y)))
      (y @ ['lam ps cs b] (: z ['lam ps cs (go (ps + cs) () b)] (has z ? () z))))
    (has x) (? (x == miss) 1 (two? x) (has <x || has >x) 0)
-   ; a global let's function row not bound at the compile ev reads off its cell, as a sibling's
-   ; a global let's function row not bound at the compile ev reads off its cell, as a sibling's
+   ; a global let's function row ev reads off its cell, as a sibling's: its name may hold another
+   ; module's, so the name stands only when it holds the row's own; a row with no plain cell to
+   ; check declines (miss)
    (cellrows y lams) (? (atom? y) y
-     (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)
-                       (cbkind b == 'glob && gv n miss == miss && #cl = 1 && >(peep ><cl 0 [0]) == ()
-                         ? ['apx 0 ['const cofe] [['const ><cl]]] y))
+     (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)  v (gv n miss)
+                       (? (cbkind b != 'glob) y
+                          (#cl = 1 && >(peep ><cl 0 [0]) == ())
+                            (v != miss && v == cofe ><cl ? y ['apx 0 ['const cofe] [['const ><cl]]])
+                          (v == miss) y
+                          miss))
           ['const _] y  ['quote _] y
           _ (map (z \ cellrows z lams) y)))
    (sub m y) (? (tablet? y) (gfind (p \ <p == y) m @ () y p (p 1))
@@ -121,6 +125,6 @@
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
    (g2hook e s rt lams inl) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y3 (inners y3 rt inl @ () (bump 'ihole 1, e) y2 (: y0 (cellrows (alias y2 is) lams) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e)))))))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y3 (inners y3 rt inl @ () (bump 'ihole 1, e) y2 (: y0 (cellrows (alias y2 is) lams) (has y0 ? (bump 'shadow 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e))))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + show (g2st 'lam) + " " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
