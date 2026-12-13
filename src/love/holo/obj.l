@@ -233,8 +233,8 @@
 
    ; -- ELF32, EM_ARM (the thumb backends) and EM_386: objsecsn's shape with a 52-byte header,
    ; 16-byte symbols, and REL rather than RELA: the addend rides in the field. --
-   (i386? t) (elem t '(i386 i386m16))
-   (elf32? t) (thumb? t || i386? t)
+   (i386? t) (0 < hf t 'md < 64)
+   (elf32? t) (hf t 'rel)
    r-386-32 1                                       ; R_386_32    S + A
    r-386-pc32 2                                     ; R_386_PC32  S + A - P
    r-386-pc16 21                                    ; R_386_PC16  S + A - P in two bytes (a 16-bit jump)
@@ -261,15 +261,15 @@
     (: target (arch-nom target0)
        adata (o-names <ax) abss (filter (p \ #p = 2) <>ax) labss (filter (p \ #p = 3) <>ax)
        szt (foldl (\ t p (pin t (name <p) <>p)) {} (2 < #ax ? (ax 2) ()))
-       machine (elf-machines target)
+       machine (hf target 'em)
        _ (!machine ? (scare 'no-elf-machine target))
        be (backends target)
        x86 (i386? target)
        tb (x86 ? 0 1)                                ; the thumb bit a func symbol's value carries
-       rset (x86 ? '(rel32 pc32 rel8 rel16 pc8) '(b bcc bl b16 b8 cbz ldl16 ldlw vldl))
+       rset (hf target 'inpl)
        wkset (o-names wknames)
        ; i386: a reach to any global stays a relocation, as gas leaves it
-       gbset (x86 ? (o-names (wknames + funcnames + globnames)) wkset)
+       gbset (hf target 'gbrel ? (o-names (wknames + funcnames + globnames)) wkset)
        _ (atom? secs ? (scare 'obj-no-sections target))
        (exec? s) (0 < s 2 & 4)
        ; one section is one lay, an executable one through the relaxer
@@ -595,13 +595,12 @@
    ; then (tag value) uleb128 pairs, a string value NUL-terminated; all here are under 128.
    ; vfp 0 is -mfloat-abi=soft: floats pass in core registers, base aapcs
    (armattrs t vfp)
-    (: t1 (t == 't16) a? (aprofile? t)                      ; linux's arm: the fpv5 set is armv8's aarch32
+    (: t1 (hf t 'v6m) a? (aprofile? t)                      ; linux's arm: the fpv5 set is armv8's aarch32
        pairs ('(5) + o-strbytes (? t1 "6-M" a? "8-A" "7E-M") + '(0)   ; Tag_CPU_name
               + [6 (? t1 11 a? 14 13)]                         ; Tag_CPU_arch: v6-M | v8 | v7E-M
               + [7 (a? ? 65 77)]                               ; Tag_CPU_arch_profile: 'A' | 'M'
               + [9 (t1 ? 1 2)]                                 ; Tag_THUMB_ISA_use: 1 | 2
-              + (? (t == 't32 || a?) '(10 8)                ; Tag_FP_arch: FPv5/FP-D16
-                   (t == 't32sp) '(10 6 27 1) ())           ; ..VFPv4-D16, and SP only
+              + (? t1 () (hf t 'spfpu) '(10 6 27 1) '(10 8))   ; Tag_FP_arch: FPv5/FP-D16, VFPv4-D16 and SP only
               + '(18 4)                                        ; Tag_ABI_PCS_wchar_t
               + '(23 3)                                        ; Tag_ABI_FP_number_model: IEEE 754
               + '(26 1)                                        ; Tag_ABI_enum_size: small
@@ -1201,18 +1200,20 @@
                         sv2)
              (cfa + os + rs + (ra != ra2 ? [45] ())))))
    (o-ehadv x d) (? (d < 64) [(64 + d)] (d < 256) [2 d] (d < 65536) (3 . o-u2 x d) (4 . o-u4 x d))
-   (o-u2 x n) (x = 'mips ? (be16 n) (le16 n))
-   (o-u4 x n) (x = 'mips ? (be32 n) (le32 n))
+   (o-u2 x n) (hf x 'be ? (be16 n) (le16 n))
+   (o-u4 x n) (hf x 'be ? (be32 n) (le32 n))
+   ; the unwinder's flavour: its family, riscv's by its class
+   (o-ehfl x) (hf x 'fam @ 'rv (hf x 'w64 ? 'rv64 'rv32) f f)
    ; one step of a walk: the state after the word or instruction at pc, its successors, and
    ; whether it is an indirect jump. x: the isa
    (o-ehstep x s pc st nm lo hi rl)
-    (? (x = 'x64) (x-ehstep 8 s pc st nm lo hi rl)
-       (x = 'i386) (x-ehstep 4 s pc st nm lo hi rl)
-       (t32? x) (t-ehstep 2 s pc st nm lo hi rl)
-       (x = 't16) (t-ehstep 3 s pc st nm lo hi rl)
-       (x = 'mips) (mips-ehstep s pc st nm lo hi rl)
-       (x = 'rv64 || x = 'rv32) (rv-ehstep (x = 'rv32) s pc st nm lo hi rl)
-       (: w (o-w32 s pc) [(o-ehst st w nm) (o-ehnx w pc lo hi rl) ((w & 0xFFFFFC1F) = 0xD61F0000)]))
+    (o-ehfl x @
+       'x64 (x-ehstep 8 s pc st nm lo hi rl)
+       'i386 (x-ehstep 4 s pc st nm lo hi rl)
+       'arm (t-ehstep (hf x 'v6m ? 3 2) s pc st nm lo hi rl)
+       'mips (mips-ehstep s pc st nm lo hi rl)
+       ('rv64 || 'rv32) (rv-ehstep (hf x 'w64 = 0) s pc st nm lo hi rl)
+       _ (: w (o-w32 s pc) [(o-ehst st w nm) (o-ehnx w pc lo hi rl) ((w & 0xFFFFFC1F) = 0xD61F0000)]))
    ; paths that meet: sp's height is lost where they differ and the cfa rides fp. written on either
    ; path is written; a slot holds the entry's value only where it does on both, a save where either
    ; path still keeps it; a scratch's value only where both agree. () where the cfa differs
@@ -1223,7 +1224,7 @@
              va (a 4 + ka) vb (b 4 + kb)
              ok (filter (p \ elem p va && elem p vb) (uniq (sort (va + vb))))
              sv (foldl (\ acc p (elem p (a 4 + b 4) && !(any (q \ <q = <p) acc) ? (acc + [p]) acc)) () ok)
-             t6 (? (ta = tb) ta (x = 't16) (filter (p \ elem p tb) ta) ())
+             t6 (? (ta = tb) ta (hf x 'v6m) (filter (p \ elem p tb) ta) ())
              ((a 0 != sp || a 2 = b 2) && pk a = pk b
                 ? [(a 0) (a 1) (a 2 = b 2 ? (a 2) ()) (a 3) sv (a 5) [t6 (uniq (sort (wa + wb))) (filter (p \ !(elem p sv)) ok)]] ()))))
    ; the saves' bookkeeping, every isa's: a state's last slot is (t6 . [w k]), w the callee-saved
@@ -1257,7 +1258,7 @@
    ; its code, labs the lane's labels
    (o-ehsts x s lo hi rl labs nm)
     (: sts {}
-       st0 (x @ 'x64 x-st0 'i386 i3-st0 ('rv64 || 'rv32) rv-st0 'mips mips-st0 (_ && thumb? x) t-st0 _ o-st0)
+       st0 (o-ehfl x @ 'x64 x-st0 'i386 i3-st0 ('rv64 || 'rv32) rv-st0 'mips mips-st0 'arm t-st0 _ o-st0)
        (s6 st) (take 6 st)
        ; jst: the state at a br that is no tail call, which a table's targets share
        (walk stk jst)
@@ -1307,7 +1308,7 @@
    (o-eh lanes uw x df) (o-ehr lanes uw () x df)
    (o-ehr lanes uw recs x df)
     (: (at1 l) (: lb (l 6) s (string (o-flat (l 4)))
-                  rl (map cap (filter (r \ elem (r 1) (x @ 'x64 '(rel32) 'i386 '(rel32 rel8 rel16 pc8) ('rv64 || 'rv32) '(j21 cj b13 cb pcrel pcall) 'mips '(mj26 mb16) (_ && thumb? x) '(b bcc bl b16 b8 cbz) _ '(b26 b19 b14))) (l 5)))
+                  rl (map cap (filter (r \ elem (r 1) (hf x 'ehpc)) (l 5)))
                   ; by address, one record where names alias
                   fs (sort (filter two? (map (nm \ (: k (name nm) e (fn-end nm)
                                                     (o-has? lb k && o-has? lb e ? [(lb k) k (lb e) s rl lb] ())))
@@ -1322,16 +1323,16 @@
                     (: ins (? (s = 'cfi) rl df (trap (_ \ o-ehrows x s lo hi rl lb k) 0 (_ \ _ \ 'none)) (o-ehrows x s lo hi rl lb k))
                        fo #bs
                        (? (ins == 'none) acc
-                          df (: z (elem x '(x64 a64 rv64) ? 8 4) n (4 + 2 * z + #ins) pad ((z - (4 + n) % z) % z)
+                          df (: z (hf x 'w64 ? 8 4) n (4 + 2 * z + #ins) pad ((z - (4 + n) % z) % z)
                                 [(bs + o-u4 x (n + pad) + le32 0 + o-zeros z + (z = 8 ? (le64 (hi - lo)) (o-u4 x (hi - lo))) + ins + o-zeros pad)
                                  ([(fo + 8) (z = 8 ? 'abs64 'abs32) k 0 0] . [(fo + 4) 'abs32 (name ".dbg.frame") 0 0] . rs)])
                           ; each fde ends 4-aligned, the last at the pointer's size, as gas and llvm-mc lay them
-                          (: n (13 + #ins) al (f = fns (#fns - 1) && elem x '(x64 a64 rv64) ? 8 4) pad ((al - (fo + 4 + n) % al) % al)
+                          (: n (13 + #ins) al (f = fns (#fns - 1) && hf x 'w64 ? 8 4) pad ((al - (fo + 4 + n) % al) % al)
                              [(bs + le32 (n + pad) + le32 (fo + 4) + le32 0 + le32 (hi - lo) + [0] + ins + o-zeros pad)
                               ([(fo + 8) 'secrel32 k 0 0] . rs)])))))
-             r (foldl one [(? df (x @ 'x64 x-dcie 'i386 i3-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie (_ && thumb? x) t-dcie _ o-dcie) (x @ 'x64 x-cie 'rv64 rv-cie 'rv32 rv32-cie _ o-cie)) ()] fns)
+             r (foldl one [(? df (o-ehfl x @ 'x64 x-dcie 'i386 i3-dcie 'rv64 rv-dcie 'rv32 rv32-dcie 'mips mips-dcie 'arm t-dcie _ o-dcie) (o-ehfl x @ 'x64 x-cie 'rv64 rv-cie 'rv32 rv32-cie _ o-cie)) ()] fns)
              ; aligned to the pointer's size, as gas lays it
-             (: al (elem x '(x64 a64 rv64) ? 8 4)
+             (: al (hf x 'w64 ? 8 4)
                 (? df [".debug_frame" 1 0 al <r (rev <>r) {(name ".dbg.frame") 0}]
                    [".eh_frame" 1 2 al <r (rev <>r) {}])))))
 
@@ -1350,7 +1351,7 @@
           (pre + (2 . uleb ad) + [(big ? 1 tmp)])))
    (o-lines lanes ln x)
     (@ ln [v5 files rows]
-       (: asz (elem x '(x64 a64 rv64) ? 8 4) mi (x = 'a64 ? 4 1)
+       (: asz (hf x 'w64 ? 8 4) mi (hf x 'minsn)
           ab (asz = 8 ? 'abs64 'abs32)
           (lix l) (: k (name l) ((: (g i) (? (i >= #lanes) (scare 'obj-loc l) (o-has? ((lanes i) 6) k) i (g (i + 1)))) 0))
           (addr r) (((lanes (lix <r)) 6) (name <r))
@@ -1543,13 +1544,14 @@
        ; a state names no home for it there is none. .debug_loclists grows in lc: (length bytes relocs), newest first
        lc (pin {} 'n 0)
        (dwreg r) (show r @ s (: i (read (snip s 1 #s))
-                                (? (isa = 'rv64 || isa = 'rv32) ((s 0 = 102 ? rv-dwf rv-dwr) i)
-                                   (isa = 'mips) ([2 3 4 5 6 7 8 9 16 17 18 19] i)
-                                   (thumb? isa) (? (s 0 = 102) (i < 16 ? (256 + i) (33 + 2 * i)) i)
-                                   (s 0 = 102) (i + (isa @ 'a64 64 'i386 21 17))
-                                   (isa = 'a64) i
-                                   (isa = 'i386) ([0 1 2 3 5 6 7] i)
-                                   ([0 2 1 3 6 4 5 8 9 10 11 12 13 14 15] i))))
+                                (hf isa 'fam @
+                                   'rv ((s 0 = 102 ? rv-dwf rv-dwr) i)
+                                   'mips ([2 3 4 5 6 7 8 9 16 17 18 19] i)
+                                   'arm (? (s 0 = 102) (i < 16 ? (256 + i) (33 + 2 * i)) i)
+                                   f (? (s 0 = 102) (i + (f @ 'a64 64 'i386 21 17))
+                                        (f = 'a64) i
+                                        (f = 'i386) ([0 1 2 3 5 6 7] i)
+                                        ([0 2 1 3 6 4 5 8 9 10 11 12 13 14 15] i)))))
        (hexp h) (h @ ['r r] (: d (dwreg r) (? (d < 32) [(80 + d)] (144 . uleb d))) ['f o] ([145] + sleb o))
        ; a function's states by vreg: each (from to home), in order, one run joined
        (hidx ss hi)
@@ -1652,22 +1654,17 @@
        ; an absolute symbol is (name value), stb_global, or (name value 0), stb_local
        adata (o-names <ax) abss (filter (p \ #p = 2) <>ax) labss (filter (p \ #p = 3) <>ax)
        szt (foldl (\ t p (pin t (name <p) <>p)) {} (2 < #ax ? (ax 2) ()))   ; a .size its text gave outright
-       a64 (target = 'a64)
+       ; the family picks its relocation numbers
+       fam (hf target 'fam) a64 (fam = 'a64) xt (fam = 'xtensa) mp (fam = 'mips) av (fam = 'avr) rv (fam = 'rv)
        ; rv32, xtensa, mips and avr lay this same RELA shape in the ELF32 class
-       xt (target = 'xtensa)
-       mp (target = 'mips)
-       av (target = 'avr)
-       w32 (target = 'rv32 || xt || mp || av)
-       rv (target = 'rv64 || target = 'rv32)
-       _ (target = 'x64 || a64 || rv || xt || mp || av ? 0 (scare 'obj-target target))
+       w32 (hf target 'w64 = 0)
+       _ (hf target 'em = 0 || hf target 'rel ? (scare 'obj-target target))
        esym (w32 ? elf-sym32 elf-sym)  eshdr (w32 ? elf-shdr32 elf-shdr)  erela (w32 ? o-rela32 o-rela)
        symz (w32 ? 16 24)  rlz (w32 ? 12 24)  shz (w32 ? 40 64)  wa (w32 ? 4 8)
        ; the in-place-resolvable kinds; riscv's auipc is byte pc-relative, no page math
-       rset (? a64 '(b26 b19 b14 ld19 adr21) rv '(j21 pcrel b13 cj cb phi20 plo12i plo12s) xt '(j18 call0 l32r) mp '(mb16)
-                av ()                                    ; every avr reach stays a relocation
-                '(rel32 pc32 rel8 rel16 pc8))
-       drset (a64 || target = 'x64 ? rset ())    ; a pc-relative reach inside one section moves with it
-       machine (peep elf-machines target 0)
+       rset (hf target 'inpl)                    ; every avr reach stays a relocation
+       drset (hf target 'pcin ? rset ())
+       machine (hf target 'em)
        ; a cross backend joins at runtime; unregistered, lay would lower nothing, silently
        be (backends target @ b
              (lit? b ? b (scare 'obj-no-backend target)))
@@ -1675,7 +1672,7 @@
        ; the relaxer must keep them long too
        wkset (o-names wknames)
        ; ..and on x64 and a64 a reach to any global, as gas and llvm leave it: the linker may bind it elsewhere
-       gbset (target = 'x64 || a64 ? (o-names (wknames + funcnames + globnames)) wkset)
+       gbset (hf target 'gbrel ? (o-names (wknames + funcnames + globnames)) wkset)
        ; riscv's gas leaves a global's reach a relocation too, though it still squeezes the jump
        rvgb (rv ? (o-names (wknames + funcnames + globnames)) wkset)
        _ (atom? secs ? (scare 'obj-no-sections target))
@@ -1694,7 +1691,7 @@
               secs)
        ; -g's third word: the unit's unwind tables are .eh_frame, else -g lays .debug_frame
        df (5 < #ax && two? (ax 5) && !(ax 5 2))
-       cuw ((a64 || target = 'x64 || elem target '(rv64 rv32 mips) && df) ? uw ())
+       cuw (hf target 'uw @ 2 uw 1 (df ? uw ()) _ ())
        ; an assembly text's .cfi_ frames, [sections frames], to the sections .cfi_sections names
        cf (6 < #ax ? (ax 6) ())
        (cfr d) (two? cf && elem (d ? ".debug_frame" ".eh_frame") <cf ? (cf 1) ())
@@ -1936,7 +1933,7 @@
              (le16 1) (le16 machine) (le32 1)                             ; et_rel, e_machine, version
              (w32 ? (le32 0 + le32 0 + le32 sht-off)                      ; e_entry=0, e_phoff=0, e_shoff
                  (le64 0 + le64 0 + le64 sht-off))
-             (le32 (? xt 768 mp 0x70001001 av (be 'eflags) w32 1 (machine = 243) 5 0)) (le16 h-sz) (le16 0)  ; e_flags (riscv: RVC | FLOAT_ABI_DOUBLE, rv32 soft; xtensa xt_insn | xt_lit; mips32r2 o32 noreorder; avr its backend's family number, the relaxable 0x80 clear), e_ehsize, e_phentsize=0
+             (le32 (av ? (be 'eflags) (hf target 'eflags))) (le16 h-sz) (le16 0)  ; e_flags (riscv: RVC | FLOAT_ABI_DOUBLE, rv32 soft; xtensa xt_insn | xt_lit; mips32r2 o32 noreorder; avr its backend's family number, the relaxable 0x80 clear), e_ehsize, e_phentsize=0
              (le16 0) (le16 shz) (le16 nsh)                               ; e_phnum=0, e_shentsize, e_shnum
              (le16 i-shs)])                                               ; e_shstrndx
        ; each piece (offset size bytes) after the zeros that reach its offset

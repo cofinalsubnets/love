@@ -40,14 +40,10 @@
                  (blocks <g (catall [(le32 pg) (le32 (8 + 2 * #es')) (catall (map le16 es'))] . acc))))
           (catall (blocks sites ()))))
 
-   ;; the coff machine, elf.l's elf-machines in the other clothing
-   pe-machines {'x64 34404                          ; 0x8664
-                'a64 43620}                       ; 0xaa64
-
    ;; link a set -- ((id bytes)..), the mkefi thunk first -- into a pe32+ at out.
    (pelink target srcs out)
-    (: mach (peep pe-machines target 0)
-       emach (peep elf-machines target 0)
+    (: mach (hf target 'pe)
+       emach (hf target 'em)
        _ (0 < mach ? 0 (scare 'pe-target target))
        objs (map (p \ ld-read <p <>p emach) srcs)
        _ (ld-tls? objs ? (scare 'link-tls target))   ; a thread template is ldlink's alone
