@@ -18,7 +18,7 @@
    (oc-segs fs s)
     (: n (ld-f fs s 0 'e-phnum) po (ld-f fs s 0 'e-phoff) e (ld-n fs 'ph-ent)
        (rev (foldl (\ acc i (po + i * e @ h
-                               (ld-f fs s h 'ph-type = 1 ?
+                               (ld-f fs s h 'ph-type @ 1
                                   ([(ld-f fs s h 'ph-off) (ld-f fs s h 'ph-fsz) (ld-f fs s h 'ph-pa)] . acc)
                                   acc)))
                    () ^n)))
@@ -34,7 +34,7 @@
    (oc-read id s drop only)
     (: _ (s 0 = 127 && s 1 = 69 && s 2 = 76 && s 3 = 70 ? 0
             (scare 'copy-not-elf id))
-       fs (? (s 4 = 2) elf64f (s 4 = 1) elf32f (scare 'copy-elf-class id))
+       fs (s 4 @ 2 elf64f 1 elf32f (scare 'copy-elf-class id))
        ; both tables are required: an image without section headers (elf.l's writer)
        ; is refused, not guessed at. counts before entsizes, which read 0 for a missing table.
        shnum (ld-f fs s 0 'e-shnum) phnum (ld-f fs s 0 'e-phnum)
@@ -47,7 +47,7 @@
        shoff (ld-f fs s 0 'e-shoff)
        shstro (ld-f fs s (shoff + ld-f fs s 0 'e-shstrx * ld-n fs 'sh-ent) 'sh-off)
        ; -R drops a section by name, -j keeps only those named
-       (want? h) (: nm (ld-cstr s (shstro + ld-f fs s h 'sh-name))
+       (want? h) (ld-cstr s (shstro + ld-f fs s h 'sh-name) @ nm
                     (? (oe-match? drop nm 1) () (two? only) (oe-match? only nm 1) 1))
        (go i acc)
         (shnum <= i ? acc
@@ -65,7 +65,7 @@
    ;; (\ o n (snip s o (o + n))) over bytes in hand
    (elf-sec-at rd nm) (rd 0 64 @ hd (#hd < 52 || !(hd 0 = 127 && hd 1 = 69) ? () (es-at rd nm hd)))
    (es-at rd nm hd)
-    (: fs (hd 4 = 1 ? elf32f elf64f)
+    (: fs (hd 4 @ 1 elf32f elf64f)
        e (ld-n fs 'sh-ent) shnum (ld-f fs hd 0 'e-shnum)
        tab (rd (ld-f fs hd 0 'e-shoff) (shnum * e))
        (f i k) (ld-f fs tab (i * e) k)
@@ -74,7 +74,7 @@
        (go i) (? (shnum <= i) ()
                  (ld-cstr strs (f i 'sh-name) = nm) [(f i 'sh-off) (f i 'sh-size)]
                  (go (i + 1)))
-       (#strs ? (go 1) ()))
+       (#strs ? (go 1)))
 
    ;; -- the flat image, as pieces for ld-write; a gap between sections is zeros
    (oc-bin s secs)
@@ -174,8 +174,8 @@
    ; the segment a section lies in, the lowest-placed of several; bss by address, tls apart
    (oe-in? sc g)
     (: sz (max 1 (sc 'size)) fl (sc 'flags) tls (0 < fl & 1024)
-       (? (sc 'type = 8) (0 < fl & 2 && tls = (g 'type = 7)
-                          && g 'va <= sc 'addr && sc 'addr + sz <= g 'va + g 'msz)
+          (sc 'type @ 8 (0 < fl & 2 && tls = (g 'type = 7)
+                      && g 'va <= sc 'addr && sc 'addr + sz <= g 'va + g 'msz)
           (g 'off <= sc 'off && sc 'off + sz <= g 'off + g 'fsz)))
    (oe-parent sc gs) (foldl (\ p g (oe-in? sc g && (p < 0 || g 'off < gs p 'off) ? (g 'i) p)) -1 gs)
    ; a segment's container: the earliest by (offset, index) holding its start
@@ -192,15 +192,14 @@
        nw {}
        end (foldl (\ o g (: p (oe-gparent g gs)
                            at (p < 0 ? (oe-alignto o (g 'align) (g 'va)) (nw p + g 'off - gs p 'off))
-                           _ (pin nw (g 'i) at)
-                           (max o (at + g 'fsz))))
+                           (pin nw (g 'i) at, max o (at + g 'fsz))))
                   0 ord)
        [nw end])
    (oe-laysec ks gs nw o0)
     (: _ (each ks (sc \ (sc 'seg < 0 ? 0 (pin sc 'noff (nw (sc 'seg) + sc 'off - gs (sc 'seg) 'off)))))
        free (sortby (\ a b (a 'off <= b 'off)) (filter (sc \ sc 'seg < 0) ks))
-       (foldl (\ o sc (: at (oe-alignto o (sc 'align) 0) _ (pin sc 'noff at)
-                         (sc 'type = 8 ? at (at + sc 'nsize))))
+       (foldl (\ o sc (oe-alignto o (sc 'align) 0 @ at
+                         (pin sc 'noff at, sc 'type @ 8 at (at + sc 'nsize))))
               o0 free))
    ;; -- painting: runs (at n from) copy the input, overlays (at n pieces) lie over them
    (oe-len ps) (foldl (\ a p (a + #p)) 0 ps)
@@ -226,7 +225,7 @@
        (rev (go ps 0 ())))
    ;; -- symbols
    ; a string table's names by offset; one inside another's tail is read on demand
-   (oe-names st) (: m {} _ (foldl (\ o w (pin m o w, o + #w + 1)) 0 (split "\0" st)) m)
+   (oe-names st) ({} @ m (foldl (\ o w (pin m o w, o + #w + 1)) 0 (split "\0" st), m))
    ; symbols as (index name info shndx entry)
    (oe-syms t s sc st)
     (: e (oe-n t 'sye) o (sc 'off) io <(t 'sy-info) xo <(t 'sy-shndx) nm (oe-names st)
@@ -246,7 +245,7 @@
        srt (rev (sort (map (n \ [(string (rev (chars n))) n]) (filter (n \ 0 < #n) nms))))
        (go l prev po n acc)
         (atom? l ? [(rev acc) m]
-           (: nm <>(<l)
+           (<>(<l) @ nm
               (? (whole? (m nm)) (go >l prev po n acc)
                  (#nm <= #prev && snip prev (#prev - #nm) #prev = nm)
                   (pin m nm (po + #prev - #nm), go >l prev po n acc)
@@ -263,7 +262,7 @@
    ;; some pattern does and no !pattern does
    (oe-match? ps nm wild)
     (: (m p) (wild ? (fnmatch p nm) (p = nm))
-       (foldl (\ a p (? (starts? p "!") a (a || m p))) () ps
+       (foldl (\ a p (starts? p "!" ? a (a || m p))) () ps
         && !(foldl (\ a p (a || starts? p "!" && m (snip p 1 #p))) () ps)))
    (oe-dbg? nm) (starts? nm ".debug" || starts? nm ".zdebug" || nm = ".gdb_index")
    ; --set-section-flags words to sh_flags over what is kept: info-link, link-order, group,
@@ -280,7 +279,7 @@
    (oe-edit id s o)
     (: _ (s 0 = 127 && s 1 = 69 && s 2 = 76 && s 3 = 70 ? 0 (scare 'copy-not-elf id))
        _ (s 5 = 1 ? 0 (scare 'copy-big-endian id))
-       t (? (s 4 = 2) oe64 (s 4 = 1) oe32 (scare 'copy-elf-class id))
+       t (s 4 @ 2 oe64 1 oe32 (scare 'copy-elf-class id))
        ehs (oe-n t 'ehs) she (oe-n t 'she) phe (oe-n t 'phe) ptr (oe-n t 'ptr)
        ety (rlew s 16 2) mach (rlew s 18 2) rel? (ety = 1)
        shnum (oe-r t s 0 'e-shnum) phnum (oe-r t s 0 'e-phnum) phoff (oe-r t s 0 'e-phoff)
@@ -304,7 +303,7 @@
        g0 (map (sc \ sc 'i = 0 ? () (gone0? sc)) secs)
        gone (map (sc \ g0 (sc 'i) || (rel-of? sc && sc 'info < shnum && g0 (sc 'info))) secs)
        ks (filter (sc \ !(gone (sc 'i))) secs)
-       nx (: m {} _ (foldl (\ k sc (pin m (sc 'i) k, k + 1)) 0 ks) m)
+       nx ({} @ m (foldl (\ k sc (pin m (sc 'i) k, k + 1)) 0 ks, m))
        ; renames, then flags
        pa (o 'palloc)
        _ (each ks (sc \ (? (string? pa && 0 < sc 'flags & 2) (pin sc 'nm (pa + sc 'nm))
@@ -312,15 +311,15 @@
                             (pin sc 'nm ((sc 'type = 4 ? ".rela" ".rel") + pa + secs (sc 'info) 'on))
                            0)))
        _ (each (o 'flags) (fw \ each ks (sc \ (sc 'nm = <fw ?
-                                                 (: nf (oe-flags (fw 1) (sc 'flags) mach)
-                                                    _ (pin sc 'flags nf)
-                                                    (sc 'type = 8 && (nf & 2 = 0 || elem "contents" (fw 1) || elem "load" (fw 1))
+                                                 (oe-flags (fw 1) (sc 'flags) mach @ nf
+                                                    (pin sc 'flags nf,
+                                                     sc 'type = 8 && (nf & 2 = 0 || elem "contents" (fw 1) || elem "load" (fw 1))
                                                      ? (pin sc 'type 1) 0))
                                                  0))))
        ; the symbol table, if kept
        yt (filter (sc \ sc 'type = 2) ks)
-       ys (? (two? yt) (: l (secs (<yt 'link)) (oe-syms t s <yt (snip s (l 'off) (l 'off + l 'size)))) ())
-       (sgone? y) (: x (y 3)
+       ys (two? yt ? (secs (<yt 'link) @ l (oe-syms t s <yt (snip s (l 'off) (l 'off + l 'size)))))
+       (sgone? y) (y 3 @ x
                      (? (<y = 0) ()
                         (0 < x && x < 65280 && x < shnum && gone x) 1
                         (o 'dbg && y 2 & 15 = 4) 1          ; -g takes the file symbols too
@@ -332,20 +331,20 @@
                 (filter (y \ !(sgone? y)) ys))
        ys2 ((filter (y \ y 2 >> 4 = 0) ys1) + filter (y \ !(y 2 >> 4 = 0)) ys1)
        same (map cap ys2 = ^#ys)
-       yx (: m {} _ (foldl (\ k y (pin m <y k, k + 1)) 0 ys2) m)
+       yx ({} @ m (foldl (\ k y (pin m <y k, k + 1)) 0 ys2, m))
        nloc (foldl (\ a y (y 2 >> 4 = 0 ? (a + 1) a)) 0 ys2)
        ; the name tables built again: section names and, where it is linked, symbol names
-       stx (? (two? yt) (<yt 'link) -1)
+       stx (two? yt ? (<yt 'link) -1)
        (names sc) (filter (n \ 0 < #n)
                           ((sc 'i = shx ? (map (k \ k 'nm) ks) ()) + (sc 'i = stx ? (map (y \ y 1) ys2) ())))
        strs (foldl (\ m sc (sc 'i = shx || sc 'i = stx ? (pin m (sc 'i) (oe-strtab (names sc))) m)) {} ks)
        shso (<>(strs shx))
-       _ (each ks (sc \ (: i (sc 'i)
-                           (? (two? (strs i)) (: b <(strs i) (pin sc 'body b, pin sc 'nsize (oe-len b)))
+       _ (each ks (sc \ (sc 'i @ i
+                           (? (two? (strs i)) (<(strs i) @ b (pin sc 'body b, pin sc 'nsize (oe-len b)))
                               (sc 'type = 2) (: so <>(strs stx) b (cats (map (y \ oe-sym t y nx so) ys2))
                                                 (pin sc 'body b, pin sc 'nsize (oe-len b)))
                               (rel-of? sc && two? yt && sc 'link = <yt 'i && !same)
-                               (: b (cats (oe-rels t s sc yx)) (pin sc 'body b, pin sc 'nsize (sc 'size)))
+                               (cats (oe-rels t s sc yx) @ b (pin sc 'body b, pin sc 'nsize (sc 'size)))
                               (pin sc 'nsize (sc 'size))))))
        ; layout
        ls (oe-layseg gs)
@@ -373,11 +372,11 @@
                 gs0)
        runs (map (g \ [(nw (g 'i)) (g 'fsz) (g 'off)])
                  (filter (g \ 0 < g 'fsz && (oe-gparent g gs0) < 0) gs0))
-       zs (map (sc \ (: g (gs (sc 'seg)) [(nw (sc 'seg) + sc 'off - g 'off) (sc 'size) [(ld-zeros (sc 'size))]]))
+       zs (map (sc \ (gs (sc 'seg) @ g [(nw (sc 'seg) + sc 'off - g 'off) (sc 'size) [(ld-zeros (sc 'size))]]))
                (filter (sc \ gone (sc 'i) && 0 <= sc 'seg && !(sc 'type = 8)) secs))
-       bodies (map (sc \ (: b (sc 'body) [(sc 'noff) (sc 'nsize) (two? b ? b [(snip s (sc 'off) (sc 'off + sc 'size))])]))
+       bodies (map (sc \ (sc 'body @ b [(sc 'noff) (sc 'nsize) (two? b ? b [(snip s (sc 'off) (sc 'off + sc 'size))])]))
                    (filter (sc \ !(sc 'type = 8) && (sc 'seg < 0 || two? (sc 'body))) ks1))
-       (oe-paint s runs (zs + [[0 ehs eh]] + (phnum ? [[nphoff (phnum * phe) phs]] ()) + bodies
+       (oe-paint s runs (zs + [[0 ehs eh]] + (phnum ? [[nphoff (phnum * phe) phs]]) + bodies
                          + [[shoff (#ks * she) shdrs]])))
 
    ;; -- the applet; it complains as gnu objcopy does, named and exit 1
@@ -417,7 +416,7 @@
        r (uread src)
        _ (two? r ? 0 (oc-die ("cannot open " + src)))
        s <>r
-       out (? (string? fmt) (: w (oc-read src s (f 'drop) (f 'only)) (fmt = "ihex" ? (oc-ihex s <w <>w) (oc-bin s <w)))
+       out (string? fmt ? (oc-read src s (f 'drop) (f 'only) @ w (fmt @ "ihex" (oc-ihex s <w <>w) (oc-bin s <w)))
               (oe-edit src s f))
        nw (ld-write dst out)
        (nom? nw ? (oc-die ("cannot write " + dst + " -- " + show nw)) 0,

@@ -69,7 +69,7 @@
             (: _ (need-lo d 'addsub-far-hi) _ (need-lo a 'addsub-far-hi)
                s (t1-lowscratch d a '(r0 r1 r2 r3 r4 r5 r6 r7))
                (catall [(t1-push s) (t1-li s pos)
-                        ((fop = 'add ? t1-add-rrr t1-sub-rrr) d a s) (t1-pop s)]))))
+                        ((fop @ 'add t1-add-rrr t1-sub-rrr) d a s) (t1-pop s)]))))
    ;; format-4 Rd = Rd OP Rm; all commute, so d==b swaps the operands
    t1-f4 {'and 0x4000 'or 0x4300 'xor 0x4040 'imul 0x4340}
    (t1-alu2 op d a b)
@@ -157,7 +157,7 @@
       (t1-lg2 scale @ k
          (? (scale = 1) (t1-add-rrr d base index)
             !(reg-eq d base) (t1-lsls-rri d index k + t1-add-rrr d base d)
-            (: s (t1-lowscratch d index '(r0 r1 r2 r3 r4 r5 r6 r7))
+            (t1-lowscratch d index '(r0 r1 r2 r3 r4 r5 r6 r7) @ s
                (catall [(t1-push s) (t1-lsls-rri s index k) (t1-add-rrr d base s) (t1-pop s)]))))
    (t1-leax d base index scale disp)
       (t1-eaddr d base index scale + (disp @ 0 () (t1-addsub-imm 'add d d disp)))
@@ -174,7 +174,7 @@
 
    ;; ror has no immediate form on v6-M
    (t1-shift op d c)
-      (c = 0 ? ()                                    ; lsrs/asrs #0 would mean 32
+      (c @ 0 ()                                    ; lsrs/asrs #0 would mean 32
          (: dn (rn d)
             base (op @ 'shl 0x0000 'shr 0x0800 'sar 0x1000 (scare 'badshift op))
             (t16 (base | ((c & 31) << 6 | (dn << 3 | dn))))))
@@ -249,7 +249,7 @@
             (catall [(t1-li d off) (t1-add-any d base)])
          ;; a hi dest or d==base borrows a saved low scratch; not from sp, which the push moves
          !(reg-eq base 'sp)
-            (: s (t1-lowscratch d base '(r0 r1 r2 r3 r4 r5 r6 r7))
+            (t1-lowscratch d base '(r0 r1 r2 r3 r4 r5 r6 r7) @ s
                (catall [(t1-push s) (t1-li s off) (t1-add-any s base) (t1-movr d s) (t1-pop s)]))
          (scare 'lea-range [d base off]))
 

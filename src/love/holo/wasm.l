@@ -134,9 +134,9 @@
    (wglobal g) ([(vt <g) (g 1)] + wexpr (g 2))
    (wexport e) (wname <e + [(kind <>e)] + uleb (e 2))
    (wentry ls body) (string (wvec (map (a . b . _ \ uleb a + [(vt b)]) ls) + wexpr body))   ; a function's entry, sizeless
-   (wcode f) (: e (string? <>f ? <>f (wentry <>f <>>f))   ; (typeidx locals body), or (typeidx entry)
+   (wcode f) ((string? <>f ? <>f (wentry <>f <>>f)) @ e   ; (typeidx locals body), or (typeidx entry)
                 (string (uleb #e) + e))
-   (wdata d is64) (: bs (wstr >d)                             ; (off byte ..), or (off . string)
+   (wdata d is64) (wstr >d @ bs                               ; (off byte ..), or (off . string)
                      (string (0 . (wexpr [[(is64 ? 'i64.const 'i32.const) <d]] + uleb #bs)) + bs))
    ;; presence is two?, never nil?: a body carrying a large negative constant nets falsy
    (wsection id items f) (two? items && wsect id (wvecs (map f items)))
@@ -158,7 +158,7 @@
          (two? elem && wsect 9 (wvec [(0 . wexpr '((i32.const 0)) + wvec (map uleb elem))]))
          (wsection 10 (m 'funcs) wcode)
          (wsection 11 (m 'data) (d \ wdata d is64))
-         (: ns (m 'names)
+         (m 'names @ ns
             (two? ns ?
              (wvec (map (m . n . _ \ uleb m + wname n) ns) @ fm
                 (wsect 0 (wname "name" + (1 . uleb #fm + fm))))))]))

@@ -54,15 +54,15 @@
           (val 0 10 0)))
    (lds-xtoks w)
     (: n #w
-       (opat i) ((: (g os) (? (atom? os) ()
-                              (: o <os (? (i + #o <= n && snip w i (i + #o) = o) o (g >os)))))
+       (opat i) ((: (g os) (atom? os ? ()
+                              (<os @ o (i + #o <= n && snip w i (i + #o) = o ? o (g >os)))))
                  lds-ops)
-       (idend i) (? (i < n && lds-idc? (w i)) (idend (i + 1)) i)
-       (tok t) (? (48 <= t 0 && t 0 <= 57) (lds-num t) t)
+       (idend i) (i < n && lds-idc? (w i) ? (idend (i + 1)) i)
+       (tok t) (48 <= t 0 && t 0 <= 57 ? (lds-num t) t)
        (go i acc)
         (? (i >= n) (rev acc)
-           (lds-idc? (w i)) (: j (idend i) (go j (tok (snip w i j) . acc)))
-           (: o (opat i) (? (string? o) (go (i + #o) (['op o] . acc)) (scare 'lds-char w))))
+           (lds-idc? (w i)) (idend i @ j (go j (tok (snip w i j) . acc)))
+           (opat i @ o (string? o ? (go (i + #o) (['op o] . acc)) (scare 'lds-char w))))
        (go 0 ()))
    (lds-wtoks ws) (foldr (\ w acc (lds-xtoks w + acc)) () ws)
 
@@ -71,44 +71,44 @@
              (">=" 7) ("<<" 8) (">>" 8) ("+" 9) ("-" 9) ("*" 10) ("/" 10) ("%" 10))
    (lds-prec o) ((: (g l) (? (atom? l) 0 (<<l = o) <>(<l) (g >l))) lds-bin)
    (lds-op? t o) (two? t && <t = 'op && <>t = o)
-   (lds-binp t) (? (two? t && <t = 'op) (lds-prec <>t) 0)
+   (lds-binp t) (two? t && <t = 'op ? (lds-prec <>t) 0)
    (lds-unary ts)
     (: t <ts
        (? (atom? ts) (scare 'lds-expr-end ())
-          (lds-op? t "-") (: r (lds-unary >ts) (['neg <r] . >r))
-          (lds-op? t "!") (: r (lds-unary >ts) (['not <r] . >r))
-          (lds-op? t "~") (: r (lds-unary >ts) (['cpl <r] . >r))
+          (lds-op? t "-") (lds-unary >ts @ r (['neg <r] . >r))
+          (lds-op? t "!") (lds-unary >ts @ r (['not <r] . >r))
+          (lds-op? t "~") (lds-unary >ts @ r (['cpl <r] . >r))
           (lds-op? t "+") (lds-unary >ts)
-          (lds-op? t "(") (: r (lds-expr >ts)
-                             (? (lds-op? <>r ")") (<r . >>r) (scare 'lds-paren ts)))
+          (lds-op? t "(") (lds-expr >ts @ r
+                             (lds-op? <>r ")" ? (<r . >>r) (scare 'lds-paren ts)))
           (whole? t) (t . >ts)
-          (string? t) (? (lds-op? <>ts "(")                  ; a builtin: ALIGN(..), ADDR(..)
-                         (: r (lds-args >>ts ()) (['call t <r] . >r))
+          (string? t) (lds-op? <>ts "("                      ; a builtin: ALIGN(..), ADDR(..)
+                         ? (lds-args >>ts () @ r (['call t <r] . >r))
                          (t . >ts))
           (scare 'lds-expr ts)))
    (lds-args ts acc)                                       ; after "(", args to ")"
-    (? (lds-op? <ts ")") ((rev acc) . >ts)
-       (: r (lds-expr ts)
+    (lds-op? <ts ")" ? ((rev acc) . >ts)
+       (lds-expr ts @ r
           (? (lds-op? <>r ",") (lds-args >>r (<r . acc))
              (lds-op? <>r ")") ((rev (<r . acc)) . >>r)
              (scare 'lds-args ts))))
    (lds-climb lhs ts minp)
     (: t <ts p (lds-binp t)
-       (? (p > 0 && p >= minp)
-          (: r (lds-unary >ts)
-             (more rhs rs) (: q (lds-binp <rs)
-                              (? (q > p) (: x (lds-climb rhs rs (p + 1)) (more <x >x)) (rhs . rs)))
+       (p > 0 && p >= minp
+          ? (: r (lds-unary >ts)
+             (more rhs rs) (lds-binp <rs @ q
+                              (q > p ? (lds-climb rhs rs (p + 1) @ x (more <x >x)) (rhs . rs)))
              m (more <r >r)
              (lds-climb [(name <>t) lhs <m] >m minp))
           (lhs . ts)))
    (lds-expr ts)
     (: u (lds-unary ts) r (lds-climb <u >u 1)
-       (? (lds-op? <>r "?")
-          (: a (lds-expr >>r)
-             (? (lds-op? <>a ":") (: b (lds-expr >>a) (['? <r <a <b] . >b)) (scare 'lds-ternary ts)))
+       (lds-op? <>r "?"
+          ? (lds-expr >>r @ a
+             (lds-op? <>a ":" ? (lds-expr >>a @ b (['? <r <a <b] . >b)) (scare 'lds-ternary ts)))
           r))
    ; a whole word run is one expression
-   (lds-x ws) (: r (lds-expr (lds-wtoks ws)) (? (atom? >r) <r (scare 'lds-trail >r)))
+   (lds-x ws) (lds-expr (lds-wtoks ws) @ r (atom? >r ? <r (scare 'lds-trail >r)))
 
    ;; word runs: up to a depth-0 stop word, parens and braces nesting -> [run rest-at-stop]
    (lds-upto ws stops)
@@ -119,12 +119,12 @@
            (<l = ")" || <l = "}") (go >l (d - 1) (<l . acc))
            (go >l d (<l . acc)))
        (go ws 0 ()))
-   (lds-first l k) (? (atom? l || k < 1) () (<l . lds-first >l (k - 1)))
-   (lds-want ws w) (? (<ws = w) >ws (scare 'lds-want [w (lds-first ws 6)]))
-   (lds-semi ws) (? (two? ws && <ws = ";") >ws ws)
-   (lds-unq w) (? (#w > 1 && w 0 = 34) (snip w 1 (#w - 1)) w)
+   (lds-first l k) (atom? l || k < 1 ? () (<l . lds-first >l (k - 1)))
+   (lds-want ws w) (<ws = w ? >ws (scare 'lds-want [w (lds-first ws 6)]))
+   (lds-semi ws) (two? ws && <ws = ";" ? >ws ws)
+   (lds-unq w) (#w > 1 && w 0 = 34 ? (snip w 1 (#w - 1)) w)
    ; NAME ( run ) -> [run rest-after-")"]
-   (lds-call ws) (: r (lds-upto (lds-want >ws "(") '(")")) [<r >(<>r)])
+   (lds-call ws) (lds-upto (lds-want >ws "(") '(")") @ r [<r >(<>r)])
 
    ;; an assignment: `sym op expr ;` with the op glued or apart
    lds-aops '("=" "+=" "-=" "*=" "/=" "<<=" ">>=" "&=" "|=")
@@ -135,7 +135,7 @@
     (: r (lds-upto ws '(";" "}"))
        ts (lds-wtoks <r)
        [['set <ts (name <>(<>ts)) (lds-x0 >>ts)] (lds-semi <>r)])
-   (lds-x0 ts) (: e (lds-expr ts) (? (atom? >e) <e (scare 'lds-trail >e)))
+   (lds-x0 ts) (lds-expr ts @ e (atom? >e ? <e (scare 'lds-trail >e)))
    ; PROVIDE(sym = e), PROVIDE_HIDDEN, HIDDEN; ASSERT(e, "msg")
    (lds-provide ws hid)
     (: c (lds-call ws) ts (lds-wtoks <c)
@@ -151,12 +151,12 @@
        (<ws = ")") ((rev acc) . >ws)
        (elem <ws lds-sorts)
         (: k (name <ws) c (lds-call ws) in (lds-pats (<c + [")"]) ())
-           (lds-pats <>c (rev (map (p \ (? (<p = 'none) [k <>p] p)) <in) + acc)))
+           (lds-pats <>c (rev (map (p \ (<p @ 'none [k <>p] p)) <in) + acc)))
        (<ws = "EXCLUDE_FILE") (scare 'lds-exclude-file (lds-first ws 6))
        (lds-pats >ws (['none <ws] . acc)))
    (lds-input ws keep)
     (: fp <ws
-       _ (? (fp = "EXCLUDE_FILE") (scare 'lds-exclude-file (lds-first ws 6)))
+       _ (fp @ "EXCLUDE_FILE" (scare 'lds-exclude-file (lds-first ws 6)))
        p (lds-pats (lds-want >ws "(") ())
        [['in keep fp <p] >p])
 
@@ -175,28 +175,28 @@
        (? (two? cm) (<cm . <>cm)
           (w = ";") (['nop] . >ws)
           (w = "CONSTRUCTORS") (['nop] . lds-semi >ws)
-          (w = "KEEP") (: r (lds-input (lds-want >ws "(") 1) (<r . lds-semi (lds-want <>r ")")))
-          (lds-width w > 0) (: c (lds-call ws) (['data (lds-width w) (lds-x <c)] . lds-semi <>c))
-          (w = "FILL") (: c (lds-call ws) (['fill (lds-x <c)] . lds-semi <>c))
-          (: r (lds-input ws 0) (<r . lds-semi <>r))))
+          (w = "KEEP") (lds-input (lds-want >ws "(") 1 @ r (<r . lds-semi (lds-want <>r ")")))
+          (lds-width w > 0) (lds-call ws @ c (['data (lds-width w) (lds-x <c)] . lds-semi <>c))
+          (w = "FILL") (lds-call ws @ c (['fill (lds-x <c)] . lds-semi <>c))
+          (lds-input ws 0 @ r (<r . lds-semi <>r))))
    (lds-body ws acc)                                       ; to "}" -> (items . rest)
     (? (atom? ws) (scare 'lds-brace (lds-first acc 3))
        (<ws = "}") ((rev acc) . >ws)
-       (: r (lds-item ws) (lds-body >r (? (<<r = 'nop) acc (<r . acc)))))
+       (lds-item ws @ r (lds-body >r (<<r @ 'nop acc (<r . acc)))))
 
    ;; an output section: name [addr] [(TYPE)] : [AT(e)] [ALIGN(e)] [SUBALIGN(e)] { body } trailers
    (lds-osec ws)
     (: nm <ws
        glued (#nm > 1 && nm (#nm - 1) = 58)                   ; `.text:`
-       t {'name (? glued (snip nm 0 (#nm - 1)) nm)}
-       hd (? glued [() >ws] (lds-upto >ws '(":")))
+       t {'name (glued ? (snip nm 0 (#nm - 1)) nm)}
+       hd (glued ? [() >ws] (lds-upto >ws '(":")))
        pre <hd
        _ (? (two? pre && <pre = "(") (pin t 'type <>pre) (two? pre) (pin t 'addr (lds-x pre)))
-       r1 (? glued >ws >(<>hd))
+       r1 (glued ? >ws >(<>hd))
        (heads l)
         (? (elem <l '("AT" "ALIGN" "SUBALIGN"))
-           (: c (lds-call l)
-              (pin t (? (<l = "AT") 'lma (<l = "ALIGN") 'align 'subalign) (lds-x <c), heads <>c))
+           (lds-call l @ c
+              (pin t (<l @ "AT" 'lma "ALIGN" 'align 'subalign) (lds-x <c), heads <>c))
            (elem <l '("ONLY_IF_RO" "ONLY_IF_RW")) (pin t 'constraint (name <l), heads >l)
            (<l = "ALIGN_WITH_INPUT") (heads >l)
            l)
@@ -213,41 +213,41 @@
        (['osec t] . tails >b ()))
 
    (lds-sitem ws)
-    (: w <ws cm (? (w = "." && <>ws = "=" && ws 2 = "ASSERT") (lds-assert >>ws) (lds-common ws))
+    (: w <ws cm (w = "." && <>ws = "=" && ws 2 = "ASSERT" ? (lds-assert >>ws) (lds-common ws))
        (? (two? cm) (<cm . <>cm)
           (w = ";") (['nop] . >ws)
-          (w = "ENTRY") (: c (lds-call ws) (['entry <<c] . lds-semi <>c))
+          (w = "ENTRY") (lds-call ws @ c (['entry <<c] . lds-semi <>c))
           (lds-osec ws)))
    (lds-sbody ws acc)
     (? (atom? ws) (scare 'lds-brace (lds-first acc 3))
        (<ws = "}") ((rev acc) . >ws)
-       (: r (lds-sitem ws) (lds-sbody >r (? (<<r = 'nop) acc (<r . acc)))))
+       (lds-sitem ws @ r (lds-sbody >r (<<r @ 'nop acc (<r . acc)))))
 
    ;; PHDRS { name TYPE [FILEHDR] [PHDRS] [AT(e)] [FLAGS(e)] ; }
    (lds-phrow ws)
     (: r (lds-upto ws '(";"))
        w <r
        (flg l acc) (? (atom? l) acc
-                      (<l = "FLAGS") (: c (lds-call l) (flg <>c (pin acc 'flags (lds-x <c))))
-                      (<l = "AT") (: c (lds-call l) (flg <>c (pin acc 'lma (lds-x <c))))
+                      (<l = "FLAGS") (lds-call l @ c (flg <>c (pin acc 'flags (lds-x <c))))
+                      (<l = "AT") (lds-call l @ c (flg <>c (pin acc 'lma (lds-x <c))))
                       (flg >l (pin acc (name <l) 1)))
        (flg >>w {'name <w 'type <>w} . lds-semi <>r))
    (lds-phdrs ws acc)
     (? (atom? ws) (scare 'lds-brace (lds-first acc 3))
        (<ws = "}") ((rev acc) . >ws)
-       (: r (lds-phrow ws) (lds-phdrs >r (<r . acc))))
+       (lds-phrow ws @ r (lds-phdrs >r (<r . acc))))
 
    ;; the top level
    (lds-top ws acc)
-    (? (atom? ws) (rev acc)
-       (: w <ws
-          (? (w = "SECTIONS") (: r (lds-sbody (lds-want >ws "{") ()) (lds-top >r (['sections <r] . acc)))
-             (w = "PHDRS") (: r (lds-phdrs (lds-want >ws "{") ()) (lds-top >r (['phdrs <r] . acc)))
-             (w = "VERSION")
-              (: r (lds-upto (lds-want >ws "{") '("}"))
-                 (lds-top (lds-semi >(<>r)) (['version (foldl (\ a x (a + " " + x)) "" <r)] . acc)))
-             (w = "OUTPUT_ARCH") (: c (lds-call ws) (lds-top (lds-semi <>c) (['arch (lds-unq <<c)] . acc)))
-             (w = "OUTPUT_FORMAT") (: c (lds-call ws) (lds-top (lds-semi <>c) (['format (lds-unq <<c)] . acc)))
-             (: r (lds-sitem ws) (lds-top >r (? (<<r = 'nop) acc (<r . acc)))))))
+    (atom? ws ? (rev acc)
+       (<ws @ w
+          (w @ "SECTIONS" (lds-sbody (lds-want >ws "{") () @ r (lds-top >r (['sections <r] . acc)))
+               "PHDRS" (lds-phdrs (lds-want >ws "{") () @ r (lds-top >r (['phdrs <r] . acc)))
+               "VERSION"
+                (lds-upto (lds-want >ws "{") '("}") @ r
+                   (lds-top (lds-semi >(<>r)) (['version (foldl (\ a x (a + " " + x)) "" <r)] . acc)))
+               "OUTPUT_ARCH" (lds-call ws @ c (lds-top (lds-semi <>c) (['arch (lds-unq <<c)] . acc)))
+               "OUTPUT_FORMAT" (lds-call ws @ c (lds-top (lds-semi <>c) (['format (lds-unq <<c)] . acc)))
+               (lds-sitem ws @ r (lds-top >r (<<r @ 'nop acc (<r . acc)))))))
    (lds-read s) (lds-top (lds-words s) ()))
 ) ; module 'holo

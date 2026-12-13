@@ -298,6 +298,9 @@
    _ (law-sy "movq table(,%rbx,8), %rax" "mov\trax, QWORD PTR table[rbx*8]")
    _ (law-sy "jmp *table(,%rbx,8)" "jmp\tQWORD PTR table[rbx*8]")
    _ (law-sy "movq table+16(%rbx), %rax" "mov\trax, QWORD PTR table[rbx+16]")
+   ; a bare rip displacement shows with its sign, below zero too
+   _ (law-sy "movq -8(%rip), %rax" "mov\trax, QWORD PTR [rip-8]")
+   _ (law-sy "movq 8(%rip), %rax" "mov\trax, QWORD PTR [rip+8]")
    _ (law-sy "movq table-8(%rbx,%rcx,4), %rax" "mov\trax, QWORD PTR table[rbx+rcx*4-8]")
    ;; ah..bh where no REX is needed lay as gas lays them
    ;; a register's name in any case, as gas reads it (linux's raid6 spells one %Zmm14)

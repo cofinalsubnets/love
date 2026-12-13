@@ -10,8 +10,8 @@
    avr-devs {'atmega32u4 '(avr5 32768 0x100 2560 43)
              'atmega328p '(avr5 32768 0x100 2048 26)
              'attiny85   '(avr25 8192 0x60 512 15)}
-   (avr-fam f) (peep avr-fams f () @ r (two? r ? r (scare 'avr-family f)))
-   (avr-dev d) (peep avr-devs d () @ r (two? r ? r (scare 'avr-device d)))
+   (avr-fam f) (avr-fams f @ r (two? r ? r (scare 'avr-family f)))
+   (avr-dev d) (avr-devs d @ r (two? r ? r (scare 'avr-device d)))
 
    ;; an operand kind: [tag mask base step signed]. the value is base + step * field, the field's
    ;; bits low to high in the mask's. a value rides as (r n) (im n) (rel off) (abs a) (dsp p q) (ptr p)
@@ -22,13 +22,13 @@
               'b3 '(im 7 0 1 0) 'b7 '(rel 0x3f8 0 2 1) 'b12 '(rel 0xfff 0 2 1)
               'k22 '(abs 0x1f1ffff 0 2 0) 'k16 '(abs 0xffff 0 1 0)
               'Yq '(dsp 0x2c07 0 1 0) 'Zq '(dsp 0x2c07 0 1 0)}
-   (av-get m w) (: (go m w o b) (m = 0 ? o (go (m >> 1) (w >> 1) (m & 1 = 1 ? (o | (w & 1) << b) o) (b + (m & 1)))) (go m w 0 0))
-   (av-put m v) (: (go m v o b) (m = 0 ? o (m & 1 = 1 ? (go (m >> 1) (v >> 1) (o | (v & 1) << b) (b + 1)) (go (m >> 1) v o (b + 1)))) (go m v 0 0))
-   (av-bits m) (m = 0 ? 0 ((m & 1) + av-bits (m >> 1)))
+   (av-get m w) (: (go m w o b) (m @ 0 o (go (m >> 1) (w >> 1) (m & 1 @ 1 (o | (w & 1) << b) o) (b + (m & 1)))) (go m w 0 0))
+   (av-put m v) (: (go m v o b) (m @ 0 o (m & 1 @ 1 (go (m >> 1) (v >> 1) (o | (v & 1) << b) (b + 1)) (go (m >> 1) v o (b + 1)))) (go m v 0 0))
+   (av-bits m) (m @ 0 0 ((m & 1) + av-bits (m >> 1)))
 
    avr-ptrs '(("Z+" 1) ("-Z" 2) ("Y+" 9) ("-Y" 10) ("X" 12) ("X+" 13) ("-X" 14))
    ;; a row [name match mask kinds fact]: the fact a family must have, or ()
-   (av-r m k r) [<r (r 1) m k (two? >>r ? (r 2) ())]
+   (av-r m k r) [<r (r 1) m k (two? >>r ? (r 2))]
    avr-tab (catall [
      ;; one register twice, ahead of the two-register rows llvm shows it instead of
      (map (av-r 0xfc00 '(rr)) '((lsl 0x0c00) (rol 0x1c00) (tst 0x2000) (clr 0x2400)))
@@ -69,30 +69,30 @@
    (av-mask r k m) (av-long? r && nelem k '(k22 k16) ? (m << 16) m)
    ;; an operand's field as a kind lays it, or () where it does not fit
    (av-fit k v)
-    (peep avr-kinds k () @ f
+    (avr-kinds k @ f
      (!(two? f) ? (v = ['ptr k] ? 0 ())
       (: n (av-bits (f 1)) x (last v - f 2) q (x // f 3)
-         lo (f 4 = 1 ? (0 - (1 << (n - 1))) 0) hi (f 4 = 1 ? ((1 << (n - 1)) - 1) ((1 << n) - 1))
-         (<v = <f && (<f != 'dsp || v 1 = (k = 'Yq ? 'Y 'Z)) && x = q * f 3 && lo <= q <= hi
-          ? (q & ((1 << n) - 1)) ()))))
+         lo (f 4 @ 1 -(1 << (n - 1)) 0) hi (f 4 @ 1 ((1 << (n - 1)) - 1) ((1 << n) - 1))
+         (<v = <f && (<f != 'dsp || v 1 = (k @ 'Yq 'Y 'Z)) && x = q * f 3 && lo <= q <= hi
+          ? (q & ((1 << n) - 1))))))
    (av-lay1 r k q)
-    (peep avr-kinds k () @ f
-     (!(two? f) ? 0 (av-put (av-mask r k (f 1)) q | (k = 'rr ? (av-put 0x20f q) 0))))
+    (avr-kinds k @ f
+     (!(two? f) ? 0 (av-put (av-mask r k (f 1)) q | (k @ 'rr (av-put 0x20f q) 0))))
    ;; a row's word for ops, or ()
    (av-lay r ops)
     (: (go ks vs w) (? !(two? ks) (two? vs ? () w) !(two? vs) ()
                        (av-fit <ks <vs @ q (q = () ? () (go >ks >vs (w | av-lay1 r <ks q)))))
        (go (r 3) ops (r 1)))
-   avr-byname (foldl (\ t r (pin t <r (peep t <r () + [r]))) {} avr-tab)
+   avr-byname (foldl (\ t r (pin t <r (t <r + [r]))) {} avr-tab)
    ;; the bytes of mn's first row to take ops, scaring by name for one the family lacks
    (avr-bytes fam mn ops)
     (: (go rs) (? !(two? rs) (scare 'avr-enc [mn ops])
-                  (: w (av-lay <rs ops)
+                  (av-lay <rs ops @ w
                      (? (w = ()) (go >rs)
                         !(av-has? fam <rs) (scare 'avr-lacks [fam mn])
                         (av-long? <rs) (le16 (w >> 16) + le16 (w & 0xffff))
                         (le16 w))))
-       (go (peep avr-byname mn ())))
+       (go (avr-byname mn)))
 
    ;; the linker's field writer: kind, the field's bytes, S + A, P -> the bytes, () out of reach. as lld
    ;; has them: a branch counts from P + 2, wants an even S + A - P, and only breq's kind checks its reach;
@@ -102,21 +102,21 @@
    (avr-refix k bs t0 p w)
     (: t (s64 t0) v (t - p - 2) o (bs 0 | (bs 1 << 8)) ev (t % 2 = 0) evv (v % 2 = 0)
        (ldi x) (le16 (av-set o 0xf0f (x & 255)))
-       (? (k == 'av7) (evv && -128 <= v <= 126 ? (le16 (av-set o 0x3f8 ((v // 2) & 127))))
-          (k == 'av13) (evv ? (le16 (av-set o 0xfff ((v // 2) & 0xfff))))
-          (k == 'avcall) (ev ? (t32 (av-set ((o << 16) | bs 2 | (bs 3 << 8)) 0x1f1ffff ((t // 2) & 0x3fffff))))
-          (k == 'av16pm) (ev ? (le16 (t // 2)))
-          (k == 'av16) (le16 t)
-          (k == 'av8) (0 <= t <= 255 ? [t])
-          (k == 'avlo8) (ldi t)
-          (k == 'avhi8) (ldi (t >> 8))
-          (k == 'avlo8neg) (ldi (0 - t))
-          (k == 'avhi8neg) (ldi ((0 - t) >> 8))
-          (k == 'avlo8pm) (ev ? (ldi (t // 2)))
-          (k == 'avhi8pm) (ev ? (ldi ((t // 2) >> 8)))
-          (k == 'avlo8gs) (ev && 0 <= t < 0x20000 ? (ldi (t // 2)))
-          (k == 'avhi8gs) (ev && 0 <= t < 0x20000 ? (ldi ((t // 2) >> 8)))
-          (scare 'avr-refix k)))
+       (k @ 'av7 (evv && -128 <= v <= 126 ? (le16 (av-set o 0x3f8 ((v // 2) & 127))))
+            'av13 (evv ? (le16 (av-set o 0xfff ((v // 2) & 0xfff))))
+            'avcall (ev ? (t32 (av-set ((o << 16) | bs 2 | (bs 3 << 8)) 0x1f1ffff ((t // 2) & 0x3fffff))))
+            'av16pm (ev ? (le16 (t // 2)))
+            'av16 (le16 t)
+            'av8 (0 <= t <= 255 ? [t])
+            'avlo8 (ldi t)
+            'avhi8 (ldi (t >> 8))
+            'avlo8neg (ldi -t)
+            'avhi8neg (ldi (-t >> 8))
+            'avlo8pm (ev ? (ldi (t // 2)))
+            'avhi8pm (ev ? (ldi ((t // 2) >> 8)))
+            'avlo8gs (ev && 0 <= t < 0x20000 ? (ldi (t // 2)))
+            'avhi8gs (ev && 0 <= t < 0x20000 ? (ldi ((t // 2) >> 8)))
+            (scare 'avr-refix k)))
 
    ;; -- the compiler's backend: each IR register a pair, its low register's number here. r0 is
    ;; holo's scratch byte and r1 its zero; Z (r30:r31) its scratch pair; Y (r28:r29) the frame.
@@ -149,7 +149,7 @@
                     (aw-mov (ap d) (ap s)))
    ;; d += k: adiw on r24 up for 1..63, subi and sbci from r16, else k through Z
    (aw-addk d k0)
-    (: k (au16 k0) n (au16 (0 - k))
+    (: k (au16 k0) n (au16 -k)
        (? (k = 0) ()
           (elem d '(24 26 28 30) && k < 64) (ao 'adiw [(aR d) (aK k)])
           (elem d '(24 26 28 30) && n < 64) (ao 'sbiw [(aR d) (aK n)])
@@ -163,16 +163,16 @@
    (aw-comm o1 o2 d0 a0 b)
     (: d (ap d0) a (ap a0)
        (aw-src b @ [bs bn]
-          (? (d = bn) (catall [bs (aw-op2 o1 o2 d a)])
+          (d = bn ? (catall [bs (aw-op2 o1 o2 d a)])
              (catall [bs (aw-mov d a) (aw-op2 o1 o2 d bn)]))))
    ;; d = a o b, o not commuting: d may be b, so through Z
    (aw-ncomm o1 o2 d0 a0 b)
     (: d (ap d0) a (ap a0)
        (aw-src b @ [bs bn]
-          (? (d = bn && d != a) (catall [bs (aw-mov 30 a) (aw-op2 o1 o2 30 bn) (aw-mov d 30)])
+          (d = bn && d != a ? (catall [bs (aw-mov 30 a) (aw-op2 o1 o2 30 bn) (aw-mov d 30)])
              (catall [bs (aw-mov d a) (aw-op2 o1 o2 d bn)]))))
    (avr-add d a b) (reg? b ? (aw-comm 'add 'adc d a b) (catall [(aw-mov (ap d) (ap a)) (aw-addk (ap d) b)]))
-   (avr-sub d a b) (reg? b ? (aw-ncomm 'sub 'sbc d a b) (avr-add d a (0 - b)))
+   (avr-sub d a b) (reg? b ? (aw-ncomm 'sub 'sbc d a b) (avr-add d a -b))
    ;; an immediate a byte at a time: one that changes nothing lays nothing, and's 0 and or's 255
    ;; a constant, xor's 255 com; andi and ori from r16, the rest through r30
    (ab-log o oi n k)
@@ -183,7 +183,7 @@
        (oi && 16 <= n) (ao oi [(aR n) (aK k)])
        (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)]))
    (avr-log o oi d a b)
-    (? (reg? b) (aw-comm o o d a b)
+    (reg? b ? (aw-comm o o d a b)
        (: dn (ap d) k (au16 b)
           (catall [(aw-mov dn (ap a)) (ab-log o oi dn (k & 255))
                    (av-z2? k (ab-logz o oi dn (k & 255)) ? (a2 o (dn + 1) 30) (ab-log o oi (dn + 1) (k >> 8)))])))
@@ -195,20 +195,20 @@
    ;; is a byte's, from r30, or r26 when a is in Z
    (avr-mul d a0 b0)
     (? !(reg? b0)
-        (: k (au16 b0) x (ap a0 = 30 ? 26 30)
-           (catall [(x = 26 ? (ao 'push [(aR 26)]) ()) (ao 'ldi [(aR x) (aK (k & 255))])
-                    (av-mulb (ap d) (ap a0) x (k >> 8 ? (ap a0) ()) (x = 26 ? (ao 'pop [(aR 26)]) ()))]))
-    (: a (ap a0) (aw-src b0 @ [bs b0n]
-       (: b (b0n = 30 ? 26 b0n)
-          (catall [bs (b0n = 30 ? (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (aw-mov 26 30)]) ())
+        (: k (au16 b0) x (ap a0 @ 30 26 30)
+           (catall [(x = 26 ? (ao 'push [(aR 26)])) (ao 'ldi [(aR x) (aK (k & 255))])
+                    (av-mulb (ap d) (ap a0) x (k >> 8 ? (ap a0)) (x = 26 ? (ao 'pop [(aR 26)])))]))
+    (ap a0 @ a (aw-src b0 @ [bs b0n]
+       (: b (b0n @ 30 26 b0n)
+          (catall [bs (b0n = 30 ? (catall [(ao 'push [(aR 26)]) (ao 'push [(aR 27)]) (aw-mov 26 30)]))
                    (a2 'mul a b) (aw-mov 30 0) (a2 'mul a (b + 1)) (a2 'add 31 0) (a2 'mul (a + 1) b) (a2 'add 31 0)
-                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])]) ()) (aw-mov (ap d) 30)])))))
+                   (a1 'clr 1) (b0n = 30 ? (catall [(ao 'pop [(aR 27)]) (ao 'pop [(aR 26)])])) (aw-mov (ap d) 30)])))))
 
    ;; d = a * a byte in bn: two products, r31 the hi's partial once a's hi is read; less a's
    ;; low byte from the hi for a negative literal's 255. pre lands before d is written
    (av-mulb dn an bn neg pre)
     (catall [(a2 'mul (an + 1) bn) (a2 'mov 31 0) (a2 'mul an bn) (a2 'add 1 31)
-             (neg ? (a2 'sub 1 neg) ()) pre (aw-mov dn 0) (a1 'clr 1)])
+             (neg ? (a2 'sub 1 neg)) pre (aw-mov dn 0) (a1 'clr 1)])
    (avr-mulb d a b) (av-mulb (ap d) (ap a) (ap b) () ())
    (avr-mulbb d a b) (catall [(a2 'mul (ap a) (ap b)) (aw-mov (ap d) 0) (a1 'clr 1)])
 
@@ -222,80 +222,80 @@
    ;; d = a o b for a commuting o
    (avr-bop o d0 a0 b)
     (: d (ap d0) a (ap a0)
-       (? (reg? b) (: bn (ap b) (d = bn ? (a2 o d a) (catall [(ab-mv d a) (a2 o d bn)])))
+       (? (reg? b) (ap b @ bn (d = bn ? (a2 o d a) (catall [(ab-mv d a) (a2 o d bn)])))
           (o = 'add) (catall [(ab-mv d a) (ab-addk d (au16 b & 255))])
-          (catall [(ab-mv d a) (ab-log o (o @ 'and 'andi 'or 'ori _ ()) d (au16 b & 255))])))
+          (catall [(ab-mv d a) (ab-log o (o @ 'and 'andi 'or 'ori) d (au16 b & 255))])))
    ;; d = a - b: b's own register negated, then a added
    (avr-subb d0 a0 b)
     (: d (ap d0) a (ap a0)
-       (? !(reg? b) (catall [(ab-mv d a) (ab-addk d ((0 - au16 b) & 255))])
-          (: bn (ap b) (d = bn && d != a ? (catall [(a1 'neg d) (a2 'add d a)]) (catall [(ab-mv d a) (a2 'sub d bn)])))))
+       (!(reg? b) ? (catall [(ab-mv d a) (ab-addk d (-(au16 b) & 255))])
+          (ap b @ bn (d = bn && d != a ? (catall [(a1 'neg d) (a2 'add d a)]) (catall [(ab-mv d a) (a2 'sub d bn)])))))
    (avr-mulbl d a b)
     (catall [(reg? b ? (a2 'mul (ap a) (ap b)) (catall [(ao 'ldi [(aR 30) (aK (au16 b & 255))]) (a2 'mul (ap a) 30)]))
              (a2 'mov (ap d) 0) (a1 'clr 1)])
-   (avr-shlb d k) (: n (ap d) (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
+   (avr-shlb d k) (ap d @ n (k & 15 < 8 ? (catall (map (_ \ a1 'lsl n) ^(k & 15))) (a2 'mov n 1)))
    (avr-ldb d base off) (av-at base off 1 @ [bs p q] (catall [bs (av-ldb (ap d) p q)]))
    (avr-cmpb a b) (reg? b ? (a2 'cp (ap a) (ap b)) (av-cpb 'cp (ap a) (au16 b & 255)))
    ;; a global's bytes by lds and sts: the opcode's word, then the address, s + k by R_AVR_16
    (av-gs op n s k) (catall [(le16 (op | n << 4)) [(fix 2 'av16 s ((k & 0xffffffff) << 32))]])
-   (avr-ldg d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (av-gs 0x9000 (n + 1) s (k + 1))]))
-   (avr-ldg1 sx d s k) (: n (ap d) (catall [(av-gs 0x9000 n s k) (sx ? (aw-sx1 n) (a2 'mov (n + 1) 1))]))
-   (avr-stg s k v) (: n (ap v) (catall [(av-gs 0x9200 n s k) (av-gs 0x9200 (n + 1) s (k + 1))]))
+   (avr-ldg d s k) (ap d @ n (catall [(av-gs 0x9000 n s k) (av-gs 0x9000 (n + 1) s (k + 1))]))
+   (avr-ldg1 sx d s k) (ap d @ n (catall [(av-gs 0x9000 n s k) (sx ? (aw-sx1 n) (a2 'mov (n + 1) 1))]))
+   (avr-stg s k v) (ap v @ n (catall [(av-gs 0x9200 n s k) (av-gs 0x9200 (n + 1) s (k + 1))]))
 
    ;; the address base + off into a pointer register able to reach it: [bytes ptr q], an offset
    ;; ldd reaches riding Z's displacement, the base left whole in Z (lo.l's lozr reads it there
    ;; again as 'z). a frame slot's sum keeps SREG in r0: a reload may fall between a carry's two ops
    (av-sreg bs) (catall [(ao 'in [(aR 0) (aK 63)]) bs (ao 'out [(aK 63) (aR 0)])])
    (av-at base off n)
-    (? (base = 'sp) [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
-       (: b (ap base)
+    (base @ 'sp [(av-sreg (catall [(av-rsp 0) (aw-addk 30 (off + 1))])) 30 0]
+       (ap base @ b
           (? ((b = 28 || b = 30) && 0 <= off && off + n <= 64) [() b off]
              (b != 28 && 0 <= off && off + n <= 64) [(aw-mov 30 b) 30 off]
              (b = 28) [(av-sreg (catall [(aw-mov 30 b) (aw-addk 30 off)])) 30 0]
              [(catall [(aw-mov 30 b) (aw-addk 30 off)]) 30 0])))
-   (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p = 28 ? 'Y 'Z) q]])
-   (av-stb p q s) (ao 'std [['dsp (p = 28 ? 'Y 'Z) q] (aR s)])
+   (av-ldb d p q) (ao 'ldd [(aR d) ['dsp (p @ 28 'Y 'Z) q]])
+   (av-stb p q s) (ao 'std [['dsp (p @ 28 'Y 'Z) q] (aR s)])
    ;; a word load: through Z when the base is the destination's own low register
    (avr-ld d base off)
     (av-at base off 2 @ [bs p q]
-       (: dn (ap d) (catall [bs (av-ldb dn p q) (av-ldb (dn + 1) p (q + 1))])))
+       (ap d @ dn (catall [bs (av-ldb dn p q) (av-ldb (dn + 1) p (q + 1))])))
    (avr-ld1 sx d base off)
     (av-at base off 1 @ [bs p q]
-       (: dn (ap d) (catall [bs (av-ldb dn p q) (sx ? (aw-sx1 dn) (a2 'mov (dn + 1) 1))])))
+       (ap d @ dn (catall [bs (av-ldb dn p q) (sx ? (aw-sx1 dn) (a2 'mov (dn + 1) 1))])))
    (aw-sx1 dn) (catall [(a2 'mov (dn + 1) dn) (a1 'lsl (dn + 1)) (a2 'sbc (dn + 1) (dn + 1))])
    (avr-st base off s)
     (av-at base off 2 @ [bs p q]
-       (: sn (ap s) (catall [bs (av-stb p q sn) (av-stb p (q + 1) (sn + 1))])))
+       (ap s @ sn (catall [bs (av-stb p q sn) (av-stb p (q + 1) (sn + 1))])))
    (avr-st1 base off s) (av-at base off 1 @ [bs p q] (catall [bs (av-stb p q (ap s))]))
    (avr-lea d base off)
-    (: dn (ap d)
+    (ap d @ dn
        (? (base = 'sp) (catall [(ao 'in [(aR dn) (aK 61)]) (ao 'in [(aR (dn + 1)) (aK 62)]) (aw-addk dn (off + 1))])
           (d = 'sp) (catall [(aw-mov 30 (ap base)) (aw-addk 30 (off - 1)) (av-wsp 0)])
           (catall [(aw-mov dn (ap base)) (aw-addk dn off)])))
-   (avr-lead d base off) (d = 'sp ? (catall [(aw-mov 30 (ap base)) (aw-addk 30 (off - 1)) (av-wsp 0)]) (avr-lea d base off))
+   (avr-lead d base off) (d @ 'sp (catall [(aw-mov 30 (ap base)) (aw-addk 30 (off - 1)) (av-wsp 0)]) (avr-lea d base off))
    ;; sp moved by k, a frame's allocation
    (avr-spk k) (catall [(av-rsp 0) (aw-addk 30 k) (av-wsp 0)])
-   (avr-addsp op d a b) (? (d = 'sp && a = 'sp && !(reg? b)) (avr-spk (op = 'add ? b (0 - b)))
+   (avr-addsp op d a b) (? (d = 'sp && a = 'sp && !(reg? b)) (avr-spk (op @ 'add b -b))
                            (d = 'sp || a = 'sp) (scare 'avr-sp [op d a b])
-                           (op = 'add ? (avr-add d a b) (avr-sub d a b)))
+                           (op @ 'add (avr-add d a b) (avr-sub d a b)))
    ;; Z = base + index * scale + disp
    (av-ea base index scale disp)
     (: sh (scale @ 1 0 2 1 4 2 8 3 (scare 'avr-badscale scale))
        (catall [(aw-mov 30 (ap index)) (catall (map (_ \ (catall [(a1 'lsl 30) (a1 'rol 31)])) ^sh))
-                (base = 'sp ? (scare 'avr-spx base) (aw-op2 'add 'adc 30 (ap base))) (aw-addk 30 disp)]))
+                (base @ 'sp (scare 'avr-spx base) (aw-op2 'add 'adc 30 (ap base))) (aw-addk 30 disp)]))
    (avr-ldx w d base index scale disp)
-    (: dn (ap d) (catall [(av-ea base index scale disp) (av-ldb dn 30 0)
-                          (w = 1 ? (a2 'mov (dn + 1) 1) (av-ldb (dn + 1) 30 1))]))
+    (ap d @ dn (catall [(av-ea base index scale disp) (av-ldb dn 30 0)
+                        (w @ 1 (a2 'mov (dn + 1) 1) (av-ldb (dn + 1) 30 1))]))
    (avr-stx w base index scale disp s)
-    (: sn (ap s) (catall [(av-ea base index scale disp) (av-stb 30 0 sn) (w = 1 ? () (av-stb 30 1 (sn + 1)))]))
+    (ap s @ sn (catall [(av-ea base index scale disp) (av-stb 30 0 sn) (w @ 1 () (av-stb 30 1 (sn + 1)))]))
    (avr-leax d base index scale disp) (catall [(av-ea base index scale disp) (aw-mov (ap d) 30)])
 
-   (avr-push s) (s = 'lr ? () (: n (ap s) (catall [(ao 'push [(aR (n + 1))]) (ao 'push [(aR n)])])))
-   (avr-pop d) (d = 'lr ? () (: n (ap d) (catall [(ao 'pop [(aR n)]) (ao 'pop [(aR (n + 1))])])))
-   (avr-neg d) (: n (ap d) (catall [(a1 'com n) (a1 'com (n + 1)) (ao 'sec ()) (a2 'adc n 1) (a2 'adc (n + 1) 1)]))
-   (avr-not d) (: n (ap d) (catall [(a1 'com n) (a1 'com (n + 1))]))
-   (avr-sx w d) (w = 1 ? (aw-sx1 (ap d)) ())
-   (avr-zx w d) (w = 1 ? (a2 'mov (ap d + 1) 1) ())
+   (avr-push s) (s @ 'lr () (ap s @ n (catall [(ao 'push [(aR (n + 1))]) (ao 'push [(aR n)])])))
+   (avr-pop d) (d @ 'lr () (ap d @ n (catall [(ao 'pop [(aR n)]) (ao 'pop [(aR (n + 1))])])))
+   (avr-neg d) (ap d @ n (catall [(a1 'com n) (a1 'com (n + 1)) (ao 'sec ()) (a2 'adc n 1) (a2 'adc (n + 1) 1)]))
+   (avr-not d) (ap d @ n (catall [(a1 'com n) (a1 'com (n + 1))]))
+   (avr-sx w d) (w @ 1 (aw-sx1 (ap d)))
+   (avr-zx w d) (w @ 1 (a2 'mov (ap d + 1) 1))
 
    ;; shifts: a byte's move at 8 and up, then one bit a turn
    (av-sh1 op n) (op @ 'shl (catall [(a1 'lsl n) (a1 'rol (n + 1))])
@@ -305,7 +305,7 @@
    (av-sh7 op n)
     (op @ 'shl (catall [(a1 'lsr (n + 1)) (a2 'mov (n + 1) n) (a2 'mov n 1) (a1 'ror (n + 1)) (a1 'ror n)])
           (catall [(a1 'lsl n) (a2 'mov n (n + 1)) (a1 'rol n)
-                   (op = 'shr ? (catall [(a2 'mov (n + 1) 1) (a1 'rol (n + 1))]) (a2 'sbc (n + 1) (n + 1)))]))
+                   (op @ 'shr (catall [(a2 'mov (n + 1) 1) (a1 'rol (n + 1))]) (a2 'sbc (n + 1) (n + 1)))]))
    (av-sh15 op n)
     (op @ 'shl (catall [(a1 'lsr n) (a2 'mov n 1) (a2 'mov (n + 1) 1) (a1 'ror (n + 1))])
           'shr (catall [(a1 'lsl (n + 1)) (a2 'mov n 1) (a2 'mov (n + 1) 1) (a1 'rol n)])
@@ -328,7 +328,7 @@
           (catall [(a2 'mov 0 an) (a2 'mov dn (bn + 1)) (a2 'mov (dn + 1) 0)])))
    (avr-shiftv op d c)
     (: n (ap d) body (av-sh1 op n) m #body
-       (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (0 - m - 4)]])]))
+       (catall [(a2 'mov 0 (ap c)) (ao 'rjmp [['rel m]]) body (a1 'dec 0) (ao 'brpl [['rel (-m - 4)]])]))
 
    ;; compares: cp and cpc leave Z, C and S for the pair, cmpc's carrying a lower word's on;
    ;; a literal byte by cpi, r1 or r30, as ldi keeps the flags. test the and's against zero
@@ -336,20 +336,20 @@
                       (mn = 'cp && 16 <= n) (ao 'cpi [(aR n) (aK k)])
                       (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 mn n 30)]))
    (avr-cmpw lo a b)
-    (: an (ap a)
+    (ap a @ an
        (reg? b ? (aw-op2 lo 'cpc an (ap b))
           (au16 b @ k (catall [(av-cpb lo an (k & 255))
                                (av-z2? k (k & 255 != 0 && !(lo = 'cp && 16 <= an)) ? (a2 'cpc (an + 1) 30) (av-cpb 'cpc (an + 1) (k >> 8)))]))))
    (avr-test a b)
-    (? (!(reg? b) && (au16 b < 256 || au16 b & 255 = 0))
-        (: k (au16 b) n (ap a + (k < 256 ? 0 1)) (catall [(a2 'mov 30 n) (ao 'andi [(aR 30) (aK (k < 256 ? k (k >> 8)))])]))
+    (!(reg? b) && (au16 b < 256 || au16 b & 255 = 0) ?
+        (: k (au16 b) n (ap a + (k >= 256)) (catall [(a2 'mov 30 n) (ao 'andi [(aR 30) (aK (k < 256 ? k (k >> 8)))])]))
      (catall [(aw-mov 30 (ap a))
              (reg? b ? (aw-op2 'and 'and 30 (ap b)) (catall [(ao 'andi [(aR 30) (aK (au16 b & 255))]) (ao 'andi [(aR 31) (aK (au16 b >> 8))])]))
              (a2 'cp 30 1) (a2 'cpc 31 1)]))
    ;; a condition as [one-branch or two]: (br n) its short branch skipping n bytes when it fails
    av-inv {'eq 'brne 'ne 'breq 'lt 'brge 'ge 'brlt 'below 'brsh 'ae 'brlo 's 'brpl 'ns 'brmi}
    (av-skip cond n)
-    (? (peep av-inv cond ()) (ao (av-inv cond) [['rel n]])
+    (av-inv cond ? (ao (av-inv cond) [['rel n]])
        (cond @ 'gt (catall [(ao 'breq [['rel (n + 2)]]) (ao 'brlt [['rel n]])])
                'above (catall [(ao 'breq [['rel (n + 2)]]) (ao 'brlo [['rel n]])])
                'le (catall [(ao 'breq [['rel 2]]) (ao 'brge [['rel n]])])
@@ -364,19 +364,18 @@
    (av-rel mn label) [(fix 2 'av7 label (av-w mn [['rel 0]]))]
    (av7? v) (-128 <= v <= 126)
    (avr-short ins c rel)
-    (? (<ins = 'jmp) (-4096 <= rel - 2 <= 4094 ? [(fix 2 'av13 (ins 1) (av-w 'rjmp [['rel 0]]))])
+    (<ins @ 'jmp (-4096 <= rel - 2 <= 4094 ? [(fix 2 'av13 (ins 1) (av-w 'rjmp [['rel 0]]))])
        ; out of a branch's reach, the condition skips an rjmp
        (: cond (ins 1) l (ins 2) sk (av-skip cond 2) m #sk
-          (? (peep av-dir cond () && av7? (rel - 2)) (av-rel (av-dir cond) l)
-             (!(peep av-dir cond ()) && av7? (rel - 2) && av7? (rel - 4))
+          (? (av-dir cond && av7? (rel - 2)) (av-rel (av-dir cond) l)
+             (!(av-dir cond) && av7? (rel - 2) && av7? (rel - 4))
               (cond @ 'gt (catall [(ao 'breq [['rel 2]]) (av-rel 'brge l)])
                       'above (catall [(ao 'breq [['rel 2]]) (av-rel 'brsh l)])
                       'le (catall [(av-rel 'breq l) (av-rel 'brlt l)])
-                      'be (catall [(av-rel 'breq l) (av-rel 'brlo l)])
-                      ())
+                      'be (catall [(av-rel 'breq l) (av-rel 'brlo l)]))
              (-4096 <= rel - m - 2 <= 4094) (catall [sk [(fix 2 'av13 l (av-w 'rjmp [['rel 0]]))]])
              ())))
-   (avr-set cond d) (: n (ap d) (catall [(a2 'mov n 1) (a2 'mov (n + 1) 1) (av-skip cond 2) (a1 'inc n)]))
+   (avr-set cond d) (ap d @ n (catall [(a2 'mov n 1) (a2 'mov (n + 1) 1) (av-skip cond 2) (a1 'inc n)]))
    (avr-call label) [(fix 4 'avcall label 0x940e0000)]
    (avr-callr d) (catall [(aw-mov 30 (ap d)) (ao 'icall ())])
    (avr-jmpr d) (catall [(aw-mov 30 (ap d)) (ao 'ijmp ())])
@@ -392,13 +391,13 @@
        (catall [[(fix 2 'avlo8pm label (av-ldiw t)) (fix 2 'avhi8pm label (av-ldiw (t + 1)))] (aw-mov n t)]))
    ;; the pair kit's carry ops: two-byte ops whose carry runs through
    (avr-cy o1 o2 d a b)
-    (? (reg? b) (aw-ncomm o1 o2 d a b)
+    (reg? b ? (aw-ncomm o1 o2 d a b)
        (: dn (ap d) k (au16 b)
           (catall [(aw-mov dn (ap a)) (ab-cy o1 dn (k & 255))
                    (av-z2? k (k & 255 != 0 && !(elem o1 '(sub sbc) && 16 <= dn)) ? (a2 o2 (dn + 1) 30) (ab-cy o2 (dn + 1) (k >> 8)))])))
    ;; a literal byte into a carry op: 0 is r1, subi and sbci from r16, the rest through r30
    (ab-cy o n k)
-    (: oi (o @ 'sub 'subi 'sbc 'sbci _ ())
+    (: oi (o @ 'sub 'subi 'sbc 'sbci)
        (? (k = 0) (a2 o n 1)
           (nom? oi && 16 <= n) (ao oi [(aR n) (aK k)])
           (catall [(ao 'ldi [(aR 30) (aK k)]) (a2 o n 30)])))
@@ -410,7 +409,7 @@
    (av-count c n) (? (n % 256 != 0) (catall [(ao 'ldi [(aR 30) (aK (n % 256))]) (a2 'mov c 30)])
                      (c = 1) ()
                      (a2 'mov c 1))
-   (av-turns c n body) (: t (n % 256 = 0 ? 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
+   (av-turns c n body) (: t (n % 256 @ 0 256 (n % 256)) (catall (map (_ \ av-loop c body) ^(1 + (n - t) // 256))))
    ;; copy: Z the source, X the destination, r1 the count, zero again after. X holds no value
    ;; across a form (moon's pool leaves it out), and lo.l's loisr counts it as written here
    (avr-blkcpy d s n)

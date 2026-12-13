@@ -349,6 +349,41 @@
               pin r 'syms (spread (map (i \ (peep (lay 2) i () @ o (charm? o ? (sy i @ e [<e 2 (e 2) k o (e 5) (e 6)]) (sy i)))) ^(r 'nsym))),
               r))))
 
+   ; riscv: each R_RISCV_ALIGN's worst-case pad cut to what its place needs, as ld relaxes
+   ; it -- a pad cut is laid again, 4-byte nops then a c.nop, the rest deleted; one kept stays. the section is aligned to every pad's
+   ; power, so an offset within it decides. symbols, sizes, relocation sites and a section
+   ; symbol's addends move with the bytes; ALIGN and RELAX go
+   (ld-rvalign r)
+    (: rl (r 'rela) sec (r 'sec) sy (r 'syms) ns (r 'nsym)
+       ts (filter (t \ any (e \ e 1 = 43) (rl t)) (sort (keys rl)))
+       (pow k) ((: (g n) (n > k ? n (g (n * 2)))) 2)
+       ; a section's cuts, [site kept dropped] in the old offsets, and its new bytes
+       (cut t) (: h (sec t) src (r 'src) o0 (h 3)
+                  (go es d acc) (? (atom? es) (rev acc)
+                                   (<es @ [o _ _ k] (: p (o - d) n (pow k) need ((n - p % n) % n)
+                                                       (need <= k ? 0 (scare 'link-rv-align (r 'id)),
+                                                        go >es (d + k - need) ([o need (k - need)] . acc)))))
+                  cs (go (filter (e \ e 1 = 43) (rl t)) 0 ())
+                  (nops m) (catall (map (_ \ [19 0 0 0]) ^(m // 4)) + (m % 4 = 2 ? [1 0] ()))
+                  (lay at cs acc) (? (atom? cs) (rev (snip src (o0 + at) (o0 + h 4) . acc))
+                                     (<cs @ [o kn dr] (lay (o + kn + dr) >cs ((dr = 0 ? snip src (o0 + o) (o0 + o + kn) (nops kn)) . snip src (o0 + at) (o0 + o) . acc))))
+                  [cs (elf-flat (lay 0 cs ()))])
+       cuts (foldl (\ a t (pin a t (cut t))) {} ts)
+       ; an old offset in section t to its new one; within a deleted span, the span's start
+       (mv t o) (foldl (\ a c (c @ [s kn dr] (: e (s + kn) (? (o >= e + dr) (a - dr) (o > e) (a - (o - e)) a)))) o (<(cuts t)))
+       (? (atom? ts) r
+          (: src (r 'src) n0 #src
+             at (foldl (\ a t [(<a + #(cuts t 1)) (pin (a 1) t <a)]) [n0 {}] ts)
+             (fixe e) (e @ [o k x a] (: y (sy x) (y 2 = 3 && elem (y 3) ts && two? a ? [o k x (mv (y 3) a)] e)))
+             nr (foldl (\ a t (pin a t (map (e \ fixe (elem t ts ? (e @ [o k x ad] [(mv t o) k x ad]) e))
+                                             (filter (e \ !(e 1 = 43 || e 1 = 51)) (rl t)))))
+                       {} (keys rl))
+             (pin r 'src (elf-flat (src . map (t \ cuts t 1) ts)),
+              pin r 'sec (spread (map (i \ sec i @ h (elem i ts ? [<h (h 1) (h 2) (at 1 i) #(cuts i 1) (h 5) (h 6) (h 7) (h 8)] h)) ^(r 'shnum))),
+              pin r 'syms (spread (map (i \ sy i @ e (elem (e 3) ts ? (: v (mv (e 3) (e 4)) [<e (e 1) (e 2) (e 3) v (mv (e 3) (e 4 + e 5) - v) (e 6)]) e)) ^ns)),
+              pin r 'rela nr, pin r 'rels (map (p \ <p . nr <p) (r 'rels)),
+              r))))
+
    ; parse one relocatable object (id names it in scares) -> a tablet
    ;   'id 'src            the name and the raw bytes
    ;   'secs               section index -> (lane off size align home), the placed ones
@@ -360,11 +395,11 @@
    ;   'dsecs / 'drelas    a debug section's index -> (name off size align flags), and its relas
    ; layout pins 'base later, section index -> load address; ld-dbg 'dbase, -> its offset
    (ld-read id s mach)
-    (: r (ld-common (ld-obj id s 1)) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
+    (: r (ld-common (ld-obj id s 1) @ o (o 'mach = 243 ? (ld-rvalign o) o)) sec (r 'sec) shnum (r 'shnum) rty (? (r 'class = 64 || elem (r 'mach) ld-rela32) 4 9)
        _ (r 'type = 1 && r 'mach = mach ? 0 (scare 'link-machine id))
        secs {} lanes {} drops {} dsecs {}
        ; 'pic: a mips object laid pic (e_flags bit 1), each function's gp from $t9
-       ob {'id id 'src s 'lanes lanes 'secs secs 'drops drops 'base {} 'mach mach 'dsecs dsecs 'dbase {}
+       ob {'id id 'src (r 'src) 'lanes lanes 'secs secs 'drops drops 'base {} 'mach mach 'dsecs dsecs 'dbase {}
            'pic (mach = 8 && 0 < rle32 (r 'src) 36 & 2)}
        ; droppable: empty, no shf_alloc, a note, or the unwinder's tables. the index is
        ; recorded so a relocation against it is skipped, not scared at.

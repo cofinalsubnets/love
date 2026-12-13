@@ -18,7 +18,7 @@
    ;; a payload piece is a string from `one` or `span`, so `+` joins them
    txjoin (foldl (+) "")
    (txint s)   (foldl (a \ i \ a * 10 + s i - 48) 0 ^#s)
-   (txnum p)   (<p = "-" ? -(txint (txjoin >p)) (txint (txjoin p)))
+   (txnum p)   (<p @ "-" -(txint (txjoin >p)) (txint (txjoin p)))
 
    ;; a token is at least one char, so `many` can't spin on the empty match
    txtsym (pmap (x \ [(name (txjoin x))]) (seq (one txidc?) (span txidc?)))
