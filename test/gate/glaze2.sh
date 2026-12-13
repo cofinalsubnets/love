@@ -14,8 +14,6 @@ cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
 cat test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
 cat test/00-init.l test/glaze2/frame.l test/zz-fin.l > $o/.g2frame.l || exit 1
-# the primitives vlo hands the frame by value
-export G2VOP=1
 cat test/00-init.l test/glaze2/door.l test/zz-fin.l > $o/.g2door.l || exit 1
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
 grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }

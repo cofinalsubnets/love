@@ -35,8 +35,8 @@
      ['global _ v] (ret s tl (konst s v))
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
      ['local b] (ret s tl (rd s b))
-     ['iop _ h as] (h @ ['global n v] (getenv "G2VOP" ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
-     ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 && getenv "G2VOP" ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
+     ['iop _ h as] (h @ ['global n v] (vop s v n h as tl) _ (call s h as tl))
+     ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
      ['if t a e] (lif s t a e tl)
      ['lam _ _ _] (ret s tl (clos s y))
      ['let rows b _] (llet s rows b tl)
@@ -47,7 +47,7 @@
      (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
    (call s h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) (app s f A tl))
    ; a primitive at its arity (a nif ev made an iop, or prel's atom? by its value), for the frame to
-   ; lay inline by its value; G2VOP until the frame takes it
+   ; lay inline by its value
    (vop s v n h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) d (vr 0) (emit s ['vop d v n f A], ret s tl d))
    (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
    (lif s t a e tl) (: c (vr 0) L1 (vr 0)

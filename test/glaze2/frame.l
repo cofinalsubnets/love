@@ -41,7 +41,6 @@
      (nargs = 1 ? (each kinds (x \ test (f x == e x)))
         (each kinds (x \ each kinds (y \ test (f x y == e x y)))),
       test (tc 'n = n0)))
-   _ (test (getenv "G2VOP"))
    _ (:
        _ (whole '(\ a (two? a)) 1 1)     _ (whole '(\ a (atom? a)) 1 1)
        _ (whole '(\ a (cap a)) 1 1)      _ (whole '(\ a (cup a)) 1 1)
