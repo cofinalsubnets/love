@@ -4,12 +4,14 @@
 ; registers at the entry and at each resume label (cdef) and put back at each way out (cuse, then
 ; a ret the tail swaps for a jmpr of tmp once its allocator is done; a la of a label here it swaps
 ; for a lar). the callee-saved registers ride each cdef and cuse, so no allocator takes one
-;   the frame, from Sp up: [x off entry0] the fair record, kept; the own cell; the pool; the
-;   homes; then the captures, the params and the return cell as the caller left them
-;   a call lays [x f charm(bb - entry0) entry0] under Sp and leaves through the resume thread; a
-;   call short of room asks the in-place fair for it first, off the kept record
+;   the frame, from Sp up: entry0, the own cell, the pool, the homes, a tail call's staging and
+;   its width past this frame's arguments; then the captures, the params and the return cell as
+;   the caller left them. a lambda with no call but a tail call has no frame but those last two
+;   a call lays [a1..an f charm(bb - entry0) entry0] under Sp and rides the interpreter's n-ary
+;   apply; no site checks for room, since a return into a native leaves it `room` words. so stage 1
+;   has no reserve of its own, and the every-reserve-misses knob waits for stage 2's allocation
 ;   (frame r o): r vlo's answer; o 'mk a fresh vreg, 'row the target's roles and its 'keep, the callee-saved
-;   registers, 'w the word, 'ro reach's offset in g, 'miss every reserve misses once
+;   registers, 'w the word, 'ro reach's offset in g
 ;   -> 'fs the forms, 'pool what the extras list holds, in order: (k i) vlo's
 ;   constant, (q v) a value, (prim n) a primitive by name, (inner i) an inner lambda; 'ar the arity
 (module 'glaze2
@@ -63,22 +65,41 @@
      (rev (go (rev us) () ())))
    (frame r o) (:
      s {'pool ()}
-     us (catmap (f \ un s f) (r 'fs))
-     hs (homes us)
+     ; one argument is the n-ary form with one
+     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (r 'fs)))
      W (o 'w) mk (o 'mk) row (o 'row) ro (o 'ro)
      Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
      nc (r 'nc) a (nc + r 'np)
-     ; a tail call wider than this frame's own arguments lays its words over the top of the frame: pad
-     pad (foldl (m \ f \ (f @ ['tapn _ xs] (max m (#xs + 1 - a)) _ m)) 0 us)
-     F (5 + #hs + pad)
+     ; a param or a capture stays in its argument slot and a constant in the pool: neither wants a home
+     pm (foldl (m \ f \ (f @ ['param d i] (pin m d (nc + i)) ['cap d i] (pin m d i) _ m)) {} us)
+     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} us)
+     hs (filter (v \ pm v = () && km v = ()) (homes us))
+     ; a leaf makes no call but a tail call: no record, no cell or pool slot, no safepoint, ip kept
+     leaf (!(any (f \ f @ ('apn . _) 1 _ 0) us))
+     ; a frame's first slots: entry0, the own cell, the pool
+     base (leaf ? 0 3)
+     ; a tail call's words [rel v], rel from the frame's top, in the order they are laid; and those
+     ; read from an argument slot an earlier one has overwritten
+     (words f) (f @ ['tapn h xs] (: n #xs (map (z \ [(a - n - 1 + <z) >z]) (zip ^n xs) + [[(a - 1) h]])) _ ())
+     (hzs ws seen) (? (atom? ws) () (: w <ws q (pm (w 1))
+       ((q = () ? () (elem q seen ? [(w 1)] ())) + hzs >ws (<w . seen))))
+     (haz f) (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs (words f) ()))
+     ; the top of the frame: a tail call wider than this frame's arguments lays its words there, a
+     ; tail call with more than three overwritten reads stages them under those
+     wide (foldl (m \ f \ (f @ ['tapn _ xs] (max m (#xs + 1 - a)) _ m)) 0 us)
+     stage (foldl (m \ f \ (#(haz f) @ k (k > 3 ? (max m k) m))) 0 us)
+     F (base + #hs + stage + wide)
      G (mk 0) H (mk 0) S (mk 0) I (mk 0)
      vm {} lm {} ln {'n 0}
      (lab L) (lm L @ () (: n (name "f\(ln 'n)") (pin ln 'n (ln 'n + 1), pin lm L n, n)) n n)
      (new _) (lab (mint 0))
-     (home v) (: i (idx v hs 0) (i < 0 ? () (W * (5 + i))))
+     (home v) (: i (idx v hs 0) (i < 0 ? () (W * (base + i))))
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
+     (walk p) (: t (mk 0) [t ([(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)])] + map (_ \ ['ld t t (2 * W)]) ^p + [['ld t t W]])])
      ; a read: [the vreg, the forms before]; a write: [the vreg, the forms after]
-     (use v) (home v @ () [(reg v) ()] off (: t (mk 0) [t [['ld t S off]]]))
+     (use v) (? (pm v != ()) (: t (mk 0) [t [['ld t S (W * (F + pm v))]]])
+                (km v != ()) (walk (km v))
+                (home v @ () [(reg v) ()] off (: t (mk 0) [t [['ld t S off]]])))
      (def v) (home v @ () [(reg v) ()] off (: t (mk 0) [t [['st S off t]]]))
      marks ([Gr Ir Hr Sr] + row 'keep)
      take [('cdef . marks) ['mov G Gr] ['mov H Hr] ['mov S Sr]]
@@ -86,39 +107,26 @@
      (leave ip sp) (: t (mk 0)
        [['ld t ip 0] ['mov Sr sp] ['mov Hr H] ['mov Gr G] ['mov Ir ip] ['mov Tr t] ('cuse . Tr . marks) '(ret)])
      (rise n) (n = 0 ? [S ()] (: t (mk 0) [t [['add t S (W * n)]]]))
-     ; charm(L - entry0) into b, entry0 into e, off the kept record
-     (off b e L) [['la b L] ['ld e S (2 * W)] ['sub b b e] ['add b b b] ['add b b 1]]
-     ; the stubs, one a blob: a site leaves its resume label in B and jumps. door asks the in-place
-     ; fair for the largest record; (out n) lays the record's tail and leaves by the n-ary row, 1 the resume thread
-     B (mk 0) st {'door 0 'outs ()}
-     need (foldl (m \ f \ (f @ ['apn _ _ xs] (max m (#xs + 3)) _ m)) 4 us)
-     (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 2) + k))]]])
+     ; a call lays [a1..an f] under Sp, leaves its resume label in B and jumps to the blob's stub for
+     ; n, which lays charm(B - entry0) and entry0 over them and leaves by the n-ary row. no site checks
+     ; for room: a return into a native leaves it `room` words, and the entry asks for them
+     room 16
+     B (mk 0) st {'outs ()}
+     (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 1) + k))]]])
      (outl n) (name "out\(n)")
-     (out n) (: b (mk 0) e (mk 0) sp (mk 0) k (n = 1 ? 4 (n + 3))
-       ipf (n = 1 ? (: ip (mk 0) [ip [['ld ip G (ro + 8 * W)]]]) (rowat n 0))
-       ([['label (outl n)] ['ld e S (2 * W)] ['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
-        + <>ipf + [['add sp S (0 - W * k)]] + leave <ipf sp))
-     doorfs (: t (mk 0) b (mk 0) e (mk 0) ip (mk 0)
-       ([['label 'door] ['li t (2 * need + 1)] ['st S 0 t] ['ld e S (2 * W)] ['sub b B e] ['add b b b] ['add b b 1] ['st S W b]
-         ['ld ip G (ro + 12 * W)] ['add ip ip (2 * W)]] + leave ip S))
-     ; a call's room: the check, its miss cold, and under 'miss the door once first
-     (room k) (: Lc (new 0) Lm (new 0) Lr (new 0) t (mk 0)
-       _ (pin st 'door 1)
-       _ (pin cold 'fs (cold 'fs + [['label Lm] ['la B Lr] ['jmp 'door] ['label Lr]] + take + [['jmp Lc]]))
-       ((o 'miss ? (: Ld (new 0) ([['la B Ld] ['jmp 'door] ['label Ld]] + take)) ())
-        + [['label Lc] ['lea t H (k * W)] ['cmp S t] ['br 'below Lm]]))
+     (out n) (: b (mk 0) e (mk 0) sp (mk 0)
+       ([['label (outl n)] ['ld e S 0] ['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
+        + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp))))
      ; out by stub n, back at the answer in d
      (call n d) (: Lb (new 0) v (mk 0)
        _ (elem n (st 'outs) ? 0 (pin st 'outs (n . st 'outs)))
        ([['la B Lb] ['jmp (outl n)] ['label Lb]] + take + [['ld v S 0] ['add S S W]]
         + (def d @ [x post] (['mov x v] . post))))
-     cold {'fs ()}
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
-       ['param d i] (def d @ [x post] (['ld x S (W * (F + nc + i))] . post))
-       ['cap d i] (def d @ [x post] (['ld x S (W * (F + i))] . post))
-       ['konst d p] (def d @ [x post] (: t (mk 0)
-         ([['ld t S (4 * W)]] + map (_ \ ['ld t t (2 * W)]) ^p + [['ld x t W]] + post)))
+       ['param _ _] ()
+       ['cap _ _] ()
+       ['konst _ _] ()
        ['mov d y] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u]] + post)))
        ['dec d y] (use y @ [u pre] (def d @ [x post] (pre + [['add x u -1]] + post)))
        ['cmp y k] (use y @ [u pre] (pre + [['cmp u k]]))
@@ -126,36 +134,33 @@
        ['jmp L] [['jmp (lab L)]]
        ['label L] [['label (lab L)]]
        ['ret y] (use y @ [u pre] (rise F @ [sp fs] (: ip (mk 0)
-         (pre + [['st S (W * F) u] ['ld ip S (3 * W)] ['add ip ip (2 * W)]] + fs + leave ip sp))))
-       ; a tail call: a cell is entered on [x ret]; a number rides the drive over [x f ret]
-       ['tap h y] (use h @ [fh pf] (use y @ [u pu] (: t (mk 0) k (mk 0) ip (mk 0) Lo (new 0) top (F + a)
-         (pf + pu + [['li k 1] ['mov t fh] ['and t t k] ['cmp t 0] ['br 'ne Lo] ['st S (W * (top - 1)) u]]
-          + (rise (top - 1) @ [sp fs] (fs + leave fh sp))
-          + [['label Lo] ['st S (W * (top - 2)) u] ['st S (W * (top - 1)) fh] ['ld ip G (ro + 7 * W)]]
-          + (rise (top - 2) @ [sp fs] (fs + leave ip sp))))))
-       ['ap d h y] (room 4 + (use h @ [fh pf] (use y @ [u pu] (pf + pu + [['st S (-4 * W) u] ['st S (-3 * W) fh]]))) + call 1 d)
+         (pre + [['st S (W * F) u] (leaf ? ['add ip I (2 * W)] ['ld ip S W])] + (leaf ? () [['add ip ip (2 * W)]])
+          + fs + leave ip sp))))
        ; n arguments at once: [a1..an f off entry0] and the interpreter's own n-ary apply
        ['apn d h ys] (: n #ys
-         (room (n + 3)
-          + catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys)
+         (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys)
           + (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
           + call n d))
-       ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped
-       ['tapn h ys] (: n #ys lo (F + a - n - 1)
-         (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (lo + <z)) u]]))) (zip ^n ys)
-          + (use h @ [fh pf] (pf + [['st S (W * (lo + n)) fh]]))
-          + (rowat n 3 @ [ip fi] (rise lo @ [sp fs] (fi + fs + leave ip sp)))))
+       ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
+       ; word overwrites is taken first, to a register, or past three of them to the staging slots
+       ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
+         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
+         pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
+         (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
+         (pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+          + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
      body (catmap em us)
      t (mk 0) z (mk 0) e (mk 0) p (mk 0) q (mk 0)
-     pro ([['label 'entry0]] + take + [['mov I Ir] ['lea t H (W * F)] ['cmp S t] ['br 'below 'twin]
-           ['add S S (0 - W * F)] ['li z 1]]
-          + map (i \ ['st S (W * i) z]) (les ^F '(2 3 4))
-          + [['la e 'entry0] ['st S (2 * W) e] ['st S (3 * W) I] ['ld p I (4 * W)] ['st S (4 * W) p]])
+     ; a leaf's slots hold nothing a collection could meet; a frame's are charms until written
+     pro ([['label 'entry0]] + take + [['mov I Ir]]
+          + (F = 0 ? () [['lea t H (W * (F + (leaf ? 0 room)))] ['cmp S t] ['br 'below 'twin] ['add S S (0 - W * F)]])
+          + (leaf ? () ((F > 3 ? [['li z 1]] ()) + map (i \ ['st S (W * i) z]) (les ^F '(0 1 2))
+                        + [['la e 'entry0] ['st S 0 e] ['st S W I] ['ld p I (4 * W)] ['st S (2 * W) p]])))
      ; short of room at the entry: the twin on the entry frame, past its cur pair when it has one
-     twin ([['label 'twin] ['ld q I W]] + (a = 1 ? () [['add q q (2 * W)]]) + leave q S)
+     twin (F = 0 ? () ([['label 'twin] ['ld q I W]] + (a = 1 ? () [['add q q (2 * W)]]) + leave q S))
      _ (a < 1 ? (scare 'frame-arity a) 0)
-     stubs ((st 'door ? doorfs ()) + catmap out (st 'outs))
-     {'fs (pro + body + cold 'fs + stubs + twin) 'pool (s 'pool) 'ar a 'slots F})
+     stubs (catmap out (st 'outs))
+     {'fs (pro + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F})
    frame))
 )

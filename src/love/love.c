@@ -296,6 +296,7 @@ int love_once(void) {
 
 // a new core's budget: a seat that knows its ram says so before it wakes or bakes
 uintptr_t love_budget_boot = love_budget;
+uintptr_t love_g2_room = callout_room * sizeof(word);
 struct g *ini(void) {
  if (!love_once()) return encode(NULL, status_scare);
  uintptr_t const len0 = love_minor0;
