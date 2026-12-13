@@ -3,6 +3,7 @@
 ; as its twin; its inner lambdas likewise, each over a twin of its own. a letrec hole (no capset
 ; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
+; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core
 (module 'glaze2
 (: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'inner 0 'sib 0 'gimp 0 'gfwd 0 'gin 0 'bad 0 'spill 0 'scare 0 'busy 0}
@@ -67,15 +68,17 @@
         (sib c) (: n (sp c) cl (filter (p \ two? p && <p == n) lams)
           (? (cbkind c != 'fn || #cl != 1) ()
              (: ns >(peep ><cl 0 [0]) f ['apx 0 ['const cofe] [['const ><cl]]]
-                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 0 f (map (m \ ['local (gfind (b \ sp b == m) bs)]) ns)])]] ()))))
+                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 0 f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]] ()))))
         bs (map bnd is)
         ms (filter (c \ cbkind c != 'glob && !(any (== (sp c)) is)) cs)
         rs (map sib ms)
         (any (== ()) rs ? () ['lam ps bs (ms == () ? b ['let (map (r \ <r) rs) b 0])])))
    (cofe x) <(peep x 0 0)
+   ; a cell's import is its box: the binder read plain, by the box's mint
+   (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
-   (g2hook e s rt lams) (? (g2st 'busy) e
-     (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (lay y e))))))
+   (g2hook e s rt lams) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
+     (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
+        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y0 (gimp? y0 is ? (bump 'gimp 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
