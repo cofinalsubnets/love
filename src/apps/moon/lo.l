@@ -2237,7 +2237,7 @@
    ; an indirect call through a park its sibcall jumps by: x64's r11, caller-saved and no arg's
    (locr g r) ((x64? g ? 'r10 (pkr g)) @ p [['mov p r] ['callr p]])
    ; an aggregate the SysV rules carry by value: classed in eightbytes, or the memory class
-   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || lo16? g ty || aa32? g || rvref? g ty))
+   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || lo16? g ty || aa32? g || rvref? g ty || mp? g))
    ; a 16-aligned aggregate: x64's, i386's, a64's, riscv's and wasm's lanes take it whole; AAPCS32
    ; takes any, its alignment capped at 8
    (lo16? g ty) (asalign g ty = 16 && (x64? g || ia32? g || a64? g || rv64? g))
