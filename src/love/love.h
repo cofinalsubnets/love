@@ -971,6 +971,7 @@ static love_inline flo_t twin_im(word x) { return ((struct twin*) x)->dim; }
 static love_inline void twin_set(struct twin *v, flo_t re, flo_t im) {
  v->dre = re, v->dim = im; }
 static love_inline word mk_twin(word **hpp, flo_t re, flo_t im) {
+ if (re != re || im != im) return ZeroPoint;   // a NaN part collapses, as mk_gem's
  struct twin *v = (struct twin*) *hpp;
  *hpp += twin_req;
  v->ap = lvm_twinbox;

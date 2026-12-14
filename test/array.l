@@ -235,3 +235,22 @@
          (all id (@(0 1) = (z = m + 0.0))) (all id (@(1 1) = (z >= m + 0.0))) !(elem z [f])
          (all id (@(1) = (fb = b))) (all id (@(1) = (fb < b + 1))) (all id (@(0) = (fb = b + 1)))
          (all id (@(1 1) = (z < 1 / 0.0)))))
+
+; a net is a star: an undefined element nets 0, and so does an undefined total; a product keeps
+; IEEE, amax and amin skip an undefined element, and a twin with an undefined part is ()
+(: i (1 / 0) d (@(i) - @(i)) u (@(i 1.0) + @((0 - i) 1.0)) w @(i (0 - i)) c (d * (0 ~ 1))
+   (test (0 = +d) (2.0 = +u) (0 = +w) (0 = +[d]) (star? +d) (star? +w) (star? +c)
+         (?w = ?(+w)) (0 = ?w) (0 = $w) (0 = ceil w) (0 = re +c) (0 = im +c)
+         (() = *d) (() = *@(i 0.0)) (i = *@(i 2.0))
+         (3.0 = amax (@(i 1.0 3.0) - @(i 0.0 0.0))) (2.0 = amin (@(i 2.0) - @(i 0.0)))
+         (() = amax d) (() = amin d) (() = (i ~ 0) - (i ~ 0)) (() = (i ~ 1) * 0)
+         (0 = +@("a" i (0 - i))) (0 = +@("a" (i ~ 0) ((0 - i) ~ 0))) (0 = +(@(i (0 - i)) * @(@(1) @(1))))
+         (all id (map (x \ star? (net x)) [5 (2 ** 100) (1 /// 3) 1.5 i (1 ~ 2) () 'a "ab" [1 2] [[1 2] [3]]
+           [i (0 - i)] [[i] [(0 - i)]] @(1 2) w d c @("a" 1) @("a" i (0 - i)) @("a" (i ~ 0) ((0 - i) ~ 0))
+           ((i ~ 0) + ((0 - i) ~ 0)) {'a 1} (x \ x) [(2 ** 1023.0) (2 ** 1023.0)] [1 (1 /// 3) 0.5 (1 ~ 1)]
+           (@(i (0 - i)) * @(@(1) @(1)))]))))
+
+; an int tray's sum is exact, as a list's: past the fixnums, past the word, and back again
+(: w (word ? (62 2) (30 2)) m (w + (w - 1)) x (0 - w - w)
+   (test (w = +@((w - 1) 1)) (2 * m = +@(m m)) (2 * x = +@(x x)) (m = +@(m 1 -1)) (x = +@(x -1 1))
+         (0 = +@(m m (0 - m) (0 - m))) (+[m m 5 x] = +@(m m 5 x))))
