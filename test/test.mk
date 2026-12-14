@@ -1175,6 +1175,8 @@ test_wgetnet: host
 	@cat test/00-init.l test/host/wgetnet.l | $(gsh) test/gate/run.sh wgetnet "$m" "wgetnet: ok"
 
 test_kverb: host
+	@echo TEST test/gate/listhdr.sh "(the kernel's file lists follow the file list, not the Makefile)"
+	@sh test/gate/listhdr.sh "$(MAKE)"
 	@$(MAKE) -s $(k_elf)
 	@echo TEST love seed kernel "(the transpose; byte-identical to make's)"
 	@rm -rf $(ko)/.kverb
