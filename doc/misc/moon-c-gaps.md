@@ -43,15 +43,13 @@ What stands between here and freestanding C11:
 | construct | probe and message |
 |---|---|
 | `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
-| a struct of long doubles on wasm | `struct { long double a; }` by value (`no function of this signature`) and by `va_arg` (`no va_arg of this type`). x64, i386, a64 (an HFA in q registers) and rv64 take both, held to gcc and clang by test_abi* |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
-| a by-value struct aligned past 16 | `__attribute__((aligned(32)))` as an argument, on every target: `no function of this signature`. aligned(16) is taken on x64, i386, a64 and rv64 (held by test_abi*), refused on wasm and t32 |
-| `va_arg` of a struct aligned past 8 | x64 past 16, and wasm's aligned(16): `no va_arg of this type`. the rest take it; past 16 bytes a64 and rv64 read it by reference |
+| a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
 
