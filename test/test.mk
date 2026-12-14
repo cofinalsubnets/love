@@ -221,6 +221,7 @@ hostnif_tests += test/host/wchisp.l   # wch's usb isp: a flash session's bulk re
 hostnif_tests += test/host/edln.l   # lush's tab on a pty: keys typed, a quay screen's cells read
 hostnif_tests += test/host/avrprog.l   # the avr programmer against bootloaders played on a pty
 hostnif_tests += test/host/halfkay.l   # halfkay's reports to the byte, and its device argument
+hostnif_tests += test/host/heed.l   # heed: a port's input or a deadline, whichever first, alone and beside a peer
 # hostnif_j gates at once, longest first, a log shown only on failure; a parent's jobserver wins
 hostnif_j = 4
 hostnif_first = test/host/sh.l test/host/bee.l test/host/cook.l test/host/beeq.l test/host/court.l
