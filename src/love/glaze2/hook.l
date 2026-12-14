@@ -3,7 +3,8 @@
 ; as its twin; its inner lambdas likewise, each over a twin of its own. a letrec hole (no capset
 ; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
-; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core
+; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core;
+; G2WHY says each decline before lay, with its surface
 (module 'glaze2
 (: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
@@ -91,16 +92,20 @@
    (has x) (? (x == miss) 1 (two? x) (has <x || has >x) 0)
    ; a global let's function row ev reads off its cell, as a sibling's: its name may hold another
    ; module's, so the name stands only when it holds the row's own. a row ev neither folded nor
-   ; built a cell for it reads by name; one whose cell captures declines (miss)
-   (cellrows y lams gz) (? (atom? y) y
+   ; built a cell for it reads by name; one whose cell captures takes the caller's imports, else declines (miss)
+   (cellrows y lams gz bs) (? (atom? y) y
      (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)  v (gz n)
                        (? (cbkind b != 'glob) y
                           (#cl = 1 && >(peep ><cl 0 [0]) == ())
                             (v != miss && v == cofe ><cl ? y (cofer ><cl))
                           (v == miss && cl == ()) y
-                          miss))
+                          ; a sibling row ev calls off its cell with the imports the caller carries
+                          (#cl = 1 && v == miss) (: as (map (m \ gfind (c \ cbname c == m) bs @ () (gz m @ k (k == miss ? miss ['const k])) c ['local c]) >(peep ><cl 0 [0]))
+                                                   (any (== miss) as ? (getenv "G2WHY" ? (say err ("why-imp " + show n + " " + show >(peep ><cl 0 [0]) + " in " + show (map cbname bs) + "\n"), miss) miss) ['apx 0 (cofer ><cl) as]))
+                          (getenv "G2WHY" ? (say err ("why-row " + show n + " cells " + show #cl + "\n"), miss) miss)))
+          ['lam ps cs z] ['lam ps cs (cellrows z lams gz (ps + cs))]
           ['const _] y  ['quote _] y
-          _ (map (z \ cellrows z lams gz) y)))
+          _ (map (z \ cellrows z lams gz bs) y)))
    (sub m y) (? (tablet? y) (gfind (p \ <p == y) m @ () y p (p 1))
                 (atom? y) y
                 (<y == 'const || <y == 'quote) y
@@ -123,8 +128,10 @@
    ; a cell's import is its box: the binder read plain, by the box's mint
    (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
+   ; a decline counted, and under G2WHY said with the surface it turned away
+   (why k s) (bump k 1, getenv "G2WHY" ? (say err ("why " + show k + " " + snip (show s) 0 200 + "\n")) 0)
    (g2hook e s rt lams inl) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (bump 'nocore 1, e) [y1 is] (fvlam y1 @ () (bump 'gin 1, e) y3 (inners y3 rt inl @ () (bump 'ihole 1, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz) (has y0 ? (bump 'shadow 1, e) (rerow y0 is lams @ () (bump 'sib 1, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
+        n (trap (_ \ (core s rt @ () (why 'nocore s, e) [y1 is] (fvlam y1 @ () (why 'gin s, e) y3 (inners y3 rt inl @ () (why 'ihole s, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz ()) (has y0 ? (why 'shadow s, e) (rerow y0 is lams @ () (why 'sib s, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + show (g2st 'lam) + " " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
