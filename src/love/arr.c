@@ -820,7 +820,12 @@ struct g *ored(struct g *g, int kind) {
  int aop = kind == 0 ? vop_add : vop_mul;
  if (!ok(g = push(g, 1, init))) return g;                 // sp[0]=acc, sp[1]=array
  for (uintptr_t i = 0; i < n; i++) {
-  word e = tray_get_obj(tray(g->sp[1]), i);
+  struct tray *t = tray(g->sp[1]); word e;
+  if (t->type == love_O) e = tray_get_obj(t, i);
+  else {                                                     // an int tray's product past the word
+   intptr_t z = ((intptr_t*) tray_data(t))[i];
+   if (z >= mincharm && z <= maxcharm) e = putcharm(z);
+   else { if (!ok(g = have(g, wbig_req))) return g; e = mk_wbig(&g->hp, z); } }
   word acc = obin_elem(&g, aop, g->sp[0], e);
   if (!ok(g)) return g;
   g->sp[0] = acc; }

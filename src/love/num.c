@@ -860,6 +860,12 @@ static struct cnet net_csum(flo_t const *d, uintptr_t n) {
   s.re += a, s.im += b;
   if (s.re != s.re || s.im != s.im) s.re = s.im = 0; }
  return s; }
+// an int tray's product in a word, or of when it leaves one
+struct zprod { intptr_t v; bool of; };
+static love_noinline struct zprod zprod(intptr_t const *p, uintptr_t n) {
+ struct zprod z = { 1, false };
+ for (uintptr_t i = 0; i < n && !z.of; i++) z.of = __builtin_mul_overflow(z.v, p[i], &z.v);
+ return z; }
 // an int tray's exact sum, two words of two's complement, a bignum past one
 #define dsum_req b2w(sizeof(struct big) + 2 * sizeof(word))
 static love_noinline word dsum_num(word **hp, uintptr_t lo, intptr_t hi) {
@@ -939,11 +945,10 @@ lvm(lvm_aprod) {
   for (; i + 4 <= n; i += 4) a0*=tray_get_flo(v,i), a1*=tray_get_flo(v,i+1), a2*=tray_get_flo(v,i+2), a3*=tray_get_flo(v,i+3);
   for (; i < n; i++) a0 *= tray_get_flo(v, i);
   emit_gem(_res, (a0*a1)*(a2*a3)); }
- else {                                         // modular
-  uintptr_t a0=1,a1=1,a2=1,a3=1, i = 0;
-  for (; i + 4 <= n; i += 4) a0*=(uintptr_t)tray_get_int(v,i), a1*=(uintptr_t)tray_get_int(v,i+1), a2*=(uintptr_t)tray_get_int(v,i+2), a3*=(uintptr_t)tray_get_int(v,i+3);
-  for (; i < n; i++) a0 *= (uintptr_t) tray_get_int(v, i);
-  emit_int(_res, (intptr_t) ((a0*a1)*(a2*a3))); }
+ else {                                         // exact: past the word, ored's bignums
+  struct zprod z = zprod(tray_data(v), n);
+  if (z.of) LvmResume(g, ored, 1)
+  emit_int(_res, z.v); }
  love_musttail return Answer(_res); }
 
 // kind 2 max, 3 min, as ored; empty -> ()

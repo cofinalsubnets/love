@@ -182,7 +182,7 @@
 (test (fz-all fz-rows))
 
 ; ---- net is a star: a seeded generator of every kind, nested; a failure prints its seed and a
-; shrunk recipe. the oracle leg holds a tray's net to the net of its values as a list
+; shrunk recipe. the oracle leg holds a tray's net, and an int tray's product, to its list's
 (: fzn-i (1 / 0)
    fzn-w (word ? (62 2) (30 2))
    fzn-zs [0 1 -1 7 -12 (fzn-w - 1) fzn-w (0 - fzn-w) (fzn-w + (fzn-w - 1)) (0 - fzn-w - fzn-w)]
@@ -233,8 +233,10 @@
             (top-tray sh vs)))
    ; the same number either way: across a twin and a real, re and im
    (fzn-same a b) (a = b || ((twin? a || twin? b) && re a = re b && im a = im b))
+   ; an int tray's product is its list's too: a float one keeps IEEE
    (fzn-bad r) (: x (fzn-build r) n (net x)
-                 (!(star? n) || ((<r = 2) && !(fzn-same n (net (map fzn-build >>>r))))))
+                 (!(star? n) || ((<r = 2) && (: l (map fzn-build >>>r)
+                                                (!(fzn-same n (net l)) || ((<>r = 0) && !(prod x = prod l)))))))
    (fzn-drop l k) (k < 1 ? >l (. <l (fzn-drop >l (k - 1))))
    ; smaller recipes: a part, or one part fewer (a tray then rank 1)
    (fzn-cands r)

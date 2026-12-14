@@ -250,7 +250,9 @@
            ((i ~ 0) + ((0 - i) ~ 0)) {'a 1} (x \ x) [(2 ** 1023.0) (2 ** 1023.0)] [1 (1 /// 3) 0.5 (1 ~ 1)]
            (@(i (0 - i)) * @(@(1) @(1)))]))))
 
-; an int tray's sum is exact, as a list's: past the fixnums, past the word, and back again
+; an int tray's sum and product are exact, as a list's: past the fixnums, past the word, and back
 (: w (word ? (62 2) (30 2)) m (w + (w - 1)) x (0 - w - w)
    (test (w = +@((w - 1) 1)) (2 * m = +@(m m)) (2 * x = +@(x x)) (m = +@(m 1 -1)) (x = +@(x -1 1))
-         (0 = +@(m m (0 - m) (0 - m))) (+[m m 5 x] = +@(m m 5 x))))
+         (0 = +@(m m (0 - m) (0 - m))) (+[m m 5 x] = +@(m m 5 x))
+         (4 * w = *@(w 4)) (m * m = *@(m m)) (0 - x = *@(x -1)) (w - 1 = *@((w - 1) 1))
+         (0 = *@(m m 0)) (*[x 3 -5] = *@(x 3 -5)) (*[2 w w] = *@(2 w w))))
