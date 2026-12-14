@@ -36,6 +36,7 @@
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
      ['local b] (ret s tl (rd s b))
      ['iop _ h as] (h @ ['global n v] (vop s v n h as tl) _ (call s h as tl))
+     ['apx _ ['apx _ h a0] as] (lw s ['apx 0 h (a0 + as)] tl)   ; ((f a..) b..) is (f a.. b..): one call, no partial
      ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
      ['if t a e] (lif s t a e tl)
      ['lam _ _ _] (ret s tl (clos s y))
