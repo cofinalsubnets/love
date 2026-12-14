@@ -22,11 +22,12 @@
      _ (al == 'bad || al == 'back ? (scare 'frame-ra al) 0)
      ; tail A answers 'spill where the allocator ran out: a native has no machine frame
      _ (al == 'spill ? (scare 'frame-spill y) 0)
-     ; tail B's bound on a form's bytes is never under what the assembler lays for it alone
+     ; where a row lays branches short, tail B's bound on a form's bytes is never under what the
+     ; assembler lays for it alone
      (alone f) (f @ ['br _ L] [f ['label L]] ['jmp L] [f ['label L]] ['la _ L] [f ['label L]] _ [f])
      (fits f) (<f == 'label || <f == 'br8 || <f == 'jmp8 ? 1
                 (#((cite 'glaze 'asmt) tgt (swap (row 'tmp) (alone f))) <= (G2 'g2ub) f))
-     _ (lin ? (each al (f \ (fits f ? 0 (test (['over f] = 0))))) 0)
+     _ (lin && row 'near != () ? (each al (f \ (fits f ? 0 (test (['over f] = 0))))) 0)
      by ((cite 'glaze 'asmt) tgt (swap (row 'tmp) al))
      ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n)
                       ['inner i] (inst (r 'l i) 0) _ (scare 'frame-pool p)) (fr 'pool))
