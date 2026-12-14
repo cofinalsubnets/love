@@ -131,17 +131,24 @@
                                      (: e (r 3 + re * k)
                                         (go (k - 1) ([(f e ro) (f e rk) (f e rs) (? (two? ad) (f e ad @ v (<>ad = 4 && 2147483647 < v ? (v - 4294967296) (s64 v))))] . acc))))
                        (go (j - 1) ()))
+       ; ..whether their offsets ascend, which ELF does not promise (gas lays some of libgcc's out of order)
+       (ents-up? r n) (: (go k p) (? (k >= n) 1 (f (r 3 + re * k) ro @ o (o < p ? 0 (go (k + 1) o)))) (go 0 0))
        _ (? rels? (each ^shnum (i \ (: r (sec i)
                                        (? (r 1 != rty) 0
                                           (: _ (r 6 = re ? 0 (scare 'link-entsize <r))
-                                             (? (rels? = 2 && !mrel) (pin (ob 'relz) (r 8) (q \ (? (q = ()) (r 4 // re) (ents r <q (q 1)))))
-                                                (: es (ents r 0 (r 4 // re)) (pin (ob 'rela) (r 8) es, pin ob 'rels ((r 8 . es) . ob 'rels)))))))))
+                                             ; read lazily at scale while they ascend, else whole and sorted; o32's
+                                             ; stay in file order for ld-mreladd, which answers them by offset
+                                             (? (rels? = 2 && !mrel && ents-up? r (r 4 // re)) (pin (ob 'relz) (r 8) (q \ (? (q = ()) (r 4 // re) (ents r <q (q 1)))))
+                                                (: es (ents r 0 (r 4 // re) @ l (mrel ? l (ld-asc l))) (pin (ob 'rela) (r 8) es, pin ob 'rels ((r 8 . es) . ob 'rels)))))))))
             0)
        _ (pin ob 'rels (rev (ob 'rels)))
        _ (mrel ? (pin ob 'rels (map (p \ (: es (ld-mreladd s (sec <p 3) >p (ob 'syms)) (pin (ob 'rela) <p es, <p . es)))
                                    (ob 'rels))))
        ob)
 
+   ; relocations by offset: kept as they are when they ascend, else sorted with ties in input order
+   (ld-asc es) (ld-up? es ? es (map (x \ x 2) (sort (rev <(foldl (t \ e \ (t @ [acc i] [([<e i e] . acc) (i + 1)])) [() 0] es)))))
+   (ld-up? es) (? (atom? es || atom? >es) 1 (<<es <= <<>es) (ld-up? >es) 0)
    ; section si's relocations, decoded afresh under 'relz; the target sections that have them
    (ld-relas ob si) (: z (peep (peep ob 'relz {}) si ()) (? (z = ()) (peep (ob 'rela) si ()) (z [0 (z ())])))
    (ld-reltgs ob) (keys (ob 'rela) + keys (peep ob 'relz {}))
@@ -906,7 +913,7 @@
                 ((wd & 4290774015) | (((v >> sh) & 4095) << 10)))))
 
    ; patch one object's one section: its bytes as text snips + byte lists, each relocation's
-   ; field spliced in. entries must ascend by offset. cx: (glo n0 n1 r0 r1 relbox rv arm? be
+   ; field spliced in. entries ascend by offset, as the reader sorts them. cx: (glo n0 n1 r0 r1 relbox rv arm? be
    ; xt tp), the symbol book, the brackets, the -pie/-shared site box, the riscv flag, the arm
    ; flag ('i386 for EM_386), the backend fields re-encode through, the named-lane extents,
    ; the thread pointer's address beside the template (x64's variant II ends the block at it,
