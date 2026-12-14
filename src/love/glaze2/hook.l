@@ -79,7 +79,7 @@
                   (q == miss ? miss (find (c \ <c == <q) cls)))
      (go env fm y) (? (atom? y) y (y @
        ['const _] y  ['quote _] y  ['fold _ _] y  ['global _ _] y  ['late _] y
-       ['local b] (gfind (p \ <p == b) fm @ () y p (: c >p (c == miss ? miss (mk env ['apx 0 ['const cofe] [['const c]]] >(peep c 0 [0])))))
+       ['local b] (gfind (p \ <p == b) fm @ () y p (: c >p (c == miss ? miss (mk env (cofer c) >(peep c 0 [0])))))
        ['lam _ _ _] (: k (gfind (p \ >p == y) cks) r (k == () ? () (gfind (x \ two? x && x 1 == <k) inl))
                       (r == () ? y (mk env ['const <(r 2)] >(r 2))))
        ['let rows b bl] (: bs (map cap rows) env2 (bs + env)
@@ -96,7 +96,7 @@
      (y @ ['local b] (: n (cbname b) cl (filter (p \ two? p && <p == n) lams)  v (gz n)
                        (? (cbkind b != 'glob) y
                           (#cl = 1 && >(peep ><cl 0 [0]) == ())
-                            (v != miss && v == cofe ><cl ? y ['apx 0 ['const cofe] [['const ><cl]]])
+                            (v != miss && v == cofe ><cl ? y (cofer ><cl))
                           (v == miss && cl == ()) y
                           miss))
           ['const _] y  ['quote _] y
@@ -111,13 +111,15 @@
      (: (bnd n) (gfind (c \ sp c == n) cs @ () {'m (mint 0) 'n n 's n 'k 'par} c c)
         (sib c) (: n (sp c) cl (filter (p \ two? p && <p == n) lams)
           (? (cbkind c != 'fn || #cl != 1) ()
-             (: ns >(peep ><cl 0 [0]) f ['apx 0 ['const cofe] [['const ><cl]]]
+             (: ns >(peep ><cl 0 [0]) f (cofer ><cl)
                 (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 0 f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]] ()))))
         bs (map bnd is)
         ms (filter (c \ cbkind c != 'glob && !(any (== (sp c)) is)) cs)
         rs (map sib ms)
         (any (== ()) rs ? () ['lam ps bs (ms == () ? b ['let (map (r \ <r) rs) b 0])])))
    (cofe x) <(peep x 0 0)
+   ; a sibling's entry, a constant once its cell is filled, as ev's own sites are patched; else read at each call
+   (cofer c) (cofe c @ 0 ['apx 0 ['const cofe] [['const c]]] f ['const f])
    ; a cell's import is its box: the binder read plain, by the box's mint
    (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
