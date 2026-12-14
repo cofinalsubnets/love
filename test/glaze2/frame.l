@@ -34,7 +34,7 @@
      ; a frame that calls out lays a resume address
      ; ..and its short and long branches, counted
      [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))
-      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al)])
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
@@ -87,6 +87,17 @@
             (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
                     xs [(1 /// 3) (0 ~ 2) (mx * 4) (0 - mx * 4) @(6 -3) 1.5 '(1 2 3) '(1 2 3 4) '(1 2 3 4 5) (. 1 (. 2 3)) (. 1 'z) (jot 100000) 3 -8 'z ()]
                     (each xs (x \ each xs (y \ test (res f x y = res e x y)))))))
+       ; a frame laid late: a call's slow arm with no home written, some, all; in one arm after a
+       ; home written only in the other; the same arm met again; a frame wider than a call's room
+       ; whose only call is its last; each laid late, and beside the interpreter, its scare too
+       _ (each '((: x (. a b) y (. b a) z (+ a b) (. x (. y z)))
+                 (? (< a 0) (: x (. a a) (. x (+ a b))) (+ b a))
+                 (: s (+ a b) t (+ s b) u (+ t a) (. s (. t u)))
+                 (: x (. a b) (? (= a b) (. x (+ a 1)) (: y (. b x) (. y (- a b)))))
+                 (: x (? (two? a) (. (cap a) b) b) y (+ b 1) (. x y))
+                 (? a (: x (. a b) (? b (. x (+ a b)) x)) (. b a))
+                 (: c0 (. a b) c1 (. c0 b) c2 (. c1 b) c3 (. c2 b) c4 (. c3 b) c5 (. c4 b) c6 (. c5 b) c7 (. c6 b) c8 (. c7 b) c9 (. c8 b) c10 (. c9 b) c11 (. c10 b) c12 (. c11 b) c13 (. c12 b) c14 (. c13 b) c15 (. c14 b) c16 (. c15 b) c17 (. c16 b) (. (+ a b) (. c17 (. c9 c0)))))
+            (b \ (: src ('(\ a b) + [b]) (test ((lay (vcore src)) 6), arith src))))
        ; a primitive answered at once leaves by a tail call: no frame, no resume address
        _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
             (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))
