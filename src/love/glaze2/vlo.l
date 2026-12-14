@@ -38,6 +38,7 @@
      ['iop _ ['const v] [x]] (v == nil? ? (lif s x ['const 0] ['const 1] tl) (call s ['const v] [x] tl))   ; !x
      ['iop _ h as] (h @ ['global n v] (vop s (v == (=) && any knom as ? (==) v) n h as tl) _ (call s h as tl))
      ['apx _ ['apx _ h a0] as] (lw s ['apx 0 h (a0 + as)] tl)   ; ((f a..) b..) is (f a.. b..): one call, no partial
+     ['apx _ ['local b] as] (peep (s 'pt) (cbm b) () @ () (call s ['local b] as tl) p (lw s ['apx 0 p as] tl))
      ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
      ['if t a e] (lif s t a e tl)
      ['lam _ _ _] (ret s tl (clos s y))
@@ -88,17 +89,28 @@
      () (app s (konst s tablet) [(konst s 0)] 0)
      o (: p {'m (mint 0) 'n (mint 0) 'k 'par}
           (app s (konst s cellnew) [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
+   ; a row bound to an entry over its imports (the hook's 'part) and read only as a call's head is
+   ; no closure: each call takes the imports first
+   (vuse v y) (? (atom? y) 0
+     (y @ ['local x] (cbm x == cbm v)
+          ['apx _ ['local _] as] (any (vuse v) as)
+          ['lam _ cs z] (any (c \ cbm c == cbm v) cs || vuse v z)
+          ['let rs z _] (any (vrow v) rs || vuse v z)
+          _ (any (vuse v) y)))
+   (part? r rows b) (: v <r (!(elem (cbkind v) '(cell glob)) && (r 1 @ ['apx 'part _ _] 1 _ 0)
+                               && !(any (vrow v) rows) && !(vuse v b)))
+   (vrow v q) (vuse v (q 1) || (cbkind <q == 'cell && vuse v (cbout <q)))   ; a cell starts as its outer binding
    (llet s rows b tl) (:
      cs (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
      _ (each cs (c \ bind s c (newcell s c)))
-     _ (each rows (r \ (: v <r x (lw s <>r 0)
+     _ (each rows (r \ part? r rows b ? (pin (s 'pt) (cbm <r) (r 1)) (: v <r x (lw s <>r 0)
          (cbkind v @ 'cell (app s (konst s (cgv 'pin 0)) [(bvr s v) (konst s (cbname v)) x] 0)
                      'glob (emit s ['vdef (cbname v) x])
                      (bind s v x)))))
      _ (fixes s)
      (lw s b tl))
    (x \ x @ ['lam ps cs b]
-     (: s {'fs () 'k () 'l () 'e {} 'fix ()}
+     (: s {'fs () 'k () 'l () 'e {} 'fix () 'pt {}}
         _ (each (zip ^#ps ps) (z \ (: d (vr 0) (emit s ['vparam d <z], bind s >z d))))
         _ (each (zip ^#cs cs) (z \ (cbkind >z == 'glob ? 0 (: d (vr 0) (emit s ['vcap d <z], bind s >z d)))))
         _ (lw s b 1)

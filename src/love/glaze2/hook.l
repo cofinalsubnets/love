@@ -82,19 +82,28 @@
      (find p l) (gfind p l @ () miss x x)   ; a miss marks the answer, no flag: a literal flag bakes shared
      (args env ns) (map (n \ (: b (find (c \ sp c == n) env) (b == miss ? (wmiss 'arg n) ['local (box b)]))) ns)
      (wmiss k n) (getenv "G2WHY" ? (say err ("why-inner " + show k + " " + show n + "\n"), miss) miss)
-     (mk env h ns) (ns == () ? h ['apx 0 h (args env ns)])
+     (mk env h ns) (ns == () ? h ['apx 'part h (args env ns)])
+     (built env p) (: c >p (c == miss ? miss (mk env (cofer c) >(peep c 0 [0]))))
      ; a row's cell by its lambda: core's key, the marked tail ev stashed it under, the cell there
      (cellof l) (: k (find (p \ >p == l) cks) q (k == miss ? miss (find (x \ >>x == <k) srcs))
                   (q == miss ? miss (find (c \ <c == <q) cls)))
      (go env fm y) (? (atom? y) y (y @
        ['const _] y  ['quote _] y  ['fold _ _] y  ['global _ _] y  ['late _] y
-       ['local b] (gfind (p \ <p == b) fm @ () y p (: c >p (c == miss ? miss (mk env (cofer c) >(peep c 0 [0])))))
+       ; a sibling not laid yet is built where it is called; read as a value it would be another
+       ; closure than its row's, so the lambda declines
+       ['apx n ['local b] as] (gfind (p \ <p == b) fm @ () (map (z \ go env fm z) y) p ['apx n (built env p) (map (z \ go env fm z) as)])
+       ['local b] (gfind (p \ <p == b) fm @ () y p miss)
        ['lam _ _ _] (: k (gfind (p \ >p == y) cks) r (k == () ? () (gfind (x \ two? x && x 1 == <k) inl))
                       (r == () ? y (mk env ['const <(r 2)] >(r 2))))
        ['let rows b bl] (: bs (map cap rows) env2 (bs + env)
                           fs (filter (r \ cbkind <r == 'fn && two? (r 1) && (r 1 0) == 'lam) rows)
                           fm2 (map (r \ (: c (cellof (r 1)) (<r . (c == miss ? (wmiss 'cell (sp <r)) >c)))) fs + fm)
-                          ['let (map (r \ [<r (go env2 fm2 (any (== r) fs ? ['local <r] (r 1)))]) rows) (go env2 fm2 b) bl])
+                          ; a function row holds its lambda from the start, as ev's: a row reads a sibling
+                          ; laid above it, and the body every one, as its own closure. one still to come
+                          ; is built where it is called, and declines read as a value
+                          (row a r) (: fr (filter (p \ !(any (== <p) (a 1))) fm2)
+                                      [(<a + [[<r (any (== r) fs ? (built env2 (gfind (p \ <p == <r) fr)) (go env2 fr (r 1)))]]) (<r . a 1)])
+                          ['let <(foldl row [() ()] rows) (go env2 fm b) bl])
        _ (map (z \ go env fm z) y)))
      (y @ ['lam ps cs b] (: z ['lam ps cs (go (ps + cs) () b)] (has z ? () z))))
    (has x) (? (x == miss) 1 (two? x) (has <x || has >x) 0)
@@ -109,7 +118,7 @@
                           (v == miss && cl == ()) y
                           ; a sibling row ev calls off its cell with the imports the caller carries
                           (#cl = 1 && v == miss) (: as (map (m \ gfind (c \ cbname c == m) bs @ () (gz m @ k (k == miss ? miss ['const k])) c ['local c]) >(peep ><cl 0 [0]))
-                                                   (any (== miss) as ? (getenv "G2WHY" ? (say err ("why-imp " + show n + " " + show >(peep ><cl 0 [0]) + " in " + show (map cbname bs) + "\n"), miss) miss) ['apx 0 (cofer ><cl) as]))
+                                                   (any (== miss) as ? (getenv "G2WHY" ? (say err ("why-imp " + show n + " " + show >(peep ><cl 0 [0]) + " in " + show (map cbname bs) + "\n"), miss) miss) ['apx 'part (cofer ><cl) as]))
                           (getenv "G2WHY" ? (say err ("why-row " + show n + " cells " + show #cl + "\n"), miss) miss)))
           ['lam ps cs z] ['lam ps cs (cellrows z lams gz (ps + cs))]
           ['const _] y  ['quote _] y
@@ -125,7 +134,7 @@
         (sib c) (: n (sp c) cl (filter (p \ two? p && <p == n) lams)
           (? (cbkind c != 'fn || #cl != 1) ()
              (: ns >(peep ><cl 0 [0]) f (cofer ><cl)
-                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 0 f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]] ()))))
+                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 'part f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]] ()))))
         bs (map bnd is)
         ms (filter (c \ cbkind c != 'glob && !(any (== (sp c)) is)) cs)
         rs (map sib ms)

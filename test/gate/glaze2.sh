@@ -56,6 +56,10 @@ G2TAIL=lin timeout 60 $love test/glaze2/starve.l > $o/.g2-bstarve.out 2> $o/.g2-
 # the hook's own lambdas: a tail call to the closure itself is its loop, a primitive's is not; and collecting
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/self.l > $o/.g2-self.out 2> $o/.g2-self.err &
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/self.l > $o/.g2-selfc.out 2> $o/.g2-selfc.err &
+# a let's sibling called with its imports first, against the interpreter; and collecting
+LOVE_NO_GLAZE=1 timeout 120 $love test/glaze2/part.l > $o/.g2-part0.out 2> $o/.g2-part0.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/part.l > $o/.g2-part.out 2> $o/.g2-part.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/part.l > $o/.g2-partc.out 2> $o/.g2-partc.err &
 wait
 # the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
 # target's four at a time. a leg keeps its exit status beside its output
@@ -123,6 +127,11 @@ done
 grep -a -q '^glaze2-starve: ok' $o/.g2-bstarve.out || fail "by tail B, a native's tail calls starve a peer: `tail -1 $o/.g2-bstarve.err`"
 grep -a -q '^glaze2-self: ok' $o/.g2-self.out || fail "the hook's self tail call: `tail -1 $o/.g2-self.out` `tail -1 $o/.g2-self.err`"
 grep -a -q '^glaze2-self: ok' $o/.g2-selfc.out || fail "the hook's self tail call, collecting: `tail -1 $o/.g2-selfc.out` `tail -1 $o/.g2-selfc.err`"
+grep -a -q '^glaze2-part: ' $o/.g2-part0.out || fail "the sibling law, interpreted: `tail -1 $o/.g2-part0.err`"
+for l in part partc; do
+  cmp -s $o/.g2-part0.out $o/.g2-$l.out || fail "the hook's sibling calls ($l) against the interpreter: `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
+  grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l.err || fail "the sibling law's lambdas not all laid ($l): `grep -a nat $o/.g2-$l.err`"
+done
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
 for xa in $xs; do
   was=$rc; rc=0
