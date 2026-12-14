@@ -64,6 +64,18 @@
        _ (arith '(\ a b (? (< a b) (+ a b) (- a b))))
        _ (arith '(\ a b (+ a (- b a))))
        ; a pair laid at Hp: held across a call's return, and through the collections a long chain of them forces
+       ; a known fixnum on a side, small and not, each way round
+       _ (each '((+ a 1) (- a 1) (+ 1 a) (- 1 a) (+ a -3) (- a -3) (+ a 0) (+ a 40000) (- a 40000) (< a 5) (< 5 a) (<= a 0) (= a 0) (= 1 a))
+            (b \ arith ('(\ a b) + [b])))
+       ; a primitive answered at once leaves by a tail call: no frame, no resume address
+       _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
+            (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))
+       ; a slot read again past a pair's call, which may have collected
+       _ (arith '(\ a b (. (. a b) (. b a))))
+       _ (: src '(\ a b (. a (. a b))) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))
+            n 100000 x (foldl (a \ i \ f i a) () ^n)
+            _ (test (#x = 2 * n))
+            (test (+x = n * (n - 1))))
        _ (arith '(\ a b (. a b)))
        _ (arith '(\ a b (: p (. a b) (? b (. p (. b p)) (. p a)))))
        _ (: src '(\ a b (. a b)) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))

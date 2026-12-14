@@ -20,7 +20,8 @@
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
-   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y), and lo's mov cmp br jmp label --
+   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y) (imm d n) (addi d x k),
+;    and lo's mov cmp br jmp label --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
@@ -31,21 +32,32 @@
      [['odd o x] ['cmp o 0] ['br 'ne Ln] ['fld h x 0] ['chn c] ['cmpv h c] ['br 'ne Ln]])
    (bit d Ln y) (: Le (mint 0) [['li d y] ['jmp Le] ['label Ln] ['li d (1 - y)] ['label Le]])
    ; two fixnums: both words odd. else, and past a sum's edge, the call
-   (both a b Ls) (: t (mint 0) o (mint 0) [['op3 'and t a b] ['odd o t] ['cmp o 0] ['br 'eq Ls]])
+   ; a vreg a vimm laid is a fixnum already, and tests nothing
+   (imm s v) (peep (s 'imm) v ())
+   (one a Ls) (: o (mint 0) [['odd o a] ['cmp o 0] ['br 'eq Ls]])
+   (both s a b Ls) (? (imm s b != ()) (imm s a != () ? () (one a Ls)) (imm s a != ()) (one b Ls)
+     (: t (mint 0) o (mint 0) [['op3 'and t a b] ['odd o t] ['cmp o 0] ['br 'eq Ls]]))
+   ; a small n added whole: the edge is crossed when the answer's sign left a's the way n points
+   (sumi d h as a n) (: Ls (mint 0) Le (mint 0) r (mint 0) p (mint 0) m (mint 0)
+     (one a Ls + [['addi r a (2 * n)]] + (n = 0 ? () [['op3 'xor p a r] ['op3 'and m p (n > 0 ? r a)] ['cmp m 0] ['br 'lt Ls]])
+      + [['mov d r]] + slow d h as Ls Le))
+   (small n) (n != () && -32768 < n && n < 32768)
    (slow d h as Ls Le) [['jmp Le] ['label Ls] ['apn d h as] ['label Le]]
-   (sum d h as sub) (: a <as b (as 1) Ls (mint 0) Le (mint 0) e (mint 0) r (mint 0) p (mint 0) q (mint 0) m (mint 0)
-     (both a b Ls + [['dec e b] ['op3 (sub ? 'sub 'add) r a e] ['op3 'xor p a r] (sub ? ['op3 'xor q a e] ['op3 'xor q e r])
+   (sum s d h as sub) (: a <as b (as 1) Ls (mint 0) Le (mint 0) e (mint 0) r (mint 0) p (mint 0) q (mint 0) m (mint 0)
+     (? (small (imm s b) && imm s a = ()) (sumi d h as a (sub ? (0 - imm s b) (imm s b)))
+        (!sub && small (imm s a) && imm s b = ()) (sumi d h as b (imm s a))
+     (both s a b Ls + [['dec e b] ['op3 (sub ? 'sub 'add) r a e] ['op3 'xor p a r] (sub ? ['op3 'xor q a e] ['op3 'xor q e r])
                      ['op3 'and m p q] ['cmp m 0] ['br 'lt Ls] ['mov d r]]
-      + slow d h as Ls Le))
-   (ord d h as cc) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Le (mint 0)
-     (both a b Ls + [['cmpv a b] ['br cc Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0]] + slow d h as Ls Le))
+      + slow d h as Ls Le)))
+   (ord s d h as cc) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Le (mint 0)
+     (both s a b Ls + [['cmpv a b] ['br cc Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0]] + slow d h as Ls Le))
    ; = past two fixnums: a nom on either side settles it by identity, as the interpreter's own = does
    nomk (mint 0)
    (nomq x ks kn Li Lo) (: o (mint 0) t (mint 0)
      [['odd o x] ['cmp o 0] ['br 'ne Lo] ['fld t x 0] ['cmpv t ks] ['br 'eq Li] ['cmpv t kn] ['br 'eq Li] ['label Lo]])
    (eqv s d h as) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Lm (mint 0) Li (mint 0) Le (mint 0)
      ks (kon s ['q 'nom]) kn (kon s ['q nomk]) ts (mint 0) tn (mint 0)
-     (both a b Ls + [['cmpv a b] ['br 'ne Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0] ['jmp Le] ['label Ls]]
+     (both s a b Ls + [['cmpv a b] ['br 'ne Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0] ['jmp Le] ['label Ls]]
       + <>ks + <>kn + [['fld ts <ks 0] ['fld tn <kn 0]]
       + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
       + [['apn d h as] ['jmp Le] ['label Li] ['cmpv a b] ['br 'ne Lm] ['li d 1] ['jmp Le] ['label Lm] ['li d 0] ['label Le]]))
@@ -58,20 +70,31 @@
         (v == atom?) (pairq x Ln + bit d Ln 0)
         (v == cap) (pairq x Ln + [['fld d x 1] ['jmp Le] ['label Ln] ['mov d x] ['label Le]])
         (v == cup) (kon s ['q ()] @ n (pairq x Ln + [['fld d x 2] ['jmp Le] ['label Ln]] + <>n + [['mov d <n] ['label Le]]))
-        (#as = 2 && v == (+)) (sum d h as 0)
-        (#as = 2 && v == (-)) (sum d h as 1)
-        (#as = 2 && v == (<)) (ord d h as 'ge)
-        (#as = 2 && v == (<=)) (ord d h as 'gt)
+        (#as = 2 && v == (+)) (sum s d h as 0)
+        (#as = 2 && v == (-)) (sum s d h as 1)
+        (#as = 2 && v == (<)) (ord s d h as 'ge)
+        (#as = 2 && v == (<=)) (ord s d h as 'gt)
         (#as = 2 && v == (=)) (eqv s d h as)
         (#as = 2 && v == (.)) (pair d h as)
         (#as = 1 && v == charm?) (: o (mint 0) ([['odd o x] ['cmp o 0] ['br 'eq Ln]] + bit d Ln 1))
         (1 < #as && #as < 9) [['apn d h as]]
         (apps d h as)))
+   ; a primitive whose answer is returned at once: its call, where it has one, is a tail call
+   (tailv d fs) (:
+     (go l) (? (atom? l) [['ret d]]
+       (<l @ ['apn e h as] (e == d ? (['tapn h as] . skip >l) (<l . go >l))
+             ['ap e h x] (e == d ? (['tap h x] . skip >l) (<l . go >l))
+             _ (<l . go >l)))
+     (skip l) (? (atom? l) () (<l @ ['jmp _] (go >l) _ (go l)))
+     (go fs))
+   (tails l) (? (atom? l) () (atom? >l) l
+     ([<l (l 1)] @ [['vop d v n h as] ['vret x]] (x == d ? (['vopt d v n h as] . tails >>l) (<l . tails >l))
+                   _ (<l . tails >l)))
    (un s f) (f @
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
      ['vconst d k] [['konst d (pidx s ['k k])]]
-     ['vimm d n] [['li d n]]
+     ['vimm d n] (pin (s 'imm) d n, [['imm d n]])
      ['vlate d n] (kon s ['q n] @ [c fs] (fs + prim s d 'late [c]))
      ['vcall d h as] (1 < #as && #as < 9 ? [['apn d h as]] (apps d h as))
      ['vtail h as] (: t (mint 0) (? (1 < #as && #as < 9) [['tapn h as]]
@@ -88,6 +111,7 @@
      ['vcapset c i x] (: n (mint 0) t (mint 0) (['li n i] . prim s t 'capset [c n x]))
      ['vdef n x] (kon s ['q n] @ [c fs] (: t (mint 0) (fs + prim s t 'def [c x])))
      ['vop d v _ h as] (vop s d v h as)
+     ['vopt d v _ h as] (tailv d (vop s d v h as))
      ['vret x] [['ret x]]
      _ [f])
    ; a u form's [reads defs]
@@ -96,7 +120,7 @@
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
-     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]
+     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['imm d _] [() [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -112,19 +136,25 @@
                (('ap || 'apn) . _) (go >l in (uni acc in))
                _ (go >l in acc))))
      (rev (go (rev us) () ())))
+   (backs l seen) (? (atom? l) 0
+     (<l @ ['label L] (backs >l (L . seen)) ['jmp L] (elem L seen || backs >l seen) ['br _ L] (elem L seen || backs >l seen)
+           _ (backs >l seen)))
    (frame r o) (:
-     s {'pool ()}
+     s (pin (pin {} 'pool ()) 'imm {})
      ; one argument is the n-ary form with one
-     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (r 'fs)))
+     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (r 'fs))))
      W (o 'w) mk (o 'mk) row (o 'row) ro (o 'ro)
      Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
      nc (r 'nc) a (nc + r 'np)
      ; a param or a capture stays in its argument slot and a constant in the pool: neither wants a home
      pm (foldl (m \ f \ (f @ ['param d i] (pin m d (nc + i)) ['cap d i] (pin m d i) _ m)) {} us)
      km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} us)
-     hs (filter (v \ pm v = () && km v = ()) (homes us))
+     im (foldl (m \ f \ (f @ ['imm d n] (pin m d n) _ m)) {} us)
+     hs (filter (v \ pm v = () && km v = () && im v = ()) (homes us))
      ; a leaf makes no call but a tail call: no record, no cell or pool slot, no safepoint, ip kept
      leaf (!(any (f \ f @ ('apn . _) 1 _ 0) us))
+     ; ..and so runs to its end unasked: every branch of it goes forward
+     _ (leaf && backs us () ? (scare 'frame-leaf-loop 0) 0)
      ; a frame's first slots: entry0, the own cell, the pool
      base (leaf ? 0 3)
      ; a tail call's words [rel v], rel from the frame's top, in the order they are laid; and those
@@ -146,10 +176,17 @@
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
      (walk p) (: t (mk 0) [t ([(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)])] + map (_ \ ['ld t t (2 * W)]) ^p + [['ld t t W]])])
      ; a read: [the vreg, the forms before]; a write: [the vreg, the forms after]
-     (use v) (? (pm v != ()) (: t (mk 0) [t [['ld t S (W * (F + pm v))]]])
+     ; ..and a slot read or written is kept in its register to the next label or call, where a
+     ; collection may have moved what it held
+     ucb {'m {}}
+     (fresh _) (pin ucb 'm {})
+     (seen v t) (pin (ucb 'm) v t)
+     (use v) (? (im v != ()) (: t (mk 0) [t [['li t (2 * im v + 1)]]])
+                (peep (ucb 'm) v () != ()) [(peep (ucb 'm) v ()) ()]
+                (pm v != ()) (: t (mk 0) (seen v t, [t [['ld t S (W * (F + pm v))]]]))
                 (km v != ()) (walk (km v))
-                (home v @ () [(reg v) ()] off (: t (mk 0) [t [['ld t S off]]])))
-     (def v) (home v @ () [(reg v) ()] off (: t (mk 0) [t [['st S off t]]]))
+                (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['ld t S off]]]))))
+     (def v) (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['st S off t]]])))
      marks ([Gr Ir Hr Sr] + row 'keep)
      take [('cdef . marks) ['mov G Gr] ['mov H Hr] ['mov S Sr]]
      ; out by the cell at ip, Sp at sp
@@ -176,6 +213,8 @@
        ['param _ _] ()
        ['cap _ _] ()
        ['konst _ _] ()
+       ['imm _ _] ()
+       ['addi d y k] (use y @ [u pre] (def d @ [x post] (pre + [['add x u k]] + post)))
        ['mov d y] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u]] + post)))
        ['dec d y] (use y @ [u pre] (def d @ [x post] (pre + [['add x u -1]] + post)))
        ['cmp y k] (use y @ [u pre] (pre + [['cmp u k]]))
@@ -190,15 +229,16 @@
          (pc + pre + pk + [['st H 0 uc] ['st H W u] ['st H (2 * W) v] ['mov x H] ['add H H (3 * W)]] + post)))))
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
-       ['label L] [['label (lab L)]]
+       ['label L] (fresh 0, [['label (lab L)]])
        ['ret y] (use y @ [u pre] (rise F @ [sp fs] (: ip (mk 0)
          (pre + [['st S (W * F) u] (leaf ? ['add ip I (2 * W)] ['ld ip S W])] + (leaf ? () [['add ip ip (2 * W)]])
           + fs + leave ip sp))))
        ; n arguments at once: [a1..an f off entry0] and the interpreter's own n-ary apply
        ['apn d h ys] (: n #ys
-         (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys)
-          + (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
-          + call n d))
+         as (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys))
+         hf (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
+         _ (fresh 0)
+         (as + hf + call n d))
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
        ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
