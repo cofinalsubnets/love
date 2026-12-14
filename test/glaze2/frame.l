@@ -12,7 +12,7 @@
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
    ; truth counts its calls: a fixnum or () is decided inline
    tc {'n 0}
-   prims {'truth (x \ (pin tc 'n (tc 'n + 1), ?x)) 'clos (h \ h)}
+   prims {'truth (x \ (pin tc 'n (tc 'n + 1), ?x)) 'clos (h \ h)  'eqt (a \ b \ (a = b ? 1 0))  'ltt (a \ b \ (a < b ? 1 0))  'lte (a \ b \ (a <= b ? 1 0))}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
    (lay y) (: g (tctx tgt) r (vlo y)

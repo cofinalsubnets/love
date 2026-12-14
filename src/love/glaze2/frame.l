@@ -104,19 +104,21 @@
    ; answer, a mask or a method's, still goes by its truth
    (fusable v n) (? (v == (==) || v == (<) || v == (<=) || v == (=)) (n = 2) (v == two? || v == atom? || v == charm?) (n = 1) 0)
    (truthb s t L) (un s ['vtb t L])
-   (ordb s h as cc L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) t (mint 0)
-     (both s a b Ls + [['cmpv a b] ['br cc L] ['jmp Lt] ['label Ls] ['apn t h as]] + truthb s t L + [['label Lt]]))
+   ; past fixnums, one call answers the test's truth, 0 or 1, by the primitive named n
+   (tob s n as L) (: t (mint 0) (kon s ['prim n] @ [p fs] (fs + [['apn t p as] ['cmp t 1] ['br 'eq L]])))
+   (ordb s n as cc L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0)
+     (both s a b Ls + [['cmpv a b] ['br cc L] ['jmp Lt] ['label Ls]] + tob s n as L + [['label Lt]]))
    (eqb s h as L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) Li (mint 0) t (mint 0) ts (mint 0) tn (mint 0)
      (both s a b Ls + [['cmpv a b] ['br 'ne L] ['jmp Lt] ['label Ls]] + noms ts tn
       + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
-      + [['apn t h as]] + truthb s t L + [['jmp Lt] ['label Li] ['cmpv a b] ['br 'ne L] ['label Lt]]))
+      + tob s 'eqt as L + [['jmp Lt] ['label Li] ['cmpv a b] ['br 'ne L] ['label Lt]]))
    (vopb s v h as L) (: x <as Ln (mint 0) o (mint 0)
      (? (v == (==)) [['cmpv x (as 1)] ['br 'ne L]]
         (v == two?) (pairq x L)
         (v == atom?) (pairq x Ln + [['jmp L] ['label Ln]])
         (v == charm?) [['odd o x] ['cmp o 0] ['br 'eq L]]
-        (v == (<)) (ordb s h as 'ge L)
-        (v == (<=)) (ordb s h as 'gt L)
+        (v == (<)) (ordb s 'ltt as 'ge L)
+        (v == (<=)) (ordb s 'lte as 'gt L)
         (eqb s h as L)))
    ; a primitive whose answer is returned at once: its call, where it has one, is a tail call
    (tailv d fs) (:
