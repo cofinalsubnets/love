@@ -10,6 +10,8 @@ struct ea { long double a; };
 struct e2 { long double a, b; };
 struct em { };
 
+/* -DPEER lays the callees alone and -DHOST the caller, for a pair across compilers */
+#ifndef HOST
 NI long long f1(int a, struct al16 x, int b) { return x.a * 3 + x.b + a * 5 + b * 7; }
 NI long long f2(int a, int c, int d, struct al16 x, int b) { return x.a + x.b * 3 + a + c * 5 + d * 7 + b * 11; }
 NI long long f3(char a, struct al16m x, short b, struct i8 y, int c) { return x.a[0] + x.a[2] * 3 + a + b * 5 + y.a * 7 + y.b * 11 + c * 13; }
@@ -33,6 +35,14 @@ NI long long v1(int n, ...)
   return h;
 }
 
+#else
+long long f1(int, struct al16, int); long long f2(int, int, int, struct al16, int);
+long long f3(char, struct al16m, short, struct i8, int); long double f4(int, struct ea, struct e2, long);
+long long f6(int, struct i8, int); int f5(int, struct em, int, struct em, int);
+struct al16 r1(long long); struct e2 r2(long double); struct em r3(int *); long long v1(int, ...);
+#endif
+
+#ifndef PEER
 long long (*volatile p1)(int, struct al16, int) = f1;
 
 int main(void)
@@ -51,5 +61,6 @@ int main(void)
   struct e2 b = r2(3); h = h * 131 + (unsigned long long)(b.a + b.b);
   r3(&n); r3(&n); h = h * 131 + (unsigned long long)n;
   h = h * 131 + (unsigned long long)v1(5, x, 9, e, m, d, y);
-  return (int)(h % 251);
+  return (int)((unsigned)(h ^ h >> 32) % 251);
 }
+#endif
