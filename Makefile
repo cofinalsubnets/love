@@ -466,7 +466,7 @@ out/.kore-cat.l out/.lush-cat.l: out/lib/korelist.h
 	@for f in $(filter %.l,$^); do printf '\n(cite (quote verbs) (quote mark) "%s")\n' $$f; cat $$f; done > $@
 	@printf '\n(cite (quote verbs) (quote mark) ())\n' >> $@
 	@printf '\n(cite (quote glaze) (quote srcdrop) ())\n' >> $@
-out/lib/distlist.h: Makefile
+out/lib/distlist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(distfiles) + $(carryfiles)' > $$tf; \
 	 $(note)
@@ -852,7 +852,7 @@ $(ko)/love-$(ka).img: $(k_elf) $S/tools/kflat.l $(mdep)
 	@echo 'HOLO	'$@
 	@$m $S/tools/kflat.l $(k_elf) $@ && test -s $@
 
-out/lib/korelist.h: Makefile
+out/lib/korelist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(korefiles)' > $$tf; \
 	 $(note)
@@ -861,7 +861,7 @@ out/lib/korelist.h: Makefile
 # order is all the kernel carries and the members come off /love when a verb is asked
 # for. one line, because a name does not say which file holds it -- story lives in
 # src/apps/lore/, xwire in src/apps/lux/wire.l, and sb spans three that must load in order.
-out/lib/crewlist.h: Makefile
+out/lib/crewlist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(kcrewfiles)' > $$tf; \
 	 $(note)
