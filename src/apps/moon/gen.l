@@ -751,7 +751,8 @@
               pin g 'slots ([off n] . g 'slots),
               off))))
    (cellw g) (tf g 'cell)
-   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
+   ; ..one aligned past the frame base has the room to round its address up to the ask (loalp)
+   (ntmp g ty) (: a (tal g ty) fb (fbal g) (naslot g (aup (tsz g ty) (cellw g) + (fb < a ? a - fb 0)) a))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -2328,8 +2329,11 @@
            ; wasm's registers are the function's own locals: a call leaves them, none is saved
            ; t32sp: an odd single's d is saved whole, by its even name
            ; t32's float to int converters go through s30, which no form names: they name f15 here
-           (named? r f) (names r f || sp64? g && elem r fcs && names (rafo g r) f
-                         || r = 'f15 && t32f? g && two? f && elem <f '(cvttsd2si cvttsd2ui cvttss2si cvttss2ui))
+           ; a label's name, a direct call's target and an address's symbol are symbols, which may
+           ; share a register's name (a function x19, a global f8)
+           (opnd f) (f @ ('label . _) () ('call . _ . u) u ((o . d . _) && elem o '(la lapm l32r)) [o d] _ f)
+           (named? r f) (opnd f @ f2 (names r f2 || sp64? g && elem r fcs && names (rafo g r) f2
+                         || r = 'f15 && t32f? g && two? f && elem <f '(cvttsd2si cvttsd2ui cvttss2si cvttss2ui)))
            nm (wasm? g ? () (filter (r \ any (f \ !(mark? f) && named? r f) fs) (filter (r \ r != fb) (v6m? g ? '(r5 r6) (csregs g)) + fcs)))
            r3 (x86? g && elem 'r3 nm)
            cs (filter (r \ !(r3 && r = 'r3)) nm)
@@ -4324,7 +4328,13 @@
                  (two? ps && big? <ps) (one <ps >l @ r (<r + items <>r))
                  (it . items >l))))
        (rec e) (? (atom? e) e (<e = 'blk) ['blk (items <>e)] (map rec e))
-       (two? (f 3) && <(f 3) = 'blk ? ([<f <>f <>>f (rec (f 3))] + >>>>f) f))
+       ; a param asking more is copied, by the same rewrite, into a local of its name
+       hit (filter (p \ stru? <>p && fb < ask p) (f 2))
+       f2 (two? hit && two? (f 3) && <(f 3) = 'blk
+             ? ([<f <>f (map (p \ elem p hit ? ("\(<p)`a" . >p) p) (f 2))
+                 ['blk (map (p \ ['decl [[<p <>p ['var "\(<p)`a"]]]]) hit + <>(f 3))]] + >>>>f)
+             f)
+       (two? (f2 3) && <(f2 3) = 'blk ? ([<f2 <>f2 <>>f2 (rec (f2 3))] + >>>>f2) f2))
    ; a __builtin_constant_p whose operand does not fold yet: an inline body's param, decided
    ; once the caller's constants have reached it
    (bcpopen? tm x) (? (atom? x) () (<x = 'bcp) !(cint? (cfold tm <>x)) (bcpopen? tm <x || bcpopen? tm >x))

@@ -941,10 +941,6 @@ mv:3+4 16
 mv:3+7 16
 n2:1+3 10
 named?:1 15
-names:3+2 15
-names:3+4 15
-names:3+5 15
-names:3+6 15
 names:4+1 11
 nar32:1 10
 ncase?:1+1 17
@@ -1072,6 +1068,12 @@ onlys:2+5 10
 onlys:2+7 10
 op:5+1 10
 opc?:1 14
+opnd:1 15
+opnd:1+1 15
+opnd:1+3 15
+opnd:1+4 15
+opnd:1+5 15
+opnd:1+6 15
 ops:3+1 11
 out?:1+1 10
 ovl?:1 18
@@ -1320,7 +1322,7 @@ sel?:1+3 14
 sf-ccs:1+1 17
 sf-ccs:1+2 17
 sfits:1 17
-sgo:1+15 11
+sgo:1+18 11
 sibs:1+1 14
 side:3+2 13
 side:3+4 13

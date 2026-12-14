@@ -61,6 +61,7 @@
           (st "al16m" "M" (fs ["a" "b" "c"] "l") "{ long a, b, c; } __attribute__((aligned(16)))")
           (st "al16p" "I" (fs ["a"] "l") "{ long a; } __attribute__((aligned(16)))")
           (st "alm" "I" (fs ["a" "b"] "i") "{ int a __attribute__((aligned(16))); int b; }")
+          (st "al32" "M" [[".a" "l"] [".b" "i"]] "{ long a; int b; } __attribute__((aligned(32)))")
           (st "bf1" "I" [[".a" "#5"] [".b" "#-3"] [".c" "#20"]] "{ unsigned a : 5; int b : 3; unsigned c : 20; }")
           (st "bf2" "II" [[".a" "#33"] [".b" "#31"] [".c" "c"]] "{ unsigned long long a : 33, b : 31; signed char c; }")
           (st "bf3" "II" [[".a" "l"] [".b" "#7"]] "{ long a; unsigned b : 7; }")
