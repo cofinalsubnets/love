@@ -1025,7 +1025,7 @@
                                (-32768 <= lo && hi <= 32767) 'short
                                'int)
                      ty0 (? wide wide
-                            (aa32? ps || pk) narrow   ; AAPCS32's short enums; the rest say int
+                            (aa32? ps && ps 'tgt != 't32a || pk) narrow   ; a bare AAPCS32's short enums; arm linux's and the rest say int
                             pos 'uint 'int)
                      ; mode(M): M's width, signedness kept; refused if an enumerator won't fit
                      ty (? (m = ()) ty0

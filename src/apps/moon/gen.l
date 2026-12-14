@@ -307,6 +307,9 @@
    ; float file still computes), else AAPCS-VFP's s0..s15
    (sfa? g) (soft? g || aa32? g && xkask? g 'sfp)
    (t32vfp? g) (t32f? g && !(xkask? g 'sfp))
+   ; the ABI in force: a variadic's is base AAPCS, its floats in the core registers ('lobase, lo.l's)
+   (t32hab? g) (t32vfp? g && !(peep g 'lobase ()))
+   (sfab? g) (sfa? g || aa32? g && peep g 'lobase ())
    (m16? g) (g 'tgt = 'i386m16)
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix
