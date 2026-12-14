@@ -15,10 +15,13 @@
    prims {'truth (x \ (pin tc 'n (tc 'n + 1), ?x)) 'clos (h \ h)  'eqt (a \ b \ (a = b ? 1 0))  'ltt (a \ b \ (a < b ? 1 0))  'lte (a \ b \ (a <= b ? 1 0))}
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
+   short (pin {} (quote on) 0)
    (lay y) (: g (tctx tgt) r (vlo y)
      o (pins {} 'mk (lin ? (_ \ mint 0) (_ \ (cite 'moon 'lomk) g)) 'row row 'w (row 'word) 'ro (reach-offset 0))
      fr (frame r o)
-     al (lin ? ((G2 'tailB) row (fr 'fs)) (tailA g () (fr 'fs)))
+     ; ..its entry's test for room made to fail, where a law wants the twin's way taken
+     fs (short 'on ? (map (f \ f @ ['br 'below 'twin] ['br 'ne 'twin] _ f) (fr 'fs)) (fr 'fs))
+     al (lin ? ((G2 'tailB) row fs) (tailA g () fs))
      _ (al == 'bad || al == 'back ? (scare 'frame-ra al) 0)
      ; tail A answers 'spill where the allocator ran out: a native has no machine frame
      _ (al == 'spill ? (scare 'frame-spill y) 0)
@@ -33,8 +36,8 @@
                       ['inner i] (inst (r 'l i) 0) _ (scare 'frame-pool p)) (fr 'pool))
      ; a frame that calls out lays a resume address
      ; ..and its short and long branches, counted
-     [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))
-      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late)])
+     [by (fr 'ar) ex (any (f \ <f = 'la) fs)
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
@@ -98,6 +101,21 @@
                  (? a (: x (. a b) (? b (. x (+ a b)) x)) (. b a))
                  (: c0 (. a b) c1 (. c0 b) c2 (. c1 b) c3 (. c2 b) c4 (. c3 b) c5 (. c4 b) c6 (. c5 b) c7 (. c6 b) c8 (. c7 b) c9 (. c8 b) c10 (. c9 b) c11 (. c10 b) c12 (. c11 b) c13 (. c12 b) c14 (. c13 b) c15 (. c14 b) c16 (. c15 b) c17 (. c16 b) (. (+ a b) (. c17 (. c9 c0)))))
             (b \ (: src ('(\ a b) + [b]) (test ((lay (vcore src)) 6), arith src))))
+       ; a frame whose only calls are its pairs' heap-short arms, to eight of them, asks for their
+       ; words at the entry and lays them unasked, a leaf: pairs in a pair, in both arms, before a
+       ; tail call. a ninth pair, or any other call, keeps the frame and each pair's own test
+       (rs src) ((lay (vcore src)) 7)
+       _ (each '((. a b) (. a (. b ())) (. (. a b) (. b a)) (? (two? a) (. a (. b a)) (. b (. a (. a b)))) (. a (. b (. a (. b (. a (. b (. a (. b a)))))))))
+            (b \ (: src ('(\ a b) + [b]) (test (0 < rs src && !((lay (vcore src)) 3)), arith src))))
+       _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)) (. (cap b) (. a (b a))))
+            (b \ (: src ('(\ a b) + [b]) (test (rs src = 0), arith src))))
+       ; ..and through entries that come up short of room and leave by the twin, counted
+       ; ..and an entry short of room leaves by the twin, each time
+       _ (: src '(\ a b (. (. b (. b ())) a)) _ (pin short 'on 1) l (lay (vcore src)) _ (pin short 'on 0) k {'n 0}
+            f (nifx (cask (l 0)) (a \ b \ (pin k 'n (k 'n + 1), [b b] . a)) (l 1) (pool (l 2)))
+            _ (test (l 7 = 3))
+            _ (test (foldl f () '(1 2 3) = '((3 3) (2 2) (1 1))))
+            (test (k 'n = 3)))
        ; a primitive answered at once leaves by a tail call: no frame, no resume address
        _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
             (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))

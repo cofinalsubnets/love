@@ -217,21 +217,36 @@
              (('tapn || 'ret) . _) (c || go >l 0)
              _ (go >l c)))
      (go us 1))
+   ; a frame whose every call is a pair's heap-short arm, a tail call when the pair is the answer,
+   ; and of those a few: [its forms with each pair laid unasked, how many], for an entry that asks
+   ; for them all at once; else ()
+   (resv us) (:
+     (go l k acc) (? (atom? l) (0 < k && k < 9 ? [(rev acc) k] ())
+       (<l @ ['hav 3] (>l @ (['br 'below Ls] . c . d . ['jmp _] . ['label Lt] . (('apn || 'tapn) . _) . m)
+                             (Ls == Lt && <c == 'chn && <d == 'cons ? (go m (k + 1) (d . c . acc)) ())
+                           _ ())
+             ('apn . _) ()
+             _ (go >l k (<l . acc))))
+     (go us 0 ()))
    (backs l seen) (? (atom? l) 0
      (<l @ ['label L] (backs >l (L . seen)) ['jmp L] (elem L seen || backs >l seen) ['br _ L] (elem L seen || backs >l seen)
            _ (backs >l seen)))
    (frame r o) (:
      s (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ())
      ; one argument is the n-ary form with one
-     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (occs {} (r 'fs)) (r 'fs))))
+     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (occs {} (r 'fs)) (r 'fs))))
+     nc (r 'nc) a (nc + r 'np)
+     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} u0)
+     self (any mine u0)
+     ; pairs alone, and no loop to lay them twice: the entry's one test stands for each pair's
+     rv (self ? () (resv u0))
+     us (rv = () ? u0 <rv)  ke (rv = () ? 0 (rv 1))
      ; a fused predicate's vreg was never laid: nothing else may read it
      _ (any (f \ any (v \ elem v (s 'fz)) ((rd f) 0)) us ? (scare 'frame-fused 0) 0)
      W (o 'w) mk (o 'mk) row (o 'row) ro (o 'ro)
      Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
-     nc (r 'nc) a (nc + r 'np)
      ; a param or a capture stays in its argument slot and a constant in the pool: neither wants a home
      pm (foldl (m \ f \ (f @ ['param d i] (pin m d (nc + i)) ['cap d i] (pin m d i) _ m)) {} us)
-     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} us)
      im (foldl (m \ f \ (f @ ['imm d n] (pin m d n) _ m)) {} us)
      lv {}
      ; ..in the order they are first written, so those unwritten at a call are mostly the last few
@@ -242,7 +257,6 @@
      ; that, and jumps back to the body where it is
      ; ..by a head the frame computes, or a constant the caller's 'own says may be it
      (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
-     self (any mine us)
      leaf (!self && !(any (f \ f @ ('apn . _) 1 _ 0) us))
      ; a frame with a way through that makes no call lays its slots late: the entry leaves them
      ; as they lie, and a call, before it goes, lays a charm in each slot not surely written by
@@ -375,12 +389,13 @@
      t (mk 0) z (mk 0) e (mk 0) p (mk 0) q (mk 0)
      ; a leaf's slots hold nothing a collection could meet; a frame's are charms until written
      pro ([['label 'entry0]] + take + [['mov I Ir]]
-          + (F = 0 ? () [['lea t H (W * (F + (leaf ? 0 room)))] ['cmp S t] ['br 'below 'twin] ['add S S (0 - W * F)]])
+          + (F = 0 && ke = 0 ? () ([['lea t H (W * (F + (leaf ? 0 room) + (ke = 0 ? 0 (3 * ke + room))))] ['cmp S t] ['br 'below 'twin]]
+                                    + (F = 0 ? () [['add S S (0 - W * F)]])))
           + (leaf ? () late [['st S W I] ['ld p I (4 * W)] ['st S (2 * W) p]]
                 ((F > 3 ? [['li z 1]] ()) + map (i \ ['st S (W * i) z]) (les ^F '(0 1 2))
                  + [['la e 'entry0] ['st S 0 e] ['st S W I] ['ld p I (4 * W)] ['st S (2 * W) p]])))
      ; short of room at the entry: the twin on the entry frame, past its cur pair when it has one
-     twin (F = 0 ? () ([['label 'twin] ['ld q I W]] + (a = 1 ? () [['add q q (2 * W)]]) + leave q S))
+     twin (F = 0 && ke = 0 ? () ([['label 'twin] ['ld q I W]] + (a = 1 ? () [['add q q (2 * W)]]) + leave q S))
      _ (a < 1 ? (scare 'frame-arity a) 0)
      cz (mk 0)
      lays (catmap (z \ (: k >z c (cut (k 1)) ([['label (name "lay\(<z)")] ['ld cz S W]] + map (i \ ['st S (W * i) cz]) <c + [['jmp (c 1 = F ? (outl <k) (runl <k (c 1)))]])))
@@ -388,6 +403,6 @@
      (run n) (: is (map (k \ k 1) (filter (k \ <k = n) (st 'runs)))
        (is = () ? () (catmap (i \ ((elem i is ? [['label (name "run\(n)x\(i)")] ['ld cz S W]] ()) + [['st S (W * i) cz]])) (map (+ (foldl min F is)) ^(F - foldl min F is)))))
      stubs (lays + catmap (n \ run n + out n) (st 'outs))
-     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late})
+     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke})
    frame))
 )
