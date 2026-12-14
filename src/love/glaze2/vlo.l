@@ -35,7 +35,7 @@
      ['global _ v] (ret s tl (konst s v))
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
      ['local b] (ret s tl (rd s b))
-     ['iop _ h as] (h @ ['global n v] (vop s v n h as tl) _ (call s h as tl))
+     ['iop _ h as] (h @ ['global n v] (vop s (v == (=) && any knom as ? (==) v) n h as tl) _ (call s h as tl))
      ['apx _ ['apx _ h a0] as] (lw s ['apx 0 h (a0 + as)] tl)   ; ((f a..) b..) is (f a.. b..): one call, no partial
      ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
      ['if t a e] (lif s t a e tl)
@@ -46,6 +46,8 @@
      'glob (: d (vr 0) (emit s ['vlate d (cbname b)], d))
      'cell (app s (konst s cellread) [(bvr s b) (konst s (cbname b))] 0)
      (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
+   ; = with a nom on either side is identity, as the interpreter's own = settles it
+   (knom a) (a @ ['const v] (nom? v) ['quote v] (nom? v) _ 0)
    (call s h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) (app s f A tl))
    ; a primitive at its arity (a nif ev made an iop, or prel's atom? by its value), for the frame to
    ; lay inline by its value
