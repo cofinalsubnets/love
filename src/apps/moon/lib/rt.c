@@ -829,7 +829,7 @@ void __moon_dv128(uint64_t d, uint64_t x, uint64_t lo, uint64_t hi) { (void) x; 
 void __moon_rm128(uint64_t d, uint64_t x, uint64_t lo, uint64_t hi) { (void) x; dv128(d, lo, hi, &lo, 1); }
 
 #if defined(__riscv) || defined(__mips__) || defined(__xtensa__)
-/* libgcc's spellings, which gcc's and clang's soft-float objects call on riscv, mips and xtensa.
+/* libgcc's spellings, which gcc's and clang's objects call on riscv, mips and xtensa.
  * a compare answers its order, an unordered pair the value that makes the question false */
 static int32_t dcmp3(uint64_t a, uint64_t b, int32_t un) { int32_t o = dord(a, b); return o == 2 ? un : o; }
 static int32_t fcmp3(uint32_t a, uint32_t b, int32_t un) {
@@ -876,4 +876,8 @@ uint32_t __floatsisf(int32_t i) { return __aeabi_i2f(i); }
 uint32_t __floatunsisf(uint32_t i) { return __aeabi_ui2f(i); }
 uint32_t __floatdisf(int64_t i) { return __aeabi_l2f(i); }
 uint32_t __floatundisf(uint64_t i) { return __aeabi_ul2f(i); }
+int64_t __ashldi3(int64_t a, int32_t n) { return __aeabi_llsl(a, n); }
+int64_t __lshrdi3(int64_t a, int32_t n) { return __aeabi_llsr(a, n); }
+int64_t __ashrdi3(int64_t a, int32_t n) { return __aeabi_lasr(a, n); }
+int64_t __muldi3(int64_t a, int64_t b) { return __aeabi_lmul(a, b); }
 #endif
