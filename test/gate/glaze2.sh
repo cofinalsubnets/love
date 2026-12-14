@@ -53,6 +53,9 @@ G2TAIL=lin $love $o/.g2frame.l > $o/.g2-bframe.out 2> $o/.g2-bframe.err &
 G2TAIL=lin LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-bframec.out 2> $o/.g2-bframec.err &
 G2TAIL=lin $love $o/.g2door.l > $o/.g2-bdoor.out 2> $o/.g2-bdoor.err &
 G2TAIL=lin timeout 60 $love test/glaze2/starve.l > $o/.g2-bstarve.out 2> $o/.g2-bstarve.err &
+# the hook's own lambdas: a tail call to the closure itself is its loop, a primitive's is not; and collecting
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/self.l > $o/.g2-self.out 2> $o/.g2-self.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/self.l > $o/.g2-selfc.out 2> $o/.g2-selfc.err &
 wait
 # the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
 # target's four at a time. a leg keeps its exit status beside its output
@@ -118,6 +121,8 @@ for l in frame framec door; do
   grep -a -q 'tests pass' $o/.g2-b$l.out || fail "the $l law by tail B: `tail -1 $o/.g2-b$l.err`"
 done
 grep -a -q '^glaze2-starve: ok' $o/.g2-bstarve.out || fail "by tail B, a native's tail calls starve a peer: `tail -1 $o/.g2-bstarve.err`"
+grep -a -q '^glaze2-self: ok' $o/.g2-self.out || fail "the hook's self tail call: `tail -1 $o/.g2-self.out` `tail -1 $o/.g2-self.err`"
+grep -a -q '^glaze2-self: ok' $o/.g2-selfc.out || fail "the hook's self tail call, collecting: `tail -1 $o/.g2-selfc.out` `tail -1 $o/.g2-selfc.err`"
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
 for xa in $xs; do
   was=$rc; rc=0

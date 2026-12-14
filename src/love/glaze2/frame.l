@@ -11,9 +11,10 @@
 ;   apply; no site checks for room, since a return into a native leaves it `room` words. so stage 1
 ;   has no reserve of its own, and the every-reserve-misses knob waits for stage 2's allocation
 ;   (frame r o): r vlo's answer; o 'mk a fresh vreg, 'row the target's roles and its 'keep, the callee-saved
-;   registers, 'w the word, 'ro reach's offset in g
+;   registers, 'w the word, 'ro reach's offset in g, 'own whether vlo's constant i may be this closure
 ;   -> 'fs the forms, 'pool what the extras list holds, in order: (k i) vlo's
-;   constant, (q v) a value, (prim n) a primitive by name, (inner i) an inner lambda; 'ar the arity
+;   constant, (q v) a value, (prim n) a primitive by name, (inner i) an inner lambda; 'ar the arity;
+;   'self whether a tail call of its own width tests for the closure itself
 (module 'glaze2
 (: frame (:
    (idx v l i) (? (atom? l) -1 (<l = v) i (idx v >l (i + 1)))
@@ -180,7 +181,12 @@
      im (foldl (m \ f \ (f @ ['imm d n] (pin m d n) _ m)) {} us)
      hs (filter (v \ pm v = () && km v = () && im v = ()) (homes us))
      ; a leaf makes no call but a tail call: no record, no cell or pool slot, no safepoint, ip kept
-     leaf (!(any (f \ f @ ('apn . _) 1 _ 0) us))
+     ; a tail call as wide as a captureless frame may be to this very closure: its site tests for
+     ; that, and jumps back to the body where it is
+     ; ..by a head the frame computes, or a constant the caller's 'own says may be it
+     (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
+     self (any mine us)
+     leaf (!self && !(any (f \ f @ ('apn . _) 1 _ 0) us))
      ; ..and so runs to its end unasked: every branch of it goes forward
      _ (leaf && backs us () ? (scare 'frame-leaf-loop 0) 0)
      ; a frame's first slots: entry0, the own cell, the pool
@@ -236,6 +242,15 @@
        _ (elem n (st 'outs) ? 0 (pin st 'outs (n . st 'outs)))
        ([['la B Lb] ['jmp (outl n)] ['label Lb]] + take + [['ld v S 0] ['add S S W]]
         + (def d @ [x post] (['mov x v] . post))))
+     ; a tail call's words laid, [a1..an f] a slot under where the row's apply leaves them: f this
+     ; frame's own closure, by the cell the collector keeps in the frame, with no peer on the ring
+     ; and none parked, the words move up into the arguments' own slots and the body runs again.
+     ; else the row, whose apply counts the turn and yields
+     (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) p (mk 0) t (mk 0) Lo (new 0)
+       ([['ld f S (W * (F + a - 1))] ['ld c S W]] + (n = 1 ? () [['add f f (2 * W)]]) + [['cmp f c] ['br 'ne Lo]
+          ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
+        + catmap (i \ [['ld t S (W * (F + i - 1))] ['st S (W * (F + i)) t]]) (rev ^n)
+        + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -275,6 +290,7 @@
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
          (pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+          + (mine f ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
      body (catmap em us)
@@ -288,6 +304,6 @@
      twin (F = 0 ? () ([['label 'twin] ['ld q I W]] + (a = 1 ? () [['add q q (2 * W)]]) + leave q S))
      _ (a < 1 ? (scare 'frame-arity a) 0)
      stubs (catmap out (st 'outs))
-     {'fs (pro + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F})
+     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self})
    frame))
 )

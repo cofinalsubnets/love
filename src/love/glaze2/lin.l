@@ -39,7 +39,10 @@
      (vr? x) (P x = ())
      (push t k x) (pin t k (x . peep t k ()))
      (bad why) (pin st 'bad why, ())
-     (at L) (peep labs L 0 @ 0 (bad 'back) x x)
+     ; ..but to a label a loop form past the jump declares, with the names live into it
+     loops {}
+     (at L) (peep labs L 0 @ 0 (peep loops L 0 @ 0 (bad 'back) x x) x x)
+     (inside l m) (all id (map (x \ !(vr? x) || elem x m) l))
      (def d live) (vr? d ? (push defs d live, push st 'ord d) (each live (x \ (vr? x ? (push ban x d) 0))))
      (pf a b) (vr? a ? (push pref a b) 0)
      ; a form and the names live past it -> the names live into it
@@ -48,7 +51,8 @@
      (hop f live) (: d (f 1) x (f 3) l (add1 (del d live) (f 2))
                      (def d (nom? x ? (add1 live x) live), (nom? x ? (add1 l x) l)))
      H (pins {}
-        'label (f \ live \ (pin labs (f 1) live, live))
+        'label (f \ live \ (peep loops (f 1) 0 @ 0 0 m (inside live m ? 0 (bad 'back)), pin labs (f 1) live, live))
+        'loop (f \ live \ (pin loops (f 1) >>f, live))
         'jmp (f \ live \ at (f 1))
         'br (f \ live \ foldl add1 live (at (f 2)))
         'ret (f \ live \ ())
@@ -69,7 +73,7 @@
      _ (each (keys defs) (d \ (defs d @ ls (two? >ls ? (each ls (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))) 0))))
      _ (each (st 'ord) paint)
      (? (st 'bad != 0) (st 'bad) (st 'spill = 1) 'spill
-        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)
+        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse || <f = 'loop ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)
            (row 'near @ () out n (g2near n out)))))
    tailB))
 )

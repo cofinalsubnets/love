@@ -154,6 +154,33 @@
        _ (lin && row 'near != () ? (: l (lay (vcore '(\ x y (? (= x y) 1 (+ x y))))) (test (l 4 > 0 && l 5 > 0))) 0)
        _ (one '(\ f x y (? (= x y) (f x) (+ (f x) (f y)))) [(+ 1) "a" "a"] ((+ 1) "a"))
        _ (one '(\ f x y (? (= x y) (f x) (+ (f x) (f y)))) [(* 2) 3 4] 14)
+       ; a tail call to the frame's own closure runs the body again in place: widths 1 to 4, the
+       ; arguments swapped each turn, a pair laid each turn (and under collection the closure moved)
+       (nat y) (inst (vcore y) (ev 'ev y))
+       l1 '(\ p (? (< (cup p) 1) 'done ((cap p) (. (cap p) (- (cup p) 1)))))
+       l2 '(\ f n (? (< n 1) 'done (f f (- n 1))))
+       l3 '(\ f n a (? (< n 1) a (f f (- n 1) (+ a 1))))
+       l4 '(\ f n a b (? (< n 1) (. a b) (f f (- n 1) b a)))
+       lc '(\ f n a (? (< n 1) a (f f (- n 1) (. n a))))
+       g1 (nat l1)  g2 (nat l2)  g3 (nat l3)  g4 (nat l4)  gc (nat lc)  e3 (ev 'ev l3)
+       _ (test (g1 (g1 . 300000) = 'done))
+       _ (test (g2 g2 1000000 = 'done))
+       _ (test (g3 g3 1000000 0 = 1000000))
+       _ (test (g4 g4 1001 'a 'b = (. 'b 'a)))    _ (test (g4 g4 1000 'a 'b = (. 'a 'b)))
+       _ (: x (gc gc 200000 ()) (test (#x = 200000 && <x = 1 && +x = 200000 * 200001 // 2)))
+       ; ..another closure of the same width, or one that hands the turn back, goes by the row
+       _ (test (g3 e3 1000 0 = 1000))
+       w3 ((ev 'ev '(\ g (\ f n a (g g n (+ a 2))))) g3)
+       _ (test (g3 w3 1000 0 = 1002))
+       ; ..and a peer on the ring takes its turns while the loop runs
+       pb {'stop 0 'n 0}
+       _ (twirl (_ \ (: (go k) (pb 'stop ? () (pin pb 'n k, rest 0, go (k + 1))) (go 0))) ())
+       _ (rest 0)
+       n0 (pb 'n)
+       _ (test (g3 g3 3000000 0 = 3000000))
+       _ (test (pb 'n > n0))
+       _ (pin pb 'stop 1)
+       _ (rest 0)
        ; a tail call wider than the frame's own argument
        _ (one '(\ a (+ a (* 2 3))) [1] 7)
        0)

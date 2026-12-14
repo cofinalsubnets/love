@@ -13,6 +13,6 @@
                  (pin g 'nmlim [-m m]))
    (names? x r) (? (x == r) 1 (two? x) (names? <x r || names? >x r) 0)
    (q4 x) (? (x == 'q4) 'r4 (two? x) (q4 <x . q4 >x) x)
-   (tailA g passes fs) (: m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
+   (tailA g passes fs0) (: fs (filter (f \ <f != 'loop) fs0)  m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
                           a ((mo 'raall) g ((mo 'raentry) g m))
                           (? (a == 'bad) 'bad (names? a 'r4) 'spill (q4 a)))))
