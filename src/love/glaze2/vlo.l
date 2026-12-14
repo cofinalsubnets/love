@@ -35,6 +35,7 @@
      ['global _ v] (ret s tl (konst s v))
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
      ['local b] (ret s tl (rd s b))
+     ['iop _ ['const v] [x]] (v == nil? ? (lif s x ['const 0] ['const 1] tl) (call s ['const v] [x] tl))   ; !x
      ['iop _ h as] (h @ ['global n v] (vop s (v == (=) && any knom as ? (==) v) n h as tl) _ (call s h as tl))
      ['apx _ ['apx _ h a0] as] (lw s ['apx 0 h (a0 + as)] tl)   ; ((f a..) b..) is (f a.. b..): one call, no partial
      ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
@@ -53,10 +54,20 @@
    ; lay inline by its value
    (vop s v n h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) d (vr 0) (emit s ['vop d v n f A], ret s tl d))
    (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
-   (lif s t a e tl) (: c (vr 0) L1 (vr 0)
-     _ (emit s ['vtruth c (lw s t 0)])
-     _ (emit s ['cmp c 0])
-     _ (emit s ['br 'eq L1])
+   ; t as a test: on to the next form when true, to L when false. an if's arms are tests too, and
+   ; an arm that rereads the test's local (|| and && as ev lowers them) is known there
+   (same a b) (a @ ['local p] (b @ ['local q] (p == q) _ 0) _ 0)
+   (test s t L) (t @
+     ['if a b c] (: Lc (vr 0) Lj (vr 0)
+       (test s a Lc, (? (same a b) 0 (test s b L)), emit s ['jmp Lj], emit s ['label Lc],
+        (? (same a c) (emit s ['jmp L]) (test s c L)), emit s ['label Lj]))
+     ['iop _ ['const v] [x]] (v == nil? ? (: Lt (vr 0) (test s x Lt, emit s ['jmp L], emit s ['label Lt])) (truth s t L))
+     ['const v] (? ?v 0 (emit s ['jmp L]))
+     ['quote v] (? ?v 0 (emit s ['jmp L]))
+     (truth s t L))
+   (truth s t L) (: c (vr 0) (emit s ['vtruth c (lw s t 0)], emit s ['cmp c 0], emit s ['br 'eq L]))
+   (lif s t a e tl) (: L1 (vr 0)
+     _ (test s t L1)
      (? tl (lw s a 1, emit s ['label L1], lw s e 1, ())
         (: d (vr 0) L2 (vr 0)
            _ (emit s ['mov d (lw s a 0)])
