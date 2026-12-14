@@ -43,16 +43,13 @@ What stands between here and freestanding C11:
 | construct | probe and message |
 |---|---|
 | `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
-| a struct of long doubles | `va_arg(ap, struct { long double a; })` refuses on x64, a64 and rv64 (`no va_arg of this type`); passed by value it refuses on a64, rv64 and wasm, where long double is binary128 (`no function of this signature`). x64 passes it in memory, and i386 takes both |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
-| a by-value struct aligned past 8 | as an argument, on x64, a64 and rv64: `no function of this signature` |
-| `va_arg` of a struct aligned past 8 | x64, a64 and rv64: `no va_arg of this type`. t32 and t16 take it |
-| returning an empty struct | `struct e {}; struct e g(void)` — `no function of this signature` on x64 and a64. one as a parameter takes no register or slot, as gcc's C |
+| a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
 
