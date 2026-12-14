@@ -65,6 +65,18 @@
       + noms ts tn
       + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
       + [['apn d h as] ['jmp Le] ['label Li] ['cmpv a b] ['br 'ne Lm] ['li d 1] ['jmp Le] ['label Lm] ['li d 0] ['label Le]]))
+   ; & and ^ of two fixnums, an xor's tag put back; >> by a known count under any word's width
+   (bitw s d h as o) (: a <as b (as 1) Ls (mint 0) Le (mint 0) r (mint 0)
+     (both s a b Ls + [['op3 o r a b] (o == 'xor ? ['addi d r 1] ['mov d r])] + slow d h as Ls Le))
+   (shk s k) (: n (imm s k) (n != () && 0 <= n && n < 30 ? n ()))
+   (shr s d h as n) (: a <as Ls (mint 0) Le (mint 0)
+     (one a Ls + [(n = 0 ? ['mov d a] ['sari d a n])] + slow d h as Ls Le))
+   ; (long? k x), k known and small: k pairs down x's cups, to Ln at the first that is none
+   (lgk s k) (: n (imm s k) (n != () && 0 < n && n < 5 ? n ()))
+   (lgq x n Ln) (n = 1 ? (pairq x Ln) (: t (mint 0) (pairq x Ln + [['fld t x 2]] + lgq t (n - 1) Ln)))
+   ; a nom, () apart: one of a nom's two heads
+   (nomv s x Li Lo) (: ts (mint 0) tn (mint 0) Lz (mint 0) n (kon s ['q ()])
+     (<>n + [['cmpv x <n] ['br 'eq Lz]] + noms ts tn + nomq x ts tn Li Lz + [['jmp Lo]]))
    ; a pair laid at Hp while the heap holds it and the room a call wants; else the call
    (pair d h as) (: Ls (mint 0) Le (mint 0) c (mint 0)
      ([['hav 3] ['br 'below Ls] ['chn c] ['cons d c <as (as 1)]] + slow d h as Ls Le))
@@ -80,6 +92,11 @@
         (#as = 2 && v == (<=)) (ord s d h as 'gt)
         (#as = 2 && v == (=)) (eqv s d h as)
         (#as = 2 && v == (.)) (pair d h as)
+        (#as = 2 && v == (&)) (bitw s d h as 'and)
+        (#as = 2 && v == (^)) (bitw s d h as 'xor)
+        (#as = 2 && v == (>>) && shk s (as 1) != ()) (shr s d h as (shk s (as 1)))
+        (#as = 2 && v == long? && lgk s x != ()) (lgq (as 1) (lgk s x) Ln + bit d Ln 1)
+        (#as = 1 && v == nom?) (: Li (mint 0) (nomv s x Li Ln + [['label Li]] + bit d Ln 1))
         (#as = 1 && v == charm?) (: o (mint 0) ([['odd o x] ['cmp o 0] ['br 'eq Ln]] + bit d Ln 1))
         (1 < #as && #as < 9) [['apn d h as]]
         (apps d h as)))
@@ -157,7 +174,7 @@
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
-     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
+     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['sari d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -277,6 +294,7 @@
        ['rch d k] (def d @ [x post] (['ld x G (ro + W * k)] . post))
        ['op3 o d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (pre + pk + [[o x u v]] + post))))
        ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
+       ['sari d y k] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u] ['sar x k] ['and x x -2] ['add x x 1]] + post)))
        ; n words at Hp and a call's room past them, or below
        ['hav n] (: t (mk 0) [['lea t H (W * (n + room))] ['cmp S t]])
        ['cons d c y k] (use c @ [uc pc] (use y @ [u pre] (use k @ [v pk] (def d @ [x post]

@@ -77,6 +77,16 @@
        ; a known fixnum on a side, small and not, each way round
        _ (each '((+ a 1) (- a 1) (+ 1 a) (- 1 a) (+ a -3) (- a -3) (+ a 0) (+ a 40000) (- a 40000) (< a 5) (< 5 a) (<= a 0) (= a 0) (= 1 a))
             (b \ arith ('(\ a b) + [b])))
+       ; & ^ of two fixnums, >> by a known count, a list's length to a known few, nom?: inline, the
+       ; rest by the call. a long? stops at its count however long the list
+       bits '((& a b) (^ a b) (& a 255) (^ 1 a) (>> a 0) (>> a 1) (>> a 3) (>> a 29) (>> a 30) (>> a 61) (>> a 62) (>> a 63) (>> a -1) (>> a b)
+              (long? 0 a) (long? 1 a) (long? 2 a) (long? 3 a) (long? 4 a) (long? 5 a) (long? b a) (long? 2 (cup a))
+              (nom? a) (? (long? 2 a) 1 2) (? (nom? a) a b) (? (& a 1) a b))
+       _ (each bits (b \ arith ('(\ a b) + [b])))
+       _ (each bits
+            (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
+                    xs [(1 /// 3) (0 ~ 2) (mx * 4) (0 - mx * 4) @(6 -3) 1.5 '(1 2 3) '(1 2 3 4) '(1 2 3 4 5) (. 1 (. 2 3)) (. 1 'z) (jot 100000) 3 -8 'z ()]
+                    (each xs (x \ each xs (y \ test (res f x y = res e x y)))))))
        ; a primitive answered at once leaves by a tail call: no frame, no resume address
        _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
             (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))
