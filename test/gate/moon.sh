@@ -958,6 +958,16 @@ printf 'typedef int *pi __attribute__((mode(SI)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a pointer, array or function declarator" || fail "a mode on a pointer was taken"
 printf 'int a __attribute__((mode(DI))), b;\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a declaration of several declarators" || fail "a mode on one of two declarators was taken"
+# a designator into a member an earlier whole initializer set refuses, global or local, a range's too;
+# a whole value after the part still lays
+for i in 'struct p { int x, y; }; struct r { struct p a, b; }; struct r v = { .a = { 1, 2 }, .a.y = 9 };' \
+         'struct p { int x, y; }; struct r { struct p a, b; }; int f(void) { struct r v = { .a = { 1, 2 }, .a.y = 9 }; return v.b.x; }' \
+         'int m[3][2] = { [0 ... 2] = { 9, 9 }, [1][0] = 4 };'; do
+  printf '%s\n' "$i" > "$ho/.attr.c"
+  moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "a designator into a member an earlier whole initializer set" || fail "a part of a whole initializer was taken: $i"
+done
+printf 'int m[2][2] = { [0][1] = 5, [0] = { 1, 2 } };\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 || fail "a whole initializer after a part was refused"
 printf 'enum e { A = 300 } __attribute__((mode(byte)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "does not fit the enum" || fail "an enum too wide for its mode was taken"
 # -E spaces as gcc does: where the source did, or where two tokens would paste
