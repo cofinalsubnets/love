@@ -86,7 +86,7 @@
    ; a predicate read only by the branch after it: the test is the branch, to L when false. a call's
    ; answer, a mask or a method's, still goes by its truth
    (fusable v n) (? (v == (==) || v == (<) || v == (<=) || v == (=)) (n = 2) (v == two? || v == atom? || v == charm?) (n = 1) 0)
-   (truthb s t L) (: c (mint 0) (un s ['vtruth c t] + [['cmp c 0] ['br 'eq L]]))
+   (truthb s t L) (un s ['vtb t L])
    (ordb s h as cc L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) t (mint 0)
      (both s a b Ls + [['cmpv a b] ['br cc L] ['jmp Lt] ['label Ls] ['apn t h as]] + truthb s t L + [['label Lt]]))
    (eqb s h as L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) Li (mint 0) t (mint 0) ts (mint 0) tn (mint 0)
@@ -117,6 +117,10 @@
                      (>>l @ (['cmp e 0] . ['br 'eq L] . m)
                               (x == d && e == c && oc d = 2 && oc c = 2 && fusable v #as ? (['vopb d v h as L] . tails oc m) (<l . tails oc >l))
                             _ (<l . tails oc >l))
+                   ; a truth read only by the branch after it is that branch
+                   [['vtruth c x] ['cmp e 0]]
+                     (>>l @ (['br 'eq L] . m) (e == c && oc c = 2 ? (['vtb x L] . tails oc m) (<l . tails oc >l))
+                            _ (<l . tails oc >l))
                    _ (<l . tails oc >l)))
    (un s f) (f @
      ['vparam d i] [['param d i]]
@@ -133,6 +137,10 @@
        ([['odd o x] ['cmp o 0] ['br 'eq Ls] ['cmp x 1] ['br 'le Lz] ['dec d x] ['jmp Le] ['label Ls]]
         + <>n + [['cmpv x <n] ['br 'eq Lz]] + prim s t 'truth [x]
         + [['dec d t] ['jmp Le] ['label Lz] ['li z 0] ['dec d z] ['label Le]]))
+     ; ..and as a branch, to L when false, with no value laid
+     ['vtb x L] (: t (mint 0) o (mint 0) Ls (mint 0) Lt (mint 0) n (kon s ['q ()])
+       ([['odd o x] ['cmp o 0] ['br 'eq Ls] ['cmp x 1] ['br 'le L] ['jmp Lt] ['label Ls]]
+        + <>n + [['cmpv x <n] ['br 'eq L]] + prim s t 'truth [x] + [['cmp t 1] ['br 'eq L] ['label Lt]]))
      ['vclos d i cs] (: h (kon s ['inner i])
                         ks (map (c \ (c = () ? (kon s ['q ()]) [c ()])) cs)
                         (<>h + catmap (k \ <>k) ks + prim s d 'clos (<h . map cap ks)))

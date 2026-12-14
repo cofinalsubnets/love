@@ -87,6 +87,14 @@
             (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
                     (each [[@(1 2) @(3 4)] [@(3 4) @(1 2)] [@(1 2) @(1 2)] [@(1 2) @(1 5)] [@(1 2) 2] [0 @(1 -5)]]
                       (p \ test (res f <p (p 1) = res e <p (p 1)))))))
+       ; a truth read only by its branch is the branch, with no value laid: the fixnums at each edge
+       ; and every kind (arith's grids), a float's -0.0, its infinities and their difference by the call; one read again is laid
+       _ (each '((? a 1 2) (? a b a) (? (+ a b) 1 2) (? (cap a) b 1) (: t a (? t t b)) (? (? a b a) 1 2))
+            (b \ arith ('(\ a b) + [b])))
+       _ (each '((? a 1 2) (? (< a b) 1 2) (? (<= a b) 1 2) (? (= a b) 1 2) (? (+ a b) 1 2))
+            (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
+                    inf (1e308 * 10)  fl [(-1 * 0.0) inf (0 - inf) (inf - inf) 0.0 1.5 -1.5 0 1 "a" ""]
+                    (each fl (x \ each fl (y \ test (res f x y = res e x y)))))))
        ; = with a nom on a side never takes its call: the two heads are read off the right reach slots
        _ (: src '(\ a b (= a b)) l (lay (vcore src)) k {'n 0} m (mint 0)
             f (nifx (cask (l 0)) (ev 'ev src) (l 1) (pool (map (x \ (x == (=) ? (a \ b \ (pin k 'n (k 'n + 1), a = b)) x)) (l 2))))
