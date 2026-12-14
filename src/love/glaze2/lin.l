@@ -28,7 +28,7 @@
      (hld f live) (: d (f 1) (def d live, add1 (del d live) (f 2)))
      (hli f live) (: d (f 1) (def d live, del d live))
      (hop f live) (: d (f 1) x (f 3) l (add1 (del d live) (f 2))
-                     (def d (<f = 'sub && nom? x ? (add1 live x) live), (nom? x ? (add1 l x) l)))
+                     (def d (nom? x ? (add1 live x) live), (nom? x ? (add1 l x) l)))
      H (pins {}
         'label (f \ live \ (pin labs (f 1) live, live))
         'jmp (f \ live \ at (f 1))
@@ -37,7 +37,7 @@
         'cdef (f \ live \ ((any vr? live ? (bad 'bad) 0), foldl (l \ r \ del r l) live >f))
         'cuse (f \ live \ foldl add1 live (filter (r \ elem r pool) >f))
         'mov (f \ live \ (: d (f 1) s (f 2) (def d (del s live), pf d s, pf s d, add1 (del d live) s)))
-        'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop 'and hop
+        'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop 'and hop 'xor hop
         'st (f \ live \ add1 (add1 live (f 1)) (f 3))
         'cmp (f \ live \ (: x (f 2) l (add1 live (f 1)) (nom? x ? (add1 l x) l))))
      (go l live) (? (atom? l) live (: h (H <<l) (h = () ? (bad 'bad, go >l live) (go >l (h <l live)))))

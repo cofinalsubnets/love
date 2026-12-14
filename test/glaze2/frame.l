@@ -48,10 +48,23 @@
        _ (whole '(\ a (cap (cup a))) 1 1)
        _ (whole '(\ a (? (two? a) (cap a) a)) 1 0)
        _ (whole '(\ a b (? (== a b) (cup a) (atom? b))) 2 0)
-       ; one that is not laid: the call, and the same answer
-       _ (one '(\ a b (+ a b)) [3 4] 7)
+       0)
+   ; two fixnums in the frame, the rest and a sum past the edge by the call: the interpreter's answer, or its scare
+   mx (charm? 4611686018427387903 ? 4611686018427387903 1073741823)
+   nums [0 1 -1 2 -2 7 mx (mx - 1) (0 - mx) (-1 - mx) (mx // 2) (mx // 2 + 1) (-1 - mx // 2) (0 - mx // 2 - 2)]
+   (res f x y) (show (trap (_ \ f x y) 0 (a \ b \ ['scare a b])))
+   (arith src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))
+     _ (test (nat? f))
+     _ (each nums (x \ each nums (y \ test (res f x y = res e x y))))
+     (each kinds (x \ each kinds (y \ test (res f x y = res e x y)))))
+   _ (:
+       _ (arith '(\ a b (+ a b)))   _ (arith '(\ a b (- a b)))
+       _ (arith '(\ a b (< a b)))   _ (arith '(\ a b (<= a b)))   _ (arith '(\ a b (= a b)))
+       _ (arith '(\ a b (? (< a b) (+ a b) (- a b))))
+       _ (arith '(\ a b (+ a (- b a))))
        0)
    _ (:
+       t0 (tc 'n)
        _ (one '(\ a a) [7] 7)
        _ (one '(\ a b (+ a b)) [3 4] 7)
        _ (one '(\ a b c (* a (+ b c))) [2 3 4] 14)
@@ -60,7 +73,7 @@
        _ (one '(\ a (? a 'y 'n)) [-1] 'n)
        _ (one '(\ a (? a 'y 'n)) [()] 'n)
        _ (one '(\ a b (? a (? b 1 2) (? b 3 4))) [5 ()] 2)
-       _ (test (tc 'n = 0))
+       _ (test (tc 'n = t0))
        _ (one '(\ a (? a 'y 'n)) ['(1 -0.5)] 'y)
        _ (one '(\ a (? a 'y 'n)) ['(1 -1.5)] 'n)
        _ (one '(\ a (? a 'y 'n)) [0.5] 'y)
@@ -70,7 +83,7 @@
        _ (one '(\ a (? a 'y 'n)) ["a"] 'y)
        _ (one '(\ a (? a 'y 'n)) [-4611686018427387904] 'n)
        _ (one '(\ a (? a 'y 'n)) [4611686018427387903] 'y)
-       _ (test (tc 'n = 7 + (charm? 4611686018427387903 ? 0 2)))
+       _ (test (tc 'n = t0 + 7 + (charm? 4611686018427387903 ? 0 2)))
        _ (one '(\ f x (f (f x))) [(+ 1) 5] 7)
        _ (one '(\ a ((\ x (+ x a)) 5)) [2] 7)
        _ (one '(\ a b (map (\ x (* x a)) b)) [3 [1 2 3]] [3 6 9])

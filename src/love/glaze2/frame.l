@@ -20,7 +20,7 @@
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
-   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d), and lo's mov cmp br jmp label --
+   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y), and lo's mov cmp br jmp label --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
@@ -30,12 +30,26 @@
    (pairq x Ln) (: o (mint 0) h (mint 0) c (mint 0)
      [['odd o x] ['cmp o 0] ['br 'ne Ln] ['fld h x 0] ['chn c] ['cmpv h c] ['br 'ne Ln]])
    (bit d Ln y) (: Le (mint 0) [['li d y] ['jmp Le] ['label Ln] ['li d (1 - y)] ['label Le]])
+   ; two fixnums: both words odd. else, and past a sum's edge, the call
+   (both a b Ls) (: t (mint 0) o (mint 0) [['op3 'and t a b] ['odd o t] ['cmp o 0] ['br 'eq Ls]])
+   (slow d h as Ls Le) [['jmp Le] ['label Ls] ['apn d h as] ['label Le]]
+   (sum d h as sub) (: a <as b (as 1) Ls (mint 0) Le (mint 0) e (mint 0) r (mint 0) p (mint 0) q (mint 0) m (mint 0)
+     (both a b Ls + [['dec e b] ['op3 (sub ? 'sub 'add) r a e] ['op3 'xor p a r] (sub ? ['op3 'xor q a e] ['op3 'xor q e r])
+                     ['op3 'and m p q] ['cmp m 0] ['br 'lt Ls] ['mov d r]]
+      + slow d h as Ls Le))
+   (ord d h as cc) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Le (mint 0)
+     (both a b Ls + [['cmpv a b] ['br cc Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0]] + slow d h as Ls Le))
    (vop s d v h as) (: Ln (mint 0) Le (mint 0) x <as
      (? (v == (==)) ([['cmpv x (as 1)] ['br 'ne Ln]] + bit d Ln 1)
         (v == two?) (pairq x Ln + bit d Ln 1)
         (v == atom?) (pairq x Ln + bit d Ln 0)
         (v == cap) (pairq x Ln + [['fld d x 1] ['jmp Le] ['label Ln] ['mov d x] ['label Le]])
         (v == cup) (kon s ['q ()] @ n (pairq x Ln + [['fld d x 2] ['jmp Le] ['label Ln]] + <>n + [['mov d <n] ['label Le]]))
+        (#as = 2 && v == (+)) (sum d h as 0)
+        (#as = 2 && v == (-)) (sum d h as 1)
+        (#as = 2 && v == (<)) (ord d h as 'ge)
+        (#as = 2 && v == (<=)) (ord d h as 'gt)
+        (#as = 2 && v == (=)) (ord d h as 'ne)
         (1 < #as && #as < 9) [['apn d h as]]
         (apps d h as)))
    (un s f) (f @
@@ -66,6 +80,7 @@
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
+     ['op3 _ d x y] [[x y] [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -151,6 +166,7 @@
        ['cmpv y k] (use y @ [u pre] (use k @ [v pk] (pre + pk + [['cmp u v]])))
        ['fld d y i] (use y @ [u pre] (def d @ [x post] (pre + [['ld x u (W * i)]] + post)))
        ['chn d] (def d @ [x post] (['ld x G ro] . post))
+       ['op3 o d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (pre + pk + [[o x u v]] + post))))
        ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
