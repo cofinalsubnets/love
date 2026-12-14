@@ -2563,7 +2563,8 @@
                          (go ((<f . <>n . >>f) . >>l))
                         (f . go >l))))
           (go fs))))
-   ; -- aggregate initializers: ('init (item..)), items plain | ('dfield name val) | ('didx n val) --
+   ; -- aggregate initializers: ('init (item..)), items plain | ('dfield name val) | ('didx n val),
+   ; the first maybe ('merge) (parse's dbuild: parts over what a member holds, normfd) --
    (aggish? ty) (arr? ty || stru? ty)
    ; the seeded complex tags: a complex is a scalar to brace elision
    (gcplx? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float"))
@@ -2611,44 +2612,68 @@
    (redesig dh dk v) [dh dk v]   ; ('didx k v) | ('dfield k v)
    (normelt g env ty desig dh dk val l)                 ; one element of type ty from item stream l -> (item rest)
     (? (arr? ty && !(ptr? <>ty) && two? val && <val = 'str)
-        [<l >l]                                    ; a string is a char array's whole element, never an elision run
+        [(desig ? (redesig dh dk val) <l) >l]      ; a string is a char array's whole element, never an elision run
        (clarr? ty val || clstru? g ty val)          ; a wide or struct literal: the whole element, as its init
         (unelide g env ty <>>val @ w
            [(desig ? (redesig dh dk w) w) >l])
        (sameagg? g env ty val) [(desig ? (redesig dh dk val) val) >l]
        (aggish? ty && !(gcplx? ty) && !(initval? val))   ; elide: fill ty from the run at val (a complex is a scalar)
-        (: pr (normfill g env ty (val . >l))
+        (: pr (normfd g env ty (val . >l) 0 1)
            w ['init <pr]
            [(desig ? (redesig dh dk w) w) <>pr])
        (: nv (initval? val ? (unelide g env ty val) val)  ; a braced sub -> recurse-normalize; a scalar -> as-is
           [(desig ? (redesig dh dk nv) (nv = val ? <l nv)) >l]))
-   (normfill g env ty items)                            ; consume items to fill aggregate ty -> (normed-items rest)
-    (? (arr? ty)
-        (: elt <>ty n <>>ty
-           (go l idx acc)
-            (!(two? l) ? [(rev acc) ()]
-               (: it <l
-                  desig (<it = 'didx)
-                  ; full and plain ends the walk; a designator may jump back ({ [2] = 9, [0] = 1 })
-                  (!desig && 0 < n && n <= idx ? [(rev acc) l]
-                     (: ci (desig ? <>it idx)
-                        pr (normelt g env elt desig 'didx ci (elval it) l)
-                        (go <>pr (ci + 1) (<pr . acc))))))
-           (go items 0 ()))
-       (stru? ty)
-        (: fields <(peep (g 'stag) <>ty 0)
-           (go l cur acc)
-            (!(two? l) ? [(rev acc) ()]
-               (: it <l
-                  desig (<it = 'dfield)
-                  ci (desig ? (fidx fields <>it) cur)
-                  fe (nthfield fields ci)
-                  (? (bad? fe) [(rev acc) l]          ; unknown field / past the end -> leave the rest
-                     (!desig && anonbr? g fields fe it) (go (<>it + >l) cur acc)
-                     (normelt g env <>>fe desig 'dfield <>it (elval it) l @ pr
-                        (go <>pr (fnext g fields ci) (<pr . acc))))))
-           (go items 0 ()))
-       [items ()])
+   (normfill g env ty items) (normfd g env ty items 0 0)  ; consume items to fill aggregate ty -> (normed-items rest)
+   ; a list holding a part of ('merge) (parse's dbuild: parts laid over a member, C11 6.7.9p19)
+   ; walks with every item designated (d), the part folding into what its member holds by then,
+   ; and answers one item per member, the last laid (a union's last alone). a part into a member
+   ; an expression set has nothing to fold into: its item lays ('merge), which nothing lays, a refusal.
+   ; the plain items a part carries past its member's room go back to the list that holds it.
+   ; e: the run is an elided member's, which a designator ends: it names the brace list's own
+   (merge? v) (v @ ('init (('merge) . _)) 1 ())
+   (normfd g env ty items d e)
+    (: dd (d || any (it \ two? it && elem <it '(didx dfield) && merge? <>>it) items)
+       uni (stru? ty && (g 'utag) <>ty)
+       ; what member k holds: its items, a char array's string as its bytes, 'bad for an expression
+       (held acc dh k ety)
+        (filter (x \ two? x && <x = dh && <>x = k) acc
+         @ (x . _) (<>>x @ ('init xs) xs
+                           ('str s) (map (i \ ['num (i < #s ? (s i) 0)]) ^(min (#s + 1) <>>ety))
+                           _ 'bad)
+           _ ())
+       (elt1 ety desig dh k it l acc)
+        (merge? (elval it)
+         ? (held acc dh k ety @ 'bad [[dh k '(merge)] >l]
+                           xs (normfd g env ety (xs + ><>(elval it)) 1 0 @ pr [[dh k ['init <pr]] (<>pr + >l)]))
+           (normelt g env ety (desig || dd) dh k (elval it) l))
+       (seen? a x) (any (y \ <y = <x && <>y = <>x) a)
+       (done acc) (? !dd (rev acc) uni (take 1 acc) (rev (foldl (a \ x \ seen? a x ? a (a + [x])) () acc)))
+       (? (arr? ty)
+           (: elt <>ty n <>>ty
+              (go l idx acc)
+               (!(two? l) ? [(done acc) ()]
+                  (: it <l
+                     desig (<it = 'didx)
+                     ; full and plain ends the walk; a designator may jump back ({ [2] = 9, [0] = 1 })
+                     ((e && desig) || (!desig && 0 < n && n <= idx) ? [(done acc) l]
+                        (: ci (desig ? <>it idx)
+                           pr (elt1 elt desig 'didx ci it l acc)
+                           (go <>pr (ci + 1) (<pr . acc))))))
+              (go items 0 ()))
+          (stru? ty)
+           (: fields <(peep (g 'stag) <>ty 0)
+              (go l cur acc)
+               (!(two? l) ? [(done acc) ()]
+                  (: it <l
+                     desig (<it = 'dfield)
+                     ci (desig ? (fidx fields <>it) cur)
+                     fe (nthfield fields ci)
+                     (? (bad? fe || (e && desig)) [(done acc) l]   ; unknown field, past the end, or a designator ending an elided run -> leave the rest
+                        (!desig && anonbr? g fields fe it) (go (<>it + >l) cur acc)
+                        (elt1 <>>fe desig 'dfield (desig ? <>it <fe) it l acc @ pr
+                           (go <>pr (fnext g fields ci) (<pr . acc))))))
+              (go items 0 ()))
+          [items ()]))
 
    ; global init (a constant byte image): scalars little-endian, aggregates a placement flatten,
    ; an address's word: avr's function or code label address is a word address, R_AVR_16_PM's
@@ -5008,7 +5033,7 @@
        cand {}                                      ; name -> (elty n)
        dcl {}
        tys {} ps9 {'locals tys 'lqs {} 'globals {} 'gqs {} 'sigs (g 'sigs) 'stag (g 'stag) 'tgt (g 'tgt)}
-       (plain? p2 n) (p2 @ ('init is) (#is <= n && !(any (e \ two? e && elem <e '(dfield didx init)) is)) !(two? p2))
+       (plain? p2 n) (p2 @ ('init is) (#is <= n && !(any (e \ two? e && elem <e '(dfield didx init merge)) is)) !(two? p2))
        (fit? x p) (<x = 'decl && dbare? p &&
                    (<>p @ ('arr et n) (scal? et && charm? n && 0 < n <= 16 && plain? (p 2) n) ()))
        (one x p) (pin dcl <p (1 + peep dcl <p 0), pin tys <p <>p, fit? x p ? (pin cand <p >(<>p)) 0)

@@ -6,7 +6,8 @@
 ; entries at offset zero; an anonymous member splices into its parent.
 ; nodes beyond the obvious: ('dot e name), ('switch e items) with ('case v)/('dflt) inline,
 ; ('do body cond), ('goto name) ('lbl name), ('tdef), ('call headexpr args), ('clit ty init),
-; ('init (item..)) with item plain | ('dfield name val) | ('didx n val).
+; ('init (item..)) with item plain | ('dfield name val) | ('didx n val), the first maybe
+; ('merge): parts laid over what the member holds (dbuild).
 ; a new node is also clay's, which re-says this output: an arity row, a precedence, a rendering.
 (module 'moon
 (borrow 'kore)
@@ -1550,13 +1551,13 @@
    (pinit ps ts)
     (peekp ts "{" ?
         (: (items ts2 acc)
-            (peekp ts2 "}" ? (dinit (rev acc) >ts2)
+            (peekp ts2 "}" ? [['init (dbuild (rev acc))] >ts2]
                (: it (pinititem ps ts2)
                   (rcat l a) (atom? l ? a (rcat >l (<l . a)))
                   (atom? it ? ()
                      (: es <it ts3 <>it
                         (? (peekp ts3 ",") (items >ts3 (rcat es acc))
-                           (peekp ts3 "}") (dinit (rev (rcat es acc)) >ts3)
+                           (peekp ts3 "}") [['init (dbuild (rev (rcat es acc)))] >ts3]
                            ())))))
            (items >ts ()))
        ; a scalar initializer that folds is its number (globals demand it)
@@ -1655,8 +1656,8 @@
    (dbuild prs)
     (atom? prs ? ()
        (: pv <prs path <pv v <>pv
-          (atom? path ? (dcons v (dbuild >prs))
-             (: h <path
+          (atom? path ? (v . dbuild >prs)
+             (: h <path dh (<h = 'f ? 'dfield 'didx)
                 (hd? p) (two? <p && <<p = h)
                 ; the window: through the last pair headed h before a plain item, whose
                 ; place the merged member takes, so a plain item after it goes on from there
@@ -1667,17 +1668,17 @@
                 ; a whole value for the head overrides all the run laid before it (6.7.9p19)
                 (fromleaf l k) (atom? l ? k (fromleaf >l (atom? <<l ? l k)))
                 subs (fromleaf gr gr)
-                ; ..and a part of that whole value laid after it is not carried out yet: refused, never laid wrong
-                sub (atom? <<subs && two? >subs ? 'bad (dbuild subs))
-                node (atom? >subs && atom? <<subs ? <sub ['init sub])
-                (? (sub = 'bad) 'bad
-                   (dcat (dbuild (filter (p \ !(hd? p)) win)) (dcons [(<h = 'f ? 'dfield 'didx) <>h node] (dbuild (drop n prs)))))))))
-   ; ..'bad joining as 'bad; pinit's brace answers () on it, its sentence filed
-   (dcons x r) (r = 'bad ? r (x . r))
-   (dcat a b) (a = 'bad || b = 'bad ? 'bad (a + b))
-   (dinit prs rest)
-    (dbuild prs @ 'bad (clblame "a designator into a member an earlier whole initializer set is not carried out")
-                  b [['init b] rest])
+                lf (atom? <<subs)
+                ; plain items after a chain into h go on inside what it reached (6.7.9p17): they ride
+                ; in h's parts, and gen hands back the ones h has no room for
+                rest (drop n prs)
+                (plains l) (l @ (q . u) (atom? <q ? (q . plains u) ()) _ ())
+                tail (two? ><(win (n - 1)) ? (plains rest) ())
+                ; ..and parts after a whole value lay over it: a node of parts opens on ('merge), which
+                ; gen folds into whatever the member holds by then, a whole value here or one laid earlier
+                parts ((lf ? >subs subs) + tail)
+                nodes ((lf ? [[dh <>h <>(<subs)]] ()) + (two? parts ? [[dh <>h ['init ('(merge) . dbuild parts)]]] ()))
+                (dbuild (filter (p \ !(hd? p)) win) + nodes + dbuild (drop #tail rest))))))
    ; -> (((path value)..) rest) | (): a range designator is one item per index, taken alone
    ; and on an array only, as gcc does, capped at 64k items so a runaway bound refuses
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
