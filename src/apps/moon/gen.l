@@ -747,7 +747,8 @@
               pin g 'slots ([off n] . g 'slots),
               off))))
    (cellw g) (tf g 'cell)
-   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
+   ; ..one aligned past the frame base has the room to round its address up to the ask (loalp)
+   (ntmp g ty) (: a (tal g ty) fb (fbal g) (naslot g (aup (tsz g ty) (cellw g) + (fb < a ? a - fb 0)) a))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -4320,7 +4321,13 @@
                  (two? ps && big? <ps) (one <ps >l @ r (<r + items <>r))
                  (it . items >l))))
        (rec e) (? (atom? e) e (<e = 'blk) ['blk (items <>e)] (map rec e))
-       (two? (f 3) && <(f 3) = 'blk ? ([<f <>f <>>f (rec (f 3))] + >>>>f) f))
+       ; a param asking more is copied, by the same rewrite, into a local of its name
+       hit (filter (p \ stru? <>p && fb < ask p) (f 2))
+       f2 (two? hit && two? (f 3) && <(f 3) = 'blk
+             ? ([<f <>f (map (p \ elem p hit ? ("\(<p)`a" . >p) p) (f 2))
+                 ['blk (map (p \ ['decl [[<p <>p ['var "\(<p)`a"]]]]) hit + <>(f 3))]] + >>>>f)
+             f)
+       (two? (f2 3) && <(f2 3) = 'blk ? ([<f2 <>f2 <>>f2 (rec (f2 3))] + >>>>f2) f2))
    ; a __builtin_constant_p whose operand does not fold yet: an inline body's param, decided
    ; once the caller's constants have reached it
    (bcpopen? tm x) (? (atom? x) () (<x = 'bcp) !(cint? (cfold tm <>x)) (bcpopen? tm <x || bcpopen? tm >x))
