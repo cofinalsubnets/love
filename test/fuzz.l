@@ -180,3 +180,81 @@
         (<res ? 1 (puts ("fuzz FAILED: " + string nom + "   at " + show >res + "\n"), 0))))
    (fz-all rs) (atom? rs ? 1 (fz-row <rs && fz-all >rs)))
 (test (fz-all fz-rows))
+
+; ---- net is a star: a seeded generator of every kind, nested; a failure prints its seed and a
+; shrunk recipe. the oracle leg holds a tray's net, and an int tray's product, to its list's
+(: fzn-i (1 / 0)
+   fzn-w (word ? (62 2) (30 2))
+   fzn-zs [0 1 -1 7 -12 (fzn-w - 1) fzn-w (0 - fzn-w) (fzn-w + (fzn-w - 1)) (0 - fzn-w - fzn-w)]
+   fzn-rs [0.0 -0.0 1.0 -1.0 0.5 -2.5 3.0 fzn-i (0 - fzn-i)]
+   (fzn-pick l) (l (rand #l))
+   (fzn-twin _) (: a (fzn-pick fzn-rs) b (fzn-pick fzn-rs) (a ~ b))
+   (fzn-scalar _)
+    (rand 12 @ 0 (fzn-pick fzn-zs)
+               1 (: e (58 + rand 100) s (fzn-pick [-3 -1 1 3]) (s * e 2))
+               2 (: a (rand 41 - 20) b (1 + rand 9) (a /// b))
+               3 (fzn-pick fzn-rs)
+               4 (fzn-twin 0)
+               5 ()
+               6 (fzn-pick ['a 'zz])
+               7 (nom 0)
+               8 (fzn-pick ["" "ab"])
+               9 (rand 2001 - 1000)
+               10 {'a 1}
+               (x \ x))
+   ; recipes: [0 x] a value, (1 . rs) a list, (2 c sh . es) a tray of ctor c, [3 r] a tablet,
+   ; [4] an undefined element of a float or twin tray
+   (fzn-rec d) (: k (d < 1 ? 0 (rand 5))
+                 (k @ 0 [0 (fzn-scalar 0)]
+                      1 (. 1 (fzn-recs (rand 4) (d - 1)))
+                      4 [3 (fzn-rec (d - 1))]
+                      (fzn-tray (d - 1))))
+   (fzn-recs n d) (n < 1 ? () (: a (fzn-rec d) b (fzn-recs (n - 1) d) (. a b)))
+   (fzn-dims r m) (r < 1 ? () (: a (1 + rand m) b (fzn-dims (r - 1) m) (. a b)))
+   (fzn-tray d) (: c (rand 4) r (1 + rand 3) sh (fzn-dims r (r = 1 ? 5 2)) es (fzn-elts c (prod sh) d)
+                  (. 2 (. c (. sh es))))
+   (fzn-elt c d) (c @ 0 [0 (fzn-pick fzn-zs)]
+                      1 (rand 6 ? [0 (fzn-pick fzn-rs)] [4])
+                      2 (rand 6 @ 0 [4] 1 [0 (fzn-pick fzn-rs)] [0 (fzn-twin 0)])
+                      (fzn-rec d))
+   (fzn-elts c n d) (n < 1 ? () (: a (fzn-elt c d) b (fzn-elts c (n - 1) d) (. a b)))
+   (fzn-build r) (<r @ 0 <>r
+                       1 (map fzn-build >r)
+                       3 (pin {} 'k (fzn-build <>r))
+                       4 ()
+                       (fzn-trayof <>r <>>r >>>r))
+   ; an undefined element is inf - inf
+   (fzn-trayof c sh es)
+    (: vs (map (e \ <e = 4 ? fzn-i (fzn-build e)) es)
+       ms (map (e \ <e = 4 ? fzn-i 0.0) es)
+       (c @ 0 (star-tray sh vs)
+            1 (gem-tray sh vs - gem-tray sh ms)
+            2 (twin-tray sh vs - twin-tray sh ms)
+            (top-tray sh vs)))
+   ; the same number either way: across a twin and a real, re and im
+   (fzn-same a b) (a = b || ((twin? a || twin? b) && re a = re b && im a = im b))
+   ; an int tray's product is its list's too: a float one keeps IEEE
+   (fzn-bad r) (: x (fzn-build r) n (net x)
+                 (!(star? n) || ((<r = 2) && (: l (map fzn-build >>>r)
+                                                (!(fzn-same n (net l)) || ((<>r = 0) && !(prod x = prod l)))))))
+   (fzn-drop l k) (k < 1 ? >l (. <l (fzn-drop >l (k - 1))))
+   ; smaller recipes: a part, or one part fewer (a tray then rank 1)
+   (fzn-cands r)
+    (<r @ 1 (>r + map (k \ (. 1 (fzn-drop >r k))) (jot #>r))
+          2 (: es >>>r n #es
+               (filter (e \ <e != 4) es
+                + (n < 2 ? () (map (k \ (. 2 (. <>r (. [(n - 1)] (fzn-drop es k))))) (jot n)))))
+          3 [<>r]
+          ())
+   (fzn-shrink r) (: c (filter fzn-bad (fzn-cands r)) (two? c ? (fzn-shrink <c) r))
+   ; seeds lo up to hi, each its own stream, depth d; 1, or 0 after printing the first failure
+   (fzn-run lo hi d)
+    (: (go s) (s >= hi ? 1
+                (: _ (rng-set (wheel s)) r (fzn-rec d)
+                   (fzn-bad r ? (: m (fzn-shrink r)
+                                  (puts ("net fuzz FAILED seed " + show s + ": " + show (fzn-build m)
+                                         + "   recipe " + show m + "\n"), 0))
+                      (go (s + 1)))))
+       st (rng-get 0) a (go lo)
+       (rng-set st, a)))
+(test (fzn-run 1 301 3))
