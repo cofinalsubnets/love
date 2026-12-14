@@ -1015,22 +1015,27 @@
  (test (#(vwl 'trees) = 1) (vwl 'trees 0 'vine = 1) (n0 = ()) (tablet? (vst 'music)) (charm? n1 || gem? n1) (v0 < 0.61) (v1 < 0.61) (v2 > 3.0)
        (#(vst 'sc 'vines) = 1) (has? (lv "(vined (room [0 0 0] [1 1 1]))") "(vined (tree ..))"))
 ; a lift on a surface: stepped onto through its open side at its foot it carries the body
-; into the pocket, and stands there till the switch on its middle post is tapped; then up to
-; its head, its gates holding the body on as it goes, off onto the floor there, and back down and out again
+; into the pocket and sets off at once, up to its head, its gates holding the body on as it
+; goes; it stands there with the body still on, off onto the floor there, and stepped onto
+; again back down and out again
 (: pfl (lv "(surface 'plane 40 40) (void [-4 -3 -4] [44 20 44]) (solid (box [-4 -3 -4] [44 0 44])) (pocket [20 20] [(void [12 -0.5 12] [28 30 28]) (lift [18 0 20] 1.6 10 (texture 8 8 1 '((fill 0.5)))) (solid (box [19 9 18] [24 10 22]))]) (start [21 0 20] 270 0)")
    pst (world-new 8 8 pfl "") (pgo a n) (each ^n (_ \ (? (a != ()) (world-step pst a), pin pst 'dt (1.0 / 30.0), world-move pst)))
    (pat _) [(pst 'px) (pst 'py - eye-h) (pst 'lifts 0 'ph)]
-   ; ..the switch looked at from where the body stands, and tapped
-   (ptap _) (: c (pst 'lvl 'lifts 0) dx (pst 'px - c 'at 0 - 0.11) dy (c 'at 1 + pst 'lifts 0 'o + 1.02 - pst 'py)
-     _ (pins pst 'th (1.5 * pi) 'ph (atan (dy / dx))) _ (pgo 'tap 1) (pin pst 'ph 0.0))
-   _ (pgo 'forward 30) _ (pgo () 90) p0 (pat 0) _ (ptap ()) _ (pgo () 75)
+   _ (pgo 'forward 30) p0 (pat 0) _ (pgo () 75)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) pg (pat 0) _ (pgo () 300) p1 (pat 0)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) _ (pgo () 60) p2 (pat 0)
-   _ (pin pst 'th (1.5 * pi)) _ (pgo 'forward 32) _ (ptap ()) _ (pgo () 300) p3 (pat 0)
+   _ (pin pst 'th (1.5 * pi)) _ (pgo 'forward 32) _ (pgo () 300) p3 (pat 0)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) p4 (pat 0))
- (test (p0 1 < -999.9) (p0 2 = 'foot) (pg 2 = 'up) (pg 0 < 18.8) (pg 1 > -999.9) (mag (p1 1 + 990.0) < 0.01) (p1 2 = 'head) (p2 0 > 19.5) (mag (p2 1 + 990.0) < 0.01) (p2 2 = 'head)
+ (test (p0 1 < -999.9) (elem (p0 2) ['shut 'up]) (pg 2 = 'up) (pg 0 < 18.8) (pg 1 > -999.9) (mag (p1 1 + 990.0) < 0.01) (p1 2 = 'head) (p2 0 > 19.5) (mag (p2 1 + 990.0) < 0.01) (p2 2 = 'head)
        (mag (p3 1 + 1000.0) < 0.01) (p3 2 = 'foot) (p4 0 > 19.5) (mag (p4 1) < 0.01)
        (has? (lv "(lift [0 0 0] 0.5 3 (texture 8 8 1 '((fill 0.5))))") "(lift [x y z] width rise TEXTURE)"))
+; a one-way one, stepped onto again at its head, stays there
+(: owf (lv "(surface 'plane 40 40) (void [-4 -3 -4] [44 20 44]) (solid (box [-4 -3 -4] [44 0 44])) (pocket [20 20] [(void [12 -0.5 12] [28 30 28]) (one-way (lift [18 0 20] 1.6 10 (texture 8 8 1 '((fill 0.5))))) (solid (box [19 9 18] [24 10 22]))]) (start [21 0 20] 270 0)")
+   ost (world-new 8 8 owf "") (ogo a n) (each ^n (_ \ (? (a != ()) (world-step ost a), pin ost 'dt (1.0 / 30.0), world-move ost)))
+   (oat _) [(ost 'px) (ost 'py - eye-h) (ost 'lifts 0 'ph)]
+   _ (ogo 'forward 30) _ (ogo () 75) _ (pin ost 'th (0.5 * pi)) _ (ogo 'forward 30) _ (ogo () 300) o1 (oat 0)
+   _ (pin ost 'th (0.5 * pi)) _ (ogo 'forward 30) _ (ogo () 60) _ (pin ost 'th (1.5 * pi)) _ (ogo 'forward 32) _ (ogo () 300) o2 (oat 0))
+ (test (o1 2 = 'head) (o2 2 = 'head) (mag (o2 1 + 990.0) < 0.01) (has? (lv "(one-way (room [0 0 0] [1 1 1]))") "(one-way (lift ..))"))
 ; a deck tapped within reach starts the loop and tapped again stops it; looked away from, not
 (: dkl (lv "(room [0 0 0] [10 4 10]) (deck [4 0 6] [6 1 6.5]) (speaker [8 1 8]) (start [5 0 5.3] 0 -30)")
    dks (world-new 8 8 dkl "") _ (world-step dks 'tap) d0 (peep dks 'music ())
@@ -1044,6 +1049,14 @@
    o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) _ (world-move ows) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
  (test ([o0 o1 o2 o3] = [[1.0 1.0 0.0] [1.0 0.5 1.0] [0.0 0.5 1.0] [1.0 0.5 1.0]]) (has? (lv "(given 4 (dim 0) (strip-light [5 4 5]))") "(given SIG change LIGHT)")
        (has? (lv "(when 'loop (room [0 0 0] [1 1 1]))") "(when SIG PART)"))
+; a spotlight in the ceiling, aimed down: its light thrown that way and onto nothing above a
+; foot under its lens, out till the loop plays
+(: spl (lv "(room [0 0 0] [10 4 10]) (when 'loop (spot-light [5 3.8 5] [5 0 8] (rgb 1 1 1))) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)")
+   sps (world-new 8 8 spl "") (lit _) (world-ks (sps 'sc) 0.0 [] (peep sps 'sig {}))
+   s0 (lit ()) _ (world-step sps 'tap) s1 (lit ()) lp (sps 'sc 'lights 0 'lamps 0))
+ (test (#(spl 'spots) = 1) (spl 'spots 0 'aim = [5.0 0.0 8.0]) (s0 = [0.0]) (s1 = [1.0]) (lp 'n 1 < 0.0) (lp 'keep 5 <= 3.5)
+       (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [0 0 0] (rgb 1 1 1))") "(spot-light [x y z] [x y z] (rgb r g b))")
+       (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [1 0 0] 3)") "(spot-light [x y z] [x y z] (rgb r g b))"))
 ; a beacon's glass stays between its flashes, dark, a steady light of its own; a steady bulb
 ; has none
 (: (lts s) (world-new 8 8 (lv ("(room [0 0 0] [4 3 4]) " + s + " (start [2 0 1] 0 0)")) "" 'sc 'lights)

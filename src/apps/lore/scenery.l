@@ -40,13 +40,12 @@
 ;                                      it lights nothing round it
 ;   (lift [x y z] width rise TEXTURE)  a platform width square, the middle of its top at x y z,
 ;                                      on a pad, railed toward z and gated toward x and away, the
-;                                      gates swinging out: its
-;                                      switch on the post up its middle tapped from on it, the
-;                                      gates swing shut and it is carried rise metres up, or back
-;                                      down. one at the foot of a pocket is stepped onto off the
-;                                      surface
+;                                      gates swinging out: stepped onto, the gates swing shut
+;                                      and it is carried rise metres up, or back down. one at
+;                                      the foot of a pocket is stepped onto off the surface
 ;   (tether h LIFT)                    a lift climbing a tether up through its middle, from its
 ;                                      pad to h over its head
+;   (one-way LIFT)                     a lift carried up once, staying at its head
 ;   (sky hour COVER)                   the level's sky at that hour of the day, COVER 'clear
 ;                                      'partly 'mostly or 'overcast; none, and no street is lit
 ;   (smog k)                           the sky and its light browned toward orange, k 0 to 1
@@ -240,6 +239,9 @@
 ;                                      from s metres, not from above: a flow keeps to its bends
 ;   (strip-light [x y z])              a light strip along z, its face at y
 ;   (bulb [x y z] (rgb r g b))         a bare bulb, its light
+;   (spot-light [x y z] [x y z] (rgb r g b))  a spotlight's lens at the first point, aimed at
+;                                      the second, its light thrown that way; its can is the
+;                                      level's own
 ;   (sconce [x y z] [nx ny nz] [dx dy dz] length TEXTURE)  a lamp in a three-sided fitting on
 ;                                      the wall facing n: its lit face standing out from the
 ;                                      wall at x y z, looking d along it, length long across
@@ -400,7 +402,7 @@
 ;   (mirror-x c PARTS) (mirror-z c PARTS)  the parts, and again reflected where x or z is c
 ;
 ; a word given what it does not take stops the level, saying what it takes.
-(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand by-self clad porthole kick swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner capped orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb sconce flames poster sign
+(module (scenery level-of sourced dice pick seed-of ease smin smax fit lathe sweep scatter line-up material produce pile pile-skin wrapped rock hills ridges dunes terrace mound channel rise blend carve ground-of furnish plant start entry winded shot room street void gravity surface pocket lift one-way deck speaker heard reach sky wisp brazier resonance roller moonlight mist glows-soft ambient skylight hum lull air solid box prism cut whole land door by-hand by-self clad porthole kick swing glazed dark tree vined burnt sheared sized shadow-hole train bin mattress wake-bed sleep-bed fall telescope book pencil rod decal drape clear beyond hither flow along window lens mirage headstone light-from shape ball plush smog smog-hue dye atmosphere gradient twinkle spinner capped orb glow inward play tether when switch fence wooden gate grave coarse neon strip-light bulb spot-light sconce flames poster sign
          across troffer unlit stammer buzz breathe blink given beacon ripple dim texture fine feel laid skin textures repeat move turn mirror-x mirror-z rgb)
 (borrow view swatch stow)
 (:
@@ -756,6 +758,8 @@
     (rod (pt 0.174) (pt 0.179) 0.0011 6 (tx [0.12 0.12 0.13]))])
  (strip-light at) (part 'strip [['at (P at "(strip-light [x y z])")] ['across 0] ['how ()]])
  (bulb at c) (: u "(bulb [x y z] (rgb r g b))" (colour? c ? (part 'bulb [['at (P at u)] ['c c] ['how ()]]) (no u c)))
+ (spot-light at aim c) (: u "(spot-light [x y z] [x y z] (rgb r g b))" a (P at u) b (P aim u)
+   (? (!(colour? c)) (no u c) (a = b) (no u b) (part 'spot [['at a] ['aim b] ['c c] ['how ()]])))
  ; ..a sconce: a box from a little inside the wall cut corner to corner, keeping the wall's
  ; side, and its lamp; n and d kept as points a metre on, as a decal's are
  sconce-d 0.25
@@ -786,6 +790,7 @@
    (? (!(num? r) || r <= 0) (no u r) (!(texture? t)) (no u t)
       (part 'orb [['at (P at u)] ['r (N r u)] ['tex t] ['turns (N turns u)]])))
  (tether h l) (? (!(num? h) || h <= 0) (no "(tether h LIFT)" h) (kind? l ['lift]) (with l 'tether (1.0 * h)) (no "(tether h LIFT)" l))
+ (one-way l) (kind? l ['lift] ? (with l 'one-way 1) (no "(one-way (lift ..))" l))
  (glowing? d) (kind? d ['decal] && peep d 'glow 0 = 1)
  (when s p) (: u "(when SIG PART), PART a glowing decal, a light, a lift or a vined tree"
    (? (!(nom? s)) (no u s)
@@ -827,10 +832,10 @@
  (troffer s) (kind? s ['strip] ? (with s 'troffer 1) (no "(troffer (strip-light ..))" s))
  (unlit s) (kind? s ['strip 'sign 'bulb] ? (with s 'unlit 1) (no "(unlit (strip-light ..)), (unlit (sign ..)) or (unlit (bulb ..))" s))
  ; ..a light's behaviour v, on it or on the one light among parts that make a fitting
- (lit? l) (kind? l ['strip 'bulb 'sconce 'sign 'flame])
+ (lit? l) (kind? l ['strip 'bulb 'spot 'sconce 'sign 'flame])
  (how-is v l) (? (lit? l) (with l 'how v)
                  (!(tablet? l) && two? l && any lit? l) (map (p \ lit? p ? (with p 'how v) p) l)
-                 (no ("(" + show <v + " LIGHT), a strip-light, bulb, sconce, sign or flames") l))
+                 (no ("(" + show <v + " LIGHT), a strip-light, bulb, spot-light, sconce, sign or flames") l))
  (how w l) (how-is [w] l)
  (stammer l) (how 'stammer l)
  (buzz l) (how 'buzz l)
@@ -1435,7 +1440,7 @@
  (shape-of b) (? (b 'kind = 'prism) (: y0 (b 'pts 0 1) {'prism [y0 (y0 + b 'h) (map (p \ [(p 0) (p 2)]) (b 'pts))]})
                  {'box [(lo2 (b 'lo) (b 'hi)) (hi2 (b 'lo) (b 'hi))]})
  ; textures named: the defaults by their place, every other by its number
- (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'light-from 'shape 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'roller 'moonlight 'mist 'glows-soft 'ambient 'skylight 'hum 'lull 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'play])) l)
+ (level-of name ps) (: l (flat ps) bad (filter (p \ !(tablet? p) || !(brush? p || elem (p 'kind) ['start 'shot 'door 'car 'strip 'bulb 'spot 'sconce 'flame 'poster 'sign 'decal 'drape 'pane 'light-from 'shape 'ball 'wisp 'brazier 'resonance 'plush 'tree 'sky 'smog 'smog-hue 'dye 'atmosphere 'gradient 'twinkle 'gravity 'surface 'pocket 'lift 'deck 'speaker 'roller 'moonlight 'mist 'glows-soft 'ambient 'skylight 'hum 'lull 'spin 'orb 'fence 'gate 'grave 'textures 'entry 'winded 'sleep 'fall 'play])) l)
    (of k) (filter (p \ p 'kind = k) l)
    bs (filter brush? l)
    dflt (foldl (\ t p (foldl (\ t k (pin t k (p 'set k))) t (keys (p 'set)))) {} (of 'textures))
@@ -1500,6 +1505,7 @@
                                            'door [(a 0) (a 2) (c 'door 'w) (c 'door 'h) (a 1)] 'leave (c 'leave) 'glass (peep c 'glass () @ () () g (tname g))})) (of 'car))
        'strips (map (s \ (: a (s 'at) {'at [(a 0) (a 2)] 'y (a 1) 'across (s 'across) 'troffer (peep s 'troffer 0) 'unlit (peep s 'unlit 0) 'how (s 'how) 'src (s 'src) 'xf (peep s 'xf xf-id)})) (of 'strip))
        'bulbs (map (b \ {'at (b 'at) 'c (b 'c) 'how (b 'how) 'unlit (peep b 'unlit 0)}) (of 'bulb))
+       'spots (map (b \ {'at (b 'at) 'aim (b 'aim) 'c (b 'c) 'how (b 'how)}) (of 'spot))
        'hums (map (h \ {'sound (h 'sound) 'lo (lo2 (h 'lo) (h 'hi)) 'hi (hi2 (h 'lo) (h 'hi))}) (of 'hum))
        'lulls (map (h \ {'from (h 'from 0) 'to (h 'to 0) 'lo (lo2 (h 'from) (h 'to)) 'hi (hi2 (h 'from) (h 'to))}) (of 'lull))
        'sconces (map (q \ {'at (q 'at) 'np (q 'np) 'up (q 'up) 'len (q 'len) 'how (q 'how)}) (of 'sconce))
@@ -1514,7 +1520,7 @@
        'gravity (of 'gravity @ () () g (<g 'by))
        'surface (of 'surface @ () () s {'shape (<s 'shape) 'lx (<s 'lx) 'lz (<s 'lz)})
        'pocket (of 'pocket @ () () p {'at (<p 'at) 'd (<p 'd)})
-       'lifts (map (c \ {'at (c 'at) 'w (c 'w) 'rise (c 'rise) 'tether (peep c 'tether 0.0) 'when (peep c 'when ()) 'tex (tname (c 'tex))}) (of 'lift))
+       'lifts (map (c \ {'at (c 'at) 'w (c 'w) 'rise (c 'rise) 'tether (peep c 'tether 0.0) 'one-way (peep c 'one-way 0) 'when (peep c 'when ()) 'tex (tname (c 'tex))}) (of 'lift))
        'decks (map (d \ [(lo2 (d 'lo) (d 'hi)) (hi2 (d 'lo) (d 'hi))]) (of 'deck))
        'fences (map (q \ {'pts (q 'pts) 'h (q 'h) 'tex (tname (q 'tex)) 'wood (peep q 'wood 0)}) (of 'fence))
        'gates (map (g \ {'a (g 'at) 'b (g 'np) 'h (g 'h) 'swing (g 'swing) 'range (peep g 'range ()) 'tex (tname (g 'tex))}) (of 'gate))
