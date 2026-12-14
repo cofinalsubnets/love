@@ -3108,7 +3108,8 @@
                      hot-calls)
        ; stage 1's compile, in natnow's place, under the same ceiling: the cells and ev's row are
        ; read when it runs
-       (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  (go _) ((cite 'glaze2 'g2hook) e s rt lams inl)
+       ; the root's cells are the lets of the lambda ev compiled last: a later compile pins its own back
+       (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
          (? (hn = 'off) e
             (charm? hn) (hotcell e a (\ L (deferpatch L (go 0))) hn @ () (go 0) L L)
             (go 0)))
