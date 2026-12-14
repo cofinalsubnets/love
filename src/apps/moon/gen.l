@@ -395,18 +395,20 @@
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
                     ; x87's class passes in memory
-                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
+                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int),
+                     8 < tsz g mty ? (mark (o + 8) (flo? mty ? 'sse 'int))))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
                 (x64? g && (g 'famt) <>ty ? (pin cls 'mem 1), fields 0 <se,
                  cls 'mem ? ()
-                   (<>se <= 8 ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
+                   ; an eightbyte past the last field is padding, NO_CLASS, and takes no register
+                   (<>se <= 8 || x64? g && !(cls 1) ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
    ; the HFA base: the one float type of every scalar leaf, else (). AAPCS-VFP aligns a candidate
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
     (: (walk mty acc)
-        (? (flo? mty) (? !acc mty (acc = mty) acc 'no)
+        (? (flo? mty || mty = 'f128) (? !acc mty (acc = mty) acc 'no)
            (arr? mty) (walk <>mty acc)
            (stru? mty) (peep (g 'stag) <>mty 0 @ e2
                           (!(two? e2) ? 'no (fields <e2 acc)))
@@ -435,7 +437,7 @@
    (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
-   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b)))))))
+   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b ((flo? b || b = 'f128) && tsz g ty <= 4 * tsz g b)))))))
    ; an AAPCS-VFP homogeneous aggregate: one float base, at most four of it
    (t32hfa? g ty) (hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b))
    (srreg g) (a64? g ? 'r8 (argr g 0))              ; where the hidden result pointer rides
@@ -745,7 +747,8 @@
               pin g 'slots ([off n] . g 'slots),
               off))))
    (cellw g) (tf g 'cell)
-   (ntmp g ty) (naslot g (aup (tsz g ty) (cellw g)) (tal g ty))
+   ; ..one aligned past the frame base has the room to round its address up to the ask (loalp)
+   (ntmp g ty) (: a (tal g ty) fb (fbal g) (naslot g (aup (tsz g ty) (cellw g) + (fb < a ? a - fb 0)) a))
    ; -- the gcc builtins --
    ; popcount of r0 by the swar fold (masks and adds only, so every target), clobbering r1 r2.
    ; the 32-bit form masks first: the word above bit 31 is not ours to count
@@ -4318,7 +4321,13 @@
                  (two? ps && big? <ps) (one <ps >l @ r (<r + items <>r))
                  (it . items >l))))
        (rec e) (? (atom? e) e (<e = 'blk) ['blk (items <>e)] (map rec e))
-       (two? (f 3) && <(f 3) = 'blk ? ([<f <>f <>>f (rec (f 3))] + >>>>f) f))
+       ; a param asking more is copied, by the same rewrite, into a local of its name
+       hit (filter (p \ stru? <>p && fb < ask p) (f 2))
+       f2 (two? hit && two? (f 3) && <(f 3) = 'blk
+             ? ([<f <>f (map (p \ elem p hit ? ("\(<p)`a" . >p) p) (f 2))
+                 ['blk (map (p \ ['decl [[<p <>p ['var "\(<p)`a"]]]]) hit + <>(f 3))]] + >>>>f)
+             f)
+       (two? (f2 3) && <(f2 3) = 'blk ? ([<f2 <>f2 <>>f2 (rec (f2 3))] + >>>>f2) f2))
    ; a __builtin_constant_p whose operand does not fold yet: an inline body's param, decided
    ; once the caller's constants have reached it
    (bcpopen? tm x) (? (atom? x) () (<x = 'bcp) !(cint? (cfold tm <>x)) (bcpopen? tm <x || bcpopen? tm >x))
@@ -5484,6 +5493,7 @@
           'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'gqs (two? xtra && 17 < #xtra ? (xtra 17) {})    ; a file-scope name's qualifier mask, 2 volatile
+          'fasks (two? xtra && 18 < #xtra ? (xtra 18) {})  ; tag -> ((member its alignment)..), where a member's is not its type's
           'pfel ()}                                 ; the pads laid, newest first
        _ (2 ** (8 * wsize g - 1) @ m (pin g 'nmlim [-m m]))   ; a word's signed bounds [lo hi), for nm
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),

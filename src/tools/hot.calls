@@ -407,6 +407,7 @@ elt:2 13
 elval:1 15
 emit-shift:2 15
 emit-shiftw:2 15
+emit-test:2 17
 eo-of:2+1 11
 epi3?:1 15
 eqs:1+4 15
@@ -729,10 +730,10 @@ lo4a?:1+3 11
 lo?:3 10
 loal:1+2 11
 loarg?:1+1 11
-loat:1+14 10
-loat:1+16 11
-loat:1+18 11
-loat:1+21 10
+loat:1+15 10
+loat:1+17 11
+loat:1+19 11
+loat:1+22 10
 lob8?:1 12
 lob8?:1+3 10
 lob8?:1+4 10
@@ -1319,7 +1320,7 @@ sel?:1+3 14
 sf-ccs:1+1 17
 sf-ccs:1+2 17
 sfits:1 17
-sgo:1+13 11
+sgo:1+15 11
 sibs:1+1 14
 side:3+2 13
 side:3+4 13
