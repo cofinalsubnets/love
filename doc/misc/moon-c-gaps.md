@@ -118,10 +118,6 @@ Everything here compiles clean and hands back a value gcc does not.
 
 - **`__FILE__` in a header reads the TU's name** (cpp shares one table across includes), where
   gcc answers the header's path. Deterministic, but a header's `WARN_ON` string differs.
-- **`__alignof__` through a pointer to an aligned typedef answers the base type's.** For
-  `typedef int ai __attribute__((aligned(16)))`, `__alignof__(*p)` is 4 for a local or global
-  `ai *p`, where gcc says 16; `__alignof__` of an `ai` object is 16. Types carry no alignment,
-  so an object reached through a pointer or an index answers its type's. Layout is right.
 - **wide and prefixed literals are compound literals**: inside a function the storage is
   automatic where C says static, so a pointer kept past the frame dangles. At file scope the
   literal is a static object of its own.

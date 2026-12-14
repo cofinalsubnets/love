@@ -2370,19 +2370,19 @@
               (peekp r ")") [(rev (nm . acc)) >r]
               ())))
    (klook nm l) (? (atom? l) 'int (<<l = nm) <><l (klook nm >l))
-   (kdtors ps ts base acc)                           ; `dtor (, dtor)* ;` -> (name ty) pairs, K&R arrays decay to ptr
-    (pdtor ps ts base @ dr
+   (kdtors ps ts base a acc)                         ; `dtor (, dtor)* ;` -> (name ty) pairs, K&R arrays decay to ptr
+    (pdtora ps ts base a @ dr
        (atom? dr ? ()
           (: nm <<dr ty0 <><dr rest (patt <>dr)       ; `char *s __attribute__ ((unused));`
              ty (tdecay (qbare ty0))
              acc2 ([nm ty] . acc)
-             (? (peekp rest ",") (kdtors ps >rest base acc2)
+             (? (peekp rest ",") (kdtors ps >rest base a acc2)
                 (peekp rest ";") (kdecls ps >rest acc2)
                 ()))))
    (kdecls ps ts acc)                                ; the run of parameter declarations up to `{` -> (tmap rest)
     (peekp ts "{" ? [acc ts]
        (pbty ps ts @ br
-          (atom? br ? () (kdtors ps <>br <br acc))))
+          (atom? br ? () (kdtors ps <>br <br <>(specasks ps ts) acc))))
    (pkr ps ts)                                       ; ts after `(` -> (entries rest-at-`{` ()) | ()
     (kids ts () @ kr
        (atom? kr ? ()
@@ -2758,7 +2758,8 @@
                       ; a tag body ahead of a declarator leaves the form no place to show it
                       _ (peep ps 'tagdef () ? (pin ps 'tagmark 1))
                       sr (pstars ts0 base)
-                      rty <sr ts1 (pquals <>sr)
+                      td <>(specasks ps ts)   ; the typedef's ask, laid on each pointer to the run's own type
+                      rty (0 < td ? (pask <sr base td) <sr) ts1 (pquals <>sr)
                       ; the first declarator: a plain name, or a paren declarator through pdtor,
                       ; the leading stars already in rty. -> (name rest ty prms), ty () if plain
                       fdr (? (idat? ts1) [(tkv <ts1) >ts1 () ()]
@@ -2766,7 +2767,7 @@
                               (pdtor ps ts1 rty @ dr
                                  (? (atom? dr) ()
                                     !<<dr ()                          ; abstract at top level: refuse
-                                    [<<dr <>dr <><dr <>><dr]))                                 ; 4th = a fn declarator's parsed params
+                                    [<<dr <>dr (0 < td ? (pask <><dr base td) <><dr) <>><dr]))                                 ; 4th = a fn declarator's parsed params
                              ())
                       (atom? fdr ? ()
                          (: name <fdr
@@ -2809,7 +2810,7 @@
                                     [[nm t2 ()] ts3])))
                             (more ts3 acc)
                                 (peekp ts3 "," ?
-                                   (pdtor ps >ts3 base @ dr
+                                   (pdtora ps >ts3 base td @ dr
                                       (atom? dr ? ()
                                          (one (patt (plabel ps (pgreg ps <>dr <<dr (leadregister? ps ts)) <<dr)) <<dr <><dr @ r
                                             (two? r ? (more <>r (<r . acc))))))
