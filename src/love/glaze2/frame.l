@@ -56,6 +56,7 @@
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
      ['vconst d k] [['konst d (pidx s ['k k])]]
+     ['vimm d n] [['li d n]]
      ['vlate d n] (kon s ['q n] @ [c fs] (fs + prim s d 'late [c]))
      ['vcall d h as] (1 < #as && #as < 9 ? [['apn d h as]] (apps d h as))
      ['vtail h as] (: t (mint 0) (? (1 < #as && #as < 9) [['tapn h as]]

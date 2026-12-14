@@ -20,7 +20,7 @@
    ; compile; one ev left unfolded it reads by name when the closure runs, and so does this
    (gzof rt) (: row (peep rt 'row {}) (n \ peep row n miss))
    (fold r gz) (: t {'k (r 'k) 'ok 1}
-     fs (map (f \ f @ ['vlate d n] (gz n @ v (v == miss ? f
+     fs (map (f \ f @ ['vlate d n] (gz n @ v (? (v == miss) f  (charm? v) ['vimm d v]
                                                     (: i #(t 'k) (pin t 'k (t 'k + [v]), ['vconst d i])))) _ f) (r 'fs))
      (t 'ok ? (pins r 'fs fs 'k (t 'k)) ()))
    ; an inner lambda's entry takes its captures, then its params; its twin is ev's of the same,
