@@ -1865,10 +1865,12 @@
            (: n8 (8 * aslots g ty) a16 (asalign g ty = 16 || (g 'ldtag) <>ty) (ovf n) (a16 ? (ov16 n) (ovs n))
               (? (16 < asalign g ty) (lono g ['vaarg ty])
                  (amem? g ty) (at (ovf n8) @ [a f2] [ty a f2])
+                 ; its registers by its eightbytes' classes, a padding one taking none; its slot whole
                  (aone g ty = 'int || ipair? g ty)
-                  (at ([['ld4 'r1 'r0 0] ['cmp 'r1 (49 - n8)] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
-                        ['add 'r1 'r1 n8] ['st4 'r0 0 'r1] ['jmp ld] ['label lov]] + ovf n8 + [['label ld]]) @
-                   [a f2] [ty a f2])
+                  (min n8 (8 * #(aclass g ty)) @ ng
+                     (at ([['ld4 'r1 'r0 0] ['cmp 'r1 (49 - ng)] ['br 'ge lov] '(ld r2 r0 16) '(add r2 r2 r1)
+                           ['add 'r1 'r1 ng] ['st4 'r0 0 'r1] ['jmp ld] ['label lov]] + ovf n8 + [['label ld]]) @
+                      [a f2] [ty a f2]))
                  (lopcs g ty @ (ps && two? ps && !a16) (split ps @ [a f2] [ty a f2])
                                _ (lono g ['vaarg ty]))))
           !(losv? ty) (lono g ['vaarg ty])
@@ -2240,10 +2242,13 @@
    (st16? g ty) (x8in? g ty || stru? ty && (a64? g ? (lonat g ty = 16) (asalign g ty = 16)))
    ; ..and a64 takes it from an even register, but for a binary128 HFA, which rides q registers
    (even16? g ty) (a64? g && stru? ty && lonat g ty = 16 && hfab g ty != 'f128)
+   ; the members' alignment: each its type's, or its own ask (an aligned member, or an aligned typedef's)
    (lonat g ty)
-    (peep (g 'stag) <>ty 0 @ e
-       (!(two? e) ? 8
-          (foldl (m \ f \ (<>>f @ mty (max m (two? mty && <mty = 'bitfield ? (tal g (mty 1)) (tal g mty))))) 1 <e)))
+    (: asks (peep (g 'fasks) <>ty ())
+       (peep (g 'stag) <>ty 0 @ e
+          (!(two? e) ? 8
+             (foldl (m \ f \ (<>>f @ mty (assoc <f asks @ ak
+                                         (max m (? (two? ak) <>ak (two? mty && <mty = 'bitfield) (tal g (mty 1)) (tal g mty)))))) 1 <e))))
    ; x64's aggregate holding an x87 long double: memory's class, 16-aligned on the stack each way
    (x8in? g ty) (x64? g && stru? ty && f80in? g ty)
    (f80in? g ty) (? (ty = 'f80) 1 (arr? ty) (f80in? g <>ty)

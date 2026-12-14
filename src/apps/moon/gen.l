@@ -395,13 +395,15 @@
                      (peep (g 'stag) <>mty 0 @ e2
                         (!(two? e2) ? 1 (x64? g && (g 'famt) <>mty ? (pin cls 'mem 1), fields o <e2)))
                     ; x87's class passes in memory
-                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int)))
+                    (x64? g && (0 < o % tal g mty || mty = 'f80) ? (pin cls 'mem 1), mark o (flo? mty ? 'sse 'int),
+                     8 < tsz g mty ? (mark (o + 8) (flo? mty ? 'sse 'int))))
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
                 (x64? g && (g 'famt) <>ty ? (pin cls 'mem 1), fields 0 <se,
                  cls 'mem ? ()
-                   (<>se <= 8 ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
+                   ; an eightbyte past the last field is padding, NO_CLASS, and takes no register
+                   (<>se <= 8 || x64? g && !(cls 1) ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
    ; the HFA base: the one float type of every scalar leaf, else (). AAPCS-VFP aligns a candidate
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
@@ -5484,6 +5486,7 @@
           'clobs {}                                 ; avr: fn -> the call-clobbered pairs it may write | all (loisr)
           'ldtag (two? xtra && 16 < #xtra ? (xtra 16) {})  ; the struct tags holding a long double
           'gqs (two? xtra && 17 < #xtra ? (xtra 17) {})    ; a file-scope name's qualifier mask, 2 volatile
+          'fasks (two? xtra && 18 < #xtra ? (xtra 18) {})  ; tag -> ((member its alignment)..), where a member's is not its type's
           'pfel ()}                                 ; the pads laid, newest first
        _ (2 ** (8 * wsize g - 1) @ m (pin g 'nmlim [-m m]))   ; a word's signed bounds [lo hi), for nm
        ; pass 0: every fn name (the sig table too: an mproto sibling has a sig but no proto form),
