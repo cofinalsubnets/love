@@ -20,7 +20,7 @@
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
-   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y) (imm d n) (addi d x k),
+   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y) (imm d n) (addi d x k) (rch d k),
 ;    and lo's mov cmp br jmp label --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
@@ -52,13 +52,14 @@
    (ord s d h as cc) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Le (mint 0)
      (both s a b Ls + [['cmpv a b] ['br cc Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0]] + slow d h as Ls Le))
    ; = past two fixnums: a nom on either side settles it by identity, as the interpreter's own = does
-   nomk (mint 0)
    (nomq x ks kn Li Lo) (: o (mint 0) t (mint 0)
      [['odd o x] ['cmp o 0] ['br 'ne Lo] ['fld t x 0] ['cmpv t ks] ['br 'eq Li] ['cmpv t kn] ['br 'eq Li] ['label Lo]])
+   ; the two heads a nom wears, off reach: a nom's and a mint's
+   (noms ts tn) [['rch ts 3] ['rch tn 4]]
    (eqv s d h as) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Lm (mint 0) Li (mint 0) Le (mint 0)
-     ks (kon s ['q 'nom]) kn (kon s ['q nomk]) ts (mint 0) tn (mint 0)
+     ts (mint 0) tn (mint 0)
      (both s a b Ls + [['cmpv a b] ['br 'ne Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0] ['jmp Le] ['label Ls]]
-      + <>ks + <>kn + [['fld ts <ks 0] ['fld tn <kn 0]]
+      + noms ts tn
       + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
       + [['apn d h as] ['jmp Le] ['label Li] ['cmpv a b] ['br 'ne Lm] ['li d 1] ['jmp Le] ['label Lm] ['li d 0] ['label Le]]))
    ; a pair laid at Hp while the heap holds it and the room a call wants; else the call
@@ -79,6 +80,24 @@
         (#as = 1 && v == charm?) (: o (mint 0) ([['odd o x] ['cmp o 0] ['br 'eq Ln]] + bit d Ln 1))
         (1 < #as && #as < 9) [['apn d h as]]
         (apps d h as)))
+   ; a predicate read only by the branch after it: the test is the branch, to L when false. a call's
+   ; answer, a mask or a method's, still goes by its truth
+   (fusable v n) (? (v == (==) || v == (<) || v == (<=) || v == (=)) (n = 2) (v == two? || v == atom? || v == charm?) (n = 1) 0)
+   (truthb s t L) (: c (mint 0) (un s ['vtruth c t] + [['cmp c 0] ['br 'eq L]]))
+   (ordb s h as cc L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) t (mint 0)
+     (both s a b Ls + [['cmpv a b] ['br cc L] ['jmp Lt] ['label Ls] ['apn t h as]] + truthb s t L + [['label Lt]]))
+   (eqb s h as L) (: a <as b (as 1) Ls (mint 0) Lt (mint 0) Li (mint 0) t (mint 0) ts (mint 0) tn (mint 0)
+     (both s a b Ls + [['cmpv a b] ['br 'ne L] ['jmp Lt] ['label Ls]] + noms ts tn
+      + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
+      + [['apn t h as]] + truthb s t L + [['jmp Lt] ['label Li] ['cmpv a b] ['br 'ne L] ['label Lt]]))
+   (vopb s v h as L) (: x <as Ln (mint 0) o (mint 0)
+     (? (v == (==)) [['cmpv x (as 1)] ['br 'ne L]]
+        (v == two?) (pairq x L)
+        (v == atom?) (pairq x Ln + [['jmp L] ['label Ln]])
+        (v == charm?) [['odd o x] ['cmp o 0] ['br 'eq L]]
+        (v == (<)) (ordb s h as 'ge L)
+        (v == (<=)) (ordb s h as 'gt L)
+        (eqb s h as L)))
    ; a primitive whose answer is returned at once: its call, where it has one, is a tail call
    (tailv d fs) (:
      (go l) (? (atom? l) [['ret d]]
@@ -87,9 +106,15 @@
              _ (<l . go >l)))
      (skip l) (? (atom? l) () (<l @ ['jmp _] (go >l) _ (go l)))
      (go fs))
-   (tails l) (? (atom? l) () (atom? >l) l
-     ([<l (l 1)] @ [['vop d v n h as] ['vret x]] (x == d ? (['vopt d v n h as] . tails >>l) (<l . tails >l))
-                   _ (<l . tails >l)))
+   ; how often each leaf of the row stands in it: a vreg laid once and read once stands twice
+   (occs m x) (? (two? x) (occs (occs m <x) >x) (x = ()) m (pin m x (peep m x 0 + 1)))
+   (tails oc l) (? (atom? l) () (atom? >l) l
+     ([<l (l 1)] @ [['vop d v n h as] ['vret x]] (x == d ? (['vopt d v n h as] . tails oc >>l) (<l . tails oc >l))
+                   [['vop d v n h as] ['vtruth c x]]
+                     (>>l @ (['cmp e 0] . ['br 'eq L] . m)
+                              (x == d && e == c && oc d = 2 && oc c = 2 && fusable v #as ? (['vopb d v h as L] . tails oc m) (<l . tails oc >l))
+                            _ (<l . tails oc >l))
+                   _ (<l . tails oc >l)))
    (un s f) (f @
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
@@ -112,6 +137,7 @@
      ['vdef n x] (kon s ['q n] @ [c fs] (: t (mint 0) (fs + prim s t 'def [c x])))
      ['vop d v _ h as] (vop s d v h as)
      ['vopt d v _ h as] (tailv d (vop s d v h as))
+     ['vopb d v h as L] (pin s 'fz (d . s 'fz), vopb s v h as L)
      ['vret x] [['ret x]]
      _ [f])
    ; a u form's [reads defs]
@@ -120,7 +146,7 @@
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
-     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['imm d _] [() [d]]
+     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -140,9 +166,11 @@
      (<l @ ['label L] (backs >l (L . seen)) ['jmp L] (elem L seen || backs >l seen) ['br _ L] (elem L seen || backs >l seen)
            _ (backs >l seen)))
    (frame r o) (:
-     s (pin (pin {} 'pool ()) 'imm {})
+     s (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ())
      ; one argument is the n-ary form with one
-     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (r 'fs))))
+     us (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (occs {} (r 'fs)) (r 'fs))))
+     ; a fused predicate's vreg was never laid: nothing else may read it
+     _ (any (f \ any (v \ elem v (s 'fz)) ((rd f) 0)) us ? (scare 'frame-fused 0) 0)
      W (o 'w) mk (o 'mk) row (o 'row) ro (o 'ro)
      Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
      nc (r 'nc) a (nc + r 'np)
@@ -221,6 +249,7 @@
        ['cmpv y k] (use y @ [u pre] (use k @ [v pk] (pre + pk + [['cmp u v]])))
        ['fld d y i] (use y @ [u pre] (def d @ [x post] (pre + [['ld x u (W * i)]] + post)))
        ['chn d] (def d @ [x post] (['ld x G ro] . post))
+       ['rch d k] (def d @ [x post] (['ld x G (ro + W * k)] . post))
        ['op3 o d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (pre + pk + [[o x u v]] + post))))
        ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
        ; n words at Hp and a call's room past them, or below

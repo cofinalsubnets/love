@@ -33,7 +33,7 @@
      got (foldl (h \ x \ h x) f args)
      (test (got = want)))
    ; a primitive the frame lays whole: the interpreter's answer on every kind, and no way out; under a
-   ; ? the truth call is laid and never taken
+   ; ? the predicate is the branch, with no truth call laid
    kinds ['(1 2) '(1) () 0 5 -3 0.5 (100 2) "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
    (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))  n0 (tc 'n)
      _ (test (nat? f))
@@ -47,8 +47,8 @@
        _ (whole '(\ a b (== a b)) 2 1)
        _ (whole '(\ a (cap (cup a))) 1 1)
        _ (whole '(\ a (charm? a)) 1 1)
-       _ (whole '(\ a (? (two? a) (cap a) a)) 1 0)
-       _ (whole '(\ a b (? (== a b) (cup a) (atom? b))) 2 0)
+       _ (whole '(\ a (? (two? a) (cap a) a)) 1 1)
+       _ (whole '(\ a b (? (== a b) (cup a) (atom? b))) 2 1)
        0)
    ; two fixnums in the frame, the rest and a sum past the edge by the call: the interpreter's answer, or its scare
    mx (charm? 4611686018427387903 ? 4611686018427387903 1073741823)
@@ -70,6 +70,25 @@
        ; a primitive answered at once leaves by a tail call: no frame, no resume address
        _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
             (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))
+       ; a predicate fused into its branch: the fast test, and a call's answer by its truth, a mask's too
+       _ (each '((? (< a b) a b) (? (<= a b) a b) (? (= a b) a b) (? (== a b) a b) (? (< a 3) a b) (? (= a 0) a b)
+                 (? (two? a) a b) (? (atom? a) a b) (? (charm? a) a b) (? (= a b) (? (< a b) 1 2) (? (two? b) 3 4)))
+            (b \ arith ('(\ a b) + [b])))
+       _ (each '((? (< a b) 1 2) (? (<= a b) 1 2) (? (= a b) 1 2))
+            (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))
+                    (each [[@(1 2) @(3 4)] [@(3 4) @(1 2)] [@(1 2) @(1 2)] [@(1 2) @(1 5)] [@(1 2) 2] [0 @(1 -5)]]
+                      (p \ test (res f <p (p 1) = res e <p (p 1)))))))
+       ; = with a nom on a side never takes its call: the two heads are read off the right reach slots
+       _ (: src '(\ a b (= a b)) l (lay (vcore src)) k {'n 0} m (mint 0)
+            f (nifx (cask (l 0)) (ev 'ev src) (l 1) (map (x \ (x == (=) ? (a \ b \ (pin k 'n (k 'n + 1), a = b)) x)) (l 2)))
+            _ (each [['a 'a] ['a 'b] ['a 5] [5 'a] [m m] [m 'a] ['a "s"] [() 'a] ['a '(1 2)] [3 4]]
+                 (p \ test (f <p (p 1) = (<p = p 1))))
+            _ (test (k 'n = 0))
+            _ (test (f "s" "s" = 1))
+            (test (k 'n = 1)))
+       ; ..and a predicate read again past its branch is laid, not fused
+       _ (each '((: t (< a b) (? t t b)) (: t (= a b) (? t t a)) (: t (two? a) (? t t b)) (: t (== a b) (? t b t)))
+            (b \ arith ('(\ a b) + [b])))
        ; a slot read again past a pair's call, which may have collected
        _ (arith '(\ a b (. (. a b) (. b a))))
        _ (: src '(\ a b (. a (. a b))) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))
