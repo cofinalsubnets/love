@@ -827,4 +827,14 @@
    (assert (all (t \ all (g \ 0 < #(peep (assemble t (lay g t)) 'bytes ())) [g7 gd gs]) '(x64 a64 rv64)),
     say err "glaze emit: a grid past its registers -- constants loaded where read, a dry pool spilled, a swap through a tmp, on x64 a64 rv64 ok\n"))
 
+;; a lone binding over a costly pure call reads it once: cprop copies a cheap form, a lambda or a once-read param
+(: lo (cite 'glaze 'ev-lower)
+   (gems x) (? (two? x) (gems <x + gems >x) (x == 'gem ? 1 0))
+   lone '(s \ gem s @ v (abs v < 9.0e15 && v = int v ? (int v) v))
+   (assert (1 = gems (lo lone))
+           (1 = gems (lo '(s \ gem s && 7)))
+           (map (ev lone) ["12" "1.5" "x"] = [12 1.5 0])
+           (lo '(x \ x + 1 @ v (v * v))) = '(\ x (* (+ x 1) (+ x 1)))),
+   say err "glaze: a costly pure value is read once, a cheap one copied\n")
+
 (say err "test/glaze-x86: emit + auto + ir native codegen ok\n")
