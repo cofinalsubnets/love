@@ -82,7 +82,8 @@
         "l" "long" "ul" "unsigned long" "ll" "long long"}
    ; hex digits by type; a long's are the target's, pinned in main
    wid {"c" 2 "ch" 2 "uc" 2 "s" 4 "us" 4 "i" 8 "ui" 8 "l" 16 "ul" 16 "ll" 16}
-   (fb _) ("0x" + digit "4c" + digit "1234" + hex 6 + "ull")
+   ; a float's bits, which a cell's .f reads from its high word on big-endian mips
+   (fb _) ("0x" + digit "4c" + digit "1234" + hex 6 + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
    (db _) ("0x" + digit "4c" + digit "01" + digit "159" + hex 13 + "ull")
    (word _) ("0x" + hex 16 + "ull")
    (bitw t) (read (snip t (t 1 = 45 ? 2 1) #t))

@@ -2446,6 +2446,8 @@
    (lo32par g params va sret vz sr)
     (: ps (lo32cl g ((sret ? ['(ptr void)]) + map (p \ <>p) params) va 1000000000) ps2 (sret ? >ps ps)
        sk4 (sret && ia32? g && !(srreg? g va))
+       ; big-endian o32 widens a narrow scalar to its word, its own bytes the word's last
+       (be ty o) (mp? g && !(stru? ty) && tsz g ty < 4 ? (o + 4 - tsz g ty) o)
        (one s p loc)
         (s @ [odd acc post env]
            (: nm <p ty <>p
@@ -2457,8 +2459,8 @@
                      ; avr: a split struct or an eight-byte scalar on the stack, its words loaded once
                      (['m o] && av? g && !va && (losplit? g ty nm || wval? g ty && !(lotk? g nm)))
                       (: r (lowords g ty) [odd (acc + map (k \ ['ldu2 (r k) 'r4 (ovb g + o + 2 * k)]) ^#r) post ([nm 'v r ty] . env)])
-                     ['m o] [odd acc post ([nm 'm (ovb g + (va && aa32? g || mp? g ? 16 0) + (va && w32s? g && !(mp? g) ? 32 0) + o) ty] . env)]
-                     (['r i _] && va) [odd acc post ([nm 'm (ovb g + vab g + 4 * i) ty] . env)]
+                     ['m o] [odd acc post ([nm 'm (be ty (ovb g + (va && aa32? g || mp? g ? 16 0) + (va && w32s? g && !(mp? g) ? 32 0) + o)) ty] . env)]
+                     (['r i _] && va) [odd acc post ([nm 'm (be ty (ovb g + vab g + 4 * i)) ty] . env)]
                      (['x i _ _] && va) [odd acc post ([nm 'm (ovb g + vab g + 4 * i) ty] . env)]
                      (['r i nw] && av? g && (losplit? g ty nm || wval? g ty && !(lotk? g nm)))
                       (: r (map (_ \ lomk g) ^nw)
@@ -2560,7 +2562,8 @@
               (16 < sz) 'ref
               (map (k \ ['int (8 * k) (min 8 (sz - 8 * k))]) ^(aslots g ty)))
           ; riscv: SysV's eightbytes to 16 bytes, by reference past them; ilp32's words to 8
-          (mp? g) 'ref                                     ; o32: every aggregate answers in memory
+          ; o32: every aggregate answers in memory but a complex, its words in v0 v1 a0 a1 (clang's)
+          (mp? g) (gcplx? ty ? (map (k \ ['int (4 * k) 4]) ^(sz // 4)) 'ref)
           (w32s? g) (? (8 < sz) 'ref (sz <= 4) [['int 0 sz]] [['int 0 4] ['int 4 (sz - 4)]])
           (rv64? g && 16 < sz) 'ref
           (rvhf? g) (rvfl g ty @ () (rvint g ty) p p)
@@ -2588,14 +2591,14 @@
        (: ng #(filter (p \ <p = 'int) pcs)
           (un || ngp g < gi + ng || 8 < fi + #pcs - ng ? (rvint g ty) pcs)))
    ; a return in memory: SysV's memory class, AAPCS64's by-reference size
-   (losr? g ty) (rvq? g ty || stru? ty && (0 < tsz g ty || ia32? g) && !(x8s? g ty) && (lopcs g ty @ 'ref 1 () 1 _ ()))
+   (losr? g ty) (rvq? g ty || stru? ty && (0 < tsz g ty || ia32? g || mp? g) && !(x8s? g ty) && (lopcs g ty @ 'ref 1 () 1 _ ()))
    ; the return registers of pieces pcs: ints rax then rdx (x0 then x1 on a64, a0 a1 on riscv), floats from f0
    (lorregs g pcs)
     (av? g ? (lorav pcs) (aa32? g && two? pcs && <<pcs = 'sse && <pcs 2 = 4
      ; t32's float HFA: its s slots, an odd one with no name of its own
      ? (map (k \ (0 = k & 1 ? (lo32sn k) ['s k])) ^#pcs)
      (foldl (s \ p \ (s @ [gs xs acc] (? (<p = 'q) [gs (>xs) (acc + [['q <xs]])] (<p = 'sse) [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
-           [(a8? g || w32s? g ? '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs)))
+           [(? (mp? g) '(r0 r1 r2 r3) (a8? g || w32s? g) '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs)))
    ; avr's answer: two bytes in r25:r24, four from r22, eight from r18, the low word lowest
    (lorav pcs) (: n #pcs (take n (rev (take (n < 2 ? 1 (n < 3 ? 2 4)) '(r0 r1 r2 r3)))))
    ; a piece stored from register r at b+off, as wide as its class reads
