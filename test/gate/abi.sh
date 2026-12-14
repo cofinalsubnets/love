@@ -49,9 +49,6 @@ if [ "$ld" = ours ]; then
   ld="$m mooncc -rt $rtd $tf"
   $ld $d/probe.c -o $d/probe 2>/dev/null || die "our link of a probe"
   ours=1
-  # the peers' binary128 long double calls compiler-rt's helpers, which moonlibc lays only where
-  # its own long double is binary128: tf.c by clang serves them
-  case $t in rv32) $clang $fl -c src/apps/moon/lib/moonlibc/math/tf.c -o $d/tf.o || die "tf.c"; ld="$ld $d/tf.o" ;; esac
 else
   $gcc -c $d/probe.c -o $d/probe.o 2>/dev/null && $ld $d/probe.o -o $d/probe 2>/dev/null || gate_skip "$name: $ld links nothing, skipped"
   ours=

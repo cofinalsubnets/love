@@ -499,7 +499,7 @@
    (szty ps) (tmsz (ptm ps))                     ; size_t
    (tsz ps ty) (tysz (ptm ps) (ps 'stag) ty)
    (talign ps ty) (tyalign (ptm ps) (psacap ps) (ps 'stag) ty)
-   (psacap ps) (? (elem (ps 'tgt) '(i386 i386m16)) 4 (ps 'tgt = 'avr) 1 (psword ps < 8) 8 16)   ; the widest scalar alignment: avr's every type a byte's
+   (psacap ps) (? (elem (ps 'tgt) '(i386 i386m16)) 4 (ps 'tgt = 'avr) 1 (psword ps < 8 && ps 'tgt != 'rv32) 8 16)   ; the widest scalar alignment: avr's every type a byte's, rv32's binary128 16
 
    ; -- parse-time expr typer (for sizeof folding): the undecayed type of an expr, () when
    ; unknown (gen sizes a deferred 'szof then). sizeof of an array is its span.
