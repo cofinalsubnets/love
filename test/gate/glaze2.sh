@@ -2,7 +2,7 @@
 # base (ev) and print (core printed back, run by ev: what core means); and the surface law, each surface ev hands the hook against csurf's print of
 # core; and vlo, baked, over every lambda of them on the image, laid by the frame; the frame's law, plain and collecting on every return
 # into a native; the in-place fair's; and the starvation law, under a clock; those four again under qemu-user on each
-# cross love G2X names (a64 rv64 t32, out/x-ARCH/love); the tally and the four by tail B (lin.l) as by tail A.
+# cross love G2X names (out/x-ARCH/love); the tally and the four by tail B (lin.l) as by tail A.
 # usage: glaze2.sh LOVE OUTDIR FILE..
 . test/gate/skip.sh
 set -u
@@ -66,7 +66,7 @@ xleg() { n=$1; shift
   echo $? > $o/.g2-$n.rc; }
 xs=
 for xa in ${G2X:-}; do
-  case $xa in a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
+  case $xa in x64) qe=qemu-x86_64;; a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
   if command -v $qe >/dev/null; then
     xs="$xs $xa"
     q="timeout 1800 $qe out/x-$xa/love"
