@@ -62,6 +62,11 @@
                   _ y)
    ; a binder as ev spells it: its imports and lams by these names
    (sp b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
+   ; an import nothing here reads, only passed on to an inner lambda or a sibling, gets its binder
+   ; before inners, so each pass finds the one rerow lays
+   (imps y is) (y @ ['lam ps cs b] (: have (map sp (ps + cs))
+                                       ['lam ps (cs + map (n \ {'m (mint 0) 'n n 's n 'k 'par}) (filter (n \ !(any (== n) have)) is)) b])
+                  _ y)
    ; a global let's row ev imports is a slot of the let's frame, where core spells a global: an
    ; alias read plain stands for it throughout, so the native takes it as ev's entry does
    (alias y is) (: m (map (c \ [c {'m (cbm c) 'n (cbname c) 's (cbname c) 'k 'par}])
@@ -73,7 +78,8 @@
    ; to its box. answers () where a lambda or a name is not found
    (inners y rt inl) (: cks (peep rt 'core ())  cls (peep rt 'cells ())  srcs (peep rt 'src ())
      (find p l) (gfind p l @ () miss x x)   ; a miss marks the answer, no flag: a literal flag bakes shared
-     (args env ns) (map (n \ (: b (find (c \ sp c == n) env) (b == miss ? miss ['local (box b)]))) ns)
+     (args env ns) (map (n \ (: b (find (c \ sp c == n) env) (b == miss ? (wmiss 'arg n) ['local (box b)]))) ns)
+     (wmiss k n) (getenv "G2WHY" ? (say err ("why-inner " + show k + " " + show n + "\n"), miss) miss)
      (mk env h ns) (ns == () ? h ['apx 0 h (args env ns)])
      ; a row's cell by its lambda: core's key, the marked tail ev stashed it under, the cell there
      (cellof l) (: k (find (p \ >p == l) cks) q (k == miss ? miss (find (x \ >>x == <k) srcs))
@@ -85,7 +91,7 @@
                       (r == () ? y (mk env ['const <(r 2)] >(r 2))))
        ['let rows b bl] (: bs (map cap rows) env2 (bs + env)
                           fs (filter (r \ cbkind <r == 'fn && two? (r 1) && (r 1 0) == 'lam) rows)
-                          fm2 (map (r \ (: c (cellof (r 1)) (<r . (c == miss ? miss >c)))) fs + fm)
+                          fm2 (map (r \ (: c (cellof (r 1)) (<r . (c == miss ? (wmiss 'cell (sp <r)) >c)))) fs + fm)
                           ['let (map (r \ [<r (go env2 fm2 (any (== r) fs ? ['local <r] (r 1)))]) rows) (go env2 fm2 b) bl])
        _ (map (z \ go env fm z) y)))
      (y @ ['lam ps cs b] (: z ['lam ps cs (go (ps + cs) () b)] (has z ? () z))))
@@ -132,6 +138,6 @@
    (why k s) (bump k 1, getenv "G2WHY" ? (say err ("why " + show k + " " + snip (show s) 0 200 + "\n")) 0)
    (g2hook e s rt lams inl) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (why 'nocore s, e) [y1 is] (fvlam y1 @ () (why 'gin s, e) y3 (inners y3 rt inl @ () (why 'ihole s, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz ()) (has y0 ? (why 'shadow s, e) (rerow y0 is lams @ () (why 'sib s, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
+        n (trap (_ \ (core s rt @ () (why 'nocore s, e) [y1 is] (fvlam y1 @ () (why 'gin s, e) y3 (inners (imps y3 is) rt inl @ () (why 'ihole s, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz ()) (has y0 ? (why 'shadow s, e) (rerow y0 is lams @ () (why 'sib s, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + show (g2st 'lam) + " " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
