@@ -1461,6 +1461,16 @@ sxfn() { sed -n "/<$1>:/,/^$/p" "$ho/.sxa.txt"; }
 [ "$(sxfn y | grep -c 'movsxd')" != 0 ] || fail "an int argument to a long parameter goes unwidened"
 echo "mooncc: an int argument the callee reads as int goes unextended"
 
+# a function, a call target or a global named like a callee-saved register (r11 is r12 inside
+# mooncc, r13 r14) is a symbol, not that register: a body keeping nothing over its call saves none
+cat > "$ho/.csn.c" <<'EOF'
+long g(long); extern long r13;
+long r11(long x) { return g(x) + r13; }
+EOF
+moonrun -O2 -c -o "$ho/.csn.o" "$ho/.csn.c" > /dev/null 2>&1 || fail "cs names compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.csn.o" | sed -n '/<r11>:/,/^$/p' | tail -n +2 | grep -qE 'r1[2-5]' && fail "a symbol named like a callee-saved register was saved"
+echo "mooncc: a symbol named like a register saves no register"
+
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
 cat > "$ho/.pfe.c" <<'EOF'

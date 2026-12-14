@@ -2325,8 +2325,11 @@
            ; wasm's registers are the function's own locals: a call leaves them, none is saved
            ; t32sp: an odd single's d is saved whole, by its even name
            ; t32's float to int converters go through s30, which no form names: they name f15 here
-           (named? r f) (names r f || sp64? g && elem r fcs && names (rafo g r) f
-                         || r = 'f15 && t32f? g && two? f && elem <f '(cvttsd2si cvttsd2ui cvttss2si cvttss2ui))
+           ; a label's name, a direct call's target and an address's symbol are symbols, which may
+           ; share a register's name (a function x19, a global f8)
+           (opnd f) (f @ ('label . _) () ('call . _ . u) u ((o . d . _) && elem o '(la lapm l32r)) [o d] _ f)
+           (named? r f) (opnd f @ f2 (names r f2 || sp64? g && elem r fcs && names (rafo g r) f2
+                         || r = 'f15 && t32f? g && two? f && elem <f '(cvttsd2si cvttsd2ui cvttss2si cvttss2ui)))
            nm (wasm? g ? () (filter (r \ any (f \ !(mark? f) && named? r f) fs) (filter (r \ r != fb) (v6m? g ? '(r5 r6) (csregs g)) + fcs)))
            r3 (x86? g && elem 'r3 nm)
            cs (filter (r \ !(r3 && r = 'r3)) nm)
