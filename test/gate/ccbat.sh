@@ -368,6 +368,8 @@ case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
+# aggregates aligned past 8 by value: rv32 and mips wait on their lanes, avr and xtensa on their own ABIs
+case $tgt in rv32|mips|xtensa|avr) refuse="$refuse 446-alstruct" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in
@@ -816,6 +818,20 @@ fn_pair() {
   done
   echo "fnptr: ours call ${vcc%% *}'s through every function type, -O0 -O2 -Os"
 }
+# 446's aligned, long double and empty structs cross between compilers both ways: each lays one
+# half, ours links it, and the answer is the whole program's. al_pair CC FLAGS..
+al_pair() {
+  vcc=$1; shift; ff="-std=gnu17 -c -O2 -w -ffreestanding -fno-stack-protector -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables"
+  $vcc $ff -DPEER -o "$d/ap.o" test/cc/446-alstruct.c && $vcc $ff -DHOST -o "$d/ah.o" test/cc/446-alstruct.c || fail "alstruct pair: ${vcc%% *} could not build its halves"
+  for o in "" -O2 -Os; do
+    moonrun -t $tgt $o "$@" -DHOST -o "$d/apm" test/cc/446-alstruct.c "$d/ap.o" > "$d/ap.log" 2>&1 \
+      && moonrun -t $tgt $o "$@" -DPEER -c -o "$d/am.o" test/cc/446-alstruct.c >> "$d/ap.log" 2>&1 \
+      && moonrun -t $tgt $o "$@" -o "$d/apv" "$d/ah.o" "$d/am.o" >> "$d/ap.log" 2>&1 || { cat "$d/ap.log" >&2; fail "alstruct pair: mooncc -t $tgt $o"; }
+    timeout 60 $a64_qemu "$d/apm"; a=$?; timeout 60 $a64_qemu "$d/apv"; b=$?
+    [ $a -eq 60 ] && [ $b -eq 60 ] || fail "alstruct pair: $o our caller $a, ${vcc%% *}'s caller $b, not 60"
+  done
+  echo "alstruct pair: aligned, long double and empty structs cross ${vcc%% *} both ways, -O0 -O2 -Os"
+}
 # riscv reads and writes a packed member by bytes: no wider load or store off the frame, unless -mno-strict-align
 pk_chunk() {
   for o in "" -O2 -Os; do
@@ -849,7 +865,8 @@ case $tgt in
   rv64) [ -z "$GCC" ] || { va_pair "$GCC -mno-relax"; fn_pair "$GCC -mno-relax"; } ;;
   rv32) va_pair "clang $rvf"; fn_pair "clang $rvf -DSOFT" -DSOFT ;;
   mips) va_pair "clang $mpf" -os linux; fn_pair "clang $mpf -DSOFT" -os linux -DSOFT ;;
-  t32a) ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || fn_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard" -nostdlib ;;
+  t32a) aeg="arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
+    ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || { fn_pair "$aeg" -nostdlib; al_pair "$aeg"; } ;;
 esac
 [ $tgt != t32a ] || cs_file "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -Wa,-mimplicit-it=thumb"
 # arm's __int128 has no place past the named parameters: the va_arg and the call refuse by name;

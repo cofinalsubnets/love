@@ -675,10 +675,10 @@
    (rvc-ma? tgt ma) (elem tgt '(rv64 rv32) && (!(string? ma) || (: k #ma (go i) (? (i >= k || ma i = 95) 0 (ma i = 99 || ma i = 103) 1 (go (i + 1))) (go 4))))
    (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'march ma 'mrelax rl 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
-       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs]
+       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs fasks]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
-                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np (rl = () ? ma [ma rl])] pfes nopro famt utag isrs ldtag gqs] tgt))
+                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np (rl = () ? ma [ma rl])] pfes nopro famt utag isrs ldtag gqs fasks] tgt))
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
