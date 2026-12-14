@@ -1,5 +1,5 @@
 ; test/cc/abi/gen.l -- calls between two compilers, drawn from a seed: a caller and a callee.
-;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64 or rv64; EXPECT names the kinds mooncc refuses or lays otherwise
+;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64, rv64, t32a, rv32 or mips; EXPECT names the kinds mooncc refuses or lays otherwise
 ; every kind is swept through each place first, so coverage does not rest on the seed.
 ; DIR/GROUP-caller.c GROUP-callee.c, layout.c, report.c (the names) and kinds
 (borrow 'posix)
@@ -119,14 +119,17 @@
    (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
 
    ; where the psABI puts each: reg, last (its file's last register), spill (too few left,
-   ; one still free), stack; i386 passes all on the stack, a64 and rv64 count x64's classes on eight integer registers.
+   ; one still free), stack; i386 passes all on the stack, the rest count x64's classes on their integer registers
+   ; (ngi), rv32 and mips with no float registers, so a float class rides an integer one.
    ; a name for the report and the floor, nothing is laid by it
    tgt {}
    (count c s) (tally (filter (x \ x = c) (bytes s)))
    (bytes s) (map (i \ s i) ^(#s))
-   (placed ks) (: gi (elem (tgt 0) ["a64" "rv64"] ? 8 6)
+   (ngi t) (elem t ["a64" "rv64" "rv32"] ? 8 (elem t ["t32a" "mips"] ? 4 6))
+   (soft? t) (elem t ["rv32" "mips"])
+   (placed ks) (: gi (ngi (tgt 0)) sf (soft? (tgt 0))
                   (go l ni ns) (? (nil? l) ()
-                     (: cl (<l 'cls) i (count 73 cl) f (count 83 cl)
+                     (: cl (<l 'cls) i (count 73 cl + (sf ? (count 83 cl) 0)) f (sf ? 0 (count 83 cl))
                         (? (cl = "") ("none" . go >l ni ns)
                            (cl = "M" || (i = 0 || ni = gi) && (f = 0 || ns = 8)) ("stack" . go >l ni ns)
                            (gi < ni + i || 8 < ns + f) ("spill" . go >l ni ns)
@@ -189,8 +192,9 @@
               + map (l \ [(l 0) ("(long)&((" + kd 'ty + " *)0)->" + snip (l 0) 1 #(l 0))]) (filter (l \ member? (l 0) && !(l 1 0 = 35)) (kd 'lv)))
    (main a)
     (: t (a 1) _ (pin tgt 0 t)
-       _ (elem t ["x64" "i386" "a64" "rv64"] || (say out ("abi: no target " + t + nl), quit 1))
-       _ (t = "i386" ? (pin wid "l" 8, pin wid "ul" 8) 0)
+       w32 (elem t ["i386" "t32a" "rv32" "mips"])
+       _ (elem t ["x64" "i386" "a64" "rv64" "t32a" "rv32" "mips"] || (say out ("abi: no target " + t + nl), quit 1))
+       _ (w32 ? (pin wid "l" 8, pin wid "ul" 8) 0)
        ex (map (l \ split " " l) (filter (l \ !(l 0 = 35)) (lines (slurpf (a 2)))))
        (exp w) (map (l \ l 1) (filter (l \ <l = w) ex))
        refuse (exp "varefuse") differ (catmap exp ["pass" "wrong" "split"])
@@ -198,7 +202,7 @@
        _ (rng-set (wheel seed))
        b byname
        ; the kinds the target has
-       kt (t = "i386" ? (filter (x \ !(elem (x 'nm) ["i128" "w1"])) kinds) kinds)
+       kt (w32 ? (filter (x \ !(elem (x 'nm) ["i128" "w1"])) kinds) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -210,11 +214,13 @@
        odd? (x \ elem (x 'nm) differ)
        plain (filter (x \ !(odd? x)) kt)
        (fsig rt ks) (sig rt ks #ks)
-       ; the integer registers less two, and less one, so a pair lands last and straddles
-       gi (elem t ["a64" "rv64"] ? 8 6)
-       (sweep x) [(fsig x (reps (gi - 2) lng + [x lng lng x ch x]))
-                  (fsig x (reps 7 dbl + [x dbl x ch x]))
-                  (fsig x (reps (gi - 1) lng + reps 6 dbl + [x lng dbl ch x int x]))]
+       ; the integer registers less two, and less one, so a pair lands last and straddles;
+       ; with no float registers a double takes integer ones, so one more lands x last after longs alone
+       gi (ngi t)
+       (sweep x) ([(fsig x (reps (gi - 2) lng + [x lng lng x ch x]))
+                   (fsig x (reps 7 dbl + [x dbl x ch x]))
+                   (fsig x (reps (gi - 1) lng + reps 6 dbl + [x lng dbl ch x int x]))]
+                  + (soft? t ? [(fsig x (reps (gi - 1) lng + [x ch x]))] []))
        narrow? (x \ elem (x 'nm) ["bool" "char" "schar" "uchar" "short" "ushort" "float"])
        (vsweep x) [(sig int ([int x] + reps 3 lng + [x dbl x] + reps 7 dbl + [x int x]) 1)]
        vok (filter (x \ !(narrow? x)) plain)
