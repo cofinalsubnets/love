@@ -8,7 +8,25 @@
 ; defined while it is live. a mov left with one register on both sides is dropped. a register
 ; outside the pool rides no live set: nothing can take it
 (module 'glaze2
-(: tailB (:
+(: ; a form's bytes at most, on a row whose branches come short ('near, their reach): by op and
+   ; immediate width, never under what the assembler lays; an op unknown here spans no short branch
+   (g2ub f) (: (im k) (? (nom? k) 0 (-128 <= k && k <= 127) 1 4)
+     (<f @ 'label 0  'cdef 0  'cuse 0  'mov 3  'br 6  'jmp 5  'la 7  'ret 3
+           'li (: k (f 2) (-2147483648 <= k && k <= 2147483647 ? 7 10))
+           ('ld || 'lea) (4 + im (f 3))  'st (4 + im (f 2))
+           'cmp (3 + im (f 2))
+           ('add || 'sub || 'and || 'xor) (7 + im (f 3))
+           _ 1000))
+   ; a forward branch whose label is within reach by those bounds is laid short
+   (g2near n fs) (: at {}
+     ; each form's end by the bounds, a label's place kept on the way
+     (go l p) (? (atom? l) () (: f <l q (p + g2ub f) (<f == 'label ? (pin at (f 1) p) 0, q . go >l q)))
+     (mk l qs) (? (atom? l) () (: f <l q <qs
+       ((f @ ['br c L] (: d (peep at L -1) (q <= d && d - q <= n ? ['br8 c L] f))
+              ['jmp L] (: d (peep at L -1) (q <= d && d - q <= n ? ['jmp8 L] f))
+              _ f) . mk >l >qs)))
+     (mk fs (go fs 0)))
+   tailB (:
    (del x l) (? (atom? l) () (<l = x) >l (<l . del x >l))
    (add1 l x) (elem x l ? l (x . l))
    (first l no) (? (atom? l) () (elem <l no) (first >l no) <l)
@@ -51,6 +69,7 @@
      _ (each (keys defs) (d \ (defs d @ ls (two? >ls ? (each ls (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))) 0))))
      _ (each (st 'ord) paint)
      (? (st 'bad != 0) (st 'bad) (st 'spill = 1) 'spill
-        (catmap (f \ (<f = 'cdef || <f = 'cuse ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)))
+        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)
+           (row 'near @ () out n (g2near n out)))))
    tailB))
 )

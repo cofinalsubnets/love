@@ -41,9 +41,10 @@
    ; so a blob saves what it uses (tsave)
    ; 'keep: the callee-saved registers moon's allocator would take, which glaze2's frame holds back
    ; 'pool: the registers glaze2's own allocator hands out, moon's file less 'keep
+   ; 'near: a short branch's reach in bytes, where the target has one
    targets {'x64  {'g 'r6 'ip 'r5 'hp 'r2 'sp 'r1 'acc 'r0 'tmp 'r7 'anchor 'r8 'scratch 'r10
                    'loop '(r8 r9 r10) 'args '(r3 r12 r13 r14) 'ovf 'r11 'slot 8 'link 0 'kept 12 'packed 1 'word 8 'group 1 'float 1
-                   'keep '(r3 r11 r12 r13 r14) 'pool '(r0 r1 r2 r5 r6 r7 r8 r9 r10)}
+                   'keep '(r3 r11 r12 r13 r14) 'pool '(r0 r1 r2 r5 r6 r7 r8 r9 r10) 'near 127}
             'a64  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
                    'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1
                    'keep '(r19 r20 r21 r22 r23 r24 r25 r26 r27 r28) 'pool '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14)}

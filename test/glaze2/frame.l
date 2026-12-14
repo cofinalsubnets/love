@@ -20,11 +20,18 @@
      _ (al == 'bad || al == 'back ? (scare 'frame-ra al) 0)
      ; tail A answers 'spill where the allocator ran out: a native has no machine frame
      _ (al == 'spill ? (scare 'frame-spill y) 0)
+     ; tail B's bound on a form's bytes is never under what the assembler lays for it alone
+     (alone f) (f @ ['br _ L] [f ['label L]] ['jmp L] [f ['label L]] ['la _ L] [f ['label L]] _ [f])
+     (fits f) (<f == 'label || <f == 'br8 || <f == 'jmp8 ? 1
+                (#((cite 'glaze 'asmt) tgt (swap (row 'tmp) (alone f))) <= (G2 'g2ub) f))
+     _ (lin ? (each al (f \ (fits f ? 0 (test (['over f] = 0))))) 0)
      by ((cite 'glaze 'asmt) tgt (swap (row 'tmp) al))
      ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n)
                       ['inner i] (inst (r 'l i) 0) _ (scare 'frame-pool p)) (fr 'pool))
      ; a frame that calls out lays a resume address
-     [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))])
+     ; ..and its short and long branches, counted
+     [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (l 2)))
    (one src args want) (:
@@ -142,6 +149,11 @@
        _ (one '(\ f a b c d e g h i (+ 1 (f a b c d e g h i))) [s8 1 2 3 4 5 6 7 8] 37)
        _ (one '(\ f a b c d e g h i j (f a b c d e g h i j)) [s9 1 2 3 4 5 6 7 8 9] 45)
        _ (one '(\ f a b c d e g h i j (+ 1 (f a b c d e g h i j))) [s9 1 2 3 4 5 6 7 8 9] 46)
+       ; where the row has a short branch tail B lays the near ones short and the far ones long, and
+       ; a lambda whose branches shrank still resumes from its calls and falls to its twin
+       _ (lin && row 'near != () ? (: l (lay (vcore '(\ x y (? (= x y) 1 (+ x y))))) (test (l 4 > 0 && l 5 > 0))) 0)
+       _ (one '(\ f x y (? (= x y) (f x) (+ (f x) (f y)))) [(+ 1) "a" "a"] ((+ 1) "a"))
+       _ (one '(\ f x y (? (= x y) (f x) (+ (f x) (f y)))) [(* 2) 3 4] 14)
        ; a tail call wider than the frame's own argument
        _ (one '(\ a (+ a (* 2 3))) [1] 7)
        0)
