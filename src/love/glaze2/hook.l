@@ -45,7 +45,7 @@
            (? (al == 'bad) (bump 'bad 1, e) (al == 'back) (bump 'back 1, e) (al == 'spill) (bump 'spill 1, e)
               (: by ((G 'asmt) tgt (swap (row 'tmp) al))
                  ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i) gz) _ (scare 'glaze2-pool p)) (fr 'pool))
-                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) ex))))))
+                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) (g2pool ex)))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
    ; the frame takes its captures first, ev's entry its imports: the row is laid in ev's order,

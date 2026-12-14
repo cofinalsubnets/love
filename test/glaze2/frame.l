@@ -2,6 +2,8 @@
 ; ra, assembled, installed and called beside the interpreter's own answer
 (: G2 (cite 'glaze2)  vcore (G2 'vcore)  vlo (G2 'vlo)  frame (G2 'frame)  tctx (G2 'tctx)  tailA (G2 'tailA)
    nifx (cite 'glaze 'nifx)
+   ; a native's extras: the pool's values as the thread the frame reads
+   pool (G2 'g2pool)
    tgt love-arch
    row ((cite 'glaze 'targets) tgt)
    ; G2TAIL=lin: tail B, whose pool is the registers moon's allocator hands out, less the row's keep
@@ -33,7 +35,7 @@
      [by (fr 'ar) ex (any (f \ <f = 'la) (fr 'fs))
       #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
-   (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (l 2)))
+   (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
      f (inst (vcore src) (ev 'ev src))
      _ (test (nat? f))
@@ -42,7 +44,7 @@
    ; a primitive the frame lays whole: the interpreter's answer on every kind, and no way out; under a
    ; ? the predicate is the branch, with no truth call laid
    kinds ['(1 2) '(1) () 0 5 -3 0.5 (100 2) "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
-   (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))  n0 (tc 'n)
+   (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))  n0 (tc 'n)
      _ (test (nat? f))
      _ (test (leaf = !(l 3)))
      (nargs = 1 ? (each kinds (x \ test (f x == e x)))
@@ -61,7 +63,7 @@
    mx (charm? 4611686018427387903 ? 4611686018427387903 1073741823)
    nums [0 1 -1 2 -2 7 mx (mx - 1) (0 - mx) (-1 - mx) (mx // 2) (mx // 2 + 1) (-1 - mx // 2) (0 - mx // 2 - 2)]
    (res f x y) (show (trap (_ \ f x y) 0 (a \ b \ ['scare a b])))
-   (arith src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))
+   (arith src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
      _ (test (nat? f))
      _ (each nums (x \ each nums (y \ test (res f x y = res e x y))))
      (each kinds (x \ each kinds (y \ test (res f x y = res e x y)))))
@@ -82,12 +84,12 @@
                  (? (two? a) a b) (? (atom? a) a b) (? (charm? a) a b) (? (= a b) (? (< a b) 1 2) (? (two? b) 3 4)))
             (b \ arith ('(\ a b) + [b])))
        _ (each '((? (< a b) 1 2) (? (<= a b) 1 2) (? (= a b) 1 2))
-            (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (l 2))
+            (b \ (: src ('(\ a b) + [b]) e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
                     (each [[@(1 2) @(3 4)] [@(3 4) @(1 2)] [@(1 2) @(1 2)] [@(1 2) @(1 5)] [@(1 2) 2] [0 @(1 -5)]]
                       (p \ test (res f <p (p 1) = res e <p (p 1)))))))
        ; = with a nom on a side never takes its call: the two heads are read off the right reach slots
        _ (: src '(\ a b (= a b)) l (lay (vcore src)) k {'n 0} m (mint 0)
-            f (nifx (cask (l 0)) (ev 'ev src) (l 1) (map (x \ (x == (=) ? (a \ b \ (pin k 'n (k 'n + 1), a = b)) x)) (l 2)))
+            f (nifx (cask (l 0)) (ev 'ev src) (l 1) (pool (map (x \ (x == (=) ? (a \ b \ (pin k 'n (k 'n + 1), a = b)) x)) (l 2))))
             _ (each [['a 'a] ['a 'b] ['a 5] [5 'a] [m m] [m 'a] ['a "s"] [() 'a] ['a '(1 2)] [3 4]]
                  (p \ test (f <p (p 1) = (<p = p 1))))
             _ (test (k 'n = 0))
@@ -98,13 +100,13 @@
             (b \ arith ('(\ a b) + [b])))
        ; a slot read again past a pair's call, which may have collected
        _ (arith '(\ a b (. (. a b) (. b a))))
-       _ (: src '(\ a b (. a (. a b))) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))
+       _ (: src '(\ a b (. a (. a b))) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (pool (l 2)))
             n 100000 x (foldl (a \ i \ f i a) () ^n)
             _ (test (#x = 2 * n))
             (test (+x = n * (n - 1))))
        _ (arith '(\ a b (. a b)))
        _ (arith '(\ a b (: p (. a b) (? b (. p (. b p)) (. p a)))))
-       _ (: src '(\ a b (. a b)) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))
+       _ (: src '(\ a b (. a b)) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (pool (l 2)))
             n 200000 x (foldl (a \ i \ f i a) () ^n)
             _ (test (#x = n))
             (test (+x = n * (n - 1) // 2)))
@@ -181,6 +183,12 @@
        _ (test (pb 'n > n0))
        _ (pin pb 'stop 1)
        _ (rest 0)
+       ; the pool is a thread of its constants: thirteen of every kind, each read at its own index
+       cs ["s0" 'n1 0.5 "s3" (mint 0) (x \ x) 'n6 "" (100 2) @(1 2 3) {'a 1} (0 ~ 1) "s12"]
+       ps (foldr (c \ y \ ['. ['quote c] y]) 'x cs)
+       _ (: f (inst (vcore ('(\ x) + [ps])) 0) got (f ())
+            _ (test (#got = 13))
+            (each (zip cs got) (z \ test (<z == >z))))
        ; a tail call wider than the frame's own argument
        _ (one '(\ a (+ a (* 2 3))) [1] 7)
        0)

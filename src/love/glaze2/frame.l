@@ -12,11 +12,13 @@
 ;   has no reserve of its own, and the every-reserve-misses knob waits for stage 2's allocation
 ;   (frame r o): r vlo's answer; o 'mk a fresh vreg, 'row the target's roles and its 'keep, the callee-saved
 ;   registers, 'w the word, 'ro reach's offset in g, 'own whether vlo's constant i may be this closure
-;   -> 'fs the forms, 'pool what the extras list holds, in order: (k i) vlo's
+;   -> 'fs the forms, 'pool what the extras hold, in order, a thread of them (g2pool): (k i) vlo's
 ;   constant, (q v) a value, (prim n) a primitive by name, (inner i) an inner lambda; 'ar the arity;
 ;   'self whether a tail call of its own width tests for the closure itself
 (module 'glaze2
-(: frame (:
+(: ; a native's pool: the extras' words in order as one plain thread, a constant at its index; none is ()
+   (g2pool l) (? (atom? l) () (: k (spin #l) (each (zip ^#l l) (z \ poke <z >z k), k)))
+   frame (:
    (idx v l i) (? (atom? l) -1 (<l = v) i (idx v >l (i + 1)))
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
@@ -208,7 +210,7 @@
      (new _) (lab (mint 0))
      (home v) (: i (idx v hs 0) (i < 0 ? () (W * (base + i))))
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
-     (walk p) (: t (mk 0) [t ([(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)])] + map (_ \ ['ld t t (2 * W)]) ^p + [['ld t t W]])])
+     (walk p) (: t (mk 0) [t [(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)]) ['ld t t (W * p)]]])
      ; a read: [the vreg, the forms before]; a write: [the vreg, the forms after]
      ; ..and a slot read or written is kept in its register to the next label or call, where a
      ; collection may have moved what it held
