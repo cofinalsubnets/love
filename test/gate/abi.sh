@@ -79,6 +79,18 @@ for g in fix va; do
   jobs="$jobs $g.ours"
 done
 
+# x64's ms_abi group with clang alone: gcc misreads a by-reference aggregate from an ms va_list,
+# and answers a long double, or an aggregate holding one, by a pointer where clang uses st(0)
+if [ $t = x64 ]; then
+  for s in caller callee; do
+    f=$d/ms-$s
+    moon $f || { cat $f.err; die "mooncc $f"; }
+    peer clang $f
+    c=`calls $f.moon.o`; [ -z "$c" ] || die "$f calls $c"
+  done
+  for w in "moon clang" "clang moon" "clang clang" "moon moon"; do pair ms $w; done
+fi
+
 # what a signature cannot see: saved registers, alignment, al, va_list handed over, callbacks, setjmp
 cp $src/seam-m.c $src/seam-p.c $d
 moon $d/seam-m || { cat $d/seam-m.err; die seam-m; }
@@ -152,6 +164,13 @@ for g in fix va; do
   ok $g.gcc.clang || die "control: gcc and clang differ on $g"
   ok $g.ours || { bad=1; echo "FAIL $name: $g by our linker"; said $g.ours; }
 done
+if [ $t = x64 ]; then
+  ok ms.clang.clang || die "control: clang with itself on ms"
+  for w in "moon clang" "clang moon" "moon moon"; do
+    j=ms.`echo $w | tr ' ' .`
+    ok $j || { bad=1; echo "FAIL $name: ms, caller and callee $w"; said $j; }
+  done
+fi
 for p in gcc clang; do
   for w in moon $p; do ok seam.$p.$w || { bad=1; echo "FAIL $name: seam, $w under $p"; said seam.$p.$w; }; done
 done
@@ -163,5 +182,6 @@ paste -d'|' $d/res/lay.moon.out $d/res/lay.gcc.out | awk -F'|' '$2 != $4 {print 
 sort $d/seen > $d/seen.s
 /usr/bin/grep -v '^#' $src/$t.expect | sort > $d/want.s
 diff $d/want.s $d/seen.s || { echo "FAIL $name: < $t.expect, > seen"; bad=1; }
-[ $bad = 0 ] && echo "ok $name: `cnt fix` fixed and `cnt va` variadic signatures right both ways, `wc -l < $d/want.s` known differences as listed"
+ms=; [ $t = x64 ] && ms=", `cnt ms` ms_abi"
+[ $bad = 0 ] && echo "ok $name: `cnt fix` fixed and `cnt va` variadic signatures$ms right both ways, `wc -l < $d/want.s` known differences as listed"
 exit $bad
