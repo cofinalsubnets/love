@@ -46,6 +46,7 @@
        _ (whole '(\ a (cap a)) 1 1)      _ (whole '(\ a (cup a)) 1 1)
        _ (whole '(\ a b (== a b)) 2 1)
        _ (whole '(\ a (cap (cup a))) 1 1)
+       _ (whole '(\ a (charm? a)) 1 1)
        _ (whole '(\ a (? (two? a) (cap a) a)) 1 0)
        _ (whole '(\ a b (? (== a b) (cup a) (atom? b))) 2 0)
        0)
@@ -62,6 +63,13 @@
        _ (arith '(\ a b (< a b)))   _ (arith '(\ a b (<= a b)))   _ (arith '(\ a b (= a b)))
        _ (arith '(\ a b (? (< a b) (+ a b) (- a b))))
        _ (arith '(\ a b (+ a (- b a))))
+       ; a pair laid at Hp: held across a call's return, and through the collections a long chain of them forces
+       _ (arith '(\ a b (. a b)))
+       _ (arith '(\ a b (: p (. a b) (? b (. p (. b p)) (. p a)))))
+       _ (: src '(\ a b (. a b)) l (lay (vcore src)) f (nifx (cask (l 0)) (ev 'ev src) (l 1) (l 2))
+            n 200000 x (foldl (a \ i \ f i a) () ^n)
+            _ (test (#x = n))
+            (test (+x = n * (n - 1) // 2)))
        0)
    _ (:
        t0 (tc 'n)

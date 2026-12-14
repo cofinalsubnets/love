@@ -20,7 +20,7 @@
    (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
-   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y), and lo's mov cmp br jmp label --
+   ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y), and lo's mov cmp br jmp label --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
@@ -39,6 +39,19 @@
       + slow d h as Ls Le))
    (ord d h as cc) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Le (mint 0)
      (both a b Ls + [['cmpv a b] ['br cc Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0]] + slow d h as Ls Le))
+   ; = past two fixnums: a nom on either side settles it by identity, as the interpreter's own = does
+   nomk (mint 0)
+   (nomq x ks kn Li Lo) (: o (mint 0) t (mint 0)
+     [['odd o x] ['cmp o 0] ['br 'ne Lo] ['fld t x 0] ['cmpv t ks] ['br 'eq Li] ['cmpv t kn] ['br 'eq Li] ['label Lo]])
+   (eqv s d h as) (: a <as b (as 1) Ls (mint 0) Ln (mint 0) Lm (mint 0) Li (mint 0) Le (mint 0)
+     ks (kon s ['q 'nom]) kn (kon s ['q nomk]) ts (mint 0) tn (mint 0)
+     (both a b Ls + [['cmpv a b] ['br 'ne Ln] ['li d 1] ['jmp Le] ['label Ln] ['li d 0] ['jmp Le] ['label Ls]]
+      + <>ks + <>kn + [['fld ts <ks 0] ['fld tn <kn 0]]
+      + nomq a ts tn Li (mint 0) + nomq b ts tn Li (mint 0)
+      + [['apn d h as] ['jmp Le] ['label Li] ['cmpv a b] ['br 'ne Lm] ['li d 1] ['jmp Le] ['label Lm] ['li d 0] ['label Le]]))
+   ; a pair laid at Hp while the heap holds it and the room a call wants; else the call
+   (pair d h as) (: Ls (mint 0) Le (mint 0) c (mint 0)
+     ([['hav 3] ['br 'below Ls] ['chn c] ['cons d c <as (as 1)]] + slow d h as Ls Le))
    (vop s d v h as) (: Ln (mint 0) Le (mint 0) x <as
      (? (v == (==)) ([['cmpv x (as 1)] ['br 'ne Ln]] + bit d Ln 1)
         (v == two?) (pairq x Ln + bit d Ln 1)
@@ -49,7 +62,9 @@
         (#as = 2 && v == (-)) (sum d h as 1)
         (#as = 2 && v == (<)) (ord d h as 'ge)
         (#as = 2 && v == (<=)) (ord d h as 'gt)
-        (#as = 2 && v == (=)) (ord d h as 'ne)
+        (#as = 2 && v == (=)) (eqv s d h as)
+        (#as = 2 && v == (.)) (pair d h as)
+        (#as = 1 && v == charm?) (: o (mint 0) ([['odd o x] ['cmp o 0] ['br 'eq Ln]] + bit d Ln 1))
         (1 < #as && #as < 9) [['apn d h as]]
         (apps d h as)))
    (un s f) (f @
@@ -81,7 +96,7 @@
      ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
-     ['op3 _ d x y] [[x y] [d]]
+     ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -169,6 +184,10 @@
        ['chn d] (def d @ [x post] (['ld x G ro] . post))
        ['op3 o d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (pre + pk + [[o x u v]] + post))))
        ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
+       ; n words at Hp and a call's room past them, or below
+       ['hav n] (: t (mk 0) [['lea t H (W * (n + room))] ['cmp S t]])
+       ['cons d c y k] (use c @ [uc pc] (use y @ [u pre] (use k @ [v pk] (def d @ [x post]
+         (pc + pre + pk + [['st H 0 uc] ['st H W u] ['st H (2 * W) v] ['mov x H] ['add H H (3 * W)]] + post)))))
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
        ['label L] [['label (lab L)]]
