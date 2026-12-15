@@ -2640,6 +2640,7 @@
  (cli-line ln tty)
    (: (charm0 x) (charm? x ? x 0)
       V  (cite 'verbs)
+      _  (pin g2sw 0 (getenv "LOVE_GLAZE" = "2"))       ; ev's stage 1 switch, read once a run
       _  (ev [': 'cmdline ['\ ln] 'argv ['\ ln] ])   ; C's line is already past the primes
       ; the nest resolved once, for children: each resolves its own cache and run from it, and
       ; no nest is handed down as said

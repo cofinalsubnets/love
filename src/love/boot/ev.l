@@ -8,6 +8,9 @@
 ; only a global resolves identically in every bootstrap generation.
 (: gone (mint 0))
 
+; the stage 1 switch: slot 0 set, a let keeps its body's surface for the hook. a run's start sets it
+(: g2sw {})
+
 ; gv: the layered global read -- (stack ()) walked head-first, `gone` the per-layer miss (a
 ; stored () shadows), d on total miss. the twin of tablet.c's stacklook: keep in step. the
 ; test is `==`, never the pin `^gone`, which compiles to `=` and walks what the layer stored.
@@ -1048,7 +1051,7 @@
        ; its surface and core, where plet left them, for a hook
        (: L ('\ . revcat (map cap prs) [body])  r (rootc c)
           ; only the stage 1 hook takes it: the old glaze compiles a let body from the marked text
-          _ (getenv "LOVE_GLAZE" != "2" ? 0
+          _ (!(peep g2sw 0 0) ? 0
              (assq b (peep r 'lbody ()) @ () 0
                [_ bs pb y] (#bs = #prs ? (: p ('\ . revcat (map cap prs) [pb])
                                           (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0)))
