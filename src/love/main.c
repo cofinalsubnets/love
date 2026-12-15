@@ -454,6 +454,13 @@ static unsigned char *bake_read(char const *p, uintptr_t *n) {
   if (f) fclose(f);
   return *n = b ? (uintptr_t) l : 0, b; }
 
+// --rt FILE: the runtime table roster.l or make laid, in place of this binary's
+static int bake_rt_open(struct bake_prof *b) {
+  uintptr_t rn = 0;
+  void *r = bake_read(b->rt, &rn);
+  if (!r || rn < 40) return love_realloc(r, 0), fprintf(stderr, "love: bake: %s is no runtime table\n", b->rt), 0;
+  return b->o.rt = r, b->o.nrt = rn, b->o.rtset = 1; }
+
 static int bake_prof_open(struct bake_prof *b) {
   uintptr_t hn = 0, cn = 0, nh = 0;
   unsigned char *cf = b->mode == 2 ? bake_read(b->calls, &cn) : NULL;
@@ -461,12 +468,7 @@ static int bake_prof_open(struct bake_prof *b) {
   unsigned char const *h = b->mode ? NULL : bsrc_file("src/tools/hot.prof", &hn),
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
   b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0, NULL, 0, 0 };
-  // --rt FILE: the runtime table roster.l laid, in place of this binary's
-  if (b->rt) {
-    uintptr_t rn = 0;
-    void *r = bake_read(b->rt, &rn);
-    if (!r || rn < 40) return love_realloc(r, 0), fprintf(stderr, "love: bake: %s is no runtime table\n", b->rt), 0;
-    b->o.rt = r, b->o.nrt = rn, b->o.rtset = 1; }
+  if (b->rt && !bake_rt_open(b)) return 0;
   if (h) b->hot = image_prof(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh;       // (anchor, offset, length) rows
   if (c && (b->keep = love_realloc(NULL, cn + 1))) {   // "key exponent" rows -> glaze.l's akeep, spaced
     char *w = b->keep;
@@ -688,7 +690,12 @@ int main(int argc, char const **argv) {
   if (!g) g = ini();
   // -n saves no heap, so it skips the warm: it works for a binary whose corpus will not boot
   if (bare) {
-    int rc = image_bake(g, bake_out, 1, NULL);
+    struct image_opt const *bo = NULL;
+#ifndef Love0
+    if (bp.rt && !bake_rt_open(&bp)) exit(1);
+    if (bp.rt) bo = &bp.o;
+#endif
+    int rc = image_bake(g, bake_out, 1, bo);
     if (rc) fprintf(stderr, "love: bake failed (rc=%d)\n", rc);
     exit(rc ? 1 : 0); }
 #ifndef Love0

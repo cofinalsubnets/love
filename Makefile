@@ -132,10 +132,9 @@ love0: $(love0)
 # the bake is hot-first: it lays what short runs touch ahead, by the hot.prof the raw carries,
 # and glazes a leaf only where the hot.calls it carries calls it often. `make hotprof` writes
 # both again after a change to anything baked (test_bakerep says when), by src/tools/hotbake.sh.
-# the host's runtime rides the bake, not the link (out/rt.tab), where a roster bake can drop it
-$(ho)/love $(ho)/love.cand: $(ho)/%: $(ho)/%.raw out/rt.tab $(ho)/.dist-cat.l src/tools/hot.prof src/tools/hot.calls
+$(ho)/love $(ho)/love.cand: $(ho)/%: $(ho)/%.raw $(ho)/.dist-cat.l src/tools/hot.prof src/tools/hot.calls
 	@echo 'BAKE	'$@
-	@LOVE_NO_IMAGE=1 $< bake -o $@ --rt out/rt.tab -l $(ho)/.dist-cat.l
+	@LOVE_NO_IMAGE=1 $< bake -o $@ -l $(ho)/.dist-cat.l
 
 .PHONY: hotprof
 hotprof: $(prof_raw) $(ho)/.dist-cat.l
@@ -332,16 +331,19 @@ moonlibc_src = $(wildcard src/apps/moon/lib/moonlibc/*.c src/apps/moon/lib/moonl
 # pole (six ISAs' runtime members, ~200 s of cpu cold) -- behind the TU list they start as
 # they finish and run alone. ahead of them they ride beside them, and -j loses that time.
 # linked whole: a kernel transposed from love links against its symbols, rootfs's among them.
-# the table linked is empty (out/rtnone.o): the bake lays the host's
-$(ho)/love.raw $(ho)/love.cand.raw: $(rt_a) out/rtnone.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
+# the table linked is empty (out/rtnone.o): the host's rides .love.image past the stub, laid by
+# a bare bake, so a bake carries it and a roster bake can drop it
+$(ho)/love.raw $(ho)/love.cand.raw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/rtnone.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
-$(ho)/love.praw: $(rt_a) out/rtnone.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
+$(ho)/love.praw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/rtnone.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 endif
 
 $(ho)/love.1 $(ho)/cook.1 $(ho)/lush.1: $(ho)/%.1: doc/%.md src/tools/mkman.l src/apps/lapiz.l out/lib/love_version.h $(mdep)
