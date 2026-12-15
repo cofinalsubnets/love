@@ -3209,6 +3209,7 @@
            (each l f) (? (two? l) (: _ (f (cap l)) (each (cup l) f)))
            (catmap f l) (cats (map f l))
            (assoc x l) (? (two? l) (? (= x (cap (cap l))) (cap l) (assoc x (cup l))))
+           (assq x l) (? (two? l) (? (== x (cap (cap l))) (cap l) (assq x (cup l))))
            (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) (allo f l))
            (allo f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
                       (string? l) (allc f (tally l) l)
