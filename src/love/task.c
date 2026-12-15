@@ -49,7 +49,7 @@ static love_inline union u *parked_find(struct g *g, intptr_t pid, union u **pre
 
 // called with g packed: gen_wb reads g->hp, and the live Hp runs ahead of the last Pack
 static love_inline void parked_drop(struct g *g, union u *prev, union u *n) {
- if (prev == n) return (void) (g->parked = NULL);   // it was the whole ring
+ if (prev == n) return (void) (g->parked = NULL, peer_set(g));   // it was the whole ring
  prev->m = n->m;
  gen_wb(g, (word) prev, (word) prev->m);
  if (g->parked == n) g->parked = prev; }
@@ -62,6 +62,7 @@ static love_inline union u *run_splice_at(struct g *g, union u *tail, union u *n
  gen_wb(g, (word) n, (word) n[0].m);
  tail->m = n;
  gen_wb(g, (word) tail, (word) tail->m);
+ g->flags |= GfPeer;
  return n; }
 
 // a held task (pause) keeps its deadline negated: never due, and back whole at resume
@@ -200,7 +201,7 @@ static love_noinline union u *yield_sw_wait(struct g *g, uintptr_t my_wake, int 
 
 lvm(lvm_yield_sw) {
  // mono needs both rings empty: it waits on its own fd only
- if (g->tasks->m == g->tasks && !g->parked) love_musttail return Ap(lvm_yield_sw_mono, g);
+ if (!(g->flags & GfPeer)) love_musttail return Ap(lvm_yield_sw_mono, g);
  // its node cannot say so yet: the exit's snapshot is written at the foot of this op
  int me_live = Ip->ap != lvm_task_exit;
  uintptr_t my_wake = g->next_wake_at;
@@ -279,6 +280,7 @@ lvm(lvm_yield_sw) {
  union u *me = g->tasks;
  g->tasks = next;
  me->m = me;   // the spent node links nowhere: a remembered one would hold every later node
+ peer_set(g);
  Sp = memmove(topof(g) - restore_h, next_stack, restore_h * sizeof(word));
  tagthread(next, 8);   // the running node keeps its header: its stack lives on the stack now
  Ip = next[1].m;
@@ -332,6 +334,7 @@ lvm(lvm_twirl) {
  N[8].x = x;
  N[9].x = fn;
  g->tasks->m = tagthread(N, 10);
+ g->flags |= GfPeer;
  Pack(g);   // young reads g->hp
  gen_wb(g, (word) g->tasks, (word) g->tasks->m);
  love_musttail return Nextp(1, 1); }
@@ -346,6 +349,7 @@ lvm(lvm_wait) {
    union u *prev = node;
    while (prev->m != node) prev = prev->m;
    prev->m = node->m;
+   peer_set(g);
    Pack(g);   // young reads g->hp
    gen_wb(g, (word) prev, (word) prev->m);
    break; }
@@ -385,6 +389,7 @@ lvm(lvm_scoop) {
   Hp += Width(struct chain);
   ini_chain(p, pid, ret);
   prev->m = node->m;
+  peer_set(g);
   Pack(g);   // young reads g->hp
   gen_wb(g, (word) prev, (word) prev->m);
   Sp[0] = (word) p, Ip += 1;
@@ -399,6 +404,7 @@ lvm(lvm_hush) {
  for (union u *node = prev->m; node != g->tasks; prev = node, node = node->m)
   if (getcharm(node[2].x) == target) {
    prev->m = node->m;
+   peer_set(g);
    Pack(g);   // young reads g->hp
    gen_wb(g, (word) prev, (word) prev->m);
    Sp[0] = putcharm(1), Ip += 1;
