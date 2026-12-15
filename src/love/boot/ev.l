@@ -30,6 +30,13 @@
             re im conj arg gem twin
             sin cos tan atan atan2 exp sqrt log fpow))
    (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names)))
+; the pure heads cheap enough to copy: O(1) on fixnums and chars. a bignum or tray operand costs
+; more, but it is a nom by then, so a copy reads no more than the original
+(: cheapset (: names ('(+ - * / % & | < <= = >= >) +
+          '(// << >> ^ == != !== abs max min bit re im conj
+            cap cup caap caup cuap cuup
+            charm? numeric? nom? two? tablet? lit? string? nil? gem? twin? atom?))
+   (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names)))
 ; the container doors, pure or not by what they are handed, so not in pureset: on a tablet peep
 ; and tally read mutable state and pin writes it; on text or a chain pin answers a fresh container
 (: readset (: names '(peep pin tally)
@@ -669,9 +676,9 @@
   (lasti ps as se) (atom? ps ? -1                                             ; index of the last effectful arg, -1 = none
    (: k (lasti >ps >as se)
     (0 <= k ? (1 + k) (purep <as se) -1 0)))
-  (spl ps as se i si bd) (atom? ps ? '(())                               ; (binds . env), call order; si = the substitutable index
-   (: r (spl >ps >as se (i + 1) si bd) p <ps a <as
-    (? (purep a se) (<r . ((p . a) . >r))
+  (spl ps as se i si bd bnd) (atom? ps ? '(())                           ; (binds . env), call order; si = the substitutable index
+   (: r (spl >ps >as se (i + 1) si bd bnd) p <ps a <as
+    (? (purep a se && cpcopy? p a bd bnd) (<r . ((p . a) . >r))
        (i = si && 1 = rdn p bd) (<r . ((p . a) . >r))                  ; the licensed effectful substitution
        (: n (nom 0) ((n . a . <r) . ((p . n) . >r))))))
   (bspl x h h2 hr as se fl op bnd pb) (: r (lp hr) np #<r
@@ -679,7 +686,7 @@
     (: bd0 (last hr)
        ; a nom head resolved through se already passed pbody? at admission
        bok (nom? h || pbody? hr ())
-       sp (spl <r (take np as) se 0 (bok ? (lasti <r (take np as) se) -1) bd0)
+       sp (spl <r (take np as) se 0 (bok ? (lasti <r (take np as) se) -1) bd0 bnd)
        bd (bsub >sp bd0)
        rest (drop np as)
      (op || two? rest || !(lambp bd) ?
@@ -752,7 +759,7 @@
                (two? hr && 2 = #hr && dch? <hr (>hr + as) bnd se fl)
                  (cprop (dch-ap <>hr <hr as) se fl op bnd pb)                                     ; ((N f) x ..)
                (lambp hr && two? as && fuel? fl hr)
-                (? (allp as se)
+                (? (allp as se && cpcopies? hr as bnd)
                     (: red (cprop (beta hr as) se (burn fl) op bnd pb)                         ; known lambda -> beta, re-cprop (fuel-bounded)
                      (op || !(lambp red) ? red (keep2 x h2 as)))                    ; escaping lambda result -> keep the closure
                    (bspl x h h2 hr as se fl op bnd pb))
@@ -777,13 +784,18 @@
            (: y (nom 0) [': y a (h == '&& ? ['? y r y] ['? y y r])]))))
   (cp01? a bnd) (two? a && nom? <a && !(elem <a bnd) && two? >a && atom? >>a
                  && (: k (peep cpkinds (gv <a ()) ()) (two? k && <k != 'head)))
-  ; dupok?: a leaf, or a pure fn over dupok? operands in nine nodes or fewer: cheap to read twice, the same answer both times
+  ; dupok?: a leaf, or a cheap pure fn over dupok? operands in nine nodes or fewer: cheap to read twice, the same answer both times
   (dupok? a bnd) (? (atom? a) 1
                     (9 < nsz a) 0
-                    (: h <a ((? (nom? h) (!(elem h bnd) && pure-head? h >a)
-                                (atom? h) (pure-hv? h >a)
+                    (: h <a ((? (nom? h) (!(elem h bnd) && cheapset (gv h ()))
+                                (atom? h) (cheapset h)
                                 0)
                              && all (e \ dupok? e bnd) >a)))
+  ; a pure arg may stand in for its param when copying it costs nothing: a leaf, a lambda, a
+  ; cheap form, or a param read at most once
+  (cpcopy? p a bd bnd) (atom? a || <a == '\ || dupok? a bnd || rdn p bd < 2)
+  (cpcopies? lam as bnd) (: bd (last lam) (go ps as) (atom? ps || atom? as || cpcopy? <ps <as bd bnd && go >ps >as)
+                            (go <(lp lam) as))
   ; dechurch: a numeral N under 64 applied to a literal function -- a lambda, or a dyadic op's
   ; partial on pure operands, which a copy evaluates no more often -- and an operand is f nested
   ; N deep, love's church power, written out so the beta lane above can take each f
