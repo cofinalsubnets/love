@@ -231,7 +231,8 @@
              ; pprim's names (the builtins over types, and those its bib? gate admits), alignof,
              ; __extension__, and a block's statements led by an attribute, an assertion or asm
              map (s \ [s "PRIM" 17])
-                 (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"] +
+                 (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"
+                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy"] +
                   filter bib? (libbin + ["__builtin_strcmp" "__builtin_offsetof" "__builtin_types_compatible_p"
                                          "__builtin_constant_p" "__builtin_object_size" "__builtin_dynamic_object_size"
                                          "__builtin_assume_aligned" "__builtin_extract_return_addr" "__builtin_parity"

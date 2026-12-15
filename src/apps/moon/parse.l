@@ -448,6 +448,7 @@
                            ("reg_save_area" 16 (ptr void))) 24 8)),
                  ; ..an array of one, so it decays; where it is passed by value, AAPCS32's struct or a pointer
                  pin (t 'types) "__builtin_va_list" (pvaby? t @ 0 '(arr (struct "__va_list_tag") 1) 'ptr '(ptr void) _ '(struct "__va_list_tag")),
+                 pin (t 'types) "__builtin_ms_va_list" '(ptr char),   ; win64's: the next slot's address
                 ; gcc's typedef names for the wide pair
                  pin (t 'types) "__int128_t" 'i128,
                  pin (t 'types) "__uint128_t" 'u128,
@@ -490,6 +491,12 @@
    ; -- the type floor (floor.l, shared with gen) takes the word and the tag table from ps --
    (pvaby? ps) (? (aa32? ps || ps 'tgt = 'xtensa) 'struct (elem (ps 'tgt) '(i386 i386m16 rv32 rv64 mips avr)) 'ptr 0)
    (pvap ps e) (pvaby? ps = 0 ? e ['addr e])          ; the list's address, as the va builtins take it
+   ; win64's places: a 1, 2, 4 or 8 byte aggregate rides its slot, any other, a long double or an
+   ; __int128 a copy's address; h, the slot a large aggregate's answer takes first (msren)
+   (msarg) "__msabi_args"
+   (msret) "__msabi_ret"
+   (msref? ps t) (: b (qbare t) (? (stru? b) !(elem (tsz ps b) '(1 2 4 8)) (elem b '(ldouble f80 i128 u128))))
+   (msh ps rt) (stru? (qbare rt) && msref? ps rt ? 1 0)
    ; char is three types (C11 6.2.5p15): 'schar, 'uchar, and plain char -- 'char where the ABI
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
    (paapcs? ps) (ps 'tgt = 'a64 || aa32? ps)   ; bit-fields laid by AAPCS
@@ -1316,6 +1323,25 @@
                  rb (two? r2 ? (pasn ps r2))         ; the last named param (unused)
                  rest (two? rb ? (want <>rb ")"))
                  (two? rest ? [['vastart (pvap ps <ra)] rest]))
+             ; an ms_abi definition's list: past the named slots of its array (msren)
+             (idv? t "__builtin_ms_va_start")
+              (: r1 (want >ts "(")
+                 ra (two? r1 ? (pasn ps r1))
+                 r2 (two? ra ? (want <>ra ","))
+                 rb (two? r2 ? (pasn ps r2))
+                 rest (two? rb ? (want <>rb ")"))
+                 sg (peep (ps 'sigs) (peep ps 'fnname ()) ())
+                 (? (atom? rest) ()
+                    !(3 < #sg && sg 3 = 'ms && sg 2) (clblame "__builtin_ms_va_start outside a variadic ms_abi function")
+                    [['asn <ra ['bin '+ ['var (msarg)] ['num (8 * (msh ps <sg + #(sg 1)))]]] rest]))
+             (elem (tkv t) '("__builtin_ms_va_end" "__builtin_ms_va_copy") && tkk t = 'id)
+              (: r1 (want >ts "(")
+                 ra (two? r1 ? (pasn ps r1))
+                 cp (tkv t = "__builtin_ms_va_copy")
+                 r2 (two? ra && cp ? (want <>ra ","))
+                 rb (two? r2 ? (pasn ps r2))
+                 rest (two? (cp ? rb ra) ? (want <>(cp ? rb ra) ")"))
+                 (two? rest ? [(cp ? ['asn <ra <rb] ['num 0]) rest]))
              (idv? t "__builtin_va_end")
               (: r1 (want >ts "(")
                  ra (two? r1 ? (pasn ps r1))
@@ -3052,19 +3078,30 @@
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
           _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
           (lay prog)))
-   ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, and NAME is a
-   ; trampoline (msasm) carrying the ms caller's words over and keeping what ms keeps
+   ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, its params read from
+   ; the ms caller's slots, one array (msarg) the trampoline NAME (msasm) lays, keeping what ms keeps.
+   ; an aggregate answers by the pointer msret takes, a large one's in slot 0
    (msname nm) "__msabi_\(nm)"
    (msren ps f)
     (f @ ('fn nm prms body)
           (peep (ps 'sigs) nm () @ sg
              (? !(3 < #sg && sg 3 = 'ms) f
-                (: _ (pin ps 'msdefs (nm . peep ps 'msdefs ()))
-                   _ (pin (ps 'sigs) (msname nm) (take 3 sg))
+                (: rt <sg agg (stru? (qbare rt)) h (msh ps rt)
+                   (rd p i) (: t <>p a ['bin '+ ['var (msarg)] ['num (8 * (i + h))]]
+                               ['decl [[<p t (msref? ps t ? ['deref ['deref ['cast ['ptr ['ptr (qbare t)]] a]]]
+                                                 ['deref ['cast ['ptr (qbare t)] a]])]]])
+                   ; an aggregate's return, through the pointer
+                   (rw x) (? (atom? x) x
+                             (<x = 'ret && two? >x && two? <>x) ['blk [['expr ['asn ['deref ['var (msret)]] <>x]] ['ret ()]]]
+                             (map rw x))
+                   ps2 ([[(msarg) '(ptr char)]] + (agg ? [[(msret) ['ptr (qbare rt)]]]))
+                   _ (pin ps 'msdefs (nm . peep ps 'msdefs ()))
+                   _ (pin (ps 'sigs) (msname nm) [(agg ? 'void rt) (map (p \ <>p) ps2) ()])
                    _ (pin (ps 'sfns) (msname nm) 1)
                    _ (peep (ps 'sects) nm () @ sc (sc ? (pin (ps 'sects) (msname nm) sc)))
-                   ['fn (msname nm) prms body])))
+                   ['fn (msname nm) ps2 ['blk (map2i rd prms + [(agg ? (rw body) body)])]])))
         f)
+   (map2i f l) (map (i \ f (l i) i) ^#l)
    ; each constructor's and destructor's word in .init_array / .fini_array, gcc's section
    ; names: a priority's in .NNNNN, which the link lays first, in order
    (ctasm ps)
@@ -3078,16 +3115,25 @@
                   sc (peep (ps 'sects) nm ".text")
                   vis (? (peep (ps 'sfns) nm ()) "" (elem nm (ps 'weaks)) "\t.weak \(nm)\n" "\t.globl \(nm)\n")
                   xs (map (i \ "\(16 * i)(%rsp)") ^10)
-                  (? (6 < #<>sg) (clblame "an ms_abi function past six parameters")
-                     (any (t \ elem t '(float double ldouble i128 u128) || stru? t) (<sg . <>sg)) (clblame "an ms_abi function with a float or struct in its signature")
-                     ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
-                                   "\tpush %rdi\n\tpush %rsi\n\tsub $168,%rsp\n"
-                                   (cats (map (i \ "\tmovaps %xmm\(i + 6),\(xs i)\n") ^10))
-                                   "\tmov %rcx,%rdi\n\tmov %rdx,%rsi\n\tmov %r8,%rdx\n\tmov %r9,%rcx\n"
-                                   "\tmov 224(%rsp),%r8\n\tmov 232(%rsp),%r9\n\tcall \(msname nm)\n"
-                                   (cats (map (i \ "\tmovaps \(xs i),%xmm\(i + 6)\n") ^10))
-                                   "\tadd $168,%rsp\n\tpop %rsi\n\tpop %rdi\n\tret\n"
-                                   "\t.size \(nm),.-\(nm)\n\t.popsection\n"])])))
+                  rt (qbare <sg) h (msh ps rt) pt (sg 1)
+                  ; each register slot into the caller's shadow, a named float's from its xmm: the
+                  ; args one array of words above the return address, 192 past the saves
+                  (sp j) (: t (0 <= j - h < #pt ? (qbare (pt (j - h))))
+                            (elem t '(float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
+                               "\tmov %\(["rcx" "rdx" "r8" "r9"] j),\(8 + 8 * j)(%rsp)\n"))
+                  ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
+                                (cats (map sp ^4))
+                                "\tpush %rdi\n\tpush %rsi\n\tsub $168,%rsp\n"
+                                (cats (map (i \ "\tmovaps %xmm\(i + 6),\(xs i)\n") ^10))
+                                "\tlea 192(%rsp),%rdi\n"
+                                ; an aggregate's pointer: the caller's in slot 0, else a zeroed word of the frame
+                                (? (h = 1) "\tmov 192(%rsp),%rsi\n" (stru? rt) "\tmovq $0,160(%rsp)\n\tlea 160(%rsp),%rsi\n" "")
+                                "\tcall \(msname nm)\n"
+                                (? (h = 1) "\tmov 192(%rsp),%rax\n" (stru? rt) "\tmov 160(%rsp),%rax\n"
+                                   (elem rt '(i128 u128)) "\tmovq %rax,%xmm0\n\tmovq %rdx,%xmm1\n\tpunpcklqdq %xmm1,%xmm0\n" "")
+                                (cats (map (i \ "\tmovaps \(xs i),%xmm\(i + 6)\n") ^10))
+                                "\tadd $168,%rsp\n\tpop %rsi\n\tpop %rdi\n\tret\n"
+                                "\t.size \(nm),.-\(nm)\n\t.popsection\n"])]))
          (rev (peep ps 'msdefs ())))
        (attrbad tgt toks spans @ ab (gripe? ab ? ab (two? ent ? (psgive ps (ent 2), tops kt (ent 3)) (tops toks ())))))
    ; an __attribute__ whose skip would change the code (cpp.l's gnuattrs 'no) refuses where

@@ -2861,7 +2861,7 @@
    ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
    (qty? e) (e @ ['fq _] 1 ['cast t _] (elem t '(f128 f80 f64)) ['un 'neg x] (qty? x)
                  ['bin op a b] (elem op '(+ - * /) && (qty? a || qty? b)) _ ())
-   (qfw k) (k @ 'f80 [63 15] 'f64 [52 11] [112 15])   ; k the laid type, 'f128, 'f80 or 'f64
+   (qfw k) (k @ 'f80 [63 15] 'f64 [52 11] 'f32 [23 8] [112 15])   ; k the laid type, 'f128, 'f80, 'f64 or 'f32
    (gldk g) (tf g 'ldk)                   ; the wide long double a target lays, where it lays one
    ; an int or a double widened to the format's bits; a double by its own bits (lex.l sees no fbits)
    (qd k v) (qfw k @ [f w]
@@ -2884,6 +2884,10 @@
    (qun tm e i) (icty tm e @ t (tusg? t && i < 0 ? (i + (1 << (8 * (trank t @ 1 (tmint tm) 2 (tmlong tm) 3 (tmll tm) 16)))) i))
    ; the folded bits as the value's 16 bytes' integer
    (qlay k b) (k = 'f80 ? (fx80 b) b)
+   ; bits in format sk as format k's, rounded once
+   (qcv sk k b) (qfw sk @ [sf sw] (qfw k @ [f w]
+                  (fx b sf sw @ 'nan (fnan f w) 'inf (finf 0 f w) '-inf (finf 1 f w)
+                                r (fround (fsgn b sf sw) (abs <r) <>r f w))))
    ; a constant int expression's C type, as parse reads the source (suffixed literals arrive cast) | ()
    (icty tm e)
     (: (both a b) (icty tm a @ ta (icty tm b @ tb (ta && tb ? (puac tm ta tb))))
@@ -2916,10 +2920,14 @@
     (?- 'bad
      (atom? ini) (zeros (tsz g ty))
      (<ini = 'cond) (imsel g ini @ a (a = 'no ? 'bad (imgbytes g ty a)))
+     ; long double's, before 'flo's arm: it is not flo?, and a double literal's cast to it is no int
+     (elem ty '(f128 f80 f64)) (qfold (gtm g) ty ini @ 'bad 'bad b (les (tsz g ty) (qlay ty b)))
+     ; a double or float from a long double constant: folded in that format, rounded once
+     (flo? ty && gldk g && qty? ini)
+      (gldk g @ sk (qfold (gtm g) sk ini @ 'bad 'bad b ((mp? g ? rev 1) (les (tsz g ty) (qcv sk (tsz g ty = 4 ? 'f32 'f64) b)))))
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
-     (elem ty '(f128 f80 f64)) (qfold (gtm g) ty ini @ 'bad 'bad b (les (tsz g ty) (qlay ty b)))
      (<ini = 'num) (? (aggish? ty) 'bad
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)

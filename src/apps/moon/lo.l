@@ -802,6 +802,8 @@
             acc))
    (lotaken x acc)
     (x @ ['addr ['var n]] (elem n acc ? acc (n . acc))
+         ; win64's va_arg steps its list where it lives (lomsva)
+         ['vaarg ['var n] _] (elem n acc ? acc (n . acc))
          ['decl es] (foldl (a \ e \ (lovq? e && nelem <e a ? (<e . a) a)) (foldl (a \ y \ lotaken y a) acc x) es)
          ; an asm's memory operand takes its name's address
          ('asm . _ . os . is . _)
@@ -897,7 +899,6 @@
            'vla "variable-length array"
            'igoto "computed goto"
            'vaw "variadic __int128"
-           'msabi "ms_abi call with a float or struct in its signature"
            ('abi || ('abi _)) "wide values in a signature"
            ['arg t] "\(tsz g t)-byte struct argument by value"
            ['ret t] "\(tsz g t)-byte struct returned by value"
@@ -1824,11 +1825,18 @@
          ['vaarg ap ty]
           (? (a64? g) (lox g env ap @ [_ p fs] (lovaarg64 g p fs ty) 'bad)
              (rv64? g) (lox g env ap @ [_ p fs] (lovaargrv g p fs ty) 'bad)
-             (x64? g) (lox g env ap @ [_ p fs] (lovaarg g p fs ty) 'bad)
+             (x64? g) (lox g env ap @ ([t _ _] && ptr? t && qbare <>t = 'char) (lomsva g env ap ty) [_ p fs] (lovaarg g p fs ty) 'bad)
              (lo32? g) (lox g env ap @ [_ p fs] (lo32vaarg g p fs ty) 'bad)
              (lono g 'vaarg))
          (lono g ['expr <e]))
 
+   ; win64's va_arg: __builtin_ms_va_list a char * at the next slot, a by-reference kind through its word
+   (lomsva g env ap ty)
+    (lox g env ['addr ap] @ 'bad 'bad [_ q fs]
+       (lomk g @ p (lomk g @ n
+          ((: f2 (fs + [['ld p q 0] ['add n p 8] ['st q 0 n]])
+              (lomsref? g ty ? (lomk g @ a [a (f2 + [['ld a p 0]])]) [p f2])) @ [a f2]
+           (stru? ty ? [ty a f2] (loload g [ty a f2] ty 0))))))
    ; va_arg off the list at p: the old walk, the list in r0 and the fetch address out of r2,
    ; renamed; a struct's value is that address
    (lovaarg g p fs ty)
@@ -2130,11 +2138,9 @@
                            (lono g ['call nm])))))
              (vt . _) (lono g ['atomic vt]))))
    ; cl the call form, fv the callee's (vreg forms) | (); va also lays al, the vector count
-   ; ms an ms_abi callee: ints only, rcx rdx r8 r9 then the stack above a 32-byte shadow
+   ; ms an ms_abi callee, win64's places (lomsplace) above a 32-byte shadow
    (locall1 g env rt ptys va ms as cl fv)
-    (? !(rt = 'void || losv? rt || wval? g rt || loagg? g rt || lonil? g rt || x9? g rt) (lono g ['ret rt])
-       (ms && any (wval? g) (rt . ptys)) (lono g 'msabi)
-       (ms && any (t \ lofl? t || stru? t) (rt . ptys)) (lono g 'msabi)
+    (? !(rt = 'void || losv? rt || wval? g rt || loagg? g rt || lonil? g rt || x9? g rt || ms && stru? rt) (lono g ['ret rt])
        (0 < #ptys && (va ? (#as < #ptys) (#as != #ptys))) (loarity g "this call" #ptys va #as)
        ; past SysV and AAPCS64 a pair has no lane
        (!(lowlane? g) && (ms || wval? g rt || any (wval? g) ptys)) (lono g 'abi)
@@ -2169,16 +2175,15 @@
                               go u (i + 1) (acc + [(rvva i v)])))
                 acc)
           ; a returned aggregate lands in a temp; in the memory class its address is the hidden first arg
-          sret (losr? g rt)
+          sret (ms ? (stru? rt && lomsref? g rt) (losr? g rt))
           ; ..or in a split struct's words, where one asked for them
           wa (peep g 'lowant ()) _ (pin g 'lowant ())
-          wd (stru? rt && tf g 'split && !sret && two? wa && #wa = #(lopcs g rt))
+          wd (stru? rt && !ms && tf g 'split && !sret && two? wa && #wa = #(lopcs g rt))
           (go as 0 () @ 'bad 'bad
              vs (: rto (stru? rt ? (ntmp g rt) 0)
                    hv (sret ? (lomk g @ h [[['ptr rt] h (loalp g rt h rto)]]))
                    ; the hidden pointer: SysV's first arg, AAPCS64's x8
-                   pl (ms ? [0 0 (map (i \ [('(r1 r2 r7 r8) i) (vreg (vs i))]) ^(min 4 #vs))
-                             (map (i \ ['w (vs i) 8]) (filter (i \ 3 < i) ^#vs)) ()]
+                   pl (ms ? (lomsplace g (hv + vs) (va ? (#hv + #ptys) 1000000000))
                           (lo32? g ? (lo32place g (hv + vs) va) (loplace g (a64? g ? vs (hv + vs)) (va && two? ptys ? (#hv + #ptys) 1000000000))))
                    sh (? ms 32 (mp? g) 16 0)       ; ms_abi's shadow, o32's home words
                    nf (pl 1) rg (pl 2 + (a64? g && sret ? [['r8 (vreg <hv)]])) sk (pl 3) pre (pl 4) rs (map lorgnm rg)
@@ -2186,7 +2191,7 @@
                    _ (any (r \ elem r (tf g 'csargs)) rs ? (pin g 'fesc 1))
                    d (wval? g rt ? (lomkw g) (lomkv g rt))
                    ; SysV's count of the vector registers in al, unless -mskip-rax-setup
-                   al ((va || va = -1) && x64? g && !(x86k? g 'nal) ? [['li 'r0 nf]])
+                   al ((va || va = -1) && x64? g && !ms && !(x86k? g 'nal) ? [['li 'r0 nf]])
                    (stk x o) (x @ ['at v n _] (: ty (vty v)
                                               (? (stru? ty) (locopya g (vreg v) 'sp o n (tal g ty))
                                                  (x9? g ty) (locopya g (vreg v) 'sp o 12 4)
@@ -2212,10 +2217,13 @@
                           (x64? g && rt = 'f80) (x8pop + lowmv d '(r0 r2))
                           ; i386's st(0) into a temp
                           (x9? g rt) (ntmp g rt @ o (loesc g 'r4, [['lea d 'r4 o]] + (x9blk g [['r1 d]] () [['m [219 57]]])))
-                          (x8s? g rt) (loesc g 'r4, x8pop + [['st 'r4 rto 'r0] ['st 'r4 (rto + 8) 'r2] ['lea d 'r4 rto]])
+                          (x8s? g rt && !ms) (loesc g 'r4, x8pop + [['st 'r4 rto 'r0] ['st 'r4 (rto + 8) 'r2] ['lea d 'r4 rto]])
+                          ; win64's __int128 answers in xmm0, its high half by pshufd $0xee
+                          (ms && d128? rt) [['movqrx <d 'f0] ['fix '(f0) '(f0) [['raw [102 15 112 192 238]]]] ['movqrx <>d 'f0]]
                           (wval? g rt) (lowmv d (lowabi g))
                           (pair? g rt) (ia32? g ? [['mov <d 'r0] ['mov <>d 'r2]] (rp g @ [a b] [['mov <d a] ['mov <>d b]]))
                           wd (lowmv wa (lorav (lopcs g rt)))
+                          (ms && stru? rt && !sret) (loesc g 'r4, loebst g [['int 0 (tsz g rt)]] 'r4 rto + [['lea d 'r4 rto]])
                           ; an empty one answers nothing
                           (lonil? g rt && !sret) (loesc g 'r4, [['lea d 'r4 rto]])
                           (stru? rt) (loesc g 'r4, (sret ? (ia32? g && !(srreg? g va) ? [['fix () lokl [['raw (m16b g + [131 236 4])]]]])
@@ -2324,6 +2332,25 @@
                                  [gi fi rg (sk + [['w v 8]]) pre])
                     (gi < ngp g) [(gi + 1) fi (rg + [(lo4a? g ty ? [(argr g gi) x 'lo] [(argr g gi) x])]) sk pre]
                     [gi fi rg (sk + [['w v (wsize g)]]) pre]))))
+           [0 0 () () ()] ^#vs)
+   ; win64's places, slot i by position: an int register or xmm i, past four the stack above the shadow; an
+   ; aggregate of 1, 2, 4 or 8 bytes its bits, any other, a long double or an __int128 a copy's address;
+   ; an unnamed double rides xmm i and its int register both -> loplace's [gi nf rg sk pre]
+   (lomsref? g ty) (? (stru? ty) !(elem (tsz g ty) '(1 2 4 8)) (wval? g ty))
+   (lomsplace g vs nv)
+    (foldl (s \ i \ (s @ [_ _ rg sk pre]
+              (: v (vs i) ty (vty v) x (vreg v) r (i < 4 ? ('(r1 r2 r7 r8) i))
+                 (slot w f) (i < 4 ? [0 0 (rg + [[r w]]) sk (pre + f)] [0 0 rg (sk + [['w ['long w ()] 8]]) (pre + f)])
+                 (? (lomsref? g ty)
+                     (ntmp g ty @ off (lomk g @ p
+                        (slot p (loesc g 'r4, loalp g ty p off + (stru? ty ? (locopya g x p 0 (tsz g ty) (tal g ty))
+                                                                   (map (k \ ['st p (lowd g * k) (x k)]) ^#x))))))
+                    (stru? ty) (loeba g 'int x 0 (tsz g ty) (tal g ty) @ [w f] (slot w f))
+                    (4 <= i) [0 0 rg (sk + [['w v 8]]) pre]
+                    (lofr? g x)
+                     (? (nv <= i) (lomk g @ t [0 0 (rg + [[(xmmreg i) x] [r t]]) sk (pre + [[(ty = 'float ? 'movdrx 'movqrx) t x]])])
+                        [0 0 (rg + [[(xmmreg i) x]]) sk pre])
+                    (slot x ())))))
            [0 0 () () ()] ^#vs)
    ; -- AAPCS32's places: a float its lowest free s slot, a double the lowest free d, an HFA its run,
    ; and past a miss the float file is full; a word the next register, a pair or 8-aligned composite an

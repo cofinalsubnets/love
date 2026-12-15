@@ -154,7 +154,7 @@ case $tgt in
     # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413, 442)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds 405-ldouble 413-ldbits 442-ldret"
+      152-rotate 378-extbounds 405-ldouble 413-ldbits 442-ldret 450-ldinit"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'

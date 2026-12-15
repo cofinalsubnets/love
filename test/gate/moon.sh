@@ -1475,6 +1475,20 @@ moonrun -O2 -c -o "$ho/.csn.o" "$ho/.csn.c" > /dev/null 2>&1 || fail "cs names c
 objdump -d -M intel --no-show-raw-insn "$ho/.csn.o" | sed -n '/<r11>:/,/^$/p' | tail -n +2 | grep -qE 'r1[2-5]' && fail "a symbol named like a callee-saved register was saved"
 echo "mooncc: a symbol named like a register saves no register"
 
+# a file-scope long double from int, float, double and long double constants, and a double and a
+# float from long double ones: each image byte for byte clang's (x87 on x64 and i386, binary128
+# on a64 and rv64), trailing padding aside
+printf 'double f = 31.1L; float h = 0.1L;\nlong double a = 31.1, b = 2.5f, c = -7, d = 0.1L, e = 1.0 / 3;\n' > "$ho/.ldi.c"
+ldi() { objdump -s -j .data "$1" | sed -n '5,$p' | cut -c7-41 | tr -d ' \n' | sed -E 's/(00)*$//'; }
+if command -v clang > /dev/null 2>&1; then
+  for t in x64:x86_64 i386:i386 a64:aarch64 rv64:riscv64; do
+    moonrun -t ${t%%:*} -c -o "$ho/.ldi.o" "$ho/.ldi.c" || fail "long double globals compile on ${t%%:*}"
+    clang --target=${t#*:}-linux-gnu -c -o "$ho/.ldi-c.o" "$ho/.ldi.c" 2> /dev/null || continue
+    [ "$(ldi "$ho/.ldi.o")" = "$(ldi "$ho/.ldi-c.o")" ] || fail "long double globals on ${t%%:*} are not clang's: $(ldi "$ho/.ldi.o")"
+  done
+  echo "mooncc: long double constants at file scope are laid as clang lays them"
+fi
+
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
 cat > "$ho/.pfe.c" <<'EOF'
