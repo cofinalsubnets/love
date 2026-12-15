@@ -193,14 +193,14 @@
                (('ap || 'apn) . _) (pin t (f 1) in, go >l in (uni acc in))
                _ (go >l in acc))))
      (rev (go (rev us) () ())))
-   ; what is surely written on every way to each call, by the vreg it answers in: a walk from
+   ; which homes are surely written on every way to each call, by the vreg it answers in: a walk from
    ; the start, a label met by what every branch to it holds. a call leaves every home hs
    ; written, and 'fr, the frame's own words. 'all stands where no way leads
-   (musts us hs) (: labs {} t {}
+   (musts us hs) (: labs {} t {} ht (foldl (m \ v \ pin m v 1) {} hs)
      (meet a b) (? (a == 'all) b (b == 'all) a (filter (x \ elem x b) a))
      (to L d) (pin labs L (meet (peep labs L 'all) d))
      (go l d) (? (atom? l) t
-       (: f <l e (d == 'all ? d (uni d ((rd f) 1)))
+       (: f <l e (d == 'all ? d (uni d (filter (v \ peep ht v 0) ((rd f) 1))))
           (f @ ['label L] (go >l (meet d (peep labs L 'all)))
                ['jmp L] (to L d, go >l 'all)
                ['br _ L] (to L d, go >l d)
@@ -262,9 +262,10 @@
      ; as they lie, and a call, before it goes, lays a charm in each slot not surely written by
      ; then, its stub entry0. so a collection meets what it meets in any frame, and the quiet way lays
      ; none; a slot live into a call yet not surely written keeps the frame an early one
-     mu (musts us hs)
+     pre (!self && !leaf && quiet us)
+     mu (pre ? (musts us hs) {})
      (wrote d v) (mu d @ w (w == 'all || elem v w))
-     late (!self && !leaf && quiet us
+     late (pre
            && all (f \ f @ ['apn d _ _] (all (v \ !(elem v hs) || wrote d v) (lv d)) _ 1) us)
      ; ..and so runs to its end unasked: every branch of it goes forward
      _ (leaf && backs us () ? (scare 'frame-leaf-loop 0) 0)
