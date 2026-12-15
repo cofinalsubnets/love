@@ -460,7 +460,7 @@ static int bake_prof_open(struct bake_prof *b) {
   if (b->mode == 2 && !cf) return fprintf(stderr, "love: bake: cannot read %s\n", b->calls), 0;
   unsigned char const *h = b->mode ? NULL : bsrc_file("src/tools/hot.prof", &hn),
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
-  b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0 };
+  b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0, NULL, 0, 0 };
   // --rt FILE: the runtime table roster.l laid, in place of this binary's
   if (b->rt) {
     uintptr_t rn = 0;
