@@ -11,10 +11,12 @@
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
    g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0}
    (bump k n) (pin g2st k (g2st k + n))
-   ; the frame's primitives: a closure is its entry applied to its captures in turn
-   prims {'truth (x \ ?x)  'clos (h \ h)  'eqt (a \ b \ (a = b ? 1 0))  'ltt (a \ b \ (a < b ? 1 0))  'lte (a \ b \ (a <= b ? 1 0))
+   ; the frame's primitives: a closure is its entry applied to its captures in turn. a truth is
+   ; nil? of nil?, by values, so one laid calls the builtins and never the primitive it is
+   prims (: N nil?  E (=)  L (<)  M (<=)
+           {'truth (x \ N (N x))  'clos (h \ h)  'eqt (a \ b \ N (N (E a b)))  'ltt (a \ b \ N (N (L a b)))  'lte (a \ b \ N (N (M a b)))
           'late (n \ gv n miss @ v (v == miss ? (scare 'missing n) v))
-          'def (n \ x \ (pin <(stack ()) n x, x))}
+          'def (n \ x \ (pin <(stack ()) n x, x))})
    ; the allocator's forms as the blob wants them: a ret is the jump out, a la of a label a lar
    (swap T fs) (map (f \ f @ ['ret] ['jmpr T] ['la d L] ['lar d L] _ f) fs)
    ; a global is what ev folded it to (gz, its scope's row), whatever the book holds by the
