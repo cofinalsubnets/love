@@ -30,7 +30,7 @@ static bool
  lexbound(struct g *g, struct env *d, word x);
 static lvm_t
  ap_next, help_ret_more, help_ret_scare, lvm_add_coin, lvm_coin_op, lvm_mul_coin,
- lvm_numap, lvm_numtap, lvm_resume, lvm_fair, lvm_setcup;
+ lvm_numap, lvm_numtap, lvm_resume, lvm_resumen, lvm_fair, lvm_fairk, lvm_resumek, lvm_setcup;
 static struct g
  *love_raise(struct g *c, union u const *K),
  *ana_ap(struct g *g, struct env **c, intptr_t x),
@@ -267,7 +267,7 @@ struct g *eval(struct g *g) {
 #if tco
  if (ok(g)) {
 #ifdef LvGcCheck
-  g->unpacked = 1;                             // the registers hold hp and sp
+  g->flags |= GfUnpacked;                             // the registers hold hp and sp
 #endif
   g = g->ip->ap(g, g->ip, g->hp, g->sp); }
  return g;
@@ -763,11 +763,20 @@ union u const callout_resume[] = { {lvm_ap}, {.ap = lvm_resume} };
 lvm(lvm_calloutresume) { love_musttail return Answer(putcharm((intptr_t) callout_resume)); }
 // a native's countdown spent with a peer waiting, off the same resume frame [x, charm(bb - entry), entry];
 // x is a fixnum, the room to have before the resume
-union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume} };
+// ..and at word 2 the fair that resumes in place: the record stays in the blob's frame and Sp
+// is where it was, so a native with no room left can still ask for x words
+// ..and from word 4 a pair of rows for n = 1..8, six words each, a native's call by the
+// interpreter's own apply and its miss path: [apo n resumen] over [a1..an f charm(bb - entry) entry]
+// and [tapo n 0] over [a1..an f ret], its tail once the native has dropped its frame; one argument
+// rides [ap resumen] and [tap 0]
+#define callout_n(n) {.ap = lvm_apo}, {.x = putcharm(n)}, {.ap = lvm_resumen}, {.ap = lvm_tapo}, {.x = putcharm(n)}, {.x = putcharm(0)}
+union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek},
+ {.ap = lvm_ap}, {.ap = lvm_resumen}, {.x = putcharm(0)}, {.ap = lvm_tap}, {.x = putcharm(0)}, {.x = putcharm(0)},
+ callout_n(2), callout_n(3), callout_n(4), callout_n(5), callout_n(6), callout_n(7), callout_n(8) };
 static lvm(lvm_fair) {
  Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob
- if (g->tasks->m == g->tasks && !g->parked) love_musttail return Continue();
+ if (!(g->flags & GfPeer)) love_musttail return Continue();
  g->next_wait_fd = -1, g->next_wake_at = 0;
  love_musttail return Ap(lvm_yield_sw, g); }
 // the cons-tail loop's hole, moved out of the nursery by a collection: [hole, v, resume..], its cup takes v barriered
@@ -1158,6 +1167,26 @@ lvm(lvm_apo_miss) {
  Sp += n + 1 + drop;
  love_musttail return Continue(); }
 
+// lvm_resume for the rows: a native is re-entered with callout_room words free, so its next record
+// needs no check of its own; LOVE_G2_COLLECT collects on every such return. the collection sits
+// out of line, so the return itself keeps no register
+static lvm(lvm_resumen_gc) {
+ LvmPack(g, please, callout_room); Unpack(g);
+ lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
+ Sp[2] = Sp[0]; Sp += 2; love_musttail return Ap(t, g); }
+static lvm(lvm_resumen) {
+ if (__builtin_expect((uintptr_t) ((char*) Sp - (char*) Hp) < love_g2_room, 0)) love_musttail return Ap(lvm_resumen_gc, g);
+ lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
+ Sp[2] = Sp[0]; Sp += 2; love_musttail return Ap(t, g); }
+static lvm(lvm_resumek) {
+ lvm_t *t = (lvm_t*) (Sp[2] + ((word) Sp[1] >> 1));
+ love_musttail return Ap(t, g); }
+static lvm(lvm_fairk) {
+ Have(getcharm(Sp[0]));
+ Ip += 1;
+ if (!(g->flags & GfPeer)) love_musttail return Continue();
+ g->next_wait_fd = -1, g->next_wake_at = 0;
+ love_musttail return Ap(lvm_yield_sw, g); }
 lvm(lvm_ret) {
  word n = getcharm(Ip[1].x) + 1;
  Ip = cell(Sp[n]); Sp[n] = Sp[0]; Sp += n; love_musttail return Continue(); }

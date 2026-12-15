@@ -584,6 +584,7 @@ static void trap_note_on(void) {
 }
 
 int main(int argc, char const **argv) {
+  if (getenv("LOVE_G2_COLLECT")) love_g2_room = UINTPTR_MAX;
   signal(SIGPIPE, SIG_IGN);
   trap_note_on();
   stack_note_on(&argc);

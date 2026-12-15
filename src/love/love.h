@@ -108,6 +108,9 @@ static love_inline size_t b2w(size_t b) {
 # define love_budget 0
 #endif
 extern uintptr_t love_budget_boot;
+// the room a native has when a call returns into it: its largest record, 8 arguments, and slack
+#define callout_room 16
+extern uintptr_t love_g2_room;              // its bytes; LOVE_G2_COLLECT raises it past any room, a collection on every return into a native
 // the C stack bytes c0 may take where the seat says no more: inle's boot stack is a MiB over
 // the page tables; a host takes three quarters of its rlimit
 #ifndef love_cstack
@@ -144,8 +147,8 @@ static love_inline uintptr_t mulsat(uintptr_t a, uintptr_t b) {
 #define Push(v) Ip[1].ap(g, Ip + 1, Hp, (*++Sp = (v), Sp))
 #ifdef LvGcCheck
 // marks whether g->hp/sp are true, so scratch taken unpacked traps (gap)
-#define Pack(g) (g->ip = Ip, g->hp = Hp, g->sp = Sp, g->unpacked = 0)
-#define Unpack(g) (Ip = g->ip, Hp = g->hp, Sp = g->sp, g->unpacked = 1)
+#define Pack(g) (g->ip = Ip, g->hp = Hp, g->sp = Sp, g->flags &= ~(uint64_t) GfUnpacked)
+#define Unpack(g) (Ip = g->ip, Hp = g->hp, Sp = g->sp, g->flags |= GfUnpacked)
 #else
 #define Pack(g) (g->ip = Ip, g->hp = Hp, g->sp = Sp)
 #define Unpack(g) (Ip = g->ip, Hp = g->hp, Sp = g->sp)
@@ -351,6 +354,7 @@ struct g {
  // the native code arena (love.c), RX between installs; cfree, blobs whose closures died
  struct code *code;
  struct cfree *cfree;
+ uint64_t flags; // Gf bits, right before reach, where a native reads them
  // binary addresses a native reads off g, as a blob holding one could not ride an image
  word reach[16];
  intptr_t fair;   // right past reach, where the glaze reads it: native code's countdown, a step
@@ -368,9 +372,6 @@ struct g {
  // (own_fresh). a collection or a jump clears it
  word fresh, *fresh_sp;
  union u *fresh_at;
-#ifdef LvGcCheck
- bool unpacked;                           // the registers ahead of hp and sp (Pack, Unpack)
-#endif
  // the main pool is all nursery, young [end, hp); old lives in the major block
  word *major_base, *major_hp;
  // the survivors: young that outlived one minor, [sv_base, sv_hp) in a block sv_len long,
@@ -407,6 +408,7 @@ struct g {
  intptr_t end[]; };
 // the glaze reads these off g by place: fair right past reach, the run ring and the parked at words 3 and 4
 _Static_assert(offsetof(struct g, fair) == offsetof(struct g, reach) + 16 * sizeof(word), "fair rides past reach");
+_Static_assert(offsetof(struct g, flags) + 8 == offsetof(struct g, reach), "flags ride before reach");
 _Static_assert(offsetof(struct g, tasks) == 3 * sizeof(word) && offsetof(struct g, parked) == 4 * sizeof(word), "the native's peer test");
 _Static_assert(offsetof(struct g, next_serial) == (sizeof(word) == 8 ? 64 : 40), "the counters and waits pack: yield_skip fills a hole");
 
@@ -1303,8 +1305,20 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 #define sweep_interval 16
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
 // as a server with every client blocked leaves a self-ring
+// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
+enum { GfPeer = 1 << 0,       // another task on the run ring, or one parked
+       GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+#define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
+// after any change of the run ring or the parked
+static love_inline void peer_set(struct g *g) {
+ g->flags = peers(g) ? g->flags | GfPeer : g->flags & ~(uint64_t) GfPeer; }
+#ifdef LvGcCheck
+#define GfPeerCheck(g) (!(g->flags & GfPeer) != !peers(g) ? __builtin_trap() : (void) 0)
+#else
+#define GfPeerCheck(g) ((void) 0)
+#endif
 #define YieldCheck() \
-  if (__builtin_expect((g->tasks->m != g->tasks || g->parked) && ++g->yield_ctr >= yield_interval, 0)) \
+  if (__builtin_expect((GfPeerCheck(g), g->flags & GfPeer) && ++g->yield_ctr >= yield_interval, 0)) \
     { g->next_wait_fd = -1; g->next_wake_at = 0; love_musttail return Ap(lvm_yield_sw, g); }
 
 // the seam between translation units: anything not named here is static to its file

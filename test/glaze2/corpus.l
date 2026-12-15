@@ -3,7 +3,7 @@
 ; G2DEBUG marks each form on stderr before it runs
 (borrow 'posix)
 
-(: lo (cite 'guts 'ev-lower)
+(: cpr (cite 'glaze2 'cpr)  lo (cite 'guts 'ev-lower)
    mode (getenv "G2MODE")
    dbg (getenv "G2DEBUG" @ v (string? v && 0 < #v))
    (words s) (s @ "" () (w + " " + r) (w . words r) [s])
