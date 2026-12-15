@@ -10,7 +10,7 @@
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
   test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gcheck test_gcstress test_gcstress_full \
-  test_gates test_glaze test_glaze2 test_glazebench test_glazefuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
+  test_gates test_glaze test_glaze2 test_glazebench test_glazefuzz test_netfuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
   test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
@@ -36,7 +36,7 @@ test_slow: test_moontab test_host test_love0 test_love0_tco0 vmret test_bakerep 
 # the core's gate: test_extra's local, unheavy lanes
 test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm test_uukind \
 	test_extract test_big test_tools test_web test_doc test_glaze test_hook test_envimage test_sat test_sfdisk \
-	test_holo test_holowasm test_as test_glazefuzz test_encver test_refuzz test_vi test_clay \
+	test_holo test_holowasm test_as test_glazefuzz test_netfuzz test_encver test_refuzz test_vi test_clay \
 	test_moonfuzz test_forge test_gates test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio \
 	test_fat32 test_root test_uuhomgen test_uusplgen test_uumx test_uuvallaw test_uuproof test_raw_bake test_drat \
@@ -46,7 +46,7 @@ test_core: test_filemode test_lanesremote test_walkroom test_hashrun waits test_
 test_extra: test_filemode test_walkroom test_hashrun waits test_front test_uugen test_uulean test_uuwm \
 	test_uukind test_gcheck test_gcstress test_extract test_big \
 	test_tools test_web test_hostnif test_doc test_glaze test_hook test_sat test_sfdisk test_holo test_holowasm test_as \
-	test_holofuzz test_glazefuzz test_encver test_kore test_refuzz test_sb test_vi \
+	test_holofuzz test_glazefuzz test_netfuzz test_encver test_kore test_refuzz test_sb test_vi \
 	test_clay test_moonfuzz test_forge test_gates test_kernel_vmx \
 	test_cts test_libc test_ulp test_softfp test_softfp128 test_reloc32 test_rtall \
 	test_drv test_hdiff test_ccwarn test_tco0 test_prof nettest test_wake test_gz test_standalone test_sqfs test_ext4 test_cpio test_tfm test_caja test_gpic test_grap test_chem test_fat32 test_root \
@@ -375,6 +375,11 @@ $(kore_parts:%=test_kore_%): test_kore_%: host
 # the fuzz lanes run capped: a heap budget, so a runaway corpus dies ;; oom, and a clock, since
 # near the budget the collector slows quadratically before it gives up
 fuzzlate = [ $$? -ne 124 ] || echo "  (it ran out its clock)"
+# test/fuzz.l's net law over a wider seed range: every net a star, a tray's net its list's
+test_netfuzz: host
+	@echo TEST test/gate/netfuzz.l "(net is a star: every kind, nested, and a tray against its list)"
+	@cat test/00-init.l test/fuzz.l test/gate/netfuzz.l | LOVE_BUDGET_MB=400 timeout 300 $(gsh) test/gate/run.sh netfuzz "$m" "netfuzz: ok" \
+	  || { $(fuzzlate); exit 1; }
 # grep + sed against GNU over seeded random patterns; skips without GNU (`grep` may be ugrep).
 # each tool run peaks ~15 MB, the lane ~2 min
 test_refuzz: host

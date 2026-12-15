@@ -958,6 +958,10 @@ printf 'typedef int *pi __attribute__((mode(SI)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a pointer, array or function declarator" || fail "a mode on a pointer was taken"
 printf 'int a __attribute__((mode(DI))), b;\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a declaration of several declarators" || fail "a mode on one of two declarators was taken"
+# a part laid over a member an expression set has nothing to fold into: it refuses (449-desigover
+# holds the parts that lay)
+printf 'struct p { int x, y; }; struct r { struct p a, b; };\nint f(struct p q) { struct r v = { .a = q, .a.y = 9 }; return v.a.x; }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a part over a member an expression set was laid"
 printf 'enum e { A = 300 } __attribute__((mode(byte)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "does not fit the enum" || fail "an enum too wide for its mode was taken"
 # -E spaces as gcc does: where the source did, or where two tokens would paste

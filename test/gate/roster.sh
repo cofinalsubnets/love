@@ -54,6 +54,10 @@ grep -q 'needs window' "$w/refuse" || fail "the refusal: $(cat "$w/refuse")"
 
 "$love" bake --with helm,lux --without torrent,hexedit -o "$w/l1" > "$w/b1" 2>&1 || fail "the bake: $(tail -5 "$w/b1")"
 "$w/l1" bake --list > "$w/u1" 2>&1 || fail "love bake --list on the configured binary"
+# a roster bake drops the glaze's recorded source as make's bake does
+q="(: r ((cite 'glaze) 'srcreg) (tally (filter (k \\ peep r k 0 != 0) (keys r))))"
+[ "$("$w/l1" -e "$q" 2>&1)" = "$("$love" -e "$q" 2>&1)" ] \
+  || fail "the configured binary kept recorded source: $("$w/l1" -e "$q" 2>&1) against $("$love" -e "$q" 2>&1)"
 grep -q '^helm  *baked helm$' "$w/u1" || fail "helm is not baked in: $(cat "$w/u1")"
 [ "$("$w/l1" -e "(? (elem 'helm (cite ())) 1 0)")" = 1 ] || fail "helm's module is not baked"
 grep -q '^lux  *baked lux ' "$w/u1" || fail "lux is not baked in: $(grep '^lux ' "$w/u1")"

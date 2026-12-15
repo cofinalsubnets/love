@@ -6,7 +6,8 @@
 ; entries at offset zero; an anonymous member splices into its parent.
 ; nodes beyond the obvious: ('dot e name), ('switch e items) with ('case v)/('dflt) inline,
 ; ('do body cond), ('goto name) ('lbl name), ('tdef), ('call headexpr args), ('clit ty init),
-; ('init (item..)) with item plain | ('dfield name val) | ('didx n val).
+; ('init (item..)) with item plain | ('dfield name val) | ('didx n val), the first maybe
+; ('merge): parts laid over what the member holds (dbuild).
 ; a new node is also clay's, which re-says this output: an arity row, a precedence, a rendering.
 (module 'moon
 (borrow 'kore)
@@ -1682,7 +1683,7 @@
     (atom? prs ? ()
        (: pv <prs path <pv v <>pv
           (atom? path ? (v . dbuild >prs)
-             (: h <path
+             (: h <path dh (<h = 'f ? 'dfield 'didx)
                 (hd? p) (two? <p && <<p = h)
                 ; the window: through the last pair headed h before a plain item, whose
                 ; place the merged member takes, so a plain item after it goes on from there
@@ -1693,9 +1694,17 @@
                 ; a whole value for the head overrides all the run laid before it (6.7.9p19)
                 (fromleaf l k) (atom? l ? k (fromleaf >l (atom? <<l ? l k)))
                 subs (fromleaf gr gr)
-                sub (dbuild subs)
-                node (atom? >subs && atom? <<subs ? <sub ['init sub])
-                (dbuild (filter (p \ !(hd? p)) win) + ([(<h = 'f ? 'dfield 'didx) <>h node] . dbuild (drop n prs)))))))
+                lf (atom? <<subs)
+                ; plain items after a chain into h go on inside what it reached (6.7.9p17): they ride
+                ; in h's parts, and gen hands back the ones h has no room for
+                rest (drop n prs)
+                (plains l) (l @ (q . u) (atom? <q ? (q . plains u) ()) _ ())
+                tail (two? ><(win (n - 1)) ? (plains rest) ())
+                ; ..and parts after a whole value lay over it: a node of parts opens on ('merge), which
+                ; gen folds into whatever the member holds by then, a whole value here or one laid earlier
+                parts ((lf ? >subs subs) + tail)
+                nodes ((lf ? [[dh <>h <>(<subs)]] ()) + (two? parts ? [[dh <>h ['init ('(merge) . dbuild parts)]]] ()))
+                (dbuild (filter (p \ !(hd? p)) win) + nodes + dbuild (drop #tail rest))))))
    ; -> (((path value)..) rest) | (): a range designator is one item per index, taken alone
    ; and on an array only, as gcc does, capped at 64k items so a runaway bound refuses
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
@@ -2387,19 +2396,19 @@
               (peekp r ")") [(rev (nm . acc)) >r]
               ())))
    (klook nm l) (? (atom? l) 'int (<<l = nm) <><l (klook nm >l))
-   (kdtors ps ts base acc)                           ; `dtor (, dtor)* ;` -> (name ty) pairs, K&R arrays decay to ptr
-    (pdtor ps ts base @ dr
+   (kdtors ps ts base a acc)                         ; `dtor (, dtor)* ;` -> (name ty) pairs, K&R arrays decay to ptr
+    (pdtora ps ts base a @ dr
        (atom? dr ? ()
           (: nm <<dr ty0 <><dr rest (patt <>dr)       ; `char *s __attribute__ ((unused));`
              ty (tdecay (qbare ty0))
              acc2 ([nm ty] . acc)
-             (? (peekp rest ",") (kdtors ps >rest base acc2)
+             (? (peekp rest ",") (kdtors ps >rest base a acc2)
                 (peekp rest ";") (kdecls ps >rest acc2)
                 ()))))
    (kdecls ps ts acc)                                ; the run of parameter declarations up to `{` -> (tmap rest)
     (peekp ts "{" ? [acc ts]
        (pbty ps ts @ br
-          (atom? br ? () (kdtors ps <>br <br acc))))
+          (atom? br ? () (kdtors ps <>br <br <>(specasks ps ts) acc))))
    (pkr ps ts)                                       ; ts after `(` -> (entries rest-at-`{` ()) | ()
     (kids ts () @ kr
        (atom? kr ? ()
@@ -2775,7 +2784,8 @@
                       ; a tag body ahead of a declarator leaves the form no place to show it
                       _ (peep ps 'tagdef () ? (pin ps 'tagmark 1))
                       sr (pstars ts0 base)
-                      rty <sr ts1 (pquals <>sr)
+                      td <>(specasks ps ts)   ; the typedef's ask, laid on each pointer to the run's own type
+                      rty (0 < td ? (pask <sr base td) <sr) ts1 (pquals <>sr)
                       ; the first declarator: a plain name, or a paren declarator through pdtor,
                       ; the leading stars already in rty. -> (name rest ty prms), ty () if plain
                       fdr (? (idat? ts1) [(tkv <ts1) >ts1 () ()]
@@ -2783,7 +2793,7 @@
                               (pdtor ps ts1 rty @ dr
                                  (? (atom? dr) ()
                                     !<<dr ()                          ; abstract at top level: refuse
-                                    [<<dr <>dr <><dr <>><dr]))                                 ; 4th = a fn declarator's parsed params
+                                    [<<dr <>dr (0 < td ? (pask <><dr base td) <><dr) <>><dr]))                                 ; 4th = a fn declarator's parsed params
                              ())
                       (atom? fdr ? ()
                          (: name <fdr
@@ -2826,7 +2836,7 @@
                                     [[nm t2 ()] ts3])))
                             (more ts3 acc)
                                 (peekp ts3 "," ?
-                                   (pdtor ps >ts3 base @ dr
+                                   (pdtora ps >ts3 base td @ dr
                                       (atom? dr ? ()
                                          (one (patt (plabel ps (pgreg ps <>dr <<dr (leadregister? ps ts)) <<dr)) <<dr <><dr @ r
                                             (two? r ? (more <>r (<r . acc))))))
