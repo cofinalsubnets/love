@@ -3110,8 +3110,9 @@
        ; stage 1's compile, in natnow's place, under the same ceiling: the cells and ev's row are
        ; read when it runs
        ; the root's cells are the lets of the lambda ev compiled last: a later compile pins its own back
+       ; the hook waits for its module: from the egg a closure may be made before glaze2 is
        (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
-         (? (hn = 'off) e
+         (? (hn = 'off || !(cite 'glaze2 @ M (tablet? M && lit? (M 'g2hook)))) e
             (charm? hn) (hotcell e a (\ L (deferpatch L (go 0))) hn @ () (go 0) L L)
             (go 0)))
        (natjit e s a gv farq lams nm ti ta inl rt)
