@@ -8,6 +8,9 @@
 ; only a global resolves identically in every bootstrap generation.
 (: gone (mint 0))
 
+; the stage 1 switch: slot 0 set, a let keeps its body's surface for the hook. a run's start sets it
+(: g2sw {})
+
 ; gv: the layered global read -- (stack ()) walked head-first, `gone` the per-layer miss (a
 ; stored () shadows), d on total miss. the twin of tablet.c's stacklook: keep in step. the
 ; test is `==`, never the pin `^gone`, which compiles to `=` and walks what the layer stored.
@@ -256,7 +259,7 @@
      ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
      ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
                       m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
-                      (pin c 'src ((>m . p) . c 'src), (m . p)))
+                      (pin c 'src ((>m . p) . c 'src), pin c 'core ((>p . y) . peep c 'core ()), (m . p)))   ; core by the surface's tail, for a hook
      ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
      (scare 'cana y)))
    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
@@ -271,7 +274,11 @@
                        [(nm v) <d (nm v) >d])))
               rows)
      tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
-     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+     ms (catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+     ; ale's body lambda takes the names as params: its plain body and core, by the marked binds' tail
+     _ (two? tl && two? ms ? (: bs ((cells rows) + map (r \ cbkind <r == 'cell ? {'m (mint 0) 'n '_ 'k 'par} <r) rows)
+                               (pin c 'lbody ((>ms . [(rev bs) (cup <tl) b]) . peep c 'lbody ()))) 0)
+     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . ms)
       . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + map cup tl)))
    (c \ y \ <(pr c {} () y))))
 
@@ -975,6 +982,8 @@
    ; the surface (\ imps.. params.. body), for the hook to compile from
    s ('\ . (d 'imp + (two? os ? >>os exp)))
    hk (gv 'natjit 0)
+   ; the cells of the lets in this body, on the top scope for the hook it calls next
+   _ (hk ? (pin (rootc c) 'cells (peep ic 'c ())) 0)
    r ((!hk ? e (hq ? (hk e s a gv (farq c) (lamsup c) nm iop apx (ic 'l) (rootc c)) e)) . d 'imp)
    ; the record (exp src-tail (entry . imports)) rides up to the nearest enclosing lambda's,
    ; ahead of its subtree's, so a hook finds an inner lambda site under its body by identity
@@ -1023,6 +1032,9 @@
            weave >nds)
         (f * g * h)))
     s (pin q 'lam lams,
+       ; ..and on the enclosing lambda's record, by the marked tail of the row's lambda, whose hook
+       ; reads a sibling off its cell: a name may be any of several lets' there
+       (: t (lamsco c) (t == 0 ? 0 (pin t 'c (foldl (a \ pr \ (lambp >pr ? ((>>pr . >(assoc <pr lams)) . a) a)) (peep t 'c ()) prs)))),
        c 'sn)
     ; the values run in c, which sees a local let's names: a read takes its slot. a global let's
     ; value reads a later name as the global
@@ -1035,8 +1047,15 @@
        pin q 'sites 0,
        pin c 'sn s,
        pin c 'lets ol,
-       ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites)
-       ana c ('\ . revcat (map cap prs) [body]))
+       ; body-lambda analyzed after inits (it takes the bindings as args; never makes sites);
+       ; its surface and core, where plet left them, for a hook
+       (: L ('\ . revcat (map cap prs) [body])  r (rootc c)
+          ; only the stage 1 hook takes it: the old glaze compiles a let body from the marked text
+          _ (!(peep g2sw 0 0) ? 0
+             (assq b (peep r 'lbody ()) @ () 0
+               [_ bs pb y] (#bs = #prs ? (: p ('\ . revcat (map cap prs) [pb])
+                                          (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0)))
+          (ana c L)))
     h (kap #prs)
     (pin c 'sn s,
      f * g * h))))
