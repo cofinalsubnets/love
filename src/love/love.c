@@ -1055,15 +1055,6 @@ struct g *love_open(struct g *g) {
  if (!ok(g)) return g;
  g->stack = *g->sp;
  return pop(g, 1); }
-// drop the link just below the head: the inverse of one `borrow`
-struct g *shelve(struct g *g) {
- if (!ok(g)) return g;
- word bk = g->stack;
- if (!chainp(B(bk))) return g;
- g = gxl(push(g, 2, A(bk), B(B(bk))));              // (head . below-the-neighbour)
- if (!ok(g)) return g;
- g->stack = *g->sp;
- return pop(g, 1); }
 
 op11(lvm_chainp, (chainp(Sp[0]) && !nomp(Sp[0])) ? putcharm(1) : zero)  // a nom is chainp in C but an atom here
 

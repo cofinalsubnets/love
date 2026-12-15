@@ -4,8 +4,8 @@
 ; each top-level form is re-shown, the forms joined, and the string minified: a space is
 ; dropped wherever the reader parses the same without it, tested empirically (`o(` = `o (`,
 ; but not `-5` and `- 5`, nor `two?s`).
-; the baked header lays every text deflated: SYM the bytes, SYM_raw the inflated length,
-; every byte a three-digit octal escape so a following digit cannot extend it.
+; the baked header lays each text as a love string, raw or deflated, a deflated one's every
+; byte a three-digit octal escape so a following digit cannot extend it.
 
 (borrow '(posix gz))
 
@@ -85,48 +85,55 @@
 
    ; after the glaze's reload of holo: its assembler, now glazed, is the one the glaze uses
    repin " ((\\ t (pin t 'f (cite 'holo 'assemble), pin t 'at (cite 'holo 'assemble-at))) (cite 'glaze 'glazeasm))"
-   ; the baked source (cats.c): a string lays as is (arch guards); a list is [symbol items],
-   ; laid deflated with its _raw twin, items a boot file by name or glue text. a group is one
-   ; text, which evals_ reads and runs form by form.
+   ; the boot texts (cats.c), each a love string laid whole, read in place: a string row lays
+   ; as is (arch guards); a list is [symbol items] deflated, or ['raw symbol items] as text,
+   ; items a boot file by name or glue text. hatch and start run on C's evaluator first
    rows
-    [['cat_egg_z ['egg]]
-     ['cat_prel_z ['prel " " 'ev]]                     ; prel carries ev's half spliced after its own
+    [['raw 'cat_egg_s ['egg]]
+     ['raw 'cat_hatch_s ['hatch]]
+     ['raw 'cat_start_s ['start]]
+     ['cat_prel_s ['prel " " 'ev]]                     ; prel carries ev's half spliced after its own
      ; post, then the arch's holo, scan riding it: one text, the egg's last
      "#if defined(__x86_64__)"
-     ['cat_post_z ['post " " 'holo " " 'x64]]
+     ['cat_post_s ['post " " 'holo " " 'x64]]
      "#elif defined(__aarch64__)"
-     ['cat_post_z ['post " " 'holo " " 'a64]]
+     ['cat_post_s ['post " " 'holo " " 'a64]]
      "#elif defined(__riscv)"
-     ['cat_post_z ['post " " 'holo " " 'rv64]]
+     ['cat_post_s ['post " " 'holo " " 'rv64]]
      "#elif defined(__arm__) && defined(__unix__)"
-     ['cat_post_z ['post " " 'holo " " 't32 " " 'scan]]
+     ['cat_post_s ['post " " 'holo " " 't32 " " 'scan]]
      ; wasm is gen's rv64 lane under another writer, so its holo machine is rv64's
      "#elif defined(__wasm__)"
-     ['cat_post_z ['post " " 'holo " " 'rv64]]
+     ['cat_post_s ['post " " 'holo " " 'rv64]]
      "#else"
-     ['cat_post_z ['post]]
+     ['cat_post_s ['post]]
      "#endif"
      ; the glaze: glaze.l states its own module wrapper. not a module blob: an unglazed build
      ; must not pay for it.
      "#ifdef LvGlazed"
      ; holo again under the hook, so it is glazed, and the glaze assembles with it
      "#if defined(__arm__)"
-     ['src_glaze_z ['glaze 'holo 'x64 'a64 't32 repin]]
+     ['src_glaze_s ['glaze 'holo 'x64 'a64 't32 repin]]
      "#elif defined(__riscv)"
-     ['src_glaze_z ['glaze 'holo 'x64 'a64 'rv64 repin]]
+     ['src_glaze_s ['glaze 'holo 'x64 'a64 'rv64 repin]]
      "#else"
-     ['src_glaze_z ['glaze 'holo 'x64 'a64 repin]]
+     ['src_glaze_s ['glaze 'holo 'x64 'a64 repin]]
      "#endif"
      "#endif"]
    (text items) (foldl (\ a i (a + (string? i ? i (file i)))) "" items)
+   ; a love string's head and its bytes, NUL-ended: the struct the reader and C both read
+   (lay-head sym n) (say out ("static const struct { lvm_t *ap; uintptr_t len; unsigned char bytes[" + show (n + 1)
+                              + "]; } " + sym + " = { lvm_str, " + show n + ",\n"))
    (lay-z sym s)
     ((deflate-best s @ b (string? b ? b (deflate s))) @ z
        (string? z ? 0 (die ("deflate refused " + sym)),
-        say out ("static unsigned char const " + sym + "[] =\n"),
+        lay-head sym #z,
         zrows z 0 #z,
-        say out (";\nstatic uintptr_t const " + sym + "_raw = " + show #s + ";\n")))
+        say out "};\n"))
+   (lay-raw sym s) (lay-head sym #s, say out ("\"" + clit s + "\"\n};\n"))
    (lay-row r)
-    (string? r ? (say out (r + "\n"))
+    (? (string? r) (say out (r + "\n"))
+       (<r == 'raw) (lay-raw (show (r 1)) (text (r 2)))
        (lay-z (show (r 0)) (text (r 1)))))
 
 ; argv leads with this script's path: one file after it is the one-file door

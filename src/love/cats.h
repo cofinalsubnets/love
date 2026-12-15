@@ -10,5 +10,5 @@
 #endif
 
 struct g
- *cats_egg(struct g *g),
- *cats_glaze(struct g *g);
+ *cats_egg(struct g *g),                  // the kernel's: the egg alone
+ *cats_start(struct g *g, int bake);      // hosted: start.l, off the book

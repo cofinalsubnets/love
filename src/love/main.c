@@ -479,44 +479,9 @@ static int bake_prof_open(struct bake_prof *b) {
   if (cf) love_realloc(cf, 0);
   return 1; }
 
-// FIXME too much code in string literals
 static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
                        char const *bake_out, struct image_opt const *bake_opt) {
-  // LOVE_NO_MOP keeps the internal names (egg.l)
-  char const *nm = getenv("LOVE_NO_MOP");
-  if (nm && *nm) g = evals_(g, "(: nomop 1)");
-  g = evals_(g, "(: latemop 1)");                   // the egg leaves its mop here, run past the glaze
-  g = cats_egg(g);                                    // prel then ev's half, post and the arch's holo
-  // LOVE_NO_GLAZE: an egg that never loads the glaze, as an unglazed arch's, for an image a
-  // core that cannot enter the natives will wake (a cortex-m has no a32 state for the arm stub)
-  char const *ng = getenv("LOVE_NO_GLAZE");
-  if (!(ng && *ng)) {
-   g = cats_glaze(g);                                    // a no-op on an unglazed arch
-#ifdef LvGlazed
-   g = shelve(g);                                   // glaze.l's own borrow of holo
-#endif
-  }
-  g = evals_(g, "(latemop ())");                    // the egg's mop
-
-  g = evals_(g,
-    "(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait"
-    "   tether0 tether  still0 still"
-    "   seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
-    "                 _ (pin t 2 spawnmap0) _ (pin t 3 wait0)"
-    "                 _ (pin t 4 tether0) _ (pin t 5 still0) t)"
-    "   (spawn argv) (peep seat-doors 0 0 argv)"
-    "   (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)"
-    "   (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)"
-    "   (wait p) (peep seat-doors 3 0 p)"
-    "   (tether argv) (peep seat-doors 4 0 argv)"
-    "   (still p sig) (peep seat-doors 5 0 p sig))");
-
-  // FIXME why pull from book here? that's mop's job
-  // a bake pulls book past the crew, and bake-calls with it: the glaze's while the crew bakes
-  g = evals_(g, bake
-    ? "(: _ (pull book 'nif 0) (pull book 'nifx 0))"
-    : "(: _ (pull book 'nif 0) _ (pull book 'nifx 0) (pull book 'book 0))");
-
+  g = cats_start(g, bake != NULL);                    // start.l: the egg, the glaze, the mop, the doors
   if (bake) {                                            // snapshot the post-warm heap, then exit
     // the crew is never aboard: -l names it, else the carried source's roster
     char cat[4096 + 40];                               // a path, and ".bakecat.<pid>.l"
