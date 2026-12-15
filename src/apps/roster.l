@@ -33,14 +33,16 @@
    ; a left-out file's lazy args: path, verbs, modules, and on its unit's first file its needs
    (lazy-args seen nd md p) (: (q l) ("'" + show l) (ks T) (map show (sort (filter (k \ T k = p) (keys T))))
                                "\(show p) \(q (ks (V 'prov))) \(q (md p (ks (V 'mods)))) \(q (unit p @ u (seen u ? () (pin seen u 1, nd u))))")
-   ; the cat: each file baked? keeps behind its mark, each other a lazy form
+   ; the cat: each file baked? keeps behind its mark, each other a lazy form. it ends as make's
+   ; does, the glaze's recorded source dropped
    (roster-lay o baked? us)
     (: seen {}
        (one x) (baked? x ? (say o "\n(cite 'verbs 'mark \(show <x))\n", say o (slurp1 <x))
                   (say o "\n(cite 'verbs 'lazy \(lazy-args seen (u \ roster-needs u us) (p \ ms \ ms) <x))\n"))
        (each (fs ()) one,
         each (sort (keys (V 'carried))) (p \ say o "\n(pin (cite 'verbs 'carried) \(show p) 1)\n"),
-        say o "\n(cite 'verbs 'mark ())\n"))
+        say o "\n(cite 'verbs 'mark ())\n",
+        say o "\n(cite 'glaze 'srcdrop ())\n"))
    ; the whole roster left out, one form, for a run with no image (verbs' read-map): src/tools/roster.map.
    ; an open module, (module 'm ..) over several files, is the image's at its first, so a unit
    ; also needs each unit whose files open a module it borrows
