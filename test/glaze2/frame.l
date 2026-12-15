@@ -81,8 +81,8 @@
        _ (each '((+ a 1) (- a 1) (+ 1 a) (- 1 a) (+ a -3) (- a -3) (+ a 0) (+ a 40000) (- a 40000) (< a 5) (< 5 a) (<= a 0) (= a 0) (= 1 a))
             (b \ arith ('(\ a b) + [b])))
        ; & ^ of two fixnums, >> by a known count, a list's length to a known few, nom?: inline, the
-       ; rest by the call. a long? stops at its count however long the list
-       bits '((& a b) (^ a b) (& a 255) (^ 1 a) (>> a 0) (>> a 1) (>> a 3) (>> a 29) (>> a 30) (>> a 61) (>> a 62) (>> a 63) (>> a -1) (>> a b)
+       ; rest by the call, a count the frame cannot know among them. a long? stops at its count however long the list
+       bits '((& a b) (^ a b) (& a 255) (^ 1 a) (>> a 0) (>> a 1) (>> a 3) (>> a 29) (>> a 30) (>> a 61) (>> a 62) (>> a 63) (>> a -1) (>> a (& b 7))
               (long? 0 a) (long? 1 a) (long? 2 a) (long? 3 a) (long? 4 a) (long? 5 a) (long? b a) (long? 2 (cup a))
               (nom? a) (? (long? 2 a) 1 2) (? (nom? a) a b) (? (& a 1) a b))
        _ (each bits (b \ arith ('(\ a b) + [b])))
