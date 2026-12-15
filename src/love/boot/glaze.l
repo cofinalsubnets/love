@@ -39,14 +39,21 @@
    ; every frame slot and cell field the lanes address. group: the group lane runs here. float: the
    ; float lanes run here, their gem a double. save: the C convention leaves too few free registers,
    ; so a blob saves what it uses (tsave)
+   ; 'keep: the callee-saved registers moon's allocator would take, which glaze2's frame holds back
+   ; 'pool: the registers glaze2's own allocator hands out, moon's file less 'keep
+   ; 'near: a short branch's reach in bytes, where the target has one
    targets {'x64  {'g 'r6 'ip 'r5 'hp 'r2 'sp 'r1 'acc 'r0 'tmp 'r7 'anchor 'r8 'scratch 'r10
-                   'loop '(r8 r9 r10) 'args '(r3 r12 r13 r14) 'ovf 'r11 'slot 8 'link 0 'kept 12 'packed 1 'word 8 'group 1 'float 1}
+                   'loop '(r8 r9 r10) 'args '(r3 r12 r13 r14) 'ovf 'r11 'slot 8 'link 0 'kept 12 'packed 1 'word 8 'group 1 'float 1
+                   'keep '(r3 r11 r12 r13 r14) 'pool '(r0 r1 r2 r5 r6 r7 r8 r9 r10) 'near 127}
             'a64  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1}
+                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 16 'packed 0 'word 8 'group 1 'float 1
+                   'keep '(r19 r20 r21 r22 r23 r24 r25 r26 r27 r28) 'pool '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14)}
             'rv64 {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 14 'packed 0 'word 8 'group 1 'float 1}
+                   'loop '(r6 r7 r8) 'args '(r19 r20 r21 r22) 'ovf 'r23 'slot 16 'link 1 'kept 14 'packed 0 'word 8 'group 1 'float 1
+                   'keep '(r13 r14 r15 r19 r20 r21 r22 r23 r24 r25 r26) 'pool '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10 r11)}
             't32  {'g 'r0 'ip 'r1 'hp 'r2 'sp 'r3 'acc 'r4 'tmp 'r5 'anchor 'r9 'scratch 'r10
-                   'loop '(r6 r7 r8) 'args () 'ovf () 'slot 4 'link 1 'kept 4 'packed 0 'word 4 'group 0 'float 0 'save 1}}
+                   'loop '(r6 r7 r8) 'args () 'ovf () 'slot 4 'link 1 'kept 4 'packed 0 'word 4 'group 0 'float 0 'save 1 'keep ()
+                   'pool '(r0 r1 r2 r3 r5 r6 r7 r8 r9 r10)}}
    letc (cite 'guts 'letc)                 ; (letc rows . binds): the hook's twin carries it where a surface is missing
    threadir (cite 'guts 'threadir)
    leafops '(+ - * // % & | ^ < <= > >= =)   ; the ops the integer lanes emit
@@ -3094,15 +3101,26 @@
        ; LOVE_LAZY_GLAZE, read per closure, waits for the closure's first call (hotcell), and the compile sees the siblings as they are then;
        ; outside a bake, a closure made at run time waits for its call past hot-calls (LOVE_GLAZE_HOT=N; off never compiles, any other word at once)
        hot-calls 1024
+       ; the calls a closure waits: 0 its first, () at once (a bake, or LOVE_GLAZE_HOT a word), 'off never
+       (hot-n gv) (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
+                     (gv 'cmdline 0 == 0) ()                                 ; a bake: main.c binds cmdline only past one
+                     (getenv "LOVE_GLAZE_HOT" @ v (string? v && 0 < #v))
+                      (: v (getenv "LOVE_GLAZE_HOT") (dg i n) (i < #v ? (48 <= v i <= 57 ? (dg (i + 1) (n * 10 + v i - 48)) ()) n) (v = "off" ? 'off (dg 0 0)))
+                     hot-calls)
+       ; stage 1's compile, in natnow's place, under the same ceiling: the cells and ev's row are
+       ; read when it runs
+       ; the root's cells are the lets of the lambda ev compiled last: a later compile pins its own back
+       ; the hook waits for its module: from the egg a closure may be made before glaze2 is
+       (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
+         (? (hn = 'off || !(cite 'glaze2 @ M (tablet? M && lit? (M 'g2hook)))) e
+            (charm? hn) (hotcell e a (\ L (deferpatch L (go 0))) hn @ () (go 0) L L)
+            (go 0)))
        (natjit e s a gv farq lams nm ti ta inl rt)
+        (getenv "LOVE_GLAZE" = "2" ? (g2jit e s a gv rt lams inl)
         (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
            _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it
-           hn (? (getenv "LOVE_LAZY_GLAZE" @ v (string? v && 0 < #v)) 0
-                 (gv 'cmdline 0 == 0) ()                                 ; a bake: main.c binds cmdline only past one
-                 (getenv "LOVE_GLAZE_HOT" @ v (string? v && 0 < #v))
-                  (: v (getenv "LOVE_GLAZE_HOT") (dg i n) (i < #v ? (48 <= v i <= 57 ? (dg (i + 1) (n * 10 + v i - 48)) ()) n) (v = "off" ? 'off (dg 0 0)))
-                 hot-calls)
+           hn (hot-n gv)
            gz (rowgv (peep rt 'row {}))                             ; the names as the twin folded them, whatever the book says by the compile
         (? (hn = 'off) e
            (charm? hn)
@@ -3112,7 +3130,7 @@
            (: _ (pin fires 'lane 'defer)  r (natnow e s a gz farq lams nm ti ta inl rt)  ix (peep fires 'ix 0)
               ; LOVE_GLAZE_LANES: each closure the bake compiles, by name key and the lane that took it
               _ (getenv "LOVE_GLAZE_LANES" ? (say err ("lane " + show (peep fires 'nk 0) + " " + show (r == e ? 'declined (fires 'lane)) + "\n")) 0)
-              (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r))))
+              (r == e && peep fires 'cc 0 = ix ? (countcell e a (peep fires 'nk 0)) r)))))
        ; the self cell as it is now: a later compile reads its own import row as this one would
        ; a waiting compile keeps only its own value, not a copy of every sibling's row
        (self-now lams nm) (assoc nm lams @ () 0 sc (peep >sc 0 0))
@@ -3179,26 +3197,31 @@
    (glaze-thread f) (: j ((cite 'glaze 'jitthread) f love-arch) (lit? j ? j f)))
 
 ; walk -- re-declare the prel list walkers through the glazed compiler: the prel originals are egg-baked pre-glaze, these compile
-; under the live natjit. bodies verbatim from prel, caap spelled through cap (a free accessor head declines); egg-baked consumers keep the closures they folded
+; under the live natjit. bodies verbatim from prel, caap spelled through cap (a free accessor head declines); egg-baked consumers keep the closures they folded.
+; all and any walk a list here, the other kinds in allo and anyo, which the glaze declines
 (0 < love-tco ?
    (ev '(: (foldl f z l) (? (two? l) (foldl f (f z (cap l)) (cup l)) z)
            (foldr f z l) (? (two? l) (f (cap l) (foldr f z (cup l))) z)
            (filter p l) (? (two? l) (: m (filter p (cup l)) (? (p (cap l)) (. (cap l) m) m)))
            (revcat l acc) (? (two? l) (revcat (cup l) (. (cap l) acc)) acc)
            (rev l) (revcat l ())
+           (map f l) (? (two? l) ((\ f x l (. x (map f l))) f (f (cap l)) (cup l)))
+           (each l f) (? (two? l) (: _ (f (cap l)) (each (cup l) f)))
+           (catmap f l) (cats (map f l))
            (assoc x l) (? (two? l) (? (= x (cap (cap l))) (cap l) (assoc x (cup l))))
-           (all f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
-                     (two? l) (? (f (cap l)) (all f (cup l)) 0)
-                     (string? l) (allc f (tally l) l)
-                     (nom? l) (: t (string l) (allc f (tally t) t))
-                     (numeric? l) (? (f l) 1 0)
-                     1)
-           (any f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
-                     (two? l) (? (f (cap l)) 1 (any f (cup l)))
-                     (string? l) (anyc f (tally l) l)
-                     (nom? l) (: t (string l) (anyc f (tally t) t))
-                     (numeric? l) (? (f l) 1 0)
-                     0)
+           (assq x l) (? (two? l) (? (== x (cap (cap l))) (cap l) (assq x (cup l))))
+           (all f l) (? (two? l) (? (f (cap l)) (all f (cup l)) 0) (allo f l))
+           (allo f l) (? (tray? l) (? (== f id) (aall l) (allc f (tally l) (tcell l)))
+                      (string? l) (allc f (tally l) l)
+                      (nom? l) (: t (string l) (allc f (tally t) t))
+                      (numeric? l) (? (f l) 1 0)
+                      1)
+           (any f l) (? (two? l) (? (f (cap l)) 1 (any f (cup l))) (anyo f l))
+           (anyo f l) (? (tray? l) (? (== f id) (aany l) (anyc f (tally l) (tcell l)))
+                      (string? l) (anyc f (tally l) l)
+                      (nom? l) (: t (string l) (anyc f (tally t) t))
+                      (numeric? l) (? (f l) 1 0)
+                      0)
            (zip a b) (? (two? a) (? (two? b) (. (. (cap a) (cap b)) (zip (cup a) (cup b)))))
            (drop n l) (? n (drop (- n 1) (cup l)) l)
            (take n l) (? n (? (two? l) (. (cap l) (take (- n 1) (cup l)))))

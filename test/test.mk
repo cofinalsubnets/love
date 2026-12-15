@@ -278,10 +278,13 @@ test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"
 	@$(gsh) test/gate/glazebench.sh $m $a
 # test_glaze2 -- the rewrite's core over the corpus: printed back and run by ev, and its
-# captures against ev's imports; test/gate/glaze2.sh
+# captures against ev's imports; the frame's laws here and, under qemu-user, on each cross love;
+# test/gate/glaze2.sh
+g2x = $(filter-out $(hosta),x64 a64 rv64 t32)
 test_glaze2: host $(uuvc)
 	@echo TEST test/gate/glaze2.sh "(glaze rewrite: core vs ev over the corpus)"
-	@$(gsh) test/gate/glaze2.sh $m out$(hsuf) $t
+	@for a in $(g2x); do $(MAKE) -s xa=$$a out/x-$$a/love || exit 1; done
+	@G2X="$(g2x)" $(gsh) test/gate/glaze2.sh $m out$(hsuf) $t
 # test_glazefuzz -- 3000 random closures, glazed vs LOVE_NO_GLAZE=1; `fires=` proves work;
 # a budget makes a runaway corpus die ;; oom (peak ~95 MB). glazed twice: compiled when made, and
 # compiled at a later call through hotcell as a run past the ceiling is (LOVE_GLAZE_HOT=2)

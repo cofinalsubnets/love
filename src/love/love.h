@@ -108,6 +108,9 @@ static love_inline size_t b2w(size_t b) {
 # define love_budget 0
 #endif
 extern uintptr_t love_budget_boot;
+// the room a native has when a call returns into it: its largest record, 8 arguments, and slack
+#define callout_room 16
+extern uintptr_t love_g2_room;              // its bytes; LOVE_G2_COLLECT raises it past any room, a collection on every return into a native
 // the C stack bytes c0 may take where the seat says no more: inle's boot stack is a MiB over
 // the page tables; a host takes three quarters of its rlimit
 #ifndef love_cstack
