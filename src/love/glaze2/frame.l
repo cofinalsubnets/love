@@ -362,21 +362,23 @@
      ; frame's own closure, by the cell the collector keeps in the frame, with no peer on the ring
      ; and none parked, the words move up into the arguments' own slots and the body runs again.
      ; else the row, whose apply counts the turn and yields
-     (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) p (mk 0) t (mk 0) Lo (new 0)
+     ; no peer: g's flags, the word before reach, its bit 0 (GfPeer)
+     (peer r q Lo) [['ld r G (ro - 8)] ['and q r 1] ['cmp q 0] ['br 'ne Lo]]
+     (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
        ([['ld f S (W * (F + a - 1))] ['ld c S W]] + (n = 1 ? () [['add f f (2 * W)]]) + [['cmp f c] ['br 'ne Lo]
-          ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
+          ] + peer r q Lo
         + catmap (i \ [['ld t S (W * (F + i - 1))] ['st S (W * (F + i)) t]]) (rev ^n)
         + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
      ; ..and tested before a word is laid: the self way stores each argument in its own slot, one
      ; that is its own param not at all, a read an earlier store overwrites taken first
-     (selfway h dw dh n) (: c (mk 0) r (mk 0) q (mk 0) p (mk 0) t (mk 0) Lo (new 0)
+     (selfway h dw dh n) (: c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
        uh (use h)
        hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
        pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
        (src v) (hm v @ () (use v) x [x ()])
        lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
        (<>uh + [['ld c S W]] + (n = 1 ? [['cmp <uh c]] [['add t <uh (2 * W)] ['cmp t c]]) + [['br 'ne Lo]
-          ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
+          ] + peer r q Lo
         + pre + lay + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
