@@ -1069,7 +1069,7 @@
         (pnum? v) (atom? v && (nil? * coin?) v && v = +v)
         ; a component is an exact integer: a float or a twin has no gcd to reduce by
         (nstar? v) (pnum? v && !(gem? v || twin? v))
-        (ok? v) (nstar? v || two? v && all nstar? v)
+        (ok? v) (nstar? v || two? v && two? (cup v) && nil? (cup (cup v)) && nstar? <v && nstar? <>v)
         (q p) (1 = <>p ? <p (c p))                          ; a reduced (n d): the integer when d is 1, else struck
         (measure c) (: p (melt c) q (<p / <>p)                ; n/d; a quotient lost to underflow
                       (? (<p = 0) 0                             ; keeps its sign, which is its truth
@@ -1088,6 +1088,8 @@
                    (q (reduce (<x * <>y) (<>x * <y))))
         ; an inexact operand: the op over the measures, and the inexact answer wins
         (inex f a b) (: u (val a) w (val b) (pnum? u && pnum? w ? (f u w)))
+        ; a list or a text beside a number is what + answers, as beside any star
+        (osum a b) (: o (num? a ? b a) (two? o || string? o ? o (inex (+) a b)))
         (fquot a b) (inex (\ u w (w = 0 ? () (u / w))) a b)
         c (coin '/// (z \ {'star 1                               ; a rational is a star
          'net measure
@@ -1104,19 +1106,16 @@
          'int (c \ (melt c @ p (<p // <>p)))                 ; toward zero
          'ceil (c \ (: p (melt c) k (<p // <>p)                ; d > 1, so the quotient is never whole:
                      (0 < <p ? (k + 1) k)))                  ; up from a positive trunc
-         '+ (\ a b (: x (arg a) y (arg b)
-             (ok? x && ok? y ?
-              (q (reduce (<x * <>y + <y * <>x) (<>x * <>y)))
-              (inex (+) a b))))
-         '* (\ a b (: x (arg a) y (arg b)
-             (ok? x && ok? y ?
-              (q (reduce (<x * <y) (<>x * <>y)))
-              (inex (*) a b))))
-         '- (\ a b (: x (arg a) y (arg b)
-             (ok? x && ok? y ?
-              (q (reduce (<x * <>y - <y * <>x) (<>x * <>y)))
-              (inex (-) a b))))
-         '/ (\ a b (: x (arg a) y (arg b) (ok? x && ok? y ? (div x y) (fquot a b))))}))
+         '+ (\ a b (num? a && num? b ?
+             (: x (arg a) y (arg b) (q (reduce (<x * <>y + <y * <>x) (<>x * <>y))))
+             (osum a b)))
+         '* (\ a b (num? a && num? b ?
+             (: x (arg a) y (arg b) (q (reduce (<x * <y) (<>x * <>y))))
+             (inex (*) a b)))
+         '- (\ a b (num? a && num? b ?
+             (: x (arg a) y (arg b) (q (reduce (<x * <>y - <y * <>x) (<>x * <>y))))
+             (inex (-) a b)))
+         '/ (\ a b (num? a && num? b ? (div (arg a) (arg b)) (fquot a b)))}))
         (strike a b) (num? a && num? b ? (div (arg a) (arg b)) (fquot a b))  ; a zero or non-number operand -> (), a float the quotient
         (n \ (two? n ? (strike <n <>n)                         ; (/// (n d)) -- the list form
                        (strike n)))))                         ; (/// n d) -- the curried form, and 3 /// 4 spaced

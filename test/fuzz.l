@@ -181,6 +181,35 @@
    (fz-all rs) (atom? rs ? 1 (fz-row <rs && fz-all >rs)))
 (test (fz-all fz-rows))
 
+; ---- a number of each kind beside a list or a text: + answers that, - * / answer ()
+; and a fixnum * repeats it, an improper list's tail dropped. gcd answers () unless both are
+; integers, and always answers
+(: fz-knum (fz-oneof [fz-fix fz-bignum (fz-map (x \ x / 7) fz-fix) (fz-map (x \ x ~ 1) fz-elem)
+                      (fz-bind fz-elem (n \ fz-map (d \ n /// d) (fz-int 2 9)))
+                      (fz-map (x \ iota 3 + x) fz-elem) (fz-map (x \ iota 2 / x) fz-fix-nz)])
+   fz-tail (fz-oneof [fz-elem fz-nomv (fz-elt ["" "s" "ab"])])
+   fz-kseq (fz-oneof [(fz-bind fz-elem (x \ fz-map (t \ (. x t)) fz-tail))   ; an improper list
+                      fz-l fz-s])
+   fz-kop (fz-elt [(+) (-) (*) (/)])
+   (fz-proper l) (two? l ? (. <l (fz-proper >l)) ())
+   (fz-kside v) (v @ (k c f)
+     (: l (f k c) r (f c k)
+      (? (nil? c) 1                                     ; () is the point, not a list
+         (f == (+)) (l = c && r = c)
+         (f == (*) && charm? k) (!(two? c) || l = k * fz-proper c && r = l)   ; the tail drops
+         (l = () && r = ()))))
+   fz-kany (fz-oneof [fz-knum fz-kseq fz-nomv])
+   (fz-kgcd v) (v @ (a b)
+     (gcd a b @ d (whole? a && whole? b ? (d = 0 ? (a = 0 && b = 0) (0 = a % d && 0 = b % d)) (d = ()))))
+   fz-krows
+    [['num-beside-seq 600 80 (fz-trip fz-knum fz-kseq fz-kop) fz-kside]
+     ['gcd-total 600 81 (fz-pair2 fz-kany fz-kany) fz-kgcd]])
+(test (fz-all fz-krows))
+(test ([1 1] = 2 * (. 1 'z))                     ; the tail drops, by choice
+      ([1 2 1 2] = (. 1 (. 2 "s")) * -2)
+      ((. 1 'z) = 1 /// 3 + (. 1 'z))
+      !(gcd 4 'z) !(gcd 4 ()) !(gcd 4 2.0) (2 = gcd (2 ** 70) 6))
+
 ; ---- net is a star: a seeded generator of every kind, nested; a failure prints its seed and a
 ; shrunk recipe. the oracle leg holds a tray's net, and an int tray's product, to its list's
 (: fzn-i (1 / 0)

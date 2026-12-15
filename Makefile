@@ -70,7 +70,7 @@ $(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
 # glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
 # its sources, not the love that lays it, and test_clay holds out/love to the same bytes
 gpark_l = src/love/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
-out/lib/gpark_gen.h: $(gpark_l) | $(love0)
+out/lib/gpark_gen.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \

@@ -141,6 +141,30 @@
                      (>>l @ (['br 'eq L] . m) (e == c && oc c = 2 ? (['vtb x L] . tails oc m) (<l . tails oc >l))
                             _ (<l . tails oc >l))
                    _ (<l . tails oc >l)))
+   ; a vreg a fused two? let through, or a fused atom? sent on, is a pair wherever every way there
+   ; passed that test: its cap and cup are the fields, untested. a label meets what its ways hold,
+   ; 'all where none leads; a vreg laid again is known no more
+   (pairs fs) (: labs {}
+     (meet a b) (? (a == 'all) b (b == 'all) a (filter (x \ elem x b) a))
+     (to L d) (pin labs L (meet (peep labs L 'all) d))
+     (add d x) (? (d == 'all) d (elem x d) d (x . d))
+     (kill d f) (? (d == 'all || atom? >f) d (filter (x \ !(x == f 1)) d))
+     (fld e v x) ['vfld e x (v == cap ? 1 2)]
+     (known d v x) ((v == cap || v == cup) && d != 'all && elem x d)
+     (go l d acc) (? (atom? l) (rev acc)
+       (: f <l
+          (f @ ['label L] (go >l (meet d (peep labs L 'all)) (f . acc))
+               ['jmp L] (to L d, go >l 'all (f . acc))
+               ['br _ L] (to L d, go >l d (f . acc))
+               ['vtb _ L] (to L d, go >l d (f . acc))
+               ['vopb _ v _ as L] (? (v == two?) (to L d, go >l (add d <as) (f . acc))
+                                     (v == atom?) (to L (add d <as), go >l d (f . acc))
+                                     (to L d, go >l d (f . acc)))
+               ['vop e v _ _ as] (known d v <as ? (go >l (kill d f) (fld e v <as . acc)) (go >l (kill d f) (f . acc)))
+               ['vopt e v _ _ as] (known d v <as ? (go >l 'all (['vret e] . fld e v <as . acc)) (go >l 'all (f . acc)))
+               (('vret || 'vtail) . _) (go >l 'all (f . acc))
+               _ (go >l (kill d f) (f . acc)))))
+     (go fs () ()))
    (un s f) (f @
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
@@ -169,6 +193,7 @@
      ['vopt d v _ h as] (tailv d (vop s d v h as))
      ['vopb d v h as L] (pin s 'fz (d . s 'fz), vopb s v h as L)
      ['vret x] [['ret x]]
+     ['vfld d x i] [['fld d x i]]
      _ [f])
    ; a u form's [reads defs]
    (rd f) (f @
@@ -234,7 +259,7 @@
    (frame r o) (:
      s (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ())
      ; one argument is the n-ary form with one
-     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (occs {} (r 'fs)) (r 'fs))))
+     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
      km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} u0)
      self (any mine u0)
@@ -337,11 +362,24 @@
      ; frame's own closure, by the cell the collector keeps in the frame, with no peer on the ring
      ; and none parked, the words move up into the arguments' own slots and the body runs again.
      ; else the row, whose apply counts the turn and yields
-     (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) p (mk 0) t (mk 0) Lo (new 0)
+     ; no peer: g's flags, the word before reach, its bit 0 (GfPeer)
+     (peer r q Lo) [['ld r G (ro - 8)] ['and q r 1] ['cmp q 0] ['br 'ne Lo]]
+     (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
        ([['ld f S (W * (F + a - 1))] ['ld c S W]] + (n = 1 ? () [['add f f (2 * W)]]) + [['cmp f c] ['br 'ne Lo]
-          ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
+          ] + peer r q Lo
         + catmap (i \ [['ld t S (W * (F + i - 1))] ['st S (W * (F + i)) t]]) (rev ^n)
         + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
+     ; ..and tested before a word is laid: the self way stores each argument in its own slot, one
+     ; that is its own param not at all, a read an earlier store overwrites taken first
+     (selfway h dw dh n) (: c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
+       uh (use h)
+       hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
+       pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
+       (src v) (hm v @ () (use v) x [x ()])
+       lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
+       (<>uh + [['ld c S W]] + (n = 1 ? [['cmp <uh c]] [['add t <uh (2 * W)] ['cmp t c]]) + [['br 'ne Lo]
+          ] + peer r q Lo
+        + pre + lay + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -379,11 +417,15 @@
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
        ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
+         dw (filter (w \ pm (w 1) != <w) (map (z \ [<z >z]) (zip ^n ys)))
+         dh (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs dw ()))
+         sf (mine f && #dh < 4 ? (selfway h dw dh n) ())
+         _ (sf = () ? 0 (fresh 0))
          hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
-         (pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
-          + (mine f ? (again n) ())
+         (sf + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+          + (mine f && sf = () ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
      body (catmap em us)
