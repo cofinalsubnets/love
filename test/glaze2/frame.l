@@ -116,6 +116,28 @@
             _ (test (l 7 = 3))
             _ (test (foldl f () '(1 2 3) = '((3 3) (2 2) (1 1))))
             (test (k 'n = 3)))
+       ; a pair a fused two? let through, or a fused atom? sent on, gives its cap and cup untested: on
+       ; every kind the interpreter's answer, and where a way came round the test the test is still made
+       _ (each '((? (two? a) (. (cap a) (cup a)) b) (? (atom? a) b (. (cup a) (cap a)))
+                 (? (|| b (two? a)) (cap a) 0) (? (|| b (two? a)) (cup a) 0) (? (&& b (atom? a)) 0 (cap a))
+                 (? (two? a) (? (two? b) (. (cap a) (cap b)) (cup a)) (? (two? b) (cap b) (cap a)))
+                 (? (&& (two? a) (two? b)) (. (cap a) (cup b)) (. (cup a) (cap b)))
+                 (? (two? a) (? b (cap a) (cup a)) (cup a)) (. (? (two? a) (cap a) 0) (cup a))
+                 (? (two? a) (? (two? (cup a)) (cap (cup a)) (cap a)) (cap b)))
+            (b \ arith ('(\ a b) + [b])))
+       ; ..and the test is gone where it is known: the same row with the other operand is the longer
+       _ (: (nb y) #((lay (vcore y)) 0)
+            (test (nb '(\ a b (? (two? a) (cap a) b)) < nb '(\ a b (? (two? b) (cap a) b)))
+                  (nb '(\ a b (? (atom? a) b (cup a))) < nb '(\ a b (? (atom? b) b (cup a))))))
+       ; a tail call to the frame's own closure stores each argument in its own slot and runs the body
+       ; again: arguments that trade places, that turn, that stay, and more trades than registers take
+       _ (each [['(\ s n a b (? (< n 1) (. a b) (s s (- n 1) b a))) [1001 'x 'y] (. 'y 'x)]
+                ['(\ s n a b (? (< n 1) (. a b) (s s (- n 1) b a))) [1000 'x 'y] (. 'x 'y)]
+                ['(\ s n a b c (? (< n 1) [a b c] (s s (- n 1) b c a))) [1000 1 2 3] [2 3 1]]
+                ['(\ s n a b c (? (< n 1) [a b c] (s s (- n 1) a (. n b) c))) [3 1 () 3] [1 '(1 2 3) 3]]
+                ['(\ s n a b c d e (? (< n 1) [a b c d e] (s s (- n 1) e a b c d))) [1001 1 2 3 4 5] [5 1 2 3 4]]
+                ['(\ s n a (? (< n 1) a (s s (- n 1) (+ a n)))) [100000 0] 5000050000]]
+            (z \ (: f (inst (vcore <z) (ev 'ev <z)) (test (nat? f) (foldl (h \ x \ h x) (f f) (z 1) = z 2)))))
        ; a primitive answered at once leaves by a tail call: no frame, no resume address
        _ (each '((+ a b) (- a b) (< a b) (= a b) (. a b) (+ a 1))
             (b \ test (!((lay (vcore ('(\ a b) + [b]))) 3))))
