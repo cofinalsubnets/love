@@ -367,6 +367,17 @@
           ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
         + catmap (i \ [['ld t S (W * (F + i - 1))] ['st S (W * (F + i)) t]]) (rev ^n)
         + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
+     ; ..and tested before a word is laid: the self way stores each argument in its own slot, one
+     ; that is its own param not at all, a read an earlier store overwrites taken first
+     (selfway h dw dh n) (: c (mk 0) r (mk 0) q (mk 0) p (mk 0) t (mk 0) Lo (new 0)
+       uh (use h)
+       hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
+       pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
+       (src v) (hm v @ () (use v) x [x ()])
+       lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
+       (<>uh + [['ld c S W]] + (n = 1 ? [['cmp <uh c]] [['add t <uh (2 * W)] ['cmp t c]]) + [['br 'ne Lo]
+          ['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld p G (4 * W)] ['cmp p 0] ['br 'ne Lo]]
+        + pre + lay + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -404,11 +415,15 @@
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
        ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
+         dw (filter (w \ pm (w 1) != <w) (map (z \ [<z >z]) (zip ^n ys)))
+         dh (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs dw ()))
+         sf (mine f && #dh < 4 ? (selfway h dw dh n) ())
+         _ (sf = () ? 0 (fresh 0))
          hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
-         (pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
-          + (mine f ? (again n) ())
+         (sf + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+          + (mine f && sf = () ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
      body (catmap em us)
