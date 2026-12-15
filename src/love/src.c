@@ -10,17 +10,24 @@
 // (runtime-ar isa) -> that ISA's moonlibc archive: its zstd frame read against its reference's
 // archive, down to the base, the build ISA's, which rides a frame of its own; (runtime-ar "id")
 // -> the tree-slice hash they were cut from (moon.l's rtcid); (runtime-ar 0) -> the ISAs
-// carried, by name. () when none.
+// carried, by name; (runtime-ar 1) -> [name packed-bytes] each, the base frame counted to the
+// first, the base's isa (moon.l's rttable). () when none.
 // mksrc.l and mkrt.l lay the blobs (mkrt.l's head has the table); a link without them takes
-// noblob.c, so a length 0 is none
+// noblob.c, so a length 0 is none. a bake that picks runtimes lays its own table past the
+// image (image.c's baked_rt), which stands in for the linked one
 extern const unsigned char rtzst_tab[];
 extern const uintptr_t rtzst_tab_len;
+static unsigned char const *rt_tab(uintptr_t *n) {
+ unsigned char const *b = baked_rt(n);
+ return b ? b : (*n = rtzst_tab_len, rtzst_tab); }
 
 // the table's entries, in order: each one's name, its reference and its bytes
 struct rtent { const unsigned char *nm, *ref, *p; uintptr_t n; };
 static bool rtzst_at(uintptr_t *o, struct rtent *e) {
- if (*o + 40 > rtzst_tab_len || !rtzst_tab[*o]) return false;
- const unsigned char *h = rtzst_tab + *o;
+ uintptr_t tn;
+ unsigned char const *tab = rt_tab(&tn);
+ if (*o + 40 > tn || !tab[*o]) return false;
+ const unsigned char *h = tab + *o;
  uintptr_t k = 0;
  for (int b = 0; b < 8; b++) k |= (uintptr_t) h[32 + b] << 8 * b;
  *e = (struct rtent) { h, h + 16, h + 40, k };
@@ -106,19 +113,25 @@ static lvm(lvm_tree_head) {
   l = word(ini_chain(c + 6, r, l)); }
  love_musttail return Answer(l); }
 
-// the names carried, as a list of strings
-static struct g *rtzst_names(struct g *g) {
+// the names carried, as a list of strings; sz, each as [name packed-bytes]
+static struct g *rtzst_names(struct g *g, bool sz) {
  struct rtent e;
- uintptr_t w = 0;
- for (uintptr_t o = 0; rtzst_at(&o, &e);) w += str_width(strlen((const char*) e.nm)) + Width(struct chain);
+ uintptr_t w = 0, k = sz ? 3 : 1, bn = 0;
+ for (uintptr_t o = 0; rtzst_at(&o, &e);) w += str_width(strlen((const char*) e.nm)) + k * Width(struct chain);
  if (!ok(g = have(g, w))) return g;
  word l = ZeroPoint, *tl = &l;
  for (uintptr_t o = 0; rtzst_at(&o, &e);) {
   uintptr_t nl = strlen((const char*) e.nm);
-  if ((nl == 2 && !memcmp(e.nm, "id", 2)) || (nl == 4 && !memcmp(e.nm, "base", 4))) continue;
+  if (nl == 4 && !memcmp(e.nm, "base", 4)) { bn = e.n; continue; }
+  if (nl == 2 && !memcmp(e.nm, "id", 2)) continue;
   struct str *nm = ini_str(bump(g, str_width(nl)), nl);
   memcpy(nm->bytes, e.nm, nl);
-  struct chain *c = ini_chain(bump(g, Width(struct chain)), (word) nm, ZeroPoint);
+  word x = (word) nm;
+  if (sz) {
+   struct chain *b = ini_chain(bump(g, Width(struct chain)), putcharm(e.n + bn), ZeroPoint);
+   bn = 0;
+   x = word(ini_chain(bump(g, Width(struct chain)), x, word(b))); }
+  struct chain *c = ini_chain(bump(g, Width(struct chain)), x, ZeroPoint);
   *tl = word(c), tl = &c->b; }
  return g->sp[0] = l, g; }
 
@@ -126,7 +139,7 @@ love_noinline static struct g *host_rtar(struct g *g) {
  struct rtent e;
  uintptr_t on = 0;
  word a = g->sp[0];
- if (!strp(a)) return rtzst_names(g);
+ if (!strp(a)) return rtzst_names(g, a == putcharm(1));
  const char *s = (const char*) txt(a);
  uintptr_t sl = len(a);
  // the base is no isa's answer: it decodes the rest
