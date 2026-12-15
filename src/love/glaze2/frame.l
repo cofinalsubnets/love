@@ -141,6 +141,30 @@
                      (>>l @ (['br 'eq L] . m) (e == c && oc c = 2 ? (['vtb x L] . tails oc m) (<l . tails oc >l))
                             _ (<l . tails oc >l))
                    _ (<l . tails oc >l)))
+   ; a vreg a fused two? let through, or a fused atom? sent on, is a pair wherever every way there
+   ; passed that test: its cap and cup are the fields, untested. a label meets what its ways hold,
+   ; 'all where none leads; a vreg laid again is known no more
+   (pairs fs) (: labs {}
+     (meet a b) (? (a == 'all) b (b == 'all) a (filter (x \ elem x b) a))
+     (to L d) (pin labs L (meet (peep labs L 'all) d))
+     (add d x) (? (d == 'all) d (elem x d) d (x . d))
+     (kill d f) (? (d == 'all || atom? >f) d (filter (x \ !(x == f 1)) d))
+     (fld e v x) ['vfld e x (v == cap ? 1 2)]
+     (known d v x) ((v == cap || v == cup) && d != 'all && elem x d)
+     (go l d acc) (? (atom? l) (rev acc)
+       (: f <l
+          (f @ ['label L] (go >l (meet d (peep labs L 'all)) (f . acc))
+               ['jmp L] (to L d, go >l 'all (f . acc))
+               ['br _ L] (to L d, go >l d (f . acc))
+               ['vtb _ L] (to L d, go >l d (f . acc))
+               ['vopb _ v _ as L] (? (v == two?) (to L d, go >l (add d <as) (f . acc))
+                                     (v == atom?) (to L (add d <as), go >l d (f . acc))
+                                     (to L d, go >l d (f . acc)))
+               ['vop e v _ _ as] (known d v <as ? (go >l (kill d f) (fld e v <as . acc)) (go >l (kill d f) (f . acc)))
+               ['vopt e v _ _ as] (known d v <as ? (go >l 'all (['vret e] . fld e v <as . acc)) (go >l 'all (f . acc)))
+               (('vret || 'vtail) . _) (go >l 'all (f . acc))
+               _ (go >l (kill d f) (f . acc)))))
+     (go fs () ()))
    (un s f) (f @
      ['vparam d i] [['param d i]]
      ['vcap d i] [['cap d i]]
@@ -169,6 +193,7 @@
      ['vopt d v _ h as] (tailv d (vop s d v h as))
      ['vopb d v h as L] (pin s 'fz (d . s 'fz), vopb s v h as L)
      ['vret x] [['ret x]]
+     ['vfld d x i] [['fld d x i]]
      _ [f])
    ; a u form's [reads defs]
    (rd f) (f @
@@ -234,7 +259,7 @@
    (frame r o) (:
      s (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ())
      ; one argument is the n-ary form with one
-     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (tails (occs {} (r 'fs)) (r 'fs))))
+     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
      km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} u0)
      self (any mine u0)
