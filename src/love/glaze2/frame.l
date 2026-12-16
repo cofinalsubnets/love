@@ -24,7 +24,8 @@
    (les a b) (filter (x \ !(elem x b)) a)
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
    ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y) (imm d n) (addi d x k) (rch d k),
-;    and lo's mov cmp br jmp label --
+;    and lo's mov cmp br jmp label; (mulf p o a b t) is a product in p, o 0 where it fits the word, t a scratch,
+;    which each tail lays its own way --
    (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
@@ -80,6 +81,13 @@
    ; a pair laid at Hp while the heap holds it and the room a call wants; else the call
    (pair d h as) (: Ls (mint 0) Le (mint 0) c (mint 0)
      ([['hav 3] ['br 'below Ls] ['chn c] ['cons d c <as (as 1)]] + slow d h as Ls Le))
+   ; a product of two fixnums that stays one; a quotient or a remainder of two, cut toward zero, the
+   ; divisor not 0, nor -1 under //, whose one quotient leaves the fixnums
+   (mul s d h as) (: a <as b (as 1) Ls (mint 0) Le (mint 0) r (mint 0) o (mint 0)
+     (both s a b Ls + [['mulv r o a b] ['cmp o 0] ['br 'ne Ls] ['mov d r]] + slow d h as Ls Le))
+   (dvm s d h as q) (: a <as b (as 1) Ls (mint 0) Le (mint 0) r (mint 0)
+     (both s a b Ls + [['cmp b 1] ['br 'eq Ls]] + (q ? [['cmp b -1] ['br 'eq Ls]] ())
+      + [['divv (q ? 'div 'rem) r a b] ['mov d r]] + slow d h as Ls Le))
    (vop s d v h as) (: Ln (mint 0) Le (mint 0) x <as
      (? (v == (==)) ([['cmpv x (as 1)] ['br 'ne Ln]] + bit d Ln 1)
         (v == two?) (pairq x Ln + bit d Ln 1)
@@ -88,6 +96,9 @@
         (v == cup) (kon s ['q ()] @ n (pairq x Ln + [['fld d x 2] ['jmp Le] ['label Ln]] + <>n + [['mov d <n] ['label Le]]))
         (#as = 2 && v == (+)) (sum s d h as 0)
         (#as = 2 && v == (-)) (sum s d h as 1)
+        (#as = 2 && v == (*)) (mul s d h as)
+        (#as = 2 && v == (//) && s 'dv) (dvm s d h as 1)
+        (#as = 2 && v == (%) && s 'dv) (dvm s d h as 0)
         (#as = 2 && v == (<)) (ord s d h as 'ge)
         (#as = 2 && v == (<=)) (ord s d h as 'gt)
         (#as = 2 && v == (=)) (eqv s d h as)
@@ -202,6 +213,7 @@
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
      ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['sari d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
+     ['mulv d o x y] [[x y] [d o]]   ['divv _ d x y] [[x y] [d]]
      ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
@@ -257,7 +269,8 @@
      (<l @ ['label L] (backs >l (L . seen)) ['jmp L] (elem L seen || backs >l seen) ['br _ L] (elem L seen || backs >l seen)
            _ (backs >l seen)))
    (frame r o) (:
-     s (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ())
+     ; 'dv: the target divides in one instruction on every core, which a 32-bit arm's need not
+     s (pin (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ()) 'dv (o 'w = 8))
      ; one argument is the n-ary form with one
      u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
@@ -396,6 +409,13 @@
        ['rch d k] (def d @ [x post] (['ld x G (ro + W * k)] . post))
        ['op3 o d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (pre + pk + [[o x u v]] + post))))
        ['odd d y] (use y @ [u pre] (def d @ [x post] (pre + [['and x u 1]] + post)))
+       ; the product's word in d, o 0 where it stayed a fixnum
+       ['mulv d o y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post] (def o @ [xo po]
+         (: a (mk 0) b (mk 0) p (mk 0) t (mk 0)
+            (pre + pk + [['add a u -1] ['mov b v] ['sar b 1] ['mulf p xo a b t] ['add x p 1]] + post + po))))))
+       ['divv q d y k] (use y @ [u pre] (use k @ [v pk] (def d @ [x post]
+         (: a (mk 0) b (mk 0) p (mk 0) t (mk 0)
+            (pre + pk + [['mov a u] ['sar a 1] ['mov b v] ['sar b 1] (q == 'div ? ['div p a b] ['rem p a b t]) ['add x p p] ['add x x 1]] + post)))))
        ['sari d y k] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u] ['sar x k] ['and x x -2] ['add x x 1]] + post)))
        ; n words at Hp and a call's room past them, or below
        ['hav n] (: t (mk 0) [['lea t H (W * (n + room))] ['cmp S t]])
