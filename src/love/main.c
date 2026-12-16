@@ -407,7 +407,7 @@ static struct g *env_image(char const *path, char const **argv, char const **wok
 static bool bake_roster(int argc, char const **argv) {
   for (int i = 2; i < argc && argv[i][0] == '-'; i++)
    if (!strcmp(argv[i], "--with") || !strcmp(argv[i], "--without") || !strcmp(argv[i], "--list") || !strcmp(argv[i], "--pick")) return true;
-   else if (!strcmp(argv[i], "-l") || !strcmp(argv[i], "-o")) i++;
+   else if (!strcmp(argv[i], "-l") || !strcmp(argv[i], "-o") || !strcmp(argv[i], "--rt")) i++;
    else if (!strcmp(argv[i], "--profile")) i += i + 1 < argc && !strcmp(argv[i + 1], "layout") ? 2 : 1;
   return false; }
 
@@ -444,7 +444,7 @@ static struct g *bake_eval_file(struct g *g, char const *path) {
 // a bake's profile, mode 0 plain: the heap laid by the carried hot.prof's ranges, the glaze kept
 // to the leaves hot.calls counted 2 ** 10 times or more. 1 (--profile calls) lays the counting image,
 // 2 (--profile layout CALLS) page-sized chunks and no ranges, the glaze kept by CALLS
-struct bake_prof { int mode; char const *calls; struct image_opt o; uint64_t *hot; char *keep; };
+struct bake_prof { int mode; char const *calls; struct image_opt o; uint64_t *hot; char *keep; char const *rt; };
 
 static unsigned char *bake_read(char const *p, uintptr_t *n) {
   FILE *f = fopen(p, "rb");
@@ -454,13 +454,21 @@ static unsigned char *bake_read(char const *p, uintptr_t *n) {
   if (f) fclose(f);
   return *n = b ? (uintptr_t) l : 0, b; }
 
+// --rt FILE: the runtime table roster.l or make laid, in place of this binary's
+static int bake_rt_open(struct bake_prof *b) {
+  uintptr_t rn = 0;
+  void *r = bake_read(b->rt, &rn);
+  if (!r || rn < 40) return love_realloc(r, 0), fprintf(stderr, "love: bake: %s is no runtime table\n", b->rt), 0;
+  return b->o.rt = r, b->o.nrt = rn, b->o.rtset = 1; }
+
 static int bake_prof_open(struct bake_prof *b) {
   uintptr_t hn = 0, cn = 0, nh = 0;
   unsigned char *cf = b->mode == 2 ? bake_read(b->calls, &cn) : NULL;
   if (b->mode == 2 && !cf) return fprintf(stderr, "love: bake: cannot read %s\n", b->calls), 0;
   unsigned char const *h = b->mode ? NULL : bsrc_file("src/tools/hot.prof", &hn),
                       *c = b->mode == 2 ? cf : b->mode ? NULL : bsrc_file("src/tools/hot.calls", &cn);
-  b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0 };
+  b->o = (struct image_opt) { b->mode == 2 ? 512 : 0, NULL, 0, NULL, 0, 0 };
+  if (b->rt && !bake_rt_open(b)) return 0;
   if (h) b->hot = image_prof(h, hn, &nh), b->o.hot = b->hot, b->o.nhot = nh;       // (anchor, offset, length) rows
   if (c && (b->keep = love_realloc(NULL, cn + 1))) {   // "key exponent" rows -> glaze.l's akeep, spaced
     char *w = b->keep;
@@ -630,12 +638,13 @@ int main(int argc, char const **argv) {
   int skip = 0, bare = 0;                            // words that are the prime's, not the program's; bake -n
   struct image_opt const *bake_opt = NULL;
 #ifndef Love0
-  struct bake_prof bp = { 0, NULL, { 0, NULL, 0 }, NULL, NULL };   // bake --profile
+  struct bake_prof bp = { 0, NULL, { 0, NULL, 0, NULL, 0, 0 }, NULL, NULL, NULL };   // bake --profile, --rt
   if (argc >= 2 && !strcmp(argv[1], "bake") && !bake_roster(argc, argv)) {
    int i = 2, in_place = 0;                        // bake [-l CAT] [-i] [-o OUT] [-n] [IMAGE]
    for (; i < argc && argv[i][0] == '-' && argv[i][1]; i++)
     if (!strcmp(argv[i], "-l") && i + 1 < argc) bake_load = argv[++i];
     else if (!strcmp(argv[i], "-o") && i + 1 < argc) bake_out = argv[++i];
+    else if (!strcmp(argv[i], "--rt") && i + 1 < argc) bp.rt = argv[++i];   // roster.l's picked runtimes
     else if (!strcmp(argv[i], "-n")) bare = 1;      // no image: the stub back, and no snapshot
     else if (!strcmp(argv[i], "-i")) in_place = 1;  // -i says the default -- this binary -- out loud
     else if (!strcmp(argv[i], "--profile") && i + 1 < argc && !strcmp(argv[i + 1], "calls")) bp.mode = 1, i++;
@@ -643,7 +652,7 @@ int main(int argc, char const **argv) {
     else if (!strcmp(argv[i], "--with") || !strcmp(argv[i], "--without") || !strcmp(argv[i], "--list") || !strcmp(argv[i], "--pick"))
      return fprintf(stderr, "love: bake: no carried source for a roster\n"), 2;
     else
-     return fprintf(stderr, "love: bake [-l CAT] [-i] [-o OUT] [-n] [--profile calls | --profile layout CALLS] [IMAGE]\n"
+     return fprintf(stderr, "love: bake [-l CAT] [-i] [-o OUT] [-n] [--rt TABLE] [--profile calls | --profile layout CALLS] [IMAGE]\n"
                             "       bake [--with U,..] [--without U,..] [-o OUT] | --list | --pick [-o OUT]\n"), 2;
    bake = i < argc ? argv[i] : "";
    if (*bake && (bake_out || bare))                 // a named IMAGE is a plain image file, never a binary
@@ -681,7 +690,12 @@ int main(int argc, char const **argv) {
   if (!g) g = ini();
   // -n saves no heap, so it skips the warm: it works for a binary whose corpus will not boot
   if (bare) {
-    int rc = image_bake(g, bake_out, 1, NULL);
+    struct image_opt const *bo = NULL;
+#ifndef Love0
+    if (bp.rt && !bake_rt_open(&bp)) exit(1);
+    if (bp.rt) bo = &bp.o;
+#endif
+    int rc = image_bake(g, bake_out, 1, bo);
     if (rc) fprintf(stderr, "love: bake failed (rc=%d)\n", rc);
     exit(rc ? 1 : 0); }
 #ifndef Love0

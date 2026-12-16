@@ -327,19 +327,23 @@ $(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.h
 else
 moonlibc_src = $(wildcard src/apps/moon/lib/moonlibc/*.c src/apps/moon/lib/moonlibc/*.h \
                         src/apps/moon/lib/moonlibc/*/*.c src/apps/moon/lib/moonlibc/*/*.h)
-# out/moonlibc.o LEADS: a job pool fills in prerequisite order, and its groups are the long
+# the runtime groups LEAD: a job pool fills in prerequisite order, and they are the long
 # pole (six ISAs' runtime members, ~200 s of cpu cold) -- behind the TU list they start as
 # they finish and run alone. ahead of them they ride beside them, and -j loses that time.
-# linked whole: a kernel transposed from love links against its symbols, rootfs's among them
-$(ho)/love.raw $(ho)/love.cand.raw: out/moonlibc.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
+# linked whole: a kernel transposed from love links against its symbols, rootfs's among them.
+# the table linked is empty (out/rtnone.o): the host's rides .love.image past the stub, laid by
+# a bare bake, so a bake carries it and a roster bake can drop it
+$(ho)/love.raw $(ho)/love.cand.raw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
-$(ho)/love.praw: out/moonlibc.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
+$(ho)/love.praw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/moonlibc.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 endif
 
 $(ho)/love.1 $(ho)/cook.1 $(ho)/lush.1: $(ho)/%.1: doc/%.md src/tools/mkman.l src/apps/lapiz.l out/lib/love_version.h $(mdep)
@@ -575,9 +579,13 @@ out/rt/t32a.list: force_dist_list $(rt_t32a_a)
 out/rt/.isas.list: force_dist_list
 	@mkdir -p out/rt; tf=$@.$$$$.tmp; echo '$(rt_isas)' > $$tf; \
 	 $(note)
-out/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0) out/rt/.isas.list
+# the host's table, for the bake's --rt; and the empty one the link lays in its place
+out/rt.tab: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0) out/rt/.isas.list
 	@echo 'HOLO	'$@
-	@$(rtlove) src/tools/mkrt.l $@ $(hosta) $(rt_a)
+	@$(rtlove) src/tools/mkrt.l -t $@ $(hosta) $(rt_a)
+out/rtnone.o: src/tools/mkrt.l $(rtlove_dep) $(love0)
+	@echo 'HOLO	'$@
+	@$(rtlove) src/tools/mkrt.l $@ $(hosta)
 
 xqemu_x64  = qemu-x86_64
 xqemu_a64 = qemu-aarch64
