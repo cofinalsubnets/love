@@ -625,7 +625,7 @@ struct g
  *defv(struct g*, char const*),                // a live heap value at sp[0], left there
  *love_open(struct g*),      // a fresh writable layer: every session opens with it
  *shelve(struct g*),   // drop the link below the head
- // the baked source main.c and kmain.c warm from (cats.c): the egg's texts, then the glaze
+ // the baked source main.c and kmain.c warm from (main.c): the egg's texts, then the glaze
  *cats_egg(struct g*),
  *cats_glaze(struct g*);
 // the glaze exists here and this vm can call it: it emits the tail-threaded lvm ABI, which a

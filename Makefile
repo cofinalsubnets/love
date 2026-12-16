@@ -157,7 +157,7 @@ $(ho)/liblove.a: $(h_o)
 # pinned to out/0, never $(ho)/0: love0 is one binary whatever HCC and tco say
 # love0 takes the whole hosted surface less the crew catalog, PLUS its own seat --
 # src/love/main0.c, which host_c holds back because only this link has a use for it.
-love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/archive/noblob.c $(love_c))
+love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(host_c) $(S)/love/main0.c $(S)/love/archive/noblob.c $(love_c))
 out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h
 out/0/love/quay/nif.o out/00/love/quay/nif.o out/gcs0/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
@@ -213,9 +213,8 @@ $(ho)/o/%.o: $(S)/%.c $(love_h) $(ho)/.hostcc
 
 # l.o carries the version string; recompile it when the id changes. love0's twin is
 # deliberately not here -- see the -DLvVersion note on boot_cc.
-# the baked source rides src/love/cats.c; main.c bakes the dist roster a bare `love bake` reads
-$(ho)/o/love/cats.o: out/lib/baked.h
-$(ho)/o/love/main.o: out/lib/distlist.h
+# main.c carries the baked source, and bakes the dist roster a bare `love bake` reads
+$(ho)/o/love/main.o: out/lib/baked.h out/lib/distlist.h
 $(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
 $(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
@@ -293,8 +292,7 @@ $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
 	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
-$$($(2))/love/main.o: out/lib/distlist.h
-$$($(2))/love/cats.o: out/lib/baked.h
+$$($(2))/love/main.o: out/lib/baked.h out/lib/distlist.h
 $$($(2))/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # the machine tail rides the host's own cat, one cut for every consumer; only the entry
 # names the arch.
@@ -902,7 +900,7 @@ kart_inc = -I$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -I$R \
   -I$S/love/quay -I$S/apps/moon/include
 # kmain.c's own bake is the two ROSTERS -- the kore cat's order, and the crew's, which it
 # carries the order of and reads the members of off /love -- and the seat text. the egg
-# and the module set are src/love/cats.c's, and that object rides the host lane above.
+# and the module set are src/love/main.c's, and that object rides the host lane above.
 kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
 define kart
 $(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/love/archive/ustar.h $$S/love/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)

@@ -85,7 +85,7 @@
 
    ; after the glaze's reload of holo: its assembler, now glazed, is the one the glaze uses
    repin " ((\\ t (pin t 'f (cite 'holo 'assemble), pin t 'at (cite 'holo 'assemble-at))) (cite 'glaze 'glazeasm))"
-   ; the baked source (cats.c): a string lays as is (arch guards); a list is [symbol items],
+   ; the baked source (main.c): a string lays as is (arch guards); a list is [symbol items],
    ; laid deflated with its _raw twin, items a boot file by name or glue text. a group is one
    ; text, which evals_ reads and runs form by form.
    rows

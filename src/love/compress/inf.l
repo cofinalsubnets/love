@@ -2485,7 +2485,7 @@
       ("caller" "(inflate s n): out a str0 of cap, the hint or the counted length" "gz.c")
       ("caller" "inflate_raw: an idat, out at f0 in a region of cap, f0 + fsz <= cap checked there" "quay/png.c")
       ("caller" "inflate_raw: a carried tree entry" "archive/srctree.c")
-      ("caller" "inflate_raw: a carried text" "cats.c")
+      ("caller" "inflate_raw: a carried text" "main.c")
       ("caller" "inflate_raw, inflate_dict: an image's dictionary and pages" "love.c")
       ("caller" "inflate_raw: a layer's run" "image.c")
       ("love_realloc" "love_realloc(0, c) answers NULL or c bytes" "inf_stfeed's love_realloc")
