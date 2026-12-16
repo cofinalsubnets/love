@@ -217,7 +217,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
    {"in", {.x = (word) &love_stdin}, 0},
    {"out", {.x = (word) &love_stdout}, 0},
    {"err", {.x = (word) &love_stderr}, 0},
-   // the doors prel builds tap and jug from; mopped at birth (egg.l)
+   // the doors prel builds tap and jug from; mopped at birth (post.l's mop)
    {"ci-vt", {.x = (word) &ci_vt}, 0},
    {"to-vt", {.x = (word) &to_vt}, 0},
    // this build's fixnum bounds, which differ by word width

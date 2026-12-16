@@ -260,10 +260,8 @@ lvm(_lvm_yieldk) { return
  Pack(g),
  encode(g, status_yield); }
 
-// no fault handler, by design: a hardware fault is a crash whose core names the site
-struct g *eval(struct g *g) {
- if (!ok(g)) return g;                        // c0 reads g->sp[0] before any guard of its own
- g = c0(g, _lvm_yieldk);
+// the thread at g->ip, to its yield
+static struct g *run(struct g *g) {
 #if tco
  if (ok(g)) {
 #ifdef LvGcCheck
@@ -277,6 +275,20 @@ struct g *eval(struct g *g) {
  return g;
 #endif
 }
+
+// no fault handler, by design: a hardware fault is a crash whose core names the site
+struct g *eval(struct g *g) {
+ if (!ok(g)) return g;                        // c0 reads g->sp[0] before any guard of its own
+ return run(c0(g, _lvm_yieldk)); }
+
+// f on top, x under it: (f x) in their place, by a thread c0's shape, the call then the yield
+struct g *apply(struct g *g) {
+ if (!ok(g = have(g, 3 + Width(struct tag)))) return g;
+ union u *k = tagthread(bump(g, 3 + Width(struct tag)), 3);
+ k[0].ap = lvm_ap, k[1].ap = _lvm_yieldk, k[2].m = g->ip;
+ word f = g->sp[0];
+ g->sp[0] = g->sp[1], g->sp[1] = f, g->ip = k;          // lvm_ap's order: x on top, f under it
+ return run(g); }
 
 // EStack: a let's name for its slot, zero for one slot, a charm n > 0 for n operand slots in
 // a row, so a walk costs the names, not the nesting

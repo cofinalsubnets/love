@@ -6,43 +6,13 @@
 
 // noblob.c links beside this; no moonlibc, so __love_osv is love.c's weak 0
 
-#include "boot0.h"                                   // src0_<name>[]: one literal per boot file, laid by sed
-static char const runner[] = "(load tests)";   // post.l's load runs the corpus text, form by form
-// each group joins into one text, read and run form by form
-static char const *const mods0[] = { src0_holo, src0_x64, src0_a64, NULL };
-// the corpus's carried units, which love0 has no tree to lift from
-static char const *const fresh0[] = { src0_kanren, src0_uu, NULL };
-static char const *const prelpost0[] = { src0_prel, src0_post, NULL };
-static char const *const prelev0[] = { src0_prel, src0_ev, NULL };
-// one NUL-terminated buffer off the heap, so a collect mid-eval cannot move it; the caller frees
-static char *join0(struct g *g, char const *const *v) {
-  uintptr_t n = 0;
-  for (int i = 0; v[i]; i++) n += strlen(v[i]);
-  char *t = love_realloc(NULL, n + 1), *p = t;
-  if (!t) return NULL;
-  for (int i = 0; v[i]; i++) { uintptr_t l = strlen(v[i]); memcpy(p, v[i], l); p += l; }
-  return *p = 0, t; }
-static struct g *evals0(struct g *g, char const *const *v) {
-  char *t = join0(g, v);
-  if (!t) return g;
-  g = evals_(g, t);
-  return love_realloc(t, 0), g; }
+#include "boot0.h"                                   // src0_kanren, src0_uu: the corpus's provers, laid by sed
+#include "egg0.h"                                    // egg, deflated by the host's gzip
+static LvText(runner, "(load tests)");               // post.l's load runs the corpus text, form by form
+static LvText(cli_run, "((cite 'cli 'cli-line) cmdline 0)");
 
-// with args, the build tool hatches the egg first, so it runs on the self-hosted ev as every
-// other love does; without, the corpus via c0, then again via the self-hosted ev. the bake
-// words are unused: main() has one call for both builds
-struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
-                char const *bake_out, struct image_opt const *bake_opt) {
-  (void) bake, (void) bake_load, (void) bake_out, (void) bake_opt;
-  if (argp) {
-    char *pe = join0(g, prelev0);
-    if (pe) g = egg(g, src0_egg, pe, src0_post), love_realloc(pe, 0);
-    g = evals0(g, mods0);
-    return evals(g, "((cite 'cli 'cli-line) cmdline 0)"); }
-  g = evals0(g, prelpost0);
-  g = evals0(g, mods0);
-  g = evals0(g, fresh0);
-  g = evals_(g,
+// love0 has no tree to lift the corpus from but out/lib/corpus.list: its files, joined as `tests`
+static LvText(corpus0,
     "(borrow '(uu kanren posix))"
     "(: (c0read p) (: q (open p \"r\")"
     "               (? q (: s (slurp q) _ (close q) s)"
@@ -58,8 +28,31 @@ struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
     "   _ (? (two? fs) 0 (: _ (say err \"love0: corpus: out/lib/corpus.list names nothing\")"
     "                       _ (put err 10) (quit 1)))"
     "   tests (foldl (\\ a f (a + c0read f)) \"\" fs))");
-  g = evals_(g, runner);          // pass 1: corpus via ev = the c0 nif
-  char *corpus = join0(g, prelev0);                   // bootstrap: install the self-hosted ev
-  if (corpus) g = egg(g, src0_egg, corpus, src0_post), love_realloc(corpus, 0);
-  g = evals0(g, fresh0);                              // afresh, as the egg lays post: pass 2 starts from empty books
-  return evals_(g, runner); }                      // pass 2: corpus via the self-hosted ev
+
+// pass 1 runs the egg's prel and post on c0 alone, egg.l's lambda swapped for this one, then the
+// corpus. post's last form, the mop, stays off: it moves boxfix, which c0 compiles through. pass 2
+// runs the egg, the carried units afresh, as the egg lays post from empty books, and the corpus
+// again on the self-hosted ev
+static LvText(egg_c0,
+ "(\\ e (: f (cap (sound (lib () 'gz 'inflate e 0)))"
+ "  (ev (. '(\\ prel eval post (: (sit e z x) (? (two? x) (sit e (e (cap x)) (cup x)) z)"
+ "                               (most x) (? (two? (cup x)) (. (cap x) (most (cup x))) ())"
+ "                               _ (sit ev () prel) (sit ev () (most post))))"
+ "         (cup f)))))");
+static struct str const *const pass1[] = { &src0_kanren, &src0_uu, &corpus0, &runner, NULL };
+static struct str const *const pass2[] = { &src0_kanren, &src0_uu, &runner, NULL };
+
+// with args, the build tool hatches the egg first, so it runs on the self-hosted ev as every
+// other love does; without, the corpus via c0, then again via the self-hosted ev. the bake
+// words are unused: main() has one call for both builds
+struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
+                char const *bake_out, struct image_opt const *bake_opt) {
+  (void) bake, (void) bake_load, (void) bake_out, (void) bake_opt;
+  if (argp) {
+    g = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);
+    return evals(push(g, 1, word(&cli_run))); }
+  g = pop(apply(evals(push(g, 2, word(&egg_c0), word(&egg)))), 1);
+  for (struct str const *const *t = pass1; *t; t++) g = evals_(push(g, 1, word(*t)));
+  g = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);   // bootstrap: install the self-hosted ev
+  for (struct str const *const *t = pass2; *t; t++) g = evals_(push(g, 1, word(*t)));
+  return g; }

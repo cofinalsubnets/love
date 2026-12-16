@@ -377,18 +377,6 @@
              0)) ;;; FIXME dangling 0 clauses like these are bad end-weight coding and
        0) ;;; they may not even be semantically needed since ? fall-through returns ()
 
-   ; the reader's operator bytes, as hook 10's 256-byte text: each byte of a name in any lane
-   ; that is punct whole. sealed below and again on every grip, so the reader is the table's
-   opb (tablet 0)
-   (op-bytes _) (: m (tablet 0)
-                   (row nm) (? (op-puncp nm)
-                               (: s (string nm) ((: (go i) (? (< i (tally s)) (: _ (pin m (s i) 1) (go (+ 1 i))) 0)) 0))
-                               0)
-                   _ (each (list 0 1 2 -1 -2) (\ ar (each (keys (operators ar)) row)))
-                   (string (map (\ c (peep m c 0)) (jot 256))))
-   (op-seal _) (: t (op-bytes ()) _ (pin opb 0 t) (seal-hook 10 t))
-   (op-byte? c) (? (charm? c) (? (< -1 c) (? (< c 256) ((opb 0) c) 0) 0) 0)
-
    ; a band is a signed charm: the magnitude is the level (higher binds tighter), the sign the
    ; hand, negative left. never 0: a tablet miss answers 0.
    (op-band? b) (&& (charm? b) (nil? (= 0 b)))   ; != is not a function yet
@@ -639,8 +627,7 @@
    ; restores; () clears a row. a shape the lane refuses rolls back and scares; a lane with no
    ; key is refused. the glued lane accepts anything: a value there is the emitted head.
    (op-lane-ok? t ar nm) (? (= ar 0) 1 (two? (op-lane nm t ar)))
-   (grip ar nm v) (: old (grip-row ar nm v) _ (op-seal ()) old)
-   (grip-row ar nm v)
+   (grip ar nm v)
     (: t (operators ar)
        (? (nil? (nom? nm)) (scare 'bad-grip nm)
           (nil? (tablet? t)) (scare 'bad-grip ar)
@@ -653,8 +640,6 @@
                          (scare 'bad-grip nm))))))))
 
    ; --- this `:` has a body, so the helpers above are local ------------------
-   _ (op-seal ())
-   _ (pin book 'op-byte? op-byte?)
    _ (pin book 'grip grip)
    _ (pin book 'opfix-past opfix-past)
    (pin book 'opfix opfix))
