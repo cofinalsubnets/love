@@ -32,11 +32,11 @@ endif
 # love0 is what runs lcat, so nothing love-made can sit under it. the boot itself is its egg
 sed_lit = sed \
   -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/'
-boot0_l = src/apps/kanren.l src/apps/uu.l
-out/lib/boot0.h: $(boot0_l)
+provers0_l = src/apps/kanren.l src/apps/uu.l
+out/lib/provers0.h: $(provers0_l)
 	@echo '$(t_sed)	'$@
 	@mkdir -p out/lib
-	@for f in $(boot0_l); do n=$${f##*/}; printf 'static LvText(src0_%s,\n' $${n%.l}; \
+	@for f in $(provers0_l); do n=$${f##*/}; printf 'static LvText(src0_%s,\n' $${n%.l}; \
 	   LOVE_NO_IMAGE= $(sed_lit) $$f || exit 1; echo ');'; done > $@
 # love0's egg, every love's shape: egg.l applied to prel's forms, ev.l's and post's,
 # deflated by the host's gzip with its 10-byte header cut (inflate stops at the stream's end,
@@ -52,7 +52,7 @@ out/lib/egg0.h: src/love/boot/egg.l src/love/boot/prel.l src/love/boot/ev.l $(eg
 	 { echo "struct str const egg = { lvm_str, $$n, {"; \
 	   od -An -v -tu1 $@.z | sed -e 's/^ *//' -e 's/  */,/g' -e 's/$$/,/'; echo '0 } };'; } > $@ && rm -f $@.z
 .PHONY: lib
-lib: out/lib/boot0.h out/lib/egg0.h out/lib/baked.h
+lib: out/lib/provers0.h out/lib/egg0.h out/lib/baked.h
 lcat_love = $(love0)
 # A FORCED WITNESS KEEPS ITS MTIME, and that is the whole point: make cannot depend on a
 # variable's VALUE, so a roster change has to be noticed some other way. Depending on the
@@ -164,7 +164,7 @@ $(ho)/liblove.a: $(h_o)
 # love0 takes the whole hosted surface less the crew catalog, PLUS its own seat --
 # src/love/main0.c, which host_c holds back because only this link has a use for it.
 love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(host_c) $(S)/love/main0.c $(S)/love/noblob.c $(love_c))
-out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h out/lib/egg0.h
+out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/provers0.h out/lib/egg0.h
 out/0/love/cb.o out/00/love/cb.o out/gcs0/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
 # pinned to out/0 and shared, keeps the compiler it was built with (L0CC, cc unless given)

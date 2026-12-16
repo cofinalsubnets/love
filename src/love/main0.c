@@ -6,7 +6,7 @@
 
 // noblob.c links beside this; no moonlibc, so __love_osv is love.c's weak 0
 
-#include "boot0.h"                                   // src0_kanren, src0_uu: the corpus's provers, laid by sed
+#include "provers0.h"                                   // src0_kanren, src0_uu: the corpus's provers, laid by sed
 #include "egg0.h"                                    // egg, deflated by the host's gzip
 static LvText(runner, "(load tests)");               // post.l's load runs the corpus text, form by form
 static LvText(cli_run, "((cite 'cli 'cli-line) cmdline 0)");
