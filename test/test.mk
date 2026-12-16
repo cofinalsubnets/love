@@ -169,13 +169,13 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
 $(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
-    out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
+    out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
 $(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
-    out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
+    out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)

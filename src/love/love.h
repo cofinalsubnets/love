@@ -324,7 +324,6 @@ enum hook {
  hook_cats,      // cats over a list no fast lane takes (prel's foldr of +)
  hook_obin,      // an object tray's cells no C lane takes: a tray, a coin, a twin (prel's)
  hook_opfixp,    // the factor pass over a macro's (expansion . operands), the operands kept whole
- hook_opc,       // the reader's operator bytes: a 256-byte text, nonzero where the operator table's names spell
  hook_inport,    // not lisp: the buffered stdin port, once taken; rides no image
  hook_n };
 
@@ -604,16 +603,19 @@ void love_sleep(uintptr_t ticks); // at most ticks (0 forever), no input wakeup;
 static love_inline void *love_realloc(void *p, size_t n) { return n ? realloc(p, n) : (free(p), NULL); }
 
 // --- the runtime's entry ---
-// egg applies boot/egg.l to the corpus: the compiler by c0, then the corpus through itself as `ev`
 struct g
  *ini(void),
- *evals(struct g*, const char*),      // ..keeping the last form's value at sp[0]
- *evals_(struct g*, const char*),
- *egg(struct g*, char const*, char const*, char const*),  // (egg, corpus, post)
+ *evals(struct g*),                   // the forms of the text on top, the last one's value left there
+ *evals_(struct g*),                  // ..and dropped
+ *apply(struct g*),                             // f on top, x under it: (f x) in their place
  *defn(struct g*, struct def const*, uintptr_t),                // immortal values only
  *defv(struct g*, char const*),                // a live heap value at sp[0], left there
- *love_open(struct g*),      // a fresh writable layer: every session opens with it
- *shelve(struct g*);   // drop the link below the head
+ *love_open(struct g*);      // a fresh writable layer: every session opens with it
+// a love string from a C literal, laid as data: LvText(name, "...")
+#define LvText(nm, s) struct str const nm = { lvm_str, sizeof(s) - 1, s }
+// every cold start: egg_run applied to the egg, deflated (egg.l, laid by lcat or love0's gzip):
+// inflated, read and run (io.c)
+extern struct str const egg, egg_run;
 enum status fin(struct g*);
 // the stdio-free image codec. a kept absolute must aim inside the binary's own load segments,
 // which one ASLR delta shifts; anything else is refused. a refusal names its first offenders

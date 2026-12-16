@@ -2935,8 +2935,9 @@
      (flo? ty && elem <ini '(bin un cast))       ; a const float expression: fold, then image
       (ffoldw (gtm g) ini @ v
          (bad? v ? 'bad (fim g ty v)))
+     ; a flexible member's array has no count: the literal lays whole, its NUL too, as gcc's
      (<ini = 'str && arr? ty)
-      (: t <>ini n (tsz g ty) k (min n #t)
+      (: t <>ini n (<>>ty = 0 ? (#t + 1) (tsz g ty)) k (min n #t)
          (map t ^k + zeros (n - k)))
      (clarr? ty ini) (imgbytes g ty <>>ini)          ; a wide literal at file scope: its init is the image
      ; a compound literal of the object's own aggregate (gcc's constant-literal extension): its init is the image

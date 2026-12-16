@@ -15,15 +15,11 @@ static intptr_t
  ci_readn(struct g *g, unsigned char *dst, uintptr_t n);
 static struct g
  *to_writen(struct g *g, unsigned char const *src, uintptr_t n),
- *applyq(struct g *g, char const *driver),
  *bio_wgrow(struct g *g),
  *facex(struct g *g, word x, int d),
  *io_refill(struct g *g),
  *io_wdrain(struct g *g, struct io *i),
  *noop_flush(struct g *g),
- *qtop(struct g *g),
- *readonto(struct g *g, char const *s),
- *readtext(struct g *g, char const *s),
  *zgetc(struct g*g),
  *zungetc(struct g*g, int c),
  *gfputbn(struct g *g, intptr_t n, uint8_t b, struct io *o),
@@ -782,17 +778,20 @@ enum { RsStart, RsRead, RsClose, RsDatum, RsAll, RsWeave };
 #define RdGo(s) (g->ip = (union u*) (rd_k + (s)), g)
 #define RdSlack 32   // every state's reserve: a frame, a call, a wrap's conses
 
-// RcEnd ends a name-led token, RcStop a glued run; 12 is form feed. RcOp is no byte's here:
-// the operator table's, through rd_opb
+// RcEnd ends a name-led token, RcStop a glued run; 12 is form feed. RcOp the operator bytes,
+// every punct byte the grammar does not claim but _ and `
 enum { RcWs = 1, RcOp = 2, RcEnd = 4, RcOpen = 8, RcClose = 16, RcSign = 32, RcStop = 64, RcDig = 128 };
 #define RcW (RcWs | RcEnd | RcStop)
 #define RcO (RcEnd | RcOpen)
 #define RcC (RcEnd | RcClose | RcStop)
 static unsigned char const rd_cls[257] = {
  ['\t'] = RcW, ['\n'] = RcW, [12] = RcW, ['\r'] = RcW, [' '] = RcW,
- ['"'] = RcEnd, [','] = RcEnd, [';'] = RcEnd | RcStop, ['#'] = RcEnd,
+ ['"'] = RcEnd, [','] = RcEnd, [';'] = RcEnd | RcStop, ['#'] = RcEnd | RcOp,
  ['('] = RcO, ['['] = RcO, ['{'] = RcO, [')'] = RcC, [']'] = RcC, ['}'] = RcC,
- ['+'] = RcSign, ['-'] = RcSign,
+ ['+'] = RcSign | RcOp, ['-'] = RcSign | RcOp,
+ ['!'] = RcOp, ['$'] = RcOp, ['%'] = RcOp, ['&'] = RcOp, ['*'] = RcOp, ['.'] = RcOp, ['/'] = RcOp,
+ [':'] = RcOp, ['<'] = RcOp, ['='] = RcOp, ['>'] = RcOp, ['?'] = RcOp, ['@'] = RcOp, ['\\'] = RcOp,
+ ['^'] = RcOp, ['|'] = RcOp, ['~'] = RcOp,
  ['0'] = RcDig, ['1'] = RcDig, ['2'] = RcDig, ['3'] = RcDig, ['4'] = RcDig,
  ['5'] = RcDig, ['6'] = RcDig, ['7'] = RcDig, ['8'] = RcDig, ['9'] = RcDig };
 
@@ -811,12 +810,7 @@ static love_inline intptr_t rd_at(word src, word p) {
  word c = A(p);
  return charmp(c) && (uintptr_t) getcharm(c) < 256 ? getcharm(c) : 256; }
 static love_inline unsigned rd_c(word src, word p) { intptr_t c = rd_at(src, p); return c < 0 ? 0 : rd_cls[c]; }
-// an operator byte: one the operator table's names spell, prel's seal of hook_opc, and never
-// one the grammar holds. unsealed, none is
-static love_inline bool rd_opb(struct g *g, intptr_t c) {
- word const t = g->hook[hook_opc];
- return c >= 0 && c < 256 && strp(t) && len(str(t)) == 256 && txt(str(t))[c]
-     && !(rd_cls[c] & (RcWs | RcOpen | RcClose | RcStop | RcDig)) && c != '"' && c != ',' && c != '\''; }
+static love_inline bool rd_opb(intptr_t c) { return c >= 0 && c < 256 && (rd_cls[c] & RcOp); }
 // a cell's value keeps its low byte
 static love_inline intptr_t rd_raw(word src, word p) {
  return charmp(p) ? (unsigned char) txt(str(src))[getcharm(p)] : getcharm(A(p)); }
@@ -1150,7 +1144,7 @@ static struct g *rd_tok(struct g *g) {
 static struct g *rd_op(struct g *g) {
  word src = g->sp[RdSrc], p = g->sp[RdCur], last = p, n;
  uintptr_t len = 0;
- for (intptr_t c; (c = rd_at(src, p)) >= 0 && (c == '@' ? !len : rd_opb(g, c)); last = p, p = n, len++)
+ for (intptr_t c; (c = rd_at(src, p)) >= 0 && (c == '@' ? !len : rd_opb(c)); last = p, p = n, len++)
   RdStep(n, p);
  len -= len > 1 && rd_at(src, last) == '-' && (rd_c(src, p) & RcDig);
  if (!ok(g = have(g, str_width(len) + RdSlack))) return g;
@@ -1188,7 +1182,7 @@ static struct g *rd_read(struct g *g) {
   g->sp[RdCur] = p;
   word const h = g->sp[RdRegs + getcharm(g->sp[RdCnt])];
   int const k = RdKind(h);
-  unsigned const m = c < 0 ? RcClose : rd_cls[c] | (rd_opb(g, c) ? RcOp : 0);
+  unsigned const m = c < 0 ? RcClose : rd_cls[c];
   if (m & RcClose)                                       // the end of the text or of a list
    return k >= RkParen && k <= RkHole ? (c < 0 ? rd_torn(g) : RdGo(RsClose))
         : k == RkOne ? rd_done(g, ZeroPoint)
@@ -1206,7 +1200,7 @@ static struct g *rd_read(struct g *g) {
    RdStep(n, p);
    if (c == ',') return g->sp[RdVal] = g->nom[RnComma], g->sp[RdCur] = n, RdGo(RsDatum);
    if (c == '@') {                                       // a run, the tuple wrap, or the plain @
-    if (rd_opb(g, rd_at(src, n))) return rd_op(g);
+    if (rd_opb(rd_at(src, n))) return rd_op(g);
     if (rd_glued(src, n)) { rd_frame(g, RkLift), g->sp[RdCur] = n; continue; }
     return g->sp[RdVal] = g->nom[RnAt], g->sp[RdCur] = n, RdGo(RsDatum); }
    return (rd_c(src, n) & RcDig) || rd_at(src, n) == '.' || !(m & RcOp) ? rd_tok(g) : rd_op(g); }   // a numeral's sign
@@ -1267,6 +1261,11 @@ static struct g *rd_all(struct g *g) {
  for (uintptr_t i = 0; i < cnt; i++) l = rd_cons(g, g->sp[RdRegs + i], l);
  return rd_done(g, l); }
 
+// (op-byte? c): whether the reader takes byte c into an operator run
+static struct g *op_byte(struct g *g) { g->sp[0] = putcharm(charmp(g->sp[0]) && rd_opb(getcharm(g->sp[0]))); return g; }
+static LvmWrap(lvm_op_byte, op_byte)
+LvDef("op-byte?", op_byte, 1, NULL);
+
 lvm(lvm_sound) LvmResume(g, rd_one)
 // (sounds text): every form in order, or `torn`; a stray closer ends the text
 lvm(lvm_sounds) LvmResume(g, rd_many)
@@ -1278,51 +1277,16 @@ static lvm(lvm_rd_all) LvmResume(g, rd_all)
 static lvm(lvm_rd_weave) LvmResume(g, rd_weave)
 static lvm(lvm_rd_called) LvmResume(g, rd_called)
 
-// the boot stitch: a driver's text read whole; the texts it runs, form by form, each read
-// after the one before it has run
+// a text's forms, read whole, then ev over them in order, the last one's value answered. two?,
+// never truth, or each step nets the rest
+static LvText(evfold, "(: (sit e z x) (? (two? x) (sit e (e (cap x)) (cup x)) z) (\\ t (sit ev 0 (sounds t))))");
 
-// `torn` refused: a fold would take it as an empty text
-static struct g *readtext(struct g *g, char const *s) {
- g = gxr(push0(strof(g, s)));                     // ("<text>")
- if (!ok(g = push(g, 1, word(rd_reads_k)))) return g;
- if (!ok(g = eval(gxl(g)))) return g;           // (<reads> "<text>")
- word r = g->sp[0];
- return chainp(r) || r == ZeroPoint ? g : encode(g, status_more); }
+// every form of the text on top, in order; evals keeps the last value at sp[0], evals_ drops it.
+// evfold reads as a list of its one form, which evaluates as that form: (x) is x
+love_noinline struct g *evals(struct g *g) {
+ return apply(eval(apply(push(g, 2, word(rd_reads_k), word(&evfold))))); }
+love_noinline struct g *evals_(struct g *g) {
+ return pop(evals(g), 1); }
 
-// a text's forms, in source order, onto the front of the list under them
-static struct g *readonto(struct g *g, char const *s) {
- if (!ok(g = readtext(g, s))) return g;
- uintptr_t n = 0;
- for (word l = g->sp[0]; chainp(l); l = B(l)) n++;
- if (!ok(g = have(g, 2 * n * chain_req))) return g;
- word r = ZeroPoint, o = g->sp[1];
- for (word l = g->sp[0]; chainp(l); l = B(l)) r = rd_cons(g, A(l), r);
- for (; chainp(r); r = B(r)) o = rd_cons(g, A(r), o);
- return g->sp[1] = o, g->sp += 1, g; }
+LvText(egg_run, "(\\ e (ev (cap (sound (lib () 'gz 'inflate e 0)))))");
 
-static struct g *qtop(struct g *g) {                // x on top -> 'x
- return gxl(pushq(gxr(push0(g)))); }                 // (x), then (\ x)
-
-// (<driver> 'x) of the x on top
-static struct g *applyq(struct g *g, char const *driver) {
- g = readonto(gxr(push0(qtop(g))), driver);          // ('(list)), then (driver '(list))
- return eval(g); }
-
-// ev is read late so one text drives both of love0's passes; two?, never truth, or each
-// step nets the rest of the text. the first sound lays the residue as a charlist
-static char const evfold[] =
- "((: (e a t) (: r (sound t) (? (two? r) (e (ev 'ev (cap r)) (cup r)) (== r 'torn) (scare 'unfinished-form ()) a)) e) 0)";
-
-// every form of a text in order; evals keeps the last value at sp[0], evals_ drops it
-love_noinline struct g *evals(struct g *g, char const *s) {
- return applyq(strof(g, s), evfold); }
-love_noinline struct g *evals_(struct g *g, char const *s) {
- return pop(evals(g, s), 1); }
-
-// corpus runs twice (ev compiles itself); post once, after the hatch and before the mop
-// takes the internal noms (peek/seek) off the book. the egg reads both texts itself
-love_noinline struct g *egg(struct g *g, char const *egg, char const *corpus, char const *post) {
- g = gxr(push0(qtop(strof(g, post))));               // ('"post")
- g = gxl(qtop(strof(g, corpus)));                    // ('"corpus" '"post"): prel + ev
- g = readonto(g, egg);                               // (egg '"corpus" '"post")
- return pop(eval(g), 1); }
