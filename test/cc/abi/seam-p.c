@@ -123,7 +123,91 @@ __asm__(".text\n.globl p_wreck\np_wreck:\n fcvt.l.d t0, fa0, rtz\n add a0, a0, t
         " fld fs4, 136(sp)\n fld fs5, 144(sp)\n fld fs6, 152(sp)\n fld fs7, 160(sp)\n fld fs8, 168(sp)\n"
         " fld fs9, 176(sp)\n fld fs10, 184(sp)\n fld fs11, 192(sp)\n addi sp, sp, 224\n ret\n.bss\n.p2align 3\n"
         "marks: .quad 0\n.globl saved_ans\nsaved_ans: .quad 0\n.text\n");
-#else
+#elif defined(__arm__)
+/* the same on t32a: r0-r3, r12, lr and d0-d7 are the caller's; p_wreck2 works the answer out first */
+long p_wreck2(long a, double x) { return a + (long)x; }
+/* aligned: 8, AAPCS's at a call. saved: marks in r4-r11 and d8-d15 (bits 8192 up), sp 4096 */
+__asm__(".syntax unified\n.thumb\n.text\n.globl p_wreck\n.type p_wreck,%function\n.thumb_func\np_wreck:\n"
+        " push {r4, lr}\n bl p_wreck2\n mvn r1, #0\n mov r2, r1\n mov r3, r1\n mov r12, r1\n vmov d0, r1, r1\n"
+        " vmov d1, r1, r1\n vmov d2, r1, r1\n vmov d3, r1, r1\n vmov d4, r1, r1\n vmov d5, r1, r1\n"
+        " vmov d6, r1, r1\n vmov d7, r1, r1\n pop {r4, pc}\n.globl p_aligned\n.type p_aligned,%function\n"
+        ".thumb_func\np_aligned:\n ldr r0, [sp, #8]\n mov r1, sp\n and r1, r1, #7\n subs r0, r0, r1\n bx lr\n"
+        ".globl saved\n.type saved,%function\n.thumb_func\nsaved:\n push {r4-r11, lr}\n sub sp, sp, #4\n"
+        " vpush {d8-d15}\n ldr r12, =marks\n str sp, [r12]\n movw r4, #1901\n movw r5, #2001\n movw r6, #2101\n"
+        " movw r7, #2201\n movw r8, #2301\n movw r9, #2401\n movw r10, #2501\n movw r11, #2601\n"
+        " vmov d8, r4, r4\n vmov d9, r5, r5\n vmov d10, r6, r6\n vmov d11, r7, r7\n vmov d12, r8, r8\n"
+        " vmov d13, r9, r9\n vmov d14, r10, r10\n vmov d15, r11, r11\n mov r12, r0\n mov r0, r1\n mov r1, r2\n"
+        " blx r12\n ldr r1, =saved_ans\n str r0, [r1]\n movs r0, #0\n movw r1, #1901\n cmp r4, r1\n beq 1f\n"
+        " orr r0, r0, #1\n1:\n movw r1, #2001\n cmp r5, r1\n beq 1f\n orr r0, r0, #2\n1:\n movw r1, #2101\n"
+        " cmp r6, r1\n beq 1f\n orr r0, r0, #4\n1:\n movw r1, #2201\n cmp r7, r1\n beq 1f\n orr r0, r0, #8\n1:\n"
+        " movw r1, #2301\n cmp r8, r1\n beq 1f\n orr r0, r0, #16\n1:\n movw r1, #2401\n cmp r9, r1\n beq 1f\n"
+        " orr r0, r0, #32\n1:\n movw r1, #2501\n cmp r10, r1\n beq 1f\n orr r0, r0, #64\n1:\n movw r1, #2601\n"
+        " cmp r11, r1\n beq 1f\n orr r0, r0, #128\n1:\n ldr r1, =marks\n ldr r1, [r1]\n cmp sp, r1\n beq 1f\n"
+        " orr r0, r0, #4096\n mov sp, r1\n1:\n vmov r1, r2, d8\n movw r3, #1901\n cmp r1, r3\n bne 2f\n"
+        " cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #8192\n1:\n vmov r1, r2, d9\n movw r3, #2001\n cmp r1, r3\n"
+        " bne 2f\n cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #16384\n1:\n vmov r1, r2, d10\n movw r3, #2101\n"
+        " cmp r1, r3\n bne 2f\n cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #32768\n1:\n vmov r1, r2, d11\n"
+        " movw r3, #2201\n cmp r1, r3\n bne 2f\n cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #65536\n1:\n"
+        " vmov r1, r2, d12\n movw r3, #2301\n cmp r1, r3\n bne 2f\n cmp r2, r3\n beq 1f\n2:\n"
+        " orr r0, r0, #131072\n1:\n vmov r1, r2, d13\n movw r3, #2401\n cmp r1, r3\n bne 2f\n cmp r2, r3\n"
+        " beq 1f\n2:\n orr r0, r0, #262144\n1:\n vmov r1, r2, d14\n movw r3, #2501\n cmp r1, r3\n bne 2f\n"
+        " cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #524288\n1:\n vmov r1, r2, d15\n movw r3, #2601\n cmp r1, r3\n"
+        " bne 2f\n cmp r2, r3\n beq 1f\n2:\n orr r0, r0, #1048576\n1:\n vpop {d8-d15}\n add sp, sp, #4\n"
+        " pop {r4-r11, pc}\n.ltorg\n.bss\n.p2align 2\nmarks: .long 0\n.globl saved_ans\nsaved_ans: .long 0\n"
+        ".text\n");
+#elif defined(__riscv) && __riscv_xlen == 32
+/* the same on rv32 (ilp32, no float registers): a0-a7, t0-t6 and ra are the caller's */
+long p_wreck2(long a, double x) { return a + (long)x; }
+/* aligned: 16. saved: marks in s0-s11, sp 4096 */
+__asm__(".text\n.globl p_wreck\np_wreck:\n addi sp, sp, -16\n sw ra, 12(sp)\n call p_wreck2\n lw ra, 12(sp)\n"
+        " addi sp, sp, 16\n li a1, -1\n mv a2, a1\n mv a3, a1\n mv a4, a1\n mv a5, a1\n mv a6, a1\n mv a7, a1\n"
+        " mv t0, a1\n mv t1, a1\n mv t2, a1\n mv t3, a1\n mv t4, a1\n mv t5, a1\n mv t6, a1\n ret\n"
+        ".globl p_aligned\np_aligned:\n andi t0, sp, 15\n sub a0, a6, t0\n ret\n.globl saved\nsaved:\n"
+        " addi sp, sp, -64\n sw ra, 0(sp)\n sw s0, 4(sp)\n sw s1, 8(sp)\n sw s2, 12(sp)\n sw s3, 16(sp)\n"
+        " sw s4, 20(sp)\n sw s5, 24(sp)\n sw s6, 28(sp)\n sw s7, 32(sp)\n sw s8, 36(sp)\n sw s9, 40(sp)\n"
+        " sw s10, 44(sp)\n sw s11, 48(sp)\n la t0, marks\n sw sp, 0(t0)\n li s0, 1901\n li s1, 2001\n"
+        " li s2, 2101\n li s3, 2201\n li s4, 2301\n li s5, 2401\n li s6, 2501\n li s7, 2601\n li s8, 2701\n"
+        " li s9, 2801\n li s10, 2901\n li s11, 3001\n mv t0, a0\n mv a0, a1\n mv a1, a2\n jalr t0\n"
+        " la t0, saved_ans\n sw a0, 0(t0)\n li a0, 0\n li t0, 1901\n beq s0, t0, 1f\n li t1, 1\n or a0, a0, t1\n"
+        "1:\n li t0, 2001\n beq s1, t0, 1f\n li t1, 2\n or a0, a0, t1\n1:\n li t0, 2101\n beq s2, t0, 1f\n"
+        " li t1, 4\n or a0, a0, t1\n1:\n li t0, 2201\n beq s3, t0, 1f\n li t1, 8\n or a0, a0, t1\n1:\n"
+        " li t0, 2301\n beq s4, t0, 1f\n li t1, 16\n or a0, a0, t1\n1:\n li t0, 2401\n beq s5, t0, 1f\n"
+        " li t1, 32\n or a0, a0, t1\n1:\n li t0, 2501\n beq s6, t0, 1f\n li t1, 64\n or a0, a0, t1\n1:\n"
+        " li t0, 2601\n beq s7, t0, 1f\n li t1, 128\n or a0, a0, t1\n1:\n li t0, 2701\n beq s8, t0, 1f\n"
+        " li t1, 256\n or a0, a0, t1\n1:\n li t0, 2801\n beq s9, t0, 1f\n li t1, 512\n or a0, a0, t1\n1:\n"
+        " li t0, 2901\n beq s10, t0, 1f\n li t1, 1024\n or a0, a0, t1\n1:\n li t0, 3001\n beq s11, t0, 1f\n"
+        " li t1, 2048\n or a0, a0, t1\n1:\n la t0, marks\n lw t0, 0(t0)\n beq sp, t0, 1f\n li t1, 4096\n"
+        " or a0, a0, t1\n mv sp, t0\n1:\n lw ra, 0(sp)\n lw s0, 4(sp)\n lw s1, 8(sp)\n lw s2, 12(sp)\n"
+        " lw s3, 16(sp)\n lw s4, 20(sp)\n lw s5, 24(sp)\n lw s6, 28(sp)\n lw s7, 32(sp)\n lw s8, 36(sp)\n"
+        " lw s9, 40(sp)\n lw s10, 44(sp)\n lw s11, 48(sp)\n addi sp, sp, 64\n ret\n.bss\n.p2align 2\n"
+        "marks: .long 0\n.globl saved_ans\nsaved_ans: .long 0\n.text\n");
+#elif defined(__mips__)
+/* the same on o32 (soft float): at, v0 v1, a0-a3, t0-t9 and ra are the caller's */
+long p_wreck2(long a, double x) { return a + (long)x; }
+/* aligned: 8, o32's. saved: marks in s0-s7 and fp, sp 4096 */
+__asm__(".text\n.set noreorder\n.set noat\n.globl p_wreck\np_wreck:\n addiu $sp, $sp, -24\n sw $ra, 20($sp)\n"
+        " jal p_wreck2\n nop\n lw $ra, 20($sp)\n addiu $sp, $sp, 24\n li $v1, -1\n move $at, $v1\n"
+        " move $a0, $v1\n move $a1, $v1\n move $a2, $v1\n move $a3, $v1\n move $t0, $v1\n move $t1, $v1\n"
+        " move $t2, $v1\n move $t3, $v1\n move $t4, $v1\n move $t5, $v1\n move $t6, $v1\n move $t7, $v1\n"
+        " move $t8, $v1\n move $t9, $v1\n jr $ra\n nop\n.globl p_aligned\np_aligned:\n lw $v0, 24($sp)\n"
+        " andi $t0, $sp, 7\n jr $ra\n subu $v0, $v0, $t0\n.globl saved\nsaved:\n addiu $sp, $sp, -64\n"
+        " sw $ra, 16($sp)\n sw $s0, 20($sp)\n sw $s1, 24($sp)\n sw $s2, 28($sp)\n sw $s3, 32($sp)\n"
+        " sw $s4, 36($sp)\n sw $s5, 40($sp)\n sw $s6, 44($sp)\n sw $s7, 48($sp)\n sw $fp, 52($sp)\n"
+        " lui $t0, %hi(marks)\n sw $sp, %lo(marks)($t0)\n li $s0, 1901\n li $s1, 2001\n li $s2, 2101\n"
+        " li $s3, 2201\n li $s4, 2301\n li $s5, 2401\n li $s6, 2501\n li $s7, 2601\n li $fp, 2701\n"
+        " move $t9, $a0\n move $a0, $a1\n jalr $t9\n move $a1, $a2\n lui $t0, %hi(saved_ans)\n"
+        " sw $v0, %lo(saved_ans)($t0)\n move $v0, $zero\n li $t0, 1901\n beq $s0, $t0, 1f\n nop\n"
+        " ori $v0, $v0, 1\n1:\n li $t0, 2001\n beq $s1, $t0, 1f\n nop\n ori $v0, $v0, 2\n1:\n li $t0, 2101\n"
+        " beq $s2, $t0, 1f\n nop\n ori $v0, $v0, 4\n1:\n li $t0, 2201\n beq $s3, $t0, 1f\n nop\n"
+        " ori $v0, $v0, 8\n1:\n li $t0, 2301\n beq $s4, $t0, 1f\n nop\n ori $v0, $v0, 16\n1:\n li $t0, 2401\n"
+        " beq $s5, $t0, 1f\n nop\n ori $v0, $v0, 32\n1:\n li $t0, 2501\n beq $s6, $t0, 1f\n nop\n"
+        " ori $v0, $v0, 64\n1:\n li $t0, 2601\n beq $s7, $t0, 1f\n nop\n ori $v0, $v0, 128\n1:\n li $t0, 2701\n"
+        " beq $fp, $t0, 1f\n nop\n ori $v0, $v0, 256\n1:\n lui $t0, %hi(marks)\n lw $t0, %lo(marks)($t0)\n"
+        " beq $sp, $t0, 1f\n nop\n ori $v0, $v0, 4096\n move $sp, $t0\n1:\n lw $ra, 16($sp)\n lw $s0, 20($sp)\n"
+        " lw $s1, 24($sp)\n lw $s2, 28($sp)\n lw $s3, 32($sp)\n lw $s4, 36($sp)\n lw $s5, 40($sp)\n"
+        " lw $s6, 44($sp)\n lw $s7, 48($sp)\n lw $fp, 52($sp)\n jr $ra\n addiu $sp, $sp, 64\n.set at\n"
+        ".set reorder\n.bss\n.p2align 2\nmarks: .long 0\n.globl saved_ans\nsaved_ans: .long 0\n.text\n");
+#elif defined(__i386__)
 /* the same on i386: arguments on the stack, ebx esi edi ebp saved, every xmm the caller's */
 __asm__(".text\n.globl p_wreck\np_wreck:\n cvttsd2si 8(%esp),%eax\n add 4(%esp),%eax\n mov $-1,%ecx\n mov %ecx,%edx\n"
         " pcmpeqd %xmm0,%xmm0\n movaps %xmm0,%xmm1\n movaps %xmm0,%xmm2\n movaps %xmm0,%xmm3\n movaps %xmm0,%xmm4\n movaps %xmm0,%xmm5\n movaps %xmm0,%xmm6\n movaps %xmm0,%xmm7\n ret\n"
@@ -141,6 +225,8 @@ __asm__(".text\n.globl p_wreck\np_wreck:\n cvttsd2si 8(%esp),%eax\n add 4(%esp),
         "1: fnstcw 20(%esp)\n mov 20(%esp),%cx\n cmp 12(%esp),%cx\n je 1f\n or $256,%eax\n1: pushf\n pop %ecx\n test $0x400,%ecx\n je 1f\n or $512,%eax\n cld\n"
         "1: add $28,%esp\n pop %ebp\n pop %edi\n pop %esi\n pop %ebx\n ret\n"
         ".bss\nmarks: .long 0\n.globl saved_ans\nsaved_ans: .long 0\n.text\n");
+#else
+#error "seam-p.c: no stubs for this target"
 #endif
 extern long saved(void *, long, long), saved_ans;
 

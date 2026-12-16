@@ -554,6 +554,12 @@ test_abi_t32: host $(call rt_for,t32a)
 	@$(gsh) test/gate/abi.sh $(ho) $m t32a $${ABI_N:-200} $${ABI_SEED:-1}
 test_abi_rv32: host $(call rt_for,rv32)
 	@$(gsh) test/gate/abi.sh $(ho) $m rv32 $${ABI_N:-200} $${ABI_SEED:-1}
+# t16 (v6-M, soft float) and t32sp (v7E-M, a single's VFP) with a t32a report and runtime, their
+# objects calling it only by integers
+test_abi_t16: host $(call rt_for,t32a)
+	@$(gsh) test/gate/abi.sh $(ho) $m t16 $${ABI_N:-200} $${ABI_SEED:-1}
+test_abi_t32sp: host $(call rt_for,t32a)
+	@$(gsh) test/gate/abi.sh $(ho) $m t32sp $${ABI_N:-200} $${ABI_SEED:-1}
 test_abi_mips: host $(call rt_for,mips)
 	@$(gsh) test/gate/abi.sh $(ho) $m mips $${ABI_N:-200} $${ABI_SEED:-1}
 # test_forge -- love-written nifs via holo agree with the C nif they deopt into; none fitted fails
