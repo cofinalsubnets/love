@@ -1054,4 +1054,4 @@
   ; them. the rest are what post and the glaze read by name
   _ (pins book 'ev-lower (x \ lower (opfix x)) 'ev-run (x \ evk x 1)
            'iop iop 'apx apx 'letc letc 'g2sw g2sw 'gv gv 'cpkindfill cpkindfill
-           'cbm cbm 'cbname cbname 'cbkind cbkind 'cbout cbout 'cres cres))
+           'cbm cbm 'cbname cbname 'cbkind cbkind 'cbout cbout 'cres cres 'csrc csrc))
