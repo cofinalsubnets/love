@@ -1,5 +1,5 @@
 // srctree.h -- the carried source as a container (selfpack.l cuts it): a header, an index, and
-// tar sections decoded at first read, which joined are the tree's exact tar. lovefs.c, main.c's
+// tar sections decoded at first read, which joined are the tree's exact tar. sys/lvfs.c, main.c's
 // bake and kmain.c's ramfs read through here
 //
 // little-endian throughout:

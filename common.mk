@@ -136,12 +136,12 @@ hosta_c = $(wildcard $S/inle/$(hosta)/*.c)
 # and noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
 # mode both take it -- moonlibc's __love_sys is the one door under it, whoever answers. drop a
 # src/love/<app>.c in and its nifs register with no rule edit.
-host_c = $(filter-out $(addprefix $S/love/,$(love_tu) noblob.c main0.c),$(wildcard $S/love/*.c)) \
+host_c = $(filter-out $(addprefix $S/love/,$(love_tu) noblob.c main0.c),$(wildcard $S/love/*.c)) $S/love/quay/nif.c \
          $(filter-out $(addprefix $S/love/,$(love_codec) sys/bare.c audio/nohorn.c),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
 # the tree cuts at moonlibc's interface: src/love/ is everything over it, where another kernel
 # answers, and src/inle/ kernel mode, where we do. quay draws into a buffer and names no device,
 # so it is over the door. paint.c (32bpp) and nif.c (the love door) are per-platform -- a 1-bit
-# device wants neither, the host unity-includes nif.c -- so a platform that wants one NAMES it
+# device wants neither, host_c names nif.c, which unity-includes the rest -- so a platform that wants one NAMES it
 # rather than taking it here.
 f_c = $(filter-out %/paint.c %/nif.c,$(wildcard $S/love/quay/*.c))
 # inle's libc is moonlibc's, named member by member; os.c is the map every syscall reaches it

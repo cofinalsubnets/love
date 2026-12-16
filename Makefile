@@ -159,7 +159,7 @@ $(ho)/liblove.a: $(h_o)
 # src/love/main0.c, which host_c holds back because only this link has a use for it.
 love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/noblob.c $(love_c))
 out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h
-out/0/love/cb.o out/00/love/cb.o out/gcs0/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+out/0/love/quay/nif.o out/00/love/quay/nif.o out/gcs0/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
 # pinned to out/0 and shared, keeps the compiler it was built with (L0CC, cc unless given)
 ifeq ($(HCC),)
@@ -219,10 +219,10 @@ $(ho)/o/love/main.o: out/lib/distlist.h
 $(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
 $(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
-$(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/sys/lovefs.o $(ho)/o/love/sys/posix.o \
-  $(ho)/o/love/archive/src.o: $(S)/love/archive/srctree.h
-# src/love/cb.c rides the src/love/quay sources by unity include -- recompile when they move.
-$(ho)/o/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+$(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/sys/lvfs.o $(ho)/o/love/sys/posix.o \
+  : $(S)/love/archive/srctree.h
+# src/love/quay/nif.c rides the other quay sources by unity include -- recompile when they move.
+$(ho)/o/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 
 moon0 = $(love0) wake $(ho)/mooncc0.image mooncc $(GCDBG)
 moon0_dep = $(ho)/mooncc0.image
@@ -295,7 +295,7 @@ $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep
 	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
 $$($(2))/love/main.o: out/lib/distlist.h
 $$($(2))/love/cats.o: out/lib/baked.h
-$$($(2))/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+$$($(2))/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # the machine tail rides the host's own cat, one cut for every consumer; only the entry
 # names the arch.
 $$($(2))/sys.o: $$(holocat_dep) $$(love0)
@@ -752,7 +752,7 @@ k_free_c = $S/inle/kmain.c $S/inle/kcons.c $S/inle/kfd.c $S/inle/kfs.c $S/inle/k
 k_libc_c = $(c_c)
 # the whole kernel compile, in link order: the runtime and its math floor, moonlibc, the
 # metal, the free trio -- and $(host_c) itself, because the kernel runs the same frontend the
-# host does (the console's engine, painter and fonts ride src/love/cb.c). taking that roster
+# host does (the console's engine, painter and fonts ride src/love/quay/nif.c). taking that roster
 # rather than copying it is what lets a new src/inle/<app>.c reach the kernel with no rule edit.
 k_c = $(love_c) \
   $(k_libc_c) $(k_arch_c) $(k_free_c) $(host_c)
@@ -787,7 +787,7 @@ kcc = $(mooncc) $(kcppflags) -t $a
 
 kernel: $(k_elf)
 
-$(k_odir)/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+$(k_odir)/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 $(k_odir)/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(mdep)
 	@echo 'HOLO	'$@
 	@mkdir -p "$(dir $@)"

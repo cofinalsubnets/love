@@ -37,7 +37,7 @@
       n (sz || 0)
       ; a size of 0 promises nothing: procfs reports 0 and its short reads are not the end
       (? !(0 < n) (gulp-loop f)
-         !swigp (gulp-loop f)                          ; no cb.c: the slow lane still works
+         !swigp (gulp-loop f)                          ; no quay/nif.c: the slow lane still works
          (open f "r" @ q
             (? !(hot? q) ()
                ; lane 1, zero copies: read exactly n and hand back the cask (say and tally

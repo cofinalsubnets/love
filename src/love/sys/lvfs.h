@@ -1,4 +1,4 @@
-// lvfs.h -- the tree under inle's namespace (kmain.c) and the host's /love (lovefs.c): entries
+// lvfs.h -- the tree under inle's namespace (kmain.c) and the host's /love: entries
 // over baked rows, copied to the heap at the first write. paths are canonical, "" the root; a
 // directory is an entry that says so, or a prefix something lives under
 #pragma once

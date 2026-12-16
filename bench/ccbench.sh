@@ -84,7 +84,7 @@ mc() { env LOVE_NO_IMAGE= "$SEED" mooncc "$@"; }
 build_mooncc() { # $1=binpath
   bin=$1; od=$WORK/mooncc; rm -rf "$od"; mkdir -p "$od"
   # each unit by its path from the root, as the -I dirs are: mooncc's #pragma once keys on
-  # the spelling, so an absolute cb.c and a relative -Isrc/love read love.h twice
+  # the spelling, so an absolute quay/nif.c and a relative -Isrc/love read love.h twice
   ( cd "$R" || exit 1
     for f in $LOVE_C; do b=$(basename "$f" .c)
       case $f in */moonlibc/*) continue;; esac       # the link pulls moonlibc by need

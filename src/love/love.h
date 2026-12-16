@@ -550,7 +550,7 @@ size_t host_selfpath(char*, size_t);
 // ..image.c..
 struct image_opt;
 int bake_move(int src, int dst, uint64_t soff, uint64_t doff, uint64_t n, char *win);
-// ..elfbake.c's: 0 laid, >0 not laid for growth, <0 failed
+// ..image.c's elf writer: 0 laid, >0 not laid for growth, <0 failed
 int image_lay(int src, int dst, void const *buf, uintptr_t len, void const *rt, uintptr_t rtlen, char *win);
 unsigned char const *baked_rt(uintptr_t *n);   // a bake's picked runtime table, or NULL
 int image_bake(struct g*, char const *out, int bare, struct image_opt const*), baked_pick(void const **blob, uintptr_t *blen);
@@ -583,7 +583,7 @@ intptr_t par_width(intptr_t);
 // the carried source (archive/srctree.h); noblob.c's zero without one
 extern unsigned char const srctree[];
 extern uintptr_t const srctree_len;
-// /love on the host (lovefs.c): the one tree (NULL none), a path's place in it (-1 not the
+// /love on the host (sys/lvfs.c): the one tree (NULL none), a path's place in it (-1 not the
 // tree's, -2 absent, -3 a directory, else its entry) and canonical name, stat, listing, a read port
 struct tree *tree_carried(void);
 intptr_t lovefs_at(char const *p, char *c, uintptr_t *cn);

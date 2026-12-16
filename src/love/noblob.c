@@ -1,4 +1,4 @@
-// noblob.c -- src.c's carried blobs for a link without out/src.o and out/moonlibc.o (love0,
+// noblob.c -- archive/srctree.c's carried blobs for a link without out/src.o and out/moonlibc.o (love0,
 // gate links). kept out of host_c: each link names it or the laid objects, never both.
 // the length says whether anything is carried; the arrays are one zero, as [0] is not portable
 #include "love.h"

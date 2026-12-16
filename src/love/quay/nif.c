@@ -1,5 +1,6 @@
-// nif -- quay's love-facing door: a struct cb in a state, which love holds and only these
-// nifs read or write. the bodies only: each host registers them its own way
+// nif.c -- quay's love-facing door: a struct cb in a state, which love holds and only these
+// nifs read or write. registered for the host and inle's kernels alike; the engine, painter
+// and fonts ride in by unity include, so each link has them once
 //
 //   (screen rows cols)   -> scr  a fresh screen (cb_open); () for silly geometry
 //   (scribe scr x)       -> scr  feed a byte charm, or every byte of a string/cask
@@ -38,7 +39,11 @@
 //                                leftmost pixel bit 15; () for no font or no cp
 //   misuse answers () throughout
 #include "love.h"
-#include "quay.h"
+#include "quay.c"
+#include "png.c"
+#include "paint.c"
+#include "cga_8x8.c"
+#include "cleat_8x16.c"
 
 // a screen is a state: a magic word, then a struct cb. only these nifs make or write one, so
 // its fields hold what quay.c keeps them to
@@ -821,3 +826,26 @@ static union u const
   nif_blur[]    = {{lvm_cur}, {.x = putcharm(2)}, {lvm_blur},    {lvm_ret0}},
   nif_limnd[]   = {{lvm_cur}, {.x = putcharm(7)}, {lvm_limnd},   {lvm_ret0}},
   nif_rolled[]  = {{lvm_cur}, {.x = putcharm(3)}, {lvm_rolled},  {lvm_ret0}};
+
+LvNif("screen", nif_screen, "quay");
+LvNif("scribe", nif_scribe, "quay");
+LvNif("glass", nif_glass, "quay");
+LvNif("gaze", nif_gaze, "quay");
+LvNif("reply", nif_reply, "quay");
+LvNif("clipped", nif_clipped, "quay");
+LvNif("wet", nif_damage, "quay");
+LvNif("fontrow", nif_fontrow, "quay");
+LvNif("tilepx", nif_tilepx, "quay");
+LvNif("dye", nif_dye, "quay");
+LvNif("regrid", nif_regrid, "quay");
+LvNif("peer", nif_peer, "quay");
+LvNif("mouse", nif_mouse, "quay");
+LvNif("pasted", nif_pasted, "quay");
+LvNif("select", nif_select, "quay");
+LvNif("copied", nif_copied, "quay");
+LvNif("picture", nif_picture, "quay");
+LvNif("limned", nif_limned, "quay");
+LvNif("sheet", nif_sheet, "quay");
+LvNif("blur", nif_blur, "quay");
+LvNif("limnd", nif_limnd, "quay");
+LvNif("rolled", nif_rolled, "quay");

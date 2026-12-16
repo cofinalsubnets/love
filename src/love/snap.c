@@ -233,7 +233,7 @@ static uint64_t image_fp(void) {
  for (uintptr_t j = 0; j < def1_n; j++) h = fp_name(fp_name(h, love_def1[j].n), love_def1[j].m);
  for (uintptr_t k = 0; k < nh; k++) h = fp_name(fp_name(h, image_host_def(k)->n), image_host_def(k)->m);
  return h; }
-// the carried C's digest (src.c); 0 where no source container is linked
+// the carried C's digest (archive/srctree.c); 0 where no source container is linked
 __attribute__((weak)) uint64_t image_carried_c(void) { return 0; }
 static int img_damaged(void const *buf, uintptr_t len);
 // why this binary refuses a header: 0 none, 1 format/arch/word, 2 another's tables, 3 other C,
