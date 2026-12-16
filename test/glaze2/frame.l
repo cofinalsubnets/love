@@ -251,6 +251,37 @@
        n0 (pb 'n)
        _ (test (g3 g3 3000000 0 = 3000000))
        _ (test (pb 'n > n0))
+       ; a native's answer back in the native that called it: a callee of each width, a leaf and a
+       ; framed one, one reached by a tail call; an interpreted caller; a callee the interpreter
+       ; runs, and a primitive
+       ri (!(getenv "LOVE_G2_COLLECT"))
+       sb '(\ x y (- x y))  pr '(\ x y (. x y))
+       m2 (nat sb)  m1 (nat '(\ x (- 10 x)))  m3 (nat '(\ x y z (+ x (* y z))))  mf (nat nt)  mp (nat pr)
+       cn (nat nt)  ce (ev 'ev nt)
+       _ (test (cn m2 9 4 = 6))
+       _ (test (ce m2 9 4 = 6))
+       _ (test ((nat '(\ f a (+ 1 (f a)))) m1 3 = 8))
+       _ (test ((nat '(\ f a b c (+ 1 (f a b c)))) m3 1 2 5 = 12))
+       _ (test ((nat '(\ f g a b (+ 1 (f g a b)))) mf m2 9 4 = 7))
+       _ (test ((nat '(\ t f a b (+ 1 (t f a b)))) (nat tl) m2 9 4 = 6))
+       _ (test (cn k2 9 4 = 6))
+       _ (test (cn (-) 9 4 = 6))
+       ; ..a scare in the callee, and one in the caller past the return, caught as the interpreter's
+       _ (test (res (cn m2) 'x 4 = res (ce (ev 'ev sb)) 'x 4))
+       _ (test (res (cn mp) 1 2 = res (ce (ev 'ev pr)) 1 2))
+       _ (test (cn m2 9 4 = 6))
+       ; ..from a depth that grows the stack, a pair laid at each return; where every return
+       ; collects, a depth that still ends
+       dp (nat '(\ f n (? (< n 1) 0 (+ 1 (f f (- n 1))))))
+       dq (nat '(\ f n (? (< n 1) () (. n (f f (- n 1))))))
+       dn (ri ? 300000 2000)
+       _ (test (dp dp dn = dn))
+       _ (: x (dq dq dn) (test (#x = dn && +x = dn * (dn + 1) // 2)))
+       ; ..and a peer takes its turns through calls that all return
+       fb (nat '(\ f n (? (< n 2) n (+ (f f (- n 1)) (f f (- n 2))))))
+       n1 (pb 'n)
+       _ (test (ri ? (fb fb 27 = 196418) (fb fb 16 = 987)))
+       _ (test (pb 'n > n1))
        _ (pin pb 'stop 1)
        _ (rest 0)
        ; the pool is a thread of its constants: thirteen of every kind, each read at its own index
