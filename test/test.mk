@@ -273,6 +273,11 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
+	@echo TEST test/glaze-saveboot.l "(the t32 egg under eager glaze: every native keeps C's callee-saved registers)"
+	@if ! command -v qemu-arm >/dev/null 2>&1; then \
+	   sh test/gate/skip.sh gate-skip "test_hook: no qemu-arm for the t32 egg, skipped"; exit $$?; fi; \
+	  $(MAKE) -s xa=t32 out/x-t32/love && \
+	  $(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager LOVE_NO_IMAGE=1 timeout 600 qemu-arm out/x-t32/love" "glaze-saveboot: ok" test/glaze-saveboot.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
 test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"
