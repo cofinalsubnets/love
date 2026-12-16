@@ -62,9 +62,9 @@
     (: t (show e)
        z (deflate-best t @ b (string? b ? b (deflate t)))
        _ (string? z ? 0 (die "deflate refused the egg"))
-       _ (say out ("struct str const egg = { lvm_str, " + show #z + ",\n"))
+       _ (say out ("struct str const egg = { lvm_str, " + show #z + ", {\n"))
        _ (zrows z 0 #z)
-       (say out "};\n"))
+       (say out "} };\n"))
    (lay-row r) (string? r ? (say out (r + "\n")) (lay-egg r)))
 
 ; argv leads with this script's path: one file after it is the one-file door
