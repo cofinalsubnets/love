@@ -429,11 +429,11 @@ fcfold:1+2 16
 fdead?:1+2 15
 filedef:1+11 10
 fill:5+3 12
-find-main:1+2 11
-findclose:1+1 11
+find-main:1+2 10
+findclose:1+1 10
 findclose:1+2 10
-findclose:1+3 11
-findclose:1+5 11
+findclose:1+3 10
+findclose:1+5 10
 first-word:1 10
 fit:5+7 12
 fit:5+8 13
@@ -621,8 +621,8 @@ irop:1 11
 items:1+3 10
 items:2+2 13
 items:4+1 10
-itext:1 12
-itext:1+2 11
+itext:1 11
+itext:1+2 10
 ity?:1 11
 ity?:1+1 18
 ity?:1+2 18
@@ -1107,7 +1107,7 @@ parith?:1+2 16
 parith?:1+3 16
 pasn:1 12
 past:6+3 18
-patsub:1 11
+patsub:1 10
 pbty:1+1 12
 pdecay:1+1 12
 pdecay:1+2 13
@@ -1206,7 +1206,7 @@ rasubk:1+2 14
 rasubk:1+3 14
 raund:1 17
 raund:1+2 15
-rawl:1+1 11
+rawl:1+1 10
 rawy?:1+4 14
 rawy?:1+5 10
 rawy?:1+6 11
@@ -1404,7 +1404,7 @@ sub:12+1 14
 sub:12+2 14
 sub:12+3 14
 sub:12+7 14
-sub:4 14
+sub:4 13
 sub:9 16
 sub?:1+2 13
 sub?:2+2 12
