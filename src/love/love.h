@@ -1359,7 +1359,7 @@ char *code_window(char *p);
 void code_free(struct g *g, char *code), code_fin(struct g *g);
 uintptr_t code_stat(struct g *g, int i);
 int code_in(struct g *g, uintptr_t v);
-// the instruction table (snap.c): word <-> index, negative not one, address 0 no such index
+// the instruction table (image.c): word <-> index, negative not one, address 0 no such index
 intptr_t op_index(intptr_t ap), op_resolve(intptr_t i), def_index(intptr_t x), fn_nif(intptr_t f);
 intptr_t image_seat(word v);   // an out-of-pool word's image index, -1 none
 

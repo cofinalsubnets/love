@@ -81,7 +81,7 @@ be_lc   = $(subst $(R)/,,$(p_be_l))
 
 # the runtime a bare seat links: love_tu's translation units and love_codec's pair
 # (common.mk names both). a port compiles every one under its own <x>_cc, since love.c
-# owes the rest and snap.c owes the codecs. love_m is the object stems, love_dep what
+# owes the rest and image.c owes the codecs. love_m is the object stems, love_dep what
 # each one watches.
 # ..plus src/love/sys/bare.c, the answers a seat with no src/love/sys/fd.c gives to the runtime's own doors,
 # and src/love/audio/nohorn.c, the horn's refusal where there is no card. only a bare seat links

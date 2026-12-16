@@ -17,7 +17,7 @@
 # `bake --profile layout` bakes RAW with page-sized stream chunks, and -p runs the fixed workloads below on
 # that, each recording the chunks it woke (LOVE_TOUCH_OUT). both bakes are of the one crew,
 # so their heaps agree word for word. each range is kept by the nearest string before it, the same
-# bytes on every arch, and the bake finds it again in its own heap (snap.c img_resolve). the workloads read only files made here and the tree's
+# bytes on every arch, and the bake finds it again in its own heap (image.c img_resolve). the workloads read only files made here and the tree's
 # own sources, under an empty environment, and the binary runs as `love` off PATH: a verb is found by the name it
 # is run as, so any other name touches other slots.
 set -u

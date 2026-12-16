@@ -155,7 +155,7 @@ static unsigned char *rtzst_dec(struct rtent const *e, uintptr_t *on, int depth)
  if (d) love_realloc(d, 0);
  return w; }
 
-// the "c" section's crc32 and length, off the header undecoded: snap.c's header src. 0 = none
+// the "c" section's crc32 and length, off the header undecoded: image.c's header src. 0 = none
 uint64_t image_carried_c(void) {
  unsigned char const *z = srctree;
  if (srctree_len < 12 || memcmp(z, "lovetree", 8)) return 0;

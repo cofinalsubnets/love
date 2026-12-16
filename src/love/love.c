@@ -1279,11 +1279,11 @@ lvm(lvm_twinbox)  { love_musttail return Ap(data_num_apply, g); }
 lvm(lvm_tab)      { love_musttail return Ap(data_tab_apply, g); }
 #endif
 
-// snap.c walks def1 to number the aps it serializes
+// image.c walks def1 to number the aps it serializes
 struct def const *const love_def1 = def1;
 uintptr_t const def1_n = countof(def1);
 // a def1 row is a value (a nif's run in nifs[]) or an instruction: at run time the union is one
-// word, so the address says which. ini_0 and snap.c's op table split on it
+// word, so the address says which. ini_0 and image.c's op table split on it
 int nif_cell(union u const *k) {
  return (uintptr_t) ((char const*) k - (char const*) nifs) < sizeof nifs; }
 

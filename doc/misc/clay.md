@@ -92,7 +92,7 @@ numbered as code comments cite them.
    op is one spelling if mooncc's inliner and cfold turn it into the same loop. the table
    is owed only if they do not.
    then count the rest of the `_fill` family (`arr.c`) for the same per-op switch.
-2. **`image_extra_aps`** (`snap.c`), a hand-kept roster whose order is the heap image's
+2. **`image_extra_aps`** (`image.c`), a hand-kept roster whose order is the heap image's
    encoding. its first eight entries are the data sentinels in `enum d` order, which
    `mx.l` owns, and four more (`lvm_unc`, `lvm_ret`, `lvm_ap`, `lvm_jump`) are also in
    `nif-insts`. lay it from those rosters plus a short list of its own.
