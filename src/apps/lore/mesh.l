@@ -491,7 +491,7 @@
    c [v B0 bare (two? sk)] q (tablet? gp ? (gpu-facets gp (v 'w) (v 'h) B (v 'cam) (sc 0) (sc 1) texs os (peep v 'keys ()) sk c) ())
    ; ..what the gpu would have grown, grown here where facets draws it
    gs (peep v 'grows ()) of (peep v 'offs ())
-   (vs _) (map (i \ i < #gs && tray? (gs i) ? (mesh-grown (sc 0 i) (#sc < 3 ? 8 11) (gs i) (of i 5)) (sc 0 i)) ^#(sc 0))
+   (vs _) (? (any tray? gs) (map (i \ i < #gs && tray? (gs i) ? (mesh-grown (sc 0 i) (#sc < 3 ? 8 11) (gs i) (of i 5)) (sc 0 i)) ^#(sc 0)) (sc 0))
    r (? (tray? q || nom? q) [q c] (two? q) q [(facets (v 'w) (v 'h) B (v 'cam) (vs ()) (sc 1) texs os) [v B0 bare 0]])
    (? (nom? (r 0)) [(r 0) (r 1 3 ? (r 1 2 2 2 (r 1 0)) ())] (r 1 3) (r 1 2 2 1 (r 1 0) (r 0)) (mesh-bare (r 0) (r 1 0) (r 1 1) (r 1 2))))
  ; ..the gpu that draws st's frames, opened at the first: on a window or under android's bridge
