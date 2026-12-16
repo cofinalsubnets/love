@@ -776,7 +776,7 @@ union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fair
 static lvm(lvm_fair) {
  Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob
- if (!(g->flags & GfPeer)) love_musttail return Continue();
+ if (!peers(g)) love_musttail return Continue();
  g->next_wait_fd = -1, g->next_wake_at = 0;
  love_musttail return Ap(lvm_yield_sw, g); }
 // the cons-tail loop's hole, moved out of the nursery by a collection: [hole, v, resume..], its cup takes v barriered
@@ -1184,7 +1184,7 @@ static lvm(lvm_resumek) {
 static lvm(lvm_fairk) {
  Have(getcharm(Sp[0]));
  Ip += 1;
- if (!(g->flags & GfPeer)) love_musttail return Continue();
+ if (!peers(g)) love_musttail return Continue();
  g->next_wait_fd = -1, g->next_wake_at = 0;
  love_musttail return Ap(lvm_yield_sw, g); }
 lvm(lvm_ret) {

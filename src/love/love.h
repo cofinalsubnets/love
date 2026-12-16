@@ -1306,22 +1306,14 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 #define yield_stack 16
 // fairness yields between parked sweeps: a sweep is a syscall, a yield is not
 #define sweep_interval 16
+// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
+enum { GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+// another task on the run ring, or one parked
+#define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
 // as a server with every client blocked leaves a self-ring
-// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
-enum { GfPeer = 1 << 0,       // another task on the run ring, or one parked
-       GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
-#define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
-// after any change of the run ring or the parked
-static love_inline void peer_set(struct g *g) {
- g->flags = peers(g) ? g->flags | GfPeer : g->flags & ~(uint64_t) GfPeer; }
-#ifdef LvGcCheck
-#define GfPeerCheck(g) (!(g->flags & GfPeer) != !peers(g) ? __builtin_trap() : (void) 0)
-#else
-#define GfPeerCheck(g) ((void) 0)
-#endif
 #define YieldCheck() \
-  if (__builtin_expect((GfPeerCheck(g), g->flags & GfPeer) && ++g->yield_ctr >= yield_interval, 0)) \
+  if (__builtin_expect(peers(g) && ++g->yield_ctr >= yield_interval, 0)) \
     { g->next_wait_fd = -1; g->next_wake_at = 0; love_musttail return Ap(lvm_yield_sw, g); }
 
 // the seam between translation units: anything not named here is static to its file
