@@ -12,7 +12,6 @@
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is
-(: exit-signs 1)                       ; while playtesting, the way out of the maze signed
 (: tx 17.0 tz 51.0 wh 1.0)             ; the tree mid-hall, and the well over it on a square of the grass
 (: nx 50 nz 13 cx (lx / nx) cz (lz / nz) wt 0.1)   ; the maze's rooms round and across, their size, its walls
 (: gis [1 2 3] gjs [6 7 8] gh 4.0)     ; the hall's rooms, clear of the river, and its height
@@ -193,29 +192,32 @@
 ; ..what breaks the rooms up, thrown for each: pillars floor to ceiling on its quarters, clear
 ; of its lights, and a stub of wall out from a whole one; the four rooms of a wide hall full of
 ; pillars
-(: (pillar x z) (whole (skin {'all paper} (solid (box [(x - pr) 0 (z - pr)] [(x + pr) mh (z + pr)])))))
+(: (pillar x z) [[(x - pr) 0 (z - pr)] [(x + pr) mh (z + pr)]])
 (: wide-cs (catmap (q \ (: i (q 0) j (q 1) [(cid i j) (cid (i + 1) j) (cid i (j + 1)) (cid (i + 1) (j + 1))])) wides))
 (: (stub c) (: f (faces c) x0 (f 0) x1 (f 1) z0 (f 2) z1 (f 3)
    ds (filter (d \ through (edge c d) = 'none) ^4) l (1.5 + 0.8 * roll c 34) o ((roll c 35 < 0.5 ? -1.0 1.0) * (1.25 + 0.4 * roll c 36)) zm (cz * (c % nz + 0.5))
    xs (cx * (c // nz + 0.5) + o) zs (zm + o) t (0.12 + 0.18 * roll c 37)
-   (bar lo hi) [(whole (skin {'all paper} (solid (box lo hi))))]
+   (bar lo hi) [[lo hi]]
    (? (atom? ds) ()
       (ds (int (roll c 33 * #ds)) @ 0 (bar [(x1 - l) 0 (zs - t)] [x1 mh (zs + t)]) 1 (bar [x0 0 (zs - t)] [(x0 + l) mh (zs + t)])
                                    2 (bar [(xs - t) 0 (max (z1 - l) (zm + 0.95))] [(xs + t) mh z1]) (bar [(xs - t) 0 z0] [(xs + t) mh (min (z0 + l) (zm - 0.95))])))))
-(: (pillars c) (: xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) k (int (4.0 * roll c 31))
+(: (blocks c) (: xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) k (int (4.0 * roll c 31))
    qs [[-1.0 -1.0] [1.0 -1.0] [1.0 1.0] [-1.0 1.0]] (at n) (: q (qs ((k + n) % 4)) (pillar (xm + 1.55 * q 0) (zm + 1.7 * q 1))) t (roll c 32)
    (? (!(plain? c)) () (elem c wide-cs) (map at ^4)
       (t < 0.28) () (t < 0.5) [(at 0)] (t < 0.66) [(at 0) (at 2)] (t < 0.71) (map at ^4) (t < 0.8) [(at 0) (at 1)] (stub c))))
+(: (pillars c) (map (b \ whole (skin {'all paper} (solid (box (b 0) (b 1))))) (blocks c)))
 ; ..the closet, a doorway wide and a stride and a half deep, and its door
 (: (closet i j) (: xm (cx * (i + 0.5)) z1 (cz * (j + 1) - wt)
    [(dark (room [(xm - 0.7) 0 (z1 - 1.4)] [(xm + 0.7) 2.4 z1]))
     (by-hand (door [xm 0 (z1 - 1.5)] 0.9 2.1))]))
 ; ..two troffers to a room's ceiling on its tiles' grid, every one lit by the rooms' own
 ; light; one to each of the hall's, lighting it, none under the well
+(: (lamps i j) (: x (cx * (i + 0.5)) z (0.6 * floor (cz * (j + 0.5) / 0.6 + 0.5)) (on x) (0.6 * floor (x / 0.6) + 0.3)
+   (? (hall? i j || [i j] = bedroom) () [[(on (x - 1.6)) z] [(on (x + 1.6)) z]])))
 (: (panels i j) (: x (cx * (i + 0.5)) z (0.6 * floor (cz * (j + 0.5) / 0.6 + 0.5)) (under? x) (span (x - tx) < wh + 0.4 && span (z - tz) < wh + 0.4)
    (on x) (0.6 * floor (x / 0.6) + 0.3)
    (? (hall? i j) (under? x ? () [(troffer (strip-light [(on x) gh z]))]) ([i j] = bedroom) ()
-      (map (x \ unlit (troffer (strip-light [x mh z]))) [(on (x - 1.6)) (on (x + 1.6))]))))
+      (map (q \ unlit (troffer (strip-light [(q 0) mh (q 1)]))) (lamps i j)))))
 ; ..in the hall the tree in a mound of dirt, and a stereo before it, its back to the tree, so
 ; whoever starts the loop sees the vines grow: a cabinet, the amplifier on it, its display lit
 ; while the loop plays, the tape deck on top, a tap on any of it playing the loop, a speaker
@@ -328,7 +330,7 @@
          [2.9 [[(sx0 + 0.35) z0] [(sx0 + 0.35) z2] [e z2] [e s]]]
          [4.2 [[(sx0 - 0.35) z0] [(sx0 - 0.35) z2] [w z2] [w s]]]])))
 ; ..the way out: from the hall back through every way that goes through, each room's way
-; on toward it, nearest first; a sign hung inside each way on from the closet, over its room
+; on toward it, nearest first
 (: (goes? e) (elem (through e) ['open 'door]))
 (: hops (: seen {} hop {}
    (near c) (: i (c // nz) j (c % nz)
@@ -338,16 +340,11 @@
    (go fr) (? (atom? fr) hop (go (catmap (c \ catmap (reach c) (near c)) fr)))
    _ (each gw (c \ pin seen c 1))
    (go gw)))
-(: (exit-sign c d) (: f (faces c) x0 (f 0) x1 (f 1) z0 (f 2) z1 (f 3) xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) y (mh - 0.4) g (rgb 0.25 1.0 0.35)
-   o (: e (edge c (d @ 'xp 0 'xm 1 'zp 2 3)) (through e = 'door ? (doorway e 0) 0.0))
-   (d @ 'xp (unlit (neon [(x1 - 0.03) y (zm + o)] [-1 0 0] 0.2 "exit" g)) 'xm (unlit (neon [(x0 + 0.03) y (zm + o)] [1 0 0] 0.2 "exit" g))
-        'zp (unlit (neon [(xm + o) y (z1 - 0.03)] [0 0 -1] 0.2 "exit" g)) (unlit (neon [(xm + o) y (z0 + 0.03)] [0 0 1] 0.2 "exit" g)))))
 ; ..the rooms on the way from the closet's to the hall, in order
 (: way-out (: (go c out) (: d (hops c) i (c // nz) j (c % nz)
                            (? (elem c gw || d = ()) (rev out)
                               (go (d @ 'xp (cid (i + 1) j) 'xm (cid (i - 1) j) 'zp (cid i (j + 1)) (cid i (j - 1))) (c . out))))
    (go (cid ci cj) ())))
-(: exits (exit-signs @ 1 (map (c \ exit-sign c (hops c)) way-out) ()))
 ; ..and pa speakers in the maze, every third room on the way out and here and there all round
 ; the ring, each on the middle of a whole wall of its room, the first by the die
 (: (whole-walls c) (filter (d \ through (edge c d) = 'none) ^4))
@@ -357,44 +354,90 @@
 (: pa-rooms (: on (map (k \ way-out (3 * k + 1)) ^((#way-out + 1) // 3)) round (filter (c \ roll c 13 < 0.22 && !(elem c on)) mcells)
    (filter walled? (on + round))))
 (: pas (map (c \ (: w (pa-wall c) (pa (w 0) (w 1)))) pa-rooms))
-; ..and conduit from each the way out to the hall, over the ceiling and through the walls over
-; the doorways, joined where their ways meet; in the hall along its walls to its south one,
-; down it and over the floor to the stereo's front
+; ..and conduit from each to the hall, and from over the closet's door where the walk begins,
+; over the ceilings and through the walls over the doorways, round the lights and the
+; pillars, joined in a box where their ways meet and thicker for every run it carries on, so
+; the thicker way is always the way out; in the hall along its walls to its south one, down
+; it and over the floor to the stereo's front
 (: emt (feel 'metal (texture 16 16 1 '((fill (grey 0.6)) (noise 1 1 0.03)))))   ; galvanized, plain along its length
-(: conduit (: cd-r 0.022 cd-y (mh - 0.05)
+(: conduit (: cd-src (cid ci cj)
+   (cd-r n) (min 0.07 (0.012 + 0.012 * sqrt n)) (cd-y r) (mh - r - 0.03)
    (cd-back d) (d @ 'xp 'xm 'xm 'xp 'zp 'zm 'zm 'zp)
    (cd-next c d) (: i (c // nz) j (c % nz) (d @ 'xp (cid (i + 1) j) 'xm (cid (i - 1) j) 'zp (cid i (j + 1)) (cid i (j - 1))))
    (cd-x? k) (elem k ['xp 'xm])
-   ; ..where it goes through room c's wall k, at the doorway's middle
-   (cd-wall c k) (: i (c // nz) j (c % nz) xm (cx * (i + 0.5)) zm (cz * (j + 0.5))
-                o (: e (edge c (k @ 'xp 0 'xm 1 'zp 2 3)) (through e = 'door ? (doorway e 0) 0.0))
-                (k @ 'xp [(cx * (i + 1)) cd-y (zm + o)] 'xm [(cx * i) cd-y (zm + o)] 'zp [(xm + o) cd-y (cz * (j + 1))] [(xm + o) cd-y (cz * j)]))
-   ; ..the ways into each room it runs through, 'pa from its own speaker
+   ; ..room c's lane toward x, a metre off its troffers' row
+   (cd-lane c) (: zm (cz * (c % nz + 0.5)) zs (0.6 * floor (zm / 0.6 + 0.5)) (zs > zm ? (zs - 1.0) (zs + 1.0)))
+   ; ..where it goes through room c's wall k at height y: as near its lane as the way through
+   ; lets it, into the hall at its door's middle
+   (cd-wall c k y) (: i (c // nz) j (c % nz) xm (cx * (i + 0.5)) zm (cz * (j + 0.5)) e (edge c (k @ 'xp 0 'xm 1 'zp 2 3))
+                  w (through e @ 'door (doorway e) 'open [0.0 1.2] [0.0 0.0]) l (cd-x? k ? (cd-lane c - zm) 0.0)
+                  o (elem c gw || elem (cd-next c k) gw ? (w 0) (max (w 0 - w 1 + 0.15) (min (w 0 + w 1 - 0.15) l)))
+                  (k @ 'xp [(cx * (i + 1)) y (zm + o)] 'xm [(cx * i) y (zm + o)] 'zp [(xm + o) y (cz * (j + 1))] [(xm + o) y (cz * j)]))
+   ; ..the ways into each room it runs through, 'pa from its own speaker, 'closet from the
+   ; closet's door; and how many runs each carries on out
    cd-ins (: t {} (add c k) (pin t c (peep t c () + [k]))
             (walk c) (: d (hops c) (? (d = ()) () (: n (cd-next c d) old (peep t n ()) _ (add n (cd-back d)) (? (elem n gw || old != ()) () (walk n)))))
-            (, (each pa-rooms (c \ (: had (peep t c ()) _ (add c 'pa) (? (had = ()) (walk c) ())))), t))
-   ; ..straight across a room from p in at wall a to q out at wall b, turning square
-   (cd-route c a p b q) (: i (c // nz) j (c % nz) xm (cx * (i + 0.5)) zm (cz * (j + 0.5))
-                       (? (cd-x? a = cd-x? b) (cd-x? a ? [p [xm cd-y (p 2)] [xm cd-y (q 2)] q] [p [(p 0) cd-y zm] [(q 0) cd-y zm] q])
-                          (cd-x? a) [p [(q 0) cd-y (p 2)] q]
-                          [p [(p 0) cd-y (q 2)] q]))
-   ; ..a run through the points ps, each stick on past its ends to fill the bends, a coupling
-   ; every 3 m
-   (cd-pipe ps) (catmap (n \ (: a (ps n) b (ps (n + 1)) v (map (k \ b k - a k) ^3) L (sqrt (2 (v 0) + 2 (v 1) + 2 (v 2)))
-                            (at s) (map (k \ a k + s * v k / L) ^3)
-                            (L < 0.001 ? () ([(rod (at (0.0 - cd-r)) (at (L + cd-r)) cd-r 6 emt)]
-                                             + map (s \ rod (at (1.5 + 3.0 * s - 0.03)) (at (1.5 + 3.0 * s + 0.03)) (1.4 * cd-r) 6 emt) ^(int ((L + 1.5) / 3.0))))))
-                     ^(#ps - 1))
-   ; ..from a speaker's top up its wall and on
-   (cd-from-pa c b q) (: w (pa-wall c) p [(w 0 0) cd-y (w 0 2)] d (w 1) k (d @ [-1 0] 'xp [1 0] 'xm [0 -1] 'zp 'zm)
-                     (at h) [(p 0 + 0.055 * d 0) h (p 2 + 0.055 * d 1)]
-                     (cd-pipe (cd-route c k p b q) + [(rod (at cd-y) (at (mh - 0.21)) cd-r 6 emt)]))
-   (cd-room c) (: b (hops c) q (cd-wall c b) (catmap (a \ (a = 'pa ? (cd-from-pa c b q) (cd-pipe (cd-route c a (cd-wall c a) b q)))) (cd-ins c)))
-   cd-hall (: s 0.045 x0 (cx * <gis + wt + s) x1 (cx * (<gis + 3) - wt - s) z0 (cz * <gjs + wt + s) z1 (cz * (<gjs + 3) - wt - s)
-                   xm (cx * (gis 1 + 0.5)) zm (cz * (gjs 1 + 0.5)) fx (sx0 + 0.6) T [fx cd-y z0] ks (catmap (c \ (peep cd-ins c ())) gw)
-                   (way k) (k @ 'xm [[(cx * <gis) cd-y zm] [x0 cd-y zm] [x0 cd-y z0] T] 'xp [[(cx * (<gis + 3)) cd-y zm] [x1 cd-y zm] [x1 cd-y z0] T]
-                                'zm [[xm cd-y (cz * <gjs)] [xm cd-y z0] T] [[xm cd-y (cz * (<gjs + 3))] [xm cd-y z1] [x1 cd-y z1] [x1 cd-y z0] T])
-                   ((catmap (k \ (elem k ks ? (cd-pipe (way k)) ())) ['xm 'xp 'zm 'zp]) + (ks = () ? () (cd-pipe [T [fx cd-r z0] [fx cd-r (sz0 - 0.45)]]))))
+            (, (each (cd-src . pa-rooms) (c \ (: had (peep t c ()) _ (add c (c = cd-src && had = () ? 'closet 'pa)) (? (had = ()) (walk c) ())))), t))
+   (cd-n c) (net (map (k \ (elem k ['pa 'closet] ? 1 (cd-n (cd-next c k)))) (peep cd-ins c ())))
+   ; ..a step in off wall k from w
+   (cd-in k w y) (: d (k @ 'xp -0.35 'xm 0.35 'zp -0.35 0.35) (cd-x? k ? [(w 0 + d) y (w 2)] [(w 0) y (w 2 + d)]))
+   ; ..what hangs from or stands to room c's ceiling, [x0 z0 x1 z1]: its lights and its pillars
+   (cd-stops c) (map (q \ [(q 0 - 0.35) (q 1 - 0.65) (q 0 + 0.35) (q 1 + 0.65)]) (lamps (c // nz) (c % nz))
+                + map (b \ [(b 0 0) (b 0 2) (b 1 0) (b 1 2)]) (blocks c))
+   ; ..across room c from p in at wall a to q out at wall b, at p's height: of the runs
+   ; turning square on its lines, the one of fewest turns, then shortest, kept a clear m off
+   ; its lights and pillars; worked in u v, u the way it sets out
+   (cd-route c m a p b q) (: f (faces c) xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) y (p 1) zs (0.6 * floor (zm / 0.6 + 0.5))
+      sw (!(cd-x? a)) (uv w) (sw ? [(w 2) (w 0)] [(w 0) (w 2)]) (xyz w) (sw ? [(w 1) y (w 0)] [(w 0) y (w 1)])
+      P (uv p) Q (uv q) xl [xm (f 0 + 0.4) (f 1 - 0.4)] zl [zm (cd-lane c) (zs > zm ? (zs + 1.0) (zs - 1.0)) (f 2 + 0.4) (f 3 - 0.4)]
+      U (sw ? zl xl) V ((sw ? xl zl) + [(P 1) (Q 1)])
+      rs (map (r \ (: R [(r 0 - m) (r 1 - m) (r 2 + m) (r 3 + m)] (sw ? [(R 1) (R 0) (R 3) (R 2)] R))) (cd-stops c))
+      (hit? s t r) (max (s 0) (t 0) > r 0 && min (s 0) (t 0) < r 2 && max (s 1) (t 1) > r 1 && min (s 1) (t 1) < r 3)
+      (clear? ps) (net (map (i \ net (map (r \ hit? (ps i) (ps (i + 1)) r) rs)) ^(#ps - 1)) = 0)
+      (cost ps) (10.0 * #ps + net (map (i \ span (ps (i + 1) 0 - ps i 0) + span (ps (i + 1) 1 - ps i 1)) ^(#ps - 1)))
+      runs (? (cd-x? a = cd-x? b)
+              ((span (P 1 - Q 1) < 0.001 ? [[P Q]] ()) + map (t \ [P [t (P 1)] [t (Q 1)] Q]) U
+               + catmap (t \ catmap (w \ map (s \ [P [t (P 1)] [t w] [s w] [s (Q 1)] Q]) U) V) U)
+              ([[P [(Q 0) (P 1)] Q]] + catmap (t \ map (w \ [P [t (P 1)] [t w] [(Q 0) w] Q]) V) U))
+      ok (sort (map (ps \ [(cost ps) ps]) (filter clear? runs)))
+      (? (atom? ok) (cd-dodge m (cd-stops c) (map xyz (runs (#runs > 1 ? 1 0)))) (map xyz (<ok 1))))
+   ; ..a run through ps kept a clear m off each of rs, stepping square round one in its way
+   (cd-dodge m rs ps) (: (seg n) (: a (ps n) b (ps (n + 1)) k (span (b 0 - a 0) > span (b 2 - a 2) ? 0 2) h (2 - k) s (b k > a k ? 1.0 -1.0)
+                                    (u0 r) (r (k // 2) - m) (u1 r) (r (k // 2 + 2) + m) (w0 r) (r (h // 2) - m) (w1 r) (r (h // 2 + 2) + m)
+                                    (pt u w) (k = 0 ? [u (a 1) w] [w (a 1) u])
+                                    (hit? r) (w0 r < a h && a h < w1 r && ((a k < u0 r && b k > u1 r) || (b k < u0 r && a k > u1 r)))
+                                    (step r) (: e (s > 0 ? (u0 r) (u1 r)) x (s > 0 ? (u1 r) (u0 r)) w (a h - w0 r < w1 r - a h ? (w0 r) (w1 r))
+                                               [(pt e (a h)) (pt e w) (pt x w) (pt x (a h))])
+                                    (a . catmap (q \ step (q 1)) (sort (map (r \ [(s * u0 r) r]) (filter hit? rs)))))
+                       (catmap seg ^(#ps - 1) + [(ps (#ps - 1))]))
+   ; ..a run of n through the points ps, each stick on past its ends to fill the bends and
+   ; none longer than 1.5 m so it bends as the world does, a coupling every 3 m
+   (cd-pipe n ps) (: r (cd-r n)
+                    (catmap (i \ (: a (ps i) b (ps (i + 1)) v (map (k \ b k - a k) ^3) L (sqrt (2 (v 0) + 2 (v 1) + 2 (v 2)))
+                                   (at s) (map (k \ a k + s * v k / L) ^3)
+                                   (L < 0.001 ? () (: nk (max 1 (int (L / 1.5 + 0.999))) l (L / nk)
+                                                    (map (s \ whole (rod (at (l * s - r)) (at (l * s + l + r)) r 6 emt)) ^nk
+                                                     + map (s \ whole (rod (at (1.5 + 3.0 * s - 0.03)) (at (1.5 + 3.0 * s + 0.03)) (1.4 * r) 6 emt)) ^(int ((L + 1.5) / 3.0)))))))
+                            ^(#ps - 1)))
+   ; ..room c's runs: each in to a box short of its way out, and on out of it with them all
+   (cd-room c) (: b (hops c) n (cd-n c) y (cd-y (cd-r n)) q (cd-wall c b y) i (c // nz) j (c % nz) ins (peep cd-ins c ())
+                 J (cd-in b q y) (run m k p) (cd-pipe m (cd-route c (cd-r m + 0.05) k p b q))
+                 (feed a) (a @ 'pa (: w (pa-wall c) d (w 1) k (d @ [-1 0] 'xp [1 0] 'xm [0 -1] 'zp 'zm) y1 (cd-y (cd-r 1))
+                                  (at h) [(w 0 0 + 0.055 * d 0) h (w 0 2 + 0.055 * d 1)]
+                                  (run 1 k [(w 0 0) y1 (w 0 2)] + [(whole (rod (at y1) (at (mh - 0.21)) (cd-r 1) 6 emt))]))
+                              'closet (run 1 'zp [(cx * (i + 0.5)) (cd-y (cd-r 1)) (faces c 3 - 1.6)])
+                              (: m (cd-n (cd-next c a)) (run m a (cd-wall c a (cd-y (cd-r m))))))
+                 (catmap feed ins + cd-pipe n [J q]
+                  + (#ins < 2 ? () [(whole (rod [(J 0) mh (J 2)] [(J 0) (y - cd-r n - 0.03) (J 2)] (cd-r n + 0.035) 8 emt))])))
+   cd-hall (: s 0.045 x0 (cx * <gis + wt + s) x1 (cx * (<gis + 3) - wt - s) z0 (cz * <gjs + wt + s) z1 (cz * (<gjs + 3) - wt - s) y (mh - 0.08)
+                   xm (cx * (gis 1 + 0.5)) zm (cz * (gjs 1 + 0.5)) fx (sx0 + 0.6) T [fx y z0]
+                   (wn k) (net (map (g \ (elem k (peep cd-ins g ()) ? (cd-n (cd-next g k)) 0)) gw)) N (net (map wn ['xm 'xp 'zm 'zp]))
+                   (into p) (: w (cd-y (cd-r (wn p))) (p @ 'xm [[(cx * <gis) w zm] [(cx * <gis) y zm]] 'xp [[(cx * (<gis + 3)) w zm] [(cx * (<gis + 3)) y zm]]
+                                                          'zm [[xm w (cz * <gjs)] [xm y (cz * <gjs)]] [[xm w (cz * (<gjs + 3))] [xm y (cz * (<gjs + 3))]]))
+                   (way k) (into k + (k @ 'xm [[x0 y zm] [x0 y z0] T] 'xp [[x1 y zm] [x1 y z0] T] 'zm [[xm y z0] T] [[xm y z1] [x1 y z1] [x1 y z0] T]))
+                   ((catmap (k \ (wn k > 0 ? (cd-pipe (wn k) (way k)) ())) ['xm 'xp 'zm 'zp])
+                    + (N = 0 ? () (cd-pipe N [T [fx (cd-r N) z0] [fx (cd-r N) (sz0 - 0.45)]]))
+                    + (N = 0 ? () [(whole (rod [fx (y + 0.1) z0] [fx (y - cd-r N - 0.03) z0] (cd-r N + 0.035) 8 emt))])))
    ((catmap cd-room (filter (c \ !(elem c gw)) (sort (keys cd-ins)))) + cd-hall)))
 
 ; ..the ring's middle, flat in the world straight up off the tube's inside: the lift's
@@ -582,7 +625,6 @@
   (map (i \ map (panels i) ^nz) mcols)
   (closet ci cj)
   (closet zi zj)
-  exits
   ; ..the loop down there heard down there alone, as the buzz is; but the hall's heard far, up
   ; through the well on the grass round it too
   (heard [0 0 0] [lx mh lz] pas)

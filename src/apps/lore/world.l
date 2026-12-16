@@ -413,13 +413,15 @@
     + map (j \ bar (L * (j + 0.5) / n) (0.5 * H) [(0.5 * L / n - 0.008) (0.5 * H) 0.01] 0.0) ^n))
  ; ..a vined tree's vines: strands from a little under the ground out from its foot, in to
  ; the bark and round it up to the fork, leaves along them out of the ground and flowers
- ; opening after, each leaf and flower in stages, one giving way to the next; [mesh on off]
- ; the secs each triangle comes and goes, soonest first
+ ; opening after, each grown; [mesh grows end]: grows 12 numbers a vertex as gpu-grow takes
+ ; them, its bud and when it begins, the bud's tint and how long it grows, its root and the
+ ; share of that spent coming up to the bud; end the secs till all have grown
  vine-n 5 vine-v 0.7 vine-r 0.028 vine-out 0.7 vine-st 0.06
- ; ..a leaf's stages, its length and its width of the grown one's, a curled shoot paler and
- ; folded up, unfurling; a flower's, its size, how cupped and how green: a bud, half open, open
- vine-leaf-st [[0.3 0.25] [0.55 0.5] [0.8 0.8] [1.0 1.0]] vine-leaf-dt 0.3 vine-shoot [0.5 0.66 0.22]
- vine-flower-st [[0.35 0.9 0.75] [0.65 0.45 0.35] [1.0 0.0 0.0]] vine-flower-dt 0.5
+ ; ..a leaf's bud and grown, its length and its width of the grown one's, a curled shoot
+ ; paler and folded up, unfurling, the secs it takes and the share of them it comes up to the
+ ; shoot in; a flower's, its size, how cupped and how green: a bud, then open
+ vine-leaf-st [[0.3 0.25] [1.0 1.0]] vine-leaf-dt 1.2 vine-leaf-up 0.25 vine-shoot [0.5 0.66 0.22]
+ vine-flower-st [[0.35 0.9 0.75] [1.0 0.0 0.0]] vine-flower-dt 1.5 vine-flower-up 0.35
  vine-stem [0.24 0.3 0.12] vine-leaf [0.2 0.45 0.13] vine-eye [1.0 0.82 0.3]
  vine-petals [[0.95 0.93 0.88] [0.95 0.58 0.72] [0.68 0.5 0.9] [1.0 0.86 0.42]]
  (vine-mesh t) (: tk (t 'trunk) f (t 'at) top (foldl (\ a s (max a (s 1 1))) 0.0 tk) y0 (f 1 + 1.0) sd (t 'seed)
@@ -443,11 +445,17 @@
    (flower p o k g) (: w [(o 2) 0.0 -(o 0)] up [0.0 1.0 0.0] sg (vine-flower-st g) R (sg 0 * (0.07 + 0.03 * h01 (k + 700))) cu (sg 1)
      m (c+ p (c* (vine-r + 0.012) o)) pc (cmix (vine-petals (int (4.0 * h01 (k + 900)) % 4)) vine-leaf (sg 2)) pb (c* 0.72 pc)
      (at a r) (: f (r / max 1e-9 R) (c+ (c+ m (c* (cu * 1.2 * f * R) o)) (c+ (c* ((1.0 - 0.6 * cu) * r * cos a) w) (c* ((1.0 - 0.6 * cu) * r * sin a) up))))
-     a0 (tau * h01 (k + 800)) e (0.012 + 0.2 * R)
+     a0 (tau * h01 (k + 800)) e (cu < 0.5 ? (0.012 + 0.2 * R) 1e-4)
      (mesh-join (map (j \ (: a (a0 + tau * j / 5.0) (fan [m (at (a - 0.5) (0.5 * R)) (at (a - 0.24) (0.95 * R)) (at (a + 0.24) (0.95 * R)) (at (a + 0.5) (0.5 * R))] [pb pc pc pc pc]))) ^5
-                 + (cu < 0.5 ? [(fan (map (j \ c+ (c* 0.006 o) (at (a0 + tau * j / 6.0) e)) ^6) (map (_ \ vine-eye) ^6))] ()))))
-   ; ..a piece in its stages from t, each dt on: [on off mesh], the last never off
-   (staged t dt n f) (map (g \ [(t + g * dt) (g = n - 1 ? 1e9 (t + (g + 1) * dt)) (f g)]) ^n)
+                 + [(fan (map (j \ c+ (c* 0.006 o) (at (a0 + tau * j / 6.0) e)) ^6) (map (_ \ vine-eye) ^6))])))
+   ; ..a piece grown from t over dt, its bud b coming up from its root r over the share u:
+   ;   [end mesh grows], each vertex's bud tinted by its colour over the grown one's
+   (grown t dt m b r u) (: g (m 0) d (b 0)
+     [(t + dt) m (catmap (i \ (: v (g i) q (d i) (c k) (q (8 + k) / max 1e-6 (v (8 + k))) x (r v)
+                               [(q 0) (q 1) (q 2) t (c 0) (c 1) (c 2) dt (x 0) (x 1) (x 2) u])) ^#g)])
+   ; ..a piece whose vertices all come up from one root
+   (rooted p) (v \ p)
+   (staged t dt u f p) (grown t dt (f 1) (f 0) (rooted p) u)
    (strand j) (: th0 (tau * (j + 0.4 * h01 j) / vine-n) tn (1.0 + 0.6 * h01 (j + 10)) dl (1.2 * h01 (j + 20))
      up (filter two? (map (i \ (: y (y0 + i * vine-st) (cen y @ () () c (: th (th0 + tau * tn * (y - y0) / (top - y0) + 0.3 * sin (2.7 * y + j)) r (c 2 + vine-r)
                                                                          [(c 0 + r * sin th) y (c 1 + r * cos th)]))))
@@ -456,13 +464,17 @@
      m (max 1 (int (sqrt (dot (c- p1 p0) (c- p1 p0)) / vine-st))) ps (map (i \ c+ p0 (c* (i / (1.0 * m)) (c- p1 p0))) ^m + up)
      ss (rev (foldl (\ a i ((<a + sqrt (dot (c- (ps (i + 1)) (ps i)) (c- (ps (i + 1)) (ps i)))) . a)) [0.0] ^(#ps - 1)))
      (at i) (dl + ss i / vine-v)
-     ; ..each piece of stem a radius longer each way, so none parts from the next at a bend
-     (rod p q) (: u (c* vine-r (unit (c- q p))) (mesh-rod (c- p u) (c+ q u) vine-r vine-stem 6 -1 1.0))
-     (map (i \ [(at (i + 1)) 1e9 (rod (ps i) (ps (i + 1)))]) ^(#ps - 1)
-      + catmap (i \ staged (at i + 0.3) vine-leaf-dt #vine-leaf-st (leaf (ps i) (out (ps i)) (j * 1000 + i))) (filter (i \ i % 2 = 1 && ps i 1 > f 1 + 0.65) ^#ps)
-      + catmap (i \ staged (at i + 1.5) vine-flower-dt #vine-flower-st (flower (ps i) (out (ps i)) (j * 1000 + i))) (filter (i \ i % 5 = 2 && ps i 1 > f 1 + 0.9) ^#ps)))
-   ps (catmap strand ^vine-n) ms (map (q \ ps (q 1)) (sort (map (i \ [(ps i 0) i]) ^#ps)))
-   [(mesh-join (map (q \ q 2) ms)) (catmap (q \ map (_ \ q 0) (q 2 1)) ms) (catmap (q \ map (_ \ q 1) (q 2 1)) ms)])
+     ; ..each piece of stem a radius longer each way, so none parts from the next at a bend,
+     ;   drawn out from its start as the strand reaches its end
+     (rod i) (: p (ps i) q (ps (i + 1)) u (c* vine-r (unit (c- q p))) a (c- p u) ax (c- (c+ q u) a) L2 (dot ax ax) m (mesh-rod a (c+ q u) vine-r vine-stem 6 -1 1.0)
+               (base v) (: P [(v 0) (v 1) (v 2)] (c- P (c* (dot (c- P a) ax / L2) ax))) (grown (at i) (at (i + 1) - at i) m m base 0.0))
+     (lf i) (: o (out (ps i)) k (j * 1000 + i) (staged (at i + 0.3) vine-leaf-dt vine-leaf-up (leaf (ps i) o k) (c+ (ps i) (c* vine-r o))))
+     (fl i) (: o (out (ps i)) k (j * 1000 + i) (staged (at i + 1.5) vine-flower-dt vine-flower-up (flower (ps i) o k) (c+ (ps i) (c* (vine-r + 0.012) o))))
+     (map rod ^(#ps - 1)
+      + map lf (filter (i \ i % 2 = 1 && ps i 1 > f 1 + 0.65) ^#ps)
+      + map fl (filter (i \ i % 5 = 2 && ps i 1 > f 1 + 0.9) ^#ps)))
+   ps (catmap strand ^vine-n)
+   [(mesh-join (map (q \ q 1) ps)) (catmap (q \ q 2) ps) (foldl (\ a q (max a (q 0))) 0.0 ps)])
  ; ..whether a tree may be climbed: a vined one once its vines have reached the fork
  (vine-up? st i) (: v (filter (q \ q 'tree = i) (st 'sc 'vines))
    (peep (st 'lvl 'trees i) 'vine 0 = 0 || two? v && st 'mt - vine-t st i >= <v 'end))
@@ -1477,9 +1489,9 @@
            + map (d \ balled (packed ['casing (vals d) tt] (_ \ casing-mesh d tt)))
                  (filter cased? (lv 'doors)))
    vines (filter tablet? (map (i \ (: t (lv 'trees i)
-                                      (t 'vine = 1 ? (: k ['vine (vals t)] (four l) (: n (4 * #l) (gem-tray [n] (catmap (x \ [x x x x]) l)))
-                                                       q (kept k (_ \ (: m (vine-mesh t) [(mesh-pack (m 0)) (gem-tray [#(m 1)] (m 1)) (gem-tray [#(m 2)] (m 2)) (four (m 1)) (four (m 2))])))
-                                                       (balled {'pk (q 0) 'ts (q 1) 'te (q 2) 'ts4 (q 3) 'te4 (q 4) 'end (amax (q 1)) 'tree i 'lit (lit-of k (q 0))}))
+                                      (t 'vine = 1 ? (: k ['vine (vals t)]
+                                                       q (kept k (_ \ (: m (vine-mesh t) [(mesh-pack (m 0)) (gem-tray [#(m 1)] (m 1)) (m 2)])))
+                                                       (balled {'pk (q 0) 'grow (q 1) 'end (q 2) 'tree i 'lit (lit-of k (q 0))}))
                                          ())))
                              ^#(lv 'trees)))
    (celled outer dp sf (\ k f (kept [k (vals (lv 'surface))] f)) (bent-scene sf {'panes (map (p \ packed ['pane (vals p) tt] (_ \ pane-mesh p tt)) (lv 'panes))
@@ -1609,10 +1621,14 @@
  ; lights' fittings
  (balled q) (: c (q 'pk 'cols) lo (map (amin * c) ^3) hi (map (amax * c) ^3)
    (pins q 'mid (map (k \ 0.5 * (lo k + hi k)) ^3) 'rad (0.5 * sqrt (net (map (k \ sq (hi k - lo k)) ^3)))))
+ ; ..a vine's growth laid on it too, its buds and roots where its vertices are
+ (bent-grow sf g) (? !(tray? g) g
+   (: i (iota (#g // 12) * 12) (col k) (g (i + k)) a (sf 'at (col 0) (col 1) (col 2)) r (sf 'at (col 8) (col 9) (col 10))
+      (foldl (\ u k (pin u (i + k) (k < 3 ? (a k) (r (k - 8))))) (mesh-copy g + 0.0) [0 1 2 8 9 10])))
  (bent-scene sf sc) (? !(tablet? sf) sc
    (: (b q) (pin q 'pk (bent sf (q 'pk)))
       (fit l k) (map (q \ [(bent sf (q 0)) (q 1)]) (l k))
-      (pins sc 'chunks (map (balled * b) (sc 'chunks)) 'fences (map (balled * b) (sc 'fences)) 'vines (map (balled * b) (sc 'vines)) 'panes (map b (sc 'panes)) 'sheets (map b (sc 'sheets))
+      (pins sc 'chunks (map (balled * b) (sc 'chunks)) 'fences (map (balled * b) (sc 'fences)) 'vines (map (q \ balled (pin (b q) 'grow (bent-grow sf (q 'grow)))) (sc 'vines)) 'panes (map b (sc 'panes)) 'sheets (map b (sc 'sheets))
                'lights (map (l \ pins l 'shine (fit l 'shine) 'glow (fit l 'glow)) (sc 'lights)))))
  ; ..the eye's view laid on it: the same view of the level's own, turned and moved there
  (bent-view sf v) (: e (v 'e) B (sf 'axes (e 0) (e 1) (e 2)) (tw a) (map (j \ a 0 * B 0 j + a 1 * B 1 j + a 2 * B 2 j) ^3)
@@ -2023,11 +2039,13 @@
                     ^#(lv 'lifts))
    ; ..an iron fence's runs in sight, laid with the scene; a gate's leaf swung as far as it is open
    fences (map (c \ lit-named (c 'pk) (relight c)) (filter seen? (sc 'fences)))
-   ; ..a vined tree's vines grown as far as they have since they began, each leaf and flower
-   ;   at the stage it has come to, named by how many have come and gone
-   vines (catmap (q \ (: T (st 'mt - vine-t st (q 'tree)) n (net (q 'ts <= T))
-                         (n @ 0 () (: g (net (q 'te <= T)) b (relight q)
-                                     [(named (q 'pk) [(b 0) (b 1 (iota ((q 'ts4 <= T) * (q 'te4 > T))))] [(mesh-lit-ks (q 'pk) dk) (n + g)])]))))
+   ; ..a vined tree's vines grown as far as they have since they began: by the gpu as it draws
+   ;   them, its clock with their place, else here; once all have grown, as they stand
+   vines (catmap (q \ (: T (st 'mt - vine-t st (q 'tree)) G (T < q 'end ? (q 'grow) ())
+                         (T <= 0.0 ? () (: b (relight q)
+                                          [(? gk ((named (q 'pk) b (mesh-lit-ks (q 'pk) dk)) + [() [0.0 0.0 0.0 0.0 0.0 T] G])
+                                              (tray? G) [(mesh-grown (b 0) 8 G T) (b 1)]
+                                              b)]))))
                     (filter seen? (sc 'vines)))
    tears (tears-of st @ () () b [b]) _ (pin st 'eye-ru [(v 'r) (v 'u)]) fs (feats-frame st)
    gates (catmap (j \ (: L (lf j) (L 'gate @ () () i (: q (sc 'gates i) [(swing-about (relight q) (q 'pk) (L 'a 0) (L 'a 2) (leaf-an (st 'leaves j)) ())])))) ^#lf)
@@ -2041,6 +2059,7 @@
    _ (peep lv 'glows-soft () != () ? (pin v 'soft (lv 'glows-soft)) 0)
    ; ..the frame kept for a feed's next
    fw (sm ? (map (b \ wide? b ? b (widen b)) all) all) fv (map (b \ b 0) fw) ft (map (b \ b 1) fw)
+   _ (pin v 'grows (map (b \ #b > 5 ? (b 5) ()) fw))
    _ (gk ? (pins v 'keys (map (b \ #b > 2 ? (gkey (b 2)) ()) fw) 'lamps (map (b \ #b > 3 ? (b 3) ()) fw) 'dks dk 'offs (map (b \ #b > 4 ? (b 4) ()) fw)
                  'scene (sg ? {'key [#held (gpu-name st (cks 0 'pk))] 'make scene 'vis vis 'kb ks
                                'at [(#pre + #hall) (#pre + #hall + #sheets + #sp + #glass + #gz + #cp)]}

@@ -227,7 +227,7 @@ struct tex { int id; GLuint gl; int w, h; };
 // a round glow's code: rgl and its radius in mm
 enum { rgl = 1 << 22 };
 static int roundg(int t) { return t > rgl && t < rgl + 1000000; }
-struct buf { int id, nv, S, glow; GLuint vao, vb, ib, lb, sb; int nrun; struct run *runs; int li[8]; float off[5]; };   // glow: its runs all glow; lb its lamps', sb its sun's; off where it is moved
+struct buf { int id, nv, S, glow; GLuint vao, vb, ib, lb, sb, gb; int nrun; struct run *runs; int li[8]; float off[6]; };   // glow: its runs all glow; lb its lamps', sb its sun's, gb its growth's; off where it is moved, and its growth's clock
 struct seen { float w, k; int id; };
 // a frame's time by what it went on, in us, while timed: the ms asked plus 1
 enum { T_READ, T_UP, T_LIGHT, T_SUN, T_SHOW, T_SETUP, T_SOLID, T_GLASS, T_SKY, T_KEEP, T_BACK, T_N };
@@ -244,7 +244,7 @@ struct helper {
  GLuint zf, zt; GLint u_bb, u_br, u_bu, u_gz, u_rq; float eye[10]; int epend;   // the glows' eye, and the depths they fade by
  GLuint sm; GLint u_lm, u_sun, u_bias, u_ss, u_soft; float lm[16], bias, soft; int sw, sh;   // the sun's view
  GLint u_shd; float shd[31];   // the spread, the spot and the balls, as shade laid them
- GLint u_m, u_tx, u_ts, u_has, u_fog, u_fz, u_tone, u_mode, u_vp, u_off, u_uvo, u_li, u_ks;
+ GLint u_m, u_tx, u_ts, u_has, u_fog, u_fz, u_tone, u_mode, u_vp, u_off, u_uvo, u_li, u_ks, u_gw, u_gt;
  GLuint uprog, uc, ud, bc; int uw, uh, upend, bpend;   // the smaller frame laid first, the ground
  GLint uu_cs, uu_fs, uu_base;
  EGLDisplay d; EGLConfig cf; EGLContext c; EGLSurface ws; void *xd;   // ws: the window shown on, by xd's display
@@ -326,6 +326,7 @@ static char const vsrc[] =
  "layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 c; layout(location=3) in vec3 sc;\n"
  "layout(location=4) in vec3 l0; layout(location=5) in vec3 l1; layout(location=6) in vec3 l2; layout(location=7) in vec3 l3;\n"
  "layout(location=8) in vec3 l4; layout(location=9) in vec3 l5; layout(location=10) in vec3 l6; layout(location=11) in vec3 l7; layout(location=12) in vec3 sd;\n"
+ "layout(location=13) in vec4 gb; layout(location=14) in vec4 gc; layout(location=15) in vec4 gd; uniform int gw; uniform float gt;\n"
  "uniform int li[8]; uniform float ks[128]; uniform float sh;\n"
  "uniform mat4 m; uniform mat4 lm; uniform vec2 vp; uniform int bb; uniform vec3 br; uniform vec3 bu; uniform vec3 off; uniform vec2 uvo;\n"
  "uniform highp sampler2D cm; uniform highp float kp[66]; uniform float csh;\n"
@@ -339,9 +340,15 @@ static char const vsrc[] =
  "float shade(vec2 x) { vec3 s = vec3(kp[9], kp[10], kp[11]); float g = clamp(0.5 + (thk((x + s.xz * 1800.0 / dlow(s.y)) / 400.0, vec3(1.0)) - kp[2]) / 0.08, 0.0, 1.0);\n"
  "  return (1.0 - 0.75 * g - 0.2 * g * g * g * g) * csh; }\n"
  "invariant gl_Position; out vec2 uv; out vec3 col; out vec3 scol; out vec3 lp; out float w;\n"
- "void main(){ vec3 P = (bb != 0 ? p + t.x * br + t.y * bu : p) + off;\n"
- " vec4 q = m * vec4(P, 1.0); uv = t + uvo; scol = sc;\n"
- " col = sh * (c + ks[li[0]] * l0 + ks[li[1]] * l1 + ks[li[2]] * l2 + ks[li[3]] * l3 + ks[li[4]] * l4 + ks[li[5]] * l5 + ks[li[6]] * l6 + ks[li[7]] * l7);\n"
+ // ..a growing piece at gt: from its root gd.xyz to its bud gb.xyz over the first gd.w of its
+ // gc.w secs from gb.w, tinted gc.rgb, then opening to p as the tint fades
+ "void main(){ vec3 p0 = p, tn = vec3(1.0);\n"
+ " if (gw != 0) { float s = clamp((gt - gb.w) / max(gc.w, 1e-6), 0.0, 1.0), a = gd.w;\n"
+ "  if (s < a) p0 = mix(gd.xyz, gb.xyz, smoothstep(0.0, 1.0, s / a)), tn = gc.rgb;\n"
+ "  else { float k = smoothstep(0.0, 1.0, a < 1.0 ? (s - a) / (1.0 - a) : 1.0); p0 = mix(gb.xyz, p, k); tn = mix(gc.rgb, vec3(1.0), k); } }\n"
+ " vec3 P = (bb != 0 ? p0 + t.x * br + t.y * bu : p0) + off;\n"
+ " vec4 q = m * vec4(P, 1.0); uv = t + uvo; scol = tn * sc;\n"
+ " col = sh * tn * (c + ks[li[0]] * l0 + ks[li[1]] * l1 + ks[li[2]] * l2 + ks[li[3]] * l3 + ks[li[4]] * l4 + ks[li[5]] * l5 + ks[li[6]] * l6 + ks[li[7]] * l7);\n"
  " if (csh > 0.0 && sd.r + sd.g + sd.b > 0.0) col = max(vec3(0.0), col + sh * sd * (shade(P.xz) - 1.0));\n"
  " lp = (lm * vec4(P, 1.0)).xyz; w = q.w; q.y = -q.y;\n"
  " if (q.w > 0.0) { vec2 s = floor((q.xy / q.w * 0.5 + 0.5) * vp * 16.0 + 0.5) / 16.0; q.xy = (s / vp * 2.0 - 1.0) * q.w; }\n"
@@ -647,6 +654,7 @@ static int setup(struct helper *H, int x) {
  H->u_off = glGetUniformLocation(H->prog, "off"); H->u_uvo = glGetUniformLocation(H->prog, "uvo");
  H->u_li = glGetUniformLocation(H->prog, "li"); H->u_ks = glGetUniformLocation(H->prog, "ks");
  H->u_sh = glGetUniformLocation(H->prog, "sh"); glUniform1f(H->u_sh, 1);
+ H->u_gw = glGetUniformLocation(H->prog, "gw"); H->u_gt = glGetUniformLocation(H->prog, "gt");
  H->fglass = ex && strstr(ex, "GL_EXT_color_buffer_float") && strstr(ex, "GL_EXT_float_blend");
  glUniform1i(H->u_tx, 0); glUniform1i(glGetUniformLocation(H->prog, "lz"), 2);
  H->u_cls = glGetUniformLocation(H->prog, "cls");
@@ -721,7 +729,8 @@ static void buf_free(struct buf *b) {
  glDeleteVertexArrays(1, &b->vao); glDeleteBuffers(1, &b->vb); glDeleteBuffers(1, &b->ib);
  if (b->lb) glDeleteBuffers(1, &b->lb);
  if (b->sb) glDeleteBuffers(1, &b->sb);
- b->lb = b->sb = 0; memset(b->li, 0, sizeof b->li);
+ if (b->gb) glDeleteBuffers(1, &b->gb);
+ b->lb = b->sb = b->gb = 0; memset(b->li, 0, sizeof b->li);
  free(b->runs); b->runs = NULL; b->nrun = 0; }
 
 static int bytex(void const *a, void const *b) {
@@ -752,7 +761,7 @@ static void cmd_buf(struct helper *H, int id, int nv, int nt, size_t off, int S)
   ix[3*i] = (uint32_t) t[0], ix[3*i+1] = (uint32_t) t[1], ix[3*i+2] = (uint32_t) t[2]; }
  struct buf *b = buf_of(H, id);
  if (b) buf_free(b);
- else { H->bufs = grow(H->bufs, &H->cbuf, H->nbuf, sizeof *H->bufs); b = H->bufs + H->nbuf++; b->id = id; b->lb = b->sb = 0; memset(b->li, 0, sizeof b->li); }
+ else { H->bufs = grow(H->bufs, &H->cbuf, H->nbuf, sizeof *H->bufs); b = H->bufs + H->nbuf++; b->id = id; b->lb = b->sb = b->gb = 0; memset(b->li, 0, sizeof b->li); }
  memset(b->off, 0, sizeof b->off);
  glGenVertexArrays(1, &b->vao); glBindVertexArray(b->vao);
  glGenBuffers(1, &b->vb); glBindBuffer(GL_ARRAY_BUFFER, b->vb);
@@ -810,6 +819,24 @@ static void cmd_suns(struct helper *H, int id, int nv, size_t off) {
  glBindBuffer(GL_ARRAY_BUFFER, b->sb);
  glBufferData(GL_ARRAY_BUFFER, 12 * (intptr_t) nv, p, GL_STATIC_DRAW);
  glVertexAttribPointer(12, 3, GL_FLOAT, 0, 12, (void*) 0); glEnableVertexAttribArray(12);
+ glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0);
+ dprintf(H->out, "ok\n"); }
+
+// a buf's growth: 12 words a vertex, its bud and when it begins, the bud's tint and how long it
+// takes, its root and the share of that spent coming up to the bud; place's clock says how far; none of 0
+static void cmd_grow(struct helper *H, int id, int nv, size_t off) {
+ struct buf *b = buf_of(H, id);
+ if (b && !nv) {
+  glBindVertexArray(b->vao); for (int k = 13; k < 16; k++) glDisableVertexAttribArray((GLuint) k);
+  glBindVertexArray(0); if (b->gb) glDeleteBuffers(1, &b->gb); b->gb = 0; dprintf(H->out, "ok\n"); return; }
+ if (!b || b->nv != nv) { dprintf(H->out, "err grow not that buf\n"); return; }
+ unsigned char const *p = bytes(H, off, 48 * (size_t) nv);
+ if (!p) { dprintf(H->out, "err grow bytes\n"); return; }
+ glBindVertexArray(b->vao);
+ if (!b->gb) glGenBuffers(1, &b->gb);
+ glBindBuffer(GL_ARRAY_BUFFER, b->gb);
+ glBufferData(GL_ARRAY_BUFFER, 48 * (intptr_t) nv, p, GL_STATIC_DRAW);
+ for (int k = 0; k < 3; k++) glVertexAttribPointer((GLuint) (13 + k), 4, GL_FLOAT, 0, 48, (void*) (uintptr_t) (16 * k)), glEnableVertexAttribArray((GLuint) (13 + k));
  glBindVertexArray(0); glBindBuffer(GL_ARRAY_BUFFER, 0);
  dprintf(H->out, "ok\n"); }
 
@@ -1162,11 +1189,11 @@ static void cmd_scene(struct helper *H, int n, size_t off) {
  H->scn = q; memcpy(q, p, 36 * (size_t) n); H->nscn = n;
  dprintf(H->out, "ok\n"); }
 static void cmd_place(struct helper *H, int n, size_t off) {
- float const *v = n >= 0 && n % 6 == 0 ? (float const*) bytes(H, off, 4 * (size_t) n) : NULL;
+ float const *v = n >= 0 && n % 7 == 0 ? (float const*) bytes(H, off, 4 * (size_t) n) : NULL;
  if (!v) { dprintf(H->out, "err place args\n"); return; }
- for (int i = 0; i < n; i += 6) {
+ for (int i = 0; i < n; i += 7) {
   struct buf *b = buf_of(H, (int) v[i]);
-  if (b) for (int k = 0; k < 5; k++) b->off[k] = v[i + 1 + k]; }
+  if (b) for (int k = 0; k < 6; k++) b->off[k] = v[i + 1 + k]; }
  dprintf(H->out, "ok\n"); }
 static void cmd_vis(struct helper *H, int n, int k, size_t off) {
  float const *p = n >= 0 && k >= 0 && k <= 1024 ? (float const*) bytes(H, off, 4 * ((size_t) n + k)) : NULL;
@@ -1326,6 +1353,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
    if (!b) continue;
    glBindVertexArray(b->vao);
    glUniform1i(H->u_bb, ey && b->glow); glUniform1iv(H->u_li, 8, b->li); glUniform1f(H->u_sh, mul[k]); glUniform3f(H->u_off, b->off[0], b->off[1], b->off[2]); glUniform2f(H->u_uvo, b->off[3], b->off[4]);
+   glUniform1i(H->u_gw, b->gb != 0); glUniform1f(H->u_gt, b->off[5]);
    for (int r = 0; r < b->nrun; r++) {
     int const tx = code(b->runs[r].tex), rg = roundg(tx), m = rg || tx == -2 ? 1 : tx >= -1 ? 0 : 2;
     glUniform1f(H->u_rq, rg ? 1e6f / (float) ((tx - rgl) * (tx - rgl)) : 0);
@@ -1347,6 +1375,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
   struct buf *b = buf_of(H, ids[k]);
   if (!b) continue;
   glBindVertexArray(b->vao); glUniform1iv(H->u_li, 8, b->li); glUniform1f(H->u_sh, mul[k]); glUniform3f(H->u_off, b->off[0], b->off[1], b->off[2]); glUniform2f(H->u_uvo, b->off[3], b->off[4]);
+  glUniform1i(H->u_gw, b->gb != 0); glUniform1f(H->u_gt, b->off[5]);
   for (int r = 0; r < b->nrun; r++) {
    int const tx = code(b->runs[r].tex);
    if (tx > -3) continue;
@@ -1355,7 +1384,7 @@ static void cmd_frame(struct helper *H, int fw, int fh, size_t foff, int fn, siz
    if (t) glBindTexture(GL_TEXTURE_2D, t->gl), glUniform2f(H->u_ts, (float) t->w, (float) t->h);
    mode(H, 4);
    glDrawElements(GL_TRIANGLES, b->runs[r].n, GL_UNSIGNED_INT, (void*) (4 * (uintptr_t) b->runs[r].at)); } }
- glBindVertexArray(0); mode(H, 0); glUniform1f(H->u_sh, 1); glUniform3f(H->u_off, 0, 0, 0); glUniform2f(H->u_uvo, 0, 0);
+ glBindVertexArray(0); mode(H, 0); glUniform1f(H->u_sh, 1); glUniform3f(H->u_off, 0, 0, 0); glUniform2f(H->u_uvo, 0, 0); glUniform1i(H->u_gw, 0);
  lap(H, T_GLASS);
  // ..and the sky, under what is bare, onto what the frame keeps there
  struct buf *sb = H->spend && H->sky >= 0 ? buf_of(H, H->sky) : NULL;
@@ -1469,6 +1498,7 @@ static int serve(struct helper *H, char const *file, int x) {
   else if (!strncmp(l, "verts ", 6) && sscanf(l + 6, "%d %d %ld %d", &id, &a, &off, &c) == 4) cmd_verts(H, id, a, (size_t) off, c);
   else if (!strncmp(l, "sun ", 4)) cmd_sun(H, l + 4);
   else if (!strncmp(l, "suns ", 5) && sscanf(l + 5, "%d %d %ld", &id, &a, &off) == 3) cmd_suns(H, id, a, (size_t) off);
+  else if (!strncmp(l, "grow ", 5) && sscanf(l + 5, "%d %d %ld", &id, &a, &off) == 3) cmd_grow(H, id, a, (size_t) off);
   else if (!strncmp(l, "lamps ", 6)) {
    int li[8]; if (sscanf(l + 6, "%d %d %ld %d %d %d %d %d %d %d %d", &id, &a, &off, li, li + 1, li + 2, li + 3, li + 4, li + 5, li + 6, li + 7) == 11) cmd_lamps(H, id, a, (size_t) off, li);
    else dprintf(H->out, "err what: %s\n", l); }
