@@ -938,6 +938,7 @@ int big_cmp(word, word);
 intptr_t love_mint_cmp(struct g*, word, word); // () < bare mints < names
 bool numband(struct g*, word);            // orders as a number (cmp_rank 2)
 intptr_t love_cmp3(struct g*, word, word);     // the order sort and < share
+int eq_value(struct g*, word, word);           // the whole of `=`: 1, 0, or -1 a grow refused
 void love_fault_note(int, void*);              // a fault no handler owns (main.c)
 struct g
  *big_binop(struct g*, int vop),  // vop_add..vop_rem; each pops one operand

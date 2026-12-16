@@ -18,7 +18,7 @@
 ; kernels never grow a cask.
 (module 'sat
 (:
-   ; --- 8-byte word slots: src/love/mem.c's word nifs --------------------------------
+   ; --- 8-byte word slots: src/love/tablet.c's word nifs --------------------------------
    getw (cite 'guts 'peepw)
    putw (cite 'guts 'pinw)
    (enc l) (l < 0 ? (1 + 2 * -l) (2 * l))          ; signed literal -> encoded
