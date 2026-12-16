@@ -1343,6 +1343,41 @@
           (string? home && rtcid home != runtime-ar "id" ? ()
              (runtime-ar nm @ a
                 (string? a && 8 <= #a && snip a 0 8 = "!<arch>\n" ? a ())))))
+   ; a runtime table as runtime-ar reads it, entries of name[16] ref[16] len[8] and the bytes
+   ; padded to 8: `id`, `base` (base's archive, one zstd frame), then each of ars, [isa archive]
+   ; in order, base's first, a frame against its kin's archive or the base's; 40 zero bytes end it. no ars
+   ; lays the id alone. -> the bytes, or () if zstd refuses an archive. mkrt.l's and the bake's
+   ; the kin a frame shares most with: t32 is t32a's code without a kernel, t32sp t32's softened
+   rt-refs {"t32" "t32a" "t32sp" "t32"}
+   ; every isa a table may carry, in the Makefile's rt_all order
+   rt-isas '("x64" "a64" "rv64" "i386" "t32a" "rv32" "mips" "wasm" "t16" "t32" "t32sp" "xtensa")
+   ; a table carrying isas (names, the first the base) from the runtimes in reach: carried,
+   ; else compiled (rtarch, which caches). the id is home's, else the carried one. -> the bytes
+   ; or () with the isa that failed said
+   (rtpack isas)
+    (: home (mhome ()) vb (string? home ? () (mblob ()))
+       cid (string? home ? rtcid home (runtime-ar "id"))
+       (one i) (: _ (rtcarried home (name i) 'linux @ c (string? c ? 0 (say err "bake: compiling the \(i) runtime\n")))
+                  a (rtarch home (name i) 'linux vb ())
+                  (string? a ? [i a] (say err "bake: no \(i) runtime\n", ())))
+       ars (map one isas)
+       (all two? ars ? (rttable (string? cid ? cid "") (two? isas ? <isas "") ars) ()))
+   (rttable cid base ars)
+    (: (zs k) (string (map (_ \ 0) ^k))
+       (le8 v) (string (map (i \ (v >> (8 * i)) & 255) ^8))
+       (ent nm ref s) (nm + zs (16 - #nm) + ref + zs (16 - #ref) + le8 #s + s + zs ((8 - (#s & 7)) & 7))
+       (ar i) (: (go l) (? (atom? l) () (<l 0 = i) (<l 1) (go >l)) (go ars))
+       isas (map cap ars @ is (elem base is ? (base . filter (i \ i != base) is) is))
+       (ref i) (rt-refs i @ k (string? k && elem k isas ? k "base"))
+       ba (ar base)
+       (z i) (: a (ar i) r (ref i @ k (k = "base" ? ba (ar k)))
+                (zstde-by a r 19))
+       zb (string? ba ? (zstde ba 19) ())
+       (ent "id" "" cid @ h
+          (? (atom? ars) (h + zs 40)
+             !(string? zb) ()
+             (foldl (a \ i \ string? a && (z i @ f (string? f ? (a + ent i (ref i) f) ()))) (h + ent "base" "" zb) isas @ t
+                (string? t ? (t + zs 40) ())))))
    ; the isas no kernel runs on, whose leaves are nosys.c's
    (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
    ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
