@@ -69,14 +69,14 @@ $(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
 	@$(lcat_love) src/tools/lcat.l $< > $@
 # glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
 # its sources, not the love that lays it, and test_clay holds out/love to the same bytes
-gpark_l = src/love/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
+gpark_l = src/tools/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
 out/lib/gpark_gen.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
 # the data sentinels' tiling for the host links (common.mk's data_ld); love0 links without it
-out/lib/love_data.ld: src/love/mx.l | $(love0)
+out/lib/love_data.ld: src/tools/mx.l | $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? mx-ok 0 (quit 1)) _ (puts mx-ld) (quit 0))" > $@.tmp < /dev/null \

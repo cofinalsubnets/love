@@ -1,4 +1,4 @@
-// mag_gen.h -- laid by src/love/mag.l, `make mx`. edit that file.
+// mag_gen.h -- laid by src/tools/mag.l, `make mx`. edit that file.
 static love_inline int mag_add_ge(love_limb *r, love_limb const *a, int na, love_limb const *b, int nb) {
  uintptr_t n = (uintptr_t) na, m = (uintptr_t) nb, i;
  dlimb s, c;
