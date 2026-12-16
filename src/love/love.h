@@ -624,7 +624,15 @@ struct g
  *defn(struct g*, struct def const*, uintptr_t),                // immortal values only
  *defv(struct g*, char const*),                // a live heap value at sp[0], left there
  *love_open(struct g*),      // a fresh writable layer: every session opens with it
- *shelve(struct g*);   // drop the link below the head
+ *shelve(struct g*),   // drop the link below the head
+ // the baked source main.c and kmain.c warm from (cats.c): the egg's texts, then the glaze
+ *cats_egg(struct g*),
+ *cats_glaze(struct g*);
+// the glaze exists here and this vm can call it: it emits the tail-threaded lvm ABI, which a
+// trampoline build lacks
+#if (defined(__x86_64__) || defined(__aarch64__) || defined(__riscv) || (defined(__arm__) && defined(__unix__))) && tco
+#define LvGlazed 1
+#endif
 enum status fin(struct g*);
 // the stdio-free image codec. a kept absolute must aim inside the binary's own load segments,
 // which one ASLR delta shifts; anything else is refused. a refusal names its first offenders

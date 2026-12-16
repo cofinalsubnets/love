@@ -1,7 +1,6 @@
 // cats.c -- the baked source, deflated by src/tools/lcat.l into one header: the egg's texts
 // and the glaze. only a love with no image to wake reads it
 #include "love.h"
-#include "cats.h"
 // every build takes the whole registry: `cite` of an unregistered module answers (), silently
 #include "baked.h"
 

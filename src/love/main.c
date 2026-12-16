@@ -1,6 +1,5 @@
 #define _GNU_SOURCE     // sigaltstack, SA_ONSTACK, MAP_ANONYMOUS
 #include "love.h"
-#include "cats.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,7 +1,6 @@
 // src/inle/kmain.c -- the kernel's boot: memory, the framebuffer and console's start, the texts
 // it runs, and kmain itself. the rest of the kernel is kcons.c, kfd.c, kfs.c and kwords.c
 #include "kmain.h"
-#include "cats.h"
 #include "asmops.h"                    // the privileged instructions, both spellings
 
 uint64_t kticks;
