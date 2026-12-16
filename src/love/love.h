@@ -580,6 +580,17 @@ void sha256_of(unsigned char const*, uintptr_t, unsigned char*);
 void scare_args(struct g*, word*, word*);
 void par_run(intptr_t, void (*)(void*, intptr_t), void*);
 intptr_t par_width(intptr_t);
+// ..threads where moonlibc has them; the load it sizes by (sys/load.c): fds held open, and
+// the counters at the last read
+#if defined(__mooncc__) && !defined(__wasm__) && __STDC_HOSTED__
+#define PoolThreads 1
+#else
+#define PoolThreads 0
+#endif
+struct load { int fd, fp; uint64_t idle0, tot0, psi0, self0; };
+void load_open(struct load*);
+uint64_t load_ns(void), load_spare(struct load*, int, uint64_t, uint64_t);
+int load_cores(int);
 // the carried source (archive/srctree.h); noblob.c's zero without one
 extern unsigned char const srctree[];
 extern uintptr_t const srctree_len;

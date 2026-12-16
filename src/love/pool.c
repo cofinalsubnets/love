@@ -4,48 +4,33 @@
 //   par_width(n)            the width a run of n chunks takes now, for a kernel whose chunks
 //                           cost more split than whole: at 1 it runs whole instead
 //   (par-width n)           the same from love, for the laws, and (par-cpus m) the rounding
-//                           (module pool)
+//                           (module guts)
 // workers run C only: no love code, no heap, no allocation. the caller sits in its nif until
 // the join, so the collector cannot run and nothing moves under them. a chunk is a fixed
 // piece of the work, never n / width, so the answer is the same at any width.
-// the width: min(LOVE_THREADS, physical cores, chunks, cpus spare). spare is what the box
-// left idle over the window since the last read (/proc/stat's idle and iowait, a BSD's
-// kern.cp_time idle), plus what we took ourselves, in whole cpus; and 1 whenever
-// /proc/pressure/cpu says tasks waited for a cpu over more than PoolPsi of the window. where
-// the load cannot be read (android denies an app /proc/stat, and there one app has the
-// screen) every cpu is spare. read at most every 50 ms through held fds; it drops at once and
-// grows only when two reads in a row allow it, so a loaded box runs serial. LOVE_THREADS is
+// the width: min(LOVE_THREADS, physical cores, chunks, cpus spare), the spare as sys/load.c
+// reads it, in whole cpus. read at most every 50 ms; it drops at once and grows only when two
+// reads in a row allow it, so a loaded box runs serial. LOVE_THREADS is
 // read each call: 1 is off, N a cap, N! exactly N whatever the load (the laws, and the
 // measure's forced widths).
 // serial where there are no threads (inle, wasm, love0, a 32-bit BSD, a board), inside a
 // worker, and in a fork's child until the pool is made again there.
 #include "love.h"
-#if defined(__mooncc__) && !defined(__wasm__) && __STDC_HOSTED__
-#define PoolThreads 1
-#include <fcntl.h>
+#if PoolThreads
 #include <pthread.h>
 #include <signal.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
-#include <sys/sysctl.h>
-#include <time.h>
 #include <unistd.h>
-#else
-#define PoolThreads 0
 #endif
 
 // the most workers; ns between two reads of the load; the margin a spare's whole cpus are rounded
-// with (thousandths: 1.98 spare is two, not one); the share of a window (in thousandths)
-// tasks may wait for a cpu before we take none: an idle box shows well under 1%, and past
-// 5% someone already queues, so a thread of ours would lengthen a queue rather than fill a gap
-enum { PoolMax = 16, PoolTick = 50000000, PoolPsi = 50, PoolMargin = 250 };
+// with (thousandths: 1.98 spare is two, not one)
+enum { PoolMax = 16, PoolTick = 50000000, PoolMargin = 250 };
 
 struct pool {
- int pid, ncpu, ncore, fd, fp;   // the process it was made in, cpus online, physical cores,
-                                 // /proc/stat, /proc/pressure/cpu (-1 where the kernel has none)
- uint64_t idle0, tot0, psi0, self0;   // at the last read: idle and all jiffies, stall us, our cpu us
+ int pid, ncpu, ncore;           // the process it was made in, cpus online, physical cores
+ struct load ld;
  int width, ask0, busy;          // the width the load allows, the last read's ask; a job is out
  uint64_t at;                    // when the load was last read, 0 never
 #if PoolThreads
@@ -70,105 +55,6 @@ static void pool_serial(intptr_t n, void (*fn)(void *, intptr_t), void *ctx) {
 static int pool_cpus(uint64_t m) { return (int) ((m + PoolMargin) / 1000); }
 
 #if PoolThreads
-static uint64_t pool_ns(void) {
- struct timespec t;
- clock_gettime(CLOCK_MONOTONIC, &t);
- return (uint64_t) t.tv_sec * 1000000000u + (uint64_t) t.tv_nsec; }
-// the first unsigned number after `at` in fd's text from its start, or 0 with *ok cleared
-static uint64_t pool_num(int fd, char const *at, int skip, int *ok) {
- char b[256];
- if (fd < 0 || lseek(fd, 0, SEEK_SET) != 0) return *ok = 0, 0;
- long k = read(fd, b, sizeof b - 1);
- if (k <= 0) return *ok = 0, 0;
- b[k] = 0;
- char *s = strstr(b, at);
- if (!s) return *ok = 0, 0;
- s += strlen(at);
- uint64_t v = 0;
- for (int f = 0; ; f++) {                      // past `skip` numbers to the one wanted
-  while (*s == ' ') s++;
-  if (*s < '0' || *s > '9') return *ok = 0, 0;
-  for (v = 0; *s >= '0' && *s <= '9'; s++) v = v * 10 + (uint64_t) (*s - '0');
-  if (f == skip) return v; } }
-// /proc/stat's first line: the idle and iowait jiffies, and all of them through steal
-static int pool_stat(int fd, uint64_t *idle, uint64_t *tot) {
- char b[256];
- if (fd < 0 || lseek(fd, 0, SEEK_SET) != 0) return 0;
- long k = read(fd, b, sizeof b - 1);
- if (k <= 4 || strncmp(b, "cpu ", 4)) return 0;
- b[k] = 0;
- char *s = b + 4;
- uint64_t v[8] = {0};
- for (int f = 0; f < 8; f++) {
-  while (*s == ' ') s++;
-  if (*s < '0' || *s > '9') return 0;
-  while (*s >= '0' && *s <= '9') v[f] = v[f] * 10 + (uint64_t) (*s++ - '0'); }
- *idle = v[3] + v[4], *tot = 0;
- for (int f = 0; f < 8; f++) *tot += v[f];
- return 1; }
-// ..and a BSD's kern.cp_time: user nice sys intr idle, in ticks. netbsd's mib is fixed,
-// freebsd's found by name (sysctl.name2oid), and its words are longs
-static int pool_cptime(uint64_t *idle, uint64_t *tot) {
-#if PoolThreads
- uint64_t v[5] = {0};
- size_t n = sizeof v;
- if (__love_osv == 3) {
-  int mib[2] = {1, 51};                         // CTL_KERN, KERN_CP_TIME
-  if (sysctl(mib, 2, v, &n, 0, 0) || n != sizeof v) return 0; }
- else {
-  int q[2] = {0, 3}, mib[8];
-  long fv[5];
-  size_t m = sizeof mib;
-  char const nm[] = "kern.cp_time";
-  if (sysctl(q, 2, mib, &m, nm, sizeof nm - 1)) return 0;
-  n = sizeof fv;
-  if (sysctl(mib, (unsigned) (m / sizeof *mib), fv, &n, 0, 0) || n != sizeof fv) return 0;
-  for (int i = 0; i < 5; i++) v[i] = (uint64_t) fv[i]; }
- *idle = v[4], *tot = v[0] + v[1] + v[2] + v[3] + v[4];
- return 1;
-#else
- (void) idle, (void) tot;
- return 0;
-#endif
-}
-static uint64_t pool_self(void) {
- struct rusage u;
- if (getrusage(RUSAGE_SELF, &u)) return 0;
- return (uint64_t) (u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1000000u + (uint64_t) (u.ru_utime.tv_usec + u.ru_stime.tv_usec); }
-// the whole cpus the box can spare now, from the window since the last read; 1 at the first,
-// and all of them where no load can be read
-static int pool_ask(struct pool *p, uint64_t t) {
- uint64_t idle, tot, self = pool_self(), psi;
- int ok = 1, ask = 1;
- if (!(__love_osv == 1 ? pool_stat(p->fd, &idle, &tot) : pool_cptime(&idle, &tot))) return p->ncpu;
- psi = pool_num(p->fp, "total=", 0, &ok);   // the first line is "some": its total, us of stall
- if (p->tot0 && tot > p->tot0 && t > p->at) {
-  uint64_t win = (t - p->at) / 1000,           // us
-           spare = (idle - p->idle0) * 1000 * (uint64_t) p->ncpu / (tot - p->tot0)   // thousandths of a cpu
-                   + (self - p->self0) * 1000 / (win ? win : 1);
-  ask = pool_cpus(spare);
-  if (ok && p->fp >= 0 && p->psi0 && (psi - p->psi0) * 1000 > PoolPsi * win) ask = 1; }
- p->idle0 = idle, p->tot0 = tot, p->self0 = self, p->psi0 = ok ? psi : 0;
- return ask < 1 ? 1 : ask; }
-// the physical cores: the cpus online over the cpus sharing cpu0's core
-static int pool_cores(int ncpu) {
- char b[128];
- int fd = open("/sys/devices/system/cpu/cpu0/topology/core_cpus_list", O_RDONLY | O_CLOEXEC);
- if (fd < 0) fd = open("/sys/devices/system/cpu/cpu0/topology/thread_siblings_list", O_RDONLY | O_CLOEXEC);
- if (fd < 0) return ncpu;
- long k = read(fd, b, sizeof b - 1);
- close(fd);
- if (k <= 0) return ncpu;
- b[k] = 0;
- int n = 0;
- for (char *s = b; *s >= '0' && *s <= '9'; ) {   // "0-1" or "0,8": count the cpus it names
-  long a = strtol(s, &s, 10), z = a;
-  if (*s == '-') z = strtol(s + 1, &s, 10);
-  n += (int) (z - a + 1);
-  if (*s != ',') break;
-  s++; }
- return n > 0 && ncpu / n > 0 ? ncpu / n : ncpu; }
-
 static void pool_chunks(struct pool *p) {
  for (intptr_t i; (i = __atomic_fetch_add(&p->next, 1, __ATOMIC_RELAXED)) < p->n; ) p->fn(p->ctx, i); }
 static void *pool_work(void *a) {
@@ -203,9 +89,8 @@ static struct pool *pool_of(void) {
  if (!p->ncpu) {
   long c = sysconf(_SC_NPROCESSORS_ONLN);
   p->ncpu = c < 1 ? 1 : (int) c;
-  p->ncore = pool_cores(p->ncpu);
-  p->fd = open("/proc/stat", O_RDONLY | O_CLOEXEC);
-  p->fp = open("/proc/pressure/cpu", O_RDONLY | O_CLOEXEC);
+  p->ncore = load_cores(p->ncpu);
+  load_open(&p->ld);
   p->width = 1;
   pool_fresh(p); }
  else if (p->pid != getpid()) pool_fresh(p);  // a fork's child: the workers stayed behind
@@ -216,7 +101,7 @@ intptr_t par_width(intptr_t n) {
 #if PoolThreads
  struct pool *p = n > 1 ? pool_of() : NULL;
  if (!p || p->busy || p->ncpu < 2) return 1;
- uint64_t t = pool_ns();
+ uint64_t t = load_ns();
  int tick = !p->at || t - p->at >= PoolTick;
  char const *e = getenv("LOVE_THREADS");
  if (!e) e = "";
@@ -225,7 +110,8 @@ intptr_t par_width(intptr_t n) {
  if (cap < 2) return 1;
  if (x && *x == '!') return cap < n ? (cap < PoolMax + 1 ? cap : PoolMax + 1) : n;
  if (tick) {
-  int ask = pool_ask(p, t);
+  int ask = pool_cpus(load_spare(&p->ld, p->ncpu, t, p->at));
+  if (ask < 1) ask = 1;
   // drop at once; grow on two reads in a row, to the lesser; the first read stands alone
   p->width = !p->at || ask < p->width ? ask : p->ask0 > p->width ? (ask < p->ask0 ? ask : p->ask0) : p->width;
   p->ask0 = ask, p->at = t; }
@@ -274,9 +160,9 @@ void par_run(intptr_t n, void (*fn)(void *, intptr_t), void *ctx) {
 static lvm(lvm_par_width) {
  word const nw = Sp[0], r = putcharm(oddp(nw) ? par_width(getcharm(nw)) : 1);
  love_musttail return Answer(r); }
-LvDef("par-width", par_width, 1, "pool");
+LvDef("par-width", par_width, 1, "guts");
 // (par-cpus m) the whole cpus a spare of m thousandths allows, the rounding the width takes: the laws'
 static lvm(lvm_par_cpus) {
  word const mw = Sp[0], r = putcharm(oddp(mw) && getcharm(mw) >= 0 ? pool_cpus((uint64_t) getcharm(mw)) : 0);
  love_musttail return Answer(r); }
-LvDef("par-cpus", par_cpus, 1, "pool");
+LvDef("par-cpus", par_cpus, 1, "guts");

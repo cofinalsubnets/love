@@ -1,8 +1,9 @@
 ; test/host/pool.l -- the thread pool (src/love/pool.c): the width a call takes, LOVE_THREADS
 ; read at each call, and a fork's child drawing on a pool of its own
 ;   run:  cat test/00-init.l test/host/pool.l | out/love
-(borrow '(posix pool lore))
-(: (pl-w k n) (: _ (setenv "LOVE_THREADS" k) w (par-width n) _ (setenv "LOVE_THREADS" ()) w)
+(borrow '(posix lore))
+(: par-width (cite 'guts 'par-width) par-cpus (cite 'guts 'par-cpus)
+   (pl-w k n) (: _ (setenv "LOVE_THREADS" k) w (par-width n) _ (setenv "LOVE_THREADS" ()) w)
    ; a frame big enough to share: two big squares, red and blue, one over the other
    (pl-g l) (: f (foldr (+) () l) (gem-tray [(tally f)] f))
    (pl-vx x y z r g b) [(1.0 * x) (1.0 * y) (1.0 * z) 0.0 0.0 (1.0 * r) (1.0 * g) (1.0 * b)]
