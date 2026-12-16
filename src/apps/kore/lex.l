@@ -1,5 +1,5 @@
 ; src/apps/kore/lex.l -- lex: a flex-shaped scanner spec -> a minimal DFA over byte classes, as one
-; table string lex-match (src/love/lexyacc.c) walks. each rule's NFA is the one regex engine's own program
+; table string lex-match (src/apps/kore/lexyacc.c) walks. each rule's NFA is the one regex engine's own program
 ; (moonlibc's regcomp, byte mode, extended syntax), read back off the block it lays.
 ;   (lex-scan spec)        -> (tables rules) | a string saying why not
 ;   (lex-next t src i)     -> (rule end), the longest match at i (the earliest rule on a tie) | ()

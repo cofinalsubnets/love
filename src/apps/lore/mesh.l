@@ -149,7 +149,7 @@
  ;     'keep a plan box [x0 z0 x1 z1], or [x0 z0 x1 z1 y0 y1] between two heights too. c
  ;     at a metre, shared among the points, falls off by the square to none at the reach;
  ;     'wrap rounds it onto what it grazes. no shadows: it lights only what stands in its box ---
- ; a lamp as lamp-light takes it (src/love/lore/lamp.c)
+ ; a lamp as lamp-light takes it (src/apps/lore/lamp.c)
  (mesh-lamp-row lp) [(lp 'at) (lp 'r) (lp 'c) (lp 'n) (sq (peep lp 'soft 0.1)) (peep lp 'wrap 0.0) (lp 'keep)]
  ; ..its light on each vertex of a packed mesh: [r g b] trays, before the surface's colour
  (mesh-lamp pk lp) (lamp-light (pk 'cols) [(mesh-lamp-row lp)])

@@ -76,7 +76,7 @@ imgpds: $(R)/$(o)/love-pds.img
 pds_o = $(R)/$(o)/raster.o $(R)/$(o)/lamp.o $(R)/$(o)/air.o $(R)/$(o)/pool.o
 pds_tones = $(R)/$(o)/audio/tones.o $(R)/$(o)/audio/tonerun.o
 pds_skel = $(R)/$(o)/start.o $(filter-out %/bare.o %/nohorn.o,$(love_o)) $(pds_tones) $(R)/$(o)/sys/bare.o $(R)/$(o)/horn.o $(pds_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(libc_o) $(R)/$(o)/rt.o
-$(foreach u,raster lamp air,$(eval $(call p_obj,$u,src/love/lore/$u.c,$(S)/love/lore/$u.c $(love_dep),$(mps2_cc))))
+$(foreach u,raster lamp air,$(eval $(call p_obj,$u,src/apps/lore/$u.c,$(S)/apps/lore/$u.c $(love_dep),$(mps2_cc))))
 $(foreach u,pool audio/tones audio/tonerun,$(eval $(call p_obj,$u,src/love/$u.c,$(S)/love/$u.c $(love_dep),$(mps2_cc))))
 $(eval $(call p_obj,horn,src/love/audio/horn.c,$(S)/love/audio/horn.c $(love_dep),$(mps2_cc) -D love_horn_seat=1 -D love_horn_rate=11025))
 FORCE:

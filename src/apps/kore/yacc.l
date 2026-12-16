@@ -1,5 +1,5 @@
 ; src/apps/kore/yacc.l -- yacc: a grammar with precedences -> LALR(1) tables (DeRemer and
-; Pennello's lookaheads), comb-packed in one table string yacc-steps (src/love/lexyacc.c) walks. an action
+; Pennello's lookaheads), comb-packed in one table string yacc-steps (src/apps/kore/lexyacc.c) walks. an action
 ; is a love form over its operands _1 .. _n (yacc's $1 .. $n) and the %param name, played back
 ; off yacc-steps' log of reductions by yacc-run.
 ;   (yacc-scan spec)                 -> (tables gram) | a string saying why not

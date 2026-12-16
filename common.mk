@@ -125,7 +125,9 @@ love_tu = love.c gc.c ev.c io.c tablet.c image.c big.c num.c
 # that links the runtime links them: the libraries the core itself calls.
 love_codec = compress/gz.c compress/zstd.c
 # the nif libraries, a folder a kind; sys is the doors onto the system calls
-love_libs = compress audio picture crypto archive lore sys
+love_libs = compress audio picture crypto archive sys
+# an app's own C, beside its love code and named here: lore's glhelp.c is a process apart
+app_c = $(patsubst %,$S/apps/lore/%.c,air lamp poly raster swatch tumble ways) $S/apps/kore/lexyacc.c
 core_tu = $(love_tu) $(love_codec)
 love_tu_c = $(patsubst %,$S/love/%,$(core_tu))
 love_c = $(love_tu_c) $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/ctype/ucd.c
@@ -135,8 +137,8 @@ hosta_c = $(wildcard $S/inle/$(hosta)/*.c)
 # ..and the surface over the interface: src/love/ less the core, the board seat (sys/bare.c, audio/nohorn.c),
 # and archive/noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
 # mode both take it -- moonlibc's __love_sys is the one door under it, whoever answers. drop a
-# src/love/<app>.c in and its nifs register with no rule edit.
-host_c = $(filter-out $(addprefix $S/love/,$(love_tu) main0.c),$(wildcard $S/love/*.c)) $S/love/quay/nif.c \
+# src/love/<lib>.c in and its nifs register with no rule edit; an app's C is named in app_c.
+host_c = $(filter-out $(addprefix $S/love/,$(love_tu) main0.c),$(wildcard $S/love/*.c)) $S/love/quay/nif.c $(app_c) \
          $(filter-out $(addprefix $S/love/,$(love_codec) sys/bare.c audio/nohorn.c archive/noblob.c),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
 # the tree cuts at moonlibc's interface: src/love/ is everything over it, where another kernel
 # answers, and src/inle/ kernel mode, where we do. quay draws into a buffer and names no device,
