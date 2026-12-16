@@ -1,4 +1,4 @@
-// ucd.c --- module ucd, doors onto moonlibc's ctype/ucd.c; a non-charm reads as past unicode
+// ucd.c -- module ucd, doors onto moonlibc's ctype/ucd.c; a non-charm reads as past unicode
 //   (width c) (in t c) (map up c) (moved c)   as ucd.h says, in module ucd
 //   (case m s)  s with each character's simple case, lower (m 0) or upper (m 1); m 2 and 3
 //               the same over ascii alone. a byte that starts no character stays; s itself
