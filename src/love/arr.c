@@ -820,7 +820,12 @@ struct g *ored(struct g *g, int kind) {
  int aop = kind == 0 ? vop_add : vop_mul;
  if (!ok(g = push(g, 1, init))) return g;                 // sp[0]=acc, sp[1]=array
  for (uintptr_t i = 0; i < n; i++) {
-  word e = tray_get_obj(tray(g->sp[1]), i);
+  struct tray *t = tray(g->sp[1]); word e;
+  if (t->type == love_O) e = tray_get_obj(t, i);
+  else {                                                     // an int tray's product past the word
+   intptr_t z = ((intptr_t*) tray_data(t))[i];
+   if (z >= mincharm && z <= maxcharm) e = putcharm(z);
+   else { if (!ok(g = have(g, wbig_req))) return g; e = mk_wbig(&g->hp, z); } }
   word acc = obin_elem(&g, aop, g->sp[0], e);
   if (!ok(g)) return g;
   g->sp[0] = acc; }
@@ -847,12 +852,17 @@ static void twin_op(int vop, flo_t ar, flo_t ai, flo_t br, flo_t bi,
    *re = pa ? ar : br; *im = pa ? ai : bi; break; }
   default: *re = ar + br; *im = ai + bi; } }          // vop_add
 
+// v filled, or () for a NaN part, as mk_twin
+static love_inline word twin_done(struct twin *v, flo_t re, flo_t im) {
+ twin_set(v, re, im);
+ return re != re || im != im ? ZeroPoint : word(v); }
+
 // the &-taking lives here, for the wrapper's tail call
-static love_noinline void twin_fill(struct twin *v, word a, word b, int vop) {
+static love_noinline word twin_fill(struct twin *v, word a, word b, int vop) {
  flo_t ar, ai, br, bi, re, im;
  twin_parts(a, &ar, &ai); twin_parts(b, &br, &bi);
  twin_op(vop, ar, ai, br, bi, &re, &im);
- twin_set(v, re, im); }
+ return twin_done(v, re, im); }
 
 // the complex lane: a real promotes to (r, 0); % is undefined
 lvm(lvm_twin_bin) {
@@ -862,8 +872,7 @@ lvm(lvm_twin_bin) {
   love_musttail return Push(ZeroPoint);
  Have(twin_req);
  struct twin *v = (struct twin*) Hp; v->ap = lvm_twinbox; Hp += twin_req;
- twin_fill(v, a, b, vop);
- love_musttail return Push(word(v)); }
+ love_musttail return Push(twin_fill(v, a, b, vop)); }
 
 // lvm_vbin's complex twin (love_C), a real element promoting to (v, 0)
 static void cbin_part(bool istray, struct tray *v, flo_t sre, flo_t sim,
@@ -919,14 +928,14 @@ lvm(lvm_cbin) {
  love_musttail return Push(word(r)); }
 
 // w ** z via the principal branch: exp(z * Log w); w == 0 falls out as the IEEE limit
-static love_noinline void twin_pow_fill(struct twin *v, word wbase, word zexp) {
+static love_noinline word twin_pow_fill(struct twin *v, word wbase, word zexp) {
  flo_t wr, wi, zr, zi;
  twin_parts(wbase, &wr, &wi); twin_parts(zexp, &zr, &zi);
  flo_t lr = (flo_t) 0.5 * love_log(wr * wr + wi * wi),    // ln|w|
           li = love_atan2(wi, wr),                             // arg w
           pr = zr * lr - zi * li, pi = zr * li + zi * lr,   // z * Log w
           e = love_exp(pr);
- twin_set(v, e * love_cos(pi), e * love_sin(pi)); }
+ return twin_done(v, e * love_cos(pi), e * love_sin(pi)); }
 
 // sin/cos of pi*x, reduced before multiplying so ((/ 1 2) -1) = i bit-exact
 static flo_t love_sinpi(flo_t x) {
@@ -958,8 +967,7 @@ lvm(lvm_pow) {
   struct twin *v = (struct twin*) Hp;
   Hp += twin_req;
   v->ap = lvm_twinbox;
-  twin_pow_fill(v, a, b);
-  love_musttail return Push(word(v)); }
+  love_musttail return Push(twin_pow_fill(v, a, b)); }
  if (isnum(a) && isnum(b)) {
   flo_t ad = toflo(a), bd = toflo(b);
   if (ad < 0 && ad - ad == 0 && flo_fracp(bd)) {
@@ -977,8 +985,7 @@ lvm(lvm_sqrt) {
   struct twin *v = (struct twin*) Hp;
   Hp += twin_req;
   v->ap = lvm_twinbox;
-  twin_pow_fill(v, a, half);
-  love_musttail return Answer(word(v)); }
+  love_musttail return Answer(twin_pow_fill(v, a, half)); }
  if (isnum(a) && toflo(a) < 0) {
   flo_t m = love_sqrt(-toflo(a));
   Have(twin_req);
@@ -994,8 +1001,7 @@ lvm(lvm_exp) {
   struct twin *v = (struct twin*) Hp;
   Hp += twin_req;
   v->ap = lvm_twinbox;
-  twin_pow_fill(v, e, a);
-  love_musttail return Answer(word(v)); }
+  love_musttail return Answer(twin_pow_fill(v, e, a)); }
  g->b = (word) (uintptr_t) (love_exp); love_musttail return Ap(lvm_math1, g); }
 
 static love_noinline void twin_build_fill(struct tray *r, word a, word b) {

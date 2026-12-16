@@ -51,7 +51,7 @@ note = if cmp -s $$tf $@ 2>/dev/null; then rm -f $$tf; else mv $$tf $@; echo '$(
 # half-written one away when a generator dies, which is the whole of the guarantee.
 # the baked source: one header, one love0 run. src/tools/lcat.l carries the roster -- which
 # files, in which blobs, with what glue -- so a roster change edits a file this depends on.
-baked_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l
+baked_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l src/love/glaze2/vlo.l src/love/glaze2/core.l src/love/glaze2/frame.l src/love/glaze2/tailA.l src/love/glaze2/lin.l src/love/glaze2/hook.l
 out/lib/baked.h: $(baked_l) src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
@@ -70,7 +70,7 @@ $(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
 # glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
 # its sources, not the love that lays it, and test_clay holds out/love to the same bytes
 gpark_l = src/love/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
-out/lib/gpark_gen.h: $(gpark_l) | $(love0)
+out/lib/gpark_gen.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
@@ -327,19 +327,23 @@ $(ho)/love.raw $(ho)/love.cand.raw: $(host_o) $(seat_o) $(ho)/liblove.a $(ho)/.h
 else
 moonlibc_src = $(wildcard src/apps/moon/lib/moonlibc/*.c src/apps/moon/lib/moonlibc/*.h \
                         src/apps/moon/lib/moonlibc/*/*.c src/apps/moon/lib/moonlibc/*/*.h)
-# out/moonlibc.o LEADS: a job pool fills in prerequisite order, and its groups are the long
+# the runtime groups LEAD: a job pool fills in prerequisite order, and they are the long
 # pole (six ISAs' runtime members, ~200 s of cpu cold) -- behind the TU list they start as
 # they finish and run alone. ahead of them they ride beside them, and -j loses that time.
-# linked whole: a kernel transposed from love links against its symbols, rootfs's among them
-$(ho)/love.raw $(ho)/love.cand.raw: out/moonlibc.o $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
+# linked whole: a kernel transposed from love links against its symbols, rootfs's among them.
+# the table linked is empty (out/rtnone.o): the host's rides .love.image past the stub, laid by
+# a bare bake, so a bake carries it and a roster bake can drop it
+$(ho)/love.raw $(ho)/love.cand.raw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/moonlibc.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 # prof_raw: love.raw less the hot.prof and hot.calls it carries
-$(ho)/love.praw: out/moonlibc.o $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
+$(ho)/love.praw: $(rt_a) out/rtnone.o out/rt.tab $(moon_o) out/prof/src.o out/rootfs.o $(moonlibc_src)
 	@echo 'MOON	'$@
 	@mkdir -p $(dir $@)
-	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/moonlibc.o -o $@
+	@$(moon0) -rt out/rt -pie -Wl,--no-gc-sections $(moon_o) out/prof/src.o out/rootfs.o out/rtnone.o -o $@.link
+	@LOVE_NO_IMAGE=1 $@.link bake -n --rt out/rt.tab -o $@ && rm -f $@.link
 endif
 
 $(ho)/love.1 $(ho)/cook.1 $(ho)/lush.1: $(ho)/%.1: doc/%.md src/tools/mkman.l src/apps/lapiz.l out/lib/love_version.h $(mdep)
@@ -466,7 +470,7 @@ out/.kore-cat.l out/.lush-cat.l: out/lib/korelist.h
 	@for f in $(filter %.l,$^); do printf '\n(cite (quote verbs) (quote mark) "%s")\n' $$f; cat $$f; done > $@
 	@printf '\n(cite (quote verbs) (quote mark) ())\n' >> $@
 	@printf '\n(cite (quote glaze) (quote srcdrop) ())\n' >> $@
-out/lib/distlist.h: Makefile
+out/lib/distlist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(distfiles) + $(carryfiles)' > $$tf; \
 	 $(note)
@@ -564,8 +568,8 @@ out/rt/$(1)/$(2).a: $$(call rt_src,$(2)) $$(rt_h) src/tools/mkrt.l $$(rtlove_dep
 	@$$(rtlove) src/tools/mkrt.l -m $$@ $(1) $$(patsubst %/mksys.l,$(if $(filter $(rt_nosys),$(1)),,mksys),$$(call rt_src,$(2)))
 endef
 $(foreach i,$(rt_all),$(foreach g,$(call rt_gs,$i),$(eval $(call rtgroup,$i,$g))))
-# the lanes link every isa: each runtime built here, which their -rt names
-host: $(rt_all_a)
+# a lane that links with -rt out/rt names the isas it links for; one it misses falls to the cache
+rt_for = $(foreach i,$(1),$(call rt_isa_a,$i))
 # hosted t32's, for a port whose own linker pulls members (teensy41's kernel)
 rt_t32a_a = $(foreach g,$(rt_groups_t32a),out/rt/t32a/$g.a)
 out/rt/t32a.list: force_dist_list $(rt_t32a_a)
@@ -575,9 +579,13 @@ out/rt/t32a.list: force_dist_list $(rt_t32a_a)
 out/rt/.isas.list: force_dist_list
 	@mkdir -p out/rt; tf=$@.$$$$.tmp; echo '$(rt_isas)' > $$tf; \
 	 $(note)
-out/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0) out/rt/.isas.list
+# the host's table, for the bake's --rt; and the empty one the link lays in its place
+out/rt.tab: $(rt_a) $(rt_slice) src/tools/mkrt.l $(rtlove_dep) $(love0) out/rt/.isas.list
 	@echo 'HOLO	'$@
-	@$(rtlove) src/tools/mkrt.l $@ $(hosta) $(rt_a)
+	@$(rtlove) src/tools/mkrt.l -t $@ $(hosta) $(rt_a)
+out/rtnone.o: src/tools/mkrt.l $(rtlove_dep) $(love0)
+	@echo 'HOLO	'$@
+	@$(rtlove) src/tools/mkrt.l $@ $(hosta)
 
 xqemu_x64  = qemu-x86_64
 xqemu_a64 = qemu-aarch64
@@ -837,8 +845,8 @@ k_pie_dep = $(mooncc_dep)
 k_pie_o = $(kart_o)
 else
 ifneq ($(and $(filter $a,$(xa)),$(wildcard $S/inle/$a/proc.c)),)
-# rv64 has no host to bake on: its raw love goes in, and the boot bakes (kposix.l's k-image)
-k_pie_in = $(if $(filter rv64,$a),$(xd)/love,$(xd)/love.baked)
+# baked on a host of its arch, else under qemu-user: far faster than a boot's own bake under tcg
+k_pie_in = $(xd)/love.baked
 k_pie_o = $(if $(kb),$(xbkart_o),$(xkart_o))
 endif
 endif
@@ -852,7 +860,7 @@ $(ko)/love-$(ka).img: $(k_elf) $S/tools/kflat.l $(mdep)
 	@echo 'HOLO	'$@
 	@$m $S/tools/kflat.l $(k_elf) $@ && test -s $@
 
-out/lib/korelist.h: Makefile
+out/lib/korelist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(korefiles)' > $$tf; \
 	 $(note)
@@ -861,7 +869,7 @@ out/lib/korelist.h: Makefile
 # order is all the kernel carries and the members come off /love when a verb is asked
 # for. one line, because a name does not say which file holds it -- story lives in
 # src/apps/lore/, xwire in src/apps/lux/wire.l, and sb spans three that must load in order.
-out/lib/crewlist.h: Makefile
+out/lib/crewlist.h: force_dist_list
 	@mkdir -p out/lib
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(kcrewfiles)' > $$tf; \
 	 $(note)

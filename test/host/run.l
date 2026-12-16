@@ -84,6 +84,12 @@
 
 (puts "run parked: ok\n")
 
+; test/host/deepyield.l, a deep task beside a peer, on the interpreter: its counts are the law
+(: rc <(hark ["sh" "-c" "LOVE_NO_GLAZE=1 timeout 120 out/love test/host/deepyield.l"])
+   _ (test (rc = 0)))
+
+(puts "run deepyield: ok\n")
+
 ; test/host/nifpark.l, accept / recv / wait all park, under a timeout
 (: rc <(hark ["sh" "-c" "cat test/00-init.l test/host/nifpark.l | timeout 20 out/love"])
    _ (test (rc = 0)))

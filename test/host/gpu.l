@@ -197,12 +197,14 @@
                  && all (f \ f 0 = 0 && f 1 0 <= 1 && f 1 1 <= 16) (r 16) && r 17 = ['kept 1] && r 18 < 200
                  && r 19 0 <= 1 && r 19 1 <= 1 && r 19 2 <= 1 && 8 < r 19 3 && r 19 4 = 0 && all (f \ f <= gk) (r 20) && r 21 0 <= 1 && 8 < r 21 1))
    moon (drawn "moon")
-   ; ..where it blends glass a triangle at a time, as webgl does, as near as with one colour below
+   ; ..where it blends glass in two passes, as webgl may, as near as with one colour below
    hw (: g (gpu-open ()) (? (two? g) () (: h (gpu-how g) (gpu-close g, h))))
-   mk (hw @ (p + ", glass a triangle at a time") 60 8)
+   mk (hw @ (p + ", glass in two passes") 60 8)
    cc (drawn "cc")
    ; ..and where the driver blends with one colour alone, glass in two, rounded at each
    _ (setenv "LOVE_GPU_DUAL" "0") one (drawn "moon")
+   ; ..by batches of glass that share no pixel, as it would a triangle at a time
+   _ (setenv "LOVE_GPU_BATCH" "0") tri (drawn "moon") _ (setenv "LOVE_GPU_BATCH" "")
    ; ..or in one draw by fetching the colour there, as mesa's software driver can
    _ (setenv "LIBGL_ALWAYS_SOFTWARE" "1") ftc (drawn "moon") _ (setenv "LIBGL_ALWAYS_SOFTWARE" "") _ (setenv "LOVE_GPU_DUAL" "")
    ; ..a helper that dies lets go, its words kept, and the frame is the cpu's
@@ -237,12 +239,12 @@
    t0 (tm "0") t1 (tm "99999") t2 (tm "")
    ; ..said, so a lane that owes a gpu (test/gate/webgl.mjs) can tell a frame drawn from a refusal
    _ (puts ("gpu: " + (? (<moon = 'no-gpu || <moon = 'no-helper) ("none, " + show (moon 1)) "drawn") + "\n"))
-   ; ..and how: its renderer, and its glass where that is a triangle at a time
+   ; ..and how: its renderer, and its glass where that is in two passes
    _ (puts ("gpu: how " + (string? hw ? hw "none") + "\n"))
    ; ..and what a build drew, where it was more than a step off
    _ (each [["moon" moon mk] ["one" one 60] ["ftc" ftc 60]] (r \ (near? (r 2) (r 1) ? 0 (puts ("gpu: " + r 0 + " " + show (r 1) + "\n")))))
    _ (elem die ['none [1 () () 1]] ? 0 (puts ("gpu: die " + show die + "\n")))
-   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (near? mk moon) (fine? cc) (near? 60 one) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])
+   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (near? mk moon) (fine? cc) (near? 60 one) (one = tri) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])
          (gl 0 = 0) (0 < gl 1 && gl 1 < gl 2 && gl 2 < gl 3) (gl 4 = 0)
          (gro = 'none || all (d \ charm? d && d <= 6) (gro 0) && charm? (gro 1) && gro 1 <= 6)))
 ; a frame's numbers laid as 4-byte floats, whatever the machine's word

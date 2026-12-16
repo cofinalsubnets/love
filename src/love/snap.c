@@ -406,6 +406,68 @@ static uintptr_t img_remap(struct img_ctx const *x, uintptr_t bo) {
  while (hi - lo > 1) { uintptr_t m = (lo + hi) / 2; if (x->ob[m] <= w) lo = m; else hi = m; }
  return x->nob[lo] * sizeof(word) + (bo - x->ob[lo] * sizeof(word)); }
 
+// a profile's anchor: a string, whose bytes are the same on every arch, so a range kept as
+// (anchor, offset, length) finds its words in any arch's heap. 32 bits: a key two strings share
+// only misplaces a range. 0 for none, the heap's base
+static uint64_t img_akey(unsigned char const *fzm, word const *base, union u *p) {
+ if ((fzm && fzm[ptr(p) - base]) || !in_data(p->ap) || love_typ(p) != DString) return 0;   // love_typ means a kind only on a data cell
+ struct str const *s = str(p);
+ uint64_t r = 1469598103934665603u ^ (uint64_t) s->len * 1099511628211u;
+ for (uintptr_t i = 0; i < s->len; i++) r = (r ^ (unsigned char) s->bytes[i]) * 1099511628211u;
+ return ((r ^ r >> 32) & 0xffffffffu) | 1; }
+
+// the anchors of a layout bake's heap, "offset key" a line, the key hex, for the profile to carry its ranges by
+static void img_anchors_out(struct g *g, unsigned char const *fzm, word const *base, word const *hp) {
+#if !ImageLazy
+ (void) g, (void) fzm, (void) base, (void) hp; }
+#else
+ char const *f = getenv("LOVE_ANCHOR_OUT");
+ int fd = f && *f ? open(f, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1;
+ if (fd < 0) return;
+ char b[48];
+ for (union u *p = cell(base); ptr(p) < hp; ) {
+  int fz;
+  uint64_t v[2] = { (uint64_t) (ptr(p) - base), img_akey(fzm, base, p) };
+  p = cell(ptr(p) + hc_stride(g, fzm, base, p, &fz));
+  if (!v[1]) continue;
+  int n = 0;
+  for (int h = 0; h < 2; h++) {
+   char d[24]; int m = 0; unsigned r = h ? 16 : 10;
+   do d[m++] = "0123456789abcdef"[v[h] % r], v[h] /= r; while (v[h]);
+   while (m) b[n++] = d[--m];
+   b[n++] = h ? '\n' : ' '; }
+  if (write(fd, b, (size_t) n) < 0) break; }
+ close(fd); }
+#endif
+
+// the profile's (anchor, offset, length) rows -> word ranges in this heap, 2 a row; an anchor
+// this heap lacks drops its row, an empty one stays to end its class. NULL when there is no room
+static uint64_t *img_resolve(struct img_ctx *x, unsigned char const *fzm, uintptr_t const *ob, uintptr_t n,
+                             uint64_t const *hot, uintptr_t nhot, uintptr_t *nr) {
+ uintptr_t m = 1;
+ while (m < 4 * n) m *= 2;
+ uint64_t *tk = love_realloc(NULL, m * sizeof *tk), *r = tk ? love_realloc(NULL, 2 * (nhot + 1) * sizeof *r) : NULL;
+ uintptr_t *to = r ? love_realloc(NULL, m * sizeof *to) : NULL;
+ if (!to) { if (r) love_realloc(r, 0); if (tk) love_realloc(tk, 0); return NULL; }
+ memset(tk, 0, m * sizeof *tk);
+ for (uintptr_t k = 0; k < n; k++) {                // the first of a key wins
+  uint64_t key = img_akey(fzm, x->base, cell(x->base + ob[k]));
+  if (!key) continue;
+  uintptr_t i = (uintptr_t) (key ^ key >> 29) & (m - 1);
+  while (tk[i] && tk[i] != key) i = (i + 1) & (m - 1);
+  if (!tk[i]) tk[i] = key, to[i] = ob[k]; }
+ *nr = 0;
+ for (uintptr_t j = 0; j < nhot; j++) {
+  uint64_t key = hot[3 * j], d = hot[3 * j + 1], len = hot[3 * j + 2], at = 0;
+  if (len && key) {
+   uintptr_t i = (uintptr_t) (key ^ key >> 29) & (m - 1);
+   while (tk[i] && tk[i] != key) i = (i + 1) & (m - 1);
+   if (!tk[i]) continue;
+   at = to[i]; }
+  r[2 * *nr] = at + d, r[2 * *nr + 1] = len ? at + d + len : 0, ++*nr; }
+ love_realloc(tk, 0), love_realloc(to, 0);
+ return r; }
+
 // the hot-first layout: the profile's ranges come in classes, an empty range ending one. an
 // object goes by the first class whose ranges it starts in, then by how many of them, ties as
 // they lie, the untouched last. 0 when there is no room, and the heap's own stands
@@ -413,8 +475,8 @@ enum { ImgClasses = 4, ImgKeys = (ImgClasses + 1) * 256 };
 static uintptr_t img_key(unsigned char const *wt, unsigned char const *cl, uintptr_t k) {
  return (uintptr_t) ((cl[k] ? cl[k] - 1 : ImgClasses) * 256 + 255 - wt[k]); }
 static int img_perm(struct img_ctx *x, unsigned char const *fzm, uintptr_t nw,
-                    uint64_t const *hot, uintptr_t nhot) {
- uintptr_t n = 0;
+                    uint64_t const *prof, uintptr_t nprof) {
+ uintptr_t n = 0, nhot = 0;
  for (union u *p = cell(x->base); ptr(p) < x->hp; n++) { int fz; p = cell(ptr(p) + hc_stride(x->g, fzm, x->base, p, &fz)); }
  uintptr_t *ob = love_realloc(NULL, (3 * n + 1 + ImgKeys + 1) * sizeof(uintptr_t));
  unsigned char *wt = ob ? love_realloc(NULL, 2 * n) : NULL;
@@ -424,6 +486,8 @@ static int img_perm(struct img_ctx *x, unsigned char const *fzm, uintptr_t nw,
  for (union u *p = cell(x->base); ptr(p) < x->hp; i++) {
   int fz; ob[i] = (uintptr_t) (ptr(p) - x->base); p = cell(ptr(p) + hc_stride(x->g, fzm, x->base, p, &fz)); }
  ob[n] = nw;
+ uint64_t *hot = img_resolve(x, fzm, ob, n, prof, nprof, &nhot);
+ if (!hot) { love_realloc(wt, 0), love_realloc(ob, 0); return 0; }
  memset(wt, 0, 2 * n);
  unsigned char c = 1;
  for (uintptr_t r = 0; r < nhot; r++) {
@@ -438,7 +502,7 @@ static int img_perm(struct img_ctx *x, unsigned char const *fzm, uintptr_t nw,
  for (int k = 1; k <= ImgKeys; k++) cnt[k] += cnt[k - 1];
  for (uintptr_t k = 0; k < n; k++) ord[cnt[img_key(wt, cl, k)]++] = k;
  for (uintptr_t j = 0; j < n; j++) { uintptr_t k = ord[j]; nob[k] = at, at += ob[k + 1] - ob[k]; }
- love_realloc(wt, 0);
+ love_realloc(wt, 0), love_realloc(hot, 0);
  x->ob = ob, x->nob = nob, x->ord = ord, x->nobj = n;
  return 1; }
 
@@ -994,6 +1058,7 @@ static word *img_build(struct g *g, struct image_hdr *Ho, struct image_bad *bad,
                       NULL, NULL, NULL, 0 }, *x = &X;
  unsigned char *fzm = hc_fzmap(g, base, hp);
  if (opt && opt->nhot) img_perm(x, fzm, nw, opt->hot, opt->nhot);
+ else if (opt && opt->chunk) img_anchors_out(g, fzm, base, hp);
  uintptr_t j = 0;                                  // the object's index, for a hot-first seat
  for (union u *p = cell(base); ptr(p) < hp; j++) {
   uintptr_t off = (uintptr_t)(ptr(p) - base), no = x->ob ? x->nob[j] : off;
@@ -1608,6 +1673,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  g->parked  = NULL;                       // not in the image: an fd means nothing in a new process
  for (uintptr_t i = 0; i < nv; i++) ((word*) &g->v0)[i] = image_root_dec(H.root_tag[2 + i], H.root_val[2 + i], base, nw, &bad);
  if (bad || H.root_tag[1] != 1) goto no;                                // the wake writes into the task ring below
+ peer_set(g);
  g->next_serial = H.next_serial;
  g->tasks[7].x = ZeroPoint;   // a worn port's fd means nothing here: a woken task wears the console
  g->major_live0 = nw;

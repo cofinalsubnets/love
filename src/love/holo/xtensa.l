@@ -12,7 +12,7 @@
 (: xt-regs {'lr 0 'sp 1 'fp 15
             'r0 2 'r1 3 'r2 4 'r3 5 'r4 6 'r5 7
             'r6 9 'r7 10 'r8 11 'r9 12 'r10 13 'r11 14}
-   (xn r) (r = 'x8 ? 8 (look xt-regs r 'badreg))
+   (xn r) (r @ 'x8 8 (look xt-regs r 'badreg))
 
    (x24 w) [(w & 255) (w >> 8 & 255) (w >> 16 & 255)]
    (x-rrr op2 op1 r s t) (x24 (op2 << 20 | op1 << 16 | r << 12 | s << 8 | t << 4))
@@ -33,9 +33,9 @@
    ;; any word: v = ((a << 4) + b) << 16 + m << 8 + l, b a signed nibble, m and l signed bytes
    (xt-li-n d v)
       (: l (sx8 v) r ((v - l) >> 8) m (sx8 r) u ((r - m) >> 8) b (sx4 u) a (sx12 ((u - b) >> 4))
-         hi (? (-2048 <= u <= 2047) (x-movi d u)
-               (catall [(x-movi d a) (x-slli d d 4) (b = 0 ? () (x-addi d d b))]))
-         (catall [hi (x-slli d d 16) (m = 0 ? () (x-addmi d d m)) (l = 0 ? () (x-addi d d l))]))
+         hi (-2048 <= u <= 2047 ? (x-movi d u)
+               (catall [(x-movi d a) (x-slli d d 4) (b @ 0 () (x-addi d d b))]))
+         (catall [hi (x-slli d d 16) (m @ 0 () (x-addmi d d m)) (l @ 0 () (x-addi d d l))]))
    (xt-li d imm)
       (: v (sx32 imm) dn (xn d)
          (-2048 <= v <= 2047 ? (x-movi dn v) (xt-li-n dn v)))
@@ -50,7 +50,7 @@
       (: l (sx8 k) m ((k - l) >> 8)
          (? (k = 0) (dn = sn ? () (x-or dn sn sn))
             (s8? k) (x-addi dn sn k)
-            (s8? m) (catall [(x-addmi dn sn m) (l = 0 ? () (x-addi dn dn l))])
+            (s8? m) (catall [(x-addmi dn sn m) (l @ 0 () (x-addi dn dn l))])
             (dn = 8 && sn = 8) (scare 'xt-far-off k)
             (sn = 8) (catall [(xt-li-n dn (sx32 k)) (x-rrr 8 0 dn dn 8)])
             (catall [(xt-li-n 8 (sx32 k)) (x-rrr 8 0 dn sn 8)])))
@@ -60,7 +60,7 @@
       (: dn (xn d) an (xn a)
          (? (reg? b) (x-rrr (xt-alu op) 0 dn an (xn b))
             (op = 'add) (xt-addk dn an (sx32 b))
-            (op = 'sub) (xt-addk dn an (sx32 (0 - b)))
+            (op = 'sub) (xt-addk dn an (sx32 -b))
             (catall [(xt-li 'x8 b) (x-rrr (xt-alu op) 0 dn an 8)])))
    (xt-rst2 op2 d a b)                                      ; mull, quou, quos, remu, rems
       (: dn (xn d) an (xn a)
@@ -85,13 +85,13 @@
 
    ;; a rotate right is src over the register twice, by ssai's or ssr's SAR
    (xt-ror4 d c) (: dn (xn d) k (c & 31)
-                    (k = 0 ? () (catall [(x-rrr 4 0 4 (k & 15) (k >> 4)) (x-rrr 8 1 dn dn dn)])))
-   (xt-rorv4 d c) (: dn (xn d) (catall [(x-rrr 4 0 0 (xn c) 0) (x-rrr 8 1 dn dn dn)]))
+                    (k @ 0 () (catall [(x-rrr 4 0 4 (k & 15) (k >> 4)) (x-rrr 8 1 dn dn dn)])))
+   (xt-rorv4 d c) (xn d @ dn (catall [(x-rrr 4 0 0 (xn c) 0) (x-rrr 8 1 dn dn dn)]))
 
    (xt-sext dn sn bit) (x-rrr 2 3 dn sn (bit - 7))           ; sext ar, as, 7..22
    (xt-extui dn tn sh w) (x-rrr (w - 1) (4 + (sh >> 4)) dn (sh & 15) tn)
-   (xt-sx w d) (xn d @ dn (w @ 1 (xt-sext dn dn 7) 2 (xt-sext dn dn 15) ()))
-   (xt-zx w d) (xn d @ dn (w @ 1 (xt-extui dn dn 0 8) 2 (xt-extui dn dn 0 16) ()))
+   (xt-sx w d) (xn d @ dn (w @ 1 (xt-sext dn dn 7) 2 (xt-sext dn dn 15)))
+   (xt-zx w d) (xn d @ dn (w @ 1 (xt-extui dn dn 0 8) 2 (xt-extui dn dn 0 16)))
 
    ;; lsai: r the op, an unsigned imm8 scaled by the width. past it, the address through a8
    (xt-mem r sh tn base off)
@@ -124,7 +124,7 @@
 
    ;; [base+off] less one, stored, its value against zero
    (xt-decm base off)
-      (: bn (xn base)
+      (xn base @ bn
          (off >= 0 && 0 = off & 3 && off >> 2 <= 255 ? 0 (scare 'xt-decm-far off),
           pin xt-flags 'a 8, pin xt-flags 'b -1,
           catall [(x-rri8 2 bn 8 (off >> 2) 2) (x-addi 8 8 -1) (x-rri8 6 bn 8 (off >> 2) 2)]))
@@ -145,7 +145,7 @@
    ;; -> [r s t] of the B group's rri8, taken when cond holds; a cmp against an immediate kept
    ;; it in a8 and its register in 'k, so a8 is the right side
    (xt-pair u) (: a (xt-flags 'a) b (xt-flags 'b)
-                (? (b = -2) [(xt-flags 'k) 8] (b = -1) [a -1] [a b]))
+                (b @ -2 [(xt-flags 'k) 8] -1 [a -1] [a b]))
    (xt-bcc cond a b)
       (cond @ 'eq [1 a b] 'ne [9 a b] 'lt [2 a b] 'ge [10 a b] 'gt [2 b a] 'le [10 b a]
               'below [3 a b] 'ae [11 a b] 'above [3 b a] 'be [11 b a]
@@ -156,12 +156,12 @@
    ;; else against a8 = 0
    (xt-b cond imm)
       (xt-pair 0 @ [a b]
-         (? (b >= 0) (xt-bcc cond a b @ [r s t] (x-rri8 r s t imm 7))
+         (b >= 0 ? (xt-bcc cond a b @ [r s t] (x-rri8 r s t imm 7))
             (cond @ 'eq (x-bri12 imm a 0 1) 'ne (x-bri12 imm a 1 1)
                     ('lt || 's) (x-bri12 imm a 2 1) ('ge || 'ns) (x-bri12 imm a 3 1)
                     'below (cond-never imm) 'ae (cond-always imm)
                     'above (x-bri12 imm a 1 1) 'be (x-bri12 imm a 0 1)
-                    (a = 8 ? (scare 'xt-zero-cc cond)
+                    (a @ 8 (scare 'xt-zero-cc cond)
                        (catall [(x-movi 8 0) (xt-bcc cond a 8 @ [r s t] (x-rri8 r s t imm 7))])))))
    (cond-never imm) (x24 0x20F0)                            ; nop
    (cond-always imm) (xt-j18 imm)
@@ -169,7 +169,7 @@
 
    ;; an inverted hop over the j; a zero cond with its own movi hops from three bytes on
    (xt-br cond label)
-      (: hop (xt-b (xt-inv cond) 2)
+      (xt-b (xt-inv cond) 2 @ hop
          (cat hop [(fix 3 'j18 label 0)]))
    ;; Bcond .one ; movi d,0 ; j .end ; .one: movi d,1 ; .end:
    (xt-set cond d)
@@ -220,17 +220,17 @@
 
    ;; j counts bytes from pc + 4, call0 words from the call's own word + 4 to a word target
    (xt-patch kind target site width aux)
-      (? (kind = 'j18)
+      (kind @ 'j18
          (target - (site + 4) @ o
             (-131072 <= o <= 131071 ? 0 (scare 'xt-j-range o), xt-j18 o))
-         (kind = 'call0)
+         'call0
          (target - ((site >> 2 << 2) + 4) @ o
             (0 = target & 3 ? 0 (scare 'xt-call0-align target),
              -524288 <= o <= 524287 ? 0 (scare 'xt-call0-range o),
              x24 ((o >> 2 & 262143) << 6 | 5)))
-         (kind = 'abs32) (le32 (target + aux))
+         'abs32 (le32 (target + aux))
          ; l32r counts words back from its own word, rounded up: aux is its register
-         (kind = 'l32r)
+         'l32r
          (target - ((site + 3) >> 2 << 2) @ o
             (0 = target & 3 ? 0 (scare 'xt-l32r-align target),
              -262144 <= o < 0 ? 0 (scare 'xt-l32r-range o),
@@ -238,11 +238,11 @@
          (scare 'badfix kind))
    ; a link's slot0 field: the opcode it holds says j or call0
    (xt-refix kind bs target site width)
-      (? (kind = 'slot0) (xt-refix (bs 0 & 15 = 5 ? 'call0 'j18) bs target site width)
+      (? (kind = 'slot0) (xt-refix (bs 0 & 15 @ 5 'call0 'j18) bs target site width)
          (kind = 'j18 && !(-131072 <= target - (site + 4) <= 131071)) ()
          (kind = 'call0 && !(-524288 <= target - ((site >> 2 << 2) + 4) <= 524287)) ()
          (kind = 'l32r && !(-262144 <= target - ((site + 3) >> 2 << 2) < 0)) ()
-         (xt-patch kind target site width (kind = 'l32r ? (bs 0 >> 4 & 15) 0)))
+         (xt-patch kind target site width (kind @ 'l32r (bs 0 >> 4 & 15) 0)))
 
    xt {'lower xt-lower 'patch xt-patch 'refix xt-refix 'nop '(240 32 0)}
    (defbackend 'xtensa xt))

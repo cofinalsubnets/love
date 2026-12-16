@@ -39,7 +39,7 @@
       ; ('rmw op lv rhs): `lv op= rhs` kept whole, so lv evaluates once
       (rmw 3 3)
       (post 2 2) (cond 3 3) (comma 2 2) (call 2 2) (deref 1 1) (addr 1 1) (laddr 1 1)
-      (dot 2 2) (cast 2 2) (szof 1 1) (bcp 1 1) (init 1 1) (dfield 2 2) (didx 2 2)
+      (dot 2 2) (cast 2 2) (szof 1 1) (bcp 1 1) (init 1 1) (dfield 2 2) (didx 2 2) (merge 0 0)
       (clit 2 2) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
       ; ('sexpr items value ty): gcc's ({ .. })
       (sexpr 3 3)
@@ -210,9 +210,14 @@
    ; this far down is built. a designated one-field group (`{ .k = x }`) stays inline
    (cnested? l) (any (x \ cinitv x @ ['init [(['dfield _ _] || ['didx _ _])]] 0
                                       ('init . _) 1) l)
+   ; a designator's sayings: a node of parts (('merge) first) unrolls into the C it came from,
+   ; `[k].f = v, [k].g = w`, a plain item after a chain as itself
+   (cdes x) (x @ ['dfield a _] ".\(a)" ['didx a _] "[\(charm? a ? (show a) (ce a 0))]")
+   (cparts pre v ind)
+    (v @ ('init (('merge) . ovs)) (catmap (o \ (cdes o @ () [(cinit o ind)] d (cparts (pre + d) <>>o ind))) ovs)
+         ["\(pre) = \(cinit v ind)"])
    (cinit x ind)
-    (x @ ['dfield a b] ".\(a) = \(cinit b ind)"
-         ['didx a b] "[\(charm? a ? (show a) (ce a 0))] = \(cinit b ind)"
+    (x @ (['dfield _ _] || ['didx _ _]) (sepby ", " (cparts (cdes x) <>>x ind))
          ['init l]
           (cnested? l ?
            "{\n\(join (map (i \ "\(pad (ind + 1))\(cinit i (ind + 1)),\n") l))\(pad ind)}"

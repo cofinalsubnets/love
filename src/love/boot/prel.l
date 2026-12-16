@@ -32,7 +32,10 @@
    (cuap x) (cup (cap x)) (cuup x) (cup (cup x))
 
  (cuuup x) (cup (cuup x)))
-(: (gcd a b) (? (= b 0) (? (< a 0) (- 0 a) a) (gcd b (% a b)))
+; an operand that is not an integer answers ()
+(: (gcd a b) (? (| (charm? a) (sun? a))
+                (? (| (charm? b) (sun? b))
+                   (? (= b 0) (? (< a 0) (- 0 a) a) (gcd b (% a b)))))
    (modpow b k m) (? (< k 1) 1 (: h (modpow b (// k 2) m) h2 (% (* h h) m)
                                  (? (= 0 (% k 2)) h2 (% (* h2 b) m)))))
 ; `::` defines a macro in the head layer's table, the same book a plain `:` defglobs to
@@ -144,8 +147,8 @@
    ; list above it
    (tdec i s) (? (two? (cup s)) (: r (prod (cup s)) (. (// i r) (tdec (% i r) (cup s)))) (. i ()))
    (tcell x i) (: sh (shape x) (peep x (? (two? (cup sh)) (tdec i sh) i) ()))
-   ; an object tray (atype 3) nets its elements
-   (onet x) (: n (tally x) (go i a) (? (< i n) (go (+ i 1) (+ a (net (tcell x i)))) a) (go 0 0))
+   ; an object tray (atype 3) nets its elements, and an undefined total nets 0, as netsum's
+   (onet x) (: n (tally x) (go i a) (? (< i n) (go (+ i 1) (+ a (net (tcell x i)))) (+ a 0)) (go 0 0))
    (net x) (? (tray? x) (? (= 3 (atype x)) (onet x) (asum x))
               (constellation? x) x
               (two? x) (netsum 0 x)
@@ -793,10 +796,13 @@
       (atom? >bs) (bref <bs (ns + bnd) u acc)
       (: nd (dsug <bs <>bs) (brefl >>bs ns bnd u (bref >nd (ns + bnd) u acc))))
      (map (p \ <p . bref >p 0 0 ()) prs))
-   (mkcs bx) (map (v \ v . mint 0 . v) bx)
+   (mkcs bx out) (map (v \ v . mint 0 . apo v out) bx)   ; a cell keyed and named by its old spelling
    ; a cell starts with the name's outer binding, a lexical one in out or a global bound now,
    ; read through a thunk at the cell's first read; with none it starts empty
-   (cellbinds cs out) (map (c \ <>c . (elem <c out || glob? <c ? (list cellnew (list '\ (mint 0) <c)) (list tablet 0))) cs)
+   ; a cell starts as a thunk of its outer binding, read by its old spelling when it took a fresh one:
+   ; the (fresh . old) pairs out carries beside its names
+   (apo n out) (: p (assoc n (filter two? out)) (two? p ? >p n))
+   (cellbinds cs out) (map (c \ (: o (apo <c out) (<>c . (elem o out || glob? o ? (list cellnew (list '\ (mint 0) o)) (list tablet 0))))) cs)
    ; the cell read boxfix emits: before the first pin, the outer binding, else `missing` with the
    ; binder's name. `sent` is closure-private, so no cell value poses as absence
    cellread (: sent (mint 0)
@@ -838,7 +844,7 @@
        (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
    (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
       (() == bx && atom? hs ? ()
-       (: cs (mkcs bx) ns0 (map cap prs)
+       (: cs (mkcs bx out) ns0 (map cap prs)
           (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
@@ -871,8 +877,39 @@
                   (': . boxlet (prebox f0 (ln f0 + b) d 1) b))
     (nom? <x && !(elem <x b) && macros <x) x              ; a macro form waits for c0, which boxes it in scope
     (prebox x b d 2)))
-; c0's door: out the names an enclosing binder holds, d under a lambda
-(: (boxfix fs out d) (boxlet (prebox fs (ln fs + out) d 1) out))
+; lapart: a let's names that ns holds, each a fresh one, so every binder of a fresh name is its
+; own: an inner binder of the same spelling takes another. answers (the let . (fresh . old) pairs),
+; old what a let's read before its row of that fresh name wants: its cell's thunk reads it. a name
+; inside a macro form or a pattern param, whose binders apsp cannot see, stays, and so does _, the
+; name boxfix's own rows take
+(: (apsp x n m t) (?
+    (atom? x) (x == n ? m x)
+    (<x == '\) (atom? >>x ? x                                    ; a quote
+                 (: r (lp x) (elem n <r ? (: m2 (mint 0) ('\ . map (p \ p == n ? m2 p) <r + [(apsp >r n m2 t)]))
+                                       ('\ . <r + [(apsp >r n m t)]))))
+    (<x == ':) (elem n (ln >x) ? (: m2 (mint 0) _ (pin t 0 ((m2 . m) . t 0)) (': . apspl >x n m2 t))
+                                 (': . apspl >x n m t))
+    (map (e \ apsp e n m t) x))
+   ; a let's rows, define-sugar laid out, so a row's params are a lambda's
+   (apspl bs n m t) (? (atom? bs) bs
+                       (atom? >bs) [(apsp <bs n m t)]
+                       (: nd (dsug <bs <>bs) ((<nd == n ? m <nd) . apsp >nd n m t . apspl >>bs n m t)))
+   (apocc n x) (? (two? x) (apocc n <x || apocc n >x) (x == n))
+   (apname? x) (nom? x || mint? x)
+   (apblind n x) (? (atom? x) 0
+                    (<x == '\) (atom? >>x ? 0 (: r (lp x) (!(all apname? <r) && apocc n <r || apblind n >r)))
+                    (<x == ':) (any (e \ apblind n e) >x)
+                    (nom? <x && macros <x) (apocc n x)
+                    (any (e \ apblind n e) x))
+   (lapart fs ns) (: t (pin (tablet 0) 0 ())
+                     f (foldl (bs \ n \ (: m (mint 0) _ (pin t 0 ((m . n) . t 0)) (apspl bs n m t))) fs
+                              (filter (n \ n != '_ && elem n ns && !(any (e \ apblind n e) fs)) (apuniq (ln fs))))
+                     (f . t 0))
+   (apuniq l) (foldl (a \ x \ (elem x a ? a (a + [x]))) () l))
+; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
+; from its imports by name, so under a lambda a let's name that shadows one goes apart first
+(: (boxfix fs out d) (: r (d ? (lapart fs out) (fs . ())) f1 <r o (>r + out)
+                        (boxlet (prebox f1 (ln f1 + o) d 1) o)))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;

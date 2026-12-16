@@ -72,7 +72,7 @@ done
 # -g lays line tables: each statement's line at its code, a body with a prologue its `{` at the
 # entry, an arm laid out of line its statement's, an inlined copy its function's `{`; -g0 lays
 # none, and the code is the same either way
-printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nint q(int a) { if (a)\n    return sq(a);\n  return 7; }\n' > "$ho/.dwl.c"
+printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nlong q(int a) { if (a)\n    return sq(a);\n  return a; }\n' > "$ho/.dwl.c"
 moonrun -g -c "$ho/.dwl.c" -o "$ho/.dwl.o" || fail "mooncc -g"
 [ "$(readelf -W --debug-dump=decodedline "$ho/.dwl.o" | awk '$1 ~ /\.dwl\.c$/ {print $2}' | tr '\n' ' ')" = "2 3 5 5 7 1 - " ] ||
   fail "-g's line rows are not each statement's, at its code"
@@ -321,6 +321,10 @@ done
 printf 'int g(void *);\nint f(int c, int n) { return g(c ? __builtin_alloca(n) : 0); }\n' > "$ho/.alr.c"
 moonrun -c "$ho/.alr.c" -o "$ho/.alr.o" 2> "$ho/.alr.log" && fail "an alloca under a parked operand compiled"
 grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
+# a C error lo meets says so in C's words: a case value twice, on avr where 1 << 16 is 0
+printf 'enum { A = 1 << 4, B = 1 << 16 };\nint f(int c) { switch (c) { case 0: return 1; case B: return 2; case A: return 3; } return 0; }\n' > "$ho/.dcv.c"
+moonrun -t avr -c "$ho/.dcv.c" -o "$ho/.dcv.o" 2> "$ho/.dcv.log" && fail "a duplicate case value compiled on avr"
+grep -q ': duplicate case value 0 (in f)' "$ho/.dcv.log" || fail "a duplicate case value refused without naming it"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
@@ -570,7 +574,8 @@ EOF
 moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
 nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
 nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
-# -O2 too, but not one called in a loop, one past oncebud, nor one that calls setjmp
+# -O2 too, but not one called in a loop, nor one that calls setjmp; on a short-reach target
+# (i386) not one past its oncebud either
 cat > "$ho/.once2.c" <<'EOF'
 int g(int);
 static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
@@ -584,8 +589,24 @@ EOF
 moonrun -O2 -c -o "$ho/.once2.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -O2 the once probe"
 nm "$ho/.once2.o" | grep -q ' one$' && fail "-O2: a static called once kept its own copy"
 nm "$ho/.once2.o" | grep -q ' lup$' || fail "-O2: a static called once in a loop went in whole"
-nm "$ho/.once2.o" | grep -q ' big$' || fail "-O2: a static past oncebud went in whole"
+nm "$ho/.once2.o" | grep -q ' big$' && fail "-O2: a static called once with an array kept its own copy"
+moonrun -t i386 -O2 -c -o "$ho/.once2i.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -t i386 -O2 the once probe"
+nm "$ho/.once2i.o" | grep -q ' big$' || fail "-O2 i386: a static past oncebud went in whole"
 nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
+# ..nor into a caller with a musttail return, whose jump a spliced body's cells could block
+cat > "$ho/.once3.c" <<'EOF'
+struct g;
+typedef struct g *(*vm)(struct g *);
+struct g { vm k; unsigned char *p; int n; };
+static void ks(unsigned char *o, int n) {
+	unsigned st[16] = {1, 2, 3}; unsigned char b[64];
+	for (int i = 0; i < n; i += 64) {
+		for (int j = 0; j < 64; j++) st[j & 15] = st[j & 15] * 33 + j, b[j] = (unsigned char) st[j & 15];
+		for (int j = 0; j < 64 && i + j < n; j++) o[i + j] ^= b[j]; } }
+struct g *f(struct g *g) { ks(g->p, g->n); __attribute__((musttail)) return g->k(g); }
+EOF
+moonrun -O2 -c -o "$ho/.once3.o" "$ho/.once3.c" > /dev/null 2>&1 || fail "-O2: a static called once from a musttail caller broke its jump"
+nm "$ho/.once3.o" | grep -q ' ks$' || fail "-O2: a static called once went into a musttail caller"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
@@ -937,6 +958,10 @@ printf 'typedef int *pi __attribute__((mode(SI)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a pointer, array or function declarator" || fail "a mode on a pointer was taken"
 printf 'int a __attribute__((mode(DI))), b;\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a declaration of several declarators" || fail "a mode on one of two declarators was taken"
+# a part laid over a member an expression set has nothing to fold into: it refuses (449-desigover
+# holds the parts that lay)
+printf 'struct p { int x, y; }; struct r { struct p a, b; };\nint f(struct p q) { struct r v = { .a = q, .a.y = 9 }; return v.a.x; }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a part over a member an expression set was laid"
 printf 'enum e { A = 300 } __attribute__((mode(byte)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "does not fit the enum" || fail "an enum too wide for its mode was taken"
 # -E spaces as gcc does: where the source did, or where two tokens would paste
@@ -1358,6 +1383,111 @@ moonrun -fwrapv -o "$ho/.wvl" "$ho/.wvl.c" > /dev/null 2>&1 || fail "-fwrapv com
 $cc_g -O2 -fwrapv -o "$ho/.wvlg" "$ho/.wvl.c" > /dev/null 2>&1 && "$ho/.wvlg"; b=$?
 [ $a -eq 33 ] && [ $a -eq $b ] || fail "-fwrapv: a counter past INT_MAX (ours $a gcc $b, want 33)"
 echo "mooncc: -fwrapv wraps an int's arithmetic at 32 bits in every lane, held to gcc"
+
+# a for's int counter stepping one toward a bound no wider than an int it was just held under
+# needs no re-narrow; a counter the bound does not hold (<= past a literal, a long bound, a body
+# that writes it or holds a label) still wraps, held to gcc -fwrapv
+cat > "$ho/.ivn.c" <<'EOF'
+#include <stdio.h>
+#include <limits.h>
+#define N __attribute__((noinline))
+N long up(int s) { int i; for (i = s; i < INT_MAX; i++) ; return (long) i; }
+N long down(int s) { int i; for (i = s; i > INT_MIN; i--) ; return (long) i; }
+N long byte(int s, unsigned char k) { int i; for (i = s; i < k; ++i) ; return (long) i; }
+N long le(int s) { int i, c = 0; for (i = s; i <= INT_MAX; i++) if (++c > 4) break; return (long) i; }
+N long wr(int s) { int i, c = 0; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; if (i == INT_MAX - 1) i = INT_MAX; } return (long) i; }
+N long wide(int s, long n) { int i, c = 0; for (i = s; i < n; i++) if (++c > 4) break; return (long) i; }
+N long ptr(int s) { int i, c = 0, *p = &i; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; *p = INT_MAX; } return (long) i; }
+N long lbl(int s, int j) { int i = s, c = 0; if (j) goto in; for (i = s; i < INT_MAX; i++) { in: if (++c > 4) break; } return (long) i; }
+N long lit(int s) { int i, c = 0; for (i = s; i <= 2147483646; i++) ; return (long) i; }
+N long litd(int s) { int i; for (i = s; i >= -2147483647; i--) ; return (long) i; }
+N long mir(int s) { int i, c = 0; for (i = s; 2147483647 >= i; i++) if (++c > 4) break; return (long) i; }
+int main(void) {
+  long r[] = { up(INT_MAX - 3), down(INT_MIN + 3), byte(-2, 200), le(INT_MAX - 1), wr(INT_MAX - 2),
+               wide(INT_MAX - 1, (long) INT_MAX + 3), ptr(INT_MAX - 1), lbl(INT_MAX, 1), lit(INT_MAX - 3), litd(INT_MIN + 3), mir(INT_MAX - 1) };
+  for (unsigned i = 0; i < sizeof r / sizeof *r; i++) printf("%u %ld\n", i, r[i]);
+  return 0; }
+EOF
+cat > "$ho/.ivk.c" <<'EOF'
+float a[480];
+void f(float x) { for (int i = 0; i < 480; i++) a[i] = x; }
+void g(float x) { for (int i = 479; i >= 0; --i) a[i] = x; }
+EOF
+$cc_g -O2 -fwrapv -o "$ho/.ivng" "$ho/.ivn.c" > /dev/null 2>&1 && "$ho/.ivng" > "$ho/.ivng.txt"
+for fl in -fwrapv ""; do
+  moonrun -O2 $fl -o "$ho/.ivn" "$ho/.ivn.c" > /dev/null 2>&1 || fail "counter compile $fl"
+  "$ho/.ivn" | cmp -s - "$ho/.ivng.txt" || fail "a counter the bound does not hold answers other than gcc -fwrapv's $fl"
+done
+moonrun -O2 -c -o "$ho/.ivk.o" "$ho/.ivk.c" > /dev/null 2>&1 || fail "counter compile (the held loops)"
+[ "$(objdump -d -M intel "$ho/.ivk.o" | grep -c movsxd)" = 0 ] || fail "a counter its bound holds still re-narrows"
+echo "mooncc: a for's counter re-narrows only where its bound lets it leave an int"
+# a compare of two ints, or two unsigneds, reads the low words alone and owes no re-narrow; one
+# side wider than 32 bits keeps the whole word (test/cc/443-cmp4.c holds the answers)
+cat > "$ho/.c4k.c" <<'EOF'
+int f(int a, int b, int c) { int t = a + b; return t < c; }
+unsigned u(unsigned a, unsigned b) { unsigned t = a * b; return t < a ? 7 : 9; }
+int w(int a, long b) { int t = a + 1; return t < b; }
+int l(int a, int b, int c) { long t = (long) a + b; return t > c; }
+EOF
+moonrun -O2 -c -o "$ho/.c4k.o" "$ho/.c4k.c" > /dev/null 2>&1 || fail "cmp4 compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.c4k.o" > "$ho/.c4k.txt"
+c4fn() { sed -n "/<$1>:/,/ret/p" "$ho/.c4k.txt"; }
+[ "$(c4fn f | grep -c movsxd)$(c4fn u | grep -c movsxd)" = 00 ] || fail "a compare of two ints still re-narrows"
+c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
+c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
+c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
+echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
+# a branch on a compare kept in a variable branches on the compare's flags: no set, no second
+# test where the branch was its one reader, the set alone where the answer is read again
+# (test/cc/444-setbr.c holds the answers)
+cat > "$ho/.sbk.c" <<'EOF'
+int d(int a, int b) { int t = a <= b; if (t) return 3; return 9; }
+int k(int a, int b, int *q) { int t = a == b; if (!t) *q = 5; return t; }
+EOF
+moonrun -O2 -c -o "$ho/.sbk.o" "$ho/.sbk.c" > /dev/null 2>&1 || fail "setbr compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sbk.o" > "$ho/.sbk.txt"
+sbfn() { sed -n "/<$1>:/,/ret/p" "$ho/.sbk.txt"; }
+[ "$(sbfn d | grep -c 'set\|test')" = 0 ] || fail "a branch on a kept compare sets and tests it again"
+[ "$(sbfn k | grep -c 'test')" = 0 ] || fail "a branch on a kept, re-read compare tests it again"
+echo "mooncc: a branch on a compare kept in a variable reads the compare's flags"
+
+# an int a callee takes as int goes unextended; one a long parameter takes is still widened
+# (test/cc/445-sxarg.c holds the answers)
+cat > "$ho/.sxa.c" <<'EOF'
+int f(int); long fl(long);
+int x(int a, int b) { return f(a + b); }
+long y(int a, int b) { return fl(a - b); }
+EOF
+moonrun -O2 -c -o "$ho/.sxa.o" "$ho/.sxa.c" > /dev/null 2>&1 || fail "sxarg compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sxa.o" > "$ho/.sxa.txt"
+sxfn() { sed -n "/<$1>:/,/^$/p" "$ho/.sxa.txt"; }
+[ "$(sxfn x | grep -c 'movsxd')" = 0 ] || fail "an int argument to an int parameter is sign-extended"
+[ "$(sxfn y | grep -c 'movsxd')" != 0 ] || fail "an int argument to a long parameter goes unwidened"
+echo "mooncc: an int argument the callee reads as int goes unextended"
+
+# a function, a call target or a global named like a callee-saved register (r11 is r12 inside
+# mooncc, r13 r14) is a symbol, not that register: a body keeping nothing over its call saves none
+cat > "$ho/.csn.c" <<'EOF'
+long g(long); extern long r13;
+long r11(long x) { return g(x) + r13; }
+EOF
+moonrun -O2 -c -o "$ho/.csn.o" "$ho/.csn.c" > /dev/null 2>&1 || fail "cs names compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.csn.o" | sed -n '/<r11>:/,/^$/p' | tail -n +2 | grep -qE 'r1[2-5]' && fail "a symbol named like a callee-saved register was saved"
+echo "mooncc: a symbol named like a register saves no register"
+
+# a file-scope long double from int, float, double and long double constants, and a double and a
+# float from long double ones: each image byte for byte clang's (x87 on x64 and i386, binary128
+# on a64 and rv64), trailing padding aside
+printf 'double f = 31.1L; float h = 0.1L;\nlong double a = 31.1, b = 2.5f, c = -7, d = 0.1L, e = 1.0 / 3;\n' > "$ho/.ldi.c"
+ldi() { objdump -s -j .data "$1" | sed -n '5,$p' | cut -c7-41 | tr -d ' \n' | sed -E 's/(00)*$//'; }
+if command -v clang > /dev/null 2>&1; then
+  for t in x64:x86_64 i386:i386 a64:aarch64 rv64:riscv64; do
+    moonrun -t ${t%%:*} -c -o "$ho/.ldi.o" "$ho/.ldi.c" || fail "long double globals compile on ${t%%:*}"
+    clang --target=${t#*:}-linux-gnu -c -o "$ho/.ldi-c.o" "$ho/.ldi.c" 2> /dev/null || continue
+    [ "$(ldi "$ho/.ldi.o")" = "$(ldi "$ho/.ldi-c.o")" ] || fail "long double globals on ${t%%:*} are not clang's: $(ldi "$ho/.ldi.o")"
+  done
+  echo "mooncc: long double constants at file scope are laid as clang lays them"
+fi
 
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
@@ -2594,6 +2724,21 @@ for s in "R rotbl" "R romsg" "B mutp" "D fnp" "D wtbl" "B rozero"; do
   grep -q " $s\$" "$ho/.ro.nm" \
     || fail "const lane: '$s' is not where it belongs ($(grep " ${s#* }\$" "$ho/.ro.nm"))"
 done
+# a block-scope static const lays as a file-scope one: .data holds the writable table alone
+cat > "$ho/.rob.c" <<'EOF'
+long bs(int i){ static const long t[4][2] = {{3,5},{7,9},{11,13},{15,17}};
+                static const char m[] = "ro"; static volatile const int v = 4;
+                static long w[2] = {1,2};
+                return t[i][1] + m[0] + v + w[0]++; }
+EOF
+printf 'long bs(int);int main(){ return (int)(bs(1) + bs(3) - 200); }\n' > "$ho/.robm.c"
+secsz() { readelf -SW "$1" | awk -v n="$2" '{sub(/^ *\[ *[0-9]+\] */,"")} $1 == n {print $5}'; }
+moonrun -fno-pie -c "$ho/.rob.c" -o "$ho/.rob.o" > /dev/null 2>&1 || fail "mooncc block-static const compile"
+[ "$(secsz "$ho/.rob.o" .data)" = 000010 ] \
+  || fail "a block-scope static const is in .data (.data is $(secsz "$ho/.rob.o" .data) bytes, want 000010: w alone)"
+moonrun "$ho/.robm.c" "$ho/.rob.o" -o "$ho/.robx" > /dev/null 2>&1 || fail "mooncc block-static const link"
+"$ho/.robx"; a=$?
+[ $a -eq 65 ] || fail "block-static const semantics (got $a want 65 = 128 + 137 - 200)"
 
 echo "mooncc: cc (laws + a $(ls test/cc/*.c | wc -l)-program gcc battery + interop + our own linker) ok"
 

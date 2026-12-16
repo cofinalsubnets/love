@@ -198,7 +198,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
   M[6].x = ZeroPoint;   // help: () until the first (hear f)
   M[7].x = ZeroPoint;   // stdio: () until the first (wear l)
   g->tasks = tagthread(M, 8);
-  g->parked = NULL;
+  g->parked = NULL, g->flags = 0;
   // book[zero] = macro: the macro table has no field of its own
   g = push(g, 1, zero);
   g = mapput(g);                     // -> sp[0] = book
@@ -296,6 +296,7 @@ int love_once(void) {
 
 // a new core's budget: a seat that knows its ram says so before it wakes or bakes
 uintptr_t love_budget_boot = love_budget;
+uintptr_t love_g2_room = callout_room * sizeof(word);
 struct g *ini(void) {
  if (!love_once()) return encode(NULL, status_scare);
  uintptr_t const len0 = love_minor0;

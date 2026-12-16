@@ -34,7 +34,7 @@
                          (q && s i = 92) (go (i + 2) st q acc)
                          (s i = 34) (go (i + 1) st !q acc)
                          (!q && s i = 47 && i + 1 < n && s (i + 1) = 42)
-                          (cend (i + 2) @ e (go e e q (" " + string (filter (c \ c = 10) (chars (snip s i e))) . snip s st i . acc)))
+                          (cend (i + 2) @ e (go e e q (" " + string (filter (= 10) (chars (snip s i e))) . snip s st i . acc)))
                          (go (i + 1) st q acc))
       (go 0 0 0 ()))
    (gsplit s c) (#s @ n
@@ -45,8 +45,8 @@
                              (map (ln \ (gcut2 ln 47 @ a (hash? ? (gcut a 35) a))) (gsplit (gdecom src) 10)))
    (glabel n k) (name ("l" + show n + "." + show k))
    (glocal toks lc)                                 ; (lref n d) -> (sym), the count tablet updated by defs
-    (toks @ (('num n) ('ch 58)) (1 + peep lc n 0 @ k (pin lc n k, [['sym (show (glabel n k))] '(ch 58)]))
-          (map (t \ (t @ ('lref n d) ['sym (show (glabel n (d = 102 ? (1 + peep lc n 0) (peep lc n 0))))] t)) toks))
+    (toks @ [['num n] ['ch 58]] (1 + peep lc n 0 @ k (pin lc n k, [['sym (show (glabel n k))] '(ch 58)]))
+          (map (t \ (t @ ['lref n d] ['sym (show (glabel n (d @ 102 (1 + peep lc n 0) (peep lc n 0))))] t)) toks))
    ;; the operand runs: top-level commas split, parens and brackets nest
    (gops toks) (: (go l d cur acc)
                    (atom? l ? (rev (two? cur ? (rev cur . acc) acc))
@@ -57,13 +57,12 @@
                             (go >l d (t . cur) acc))))
                   (go toks 0 () ()))
    ;; a line is a label (`name:`) or a mnemonic and its operand runs
-   (gline toks) (atom? toks ? ()
-                   (toks @ (('sym s) ('ch 58)) ['label (name s)]
-                           (('sym s) . rest) ['ins (name s) (gops rest)]
-                           (scare 'gas-line toks)))
+   (gline toks) (toks @ [['sym s] ['ch 58]] ['label (name s)]
+                        (['sym s] . rest) ['ins (name s) (gops rest)]
+                        (_ . _) (scare 'gas-line toks))
 
    ;; the register files, dialect name -> neutral (and back)
-   (gtab rows) (tablet 0 @ t (foldl (\ _ p (pin t <p <>p)) 0 rows, t))
+   (gtab rows) (foldl (\ t p (pin t <p <>p)) {} rows)
    (ghas? t k) (nom? (t k))                ; a symbol-valued row is there
    gx-rows '((r0 "rax" "eax" "ax" "al") (r1 "rcx" "ecx" "cx" "cl") (r2 "rdx" "edx" "dx" "dl")
               (r3 "rbx" "ebx" "bx" "bl") (sp "rsp" "esp" "sp" "spl") (r4 "rbp" "ebp" "bp" "bpl")
@@ -71,12 +70,7 @@
               (r7 "r8" "r8d" "r8w" "r8b") (r8 "r9" "r9d" "r9w" "r9b") (r9 "r10" "r10d" "r10w" "r10b")
               (r10 "r11" "r11d" "r11w" "r11b") (r11 "r12" "r12d" "r12w" "r12b")
               (r12 "r13" "r13d" "r13w" "r13b") (r13 "r14" "r14d" "r14w" "r14b") (r14 "r15" "r15d" "r15w" "r15b"))
-   gx-regs (: t {}                           ; name -> (rN w)
-                (foldl (\ _ row (<row @ r
-                                   (pin t (name (row 1)) [r 8], pin t (name (row 2)) [r 4],
-                                    pin t (name (row 3)) [r 2], pin t (name (row 4)) [r 1], 0)))
-                       0 gx-rows,
-                 t))
+   gx-regs (foldl (\ t row (<row @ r (pins t (name (row 1)) [r 8] (name (row 2)) [r 4] (name (row 3)) [r 2] (name (row 4)) [r 1]))) {} gx-rows)
    gx-names (gtab (map (row \ [<row >row]) gx-rows))   ; rN -> (q l w b)
    (gx-cr s) (#s = 3 && s 0 = 99 && s 1 = 114 && digit? (s 2) ? ['cr (s 2 - 48)] ())
    a64-names (tablet 0 @ t
@@ -85,26 +79,26 @@
                  t))
    ; gcc's and clang's other names for x0..x30, which a register variable or clobber may
    ; spell (asm("r0")); asm text keeps llvm-mc's
-   a64-ccnames (tablet 0 @ t
+   a64-ccnames ({} @ t
                   (foldl (\ _ i (pin t (name ("r" + show i)) (a64-names (name ("x" + show i))))) 0 ^31,
                    t))
    rv-names (gtab '((zero zr) (x0 zr) (ra lr) (sp sp) (s0 fp) (fp fp) (s1 r15)
                     (a0 r0) (a1 r1) (a2 r2) (a3 r3) (a4 r4) (a5 r5) (a6 r6) (a7 r7)
                     (t0 r8) (t1 r9) (t2 r10) (t3 r11) (t4 r12) (s2 r13) (s3 r14)
-                    (s4 r19) (s5 r20) (s6 r21) (s7 r22) (s8 r23) (s9 r24) (s10 r25) (s11 r26)))
+                    (s4 r19) (s5 r20) (s6 r21) (s7 r22) (s8 r23) (s9 r24) (s10 r25) (s11 r26)
+                    (gp gp) (tp tp) (t5 t5) (t6 t6)))
    rv-back (gtab '((zr zero) (lr ra) (sp sp) (fp s0) (r15 s1)
                    (r0 a0) (r1 a1) (r2 a2) (r3 a3) (r4 a4) (r5 a5) (r6 a6) (r7 a7)
                    (r8 t0) (r9 t1) (r10 t2) (r11 t3) (r12 t4) (r13 s2) (r14 s3)
                    (r19 s4) (r20 s5) (r21 s6) (r22 s7) (r23 s8) (r24 s9) (r25 s10) (r26 s11)))
-   t32-names (tablet 0 @ t
+   t32-names ({} @ t
                 (foldl (\ _ i (pin t (name ("r" + show i)) (name ("r" + show i)))) 0 ^13,
-                 pin t 'sp 'sp, pin t 'lr 'lr, pin t 'pc 'pc,
-                 t))
-   (gx86? tgt) (elem tgt '(x64 i386 i386m16))   ; AT&T: the x64 lane, i386 through gx-w32
+                 pins t 'sp 'sp 'lr 'lr 'pc 'pc))
+   (gx86? tgt) (hf tgt 'md > 0)                 ; AT&T: the x64 lane, i386 through gx-w32
    ; a line `name = expr`: an identifier, one `=` (not `==`), something after it
    (gf-eqset? t) (: e (xa-idx t 61)
                     (0 < e && e + 1 < #t && t (e + 1) != 61 && gf-ident? (xa-trim (snip t 0 e))))
-   (g32? tgt) (elem tgt '(i386 i386m16))
+   (g32? tgt) (0 < hf tgt 'md < 64)
 
    ;; the dialect's spelling of the neutral file, for operand substitution. `mod` is GNU's
    ;; modifier letter (x64 b/w/k/q, a64 w/x) or 0.
@@ -117,7 +111,7 @@
        (tgt = 'a64)
         (: k (r @ 'sp "sp" 'fp "29" 'lr "30" (snip (show r) 1 #(show r)))
            w9 (mod @ 119 4 120 8 w)
-           (r = 'sp ? "sp" ((w9 <= 4 ? "w" "x") + k)))
+           (r @ 'sp "sp" ((w9 <= 4 ? "w" "x") + k)))
        (grv? tgt) (peep rv-back r () @ s (!s ? (scare 'gas-reg r) (show s)))
        (show r))
    (gas-imm tgt n mod) (: t (charm? n || sun? n ? (show n) n) ; n a number, or a "sym+k" text
@@ -127,8 +121,8 @@
                       ("[" + gas-reg tgt r 8 0 + "]"))
    (gas-regname tgt s)                              ; gas's own `%rdx` names the register too
     (name (s @ ("%" + r) r s) @ k
-       (? (tgt = 'x64) (peep gx-regs k () @ e (two? e ? <e))
-          (g32? tgt) (peep gx-regs k () @ e (two? e && <>e < 8 && elem <e '(r0 r1 r2 r3 sp r4 r5 r6) ? <e))
+       (? (tgt = 'x64) (gx-regs k @ (e . _) e)
+          (g32? tgt) (gx-regs k @ e (two? e && <>e < 8 && elem <e '(r0 r1 r2 r3 sp r4 r5 r6) ? <e))
           (tgt = 'a64) (peep a64-names k (a64-ccnames k))
           (grv? tgt) (rv-names k)
           (t32-names k)))
@@ -211,7 +205,7 @@
        ab (? (<o = 'lbl) <>o (<o = 'mem && o 1 < 0 && o 2 < 0) (o 4) ())
        (? (<o = 'mem && o 1 >= 0)
            (: fs (gx-ins m w0 (map (x \ (<x = 'seg ? <>>x x)) ops))
-              (#fs = 1 ? [['seg sg] <fs] (scare 'gas-x64-seg ops)))
+              (#fs @ 1 [['seg sg] <fs] (scare 'gas-x64-seg ops)))
           (m = 'mov && i = 1 && <(ops 0) = 'rg && (nom? ab || charm? ab))
            (gx-r (ops 0) @ x
               [(nom? ab ? ['lia x ab] ['li x ab]) ['seg sg] [(gx-lop w) x x 0]])
@@ -231,15 +225,15 @@
           (m = 'movnti) (gx-mref d @ bm [['movntim (w0 > 0 ? w0 (s 2)) <bm <>bm (gx-r s)]])
           (two? (gx-ext m))
            (: e (gx-ext m) x (gx-r d)
-              (? (<s = 'rg) [['mov x (gx-r s)] [<e x]]
-                 (<s = 'mem) (gx-mem s @ bm [[<>e x <bm <>bm]])
-                 (scare 'gas-x64-operand s)))
+              (<s @ 'rg [['mov x (gx-r s)] [<e x]]
+                    'mem (gx-mem s @ bm [[<>e x <bm <>bm]])
+                    (scare 'gas-x64-operand s)))
           (ghas? gx-cc m) [['br (gx-cc m) <>d]]
           (k = 1 && nom? (gx-setcc m)) [['set1 (gx-setcc m) (gx-r d)]]
           ; the descriptor tables at a width: lgdtl in a 16-bit segment takes 66, the whole 32-bit base
           (elem m '(lgdtl lidtl sgdtl sidtl lgdtw lidtw sgdtw sidtw))
            (: t (show m) st (snip t 0 4)
-              (gx-mem d @ bm [['mdig [15 1] (st @ "sgdt" 0 "sidt" 1 "lgdt" 2 3) (t 4 = 119 ? 2 4) <bm <>bm]]))
+              (gx-mem d @ bm [['mdig [15 1] (st @ "sgdt" 0 "sidt" 1 "lgdt" 2 3) (t 4 @ 119 2 4) <bm <>bm]]))
           ; a segment register pushed or popped, at the suffix's width (i386's; the 64-bit map
           ; keeps fs and gs alone)
           (elem m '(push pop) && <d = 'sr) [[(m @ 'push 'pushseg 'popseg) <>d (w0 > 0 ? w0 4)]]
@@ -251,8 +245,8 @@
           ; an indirect branch through a register, or through memory (FF /4, FF /2)
           (elem m '(jmp call))
            (? (<d = 'lbl) [[m <>d]]
-              (<d = 'ind && <(<>d) = 'rg) [[(m = 'jmp ? 'jmpr 'callr) (gx-r <>d)]]
-              (<d = 'ind) (gx-mref <>d @ bm [['mdig [255] (m = 'jmp ? 4 2) 4 <bm <>bm]])
+              (<d = 'ind && <(<>d) = 'rg) [[(m @ 'jmp 'jmpr 'callr) (gx-r <>d)]]
+              (<d = 'ind) (gx-mref <>d @ bm [['mdig [255] (m @ 'jmp 4 2) 4 <bm <>bm]])
               (scare 'gas-x64-operand ops))
           (m = 'int) [['int (gx-imm d)]]
           (elem m gx-mem2) (gx-mem d @ bm [[m <bm <>bm]])
@@ -316,9 +310,9 @@
            (gx-mref s @ bm [['alurm m (w0 > 0 ? w0 (d 2)) (gx-r d) <bm <>bm]])
           ; add and subtract with the carry, a register at the far end (`sbb %0,%0`)
           (elem m '(adc sbb))
-           (<d = 'rg ? [['carry m (w0 > 0 ? w0 (d 2)) (gx-r d) (gx-rv s)]] (scare 'gas-x64-operand ops))
+           (<d @ 'rg [['carry m (w0 > 0 ? w0 (d 2)) (gx-r d) (gx-rv s)]] (scare 'gas-x64-operand ops))
           (elem m gx-alu)
-           (k = 3 ? [['imul (gx-r d) (gx-r s) (gx-imm (ops 2))]]
+           (k @ 3 [['imul (gx-r d) (gx-r s) (gx-imm (ops 2))]]
               (: x (gx-r d) v (gx-rv s)
                  ([[m x x v]] + (m = 'xor && v = x ? () (gx-zx x w)))))
           (m = 'cmp) [['cmp (gx-r d) (gx-rv s)]]
@@ -339,8 +333,8 @@
     (: lc {}
        (lref s) (: t (show s) n #t c (t (n - 1))                  ; "1f" / "1b" -> (n . dir), else ()
                    (n > 1 && (c = 102 || c = 98) && xa-allof? (snip t 0 (n - 1)) digit? 0 ?
-                      ((xa-num (snip t 0 (n - 1))) . c) ()))
-       (ref s) (lref s @ r (!(two? r) ? s (glabel <r (>r = 102 ? (1 + peep lc <r 0) (peep lc <r 0)))))
+                      (xa-num (snip t 0 (n - 1)) . c) ()))
+       (ref s) (lref s @ r (!(two? r) ? s (glabel <r (>r @ 102 (1 + peep lc <r 0) (peep lc <r 0)))))
        ; an immediate past its width's range, as the assembler wraps it
        (wrap w o) (: f (1 << 8 * w) v <>o (atom? v && !(nom? v) && elem w [1 2 4] && (v < 0 - (f // 2) || f <= v) ? ['im (as-sx w v)] o))
        (fix w o) (<o @ 'lbl ['lbl (ref <>o)] 'rip ['rip (ref <>o) <>>o] 'ims ['ims (ref <>o)] 'im (wrap w o) o)
@@ -361,9 +355,9 @@
    ; fix, so an operand naming a symbol the template refuses stays refused
    (gx-plain? o) (? (atom? o) 1 (elem <o '(lbl rip ims seg)) 0 (<o = 'mem) (#o < 6) (<o = 'ind) (gx-plain? <>o) 1)
    (gx-text src)
-    (catmap (it \ (<it = 'op ? (trap gx-item it (\ a b (a = 'gas-x64-op || a = 'gas-x64-operand && all gx-plain? (it 3)
-                                                       ? (trap (i \ [['raw (as-instr i)]]) it (\ _ _ (scare a b)))
-                                                       (scare a b))))
+    (catmap (it \ (<it @ 'op (trap gx-item it (\ a b (a = 'gas-x64-op || a = 'gas-x64-operand && all gx-plain? (it 3)
+                                                     ? (trap (i \ [['raw (as-instr i)]]) it (\ _ _ (scare a b)))
+                                                     (scare a b))))
                      (gx-item it)))
             (gx-locals (att-read src)))
    ;; the x64 lane's forms at i386's word: 4 bytes is the whole register, so the 32-bit forms
@@ -387,9 +381,9 @@
    ;; ..i386's: the template lane at i386's word (gx-w32), and where it has no row, as-instrm's bytes
    ;; at the segment's own width (lcallw in a 16-bit one)
    (gx-text32 tgt src)
-    (catmap (it \ (<it = 'op ? (trap (i \ gx-w32 (gx-item i)) it
-                                   (\ a b (trap (i \ [['raw (as-instrm (gx-md tgt) i)]]) it
-                                             (\ _ _ (a = 'gas-x64-op ? (scare 'gas-i386-op b) (scare a b))))))
+    (catmap (it \ (<it @ 'op (trap (i \ gx-w32 (gx-item i)) it
+                                 (\ a b (trap (i \ [['raw (as-instrm (gx-md tgt) i)]]) it
+                                           (\ _ _ (a = 'gas-x64-op ? (scare 'gas-i386-op b) (scare a b))))))
                      (gx-w32 (gx-item it))))
             (gx-locals (att-read src)))
    ;; ..and a file-scope run (an assembly source's): encoded exactly by as-instrm -- the width it says,
@@ -398,15 +392,25 @@
    (gx-exact src) (gx-exactm 64 'x64 src)
    ;; ..in a segment of md bits (.code16/.code32/.code64): as-instrm at that mode; the template lane
    ;; takes over only in the object's own mode, whose backend lays it
-   (gx-md tgt) (tgt @ 'i386 32 'i386m16 16 64)
+   (gx-md tgt) (hf tgt 'md @ 0 64 m m)
    ;; a jmp or jcc to a plain label: a 'jx, short until settle grows it, as gas relaxes --
    ;; [it label short-op long-size size site md]; the site is flush's to name
    (gx-jx md tgt it)
     (: m (it 1) os (it 3) r (md = 16 ? 3 5)
-       (? ((it 2) != 0 || #os != 1 || <(os 0) != 'lbl || !(nom? <>(os 0))) ()
+       (? (it 2 != 0 || #os != 1 || <(os 0) != 'lbl || !(nom? <>(os 0))) ()
           (m = 'jmp) ['jx it <>(os 0) 235 r 2 () md]
           (ghas? gx-cc m) ['jx it <>(os 0) (x86-jcc (gx-cc m) - 16) (r + 1) 2 () md]
           ()))
+   ; .code16gcc: the stack's ops and calls with no suffix are 32-bit, as gcc's code needs
+   gx-g16ops '(call ret lret leave lcall pushf popf pusha popa)
+   (gx16g on its)
+    (? !on its
+       (map (it \ (it @ ['op m 0 os] (? (elem m gx-g16ops) ['op (intern (show m + "l")) 0 os]
+                                         (elem m '(push pop) && !(any (o \ <o = 'rg) os)) ['op m 4 os]
+                                         it)
+                     ['op ('push || 'pop) 8 os] (any (o \ <o = 'rg) os ? it ['op (it 1) 4 os])
+                     _ it))
+            its))
    ; a lone lock sits after the next instruction's segment and size prefixes
    (gx-lockin bs) (two? bs && elem <bs '(38 46 54 62 100 101 102 103) ? (<bs . gx-lockin >bs) (240 . bs))
    (gx-lock fs)
@@ -445,29 +449,29 @@
     (: i (<ps @ (('sym m)) (ga-reg m) ())
        ex (two? >ps ? <>ps ())
        o (ex @ (('sym e) . _) (ga-exts (name e)) (atom? ex ? 3 ()))
-       s (ex @ (('sym _) . ('ch 35) . v) (gimm v) -1)
+       s (ex @ (('sym _) . ('ch 35) . v) (gimm v) (('sym _) . (v && two? v)) (gimm v) -1)   ; `sxtw #3` or gcc's `sxtw 3`
        (#ps > 2 || !(charm? o) || <>>i != (o & 1 ? 8 4) ? (scare 'gas-a64-operand toks)
           ['memx b <>i o s]))
    (ga-opnd toks)
-    (toks @ (('sym ".") . rest) ['dot (two? rest ? (gimm rest) 0)]   ; `.`, `.+k`: this instruction's own place
-            (('ch 35) . ('ch 58) . rest) (ga-opnd >toks)
-            (('ch 58) . ('sym g) . ('ch 58) . rest) ['grp (name g) rest]   ; :abs_g1_s:val, one 16-bit group
-            (('ch 35) . rest) ['imm (gimm rest)]
-            (('num _) . _) ['imm (gimm toks)]
-            (('ch 40) . _) ['imm (gimm toks)]
-            (('ch 45) . _) ['imm (gimm toks)]
-            (('sym s)) (ga-reg s @ r (two? r || nom? r ? r ['sym (name s)]))
-            (('ch 91) ('sym b) ('ch 93)) (ga-reg b @ ('reg x 8) ['mem x 0] _ (scare 'gas-a64-operand toks))
-            (('ch 91) ('sym b) ('ch 93) ('ch 33)) (ga-reg b @ r (two? r ? ['wbm <>r <>>r] (scare 'gas-a64-operand toks)))
-            (('sym b) ('ch 33)) (ga-reg b @ r (two? r ? ['wbr <>r <>>r] (scare 'gas-a64-operand toks)))
-            (('sym s) ('ch 91) ('num i) ('ch 93)) ['vel (name s) i]     ; vN.<T>[i], one vector lane
-            (('ch 123) . rest) ['vlist rest]                          ; { vA.T, vB.T } or { vA.T - vB.T }
-            (('sym s) . rest)                                       ; `lsr #3`, `lsr 3`, `sxtw #2`: a shift or extend
-             (peep ga-shx (name s) () @ k (? (charm? k) ['shx k (rest @ (('ch 35) . v) (gimm v) _ (gimm rest))]
-                                             (elem <rest '((ch 43) (ch 45))) ['symk (name s) (gimm rest)]   ; sym+k
-                                             (name s = 'msl) ['msl (rest @ (('ch 35) . v) (gimm v) _ (gimm rest))]   ; movi's ones-shift
-                                             (scare 'gas-a64-operand toks)))
-            (('ch 91) . ('sym b) . ('ch 44) . rest)
+    (toks @ (['sym "."] . rest) ['dot (two? rest ? (gimm rest) 0)]   ; `.`, `.+k`: this instruction's own place
+            (['ch 35] . ['ch 58] . rest) (ga-opnd >toks)
+            (['ch 58] . ['sym g] . ['ch 58] . rest) ['grp (name g) rest]   ; :abs_g1_s:val, one 16-bit group
+            (['ch 35] . rest) ['imm (gimm rest)]
+            (['num _] . _) ['imm (gimm toks)]
+            (['ch 40] . _) ['imm (gimm toks)]
+            (['ch 45] . _) ['imm (gimm toks)]
+            [['sym s]] (ga-reg s @ r (two? r || nom? r ? r ['sym (name s)]))
+            [['ch 91] ['sym b] ['ch 93]] (ga-reg b @ ('reg x 8) ['mem x 0] _ (scare 'gas-a64-operand toks))
+            [['ch 91] ['sym b] ['ch 93] ['ch 33]] (ga-reg b @ r (two? r ? ['wbm <>r <>>r] (scare 'gas-a64-operand toks)))
+            [['sym b] ['ch 33]] (ga-reg b @ r (two? r ? ['wbr <>r <>>r] (scare 'gas-a64-operand toks)))
+            [['sym s] ['ch 91] ['num i] ['ch 93]] ['vel (name s) i]     ; vN.<T>[i], one vector lane
+            (['ch 123] . rest) ['vlist rest]                          ; { vA.T, vB.T } or { vA.T - vB.T }
+            (['sym s] . rest)                                       ; `lsr #3`, `lsr 3`, `sxtw #2`: a shift or extend
+             (ga-shx (name s) @ k (? (charm? k) ['shx k (rest @ (('ch 35) . v) (gimm v) _ (gimm rest))]
+                                     (elem <rest '((ch 43) (ch 45))) ['symk (name s) (gimm rest)]   ; sym+k
+                                     (name s = 'msl) ['msl (rest @ (('ch 35) . v) (gimm v) _ (gimm rest))]   ; movi's ones-shift
+                                     (scare 'gas-a64-operand toks)))
+            (['ch 91] . ['sym b] . ['ch 44] . rest)
              (: wb (two? rest && <(rev rest) = '(ch 33))            ; `]!`, pre-indexed
                 body (wb ? (rev >(rev rest)) rest)
                 r (ga-reg b) n #body
@@ -479,20 +483,20 @@
                          (ga-opnd <ps @ ('grp g ts) (wb ? (scare 'gas-a64-operand toks) ['meml <>r g ts])   ; [b, :lo12:sym]
                                         o [(wb ? 'memw 'mem) <>r <>o])))))
             (scare 'gas-a64-operand toks))
-   (ga-r o) (o @ ('reg x _) x (scare 'gas-a64-register o))
-   (ga-rw o) (o @ ('reg x w) [x w] (scare 'gas-a64-register o))
-   (ga-v o) (o @ ('imm n) (s64 n) ('reg x _) x (scare 'gas-a64-operand o))   ; a register or an immediate, a u64 pattern signed
+   (ga-r o) (o @ ['reg x _] x (scare 'gas-a64-register o))
+   (ga-rw o) (o @ ['reg x w] [x w] (scare 'gas-a64-register o))
+   (ga-v o) (o @ ['imm n] (s64 n) ['reg x _] x (scare 'gas-a64-operand o))   ; a register or an immediate, a u64 pattern signed
    ;; a system register moves through an x register or xzr, never sp or a w
-   (ga-xt m os i) ((os i) @ ('reg r 8) (r != 'sp ? r (scare 'gas-a64-operand [m os])) _ (scare 'gas-a64-operand [m os]))
+   (ga-xt m os i) (os i @ ['reg r 8] (r != 'sp ? r (scare 'gas-a64-operand [m os])) _ (scare 'gas-a64-operand [m os]))
    (ga-hw r) (r @ 'sp 31 'zr 31 'fp 29 'lr 30 (xa-num (snip (show r) 1 #(show r))))
    (ga-raw w) [['raw (le32 w)]]
    ;; a branch to `.+k` is its own pc-relative word, no label: k in words, n bits wide
-   (ga-dot o) (o @ ('dot k) k ())
+   (ga-dot o) (o @ ['dot k] k ())
    (ga-off k n) (: q (k // 4) h (1 << (n - 1))
                    (? (k % 4 != 0 || q < 0 - h || q >= h) (scare 'gas-a64-branch k) (q & ((1 << n) - 1))))
    ;; 4 when an op's registers are all W, 8 when all X; a mix is no instruction
-   (ga-wide os) (: ws (filter (w \ w > 0) (map (o \ o @ ('reg _ w) w 0) os))
-                   (? (all (w \ w = 4) ws) (two? ws ? 4 8) (all (w \ w = 8) ws) 8 (scare 'gas-a64-width os)))
+   (ga-wide os) (: ws (filter (w \ w > 0) (map (o \ o @ ['reg _ w] w 0) os))
+                   (? (all (= 4) ws) (two? ws ? 4 8) (all (= 8) ws) 8 (scare 'gas-a64-width os)))
    ga-cc (gtab '((eq eq) (ne ne) (cs ae) (hs ae) (cc below) (lo below) (mi s) (pl ns)
                  (vs vs) (vc vc) (hi above) (ls be) (ge ge) (lt lt) (gt gt) (le le)))
    ga-nils (gtab '((nop nop) (wfi wfi) (wfe wfe) (isb isb) (eret eret) (ret ret)))
@@ -516,20 +520,20 @@
     (: u (u64 v % (1 << z))
        e ((: (el e) (: h (e // 2) m ((1 << h) - 1) (h >= 2 && u & m = (u >> h & m) ? (el h) e))) z)
        m ((1 << e) - 1) x (u & m)
-       s (net (map (k \ x >> k & 1) ^e))
+       s +(map (k \ x >> k & 1) ^e)
        (ror y r) ((y >> r | y << (e - r)) & m)
        r (filter (r \ ror ((1 << s) - 1) r = x) ^e)
        (x = 0 || x = m || atom? r ? ()
-          ((e = 64 ? 1 0) << 22 | <r << 16 | (((63 ^ (2 * e - 1)) & 63) | (s - 1)) << 10)))
+          ((e = 64) << 22 | <r << 16 | (((63 ^ (2 * e - 1)) & 63) | (s - 1)) << 10)))
    (ga-wimm z m d n v)                              ; the immediate word at width z
     (? (nom? (ga-flip m))
-        (: f (v < 0 ? (ga-flip m) m) u (v < 0 ? (0 - v) v) b ((z = 64 ? 0x80000000 0) | <>(ga-walu f))
+        (: f (v < 0 ? (ga-flip m) m) u (v < 0 ? -v v) b ((z @ 64 0x80000000 0) | <>(ga-walu f))
            (? (n = 31 || d = 31 && elem m '(add sub)) (scare 'gas-a64-operand [m v])   ; 31 would be wsp
               (u <= 4095) (b | u << 10 | n << 5 | d)
               (u % 4096 = 0 && u >> 12 <= 4095) (b | 1 << 22 | (u >> 12) << 10 | n << 5 | d)
               (scare 'imm12-range v)))
        (ga-bm v z @ f (!(charm? f) || d = 31 && m != 'ands ? (scare 'a64-bitmask-imm v)
-                         ((z = 64 ? 0x80000000 0) | <>(ga-walu m) | f | n << 5 | d))))
+                         ((z @ 64 0x80000000 0) | <>(ga-walu m) | f | n << 5 | d))))
    ;; mov rD, #v in one word as gas picks it -- movz, movn, else an orr bitmask -- or ()
    (ga-movi z d v)
     (: top ((1 << z) - 1) u (u64 v % (1 << z)) n (u ^ top) sf (z = 64 ? 0x80000000 0)
@@ -538,7 +542,7 @@
        (? (#(lanes u) <= 1) (wide 0x52800000 u (lanes u))
           (#(lanes n) <= 1) (wide 0x12800000 n (lanes n))
           (ga-bm u z @ f (charm? f ? (sf | 0x320003E0 | f | d) ()))))
-   (ga-sp? o) (o @ ('reg x _) (x = 'sp) 0)
+   (ga-sp? o) (o @ ['reg x _] (x = 'sp) 0)
    (ga-irimm? m v) (nom? (ga-flip m) ? (-4095 <= v <= 4095) (charm? (ga-bm v 64)))   ; the IR lays it in one word
    (ga-dp m os z)                                   ; a data op laid as its own word, z bits wide
     (: k #os (r i) (ga-hw (ga-r (os i))) sf (z = 64 ? 0x80000000 0) top (z - 1)
@@ -547,14 +551,14 @@
           (m = 'neg) (ga-raw (sf | 0x4B0003E0 | r 1 << 16 | r 0))
           (m = 'mvn) (ga-raw (sf | 0x2A2003E0 | r 1 << 16 | r 0))
           (elem m '(cmp tst))
-           (: op (m = 'cmp ? 'subs 'ands)
-              ((os 1) @ ('imm v) (ga-raw (ga-wimm z op 31 (r 0) v))
-                        (ga-raw (<(ga-walu op) | r 1 << 16 | r 0 << 5 | 31))))
+           (: op (m @ 'cmp 'subs 'ands)
+              (os 1 @ ('imm v) (ga-raw (ga-wimm z op 31 (r 0) v))
+                      (ga-raw (<(ga-walu op) | r 1 << 16 | r 0 << 5 | 31))))
           (k != 3) (scare 'gas-a64-operand os)
           (two? (ga-walu m))
-           ((os 2) @ ('imm v) (ga-raw (ga-wimm z m (r 0) (r 1) v))
-                     (ga-raw (<(ga-walu m) | r 2 << 16 | r 1 << 5 | r 0)))
-          ((os 2) @ ('imm s)                       ; the shifts: a bitfield move by an immediate
+           (os 2 @ ['imm v] (ga-raw (ga-wimm z m (r 0) (r 1) v))
+                    (ga-raw (<(ga-walu m) | r 2 << 16 | r 1 << 5 | r 0)))
+          (os 2 @ ['imm s]                       ; the shifts: a bitfield move by an immediate
              (s < 0 || s > top ? (scare 'gas-a64-operand os)
                 (ga-raw ((m @ 'lsl (0x53000000 | ((z - s) % z) << 16 | (top - s) << 10)
                               'lsr (0x53000000 | s << 16 | top << 10)
@@ -571,7 +575,7 @@
            'smulh [0x9B400000 3] 'umulh [0x9BC00000 3]}
    (ga-mul m os)
     (ga-mla m @ (b n)
-     (: ws (map (o \ o @ ('reg r w) (r = 'sp ? 0 w) _ 0) os) w <ws
+     (: ws (map (o \ o @ ['reg r w] (r @ 'sp 0 w) _ 0) os) w <ws
         lg (elem m '(smaddl smsubl umaddl umsubl smull smnegl umull umnegl))
         want (? lg (n = 4 ? [8 4 4 8] [8 4 4]) (elem m '(smulh umulh)) [8 8 8] (map (_ \ w) ws))
         (r i) (ga-hw (<>(os i)))
@@ -585,7 +589,7 @@
     (charm? v && -256 <= v <= 255 ? (ga-raw (lb | (v & 511) << 12 | ix << 10 | ga-hw b << 5 | t))
        (scare 'gas-a64-operand v))
    ;; a symbol and its addend, from `sym` or `sym+k`
-   (ga-sym o) (o @ ('sym s) [s 0] ('symk s k) [s k] _ (scare 'gas-a64-operand o))
+   (ga-sym o) (o @ ['sym s] [s 0] ['symk s k] [s k] _ (scare 'gas-a64-operand o))
    (ga-symts ts) (ga-sym (ga-opnd ts))
    ;; adrp to a symbol's page, adr to its byte, and add's :lo12: of it: address fixes, the addend aboard
    (ga-adrp m os) (? (#os != 2) (scare 'gas-a64-operand [m os])
@@ -597,7 +601,7 @@
                                                         (d & 2097151 @ u (ga-raw (0x10000000 | (u & 3) << 29 | (u >> 2) << 5 | ga-hw r)))
                                                         (scare 'gas-a64-operand [m os]))
                                                     (ga-sym (os 1) @ (s k)
-                                                       (m = 'adr ? [['afix 'adr21 (0x10000000 | ga-hw r) s k]]
+                                                       (m @ 'adr [['afix 'adr21 (0x10000000 | ga-hw r) s k]]
                                                           [['afix 'adrp21 (0x90000000 | ga-hw r) s k]])))))))
    (ga-addlo os)
     (: d (ga-rw (os 0)) n (ga-rw (os 1))
@@ -605,7 +609,7 @@
           ((os 2) @ ('grp 'lo12 ts) (ga-symts ts @ (s k) [['afix 'addlo12 (0x91000000 | ga-hw <n << 5 | ga-hw <d) s k]])
                     _ (scare 'gas-a64-operand ['add os]))))
    (ga-ls m os)
-    (: k #os rw (ga-rw (os 0)) t (ga-hw <rw) row (ga-ldst m) lb (<>rw = 8 ? <row <>row)
+    (: k #os rw (ga-rw (os 0)) t (ga-hw <rw) row (ga-ldst m) lb (<>rw @ 8 <row <>row)
        lg (charm? lb ? (lb >> 30) 0)
        st? (elem m '(str strb strh))
        ir? (<rw != 'zr && (<>rw = 8 || !(elem m '(ldrsb ldrsh))))   ; the IR's rows say all but zr and a W sign-extend
@@ -613,12 +617,12 @@
        (? (!(charm? lb)) (scare 'gas-a64-width os)
           (bs = 'zr || <rw = 'sp) (scare 'gas-a64-operand os)   ; 31 is sp in a base, zr in a data register
           ; written back onto the register it moves: unpredictable, so refused
-          ((k = 3 || ((os 1) @ ('memw _ _) 1 _ 0)) && bs = <rw) (scare 'gas-a64-unpredictable os)
-          (k = 3) ((os 1) @ ('mem b 0) ((os 2) @ ('imm v) (ga-wb lb 1 t b v) (scare 'gas-a64-operand os))
+          ((k = 3 || (os 1 @ ['memw _ _] 1 _ 0)) && bs = <rw) (scare 'gas-a64-unpredictable os)
+          (k = 3) ((os 1) @ ['mem b 0] (os 2 @ ['imm v] (ga-wb lb 1 t b v) (scare 'gas-a64-operand os))
                              (scare 'gas-a64-operand os))
           (k != 2) (scare 'gas-a64-operand os)
-          ((os 1) @ ('mem b o)
-             (? ir? (st? ? [[(ga-st m (<>rw = 8 ? 0 1)) b o <rw]] [[(ga-ld m (<>rw = 8 ? 0 1)) <rw b o]])
+          (os 1 @ ('mem b o)
+             (? ir? (st? ? [[(ga-st m (<>rw != 8)) b o <rw]] [[(ga-ld m (<>rw != 8)) <rw b o]])
                 (charm? o && o >= 0 && o % (1 << lg) = 0 && o >> lg <= 4095)      ; scaled imm12
                  (ga-raw (lb | 0x01000000 | (o >> lg) << 10 | ga-hw b << 5 | t))
                 (charm? o && -256 <= o <= 255) (ga-raw (lb | (o & 511) << 12 | ga-hw b << 5 | t))
@@ -626,7 +630,7 @@
              ('memw b o) (ga-wb lb 3 t b o)
              ('meml b g ts)                                   ; [b, :lo12:sym]: the scaled imm12 fixed by the access size
               (g != 'lo12 ? (scare 'gas-a64-operand os)
-                 (ga-symts ts @ (s n) [['afix (lg @ 0 'lo12s1 1 'lo12s2 2 'lo12s4 'lo12s8)
+                 (ga-symts ts @ [s n] [['afix (lg @ 0 'lo12s1 1 'lo12s2 2 'lo12s4 'lo12s8)
                                         (lb | 0x01000000 | ga-hw b << 5 | t) s n]]))
              ('memx b i x s)
               (s != -1 && s != 0 && s != lg ? (scare 'gas-a64-operand os)
@@ -658,9 +662,9 @@
    ga-sx {'stxr [0xC8007C00 0x88007C00] 'stxrb [() 0x08007C00] 'stxrh [() 0x48007C00]
           'stlxr [0xC800FC00 0x8800FC00] 'stlxrb [() 0x0800FC00] 'stlxrh [() 0x4800FC00]}
    (ga-ex-ins row os)
-    (: k #os rw (ga-rw (os (k - 2))) b (<>rw = 8 ? <row <>row)
+    (: k #os rw (ga-rw (os (k - 2))) b (<>rw @ 8 <row <>row)
        s9 (k = 3 ? (ga-rw <os) ['zr 4])
-       ((os (k - 1)) @ ('mem x 0)
+       (os (k - 1) @ ('mem x 0)
           (charm? b && <>s9 = 4 ? (ga-raw (b | (k = 3 ? (ga-hw <s9 << 16) 0) | ga-hw x << 5 | ga-hw <rw))
              (scare 'gas-a64-operand os))
           (scare 'gas-a64-operand os)))
@@ -671,7 +675,7 @@
    ga-sxp {'stxp [0xC8200000 0x88200000] 'stlxp [0xC8208000 0x88208000]}
    ga-casp {'casp [0x48207C00 0x08207C00] 'caspa [0x48607C00 0x08607C00]
             'caspl [0x4820FC00 0x0820FC00] 'caspal [0x4860FC00 0x0860FC00]}
-   (ga-xpd m os i w) ((os i) @ ('reg r w2) (w2 = w && r != 'sp ? (ga-hw r) (scare 'gas-a64-operand [m os]))
+   (ga-xpd m os i w) (os i @ ('reg r w2) (w2 = w && r != 'sp ? (ga-hw r) (scare 'gas-a64-operand [m os]))
                                _ (scare 'gas-a64-operand [m os]))
    (ga-xpb m os) ((os (#os - 1)) @ ('mem x 0) (x != 'zr ? (ga-hw x) (scare 'gas-a64-operand [m os]))
                                    _ (scare 'gas-a64-operand [m os]))
@@ -703,8 +707,8 @@
        (? !(charm? v) () (<hd = 'cpy) [<hd (hd 1) <>g v] [<hd (hd 1) 0 (<>g << 2 | v)]))
    (ga-mops-ins m row os)
     (row @ (kind b g op)
-       (: sh (map (o \ o @ ('wbm _ 8) 'm ('wbr _ 8) 'r ('reg _ 8) 'g _ ()) os)
-          xs (map (o \ o @ ('wbm x _) x ('wbr x _) x ('reg x _) x _ ()) os)
+       (: sh (map (o \ o @ ['wbm _ 8] 'm ['wbr _ 8] 'r ['reg _ 8] 'g _ ()) os)
+          xs (map (o \ o @ ['wbm x _] x ['wbr x _] x ['reg x _] x _ ()) os)
           cp (kind = 'cpy)
           (? (sh != (cp ? ['m 'm 'r] ['m 'r 'g]) || elem 'sp xs || elem 'zr (cp ? [<xs <>xs] [<xs]))
               (scare 'gas-a64-operand [m os])
@@ -717,20 +721,18 @@
    ;; pre-indexed ([b, #k]!) or post-indexed ([b], #k), its offset scaled into imm7
    ga-pair {'ldp [1 'p] 'stp [0 'p] 'ldnp [1 'n] 'stnp [0 'n] 'ldpsw [1 'sw]}
    (ga-preg o)
-    (o @ ('reg 'sp _) () ('reg x 8) [0 2 8 (ga-hw x)] ('reg x 4) [0 0 4 (ga-hw x)]
-         ('sym v) (: t (show v) n (xa-num (snip t 1 #t)) e (assoc (t 0) [[115 0 4] [100 1 8] [113 2 16]])
-                     (two? e && #t > 1 && all digit? (chars (snip t 1 #t)) && 0 <= n <= 31 ? [1 (e 1) (e 2) n] ()))
-         _ ())
+    (o @ ['reg 'sp _] () ['reg x 8] [0 2 8 (ga-hw x)] ['reg x 4] [0 0 4 (ga-hw x)]
+         ['sym v] (: t (show v) n (xa-num (snip t 1 #t)) e (assoc (t 0) [[115 0 4] [100 1 8] [113 2 16]])
+                     (two? e && #t > 1 && all digit? (chars (snip t 1 #t)) && 0 <= n <= 31 ? [1 (e 1) (e 2) n] ())))
    (ga-pair-ins m os)
     (: k #os pr (ga-pair m) ld <pr kd <>pr
        a (ga-preg (os 0)) b (ga-preg (os 1))
-       ad (? (k = 3) ((os 2) @ ('mem r n) [2 r n] ('memw r n) [3 r n] _ ())
-             (k = 4) ([(os 2) (os 3)] @ (('mem r 0) ('imm n)) [1 r n] _ ())
-             ())
+       ad (k @ 3 (os 2 @ ['mem r n] [2 r n] ['memw r n] [3 r n])
+               4 ([(os 2) (os 3)] @ [['mem r 0] ['imm n]] [1 r n]))
        (bad _) (scare 'gas-a64-operand [m os])
        (? (!(two? a) || !(two? ad) || <a != <b || <>a != <>b) (bad 0)
-          (ad @ (ty r n)
-             (: z (kd = 'sw ? 4 (a 2)) q (n // z) rn (ga-hw r) wb (ty != 2)
+          (ad @ [ty r n]
+             (: z (kd @ 'sw 4 (a 2)) q (n // z) rn (ga-hw r) wb (ty != 2)
                 (? (r = 'zr || n % z != 0 || !(-64 <= q <= 63)
                     || (kd = 'n && wb) || (kd = 'sw && (<a != 0 || <>a != 2))
                     || (ld && a 3 = b 3) || (wb && <a = 0 && r != 'sp && (rn = a 3 || rn = b 3)))
@@ -751,22 +753,22 @@
        (? (two? al)
            (? (k != 3) (bad 0)
               (al 1 = 'd) (ga-sh3 m <al (zr (os 0)) (os 0) (os 1) sh)
-              (os 1 @ ('reg _ _) (ga-sh3 m <al (os 0) (zr (os 0)) (os 1) sh) _ (bad 0)))
-          (two? (ga-shop m)) (k = 4 ? (ga-sh3 m m (os 0) (os 1) (os 2) sh) (bad 0))
+              (os 1 @ ['reg _ _] (ga-sh3 m <al (os 0) (zr (os 0)) (os 1) sh) _ (bad 0)))
+          (two? (ga-shop m)) (k @ 4 (ga-sh3 m m (os 0) (os 1) (os 2) sh) (bad 0))
           (bad 0)))
    (ga-sh3 m op d n r sh)
     (: row (ga-shop op) ar (<row = 0) s? (elem op '(adds subs ands bics))
-       dd (ga-rw d) nn (ga-rw n) z <>dd sf (z = 8 ? 0x80000000 0) top (z = 8 ? 64 32)
+       dd (ga-rw d) nn (ga-rw n) z <>dd sf (z @ 8 0x80000000 0) top (z @ 8 64 32)
        k <sh a <>sh hd (ga-hw <dd) hn (ga-hw <nn)
-       rdbad (s? ? (<dd = 'sp) (<dd = 'zr))                 ; 31 in rd is zr when flags are set, else sp
+       rdbad (<dd = (s? ? 'sp 'zr))                 ; 31 in rd is zr when flags are set, else sp
        (bad _) (scare 'gas-a64-operand [m sh])
        (? (<>nn != z) (bad 0)
-          (r @ ('imm v0)
+          (r @ ['imm v0]
              (: up (a = 0 && v0 > 4095 && v0 % 4096 = 0)       ; gas lays #4096, lsl #0 as #1, lsl #12
                 v (up ? (v0 >> 12) v0) a' (up ? 12 a)
                 (? (!ar || k != 0 || !(a' = 0 || a' = 12) || !(0 <= v <= 4095) || <nn = 'zr || rdbad) (bad 0)
                    (ga-raw (sf | row 2 | (a' = 12 ? 0x400000 0) | v << 10 | hn << 5 | hd))))
-             ('reg x w)
+             ['reg x w]
              (? (k >= 8 || (k = 0 && ar && (<dd = 'sp || <nn = 'sp)))
                  (: o (k >= 8 ? (k - 8) (z = 8 ? 3 2)) xr (o & 3 = 3)
                     (? (!ar || !(0 <= a <= 4) || x = 'sp || <nn = 'zr || rdbad || (z = 8 ? ((w = 8) != xr) (w != 4))) (bad 0)
@@ -793,12 +795,12 @@
    (gtoks? ts) (any (t \ t @ ('sym _) 1 _ 0) ts)            ; a symbol in the run: a relocation, not a constant
    (ga-movw-ins m os)
     (: k #os rw (ga-rw (os 0)) z <>rw sh (k = 3 ? (ga-shxof (os 2)) [0 0])
-       (? ((os 1) @ ('grp _ _) 1 _ 0) (k = 2 ? ((os 1) @ ('grp g ts) (ga-movg m rw g ts)) (scare 'gas-a64-operand [m os]))
+       (? (os 1 @ ['grp _ _] 1 _ 0) (k @ 2 (os 1 @ ['grp g ts] (ga-movg m rw g ts)) (scare 'gas-a64-operand [m os]))
           (<rw = 'sp || !(k = 2 || k = 3) || !(two? sh) || <sh != 0 || <>sh % 16 != 0 || !(0 <= <>sh < 8 * z))
            (scare 'gas-a64-operand [m os])
-          ((os 1) @ ('imm v) (0 <= v <= 65535 ? (ga-raw ((z = 8 ? 0x80000000 0) | ga-movw m | (<>sh // 16) << 21 | v << 5 | ga-hw <rw))
+          (os 1 @ ['imm v] (0 <= v <= 65535 ? (ga-raw ((z @ 8 0x80000000 0) | ga-movw m | (<>sh // 16) << 21 | v << 5 | ga-hw <rw))
                                  (scare 'gas-a64-operand [m os]))
-                    _ (scare 'gas-a64-operand [m os]))))
+                    (scare 'gas-a64-operand [m os]))))
    ;; the conditionals: a condition by name -> its 4-bit field, al and nv among them
    (ga-cond o) (o @ ('sym c) (: n (name c) (? (n = 'al) 14 (n = 'nv) 15 (nom? (ga-cc n)) (arm-cc (ga-cc n)) ())) _ ())
    ;; the conditional selects, and their aliases (register count, base) that invert the condition
@@ -820,18 +822,18 @@
    (ga-ccmp-ins m os)
     (: n (ga-rw (os 0)) c (ga-cond (os 3)) b (m = 'ccmp ? 0x7A400000 0x3A400000) sf (<>n = 8 ? 0x80000000 0)
        (bad _) (scare 'gas-a64-operand [m os])
-       ([(os 1) (os 2)] @ (('reg x w) ('imm f))
+       ([(os 1) (os 2)] @ [['reg x w] ['imm f]]
            (? (<n = 'sp || x = 'sp || w != <>n || !(charm? c) || !(0 <= f <= 15)) (bad 0)
               (ga-raw (sf | b | ga-hw x << 16 | c << 12 | ga-hw <n << 5 | f)))
-          (('imm v) ('imm f))
+          [['imm v] ['imm f]]
            (? (<n = 'sp || !(charm? c) || !(0 <= v <= 31) || !(0 <= f <= 15)) (bad 0)
               (ga-raw (sf | b | 0x800 | v << 16 | c << 12 | ga-hw <n << 5 | f)))
           _ (bad 0)))
    ;; test bit and branch: the bit's high half rides bit 31, its low five [23:19]; a W register
    ;; tests 0..31, an X 0..63
    (ga-tb-ins m os)
-    (: rw (ga-rw (os 0)) top (<>rw = 8 ? 64 32)
-       ((os 1) @ ('imm b)
+    (: rw (ga-rw (os 0)) top (<>rw @ 8 64 32)
+       (os 1 @ ['imm b]
           (? (<rw = 'sp || !(0 <= b < top)) (scare 'gas-a64-operand [m os])
              (: w ((m = 'tbz ? 0x36000000 0x37000000) | (b >> 5) << 31 | (b & 31) << 19)
                 (? (charm? (ga-dot (os 2))) (ga-raw (w | ga-off (ga-dot (os 2)) 14 << 5 | ga-hw <rw))
@@ -841,9 +843,9 @@
    (ga-ands os)
     (: d (ga-rw (os 0)) n (ga-rw (os 1)) sf (<>d = 8 ? 0x80000000 0)
        (? (<>d != <>n || <d = 'sp || <n = 'sp) (scare 'gas-a64-operand ['ands os])
-          ((os 2) @ ('imm v) (ga-bm v (<>d = 8 ? 64 32) @ f
+          ((os 2) @ ['imm v] (ga-bm v (<>d = 8 ? 64 32) @ f
                                (charm? f ? (ga-raw (sf | 0x72000000 | f | ga-hw <n << 5 | ga-hw <d)) (scare 'a64-bitmask-imm v)))
-                    ('reg x w) (w = <>d && x != 'sp ? (ga-raw (sf | 0x6A000000 | ga-hw x << 16 | ga-hw <n << 5 | ga-hw <d))
+                    ['reg x w] (w = <>d && x != 'sp ? (ga-raw (sf | 0x6A000000 | ga-hw x << 16 | ga-hw <n << 5 | ga-hw <d))
                                   (scare 'gas-a64-operand ['ands os]))
                     _ (scare 'gas-a64-operand ['ands os]))))
    ;; the bitfield moves by opc; sf and N by the width, immr and imms below it
@@ -876,16 +878,16 @@
              (starts? s "ld") (op 'ld (rest s 2)) (starts? s "st") (op 'st (rest s 2)) ())
        (ord t) (? (starts? t "al") [1 1 (rest t 2)] (starts? t "a") [1 0 (rest t 1)]
                   (starts? t "l") [0 1 (rest t 1)] [0 0 t])
-       (siz t) (? (t = "") ['n] (t = "b") [0] (t = "h") [1] ())
-       (? !hd () (ord (hd 2) @ (a r t) (? (siz t = ()) () (<hd = 'st && a = 1) ()
+       (siz t) (t @ "" ['n] "b" [0] "h" [1])
+       (hd ? (ord (hd 2) @ [a r t] (? (siz t = ()) () (<hd = 'st && a = 1) ()
                                           [<hd (hd 1) a r <(siz t)]))))
    (ga-lse-ins m row os)
     (row @ (kind ob a r z)
        (: k #os st (kind = 'st) rs (ga-rw (os 0)) w <>rs
           rt (st ? ['zr w] (ga-rw (os 1)))
-          sz (z = 'n ? (w = 8 ? 3 2) z)
+          sz (z @ 'n (w @ 8 3 2) z)
           (? ((st ? 2 3) != k || <>rt != w || (z != 'n && w != 4)) (scare 'gas-a64-operand [m os])
-             ((os (k - 1)) @ ('mem x 0)
+             (os (k - 1) @ ['mem x 0]
                 (ga-raw (sz << 30 | ga-hw <rs << 16 | ga-hw x << 5 | ga-hw <rt
                          | (kind = 'cas ? (0x08A07C00 | a << 22 | r << 15) (0x38200000 | a << 23 | r << 22 | ob))))
                 (scare 'gas-a64-operand [m os]))))
@@ -896,8 +898,8 @@
            'plil1keep 8 'plil1strm 9 'plil2keep 10 'plil2strm 11 'plil3keep 12 'plil3strm 13
            'pstl1keep 16 'pstl1strm 17 'pstl2keep 18 'pstl2strm 19 'pstl3keep 20 'pstl3strm 21}
    (ga-prf-ins m os)
-    (: op ((os 0) @ ('sym t) (ga-prf t) ('imm n) (0 <= n <= 31 ? n ()) ())
-       ((os 1) @ ('mem x v)
+    (: op (os 0 @ ['sym t] (ga-prf (name (lower t))) ['imm n] (0 <= n <= 31 ? n ()) ())
+       (os 1 @ ['mem x v]
           (? !(charm? op) (scare 'gas-a64-operand os)
              (m = 'prfm && v % 8 = 0 && 0 <= v <= 32760) (ga-raw (0xF9800000 | (v // 8) << 10 | ga-hw x << 5 | op))
              (-256 <= v <= 255) (ga-raw (0xF8800000 | (v & 511) << 12 | ga-hw x << 5 | op))
@@ -905,12 +907,11 @@
           (scare 'gas-a64-operand os)))
    ;; the vector file: vN.<arrangement>, or a whole qN -> N, () for any other spelling. a row
    ;; is its word, then each operand's arrangement; rd at 0, rn at 5, rm at 16 (mov's rm is rn)
-   (ga-vr o a) (o @ ('sym s) (: t (show s) p (elem a ["q" "s" "d" "h" "b"] ? [a ""] ["v" ("." + a)])
-                                (filter (n \ t = <p + show n + <>p) ^32 @ (n . _) n _ ()))
-                    _ ())
+   (ga-vr o a) (o @ ['sym s] (: t (show s) p (elem a ["q" "s" "d" "h" "b"] ? [a ""] ["v" ("." + a)])
+                                (filter (n \ t = <p + show n + <>p) ^32 @ (n . _) n)))
    ;; a whole fp register b h s d q -> log2 of its bytes
    ga-fpcs ["b" "h" "s" "d" "q"]
-   (ga-fpz o) (filter (i \ charm? (ga-vr o (ga-fpcs i))) ^5 @ (z . _) z _ ())   ; log2 of its bytes
+   (ga-fpz o) (filter (i \ charm? (ga-vr o (ga-fpcs i))) ^5 @ (z . _) z)   ; log2 of its bytes
    ;; the crypto words, rows per mnemonic: a whole q/s/d register or vN.<T>, rd rn rm ra at 0 5 16
    ;; 10, and 'i6 an immediate there (xar's rotate)
    ga-simd {'sha256h [[0x5E004000 "q" "q" "4s"]] 'sha256h2 [[0x5E005000 "q" "q" "4s"]]
@@ -926,7 +927,7 @@
             'pmull [[0x0E20E000 "8h" "8b" "8b"] [0x0EE0E000 "1q" "1d" "1d"]]
             'pmull2 [[0x4E20E000 "8h" "16b" "16b"] [0x4EE0E000 "1q" "2d" "2d"]]}
    (ga-simd-ins m os)
-    (: (fit row) (: rs (map (i \ row (i + 1) @ 'i6 ((os i) @ ('imm v) (0 <= v < 64 ? v ()) _ ()) a (ga-vr (os i) a)) ^#os)
+    (: (fit row) (: rs (map (i \ row (i + 1) @ 'i6 (os i @ ['imm v] (0 <= v < 64 ? v ())) a (ga-vr (os i) a)) ^#os)
                     (#os = #row - 1 && all charm? rs ? rs ()))
        (go l) (? (atom? l) (scare 'gas-a64-operand [m os])
                  (fit <l @ rs (two? rs ? (ga-raw (<<l | (#rs > 2 ? (rs 2) 0) << 16 | (#rs > 3 ? (rs 3) 0) << 10 | <>rs << 5 | <rs))
@@ -944,16 +945,16 @@
    ;; too), stgm/ldgm none
    ga-stgs {'stg 0xD9200000 'stzg 0xD9600000 'st2g 0xD9A00000 'stz2g 0xD9E00000}
    (ga-mte-ins m os)
-    (: t ((os 0) @ ('reg r 8) (r != 'sp ? (ga-hw r)) _ ())
+    (: t (os 0 @ ['reg r 8] (r != 'sp ? (ga-hw r)))
        (i9 v) (v % 16 = 0 && -4096 <= v < 4096 ? ((v // 16) & 511) ())
        (w b x v o) (i9 v @ n (charm? n ? (ga-raw (b | n << 12 | o << 10 | ga-hw x << 5 | t)) (scare 'gas-a64-operand [m os])))
        (? !(charm? t) (scare 'gas-a64-operand [m os])
           (elem m '(stgm ldgm))
-           (#os = 2 ? ((os 1) @ ('mem x 0) (ga-raw ((m = 'stgm ? 0xD9A00000 0xD9E00000) | ga-hw x << 5 | t)) _ (scare 'gas-a64-operand [m os]))
+           (#os @ 2 (os 1 @ ('mem x 0) (ga-raw ((m = 'stgm ? 0xD9A00000 0xD9E00000) | ga-hw x << 5 | t)) (scare 'gas-a64-operand [m os]))
               (scare 'gas-a64-operand [m os]))
-          (m = 'ldg) (#os = 2 ? ((os 1) @ ('mem x v) (w 0xD9600000 x v 0) _ (scare 'gas-a64-operand [m os])) (scare 'gas-a64-operand [m os]))
+          (m = 'ldg) (#os @ 2 (os 1 @ ('mem x v) (w 0xD9600000 x v 0) _ (scare 'gas-a64-operand [m os])) (scare 'gas-a64-operand [m os]))
           (#os = 3) ([(os 1) (os 2)] @ (('mem x 0) ('imm v)) (w (ga-stgs m) x v 1) _ (scare 'gas-a64-operand [m os]))
-          (#os = 2) ((os 1) @ ('mem x v) (w (ga-stgs m) x v 2) ('memw x v) (w (ga-stgs m) x v 3) _ (scare 'gas-a64-operand [m os]))
+          (#os = 2) (os 1 @ ['mem x v] (w (ga-stgs m) x v 2) ['memw x v] (w (ga-stgs m) x v 3) (scare 'gas-a64-operand [m os]))
           (scare 'gas-a64-operand [m os])))
    ;; the advanced simd lane: vN.<T> registers, vN.<T>[i] lanes, { vA.T - vB.T } lists and dN
    ;; scalars, each word as llvm-mc lays it; an arrangement a form does not take refuses
@@ -961,18 +962,16 @@
    (ga-vnum t) (0 < #t && #t < 3 && (all (i \ digit? (t i)) ^#t) && xa-num t < 32 ? (xa-num t) ())
    (ga-vsplit s) (: t (show s) ds (filter (i \ t i = 46) ^#t)
                     (#ds = 1 && t 0 = 118 ? (: n (ga-vnum (snip t 1 <ds)) (charm? n ? [n (snip t (<ds + 1) #t)] ())) ()))
-   (ga-vt o) (o @ ('sym s) (: r (ga-vsplit s) a (two? r ? (filter (x \ <x = <>r) ga-varr) ())
-                               (two? a ? [<r (a 0 1) (a 0 2) <>r] ()))
-                  _ ())                                       ; -> [n q size arrangement]
-   (ga-vel o) (o @ ('vel s i) (: r (ga-vsplit s) k (two? r ? (filter (j \ ["b" "h" "s" "d"] j = <>r) ^4) ())
-                                 (two? k && charm? i && 0 <= i && i < 16 >> <k ? [<r <k i] ()))
-                   _ ())                                      ; -> [n log2-bytes index]
-   (ga-fr o c) (o @ ('sym s) (: t (show s) (t 0 = c ? (ga-vnum (snip t 1 #t)) ())) _ ())
-   (ga-vls o) (o @ ('vlist ts)                                ; -> [first count q size]
+   (ga-vt o) (o @ ['sym s] (: r (ga-vsplit s) a (two? r ? (filter (x \ <x = <>r) ga-varr) ())
+                               (two? a ? [<r (a 0 1) (a 0 2) <>r])))    ; -> [n q size arrangement]
+   (ga-vel o) (o @ ['vel s i] (: r (ga-vsplit s) k (two? r ? (filter (j \ ["b" "h" "s" "d"] j = <>r) ^4) ())
+                                 (two? k && charm? i && 0 <= i && i < 16 >> <k ? [<r <k i])))    ; -> [n log2-bytes index]
+   (ga-fr o c) (o @ ['sym s] (: t (show s) (t 0 = c ? (ga-vnum (snip t 1 #t)))))
+   (ga-vls o) (o @ ['vlist ts]                                ; -> [first count q size]
                 (: n #ts
                    (? (n < 2 || ts (n - 1) != '(ch 125)) ()
-                      (: rs (catmap (g \ (g @ (('sym a)) [(ga-vt ['sym (name a)])]
-                                            (('sym a) ('ch 45) ('sym b))
+                      (: rs (catmap (g \ (g @ [['sym a]] [(ga-vt ['sym (name a)])]
+                                            [['sym a] ['ch 45] ['sym b]]
                                              (: x (ga-vt ['sym (name a)]) y (ga-vt ['sym (name b)])
                                                 (two? x && two? y && x 3 = y 3 && <x != <y ?
                                                    (map (j \ [((<x + j) % 32) (x 1) (x 2) (x 3)]) ^((<y - <x + 32) % 32 + 1))
@@ -1026,7 +1025,7 @@
    ga-v3 {'add [0x0E208400 1] 'sub [0x2E208400 1] 'and [0x0E201C00 0] 'bic [0x0E601C00 0] 'orr [0x0EA01C00 0]
           'orn [0x0EE01C00 0] 'eor [0x2E201C00 0] 'bsl [0x2E601C00 0] 'bit [0x2EA01C00 0] 'bif [0x2EE01C00 0]
           'cmeq [0x2E208C00 1] 'cmtst [0x0E208C00 1] 'cmge [0x0E203C00 1] 'cmgt [0x0E203400 1]
-          'cmhs [0x2E203C00 1] 'cmhi [0x2E203400 1]}
+          'cmhs [0x2E203C00 1] 'cmhi [0x2E203400 1] 'pmul [0x2E209C00 0]}
    ;; a shift by an immediate: [word right?], left esize + s (0 <= s < esize), right 2 esize - s (1 <= s <= esize)
    ga-vsh {'shl [0x0F005400 0] 'sli [0x2F005400 0] 'sshr [0x0F000400 1] 'ushr [0x2F000400 1] 'ssra [0x0F001400 1]
            'usra [0x2F001400 1] 'sri [0x2F004400 1] 'srshr [0x0F002400 1] 'urshr [0x2F002400 1]}
@@ -1196,8 +1195,11 @@
           ; a register form naming zr or sp, which the IR's rows cannot hold, or cmn and negs, which have none:
           ; the shifted word at lsl #0, the extended one beside sp
           ((two? (ga-shop m) || two? (ga-shal m)) && (elem m '(cmn negs) || any (o \ o @ ('reg 'zr _) 1 ('reg 'sp _) 1 _ 0) os)
-           && ((os (k - 1)) @ ('reg _ _) 1 _ 0))
+           && ((os (k - 1)) @ ('reg _ _) 1 ('imm _) (m = 'cmn) _ 0))
            (ga-shifted m (os + [['shx 0 0]]))
+          ; uxtw xd, wn: ubfx xd, xn, #0, #32, as llvm-mc lays it
+          (m = 'uxtw && k = 2 && ((os 0) @ ('reg _ 8) 1 _ 0))
+           ((os 1) @ ('reg r 4) (ga-bfm-ins 'ubfm [(os 0) ['reg r 8] ['imm 0] ['imm 31]]) _ (scare 'gas-a64-operand [m os]))
           (charm? (ga-arity m) && k != ga-arity m) (scare 'gas-a64-operand [m os])
           (m = 'ret && k = 1) (ga-r (os 0) @ r (r = 'lr ? '((ret)) (ga-raw (0xD65F0000 | ga-hw r << 5))))
           (ghas? ga-nils m) (k = 0 ? [[(ga-nils m)]] (scare 'gas-a64-operand [m os]))
@@ -1491,11 +1493,15 @@
 
    ;; riscv: dst first, the ABI register names, off(base) memory, the csr pseudos; rv32 reads
    ;; the same text, its backend laying ld and sd at the word
-   (grv? tgt) (elem tgt '(rv64 rv32))
+   (grv? tgt) (hf tgt 'fam = 'rv)
    (gr-reg s) (rv-names (name s))
    (gr-opnd toks)
     (toks @ (('sym s)) (gr-reg s @ r (nom? r ? ['reg r 8] ['sym (name s)]))
+            (('sym s) ('ch 64) ('sym "plt")) ['sym (name s)]        ; a call's @plt: the call is one already
             (('ch 40) ('sym b) ('ch 41)) ['mem (gr-reg b) 0]
+            ; a symbol and a constant: an address the pair below reaches
+            (('sym s) (('ch 43) || ('ch 45)) ('num _)) (nom? (gr-reg s) ? (scare 'gas-rv64-operand toks)
+                                                         ['symk (name s) (gimm >toks)])
             (: (mem l acc)
                 (? (atom? l) ['imm (gimm toks)]
                    (<l = '(ch 40))
@@ -1512,11 +1518,87 @@
    gr-st (gtab '((sd st) (sw st4) (sh st2) (sb st1)))
    gr-bcc (gtab '((beq eq) (bne ne) (blt lt) (bge ge) (bltu below) (bgeu ae)))
    gr-bz (gtab '((beqz eq) (bnez ne) (bltz lt) (bgez ge)))
+   ;; riscv's isa as gas spells it in a mapping symbol: each extension with what it implies,
+   ;; the letters in canonical order, then z by its category letter and name, each versioned
+   rv-isord "eigmafdqlcbkjtpvnh"
+   (rv-isat c) (: (go i) (? (i >= #rv-isord) 99 (rv-isord i = c) i (go (i + 1))) (go 0))
+   rv-isver {"i" "2p1" "m" "2p0" "a" "2p1" "f" "2p2" "d" "2p2" "c" "2p0" "v" "1p0" "zicsr" "2p0"
+             "zifencei" "2p0" "zihintpause" "2p0"}
+   rv-isimp {"m" ["zmmul"] "a" ["zaamo" "zalrsc"] "f" ["zicsr"] "d" ["f"] "q" ["d"] "c" ["zca"]
+             "v" ["d" "zve64d" "zvl128b"] "zve64d" ["d" "zve64f"] "zve64f" ["f" "zve32f" "zve64x"]
+             "zve64x" ["zve32x" "zvl64b"] "zve32f" ["f" "zve32x"] "zve32x" ["zicsr" "zvl32b"]
+             "zvl128b" ["zvl64b"] "zvl64b" ["zvl32b"] "zabha" ["zaamo"] "zacas" ["zaamo"]
+             "zcd" ["zca" "d"] "zcf" ["zca" "f"]}
+   (rv-isclose x l)
+    (: (add l e) (elem e l ? l (foldl add (e . l) (peep rv-isimp e ())))
+       c (foldl add () l)
+       ; c's compressed loads and stores ride the float extensions beside it
+       fc ((elem "c" c && elem "d" c ? ["zcd"] ()) + (elem "c" c && elem "f" c && x = "32" ? ["zcf"] ()))
+       (foldl add c fc))
+   (rv-ispars ma)
+    (: x (snip ma 2 4) ps (gsplit (snip ma 4 #ma) 95)
+       one (map (c \ string [c]) (chars (two? ps ? <ps "")))
+       l (catmap (e \ (e = "g" ? ["i" "m" "a" "f" "d" "zicsr" "zifencei"] [e])) one + (two? ps ? >ps ()))
+       [x (rv-isclose x l)])
+   (rv-isname x l)
+    (: (key e) (#e = 1 ? [0 (rv-isat (e 0)) e] [(e 0 = 122 ? 1 2) (rv-isat (e 1)) e])
+       ("rv" + x + xa-join "_" (map (k \ (k 2) + peep rv-isver (k 2) "1p0") (sort (map key l)))))
+   ;; norvc takes the compressed family out of what is in force
+   rv-cfam ["c" "zca" "zcd" "zcf"]
+   (gr-sk o) (o @ ('sym s) [s 0] ('symk s k) [s k] ())
+   gr-fk {'n 0}
+   (gr-pair lk raw i o lo)
+    (: d (gr-val 'rd (gr-tok (raw i))) sk (gr-sk o) n (gr-fk 'n) l (name (".L0 " + show n))
+       (pin gr-fk 'n (n + 1),
+        [['label l] ['afix 'phi20 (rv-walk 'auipc [d 0]) <sk (sk 1)] ['afix lk (lo d) <sk (sk 1)]]))
+   gr-bsw (gtab '((bgt lt) (ble ge) (bgtu below) (bleu ae)))
+   gr-ps (: z '((sym zero)) (k n) [['num n]] (sw m) [m (r \ [(r 0) (r 2) (r 1)])] (zr m) [m (r \ [(r 0) z (r 1)])]
+            (foldl (\ t r (pin t (name <r) (r 1))) {}
+               [["sext.w" ['addiw (r \ r + [(k 0)])]] ["seqz" ['sltiu (r \ r + [(k 1)])]]
+                ["snez" (zr 'sltu)] ["negw" (zr 'subw)] ["sltz" ['slt (r \ r + [z])]]
+                ["sgtz" (zr 'slt)] ["sgt" (sw 'slt)] ["sgtu" (sw 'sltu)]]))
    gr-csr1 '(csrw csrs csrc csrwi csrsi csrci)
    gr-csr2 '(csrrw csrrs csrrc csrrwi csrrsi csrrci)
+   ;; the vector extension's few the kernel writes: OPIV vv/vx/vi by funct6, unit-stride loads and
+   ;; stores by width, and vsetvl's three, the vtype from its e/m/ta/ma words. an unmasked op sets vm.
+   ;; operands come as tokens, a lone name as its text
+   gv-f6 {"vadd" 0 "vand" 9 "vor" 10 "vxor" 11 "vrgather" 12 "vsll" 37 "vsrl" 40 "vsra" 41}
+   gv-w {"8" 0 "16" 5 "32" 6 "64" 7}
+   (gv-x s) (s @ ("x" + (n && #n > 0 && all digit? (chars n))) (read n)
+                _ ((peep (peep backends 'rv64 ()) 'parts ()) 'rvn (gr-reg s)))
+   (gv-v s) (s @ ("v" + (n && #n > 0 && all digit? (chars n))) (read n) _ (scare 'gas-rv64-operand s))
+   (gv-type l) (foldl (\ a w (? (w = "ta") (a | 64) (w = "ma") (a | 128)
+                                (starts? w "e") (a | (peep {"8" 0 "16" 1 "32" 2 "64" 3} (snip w 1 #w) 0) << 3)
+                                (starts? w "mf") (a | (peep {"8" 5 "4" 6 "2" 7} (snip w 2 #w) 0))
+                                (starts? w "m") (a | (peep {"1" 0 "2" 1 "4" 2 "8" 3} (snip w 1 #w) 0))
+                                a)) 0 l)
+   (gv-imm t) (gimm t)
+   (gr-vec m raw)
+    (: o (map (t \ (t @ (('sym s)) s _ t)) raw) mn (show m) n #mn
+       (sfx k) (n > k && snip mn (n - k) n)
+       (base k) (snip mn 0 (n - k))
+       (op f6 f3 a b d) (le32 (f6 << 26 | 1 << 25 | a << 20 | b << 15 | f3 << 12 | d << 7 | 0x57))
+       (mem t) (t @ (('ch 40) ('sym b) ('ch 41)) (gv-x b) _ (scare 'gas-rv64-operand t))
+       (? (mn = "vsetvli") [['raw (le32 (gv-type >>o << 20 | gv-x (o 1) << 15 | 7 << 12 | gv-x (o 0) << 7 | 0x57))]]
+          (mn = "vsetivli") [['raw (le32 (3 << 30 | gv-type >>o << 20 | gv-imm (o 1) << 15 | 7 << 12 | gv-x (o 0) << 7 | 0x57))]]
+          (mn = "vsetvl") [['raw (le32 (64 << 25 | gv-x (o 2) << 20 | gv-x (o 1) << 15 | 7 << 12 | gv-x (o 0) << 7 | 0x57))]]
+          (mn = "vmv.v.v") [['raw (op 23 0 0 (gv-v (o 1)) (gv-v (o 0)))]]
+          (mn = "vmv.v.x") [['raw (op 23 4 0 (gv-x (o 1)) (gv-v (o 0)))]]
+          (mn = "vmv.v.i") [['raw (op 23 3 0 (gv-imm (o 1) & 31) (gv-v (o 0)))]]
+          ; vle8.v vd, (rs1) and vse8.v vs3, (rs1)
+          ((starts? mn "vle" || starts? mn "vse") && sfx 2 = ".v" && charm? (peep gv-w (snip mn 3 (n - 2)) ()))
+           [['raw (le32 (1 << 25 | mem (o 1) << 15 | gv-w (snip mn 3 (n - 2)) << 12 | gv-v (o 0) << 7 | (mn 1 = 108 ? 7 39)))]]
+          (sfx 3 = ".vv" && charm? (peep gv-f6 (base 3) ())) [['raw (op (gv-f6 (base 3)) 0 (gv-v (o 1)) (gv-v (o 2)) (gv-v (o 0)))]]
+          (sfx 3 = ".vx" && charm? (peep gv-f6 (base 3) ())) [['raw (op (gv-f6 (base 3)) 4 (gv-v (o 1)) (gv-x (o 2)) (gv-v (o 0)))]]
+          (sfx 3 = ".vi" && charm? (peep gv-f6 (base 3) ())) [['raw (op (gv-f6 (base 3)) 3 (gv-v (o 1)) (gv-imm (o 2) & 31) (gv-v (o 0)))]]
+          ()))
    (gr-ins m os raw)
     (#os @ k
        (? (ghas? gr-nils m && k = 0) [[(gr-nils m)]]                  ; fence r, rw: the table's
+          (two? (gr-vec m raw)) (gr-vec m raw)
+          ; an immediate third operand is the i form, as gas reads `sll t1, t1, 16`
+          (k = 3 && elem m '(add and or xor sll srl sra slt sltu addw sllw srlw sraw) && <(os 2) = 'imm)
+           (gr-tab (m @ 'sltu 'sltiu _ (name (show m @ (b + "w") (b + "iw") s (s + "i")))) raw)
           (m = 'unimp) '((csrw cycle zr))
           (m = 'sfence.vma) [['sfence (k > 0 ? (gr-r (os 0)) 'zr) (k > 1 ? (gr-r (os 1)) 'zr)]]
           (m = 'li) [['li (gr-r (os 0)) (<>(os 1))]]
@@ -1525,19 +1607,33 @@
           (m = 'jr) [['jmpr (gr-r (os 0))]]
           (m = 'jalr && k = 1) [['callr (gr-r (os 0))]]
           (m = 'call) [['call (<>(os 0))]]
+          ; tail: the call's pair through t1, jumping
+          (m = 'tail) [['raw [(fix 8 'pcall (<>(os 0)) (rv-walk 'auipc [6 0] + rv-walk 'jalr [0 [0 6]] * 4294967296))]]]
+          ; an address, a load or a store by symbol: gas's auipc pair, its label first
+          (elem m '(lla la)) (gr-pair 'plo12i raw 0 (os 1) (d \ rv-walk 'addi [d d 0]))
+          (ghas? gr-ld m && two? (gr-sk (os 1))) (gr-pair 'plo12i raw 0 (os 1) (d \ rv-walk m [d [0 d]]))
+          (ghas? gr-st m && k = 3 && two? (gr-sk (os 1)))
+           (gr-pair 'plo12s raw 2 (os 1) (d \ rv-walk m [(gr-val 'rs2 (gr-tok (raw 0))) [0 d]]))
+          ; the swapped branches, and the pseudos the table spells with x0 or a constant in a slot
+          (ghas? gr-bsw m) [['cmp (gr-r (os 1)) (gr-r (os 0))] ['br (gr-bsw m) (<>(os 2))]]
+          (m = 'bgtz) [['cmp 'zr (gr-r (os 0))] ['br 'lt (<>(os 1))]]
+          (m = 'blez) [['cmp 'zr (gr-r (os 0))] ['br 'ge (<>(os 1))]]
+          (two? (peep gr-ps m ())) (gr-ps m @ [mn f] (gr-tab mn (f raw)))
           (ghas? gr-bcc m) [['cmp (gr-r (os 0)) (gr-r (os 1))] ['br (gr-bcc m) (<>(os 2))]]
           (ghas? gr-bz m) [['cmp (gr-r (os 0)) 0] ['br (gr-bz m) (<>(os 1))]]
           (ghas? gr-alu m) [[(gr-alu m) (gr-r (os 0)) (gr-r (os 1)) (gr-v (os 2))]]
           (ghas? gr-sh m && os 0 = os 1)                                 ; else one instruction, the table's
            (: d (gr-r (os 0)) s (gr-r (os 1))
               ((d = s ? () [['mov d s]]) + [[(gr-sh m) d (gr-v (os 2))]]))
-          (m = 'neg) (: d (gr-r (os 0)) s (gr-r (os 1)) ((d = s ? () [['mov d s]]) + [['neg d]]))
-          (m = 'not) (: d (gr-r (os 0)) s (gr-r (os 1)) ((d = s ? () [['mov d s]]) + [['not d]]))
+          ; neg and not are one instruction, as gas spells them
+          (m = 'neg) (gr-tab 'sub [(raw 0) '((sym zero)) (raw 1)])
+          (m = 'not) (gr-tab 'xori [(raw 0) (raw 1) '((num -1))])
           (ghas? gr-ld m) ((os 1) @ ('mem b o) [[(gr-ld m) (gr-r (os 0)) b o]] (scare 'gas-rv64-operand os))
           (ghas? gr-st m) ((os 1) @ ('mem b o) [[(gr-st m) b o (gr-r (os 0))]] (scare 'gas-rv64-operand os))
           (m = 'csrr) [['csrr (gr-r (os 0)) (<>(os 1))]]
-          (elem m gr-csr1) [[m (<>(os 0)) (gr-v (os 1))]]
-          (elem m gr-csr2) [[m (gr-r (os 0)) (<>(os 1)) (gr-v (os 2))]]
+          ; an immediate source is the i form, as gas reads `csrc csr, 2`
+          (elem m gr-csr1) (: v (os 1) [[(<v = 'imm && !(ends? (show m) "i") ? (name (show m + "i")) m) (<>(os 0)) (gr-v v)]])
+          (elem m gr-csr2) (: v (os 2) [[(<v = 'imm && !(ends? (show m) "i") ? (name (show m + "i")) m) (gr-r (os 0)) (<>(os 1)) (gr-v v)]])
           (gr-tab m raw)))
    ;; any other instruction in the table, each operand read by its kind: a register by its
    ;; architectural name, off(base) memory, a csr by name or number, a fence's sets, a rounding
@@ -1718,10 +1814,10 @@
        li (0 < (fl & 16) ? 4 3) lk (0 < (fl & 128) && li < #xs ? (xa-unquote (xa-trim (xs li))) ())
        [(string? lk ? (nm + string 2 + lk) nm) ty (fl | es << 32)])
    (gf-width tgt mn) (? (mn = ".byte") 1
-                        (elem mn '(".short" ".value" ".2byte" ".hword")) 2
+                        (elem mn '(".short" ".value" ".2byte" ".hword" ".half")) 2
                         (mn = ".word") (gx86? tgt ? 2 4)
                         (elem mn '(".long" ".int" ".4byte")) 4
-                        (elem mn '(".quad" ".8byte" ".dword")) 8
+                        (elem mn '(".quad" ".8byte" ".dword" ".xword")) 8
                         0)
    ; .ascii's operands: literals split by commas or blanks, C's escapes -> one byte list per literal
    (gf-strs s)
@@ -1856,9 +1952,12 @@
    (gf-dsplit s) (: j ((: (g j) (j < #s && (gidc? (s j) || s j = 46) ? (g (j + 1)) j)) 1)
                     [(snip s 0 j) (xa-trim (snip s j #s))])
    (gf-base nm) ((: (g j) (? (j >= #nm) nm (nm j = 1) (snip nm 0 j) (g (j + 1)))) 0)   ; a subsection's section
+   gf-aetags [["Tag_Feature_BTI" 0] ["Tag_Feature_PAC" 1] ["Tag_Feature_GCS" 2] ["Tag_PAuth_Platform" 1] ["Tag_PAuth_Schema" 2]]
+   ; where # marks an immediate, a line it starts is a comment (gcc's #APP)
    (gf-lines tgt src)
     (elem tgt '(x64 i386 i386m16 rv64 rv32) @ hash?
-       (catmap (ln \ xa-lines (hash? ? (xa-decomment ln) (gcut2 ln 47))) (gsplit (gdecom src) 10)))
+       (catmap (ln \ (? hash? (xa-lines (xa-decomment ln)) (xa-trim ln @ t (0 < #t && t 0 = 35)) () (xa-lines (gcut2 ln 47))))
+               (gsplit (gdecom src) 10)))
    ;; gas's macro language, over a text's lines before anything reads them: .macro/.endm and a
    ;; call (positional or name=value arguments), .irp and .rept, .if/.ifc/.ifnc/.ifeq/.ifne/.ifb/.ifnb with
    ;; .else, .set/.equ (the symbol reads as its value on the lines after), `name .req reg` and
@@ -1918,7 +2017,7 @@
                      (go (xa-trim s) ()))
        ; a data directive's bytes, its items counted at top-level commas
        gf-dnil [".globl" ".global" ".weak" ".hidden" ".protected" ".local" ".type" ".size" ".set" ".equ" ".holoabs"]
-       gf-dsz {".inst" 4 ".word" 4 ".long" 4 ".4byte" 4 ".quad" 8 ".8byte" 8 ".xword" 8 ".hword" 2 ".short" 2 ".2byte" 2 ".byte" 1}
+       gf-dsz {".inst" 4 ".word" 4 ".long" 4 ".4byte" 4 ".quad" 8 ".8byte" 8 ".xword" 8 ".hword" 2 ".half" 2 ".short" 2 ".2byte" 2 ".byte" 1}
        (lsize r) (? (r = "") 0 (tgt != 'a64) ()
                     (r 0 = 46) (dname r @ d (peep gf-dsz d () @ z
                                   (? (charm? z) (z * #(xa-oplist (xa-rest r))) (elem d gf-dnil || starts? d ".cfi_") 0 ())))
@@ -2141,9 +2240,10 @@
            (go ts))))
    ; -- unwind rows: a .cfi_ directive's dwarf bytes. the data factor and the cfa at entry are
    ; the CIE obj.l lays for the isa; a cfa state is [reg off saved], saved remember_state's --
-   (gf-cfi? tgt) (elem tgt '(x64 a64 rv64 rv32))
-   (gf-cfdf tgt) (tgt @ ('a64 || 'rv32) -4 -8)
-   (gf-cfa0 tgt) (tgt @ 'x64 [7 8 ()] 'a64 [31 0 ()] [2 0 ()])
+   (gf-cfi? tgt) (two? (hf tgt 'cfa0))
+   (gf-cfdf tgt) (hf tgt 'cfdf)
+   (gf-cfa0 tgt) (hf tgt 'cfa0)
+   gf-i3dw ["eax" "ecx" "edx" "ebx" "esp" "ebp" "esi" "edi" "eip"]
    gf-x64dw ["rax" "rdx" "rcx" "rbx" "rsi" "rdi" "rbp" "rsp" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" "rip"]
    gf-rvdw ["zero" "ra" "sp" "gp" "tp" "t0" "t1" "t2" "s0" "s1" "a0" "a1" "a2" "a3" "a4" "a5" "a6" "a7"
             "s2" "s3" "s4" "s5" "s6" "s7" "s8" "s9" "s10" "s11" "t3" "t4" "t5" "t6"]
@@ -2157,9 +2257,11 @@
        (pre ps) (foldl (\ a p (a >= 0 || !(starts? s p) ? a (num (snip s #p #s)))) -1 ps)
        (or a b) (a >= 0 ? a b)
        (off k v) (v >= 0 ? (k + v) -1)
-       n (? (tgt = 'x64) (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
-            (tgt = 'a64) (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
-            (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
+       n (hf tgt 'fam @
+            'x64 (or (gf-ix gf-x64dw s) (off 17 (pre ["xmm"])))
+            'i386 (gf-ix gf-i3dw s)
+            'a64 (or (off 29 (gf-ix ["fp" "lr" "sp"] s)) (or (pre ["x" "w"]) (off 64 (pre ["v" "q" "d" "s" "h" "b"]))))
+            _ (or (gf-ix gf-rvdw s) (or (s = "fp" ? 8 -1) (or (pre ["x"]) (or (off 32 (gf-ix gf-rvfdw s)) (off 32 (pre ["f"])))))))
        r (or (num s) n)
        (r >= 0 ? r (scare 'gas-cfi s0)))
    ; a slot's offset over the data factor, which divides it
@@ -2221,10 +2323,12 @@
               () (gf-lines tgt src)))
    ; -> [secs fns objs weaks [aliases]]: secs ((name type flags forms)..) first-seen, fns and
    ; objs the .globl names a label here defines, split by whether its section executes
-   (gas-top tgt src) (gas-top-in tgt src ".text" [1 6] "" ".text")
+   (gas-top tgt src) (gas-top-in tgt src ".text" [1 6] "" ".text" ())
+   ;; ..and under an -march, riscv's isa its mapping symbols spell
+   (gas-top-ma tgt ma src) (gas-top-in tgt src ".text" [1 6] "" ".text" ma)
    ; ..read from a section of the caller's own, home, wearing [type flags] htd; a numeric label
    ; is named pfx + GNU's own, so two readings never lay one twice
-   (gas-top-in tgt src home htd pfx hsub)
+   (gas-top-in tgt src home htd pfx hsub ma)
     (: st {'cur home 'prev home 'stk () 'run () 'order () 'globl () 'md (gx-md tgt)}
        secs {}                                      ; name -> [type flags forms-reversed]
        labs {}                                      ; label -> its section
@@ -2232,6 +2336,8 @@
        lc {}                                        ; N -> how many `N:` so far
        sx {}                                        ; a .set over labels -> its tokens
        lsec {}                                      ; a .loc's label -> the section it lays in
+       mst {}                                       ; a64: section -> its mapping state, 'x or 'd
+       xdt {}                                       ; x86: section -> 1 where data was laid last
        (rl n d) (pfx + show (glabel n (d = 102 ? (1 + peep lc n 0) (peep lc n 0))))
        (row nm td) (two? (secs nm) ? 0
                       (pin st 'order (nm . (st 'order)), pin secs nm [<td <>td ()]))
@@ -2239,14 +2345,52 @@
                     (pin secs nm [<r <>r (revcat fs <>>r)]))
        (flush _) (st 'run @ r
                     (two? r ? (xa-join "\n" (rev r) @ t
-                                 (pin st 'run (), emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt ((peep st 'syn 0 ? intel-read att-read) t))) (gas-text tgt t))))
+                                 (pin st 'run (), mapk 'x 0, (grv? tgt ? (rxmark 0) 0), emit (gx86? tgt ? (map jxsite (gx-exacti (st 'md) tgt (gx16g (peep st 'g16 0) ((peep st 'syn 0 ? intel-read att-read) t)))) (rvm (gas-text tgt t)))))
                        0))
+       ; riscv: a table word squeezes as gas does under rvc; under norvc every form stays wide
+       ; riscv's options in force: rvc, relax, the xlen and the isa, and what they spell
+       (mkropt c rl x l) (: e (c = 1 ? (rv-isclose x ("c" . l)) (filter (y \ nelem y rv-cfam) l))
+                            {'rvc c 'relax rl 'x x 'isa l 'nm (rv-isname x e) 'c (elem "c" e)})
+       (ropt0 _) (peep st 'ropt () @ r
+                    (tablet? r ? r (: m (string? ma ? ma (two? ma && string? <ma ? <ma ()))
+                                      rl (!(string? ma) && two? ma && ma 1 = 1 ? 1 0)   ; [march relax]: relaxation asked for
+                                      (rv-ispars (string? m ? m (hf tgt 'isa)) @ [x l]
+                                         (mkropt (elem "c" l) rl x l @ o (pin st 'ropt o, o))))))
+       ; riscv: where a section's relaxation turns on or off, a label .LrxR.N that obj.l reads
+       rxst {}
+       (rxmark _) (: nm (st 'cur) r (ropt0 0 'relax)
+                     (r != peep rxst nm 0 ? (peep st 'nrx 0 @ n (pin st 'nrx (n + 1), pin rxst nm r,
+                                                              emit [['label (name (".Lrx" + show r + "." + show n))]]))
+                        0))
+       (rvm fs) (: c (grv? tgt ? (ropt0 0 'c) 1)
+                   (? !(grv? tgt) fs
+                      !c (map (f \ (<f = 'label ? f ['asis f])) fs)
+                      (hf tgt 'w64 = 0) fs
+                      (map (f \ (f @ ('raw (bs && #bs = 4)) ((peep (peep backends 'rv64 ()) 'parts ()) 'rvc-of (bs 0 | (bs 1 << 8 | (bs 2 << 16 | bs 3 << 24))) @ w
+                                                              (two? w ? ['raw w] f))
+                                       ('nop) ['raw '(1 0)]                     ; c.nop, which holo's lowering never lays
+                                       _ f)) fs)))
        ; a 'jx's site, a name settle's offsets keep
        (jxsite f) (two? f && <f = 'jx ?
                      (peep st 'jxs 0 @ k (pin st 'jxs (k + 1), [(f 0) (f 1) (f 2) (f 3) (f 4) (f 5) (pfx + ".Ljx" + show k) (f 7)]))
                      f)
        (goto nm td) (row nm td, pin st 'prev (st 'cur), pin st 'cur nm)
        (raw bs) (two? bs ? (emit [['raw bs]]) 0)
+       ; a64's mapping symbols, as gas lays them: $x where code starts, $d where data starts in
+       ; code; in data only an align or a fill (fr) starts one. an align ('a) is code's in code. a
+       ; template read into a function's own section (home "") lays none
+       (mapk k0 fr) (: on ((tgt = 'a64 || grv? tgt) && home != "")
+                       nm (st 'cur) b (gf-base nm) s (peep mst b ())
+                       _ (on ? (row nm (nm = home ? htd (gf-dflt nm))) 0)
+                       _ (? (gx86? tgt && k0 != 'a) (pin xdt nm (k0 = 'd ? 1 0)) 0)
+                       x (on && 0 < ((secs nm 1) & 4))
+                       k (k0 = 'a ? (x ? 'x 'd) k0)
+                       ; riscv marks code sections alone, its $x spelling the isa in force
+                       rv (grv? tgt) kk (rv && k = 'x ? (ropt0 0 'nm) k)
+                       ; an align among riscv code keeps the mark it finds, as gas does
+                       (? (!on || s = kk || (rv && k0 = 'a && string? s) || starts? b ".debug" || (k = 'd && !fr && s = () && !x) || (rv && !x)) 0
+                          (peep st 'nmap 0 @ n (pin st 'nmap (n + 1), pin mst b kk,
+                                                emit [['label (name ((k = 'x ? "$x." "$d.") + pfx + show n + (rv && k = 'x ? "|" + kk "")))]]))))
        ; a64's `ldr rt, =expr`: a constant one movz holds is that movz, else a word in the
        ; section's pool (one per width and expression) and a literal load of it, as llvm-mc lays them
        (lit s)
@@ -2264,16 +2408,32 @@
                         "ldr " + rg + ", " + lb))))))
        (pool nm)
         (: es (rev (lits nm)) c (st 'cur)
+           (ent x) [['label (name (x 0))] ['raw (gf-word tgt (x 1) (x 2) rl)]]
            (two? es ? (pin st 'cur nm,
-                       emit (catmap (x \ [['dalign (x 1)] ['label (name (x 0))] ['raw (gf-word tgt (x 1) (x 2) rl)]]) es),
+                       emit [['dalign (es 0 1)]], mapk 'd 0,   ; data from past the first pad, as llvm-mc marks it
+                       emit (ent <es + catmap (x \ ['dalign (x 1)] . ent x) >es),
                        pin st 'cur c, pin lits nm ())
               0))
        (num e) (gimm (gtoks e))
        ; an align's fill byte, when one is named (.balign 4,,3 names none)
        (gf-fill xs) (two? >xs && 0 < #(xa-trim <>xs) ? [(num <>xs & 255)] ())
        ; and its most bytes to skip (.p2align 4,,10): past it, no pad
-       (gf-al n xs) (: f (gf-fill xs)
-                       (two? >>xs && 0 < #(xa-trim (xs 2)) ? ['align n (two? f ? <f ()) (num (xs 2))] (['align n] + f)))
+       ; x86 code after data pads with a lone nop first, as gas does
+       ; riscv code under relaxation pads the worst case, the linker's to trim: a label .LraK.N marks
+       ; its K bytes for obj.l's R_RISCV_ALIGN, c.nop first where K is 2 mod 4, as gas lays them
+       (gf-ral n xs) (: sc (secs (st 'cur)) m (ropt0 0 'rvc ? 2 4) k (n - m)
+                        (? (grv? tgt && ropt0 0 'relax = 1 && two? sc && 0 < ((sc 1) & 4) && atom? (gf-fill xs)
+                            && atom? >>xs && k > 0)
+                           (peep st 'nrx 0 @ c (pin st 'nrx (c + 1),
+                              [['label (name (".Lra" + show k + "." + show c))]
+                               ['raw ((k % 4 = 2 ? [1 0] ()) + catall (map (_ \ [19 0 0 0]) ^(k // 4)))]
+                               ['align n () 0]]))   ; lays nothing, but the section takes the alignment
+                           [(gf-al n xs)]))
+       (gf-al n xs) (: f (gf-fill xs) sc (secs (st 'cur))
+                       d (gx86? tgt && atom? f && two? sc && 0 < ((sc 1) & 4) && (peep xdt (st 'cur) 0) = 1)
+                       (? (two? >>xs && 0 < #(xa-trim (xs 2))) ['align n (two? f ? <f ()) (num (xs 2)) d]
+                          d ['align n () () 1]
+                          (['align n] + f)))
        ; .org label+k (or k from the section's start): zeros up to it, over data laid since
        (org e)
         (gtoks e @ ts
@@ -2363,22 +2523,24 @@
            r (opt (drop (c? ? 3 2) ws) {4 (sk 0) 8 (sk 1) 5 0 6 0 7 0 9 ""})
            (lpend 0, pin st 'locs (k + 1), pin st 'lpend l,
             pin st 'lsticky [(r 4) (r 8)],
-            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8)] . peep st 'lrows ()),
+            pin st 'lrows ([l (gdecv <ws) (gdecv (ws 1)) (c? ? (gdecv (ws 2)) 0) (r 4) (r 5) (r 6) (r 7) (r 8) (r 9 = "-0")] . peep st 'lrows ()),
             pin st 'views ([(xa-allof? (r 9) digit? 0 || starts? (r 9) "-" ? "" (r 9)) l] . peep st 'views ()),
             (r 9 = "" ? 0 (lpend 0))))
        (dir mn rest)
         (: xs (xa-oplist rest) w (gf-width tgt mn)
            (? (0 < w)
                ; a word over two labels (`.byte 773b-771b`) waits like a .skip: ('wordx toks w)
-               (emit (rev (foldl (\ acc f (<f = 'raw && two? acc && <<acc = 'raw ?   ; neighbouring words lay as one raw
+               (mapk 'd 0, emit (rev (foldl (\ acc f (<f = 'raw && two? acc && <<acc = 'raw ?   ; neighbouring words lay as one raw
                                               (['raw (<><acc + <>f)] . >acc) (f . acc)))
                                  ()
                                  (map (e \ (xa-trim e @
                                              ; a thread-local's offset in its block, as -g's locations name it
                                              (s + "@dtpoff") (tgt = 'x64 && elem w '(4 8) ? ['raw [['fix w ['elf (w = 4 ? 21 17)] (name s) 0]]] (scare 'gas-data e))
                                              _ (gtoks e @ ts
-                                              (1 < #(filter (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts) &&
-                                               !(any (t \ t = ['sym "."]) ts) || any (t \ <t = 'sym && sxn <>t) ts ? (wx ts w)
+                                              ; riscv's `sym - .` waits too: gas lays it a pair, not a pc-relative word
+                                              ((grv? tgt && any (t \ t = ['sym "."]) ts && any (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts) ||
+                                               (1 < #(filter (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts) &&
+                                                !(any (t \ t = ['sym "."]) ts) || any (t \ <t = 'sym && sxn <>t) ts) ? (wx ts w)
                                                  ; ..and one over `.` no fix carries, `(sym - .) / 8`
                                                  (trap (e \ ['raw (gf-word tgt w e rl)]) e
                                                        (\ a b (a = 'gas-data && any (t \ t = ['sym "."]) ts && any (t \ <t = 'lref || (<t = 'sym && <>t != ".")) ts ?
@@ -2387,35 +2549,53 @@
               ; a LEB128: a constant's bytes, else ('lebx toks signed n) waits like a .skip, n its length so far
               (elem mn '(".uleb128" ".sleb128"))
                (: sg (mn = ".sleb128")
-                  (foldl (\ _ e (gtoks e @ ts
+                  (mapk 'd 0, foldl (\ _ e (gtoks e @ ts
                                   (any (t \ <t = 'lref || <t = 'sym) ts ?
                                      (emit [['lebx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts) sg 1]])
                                      (raw (gf-leb (gimm ts) sg)))))
                          0 xs))
-              (mn = ".octa") (raw (catmap gf-octa xs))
-              (mn = ".ascii") (raw (catall (gf-strs rest)))
+              (mn = ".octa") (mapk 'd 0, raw (catmap gf-octa xs))
+              (mn = ".ascii") (mapk 'd 0, raw (catall (gf-strs rest)))
               ; `.reloc ., TYPE, sym+k`: that relocation on the bytes that follow, which hold their own field
               (mn = ".reloc" && two? >>xs && xa-trim <xs = ".")
                (: n (gf-relnum (xa-trim <>xs)) v (gf-val (xs 2) rl)
                   (charm? n && string? <>v ? (raw [['fix 0 ['elf n] (name <>v) <>>v]])
                      (scare 'gas-directive ".reloc")))
-              (elem mn '(".asciz" ".string")) (raw (catmap (b \ b + [0]) (gf-strs rest)))
+              (elem mn '(".asciz" ".string")) (mapk 'd 0, raw (catmap (b \ b + [0]) (gf-strs rest)))
               (elem mn '(".zero" ".skip" ".space"))
                (: f (two? >xs ? (num <>xs) 0) ts (gtoks <xs)
                   ; a count over labels waits for the whole template: ('skipx toks fill n)
-                  (any (t \ <t = 'lref || <t = 'sym) ts ?
-                      (emit [['skipx (dotx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts)) f 0]])
-                     (num <xs @ n (n > 0 ? (raw [(string (f & 255) * n)])))))   ; one blob, not n items
+                  over (any (t \ <t = 'lref || <t = 'sym) ts)
+                  (mapk 'd !over,
+                   (over ? (emit [['skipx (dotx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts)) f 0]])
+                      (num <xs @ n (n > 0 ? (raw [(string (f & 255) * n)]))))))   ; one blob, not n items
               ; .fill repeat, size, value: each copy the value's low bytes, past four zeros (as gas)
               (mn = ".fill")
                (: z (two? >xs ? (num <>xs) 1) v (two? >>xs ? (num (xs 2)) 0) ts (gtoks <xs)
                   over (any (t \ <t = 'lref || <t = 'sym) ts)
                   r (over ? 0 (num <xs))
-                  (? (over && z = 1) (emit [['skipx (dotx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts)) v 0]])
-                     (r < 0 || z < 0 || over) (scare 'gas-directive mn)
-                     (raw (catmap (_ \ (z <= 4 ? (gf-le v z) (gf-le v 4 + map (_ \ 0) ^(z - 4)))) ^r))))
+                  (mapk 'd !over,
+                   (? (over && z = 1) (emit [['skipx (dotx (map (t \ (<t = 'lref ? ['sym (rl <>t <>>t)] t)) ts)) v 0]])
+                      (r < 0 || z < 0 || over) (scare 'gas-directive mn)
+                      (raw (catmap (_ \ (z <= 4 ? (gf-le v z) (gf-le v 4 + map (_ \ 0) ^(z - 4)))) ^r)))))
               (mn = ".org") (org rest)
-              (mn = ".inst") (tgt = 'a64 ? (raw (catmap (e \ gf-le (num e) 4) xs)) (scare 'gas-directive mn))
+              (mn = ".inst") (tgt = 'a64 ? (mapk 'x 0, lpend 0, raw (catmap (e \ gf-le (num e) 4) xs)) (scare 'gas-directive mn))
+              ; riscv's `.insn` of a constant: one instruction word, its length by its low bits, never squeezed
+              (mn = ".insn" && grv? tgt && #xs = 1 && xa-num? (xa-trim <xs))
+               (: v (num <xs) (mapk 'x 0, raw (gf-le v (v & 3 = 3 ? 4 2))))
+              ; ..and its i, r and s forms: opcode and functs as numbers, registers by name
+              (mn = ".insn" && grv? tgt && #xs > 2 && elem (xa-trim <xs 0) [105 114 115])
+               (: f0 (xa-trim <xs) op (gimm (gtoks (snip f0 1 #f0))) a (map xa-trim >xs)
+                  (cv e) (gimm (gtoks e))
+                  (rg e) (e @ ("x" + (n && #n > 0 && all digit? (chars n))) (num n)
+                              _ ((peep (peep backends 'rv64 ()) 'parts ()) 'rvn (gr-reg e)))
+                  ; imm(rs1): the register in the last parens
+                  (mem e) (: (lp i) (? (i < 0) 0 (e i = 40) i (lp (i - 1))) k (lp (#e - 1))
+                             [(cv (snip e 0 k)) (rg (xa-trim (snip e (k + 1) (#e - 1))))])
+                  w (? (f0 0 = 114) (cv (a 1) << 25 | rg (a 4) << 20 | rg (a 3) << 15 | cv (a 0) << 12 | rg (a 2) << 7 | op)
+                       (f0 0 = 105) ((cv (a 3) & 4095) << 20 | rg (a 2) << 15 | cv (a 0) << 12 | rg (a 1) << 7 | op)
+                       (mem (a 2) @ [i b] ((i >> 5 & 127) << 25 | rg (a 1) << 20 | b << 15 | cv (a 0) << 12 | (i & 31) << 7 | op)))
+                  (mapk 'x 0, raw (gf-le w 4)))
               ; a subsection is its section's tail, named apart until the end lays it there
               (mn = ".subsection")
                (: n (num rest) b (gf-base (st 'cur)) r (secs b)
@@ -2428,6 +2608,7 @@
                (: v (xa-unquote (cats (split " " (xa-trim <>xs))))
                   (? (gf-ident? v) (pin st 'alias ([(xa-unquote <xs) (xa-unquote <>xs)] . peep st 'alias ()))
                      (starts? (xa-unquote <xs) ".L__sym_size_" && starts? v ".-") (emit [['label (fn-end (xa-unquote (snip v 2 #v)))]])
+                     (elem v ["." ".+0"]) (emit [['label (name (xa-unquote <xs))]])   ; gcc's .LANCHOR0: a label here
                      ; over labels: its tokens, `.` a label here, for the words laid once layout holds
                      (any (t \ <t = 'lref || <t = 'sym) (gtoks <>xs))
                       (: k (peep st 'sxs 0) here (pfx + ".Lset" + show k)
@@ -2457,9 +2638,9 @@
                    raw (map (i \ 0) ^sz),
                    pins st 'cur c 'prev pv))
               ; a fill named (.balign 16, 0x90) is laid as asked, not as nops
-              (mn = ".balign") (emit [(gf-al (num <xs) xs)])
-              (mn = ".p2align") (emit [(gf-al (1 << num <xs) xs)])
-              (mn = ".align") (emit [(gf-al (gx86? tgt ? (num <xs) (1 << num <xs)) xs)])   ; bytes on x86, a power elsewhere
+              (mn = ".balign") (mapk 'a 1, emit (gf-ral (num <xs) xs))
+              (mn = ".p2align") (mapk 'a 1, emit (gf-ral (1 << num <xs) xs))
+              (mn = ".align") (mapk 'a 1, emit (gf-ral (gx86? tgt ? (num <xs) (1 << num <xs)) xs))   ; bytes on x86, a power elsewhere
               (elem mn '(".section" ".pushsection"))
                (gf-sect xs @ d
                   (mn = ".pushsection" ? (pin st 'stk ([(st 'cur) (st 'prev)] . (st 'stk))) 0,
@@ -2524,9 +2705,36 @@
               (mn = ".extern") 0
               ; the ISA a line may use: every one this reader knows, always
               (elem mn '(".arch" ".arch_extension" ".cpu")) 0
+              ; riscv's options: rvc and relax ride a stack; an arch or pic option, as .arch
+              (mn = ".option" && grv? tgt)
+               (: o (xa-trim rest) r (ropt0 0)
+                  (? (o = "push") (pin st 'ropts (r . peep st 'ropts ()))
+                     (o = "pop") (peep st 'ropts () @ l (two? l ? (pin st 'ropt <l, pin st 'ropts >l) (scare 'gas-directive ".option pop")))
+                     (elem o ["rvc" "norvc"]) (pin st 'ropt (mkropt (o = "rvc" ? 1 0) (r 'relax) (r 'x) (r 'isa)))
+                     (elem o ["relax" "norelax"]) (pin st 'ropt (mkropt (r 'rvc) (o = "relax" ? 1 0) (r 'x) (r 'isa)))
+                     (elem o ["pic" "nopic"]) 0
+                     ; arch: +x adds x and what it implies, -x takes x away, a whole isa replaces
+                     (starts? o "arch")
+                      (pin st 'ropt (foldl (\ q it (xa-trim it @ e
+                                               (? (starts? e "+") (mkropt (q 'rvc) (q 'relax) (q 'x) (rv-isclose (q 'x) ((snip e 1 #e) . q 'isa)))
+                                                  (starts? e "-") (: z (snip e 1 #e) (mkropt (q 'rvc) (q 'relax) (q 'x) (filter (y \ y != z) (q 'isa))))
+                                                  (starts? e "rv") (rv-ispars e @ [x l] (mkropt (elem "c" l) (q 'relax) x l))
+                                                  (scare 'gas-directive (".option " + o)))))
+                                           r (>(gsplit o 44))))
+                     (scare 'gas-directive (".option " + o))))
+              ; a64's build attributes, laid in .ARM.attributes at the end: a subsection by name, then
+              ; its attributes by tag
+              (mn = ".aeabi_subsection")
+               (: ws (map xa-trim xs) nm <ws l (peep st 'aeabi ())
+                  (pin st 'aesub nm,
+                   (any (r \ <r = nm) l ? 0
+                      (pin st 'aeabi (l + [[nm (ws 1 = "optional" ? 1 0) (ws 2 = "NTBS" ? 1 0) ()]])))))
+              (mn = ".aeabi_attribute")
+               (: ws (map xa-trim xs) e (assoc <ws gf-aetags) tg (two? e ? <>e (num <ws)) nm (peep st 'aesub ())
+                  (pin st 'aeabi (map (r \ <r = nm ? [(r 0) (r 1) (r 2) (r 3 + [[tg <>ws]])] r) (peep st 'aeabi ()))))
               ; the x86 segment the lines after it run in: their operand and address widths
               (elem mn '(".code16" ".code16gcc" ".code32" ".code64"))
-               (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16)) (scare 'gas-directive mn))
+               (gx86? tgt ? (pin st 'md (mn @ ".code32" 32 ".code64" 64 16), pin st 'g16 (mn = ".code16gcc")) (scare 'gas-directive mn))
               (elem mn '(".ltorg" ".pool")) (pool (st 'cur))
               ; the x86 syntax the lines after it are in
               (elem mn '(".intel_syntax" ".att_syntax"))
@@ -2549,7 +2757,7 @@
                     (lit (gf-lsub s rl) @ t
                        (lpend 0,
                         (gf-ldiff? tgt t || (tgt = 'a64 && any (k \ <k = 'sym && sxn <>k) (gtoks t)) ?
-                           (flush 0, emit [['insx t]])
+                           (flush 0, mapk 'x 0, emit [['insx t]])
                            (dline t @ fs (two? fs ? (flush 0, emit fs) (pin st 'run (t . (st 'run))))))))))))
        ; an x86 operand over two labels, `$(a - b)` or `(a - b)(%reg)`, which no instruction
        ; lays alone: laid over a sentinel, its four bytes then wait like a word (a 'wordx). () when not one
@@ -2591,7 +2799,7 @@
                             (0 < #u && u 0 = 46 ?
                                (gf-dsplit u @ (mn r) (xa-oplist r @ xs
                                   (elem mn '(".set" ".equ")) && two? >xs && !(gf-ident? (xa-unquote (xa-trim <>xs)))
-                                   && !(starts? (xa-unquote <xs) ".L__sym_size_")
+                                   && !(starts? (xa-unquote <xs) ".L__sym_size_") && !(elem (cats (split " " (xa-trim <>xs))) ["." ".+0"])
                                    && any (k \ <k = 'lref || <k = 'sym) (gtoks <>xs) ? (pin t (xa-trim <xs) 1) t))
                                t)))
                   {} ls)
@@ -2603,6 +2811,11 @@
                              0)))
                 0 ls)
        _ (foldl (\ _ x (line x)) 0 ls)
+       ; each subsection: its length, name, optional and encoding bytes, then tag and value pairs
+       (aesec r) (: b (chars (r 0) + [0 (r 1) (r 2)]
+                       + catmap (a \ gf-leb <a 0 + (r 2 = 1 ? (chars (xa-unquote <>a) + [0]) (gf-leb (num <>a) 0))) (r 3))
+                    (gf-le (4 + #b) 4 + b))
+       _ (peep st 'aeabi () @ l (two? l ? (goto ".ARM.attributes" [0x70000003 0], raw (65 . catmap aesec l)) 0))
        _ (flush 0)
        _ (two? (peep st 'cfi ()) ? (scare 'gas-cfi ".cfi_startproc") 0)
        ; a .loc nothing follows lays no row
@@ -2621,7 +2834,8 @@
        ; offsets in place, again until the sizes hold; then it lays its fill
        (width l) (foldl (\ a x (a + (? (string? x) #x (two? x) (x 1) 1))) 0 l)
        (noms x t) (? (nom? x) (pin t x 1) (atom? x) t (noms >x (noms <x t)))
-       (fsz f off) (<f @ 'raw (width <>f) 'label 0 ('align || 'dalign) (: k ((<>f - off % <>f) % <>f) (charm? (f 3) && k > f 3 ? 0 k)) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
+       ; riscv's norvc branch or jump stays one word inside the block it reaches across
+       (fsz f off) (<f @ 'asis (grv? tgt && elem <(f 1) '(br jmp) ? 4 (width (holo-bytes-open tgt [f] (noms f {})))) 'raw (width <>f) 'label 0 ('align || 'dalign) (: k ((<>f - off % <>f) % <>f) (charm? (f 3) && k > f 3 ? 0 k)) 'skipx (f 3) 'lebx (f 3) 'wordx (f 2) 'insx 4 'jx (f 5) 'imx (1 + #(f 2))
                          (width (holo-bytes-open tgt [f] (noms f {}))))
        ; label -> its offset, each section's shifted by k times its own large stride
        (offs k) (: t {} si {'i 1}
@@ -2648,14 +2862,28 @@
        (ev f t) (gimm (map (k \ (k @ ('sym s) (peep t s () @ v (charm? v ? ['num v] (scare 'gas-skip s)))
                                     k)) (sxp (f 1) 0)))
        ; ..and a count that moves with where a section lands is no constant (a difference across sections)
-       (skv f t) (ev f t @ v (v = ev f (offs 1) ? v (scare 'gas-data (f 1))))
+       (skv f t t1) (ev f t @ v (v = ev f t1 ? v (scare 'gas-data (f 1))))
        (skip? f) (two? f && <f = 'skipx)
        ; a word over two labels: its constant, or -- `sym - 1f` across sections, a hand-laid jump's
        ; displacement, `(_bss - 8) - startup_32` -- a pc-relative fix: one name taken whole, one
        ; label in the field's section taken away, the constant and the field's distance from it the addend
-       (wxlay f t)
-        (trap (_ \ ['raw (gf-le (skv f t) (f 2))]) 0
-              (\ a b (: w (f 2) site (t (f 3)) t1 (offs 1)
+       (wxlay f t t1) (grv? tgt ? (rvwx f t t1) [(wxlay0 f t t1)])
+       ; riscv: a - b + c is a constant only inside one section that holds no code; else gas's
+       ; ADD and SUB pair, one fix carrying b and c
+       (rvsec x t t1) (charm? (t x) && charm? (t1 x) ? ((t1 x - t x) // 1000003))
+       (rvwx f t t1)
+        (: w (f 2) r (gf-sum (sxp (f 1) 0) (\ _ _ ()))
+           ns (gbad? r || two? >r ? () (gf-norm <><r))
+           up (filter (p \ >p = 1) ns) dn (filter (p \ >p = -1) ns)
+           (? (!(#ns = 2 && #up = 1 && #dn = 1)) [(wxlay0 f t t1)]
+              (: s <<up l <<dn a (rvsec s t t1) b (rvsec l t t1)
+                 (charm? a && a = b && 0 = (secs ((st 'order) (a - 1)) 1 & 4) ? [(wxlay0 f t t1)]
+                    ; `- .` takes away the field's own site, laid as a label for the SUB to name
+                    ; (after it here: this walk runs a section's forms last first)
+                    ([['raw [(fix w (w @ 1 'as8 2 'as16 4 'as32 'as64) (name s) [(name l) <<r])]]] + (l = f 3 ? [['label (name l)]] ()))))))
+       (wxlay0 f t t1)
+        (trap (_ \ ['raw (gf-le (skv f t t1) (f 2))]) 0
+              (\ a b (: w (f 2) site (t (f 3))
                          r (gf-sum (sxp (f 1) 0) (\ _ _ ()))
                          ns (gbad? r || two? >r ? () (gf-norm <><r))
                          up (filter (p \ >p = 1) ns) dn (filter (p \ >p = -1) ns)
@@ -2703,18 +2931,18 @@
                          (<f = 'imx) (go >l (off + z) s (grim f + acc))     ; grim answers stored order, reversed
                          (go >l (off + z) s (f . acc)))))
                (go fs 0 0 ()))
-           (grim f) (trap (_ \ (fits8 (skv f t))) 0 (\ _ _ 0) @ ok
+           (grim f) (trap (_ \ (fits8 (skv f t t1))) 0 (\ _ _ 0) @ ok
                        (ok ? [f] (pin ch 'g 1, [['wordx (f 1) (f 5) (f 6)] ['raw (snip (f 2) 0 (f 3) + [(f 4)] + snip (f 2) (f 3 + 1) #(f 2))]])))
            (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (walk nm)]))) 0 (st 'order))
            (again _) (n > 64 ? (scare 'gas-skip-settle src) (settle (n + 1)))
            (foldl (\ _ nm (: r (secs nm)
                              fs (map (f \ (? (skip? f)
-                                              (: v (skv f t) v2 (v < 0 ? 0 v)
+                                              (: v (skv f t t1) v2 (v < 0 ? 0 v)
                                                  (v2 != f 3 ? (pin ch 'c 1) 0,
                                                   (v < 0 && f 4 = 'org ? (pin ch 'back (f 1)) 0,
                                                    ['skipx (f 1) (f 2) v2 (f 4)])))
                                               (two? f && <f = 'lebx)
-                                              (#(gf-leb (skv f t) (f 2)) @ k (k != f 3 ? (pin ch 'c 1) 0, ['lebx (f 1) (f 2) k]))
+                                              (#(gf-leb (skv f t t1) (f 2)) @ k (k != f 3 ? (pin ch 'c 1) 0, ['lebx (f 1) (f 2) k]))
                                               f)) <>>r)
                              (pin secs nm [<r <>r fs])))
                   0 (st 'order),
@@ -2734,25 +2962,50 @@
                                             (go j (acc + (charm? (t k) && (nb (i - 1) -1 = 45 || nb j 1 = 45) ? (show (t k)) k))))
                                          (go (i + 1) (acc + string c)))))
                      (go 0 ""))
-       ; a token run spelled back, a .set name as its run
-       (tspell ts) (catmap (k \ (k @ ('num v) (show v) ('sym s) (two? (sx s) ? ("(" + tspell (sx s) + ")") s) ('ch c) (string c) _ (scare 'gas-immediate k))) ts)
+       ; a token run spelled back, a .set name as its run: bare as `sym+k` after no minus, else in parens
+       (tspell ts) (: (go p ts) (ts @ (k . r)
+                                     ((k @ ('num v) (show v) ('ch c) (string c)
+                                          ('sym s) (sx s @ (e && two? e)
+                                                     (e @ (('sym _) ('ch 43) ('num _)) (p != '(ch 45) ? (tspell e) ("(" + tspell e + ")"))
+                                                          _ ("(" + tspell e + ")"))
+                                                     _ s)
+                                          _ (scare 'gas-immediate k)) + go k r)
+                                     _ "")
+                         (go () ts))
        (sxs s) (gtoks s @ ts (any (k \ <k = 'sym && two? (sx <>k)) ts ? (xa-mnem s + " " + tspell (gtoks (xa-rest s))) s))
-       (inlay f t) (sxs (f 1) @ u (gas-text tgt (isub u t) @ a (a = gas-text tgt (isub u (offs 1)) ? a (scare 'gas-immediate (f 1)))))
+       (inlay f t t1) (sxs (f 1) @ u (gas-text tgt (isub u t) @ a (two? a && a = gas-text tgt (isub u t1) ? a (scare 'gas-immediate (f 1)))))
        (later? f) (two? f && elem <f '(skipx lebx wordx insx jx imx))
        _ (any (nm \ any later? <>>(secs nm)) (st 'order) ?
             (: _ (settle 0)
-               t (offs 0)
+               t (offs 0) t1 (offs 1)
                (lay f) (<f @ 'skipx [['raw (map (i \ (f 2) & 255) ^(f 3))]]
-                             'lebx [['raw (gf-leb (skv f t) (f 2))]]
-                             'wordx [(wxlay f t)]
-                             'insx (inlay f t)
+                             'lebx [['raw (gf-leb (skv f t t1) (f 2))]]
+                             'wordx (wxlay f t t1)
+                             'insx (inlay f t t1)
                              'jx (f 5 = 2 ? [['raw [(f 3) (fix 1 'rel8 (f 2) 0)]]] [['raw (as-instrm (f 7) (f 1))]])
-                             'imx [['raw ((f 2) + [(byte (skv f t))])]]
+                             'imx [['raw ((f 2) + [(byte (skv f t t1))])]]
                              [f])
                (foldl (\ _ nm (secs nm @ r
                                  (pin secs nm [<r <>r (filter (f \ !(<f = 'raw && atom? <>f))
                                                               (catmap (f \ (later? f ? (lay f) [f])) <>>r))])))
                       0 (st 'order)))
+            0)
+       ; a mapping symbol goes where the next one sits at its place, or nothing follows it
+       (mapl? f) (two? f && <f = 'label && (show <>f @ m (starts? m "$x." || starts? m "$d.")))
+       (unmap fs) (: (fwd l off acc) (atom? l ? [acc off] (fwd >l (off + fsz <l off) ([<l off] . acc)))
+                     (back l nx acc) (atom? l ? acc
+                                        (<l @ [f o] (mapl? f ? (back >l o (o = nx ? acc (f . acc))) (back >l nx (f . acc)))))
+                     (fwd fs 0 () @ [ps z] (back ps z ())))
+       _ (0 < peep st 'nmap 0 ?
+            (foldl (\ _ nm (secs nm @ r (any mapl? <>>r ? (pin secs nm [<r <>r (rev (unmap (rev <>>r)))]) 0)))
+                   0 (st 'order))
+            0)
+       ; riscv's code sections end padded out to their alignment, as gas lays them
+       _ (? (grv? tgt)
+            (foldl (\ _ nm (secs nm @ r
+                             (: m (foldl (\ a f (two? f && elem <f '(align dalign) && charm? (f 1) && f 1 > a ? (f 1) a)) 1 <>>r)
+                                (0 < (<>r & 4) && m > 1 ? (pin secs nm [<r <>r (['align m] . <>>r)]) 0))))
+                   0 (st 'order))
             0)
        ; an alias lays its label beside its target's, in the target's section; a target
        ; that is itself an alias is followed to the label at the end of the chain, and one
@@ -2774,8 +3027,11 @@
        ; .set a, s+k: a label of a's own k bytes on from s, in s's section, splitting a run of
        ; bytes there; inside a fix, or any other form, it lays before that with what is left
        (rsplit bs j) (? (atom? bs) [() () j]
-                        (: e <bs n (two? e ? (e 1) 1)
-                           (n > j ? [() bs j] (rsplit >bs (j - n) @ p [(e . <p) <>p (p 2)]))))
+                        (: e <bs n (? (string? e) #e (two? e) (e 1) 1)
+                           (? (n <= j) (rsplit >bs (j - n) @ p [(e . <p) <>p (p 2)])
+                              ; a string of bytes cuts where the label falls
+                              (string? e && j > 0) [[(snip e 0 j)] (snip e j n . >bs) 0]
+                              [() bs j])))
        (labk l k) (k = 0 ? l [<l <>l k])
        (labin fs off t l)
         (? (off = t) (l . fs)
@@ -2789,7 +3045,8 @@
        (labpos fs off l) (? (atom? fs) () (<fs = l) off (labpos >fs (off + fsz <fs off) l))
        _ (foldl (\ _ a
                    (: r (trap (_ \ (gf-sum (sxp (sx a) 0) rl)) 0 (\ _ _ 'bad))
-                      (? (starts? a ".L" || string? (labs a) || gbad? r || two? >r) 0
+                      ; gcc's section anchors past the first 4096 bytes are labels too
+                      (? ((starts? a ".L" && !(starts? a ".LANCHOR")) || string? (labs a) || gbad? r || two? >r) 0
                          (gf-norm <><r @ ns
                             (? (#ns != 1 || >(ns 0) != 1) 0
                                (: l ['label (name <(ns 0))]
@@ -2830,9 +3087,10 @@
        hund (filter (l \ !(string? (labs l) || elem l habn || elem l xaln || elem l (st 'weak))) (uniq (rev (st 'globl))))
        hvis (st 'vis)
        ; ..and a ninth, the .cfi_ frames: [sections frames], each frame [start end rows]; a tenth,
-       ; the line rows: [v5 files rows], files (n dir name), a .loc's row as lloc lays it
+       ; the line rows: [v5 files rows], files (n dir name), a .loc's row as lloc lays it; a file
+       ; past 0 and no rows lay the head alone, as gas does
        cfv (peep st 'fdes () @ fs (two? fs ? [(peep st 'cfsec [".eh_frame"]) (rev fs)] ()))
-       lnv (peep st 'lrows () @ rs (two? rs ? [(any (f \ <f = 0) (st 'lfiles)) (sort (peep st 'lfiles ())) (rev rs)] ()))
+       lnv (peep st 'lrows () @ rs (two? rs || any (f \ <f > 0) (peep st 'lfiles ()) ? [(any (f \ <f = 0) (st 'lfiles)) (sort (peep st 'lfiles ())) (rev rs)] ()))
        ; ..and an eleventh, [file commons]: the stt_file name or (), each common (name size align)
        hmv (peep st 'fname () @ f (string? f || two? (peep st 'comm ()) ? [f (rev (peep st 'comm ()))] ()))
        hcf (two? cfv || two? lnv || two? hmv ? [cfv] ())
@@ -2848,10 +3106,11 @@
 
    ;; text -> IR, by target
    (gas-text tgt src)
-    (? (tgt = 'x64) (gx-text src)
-       (g32? tgt) (gx-text32 tgt src)
-       (: lc {}
-          f (? (tgt = 'a64) ga-line (grv? tgt) gr-line (thumb? tgt) gt-line (scare 'gas-target tgt))
+    (hf tgt 'fam @
+       'x64 (gx-text src)
+       'i386 (gx-text32 tgt src)
+       _ (: lc {}
+          f (hf tgt 'fam @ 'a64 ga-line 'rv gr-line 'arm gt-line _ (scare 'gas-target tgt))
           fs (foldl (\ acc ln (acc + f (glocal (gtoks ln) lc))) () (glines src (grv? tgt)))
           (thumb? tgt ? (gt-asis tgt fs) fs))))
 ) ; module 'holo

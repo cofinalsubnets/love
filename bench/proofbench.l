@@ -23,11 +23,11 @@
    loads ["test/uu.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l" "out/uu/uuinfvc.l"
           "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l" "out/uu/uumagvc.l"
           "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uuel.l" "test/uugc.l" "test/uuind.l"
-          "test/uupatch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uumx.l" "test/uumxlaw.l"
+          "test/proof/uu/patch.l" "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uumx.l" "test/uumxlaw.l"
           "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l" "test/uukindlaw.l"]
    gathers ["test/uu.l" "test/uuind.l" "test/uuhom.l" "test/uuhomgen.l" "test/uuhomlaw.l" "test/uuinf.l"
             "out/uu/uuinfvc.l" "test/uuzb.l" "out/uu/uuzbvc.l" "test/uuzx.l" "out/uu/uuzxvc.l" "test/uumag.l"
-            "out/uu/uumagvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/uupatch.l"
+            "out/uu/uumagvc.l" "test/uusplgen.l" "test/uuspllaw.l" "test/uulay.l" "test/uugc.l" "test/proof/uu/patch.l"
             "test/uuwm.l" "test/uuwmlaw.l" "test/uukind.l" "test/uukindlaw.l" "test/uumx.l" "test/uumxlaw.l"
             "test/uuval.l" "test/uuvalband.l" "test/uuvallaw.l"]
 

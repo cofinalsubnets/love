@@ -1,0 +1,165 @@
+# test_glaze2: the glaze rewrite's core held to ev over the corpus, run two ways on the egg:
+# base (ev) and print (core printed back, run by ev: what core means); and the surface law, each surface ev hands the hook against csurf's print of
+# core; and vlo, baked, over every lambda of them on the image, laid by the frame; the frame's law, plain and collecting on every return
+# into a native; the in-place fair's; and the starvation law, under a clock; those four again under qemu-user on each
+# cross love G2X names (out/x-ARCH/love); the tally and the four by tail B (lin.l) as by tail A.
+# usage: glaze2.sh LOVE OUTDIR FILE..
+. test/gate/skip.sh
+set -u
+love=$1; o=$2; shift 2
+src=src/love/glaze2
+cat $src/core.l test/glaze2/corpus.l > $o/.g2.l || exit 1
+cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
+# generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
+cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
+cat test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
+cat test/00-init.l test/glaze2/frame.l test/zz-fin.l > $o/.g2frame.l || exit 1
+cat test/00-init.l test/glaze2/door.l test/zz-fin.l > $o/.g2door.l || exit 1
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 $love $o/.g2gen.l > $o/.g2-gen.l 2> $o/.g2-gen.err
+grep -a -q '^G2 gen ' $o/.g2-gen.err || { echo "FAIL glaze2: the generator stopped: `tail -1 $o/.g2-gen.err`"; exit 1; }
+grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-gen.err || { echo "FAIL glaze2: ev refuses generated forms: `grep -a '^G2 gen ' $o/.g2-gen.err`"; exit 1; }
+# and a second seed weighted to lets and cells, where ev rewrites a lambda's text
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2CELLS=40 G2SEED=20261211 G2N=600 $love $o/.g2gen.l > $o/.g2-genc.l 2> $o/.g2-genc.err
+grep -a -q '^G2 gen [0-9]* forms, 0 that' $o/.g2-genc.err || { echo "FAIL glaze2: ev refuses generated forms weighted to cells: `tail -1 $o/.g2-genc.err`"; exit 1; }
+fs=
+for f in "$@"; do
+  case $f in *zz-fin.l) fs="$fs $o/.g2-gen.l $o/.g2-genc.l $f";; *) fs="$fs $f";; esac
+done
+for mode in base print; do
+  LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2DEBUG=1 G2MODE=$mode G2FILES="$fs" \
+    $love $o/.g2.l > $o/.g2-$mode.out 2> $o/.g2-$mode.err &
+done
+# a knob: the generated forms printed back under a 16 MB budget, so collections fall often among
+# core's cells; it answers what base does
+LOVE_BUDGET_MB=16 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=print G2FILES=$o/.g2-gen.l \
+  $love $o/.g2.l > $o/.g2-tight.out 2> $o/.g2-tight.err &
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2MODE=base G2FILES=$o/.g2-gen.l \
+  $love $o/.g2.l > $o/.g2-genbase.out 2> $o/.g2-genbase.err &
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l > $o/.g2-surf.out 2> $o/.g2-surf.err &
+# vlo, baked with the glaze, over every lambda of the corpus and the generated forms, on the image,
+# each laid by the frame, through tail A (radce, raall) and assembled
+G2TAIL=dce G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
+# ..and by tail B, our own allocator
+G2TAIL=lin G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlob.out 2> $o/.g2-vlob.err &
+# the frame's law: lambdas installed and called beside the interpreter; again collecting on every
+# return into a native; the in-place fair by a hand-laid native
+$love $o/.g2frame.l > $o/.g2-frame.out 2> $o/.g2-frame.err &
+LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-framec.out 2> $o/.g2-framec.err &
+$love $o/.g2door.l > $o/.g2-door.out 2> $o/.g2-door.err &
+# a native applying its argument to itself in tail position forever, and a peer that must still finish
+timeout 60 $love test/glaze2/starve.l > $o/.g2-starve.out 2> $o/.g2-starve.err &
+# the four again, allocated by tail B
+G2TAIL=lin $love $o/.g2frame.l > $o/.g2-bframe.out 2> $o/.g2-bframe.err &
+G2TAIL=lin LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-bframec.out 2> $o/.g2-bframec.err &
+G2TAIL=lin $love $o/.g2door.l > $o/.g2-bdoor.out 2> $o/.g2-bdoor.err &
+G2TAIL=lin timeout 60 $love test/glaze2/starve.l > $o/.g2-bstarve.out 2> $o/.g2-bstarve.err &
+# the hook's own lambdas: a tail call to the closure itself is its loop, a primitive's is not; and collecting
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/self.l > $o/.g2-self.out 2> $o/.g2-self.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/self.l > $o/.g2-selfc.out 2> $o/.g2-selfc.err &
+# a let's sibling called with its imports first, against the interpreter; and collecting
+LOVE_NO_GLAZE=1 timeout 120 $love test/glaze2/part.l > $o/.g2-part0.out 2> $o/.g2-part0.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/part.l > $o/.g2-part.out 2> $o/.g2-part.err &
+LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/part.l > $o/.g2-partc.out 2> $o/.g2-partc.err &
+# ..and from the egg, where the hook lays its own primitives once they run hot
+LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_GLAZE=2 timeout 300 $love test/glaze2/part.l > $o/.g2-parti.out 2> $o/.g2-parti.err &
+wait
+# the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
+# target's four at a time, and the sibling law by the hook. a leg keeps its exit status beside its output
+xleg() { n=$1; shift
+  case $n in
+    *framec-*) LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    part0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    part-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    partc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    *) LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+  esac
+  echo $? > $o/.g2-$n.rc; }
+xs=
+for xa in ${G2X:-}; do
+  case $xa in x64) qe=qemu-x86_64;; a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
+  if command -v $qe >/dev/null; then
+    xs="$xs $xa"
+    q="timeout 1800 $qe out/x-$xa/love"
+    xleg frame-$xa $q $o/.g2frame.l &
+    xleg framec-$xa $q $o/.g2frame.l &
+    xleg door-$xa $q $o/.g2door.l &
+    xleg starve-$xa $q test/glaze2/starve.l &
+    wait
+    xleg part0-$xa $q test/glaze2/part.l &
+    xleg part-$xa $q test/glaze2/part.l &
+    xleg partc-$xa $q test/glaze2/part.l &
+    wait
+    export G2TAIL=lin
+    xleg bframe-$xa $q $o/.g2frame.l &
+    xleg bframec-$xa $q $o/.g2frame.l &
+    xleg bdoor-$xa $q $o/.g2door.l &
+    xleg bstarve-$xa $q test/glaze2/starve.l &
+    wait
+    unset G2TAIL
+  else gate_partly "glaze2: $xa's frame laws skipped (no $qe)"
+  fi
+done
+rc=0
+fail() { echo "FAIL glaze2: $*"; rc=1; }
+for mode in base print; do
+  grep -a -q '^G2 [^ ]*zz-fin.l' $o/.g2-$mode.err || fail "$mode stopped early: `grep -a -v '^G2 ' $o/.g2-$mode.err | tail -1`"
+  grep -a '^G2 FAIL' $o/.g2-$mode.err | head -3 | sed "s/^/  $mode: /"
+done
+grep -a -q '^G2 FAIL' $o/.g2-base.err && fail "base fails a test"
+grep -a -q '^G2 FAIL' $o/.g2-print.err && fail "print fails a test"
+# the corpus ends on its elapsed time, which no two runs share
+for mode in base print; do
+  sed 's/ in [0-9.]* seconds$//' $o/.g2-$mode.out > $o/.g2-$mode.cmp
+done
+cmp -s $o/.g2-base.cmp $o/.g2-print.cmp || fail "print's output differs from base's"
+[ -s $o/.g2-genbase.out ] && cmp -s $o/.g2-genbase.out $o/.g2-tight.out \
+  || fail "under a 16 MB budget print answers otherwise: `tail -1 $o/.g2-tight.err`"
+grep -a -A4 '^G2 surf:' $o/.g2-surf.err | head -15
+s=`grep -a '^G2 surf ((' $o/.g2-surf.err | tail -1`
+case $s in *zz-fin.l) ;; *) fail "surf stopped early: `grep -a -v '^G2 ' $o/.g2-surf.err | tail -1`";; esac
+case $s in *"(diff 0)"*) ;; *) fail "a surface ev hands the hook is no print of core's";; esac
+echo "  $s"
+v=`grep -a '^G2 VLO [0-9]' $o/.g2-vlo.err | tail -1`
+case $v in "G2 VLO 0 "*|"") fail "vlo lowered nothing: `tail -1 $o/.g2-vlo.err`";; *", 0 scares") ;; *) fail "vlo scares: `grep -a '^G2 VLO-SCARE' $o/.g2-vlo.err | head -3`";; esac
+echo "  $v"
+t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
+case $t in *" 0 refused, "*) echo "  $t";; *) fail "tail A refuses: $t";; esac
+t=`grep -a '^G2 TAILA lin ' $o/.g2-vlob.err | tail -1`
+case $t in *" 0 refused, 0 back, 0 spill") echo "  $t";; *) fail "tail B refuses, meets a branch back or spills: $t `grep -a -v '^G2 ' $o/.g2-vlob.err | tail -1`";; esac
+grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -1 $o/.g2-frame.err`"
+grep -a -q 'tests pass' $o/.g2-framec.out || fail "the frame's law, collecting on every return: `tail -1 $o/.g2-framec.err`"
+grep -a -q 'tests pass' $o/.g2-door.out || fail "the in-place fair's law: `tail -1 $o/.g2-door.err`"
+grep -a -q '^glaze2-starve: ok' $o/.g2-starve.out || fail "a native's tail calls starve a peer: `tail -1 $o/.g2-starve.err`"
+for l in frame framec door; do
+  grep -a -q 'tests pass' $o/.g2-b$l.out || fail "the $l law by tail B: `tail -1 $o/.g2-b$l.err`"
+done
+grep -a -q '^glaze2-starve: ok' $o/.g2-bstarve.out || fail "by tail B, a native's tail calls starve a peer: `tail -1 $o/.g2-bstarve.err`"
+grep -a -q '^glaze2-self: ok' $o/.g2-self.out || fail "the hook's self tail call: `tail -1 $o/.g2-self.out` `tail -1 $o/.g2-self.err`"
+grep -a -q '^glaze2-self: ok' $o/.g2-selfc.out || fail "the hook's self tail call, collecting: `tail -1 $o/.g2-selfc.out` `tail -1 $o/.g2-selfc.err`"
+grep -a -q '^glaze2-part: ' $o/.g2-part0.out || fail "the sibling law, interpreted: `tail -1 $o/.g2-part0.err`"
+for l in part partc parti; do
+  cmp -s $o/.g2-part0.out $o/.g2-$l.out || fail "the hook's sibling calls ($l) against the interpreter: `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
+  grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l.err || fail "the sibling law's lambdas not all laid ($l): `grep -a nat $o/.g2-$l.err`"
+done
+echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
+for xa in $xs; do
+  was=$rc; rc=0
+  for l in frame framec door starve bframe bframec bdoor bstarve; do
+    case $l in *starve) ok='^glaze2-starve: ok';; *) ok='tests pass';; esac
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q "$ok" $o/.g2-$l-$xa.out \
+      || fail "$xa, the $l law, exit `cat $o/.g2-$l-$xa.rc`: `tail -3 $o/.g2-$l-$xa.out | tr '\n' ' '`"
+  done
+  for l in part0 part partc; do
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q -x -F "`cat $o/.g2-part0.out`" $o/.g2-$l-$xa.out \
+      || fail "$xa, the sibling law ($l) against the interpreter, exit `cat $o/.g2-$l-$xa.rc`: `tail -2 $o/.g2-$l-$xa.out | tr '\n' ' '`"
+  done
+  for l in part partc; do
+    grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l-$xa.out || fail "$xa, the sibling law's lambdas not all laid ($l)"
+  done
+  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving; by tail A and by tail B; the sibling law"
+  [ $was = 0 ] || rc=1
+done
+sed 's/^/  /' $o/.g2-gen.err
+sed 's/^/  /;s/$/ (weighted to cells)/' $o/.g2-genc.err
+[ $rc = 0 ] && echo "  glaze2: base and print agree, print under a 16 MB budget too; each surface is core's print"
+exit $rc

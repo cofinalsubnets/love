@@ -7,7 +7,6 @@
 21333 51884 test/uukindlaw.l
 15462 41413 test/reader.l
 14517 37807 test/bell.l
-20168 32340 test/uupatch.l
 9844 30844 test/fuzz.l
 15935 27552 out/uu/uuzxvc.l
 7164 23732 test/show.l

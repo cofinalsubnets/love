@@ -671,12 +671,14 @@
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
        lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix ty)]) bs) in sp]) (f 1)) (f 2)])) {} lv)
        [(map tb ^(tb 'n)) vs sg lt])
-   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
+   ; an -march's single letters carry c, or none was given (rv64gc)
+   (rvc-ma? tgt ma) (elem tgt '(rv64 rv32) && (!(string? ma) || (: k #ma (go i) (? (i >= k || ma i = 95) 0 (ma i = 99 || ma i = 103) 1 (go (i + 1))) (go 4))))
+   (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'march ma 'mrelax rl 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
-       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs]
+       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs fasks]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
-                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np] pfes nopro famt utag isrs ldtag gqs] tgt))
+                       [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np (rl = () ? ma [ma rl])] pfes nopro famt utag isrs ldtag gqs fasks] tgt))
           (okv? ob || ccdie ob src "cc: codegen error in \(src)",
            ; -mno-sse and kin: a float register anywhere in the code is the refusal, by the file
            !(nofp && fpuse? (ob 1)) || udie 1 "cc: \(src): floating-point code, and -mno-sse (or its kin) rules it out",
@@ -704,12 +706,14 @@
                  (cut ss) (two? cuts ? (o-cut ss cuts (fns + gns + lnames)
                                              (filter (n \ sfns n = 'used || svars n = 'used) (keys sfns + keys svars))
                                              (tgt = 'xtensa)) ss)
-                 locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have (filter (s \ !(peep have s 0)) (asmlocs <at))))
+                 ; an a64 mapping symbol only where gas laid the whole unit: moon's own code carries none
+                 locs (lnames + (foldl (\ t s (pin t s 1)) {} (fns + gns + lnames) @ have
+                                  (filter (s \ !(peep have s 0) && (dotS? src || dots? src || !(o-map? s))) (asmlocs <at))))
                  ; the asm's data names typed as gas types them, its absolute symbols and its sizes
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (elem tgt '(x64 a64 rv64) ? 8 4) stag ast svars sigs dlv)])
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv)])
                           ; the asm's .cfi_ frames, its .loc rows, its file name and commons
                           (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols
@@ -720,7 +724,8 @@
                     (: s32 (objsec-merge ((i386? tgt && (dotS? src || dots? src) ? [[".text" 1 6 4 ()]] (cut (objsecs3 tgt tforms' dforms nforms iforms bforms rforms) @ s3 (nofp ? (armsoft tgt s3) s3))) + xs) <at)
                        (i386? tgt ? (objsecs32x tgt s32 fns gns wks anames locs asmax)
                           (objsecs32x tgt s32 fns gns wks anames (dbg ? locs ()) [() () () mark () (asmax 5)])))
-                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 4 ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
+                    ; riscv's .text holds 2-byte instructions under rvc, as gas aligns it
+                    (objsecsn tgt (objsec-merge ((dotS? src || dots? src ? [[".text" 1 6 (rvc-ma? tgt ma ? 2 4) ()]] (cut (objsecs4 tforms' dforms nforms iforms bforms rforms))) + xs) <at)
                               fns gns wks locs anames asmax
                               ; the functions C laid, not the asm's, under unwind tables or -g
                               (ua || us || dbg ? (fnames + lnames + map cap xfns') ()))))
@@ -1338,6 +1343,41 @@
           (string? home && rtcid home != runtime-ar "id" ? ()
              (runtime-ar nm @ a
                 (string? a && 8 <= #a && snip a 0 8 = "!<arch>\n" ? a ())))))
+   ; a runtime table as runtime-ar reads it, entries of name[16] ref[16] len[8] and the bytes
+   ; padded to 8: `id`, `base` (base's archive, one zstd frame), then each of ars, [isa archive]
+   ; in order, base's first, a frame against its kin's archive or the base's; 40 zero bytes end it. no ars
+   ; lays the id alone. -> the bytes, or () if zstd refuses an archive. mkrt.l's and the bake's
+   ; the kin a frame shares most with: t32 is t32a's code without a kernel, t32sp t32's softened
+   rt-refs {"t32" "t32a" "t32sp" "t32"}
+   ; every isa a table may carry, in the Makefile's rt_all order
+   rt-isas '("x64" "a64" "rv64" "i386" "t32a" "rv32" "mips" "wasm" "t16" "t32" "t32sp" "xtensa")
+   ; a table carrying isas (names, the first the base) from the runtimes in reach: carried,
+   ; else compiled (rtarch, which caches). the id is home's, else the carried one. -> the bytes
+   ; or () with the isa that failed said
+   (rtpack isas)
+    (: home (mhome ()) vb (string? home ? () (mblob ()))
+       cid (string? home ? rtcid home (runtime-ar "id"))
+       (one i) (: _ (rtcarried home (name i) 'linux @ c (string? c ? 0 (say err "bake: compiling the \(i) runtime\n")))
+                  a (rtarch home (name i) 'linux vb ())
+                  (string? a ? [i a] (say err "bake: no \(i) runtime\n", ())))
+       ars (map one isas)
+       (all two? ars ? (rttable (string? cid ? cid "") (two? isas ? <isas "") ars) ()))
+   (rttable cid base ars)
+    (: (zs k) (string (map (_ \ 0) ^k))
+       (le8 v) (string (map (i \ (v >> (8 * i)) & 255) ^8))
+       (ent nm ref s) (nm + zs (16 - #nm) + ref + zs (16 - #ref) + le8 #s + s + zs ((8 - (#s & 7)) & 7))
+       (ar i) (: (go l) (? (atom? l) () (<l 0 = i) (<l 1) (go >l)) (go ars))
+       isas (map cap ars @ is (elem base is ? (base . filter (i \ i != base) is) is))
+       (ref i) (rt-refs i @ k (string? k && elem k isas ? k "base"))
+       ba (ar base)
+       (z i) (: a (ar i) r (ref i @ k (k = "base" ? ba (ar k)))
+                (zstde-by a r 19))
+       zb (string? ba ? (zstde ba 19) ())
+       (ent "id" "" cid @ h
+          (? (atom? ars) (h + zs 40)
+             !(string? zb) ()
+             (foldl (a \ i \ string? a && (z i @ f (string? f ? (a + ent i (ref i) f) ()))) (h + ent "base" "" zb) isas @ t
+                (string? t ? (t + zs 40) ())))))
    ; the isas no kernel runs on, whose leaves are nosys.c's
    (rtbare? tgt) (elem tgt '(t16 t32 t32sp xtensa))
    ; the built runtime: -rt DIR names group archives as make lays them, DIR/<isa>/<group>.a
@@ -1418,7 +1458,7 @@
    ; every member compiled, ready to index -- our own sources reaching only our own headers.
    (rtmems home tgt os vb) (map (rtmem1 tgt os vb) (rtplan home tgt os vb))
    (rtpull srcs tgt os nostd vb bare rtd)
-    (: mach (peep elf-machines tgt 0)
+    (: mach (hf tgt 'em)
        ; crt0's __love_start is weak, so a runtime in reach owes its own outright when the set owes
        ; the runtime anything or lays a constructor: nothing else pulls it. a set that owes nothing
        ; runs crt0's tail alone. a bare link has no crt0 to call it. a thread template owes it
@@ -1710,7 +1750,7 @@
    ; would fail the consumers' destructure exactly when the flag is absent
    (fseed tgt dia) {'c () 'is () 'ds () 'o () 'ins () 'tgt tgt 'os () 'pie () 'org () 'dorg ()
                     'nostd () 'vb () 'ni () 'rdme () 'relo () 'so () 'libs () 'static () 'ip () 'dia dia 'md () 'mmd () 'mf () 'mt () 'mp () 'E () 'P () 'C () 'xasm () 'undef () 'fis ()
-                    'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe ()
+                    'swch () 'mpm () 'fx18 () 'sal () 'bp () 'rp () 'old () 'nofp () 'osz () 'uch () 'njt () 'nbi () 'falg () 'nsib () 'kfp () 'pic () 'senum () 'avz () 'cfb () 'wrapv () 'pfe () 'march () 'mrelax ()
                    'uwa () 'uws () 'cmt () 'ssp () 'sspm () 'sspr () 'ssps () 'sspo () 'sspg () 'xk () 'x6f () 'npic () 'a32 () 'isy () 'ia () 'dbg () 'dl () 'mmcu () 'ld64 () 'gcs 1 'ffs 'auto 'fds 'auto}
    ; one arm per flag, matched on the line itself: a flag that takes a word binds it in its
    ; pattern, and one with none after it falls through to the dash refusal below
@@ -1911,9 +1951,14 @@
            (flags r (pin t 'bp (w @ "non-leaf" (bpof "pac-ret") "none" ()
                                    _ (udie 2 "cc: -msign-return-address=\(w) -- mooncc lays: none non-leaf"))))
           ; the x86 cpu named: one before the 686 has no cmov, so a select branches instead
-          (("-march=" + w) . r) (flags r (pin t 'old (elem w ["i386" "i486" "i586" "pentium" "pentium-mmx" "lakemont"])))
+          ; ..and riscv's isa, which a .s spells in its mapping symbols
+          (("-march=" + w) . r) (flags r (pin t 'old (elem w ["i386" "i486" "i586" "pentium" "pentium-mmx" "lakemont"]),
+                                         pin t 'march (starts? w "rv" ? w ())))
           ; the float units asked off, and back on: which leave the float file refused is the
           ; target's to say, past the walk (fpoff?)
+          ; riscv's linker relaxation, which an assembly text lays for as gas does
+          ("-mrelax" . r) (flags r (pin t 'mrelax 1))
+          ("-mno-relax" . r) (flags r (pin t 'mrelax 0))
           ("-mno-sse" . r) (flags r (fpset t '(sse1 sse2) 1))
           ("-mno-sse2" . r) (flags r (fpset t '(sse2) 1))
           ("-mno-80387" . r) (flags r (fpset t '(x87) 1))

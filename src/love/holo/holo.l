@@ -166,7 +166,7 @@
              'shlc 1 'rolc 1 'shrc 1 'sarc 1 'rorc 1
              'blkcpy 3 'blkz 2                ; avr's byte loops: (blkcpy d s n), (blkz d n)
              'jmp 1 'jmp8 1 'jmpr 1 'jmpm 2 'jmpt 3 'callr 1 'callm 2 'call 1 'raw 1 'lapool 1 'addpc 1 'l32r 2
-             'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'cmpc 2 'mid 3 'imulb 3 'imulbb 3 'cmpb 2 'addb 3 'subb 3 'andb 3 'orb 3 'xorb 3 'mulb 3 'lib 2 'negb 1 'notb 1 'shlb 2 'ldb 3 'ldg 3 'ldg1 3 'ldgu1 3 'ldgb 3 'stg 3 'stg1 3 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
+             'li 2 'lis 2 'li2 2 'mov 2 'cmp 2 'cmp4 2 'cmpc 2 'mid 3 'imulb 3 'imulbb 3 'cmpb 2 'addb 3 'subb 3 'andb 3 'orb 3 'xorb 3 'mulb 3 'lib 2 'negb 1 'notb 1 'shlb 2 'ldb 3 'ldg 3 'ldg1 3 'ldgu1 3 'ldgb 3 'stg 3 'stg1 3 'test 2 'testb 2 'zxl1 1 'zxl2 1 'zxml 3 'ldu1l 3 'ldu2l 3 'ldxbl 5 'ldxhl 5 'set 2 'set1 2 'br 2 'br8 2
              'asis 1 'la 2 'lapm 2 'lal 3 'lalp 3 'lap 2 'laa 3 'lar 2 'lia 2 'ldseg 2 'pushl 1 'stseg 2 'segst 3 'segld 3 'pushseg 2 'popseg 2 'clz 2
              'shl 2 'shr 2 'sar 2 'rol 2 'ror 2 'ror4 2
              'lsl 3 'lsr 3 'asr 3 'mvn 2 'uxtb 2 'uxth 2 'uxtw 2 'sxtb 2 'sxth 2 'sxtw 2 'ubfx 4   ; the three-register twins, t32's ubfx
@@ -222,11 +222,39 @@
    ;; linker reaches in. --
    backends {}
    (defbackend name be) (pin backends name be)
+   ;; -- the targets' facts, asked by meaning: a -t name's row, then its machine's by e_machine,
+   ;; then hfdef. em the e_machine, pe the coff machine; w64 the 64-bit class; be big-endian; rel
+   ;; REL relocations in the ELF32 class (objsecs32); md x86's code width; thumb arm's thumb code,
+   ;; v6m armv6-M, aprof an A-profile core, spfpu a single-precision fpu; eflags an ELF32 file's
+   ;; e_flags; fam the family the unwinder and dwarf registers follow; minsn dwarf's least
+   ;; instruction; cfa0 and cfdf a .cfi CIE's entry cfa and data factor; isa riscv's default
+   ;; -march; ehpc the pc-relative kinds a frame covers; inpl the kinds resolved in place; pcin a
+   ;; pc-relative reach inside one section moves with it; gbrel a reach to any global stays a
+   ;; relocation; uw a frame per function, 2 always, 1 under .debug_frame --
+   hfdef {'em 0 'pe 0 'w64 0 'be 0 'rel 0 'md 0 'thumb 0 'v6m 0 'aprof 0 'spfpu 0 'eflags 0
+          'minsn 1 'fam 'none 'cfa0 () 'cfdf -8 'isa () 'ehpc '(b26 b19 b14) 'inpl () 'pcin 0 'gbrel 0 'uw 0}
+   hmach {62 {'pe 34404 'fam 'x64 'cfa0 [7 8 ()] 'ehpc '(rel32) 'inpl '(rel32 pc32 rel8 rel16 pc8) 'pcin 1 'gbrel 1 'uw 2}
+          183 {'pe 43620 'minsn 4 'fam 'a64 'cfa0 [31 0 ()] 'cfdf -4 'inpl '(b26 b19 b14 ld19 adr21) 'pcin 1 'gbrel 1 'uw 2}
+          243 {'fam 'rv 'cfa0 [2 0 ()] 'ehpc '(j21 cj b13 cb pcrel pcall) 'inpl '(j21 pcrel b13 cj cb phi20 plo12i plo12s) 'uw 1}
+          40 {'rel 1 'thumb 1 'fam 'arm 'ehpc '(b bcc bl b16 b8 cbz) 'inpl '(b bcc bl b16 b8 cbz ldl16 ldlw vldl)}
+          3 {'rel 1 'fam 'i386 'cfa0 [4 4 ()] 'cfdf -4 'ehpc '(rel32 rel8 rel16 pc8) 'inpl '(rel32 pc32 rel8 rel16 pc8) 'gbrel 1}
+          94 {'eflags 768 'fam 'xtensa 'inpl '(j18 call0 l32r)}
+          8 {'be 1 'eflags 0x70001001 'fam 'mips 'ehpc '(mj26 mb16) 'inpl '(mb16) 'uw 1}
+          83 {'fam 'avr}}
+   harch {'x64 {'em 62 'w64 1 'md 64} 'a64 {'em 183 'w64 1}
+          'rv64 {'em 243 'w64 1 'eflags 5 'isa "rv64gc"} 'rv32 {'em 243 'eflags 1 'isa "rv32gc" 'cfdf -4}
+          'i386 {'em 3 'md 32} 'i386m16 {'em 3 'md 16}
+          't16 {'em 40 'v6m 1 'eflags 83886080} 't32 {'em 40 'eflags 83887104}
+          't32sp {'em 40 'spfpu 1 'eflags 83887104} 't32a {'em 40 'aprof 1 'eflags 83887104}
+          'xtensa {'em 94} 'mips {'em 8} 'avr {'em 83}}
+   ; machine m's fact k, and target t's
+   (hm m k) (peep (peep hmach m {}) k 'hf-none @ v (v = 'hf-none ? (hfdef k) v))
+   (hf t k) (peep harch t {} @ r (peep r k 'hf-none @ v (v = 'hf-none ? (hm (peep r 'em 0) k) v)))
    ; the arm family's questions of a target name
-   (thumb? t) (elem t '(t16 t32 t32sp t32a))   ; thumb code, AAPCS32, EM_ARM
-   (t32? t) (elem t '(t32 t32sp t32a))         ; ..in thumb-2
-   (thumb-hosted? t) (t = 't32a)               ; ..with a kernel under it
-   (aprofile? t) (t = 't32a)                   ; ..on an A-profile core
+   (thumb? t) (hf t 'thumb)                    ; thumb code, AAPCS32, EM_ARM
+   (t32? t) (hf t 'thumb && !(hf t 'v6m))      ; ..in thumb-2
+   (thumb-hosted? t) (hf t 'aprof)             ; ..with a kernel under it
+   (aprofile? t) (hf t 'aprof)                 ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
    (patch-with be k t s w aux) (peep be 'patch 0 k t s w aux)
    ;; the linker's door onto the same encoders: a rel relocation keeps its addend (and a
@@ -240,10 +268,11 @@
    ;; ('align n) pads with the backend's 'pad, the fewest nops to the exact count, else its nop
    ;; unit cycled; a cycled pad is never executed, so a torn unit is harmless. ('align n b), a fill
    ;; asked for, repeats the byte b, and ('align n b m) lays nothing where the pad passes m bytes, b ()
-   ;; for no fill --
+   ;; for no fill; ('align n b m 1) leads with a one-byte nop --
    (pad-ins be addr ins) (: k ((ins 1 - addr % ins 1) % ins 1)
                             (? (charm? (ins 3) && k > ins 3) ()
                                (charm? (ins 2)) (map (i \ ins 2) ^k)
+                               (4 < #ins && ins 4 = 1 && k > 0) (144 . pad-to be (addr + 1) (ins 1))   ; x86 code after data
                                (pad-to be addr (ins 1))))
    (pad-to be addr n)
       (: k ((n - addr % n) % n)
@@ -352,7 +381,9 @@
             chunks (plumb prog at0 0 ())
             ix0 ^(tally chunks)
             short-of (peep be 'short 0)
-            (aim ins) (<ins @ 'jmp (ins 1) 'br (ins 2) ('lal || 'lalp) (ins 3) (ins 4))
+            ;; an asis jmp or br relaxes too, as the hook lays it: riscv's norvc keeps it uncompressed
+            (core ins) (<ins = 'asis && elem <(ins 1) '(jmp br) ? (ins 1) ins)
+            (aim ins) (core ins @ i (<i @ 'jmp (i 1) 'br (i 2) ('lal || 'lalp) (i 3) (i 4)))
             (near? l) (!(peep longs l 0) && imm? (spots l))
             ;; the pessimistic address of a label this span may legally reach, or ()
             (tgt-of l era)
@@ -372,13 +403,20 @@
             ;; pair laid long), or () to keep it long: pessimistic, all short and none fused, or
             ;; at the last round's layout (pl its labels, pat its forms' addresses)
             (d0 ins i pa era)
-               (: t (elem <ins '(jmp br) ? (tgt-of (aim ins) era) (pool-of (aim ins) era))
+               (: t (elem <(core ins) '(jmp br) ? (tgt-of (aim ins) era) (pool-of (aim ins) era))
                   (imm? t ? (t - pa)))
             (b0 br i j kk pa era) (d0 br i pa era @ d (imm? d ? (d - kk)))
             (d1 ins i pa era) (near? (aim ins) ? 0)
             (b1 br i j kk pa era) ()
             (dr pl pat fl ins i pa era)
                (? (peep fl i 0) () !(near? (aim ins)) () (pl (aim ins) - pat i))
+            ;; gas's passes instead: a form reads from where it lies now, a target behind it where
+            ;; this round laid it, one ahead where the last round did; a form grows or shrinks each
+            ;; round as its distance says, none bound long
+            gm (peep be 'gasrelax 0)
+            ;; ..its first estimate before any frag ahead has an address, a target ahead read at 0
+            (g1 ins fa nl) (? !(near? (aim ins)) () (peep nl (aim ins) () @ t ((imm? t ? t 0) - fa)))
+            (gd pl ins fa nl) (? !(near? (aim ins)) () (peep nl (aim ins) () @ t ((imm? t ? t (pl (aim ins))) - fa)))
             (bdr pl pat fl b i j kk pa era)
                (? (peep fl i 0) () !(near? (aim b)) ()
                   (peep pat j () @ a (imm? a ? (pl (aim b) - a))))
@@ -414,14 +452,14 @@
                         (<ins = 'align)
                         (pad-ins be fa ins @ pad
                            (stitch md fl >p >cs >ix (pa + k) (fa + tally pad) (era + 1) (rev pad + items) nl at ln))
-                        (elem <ins '(jmp br lal lalp flal))
-                        (: d (md 0 ins i pa era)
+                        (elem <(core ins) '(jmp br lal lalp flal))
+                        (: d (gm ? (md 2 ins fa nl) (md 0 ins i pa era))
                            sc (imm? d ? (short-of ins (rev c) d))
                            (two? sc ?
                               (: r (revonto sc items 0)          ; <r counts bytes, not items
                                  (pin ln i <r,
                                   stitch md fl >p >cs >ix (pa + k) (fa + <r) era >r nl at ln))
-                              (pin ln i k, (imm? d ? (pin fl i 1)),
+                              (pin ln i k, (imm? d && !gm ? (pin fl i 1)),
                                stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln)))
                         (stitch md fl >p >cs >ix (pa + k) (fa + k) era (c + items) nl at ln))))   ; c is cached reversed
             (round md fl)
@@ -432,7 +470,7 @@
             ;; round 0 lays every reachable form short, binding none long, as its distances are
             ;; made up; a round whose lengths match the last's is laid at its own addresses, so it stands
             (settle n fl prev)
-               (: cur (n = 0 ? (round [d1 b1] {}) (round [(dr (prev 1) (prev 2) fl) (bdr (prev 1) (prev 2) fl)] fl))
+               (: cur (n = 0 ? (round [d1 b1 g1] {}) (round [(dr (prev 1) (prev 2) fl) (bdr (prev 1) (prev 2) fl) (gd (prev 1))] fl))
                   (? (n > 0 && same? (cur 3) (prev 3)) cur
                      (n >= 12) ()
                      (settle (n + 1) fl cur)))
