@@ -962,6 +962,9 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a declaration of severa
 # holds the parts that lay)
 printf 'struct p { int x, y; }; struct r { struct p a, b; };\nint f(struct p q) { struct r v = { .a = q, .a.y = 9 }; return v.a.x; }\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a part over a member an expression set was laid"
+# a scalar takes one brace (451-bracescalar holds those); a second is refused, as gcc does
+printf 'int a[2] = { {{4}}, 5 };\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a scalar in two braces was laid"
 printf 'enum e { A = 300 } __attribute__((mode(byte)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "does not fit the enum" || fail "an enum too wide for its mode was taken"
 # -E spaces as gcc does: where the source did, or where two tokens would paste

@@ -2600,7 +2600,8 @@
    (unelide g env ty ini)
     (? (clarr? ty ini) (unelide g env ty <>>ini)      ; a wide literal: take its init
        !(initval? ini) ini                        ; a scalar / non-brace: nothing to nest
-       !(aggish? ty) ini                           ; a brace on a scalar type: leave (layout unwraps/scares)
+       !(aggish? ty)                               ; a scalar's one brace of one item comes off (6.7.9p11)
+        (two? <>ini && !(two? ><>ini) && !(initval? <<>ini) ? <<>ini ini)
        ; { "s" } on a char array (C11 6.7.9p14): unwrap to the bare literal
        (arr? ty && !(ptr? <>ty) &&
         (<>ini @ its (two? its && !(two? >its) && two? <its && <<its = 'str)))
