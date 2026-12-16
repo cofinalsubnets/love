@@ -133,11 +133,11 @@ love_c = $(love_tu_c) $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonl
 # no seat, which is what the rebuild gates read to skip their kernel half.
 hosta_c = $(wildcard $S/inle/$(hosta)/*.c)
 # ..and the surface over the interface: src/love/ less the core, the board seat (sys/bare.c, audio/nohorn.c),
-# and noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
+# and archive/noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
 # mode both take it -- moonlibc's __love_sys is the one door under it, whoever answers. drop a
 # src/love/<app>.c in and its nifs register with no rule edit.
-host_c = $(filter-out $(addprefix $S/love/,$(love_tu) noblob.c main0.c),$(wildcard $S/love/*.c)) $S/love/quay/nif.c \
-         $(filter-out $(addprefix $S/love/,$(love_codec) sys/bare.c audio/nohorn.c),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
+host_c = $(filter-out $(addprefix $S/love/,$(love_tu) main0.c),$(wildcard $S/love/*.c)) $S/love/quay/nif.c \
+         $(filter-out $(addprefix $S/love/,$(love_codec) sys/bare.c audio/nohorn.c archive/noblob.c),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
 # the tree cuts at moonlibc's interface: src/love/ is everything over it, where another kernel
 # answers, and src/inle/ kernel mode, where we do. quay draws into a buffer and names no device,
 # so it is over the door. paint.c (32bpp) and nif.c (the love door) are per-platform -- a 1-bit

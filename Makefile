@@ -111,10 +111,10 @@ prof_raw = $(ho)/love.praw
 endif
 h_o = $(love_c:$(S)/%.c=$(ho)/o/%.o)
 host_o = $(host_c:$(S)/%.c=$(ho)/o/%.o)
-# what a LINK names rather than the directory: src/love/noblob.c the carried archives where no
+# what a LINK names rather than the directory: src/love/archive/noblob.c the carried archives where no
 # laid object brings them. the OS word is src/love/love.c's weak one wherever moonlibc's os.c
 # is not in the link. the HCC flavour is gcc and glibc alone, so it takes both.
-seat_o = $(ho)/o/love/noblob.o
+seat_o = $(ho)/o/love/archive/noblob.o
 hcc = LOVE_NO_IMAGE= $(CC) $(cflags) $(GCDBG) -Dtco=$(htco) -fpic -I$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib
 image_ldflags = -Wl,--section-start=.love.image=0x2000000
 .PHONY: force_hostcc
@@ -157,7 +157,7 @@ $(ho)/liblove.a: $(h_o)
 # pinned to out/0, never $(ho)/0: love0 is one binary whatever HCC and tco say
 # love0 takes the whole hosted surface less the crew catalog, PLUS its own seat --
 # src/love/main0.c, which host_c holds back because only this link has a use for it.
-love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/noblob.c $(love_c))
+love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/archive/noblob.c $(love_c))
 out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h
 out/0/love/quay/nif.o out/00/love/quay/nif.o out/gcs0/love/quay/nif.o: src/love/quay/quay.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
@@ -281,9 +281,9 @@ $(1)_love_o = $$(love_tu_c:$$(S)/%.c=$$($(2))/%.o)
 $(1)_host_o = $$(host_c:$$(S)/%.c=$$($(2))/%.o)
 $(1)_o = $$($(1)_love_o) $$($(1)_host_o) $$($(2))/sys.o
 # ..and the one this lane's own LINK owes: the fixpoint gates relink these objects without
-# out/src.o, so they carry src/love/noblob.c's empty archives instead. deliberately NOT in $(1)_o
+# out/src.o, so they carry src/love/archive/noblob.c's empty archives instead. deliberately NOT in $(1)_o
 # -- the artifact link takes the laid object and would collide.
-$(1)_seat_o = $$($(2))/love/noblob.o
+$(1)_seat_o = $$($(2))/love/archive/noblob.o
 $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
