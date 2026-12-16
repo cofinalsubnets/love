@@ -1251,6 +1251,69 @@ size_t const love_T[] = {
 uintptr_t love_tray_bytes(struct tray *v) {
  return tray_bytes(v->type, v->rank, tray_nelem(v)); }
 
+// the apply lane: sequences and trays index, sequences juxtapose, numbers are church numerals,
+// and anything with nothing to answer with answers ()
+
+// string x charm -> byte by index or (); x string or name -> concat
+lvm(data_string_apply) {
+ bool pt = namep(word(Ip));
+ struct str *na = pt ? nom_str(g, word(Ip)) : str(word(Ip)),
+               *nb = strp(Sp[0]) ? str(Sp[0]) : namep(Sp[0]) ? nom_str(g, Sp[0]) : NULL;
+ if (nb) {
+  bool mk = pt && namep(Sp[0]);                         // point + point -> the interned point
+  uintptr_t m = na->len, n = nb->len, req = str_width(m + n);
+  if (!(m + n)) {
+   Ip = cell(*++Sp);
+   *Sp = mk ? ZeroPoint : EmptyString;
+   love_musttail return Continue(); }  // no empty string is ever allocated
+  Have(req + (mk ? intern_reserve(g) : 0));
+  na = pt ? nom_str(g, word(Ip)) : str(word(Ip));       // re-read post-GC
+  struct str *z = seq_cat(g, Hp, word(na), Sp[0]);
+  Hp += req;
+  word v = word(z);
+  if (mk) Pack(g), v = intern_checked(g, z), Unpack(g);
+  Ip = cell(*++Sp);
+  *Sp = v;
+  love_musttail return Continue(); }
+ word v = ZeroPoint;
+ if (oddp(Sp[0])) {
+  word k = getcharm(Sp[0]);
+  if (k >= 0 && k < (word) na->len) v = putcharm((unsigned char) txt(na)[k]); }
+ Ip = cell(*++Sp), *Sp = v;
+ love_musttail return Continue(); }
+
+// (p x): a point is its own constant
+lvm(data_sym_apply) {
+ word self = word(Ip);
+ Ip = cell(*++Sp), *Sp = self;
+ love_musttail return Continue(); }
+
+// (n x): church numerals for the boxed tower, lvm_numap's frame
+lvm(data_num_apply) {
+ Have(2);
+ word h = hot_hook(g->hook[hook_numap]);
+ word n = word(Ip), x = Sp[0], ret = Sp[1], *dst = Sp - 2;
+ dst[0] = n, dst[1] = h, dst[2] = x, dst[3] = ret;
+ Sp = dst, Ip = cell(numap_drive);
+ love_musttail return Continue(); }
+
+// (l k): the kth element or (); (l m): the append, as (+ l m); else ()
+lvm(data_pair_apply) {
+ if (chainp(Sp[0])) {
+  uintptr_t n = llen(word(Ip));
+  Have(n * Width(struct chain));
+  struct chain *base = two(Hp), *w = base;
+  Hp += n * Width(struct chain);
+  for (word l = word(Ip); chainp(l); l = B(l), w++) ini_chain(w, A(l), word(w + 1));
+  (w - 1)->b = Sp[0];                        // a chain is never empty
+  Ip = cell(*++Sp); *Sp = word(base); love_musttail return Continue(); }
+ word v = ZeroPoint;
+ if (oddp(Sp[0])) {
+  word k = getcharm(Sp[0]), l = word(Ip);
+  if (k >= 0) { while (k-- > 0 && chainp(l)) l = B(l);
+                if (chainp(l)) v = A(l); } }
+ Ip = cell(*++Sp); *Sp = v; love_musttail return Continue(); }
+
 // love.h's data-apply shims
 #if data_section
 // each sentinel in section love.data.N (N its enum d) on a data_stride grain, so love_typ is one
