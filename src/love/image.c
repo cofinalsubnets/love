@@ -85,6 +85,11 @@ struct g *image_dump(struct g *g, char const *path, struct image_opt const *o) {
 #define ReserveWords 2u
 __attribute__((section(".love.image"))) uint64_t baked_image[ReserveWords] = {1};
 uintptr_t baked_image_len = ReserveWords * 8u;
+// a bake's picked runtime table (src.c), laid at the first 8-aligned byte past the image. 0:
+// none laid, the linked one stands. in .data, not .bss: the bake patches its file bytes
+__attribute__((section(".data"))) uintptr_t baked_rt_len = 0;
+unsigned char const *baked_rt(uintptr_t *n) {
+  return (*n = baked_rt_len) ? (unsigned char const *) baked_image + ((baked_image_len + 7) & ~(uintptr_t) 7) : NULL; }
 // a read past the stub's two words is out of the declaration's bounds, in the section's
 #if defined(__GNUC__) && !defined(__clang__) && !defined(__mooncc__)
 #pragma GCC diagnostic ignored "-Warray-bounds"
@@ -118,7 +123,10 @@ int image_bake(struct g *g, char const *out, int bare, struct image_opt const *o
   struct stat st;
   int rc = -6, src = tmp ? open(exe, O_RDONLY) : -1, dst;
   if (win && src >= 0 && !fstat(src, &st) && (dst = open(tmp, O_RDWR | O_CREAT | O_TRUNC, 0700)) >= 0) {
-    rc = image_lay(src, dst, bare ? (void const *) stub : buf, len, win);
+    // the runtime table: the one picked, else this binary's own laid one carried on
+    uintptr_t rn = 0;
+    void const *rt = o && o->rtset ? (rn = o->nrt, o->rt) : baked_rt(&rn);
+    rc = image_lay(src, dst, bare ? (void const *) stub : buf, len, rt, rn, win);
     if (rc > 0) {
       fprintf(stderr, "love: .image is not laid last -- nowhere to grow the image\n");
       rc = -3; }

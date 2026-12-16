@@ -3,7 +3,10 @@
 ; members first.
 ;
 ;   love wake out/mooncc0.image src/tools/mkrt.l -m GRP.a ISA SRC..   one group's members
-;   love wake out/mooncc0.image src/tools/mkrt.l out.o ARCH GRP.a..   the join
+;   love wake out/mooncc0.image src/tools/mkrt.l out.o ARCH GRP.a..   the join, as an object
+;   love wake out/mooncc0.image src/tools/mkrt.l -t out.tab ARCH GRP.a..   the join's bytes alone,
+;                                                                    for a bake's --rt
+; an object of no groups lays an empty table: the binary's runtime then rides its bake
 ;
 ; a group is a few members of one ISA (out/rt/<isa>/<grp>.a); the join reads every group,
 ; the ISA off its directory, and lays one table, rtzst_tab (its length rtzst_tab_len), of
@@ -69,50 +72,29 @@
                ((cite 'moon 'rtplan) rt-home tgt 'linux ()))
        ((cite 'holo 'arbytes) ms))
 
-   ; one entry: its name, its reference, its length, its bytes padded to 8; the bytes ride as
-   ; one blob item
-   (rt-forms nm ref s)
-    (: n #s
-       pad (8 - (n & 7) & 7)
-       [['raw [(nm + rt-zerostr (16 - #nm) "") (ref + rt-zerostr (16 - #ref) "")]]
-        ['raw (rt-le8 n 0 ())]
-        ['raw [s (rt-zerostr pad "")]]])
-   ; the kin a frame shares most with, each a step past x64's: t32 is t32a's code without
-   ; a kernel, t32sp t32's with its f64 softened
-   rt-refs {"t32" "t32a" "t32sp" "t32"}
-   (rt-zerostr k acc) (k < 1 ? acc (rt-zerostr (k - 1) (string 0 + acc)))
-   ; a raw item's byte count: a list of numbers, or of strings laid whole
-   (rt-rawlen r) (foldl (a \ x \ a + (string? x ? #x 1)) 0 r)
-
-   (mkrt arch dst grps)
+   (mkrt arch dst grps raw)
     (: _ (rt-be arch)
        objelf (cite 'holo 'objelf)
        cid ((cite 'moon 'rtcid) rt-home)
+       (lay t n) (? raw (: o (open dst "w") (hot? o ? (say o t, close o) (rt-die ("cannot write " + dst))))
+                  (: forms [['label 'rtzst_tab] ['raw [t]] ['label 'rtzst_tab_len] ['raw (rt-le8 n 0 ())]]
+                     (cite 'holo 'write-bytes dst (objelf arch () () () ["rtzst_tab" "rtzst_tab_len"] () () () () () forms))))
        _ (!(string? cid) ? (rt-die "no src/apps/moon/ slice to hash -- run from the tree root"))
-       (z? tgt z) (string? z ? z (rt-die (show tgt + ": zstd refused the archive")))
        ; the ISAs share most of their bytes, so each is a frame against the build ISA's archive
        ; or a kin's, and runtime-ar pays a decode per step to the base
        isas (foldl (a \ p \ rev (split "/" p) 1 @ i (elem i a ? a (a + [i]))) () grps)
-       _ (!(elem (string arch) isas) && rt-die (string arch + ": the build isa is the base, so rt_isas must name it"))
-       base (rt-isa arch grps)
+       _ (two? isas && !(elem (string arch) isas) && rt-die (string arch + ": the build isa is the base, so rt_isas must name it"))
        _ (foldl (a \ i \ a || 16 <= #i && rt-die (i + ": a name the table cannot hold")) 0 isas)
-       (ref i) (rt-refs i @ k (string? k && elem k isas ? k "base"))
-       (one i) (: a (string arch = i ? base (rt-isa (name i) grps))
-                  r (ref i @ k (k = "base" ? base (rt-isa (name k) grps)))
-                  (z? i (zstde-by a r 19)))
-       ents (rt-forms "id" "" cid
-             + rt-forms "base" "" (z? arch (zstde base 19))
-             + foldl (a \ i \ a + rt-forms i (ref i) (one i)) () isas
-             + [['raw [(rt-zerostr 40 "")]]])
-       ; the length rides after the table, which runtime-ar walks by it
-       forms ([['label 'rtzst_tab]] + ents
-              + [['label 'rtzst_tab_len] ['raw (rt-le8 (foldl (a \ f \ a + rt-rawlen (f 1)) 0 ents) 0 ())]])
-       ob (objelf arch () () () ["rtzst_tab" "rtzst_tab_len"] () () () () () forms)
-       (cite 'holo 'write-bytes dst ob))        ; a byte list, not a string
+       ; the length rides after the table, which runtime-ar walks by it; none is 8 zero bytes
+       ; of length 0, noblob.c's
+       (? (atom? isas) (lay (string [0 0 0 0 0 0 0 0]) 0)
+          (: t ((cite 'moon 'rttable) cid (string arch) (map (i \ [i (rt-isa (name i) grps)]) isas))
+             (string? t ? (lay t #t) (rt-die "zstd refused an archive")))))
 
    (mkrt-main av)
     (? (3 <= #av && <av = "-m") (rt-group (av 1) (name (av 2)) >>>av)
-       (3 <= #av) (mkrt (name (av 1)) <av >>av)
-       (rt-die "usage: mkrt.l -m GRP.a ISA SRC.. | mkrt.l OUT.o ARCH GRP.a.."))
+       (3 <= #av && <av = "-t") (mkrt (name (av 2)) (av 1) >>>av 1)
+       (2 <= #av) (mkrt (name (av 1)) <av >>av ())
+       (rt-die "usage: mkrt.l -m GRP.a ISA SRC.. | mkrt.l [-t] OUT ARCH GRP.a.."))
 
    (mkrt-main >argv))

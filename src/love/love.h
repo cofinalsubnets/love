@@ -551,11 +551,12 @@ size_t host_selfpath(char*, size_t);
 struct image_opt;
 int bake_move(int src, int dst, uint64_t soff, uint64_t doff, uint64_t n, char *win);
 // ..elfbake.c's: 0 laid, >0 not laid for growth, <0 failed
-int image_lay(int src, int dst, void const *buf, uintptr_t len, char *win);
+int image_lay(int src, int dst, void const *buf, uintptr_t len, void const *rt, uintptr_t rtlen, char *win);
+unsigned char const *baked_rt(uintptr_t *n);   // a bake's picked runtime table, or NULL
 int image_bake(struct g*, char const *out, int bare, struct image_opt const*), baked_pick(void const **blob, uintptr_t *blen);
 struct g *image_load(char const*, int*), *image_dump(struct g*, char const*, struct image_opt const*);
 extern uint64_t baked_image[];
-extern uintptr_t baked_image_len;
+extern uintptr_t baked_image_len, baked_rt_len;
 // ..gz.c and the other codecs..
 intptr_t inflate_raw(unsigned char const*, uintptr_t, unsigned char*, uintptr_t),
          inflate_dict(unsigned char const*, uintptr_t, unsigned char*, uintptr_t, unsigned char const*, uintptr_t),
@@ -623,7 +624,8 @@ struct image_bad { uintptr_t q[3 * 2]; int n, why; };
 void *image_save(struct g*, uintptr_t *outlen, struct image_bad*);
 // chunk: a stream chunk's words (0 default); hot: nhot ranges [a, b) a profile touched, laid
 // first, more ranges ahead of fewer
-struct image_opt { uintptr_t chunk; uint64_t const *hot; uintptr_t nhot; };
+// rtset: lay rt (nrt bytes, 0 none) as the runtime table, not the binary's own carried on
+struct image_opt { uintptr_t chunk; uint64_t const *hot; uintptr_t nhot; void const *rt; uintptr_t nrt; int rtset; };
 void *image_save2(struct g*, uintptr_t *outlen, struct image_bad*, struct image_opt const*);
 uint64_t *image_prof(unsigned char const *s, uintptr_t sn, uintptr_t *n);
 struct g
