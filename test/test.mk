@@ -168,23 +168,23 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	 done
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
-$(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
+$(ho)/front: test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
-	@$(hcc) -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
+	@$(hcc) -o $@ test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
-$(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
+$(ho)/frontseat: test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(S)/love/audio/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
-	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
+	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(ho)/liblove.a $(data_ld)
 test_front: $(ho)/front $(ho)/frontseat
 	@echo TEST $(ho)/front
 	@sh test/gate/run.sh -a front "$(ho)/front" "front: ok" test/front/io.l
-	@echo TEST $(ho)/front "(src/love/horn.c's sink, read back through the tap)"
+	@echo TEST $(ho)/front "(src/love/audio/horn.c's sink, read back through the tap)"
 	@sh test/gate/run.sh -a horn "env HORN=none $(ho)/front" "horn: ok" test/front/horn.l
-	@echo TEST $(ho)/frontseat "(src/love/horn.c's seat door, over the device's own ring)"
+	@echo TEST $(ho)/frontseat "(src/love/audio/horn.c's seat door, over the device's own ring)"
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"

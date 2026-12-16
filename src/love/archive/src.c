@@ -1,4 +1,4 @@
-// src/love/src.c -- the archives the artifact carries: its own source, and moonlibc per ISA
+// src/love/archive/src.c -- the archives the artifact carries: its own source, and moonlibc per ISA
 #include "love.h"
 #include "bytes.h"
 #include "archive/srctree.h"

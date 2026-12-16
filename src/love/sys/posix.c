@@ -6,7 +6,7 @@
 #define _GNU_SOURCE     // unshare / CLONE_* (newns), posix_openpt/grantpt/unlockpt/ptsname
 #include "love.h"
 #include "archive/srctree.h"   // the carried tree, under /love (lovefs.c)
-#include "vfs.h"
+#include "lvfs.h"
 #include "quay/quay.h"  // cleat and the cp437 map, for vtfont
 #include <unistd.h>     // fork execvp _exit read close getuid/getgid symlink readlink chown
 #include <stdio.h>      // fflush, rename

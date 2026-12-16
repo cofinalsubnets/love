@@ -9,7 +9,7 @@
    d (stat "/love/src/apps")
  (test
    (ver = lf-rd "/love/VERSION")
-   (lf-rd "src/love/lovefs.c" = lf-rd "/love/src/love/lovefs.c")
+   (lf-rd "src/love/sys/lovefs.c" = lf-rd "/love/src/love/sys/lovefs.c")
    (ver = lf-rd "/love/src/../VERSION")
    (ver = lf-rd "/tmp/../love/VERSION")
    (#ver = <s)

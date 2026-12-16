@@ -33,7 +33,7 @@ CCACHE ?= $(shell command -v ccache 2>/dev/null)
 # stubs and pdglue.c's setup.c half. data_section=0: the sentinel tiling
 # src/love/love.h's love_typ reads wants the link to place love.data.NN, and this seat
 # lays one flat text run, so src/love/love.h asks the sentinels by name here.
-# love_horn_seat: src/love/horn.c takes k_horn_* as its device rather than hunting a kernel's.
+# love_horn_seat: src/love/audio/horn.c takes k_horn_* as its device rather than hunting a kernel's.
 # a fact about the LINK -- this roster supplies the door -- and the reason it cannot be
 # read off __love_osv is that a board has no OS to have a word about. it also keeps the
 # ALSA and OSS lanes out of the compile, which want open/ioctl/getenv and would be a
@@ -66,14 +66,14 @@ pd_local_c = $(wildcard *.c)
 # love_c already carries the codecs (common.mk's core_tu = love_tu + love_codec),
 # so naming them again here is one roster too many -- and the second one pointed at
 # src/, which the flatten retired.
-# src/love/bare.c is the null seat: this frontend supplies main and pdglue supplies the
-# heap, so the doors src/love/fd.c carries on a hosted love have nobody here to answer them.
-# src/love/horn.c where the boards take src/love/nohorn.c: this device has a speaker, so it answers
+# src/love/sys/bare.c is the null seat: this frontend supplies main and pdglue supplies the
+# heap, so the doors src/love/sys/fd.c carries on a hosted love have nobody here to answer them.
+# src/love/audio/horn.c where the boards take src/love/audio/nohorn.c: this device has a speaker, so it answers
 # love_horn_writen for real -- see love_horn_seat in the flags below, and k_horn_* in main.c.
 # the song's tones go before bare.c and horn.c, as src/inle/mps2's baker-pds lays them (pds_skel),
 # then the stones' rasterizer, lamps, sky tables and the pool they run on, and the packer: the nif
 # rows must lie in the baker's order, or the image's fingerprint refuses it and the egg bakes here
-pd_shared_c = $(love_c) $(S)/apps/moon/lib/moonlibc/math/lmf.c $(f_c) $(S)/love/audio/tones.c $(S)/love/audio/tonerun.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/lore/raster.c $(S)/love/lore/lamp.c $(S)/love/lore/air.c $(S)/love/pool.c $(S)/love/mem.c
+pd_shared_c = $(love_c) $(S)/apps/moon/lib/moonlibc/math/lmf.c $(f_c) $(S)/love/audio/tones.c $(S)/love/audio/tonerun.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(S)/love/lore/raster.c $(S)/love/lore/lamp.c $(S)/love/lore/air.c $(S)/love/pool.c $(S)/love/mem.c
 # the bare-metal runtime, and the whole of it. the six moonlibc string members every
 # port takes (src/inle/port.mk's libc_m, out of the same source -- there is no second libc
 # in this tree), plus rt.c: the calls mooncc's own lowering makes where the machine

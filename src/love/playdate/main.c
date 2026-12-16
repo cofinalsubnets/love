@@ -43,7 +43,7 @@ struct fio love_stdout = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_
 struct fio love_stderr = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_buf = putcharm(EOF) }, .fd = putcharm(1) };
 struct port_vt const love_fd_port_vt = { _flush, fd_writen, fd_readn, NULL };
 
-#include "../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
+#include "../sys/fdrow.h"                       // love_fd_readn / love_fd_say off the two above
 
 // (crank ())     -- the crank angle 0..359, or () docked
 // (pushed ())    -- this frame's fresh button bits (left 1 right 2 up 4

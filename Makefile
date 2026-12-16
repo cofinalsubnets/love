@@ -219,8 +219,8 @@ $(ho)/o/love/main.o: out/lib/distlist.h
 $(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
 $(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
-$(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/lovefs.o $(ho)/o/love/posix.o \
-  $(ho)/o/love/src.o: $(S)/love/archive/srctree.h
+$(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/sys/lovefs.o $(ho)/o/love/sys/posix.o \
+  $(ho)/o/love/archive/src.o: $(S)/love/archive/srctree.h
 # src/love/cb.c rides the src/love/quay sources by unity include -- recompile when they move.
 $(ho)/o/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
 

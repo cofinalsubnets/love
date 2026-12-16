@@ -139,9 +139,9 @@ carried and not baked).
   quits with what it answers (doc/misc/moon.md). nothing unwinds through a scare, so a port a tool
   still holds at the leave is lost, exactly as `quit` lost it. The property is gated in
   test/kore/prop-status.sh and test/gate/moon.sh; a regression to `quit` passes every other check.
-* **the nif lane.** fs effects ride src/love/posix.c (app-glob LvNif, no core edit) and its
+* **the nif lane.** fs effects ride src/love/sys/posix.c (app-glob LvNif, no core edit) and its
   `posix_` conventions: an effect op answers () ok | an errno nom | 'badarg misuse; a
-  value op answers the value | () absence | a nom. src/love/posix.c holds rename symlink readlink chmod chown utime
+  value op answers the value | () absence | a nom. src/love/sys/posix.c holds rename symlink readlink chmod chown utime
   umask rmdir hardlink (`link` the word belongs to the chain ctor). test/fs.l smokes them
   under test_hostnif. `!e` is the success test, `nom? e` the failure test, and a
   specific errno matches by name (mv's `(= e 'exdev)` lane). test/kore/fs.sh
@@ -225,7 +225,7 @@ space.
 
 ## the process tools (src/apps/kore/proc.l)
 
-One nif of their own — `rusage` (src/love/posix.c: `(rusage who)` -> the user and sys microseconds
+One nif of their own — `rusage` (src/love/sys/posix.c: `(rusage who)` -> the user and sys microseconds
 of this process or of the children it has reaped) — and otherwise environ/getenv/setenv,
 spawn (pid | the failure's nom; a child that cannot exec
 _exit(127)s) + wait, still (posix.c's kill), rest (core sleep, ms). env prints the world or
@@ -249,7 +249,7 @@ and dashes the other two rather than call two zeroes a measurement.
 
 ## the niceness, the terminal, the utmp (src/apps/kore/proc.l)
 
-Four nifs in src/love/posix.c: `(prio which who)` and `(setprio which who n)` over get/setpriority
+Four nifs in src/love/sys/posix.c: `(prio which who)` and `(setprio which who n)` over get/setpriority
 (moonlibc answers linux's `20 - nice` and a BSD's raw nice as one face), and `(termios fd)` /
 `(settermios fd l)`, the line discipline as a flat list in linux's canonical bits, which
 moonlibc respells for a BSD (a BSD's 0xff "disabled" reads as 0, and the characters linux has
@@ -377,7 +377,7 @@ STRICTER than GNU's (it wants the path to exist), which is GNU's `readlink -e`; 
 the GNU-shaped door. `link` and `unlink` are the two syscalls said plainly, no face on them.
 
 `stat` (bare, or `-c FORMAT` / `--printf=`, which reads the escapes and adds no newline where
-`-c` does neither), `du`, `df`, `chown`, `mktemp`. They read the **stat tail**: src/love/posix.c's `stat`
+`-c` does neither), `du`, `df`, `chown`, `mktemp`. They read the **stat tail**: src/love/sys/posix.c's `stat`
 answers `(size mtime mode ns uid gid nlink blocks ino atime ctime dev rdev blksize)` and `lstat`
 the same of the link itself. The tail
 is append-only and the KERNEL's own stat (src/inle/kmain.c) answers the first four alone — an image

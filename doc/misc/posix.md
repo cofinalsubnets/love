@@ -31,7 +31,7 @@ surface as nifs:
 > (auto-globbed — no love.c/love.h/main.c edit; main.c is core). The fd→port path is
 > free: `io_alloc(g,fd)` wraps any fd as a port with a close finalizer, and
 > read/write then come free via getc/putc. The general-POSIX nifs wear the
-> `posix_` C-symbol prefix (src/love/posix.c: `lvm_posix_stat` &c); the love names stay
+> `posix_` C-symbol prefix (src/love/sys/posix.c: `lvm_posix_stat` &c); the love names stay
 > the plain POSIX words.
 
 The payoff: **lush is a real shell whose external commands are the host's programs** — love
@@ -62,7 +62,7 @@ processes, this surface answered against a ramfs.
 | POSIX                          | love surface / backing                                   |
 |--------------------------------|--------------------------------------------------------|
 | process / thread               | **task** — `twirl`/`catch`/`landed?`/`freeze`/`pause` (the cooperative scheduler) |
-| `fork`/`exec`/`waitpid`/`_exit`| `fork` `exec` `wait` `quit` (src/love/posix.c)             |
+| `fork`/`exec`/`waitpid`/`_exit`| `fork` `exec` `wait` `quit` (src/love/sys/posix.c)             |
 | file descriptor                | **port** via `io_alloc` + the `k_sources[]` vtable  |
 | `open`/`read`/`write`/`close`  | `open`/`close` + getc/putc; `lseek` over the raw-fd `openfd` lane |
 | `dup2`/`pipe`                  | `dup` `dup2` `pipe` (a pair of fds)                    |
@@ -75,7 +75,7 @@ processes, this surface answered against a ramfs.
 | environment                    | `getenv` `setenv` `environ`; cli.l parses argv          |
 | ids — `getuid`/`getgid`        | `getuid` `getgid` (the REAL pair; no effective ids here) |
 | exit codes / std streams       | `in`/`out`/`err` ports; `quit`                          |
-| sockets (BSD)                  | **nc** — `connect`/`listen`/`accept`/`shutdown`/DNS (src/love/sock.c) |
+| sockets (BSD)                  | **nc** — `connect`/`listen`/`accept`/`shutdown`/DNS (src/love/sys/sock.c) |
 | time — `clock_gettime`         | `love_clock` / `(clock t)`                                |
 | `select`/`poll`                | `wait_fds` / `ready` (the scheduler's core)       |
 

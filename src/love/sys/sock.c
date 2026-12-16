@@ -1,5 +1,5 @@
 // FIXME merge into posix.c?
-// src/love/sock.c -- the socket nifs: connect, listen and bind take an address as data;
+// src/love/sys/sock.c -- the socket nifs: connect, listen and bind take an address as data;
 // accept, seal, recv, send and farend work the port. each parks, never blocks: Ip
 // unadvanced and yield, so the op re-runs. answers a port, the errno's nom, or 'badarg
 #define _GNU_SOURCE     // SOCK_CLOEXEC

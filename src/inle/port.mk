@@ -83,13 +83,13 @@ be_lc   = $(subst $(R)/,,$(p_be_l))
 # (common.mk names both). a port compiles every one under its own <x>_cc, since love.c
 # owes the rest and snap.c owes the codecs. love_m is the object stems, love_dep what
 # each one watches.
-# ..plus src/love/bare.c, the answers a seat with no src/love/fd.c gives to the runtime's own doors,
-# and src/love/nohorn.c, the horn's refusal where there is no card. only a bare seat links
-# either: everything else carries src/love/fd.c, whose bodies are the real ones, and two of
+# ..plus src/love/sys/bare.c, the answers a seat with no src/love/sys/fd.c gives to the runtime's own doors,
+# and src/love/audio/nohorn.c, the horn's refusal where there is no card. only a bare seat links
+# either: everything else carries src/love/sys/fd.c, whose bodies are the real ones, and two of
 # them in one link is a collision that says so. a board that grows a speaker drops
-# nohorn for src/love/horn.c, which answers love_horn_writen itself -- out/front is the link that
+# nohorn for src/love/audio/horn.c, which answers love_horn_writen itself -- out/front is the link that
 # shows the shape, and takes the tones' operators with it, as the playdate's image does
-love_m   = $(basename $(love_tu) $(love_codec)) bare nohorn
+love_m   = $(basename $(love_tu) $(love_codec)) sys/bare audio/nohorn
 love_dep = $(love_h) $(lib_hR) $(lv)
 love_o   = $(addprefix $(R)/$(o)/,$(addsuffix .o,$(love_m)))
 

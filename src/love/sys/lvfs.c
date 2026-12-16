@@ -1,6 +1,6 @@
-// vfs.c -- the tree inle and the host's /love serve (vfs.h): the entry table over baked rows,
+// lvfs.c -- the tree inle and the host's /love serve (lvfs.h): the entry table over baked rows,
 // the lookups, and the copies a write makes
-#include "vfs.h"
+#include "lvfs.h"
 #include "archive/ustar.h"
 #include <errno.h>
 #include <string.h>

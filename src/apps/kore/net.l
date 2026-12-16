@@ -1,6 +1,6 @@
 
 ; src/apps/kore/net.l -- telnet, telnetd, httpd, nslookup, ping, traceroute and their 6s:
-; network tools over src/love/sock.c, src/apps/dns.l and kiosko.
+; network tools over src/love/sys/sock.c, src/apps/dns.l and kiosko.
 ; telnet answers RFC 854/855 options: the server may echo and suppress go-ahead, all else
 ; refused; the terminal is raw while the server echoes. httpd is kiosko under busybox's flags.
 ; nslookup asks resolv.conf's first answering nameserver, no hosts file, no search domains.

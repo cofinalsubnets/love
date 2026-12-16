@@ -1,4 +1,4 @@
-; src/apps/net/sock.l -- sockets over ip.l and tcp.l in the hosted door's shapes (src/love/sock.c):
+; src/apps/net/sock.l -- sockets over ip.l and tcp.l in the hosted door's shapes (src/love/sys/sock.c):
 ; addresses as data, peers as ("quad" port), errors as the errno's nom. every call is one step
 ; that never waits: where the hosted door parks, this answers 'eagain, and readiness says when
 ; to ask again. a socket is a tablet: a connection, a listening port, or a bound udp port

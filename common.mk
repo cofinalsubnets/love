@@ -116,7 +116,7 @@ t = $R/test/00-init.l $R/test/spec.l $R/test/uu.l $(foreach n,$(filter-out 00-in
 
 # the runtime's own headers, and src/love/ is the roster: kernel mode's k.h and the per-ISA
 # asmops sit under src/inle/, so a touch on one of those rebuilds no love object.
-love_h = $(wildcard $S/love/*.h)
+love_h = $(wildcard $S/love/*.h $S/love/sys/*.h) $S/love/audio/hornring.h
 # the core rides its own math floor, no libm anywhere; love.c broke into TUs so the biggest is
 # not the whole build's critical path. a LINK ORDER, so it stays named where the other sets
 # glob -- $(wildcard) answers readdir order.
@@ -124,20 +124,20 @@ love_tu = love.c gc.c ev.c task.c io.c tablet.c snap.c num.c arr.c thread.c
 # ..and snap.c reaches the codecs unconditionally to pack an image's segments, so a seat
 # that links the runtime links them: the libraries the core itself calls.
 love_codec = compress/gz.c compress/zstd.c
-# the nif libraries, a folder a kind
-love_libs = compress audio picture crypto archive lore
+# the nif libraries, a folder a kind; sys is the doors onto the system calls
+love_libs = compress audio picture crypto archive lore sys
 core_tu = $(love_tu) $(love_codec)
 love_tu_c = $(patsubst %,$S/love/%,$(core_tu))
 love_c = $(love_tu_c) $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/ctype/ucd.c
 # the per-ISA set ONE machine's build takes; the directory is the roster, empty on an arch with
 # no seat, which is what the rebuild gates read to skip their kernel half.
 hosta_c = $(wildcard $S/inle/$(hosta)/*.c)
-# ..and the surface over the interface: src/love/ less the core, the board seat (bare.c, nohorn.c),
+# ..and the surface over the interface: src/love/ less the core, the board seat (sys/bare.c, audio/nohorn.c),
 # and noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
 # mode both take it -- moonlibc's __love_sys is the one door under it, whoever answers. drop a
 # src/love/<app>.c in and its nifs register with no rule edit.
-host_c = $(filter-out $(addprefix $S/love/,$(love_tu) bare.c nohorn.c noblob.c main0.c),$(wildcard $S/love/*.c)) \
-         $(filter-out $(addprefix $S/love/,$(love_codec)),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
+host_c = $(filter-out $(addprefix $S/love/,$(love_tu) noblob.c main0.c),$(wildcard $S/love/*.c)) \
+         $(filter-out $(addprefix $S/love/,$(love_codec) sys/bare.c audio/nohorn.c),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
 # the tree cuts at moonlibc's interface: src/love/ is everything over it, where another kernel
 # answers, and src/inle/ kernel mode, where we do. quay draws into a buffer and names no device,
 # so it is over the door. paint.c (32bpp) and nif.c (the love door) are per-platform -- a 1-bit
@@ -147,7 +147,7 @@ f_c = $(filter-out %/paint.c %/nif.c,$(wildcard $S/love/quay/*.c))
 # inle's libc is moonlibc's, named member by member; os.c is the map every syscall reaches it
 # through, and a negative __love_osv (written at kmain) takes the __love_inle arm, src/inle/sys.c
 # answering the canonical numbers in C. mooncc builds the kernel, so it builds the kernel's
-# libc too -- no second copy to drift. this is src/love/posix.c's closure plus the members love.c's
+# libc too -- no second copy to drift. this is src/love/sys/posix.c's closure plus the members love.c's
 # hosted compile reaches (the mmap family behind the W^X arena's runtime branch, refused
 # -ENOSYS on metal). core.c stays OUT: malloc, the process entry and the std streams are all
 # the kernel's, and src/inle/sys.c answers its four seat symbols instead (environ, stdout/stderr,

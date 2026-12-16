@@ -1,7 +1,7 @@
-// src/love/lovefs.c -- /love on the host: the carried tree through vfs.h, to this process alone.
+// src/love/sys/lovefs.c -- /love on the host: the carried tree through lvfs.h, to this process alone.
 // posix.c asks here before the OS; under inle the kernel serves /love and nothing here answers
 #include "love.h"
-#include "vfs.h"
+#include "lvfs.h"
 #include "archive/srctree.h"
 #include "archive/ustar.h"
 #include <errno.h>

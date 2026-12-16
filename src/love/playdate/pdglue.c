@@ -3,7 +3,7 @@
 #include "pd_api.h"
 #include "../love.h"
 #include "pdglue.h"
-#include "../hornring.h"
+#include "../audio/hornring.h"
 
 _Static_assert(PDG_ROWSIZE == LCD_ROWSIZE, "LCD rowsize drifted");
 _Static_assert(PDG_ROWS == LCD_ROWS, "LCD rows drifted");
