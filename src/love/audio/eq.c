@@ -12,7 +12,7 @@
 //   power at its center taken between the two bins on either side.
 #include "love.h"
 #include "bytes.h"
-#include "fft.h"
+#include "dsp.h"
 #include <stdint.h>
 #include <string.h>
 

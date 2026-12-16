@@ -3,7 +3,7 @@
 //   x a rank-1 tray of numbers, real or complex, zeros past its end to n, a power of two
 // (ifft x) -> the inverse, scaled by 1 / n, so (ifft (fft x)) is x
 #include "love.h"
-#include "fft.h"
+#include "dsp.h"
 
 
 void love_fft_rev(wdouble *z, uintptr_t n) {

@@ -9,7 +9,7 @@
 // no libm, the cosines a series: every build decodes the same samples
 #include "love.h"
 #include "bytes.h"
-#include "fft.h"
+#include "dsp.h"
 #include <stdint.h>
 #include <string.h>
 

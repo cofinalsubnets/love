@@ -18,17 +18,6 @@ static love_inline void st16le(uint8_t *p, uint32_t v) { p[0] = (uint8_t) v, p[1
 static love_inline void st32le(uint8_t *p, uint32_t v) { st16le(p, v & 0xffff), st16le(p + 2, v >> 16); }
 static love_inline void st64le(uint8_t *p, uint64_t v) { st32le(p, (uint32_t) v), st32le(p + 4, (uint32_t) (v >> 32)); }
 
-// n samples scaled by v, laid as f32le (f) or s16le (clamped, rounded half away from zero) -> past the last
-static love_inline uint8_t *pcm_lay(uint8_t *q, float const *x, uintptr_t n, bool f, double v) {
- for (uintptr_t i = 0; i < n; i++)
-  if (f) { union { float f; uint32_t u; } c = {(float) (x[i] * v)}; for (int j = 0; j < 4; j++) *q++ = (uint8_t) (c.u >> (8 * j)); }
-  else {
-   double y = x[i] * v * 32768;
-   y = y > 32767 ? 32767 : y < -32768 ? -32768 : y;
-   int t = y >= 0 ? (int) (y + 0.5) : -(int) (-y + 0.5);
-   *q++ = (uint8_t) t, *q++ = (uint8_t) (t >> 8); }
- return q; }
-
 // one unaligned load where the machine takes it: mooncc lays a byte gather as eight loads. runs
 // may overlap part way (a match under 16 back), which gcc assumes two struct accesses never do
 #if defined(__x86_64__) || defined(__aarch64__)
