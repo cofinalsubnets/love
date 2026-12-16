@@ -230,7 +230,7 @@
            'wasm {'args argregs-a64 'park 'r12 'ovb 32 'kit 1 'wlane 1 'wvreg 1 'nomulh 1 'rvf 1
                   'cs '(r13 r14 r15 r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26) 'lvgp rvlv 'ragp rvra 'ragf rvf64
                   'cspool '(r15 r13 r14 r19 r20 r21 r22 r23 r24 r25 r26 r16 r17 r18) 'fence () 'bar () 'nop rvnop 'nobare '(push pop raw)}
-           'rv32 {'args argregs-a64 'park 'r12 'ovb 32 'rvf 1 'soft 1
+           'rv32 {'args argregs-a64 'park 'r12 'ovb 32 'rvf 1 'soft 1 'wlane 1 'wvreg 1 'wpart 4 'wkit '(r0 r1 r2 r3) 'wabi '(r0 r1 r2 r3)
                   'cs rvcs 'lvgp rvlv 'ragp rvra 'ragf () 'cspool rvpool 'awid '(4) 'fence rvfence 'bar rvbar 'nop rvnop}
            'xtensa {'args argregs-xt 'park 'r8 'ovb 32 'nomulh 1 'rvf 1 'soft 1   ; a11
                     'cs '(r9 r10 r11) 'lvgp '(r0 r1 r2 r3 r4 r5 r6 r7 r8) 'ragp '(r0 r1 r2 r3 r5 r6 r7 r9 r10 r11) 'ragf ()
@@ -277,7 +277,8 @@
    (rv64? g) (elem (g 'tgt) '(rv64 wasm))   ; rv64imfd (LP64): 64-bit, 8 gp args, hard doubles, the lr/fp frame
    (rvhf? {'tgt 'rv64}) 1          ; riscv's hard-float convention, lp64d, per leaf: wasm keeps the eightbyte classes
    (rv32? {'tgt 'rv32}) 1          ; rv32imac (ILP32, soft-float): riscv's instructions at the 32-bit word
-   (rv? g) (rv64? g || rv32? g)      ; the riscv instruction family
+   (rv? g) (rv64? g || rv32? g)
+   (rvq? g ty) (rv32? g && ty = 'f128)   ; ilp32's binary128, by reference both ways as an aggregate past 8 bytes      ; the riscv instruction family
    (rvm? g) (elem (g 'tgt) '(rv64 rv32))   ; ..on riscv itself, wasm aside
    (xt? {'tgt 'xtensa}) 1          ; the esp32's lx6 on the call0 abi (ILP32, soft-float): six word args a2..a7
    (mp? {'tgt 'mips}) 1             ; mips32r2 o32, big-endian, soft-float: four word args a0..a3
@@ -307,6 +308,9 @@
    ; float file still computes), else AAPCS-VFP's s0..s15
    (sfa? g) (soft? g || aa32? g && xkask? g 'sfp)
    (t32vfp? g) (t32f? g && !(xkask? g 'sfp))
+   ; the ABI in force: a variadic's is base AAPCS, its floats in the core registers ('lobase, lo.l's)
+   (t32hab? g) (t32vfp? g && !(peep g 'lobase ()))
+   (sfab? g) (sfa? g || aa32? g && peep g 'lobase ())
    (m16? g) (g 'tgt = 'i386m16)
    (m16b g) (m16? g ? [102] ())                    ; a raw 32-bit operation's operand-size prefix in a 16-bit segment
    (m16a g) (m16? g ? [103] ())                    ; ..and a raw memory operand's address-size prefix

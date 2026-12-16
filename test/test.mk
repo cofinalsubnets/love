@@ -554,6 +554,13 @@ test_abi_a64: host $(call rt_for,a64)
 	@$(gsh) test/gate/abi.sh $(ho) $m a64 $${ABI_N:-200} $${ABI_SEED:-1}
 test_abi_rv64: host $(call rt_for,rv64)
 	@$(gsh) test/gate/abi.sh $(ho) $m rv64 $${ABI_N:-200} $${ABI_SEED:-1}
+# t32a (hosted thumb2, AAPCS-VFP), rv32 and mips under qemu-user, every pairing linked by ours with moonlibc
+test_abi_t32: host $(call rt_for,t32a)
+	@$(gsh) test/gate/abi.sh $(ho) $m t32a $${ABI_N:-200} $${ABI_SEED:-1}
+test_abi_rv32: host $(call rt_for,rv32)
+	@$(gsh) test/gate/abi.sh $(ho) $m rv32 $${ABI_N:-200} $${ABI_SEED:-1}
+test_abi_mips: host $(call rt_for,mips)
+	@$(gsh) test/gate/abi.sh $(ho) $m mips $${ABI_N:-200} $${ABI_SEED:-1}
 # test_forge -- love-written nifs via holo agree with the C nif they deopt into; none fitted fails
 test_forge: host
 	@echo TEST test/gate/forge.l "(forge: love IR -> holo -> nif -> differential)"
