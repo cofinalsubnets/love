@@ -3071,7 +3071,7 @@
        ga (G 'glazeasm)                                                   ; the egg's holo till the blob's reload pins its own, glazed;
        _ (pin ga 'f (cite 'holo 'assemble))                               ; the cat's later reopen of holo never moves it
        _ (pin ga 'at (cite 'holo 'assemble-at))
-       (asm t ir) (ga 'f t ir)
+       (asm t ir) (ga 'f t ((G 'tsave) t ir))                          ; a blob saves what it uses where the target asks
        gvbox (G 'gvbox)                                                     ; canon reads globals through ala's gv, pinned here on the first closure
        probebox (G 'probebox)  stale? (G 'stale?)  rowgv (G 'rowgv)
        (hit l x) (pin fires () (1 + peep fires () 0), pin fires 'lane l, x)   ; l names the lane, for LOVE_GLAZE_LANES
