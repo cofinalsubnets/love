@@ -310,7 +310,7 @@ cx-arm:1+87 10
 cx-arm:1+89 10
 cx-bin:1 11
 cx-bin:1+2 10
-cx-call:1+2 12
+cx-call:1+2 13
 cx-decl:1+4 10
 cx-dloc:1 11
 cx-id:1+2 13
@@ -574,7 +574,7 @@ idx:9 13
 idx:9+10 12
 idx:9+13 10
 idx:9+14 10
-idx:9+3 12
+idx:9+3 13
 idx:9+31 10
 idx:9+32 12
 idx:9+33 12
@@ -684,8 +684,8 @@ kv:5+16 12
 kv:5+22 13
 kv:5+23 15
 kv:5+24 13
-kv:5+3 12
-kv:5+5 12
+kv:5+3 13
+kv:5+5 13
 kv:5+6 12
 kw:2+4 14
 kx86?:1 10
@@ -776,7 +776,7 @@ locmp?:1+42 10
 locmp?:1+43 10
 locmp?:1+44 10
 locmp?:1+45 10
-locmp?:1+46 10
+locmp?:1+46 11
 locmp?:1+5 11
 locmp?:1+6 11
 locmp?:1+7 11
@@ -862,8 +862,8 @@ lonil?:1+2 11
 lopr?:1 10
 lorgnm:1 11
 lork3:1 10
-lorng:1 11
-lorng:1+1 10
+lorng:1 12
+lorng:1+1 11
 losc?:1+1 15
 losdecl:1+10 10
 losdecl:1+17 10
@@ -955,7 +955,7 @@ mv:3+7 16
 n2:1+3 10
 named?:1 15
 names:4+1 11
-nar32:1 10
+nar32:1 11
 ncase?:1+1 17
 ncase?:1+4 16
 ncomp:1+1 10
@@ -1214,7 +1214,7 @@ rawy?:1+7 11
 rawy?:1+8 14
 rbin:1 11
 rbin:1+2 10
-rbin:1+3 10
+rbin:1+3 11
 rd:13+1 11
 rd:13+11 11
 rd:13+13 11
@@ -1463,7 +1463,7 @@ u32?:1+3 12
 u32?:1+4 13
 u32?:1+5 13
 u32bin?:1 13
-u32nar?:1 10
+u32nar?:1 11
 u32nar?:1+1 10
 ubin:1 10
 ubin:1+1 13
