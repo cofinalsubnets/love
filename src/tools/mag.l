@@ -1,4 +1,4 @@
-; src/tools/mag.l -- num.c's magnitude loops as data: vc.l lays mag_gen.h and the obligations in
+; src/tools/mag.l -- big.c's magnitude loops as data: vc.l lays mag_gen.h and the obligations in
 ; uumagvc.l. a magnitude's value is un-val, its limbs under B = 2^L: each function's theorem
 ; says what it computes, test/uumag.l the arithmetic underneath
 (:

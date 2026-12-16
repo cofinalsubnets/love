@@ -825,7 +825,7 @@ lvm_t lvm_kcall,
  lvm_unc, lvm_poke, lvm_peek, lvm_pick, lvm_place, lvm_stem, lvm_span,
  lvm_seek,  lvm_trim,   lvm_spin,   lvm_thrun, lvm_add,
  lvm_mul,    lvm_quot,   lvm_fquot, lvm_rem,  lvm_arg,
- lvm_bmul_start,             // the resumable bignum multiply (num.c)
+ lvm_bmul_start,             // the resumable bignum multiply (big.c)
  lvm_quote, lvm_index,  lvm_eval,   lvm_cond, lvm_jump,   lvm_defglob,
  lvm_ap,    lvm_tap,    lvm_apn,    lvm_tapn, lvm_ret,
  lvm_apo,   lvm_tapo,   lvm_uncn, lvm_part, lvm_tpart, lvm_apo_miss,
@@ -930,6 +930,7 @@ static love_inline bool bigp(word _) { return evenp(_) && cell(_)->ap == lvm_big
 static love_inline struct big *ini_big(struct big *b, intptr_t slen) {
  return b->ap = lvm_big, b->slen = slen, b; }
 uintptr_t big_bytes(struct big*);
+static love_inline int big_nlimbs(word x) { intptr_t s = big(x)->slen; return (int) (s < 0 ? -s : s); }
 // a magnitude into the smaller tier, bumping *hp when it boxes
 word big_canon(word **hp, love_limb const *limb, int n, bool neg);
 flo_t big_to_flo(word);
@@ -1395,6 +1396,9 @@ intptr_t
  vcmp_int(int op, intptr_t a, intptr_t b),
  io_route(struct g *g, word x),
  hot_hook(word h);
+// a three-way compare's answer (2 unordered) under a comparison op, and with its sides swapped
+static love_inline intptr_t vcmp_c(int op, int c) { return c != 2 && vcmp_int(op, c, 0); }
+static love_inline int cmp_flip(int c) { return c == 2 ? 2 : -c; }
 void
  gen_wb(struct g *g, word src, word p),
  gen_wb_cell(struct g *g, void *cl, word v);
