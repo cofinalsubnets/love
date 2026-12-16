@@ -1,11 +1,11 @@
 ; src/apps/kore/yacc.l -- yacc: a grammar with precedences -> LALR(1) tables (DeRemer and
-; Pennello's lookaheads), comb-packed in one table string lr.c's (run t k c look) walks. an action
+; Pennello's lookaheads), comb-packed in one table string yacc-steps (src/love/lexyacc.c) walks. an action
 ; is a love form over its operands _1 .. _n (yacc's $1 .. $n) and the %param name, played back
-; off lr.c's log of reductions by yacc-run.
+; off yacc-steps' log of reductions by yacc-run.
 ;   (yacc-scan spec)                 -> (tables gram) | a string saying why not
 ;   (yacc-run t acts ks vs ps need)  -> ('ok value) | ('err i): ks a u16 kind per token, vs their
 ;      values; a kind 0xffff is (need ps i)'s to say once the actions before it have run, a kind
-;      or lr.c's pair a + 65536 * (b + 1), a where it can shift and else b
+;      or yacc-steps' pair a + 65536 * (b + 1), a where it can shift and else b
 ;   (yacc-runv t acts ks vs ps need tv)  the same, a token's value (tv its tail of vs)
 ;   love yacc [-m MODULE] [-n NAME] SPEC   the tables and actions as love text
 ;   love yacc -o X.c [--defines=X.h | -d] [-t] [-l] SPEC   a C parser and its header, as bison's:
@@ -328,13 +328,13 @@
                                  _ (pin G 'sr (L 1), pin G 'rr (L 2), pin G 'clashes (L 3), pin G 'S (L 4), pin G 'stos (L 5))
                                  [<L G]))
                          () (\ a b (a @ 'yacc-err b (scare a b))))
-   ; -- the run: lr.c's walk, its log of reductions played back through the actions --
+   ; -- the run: yacc-steps' walk, its log of reductions played back through the actions --
    yacc-c0 (string [0 0 0 0 1 0 0 0 0 0])
    (yacc-u32 s o) (s o + 256 * s (o + 1) + 65536 * s (o + 2) + 16777216 * s (o + 3))
    (yacc-run t acts ks vs ps need) (yacc-runv t acts ks vs ps need cap)
    ; ..each shifted token's value tv of its tail of vs: a parser whose actions read tokens on
    (yacc-runv t acts ks vs ps need tv)
-    (: run (cite 'lr 'run)
+    (: run yacc-steps
        R (t 6 + 256 * t 7)
        (rlen r) (: o (12 + 2 * R + 2 * r) (t o + 256 * t (o + 1)))
        (feed vl i p st) (? (i < p) (feed >vl (i + 1) p (tv vl . st)) [vl st])
@@ -464,7 +464,7 @@
       int yydebug;
       #endif
       """
-   ; the walk lr.c takes, with bison's value and location stacks, error recovery and destructors
+   ; the walk yacc-steps takes, with bison's value and location stacks, error recovery and destructors
    yacc-crun """
       int yyparse(void)
       {

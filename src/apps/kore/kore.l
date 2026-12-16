@@ -1023,8 +1023,8 @@
             'wget wget-main
             'openssl openssl-main   ; certificates, digests and a tls peer, openssl 4's spelling
             'grep grep-main 'sed sed-main
-            'lex lex-main   ; a scanner spec to the tables dfa.c walks (src/apps/kore/lex.l)
-            'yacc yacc-main ; a grammar to the LALR(1) tables lr.c walks (src/apps/kore/yacc.l)
+            'lex lex-main   ; a scanner spec to the tables lex-match walks (src/apps/kore/lex.l)
+            'yacc yacc-main ; a grammar to the LALR(1) tables yacc-steps walks (src/apps/kore/yacc.l)
             ; the two old spellings, GNU's own shims: -E and -F said by name
             'egrep (as \ (grep-main ("-E" . as))) 'fgrep (as \ (grep-main ("-F" . as)))
             'awk awk-main 'find find-main

@@ -1,5 +1,53 @@
-// lr.c -- module lr, the walk our yacc's tables are read by (src/apps/kore/yacc.l)
-//   (run t k c look) -> c': from cursor c, shift and reduce over the kinds k until an accept,
+// lexyacc.c -- the walks lex's and yacc's tables are read by, nifs in module kore
+//
+// lex-match: lex's scanner (src/apps/kore/lex.l, moon's lex.l)
+//   (lex-match t s i) -> end * 65536 + rule: the longest match of t's scanner in s at i, the
+//   earliest rule on a tie; 0 where no rule matches. a bignum once it passes a charm
+// t: w (bytes a state or rule), K and S (2 bytes each, little-endian), the byte -> class map,
+// S rules (0: none), S * K next states (0: dead); state 1 is the start
+#include "love.h"
+#include "bytes.h"
+
+static love_inline size_t rd(unsigned char const *p, size_t w, size_t x) {
+  return w == 1 ? p[x] : (size_t) p[2 * x] | (size_t) p[2 * x + 1] << 8; }
+
+static love_inline uint64_t dfa_walk(word t, word s, word i) {
+  if (!strp(t) || !strp(s) || !charmp(i) || len(t) < 261) return 0;
+  unsigned char const *T = (unsigned char const *) txt(t), *cl = T + 5,
+                      *u = (unsigned char const *) txt(s);
+  size_t w = T[0], K = (size_t) T[1] | (size_t) T[2] << 8, S = (size_t) T[3] | (size_t) T[4] << 8, n = len(s);
+  if ((w != 1 && w != 2) || len(t) != 261 + S * w + S * K * w || getcharm(i) < 0 || (size_t) getcharm(i) > n)
+    return 0;
+  unsigned char const *ac = cl + 256, *tr = ac + S * w;
+  size_t j = (size_t) getcharm(i), st = 1, r = 0, e = j;
+  for (size_t k = j; st && st < S; k++) {
+    size_t a = rd(ac, w, st);
+    if (a) r = a, e = k;
+    if (k >= n) break;
+    st = rd(tr, w, st * K + cl[u[k]]); }
+  return r ? (uint64_t) e << 16 | r : 0; }
+
+#define dfa_limbs (64 / limb_bits)
+#define dfa_req b2w(sizeof(struct big) + dfa_limbs * sizeof(love_limb))
+static lvm(lvm_dfa_run) {
+  uint64_t m = dfa_walk(Sp[0], Sp[1], Sp[2]);
+  if (m <= (uint64_t) maxcharm) Sp[2] = putcharm((intptr_t) m);
+  else {
+    Have(dfa_req);
+    struct big *b = (struct big*) Hp;
+    int n = dfa_limbs;
+    for (int k = 0; k < dfa_limbs; k++) b->limb[k] = (love_limb) (m >> (limb_bits * k));
+    while (n > 1 && b->limb[n-1] == 0) n--;
+    ini_big(b, n);
+    Hp += b2w(sizeof(struct big) + (size_t) n * sizeof(love_limb));
+    Sp[2] = word(b); }
+  love_musttail return Nextp(1, 2); }
+
+LvDef("lex-match", dfa_run, 3, "kore");
+
+
+// yacc-steps: yacc's LALR(1) parser (src/apps/kore/yacc.l, moon's cgram.l)
+//   (yacc-steps t k c look) -> c': from cursor c, shift and reduce over the kinds k until an accept,
 //   an error, a kind still to say, or LrSteps steps; c' is the next cursor, carrying the log
 // t, u16s: T N S R AN GN, rlhs rlen (R each), dflt abase (S each), gdef gbase (N each), atab
 //   achk (AN each), gtab gchk (GN each). an action is 0 error, under 0x8000 a shift, else a
@@ -9,9 +57,6 @@
 //   typedef name, which is a declarator's name where no type may stand)
 // c: u32 pos, u32 depth, u16 states; c' then u8 status (0 more, 1 accept, 2 error, 3 a kind to
 //   say at pos) and u32 n, n reductions (u16 rule, u32 pos)
-#include "love.h"
-#include "bytes.h"
-
 #define LrSteps 4096
 
 static love_inline uintptr_t lr16(unsigned char const *p, uintptr_t x) { return ld16le(p + 2 * x); }
@@ -98,4 +143,4 @@ static love_inline struct g *host_lr_run(struct g *g) {
 static lvm(lvm_lr_run) {
  LvmCallp(g, 3, host_lr_run) }
 
-LvDef("run", lr_run, 4, "lr");
+LvDef("yacc-steps", lr_run, 4, "kore");

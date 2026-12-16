@@ -4,7 +4,7 @@
 (module 'moon
 (borrow 'kore)
 (:
-   clex-run (cite 'dfa 'run)                   ; the walk over ctab.l's tables (c.lex)
+   clex-run (cite 'kore 'lex-match)                   ; the walk over ctab.l's tables (c.lex)
    ; a diagnostic a stage may answer instead of a bare bad: file/line/col (() when unknown)
    ; and a message. a gripe is a chain, so okv? excludes it. here as the first moon file loaded
    (gripe file line col msg) ['gripe file line col msg]
