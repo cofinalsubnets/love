@@ -1,7 +1,8 @@
 ; the code arena under churn: (arena 0) is [mapped bumped free spans], the bytes of the chunks
 ; installs own, how far their bump has run, the free list's bytes and its length. rounds of
 ; glazed lambdas of varied size, the last 40 kept live, each round's dead finalized by a major:
-; the free list stays a handful of spans, and once every one is dead the arena is where it began
+; a fit takes a span's front, so the free list gains a span only at a live blob, and once every
+; one is dead the arena is where it began
 ; -- each span handed back whole, merged with its neighbours, the bump retracted. a churn that
 ; outruns the bump chunk maps another, and the old one's tail joins the free list: the live bytes
 ; are where they began, with one span more. which churn outruns it rides on where mmap lays the
@@ -20,7 +21,7 @@
                   most (arz-churn 0 () [0 0] (a \ [(max (a 0) (arena 0 3)) (max (a 1) (arena 0 1 - a0 1))]))
                   _ (please 1) _ (please 1) e (arena 0)
                   k ((e 0 - a0 0) // 1048576)
-                  [(most 0 <= 16 + a0 3)                     ; the churn adds 6-10 spans by layout; unmerged, ~45
+                  [(most 0 <= a0 3 + 41)                     ; merged, a new span ends at a live blob: the 40 kept, and one past them
                    (k = 0 ? (a0 = e) (k = 1 && arz-live a0 = arz-live e && e 3 <= a0 3 + 1))
                    (most 1) k])
    (arz-now? _) (: b (arz-live (arena 0)) f (arz-mk 1) (nat? f && b < arz-live (arena 0)))

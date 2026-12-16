@@ -159,11 +159,11 @@
     !(a / z5 2)
     !(a / sm 3)
 
-    ; --- a method owns its domain: off it, () ---
-    !(1 /// 2 + [(1 /// 3) (1 /// 3)])    ; a chain of coins is not an (n d)
+    ; --- off its domain a rational is a star: + answers a list or a text, the rest () ---
+    ([(1 /// 3) (1 /// 3)] = 1 /// 2 + [(1 /// 3) (1 /// 3)])
     !(1 /// 2 * ['x])
     !(1 /// 2 - "s")
-    (1 /// 1 = 1 /// 2 + [1 2])           ; a bare (n d) of stars reads as n/d
+    ([1 2] = 1 /// 2 + [1 2])             ; a list is never an (n d)
 
     ; --- an open star (slot 7): a numeral powers the coin through its own * ---
     (1 /// 4 = 2 (1 /// 2))

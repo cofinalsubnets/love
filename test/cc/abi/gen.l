@@ -1,5 +1,6 @@
 ; test/cc/abi/gen.l -- calls between two compilers, drawn from a seed: a caller and a callee.
 ;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64, rv64, t32a, rv32 or mips; EXPECT names the kinds mooncc refuses or lays otherwise
+; x64 adds ms_abi's, ms
 ; every kind is swept through each place first, so coverage does not rest on the seed.
 ; DIR/GROUP-caller.c GROUP-callee.c, layout.c, report.c (the names) and kinds
 (borrow 'posix)
@@ -141,9 +142,10 @@
                   (tgt 0 = "i386" ? (map (x \ x 'cls = "" ? "none" "stack") ks) (go ks 0 0)))
 
    ; one signature: rt and ks kinds, nn named (the rest after `...`)
-   names {} seen {}
+   names {} seen {} msq {}
+   (ms? s) (peep msq (s 'q) 0)
    (decl s) (: nn (s 'nn) ks (s 'ks)
-               (s 'rt 'ty + " f" + show (s 'q) + "("
+               (s 'rt 'ty + (ms? s ? " MS" "") + " f" + show (s 'q) + "("
                 + (nn < 1 ? "void" (join ", " (map (j \ ks j 'ty + " p" + show j) ^nn))) + (nn < #ks ? ", ..." "") + ")"))
    nv {}
    (mksig q rt ks nn) (: vs (map vals ks) rv (vals rt) n (peep nv 0 0) na (net (map words vs))
@@ -151,9 +153,10 @@
                          {'q q 'rt rt 'ks ks 'nn nn 'vs vs 'rv rv 'at n 'na na 'off (offs vs)})
    (callee s) (: q (s 'q) ks (s 'ks) nn (s 'nn) na (s 'na)
      (decl s + "{"
-      + (nn < #ks ? ("__builtin_va_list ap;__builtin_va_start(ap,p" + show (nn - 1) + ");"
-                     + glue (map (j \ ks (nn + j) 'ty + " p" + show (nn + j) + "=__builtin_va_arg(ap," + ks (nn + j) 'ty + ");") ^(#ks - nn))
-                     + "__builtin_va_end(ap);") "")
+      + (nn < #ks ? (: m (ms? s ? "ms_" "")
+                       ("__builtin_\(m)va_list ap;__builtin_\(m)va_start(ap,p" + show (nn - 1) + ");"
+                        + glue (map (j \ ks (nn + j) 'ty + " p" + show (nn + j) + "=__builtin_va_arg(ap," + ks (nn + j) 'ty + ");") ^(#ks - nn))
+                        + "__builtin_\(m)va_end(ap);")) "")
       + glue (map (j \ chkk (ks j) ("p" + show j) (s 'off j)) ^(#ks))
       + glue (map (j \ zapk (ks j) ("p" + show j)) ^(#ks))
       + "ck(" + show q + ",0," + show na + ");"
@@ -179,7 +182,7 @@
    (where s) (: (go l j) (two? l ? ((: ws (catmap id <l) (map (i \ show j + "," + show i) ^(#ws))) + go >l (j + 1)) ())
                  (go (s 'vs) 0 + (: ws (catmap id (s 'rv)) (map (i \ "99," + show i) ^(#ws)))))
 
-   (prelude _) ("typedef unsigned long long ul;" + nl
+   (prelude _) ("typedef unsigned long long ul;" + nl + "#define MS __attribute__((ms_abi))" + nl
      + "typedef union { ul u; float f; double d; } cell;" + nl
      + "extern cell G[]; extern const cell V[], W[]; extern void ck(int, int, int), keep(void *);" + nl
      + glue (map (x \ x 'decl = "" ? "" (x 'decl + nl)) (tgt 1)))
@@ -238,6 +241,11 @@
        fix (catmap sweep plain + times (n * 3 // 4) one)
        va (catmap vsweep (filter (x \ !(refused? x)) vok) + times (n - n * 3 // 4) vone)
        _ (group dir "fix" fix) _ (group dir "va" va)
+       ; ms_abi's, x64 alone: each kind at each slot and as the answer, then fixed and variadic
+       (ms! s) (pin msq (s 'q) 1, s)
+       (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick plain) (times nn (_ \ pick plain) + times (1 + rand 6) (_ \ pick vok)) nn)))
+                    (: ks (times (1 + rand 10) (_ \ pick plain)) (ms! (sig (pick plain) ks #ks))))
+       _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) plain + times n msone)) 0)
        _ (each (filter refused? vok + oddv) (x \ group dir ("vax_" + x 'nm) (vsweep x)))
        _ (each (filter odd? kt) (x \ group dir ("odd_" + x 'nm) (sweep x)))
        ; the floor: each kind that has registers is seen at each place it can be

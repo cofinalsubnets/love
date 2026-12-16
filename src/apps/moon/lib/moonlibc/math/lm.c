@@ -595,6 +595,12 @@ static float lm_dtof(double d, unsigned char const *din, int nin, int kk, int st
  int c = lm_dgcmp(din, nin, kk - scb, sticky, dg, ndg);
  if (!c) return t.f;                                   // a true tie: (float) chose the even one
  return (c > 0) == (dt > (double) o.f) ? t.f : o.f; }
+// the powers of ten a double holds exactly, for strto's exact case
+#if __DBL_MANT_DIG__ == 53 && (!defined __FLT_EVAL_METHOD__ || __FLT_EVAL_METHOD__ == 0)
+static double const lm_p10[23] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+ 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+#define lm_fast 1
+#endif
 // decimal or hex text to binary64; fo, when given, takes the binary32 answer where
 // rounding twice could differ, and is left alone where the double's own cast is exact
 static double lm_strto(char const *s, char **end, float *fo) {
@@ -666,6 +672,11 @@ static double lm_strto(char const *s, char **end, float *fo) {
  int mag = nin + kk;                             // value in [10^(mag-1), 10^mag)
  if (mag > 310)  return sign * DInf;
  if (mag < -342) return sign > 0 ? 0.0 : -0.0;
+#ifdef lm_fast
+ // 15 digits are exact in v0 and 10^22 in a double, so one rounding answers: the exact case
+ if (!fo && !extra && nin <= 15 && -22 <= kk && kk <= 22)
+  return sign * (kk < 0 ? v0 / lm_p10[-kk] : v0 * lm_p10[kk]);
+#endif
  // the seed: v0 holds the top 19 digits, scaled in bounded chunks
  { int e = kk + (nin > 19 ? nin - 19 : 0);
    while (e >= 300)  v0 *= 1e300, e -= 300;

@@ -32,7 +32,10 @@
    (cuap x) (cup (cap x)) (cuup x) (cup (cup x))
 
  (cuuup x) (cup (cuup x)))
-(: (gcd a b) (? (= b 0) (? (< a 0) (- 0 a) a) (gcd b (% a b)))
+; an operand that is not an integer answers ()
+(: (gcd a b) (? (| (charm? a) (sun? a))
+                (? (| (charm? b) (sun? b))
+                   (? (= b 0) (? (< a 0) (- 0 a) a) (gcd b (% a b)))))
    (modpow b k m) (? (< k 1) 1 (: h (modpow b (// k 2) m) h2 (% (* h h) m)
                                  (? (= 0 (% k 2)) h2 (% (* h2 b) m)))))
 ; `::` defines a macro in the head layer's table, the same book a plain `:` defglobs to
@@ -144,8 +147,8 @@
    ; list above it
    (tdec i s) (? (two? (cup s)) (: r (prod (cup s)) (. (// i r) (tdec (% i r) (cup s)))) (. i ()))
    (tcell x i) (: sh (shape x) (peep x (? (two? (cup sh)) (tdec i sh) i) ()))
-   ; an object tray (atype 3) nets its elements
-   (onet x) (: n (tally x) (go i a) (? (< i n) (go (+ i 1) (+ a (net (tcell x i)))) a) (go 0 0))
+   ; an object tray (atype 3) nets its elements, and an undefined total nets 0, as netsum's
+   (onet x) (: n (tally x) (go i a) (? (< i n) (go (+ i 1) (+ a (net (tcell x i)))) (+ a 0)) (go 0 0))
    (net x) (? (tray? x) (? (= 3 (atype x)) (onet x) (asum x))
               (constellation? x) x
               (two? x) (netsum 0 x)

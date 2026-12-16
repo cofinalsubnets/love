@@ -256,7 +256,7 @@
    _ (test (gzsl-b "ab" 3 0 = 3) (gzsl-b "ac" 3 0 = 0) (gzsl-b "ab" 3 0 = gzsl-q "ab" 3 0)
            (gzsl-k 2 0 = "ab") (gzsl-k 2 0 == gzsl-k 3 0)
            (nat? gzsl-b = nat? gzsl-q) (nat? gzsl-k = nat? gzsl-q)
-           (gzsl-f "ab" = 1) (gzsl-f "b" = 0) (gzsl-now ? !(nat? gzsl-f) 1))
+           (gzsl-f "ab" = 1) (gzsl-f "b" = 0) (gzsl-now && getenv "LOVE_GLAZE" != "2" ? !(nat? gzsl-f) 1))   ; glaze2 lays the leaf
    0)
 
 ; --- a map param's probe reads and writes the group's own registers ---

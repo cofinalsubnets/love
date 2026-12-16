@@ -844,6 +844,39 @@ lvm(lvm_shape) {
 // love_O reductions fold through the promoting scalar op, so they are exact
 struct g *ored(struct g *g, int kind);   // kind: 0 sum, 1 prod, 2 max, 3 min
 
+// a float tray's net, in order as a list's: an undefined element is a () that nets 0, and an
+// undefined running sum is a () the next element adds to
+static flo_t net_rsum(flo_t const *d, uintptr_t n) {
+ flo_t s = 0;
+ for (uintptr_t i = 0; i < n; i++) s = net_flo(s + net_flo(d[i]));
+ return s; }
+// a complex tray's the same way, by whole twins, as a NaN part makes a twin ()
+struct cnet { flo_t re, im; };
+static struct cnet net_csum(flo_t const *d, uintptr_t n) {
+ struct cnet s = { 0, 0 };
+ for (uintptr_t i = 0; i < n; i++) {
+  flo_t a = d[2*i], b = d[2*i+1];
+  if (a != a || b != b) continue;
+  s.re += a, s.im += b;
+  if (s.re != s.re || s.im != s.im) s.re = s.im = 0; }
+ return s; }
+// an int tray's product in a word, or of when it leaves one
+struct zprod { intptr_t v; bool of; };
+static love_noinline struct zprod zprod(intptr_t const *p, uintptr_t n) {
+ struct zprod z = { 1, false };
+ for (uintptr_t i = 0; i < n && !z.of; i++) z.of = __builtin_mul_overflow(z.v, p[i], &z.v);
+ return z; }
+// an int tray's exact sum, two words of two's complement, a bignum past one
+#define dsum_req b2w(sizeof(struct big) + 2 * sizeof(word))
+static love_noinline word dsum_num(word **hp, uintptr_t lo, intptr_t hi) {
+ bool neg = hi < 0;
+ uintptr_t h = (uintptr_t) hi;
+ if (neg) h = ~h + (lo == 0), lo = (uintptr_t) 0 - lo;
+ love_limb l[2 * wlimbs];
+ for (int i = 0; i < wlimbs; i++)
+  l[i] = (love_limb) (lo >> (limb_bits * i)), l[wlimbs + i] = (love_limb) (h >> (limb_bits * i));
+ return big_canon(hp, l, 2 * wlimbs, neg); }
+
 // reductions: identity on a scalar, so (aall (< a b)) is rank-agnostic
 lvm(lvm_asum) {
  word x = Sp[0];
@@ -858,23 +891,28 @@ lvm(lvm_asum) {
    a2 += fp[2*j+4], b2 += fp[2*j+5], a3 += fp[2*j+6], b3 += fp[2*j+7];
   for (; j < n; j++) a0 += fp[2*j], b0 += fp[2*j+1];
   flo_t sr = (a0+a1)+(a2+a3), si = (b0+b1)+(b2+b3);
+  if (sr != sr || si != si) {                   // a net is a star: the walk in order only when undefined
+   struct cnet c = net_csum(fp, n); sr = c.re, si = c.im; }
   Have(twin_req);
   Sp[0] = mk_twin(&Hp, sr, si); love_musttail return Next(1); }
  struct tray *v = tray(x);
  uintptr_t n = tray_nelem(v);
  bool fdom = v->type >= love_R; word _res;
- Have(box_req);
+ Have(dsum_req);
  v = tray(Sp[0]);
  if (fdom) {
   flo_t *d = tray_data(v), a0=0,a1=0,a2=0,a3=0; uintptr_t i = 0;
   for (; i + 4 <= n; i += 4) a0 += d[i], a1 += d[i+1], a2 += d[i+2], a3 += d[i+3];
   for (; i < n; i++) a0 += d[i];
-  emit_gem(_res, (a0+a1)+(a2+a3)); }
- else {                                         // mod 2^64, so the regrouping is exact
-  uintptr_t *p = tray_data(v), a0=0,a1=0,a2=0,a3=0, i = 0;
-  for (; i + 4 <= n; i += 4) a0 += p[i], a1 += p[i+1], a2 += p[i+2], a3 += p[i+3];
-  for (; i < n; i++) a0 += p[i];
-  emit_int(_res, (intptr_t) ((a0+a1)+(a2+a3))); }
+  flo_t s = (a0+a1)+(a2+a3);
+  emit_gem(_res, s == s ? s : net_rsum(d, n)); }
+ else {                                         // exact: the high word counts the carries
+  intptr_t *p = tray_data(v), hi = 0; uintptr_t lo = 0;
+  for (uintptr_t i = 0; i < n; i++) {
+   uintptr_t t = lo + (uintptr_t) p[i];
+   hi += (intptr_t) (t < lo) - (p[i] < 0), lo = t; }
+  if (hi == ((intptr_t) lo < 0 ? -1 : 0)) emit_int(_res, (intptr_t) lo);
+  else _res = dsum_num(&Hp, lo, hi); }
  love_musttail return Answer(_res); }
 
 lvm(lvm_aprod) {
@@ -907,11 +945,10 @@ lvm(lvm_aprod) {
   for (; i + 4 <= n; i += 4) a0*=tray_get_flo(v,i), a1*=tray_get_flo(v,i+1), a2*=tray_get_flo(v,i+2), a3*=tray_get_flo(v,i+3);
   for (; i < n; i++) a0 *= tray_get_flo(v, i);
   emit_gem(_res, (a0*a1)*(a2*a3)); }
- else {                                         // modular
-  uintptr_t a0=1,a1=1,a2=1,a3=1, i = 0;
-  for (; i + 4 <= n; i += 4) a0*=(uintptr_t)tray_get_int(v,i), a1*=(uintptr_t)tray_get_int(v,i+1), a2*=(uintptr_t)tray_get_int(v,i+2), a3*=(uintptr_t)tray_get_int(v,i+3);
-  for (; i < n; i++) a0 *= (uintptr_t) tray_get_int(v, i);
-  emit_int(_res, (intptr_t) ((a0*a1)*(a2*a3))); }
+ else {                                         // exact: past the word, ored's bignums
+  struct zprod z = zprod(tray_data(v), n);
+  if (z.of) LvmResume(g, ored, 1)
+  emit_int(_res, z.v); }
  love_musttail return Answer(_res); }
 
 // kind 2 max, 3 min, as ored; empty -> ()
@@ -936,7 +973,11 @@ static lvm(lvm_aextreme) {
   if (m2 B m0) m0 = m2; \
   if (m3 B m0) m0 = m3; \
   M = m0; } while (0)
- if (fdom) { flo_t *p = tray_data(v), m;
+ if (fdom) { flo_t *p = tray_data(v), m;              // an undefined element is skipped, as fmax
+  uintptr_t k = 0;
+  while (k < n && p[k] != p[k]) k++;                   // past p[0], a NaN never wins a comparison
+  if (k == n) love_musttail return Answer(ZeroPoint);
+  p += k, n -= k;
   if (ismax) AEXT(flo_t, p, >, m); else AEXT(flo_t, p, <, m);
   emit_gem(_res, m); }
  else { intptr_t *p = tray_data(v), m;
@@ -1200,18 +1241,16 @@ flo_t net_re(word x) {
       struct tray *v = tray(x);
       uintptr_t i, n = tray_nelem(v);
       flo_t s = 0;
-      if (v->type == love_C) { flo_t *d = tray_data(v); for (i = 0; i < n; i++) s += net_flo(d[2 * i]); }
-      else if (v->type == love_R) { flo_t *d = tray_data(v); for (i = 0; i < n; i++) s += net_flo(d[i]); }
-      else { intptr_t *d = tray_data(v); for (i = 0; i < n; i++) s += (flo_t) d[i]; }   // love_Z: never a NaN
+      if (v->type == love_C) return net_csum(tray_data(v), n).re;
+      if (v->type == love_R) return net_rsum(tray_data(v), n);
+      intptr_t *d = tray_data(v); for (i = 0; i < n; i++) s += (flo_t) d[i];   // love_Z: never a NaN
       return s; }
     default: return 1; } }
 flo_t net_im(word x) {
   if (twinp(x)) return twin_im(x);
   if (vatp(x)) x = word(vat(x)->tray);
   if (!trayp(x) || tray(x)->type != love_C) return 0;
-  flo_t *d = tray_data(tray(x)), s = 0;
-  for (uintptr_t i = 0, n = tray_nelem(tray(x)); i < n; i++) s += net_flo(d[2 * i + 1]);
-  return s; }
+  return net_csum(tray_data(tray(x)), tray_nelem(tray(x))).im; }
 
 // a compound to prel's measure, then this same op again on the number; before the seal the
 // hook traps, as the boot asks no compound's truth
