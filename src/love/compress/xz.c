@@ -17,7 +17,6 @@
 //                            (lzma2e-end st) the rest and the end byte
 // the decoders' dictionary is the output; the coder is an optimal parse over a binary-tree finder
 #include "love.h"
-#include "bytes.h"
 #include "lzfind.h"
 #include <stdint.h>
 #include <string.h>
@@ -84,7 +83,7 @@ _Static_assert(sizeof(((struct lm_st*) 0)->pin) == 24, "lz.l lays pin by 24");
 // or, with eopm, the end marker: 1 done, 2 the marker, 3 paused for input, 0 corrupt; and LZMA2's
 // l2_walk, a stream's bytes or -1, l2_dec, 0 or -1, and l2_step, one chunk into a cask's window; and
 // lm_step, a .lzma body's feed: 0 corrupt, 1 paused for room, 2 done, 3 the rest kept in pin
-#include "lz_gen.h"
+#include "lz.h"
 
 // --- the range coder ------------------------------------------------------------------------
 struct lz_rc { uint8_t *b; uintptr_t n, cap; uint64_t low; uint32_t range; uint8_t cache; uintptr_t csz; };

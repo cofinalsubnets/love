@@ -1,4 +1,4 @@
-; src/love/compress/lz.l -- LZMA's decoder as data: vc.l lays lz_gen.h and the obligations in
+; src/love/compress/lz.l -- LZMA's decoder as data: vc.l lays lz.h and the obligations in
 ; uuzxvc.l. the probabilities, the coder's range and code and the bytes are not modelled: each
 ; read that could leave an array is guarded or held under a bound, so what is proved holds whatever
 ; they hold. a bit, a tree and a length are laid by functions here, each site its own labels.
@@ -834,7 +834,7 @@
      'proofs lpf}
 
    lz-specs [reset props init rnorm run walk dec slide cstep lmstep]
-   lz-h (cats ["// lz_gen.h -- laid by src/love/compress/lz.l, `make mx`. edit that file.\n"
+   lz-h (cats ["// lz.h -- laid by src/love/compress/lz.l, `make mx`. edit that file.\n"
                (cats (map (s \ clay-show (cl-fn s)) lz-specs))])
    lz-ledger
     [["pointers" "lz_run's m, r and o, lz_reset's and lz_props's m, rd_init's n bytes at p, l2_walk's, l2_dec's, l2_step's and lm_step's n at s, the casks' windows of cap" "xz.c's callers hand them over whole: m from lz_new or a cask, r over the input, o over the window"]

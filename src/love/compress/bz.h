@@ -1,4 +1,4 @@
-// bz_gen.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.
+// bz.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.
 #define BZ_TN 900000
 #define BZ_MAXSEL 18002
 #define BZ_LIM 30

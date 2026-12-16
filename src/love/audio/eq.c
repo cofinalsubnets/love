@@ -11,7 +11,6 @@
 //   bin, e0 e1 ..: band i the most power in the bins it spans, or, narrower than a bin, the
 //   power at its center taken between the two bins on either side.
 #include "love.h"
-#include "bytes.h"
 #include "dsp.h"
 #include <stdint.h>
 #include <string.h>

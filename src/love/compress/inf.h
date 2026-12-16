@@ -1,4 +1,4 @@
-// inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
+// inf.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.
 _Static_assert(sizeof ((struct inf_code *) 0)->cnt / sizeof ((struct inf_code *) 0)->cnt[0] == 16, "inf_code.cnt's length");
 _Static_assert((uint64_t) ((1ull << 16)) - 1 <= (uint64_t) -1 >> (64 - 8 * sizeof ((struct inf_code *) 0)->cnt[0]), "inf_code.cnt's element");
 _Static_assert((uint64_t) ((1ull << 32)) - 1 <= (uint64_t) (unsigned) -1, "ofs's element");

@@ -27,13 +27,13 @@
 
    ; --- the roster: (file function hook why) ---
    roster
-   [["src/love/task.c" "wait_one" "wait_fds"
+   [["src/love/io.c" "wait_one" "wait_fds"
      "the scheduler's one-fd shim -- an lvm_ frame may hold no scratch"]
-    ["src/love/task.c" "lvm_yield_sw_mono" "wait_one"
+    ["src/love/io.c" "lvm_yield_sw_mono" "wait_one"
      "the monotask scheduler, parked on one fd"]
-    ["src/love/task.c" "lvm_yield_sw_mono" "love_sleep"
+    ["src/love/io.c" "lvm_yield_sw_mono" "love_sleep"
      "the monotask scheduler, a timer and no fd"]
-    ["src/love/task.c" "yield_sw_wait" "wait_fds"
+    ["src/love/io.c" "yield_sw_wait" "wait_fds"
      "THE wait: every parked task and the nearest timer, one call"]
     ["src/love/io.c" "io_close" "love_fd_drain"
      "the finalizer: a dying port's unsent run. runs inside gc, where nothing can park -- the write side's one remaining unbounded wait"]

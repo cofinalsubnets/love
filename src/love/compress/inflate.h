@@ -1,5 +1,5 @@
 // inflate.h -- RFC 1951 DEFLATE decoded, for gz.c.
-// its includer brings bytes.h: the one-load ld64 where the machine takes it, else ld64le
+// love.h brings the one-load ld64 where the machine takes it, else ld64le
 #pragma once
 #include "prefix.h"
 #include <stdint.h>
@@ -21,7 +21,7 @@
 #endif
 
 // the tables, the reader's struct and the decoder, every function of it proved in uuinfvc.l
-#include "inf_run_gen.h"
+#include "inf_run.h"
 
 // -1 where the twin answers (), -2 past cap. out NULL answers the exact inflated length;
 // dic is a preset dictionary of nd bytes before the output (nd 0 for none)

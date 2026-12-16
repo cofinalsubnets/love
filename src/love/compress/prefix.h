@@ -8,7 +8,7 @@
 struct inf_code { uint16_t cnt[16], *sym, *tab; unsigned root; };
 
 // the build of the table, and the walk for codes past it: an entry, or -1 where none matches
-#include "inf_gen.h"
+#include "inf.h"
 
 // lengths for the counts in hc, nsym of them (under 4096): the leaves sorted by count, ties to
 // the lower symbol, merged through a second queue; while the code is deeper than lim every

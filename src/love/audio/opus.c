@@ -5,7 +5,6 @@
 //                          conceals a lost packet | why: an opus error code, negated
 // the decoder is opusdec.c over silk.c and celt.c; this lays it in a state and nothing else allocates
 #include "love.h"
-#include "bytes.h"
 #include "dsp.h"
 #include "opus.h"
 #include <stdint.h>

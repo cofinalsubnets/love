@@ -64,7 +64,7 @@ static love_inline love_limb div2by1(love_limb hi, love_limb lo, love_limb d, lo
 // mag_ddenorm (knuth D's shift by s, as products), mag_shl and mag_shr (big_shift's, the same
 // way), mag_top and mag_ord (a against b: 0, 1, 2), mag_qhat (the quotient limb or one over,
 // knuth's theorem b), mag_ge, and mag_divstep, one quotient limb of knuth's D over un's window at j
-#include "mag_gen.h"
+#include "mag.h"
 
 static love_noinline int mag_cmp(love_limb const *a, int na, love_limb const *b, int nb) {
  return mag_ord(a, na, b, nb) - 1; }

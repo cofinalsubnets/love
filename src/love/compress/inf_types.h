@@ -1,4 +1,4 @@
-// inf_types.h -- inflate's structs, for inf_run_gen.h after the roots it lays. inf.l's specs read
+// inf_types.h -- inflate's structs, for inf_run.h after the roots it lays. inf.l's specs read
 // their arrays, and the generated headers hold each length to the spec's
 #pragma once
 

@@ -45,7 +45,7 @@
    _ (assert (a2 = 65) (b2 = 66)))
 
 ; --- a parked peer is not starved by tasks that never block: only the sweep counter
-; (task.c, sweep_interval) asks after it, and it must fire with a runnable peer. two
+; (io.c, sweep_interval) asks after it, and it must fire with a runnable peer. two
 ; compute tasks are needed, so the run ring never runs dry
 (: p3 (pipe 0)
    r3 (fdopen <p3)

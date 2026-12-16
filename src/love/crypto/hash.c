@@ -18,7 +18,6 @@
 // walks spelled in love (gz-crcwalk, hash-ckwalk); sha256 and md5, which sb's ids rest on,
 // only to published vectors and coreutils (test/digest.l, test/gate/kore.sh)
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

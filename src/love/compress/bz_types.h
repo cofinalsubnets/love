@@ -1,5 +1,5 @@
-// bz_types.h -- bzip2's structs, for bz_gen.h after the sizes it lays. bz.l's specs read their
-// arrays, and bz_gen.h holds each length to the spec's
+// bz_types.h -- bzip2's structs, for bz.h after the sizes it lays. bz.l's specs read their
+// arrays, and bz.h holds each length to the spec's
 #pragma once
 
 struct bz_w { uint8_t *p; uintptr_t on, oc; uint64_t acc; unsigned k; int bad, big, fix; };   // fix: p is the caller's, never grown

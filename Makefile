@@ -70,7 +70,7 @@ $(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
 # glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
 # its sources, not the love that lays it, and test_clay holds out/love to the same bytes
 gpark_l = src/tools/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
-out/lib/gpark_gen.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
+out/lib/gpark.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
@@ -215,7 +215,7 @@ $(ho)/o/%.o: $(S)/%.c $(love_h) $(ho)/.hostcc
 # deliberately not here -- see the -DLvVersion note on boot_cc.
 # main.c carries the baked source, and bakes the dist roster a bare `love bake` reads
 $(ho)/o/love/main.o: out/lib/baked.h out/lib/distlist.h
-$(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
+$(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
 $(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
 $(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/sys/lvfs.o $(ho)/o/love/sys/posix.o \
@@ -287,7 +287,7 @@ $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
 	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
-$$($(2))/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h   # only this TU carries the version id and the park
+$$($(2))/love/love.o: out/lib/love_version.h out/lib/gpark.h   # only this TU carries the version id and the park
 $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
@@ -941,7 +941,7 @@ kart_objs: $(kart_o)
 
 $(k_elf): $(k_pie_o)
 
-$(k_odir)/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
+$(k_odir)/love/love.o: out/lib/love_version.h out/lib/gpark.h
 kcppflags += -DLvHaveVersionH      # only src/love/love.c reads it; cook has no target-specific variable
 
 klay_l = $S/apps/kore/text.l $S/apps/kore/u.l $S/apps/kore/asbook.l \

@@ -8,7 +8,6 @@
 //                    (bytes . k), k whole bytes of b now behind it | -1 more of b wanted |
 //                    0 every stream read | bz2d's codes. eof: b is all there is
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -21,7 +20,7 @@ static void bz_crcs(uint32_t *t) {               // CRC-32/BZIP2: cksum's msb-fi
  for (uint32_t i = 0; i < 256; i++) t[i] = crc_msb(0, (uint8_t) i); }
 
 // a growing byte sink, msb-first bits, and the decoder: laid and proved by bz.l
-#include "bz_gen.h"
+#include "bz.h"
 
 static void bw_put(struct bz_w *w, uint32_t v, unsigned k) {   // k <= 32
  w->acc = w->acc << k | (v & (uint32_t) ((1ull << k) - 1)), w->k += k;

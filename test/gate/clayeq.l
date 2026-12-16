@@ -4,7 +4,7 @@
 ; e, a sizeof as some size, and a name a laid header defines to a number as that number. any
 ; other name the clay spells (LZ_LT, LD64, wideld) reaches the parse as spelled: around a laid
 ; header each is pushed and undefined, its macro the ledger's. loaded after a spec file:
-;   love -l src/love/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/love/compress/xz.c" ["lz_gen.h"] lz-specs)'
+;   love -l src/love/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/love/compress/xz.c" ["lz.h"] lz-specs)'
 (:
    _ (borrow 'posix)
    _ (borrow 'moon)

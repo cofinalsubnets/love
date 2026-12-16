@@ -1,7 +1,7 @@
 // lzfind.h -- the match finder of xz.c's and gz.c's best coders: a binary tree over the input,
 // the window its dict. a 4-byte hash roots a tree of earlier positions ordered by what follows:
 // one walk finds the longest matches and re-roots. 2- and 3-byte heads find short ones.
-// entries are position + 1; an includer has bytes.h
+// entries are position + 1; love.h has the loads
 #pragma once
 #include <stdint.h>
 

@@ -3,7 +3,6 @@
 // (poly1305 key msg)           -> the 16-byte tag           | () misuse
 // (aes-gcm-seal key iv aad pt) -> ct and tag; (aes-gcm-open key iv aad ctag) -> pt | ()
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

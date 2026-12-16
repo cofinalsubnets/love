@@ -4,7 +4,6 @@
 #include "srctree.h"
 #include "ustar.h"
 #include <string.h>
-#include "bytes.h"
 #include "archive/srctree.h"
 
 static uint32_t st_le(unsigned char const *p, int k) {

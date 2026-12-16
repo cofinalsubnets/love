@@ -6,7 +6,6 @@
 // (1..8) | why not: 1 not a jpeg, 2 cut short, 3 a kind it can't read (arithmetic,
 // lossless, 12-bit), 4 a bad table or scan, 5 past 2^28 pixels
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

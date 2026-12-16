@@ -509,7 +509,7 @@
    bz-head (cats ["#define BZ_TN " (show bz-tn) "\n#define BZ_MAXSEL " (show bz-ms) "\n#define BZ_LIM " (show bz-lim) "\n"
                   "#include \"bz_types.h\"\n"])
    bz-specs [bwbyte fill get past tbuild sym dhead dsyms dlink dblock dwalk]
-   bz-h (cats ["// bz_gen.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
+   bz-h (cats ["// bz.h -- laid by src/love/compress/bz.l, `make mx`. edit that file.\n"
                bz-head (len-checks bz-specs () ())
                (cats (map (s \ clay-show (cl-fn s)) bz-specs))])
    bz-ledger

@@ -2498,7 +2498,7 @@
 
    inf-specs [walk build whole fill take sym stored copy fixed dyn fast block go top sy1 sthead stlen sttab stcl stln ststo stsy strest ststep stkeep stfeed]
    inf-run-specs [whole fill take sym stored fixed dyn copy fast block go top]
-   inf-rh (cats ["// inf_run_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+   inf-rh (cats ["// inf_run.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
                  (cats (map table-c inf-tables))
                  "// table roots: a longer code walks bits, so these trade 2^root fill writes against walks\n"
                  (cats (map root-c inf-roots))
@@ -2506,7 +2506,7 @@
                  (len-checks inf-run-specs [walk build] inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-run-specs))])
    inf-st-specs [sy1 sthead stlen ststo sttab stcl stln stsy strest ststep stkeep stfeed]
-   inf-sh (cats ["// inf_st_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+   inf-sh (cats ["// inf_st.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
                  (len-checks inf-st-specs (inf-run-specs + [walk build]) inf-cs) inf-rh-nl
                  (cats (map (s \ clay-show (cl-fn s)) inf-st-specs))])
    ; uuinfvc.l
@@ -2516,7 +2516,7 @@
                  "(test\n"
                  (cats (map table-uu inf-tables))
                  (cats (map (s \ cats (vc-text s)) (inf-specs + [st0 stn lz fillv takev]))) " )\n"])
-   inf-h (cats ["// inf_gen.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
+   inf-h (cats ["// inf.h -- laid by src/love/compress/inf.l, `make mx`. edit that file.\n"
                 (len-checks [walk build] () inf-cs)
                 (cats (map (s \ clay-show (cl-fn s)) [walk build]))])
    inf-ok (0 < #inf-vc && all (s \ clay-ok? (cl-fn s) = 1 && atom? (vc-open s) && atom? (vc-stale s)) inf-specs

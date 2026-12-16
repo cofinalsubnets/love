@@ -5,7 +5,6 @@
 //   (yescrypt-room N r p) -> the bytes a kdf over N r p takes
 // the $y$ string, its decoding and its last steps are crypt.l's
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

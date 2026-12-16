@@ -1787,7 +1787,7 @@
                          [['lea 'r10 'sp 0] ['lea 'sp S 0] ['push 'r10]]))
    (lsorig tgt OV) (: S (greg tgt 'sp)                                              ; Sp again, off the anchor
       (slotsz tgt = 16 ? [['ld 'r9 OV 8] ['sar 'r9 1] ['lea S OV 16] ['add S S 'r9]] [['lea S OV (wd tgt)]]))
-   ; the park by copy, in the binary (gpark.l's out/lib/gpark_gen.h) at reach 14: a site pushes its args and
+   ; the park by copy, in the binary (gpark.l's out/lib/gpark.h) at reach 14: a site pushes its args and
    ; calls it, its return riding the segment. it lays [sp, anchor slot] at Hp as a string, puts the
    ; machine state back, then [Ip, the string] above the fair resume frame, itself the base. at bb
    ; the outer's saves are made again and the string's words but its top slot laid back below the
@@ -1818,7 +1818,7 @@
          ['label l3] ['cmp 'r9 0] ['br 'eq l4] ['ld T A 0] ['st 'r10 0 T] ['add A A W] ['add 'r10 'r10 W]
          ['sub 'r9 'r9 W] ['jmp l3] ['label l4] ['label sk]]
       + hrest tgt + ['(ret)]))
-   ; tally in the binary (gpark.l's out/lib/gpark_gen.h) at reach 15, called by a site with A the value: A
+   ; tally in the binary (gpark.l's out/lib/gpark.h) at reach 15, called by a site with A the value: A
    ; answers its tally for a fixnum, mint, chain, string or map, as love_count does; anything else comes
    ; back as it went, even, and the site drives tally. clobbers T, the anchor and scratch, no stack
    (gtally tgt) (: A (greg tgt 'acc) T (greg tgt 'tmp) X (greg tgt 'anchor) SC (greg tgt 'scratch) W (wd tgt)

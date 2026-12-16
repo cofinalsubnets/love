@@ -3,7 +3,6 @@
 // openbsd's bcrypt_hash, the block bcrypt_pbkdf repeats. pi is blowfish's starting state
 // (P then S, 1042 big-endian words), derived by the caller; the pbkdf around this is love's
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

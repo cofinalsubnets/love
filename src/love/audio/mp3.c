@@ -13,7 +13,6 @@
 // are iso 11172-3's tables b.7 (held equal from minimp3's lookups and pdmp3's dist10 trees,
 // both public domain), the synthesis window its table b.3, the band widths minimp3's.
 #include "love.h"
-#include "bytes.h"
 #include "dsp.h"
 #include <stdint.h>
 #include <string.h>

@@ -13,7 +13,6 @@
 // the window is the output: a match reaches back into what earlier blocks said.
 #ifndef ZS_STANDALONE
 #include "love.h"
-#include "bytes.h"
 #else
 #define love_inline inline __attribute__((always_inline))
 #endif
@@ -24,7 +23,7 @@
 #include "lzfind.h"
 
 // eight bytes as a little-endian word, and back: one load where the machine takes an unaligned
-// one (bytes.h), else the gather
+// one (love.h), else the gather
 #if defined(wideld) && wideld
 #define ZLD(p) ld64(p)
 #define ZST(p, x) st64(p, x)

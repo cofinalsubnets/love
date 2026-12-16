@@ -4,7 +4,6 @@
 // (qoi-encode w h rgba) -> a qoi of the w*h rgba image, its ops chosen as the reference
 // encoder chooses them; 3 channels in the header where every alpha is 255 | ()
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

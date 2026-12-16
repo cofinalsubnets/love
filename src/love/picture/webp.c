@@ -5,7 +5,6 @@
 // rfc 6386) with or without an ALPH plane, and lossless (vp8l, rfc 9649); the pixels are
 // libwebp's WebPDecodeRGBA's. webp-encode, at the foot, writes lossless.
 #include "love.h"
-#include "bytes.h"
 #include "compress/prefix.h"
 #include <stdint.h>
 #include <string.h>

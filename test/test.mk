@@ -465,23 +465,23 @@ test_psnap: $(love0) $(ho)/mooncc0.image $(psnap_legs)
 # a refresh is gated by `make test`
 mx_gen = src/love/mx.h:src/tools/mx.l:mx-h:mx-ok src/love/kinds.h:src/tools/mx.l:kinds-h:mx-ok src/love/nifs.h:src/tools/nifs.l:nifs-h:nifs-ok \
          src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok \
-         src/love/compress/inf_gen.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run_gen.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st_gen.h:src/love/compress/inf.l:inf-sh:inf-ok \
-         src/love/compress/bz_gen.h:src/love/compress/bz.l:bz-h:bz-ok \
-         src/love/compress/lz_gen.h:src/love/compress/lz.l:lz-h:lz-ok \
-         src/love/mag_gen.h:src/tools/mag.l:mag-h:mag-ok
+         src/love/compress/inf.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st.h:src/love/compress/inf.l:inf-sh:inf-ok \
+         src/love/compress/bz.h:src/love/compress/bz.l:bz-h:bz-ok \
+         src/love/compress/lz.h:src/love/compress/lz.l:lz-h:lz-ok \
+         src/love/mag.h:src/tools/mag.l:mag-h:mag-ok
 # the obligations vc.l lays beside the headers, common.mk's uuvc: the corpus reads them out of
 # out/, never the tree, since the carried specs lay them again. love0 lays them, so no lane waits
 # on the bake; test_clay holds love to the same bytes
 uu_gen = $(uuvc_d)/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
          $(uuvc_d)/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/tools/mag.l:mag-vc:mag-ok
 # love0's other lays, the Makefile's rules: test_clay holds love to them as to uu_gen's
-l0_gen = out/lib/gpark_gen.h:src/tools/gpark.l:gpark-h:gpark-ok out/lib/love_data.ld:src/tools/mx.l:mx-ld:mx-ok
+l0_gen = out/lib/gpark.h:src/tools/gpark.l:gpark-h:gpark-ok out/lib/love_data.ld:src/tools/mx.l:mx-ld:mx-ok
 # \# is load-bearing: a bare # in a make variable starts a comment
 mxsplit = d=$${s%%:*}; r=$${s\#*:}; l=$${r%%:*}; r=$${r\#*:}; v=$${r%%:*}; k=$${r\#*:}; o=out/.`basename $$d`
 # the egg lane: the crew in the warm book shadows names these generators use
 mxlay   = LOVE_NO_IMAGE=1 $m -l $$l -e "(: _ (? $$k 0 (quit 1)) _ (puts $$v) (quit 0))"
 mx: host
-	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h inf_gen.h inf_run_gen.h inf_st_gen.h bz_gen.h lz_gen.h mag_gen.h "(src/tools/mx.l + src/tools/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
+	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h inf.h inf_run.h inf_st.h bz.h lz.h mag.h "(src/tools/mx.l + src/tools/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o || exit 1; done
 	@for s in $(mx_gen); do $(mxsplit); mv $$o $$d; done
 # each header depends on its table alone ($(m) would close a loop); with no love it stands
@@ -494,9 +494,9 @@ $(word 1,$(subst :, ,$(1))): $(word 2,$(subst :, ,$(1)))
 	 else touch $$@; fi
 endef
 $(foreach s,$(mx_gen),$(eval $(call mx_dep,$(s))))
-src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h src/love/compress/bz_gen.h src/love/compress/lz_gen.h src/love/mag_gen.h $(uuvc): src/love/compress/vc.l
-src/love/mag_gen.h $(uuvc_d)/uumagvc.l: src/love/compress/ring.l
-src/love/compress/inf_gen.h src/love/compress/inf_run_gen.h src/love/compress/inf_st_gen.h $(uuvc_d)/uuinfvc.l: src/love/compress/deflate.l
+src/love/compress/inf.h src/love/compress/inf_run.h src/love/compress/inf_st.h src/love/compress/bz.h src/love/compress/lz.h src/love/mag.h $(uuvc): src/love/compress/vc.l
+src/love/mag.h $(uuvc_d)/uumagvc.l: src/love/compress/ring.l
+src/love/compress/inf.h src/love/compress/inf_run.h src/love/compress/inf_st.h $(uuvc_d)/uuinfvc.l: src/love/compress/deflate.l
 # a laid text follows its spec and what the spec borrows, clay.l among them
 $(uuvc): src/apps/moon/clay.l
 define uu_dep
@@ -519,7 +519,7 @@ $(uuspec): src/tools/spec2uu.l test/spec.l | $(love0)
 	   && mv $@.tmp $@ || { rm -f $@.tmp; cat out/.spec2uu.err; echo "FAIL $@: spec2uu does not lay"; exit 1; }
 # test_clay -- (cparse (clay-show ast)) == ast over test/cc, the headers regenerate, and mooncc parses
 # their includers to the clay vc.l laid (test/gate/clayeq.l)
-test_clay: host $(uuvc) out/lib/gpark_gen.h out/lib/love_data.ld
+test_clay: host $(uuvc) out/lib/gpark.h out/lib/love_data.ld
 	@echo TEST test/gate/clay.l "(clay G1: (cparse (clay-show c)) == c over test/cc)"
 	@$m -l test/gate/clay.l < /dev/null
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o; \
@@ -528,13 +528,13 @@ test_clay: host $(uuvc) out/lib/gpark_gen.h out/lib/love_data.ld
 	@for s in $(uu_gen) $(l0_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d, love0's lay, is not what $$l lays on $m"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, inf_gen.h, inf_run_gen.h, inf_st_gen.h, bz_gen.h, lz_gen.h and mag_gen.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark_gen.h and love_data.ld lay the same on love0 and $m"
+	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, inf.h, inf_run.h, inf_st.h, bz.h, lz.h and mag.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark.h and love_data.ld lay the same on love0 and $m"
 	@for s in $(mx_gen) $(uu_gen) $(l0_gen); do $(mxsplit); rm -f $$o; done
 	@echo TEST test/gate/clayeq.l "(moon-uu rung 1: mooncc's parse of gz.c, bz2.c, xz.c and big.c holds the clay vc.l laid)"
-	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf_gen.h" "inf_run_gen.h" "inf_st_gen.h"] inf-specs)' < /dev/null
-	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz_gen.h"] bz-specs)' < /dev/null
-	@$m -l src/love/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/love/compress/xz.c" ["lz_gen.h"] lz-specs)' < /dev/null
-	@$m -l src/tools/mag.l -l test/gate/clayeq.l -e '(ceq-run "mag" "src/love/big.c" ["mag_gen.h"] mag-specs)' < /dev/null
+	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf.h" "inf_run.h" "inf_st.h"] inf-specs)' < /dev/null
+	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz.h"] bz-specs)' < /dev/null
+	@$m -l src/love/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/love/compress/xz.c" ["lz.h"] lz-specs)' < /dev/null
+	@$m -l src/tools/mag.l -l test/gate/clayeq.l -e '(ceq-run "mag" "src/love/big.c" ["mag.h"] mag-specs)' < /dev/null
 # test_moonfuzz -- each test/cc file mutated eight ways: no scare, no hang, G1 where it parses.
 # mooncc runs in this process, so the budget reaches it (peak ~215 MB, passes at 60; ~1 min)
 test_moonfuzz: host

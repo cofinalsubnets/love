@@ -2,7 +2,6 @@
 // (-1 none) see-through | why not: 1 not a gif, 2 not an image there, 3 a bad canvas.
 // (gif-clear s o canvas) clears that image's box. clipped to the canvas, lzw read as far as it goes
 #include "love.h"
-#include "bytes.h"
 #include <stdint.h>
 #include <string.h>
 

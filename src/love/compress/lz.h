@@ -1,4 +1,4 @@
-// lz_gen.h -- laid by src/love/compress/lz.l, `make mx`. edit that file.
+// lz.h -- laid by src/love/compress/lz.l, `make mx`. edit that file.
 static void lz_reset(struct lz_model *m) {
  lzp *P = (lzp *) m, *L = m->lit;
  uintptr_t j, litn = (uintptr_t) 768 << (m->lc + m->lp);

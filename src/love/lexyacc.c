@@ -6,7 +6,6 @@
 // t: w (bytes a state or rule), K and S (2 bytes each, little-endian), the byte -> class map,
 // S rules (0: none), S * K next states (0: dead); state 1 is the start
 #include "love.h"
-#include "bytes.h"
 
 static love_inline size_t rd(unsigned char const *p, size_t w, size_t x) {
   return w == 1 ? p[x] : (size_t) p[2 * x] | (size_t) p[2 * x + 1] << 8; }

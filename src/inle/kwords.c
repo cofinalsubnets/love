@@ -386,7 +386,7 @@ static lvm(lvm_fault) {
   k_fault_trigger(getcharm(Sp[0]));
   love_musttail return Next(1); }
 
-// (quit code): a task with a pid quits as _exit (task.c), the code what `wait` answers; else
+// (quit code): a task with a pid quits as _exit (io.c), the code what `wait` answers; else
 // the machine resets (test/kernel/kore0.l)
 love_klvm(lvm_exit) {
   if (k_cur_pid(g)) love_musttail return Ap(lvm_task_quit, g);

@@ -1,7 +1,6 @@
 // gz.c -- DEFLATE, both directions, over one copy of RFC 1951 §3.2.5's tables (gz.l's
 // gz-lbase and kin say the same numbers)
 #include "love.h"
-#include "bytes.h"
 #include "inflate.h"
 #include "lzfind.h"
 #include <stdint.h>
@@ -48,8 +47,8 @@ LvDef("inflate", inflate, 2, "gz");
 // (inflate-new 0) -> a state. (inflate-feed st s) -> what s inflated to while the stream wants
 // more; (out . rest) once it ends in s; () malformed; 1 past INF_MAX in one feed. an empty s ends
 // the input: the tail reads against zeros as inf_run's does, an open stream is torn. the machine
-// and the output's growth are inf_st_gen.h, proved in uuinfvc.l
-#include "inf_st_gen.h"
+// and the output's growth are inf_st.h, proved in uuinfvc.l
+#include "inf_st.h"
 #define IS_MAGIC 0x6c6f76656966u
 
 // 1 the stream ended, 0 it wants more, -1 malformed, -2 past INF_MAX or out of memory

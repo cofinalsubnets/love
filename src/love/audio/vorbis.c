@@ -8,7 +8,6 @@
 // why: 1 not this kind of packet, 2 cut short, 3 a kind this can't read (floor 0), 4 a bad stream.
 // no libm, the cosines a series: every build decodes the same samples
 #include "love.h"
-#include "bytes.h"
 #include "dsp.h"
 #include <stdint.h>
 #include <string.h>

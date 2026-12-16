@@ -1,4 +1,4 @@
-; src/tools/mag.l -- big.c's magnitude loops as data: vc.l lays mag_gen.h and the obligations in
+; src/tools/mag.l -- big.c's magnitude loops as data: vc.l lays mag.h and the obligations in
 ; uumagvc.l. a magnitude's value is un-val, its limbs under B = 2^L: each function's theorem
 ; says what it computes, test/uumag.l the arithmetic underneath
 (:
@@ -1452,7 +1452,7 @@
    ds-ids (ds-out 1)
 
    mag-specs [add sub mas rows offs dnorm ddn shl shr top ord qhat ge divstep]
-   mag-h (cats ["// mag_gen.h -- laid by src/tools/mag.l, `make mx`. edit that file.\n"
+   mag-h (cats ["// mag.h -- laid by src/tools/mag.l, `make mx`. edit that file.\n"
                (len-checks mag-specs () ())
                 (cats (map (s \ clay-show (cl-fn s)) mag-specs))])
    mag-ledger
