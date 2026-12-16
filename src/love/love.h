@@ -612,7 +612,7 @@ struct g
  *defv(struct g*, char const*),                // a live heap value at sp[0], left there
  *love_open(struct g*);      // a fresh writable layer: every session opens with it
 // a love string from a C literal, laid as data: LvText(name, "...")
-#define LvText(nm, s) struct str const nm = { lvm_str, sizeof(s) - 1, s }
+#define LvText(nm, s) struct str const nm = { lvm_str, sizeof(s) - 1, { s } }
 // every cold start: egg_run applied to the egg, deflated (egg.l, laid by lcat or love0's gzip):
 // inflated, read and run (io.c)
 extern struct str const egg, egg_run;
