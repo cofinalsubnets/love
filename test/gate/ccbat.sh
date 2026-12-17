@@ -369,8 +369,8 @@ case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
-# aggregates aligned past 8 by value: avr and xtensa wait on their own ABIs
-case $tgt in xtensa|avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
+# aggregates aligned past 8 by value: avr waits on its own ABI
+case $tgt in avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in

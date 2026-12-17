@@ -202,7 +202,7 @@
                           (16 4 b13) (44 2 cb) (45 2 cj) (23 4 phi20) (24 4 plo12i) (25 4 plo12s)
                           (33 1 add) (34 2 add) (35 4 add) (36 8 add) (37 1 sub) (38 2 sub) (39 4 sub) (40 8 sub)
                           (46 2 clui) (47 4 gpi) (48 4 gps)))
-            ; slot0 is a j's or a call0's offset, the opcode in the field says which
+            ; slot0 is the pc-relative field of whatever its opcode says: j, call0, l32r, a branch
             94 (ld-cls '((1 4 abs32) (20 3 slot0)))
             ; big-endian: the word's own kind, not abs32's little-endian one
             ; ..and ld-mgot's: gp16 gp32, _gp_disp's hi and lo, a local GOT16's lui
