@@ -1095,7 +1095,10 @@ static word *img_build(struct g *g, struct image_hdr *Ho, struct image_bad *bad,
                    break; }
    default: break; }
   else { for (uintptr_t i = 1; i < sz; i++)
-          blob[off + i] = img_encode(x, ptr(p)[i] == (word) lvm_lazy ? ptr(p)[0] : ptr(p)[i]); }  // a woken entry is its header
+          blob[off + i] = img_encode(x, ptr(p)[i] == (word) lvm_lazy ? ptr(p)[0] : ptr(p)[i]);   // a woken entry is its header
+         if (p->ap == lvm_countfwd) {                // a counting cell wakes at 0: the bake's own calls are not the workload's
+          uintptr_t c = (ptr(p)[1] == (word) lvm_cur ? 3 : 1) + 4;
+          if (c < sz) blob[off + c] = img_encode(x, putcharm(0)); } }
   p = cell(ptr(p) + sz); }
  if (x->ob)                                        // chunk starts in the laid order
   for (uintptr_t q = 0; q < x->nobj; q++) { uintptr_t no = x->nob[x->ord[q]]; if (no >= nextk) cb[ncb++] = no, nextk = (no / kw + 1) * kw; }
