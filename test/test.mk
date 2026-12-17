@@ -584,7 +584,7 @@ test_ccport: host
 	@DL=$(dl) $(gsh) test/gate/ccport.sh $(ho) $m
 # test_libc -- test/libc/*.c built by mooncc and by gcc, outputs compared
 gate_hm += test_libc
-test_libc: $(call rt_for,x64 a64 rv64 wasm i386)
+test_libc: $(call rt_for,x64 a64 rv64 rv32 t32a wasm i386)
 # test_ulp -- the math floor built by both compilers must agree bit for bit
 gate_hm += test_ulp
 # test_softfp -- rt.c's soft fpu/umull/clz against hardware, system cc and mooncc's backends
