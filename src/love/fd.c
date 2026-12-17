@@ -34,6 +34,10 @@ uintptr_t love_fd_write_all(int fd, unsigned char const *src, uintptr_t n) {
  uintptr_t i = 0;
  while (i < n) {
   ssize_t k = write(fd, src + i, n - i);
+  if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {   // a nonblocking pipe: wait for room
+   struct pollfd p = { fd, POLLOUT, 0 };
+   poll(&p, 1, -1);
+   continue; }
   if (k < 0) { if (errno == EINTR) continue; break; }
   i += (uintptr_t) k; }
  return i; }
@@ -41,13 +45,10 @@ uintptr_t love_fd_write_all(int fd, unsigned char const *src, uintptr_t n) {
 // the raw-fd lanes: an fd spelled in love is an absolute row (kmain's law). the port protocol,
 // not read(2)'s: >0 landed, 0 busy, -1 gone
 love_door(intptr_t, love_fd_readn, (struct g *g, int fd, unsigned char *dst, uintptr_t n), (g, fd, dst, n)) {
- ssize_t k;
- if (fd == STDIN_FILENO && love_inflag) k = read(fd, dst, n);   // the bit is already ours
- else {
-  int fl = fcntl(fd, F_GETFL), off = fl >= 0 && !(fl & O_NONBLOCK);
-  if (off) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
-  k = read(fd, dst, n);
-  if (off) fcntl(fd, F_SETFL, fl); }
+ int fl = fcntl(fd, F_GETFL), off = fl >= 0 && !(fl & O_NONBLOCK);   // set already: love's alone
+ if (off) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+ ssize_t k = read(fd, dst, n);
+ if (off) fcntl(fd, F_SETFL, fl);
  return k > 0 ? (intptr_t) k
       : k == 0 ? -1
       : (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1; }

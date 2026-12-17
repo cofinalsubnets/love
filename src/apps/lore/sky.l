@@ -266,9 +266,11 @@
     'expo (1.0 + 1.2 * (1.0 - day) + 0.3 * oc)})
  ; --- the sky. far weighs what lies past the moon, the sun's own disc: 0 is the
  ; sky nearer than it, what a body in front of it shows ---
- ; ..what of it the rays alone settle, B the light's 'turn: a scene whose rays stay put
- ; lays it once. under a 'turn the sky is all round, as high below the eye's horizon as above
- (rays-of B dx dy dz ex ez a) (? (two? B || !(tray? dy)) (rays-l B dx dy dz ex ez a)
+  ; ..what of it the rays alone settle, B the light's 'turn: a scene whose rays stay put
+ ; lays it once. under a 'turn the sky is all round, as high below the eye's horizon as above;
+ ; else 'b how low a ray is, the haze three quarters there at the horizon and whole under it
+ (rays-of B dx dy dz ex ez a) (: R (rays-on B dx dy dz ex ez a) (two? B ? R (pin R 'b (sat ((0.015 - dy) / 0.02)))))
+ (rays-on B dx dy dz ex ez a) (? (two? B || !(tray? dy)) (rays-l B dx dy dz ex ez a)
    (sky-rays-c dx dy dz [a ex ez deck tile fine] @ (q && two? q)
       {'dx dx 'dy dy 'dz dz 'ex ex 'ez ez 'B B 'fp (q 10) 'sd (q 5) 'W [(q 2) (q 3) (q 4)]
        'dark [(q 6) (q 7) (q 8)] 'hk (q 9) 'd [(q 0) (q 1)]}
@@ -289,7 +291,11 @@
    [(exp -(thin * x)) (exp -(hazy * x))])
  ; ..[th od]: the cloud down the rays, and what of it lies on toward the sun, in steps
  marches [[0.012 0.6] [0.03 0.8] [0.06 1.0] [0.11 1.2]]
- (thick-by lt wx R sim) (thick-c lt wx R sim @ (t && two? t) t _ (thick-l lt wx R sim))
+ ; ..by and under the horizon the deck's own cloud given way to a haze, its edge's thickness and
+ ; one deep toward the sun, the same down every ray there
+ (thick-by lt wx R sim) (hazed wx R sim (thick-c lt wx R sim @ (t && two? t) t _ (thick-l lt wx R sim)))
+ (hazed wx R sim T) (: b (peep R 'b 0.0)
+   (? ((tray? b ? amax b b) <= 0.0) T (: e (edge wx sim) [(T 0 + b * (e - T 0)) (T 1 + b * (1.0 - T 1))])))
  ; ..off the deck, in C (air.c's sky-march), () where it takes another way
  (thick-c lt wx R sim) (? (two? (R 'B) || !(tray? (R 'dx))) ()
    (: mp (sky-maps ()) s (lt 'sun) d (R 'd)
@@ -384,7 +390,7 @@
  (sky-thick-rays lt wx R sim) (thick-by lt wx R sim)
  (sky-colour-thick lt wx R sim T) (paint-with lt wx R sim 1.0 T)
  ; ..each the love way, whatever C could take
- (sky-thick-l lt wx R sim) (thick-l lt wx R sim)
+ (sky-thick-l lt wx R sim) (hazed wx R sim (thick-l lt wx R sim))
  (sky-rays-l B dx dy dz ex ez a) (rays-l B dx dy dz ex ez a)
  (sky-paint-l lt wx R sim far T) (paint-l lt wx R sim far T)
  ; --- the stars: starmap.l's catalogue turned by sidereal time over latitude, trays 'x 'y
