@@ -1,7 +1,6 @@
 // src/inle/kmain.c -- the kernel's boot: memory, the framebuffer and console's start, the texts
 // it runs, and kmain itself. the rest of the kernel is kcons.c, kfd.c, kfs.c and kwords.c
 #include "kmain.h"
-#include "cats.h"
 #include "asmops.h"                    // the privileged instructions, both spellings
 
 uint64_t kticks;
@@ -171,14 +170,14 @@ void kmain(void) {
   g = defn(g, bd, countof(bd));
   // the egg lane; tasks.l and kposix.l below run on both
   struct g *r = g;
-  if (!woke) r = cats_egg(g);
-  r = evals_(r, src_tasks);
+  if (!woke) r = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);
+  r = evals_(strof(r, src_tasks));
   // kposix.l: the posix words, answered here, shadowing a woken book's bindings
-  r = evals_(r, src_kposix);
+  r = evals_(strof(r, src_kposix));
   // a fresh writable layer, so the shell's defglobs never land in the base
   r = love_open(r);
   // kstart.l: the cat, the crew, and the boot line's program or the shell
-  r = evals_(r, src_kstart);
+  r = evals_(strof(r, src_kstart));
   // a terminal scare's face on serial before reset
   if (code_of(r) == status_scare) scare_face(r);
   fin(r); }

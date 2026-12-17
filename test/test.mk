@@ -169,13 +169,13 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
 $(ho)/front: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
-    out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
+    out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
 $(ho)/frontseat: test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(S)/love/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
-    out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h
+    out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
 	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/love/bare.c $(S)/love/horn.c $(ho)/liblove.a $(data_ld)
@@ -273,6 +273,11 @@ test_hook: host
 	@$(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager timeout 120 $m" "glaze-fold: ok|glaze-callout: ok" test/glaze-callout.l
 	@echo TEST test/glaze-group.l "(the group lane answers what the interpreter does)"
 	@$(gsh) test/gate/run.sh -a hook "$m" "glaze-group: ok" test/glaze-group.l
+	@echo TEST test/glaze-saveboot.l "(the t32 egg under eager glaze: every native keeps C's callee-saved registers)"
+	@if ! command -v qemu-arm >/dev/null 2>&1; then \
+	   sh test/gate/skip.sh gate-skip "test_hook: no qemu-arm for the t32 egg, skipped"; exit $$?; fi; \
+	  $(MAKE) -s xa=t32 out/x-t32/love && \
+	  $(gsh) test/gate/run.sh -a hook "env LOVE_GLAZE_HOT=eager LOVE_NO_IMAGE=1 timeout 600 qemu-arm out/x-t32/love" "glaze-saveboot: ok" test/glaze-saveboot.l
 # test_glazebench -- each bench, by stdin and by file, beats LOVE_NO_GLAZE=1 by a floor ratio
 test_glazebench: host
 	@echo TEST test/gate/glazebench.sh "(the benches glaze through the driver)"

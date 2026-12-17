@@ -27,7 +27,7 @@
      _ (al == 'spill ? (scare 'frame-spill y) 0)
      ; where a row lays branches short, tail B's bound on a form's bytes is never under what the
      ; assembler lays for it alone
-     (alone f) (f @ ['br _ L] [f ['label L]] ['jmp L] [f ['label L]] ['la _ L] [f ['label L]] _ [f])
+     (alone f) (f @ ['br _ L] [f ['label L]] ['mulo _ _ _ _ L] [f ['label L]] ['jmp L] [f ['label L]] ['la _ L] [f ['label L]] _ [f])
      (fits f) (<f == 'label || <f == 'br8 || <f == 'jmp8 ? 1
                 (#((cite 'glaze 'asmt) tgt (swap (row 'tmp) (alone f))) <= (G2 'g2ub) f))
      _ (lin && row 'near != () ? (each al (f \ (fits f ? 0 (test (['over f] = 0))))) 0)
@@ -76,6 +76,13 @@
        _ (arith '(\ a b (< a b)))   _ (arith '(\ a b (<= a b)))   _ (arith '(\ a b (= a b)))
        _ (arith '(\ a b (? (< a b) (+ a b) (- a b))))
        _ (arith '(\ a b (+ a (- b a))))
+       ; a product past the edge, a divisor of 0, and the one quotient past it, by the call; each sign cut toward zero
+       _ (arith '(\ a b (* a b)))   _ (arith '(\ a b (// a b)))   _ (arith '(\ a b (% a b)))
+       _ (arith '(\ a b (+ (* a b) (% a b))))   _ (arith '(\ a b (- (// a b) (% b a))))
+       _ (arith '(\ a b (? (< (% a b) (// b a)) (* a a) (* b (% a b)))))
+       _ (each '((* a 3) (* 3 a) (* a 0) (* a -1) (* a 40000) (// a 3) (// a -3) (// a 1) (// a -1) (// a 0) (// 7 a) (// -7 a)
+                 (% a 3) (% a -3) (% a 1) (% a -1) (% a 0) (% 7 a) (% -7 a) (% (* a 16807) 2147483647))
+            (b \ arith ('(\ a b) + [b])))
        ; a pair laid at Hp: held across a call's return, and through the collections a long chain of them forces
        ; a known fixnum on a side, small and not, each way round
        _ (each '((+ a 1) (- a 1) (+ 1 a) (- 1 a) (+ a -3) (- a -3) (+ a 0) (+ a 40000) (- a 40000) (< a 5) (< 5 a) (<= a 0) (= a 0) (= 1 a))

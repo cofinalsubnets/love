@@ -55,7 +55,7 @@ mc_ld_alt = -t t32sp -Ttext 0x100000 -nostdlib --emit-relocs
 
 # the lcat lib headers this frontend bakes (produced by the root's rules on
 # love0, delegated below so a standalone make works from a clean tree)
-lib_hs = $(patsubst %,$(R)/out/lib/%.h,egg prel ev post)
+lib_hs = $(R)/out/lib/egg.h
 game_h = $(hd)/stones.h
 pd_h = $(love_h) $(wildcard $(S)/love/quay/*.h) $(game_h) $(lib_hs)
 
