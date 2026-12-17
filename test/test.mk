@@ -562,10 +562,9 @@ test_abi_t32sp: host $(call rt_for,t32a)
 	@$(gsh) test/gate/abi.sh $(ho) $m t32sp $${ABI_N:-200} $${ABI_SEED:-1}
 test_abi_mips: host $(call rt_for,mips)
 	@$(gsh) test/gate/abi.sh $(ho) $m mips $${ABI_N:-200} $${ABI_SEED:-1}
-# xtensa's CALL0 with esp gcc the judge, found on PATH (skipped without it), bare under qemu-xtensa;
-# 60 keeps a group's binary within call0's reach
+# xtensa's CALL0 with esp gcc the judge, found on PATH (skipped without it), bare under qemu-xtensa
 test_abi_xtensa: host
-	@$(gsh) test/gate/abi.sh $(ho) $m xtensa $${ABI_N:-60} $${ABI_SEED:-1}
+	@$(gsh) test/gate/abi.sh $(ho) $m xtensa $${ABI_N:-200} $${ABI_SEED:-1}
 # test_forge -- love-written nifs via holo agree with the C nif they deopt into; none fitted fails
 test_forge: host
 	@echo TEST test/gate/forge.l "(forge: love IR -> holo -> nif -> differential)"

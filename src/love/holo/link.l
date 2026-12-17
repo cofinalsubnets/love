@@ -363,11 +363,13 @@
               pin r 'syms (spread (map (i \ (peep (lay 2) i () @ o (charm? o ? (sy i @ e [<e 2 (e 2) k o (e 5) (e 6)]) (sy i)))) ^(r 'nsym))),
               r))))
 
-   ; riscv relaxation's edit of a raw object: ed t is [cuts pats rows] for section t -- spans
-   ; [at n] deleted (old offsets, ascending), patches [at bytes] laid first, and t's relocations
-   ; as they stand after, still in old offsets. symbols, sizes and sites move with the bytes as
-   ; ld moves them, past a cut back, spanning one shorter; an addend stays, as ld's does
-   (ld-rvdel r ed)
+   ; an edit of a raw object, riscv relaxation's and xtensa's veneers: ed t is [cuts pats rows]
+   ; or [cuts pats rows tail] for section t -- spans [at n] deleted (old offsets, ascending),
+   ; patches [at bytes] laid first, t's relocations as they stand after, still in old offsets,
+   ; and bytes laid past its end, the section then aligned to 4 at least. symbols, sizes and
+   ; sites move with the bytes as ld moves them, past a cut back, spanning one shorter; an
+   ; addend stays, as ld's does
+   (ld-redit r ed)
     (: ts (sort (keys ed)) sec (r 'sec) sy (r 'syms) src (r 'src) rl (r 'rela)
        ; an old offset in section t to its new one; within a deleted span, the span's start
        (mv t o) (foldl (\ a c (c @ [s n] (? (o >= s + n) (a - n) (o > s) (a - (o - s)) a))) o (<(ed t)))
@@ -375,13 +377,13 @@
                   b (foldl (\ b p (p @ [at bs] (elf-flat [(snip b 0 at) bs (snip b (at + #bs) #b)]))) (snip src o0 (o0 + h 4)) (e 1))
                   (go at cs acc) (? (atom? cs) (rev (snip b at #b . acc))
                                     (<cs @ [s n] (go (s + n) >cs (snip b at s . acc))))
-                  (elf-flat (go 0 <e ())))
+                  (elf-flat (go 0 <e () + (#e > 3 ? [(e 3)]))))
        nb (foldl (\ a t (pin a t (lay t))) {} ts)
        at (foldl (\ a t [(<a + #(nb t)) (pin (a 1) t <a)]) [#src {}] ts)
        (rows t) (elem t ts ? (map (e \ e @ [o k x a] [(mv t o) k x a]) (ed t 2)) (rl t))
        nr (foldl (\ a t (pin a t (rows t))) {} (keys rl))
        (pin r 'src (elf-flat (src . map nb ts)),
-        pin r 'sec (spread (map (i \ sec i @ h (elem i ts ? [<h (h 1) (h 2) (at 1 i) #(nb i) (h 5) (h 6) (h 7) (h 8)] h)) ^(r 'shnum))),
+        pin r 'sec (spread (map (i \ sec i @ h (elem i ts ? [<h (h 1) (h 2) (at 1 i) #(nb i) (#(ed i) > 3 ? (max (h 5) 4) (h 5)) (h 6) (h 7) (h 8)] h)) ^(r 'shnum))),
         pin r 'syms (spread (map (i \ sy i @ e (elem (e 3) ts ? (: v (mv (e 3) (e 4)) [<e (e 1) (e 2) (e 3) v (mv (e 3) (e 4 + e 5) - v) (e 6)]) e)) ^(r 'nsym))),
         pin r 'rela nr, pin r 'rels (map (p \ <p . nr <p) (r 'rels)),
         r))
@@ -402,7 +404,7 @@
                                             (need = k ? (go >es d cs ps)
                                                (go >es (d + k - need) ([(o + need) (k - need)] . cs) ([o (nops need)] . ps)))))))
                    (go (filter (e \ e 1 = 43) (rl t)) 0 () ()))
-       r2 (atom? ts ? r (ld-rvdel r (foldl (\ a t (pin a t (edit t))) {} ts)))
+       r2 (atom? ts ? r (ld-redit r (foldl (\ a t (pin a t (edit t))) {} ts)))
        nr (foldl (\ a t (pin a t (filter (e \ !(e 1 = 43 || e 1 = 51)) (r2 'rela t)))) {} (keys (r2 'rela)))
        (pin r2 'rela nr, pin r2 'rels (map (p \ <p . nr <p) (r2 'rels)), r2))
 
@@ -507,7 +509,53 @@
        ed (foldl (\ a t (two? (peep secs t ()) && peep bs t () != () ? (one t @ v (two? v ? (pin a t v) a)) a)) {} (keys (r 'rela)))
        (? (atom? (keys ed)) 0
           (: n (foldl (\ a t (a + +(map (c \ c 1) (ed t 0)))) 0 (keys ed))
-             (ld-rvdel r ed, n))))
+             (ld-redit r ed, n))))
+
+   ; xtensa's reach: a call0 or j whose target lies past it goes by a veneer laid after its
+   ; own section, a literal and `l32r a8, lit; jx a8` -- a0 already holds the return, a8 is
+   ; scratch at a call. one veneer per target in a section; its call or jump patched here,
+   ; the literal an abs32 against the target. read from the lay ob, -> [r' veneers]
+   (ld-xtfar r ob glo)
+    (: sy (r 'syms) src (r 'src) sec (r 'sec) bs (ob 'base) secs (ob 'secs)
+       (sval x a) (: e (sy x) sh (e 3)
+                     (? (sh = 65521) (e 4 + a)
+                        (elem (e 1) '(1 2) && two? (glo <e)) (<(glo <e) + a)
+                        (0 < sh && two? (secs sh)) (peep bs sh () @ b (b = () ? () (b + e 4 + a)))
+                        ()))
+       (w3 w) [(w & 255) (w >> 8 & 255) (w >> 16 & 255)]
+       ; a slot0 site holding call0 (op0 5) or j (op0 6), out of reach of what it names
+       (far? t e) (e @ [o k x a]
+                   (: op (src (sec t 3 + o) & 63) pc (bs t + o) v (k = 20 ? (sval x a))
+                      (? (v = ()) 0
+                         (op = 5) !(-524288 <= v - ((pc >> 2 << 2) + 4) <= 524287)
+                         (op = 6) !(-131072 <= v - (pc + 4) <= 131071)
+                         0)))
+       (ix l y) (: (go l i) (<l = y ? i (go >l (i + 1))) (go l 0))
+       (one t)
+        (: h (sec t) es (r 'rela t) fs (filter (far? t) es)
+           v0 (ld-align 4 (h 4))
+           tgs (foldl (\ l e (e @ [_ _ x a] (elem [x a] l ? l (l + [[x a]])))) () fs)
+           (en e) (e @ [_ _ x a] (v0 + 12 * ix tgs [x a] + 4))
+           (patch e) (: o <e d (en e - (src (h 3 + o) & 63 = 5 ? (o >> 2 << 2) o) - 4)
+                        [o (src (h 3 + o) & 63 = 5
+                            ? (-524288 <= d <= 524287 ? (w3 ((d >> 2 & 262143) << 6 | 5)) (scare 'link-xt-veneer [(r 'id) o]))
+                            (-131072 <= d <= 131071 ? (w3 ((d & 262143) << 6 | 6)) (scare 'link-xt-veneer [(r 'id) o])))])
+           (? (atom? fs) ()
+              [() (map patch fs)
+               (filter (e \ !(elem e fs)) es + map (i \ tgs i @ [x a] [(v0 + 12 * i) 1 x a]) ^#tgs)
+               (ld-zeros (v0 - h 4) + catall (map (_ \ [0 0 0 0 129 255 255 160 8 0 0 0]) tgs))]))
+       ed (foldl (\ a t (two? (peep secs t ()) && peep bs t () != () ? (one t @ v (two? v ? (pin a t v) a)) a)) {} (keys (r 'rela)))
+       (? (atom? (keys ed)) [r 0]
+          [(ld-redit r ed) +(map (t \ #(ed t 3) // 12) (keys ed))]))
+   ; xtensa: laid, veneered and laid again until every call reaches; os the formed objects of
+   ; raw, -> the objects to lay at last
+   (ld-xtloop raw os prep lay mach)
+    (: (go rs os n)
+        (: _ (lay os) glo (ldsyms os) vs (map (i \ ld-xtfar (rs i) (os i) glo) ^#rs)
+           (? (all (v \ v 1 = 0) vs) os
+              (n > 64) (scare 'link-xt-veneers n)
+              (map (v \ <v) vs @ rs2 (go rs2 (prep (map (q \ ld-form (q 'id) q mach) rs2)) (n + 1)))))
+       (go raw os 0))
 
    ; parse one relocatable object (id names it in scares) -> a tablet
    ;   'id 'src            the name and the raw bytes
@@ -1685,7 +1733,7 @@
        nrel (pie ? (ld-nabs objs0) 0)
        tal (ld-tlsalign objs0)
        (lay os) (ld-script os (ld-dscript os base hdrsz pg wx? pie nrel tal) ld-homesec)
-       objs (rx? ? (ld-rvloop raw prep lay mach pie) objs0)
+       objs (? rx? (ld-rvloop raw prep lay mach pie) (mach = 94) (ld-xtloop raw objs0 prep lay mach) objs0)
        sv (lay objs)
        end (sv "__end") n0 (sv "__n0") o0 (sv "__o0") d0 (sv "__d0") t1 (sv "__t1") o1 (sv "__o1")
        ; the template, a symbol's offset its address less tp: x64's thread pointer is the
@@ -2161,15 +2209,17 @@
        _ (atom? runs ? (scare 'link-no-map target))
        ; the re-encoder is the arm32 family's (see ldarm), else the target's own
        be (backends (thumb? target ? 't32 target))
-       objs (map (p \ ld-read <p <>p mach) srcs @ os (gc && !rel? ? (ld-gc os ()) os))
-       _ (ld-tls? objs ? (scare 'link-tls target))   ; a thread template is ldlink's alone
+       raw (map (p \ ld-raw <p <>p) srcs)
+       (prep os) (gc && !rel? ? (ld-gc os ()) os)
+       objs0 (prep (map (q \ ld-form (q 'id) (mach = 243 ? (ld-rvalign q) q) mach) raw))
+       _ (ld-tls? objs0 ? (scare 'link-tls target))   ; a thread template is ldlink's alone
        ; expand each run's lanes in place: every lane followed by the named lanes homed with
        ; it, unless the map names them itself (a table the silicon reads at a fixed address)
        (lrf a r) (a + ld-runlanes r)
        spoken (foldl lrf () runs)
        (unspoken n) (nelem n spoken)
        lruns (map (r \ <r . <>r . filter ld-fword? >>r
-                                + foldl (a \ l \ a + cons l (filter unspoken (ld-nlanes objs l)))
+                                + foldl (a \ l \ a + cons l (filter unspoken (ld-nlanes objs0 l)))
                                   () (ld-runlanes r))
                   runs)
        maplanes (foldl lrf () lruns)
@@ -2177,12 +2227,15 @@
        _ (foldl (\ seen l (elem l seen ? (scare 'link-lane-twice l) (l . seen)))
                 () maplanes)
        _ (foldl (\ _ l (elem l maplanes ? 0 (scare 'link-unmapped-lane l)))
-                0 (ld-uselanes objs))
+                0 (ld-uselanes objs0))
+       ; xtensa's far calls veneered against the map's lay
+       (lay os) (ld-script os (ld-bscript lruns) ld-lanesecof)
+       objs (mach = 94 ? (ld-xtloop raw objs0 prep lay mach) objs0)
        org (<lruns 1)
        foff (4096 + org % 4096)               ; the header's page, congruent to org
        ; -- the map laid as a script, then read in its order; lpos records each lane's
        ; (vaddr fileoff size). -> per run: (kind vaddr fileoff filesz memsz lanes flags)
-       sv (ld-script objs (ld-bscript lruns) ld-lanesecof)
+       sv (lay objs)
        lpos {}
        plan (: (go rs cur fpos copied acc)
                 (atom? rs ? (rev acc)
