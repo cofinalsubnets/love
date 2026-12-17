@@ -129,6 +129,7 @@ static struct g *io_refill(struct g *g) {                  // g is ok here: zget
  intptr_t k = vt->readn(g, (unsigned char*) txt(r), r->len);
  if (k > 0) {
   b->rlen = putcharm(k), b->rpos = putcharm(1);
+  if (k > 1) g->flags |= GfRefill;               // bytes past the one taken: a parked reader may wake
   g->b = (unsigned char) txt(r)[0];
   return g; }
  if (k < 0) return g->b = EOF, g;
@@ -206,6 +207,7 @@ uintptr_t io_unread(struct g *g, struct io *i, intptr_t n) {
  if (!b || !b->rbuf || charmp(b->rbuf)) return 0;
  uintptr_t p = getcharm(b->rpos), l = getcharm(b->rlen);
  if (n >= 0) { uintptr_t k = p < (uintptr_t) n ? p : (uintptr_t) n;
+               if (k) g->flags |= GfRefill;      // the run holds more again
                b->rpos = putcharm(p - k); return k; }
  uintptr_t want = (uintptr_t) -n, room = l > p ? l - p : 0, k = room < want ? room : want;
  b->rpos = putcharm(p + k);

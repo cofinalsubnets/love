@@ -44,6 +44,19 @@
    b2 (see r2)
    _ (assert (a2 = 65) (b2 = 66)))
 
+; --- a byte given back to a run is buffered too: the peer parks on an empty run, its wake
+; walk finds nothing, then unchug refills the run with the fd quiet and nothing more written
+(: p5 (pipe 0)
+   r5 (fdopen <p5)
+   pid5 (spawnio ["sh" "-c" "printf A"] 0 >p5 2 [] -1 0)
+   _ (wait pid5)
+   a5 (see r5)                      ; the run is spent
+   t5 (twirl (_ \ (see r5)) ())
+   _ (rest 20)                      ; t5 parks, and a wake walk asks its empty run
+   g5 (unchug r5 1)
+   b5 (catch t5)                    ; hangs if the give-back leaves the parked ring unasked
+   _ (assert (a5 = 65) (g5 = 1) (b5 = 65)))
+
 ; --- a parked peer is not starved by tasks that never block: only the sweep counter
 ; (task.c, sweep_interval) asks after it, and it must fire with a runnable peer. two
 ; compute tasks are needed, so the run ring never runs dry

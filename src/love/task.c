@@ -100,34 +100,49 @@ static union u *find_runnable(struct g *g, union u *head, uintptr_t now, int me_
        || ready(wf, wev((int) getcharm(n[5].x)))) return n; }
  return NULL; }
 
-// deadline come, port holding bytes, or fd ready; with ask clear, only syscall-free terms
+// deadline come, port holding bytes, or fd ready; with ask clear, only syscall-free terms.
+// buf asks the port's run; *owe marks a run left unasked that a later walk must ask
 static love_inline int parked_ready(struct g *g, union u *n, uintptr_t now,
-                                  struct wait_fd const *fds, int nfds, int *cur, int ask) {
+                                  struct wait_fd const *fds, int nfds, int *cur, int ask,
+                                  int buf, int *owe) {
  int wf = (int) getcharm(n[4].x), ev = (int) getcharm(n[5].x);
- if (n[1].m->ap == lvm_task_exit || held(n)) return 0;
- if (!due(n, now)) { if (ev >= 0) return 0; }
+ if (n[1].m->ap == lvm_task_exit || held(n)) return 0;     // resume sets the bit again
+ if (!due(n, now)) { if (ev >= 0) return *owe = 1, 0; }
  else if (ev < 0) return 1;                                    // the clock came first
  ev = wev(ev);
- if (wf < 0 || wait_buffered(g, n[1].m->ap, n[8].x, wf)) return 1;
+ if (wf < 0 || (buf && wait_buffered(g, n[1].m->ap, n[8].x, wf))) return 1;
  int pr = polled_ready(fds, nfds, cur, wf, ev);
  return pr < 0 ? (ask && ready(wf, ev)) : pr; }
+
+#ifdef LvGcCheck
+// a clear bit says no parked run holds bytes: a missed set traps here, not hangs
+static void parked_check(struct g *g) {
+ union u *q = g->parked;
+ if (q) do if (q[1].m->ap != lvm_task_exit && !held(q) && getcharm(q[4].x) >= 0
+               && wait_buffered(g, q[1].m->ap, q[8].x, (int) getcharm(q[4].x))) __builtin_trap();
+        while ((q = q->m) != g->parked); }
+#endif
 
 // every parked task that can run moves to the run ring; how many. walked by count, as a
 // waker is unspliced under the cursor, the head too. g packed
 static love_noinline int wake_parked(struct g *g, uintptr_t now,
                                    struct wait_fd const *fds, int nfds, int ask) {
  if (!g->parked) return 0;
- int n = 1, cur = 0, woke = 0;
+ int n = 1, cur = 0, woke = 0, buf = (g->flags & GfRefill) != 0, owe = 0;
  for (union u *q = g->parked->m; q != g->parked; q = q->m) n++;
+#ifdef LvGcCheck
+ if (!buf) parked_check(g);
+#endif
  union u *prev = g->parked, *tail = NULL;
  for (int i = 0; i < n && g->parked; i++) {
   union u *t = prev->m;
-  if (!parked_ready(g, t, now, fds, nfds, &cur, ask)) { prev = t; continue; }
+  if (!parked_ready(g, t, now, fds, nfds, &cur, ask, buf, &owe)) { prev = t; continue; }
   if (!tail) for (tail = g->tasks; tail->m != g->tasks; tail = tail->m);   // once, on the first wake
   if (getcharm(t[5].x) < 0) t[3].x = putcharm(0), t[5].x = putcharm(wait_in);   // either woke it: the run ring waits on neither
   parked_drop(g, prev, t);
   tail = run_splice_at(g, tail, t);
   woke++; }
+ if (!owe) g->flags &= ~(uint64_t) GfRefill;   // no love code ran in the walk: nothing refilled
  return woke; }
 
 // the fairness sweep of every parked fd, the block in the [hp, sp) gap (g packed); here
@@ -151,20 +166,36 @@ static love_noinline int poll_parked(struct g *g, uintptr_t now) {
 static love_noinline union u *yield_sw_wait(struct g *g, uintptr_t my_wake, int my_wait_fd, int my_events, int me_live, int *stuck) {
  // syscall-free wakes first: a port holding bytes over a quiet fd would wait forever
  // (test/host/parked.l, law 2)
- if (wake_parked(g, love_tick(), NULL, 0, 0)) {
+#ifdef LvGcCheck
+ if (!(g->flags & GfRefill)) parked_check(g);
+#endif
+ if ((g->flags & GfRefill) && wake_parked(g, love_tick(), NULL, 0, 0)) {
   union u *n = find_runnable(g, g->tasks, love_tick(), me_live);
   if (n) return n; }
  uintptr_t min_wake = my_wake;
- int nfds = my_wait_fd >= 0;
  for (union u *n = g->tasks->m; n != g->tasks; n = n->m)
   if (n[1].m->ap != lvm_task_exit && !held(n)) {
    uintptr_t wa = (uintptr_t) getcharm(n[3].x);
    if (wa && (!min_wake || tick_cmp(wa, min_wake) < 0)) min_wake = wa; }
+ // one walk takes the clock and fills the block as it goes, in the [hp, sp) gap. a gap short
+ // mid-walk keeps counting: the wait is then the clock's alone, never a short set.
+ // revents zeroed here alone: the block is raw heap gap
+ struct wait_fd *fds = (struct wait_fd*) g->hp;
+ uintptr_t gap = avail(g);
+ int k = 0, nfds = 0;
+ if (my_wait_fd >= 0) {
+  if (b2w(sizeof *fds) <= gap) fds[k].fd = my_wait_fd, fds[k].revents = 0, fds[k++].events = (short) wev(my_events);
+  nfds++; }
  if (g->parked) {
   union u *q = g->parked;
   do { uintptr_t wa = (uintptr_t) getcharm(q[3].x);
-       if (!held(q) && wa && (!min_wake || tick_cmp(wa, min_wake) < 0)) min_wake = wa;
-       if (!held(q) && getcharm(q[4].x) >= 0) nfds++;
+       int wf = (int) getcharm(q[4].x);
+       if (!held(q)) {
+        if (wa && (!min_wake || tick_cmp(wa, min_wake) < 0)) min_wake = wa;
+        if (wf >= 0) {
+         if (k == nfds && b2w((uintptr_t) (k + 1) * sizeof *fds) <= gap)
+          fds[k].fd = wf, fds[k].revents = 0, fds[k++].events = (short) wev((int) getcharm(q[5].x));
+         nfds++; } }
        q = q->m; } while (q != g->parked); }
  if (!min_wake && !nfds) return *stuck = 1, NULL;   // no clock and no fd: nothing can wake
  uintptr_t now = love_tick();
@@ -174,20 +205,8 @@ static love_noinline union u *yield_sw_wait(struct g *g, uintptr_t my_wake, int 
  struct wait_fd const *pol = NULL;
  int npol = 0;
  if (!min_wake || dt > 0) {
-  struct wait_fd *fds = (struct wait_fd*) g->hp;
-  // no gap for the block: wait on the clock alone, never on a short set
-  if (avail(g) < b2w((uintptr_t) nfds * sizeof *fds)) wait_fds(NULL, 0, ticks ? ticks : 1);
+  if (k < nfds) wait_fds(NULL, 0, ticks ? ticks : 1);
   else {
-   int k = 0;
-   // revents zeroed here alone: the block is raw heap gap
-   if (my_wait_fd >= 0)
-    fds[k].fd = my_wait_fd, fds[k].revents = 0, fds[k++].events = (short) wev(my_events);
-   if (g->parked) {
-    union u *q = g->parked;
-    do { int wf = (int) getcharm(q[4].x);
-         if (wf >= 0 && !held(q))
-          fds[k].fd = wf, fds[k].revents = 0, fds[k++].events = (short) wev((int) getcharm(q[5].x));
-         q = q->m; } while (q != g->parked); }
    wait_fds(fds, k, ticks);
    for (int i = 0; i < k; i++) if (fds[i].revents) { pol = fds, npol = k; break; } }
   now = love_tick(); }
@@ -274,7 +293,8 @@ lvm(lvm_yield_sw) {
  if (parking) {
   // N already links in: only the ring's own link is an old->young edge
   if (g->parked) { g->parked->m = N; gen_wb(g, (word) g->parked, (word) g->parked->m); }
-  else g->parked = N; }
+  else g->parked = N;
+  if (wait_buffered(g, Ip->ap, N[8].x, my_wait_fd)) g->flags |= GfRefill; }   // parked holding bytes
  g->yield_ctr = 0, g->yield_skip = 0;
  union u *me = g->tasks;
  g->tasks = next;
@@ -428,7 +448,7 @@ static lvm(lvm_pause) {
 static lvm(lvm_resume) {
  union u *n = charmp(Sp[0]) ? task_node(g, getcharm(Sp[0])) : NULL;
  int ok = n && held(n);
- if (ok) n[3].x = putcharm(-getcharm(n[3].x) - 1);
+ if (ok) n[3].x = putcharm(-getcharm(n[3].x) - 1), g->flags |= GfRefill;   // its run goes unasked while held
  Sp[0] = ok ? putcharm(1) : ZeroPoint;
  love_musttail return Next(1); }
 
