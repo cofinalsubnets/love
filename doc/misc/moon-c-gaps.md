@@ -46,10 +46,13 @@ What stands between here and freestanding C11:
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
-| a C11 hosted header moonlibc lacks | `<uchar.h>`, `<tgmath.h>`, and `<complex.h>` where `__STDC_NO_COMPLEX__` is undefined (x64, a64, t32, i386): `cannot resolve #include <uchar.h>`. `<stdatomic.h>` and `<threads.h>` are absent as their `__STDC_NO_*` macros say |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
+| `_Complex long double` | `cc: a _Complex long double, where long double is x87's` (binary128's on a64 and rv64). so `<complex.h>`'s `cabsl`..`catanhl` family is there only where long double is double: the t32 family, t16, mips and xtensa |
+| `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses (below) |
+| `CMPLX` in a static initializer | `static double _Complex z = CMPLX(1.0, 2.0);` — `cannot lay the initializer of 'z'`. `<complex.h>` builds it through a union compound literal, so an infinite or nan part stays itself; with no `__builtin_complex` it is not a constant expression, which C11 asks of it |
+| a `_Generic` no association takes | `_Generic(1.0L, float: 1, double: 2)` — `parse error near )`, a refusal that does not say why |
 | a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -79,7 +82,7 @@ target. Per target:
 |---|:-:|:-:|:-:|:-:|:-:|
 | x64 | — | ✓ | 64 | — | — |
 | a64 | ✓ | ✓ | 113 | — | — |
-| rv64 | ✓ | ✓ | 113 | ✓ | ✓ |
+| rv64 | ✓ | ✓ | 113 | — | ✓ |
 | t32 | ✓ | — | 53 | — | — |
 | t32sp | ✓ | — | 53 | ✓ | — |
 | t16 | ✓ | — | 53 | ✓ | ✓ |
@@ -92,9 +95,9 @@ target. Per target:
 defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too.
 
 **A feature macro claims an absence the compiler does not have.** `__STDC_NO_COMPLEX__` is defined
-on rv64, where `_Complex` arithmetic compiles, and `__STDC_NO_VLA__` on rv64 and t16, where VLAs
-compile (the parity table below). A portable source takes its fallback lane for nothing; each
-macro should track the table.
+on rv32, mips, wasm, t16, t32sp and xtensa, where `_Complex` arithmetic compiles (avr alone refuses
+it), and `__STDC_NO_VLA__` on rv64 and t16, where VLAs compile (the parity table below). A
+portable source takes its fallback lane for nothing; each macro should track the table.
 
 Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
