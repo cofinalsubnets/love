@@ -17,6 +17,9 @@ rtd=$(pwd)/out/rt  # the runtimes make built, for an isa out/love carries not
 src=test/cc/abi d=$1/abi-$t
 # the judge is clang as llvm.sh abi builds it: a distro's clang moves with its updates
 cv=23.1.6 cl=${ABI_CLANG:-$HOME/.cache/abi/llvm-$cv}/bin/clang
+# xtensa's judge is esp gcc where esp-idf installs it, else on PATH
+xg=$HOME/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s2-elf-gcc
+[ -x "$xg" ] || xg=xtensa-esp32s2-elf-gcc
 case $t in
   x64) name=test_abi gcc=gcc clang=$cl ld="gcc -no-pie" nm=nm tf= run= ;;
   i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" run= ;;
@@ -26,7 +29,7 @@ case $t in
   t16) name=test_abi_t16 gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m0 -mfloat-abi=soft" clang="$cl --target=thumbv6m-none-eabi -mfloat-abi=soft -fshort-enums" ld=ours nm=llvm-nm tf="-t t16" rf="-t t32a" run=qemu-arm ;;
   t32sp) name=test_abi_t32sp gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" clang="$cl --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -fshort-enums" ld=ours nm=llvm-nm tf="-t t32sp" rf="-t t32a" run=qemu-arm ;;
   rv32) name=test_abi_rv32 gcc="riscv64-linux-gnu-gcc -march=rv32imac -mabi=ilp32" clang="$cl --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" ld=ours nm=llvm-nm tf="-t rv32" run=qemu-riscv32 ;;
-  xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-xtensa-esp32s2-elf-gcc} -mabi=call0 -mtext-section-literals" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
+  xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-$xg} -mabi=call0 -mtext-section-literals" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
   mips) name=test_abi_mips gcc= clang="$cl --target=mips-linux-gnu -mips32r2 -msoft-float -mno-abicalls -fno-pic -G0" ld=ours nm=llvm-nm tf="-t mips" run="qemu-mips -cpu 24Kc" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac
