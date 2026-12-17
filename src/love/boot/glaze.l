@@ -808,7 +808,7 @@
                                  + (asimp? sb ? ([['mov T A]] + acg sb (d + 1)) (acg sb (d + 1)))
                                  + (fbk ? [['st SP (spill (d + 1)) A]] ())
                                  + (asimp? sb ? () [['ld T SP (spill d)]]) + fin)   ; T = a, A = b (both spilled for a stub)
-             (refb seq fb) (map (i \ map (x \ x = 'deopt ? fb x) i) seq)
+             (refb seq fb) (map (i \ map (x \ (x = 'deopt || x = 'rdeopt) ? fb x) i) seq)
              ; a float operand to + - * or an order: f1 = a, f0 = b, a fixnum converted, any other kind to gn
              (afld r f gn) (: fx (mint 0) dn (mint 0)
                              [['test r 1] ['br 'ne fx] ['ld X r 0] (reach tgt SC 5) ['cmp X SC] ['br 'ne gn]
@@ -820,7 +820,7 @@
                              (map (i \ map (x \ x = 'flt ? fl x) i) fin + [['jmp en] ['label fl]]
                              + afld T 'f1 gn + afld A 'f0 gn
                              + (elem op '(+ - *)
-                                ? ([['lea X HP (16 + 8 * W)] ['cmp SP X] ['br 'below gn]]   ; a gem and an 8w margin
+                                ? ([['lea X HP (16 + 8 * W)] ['cmp SP X] ['br 'below 'rdeopt]]   ; a gem and an 8w margin
                                    + fbinop op + [['ucomisd 'f0 'f0] ['br 'np ok] ['jmp gn] ['label ok]
                                                   (reach tgt X 5) ['st HP 0 X] ['stsd HP 8 'f0]   ; struct gem: the double 8-aligned
                                                   ['mov A HP] ['add HP HP 16] ['jmp en]])
@@ -892,7 +892,7 @@
                                        + (i + 1 < lk ? [['ld A A (2 * W)]] ()) + step ['cup f] (i + 1)) ())
                  (acg x d + step x 0 + [['li A 3] ['jmp en] ['label no] ['li A 1] ['label en]])))
              (alink sa sb d) (abin sa sb d (fb2 '. d                                                ; room for 3w + floor, else deopt (no GC mid-native)
-                                             [['lea X HP (11 * W)] ['cmp SP X] ['br 'below 'deopt]         ; or the stub, whose cons collects
+                                             [['lea X HP (11 * W)] ['cmp SP X] ['br 'below 'rdeopt]        ; or the stub, whose cons collects
                                               (reach tgt X 0) ['st HP 0 X] ['st HP W T] ['st HP (2 * W) A]
                                               ['mov A HP] ['add HP HP (3 * W)]]))
              ; a negated test swaps its arms: (? (? Q 0 1) y n) is (? Q n y), so atom? branches on two?
@@ -960,7 +960,7 @@
                                             ['mov X HP] ['or X X 2] ['st HP (3 * W) X] ['mov T HP] ['add HP HP (4 * W)]])
                              (gov l a) (two? l ? (acur <l a + gov >l (a - 1)) ())
                              (two? vs ?
-                                ([['lea X HP (W * (8 + 6 * #vs))] ['cmp SP X] ['br 'below 'deopt] ['ld T SP so]]
+                                ([['lea X HP (W * (8 + 6 * #vs))] ['cmp SP X] ['br 'below 'rdeopt] ['ld T SP so]]
                                  + gov vs n + [['mov A T]])
                                 [['ld A SP so]]))
              (astr1 cso t) (: ld (mint 0) ok (mint 0) en (mint 0)                                             ; the string fast lane at a 1-arg frame-callee site: (s i) on a text and an
@@ -1178,7 +1178,8 @@
                     ['ld IP SP (W * a)] ['st SP (W * a) A] ['add SP SP (W * a)]
                     ['ld T IP 0] ['jmpr T]]
              dpt (['(label deopt)
-                      ['ld X SP budo] ['ld SC X W] ['sub SC SC 2] ['st X W SC]]                     ; budget -= 1 (tagged): a restart is the profitability signal
+                      ['ld X SP budo] ['ld SC X W] ['sub SC SC 2] ['st X W SC]                      ; budget -= 1 (tagged): a restart is the profitability signal
+                   '(label rdeopt)]                                                                 ; a full heap restarts uncounted: room is the gc's timing, not the body's
                   + (!trm ? () (: od (mint 0)                                                          ; a hole: the twin answers the rest, called on our args
                                  ([['ld T SP hlo] ['test T 1] ['br 'ne od] ['ld A SP fro]] + adrive seo
                                   + catmap (j \ adrivep (fro + W * (j + 1))) ^(a - 1) + [['jmp hret] ['label od]])))
