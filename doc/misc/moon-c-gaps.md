@@ -49,7 +49,7 @@ What stands between here and freestanding C11:
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
-| a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
+| a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
 
