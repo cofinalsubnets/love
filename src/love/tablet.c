@@ -609,8 +609,8 @@ static lvm(lvm_hotcell) {
  tagthread(k, w);
  love_musttail return Answerp(3, word(k + 1)); }
 LvDef("hotcell", hotcell, 4, "guts");
-// a profiling bake's counting cell: deferfwd's, its E the call count; at each power of two N, the
-// closure's name key and the count append to LOVE_BAKE_COUNT (src/tools/hotbake.sh)
+// a profiling bake's counting cell: deferfwd's, its E the call count, laid 0 in the image; at each
+// power of two N, the closure's name key and the count append to LOVE_BAKE_COUNT (src/tools/hotbake.sh)
 lvm(lvm_countfwd) {
  intptr_t n = getcharm(Ip[4].x) + 1;
  Ip[4].x = putcharm(n);

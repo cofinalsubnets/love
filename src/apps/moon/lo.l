@@ -2262,7 +2262,7 @@
    ; an indirect call through a park its sibcall jumps by: x64's r11, caller-saved and no arg's
    (locr g r) ((x64? g ? 'r10 (pkr g)) @ p [['mov p r] ['callr p]])
    ; an aggregate the SysV rules carry by value: classed in eightbytes, or the memory class
-   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || loovr? g ty || aa32? g || rvref? g ty || mp? g))
+   (loagg? g ty) (stru? ty && 0 < tsz g ty && (asalign g ty <= 8 || x8in? g ty || loovr? g ty || aa32? g || rvref? g ty || mp? g || xt? g))
    ; an aggregate aligned 16 or more: x64, i386, a64, riscv and wasm take it whole; AAPCS32
    ; takes any, its alignment capped at 8
    (loovr? g ty) (16 <= asalign g ty && (x64? g || ia32? g || a64? g || rv64? g))
@@ -2376,6 +2376,8 @@
    (lo32words g ty) (? (stru? ty) ((aup (tsz g ty) 4) // 4) (wval? g ty) 4 (x9? g ty) 3 (ty = 'double || pair? g ty) 2 1)
    ; AAPCS32 pairs by the members' natural alignment, not an aligned attribute's
    (lo32al8 g ty) (? (tf g 'al < 8) () (rv32? g) (8 <= tal g ty) (stru? ty) (aa32? g ? (8 <= lonat g ty) (8 <= asalign g ty)) (2 <= lo32words g ty))
+   ; a value's alignment in the argument words: xtensa's aggregate keeps its own up to 16, the rest stop at 8
+   (lo32al g ty) (? (xt? g && stru? ty && 16 <= asalign g ty) 16 (lo32al8 g ty) 8 4)
    ; riscv carries an aggregate past 8 bytes by its copy's address, placed as a pointer
    (rvref? g t) (rv32? g && (stru? t && 8 < tsz g t || t = 'f128))
    ; cdecl: words up the stack; -mregparm's run eax edx ecx, a whole value or none, a variadic none
@@ -2410,10 +2412,10 @@
     (: (word u ty gi m ov acc)
         ; riscv pairs registers evenly only for a variadic's unnamed values (from the nv'th place on),
         ; and splits any value over a7 and the stack
-        (: nw (lo32words g ty) ge (lo32al8 g ty && (!(rv32? g) || va && nv <= #acc) ? (aup gi 2) gi)
+        (: nw (lo32words g ty) al (lo32al g ty) ge (4 < al && (!(rv32? g) || va && nv <= #acc) ? (aup gi (al // 4)) gi)
            (? (ge + nw <= ngp g) (go u (ge + nw) m ov (['r ge nw] . acc))
               (ge < ngp g && ov = 0 && !(xt? g) && (stru? ty || rv32? g)) (go u (ngp g) m (4 * (ge + nw - ngp g)) (['x ge (ngp g - ge) nw] . acc))
-              ((lo32al8 g ty ? (aup ov 8) ov) @ o (go u (ngp g) m (o + 4 * nw) (['m o] . acc)))))
+              ((aup ov al) @ o (go u (ngp g) m (o + 4 * nw) (['m o] . acc)))))
        (go l gi m ov acc)
         (l @ () (rev acc)
              ((ty . u) && lonil? g ty) (go u gi m ov (['e] . acc))
@@ -2562,7 +2564,7 @@
     (wval? g ty && !(tf g 'wvreg) ? (lono g 'vaw)
     (lomk g @ a (lomk g @ n
        (: sz (? (rvref? g ty) 4 (aup (tsz g ty) (tf g 'sgrain)))
-          af (xt? g ? (loren2 g [['r0 p]] 'r2 (wty g) (lovaxt g sz (lo32al8 g ty)) @ [_ x f2] (fs + f2 + [['mov a x]]))
+          af (xt? g ? (loren2 g [['r0 p]] 'r2 (wty g) (lovaxt g sz (lo32al g ty)) @ [_ x f2] (fs + f2 + [['mov a x]]))
                 (fs + [['ld a p 0]] + (!(rvref? g ty) && lo32al8 g ty ? (lomk g @ k [['add a a 7] ['li k -8] ['and a a k]]) ()) +
                  [['mov n a] ['add n n sz] ['st p 0 n]]))
           (? (rvq? g ty) (lomk g @ r (lomkw g @ ws [ty ws (af + [['ld r a 0]] + map (k \ ['ld (ws k) r (4 * k)]) ^4)]))
@@ -2575,9 +2577,9 @@
              (lomk g @ d [ty d (af + [[(ldop g ty) d a 0]])]))))))
    ; xtensa's next sz bytes, as gcc: the index past them, from the saves while it reaches no further
    ; than a7, else from the stack, a value that would straddle a7 starting the stack whole
-   (lovaxt g sz al8)
+   (lovaxt g sz al)
     (: st (nlab g ".vs") ld (nlab g ".vd") k (nlab g ".vk")
-       ([['ld 'r1 'r0 8]] + (al8 ? '((add r1 r1 7) (li r3 -8) (and r1 r1 r3)) ()) +
+       ([['ld 'r1 'r0 8]] + (4 < al ? [['add 'r1 'r1 (al - 1)] ['li 'r3 (0 - al)] '(and r1 r1 r3)] ()) +
         [['mov 'r3 'r1] ['add 'r3 'r3 sz] '(cmp r3 25) ['br 'ge st] ['ld 'r2 'r0 4] ['jmp ld]
          ['label st] '(cmp r1 25) ['br 'ge k] ['li 'r3 (32 + sz)] ['label k] '(ld r2 r0 0)
          ['label ld] '(st r0 8 r3) '(add r2 r2 r3) ['add 'r2 'r2 (0 - sz)]]))
@@ -2613,6 +2615,8 @@
           ; riscv: SysV's eightbytes to 16 bytes, by reference past them; ilp32's words to 8
           ; o32: every aggregate answers in memory but a complex, its words in v0 v1 a0 a1 (clang's)
           (mp? g) (gcplx? ty ? (map (k \ ['int (4 * k) 4]) ^(sz // 4)) 'ref)
+          ; xtensa's CALL0: words to 16 bytes in a2-a5, in memory past them
+          (xt? g) (16 < sz ? 'ref (map (k \ ['int (4 * k) (min 4 (sz - 4 * k))]) ^((sz + 3) // 4)))
           (w32s? g) (? (8 < sz) 'ref (sz <= 4) [['int 0 sz]] [['int 0 4] ['int 4 (sz - 4)]])
           (rv64? g && 16 < sz) 'ref
           (rvhf? g) (rvfl g ty @ () (rvint g ty) p p)
@@ -2647,7 +2651,7 @@
      ; t32's float HFA: its s slots, an odd one with no name of its own
      ? (map (k \ (0 = k & 1 ? (lo32sn k) ['s k])) ^#pcs)
      (foldl (s \ p \ (s @ [gs xs acc] (? (<p = 'q) [gs (>xs) (acc + [['q <xs]])] (<p = 'sse) [gs (>xs) (acc + [<xs])] [(>gs) xs (acc + [<gs])])))
-           [(? (mp? g) '(r0 r1 r2 r3) (a8? g || w32s? g) '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs)))
+           [(? (mp? g || xt? g) '(r0 r1 r2 r3) (a8? g || w32s? g) '(r0 r1) '(r0 r2)) '(f0 f1 f2 f3) ()] pcs @ [_ _ rs] rs)))
    ; avr's answer: two bytes in r25:r24, four from r22, eight from r18, the low word lowest
    (lorav pcs) (: n #pcs (take n (rev (take (n < 2 ? 1 (n < 3 ? 2 4)) '(r0 r1 r2 r3)))))
    ; a piece stored from register r at b+off, as wide as its class reads
