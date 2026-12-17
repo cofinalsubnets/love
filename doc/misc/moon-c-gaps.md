@@ -46,6 +46,7 @@ What stands between here and freestanding C11:
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
 | an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
+| a C11 hosted header moonlibc lacks | `<uchar.h>`, `<tgmath.h>`, and `<complex.h>` where `__STDC_NO_COMPLEX__` is undefined (x64, a64, t32, i386): `cannot resolve #include <uchar.h>`. `<stdatomic.h>` and `<threads.h>` are absent as their `__STDC_NO_*` macros say |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
@@ -118,9 +119,6 @@ Everything here compiles clean and hands back a value gcc does not.
 
 - **`__FILE__` in a header reads the TU's name** (cpp shares one table across includes), where
   gcc answers the header's path. Deterministic, but a header's `WARN_ON` string differs.
-- **wide and prefixed literals are compound literals**: inside a function the storage is
-  automatic where C says static, so a pointer kept past the frame dangles. At file scope the
-  literal is a static object of its own.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.

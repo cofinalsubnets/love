@@ -428,11 +428,11 @@
       ((citems "int f(long l, unsigned u) { return sizeof(l + u); }") = '((ret (cast ulong (num 8)))))
       ((citems "int f(unsigned u, char c) { return sizeof(u + c); }") = '((ret (cast ulong (num 4)))))
       ((citems "int f(int *p) { return sizeof(p + 1); }") = '((ret (cast ulong (num 8)))))
-      ; a wide literal desugars to a bounded clit of its element type; an [] bound counts them
+      ; a wide literal desugars to a bounded clit of its element type, marked lit; an [] bound counts them
       ((citems "int f(void) { int w[] = L\"hi\"; return sizeof w; }") =
-         '((decl (("w" (arr int 3) (clit (arr int 3) (init ((num 104) (num 105) (num 0))))))) (ret (cast ulong (num 12)))))
+         '((decl (("w" (arr int 3) (clit (arr int 3) (init ((num 104) (num 105) (num 0))) lit)))) (ret (cast ulong (num 12)))))
       ((citems "int f(void) { unsigned short s[] = u\"a\\x1d11e\"; return sizeof s; }") =   ; U+1d11e: the surrogate pair
-         '((decl (("s" (arr ushort 4) (clit (arr ushort 4) (init ((num 97) (num 55348) (num 56606) (num 0))))))) (ret (cast ulong (num 8)))))
+         '((decl (("s" (arr ushort 4) (clit (arr ushort 4) (init ((num 97) (num 55348) (num 56606) (num 0))) lit)))) (ret (cast ulong (num 8)))))
       ((citems "int f(void) { return sizeof(L\"ab\"); }") = '((ret (cast ulong (num 12)))))
       ((citems "int f(void) { return sizeof(U\"ab\"); }") = '((ret (cast ulong (num 12)))))
       ((citems "int f(void) { return sizeof(u8\"ab\"); }") = '((ret (cast ulong (num 3)))))    ; u8: bytes, as ever

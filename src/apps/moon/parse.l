@@ -1297,7 +1297,7 @@
               [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
              (tkk t = 'str) [['str (tkv t)] >ts]
              ; a wide literal is a bounded compound literal of its element type, char16's
-             ; surrogate pairs
+             ; surrogate pairs, marked 'lit: static, as a string literal is (C11 6.4.5p6)
              (elem (tkk t) '(wstr str16 str32))
               (: ety (pwel ps (tkk t))
                  (s16 l) (? (atom? l) ()
@@ -1306,7 +1306,7 @@
                             (<l . s16 >l))
                  cps (utf8dec (tkv t) @ raw (ety = 'ushort ? (s16 raw) raw))
                  (nums l) (atom? l ? [['num 0]] (['num <l] . nums >l))
-                 [['clit ['arr ety (#cps + 1)] ['init (nums cps)]] >ts])
+                 [['clit ['arr ety (#cps + 1)] ['init (nums cps)] 'lit] >ts])
              ; _Generic (C11 6.5.1.1): the controlling expression is typed, never evaluated
              (idv? t "_Generic")
               (: r1 (want >ts "(")
