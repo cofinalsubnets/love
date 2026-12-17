@@ -53,7 +53,7 @@ What stands between here and freestanding C11:
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses (below) |
 | `CMPLX` in a static initializer | `static double _Complex z = CMPLX(1.0, 2.0);` — `cannot lay the initializer of 'z'`. `<complex.h>` builds it through a union compound literal, so an infinite or nan part stays itself; with no `__builtin_complex` it is not a constant expression, which C11 asks of it |
 | a `_Generic` no association takes | `_Generic(1.0L, float: 1, double: 2)` — `parse error near )`, a refusal that does not say why |
-| a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
+| a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
 
