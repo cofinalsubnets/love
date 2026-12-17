@@ -2701,13 +2701,17 @@
 ; (kposix.l, tasks.l)
 (lit? (peep book 'spawn 0) ?
    (ev '(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait
-           tether0 tether  still0 still
-           seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)
+           tether0 tether  still0 still  hark0 hark  herald0 herald  exec0 exec
+           seat-doors (: t (tablet 9) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)
                          _ (pin t 2 spawnmap0) _ (pin t 3 wait0)
-                         _ (pin t 4 tether0) _ (pin t 5 still0) t)
+                         _ (pin t 4 tether0) _ (pin t 5 still0)
+                         _ (pin t 6 hark0) _ (pin t 7 herald0) _ (pin t 8 exec0) t)
            (spawn argv) (peep seat-doors 0 0 argv)
            (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)
            (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)
            (wait p) (peep seat-doors 3 0 p)
            (tether argv) (peep seat-doors 4 0 argv)
-           (still p sig) (peep seat-doors 5 0 p sig))))
+           (still p sig) (peep seat-doors 5 0 p sig)
+           (hark argv) (peep seat-doors 6 0 argv)
+           (herald argv) (peep seat-doors 7 0 argv)
+           (exec argv) (peep seat-doors 8 0 argv))))
