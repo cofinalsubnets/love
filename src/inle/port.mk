@@ -108,6 +108,11 @@ $(R)/$(o)/lm.o $(R)/$(o)/lmf.o: $(R)/$(o)/%.o: $(S)/apps/moon/lib/moonlibc/math/
 	@echo 'MOON	'$@
 	@mkdir -p $(R)/$(o)
 	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include -c src/apps/moon/lib/moonlibc/math/$*.c $(o)/$*.o
+# ..and the unicode floor love.c's case and width words stand on, for a link with no libc under it
+$(R)/$(o)/ucd.o: $(S)/apps/moon/lib/moonlibc/ctype/ucd.c $(lv)
+	@echo 'MOON	'$@
+	@mkdir -p $(R)/$(o)
+	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/lib/moonlibc/ctype -Isrc/apps/moon/include -c src/apps/moon/lib/moonlibc/ctype/ucd.c $(o)/ucd.o
 
 # the compiler runtime: the calls mooncc's own lowering makes where the machine has no
 # instruction (v6-M has neither FPU nor umull nor clz nor a variable 64-bit shift; a

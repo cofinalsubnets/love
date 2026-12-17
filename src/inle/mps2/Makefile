@@ -21,7 +21,7 @@ mps2_ld = $(MOONCC) -t t32 -Ttext 0 -Tdata 0x20000000 -nostdlib
 # the faces share a skeleton and differ in main.o alone: the plain kernel, the BAKER that
 # dumps a heap image through semihosting, the WAKER that boots one back, and the -pds twins
 # carrying the playdate's stones.
-skel = $(R)/$(o)/start.o $(love_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(libc_o) $(R)/$(o)/rt.o
+skel = $(R)/$(o)/start.o $(love_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/ucd.o $(libc_o) $(R)/$(o)/rt.o
 objs        = $(skel) $(R)/$(o)/main.o
 baker_objs  = $(skel) $(R)/$(o)/main-baker.o
 waker_objs  = $(skel) $(R)/$(o)/main-waker.o
@@ -75,7 +75,7 @@ $(R)/$(o)/love.img: $(R)/$(o)/baker.elf
 imgpds: $(R)/$(o)/love-pds.img
 pds_o = $(R)/$(o)/raster.o $(R)/$(o)/lamp.o $(R)/$(o)/air.o $(R)/$(o)/pool.o
 pds_tones = $(R)/$(o)/audio/tones.o $(R)/$(o)/audio/tonerun.o
-pds_skel = $(R)/$(o)/start.o $(filter-out %/bare.o %/nohorn.o,$(love_o)) $(pds_tones) $(R)/$(o)/inle/bare.o $(R)/$(o)/horn.o $(pds_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(libc_o) $(R)/$(o)/rt.o
+pds_skel = $(R)/$(o)/start.o $(filter-out %/bare.o %/nohorn.o,$(love_o)) $(pds_tones) $(R)/$(o)/inle/bare.o $(R)/$(o)/horn.o $(pds_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(R)/$(o)/ucd.o $(libc_o) $(R)/$(o)/rt.o
 $(foreach u,raster lamp air,$(eval $(call p_obj,$u,src/apps/lore/$u.c,$(S)/apps/lore/$u.c $(love_dep),$(mps2_cc))))
 $(foreach u,pool audio/tones audio/tonerun,$(eval $(call p_obj,$u,src/$u.c,$(S)/$u.c $(love_dep),$(mps2_cc))))
 $(eval $(call p_obj,horn,src/audio/horn.c,$(S)/audio/horn.c $(love_dep),$(mps2_cc) -D love_horn_seat=1 -D love_horn_rate=11025))
@@ -108,7 +108,7 @@ $(R)/$(o)/love-pds.img: $(R)/$(o)/baker-pds.elf $(R)/$(o)/waker-pds.elf
 mps2t1_cc = $(MOONCC) -t t16 -D tco=0 -D __STDC_HOSTED__=0 -I. -Isrc -Iout/lib
 t1_libc_o = $(addprefix $(R)/$(o)/,$(addsuffix -t1.o,$(libc_m)))
 t1_love_o = $(addprefix $(R)/$(o)/,$(addsuffix -t1.o,$(love_m)))
-t1_objs = $(R)/$(o)/start.o $(t1_love_o) $(R)/$(o)/lm-t1.o $(R)/$(o)/lmf-t1.o $(R)/$(o)/rt-t1.o $(t1_libc_o) \
+t1_objs = $(R)/$(o)/start.o $(t1_love_o) $(R)/$(o)/lm-t1.o $(R)/$(o)/lmf-t1.o $(R)/$(o)/ucd-t1.o $(R)/$(o)/rt-t1.o $(t1_libc_o) \
   $(R)/$(o)/main-t1.o
 
 $(foreach u,$(love_m),$(eval $(call p_obj,$u-t1,src/$u.c,\
@@ -118,6 +118,8 @@ $(foreach m,$(libc_m),$(eval $(call p_obj,$m-t1,src/apps/moon/lib/moonlibc/strin
 $(eval $(call p_obj,main-t1,src/inle/mps2/main.c,$(mainc),$(mps2t1_cc)))
 $(foreach u,lm lmf,$(eval $(call p_obj,$u-t1,src/apps/moon/lib/moonlibc/math/$u.c,$(S)/apps/moon/lib/moonlibc/math/$u.c $(mc),\
   $(MOONCC) -t t16 -Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include)))
+$(eval $(call p_obj,ucd-t1,src/apps/moon/lib/moonlibc/ctype/ucd.c,$(S)/apps/moon/lib/moonlibc/ctype/ucd.c $(mc),\
+  $(MOONCC) -t t16 -Isrc/apps/moon/lib/moonlibc/ctype -Isrc/apps/moon/include))
 $(eval $(call p_obj,rt-t1,src/apps/moon/lib/rt.c,$(S)/apps/moon/lib/rt.c $(mc),\
   $(MOONCC) -t t16 -Isrc/apps/moon/include))
 
