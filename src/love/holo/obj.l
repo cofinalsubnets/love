@@ -401,11 +401,13 @@
        (o-xtype nm) (two? (o-where wx (fn-obj nm)) ? 1 (o-ftype wx nm))
        (o-dtype nm) (x86 ? (o-asm? nm ? (o-xtype nm) 1) 1)
        (o-ftyp nm) (x86 ? (o-xtype nm) 2)
+       ; a literal pool's label sits in the text but is data: even, an object, so a pc-relative reach lands on it
+       (o-pool? nm) (starts? (show nm) ".lp")
        (o-xsize w nm) (o-gsize wx (szt (name nm)) @ z (charm? z ? z (o-fsize wx w nm)))
        (o-dsize w nm) (x86 && o-asm? nm ? (o-xsize w nm) (o-size nm))
        symbytes
         (: lsyms (catall (o-mapi (\ i e (: si <>e off <>>e
-                                           (sec-exec? si ?
+                                           (sec-exec? si && !(o-pool? (cap e)) ?
                                               (elf-sym32 (stroffs i) 0 (o-ftyp (cap e)) si (off | tb) (o-xsize [si off] (cap e)))   ; stb_local, +thumb bit
                                               (x86 ? (elf-sym32 (stroffs i) 0 (o-dtype (cap e)) si off (o-dsize [si off] (cap e)))
                                                  (elf-sym32 (stroffs i) 0 1 si off 0)))))      ; stb_local stt_object
