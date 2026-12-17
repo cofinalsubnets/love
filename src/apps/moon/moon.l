@@ -502,6 +502,7 @@
    ; to the text before the one lex, stamped 1-k..0, so every source line keeps its number
    (cc-parse src (t @ {'is is 'ds ds 'tgt tgt 'os os 'vb vb 'dia dia 'swch sw 'mpm mp 'uch uc 'ssp sp 'fis fi 'dbg dbg 'ld64 l6}))
     (: ds9 (cc-defs t + filedef src mp + fincs fi)
+       _ (pin filemap 'l mp)                         ; ..and cpp maps a header's __FILE__ the same way
        ; `-` is stdin, for every door; cdir answers "" (the cwd). then disk, then vb by key
        r (src = "-" ? [1 (slurp in)]
             (uread src @ q
@@ -737,6 +738,7 @@
    (cc-pre' src dst (t @ {'is is 'vb vb 'xasm xa 'mpm mp 'fis fi 'P np 'C kc}))
     (: xasm (xa || dotS? src)
        ds9 ((xasm ? ("__ASSEMBLER__=1" . cc-defs t) (cc-defs t)) + filedef src mp + fincs fi)
+       _ (pin filemap 'l mp)
        r (src = "-" ? [1 (slurp in)]
             (uread src @ q (? (two? q) q !vb () (vb src @ h (string? h && [1 h])))))
        _ (two? r || udie 1 "cc: cannot open \(src)")

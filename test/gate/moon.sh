@@ -1033,13 +1033,15 @@ moonrun -fshort-wchar -o "$ho/.sw" "$ho/.sw.c" > /dev/null 2>&1 || fail "-fshort
 "$ho/.sw"; a=$?
 $cc_g -O0 -fshort-wchar -o "$ho/.swg" "$ho/.sw.c" > /dev/null 2>&1 && "$ho/.swg"; b=$?
 [ $a -eq 123 ] && [ $a -eq $b ] || fail "-fshort-wchar (ours $a gcc $b, want 123)"
-# the prefix maps strip the build path from __FILE__ and __BASE_FILE__
+# the prefix maps strip the build path from __FILE__ and __BASE_FILE__, a header's __FILE__ too
 mkdir -p "$ho/.mpm/sub"
-printf 'const char *fl(void) { return __FILE__; }\nconst char *bf(void) { return __BASE_FILE__; }\n' > "$ho/.mpm/sub/f.c"
+printf 'static const char *hf(void) { return __FILE__; }\n' > "$ho/.mpm/sub/h.h"
+printf '#include "h.h"\nconst char *fl(void) { return __FILE__; }\nconst char *bf(void) { return __BASE_FILE__; }\nconst char *hl(void) { return hf(); }\n' > "$ho/.mpm/sub/f.c"
 dir=$(cd "$ho/.mpm" && pwd)
 for fl in -fmacro-prefix-map -ffile-prefix-map; do
   moonrun -c $fl="$dir/=" -o "$ho/.mpm/f.o" "$dir/sub/f.c" > /dev/null 2>&1 || fail "$fl compile"
   strings "$ho/.mpm/f.o" | grep -qx "sub/f.c" || fail "$fl: __FILE__ is not sub/f.c"
+  strings "$ho/.mpm/f.o" | grep -qx "sub/h.h" || fail "$fl: a header's __FILE__ is not sub/h.h"
   strings "$ho/.mpm/f.o" | grep -q "$dir" && fail "$fl: the build path reached the object"
 done
 # -ffixed-x18: never allocated on a64, refused elsewhere

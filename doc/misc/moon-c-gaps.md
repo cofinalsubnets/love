@@ -30,9 +30,6 @@ about the C library, not the compiler.
 
 What stands between here and freestanding C11:
 
-- **`#line`'s file operand** is parsed and dropped: `#line 700 "generated.y"` reports line 700
-  of the real path, where gcc says `generated.y`. `__FILE__` is one name per TU (cpp shares one
-  macro table across includes), so this wants that lifted first.
 - **the diagnostic obligation** — the "accepted in silence" section below.
 - **`_Atomic`**: `parse error near _Atomic`, both spellings. `__STDC_NO_ATOMICS__` says so.
 
@@ -116,8 +113,6 @@ Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats,
 
 Everything here compiles clean and hands back a value gcc does not.
 
-- **`__FILE__` in a header reads the TU's name** (cpp shares one table across includes), where
-  gcc answers the header's path. Deterministic, but a header's `WARN_ON` string differs.
 - **wide and prefixed literals are compound literals**: inside a function the storage is
   automatic where C says static, so a pointer kept past the frame dangles. At file scope the
   literal is a static object of its own.
