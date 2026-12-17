@@ -9,7 +9,7 @@
 # gates exactly that).
 p_tgt  = t32
 p_be   = t32
-lib_h  = out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h out/lib/love_version.h
+lib_h  = out/lib/egg.h out/lib/love_version.h
 p_hdrs = out/lib/fat.h
 include ../port.mk
 

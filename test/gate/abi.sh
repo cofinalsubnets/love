@@ -1,6 +1,8 @@
 #!/bin/sh
-# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64 or rv64, both ways, by test/cc/abi/gen.l.
-# the peers linked by theirs (glibc) and one set by ours (moonlibc); objects call f*, ck and keep only.
+# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64, rv64, t32a, rv32 or mips, both ways,
+# by test/cc/abi/gen.l. on the first four the peers link by theirs (glibc) and one set by ours (moonlibc); t32a, rv32
+# and mips have no glibc here, so every pairing links by ours, the peers' objects alone theirs, and mips has no gcc.
+# objects call f*, ck and keep only.
 # every binary is linked first and run as one batch: here, rv64 under qemu, a64 on an a64 host, else qemu (a64run.sh).
 # what mooncc is known to do otherwise is TARGET.expect, held line for line: a new one or a lost one is red.
 # usage: abi.sh OUTDIR LOVE TARGET [N] [SEED]
@@ -17,12 +19,18 @@ case $t in
   i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" run= ;;
   a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="$cl --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" run= ;;
   rv64) name=test_abi_rv64 gcc=riscv64-linux-gnu-gcc clang="$cl --target=riscv64-linux-gnu --sysroot=/usr/riscv64-linux-gnu" ld="riscv64-linux-gnu-gcc -no-pie" nm=riscv64-linux-gnu-nm tf="-t rv64" run="qemu-riscv64 -L /usr/riscv64-linux-gnu" ;;
+  t32a) name=test_abi_t32 gcc="arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -fno-short-enums" clang="$cl --target=armv7a-linux-gnueabihf -mthumb -mfpu=vfpv3-d16" ld=ours nm=llvm-nm tf="-t t32a" run=qemu-arm ;;
+  rv32) name=test_abi_rv32 gcc="riscv64-linux-gnu-gcc -march=rv32imac -mabi=ilp32" clang="$cl --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" ld=ours nm=llvm-nm tf="-t rv32" run=qemu-riscv32 ;;
+  mips) name=test_abi_mips gcc= clang="$cl --target=mips-linux-gnu -mips32r2 -msoft-float -mno-abicalls -fno-pic" ld=ours nm=llvm-nm tf="-t mips" run="qemu-mips -cpu 24Kc" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac
 for c in ${gcc%% *} $nm ${run%% *}; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
 [ -x "$cl" ] || { echo "FAIL $name: no clang at $cl -- build it with src/tools/llvm.sh abi"; exit 1; }
 [ "`$cl --version | head -n1`" = "clang version $cv" ] || { echo "FAIL $name: $cl is not clang $cv"; exit 1; }
 [ "`uname -m`" = x86_64 ] || gate_skip "$name: not an x64 box, skipped"
+# the peers: gcc a witness where the box has one, clang the judge
+ps="gcc clang"; [ -n "$gcc" ] || ps=clang
+ref=${ps%% *}
 if [ $t = a64 ]; then
   . test/gate/a64run.sh
   a64_how "$m"
@@ -32,11 +40,19 @@ rm -rf "$d"; mkdir -p "$d/b" "$d/res"; d=`cd "$d" && pwd`
 echo "ABI $d${a64_via:+ (run by $a64_via)}"
 fl="-w -Wno-psabi -O2 -fno-pie -fno-stack-protector"
 # our link takes no relaxation and no unwind table's add/sub pairs
-[ $t = rv64 ] && fl="$fl -mno-relax -fno-asynchronous-unwind-tables -fno-unwind-tables"
+case $t in rv64|rv32) fl="$fl -mno-relax -fno-asynchronous-unwind-tables -fno-unwind-tables" ;; esac
 die() { echo "FAIL $name: $*"; exit 1; }
 # a peer needs its target's libc
 echo 'int main(void) { return 0; }' > $d/probe.c
-$gcc -c $d/probe.c -o $d/probe.o 2>/dev/null && $ld $d/probe.o -o $d/probe 2>/dev/null || gate_skip "$name: $ld links nothing, skipped"
+if [ "$ld" = ours ]; then
+  # every link is ours, mooncc's linker and moonlibc
+  ld="$m mooncc -rt $rtd $tf"
+  $ld $d/probe.c -o $d/probe 2>/dev/null || die "our link of a probe"
+  ours=1
+else
+  $gcc -c $d/probe.c -o $d/probe.o 2>/dev/null && $ld $d/probe.o -o $d/probe 2>/dev/null || gate_skip "$name: $ld links nothing, skipped"
+  ours=
+fi
 pc() { [ $1 = gcc ] && echo "$gcc" || echo "$clang"; }
 peer() { `pc $1` $fl -c "$2.c" -o "$2.$1.o" || die "$1 $2"; }
 moon() { "$m" mooncc $tf -c "$1.c" -o "$1.moon.o" 2> "$1.err"; }
@@ -47,7 +63,12 @@ cnt() { /usr/bin/grep -c '^static void t' "$d/$1-caller.c"; }
 # bin NAME LINK..: a binary for the batch. pair GROUP CALLER CALLEE: one group's calls, NAME GROUP.CALLER.CALLEE
 jobs=
 bin() { j=$1; shift; "$@" -o $d/b/$j 2>/dev/null || die "link $j"; jobs="$jobs $j"; }
-pair() { bin $1.$2.$3 $ld -Wl,--defsym=run=run_$1,--defsym=ncalls=$((2*`cnt $1`)) $d/report.o $d/$1-caller.$2.o $d/$1-callee.$3.o; }
+# ours has no --defsym: a group's report object names its run and count
+rep() { [ -f $d/report.$1.o ] || "$m" mooncc $tf "-DRUN=run_$1" "-DNCK=$((2*`cnt $1`))" -c $d/report.c -o $d/report.$1.o || die "report for $1"; }
+pair() {
+  if [ -n "$ours" ]; then rep $1; bin $1.$2.$3 $ld $d/report.$1.o $d/$1-caller.$2.o $d/$1-callee.$3.o
+  else bin $1.$2.$3 $ld -Wl,--defsym=run=run_$1,--defsym=ncalls=$((2*`cnt $1`)) $d/report.o $d/$1-caller.$2.o $d/$1-callee.$3.o; fi
+}
 runall() {
   if [ $t = a64 ]; then
     a64_jobs $d/a64
@@ -63,17 +84,18 @@ said() { head -5 $d/res/$1.out; }
 
 cp $src/report.c "$d" || die copy
 "$m" $src/gen.l $t $src/$t.expect $seed $n "$d" || die gen.l
-$gcc -w -O1 -fno-pie -c $d/report.c -o $d/report.o || die report
+[ -n "$ours" ] || $gcc -w -O1 -fno-pie -c $d/report.c -o $d/report.o || die report
 for g in fix va; do
   for s in caller callee; do
     f=$d/$g-$s
     moon $f || { cat $f.err; die "mooncc $f"; }
-    peer gcc $f; peer clang $f
+    for p in $ps; do peer $p $f; done
     c=`calls $f.moon.o`; [ -z "$c" ] || die "$f calls $c"
   done
-  for p in gcc clang; do for w in "moon $p" "$p moon" "$p $p" "moon moon"; do pair $g $w; done; done
-  pair $g gcc clang
+  for p in $ps; do for w in "moon $p" "$p moon" "$p $p" "moon moon"; do pair $g $w; done; done
+  [ "$ps" = clang ] || pair $g gcc clang
   # the same set by our linker and libc: a64's and rv64's binary128 helpers are moonlibc's, elsewhere gcc's runtime
+  [ -n "$ours" ] && continue
   rt=`$gcc -print-libgcc-file-name`; case $t in a64|rv64) rt= ;; esac
   ( cd "$d" && "$m" mooncc -rt "$rtd" $tf "-DRUN=run_$g" "-DNCK=$((2*`cnt $g`))" report.c $g-caller.moon.o $g-callee.gcc.o $rt -o b/$g.ours ) || die "our link of $g"
   jobs="$jobs $g.ours"
@@ -92,6 +114,9 @@ if [ $t = x64 ]; then
 fi
 
 # what a signature cannot see: saved registers, alignment, al, va_list handed over, callbacks, setjmp
+seams=
+case $t in x64|i386|a64|rv64) seams=1 ;; esac
+[ -z "$seams" ] || {
 cp $src/seam-m.c $src/seam-p.c $d
 moon $d/seam-m || { cat $d/seam-m.err; die seam-m; }
 c=`$nm -u $d/seam-m.moon.o | awk '{print $2}' | /usr/bin/grep -vE '^(p_|__moon_(no)?fp$)'`; [ -z "$c" ] || die "seam calls $c"
@@ -103,6 +128,7 @@ for p in gcc clang; do
     bin seam.$p.$w $ld $d/seam-$h.$p.o $d/seam-m.$w.o
   done
 done
+}
 
 # what compiles of a group: KIND TAG lines for refusals, else its pairings join the batch
 built=
@@ -116,7 +142,7 @@ build() {
     10) /usr/bin/grep -q "$t: no " $f-caller.err && echo "$3pass $2" || echo "other $1 `tail -n1 $f-caller.err`"; return ;;
     *) echo "other $1 $a$b `cat $f-caller.err $f-callee.err | tail -n1`"; return ;;
   esac
-  for p in gcc clang; do
+  for p in $ps; do
     peer $p $f-caller; peer $p $f-callee
     pair $1 $p $p; pair $1 moon $p; pair $1 $p moon
   done
@@ -126,12 +152,12 @@ build() {
 # judge GROUP KIND TAG: with which peers it is right both ways
 judge() {
   local r= p
-  for p in gcc clang; do
+  for p in $ps; do
     ok $1.$p.$p || die "control: $p with itself on $1"
     ok $1.moon.$p && ok $1.$p.moon && r="$r $p"
   done
   ok $1.moon.moon || echo "self $1"
-  case "$r" in '') echo "${3-}wrong $2" ;; ' gcc clang') echo "${3-}right $2" ;; *) echo "${3-}split $2$r" ;; esac
+  case "$r" in '') echo "${3-}wrong $2" ;; " $ps") echo "${3-}right $2" ;; *) echo "${3-}split $2$r" ;; esac
 }
 : > $d/seen
 for k in `cat $d/refuse`; do build vax_$k $k va >> $d/seen; done
@@ -147,22 +173,22 @@ extern const ul lay[];
 int main(void) { for (int i = 0; i < (int)(sizeof lays / sizeof *lays); i++) printf("%s|%ld\n", lays[i], (long)lay[i]); }
 X
 moon $d/layout || { cat $d/layout.err; die layout; }
-peer gcc $d/layout; peer clang $d/layout
-$gcc -w -c $d/lay.c -o $d/lay.o || die lay.c
-for c in moon gcc clang; do bin lay.$c $ld $d/lay.o $d/layout.$c.o; done
+for p in $ps; do peer $p $d/layout; done
+if [ -n "$ours" ]; then "$m" mooncc $tf -c $d/lay.c -o $d/lay.o; else $gcc -w -c $d/lay.c -o $d/lay.o; fi || die lay.c
+for c in moon $ps; do bin lay.$c $ld $d/lay.o $d/layout.$c.o; done
 
 runall
 
 bad=0
 for g in fix va; do
-  for p in gcc clang; do
+  for p in $ps; do
     for w in "moon $p" "$p moon" "$p $p" "moon moon"; do
       j=$g.`echo $w | tr ' ' .`
       ok $j || { bad=1; echo "FAIL $name: $g, caller and callee $w"; said $j; }
     done
   done
-  ok $g.gcc.clang || die "control: gcc and clang differ on $g"
-  ok $g.ours || { bad=1; echo "FAIL $name: $g by our linker"; said $g.ours; }
+  [ "$ps" = clang ] || ok $g.gcc.clang || die "control: gcc and clang differ on $g"
+  [ -n "$ours" ] || ok $g.ours || { bad=1; echo "FAIL $name: $g by our linker"; said $g.ours; }
 done
 if [ $t = x64 ]; then
   ok ms.clang.clang || die "control: clang with itself on ms"
@@ -171,13 +197,13 @@ if [ $t = x64 ]; then
     ok $j || { bad=1; echo "FAIL $name: ms, caller and callee $w"; said $j; }
   done
 fi
-for p in gcc clang; do
+[ -z "$seams" ] || for p in gcc clang; do
   for w in moon $p; do ok seam.$p.$w || { bad=1; echo "FAIL $name: seam, $w under $p"; said seam.$p.$w; }; done
 done
 for x in $built; do judge `echo $x | tr ':' ' '`; done >> $d/seen
-for c in moon gcc clang; do ok lay.$c || die "layout $c"; done
-cmp -s $d/res/lay.gcc.out $d/res/lay.clang.out || die "control: gcc and clang lay differently"
-paste -d'|' $d/res/lay.moon.out $d/res/lay.gcc.out | awk -F'|' '$2 != $4 {print "layout " $1 " " $2 " " $4}' >> $d/seen
+for c in moon $ps; do ok lay.$c || die "layout $c"; done
+[ "$ps" = clang ] || cmp -s $d/res/lay.gcc.out $d/res/lay.clang.out || die "control: gcc and clang lay differently"
+paste -d'|' $d/res/lay.moon.out $d/res/lay.$ref.out | awk -F'|' '$2 != $4 {print "layout " $1 " " $2 " " $4}' >> $d/seen
 
 sort $d/seen > $d/seen.s
 /usr/bin/grep -v '^#' $src/$t.expect | sort > $d/want.s

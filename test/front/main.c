@@ -39,6 +39,7 @@
 // harness kills it. That makes this frontend a deadlock detector as well as a
 // fault injector, which is most of its value on the rungs after this one.
 #include "love.h"
+#include "egg.h"                                    // the egg, plain: lcat's egg door
 #include "../../src/love/audio/hornring.h"
 
 #include <stdio.h>
@@ -460,18 +461,10 @@ int main(int argc, char const **argv) {
   // src/love/audio/horn.c's rows ride the section, not the table above, so without this the horn is
   // in the binary and off the book.
   g = defn(g, __start_love_nifs, __stop_love_nifs - __start_love_nifs);
-  g = egg(g,
-#include "egg.h"
-    ,
-#include "prel.h"
-    " "
-#include "ev.h"
-    ,
-#include "post.h"
-    );
-  g = evals_(g, "(borrow 'cli)");
+  g = evals_(push(g, 1, word(&egg)));
+  g = evals_(strof(g, "(borrow 'cli)"));
   g = love_open(g);                   // the session layer: one load, one layer
-  for (int i = 1; i < argc && ok(g); i++) g = evals_(g, slurp(argv[i]));
+  for (int i = 1; i < argc && ok(g); i++) g = evals_(strof(g, slurp(argv[i])));
   if (code_of(g) == status_scare) scare_face(g);    // the honest face: ";; a b"
   fflush(stdout);
   return fin(g); }

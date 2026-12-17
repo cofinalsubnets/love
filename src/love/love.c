@@ -217,7 +217,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
    {"in", {.x = (word) &love_stdin}, 0},
    {"out", {.x = (word) &love_stdout}, 0},
    {"err", {.x = (word) &love_stderr}, 0},
-   // the doors prel builds tap and jug from; mopped at birth (egg.l)
+   // the doors prel builds tap and jug from; mopped at birth (post.l's mop)
    {"ci-vt", {.x = (word) &ci_vt}, 0},
    {"to-vt", {.x = (word) &to_vt}, 0},
    // this build's fixnum bounds, which differ by word width
@@ -1053,15 +1053,6 @@ op11(lvm_lib, g->lib)
 struct g *love_open(struct g *g) {
  if (!ok(g = map_new(g))) return g;
  g = gxr(push(g, 1, g->stack));                      // (layer . chain)
- if (!ok(g)) return g;
- g->stack = *g->sp;
- return pop(g, 1); }
-// drop the link just below the head: the inverse of one `borrow`
-struct g *shelve(struct g *g) {
- if (!ok(g)) return g;
- word bk = g->stack;
- if (!chainp(B(bk))) return g;
- g = gxl(push(g, 2, A(bk), B(B(bk))));              // (head . below-the-neighbour)
  if (!ok(g)) return g;
  g->stack = *g->sp;
  return pop(g, 1); }

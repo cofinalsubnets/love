@@ -3,6 +3,7 @@
 // dithers under the console
 // mooncc -t t32sp on device (f64 softens to __aeabi_*); the SDK is behind pdglue.c
 #include "../love.h"
+#include "egg.h"                                    // the egg, plain: lcat's egg door
 #include "quay.h"
 #include "pdglue.h"
 
@@ -145,7 +146,7 @@ static int k_update(void *_) {
   if (!K.dead) {
     cb_cur(kcb, 0, 0);
     cb_fill(kcb, 0);
-    K.g = evals_(K.g, "(pd-frame ())");
+    K.g = evals_(strof(K.g, "(pd-frame ())"));
     if (!ok(K.g)) {
       // the screen freezes on the condition until a reset
       if (code_of(K.g) == status_scare) scare_face(K.g);
@@ -211,18 +212,10 @@ void love_init(void) {
     pdg_log("love: woke -- stones up");
     if (ok(K.g)) pdg_set_update(k_update);
     return; }
-  K.g = egg(g,
-#include "egg.h"
-    ,
-#include "prel.h"
-    " "
-#include "ev.h"
-    ,
-#include "post.h"
-    );
-  K.g = evals_(K.g,
+  K.g = evals_(push(g, 1, word(&egg)));
+  K.g = evals_(strof(K.g,
 #include "stones.h"
-    " 0");
+    " 0"));
   // the crank's evals defglob in the session, never in the base
   K.g = love_open(K.g);
   pdg_log(ok(K.g) ? "love: boot eval ok" : "love: boot eval FAILED");

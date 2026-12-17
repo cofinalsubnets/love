@@ -2658,3 +2658,56 @@
      (as \ (two? as ? (cli-rail ("love" . as)) (shell 0)))
      [('exec . (as \ (two? as && (<as = "bake" || <as = "wake"))))]))
 ) ; module cli
+
+; the glaze's forms, where the build has any, unless LOVE_NO_GLAZE or on a kernel (kmain lays
+; kwoke): a start that never loads it, as an unglazed arch's, lays an image a core that cannot
+; enter the natives will wake. then its borrow of holo, the book layer under the head, goes
+(: (glaze-in fs)
+   (two? fs && !(getenv "LOVE_NO_GLAZE") && !(elem 'kwoke (keys book)) ?
+      (: _ (each fs (f \ ev 'ev f))      ; ev read late: the glaze rebinds it
+         s (stack ())
+         (two? >s ? (setstack (<s . >>s))))))
+
+; the internals join the guts module now, for the glaze to cite. (mop ()) then takes them off
+; the book, and guts keeps only `kept`: compiled code holds its own references. LOVE_NO_MOP
+; keeps them all; the boot's own words go regardless
+(: mop
+   (: m '(cellread seal-hook stack setstack lib enter leave gv trim peek poke pick place seek stem span
+          dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx cres csrc cbm cbname cbkind cbout apx iop letc ev-lower ev-run g2sw jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
+      n (filter (k \ nom? k && ("lvm_" = snip (string k) 0 4)) (keys book))
+      miss (mint 0)                     ; a roster name that never bound answers this, and is skipped
+      F (lib () 'guts @ e (tablet? e ? e {}))      ; C may have bound rows there at boot: join them
+      (fill k) (peep book k miss @ v (v != miss ? (pin F k v)))
+      _ (each m fill)
+      _ (each n fill)
+      _ (pin (lib ()) 'guts F)
+      kept '(peepw pinw peepv pinv pinf pind peepd threadir aall aany par-width par-cpus)
+      ; a book name goes only while it is still the one moved: a later file may bind its own
+      (off k) (peep F k miss @ v (v != miss && (v == peep book k miss) ? (pull book k k)))
+      (_ \ (: _ (each '(mop glaze-in) (k \ pull book k 0))
+              _ (peep book 'getenv (_ \ ()) "LOVE_NO_MOP" ? ()   ; a love with no getenv, as the boards, mops
+                   (: _ (each m off)
+                      _ (each n off)
+                      _ (each (filter (k \ !(elem k kept)) (keys F)) (k \ pull F k k))
+                      ; raw code addresses: natives read them through g->reach
+                      (each '(calloutdrive calloutresume) (k \ pull book k k))))
+              ; a start with a command line runs it as a woken image does, with no book
+              (elem 'cmdline (keys book) ? (pull book 'book 0))))))
+
+; ev's kind table again, show bound now. love0's first pass runs post with no ev, so none to fill
+(peep book 'cpkindfill () @ f (lit? f ? (f 0)))
+
+; the spawn doors, where the book has spawn: each spawn word through a table a host may repin
+; (kposix.l, tasks.l)
+(lit? (peep book 'spawn 0) ?
+   (ev '(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait
+           tether0 tether  still0 still
+           seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)
+                         _ (pin t 2 spawnmap0) _ (pin t 3 wait0)
+                         _ (pin t 4 tether0) _ (pin t 5 still0) t)
+           (spawn argv) (peep seat-doors 0 0 argv)
+           (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)
+           (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)
+           (wait p) (peep seat-doors 3 0 p)
+           (tether argv) (peep seat-doors 4 0 argv)
+           (still p sig) (peep seat-doors 5 0 p sig))))

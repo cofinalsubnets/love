@@ -36,7 +36,8 @@
 //                                escapes (mitty/limn.l's row), the pen threaded in and out,
 //                                stopping at a picture's tile; a tail of 4+ plain blanks is ECH
 //   (fontrow f cp r)     -> n    row r of cp's glyph in font f (as font.l lays it), the
-//                                leftmost pixel bit 15; () for no font or no cp
+//                                leftmost pixel bit 15; () for no font or no cp. font ()
+//                                the built-in 8x16, a cp off its page its block
 //   misuse answers () throughout
 #include "love.h"
 #include "quay.c"
@@ -265,6 +266,12 @@ static lvm(lvm_dye) {
 static lvm(lvm_fontrow) {
  word f = Sp[0], out = ZeroPoint;
  struct str *s = 0;
+ if (f == ZeroPoint && (Sp[1] & 1) && (Sp[2] & 1)) {
+  intptr_t cp = getcharm(Sp[1]), r = getcharm(Sp[2]);
+  int k = cp < 0 ? -1 : cp < 0x80 ? (int) cp : cb_437x((uint32_t) cp);
+  if (cp >= 0 && r >= 0 && r < 16) out = putcharm((uintptr_t) cleat_8x16[k < 0 ? 0xfe : k][r] << 8);
+  Sp[2] = out;
+  Sp += 2; Ip += 1; love_musttail return Continue(); }
  if (!(f & 1) && strp(f)) s = str(f);
  else if (caskp(f)) s = cask(f)->str;
  if (s && (Sp[1] & 1) && (Sp[2] & 1) && cb_font_ok((uint8_t const*) s->bytes, s->len)) {

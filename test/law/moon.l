@@ -827,6 +827,14 @@
       ((cobx "__attribute__((section(\"love_nifs\"))) static long n = 1; int main() { return 0; }" 8) = ())
       ((cobx "__attribute__((section(\".love.image\"))) static long i = 1; int main() { return 0; }" 8) = ())))
 
+; --- a const object with an initializer is a .rodata candidate wherever `const` sits in its
+; specifiers: before the type, after a typedef name, or after a tag head and its body ---
+(: (consts src) (cparse <>(clex src) @ r (okv? r ? (sort (keys (r 12))) 'bad))
+   (test
+      ((consts "struct s { long a; }; const struct s a = { 1 }; struct s const b = { 2 }; int main() { return 0; }") = ["a" "b"])
+      ((consts "struct { long a; } const t = { 1 }; union u { long a; } const v = { 2 }; int main() { return 0; }") = ["t" "v"])
+      ((consts "enum e { X }; enum e const k = X; struct s { long a; } const *p = 0; int main() { return 0; }") = ["k"])))
+
 ; --- the preprocessor. pps runs cpp (no includes) and joins the tokens' spellings. ---
 (: (spell1 t) (<t @ k
                (? (k = 'str) ("\"" + (<>t + "\""))

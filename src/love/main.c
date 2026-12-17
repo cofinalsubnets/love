@@ -1,5 +1,10 @@
 #define _GNU_SOURCE     // sigaltstack, SA_ONSTACK, MAP_ANONYMOUS
 #include "love.h"
+// the glaze exists here and this vm can call it: it emits the tail-threaded lvm ABI, which a
+// trampoline build lacks. baked.h reads it too
+#if (defined(__x86_64__) || defined(__aarch64__) || defined(__riscv) || (defined(__arm__) && defined(__unix__))) && tco
+#define LvGlazed 1
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -294,25 +299,32 @@ static struct g *env_budget(struct g *g) {
 // LOVE_NO_GLAZE: a pure-interpreter session, never the artifact. an egg boot under it never
 // loads the glaze, so this finds no module there and what it bakes carries no native
 #ifdef LvGlazed
-static char const glaze_off[] = "((cite 'glaze) ? (ev '(: ev (cite 'glaze 'base-ev) natjit ())) 0)";
+static LvText(glaze_off, "((cite 'glaze) ? (ev '(: ev (cite 'glaze 'base-ev) natjit ())) 0)");
 #else
-static char const glaze_off[] = "";
+static LvText(glaze_off, "");
 #endif
+static LvText(forks_on, "(pin (cite 'posix) 'forks 1)");
+static LvText(cli_repl, "((cite 'cli 'cli-line) cmdline 1)");
+static LvText(cli_run, "((cite 'cli 'cli-line) cmdline 0)");
 
 // the session tail of both the egg boot and the image wake, love0's too; the rest is post.l's cli-line
 static struct g *run_program(struct g *g, bool replp) {
   if (replp) (void) raw_mode(1);
-  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(g, "(pin (cite 'posix) 'forks 1)");
+  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(push(g, 1, word(&forks_on)));
   g = love_open(g);
   char const *ng = getenv("LOVE_NO_GLAZE");
-  if (ng && *ng) g = evals_(g, glaze_off);
-  return evals(g, replp ? "((cite 'cli 'cli-line) cmdline 1)" : "((cite 'cli 'cli-line) cmdline 0)"); }
+  if (ng && *ng) g = evals_(push(g, 1, word(&glaze_off)));
+  return evals(push(g, 1, word(replp ? &cli_repl : &cli_run))); }
 
 #ifdef Love0
-// love0's boot is inle/boot.c
+// love0's boot is main0.c
 struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load, char const *bake_out,
                struct image_opt const *bake_opt);
 #else
+// the baked source, laid by src/tools/lcat.l: the module registry, every build taking all of it
+// (`cite` of an unregistered module answers (), silently), and egg, deflated: only a cold start
+// reads it
+#include "baked.h"
 #ifdef LvBakeSrc
 #include "archive/srctree.h"
 static char const src_distlist[] =
@@ -424,21 +436,16 @@ static unsigned char const *bsrc_file(char const *p, uintptr_t *n) {
 #define bake_roster(argc, argv) false
 #endif
 
-// read-eval a bake's cat: a raise ends the bake. the path is a value, never spliced. q is closed
-// or its finalizer bakes an fd in; bake-load is rebound to () or the path bakes in
+// read-eval a bake's cat: a raise ends the bake. the path is an argument, never spliced or
+// bound; q is closed or its finalizer bakes an fd in
+static LvText(bake_run,
+  "(\\ p (: open (cite 'posix 'open) close (cite 'posix 'close)"    // the fs doors are a module's
+  "         q (open p \"r\")"
+  "  (? q (: _ (load q) (close q))"
+  "       (: _ (say err (\"love: bake: cannot open \" + p)) _ (put err 10) (quit 1)))))");
+static LvText(bake_pulls, "(: _ (pull book 'bake-calls 0) (pull book 'book 0))");
 static struct g *bake_eval_file(struct g *g, char const *path) {
-  uintptr_t xn = strlen(path);
-  if (!ok(g = str0(g, xn))) return g;
-  if (xn) memcpy(txt(g->sp[0]), path, xn);
-  g = defv(g, "bake-load");
-  if (!ok(g)) return g;
-  g->sp++;
-  g = evals_(g,
-    "(: open (cite 'posix 'open) close (cite 'posix 'close)"    // the fs doors are a module's
-    "   q (open bake-load \"r\")"
-    " (? q (: _ (load q) (close q))"
-    "      (: _ (say err (\"love: bake: cannot open \" + bake-load)) _ (put err 10) (quit 1))))");
-  return ok(g) ? evals_(g, "(: bake-load ())") : g; }
+  return pop(apply(evals(push(strof(g, path), 1, word(&bake_run)))), 1); }
 
 // a bake's profile, mode 0 plain: the heap laid by the carried hot.prof's ranges, the glaze kept
 // to the leaves hot.calls counted 2 ** 10 times or more. 1 (--profile calls) lays the counting image,
@@ -486,79 +493,9 @@ static int bake_prof_open(struct bake_prof *b) {
   if (cf) love_realloc(cf, 0);
   return 1; }
 
-// the baked source, deflated by src/tools/lcat.l into one header: the egg's texts and the
-// glaze. only a love with no image to wake reads them; not love0, which lays the header
-// every build takes the whole registry: `cite` of an unregistered module answers (), silently
-#include "baked.h"
-
-// a blob to a NUL-terminated buffer off the heap, so a collect can't move it; NULL on refusal
-static char *cat_open(struct g *g, unsigned char const *z, uintptr_t zn, uintptr_t raw) {
-  char *t = love_realloc(NULL, raw + 1);
-  if (!t) return NULL;
-  if (inflate_raw(z, zn, (unsigned char*) t, raw) != (intptr_t) raw)
-    return love_realloc(t, 0), NULL;
-  return t[raw] = 0, t; }
-#define CatOpen(g, nm) cat_open((g), nm, sizeof nm - 1, nm##_raw)
-
-static struct g *cat_eval(struct g *g, unsigned char const *z, uintptr_t zn, uintptr_t raw) {
-  char *t = cat_open(g, z, zn, raw);
-  if (!t) return g;
-  g = evals_(g, t);
-  return love_realloc(t, 0), g; }
-#define CatEval(g, nm) cat_eval((g), nm, sizeof nm - 1, nm##_raw)
-
-// the egg wants its three texts at once; post carries the arch's holo
-struct g *cats_egg(struct g *g) {
-  char *e = CatOpen(g, cat_egg_z), *r = CatOpen(g, cat_prel_z), *o = CatOpen(g, cat_post_z);
-  if (e && r && o) g = egg(g, e, r, o);             // prel carries ev's half spliced after its own
-  love_realloc(e, 0), love_realloc(r, 0), love_realloc(o, 0);
-  return g; }
-
-#ifdef LvGlazed
-// 138 KB of text that only a `love bake` reads, for 41 KB of .rodata
-struct g *cats_glaze(struct g *g) { return CatEval(g, src_glaze_z); }
-#else
-struct g *cats_glaze(struct g *g) { return g; }
-#endif
-
-// FIXME too much code in string literals
 static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake_load,
                        char const *bake_out, struct image_opt const *bake_opt) {
-  // LOVE_NO_MOP keeps the internal names (egg.l)
-  char const *nm = getenv("LOVE_NO_MOP");
-  if (nm && *nm) g = evals_(g, "(: nomop 1)");
-  g = evals_(g, "(: latemop 1)");                   // the egg leaves its mop here, run past the glaze
-  g = cats_egg(g);                                    // prel then ev's half, post and the arch's holo
-  // LOVE_NO_GLAZE: an egg that never loads the glaze, as an unglazed arch's, for an image a
-  // core that cannot enter the natives will wake (a cortex-m has no a32 state for the arm stub)
-  char const *ng = getenv("LOVE_NO_GLAZE");
-  if (!(ng && *ng)) {
-   g = cats_glaze(g);                                    // a no-op on an unglazed arch
-#ifdef LvGlazed
-   g = shelve(g);                                   // glaze.l's own borrow of holo
-#endif
-  }
-  g = evals_(g, "(latemop ())");                    // the egg's mop
-
-  g = evals_(g,
-    "(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait"
-    "   tether0 tether  still0 still"
-    "   seat-doors (: t (tablet 6) _ (pin t 0 spawn0) _ (pin t 1 spawnio0)"
-    "                 _ (pin t 2 spawnmap0) _ (pin t 3 wait0)"
-    "                 _ (pin t 4 tether0) _ (pin t 5 still0) t)"
-    "   (spawn argv) (peep seat-doors 0 0 argv)"
-    "   (spawnio argv i o e cl pg fg) (peep seat-doors 1 0 argv i o e cl pg fg)"
-    "   (spawnmap argv fdm cl pg fg) (peep seat-doors 2 0 argv fdm cl pg fg)"
-    "   (wait p) (peep seat-doors 3 0 p)"
-    "   (tether argv) (peep seat-doors 4 0 argv)"
-    "   (still p sig) (peep seat-doors 5 0 p sig))");
-
-  // FIXME why pull from book here? that's mop's job
-  // a bake pulls book past the crew, and bake-calls with it: the glaze's while the crew bakes
-  g = evals_(g, bake
-    ? "(: _ (pull book 'nif 0) (pull book 'nifx 0))"
-    : "(: _ (pull book 'nif 0) _ (pull book 'nifx 0) (pull book 'book 0))");
-
+  g = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);
   if (bake) {                                            // snapshot the post-warm heap, then exit
     // the crew is never aboard: -l names it, else the carried source's roster
     char cat[4096 + 40];                               // a path, and ".bakecat.<pid>.l"
@@ -567,7 +504,7 @@ static struct g *boot(struct g *g, bool argp, char const *bake, char const *bake
       int ok = ok(g = bake_eval_file(g, bake_load));
       if (bake_load == cat) unlink(cat);
       if (!ok) return g; }
-    if (!ok(g = evals_(g, "(: _ (pull book 'bake-calls 0) (pull book 'book 0))"))) return g;
+    if (!ok(g = evals_(push(g, 1, word(&bake_pulls))))) return g;
     int rc = *bake ? (int) core_of(g = image_dump(g, bake, bake_opt))->b : image_bake(g, bake_out, 0, bake_opt);
     if (rc) fprintf(stderr, "love: bake failed (rc=%d)\n", rc);
     exit(rc ? 1 : 0); }

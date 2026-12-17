@@ -159,13 +159,11 @@
  ('(\ (tuple 1 2)) = rdr "'@(1 2)")                 ; sigil over sigil still stacks
  ('torn = rdr "@["))
 
-; --- the operator bytes are the table's: each byte of a row's all-punct name. a grip moves
-; them, and the grammar's own bytes stay its own whatever the table spells ---
+; --- the operator bytes are the reader's own: every punct byte the grammar does not claim but
+; _ and `. a grip moves the table, never them ---
 (test
  ("!#$%&*+-./:<=>?@\\^|~" = string (filter op-byte? (jot 256)))
- (: b (nom "`") w (grip 0 b tally) r (rdr "`x") s (op-byte? 96)
-    (grip 0 b w, s && r = ['mono [b 'x]] && !(op-byte? 96) && nom "`x" = rdr "`x"))
- (: w (grip 0 '# ()) r (rdr "#x") s (op-byte? 35)
-    (grip 0 '# w, !s && r = nom "#x" && op-byte? 35 && '(mono (# x)) = rdr "#x"))
- (: b (nom "(") w (grip 0 b tally) r (rdr "(x)") s (op-byte? 40)
-    (grip 0 b w, s && r = '(x))))
+ (: b (nom "`") w (grip 0 b tally) r (rdr "`x")
+    (grip 0 b w, !(op-byte? 96) && nom "`x" = r))
+ (: w (grip 0 '# ()) r (rdr "#x")
+    (grip 0 '# w, op-byte? 35 && '(mono (# x)) = r)))

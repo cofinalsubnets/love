@@ -324,7 +324,6 @@ enum hook {
  hook_cats,      // cats over a list no fast lane takes (prel's foldr of +)
  hook_obin,      // an object tray's cells no C lane takes: a tray, a coin, a twin (prel's)
  hook_opfixp,    // the factor pass over a macro's (expansion . operands), the operands kept whole
- hook_opc,       // the reader's operator bytes: a 256-byte text, nonzero where the operator table's names spell
  hook_inport,    // not lisp: the buffered stdin port, once taken; rides no image
  hook_n };
 
@@ -615,24 +614,19 @@ void love_sleep(uintptr_t ticks); // at most ticks (0 forever), no input wakeup;
 static love_inline void *love_realloc(void *p, size_t n) { return n ? realloc(p, n) : (free(p), NULL); }
 
 // --- the runtime's entry ---
-// egg applies boot/egg.l to the corpus: the compiler by c0, then the corpus through itself as `ev`
 struct g
  *ini(void),
- *evals(struct g*, const char*),      // ..keeping the last form's value at sp[0]
- *evals_(struct g*, const char*),
- *egg(struct g*, char const*, char const*, char const*),  // (egg, corpus, post)
+ *evals(struct g*),                   // the forms of the text on top, the last one's value left there
+ *evals_(struct g*),                  // ..and dropped
+ *apply(struct g*),                             // f on top, x under it: (f x) in their place
  *defn(struct g*, struct def const*, uintptr_t),                // immortal values only
  *defv(struct g*, char const*),                // a live heap value at sp[0], left there
- *love_open(struct g*),      // a fresh writable layer: every session opens with it
- *shelve(struct g*),   // drop the link below the head
- // the baked source main.c and kmain.c warm from (main.c): the egg's texts, then the glaze
- *cats_egg(struct g*),
- *cats_glaze(struct g*);
-// the glaze exists here and this vm can call it: it emits the tail-threaded lvm ABI, which a
-// trampoline build lacks
-#if (defined(__x86_64__) || defined(__aarch64__) || defined(__riscv) || (defined(__arm__) && defined(__unix__))) && tco
-#define LvGlazed 1
-#endif
+ *love_open(struct g*);      // a fresh writable layer: every session opens with it
+// a love string from a C literal, laid as data: LvText(name, "...")
+#define LvText(nm, s) struct str const nm = { lvm_str, sizeof(s) - 1, { s } }
+// every cold start: egg_run applied to the egg, deflated (egg.l, laid by lcat or love0's gzip):
+// inflated, read and run (io.c)
+extern struct str const egg, egg_run;
 enum status fin(struct g*);
 // the stdio-free image codec. a kept absolute must aim inside the binary's own load segments,
 // which one ASLR delta shifts; anything else is refused. a refusal names its first offenders
@@ -1327,22 +1321,14 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 #define yield_stack 16
 // fairness yields between parked sweeps: a sweep is a syscall, a yield is not
 #define sweep_interval 16
+// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
+enum { GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+// another task on the run ring, or one parked
+#define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
 // as a server with every client blocked leaves a self-ring
-// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
-enum { GfPeer = 1 << 0,       // another task on the run ring, or one parked
-       GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
-#define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
-// after any change of the run ring or the parked
-static love_inline void peer_set(struct g *g) {
- g->flags = peers(g) ? g->flags | GfPeer : g->flags & ~(uint64_t) GfPeer; }
-#ifdef LvGcCheck
-#define GfPeerCheck(g) (!(g->flags & GfPeer) != !peers(g) ? __builtin_trap() : (void) 0)
-#else
-#define GfPeerCheck(g) ((void) 0)
-#endif
 #define YieldCheck() \
-  if (__builtin_expect((GfPeerCheck(g), g->flags & GfPeer) && ++g->yield_ctr >= yield_interval, 0)) \
+  if (__builtin_expect(peers(g) && ++g->yield_ctr >= yield_interval, 0)) \
     { g->next_wait_fd = -1; g->next_wake_at = 0; love_musttail return Ap(lvm_yield_sw, g); }
 
 // the seam between translation units: anything not named here is static to its file
