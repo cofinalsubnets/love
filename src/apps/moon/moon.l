@@ -2068,7 +2068,7 @@
        _ (f 'rp && !(elem (f 'tgt) '(i386 i386m16)) && udie 2 "cc: -mregparm lays on i386 only")
        _ (elem 'sa4 (f 'xk) && !(elem (f 'tgt) '(i386 i386m16)) && udie 2 "cc: -mstack-alignment=4 lays on i386 only")
        _ (f 'kfp && !(elem (f 'tgt) '(a64 x64 i386)) && udie 2 "cc: -fno-omit-frame-pointer -- mooncc keeps no frame pointer on \(f 'tgt)")
-       _ (f 'senum && (thumb? (f 'tgt) @ a32 (f 'senum = 's ? !a32 a32)) &&
+       _ (f 'senum && (thumb? (f 'tgt) && f 'tgt != 't32a @ a32 (f 'senum = 's ? !a32 a32)) &&
           udie 2 "cc: \((f 'senum = 's ? "-fshort-enums" "-fno-short-enums")) -- an enum's width is the ABI's on \(f 'tgt)")
        _ (f 'cfb && !(elem (f 'tgt) '(x64 i386 i386m16)) && udie 2 "cc: -fcf-protection lays on x86 only")
        _ (f 'pfe && !(elem (f 'tgt) '(x64 i386 a64 rv64 rv32)) && udie 2 "cc: -fpatchable-function-entry -- no nop pad on \(f 'tgt)")

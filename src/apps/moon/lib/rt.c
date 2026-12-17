@@ -827,3 +827,57 @@ void __moon_sd128(uint64_t rl, uint64_t rh, uint64_t lo, uint64_t hi) { dvw(rl, 
 void __moon_sm128(uint64_t rl, uint64_t rh, uint64_t lo, uint64_t hi) { dvw(rl, rh, lo, hi, &lo, 1, 1); }
 void __moon_dv128(uint64_t d, uint64_t x, uint64_t lo, uint64_t hi) { (void) x; dv128(d, lo, hi, &lo, 0); }
 void __moon_rm128(uint64_t d, uint64_t x, uint64_t lo, uint64_t hi) { (void) x; dv128(d, lo, hi, &lo, 1); }
+
+#if defined(__riscv) || defined(__mips__) || defined(__xtensa__)
+/* libgcc's spellings, which gcc's and clang's objects call on riscv, mips and xtensa.
+ * a compare answers its order, an unordered pair the value that makes the question false */
+static int32_t dcmp3(uint64_t a, uint64_t b, int32_t un) { int32_t o = dord(a, b); return o == 2 ? un : o; }
+static int32_t fcmp3(uint32_t a, uint32_t b, int32_t un) {
+ return __aeabi_fcmpun(a, b) ? un : __aeabi_fcmplt(a, b) ? -1 : __aeabi_fcmpgt(a, b); }
+uint64_t __adddf3(uint64_t a, uint64_t b) { return __aeabi_dadd(a, b); }
+uint64_t __subdf3(uint64_t a, uint64_t b) { return __aeabi_dsub(a, b); }
+uint64_t __muldf3(uint64_t a, uint64_t b) { return __aeabi_dmul(a, b); }
+uint64_t __divdf3(uint64_t a, uint64_t b) { return __aeabi_ddiv(a, b); }
+uint64_t __negdf2(uint64_t a) { return a ^ SGNB; }
+int32_t __eqdf2(uint64_t a, uint64_t b) { return dcmp3(a, b, 1); }
+int32_t __nedf2(uint64_t a, uint64_t b) { return dcmp3(a, b, 1); }
+int32_t __ltdf2(uint64_t a, uint64_t b) { return dcmp3(a, b, 1); }
+int32_t __ledf2(uint64_t a, uint64_t b) { return dcmp3(a, b, 1); }
+int32_t __gtdf2(uint64_t a, uint64_t b) { return dcmp3(a, b, -1); }
+int32_t __gedf2(uint64_t a, uint64_t b) { return dcmp3(a, b, -1); }
+int32_t __unorddf2(uint64_t a, uint64_t b) { return dord(a, b) == 2; }
+int32_t __fixdfsi(uint64_t a) { return __aeabi_d2iz(a); }
+uint32_t __fixunsdfsi(uint64_t a) { return __aeabi_d2uiz(a); }
+int64_t __fixdfdi(uint64_t a) { return __aeabi_d2lz(a); }
+uint64_t __fixunsdfdi(uint64_t a) { return __aeabi_d2ulz(a); }
+uint64_t __floatsidf(int32_t i) { return __aeabi_i2d(i); }
+uint64_t __floatunsidf(uint32_t i) { return __aeabi_ui2d(i); }
+uint64_t __floatdidf(int64_t i) { return __aeabi_l2d(i); }
+uint64_t __floatundidf(uint64_t i) { return __aeabi_ul2d(i); }
+uint64_t __extendsfdf2(uint32_t a) { return __aeabi_f2d(a); }
+uint32_t __truncdfsf2(uint64_t a) { return __aeabi_d2f(a); }
+uint32_t __addsf3(uint32_t a, uint32_t b) { return __aeabi_fadd(a, b); }
+uint32_t __subsf3(uint32_t a, uint32_t b) { return __aeabi_fsub(a, b); }
+uint32_t __mulsf3(uint32_t a, uint32_t b) { return __aeabi_fmul(a, b); }
+uint32_t __divsf3(uint32_t a, uint32_t b) { return __aeabi_fdiv(a, b); }
+uint32_t __negsf2(uint32_t a) { return a ^ 0x80000000u; }
+int32_t __eqsf2(uint32_t a, uint32_t b) { return fcmp3(a, b, 1); }
+int32_t __nesf2(uint32_t a, uint32_t b) { return fcmp3(a, b, 1); }
+int32_t __ltsf2(uint32_t a, uint32_t b) { return fcmp3(a, b, 1); }
+int32_t __lesf2(uint32_t a, uint32_t b) { return fcmp3(a, b, 1); }
+int32_t __gtsf2(uint32_t a, uint32_t b) { return fcmp3(a, b, -1); }
+int32_t __gesf2(uint32_t a, uint32_t b) { return fcmp3(a, b, -1); }
+int32_t __unordsf2(uint32_t a, uint32_t b) { return __aeabi_fcmpun(a, b); }
+int32_t __fixsfsi(uint32_t a) { return __aeabi_f2iz(a); }
+uint32_t __fixunssfsi(uint32_t a) { return __aeabi_f2uiz(a); }
+int64_t __fixsfdi(uint32_t a) { return __aeabi_d2lz(__aeabi_f2d(a)); }
+uint64_t __fixunssfdi(uint32_t a) { return __aeabi_d2ulz(__aeabi_f2d(a)); }
+uint32_t __floatsisf(int32_t i) { return __aeabi_i2f(i); }
+uint32_t __floatunsisf(uint32_t i) { return __aeabi_ui2f(i); }
+uint32_t __floatdisf(int64_t i) { return __aeabi_l2f(i); }
+uint32_t __floatundisf(uint64_t i) { return __aeabi_ul2f(i); }
+int64_t __ashldi3(int64_t a, int32_t n) { return __aeabi_llsl(a, n); }
+int64_t __lshrdi3(int64_t a, int32_t n) { return __aeabi_llsr(a, n); }
+int64_t __ashrdi3(int64_t a, int32_t n) { return __aeabi_lasr(a, n); }
+int64_t __muldi3(int64_t a, int64_t b) { return __aeabi_lmul(a, b); }
+#endif

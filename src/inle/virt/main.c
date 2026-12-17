@@ -2,6 +2,7 @@
 // (mkstart.l), our linker (-Ttext at 0x80000000, the ROM's jump). all MMIO: ns16550, CLINT
 // mtime, the sifive test finisher. exit 42 = the laws hold, 98 = a trap
 #include "../../love/love.h"
+#include "egg.h"                                    // the egg, plain: lcat's egg door
 #include "../bput.h"
 
 #ifndef EOF
@@ -111,20 +112,12 @@ int main(void) {
   freelist->len = POOL_BYTES / sizeof(uintptr_t);
   struct g *g = defn(ini(), defs, countof(defs));
   if (ok(g)) g->budget = POOL_BYTES / sizeof(word) / 4;
-  struct g *r = egg(g,
-#include "egg.h"
-    ,
-#include "prel.h"
-    " "
-#include "ev.h"
-    ,
-#include "post.h"
-    );
-  r = evals_(r,
+  struct g *r = evals_(push(g, 1, word(&egg)));
+  r = evals_(strof(r,
     "(: ok "
     SEAT_OK
     "   _ (putc 10) _ (puts \"; the egg hatched -- love on the hart\") _ (putc 10)"
-    "   (vexit (? ok 42 1)))");
+    "   (vexit (? ok 42 1)))"));
   if (code_of(r) == status_scare) scare_face(r);
   fin(r);
   v_exit(2);                                 // fell out of the driver: loud
