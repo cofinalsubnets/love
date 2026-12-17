@@ -44,6 +44,19 @@
    b2 (see r2)
    _ (assert (a2 = 65) (b2 = 66)))
 
+; --- a byte given back to a run is buffered too: the peer parks on an empty run, its wake
+; walk finds nothing, then unchug refills the run with the fd quiet and nothing more written
+(: p5 (pipe 0)
+   r5 (fdopen <p5)
+   pid5 (spawnio ["sh" "-c" "printf A"] 0 >p5 2 [] -1 0)
+   _ (wait pid5)
+   a5 (see r5)                      ; the run is spent
+   t5 (twirl (_ \ (see r5)) ())
+   _ (rest 20)                      ; t5 parks, and a wake walk asks its empty run
+   g5 (unchug r5 1)
+   b5 (catch t5)                    ; hangs if the give-back leaves the parked ring unasked
+   _ (assert (a5 = 65) (g5 = 1) (b5 = 65)))
+
 ; --- a parked peer is not starved by tasks that never block: only the sweep counter
 ; (io.c, sweep_interval) asks after it, and it must fire with a runnable peer. two
 ; compute tasks are needed, so the run ring never runs dry
@@ -59,5 +72,15 @@
    (wait pid3,
     freeze c1, freeze c2,
     assert (got = 90)))
+
+; --- a love pipe is nonblocking, and a child given an end of it blocks on it: past the pipe's
+; 64K a nonblocking write answers EAGAIN, the child quits short, and the count hangs
+(: p6 (pipe 0)
+   r6 (fdopen <p6)
+   pid6 (spawnio ["sh" "-c" "head -c 200000 /dev/zero"] 0 >p6 2 [] -1 0)
+   (cnt k) (k = 200000 ? k (see r6 @ c (c < 0 ? k (cnt (k + 1)))))
+   got6 (cnt 0)
+   (wait pid6,
+    assert (got6 = 200000)))
 
 (puts "parked: ok\n")

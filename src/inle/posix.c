@@ -218,10 +218,19 @@ static void stdin_exact(struct g *g) {
  io_unread(g, i, -(intptr_t) io_pending(g, i));
  if (u) love_stdin.io.ungetc_buf = putcharm(EOF); }
 
+// a pipe end a child gets blocks, as a program expects. the bit is the shared description's,
+// so love's own end goes back to the per-call toggle (fd.c)
+static void fd_block(int fd) {
+ struct stat st;
+ int fl;
+ if (!fstat(fd, &st) && S_ISFIFO(st.st_mode) && (fl = fcntl(fd, F_GETFL)) >= 0 && (fl & O_NONBLOCK))
+  fcntl(fd, F_SETFL, fl & ~O_NONBLOCK); }
+
 // every fd love opens is cloexec; dup2 onto itself keeps the flag, so that case clears it
 static void fd_give(int s, int d) {
  if (s == d) fcntl(d, F_SETFD, 0);
- else dup2(s, d); }
+ else dup2(s, d);
+ fd_block(d); }
 
 // love's own fds move from 3..9 to 10 up: those are the shell user's (`exec 3>&-`)
 static int fd_up(int fd) {
@@ -267,13 +276,13 @@ love_noinline static struct g *host_spawnk(struct g *g, char **cav, int const io
  posix_spawn_file_actions_init(&fa), posix_spawnattr_init(&at);
  if (pg >= 0) posix_spawnattr_setflags(&at, POSIX_SPAWN_SETPGROUP), posix_spawnattr_setpgroup(&at, (pid_t) pg);
  int opened[16], no = 0, e = 0;
- for (int i = 0; !e && i < 3; i++) if (io[i] >= 0) e = posix_spawn_file_actions_adddup2(&fa, io[i], i);
+ for (int i = 0; !e && i < 3; i++) if (io[i] >= 0) fd_block(io[i]), e = posix_spawn_file_actions_adddup2(&fa, io[i], i);
  for (word p = fdmap; !e && chainp(p); p = B(p)) {
   word x = A(p);
   intptr_t cfd = chainp(x) && charmp(A(x)) ? getcharm(A(x)) : -1;
   if (cfd < 0) continue;
   word sw = B(x);
-  if (map_src(sw) >= 0) e = posix_spawn_file_actions_adddup2(&fa, (int) map_src(sw), (int) cfd);
+  if (map_src(sw) >= 0) fd_block((int) map_src(sw)), e = posix_spawn_file_actions_adddup2(&fa, (int) map_src(sw), (int) cfd);
   else if (!chainp(sw)) e = posix_spawn_file_actions_addclose(&fa, (int) cfd);
   else {
    char const *path = str_c(A(sw));
@@ -566,6 +575,7 @@ static int mk_pipe(struct g *g, void *fds) {
  if (pipe(p)) return -errno;
  p[0] = fd_up(p[0]), p[1] = fd_up(p[1]);
  fcntl(p[0], F_SETFD, FD_CLOEXEC), fcntl(p[1], F_SETFD, FD_CLOEXEC);   // not every libc has pipe2
+ fcntl(p[0], F_SETFL, O_NONBLOCK), fcntl(p[1], F_SETFL, O_NONBLOCK);   // love's alone: no per-call toggle until fd_block
  return 0; }
 love_noinline static struct g *host_pipe(struct g *g) {
  int fds[2], r = mk_pipe(g, fds);
@@ -654,7 +664,7 @@ static love_inline word host_dup2(struct g *g, word sw, word dw) {
  return !charmp(sw) || !charmp(dw) ? badarg(g) :
         (sw == dw ? fcntl((int) getcharm(dw), F_SETFD, 0)       // the laid fd rides an exec
                   : dup2((int) getcharm(sw), (int) getcharm(dw))) < 0 ? love_err(g, errno) :
-        ZeroPoint; }
+        (fd_block((int) getcharm(dw)), ZeroPoint); }
 
 static lvm(lvm_dup2) { Sp[1] = host_dup2(g, Sp[0], Sp[1]); Sp += 1; love_musttail return Next(1); }
 
@@ -1730,10 +1740,10 @@ static lvm(lvm_swig) {
    Sp[1] = putcharm((intptr_t) k);
    love_musttail return Nextp(1, 1); }
   if (fd >= 0 && s->len) {
-   int fl = fcntl((int) fd, F_GETFL);
-   fcntl((int) fd, F_SETFL, fl | O_NONBLOCK);
+   int fl = fcntl((int) fd, F_GETFL), off = fl >= 0 && !(fl & O_NONBLOCK);
+   if (off) fcntl((int) fd, F_SETFL, fl | O_NONBLOCK);
    ssize_t k = read((int) fd, s->bytes, s->len);
-   fcntl((int) fd, F_SETFL, fl);
+   if (off) fcntl((int) fd, F_SETFL, fl);
    out = k > 0 ? putcharm(k)
           : k == 0 ? putcharm(0)
           : (errno == EAGAIN || errno == EWOULDBLOCK) ? putcharm(0)

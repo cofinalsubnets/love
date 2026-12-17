@@ -1004,6 +1004,10 @@ test_tools: host
 test_gcheck: host $(love0) $(ho)/mooncc0.image
 	@$(MAKE) --no-print-directory hsuf=/gck GCDBG=-DLvGcCheck test_host
 	@$(MAKE) --no-print-directory hsuf=/gck GCDBG=-DLvGcCheck test_hostegg
+	@# the parked ring's refill bit: a missed set traps under the check, a hang without it
+	@timeout 20 out/gck/love test/host/parked.l | grep -q "parked: ok"
+	@cat test/00-init.l test/host/nifpark.l | timeout 20 out/gck/love | grep -q "nifpark: ok"
+	@N=40 timeout 60 out/gck/love bench/held.l | grep -q "held 40"
 # test_gcstress: LvGcStress collects every time and poisons the nursery, the corpus in GCS_SHARDS
 # shards; _bake bakes
 # under stress too, _full runs it whole plus the stress love0 (hours)

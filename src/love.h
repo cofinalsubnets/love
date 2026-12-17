@@ -1322,7 +1322,8 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 // fairness yields between parked sweeps: a sweep is a syscall, a yield is not
 #define sweep_interval 16
 // g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
-enum { GfUnpacked = 1 << 1 }; // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+enum { GfUnpacked = 1 << 1,   // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+       GfRefill = 1 << 2 };   // a read run may have gained bytes since the parked ring last asked
 // another task on the run ring, or one parked
 #define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
