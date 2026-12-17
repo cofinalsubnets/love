@@ -106,7 +106,9 @@ case $tgt in
     wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     hosted="72-quals 125-widelit 150-alloc 160-rangeinit 297-frameaddr 298-malloc-wrap 300-aligned-alloc 301-free-checks 348-libcmore"
-    gref() { arm-none-eabi-gcc -mcpu=cortex-a53 -mthumb -mfloat-abi=hard -mfpu=fp-armv8 --specs=rdimon.specs -O1 -w -o "$1" "$2" -lm; } ;;
+    # linux's int-sized enums, not the bare EABI's short ones gcc defaults to here
+    gref() { arm-none-eabi-gcc -mcpu=cortex-a53 -mthumb -mfloat-abi=hard -mfpu=fp-armv8 -fno-short-enums \
+      -Wl,--no-enum-size-warning --specs=rdimon.specs -O1 -w -o "$1" "$2" -lm; } ;;
   i386m16)
     . test/gate/m16rt.sh
     m16_board "$d"
@@ -132,7 +134,7 @@ case $tgt in
     gref() { gcc -m32 -msse2 -mfpmath=sse -w -o "$1" "$2" -lm; } ;;
   rv32)
     # the esp32-c6's isa under qemu-riscv32's user mode: no libc, _start exits by ecall. ours is
-    # mooncc's bare link with rt.c; clang's build is the witness, by ld.lld over rv32sf.c's libgcc names
+    # mooncc's bare link with rt.c and tf.c; clang's build is the witness, by ld.lld over both, mooncc's
     for tool in clang ld.lld qemu-riscv32; do have $tool || gate_skip "$name: no $tool, skipped"; done
     a64_qemu=qemu-riscv32
     pretty=qemu-riscv32
@@ -149,12 +151,11 @@ case $tgt in
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
-    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), a
-    # _Thread_local of its own wants a tp the board never sets (142), and its long double is
-    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413, 442)
+    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), and a
+    # _Thread_local of its own wants a tp the board never sets (142)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds 405-ldouble 413-ldbits 442-ldret 450-ldinit"
+      152-rotate 378-extbounds"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'
@@ -170,16 +171,16 @@ case $tgt in
     moonrun -t rv32 -os none -c -o "$d/rt.o" src/apps/moon/lib/rt.c || fail "mooncc rt.c"
     clang $rvf -O1 -ffreestanding -fno-builtin -c "$d/run.c" -o "$d/run.cc.o" || fail "clang run.c"
     clang $rvf -O1 -ffreestanding -c "$d/start.c" -o "$d/start.cc.o" || fail "clang start.c"
-    moonrun -t rv32 -os none -c -o "$d/sf.o" test/gate/rv32sf.c || fail "mooncc rv32sf.c"
-    blink() { moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o"; }
+    moonrun -t rv32 -os none -c -o "$d/tf.o" src/apps/moon/lib/moonlibc/math/tf.c || fail "mooncc tf.c"
+    blink() { moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o" "$d/tf.o"; }
     gref() {
       clang $rvf -O0 -w -ffreestanding -Dmain=cc_main -c "$2" -o "$1.o" \
-        && ld.lld -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/sf.o" "$d/rt.o"
+        && ld.lld -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/rt.o" "$d/tf.o"
     } ;;
   mips)
     # gwen's routers' isa, big-endian mips32r2 o32, under qemu-mips's 24Kc: bare as rv32's, _start
-    # exits by syscall 4001. clang's build is the witness, linked by ld.lld over rv32sf.c's libgcc
-    # names and rt.c, both mooncc's: clang's code calls ours across o32
+    # exits by syscall 4001. clang's build is the witness, linked by ld.lld over mooncc's rt.c:
+    # clang's code calls ours across o32
     for tool in clang ld.lld qemu-mips; do have $tool || gate_skip "$name: no $tool, skipped"; done
     a64_qemu="qemu-mips -cpu 24Kc"
     pretty=qemu-mips
@@ -216,13 +217,12 @@ case $tgt in
     moonrun -t mips -os none -c -o "$d/run.o" "$d/run.c" || fail "mooncc run.c"
     moonrun -t mips -os none -c -o "$d/start.o" "$d/start.c" || fail "mooncc start.c"
     moonrun -t mips -os none -c -o "$d/rt.o" src/apps/moon/lib/rt.c || fail "mooncc rt.c"
-    moonrun -t mips -os none -c -o "$d/sf.o" test/gate/rv32sf.c || fail "mooncc rv32sf.c"
     clang $mpf -O1 -ffreestanding -fno-builtin -c "$d/run.c" -o "$d/run.cc.o" || fail "clang run.c"
     clang $mpf -O1 -ffreestanding -c "$d/ccstart.c" -o "$d/start.cc.o" || fail "clang start.c"
     blink() { moonrun -t mips -os none -nostdlib -Ttext 0x400000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o"; }
     gref() {
       clang $mpf -O0 -w -ffreestanding -Dmain=cc_main -c "$2" -o "$1.o" \
-        && ld.lld -e _start -Ttext=0x400000 -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/sf.o" "$d/rt.o"
+        && ld.lld -e _start -Ttext=0x400000 -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/rt.o"
     } ;;
   xtensa)
     # the esp32's lx6 under qemu-xtensa's user mode (dc233c: no mul32_high, which moon leaves be),
@@ -268,9 +268,10 @@ case $tgt in
     moonrun -t rv32 -os none -c -o "$d/rvstart.o" "$d/rvstart.c" || fail "mooncc -t rv32 rvstart.c"
     moonrun -t rv32 -os none -c -o "$d/rvrun.o" "$d/run.c" || fail "mooncc -t rv32 run.c"
     moonrun -t rv32 -os none -c -o "$d/rvrt.o" src/apps/moon/lib/rt.c || fail "mooncc -t rv32 rt.c"
+    moonrun -t rv32 -os none -c -o "$d/rvtf.o" src/apps/moon/lib/moonlibc/math/tf.c || fail "mooncc -t rv32 tf.c"
     gref() {
       moonrun -t rv32 -os none -Dmain=cc_main -c -o "$1.o" "$2" \
-        && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o"
+        && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o" "$d/rvtf.o"
     } ;;
   avr)
     # the 328p on qemu's uno, held to avr-gcc and, but for int16's, to our x86-64's low byte. gcc's
@@ -368,8 +369,8 @@ case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
-# aggregates aligned past 8 by value: rv32 and mips wait on their lanes, avr and xtensa on their own ABIs
-case $tgt in rv32|mips|xtensa|avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
+# aggregates aligned past 8 by value: avr and xtensa wait on their own ABIs
+case $tgt in xtensa|avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in

@@ -1673,7 +1673,6 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  g->parked  = NULL;                       // not in the image: an fd means nothing in a new process
  for (uintptr_t i = 0; i < nv; i++) ((word*) &g->v0)[i] = image_root_dec(H.root_tag[2 + i], H.root_val[2 + i], base, nw, &bad);
  if (bad || H.root_tag[1] != 1) goto no;                                // the wake writes into the task ring below
- peer_set(g);
  g->next_serial = H.next_serial;
  g->tasks[7].x = ZeroPoint;   // a worn port's fd means nothing here: a woken task wears the console
  g->major_live0 = nw;

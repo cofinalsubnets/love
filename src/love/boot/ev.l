@@ -1,290 +1,281 @@
-; iop/apx/letc: tag markers cana emits ((iop op . args), (apx nary head . args),
-; (letc rows . binds)) and ana dispatches on. globals, so they stay out of ev's captured frame.
-(: iop (mint 0)
-   apx (mint 0)
-   letc (mint 0))
-
-; gone: avw's not-in-book sentinel. a global because it folds into avw as a kim constant, and
-; only a global resolves identically in every bootstrap generation.
-(: gone (mint 0))
-
-; the stage 1 switch: slot 0 set, a let keeps its body's surface for the hook. a run's start sets it
-(: g2sw {})
-
-; gv: the layered global read -- (stack ()) walked head-first, `gone` the per-layer miss (a
-; stored () shadows), d on total miss. the twin of tablet.c's stacklook: keep in step. the
-; test is `==`, never the pin `^gone`, which compiles to `=` and walks what the layer stored.
-(: (gv k d) ((: (go c) (c @ (a . u) (: v (peep a k gone) (v == gone ? (go u) v)) d))
-             (stack ())))
-
-; feels: value->ap memo for global fns, built once by scanning every global. an ap folds an
-; application to a value when its args are constant (pure fns only), else emits an (iop op . args)
-; node iap inlines (any nif of matching arity), else leaves it. a nif is found by text shape
-; (lvm_ret0 terminator), fold eligibility from `pureset`. a global, so the table stays out of ev's
-; value. pureset is keyed by value, and shared with cprop's inliner and the purity gates.
-(: pureset (: names ('(+ - * / % & | < <= = >= >) +
-          '(// << >> ^
-            == gcd modpow abs norm
-            . cap cup caap caup cuap cuup
-            dig lidx assoc elem last rev cat
-            max min != !== bit
-            charm? numeric? nom? two? tablet? lit? string? nil? gem? twin? atom?
-            snip string
-            re im conj arg gem twin
-            sin cos tan atan atan2 exp sqrt log fpow))
-   (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names)))
-; the pure heads cheap enough to copy: O(1) on fixnums and chars. a bignum or tray operand costs
-; more, but it is a nom by then, so a copy reads no more than the original
-(: cheapset (: names ('(+ - * / % & | < <= = >= >) +
-          '(// << >> ^ == != !== abs max min bit re im conj
-            cap cup caap caup cuap cuup
-            charm? numeric? nom? two? tablet? lit? string? nil? gem? twin? atom?))
-   (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names)))
-; the container doors, pure or not by what they are handed, so not in pureset: on a tablet peep
-; and tally read mutable state and pin writes it; on text or a chain pin answers a fresh container
-(: readset (: names '(peep pin tally)
-   (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names)))
-; what cprop knows of a value's kind, keyed by value as pureset is: a test's answers by kind (1 a
-; charm, 2 a string, 3 a pair) then the kind its truth and its falsehood each make certain (0 none),
-; or ('head arity kind) for a head that answers one kind. cpkindfill
-; pins the ones bound so far; the egg calls it again past post, once show is
-(: cpkinds {}
-   (cpkindfill _) (each '((two? 0 0 1 3 0) (atom? 1 1 0 0 3) (charm? 1 0 0 1 0) (string? 0 1 0 2 0) (nom? 0 0 0 0 0) (tray? 0 0 0 0 0)
-                        (tally head 1 1) (show head 1 2) (. head 2 3))
-                      (r \ (: v (gv <r ()) (v ? (pin cpkinds v >r)))))
-   _ (cpkindfill 0))
-(: feels (:
-   lvm_cur  (pick 0 (+))
-   lvm_ret0 (pick 1 cap)
-   (bake v) (charm? v ? v ['\ v])           ; value -> source: fixnum bare else quote
-   ; (op . arity) iff v is a nif: [op ret0], or [cur arity op ret0]. `pick` reads the
-   ; instruction cells and `peek` the arity; a value cell answers () through pick.
-   (opof v) (? (lvm_ret0 == pick 1 v) (pick 0 v . 1)
-               (lvm_cur == pick 0 v && lvm_ret0 == pick 3 v) (pick 2 v . peek 1 v))
-   ; a mint, name or tablet compares by address, so a constant operand of those kinds licenses
-   ; lvm_same at lvm_eq's site. eqop rides sameop so a book carrying only one keeps lvm_eq.
-   sameop <(opof (gv '== ()))
-   eqop (sameop && <(opof (gv '= ())))
-   ; () is a mint nom? declines, and the only one, so it compares by address too
-   (byaddr? v) (nom? v || tablet? v || v == ())
-   (addreq? k as) (any (a \ (: c (k a) (<c && byaddr? >c))) as)
-   ; the decision, pure: k reads an arg as (1 . value) or (). answers [const v], [iop op as], or
-   ; [apx n h as] with h the head's value, v itself when no static prefix folded
-   (hgen v op ar pure k as) (: n #as
-    (go hv a) (atom? a ? ['const hv]           ; all args constant -> fold to a value
-     (: cv (k <a)
-      (? (pure && <cv) (go (hv >cv) >a)         ; static arg: fold it into the partial
-         (op && n = ar) ['iop (op == eqop && addreq? k as ? sameop op) as]   ; matching-arity nif -> inline
-         (hv == v)                                            ; no static prefix folded -> the original apply
-          ['apx (? (1 < ar && ar <= n) ar      ;   multi-arg fn the args saturate -> n-ary apply
-                   (ar = 1) 1 0) v as]           ;   one-arg -> the l2r chain, else the optimistic apply
-         ['apx 0 hv a])))                       ; static prefix folded -> apply the partial to the rest
-    (go v as))
-   (add t s) (: v (gv s ())
-    (charm? v ? t
-     (: o (opof v) p (pureset v)
-      (o || p ?
-       (: op (o ? <o 0)
-          ar (? o >o (lvm_cur == pick 0 v) (peek 1 v) 0)   ; nif/multi-arg-fn arity
-          (pin t v (hgen v op ar p)))
-       t))))
-   (foldl add {} (catmap keys (stack ())))))
-
-; napof: v is a non-nif multi-arg fn the n>1 call args saturate -> its arity, the width of the
-; leading n-ary apply; a surplus arg curries onto that answer, not the head. 1 = a value that
-; is no cur, which takes its args one at a time; 0 = unknown (not yet bound, or a cur the args
-; leave short), the optimistic apply. the peeps are `==`-safe: a non-fn value never matches the cur
-(: napof (: cur (pick 0 (+))
-   (v \ args \ (? (charm? v) 1
-                  (cur !== pick 0 v) (v == () ? 0 1)
-                  (: ar (peek 1 v) (1 < ar && ar <= #args ? ar 0))))))
-
-; core: one resolved tree, every read pointing at its binder. nodes: [const v] [quote v] (a constant
-; the text quotes) [local b]
-; [global n v] [late n] [iop w h as] [apx n h as] [fold v h] (a head
-; fold chose, v, for the one written, h) [if t a e] [lam ps caps body] [let rows body bodyless],
-; iop and apx fold's decision as feels makes it, h the head it folded from.
-; a binder is its row, a tablet: m its mint, n its name, k its kind (par fn val cell glob), o the
-; node a cell starts from (a local or global of its name outside the let), f a lambda row's lam
-(: csrc {'on 0 'l () 'b ()}                   ; while on: (source tail . lam node) and every binder made, newest first
-   (cbind? x) (tablet? x && mint? (peep x 'm ()))
-   (cbm b) (b 'm)
-   (cbname b) (b 'n)
-   (cbkind b) (b 'k)
-   (cbout b) (peep b 'o ())
-   (cbfn b) (peep b 'f ()))
-; cres: ev-lower's output -> core, each read pointing at its binder, scoped as ev scopes it
-(: cres (:
-   cgone (mint 0)
-   ; E: frames, innermost first, each [names lamcaps rows]: names a tablet name -> binder, lamcaps a
-   ; lambda's capture box (() on a let), rows a let's box of the current row's reads
-   (cnew nm kind) (: b {'m (mint 0) 'n nm 'k kind} (csrc 'on ? (pin csrc 'b (b . csrc 'b)) 0, b))
-   ; a read: the binder, every lambda crossed capturing it, and the let it lands in noting the read
-   (clook n E cs) (? (atom? E) ()
-     (: f <E b (peep (f 0) n ()) rb (f 2)
-      (? (b == ()) (clook n >E ((f 1) == () ? cs ((f 1) . cs)))
-         (: _ (each cs (k \ (any (== b) (k 'c) ? 0 (pin k 'c (b . k 'c)))))
-            _ (rb == () ? 0 (pin rb 'r ((n . (two? cs ? 1 0)) . rb 'r)))
-            b))))
-   (cvar n E) (: b (clook n E ())
-     (b == () ? (: v (gv n cgone) (v == cgone ? ['late n] ['global n v])) ['local b]))
-   (cr x E top) (?
-     (nom? x || mint? x) (x == () ? ['const ()] (cvar x E))   ; a mint is a name, as lowering lays one
-     (atom? x) ['const x]
-     (: h <x (?
-       (atom? >x && (h == '? || h == ': || h == '\)) ['const ()]   ; (?) (:) (\) are ()
-       (atom? >x) (cr h E top)                                  ; (x) is x
-       (h == '\) (atom? >>x ? ['quote <>x] (clam x E))
-       (h == '?) (cif >x E top)
-       (h == ':) (clet >x E top)
-       (capp (cr h E top) (map (e \ cr e E top) >x)))))
-   ; an app: a global head, or a value one, takes fold's decision, the args read as constants
-   ; where they are; any other head is the optimistic apply
-   (capp hd as) (: t <hd
-     v (chv hd)
-     f (? (t == 'global) (feels v) (ck? hd && !(charm? v || two? v)) (feels v) ())
-     tw (t == 'global ? (cjot v as) ())
-     (? (two? tw) tw
-        f (cfd (f (a \ ck? a ? (1 . a 1) ()) as) hd v #as)
-        (t == 'global) ['apx (napof v as) hd as]
-        ['apx 0 hd as]))
-   (chv h) (? (<h == 'global) (h 2) (ck? h || <h == 'fold) (h 1) cgone)   ; a head's value, as fold reads it
-   (ck? n) (<n == 'const || <n == 'quote)
-   ; a walker over (jot N): its twin over N, a number's own when N is a number or a tally
-   (cjot v as) (: jf (nom? v ? () (jotfuse v))
-     a (two? jf && jf 1 = #as ? (as <jf) ())
-     N (two? a && <a == 'apx && a 1 = 0 && chv (a 2) == jotfuse 'jot && #(a 3) = 1 ? <(a 3) ())
-     (two? N ? ['apx (napof v as) ['const (cjnum? N ? (jf 3) (jf 2))] (csub as <jf N)] ()))
-   (cjnum? N) (: ops (jotfuse 'ops) T (two? ops ? (ops 4) cgone)
-     (? (ck? N) (charm? (N 1))
-        (two? ops && #(N 3) = 1) (? (<N == 'iop) (N 1 == pick 0 T) (<N == 'apx) (chv (N 2) == T) 0)
-        0))
-   (csub as k n) (k = 0 ? (n . >as) (<as . csub >as (k - 1) n))
-   ; the decision as core: an iop keeps the head it came from, and a head nothing folded into
-   ; stays the node it was
-   (cfd d hd v n) (? (<d == 'const) d
-                   (<d == 'iop) ['iop (d 1) hd (d 2)]
-                   ['apx (d 1) (? (d 2 == v) hd (#(d 3) == n) ['fold (d 2) hd] ['const (d 2)]) (d 3)])   ; a fold that took no operand keeps its head
-   ; top: outside every lambda, where ev's scope is the root. a let's body is a lambda to ev
-   (cif cs E top) (? (atom? cs) ['const ()]
-                     (atom? >cs) (cr <cs E top)
-                     ['if (cr <cs E top) (cr <>cs E top) (cif >>cs E top)])
-   (clam x E) (: r (lp x) ps <r t {}
-                 bs (map (p \ cnew p 'par) ps)
-                 _ (each (czip ps bs) (pr \ pin t <pr >pr))
-                 k {'c ()}
-                 body (cr >r ([t k ()] . E) 0)
-                 n ['lam bs (k 'c) body]
-                 (csrc 'on ? (pin csrc 'l ((>x . n) . csrc 'l)) 0, n))
-   (czip a b) (two? a && two? b ? ((<a . <b) . czip >a >b) ())
-   ; a let: one binder per name, a name bound twice one cell. the cell set and the hoist are
-   ; boxset's and hoist's, asked of this let's own read graph
-   (clet fs E top) (:
-     bl (bodyless? fs)
-     pb (bpr fs)  prs <pb  body >pb
-     ns (map cap prs)
-     un (foldl (a \ n \ (elem n a ? a (a + [n]))) () ns)
-     glob (top && bl)
-     t {} rb {'r ()}
-     fr [t () rb]
-     _ (each un (n \ pin t n (cnew n (glob ? 'glob 'val))))
-     ; a global let's row sees the rows before it, a lambda row its lambda siblings too; a later
-     ; name is the global. a local let's rows see every name
-     lams (map cap (filter (p \ lambp >p) prs))
-     (seen i lam) (foldl (u \ n \ pin u n (t n)) {} (take i ns + (lam ? lams ())))
-     ; resolve each row, collecting its reads of this let's names
-     rows (map (pi \ (: p >pi lam (lambp >p)
-                       _ (pin rb 'r ())
-                       v (cr >p ([(glob ? (seen <pi lam) t) () rb] . E) top)
-                       [<p v (rb 'r)]))
-               (zip ^#prs prs))
-     es (map (r \ <r . (r 2)) rows)
-     hs (hoist prs es)
-     (up r) (elem <r hs)
-     ; a global let neither boxes nor hoists: each row defines its global in turn
-     rows2 (glob ? rows (filter up rows + filter (r \ !(up r)) rows))
-     bx (glob ? () (boxset (map (r \ <r . (prs (lidx2 r rows) @ (_ . d) d)) rows2) (map (r \ <r . (r 2)) rows2)))
-     ; kinds: a lambda bound once is fn, a boxed name a cell starting from its outer binding
-     _ (each un (n \ (: b (t n) c (filter (== n) ns)
-         (pin b 'k (? (elem n bx) 'cell glob 'glob (#c = 1 && lambp (cdef n prs)) 'fn 'val),
-          elem n bx ? (pin b 'o (cout n E)) 0))))
-     _ (each rows (r \ (: v (r 1) (<v == 'lam && #(filter (== <r) ns) = 1 ? (pin (t <r) 'f v) 0))))   ; a lambda row bound once
-     bn (bl ? (cr (last ns) (fr . E) 0) (cr body (fr . E) 0))
-     ['let (map (r \ [(t <r) <>r]) rows2) bn bl])
-   (lidx2 r rows) ((: (go l i) (? (atom? l) -1 (<l == r) i (go >l (i + 1)))) rows 0)
-   (cdef n prs) (prs @ () () ((m . d) . u) (m == n ? d (cdef n u)))
-   ; a cell's outer binding: a lexical one, or a global bound now (read at the cell's first read)
-   (cout n E) (: b (clook n E ()) (b != () ? ['local b] (glob? n ? ['late n] ())))
-   (x \ cr x () 1)))
-
-; cana: core -> the marked form ana compiles. a binder keeps its name but where an enclosing one
-; spells it, there its mint, so no name in the text shadows another; a global's is its name, a cell's
-; box a mint. a let is letc with a capture row per lambda row. a cell is boxed first, pinned at its
-; rows, read off its box
-(: cana (:
-   cnew' (gv 'cellnew ()) cread (gv 'cellread ()) cpin (gv 'pin ()) ctab (gv 'tablet ())
-   ; a call cana lays itself, marked as fold marks one with no constant operand
-   (mk v as) (: f (feels v) d (f ? (f (_ \ ()) as) ())
-     (? (two? d && <d == 'iop) (iop . d 1 . as) (two? d && <d == 'apx) (apx . d 1 . v . as) (apx . 0 . v . as)))
-   (q v) (v == () || !(nom? v || mint? v || two? v) ? v ['\ v])
-   (nm b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
-   ; spell binders in scope S, each seeing the ones before it: answers S with their spellings
-   (spell S bs) (foldl (S \ b \ (: n (cbname b)
-                       s (? (cbkind b == 'glob) n
-                            (cbkind b != 'cell && (nom? n || mint? n) && !(elem n S)) n
-                            (cbm b))
-                       (pin b 's s, s . S))) S bs)
-   (fn? b) (cbkind b != 'cell && cbfn b != ())
-   ; a capture row: each binder read across the lambda, in read order. a lambda row of a let whose
-   ; lambda rows enclose it (D) is rebuilt there from its own captures; in a let's body it is an import
-   (row D bs) (: vis {}
-     (go a b) (? (peep vis (cbm b) 0) a
-                 (: _ (pin vis (cbm b) 1)
-                    (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(nm b)]))))
-     (foldl go () (rev bs)))
-   ; pr answers (marked . plain): the marked form ana compiles, and the plain one the hook is handed
-   ; for a lambda (its calls by their heads, its constants as the text quotes them), stashed in
-   ; c 'src against the marked tail ana meets
-   (pr c D S y) (: (go e) (pr c D S e) (both x) (x . x) (gol es) (map go es)
-     (rp h) (? (<h == 'global) (pin (c 'row) (h 1) (h 2)) (<h == 'fold) (rp (h 2)) 0)   ; a call's global head in the row, as fold pinned it
-     (y @
-     ['const v] (both (q v))
-     ['quote v] (both ['\ v])
-     ['local b] (cbkind b == 'cell ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
-     ['global n v] (both n)
-     ['late n] (both n)
-     ['fold v h] (q v . >(go h))
-     ['iop op h as] (: _ (rp h) A (gol as) ((iop . op . map cap A) . (>(go h) . map cup A)))
-     ['apx n h as] (: _ (rp h) H (go h) A (gol as) ((apx . n . <H . map cap A) . (>H . map cup A)))
-     ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
-     ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
-                      m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
-                      (pin c 'src ((>m . p) . c 'src), pin c 'core ((>p . y) . peep c 'core ()), (m . p)))   ; core by the surface's tail, for a hook
-     ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
-     (scare 'cana y)))
-   (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
-   (plet c D S rows b bl) (:
-     fs (filter fn? (map cap rows))
-     Dr (foldl (t \ v \ pin t (cbm v) 1) (foldl (t \ k \ pin t k 1) {} (keys D)) fs)   ; under its lambda rows
-     bx (map (c' \ (: o (cbout c' @ () () o (pr c D S o))
-                     [(cbm c') (o == () ? (mk ctab [0]) (mk cnew' [['\ (mint 0) <o]]))
-                      (cbm c') (o == () ? [ctab 0] [cnew' ['\ (mint 0) >o]])])) (cells rows))
-     rs (map (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r)
-                    (cbkind v == 'cell ? (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])])
-                       [(nm v) <d (nm v) >d])))
-              rows)
-     tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
-     ms (catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
-     ; ale's body lambda takes the names as params: its plain body and core, by the marked binds' tail
-     _ (two? tl && two? ms ? (: bs ((cells rows) + map (r \ cbkind <r == 'cell ? {'m (mint 0) 'n '_ 'k 'par} <r) rows)
-                               (pin c 'lbody ((>ms . [(rev bs) (cup <tl) b]) . peep c 'lbody ()))) 0)
-     ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . ms)
-      . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + map cup tl)))
-   (c \ y \ <(pr c {} () y))))
-
-; ev = opfix (factor sigils), lower, cres (core), cana (its marked print), ana. its book doors:
-; ev-lower answers the lowering alone, ev-run compiles a form lowered already
 (:- (x \ evk (opfix x) 0)
+  ; iop/apx/letc: tag markers cana emits ((iop op . args), (apx nary head . args),
+  ; (letc rows . binds)) and ana dispatches on
+  iop (mint 0)
+  apx (mint 0)
+  letc (mint 0)
+  ; gone: avw's not-in-book sentinel
+  gone (mint 0)
+  ; the stage 1 switch: slot 0 set, a let keeps its body's surface for the hook. a run's start sets it
+  g2sw {}
+  ; gv: the layered global read -- (stack ()) walked head-first, `gone` the per-layer miss (a
+  ; stored () shadows), d on total miss. the twin of tablet.c's stacklook: keep in step. the
+  ; test is `==`, never the pin `^gone`, which compiles to `=` and walks what the layer stored.
+  (gv k d) ((: (go c) (c @ (a . u) (: v (peep a k gone) (v == gone ? (go u) v)) d))
+              (stack ()))
+  ; feels: value->ap memo for global fns, built once by scanning every global. an ap folds an
+  ; application to a value when its args are constant (pure fns only), else emits an (iop op . args)
+  ; node iap inlines (any nif of matching arity), else leaves it. a nif is found by text shape
+  ; (lvm_ret0 terminator), fold eligibility from `pureset`. pureset is keyed by value, and shared
+  ; with cprop's inliner and the purity gates.
+  pureset (: names ('(+ - * / % & | < <= = >= >) +
+           '(// << >> ^
+             == gcd modpow abs norm
+             . cap cup caap caup cuap cuup
+             dig lidx assoc elem last rev cat
+             max min != !== bit
+             charm? numeric? nom? two? tablet? lit? string? nil? gem? twin? atom?
+             snip string
+             re im conj arg gem twin
+             sin cos tan atan atan2 exp sqrt log fpow))
+    (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names))
+  ; the pure heads cheap enough to copy: O(1) on fixnums and chars. a bignum or tray operand costs
+  ; more, but it is a nom by then, so a copy reads no more than the original
+  cheapset (: names ('(+ - * / % & | < <= = >= >) +
+           '(// << >> ^ == != !== abs max min bit re im conj
+             cap cup caap caup cuap cuup
+             charm? numeric? nom? two? tablet? lit? string? nil? gem? twin? atom?))
+    (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names))
+  ; the container doors, pure or not by what they are handed, so not in pureset: on a tablet peep
+  ; and tally read mutable state and pin writes it; on text or a chain pin answers a fresh container
+  readset (: names '(peep pin tally)
+    (foldl (\ t s (: v (gv s ()) (v ? (pin t v 1) t))) {} names))
+  ; what cprop knows of a value's kind, keyed by value as pureset is: a test's answers by kind (1 a
+  ; charm, 2 a string, 3 a pair) then the kind its truth and its falsehood each make certain (0 none),
+  ; or ('head arity kind) for a head that answers one kind. cpkindfill
+  ; pins the ones bound so far; the egg calls it again past post, once show is
+  cpkinds {}
+  (cpkindfill _) (each '((two? 0 0 1 3 0) (atom? 1 1 0 0 3) (charm? 1 0 0 1 0) (string? 0 1 0 2 0) (nom? 0 0 0 0 0) (tray? 0 0 0 0 0)
+                         (tally head 1 1) (show head 1 2) (. head 2 3))
+                       (r \ (: v (gv <r ()) (v ? (pin cpkinds v >r)))))
+  _ (cpkindfill 0)
+  feels (:
+    lvm_cur  (pick 0 (+))
+    lvm_ret0 (pick 1 cap)
+    (bake v) (charm? v ? v ['\ v])           ; value -> source: fixnum bare else quote
+    ; (op . arity) iff v is a nif: [op ret0], or [cur arity op ret0]. `pick` reads the
+    ; instruction cells and `peek` the arity; a value cell answers () through pick.
+    (opof v) (? (lvm_ret0 == pick 1 v) (pick 0 v . 1)
+                (lvm_cur == pick 0 v && lvm_ret0 == pick 3 v) (pick 2 v . peek 1 v))
+    ; a mint, name or tablet compares by address, so a constant operand of those kinds licenses
+    ; lvm_same at lvm_eq's site. eqop rides sameop so a book carrying only one keeps lvm_eq.
+    sameop <(opof (gv '== ()))
+    eqop (sameop && <(opof (gv '= ())))
+    ; () is a mint nom? declines, and the only one, so it compares by address too
+    (byaddr? v) (nom? v || tablet? v || v == ())
+    (addreq? k as) (any (a \ (: c (k a) (<c && byaddr? >c))) as)
+    ; the decision, pure: k reads an arg as (1 . value) or (). answers [const v], [iop op as], or
+    ; [apx n h as] with h the head's value, v itself when no static prefix folded
+    (hgen v op ar pure k as) (: n #as
+     (go hv a) (atom? a ? ['const hv]           ; all args constant -> fold to a value
+      (: cv (k <a)
+       (? (pure && <cv) (go (hv >cv) >a)         ; static arg: fold it into the partial
+          (op && n = ar) ['iop (op == eqop && addreq? k as ? sameop op) as]   ; matching-arity nif -> inline
+          (hv == v)                                            ; no static prefix folded -> the original apply
+           ['apx (? (1 < ar && ar <= n) ar      ;   multi-arg fn the args saturate -> n-ary apply
+                    (ar = 1) 1 0) v as]           ;   one-arg -> the l2r chain, else the optimistic apply
+          ['apx 0 hv a])))                       ; static prefix folded -> apply the partial to the rest
+     (go v as))
+    (add t s) (: v (gv s ())
+     (charm? v ? t
+      (: o (opof v) p (pureset v)
+       (o || p ?
+        (: op (o ? <o 0)
+           ar (? o >o (lvm_cur == pick 0 v) (peek 1 v) 0)   ; nif/multi-arg-fn arity
+           (pin t v (hgen v op ar p)))
+        t))))
+    (foldl add {} (catmap keys (stack ()))))
+  ; napof: v is a non-nif multi-arg fn the n>1 call args saturate -> its arity, the width of the
+  ; leading n-ary apply; a surplus arg curries onto that answer, not the head. 1 = a value that
+  ; is no cur, which takes its args one at a time; 0 = unknown (not yet bound, or a cur the args
+  ; leave short), the optimistic apply. the peeps are `==`-safe: a non-fn value never matches the cur
+  napof (: cur (pick 0 (+))
+    (v \ args \ (? (charm? v) 1
+                   (cur !== pick 0 v) (v == () ? 0 1)
+                   (: ar (peek 1 v) (1 < ar && ar <= #args ? ar 0)))))
+  ; core: one resolved tree, every read pointing at its binder. nodes: [const v] [quote v] (a constant
+  ; the text quotes) [local b]
+  ; [global n v] [late n] [iop w h as] [apx n h as] [fold v h] (a head
+  ; fold chose, v, for the one written, h) [if t a e] [lam ps caps body] [let rows body bodyless],
+  ; iop and apx fold's decision as feels makes it, h the head it folded from.
+  ; a binder is its row, a tablet: m its mint, n its name, k its kind (par fn val cell glob), o the
+  ; node a cell starts from (a local or global of its name outside the let), f a lambda row's lam
+  csrc {'on 0 'l () 'b ()}                   ; while on: (source tail . lam node) and every binder made, newest first
+  (cbind? x) (tablet? x && mint? (peep x 'm ()))
+  (cbm b) (b 'm)
+  (cbname b) (b 'n)
+  (cbkind b) (b 'k)
+  (cbout b) (peep b 'o ())
+  (cbfn b) (peep b 'f ())
+  ; cres: ev-lower's output -> core, each read pointing at its binder, scoped as ev scopes it
+  cres (:
+    cgone (mint 0)
+    ; E: frames, innermost first, each [names lamcaps rows]: names a tablet name -> binder, lamcaps a
+    ; lambda's capture box (() on a let), rows a let's box of the current row's reads
+    (cnew nm kind) (: b {'m (mint 0) 'n nm 'k kind} (csrc 'on ? (pin csrc 'b (b . csrc 'b)) 0, b))
+    ; a read: the binder, every lambda crossed capturing it, and the let it lands in noting the read
+    (clook n E cs) (? (atom? E) ()
+      (: f <E b (peep (f 0) n ()) rb (f 2)
+       (? (b == ()) (clook n >E ((f 1) == () ? cs ((f 1) . cs)))
+          (: _ (each cs (k \ (any (== b) (k 'c) ? 0 (pin k 'c (b . k 'c)))))
+             _ (rb == () ? 0 (pin rb 'r ((n . (two? cs ? 1 0)) . rb 'r)))
+             b))))
+    (cvar n E) (: b (clook n E ())
+      (b == () ? (: v (gv n cgone) (v == cgone ? ['late n] ['global n v])) ['local b]))
+    (cr x E top) (?
+      (nom? x || mint? x) (x == () ? ['const ()] (cvar x E))   ; a mint is a name, as lowering lays one
+      (atom? x) ['const x]
+      (: h <x (?
+        (atom? >x && (h == '? || h == ': || h == '\)) ['const ()]   ; (?) (:) (\) are ()
+        (atom? >x) (cr h E top)                                  ; (x) is x
+        (h == '\) (atom? >>x ? ['quote <>x] (clam x E))
+        (h == '?) (cif >x E top)
+        (h == ':) (clet >x E top)
+        (capp (cr h E top) (map (e \ cr e E top) >x)))))
+    ; an app: a global head, or a value one, takes fold's decision, the args read as constants
+    ; where they are; any other head is the optimistic apply
+    (capp hd as) (: t <hd
+      v (chv hd)
+      f (? (t == 'global) (feels v) (ck? hd && !(charm? v || two? v)) (feels v) ())
+      tw (t == 'global ? (cjot v as) ())
+      (? (two? tw) tw
+         f (cfd (f (a \ ck? a ? (1 . a 1) ()) as) hd v #as)
+         (t == 'global) ['apx (napof v as) hd as]
+         ['apx 0 hd as]))
+    (chv h) (? (<h == 'global) (h 2) (ck? h || <h == 'fold) (h 1) cgone)   ; a head's value, as fold reads it
+    (ck? n) (<n == 'const || <n == 'quote)
+    ; a walker over (jot N): its twin over N, a number's own when N is a number or a tally
+    (cjot v as) (: jf (nom? v ? () (jotfuse v))
+      a (two? jf && jf 1 = #as ? (as <jf) ())
+      N (two? a && <a == 'apx && a 1 = 0 && chv (a 2) == jotfuse 'jot && #(a 3) = 1 ? <(a 3) ())
+      (two? N ? ['apx (napof v as) ['const (cjnum? N ? (jf 3) (jf 2))] (csub as <jf N)] ()))
+    (cjnum? N) (: ops (jotfuse 'ops) T (two? ops ? (ops 4) cgone)
+      (? (ck? N) (charm? (N 1))
+         (two? ops && #(N 3) = 1) (? (<N == 'iop) (N 1 == pick 0 T) (<N == 'apx) (chv (N 2) == T) 0)
+         0))
+    (csub as k n) (k = 0 ? (n . >as) (<as . csub >as (k - 1) n))
+    ; the decision as core: an iop keeps the head it came from, and a head nothing folded into
+    ; stays the node it was
+    (cfd d hd v n) (? (<d == 'const) d
+                    (<d == 'iop) ['iop (d 1) hd (d 2)]
+                    ['apx (d 1) (? (d 2 == v) hd (#(d 3) == n) ['fold (d 2) hd] ['const (d 2)]) (d 3)])   ; a fold that took no operand keeps its head
+    ; top: outside every lambda, where ev's scope is the root. a let's body is a lambda to ev
+    (cif cs E top) (? (atom? cs) ['const ()]
+                      (atom? >cs) (cr <cs E top)
+                      ['if (cr <cs E top) (cr <>cs E top) (cif >>cs E top)])
+    (clam x E) (: r (lp x) ps <r t {}
+                  bs (map (p \ cnew p 'par) ps)
+                  _ (each (czip ps bs) (pr \ pin t <pr >pr))
+                  k {'c ()}
+                  body (cr >r ([t k ()] . E) 0)
+                  n ['lam bs (k 'c) body]
+                  (csrc 'on ? (pin csrc 'l ((>x . n) . csrc 'l)) 0, n))
+    (czip a b) (two? a && two? b ? ((<a . <b) . czip >a >b) ())
+    ; a let: one binder per name, a name bound twice one cell. the cell set and the hoist are
+    ; boxset's and hoist's, asked of this let's own read graph
+    (clet fs E top) (:
+      bl (bodyless? fs)
+      pb (bpr fs)  prs <pb  body >pb
+      ns (map cap prs)
+      un (foldl (a \ n \ (elem n a ? a (a + [n]))) () ns)
+      glob (top && bl)
+      t {} rb {'r ()}
+      fr [t () rb]
+      _ (each un (n \ pin t n (cnew n (glob ? 'glob 'val))))
+      ; a global let's row sees the rows before it, a lambda row its lambda siblings too; a later
+      ; name is the global. a local let's rows see every name
+      lams (map cap (filter (p \ lambp >p) prs))
+      (seen i lam) (foldl (u \ n \ pin u n (t n)) {} (take i ns + (lam ? lams ())))
+      ; resolve each row, collecting its reads of this let's names
+      rows (map (pi \ (: p >pi lam (lambp >p)
+                        _ (pin rb 'r ())
+                        v (cr >p ([(glob ? (seen <pi lam) t) () rb] . E) top)
+                        [<p v (rb 'r)]))
+                (zip ^#prs prs))
+      es (map (r \ <r . (r 2)) rows)
+      hs (hoist prs es)
+      (up r) (elem <r hs)
+      ; a global let neither boxes nor hoists: each row defines its global in turn
+      rows2 (glob ? rows (filter up rows + filter (r \ !(up r)) rows))
+      bx (glob ? () (boxset (map (r \ <r . (prs (lidx2 r rows) @ (_ . d) d)) rows2) (map (r \ <r . (r 2)) rows2)))
+      ; kinds: a lambda bound once is fn, a boxed name a cell starting from its outer binding
+      _ (each un (n \ (: b (t n) c (filter (== n) ns)
+          (pin b 'k (? (elem n bx) 'cell glob 'glob (#c = 1 && lambp (cdef n prs)) 'fn 'val),
+           elem n bx ? (pin b 'o (cout n E)) 0))))
+      _ (each rows (r \ (: v (r 1) (<v == 'lam && #(filter (== <r) ns) = 1 ? (pin (t <r) 'f v) 0))))   ; a lambda row bound once
+      bn (bl ? (cr (last ns) (fr . E) 0) (cr body (fr . E) 0))
+      ['let (map (r \ [(t <r) <>r]) rows2) bn bl])
+    (lidx2 r rows) ((: (go l i) (? (atom? l) -1 (<l == r) i (go >l (i + 1)))) rows 0)
+    (cdef n prs) (prs @ () () ((m . d) . u) (m == n ? d (cdef n u)))
+    ; a cell's outer binding: a lexical one, or a global bound now (read at the cell's first read)
+    (cout n E) (: b (clook n E ()) (b != () ? ['local b] (glob? n ? ['late n] ())))
+    (x \ cr x () 1))
+  ; cana: core -> the marked form ana compiles. a binder keeps its name but where an enclosing one
+  ; spells it, there its mint, so no name in the text shadows another; a global's is its name, a cell's
+  ; box a mint. a let is letc with a capture row per lambda row. a cell is boxed first, pinned at its
+  ; rows, read off its box
+  cana (:
+    cnew' (gv 'cellnew ()) cread (gv 'cellread ()) cpin (gv 'pin ()) ctab (gv 'tablet ())
+    ; a call cana lays itself, marked as fold marks one with no constant operand
+    (mk v as) (: f (feels v) d (f ? (f (_ \ ()) as) ())
+      (? (two? d && <d == 'iop) (iop . d 1 . as) (two? d && <d == 'apx) (apx . d 1 . v . as) (apx . 0 . v . as)))
+    (q v) (v == () || !(nom? v || mint? v || two? v) ? v ['\ v])
+    (nm b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
+    ; spell binders in scope S, each seeing the ones before it: answers S with their spellings
+    (spell S bs) (foldl (S \ b \ (: n (cbname b)
+                        s (? (cbkind b == 'glob) n
+                             (cbkind b != 'cell && (nom? n || mint? n) && !(elem n S)) n
+                             (cbm b))
+                        (pin b 's s, s . S))) S bs)
+    (fn? b) (cbkind b != 'cell && cbfn b != ())
+    ; a capture row: each binder read across the lambda, in read order. a lambda row of a let whose
+    ; lambda rows enclose it (D) is rebuilt there from its own captures; in a let's body it is an import
+    (row D bs) (: vis {}
+      (go a b) (? (peep vis (cbm b) 0) a
+                  (: _ (pin vis (cbm b) 1)
+                     (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(nm b)]))))
+      (foldl go () (rev bs)))
+    ; pr answers (marked . plain): the marked form ana compiles, and the plain one the hook is handed
+    ; for a lambda (its calls by their heads, its constants as the text quotes them), stashed in
+    ; c 'src against the marked tail ana meets
+    (pr c D S y) (: (go e) (pr c D S e) (both x) (x . x) (gol es) (map go es)
+      (rp h) (? (<h == 'global) (pin (c 'row) (h 1) (h 2)) (<h == 'fold) (rp (h 2)) 0)   ; a call's global head in the row, as fold pinned it
+      (y @
+      ['const v] (both (q v))
+      ['quote v] (both ['\ v])
+      ['local b] (cbkind b == 'cell ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
+      ['global n v] (both n)
+      ['late n] (both n)
+      ['fold v h] (q v . >(go h))
+      ['iop op h as] (: _ (rp h) A (gol as) ((iop . op . map cap A) . (>(go h) . map cup A)))
+      ['apx n h as] (: _ (rp h) H (go h) A (gol as) ((apx . n . <H . map cap A) . (>H . map cup A)))
+      ['if t a e] (: T (go t) X (go a) (e = ['const ()] ? (['? <T <X] . ['? >T >X]) (: E (go e) (['? <T <X <E] . ['? >T >X >E]))))
+      ['lam ps _ b] (: S2 (spell S ps) B (pr c D S2 b) (w x) (<b == 'lam ? [x] x)   ; a lambda body stays its own
+                       m ('\ . map nm ps + [(w <B)]) p ('\ . map nm ps + [(w >B)])
+                       (pin c 'src ((>m . p) . c 'src), pin c 'core ((>p . y) . peep c 'core ()), (m . p)))   ; core by the surface's tail, for a hook
+      ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
+      (scare 'cana y)))
+    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
+    (plet c D S rows b bl) (:
+      fs (filter fn? (map cap rows))
+      Dr (foldl (t \ v \ pin t (cbm v) 1) (foldl (t \ k \ pin t k 1) {} (keys D)) fs)   ; under its lambda rows
+      bx (map (c' \ (: o (cbout c' @ () () o (pr c D S o))
+                      [(cbm c') (o == () ? (mk ctab [0]) (mk cnew' [['\ (mint 0) <o]]))
+                       (cbm c') (o == () ? [ctab 0] [cnew' ['\ (mint 0) >o]])])) (cells rows))
+      rs (map (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r)
+                     (cbkind v == 'cell ? (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])])
+                        [(nm v) <d (nm v) >d])))
+               rows)
+      tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
+      ms (catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
+      ; ale's body lambda takes the names as params: its plain body and core, by the marked binds' tail
+      _ (two? tl && two? ms ? (: bs ((cells rows) + map (r \ cbkind <r == 'cell ? {'m (mint 0) 'n '_ 'k 'par} <r) rows)
+                                (pin c 'lbody ((>ms . [(rev bs) (cup <tl) b]) . peep c 'lbody ()))) 0)
+      ((letc . map (v \ nm v . row Dr (cbfn v 2)) fs . ms)
+       . (': . catmap (x \ [(x 2) (x 3)]) bx + catmap (x \ [(x 2) (x 3)]) rs + map cup tl)))
+    (c \ y \ <(pr c {} () y)))
+  ; ev = opfix (factor sigils), lower, cres (core), cana (its marked print), ana. its book doors:
+  ; ev-lower answers the lowering alone, ev-run compiles a form lowered already
   lvm_cur (pick 0 (+))
   lvm_ret0 (pick 1 cap)
   ; the nil? nif for aco's flipped test: opfix's glued lane splices the value, so `!e` reaches
@@ -1059,5 +1050,8 @@
     h (kap #prs)
     (pin c 'sn s,
      f * g * h))))
-  ; the glaze's doors, which egg moves to guts: it lowers once and runs canon's passes between them
-  _ (pins book 'ev-lower (x \ lower (opfix x)) 'ev-run (x \ evk x 1)))
+  ; the glaze's doors, which the mop moves to guts: it lowers once and runs canon's passes between
+  ; them. the rest are what post and the glaze read by name
+  _ (pins book 'ev-lower (x \ lower (opfix x)) 'ev-run (x \ evk x 1)
+           'iop iop 'apx apx 'letc letc 'g2sw g2sw 'gv gv 'cpkindfill cpkindfill
+           'cbm cbm 'cbname cbname 'cbkind cbkind 'cbout cbout 'cres cres 'csrc csrc))
