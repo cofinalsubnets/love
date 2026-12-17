@@ -97,6 +97,10 @@
          + catall (map fails ^n)
          + [['align 4] ['label 'FN] ['mov 'r2 'r0] ['add 'r2 'r2 'r0] ['add 'r2 'r2 'r0] ['add 'r2 'r2 'r1] ['ret]]
          + (board ? putc ()))
+   ; gas lays slot0 on an l32r and a branch too: the link writes each field by its opcode
+   (slot0 bs t) (refix-with (backends 'xtensa) 'slot0 bs t 256 3)
+   _ ([(slot0 [145 0 0] 240) (slot0 [151 179 0] 264) (slot0 [151 179 0] 250) (slot0 [22 3 0] 551)]
+      = [[145 252 255] [151 179 4] [151 179 246] [22 51 18]] ? 0 (scare 'xtrun-slot0 0))
    code (holo-bytes 'xtensa prog)
    (zs k) (map (i \ 0) ^k)
    ; one PT_LOAD over the file at 0x10000, the code at 0x60 so a call0's word grain holds

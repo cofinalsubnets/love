@@ -236,9 +236,16 @@
              -262144 <= o < 0 ? 0 (scare 'xt-l32r-range o),
              x24 (((o >> 2) & 65535) << 8 | aux << 4 | 1)))
          (scare 'badfix kind))
-   ; a link's slot0 field: the opcode it holds says j or call0
+   ; a link's slot0 field: the opcode it holds says which, gas's l32r and branches as well as a j or call0
+   (xt-slot0 b0) (b0 & 15 @ 1 'l32r 5 'call0 7 'b8 6 (b0 >> 4 & 3 @ 0 'j18 1 'b12 _ 'b8) op (scare 'xt-slot0-op op))
+   ; a branch's offset from pc + 4 into its 8 or 12 bits, the rest of the word kept
+   (xt-bfix kind bs target site)
+    (target - (site + 4) @ o
+       (kind = 'b8 ? (-128 <= o <= 127 ? [(bs 0) (bs 1) (o & 255)] ())
+          (-2048 <= o <= 2047 ? [(bs 0) ((o & 15) << 4 | bs 1 & 15) (o >> 4 & 255)] ())))
    (xt-refix kind bs target site width)
-      (? (kind = 'slot0) (xt-refix (bs 0 & 15 @ 5 'call0 'j18) bs target site width)
+      (? (kind = 'slot0) (xt-refix (xt-slot0 (bs 0)) bs target site width)
+         (kind = 'b8 || kind = 'b12) (xt-bfix kind bs target site)
          (kind = 'j18 && !(-131072 <= target - (site + 4) <= 131071)) ()
          (kind = 'call0 && !(-524288 <= target - ((site >> 2 << 2) + 4) <= 524287)) ()
          (kind = 'l32r && !(-262144 <= target - ((site + 3) >> 2 << 2) < 0)) ()
