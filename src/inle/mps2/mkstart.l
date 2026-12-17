@@ -6,7 +6,7 @@
 ; section's size need not be a multiple of four. vectors take addend 0: obj.l sets the thumb bit on
 ; every FUNC symbol. CPACR must open CP10/CP11 before any VFP instruction or the core locks up, so
 ; it is the first thing _start does and the barriers after it are load-bearing.
-; runs after src/love/holo/{elf,obj}.l in a cat with the t32 backend spliced into the sealed
+; runs after src/holo/{elf,obj}.l in a cat with the t32 backend spliced into the sealed
 ; holo module (src/inle/mps2/Makefile).
 (: (mkstart dst)
    (: cpacr 0xE000ED88  cp1011 0xF00000

@@ -168,23 +168,23 @@ test_stdincorpus: $(ho)/love $(uuvc)
 	 done
 	@echo "  ok   file, redirect and pipe read the corpus identically on both loves"
 # test_front -- a frontend over liblove.a whose port vt would-blocks on cue; 97 on a deadlock
-$(ho)/front: test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
+$(ho)/front: test/front/main.c $(S)/inle/bare.c $(S)/audio/horn.c $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
-	@$(hcc) -o $@ test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(ho)/liblove.a $(data_ld)
+	@$(hcc) -o $@ test/front/main.c $(S)/inle/bare.c $(S)/audio/horn.c $(ho)/liblove.a $(data_ld)
 # ..and with horn.c's seat door: the frontend's k_horn_* play the device over hornring.h
-$(ho)/frontseat: test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(S)/love/audio/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
+$(ho)/frontseat: test/front/main.c $(S)/inle/bare.c $(S)/audio/horn.c $(S)/audio/hornring.h $(love_h) $(ho)/liblove.a $(ho)/.hostcc out/lib/love_data.ld \
     out/lib/egg.h
 	@echo 'CC	'$@
 	@mkdir -p $(dir $@)
-	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/love/sys/bare.c $(S)/love/audio/horn.c $(ho)/liblove.a $(data_ld)
+	@$(hcc) -D love_horn_seat=1 -o $@ test/front/main.c $(S)/inle/bare.c $(S)/audio/horn.c $(ho)/liblove.a $(data_ld)
 test_front: $(ho)/front $(ho)/frontseat
 	@echo TEST $(ho)/front
 	@sh test/gate/run.sh -a front "$(ho)/front" "front: ok" test/front/io.l
-	@echo TEST $(ho)/front "(src/love/audio/horn.c's sink, read back through the tap)"
+	@echo TEST $(ho)/front "(src/audio/horn.c's sink, read back through the tap)"
 	@sh test/gate/run.sh -a horn "env HORN=none $(ho)/front" "horn: ok" test/front/horn.l
-	@echo TEST $(ho)/frontseat "(src/love/audio/horn.c's seat door, over the device's own ring)"
+	@echo TEST $(ho)/frontseat "(src/audio/horn.c's seat door, over the device's own ring)"
 	@sh test/gate/run.sh -a hornseat "$(ho)/frontseat" "hornseat: ok" test/front/hornseat.l
 # standalone smoke tests kept out of the corpus: each wants a crew module, is not idempotent
 # (love0 evaluates twice), or can hang. gate = exit 0 and "<name>: ok"
@@ -247,7 +247,7 @@ test_doc: host
 ifeq ($a,x64)
 test_glaze: host $(love0)
 	@echo TEST test/glaze-x86.l "(emit + auto)"
-	@{ echo "(borrow 'holo)"; cat src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l test/glaze-x86.l; } \
+	@{ echo "(borrow 'holo)"; cat src/holo/x64.l src/holo/a64.l src/holo/rv64.l test/glaze-x86.l; } \
 	  | $(gsh) test/gate/run.sh glaze "env LOVE_NO_IMAGE=1 $m" "test/glaze-x86:"
 	@echo TEST test/gate/rebind.sh "(a rebinding, glazed, unglazed and in love0)"
 	@$(gsh) test/gate/rebind.sh "$m" $(love0)
@@ -363,7 +363,7 @@ gate_m += test_lanesremote   # lanes.sh --remote over stand-in hosts, one droppi
 test_web: host
 	@echo TEST src/tools/mkicon.l
 	@mkdir -p out/.w
-	@env -u LOVE_NO_IMAGE $m src/tools/mkicon.l src/love/quay/cga_8x8.c 3 32 out/.w/favicon.png 2>/dev/null
+	@env -u LOVE_NO_IMAGE $m src/tools/mkicon.l src/quay/cga_8x8.c 3 32 out/.w/favicon.png 2>/dev/null
 	@cmp -s out/.w/favicon.png web/favicon.png \
 	  || { echo "  FAIL: a committed web asset is behind web/ -- run make web and commit"; exit 1; }
 	@echo "  web: ok -- the icon is what web/ lays"
@@ -468,17 +468,17 @@ test_psnap: $(love0) $(ho)/mooncc0.image $(psnap_legs)
 	@echo '  psnap: ok -- $(words $(psnap_legs)) runtime groups ($(psnap_isas)) are their whole parse'
 # the generated headers, dest:source:value:check, written by `make mx` and diffed by test_clay;
 # a refresh is gated by `make test`
-mx_gen = src/love/mx.h:src/tools/mx.l:mx-h:mx-ok src/love/kinds.h:src/tools/mx.l:kinds-h:mx-ok src/love/nifs.h:src/tools/nifs.l:nifs-h:nifs-ok \
-         src/love/quay/cp437.h:src/love/quay/quay.l:q-437:q-437-ok \
-         src/love/compress/inf.h:src/love/compress/inf.l:inf-h:inf-ok src/love/compress/inf_run.h:src/love/compress/inf.l:inf-rh:inf-ok src/love/compress/inf_st.h:src/love/compress/inf.l:inf-sh:inf-ok \
-         src/love/compress/bz.h:src/love/compress/bz.l:bz-h:bz-ok \
-         src/love/compress/lz.h:src/love/compress/lz.l:lz-h:lz-ok \
-         src/love/mag.h:src/tools/mag.l:mag-h:mag-ok
+mx_gen = src/mx.h:src/tools/mx.l:mx-h:mx-ok src/kinds.h:src/tools/mx.l:kinds-h:mx-ok src/nifs.h:src/tools/nifs.l:nifs-h:nifs-ok \
+         src/quay/cp437.h:src/quay/quay.l:q-437:q-437-ok \
+         src/compress/inf.h:src/compress/inf.l:inf-h:inf-ok src/compress/inf_run.h:src/compress/inf.l:inf-rh:inf-ok src/compress/inf_st.h:src/compress/inf.l:inf-sh:inf-ok \
+         src/compress/bz.h:src/compress/bz.l:bz-h:bz-ok \
+         src/compress/lz.h:src/compress/lz.l:lz-h:lz-ok \
+         src/mag.h:src/tools/mag.l:mag-h:mag-ok
 # the obligations vc.l lays beside the headers, common.mk's uuvc: the corpus reads them out of
 # out/, never the tree, since the carried specs lay them again. love0 lays them, so no lane waits
 # on the bake; test_clay holds love to the same bytes
-uu_gen = $(uuvc_d)/uuinfvc.l:src/love/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/love/compress/bz.l:bz-vc:bz-ok \
-         $(uuvc_d)/uuzxvc.l:src/love/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/tools/mag.l:mag-vc:mag-ok
+uu_gen = $(uuvc_d)/uuinfvc.l:src/compress/inf.l:inf-vc:inf-ok $(uuvc_d)/uuzbvc.l:src/compress/bz.l:bz-vc:bz-ok \
+         $(uuvc_d)/uuzxvc.l:src/compress/lz.l:lz-vc:lz-ok $(uuvc_d)/uumagvc.l:src/tools/mag.l:mag-vc:mag-ok
 # love0's other lays, the Makefile's rules: test_clay holds love to them as to uu_gen's
 l0_gen = out/lib/gpark.h:src/tools/gpark.l:gpark-h:gpark-ok out/lib/love_data.ld:src/tools/mx.l:mx-ld:mx-ok
 # \# is load-bearing: a bare # in a make variable starts a comment
@@ -486,7 +486,7 @@ mxsplit = d=$${s%%:*}; r=$${s\#*:}; l=$${r%%:*}; r=$${r\#*:}; v=$${r%%:*}; k=$${
 # the egg lane: the crew in the warm book shadows names these generators use
 mxlay   = LOVE_NO_IMAGE=1 $m -l $$l -e "(: _ (? $$k 0 (quit 1)) _ (puts $$v) (quit 0))"
 mx: host
-	@echo 'LOVE	'src/love/mx.h src/love/kinds.h src/love/nifs.h cp437.h inf.h inf_run.h inf_st.h bz.h lz.h mag.h "(src/tools/mx.l + src/tools/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
+	@echo 'LOVE	'src/mx.h src/kinds.h src/nifs.h cp437.h inf.h inf_run.h inf_st.h bz.h lz.h mag.h "(src/tools/mx.l + src/tools/nifs.l + quay.l + inf.l + bz.l + lz.l + mag.l on $m)"
 	@for s in $(mx_gen); do $(mxsplit); $(mxlay) > $$o || exit 1; done
 	@for s in $(mx_gen); do $(mxsplit); mv $$o $$d; done
 # each header depends on its table alone ($(m) would close a loop); with no love it stands
@@ -499,9 +499,9 @@ $(word 1,$(subst :, ,$(1))): $(word 2,$(subst :, ,$(1)))
 	 else touch $$@; fi
 endef
 $(foreach s,$(mx_gen),$(eval $(call mx_dep,$(s))))
-src/love/compress/inf.h src/love/compress/inf_run.h src/love/compress/inf_st.h src/love/compress/bz.h src/love/compress/lz.h src/love/mag.h $(uuvc): src/love/compress/vc.l
-src/love/mag.h $(uuvc_d)/uumagvc.l: src/love/compress/ring.l
-src/love/compress/inf.h src/love/compress/inf_run.h src/love/compress/inf_st.h $(uuvc_d)/uuinfvc.l: src/love/compress/deflate.l
+src/compress/inf.h src/compress/inf_run.h src/compress/inf_st.h src/compress/bz.h src/compress/lz.h src/mag.h $(uuvc): src/compress/vc.l
+src/mag.h $(uuvc_d)/uumagvc.l: src/compress/ring.l
+src/compress/inf.h src/compress/inf_run.h src/compress/inf_st.h $(uuvc_d)/uuinfvc.l: src/compress/deflate.l
 # a laid text follows its spec and what the spec borrows, clay.l among them
 $(uuvc): src/apps/moon/clay.l
 define uu_dep
@@ -533,13 +533,13 @@ test_clay: host $(uuvc) out/lib/gpark.h out/lib/love_data.ld
 	@for s in $(uu_gen) $(l0_gen); do $(mxsplit); $(mxlay) > $$o; \
 	   cmp -s $$o $$d || { echo "FAIL $$d, love0's lay, is not what $$l lays on $m"; \
 	                       diff -u $$d $$o | head -20; exit 1; }; done
-	@echo "clay-mx: src/love/mx.h, src/love/kinds.h, src/love/nifs.h, cp437.h, inf.h, inf_run.h, inf_st.h, bz.h, lz.h and mag.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark.h and love_data.ld lay the same on love0 and $m"
+	@echo "clay-mx: src/mx.h, src/kinds.h, src/nifs.h, cp437.h, inf.h, inf_run.h, inf_st.h, bz.h, lz.h and mag.h regenerate identically; uuinfvc.l, uuzbvc.l, uuzxvc.l, uumagvc.l, gpark.h and love_data.ld lay the same on love0 and $m"
 	@for s in $(mx_gen) $(uu_gen) $(l0_gen); do $(mxsplit); rm -f $$o; done
 	@echo TEST test/gate/clayeq.l "(moon-uu rung 1: mooncc's parse of gz.c, bz2.c, xz.c and big.c holds the clay vc.l laid)"
-	@$m -l src/love/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/love/compress/gz.c" ["inf.h" "inf_run.h" "inf_st.h"] inf-specs)' < /dev/null
-	@$m -l src/love/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/love/compress/bz2.c" ["bz.h"] bz-specs)' < /dev/null
-	@$m -l src/love/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/love/compress/xz.c" ["lz.h"] lz-specs)' < /dev/null
-	@$m -l src/tools/mag.l -l test/gate/clayeq.l -e '(ceq-run "mag" "src/love/big.c" ["mag.h"] mag-specs)' < /dev/null
+	@$m -l src/compress/inf.l -l test/gate/clayeq.l -e '(ceq-run "inf" "src/compress/gz.c" ["inf.h" "inf_run.h" "inf_st.h"] inf-specs)' < /dev/null
+	@$m -l src/compress/bz.l -l test/gate/clayeq.l -e '(ceq-run "bz" "src/compress/bz2.c" ["bz.h"] bz-specs)' < /dev/null
+	@$m -l src/compress/lz.l -l test/gate/clayeq.l -e '(ceq-run "lz" "src/compress/xz.c" ["lz.h"] lz-specs)' < /dev/null
+	@$m -l src/tools/mag.l -l test/gate/clayeq.l -e '(ceq-run "mag" "src/big.c" ["mag.h"] mag-specs)' < /dev/null
 # test_moonfuzz -- each test/cc file mutated eight ways: no scare, no hang, G1 where it parses.
 # mooncc runs in this process, so the budget reaches it (peak ~215 MB, passes at 60; ~1 min)
 test_moonfuzz: host
@@ -603,7 +603,7 @@ test_selfhost: host $(uuvc) out/lib/love_data.ld
 	@$(raw_env) $(gsh) test/gate/selfhost.sh $(ho) $m $t
 # the gcc-free fixpoint: test_selfhost plus our libc, lm.c, sys.o and linker. raw_env is shared
 # with the cross twins
-raw_env = gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_arch_c='$(hosta_c)' gate_hosta='$(hosta)' gate_seat_c='$(S)/love/archive/noblob.c'
+raw_env = gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_arch_c='$(hosta_c)' gate_hosta='$(hosta)' gate_seat_c='$(S)/archive/noblob.c'
 test_raw: host $(uuvc)
 	@$(raw_env) $(gsh) test/gate/raw.sh x64 $(ho) $m $t
 # test_tco0 -- love at tco=0 (love0 never reaches the glaze's lvm shape): build, bake, corpus in
@@ -630,7 +630,7 @@ gate_ho += test_asmops
 # banks, clamps, long cmdline, torn magic. test_ffalloc: ffalloc.h's free list, checked every step
 test_dtb test_ffalloc: test_%:
 	@echo TEST test/gate/$*.c
-	@$(CC) -I$S/inle -I$S/love -I$R -o $(ho)/.$*gate $R/test/gate/$*.c
+	@$(CC) -I$S/inle -I$S -I$R -o $(ho)/.$*gate $R/test/gate/$*.c
 	@$(ho)/.$*gate
 # test_rvboot -- the rv64 boot stub and dtb door under qemu virt + OpenSBI, linked by ldkern (a
 # machine enters at the load address, not crt0). exit 42
@@ -638,7 +638,7 @@ rvboot_o = $(ko)/rv64/rv64/boot.o $(ko)/rv64/inle/rv64/dtb.o $(ko)/rv64/rvboot.o
 $(ko)/rv64/rvboot.o: test/gate/rvboot.c $(love_h) $(S)/inle/k.h $(S)/inle/dtb.h $(mooncc_dep)
 	@echo 'MOON	'$@
 	@mkdir -p "$(dir $@)"
-	@$(mooncc) -I$(ko)/rv64 -I. -Isrc/love -Isrc/inle -I$(ho) -Iout/lib -I$R -I$S/apps/moon/include \
+	@$(mooncc) -I$(ko)/rv64 -I. -Isrc -Isrc/inle -I$(ho) -Iout/lib -I$R -I$S/apps/moon/include \
 	  -t rv64 -c $< -o $@
 $(ko)/rv64/rvboot.elf: $(rvboot_o) test/gate/rvboot.l $m
 	@echo 'RVLINK	'$@
@@ -668,11 +668,11 @@ vec-%:
 # the fixpoint: love1 rebuilds every TU into love2, byte-identical; the link list is make's
 # objects, never a glob. test_extra only
 test_fixpoint: host $(moon_seat_o) $(love0) $(ho)/mooncc0.image
-	@gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_seat_c='$(S)/love/archive/noblob.c' \
+	@gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_seat_c='$(S)/archive/noblob.c' \
 	  $(gsh) test/gate/fixpoint.sh $(ho) $(love0) $(hosta) $(moon_d) $(moon_o) $(moon_seat_o)
 # the cross fixpoint under qemu-user; opt-in (`make xa=rv64 test_xfixpoint`), skips without qemu
 test_xfixpoint: $(x_o) $(x_seat_o) $(love0) $(ho)/mooncc0.image
-	@gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_seat_c='$(S)/love/archive/noblob.c' \
+	@gate_love_c='$(love_tu_c)' gate_host_c='$(host_c)' gate_seat_c='$(S)/archive/noblob.c' \
 	  sh test/gate/xfixpoint.sh $(ho) $(love0) $(xqemu) $(xa) mksys-$(xa) $(tco) $(xod) $(xa) $(x_o) $(x_seat_o)
 # test_fat -- the fat container: native answer, deterministic pack, foreign member under qemu-user
 test_fat: dist-fat
@@ -949,11 +949,11 @@ test_gpic test_grap test_chem: test_%: host
 # the kernel link's laws, and the ELF byte order (beorder.sh)
 test_holo: host
 	@echo TEST test/holo/golden.l
-	@cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l \
-	    src/love/holo/rv64.l src/love/holo/t16.l src/love/holo/i386.l src/love/holo/text.l src/love/holo/dialect.l src/love/holo/gas.l src/love/holo/elf.l \
-	    src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/golden.l | $(gsh) test/gate/run.sh holo "$m" ", 0 failed"
+	@cat src/holo/holo.l src/holo/x64.l src/holo/a64.l src/holo/t32.l \
+	    src/holo/rv64.l src/holo/t16.l src/holo/i386.l src/holo/text.l src/holo/dialect.l src/holo/gas.l src/holo/elf.l \
+	    src/holo/reach.l src/holo/wasm.l src/holo/wasmfn.l test/holo/golden.l | $(gsh) test/gate/run.sh holo "$m" ", 0 failed"
 	@cat test/00-init.l test/law/lds.l | $(gsh) test/gate/run.sh lds "$m" "test/law/lds:"
-	@cat test/00-init.l src/love/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
+	@cat test/00-init.l src/holo/reach.l test/law/reach.l | $(gsh) test/gate/run.sh reach "$m" "test/law/reach:"
 	@cat test/00-init.l test/law/ld.l | $(gsh) test/gate/run.sh ld "$m" "test/law/ld:"
 	@cat test/00-init.l test/law/ldgc.l | $(gsh) test/gate/run.sh ldgc "$m" "test/law/ldgc:"
 	@$(gsh) test/gate/beorder.sh $m $(ho)
@@ -962,7 +962,7 @@ test_holo: host
 # last two against llvm-mc (rvgas, a64gas) alongside
 test_as: host
 	@echo TEST test/holo/as.l
-	@cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l src/love/holo/decode.l test/holo/as.l \
+	@cat src/holo/holo.l src/holo/x64.l src/holo/dialect.l src/holo/decode.l test/holo/as.l \
 	  | $(gsh) test/gate/run.sh as "$m" ", 0 failed"
 	@$(gsh) test/gate/asrefuse.sh "$m"
 	@$(gsh) test/gate/dialect.sh "$m" $(ho)
@@ -975,7 +975,7 @@ test_as: host
 	@$(gsh) test/gate/a64gas.sh "$m" $(ho)
 # test_elf32 -- holo's ELF32 writer judged by Linux under qemu-arm: thumb write+exit returns 42
 gate_ho += test_elf32
-# test_objcopy -- src/love/holo/copy.l byte-compared with objcopy, both formats; skips without
+# test_objcopy -- src/holo/copy.l byte-compared with objcopy, both formats; skips without
 gate_ho += test_objcopy
 # test_dwarf -- mooncc -g through the link, by llvm-dwarfdump --verify and gdb; a leg skips without its oracle
 gate_ho += test_dwarf
@@ -1122,7 +1122,7 @@ test_holofuzz: host
 	  || { $(fuzzlate); echo "FAIL rvc -- an RVC squeeze changes what the word means"; exit 1; }
 	@echo TEST test/holo/fuzz/x64enc.l "(the x86-64 encoder's caches against its search, targets, emitter keys)"
 	@for p in order targets cached1 cached2 keyed; do \
-	   cat $(S)/love/holo/holo.l $(S)/love/holo/x64.l $(S)/love/holo/dialect.l $(S)/love/holo/decode.l test/holo/fuzz/x64enc.l \
+	   cat $(S)/holo/holo.l $(S)/holo/x64.l $(S)/holo/dialect.l $(S)/holo/decode.l test/holo/fuzz/x64enc.l \
 	     | X64ENC_PART=$$p LOVE_BUDGET_MB=400 timeout 300 $m \
 	     || { echo "FAIL x64enc $$p -- a cached lay disagrees with the search, a target, or the other order"; exit 1; }; \
 	 done
@@ -1157,8 +1157,8 @@ test_uuproof: host $(uuspec)
 # prel.l's generated boxset laid again from test/uubox.l, then a rebuild; test_uuproof fails while it is stale
 .PHONY: boxgen
 boxgen: host
-	@echo 'LOVE	'src/love/boot/prel.l "(src/tools/boxgen.l)"
-	@(cat test/00-init.l test/uu.l test/uubox.l src/tools/boxgen.l; echo '(boxgen-write "src/love/boot/prel.l")') \
+	@echo 'LOVE	'src/boot/prel.l "(src/tools/boxgen.l)"
+	@(cat test/00-init.l test/uu.l test/uubox.l src/tools/boxgen.l; echo '(boxgen-write "src/boot/prel.l")') \
 	  | $m > out/.boxgen.out 2>&1 || { cat out/.boxgen.out; exit 1; }
 # test_wake: bake then wake a copy; a fresh image checks uu in ~1s, a storming one >90s, so the
 # timeout is the assertion
@@ -1497,7 +1497,7 @@ test_nestwasm:
 # holo's wasm writer: three modules, wasm-opt if present, run by node, and the fuzz vs its model
 test_holowasm: host
 	@echo TEST test/holo/wasm.l
-	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/wasm.l | $m
+	@cat src/holo/holo.l src/holo/reach.l src/holo/wasm.l src/holo/wasmfn.l test/holo/wasm.l | $m
 	@$(if $(WASMOPT),for w in $(holo_wasm); do $(WASMOPT) $(wasmopt_flags) $$w -o /dev/null 2>/dev/null || exit 1; done && echo "  wasm-opt: all valid",echo "  wasm-opt: absent, node alone validates")
 	@$(NODE) test/holo/wasm.mjs out/.holo.wasm out/.holo2.wasm
 	@$(NODE) test/holo/loader.mjs out/.holo3.wasm
@@ -1510,7 +1510,7 @@ test_holowasm: host
 	@echo TEST test/gate/mem32.sh "(a 32-bit memory under -mmemory32)"
 	@$(gsh) test/gate/mem32.sh $(ho) $m $(NODE)
 	@echo TEST test/holo/fuzz/wasm.l "(the wasm lane's second opinion: v8 against the model)"
-	@cat src/love/holo/holo.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
+	@cat src/holo/holo.l src/holo/reach.l src/holo/wasm.l src/holo/wasmfn.l test/holo/fuzz/wasm.l | $m
 	@$(NODE) test/holo/fuzz/wasm.mjs out/.wasmfuzz.wasm out/.wasmfuzz.json
 endif
 

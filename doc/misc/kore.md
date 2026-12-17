@@ -103,7 +103,7 @@ carried and not baked).
 | wget.l, over the tls stack | wget |
 | openssl.l, over the tls stack | openssl (x509, s_client, verify, dgst, rand, base64: the read-only half, openssl 4's spelling) |
 | src/apps/ssh/, over the tls stack | ssh (the client), sshd (the server, for the user it runs as), scp (rcp's protocol over either), ssh-keygen, ssh-copy-id, ssh-keyscan |
-| src/apps/gz.l, src/apps/xz.l, src/apps/bz2.l, src/apps/zstd.l, src/apps/tar.l, src/apps/cpio.l | gzip gunzip zcat, xz unxz xzcat unlzma lzcat (src/love/compress/xz.c is the LZMA2 codec), bzip2 bunzip2 bzcat (src/love/compress/bz2.c), zstd unzstd zstdcat (src/love/compress/zstd.c), tar, cpio |
+| src/apps/gz.l, src/apps/xz.l, src/apps/bz2.l, src/apps/zstd.l, src/apps/tar.l, src/apps/cpio.l | gzip gunzip zcat, xz unxz xzcat unlzma lzcat (src/compress/xz.c is the LZMA2 codec), bzip2 bunzip2 bzcat (src/compress/bz2.c), zstd unzstd zstdcat (src/compress/zstd.c), tar, cpio |
 | man.l, the pages | man (a page found, decompressed, read as roff and laid out for a terminal) |
 | lens.l, the doors onto lapiz | html2text (the lens entered from the other surface), markdown (the lens run the way papel runs it) |
 | www.l, over wget.l, lapiz and less.l | www (a web page with its links numbered, followed by number; gopher and gemini too) |
@@ -139,9 +139,9 @@ carried and not baked).
   quits with what it answers (doc/misc/moon.md). nothing unwinds through a scare, so a port a tool
   still holds at the leave is lost, exactly as `quit` lost it. The property is gated in
   test/kore/prop-status.sh and test/gate/moon.sh; a regression to `quit` passes every other check.
-* **the nif lane.** fs effects ride src/love/sys/posix.c (app-glob LvNif, no core edit) and its
+* **the nif lane.** fs effects ride src/inle/posix.c (app-glob LvNif, no core edit) and its
   `posix_` conventions: an effect op answers () ok | an errno nom | 'badarg misuse; a
-  value op answers the value | () absence | a nom. src/love/sys/posix.c holds rename symlink readlink chmod chown utime
+  value op answers the value | () absence | a nom. src/inle/posix.c holds rename symlink readlink chmod chown utime
   umask rmdir hardlink (`link` the word belongs to the chain ctor). test/fs.l smokes them
   under test_hostnif. `!e` is the success test, `nom? e` the failure test, and a
   specific errno matches by name (mv's `(= e 'exdev)` lane). test/kore/fs.sh
@@ -201,7 +201,7 @@ is named on err, broken at the first node still standing, and leaves 1. `factor`
 division by 2 and the odd numbers — exact for anything this tree spends, and a twenty-digit
 semiprime will simply sit there, which is what GNU keeps a Pollard rho for.
 
-## the regex door (src/love/boot/post.l, module 're)
+## the regex door (src/boot/post.l, module 're)
 
 moonlibc's regcomp, through posix's `regcomp` and `regexec` nifs (the program compiled once and kept as a string): one engine for love and for the C mooncc
 builds, read by character (REG_UTF8) and in GNU grep's dialect (REG_GREP), BRE or ERE.
@@ -225,7 +225,7 @@ space.
 
 ## the process tools (src/apps/kore/proc.l)
 
-One nif of their own — `rusage` (src/love/sys/posix.c: `(rusage who)` -> the user and sys microseconds
+One nif of their own — `rusage` (src/inle/posix.c: `(rusage who)` -> the user and sys microseconds
 of this process or of the children it has reaped) — and otherwise environ/getenv/setenv,
 spawn (pid | the failure's nom; a child that cannot exec
 _exit(127)s) + wait, still (posix.c's kill), rest (core sleep, ms). env prints the world or
@@ -249,7 +249,7 @@ and dashes the other two rather than call two zeroes a measurement.
 
 ## the niceness, the terminal, the utmp (src/apps/kore/proc.l)
 
-Four nifs in src/love/sys/posix.c: `(prio which who)` and `(setprio which who n)` over get/setpriority
+Four nifs in src/inle/posix.c: `(prio which who)` and `(setprio which who n)` over get/setpriority
 (moonlibc answers linux's `20 - nice` and a BSD's raw nice as one face), and `(termios fd)` /
 `(settermios fd l)`, the line discipline as a flat list in linux's canonical bits, which
 moonlibc respells for a BSD (a BSD's 0xff "disabled" reads as 0, and the characters linux has
@@ -357,13 +357,13 @@ toybox's (`-a` any length 128..512, 224 by default, `-S` shake's pad) with busyb
 of any length it could have written); the gate holds both directions, GNU reading ours and
 ours reading GNU's.
 
-The digests themselves are **src/love/crypto/hash.c** (`md5`, `sha1`, the four sha-2s, `sha3`,
+The digests themselves are **src/crypto/hash.c** (`md5`, `sha1`, the four sha-2s, `sha3`,
 `blake2b`, `bsdsum`, `crc32` and `cksum` — the last being POSIX's own crc, a different polynomial from `crc32`'s
 and with the byte count folded in, which is why an empty file is `4294967295 0`). md5, sha-1
 and the sha-2s share one buffering and one state layout; sha-512 keeps its 64-bit words as
 32-bit halves to ride it, and blake2b, which pads nothing and flags its last block, has its
 own. There is no love statement of the digests, so an image
-that carries no host nif — the kernel's, which compiles no `src/love/*.c` — answers 2 and names the
+that carries no host nif — the kernel's, which compiles no `src/*.c` — answers 2 and names the
 digest it is missing rather than saying a wrong number. The probe is asked at first call and
 kept, never at load: this file is baked by a love that HAS the nifs.
 
@@ -377,7 +377,7 @@ STRICTER than GNU's (it wants the path to exist), which is GNU's `readlink -e`; 
 the GNU-shaped door. `link` and `unlink` are the two syscalls said plainly, no face on them.
 
 `stat` (bare, or `-c FORMAT` / `--printf=`, which reads the escapes and adds no newline where
-`-c` does neither), `du`, `df`, `chown`, `mktemp`. They read the **stat tail**: src/love/sys/posix.c's `stat`
+`-c` does neither), `du`, `df`, `chown`, `mktemp`. They read the **stat tail**: src/inle/posix.c's `stat`
 answers `(size mtime mode ns uid gid nlink blocks ino atime ctime dev rdev blksize)` and `lstat`
 the same of the link itself. The tail
 is append-only and the KERNEL's own stat (src/inle/kmain.c) answers the first four alone — an image
@@ -731,15 +731,15 @@ pic and troff lines through. It writes the copy of groff's own chem.pic it finds
 groff, and `chem.pic` where there is none.
 
 The decoders: src/apps/png.l (every colour type and depth, Adam7, APNG's frames composed by the
-spec's blend and dispose), src/love/picture/jpeg.c (baseline and progressive, any sampling, grey,
-YCbCr, and Adobe's CMYK and YCCK), src/love/picture/gif.c (LZW, interlace, transparency, and the three
-disposals across frames), src/love/picture/webp.c (lossy with its alpha plane, lossless, and an
-animation's frames; libwebp's pixels, byte for byte), src/love/picture/qoi.c (QOI). A GIF keeps at most 1000 frames and
+spec's blend and dispose), src/picture/jpeg.c (baseline and progressive, any sampling, grey,
+YCbCr, and Adobe's CMYK and YCCK), src/picture/gif.c (LZW, interlace, transparency, and the three
+disposals across frames), src/picture/webp.c (lossy with its alpha plane, lossless, and an
+animation's frames; libwebp's pixels, byte for byte), src/picture/qoi.c (QOI). A GIF keeps at most 1000 frames and
 128 MB of them. The encoders:
 src/apps/png.l (a palette of 1 to 8 bits a pixel up to 256 colours, else RGBA; a row that
-repeats the one above filtered up, others sub), src/love/picture/jpeg.c (baseline), src/apps/gif.l (one
-frame, the palette also sixel's), src/love/picture/webp.c (lossless: a palette to 256 colours,
-else green subtracted and a predictor a 16x16 tile; LZ77 and a colour cache), src/love/picture/qoi.c
+repeats the one above filtered up, others sub), src/picture/jpeg.c (baseline), src/apps/gif.l (one
+frame, the palette also sixel's), src/picture/webp.c (lossless: a palette to 256 colours,
+else green subtracted and a predictor a 16x16 tile; LZ77 and a colour cache), src/picture/qoi.c
 (the reference encoder's bytes).
 
 ## telnet, telnetd, httpd, nslookup, ping, ping6 and traceroute (src/apps/kore/net.l)

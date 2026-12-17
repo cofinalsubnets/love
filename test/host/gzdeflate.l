@@ -1,4 +1,4 @@
-; test/host/gzdeflate.l -- the love deflate coder, the oracle src/love/compress/gz.c's
+; test/host/gzdeflate.l -- the love deflate coder, the oracle src/compress/gz.c's
 ; deflate is held to byte for byte (test/host/gzc.l). greedy LZ77 in 16k-symbol blocks, each
 ; written the cheapest of stored, fixed or dynamic huffman. it splices into module 'gz:
 ;   (borrow 'gz) (borrow "test/host/gzdeflate.l"), then (gz-deflatel s) -> raw deflate bytes

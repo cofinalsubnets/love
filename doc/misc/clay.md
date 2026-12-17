@@ -106,7 +106,7 @@ numbered as code comments cite them.
   those jobs well; the ~1000 macro sites there are call-shaped and would be transcription.
 - **the α cluster, the GC, the heap-image codec.** no repetition to generate; the parse
   serves any model of them.
-- **dtoa.** the printer moved into `src/love/boot/post.l`.
+- **dtoa.** the printer moved into `src/boot/post.l`.
 - **whole-file capture of love's C**, and with it `love.c.l` as a source.
 
 ## the gates

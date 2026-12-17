@@ -9,7 +9,7 @@
    d (stat "/love/src/apps")
  (test
    (ver = lf-rd "/love/VERSION")
-   (lf-rd "src/love/sys/lvfs.c" = lf-rd "/love/src/love/sys/lvfs.c")
+   (lf-rd "src/inle/lvfs.c" = lf-rd "/love/src/inle/lvfs.c")
    (ver = lf-rd "/love/src/../VERSION")
    (ver = lf-rd "/tmp/../love/VERSION")
    (#ver = <s)
@@ -38,7 +38,7 @@
    ; a child that is not love does not see /love
    (: r (hark ["sh" "-c" "cat /love/VERSION 2>/dev/null; echo $?"]) (>r != ver + "0\n"))))
 
-; the container (src/love/archive/srctree.h): an index, then six tar sections, each decoded
+; the container (src/archive/srctree.h): an index, then six tar sections, each decoded
 ; at the first read of a file in it
 (: (lf-rd p) (open p "r" @ q (port? q ? (slurp q @ s (close q, s))))
    h (tree-head 0)
@@ -64,10 +64,10 @@
    (>(lf-fresh "(slurp (open \"/love/src/apps/moon/include/stdio.h\" \"r\"))") = "(1 1 0 0 0 0 0)")
    (>(lf-fresh "(slurp (open \"/love/src/apps/tls/roots.pem\" \"r\"))") = "(1 0 0 1 0 0 0)")
    (>(lf-fresh "(slurp (open \"/love/src/apps/sat/flat.l\" \"r\"))") = "(1 0 0 0 1 0 0)")
-   (>(lf-fresh "(slurp (open \"/love/src/love/love.c\" \"r\"))") = "(1 0 0 0 0 1 0)")
+   (>(lf-fresh "(slurp (open \"/love/src/love.c\" \"r\"))") = "(1 0 0 0 0 1 0)")
    (>(lf-fresh "(slurp (open \"/love/VERSION\" \"r\"))") = "(1 0 0 1 0 0 0)")
    (>(lf-fresh "(slurp (open \"/love/doc/love.md\" \"r\"))") = "(1 0 0 0 0 0 1)")
-   (all (p \ lf-rd ("/love/" + p) = lf-rd p) ["src/apps/sat/flat.l" "src/love/love.c" "doc/love.md" "VERSION"])))
+   (all (p \ lf-rd ("/love/" + p) = lf-rd p) ["src/apps/sat/flat.l" "src/love.c" "doc/love.md" "VERSION"])))
 
 (test_fin ())
 (puts "lovefs: ok")

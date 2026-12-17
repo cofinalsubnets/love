@@ -45,13 +45,13 @@ CORPUS=${CORPUS:-"$R/test/00-init.l $R/test/spec.l $R/test/uu.l $(ls "$R"/test/*
 # under flags that are not the tree's is wrong rather than missing
 [ -n "${LOVE_CFLAGS:-}" ] || { echo "ccbench: no LOVE_CFLAGS -- run \`make ccbench\`" >&2; exit 2; }
 # a caller's -Werror comes back out: a warning set is not throughput
-CFLAGS="$(printf '%s' "$LOVE_CFLAGS" | sed 's/-Werror//g') -Dtco=1 -fpic -I$ho -I$R -I$R/src/love -I$R/src/inle -I$R/out/lib"
+CFLAGS="$(printf '%s' "$LOVE_CFLAGS" | sed 's/-Werror//g') -Dtco=1 -fpic -I$ho -I$R -I$R/src -I$R/src/inle -I$R/out/lib"
 # the hosted roster, common.mk's own (LOVE_C the core, its codec and its math floor; HOST_C
-# src/love/ less the core and the board seat, plus the nif libraries): a copy here drifts
+# src/ less the core and the board seat, plus the nif libraries): a copy here drifts
 [ -n "${LOVE_C:-}" ] && [ -n "${HOST_C:-}" ] || { echo "ccbench: no LOVE_C/HOST_C -- run \`make ccbench\`" >&2; exit 2; }
 host_cs=$HOST_C
 # ..and the hosted seat, the Makefile's seat_o: the kernel's doors stood in, no carried source
-host_cs="$host_cs $R/src/love/archive/noblob.c"
+host_cs="$host_cs $R/src/archive/noblob.c"
 # common.mk's $(data_ld), owed by any link: the sentinels' tiling is love.h's love_typ, and
 # ld left alone orders love.data.N as emitted -- lvm_str under lvm_sym, strings as closures
 LDFLAGS="-Wl,-T,$R/out/lib/love_data.ld"
@@ -84,24 +84,24 @@ mc() { env LOVE_NO_IMAGE= "$SEED" mooncc "$@"; }
 build_mooncc() { # $1=binpath
   bin=$1; od=$WORK/mooncc; rm -rf "$od"; mkdir -p "$od"
   # each unit by its path from the root, as the -I dirs are: mooncc's #pragma once keys on
-  # the spelling, so an absolute quay/nif.c and a relative -Isrc/love read love.h twice
+  # the spelling, so an absolute quay/nif.c and a relative -Isrc read love.h twice
   ( cd "$R" || exit 1
     for f in $LOVE_C; do b=$(basename "$f" .c)
       case $f in */moonlibc/*) continue;; esac       # the link pulls moonlibc by need
-      mc -D tco=1 -D LvHaveVersionH -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -c "${f#$R/}" "$od/$b.o" || exit 1; done
+      mc -D tco=1 -D LvHaveVersionH -Iout -I. -Isrc -Isrc/inle -Iout/lib -c "${f#$R/}" "$od/$b.o" || exit 1; done
     for f in $host_cs; do b=$(basename "$f" .c)
-      mc -D tco=1 -D LvHaveVersionH -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -c "${f#$R/}" "$od/host_$b.o" || exit 1; done
+      mc -D tco=1 -D LvHaveVersionH -Iout -I. -Isrc -Isrc/inle -Iout/lib -c "${f#$R/}" "$od/host_$b.o" || exit 1; done
     # no moonlibc object: the link pulls members by need, so ccsize and ccdead read
     # mooncc's libc off the binary's complement instead
     for f in src/apps/moon/lib/moonlibc/math/*.c; do b=$(basename "$f" .c)
       mc -Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include -c "$f" "$od/m_$b.o" || exit 1; done
     { cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-          src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+          src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
       echo "((cite 'moon 'mksys-x64) \"$od/sys.o\")"; } | env LOVE_NO_IMAGE= "$SEED" || exit 1
     mc "$od"/*.o -o "$bin" ) || return 1
 }
 
-# one file by redirect, not a pipe: only a seekable fd 0 gets a read run (src/love/main.c),
+# one file by redirect, not a pipe: only a seekable fd 0 gets a read run (src/main.c),
 # and a pipe's read-per-byte is kernel time in every lane alike, diluting the reading
 CORPUS1=$WORK/corpus.l
 cat $CORPUS > "$CORPUS1"
@@ -143,7 +143,7 @@ drv_ms() { # $1=binpath $2=driver-file $3=driver-call $4=sentinel
 # binaries have no module path. INFN is the inflated size; 0 leaves the inflate and zstd rows dnf.
 INF=$WORK/bench.deflate
 ZST=$WORK/bench.zst
-INFN=$(cd "$R" && out/love bench/ccgen.l src/love/love.c "$INF" "$ZST" 2>/dev/null)
+INFN=$(cd "$R" && out/love bench/ccgen.l src/love.c "$INF" "$ZST" 2>/dev/null)
 case $INFN in ''|*[!0-9]*) INFN=0;; esac
 
 # the raster row: FRAMES frames by raster.l's own clock, so the scene the love code builds

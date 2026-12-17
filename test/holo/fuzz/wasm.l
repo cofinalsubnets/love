@@ -1,7 +1,7 @@
 ; wasm fuzz: random holo ir lowered by wasm-fn and run under node. no disassembler reads a
 ; module, so v8 is the second opinion, and each answer is held to a model of wasm's own
 ; semantics over unsigned 64-bit registers (shr_u vs shr_s, wrapping mul, div_u).
-; run: cat src/love/holo/holo.l src/love/holo/wasm.l src/love/holo/wasmfn.l test/holo/fuzz/wasm.l | out/love
+; run: cat src/holo/holo.l src/holo/wasm.l src/holo/wasmfn.l test/holo/fuzz/wasm.l | out/love
 
 (borrow '(holo posix))
 

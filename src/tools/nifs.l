@@ -1,6 +1,6 @@
 ; nifs.l -- love.c's nif and instruction rosters as love data, and nifs.h laid from them
 ; through clay. edit this, not nifs.h: make relays it (mx_gen), test_clay diffs.
-; a new love name must not already be a LOCAL in src/love/boot/*.l: they compile against
+; a new love name must not already be a LOCAL in src/boot/*.l: they compile against
 ; the bare book, so a sibling of that name shadows the nif and the call silently becomes a
 ; partial application of the local
 (:

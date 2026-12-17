@@ -3,8 +3,8 @@
 ; says what it computes, test/uumag.l the arithmetic underneath
 (:
    _ (borrow "src/apps/moon/clay.l")
-   _ (borrow "src/love/compress/vc.l")
-   _ (borrow "src/love/compress/ring.l")
+   _ (borrow "src/compress/vc.l")
+   _ (borrow "src/compress/ring.l")
 
    Bt '(inf-pow L)
    (vl A n) ['un-val Bt A n]

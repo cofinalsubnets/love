@@ -13,7 +13,7 @@
 # file. the lanes arrive in the environment because the object list already has the
 # variadic tail -- gate_love_c / gate_host_c, the Makefile's own.
 #
-# gate_seat_c is src/love/archive/noblob.c: this pair lays no out/src.o and no out/moonlibc.o --
+# gate_seat_c is src/archive/noblob.c: this pair lays no out/src.o and no out/moonlibc.o --
 # it rebuilds every TU itself and carries no archives -- so it answers the carried-archive
 # symbols itself. it rides the OBJ list too, or love1 has a body love2's link cannot find.
 #
@@ -72,18 +72,18 @@ LOVE_NO_IMAGE=1 "$d/love1" -l "$cat" -e "(? ((cite 'image 'bake \"$d/mooncc1.ima
 
 # ...and rebuilds every TU with it, in the exact order make links them
 moon1() { "$d/love1" wake "$d/mooncc1.image" mooncc "$@"; }
-# src/love/love.c's flags must MIRROR make's ($(moon_d)/love.o in the Makefile), not just its
+# src/love.c's flags must MIRROR make's ($(moon_d)/love.o in the Makefile), not just its
 # order: -D LvHaveVersionH is what puts the version id in this TU, and love1 was linked
 # from make's object. Drop it here and love2 carries "unknown" -- the compare fails at the
 # string, naming a broken fixpoint where the only difference is a build flag.
 for f in $gate_love_c; do
   mkobj "$f"
-  moon1 -D tco=1 -D LvHaveVersionH -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib -c "$f" "$o" \
+  moon1 -D tco=1 -D LvHaveVersionH -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib -c "$f" "$o" \
     || fail "love1 mooncc -c $f"
 done
 for f in $gate_host_c $gate_seat_c; do
   mkobj "$f"
-  moon1 -D tco=1 -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib -c "$f" "$o" || fail "love1 mooncc -c $f"
+  moon1 -D tco=1 -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib -c "$f" "$o" || fail "love1 mooncc -c $f"
 done
 # moonlibc rides the implicit runtime, as in raw.sh -- pulled member by need.
 for f in src/apps/moon/lib/moonlibc/math/*.c; do

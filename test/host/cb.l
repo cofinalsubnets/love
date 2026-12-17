@@ -1,7 +1,7 @@
-; a vttest-lite for quay's screen (src/love/quay/nif.c, src/love/quay/quay.c), which is inle's console too
+; a vttest-lite for quay's screen (src/quay/nif.c, src/quay/quay.c), which is inle's console too
 ; out of the corpus: inside it love0's second evaluation stops
 ; run: cat test/00-init.l test/host/00-host.l test/host/cb.l | out/love      ; exits 1 on fail, prints cb: ok
-; a cell is three words (src/love/quay/quay.h): the glyph (codepoint, width, picture, face),
+; a cell is three words (src/quay/quay.h): the glyph (codepoint, width, picture, face),
 ; then fg and bg, each a kind in its top byte over a 24-bit value
 (borrow 'quay)
 (: (chat s i) (2097151 & glass s i 0)

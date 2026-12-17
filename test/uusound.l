@@ -224,7 +224,7 @@
    (sd-diff n)
    (: (src f) (reads (open f "r"))
       (nomac f) (? (f == 'macros) '(\ k 0) (two? f) (map nomac f) f)
-      B (er-fns (nomac (src "src/love/boot/prel.l")) '(boxset breads bpr hoist hoisted lambp dsug lp ln)
+      B (er-fns (nomac (src "src/boot/prel.l")) '(boxset breads bpr hoist hoisted lambp dsug lp ln)
               '(boxset breads bpr hoist hoisted lambp))
       ; the rows boxfix boxes on: the hoisted lambdas first
       (boxes f) (: prs <(B 2 >f) es (B 1 prs) hs (B 3 prs es) (B 0 (B 4 hs prs) (B 4 hs es)))

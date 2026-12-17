@@ -13,23 +13,23 @@ d=$ho/dwarfcode
 rm -rf "$d"; mkdir -p "$d"
 echo "DWARFCODE $d"
 export LOVE_BUDGET_MB=1024
-cd0() { "$ho/love" mooncc $2 -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -c "$1" -o "$3" \
+cd0() { "$ho/love" mooncc $2 -D tco=1 -Iout -I. -Isrc -Isrc/inle -Iout/lib -c "$1" -o "$3" \
           && "$oc" -O binary --only-section=.text "$3" "$3.text"; }
 mkdir -p "$d/g"
-for f in src/love/*.c; do
+for f in src/*.c; do
   b=`basename $f .c`
   cd0 $f "-t x64 -os linux" "$d/g/$b.o" && cd0 $f "-t x64 -os linux -g" "$d/g/$b.g.o" || echo "$b: mooncc" > "$d/g/$b.bad"
 done
-for f in src/love/*.c; do
+for f in src/*.c; do
   b=`basename $f .c`
   [ -f "$d/g/$b.bad" ] && { echo "FAIL $name: mooncc $f"; exit 1; }
   # ..and -g laid its marks there, so the sameness says something
   [ ! -s "$d/g/$b.o.text" ] || "$ho/love" readelf -S "$d/g/$b.g.o" | grep -q 'debug_line' || { echo "FAIL $name: -g lays no lines for $b.c"; exit 1; }
   cmp -s "$d/g/$b.o.text" "$d/g/$b.g.o.text" || { echo "FAIL $name: -g changes $b.c's code"; exit 1; }
 done
-for f in src/love/num.c src/love/gc.c src/apps/lore/raster.c src/love/sys/lvfs.c src/apps/moon/lib/moonlibc/math/lm.c; do
+for f in src/num.c src/gc.c src/apps/lore/raster.c src/inle/lvfs.c src/apps/moon/lib/moonlibc/math/lm.c; do
   b=`basename $f .c`
   cd0 $f "-t t32" "$d/g/$b.t.o" && cd0 $f "-t t32 -g" "$d/g/$b.tg.o" || { echo "FAIL $name: mooncc -t t32 $f"; exit 1; }
   [ -s "$d/g/$b.t.o.text" ] && cmp -s "$d/g/$b.t.o.text" "$d/g/$b.tg.o.text" || { echo "FAIL $name: -g changes $b.c's code on t32"; exit 1; }
 done
-echo "dwarfcode: -g leaves the code of love's C alone, `ls src/love/*.c | wc -l` files, and five on t32"
+echo "dwarfcode: -g leaves the code of love's C alone, `ls src/*.c | wc -l` files, and five on t32"

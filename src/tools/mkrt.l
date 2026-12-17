@@ -20,7 +20,7 @@
 ;              moon.l's rtcid
 ;
 ; an ISA's reference is its nearest kin when the groups carry it (rt-refs), else the base
-; a link with no runtime names src/love/archive/noblob.c instead. arbytes and rtcid are pure of
+; a link with no runtime names src/archive/noblob.c instead. arbytes and rtcid are pure of
 ; the machine, so the seed's fixpoint carries this object unchanged. arch names the
 ; object format; a cross backend joins from its tree text.
 
@@ -31,7 +31,7 @@
                 (a . u) (ev a, rt-rdev u))
    (rt-be arch)
     (lit? (cite 'holo 'backends arch) ? 0
-       (: f ("src/love/holo/" + string arch + ".l")
+       (: f ("src/holo/" + string arch + ".l")
           q (open f "r")
           (hot? q ? (rt-rdev (flow q), close q)
              (rt-die ("no backend aboard and no text at " + f)))))

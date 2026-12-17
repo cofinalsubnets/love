@@ -33,9 +33,9 @@
                 _ (close q)
                 (sounds s @ 'torn (die ("unfinished form in " + p)) fs fs))
    ; the boot files by name, once each: post and holo ride every egg
-   home {'holo "src/love/holo/" 'x64 "src/love/holo/" 'a64 "src/love/holo/" 'rv64 "src/love/holo/" 't32 "src/love/holo/" 'vlo "src/love/glaze2/" 'core "src/love/glaze2/" 'hook "src/love/glaze2/" 'frame "src/love/glaze2/" 'tailA "src/love/glaze2/" 'lin "src/love/glaze2/"}
+   home {'holo "src/holo/" 'x64 "src/holo/" 'a64 "src/holo/" 'rv64 "src/holo/" 't32 "src/holo/" 'vlo "src/glaze2/" 'core "src/glaze2/" 'hook "src/glaze2/" 'frame "src/glaze2/" 'tailA "src/glaze2/" 'lin "src/glaze2/"}
    cache {}
-   (file n) (cache n @ fs (two? fs ? fs (forms (peep home n "src/love/boot/" + show n + ".l") @ f (pin cache n f, f))))
+   (file n) (cache n @ fs (two? fs ? fs (forms (peep home n "src/boot/" + show n + ".l") @ f (pin cache n f, f))))
    (files ns) (catmap file ns)
 
    ; after the glaze's reload of holo: its assembler, now glazed, is the one the glaze uses

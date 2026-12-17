@@ -22,7 +22,7 @@ out=$ho/.test_moon.out
   cat test/00-init.l src/apps/kore/text.l src/apps/kore/u.l   # the kore floors register module 'kore
   echo "(borrow 'kore)"                    # ..ambient: holo/text.l and law.l read `lines` bare
   cat src/apps/moon/floor.l src/apps/moon/ctab.l src/apps/moon/lex.l src/apps/moon/cpp.l src/apps/moon/parse.l \
-      src/apps/moon/cgram.l src/love/holo/text.l src/love/holo/dialect.l src/love/holo/gas.l src/apps/moon/val.l src/apps/moon/gen.l \
+      src/apps/moon/cgram.l src/holo/text.l src/holo/dialect.l src/holo/gas.l src/apps/moon/val.l src/apps/moon/gen.l \
       src/apps/moon/ra.l src/apps/moon/nm.l src/apps/moon/lo.l
   echo "(borrow 'moon)"                    # the cat re-laid module 'moon; law.l reads it bare
   cat test/law/moonlo.l test/law/moon.l
@@ -34,8 +34,8 @@ cat "$out"
 # -- the template parser, under love0
 # text.l reaches its combinators through a bare `post` each lane binds; a wrong binding
 # fails every template in silence, and the laws never walk love0's lane
-echo "CC src/love/holo/text.l (love0 lane)"
-"$love0" -l src/love/holo/text.l -e '(? (two? ((cite (name "holo") (name "asm-text")) "li r0, 60")) (quit 0) (quit 1))' </dev/null \
+echo "CC src/holo/text.l (love0 lane)"
+"$love0" -l src/holo/text.l -e '(? (two? ((cite (name "holo") (name "asm-text")) "li r0, 60")) (quit 0) (quit 1))' </dev/null \
   || fail "asm-text under love0 -- is bare \`post\` the module accessor there?"
 
 # -- the pipeline's stage types
@@ -2687,7 +2687,7 @@ done
 # -- .comment, the producer
 # read by our own ELF walk: a link over a gcc object credits gcc too, and ours is the
 # base of love-version only, the vcs suffix would break the fixpoint
-cmt() { "$m" -l src/love/holo/elfsec.l \
+cmt() { "$m" -l src/holo/elfsec.l \
           -e "(: r (elfsec \"$1\" \".comment\") _ (? (two? r) (puts <r) 0) _ (flush out) (quit 0))"; }
 c=$(cmt "$ho/.fgnx" | tr '\0' ' ')
 case "$c" in

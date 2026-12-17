@@ -1,4 +1,4 @@
-; the pty nifs (src/love/sys/posix.c). a master can EOF before its child is a zombie, so waitfor polls
+; the pty nifs (src/inle/posix.c). a master can EOF before its child is a zombie, so waitfor polls
 ; gather; exited is told by two?, never net: (0) nets to nothing. love0 can't run it twice, so no corpus
 ; run: cat test/00-init.l test/host/pty.l | out/love
 (borrow 'cli)

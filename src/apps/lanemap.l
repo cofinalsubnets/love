@@ -31,7 +31,8 @@
 ;   (lanes-lines plan)  the plan as `lane light|heavy cost why` lines (love bee --lanes)
 ;
 ; a glob's `*` crosses `/`; "baked" is the crew roster ($(ho)/.dist.list), and "corpus" a file
-; directly in test/ ending .l, not globs. every
+; directly in test/ ending .l, not globs; `love:G` is the glob src/G over love's own tree, src/
+; less apps/, tools/ and inle/. every
 ; change owes `make test` besides, and test_slow runs last on the tree that lands
 (module (lanemap lanes-rules lanes-heavy lanes-cost lanes-chains lanes-alone lanes-early lanes-byname lanes-place lanes-doc lanes-map
                  lanes-covers lanes-plan lanes-held lanes-lines)
@@ -45,9 +46,9 @@
      ["" ["test/host/*" "test/gate/lanes.sh"] ["test_hostnif"]
       "; a path a lane's recipe in `test/test.mk` names owes that lane, a source as well as a test (`test/gate/gcshard.sh` -> `test_gcstress` `test_gcstress_bake`, `src/apps/vi/core.l` -> `test_vi`)"]
      ["" ["test/gate/lanes.sh"] ["test_lanesremote"] ""]
-     ["" ["src/love/image.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
-     ["" ["src/love/image.c"] ["test_boards"] ", whose links bake their own images through it"]
-     ["`src/love/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/love/boot/ev.l`" ["src/love/prof.c" "test/gate/prof.sh"] ["test_prof"] ""]
+     ["" ["src/image.c" "Makefile" "common.mk" "src/tools/hotbake.sh"] ["test_ccwarn" "test_hdiff" "test_inle"] ""]
+     ["" ["src/image.c"] ["test_boards"] ", whose links bake their own images through it"]
+     ["`src/prof.c`, `test/gate/prof.sh`, and the `love-prof` arms in `src/boot/ev.l`" ["src/prof.c" "test/gate/prof.sh"] ["test_prof"] ""]
      ["" ["test/boards/*" "src/inle/port.mk"] ["test_boards"] ""]
      ["" ["src/apps/caja/*" "test/caja/*" "test/gate/caja.sh"] ["test_caja"] ""]
      ["" ["src/apps/tfm.l" "test/gate/tfm.sh" "test/gate/tfm.l"] ["test_tfm" "test_caja"] ", which caja borrows for its fonts"]
@@ -55,58 +56,60 @@
      ["" ["src/apps/pic/*" "test/gate/fzgen.l"] ["test_gpic" "test_grap" "test_chem"] ""]
      ["" ["src/apps/lore/glhelp.c" "src/apps/lore/gpu.l" "test/host/gpu.l" "src/inle/wasm/gl.mjs" "src/inle/wasm/proc.mjs" "test/gate/webgl.*"] ["test_webgl"]
       ", lore's gpu in headless chromium's webgl 2 aboard inle"]
-     ["the rest of the core, `src/love/*.c` and `src/love/boot/*.l`" ["src/love/*.c" "src/love/boot/*.l"] ["test_core"] ""]
-     ["the C core, `src/love/*.c` `src/love/*.h` `src/apps/moon/lib/moonlibc/*`"
-      ["src/love/*.c" "src/love/*.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]
+     ["the rest of the core, a `.c` of love's own tree (`src/` less `apps/`, `tools/` and `inle/`), inle's API `src/inle/{fd,lvfs,screen,posix,load}.c`, and `src/boot/*.l`"
+      ["love:*.c" "src/inle/fd.c" "src/inle/lvfs.c" "src/inle/screen.c" "src/inle/posix.c" "src/inle/load.c" "src/boot/*.l"] ["test_core"] ""]
+     ["the C core, a `.c` or `.h` of love's own tree, inle's API `src/inle/{fd,lvfs,screen,posix,load}.c` `src/inle/{fdrow,lvfs}.h`, `src/apps/moon/lib/moonlibc/*`"
+      ["love:*.c" "love:*.h" "src/inle/fd.c" "src/inle/lvfs.c" "src/inle/screen.c" "src/inle/posix.c" "src/inle/load.c"
+       "src/inle/fdrow.h" "src/inle/lvfs.h" "src/apps/moon/lib/moonlibc/*"] ["test_gcstress"]
       ", in the queue's union; a `Makefile` or `common.mk` change owes it only by judgment, when it changes how the C core compiles (name it in the row); a `.l`, doc, app or test diff never owes it"]
-     ["what the bake runs, `src/love/{gc,image,ev,io,love,map,tablet}.c` and the glaze"
-      ["src/love/gc.c" "src/love/image.c" "src/love/ev.c" "src/love/io.c" "src/love/love.c"
-       "src/love/map.c" "src/love/tablet.c" "src/love/boot/glaze.l"] ["test_gcstress_bake"]
+     ["what the bake runs, `src/{gc,image,ev,io,love,map,tablet}.c` and the glaze"
+      ["src/gc.c" "src/image.c" "src/ev.c" "src/io.c" "src/love.c"
+       "src/map.c" "src/tablet.c" "src/boot/glaze.l"] ["test_gcstress_bake"]
       ", which runs test_gcstress's shards as well: owing both runs it alone"]
-     ["" ["src/love/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
+     ["" ["src/boot/glaze.l"] ["test_inle"] ", whose kernels run the glaze too"]
      ["the corpus, a `.l` directly in `test/`" ["corpus"]
       ["test_raw" "test_raw_a64" "test_raw_rv64" "test_love_rv64" "test_love_t32" "test_love_a64" "test_inle" "test_kernel_rpi3"]
       ", whose recipes read it as common.mk's `$t`, the kernels' through `test/kernel/all.l`"]
      ["" ["test/kernel/*"] ["test_inle" "test_kernel_rpi3"] ""]
      ["a crewfiles member, or anything else baked" ["baked"] ["test_fixpoint" "test_bakerep"]
       ", and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)"]
-     ["" ["src/love/boot/*.l" "src/love/holo/holo.l" "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
-     ["" ["src/love/boot/glaze.l"] ["test_glaze"] ""]
+     ["" ["src/boot/*.l" "src/holo/holo.l" "src/holo/x64.l" "src/holo/a64.l" "src/holo/rv64.l" "src/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
+     ["" ["src/boot/glaze.l"] ["test_glaze"] ""]
      ["" ["src/apps/moon/*"] moon-lanes ""]
-     ["" ["src/love/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
-     ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/love/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
+     ["" ["src/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
+     ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
       ["src/apps/moon/lex.l" "src/apps/moon/ctab.l" "src/apps/moon/c.lex" "src/apps/moon/cpp.l" "src/apps/moon/parse.l" "src/apps/moon/cgram.l" "src/apps/moon/c.y"
        "src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
        "src/apps/moon/lib/*" "src/apps/moon/include/*"
-       "src/love/holo/x64.l" "src/love/holo/a64.l" "src/love/holo/rv64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
-       "src/love/holo/decode.l" "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "src/love/holo/pe.l"]
+       "src/holo/x64.l" "src/holo/a64.l" "src/holo/rv64.l" "src/holo/holo.l" "src/holo/gas.l" "src/holo/dialect.l"
+       "src/holo/decode.l" "src/holo/text.l" "src/holo/obj.l" "src/holo/elf.l" "src/holo/link.l" "src/holo/lds.l" "src/holo/pe.l"]
       ["test_inle"] ""]
      ["moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l`"
       ["src/apps/moon/floor.l" "src/apps/moon/val.l" "src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l"]
       ["test_hostnif"] ", which runs love's own C as mooncc lays it"]
-     ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
+     ["what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l`"
       ["src/apps/moon/gen.l" "src/apps/moon/lo.l" "src/apps/moon/nm.l" "src/apps/moon/ra.l" "src/apps/moon/moon.l"
-       "src/love/holo/obj.l" "src/love/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]
-     ["what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`"
-      ["src/love/holo/x64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
-       "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l"] moon-lanes ""]
-     ["calls between compilers on x64, i386, a64, rv64, t32, rv32 and mips, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh`"
-      ["src/apps/moon/*" "src/love/holo/x64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l" "src/love/holo/text.l"
-       "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "test/cc/abi/*" "test/gate/abi.sh"] ["test_abi" "test_abi_i386" "test_abi_a64" "test_abi_rv64" "test_abi_t32" "test_abi_rv32" "test_abi_mips"] ""]
-     ["" ["src/love/holo/a64.l"] ["test_moon" "test_cca64" "test_abi_a64"] ""]
+       "src/holo/obj.l" "src/holo/link.l" "test/gate/dwarf.sh" "test/gate/dwarfcode.sh" "test/law/ehwalk.l"] ["test_dwarf" "test_dwarfcode"] ""]
+     ["what moon emits through, `src/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`"
+      ["src/holo/x64.l" "src/holo/holo.l" "src/holo/gas.l" "src/holo/dialect.l"
+       "src/holo/text.l" "src/holo/obj.l" "src/holo/elf.l" "src/holo/link.l" "src/holo/lds.l"] moon-lanes ""]
+     ["calls between compilers on x64, i386, a64, rv64, t32, rv32 and mips, `src/apps/moon/*`, `src/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh`"
+      ["src/apps/moon/*" "src/holo/x64.l" "src/holo/holo.l" "src/holo/gas.l" "src/holo/dialect.l" "src/holo/text.l"
+       "src/holo/obj.l" "src/holo/elf.l" "src/holo/link.l" "src/holo/lds.l" "test/cc/abi/*" "test/gate/abi.sh"] ["test_abi" "test_abi_i386" "test_abi_a64" "test_abi_rv64" "test_abi_t32" "test_abi_rv32" "test_abi_mips"] ""]
+     ["" ["src/holo/a64.l"] ["test_moon" "test_cca64" "test_abi_a64"] ""]
      ["" ["test/gate/a64run.sh"] ["test_abi_a64"] ""]
-     ["" ["src/love/holo/rv64.l"] ["test_moon" "test_ccrv64" "test_ccrv32" "test_abi_rv64" "test_abi_rv32"] ""]
-     ["" ["src/love/holo/i386.l"] ["test_moon" "test_cci386" "test_cci386m16" "test_abi_i386"] ""]
-     ["" ["src/love/holo/t16.l"] ["test_moon" "test_cct16"] ""]
-     ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a" "test_abi_t32"] ""]
-     ["" ["src/love/holo/wasm.l" "src/love/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
-     ["" ["src/love/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
-     ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr" "test_ccavr"] ""]
+     ["" ["src/holo/rv64.l"] ["test_moon" "test_ccrv64" "test_ccrv32" "test_abi_rv64" "test_abi_rv32"] ""]
+     ["" ["src/holo/i386.l"] ["test_moon" "test_cci386" "test_cci386m16" "test_abi_i386"] ""]
+     ["" ["src/holo/t16.l"] ["test_moon" "test_cct16"] ""]
+     ["" ["src/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a" "test_abi_t32"] ""]
+     ["" ["src/holo/wasm.l" "src/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
+     ["" ["src/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
+     ["" ["src/holo/avr.l" "src/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr" "test_ccavr"] ""]
      ["" ["test/gate/avruno.sh"] ["test_ccavr"] ""]
-     ["" ["src/love/holo/mips.l" "src/love/holo/decode.l" "test/holo/mipsrun.l" "test/holo/mipscodec.l" "test/holo/mipslink.l" "test/holo/mipsrel.c" "test/holo/mipsrela.s" "test/holo/mipsrelg.s" "test/holo/mipsrelb.c" "test/holo/mipsrelm.c" "test/holo/mipstp.c" "test/gate/mips.sh"] ["test_mips" "test_ccmips" "test_abi_mips"] ""]
+     ["" ["src/holo/mips.l" "src/holo/decode.l" "test/holo/mipsrun.l" "test/holo/mipscodec.l" "test/holo/mipslink.l" "test/holo/mipsrel.c" "test/holo/mipsrela.s" "test/holo/mipsrelg.s" "test/holo/mipsrelb.c" "test/holo/mipsrelm.c" "test/holo/mipstp.c" "test/gate/mips.sh"] ["test_mips" "test_ccmips" "test_abi_mips"] ""]
      ["" ["src/apps/sb/*"] ["test_sb"] ""]
      ["" ["src/apps/roster.l"] ["test_roster"] ""]
-     ["" ["src/apps/uu.l" "test/proof/uu/*" "src/love/boot/prel.l" "src/tools/spec2uu.l" "test/spec.l"] ["test_uuproof"] ""]
+     ["" ["src/apps/uu.l" "test/proof/uu/*" "src/boot/prel.l" "src/tools/spec2uu.l" "test/spec.l"] ["test_uuproof"] ""]
      ["" ["src/apps/hearts/*" "test/gate/hearts-objtool.sh"] ["test_hearts" "test_hearts_boot" "test_hearts_objtool" "test_hearts_x64"] ""]
      ["" ["src/inle/a64/*" "src/inle/mkboot.l" "src/tools/kflat.l"] ["test_kernel_rpi3"] ""]
      ["" ["src/inle/x64/vmx.c" "test/kernel/vmx.l"] ["test_kernel_vmx"] ", which boots on a `vt-x` host"]]
@@ -160,7 +163,8 @@
           (lm-mid s (take (#ps - 2) >ps) #a (#s - #z))))
    (lm-hit? baked p g) (? (g = "baked") (elem p baked)
                           (g = "corpus") (starts? p "test/" && ends? p ".l" && #(split "/" p) = 2)
-                          (lm-glob? g p))
+                          (g @ ("love:" + r) (lm-love? p && lm-glob? ("src/" + r) p) _ (lm-glob? g p)))
+   (lm-love? p) (starts? p "src/" && !(starts? p "src/apps/" || starts? p "src/tools/" || starts? p "src/inle/"))
 
    (lm-tests s) (filter (w \ starts? w "test_") (words s))
    ; a recipe's word as a path in the tree: quotes and a shell's punctuation off its ends, and

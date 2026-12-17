@@ -3,11 +3,11 @@
 #include "kmain.h"
 #include "quay.h"
 #include <errno.h>      // the E numbers only: no errno variable down here
-// the ramfs: the initrd (srctree through sys/lvfs.c) lays one row per file at boot, each section
+// the ramfs: the initrd (srctree through lvfs.c) lays one row per file at boot, each section
 // decoding at its first read; the first write copies a file into the heap. k_grab, not love_realloc:
 // a vt method has no g. ms is the baked mtime
 #include "archive/srctree.h"
-#include "sys/lvfs.h"
+#include "lvfs.h"
 // the tree lives read-only under /love, so a module loads bytes the shell cannot have edited;
 // the root holds src/inle/rootfs/, a second tar with no prefix
 static char const k_home[] = "home";

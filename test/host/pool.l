@@ -1,4 +1,4 @@
-; test/host/pool.l -- the thread pool (src/love/pool.c): the width a call takes, LOVE_THREADS
+; test/host/pool.l -- the thread pool (src/pool.c): the width a call takes, LOVE_THREADS
 ; read at each call, and a fork's child drawing on a pool of its own
 ;   run:  cat test/00-init.l test/host/pool.l | out/love
 (borrow '(posix lore))

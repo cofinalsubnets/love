@@ -44,7 +44,7 @@ if [ "${1:-}" = -c ]; then
   done > "$d/w/fx.i"
   # the tree's C is read by one relative path, so the counts never carry where the tree is
   run() { (cd "$d/w" && env -i PATH="$d" LOVE_BAKE_COUNT="$d/count" love "$@" > /dev/null 2>&1 < /dev/null); }
-  for c in cb compress/zstd; do run mooncc -D tco=1 -It -It/src/love -It/src/inle -c "t/src/love/$c.c" -o o; done
+  for c in cb compress/zstd; do run mooncc -D tco=1 -It -It/src -It/src/inle -c "t/src/$c.c" -o o; done
   run mooncc -c fx.i -o o
   run sed -n 's/^\(row[0-9]*\) \([0-9]*\)/\2 \1/p' in
   run sed -E '/left: abc[13]/{s/[0-9]+/N/g;y/abc/ABC/};3,9d' in
@@ -54,12 +54,12 @@ if [ "${1:-}" = -c ]; then
   # a leaf its forks run native wakes again in every child
   i=0
   { echo 'all: o/x0'; while [ $i -lt 200 ]; do
-      echo "o/x$i: o/x$((i + 1)) \$(wildcard t/src/love/*.h)"; printf '\t@echo $@ $(patsubst %%.h,%%.o,$(notdir $^))\n'
+      echo "o/x$i: o/x$((i + 1)) \$(wildcard t/src/*.h)"; printf '\t@echo $@ $(patsubst %%.h,%%.o,$(notdir $^))\n'
       i=$((i + 1)); done; echo 'o/x200:'; } > "$d/w/Makefile"
   run make -n
   run sort -k2 -n in
-  run grep -rn 'lvm_' t/src/love/love.h
-  run diff t/src/love/love.c t/src/love/ev.c
+  run grep -rn 'lvm_' t/src/love.h
+  run diff t/src/love.c t/src/ev.c
   run find t/src/apps -name '*.l'
   run gzip -c in
   for p in ps-args lf-lines r1-chain; do run pic "t/test/gpic/$p.pic"; done

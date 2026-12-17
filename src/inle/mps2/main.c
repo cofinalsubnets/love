@@ -1,6 +1,6 @@
 // qemu MPS2+ AN500 (Cortex-M7) frontend: console and clock over ARM semihosting. all C is
 // mooncc -t t32; only start.S and the final ld are arm-none-eabi. exit 42 = the laws hold
-#include "../../love/love.h"
+#include "../../love.h"
 #include "egg.h"                                    // the egg, plain: lcat's egg door
 #include "../bput.h"
 
@@ -78,7 +78,7 @@ struct fio love_stdout = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_
 struct fio love_stderr = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_buf = putcharm(EOF) }, .fd = putcharm(1) };
 struct port_vt const love_fd_port_vt = { fd_flush, fd_writen, fd_readn, NULL };
 
-#include "../../love/sys/fdrow.h"                       // love_fd_readn / love_fd_say off the two above
+#include "../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
 
 // --- the exit builtin -----------------------------------------------------
 // (m7exit code): code becomes qemu's exit status

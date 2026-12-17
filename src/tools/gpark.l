@@ -3,10 +3,10 @@
 ; are their own labels and g's reach, so the bytes run wherever the link puts them. glaze and the
 ; backends load from source, so the bytes follow the tree, not the love that lays them
 (:
-   _ (borrow "src/love/holo/x64.l")
-   _ (borrow "src/love/holo/a64.l")
-   _ (borrow "src/love/holo/rv64.l")
-   _ (borrow "src/love/boot/glaze.l")
+   _ (borrow "src/holo/x64.l")
+   _ (borrow "src/holo/a64.l")
+   _ (borrow "src/holo/rv64.l")
+   _ (borrow "src/boot/glaze.l")
    G (cite 'glaze)
    A (cite 'holo 'assemble)
    rows [['x64 "defined(__x86_64__)"] ['a64 "defined(__aarch64__)"] ['rv64 "defined(__riscv) && (!defined(__riscv_xlen) || __riscv_xlen == 64)"]]

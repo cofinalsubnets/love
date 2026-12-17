@@ -62,18 +62,18 @@ endif
 # the holo cats. the backend text is named explicitly: a frontend bakes holo with the
 # NATIVE backend only, and a port must not care which machine it is building on.
 p_link_be ?= $(p_be)
-p_be_l    = $(addprefix $(S)/love/holo/,$(addsuffix .l,$(p_be)))
-p_lnbe_l  = $(addprefix $(S)/love/holo/,$(addsuffix .l,$(p_link_be)))
+p_be_l    = $(addprefix $(S)/holo/,$(addsuffix .l,$(p_be)))
+p_lnbe_l  = $(addprefix $(S)/holo/,$(addsuffix .l,$(p_link_be)))
 # THE FLOOR IS CATTED, THEN SPLICED. text.l and u.l reopen module 'kore, so their
 # names (uread, udie ..) do not walk for whoever comes after -- and every driver below
 # reads them bare. So the cats emit (borrow 'kore) once the two files have registered it,
 # the Makefile's transpose recipe exactly.
 kore_l = $(S)/apps/kore/text.l $(S)/apps/kore/u.l
 lay_l  = $(kore_l) $(S)/apps/kore/asbook.l \
-  $(S)/love/holo/elf.l $(S)/love/holo/obj.l
+  $(S)/holo/elf.l $(S)/holo/obj.l
 link_l = $(kore_l) $(S)/apps/kore/asbook.l \
-  $(p_lnbe_l) $(S)/love/holo/elf.l $(S)/love/holo/obj.l $(S)/love/holo/lds.l $(S)/love/holo/link.l
-copy_l = $(link_l) $(S)/love/holo/copy.l
+  $(p_lnbe_l) $(S)/holo/elf.l $(S)/holo/obj.l $(S)/holo/lds.l $(S)/holo/link.l
+copy_l = $(link_l) $(S)/holo/copy.l
 # the same lists spelled from $(R), which is where the cats run
 lay_lc  = $(subst $(R)/,,$(lay_l))
 kore_lc = $(subst $(R)/,,$(kore_l))
@@ -83,13 +83,13 @@ be_lc   = $(subst $(R)/,,$(p_be_l))
 # (common.mk names both). a port compiles every one under its own <x>_cc, since love.c
 # owes the rest and image.c owes the codecs. love_m is the object stems, love_dep what
 # each one watches.
-# ..plus src/love/sys/bare.c, the answers a seat with no src/love/sys/fd.c gives to the runtime's own doors,
-# and src/love/audio/nohorn.c, the horn's refusal where there is no card. only a bare seat links
-# either: everything else carries src/love/sys/fd.c, whose bodies are the real ones, and two of
+# ..plus src/inle/bare.c, the answers a seat with no src/inle/fd.c gives to the runtime's own doors,
+# and src/audio/nohorn.c, the horn's refusal where there is no card. only a bare seat links
+# either: everything else carries src/inle/fd.c, whose bodies are the real ones, and two of
 # them in one link is a collision that says so. a board that grows a speaker drops
-# nohorn for src/love/audio/horn.c, which answers love_horn_writen itself -- out/front is the link that
+# nohorn for src/audio/horn.c, which answers love_horn_writen itself -- out/front is the link that
 # shows the shape, and takes the tones' operators with it, as the playdate's image does
-love_m   = $(basename $(love_tu) $(love_codec)) sys/bare audio/nohorn
+love_m   = $(basename $(love_tu) $(love_codec)) inle/bare audio/nohorn
 love_dep = $(love_h) $(lib_hR) $(lv)
 love_o   = $(addprefix $(R)/$(o)/,$(addsuffix .o,$(love_m)))
 
@@ -118,7 +118,7 @@ $(R)/$(o)/rt.o: $(S)/apps/moon/lib/rt.c $(lv)
 	@mkdir -p $(R)/$(o)
 	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/include -c src/apps/moon/lib/rt.c $(o)/rt.o
 
-# p_ocopy -- the flatten, for the ports that ship a .bin/.hex: src/love/holo/copy.l reads the
+# p_ocopy -- the flatten, for the ports that ship a .bin/.hex: src/holo/copy.l reads the
 # linked ELF and writes objcopy's two output formats, byte for byte (`love objcopy` is the
 # same code with a name). Takes no argument; a port that links its own ELF and stops there
 # (virt, mps2) never asks for it.

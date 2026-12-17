@@ -5,7 +5,7 @@ Intel HEX, and the PJRC bootloader chip on the board accepts it directly.
 
 ## Producing the image
 
-The `Makefile` runs `ocopy.l -O ihex` -- `src/love/holo/copy.l`, our own objcopy --
+The `Makefile` runs `ocopy.l -O ihex` -- `src/holo/copy.l`, our own objcopy --
 on the linked ELF to make `$R/out/teensy41/love.hex`, and `-O binary` for `love.bin`. The flashable layout
 (FlexSPI config block at `0x60000000`, IVT at `0x60001000`, boot data, then
 code) is established by `../tlink.l`'s memory map and the blocks `../mkboot.l`

@@ -5,7 +5,7 @@
 ; agree: an emitter's key that names the wrong shape hands one shape another's bytes.
 ; X64ENC_PART is one of order, targets, cached1, cached2 (the names' halves), keyed: each its own
 ; process, since a caught scare keeps some stack and these catch one per refused lay
-;   cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l src/love/holo/decode.l \
+;   cat src/holo/holo.l src/holo/x64.l src/holo/dialect.l src/holo/decode.l \
 ;     test/holo/fuzz/x64enc.l | X64ENC_PART=order out/love
 
 (borrow 'holo)

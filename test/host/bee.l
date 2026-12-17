@@ -618,25 +618,25 @@
 
 ; the projection: a star crosses `/`, a lane another owed lane runs drops out, light before heavy,
 ; test first and test_slow last
-(: lp-db "test_core: test_clay test_x \\\n  host test_y\n#  a comment\n\t@echo hi\n\ntest_a test_inle:\n\t@$(MAKE) -s test_disk\n\t@echo done\nx = test_no\n\t$(MAKE) test_no\ntest_g:\n\t@sh test/gate/g.sh .\ntest_v: host\n\t@cat src/apps/vi/core.l \"src/a/q.l\"; echo\nhelp: host\n\t@love src/tools/h.l\ntest_q2: help\ntest_extra: help\ngen: host\n\t@echo src/love/gen.h\ntest_p:\n\t@$(MAKE) $(patsubst %,pp-%,a b)\npp-%:\n\t@sh src/tools/pp.sh $*\n\t@cat $(ho)/src/x.l\n"
+(: lp-db "test_core: test_clay test_x \\\n  host test_y\n#  a comment\n\t@echo hi\n\ntest_a test_inle:\n\t@$(MAKE) -s test_disk\n\t@echo done\nx = test_no\n\t$(MAKE) test_no\ntest_g:\n\t@sh test/gate/g.sh .\ntest_v: host\n\t@cat src/apps/vi/core.l \"src/a/q.l\"; echo\nhelp: host\n\t@love src/tools/h.l\ntest_q2: help\ntest_extra: help\ngen: host\n\t@echo src/gen.h\ntest_p:\n\t@$(MAKE) $(patsubst %,pp-%,a b)\npp-%:\n\t@sh src/tools/pp.sh $*\n\t@cat $(ho)/src/x.l\n"
    lp-cov ((cite 'lanemap 'lanes-covers) lp-db)
-   lp-plan ((cite 'lanemap 'lanes-plan) ["src/love/gc.c" "src/apps/moon/gen.l" "src/apps/kore/a/b.l" "doc/x.md"]
+   lp-plan ((cite 'lanemap 'lanes-plan) ["src/gc.c" "src/apps/moon/gen.l" "src/apps/kore/a/b.l" "doc/x.md"]
             ["src/apps/moon/gen.l"] lp-cov)
    lp-names (map (r \ <r) lp-plan)
    ; the C core alone owes test_gcstress; what the bake runs owes test_gcstress_bake, which runs
    ; test_gcstress's shards too, so a change owing both runs the bake alone
-   lp-core (map (r \ <r) ((cite 'lanemap 'lanes-plan) ["src/love/num.c"] () lp-cov))
+   lp-core (map (r \ <r) ((cite 'lanemap 'lanes-plan) ["src/num.c"] () lp-cov))
    lp-heavy (map (r \ r 1) (drop 1 lp-plan))
    ; a script a lane's recipe names owes that lane, and test/host the host laws' lane
    lp-test (map (r \ <r) ((cite 'lanemap 'lanes-plan) ["test/gate/g.sh" "test/host/x.l"] () lp-cov))
    ; the glaze, baked, and the profiles a bake lays owe the bake's lanes
-   lp-gl (map (r \ <r) ((cite 'lanemap 'lanes-plan) ["src/love/boot/glaze.l" "src/tools/hot.prof" "src/tools/hot.calls"]
-                         ["src/love/boot/glaze.l"] lp-cov))
+   lp-gl (map (r \ <r) ((cite 'lanemap 'lanes-plan) ["src/boot/glaze.l" "src/tools/hot.prof" "src/tools/hot.calls"]
+                         ["src/boot/glaze.l"] lp-cov))
    ; what moon emits through owes moon's lanes: x64's encoder all of them, another's its own target
    (lp-of p) (map cap ((cite 'lanemap 'lanes-plan) [p] () lp-cov))
-   lp-x (lp-of "src/love/holo/x64.l")
-   lp-t2 (lp-of "src/love/holo/t32.l")
-   lp-dec (lp-of "src/love/holo/decode.l")
+   lp-x (lp-of "src/holo/x64.l")
+   lp-t2 (lp-of "src/holo/t32.l")
+   lp-dec (lp-of "src/holo/decode.l")
    ; a kore smoke owes the kore lane, though its recipe spells no path, and not the host laws'
    lp-ks (lp-of "test/kore/procfs.sh")
    ; the corpus, a .l directly in test/, owes the lanes that run it; a file below test/ does not
@@ -671,7 +671,7 @@
       (lp-cov "src/apps/vi/core.l" = ["test_v"]) (lp-cov "src/a/q.l" = ["test_v"])
       (lp-cov "src/tools/h.l" = ["test_q2"])
       (lp-cov "src/tools/pp.sh" = ["test_p"])
-      !(two? (peep lp-cov "src/love/gen.h" ())) !(two? (peep lp-cov "$(ho)/src/x.l" ())) !(two? (peep lp-cov "src/x.l" ()))
+      !(two? (peep lp-cov "src/gen.h" ())) !(two? (peep lp-cov "$(ho)/src/x.l" ())) !(two? (peep lp-cov "src/x.l" ()))
       (elem "test_g" lp-test) (elem "test_hostnif" lp-test)
       (elem "test_kore" lp-ks) !(elem "test_hostnif" lp-ks)
       (elem "test_ccport" lp-names) (elem "test_fixpoint" lp-names)

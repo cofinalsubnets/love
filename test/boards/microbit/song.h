@@ -2,7 +2,7 @@
 // phrase every 17 s or so, its echoes off a delay line; every voice tones_run's operators
 #pragma once
 #include <stdint.h>
-#include "../../../src/love/audio/tones.h"
+#include "../../../src/audio/tones.h"
 
 enum { sg_rate = 10000, sg_chunk = 256, sg_notes = 4, sg_parts = 3, sg_dl = 8192 };
 

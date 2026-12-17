@@ -5,7 +5,7 @@
 ; vectorised across blocks, not across the state: each of the 16 state words is a galaxy
 ; of n cells, one per block in flight, so a round is pure elementwise work and the
 ; diagonal round only names other galaxies. the counter word is ctr + (iota n).
-; the aead runs the C (src/love/crypto/tls.c's `chacha20`); this is its oracle, loaded by the
+; the aead runs the C (src/crypto/tls.c's `chacha20`); this is its oracle, loaded by the
 ; laws into module 'tls: test/host/tls.l holds it to the rfc, test/host/tlsc.l the C to it.
 ;
 ; fresh names per step: in one body-having `:`, `(: a (& (a + b) m32) ..)` reads the

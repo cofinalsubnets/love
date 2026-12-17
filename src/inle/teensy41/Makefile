@@ -38,7 +38,7 @@ define te_flat
 endef
 # kmain over these drivers, linked from the t32 love's own objects (the root's xa=t32
 # lane), so the image that love bakes is the one this wakes
-k_cc = $(MOONCC) -t t32 -os linux -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/quay -Isrc/apps/moon/include
+k_cc = $(MOONCC) -t t32 -os linux -D tco=1 -Iout -I. -Isrc -Isrc/inle -Iout/lib -Isrc/quay -Isrc/apps/moon/include
 k_hdr = $(addprefix $(R)/out/lib/,baked.h distlist.h korelist.h crewlist.h kposix.h kstart.h tasks.h)
 k_inle = kmain kcons kfd kfs kwords sys hda
 k_ih = $(wildcard $(S)/inle/*.h)                  # kboot.h lays the record kern.c fills
@@ -46,7 +46,7 @@ k_brd = kern teensy41 usb sd psram
 k_objs = $(k_inle:%=$(R)/$(o)/%.o) $(k_brd:%=$(R)/$(o)/%.o) $(R)/$(o)/boot.o $(R)/$(o)/love-img.o
 $(foreach u,$(k_inle),$(eval $(call p_obj,$u,src/inle/$u.c,$(S)/inle/$u.c $(k_ih) $(mc) $(k_hdr),$(k_cc))))
 $(foreach u,$(k_brd),$(eval $(call p_obj,$u,src/inle/teensy41/$u.c,$u.c teensy41.h psram.h $(k_ih) $(mc),$(k_cc))))
-$(k_hdr) $(R)/out/rt/t32a.list $(R)/out/x-t32/o.list $(R)/out/x-t32/o/love/archive/noblob.o $(R)/out/.kore-cat.l $(R)/out/.lush-cat.l: FORCE
+$(k_hdr) $(R)/out/rt/t32a.list $(R)/out/x-t32/o.list $(R)/out/x-t32/o/archive/noblob.o $(R)/out/.kore-cat.l $(R)/out/.lush-cat.l: FORCE
 	@$(MAKE) --no-print-directory -C $(R) xa=t32 $(patsubst $(R)/%,%,$@)
 # the image: the t32 love relinked over noblob.o, as the kernel is, so the carried-c digests
 # agree; it bakes a cat under qemu-arm: kore's, so lush and the tools are there at boot
@@ -65,11 +65,11 @@ $(R)/$(k_cat): $(R)/$(k_src) Makefile
 $(R)/$(o)/r-cat.l: $(R)/out/.lush-cat.l Makefile
 	@mkdir -p $(dir $@)
 	@{ cat $(R)/out/.lush-cat.l; $(k_end); } > $@
-k_xo = $(R)/out/x-t32/o.list $(R)/out/x-t32/o/love/archive/noblob.o
+k_xo = $(R)/out/x-t32/o.list $(R)/out/x-t32/o/archive/noblob.o
 $(R)/$(o)/baker: $(k_xo) $(lv)
 	@echo MOON	$@
 	@mkdir -p $(dir $@)
-	@cd $(R) && $(MOONCC) -t t32 -os linux $$(cat out/x-t32/o.list) out/x-t32/o/love/archive/noblob.o -o $(o)/baker
+	@cd $(R) && $(MOONCC) -t t32 -os linux $$(cat out/x-t32/o.list) out/x-t32/o/archive/noblob.o -o $(o)/baker
 $(R)/$(o)/love.img: $(R)/$(o)/baker $(R)/$(k_cat)
 	@echo BAKE	$@ "(qemu-arm)"
 	@cd $(R) && LOVE_NO_IMAGE=1 LOVE_NO_GLAZE=1 qemu-arm $(o)/baker bake -l $(k_cat) $(o)/love.img > $(o)/bake.log 2>&1 \
@@ -86,7 +86,7 @@ kernel: $(R)/$(o)/love.hex
 $(R)/$(o)/love.elf: $(k_objs) $(R)/out/rt/t32a.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
 	@echo HOLO	$@
 	@cd $(R) && out/love $(o)/tlink.l $(o)/love.elf $(k_objs:$(R)/%=%) $$(cat out/x-t32/o.list) \
-	   out/x-t32/o/love/archive/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
+	   out/x-t32/o/archive/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
 $(R)/$(o)/love.hex: $(R)/$(o)/love.elf $(R)/$(o)/ocopy.l
 	$(call te_flat,love)
 
@@ -113,7 +113,7 @@ r_objs = $(patsubst %/love-img.o,%/love-ram-img.o,$(k_objs))
 $(R)/$(o)/love-ram.elf: $(r_objs) $(R)/out/rt/t32a.list $(k_xo) $(R)/$(o)/tlink.l $(lv)
 	@echo HOLO	$@
 	@cd $(R) && out/love $(o)/tlink.l -ram $(o)/love-ram.elf $(r_objs:$(R)/%=%) $$(cat out/x-t32/o.list) \
-	   out/x-t32/o/love/archive/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
+	   out/x-t32/o/archive/noblob.o $$(cat out/rt/t32a.list) $$(cat out/rt/t32a.list)
 $(R)/$(o)/love-ram.pkt: $(R)/$(o)/love-ram.elf $(R)/$(o)/ocopy.l
 	@echo LOVE	$@
 	@cd $(R) && out/love $(o)/ocopy.l -O binary $(o)/love-ram.elf $(o)/love-ram.bin
