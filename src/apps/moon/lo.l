@@ -2398,10 +2398,10 @@
     (ia32? g || av? g ? ((av? g ? loavcl lo386cl) g ts va)
     (: (word u ty gi m ov acc)
         ; riscv pairs registers evenly only for a variadic's unnamed values (from the nv'th place on),
-        ; and splits any value over a7 and the stack
+        ; and splits any value over a7 and the stack; xtensa splits only a complex, its parts two values
         (: nw (lo32words g ty) al (lo32al g ty) ge (4 < al && (!(rv32? g) || va && nv <= #acc) ? (aup gi (al // 4)) gi)
            (? (ge + nw <= ngp g) (go u (ge + nw) m ov (['r ge nw] . acc))
-              (ge < ngp g && ov = 0 && !(xt? g) && (stru? ty || rv32? g)) (go u (ngp g) m (4 * (ge + nw - ngp g)) (['x ge (ngp g - ge) nw] . acc))
+              (ge < ngp g && ov = 0 && (xt? g ? (gcplx? ty) (stru? ty || rv32? g))) (go u (ngp g) m (4 * (ge + nw - ngp g)) (['x ge (ngp g - ge) nw] . acc))
               ((aup ov al) @ o (go u (ngp g) m (o + 4 * nw) (['m o] . acc)))))
        (go l gi m ov acc)
         (l @ () (rev acc)
@@ -2556,12 +2556,20 @@
                  [['mov n a] ['add n n sz] ['st p 0 n]]))
           (? (rvq? g ty) (lomk g @ r (lomkw g @ ws [ty ws (af + [['ld r a 0]] + map (k \ ['ld (ws k) r (4 * k)]) ^4)]))
              (rvref? g ty) (lomk g @ r [ty r (af + [['ld r a 0]])])
+             (xt? g && gcplx? ty) (loxtcx g p fs ty)
              (stru? ty) [ty a af]
              (x9? g ty) (loload g [ty a af] ty 0)
              (wval? g ty) (lomkw g @ ws [ty ws (af + map (k \ ['ld (ws k) a (lowd g * k)]) ^4)])
              (pair? g ty) (lomk g @ l (lomk g @ h [ty [l h] (af + [['ld l a (plo g 0)] ['ld h a (phi g 0)]])]))
              (lofl? ty) (lomkf g @ d [ty d (af + [['ldsd d a 0]])])
              (lomk g @ d [ty d (af + [[(ldop g ty) d a 0]])]))))))
+   ; xtensa's complex, as gcc: each part its own va_arg, the two met in a temp
+   (loxtcx g p fs ty)
+    (: e (cxb ty) w (tsz g e) al (lo32al g e)
+       (part _) (loren2 g [['r0 p]] 'r2 (wty g) (lovaxt g w al) @ [_ x f] [x f])
+       (cp x o) (catmap (k \ lomk g @ t [['ld t x (4 * k)] ['st 'r4 (o + 4 * k) t]]) ^(w // 4))
+       (part 0 @ [x1 f1] (part 0 @ [x2 f2] (ntmp g ty @ off (lomk g @ q
+          (loesc g 'r4, [ty q (fs + f1 + f2 + cp x1 off + cp x2 (off + w) + [['lea q 'r4 off]])]))))))
    ; xtensa's next sz bytes, as gcc: the index past them, from the saves while it reaches no further
    ; than a7, else from the stack, a value that would straddle a7 starting the stack whole
    (lovaxt g sz al)

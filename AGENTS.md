@@ -226,7 +226,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - moon's codegen, `src/apps/moon/{floor,val,gen,lo,nm,ra}.l` -> `test_hostnif`, which runs love's own C as mooncc lays it
 - what `-g` lays, `src/apps/moon/{gen,lo,nm,ra,moon}.l`, `src/love/holo/{obj,link}.l`, `test/gate/dwarf.sh`, `test/gate/dwarfcode.sh`, `test/law/ehwalk.l` -> `test_dwarf` `test_dwarfcode`
 - what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
-- calls between compilers on x64, i386, a64, rv64, t32, t16, rv32 and mips, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64` `test_abi_t32` `test_abi_t16` `test_abi_t32sp` `test_abi_rv32` `test_abi_mips`
+- calls between compilers on x64, i386, a64, rv64, t32, t16, rv32, mips and xtensa, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh` -> `test_abi` `test_abi_i386` `test_abi_a64` `test_abi_rv64` `test_abi_t32` `test_abi_t16` `test_abi_t32sp` `test_abi_rv32` `test_abi_mips` `test_abi_xtensa`
 - `src/love/holo/a64.l` -> `test_moon` `test_cca64` `test_abi_a64`
 - `test/gate/a64run.sh` -> `test_abi_a64`
 - `src/love/holo/rv64.l` -> `test_moon` `test_ccrv64` `test_ccrv32` `test_abi_rv64` `test_abi_rv32`

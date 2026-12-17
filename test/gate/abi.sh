@@ -1,9 +1,10 @@
 #!/bin/sh
-# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64, rv64, t32a, t16, t32sp, rv32 or mips,
+# test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64, rv64, t32a, t16, t32sp, rv32, mips or xtensa,
 # both ways, by test/cc/abi/gen.l. on the first four the peers link by theirs (glibc) and one set by ours (moonlibc); the
 # rest have no glibc here, so every pairing links by ours, the peers' objects alone theirs, and mips has no gcc.
 # mips's peers lay no small data (-G0): our link sets no gp. t16 and t32sp are bare: their objects link into a t32a binary, report.c and the runtime t32a's (rf), crossing
 # only by integers, under qemu-arm; their enums are the bare EABI's short ones, clang told so.
+# xtensa has no clang: esp gcc (the esp32s2's, soft float as qemu's dc233c) is its judge, every link ours and bare, by bare.c.
 # objects call f*, ck and keep only.
 # every binary is linked first and run as one batch: here, rv64 under qemu, a64 on an a64 host, else qemu (a64run.sh).
 # what mooncc is known to do otherwise is TARGET.expect, held line for line: a new one or a lost one is red.
@@ -25,16 +26,19 @@ case $t in
   t16) name=test_abi_t16 gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m0 -mfloat-abi=soft" clang="$cl --target=thumbv6m-none-eabi -mfloat-abi=soft -fshort-enums" ld=ours nm=llvm-nm tf="-t t16" rf="-t t32a" run=qemu-arm ;;
   t32sp) name=test_abi_t32sp gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" clang="$cl --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -fshort-enums" ld=ours nm=llvm-nm tf="-t t32sp" rf="-t t32a" run=qemu-arm ;;
   rv32) name=test_abi_rv32 gcc="riscv64-linux-gnu-gcc -march=rv32imac -mabi=ilp32" clang="$cl --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" ld=ours nm=llvm-nm tf="-t rv32" run=qemu-riscv32 ;;
+  xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-xtensa-esp32s2-elf-gcc} -mabi=call0 -mtext-section-literals" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
   mips) name=test_abi_mips gcc= clang="$cl --target=mips-linux-gnu -mips32r2 -msoft-float -mno-abicalls -fno-pic -G0" ld=ours nm=llvm-nm tf="-t mips" run="qemu-mips -cpu 24Kc" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac
 rf=${rf:-$tf}
 for c in ${gcc%% *} $nm ${run%% *}; do command -v $c >/dev/null 2>&1 || gate_skip "$name: no $c, skipped"; done
-[ -x "$cl" ] || { echo "FAIL $name: no clang at $cl -- build it with src/tools/llvm.sh abi"; exit 1; }
-[ "`$cl --version | head -n1`" = "clang version $cv" ] || { echo "FAIL $name: $cl is not clang $cv"; exit 1; }
+if [ -n "$clang" ]; then
+  [ -x "$cl" ] || { echo "FAIL $name: no clang at $cl -- build it with src/tools/llvm.sh abi"; exit 1; }
+  [ "`$cl --version | head -n1`" = "clang version $cv" ] || { echo "FAIL $name: $cl is not clang $cv"; exit 1; }
+fi
 [ "`uname -m`" = x86_64 ] || gate_skip "$name: not an x64 box, skipped"
-# the peers: gcc a witness where the box has one, clang the judge
-ps="gcc clang"; [ -n "$gcc" ] || ps=clang
+# the peers: gcc a witness where the box has one, clang the judge; with no clang, gcc
+ps="gcc clang"; [ -n "$gcc" ] || ps=clang; [ -n "$clang" ] || ps=gcc
 ref=${ps%% *}
 if [ $t = a64 ]; then
   . test/gate/a64run.sh
@@ -49,7 +53,14 @@ case $t in rv64|rv32) fl="$fl -mno-relax -fno-asynchronous-unwind-tables -fno-un
 die() { echo "FAIL $name: $*"; exit 1; }
 # a peer needs its target's libc
 echo 'int main(void) { return 0; }' > $d/probe.c
-if [ "$ld" = ours ]; then
+if [ "$ld" = bare ]; then
+  # every link is ours and bare: bare.c's start and floor, rt.c's helpers
+  "$m" mooncc $rf -c $src/bare.c -o $d/bare.o || die "mooncc bare.c"
+  "$m" mooncc $rf -c src/apps/moon/lib/rt.c -o $d/rt.o || die "mooncc rt.c"
+  ld="$m mooncc $rf -nostdlib -Ttext 0x10000 $d/bare.o $d/rt.o"
+  $ld $d/probe.c -o $d/probe 2>/dev/null || die "our link of a probe"
+  ours=1
+elif [ "$ld" = ours ]; then
   # every link is ours, mooncc's linker and moonlibc
   ld="$m mooncc -rt $rtd $rf"
   $ld $d/probe.c -o $d/probe 2>/dev/null || die "our link of a probe"
@@ -98,7 +109,7 @@ for g in fix va; do
     c=`calls $f.moon.o`; [ -z "$c" ] || die "$f calls $c"
   done
   for p in $ps; do for w in "moon $p" "$p moon" "$p $p" "moon moon"; do pair $g $w; done; done
-  [ "$ps" = clang ] || pair $g gcc clang
+  [ "$ps" != "gcc clang" ] || pair $g gcc clang
   # the same set by our linker and libc: a64's and rv64's binary128 helpers are moonlibc's, elsewhere gcc's runtime
   [ -n "$ours" ] && continue
   rt=`$gcc -print-libgcc-file-name`; case $t in a64|rv64) rt= ;; esac
@@ -194,7 +205,7 @@ for g in fix va; do
       ok $j || { bad=1; echo "FAIL $name: $g, caller and callee $w"; said $j; }
     done
   done
-  [ "$ps" = clang ] || ok $g.gcc.clang || die "control: gcc and clang differ on $g"
+  [ "$ps" != "gcc clang" ] || ok $g.gcc.clang || die "control: gcc and clang differ on $g"
   [ -n "$ours" ] || ok $g.ours || { bad=1; echo "FAIL $name: $g by our linker"; said $g.ours; }
 done
 if [ $t = x64 ]; then
@@ -209,7 +220,7 @@ fi
 done
 for x in $built; do judge `echo $x | tr ':' ' '`; done >> $d/seen
 for c in moon $ps; do ok lay.$c || die "layout $c"; done
-[ "$ps" = clang ] || cmp -s $d/res/lay.gcc.out $d/res/lay.clang.out || die "control: gcc and clang lay differently"
+[ "$ps" != "gcc clang" ] || cmp -s $d/res/lay.gcc.out $d/res/lay.clang.out || die "control: gcc and clang lay differently"
 paste -d'|' $d/res/lay.moon.out $d/res/lay.$ref.out | awk -F'|' '$2 != $4 {print "layout " $1 " " $2 " " $4}' >> $d/seen
 
 sort $d/seen > $d/seen.s
