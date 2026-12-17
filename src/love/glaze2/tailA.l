@@ -13,6 +13,11 @@
                  (pin g 'nmlim [-m m]))
    (names? x r) (? (x == r) 1 (two? x) (names? <x r || names? >x r) 0)
    (q4 x) (? (x == 'q4) 'r4 (two? x) (q4 <x . q4 >x) x)
-   (tailA g passes fs0) (: fs (filter (f \ <f != 'loop) fs0)  m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
+   ; a product and its flag over fixed registers, which ra takes whole
+   (mulf f) (f @ ['mulf p o a b _] (: L (mint 0) E (mint 0)
+                    [['mov 'r0 a] ['mov 'r1 b] ['fix '(r0 r1) '(r0 r1 r2) [['mulo 'r0 'r0 'r1 'r2 L] '(li r1 0) ['jmp E] ['label L] '(li r1 1) ['label E]]]
+                     ['mov p 'r0] ['mov o 'r1]])
+                 _ [f])
+   (tailA g passes fs0) (: fs (catmap mulf (filter (f \ <f != 'loop) fs0))  m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
                           a ((mo 'raall) g ((mo 'raentry) g m))
                           (? (a == 'bad) 'bad (names? a 'r4) 'spill (q4 a)))))

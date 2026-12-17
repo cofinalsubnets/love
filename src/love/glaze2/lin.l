@@ -61,6 +61,12 @@
         'mov (f \ live \ (: d (f 1) s (f 2) (def d (del s live), pf d s, pf s d, add1 (del d live) s)))
         'ld hld 'lea hld 'li hli 'la hli 'add hop 'sub hop 'and hop 'xor hop
         'sar (f \ live \ (: d (f 1) (def d live, add1 live d)))
+        ; a product and its flag, the flag and the scratch apart from the rest; a quotient or a remainder, which costs x64 its r0
+        'mulf (f \ live \ (: d (f 1) o (f 2) a (f 3) b (f 4) t (f 5) ab (add1 (add1 live a) b)
+                 (def t (add1 (add1 ab d) o), def o (add1 ab d), def d (add1 live o), add1 (add1 (del t (del o (del d live))) a) b)))
+        'div (f \ live \ (: d (f 1) a (f 2) b (f 3) (def 'r0 (del d live), def d live, add1 (add1 (del d live) a) b)))
+        'rem (f \ live \ (: d (f 1) a (f 2) b (f 3) t (f 4) ab (add1 (add1 live a) b)
+                 (def 'r0 (del d live), def t ab, def d live, add1 (add1 (del t (del d live)) a) b)))
         'st (f \ live \ add1 (add1 live (f 1)) (f 3))
         'cmp (f \ live \ (: x (f 2) l (add1 live (f 1)) (nom? x ? (add1 l x) l))))
      (go l live) (? (atom? l) live (: h (H <<l) (h = () ? (bad 'bad, go >l live) (go >l (h <l live)))))
@@ -74,7 +80,9 @@
      _ (each (keys defs) (d \ (defs d @ ls (two? >ls ? (each ls (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))) 0))))
      _ (each (st 'ord) paint)
      (? (st 'bad != 0) (st 'bad) (st 'spill = 1) 'spill
-        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse || <f = 'loop ? () (: g (map put f) (<g = 'mov && g 1 = g 2 ? () [g])))) fs)
+        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse || <f = 'loop ? () (: g (map put f) (? (<g = 'mov && g 1 = g 2) ()
+                                     (<g = 'mulf) (: L (mint 0) o (g 2) [['li o 1] ['mulo (g 1) (g 3) (g 4) (g 5) L] ['li o 0] ['label L]])
+                                     [g])))) fs)
            (row 'near @ () out n (g2near n out)))))
    tailB))
 )

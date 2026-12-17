@@ -652,14 +652,16 @@
                  (odd? x) (abs (x * 8.0 - 2.0 * floor (x * 4.0) - 1.0) < 1e-6)
                  #(filter (k \ any (i \ k 1 i > 2.9 && odd? (k 0 i)) ^#(k 1)) ks))
  (test (eighths "1.5" = 0) (0 < eighths "2.85")))
-;; the street's words: a sign facing its own way, a lit board, the spinning square; hanzi
+;; the street's words: a sign facing its own way, a lit board, the spinning square, capped; hanzi
 ;; a glyph and a half wider than latin's
-(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (spinner [5 3 5] 1 1 t t) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (whole (solid (box [1 0 1] [2 1 2]))))")
+(: sl (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [10 4 10]) (start [5 0 5] 0 0) (neon [5 2 9] [0 0 -1] 0.5 \"中\" (rgb 1 0 0)) (glow (decal [0.01 2 5] [1 0 0] [0 1 0] 3 2 t)) (capped t (spinner [5 3 5] 1 1 [t t])) (breathe (flames (rgb 1 0.6 0.2) [[1 0 1] [2 0 1]])) (blink (bulb [1 3 1] (rgb 1 0 0))) (unlit (bulb [2 3 1] (rgb 0 0 1))) (whole (solid (box [1 0 1] [2 1 2]))))")
    wh (neon-strokes "中心") wl (neon-strokes "HI")
  (test (tablet? sl) (#(sl 'signs) = 1) (sl 'signs 0 'n = [0.0 0.0 -1.0]) (#(sl 'decals) = 1) (sl 'decals 0 'glow = 1) (sl 'decals 0 'w = 3)
-       (#(sl 'spins) = 1) (sl 'spins 0 't1 = sl 'spins 0 't2) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
+       (#(sl 'spins) = 1) (sl 'spins 0 'ts = [(sl 'spins 0 'ts 0) (sl 'spins 0 'ts 0)]) (sl 'spins 0 'cap = sl 'spins 0 'ts 0) (#(sl 'flames 0 'pts) = 2) (sl 'flames 0 'how = ['breathe]) (sl 'bulbs 0 'how = ['blink]) (sl 'bulbs 0 'unlit = 0) (sl 'bulbs 1 'unlit = 1) (any (b \ b 'whole = 1) (sl 'brushes)) (wl 1 < wh 1) (0 < #(wh 0))
        (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (flames (rgb 1 0 0) 3))") "(flames (rgb r g b) [[x y z] ..])") (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (whole 3))") "(whole BRUSH)")
-       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3 3))") "(spinner [x y z] width height TEXTURE TEXTURE)")))
+       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (spinner [0 0 0] 1 1 3))") "(spinner [x y z] width height [TEXTURE ..])")
+       (has? (world-read "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [1 2 1]) (capped 3 (spinner [0 0 0] 1 1 [t])))") "(capped TEXTURE (spinner ..))")
+       (has? (world-read "(level \"t\" (room [0 0 0] [1 2 1]) (unlit 3))") "(unlit (bulb ..))")))
 ;; a drape: its rows, a gap (), mirrored front up with the rest; in the scene two
 ;; triangles to each four corners there, a vertex to each corner
 (: dl "(: t (texture 8 8 1 '((fill (rgb 1 0 0))))) (level \"t\" (room [0 0 0] [4 3 4]) (start [2 0 1] 0 0) "
@@ -967,7 +969,10 @@
  (test (#(twl 'trees) = 1) (0.59 < t0 < 0.61) (t1 > 4.6) (t2 = t1) (t3 < t2 - 0.5) (t4 > 4.6) (4.45 < t5 < 4.55) (tst 'px > 1.0)
        (has? (lv "(tree [0 0 0] 'x (texture 8 8 1 '((fill (grey 0.4)))))") "(tree [x y z] seed TEXTURE)"))
 ; a screen: its own picture till a frame is seen, then that frame, its picture's green in
-; it, and the overlay's own colour where it is not a hole; a clock's time hh:mm:ss
+; it, and the overlay's own colour where it is not a hole; a clock's time hh:mm:ss; the
+; level's own paint, here blue on the left half and a hole to the wall on the right; a
+; spinner's faces screens too; the level's own text, a row of it lit on vi's ground, the
+; built-in face's A
 (: fq "(: o (texture 8 4 1 '((fill hole) (rect 0 0 4 4 (rgb 1 0 0))))) (: m (texture 8 4 1 ['(fill (rgb 0 1 0)) ['view 'eye] ['cycle [o] 1]])) "
    fl (world-read (fq + "(level \"t\" (room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 m)) (start [2 0 1] 0 0))"))
    (lq s) (world-read (fq + "(level \"t\" " + s + ")"))
@@ -977,6 +982,13 @@
    (ch c k) (c >> k & 255)
    row (map (x \ peep f2 (8 * 16 + x) 0) ^16)
    (bad t) (lq ("(room [0 0 0] [1 1 1]) (glow (decal [0 1 0] [0 0 1] [0 1 0] 1 1 " + t + "))"))
+   pq "(texture 8 4 1 ['(fill (rgb 1 0 0)) ['paint (\\ X Y t ((X < 4) * 256 - 1))]])"
+   pst (world-new 16 16 (lq ("(room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 " + pq + ")) (start [2 0 1] 0 0)")) "")
+   p1 (world-pens pst) p2 (world-pens pst) prow (map (x \ peep p2 (8 * 16 + x) 0) ^16)
+   cq "(texture 64 32 1 ['(fill (rgb 1 0 0)) ['code 1]])"
+   cst (world-new 32 32 (lq ("(room [0 0 0] [4 3 4]) (glow (decal [2 1.6 3.99] [0 0 -1] [0 1 0] 3.6 1.8 " + cq + ")) (start [2 0 1] 0 0)")) "")
+   c1 (world-pens cst) c2 (world-pens cst) cv (cst 'sc 'feeds 0 'live 0)
+   sps (world-new 16 16 (lq ("(room [0 0 0] [4 3 4]) (spinner [2 1 2] 1 1 [m " + pq + "]) (start [2 0 1] 0 0)")) "")
  (test (#(fst 'sc 'feeds) = 1) (ch (peep f1 (8 * 16 + 8) 0) 8 > ch (peep f1 (8 * 16 + 8) 0) 16)
        (any (c \ ch c 8 > ch c 16 + 40) row) (any (c \ ch c 16 > ch c 8 + 40) row)
        (#ss = 8 && ss 2 = 58 && ss 5 = 58 && all (c \ 48 <= c && c <= 57) (map ss [0 1 3 4 6 7]))
@@ -985,6 +997,12 @@
        (has? (bad "(texture 8 4 1 [['view 'eye] '(fill 0.5)])") "a live layer, one of")
        (has? (bad "(texture 8 4 1 [['cycle [m] 1]])") "(cycle [TEXTURE ..] seconds)")
        (has? (bad "(fine 2 m)") "(fine k TEXTURE)")
+       (any (c \ ch c 0 > ch c 16 + 40) prow) (any (c \ ch c 0 <= ch c 16) prow)
+       (#(sps 'sc 'feeds) = 2)
+       (tray? (cv 'pic) && #(cv 'pic) = 64 * 32) (amin (cv 'pic) = 1184274) (amax (cv 'pic) > 1184274)
+       (any (r \ (cite 'quay 'fontrow) () 65 r > 0) ^16) ((cite 'quay 'fontrow) () 32 8 = 0)
+       (has? (bad "(texture 8 4 1 [['code]])") "(code KEY)")
+       (has? (bad "(texture 8 4 1 [['paint 3]])") "(paint (\\ X Y t ..))")
        (has? (lq "(room [0 0 0] [4 3 4]) (skin {'all m} (solid (box [1 0 1] [2 1 2])))") "goes only on a decal")))
 ; a vined tree waiting on the loop: not climbed till it first plays, a tap on the deck, and
 ; then not till its vines have grown to the fork, drawn as they go
@@ -997,22 +1015,27 @@
  (test (#(vwl 'trees) = 1) (vwl 'trees 0 'vine = 1) (n0 = ()) (tablet? (vst 'music)) (charm? n1 || gem? n1) (v0 < 0.61) (v1 < 0.61) (v2 > 3.0)
        (#(vst 'sc 'vines) = 1) (has? (lv "(vined (room [0 0 0] [1 1 1]))") "(vined (tree ..))"))
 ; a lift on a surface: stepped onto through its open side at its foot it carries the body
-; into the pocket, and stands there till the switch on its middle post is tapped; then up to
-; its head, its gates holding the body on as it goes, off onto the floor there, and back down and out again
+; into the pocket and sets off at once, up to its head, its gates holding the body on as it
+; goes; it stands there with the body still on, off onto the floor there, and stepped onto
+; again back down and out again
 (: pfl (lv "(surface 'plane 40 40) (void [-4 -3 -4] [44 20 44]) (solid (box [-4 -3 -4] [44 0 44])) (pocket [20 20] [(void [12 -0.5 12] [28 30 28]) (lift [18 0 20] 1.6 10 (texture 8 8 1 '((fill 0.5)))) (solid (box [19 9 18] [24 10 22]))]) (start [21 0 20] 270 0)")
    pst (world-new 8 8 pfl "") (pgo a n) (each ^n (_ \ (? (a != ()) (world-step pst a), pin pst 'dt (1.0 / 30.0), world-move pst)))
    (pat _) [(pst 'px) (pst 'py - eye-h) (pst 'lifts 0 'ph)]
-   ; ..the switch looked at from where the body stands, and tapped
-   (ptap _) (: c (pst 'lvl 'lifts 0) dx (pst 'px - c 'at 0 - 0.11) dy (c 'at 1 + pst 'lifts 0 'o + 1.02 - pst 'py)
-     _ (pins pst 'th (1.5 * pi) 'ph (atan (dy / dx))) _ (pgo 'tap 1) (pin pst 'ph 0.0))
-   _ (pgo 'forward 30) _ (pgo () 90) p0 (pat 0) _ (ptap ()) _ (pgo () 75)
+   _ (pgo 'forward 30) p0 (pat 0) _ (pgo () 75)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) pg (pat 0) _ (pgo () 300) p1 (pat 0)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) _ (pgo () 60) p2 (pat 0)
-   _ (pin pst 'th (1.5 * pi)) _ (pgo 'forward 32) _ (ptap ()) _ (pgo () 300) p3 (pat 0)
+   _ (pin pst 'th (1.5 * pi)) _ (pgo 'forward 32) _ (pgo () 300) p3 (pat 0)
    _ (pin pst 'th (0.5 * pi)) _ (pgo 'forward 30) p4 (pat 0))
- (test (p0 1 < -999.9) (p0 2 = 'foot) (pg 2 = 'up) (pg 0 < 18.8) (pg 1 > -999.9) (mag (p1 1 + 990.0) < 0.01) (p1 2 = 'head) (p2 0 > 19.5) (mag (p2 1 + 990.0) < 0.01) (p2 2 = 'head)
+ (test (p0 1 < -999.9) (elem (p0 2) ['shut 'up]) (pg 2 = 'up) (pg 0 < 18.8) (pg 1 > -999.9) (mag (p1 1 + 990.0) < 0.01) (p1 2 = 'head) (p2 0 > 19.5) (mag (p2 1 + 990.0) < 0.01) (p2 2 = 'head)
        (mag (p3 1 + 1000.0) < 0.01) (p3 2 = 'foot) (p4 0 > 19.5) (mag (p4 1) < 0.01)
        (has? (lv "(lift [0 0 0] 0.5 3 (texture 8 8 1 '((fill 0.5))))") "(lift [x y z] width rise TEXTURE)"))
+; a one-way one, stepped onto again at its head, stays there
+(: owf (lv "(surface 'plane 40 40) (void [-4 -3 -4] [44 20 44]) (solid (box [-4 -3 -4] [44 0 44])) (pocket [20 20] [(void [12 -0.5 12] [28 30 28]) (one-way (lift [18 0 20] 1.6 10 (texture 8 8 1 '((fill 0.5))))) (solid (box [19 9 18] [24 10 22]))]) (start [21 0 20] 270 0)")
+   ost (world-new 8 8 owf "") (ogo a n) (each ^n (_ \ (? (a != ()) (world-step ost a), pin ost 'dt (1.0 / 30.0), world-move ost)))
+   (oat _) [(ost 'px) (ost 'py - eye-h) (ost 'lifts 0 'ph)]
+   _ (ogo 'forward 30) _ (ogo () 75) _ (pin ost 'th (0.5 * pi)) _ (ogo 'forward 30) _ (ogo () 300) o1 (oat 0)
+   _ (pin ost 'th (0.5 * pi)) _ (ogo 'forward 30) _ (ogo () 60) _ (pin ost 'th (1.5 * pi)) _ (ogo 'forward 32) _ (ogo () 300) o2 (oat 0))
+ (test (o1 2 = 'head) (o2 2 = 'head) (mag (o2 1 + 990.0) < 0.01) (has? (lv "(one-way (room [0 0 0] [1 1 1]))") "(one-way (lift ..))"))
 ; a deck tapped within reach starts the loop and tapped again stops it; looked away from, not
 (: dkl (lv "(room [0 0 0] [10 4 10]) (deck [4 0 6] [6 1 6.5]) (speaker [8 1 8]) (start [5 0 5.3] 0 -30)")
    dks (world-new 8 8 dkl "") _ (world-step dks 'tap) d0 (peep dks 'music ())
@@ -1026,6 +1049,19 @@
    o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) _ (world-move ows) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
  (test ([o0 o1 o2 o3] = [[1.0 1.0 0.0] [1.0 0.5 1.0] [0.0 0.5 1.0] [1.0 0.5 1.0]]) (has? (lv "(given 4 (dim 0) (strip-light [5 4 5]))") "(given SIG change LIGHT)")
        (has? (lv "(when 'loop (room [0 0 0] [1 1 1]))") "(when SIG PART)"))
+; a spotlight in the ceiling, aimed down: its light thrown that way and onto nothing above a
+; foot under its lens, out till the loop plays
+(: spl (lv "(room [0 0 0] [10 4 10]) (when 'loop (spot-light [5 3.8 5] [5 0 8] (rgb 1 1 1))) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)")
+   sps (world-new 8 8 spl "") (lit _) (world-ks (sps 'sc) 0.0 [] (peep sps 'sig {}))
+   s0 (lit ()) _ (world-step sps 'tap) s1 (lit ()) lp (sps 'sc 'lights 0 'lamps 0))
+ (test (#(spl 'spots) = 1) (spl 'spots 0 'aim = [5.0 0.0 8.0]) (s0 = [0.0]) (s1 = [1.0]) (lp 'n 1 < 0.0) (lp 'keep 5 <= 3.5)
+       (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [0 0 0] (rgb 1 1 1))") "(spot-light [x y z] [x y z] (rgb r g b))")
+       (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [1 0 0] 3)") "(spot-light [x y z] [x y z] (rgb r g b))"))
+; a beacon's glass stays between its flashes, dark, a steady light of its own; a steady bulb
+; has none
+(: (lts s) (world-new 8 8 (lv ("(room [0 0 0] [4 3 4]) " + s + " (start [2 0 1] 0 0)")) "" 'sc 'lights)
+   bk (lts "(beacon 1 0.1 (bulb [2 2 2] (rgb 1 0 0)))") st0 (lts "(bulb [2 2 2] (rgb 1 0 0))")
+ (test (#bk = #st0 + 1) (#(bk 1 'shine) = 1) (bk 1 'how = ()) (atom? (bk 1 'lamps))))
 ; a switch: a tap on its decal turns its signal up, a light waiting on it lit, and a tap again down
 (: swl (lv "(room [0 0 0] [10 4 10]) (switch 'lamp (decal [5 1.6 6.4] [0 0 -1] [0 1 0] 1 1 (texture 8 8 1 '((fill 0.5))))) (when 'lamp (bulb [2 2 2] (rgb 1 1 1))) (start [5 0 5.3] 0 0)")
    sws (world-new 8 8 swl "") (sk _) (world-ks (sws 'sc) 0.0 [] (peep sws 'sig {})) s0 [(sig? sws 'lamp) (sk ())]
@@ -1147,6 +1183,23 @@
       _ (go 40) b (s 'balls 0) _ (pins b 'p [1.0 0.5 1.2] 'v [0.0 1.0 4.0] 'rest 0) _ (go 30) (b 'p 2))
    dr "(door [1 0 2.1] 0.9 2)" dh "(by-hand (door [1 0 2.1] 0.9 2))"
  (test (dshot dr "[5.5 0 0.5]" 0 < 2.0) (dshot dr "[1.5 0 1.0]" 0 > 2.3) (dshot dh "[5.5 0 0.5]" 0 < 2.0) (dshot dh "[5.5 0 0.5]" 1 > 2.3)))
+; a door by itself: shut while no one is near, swung open away from the body as it comes up
+; on either side, shut again once it goes; its leaf clad, holed and kicked as the words say,
+; and each word asked of a door
+(: bsl (lv "(room [0 0 -4] [2 2 2]) (room [0 0 2.2] [2 2 8]) (by-self (door [1 0 2.1] 0.9 2)) (start [1 0 -3] 0 0)")
+   bss (world-new 8 8 bsl "") (bgo z n) (each ^n (_ \ (pins bss 'px 1.0 'pz z 'dt (1.0 / 30.0), world-move bss)))
+   _ (bgo -3.0 30) b0 (bss 'leaves 0 'g) _ (bgo 1.2 40) b1 [(bss 'leaves 0 'g) (bss 'leaves 0 'end)]
+   _ (bgo -3.0 60) b2 (bss 'leaves 0 'g) _ (bgo 3.0 40) b3 [(bss 'leaves 0 'g) (bss 'leaves 0 'end)]
+   bt "(texture 8 8 1 '((fill 0.5)))" bd "(by-self (door [1 0 2.1] 0.9 2))"
+   (bl d) (lv ("(room [0 0 0] [2 2 2]) (room [0 0 2.2] [2 2 4]) " + d + " (start [1 0 1] 0 0)"))
+   bp (bl ("(kick 0.3 (porthole 0.15 " + bt + " (clad " + bt + " " + bd + ")))")) bpd (bp 'doors 0)
+   (tris l) (#((world-new 8 8 l "") 'sc 'doors 0 'tris))
+ (test (bsl 'doors 0 'hand = 1) (bsl 'doors 0 'self = 1) (b0 = 0.0) (b1 0 = 1.0) (b2 = 0.0) (b3 0 = 1.0) (b1 1 * b3 1 < 0.0)
+       (bpd 'port = 0.15) (bpd 'kick = 0.3) (bpd 'clad != ()) (bpd 'glass != ()) (tris bp > tris (bl bd))
+       (has? (bl ("(porthole 0 " + bt + " " + bd + ")")) "(porthole r TEXTURE (door ..))")
+       (has? (bl "(kick 'x (door [1 0 2.1] 0.9 2))") "(kick h (door ..))")
+       (has? (bl ("(clad 3 " + bd + ")")) "(clad TEXTURE (door ..))")
+       (has? (lv "(by-self (room [0 0 0] [1 1 1]))") "(by-self (door ..))")))
 ; a ball let fall in a car lands on its floor, not the track's bed under it, comes back off its
 ; end, and rides out on its floor as the car leaves, held in it, not thrown about
 (: cr (lv "(room [-30 -1 -3.2] [30 3 6]) (solid (box [-30 -1 -0.2] [30 0 6])) (start [0 0 3] 0 0) (train [-5 0 -2.8] [5 2.3 -0.2] (door [0 0 -0.2] 1.2 2) -40) (ball [2 0 -1.5])")

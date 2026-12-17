@@ -219,6 +219,19 @@
         _ (each ^1200 (i \ (gpu-place g [[1 [(0.001 * i) 0.0 0.0]]]))) _ (gpu-place g [[1 [0.0 0.0 0.0]]])
         _ (each ^9 (i \ (gpu-tex g (10 + i) 512 512 (iota (512 * 512) * 0 + i)))) d (f ()) _ (gpu-close g)
         [(tray? a) (string? b) (tray? c && amax (a != c) = 0) (tray? d && amax (a != d) = 0)])))
+   ; ..a triangle grown to a clock: none before it begins, from its root to a pale bud, then
+   ; open, as laid once grown, and the gpu growing it as mesh-grown grows it for facets
+   gv (verts (32 + iota 24)) gt (gem-tray [4] [0 1 2 -1])
+   gg (gem-tray [36] (catmap (i \ [(0.5 * gv (8 * i)) (0.5 * gv (8 * i + 1)) 0.2 0.0 0.5 1.0 1.0 2.0 0.0 0.0 0.2 0.25]) ^3))
+   (gf v) (facets W H bg mat v gt [(int (gem-tray [8 8] ckl))] (gem-tray [8] [0.0 0.0 0.0 0.0 0.0 64.0 0.0 0.0])) (gc t) (gf (mesh-grown gv 8 gg t))
+   (lit f) (net ((f & 16777215) != bg))
+   gl [(lit (gc -1.0)) (lit (gc 0.2)) (lit (gc 1.0)) (lit (gc 3.0)) (net (gc 3.0 != gf gv))]
+   gro (: g (gpu-open ()) (? (two? g) 'none
+     (: (at t) (: _ (gpu-place g [[1 [0.0 0.0 0.0 0.0 0.0 t]]]) (gpu-frame g W H mat [1] [bg 0.0 0.0 0.0 0.0 0.0 0.0 0]))
+        (far a b) (tray? b ? (net (off a b > 8)) b)
+        _ (gpu-buf g 1 gv gt 8) _ (gpu-grow g 1 gg) ds (map (t \ far (gc t) (at t)) [-1.0 0.2 1.0 3.0])
+        _ (gpu-grow g 1 ()) d0 (far (gc 9.0) (at 0.0)) _ (gpu-close g)
+        [ds d0])))
    ; ..timed, a frame over the ms asked says where it went, one under it nothing, and none untimed
    (tm v) (: _ (setenv "LOVE_GPU_TIME" v) g (gpu-open ()) _ (setenv "LOVE_GPU_TIME" "")
      (? (two? g) 'none (: _ (gpu-buf g 1 verts tris 8) f (gpu-frame g W H mat [1] [bg 0.0 0.0 0.0 0.0 0.0 0.0 0])
@@ -231,7 +244,9 @@
    ; ..and what a build drew, where it was more than a step off
    _ (each [["moon" moon mk] ["one" one 60] ["ftc" ftc 60]] (r \ (near? (r 2) (r 1) ? 0 (puts ("gpu: " + r 0 + " " + show (r 1) + "\n")))))
    _ (elem die ['none [1 () () 1]] ? 0 (puts ("gpu: die " + show die + "\n")))
-   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (near? mk moon) (fine? cc) (near? 60 one) (one = tri) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])))
+   (test (elem t0 ['none [1 1]]) (elem t1 ['none [1 0]]) (elem t2 ['none [1 0]]) (near? mk moon) (fine? cc) (near? 60 one) (one = tri) (near? 60 ftc) (elem die ['none [1 () () 1]]) (elem po ['none [1 1 1 1]])
+         (gl 0 = 0) (0 < gl 1 && gl 1 < gl 2 && gl 2 < gl 3) (gl 4 = 0)
+         (gro = 'none || all (d \ charm? d && d <= 6) (gro 0) && charm? (gro 1) && gro 1 <= 6)))
 ; a frame's numbers laid as 4-byte floats, whatever the machine's word
 (: fw-n ((? (two? (readdir "out")) (cwd 0 + "/out") "/tmp") + "/.gpu-frame-" + show (getpid 0)) _ (close (open fw-n "w")) fw-l (open (fw-n + ".l") "w")
    _ (gpu-send {'w (openfd fw-n 1) 'room 0 'to fw-l} 2 2 (1.5 * iota 16) [7 -9] [-1 0.5 0.0 0.0 0.0 0.0 0.0 0]) _ (close fw-l)
