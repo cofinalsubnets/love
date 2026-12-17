@@ -90,15 +90,15 @@
      ["what moon emits through, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`"
       ["src/love/holo/x64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l"
        "src/love/holo/text.l" "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l"] moon-lanes ""]
-     ["calls between compilers on x64, i386, a64, rv64, t32, rv32 and mips, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh`"
+     ["calls between compilers on x64, i386, a64, rv64, t32, t16, rv32 and mips, `src/apps/moon/*`, `src/love/holo/{x64,holo,gas,dialect,text,obj,elf,link,lds}.l`, `test/cc/abi/*`, `test/gate/abi.sh`"
       ["src/apps/moon/*" "src/love/holo/x64.l" "src/love/holo/holo.l" "src/love/holo/gas.l" "src/love/holo/dialect.l" "src/love/holo/text.l"
-       "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "test/cc/abi/*" "test/gate/abi.sh"] ["test_abi" "test_abi_i386" "test_abi_a64" "test_abi_rv64" "test_abi_t32" "test_abi_rv32" "test_abi_mips"] ""]
+       "src/love/holo/obj.l" "src/love/holo/elf.l" "src/love/holo/link.l" "src/love/holo/lds.l" "test/cc/abi/*" "test/gate/abi.sh"] ["test_abi" "test_abi_i386" "test_abi_a64" "test_abi_rv64" "test_abi_t32" "test_abi_t16" "test_abi_t32sp" "test_abi_rv32" "test_abi_mips"] ""]
      ["" ["src/love/holo/a64.l"] ["test_moon" "test_cca64" "test_abi_a64"] ""]
      ["" ["test/gate/a64run.sh"] ["test_abi_a64"] ""]
      ["" ["src/love/holo/rv64.l"] ["test_moon" "test_ccrv64" "test_ccrv32" "test_abi_rv64" "test_abi_rv32"] ""]
      ["" ["src/love/holo/i386.l"] ["test_moon" "test_cci386" "test_cci386m16" "test_abi_i386"] ""]
-     ["" ["src/love/holo/t16.l"] ["test_moon" "test_cct16"] ""]
-     ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a" "test_abi_t32"] ""]
+     ["" ["src/love/holo/t16.l"] ["test_moon" "test_cct16" "test_abi_t16"] ""]
+     ["" ["src/love/holo/t32.l"] ["test_moon" "test_cct32" "test_cct32a" "test_abi_t32" "test_abi_t16" "test_abi_t32sp"] ""]
      ["" ["src/love/holo/wasm.l" "src/love/holo/wasmfn.l"] ["test_moon" "test_ccwasm"] ""]
      ["" ["src/love/holo/xtensa.l" "test/holo/xtrun.l" "test/holo/xtlink.l" "test/holo/xtdata.c"] ["test_xtensa" "test_ccxtensa"] ""]
      ["" ["src/love/holo/avr.l" "src/love/holo/decode.l" "test/holo/avrrun.l" "test/holo/avrlaw.l" "test/holo/avrcodec.l" "test/holo/avrqemu.l" "test/holo/avrobj.l" "test/gate/avr.sh" "src/apps/moon/lib/avr/*" "test/avr/*"] ["test_avr" "test_ccavr"] ""]
