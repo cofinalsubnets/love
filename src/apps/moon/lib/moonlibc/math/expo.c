@@ -56,3 +56,4 @@ float logbf(float x) { return (float) logb(x); }
 float modff(float x, float *ip) { double i; double f = modf(x, &i); *ip = (float) i; return (float) f; }
 #endif
 float scalbnf(float x, int n) { return ldexpf(x, n); }
+float scalblnf(float x, long n) { return ldexpf(x, n > INT_MAX ? INT_MAX : n < INT_MIN ? INT_MIN : (int) n); }

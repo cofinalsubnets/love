@@ -1677,8 +1677,11 @@ for t in x64 a64 rv64 t32 t32sp t16 t32a; do
     c11feat "$t" "$mac" 1
   done
   case $t in x64|a64|t32|t32sp|t32a) c11feat "$t" __STDC_NO_VLA__ 0 ;; *) c11feat "$t" __STDC_NO_VLA__ 1 ;; esac
-  case $t in x64|a64|t32|t32a)          c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
+  case $t in x64|a64|rv64|t32|t32a)     c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
 done
+# tgmath.h has no long double arm until long double's math is in: such an argument refuses
+cok x64 '#include <tgmath.h>\ndouble m(float f, int n){ return sin(f) + pow(f, n); }\n' "tgmath.h over a float and an int"
+cno x64 '#include <tgmath.h>\nlong double m(long double x){ return sin(x); }\n' "tgmath.h took a long double: it has no long double function to pick"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cno x64 '_Static_assert(0, "boom");' "a FAILING lone _Static_assert passed"
