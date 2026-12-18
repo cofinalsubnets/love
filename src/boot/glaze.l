@@ -3117,7 +3117,7 @@
        ; called often; a counting bake lays a counting cell where no loop is
        (g2jit e s a gv rt lams inl nm) (: _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))   ; canon's globals, as natnow's arm pins them
           hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
-          bk (hn == ())  nk (nmkey nm)                                       ; the call profile's key, taken as the closure is met
+          bk (gv 'cmdline 0 == 0)  nk (nmkey nm)                             ; a bake, not a run told to compile as met; the call profile's key
           (cnt _) (bk && gv 'bake-count 0 = 1)
           (prof _) (bk && (peep fires 'kprof () @ () (: v (string? ((cite 'guts 'gv) 'bake-calls 0)) (pin fires 'kprof v, v)) v v))   ; read once: the bake pulls it
           (count _) (countcell e a nk @ c (c == 0 ? e c))
