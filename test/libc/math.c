@@ -106,6 +106,11 @@ int main(void) {
   N("tgamma 19", tgamma(19.0)); N("erfc 5", erfc(5.0)); N("erf -1", erf(-1.0)); N("cbrt -8", cbrt(-8.0));
   N("hypot big", hypot(1e300, 1e300)); N("expm1 big", expm1(800.0)); N("log1p -1", log1p(-1.0));
   N("cbrtf", cbrtf(10.0f)); N("hypotf", hypotf(3.0f, 4.0f));
+  /* the hyperbolics: near 0 by expm1, finite just past exp's overflow, tanh saturating */
+  double hx[] = { 1e-10, -1e-300, 0.3, -0.5, 1.0, 5.0, -21.0, 30.0, 400.0, -710.4, 711.0 };
+  for (int i = 0; i < 11; i++) { N("sinh", sinh(hx[i])); N("cosh", cosh(hx[i])); N("tanh", tanh(hx[i])); }
+  X("sinh -0", sinh(-0.0)); X("tanh -0", tanh(-0.0)); X("cosh -0", cosh(-0.0)); X("tanh -inf", tanh(-inf));
+  N("sinhf", sinhf(2.5f)); N("coshf", coshf(-3.0f)); N("tanhf", tanhf(0.75f)); N("scalblnf", scalblnf(1.5f, 40L));
   /* fenv: nearest, and the others refused */
   say_n("fegetround nearest", fegetround() == FE_TONEAREST);
   say_n("fesetround nearest", fesetround(FE_TONEAREST));

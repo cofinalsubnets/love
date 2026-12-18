@@ -833,6 +833,16 @@
        ; a global register variable is its register
        (g 'gregs nm @ (s . y . _) (gas-regname (gtgt g) s @ r (nom? r ? ['v r y] 'bad))
           _ (g 'glob nm @ (a . b . _) ['g a b] 'bad)))
+   ; a wide literal's label, its image laid beside the static compound literals -> label | 'bad
+   (lowlit g ty ini)
+    (: m (peep g 'wlitm () @ m0 (m0 ? m0 (: t {} _ (pin g 'wlitm t) t)))
+       k [ty ini]
+       (peep m k () @ l
+          (l ? l
+             (cgimage g ty ini @ b
+                (bad? b ? 'bad
+                   (nlab g ".C" @ l2
+                      (pin m k l2, pin g 'clits ([l2 (max 8 (tal g ty)) b] . g 'clits), l2)))))))
    (lolv g env e)
     (e @ ['var nm]
           (lovar g env nm @ ['v r ty] ['v r ty]
@@ -853,6 +863,9 @@
                                                [o mt] (loal g av mt (off + o) (loma g ty o)))
                              'bad 'bad
                              _ (lono g 'dotbase))
+         ; a wide literal: a static object, laid once, equal ones on one label
+         ['clit ty ini 'lit]
+          (lowlit g ty ini @ 'bad 'bad l (lomk g @ t ['a [(wty g) t [['la t l]]] ty 0]))
          ; a compound literal: a temp filled as a local would be, an lvalue in the frame
          ['clit ty ini]
           ; a complex one is a scalar's: one value converted, or its two parts
@@ -1620,7 +1633,7 @@
          ['var nm]
           (lovar g env nm @ 'bad (g 'fns nm ? (lofna g nm) (lono g ['var nm]))
                             _ (lorv g (lolv g env e)))
-         (['deref _] || ['dot _ _] || ['clit _ _]) (lorv g (lolv g env e))
+         (['deref _] || ['dot _ _] || ['clit _ _] || ['clit _ _ _]) (lorv g (lolv g env e))
          (['addr ['var nm]] && bad? (lovar g env nm) && g 'fns nm) (lofna g nm)
          ['addr lv]
           (lolv g env lv @ (('a || 'u) . [_ r fs] . ty . off . _) (lomk g @ t (loesc g r, [['ptr ty] t (fs + [['lea t r off]])])) 'bad)

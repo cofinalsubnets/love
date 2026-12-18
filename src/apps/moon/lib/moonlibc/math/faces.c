@@ -18,9 +18,37 @@ double asin(double x) { return lm_asin(x); }
 double acos(double x) { return lm_acos(x); }
 double log2(double x) { return lm_log(x) * 1.4426950408889634; }
 double log10(double x) { return lm_log(x) * 0.4342944819032518; }
-double sinh(double x) { double e = lm_exp(x); return (e - 1.0 / e) / 2.0; }
-double cosh(double x) { double e = lm_exp(x); return (e + 1.0 / e) / 2.0; }
-double tanh(double x) { double e = lm_exp(2.0 * x); return (e - 1.0) / (e + 1.0); }
+/* the hyperbolics by fdlibm's ranges: expm1 near 0, where exp would cancel; exp(a/2) squared
+ * just past exp's overflow, where the answer is still finite */
+double expm1(double);
+double sinh(double x) {
+  double a = x < 0 ? -x : x, h = x < 0 ? -0.5 : 0.5;
+  if (a != a) return x + x;
+  if (a < 0x1p-28) return x;
+  if (a < 22) { double t = expm1(a); return h * (a < 1 ? 2 * t - t * t / (t + 1) : t + t / (t + 1)); }
+  if (a < 709.78) return h * lm_exp(a);
+  if (a <= 710.4758600739439) { double w = lm_exp(0.5 * a); return h * w * w; }
+  return x * 0x1p1023; }
+double cosh(double x) {
+  double a = x < 0 ? -x : x;
+  if (a != a) return x * x;
+  if (a < 0.34657359027997264) { double t = expm1(a), w = 1 + t; return a < 0x1p-55 ? w : 1 + t * t / (w + w); }
+  if (a < 22) { double t = lm_exp(a); return 0.5 * t + 0.5 / t; }
+  if (a < 709.78) return 0.5 * lm_exp(a);
+  if (a <= 710.4758600739439) { double w = lm_exp(0.5 * a); return 0.5 * w * w; }
+  return a * 0x1p1023; }
+double tanh(double x) {
+  double a = x < 0 ? -x : x, z;
+  if (a != a) return x + x;
+  if (a < 0x1p-55) return x;
+  if (a >= 22) z = 1;
+  else if (a >= 1) z = 1 - 2 / (expm1(2 * a) + 2);
+  else { double t = expm1(-2 * a); z = -t / (t + 2); }
+  return x < 0 ? -z : z; }
+/* their float twins round the double's answer */
+float sinhf(float x) { return (float) sinh(x); }
+float coshf(float x) { return (float) cosh(x); }
+float tanhf(float x) { return (float) tanh(x); }
 double fabs(double x) { return x <= 0 ? 0.0 - x : x; }
 /* float twins: the double result narrowed once, but where double is soft: there in float
  * alone, each within 1.5 ulp */

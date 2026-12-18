@@ -58,7 +58,7 @@
                   (<l . s16 >l))
        cps (utf8dec (tkv t) @ raw (ety = 'ushort ? (s16 raw) raw))
        (nums l) (atom? l ? [['num 0]] (['num <l] . nums >l))
-       ['clit ['arr ety (#cps + 1)] ['init (nums cps)]])
+       ['clit ['arr ety (#cps + 1)] ['init (nums cps)] 'lit])   ; static, as a string literal is
    ; -- the statements' --
    ; a block's frame, innermost first on ps 'cxfr: the scoped run it drains from, the depth to
    ; restore and its shadow list
