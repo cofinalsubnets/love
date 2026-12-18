@@ -183,7 +183,7 @@
    (featdefs tgt)
     ('("__STDC_NO_ATOMICS__=1" "__STDC_NO_THREADS__=1"
        "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
-     + (elem tgt '(x64 i386 i386m16 a64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
+     + (elem tgt '(x64 i386 i386m16 a64 rv64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
      + (elem tgt '(x64 a64 i386 i386m16 t32 t32sp t32a) ? () '("__STDC_NO_VLA__=1")))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
    ; value on that target. __LDBL_* answer double's: a long double lays as one. a -D wins.

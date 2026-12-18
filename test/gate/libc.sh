@@ -131,7 +131,8 @@ q80
 # phase 2: every function any header declares is referenced by one generated program, so a
 # declaration without a body fails the link
 gen=$d/decls.c
-names=$(hdrnames)
+hdrnames x64 "$d/names"
+names=$(cat "$d/names")
 hdrdecls $names > "$gen"
 
 nref=$(printf '%s\n' $names | grep -c .)

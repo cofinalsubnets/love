@@ -2,6 +2,13 @@
 #include <stdarg.h>
 
 #define NI __attribute__((noinline))
+/* a struct's address off its 16: 0 where the callee holds it aligned. AAPCS32 caps an argument at 8,
+   and gcc leaves the param where it came */
+#ifdef __arm__
+#define OFF(p) 0
+#else
+#define OFF(p) ((long long)((unsigned long)(p) & 15) * 100000)
+#endif
 
 struct al16 { long long a; int b; } __attribute__((aligned(16)));
 struct al16m { long long a[3]; } __attribute__((aligned(16)));
@@ -12,8 +19,8 @@ struct em { };
 
 /* -DPEER lays the callees alone and -DHOST the caller, for a pair across compilers */
 #ifndef HOST
-NI long long f1(int a, struct al16 x, int b) { return x.a * 3 + x.b + a * 5 + b * 7; }
-NI long long f2(int a, int c, int d, struct al16 x, int b) { return x.a + x.b * 3 + a + c * 5 + d * 7 + b * 11; }
+NI long long f1(int a, struct al16 x, int b) { return x.a * 3 + x.b + a * 5 + b * 7 + OFF(&x); }
+NI long long f2(int a, int c, int d, struct al16 x, int b) { return x.a + x.b * 3 + a + c * 5 + d * 7 + b * 11 + OFF(&x); }
 NI long long f3(char a, struct al16m x, short b, struct i8 y, int c) { return x.a[0] + x.a[2] * 3 + a + b * 5 + y.a * 7 + y.b * 11 + c * 13; }
 NI long double f4(int a, struct ea x, struct e2 y, long b) { return x.a * 3 + y.a * 5 + y.b * 7 + a + b * 11; }
 NI long long f6(int a, struct i8 x, int b) { return x.a * 3 + x.b * 5 + a * 7 + b * 11; }
