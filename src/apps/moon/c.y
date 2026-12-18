@@ -34,6 +34,12 @@
    (cx-alty ps st) (cx-szn ps (tyask ps st) "alignof")
    (cx-alof ps e) (ptype ps e @ ty (ty ? (cx-szn ps (exal ps e ty) "alignof") (cx-bad ps)))
    (cx-addr ps e) (nulloff ps e @ n (charm? n ? ['num n] ['addr e]))
+   ; gcc's __real__ and __imag__: a complex's part, an lvalue; a real's own value, or its zero
+   (cx-part ps k e)
+    (ptype ps e @ ty
+       (? (cplxty? ty) ['dot e k]
+          (ity? ty || elem ty '(float double ldouble)) (k = "re" ? e ['comma e ['cast ty ['num 0]]])
+          (cx-no ps "__\(k = "re" ? "real" "imag")__ of a type with no parts" ())))
    (cx-pos ps e) (ptype ps e @ ty (ty && pprom (ptm ps) ty != ty ? ['cast (pprom (ptm ps) ty) e] e))
    (cx-call ps e as) (bicall e (tuargs ps e as))
    (cx-id ps t)
@@ -117,7 +123,7 @@
 %}
 %token XEXPR XASN XCOND XBLOCK
 %token IF ELSE WHILE DO FOR SWITCH GOTO BREAK CONTINUE CASE DEFAULT RETURN ELLIP DECL STMT MARK
-%token ID NUM STR WSTR PRIM TYPEP STYPEP CLIT SIZEOF ALIGNOF ALIGNTY EXT ASNOP
+%token ID NUM STR WSTR PRIM TYPEP STYPEP CLIT SIZEOF ALIGNOF ALIGNTY EXT REAL IMAG ASNOP
 %token OROR ANDAND EQEQ NE LE GE SHL SHR ARROW INC DEC
 %param ps
 %nonassoc LOWELSE
@@ -196,6 +202,8 @@ un : post
    | ALIGNTY STYPEP { (cx-alty ps $2) }
    | ALIGNOF un { (cx-alof ps $2) }
    | EXT un { $2 }
+   | REAL un { (cx-part ps "re" $2) }
+   | IMAG un { (cx-part ps "im" $2) }
    | '*' un { ['deref $2] }
    | ANDAND ID { ['laddr (lname ps (tkv $2))] }
    | '&' un { (cx-addr ps $2) }
@@ -227,7 +235,7 @@ prim : ID { (cx-id ps $1) }
    ; the mapper's word for a token, by a punctuator's text, a name, a keyword's symbol or a
    ; literal's kind: its kind * 64 + a class. classes: 0 an operator, 1 (, 2 [, 3 ), 4 ], 5 ++ --,
    ; 6 a comma, 7 ?, 8 :, 9 . ->, 10 {, 11 }, 12 ;, 13 a statement head, 14 goto, 15 sizeof
-   ; alignof, 16 a block's other, 17 pprim's, 18 __extension__, 19 a statement parse.l reads, 20
+   ; alignof, 16 a block's other, 17 pprim's, 18 __extension__ __real__ __imag__, 19 a statement parse.l reads, 20
    ; __label__, 21 a literal, 24 a type's or its qualifier's word, and to say 22 a cast's type,
    ; 23 sizeof's. 10 and up are a block's, but 15 17 18 21 24
    (cx-w p) (cx-k <>p * 64 + p 2)
@@ -249,14 +257,14 @@ prim : ID { (cx-id ps $1) }
              ; __extension__, and a block's statements led by an attribute, an assertion or asm
              map (s \ [s "PRIM" 17])
                  (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"
-                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy"] +
+                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy" "__builtin_complex"] +
                   filter bib? (libbin + ["__builtin_strcmp" "__builtin_offsetof" "__builtin_types_compatible_p"
                                          "__builtin_constant_p" "__builtin_object_size" "__builtin_dynamic_object_size"
                                          "__builtin_assume_aligned" "__builtin_extract_return_addr" "__builtin_parity"
                                          "__builtin_parityl" "__builtin_parityll" "__builtin_choose_expr"])) +
              ; _Alignof takes a type-name alone; gcc's __alignof__ (and __alignof) an expression too
              [["_Alignof" "ALIGNTY" 15] ["__alignof__" "ALIGNOF" 15] ["__alignof" "ALIGNOF" 15]
-              ["__extension__" "EXT" 18]
+              ["__extension__" "EXT" 18] ["__real__" "REAL" 18] ["__imag__" "IMAG" 18]
               ["__attribute__" "STMT" 19] ["_Static_assert" "STMT" 19] ["asm" "STMT" 19]
               ["__asm__" "STMT" 19] ["__asm" "STMT" 19] ["__label__" "DECL" 20]] +
              ; the words a type may begin with, past its qualifiers: the rest are typedef names
@@ -302,7 +310,7 @@ prim : ID { (cx-id ps $1) }
               x (? id (? mem 0
                          (blk * ss * (nx = 0) * (c != 19) ? (cx-mt? ty l)) 20
                          (c = 17) 17
-                         (blk * ss * (c = 18)) -3
+                         (blk * ss * (c = 18) * (v = "__extension__")) -3
                          (blk = 0) 0
                          (c = 19) 19
                          (ss * (nx = 0) * (c = 20)) 20

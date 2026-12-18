@@ -288,8 +288,8 @@ cut:18+74 12
 cut:23 13
 cvt:1 12
 cx-arm:1+2 10
-cx-arm:1+84 10
-cx-arm:1+87 10
+cx-arm:1+86 10
+cx-arm:1+89 10
 cx-bin:1 11
 cx-call:1+2 12
 cx-dloc:1 10
@@ -592,7 +592,6 @@ irfit?:1+4 12
 irng:1 12
 irng:1+1 10
 irop:1 11
-items:1+3 10
 items:2+2 13
 items:4+1 10
 itext:1 11
@@ -1065,6 +1064,7 @@ pgreg:1+1 11
 phome:1+1 12
 pick:5+2 14
 pick:6+3 11
+pinit:1+2 10
 pkr:2 13
 pmk:1 10
 pmk?:1 10
