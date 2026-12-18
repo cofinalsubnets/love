@@ -283,10 +283,10 @@
       ([5 "Makefile " [["Makefile" " " "Makefile"]]] = sh-complete shS (sh-expl "cat Makef"))
       (() = sh-complete shS (sh-expl "cat MAKEF"))
       (() = sh-complete shS (sh-expl "cat SRC/apps/lus"))
-      ([21 "src/love/playdate/Source/" [["src/love/playdate/Source/" "" "Source/"]]] = sh-complete shS (sh-expl "cat src/love/playdate/sou"))
-      ([19 "src/love/playdate/st" [["src/love/playdate/stones.l" " " "stones.l"] ["src/love/playdate/stubs.l" " " "stubs.l"]]]
-         = sh-complete shS (sh-expl "cat src/love/playdate/s"))
-      ([19 "src/love/playdate/main.c " [["src/love/playdate/main.c" " " "main.c"]]] = sh-complete shS (sh-expl "cat src/love/playdate/m"))
+      ([21 "src/inle/playdate/Source/" [["src/inle/playdate/Source/" "" "Source/"]]] = sh-complete shS (sh-expl "cat src/inle/playdate/sou"))
+      ([19 "src/inle/playdate/st" [["src/inle/playdate/stones.l" " " "stones.l"] ["src/inle/playdate/stubs.l" " " "stubs.l"]]]
+         = sh-complete shS (sh-expl "cat src/inle/playdate/s"))
+      ([19 "src/inle/playdate/main.c " [["src/inle/playdate/main.c" " " "main.c"]]] = sh-complete shS (sh-expl "cat src/inle/playdate/m"))
       ([14 "src/apps/lush.l " [["src/apps/lush.l" " " "lush.l"]]] = sh-complete shS (sh-expl "cat src/[a]pps/lus")))
 (sh-line shS "LUSH_COMPLETE_CASE=sensitive",
  test (() = sh-complete shS (sh-expl "cat makef")),
@@ -442,7 +442,7 @@
   ; quoted: [tail] would glob a one-letter name in the tree
   ["x=$( (exit 4); echo tail); echo \"[$x]\"" "[tail]\n"]])
 ; a body past one pipe buffer must not stall against its own reader
-(: r (hark ["out/love" "lush" "-c" "f() { pwd; cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
+(: r (hark ["out/love" "lush" "-c" "f() { pwd; cat src/*.c; cat src/*.c; }; x=$(f); echo ${#x}"])
    t >r
    (test (800000 < sh-int (snip t 0 (#t - 1)))))
 
@@ -729,7 +729,7 @@
          (0 = (sh-selfcall? shS) ["grep" f])
          (1 = (sh-selfcall? shS) ["ls" "-l"]) (0 = (sh-selfplain? shS) "wc") (1 = (sh-selfplain? shS) "ls")))
 ; a big in-image capture parks on a full pipe, so the drain gets its turn
-(: r (hark ["out/love" "lush" "--auto" "-c" "f() { cat src/love/*.c; cat src/love/*.c; }; x=$(f); echo ${#x}"])
+(: r (hark ["out/love" "lush" "--auto" "-c" "f() { cat src/*.c; cat src/*.c; }; x=$(f); echo ${#x}"])
    (test (0 < #(>r))))
 ; exec spawns (path . word): the child named as spelled, a miss 127
 (: r (hark ["out/love" "lush" "-g" "-c" "exec cat /nonexistent-qq 2>&1"])

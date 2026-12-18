@@ -1,4 +1,4 @@
-; src/apps/xz.l -- the .xz container (and .lzma, read) over src/love/compress/xz.c's LZMA2;
+; src/apps/xz.l -- the .xz container (and .lzma, read) over src/compress/xz.c's LZMA2;
 ; the spec is tukaani's .xz file format 1.2.
 ;   (xz-pack s dict check)  -> .xz bytes of s, one block; check 'none 'crc32 'crc64 'sha256
 ;   (xz-wr dict check w)    -> f | (): (f s) codes s, laid through w -> 1 | (); (f ()) ends -> [in out] | ()
@@ -288,7 +288,7 @@
 ; one whatever the level. writes .xz only. status: 0, 1 an error, 2 a warning.
 (module 'xzcmd
 (borrow '(xz path posix cli))
-(: xzc-help "xz -- the .xz container in love (src/love/compress/xz.c is the LZMA2 codec)
+(: xzc-help "xz -- the .xz container in love (src/compress/xz.c is the LZMA2 codec)
 usage: xz [-cdfkqtvz] [-0..-9] [-e] [-T N] [-C CHECK] [-S SUF] [FILE..]
   -z  compress (the default)            -d  decompress (unxz; .xz and .lzma)
   -c  write on stdout, keep the files   -k  keep the input file

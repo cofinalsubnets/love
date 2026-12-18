@@ -1,6 +1,6 @@
 ; src/apps/gz.l -- gzip in love: the RFC 1952 container, the RFC 1951 deflate inside, crc32.
 ; a decode answers (1 _) on success: an empty member is legitimate, so test with two?.
-; the coder is src/love/compress/gz.c's deflate nif; gz-inflate is a door onto its inflate,
+; the coder is src/compress/gz.c's deflate nif; gz-inflate is a door onto its inflate,
 ; falling back to gz-puff, the love decoder and the C inflate's oracle.
 ; a cask is mutable bytes; a tray's pin answers a copy, so trays hold constant tables only.
 ; the wrap registers module 'gz in the dist cat too, so the bake compiles it once.
@@ -34,7 +34,7 @@
    ; the code-length code's own lengths come in the format's permutation, the rarely-used
    ; ones at the tail where they can be trimmed off
    gz-clord (star-tray '(19) '(16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15))
-   ; the coder is src/love/compress/gz.c's; test/host/gzdeflate.l keeps the love coder it is
+   ; the coder is src/compress/gz.c's; test/host/gzdeflate.l keeps the love coder it is
    ; held to. the harder one is the image lane's, and any deflate reads it
    (gz-deflate s) (deflate s)
    (gz-deflate-best s)

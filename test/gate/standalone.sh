@@ -22,7 +22,7 @@ cat > "$w/zstd.c" <<'EOF'
 #include "pre.h"
 #define ZS_STANDALONE
 #define love_realloc realloc
-#include "src/love/compress/zstd.c"
+#include "src/compress/zstd.c"
 int main(int argc, char **argv) {
  uintptr_t n = fread(s, 1, sizeof s, stdin), on;
  if (argv[1][0] == 'c') {
@@ -50,7 +50,7 @@ EOF
 cat > "$w/bz2.c" <<'EOF'
 #include "pre.h"
 #define BZ_STANDALONE
-#include "src/love/compress/bz2.c"
+#include "src/compress/bz2.c"
 int main(int argc, char **argv) {
  uintptr_t n = fread(s, 1, sizeof s, stdin);
  struct bz_w o = {0};
@@ -61,7 +61,7 @@ EOF
 cat > "$w/xz.c" <<'EOF'
 #include "pre.h"
 #define XZ_STANDALONE
-#include "src/love/compress/xz.c"
+#include "src/compress/xz.c"
 int main(int argc, char **argv) {
  uintptr_t n = fread(s, 1, sizeof s, stdin), end, cap = xe_cap(n), sz = 1;
  uint32_t dict = 1 << 20, wmask = ~(uint32_t) 0;
@@ -86,10 +86,10 @@ cat > "$w/xz.l" <<'EOF'
 (: m (cmdline @ l (l 2)) s (uread (cmdline @ l (l 3)) @ r <>r)
    (puts (? (m = "c") ((cite 'xz 'lzma2e) s 1048576) ((cite 'xz 'lzma2d) s))))
 EOF
-cat src/love/compress/*.c > "$w/in"
+cat src/compress/*.c > "$w/in"
 lz() { case $1 in zstd) "$love" zstd "$2" ;; bz2) "$love" bzip2 "$2" ;; xz) "$love" "$w/xz.l" "${2#-}" /dev/stdin ;; esac; }
 for c in zstd bz2 xz; do
-  "$love" mooncc -I . -I src/love -o "$w/$c" "$w/$c.c" > "$w/log" 2>&1 \
+  "$love" mooncc -I . -I src -o "$w/$c" "$w/$c.c" > "$w/log" 2>&1 \
     || { cat "$w/log" >&2; fail "$c: mooncc could not build it"; }
   "$w/$c" c < "$w/in" > "$w/z" || fail "$c: it packed nothing"
   "$w/$c" d < "$w/z" | cmp -s - "$w/in" || fail "$c: its own stream came back wrong"

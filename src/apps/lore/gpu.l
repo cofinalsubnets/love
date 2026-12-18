@@ -24,6 +24,10 @@
 ;   (gpu-lamps g id cols li)     buf id's lamps: 24 numbers a vertex, 8 slots of r g b, slot k
 ;                                lamp li k's light there at full strength; the strengths
 ;                                sent with ks times them added to each vertex's colour
+;   (gpu-grow g id gs)           buf id's growth: 12 numbers a vertex, its bud x y z and when it
+;                                begins, the bud's tint r g b and how long it grows, its root
+;                                x y z and the share of that spent coming up to the bud; () none.
+;                                place's clock says how far it has come
 ;   (gpu-scene g rs)             the scene kept: rs [id x y z r l k gr m ..], each buf, its ball, a
 ;                                light l whose strength times k its colours are times (l below 0
 ;                                none), its group and its mark; a frame's id -9 - gr draws those
@@ -32,8 +36,9 @@
 ;   (gpu-vis g ms ks)            kept: mark m down where ms m is 0, and ks the lights' strengths
 ;   (gpu-sun g sv sd bias soft)  the sun's view kept: its matrix sv and depths sd, facets's
 ;   (gpu-drop g id)
-;   (gpu-place g ps)             each [id [x y z u v]] of ps: buf id drawn moved by x y z and its
-;                                texels by u v, 0 unless given, until laid again
+;   (gpu-place g ps)             each [id [x y z u v t]] of ps: buf id drawn moved by x y z, its
+;                                texels by u v and grown to its clock t, 0 unless given, until
+;                                laid again
 ;   (gpu-base g w h t)           the next frame's ground, w*h colours, below 0 bare
 ;   (gpu-under g cs ds)          the next frame laid first with a smaller one's colours cs and
 ;                                depths ds, facets's [ground cs ds]
@@ -63,12 +68,13 @@
 ;                                {'key 'make 'at 'vis 'kb}: (make ()) its bufs, each [verts tris
 ;                                name lamps [x y z r] l k gr m], laid as the scene while key is
 ;                                the same, group gr drawn after at gr batches; vis and kb gpu-vis's;
-;                                v 'offs each batch's [x y z u v] it is drawn moved by, or ()
+;                                v 'offs each batch's [x y z u v t] it is drawn moved by, or ();
+;                                v 'grows each batch's growth, as gpu-grow takes it, or ()
 ;                                with s 'pipe, [f c'] instead: the frame before and its c, this
 ;                                one drawn meanwhile; after a start or a stop the frame itself,
 ;                                then it once more
 ;   (gpu-state g)                s for a helper g: the bufs it holds, each by what it holds
-(module (gpu unwords gpu-said gpu-open gpu-win gpu-show gpu-tex gpu-buf gpu-verts gpu-lamps gpu-suns gpu-scene gpu-vis gpu-sun gpu-drop gpu-place gpu-under gpu-frame gpu-send gpu-take gpu-close gpu-how gpu-state gpu-facets gpu-key)
+(module (gpu unwords gpu-said gpu-open gpu-win gpu-show gpu-tex gpu-buf gpu-verts gpu-lamps gpu-suns gpu-grow gpu-scene gpu-vis gpu-sun gpu-drop gpu-place gpu-under gpu-frame gpu-send gpu-take gpu-close gpu-how gpu-state gpu-facets gpu-key)
 (borrow posix hashes)
 (:
  (dir? p) (stat p @ s (two? s && 16384 = 61440 & <>>s))
@@ -196,6 +202,9 @@
  (gpu-suns g id cols) (? !(tray? cols) (post g "suns \(show id) 0 0")
    (: nv (#cols // 3) c (cask (12 * nv)) _ ((cite 'guts 'pinf) c 0 4 cols)
       (put! g c @ o (post g "suns \(show id) \(show nv) \(show o)"))))
+ (gpu-grow g id gs) (? !(tray? gs) (post g "grow \(show id) 0 0")
+   (: nv (#gs // 12) c (cask (48 * nv)) _ ((cite 'guts 'pinf) c 0 4 gs)
+      (put! g c @ o (post g "grow \(show id) \(show nv) \(show o)"))))
  (gpu-scene g rs) (: c (cask (4 * #rs)) _ ((cite 'guts 'pinf) c 0 4 (gem-tray [#rs] (map (x \ 1.0 * x) rs)))
    (put! g c @ o (post g "scene \(show (#rs // 9)) \(show o)")))
  (gpu-vis g ms ks) (: m (tray? ms ? (1.0 * ms) (gem-tray [#ms] (map (x \ 1.0 * x) ms))) k (gem-tray [#ks] (map (x \ 1.0 * x) ks))
@@ -204,7 +213,7 @@
  (gpu-sun g sv sd bias soft) (: c (cask (4 * #sd)) _ ((cite 'guts 'pinf) c 0 4 sd)
     (put! g c @ o (post g ("sun \(show (shape sd 1)) \(show (shape sd 0)) \(show o) " + unwords (map num (bias . map (i \ sv i) ^16 + [soft]))))))
  (gpu-drop g id) (post g "drop \(show id)")
- (gpu-place g ps) (tell g "place" (catmap (p \ (p 0 . p 1 + map (_ \ 0.0) ^(5 - #(p 1)))) ps))
+ (gpu-place g ps) (tell g "place" (catmap (p \ (p 0 . p 1 + map (_ \ 0.0) ^(6 - #(p 1)))) ps))
  ; ..spots [S C] for the next frame w by h, laid in its sky
  (gpu-spots g w h sp) (: I (iota (sp 0 >= 0)) ns #I c (cask (8 * ns))
    _ (ns @ 0 0 ((cite 'guts 'pinf) c 0 4 (1.0 * sp 0 I), (cite 'guts 'pinf) c (4 * ns) 4 (1.0 * sp 1 I)))
@@ -239,7 +248,7 @@
  (gpu-split g l) (l @ "\(a) split \(t)" (pin g 'split t, a) l)
  (gpu-take g w h) (: e (due g) _ (pin g 'split ()) f (gpu-split g (line (g 'from)) @ () "the helper has gone" "kept \(k)" (pin g 'ks (read k), 'kept) "ok" (fdtray (g 'r) 0 (w * h) @ t (tray? t && #t = w * h ? t "the frame came short")) r r) (string? e ? e f))
  (unwords l) (foldl (\ a s (a = "" ? s (a + " " + s))) "" l)
- (gpu-state g) {'g g 'bufs {} 'used {} 'n 0 'fr 0 'texs () 'wt {} 'once {} 'lamped {} 'held {} 'placed {}}
+ (gpu-state g) {'g g 'bufs {} 'used {} 'n 0 'fr 0 'texs () 'wt {} 'once {} 'lamped {} 'held {} 'placed {} 'grown {}}
  ; ..a batch's buf, by the name k its maker gave it, else by its sizes and its sums weighed by
  ; place, so an order counts: lore moves and relights a batch in place, so what it holds names
  ; it; [id x t nv]. a name [m x] keeps one buf for m, laid again as x moves: its verts alone
@@ -249,7 +258,7 @@
    key (k = () ? [st #v nt (net ((kind v = 'vat ? (v (iota #v)) v) * weights s #v)) (net (t * weights s #t))] ['k (nm ? <k k) st]) e (peep b key ())
    _ (pin (s 'used) key (s 'fr))
    (kept r f) (string? r ? r (pin b key f, f))
-   (lay id) (gpu-buf (s 'g) id v t st @ () (: _ (id = s 'n ? (pin s 'n (id + 1))) _ (pin (s 'lamped) id ()) _ (pin (s 'placed) id ()) (kept () [id (nm ? (k 1) ()) t #v])) r r)
+   (lay id) (gpu-buf (s 'g) id v t st @ () (: _ (id = s 'n ? (pin s 'n (id + 1))) _ (pin (s 'lamped) id ()) _ (pin (s 'placed) id ()) _ (pin (s 'grown) id ()) (kept () [id (nm ? (k 1) ()) t #v])) r r)
    (? (two? e) (? (!nm || e 1 = k 1) e
                   (e 2 == t && e 3 = #v) (gpu-verts (s 'g) (e 0) v st @ () (kept () [(e 0) (k 1) t #v]) r r)
                   (lay (e 0)))
@@ -265,7 +274,7 @@
    ks (filter (k \ !(old? k)) (keys u)) ids (map (k \ b k 0) ks)
    (kept t) (foldl (\ a id (peep t id () @ () a q (pin a id q))) {} ids)
    (pins s 'bufs (foldl (\ t k (pin t k (b k))) {} ks) 'used (foldl (\ t k (pin t k (u k))) {} ks) 'wt {}
-         'lamped (kept (s 'lamped)) 'placed (kept (s 'placed))))
+         'lamped (kept (s 'lamped)) 'placed (kept (s 'placed)) 'grown (kept (peep s 'grown {}))))
  ; ..the sun's view, laid again only when it moves
  (sun! s sv sd b k) (? (s 'sv == sv && s 'sd == sd && s 'sb = b && s 'sk = k) ()
    (gpu-sun (s 'g) sv sd b k @ r (string? r ? r (pins s 'sv sv 'sd sd 'sb b 'sk k, ()))))
@@ -309,6 +318,11 @@
  (place! s bs os) (: ps (catmap (i \ (: o (os i) id (bs i 0)
                                        (two? o && id >= 0 && !(peep (s 'placed) id () = o) ? [[id o]] ()))) ^(min #bs #os))
    (atom? ps ? () (gpu-place (s 'g) (map (p \ [(p 0) (p 1)]) ps) @ () (each ps (p \ pin (s 'placed) (p 0) (p 1)), ()) e e)))
+ ; ..each batch's growth gs i, laid on its buf once
+ (grow! s bs gs) (: r (filter string? (map (i \ (: g (gs i) id (bs i 0)
+                                              (id < 0 || peep (s 'grown) id () == g ? ()
+                                                 (gpu-grow (s 'g) id g @ () (pin (s 'grown) id g, ()) e e)))) ^(min #bs #gs)))
+   (two? r ? <r ()))
  ; ..the eye the glows face and the depths they fade by, facets's opts past 8, each frame
  (glow! s o) (? (#o < 18) () (tell (s 'g) "glow" (map (i \ o (8 + i)) ^10)))
  ; ..the spread, the spot and the balls under the sun, facets's opts past 18, each frame it has a sun
@@ -336,7 +350,7 @@
                  cv (two? c && tablet? (c 0) ? (c 0) {})
                  u ((bt ? (gpu-base (s 'g) w h G) ()) @ () (two? un ? (gpu-under (s 'g) (un 1) (un 2)) ()) e e)
                  sn (peep cv 'scene ()) sc (string? u ? u (scene! s sn st (peep cv 'dks ())))
-                 la (string? sc ? sc (lamps! s bs (peep cv 'lamps ()) (peep cv 'dks ())) @ () (place! s bs (peep cv 'offs ())) e e)
+                 la (string? sc ? sc (lamps! s bs (peep cv 'lamps ()) (peep cv 'dks ())) @ () ((place! s bs (peep cv 'offs ())) @ () (grow! s bs (peep cv 'grows ())) e e) e e)
                  ids (map (b \ b 0) bs) at (tablet? sn ? (sn 'at) ())
                  ; ..each group's mark where its at says
                  (laid i) (foldl (\ a g (at g = i ? (a + [(-9 - g)]) a)) [] ^#at)

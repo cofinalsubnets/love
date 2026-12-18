@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/gate/decode.sh -- the x86 decoder (src/love/holo/decode.l) against objdump: every test/cc
+# test/gate/decode.sh -- the x86 decoder (src/holo/decode.l) against objdump: every test/cc
 # file compiled to an object at -O0 and -O2, its .text decoded by decode.l and disassembled by
 # objdump, and the two must agree on every instruction boundary and mnemonic. objdump is the
 # oracle for what the bytes say; test/holo/decode.l is the judge. skips without gcc or objdump.
@@ -29,6 +29,6 @@ one() {
 for f in test/cc/*.c; do jobs_each one $f; done
 wait
 for f in test/cc/*.c; do b=${f##*/}; cat $d/${b%.c}.p; done > $d/pairs
-{ cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l src/love/holo/decode.l
+{ cat src/holo/holo.l src/holo/x64.l src/holo/dialect.l src/holo/decode.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/decode.l
 } | $love

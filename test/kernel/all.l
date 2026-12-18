@@ -32,7 +32,7 @@
    laws? (all? || part = "laws") uu? (all? || part = "uu") kern? (all? || part = "kernel")
    (uu-file? p) ("test/uu" = snip p 0 7)
    vcn ["test/uuinfvc.l" "test/uumagvc.l" "test/uuzbvc.l" "test/uuzxvc.l"]
-   vcs ["src/love/compress/inf.l" "src/love/mag.l" "src/love/compress/bz.l" "src/love/compress/lz.l"]
+   vcs ["src/compress/inf.l" "src/tools/mag.l" "src/compress/bz.l" "src/compress/lz.l"]
    vcb '(list (? inf-ok inf-vc ()) (? mag-ok mag-vc ()) (? bz-ok bz-vc ()) (? lz-ok lz-vc ()))
    vcl (uu? ? (ev [['\ '_ (': . nest (foldr (\ f a (>(form f) + a)) () vcs) () vcb)] 0]) ())
    vct (foldl (\ t i (pin t (vcn i) (vcl i))) {} ^#vcn)

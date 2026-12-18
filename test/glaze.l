@@ -333,7 +333,7 @@
            (!(nat? gzg-g) || !(cite 'glaze 'targets love-arch 'float) || (: na (gzg-tm (gzg-nest gzg-q 0 1000)) tw (gzg-tm (gzg-nest '(abs z <= 2.0) 0 1000))
                                 (<na = <tw && 3 * <>na < <>tw))))
    ; the host row's word is the vm's: a charm holds 8w-1 bits, signed
-   _ (G 'targets love-arch @ row
+   _ (cite 'glaze 'targets love-arch @ row
         (row == () ? 0
            (: top (2 ** (8 * row 'word - 2))
               (test (charm? (top - 1)) !(charm? top) (charm? -top) !(charm? (-top - 1))))))

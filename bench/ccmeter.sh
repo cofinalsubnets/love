@@ -5,9 +5,9 @@
 #   ./ccmeter.sh [raster] [zstd] [census]     all three when none is named
 # raster   instructions a frame inside rz_*: a run of 22 frames less one of 2, over 20. out/love
 #          against out/love0 on bench/raster.l; the apartment (bench/rzapt.l) under out/love alone
-# zstd     src/love/compress/zstd.c built outside love by mooncc and by cc -O2, decoding one
-#          stream (src/love/*.c packed at 19 by the cc build): instructions, bytes checked
-# census   src/love/*.c through mooncc: the compile's instructions, then with MOON_CENSUS the
+# zstd     src/compress/zstd.c built outside love by mooncc and by cc -O2, decoding one
+#          stream (src/*.c packed at 19 by the cc build): instructions, bytes checked
+# census   src/*.c through mooncc: the compile's instructions, then with MOON_CENSUS the
 #          forms each pass run drops and makes (copyprop#2 is the second copyprop a fn meets)
 set -u
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,7 +16,7 @@ mkdir -p "$W"
 cd "$R"
 command -v perf >/dev/null || { echo "ccmeter: perf not on PATH" >&2; exit 1; }
 [ $# -gt 0 ] || set -- raster zstd census
-cflags="-Iout -I. -Isrc/love -Isrc/inle -Iout/lib -D tco=1"
+cflags="-Iout -I. -Isrc -Isrc/inle -Iout/lib -D tco=1"
 
 rzf() { "$R/bench/rzf.sh" "$@"; }   # binary script var -> M a frame inside rz_*
 
@@ -30,7 +30,7 @@ zstd() {
  cat >> "$W/zm.c" <<'EOF'
 #define love_realloc realloc
 #define ZS_STANDALONE
-#include "src/love/compress/zstd.c"
+#include "src/compress/zstd.c"
 static uint8_t s[1 << 24];
 int main(int argc, char **argv) {
  uintptr_t n = fread(s, 1, sizeof s, stdin), on;
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
 EOF
  out/love mooncc -I. -o "$W/zm" "$W/zm.c" || { echo "zstd: mooncc build failed"; return; }
  cc -O2 -I. -o "$W/zg" "$W/zm.c" || { echo "zstd: cc build failed"; return; }
- cat src/love/*.c > "$W/z.raw"
+ cat src/*.c > "$W/z.raw"
  "$W/zg" c < "$W/z.raw" > "$W/z.zst" || { echo "zstd: pack failed"; return; }
  for b in zm zg; do
   "$W/$b" d < "$W/z.zst" | cmp -s - "$W/z.raw" || { echo "zstd: $b decodes wrong bytes"; return; }
@@ -56,12 +56,12 @@ EOF
 
 census() {
  : > "$W/census.txt"; t=0
- for f in src/love/*.c; do   # the compile's cost with the census off, then its census
+ for f in src/*.c; do   # the compile's cost with the census off, then its census
   perf stat -x, -e instructions:u -o "$W/cc.st" out/love mooncc -c "$f" -o "$W/x.o" $cflags 2>/dev/null || echo "census: $f failed"
   t=$((t + $(awk -F, '/instructions/{print $1}' "$W/cc.st")))
   MOON_CENSUS=1 out/love mooncc -c "$f" -o "$W/x.o" $cflags >> "$W/census.txt" 2>/dev/null
  done
- echo "census src/love/*.c  compile $((t / 1000000))M instructions"
+ echo "census src/*.c  compile $((t / 1000000))M instructions"
  # a pass's runs in one fn are numbered in order: copyprop#1 is the first a fn meets
  awk '$1 == "census" {if ($2 != fn) {fn = $2; split("", o)}; k = $3 "#" (++o[$3])
                       n[k]++; d[k] += $4; m[k] += $5; if ($4 + $5 > 0) h[k]++}

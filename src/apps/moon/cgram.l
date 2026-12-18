@@ -57,7 +57,7 @@
                   (<l . s16 >l))
        cps (utf8dec (tkv t) @ raw (ety = 'ushort ? (s16 raw) raw))
        (nums l) (atom? l ? [['num 0]] (['num <l] . nums >l))
-       ['clit ['arr ety (#cps + 1)] ['init (nums cps)]])
+       ['clit ['arr ety (#cps + 1)] ['init (nums cps)] 'lit])   ; static, as a string literal is
    ; -- the statements' --
    ; a block's frame, innermost first on ps 'cxfr: the scoped run it drains from, the depth to
    ; restore and its shadow list
@@ -249,7 +249,7 @@
    cx-kid (cx-k "ID") cx-kprim (cx-k "PRIM") cx-ktyp (cx-k "TYPEP") cx-kstyp (cx-k "STYPEP")
    cx-kclit (cx-k "CLIT") cx-kdecl (cx-k "DECL") cx-kstmt (cx-k "STMT") cx-kmark (cx-k "MARK")
    cx-sels {'expr (cx-k "XEXPR") 'asn (cx-k "XASN") 'cond (cx-k "XCOND") 'blk (cx-k "XBLOCK")}
-   cx-run (cite 'lr 'run)
+   cx-run (cite 'kore 'yacc-steps)
    ; a rule of one symbol and no action leaves the values as they stand: 1, else 0
    cx-unit (: R (cx-tab 6 + 256 * cx-tab 7)
               (string (map (r \ (: o (12 + 2 * R + 2 * r)

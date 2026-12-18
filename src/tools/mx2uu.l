@@ -1,5 +1,5 @@
 ; src/tools/mx2uu.l -- emit test/uumx.l: love's `+` and `*` dispatch matrices, read
-; from src/love/mx.l and lifted to uu terms, so the band lattice is a theorem in the
+; from src/tools/mx.l and lifted to uu terms, so the band lattice is a theorem in the
 ; tree's own prover too. Run on the host binary:
 ;
 ;   love src/tools/mx2uu.l > test/uumx.l        (or: make uumx)
@@ -12,7 +12,7 @@
 ; load the table first, in its own top-level form: the next form's bare mx-* references
 ; resolve at its compile.
 (borrow 'posix)
-(load (open "src/love/mx.l" "r"), ())
+(load (open "src/tools/mx.l" "r"), ())
 
 (:
    (join l) (foldl (+) "" l)
@@ -65,7 +65,7 @@
    (rowsof m is js) (map (i \ map (j \ lcode (cell m i j)) js) is)
 
    ; --- the header ---
-   _ (pl "; test/uumx.l -- generated from src/love/mx.l by src/tools/mx2uu.l. Do not edit;")
+   _ (pl "; test/uumx.l -- generated from src/tools/mx.l by src/tools/mx2uu.l. Do not edit;")
    _ (pl "; refresh with `make uumx`. love's `+` and `*` dispatch matrices as uu terms:")
    _ (pl "; a kind is its index in mx.l's enum roster (which IS the dispatch lattice), a")
    _ (pl "; lane its index in appearance order, a band its class id under row+column")

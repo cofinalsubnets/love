@@ -5,8 +5,8 @@
 ; skips without llvm-mc. run: out/love test/holo/fuzz/rvc.l
 
 (borrow 'posix)
-(load (open "src/love/holo/holo.l" "r"))
-(load (open "src/love/holo/rv64.l" "r"))
+(load (open "src/holo/holo.l" "r"))
+(load (open "src/holo/rv64.l" "r"))
 
 (: _ (borrow holo)
    ; the rv64 backend's test door: the squeeze, the fixup writer and the cb base

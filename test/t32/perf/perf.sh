@@ -75,7 +75,7 @@ meter() {
   one() { # one STONES.H -> the instructions the baker executes
     rm -f $m/main-baker-pds.o
     make -s -C src/inle/mps2 o=$m p_tgt=$t \
-      "mps2_cc=\$(MOONCC) -t $t -D tco=1 -D __STDC_HOSTED__=0 -I$m -I. -Isrc/love -Iout/lib" \
+      "mps2_cc=\$(MOONCC) -t $t -D tco=1 -D __STDC_HOSTED__=0 -I$m -I. -Isrc -Iout/lib" \
       "mps2_ld=\$(MOONCC) -t $t -Ttext 0 -Tdata 0x20000000 -nostdlib" ../../../$m/baker-pds.elf > /dev/null || exit 3
     timeout 1800 qemu-system-arm -M mps2-an500 -semihosting -nographic -kernel $m/baker-pds.elf -plugin $o/insn.so \
       < /dev/null 2>&1 | awk '$1 == "insns" {print $2}'

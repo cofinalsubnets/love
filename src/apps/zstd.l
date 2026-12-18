@@ -1,4 +1,4 @@
-; src/apps/zstd.l -- the zstandard frame (rfc 8878) over src/love/compress/zstd.c's blocks.
+; src/apps/zstd.l -- the zstandard frame (rfc 8878) over src/compress/zstd.c's blocks.
 ;   (zstd-pack s level) -> one .zst frame of s, level 1..19, with size and checksum
 ;   (zstd-wr level w)   -> f | (): (f s) codes s into the frame, laid through w -> 1 | (),
 ;                          (f ()) ends it -> [in out] | ()

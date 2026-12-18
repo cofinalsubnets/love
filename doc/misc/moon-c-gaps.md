@@ -30,9 +30,6 @@ about the C library, not the compiler.
 
 What stands between here and freestanding C11:
 
-- **`#line`'s file operand** is parsed and dropped: `#line 700 "generated.y"` reports line 700
-  of the real path, where gcc says `generated.y`. `__FILE__` is one name per TU (cpp shares one
-  macro table across includes), so this wants that lifted first.
 - **the diagnostic obligation** — the "accepted in silence" section below.
 - **`_Atomic`**: `parse error near _Atomic`, both spellings. `__STDC_NO_ATOMICS__` says so.
 
@@ -49,7 +46,11 @@ What stands between here and freestanding C11:
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
-| a struct aligned past 8 by value on rv32, mips, xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. x64, i386, a64, rv64, wasm and the t32 family take any alignment, held to gcc and clang by test_abi* and 446/447 |
+| `_Complex long double` | `cc: a _Complex long double, where long double is x87's` (binary128's on a64 and rv64). so `<complex.h>`'s `cabsl`..`catanhl` family is there only where long double is double: the t32 family, t16, mips and xtensa |
+| `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses (below) |
+| `CMPLX` in a static initializer | `static double _Complex z = CMPLX(1.0, 2.0);` — `cannot lay the initializer of 'z'`. `<complex.h>` builds it through a union compound literal, so an infinite or nan part stays itself; with no `__builtin_complex` it is not a constant expression, which C11 asks of it |
+| a `_Generic` no association takes | `_Generic(1.0L, float: 1, double: 2)` — `parse error near )`, a refusal that does not say why |
+| a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
 
@@ -78,7 +79,7 @@ target. Per target:
 |---|:-:|:-:|:-:|:-:|:-:|
 | x64 | — | ✓ | 64 | — | — |
 | a64 | ✓ | ✓ | 113 | — | — |
-| rv64 | ✓ | ✓ | 113 | ✓ | ✓ |
+| rv64 | ✓ | ✓ | 113 | — | ✓ |
 | t32 | ✓ | — | 53 | — | — |
 | t32sp | ✓ | — | 53 | ✓ | — |
 | t16 | ✓ | — | 53 | ✓ | ✓ |
@@ -91,9 +92,9 @@ target. Per target:
 defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too.
 
 **A feature macro claims an absence the compiler does not have.** `__STDC_NO_COMPLEX__` is defined
-on rv64, where `_Complex` arithmetic compiles, and `__STDC_NO_VLA__` on rv64 and t16, where VLAs
-compile (the parity table below). A portable source takes its fallback lane for nothing; each
-macro should track the table.
+on rv32, mips, wasm, t16, t32sp and xtensa, where `_Complex` arithmetic compiles (avr alone refuses
+it), and `__STDC_NO_VLA__` on rv64 and t16, where VLAs compile (the parity table below). A
+portable source takes its fallback lane for nothing; each macro should track the table.
 
 Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
@@ -116,11 +117,6 @@ Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats,
 
 Everything here compiles clean and hands back a value gcc does not.
 
-- **`__FILE__` in a header reads the TU's name** (cpp shares one table across includes), where
-  gcc answers the header's path. Deterministic, but a header's `WARN_ON` string differs.
-- **wide and prefixed literals are compound literals**: inside a function the storage is
-  automatic where C says static, so a pointer kept past the frame dangles. At file scope the
-  literal is a static object of its own.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.

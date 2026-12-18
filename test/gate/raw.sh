@@ -19,10 +19,10 @@ case $target in
            out=.test_raw.out    ; mksys=mksys-x64    ; backend=""
            run=""               ; need=""            ; pretty=x64 ;;
   rv64) name=test_raw_rv64  ; tflag="-t rv64" ; sub=raw-rv64; bin=love-raw-rv64
-           out=.test_raw_rv.out ; mksys=mksys-rv64  ; backend=src/love/holo/rv64.l
+           out=.test_raw_rv.out ; mksys=mksys-rv64  ; backend=src/holo/rv64.l
            run=qemu-riscv64     ; need=qemu-riscv64  ; pretty=rv64 ;;
   a64)   name=test_raw_a64  ; tflag="-t a64"   ; sub=raw-a64 ; bin=love-raw-a64
-           out=.test_raw_a64.out; mksys=mksys-a64  ; backend=src/love/holo/a64.l
+           out=.test_raw_a64.out; mksys=mksys-a64  ; backend=src/holo/a64.l
            run=qemu-aarch64     ; need=qemu-aarch64  ; pretty=a64 ;;
   *) echo "raw.sh: unknown target $target" >&2; exit 1 ;;
 esac
@@ -51,7 +51,7 @@ moonc() { LOVE_NO_IMAGE= "$m" mooncc $tflag "$@"; }
 
 for f in $gate_love_c $gate_host_c $gate_seat_c; do
   b=$(basename "$f" .c)
-  moonc -D tco=1 -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib -c "$f" "$d/$b.o" || fail "mooncc $tflag -c $f"
+  moonc -D tco=1 -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib -c "$f" "$d/$b.o" || fail "mooncc $tflag -c $f"
 done
 
 # moonlibc is not compiled here: the driver supplies its members by need at the link
@@ -67,7 +67,7 @@ done
     cat "$backend"
   fi
   cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-      src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+      src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
   echo "((cite 'moon '$mksys) \"$d/sys.o\")"
 } | "$m" || fail "$mksys sys.o"
 

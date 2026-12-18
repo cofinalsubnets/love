@@ -10,9 +10,9 @@ set -u
 love=$1 ho=$2 t=$3
 case $t in
   rv64) a=rv n=rvcodec ct="--target=riscv64-linux-gnu -march=rv64gc"
-        hl="src/love/holo/rv64.l" ;;
+        hl="src/holo/rv64.l" ;;
   a64) a=a6 n=a64codec ct="--target=aarch64-linux-gnu"
-       hl="src/love/holo/a64.l src/love/holo/rv64.l" ;;
+       hl="src/holo/a64.l src/holo/rv64.l" ;;
   *) echo "codec.sh: no target $t"; exit 2 ;;
 esac
 oc=
@@ -50,6 +50,6 @@ for f in test/cc/*.c; do jobs_each one $f; done
 wait
 for f in test/cc/*.c; do b=${f##*/}; cat $d/${b%.c}.p; done > $d/pairs
 [ -s $d/pairs ] || { echo "test/holo/$n: no object cut, nothing judged"; exit 1; }
-{ cat src/love/holo/holo.l src/love/holo/x64.l $hl src/love/holo/dialect.l src/love/holo/decode.l
+{ cat src/holo/holo.l src/holo/x64.l $hl src/holo/dialect.l src/holo/decode.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/$n.l
 } | $love

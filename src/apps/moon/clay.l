@@ -40,7 +40,7 @@
       (rmw 3 3)
       (post 2 2) (cond 3 3) (comma 2 2) (call 2 2) (deref 1 1) (addr 1 1) (laddr 1 1)
       (dot 2 2) (cast 2 2) (szof 1 1) (bcp 1 1) (init 1 1) (dfield 2 2) (didx 2 2) (merge 0 0)
-      (clit 2 2) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
+      (clit 2 3) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
       ; ('sexpr items value ty): gcc's ({ .. })
       (sexpr 3 3)
       ; type forms. ('varr elt dim [idx]): idx is gen's VLA slot, unshown; ('struct tag [align])
@@ -195,6 +195,10 @@
         ('dot t f) (two? t && <t = 'deref && !(cidx? t) ? "\(ce <>t 100)->\(f)"
                       "\(ce t 100).\(f)")
         ('init _) (cinit e 0)
+        ; a wide literal prints as one, each unit a \x escape; its element type names the prefix
+        ('clit ('arr ety _) ('init ns) 'lit)
+         (: (hx n) (n < 16 ? ("0123456789abcdef" n @ c (string [c])) (hx (n // 16) + hx (n % 16)))
+            "\(ety @ 'ushort "u" 'int "L" _ "U")\"\(cats (map (x \ "\\x" + hx <>x) (take (#ns - 1) ns)))\"")
         ('clit ty x) "(\(cty ty "")) \(craw x)"
         ('vastart ap l) "__builtin_va_start(\(ce ap 21), \(ce l 21))"
         ('vaarg ap ty) "__builtin_va_arg(\(ce ap 21), \(cty ty ""))"

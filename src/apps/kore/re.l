@@ -1,4 +1,4 @@
-; src/apps/kore/re.l -- grep, over the regex door in src/love/boot/post.l. this half reads
+; src/apps/kore/re.l -- grep, over the regex door in src/boot/post.l. this half reads
 ; files (u's uread/udie, text.l's lines). a toolbox file, no seat -- kore.l is its door.
 (module 'kore
 (borrow '(re cli text))

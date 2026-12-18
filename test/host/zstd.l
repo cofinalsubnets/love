@@ -46,17 +46,17 @@
  (zst-back "x" 19)
  (zst-back (cats (map (_ \ "z") (jot 70000))) 19)
  ; the optimal parse beats the chain on source, and text beside noise splits its blocks
- (uread "src/love/compress/zstd.c" @ [1 c] (: z (zstd-pack (c + "") 19) (#z * 100 < #(zstd-pack (c + "") 15) * 97 && zstd-d z = c + "")))
+ (uread "src/compress/zstd.c" @ [1 c] (: z (zstd-pack (c + "") 19) (#z * 100 < #(zstd-pack (c + "") 15) * 97 && zstd-d z = c + "")))
  (zst-back (cats (map (_ \ "z") (jot 70000))) 3)
  ; each step of the ladder pays on source, and the lookahead reads back to the last bytes
- (uread "src/love/compress/zstd.c" @ [1 c] (: (z l) #(zstd-pack (c + "") l) (z 15 < z 13 && z 13 < z 12 && z 12 < z 9 && z 9 < z 5 && z 5 < z 3)))
+ (uread "src/compress/zstd.c" @ [1 c] (: (z l) #(zstd-pack (c + "") l) (z 15 < z 13 && z 13 < z 12 && z 12 < z 9 && z 9 < z 5 && z 5 < z 3)))
  (zst-all (zst-back "abcdefghabcdefgh") [4 9 13 15])
  (zst-all (zst-back zst-noise) [4 9 13 15])
  ; the fast parse reads past a run of nothing, up to the last byte, and its tables grow by level
  (zst-all (zst-back zst-noise) [1 2 3])
  (zst-all (zst-back "abcdefgh") [1 2 3])
  (zst-all (zst-back "abcdefghabcdefgh") [1 2 3])
- (uread "src/love/compress/zstd.c" @ [1 c] (#(zstd-pack (c + "") 3) <= #(zstd-pack (c + "") 1)))
+ (uread "src/compress/zstd.c" @ [1 c] (#(zstd-pack (c + "") 3) <= #(zstd-pack (c + "") 1)))
  (#zst-a < #zst-text // 20)
  (zst-same zst-a zst-ks)
  (zst-same zst-m [7 4096 100000])

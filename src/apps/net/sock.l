@@ -1,4 +1,4 @@
-; src/apps/net/sock.l -- sockets over ip.l and tcp.l in the hosted door's shapes (src/love/sock.c):
+; src/apps/net/sock.l -- sockets over ip.l and tcp.l in the hosted door's shapes (src/inle/sock.c):
 ; addresses as data, peers as ("quad" port), errors as the errno's nom. every call is one step
 ; that never waits: where the hosted door parks, this answers 'eagain, and readiness says when
 ; to ask again. a socket is a tablet: a connection, a listening port, or a bound udp port
@@ -13,7 +13,7 @@
 ;   (sock-close s now)         a connection's fin, or its rst when unread data is left
 ;   (sock-farend s) (sock-name s) -> ("quad" port) | 'enotconn
 ;   (sock-readable? s) (sock-writable? s) (sock-closed? s) (sock-err s) -> a nom or ()
-;   (sock-port s)              -> a duct (src/love/io.c) over a connection: say, see, chug,
+;   (sock-port s)              -> a duct (src/io.c) over a connection: say, see, chug,
 ;                                 seal and close work it, each net-pump moving its bytes
 ; a malformed address or the wrong kind of socket answers 'badarg, as the hosted door does
 (module (sock sock-connect sock-listen sock-bind sock-accept sock-write sock-read sock-send
