@@ -6,7 +6,7 @@
 #include <sys/vfs.h>
 #include "kface.h"
 
-// what a hosted __love_start would arm: the environment (kposix.l's envt starts as a copy) and
+// what a hosted __love_start would arm: the environment and
 // stdout/stderr write-through on fds 1 and 2. kmain calls this after the osv
 // HOME for the shell's prompt and the nest; quay keeps 24-bit colour
 static char *k_env0[] = { "HOME=/home", "COLORTERM=truecolor", 0 };
@@ -247,6 +247,10 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    strcpy(u->machine, "wasm32");
 #endif
    return 0; }
+  // a task takes no signal: a handler is accepted and never runs, and a read answers the default
+  case NR_rt_sigaction:
+   if (c) memset((void *) c, 0, sizeof(struct __ksigaction));
+   return 0;
   default:       return -38; } }                       // ENOSYS
 
 // processes: a wasm instance, or on x64 an address space (x64/proc.c), calling k_proc_call.
@@ -347,7 +351,7 @@ static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintp
 static char const k_self[] = "/proc/self/exe";
 
 // a path to a program runs as itself; anything else, a bare word above all, is love's,
-// woken from /proc/image (the door's, else the kernel's own), else from the one kposix.l baked, else bare. the prime's
+// woken from /proc/image (the door's, else the kernel's own), else from the one kstart.l baked, else bare. the prime's
 // own verbs, bake and wake, are always bare
 static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t an,
                       char const *ev, uintptr_t en) {
