@@ -30,6 +30,7 @@
           (sc "ptr" "char *" "I" "p") (sc "float" "float" "S" "f") (sc "double" "double" "S" "d")
           (sc "ldouble" "long double" "M" "E")
           (k "cfloat" "float _Complex" "S" [["" "cf"]] "") (k "cdouble" "double _Complex" "SS" [["" "cd"]] "")
+          (k "cldouble" "long double _Complex" "M" [["" "cE"]] "")
           (sc "i128" "__int128" "II" "w")
           (st "s1" "I" (fs ["a"] "c") "{ signed char a; }") (st "s2" "I" (fs ["a"] "s") "{ short a; }")
           (st "s3" "I" (arr ".a" 3 "c") "{ signed char a[3]; }") (st "s5" "I" (arr ".a" 5 "uc") "{ unsigned char a[5]; }")
@@ -91,7 +92,7 @@
    (bitw t) (read (snip t (t 1 = 45 ? 2 1) #t))
    (draw t)
     (? (t = "b") [("(_Bool)" + digit "01")] (t = "p") [("(char *)0x" + hex (wid "l") + "ull")] (t = "e") ["e1"]
-       (t = "f") [(fb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd") [(db 0) (db 0)]
+       (t = "f") [(fb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd" || t = "cE") [(db 0) (db 0)]
        (t = "w") [(word 0) (word 0)]
        (t 0 = 35) (show (64 - bitw t) @ n [("(" + (t 1 = 45 ? "(long long)" "") + "(" + word 0 + " << " + n + ") >> " + n + ")")])
        [("(" + cty t + ")0x" + hex (wid t))])
@@ -100,6 +101,7 @@
     (? (t = "f") [(".f=" + x)] (t = "d" || t = "E") [(".d=" + x)]
        (t = "cf") (map (i \ ".f=((float *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "cd") (map (i \ ".d=((double *)&" + x + ")[" + i + "]") ["0" "1"])
+       (t = "cE") (map (i \ ".d=(double)((long double *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "w") [(".u=(ul)(" + x + " >> 64)") (".u=(ul)" + x)]
        (t = "p") [(".u=(ul)(unsigned long)" + x)]
        [(".u=(ul)" + x)])
@@ -108,6 +110,7 @@
      (? (t = "f") (x + "=" + f 0 + ".f;") (t = "d" || t = "E") (x + "=" + f 0 + ".d;")
        (t = "cf") ("((float *)&" + x + ")[0]=" + f 0 + ".f;((float *)&" + x + ")[1]=" + f 1 + ".f;")
        (t = "cd") ("((double *)&" + x + ")[0]=" + f 0 + ".d;((double *)&" + x + ")[1]=" + f 1 + ".d;")
+       (t = "cE") ("((long double *)&" + x + ")[0]=" + f 0 + ".d;((long double *)&" + x + ")[1]=" + f 1 + ".d;")
        (t = "w") (x + "=(__int128)(((unsigned __int128)" + <v + " << 64) | " + <>v + ");")
        ; half the integers come from a word with other bits above theirs, for the caller to narrow
        (n % 2 = 1 && 0 < peep wid t 0) (x + "=(" + cty t + ")W[" + show n + "].u;")
@@ -121,7 +124,7 @@
                     (glue (map2 (i \ w \ "G[" + show (g + i) + "]" + w + ";") ^(#ws) ws)))
    ; the first word of each value in a list
    (offs vs) (: (go l n) (two? l ? (n . go >l (n + words <l)) ()) (go vs 0))
-   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
+   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd" "cE"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
 
    ; where the psABI puts each: reg, last (its file's last register), spill (too few left,
    ; one still free), stack; i386 passes all on the stack, the rest count x64's classes on their integer registers
@@ -178,7 +181,7 @@
    (widen t v) (: n (4 * peep wid t 16)
                 (n = 64 ? (cellw v)
                  ("{((ul)(" + v + ") & 0x" + glue (times (n // 4) (_ \ "f")) + "ull) | 0x5a5a5a5a5a5a5a5aull << " + show n + "}")))
-   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
+   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "cE" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
    (where s) (: (go l j) (two? l ? ((: ws (catmap id <l) (map (i \ show j + "," + show i) ^(#ws))) + go >l (j + 1)) ())
                  (go (s 'vs) 0 + (: ws (catmap id (s 'rv)) (map (i \ "99," + show i) ^(#ws)))))
 

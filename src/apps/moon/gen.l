@@ -431,6 +431,8 @@
    (amem? g ty) (stru? ty && !(aclass g ty) && !(arm? g) && !(aa32? g))
    ; x64's aggregate of one x87 long double: passed in memory, answered on st(0) as the scalar is
    (x8s? g ty) (x64? g && stru? ty && tsz g ty = 16 && x8leaf g ty)
+   ; ..and its complex: in memory, answered on st(0) and st(1)
+   (x8c? g ty) (x64? g && cxl? ty)
    (x8leaf g ty) (? (ty = 'f80) 1 (arr? ty) (<>>ty = 1 && x8leaf g <>ty)
                     (stru? ty) (peep (g 'stag) <>ty 0 @ se (two? se && two? <se && !(two? ><se) && x8leaf g <>><<se))
                     ())
@@ -438,7 +440,7 @@
    (aslots g ty) (aup (tsz g ty) 8 >> 3)                              ; its eightbyte count
    ; a memory-class return: a hidden pointer as the first gp arg, filled and answered by the callee.
    ; AAPCS32 past 4 bytes (but a VFP seat's HFA, carried in s/d), SysV past 16
-   (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
+   (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && !(x8c? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
    (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b ((flo? b || b = 'f128) && tsz g ty <= 4 * tsz g b)))))))
@@ -2572,6 +2574,9 @@
    (aggish? ty) (arr? ty || stru? ty)
    ; the seeded complex tags: a complex is a scalar to brace elision
    (gcplx? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float"))
+   ; a long double's complex where long double is past a double: a struct of two, its
+   ; arithmetic the long double lane's over its parts
+   (cxl? ty) (stru? ty && <>ty = "__cplx_ldouble")
    (elval it) (elem <it '(dfield didx) ? <>>it it)   ; the value of an item
    (fidx fields name) (: (go l i) (? (atom? l) 0 (<<l = name) i (go >l (i + 1)))
                           (go fields 0))
@@ -2622,7 +2627,7 @@
         (unelide g env ty <>>val @ w
            [(desig ? (redesig dh dk w) w) >l])
        (sameagg? g env ty val) [(desig ? (redesig dh dk val) val) >l]
-       (aggish? ty && !(gcplx? ty) && !(initval? val))   ; elide: fill ty from the run at val (a complex is a scalar)
+       (aggish? ty && !(gcplx? ty || cxl? ty) && !(initval? val))   ; elide: fill ty from the run at val (a complex is a scalar)
         (: pr (normfd g env ty (val . >l) 0 1)
            w ['init <pr]
            [(desig ? (redesig dh dk w) w) <>pr])

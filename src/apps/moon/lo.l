@@ -42,7 +42,8 @@
    (lofk g r fs) (: t (peep g 'fcst ()) e (t = () ? () (peep t r ())) (two? e && <e == fs ? <>e))
    ; a value converted to ty, copied when the conversion writes
    (lotr g [vt r fs] ty)
-    (? (vt = 'f128 || ty = 'f128 || vt = 'f64 || ty = 'f64) (vt = ty ? [ty r fs] (loqtr g [vt r fs] ty))
+    (? (cxl? ty || cxl? vt) (vt = ty ? [ty r fs] (locxl g [vt r fs] ty))
+       (vt = 'f128 || ty = 'f128 || vt = 'f64 || ty = 'f64) (vt = ty ? [ty r fs] (loqtr g [vt r fs] ty))
        (vt = 'f80 || ty = 'f80) (? (vt = ty) [ty r fs] (ia32? g) (x9tr g [vt r fs] ty) (x8tr g [vt r fs] ty))
        (no128? g && (d128? ty || d128? vt)) (t32w? g ? (lowtr g [vt r fs] ty) (lono g ['wide ty], [ty r fs]))
        ((wval? g ty || wval? g vt) && !(gcplx? ty || gcplx? vt)) (lowtr g [vt r fs] ty)
@@ -684,6 +685,29 @@
        (loparts g v p @ 'bad 'bad
           [fs x y] (lomkf g @ re (lomkf g @ im
                       (lopack g (vty v) p [(fs + lofneg g p re x + lofneg g p im y) re im])))))
+   ; -- a long double's complex: its parts through the tree again, each a long double's lane.
+   ; a value's address read twice, its forms laid once --
+   (loxv v) ['lov [(vty v) (vreg v) ()]]
+   (loxtr g v e) (lox g () e @ [t d f2] [t d ((v 2) + f2)] _ 'bad)
+   (loxpart v f) (gcplx? (vty v) || cxl? (vty v) ? ['dot (loxv v) f] (f = "re" ? (loxv v) '(flo 0.0)))
+   ; to or from one: each part converted, a real's im zero, a complex read as a real its re
+   (locxl g v ty)
+    (loxtr g v (gcplx? ty || cxl? ty ? ['clit ty ['init [(loxpart v "re") (loxpart v "im")]]] ['cast ty (loxpart v "re")]))
+   ; + - * of two complexes, the parser lifting a real side; / by a real divides each part
+   (locxlbin g op a b)
+    (: cb (gcplx? (vty b) || cxl? (vty b)) w (cxl? (vty a) ? (vty a) (vty b))
+       x (loxpart a "re") y (loxpart a "im") c (loxpart b "re") d (loxpart b "im")
+       (bn o l r) ['bin o l r]
+       ps (? (!(gcplx? (vty a) || cxl? (vty a))) ()
+             (op = '+) [(bn '+ x c) (bn '+ y d)]
+             (op = '-) [(bn '- x c) (bn '- y d)]
+             ; re = xc - yd, im = yc + xd
+             (op = '*) [(bn '- (bn '* x c) (bn '* y d)) (bn '+ (bn '* y c) (bn '* x d))]
+             (op = '/ && !cb) [(bn '/ x c) (bn '/ y c)]
+             ())
+       (two? ps ? (lox g () ['clit w ['init ps]] @ [t r f] [t r ((a 2) + (b 2) + f)] _ 'bad)
+          (lono g ['bin op (vty a) (vty b)])))
+   (locxlneg g v) (loxtr g v ['clit (vty v) ['init [['un 'neg (loxpart v "re")] ['un 'neg (loxpart v "im")]]]])
    ; a float's sign flipped through the general registers, a 32-bit double's in its high word;
    ; t32's float file flips a single's itself
    (lofneg g ty d r)
@@ -1110,7 +1134,7 @@
                         [(pprom (gtm g) bt) m ()]]))))
           (['a [_ b _] ty off] && (wval? g ty || pair? g ty))
            (lotr g v ty @ [_ ws fs] [(fs + map (k \ ['st b (? !(pair? g ty) (off + k * lowd g) (k = 0) (plo g off) (phi g off)) (ws k)]) ^#ws) [ty ws ()]] _ 'bad)
-          (['a _ ty _] && gcplx? ty && !(locxsame? (vty v) ty)) (lotr g v ty @ 'bad 'bad v2 (lost g lv v2))
+          (['a _ ty _] && (gcplx? ty && !(locxsame? (vty v) ty) || cxl? ty && vty v != ty)) (lotr g v ty @ 'bad 'bad v2 (lost g lv v2))
           (['a [_ b _] ty off] && stru? ty)
            (v @ ([vt r fs] && stru? vt && tsz g vt = tsz g ty)
                  (lomk g @ t (loesc g b, [(fs + locopya g r b off (tsz g ty) (min (tal g vt) (tal g ty)) + [['lea t b off]]) [ty t ()]]))
@@ -1358,6 +1382,7 @@
     (? (bad? a || bad? b) 'bad
        ; a literal multiplier sits on the right
        (op = '* && losc? (vty a) && (a @ ([_ t [['li t2 k]]] && t = t2) 1 0) && !(b @ ([_ t [['li t2 k]]] && t = t2) 1 0)) (lobin g op b a (kb @ ['b8 x y] ['b8 y x] _ ()))
+       (cxl? (vty a) || cxl? (vty b)) (locxlbin g op a b)
        (gcplx? (vty a) || gcplx? (vty b)) (locxbin g op a b)
        (vty a = 'f128 || vty b = 'f128 || vty a = 'f64 || vty b = 'f64) (loqbin g op a b)
        (vty a = 'f80 || vty b = 'f80) ((ia32? g ? x9bin x8bin) g op a b)
@@ -1555,7 +1580,7 @@
    (lox g env e)
     (lox0 g env e @ ((ty . _) && no128? g && d128? ty && !(lo128? g)) (lono g ['wide ty])
                     ((ty . r . _) && pair? g ty && !(two? r)) (lono g ['pairleak ty])
-                    ((ty . _) && tf g 'nocplx && gcplx? ty) (lono g [(g 'tgt) ty])
+                    ((ty . _) && tf g 'nocplx && (gcplx? ty || cxl? ty)) (lono g [(g 'tgt) ty])
                     v v)
    ; a tree of double literals, which folds as the runtime would answer: a float inside rounds first
    (lokd? e) (e @ ['flo _] 1 ['un 'neg x] (lokd? x) ['bin op a b] (elem op '(+ - * /) && (lokd? a ? lokn? b (lokq? a && lokd? b))) ['cast 'double x] (lokn? x) 0)
@@ -1682,6 +1707,7 @@
           (lox g env ['clit ty ['init [['dfield (lounm g ty (lopeek g env x)) x]]]])
          ['cast ty x]
           (lox g env x @ ([vt r fs] && (pair? g ty || pair? g vt) && losv? ty && losv? vt) (lotr g [vt r fs] ty)
+                         ([vt r fs] && (cxl? ty || cxl? vt)) (lotr g [vt r fs] ty)
                          ([vt r fs] && (gcplx? ty || gcplx? vt) && (losv? ty || gcplx? ty)) (lotr g [vt r fs] ty)
                          ([vt r fs] && (wval? g ty || wval? g vt) && (losv? ty || wval? g ty) && (losv? vt || wval? g vt)) (lotr g [vt r fs] ty)
                          ([vt r fs] && (x9? g ty || x9? g vt) && (losv? ty || x9? g ty) && (losv? vt || x9? g vt)) (lotr g [vt r fs] ty)
@@ -1708,6 +1734,7 @@
                              [ty [l2 h2] (fs + (op = 'neg && !(tf g 'subk) ? (lomk g @ z ([['li z 0]] + lopcy g 'subs 'sbc l2 h2 z z l h))
                                                   ([['mov l2 l] ['not l2] ['mov h2 h] ['not h2]] + (op = 'neg ? [['adds l2 l2 1] ['adc h2 h2 0]]))))]))
                          ([ty r fs] && gcplx? ty && op = 'neg) (locxneg g [ty r fs])
+                         ([ty r fs] && cxl? ty && op = 'neg) (locxlneg g [ty r fs])
                          ; x87's sign in memory: a copy, its top word's bit 15 flipped
                          ([ty a fs] && x9? g ty && op = 'neg)
                           (x9tmp g (d \ fd \ (lomk g @ k (lomk g @ m ['f80 d (fs + fd + x9cp g a d + [['ld k d 8] ['li m 32768] ['xor k k m] ['st d 8 k]])]))))
@@ -2155,8 +2182,8 @@
            (lox g env e @ ([vt r fs] && !(lowlane? g) && wval? g vt) (lono g ['abi vt])
                           ([vt r fs] && (losv? vt || wval? g vt || x9? g vt))
                            (pt @ 'none (vt = 'float ? (lotr g [vt r fs] 'double) [vt r fs])
-                                 p9 (losv? p9 || wval? g p9 || x9? g p9 || gcplx? p9 ? (lotr g [vt r fs] p9) (lono g ['arg p9])))
-                          ([vt r fs] && gcplx? vt && gcplx? pt && !(locxsame? vt pt)) (lotr g [vt r fs] pt)
+                                 p9 (losv? p9 || wval? g p9 || x9? g p9 || gcplx? p9 || cxl? p9 ? (lotr g [vt r fs] p9) (lono g ['arg p9])))
+                          ([vt r fs] && (gcplx? vt || cxl? vt) && (gcplx? pt || cxl? pt) && vt != pt) (lotr g [vt r fs] pt)
                           ([vt r fs] && loarg? g vt) [vt r fs]
                           'bad 'bad
                           (vt . _) (lono g ['arg vt])))
@@ -2221,6 +2248,9 @@
                           ; i386's st(0) into a temp
                           (x9? g rt) (ntmp g rt @ o (loesc g 'r4, [['lea d 'r4 o]] + (x9blk g [['r1 d]] () [['m [219 57]]])))
                           (x8s? g rt && !ms) (loesc g 'r4, x8pop + [['st 'r4 rto 'r0] ['st 'r4 (rto + 8) 'r2] ['lea d 'r4 rto]])
+                          ; a long double's complex: re off st(0), then im
+                          (x8c? g rt && !ms) (loesc g 'r4, x8pop + [['st 'r4 rto 'r0] ['st 'r4 (rto + 8) 'r2]] + x8pop
+                                                          + [['st 'r4 (rto + 16) 'r0] ['st 'r4 (rto + 24) 'r2] ['lea d 'r4 rto]])
                           ; win64's __int128 answers in xmm0, its high half by pshufd $0xee
                           (ms && d128? rt) [['movqrx <d 'f0] ['fix '(f0) '(f0) [['raw [102 15 112 192 238]]]] ['movqrx <>d 'f0]]
                           (rvq? g rt) (loesc g 'r4, map (k \ ['ld (d k) 'r4 (rto + 4 * k)]) ^4)
@@ -2639,7 +2669,7 @@
        (: ng #(filter (p \ <p = 'int) pcs)
           (un || ngp g < gi + ng || 8 < fi + #pcs - ng ? (rvint g ty) pcs)))
    ; a return in memory: SysV's memory class, AAPCS64's by-reference size
-   (losr? g ty) (rvq? g ty || stru? ty && (0 < tsz g ty || ia32? g || mp? g) && !(x8s? g ty) && (lopcs g ty @ 'ref 1 () 1 _ ()))
+   (losr? g ty) (rvq? g ty || stru? ty && (0 < tsz g ty || ia32? g || mp? g) && !(x8s? g ty) && !(x8c? g ty) && (lopcs g ty @ 'ref 1 () 1 _ ()))
    ; the return registers of pieces pcs: ints rax then rdx (x0 then x1 on a64, a0 a1 on riscv), floats from f0
    (lorregs g pcs)
     (av? g ? (lorav pcs) (aa32? g && two? pcs && <<pcs = 'sse && <pcs 2 = 4
@@ -2809,7 +2839,7 @@
                 cv (? (!sp && tf g 'split && stru? rt && !(losr? g rt) && (e @ ('call . _) 1 _ ()))
                        (: ws (lowords g rt) _ (pin g 'lowant ws) v (lox g env e) _ (pin g 'lowant ()) v))
                 (? sp (lowmv (lorav (lopcs g rt)) sp + epj)
-                   ((cv != () ? cv (lox g env (losv? rt && (lopeek g env e @ t (wval? g t || x9? g t)) || gcplx? rt ? ['cast rt e] e))) @ 'bad 'bad
+                   ((cv != () ? cv (lox g env (losv? rt && (lopeek g env e @ t (wval? g t || x9? g t)) || gcplx? rt || cxl? rt || (lopeek g env e @ t (gcplx? t || cxl? t)) ? ['cast rt e] e))) @ 'bad 'bad
                    [_ ('wd . ws) f9] (f9 + lowmv (lorav (lopcs g rt)) ws + epj)
                    ([_ _ fs] && rt = 'void) (fs + epj)
                    ; an int's upper half is the caller's to extend; lp64 has it leave sign-extended, unsigned too
@@ -2835,6 +2865,9 @@
                     (lotr g [vt r fs] rt @ [_ ws f2] (f2 + lowmv '(r0 r2) ws + x8push + epj) _ 'bad)
                    ([vt r fs] && x8s? g rt && tsz g vt = 16)
                     (fs + [['ld 'r0 r 0] ['ld 'r2 r 8]] + x8push + epj)
+                   ; im pushed first, so re is st(0)
+                   ([vt r fs] && x8c? g rt && vt = rt)
+                    (fs + [['ld 'r0 r 16] ['ld 'r2 r 24]] + x8push + [['ld 'r0 r 0] ['ld 'r2 r 8]] + x8push + epj)
                    ([vt r fs] && wval? g rt && (losv? vt || wval? g vt))
                     (lotr g [vt r fs] rt @ [_ ws f2] (f2 + lowmv (lowabi g) ws + epj) _ 'bad)
                    ; an aggregate: out through the hidden pointer, or its eightbytes into the return registers
