@@ -113,7 +113,8 @@ static bool k_fs_init(void) {
   // an unbaked binary's stub is two words, no image
   void const *im = kboot.image;
   uintptr_t imn = kboot.image_len;
-  if (!imn && !(baked_pick(&im, &imn) && imn > 2 * sizeof(uint64_t))) imn = 0;
+  if (k_no_image) imn = 0;
+  else if (!imn && !(baked_pick(&im, &imn) && imn > 2 * sizeof(uint64_t))) imn = 0;
   int bn = k_fs.extra ? 0 : k_baked(NULL, 0),
       xn = bn + (!k_fs.extra && imn) + (!k_fs.extra && kboot.initrd_len);
   if (xn > 0) {

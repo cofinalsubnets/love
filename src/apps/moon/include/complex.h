@@ -5,9 +5,9 @@
 #define _Complex_I (__extension__ 1.0iF)
 #undef I
 #define I _Complex_I
-/* the parts laid as they are, so an infinite or nan part stays itself. not a constant expression */
-#define CMPLX(x, y) ((union { double _Complex __z; double __p[2]; }) { .__p = { (x), (y) } }.__z)
-#define CMPLXF(x, y) ((union { float _Complex __z; float __p[2]; }) { .__p = { (x), (y) } }.__z)
+/* the parts laid as they are, so an infinite or nan part stays itself; a constant when both are */
+#define CMPLX(x, y) __builtin_complex((double) (x), (double) (y))
+#define CMPLXF(x, y) __builtin_complex((float) (x), (float) (y))
 double creal(double _Complex), cimag(double _Complex), cabs(double _Complex), carg(double _Complex);
 double _Complex conj(double _Complex), cproj(double _Complex);
 double _Complex cexp(double _Complex), clog(double _Complex), csqrt(double _Complex);
@@ -25,7 +25,7 @@ float _Complex casinf(float _Complex), cacosf(float _Complex), catanf(float _Com
 float _Complex csinhf(float _Complex), ccoshf(float _Complex), ctanhf(float _Complex);
 float _Complex casinhf(float _Complex), cacoshf(float _Complex), catanhf(float _Complex);
 #if __LDBL_MANT_DIG__ == __DBL_MANT_DIG__
-#define CMPLXL(x, y) ((union { long double _Complex __z; long double __p[2]; }) { .__p = { (x), (y) } }.__z)
+#define CMPLXL(x, y) __builtin_complex((long double) (x), (long double) (y))
 long double creall(long double _Complex), cimagl(long double _Complex), cabsl(long double _Complex);
 long double cargl(long double _Complex);
 long double _Complex conjl(long double _Complex), cprojl(long double _Complex);

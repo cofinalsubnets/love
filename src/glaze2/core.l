@@ -11,6 +11,7 @@
      ['local b] (cbkind b @ 'cell [ccellread (cbm b) ['\ (cbname b)]] 'glob (cbname b) (cbm b))
      ['global n v] n                                   ; by name: ev folds it as it folds the source
      ['late n] n
+     ['self] 'self                                     ; the closure as entered
      ['iop _ h as] (cpr h . map cpr as)                ; the head it folded from: ev folds it again
      ['apx _ h as] (cpr h . map cpr as)
      ['if t a e] ['? (cpr t) (cpr a) (cpr e)]
