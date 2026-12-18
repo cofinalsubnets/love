@@ -34,7 +34,7 @@
    rr-pc32  57                                      ; R_RISCV_32_PCREL  S + A - P in four bytes (a jump table's entry)
    rr-jal   17                                      ; R_RISCV_JAL       S + A - P into jal's j-imm
    rr-call  19                                      ; R_RISCV_CALL_PLT  S + A - P across the auipc pair
-   ; ... xtensa: slot0 is a j's or call0's offset, whichever opcode holds the field
+   ; ... xtensa: slot0 is a j's, call0's or l32r's offset, whichever opcode holds the field
    xr-32    1                                       ; R_XTENSA_32       S + A  in four bytes
    xr-slot0 20                                      ; R_XTENSA_SLOT0_OP S + A into slot 0's pc-relative offset
    ; ... mips: each field ored into the big-endian word its object holds
@@ -109,8 +109,8 @@
                                (internal? && elem k '(j21 b13 cj cb) && o-has? labels lbl) (patch-with be k (peep labels lbl 0) off w (fix-a x))
                                (elem k '(b14 j21 b13)) (le32 (fix-a x))
                                (elem k '(cj cb)) (le16 (fix-a x))
-                               ; xtensa: a j or call0 with a zero offset, its opcode telling slot0 which
-                               (k == 'j18) [6 0 0]  (k == 'call0) [5 0 0]
+                               ; xtensa: a j, call0 or l32r with a zero offset, its opcode telling slot0 which
+                               (k == 'j18) [6 0 0]  (k == 'call0) [5 0 0]  (k == 'l32r) [(fix-a x << 4 | 1) 0 0]
                                ; mips: the instruction's word, its field zero
                                (elem k '(mb16 mj26 mhi16 mlo16)) (be32 (fix-a x))
                                ; avr: the instruction's word, or the two of a call or jmp
@@ -1866,7 +1866,7 @@
                  'j21 (erela off si rr-jal sa)
                  'b13 (erela off si 16 sa)                         ; R_RISCV_BRANCH, RVC_BRANCH, RVC_JUMP
                  'cb (erela off si 44 sa)  'cj (erela off si 45 sa)
-                 ('j18 || 'call0) (erela off si xr-slot0 sa)
+                 ('j18 || 'call0 || 'l32r) (erela off si xr-slot0 sa)
                  ; a branch's field counts from its delay slot, P + 4
                  'mb16 (erela off si mr-pc16 (sa - 4))
                  'mj26 (erela off si mr-26 sa) 'mhi16 (erela off si mr-hi16 sa) 'mlo16 (erela off si mr-lo16 sa)
