@@ -2,7 +2,7 @@
 ; every node goes through its primitive's own value, nothing declines. the frame and the call
 ; protocol are the v forms', which a tail lays; vlo names no register and no tag. a vreg or a
 ; label is a mint, which a tail maps to its own
-;   (vparam d i) (vcap d i) (vconst d k) (vimm d n) (vlate d n) (vcall d f as) (vtail f as) (vtruth d x)
+;   (vparam d i) (vcap d i) (vconst d k) (vimm d n) (vlate d n) (vself d) (vcall d f as) (vtail f as) (vtruth d x)
 ;   (vclos d i cs) (vcapset c i x) (vdef n x) (vret x), (vop d v n f as) a primitive at its arity,
 ;   v its value (a frame keys on v, n only names it) and f a vreg holding it for the slow call,
 ;   and lo.l's (mov d x) (cmp x 0) (br eq L)
@@ -34,6 +34,7 @@
      ['fold v _] (ret s tl (konst s v))
      ['global _ v] (ret s tl (konst s v))
      ['late n] (: d (vr 0) (emit s ['vlate d n], ret s tl d))
+     ['self] (: d (vr 0) (emit s ['vself d], ret s tl d))       ; the closure as entered
      ['local b] (ret s tl (rd s b))
      ['iop _ ['const v] [x]] (v == nil? ? (lif s x ['const 0] ['const 1] tl) (call s ['const v] [x] tl))   ; !x
      ['iop _ h as] (h @ ['global n v] (vop s (v == (=) && any knom as ? (==) v) n h as tl) _ (call s h as tl))

@@ -10,7 +10,7 @@
   test_cts_rv64 test_cts_wasm test_disk test_dist test_distboot test_doc test_drat test_drv test_dtb test_ffalloc \
   test_elf32 test_encver test_extra test_extract test_fat test_fat32 test_filemode test_fixpoint \
   test_forge test_dragonfly test_freebsd test_freebsd_a64 test_freebsd_rv64 test_front test_gcheck test_gcstress test_gcstress_full \
-  test_gates test_glaze test_glaze2 test_glazebench test_glazefuzz test_netfuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
+  test_gates test_glaze test_glaze2 test_glaze2_bake test_glazebench test_glazefuzz test_netfuzz test_gz test_standalone test_harp test_hearts test_hearts_boot test_hearts_objtool test_hearts_x64 test_sqfs test_ext4 test_hdiff test_ccwarn test_holo test_holofuzz test_holowasm test_hook \
   test_envimage test_host test_hostegg test_hostnif test_inle test_kboot test_kpier test_kernel_a64 test_kernel_rpi3 test_kernel_rv64 test_kernel_vmx test_kernel_wasm test_kore \
   test_kverb test_libc test_love0 test_love0_tco0 test_lux test_moon test_moonfuzz test_mps2 test_mps2_t1 \
   test_mps2_build test_mps2_wake test_netbsd test_netbsd_a64 test_netbsd_rv64 test_microbit test_nrf52840 test_nucleo446 test_nucleo446_smoke \
@@ -290,6 +290,12 @@ test_glaze2: host $(uuvc)
 	@echo TEST test/gate/glaze2.sh "(glaze rewrite: core vs ev over the corpus)"
 	@for a in $(g2x); do $(MAKE) -s xa=$$a out/x-$$a/love || exit 1; done
 	@G2X="$(g2x)" $(gsh) test/gate/glaze2.sh $m out$(hsuf) $t
+# test_glaze2_bake -- the egg baked under LOVE_GLAZE=2, by the call profile and as a counting image:
+# the closures met before the glaze2 module drain to natives, the corpus passes on the image, and
+# a queued word counts from zero; two bakes, minutes each; test/gate/g2bake.sh
+test_glaze2_bake: host $(ho)/love.raw $(ho)/.dist-cat.l $(uuvc)
+	@echo TEST test/gate/g2bake.sh "(an egg bake under LOVE_GLAZE=2: the queue, the keep rule, the counting cells)"
+	@$(gsh) test/gate/g2bake.sh $(ho)/love.raw $(ho) $(ho)/.dist-cat.l $t
 # test_glazefuzz -- 3000 random closures, glazed vs LOVE_NO_GLAZE=1; `fires=` proves work;
 # a budget makes a runaway corpus die ;; oom (peak ~95 MB). glazed twice: compiled when made, and
 # compiled at a later call through hotcell as a run past the ceiling is (LOVE_GLAZE_HOT=2)
