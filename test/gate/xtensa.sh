@@ -2,7 +2,8 @@
 # test/gate/xtensa.sh -- holo's xtensa backend run whole on qemu-xtensa's dc233c, an LX core
 # with the esp32's mul32, div32 and sext: test/holo/xtrun.l lays its checks as one linux
 # program, which exits 42 when every answer held and 100+n at the first miss; test/holo/xtlink.l
-# links its objects, a call0 and a j past their reach by veneers, which exit 42 too; test/holo/xtdata.c, by mooncc under -Tdata, finds
+# links its objects, a call0 and a j past their reach by veneers and an l32r from a .literal
+# laid behind its code, which exit 42 too; test/holo/xtdata.c, by mooncc under -Tdata, finds
 # its constants with the data.
 # usage: xtensa.sh LOVE OUTDIR
 . test/gate/skip.sh
@@ -42,4 +43,4 @@ LOVE_NO_IMAGE= $love mooncc -t xtensa -Isrc/apps/moon/include -Ttext 0x10000 -o 
 timeout 60 qemu-xtensa -cpu dc233c "$d/jmp.elf"
 a=$?
 [ "$a" -eq 42 ] || fail "xtjmp.c answered $a, want 42 (100+n names the miss in test/t32/libj.c)"
-echo "$name: $(sed -n 's/^xtrun: //p' "$d/law.log"), every answer as love's own on qemu-xtensa; objects linked and run, far calls by veneers; -Tdata's constants with the data; setjmp and longjmp from the runtime"
+echo "$name: $(sed -n 's/^xtrun: //p' "$d/law.log"), every answer as love's own on qemu-xtensa; objects linked and run, far calls by veneers, .literal behind its code; -Tdata's constants with the data; setjmp and longjmp from the runtime"

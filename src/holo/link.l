@@ -341,6 +341,8 @@
     (? (0 < fl & 1024) (ty = 8 ? 'tbss 'tdata)        ; shf_tls: the thread template
        (ty = 8) (nm = ".bss" || starts? nm ".bss." ? 'bss (ld-any nm ty fl))
        (nm = ".text" || starts? nm ".text.") 'text
+       ; xtensa's literals ride in text in header order, so an object's sit behind its code, where l32r reaches
+       (nm = ".literal" || starts? nm ".literal.") 'text
        (nm = ".rodata" || starts? nm ".rodata.") 'rodata
        (nm = ".data" || starts? nm ".data.") 'data
        (nm = "love_nifs") 'nifs
@@ -1562,7 +1564,7 @@
    ld-dtmpl (lds-read """
      SECTIONS {
      . = __ld_start;
-     .text . : { *(.text .text.*) }
+     .text . : { *(.literal .text .literal.* .text.*) }
      __t1 = .;
      . = ALIGN(__ld_cut) + (. & (__ld_cut - 1));
      __o0 = .;
@@ -2175,7 +2177,7 @@
     (foldl (\ a v (? !v a !a v (a = v) a (scare 'link-run-flags v))) () vs)
    ; the map said as a script: each run from its address, each lane an output section of
    ; its inputs between __lb and __le words, a known lane's by its patterns, a named one's by name
-   ld-lanepats {'text [".text" ".text.*"] 'rodata [".rodata" ".rodata.*"] 'data [".data" ".data.*"]
+   ld-lanepats {'text [".literal" ".text" ".literal.*" ".text.*"] 'rodata [".rodata" ".rodata.*"] 'data [".data" ".data.*"]
                 'nifs ["love_nifs"] 'bss [".bss" ".bss.*"] 'image [".love.image"]}
    (ld-bscript lruns)
     (: (w nm v) ['set nm '= v]
