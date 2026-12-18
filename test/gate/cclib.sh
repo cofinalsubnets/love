@@ -17,13 +17,17 @@ refused() {
   moonrun "$@" > "$_l" 2>&1 && fail "$_s: mooncc $* BUILT a program listed as refused -- take it off the list"
   refusal $? "$_l" "$_s"
 }
-# hdrnames: every function moonlibc's headers declare, one per line, sorted. a declaration
-# starts with a lowercase type word and may chain, `int a(x), b(y);`, over lines ending in a
-# comma; each declarator at paren depth 0 names what precedes its first paren
+# hdrnames ISA OUT: every function moonlibc's headers declare on ISA, one per line, sorted, in OUT:
+# the headers as its preprocessor leaves them, so a declaration behind an #if counts where it
+# stands. a declaration starts with a lowercase type word and may chain, `int a(x), b(y);`, over
+# lines ending in a comma; each declarator at paren depth 0 names what precedes its first paren
 hdr=src/apps/moon/include
 hdrs() { (cd "$hdr" && ls *.h sys/*.h); }
 hdrnames() {
-  for h in $(hdrs); do awk '
+  for h in $(hdrs); do echo "#include <$h>"; done > "$2.c"
+  LOVE_NO_IMAGE= "$m" mooncc -t "$1" -E "$2.c" > "$2.i" 2> "$2.err" \
+    || { cat "$2.err" >&2; fail "the headers do not preprocess on $1"; }
+  awk '
   function one(p) { if (!index(p, "(")) return; sub(/\(.*/, "", p); sub(/.*[ *]/, "", p)
                     if (p ~ /^[a-z_][a-z_0-9]*$/) print p }
   function each(s,  i, c, d, p) { d = 0; p = ""
@@ -33,7 +37,8 @@ hdrnames() {
     one(p) }
   more { acc = acc " " $0; if ($0 !~ /,[ \t]*$/) { more = 0; each(acc) }; next }
   /^[a-z][a-zA-Z_0-9 ]*[ *][a-z_][a-z_0-9]*\(/ && !/^(typedef|return|static) / {
-    acc = $0; sub(/;.*/, "", acc); if ($0 ~ /,[ \t]*$/) more = 1; else each(acc) }' "$hdr/$h"; done | sort -u
+    acc = $0; sub(/;.*/, "", acc); if ($0 ~ /,[ \t]*$/) more = 1; else each(acc) }' "$2.i" | sort -u > "$2"
+  [ -s "$2" ] || fail "the headers declare no function on $1"
 }
 # hdrdecls NAME..: one program including every header and taking each name's address
 hdrdecls() {
