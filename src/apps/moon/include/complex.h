@@ -1,6 +1,6 @@
 #pragma once
-/* the float and double families, and the long double one where long double is double: mooncc
- * refuses _Complex long double where it is wider */
+/* the float and double families, and the long double one where long double is double: past it
+ * the type and its arithmetic are there, the functions not, as <math.h>'s long double ones are not */
 #define complex _Complex
 #define _Complex_I (__extension__ 1.0iF)
 #undef I
@@ -8,6 +8,7 @@
 /* the parts laid as they are, so an infinite or nan part stays itself. not a constant expression */
 #define CMPLX(x, y) ((union { double _Complex __z; double __p[2]; }) { .__p = { (x), (y) } }.__z)
 #define CMPLXF(x, y) ((union { float _Complex __z; float __p[2]; }) { .__p = { (x), (y) } }.__z)
+#define CMPLXL(x, y) ((union { long double _Complex __z; long double __p[2]; }) { .__p = { (x), (y) } }.__z)
 double creal(double _Complex), cimag(double _Complex), cabs(double _Complex), carg(double _Complex);
 double _Complex conj(double _Complex), cproj(double _Complex);
 double _Complex cexp(double _Complex), clog(double _Complex), csqrt(double _Complex);
@@ -25,7 +26,6 @@ float _Complex casinf(float _Complex), cacosf(float _Complex), catanf(float _Com
 float _Complex csinhf(float _Complex), ccoshf(float _Complex), ctanhf(float _Complex);
 float _Complex casinhf(float _Complex), cacoshf(float _Complex), catanhf(float _Complex);
 #if __LDBL_MANT_DIG__ == __DBL_MANT_DIG__
-#define CMPLXL(x, y) ((union { long double _Complex __z; long double __p[2]; }) { .__p = { (x), (y) } }.__z)
 long double creall(long double _Complex), cimagl(long double _Complex), cabsl(long double _Complex);
 long double cargl(long double _Complex);
 long double _Complex conjl(long double _Complex), cprojl(long double _Complex);
