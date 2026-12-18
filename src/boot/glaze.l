@@ -3046,7 +3046,7 @@
    ; `ev` is orth, which a module layer cannot write, so the boot installs (: ev (cite 'glaze 'ev)). a re-load hands the baked
    ; auto-ev back; a trampoline build (love-tco 0) stays the interpreter, since glazed code Continues by tail-jump, which only the threaded vm honors
    ev (? glaze-loaded? ev
-         (0 < love-tco) auto-ev
+         (0 < love-tco && tablet? (targets arch)) auto-ev   ; an arch with no row keeps the interpreter
          ev)
 )
 
@@ -3192,7 +3192,7 @@
                        lz (freeze-self lams nm)
                        _ (pin rt 'defer ((_ \ (deferpatch L (natnow e s a gv farq lz nm ti ta inl 0))) . peep rt 'defer ()))
                        L)))))
-       natjit)                                                            ; the inner : answers the closure; its aliases stay private
+       (tablet? ((G 'targets) arch) ? natjit ()))                         ; the closure, its aliases private; none on an arch with no row
    (fired? n) (n < peep fires () 0)
    ; a function already built, glazed off its thread: the native, or f itself on a decline
    (glaze-thread f) (: j ((cite 'glaze 'jitthread) f love-arch) (lit? j ? j f)))
