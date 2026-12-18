@@ -24,6 +24,15 @@
    p1 (box 'n)
    _ (pin box 'stop 1)
    _ (rest 0)
+   ; a name bound again after its lambda is compiled. in a let the name is one cell, so the old one calls
+   ; the new; a global rebound after a recursive definition keeps the old self in that definition
+   rb (ev '(: (w a) (? (two? a) (. (cap a) (w (cup a))) 7)  r1 (w '(1 2 3))  k w  (w a) 9  [r1 (k '(1 2 3))]))
+   rt (ev '(: (c a n) (? (= a 0) n (c (- a 1) (+ n 1)))  r1 (c 5 0)  k c  (c a n) 'new  [r1 (k 5 0)]))
+   _ (ev '(: (g2rbw a) (? (two? a) (. (cap a) (g2rbw (cup a))) 7)))
+   k6 (ev 'g2rbw)  r6 (k6 '(1 2 3))
+   _ (ev '(: (g2rbw a) 9))
+   r7 (k6 '(1 2 3))
    got [r1 (n1 > n0) (s1 > s0) r2 (n2 = n1) (all id (map (z \ #>z = 3000 && <>z = 1 + <z) (zip ^40 r3)))
-        (r4 = [(. 'b 'a) (. 'a 'b)]) r5 (p1 > p0)]
-   (got = [1000000 1 1 7 1 1 1 3000000 1] ? (puts "glaze2-self: ok\n") (puts ("glaze2-self: " + show got + "\n"))))
+        (r4 = [(. 'b 'a) (. 'a 'b)]) r5 (p1 > p0)
+        (rb = [(1 . 2 . 3 . 7) (1 . 9)]) (rt = [5 'new]) (r6 = (1 . 2 . 3 . 7)) (r7 = (1 . 2 . 3 . 7) && ev '(g2rbw 0) = 9)]
+   (got = [1000000 1 1 7 1 1 1 3000000 1 1 1 1 1] ? (puts "glaze2-self: ok\n") (puts ("glaze2-self: " + show got + "\n"))))
