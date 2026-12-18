@@ -1,5 +1,5 @@
 ; src/apps/tls/bench.l -- the two ciphers, the love oracles (test/host/chacha.l, test/host/poly1305.l)
-; against the C nifs the aead runs (src/love/crypto/tls.c).
+; against the C nifs the aead runs (src/crypto/tls.c).
 ; test/host/tlsc.l proves they agree; this asks what the readable one costs. the ratio is
 ; the binary's: mooncc is weakest at indexed loops over arrays, so it moves most with the
 ; compiler that built love.

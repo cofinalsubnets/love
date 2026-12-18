@@ -28,19 +28,31 @@ endif
 # avoid creating empty artifacts with fresh mtime
 .DELETE_ON_ERROR:
 
-# love0's boot text: one header, one src0_<name>[] literal per file, laid by sed alone --
-# love0 is what runs lcat, so nothing love-made can sit under it. every boot file rides, and
-# the carried provers its corpus borrows; src/love/main0.c names the ones love0 evaluates.
+# the carried provers love0's corpus borrows, one src0_<name> love string each, laid by sed alone:
+# love0 is what runs lcat, so nothing love-made can sit under it. the boot itself is its egg
 sed_lit = sed \
   -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/'
-boot0_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/apps/kanren.l src/apps/uu.l
-out/lib/boot0.h: $(boot0_l)
+provers0_l = src/apps/kanren.l src/apps/uu.l
+out/lib/provers0.h: $(provers0_l)
 	@echo '$(t_sed)	'$@
 	@mkdir -p out/lib
-	@for f in $(boot0_l); do n=$${f##*/}; printf 'static char const src0_%s[] =\n' $${n%.l}; \
-	   LOVE_NO_IMAGE= $(sed_lit) $$f || exit 1; echo ';'; done > $@
+	@for f in $(provers0_l); do n=$${f##*/}; printf 'static LvText(src0_%s,\n' $${n%.l}; \
+	   LOVE_NO_IMAGE= $(sed_lit) $$f || exit 1; echo ');'; done > $@
+# love0's egg, every love's shape: egg.l applied to prel's forms, ev.l's and post's,
+# deflated by the host's gzip with its 10-byte header cut (inflate stops at the stream's end,
+# short of the trailer)
+egg0_l = src/boot/post.l src/holo/holo.l src/holo/x64.l src/holo/a64.l
+out/lib/egg0.h: src/boot/egg.l src/boot/prel.l src/boot/ev.l $(egg0_l)
+	@echo '$(t_sh)	'$@
+	@mkdir -p out/lib
+	@{ printf '(\n'; cat src/boot/egg.l; printf "\n '(\n"; cat src/boot/prel.l; \
+	   printf "\n) '\n"; cat src/boot/ev.l; printf "\n '(\n"; for f in $(egg0_l); do cat $$f; echo; done; \
+	   printf " (glaze-in ()) (mop ())))\n"; } | gzip -9 -n | tail -c +11 > $@.z
+	@n=$$(wc -c < $@.z | tr -d ' '); \
+	 { echo "struct str const egg = { lvm_str, $$n, {"; \
+	   od -An -v -tu1 $@.z | sed -e 's/^ *//' -e 's/  */,/g' -e 's/$$/,/'; echo '0 } };'; } > $@ && rm -f $@.z
 .PHONY: lib
-lib: out/lib/boot0.h out/lib/baked.h
+lib: out/lib/provers0.h out/lib/egg0.h out/lib/baked.h
 lcat_love = $(love0)
 # A FORCED WITNESS KEEPS ITS MTIME, and that is the whole point: make cannot depend on a
 # variable's VALUE, so a roster change has to be noticed some other way. Depending on the
@@ -51,32 +63,26 @@ note = if cmp -s $$tf $@ 2>/dev/null; then rm -f $$tf; else mv $$tf $@; echo '$(
 # half-written one away when a generator dies, which is the whole of the guarantee.
 # the baked source: one header, one love0 run. src/tools/lcat.l carries the roster -- which
 # files, in which blobs, with what glue -- so a roster change edits a file this depends on.
-baked_l = $(wildcard src/love/boot/*.l) src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l src/love/glaze2/vlo.l src/love/glaze2/core.l src/love/glaze2/frame.l src/love/glaze2/tailA.l src/love/glaze2/lin.l src/love/glaze2/hook.l
+baked_l = $(wildcard src/boot/*.l) src/holo/holo.l src/holo/x64.l src/holo/a64.l src/holo/rv64.l src/holo/t32.l src/glaze2/vlo.l src/glaze2/core.l src/glaze2/frame.l src/glaze2/tailA.l src/glaze2/lin.l src/glaze2/hook.l
 out/lib/baked.h: $(baked_l) src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@$(lcat_love) src/tools/lcat.l > $@
-# one file as one literal: the ports and test/front paste these in expression position
-lib_h = $(patsubst src/love/boot/%.l,out/lib/%.h,$(wildcard src/love/boot/*.l))
-holo_h = out/lib/holo.h out/lib/x64.h out/lib/a64.h out/lib/rv64.h out/lib/t32.h
-$(lib_h): out/lib/%.h: src/love/boot/%.l src/tools/lcat.l $(love0)
+# the egg with post alone, plain: the boards and test/front run it with evals_, no codec under them
+out/lib/egg.h: src/boot/egg.l src/boot/prel.l src/boot/ev.l src/boot/post.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
-	@$(lcat_love) src/tools/lcat.l $< > $@
-$(holo_h): out/lib/%.h: src/love/holo/%.l src/tools/lcat.l $(love0)
-	@echo 'LOVE	'$@
-	@mkdir -p out/lib
-	@$(lcat_love) src/tools/lcat.l $< > $@
+	@$(lcat_love) src/tools/lcat.l egg > $@
 # glaze.l's park as bytes for x64, a64 and rv64, which love.c takes in past love0; it follows
 # its sources, not the love that lays it, and test_clay holds out/love to the same bytes
-gpark_l = src/love/gpark.l src/love/boot/glaze.l src/love/holo/holo.l src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l
-out/lib/gpark_gen.h: $(gpark_l) src/love/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
+gpark_l = src/tools/gpark.l src/boot/glaze.l src/holo/holo.l src/holo/x64.l src/holo/a64.l src/holo/rv64.l
+out/lib/gpark.h: $(gpark_l) src/love.h | $(love0)   # love.h: the bytes hold struct g's offsets
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? gpark-ok 0 (quit 1)) _ (puts gpark-h) (quit 0))" > $@.tmp < /dev/null \
 	   && mv $@.tmp $@ || { rm -f $@.tmp; echo "FAIL $@: $< does not lay"; exit 1; }
 # the data sentinels' tiling for the host links (common.mk's data_ld); love0 links without it
-out/lib/love_data.ld: src/love/mx.l | $(love0)
+out/lib/love_data.ld: src/tools/mx.l | $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@LOVE_NO_IMAGE= $(love0) -l $< -e "(: _ (? mx-ok 0 (quit 1)) _ (puts mx-ld) (quit 0))" > $@.tmp < /dev/null \
@@ -111,11 +117,11 @@ prof_raw = $(ho)/love.praw
 endif
 h_o = $(love_c:$(S)/%.c=$(ho)/o/%.o)
 host_o = $(host_c:$(S)/%.c=$(ho)/o/%.o)
-# what a LINK names rather than the directory: src/love/noblob.c the carried archives where no
-# laid object brings them. the OS word is src/love/love.c's weak one wherever moonlibc's os.c
+# what a LINK names rather than the directory: src/archive/noblob.c the carried archives where no
+# laid object brings them. the OS word is src/love.c's weak one wherever moonlibc's os.c
 # is not in the link. the HCC flavour is gcc and glibc alone, so it takes both.
-seat_o = $(ho)/o/love/noblob.o
-hcc = LOVE_NO_IMAGE= $(CC) $(cflags) $(GCDBG) -Dtco=$(htco) -fpic -I$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib
+seat_o = $(ho)/o/archive/noblob.o
+hcc = LOVE_NO_IMAGE= $(CC) $(cflags) $(GCDBG) -Dtco=$(htco) -fpic -I$(ho) -I. -Isrc -Isrc/inle -Iout/lib
 image_ldflags = -Wl,--section-start=.love.image=0x2000000
 .PHONY: force_hostcc
 force_hostcc: ;
@@ -156,10 +162,10 @@ $(ho)/liblove.a: $(h_o)
 
 # pinned to out/0, never $(ho)/0: love0 is one binary whatever HCC and tco say
 # love0 takes the whole hosted surface less the crew catalog, PLUS its own seat --
-# src/love/main0.c, which host_c holds back because only this link has a use for it.
-love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(filter-out $(S)/love/cats.c,$(host_c)) $(S)/love/main0.c $(S)/love/noblob.c $(love_c))
-out/0/love/main0.o out/00/love/main0.o out/gcs0/love/main0.o: out/lib/boot0.h
-out/0/love/cb.o out/00/love/cb.o out/gcs0/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+# src/main0.c, which host_c holds back because only this link has a use for it.
+love0_o = $(patsubst $(S)/%.c,out/0/%.o,$(host_c) $(S)/main0.c $(S)/archive/noblob.c $(love_c))
+out/0/main0.o out/00/main0.o out/gcs0/main0.o: out/lib/provers0.h out/lib/egg0.h
+out/0/quay/nif.o out/00/quay/nif.o out/gcs0/quay/nif.o: src/quay/quay.c src/quay/quay.h src/quay/cp437.h src/quay/paint.c src/quay/cga_8x8.c src/quay/cleat_8x16.c
 # love0's cc: the plain build's. an HCC build is a differential over the hosted vm, and love0,
 # pinned to out/0 and shared, keeps the compiler it was built with (L0CC, cc unless given)
 ifeq ($(HCC),)
@@ -171,7 +177,7 @@ endif
 # tail-threaded where that cc has musttail, else the trampoline; the twins out/00/love0 and
 # out/gcs0/love0, for the gates, are the trampoline under any cc
 l0tco := $(shell printf 'int f(int);\nint g(int x) { __attribute__((musttail)) return f(x); }\n' | $(l0cc) -Werror -x c -c -o /dev/null - 2>/dev/null && echo 1 || echo 0)
-boot_as = $(CCACHE) $(l0cc) $(cflags) -fPIE -DLove0 -Dtco=$(1) -Ddata_section=0 -DLvVersion='"$(love_base)+bootstrap"' -I. -Isrc/love -Isrc/inle -Iout/lib
+boot_as = $(CCACHE) $(l0cc) $(cflags) -fPIE -DLove0 -Dtco=$(1) -Ddata_section=0 -DLvVersion='"$(love_base)+bootstrap"' -I. -Isrc -Isrc/inle -Iout/lib
 boot_cc = $(call boot_as,$(l0tco))
 boot_cc0 = $(call boot_as,0)
 .PHONY: force_love0cc
@@ -205,7 +211,7 @@ out/gcs0/love0: $(love0s_o)
 	@echo '$(t_ld)	'$@
 	@mkdir -p $(dir $@)
 	@LOVE_NO_IMAGE= $(l0cc) $(cflags) -pie -o $@ $(love0s_o)
-# src/love/love.c -> out/o/love/love.o: the mirror under o/, since out/love is the binary
+# src/love.c -> out/o/love.o: the mirror under o/, since out/love is the binary
 $(ho)/o/%.o: $(S)/%.c $(love_h) $(ho)/.hostcc
 	@echo '$(t_cc)	'$@
 	@mkdir -p $(dir $@)
@@ -213,16 +219,15 @@ $(ho)/o/%.o: $(S)/%.c $(love_h) $(ho)/.hostcc
 
 # l.o carries the version string; recompile it when the id changes. love0's twin is
 # deliberately not here -- see the -DLvVersion note on boot_cc.
-# the baked source rides src/love/cats.c; main.c bakes the dist roster a bare `love bake` reads
-$(ho)/o/love/cats.o: out/lib/baked.h
-$(ho)/o/love/main.o: out/lib/distlist.h
-$(ho)/o/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
+# the baked source and the dist roster a bare `love bake` reads ride main.c
+$(ho)/o/main.o: out/lib/baked.h out/lib/distlist.h
+$(ho)/o/love.o: out/lib/love_version.h out/lib/gpark.h
 # the carried tree's reader, and the ustar walk under it and the kernel's rootfs
-$(ho)/o/love/main.o $(ho)/o/love/archive/ustar.o $(ho)/o/love/archive/srctree.o: $(S)/love/archive/ustar.h
-$(ho)/o/love/main.o $(ho)/o/love/archive/srctree.o $(ho)/o/love/lovefs.o $(ho)/o/love/posix.o \
-  $(ho)/o/love/src.o: $(S)/love/archive/srctree.h
-# src/love/cb.c rides the src/love/quay sources by unity include -- recompile when they move.
-$(ho)/o/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+$(ho)/o/main.o $(ho)/o/archive/ustar.o $(ho)/o/archive/srctree.o: $(S)/archive/ustar.h
+$(ho)/o/main.o $(ho)/o/archive/srctree.o $(ho)/o/inle/lvfs.o $(ho)/o/inle/posix.o \
+  : $(S)/archive/srctree.h
+# src/quay/nif.c rides the other quay sources by unity include -- recompile when they move.
+$(ho)/o/quay/nif.o: src/quay/quay.c src/quay/quay.h src/quay/cp437.h src/quay/paint.c src/quay/cga_8x8.c src/quay/cleat_8x16.c
 
 moon0 = $(love0) wake $(ho)/mooncc0.image mooncc $(GCDBG)
 moon0_dep = $(ho)/mooncc0.image
@@ -275,27 +280,26 @@ moonc = $(moon0) -os linux
 # moonlibc's, and the link pulls what it reaches.
 # EVERY OBJECT SITS AT ITS SOURCE'S PATH under the odir, as out/0 and $(k_odir) already
 # lay theirs. The sets take different flags, so each rule names its own list and the odir
-# needs no prefix to keep src/love/ev.o and inle/ev.o apart -- the tree does that.
+# needs no prefix to keep src/ev.o and inle/ev.o apart -- the tree does that.
 define moonlane
 $(1)_love_o = $$(love_tu_c:$$(S)/%.c=$$($(2))/%.o)
 $(1)_host_o = $$(host_c:$$(S)/%.c=$$($(2))/%.o)
 $(1)_o = $$($(1)_love_o) $$($(1)_host_o) $$($(2))/sys.o
 # ..and the one this lane's own LINK owes: the fixpoint gates relink these objects without
-# out/src.o, so they carry src/love/noblob.c's empty archives instead. deliberately NOT in $(1)_o
+# out/src.o, so they carry src/archive/noblob.c's empty archives instead. deliberately NOT in $(1)_o
 # -- the artifact link takes the laid object and would collide.
-$(1)_seat_o = $$($(2))/love/noblob.o
+$(1)_seat_o = $$($(2))/archive/noblob.o
 $$($(1)_love_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
-$$($(2))/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h   # only this TU carries the version id and the park
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -D LvHaveVersionH -I$$(ho) -I. -Isrc -Isrc/inle -Iout/lib -c $$< $$@
+$$($(2))/love.o: out/lib/love_version.h out/lib/gpark.h   # only this TU carries the version id and the park
 $$($(1)_host_o) $$($(1)_seat_o): $$($(2))/%.o: $$(S)/%.c $$(love_h) $$(moon0_dep)
 	@echo 'MOON	'$$@
 	@mkdir -p $$(dir $$@)
-	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -c $$< $$@
-$$($(2))/love/main.o: out/lib/distlist.h
-$$($(2))/love/cats.o: out/lib/baked.h
-$$($(2))/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+	@$$($(3)) -D tco=$$(tco) $$(hprof) -I$$(ho) -I. -Isrc -Isrc/inle -Iout/lib -c $$< $$@
+$$($(2))/main.o: out/lib/baked.h out/lib/distlist.h
+$$($(2))/quay/nif.o: src/quay/quay.c src/quay/quay.h src/quay/cp437.h src/quay/paint.c src/quay/cga_8x8.c src/quay/cleat_8x16.c
 # the machine tail rides the host's own cat, one cut for every consumer; only the entry
 # names the arch.
 $$($(2))/sys.o: $$(holocat_dep) $$(love0)
@@ -307,8 +311,8 @@ endef
 moon_d = $(ho)/moon
 $(eval $(call moonlane,moon,moon_d,moonc,hosta))
 mksys_l = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-          src/love/holo/x64.l src/love/holo/a64.l src/love/holo/rv64.l src/love/holo/t32.l \
-          src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+          src/holo/x64.l src/holo/a64.l src/holo/rv64.l src/holo/t32.l \
+          src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
 .PHONY: force_dist_list
 force_dist_list: ;
 out/.mksys-cat.list: force_dist_list
@@ -362,13 +366,13 @@ kore_head = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/core.l src/apps
   src/apps/kore/diff.l src/apps/kore/patch.l src/apps/dns.l src/apps/nc.l $(lushfiles) \
   src/apps/kore/find.l src/apps/cook.l src/apps/kore/asbook.l src/apps/kore/man.l src/apps/kore/lens.l
 # the backends: one file per ISA, then the text faces they share
-holo_be = src/love/holo/x64.l src/love/holo/a64.l src/love/holo/t32.l src/love/holo/rv64.l \
-  src/love/holo/t16.l src/love/holo/i386.l src/love/holo/reach.l src/love/holo/wasm.l src/love/holo/wasmfn.l src/love/holo/xtensa.l \
-  src/love/holo/mips.l src/love/holo/avr.l src/love/holo/text.l src/love/holo/dialect.l
+holo_be = src/holo/x64.l src/holo/a64.l src/holo/t32.l src/holo/rv64.l \
+  src/holo/t16.l src/holo/i386.l src/holo/reach.l src/holo/wasm.l src/holo/wasmfn.l src/holo/xtensa.l \
+  src/holo/mips.l src/holo/avr.l src/holo/text.l src/holo/dialect.l
 # the object floor every reader of a backend goes out through
-holo_obj = src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l
+holo_obj = src/holo/elf.l src/holo/obj.l src/holo/lds.l src/holo/link.l
 # the kernel's link: kore's alone, mooncc never reads it
-holo_ld = src/love/holo/ld.l
+holo_ld = src/holo/ld.l
 # the compiler over them
 moon_mid = src/apps/moon/floor.l src/apps/moon/ctab.l src/apps/moon/lex.l src/apps/moon/cpp.l src/apps/moon/parse.l src/apps/moon/cgram.l \
   src/apps/moon/val.l src/apps/moon/gen.l src/apps/moon/ra.l src/apps/moon/nm.l src/apps/moon/lo.l src/apps/moon/lib/mksys.l src/apps/moon/moon.l
@@ -392,12 +396,12 @@ crewfiles ?= src/apps/json.l src/apps/sb/merge.l src/apps/sb/http.l src/apps/sb/
   src/apps/x11.l src/apps/lux/wire.l src/apps/window.l src/apps/lore/lore.l src/apps/mitty/wharf.l src/apps/mitty/slip.l src/apps/stow.l src/apps/harp/synth.l src/apps/wav.l src/apps/flac.l src/apps/icy.l src/apps/ogg.l src/apps/mp3.l src/apps/av.l src/apps/player/bus.l src/apps/player/core.l \
   src/apps/seek.l src/apps/player/tui.l src/apps/mitty/limn.l src/apps/mitty/mooring.l src/apps/font.l src/apps/mitty/mitty.l src/apps/mitty/pier.l src/apps/droid/droid.l src/apps/open.l src/apps/hexedit.l src/apps/mc.l src/apps/help.l \
   src/apps/torrent/benc.l src/apps/torrent/metainfo.l src/apps/torrent/tracker.l src/apps/torrent/peerwire.l src/apps/torrent/swarm.l src/apps/torrent/torrent.l src/apps/pom.l src/apps/crypt.l src/apps/login.l src/apps/opens.l src/apps/tuner.l src/apps/locks.l src/apps/hosts.l src/apps/lanemap.l src/apps/hive.l src/apps/beeverb.l src/apps/roster.l
-korefiles = $(kore_head) $(holo_obj) src/love/holo/copy.l $(holo_ld) $(kore_arc) $(kore_net)
+korefiles = $(kore_head) $(holo_obj) src/holo/copy.l $(holo_ld) $(kore_arc) $(kore_net)
 # the KERNEL's crew: the host's, and the compiler ahead of it. a metal seat has no
 # ambient toolchain, so the one it carries is the only one there is -- `love seed` and
 # `cc` on inle are this line. the backends ride because the baked set is x64/a64/rv64.
-kcrewfiles = $(holo_be) src/love/holo/gas.l $(moon_mid) $(crewfiles)
-moonfiles = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l $(holo_be) src/love/holo/decode.l src/love/holo/gas.l $(holo_obj) $(moon_mid)
+kcrewfiles = $(holo_be) src/holo/gas.l $(moon_mid) $(crewfiles)
+moonfiles = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l $(holo_be) src/holo/decode.l src/holo/gas.l $(holo_obj) $(moon_mid)
 # the plain tree's cat and image beside this tree's: out/rt and moonlibc.o are pinned to out/
 # as love0 is, and take its image whatever hsuf says
 mcc_trees = $(sort out $(ho))
@@ -428,8 +432,8 @@ $(addsuffix /mooncc0.image,$(mcc_trees)): %/mooncc0.image: %/.mooncc-cat.l $(lov
 	@echo 'BAKE	'$@
 	@$(love0) -l $< -e '(? ((cite (quote image) (quote bake) "$@") = 1) (quit 0) (quit 1))'
 
-distfiles = $(kore_head) $(holo_be) src/love/holo/decode.l src/love/holo/gas.l \
-            $(holo_obj) src/love/holo/copy.l $(holo_ld) $(moon_mid) $(kore_arc) $(kore_net) $(crewfiles)
+distfiles = $(kore_head) $(holo_be) src/holo/decode.l src/holo/gas.l \
+            $(holo_obj) src/holo/copy.l $(holo_ld) $(moon_mid) $(kore_arc) $(kore_net) $(crewfiles)
 # carried, not baked: each a carry row in the cat, raised off /love at its unit's first call;
 # `love bake --with UNIT` bakes it (src/apps/roster.l). distlist.h lists them after a +
 # the spreadsheet
@@ -601,7 +605,7 @@ $(error x-lane: no such arch `$(xa)' -- the roster carries x64 a64 rv64 t32)
 endif
 xd = out/x-$(xa)
 # the objects mirror the source tree, and this lane links its binary to $(xd)/love --
-# which src/love/*.c would land on. they get a root of their own, as the host lane's out/o is
+# which src/*.c would land on. they get a root of their own, as the host lane's out/o is
 xod = $(xd)/o
 # the OS the cross lay is for. empty is this machine's, which mooncc reads off love-os --
 # the answer on every hosted seat, and no answer at all on inle, where we ARE the kernel.
@@ -752,11 +756,11 @@ k_free_c = $S/inle/kmain.c $S/inle/kcons.c $S/inle/kfd.c $S/inle/kfs.c $S/inle/k
 k_libc_c = $(c_c)
 # the whole kernel compile, in link order: the runtime and its math floor, moonlibc, the
 # metal, the free trio -- and $(host_c) itself, because the kernel runs the same frontend the
-# host does (the console's engine, painter and fonts ride src/love/cb.c). taking that roster
+# host does (the console's engine, painter and fonts ride src/quay/nif.c). taking that roster
 # rather than copying it is what lets a new src/inle/<app>.c reach the kernel with no rule edit.
 k_c = $(love_c) \
   $(k_libc_c) $(k_arch_c) $(k_free_c) $(host_c)
-k_h = $(love_h) $(S)/love/archive/ustar.h $(S)/love/archive/srctree.h $(wildcard $(S)/inle/*.h) $(wildcard $(S)/inle/$a/*.h)
+k_h = $(love_h) $(S)/archive/ustar.h $(S)/archive/srctree.h $(wildcard $(S)/inle/*.h) $(wildcard $(S)/inle/$a/*.h)
 
 k_odir = $(ko)/$(ka)
 k_elf = $(ko)/love-$(ka).elf
@@ -780,14 +784,14 @@ k_o = $(k_c:$(S)/%.c=$(k_odir)/%.o) $(k_mach_o) $(k_odir)/src.o $(k_odir)/rootfs
 
 kcppflags := \
   -I$(k_odir) \
-  -I. -Isrc/love -Isrc/inle -Iout/lib -I$(S)/love/quay -I$(R) \
+  -I. -Isrc -Isrc/inle -Iout/lib -I$(S)/quay -I$(R) \
   -I$(S)/apps/moon/include \
   $(kcppflags)
 kcc = $(mooncc) $(kcppflags) -t $a
 
 kernel: $(k_elf)
 
-$(k_odir)/love/cb.o: src/love/quay/quay.c src/love/quay/nif.c src/love/quay/quay.h src/love/quay/cp437.h src/love/quay/paint.c src/love/quay/cga_8x8.c src/love/quay/cleat_8x16.c
+$(k_odir)/quay/nif.o: src/quay/quay.c src/quay/quay.h src/quay/cp437.h src/quay/paint.c src/quay/cga_8x8.c src/quay/cleat_8x16.c
 $(k_odir)/moonlibc.o: $(rt_a) $(rt_slice) src/tools/mkrt.l $(mdep)
 	@echo 'HOLO	'$@
 	@mkdir -p "$(dir $@)"
@@ -818,7 +822,7 @@ $(k_mod): $(k_o) $(mdep)
 	@$(mooncc) -t $a -Wl,--export-all $(k_o) -o $@
 endif
 transpose_l = $S/apps/kore/text.l $S/apps/kore/u.l $S/apps/kore/asbook.l \
-  $S/love/holo/elf.l $S/love/holo/obj.l $S/love/holo/lds.l $S/love/holo/link.l $S/tools/transpose.l
+  $S/holo/elf.l $S/holo/obj.l $S/holo/lds.l $S/holo/link.l $S/tools/transpose.l
 $(k_odir)/transpose.list: force_dist_list
 	@mkdir -p "$(dir $@)"
 	@tf=$@.$$$$.tmp; echo '$(transpose_l)' > $$tf; \
@@ -898,20 +902,20 @@ kmain_o: $(k_free_o)
 # worn once per machine -- $(call kart,ROSTER,DIRVAR,CCVAR,ARCHVAR[,CVAR]), every argument but
 # the first a variable NAME so the body stays deferred; CVAR names the metal files, else the
 # arch's own. an arch with no src/inle/<arch>/ carries no seat and its roster is empty.
-kart_inc = -I$(ho) -I. -Isrc/love -Isrc/inle -Iout/lib -I$R \
-  -I$S/love/quay -I$S/apps/moon/include
+kart_inc = -I$(ho) -I. -Isrc -Isrc/inle -Iout/lib -I$R \
+  -I$S/quay -I$S/apps/moon/include
 # kmain.c's own bake is the two ROSTERS -- the kore cat's order, and the crew's, which it
-# carries the order of and reads the members of off /love -- and the seat text. the egg
-# and the module set are src/love/cats.c's, and that object rides the host lane above.
+# carries the order of and reads the members of off /love -- and its three texts, tasks, kposix
+# and kstart. the egg and the module set are main.c's, and that object rides the host lane above.
 kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
 define kart
-$(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/love/archive/ustar.h $$S/love/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
+$(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/archive/ustar.h $$S/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
 $(1)_arch_o = $$(patsubst $$S/%.c,$$($(2))/%.o,$$(if $(5),$$($(5)),$$(wildcard $$S/inle/$$($(4))/*.c)))
 $(1)_kern_o = $$(k_free_c:$$S/%.c=$$($(2))/%.o)
 $(1)_o = $$(if $$($(1)_arch_o),$$($(1)_kern_o) \
   $$($(1)_arch_o) $$($(2))/kvec.o,)
 $(1)_lay_l = $$S/apps/kore/text.l $$S/apps/kore/u.l $$S/apps/kore/asbook.l \
-  $$S/love/holo/$$($(4)).l $$S/love/holo/elf.l $$S/love/holo/obj.l
+  $$S/holo/$$($(4)).l $$S/holo/elf.l $$S/holo/obj.l
 # the kernel-only trio and the per-ISA seat take one flag set and one rule -- named
 # lists, so the frontend's own %.o rule above cannot claim them.
 $$($(1)_kern_o) $$($(1)_arch_o): $$($(2))/%.o: $$S/%.c $$($(1)_h) $$(kart_bake) $$(moon0_dep)
@@ -943,11 +947,11 @@ kart_objs: $(kart_o)
 
 $(k_elf): $(k_pie_o)
 
-$(k_odir)/love/love.o: out/lib/love_version.h out/lib/gpark_gen.h
-kcppflags += -DLvHaveVersionH      # only src/love/love.c reads it; cook has no target-specific variable
+$(k_odir)/love.o: out/lib/love_version.h out/lib/gpark.h
+kcppflags += -DLvHaveVersionH      # only src/love.c reads it; cook has no target-specific variable
 
 klay_l = $S/apps/kore/text.l $S/apps/kore/u.l $S/apps/kore/asbook.l \
-  $S/love/holo/$a.l $S/love/holo/elf.l $S/love/holo/obj.l
+  $S/holo/$a.l $S/holo/elf.l $S/holo/obj.l
 $(k_odir)/mkvec.l $(k_odir)/mkboot.l: $(k_odir)/%.l: $S/inle/%.l $(klay_l)
 	@echo '$(t_cat)	'$@
 	@mkdir -p "$(dir $@)"
@@ -1012,7 +1016,7 @@ init-container: host
 	unshare --pid --fork --mount-proc --user --map-root-user -- $m -l src/apps/init/init.l -e "(pid1 0)"
 
 uefi_l = $S/apps/kore/text.l $S/apps/kore/u.l $S/apps/kore/asbook.l \
-  $S/love/holo/elf.l $S/love/holo/obj.l $S/love/holo/lds.l $S/love/holo/link.l $S/love/holo/pe.l \
+  $S/holo/elf.l $S/holo/obj.l $S/holo/lds.l $S/holo/link.l $S/holo/pe.l \
   $S/inle/uefi/mkefi.l
 # the removable-media path firmware looks for, per arch -- it is the FILENAME that
 # picks the loader, so the two ESPs differ in nothing else.
@@ -1095,7 +1099,7 @@ DESTDIR ?= $(HOME)/
 # (Arch's extra/love owns /usr/bin/love and man1/love.1 outright). Nothing below hardcodes
 # the command name, so `make install BIN=lovelang` moves the binary, both shims, every
 # shebang and the man page together. the PROJECT is still love: lib/love/, liblove,
-# src/love/love.h and src/love/boot/*.l keep the name -- data paths, not PATH entries.
+# src/love.h and src/boot/*.l keep the name -- data paths, not PATH entries.
 BIN ?= love
 BINUP := $(shell echo '$(BIN)' | tr '[:lower:]' '[:upper:]')
 nest_at := $(shell sh $(S)/tools/nest.sh)
@@ -1215,7 +1219,7 @@ $d/bin/lux: $(luxfiles)
 	@{ echo '#!/usr/bin/env -S $(BIN) -l'; cat $(luxfiles); } > $@
 	@chmod 755 $@
 
-# bao, the interactive shell. Unlike cook, src/love/boot/post.l is DEFINE-ONLY -- main.c
+# bao, the interactive shell. Unlike cook, src/boot/post.l is DEFINE-ONLY -- main.c
 # fires `(shell 0)` on a tty -- so the bin is a tiny launcher that fires it. the module
 # rides the binary, so there is nothing to -l and no nest path to get wrong.
 $d/bin/bao: $(MAKEFILE_LIST)
@@ -1349,7 +1353,7 @@ valg: host $(uuvc)
 # machine.js drives
 web: web/favicon.png
 # the favicon: cp437's heart off the 8x8 face, in the palette's red
-web/favicon.png: src/love/quay/cga_8x8.c src/tools/mkicon.l src/apps/vi/config.l $(mdep)
+web/favicon.png: src/quay/cga_8x8.c src/tools/mkicon.l src/apps/vi/config.l $(mdep)
 	@mkdir -p $(dir $@)
 	@env -u LOVE_NO_IMAGE $m src/tools/mkicon.l $< 3 32 $@
 .PHONY: ulp

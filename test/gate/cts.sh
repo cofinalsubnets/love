@@ -23,9 +23,7 @@ case $arch in
 esac
 
 # the roster, one line each: <number> <cause>. these hold on every target
-roster_refuses='
-00216 designated RANGE initializers -- [1 ... 5] = v
-'
+roster_refuses=''
 # compiled clean and answered wrong: none on every target
 roster_wrong=''
 # the wasm machine's line, not the compiler's: the loader has no filesystem

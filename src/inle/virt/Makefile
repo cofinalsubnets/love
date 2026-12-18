@@ -14,10 +14,10 @@
 # named on the console; `make test_virt` at the root gates exactly that).
 p_tgt = rv64
 p_be  = rv64
-lib_h = out/lib/egg.h out/lib/post.h out/lib/prel.h out/lib/ev.h out/lib/love_version.h
+lib_h = out/lib/egg.h out/lib/love_version.h
 include ../port.mk
 
-virt_cc = $(MOONCC) -t rv64 -D tco=1 -D __STDC_HOSTED__=0 -I. -Isrc/love -Iout/lib
+virt_cc = $(MOONCC) -t rv64 -D tco=1 -D __STDC_HOSTED__=0 -I. -Isrc -Iout/lib
 
 objs = $(R)/$(o)/start.o $(love_o) $(R)/$(o)/lm.o $(R)/$(o)/lmf.o $(libc_o) $(R)/$(o)/main.o
 
@@ -27,11 +27,11 @@ virt: $(R)/$(o)/love.elf
 
 $(eval $(call p_lay,start,mkstart,"$(o)/start.o"))
 
-$(foreach u,$(love_m),$(eval $(call p_obj,$u,src/love/$u.c,\
-  $(S)/love/$u.c $(love_dep),$(virt_cc))))
+$(foreach u,$(love_m),$(eval $(call p_obj,$u,src/$u.c,\
+  $(S)/$u.c $(love_dep),$(virt_cc))))
 $(foreach m,$(libc_m),$(eval $(call p_obj,$m,src/apps/moon/lib/moonlibc/string/$m.c,\
   $(S)/apps/moon/lib/moonlibc/string/$m.c $(libc_dep),$(virt_cc) -Isrc/apps/moon/include)))
-$(eval $(call p_obj,main,src/inle/virt/main.c,main.c $(S)/love/love.h $(S)/inle/bput.h $(S)/inle/ffalloc.h $(lib_hR) $(mc),$(virt_cc)))
+$(eval $(call p_obj,main,src/inle/virt/main.c,main.c $(S)/love.h $(S)/inle/bput.h $(S)/inle/ffalloc.h $(lib_hR) $(mc),$(virt_cc)))
 
 $(R)/$(o)/love.elf: $(objs)
 	@echo MOON	$@

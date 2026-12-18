@@ -8,6 +8,6 @@ set -u
 love=$1 ho=$2
 d=$ho/.decode
 [ -s $d/pairs ] || gate_skip "test/holo/x64codec: no decode objects, skipped"
-{ cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l src/love/holo/decode.l
+{ cat src/holo/holo.l src/holo/x64.l src/holo/dialect.l src/holo/decode.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/x64codec.l
 } | $love

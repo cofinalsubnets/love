@@ -215,9 +215,17 @@
           (? (tkw? t k) 1
              (tkk t = 'kw && elem (tkv t) tyspec) (leadkw? ps >ts k)
              (qual? t) (leadkw? ps (qskip ts) k)
-             ; a typedef name is a specifier: `uint32_t const x`. a tag head is not walked
+             ; a typedef name is a specifier: `uint32_t const x`, and so is a tag head with its
+             ; name and body: `struct s const x`
              (tkk t = 'id && tkbty? ps t) (leadkw? ps >ts k)
+             (tkk t = 'kw && elem (tkv t) '(struct union enum)) (leadkw? ps (tagskip >ts) k)
              ())))
+   ; tp?, never peekp: a lookahead here must not raise the watermark a refusal is reported at
+   (tagskip ts) ((idat? ts ? >ts ts) @ r (two? r && tp? <r "{" ? (braceskip >r 1) r))
+   (braceskip s d) (? (d < 1 || atom? s) s
+                      (tp? <s "{") (braceskip >s (d + 1))
+                      (tp? <s "}") (braceskip >s (d - 1))
+                      (braceskip >s d))
    ; a block-scope `static` local is laid in .bss, not a stack slot
    (leadstatic? ps ts) (leadkw? ps ts 'static)
    (leadextern? ps ts) (leadkw? ps ts 'extern)

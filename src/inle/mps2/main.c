@@ -1,6 +1,7 @@
 // qemu MPS2+ AN500 (Cortex-M7) frontend: console and clock over ARM semihosting. all C is
 // mooncc -t t32; only start.S and the final ld are arm-none-eabi. exit 42 = the laws hold
-#include "../../love/love.h"
+#include "../../love.h"
+#include "egg.h"                                    // the egg, plain: lcat's egg door
 #include "../bput.h"
 
 #ifndef EOF
@@ -77,7 +78,7 @@ struct fio love_stdout = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_
 struct fio love_stderr = { { .ap = lvm_port_io, .vt = &love_fd_port_vt, .ungetc_buf = putcharm(EOF) }, .fd = putcharm(1) };
 struct port_vt const love_fd_port_vt = { fd_flush, fd_writen, fd_readn, NULL };
 
-#include "../../love/fdrow.h"                       // love_fd_readn / love_fd_say off the two above
+#include "../fdrow.h"                       // love_fd_readn / love_fd_say off the two above
 
 // --- the exit builtin -----------------------------------------------------
 // (m7exit code): code becomes qemu's exit status
@@ -158,18 +159,18 @@ int main(void) {
   if (ok(g)) g->budget = (10u << 20) / sizeof(word);
   if (ok(g) && ok(g = gen_major(g, 0, NULL))) g->major_live0 = (uintptr_t) (g->major_hp - g->major_base);
   // the device's nifs, stood in for: up held, the crank turning, the picture only counted
-  g = evals_(g, "(: (held _) 4 (pushed _) 0 (crank _) 10 (lcd f w h) (#f = w * h) (cur_set r c) 0)");
+  g = evals_(strof(g, "(: (held _) 4 (pushed _) 0 (crank _) 10 (lcd f w h) (#f = w * h) (cur_set r c) 0)"));
   // the device's stack is far smaller than this board's: ten frames' depth, by a painted window
   { enum { sk_window = 64u << 10, sk_limit = 10u << 10 };
     uint8_t volatile here = 0;
     uint8_t *top = (uint8_t *) &here, *lo = top - sk_window, *p = lo;
     for (uint8_t volatile *q = lo; q < (uint8_t volatile *) top - 128; q++) *q = 0xa5;
-    g = evals_(g, "(each ^10 (_ \\ pd-frame ()))");
+    g = evals_(strof(g, "(each ^10 (_ \\ pd-frame ()))"));
     while (p < top - 128 && *p == 0xa5) p++;
     sh_puts("; the frames' stack "); sh_hex((uintptr_t) (top - p)); sh_putc('\n');
     if ((uintptr_t) (top - p) > sk_limit) { sh_puts("; past the device's reach\n"); m7_exit(7); } }
 #endif
-  struct g *r = evals_(g,
+  struct g *r = evals_(strof(g,
     "(: ok (&& "
     SEAT_OK
 #if defined(BAKER_STONES)
@@ -181,7 +182,7 @@ int main(void) {
     "          1)"
 #endif
     "   _ (putc 10) _ (puts \"; the image woke -- love on the M7\") _ (putc 10)"
-    "   (m7exit (? ok 42 1)))");
+    "   (m7exit (? ok 42 1)))"));
   if (code_of(r) == status_scare) scare_face(r);
   fin(r);
   m7_exit(2);
@@ -208,16 +209,8 @@ int main(void) {
 #ifdef BAKER_STONES
   if (ok(g)) g->budget = POOL_BYTES / sizeof(word) * 3 / 8;   // the land outgrows a quarter
 #endif
-  struct g *r = egg(g,
-#include "egg.h"
-    ,
-#include "prel.h"
-    " "
-#include "ev.h"
-    ,
-#include "post.h"
-    );
-  r = evals_(r,
+  struct g *r = evals_(push(g, 1, word(&egg)));
+  r = evals_(strof(r,
 #if defined(BAKER_STONES)
     // the playdate's stones: the lore libraries and the glue, one text
 #include "stones.h"
@@ -226,7 +219,7 @@ int main(void) {
     "(borrow 'cli) "
 #include "fat.h"
 #endif
-    "(: _ (putc 10) _ (puts \"; corpus baked -- dumping\") _ (putc 10) 0)");
+    "(: _ (putc 10) _ (puts \"; corpus baked -- dumping\") _ (putc 10) 0)"));
   if (!ok(r)) {
     if (code_of(r) == status_scare) scare_face(r);
     m7_exit(3); }
@@ -246,11 +239,11 @@ int main(void) {
   // a same-binary round trip before the file exists: catches a codec desync
   struct g *g2 = love_image_load(img, len, 0);
   if (!g2) { sh_puts("; round-trip load FAILED\n"); m7_exit(7); }
-  struct g *r2 = evals_(g2,
+  struct g *r2 = evals_(strof(g2,
     "(: _ (? "
     SEAT_OK
     " (puts \"; round-trip ok\") (puts \"; ROUND-TRIP BROKEN\"))"
-    "   _ (putc 10) 0)");
+    "   _ (putc 10) 0)"));
   if (!ok(r2)) { sh_puts("; round-trip eval FAILED\n"); m7_exit(8); }
   static const char impath[] = IMPATH;
   uintptr_t o[3] = { (uintptr_t) impath, 5, sizeof impath - 1 };
@@ -277,20 +270,12 @@ int main(void) {
   freelist->len = POOL_BYTES / sizeof(uintptr_t);
   struct g *g = defn(ini(), defs, countof(defs));
   if (ok(g)) g->budget = POOL_BYTES / sizeof(word) / 4;
-  struct g *r = egg(g,
-#include "egg.h"
-    ,
-#include "prel.h"
-    " "
-#include "ev.h"
-    ,
-#include "post.h"
-    );
-  r = evals_(r,
+  struct g *r = evals_(push(g, 1, word(&egg)));
+  r = evals_(strof(r,
     "(: ok "
     SEAT_OK
     "   _ (putc 10) _ (puts \"; the egg hatched -- love on the M7\") _ (putc 10)"
-    "   (m7exit (? ok 42 1)))");
+    "   (m7exit (? ok 42 1)))"));
   if (code_of(r) == status_scare) scare_face(r);
   fin(r);
   m7_exit(2);                                // fell out of the driver: loud

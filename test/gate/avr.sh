@@ -18,7 +18,7 @@ love=$1
 d=$2/avr
 mkdir -p "$d"
 fail() { echo "FAIL $name: $*"; exit 1; }
-src="src/love/holo/holo.l src/love/holo/avr.l src/love/holo/decode.l"
+src="src/holo/holo.l src/holo/avr.l src/holo/decode.l"
 
 cat $src test/holo/avrrun.l test/holo/avrlaw.l | $love > "$d/law.log" 2>&1 || { cat "$d/law.log"; fail "the interpreter's laws"; }
 grep -q 'avrlaw: 0 missed' "$d/law.log" || { cat "$d/law.log"; fail "avrlaw.l did not finish"; }
@@ -75,7 +75,7 @@ else
   gate_partly "$name: kore's objdump unchecked ($kr)"; kr=""
 fi
 ob=""
-osrc="src/love/holo/holo.l src/love/holo/elf.l src/love/holo/avr.l src/love/holo/obj.l"
+osrc="src/holo/holo.l src/holo/elf.l src/holo/avr.l src/holo/obj.l"
 for t in llvm-mc llvm-readelf llvm-objcopy; do command -v $t > /dev/null 2>&1 || ob="no $t"; done
 for p in avr5:atmega32u4 avr25:attiny85; do
   f=${p%%:*}; c=${p##*:}

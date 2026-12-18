@@ -15,7 +15,7 @@ fail() { echo "FAIL $t: $*" >&2; exit 1; }
 [ -f "$img" ] || fail "no $img"
 
 rm -rf "$d"; mkdir -p "$d/ship"
-cat src/love/holo/holo.l src/love/holo/xtensa.l test/holo/xtrun.l \
+cat src/holo/holo.l src/holo/xtensa.l test/holo/xtrun.l \
   | XT_BOARD=esp32s3 XT_OUT="$d/ship/law.elf" "$love" > "$d/law.log" 2>&1 || { cat "$d/law.log"; fail "love could not lay xtrun.l"; }
 cp "$love" "$d/ship/love"
 cp "$img" "$d/ship/firm.elf"

@@ -1,14 +1,14 @@
 # moon-x64-size — mooncc's x64 code against gcc's, by size
 
 A living ledger for the arc that shrinks mooncc's x64 `.text`. The unit is the opus decoder,
-src/love/audio/{opus,celt,silk,opusdec,rdec,fft}.c, all codegen. Rows go when they land.
+src/audio/{opus,celt,silk,opusdec,rdec,fft}.c, all codegen. Rows go when they land.
 
 ## the measure
 
 ```
 for f in opus celt silk opusdec rdec fft; do
-  out/love mooncc -D tco=1 -Iout -I. -Isrc/love -Isrc/inle -Iout/lib -Isrc/love/audio \
-    -c src/love/audio/$f.c -o $f.o; done
+  out/love mooncc -D tco=1 -Iout -I. -Isrc -Isrc/inle -Iout/lib -Isrc/audio \
+    -c src/audio/$f.c -o $f.o; done
 size -A *.o; objdump -d -M intel *.o
 ```
 

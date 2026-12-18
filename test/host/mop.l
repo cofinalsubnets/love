@@ -1,7 +1,7 @@
-; test/host/mop.l -- what the mop takes off a baked image, and what nomop keeps
+; test/host/mop.l -- what the mop takes off a baked image, and what LOVE_NO_MOP keeps
 ; a baked run holds no door that reads or writes a word by address, lays a thread cell,
 ; or swaps the scope stack or a core hook: the boot's compiled code keeps its own
-; references and the names leave the `guts` module for good (src/love/boot/egg.l). the
+; references and the names leave the `guts` module for good (post.l's mop). the
 ; bounded byte doors and threadir stay; the glaze cited what it reads before the mop ran.
 ; an unbaked boot under LOVE_NO_MOP keeps every one, on the book and in the module.
 ;   cat test/00-init.l test/host/mop.l | out/love
@@ -10,7 +10,7 @@
               seal-hook lib enter leave yield dis disp discell opname nifnom ci-vt to-vt
               numfn nfq nfa lamform macros boxset lvm_ret lvm_quote
               gv nifop letc opfixed jotfuse defercell deferpatch kreg inhand turnf)
-   mop-kept '(peepw pinw peepv pinv pinf pind peepd threadir aall aany)
+   mop-kept '(peepw pinw peepv pinv pinf pind peepd threadir aall aany par-width par-cpus)
    (mop-has k) (mop-G k !== ())
    (mop-on-book k) (elem k (names ()))
 
@@ -19,7 +19,7 @@
            (all (k \ !(mop-on-book k)) mop-gone)
            (all mop-has mop-kept)
            (sort (filter nom? (keys mop-G)) = sort mop-kept)
-           !(mop-on-book 'calloutdrive) !(mop-on-book 'calloutresume) !(mop-on-book 'latemop))
+           !(mop-on-book 'calloutdrive) !(mop-on-book 'calloutresume) !(mop-on-book 'mop))
 
    ; a love module over a C one joins its rows: gif.l exports gif-frame and not gif-clear, and
    ; both stay in the module, on the image (its crew) and on an egg boot that reads it

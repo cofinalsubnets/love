@@ -24,9 +24,9 @@ case $target in
   x64)   name=moon-sqlite       ; tflag=""         ; sub=moonsqlite
          mksys=mksys-x64   ; backend=""              ; run=""            ; need="" ;;
   a64) name=moon-sqlite-a64 ; tflag="-t a64" ; sub=moonsqlite-a64
-         mksys=mksys-a64 ; backend=src/love/holo/a64.l ; run=qemu-aarch64 ; need=qemu-aarch64 ;;
+         mksys=mksys-a64 ; backend=src/holo/a64.l ; run=qemu-aarch64 ; need=qemu-aarch64 ;;
   rv64) name=moon-sqlite-rv64 ; tflag="-t rv64" ; sub=moonsqlite-rv
-         mksys=mksys-rv64 ; backend=src/love/holo/rv64.l ; run=qemu-riscv64 ; need=qemu-riscv64 ;;
+         mksys=mksys-rv64 ; backend=src/holo/rv64.l ; run=qemu-riscv64 ; need=qemu-riscv64 ;;
   *) echo "moon-sqlite.sh: unknown target $target (x64 | a64 | rv64)" >&2; exit 1 ;;
 esac
 
@@ -187,7 +187,7 @@ done
 # sys.o is LAID, not compiled -- and a CROSS lay needs holo's backend loaded
 # first (the host bake carries only the native one), exactly as raw.sh does it.
 { if [ -n "$backend" ]; then echo "(borrow 'holo)"; cat "$backend"; fi
-  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+  cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
   echo "((cite 'moon '$mksys) \"$d/sys.o\")"; } | $love || { echo "FAIL $mksys sys.o"; exit 1; }
 
 $mc $tflag "$d/sqlite3.o" "$d/drv.o" "$d"/m_*.o "$d/sys.o" -o "$d/sq" || { echo "FAIL holo link"; exit 1; }

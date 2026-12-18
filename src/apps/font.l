@@ -1,6 +1,6 @@
 ; src/apps/font.l -- a bitmap font for quay's painter, laid from unifont's .hex.
 ;
-;   (font-hex s)        the font a .hex text makes, as the bytes src/love/quay/quay.h's
+;   (font-hex s)        the font a .hex text makes, as the bytes src/quay/quay.h's
 ;                       struct cb_font reads; () when s holds no glyph
 ;   (font-rows f cp)    cp's glyph in font f: its 16 rows, each a 16-bit word with the
 ;                       leftmost pixel high, or () when the font lacks it

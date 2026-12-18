@@ -22,7 +22,7 @@
 ; roff keeps law 1 on man-shaped docs and normalizes the rest: head 3+ -> 2, a fence loses its
 ; language, a rule vanishes, a link flattens to its text with the url in \(la..\(ra.
 ; the terminal (ttyshow) has no reader, so it is no lens and no row in `surfaces`.
-; the parsers are peg's (src/love/boot/post.l): a parser is (\ s y n), payloads are lists.
+; the parsers are peg's (src/boot/post.l): a parser is (\ s y n), payloads are lists.
 
 ; the head names the exports; the rest stays off the tablet. htb hti hq mget serve papel's
 ; template, hpe `love www`. a consumer says (borrow 'lapiz) or (cite 'lapiz 'md->ht).

@@ -1,4 +1,4 @@
-; test/host/run.l -- the hark / herald nifs (src/love/main.c), process and fd laws
+; test/host/run.l -- the hark / herald nifs (src/main.c), process and fd laws
 ;   cat test/00-init.l test/host/run.l | out/love
 ; herald tees what it captures, so payloads stay tiny; the >64KB lane is checked by hand:
 ;   (: c `("sh" "-c" "i=0; while [ $i -lt 20000 ]; do echo abcdefgh; i=$((i+1)); done")

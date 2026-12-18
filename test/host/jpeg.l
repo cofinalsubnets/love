@@ -1,4 +1,4 @@
-; test/host/jpeg.l -- src/apps/jpeg.l and src/love/picture/jpeg.c's jpeg-pixels: our own round
+; test/host/jpeg.l -- src/apps/jpeg.l and src/picture/jpeg.c's jpeg-pixels: our own round
 ; trip, cmyk and ycck, exif's turns and the refusals, then where magick is, each of its encodings
 ; decoded against its own
 ;   cat test/00-init.l test/host/jpeg.l | out/love

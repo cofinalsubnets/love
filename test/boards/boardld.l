@@ -1,5 +1,5 @@
-; test/boards/boardld.l -- a board's link over holo's ldbare32 (src/love/holo/link.l), cat after
-; src/love/holo/{elf,obj,link}.l and ahead of the board's map, which calls
+; test/boards/boardld.l -- a board's link over holo's ldbare32 (src/holo/link.l), cat after
+; src/holo/{elf,obj,link}.l and ahead of the board's map, which calls
 ;
 ;   (boardld ISA SRAM-TOP FLASH-RUNS RAM-RUNS SYMS)
 ;

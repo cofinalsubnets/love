@@ -29,7 +29,7 @@
    (mkblob-be2 arch)
     (lit? (backends arch) ? 0
        ; the backend file is named by the arch word
-       (: f "src/love/holo/\(arch).l"
+       (: f "src/holo/\(arch).l"
           q (open f "r")
           (q ? (mkblob-rdev (flow q), close q)
            (mkblob-die "no backend aboard and no text at \(f)"))))

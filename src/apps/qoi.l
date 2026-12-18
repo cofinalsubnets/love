@@ -1,4 +1,4 @@
-; src/apps/qoi.l -- the quite ok image format, read and written, over src/love/picture/qoi.c.
+; src/apps/qoi.l -- the quite ok image format, read and written, over src/picture/qoi.c.
 ; `(borrow 'qoi)`, then:
 ;
 ;   (qoi-size s)           -> (w h) off the header | a string saying why not
