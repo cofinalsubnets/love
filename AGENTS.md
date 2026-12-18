@@ -220,7 +220,7 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - a crewfiles member, or anything else baked -> `test_fixpoint` `test_bakerep`, and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)
 - `src/boot/*.l`, `src/holo/holo.l`, `src/holo/x64.l`, `src/holo/a64.l`, `src/holo/rv64.l`, `src/holo/t32.l` -> `test_fixpoint` `test_bakerep`
 - `src/boot/glaze.l` -> `test_glaze`
-- `src/boot/glaze.l`, `src/boot/ev.l`, `src/glaze2/*` -> `test_glaze2_bake`, the egg baked under LOVE_GLAZE=2
+- `src/boot/glaze.l`, `src/boot/ev.l`, `src/glaze2/*`, `test/glaze2/*`, `test/gate/glaze2.sh` -> `test_glaze2` `test_glaze2_bake`, glaze2's laws on four targets and the egg baked under LOVE_GLAZE=2
 - `src/boot/*.l` -> `test_mps2_wake`, whose bare baker runs the boot files with no getenv
 - `src/apps/moon/*` -> `test_moon` `test_clay` `test_cca64` `test_cci386` `test_cci386m16` `test_cct32a` `test_ccrv64` `test_ccrv32` `test_ccxtensa` `test_ccmips` `test_ccavr` `test_ccwasm` `test_cct16` `test_cct32` `test_ccport` `test_fixpoint` `test_moonfuzz` `test_libc`
 - `src/holo/*` -> `test_holo` `test_as` `test_holofuzz`
