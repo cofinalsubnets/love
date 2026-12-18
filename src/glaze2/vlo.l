@@ -38,9 +38,11 @@
      ['local b] (ret s tl (rd s b))
      ['iop _ ['const v] [x]] (v == nil? ? (lif s x ['const 0] ['const 1] tl) (call s ['const v] [x] tl))   ; !x
      ['iop _ h as] (h @ ['global n v] (vop s (v == (=) && any knom as ? (==) v) n h as tl) _ (call s h as tl))
-     ['apx _ ['apx _ h a0] as] (lw s ['apx 0 h (a0 + as)] tl)   ; ((f a..) b..) is (f a.. b..): one call, no partial
+     ['apx _ ['apx n1 h a0] as] (charm? n1 && n1 > 0 ? (call s ['apx n1 h a0] as tl)   ; a known width: the inner call is its own
+                                  (lw s ['apx 0 h (a0 + as)] tl))   ; ((f a..) b..) is (f a.. b..): one call, no partial
      ['apx _ ['local b] as] (peep (s 'pt) (cbm b) () @ () (call s ['local b] as tl) p (lw s ['apx 0 p as] tl))
-     ['apx _ h as] (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl))
+     ['apx w h as] (charm? w && 0 < w && w < #as ? (: f (lw s h 0) A (map (a \ lw s a 0) as) (byone s (app s f (take w A) 0) (drop w A) tl)) ; the callee's width, the rest one at a time
+       (h @ ['global n v] (v == atom? && #as = 1 ? (vop s v n h as tl) (call s h as tl)) _ (call s h as tl)))
      ['if t a e] (lif s t a e tl)
      ['lam _ _ _] (ret s tl (clos s y))
      ['let rows b _] (llet s rows b tl)
@@ -56,6 +58,8 @@
    ; lay inline by its value
    (vop s v n h as tl) (: f (lw s h 0) A (map (a \ lw s a 0) as) d (vr 0) (emit s ['vop d v n f A], ret s tl d))
    (app s f A tl) (tl ? (emit s ['vtail f A], ()) (: d (vr 0) (emit s ['vcall d f A], d)))
+   ; a surplus applied to an answer one argument at a time, as ev lays it
+   (byone s f A tl) (two? >A ? (byone s (app s f [<A] 0) >A tl) (app s f A tl))
    ; t as a test: on to the next form when true, to L when false. an if's arms are tests too, and
    ; an arm that rereads the test's local (|| and && as ev lowers them) is known there
    (same a b) (a @ ['local p] (b @ ['local q] (p == q) _ 0) _ 0)
