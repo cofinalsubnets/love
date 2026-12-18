@@ -27,6 +27,18 @@ uintptr_t const k_pie_base = 0, k_pie_data = 0;
 #include <stdarg.h>
 // the machine as the door found it (pvh, uefi, a64's dtb), filled before kmain reads it
 struct k_boot kboot;
+// image=none among the boot line's leading k=v words: no image to wake or serve, the egg lane
+bool k_no_image;
+static bool k_bootword(char const *w) {
+  for (char const *s = kboot.cmdline;;) {
+    while (*s == ' ') s++;
+    char const *e = s;
+    bool kv = false;
+    while (*e && *e != ' ') kv |= *e++ == '=';
+    if (!kv) return false;
+    uintptr_t n = (uintptr_t) (e - s);
+    if (n == strlen(w) && !memcmp(s, w, n)) return true;
+    s = e; } }
 
 void *kmallocw(uintptr_t n) { return ff_alloc(&kmem, n); }
 
@@ -138,7 +150,9 @@ void kmain(void) {
   struct g *g = NULL;
   uintptr_t blen = 0;
   void const *bimg = NULL;
-  if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
+  k_no_image = k_bootword("image=none");
+  if (k_no_image) blen = 0;
+  else if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
   else if (!baked_pick(&bimg, &blen)) blen = 0;
   if (blen) g = love_image_load(bimg, blen, 0);
   bool woke = g != NULL;
