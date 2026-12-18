@@ -1,4 +1,4 @@
-; ops -- voices as small operator graphs for the tones kernel (src/love/audio/tones.h): an
+; ops -- voices as small operator graphs for the tones kernel (src/audio/tones.h): an
 ; operator's row from a tablet, and a voice in play's shape. test/host/ops.l holds the kernel to
 ; the same arithmetic worked out in love.
 ;   (ops-row o)        an operator's 49 numbers from a tablet: 'f 'slide 'drop 'kappa 'wave 'mod

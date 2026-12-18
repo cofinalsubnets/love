@@ -82,7 +82,7 @@
    dr-png (ic-png 0)
    dr-iend (fsub dr-png "IDAT" 0)
    dr-pix (gz-inflate (snip dr-png (dr-iend + 6) (dr-iend + rdbe dr-png (dr-iend - 4) 4)) (432 * 55) @ r (? (two? r) <>r ""))
-   dr-q (open "src/love/quay/cga_8x8.c" "r") dr-src (slurp dr-q) _ (close dr-q)
+   dr-q (open "src/quay/cga_8x8.c" "r") dr-src (slurp dr-q) _ (close dr-q)
    dr-cell (split "{" (filter (l \ has? l "// [") (lines dr-src) 3))
    dr-gl (map (w \ read w) (take 7 (split "," <(split "}" (dr-cell 1)))))
    (test (rdle dr-rz 8 2 = 0) (snip dr-rz 44 48 = "abcd")     ; stored, and on a word

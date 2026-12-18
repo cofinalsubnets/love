@@ -91,8 +91,8 @@ numbered as code comments cite them.
    try C first: a fast path calling a `static inline` `vop_int(vop_add, ..)` with a constant
    op is one spelling if mooncc's inliner and cfold turn it into the same loop. the table
    is owed only if they do not.
-   then count the rest of the `_fill` family (`arr.c`) for the same per-op switch.
-2. **`image_extra_aps`** (`snap.c`), a hand-kept roster whose order is the heap image's
+   then count the rest of the `_fill` family (`num.c`) for the same per-op switch.
+2. **`image_extra_aps`** (`image.c`), a hand-kept roster whose order is the heap image's
    encoding. its first eight entries are the data sentinels in `enum d` order, which
    `mx.l` owns, and four more (`lvm_unc`, `lvm_ret`, `lvm_ap`, `lvm_jump`) are also in
    `nif-insts`. lay it from those rosters plus a short list of its own.
@@ -106,7 +106,7 @@ numbered as code comments cite them.
   those jobs well; the ~1000 macro sites there are call-shaped and would be transcription.
 - **the α cluster, the GC, the heap-image codec.** no repetition to generate; the parse
   serves any model of them.
-- **dtoa.** the printer moved into `src/love/boot/post.l`.
+- **dtoa.** the printer moved into `src/boot/post.l`.
 - **whole-file capture of love's C**, and with it `love.c.l` as a source.
 
 ## the gates

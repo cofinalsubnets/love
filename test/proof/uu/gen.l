@@ -1,6 +1,6 @@
 ; prel.l's generated boxset is a fresh laying of test/uubox.l's decision, and each bridged
 ; name's laid source answers as the kernel does on its uu definition
-(: ls (lines (slurp (open "src/love/boot/prel.l" "r")))
+(: ls (lines (slurp (open "src/boot/prel.l" "r")))
    c (boxgen-cut ls)
  (test (c 1 = boxgen-lines (boxgen 0))))
 

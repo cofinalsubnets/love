@@ -1,4 +1,4 @@
-; test/host/loader.l -- `borrow` (src/love/boot/prel.l): a module comes by a name already held or
+; test/host/loader.l -- `borrow` (src/boot/prel.l): a module comes by a name already held or
 ; a path written out, never an invented path. not in the corpus: the first law holds once.
 ; fixtures are zz- names, removed at the foot. run from the repo root:
 ;   cat test/00-init.l test/host/loader.l | out/love

@@ -1,4 +1,4 @@
-; test/host/kitpng.l -- kitty's f=100, a PNG laid into quay's store (src/love/quay/png.c)
+; test/host/kitpng.l -- kitty's f=100, a PNG laid into quay's store (src/quay/png.c)
 ; one 13x7 picture written by magick every way a PNG is, each pixel held to magick's read:
 ; set where alpha >= half, rgb then exact. skips without magick
 ;   cat test/00-init.l test/host/00-host.l test/host/kitpng.l | out/love

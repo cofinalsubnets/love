@@ -132,10 +132,10 @@ t16)
     " = every differential check vs gcc; 100+n names the first miss -- see test/t16/harnesszn.c; the MEMORY-return (sret) lane and the position-0 16B r0-r3 quad are the featured shapes"
   # read an object back through link.l's ld-read and check its symbols and relocations
   { echo "(borrow 'holo)"
-    cat src/love/holo/t16.l src/apps/kore/text.l src/apps/kore/u.l
+    cat src/holo/t16.l src/apps/kore/text.l src/apps/kore/u.l
     echo "(borrow 'kore)"                 # ld32.l reads uread; the floors above register 'kore
     cat src/apps/kore/asbook.l \
-        src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l test/gate/ld32.l
+        src/holo/elf.l src/holo/obj.l src/holo/link.l test/gate/ld32.l
     echo "(ld32-check \"$d/lm.lib.o\")"; } | "$ho/love" || fail "ld-read of $d/lm.lib.o"
   echo "test_t16: mooncc -t t16 -c -> ELF32/EM_ARM (R_ARM_THM_CALL + soft divide + la/R_ARM_ABS32 + 32-bit struct layout + leax + AAPCS32 varargs + 64-bit pairs + soft doubles + lm.c bit-exact + aligned(N) section grain + composites vs gcc), ld binds, runs on qemu Cortex-M0; holo's own ld-read reads the object back" ;;
 t32)
@@ -181,8 +181,8 @@ t32sp)
   LOVE_NO_IMAGE= out/love mooncc -t t32sp -c "$d/r4.c" -o "$d/r4.o" || fail "mooncc r4.c"
   arm-none-eabi-objdump -d "$d/r4.o" | grep -qE 'stmdb.*\{r4,' || fail "t32 leaves r4 idle under pressure"
   # a float is in the fpu here: what draws asks no soft float or double of rt.c
-  for f in lore/raster lore/lamp lore/poly lore/swatch audio/tones audio/tonerun; do
-    LOVE_NO_IMAGE= out/love mooncc -t t32sp -c src/love/$f.c -o "$d/nosoft.o" -I. -Isrc/love -Iout/lib -D tco=1 || fail "mooncc $f.c"
+  for f in apps/lore/raster apps/lore/lamp apps/lore/poly apps/lore/swatch audio/tones audio/tonerun; do
+    LOVE_NO_IMAGE= out/love mooncc -t t32sp -c src/$f.c -o "$d/nosoft.o" -I. -Isrc -Iout/lib -D tco=1 || fail "mooncc $f.c"
     arm-none-eabi-nm -u "$d/nosoft.o" | grep -E '__aeabi_(dadd|dsub|dmul|ddiv|dcmp|i2d|ui2d|fadd|fsub|fmul|fdiv|fcmp|i2f|ui2f|f2iz|f2uiz)' && fail "$f.c calls a soft float or double"
   done
   echo "test_t32sp: mooncc -t t32sp (soft f64 over __aeabi, AAPCS-VFP floats) -> 48+45+9+16+18+13 differential checks vs gcc on qemu Cortex-M4" ;;

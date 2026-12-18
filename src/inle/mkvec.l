@@ -8,7 +8,7 @@
 ;   (lay-vec dst "rv64")  the kernel's direct-mode trap entry: save, k_trap, restore, sret; a
 ;                         process's own (r_user, to k_utrap), r_uret, k_kswap
 ;
-; runs after src/love/holo/{elf,obj}.l in a (borrow 'holo) cat. registers are holo's -- x86: r0=rax r1=rcx r2=rdx r3=rbx r4=rbp r5=rsi r6=rdi r7..r14=r8..r15; a64:
+; runs after src/holo/{elf,obj}.l in a (borrow 'holo) cat. registers are holo's -- x86: r0=rax r1=rcx r2=rdx r3=rbx r4=rbp r5=rsi r6=rdi r7..r14=r8..r15; a64:
 ; rN = xN; riscv: r0..r7 = a0..a7, r8..r12 = t0..t4, lr = ra. x86 port i/o is register-contracted
 ; (dx the port, al the datum), so every `out` is a `li r2 <port>` then `outb`.
 (:

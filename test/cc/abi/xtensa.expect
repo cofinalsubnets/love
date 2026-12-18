@@ -1,0 +1,4 @@
+# what mooncc is known to do otherwise on xtensa, by kind, esp gcc the judge; every line is held both ways
+# varefuse KIND      a va_arg of it is refused: "xtensa: no va_arg of this type"
+# pass, vapass KIND  refused by value: "xtensa: no .." in the caller, and the callee where it takes one, fixed or variadic
+# wrong, vawrong     every pairing across compilers goes wrong, each with itself is right

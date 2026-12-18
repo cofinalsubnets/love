@@ -24,7 +24,7 @@ mkdir -p "$d/obj" "$d/libc"
 rm -f "$d/obj/"*.o "$d/libc/"*.o "$d/libmoon.a"
 
 for f in $gate_love_c $gate_host_c $gate_seat_c; do
-  "$m" mooncc -D tco=1 -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib -c "$f" "$d/obj/`basename $f .c`.o" \
+  "$m" mooncc -D tco=1 -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib -c "$f" "$d/obj/`basename $f .c`.o" \
     || fail "mooncc -c $f"
 done
 "$m" mooncc -Isrc/apps/moon/include -c src/apps/moon/lib/moonlibc/math/lm.c "$d/obj/lm.o" || fail "mooncc -c lm.c"
@@ -39,7 +39,7 @@ ar rcs "$d/libmoon.a" "$d/libc/"*.o || fail "ar the libc"
   echo "(: b (string (objelf 'x64 (['label '_start] . (cite 'moon 'crt0)) () '(\"_start\" \"__love_start\") () '(\"__love_start\") () () () () ()))"
   echo "   q (open \"$d/crt0.o\" \"w\") (: _ (say q b) (close q)))"
 } | "$m" || fail "lay crt0.o"
-{ cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+{ cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
   echo "((cite 'moon 'mksys-x64) \"$d/sys.o\")"
 } | "$m" || fail "lay sys.o"
 

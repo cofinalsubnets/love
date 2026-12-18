@@ -15,7 +15,7 @@ fail() { echo "FAIL $t: $*" >&2; exit 1; }
 [ -f "$img" ] || fail "no $img"
 
 rm -rf "$d"; mkdir -p "$d/ship"
-cat src/love/holo/holo.l src/love/holo/xtensa.l test/holo/xtrun.l \
+cat src/holo/holo.l src/holo/xtensa.l test/holo/xtrun.l \
   | XT_BOARD=esp32 XT_OUT="$d/ship/law.elf" "$love" > "$d/law.log" 2>&1 || { cat "$d/law.log"; fail "love could not lay xtrun.l"; }
 there=$(ship_love "$love" esp32-uart) || fail "no love to run on the host"
 cp "$there" "$d/ship/love"

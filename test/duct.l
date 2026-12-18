@@ -1,4 +1,4 @@
-; the duct (src/love/io.c): a buffered port whose far side is love's. duct-feed puts bytes for
+; the duct (src/io.c): a buffered port whose far side is love's. duct-feed puts bytes for
 ; the program and duct-take gets what it wrote; say, see, chug, cue?, seal and close work it
 (: d (duct 8)
    _ (test (hot? d) (!(cue? d)) (duct-room d = 8) (duct-take d = ""))

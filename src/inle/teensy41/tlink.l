@@ -1,5 +1,5 @@
-; src/inle/teensy41/tlink.l -- the Teensy 4.1 link: holo's ldbare32 (src/love/holo/link.l) in place
-; of arm-none-eabi-ld + teensy41.lds. cat it after src/love/holo/{elf,obj,link}.l and run
+; src/inle/teensy41/tlink.l -- the Teensy 4.1 link: holo's ldbare32 (src/holo/link.l) in place
+; of arm-none-eabi-ld + teensy41.lds. cat it after src/holo/{elf,obj,link}.l and run
 ;
 ;   love <cat> [-ram] OUT OBJ.o..
 ;

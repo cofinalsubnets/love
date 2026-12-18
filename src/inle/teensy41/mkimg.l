@@ -2,7 +2,7 @@
 ; an object, in place of `ld -r -b binary`. kern.c reads it between the two brackets ld -b binary
 ; would have spelled off the file name, so they keep those names. the section is ALLOC-only
 ; PROGBITS on an 8-byte grain: the image header's uint64 fields are read in place before any copy.
-; runs after src/love/holo/{elf,obj}.l in a cat with the t32 backend spliced into the sealed
+; runs after src/holo/{elf,obj}.l in a cat with the t32 backend spliced into the sealed
 ; holo module; src/inle/teensy41/Makefile drives it.
 (: (mkimg src dst)
    (: r (uread src)

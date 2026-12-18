@@ -15,7 +15,7 @@ mkdir -p "$d"
 fail() { echo "FAIL $name: $*"; exit 1; }
 
 command -v qemu-xtensa > /dev/null 2>&1 || gate_skip "$name: skipped (no qemu-xtensa)"
-cat src/love/holo/holo.l src/love/holo/xtensa.l test/holo/xtrun.l \
+cat src/holo/holo.l src/holo/xtensa.l test/holo/xtrun.l \
   | XT_OUT="$d/run.elf" $love > "$d/law.log" 2>&1 || { cat "$d/law.log"; fail "love could not lay xtrun.l"; }
 chmod +x "$d/run.elf"
 timeout 60 qemu-xtensa -cpu dc233c "$d/run.elf"

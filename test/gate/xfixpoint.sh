@@ -74,10 +74,10 @@ moon1() {
   [ $n -lt $jn ] || reap
 }
 for f in $gate_love_c; do
-  moon1 "$f" -D tco="$tco" -D LvHaveVersionH -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib
+  moon1 "$f" -D tco="$tco" -D LvHaveVersionH -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib
 done
 for f in $gate_host_c $gate_seat_c; do
-  moon1 "$f" -D tco="$tco" -I"$ho" -I. -Isrc/love -Isrc/inle -Iout/lib
+  moon1 "$f" -D tco="$tco" -I"$ho" -I. -Isrc -Isrc/inle -Iout/lib
 done
 for f in src/apps/moon/lib/moonlibc/math/*.c; do
   moon1 "$f" -Isrc/apps/moon/include

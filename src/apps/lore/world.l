@@ -1292,10 +1292,13 @@
    lnds (filter (b \ b 'land != ()) bs)
    (out-of b l) (b 'hi 1 > l 'low && all (k \ b 'lo k < l 'hi k && l 'lo k < b 'hi k) [0 2])
    up (any (b \ b 'air = 1 && b 'land = () && !(peep b 'open 0) && any (out-of b) lnds) bs)
+   ; ..a point a hair past a wrapping surface's seam, as a box's corners laid there are left,
+   ; taken onto it, where the box beyond the seam is not
+   (onto v l) (? (l > 0.0) (: lo ((v < 0.0) * (v > -1e-6)) hi ((v > l) * (v < l + 1e-6)) (v - v * lo + (l - v) * hi)) v)
    ; ..how open points X Y Z are, [m bo]: m the open's share, bo how buried where the open is
    ; round, as a thing's foot is
    (openness X Y Z)
-    (: w (lamp-open X Y Z DB)
+    (: w (lamp-open (onto X (tablet? sf ? (sf 'lx) 0.0)) Y (onto Z (tablet? sf ? (sf 'lz) 0.0)) DB)
      m (min 1.0 (w 0 * (1 - w 1) + w 2))
      ; ..and buried where the open is round it: half the open's light, none of a room's
      [m (w 0 * w 1 * (1 - m))])
@@ -1523,7 +1526,7 @@
  ; ..what makes a scene, by its source as the binary carries it, so another build of the same
  ; makers finds the scenes the last one kept; one with no source, its own bytes
  scene-by (map (n \ "src/apps/lore/\(n).l") ['bough 'brush 'grove 'mesh 'neon 'sky 'starmap 'swatch 'toys 'vec 'view 'world]
-           + ["src/apps/stow.l"] + map (n \ "src/love/lore/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
+           + ["src/apps/stow.l"] + map (n \ "src/apps/lore/\(n).c") ['air 'lamp 'poly 'raster 'swatch])
  (scene-made get) (: rs (map (f \ get f @ r (two? r ? [f <>r] ())) scene-by)
    (all two? rs && sha256 (cats (map (q \ "\(q 0) \(#(q 1))\n\(q 1)") rs))))
  ; ..memoized under the binary's stat

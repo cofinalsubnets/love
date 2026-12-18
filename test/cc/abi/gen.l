@@ -1,5 +1,5 @@
 ; test/cc/abi/gen.l -- calls between two compilers, drawn from a seed: a caller and a callee.
-;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64, rv64, t32a, t16, t32sp, rv32 or mips; EXPECT names the kinds mooncc refuses or lays otherwise
+;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64, rv64, t32a, t16, t32sp, rv32, mips or xtensa; EXPECT names the kinds mooncc refuses or lays otherwise
 ; x64 adds ms_abi's, ms
 ; every kind is swept through each place first, so coverage does not rest on the seed.
 ; DIR/GROUP-caller.c GROUP-callee.c, layout.c, report.c (the names) and kinds
@@ -131,7 +131,7 @@
    (count c s) (tally (filter (x \ x = c) (bytes s)))
    (bytes s) (map (i \ s i) ^(#s))
    (ngi t) (elem t ["a64" "rv64" "rv32"] ? 8 (elem t ["t32a" "t16" "t32sp" "mips"] ? 4 6))
-   (soft? t) (elem t ["t16" "rv32" "mips"])
+   (soft? t) (elem t ["t16" "rv32" "mips" "xtensa"])
    (placed ks) (: gi (ngi (tgt 0)) sf (soft? (tgt 0))
                   (go l ni ns) (? (nil? l) ()
                      (: cl (<l 'cls) i (count 73 cl + (sf ? (count 83 cl) 0)) f (sf ? 0 (count 83 cl))
@@ -199,8 +199,8 @@
               + map (l \ [(l 0) ("(long)&((" + kd 'ty + " *)0)->" + snip (l 0) 1 #(l 0))]) (filter (l \ member? (l 0) && !(l 1 0 = 35)) (kd 'lv)))
    (main a)
     (: t (a 1) _ (pin tgt 0 t)
-       w32 (elem t ["i386" "t32a" "t16" "t32sp" "rv32" "mips"])
-       _ (elem t ["x64" "i386" "a64" "rv64" "t32a" "t16" "t32sp" "rv32" "mips"] || (say out ("abi: no target " + t + nl), quit 1))
+       w32 (elem t ["i386" "t32a" "t16" "t32sp" "rv32" "mips" "xtensa"])
+       _ (elem t ["x64" "i386" "a64" "rv64" "t32a" "t16" "t32sp" "rv32" "mips" "xtensa"] || (say out ("abi: no target " + t + nl), quit 1))
        _ (w32 ? (pin wid "l" 8, pin wid "ul" 8) 0)
        ex (map (l \ split " " l) (filter (l \ !(l 0 = 35)) (lines (slurpf (a 2)))))
        (exp w) (map (l \ l 1) (filter (l \ <l = w) ex))
@@ -236,7 +236,9 @@
        _ (write (dir + "/refuse") (join nl (map (x \ x 'nm) (filter refused? vok + oddv)) + nl))
        _ (write (dir + "/odd") (join nl (map (x \ x 'nm) (filter odd? kt)) + nl))
        (one _) (: ks (times (1 + rand 14) (_ \ pick plain)) (sig (pick plain) ks #ks))
-       (vone _) (: nn (1 + rand 8) ks (times nn (_ \ pick plain) + times (1 + rand 8) (_ \ pick (filter (x \ !(refused? x)) vok)))
+       ; esp gcc's own callee misreads the unnamed values past a named one aligned to 16 on the stack
+       named (t = "xtensa" ? (filter (x \ !(elem (x 'nm) ["al16" "al16m" "al16p" "alm" "al32"])) plain) plain)
+       (vone _) (: nn (1 + rand 8) ks (times nn (_ \ pick named) + times (1 + rand 8) (_ \ pick (filter (x \ !(refused? x)) vok)))
                    (sig (pick plain) ks nn))
        fix (catmap sweep plain + times (n * 3 // 4) one)
        va (catmap vsweep (filter (x \ !(refused? x)) vok) + times (n - n * 3 // 4) vone)

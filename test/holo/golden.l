@@ -376,7 +376,7 @@
    _ (holo-bytes 'a64 '((ld r0 sp 20000000)))
    _ (chk-eq "a64.far.sp.refused" 1 (peep fscaught 0 0))
 
-   ;; -- the text front-end (src/love/holo/text.l) assembles byte-identically --
+   ;; -- the text front-end (src/holo/text.l) assembles byte-identically --
    _ (chk-eq "text.basic" (holo-hex 'x64 '((li r0 60) (ret)))
                           (holo-hex 'x64 (asm-text "li r0, 60\nret")))
    _ (chk-eq "text.full"
@@ -942,7 +942,7 @@
          (gas-regname 'x64 "nope") (gas-regname 'a64 "x9") (gas-regname 'a64 "x0") (gas-regname 'rv64 "a7")
          (gas-regname 'rv64 "t6") (gas-regname 't32 "r5")])
 
-   ;; -- the ELF linker (src/love/holo/elf.l): a well-formed static executable --
+   ;; -- the ELF linker (src/holo/elf.l): a well-formed static executable --
    elfprog '((li r0 60) (li r6 0) (sys))
    elfres  (elf64 'x64 (a \ elfprog) '(65 66 67))
    elfimg  (peep elfres 'bytes 0)

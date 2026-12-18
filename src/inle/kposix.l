@@ -1,20 +1,8 @@
 ; src/inle/kposix.l -- the posix words a host's OS answers, answered by the kernel. kmain.c runs
-; it after the prel and module layers, so its bindings shadow the hosted ones (getenv reads envt here)
+; it after the prel and module layers; the spawn family reaches the book through seat-doors
 
 ; which kernel this is; kore's uname respells it through os-uname
 (: love-os 'inle)
-
-; the environment: pairs on envt's slot 0 under the host's names -- getenv the value or (),
-; setenv () or 'badarg (a non-string value unsets), environ "NAME=value" strings. it starts
-; from the C environment sys.c lays
-(: envt {}
-   _ (pin envt 0 (map (s \ s @ (k + "=" + v) (k . v)) (environ 0)))
-   (envget l n) (two? l ? (n = <<l ? ><l (envget >l n)))
-   (envcut l n) (two? l ? (n = <<l ? (envcut >l n) (<l . envcut >l n)))
-   (getenv n) (string? n ? (envget (envt 0) n))
-   (setenv n v) (string? n ? (envcut (envt 0) n @ c (pin envt 0 (string? v ? ((n . v) . c) c), ()))
-                   'badarg)
-   (environ u) (map (e \ <e + ("=" + >e)) (envt 0)))
 
 ; bootargv: the boot line's words, quote-aware, past the k=v words that lead it (the
 ; kernel's, as on linux: the pi's firmware puts its own ahead of cmdline.txt). cmdline stays
@@ -97,21 +85,21 @@
    (k-spawn1 argv f0 f1 f2 pg fg)
      (task-run (? (<argv = 'thunk) [<>argv] (k-prog argv)) argv f0 f1 f2 pg fg ttyfg)
    ; ..and a process's stand-in stilled ends the process too, which it holds by k-held
-   (still p sig) (: ts ((cite 'tasks 'task-named) p) r (task-still p sig)
+   (k-still p sig) (: ts ((cite 'tasks 'task-named) p) r (task-still p sig)
                     _ (r = 0 && sig != 0 ? (each ts (t \ k-held t @ k (charm? k ? (kstill k sig, pull k-held t 0) 0))) 0)
                     r)
    (k-fdw x) (task-fdw x)
-   (spawn argv) (k-spawn1 argv -1 -1 -1 -1 0)
+   (k-spawn argv) (k-spawn1 argv -1 -1 -1 -1 0)
    ; exec: this task becomes the program and never comes back
-   (exec argv) (k-prog argv @ pr
+   (k-exec argv) (k-prog argv @ pr
                  (two? pr ? (<pr >pr @ r (quit (charm? r ? r 0)))
                     (say err (<argv + ": not found"), put err 10, quit 127)))
-   (spawnio argv i o e cl pg fg) (k-spawn1 argv (k-fdw i) (k-fdw o) (k-fdw e) pg fg)
-   (spawnmap argv fdm cl pg fg) (task-map fdm (\ a b c (k-spawn1 argv a b c pg fg)))
-   (wait p) (task-wait p)
+   (k-spawnio argv i o e cl pg fg) (k-spawn1 argv (k-fdw i) (k-fdw o) (k-fdw e) pg fg)
+   (k-spawnmap argv fdm cl pg fg) (task-map fdm (\ a b c (k-spawn1 argv a b c pg fg)))
+   (k-wait p) (task-wait p)
    ; a child on a pty of its own, leading its own group; a watcher stills whichever group
    ; holds the terminal on a key's signal, and a closed master hangs up. -> (pid . master port)
-   (tether argv) (openpty 0 @ fs
+   (k-tether argv) (openpty 0 @ fs
                    (!(two? fs) ? fs
                       (: m <fs sl <>fs sg <>>fs
                          w (worn ()) sp (cite 'posix 'fdopen (cite 'posix 'dup sl))
@@ -121,8 +109,8 @@
    ; a hangup reaches the child that holds the session as well as the group in front
    (k-sigs q p) (see q @ c
                   (c < 0 ? (close q)
-                     (ttypg q @ g ((charm? g && 0 < g ? (still -g c) 0),
-                                   (c = 1 && !(g = p) ? (still -p c) 0),
+                     (ttypg q @ g ((charm? g && 0 < g ? (k-still -g c) 0),
+                                   (c = 1 && !(g = p) ? (k-still -p c) 0),
                                    k-sigs q p))))
    ; hark and herald with no fork: the capture is a scratch file worn as stdout, herald's relay
    ; a dump at the end; stderr stays on the console
@@ -138,16 +126,16 @@
            (!(port? q) ? ()
               (: z (open "/dev/null" "r")         ; the child reads nothing, as a hosted hark's
                  _ (wear [(port? z ? z (k-slot w 0)) q (k-slot w 2)])
-                 d (spawn argv)
-                 st (charm? d && 0 <= d ? (wait d) 127)
+                 d (k-spawn argv)
+                 st (charm? d && 0 <= d ? (k-wait d) 127)
                  _ (wear w)
                  _ (close q)
                  _ (port? z ? (close z) 0)
                  r (open p "r")
                  t (port? r ? (slurp r @ b (close r, b)) "")
                  (unlink p, (tee ? (puts t) 0), ((charm? st ? st 0) . t))))))
-   (hark argv) (hark1 argv 0)
-   (herald argv) (hark1 argv 1))
+   (k-hark argv) (hark1 argv 0)
+   (k-herald argv) (hark1 argv 1))
 
 ; processes: programs in memory of their own (src/inle/sys.c). the starting task stands in
 ; for one and answers its status once the kernel's pipe reads to its end; under kpump the
@@ -176,7 +164,8 @@
 
 ; a woken crew's seat-doors wrappers (main.c) read the door off the tablet: aim them here
 (? (elem 'seat-doors (names ()))
-   (: _ (pin seat-doors 0 spawn) _ (pin seat-doors 1 spawnio)
-      _ (pin seat-doors 2 spawnmap) _ (pin seat-doors 3 wait)
-      _ (pin seat-doors 4 tether) (pin seat-doors 5 still))
+   (: _ (pin seat-doors 0 k-spawn) _ (pin seat-doors 1 k-spawnio)
+      _ (pin seat-doors 2 k-spawnmap) _ (pin seat-doors 3 k-wait)
+      _ (pin seat-doors 4 k-tether) _ (pin seat-doors 5 k-still)
+      _ (pin seat-doors 6 k-hark) _ (pin seat-doors 7 k-herald) (pin seat-doors 8 k-exec))
    0)

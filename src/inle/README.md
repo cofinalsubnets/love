@@ -1,14 +1,14 @@
 # inle -- love in kernel mode
 
-src/love/ is everything over one interface, moonlibc's `__love_sys`; a platform answers
+src/ is everything over one interface, moonlibc's `__love_sys`; a platform answers
 it from one side. In user mode another kernel answers -- linux and the BSDs by trap,
-the Playdate SDK for src/love/playdate/. In kernel mode we answer: that is inle, the
+the Playdate SDK for src/inle/playdate/. In kernel mode we answer: that is inle, the
 kernel (`kmain.c`, the syscall table `sys.c`, its drivers) and its machines. The
 bare boards below are reduced kernels; the boards too small for love, which run
 only mooncc's battery, are test/boards/. Every device target is self-contained (own
 Makefile, `R := ../../..` back to the repo root); the qemu boot gates live in
 test/test.mk and ride `make test_slow`. A seat's own vocabulary comes in through
-`defn` -- a board's console -- so src/love/ never learns a device's name.
+`defn` -- a board's console -- so src/ never learns a device's name.
 
 ## the kernel
 
@@ -27,7 +27,7 @@ silicon; this is where the thumb backends verify.
 
 ## the playdate
 
-A user-mode program -- the SDK answers, not us -- so it lives at src/love/playdate/.
+A user-mode program -- the SDK answers, not us -- so it lives at src/inle/playdate/.
 Its image still bakes here, on mps2's baker (`make -C src/inle/mps2 imgpds`).
 
 ## teensy41/

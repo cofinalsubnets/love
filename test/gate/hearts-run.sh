@@ -14,7 +14,7 @@ mkdir -p out
 LOVE_NO_IMAGE=1 $bake ./love bake -o out/love -l cat.l > out/bake.log 2>&1 || { tail -5 out/bake.log >&2; die "the bake"; }
 $tool mooncc -t a64 -c src/inle/uefi/loader.c -o out/loader.o >&2 || die "mooncc on loader.c"
 { echo "(borrow 'holo)"; cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-    src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l src/love/holo/pe.l src/inle/uefi/mkefi.l
+    src/holo/elf.l src/holo/obj.l src/holo/link.l src/holo/pe.l src/inle/uefi/mkefi.l
   echo '(mkboot "out/BOOTAA64.EFI" "a64" (list "out/loader.o"))'; } | $tool > out/efi.log 2>&1 \
   || { tail -5 out/efi.log >&2; die "mkefi"; }
 $tool -l src/apps/sqfs.l -l src/apps/ext4.l src/apps/hearts/image.l out out/love Image out/BOOTAA64.EFI love.elf "$stamp" >&2 \

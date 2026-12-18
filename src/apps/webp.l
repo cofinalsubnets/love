@@ -1,4 +1,4 @@
-; src/apps/webp.l -- webp decoding, over src/love/picture/webp.c's nif (webp-pixels s).
+; src/apps/webp.l -- webp decoding, over src/picture/webp.c's nif (webp-pixels s).
 ; `(borrow 'webp)`, then:
 ;
 ;   (webp-encode w h rgba) -> a lossless webp of the rgba, from webp.c | ()
