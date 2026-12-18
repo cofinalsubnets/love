@@ -351,8 +351,7 @@ static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintp
 static char const k_self[] = "/proc/self/exe";
 
 // a path to a program runs as itself; anything else, a bare word above all, is love's,
-// woken from /proc/image (the door's, else the kernel's own), else from the one kstart.l baked, else bare. the prime's
-// own verbs, bake and wake, are always bare
+// woken from /proc/image (kfs.c's), else bare. the prime's own verbs, bake and wake, are always bare
 static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t an,
                       char const *ev, uintptr_t en) {
   bool self = !strcmp(f, k_self);
@@ -362,18 +361,16 @@ static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t
     long r = k_proc_start(p->pid, av, an, ev, en, code, cn);
     kfree(code);
     return r; }
-  static char const wake[] = "love\0wake\0/proc/image", baked[] = "love\0wake\0/tmp/.love.img";
+  static char const wake[] = "love\0wake\0/proc/image";
   struct k_st st;
   bool bare = !strcmp(f, "bake") || !strcmp(f, "wake"),
-       door = !bare && !k_fs_stat("/proc/image", 11, &st, true),
-       own = !bare && !door && !k_fs_stat(baked + 10, sizeof baked - 11, &st, true);
-  char const *wk = own ? baked : wake;
+       img = !bare && !k_fs_stat(wake + 10, sizeof wake - 11, &st, true);
   uintptr_t a0 = an ? strlen(av) + 1 : 0,
-            pn = door ? sizeof wake : own ? sizeof baked : 5,
+            pn = img ? sizeof wake : 5,
             fw = self ? 0 : fn + 1, n = pn + fw + an - a0;
   char *b = k_grab(n);
   if (!b) return -ENOMEM;
-  memcpy(b, wk, pn), memcpy(b + pn, f, fw), memcpy(b + pn + fw, av + a0, an - a0);
+  memcpy(b, wake, pn), memcpy(b + pn, f, fw), memcpy(b + pn + fw, av + a0, an - a0);
   long r = k_proc_start(p->pid, b, n, ev, en, NULL, 0);
   k_drop(b);
   return r; }
