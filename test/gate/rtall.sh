@@ -14,9 +14,6 @@ m=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 d=$(mkdir -p "$ho/rtall" && cd "$ho/rtall" && pwd)
 name=test_rtall
 
-names=$(hdrnames)
-nref=$(printf '%s\n' $names | grep -c .)
-hdrdecls $names > "$d/decls.c"
 
 w=$d/w
 rm -rf "$w"
@@ -32,8 +29,13 @@ bare="t16 t32 t32sp xtensa"
 n=0 nc=0
 for t in $hosted $bare; do
   case " $bare " in *" $t "*) org="-Ttext 0x10000" ;; *) org= ;; esac
+  # what the headers declare on t, from the tree's own headers
+  hdrnames "$t" "$d/names.$t"
+  names=$(cat "$d/names.$t")
+  nref=$(printf '%s\n' $names | grep -c .)
+  hdrdecls $names > "$d/decls.$t.c"
   # shellcheck disable=SC2086
-  (cd "$w" && LOVE_NO_IMAGE= "$m" mooncc -t "$t" $org -o "$d/decls.$t" "$d/decls.c") > "$d/$t.build" 2>&1 || {
+  (cd "$w" && LOVE_NO_IMAGE= "$m" mooncc -t "$t" $org -o "$d/decls.$t" "$d/decls.$t.c") > "$d/$t.build" 2>&1 || {
     grep -i "undef" "$d/$t.build" >&2 || cat "$d/$t.build" >&2
     fail "$t: $nref names declared, at least one does not link"; }
   case " $carried " in
@@ -44,4 +46,4 @@ for t in $hosted $bare; do
 done
 rm -rf "$w"
 
-echo "test_rtall: all $nref names moonlibc's headers declare link on $n isas ($hosted, bare $bare), $nc from the carried archives alone ($carried)"
+echo "test_rtall: every name moonlibc's headers declare on an isa ($nref on $t, the last) links on $n isas ($hosted, bare $bare), $nc from the carried archives alone ($carried)"

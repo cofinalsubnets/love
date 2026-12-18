@@ -742,9 +742,9 @@
                    pin g 'slots ([off n] . g 'slots),
                    off))
    ; ..one aligned for a type that asks more than the word: the frame base holds 16 (8 under
-   ; AAPCS32, -mstack-alignment=8 and i386, whose ebp sits 8 past the boundary; 4 under i386's =4),
+   ; AAPCS32, o32, -mstack-alignment=8 and i386, whose ebp sits 8 past the boundary; 4 under i386's =4),
    ; so a cell's offset rounds to the ask up to that; past it no fixed offset can
-   (fbal g) (? (sa4? g) 4 (aa32? g || ia32? g || x86k? g 'sa8) 8 16)
+   (fbal g) (? (sa4? g) 4 (aa32? g || mp? g || ia32? g || x86k? g 'sa8) 8 16)
    (naslot g n a)
     (: fb (fbal g) a2 (min a fb)
        (a2 <= 8 ? (nslot g n)
