@@ -408,7 +408,7 @@ fcfold1:1 18
 fcfold1:1+1 17
 fcfold:1+2 16
 fdead?:1+2 15
-feed:1+1 15
+feed:1+1 14
 filedef:1+11 10
 fill:5+3 12
 find-main:1+2 10
@@ -873,8 +873,8 @@ low?:1+5 10
 low?:1+6 16
 low?:1+7 10
 low?:1+8 16
-lower-via:1 15
-lower-with:1 15
+lower-via:1 14
+lower-with:1 14
 lowlane?:1 11
 loz:1 11
 lt?:1 10
