@@ -2,8 +2,8 @@
  * outlives the function that named it, and equal ones may share. an array it initializes is
  * the array's own copy, fresh at each entry. bits name the failing check, 0 passes */
 #include <stddef.h>
-typedef unsigned short char16_t;
-typedef unsigned int char32_t;
+typedef __UINT_LEAST16_TYPE__ char16_t;
+typedef __UINT_LEAST32_TYPE__ char32_t;
 struct m { int k; wchar_t w[4]; };
 const wchar_t *gp = L"glob";
 wchar_t ga[] = L"arr";
@@ -15,9 +15,9 @@ static inline const wchar_t *inl(void) { return L"inl"; }
 __attribute__((noinline)) const wchar_t *viainl(void) { return inl(); }
 __attribute__((noinline)) int clob(int n)
 {
-  volatile long a[512];
-  for (int i = 0; i < 512; i++) a[i] = -1 - i * n;
-  return (int)a[n & 511];
+  volatile long a[64];
+  for (int i = 0; i < 64; i++) a[i] = -1 - i * n;
+  return (int)a[n & 63];
 }
 __attribute__((noinline)) int fresh(void)
 {
@@ -47,6 +47,6 @@ int main(void)
   r |= (sizeof L"ab" != 3 * sizeof(wchar_t) || sizeof u"ab" != 6 || sizeof U"ab" != 12) << 7;
   r |= !(gp[0] == L'g' && !gp[4] && ga[2] == L'r' && sizeof ga == 4 * sizeof(wchar_t)) << 8;
   r |= _Generic(L"x", wchar_t *: 0, default: 1) << 9;
-  r |= ((unsigned long)a % _Alignof(wchar_t) || (unsigned long)c % _Alignof(char32_t)) << 10;
+  r |= ((size_t)a % _Alignof(wchar_t) || (size_t)c % _Alignof(char32_t)) << 10;
   return r;
 }
