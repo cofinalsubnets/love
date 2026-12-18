@@ -2,7 +2,7 @@
 # test/gate/abi.sh -- calls between mooncc and gcc, clang on x64, i386, a64, rv64, t32a, t16, t32sp, rv32, mips or xtensa,
 # both ways, by test/cc/abi/gen.l. on the first four the peers link by theirs (glibc) and one set by ours (moonlibc); the
 # rest have no glibc here, so every pairing links by ours, the peers' objects alone theirs, and mips has no gcc.
-# mips's peers lay no small data (-G0): our link sets no gp. t16 and t32sp are bare: their objects link into a t32a binary, report.c and the runtime t32a's (rf), crossing
+# mips's peers lay no small data (-G0): our link sets no gp; i386's and mips's are no pic: it lays no got. arm's gcc takes _Float16 by -mfp16-format=ieee. t16 and t32sp are bare: their objects link into a t32a binary, report.c and the runtime t32a's (rf), crossing
 # only by integers, under qemu-arm; their enums are the bare EABI's short ones, clang told so.
 # xtensa has no clang: esp gcc (the esp32s2's, soft float as qemu's dc233c) is its judge, every link ours and bare, by bare.c.
 # objects call f*, ck and keep only.
@@ -22,12 +22,12 @@ xg=$HOME/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/
 [ -x "$xg" ] || xg=xtensa-esp32s2-elf-gcc
 case $t in
   x64) name=test_abi gcc=gcc clang=$cl ld="gcc -no-pie" nm=nm tf= run= ;;
-  i386) name=test_abi_i386 gcc="gcc -m32" clang="$cl -m32" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" run= ;;
+  i386) name=test_abi_i386 gcc="gcc -m32 -fno-pic" clang="$cl -m32 -fno-pic" ld="gcc -m32 -no-pie" nm=nm tf="-t i386" run= ;;
   a64) name=test_abi_a64 gcc=aarch64-linux-gnu-gcc clang="$cl --target=aarch64-linux-gnu" ld="aarch64-linux-gnu-gcc -static" nm=aarch64-linux-gnu-nm tf="-t a64" run= ;;
   rv64) name=test_abi_rv64 gcc=riscv64-linux-gnu-gcc clang="$cl --target=riscv64-linux-gnu --sysroot=/usr/riscv64-linux-gnu" ld="riscv64-linux-gnu-gcc -no-pie" nm=riscv64-linux-gnu-nm tf="-t rv64" run="qemu-riscv64 -L /usr/riscv64-linux-gnu" ;;
-  t32a) name=test_abi_t32 gcc="arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -fno-short-enums" clang="$cl --target=armv7a-linux-gnueabihf -mthumb -mfpu=vfpv3-d16" ld=ours nm=llvm-nm tf="-t t32a" run=qemu-arm ;;
-  t16) name=test_abi_t16 gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m0 -mfloat-abi=soft" clang="$cl --target=thumbv6m-none-eabi -mfloat-abi=soft -fshort-enums" ld=ours nm=llvm-nm tf="-t t16" rf="-t t32a" run=qemu-arm ;;
-  t32sp) name=test_abi_t32sp gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard" clang="$cl --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -fshort-enums" ld=ours nm=llvm-nm tf="-t t32sp" rf="-t t32a" run=qemu-arm ;;
+  t32a) name=test_abi_t32 gcc="arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -fno-short-enums -mfp16-format=ieee" clang="$cl --target=armv7a-linux-gnueabihf -mthumb -mfpu=vfpv3-d16" ld=ours nm=llvm-nm tf="-t t32a" run=qemu-arm ;;
+  t16) name=test_abi_t16 gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m0 -mfloat-abi=soft -mfp16-format=ieee" clang="$cl --target=thumbv6m-none-eabi -mfloat-abi=soft -fshort-enums" ld=ours nm=llvm-nm tf="-t t16" rf="-t t32a" run=qemu-arm ;;
+  t32sp) name=test_abi_t32sp gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mfp16-format=ieee" clang="$cl --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -fshort-enums" ld=ours nm=llvm-nm tf="-t t32sp" rf="-t t32a" run=qemu-arm ;;
   rv32) name=test_abi_rv32 gcc="riscv64-linux-gnu-gcc -march=rv32imac -mabi=ilp32" clang="$cl --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" ld=ours nm=llvm-nm tf="-t rv32" run=qemu-riscv32 ;;
   xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-$xg} -mabi=call0 -mtext-section-literals" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
   mips) name=test_abi_mips gcc= clang="$cl --target=mips-linux-gnu -mips32r2 -msoft-float -mno-abicalls -fno-pic -G0" ld=ours nm=llvm-nm tf="-t mips" run="qemu-mips -cpu 24Kc" ;;
@@ -75,9 +75,9 @@ fi
 pc() { [ $1 = gcc ] && echo "$gcc" || echo "$clang"; }
 peer() { `pc $1` $fl -c "$2.c" -o "$2.$1.o" || die "$1 $2"; }
 moon() { "$m" mooncc $tf -c "$1.c" -o "$1.moon.o" 2> "$1.err"; }
-# what an object leaves undefined, beyond the calls it is for, a binary128 long double's helpers
-# and mooncc's word on floats past the named arguments
-calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset|__moon_(no)?fp)$' | /usr/bin/grep -vE '^__[a-z]+tf[a-z0-9]*$'; }
+# what an object leaves undefined, beyond the calls it is for, a binary128 long double's helpers,
+# binary16's conversions and mooncc's word on floats past the named arguments
+calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset|__moon_(no)?fp)$' | /usr/bin/grep -vE '^__([a-z]+tf[a-z0-9]*|extendhfsf2|trunc[sdxt]fhf2|aeabi_[fdh]2[fh])$'; }
 cnt() { /usr/bin/grep -c '^static void t' "$d/$1-caller.c"; }
 # bin NAME LINK..: a binary for the batch. pair GROUP CALLER CALLEE: one group's calls, NAME GROUP.CALLER.CALLEE
 jobs=
@@ -113,23 +113,26 @@ for g in fix va; do
   done
   for p in $ps; do for w in "moon $p" "$p moon" "$p $p" "moon moon"; do pair $g $w; done; done
   [ "$ps" != "gcc clang" ] || pair $g gcc clang
-  # the same set by our linker and libc: a64's and rv64's binary128 helpers are moonlibc's, elsewhere gcc's runtime
+  # the same set by our linker and libc: a64's and rv64's binary128 helpers are moonlibc's, and i386's
+  # binary16 ones (libgcc's are pic, and ours lays no got), elsewhere gcc's runtime
   [ -n "$ours" ] && continue
-  rt=`$gcc -print-libgcc-file-name`; case $t in a64|rv64) rt= ;; esac
+  rt=`$gcc -print-libgcc-file-name`; case $t in a64|rv64|i386) rt= ;; esac
   ( cd "$d" && "$m" mooncc -rt "$rtd" $tf "-DRUN=run_$g" "-DNCK=$((2*`cnt $g`))" report.c $g-caller.moon.o $g-callee.gcc.o $rt -o b/$g.ours ) || die "our link of $g"
   jobs="$jobs $g.ours"
 done
 
-# x64's ms_abi group with clang alone: gcc misreads a by-reference aggregate from an ms va_list,
-# and answers a long double, or an aggregate holding one, by a pointer where clang uses st(0)
-if [ $t = x64 ]; then
+# a group with clang alone: x64's ms_abi, where gcc misreads a by-reference aggregate from an ms
+# va_list and answers a long double, or an aggregate holding one, by a pointer where clang uses
+# st(0); arm's _Float16, which gcc lays a struct of wrong against itself
+solo=; case $t in x64) solo=ms ;; t32a|t16|t32sp) solo=hf ;; esac
+if [ -n "$solo" ]; then
   for s in caller callee; do
-    f=$d/ms-$s
+    f=$d/$solo-$s
     moon $f || { cat $f.err; die "mooncc $f"; }
     peer clang $f
     c=`calls $f.moon.o`; [ -z "$c" ] || die "$f calls $c"
   done
-  for w in "moon clang" "clang moon" "clang clang" "moon moon"; do pair ms $w; done
+  for w in "moon clang" "clang moon" "clang clang" "moon moon"; do pair $solo $w; done
 fi
 
 # what a signature cannot see: saved registers, alignment, al, va_list handed over, callbacks, setjmp
@@ -211,11 +214,11 @@ for g in fix va; do
   [ "$ps" != "gcc clang" ] || ok $g.gcc.clang || die "control: gcc and clang differ on $g"
   [ -n "$ours" ] || ok $g.ours || { bad=1; echo "FAIL $name: $g by our linker"; said $g.ours; }
 done
-if [ $t = x64 ]; then
-  ok ms.clang.clang || die "control: clang with itself on ms"
+if [ -n "$solo" ]; then
+  ok $solo.clang.clang || die "control: clang with itself on $solo"
   for w in "moon clang" "clang moon" "moon moon"; do
-    j=ms.`echo $w | tr ' ' .`
-    ok $j || { bad=1; echo "FAIL $name: ms, caller and callee $w"; said $j; }
+    j=$solo.`echo $w | tr ' ' .`
+    ok $j || { bad=1; echo "FAIL $name: $solo, caller and callee $w"; said $j; }
   done
 fi
 [ -z "$seams" ] || for p in $ps; do
@@ -229,6 +232,6 @@ paste -d'|' $d/res/lay.moon.out $d/res/lay.$ref.out | awk -F'|' '$2 != $4 {print
 sort $d/seen > $d/seen.s
 /usr/bin/grep -v '^#' $src/$t.expect | sort > $d/want.s
 diff $d/want.s $d/seen.s || { echo "FAIL $name: < $t.expect, > seen"; bad=1; }
-ms=; [ $t = x64 ] && ms=", `cnt ms` ms_abi"
+ms=; [ -n "$solo" ] && ms=", `cnt $solo` $solo"; [ $t = x64 ] && ms=", `cnt ms` ms_abi"
 [ $bad = 0 ] && echo "ok $name: `cnt fix` fixed and `cnt va` variadic signatures$ms right both ways, `wc -l < $d/want.s` known differences as listed"
 exit $bad

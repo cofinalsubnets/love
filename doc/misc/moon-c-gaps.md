@@ -48,6 +48,7 @@ What stands between here and freestanding C11:
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
 | `<complex.h>`'s long double functions | `cabsl`..`catanhl` are declared only where long double is double: the t32 family, t16, mips and xtensa. `_Complex long double` itself, its arithmetic and `CMPLXL` are there everywhere but avr, held to clang by test_abi* and 455 |
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses (below) |
+| `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `CMPLX` in a static initializer | `static double _Complex z = CMPLX(1.0, 2.0);` — `cannot lay the initializer of 'z'`. `<complex.h>` builds it through a union compound literal, so an infinite or nan part stays itself; with no `__builtin_complex` it is not a constant expression, which C11 asks of it |
 | a `_Generic` no association takes | `_Generic(1.0L, float: 1, double: 2)` — `parse error near )`, a refusal that does not say why |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |

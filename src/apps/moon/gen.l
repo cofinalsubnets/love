@@ -47,7 +47,7 @@
    vshops '(shlv shrv sarv rorv rorv4)              ; x64: count in r1
    qfile '(r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12)   ; the gp file a 32-bit pair move walks
    unops '(neg not sx1 sx2 sx4 zx1 zx2 zx4)         ; one-register rewrites
-   xmmops '(addsd subsd mulsd divsd minsd maxsd movsd movapd ucomisd cvtss2sd cvtsd2ss
+   xmmops '(addsd subsd mulsd divsd minsd maxsd movsd movapd ucomisd cvtss2sd cvtsd2ss cvth2ss cvtss2h cvth2sd cvtsd2h
             addss subss mulss divss minss maxss ucomiss movss negss)   ; no gp effect
    ; the gen state g: 'n the label counter, 'off the frame high-water, 'brk/'cnt loop label stacks,
    ; 'glob name -> (label ty init), 'globs the emission order, 'strs ((label . text)..);
@@ -387,7 +387,7 @@
           (? !(two? se) ()
              (16 < <>se) ()
              ; AAPCS64: an aggregate not of one float base rides gp registers alone
-             ((a64? g || aa32? g) && !(flo? (hfab g ty))) (<>se <= 8 ? '(int) '(int int))
+             ((a64? g || aa32? g) && !(hfab g ty @ b (flo? b && <>se <= 4 * tsz g b))) (<>se <= 8 ? '(int) '(int int))
              (: cls {}
                 (mark o c) (: i (o >> 3) old (cls i)
                               (pin cls i (old = 'int || c = 'int ? 'int 'sse)))
@@ -408,7 +408,7 @@
                  cls 'mem ? ()
                    ; an eightbyte past the last field is padding, NO_CLASS, and takes no register
                    (<>se <= 8 || x64? g && !(cls 1) ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
-   ; the HFA base: the one float type of every scalar leaf, else (). AAPCS-VFP aligns a candidate
+   ; the HFA base: the one float type of every scalar leaf, else (); AAPCS32's halves none. AAPCS-VFP aligns a candidate
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
     (: (walk mty acc)
@@ -423,7 +423,7 @@
        (!(stru? ty) ? ()
           (peep (g 'stag) <>ty 0 @ se
              (two? se ?
-                (fields <se () @ r (r @ 'no () r))))))
+                (fields <se () @ r (r @ 'no () 'half (aa32? g ? () r) r))))))
    (acls2 g ty ca cb) (aclass g ty @ (^ca ^cb) 1)
    (ipair? g ty) (acls2 g ty 'int 'int)      ; both INT: rax:rdx (return/result lanes)
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
@@ -561,7 +561,7 @@
    ints9 '(char schar cchar uchar short ushort int uint long ulong llong ullong)
    ; the double lane: a 'double value lives in f0 as a 64-bit double; a float slot is 4 bytes,
    ; so a load widens and a store narrows (fldf/fstf)
-   (flo? ty) (ty = 'double || ty = 'float)
+   (flo? ty) (ty = 'double || ty = 'float || ty = 'half)
    ; a subnormal has no implicit 1 and one fixed exponent, so it takes its own lane; a float
    ; constant must round to its 24 bits (truncation leaves 0.1f a ulp light)
    (mul2 x k) (k <= 1000 ? (x * k 2.0) (mul2 (x * 1000 2.0) (k - 1000)))   ; x * 2^k, split so 2^1074 never needs a double
@@ -584,6 +584,12 @@
        (x + x = x) (x < 0.0 ? -4503599627370496 9218868437227405312)   ; +-inf (1e999 reads as one)
        (fenc (x < 0.0 ? (0.0 - x) x) 1023 52 @ m
           (x < 0.0 ? (m - 9223372036854775808) m)))
+   (fbits16 x)                                      ; double -> its binary16 bits, rounded once (a _Float16 image)
+    (? (x = 0.0) (1.0 / x < 0.0 ? 32768 0)
+       !(x = x) 32256
+       (x + x = x) (x < 0.0 ? 64512 31744)
+       (: ax (x < 0.0 ? (0.0 - x) x)
+          ((x < 0.0) * 32768 + (ax < 16 2.0 ? (fenc ax 15 10) 31744))))
    (fbits32 x)                                      ; double -> its IEEE-754 single (u32) bits (a `float` image)
     (? (x = 0.0) (1.0 / x < 0.0 ? 2147483648 0)
        !(x = x) 2143289344
@@ -2912,7 +2918,8 @@
    (uwid tm e) (icty tm e @ 'uint 32 'ulong (8 * tmlong tm) 'ullong 64 ())
    (fim g ty v) ((mp? g ? rev 1) (fim0 (dsgl? g && ty = 'double ? 'float ty) v))   ; a float value's IEEE image as ty, in the target's byte order
    (fim0 ty v)                                      ; ..little-endian: 4 single bytes | 8 double bytes
-    (? (nan? v) (: neg (v = '-nan) (ty = 'float ? (les 4 (neg ? 4290772992 2143289344)) (les 8 (neg ? -2251799813685248 9221120237041090560))))
+    (? (nan? v) (: neg (v = '-nan) (ty @ 'half (les 2 (neg ? 65024 32256)) 'float (les 4 (neg ? 4290772992 2143289344)) _ (les 8 (neg ? -2251799813685248 9221120237041090560))))
+       (ty = 'half) (les 2 (fbits16 v))
        (ty = 'float) (les 4 (fbits32 v))
        (les 8 (fbits v)))
    ; sizeof a file-scope object in an initializer, its own too: parse types the name only once

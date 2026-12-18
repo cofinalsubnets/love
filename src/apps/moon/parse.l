@@ -76,7 +76,7 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16)
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
@@ -86,6 +86,7 @@
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
        (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
+       (elem '_Float16 specs) (ps 'tgt = 'avr ? (clblame "_Float16 on avr") 'half)   ; binary16: stored as itself, its arithmetic a float's
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
           ll (psll? ps && (: (n2 l k) (atom? l ? k (n2 >l (<l = 'long ? (k + 1) k)))
@@ -185,8 +186,9 @@
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
        w (m @ ("QI" || "byte") 1 "HI" 2 "SI" 4 "DI" 8 "TI" 16 ("word" || "pointer") (psword ps) 0)
-       (? (m = "SF" && elem ty '(float double ldouble)) 'float
-          (m = "DF" && elem ty '(float double ldouble)) 'double
+       (? (m = "HF" && elem ty '(half float double ldouble) && ps 'tgt != 'avr) 'half
+          (m = "SF" && elem ty '(half float double ldouble)) 'float
+          (m = "DF" && elem ty '(half float double ldouble)) 'double
           (w < 1) "__attribute__((mode(\(m)))) is not carried out"
           !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
            "__attribute__((mode(\(m)))) on a non-integer type is not carried out"
@@ -3134,7 +3136,7 @@
                   ; each register slot into the caller's shadow, a named float's from its xmm: the
                   ; args one array of words above the return address, 192 past the saves
                   (sp j) (: t (0 <= j - h < #pt ? (qbare (pt (j - h))))
-                            (elem t '(float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
+                            (elem t '(half float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
                                "\tmov %\(["rcx" "rdx" "r8" "r9"] j),\(8 + 8 * j)(%rsp)\n"))
                   ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
                                 (cats (map sp ^4))
