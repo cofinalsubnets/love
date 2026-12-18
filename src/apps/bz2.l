@@ -1,4 +1,4 @@
-; src/apps/bz2.l -- bzip2 over src/love/compress/bz2.c, which holds the whole stream (blocks
+; src/apps/bz2.l -- bzip2 over src/compress/bz2.c, which holds the whole stream (blocks
 ; lie on bit boundaries). `(borrow 'bz2)`, then:
 ;   (bz2-pack s level)  -> the .bz2 bytes of s, level 1..9 the block in 100k
 ;   (bz2-wr level w)    -> f | (): (f s) codes s, laid through w -> 1 | (); (f ()) ends -> [in out] | ()

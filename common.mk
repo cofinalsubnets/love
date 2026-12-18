@@ -86,10 +86,10 @@ override HCC := $(filter-out 0,$(HCC))
 
 # tco: 1 = the tail-threaded VM (aps tail-jump, never return -- `make vmret` verifies it per
 # binary), 0 = the trampoline loop. the host runs $(tco); the kernel lane and the wasm seat take
-# src/love/love.h's own default of 1, wasm's return_call being worth 1.31x. love0 takes its own
+# src/love.h's own default of 1, wasm's return_call being worth 1.31x. love0 takes its own
 # cc's answer (l0tco). PINNED to 0 on love0's twins (out/00 and out/gcs0, the trampoline's
 # coverage) and the two seats with no sibcall, mps2's t16 face and the playdate simulator.
-# prof=1: the sampler's love (src/love/prof.c: LOVE_PROF=FILE), a tco=0 love whose ev names each
+# prof=1: the sampler's love (src/prof.c: LOVE_PROF=FILE), a tco=0 love whose ev names each
 # thread it writes, in a tree of its own. LvProf reaches no other build
 override prof := $(filter 1,$(prof))
 hprof := $(if $(prof),-D LvProf=1,)
@@ -114,40 +114,46 @@ uuvc_d = $R/out$(hsuf)/uu
 uuvc = $(addprefix $(uuvc_d)/,$(uuvc_n))
 t = $R/test/00-init.l $R/test/spec.l $R/test/uu.l $(foreach n,$(filter-out 00-init.l spec.l glaze-x86.l glaze-hook.l glaze-tail.l glaze-yield.l glaze-group.l glaze-saveboot.l uu.l,$(sort $(notdir $(wildcard $R/test/*.l)) $(uuvc_n))),$(if $(filter $n,$(uuvc_n)),$(uuvc_d)/$n,$R/test/$n))
 
-# the runtime's own headers, and src/love/ is the roster: kernel mode's k.h and the per-ISA
-# asmops sit under src/inle/, so a touch on one of those rebuilds no love object.
-love_h = $(wildcard $S/love/*.h)
+# the runtime's own headers, src/ the roster, and inle's API headers: kernel mode's k.h and
+# the per-ISA asmops sit beside them unnamed, so a touch on one of those rebuilds no love object.
+love_h = $(wildcard $S/*.h) $(inle_h) $S/audio/hornring.h
 # the core rides its own math floor, no libm anywhere; love.c broke into TUs so the biggest is
 # not the whole build's critical path. a LINK ORDER, so it stays named where the other sets
 # glob -- $(wildcard) answers readdir order.
-love_tu = love.c gc.c ev.c task.c io.c tablet.c snap.c num.c arr.c thread.c
-# ..and snap.c reaches the codecs unconditionally to pack an image's segments, so a seat
+love_tu = love.c gc.c ev.c io.c tablet.c image.c big.c num.c
+# ..and image.c reaches the codecs unconditionally to pack an image's segments, so a seat
 # that links the runtime links them: the libraries the core itself calls.
 love_codec = compress/gz.c compress/zstd.c
 # the nif libraries, a folder a kind
-love_libs = compress audio picture crypto archive lore
+love_libs = compress audio picture crypto archive
+# inle's API over a host kernel, the bodies a kernel's doors replace: named, since src/inle/
+# holds the kernel's own beside them. bare.c, a board's, a link names for itself
+inle_c = $(patsubst %,$S/inle/%.c,fd load lvfs posix screen)
+inle_h = $S/inle/fdrow.h $S/inle/lvfs.h
+# an app's own C, beside its love code and named here: lore's glhelp.c is a process apart
+app_c = $(patsubst %,$S/apps/lore/%.c,air lamp poly raster swatch tumble ways) $S/apps/kore/lexyacc.c
 core_tu = $(love_tu) $(love_codec)
-love_tu_c = $(patsubst %,$S/love/%,$(core_tu))
+love_tu_c = $(patsubst %,$S/%,$(core_tu))
 love_c = $(love_tu_c) $S/apps/moon/lib/moonlibc/math/lm.c $S/apps/moon/lib/moonlibc/ctype/ucd.c
 # the per-ISA set ONE machine's build takes; the directory is the roster, empty on an arch with
 # no seat, which is what the rebuild gates read to skip their kernel half.
 hosta_c = $(wildcard $S/inle/$(hosta)/*.c)
-# ..and the surface over the interface: src/love/ less the core, the board seat (bare.c, nohorn.c),
-# and noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
+# ..and the surface over the interface: src/ less the core, the board seat (inle/bare.c, audio/nohorn.c),
+# and archive/noblob.c, which a LINK names for itself, plus the nif libraries in its folders. user and kernel
 # mode both take it -- moonlibc's __love_sys is the one door under it, whoever answers. drop a
-# src/love/<app>.c in and its nifs register with no rule edit.
-host_c = $(filter-out $(addprefix $S/love/,$(love_tu) bare.c nohorn.c noblob.c main0.c),$(wildcard $S/love/*.c)) \
-         $(filter-out $(addprefix $S/love/,$(love_codec)),$(wildcard $(patsubst %,$S/love/%/*.c,$(love_libs))))
-# the tree cuts at moonlibc's interface: src/love/ is everything over it, where another kernel
+# src/<lib>.c in and its nifs register with no rule edit; an app's C is named in app_c.
+host_c = $(filter-out $(addprefix $S/,$(love_tu) main0.c),$(wildcard $S/*.c)) $S/quay/nif.c $(inle_c) $(app_c) \
+         $(filter-out $(addprefix $S/,$(love_codec) audio/nohorn.c archive/noblob.c),$(wildcard $(patsubst %,$S/%/*.c,$(love_libs))))
+# the tree cuts at moonlibc's interface: src/ is everything over it, where another kernel
 # answers, and src/inle/ kernel mode, where we do. quay draws into a buffer and names no device,
 # so it is over the door. paint.c (32bpp) and nif.c (the love door) are per-platform -- a 1-bit
-# device wants neither, the host unity-includes nif.c -- so a platform that wants one NAMES it
+# device wants neither, host_c names nif.c, which unity-includes the rest -- so a platform that wants one NAMES it
 # rather than taking it here.
-f_c = $(filter-out %/paint.c %/nif.c,$(wildcard $S/love/quay/*.c))
+f_c = $(filter-out %/paint.c %/nif.c,$(wildcard $S/quay/*.c))
 # inle's libc is moonlibc's, named member by member; os.c is the map every syscall reaches it
 # through, and a negative __love_osv (written at kmain) takes the __love_inle arm, src/inle/sys.c
 # answering the canonical numbers in C. mooncc builds the kernel, so it builds the kernel's
-# libc too -- no second copy to drift. this is src/love/posix.c's closure plus the members love.c's
+# libc too -- no second copy to drift. this is src/inle/posix.c's closure plus the members love.c's
 # hosted compile reaches (the mmap family behind the W^X arena's runtime branch, refused
 # -ENOSYS on metal). core.c stays OUT: malloc, the process entry and the std streams are all
 # the kernel's, and src/inle/sys.c answers its four seat symbols instead (environ, stdout/stderr,
@@ -195,7 +201,7 @@ cflags = -std=$(cstd) -g -O2 -pipe $(EXTRA_CFLAGS) \
 cflags += -fcf-protection=none
 # the debug info names the tree as ., so love0's bytes do not hang on where it was checked out
 cflags += -fdebug-prefix-map=$(abspath $(R))=.
-# a strict -std sets __STRICT_ANSI__ and glibc then hides its POSIX half, which src/love/main.c
+# a strict -std sets __STRICT_ANSI__ and glibc then hides its POSIX half, which src/main.c
 # owes clock_gettime and kill to, so the level is asked for by name. but it is GLIBC'S ask: a
 # BSD header defaults to its whole surface and reads this as a NARROWING -- freebsd drops
 # __BSD_VISIBLE the moment it is defined, taking MSG_DONTWAIT, SOCK_CLOEXEC and the pty
@@ -203,5 +209,5 @@ cflags += -fdebug-prefix-map=$(abspath $(R))=.
 ifeq ($(filter FreeBSD NetBSD,$(shell uname -s)),)
 cflags += -D_POSIX_C_SOURCE=200809L
 endif
-# the data-sentinel tiling, laid by the Makefile from mx.l, that src/love/love.h's love_typ reads (src/love/love.c's DSENT), on every ld/lld link.
+# the data-sentinel tiling, laid by the Makefile from mx.l, that src/love.h's love_typ reads (src/love.c's DSENT), on every ld/lld link.
 data_ld = -Wl,-T,$(R)/out/lib/love_data.ld

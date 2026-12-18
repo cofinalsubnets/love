@@ -1,4 +1,4 @@
-; test/host/mp3.l -- src/love/audio/mp3.c's nifs and src/apps/mp3.l: a small stream and its
+; test/host/mp3.l -- src/audio/mp3.c's nifs and src/apps/mp3.l: a small stream and its
 ; flips, the 11172-4/13818-4 conformance streams (fetched into dl/mp3-vectors), lame against ffmpeg/mpg123
 ;   cat test/00-init.l test/host/mp3.l | out/love
 (borrow '(posix mp3 av bytes hashes))

@@ -1,7 +1,7 @@
 // ffalloc.h -- the first-fit free list for the kernel and the boards: address order so a free
 // coalesces; lengths in words, header included
 #pragma once
-#include "../love/love.h"
+#include "../love.h"
 
 // a free block. an allocated one keeps len alone, its body starting where next sits
 struct mem {

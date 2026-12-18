@@ -1,4 +1,4 @@
-; test/host/opus.l -- src/love/audio/opus.c and ogg.l's opus: the rfc 8251 vectors (make
+; test/host/opus.l -- src/audio/opus.c and ogg.l's opus: the rfc 8251 vectors (make
 ; dl/opus-vectors) held to 11172-4 full accuracy on s16; where ffmpeg is, libopus streams
 ; through the door, lengths matched to the sample
 ;   cat test/00-init.l test/host/opus.l | out/love

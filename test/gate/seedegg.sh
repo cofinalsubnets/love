@@ -1,6 +1,6 @@
 #!/bin/sh
 # a cross seed's egg on its own machine: the first run bakes it in place and goes on
-# (src/love/main.c, self_bake), the second wakes the image the first one laid.
+# (src/main.c, self_bake), the second wakes the image the first one laid.
 # $1 the egg, run twice with -v
 egg=$1; log=$egg.run1; log2=$egg.run2
 "$egg" -v > "$log" 2>&1 || { cat "$log"; echo "FAIL seedegg: the first run"; exit 1; }

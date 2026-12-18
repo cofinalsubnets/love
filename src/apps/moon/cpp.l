@@ -301,6 +301,16 @@
    (lnum body macs)
     (: b (two? body && kof <body = 'num ? body (expand body macs))
        (two? b && kof <b = 'num ? (vof <b)))
+   ; ..and its file, a string after the number: () when it has none
+   (lfile body macs)
+    (: b (two? body && kof <body = 'num ? body (expand body macs))
+       (two? b && two? >b && kof <>b = 'str ? (vof <>b)))
+   ; __FILE__ names the file being read: the TU, a header while it is open, or #line's,
+   ; through -fmacro-prefix-map's pairs (the driver's, in filemap: the first match wins)
+   filemap {}
+   (mapfile p) (: (go l) (? !(two? l) p (<l @ [o n] (starts? p o ? (n + snip p #o #p) (go >l))))
+                  (go (peep filemap 'l ())))
+   (fileas macs f) (pin macs "__FILE__" ['obj [(tok 'str (mapfile f) 0)]])
 
    ; -- #if / #elif integer constant-expression evaluation (undefined ids -> 0,
    ; defined X / defined(X) resolved first, then macro-expanded). --
@@ -610,12 +620,14 @@
                      (dopack macs >body @ n
                         (? (charm? n) (cppgo rest macs cond nb (['pack n (lof <sline)] . out1) incf)
                            (gripeat sline "#pragma pack\(spellcat >body) is not one mooncc reads")))
-                    ; #line N ["file"]: a token at physical P reports P + (N - L - 1); the file
-                    ; is dropped. an operand not a digit sequence is macro-expanded (C11 6.10.4p3)
+                    ; #line N ["file"]: a token at physical P reports P + (N - L - 1), and the
+                    ; file is __FILE__'s. an operand not a digit sequence is macro-expanded (C11 6.10.4p3)
                     (dir = "line")
-                     (lnum body macs @ n
-                        (n ? (pin macs 'lndelta (n - lof <line - 1)) 0,
-                         cppgo rest macs cond nb out1 incf))
+                     (: n (lnum body macs)
+                        f (n ? (lfile body macs))
+                        _ (n ? (pin macs 'lndelta (n - lof <line - 1)))
+                        _ (f ? (fileas macs f))
+                        (cppgo rest macs cond nb out1 incf))
                     ; ignored: the null directive `#` (C11 6.10.7) and gcc -E's line marker
                     (elem dir '("pragma" "ident" "sccs" "assert" "unassert") ||
                         atom? >line || dirk = 'num)
@@ -687,14 +699,17 @@
                       (!(okv? lr) ? (gripe? lr ? (gripein lr name) (gripeat body "lex error in \(spelt)"))
                          (: itoks <>lr
                             chf (<>>txt @ c (c ? c incf))
-                            ; the #line delta is the header's own: saved across the recursion
+                            ; the #line delta and __FILE__ are the header's own: saved across the recursion
                             sv (lndel macs)
                             _ (pin macs 'lndelta 0)
+                            fsv (macs "__FILE__")
+                            _ (fileas macs (0 < #ipath ? ipath name))
                             _ (pin macs "#open:\(ipath)" [1])
                             fd (peep macs 'feed ())                   ; a header ends as a whole TU does
                             _ (pin macs 'feed ())
                             raw (cppgo itoks macs () () () chf)       ; recurse with fresh cond; shares macs
                             (pin macs 'feed fd, pin macs "#open:\(ipath)" (), pin macs 'lndelta sv,
+                             pin macs "__FILE__" fsv,
                             ; a nested failure propagates up wearing its file; never answer (),
                             ; which reads as an empty include
                              gripe? raw ? (gripein raw name)
@@ -767,7 +782,7 @@
                (pin t "__STDC__" ['obj [(tok 'num 1 0)]],
                ; who is compiling: a source picks a spelling only mooncc takes (the kernel's asmops.h)
                 pin t "__mooncc__" ['obj [(tok 'num 1 0)]],
-               ; __FILE__: the TU's path throughout, includes too, so __BASE_FILE__ is the same
+               ; __FILE__: the TU's path until a header or #line names another; __BASE_FILE__ stays
                 pin t "__FILE__" ['obj [(tok 'str fname 0)]],
                 pin t "__BASE_FILE__" ['obj [(tok 'str fname 0)]],
                 pin t 'fname fname,      ; the same name unwrapped, for the memo's leak check

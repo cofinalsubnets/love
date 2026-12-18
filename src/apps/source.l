@@ -151,7 +151,7 @@
        (hot? q ? (say q p, close q, 1) 0))
 
    ; a cross lay is an unbaked egg: no fixpoint, since it cannot be this binary. the first
-   ; word of its .love.image stub goes 1 -> 2, which src/love/main.c reads as `bake in
+   ; word of its .love.image stub goes 1 -> 2, which src/main.c reads as `bake in
    ; place, then run again`. answers 1, or () where made is not an egg we can mark
    (seed-mark made dst)
     (: (rd o n) (uread-at made o n @ [1 t] t "")

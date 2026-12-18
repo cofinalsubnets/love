@@ -1,4 +1,4 @@
-; dimacs -- a dimacs cnf reader for the sat solver, built from the parser combinators in src/love/boot/post.l
+; dimacs -- a dimacs cnf reader for the sat solver, built from the parser combinators in src/boot/post.l
 ; (a parser is (\ s y n): a state s = (text . i), a success continuation y = (rest payload),
 ; a failure continuation n = rest; payloads are lists that `seq` concatenates).
 (module 'sat

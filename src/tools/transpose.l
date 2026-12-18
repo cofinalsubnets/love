@@ -1,6 +1,6 @@
 ; src/tools/transpose.l -- a hosted -pie love laid as its kernel: re-base its PT_LOADs at the
 ; kernel base, apply love_rela ahead of time, lay and patch boot.o below the image, write
-; k_image_top, and emit the flat ELF. cat after src/love/holo/{elf,obj,link}.l:
+; k_image_top, and emit the flat ELF. cat after src/holo/{elf,obj,link}.l:
 ;
 ;   love <cat> in.pie boot.o out.elf arch [kernel.o ..]
 ;

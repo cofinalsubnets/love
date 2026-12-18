@@ -1,5 +1,5 @@
 // asmops -- the a64 privileged instructions, one static inline each, in GNU's template, which
-// mooncc lowers through holo (src/love/holo/gas.l). `mov` with sp lowers to the ADD form (31 is
+// mooncc lowers through holo (src/holo/gas.l). `mov` with sp lowers to the ADD form (31 is
 // xzr in ORR); a whole-system tlbi fills holo's zero-register slot
 #pragma once
 #include <stdint.h>

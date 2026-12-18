@@ -178,7 +178,7 @@ setup: $(SETUP)
 CCTIMEOUT ?= 180
 CCBENCH := $(BDIR)/ccbench.txt
 $(CCBENCH): ccbench.sh ccrypto.l cnifs.l ccgen.l raster.l $(GL) $(love_c) $(host_c) | $(BDIR)
-	@$(MAKE) -s -C $(R) host dist-seed out/lib/love_data.ld out/lib/gpark_gen.h $(addprefix out$(hsuf)/uu/,$(uuvc_n))   # the native lanes link by love0's script
+	@$(MAKE) -s -C $(R) host dist-seed out/lib/love_data.ld out/lib/gpark.h $(addprefix out$(hsuf)/uu/,$(uuvc_n))   # the native lanes link by love0's script
 	@LOVE_CFLAGS='$(cflags)' CORPUS='$(t)' LOVE_C='$(abspath $(love_c))' HOST_C='$(abspath $(host_c))' ./ccbench.sh $(CCTIMEOUT) $(SAMPLES) > $@
 ccbench: $(CCBENCH)
 	@cat $(CCBENCH)

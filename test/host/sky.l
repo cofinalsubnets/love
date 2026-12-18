@@ -1,4 +1,4 @@
-; the sky's air and clouds: src/love/lore/air.c under src/apps/lore/sky.l
+; the sky's air and clouds: src/apps/lore/air.c under src/apps/lore/sky.l
 (borrow '(sky lore vec world))
 (: we (sky-weather 0) a air-earth lay (air-lay a) w 64 h 32
    (sk y) (air-sky a lay w h y) (at t i j) (map (k \ t (3 * (j * w + i) + k)) ^3)

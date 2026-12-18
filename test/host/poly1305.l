@@ -23,7 +23,7 @@
 ; would be a branch on the accumulator, which is a branch on the message and the
 ; key together.
 ;
-; src/love/crypto/tls.c's `poly1305` nif is what the aead runs, the same five limbs and the
+; src/crypto/tls.c's `poly1305` nif is what the aead runs, the same five limbs and the
 ; same mask; this is its oracle, loaded by the laws into module 'tls: test/host/tlsc.l holds
 ; the nif to it, and src/apps/tls/bench.l times both.
 (module 'tls

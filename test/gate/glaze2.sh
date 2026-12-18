@@ -7,10 +7,10 @@
 . test/gate/skip.sh
 set -u
 love=$1; o=$2; shift 2
-src=src/love/glaze2
+src=src/glaze2
 cat $src/core.l test/glaze2/corpus.l > $o/.g2.l || exit 1
 cat $src/surf.l test/glaze2/surf.l > $o/.g2surf.l || exit 1
-# generated forms (src/love/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
+# generated forms (src/glaze2/gen.l, one fixed seed) run last, before zz-fin's tally
 cat $src/gen.l test/glaze2/genrun.l > $o/.g2gen.l || exit 1
 cat test/glaze2/tailA.l test/glaze2/vlo.l > $o/.g2vlo.l || exit 1
 cat test/00-init.l test/glaze2/frame.l test/zz-fin.l > $o/.g2frame.l || exit 1

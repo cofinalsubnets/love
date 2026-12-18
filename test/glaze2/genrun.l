@@ -1,4 +1,4 @@
-; test/glaze2/genrun.l: G2N forms from src/love/glaze2/gen.l, seeded G2SEED, G2CELLS in a hundred
+; test/glaze2/genrun.l: G2N forms from src/glaze2/gen.l, seeded G2SEED, G2CELLS in a hundred
 ; weighted to lets and cells, to stdout, after the words they call: tick logs an operand, g2try
 ; catches a scare, g2o shows an answer and the log,
 ; sorted since operand order is unspecified, and none after a scare, whose operands ran in some

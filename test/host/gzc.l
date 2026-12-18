@@ -120,7 +120,7 @@
          !(inflate-feed (inflate-new 0) ""),
     puts "gzc: inflate-feed ok -- every cut of a stream answers the one-shot inflate\n"))
 
-; crc32 (src/love/crypto/hash.c) against gz-crcwalk: every length 0..129, as the C reads eight
+; crc32 (src/crypto/hash.c) against gz-crcwalk: every length 0..129, as the C reads eight
 ; bytes at a time; the published check value is asserted off the C side
 (: (gzc-crc s) (crc32 s = gz-crcwalk s)
    (gzc-crclen k)
@@ -151,7 +151,7 @@
  ; the empty stream is not a stream, at either lane
  (gzc-same "" 0))
 
-; deflate (src/love/compress/gz.c) held to love's bytes: same parse, costing and Huffman ties
+; deflate (src/compress/gz.c) held to love's bytes: same parse, costing and Huffman ties
 (: (gzd-same s) (deflate s = gz-deflatel s)
    (gzd-trip s) (: c (deflate s)
                    l (gz-puff c #s)

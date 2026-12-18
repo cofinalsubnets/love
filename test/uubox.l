@@ -1,4 +1,4 @@
-; test/uubox.l -- boxset (src/love/boot/prel.l) as uu terms, laid as love by uu2l: which names
+; test/uubox.l -- boxset (src/boot/prel.l) as uu terms, laid as love by uu2l: which names
 ; of one `:` get a cell. a name is a nat, 0 is `_`; a row is [name lambda? reads], a read
 ; [name under-a-lambda?]. lists and bools are test/uu.l's. test/host/uubox.l holds the laid
 ; boxset to prel.l's on random lets

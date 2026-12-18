@@ -1,7 +1,6 @@
 // dtb -> kboot, for every arch booting off a flat device tree: included once per arch, which
 // spells k_hhdm and k_map_top first, so the constants fold into the one function
 #include "k.h"
-#include "../love/bytes.h"
 
 #if !defined(k_hhdm) || !defined(k_map_top)
 #error "dtb.h: spell k_hhdm (the stub's window) and k_map_top (its far edge) first"

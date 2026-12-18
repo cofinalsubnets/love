@@ -1,6 +1,6 @@
 ; test/glaze2/tailA.l: vlo's answer laid by glaze2's frame, allocated by tail A and assembled
 ; for this arch; g2tail answers [forms bytes], or 'bad where ra or holo refuses, or 'spill. G2TAIL names
-; the passes (dce or nm), or lin for tail B (src/love/glaze2/lin.l), which answers 'back too
+; the passes (dce or nm), or lin for tail B (src/glaze2/lin.l), which answers 'back too
 (: G2 (cite 'glaze2)  frame (G2 'frame)  tctx (G2 'tctx)  tailA (G2 'tailA)
    tgt love-arch  row ((cite 'glaze 'targets) tgt)  asmt (cite 'glaze 'asmt)
    passes (getenv "G2TAIL" = "nm" ? '(nm) ())
