@@ -76,6 +76,7 @@
      ["" ["src/boot/*.l" "src/holo/holo.l" "src/holo/x64.l" "src/holo/a64.l" "src/holo/rv64.l" "src/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
      ["" ["src/boot/glaze.l"] ["test_glaze"] ""]
      ["" ["src/boot/glaze.l" "src/boot/ev.l" "src/glaze2/*"] ["test_glaze2_bake"] ", the egg baked under LOVE_GLAZE=2"]
+     ["" ["src/boot/*.l"] ["test_mps2_wake"] ", whose bare baker runs the boot files with no getenv"]
      ["" ["src/apps/moon/*"] moon-lanes ""]
      ["" ["src/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
      ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
