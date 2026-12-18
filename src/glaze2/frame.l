@@ -181,6 +181,7 @@
      ['vcap d i] [['cap d i]]
      ['vconst d k] [['konst d (pidx s ['k k])]]
      ['vimm d n] (pin (s 'imm) d n, [['imm d n]])
+     ['vself d] [['selfk d]]                                   ; the closure as entered: read off the frame at each use
      ['vlate d n] (kon s ['q n] @ [c fs] (fs + prim s d 'late [c]))
      ['vcall d h as] (1 < #as && #as < 9 ? [['apn d h as]] (apps d h as))
      ['vtail h as] (: t (mint 0) (? (1 < #as && #as < 9) [['tapn h as]]
@@ -214,7 +215,7 @@
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
      ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['sari d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
      ['mulv d o x y] [[x y] [d o]]   ['divv _ d x y] [[x y] [d]]
-     ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
+     ['li d _] [() [d]]   ['konst d _] [() [d]]   ['selfk d] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
    ; forward. what is left to registers is a few at once, so an allocator never spills
@@ -274,7 +275,7 @@
      ; one argument is the n-ary form with one
      u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
-     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} u0)
+     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) ['selfk d] (pin m d 'self) _ m)) {} u0)
      self (any mine u0)
      ; pairs alone, and no loop to lay them twice: the entry's one test stands for each pair's
      rv (self ? () (resv u0))
@@ -294,7 +295,7 @@
      ; a tail call as wide as a captureless frame may be to this very closure: its site tests for
      ; that, and jumps back to the body where it is
      ; ..by a head the frame computes, or a constant the caller's 'own says may be it
-     (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
+     (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 'self 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
      leaf (!self && !(any (f \ f @ ('apn . _) 1 _ 0) us))
      ; a frame with a way through that makes no call lays its slots late: the entry leaves them
      ; as they lie, and a call, before it goes, lays a charm in each slot not surely written by
@@ -336,6 +337,7 @@
      (use v) (? (im v != ()) (: t (mk 0) [t [['li t (2 * im v + 1)]]])
                 (peep (ucb 'm) v () != ()) [(peep (ucb 'm) v ()) ()]
                 (pm v != ()) (: t (mk 0) (seen v t, [t [['ld t S (W * (F + pm v))]]]))
+                (km v == 'self) (: t (mk 0) [t ([(leaf ? ['mov t I] ['ld t S W])] + (a = 1 ? () [['add t t (-2 * W)]]))])
                 (km v != ()) (walk (km v))
                 (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['ld t S off]]]))))
      (def v) (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['st S off t]]])))
@@ -398,6 +400,7 @@
        ['param _ _] ()
        ['cap _ _] ()
        ['konst _ _] ()
+       ['selfk _] ()
        ['imm _ _] ()
        ['addi d y k] (use y @ [u pre] (def d @ [x post] (pre + [['add x u k]] + post)))
        ['mov d y] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u]] + post)))
