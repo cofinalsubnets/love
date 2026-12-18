@@ -1243,6 +1243,15 @@ test_kernel_uproc: host $(S)/tools/ktest.l
 	@KTEST_CORPUS=test/kernel/uproc-lane.l KTEST_INITRD=$(ko)/uproc/hello \
 	   $m $(S)/tools/ktest.l $(k_elf) - $a "uproc: ok"
 
+# image=none: no image woke or served, so the kernel stands on the egg and the tree, and its
+# first love process bakes the image the next one wakes. a bare bake peaks near 450 MB, beside a
+# book read from source
+test_kernel_egg: host $(S)/tools/ktest.l
+	@$(MAKE) -s $(k_elf)
+	@echo TEST $(k_elf) "(the egg lane: no image, a book from the egg and the tree, then a bake)"
+	@KTEST_CORPUS="image=none test/kernel/egg-lane.l" KTEST_CEIL=1800 KTEST_MEM=3072M \
+	   $m $(S)/tools/ktest.l $(k_elf) - $a
+
 # an empty boot line is a pier on the console: keys by qemu's monitor, lush, exit, reset
 test_kpier: host test/gate/kpier.l
 	@$(MAKE) -s $(k_elf)
@@ -1308,7 +1317,7 @@ endif
 # rv64's tcg corpus nears its ceiling beside anything, so it boots alone first; then the rest
 # at once, an arch's lanes in turn (they share its disk). the tree first: selfpack writes it
 inle_rv64 = test_kernel_rv64 test_kernel_uproc_rv64
-inle_x64 = test_disk test_uefi test_uefi_stay test_kboot test_kernel_uproc test_kpier test_kverb
+inle_x64 = test_disk test_uefi test_uefi_stay test_kboot test_kernel_uproc test_kernel_egg test_kpier test_kverb
 inle_wasm = test_kernel_wasm
 inle_a64 = test_kernel_a64 test_kernel_uproc_a64 test_uefi_a64 test_uefi_stay_a64
 test_inle: host
