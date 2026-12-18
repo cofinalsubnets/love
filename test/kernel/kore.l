@@ -12,6 +12,7 @@
    d "/tmp/l-kore"
  (test
    (0 = pwd-main ())                          ; prints the seat, answers 0
+   (nil? (signal 2 1))                        ; tee -i's: the posix word answers here too
    (0 = mkdir-main ["-p" (d + "/a/b")])
    (udirp (d + "/a/b"))
    (wr (d + "/f") "hi kore")

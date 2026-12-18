@@ -2698,7 +2698,7 @@
 (peep book 'cpkindfill () @ f (lit? f ? (f 0)))
 
 ; the spawn doors, where the book has spawn: each spawn word through a table a host may repin
-; (kposix.l, tasks.l)
+; (kstart.l, tasks.l)
 (lit? (peep book 'spawn 0) ?
    (ev '(: spawn0 spawn  spawnio0 spawnio  spawnmap0 spawnmap  wait0 wait
            tether0 tether  still0 still  hark0 hark  herald0 herald  exec0 exec
