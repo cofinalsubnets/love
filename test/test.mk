@@ -1346,8 +1346,10 @@ test_kernel_rpi3:
 else
 test_kernel_rpi3: host $(S)/tools/ktest.l
 	@$(MAKE) -s a=a64 kb=pi $(ko)/love-a64pi.img
-	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 3600s)"
-	@$m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@echo TEST $(ko)/love-a64pi.img "(the pi under qemu raspi3ap: the mini uart, headless, TCG, ceiling 3600s; three boots, laws, uu, kernel)"
+	@KTEST_CORPUS="test/kernel/all.l laws" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@KTEST_CORPUS="test/kernel/all.l uu" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
+	@KTEST_CORPUS="test/kernel/all.l kernel" $m $(S)/tools/ktest.l $(ko)/love-a64pi.img - a64pi
 endif
 
 qemu_rv64_at := $(shell command -v qemu-system-riscv64 2>/dev/null)
