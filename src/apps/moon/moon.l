@@ -179,12 +179,11 @@
                 [["BOOL" 1] ["CHAR" 1] ["CHAR16_T" 2] ["CHAR32_T" 4] ["WCHAR_T" (sw ? 2 4)]
                  ["SHORT" 2] ["INT" (tmint tm)] ["LONG" (tmlong tm)] ["LLONG" (tmll tm)] ["POINTER" (tmptr tm)]]
         + map (n \ "__GCC_HAVE_SYNC_COMPARE_AND_SWAP_\(n)") ws))
-   ; C11's conditional features (6.10.8.3), each absence target-true; u"" is utf-16, U"" utf-32
+   ; C11's conditional features (6.10.8.3): an absence only where it refuses; u"" is utf-16, U"" utf-32
    (featdefs tgt)
     ('("__STDC_NO_ATOMICS__=1" "__STDC_NO_THREADS__=1"
        "__STDC_UTF_16__=1" "__STDC_UTF_32__=1")
-     + (elem tgt '(x64 i386 i386m16 a64 rv64 t32 t32a) ? () '("__STDC_NO_COMPLEX__=1"))
-     + (elem tgt '(x64 a64 i386 i386m16 t32 t32sp t32a) ? () '("__STDC_NO_VLA__=1")))
+     + (tgt = 'avr ? '("__STDC_NO_COMPLEX__=1") ()))
    ; gcc's <stdint>/<limits>/<float.h> predefines, forked on word width and wchar, each gcc's
    ; value on that target. __LDBL_* answer double's: a long double lays as one. a -D wins.
    stdcommon
