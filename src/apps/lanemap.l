@@ -75,6 +75,7 @@
       ", and `make hotprof` to write `src/tools/hot.prof` and `src/tools/hot.calls` again, and `make rostermap` for `src/tools/roster.map` when a file's verbs, modules or borrows change (bakerep fails while either is stale)"]
      ["" ["src/boot/*.l" "src/holo/holo.l" "src/holo/x64.l" "src/holo/a64.l" "src/holo/rv64.l" "src/holo/t32.l"] ["test_fixpoint" "test_bakerep"] ""]
      ["" ["src/boot/glaze.l"] ["test_glaze"] ""]
+     ["" ["src/boot/glaze.l" "src/boot/ev.l" "src/glaze2/*"] ["test_glaze2_bake"] ", the egg baked under LOVE_GLAZE=2"]
      ["" ["src/apps/moon/*"] moon-lanes ""]
      ["" ["src/holo/*"] ["test_holo" "test_as" "test_holofuzz"] ""]
      ["what lays the x64, a64 and rv64 kernels' code, `src/apps/moon/{lex,ctab,cpp,parse,cgram,floor,val,gen,lo,nm,ra,moon}.l` `c.lex` `c.y` `lib/*` `include/*`, `src/holo/{x64,a64,rv64,holo,gas,dialect,decode,text,obj,elf,link,lds,pe}.l`"
@@ -115,7 +116,7 @@
      ["" ["src/inle/x64/vmx.c" "test/kernel/vmx.l"] ["test_kernel_vmx"] ", which boots on a `vt-x` host"]]
    lanes-heavy ["test_slow" "test_extra" "test_inle" "test_kernel_%" "test_gcstress" "test_gcstress_bake" "test_gcstress_full" "test_boards"
                 "test_hearts" "test_hearts_boot" "test_hearts_x64" "moon-flex" "moon-bison"]
-   lanes-cost {"test" 195 "test_uuproof" 155 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70
+   lanes-cost {"test" 195 "test_uuproof" 155 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_glaze2_bake" 824 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70
                "test_hdiff" 1421 "test_vec" 1679 "test_xfixpoint" 2365}
    lanes-chains
     [["test_extract" "test_big" "test_encver"]

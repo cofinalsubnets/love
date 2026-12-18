@@ -1042,7 +1042,7 @@
        ; its surface and core, where plet left them, for a hook
        (: L ('\ . revcat (map cap prs) [body])  r (rootc c)
           ; only the stage 1 hook takes it: the old glaze compiles a let body from the marked text
-          _ (!(peep g2sw 0 0) ? 0
+          _ (!(peep g2sw 0 () @ () (: v (getenv "LOVE_GLAZE" = "2") (pin g2sw 0 v, v)) v v) ? 0
              (assq b (peep r 'lbody ()) @ () 0
                [_ bs pb y] (#bs = #prs ? (: p ('\ . revcat (map cap prs) [pb])
                                           (pin r 'src ((>L . p) . r 'src), pin r 'core ((>p . ['lam bs 'fv y]) . peep r 'core ()))) 0)))
