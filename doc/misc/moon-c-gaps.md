@@ -74,26 +74,23 @@ unconfigured template header cannot compile clean.
 gcc's own spelling there (test/cc/123-predef.c). `__GNUC__` is 8.1.0 beside `__mooncc__` on every
 target. Per target:
 
-| target | `__CHAR_UNSIGNED__` | `__SIZEOF_INT128__` | `__LDBL_MANT_DIG__` | `__STDC_NO_COMPLEX__` | `__STDC_NO_VLA__` |
-|---|:-:|:-:|:-:|:-:|:-:|
-| x64 | — | ✓ | 64 | — | — |
-| a64 | ✓ | ✓ | 113 | — | — |
-| rv64 | ✓ | ✓ | 113 | — | ✓ |
-| t32 | ✓ | — | 53 | — | — |
-| t32sp | ✓ | — | 53 | ✓ | — |
-| t16 | ✓ | — | 53 | ✓ | ✓ |
-| i386 | — | — | 64 | — | — |
-| wasm | — | ✓ | 113 | ✓ | ✓ |
-| avr | — | — | 53 | ✓ | ✓ |
+| target | `__CHAR_UNSIGNED__` | `__SIZEOF_INT128__` | `__LDBL_MANT_DIG__` | `__STDC_NO_COMPLEX__` |
+|---|:-:|:-:|:-:|:-:|
+| x64 | — | ✓ | 64 | — |
+| a64 | ✓ | ✓ | 113 | — |
+| rv64 | ✓ | ✓ | 113 | — |
+| t32 | ✓ | — | 53 | — |
+| t32sp | ✓ | — | 53 | — |
+| t16 | ✓ | — | 53 | — |
+| i386 | — | — | 64 | — |
+| wasm | — | ✓ | 113 | — |
+| avr | — | — | 53 | ✓ |
 
 `__CHAR_UNSIGNED__` tracks the char mooncc lays (`(char)200 < 0` is 0 on a64 and rv64, 1 on x64);
 `-funsigned-char`/`-fsigned-char` override it. `__STDC_NO_ATOMICS__` and `__STDC_NO_THREADS__` are
-defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too.
-
-**A feature macro claims an absence the compiler does not have.** `__STDC_NO_COMPLEX__` is defined
-on rv32, mips, wasm, t16, t32sp and xtensa, where `_Complex` arithmetic compiles (avr alone refuses
-it), and `__STDC_NO_VLA__` on rv64 and t16, where VLAs compile (the parity table below). A
-portable source takes its fallback lane for nothing; each macro should track the table.
+defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX__` is avr's alone,
+where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
+compiles.
 
 Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
