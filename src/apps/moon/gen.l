@@ -2849,6 +2849,10 @@
         (<e @ 'flo <>e
             'num (0.0 + <>e)
             'cast (flo? <>e ? (ffoldw tm <>>e) 'bad)
+            ; gcc's constant builtins: inf, and nan's quiet one (a payload is no constant here)
+            'call (? (<>e = ['var "__builtin_inf"]) (1e308 * 10.0)
+                     (elem <>e '((var "__builtin_nan") (var "__builtin_nanf")) && <>>e = '((str ""))) 'nan
+                     'bad)
             'un (ffoldw tm <>>e @ v (? (bad? v) 'bad (<>e != 'neg) 'bad
                                         (nan? v) (v = 'nan ? '-nan 'nan)
                                         (-1.0 * v)))   ; times -1: 0.0 - 0.0 is +0.0, and -0.0 is its own value
@@ -2937,7 +2941,7 @@
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)
                            (imnum g ty <>ini))
-     (flo? ty && elem <ini '(bin un cast))       ; a const float expression: fold, then image
+     (flo? ty && elem <ini '(bin un cast call))  ; a const float expression: fold, then image
       (ffoldw (gtm g) ini @ v
          (bad? v ? 'bad (fim g ty v)))
      ; a flexible member's array has no count: the literal lays whole, its NUL too, as gcc's
