@@ -1,7 +1,7 @@
 ; src/inle/tasks.l -- a task as a process: the shell's stages run in its heap, each a
 ; twirled task with its own stdio, group and status; the kernel's processes are these.
-; lcat.l lays it as one literal for kmain.c, which runs it at boot; a hosted image carries it,
-; raised where a shell with no fork runs its first stage (lush's sh-tasks)
+; it rides the kore cat, so every image holds it: the kernel's spawn words run on it, and a
+; hosted shell with no fork raises it at its first stage (lush's sh-tasks)
 (module 'tasks
 (: task-grp {} task-ends {} task-died {} task-held {} task-on {}
    task-close (cite 'posix 'close)
@@ -84,7 +84,7 @@
    (task-fdw x) (charm? x ? (x < 0 ? -1 x) -1)
    ; aim main.c's spawn doors at tasks, once: a shell's own stage (['thunk f]) runs as a task,
    ; a program started inside one takes the stdio that task wears, and wait and still answer
-   ; for them. a kernel's doors run tasks already (kposix.l pins task-on)
+   ; for them. a kernel's doors run tasks already (kstart.l pins task-on)
    (task-doors-on _)
      (? (peep task-on 0 0) 0
         (: (th? a) (two? a && <a = 'thunk)  (nofg gp) 0

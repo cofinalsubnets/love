@@ -363,7 +363,7 @@ lushfiles = src/apps/lush.l
 kore_head = src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/core.l src/apps/kore/fs.l src/apps/kore/sum.l src/apps/kore/re.l src/apps/kore/lex.l src/apps/kore/yacc.l \
   src/apps/kore/sed.l src/apps/kore/awk.l src/apps/kore/expr.l src/apps/kore/bc.l src/apps/kore/proc.l src/apps/kore/top.l src/apps/kore/less.l \
   src/apps/libra/lint.l src/apps/vi/config.l src/apps/vi/hue.l src/apps/vi/hues.l src/apps/vi/core.l src/apps/vi/vi.l src/apps/kore/ed.l \
-  src/apps/kore/diff.l src/apps/kore/patch.l src/apps/dns.l src/apps/nc.l $(lushfiles) \
+  src/apps/kore/diff.l src/apps/kore/patch.l src/apps/dns.l src/apps/nc.l $(lushfiles) src/inle/tasks.l \
   src/apps/kore/find.l src/apps/cook.l src/apps/kore/asbook.l src/apps/kore/man.l src/apps/kore/lens.l
 # the backends: one file per ISA, then the text faces they share
 holo_be = src/holo/x64.l src/holo/a64.l src/holo/t32.l src/holo/rv64.l \
@@ -448,7 +448,7 @@ cajafiles = src/apps/tfm.l src/apps/caja/box.l src/apps/caja/par.l src/apps/caja
 # lore's engine and games, a unit a file, and the greeter that borrows its saver. lore.l, the
 # door and the registry, stays baked: it grows boot's lore module, so no carry row could raise it
 lorefiles = src/apps/lore/rove.l src/apps/lore/console.l src/apps/lore/view.l src/apps/lore/flicker.l src/apps/lore/walk.l src/apps/lore/mixer.l src/apps/lore/gamelan.l src/apps/lore/vec.l src/apps/lore/gesture.l src/apps/lore/starmap.l src/apps/lore/sky.l src/apps/lore/said.l src/apps/lore/gpu.l src/apps/lore/mesh.l src/apps/lore/swatch.l src/apps/lore/neon.l src/apps/lore/brush.l src/apps/lore/grove.l src/apps/lore/meadow.l src/apps/lore/tower.l src/apps/lore/story.l src/apps/lore/design.l src/apps/lore/slop.l src/apps/lore/grass.l src/apps/lore/grass99.l src/apps/lore/wade.l src/apps/lore/dusk.l src/apps/lore/court.l src/apps/lore/bough.l src/apps/lore/decay.l src/apps/lore/scenery.l src/apps/lore/stones.l src/apps/lore/toys.l src/apps/lore/tumble.l src/apps/lore/world.l src/apps/lore/saver.l src/apps/lore/roll.l src/apps/greet.l
-carryfiles = src/apps/kanren.l src/inle/tasks.l src/apps/uu.l src/apps/bee.l src/apps/sfdisk.l $(lorefiles) $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
+carryfiles = src/apps/kanren.l src/apps/uu.l src/apps/bee.l src/apps/sfdisk.l $(lorefiles) $(helmfiles) $(satfiles) $(manifestfiles) $(chuchofiles) $(picfiles) $(cajafiles) $(filter-out src/apps/lux/wire.l,$(luxfiles))
 $(ho)/.dist.list: force_dist_list
 	@mkdir -p $(dir $@)
 	@tf=$@.$$$$.tmp; echo '$(distfiles)' > $$tf; \
@@ -878,9 +878,9 @@ out/lib/crewlist.h: force_dist_list
 	@tf=$@.$$$$.tmp; printf '"%s"\n' '$(kcrewfiles)' > $$tf; \
 	 $(note)
 
-# the texts kmain.c runs, one literal each like the ports' prel and post: the tasks module and
-# the kernel's posix words on it, both lanes; then the boot after them
-out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h: out/lib/%.h: src/inle/%.l src/tools/lcat.l $(love0)
+# the text kmain.c runs, one literal like the ports' prel and post: the kernel's posix words and
+# its boot, both lanes. the tasks module under them rides the kore cat
+out/lib/kstart.h: out/lib/%.h: src/inle/%.l src/tools/lcat.l $(love0)
 	@echo 'LOVE	'$@
 	@mkdir -p out/lib
 	@$(lcat_love) src/tools/lcat.l $< > $@
@@ -888,7 +888,7 @@ out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h: out/lib/%.h: src/inle/%.l src
 # every $(k_c) source, wherever in the tree it lives, lands under $(k_odir) by its path.
 # `test -s`: an empty object reaches the link as a shape error naming neither file, and
 # no object of either flavour is ever legitimately empty.
-$(k_odir)/%.o: $(S)/%.c $(k_h) $(mooncc_dep) out/lib/baked.h out/lib/distlist.h out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
+$(k_odir)/%.o: $(S)/%.c $(k_h) $(mooncc_dep) out/lib/baked.h out/lib/distlist.h out/lib/korelist.h out/lib/crewlist.h out/lib/kstart.h
 	@echo 'MOON	'$@
 	@mkdir -p "$(dir $@)"
 	@$(kcc) -c $< -o $@ && test -s $@
@@ -905,9 +905,8 @@ kmain_o: $(k_free_o)
 kart_inc = -I$(ho) -I. -Isrc -Isrc/inle -Iout/lib -I$R \
   -I$S/quay -I$S/apps/moon/include
 # kmain.c's own bake is the two ROSTERS -- the kore cat's order, and the crew's, which it
-# carries the order of and reads the members of off /love -- and its three texts, tasks, kposix
-# and kstart. the egg and the module set are main.c's, and that object rides the host lane above.
-kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kposix.h out/lib/kstart.h out/lib/tasks.h
+# carries the order of and reads the members of off /love -- and its one text, kstart. the egg and the module set are main.c's, and that object rides the host lane above.
+kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kstart.h
 define kart
 $(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/archive/ustar.h $$S/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
 $(1)_arch_o = $$(patsubst $$S/%.c,$$($(2))/%.o,$$(if $(5),$$($(5)),$$(wildcard $$S/inle/$$($(4))/*.c)))
