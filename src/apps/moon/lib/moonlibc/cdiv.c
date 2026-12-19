@@ -115,3 +115,62 @@ double _Complex __divdc3(double a, double b, double c, double d) {
   r.p[1] = y;
   return r.z;
 }
+
+/* a long double's, where it is x87's or binary128: smith's steps, unscaled, annex G's recovery after */
+#if __LDBL_MANT_DIG__ == 64 || __LDBL_MANT_DIG__ == 113
+typedef union { long double _Complex z; long double p[2]; } cdv_lz;
+typedef union { long double l; unsigned char b[sizeof(long double)]; } cdv_l;
+#define LSB (__LDBL_MANT_DIG__ == 64 ? 9 : 15)   /* the byte holding the sign, little-endian */
+
+static int lnan(long double x) { return x != x; }
+static int lfin(long double x) { return x - x == x - x; }
+static int linf(long double x) { return !lnan(x) && !lfin(x); }
+static long double labs_(long double x) { return x < 0 ? -x : x; }
+static long double lsign(long double m, long double s) {
+  cdv_l a, b;
+  a.l = m;
+  b.l = s;
+  a.b[LSB] = (unsigned char) ((a.b[LSB] & 0x7f) | (b.b[LSB] & 0x80));
+  return a.l;
+}
+
+#if __LDBL_MANT_DIG__ == 64
+long double _Complex __divxc3(long double a, long double b, long double c, long double d) {
+#else
+long double _Complex __divtc3(long double a, long double b, long double c, long double d) {
+#endif
+  long double ratio, denom, x, y;
+  long double inf = 1.0L / 0.0L;
+  cdv_lz r;
+  if (labs_(c) < labs_(d)) {
+    ratio = c / d;
+    denom = (c * ratio) + d;
+    x = ((a * ratio) + b) / denom;
+    y = ((b * ratio) - a) / denom;
+  } else {
+    ratio = d / c;
+    denom = (d * ratio) + c;
+    x = ((b * ratio) + a) / denom;
+    y = (b - (a * ratio)) / denom;
+  }
+  if (lnan(x) && lnan(y)) {
+    if (c == 0.0L && d == 0.0L && (!lnan(a) || !lnan(b))) {
+      x = lsign(inf, c) * a;
+      y = lsign(inf, c) * b;
+    } else if ((linf(a) || linf(b)) && lfin(c) && lfin(d)) {
+      a = lsign(linf(a) ? 1.0L : 0.0L, a);
+      b = lsign(linf(b) ? 1.0L : 0.0L, b);
+      x = inf * (a * c + b * d);
+      y = inf * (b * c - a * d);
+    } else if ((linf(c) || linf(d)) && lfin(a) && lfin(b)) {
+      c = lsign(linf(c) ? 1.0L : 0.0L, c);
+      d = lsign(linf(d) ? 1.0L : 0.0L, d);
+      x = 0.0L * (a * c + b * d);
+      y = 0.0L * (b * c - a * d);
+    }
+  }
+  r.p[0] = x;
+  r.p[1] = y;
+  return r.z;
+}
+#endif
