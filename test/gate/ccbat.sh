@@ -101,7 +101,7 @@ case $tgt in
     need arm-none-eabi-gcc qemu-arm
     a64_qemu=qemu-arm
     GCC=arm-none-eabi-gcc
-    refuse="161-enumwide 364-w128float"
+    refuse="364-w128float"
     w128=$int128s
     wide="68-static-assert 120-bfinit"
     narrow=$narrow32
@@ -119,7 +119,7 @@ case $tgt in
     exitonly=1
     mflags="-Dmain=cc_main -c"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     # the boards' lists, a hosted reference building them all; past the 32K board; a libgcc complex
     # divide (no 16-bit libgcc); sections the rom script lays nowhere
@@ -129,7 +129,7 @@ case $tgt in
     a64_qemu=
     GCC="gcc -m32"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     gref() { gcc -m32 -msse2 -mfpmath=sse -w -o "$1" "$2" -lm; } ;;
   rv32)
@@ -142,7 +142,7 @@ case $tgt in
     exitonly=1
     mflags="-os none -Dmain=cc_main -c"
     refuse="$int128s 364-w128float 297-frameaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins"
     # no libc on the board, and no libgcc: what a link of either side cannot close
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
@@ -189,7 +189,7 @@ case $tgt in
     mflags="-os none -Dmain=cc_main -c"
     # no gas dialect: a target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins 266-vaarg-struct"
     nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
@@ -238,7 +238,7 @@ case $tgt in
     # no inline atomics yet (s32c1i): a __sync builtin refuses, as v6-M's; no gas dialect, so a
     # target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 129-sync 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
     skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
@@ -340,9 +340,9 @@ case $tgt in
   t16|t32)
     thumb_board $tgt "$d"
     if [ $tgt = t16 ]; then
-      refuse="68-static-assert $int128s 364-w128float 129-sync 161-enumwide"
+      refuse="68-static-assert $int128s 364-w128float 129-sync"
     else
-      refuse="68-static-assert 364-w128float 161-enumwide"
+      refuse="68-static-assert 364-w128float"
     fi
     a64_qemu="qemu-system-arm -M $mach -semihosting -nographic -kernel"
     pretty="qemu $mach"
