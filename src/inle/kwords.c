@@ -265,7 +265,7 @@ love_noinline static struct g *k_openpty(struct g *g) {
   int e = k_fd_pty(fds);
   if (e) return g->sp[0] = love_err(g, -e), g;
   if (!ok(g = have(g, 3 * Width(struct chain)))) {
-    for (int i = 0; i < 3; i++) love_fd_close(fds[i]);
+    for (int i = 0; i < 3; i++) k_row_close(fds[i]);
     return g; }
   word l = ZeroPoint;
   for (int i = 2; i >= 0; i--)

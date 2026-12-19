@@ -730,6 +730,7 @@ void __love_codesync(char *a, char *b);
 // image's segment is; freestanding seats run heap copies, no finalizer owed.
 // fixed = the image's own chunk, never freed blob by blob; own = what the allocator handed,
 // NULL off mmap, freed by that address and not the window it runs at
+uintptr_t love_code_shift;   // where code_window runs a heap block: the kernel's image window less its hhdm, else 0
 struct code { char *base, *own; size_t len, used; int fixed; struct lazy *lz; struct code *next; };
 struct cfree { char *p; size_t n; struct cfree *next; };           // a free span, the list by address
 #if __STDC_HOSTED__
@@ -839,8 +840,6 @@ int code_in(struct g *g, uintptr_t v) {
   if (v >= (uintptr_t) c->base && v < (uintptr_t) c->base + c->used) return 1;
  return 0; }
 size_t code_len(char *code) { return ((uintptr_t*) code)[-2]; }
-love_door(char *, code_window, (char *p), (p)) { return p; }
-love_door_user(code_window)
 
 // the image's segment, a fixed chunk written through *w. inle's hhdm is NX and mprotect cannot
 // lift it off a shared 2 MiB entry, so there the block runs through code_window's low map

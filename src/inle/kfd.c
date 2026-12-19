@@ -33,13 +33,14 @@ struct k_source *k_source_open(int fd) {
 // a task wears (i o e) real ports (prel's wear) and io_route swaps them in, so io_fd is the row
 
 
-// on a resolved fd: the syscall door and the raw-fd lanes skip the seat
+// on a resolved fd: the syscall door and the raw-fd lanes skip the seat. the port protocol:
+// >0 landed, 0 busy, -1 gone
 intptr_t k_row_read(int fd, unsigned char *dst, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s || !s->readn) return -1;
  return s->readn(fd, dst, n); }
 
-love_kdoor(intptr_t, love_fd_writen, (int fd, unsigned char const *src, uintptr_t n), (fd, src, n)) {
+static intptr_t k_row_write(int fd, unsigned char const *src, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s) return (intptr_t) n;
  if (s->writen) return s->writen(fd, src, n);
@@ -47,19 +48,9 @@ love_kdoor(intptr_t, love_fd_writen, (int fd, unsigned char const *src, uintptr_
  for (uintptr_t k = 0; k < n; k++) s->putc(fd, src[k]);
  return (intptr_t) n; }
 
-// fd.c's lanes: busy and end are distinct, as read(2) cannot say
-love_kdoor(intptr_t, love_fd_readn, (struct g *g, int fd, unsigned char *dst, uintptr_t n), (g, fd, dst, n)) { return (void) g, k_row_read(fd, dst, n); }
-
-love_kdoor(intptr_t, love_fd_port_readn, (struct g *g, unsigned char *dst, uintptr_t n), (g, dst, n)) {
- return k_row_read((int) io_fd(g->io), dst, n); }
-
-love_kdoor(struct g *, love_fd_port_writen, (struct g *g, unsigned char const *src, uintptr_t n), (g, src, n)) {
- return g->b = love_fd_writen((int) io_fd(g->io), src, n), g; }
-
 // sys.c's posix door: read(2) says end with 0, the rows with -1
 long k_fd_write(int fd, void const *b, long n) { return
- n < 0 ? -22 : (long) love_fd_writen(fd, (unsigned char const *) b, (uintptr_t) n); }
-
+ n < 0 ? -22 : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
 
 long k_fd_read(int fd, void *b, long n) {
  if (n < 0) return -22;
@@ -68,31 +59,38 @@ long k_fd_read(int fd, void *b, long n) {
  intptr_t r = k_row_read(fd, (unsigned char *) b, (uintptr_t) n);
  return r < 0 ? 0 : (long) r; }
 
-long k_fd_close(int fd) {
- if (!k_row_live(fd)) return -9;                        // EBADF
- love_fd_close(fd);
- return 0; }
-
-love_kdoor(struct g *, love_fd_flush, (struct g *g), (g)) {
- int fd = (int) io_fd(g->io);
+// the kernel's own read and write (fd.c's, through moonlibc): never blocking, a busy row is
+// EAGAIN. a written row with a flush (the console) shows it at once
+long k_fd_readk(int fd, void *b, long n) {
+ if (n <= 0) return n < 0 ? -22 : 0;
  struct k_source *s = k_source(fd);
- if (s && s->flush) s->flush(fd);
- return g; }
+ if (s && s->close == k_dir_close) return -21;
+ intptr_t r = k_row_read(fd, (unsigned char *) b, (uintptr_t) n);
+ return r > 0 ? (long) r : r ? 0 : -EAGAIN; }
+
+long k_fd_writek(int fd, void const *b, long n) {
+ if (n < 0) return -22;
+ intptr_t r = k_row_write(fd, (unsigned char const *) b, (uintptr_t) n);
+ struct k_source *s = k_source(fd);
+ if (r > 0 && s && s->flush) s->flush(fd);
+ return r > 0 || !n ? (long) r : r ? -EIO : -EAGAIN; }
 
 // the boot rows have no close
-love_kdoorv(love_fd_close, (int fd), (fd)) {
+void k_row_close(int fd) {
  struct k_source *s = k_source(fd);
  if (s && s->close) s->close(fd); }
 
+long k_fd_close(int fd) {
+ if (!k_row_live(fd)) return -9;                        // EBADF
+ k_row_close(fd);
+ return 0; }
+
 // a row that can take a byte always can: out is always ready
-love_kdoor(bool, ready, (int fd, int events), (fd, events)) {
+bool k_row_ready(int fd, int events) {
  if (fd < 0) return true;
  if (events != wait_in) return true;
  struct k_source *s = k_source(fd);
  return s && s->ready && s->ready(fd); }
-
-love_kdoorv(ready_fds, (struct wait_fd *fds, int n), (fds, n)) {
- for (int i = 0; i < n; i++) fds[i].revents = ready(fds[i].fd, fds[i].events) ? fds[i].events : 0; }
 
 // a file always reads
 bool k_fd_blocks(int fd) {
@@ -109,32 +107,28 @@ static void k_park(void) {
   k_wait();
   k_tick_sync(); }
 
-love_kdoorv(wait_fds, (struct wait_fd *fds, int n, uintptr_t ms), (fds, n, ms)) {
-  if (n <= 0) { love_sleep(ms); return; }
-  k_tick_sync();
-  uintptr_t deadline = kticks + k_ticks_for(ms);
-  for (;;) {
-    int any = 0;
-    for (int i = 0; i < n; i++) {
-      int r = ready(fds[i].fd, fds[i].events);
-      fds[i].revents = r ? fds[i].events : 0;
-      any |= r; }
-    if (any || (ms && kticks >= deadline)) return;
-    k_park(); } }
-
 // ms since the epoch, for deadlines, (clock t) and mtimes; with no date in kboot, since boot
 uintptr_t k_clock_ms(void) {
   k_tick_sync();
   return (uintptr_t) (kboot.date * 1000 + kticks * k_tick_ms); }
 
-// ms 0 is forever. a seat that sleeps finer than the tick (wasm) answers true; metal rounds up
+// a seat that sleeps finer than the tick (wasm) answers true; metal rounds up
 __attribute__((weak)) bool k_nap(uintptr_t ms) { return (void) ms, false; }
-love_kdoorv(love_sleep, (uintptr_t ms), (ms)) {
-  if (ms && ms < k_tick_ms && k_nap(ms)) return;
+
+// the kernel's own poll (sys.c's ppoll): ms 0 is forever unless once, which only asks. none
+// asked is a sleep -> how many are ready
+long k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once) {
+  if (n <= 0 && once) return 0;
+  if (n <= 0 && ms && ms < k_tick_ms && k_nap(ms)) return 0;
   k_tick_sync();
   uintptr_t deadline = kticks + k_ticks_for(ms);
   for (;;) {
-    if (ms && kticks >= deadline) break;
+    long any = 0;
+    for (long i = 0; i < n; i++) {
+      int r = k_row_ready(fds[i].fd, fds[i].events);
+      fds[i].revents = r ? fds[i].events : 0;
+      any += r; }
+    if (any || once || (ms && kticks >= deadline)) return any;
     k_park(); } }
 
 // the lowest free row at or past floor (F_DUPFD's, else 0): POSIX's rule, which scripts lean on
@@ -395,7 +389,7 @@ long k_fd_dup3(int src, int dst) {
   int nfd = k_dup_row(src, 0);
   if (nfd < 0) return -EBADF;
   struct k_source *d = k_source_open(dst);
-  if (!d) { love_fd_close(nfd); k_row_zero(nfd); return -ENOMEM; }
+  if (!d) { k_row_close(nfd); k_row_zero(nfd); return -ENOMEM; }
   if (d->close) d->close(dst);
   d = k_source(dst);                            // close zeroes through the live table
   struct k_source *n = k_source(nfd);

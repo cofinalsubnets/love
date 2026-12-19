@@ -108,8 +108,8 @@ static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg);
 long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
  long r;
  switch (n) {
-  case NR_write: return k_fd_write((int) a, (void const*) b, c);
-  case NR_read:  return k_fd_read((int) a, (void *) b, c);
+  case NR_write: return k_fd_writek((int) a, (void const*) b, c);
+  case NR_read:  return k_fd_readk((int) a, (void *) b, c);
   case NR_close: return k_fd_close((int) a);
   case NR_lseek: return k_fd_lseek((int) a, b, (int) c);
   case NR_ftruncate: return k_fd_truncate((int) a, b);
@@ -181,9 +181,9 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_fcntl:
    switch (b) {
     case F_DUPFD: case F_DUPFD_CLOEXEC: return k_fd_dup((int) a, (int) c);   // nothing execs
-    case F_GETFD: case F_SETFD: case F_GETFL: {   // flag words this seat does not keep
-     struct k_st t;
-     return k_fd_stat((int) a, &t) ? -EBADF : 0; }
+    case F_GETFD: case F_SETFD: case F_GETFL: {   // flag words this seat does not keep, but
+     struct k_st t;                               // the kernel's own reads never block
+     return k_fd_stat((int) a, &t) ? -EBADF : b == F_GETFL ? O_NONBLOCK : 0; }
     default: return -EINVAL; }
   case NR_fstat: {
    if (!b) return -EFAULT;
@@ -218,6 +218,11 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    ts->tv_sec = (long) (ms / 1000);
    ts->tv_nsec = (long) (ms % 1000) * 1000000;
    return 0; }
+  // fd.c's waits: no timeout is forever, a zero one only asks. the mask is not ours
+  case NR_ppoll: {
+   struct timespec const *ts = (struct timespec const*) c;
+   uintptr_t ms = ts ? (uintptr_t) ts->tv_sec * 1000 + (uintptr_t) ts->tv_nsec / 1000000 : 0;
+   return k_poll((struct wait_fd*) a, b, ms, ts && !ms); }
   // the kernel is one process, its tasks threads; a task's pid is its nif's
   case NR_getpid: return 1;
   // the ram is the kernel's heap, in words
@@ -631,7 +636,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if (q[i].fd < 0) { q[i].revents = 0; continue; }
      if (qf < 0) rv = POLLNVAL;
      else {
-      if ((ev & POLLIN) && ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
+      if ((ev & POLLIN) && k_row_ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
       if (ev & POLLOUT) rv |= POLLOUT; }
      q[i].revents = rv;
      k += !!rv; }

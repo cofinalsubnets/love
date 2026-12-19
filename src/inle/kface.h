@@ -66,7 +66,12 @@ long k_fd_pipe(int fds[2]),
 bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols);
-bool ready(int fd, int events);        // love's seat contract (fd.c), as love.h has it
+// the kernel's own rows: fd.c reaches them through moonlibc and sys.c
+struct wait_fd;
+bool k_row_ready(int fd, int events);
+void k_row_close(int fd);
+long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
+     k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 
 // processes (sys.c): a syscall from one, and its seat words
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
