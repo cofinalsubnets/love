@@ -162,6 +162,14 @@ static love_inline struct k_fh *k_fh(int fd) {
   struct k_source *s = k_source(fd);
   return s && s->readn == ram_readn ? s->state : NULL; }
 
+// the bytes behind fd where they never move or change, a row the kernel carries whole (no
+// heap copy, no tree member) -> them, *n their length; NULL for any other
+unsigned char const *k_fd_fixed(int fd, uintptr_t *n) {
+  struct k_fh *h = k_fh(fd);
+  struct vfs_ent const *e = h ? &k_fs.ents[h->i] : NULL;
+  if (!e || e->own || e->bake < 0 || (e->bake < k_fs.bakes_n && k_fs.bakes[e->bake].tree)) return NULL;
+  return vfs_blob(&k_fs, h->i, n); }
+
 
 // sys.c's seek, -errno on failure; whence is SEEK_*
 static struct k_hf *k_hf(int fd);

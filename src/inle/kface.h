@@ -63,9 +63,11 @@ long k_fd_pipe(int fds[2]),
      k_fd_lseek(int fd, long off, int whence),
      k_fd_truncate(int fd, long n);
 bool k_fd_blocks(int fd);
+unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols);
 bool ready(int fd, int events);        // love's seat contract (fd.c), as love.h has it
 
 // processes (sys.c): a syscall from one, and its seat words
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
+unsigned char const *k_proc_fixed(long pid, long fd, uintptr_t *n);   // k_fd_fixed by pid's fd

@@ -211,13 +211,24 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
    default: return -ENOSYS; }
   return ok ? 0 : -EFAULT; }
 
-// c's mapping of b bytes at lo for prot d: anonymous pages left to their first touch, a file's
+// where kernel address p lies in ram: the image window's, else the direct map's
+static uint64_t k_kpa(void const *p) {
+  uintptr_t v = (uintptr_t) p;
+  return k_xw && v >= k_xw ? v - k_xw : k_pa(p); }
+
+// c's mapping of b bytes at lo for prot d: anonymous pages left to their first touch; a file's
+// whole pages of bytes that never change lent read-only where they lie on a page, the rest
 // copies of fd's bytes from g on, its offset kept -> 0, or -errno, the pages laid left for a munmap
 static long k_umlay(struct k_uctx *c, uint64_t lo, uint64_t b, long d, bool anon, long fd, long g) {
   uint64_t const hi = lo + ((b + 4095) & ~4095ull);
   long at = anon ? 0 : k_proc_call(c->pid, NR_lseek, fd, 0, SEEK_CUR, 0, 0, 0), r = at;
+  uintptr_t fn = 0;
+  unsigned char const *fx = anon || at < 0 || d & PROT_WRITE ? NULL : k_proc_fixed(c->pid, fd, &fn);
   for (uint64_t va = lo; r >= 0 && va < hi; va += 4096) {
     uint64_t *e = k_upte(c, va), o0 = va - lo, fo = (uint64_t) g + o0;
+    if (e && fx && fo + 4096 <= fn && !((uintptr_t) (fx + fo) & 4095)) {
+      *e = k_uprot(k_elent(k_kpa(fx + fo), 0), d);
+      continue; }
     uint8_t *k = NULL;
     if (!e || (!anon && !(k = k_fget(true)))) { r = -ENOMEM; break; }
     if (anon) { *e = k_elazy(k_uprot(0, d)); continue; }
