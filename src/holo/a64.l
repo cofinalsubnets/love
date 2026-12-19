@@ -442,6 +442,7 @@
    (aw n) ['w n]
    (afd n) ['f 'd n]
    (afs n) ['f 's n]
+   (afh n) ['f 'h n]
    (aim v) ['im v]
    (axs l) (map (r \ ax (rn r)) l)
    (a64-hw mn dn v k) (a6qo mn (a6k3 v k dn 1) (_ \ [(ax dn) (aim v) ['sh 'lsl (16 * k)]]))     ; movz/movn/movk d, v, lsl 16k
@@ -817,6 +818,11 @@
    (a64-fld d base disp) (a64-mem-raw 'ldur 'ldr 8 (afd (frn d)) (rn base) disp)
    (a64-fcvt-widen  d s) (a64-f2 'fcvt afd afs (frn d) (frn s))
    (a64-fcvt-narrow d s) (a64-f2 'fcvt afs afd (frn d) (frn s))
+   ; binary16 to and from a single or a double, in an h register's low half
+   (a64-fcvt-h2s d s) (a64-f2 'fcvt afs afh (frn d) (frn s))
+   (a64-fcvt-s2h d s) (a64-f2 'fcvt afh afs (frn d) (frn s))
+   (a64-fcvt-h2d d s) (a64-f2 'fcvt afd afh (frn d) (frn s))
+   (a64-fcvt-d2h d s) (a64-f2 'fcvt afh afd (frn d) (frn s))
    (a64-fsts base disp s) (a64-mem-raw 'stur 'str 4 (afs (frn s)) (rn base) disp)
    (a64-flds d base disp) (a64-mem-raw 'ldur 'ldr 4 (afs (frn d)) (rn base) disp)
    (a64-xorpd d s) (: dn (frn d) sn (frn s) (a6o 'eor [['v dn "8b"] ['v dn "8b"] ['v sn "8b"]]))   ; eor Vd.8B, Vd.8B, Vs.8B
@@ -1027,6 +1033,7 @@
           ('movqxr . a64-fmovxr) ('movqrx . a64-fmovrx)
           ('stsd . a64-fst) ('ldsd . a64-fld) ('stss . a64-fsts) ('ldss . a64-flds)
           ('cvtss2sd . a64-fcvt-widen) ('cvtsd2ss . a64-fcvt-narrow)
+          ('cvth2ss . a64-fcvt-h2s) ('cvtss2h . a64-fcvt-s2h) ('cvth2sd . a64-fcvt-h2d) ('cvtsd2h . a64-fcvt-d2h)
           ('xorpd . a64-xorpd)
           ('raw . 1)
           ('mrs . a64-mrs) ('msr . a64-msr) ('msri . a64-msri)

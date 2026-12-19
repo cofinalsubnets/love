@@ -55,7 +55,8 @@ struct k_uctx {
   uint64_t *root;
   void **blk;
   int nblk, cblk;
-  struct k_aframe const *f; };
+  struct k_aframe const *f;
+  struct k_usigs *sg; };
 
 static uint64_t k_pa(void const *p) { return (uint64_t) (uintptr_t) p - khhdm; }
 static uint64_t *k_va(uint64_t pa) { return (uint64_t*) (uintptr_t) (pa + khhdm); }
@@ -112,6 +113,57 @@ static void k_ukid(struct k_uctx *c, struct k_uctx const *p) {
   k_ulay(c, &f); }
 
 // a call from the running process (a_usync, interrupts masked) -> its answer
+// a handler's frame, linux's: the siginfo, the ucontext (the mask, then the sigcontext with its
+// fpsimd record in the reserved space), and a frame record for a backtrace
+struct k_usctx { uint64_t fault, x[31], sp, pc, pstate, pad; uint8_t res[4096]; };
+struct k_uucx { uint64_t flags, link; struct k_ustk stk; uint64_t mask; uint8_t unused[120]; uint64_t pad;
+                struct k_usctx mc; };
+struct k_usframe { struct k_usinfo si; struct k_uucx uc; uint64_t fp, lr; };
+struct k_ufpsimd { uint32_t magic, size, fpsr, fpcr; uint8_t v[512]; };
+#define k_unzcv 0xf0000000ull                 // the flags a handler's return may set
+
+static uint64_t k_usp(struct k_uctx const *c) { return c->f ? c->f->sp : 0; }
+
+// a fault's signal to its handler: its frame laid under the stack, f pointed at the handler ->
+// false where there is none or no room, and it ends
+static bool k_usigto(struct k_uctx *c, struct k_aframe *f, int sig, int code, uint64_t addr) {
+  struct k_usigto t;
+  if (!k_usigpick(c, sig, f->sp, &t)) return false;
+  uint64_t at = (t.sp - sizeof(struct k_usframe)) & ~15ull;
+  if (!k_uokw(c, at, sizeof(struct k_usframe), true)) return k_usigback(c, t.was), false;
+  struct k_usframe *u = (struct k_usframe*) (uintptr_t) at;
+  memset(u, 0, sizeof *u);
+  u->si.signo = sig, u->si.code = code, u->si.addr = addr;
+  u->uc.stk = t.stk, u->uc.mask = t.was;
+  struct k_usctx *m = &u->uc.mc;
+  m->fault = addr, m->sp = f->sp, m->pc = f->pc, m->pstate = f->pstate;
+  memcpy(m->x, f->x, sizeof m->x);
+  struct k_ufpsimd *v = (struct k_ufpsimd*) m->res;
+  v->magic = 0x46508001, v->size = sizeof *v, v->fpsr = (uint32_t) f->fpsr, v->fpcr = (uint32_t) f->fpcr;
+  memcpy(v->v, f->q, sizeof v->v);
+  u->fp = f->x[29], u->lr = f->x[30];
+  f->x[0] = (uint64_t) sig, f->x[1] = (uint64_t) (uintptr_t) &u->si, f->x[2] = (uint64_t) (uintptr_t) &u->uc;
+  f->x[29] = (uint64_t) (uintptr_t) &u->fp, f->x[30] = t.rs ? t.rs : k_utramp_va;
+  f->sp = at, f->pc = t.h;
+  return true; }
+
+// rt_sigreturn: the frame at the stack laid back into the call's own -> x0 as it was, since the
+// return writes the answer there; a frame out of c's memory ends it
+static long k_usigret(struct k_uctx *c) {
+  struct k_aframe *f = (struct k_aframe*) c->f;
+  struct k_usframe const *u = (struct k_usframe const*) (uintptr_t) f->sp;
+  struct k_ufpsimd const *v = (struct k_ufpsimd const*) u->uc.mc.res;
+  if ((f->sp & 15) || !k_uok(c, f->sp, sizeof *u) || v->magic != 0x46508001) {
+    k_proc_call(c->pid, NR_kill, c->pid, SIGSEGV, 0, 0, 0, 0);
+    k_uend(c); }
+  struct k_usctx const *m = &u->uc.mc;
+  memcpy(f->x, m->x, sizeof f->x);
+  f->sp = m->sp, f->pc = m->pc, f->pstate = (f->pstate & ~k_unzcv) | (m->pstate & k_unzcv);
+  memcpy(f->q, v->v, sizeof f->q);
+  f->fpsr = v->fpsr, f->fpcr = v->fpcr;
+  k_usigback(c, u->uc.mask);
+  return (long) f->x[0]; }
+
 long k_syscall(struct k_aframe *f) {
   struct k_uctx *c = k_ucur();
   c->f = f;
@@ -152,7 +204,11 @@ void k_proc_fault(uint64_t esr, struct k_aframe *f) {
     return; }
   long sig = ec == 0 || ec == 0x0e ? SIGILL : ec == 0x2c ? SIGFPE
            : ec == 0x3c ? SIGTRAP : ec == 0x22 || ec == 0x26 ? SIGBUS : SIGSEGV;
-  k_proc_call(c->pid, NR_kill, 0, sig, 0, 0, 0, 0);
+  bool mem = ec == 0x24 || ec == 0x20;
+  uint64_t addr = mem ? k_rd_far_el1() : f->pc;
+  int code = sig == SIGSEGV ? (mem && (esr & 0x3c) == 0x0c ? 2 : 1) : sig == SIGBUS ? 1 : sig == SIGILL ? 2 : sig == SIGTRAP ? 1 : 0;
+  if (k_usigto(c, f, (int) sig, code, addr)) return;
+  k_proc_call(c->pid, NR_kill, c->pid, sig, 0, 0, 0, 0);
   k_uend(c); }
 
 // one turn of the machine m (sys.c's pump) -> how it ended: 0 the process is done, 1 a call

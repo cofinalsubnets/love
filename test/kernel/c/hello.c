@@ -6,7 +6,10 @@
  * `fork` makes a child whose memory is a copy, a static and a heap block written there alone;
  * `cow` shares a mapping's pages with the child till one side writes: a page the child has
  * copied the parent writes in place, a page still shared it copies (the kernel's free pages
- * say which), the kernel's own writes land on one side, and a fork of the fork sees its own */
+ * say which), the kernel's own writes land on one side, and a fork of the fork sees its own;
+ * `sig` takes its own fault: a handler on the alternate stack opens a PROT_NONE page and the
+ * store runs again, a float live across it kept, the mask back after; the kernel refuses
+ * write from the page while it is shut */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,12 +17,23 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/mman.h>
+#include <signal.h>
+#include <errno.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
 #else
 #define K_PEEK 0xffffff8000200000ull
 #endif
+
+static char *volatile sig_page, *sig_alt;
+static volatile int sig_hits, sig_onalt;
+static void on_segv(int s, siginfo_t *si, void *uc) {
+  char here;
+  sig_onalt = &here >= sig_alt && &here < sig_alt + 65536;
+  if (s != SIGSEGV || si->si_addr != (void*) (sig_page + 100) || mprotect(sig_page, 4096, PROT_READ | PROT_WRITE)) _exit(11);
+  sig_hits++, (void) uc; }
 
 int main(int argc, char **argv) {
   char d[256];
@@ -76,6 +90,26 @@ int main(int argc, char **argv) {
     if (waitpid(k, &st, 0) != k) return 3;
     printf("cow: %d inplace %d copied %d mine %d\n", WEXITSTATUS(st), f0 - f1 < 2, f1 - f2 >= 16,
            b[0] == 'Q' && b[4096] == 'P' && b[8192] == 'R' && !memcmp(b + 12288, "kid", 3) && b[16384] == 'P');
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "sig")) {
+    stack_t ss;
+    struct sigaction a;
+    memset(&ss, 0, sizeof ss), memset(&a, 0, sizeof a);
+    ss.ss_sp = sig_alt = malloc(65536), ss.ss_size = 65536;
+    a.sa_sigaction = on_segv, a.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    if (!sig_alt || sigaltstack(&ss, NULL) || sigaction(SIGSEGV, &a, NULL)) return 1;
+    void *m = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED) return 2;
+    sig_page = m;
+    int efault = write(1, m, 1) < 0 && errno == EFAULT;
+    volatile double x = 1.5;
+    double y = x * 3;
+    sig_page[100] = 'Z';                         // faults: the handler opens it, and it runs again
+    double z = y + x;
+    sigset_t now;
+    if (sigprocmask(SIG_BLOCK, NULL, &now)) return 3;
+    printf("sig: hits %d alt %d efault %d z %d kept %d unblocked %d\n", sig_hits, sig_onalt, efault,
+           (int) z, sig_page[100] == 'Z', !sigismember(&now, SIGSEGV));
     return 0; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
