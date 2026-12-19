@@ -1682,13 +1682,17 @@ featby() {                         # TGT MACRO SRC: the absence is claimed exact
 }
 cx='double _Complex m(double _Complex a, double _Complex b){ return a * b + a / b; }\n'
 vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] + sizeof a; }\n'
+# __CHAR16_TYPE__ and __CHAR32_TYPE__ as gcc and clang lay them: the least unsigned types
+chty='_Static_assert(_Generic((__CHAR16_TYPE__) 0, __UINT_LEAST16_TYPE__: 1, default: 0) && _Generic((__CHAR32_TYPE__) 0, __UINT_LEAST32_TYPE__: 1, default: 0), "char types");\n'
 for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
   for mac in __STDC_NO_ATOMICS__ __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
   featby "$t" __STDC_NO_COMPLEX__ "$cx"
   featby "$t" __STDC_NO_VLA__ "$vla"
+  cok "$t" "$chty" "$t: __CHAR16_TYPE__ or __CHAR32_TYPE__ is not its least unsigned type"
 done
+cok x64 '#include <uchar.h>\n_Static_assert(_Generic((char16_t) 0, __CHAR16_TYPE__: 1, default: 0) && _Generic((char32_t) 0, __CHAR32_TYPE__: 1, default: 0), "uchar");\n' "uchar.h's char16_t and char32_t are not the predefines"
 cok x64 "$cx" "x64 refused _Complex"; cok x64 "$vla" "x64 refused a VLA"
 cno avr "$cx" "avr took _Complex: lift its __STDC_NO_COMPLEX__"
 # tgmath.h has no long double arm until long double's math is in: such an argument refuses
