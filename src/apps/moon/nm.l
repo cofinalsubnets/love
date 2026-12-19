@@ -748,7 +748,7 @@
                                        wmops + vshops + unops + rafbin +
                                        '(mov movss movapd li fimm fli la laa lapool set cmov cmp test shl shr sar rol ror ror4
                                          ucomiss ucomisd ucom0 br movdxr movdrx movqxr movqrx movqrr movrrq cuse cdef
-                                         cvtsi2ss cvtsi2sd cvttss2si cvttsd2si cvtss2sd cvtsd2ss negss negsd sqrtss sqrtsd))) (pins g 'nmsfq q, q)) t t)
+                                         cvtsi2ss cvtsi2sd cvttss2si cvttsd2si cvtss2sd cvtsd2ss cvth2ss cvtss2h cvth2sd cvtsd2h negss negsd sqrtss sqrtsd))) (pins g 'nmsfq q, q)) t t)
    (nmsf g fs)
     (: (has k o c) (k @ ([o2 c2 v] . u) (o2 = o && c2 = c ? v (has u o c)) _ ())
        (near o k) (filter (e \ abs (<e - o) >= 8) k)
