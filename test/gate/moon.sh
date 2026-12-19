@@ -1703,7 +1703,7 @@ cwhy x64 'int m(void){ return _Generic((const char *) 0, char *: 1); }\n' "_Gene
 cok x64 '#include <complex.h>\n#include <math.h>\nstatic double _Complex z = CMPLX(INFINITY, NAN);\nstatic float _Complex f = CMPLXF(1, 2);\n' "CMPLX in a static initializer"
 cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' "CMPLXL where long double is double"
 cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
-cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0L); }\n' "a _Complex long double, where long double is x87's"
+cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
 cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"

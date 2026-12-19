@@ -273,6 +273,7 @@
           'ucomisd 8 'comisd 8 'ucomiss 4 'comiss 4
           'xorpd 16 'xorps 16 'andpd 16 'andps 16 'andnpd 16 'orpd 16 'pxor 16
           'cvtss2sd 4 'cvtsd2ss 8 'cvttsd2si 8 'cvttss2si 4 'cvtsd2si 8 'cvtss2si 4
+          'pinsrb 1 'pextrb 1 'vpinsrb 1 'vpextrb 1 'pinsrw 2 'pextrw 2 'vpinsrw 2 'vpextrw 2
           'call 8 'jmp 8 'fldcw 2 'fnstcw 2 'fstcw 2 'fnstsw 2 'fstsw 2}
    (xa-branch? mn) (elem mn '(call jmp))
    ;; push/pop of an immediate or memory are 64-bit unless sized: AT&T writes pushq $5, Intel push 5
