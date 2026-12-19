@@ -12,18 +12,6 @@ struct g; union u;
 // --- the word and its tags ---
 #define love_inline inline __attribute__((always_inline))
 #define love_noinline __attribute__((noinline))
-// a hosted instruction inle's kernel defines too. natively the name is a weak stub calling
-// through n##__slot, which points here and which a kernel image points at its own body: a word
-// of data, never written at run time. elsewhere the weak body itself. a link with the kernel's
-// body drops the stub either way
-#if defined(__mooncc__) && !defined(__wasm__)
-#define love_doorlvm(n) lvm(n##__host); \
- lvm_t *volatile n##__slot = n##__host; \
- __attribute__((weak)) lvm(n) { love_musttail return Ap(n##__slot, g); } \
- lvm(n##__host)
-#else
-#define love_doorlvm(n) __attribute__((weak)) lvm(n)
-#endif
 // no identical-code folding: the data sentinels' bodies match, and their address is the type tag
 #if defined(__GNUC__) && !defined(__clang__) && !defined(__mooncc__)
 #define noicf __attribute__((noipa))
@@ -168,19 +156,6 @@ static love_inline uintptr_t mulsat(uintptr_t a, uintptr_t b) {
 #endif
 #define lvm(n) love_noinline noicf _lvm(n)
 typedef _lvm(lvm_t);
-// the kernel's body under a door's name. a wasm process is an instance of the kernel's own
-// module, so there the name calls through the table, whose slot proc.mjs aims at the hosted
-// body's __user alias
-#if defined(__wasm__)
-#define love_klvm(n) lvm(n##__kern); \
- static lvm_t *const volatile n##__kp = n##__kern; \
- lvm(n) { love_musttail return Ap(n##__kp, g); } \
- lvm(n##__kern)
-#define love_door_user(n) extern __typeof__(n) n##__user __attribute__((alias(#n)));
-#else
-#define love_klvm(n) lvm(n)
-#define love_door_user(n)
-#endif
 union u {
  lvm_t *ap;
  word x;

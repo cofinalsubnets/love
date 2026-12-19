@@ -76,6 +76,14 @@ long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, lon
      k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 
 void k_reset(void);
+// the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers
+#define NR_paper 0x4050
+#define NR_scan  0x4051
+#define NR_show  0x4052
+#define NR_grab  0x4053
+#define NR_text  0x4054
+long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1),
+     k_grip(int how, intptr_t x, intptr_t y), k_text(void);
 // processes (sys.c): a syscall from one, and its seat words
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);

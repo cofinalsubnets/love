@@ -228,6 +228,12 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
   case NR_horn_lag:   return (long) k_horn_lag();
   case NR_horn_close: return k_horn_close(), 0;
+  // the paper, for screen.c
+  case NR_paper: return k_paper((int) a, (intptr_t*) b);
+  case NR_scan:  return k_scan((intptr_t*) a);
+  case NR_show:  return k_show((uint8_t const*) a, (uintptr_t) b, c, d);
+  case NR_grab:  return k_grip((int) a, b, c);
+  case NR_text:  return k_text();
   // the kernel is one process, its tasks threads; a task's pid is its nif's. it leads its group
   case NR_getpid: return 1;
   case NR_getpgid: return a ? a : 1;

@@ -95,7 +95,7 @@
                  (go i) (? (n <= i) () (at? s i p) i (go (i + 1)))
                  (go 0))
    ; the first call-shaped identifier not a qualifier -- except love.h's definition
-   ; macros, where the name is inside the parens: `lvm(name)` (and `love_doorlvm(name)`).
+   ; macro, where the name is inside the parens: `lvm(name)`.
    (hdr-name s)
     (: j (find s "lvm(")
        cs (filter (x \ !(any (= x) nonfn)) (calls s))

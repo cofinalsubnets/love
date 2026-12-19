@@ -1,7 +1,6 @@
 // screen.c -- the whole screen for a window, hosted: inle's kpaper kshow kscan kgrab ktext over a
-// linux DRM dumb buffer and evdev. each is a door (love.h): a kernel's own body stands in for it
-// there, so a baked window reaches the kernel's screen. with no card to hold, kpaper answers ()
-// and window.l looks for another way.
+// linux DRM dumb buffer and evdev, and on inle's kernel over its own paper (kwords.c). with no
+// card to hold, kpaper answers () and window.l looks for another way.
 //   (kpaper 1) -> (w h), the screen held and its inputs open; (kpaper 0) gives it all back
 //   (kshow cask y0 y1) -> rows shown: a w x h paper of 0x00rrggbb, rows y0..y1-1, out
 //   (kscan _) -> a key's set-1 code (bit 7 the break, 0x100 the extended keys), (how b x y) for
@@ -11,6 +10,7 @@
 //   (ktext _) -> the tty's next byte, 0 for none: what the keys type, as the console has it
 // one screen a process: its state is the process's, in a static
 #include "love.h"
+#include "kface.h"
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -238,8 +238,15 @@ static struct g *scr_charms(struct g *g, intptr_t const *v, int n) {
   l = word(ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm(v[i]), l));
  return g->sp[0] = l, g; }
 
+// inle's kernel holds its own paper (kwords.c), asked through its syscall door (sys.c)
+#define scr_kern (__love_osv < 0)
+static long scr_k(long n, long a, long b, long c, long d) { return __love_call(n, a, b, c, d, 0, 0); }
+
 love_noinline static struct g *scr_paper(struct g *g) {
  bool const on = charmp(g->sp[0]) && getcharm(g->sp[0]);
+ if (scr_kern) {
+  intptr_t v[2];
+  return scr_k(NR_paper, on, (long) v, 0, 0) > 0 ? scr_charms(g, v, 2) : (g->sp[0] = ZeroPoint, g); }
  if (scr.held || scr.fd >= 0) scr_free();
  if (!on) return g->sp[0] = ZeroPoint, g;
  if (!scr_hold()) return scr_free(), g->sp[0] = ZeroPoint, g;
@@ -247,6 +254,10 @@ love_noinline static struct g *scr_paper(struct g *g) {
  return scr_charms(g, v, 2); }
 
 love_noinline static struct g *scr_scan(struct g *g) {
+ if (scr_kern) {
+  intptr_t v[4];
+  long n = scr_k(NR_scan, (long) v, 0, 0, 0);
+  return n == 1 ? (g->sp[0] = putcharm(v[0]), g) : n > 1 ? scr_charms(g, v, (int) n) : (g->sp[0] = ZeroPoint, g); }
  if (!scr.held) return g->sp[0] = ZeroPoint, g;
  scr_poll();
  if (scr.pqh != scr.pqt) {
@@ -259,13 +270,14 @@ love_noinline static struct g *scr_scan(struct g *g) {
  scr.kqh = (scr.kqh + 1) & 63;
  return g->sp[0] = putcharm(c), g; }
 
-love_doorlvm(lvm_kpaper) { LvmCall(g, scr_paper) }
-love_doorlvm(lvm_kscan) { LvmCall(g, scr_scan) }
+static lvm(lvm_kpaper) { LvmCall(g, scr_paper) }
+static lvm(lvm_kscan) { LvmCall(g, scr_scan) }
 
-love_doorlvm(lvm_kshow) {
+static lvm(lvm_kshow) {
  uintptr_t n = 0;
  uint8_t const *s = cask_bytes(Sp[0], &n);
  intptr_t y0 = charmp(Sp[1]) ? getcharm(Sp[1]) : 0, y1 = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
+ if (scr_kern) love_musttail return Answerp(2, putcharm(s ? scr_k(NR_show, (long) s, (long) n, y0, y1) : 0));
  if (y0 < 0) y0 = 0;
  if (y1 > (intptr_t) scr.h) y1 = (intptr_t) scr.h;
  if (!scr.held || !s || n != (uintptr_t) scr.w * scr.h * 4 || y1 <= y0) love_musttail return Answerp(2, putcharm(0));
@@ -277,21 +289,24 @@ love_doorlvm(lvm_kshow) {
  ioctl(scr.fd, DRM_DIRTYFB, &d);
  love_musttail return Answerp(2, putcharm(y1 - y0)); }
 
-love_doorlvm(lvm_kgrab) {
+static lvm(lvm_kgrab) {
  word const a = Sp[0];
+ bool const at = chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))), on = charmp(a) && getcharm(a);
+ if (scr_kern)
+  love_musttail return Answer(putcharm(scr_k(NR_grab, at ? 2 : on, at ? getcharm(A(a)) : 0, at ? getcharm(A(B(a))) : 0, 0)));
  if (!scr.held) love_musttail return Answer(putcharm(0));
- if (chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))))
+ if (at)
   scr.vx = scr_clamp((int32_t) getcharm(A(a)), scr.w), scr.vy = scr_clamp((int32_t) getcharm(A(B(a))), scr.h);
  else {
-  bool const on = charmp(a) && getcharm(a);
   if (on && !scr.grab) scr.vx = (int32_t) scr.w / 2, scr.vy = (int32_t) scr.h / 2;
   scr.grab = on; }
  love_musttail return Answer(putcharm(1)); }
 
-love_doorlvm(lvm_ktext) {
+static lvm(lvm_ktext) {
  unsigned char c = 0;
  struct pollfd p = { .fd = 0, .events = POLLIN };
- if (!(scr.held && poll(&p, 1, 0) == 1 && read(0, &c, 1) == 1)) c = 0;
+ if (scr_kern) c = (unsigned char) scr_k(NR_text, 0, 0, 0, 0);
+ else if (!(scr.held && poll(&p, 1, 0) == 1 && read(0, &c, 1) == 1)) c = 0;
  love_musttail return Answer(putcharm(c)); }
 
 LvDef("kpaper", kpaper, 1, NULL);
@@ -299,8 +314,3 @@ LvDef("kshow", kshow, 3, NULL);
 LvDef("kscan", kscan, 1, NULL);
 LvDef("kgrab", kgrab, 1, NULL);
 LvDef("ktext", ktext, 1, NULL);
-love_door_user(lvm_kpaper)
-love_door_user(lvm_kshow)
-love_door_user(lvm_kscan)
-love_door_user(lvm_kgrab)
-love_door_user(lvm_ktext)
