@@ -76,7 +76,7 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16)
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
@@ -87,6 +87,7 @@
        (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
        (elem '_Float16 specs) (ps 'tgt = 'avr ? (clblame "_Float16 on avr") 'half)   ; binary16: stored as itself, its arithmetic a float's
+       (elem '__bf16 specs) (ps 'tgt = 'avr ? (clblame "__bf16 on avr") 'bf16)         ; bfloat16 the same
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
           ll (psll? ps && (: (n2 l k) (atom? l ? k (n2 >l (<l = 'long ? (k + 1) k)))
@@ -3171,7 +3172,7 @@
                   ; each register slot into the caller's shadow, a named float's from its xmm: the
                   ; args one array of words above the return address, 192 past the saves
                   (sp j) (: t (0 <= j - h < #pt ? (qbare (pt (j - h))))
-                            (elem t '(half float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
+                            (elem t '(half bf16 float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
                                "\tmov %\(["rcx" "rdx" "r8" "r9"] j),\(8 + 8 * j)(%rsp)\n"))
                   ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
                                 (cats (map sp ^4))

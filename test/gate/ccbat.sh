@@ -367,9 +367,10 @@ esac
 # have no variadic one
 case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
-# _Float16: no gcc witness where arm's wants a flag for it, nor emcc's; a bare link has no binary16
-# helpers but the boards' libgcc; avr has none
-case $tgt in t32a|wasm) nogcc="$nogcc 456-f16" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc 456-f16" ;; i386m16) skip="$skip 456-f16" ;; avr) refuse="$refuse 456-f16" ;; esac
+# _Float16 and __bf16: no gcc witness where arm's wants a flag for them, nor emcc's; a bare link
+# has none of their helpers; avr has neither
+f16s="456-f16 457-bf16"
+case $tgt in t32a|wasm) nogcc="$nogcc $f16s" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc $f16s" ;; i386m16) skip="$skip $f16s" ;; avr) refuse="$refuse $f16s" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 # aggregates aligned past 8 by value: avr waits on its own ABI
