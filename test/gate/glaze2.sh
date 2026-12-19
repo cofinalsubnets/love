@@ -62,6 +62,10 @@ LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/part.l > $o/.g2-
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/part.l > $o/.g2-partc.out 2> $o/.g2-partc.err &
 # ..and from the egg, where the hook lays its own primitives once they run hot
 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_GLAZE=2 timeout 300 $love test/glaze2/part.l > $o/.g2-parti.out 2> $o/.g2-parti.err &
+# a call whose head is a constant closure of its arity enters the head's body: a peer's turns, a head
+# bound again, a scare caught above; and with such calls left to the row (G2D0)
+LOVE_GLAZE=2 timeout 120 $love test/glaze2/direct.l > $o/.g2-direct.out 2> $o/.g2-direct.err &
+LOVE_GLAZE=2 G2D0=1 timeout 120 $love test/glaze2/direct.l > $o/.g2-direct0.out 2> $o/.g2-direct0.err &
 wait
 # the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
 # target's four at a time, and the sibling law by the hook. a leg keeps its exit status beside its output
@@ -69,6 +73,8 @@ xleg() { n=$1; shift
   case $n in
     *framec-*) LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     part0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    direct0-*) LOVE_GLAZE=2 G2D0=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    direct-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     part-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     partc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     *) LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
@@ -88,6 +94,8 @@ for xa in ${G2X:-}; do
     xleg part0-$xa $q test/glaze2/part.l &
     xleg part-$xa $q test/glaze2/part.l &
     xleg partc-$xa $q test/glaze2/part.l &
+    xleg direct-$xa $q test/glaze2/direct.l &
+    xleg direct0-$xa $q test/glaze2/direct.l &
     wait
     export G2TAIL=lin
     xleg bframe-$xa $q $o/.g2frame.l &
@@ -141,6 +149,9 @@ for l in part partc parti; do
   cmp -s $o/.g2-part0.out $o/.g2-$l.out || fail "the hook's sibling calls ($l) against the interpreter: `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
   grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l.err || fail "the sibling law's lambdas not all laid ($l): `grep -a nat $o/.g2-$l.err`"
 done
+for l in direct direct0; do
+  grep -a -q '^glaze2-direct: ok nat (1 1 1 1 1 1)' $o/.g2-$l.out || fail "the direct call's law ($l): `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
+done
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
 for xa in $xs; do
   was=$rc; rc=0
@@ -156,7 +167,11 @@ for xa in $xs; do
   for l in part partc; do
     grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l-$xa.out || fail "$xa, the sibling law's lambdas not all laid ($l)"
   done
-  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving; by tail A and by tail B; the sibling law"
+  for l in direct direct0; do
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q '^glaze2-direct: ok nat (1 1 1 1 1 1)' $o/.g2-$l-$xa.out \
+      || fail "$xa, the direct call's law ($l), exit `cat $o/.g2-$l-$xa.rc`: `tail -2 $o/.g2-$l-$xa.out | tr '\n' ' '`"
+  done
+  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving; by tail A and by tail B; the sibling law; the direct call's"
   [ $was = 0 ] || rc=1
 done
 sed 's/^/  /' $o/.g2-gen.err

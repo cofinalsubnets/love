@@ -6,7 +6,7 @@
 ; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core;
 ; G2WHY says each decline before lay, with its surface
 (module 'glaze2
-(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
+(: cg (cite 'guts)  cgp (cg 'pick)  cgk (cg 'peek)  dir2 (\ a b a)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
    g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0}
@@ -42,7 +42,8 @@
         (any (f \ <f == 'vcapset) (r 'fs)) (bump 'hole 1, e)
         (: o {'mk (_ \ mint 0) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss 0
               ; a constant that may be this closure at a call: itself, or a native made before it
-              'own (i \ (: v (r 'k i) (v == e || nat? v)))}
+              'own (i \ (: v (r 'k i) (v == e || nat? v)))
+              'dir (i \ n \ (: v (r 'k i) (? (charm? v || v == ()) 0 (n = 1) 1 (cgp 0 v == cgp 0 dir2 && cgk 1 v = n))))}
            fr (frame r o)  al (tailB row (fr 'fs))
            (? (al == 'bad) (bump 'bad 1, e) (al == 'back) (bump 'back 1, e) (al == 'spill) (bump 'spill 1, e)
               (: by ((G 'asmt) tgt (swap (row 'tmp) al))
