@@ -10,6 +10,8 @@ static love_inline uintptr_t nom_dig(uintptr_t name) {
 // the kernel we woke on (0 unprobed, 1 linux, 2 freebsd, 3 netbsd, -1 inle): moonlibc's os.c
 // owns it where linked
 __attribute__((weak)) long __love_osv;
+__attribute__((weak)) long __love_call(long n, long a, long b, long c, long d, long e, long f) {
+ (void) n, (void) a, (void) b, (void) c, (void) d, (void) e, (void) f; return -38; }   // ENOSYS
 #include <stddef.h>
 struct chain;
 static char *add_emit(struct g *g, char *w, word x);

@@ -104,7 +104,7 @@
                               (pin glo nm [(bias + rle64 pie (e + 8)) 0])))
                         0)
                    (go (e + 24))))) symo)
-      ; each door's slot (love.h's love_door), a word of the image's data: the kernel's body, where
+      ; each door's slot (love.h's love_doorlvm, os.c's __love_inle), a word of the image's data: the kernel's body, where
       ; the copy a process lays from keeps the hosted one
       slots ({} @ t ((each (keys doors) (\ nm (pie-sym (nm + "__slot") @ v
                                                 (charm? v ? (pin t v <(glo nm)) (scare 'transpose-slot nm))))),

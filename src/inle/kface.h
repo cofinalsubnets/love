@@ -77,3 +77,14 @@ long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, lon
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
 unsigned char const *k_proc_fixed(long pid, long fd, uintptr_t *n);   // k_fd_fixed by pid's fd
+
+// the card (hda.c, wasm/horn.c, a board's main.c), as horn.c asks it through sys.c: numbers clear
+// of any syscall table, which wasm's hypercalls wear too
+#define NR_horn_open  0x4000
+#define NR_horn_write 0x4001
+#define NR_horn_lag   0x4002
+#define NR_horn_close 0x4003
+int k_horn_open(int rate);
+intptr_t k_horn_write(unsigned char const *src, uintptr_t n);
+uintptr_t k_horn_lag(void);
+void k_horn_close(void);

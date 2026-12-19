@@ -223,6 +223,11 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    struct timespec const *ts = (struct timespec const*) c;
    uintptr_t ms = ts ? (uintptr_t) ts->tv_sec * 1000 + (uintptr_t) ts->tv_nsec / 1000000 : 0;
    return k_poll((struct wait_fd*) a, b, ms, ts && !ms); }
+  // the card, for horn.c
+  case NR_horn_open:  return k_horn_open((int) a);
+  case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
+  case NR_horn_lag:   return (long) k_horn_lag();
+  case NR_horn_close: return k_horn_close(), 0;
   // the kernel is one process, its tasks threads; a task's pid is its nif's
   case NR_getpid: return 1;
   // the ram is the kernel's heap, in words

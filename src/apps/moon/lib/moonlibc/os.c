@@ -54,7 +54,7 @@ long __love_fb(long n, long a, long b, long c, long d, long e, long f) {
 #endif
 
 /* inle's door, for a link without the kernel: ENOSYS. natively through __love_inle__slot, which
-   a kernel image points at its own (love.h's love_door, spelled out: libc has no love.h) */
+   a kernel image points at its own (love.h's love_doorlvm, as a C call) */
 #if defined(__mooncc__) && !defined(__wasm__)
 long __love_inle__host(long n, long a, long b, long c, long d, long e, long f);
 long (*volatile __love_inle__slot)(long, long, long, long, long, long, long) = __love_inle__host;
