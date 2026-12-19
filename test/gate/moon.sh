@@ -1703,7 +1703,54 @@ cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0L); }\
 cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
+cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
+cok x64 'static const char m[] = "GPL"; _Static_assert(sizeof(m) - 1 == __builtin_strlen("GPL"), "modinfo");
+_Static_assert(__builtin_strlen("a\\0b" "c") == 1, "nul"); _Static_assert(__builtin_strlen("") - 1 > 0, "size_t");
+int a[__builtin_strlen("ab")]; _Static_assert(sizeof a == 2 * sizeof(int), "a size");' "strlen of a literal folds, a size_t"
+cno x64 '_Static_assert(__builtin_strlen("ab") == 3, "short");' "a FALSE strlen _Static_assert passed"
+# floats fold in their own type, each result rounded there; avr's double is a binary32
+sa() { printf 'extern int x; int f(void); int g;\n_Static_assert(%s, "c");\n' "$1"; }
+cok x64 "$(sa '1.5 > 1 && 0.1f + 0.2f == 0.3f && 1.1f != 1.1 && (float)16777217 == 16777216 && (double)1 / 3 * 3 == 1')" "a float _Static_assert, folded in its types"
+cok x64 "$(sa '!0.0 && 0.5 && (0.0 ? 0 : 1) && (int)-2.7 == -2 && -0.0 == 0.0')" "a float as a condition"
+cno x64 "$(sa '0.1 + 0.2 == 0.3')" "a FALSE double _Static_assert passed"
+cok avr "$(sa '0.1 + 0.2 == 0.3 && 1.5 > 1')" "avr: a double _Static_assert, folded as binary32"
+cno avr "$(sa '1.5 < 1')" "avr: a FALSE double _Static_assert passed"
+# a long double folds in its own format: x87's, binary128's, a double's on arm
+cok x64 "$(sa '1.0L + 1e-17L > 1.0L && (long double)1 / 3 != 1.0 / 3 && (int)2.9L == 2')" "x64: an x87 long double _Static_assert"
+cok a64 "$(sa '1.0L + 1e-30L > 1.0L && 1e4000L > 1e300L')" "a64: a binary128 long double _Static_assert"
+cok t32 "$(sa '1.0L + 1e-17L == 1.0L && 1e4000L > 1e300L')" "t32: a long double that is a double"
+cno x64 "$(sa '1.0L + 1e-17L == 1.0L')" "x64: a FALSE x87 _Static_assert passed"
+# a literal or a conversion past range is an infinity; an operation's overflow is no constant
+cok x64 "$(sa '1e999 > 0 && (float)1e300 > 1e38f && (float)-1e300 < 0 && (double)(float)1e300 > 1e300')" "infinities in a _Static_assert"
+cno x64 "$(sa '(float)-1e300 > 0')" "a FALSE infinite _Static_assert passed"
+for e in '1e30f * 1e10f > 0' '1.0 / 0.0 > 0' '1e300 * 1e300 > 0'; do
+  cwhy x64 "$(sa "$e")" "expression in static assertion is not constant"
+done
+# a decided side answers alone; an object's address is constant
+cok x64 "$(sa '!(0 && x) && (1 || x) && &g != 0')" "a short-circuit and an address in a _Static_assert"
+# a narrow literal's byte folds, as plain char
+cok x64 "$(sa '"ab"[1] == 98 && 1["ab"] == 98 && *"ab" == 97 && *("ab" + 1) == 98 && "ab"[2] == 0 && "\\xff"[0] < 0')" "a literal's bytes in a _Static_assert"
+cok t32 "$(sa '"\\xff"[0] > 0')" "t32: a literal's byte as an unsigned plain char"
+cno x64 "$(sa '"ab"[0] == 98')" "a FALSE literal-byte _Static_assert passed"
+# a non-constant operand refuses, by name
+for e in 'x' 'f()' '(1, 1)' '(g = 1)' '*(int *)0' '"ab"[3] == 0' 'x > 0.5'; do
+  cwhy x64 "$(sa "$e")" "expression in static assertion is not constant"
+done
 cno x64 '_Static_assert(0, "boom");' "a FAILING lone _Static_assert passed"
+
+# C11 6.9p3: one definition per object; a tentative one (no initializer) may repeat
+cno x64 'static const int a = 1;\nstatic const int a = 2;\n' "a file-scope object defined twice was accepted"
+cno x64 'int b = 1;\nextern int b;\nint b = 2;\n' "a file-scope object defined twice past an extern was accepted"
+cok x64 'int c;\nint c = 2;\nint c;\nextern int c;\nstatic int e;\nstatic int e = 3;\nint m(void){return c + e;}\n' "tentative definitions beside one with an initializer"
+# __extension__ leads a declaration, a member or an operand, as gcc and clang take it, and is no qualifier
+cok x64 '__extension__ __extension__ static int x;\n__extension__ typedef long long ll;\nstruct s { __extension__ union { int a; long b; }; };\nint m(void){ __extension__ int z = 1; return __extension__ (z + x); }\n' "__extension__ leading a declaration, a member and an operand"
+for src in 'int __extension__ x;' 'static __extension__ int x;' 'extern __extension__ int x;' 'int * __extension__ p;' 'struct s { int __extension__ y; };' 'void f(int __extension__ a);'; do
+  cno x64 "$src\n" "__extension__ inside a declaration's specifiers was accepted: $src"
+done
+# a type name names nothing (6.7.7)
+cno x64 'int m(void){ return sizeof(int x); }\n' "a named declarator in a type name was accepted"
+cno x64 'int m(void){ return (int y)3; }\n' "a named declarator in a cast was accepted"
+cok x64 'int m(void){ return sizeof(int (*)(int x)) + sizeof(struct { int k; }); }\n' "a type name over a named parameter or a member"
 
 # C11 6.5.16.1: an int reaches a pointer only as a null pointer constant
 cno x64 'struct s;\nstatic struct s *f(int x){ if (x) return 1; return 0; }\nint m(void){return f(0) != 0;}\n' "an int returned where a pointer is owed was accepted"
