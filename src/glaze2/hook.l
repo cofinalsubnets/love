@@ -146,7 +146,7 @@
         (any (== ()) rs ? () ['lam ps bs (ms == () ? b ['let (map (r \ <r) rs) b 0])])))
    (cofe x) <(peep x 0 0)
    ; a sibling's entry, a constant once its cell is filled, as ev's own sites are patched; else read at each call
-   (cofer c) (cofe c @ 0 ['apx 0 ['const cofe] [['const c]]] f ['const f])
+   (cofer c) (cofe c @ 0 ['apx 1 ['const cofe] [['const c]]] f ['const f])   ; cofe takes one: the read, then the call
    ; a cell's import is its box: the binder read plain, by the box's mint
    (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
