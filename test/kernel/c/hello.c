@@ -70,6 +70,7 @@ int main(int argc, char **argv) {
     b[0] = 'Q';
     long f1 = sysconf(_SC_AVPHYS_PAGES);
     b[8192] = 'R';
+    for (int i = 0; i < 32; i++) b[20480 + 4096 * i] = 'S';   // shared still: each a copy
     long f2 = sysconf(_SC_AVPHYS_PAGES);
     if (write(dn[1], "d", 1) != 1 || read(up[0], b + 12288, 3) != 3) return 3;
     if (waitpid(k, &st, 0) != k) return 3;

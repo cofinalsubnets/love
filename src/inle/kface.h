@@ -12,6 +12,8 @@ extern uintptr_t khhdm;
 void *kmallocw(uintptr_t n), *kmallocwa(uintptr_t n, uintptr_t a), *k_grab(uintptr_t n);
 void kfree(void *p), k_drop(void *p);
 void k_ram(uintptr_t *all, uintptr_t *spare);  // the heap's words, all and free
+extern uintptr_t k_upfree;                     // ..pages a process's runs hold free, counted as spare
+void k_ram_span(uintptr_t *lo, uintptr_t *hi);  // ..and the physical bounds of the ram it holds
 // linux's struct sysinfo, as sys.c answers it
 struct k_sysinfo {
   long uptime;
