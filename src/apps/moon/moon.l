@@ -650,7 +650,7 @@
        base {'char ["char" 6 1] 'schar ["signed char" 6 1] 'cchar ["char" 8 1] 'uchar ["unsigned char" 8 1]
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
-             'ullong ["unsigned long long" 7 8] 'half ["_Float16" 4 2] 'float ["float" 4 4] 'double ["double" 4 8]
+             'ullong ["unsigned long long" 7 8] 'half ["_Float16" 4 2] 'bf16 ["__bf16" 4 2] 'float ["float" 4 4] 'double ["double" 4 8]
              'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 (w = 4 ? 12 16)] 'f64 ["long double" 4 8]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()

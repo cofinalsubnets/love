@@ -412,7 +412,7 @@
    ; to its base (a float HFA to one slot, a double to two), which the eightbyte classes cannot tell
    (hfab g ty)
     (: (walk mty acc)
-        (? (flo? mty || mty = 'f128) (? !acc mty (acc = mty) acc 'no)
+        (? (flo? mty || mty = 'f128) (? !acc mty (acc = mty || elem acc '(half bf16) && elem mty '(half bf16)) acc 'no)   ; clang's: the 16-bit floats one base
            (arr? mty) (walk <>mty acc)
            (stru? mty) (peep (g 'stag) <>mty 0 @ e2
                           (!(two? e2) ? 'no (fields <e2 acc)))
@@ -423,7 +423,7 @@
        (!(stru? ty) ? ()
           (peep (g 'stag) <>ty 0 @ se
              (two? se ?
-                (fields <se () @ r (r @ 'no () 'half (aa32? g ? () r) r))))))
+                (fields <se () @ r (r @ 'no () ('half || 'bf16) (aa32? g ? () r) r))))))
    (acls2 g ty ca cb) (aclass g ty @ (^ca ^cb) 1)
    (ipair? g ty) (acls2 g ty 'int 'int)      ; both INT: rax:rdx (return/result lanes)
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
@@ -561,7 +561,7 @@
    ints9 '(char schar cchar uchar short ushort int uint long ulong llong ullong)
    ; the double lane: a 'double value lives in f0 as a 64-bit double; a float slot is 4 bytes,
    ; so a load widens and a store narrows (fldf/fstf)
-   (flo? ty) (ty = 'double || ty = 'float || ty = 'half)
+   (flo? ty) (ty = 'double || ty = 'float || ty = 'half || ty = 'bf16)
    ; a subnormal has no implicit 1 and one fixed exponent, so it takes its own lane; a float
    ; constant must round to its 24 bits (truncation leaves 0.1f a ulp light)
    (mul2 x k) (k <= 1000 ? (x * k 2.0) (mul2 (x * 1000 2.0) (k - 1000)))   ; x * 2^k, split so 2^1074 never needs a double
@@ -590,6 +590,12 @@
        (x + x = x) (x < 0.0 ? 64512 31744)
        (: ax (x < 0.0 ? (0.0 - x) x)
           ((x < 0.0) * 32768 + (ax < 16 2.0 ? (fenc ax 15 10) 31744))))
+   (fbitsbf x)                                      ; double -> its bfloat16 bits, rounded once (a __bf16 image)
+    (? (x = 0.0) (1.0 / x < 0.0 ? 32768 0)
+       !(x = x) 32704
+       (x + x = x) (x < 0.0 ? 65408 32640)
+       (: ax (x < 0.0 ? (0.0 - x) x)
+          ((x < 0.0) * 32768 + (ax < 128 2.0 ? (fenc ax 127 7) 32640))))
    (fbits32 x)                                      ; double -> its IEEE-754 single (u32) bits (a `float` image)
     (? (x = 0.0) (1.0 / x < 0.0 ? 2147483648 0)
        !(x = x) 2143289344
@@ -2922,8 +2928,9 @@
    (uwid tm e) (icty tm e @ 'uint 32 'ulong (8 * tmlong tm) 'ullong 64 ())
    (fim g ty v) ((mp? g ? rev 1) (fim0 (dsgl? g && ty = 'double ? 'float ty) v))   ; a float value's IEEE image as ty, in the target's byte order
    (fim0 ty v)                                      ; ..little-endian: 4 single bytes | 8 double bytes
-    (? (nan? v) (: neg (v = '-nan) (ty @ 'half (les 2 (neg ? 65024 32256)) 'float (les 4 (neg ? 4290772992 2143289344)) _ (les 8 (neg ? -2251799813685248 9221120237041090560))))
+    (? (nan? v) (: neg (v = '-nan) (ty @ 'half (les 2 (neg ? 65024 32256)) 'bf16 (les 2 (neg ? 65472 32704)) 'float (les 4 (neg ? 4290772992 2143289344)) _ (les 8 (neg ? -2251799813685248 9221120237041090560))))
        (ty = 'half) (les 2 (fbits16 v))
+       (ty = 'bf16) (les 2 (fbitsbf v))
        (ty = 'float) (les 4 (fbits32 v))
        (les 8 (fbits v)))
    ; sizeof a file-scope object in an initializer, its own too: parse types the name only once

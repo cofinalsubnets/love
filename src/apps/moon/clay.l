@@ -73,7 +73,7 @@
    ; around the name; p = built so far is a pointer, so a suffix parenthesizes (`int (*fp)()`)
    spelling '((uchar "unsigned char") (schar "signed char") (cchar "char") (ushort "unsigned short") (uint "unsigned int")
               (ulong "unsigned long") (ullong "unsigned long long") (llong "long long")
-              (i128 "__int128") (u128 "unsigned __int128") (bool "_Bool") (half "_Float16"))
+              (i128 "__int128") (u128 "unsigned __int128") (bool "_Bool") (half "_Float16") (bf16 "__bf16"))
    (cptr? ('ptr . _)) 1
    ; a mask, 1 const 2 volatile 4 restrict, as wrappers: restrict next to the pointer it qualifies
    (cqw q t) (: t1 (q & 4 ? ['restrict t] t) t2 (q & 2 ? ['volatile t1] t1) (q & 1 ? ['const t2] t2))
