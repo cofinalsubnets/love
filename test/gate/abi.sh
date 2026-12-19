@@ -29,7 +29,7 @@ case $t in
   t16) name=test_abi_t16 gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m0 -mfloat-abi=soft -mfp16-format=ieee" clang="$cl --target=thumbv6m-none-eabi -mfloat-abi=soft -fshort-enums" ld=ours nm=llvm-nm tf="-t t16" rf="-t t32a" run=qemu-arm ;;
   t32sp) name=test_abi_t32sp gcc="arm-none-eabi-gcc -mthumb -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mfp16-format=ieee" clang="$cl --target=thumbv7em-none-eabihf -mfpu=fpv4-sp-d16 -fshort-enums" ld=ours nm=llvm-nm tf="-t t32sp" rf="-t t32a" run=qemu-arm ;;
   rv32) name=test_abi_rv32 gcc="riscv64-linux-gnu-gcc -march=rv32imac -mabi=ilp32" clang="$cl --target=riscv32-linux-gnu -march=rv32imac -mabi=ilp32" ld=ours nm=llvm-nm tf="-t rv32" run=qemu-riscv32 ;;
-  xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-$xg} -mabi=call0 -mtext-section-literals" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
+  xtensa) name=test_abi_xtensa gcc="${ABI_XTGCC:-$xg} -mabi=call0" clang= ld=bare nm=llvm-nm tf="-t xtensa -os none" run="qemu-xtensa -cpu dc233c" ;;
   mips) name=test_abi_mips gcc= clang="$cl --target=mips-linux-gnu -mips32r2 -msoft-float -mno-abicalls -fno-pic -G0" ld=ours nm=llvm-nm tf="-t mips" run="qemu-mips -cpu 24Kc" ;;
   *) echo "FAIL abi.sh: no target $t"; exit 1 ;;
 esac

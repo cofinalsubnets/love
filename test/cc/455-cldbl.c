@@ -1,5 +1,6 @@
 /* long double _Complex: + - * / and unary -, by value each way, named and variadic, mixed with
  * double complex and reals, a long double's precision kept in each part. answers stay exact */
+#include <complex.h>
 #include <stdarg.h>
 
 #define NI __attribute__((noinline))
@@ -10,6 +11,10 @@ static lc mk(long double re, long double im) { lu u; u.p[0] = re; u.p[1] = im; r
 static long double re(lc z) { lu u; u.z = z; return u.p[0]; }
 static long double im(lc z) { lu u; u.z = z; return u.p[1]; }
 static double dpart(double _Complex z, int k) { union { double _Complex z; double p[2]; } u; u.z = z; return u.p[k]; }
+
+/* CMPLXL, a constant, its parts long double's own */
+static lc sc = CMPLXL(1.0L + 0x1p-60L, -2.0L);
+NI lc mkl(long double x, long double y) { return CMPLXL(x, y); }
 
 struct holds { char c; lc z; int k; };
 
@@ -56,6 +61,8 @@ int main(void)
   lc t = add(mk(1, 0), mk(tiny, 0)) - 1.0L;
   int wide = sizeof(long double) > sizeof(double);
   int kept = re(t) * (1LL << 60) == 1.0L;
+  int kc = (re(sc) - 1) * (1LL << 60) == 1.0L && im(sc) == -2
+           && (re(mkl(1.0L + tiny, 0)) - 1) * (1LL << 60) == 1.0L;
   int h1 = (int)(re(s) * 4) + (int)im(s)                 /* 7 + 1 */
          + (int)(re(p) * 8) + (int)im(p)                 /* 53 - 1 */
          + (int)re(q) * 10 + (int)im(q)                  /* 30 - 1 */
@@ -68,6 +75,7 @@ int main(void)
          + (int)re(v) + (int)(im(v) * 2)                 /* -1 + 9 */
          + (int)re(c) + (int)im(c)                       /* 2 + 5 */
          + (int)(real(a) * 4) + (int)re(fromreal(6.0L)) + (int)im(fromreal(6.0L)); /* 5 + 6 + 0 */
-  int h3 = (kept == wide) * 3 + (int)(sizeof(lc) == 2 * sizeof(long double));       /* 3 + 1 */
-  return h1 + h2 + h3;                                   /* 109 + 56 + 4 */
+  int h3 = (kept == wide) * 3 + (int)(sizeof(lc) == 2 * sizeof(long double))        /* 3 + 1 */
+         + (kc == wide) + _Generic(__builtin_complex(1.0L, 2.0L), lc: 1, default: 0);  /* 1 + 1 */
+  return h1 + h2 + h3;                                   /* 109 + 56 + 6 */
 }

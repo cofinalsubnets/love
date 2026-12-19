@@ -45,7 +45,7 @@ struct k_sysf { uint64_t nr, di, si, dx, r10, r8, r9, cx, r11, sp, r15, r14, r13
 
 // one process's machine: its pc and stack where k_ufirst reads them, a fork's child's frame
 // where k_uforked does, the two kernel stacks a turn trades between, then what the kernel
-// keeps -- its blocks, freed at the end, and its mappings (ushare.h), freed when they go.
+// keeps -- its blocks, freed at the end; its pages are upage.h's.
 // why: how its last turn ended; f: the frame of the call it is in
 struct k_uctx {
   uint64_t cr3, pc, sp;
@@ -56,8 +56,7 @@ struct k_uctx {
   uint8_t *kst;
   uint64_t *root;
   void **blk;
-  int nblk, cblk, nmm, cmm;
-  struct k_umm *mm;
+  int nblk, cblk;
   struct k_sysf const *f; };
 
 static uint64_t k_pa(void const *p) { return (uint64_t) (uintptr_t) p - khhdm; }
@@ -120,11 +119,12 @@ void k_proc_tick(void) {
   struct k_uctx *c = (struct k_uctx*) (uintptr_t) k_cpu[2];
   if (c && --c->slice <= 0) k_uyield(c, 2); }
 
-// a fault in the running process (k_exception, from ring 3): a write to a present page a fork
-// shares (#PF, P W U) makes it the writer's; any other ends it as linux's signal would
+// a fault in the running process (k_exception, from ring 3): a page left to its first touch
+// is filled, a write to one a fork shares (#PF, W) makes it the writer's; any other ends it
+// as linux's signal would
 void k_proc_fault(uint64_t vector, uint64_t error) {
   struct k_uctx *c = (struct k_uctx*) (uintptr_t) k_cpu[2];
-  if (vector == 14 && (error & 7) == 7 && !k_ubreak(c, k_rd_cr2())) return;
+  if (vector == 14 && error & 4 && !k_utouch(c, k_rd_cr2(), error & 2)) return;
   long sig = vector == 6 ? SIGILL : vector == 0 || vector == 16 || vector == 19 ? SIGFPE
            : vector == 3 ? SIGTRAP : SIGSEGV;
   k_proc_call(c->pid, NR_kill, 0, sig, 0, 0, 0, 0);

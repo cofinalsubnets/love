@@ -181,6 +181,7 @@
      ['vcap d i] [['cap d i]]
      ['vconst d k] [['konst d (pidx s ['k k])]]
      ['vimm d n] (pin (s 'imm) d n, [['imm d n]])
+     ['vself d] [['selfk d]]                                   ; the closure as entered: read off the frame at each use
      ['vlate d n] (kon s ['q n] @ [c fs] (fs + prim s d 'late [c]))
      ['vcall d h as] (1 < #as && #as < 9 ? [['apn d h as]] (apps d h as))
      ['vtail h as] (: t (mint 0) (? (1 < #as && #as < 9) [['tapn h as]]
@@ -214,7 +215,7 @@
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
      ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['sari d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
      ['mulv d o x y] [[x y] [d o]]   ['divv _ d x y] [[x y] [d]]
-     ['li d _] [() [d]]   ['konst d _] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
+     ['li d _] [() [d]]   ['konst d _] [() [d]]   ['selfk d] [() [d]]   ['param d _] [() [d]]   ['cap d _] [() [d]]
      _ [() ()])
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
    ; forward. what is left to registers is a few at once, so an allocator never spills
@@ -274,7 +275,7 @@
      ; one argument is the n-ary form with one
      u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
-     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) _ m)) {} u0)
+     km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) ['selfk d] (pin m d 'self) _ m)) {} u0)
      self (any mine u0)
      ; pairs alone, and no loop to lay them twice: the entry's one test stands for each pair's
      rv (self ? () (resv u0))
@@ -294,7 +295,7 @@
      ; a tail call as wide as a captureless frame may be to this very closure: its site tests for
      ; that, and jumps back to the body where it is
      ; ..by a head the frame computes, or a constant the caller's 'own says may be it
-     (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
+     (mine f) (f @ ['tapn h xs] (nc = 0 && #xs = a && (km h @ () 1 'self 1 p ((s 'pool) p @ ['k i] (o 'own @ () 0 w (w i)) _ 0))) _ 0)
      leaf (!self && !(any (f \ f @ ('apn . _) 1 _ 0) us))
      ; a frame with a way through that makes no call lays its slots late: the entry leaves them
      ; as they lie, and a call, before it goes, lays a charm in each slot not surely written by
@@ -336,6 +337,7 @@
      (use v) (? (im v != ()) (: t (mk 0) [t [['li t (2 * im v + 1)]]])
                 (peep (ucb 'm) v () != ()) [(peep (ucb 'm) v ()) ()]
                 (pm v != ()) (: t (mk 0) (seen v t, [t [['ld t S (W * (F + pm v))]]]))
+                (km v == 'self) (: t (mk 0) [t ([(leaf ? ['mov t I] ['ld t S W])] + (a = 1 ? () [['add t t (-2 * W)]]))])
                 (km v != ()) (walk (km v))
                 (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['ld t S off]]]))))
      (def v) (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['st S off t]]])))
@@ -352,9 +354,18 @@
      B (mk 0) st {'outs () 'lays () 'runs ()}
      (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 1) + k))]]])
      (outl n) (name "out\(n)")
-     (out n) (: b (mk 0) e (mk 0) sp (mk 0)
-       ([['label (outl n)]] + (late ? [['la e 'entry0] ['st S 0 e]] [['ld e S 0]]) + [['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
-        + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp))))
+     ; ..or, for a head known a closure of n when laid, by the stub's upper entry (100 + n) into
+     ; the head itself as the row's apply would enter it: the row's resume cell laid where the head
+     ; was, ip the head's body. with a peer waiting, the row, whose apply counts the turn
+     (dirk h n) (? (getenv "G2D0") 0 (km h @ () 0 p ((s 'pool) p @ ['k i] (o 'dir @ () 0 w (w i n)) _ 0)))
+     (rowl n) (name "row\(n)")
+     (out m) (: n (m % 100) b (mk 0) e (mk 0) sp (mk 0) f (mk 0) r (mk 0) q (mk 0) j (mk 0)
+       ([['label (outl m)]] + (late ? [['la e 'entry0] ['st S 0 e]] [['ld e S 0]]) + [['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
+        + (m < 100 ? ([['label (rowl n)]] + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp)))
+            (peer r q (rowl n) + [['ld f S (-3 * W)]]
+             + (rowat n (n = 1 ? 1 2) @ [rp fi] (fi + [['st S (-3 * W) rp]]))
+             + [['add sp S (0 - W * (n + 3))]]
+             + (n = 1 ? (leave f sp) ([['add j f (2 * W)]] + leave j sp))))))
      ; out by stub n, back at the answer in d
      ; ..by way of the slots ds, filled first with the frame's own cell, as good a word as any a
      ; collection may meet: the last slots of the frame by the run of stores before stub n, entered at the
@@ -369,6 +380,7 @@
           j (i < 0 ? (pin st 'lays (st 'lays + [k]), #(st 'lays) - 1) i) (name "lay\(j)")))
      (call n d ds) (: Lb (new 0) v (mk 0)
        _ (elem n (st 'outs) ? 0 (pin st 'outs (n . st 'outs)))
+       _ (n < 100 || elem (n % 100) (st 'outs) ? 0 (pin st 'outs ((n % 100) . st 'outs)))
        ([['la B Lb] ['jmp (layl n ds)] ['label Lb]] + take + [['ld v S 0] ['add S S W]]
         + (def d @ [x post] (['mov x v] . post))))
      ; a tail call's words laid, [a1..an f] a slot under where the row's apply leaves them: f this
@@ -398,6 +410,7 @@
        ['param _ _] ()
        ['cap _ _] ()
        ['konst _ _] ()
+       ['selfk _] ()
        ['imm _ _] ()
        ['addi d y k] (use y @ [u pre] (def d @ [x post] (pre + [['add x u k]] + post)))
        ['mov d y] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u]] + post)))
@@ -433,7 +446,7 @@
          hf (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
          _ (fresh 0)
          ds (late ? (map (v \ base + idx v hs 0) (filter (v \ !(wrote d v)) hs) + (wrote d 'fr ? () (map (+ (base + #hs)) ^(stage + wide)))) ())
-         (as + hf + call n d ds))
+         (as + hf + call (n + 100 * dirk h n) d ds))
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
        ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
@@ -465,7 +478,7 @@
                   (zip ^#(st 'lays) (st 'lays)))
      (run n) (: is (map (k \ k 1) (filter (k \ <k = n) (st 'runs)))
        (is = () ? () (catmap (i \ ((elem i is ? [['label (name "run\(n)x\(i)")] ['ld cz S W]] ()) + [['st S (W * i) cz]])) (map (+ (foldl min F is)) ^(F - foldl min F is)))))
-     stubs (lays + catmap (n \ run n + out n) (st 'outs))
+     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))))   ; an upper entry before its row
      {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke})
    frame))
 )

@@ -51,7 +51,7 @@ struct k_rframe { uint64_t x[32], f[32], fcsr, pc, status, pad; };
 #define k_sswap 112                        // k_kswap's save under it: ra at 0, sstatus at 104
 
 // one process's machine: the two kernel stacks a turn trades between, then what the kernel
-// keeps -- its blocks, freed at the end, and its mappings (ushare.h), freed when they go.
+// keeps -- its blocks, freed at the end; its pages are upage.h's.
 // why: how its last turn ended; f: the frame of the call it is in
 struct k_uctx {
   uint64_t satp, msp, psp, mnext;
@@ -60,8 +60,7 @@ struct k_uctx {
   uint8_t *kst;
   uint64_t *root;
   void **blk;
-  int nblk, cblk, nmm, cmm;
-  struct k_umm *mm;
+  int nblk, cblk;
   struct k_rframe const *f; };
 
 static uint64_t k_pa(void const *p) { return (uint64_t) (uintptr_t) p - khhdm; }
@@ -128,8 +127,8 @@ static void k_ufault(struct k_uctx *c, uint64_t cause) {
 
 // the trap entry's from U, its frame on the process's kernel stack, interrupts masked: an
 // interrupt is the kernel's, and a timer's spends the turn; an ecall is a call (a0..a5, a7),
-// its answer in a0, past it on return; a store to a page a fork shares makes it the writer's;
-// anything else a fault
+// its answer in a0, past it on return; a page left to its first touch is filled, a store to
+// one a fork shares makes it the writer's; anything else a fault
 void k_utrap(uint64_t cause, struct k_rframe *f) {
   struct k_uctx *c = k_uof(f);
   if (cause >> 63) {
@@ -141,7 +140,7 @@ void k_utrap(uint64_t cause, struct k_rframe *f) {
     c->f = f;
     f->x[10] = (uint64_t) k_ucall(c, (long) f->x[17], f->x + 10);
     return; }
-  if (cause == 15 && !k_ubreak(c, k_rd_stval())) return;
+  if ((cause == 12 || cause == 13 || cause == 15) && !k_utouch(c, k_rd_stval(), cause == 15)) return;
   k_ufault(c, cause); }
 
 // one turn of the machine m (sys.c's pump) -> how it ended: 0 the process is done, 1 a call

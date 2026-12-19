@@ -1670,20 +1670,37 @@ echo "mooncc: the x86-64 kernel's -m set: the code model, al, the 8-aligned stac
 # cok/cno TGT SRC MSG: mooncc -t TGT builds (cok) or refuses (cno) the printf format SRC
 cok() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1 || fail "$3"; }
 cno() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1 && fail "$3"; }
+# cwhy TGT SRC WHY: a refusal that says WHY
+cwhy() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" 2>&1 | grep -qF -- "$3" || fail "refused otherwise than '$3'"; }
 c11feat() {                        # TGT MACRO want(1 present | 0 absent)
   if [ "$3" = 1 ]; then b="#ifndef $2"; else b="#ifdef $2"; fi
   cok "$1" "$b\n#error no\n#endif\nint m(void){return 0;}\n" "C11 feature macro $2 on $1 (want present=$3)"
 }
-for t in x64 a64 rv64 t32 t32sp t16 t32a; do
+featby() {                         # TGT MACRO SRC: the absence is claimed exactly where SRC refuses
+  printf "$3" > "$ho/.feat.c"
+  if moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1; then c11feat "$1" "$2" 0; else c11feat "$1" "$2" 1; fi
+}
+cx='double _Complex m(double _Complex a, double _Complex b){ return a * b + a / b; }\n'
+vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] + sizeof a; }\n'
+for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
   for mac in __STDC_NO_ATOMICS__ __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
-  case $t in x64|a64|t32|t32sp|t32a) c11feat "$t" __STDC_NO_VLA__ 0 ;; *) c11feat "$t" __STDC_NO_VLA__ 1 ;; esac
-  case $t in x64|a64|rv64|t32|t32a)     c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
+  featby "$t" __STDC_NO_COMPLEX__ "$cx"
+  featby "$t" __STDC_NO_VLA__ "$vla"
 done
+cok x64 "$cx" "x64 refused _Complex"; cok x64 "$vla" "x64 refused a VLA"
+cno avr "$cx" "avr took _Complex: lift its __STDC_NO_COMPLEX__"
 # tgmath.h has no long double arm until long double's math is in: such an argument refuses
 cok x64 '#include <tgmath.h>\ndouble m(float f, int n){ return sin(f) + pow(f, n); }\n' "tgmath.h over a float and an int"
-cno x64 '#include <tgmath.h>\nlong double m(long double x){ return sin(x); }\n' "tgmath.h took a long double: it has no long double function to pick"
+cwhy x64 '#include <tgmath.h>\nlong double m(long double x){ return sin(x); }\n' "_Generic: no association takes long double, and there is no default"
+cwhy x64 'int m(void){ return _Generic((const char *) 0, char *: 1); }\n' "_Generic: no association takes const char *"
+# CMPLX is a constant expression through __builtin_complex; CMPLXL is there where long double is double
+cok x64 '#include <complex.h>\n#include <math.h>\nstatic double _Complex z = CMPLX(INFINITY, NAN);\nstatic float _Complex f = CMPLXF(1, 2);\n' "CMPLX in a static initializer"
+cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' "CMPLXL where long double is double"
+cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
+cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
+cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cno x64 '_Static_assert(0, "boom");' "a FAILING lone _Static_assert passed"
@@ -1892,7 +1909,7 @@ done
 
 # the freestanding headers C11 4p6 owes
 cok x64 '#include <iso646.h>\n#include <stdalign.h>\nint m(void){return (1 and 2) + alignof(int);}\n' "iso646.h + stdalign.h"
-echo "mooncc: C11 conditional features track the parity table on all six targets"
+echo "mooncc: C11 conditional features claim an absence only where it refuses, on all fourteen targets"
 
 # -- -fno-inline: real, and neutral
 # the flag must bar every splice, always_inline included, and keep the answer

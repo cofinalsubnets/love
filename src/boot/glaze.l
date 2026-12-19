@@ -3046,7 +3046,7 @@
    ; `ev` is orth, which a module layer cannot write, so the boot installs (: ev (cite 'glaze 'ev)). a re-load hands the baked
    ; auto-ev back; a trampoline build (love-tco 0) stays the interpreter, since glazed code Continues by tail-jump, which only the threaded vm honors
    ev (? glaze-loaded? ev
-         (0 < love-tco) auto-ev
+         (0 < love-tco && tablet? (targets arch)) auto-ev   ; an arch with no row keeps the interpreter
          ev)
 )
 
@@ -3112,12 +3112,32 @@
        ; read when it runs
        ; the root's cells are the lets of the lambda ev compiled last: a later compile pins its own back
        ; the hook waits for its module: from the egg a closure may be made before glaze2 is
-       (g2jit e s a gv rt lams inl) (: hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
-         (? (hn = 'off || !(cite 'glaze2 @ M (tablet? M && lit? (M 'g2hook)))) e
+       ; at a bake a closure met before the module waits on a deferred cell, compiled once the hook is in
+       ; and idle. a bake by a call profile keeps a native that loops on itself or that the profile
+       ; called often; a counting bake lays a counting cell where no loop is
+       (g2jit e s a gv rt lams inl nm) (: _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))   ; canon's globals, as natnow's arm pins them
+          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
+          bk (gv 'cmdline 0 == 0)  nk (nmkey nm)                             ; a bake, not a run told to compile as met; the call profile's key
+          (cnt _) (bk && gv 'bake-count 0 = 1)
+          (prof _) (bk && (peep fires 'kprof () @ () (: v (string? ((cite 'guts 'gv) 'bake-calls 0)) (pin fires 'kprof v, v)) v v))   ; read once: the bake pulls it
+          (count _) (countcell e a nk @ c (c == 0 ? e c))
+          (tried _) (: T (cite 'glaze2 'g2st)  l0 (peep T 'loop 0)  r (go 0)  [r (peep T 'loop 0 > l0)])   ; the hook's answer, and whether it laid a self loop
+          (kept _) (? (cnt 0) (tried 0 @ [r lp] (? lp r (r == e) e (count 0)))
+                      !(prof 0) (go 0)
+                      ((G 'akeep?) nk) (go 0)
+                      (tried 0 @ [r lp] (lp ? r e)))
+          (bump k) (pin fires k (1 + peep fires k 0))                         ; the queue's tally: g2qn drained to a native, g2qe left to ev
+          M (cite 'glaze2)  hk (tablet? M && lit? (M 'g2hook))
+          _ (hk && two? (peep fires 'g2q ()) && !(peep (M 'g2st) 'busy 0)
+             ? (: q (fires 'g2q)  _ (pin fires 'g2q ()) (each (rev q) (t \ t 0))) 0)
+         (? (hn = 'off) e
+            !hk (? !bk e
+                   (cnt 0) (count 0)
+                   (defercell e a @ () e L (pin fires 'g2q ((_ \ (kept 0 @ r (bump (r == e ? 'g2qe 'g2qn), deferpatch L r))) . peep fires 'g2q ()), L)))
             (charm? hn) (hotcell e a (\ L (deferpatch L (go 0))) hn @ () (go 0) L L)
-            (go 0)))
+            (kept 0)))
        (natjit e s a gv farq lams nm ti ta inl rt)
-        (getenv "LOVE_GLAZE" = "2" ? (g2jit e s a gv rt lams inl)
+        (getenv "LOVE_GLAZE" = "2" ? (g2jit e s a gv rt lams inl nm)
         (: _ (pin fires 'ix (1 + peep fires 'ix 0))                          ; this closure's place in the bake
            _ (pin fires 'nk (nmkey nm))                                      ; ..and its name key, the call profile's
            _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))          ; canon's globals, from the first closure built, compiled or not. a flag: in an image, reading gv expands it
@@ -3192,7 +3212,7 @@
                        lz (freeze-self lams nm)
                        _ (pin rt 'defer ((_ \ (deferpatch L (natnow e s a gv farq lz nm ti ta inl 0))) . peep rt 'defer ()))
                        L)))))
-       natjit)                                                            ; the inner : answers the closure; its aliases stay private
+       (tablet? ((G 'targets) arch) ? natjit ()))                         ; the closure, its aliases private; none on an arch with no row
    (fired? n) (n < peep fires () 0)
    ; a function already built, glazed off its thread: the native, or f itself on a decline
    (glaze-thread f) (: j ((cite 'glaze 'jitthread) f love-arch) (lit? j ? j f)))

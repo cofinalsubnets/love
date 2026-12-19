@@ -612,6 +612,8 @@
              (k = 'call) (: sg (two? <>e && <<>e = 'var ? (peep (ps 'sigs) <><>e ()))
                             (? (two? sg) <sg
                                (<>e = ['var "__builtin_expect"]) 'long   ; gcc's: long, its args left as written
+                               (elem <>e '((var "__builtin_inf") (var "__builtin_nan"))) 'double
+                               (<>e = ['var "__builtin_nanf"]) 'float
                                ; else through the callee's own type: a function, or a pointer to one
                                (ptype ps <>e @ ft
                                   (? (two? ft && <ft = 'fn) <>ft
@@ -1219,6 +1221,18 @@
                    (: r <l t <r q <>r e <>>r
                       (!q && alstrip t = alstrip ty ? [1 e] (go >l (t = 'dflt ? [1 e] w)))))
        (go rows ()))
+   ; a type as C spells it, for a refusal's sentence; past these shapes, as it is held
+   (ctn ty)
+    (: (qs m) ((m & 1 ? "const " "") + (m & 2 ? "volatile " ""))
+       names '((bool "_Bool") (schar "signed char") (cchar "char") (uchar "unsigned char")
+               (ushort "unsigned short") (uint "unsigned int") (ulong "unsigned long") (llong "long long")
+               (ullong "unsigned long long") (ldouble "long double") (i128 "__int128") (u128 "unsigned __int128"))
+       (? (atom? ty) (assoc ty names @ a (two? a ? <>a (show ty)))
+          (qd? ty) (qs <>ty + ctn <>>ty)
+          (ptr? ty) "\(qs (ptq ty))\(ctn <>ty) *"
+          (cplxty? ty) (<>ty @ "__cplx_float" "float _Complex" "__cplx_ldouble" "long double _Complex" "double _Complex")
+          (stru? ty && string? <>ty) "struct \(<>ty)"
+          (show ty)))
    ; a type without the ask its structs carry
    ; ..and without any mask, the unqualified version compatibility reads
    (tbare ty) (? (stru? ty) [<ty <>ty] (ptr? ty) ['ptr (tbare <>ty)] (arr? ty) ['arr (tbare <>ty) <>>ty] ty)
@@ -1323,8 +1337,27 @@
                  r2 (two? rc ? (want <>rc ","))
                  ga (two? r2 ? (pgarms ps r2))
                  rest (two? ga ? (want <>ga ")"))
-                 hit (two? rest ? (gpick <ga (gctl ps <rc)))
-                 (two? hit ? [<>hit rest]))
+                 ty (two? rest ? (gctl ps <rc))
+                 hit (two? rest ? (gpick <ga ty))
+                 (? (two? hit) [<>hit rest]
+                    (two? rest) (clblame "_Generic: no association takes \(ctn ty), and there is no default")))
+             ; gcc's __builtin_complex(x, y): x + iy of x's and y's one real floating type, its
+             ; parts laid as they are, a constant expression when both are
+             (idv? t "__builtin_complex")
+              (: r1 (want >ts "(")
+                 rx (two? r1 ? (pasn ps r1))
+                 r2 (two? rx ? (want <>rx ","))
+                 ry (two? r2 ? (pasn ps r2))
+                 rest (two? ry ? (want <>ry ")"))
+                 tx (two? rest ? (qbare (ptype ps <rx))) ty (two? rest ? (qbare (ptype ps <ry)))
+                 cty (? (tx != ty) ()
+                        (tx = 'float) '(struct "__cplx_float")
+                        (tx = 'ldouble && pldw? ps) (pcxl ps)
+                        (tx = 'double || tx = 'ldouble) '(struct "__cplx_double"))
+                 (part x) (ifold ps x)   ; folded as an initializer's item
+                 (? (atom? rest) ()
+                    !cty (clblame "__builtin_complex wants two operands of one real floating type")
+                    [['clit cty ['init [(part <rx) (part <ry)]]] rest]))
              ; va_arg's second operand is a type, so the va builtins skip the call path
              (idv? t "__builtin_va_arg")
               (: r1 (want >ts "(")
@@ -1606,12 +1639,14 @@
        ; a scalar initializer that folds is its number (globals demand it)
        (pasn ps ts @ r
           (atom? r ? ()
-             (: e <r v (cfold (ptm ps) e)
-                (? (cint? v) [['num v] <>r]            ; a sun-sized fold is still a number
-                   (<e = 'un &&
-                    <>e = 'neg && <<>>e = 'flo)
-                    [['flo (-1.0 * <><>>e)] <>r]           ; the neg folds into the literal, -0.0 keeping its sign
-                   r)))))
+             [(ifold ps <r) <>r])))
+   ; an initializer item that folds is its number: a sun-sized fold, or a negated float literal,
+   ; -0.0 keeping its sign
+   (ifold ps e)
+    (cfold (ptm ps) e @ v
+       (? (cint? v) ['num v]
+          (<e = 'un && <>e = 'neg && <<>>e = 'flo) ['flo (-1.0 * <><>>e)]
+          e))
    ; scini: a scalar's initializer may stand in braces, `int x = {0};` (C11 6.7.9p11).
    ; fillarr: a `[]` bound completes from the initializer (6.7.9p22), else the type stands
    (scini ty ini)

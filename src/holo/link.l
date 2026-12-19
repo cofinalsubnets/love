@@ -60,6 +60,8 @@
    ; a segment's address for file offset f: the next page at or after v plus f's place in a
    ; page, the least fresh-page address with p_vaddr = p_offset (mod a). a < 2 packs tight.
    (ld-lift a v f) (a < 2 ? v (ld-align a v + f % a))
+   ; .love.image's grain: a page, or the link's page where that is smaller
+   (ld-imgal pg) (min pg 4096)
    ; an executable's header room: the elf header, n phdrs, and nz bytes of ident notes
    (ld-ehsz w32 n nz) ((w32 ? 52 64) + (w32 ? 32 56) * n + nz)
    ; the ident notes a BSD's exec wants: netbsd's everywhere, dragonfly's on x64 after it
@@ -341,6 +343,8 @@
     (? (0 < fl & 1024) (ty = 8 ? 'tbss 'tdata)        ; shf_tls: the thread template
        (ty = 8) (nm = ".bss" || starts? nm ".bss." ? 'bss (ld-any nm ty fl))
        (nm = ".text" || starts? nm ".text.") 'text
+       ; xtensa's literals ride in text in header order, so an object's sit behind its code, where l32r reaches
+       (nm = ".literal" || starts? nm ".literal.") 'text
        (nm = ".rodata" || starts? nm ".rodata.") 'rodata
        (nm = ".data" || starts? nm ".data.") 'data
        (nm = "love_nifs") 'nifs
@@ -1562,7 +1566,7 @@
    ld-dtmpl (lds-read """
      SECTIONS {
      . = __ld_start;
-     .text . : { *(.text .text.*) }
+     .text . : { *(.literal .text .literal.* .text.*) }
      __t1 = .;
      . = ALIGN(__ld_cut) + (. & (__ld_cut - 1));
      __o0 = .;
@@ -1587,7 +1591,7 @@
      __dend = .;
      .bss . : { *(.bss .bss.*) }
      __bend = .;
-     . = ALIGN(__ld_pg) + ((__dend - __ld_base) & (__ld_pg - 1));
+     . = ALIGN(__ld_pg) + ((__dend - __ld_base + __ld_ia - 1) & (__ld_pg - __ld_ia));
      __ia = .;
      .love.image . : { *(.love.image) }
      __ie = .;
@@ -1606,7 +1610,8 @@
         + map (c \ (<c = 'sections ? ['sections (map item <>c)] c)) tmpl))
    (ld-dscript objs base hdrsz pg wx? pie nrel tal)
     (ld-tscript objs [["__ld_start" (base + hdrsz)] ["__ld_cut" (wx? ? pg 1)] ["__ld_tal" tal]
-                      ["__ld_ra" (pie ? 16 1)] ["__ld_rsz" (8 * nrel)] ["__ld_pg" pg] ["__ld_base" base]]
+                      ["__ld_ra" (pie ? 16 1)] ["__ld_rsz" (8 * nrel)] ["__ld_pg" pg] ["__ld_base" base]
+                      ["__ld_ia" (ld-imgal pg)]]
        ld-dtmpl)
    ; lay the set by a script: each placed section's address pinned in its object's 'base,
    ; each in the output section `want` names for it, or a scare -> the script's symbols
@@ -1788,8 +1793,10 @@
        ; the address the cuts skipped, which the file does not carry: from d0 on an offset is
        ; `addr - base - sk`, o0's is `t1 - base`
        sk ((o0 - t1) + (d0 - o1))
-       ; .image its own segment, or the .bss gap would be file zeros. no .image section, no segment
-       ioff (dend - base - sk)
+       ; .image its own segment, or the .bss gap would be file zeros. no .image section, no segment.
+       ; it starts on a page, zeros before it in the file, so a kernel lends its pages as they lie
+       ioff (img? ? (ld-align (ld-imgal pg) (dend - base - sk)) (dend - base - sk))
+       ipad (ioff - (dend - base - sk))
        isz (iend - iaddr)
        endf (img? ? (ioff + isz) ioff)
        ; .image's bytes start up to 15 above iaddr, on its 16 grain, and its headers name that
@@ -1860,7 +1867,7 @@
        ; ei_osabi = 9 (freebsd) in e_ident[7]: freebsd refuses an unbranded exe, linux ignores it
        hdr9 (bsd? ? (ld-brand hdr 7 9) hdr)
        (elf-order mach
-        (hdr9 . ((nb? ? [nbnote]) + L 'body + L 'image
+        (hdr9 . ((nb? ? [nbnote]) + L 'body + [(ld-zeros ipad)] + L 'image
                   + [(ld-zeros (symo - endf)) <st <>st <shstr cmt rdm]
                   + catmap (d \ d 3) dbg
                   + [(ld-zeros (shto - (rev dos @ l <l))) sht]))))
@@ -2175,7 +2182,7 @@
     (foldl (\ a v (? !v a !a v (a = v) a (scare 'link-run-flags v))) () vs)
    ; the map said as a script: each run from its address, each lane an output section of
    ; its inputs between __lb and __le words, a known lane's by its patterns, a named one's by name
-   ld-lanepats {'text [".text" ".text.*"] 'rodata [".rodata" ".rodata.*"] 'data [".data" ".data.*"]
+   ld-lanepats {'text [".literal" ".text" ".literal.*" ".text.*"] 'rodata [".rodata" ".rodata.*"] 'data [".data" ".data.*"]
                 'nifs ["love_nifs"] 'bss [".bss" ".bss.*"] 'image [".love.image"]}
    (ld-bscript lruns)
     (: (w nm v) ['set nm '= v]

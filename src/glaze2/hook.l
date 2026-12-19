@@ -6,10 +6,10 @@
 ; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core;
 ; G2WHY says each decline before lay, with its surface
 (module 'glaze2
-(: cg (cite 'guts)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)
+(: cg (cite 'guts)  cgp (cg 'pick)  cgk (cg 'peek)  dir2 (\ a b a)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)  cofm (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0 'cof 0 'cofn 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn. a truth is
    ; nil? of nil?, by values, so one laid calls the builtins and never the primitive it is
@@ -42,12 +42,15 @@
         (any (f \ <f == 'vcapset) (r 'fs)) (bump 'hole 1, e)
         (: o {'mk (_ \ mint 0) 'row row 'w (row 'word) 'ro (reach-offset 0) 'miss 0
               ; a constant that may be this closure at a call: itself, or a native made before it
-              'own (i \ (: v (r 'k i) (v == e || nat? v)))}
+              'own (i \ (: v (r 'k i) (v == e || nat? v)))
+              'dir (i \ n \ (: v (r 'k i) (? (charm? v || v == ()) 0 (n = 1) 1 (cgp 0 v == cgp 0 dir2 && cgk 1 v = n))))}
            fr (frame r o)  al (tailB row (fr 'fs))
            (? (al == 'bad) (bump 'bad 1, e) (al == 'back) (bump 'back 1, e) (al == 'spill) (bump 'spill 1, e)
               (: by ((G 'asmt) tgt (swap (row 'tmp) al))
                  ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i) gz) _ (scare 'glaze2-pool p)) (fr 'pool))
-                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) (g2pool ex)))))))
+                 pk (g2pool ex)
+                 _ (each (zip ^#ex ex) (z \ (cof? >z ? (poke <z (cofp pk <z (>z 1)) pk) 0)))
+                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) pk))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
    ; the frame takes its captures first, ev's entry its imports: the row is laid in ev's order,
@@ -130,20 +133,29 @@
                 (<y == 'const || <y == 'quote) y
                 (map (sub m) y))
    ; a sibling function ev reads off its cell, applied to its own imports from this frame: a let
-   ; row binds it so. a name two enclosing lets bind, or an import of the sibling's this frame lacks, declines
-   (rerow y is lams) (y @ ['lam ps cs b]
+   ; row binds it so. a name two enclosing lets bind, or an import of the sibling's this frame lacks, declines.
+   ; the lambda's own name with no imports is the closure as entered: me, ev's core of it, is its binder's f
+   (rerow y is lams me) (y @ ['lam ps cs b]
      (: (bnd n) (gfind (c \ sp c == n) cs @ () {'m (mint 0) 'n n 's n 'k 'par} c c)
         (sib c) (: n (sp c) cl (filter (p \ two? p && <p == n) lams)
           (? (cbkind c != 'fn || #cl != 1) ()
              (: ns >(peep ><cl 0 [0]) f (cofer ><cl)
-                (all id (map (m \ any (== m) is) ns) ? [[c (ns == () ? f ['apx 'part f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]] ()))))
+                (? (ns == () && peep c 'f 0 == me) (bump 'self 1, [[c ['self]]])
+                   (all id (map (m \ any (== m) is) ns)) [[c (ns == () ? f ['apx 'part f (map (m \ ['local (box (gfind (b \ sp b == m) bs))]) ns)])]]
+                   ()))))
         bs (map bnd is)
         ms (filter (c \ cbkind c != 'glob && !(any (== (sp c)) is)) cs)
         rs (map sib ms)
         (any (== ()) rs ? () ['lam ps bs (ms == () ? b ['let (map (r \ <r) rs) b 0])])))
    (cofe x) <(peep x 0 0)
    ; a sibling's entry, a constant once its cell is filled, as ev's own sites are patched; else read at each call
-   (cofer c) (cofe c @ 0 ['apx 0 ['const cofe] [['const c]]] f ['const f])
+   (cofer c) (cofe c @ 0 ['apx 1 ['const cofe] [['const c]]] f ['const f])   ; cofe takes one: the read, then the call
+   ; at a call's head the read is a pool word, cofp's until the cell is filled, then the entry itself
+   (cofh y) (? (atom? y) y (y @ ['const _] y  ['quote _] y
+                                 ['apx n ['apx 1 ['const k] [['const c]]] as] (k == cofe ? (bump 'cof 1, ['apx n ['const [cofm c]] (cofh as)]) (map cofh y))
+                                 _ (map cofh y)))
+   (cof? v) (two? v && <v == cofm)
+   (cofp k i c) (a \ (: f (cofe c) _ (f == 0 ? 0 (bump 'cofn 1, poke i f k)) (f a)))
    ; a cell's import is its box: the binder read plain, by the box's mint
    (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
@@ -151,6 +163,6 @@
    (why k s) (bump k 1, getenv "G2WHY" ? (say err ("why " + show k + " " + snip (show s) 0 200 + "\n")) 0)
    (g2hook e s rt lams inl) (? (g2st 'busy || (getenv "G2MAX" @ v (string? v && read v <= g2st 'lam))) e
      (: _ (pin g2st 'busy 1)  _ (bump 'lam 1)  _ (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("show: " + show s + "\n")) 0))
-        n (trap (_ \ (core s rt @ () (why 'nocore s, e) [y1 is] (fvlam y1 @ () (why 'gin s, e) y3 (inners (imps y3 is) rt inl @ () (why 'ihole s, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz ()) (has y0 ? (why 'shadow s, e) (rerow y0 is lams @ () (why 'sib s, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay y e gz))))))))
+        n (trap (_ \ (core s rt @ () (why 'nocore s, e) [y1 is] (fvlam y1 @ () (why 'gin s, e) y3 (inners (imps y3 is) rt inl @ () (why 'ihole s, e) y2 (: gz (gzof rt) y0 (cellrows (alias y2 is) lams gz ()) (has y0 ? (why 'shadow s, e) (rerow y0 is lams y1 @ () (why 'sib s, e) y (getenv "G2SHOW" @ v (string? v && read v = g2st 'lam ? (say err ("core: " + show ((cite 'glaze2 'cpr) y) + "\n")) 0), lay (cofh y) e gz))))))))
              0 (a \ b \ (bump 'scare 1, say err ("glaze2: " + show (g2st 'lam) + " " + snip (show [a b s]) 0 300 + "\n"), e)))
         (pin g2st 'busy 0, n)))))
