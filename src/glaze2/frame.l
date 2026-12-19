@@ -354,9 +354,18 @@
      B (mk 0) st {'outs () 'lays () 'runs ()}
      (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 1) + k))]]])
      (outl n) (name "out\(n)")
-     (out n) (: b (mk 0) e (mk 0) sp (mk 0)
-       ([['label (outl n)]] + (late ? [['la e 'entry0] ['st S 0 e]] [['ld e S 0]]) + [['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
-        + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp))))
+     ; ..or, for a head known a closure of n when laid, by the stub's upper entry (100 + n) into
+     ; the head itself as the row's apply would enter it: the row's resume cell laid where the head
+     ; was, ip the head's body. with a peer waiting, the row, whose apply counts the turn
+     (dirk h n) (? (getenv "G2D0") 0 (km h @ () 0 p ((s 'pool) p @ ['k i] (o 'dir @ () 0 w (w i n)) _ 0)))
+     (rowl n) (name "row\(n)")
+     (out m) (: n (m % 100) b (mk 0) e (mk 0) sp (mk 0) f (mk 0) r (mk 0) q (mk 0) j (mk 0)
+       ([['label (outl m)]] + (late ? [['la e 'entry0] ['st S 0 e]] [['ld e S 0]]) + [['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
+        + (m < 100 ? ([['label (rowl n)]] + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp)))
+            (peer r q (rowl n) + [['ld f S (-3 * W)]]
+             + (rowat n (n = 1 ? 1 2) @ [rp fi] (fi + [['st S (-3 * W) rp]]))
+             + [['add sp S (0 - W * (n + 3))]]
+             + (n = 1 ? (leave f sp) ([['add j f (2 * W)]] + leave j sp))))))
      ; out by stub n, back at the answer in d
      ; ..by way of the slots ds, filled first with the frame's own cell, as good a word as any a
      ; collection may meet: the last slots of the frame by the run of stores before stub n, entered at the
@@ -371,6 +380,7 @@
           j (i < 0 ? (pin st 'lays (st 'lays + [k]), #(st 'lays) - 1) i) (name "lay\(j)")))
      (call n d ds) (: Lb (new 0) v (mk 0)
        _ (elem n (st 'outs) ? 0 (pin st 'outs (n . st 'outs)))
+       _ (n < 100 || elem (n % 100) (st 'outs) ? 0 (pin st 'outs ((n % 100) . st 'outs)))
        ([['la B Lb] ['jmp (layl n ds)] ['label Lb]] + take + [['ld v S 0] ['add S S W]]
         + (def d @ [x post] (['mov x v] . post))))
      ; a tail call's words laid, [a1..an f] a slot under where the row's apply leaves them: f this
@@ -436,7 +446,7 @@
          hf (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
          _ (fresh 0)
          ds (late ? (map (v \ base + idx v hs 0) (filter (v \ !(wrote d v)) hs) + (wrote d 'fr ? () (map (+ (base + #hs)) ^(stage + wide)))) ())
-         (as + hf + call n d ds))
+         (as + hf + call (n + 100 * dirk h n) d ds))
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
        ['tapn h ys] (: n #ys ws (words f) hv (haz f) far (#hv > 3)
@@ -468,7 +478,7 @@
                   (zip ^#(st 'lays) (st 'lays)))
      (run n) (: is (map (k \ k 1) (filter (k \ <k = n) (st 'runs)))
        (is = () ? () (catmap (i \ ((elem i is ? [['label (name "run\(n)x\(i)")] ['ld cz S W]] ()) + [['st S (W * i) cz]])) (map (+ (foldl min F is)) ^(F - foldl min F is)))))
-     stubs (lays + catmap (n \ run n + out n) (st 'outs))
+     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))))   ; an upper entry before its row
      {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke})
    frame))
 )

@@ -45,7 +45,7 @@ struct k_aframe { uint64_t x[31], sp, pc, pstate, tp, pad; uint8_t q[512]; uint6
 #define k_sswap 176                        // k_kswap's save under it: lr at 88, daif at 160
 
 // one process's machine: the two kernel stacks a turn trades between, then what the kernel
-// keeps -- its blocks, freed at the end, and its mappings (ushare.h), freed when they go.
+// keeps -- its blocks, freed at the end; its pages are upage.h's.
 // why: how its last turn ended; f: the frame of the call it is in
 struct k_uctx {
   uint64_t ttbr0, msp, psp, mnext;
@@ -54,8 +54,7 @@ struct k_uctx {
   uint8_t *kst;
   uint64_t *root;
   void **blk;
-  int nblk, cblk, nmm, cmm;
-  struct k_umm *mm;
+  int nblk, cblk;
   struct k_aframe const *f; };
 
 static uint64_t k_pa(void const *p) { return (uint64_t) (uintptr_t) p - khhdm; }
@@ -137,12 +136,14 @@ static uint64_t k_uidreg(uint32_t k) {
   return v; }
 
 // a fault in the running process (a_ufault, from EL0): an mrs of an ID register answers as
-// linux's does, the process going on past it; a write to a page a fork shares (a permission
-// fault, WnR) makes it the writer's; any other ends it as linux's signal would
+// linux's does, the process going on past it; a page left to its first touch (a translation
+// fault) is filled, a write to one a fork shares (a permission fault, WnR) makes it the
+// writer's; any other ends it as linux's signal would
 void k_proc_fault(uint64_t esr, struct k_aframe *f) {
   struct k_uctx *c = k_ucur();
   uint64_t ec = esr >> 26;
-  if (ec == 0x24 && (esr & 0x3c) == 0x0c && esr >> 6 & 1 && !k_ubreak(c, k_rd_far_el1())) return;
+  if ((ec == 0x24 || ec == 0x20) && ((esr & 0x3c) == 0x04 || (esr & 0x3c) == 0x0c)
+      && !k_utouch(c, k_rd_far_el1(), ec == 0x24 && esr >> 6 & 1)) return;
   uint32_t ins = (ec == 0 || ec == 0x18) && k_uok(c, f->pc, 4) ? *(uint32_t const*) (uintptr_t) f->pc : 0;
   if ((ins & 0xfff00000) == 0xd5300000 && (ins >> 12 & 0xff) == 0x80   // mrs, op0 3, op1 0, CRn 0
       && (ins >> 8 & 15) >= 4 && (ins >> 8 & 15) <= 7) {
