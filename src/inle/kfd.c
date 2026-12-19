@@ -120,15 +120,16 @@ __attribute__((weak)) bool k_nap(uintptr_t ms) { return (void) ms, false; }
 long k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once) {
   if (n <= 0 && once) return 0;
   if (n <= 0 && ms && ms < k_tick_ms && k_nap(ms)) return 0;
-  k_tick_sync();
-  uintptr_t deadline = kticks + k_ticks_for(ms);
-  for (;;) {
+  uintptr_t deadline = 0;
+  for (int pass = 0;; pass++) {
     long any = 0;
     for (long i = 0; i < n; i++) {
       int r = k_row_ready(fds[i].fd, fds[i].events);
       fds[i].revents = r ? fds[i].events : 0;
       any += r; }
-    if (any || once || (ms && kticks >= deadline)) return any;
+    if (any || once) return any;
+    if (!pass) k_tick_sync(), deadline = kticks + k_ticks_for(ms);   // the clock only for a wait
+    if (ms && kticks >= deadline) return 0;
     k_park(); } }
 
 // the lowest free row at or past floor (F_DUPFD's, else 0): POSIX's rule, which scripts lean on
