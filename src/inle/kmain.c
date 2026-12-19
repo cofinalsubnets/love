@@ -27,6 +27,18 @@ uintptr_t const k_pie_base = 0, k_pie_data = 0;
 #include <stdarg.h>
 // the machine as the door found it (pvh, uefi, a64's dtb), filled before kmain reads it
 struct k_boot kboot;
+// image=none among the boot line's leading k=v words: no image to wake or serve, the egg lane
+bool k_no_image;
+static bool k_bootword(char const *w) {
+  for (char const *s = kboot.cmdline;;) {
+    while (*s == ' ') s++;
+    char const *e = s;
+    bool kv = false;
+    while (*e && *e != ' ') kv |= *e++ == '=';
+    if (!kv) return false;
+    uintptr_t n = (uintptr_t) (e - s);
+    if (n == strlen(w) && !memcmp(s, w, n)) return true;
+    s = e; } }
 
 void *kmallocw(uintptr_t n) { return ff_alloc(&kmem, n); }
 
@@ -100,15 +112,9 @@ static bool cbinit(void) {
 static char const src_korelist[] =
 #include "korelist.h"
 ;
-static char const src_kposix[] =
-#include "kposix.h"
-;
+// kstart.l: the posix words the kernel answers, and its boot
 static char const src_kstart[] =
 #include "kstart.h"
-;
-// tasks.l: the tasks module kposix.l's processes run on; a hosted image only carries it
-static char const src_tasks[] =
-#include "tasks.h"
 ;
 // the crew's order, its members read off /love at the first ask; paths, as a module's name
 // does not say its file and sb spans three, loaded in order
@@ -152,7 +158,9 @@ void kmain(void) {
   struct g *g = NULL;
   uintptr_t blen = 0;
   void const *bimg = NULL;
-  if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
+  k_no_image = k_bootword("image=none");
+  if (k_no_image) blen = 0;
+  else if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
   else if (!baked_pick(&bimg, &blen)) blen = 0;
   if (blen) g = love_image_load(bimg, blen, 0);
   bool woke = g != NULL;
@@ -176,15 +184,12 @@ void kmain(void) {
   g = strof(g, kboot.cmdline);
   struct def bd[] = {{"bootline", {.x = pop1(g)}}, {"kwoke", {.x = putcharm(woke)}}};
   g = defn(g, bd, countof(bd));
-  // the egg lane; tasks.l and kposix.l below run on both
+  // the egg lane; kstart.l below runs on both
   struct g *r = g;
   if (!woke) r = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);
-  r = evals_(strof(r, src_tasks));
-  // kposix.l: the posix words, answered here, shadowing a woken book's bindings
-  r = evals_(strof(r, src_kposix));
   // a fresh writable layer, so the shell's defglobs never land in the base
   r = love_open(r);
-  // kstart.l: the cat, the crew, and the boot line's program or the shell
+  // kstart.l: the posix words, the cat, the crew, and the boot line's program or the shell
   r = evals_(strof(r, src_kstart));
   // a terminal scare's face on serial before reset
   if (code_of(r) == status_scare) scare_face(r);

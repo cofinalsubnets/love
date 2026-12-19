@@ -31,6 +31,7 @@ void k_pointer(uint32_t how, uint32_t b, uint32_t y, uint32_t x);
 void k_paste_in(uint8_t const *s, long n), k_paste_end(void);
 void k_scan_put(uint8_t b);
 bool k_scan_armed(void);
+extern bool k_no_image;           // the boot line's image=none
 
 // the ramfs path faces, each 0 or a negative errno; readlink answers a count
 struct k_st { uintptr_t size, ms, mode; };

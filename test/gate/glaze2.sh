@@ -56,6 +56,11 @@ G2TAIL=lin timeout 60 $love test/glaze2/starve.l > $o/.g2-bstarve.out 2> $o/.g2-
 # the hook's own lambdas: a tail call to the closure itself is its loop, a primitive's is not; and collecting
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/self.l > $o/.g2-self.out 2> $o/.g2-self.err &
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 timeout 120 $love test/glaze2/self.l > $o/.g2-selfc.out 2> $o/.g2-selfc.err &
+# a call's width against its callee's: glaze1, the hook hot, eager, and eager collecting
+for v in g1 hot eager eagerc; do
+  case $v in g1) e=;; hot) e="LOVE_GLAZE=2";; eager) e="LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager";; *) e="LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1";; esac
+  env $e timeout 120 $love test/glaze2/width.l > $o/.g2-width-$v.out 2> $o/.g2-width-$v.err &
+done
 # a let's sibling called with its imports first, against the interpreter; and collecting
 LOVE_NO_GLAZE=1 timeout 120 $love test/glaze2/part.l > $o/.g2-part0.out 2> $o/.g2-part0.err &
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/part.l > $o/.g2-part.out 2> $o/.g2-part.err &
@@ -136,6 +141,9 @@ done
 grep -a -q '^glaze2-starve: ok' $o/.g2-bstarve.out || fail "by tail B, a native's tail calls starve a peer: `tail -1 $o/.g2-bstarve.err`"
 grep -a -q '^glaze2-self: ok' $o/.g2-self.out || fail "the hook's self tail call: `tail -1 $o/.g2-self.out` `tail -1 $o/.g2-self.err`"
 grep -a -q '^glaze2-self: ok' $o/.g2-selfc.out || fail "the hook's self tail call, collecting: `tail -1 $o/.g2-selfc.out` `tail -1 $o/.g2-selfc.err`"
+for v in g1 hot eager eagerc; do
+  grep -a -q '^glaze2-width: ok' $o/.g2-width-$v.out || fail "a call's width, $v: `tail -1 $o/.g2-width-$v.out` `tail -1 $o/.g2-width-$v.err`"
+done
 grep -a -q '^glaze2-part: ' $o/.g2-part0.out || fail "the sibling law, interpreted: `tail -1 $o/.g2-part0.err`"
 for l in part partc parti; do
   cmp -s $o/.g2-part0.out $o/.g2-$l.out || fail "the hook's sibling calls ($l) against the interpreter: `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
