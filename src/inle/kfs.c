@@ -30,8 +30,10 @@ static char const k_pcmd[] = "proc/cmdline";
 // the board's firmware facts, `key value` rows; empty where the machine has none to ask
 static char const k_pboard[] = "proc/board";
 __attribute__((weak)) int k_board(char *b) { (void) b; return 0; }
-// the image the door handed in, for a process to wake from
+// the image a love process wakes from: the door's, else the kernel's own baked one, else the
+// one bake renamed in while none stands. no other door writes, moves or removes it
 static char const k_pimg[] = "proc/image";
+static bool k_img(char const *p, uintptr_t n) { return n == sizeof k_pimg - 1 && !memcmp(p, k_pimg, n); }
 // the file the door carried in beside the kernel
 static char const k_pinitrd[] = "proc/initrd";
 // null is the table's empty slot, zero that slot with a read door: entries only for stat and dents
@@ -411,7 +413,7 @@ love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
     if (m != 'r') return -EROFS;
     if (cn == (intptr_t) sizeof k_tree - 1) return -EISDIR; }
   // the ramfs reads no mode bits: 0444 is a label, and this the refusal
-  if (k_proc_slot(cp, (uintptr_t) cn) && m != 'r') return -EROFS;
+  if ((k_proc_slot(cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) && m != 'r') return -EROFS;
   if (!cn) return -EISDIR;                       // the root is a directory
   { int dv = k_dev_slot(cp, (uintptr_t) cn);     // no handle, no bytes, no entry
     if (dv) {
@@ -676,7 +678,7 @@ love_noinline int k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode) {
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   intptr_t ho = k_hosted(cp, (uintptr_t) cn);
   if (ho >= 0) return cn == ho ? -EEXIST : (int) k_host(kh_mkdir, (long) (cp + ho), cn - ho, 0, 0, 0);
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   uintptr_t junk;
   if (!cn || vfs_find(&k_fs, cp, (uintptr_t) cn) >= 0 || vfs_kids(&k_fs, cp, (uintptr_t) cn, &junk))
     return -EEXIST;
@@ -709,7 +711,7 @@ love_noinline int k_fs_unlink(char const *p, uintptr_t pn) {
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   intptr_t ho = k_hosted(cp, (uintptr_t) cn);
   if (ho >= 0) return cn == ho ? -EISDIR : (int) k_host(kh_unlink, (long) (cp + ho), cn - ho, 0, 0, 0);
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   int i = cn ? vfs_find(&k_fs, cp, (uintptr_t) cn) : -1;
   if (i < 0) return vfs_dirp(&k_fs, cp, (uintptr_t) cn) ? -EISDIR : -ENOENT;
   if (k_fs.ents[i].dir) return -EISDIR;
@@ -725,7 +727,7 @@ love_noinline int k_fs_symlink(char const *t, uintptr_t tn, char const *p, uintp
   if (!tn || tn >= 256) return -ENAMETOOLONG;
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   if (k_hosted(cp, (uintptr_t) cn) >= 0) return -EPERM;   // the seat keeps no links
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   uintptr_t junk;
   if (!cn || vfs_find(&k_fs, cp, (uintptr_t) cn) >= 0 || vfs_kids(&k_fs, cp, (uintptr_t) cn, &junk))
     return -EEXIST;
@@ -779,6 +781,10 @@ love_noinline int k_fs_rename(char const *o, uintptr_t olen,
   uintptr_t junk;
   bool sdir = si >= 0 ? k_fs.ents[si].dir : vfs_kids(&k_fs, op, (uintptr_t) on, &junk);
   if (si < 0 && !sdir) return -ENOENT;
+  // the image goes nowhere, and arrives once: a whole file, none open, while none stands
+  if (k_img(op, (uintptr_t) on) || (k_img(np, (uintptr_t) nn) && di >= 0)) return -EROFS;
+  if (k_img(np, (uintptr_t) nn) && (sdir || k_fs.ents[si].to)) return -EINVAL;
+  if (k_img(np, (uintptr_t) nn) && k_fs.ents[si].refs) return -EBUSY;
   if (!sdir) {
     if (di >= 0 ? k_fs.ents[di].dir : vfs_kids(&k_fs, np, (uintptr_t) nn, &junk))
       return -EISDIR;                             // a file does not land on a directory
