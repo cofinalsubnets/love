@@ -47,10 +47,18 @@ void *kmallocwa(uintptr_t n, uintptr_t a) { return ff_alloc_aligned(&kmem, n, a)
 
 void kfree(void *p) { ff_free(&kmem, p); }
 
+uintptr_t k_upfree;
+
 void k_ram(uintptr_t *all, uintptr_t *spare) {
-  uintptr_t f = 0;
+  uintptr_t f = k_upfree * (4096 / sizeof(uintptr_t));
   for (struct mem const *m = kmem; m; m = m->next) f += m->len;
   *all = kram_words, *spare = f; }
+
+void k_ram_span(uintptr_t *lo, uintptr_t *hi) {
+  *lo = UINTPTR_MAX, *hi = 0;
+  for (uint32_t i = 0; i < kboot.ram_n; i++) {
+    uintptr_t b = kboot.ram[i].base, e = b + kboot.ram[i].len;
+    *lo = b < *lo ? b : *lo, *hi = e > *hi ? e : *hi; } }
 
 // small objects ride malloc; kmallocw keeps the pages and regions
 void *k_grab(uintptr_t n) { return malloc(n); }
