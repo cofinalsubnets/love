@@ -9,7 +9,7 @@
 (: cg (cite 'guts)  cgp (cg 'pick)  cgk (cg 'peek)  dir2 (\ a b a)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)  cofm (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
    g2cap (getenv "G2CAP" @ v (string? v && 0 < #v ? (read v) 1000))   ; not cap: the accessor, which @ patterns call by name
-   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0 'cof 0}
+   g2st {'lam 0 'fs 0 'nat 0 'nb 0 'nocore 0 'hole 0 'ihole 0 'inner 0 'sib 0 'gfwd 0 'gin 0 'big 0 'bad 0 'spill 0 'scare 0 'busy 0 'shadow 0 'back 0 'loop 0 'self 0 'cof 0 'cofn 0}
    (bump k n) (pin g2st k (g2st k + n))
    ; the frame's primitives: a closure is its entry applied to its captures in turn. a truth is
    ; nil? of nil?, by values, so one laid calls the builtins and never the primitive it is
@@ -155,7 +155,7 @@
                                  ['apx n ['apx 1 ['const k] [['const c]]] as] (k == cofe ? (bump 'cof 1, ['apx n ['const [cofm c]] (cofh as)]) (map cofh y))
                                  _ (map cofh y)))
    (cof? v) (two? v && <v == cofm)
-   (cofp k i c) (a \ (: f (cofe c) _ (f == 0 ? 0 (poke i f k)) (f a)))
+   (cofp k i c) (a \ (: f (cofe c) _ (f == 0 ? 0 (bump 'cofn 1, poke i f k)) (f a)))
    ; a cell's import is its box: the binder read plain, by the box's mint
    (box b) (cbkind b == 'cell ? {'m (cbm b) 'n (cbname b) 'k 'par} b)
    (gfind p l) (? (atom? l) () (p <l) <l (gfind p >l))
