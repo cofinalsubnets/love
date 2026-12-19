@@ -228,8 +228,11 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
   case NR_horn_lag:   return (long) k_horn_lag();
   case NR_horn_close: return k_horn_close(), 0;
-  // the kernel is one process, its tasks threads; a task's pid is its nif's
+  // the kernel is one process, its tasks threads; a task's pid is its nif's. it leads its group
   case NR_getpid: return 1;
+  case NR_getpgid: return a ? a : 1;
+  // its end is the machine's
+  case NR_exit: case NR_exit_group: k_reset(); return 0;
   // the ram is the kernel's heap, in words
   case NR_sysinfo: {
    struct k_sysinfo *s = (struct k_sysinfo *) a;
@@ -522,13 +525,23 @@ static long k_proc_fork(long pid) {
   if (!r) r = k_proc_clone(k_proc_of(pid)->m, q->pid);
   return r ? k_proc_unkin(q, r) : k_pid_next++; }
 
-// the console and a pty keep only raw or cooked and their size
+// the console and a pty keep only raw or cooked, their size and a pty its group, pid's own
+// standing for the shell's. the kernel reads no size off a console without pixels; a process
+// reads 24x80
 static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
   int raw;
   uintptr_t rows, cols;
+  if (!arg) return -EFAULT;
+  if (q == 21519 || q == 21520) {                    // TIOCGPGRP, TIOCSPGRP
+   int v = *(int*) arg;
+   long f = k_fd_fg(kf, q == 21519 ? -1 : v == pid || v <= 0 ? 0 : v);
+   if (f < 0) return f;
+   if (q == 21519) *(int*) arg = f ? (int) f : (int) pid;
+   return 0; }
   long r = k_fd_term(kf, -1, &raw, &rows, &cols);
   if (r) return r;
-  if (!arg) return -EFAULT;
+  if (!rows && pid == 1 && q == TIOCGWINSZ) return -ENOTTY;
+  if (!rows) rows = 24, cols = 80;
   switch (q) {
    case 21505: {                                     // TCGETS
     struct termios *t = arg;
@@ -541,9 +554,9 @@ static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
    case TIOCGWINSZ:
     *(struct winsize*) arg = (struct winsize) { (unsigned short) rows, (unsigned short) cols, 0, 0 };
     return 0;
-   case TIOCSWINSZ: return 0;
-   case 21519: *(int*) arg = (int) pid; return 0;   // TIOCGPGRP: the process leads its own
-   case 21520: return 0;                             // TIOCSPGRP
+   case TIOCSWINSZ: {
+    struct winsize const *w = arg;
+    return k_fd_resize(kf, w->ws_row, w->ws_col); }
    default: return -EINVAL; } }
 
 // a process's call, its pointers already in kernel memory. ppoll's third word is whether it may
@@ -555,6 +568,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
   switch (n) {
    case NR_exit: case NR_exit_group: k_proc_end(p, (int) (a & 255) << 8); return 0;
    case NR_getpid: return p->pid;
+   case NR_getpgid: return a ? a : p->pid;          // a process leads its own group
    case NR_getppid: return p->ppid ? p->ppid : 1;    // an orphan's parent is the kernel
    case NR_inle_spawn:
     return k_proc_spawn(pid, (char const*) a, b, (char const*) c, d, (int const*) e, f);

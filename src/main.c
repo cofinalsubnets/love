@@ -71,10 +71,17 @@ static bool inle_tasks(void) {
 #endif
 }
 
-// on inle without fork a twirled task is a process of the shell's
-love_doorlvm(lvm_exit) {
- union u *t = g->tasks;
- if (t && (t[2].x & 1) && getcharm(t[2].x) && inle_tasks()) love_musttail return Ap(lvm_task_quit, g);
+// the running task's pid, the run ring's head at node[2]; 0 for the main task. a real pid only
+// where tasks are processes: inle's kernel, and a process on inle without fork
+static intptr_t task_pid(struct g *g) {
+ union u *t = core_of(g)->tasks;
+ return t && (t[2].x & 1) ? getcharm(t[2].x) : 0; }
+static bool tasks_procs(void) { return __love_osv < 0 || inle_tasks(); }
+
+// a task with a pid quits as _exit; the rest is the process's end, which inle's kernel takes
+// as its reset
+static lvm(lvm_exit) {
+ if (task_pid(g) && tasks_procs()) love_musttail return Ap(lvm_task_quit, g);
  int rc = (int) getcharm(Sp[0]);
  prof_report(g);
  stdin_give(g), fin(g);                          // as main's end: the finalizers drain each port's residue
@@ -272,8 +279,10 @@ static lvm(lvm_getenv) {
  if (!v) { Sp[0] = ZeroPoint; love_musttail return Next(1); }
  LvmCallp(g, 1, strof, v) }
 
-love_doorlvm(lvm_getpid) {
-  love_musttail return Answer(putcharm(getpid())); }
+// the kernel's main task reads 0
+static lvm(lvm_getpid) {
+ intptr_t p = task_pid(g);
+ love_musttail return Answer(putcharm(__love_osv < 0 || (p && inle_tasks()) ? p : getpid())); }
 
 static union u const
   nif_hark[] = {{lvm_hark}, {lvm_harkdrain}, {lvm_ret0}},
@@ -721,7 +730,3 @@ int main(int argc, char const **argv) {
   stdin_give(g);
   enum status s = fin(g);
   return s ? (int) s : rc; }
-
-// the doors under a second name, for a wasm process's table (love.h)
-love_door_user(lvm_exit)
-love_door_user(lvm_getpid)

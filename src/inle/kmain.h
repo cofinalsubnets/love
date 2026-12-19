@@ -63,7 +63,6 @@ void serial_putc1(int fd, int c), serial_flush(int fd);
 void fbwash(void);
 bool k_vt_rescale(unsigned v);
 intptr_t k_ttyfd(struct g *g, word x);
-struct g *k_tty(struct g *g);
 void k_scan_arm(int on), k_hold_out(bool on), k_fb_touch(void);
 int k_scan_pop(void);
 
@@ -77,11 +76,6 @@ static love_inline struct k_source *k_source(int fd) {
 static love_inline bool k_row_live(int fd) {
  struct k_source const *s = k_source(fd);
  return s && (s->readn || s->writen || s->putc || s->flush || s->ready || s->close); }
-
-// the run ring's head runs (love.c), its pid at node[2]; the main task reads 0
-static love_inline intptr_t k_cur_pid(struct g *g) {
- union u *t = core_of(g)->tasks;
- return t && (t[2].x & 1) ? getcharm(t[2].x) : 0; }
 
 // pipes: a k_source pair over one heap queue, each end counting holders. the read end answers
 // 0 while a writer is open, -1 after; the queue grows, and a refused grow drops the byte

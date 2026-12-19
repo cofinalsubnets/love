@@ -362,71 +362,16 @@ bool k_fb_reseat(unsigned w, unsigned h, unsigned pitch, unsigned scale) {
 // the console's glyph scale, 0 with no framebuffer
 uintptr_t k_fb_scale(void) { return kfb._ ? kfb.scale : 0; }
 
-// (tty fd) -> (rows . cols), off the pixels and the glyph scale | ENOTTY's nom serial-only.
-// 0 1 2 route as every io op's, so a task wearing a pipe is asked about the pipe; only a
-// charm past 2 is a raw row
+// a word's fd: 0 1 2 route as every io op's, so a task wearing a pipe is asked about the
+// pipe; only a charm past 2 is a raw row
 intptr_t k_ttyfd(struct g *g, word x) {
   if (charmp(x) && getcharm(x) >= 0 && getcharm(x) <= 2)
     x = word(getcharm(x) == 0 ? &love_stdin : getcharm(x) == 1 ? &love_stdout : &love_stderr);
   if (*task_io(g) != zero) x = io_route(g, x);
   return charmp(x) ? getcharm(x) : port_fd(x); }
 
-love_noinline struct g *k_tty(struct g *g) {
-  intptr_t fd = k_ttyfd(g, g->sp[0]);
-  if (fd < 0) return g->sp[0] = badarg(g), g;
-  struct k_source const *s = k_source((int) fd);
-  struct k_pty const *t = k_pty_row(fd);
-  uintptr_t rows = t ? t->rows : kcb ? kcb->rows : 0, cols = t ? t->cols : kcb ? kcb->cols : 0;
-  if (!rows || !s || !(t || s->putc == serial_putc1 || s->readn == kb_readn))
-   return g->sp[0] = love_err(g, ENOTTY), g;
-  if (!ok(g = have(g, Width(struct chain)))) return g;
-  struct chain *w = ini_chain((struct chain*) bump(g, Width(struct chain)),
-                                 putcharm(rows), putcharm(cols));
-  return g->sp[0] = word(w), g; }
-
-// (settty fd rows cols) -- a pty's size, from either side (TIOCSWINSZ)
-love_klvm(lvm_settty) {
-  intptr_t r = charmp(Sp[1]) ? getcharm(Sp[1]) : 0, c = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
-  struct k_pty *t = k_pty_row(k_ttyfd(g, Sp[0]));
-  bool ok = t && 0 < r && r <= UINT16_MAX && 0 < c && c <= UINT16_MAX;
-  if (ok) t->rows = (uint16_t) r, t->cols = (uint16_t) c;
-  Sp[2] = ok ? ZeroPoint : love_err(g, ENOTTY);
-  love_musttail return Nextp(1, 2); }
-
-// the console answers the terminal doors and keeps nothing: its keys are its own
-static bool k_console_in(intptr_t fd) {
-  struct k_source const *s = fd < 0 ? NULL : k_source((int) fd);
-  return s && s->readn == kb_readn; }
-
-// (ttyfg pg) -- the group that owns the terminal on fd 0 from here, the one its ^C ends: a
-// task id, or 0 or less for the shell itself, which takes no signal
-love_klvm(lvm_ttyfg) {
-  intptr_t fd = k_ttyfd(g, putcharm(0)), pg = charmp(Sp[0]) ? getcharm(Sp[0]) : 0;
-  struct k_pty *t = k_pty_row(fd);
-  if (t) t->fg = pg > 0 ? pg : 0;
-  Sp[0] = t || k_console_in(fd) ? ZeroPoint : love_err(g, ENOTTY);
-  love_musttail return Next(1); }
-
-// (ttypg fd) -- the terminal's foreground group, () when the shell holds it; the signal
-// row answers too, so its reader can ask after the master is gone
-love_klvm(lvm_ttypg) {
-  intptr_t fd = k_ttyfd(g, Sp[0]);
-  struct k_source const *s = fd < 0 ? NULL : k_source((int) fd);
-  struct k_pty *t = s && s->readn == pty_greadn ? s->state : k_pty_row(fd);
-  Sp[0] = !t ? love_err(g, ENOTTY) : t->fg ? putcharm(t->fg) : ZeroPoint;
-  love_musttail return Next(1); }
-
-// (raw on) -- the terminal on fd 0 raw (1) or cooked (0); () when there is one to set
-love_klvm(lvm_raw) {
-  intptr_t fd = k_ttyfd(g, putcharm(0));
-  struct k_pty *t = k_pty_row(fd);
-  unsigned const cooked = pt_icanon | pt_echo | pt_isig | pt_icrnl;
-  if (t) t->flags = charmp(Sp[0]) && getcharm(Sp[0]) ? t->flags & ~cooked : t->flags | cooked;
-  Sp[0] = t || k_console_in(fd) ? ZeroPoint : love_err(g, ENOTTY);
-  love_musttail return Next(1); }
-
-// sys.c's ioctl: 0 | -ENOTTY. set 1 or 0 makes input raw or cooked first; the console keeps
-// no discipline, only the answer
+// sys.c's ioctls: 0 | -ENOTTY. set 1 or 0 makes input raw or cooked first; the console keeps
+// no discipline, only the answer. rows 0 is a console with no pixels to size it
 static bool k_con_raw;
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   struct k_source const *s = k_source(fd);
@@ -436,7 +381,24 @@ int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   if (set >= 0 && t) t->flags = set ? t->flags & ~cooked : t->flags | cooked;
   else if (set >= 0) k_con_raw = set;
   *raw = t ? !(t->flags & pt_icanon) : k_con_raw;
-  *rows = t ? t->rows : kcb ? kcb->rows : 24;
-  *cols = t ? t->cols : kcb ? kcb->cols : 80;
+  *rows = t ? t->rows : kcb ? kcb->rows : 0;
+  *cols = t ? t->cols : kcb ? kcb->cols : 0;
   return 0; }
+
+// a pty's size, from either side; the console's is its pixels'
+int k_fd_resize(int fd, uintptr_t rows, uintptr_t cols) {
+  struct k_pty *t = k_pty_row(fd);
+  if (!t) return k_source(fd) && k_source(fd)->readn == kb_readn ? 0 : -ENOTTY;
+  t->rows = (uint16_t) rows, t->cols = (uint16_t) cols;
+  return 0; }
+
+// the group that owns a pty, the one its ^C ends: 0 the shell, which takes no signal. set
+// >= 0 sets it. the signal row answers too, so its reader can ask after the master is gone;
+// the console keeps none
+long k_fd_fg(int fd, long set) {
+  struct k_source const *s = k_source(fd);
+  struct k_pty *t = s && s->readn == pty_greadn ? s->state : k_pty_row(fd);
+  if (!t) return s && s->readn == kb_readn ? 0 : -ENOTTY;
+  if (set >= 0) t->fg = set;
+  return t->fg; }
 

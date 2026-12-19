@@ -4,11 +4,6 @@
 #include "quay.h"
 #include "asmops.h"                    // the privileged instructions, both spellings
 #include <errno.h>      // the E numbers only: no errno variable down here
-// (getpid _): the main task reads 0
-love_klvm(lvm_getpid) {
-  Sp[0] = putcharm(k_cur_pid(g));
-  love_musttail return Next(1); }
-
 // the disks, fat.l's block door: virtio's over blk.c first, then nvme's (x64/nvme.c), then the
 // firmware's whole media (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
 // and completion, so the collector cannot move them. d is a disk's number, () the first
@@ -343,9 +338,6 @@ love_klvm(lvm_kpaper) {
 love_klvm(lvm_kscan) {
   LvmCall(g, k_scanev) }
 
-love_klvm(lvm_tty) {
-  LvmCall(g, k_tty) }
-
 static lvm(draw) {
  if (!kkb.hold) fbdraw();
  k_wait();
@@ -384,13 +376,6 @@ static lvm(kgpio_put) { Sp[1] = kgpio_op(2, Sp[0], charmp(Sp[1]) && getcharm(Sp[
 // (fault n): a CPU exception for arch.c's ap, n x64's vector numbers; what follows runs only on a miss
 static lvm(lvm_fault) {
   k_fault_trigger(getcharm(Sp[0]));
-  love_musttail return Next(1); }
-
-// (quit code): a task with a pid quits as _exit (io.c), the code what `wait` answers; else
-// the machine resets (test/kernel/kore0.l)
-love_klvm(lvm_exit) {
-  if (k_cur_pid(g)) love_musttail return Ap(lvm_task_quit, g);
-  k_reset();
   love_musttail return Next(1); }
 
 static union u

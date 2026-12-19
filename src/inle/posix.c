@@ -615,22 +615,31 @@ love_noinline static word host_posix_setpg(struct g *g, word pidw, word pgw) {
  return setpgid(pid, pg) ? love_err(g, errno) : ZeroPoint; }
 LvmWord2(posix_setpg)
 
+// a terminal word's fd: 0 1 2 the task's own stdio, as every io op routes them; a charm past 2
+// a raw fd, else the port's
+static intptr_t tty_fd(struct g *g, word x) {
+ if (charmp(x) && getcharm(x) >= 0 && getcharm(x) <= 2)
+  x = word(getcharm(x) == 0 ? &love_stdin : getcharm(x) == 1 ? &love_stdout : &love_stderr);
+ if (*task_io(g) != ZeroPoint) x = io_route(g, x);
+ return charmp(x) ? getcharm(x) : port_fd(x); }
+
+// (ttyfg pg): the group that owns the terminal on fd 0 from here; 0 or less our own
 love_noinline static word host_posix_ttyfg(struct g *g, word pgw) {
  pid_t pg = (charmp(pgw) && getcharm(pgw) > 0) ? (pid_t) getcharm(pgw) : getpgrp();
- return tcsetpgrp(0, pg) ? love_err(g, errno) : ZeroPoint; }
+ return tcsetpgrp((int) tty_fd(g, putcharm(0)), pg) ? love_err(g, errno) : ZeroPoint; }
 
-love_doorlvm(lvm_ttyfg) {
+static lvm(lvm_ttyfg) {
  Sp[0] = host_posix_ttyfg(g, Sp[0]);
  love_musttail return Next(1); }
 
-// (ttypg fd): the terminal's owning group
+// (ttypg fd): the terminal's owning group, () when it is our own
 love_noinline static word host_posix_ttypg(struct g *g, word x) {
- intptr_t fd = charmp(x) ? getcharm(x) : port_fd(x);
+ intptr_t fd = tty_fd(g, x);
  if (fd < 0) return badarg(g);
  pid_t pg = tcgetpgrp((int) fd);
- return pg < 0 ? love_err(g, errno) : putcharm(pg); }
+ return pg < 0 ? love_err(g, errno) : pg == getpgrp() ? ZeroPoint : putcharm(pg); }
 
-love_doorlvm(lvm_ttypg) {
+static lvm(lvm_ttypg) {
  Sp[0] = host_posix_ttypg(g, Sp[0]);
  love_musttail return Next(1); }
 
@@ -1273,8 +1282,6 @@ LvDef("fdtray", fdtray, 3, "posix");
 LvDef("signal", posix_signal, 2, NULL);
 LvDef("ttyfg", ttyfg, 1, NULL);
 LvDef("ttypg", ttypg, 1, NULL);
-love_door_user(lvm_ttyfg)
-love_door_user(lvm_ttypg)
 LvDef("setpg", posix_setpg, 2, "posix");
 LvDef("setenv", posix_setenv, 2, NULL);
 LvDef("environ", posix_environ, 1, NULL);
@@ -1589,10 +1596,9 @@ static lvm(lvm_kill) {
  love_musttail return Nextp(1, 1); }
 
 // (tty fd) -> (rows . cols) | 'enotty: size and isatty are one question, so test with two?
-love_doorlvm(lvm_tty) {
+static lvm(lvm_tty) {
  struct winsize ws;
- word x = Sp[0];
- intptr_t fd = charmp(x) ? getcharm(x) : port_fd(x);   // a charm is a raw fd
+ intptr_t fd = tty_fd(g, Sp[0]);
  if (fd < 0) love_musttail return Answer(badarg(g));
  if (ioctl((int) fd, TIOCGWINSZ, &ws) < 0) love_musttail return Answer(love_err(g, errno));
  Have(Width(struct chain));
@@ -1608,11 +1614,12 @@ love_noinline static int host_settty(intptr_t fd, intptr_t row, intptr_t col) {
  ws.ws_col = (unsigned short) col;
  return ioctl((int) fd, TIOCSWINSZ, &ws) ? -errno : 0; }
 
-love_doorlvm(lvm_settty) {
- intptr_t fd  = port_fd(Sp[0]),
+static lvm(lvm_settty) {
+ intptr_t fd  = tty_fd(g, Sp[0]),
           row = charmp(Sp[1]) ? getcharm(Sp[1]) : 0,
           col = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
- int rc = host_settty(fd, row, col);
+ int rc = fd < 0 ? -EBADF : row < 1 || row > UINT16_MAX || col < 1 || col > UINT16_MAX ? -EINVAL
+        : host_settty(fd, row, col);
  Sp[2] = rc ? love_err(g, -rc) : ZeroPoint;
  love_musttail return Nextp(1, 2); }
 
@@ -1705,24 +1712,30 @@ love_noinline static word host_modem(struct g *g, word x, word s, word c) {
  return putcharm(now); }
 LvmWord3(modem)
 
-// (raw on): off restores the cooked termios from the first raw-on. one baseline and one
-// atexit, shared with main.c's repl, or two owners would ride atexit's LIFO
+// (raw on): off restores the cooked termios from the first raw-on of that fd, or sets the
+// cooked bits on another. one baseline and one atexit, shared with main.c's repl, or two
+// owners would ride atexit's LIFO
 static struct termios raw_cooked;
-static int raw_have_cooked = 0;
+static int raw_have_cooked = 0, raw_cooked_fd = 0;
 static void raw_restore(void) {
- if (raw_have_cooked) tcsetattr(STDIN_FILENO, TCSANOW, &raw_cooked); }
-love_noinline int raw_mode(intptr_t on) {
+ if (raw_have_cooked) tcsetattr(raw_cooked_fd, TCSANOW, &raw_cooked); }
+static int raw_mode_fd(int fd, intptr_t on) {
  struct termios t;
- if (tcgetattr(STDIN_FILENO, &t)) return -errno;
- if (!on) { raw_restore(); return 0; }
- if (!raw_have_cooked) { raw_cooked = t; raw_have_cooked = 1; atexit(raw_restore); }
- t.c_lflag &= ~(tcflag_t) (ICANON | ECHO | ISIG | IEXTEN);
- t.c_iflag &= ~(tcflag_t) (IXON | ICRNL | BRKINT | INPCK | ISTRIP);
- t.c_cc[VMIN] = 1; t.c_cc[VTIME] = 0;
- return tcsetattr(STDIN_FILENO, TCSANOW, &t) ? -errno : 0; }
-love_doorlvm(lvm_raw) {
- intptr_t on = charmp(Sp[0]) ? getcharm(Sp[0]) : 0;
- int rc = raw_mode(on);
+ if (tcgetattr(fd, &t)) return -errno;
+ if (!on && raw_have_cooked && fd == raw_cooked_fd) return raw_restore(), 0;
+ if (!on) {
+  t.c_lflag |= ICANON | ECHO | ISIG | IEXTEN;
+  t.c_iflag |= ICRNL; }
+ else {
+  if (!raw_have_cooked) { raw_cooked = t; raw_cooked_fd = fd; raw_have_cooked = 1; atexit(raw_restore); }
+  t.c_lflag &= ~(tcflag_t) (ICANON | ECHO | ISIG | IEXTEN);
+  t.c_iflag &= ~(tcflag_t) (IXON | ICRNL | BRKINT | INPCK | ISTRIP);
+  t.c_cc[VMIN] = 1; t.c_cc[VTIME] = 0; }
+ return tcsetattr(fd, TCSANOW, &t) ? -errno : 0; }
+love_noinline int raw_mode(intptr_t on) { return raw_mode_fd(STDIN_FILENO, on); }
+static lvm(lvm_raw) {
+ intptr_t on = charmp(Sp[0]) ? getcharm(Sp[0]) : 0, fd = tty_fd(g, putcharm(0));
+ int rc = fd < 0 ? -EBADF : raw_mode_fd((int) fd, on);
  Sp[0] = rc ? love_err(g, -rc) : ZeroPoint;
  love_musttail return Next(1); }
 
@@ -1828,9 +1841,6 @@ LvDef("termios", termios, 1, "posix");
 LvDef("settermios", settermios, 2, "posix");
 LvDef("modem", modem, 3, "posix");
 LvDef("raw", raw, 1, NULL);
-love_door_user(lvm_tty)
-love_door_user(lvm_settty)
-love_door_user(lvm_raw)
 LvDef("swig", swig, 2, "posix");
 LvDef("open", open, 2, "posix");
 LvDef("close", close, 1, "posix");
