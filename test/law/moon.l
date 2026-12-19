@@ -727,8 +727,9 @@
       (refused? (cgn "_Static_assert(0 || 0, \"fires\"); int main() { return 0; }"))
       ; a negative && is true -- must not fire
       (two? (cgn "_Static_assert(-1 && 1, \"negative true\"); int main() { return 0; }"))
-      ; a genuinely non-constant assert is let by (cfold is partial)
-      (two? (cgn "int nc; _Static_assert(nc, \"let by\"); int main() { return 0; }"))))
+      ; a non-constant assert refuses; a float one folds in its type
+      (refused? (cgn "int nc; _Static_assert(nc, \"not constant\"); int main() { return 0; }"))
+      (two? (cgn "_Static_assert(0.1f + 0.2f == 0.3f && 1.0L + 1e-17L > 1.0L, \"folded\"); int main() { return 0; }"))))
 
 ; --- `float` + the compound literal: float is 4 bytes in memory but shares the double register
 ; lane (a load widens, a store narrows); (type){init} parses to ('clit ty init), an lvalue. ---

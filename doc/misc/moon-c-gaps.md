@@ -101,10 +101,13 @@ Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats,
 
 ## the `_Static_assert` quirks
 
-- `cfold` is partial (no floats, no comma, no address constants), and `pstatic` **lets a
-  non-constant assertion by**: `_Static_assert(x, ..)` over a param, `(1.5 < 1)`, `(&g != 0)` and
-  `(1, 0)` all compile clean. Tightening it turns every fold gap into a hard failure; instrument
-  which real asserts fall through first.
+- `cfold` folds floats exactly in their own IEEE formats (lex.l's `fwop`: binary32, binary64,
+  x87, binary128; avr's double a binary32), a narrow literal's bytes, `strlen` of a literal and a
+  decided `&&`/`||` side. A literal or a conversion past range is an infinity, as gcc reads it; an
+  operation's overflow or a division by zero is no constant. An assertion over an object, a call,
+  an assignment, a comma or an unfolded read refuses ("not constant"). Against gcc it differs in
+  folding a literal's bytes (clang does too) and in refusing `&arr[1] != 0` (an array and a
+  pointer look alike to the parse).
 - the ternary folds the **selected arm only**, so `int a[1 ? 4 : x]` is accepted where gcc calls
   it variably modified. Folding both arms would be unsound here: the divide guard answers "not
   constant", so `_Static_assert(1 ? 0 : 1/0, ..)` would be let by. It refuses today, as it should.
@@ -125,10 +128,6 @@ Everything here compiles clean and hands back a value gcc does not.
 
 C11 §4 asks for a diagnostic on each of these, and they get none.
 
-- **a non-constant `_Static_assert`** — above.
-- **a redefinition at file scope**: `static const int a = 1; static const int a = 2;` compiles,
-  the second winning (gcc refuses, 6.9p3).
-- **`int __extension__ x;`** compiles; gcc refuses it.
 - **a `musttail` into an incompatible prototype**: a 5-arg caller into a 4-arg callee compiles
   on x64 and a64, where clang refuses (`signature is incompatible with the calling function`);
   rv64 stops with an internal error (`musttail-not-a-tail`). `love_musttail` rests on a shape
