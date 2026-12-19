@@ -49,6 +49,7 @@ What stands between here and freestanding C11:
 | `<complex.h>`'s long double functions | `cabsl`..`catanhl` are declared only where long double is double: the t32 family, t16, mips and xtensa. `_Complex long double` itself, its arithmetic and `CMPLXL` are there everywhere but avr, held to clang by test_abi* and 455 |
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses: `_Generic: no association takes long double` |
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
+| `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
 | complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
@@ -100,10 +101,13 @@ Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats,
 
 ## the `_Static_assert` quirks
 
-- `cfold` is partial (no floats, no comma, no address constants), and `pstatic` **lets a
-  non-constant assertion by**: `_Static_assert(x, ..)` over a param, `(1.5 < 1)`, `(&g != 0)` and
-  `(1, 0)` all compile clean. Tightening it turns every fold gap into a hard failure; instrument
-  which real asserts fall through first.
+- `cfold` folds floats exactly in their own IEEE formats (lex.l's `fwop`: binary32, binary64,
+  x87, binary128; avr's double a binary32), a narrow literal's bytes, `strlen` of a literal and a
+  decided `&&`/`||` side. A literal or a conversion past range is an infinity, as gcc reads it; an
+  operation's overflow or a division by zero is no constant. An assertion over an object, a call,
+  an assignment, a comma or an unfolded read refuses ("not constant"). Against gcc it differs in
+  folding a literal's bytes (clang does too) and in refusing `&arr[1] != 0` (an array and a
+  pointer look alike to the parse).
 - the ternary folds the **selected arm only**, so `int a[1 ? 4 : x]` is accepted where gcc calls
   it variably modified. Folding both arms would be unsound here: the divide guard answers "not
   constant", so `_Static_assert(1 ? 0 : 1/0, ..)` would be let by. It refuses today, as it should.
@@ -124,10 +128,6 @@ Everything here compiles clean and hands back a value gcc does not.
 
 C11 §4 asks for a diagnostic on each of these, and they get none.
 
-- **a non-constant `_Static_assert`** — above.
-- **a redefinition at file scope**: `static const int a = 1; static const int a = 2;` compiles,
-  the second winning (gcc refuses, 6.9p3).
-- **`int __extension__ x;`** compiles; gcc refuses it.
 - **a `musttail` into an incompatible prototype**: a 5-arg caller into a 4-arg callee compiles
   on x64 and a64, where clang refuses (`signature is incompatible with the calling function`);
   rv64 stops with an internal error (`musttail-not-a-tail`). `love_musttail` rests on a shape

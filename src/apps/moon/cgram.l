@@ -51,10 +51,10 @@
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
           (pwch ps t) (pwch ps t)
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
-          (k = 'flo) ['flo (cflo v)]
+          (k = 'flo) ['flo (pflo ps v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
           (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flq v]])
-          ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo v)]]]]))
+          ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (pflo ps v)]]]]))
    (cx-wstr ps t)
     (: ety (pwel ps (tkk t))
        (s16 l) (? (atom? l) ()

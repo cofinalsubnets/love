@@ -51,6 +51,7 @@
              ('short || 'ushort) 2
              'float 4
              'half 2
+             'bf16 2
              ('int || 'uint) (tmint tm)
              ('llong || 'ullong) (tmll tm)
              'double (tmdbl tm)
@@ -73,7 +74,7 @@
    ; on ilp32 long meets uint at ulong, on LP64 at long.
    (parith? ty) (bitf? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
-                                 llong ullong i128 u128 half float double ldouble f128 f80 f64)))
+                                 llong ullong i128 u128 half bf16 float double ldouble f128 f80 f64)))
    (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
    (tusg? ty) (elem ty '(cchar uchar ushort uint ulong ullong u128))
    (tusg ty) (ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
@@ -91,6 +92,7 @@
        (ta = 'double || tb = 'double) 'double
        (ta = 'float || tb = 'float) 'float
        (ta = 'half || tb = 'half) 'half
+       (ta = 'bf16 || tb = 'bf16) 'bf16
      (: a (pprom tm ta) b (pprom tm tb)
       (a = b ? a
        (: ua (tusg? a) ub (tusg? b)
