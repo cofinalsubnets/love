@@ -207,6 +207,7 @@
       "__INT_LEAST16_MAX__=0x7fff" "__UINT_LEAST16_MAX__=0xffff" "__INT_LEAST16_WIDTH__=16"
       "__INT_LEAST32_TYPE__=int" "__UINT_LEAST32_TYPE__=unsigned int"
       "__INT_LEAST32_MAX__=0x7fffffff" "__UINT_LEAST32_MAX__=0xffffffffU" "__INT_LEAST32_WIDTH__=32"
+      "__CHAR16_TYPE__=short unsigned int" "__CHAR32_TYPE__=unsigned int"
       "__WINT_TYPE__=unsigned int" "__WINT_MAX__=0xffffffffU" "__WINT_MIN__=0U" "__WINT_WIDTH__=32"
       "__SIZEOF_SHORT__=2" "__SIZEOF_FLOAT__=4" "__SIZEOF_WINT_T__=4"
       "__FLT_RADIX__=2"
@@ -328,6 +329,7 @@
              "__INT_LEAST16_TYPE__=int" "__UINT_LEAST16_TYPE__=unsigned int" "__INT_LEAST16_MAX__=0x7fff" "__UINT_LEAST16_MAX__=0xffffU"
              "__INT_LEAST32_TYPE__=long int" "__UINT_LEAST32_TYPE__=long unsigned int"
              "__INT_LEAST32_MAX__=0x7fffffffL" "__UINT_LEAST32_MAX__=0xffffffffUL"
+             "__CHAR16_TYPE__=unsigned int" "__CHAR32_TYPE__=long unsigned int"
              "__INT_FAST8_TYPE__=signed char" "__UINT_FAST8_TYPE__=unsigned char" "__INT_FAST8_MAX__=0x7f" "__UINT_FAST8_MAX__=0xff" "__INT_FAST8_WIDTH__=8"
              "__INT_FAST16_TYPE__=int" "__UINT_FAST16_TYPE__=unsigned int" "__INT_FAST16_MAX__=0x7fff" "__UINT_FAST16_MAX__=0xffffU" "__INT_FAST16_WIDTH__=16"
              "__INT_FAST32_TYPE__=long int" "__UINT_FAST32_TYPE__=long unsigned int"
@@ -650,7 +652,7 @@
        base {'char ["char" 6 1] 'schar ["signed char" 6 1] 'cchar ["char" 8 1] 'uchar ["unsigned char" 8 1]
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
-             'ullong ["unsigned long long" 7 8] 'float ["float" 4 4] 'double ["double" 4 8]
+             'ullong ["unsigned long long" 7 8] 'half ["_Float16" 4 2] 'float ["float" 4 4] 'double ["double" 4 8]
              'i128 ["__int128" 5 16] 'u128 ["unsigned __int128" 7 16] 'f128 ["long double" 4 16] 'f80 ["long double" 4 (w = 4 ? 12 16)] 'f64 ["long double" 4 8]}
        ; an entry's index is taken before its parts are, so a struct may point at itself
        (ix ty) (? (ty = 'void) ()

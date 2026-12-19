@@ -123,7 +123,7 @@ case $tgt in
     narrow=$narrow32
     # the boards' lists, a hosted reference building them all; past the 32K board; a libgcc complex
     # divide (no 16-bit libgcc); sections the rom script lays nowhere
-    skip="$boardskip $boardnolibc 215-tablerows 216-namedvarargs 261-overflow-types 351-far-index 100-complex 280-cxf-fuzz 250-nullcmp-static 336-flexinit-section"
+    skip="$boardskip $boardnolibc 215-tablerows 216-namedvarargs 261-overflow-types 351-far-index 100-complex 455-cldbl 280-cxf-fuzz 250-nullcmp-static 336-flexinit-section"
     gref() { gcc -m32 -msse2 -mfpmath=sse -O0 -w -o "$1" "$2" -lm; } ;;
   i386)
     a64_qemu=
@@ -145,7 +145,7 @@ case $tgt in
     wide="68-static-assert 120-bfinit 161-enumwide"
     narrow="105-fneg 144-gnubuiltins"
     # no libc on the board, and no libgcc: what a link of either side cannot close
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+    nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 178-toplevelasm 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
@@ -191,7 +191,7 @@ case $tgt in
     refuse="$int128s 364-w128float 297-frameaddr 327-bcp-splice 357-asmoutaddr 395-asmwide"
     wide="68-static-assert 120-bfinit 161-enumwide"
     narrow="105-fneg 144-gnubuiltins 266-vaarg-struct"
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+    nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
@@ -242,7 +242,7 @@ case $tgt in
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
     skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+    nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
       148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
@@ -285,7 +285,7 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
+    refuse="81-builtins 86-ulit 100-complex 455-cldbl 111-int128 129-sync 151-w128fuzz
       220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
@@ -367,6 +367,9 @@ esac
 # have no variadic one
 case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
+# _Float16: no gcc witness where arm's wants a flag for it, nor emcc's; a bare link has no binary16
+# helpers but the boards' libgcc; avr has none
+case $tgt in t32a|wasm) nogcc="$nogcc 456-f16" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc 456-f16" ;; i386m16) skip="$skip 456-f16" ;; avr) refuse="$refuse 456-f16" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 # aggregates aligned past 8 by value: avr waits on its own ABI

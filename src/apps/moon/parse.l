@@ -76,18 +76,17 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16)
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
-           ; a binary128 or x87 long double's complex has no lane yet; laid as a double's it would break the ABI
-           (elem 'long specs && tmld (ptm ps) = 'f128) (clblame "a _Complex long double, where long double is binary128")
-           (elem 'long specs && tmld (ptm ps) = 'f80) (clblame "a _Complex long double, where long double is x87's")
+           (elem 'long specs && pldw? ps) (pcxl ps)
            '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
        (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
+       (elem '_Float16 specs) (ps 'tgt = 'avr ? (clblame "_Float16 on avr") 'half)   ; binary16: stored as itself, its arithmetic a float's
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
           ll (psll? ps && (: (n2 l k) (atom? l ? k (n2 >l (<l = 'long ? (k + 1) k)))
@@ -188,8 +187,9 @@
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
        w (m @ ("QI" || "byte") 1 "HI" 2 "SI" 4 "DI" 8 "TI" 16 ("word" || "pointer") (psword ps) 0)
-       (? (m = "SF" && elem ty '(float double ldouble)) 'float
-          (m = "DF" && elem ty '(float double ldouble)) 'double
+       (? (m = "HF" && elem ty '(half float double ldouble) && ps 'tgt != 'avr) 'half
+          (m = "SF" && elem ty '(half float double ldouble)) 'float
+          (m = "DF" && elem ty '(half float double ldouble)) 'double
           (w < 1) "__attribute__((mode(\(m)))) is not carried out"
           !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
            "__attribute__((mode(\(m)))) on a non-integer type is not carried out"
@@ -640,7 +640,7 @@
                     (ptr? a || arr? a) (elem <>e '(+ -) ? (edecay ps <>>e a))
                     (ptr? b || arr? b) (<>e = '+ ? (edecay ps <>>>e b))
                     (parith? a && parith? b) (puac (ptm ps) a b)
-                    (elem <>e '(+ - * /) && (cplxty? a || cplxty? b) && a && b) (cxuac a b)
+                    (elem <>e '(+ - * /) && (cplxty? a || cplxty? b) && a && b) (cxuac ps a b)
                     ()))
              ; a shift is the promoted left operand alone (C11 6.5.7)
              (k = 'bin && elem <>e '(shl shr))
@@ -1238,7 +1238,7 @@
        (? (atom? ty) (assoc ty names @ a (two? a ? <>a (show ty)))
           (qd? ty) (qs <>ty + ctn <>>ty)
           (ptr? ty) "\(qs (ptq ty))\(ctn <>ty) *"
-          (cplxty? ty) (<>ty = "__cplx_float" ? "float _Complex" "double _Complex")
+          (cplxty? ty) (<>ty @ "__cplx_float" "float _Complex" "__cplx_ldouble" "long double _Complex" "double _Complex")
           (stru? ty && string? <>ty) "struct \(<>ty)"
           (show ty)))
    ; a type without the ask its structs carry
@@ -1252,14 +1252,23 @@
    ; complex usual arithmetic conversion (C99 6.3.1.8): a real side rises to {x, 0}, a
    ; single-eval clit, so gen's complex lane only meets complex operands
    (cxwrap ty x) ['clit ty ['init [x '(flo 0.0)]]]
-   ; the complex type two operands meet at: double if either side is, else float
-   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb]) ?
-                    '(struct "__cplx_double") '(struct "__cplx_float"))
-   ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 on
-   ; the four parts, an impure operand parked first
+   ; a long double past a double's (x87's, binary128, avr's f64): its complex is a struct of two,
+   ; seeded at first sight, since -mlong-double-64 sets the model after the parser is made
+   (pldw? ps) (elem (tmld (ptm ps)) '(f80 f128 f64))
+   (pcxl ps)
+    (: ty '(struct "__cplx_ldouble") n (tsz ps 'ldouble) _ (pin ps 'ldany 1)
+       (peep (ps 'stag) "__cplx_ldouble" () ? ty
+          (pin (ps 'stag) "__cplx_ldouble" [[["re" 0 'ldouble] ["im" n 'ldouble]] (2 * n) (talign ps 'ldouble)], ty)))
+   ; the complex type two operands meet at: long double's if either side is one, else double, else float
+   (cxuac ps ta tb)
+    (? (elem '(struct "__cplx_ldouble") [ta tb] || pldw? ps && elem 'ldouble [ta tb]) (pcxl ps)
+       (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb])) '(struct "__cplx_double")
+       '(struct "__cplx_float"))
+   ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 (__divxc3 over
+   ; x87's, __divtc3 over binary128) on the four parts, an impure operand parked first
    (cxdiv ps l r ta tb)
-    (: w (cxuac ta tb) b (w = '(struct "__cplx_float") ? 'float 'double)
-       nm (b = 'float ? "__divsc3" "__divdc3")
+    (: w (cxuac ps ta tb) b (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+       nm (? (b = 'float) "__divsc3" (b = 'double) "__divdc3" (tmld (ptm ps) = 'f80) "__divxc3" "__divtc3")
        _ (peep (ps 'sigs) nm () ? 0 (pin (ps 'sigs) nm [w [b b b b] ()]))
        (side x t) (elvpure? x ? [x ()]
                      (: n (1 + peep ps 'cxdn 0) _ (pin ps 'cxdn n) v "__cxdiv_\(n)"
@@ -1272,9 +1281,9 @@
     (: tl (ptype ps l) tr (ptype ps r)
        cl (cplxty? tl) cr (cplxty? tr)
        (? (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
-           (op = '/ ? ['bin op l r] ['bin op l (cxwrap (cxuac tl tr) r)])
+           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] ['bin op l (cxwrap w r)]))
           (cr && !cl && tl && !(ptr? tl || arr? tl || stru? tl))
-           (cxuac tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
+           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
           ['bin op l r]))
 
@@ -1351,10 +1360,11 @@
                  tx (two? rest ? (qbare (ptype ps <rx))) ty (two? rest ? (qbare (ptype ps <ry)))
                  cty (? (tx != ty) ()
                         (tx = 'float) '(struct "__cplx_float")
-                        (tx = 'double || (tx = 'ldouble && !(elem (tmld (ptm ps)) '(f80 f128)))) '(struct "__cplx_double"))
-                 (part x) (ifold ps (tx = 'ldouble ? ['cast 'double x] x))   ; folded as an initializer's item
+                        (tx = 'ldouble && pldw? ps) (pcxl ps)
+                        (tx = 'double || tx = 'ldouble) '(struct "__cplx_double"))
+                 (part x) (ifold ps x)   ; folded as an initializer's item
                  (? (atom? rest) ()
-                    !cty (clblame "__builtin_complex wants two operands of one real floating type, and a long double one only where long double is double")
+                    !cty (clblame "__builtin_complex wants two operands of one real floating type")
                     [['clit cty ['init [(part <rx) (part <ry)]]] rest]))
              ; va_arg's second operand is a type, so the va builtins skip the call path
              (idv? t "__builtin_va_arg")
@@ -3290,7 +3300,7 @@
                   ; each register slot into the caller's shadow, a named float's from its xmm: the
                   ; args one array of words above the return address, 192 past the saves
                   (sp j) (: t (0 <= j - h < #pt ? (qbare (pt (j - h))))
-                            (elem t '(float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
+                            (elem t '(half float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
                                "\tmov %\(["rcx" "rdx" "r8" "r9"] j),\(8 + 8 * j)(%rsp)\n"))
                   ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
                                 (cats (map sp ^4))

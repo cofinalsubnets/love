@@ -157,6 +157,13 @@
          (pop sp)
          (swapgs))
      + [['raw [0x48 0x0f 0x07]]]                         ; sysretq
+     ;; k_uiret(frame, fx): a process's every register back from a struct k_xframe (x64/proc.c)
+     ;; and its float file, by iret -- a signal's return, which sysret would spend rcx and r11 on
+     + [['align 8] ['label 'k_uiret]]
+     + [['raw [0x48 0x0f 0xae 0x0e]]]                    ; fxrstor64 (%rsi)
+     + '((mov sp r6))
+     + x-pop
+     + '((add sp sp 16) (swapgs) (iretq))
      ;; k_kswap(save, load): one kernel stack to another. callee-saved registers, flags and
      ;; float file go on the leaving stack, its top to *save. a first turn arrives at k_ufirst
      + [['align 8] ['label 'k_kswap]]
@@ -421,7 +428,7 @@
                  [".data"   1 3 8  x-rodata]
                  [".bss"    8 3 16 x-bss]]
                 '("archinit" "k_reset" "k_halt" "timer_isr" "keyboard_isr" "uart_isr"
-                  "k_kswap" "k_ufirst" "k_uforked")
+                  "k_kswap" "k_ufirst" "k_uforked" "k_uiret")
                 '("k_tss" "k_cpu")       ; x64/proc.c's; idt/isrs/idtreg/gdt64 are ours alone
                 ()
                 ;; local function symbols, so nm, gdb and a backtrace name them

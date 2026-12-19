@@ -12,7 +12,7 @@
    (ptrjoin a b) (fn? <>b && fnold? <>a ? b a)
    (stru? ('struct . _)) 1
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
-   (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float"))   ; a seeded complex
+   (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float" "__cplx_ldouble"))   ; a seeded complex
 
    ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said,
    ; then the type a long double lays as
@@ -50,6 +50,7 @@
        (ty @ ('char || 'schar || 'cchar || 'uchar || 'bool || 'void) 1   ; void is gcc's: void * steps by bytes
              ('short || 'ushort) 2
              'float 4
+             'half 2
              ('int || 'uint) (tmint tm)
              ('llong || 'ullong) (tmll tm)
              'double (tmdbl tm)
@@ -72,7 +73,7 @@
    ; on ilp32 long meets uint at ulong, on LP64 at long.
    (parith? ty) (bitf? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
-                                 llong ullong i128 u128 float double ldouble f128 f80 f64)))
+                                 llong ullong i128 u128 half float double ldouble f128 f80 f64)))
    (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
    (tusg? ty) (elem ty '(cchar uchar ushort uint ulong ullong u128))
    (tusg ty) (ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
@@ -89,6 +90,7 @@
        (ta = 'f64 || tb = 'f64) 'f64
        (ta = 'double || tb = 'double) 'double
        (ta = 'float || tb = 'float) 'float
+       (ta = 'half || tb = 'half) 'half
      (: a (pprom tm ta) b (pprom tm tb)
       (a = b ? a
        (: ua (tusg? a) ub (tusg? b)

@@ -30,7 +30,8 @@
           (sc "ptr" "char *" "I" "p") (sc "float" "float" "S" "f") (sc "double" "double" "S" "d")
           (sc "ldouble" "long double" "M" "E")
           (k "cfloat" "float _Complex" "S" [["" "cf"]] "") (k "cdouble" "double _Complex" "SS" [["" "cd"]] "")
-          (sc "i128" "__int128" "II" "w")
+          (k "cldouble" "long double _Complex" "M" [["" "cE"]] "")
+          (sc "i128" "__int128" "II" "w") (sc "half" "_Float16" "S" "h")
           (st "s1" "I" (fs ["a"] "c") "{ signed char a; }") (st "s2" "I" (fs ["a"] "s") "{ short a; }")
           (st "s3" "I" (arr ".a" 3 "c") "{ signed char a[3]; }") (st "s5" "I" (arr ".a" 5 "uc") "{ unsigned char a[5]; }")
           (st "s4i" "I" (fs ["a"] "i") "{ int a; }") (st "s8" "I" (fs ["a" "b"] "i") "{ int a, b; }")
@@ -72,7 +73,11 @@
           (st "empty" "" [] "{ }") (st "flex" "M" [[".a" "i"]] "{ int a; char b[]; }")
           (st "flexl" "M" [[".a" "l"] [".b" "i"]] "{ long a; int b; char c[]; }")
           (st "flexn" "M" [[".a" "i"] [".in.c" "i"]] "{ int a; struct { int c; char d[]; } in; }")
-          (st "zlen" "I" [[".a" "i"]] "{ int a; char b[0]; }")]
+          (st "zlen" "I" [[".a" "i"]] "{ int a; char b[0]; }")
+          (st "h1" "S" (fs ["a"] "h") "{ _Float16 a; }") (st "h2" "S" (fs ["a" "b"] "h") "{ _Float16 a, b; }")
+          (st "h3" "S" (fs ["a" "b" "c"] "h") "{ _Float16 a, b, c; }") (st "h5" "SS" (arr ".a" 5 "h") "{ _Float16 a[5]; }")
+          (st "hf" "S" [[".a" "h"] [".b" "f"]] "{ _Float16 a; float b; }") (st "hi" "I" [[".a" "h"] [".b" "i"]] "{ _Float16 a; int b; }")
+          (st "dh" "SS" [[".a" "d"] [".b" "h"]] "{ double a; _Float16 b; }")]
    byname {}
    _ (each kinds (x \ pin byname (x 'nm) x))
 
@@ -86,28 +91,32 @@
    wid {"c" 2 "ch" 2 "uc" 2 "s" 4 "us" 4 "i" 8 "ui" 8 "l" 16 "ul" 16 "ll" 16}
    ; a float's bits, which a cell's .f reads from its high word on big-endian mips
    (fb _) ("0x" + digit "4c" + digit "1234" + hex 6 + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
+   ; a binary16's value as a float's bits, normal and exact in both
+   (hb _) (show (rand 2 * 2147483648 + (113 + rand 30) * 8388608 + rand 1024 * 8192) + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
    (db _) ("0x" + digit "4c" + digit "01" + digit "159" + hex 13 + "ull")
    (word _) ("0x" + hex 16 + "ull")
    (bitw t) (read (snip t (t 1 = 45 ? 2 1) #t))
    (draw t)
     (? (t = "b") [("(_Bool)" + digit "01")] (t = "p") [("(char *)0x" + hex (wid "l") + "ull")] (t = "e") ["e1"]
-       (t = "f") [(fb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd") [(db 0) (db 0)]
+       (t = "f") [(fb 0)] (t = "h") [(hb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd" || t = "cE") [(db 0) (db 0)]
        (t = "w") [(word 0) (word 0)]
        (t 0 = 35) (show (64 - bitw t) @ n [("(" + (t 1 = 45 ? "(long long)" "") + "(" + word 0 + " << " + n + ") >> " + n + ")")])
        [("(" + cty t + ")0x" + hex (wid t))])
    ; a leaf's words: each got laid in G, each float taken from V, both the linking side's tables
    (gots t x)
-    (? (t = "f") [(".f=" + x)] (t = "d" || t = "E") [(".d=" + x)]
+    (? (t = "f" || t = "h") [(".f=" + x)] (t = "d" || t = "E") [(".d=" + x)]
        (t = "cf") (map (i \ ".f=((float *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "cd") (map (i \ ".d=((double *)&" + x + ")[" + i + "]") ["0" "1"])
+       (t = "cE") (map (i \ ".d=(double)((long double *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "w") [(".u=(ul)(" + x + " >> 64)") (".u=(ul)" + x)]
        (t = "p") [(".u=(ul)(unsigned long)" + x)]
        [(".u=(ul)" + x)])
    (sets t x v n)
     (: (f i) ("V[" + show (n + i) + "]")
-     (? (t = "f") (x + "=" + f 0 + ".f;") (t = "d" || t = "E") (x + "=" + f 0 + ".d;")
+     (? (t = "f" || t = "h") (x + "=" + f 0 + ".f;") (t = "d" || t = "E") (x + "=" + f 0 + ".d;")
        (t = "cf") ("((float *)&" + x + ")[0]=" + f 0 + ".f;((float *)&" + x + ")[1]=" + f 1 + ".f;")
        (t = "cd") ("((double *)&" + x + ")[0]=" + f 0 + ".d;((double *)&" + x + ")[1]=" + f 1 + ".d;")
+       (t = "cE") ("((long double *)&" + x + ")[0]=" + f 0 + ".d;((long double *)&" + x + ")[1]=" + f 1 + ".d;")
        (t = "w") (x + "=(__int128)(((unsigned __int128)" + <v + " << 64) | " + <>v + ");")
        ; half the integers come from a word with other bits above theirs, for the caller to narrow
        (n % 2 = 1 && 0 < peep wid t 0) (x + "=(" + cty t + ")W[" + show n + "].u;")
@@ -121,7 +130,7 @@
                     (glue (map2 (i \ w \ "G[" + show (g + i) + "]" + w + ";") ^(#ws) ws)))
    ; the first word of each value in a list
    (offs vs) (: (go l n) (two? l ? (n . go >l (n + words <l)) ()) (go vs 0))
-   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
+   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd" "cE"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
 
    ; where the psABI puts each: reg, last (its file's last register), spill (too few left,
    ; one still free), stack; i386 passes all on the stack, the rest count x64's classes on their integer registers
@@ -178,7 +187,7 @@
    (widen t v) (: n (4 * peep wid t 16)
                 (n = 64 ? (cellw v)
                  ("{((ul)(" + v + ") & 0x" + glue (times (n // 4) (_ \ "f")) + "ull) | 0x5a5a5a5a5a5a5a5aull << " + show n + "}")))
-   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
+   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "cE" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
    (where s) (: (go l j) (two? l ? ((: ws (catmap id <l) (map (i \ show j + "," + show i) ^(#ws))) + go >l (j + 1)) ())
                  (go (s 'vs) 0 + (: ws (catmap id (s 'rv)) (map (i \ "99," + show i) ^(#ws)))))
 
@@ -209,7 +218,9 @@
        _ (rng-set (wheel seed))
        b byname
        ; the kinds the target has
-       kt (w32 ? (filter (x \ !(elem (x 'nm) ["i128" "w1"])) kinds) kinds)
+       ; _Float16 where clang has it: not on mips nor xtensa
+       hk ["half" "h1" "h2" "h3" "h5" "hf" "hi" "dh"]
+       kt (filter (x \ !(w32 && elem (x 'nm) ["i128" "w1"] || elem t ["mips" "xtensa"] && elem (x 'nm) hk)) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -219,7 +230,11 @@
        lng (b "long") dbl (b "double") int (b "int") ch (b "schar")
        (reps m x) (times m (_ \ x))
        odd? (x \ elem (x 'nm) differ)
-       plain (filter (x \ !(odd? x)) kt)
+       ; arm's gcc takes _Float16 only by a flag, and lays a struct of them wrong even against itself:
+       ; there the halves are a group of their own, clang alone its judge
+       armt (elem t ["t32a" "t16" "t32sp"])
+       hks (filter (x \ elem (x 'nm) hk) kt)
+       plain (filter (x \ !(odd? x) && !(armt && elem (x 'nm) hk)) kt)
        (fsig rt ks) (sig rt ks #ks)
        ; the integer registers less two, and less one, so a pair lands last and straddles;
        ; with no float registers a double takes integer ones, so one more lands x last after longs alone
@@ -248,6 +263,8 @@
        (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick plain) (times nn (_ \ pick plain) + times (1 + rand 6) (_ \ pick vok)) nn)))
                     (: ks (times (1 + rand 10) (_ \ pick plain)) (ms! (sig (pick plain) ks #ks))))
        _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) plain + times n msone)) 0)
+       (hfone _) (: ks (times (1 + rand 10) (_ \ pick (rand 2 = 0 ? hks plain))) (sig (pick hks) ks #ks))
+       _ (armt ? (group dir "hf" (catmap sweep hks + catmap vsweep hks + times (n // 2) hfone)) 0)
        _ (each (filter refused? vok + oddv) (x \ group dir ("vax_" + x 'nm) (vsweep x)))
        _ (each (filter odd? kt) (x \ group dir ("odd_" + x 'nm) (sweep x)))
        ; the floor: each kind that has registers is seen at each place it can be

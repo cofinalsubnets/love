@@ -46,8 +46,9 @@ What stands between here and freestanding C11:
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
 | `__builtin_ffsll` on t32 | `t32: no __builtin_ffsll` |
-| `_Complex long double` | `cc: a _Complex long double, where long double is x87's` (binary128's on a64, rv64, rv32 and wasm). so `<complex.h>`'s `cabsl`..`catanhl` family is there only where long double is double: the t32 family, t16, mips and xtensa |
+| `<complex.h>`'s long double functions | `cabsl`..`catanhl` are declared only where long double is double: the t32 family, t16, mips and xtensa. `_Complex long double` itself, its arithmetic and `CMPLXL` are there everywhere but avr, held to clang by test_abi* and 455 |
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses: `_Generic: no association takes long double` |
+| `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 

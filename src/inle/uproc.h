@@ -1,6 +1,6 @@
 // uproc.h -- a process, the same on each arch whose proc.c includes it: its blocks and page
 // tables, its memory checked for the kernel, its calls, its ELF and stack, its fork. the
-// includer gives struct k_uctx (mnext msp psp pid why slice kst root blk nblk cblk nmm cmm mm f),
+// includer gives struct k_uctx (mnext msp psp pid why slice kst root blk nblk cblk f),
 // k_utop k_umbase k_ulvl0 k_uelf k_ushared k_ucow, k_pa k_va k_usync k_utlb k_uprot, an entry's
 // bits (k_epa k_ewith k_etab k_enew k_elent k_euser k_ewr k_eset_w k_eclr_w k_eset_x k_ex); and
 // after it k_uroot k_ugo k_ukid, how a root is made and a first turn laid
@@ -14,20 +14,31 @@
 #define k_upie 0x10000000ull               // where a position-independent program goes
 #define k_slice 2                          // a turn, in timer ticks
 
-// the includer's, after this: a root made, a first turn laid at pc on stack sp, a fork's child's
+// the includer's, after this: a root made, a first turn laid at pc on stack sp, a fork's child's;
+// the stack pointer of the call c is in, and its rt_sigreturn (k_usig below) -> the call's answer
 static long k_uroot(struct k_uctx *c);
 static void k_ugo(struct k_uctx *c, uint64_t pc, uint64_t sp);
 static void k_ukid(struct k_uctx *c, struct k_uctx const *p);
+static uint64_t k_usp(struct k_uctx const *c);
+static long k_usigret(struct k_uctx *c);
 
 // the calls linux numbers without a name in impl.h
 #ifdef __x86_64__
 #define k_nr_readv 19
 #define k_nr_writev 20
+#define k_nr_sigaction 13
+#define k_nr_sigreturn 15
+#define k_nr_sigmask 14
+#define k_nr_sigaltstack 131
 #define k_nr_dup 32
 #define k_nr_dup2 33
 #else
 #define k_nr_readv 65
 #define k_nr_writev 66
+#define k_nr_sigaction 134
+#define k_nr_sigreturn 139
+#define k_nr_sigmask 135
+#define k_nr_sigaltstack 132
 #define k_nr_dup 23
 #endif
 
@@ -71,59 +82,67 @@ static uint64_t *k_uwalk(struct k_uctx const *c, uint64_t va) {
     t = k_va(k_epa(e)); }
   return &t[va >> 12 & 511]; }
 
-// lo..hi mapped, each page not yet mapped taken from b, or from one block of its own; write
-// and execute laid over whatever a shared page already has -> 0, or -ENOMEM
-static long k_umapb(struct k_uctx *c, uint64_t lo, uint64_t hi, bool w, bool x, uint8_t *b) {
+#include "upage.h"
+
+// lo..hi mapped, a page not there yet left to its first touch; write and execute laid over
+// whatever a page already has -> 0, or -ENOMEM
+static long k_umap(struct k_uctx *c, uint64_t lo, uint64_t hi, bool w, bool x) {
   lo &= ~4095ull, hi = (hi + 4095) & ~4095ull;
-  if (!b && !(b = k_ublk(c, hi - lo))) return -ENOMEM;
   for (uint64_t va = lo; va < hi; va += 4096) {
     uint64_t *e = k_upte(c, va);
     if (!e) return -ENOMEM;
-    uint64_t f = *e & 1 ? *e : k_enew(k_pa(b + (va - lo)));
+    uint64_t f = *e & 1 || k_islazy(*e) ? *e : k_elazy(k_enew(0));
     if (w) f = k_eset_w(f);
     if (x) f = k_eset_x(f);
     *e = f; }
   return 0; }
-static long k_umap(struct k_uctx *c, uint64_t lo, uint64_t hi, bool w, bool x) {
-  return k_umapb(c, lo, hi, w, x, NULL); }
 
-// where the kernel reaches va of c's, the page mapped
+// where the kernel reaches va of c's, a page left to its first touch filled; NULL out of room
 static uint8_t *k_ukva(struct k_uctx *c, uint64_t va) {
   uint64_t *e = k_upte(c, va);
+  if (!e || (k_islazy(*e) && k_ufill(e)) || !(*e & 1)) return NULL;
   return (uint8_t*) k_va(k_epa(*e)) + (va & 4095); }
 
-static void k_ucopy(struct k_uctx *c, uint64_t va, void const *s, uint64_t n) {
-  for (uint64_t i = 0; i < n; i++) *k_ukva(c, va + i) = ((uint8_t const*) s)[i]; }
-
-#include "ushare.h"
+static bool k_ucopy(struct k_uctx *c, uint64_t va, void const *s, uint64_t n) {
+  for (uint64_t k; n; va += k, s = (uint8_t const*) s + k, n -= k) {
+    uint8_t *p = k_ukva(c, va);
+    if (!p) return false;
+    k = 4096 - (va & 4095), k = k < n ? k : n;
+    memcpy(p, s, (size_t) k); }
+  return true; }
 
 // c's shared page at va made its own to write -> 0; -EFAULT where it is no such page, or
-// -ENOMEM. one no other process holds is written in place, the rest copied apart; one c may
+// -ENOMEM. one no other entry holds is written in place, the rest copied apart; one c may
 // write already faulted on a translation from before, which goes. inle runs on one cpu, so
 // this cpu's flush is every translation's
 static long k_ubreak(struct k_uctx *c, uint64_t va) {
   uint64_t *e = va < k_utop ? k_uwalk(c, va) : NULL;
   if (e && k_euser(*e) && k_ewr(*e)) return k_utlb(), 0;
-  if (!e || !(*e & 1) || !(*e & k_ucow)) return -EFAULT;
-  int i = k_umof(c, va);
-  long k = i < 0 ? -1 : k_uinblk(&c->mm[i], *e);
-  if (k < 0 || !c->mm[i].sh) return -EFAULT;
-  struct k_ushare *s = c->mm[i].sh;
-  if (s->n[k] > 1) {
-    uint8_t *p = k_upg(&c->mm[i]);
+  if (!e || !(*e & 1) || !(*e & k_ucow) || *e & k_ushared) return -EFAULT;
+  if (k_fheld(*e) > 1) {
+    uint8_t *p = k_fget(false);
     if (!p) return -ENOMEM;
     memcpy(p, k_va(k_epa(*e)), 4096);
     if (k_ex(*e)) k_usync(p, 4096);
-    s->n[k]--, s->live--;
+    k_fput(k_epa(*e));
     *e = k_ewith(*e, k_pa(p)); }
   *e = k_eset_w(*e & ~k_ucow);
   k_utlb();
   return 0; }
 
-// is va's page c's, for the kernel to read -- and to write, with w?
-static bool k_upage(struct k_uctx const *c, uint64_t va, bool w) {
+// a fault at va of c's, w a write: a page left to its first touch filled, a shared one written
+// made the writer's -> 0; -EFAULT where it is neither, or -ENOMEM
+static long k_utouch(struct k_uctx *c, uint64_t va, bool w) {
+  uint64_t *e = va < k_utop ? k_uwalk(c, va) : NULL;
+  if (e && k_islazy(*e)) return k_euser(*e | 1) ? k_ufill(e) : -EFAULT;
+  return w ? k_ubreak(c, va) : -EFAULT; }
+
+// is va's page c's, for the kernel to read -- and to write, with w? one left to its first
+// touch is filled, since the kernel reaches it through c's entries
+static bool k_upage(struct k_uctx *c, uint64_t va, bool w) {
   if (va >= k_utop) return false;
   uint64_t *e = k_uwalk(c, va);
+  if (e && k_islazy(*e) && k_euser(*e | 1) && k_ufill(e)) return false;
   return e && k_euser(*e) && (!w || k_ewr(*e) || *e & k_ucow); }
 
 // does p..p+n lie in c's memory, and may the kernel write it with w? a page to write is made
@@ -137,7 +156,7 @@ static bool k_uokw(struct k_uctx *c, uint64_t p, uint64_t n, bool w) {
 static bool k_uok(struct k_uctx *c, uint64_t p, uint64_t n) { return k_uokw(c, p, n, false); }
 
 // a string of c's, its NUL inside its memory
-static bool k_ustr(struct k_uctx const *c, uint64_t p) {
+static bool k_ustr(struct k_uctx *c, uint64_t p) {
   for (uint64_t va = p; k_upage(c, va, false); va = (va | 4095) + 1)
     if (memchr((void*) (uintptr_t) va, 0, (size_t) (4096 - (va & 4095)))) return true;
   return false; }
@@ -203,8 +222,38 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
    default: return -ENOSYS; }
   return ok ? 0 : -EFAULT; }
 
+// where kernel address p lies in ram: the image window's, else the direct map's
+static uint64_t k_kpa(void const *p) {
+  uintptr_t v = (uintptr_t) p;
+  return k_xw && v >= k_xw ? v - k_xw : k_pa(p); }
+
+// c's mapping of b bytes at lo for prot d: anonymous pages left to their first touch; a file's
+// whole pages of bytes that never change lent read-only where they lie on a page, the rest
+// copies of fd's bytes from g on, its offset kept -> 0, or -errno, the pages laid left for a munmap
+static long k_umlay(struct k_uctx *c, uint64_t lo, uint64_t b, long d, bool anon, long fd, long g) {
+  uint64_t const hi = lo + ((b + 4095) & ~4095ull);
+  long at = anon ? 0 : k_proc_call(c->pid, NR_lseek, fd, 0, SEEK_CUR, 0, 0, 0), r = at;
+  uintptr_t fn = 0;
+  unsigned char const *fx = anon || at < 0 || d & PROT_WRITE ? NULL : k_proc_fixed(c->pid, fd, &fn);
+  for (uint64_t va = lo; r >= 0 && va < hi; va += 4096) {
+    uint64_t *e = k_upte(c, va), o0 = va - lo, fo = (uint64_t) g + o0;
+    if (e && fx && fo + 4096 <= fn && !((uintptr_t) (fx + fo) & 4095)) {
+      *e = k_uprot(k_elent(k_kpa(fx + fo), 0), d);
+      continue; }
+    uint8_t *k = NULL;
+    if (!e || (!anon && !(k = k_fget(true)))) { r = -ENOMEM; break; }
+    if (anon) { *e = k_elazy(k_uprot(0, d)); continue; }
+    *e = k_uprot(k_enew(k_pa(k)), d);
+    uint64_t n = o0 >= b ? 0 : b - o0 < 4096 ? b - o0 : 4096;
+    r = k_proc_call(c->pid, NR_lseek, fd, (long) fo, SEEK_SET, 0, 0, 0);
+    for (uint64_t o = 0; r >= 0 && o < n; o += (uint64_t) r)
+      if ((r = k_proc_call(c->pid, NR_read, fd, (long) (uintptr_t) (k + o), (long) (n - o), 0, 0, 0)) <= 0) break;
+    if (d & PROT_EXEC) k_usync(k, 4096); }
+  if (!anon && at >= 0) k_proc_call(c->pid, NR_lseek, fd, at, SEEK_SET, 0, 0, 0);
+  return r < 0 ? r : 0; }
+
 // the calls on the process's own memory -> their answer. a mapping is laid fresh past the
-// last, in blocks of its own (k_umlay); a file's is a copy of its bytes, read through its fd
+// last (k_umlay)
 static long k_umem(struct k_uctx *c, long n, uint64_t a, uint64_t b, long d, long e, long f, long g) {
   uint64_t lo = a & ~4095ull, hi = (a + b + 4095) & ~4095ull;
   if (n == NR_madvise) return 0;
@@ -220,21 +269,18 @@ static long k_umem(struct k_uctx *c, long n, uint64_t a, uint64_t b, long d, lon
   if (a & 4095 || hi <= lo || hi > k_utop) return -EINVAL;
   for (uint64_t va = lo; n == NR_mprotect && va < hi; va += 4096) {
     uint64_t *p = k_uwalk(c, va);
-    if (!p || !(*p & 1)) return -ENOMEM;
+    if (!p || !(*p & 1 || k_islazy(*p))) return -ENOMEM;
     if (*p & k_ushared && d & PROT_WRITE) return -EACCES; }
   for (uint64_t va = lo; va < hi; va += 4096) {
     uint64_t *p = k_uwalk(c, va);
-    if (!p || !(*p & 1)) continue;
-    if (n == NR_mprotect && d & PROT_EXEC && !(*p & k_ushared)) k_usync(k_va(k_epa(*p)), 4096);
-    int j = k_umof(c, va);
-    if (n == NR_munmap) { if (j >= 0) k_ulet(&c->mm[j], *p); *p = 0; continue; }
-    bool two = j >= 0 && k_uothers(&c->mm[j], *p);
+    if (!p || !(*p & 1 || k_islazy(*p))) continue;
+    if (n == NR_munmap) { k_ulet(*p), *p = 0; continue; }
+    if (k_islazy(*p)) { *p = k_elazy(k_uprot(*p, d)); continue; }
+    if (d & PROT_EXEC && !(*p & k_ushared)) k_usync(k_va(k_epa(*p)), 4096);
+    bool two = !(*p & k_ushared) && k_fheld(*p) > 1;
     *p = k_uprot(*p, d);                           // a page still shared is written once its own
     if (two && k_ewr(*p)) *p = k_eclr_w(*p) | k_ucow; }
   k_utlb();                                        // the stale translations go
-  if (n == NR_munmap)                              // a mapping wholly gone gives its block back
-    for (int i = 0; i < c->nmm; i++)
-      if (lo <= c->mm[i].lo && c->mm[i].hi <= hi) k_unmm(&c->mm[i]), c->mm[i--] = c->mm[--c->nmm];
   return 0; }
 
 // the turn ends: back to the pump, why saying how (k_proc_run); a process that waits comes
@@ -248,7 +294,104 @@ static void k_uend(struct k_uctx *c) { for (;;) k_uyield(c, 0); }
 
 // call n from the running process, its six words x -> its answer. a call that must wait ends
 // the turn and is asked again at the next; a process its call ended is done
+// a process's signals, linux's: each one's action as rt_sigaction lays it, the blocked set, the
+// alternate stack. a fault goes to its handler (the includer's k_usigto lays the frame); a kill
+// still ends the process
+#define k_nsig 64
+struct k_usigs { uint64_t h[k_nsig + 1], fl[k_nsig + 1], rs[k_nsig + 1], mk[k_nsig + 1], blocked, ss, ssn; };
+#define k_sa_nodefer 0x40000000ull
+#define k_sa_resethand 0x80000000ull
+#define k_sa_onstack 0x08000000ull
+#define k_sa_restorer 0x04000000ull
+#define k_unblockable (1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1))
+struct k_usinfo { int32_t signo, err, code, pad; uint64_t addr; uint8_t rest[104]; };   // siginfo
+struct k_ustk { uint64_t sp; int32_t flags, pad; uint64_t size; };                      // stack_t
+
+// the return a handler's frame names when its action gives none: rt_sigreturn, lent to every
+// process read-only below its stack's guard page
+#define k_utramp_va (k_utop - k_ustack - 8192)
+#if defined(__x86_64__)
+static uint8_t const k_utramp[4096] __attribute__((aligned(4096))) = { 0xb8, 15, 0, 0, 0, 0x0f, 0x05 };
+#elif defined(__aarch64__)
+static uint32_t const k_utramp[1024] __attribute__((aligned(4096))) = { 0xd2801168, 0xd4000001 };
+#else
+static uint32_t const k_utramp[1024] __attribute__((aligned(4096))) = { 0x08b00893, 0x00000073 };
+#endif
+
+static struct k_usigs *k_usg(struct k_uctx *c) {
+  if (!c->sg) c->sg = k_ublk(c, sizeof *c->sg);
+  return c->sg; }
+
+// rt_sigaction(s, a, o, size): the 8-byte set alone
+static long k_usigact(struct k_uctx *c, uint64_t s, uint64_t a, uint64_t o, uint64_t sz) {
+  if (sz != 8 || s < 1 || s > k_nsig || (a && (s == SIGKILL || s == SIGSTOP))) return -EINVAL;
+  if ((a && !k_uok(c, a, 32)) || (o && !k_uokw(c, o, 32, true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  uint64_t was[4] = { g->h[s], g->fl[s], g->rs[s], g->mk[s] };
+  if (a) {
+    uint64_t const *v = (uint64_t const*) (uintptr_t) a;
+    g->h[s] = v[0], g->fl[s] = v[1], g->rs[s] = v[2], g->mk[s] = v[3] & ~k_unblockable; }
+  if (o) memcpy((void*) (uintptr_t) o, was, sizeof was);
+  return 0; }
+
+// rt_sigprocmask(how, set, old, size)
+static long k_usigmask(struct k_uctx *c, uint64_t how, uint64_t s, uint64_t o, uint64_t sz) {
+  if (sz != 8 || (s && how > 2)) return -EINVAL;
+  if ((s && !k_uok(c, s, 8)) || (o && !k_uokw(c, o, 8, true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  uint64_t was = g->blocked;
+  if (s) {
+    uint64_t v = *(uint64_t const*) (uintptr_t) s;
+    g->blocked = (how == 0 ? was | v : how == 1 ? was & ~v : v) & ~k_unblockable; }
+  if (o) *(uint64_t*) (uintptr_t) o = was;
+  return 0; }
+
+// is sp on c's alternate stack?
+static bool k_usigon(struct k_usigs const *g, uint64_t sp) { return g->ssn && sp > g->ss && sp <= g->ss + g->ssn; }
+static struct k_ustk k_usigstk_at(struct k_usigs const *g, uint64_t sp) {
+  struct k_ustk t = { g->ss, g->ssn ? (k_usigon(g, sp) ? 1 : 0) : 2, 0, g->ssn };   // SS_ONSTACK, SS_DISABLE
+  return t; }
+
+// sigaltstack(ss, old)
+static long k_usigstk(struct k_uctx *c, uint64_t s, uint64_t o) {
+  if ((s && !k_uok(c, s, sizeof(struct k_ustk))) || (o && !k_uokw(c, o, sizeof(struct k_ustk), true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  struct k_ustk was = k_usigstk_at(g, k_usp(c));
+  if (s) {
+    struct k_ustk const *v = (struct k_ustk const*) (uintptr_t) s;
+    if (was.flags & 1) return -EPERM;
+    if (v->flags & ~2) return -EINVAL;
+    if (v->flags & 2) g->ss = g->ssn = 0;
+    else if (v->size < 2048) return -ENOMEM;
+    else g->ss = v->sp, g->ssn = v->size; }
+  if (o) memcpy((void*) (uintptr_t) o, &was, sizeof was);
+  return 0; }
+
+// a fault's handler: its action and the stack top its frame goes under (the alternate stack's
+// when asked and not on it already) -> 0 none, as for no handler, or the signal blocked; else
+// sig is blocked as the action asks while it runs, *was the mask its return restores
+struct k_usigto { uint64_t h, rs, fl, was, sp; struct k_ustk stk; };
+static bool k_usigpick(struct k_uctx *c, int sig, uint64_t sp, struct k_usigto *t) {
+  struct k_usigs *g = c->sg;
+  if (!g || g->h[sig] <= 1 || g->blocked >> (sig - 1) & 1) return false;
+  t->h = g->h[sig], t->rs = g->fl[sig] & k_sa_restorer ? g->rs[sig] : 0, t->fl = g->fl[sig];
+  t->was = g->blocked, t->stk = k_usigstk_at(g, sp);
+  t->sp = t->fl & k_sa_onstack && g->ssn && !k_usigon(g, sp) ? g->ss + g->ssn : sp;
+  g->blocked = (g->blocked | g->mk[sig] | (t->fl & k_sa_nodefer ? 0 : 1ull << (sig - 1))) & ~k_unblockable;
+  if (t->fl & k_sa_resethand) g->h[sig] = 0;
+  return true; }
+
+// ..and the mask a handler's return puts back
+static void k_usigback(struct k_uctx *c, uint64_t mask) { if (c->sg) c->sg->blocked = mask & ~k_unblockable; }
+
 static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
+  if (n == k_nr_sigaction) return k_usigact(c, x[0], x[1], x[2], x[3]);
+  if (n == k_nr_sigmask) return k_usigmask(c, x[0], x[1], x[2], x[3]);
+  if (n == k_nr_sigaltstack) return k_usigstk(c, x[0], x[1]);
+  if (n == k_nr_sigreturn) return k_usigret(c);
   if (n == NR_mmap || n == NR_munmap || n == NR_mprotect || n == NR_madvise)
     return k_umem(c, n, x[0], x[1], (long) x[2], (long) x[3], (long) x[4], (long) x[5]);
   long r = k_uargs(c, n, x[0], x[1], x[2], x[3], x[4], x[5]);
@@ -270,30 +413,30 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
   return r; }
 
 // the initial stack, linux's: argc, argv, NULL, envp, NULL, auxv, then the strings -> the
-// stack pointer, 16-aligned at argc
+// stack pointer, 16-aligned at argc; 0 out of room
 static uint64_t k_ustack_lay(struct k_uctx *c, char const *av, uintptr_t an,
                              char const *ev, uintptr_t en, uint64_t phdr, uint64_t phn) {
   uint64_t s = k_utop - an - en, ac = 0, ec = 0;
-  k_ucopy(c, s, av, an), k_ucopy(c, s + an, ev, en);
+  if (!k_ucopy(c, s, av, an) || !k_ucopy(c, s + an, ev, en)) return 0;
   for (uintptr_t i = 0; i < an; i++) ac += !av[i];
   for (uintptr_t i = 0; i < en; i++) ec += !ev[i];
   uint64_t aux[] = { 3, phdr, 4, sizeof(Elf64_Phdr), 5, phn, 6, 4096, 0, 0 },   // AT_PHDR,
                                                      // AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_NULL
            nw = 1 + ac + 1 + ec + 1 + sizeof aux / 8,
            sp = (s - nw * 8) & ~15ull, w = sp;
-  k_ucopy(c, w, &ac, 8), w += 8;
+  bool ok = k_ucopy(c, w, &ac, 8);
+  w += 8;
   for (uint64_t i = 0, o = s; i < ac; i++, w += 8) {
-    k_ucopy(c, w, &o, 8);
+    ok = ok && k_ucopy(c, w, &o, 8);
     while (av[o - s]) o++;
     o++; }
   w += 8;
   for (uint64_t i = 0, o = s + an; i < ec; i++, w += 8) {
-    k_ucopy(c, w, &o, 8);
+    ok = ok && k_ucopy(c, w, &o, 8);
     while (ev[o - s - an]) o++;
     o++; }
   w += 8;
-  k_ucopy(c, w, aux, sizeof aux);
-  return sp; }
+  return ok && k_ucopy(c, w, aux, sizeof aux) ? sp : 0; }
 
 // the program's ELF laid in c's memory -> 0, the entry in *pc; -ENOEXEC for one this
 // machine cannot run. every bound is checked so that no sum wraps
@@ -316,9 +459,10 @@ static long k_uload(struct k_uctx *c, uint8_t const *e, uintptr_t n, uint64_t *p
         || hi < lo || hi > k_utop - k_ustack - 4096) return -ENOEXEC;
     long r = k_umap(c, lo, hi, p->p_flags & PF_W, p->p_flags & PF_X);
     if (r) return r;
-    k_ucopy(c, lo, e + p->p_offset, p->p_filesz);
-    if (p->p_flags & PF_X)
-      for (uint64_t va = lo & ~4095ull; va < hi; va += 4096) k_usync(k_ukva(c, va), 4096);
+    if (!k_ucopy(c, lo, e + p->p_offset, p->p_filesz)) return -ENOMEM;
+    for (uint64_t va = lo & ~4095ull; p->p_flags & PF_X && va < hi; va += 4096) {
+      uint64_t const *f = k_uwalk(c, va);              // a page left to its touch is synced then
+      if (f && *f & 1) k_usync(k_va(k_epa(*f)), 4096); }
     if (p->p_offset <= h->e_phoff && h->e_phoff < p->p_offset + p->p_filesz)
       *phdr = lo + (h->e_phoff - p->p_offset); }
   *pc = base + h->e_entry;
@@ -340,7 +484,7 @@ static long k_uload_love(struct k_uctx *c, uint64_t *pc, uint64_t *phdr, uint64_
     if (p->p_flags & PF_W && !data) {
       long r = k_umap(c, lo, hi, true, false);
       if (r) return r;
-      k_ucopy(c, lo, (void const*) k_pie_data, p->p_filesz);
+      if (!k_ucopy(c, lo, (void const*) k_pie_data, p->p_filesz)) return -ENOMEM;
       data = true;
       continue; }
     for (uint64_t va = lo & ~4095ull; va < hi; va += 4096) {
@@ -351,9 +495,9 @@ static long k_uload_love(struct k_uctx *c, uint64_t *pc, uint64_t *phdr, uint64_
   *pc = k_upie + h->e_entry;
   return 0; }
 
-// the mappings go first: their walk reads the tables, which are blocks
+// the pages go first: their walk reads the tables, which are blocks
 static void k_ufree(struct k_uctx *c) {
-  k_unmms(c);
+  if (c->root) k_uletall(c->root, k_ulvl0);
   for (int i = 0; i < c->nblk; i++) kfree(c->blk[i]);
   k_drop(c->blk);
   k_drop(c); }
@@ -373,44 +517,41 @@ long k_proc_start(long pid, char const *av, uintptr_t an, char const *ev, uintpt
   if (!r) r = code ? k_uload(c, (uint8_t const*) code, cn, &pc, &phdr, &phn)
                    : k_uload_love(c, &pc, &phdr, &phn);
   if (!r) r = k_umap(c, k_utop - k_ustack, k_utop, true, false);
+  uint64_t *te = r ? NULL : k_upte(c, k_utramp_va);
+  if (!r && !te) r = -ENOMEM;
+  if (te) *te = k_elent(k_kpa(k_utramp), 1);
   if (!r && !(c->kst = k_ublk(c, k_kstack))) r = -ENOMEM;
+  uint64_t sp = r ? 0 : k_ustack_lay(c, av, an, ev, en, phdr, phn);
+  if (!r && !sp) r = -ENOMEM;
   if (r) return k_ufree(c), r;
-  k_ugo(c, pc, k_ustack_lay(c, av, an, ev, en, phdr, phn));
+  k_ugo(c, pc, sp);
   *seat = c;
   return 0; }
 
 // ..and once it is done, or killed between turns
 void k_proc_drop(void *m) { k_ufree(m); }
 
-// the pages under p's table t, at level sh from va: counted in *n where c is NULL (those no
-// mapping holds), else laid in c -- a lent page as it is, a mapping's page in its block shared
-// (p's and c's both written once their own), the rest copied, a mapping's into c's chunk of it
-// and the others a page each from *b -> 0, or -ENOMEM. the root's upper half is the kernel's
-static long k_ukin(struct k_uctx const *p, struct k_uctx *c, uint64_t *t, int sh,
-                   uint64_t va, uint8_t **b, uint64_t *n) {
+// the entries under p's table t, at level sh from va, laid in c: a lent page as it is, one left
+// to its first touch likewise, the rest shared (p's and c's both written once their own), a
+// page held past its count copied -> 0, or -ENOMEM. the root's upper half is the kernel's
+static long k_ukin(struct k_uctx *c, uint64_t *t, int sh, uint64_t va) {
   for (int i = 0; i < (sh == k_ulvl0 ? 256 : 512); i++) {
     uint64_t e = t[i], at = va | (uint64_t) i << sh;
-    if (!(e & 1)) continue;
     if (sh > 12) {
-      long r = k_ukin(p, c, k_va(k_epa(e)), sh - 9, at, b, n);
+      long r = e & 1 ? k_ukin(c, k_va(k_epa(e)), sh - 9, at) : 0;
       if (r) return r;
       continue; }
-    int j = k_umof(p, at);
-    if (!c) { *n += !(e & k_ushared) && j < 0; continue; }
+    if (!(e & 1) && !k_islazy(e)) continue;
     uint64_t *d = k_upte(c, at);
     if (!d) return -ENOMEM;
-    if (e & k_ushared) { *d = e; continue; }
-    uint8_t *to;
-    if (j >= 0) {
-      struct k_umm *m = &c->mm[j];
-      long k = k_uinblk(m, e);
-      if (k >= 0 && m->sh->n[k] < 65535) {
-        if (k_ewr(e)) t[i] = e = k_eclr_w(e) | k_ucow;
-        m->sh->n[k]++, m->sh->live++;
-        *d = e;
-        continue; }
-      if (!(to = k_upg(m))) return -ENOMEM; }
-    else to = (*b += 4096) - 4096;
+    if (!(e & 1) || e & k_ushared) { *d = e; continue; }
+    if (k_fheld(e) < 65535) {
+      if (k_ewr(e)) t[i] = e = k_eclr_w(e) | k_ucow;
+      k_fn[k_fof(k_epa(e))]++;
+      *d = e;
+      continue; }
+    uint8_t *to = k_fget(false);
+    if (!to) return -ENOMEM;
     memcpy(to, k_va(k_epa(e)), 4096);
     if (k_ex(e)) k_usync(to, 4096);
     uint64_t f = k_ewith(e, k_pa(to));
@@ -420,9 +561,8 @@ static long k_ukin(struct k_uctx const *p, struct k_uctx *c, uint64_t *t, int sh
 // sys.c's door: a process here forks and execs
 bool k_proc_forks(void) { return true; }
 
-// sys.c's door: pid a copy of m's process, standing in m's call -- its mappings' blocks shared
-// till written, its other pages but the lent ones copied, its registers as the call found them
-// (k_ukid) -> 0, or -errno
+// sys.c's door: pid a copy of m's process, standing in m's call -- its pages shared till
+// written, its registers as the call found them (k_ukid) -> 0, or -errno
 long k_proc_clone(void *m, long pid) {
   struct k_uctx *p = m;
   void **seat = k_proc_seat(pid);
@@ -432,21 +572,12 @@ long k_proc_clone(void *m, long pid) {
   memset(c, 0, sizeof *c);
   c->pid = pid, c->mnext = p->mnext;
   long r = k_uroot(c);
-  if (!r && p->nmm && !(c->mm = k_grab((uintptr_t) p->nmm * sizeof *c->mm))) r = -ENOMEM;
-  for (int i = 0; !r && i < p->nmm; i++) {
-    struct k_umm *q = &p->mm[i];
-    if (!q->sh && !(q->sh = k_ushare(p, q))) r = -ENOMEM;
-    else q->sh->refs++, c->mm[i] = (struct k_umm) { q->lo, q->hi, q->raw, q->sh, NULL, NULL, 0 },
-         c->nmm = c->cmm = i + 1; }
-  uint64_t n = 0;
-  uint8_t *b = NULL;
-  if (!r) {
-    k_ukin(p, NULL, p->root, k_ulvl0, 0, NULL, &n);
-    if (n && !(b = k_ublk(c, n * 4096))) r = -ENOMEM; }
-  if (!r) r = k_ukin(p, c, p->root, k_ulvl0, 0, &b, &n);
+  if (!r) r = k_ukin(c, p->root, k_ulvl0, 0);
   if (!r && !(c->kst = k_ublk(c, k_kstack))) r = -ENOMEM;
   k_utlb();                                        // p's pages shared now, so p's entries changed
+  if (!r && p->sg && !(c->sg = k_ublk(c, sizeof *c->sg))) r = -ENOMEM;   // the child's actions its parent's
   if (r) return k_ufree(c), r;
+  if (p->sg) *c->sg = *p->sg;
   k_ukid(c, p);
   *seat = c;
   return 0; }

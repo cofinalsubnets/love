@@ -287,6 +287,11 @@ void **k_proc_seat(long pid) {
   struct k_proc *p = k_proc_of(pid);
   return p ? &p->m : NULL; }
 
+unsigned char const *k_proc_fixed(long pid, long fd, uintptr_t *n) {
+  struct k_proc *p = k_proc_of(pid);
+  long kf = p && p->live ? k_pfd(p, fd) : -1;
+  return kf < 0 ? NULL : k_fd_fixed((int) kf, n); }
+
 // a record reaped while its machine is held stays taken until the pump lets it go
 static struct k_proc *k_proc_slot(void) {
   for (int i = 0; i < k_procs_n; i++) if (!k_procs[i].pid && !k_procs[i].m) return &k_procs[i];

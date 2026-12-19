@@ -51,7 +51,7 @@ struct k_rframe { uint64_t x[32], f[32], fcsr, pc, status, pad; };
 #define k_sswap 112                        // k_kswap's save under it: ra at 0, sstatus at 104
 
 // one process's machine: the two kernel stacks a turn trades between, then what the kernel
-// keeps -- its blocks, freed at the end, and its mappings (ushare.h), freed when they go.
+// keeps -- its blocks, freed at the end; its pages are upage.h's.
 // why: how its last turn ended; f: the frame of the call it is in
 struct k_uctx {
   uint64_t satp, msp, psp, mnext;
@@ -60,9 +60,9 @@ struct k_uctx {
   uint8_t *kst;
   uint64_t *root;
   void **blk;
-  int nblk, cblk, nmm, cmm;
-  struct k_umm *mm;
-  struct k_rframe const *f; };
+  int nblk, cblk;
+  struct k_rframe const *f;
+  struct k_usigs *sg; };
 
 static uint64_t k_pa(void const *p) { return (uint64_t) (uintptr_t) p - khhdm; }
 static uint64_t *k_va(uint64_t pa) { return (uint64_t*) (uintptr_t) (pa + khhdm); }
@@ -119,17 +119,64 @@ static void k_ukid(struct k_uctx *c, struct k_uctx const *p) {
   f.x[10] = 0;
   k_ulay(c, &f); }
 
-// a fault in the running process ends it as linux's signal would
-static void k_ufault(struct k_uctx *c, uint64_t cause) {
+// a handler's frame, linux's: the siginfo, then the ucontext -- the mask, the sigcontext (pc and
+// x1..x31, the d registers and fcsr in the q-sized float state)
+struct k_usctx { uint64_t r[32]; uint64_t fd[32]; uint32_t fcsr, res[3]; uint8_t q[256]; };
+struct k_uucx { uint64_t flags, link; struct k_ustk stk; uint64_t mask; uint8_t unused[120]; uint64_t pad;
+                struct k_usctx mc; };
+struct k_usframe { struct k_usinfo si; struct k_uucx uc; };
+
+static uint64_t k_usp(struct k_uctx const *c) { return c->f ? c->f->x[2] : 0; }
+
+// a fault's signal to its handler: its frame laid under the stack, f pointed at the handler ->
+// false where there is none or no room, and it ends
+static bool k_usigto(struct k_uctx *c, struct k_rframe *f, int sig, int code, uint64_t addr) {
+  struct k_usigto t;
+  if (!k_usigpick(c, sig, f->x[2], &t)) return false;
+  uint64_t at = (t.sp - sizeof(struct k_usframe)) & ~15ull;
+  if (!k_uokw(c, at, sizeof(struct k_usframe), true)) return k_usigback(c, t.was), false;
+  struct k_usframe *u = (struct k_usframe*) (uintptr_t) at;
+  memset(u, 0, sizeof *u);
+  u->si.signo = sig, u->si.code = code, u->si.addr = addr;
+  u->uc.stk = t.stk, u->uc.mask = t.was;
+  struct k_usctx *m = &u->uc.mc;
+  memcpy(m->r, f->x, sizeof m->r), m->r[0] = f->pc;
+  memcpy(m->fd, f->f, sizeof m->fd), m->fcsr = (uint32_t) f->fcsr;
+  f->x[10] = (uint64_t) sig, f->x[11] = (uint64_t) (uintptr_t) &u->si, f->x[12] = (uint64_t) (uintptr_t) &u->uc;
+  f->x[1] = t.rs ? t.rs : k_utramp_va, f->x[2] = at, f->pc = t.h;
+  return true; }
+
+// rt_sigreturn: the frame at the stack laid back into the call's own -> a0 as it was, since the
+// return writes the answer there; a frame out of c's memory ends it
+static long k_usigret(struct k_uctx *c) {
+  struct k_rframe *f = (struct k_rframe*) c->f;
+  struct k_usframe const *u = (struct k_usframe const*) (uintptr_t) f->x[2];
+  if ((f->x[2] & 15) || !k_uok(c, f->x[2], sizeof *u)) {
+    k_proc_call(c->pid, NR_kill, c->pid, SIGSEGV, 0, 0, 0, 0);
+    k_uend(c); }
+  struct k_usctx const *m = &u->uc.mc;
+  memcpy(f->x + 1, m->r + 1, sizeof f->x - 8), f->pc = m->r[0];
+  memcpy(f->f, m->fd, sizeof f->f), f->fcsr = m->fcsr;
+  k_usigback(c, u->uc.mask);
+  return (long) f->x[10]; }
+
+// a fault in the running process: to its handler, else it ends as linux's signal would
+static void k_ufault(struct k_uctx *c, uint64_t cause, struct k_rframe *f) {
   long sig = cause == 2 ? SIGILL : cause == 3 ? SIGTRAP
            : cause == 0 || cause == 4 || cause == 6 ? SIGBUS : SIGSEGV;
-  k_proc_call(c->pid, NR_kill, 0, sig, 0, 0, 0, 0);
+  bool mem = cause == 12 || cause == 13 || cause == 15;
+  uint64_t addr = mem || cause == 4 || cause == 6 ? k_rd_stval() : f->pc;
+  uint64_t const *e = mem && addr < k_utop ? k_uwalk(c, addr) : NULL;
+  int code = sig == SIGSEGV ? (e && *e & 1 ? 2 : 1)                          // SEGV_ACCERR, MAPERR
+           : sig == SIGBUS ? 1 : sig == SIGILL ? 2 : sig == SIGTRAP ? 1 : 0;
+  if (k_usigto(c, f, (int) sig, code, addr)) return;
+  k_proc_call(c->pid, NR_kill, c->pid, sig, 0, 0, 0, 0);
   k_uend(c); }
 
 // the trap entry's from U, its frame on the process's kernel stack, interrupts masked: an
 // interrupt is the kernel's, and a timer's spends the turn; an ecall is a call (a0..a5, a7),
-// its answer in a0, past it on return; a store to a page a fork shares makes it the writer's;
-// anything else a fault
+// its answer in a0, past it on return; a page left to its first touch is filled, a store to
+// one a fork shares makes it the writer's; anything else a fault
 void k_utrap(uint64_t cause, struct k_rframe *f) {
   struct k_uctx *c = k_uof(f);
   if (cause >> 63) {
@@ -141,8 +188,8 @@ void k_utrap(uint64_t cause, struct k_rframe *f) {
     c->f = f;
     f->x[10] = (uint64_t) k_ucall(c, (long) f->x[17], f->x + 10);
     return; }
-  if (cause == 15 && !k_ubreak(c, k_rd_stval())) return;
-  k_ufault(c, cause); }
+  if ((cause == 12 || cause == 13 || cause == 15) && !k_utouch(c, k_rd_stval(), cause == 15)) return;
+  k_ufault(c, cause, f); }
 
 // one turn of the machine m (sys.c's pump) -> how it ended: 0 the process is done, 1 a call
 // waits, 2 its time ran out. U reads the counters, as on linux
