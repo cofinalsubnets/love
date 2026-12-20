@@ -89,6 +89,7 @@ extern uintptr_t love_budget_boot;
 // the room a native has when a call returns into it: its largest record, 8 arguments, and slack
 #define callout_room 16
 extern uintptr_t love_g2_room;              // its bytes; LOVE_G2_COLLECT raises it past any room, a collection on every return into a native
+extern bool love_g2_slow;                   // ..and but for LOVE_G2_COLLECT=2, no native returns into a native itself
 // the C stack bytes c0 may take where the seat says no more: inle's boot stack is a MiB over
 // the page tables; a host takes three quarters of its rlimit
 #ifndef love_cstack
@@ -1293,7 +1294,7 @@ enum { GfUnpacked = 1 << 1,   // LvGcCheck: the registers ahead of hp and sp (Pa
 // def1 for the image codec; a count, as an extern array has no complete type
 extern struct def const *const love_def1;
 extern uintptr_t const def1_n;
-extern union u const callout_drive[], callout_resume[], callout_fair[], callout_setcup[];
+extern union u const callout_drive[], callout_resume[], callout_fair[], callout_fairc[], callout_setcup[];
 extern union u const yield_c[];
 struct bio *bio_of(struct g *g, struct io *i);
 char *code_install(struct g *g, char const *src, size_t n), *code_adopt(struct g *g, char const *src, size_t n),

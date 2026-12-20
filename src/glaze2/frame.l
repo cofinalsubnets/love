@@ -277,8 +277,10 @@
      nc (r 'nc) a (nc + r 'np)
      km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) ['selfk d] (pin m d 'self) _ m)) {} u0)
      self (any mine u0)
+     ; G2HAV0: a pair's test for room laid to fail, each pair by its call
+     hz (getenv "G2HAV0" ? 1 0)
      ; pairs alone, and no loop to lay them twice: the entry's one test stands for each pair's
-     rv (self ? () (resv u0))
+     rv (self || hz ? () (resv u0))
      us (rv = () ? u0 <rv)  ke (rv = () ? 0 (rv 1))
      ; a fused predicate's vreg was never laid: nothing else may read it
      _ (any (f \ any (v \ elem v (s 'fz)) ((rd f) 0)) us ? (scare 'frame-fused 0) 0)
@@ -351,7 +353,9 @@
      ; n, which lays charm(B - entry0) and entry0 over them and leaves by the n-ary row. no site checks
      ; for room: a return into a native leaves it `room` words, and the entry asks for them
      room 16
-     B (mk 0) st {'outs () 'lays () 'runs ()}
+     ; a return goes straight back into a native caller
+     rin (!(getenv "G2R0"))
+     B (mk 0) st {'outs () 'lays () 'runs () 'rets 0 'havz 0}
      (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 1) + k))]]])
      (outl n) (name "out\(n)")
      ; ..or, for a head known a closure of n when laid, by the stub's upper entry (100 + n) into
@@ -431,15 +435,13 @@
             (pre + pk + [['mov a u] ['sar a 1] ['mov b v] ['sar b 1] (q == 'div ? ['div p a b] ['rem p a b t]) ['add x p p] ['add x x 1]] + post)))))
        ['sari d y k] (use y @ [u pre] (def d @ [x post] (pre + [['mov x u] ['sar x k] ['and x x -2] ['add x x 1]] + post)))
        ; n words at Hp and a call's room past them, or below
-       ['hav n] (: t (mk 0) [['lea t H (W * (n + room))] ['cmp S t]])
+       ['hav n] (: t (mk 0) (hz ? (pin st 'havz (st 'havz + 1), [['lea t S W] ['cmp S t]]) [['lea t H (W * (n + room))] ['cmp S t]]))
        ['cons d c y k] (use c @ [uc pc] (use y @ [u pre] (use k @ [v pk] (def d @ [x post]
          (pc + pre + pk + [['st H 0 uc] ['st H W u] ['st H (2 * W) v] ['mov x H] ['add H H (3 * W)]] + post)))))
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
        ['label L] (fresh 0, [['label (lab L)]])
-       ['ret y] (use y @ [u pre] (rise F @ [sp fs] (: ip (mk 0)
-         (pre + [['st S (W * F) u] (leaf ? ['add ip I (2 * W)] ['ld ip S W])] + (leaf ? () [['add ip ip (2 * W)]])
-          + fs + leave ip sp))))
+       ['ret y] (use y @ [u pre] (pre + [['st S (W * F) u]] + (rin ? (pin st 'rets 1, [['jmp 'retw]]) (retc 0))))
        ; n arguments at once: [a1..an f off entry0] and the interpreter's own n-ary apply
        ['apn d h ys] (: n #ys
          as (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys))
@@ -461,6 +463,17 @@
           + (mine f && sf = () ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
+     ; the answer at the frame's top, out by the closure's own ret cell
+     (retc _) (rise F @ [sp fs] (: ip (mk 0)
+       ([(leaf ? ['add ip I (2 * W)] ['ld ip S W])] + (leaf ? () [['add ip ip (2 * W)]]) + fs + leave ip sp)))
+     ; ..or, the return cell one of the rows' resume cells, straight back into the native that called:
+     ; its entry and the label's offset the two words under, as the cell would read them. a native
+     ; leaves its caller the room it had, so none is asked for here
+     (retw _) (: k (mk 0) rr (mk 0) d (mk 0) sp (mk 0) off (mk 0) e (mk 0) u (mk 0) Lf (new 0)
+       ([['label 'retw] ['ld k S (W * (F + a))] ['ld d k 0] ['ld rr G (ro + 12 * W)] ['ld rr rr (52 * W)] ['cmp d rr] ['br 'eq Lf]]
+        + retc 0
+        + [['label Lf] ['ld off S (W * (F + a + 1))] ['ld e S (W * (F + a + 2))] ['sar off 1] ['add e e off] ['ld u S (W * F)] ['st S (W * (F + a + 2)) u]
+           ['add sp S (W * (F + a + 2))] ['mov Sr sp] ['mov Hr H] ['mov Gr G] ['mov Ir k] ['mov Tr e] ('cuse . Tr . marks) '(ret)]))
      body (catmap em us)
      t (mk 0) z (mk 0) e (mk 0) p (mk 0) q (mk 0)
      ; a leaf's slots hold nothing a collection could meet; a frame's are charms until written
@@ -478,7 +491,7 @@
                   (zip ^#(st 'lays) (st 'lays)))
      (run n) (: is (map (k \ k 1) (filter (k \ <k = n) (st 'runs)))
        (is = () ? () (catmap (i \ ((elem i is ? [['label (name "run\(n)x\(i)")] ['ld cz S W]] ()) + [['st S (W * i) cz]])) (map (+ (foldl min F is)) ^(F - foldl min F is)))))
-     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))))   ; an upper entry before its row
-     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke})
+     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))) + (st 'rets ? (retw 0) ()))   ; an upper entry before its row
+     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke 'havz (st 'havz)})
    frame))
 )

@@ -188,7 +188,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
  g->reach[ReachNom] = (word) lvm_nom, g->reach[ReachMint] = (word) lvm_sym, g->reach[ReachGem] = (word) lvm_gembox;
  g->reach[ReachCask] = (word) lvm_cask, g->reach[ReachDrive] = (word) callout_drive, g->reach[ReachResume] = (word) callout_resume;
  g->fair = 64, g->ticks = 0, g->reach[ReachCur] = (word) lvm_cur, g->reach[ReachUnc] = (word) lvm_unc, g->reach[ReachGap] = map_gap;
- g->reach[ReachFair] = (word) callout_fair, g->reach[ReachSetcup] = (word) callout_setcup, g->reach[ReachPark] = GparkAt, g->reach[ReachTally] = GtallyAt;
+ g->reach[ReachFair] = (word) (love_g2_slow ? callout_fairc : callout_fair), g->reach[ReachSetcup] = (word) callout_setcup, g->reach[ReachPark] = GparkAt, g->reach[ReachTally] = GtallyAt;
  // book + macro maps, then the main task thread
  if (ok(g = map_new(g)) && ok(g = map_new(g)) && ok(g = have(g, 9))) {
   union u *M = bump(g, 9);            // sp[0]=macro, sp[1]=book
@@ -300,6 +300,7 @@ int love_once(void) {
 // a new core's budget: a seat that knows its ram says so before it wakes or bakes
 uintptr_t love_budget_boot = love_budget;
 uintptr_t love_g2_room = callout_room * sizeof(word);
+bool love_g2_slow;
 struct g *ini(void) {
  if (!love_once()) return encode(NULL, status_scare);
  uintptr_t const len0 = love_minor0;

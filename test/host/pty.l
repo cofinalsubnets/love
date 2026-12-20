@@ -32,7 +32,7 @@
 
 (tether ["cat"] @ r
  (test !(settty >r 24 80)
-       ('ebadf = settty 5 24 80),
+       (pipe 0 @ pp (close <pp, close >pp, 'ebadf = settty <pp 24 80)),   ; a closed port
   still <r 9,
   slurp >r,
   waitfor <r))
