@@ -66,6 +66,9 @@ long k_fd_pipe(int fds[2]),
 bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols);
+// a terminal's processes (sys.c's): the session it controls and its foreground group, 0 none
+struct k_tjob { int sid, fg; };
+struct k_tjob *k_fd_tjob(int fd);      // NULL: not a terminal
 bool ready(int fd, int events);        // love's seat contract (fd.c), as love.h has it
 
 // processes (sys.c): a syscall from one, and its seat words

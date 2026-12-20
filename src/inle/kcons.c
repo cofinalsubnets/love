@@ -440,3 +440,10 @@ int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   *cols = t ? t->cols : kcb ? kcb->cols : 80;
   return 0; }
 
+// ..and its processes' session and group, one row a terminal
+static struct k_tjob k_con_job;
+struct k_tjob *k_fd_tjob(int fd) {
+  struct k_source const *s = k_source(fd);
+  struct k_pty *t = k_pty_row(fd);
+  return t ? &t->job : s && (s->putc == serial_putc1 || s->readn == kb_readn) ? &k_con_job : NULL; }
+
