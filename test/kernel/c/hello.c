@@ -11,7 +11,11 @@
  * store runs again, a float live across it kept, the mask back after; the kernel refuses
  * write from the page while it is shut;
  * `pg` leads its own session and group, puts two children in a group a kill and a wait take
- * whole, and a child's new session takes fd 0's terminal and hands its front to a group */
+ * whole, and a child's new session takes fd 0's terminal and hands its front to a group;
+ * `sigs` sends each child a signal: a read it breaks off goes on under SA_RESTART and fails
+ * with EINTR without, one sent while blocked runs when unblocked, an ignored one stays so past
+ * an exec (`sigx`), a child that makes no call takes it at a tick; the parent learns of an end
+ * from a signalfd */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +27,8 @@
 #include <sys/ioctl.h>
 #include <signal.h>
 #include <errno.h>
+#include <poll.h>
+#include <sys/signalfd.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -32,6 +38,9 @@
 
 static char *volatile sig_page, *sig_alt;
 static volatile int sig_hits, sig_onalt;
+static volatile int hits;
+static void on_usr(int s) { (void) s, hits++; }
+
 static void on_segv(int s, siginfo_t *si, void *uc) {
   char here;
   sig_onalt = &here >= sig_alt && &here < sig_alt + 65536;
@@ -113,6 +122,60 @@ int main(int argc, char **argv) {
     if (sigprocmask(SIG_BLOCK, NULL, &now)) return 3;
     printf("sig: hits %d alt %d efault %d z %d kept %d unblocked %d\n", sig_hits, sig_onalt, efault,
            (int) z, sig_page[100] == 'Z', !sigismember(&now, SIGSEGV));
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "sigx")) {   // after the exec: what it kept
+    struct sigaction o1, o2;
+    sigset_t m;
+    if (sigaction(SIGUSR1, NULL, &o1) || sigaction(SIGUSR2, NULL, &o2) || sigprocmask(SIG_BLOCK, NULL, &m)) return 1;
+    kill(getpid(), SIGUSR1);                     // ignored, so it lives
+    return o1.sa_handler == SIG_IGN && o2.sa_handler == SIG_DFL && sigismember(&m, SIGWINCH) ? 40 : 2; }
+  if (argc == 2 && !strcmp(argv[1], "sigs")) {
+    int go[2], in[2], st = 0, rs[5] = {0};
+    char x;
+    sigset_t ch;
+    sigemptyset(&ch), sigaddset(&ch, SIGCHLD);
+    if (pipe(go) || pipe(in) || sigprocmask(SIG_BLOCK, &ch, NULL)) return 1;
+    int sfd = signalfd(-1, &ch, 0), chld = 0;
+    if (sfd < 0) return 2;
+    for (int k = 0; k < 5; k++) {
+      pid_t c = fork();
+      if (!c) {
+        struct sigaction a;
+        memset(&a, 0, sizeof a), a.sa_handler = on_usr;
+        if (k == 0 || k == 1) {                  // a read broken off
+          a.sa_flags = k == 0 ? SA_RESTART : 0;
+          sigaction(SIGUSR1, &a, NULL), write(go[1], "r", 1);
+          long n = read(in[0], &x, 1);
+          return k == 0 ? (n == 1 && hits == 1 ? 10 : 3) : (n < 0 && errno == EINTR && hits == 1 ? 20 : 4); }
+        if (k == 2) {                            // blocked, then let through
+          sigset_t u;
+          sigemptyset(&u), sigaddset(&u, SIGUSR2), sigaction(SIGUSR2, &a, NULL);
+          sigprocmask(SIG_BLOCK, &u, NULL), write(go[1], "r", 1);
+          long n = read(in[0], &x, 1);
+          int was = hits;
+          sigprocmask(SIG_UNBLOCK, &u, NULL);
+          return n == 1 && !was && hits == 1 ? 30 : 5; }
+        if (k == 3) {                            // past an exec
+          sigset_t w;
+          sigemptyset(&w), sigaddset(&w, SIGWINCH);
+          signal(SIGUSR1, SIG_IGN), sigaction(SIGUSR2, &a, NULL), sigprocmask(SIG_BLOCK, &w, NULL);
+          write(go[1], "r", 1);
+          char *av[] = { "hello", "sigx", NULL };
+          execv("/tmp/c/hello", av);
+          return 6; }
+        sigaction(SIGUSR1, &a, NULL), write(go[1], "r", 1);   // no call till it lands
+        while (!hits) {}
+        return 50; }
+      if (c < 0 || read(go[0], &x, 1) != 1) return 7;
+      if (k != 3) kill(c, k == 2 ? SIGUSR2 : SIGUSR1);
+      if (k == 0 || k == 2) write(in[1], "x", 1);
+      struct pollfd q = { sfd, POLLIN, 0 };
+      struct signalfd_siginfo si;
+      if (k == 0 && poll(&q, 1, -1) == 1 && read(sfd, &si, sizeof si) == sizeof si)   // the first end
+        chld = si.ssi_signo == SIGCHLD && si.ssi_pid == (uint32_t) c && si.ssi_code == CLD_EXITED && si.ssi_status == 10;
+      if (waitpid(c, &st, 0) != c) return 8;
+      rs[k] = WIFEXITED(st) ? WEXITSTATUS(st) : 100 + WTERMSIG(st); }
+    printf("sigs: restart %d eintr %d late %d exec %d tick %d chld %d\n", rs[0], rs[1], rs[2], rs[3], rs[4], chld);
     return 0; }
   if (argc == 2 && !strcmp(argv[1], "pg")) {
     int up[2], st = 0, me = getpid();
