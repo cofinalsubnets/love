@@ -1683,6 +1683,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  g->major_live0 = nw;
  g->rem_n = 0, g->rem_miss = 0;           // it names ini's pool, freed above
  // seed the nursery from the live set, rather than ramping from the floor a collection at a time
+ ask_set(g);
  uintptr_t want = img_seed(g, nw);
  g->hp = g->end;                          // ini's young: garbage, every root came from the image
  if (want > (uintptr_t) g->len) { struct g *h = gen_grow(g, want); if (ok(h)) g = h; }
