@@ -128,16 +128,17 @@ struct k_usframe { struct k_usinfo si; struct k_uucx uc; };
 
 static uint64_t k_usp(struct k_uctx const *c) { return c->f ? c->f->x[2] : 0; }
 
-// a fault's signal to its handler: its frame laid under the stack, f pointed at the handler ->
-// false where there is none or no room, and it ends
-static bool k_usigto(struct k_uctx *c, struct k_rframe *f, int sig, int code, uint64_t addr) {
+// a signal to its handler: its frame laid under the stack, f pointed at the handler -> false
+// where there is none or no room, and it ends
+static bool k_usigto(struct k_uctx *c, struct k_rframe *f, struct k_usinfo const *si) {
   struct k_usigto t;
+  int const sig = si->signo;
   if (!k_usigpick(c, sig, f->x[2], &t)) return false;
   uint64_t at = (t.sp - sizeof(struct k_usframe)) & ~15ull;
   if (!k_uokw(c, at, sizeof(struct k_usframe), true)) return k_usigback(c, t.was), false;
   struct k_usframe *u = (struct k_usframe*) (uintptr_t) at;
   memset(u, 0, sizeof *u);
-  u->si.signo = sig, u->si.code = code, u->si.addr = addr;
+  u->si = *si;
   u->uc.stk = t.stk, u->uc.mask = t.was;
   struct k_usctx *m = &u->uc.mc;
   memcpy(m->r, f->x, sizeof m->r), m->r[0] = f->pc;
@@ -160,6 +161,30 @@ static long k_usigret(struct k_uctx *c) {
   k_usigback(c, u->uc.mask);
   return (long) f->x[10]; }
 
+// the next due signal's handler laid over f, as k_usignext picks it -> its signal, 0 none; no
+// room for the frame ends the process, as linux's forced SIGSEGV would
+static int k_usiglay(struct k_uctx *c, struct k_rframe *f) {
+  struct k_usinfo si;
+  int s = k_usignext(c, &si);
+  if (s && !k_usigto(c, f, &si)) {
+    k_proc_call(c->pid, NR_kill, c->pid, SIGSEGV, 0, 0, 0, 0);
+    k_uend(c); }
+  return s; }
+
+// a call's answer r laid in its frame, R as the call found it -- or, for a call a signal broke
+// off (K_RESTART), the call again past the handler under SA_RESTART, else -EINTR -- with a due
+// signal's handler laid over it -> what the return writes there
+static long k_usigsys(struct k_uctx *c, struct k_rframe *f, long r, uint64_t a0) {
+  if (!k_usigdue(c)) return r == K_RESTART ? -EINTR : r;
+  struct k_usinfo si;
+  int s = k_usignext(c, &si);
+  if (r == K_RESTART && c->sg->fl[s] & k_sa_restart) f->pc -= 4, f->x[10] = a0;
+  else f->x[10] = (uint64_t) (r == K_RESTART ? -EINTR : r);
+  if (!k_usigto(c, f, &si)) {
+    k_proc_call(c->pid, NR_kill, c->pid, SIGSEGV, 0, 0, 0, 0);
+    k_uend(c); }
+  return (long) f->x[10]; }
+
 // a fault in the running process: to its handler, else it ends as linux's signal would
 static void k_ufault(struct k_uctx *c, uint64_t cause, struct k_rframe *f) {
   long sig = cause == 2 ? SIGILL : cause == 3 ? SIGTRAP
@@ -169,7 +194,8 @@ static void k_ufault(struct k_uctx *c, uint64_t cause, struct k_rframe *f) {
   uint64_t const *e = mem && addr < k_utop ? k_uwalk(c, addr) : NULL;
   int code = sig == SIGSEGV ? (e && *e & 1 ? 2 : 1)                          // SEGV_ACCERR, MAPERR
            : sig == SIGBUS ? 1 : sig == SIGILL ? 2 : sig == SIGTRAP ? 1 : 0;
-  if (k_usigto(c, f, (int) sig, code, addr)) return;
+  struct k_usinfo si = { (int32_t) sig, 0, code, 0, addr, {0} };
+  if (k_usigto(c, f, &si)) return;
   k_proc_call(c->pid, NR_kill, c->pid, sig, 0, 0, 0, 0);
   k_uend(c); }
 
@@ -182,11 +208,13 @@ void k_utrap(uint64_t cause, struct k_rframe *f) {
   if (cause >> 63) {
     k_trap(cause, f->pc, 0);
     if ((cause & 0xff) == 5 && --c->slice <= 0) k_uyield(c, 2);
+    if (k_usigdue(c)) k_usiglay(c, f);
     return; }
   if (cause == 8) {
+    uint64_t const a0 = f->x[10];
     f->pc += 4;
     c->f = f;
-    f->x[10] = (uint64_t) k_ucall(c, (long) f->x[17], f->x + 10);
+    f->x[10] = (uint64_t) k_usigsys(c, f, k_ucall(c, (long) f->x[17], f->x + 10), a0);
     return; }
   if ((cause == 12 || cause == 13 || cause == 15) && !k_utouch(c, k_rd_stval(), cause == 15)) return;
   k_ufault(c, cause, f); }

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <sys/utsname.h>
 #include <sys/vfs.h>
+#include <sys/signalfd.h>
 #include "kface.h"
 
 // what a hosted __love_start would arm: the environment and
@@ -300,6 +301,11 @@ __attribute__((weak)) long k_proc_run(void *m) { return (void) m, 0; }
 __attribute__((weak)) void k_proc_drop(void *m) { (void) m; }
 __attribute__((weak)) long k_proc_clone(void *m, long pid) { return (void) m, (void) pid, -ENOSYS; }
 __attribute__((weak)) bool k_proc_forks(void) { return false; }
+__attribute__((weak)) int k_proc_sig(void *m, int sig, int from, int code, int st) {
+  return (void) m, (void) sig, (void) from, (void) code, (void) st, 0; }
+__attribute__((weak)) int k_proc_sigtake(void *m, uint64_t mask, int *from, int *code, int *st) {
+  return (void) m, (void) mask, (void) from, (void) code, (void) st, 0; }
+__attribute__((weak)) uint64_t k_proc_sigpend(void *m) { return (void) m, 0; }
 
 static struct k_proc *k_proc_of(long pid) {
   for (int i = 0; i < k_procs_n; i++) if (k_procs[i].pid == pid) return &k_procs[i];
@@ -348,11 +354,30 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (p->ctty >= 0) k_fd_close(p->ctty), p->ctty = -1;
   for (int i = 0; i < k_proc_fds; i++) if (p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
   p->live = 0, p->status = status, p->cx = p->nb = 0;
+  struct k_proc *pp = p->ppid > 1 ? k_proc_of(p->ppid) : NULL;   // CLD_KILLED, CLD_EXITED
+  if (pp && pp->live && pp->m) k_proc_sig(pp->m, SIGCHLD, p->pid, status & 127 ? 2 : 1, status & 127 ? status & 127 : status >> 8);
   if (p->exitw >= 0) k_fd_close(p->exitw), p->exitw = -1;
   for (int i = 0; i < k_procs_n; i++) {
     struct k_proc *q = &k_procs[i];
     if (q->pid && q != p && q->ppid == p->pid) q->live ? (q->ppid = 0) : (q->pid = 0); }
   if (!p->ppid) p->pid = 0; }
+
+// sig to q from pid `from`: its machine keeps it (a handler's, or blocked), drops it (ignored),
+// or leaves the default here, which ends q but for the signals whose default leaves it be
+static void k_proc_send(struct k_proc *q, int sig, int from) {
+  if (sig != SIGKILL && q->m && k_proc_sig(q->m, sig, from, 0, 0)) return;
+  if (sig == SIGKILL || !k_sig_dflign(sig)) k_proc_stop(q->pid), k_proc_end(q, sig); }
+
+// a signalfd's read: a record for each pending signal of the mask, as many as fit -> bytes;
+// none pending waits, or -EAGAIN when nb
+static long k_proc_sigread(struct k_proc *p, uint64_t mask, struct signalfd_siginfo *d, long n, bool nb) {
+  if (n < (long) sizeof *d) return -EINVAL;
+  long k = 0;
+  for (int s, from, code, st; k + (long) sizeof *d <= n && p->m
+       && (s = k_proc_sigtake(p->m, mask, &from, &code, &st)); k += (long) sizeof *d, d++) {
+    memset(d, 0, sizeof *d);
+    d->ssi_signo = (uint32_t) s, d->ssi_code = code, d->ssi_pid = (uint32_t) from, d->ssi_status = st; }
+  return k ? k : nb ? -EAGAIN : K_RESTART; }
 
 // is there a live process in group g of session s?
 static bool k_pgrp_in(int g, int s) {
@@ -671,20 +696,27 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
    case NR_kill: {                                   // a pid, a group (0 the caller's), or -1 all but it
     if (b < 0 || b > 64) return -EINVAL;
     int g = a > 0 ? 0 : !a ? p->pgid : a == -1 ? -1 : (int) -a, hit = 0;
-    bool none = !b || b == 17 || b == 18 || b == 28 || (19 <= b && b <= 23);   // none ends it
     for (int i = 0; i < k_procs_n; i++) {           // the caller last, since its end ends the call
      struct k_proc *q = &k_procs[i];
      if (!q->pid || !q->live || (a > 0 ? q->pid != a : g > 0 ? q->pgid != g : q == p)) continue;
      hit++;
-     if (q != p && !none) k_proc_stop(q->pid), k_proc_end(q, (int) b); }
-    if (a > 0 ? a == p->pid : g > 0 && p->pgid == g) {
-     if (!none) k_proc_stop(p->pid), k_proc_end(p, (int) b); }
+     if (q != p && b) k_proc_send(q, (int) b, p->pid); }
+    if (b && (a > 0 ? a == p->pid : g > 0 && p->pgid == g)) k_proc_send(p, (int) b, p->pid);
     return hit ? 0 : -ESRCH; }
    case NR_mmap: case NR_munmap: case NR_mprotect: return -ENOSYS;   // its memory is its own
-   case NR_read:
+   case NR_read: {
     if (kf < 0) return -EBADF;
+    uint64_t const *sm = k_fd_sigmask((int) kf);
+    if (sm) return k_proc_sigread(p, *sm, (struct signalfd_siginfo*) b, c, p->nb >> a & 1);
     if (k_fd_blocks((int) kf)) return p->nb >> a & 1 ? -EAGAIN : K_RESTART;
-    return k_fd_read((int) kf, (void*) b, c);
+    return k_fd_read((int) kf, (void*) b, c); }
+   case NR_signalfd4: {                              // a new one at -1, else a's set changed
+    if (c != 8 || d & ~(O_CLOEXEC | O_NONBLOCK)) return -EINVAL;
+    uint64_t m = *(uint64_t const*) b & ~(1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1));
+    uint64_t *sm = kf < 0 ? NULL : k_fd_sigmask((int) kf);
+    if (a != -1) return sm ? (*sm = m, a) : kf < 0 ? -EBADF : -EINVAL;
+    if ((r = k_pfd_put(p, k_fd_sigfd(m), 0, d & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, d & O_NONBLOCK);
+    return r; }
    case NR_write:
     if (kf < 0) return -EBADF;
     r = k_fd_write((int) kf, (void const*) b, c);
@@ -745,7 +777,9 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      long qf = k_pfd(p, q[i].fd);
      short ev = q[i].events, rv = 0;
      if (q[i].fd < 0) { q[i].revents = 0; continue; }
+     uint64_t const *sm = qf < 0 ? NULL : k_fd_sigmask((int) qf);
      if (qf < 0) rv = POLLNVAL;
+     else if (sm) rv = ev & POLLIN && p->m && k_proc_sigpend(p->m) & *sm ? POLLIN : 0;
      else {
       if ((ev & POLLIN) && k_row_ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
       if (ev & POLLOUT) rv |= POLLOUT; }
