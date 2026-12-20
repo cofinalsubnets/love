@@ -103,6 +103,29 @@ static long k_utimeat(long dfd, char const *p, struct timespec const *ts, long f
  return k_fs_utime(p, strlen(p), ms); }
 
 
+// the card and the paper, each held by one caller at a time: a process by its pid, the kernel
+// as 1. the paper is the console's, the kernel's, while no one holds it
+static long k_horn_pid, k_paper_pid;
+static long k_seat_call(long pid, long n, long a, long b, long c, long d) {
+ long *own = n <= NR_horn_close ? &k_horn_pid : &k_paper_pid, held = *own ? *own : 1;
+ if (held != pid && !(*own == 0 && (n == NR_horn_open || n == NR_paper))) return -EBUSY;
+ switch (n) {
+  case NR_horn_open:  { int r = k_horn_open((int) a); if (!r) *own = pid; return r; }
+  case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
+  case NR_horn_lag:   return (long) k_horn_lag();
+  case NR_horn_close: return k_horn_close(), *own = 0, 0;
+  case NR_paper: {
+   long r = k_paper((int) a, (intptr_t*) b);
+   return *own = r > 0 ? pid : 0, r; }
+  case NR_scan:  return k_scan((intptr_t*) a);
+  case NR_show:  return k_show((uint8_t const*) a, (uintptr_t) b, c, d);
+  case NR_grab:  return k_grip((int) a, b, c);
+  default:       return k_text(); } }
+// a process gone gives back what it held
+static void k_seat_end(long pid) {
+ if (k_horn_pid == pid) k_horn_close(), k_horn_pid = 0;
+ if (k_paper_pid == pid) k_paper(0, NULL), k_paper_pid = 0; }
+
 // the argument-refusal arms have no caller in the tree: defensive, not covered
 struct k_proc;
 static long k_term_ioctl(struct k_proc *p, int kf, unsigned long q, void *arg);
@@ -224,17 +247,10 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    struct timespec const *ts = (struct timespec const*) c;
    uintptr_t ms = ts ? (uintptr_t) ts->tv_sec * 1000 + (uintptr_t) ts->tv_nsec / 1000000 : 0;
    return k_poll((struct wait_fd*) a, b, ms, ts && !ms); }
-  // the card, for horn.c
-  case NR_horn_open:  return k_horn_open((int) a);
-  case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
-  case NR_horn_lag:   return (long) k_horn_lag();
-  case NR_horn_close: return k_horn_close(), 0;
-  // the paper, for screen.c
-  case NR_paper: return k_paper((int) a, (intptr_t*) b);
-  case NR_scan:  return k_scan((intptr_t*) a);
-  case NR_show:  return k_show((uint8_t const*) a, (uintptr_t) b, c, d);
-  case NR_grab:  return k_grip((int) a, b, c);
-  case NR_text:  return k_text();
+  // the card and the paper, for horn.c and screen.c
+  case NR_horn_open: case NR_horn_write: case NR_horn_lag: case NR_horn_close:
+  case NR_paper: case NR_scan: case NR_show: case NR_grab: case NR_text:
+   return k_seat_call(1, n, a, b, c, d);
   // the kernel is one process, its tasks threads; a task's pid is its nif's. it leads its group
   case NR_getpid: return 1;
   case NR_getpgid: return a ? a : 1;
@@ -348,6 +364,7 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (p->ctty >= 0) k_fd_close(p->ctty), p->ctty = -1;
   for (int i = 0; i < k_proc_fds; i++) if (p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
   p->live = 0, p->status = status, p->cx = p->nb = 0;
+  k_seat_end(p->pid);
   if (p->exitw >= 0) k_fd_close(p->exitw), p->exitw = -1;
   for (int i = 0; i < k_procs_n; i++) {
     struct k_proc *q = &k_procs[i];
@@ -651,6 +668,9 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
    case NR_exit: case NR_exit_group: k_proc_end(p, (int) (a & 255) << 8); return 0;
    case NR_getpid: return p->pid;
    case NR_getppid: return p->ppid ? p->ppid : 1;    // an orphan's parent is the kernel
+   case NR_horn_open: case NR_horn_write: case NR_horn_lag: case NR_horn_close:
+   case NR_paper: case NR_scan: case NR_show: case NR_grab: case NR_text:
+    return k_seat_call(p->pid, n, a, b, c, d);
    case NR_inle_spawn:
     return k_proc_spawn(pid, (char const*) a, b, (char const*) c, d, (int const*) e, f);
    case NR_execve: return k_proc_exec(p, (char const*) a, (char *const*) b, (char *const*) c);

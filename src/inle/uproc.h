@@ -212,6 +212,10 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
    case NR_uname: ok = k_uokw(c, a, sizeof(struct utsname), true); break;
    case NR_sysinfo: ok = k_uokw(c, a, sizeof(struct k_sysinfo), true); break;
    case NR_inle_spawn: ok = k_uok(c, a, b) && k_uok(c, d, e) && k_uok(c, f, g); break;
+   case NR_horn_write: case NR_show: ok = k_uok(c, a, b); break;   // horn.c's samples, screen.c's paper
+   case NR_paper: ok = !a || k_uokw(c, b, 2 * sizeof(intptr_t), true); break;
+   case NR_scan: ok = k_uokw(c, a, 4 * sizeof(intptr_t), true); break;
+   case NR_horn_open: case NR_horn_lag: case NR_horn_close: case NR_grab: case NR_text: ok = true; break;
    case NR_fcntl: ok = b == F_DUPFD || b == F_DUPFD_CLOEXEC || b == F_GETFD || b == F_SETFD
                        || b == F_GETFL || b == F_SETFL; break;
    case NR_exit: case NR_exit_group: case NR_getpid: case NR_getppid: case NR_getpgid: case NR_kill: case NR_close:
