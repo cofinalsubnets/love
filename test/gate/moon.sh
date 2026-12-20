@@ -338,6 +338,27 @@ rr=$?
 [ $rr -eq 124 ] && fail "a [0 ... 65535] range designator took past a minute to compile"
 [ $rr -eq 0 ] || { cat "$ho/.rng.log" >&2; fail "a [0 ... 65535] range designator did not compile (exit $rr)"; }
 "$ho/.rng"; [ $? -eq 7 ] || fail "a [0 ... 65535] range designator laid the wrong values"
+# a gnu vector refuses what clang does, by name, and a target with no vector convention refuses one
+# by value; there it still computes in memory
+vrf() { printf 'typedef int vi __attribute__((vector_size(16)));\ntypedef float vf __attribute__((vector_size(16)));\nvi a; vf b;\n%s\n' "$2" > "$ho/.vrf.c"
+  moonrun ${3:+-t $3} -c "$ho/.vrf.c" -o "$ho/.vrf.o" 2> "$ho/.vrf.log" && fail "a vector's $2 compiled"
+  grep -q "$1" "$ho/.vrf.log" || fail "a vector's $2 refused without '$1'"; }
+vrf '! on a vector' 'int f(void) { return !a; }'
+vrf '++ or -- on a vector' 'void f(void) { a++; }'
+vrf '~ on a float vector' 'void f(void) { b = ~b; }'
+vrf 'a bitwise or % operation on a float vector' 'void f(void) { b = b % 2; }'
+vrf 'an operation on vectors of two types' 'void f(void) { b = b + a; }'
+vrf 'a vector operation with a non-arithmetic operand' 'void f(void) { a = a + &a; }'
+vrf 'a cast between a vector and a type of another size' 'int f(void) { return (int)a; }'
+vrf 'is not a power-of-two multiple' 'typedef int v3 __attribute__((vector_size(12)));'
+vrf 'wants a vector and a vector type of as many elements' 'void f(int i) { a = __builtin_convertvector(i, vi); }'
+vrf 'constant indices into its vectors' 'void f(void) { a = __builtin_shufflevector(a, a, 0, 8, 1, 2); }'
+vrf 'wants two vectors of one type' 'void f(void) { a = __builtin_shufflevector(a, b, 0, 1, 2, 3); }'
+for t in i386 mips t32a; do
+  vrf "$t: no (vector $t)" 'vi g(vi x) { return x + 1; }' $t
+  printf 'typedef int vi __attribute__((vector_size(16)));\nvi a, c;\nvoid f(void) { c = a * 3 + c; }\n' > "$ho/.vrm.c"
+  moonrun -t $t -c "$ho/.vrm.c" -o "$ho/.vrm.o" || fail "mooncc -t $t: a vector computed in memory"
+done
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"

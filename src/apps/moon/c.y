@@ -11,18 +11,66 @@
    ; a refusal: its sentence and the token it names, () for the lookahead; 0 stops the parse
    (cx-no ps msg t) (pin ps 'cxwhy [msg t], 0)
    (cx-bad ps) (cx-no ps () ())
-   (cx-bin ps t l r) (mkbin ps (cx-ops (tkv t)) l r)
+   (cx-bin ps t l r) (cx-op ps (cx-ops (tkv t)) l r)
+   (cx-op ps op l r) (vecty? (ptype ps l) || vecty? (ptype ps r) ? (cx-vbin ps op l r) (mkbin ps op l r))
    (cx-asn ps t lv r)
     (: op <>(assoc (tkv t) asnops)
        greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
        (? greg (cx-no ps "a write to a global register variable" ())
           !op ['asn lv r]
-          (calm? lv) ['asn lv (mkbin ps op lv r)]
+          (calm? lv) (cx-op ps op lv r @ 0 0 x ['asn lv x])
+          (vecty? (ptype ps lv))                      ; a vector's lvalue is read once, through its address
+           (cx-vside ps ['addr lv] @ [p ds] (cx-op ps op ['deref p] r @ 0 0 x ['sexpr ds ['asn ['deref p] x] (ptype ps lv)]))
           ['rmw op lv r]))
+   ; -- gcc's and clang's vectors, parse.l's pvec a seeded struct of elements "0".., each operand
+   ; read once: an impure one parks in a temporary, a statement expression's --
+   (cx-vel ps ty) (pvel ps ty)
+   (cx-vk ps ty) (pvk ps ty)
+   (cx-vside ps x) (pvpark ps x)
+   (cx-vwrap ds e ty) (pvwrap ds e ty)
+   (cx-vlv? e) (two? e && (<e @ ('var || 'deref || 'clit) 1 'dot (cx-vlv? <>e) _ ()))
+   ; an lvalue of e's own, parked when it is none
+   (cx-vplace ps e) (cx-vlv? e && elvpure? e ? [e ()] (pvtmp ps (ptype ps e) e))
+   ; a comparison's answer: the signed integers of the element's width, -1 for true
+   (cx-vcmpty ps ty) (: w (tsz ps (cx-vel ps ty))
+                        it <(filter (t \ tsz ps t = w) '(schar short int long llong))
+                        (pvec ps (tsz ps ty) it))
+   ; ++ and --: clang's refusal on a vector
+   (cx-step ps e x) (vecty? (ptype ps e) ? (cx-no ps "++ or -- on a vector" ()) x)
+   (cx-vbin ps op l r)
+    (: tl (ptype ps l) tr (ptype ps r) vl (vecty? tl) vr (vecty? tr)
+       vt (vl ? tl tr) et (cx-vel ps vt) k (cx-vk ps vt)
+       cmp (elem op '(lt le gt ge eq ne))
+       (? (vl && vr && tl != tr) (cx-no ps "an operation on vectors of two types" ())
+          (!(vl && vr) && !(parith? (vl ? tr tl))) (cx-no ps "a vector operation with a non-arithmetic operand" ())
+          (elem et '(half bf16 float double) && elem op '(% & | ^ shl shr)) (cx-no ps "a bitwise or % operation on a float vector" ())
+          (: sl (cx-vside ps l) sr (cx-vside ps r)
+             (el x v i) (v ? ['dot x (show i)] ['cast et x])     ; a scalar meets every element as one
+             items (map (i \ mkbin ps op (el <sl vl i) (el <sr vr i) @ b (cmp ? ['un 'neg b] b)) ^k)
+             rt (cmp ? (cx-vcmpty ps vt) vt)
+             (cx-vwrap (<>sl + <>sr) ['clit rt ['init items]] rt))))
+   (cx-un ps op e)
+    (ptype ps e @ ty
+       (? !(vecty? ty) ['un op e]
+          (op = 'not) (cx-no ps "! on a vector" ())
+          (op = 'bnot && elem (cx-vel ps ty) '(half bf16 float double)) (cx-no ps "~ on a float vector" ())
+          (cx-vside ps e @ [x ds] (cx-vwrap ds ['clit ty ['init (map (i \ ['un op ['dot x (show i)]]) ^(cx-vk ps ty))]] ty))))
+   ; v[i]: the element at i, through the vector's address
+   (cx-sub ps a i)
+    (ptype ps a @ ty
+       (!(vecty? ty) ? ['deref ['bin '+ a i]]
+          (cx-vplace ps a @ [x ds] (: et (cx-vel ps ty) (cx-vwrap ds ['deref ['bin '+ ['cast ['ptr et] ['addr x]] i]] et)))))
+   ; a cast to or from a vector keeps the bytes: a vector of its size, or an integer of it
+   (cx-vcast ps cty e sty)
+    (? (cty = sty) e
+       (tsz ps cty != tsz ps sty) (cx-no ps "a cast between a vector and a type of another size" ())
+       !((vecty? cty || ity? cty) && (vecty? sty || ity? sty)) (cx-no ps "a cast between a vector and a non-integer type" ())
+       (cx-vplace ps e @ [x ds] (cx-vwrap ds ['deref ['cast ['ptr cty] ['addr x]]] cty)))
    (cx-elvis ps a b) (pelvis ps a b @ e (two? e ? e (cx-bad ps)))
    (cx-cast ps cty e)
     (ptype ps e @ sty
-       (? (cplxty? cty)
+       (? (vecty? cty || vecty? sty) (cx-vcast ps cty e sty)
+          (cplxty? cty)
            (? (cplxty? sty && <>sty = <>cty) e
               (cplxty? sty) ['clit cty ['init [['dot e "re"] ['dot e "im"]]]]
               ['clit cty ['init [e '(flo 0.0)]]])
@@ -208,20 +256,20 @@ un : post
    | ANDAND ID { ['laddr (lname ps (tkv $2))] }
    | '&' un { (cx-addr ps $2) }
    | '+' un { (cx-pos ps $2) }
-   | '-' un { ['un 'neg $2] }
-   | '!' un { ['un 'not $2] }
-   | '~' un { ['un 'bnot $2] }
-   | INC un { (preop $2 1) }
-   | DEC un { (preop $2 -1) } ;
+   | '-' un { (cx-un ps 'neg $2) }
+   | '!' un { (cx-un ps 'not $2) }
+   | '~' un { (cx-un ps 'bnot $2) }
+   | INC un { (cx-step ps $2 (preop $2 1)) }
+   | DEC un { (cx-step ps $2 (preop $2 -1)) } ;
 post : prim
      | CLIT
      | post '(' ')' { (cx-call ps $1 ()) }
      | post '(' args ')' { (cx-call ps $1 (rev $3)) }
-     | post '[' expr ']' { ['deref ['bin '+ $1 $3]] }
+     | post '[' expr ']' { (cx-sub ps $1 $3) }
      | post '.' ID { ['dot $1 (tkv $3)] }
      | post ARROW ID { ['dot ['deref $1] (tkv $3)] }
-     | post INC { ['post $1 1] }
-     | post DEC { ['post $1 -1] } ;
+     | post INC { (cx-step ps $1 ['post $1 1]) }
+     | post DEC { (cx-step ps $1 ['post $1 -1]) } ;
 args : asn { [$1] } | args ',' asn { ($3 . $1) } ;
 prim : ID { (cx-id ps $1) }
      | NUM { (cx-num ps $1) }
@@ -257,7 +305,8 @@ prim : ID { (cx-id ps $1) }
              ; __extension__, and a block's statements led by an attribute, an assertion or asm
              map (s \ [s "PRIM" 17])
                  (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"
-                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy" "__builtin_complex"] +
+                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy" "__builtin_complex"
+                   "__builtin_convertvector" "__builtin_shufflevector"] +
                   filter bib? (libbin + ["__builtin_strcmp" "__builtin_offsetof" "__builtin_types_compatible_p"
                                          "__builtin_constant_p" "__builtin_object_size" "__builtin_dynamic_object_size"
                                          "__builtin_assume_aligned" "__builtin_extract_return_addr" "__builtin_parity"
