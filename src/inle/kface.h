@@ -67,7 +67,10 @@ bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols),
     k_fd_resize(int fd, uintptr_t rows, uintptr_t cols);
-long k_fd_fg(int fd, long set);
+long k_fd_fg(int fd, long set), k_fd_pfg(int fd, long set);   // the foreground: a task group's, a process group's
+// a terminal's session, the processes' (sys.c's): its id, 0 none; pg: its foreground is a process group
+struct k_tjob { int sid; bool pg; };
+struct k_tjob *k_fd_tjob(int fd);      // NULL: not a terminal
 // the kernel's own rows: fd.c reaches them through moonlibc and sys.c
 struct wait_fd;
 bool k_row_ready(int fd, int events);

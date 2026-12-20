@@ -5,8 +5,8 @@
 ; it beside a process that computes without a call, which only the timer stops: love's tasks keep
 ; their turns, a C cat in a pipe waits on its writer, and lush as a process keeps answering, a C
 ; program on its PATH. a C fork's child runs on a copy of its parent, a mapping's pages shared
-; till one side writes, a fault goes to its own handler and back, and an ELF whose offsets wrap
-; past 2**64 is refused. a seat with no /proc/initrd skips
+; till one side writes, a fault goes to its own handler and back, groups and sessions hold as
+; posix's, and an ELF whose offsets wrap past 2**64 is refused. a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
   (: o "/tmp/uproc.out"
@@ -50,6 +50,7 @@
      k (onto (_ \ proc-main ["/tmp/c/hello" "fork"]))
      cw (onto (_ \ proc-main ["/tmp/c/hello" "cow"]))
      sg (onto (_ \ proc-main ["/tmp/c/hello" "sig"]))
+     pg (onto (_ \ proc-main ["/tmp/c/hello" "pg"]))
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
@@ -70,6 +71,8 @@
               (>cw != "cow: 9 inplace 1 copied 1 mine 1\n") ("cow: wrote " + show >cw)
               (<sg != 0) ("a fault's own handler: status " + show <sg + ", not 0")
               (>sg != "sig: hits 1 alt 1 efault 1 z 6 kept 1 unblocked 1\n") ("a fault's own handler: wrote " + show >sg)
+              (<pg != 0) ("groups and sessions: status " + show <pg + ", not 0")
+              (>pg != "pg: lead 1 nosid 1 grp 1 other 1 sent 1 reaped 1 gone 1 session 9\n") ("groups and sessions: wrote " + show >pg)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
               (<wp != 126) ("the program headers' offset wrapping: status " + show <wp + ", not 126")
               (t > 2000) ("beside the spinner, a rest of 30 ms took " + show t)
