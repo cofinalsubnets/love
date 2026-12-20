@@ -58,7 +58,7 @@ a64_via=qemu
 int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops 411-vaw128"
 # the bare boards': what wants a libc we do not link, and what assumes a 64-bit long; gcc's arm build
 # follows no frame chain past level 1, so no witness for 297
-boardnolibc="callpark 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
+boardnolibc="callpark 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
 boardskip="354-idioms 81-builtins 99-muslimage 104-u32wrap 105-fneg 120-bfinit 125-widelit 144-gnubuiltins 266-vaarg-struct 297-frameaddr"
 narrow32="105-fneg 144-gnubuiltins 152-rotate 266-vaarg-struct"
 
@@ -101,7 +101,7 @@ case $tgt in
     need arm-none-eabi-gcc qemu-arm
     a64_qemu=qemu-arm
     GCC=arm-none-eabi-gcc
-    refuse="161-enumwide 364-w128float"
+    refuse="364-w128float"
     w128=$int128s
     wide="68-static-assert 120-bfinit"
     narrow=$narrow32
@@ -119,7 +119,7 @@ case $tgt in
     exitonly=1
     mflags="-Dmain=cc_main -c"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     # the boards' lists, a hosted reference building them all; past the 32K board; a libgcc complex
     # divide (no 16-bit libgcc); sections the rom script lays nowhere
@@ -129,7 +129,7 @@ case $tgt in
     a64_qemu=
     GCC="gcc -m32"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     gref() { gcc -m32 -msse2 -mfpmath=sse -w -o "$1" "$2" -lm; } ;;
   rv32)
@@ -142,11 +142,11 @@ case $tgt in
     exitonly=1
     mflags="-os none -Dmain=cc_main -c"
     refuse="$int128s 364-w128float 297-frameaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins"
     # no libc on the board, and no libgcc: what a link of either side cannot close
     nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 178-toplevelasm 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
@@ -189,10 +189,10 @@ case $tgt in
     mflags="-os none -Dmain=cc_main -c"
     # no gas dialect: a target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins 266-vaarg-struct"
     nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
@@ -238,12 +238,12 @@ case $tgt in
     # no inline atomics yet (s32c1i): a __sync builtin refuses, as v6-M's; no gas dialect, so a
     # target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 129-sync 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
     skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
     nolibc="callpark 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
@@ -340,9 +340,9 @@ case $tgt in
   t16|t32)
     thumb_board $tgt "$d"
     if [ $tgt = t16 ]; then
-      refuse="68-static-assert $int128s 364-w128float 129-sync 161-enumwide"
+      refuse="68-static-assert $int128s 364-w128float 129-sync"
     else
-      refuse="68-static-assert 364-w128float 161-enumwide"
+      refuse="68-static-assert 364-w128float"
     fi
     a64_qemu="qemu-system-arm -M $mach -semihosting -nographic -kernel"
     pretty="qemu $mach"
@@ -367,9 +367,10 @@ esac
 # have no variadic one
 case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
-# _Float16: no gcc witness where arm's wants a flag for it, nor emcc's; a bare link has no binary16
-# helpers but the boards' libgcc; avr has none
-case $tgt in t32a|wasm) nogcc="$nogcc 456-f16" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc 456-f16" ;; i386m16) skip="$skip 456-f16" ;; avr) refuse="$refuse 456-f16" ;; esac
+# _Float16 and __bf16: no gcc witness where arm's wants a flag for them, nor emcc's; a bare link
+# has none of their helpers; avr has neither
+f16s="456-f16 457-bf16"
+case $tgt in t32a|wasm) nogcc="$nogcc $f16s" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc $f16s" ;; i386m16) skip="$skip $f16s" ;; avr) refuse="$refuse $f16s" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 # aggregates aligned past 8 by value: avr waits on its own ABI

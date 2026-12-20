@@ -77,7 +77,7 @@ peer() { `pc $1` $fl -c "$2.c" -o "$2.$1.o" || die "$1 $2"; }
 moon() { "$m" mooncc $tf -c "$1.c" -o "$1.moon.o" 2> "$1.err"; }
 # what an object leaves undefined, beyond the calls it is for, a binary128 long double's helpers,
 # binary16's conversions and mooncc's word on floats past the named arguments
-calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset|__moon_(no)?fp)$' | /usr/bin/grep -vE '^__([a-z]+tf[a-z0-9]*|extendhfsf2|trunc[sdxt]fhf2|aeabi_[fdh]2[fh])$'; }
+calls() { $nm -u "$1" | awk '{print $2}' | /usr/bin/grep -vE '^(f[0-9]+|ck|keep|G|V|W|memcpy|memset|__moon_(no)?fp)$' | /usr/bin/grep -vE '^__([a-z]+tf[a-z0-9]*|extendhfsf2|trunc[sdxt]fhf2|aeabi_[fdh]2[fh]|extendbfsf2|trunc[sdxt]fbf2)$'; }
 cnt() { /usr/bin/grep -c '^static void t' "$d/$1-caller.c"; }
 # bin NAME LINK..: a binary for the batch. pair GROUP CALLER CALLEE: one group's calls, NAME GROUP.CALLER.CALLEE
 jobs=

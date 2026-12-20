@@ -586,6 +586,8 @@ test_cca64 test_ccrv64 test_ccrv32 test_ccxtensa test_ccmips test_ccavr test_cci
 # the runtimes each links; avr's and real mode's are their own
 $(foreach i,a64 rv64 rv32 xtensa mips i386 wasm t16 t32a,$(eval test_cc$i: $(call rt_for,$i)))
 test_cct32: $(call rt_for,t32 t16 t32sp)
+# rv32's and mips's hosted legs are held to a t32 linux build
+test_ccrv32 test_ccmips: $(call rt_for,t32)
 # c-testsuite held to its shipped stdout, misses rostered in cts.sh
 test_cts: host $(call rt_for,x64)
 	@DL=$(dl) $(gsh) test/gate/cts.sh x64 $(ho) $m
