@@ -7,5 +7,5 @@
 ; times a process
 (: (feed p) (open ("/love/" + p) "r" @ q (port? q ? (load q, close q) (scare 'no-corpus-member p)))
    _ (proc-main ["love" "-e" "0"])
- (each ["test/00-init.l" "test/kernel/uproc.l" "test/kernel/proc.l" "test/kernel/spawn.l"
+ (each ["test/00-init.l" "test/kernel/uproc.l" "test/kernel/proc.l" "test/kernel/spawn.l" "test/kernel/seat.l"
         "test/zz-fin.l"] feed))
