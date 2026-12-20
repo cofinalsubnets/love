@@ -356,6 +356,28 @@ int k_fd_pty(int fds[3]) {
     *r = rows[i], fds[i] = fd; }
   return 0; }
 
+struct k_sigfd { uint64_t mask; int refs; };
+static intptr_t sigfd_readn(int fd, unsigned char *d, uintptr_t n) { return (void) fd, (void) d, (void) n, 0; }
+static void sigfd_close(int fd) {
+  struct k_source const *s = k_source(fd);
+  struct k_sigfd *f = s ? s->state : NULL;
+  k_row_zero(fd);
+  if (f && !--f->refs) k_drop(f); }
+
+long k_fd_sigfd(uint64_t mask) {
+  struct k_sigfd *f = k_grab(sizeof *f);
+  if (!f) return -ENOMEM;
+  *f = (struct k_sigfd) { mask, 1 };
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return k_drop(f), -ENOMEM;
+  *r = (struct k_source) { .readn = sigfd_readn, .close = sigfd_close, .state = f };
+  return fd; }
+
+uint64_t *k_fd_sigmask(int fd) {
+  struct k_source const *s = fd < 0 ? NULL : k_source(fd);
+  return s && s->readn == sigfd_readn ? &((struct k_sigfd*) s->state)->mask : NULL; }
+
 // a pipe end shares the queue and counts its side; a ramfs fd shares the handle; a boot twin
 // gets k_row_zero so its close frees the row
 love_noinline int k_dup_row(int src, int at) {
@@ -377,6 +399,7 @@ love_noinline int k_dup_row(int src, int at) {
   else if (s->readn == pty_mreadn) ((struct k_pty*) s->state)->mrefs++;
   else if (s->readn == pty_sreadn) ((struct k_pty*) s->state)->srefs++;
   else if (s->readn == pty_greadn) ((struct k_pty*) s->state)->grefs++;
+  else if (s->readn == sigfd_readn) ((struct k_sigfd*) s->state)->refs++;
   else if (!t->close) t->close = k_row_zero;
   return fd; }
 // sys.c's F_DUPFD (at the floor) and dup3; src == dst is dup3's refusal

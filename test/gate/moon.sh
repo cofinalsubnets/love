@@ -1705,6 +1705,17 @@ cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' 
 cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
 cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
 cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
+# a musttail is clang's: a call into the caller's prototype, nothing variadic, on every framing
+mtd='typedef struct g *vt(struct g *restrict, long *restrict);\nvt h;\n'
+for t in x64 a64 rv64 t32; do
+  cok $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a + 1); }\nsigned char h(signed char);\nsigned char k(signed char c) { __attribute__((musttail)) return h(c); }\n' "a musttail into the caller's prototype on $t"
+  cok $t "$mtd"'struct g *f(struct g *restrict g, long *restrict s) { __attribute__((musttail)) return h(g, s); }\n' "a musttail into a typedef-declared callee on $t"
+  cwhy $t 'long g(long);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(int, int, int, int);\nint f(int a, int b, int c, int d, int e) { __attribute__((musttail)) return g(a, b, c, d); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(const int *);\nint f(int *p) { __attribute__((musttail)) return g(p); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a) + 1; }\n' "a musttail whose return value is not a call"
+  cwhy $t 'int g(int, ...);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail and a variadic function"
+done
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
