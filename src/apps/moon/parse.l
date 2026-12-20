@@ -447,6 +447,7 @@
                  pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
                  pin t 'ldtag {},         ; ..and the ones holding a long double, as ldlay finds them
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
+                 pin t 'psigs {},         ; ..the first prototype the source gave it, for a redeclaration to answer
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
                  pin t 'fdefs {},         ; fn name -> 'hard | 'soft, its definition so far
@@ -744,8 +745,8 @@
        (ptrk ms t) (atom? ms ? t (ptrk >ms (qw <ms (pto t))))
        (? (idat? ts) (psufs ps >ts (tkv <ts) (t \ t) () 1)
           !(peekp ts "(") (psufs ps ts () (t \ t) () ())
-          ; a `(` with a type inside opens a parameter list (C11 6.7.7): `int f(int (int), int)`
-          (tyat? ps >ts) (psufs ps ts () (t \ t) () ())
+          ; a `(` with a type inside, or none, opens a parameter list (C11 6.7.7): `int f(int (int), int ())`
+          (tyat? ps >ts || peekp >ts ")") (psufs ps ts () (t \ t) () ())
           (: sr (nstars >ts ())
              k <sr t2 <>sr
              dr (pdirect ps t2)
@@ -2229,7 +2230,9 @@
                              ts3 (two? ap ? <>ap ts30)
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
-                             (!(fn? ty) || peep (ps 'sigs) name () ? 0
+                             ; a fn type spells `f()` as `f(void)`, so only one with params is held
+                             ((fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
+                              !(fn? ty) || peep (ps 'sigs) name () ? 0
                                 (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator
                               pin (ps 'declaring) name 1,
@@ -2680,6 +2683,35 @@
        (ps 'dcur @ [l i] (go l i ())))
    ; a 'sigs row off pparams' answer: (rettype (paramty..) variadic?)
    (mksig rty rp) [rty (map caup <rp) <>>rp]
+   ; C11 6.7.6.3p15: a function redeclared keeps a compatible prototype. types compare by shape
+   ; down pointers and arrays, qualifiers below the top counting; an unprototyped `f()` answers any.
+   ; a fn type spells `()` as `(void)`, so one with no params answers any by its return alone
+   (tyeq? a0 b0)
+    (: a (qbare a0) b (qbare b0)
+       (pq t) (3 < #t ? (t 3 & 3) 0)
+       (? (atom? a || atom? b) (a = b)
+          (arr? a && arr? b) (tyeq? (a 1) (b 1))
+          (ptr? a && ptr? b) (pq a = pq b && tyeq? (a 1) (b 1))
+          (fn? a && fn? b) (: x (fnsig a) y (fnsig b)
+                              (? (atom? (x 1) && !(x 2) || atom? (y 1) && !(y 2)) (tyeq? <x <y)
+                                 (sigeq? x y)))
+          (tyshape a != tyshape b) ()
+          (stru? a) (a = b)
+          1))
+   (sigeq? x y)
+    ; a param of array or function type is a pointer (6.7.6.3p7, p8)
+    (: (pr t) (: u (qbare t) (? (arr? u) (pto (u 1)) (fn? u) (pto u) t))
+       (? (x 2 = -1 || y 2 = -1) 1
+          (#(x 1) != #(y 1) || !(x 2) != !(y 2)) ()
+          !(tyeq? <x <y) ()
+          (all id (map (p \ tyeq? (pr <p) (pr >p)) (zip (x 1) (y 1))))))
+   ; a prototype filed for nm; one unlike the first given is held for redecl to refuse
+   (fsig ps nm sg)
+    (peep (ps 'psigs) nm () @ old
+       (? (atom? sg || sg 2 = -1) ()
+          (atom? old) (pin (ps 'psigs) nm sg, ())
+          (sigeq? old sg) ()
+          (pin ps 'tdclash "conflicting types for '\(nm)'", ())))
    ; a function definition from its `{`: params, __func__ and the label table per function,
    ; undone on the way out. -> (('fn name params body) rest) | ()
    (pfbody ps name prms ts)
@@ -2961,7 +2993,8 @@
              (!(peekp s1 "(") ? ()
                 (pparams ps >s1 () @ rp
                    (atom? rp ? ()
-                      (: _ (pin (ps 'sigs) nm (mksig (qbare rty) rp))
+                      (: _ (fsig ps nm (mksig (qbare rty) rp))
+                         _ (pin (ps 'sigs) nm (mksig (qbare rty) rp))
                          af <>rp
                          (? (peekp af ",") (mproto ps base >af)
                             ; wrapped [rest]: a bare rest would conflate EOF with refusal
@@ -3101,7 +3134,8 @@
                                          _ (: (regs l) (atom? l ? ()
                                                           (<l @ p2
                                                              ; never clobber a filed sig
-                                                             (fnp? p2 && !(peep (ps 'sigs) <p2 ()) ?
+                                                             ((fnp? p2 && two? (fnps <>p2) ? (fsig ps <p2 (fnsig <>p2))),
+                                                              fnp? p2 && !(peep (ps 'sigs) <p2 ()) ?
                                                                 (pin (ps 'sigs) <p2 (fnsig <>p2)),
                                                              ; an alias through a function type answers a nameless 'tdef
                                                               (peep ps 'curalias () @ al
@@ -3134,6 +3168,7 @@
                                (: rp (krhead? ps >ts2 ? (pkr ps >ts2) (pparams ps >ts2 ()))
                                   (atom? rp ? ()
                                      (: aft (patt (plabel ps <>rp name))    ; a trailing attribute
+                                        _ (krhead? ps >ts2 ? () (fsig ps name (mksig (qbare rty) rp)))
                                         _ (pin (ps 'sigs) name (mksig (qbare rty) rp + (pms? ps && (msin? ts0 ts1 || msin? <>rp aft) ? '(ms) ())))
                                         (? (peekp aft ";") [['proto name] >aft]
                                            ; more `* nm (params)` prototypes sharing base, to `;`. a
@@ -3145,7 +3180,8 @@
                                                    more aft ())))
                                            (pfdef ps name <rp aft)))))
                                (fn? fpty)                                ; returns a fn-ptr: <>fpty, params in fprm
-                                (: _ (pin (ps 'sigs) name (mksig <>fpty fprm))
+                                (: _ (fsig ps name (mksig <>fpty fprm))
+                                   _ (pin (ps 'sigs) name (mksig <>fpty fprm))
                                    aft (patt (plabel ps ts2 name))
                                    (peekp aft ";" ? [['proto name] >aft]
                                       (pfdef ps name <fprm aft)))

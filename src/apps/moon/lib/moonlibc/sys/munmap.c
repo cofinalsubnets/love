@@ -1,3 +1,3 @@
 #include "../impl.h"
 
-int munmap(void *a, long n) { return (int) er(sc2(NR_munmap, (long) a, n)); }
+int munmap(void *a, size_t n) { return (int) er(sc2(NR_munmap, (long) a, n)); }

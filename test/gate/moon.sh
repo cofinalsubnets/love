@@ -1744,6 +1744,17 @@ for t in x64 a64 rv64 t32; do
   cwhy $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a) + 1; }\n' "a musttail whose return value is not a call"
   cwhy $t 'int g(int, ...);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail and a variadic function"
 done
+# a function redeclared keeps a compatible prototype: qualifiers at the top, an array for a
+# pointer, `f()` and a typedef pass; another type, count or `...` refuses
+ct="conflicting types for 'f'"
+cok x64 'int f(int);\nint f(const int x) { return x; }\nint f();\ntypedef int ft(int);\nft f;\nint g(int a[]);\nint g(int *a);\nint h(int (), int);\nint h(int (*p)(), int i) { return p(i); }\n' "a function redeclared with a compatible prototype"
+cok x64 'int f(c) char c; { return c; }\nstruct s;\nint g(struct s *);\nstruct s { int a; };\nint g(struct s *p) { return p->a; }\n' "a K&R definition, a struct completed between prototypes"
+cwhy x64 'struct s { int a; };\nstatic long f(long pid, int k);\nlong g(void) { return f(1, 2); }\nstatic long f(struct s *p, int k) { return p ? p->a + k : k; }\n' "$ct"
+cwhy x64 'int f(int);\nlong f(int);\n' "$ct"
+cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
+cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
+cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
+cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
