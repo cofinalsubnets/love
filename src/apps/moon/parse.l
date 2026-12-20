@@ -1739,17 +1739,19 @@
        (want ts "=" @ r
           (two? r ? [(rev acc) r])))
    ; dbuild folds (path value) pairs (path () plain) into 'dfield/'didx items, one nested
-   ; init per consecutive same-head run
-   (dbuild prs)
+   ; init per consecutive same-head run. tb counts the pairs each head opens: a head named once
+   ; (a range designator's every index) has a window of one, without span's walk
+   (dbuild prs) (dbuild1 (foldl (t \ pv \ two? <pv ? (pin t <<pv (peep t <<pv 0 + 1)) t) {} prs) prs)
+   (dbuild1 tb prs)
     (atom? prs ? ()
        (: pv <prs path <pv v <>pv
-          (atom? path ? (v . dbuild >prs)
+          (atom? path ? (v . dbuild1 tb >prs)
              (: h <path dh (<h = 'f ? 'dfield 'didx)
                 (hd? p) (two? <p && <<p = h)
                 ; the window: through the last pair headed h before a plain item, whose
                 ; place the merged member takes, so a plain item after it goes on from there
                 (span l i last) (atom? l || atom? <<l ? last (span >l (i + 1) (hd? <l ? i last)))
-                n (span >prs 1 0 + 1)
+                n (tb h = 1 ? 1 (span >prs 1 0 + 1))
                 win (take n prs)
                 gr (map (p \ [><p <>p]) (filter hd? win))
                 ; a whole value for the head overrides all the run laid before it (6.7.9p19)
@@ -1765,7 +1767,7 @@
                 ; gen folds into whatever the member holds by then, a whole value here or one laid earlier
                 parts ((lf ? >subs subs) + tail)
                 nodes ((lf ? [[dh <>h <>(<subs)]] ()) + (two? parts ? [[dh <>h ['init ('(merge) . dbuild parts)]]] ()))
-                (dbuild (filter (p \ !(hd? p)) win) + nodes + dbuild (drop #tail rest))))))
+                (dbuild1 tb (filter (p \ !(hd? p)) win) + nodes + dbuild1 tb (drop #tail rest))))))
    ; -> (((path value)..) rest) | (): a range designator is one item per index, taken alone
    ; and on an array only, as gcc does, capped at 64k items so a runaway bound refuses
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)

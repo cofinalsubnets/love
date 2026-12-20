@@ -331,6 +331,13 @@ timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
 rb=$?
 [ $rb -eq 124 ] && fail "a bare __attribute at the end of input hung the parser"
 [ $rb -ne 0 ] && grep -q 'parse error' "$ho/.bat.log" || fail "a bare __attribute at the end of input was not refused as a parse error (exit $rb)"
+# a 64k range designator is one parse walk, not one per index: about a second, not minutes
+printf 'int arr[70000] = { [0 ... 65535] = 7 };\nint main(void) { return arr[65535] + arr[65536]; }\n' > "$ho/.rng.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.rng" "$ho/.rng.c" > "$ho/.rng.log" 2>&1
+rr=$?
+[ $rr -eq 124 ] && fail "a [0 ... 65535] range designator took past a minute to compile"
+[ $rr -eq 0 ] || { cat "$ho/.rng.log" >&2; fail "a [0 ... 65535] range designator did not compile (exit $rr)"; }
+"$ho/.rng"; [ $? -eq 7 ] || fail "a [0 ... 65535] range designator laid the wrong values"
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"
