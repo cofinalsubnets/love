@@ -114,7 +114,16 @@
      ["" ["src/apps/uu.l" "test/proof/uu/*" "src/boot/prel.l" "src/tools/spec2uu.l" "test/spec.l"] ["test_uuproof"] ""]
      ["" ["src/apps/hearts/*" "test/gate/hearts-objtool.sh"] ["test_hearts" "test_hearts_boot" "test_hearts_objtool" "test_hearts_x64"] ""]
      ["" ["src/inle/a64/*" "src/inle/mkboot.l" "src/tools/kflat.l"] ["test_kernel_rpi3"] ""]
-     ["" ["src/inle/x64/vmx.c" "test/kernel/vmx.l"] ["test_kernel_vmx"] ", which boots on a `vt-x` host"]]
+     ["" ["src/inle/x64/vmx.c" "test/kernel/vmx.l"] ["test_kernel_vmx"] ", which boots on a `vt-x` host"]
+     ["the kernel's own code, `src/inle/k*` `src/inle/{sys,blk,hda,efi}.c` `src/inle/{uproc,upage}.h` `src/inle/tasks.l`, `src/inle/{x64,a64,rv64,wasm}/*`"
+      ["src/inle/k*" "src/inle/sys.c" "src/inle/blk.c" "src/inle/hda.c" "src/inle/efi.c" "src/inle/uproc.h" "src/inle/upage.h" "src/inle/tasks.l"
+       "src/inle/x64/*" "src/inle/a64/*" "src/inle/rv64/*" "src/inle/wasm/*"] ["test_inle" "test_kernel_rpi3"] ""]
+     ["a process's calls into inle, `src/inle/{sys.c,uproc.h,upage.h,kface.h}`, `src/inle/{x64,a64,rv64}/proc.c`, `test/kernel/c/*` and the uproc roster"
+      ["src/inle/sys.c" "src/inle/uproc.h" "src/inle/upage.h" "src/inle/kface.h" "src/inle/x64/proc.c" "src/inle/a64/proc.c" "src/inle/rv64/proc.c"
+       "test/kernel/c/*" "test/kernel/uproc-lane.l" "test/kernel/uproc.l" "test/kernel/proc.l" "test/kernel/spawn.l" "test/kernel/seat.l"]
+      ["test_kernel_uproc" "test_kernel_uproc_a64" "test_kernel_uproc_rv64"] ""]
+     ["" ["src/audio/horn.c" "src/inle/mps2/*" "src/inle/playdate/*" "src/inle/teensy41/*" "src/inle/virt/*" "src/inle/arm/*"] ["test_boards"]
+      ", whose mps2 and playdate links carry horn.c's seat path"]]
    lanes-heavy ["test_slow" "test_extra" "test_inle" "test_kernel_%" "test_gcstress" "test_gcstress_bake" "test_gcstress_full" "test_boards"
                 "test_hearts" "test_hearts_boot" "test_hearts_x64" "moon-flex" "moon-bison"]
    lanes-cost {"test" 195 "test_uuproof" 155 "test_core" 409 "test_hostnif" 380 "test_ccwarn" 165 "test_fixpoint" 266 "test_bakerep" 730 "test_glaze2_bake" 824 "test_libc" 190 "test_abi" 76 "test_abi_i386" 124 "test_abi_a64" 70 "test_abi_rv64" 70
