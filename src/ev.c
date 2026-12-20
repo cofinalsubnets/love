@@ -782,9 +782,12 @@ lvm(lvm_calloutresume) { love_musttail return Answer(putcharm((intptr_t) callout
 // and [tapo n 0] over [a1..an f ret], its tail once the native has dropped its frame; one argument
 // rides [ap resumen] and [tap 0]
 #define callout_n(n) {.ap = lvm_apo}, {.x = putcharm(n)}, {.ap = lvm_resumen}, {.ap = lvm_tapo}, {.x = putcharm(n)}, {.x = putcharm(0)}
-union u const callout_fair[] = { {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek},
- {.ap = lvm_ap}, {.ap = lvm_resumen}, {.x = putcharm(0)}, {.ap = lvm_tap}, {.x = putcharm(0)}, {.x = putcharm(0)},
- callout_n(2), callout_n(3), callout_n(4), callout_n(5), callout_n(6), callout_n(7), callout_n(8) };
+// ..and a last word a native holds its return cell's against, to return into a native itself:
+// resumen, and in the twin LOVE_G2_COLLECT=1 picks 0, every return the interpreter's
+#define callout_rows {lvm_fair}, {.ap = lvm_resume}, {.ap = lvm_fairk}, {.ap = lvm_resumek}, \
+ {.ap = lvm_ap}, {.ap = lvm_resumen}, {.x = putcharm(0)}, {.ap = lvm_tap}, {.x = putcharm(0)}, {.x = putcharm(0)}, \
+ callout_n(2), callout_n(3), callout_n(4), callout_n(5), callout_n(6), callout_n(7), callout_n(8)
+union u const callout_fair[] = { callout_rows, {.ap = lvm_resumen} }, callout_fairc[] = { callout_rows, {.x = 0} };
 static lvm(lvm_fair) {
  Have(getcharm(Sp[0]));                                 // x: the words a resume needs, 0 but for a park
  Ip += 1;                                               // a yield resumes at lvm_resume, back into the blob

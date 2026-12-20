@@ -174,7 +174,7 @@
        kws '(auto break case char const continue default do double else enum
              extern float for goto if inline int long register restrict return
              short signed sizeof static struct switch typedef union unsigned
-             void volatile while _Bool _Complex __int128 _Float16)
+             void volatile while _Bool _Complex __int128 _Float16 __bf16)
        p3 '("<<=" ">>=" "...")
        p2 '("==" "!=" "<=" ">=" "&&" "||" "<<" ">>" "+=" "-=" "*=" "/=" "%="
             "&=" "|=" "^=" "->" "++" "--" "##")
