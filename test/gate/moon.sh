@@ -338,6 +338,13 @@ rr=$?
 [ $rr -eq 124 ] && fail "a [0 ... 65535] range designator took past a minute to compile"
 [ $rr -eq 0 ] || { cat "$ho/.rng.log" >&2; fail "a [0 ... 65535] range designator did not compile (exit $rr)"; }
 "$ho/.rng"; [ $? -eq 7 ] || fail "a [0 ... 65535] range designator laid the wrong values"
+# a local's 8k-item initializer finds its zero registers by one index, not a walk per store
+printf 'static int __attribute__((noinline)) sum(int *b) { int s = 0; for (int i = 0; i < 9000; i++) s += b[i]; return s; }\nint main(void) { int b[9000] = { [0 ... 8191] = 1, [8192] = 0, [8193] = 5 }; return sum(b) - 8190; }\n' > "$ho/.lin.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.lin" "$ho/.lin.c" > "$ho/.lin.log" 2>&1
+rl=$?
+[ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
+[ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
+"$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"

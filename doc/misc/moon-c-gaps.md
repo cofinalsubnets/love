@@ -142,11 +142,9 @@ selected.
 
 ## a slow compile
 
-A local aggregate's initializer grows past linear in its items: `int b[70000]` inside a function
-with 1024 items took 0.9 s at `-O0` on x64, 2048 items 3.4 s, and `[0 ... 8191]` 74 s, plain or
-designated alike. The same 2048 values as `b[i] = 7;` statements took 1.0 s; a global of 64k
-items takes about a second. Not parse and not lofill's appends; what lowers and lays its stores
-is the suspect.
+A struct copy lays a load and a store a word, straight-line: `struct big b = z;` over a
+280,000-byte struct is 70,000 instructions and about 6 s at `-O0` on x64, linear in the size,
+where gcc calls `memcpy`. The zeroing (`lozero`) loops past 16 words; a copy has no such loop.
 
 ---
 
