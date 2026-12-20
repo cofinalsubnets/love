@@ -238,8 +238,8 @@ static struct g *scr_charms(struct g *g, intptr_t const *v, int n) {
   l = word(ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm(v[i]), l));
  return g->sp[0] = l, g; }
 
-// inle's kernel holds its own paper (kwords.c), asked through its syscall door (sys.c)
-#define scr_kern (__love_osv == -1)
+// inle's paper (kwords.c), asked through its syscall door (sys.c) by the kernel and a process alike
+#define scr_kern (__love_osv < 0)
 static long scr_k(long n, long a, long b, long c, long d) { return __love_call(n, a, b, c, d, 0, 0); }
 
 love_noinline static struct g *scr_paper(struct g *g) {
