@@ -15,7 +15,11 @@
  * `sigs` sends each child a signal: a read it breaks off goes on under SA_RESTART and fails
  * with EINTR without, one sent while blocked runs when unblocked, an ignored one stays so past
  * an exec (`sigx`), a child that makes no call takes it at a tick; the parent learns of an end
- * from a signalfd */
+ * from a signalfd;
+ * `jc` stops a child and lets it go, wait4 and a signalfd telling each; a group in the background
+ * that reads its terminal stops, as one that sets its front does, and with the signal ignored the
+ * read fails and the set goes on; `jt`, on a pty of its own, hears ^C, a new size and the master's
+ * close as signals */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +44,14 @@ static char *volatile sig_page, *sig_alt;
 static volatile int sig_hits, sig_onalt;
 static volatile int hits;
 static void on_usr(int s) { (void) s, hits++; }
+static volatile int jt;
+static void on_jt(int s) {
+  if (s == SIGHUP) _exit(70);
+  jt |= s == SIGINT ? 1 : s == SIGWINCH ? 2 : 0; }
+#ifndef WCONTINUED
+#define WCONTINUED 8
+#define WIFCONTINUED(s) ((s) == 0xffff)
+#endif
 
 static void on_segv(int s, siginfo_t *si, void *uc) {
   char here;
@@ -195,6 +207,7 @@ int main(int argc, char **argv) {
     int gone = waitpid(-k1, &st, WNOHANG) < 0 && errno == ECHILD;
     pid_t s = fork();
     if (!s) {
+      signal(SIGTTOU, SIG_IGN);                  // as a shell does, to set the front from behind
       if (setsid() != getpid() || getsid(0) != getpid() || open("/dev/tty", O_RDWR) >= 0) return 1;
       if (ioctl(0, TIOCSCTTY, 1) || tcgetpgrp(0) != getpid()) return 2;
       pid_t g = fork();
@@ -208,6 +221,74 @@ int main(int argc, char **argv) {
     printf("pg: lead %d nosid %d grp %d other %d sent %d reaped %d gone %d session %d\n",
            lead, nosid, grp, other, sent, reaped, gone, WEXITSTATUS(st));
     return 0; }
+  if (argc == 2 && !strcmp(argv[1], "jc")) {
+    int go[2], st = 0;
+    char x;
+    sigset_t ch;
+    sigemptyset(&ch), sigaddset(&ch, SIGCHLD);
+    if (pipe(go) || sigprocmask(SIG_BLOCK, &ch, NULL)) return 1;
+    int sfd = signalfd(-1, &ch, 0);
+    pid_t c = fork();
+    if (!c) {                                    // a spinner, its SIGCONT handler counting
+      struct sigaction a;
+      memset(&a, 0, sizeof a), a.sa_handler = on_usr, sigaction(SIGCONT, &a, NULL);
+      write(go[1], "r", 1);
+      while (!hits) {}
+      return read(go[0], &x, 1), 60; }           // past the parent's look at it
+    if (sfd < 0 || c < 0 || read(go[0], &x, 1) != 1) return 2;
+    struct signalfd_siginfo si;
+    kill(c, SIGTSTP);
+    int stop = waitpid(c, &st, WUNTRACED) == c && WIFSTOPPED(st) && WSTOPSIG(st) == SIGTSTP;
+    int told = read(sfd, &si, sizeof si) == sizeof si && si.ssi_code == CLD_STOPPED
+               && si.ssi_status == SIGTSTP && si.ssi_pid == (uint32_t) c;
+    int once = waitpid(c, &st, WUNTRACED | WNOHANG) == 0;
+    kill(c, SIGCONT);
+    int cont = waitpid(c, &st, WCONTINUED) == c && WIFCONTINUED(st);
+    write(go[1], "g", 1);
+    int ran = waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 60;
+    pid_t s = fork();
+    if (!s) {                                    // a session of its own on fd 0's terminal
+      int r = 0;
+      if (setsid() != getpid() || ioctl(0, TIOCSCTTY, 1)) return 1;
+      pid_t b = fork();
+      if (!b) return setpgid(0, 0), read(0, &x, 1), 1;   // a background read
+      setpgid(b, b);
+      r |= (waitpid(b, &st, WUNTRACED) == b && WIFSTOPPED(st) && WSTOPSIG(st) == SIGTTIN) << 0;
+      kill(b, SIGKILL);
+      r |= (waitpid(b, &st, 0) == b && WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL) << 1;
+      pid_t o = fork();
+      if (!o) return setpgid(0, 0), tcsetpgrp(0, getpgrp()) ? 1 : (read(go[0], &x, 1), 0);   // a background set
+      setpgid(o, o);
+      r |= (waitpid(o, &st, WUNTRACED) == o && WIFSTOPPED(st) && WSTOPSIG(st) == SIGTTOU) << 2;
+      tcsetpgrp(0, o), kill(o, SIGCONT);       // in front, its set goes through
+      r |= (waitpid(o, &st, WCONTINUED) == o && WIFCONTINUED(st)) << 3;
+      write(go[1], "g", 1);
+      r |= (waitpid(o, &st, 0) == o && WIFEXITED(st) && !WEXITSTATUS(st)) << 4;
+      signal(SIGTTIN, SIG_IGN), signal(SIGTTOU, SIG_IGN);
+      r |= (read(0, &x, 1) < 0 && errno == EIO) << 5;
+      r |= !tcsetpgrp(0, getpgrp()) << 6;
+      return r == 127 ? 9 : 10 + r; }
+    if (s < 0 || waitpid(s, &st, 0) != s) return 3;
+    printf("jc: stop %d told %d once %d cont %d ran %d bg %d\n", stop, told, once, cont, ran,
+           WIFEXITED(st) ? WEXITSTATUS(st) : 100 + WTERMSIG(st));
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "jt")) {
+    struct sigaction a;
+    memset(&a, 0, sizeof a), a.sa_handler = on_jt;
+    sigaction(SIGINT, &a, NULL), sigaction(SIGWINCH, &a, NULL), sigaction(SIGHUP, &a, NULL);
+    setsid();                                    // the kernel's own start leads one already
+    if (getsid(0) != getpid() || ioctl(0, TIOCSCTTY, 0) || tcgetpgrp(0) != getpid()) return 1;
+    char y, t[64];
+    write(1, "r", 1);
+    while (jt != 3) read(0, &y, 1);              // each signal breaks the read off
+    struct winsize ws;
+    ioctl(0, TIOCGWINSZ, &ws);
+    int f = open("/tmp/jt.out", O_WRONLY | O_CREAT | O_TRUNC, 0644),
+        n = snprintf(t, sizeof t, "jt: int 1 winch 1 size %d %d\n", ws.ws_row, ws.ws_col);
+    if (f < 0 || write(f, t, (size_t) n) != n) return 2;
+    close(f), write(1, "d", 1);
+    for (;;) read(0, &y, 1);                     // till the hangup ends it
+  }
   char const *h = getenv("HELLO");
   printf("hello from C:");
   for (int i = 1; i < argc; i++) printf(" %s", argv[i]);

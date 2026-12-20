@@ -401,7 +401,8 @@ static uint64_t k_usigdue(struct k_uctx *c) {
   return g->pend & ~g->blocked; }
 
 // the lowest due, taken, its siginfo in si -> it, for its handler; one whose action is the
-// default ends the process here, as its kill would; 0 none
+// default ends the process here as its kill would, or a stop holds it till a SIGCONT and the
+// next is taken after; 0 none
 static int k_usignext(struct k_uctx *c, struct k_usinfo *si) {
   uint64_t w = k_usigdue(c);
   if (!w) return 0;
@@ -414,7 +415,9 @@ static int k_usignext(struct k_uctx *c, struct k_usinfo *si) {
   memcpy(si->rest, &g->st[s], 4);                                           // si_status
   if (!g->h[s]) {
     k_proc_call(c->pid, NR_kill, c->pid, s, 0, 0, 0, 0);
-    k_uend(c); }
+    if (!k_sig_stop(s)) k_uend(c);
+    if (k_proc_held(c->pid)) k_uyield(c, 1);
+    return k_usignext(c, si); }
   return s; }
 
 // sys.c's doors: sig offered to m's process, kept while blocked or for a handler; the lowest
@@ -422,6 +425,7 @@ static int k_usignext(struct k_uctx *c, struct k_usinfo *si) {
 int k_proc_sig(void *m, int sig, int from, int code, int st) {
   struct k_usigs *g = k_usg(m);
   if (!g || sig < 1 || sig > k_nsig) return 0;
+  if (sig == SIGCHLD && code >= 5 && g->fl[sig] & SA_NOCLDSTOP) return 2;   // a stop's news unasked
   bool blk = g->blocked >> (sig - 1) & 1;
   if (!blk && g->h[sig] <= 1) return g->h[sig] ? 2 : 0;
   g->pend |= 1ull << (sig - 1), g->from[sig] = from, g->code[sig] = code, g->st[sig] = st;
@@ -436,6 +440,11 @@ int k_proc_sigtake(void *m, uint64_t mask, int *from, int *code, int *st) {
   g->pend &= ~(1ull << (s - 1));
   *from = g->from[s], *code = g->code[s], *st = g->st[s];
   return s; }
+
+// ..whether sig is blocked or ignored, as a background read or write asks
+bool k_proc_sigquiet(void *m, int sig) {
+  struct k_usigs *g = k_usg(m);
+  return g && sig >= 1 && sig <= k_nsig && (g->h[sig] == 1 || g->blocked >> (sig - 1) & 1); }
 
 uint64_t k_proc_sigpend(void *m) {
   struct k_usigs const *g = ((struct k_uctx*) m)->sg;
@@ -471,6 +480,7 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
     if (k_usigdue(c)) {
       if (n == NR_ppoll) r = -EINTR;
       break; } }
+  if (k_proc_held(c->pid)) k_uyield(c, 1);                 // stopped by its own call
   if (k_proc_call(c->pid, NR_getpid, 0, 0, 0, 0, 0, 0) < 0 || (n == NR_execve && !r)) k_uend(c);
   return r; }
 
