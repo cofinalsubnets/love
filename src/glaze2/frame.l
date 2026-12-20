@@ -391,8 +391,8 @@
      ; frame's own closure, by the cell the collector keeps in the frame, with no peer on the ring
      ; and none parked, the words move up into the arguments' own slots and the body runs again.
      ; else the row, whose apply counts the turn and yields
-     ; no peer: the run ring alone and no one parked, g's words 3 and 4 (love.h asserts both)
-     (peer r q Lo) [['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld r G (4 * W)] ['cmp r 0] ['br 'ne Lo]]
+     ; no peer: GfAsk clear, bit 0 of the flags word right before reach (love.h asserts it)
+     (peer r q Lo) [['ld r G (ro - W)] ['and r r 1] ['cmp r 0] ['br 'ne Lo]]
      (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
        ([['ld f S (W * (F + a - 1))] ['ld c S W]] + (n = 1 ? () [['add f f (2 * W)]]) + [['cmp f c] ['br 'ne Lo]
           ] + peer r q Lo

@@ -1342,10 +1342,16 @@ static love_inline union u *parked_find(struct g *g, intptr_t pid, union u **pre
 
 // called with g packed: gen_wb reads g->hp, and the live Hp runs ahead of the last Pack
 static love_inline void parked_drop(struct g *g, union u *prev, union u *n) {
- if (prev == n) return (void) (g->parked = NULL);   // it was the whole ring
+ if (prev == n) return (void) (g->parked = NULL, ask_set(g));   // it was the whole ring
  prev->m = n->m;
  gen_wb(g, (word) prev, (word) prev->m);
  if (g->parked == n) g->parked = prev; }
+
+// off the run ring after prev, called with g packed as gen_wb wants
+static love_inline void run_unlink(struct g *g, union u *prev, union u *n) {
+ prev->m = n->m;
+ gen_wb(g, (word) prev, (word) prev->m);
+ ask_set(g); }
 
 // onto the run ring behind tail, answering the new tail so a many-task wake walks once.
 // wait_fd cleared: nothing on the run ring is fd-parked
@@ -1355,6 +1361,7 @@ static love_inline union u *run_splice_at(struct g *g, union u *tail, union u *n
  gen_wb(g, (word) n, (word) n[0].m);
  tail->m = n;
  gen_wb(g, (word) tail, (word) tail->m);
+ g->flags |= GfAsk;
  return n; }
 
 // a held task (pause) keeps its deadline negated: never due, and back whole at resume
@@ -1512,7 +1519,7 @@ static love_noinline union u *yield_sw_wait(struct g *g, uintptr_t my_wake, int 
 
 lvm(lvm_yield_sw) {
  // mono needs both rings empty: it waits on its own fd only
- if (!peers(g)) love_musttail return Ap(lvm_yield_sw_mono, g);
+ if (!(g->flags & GfAsk)) love_musttail return Ap(lvm_yield_sw_mono, g);
  // its node cannot say so yet: the exit's snapshot is written at the foot of this op
  int me_live = Ip->ap != lvm_task_exit;
  uintptr_t my_wake = g->next_wake_at;
@@ -1592,6 +1599,7 @@ lvm(lvm_yield_sw) {
  union u *me = g->tasks;
  g->tasks = next;
  me->m = me;   // the spent node links nowhere: a remembered one would hold every later node
+ ask_set(g);
  Sp = memmove(topof(g) - restore_h, next_stack, restore_h * sizeof(word));
  tagthread(next, 8);   // the running node keeps its header: its stack lives on the stack now
  Ip = next[1].m;
@@ -1645,6 +1653,7 @@ lvm(lvm_twirl) {
  N[8].x = x;
  N[9].x = fn;
  g->tasks->m = tagthread(N, 10);
+ g->flags |= GfAsk;
  Pack(g);   // young reads g->hp
  gen_wb(g, (word) g->tasks, (word) g->tasks->m);
  love_musttail return Nextp(1, 1); }
@@ -1658,9 +1667,8 @@ lvm(lvm_wait) {
    ret = node[8].x;                    // dormant: the stack is [retval]
    union u *prev = node;
    while (prev->m != node) prev = prev->m;
-   prev->m = node->m;
    Pack(g);   // young reads g->hp
-   gen_wb(g, (word) prev, (word) prev->m);
+   run_unlink(g, prev, node);
    break; }
   if (held(node)) break;   // held: the catcher hears now, and the zero point
    // still running: yield without advancing Ip, Sp[0] the peer; a stale fd would gate the park
@@ -1697,9 +1705,8 @@ lvm(lvm_scoop) {
   struct chain *p = (struct chain*) Hp;
   Hp += Width(struct chain);
   ini_chain(p, pid, ret);
-  prev->m = node->m;
   Pack(g);   // young reads g->hp
-  gen_wb(g, (word) prev, (word) prev->m);
+  run_unlink(g, prev, node);
   Sp[0] = (word) p, Ip += 1;
   love_musttail return Continue(); }
  Sp[0] = ZeroPoint, Ip += 1;
@@ -1711,9 +1718,8 @@ lvm(lvm_hush) {
  union u *prev = g->tasks;
  for (union u *node = prev->m; node != g->tasks; prev = node, node = node->m)
   if (getcharm(node[2].x) == target) {
-   prev->m = node->m;
    Pack(g);   // young reads g->hp
-   gen_wb(g, (word) prev, (word) prev->m);
+   run_unlink(g, prev, node);
    Sp[0] = putcharm(1), Ip += 1;
    love_musttail return Continue(); }
  // the parked ring too: a task blocked on a quiet fd is the one most wanted stopped
