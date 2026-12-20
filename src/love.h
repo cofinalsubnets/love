@@ -561,7 +561,8 @@ extern uintptr_t const rootfs_len;
 
 uint64_t love_clock(void);   // epoch ms, the scale of (clock t) and every mtime
 int64_t nclock(void); // ns; the null seat degrades to ms
-// the kernel underneath (moonlibc's os.c): 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, <0 inle
+// the kernel underneath (moonlibc's os.c): 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 5 dragonfly,
+// -1 inle's own, -2 a process on inle
 extern long __love_osv;
 long __love_call(long n, long a, long b, long c, long d, long e, long f);   // ..and its syscall door
 void love_sleep(uintptr_t ticks); // at most ticks (0 forever), no input wakeup; default no-op

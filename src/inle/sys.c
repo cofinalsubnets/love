@@ -1,4 +1,4 @@
-// src/inle/sys.c -- inle's syscall door: moonlibc's __love_call lands here when __love_osv < 0
+// src/inle/sys.c -- inle's syscall door: moonlibc's __love_call lands here when __love_osv is -1
 // (set at kmain). the numbers are linux's per arch (impl.h's NR_*); an unmapped one is -ENOSYS
 #include "../apps/moon/lib/moonlibc/impl.h"
 #include <stdint.h>

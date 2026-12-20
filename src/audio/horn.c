@@ -385,7 +385,7 @@ static uintptr_t dev_lag(int fd, int dir, uintptr_t fb) { return 0; }
 #if love_horn_seat
 #define horn_at_seat 1
 #else
-#define horn_at_seat (__love_osv < 0)
+#define horn_at_seat (__love_osv == -1)
 #endif
 // the card: a board's own, else inle's through its syscall door (sys.c)
 #if love_horn_seat

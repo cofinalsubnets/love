@@ -21,7 +21,6 @@
 #include <stdnoreturn.h>
 #include <signal.h>
 #include <sys/wait.h>
-#include <sys/utsname.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 
@@ -51,23 +50,13 @@ static struct g *stdin_take(struct g *g) {
  g->hook[hook_inport] = g->sp[0], g->sp++;
  return g; }
 
-// a process on inle speaks linux's calls, and only its uname names the kernel under it
-static bool on_inle(void) {
-#if defined(__moonlibc__)
- struct utsname u;
- return !uname(&u) && !strcmp(u.sysname, "Inle");
-#else
- return false;
-#endif
-}
-
-// ..and forks where the kernel copies its machine: x64's, a64's and rv64's. on wasm a shell's
-// own stage is a task in its heap
+// a process on inle (osv -2) forks where the kernel copies its machine: x64's, a64's and
+// rv64's. on wasm a shell's own stage is a task in its heap
 static bool inle_tasks(void) {
 #if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
  return false;
 #else
- return on_inle();
+ return __love_osv == -2;
 #endif
 }
 
@@ -76,7 +65,7 @@ static bool inle_tasks(void) {
 static intptr_t task_pid(struct g *g) {
  union u *t = core_of(g)->tasks;
  return t && (t[2].x & 1) ? getcharm(t[2].x) : 0; }
-static bool tasks_procs(void) { return __love_osv < 0 || inle_tasks(); }
+static bool tasks_procs(void) { return __love_osv == -1 || inle_tasks(); }
 
 // a task with a pid quits as _exit; the rest is the process's end, which inle's kernel takes
 // as its reset
@@ -286,7 +275,7 @@ static lvm(lvm_getpgrp) {
 // the kernel's main task reads 0
 static lvm(lvm_getpid) {
  intptr_t p = task_pid(g);
- love_musttail return Answer(putcharm(__love_osv < 0 || (p && inle_tasks()) ? p : getpid())); }
+ love_musttail return Answer(putcharm(__love_osv == -1 || (p && inle_tasks()) ? p : getpid())); }
 
 static union u const
   nif_hark[] = {{lvm_hark}, {lvm_harkdrain}, {lvm_ret0}},
@@ -324,7 +313,7 @@ static LvText(cli_run, "((cite 'cli 'cli-line) cmdline 0)");
 // the session tail of both the egg boot and the image wake, love0's too; the rest is post.l's cli-line
 static struct g *run_program(struct g *g, bool replp) {
   if (replp) (void) raw_mode(1);
-  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(push(g, 1, word(&forks_on)));
+  if (__love_osv == -2 && !inle_tasks()) g = evals_(push(g, 1, word(&forks_on)));
   g = love_open(g);
   char const *ng = getenv("LOVE_NO_GLAZE");
   if (ng && *ng) g = evals_(push(g, 1, word(&glaze_off)));
@@ -706,7 +695,7 @@ int main(int argc, char const **argv) {
       char const *osn =
 #if defined(__moonlibc__)
         __love_osv  < 0 ? "inle" :
-        __love_osv == 1 ? (on_inle() ? "inle" : "linux") : __love_osv == 2 ? "freebsd" : __love_osv == 3 ? "netbsd"
+        __love_osv == 1 ? "linux" : __love_osv == 2 ? "freebsd" : __love_osv == 3 ? "netbsd"
         : __love_osv == 5 ? "dragonfly" : 0;
 #elif defined(__linux__)
         "linux";

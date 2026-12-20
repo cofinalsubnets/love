@@ -321,7 +321,7 @@ struct tree *tree_carried(void) {
 // -1 not the tree's (the OS answers), -2 absent under /love, -3 a directory, else the entry.
 // c takes the canonical path ("love/.."), cap 256; absolute only, the cwd is never under /love
 intptr_t lovefs_at(char const *p, char *c, uintptr_t *cn) {
- if (__love_osv < 0 || !p || p[0] != '/' || !srctree_len) return -1;
+ if (__love_osv == -1 || !p || p[0] != '/' || !srctree_len) return -1;
  intptr_t n = path_canon(c, 0, p, strlen(p), 256);
  if (n < 4 || memcmp(c, "love", 4) || (n > 4 && c[4] != '/')) return -1;
  struct vfs *v = lovefs_vfs();

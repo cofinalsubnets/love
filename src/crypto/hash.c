@@ -187,7 +187,8 @@ static love_noinline void sha_blocks_ce(uint32_t h[8], const uint8_t *p, uintptr
   CE("str q0, [%2]") "str q1, [%2, #16]"
   : "+r"(p), "+r"(n) : "r"(h), "r"(k)
   : "v0", "v1", "v2", "v3", "v4", "v5", "v16", "v17", "v18", "v19", "v20", "memory", "cc"); }
-// id_aa64isar0_el1's sha2 field: inle reads its own, linux and freebsd trap the el0 read
+// id_aa64isar0_el1's sha2 field: inle reads its own and answers a process's, linux and freebsd
+// trap the el0 read
 static int sha_hw(void) {
  if (__love_osv != 1 && __love_osv != 2 && __love_osv >= 0) return 0;
  uint64_t r;

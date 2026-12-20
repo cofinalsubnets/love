@@ -87,7 +87,7 @@ void load_open(struct load *l) {
 uint64_t load_spare(struct load *l, int ncpu, uint64_t t, uint64_t at) {
  uint64_t idle, tot, self = load_self(), psi, spare = 1000;
  int ok = 1;
- if (!(__love_osv == 1 ? load_stat(l->fd, &idle, &tot) : load_cptime(&idle, &tot))) return (uint64_t) ncpu * 1000;
+ if (!(__love_osv == 1 ? load_stat(l->fd, &idle, &tot) : __love_osv >= 2 && load_cptime(&idle, &tot))) return (uint64_t) ncpu * 1000;
  psi = load_num(l->fp, "total=", 0, &ok);   // the first line is "some": its total, us of stall
  if (l->tot0 && tot > l->tot0 && t > at) {
   uint64_t win = (t - at) / 1000;              // us
