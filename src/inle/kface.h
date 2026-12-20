@@ -67,6 +67,7 @@ bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols),
     k_fd_resize(int fd, uintptr_t rows, uintptr_t cols);
+void k_con_sigs(void);                                        // the console's signal keys, sent at a pump
 long k_fd_fg(int fd, long set), k_fd_pfg(int fd, long set);   // the foreground: a task group's, a process group's
 // a terminal's session, the processes' (sys.c's): its id, 0 none; pg: its foreground is a process group
 struct k_tjob { int sid; bool pg; };

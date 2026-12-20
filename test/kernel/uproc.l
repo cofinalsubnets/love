@@ -7,8 +7,9 @@
 ; program on its PATH. a C fork's child runs on a copy of its parent, a mapping's pages shared
 ; till one side writes, a fault goes to its own handler and back, groups and sessions hold as
 ; posix's, a signal sent runs its handler wherever the process is, a stop holds it till a SIGCONT,
-; a pty's ^C, size and end reach the group in front, and an ELF whose offsets wrap past 2**64 is
-; refused. a seat with no /proc/initrd skips
+; a pty's ^C, size and end reach the group in front, as the console's keys do, lush stops,
+; resumes and ends a pipeline of processes, and an ELF whose offsets wrap past 2**64 is refused.
+; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
   (: o "/tmp/uproc.out"
@@ -70,11 +71,38 @@
                st (wait p)
                _ (close sp, close sl, close <>>fs)
                (st . (d = 100 ? (open "/tmp/jt.out" "r" @ q (slurp q @ t (close q, t))) "")))))
+     jk (onto (_ \ proc-main ["/tmp/c/hello" "jk"]))
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
      _ (open "/tmp/go" "w" @ q (close q))
      g (wait s)
+     ; lush as a process on a pty, the spinner gone, a pipeline of two in front: ^Z stops it,
+     ; bg and fg let it go, ^C ends it, $? says so -> (status . (each mark seen, 1 or 0 . its text))
+     jl (openpty 0 @ fs
+         (: m <fs sl <>fs w (worn ()) sp ((cite 'posix 'fdopen) ((cite 'posix 'dup) sl))
+            _ (wear [sp sp sp])
+            p (spawn ["proc" "lush"])
+            _ (wear w)
+            tr {}
+            (occ a s i c) (i + #s > #a ? c (occ a s (i + 1) (snip a i (i + #s) = s ? (c + 1) c)))
+            ; what the master wrote so far, read on till s is in it n times
+            (upto s n) (: (go a) (occ a s 0 0 >= n ? (pin tr 0 a, 1)
+                                    (see m @ k (k < 0 ? (pin tr 0 a, 0) (go (a + string k)))))
+                          (go (tr 0 || "")))
+            (type t) (say m t, flush m)
+            r1 (type "echo A\"\"B\r", upto "AB" 1)
+            r2 (type "/tmp/c/hello rcat | /tmp/c/hello cat\r", upto "rdy!" 1)
+            r3 (type "wv\r", upto "wv" 2)
+            r4 (put m 26, flush m, upto "stopped" 1)
+            r5 (type "bg\r", upto "running" 1)
+            r6 (type "fg\r", upto "go!" 2)
+            r7 (type "xy\r", upto "xy" 2)
+            r8 (put m 3, flush m, type "echo st$?\r", upto "st130" 1)
+            _ (type "exit\r")
+            st (wait p)
+            _ (close m, close sp, close sl, close <>>fs)
+            (st . ([r1 r2 r3 r4 r5 r6 r7 r8] . tr 0))))
      h0 (lush 0)
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
               (>a != "hello from C: one 7 in /tmp, HELLO=hi\n") ("by the kernel: wrote " + show >a)
@@ -98,6 +126,9 @@
               (>jc != "jc: stop 1 told 1 once 1 cont 1 ran 1 bg 9\n") ("stops: wrote " + show >jc)
               (<jt != 70) ("a pty's signals: status " + show <jt + ", not 70")
               (>jt != "jt: int 1 winch 1 size 30 100\n") ("a pty's signals: wrote " + show >jt)
+              (<jk != 0) ("the console's keys: status " + show <jk + ", not 0")
+              (>jk != "jk: int 1 quit 1 tstp 1 next y\n") ("the console's keys: wrote " + show >jk)
+              (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
               (<wp != 126) ("the program headers' offset wrapping: status " + show <wp + ", not 126")
               (t > 2000) ("beside the spinner, a rest of 30 ms took " + show t)

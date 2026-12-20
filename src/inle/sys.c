@@ -527,6 +527,7 @@ static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t
 // spawn, and the table move under it
 long k_proc_pump(void) {
   long r = 0;
+  k_con_sigs();
   for (int i = 0; i < k_procs_n; i++) {
     void *m = k_procs[i].m;
     if (!m) continue;
