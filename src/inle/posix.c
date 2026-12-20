@@ -1618,7 +1618,7 @@ static lvm(lvm_settty) {
  intptr_t fd  = tty_fd(g, Sp[0]),
           row = charmp(Sp[1]) ? getcharm(Sp[1]) : 0,
           col = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
- int rc = fd < 0 ? -EBADF : row < 1 || row > UINT16_MAX || col < 1 || col > UINT16_MAX ? -EINVAL
+ int rc = fd < 0 ? -EBADF : row < 0 || row > UINT16_MAX || col < 0 || col > UINT16_MAX ? -EINVAL
         : host_settty(fd, row, col);
  Sp[2] = rc ? love_err(g, -rc) : ZeroPoint;
  love_musttail return Nextp(1, 2); }

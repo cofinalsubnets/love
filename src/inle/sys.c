@@ -532,8 +532,7 @@ static long k_proc_fork(long pid) {
   return r ? k_proc_unkin(q, r) : k_pid_next++; }
 
 // the console and a pty keep only raw or cooked, their size and a pty its group, pid's own
-// standing for the shell's. the kernel reads no size off a console without pixels; a process
-// reads 24x80
+// standing for the shell's. a console without pixels is 0x0, as a serial line is
 static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
   int raw;
   uintptr_t rows, cols;
@@ -546,8 +545,6 @@ static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
    return 0; }
   long r = k_fd_term(kf, -1, &raw, &rows, &cols);
   if (r) return r;
-  if (!rows && pid == 1 && q == TIOCGWINSZ) return -ENOTTY;
-  if (!rows) rows = 24, cols = 80;
   switch (q) {
    case 21505: {                                     // TCGETS
     struct termios *t = arg;
