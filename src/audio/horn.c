@@ -19,6 +19,7 @@
 // the device is always stereo (mono doubled); capture keeps the device's count and width,
 // the top 16 bits mixed or doubled to the caller's
 #include "love.h"
+#include "../inle/kface.h"
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -384,7 +385,20 @@ static uintptr_t dev_lag(int fd, int dir, uintptr_t fb) { return 0; }
 #if love_horn_seat
 #define horn_at_seat 1
 #else
-#define horn_at_seat (__love_osv < 0)
+#define horn_at_seat (__love_osv == -1)
+#endif
+// the card: a board's own, else inle's through its syscall door (sys.c)
+#if love_horn_seat
+#define seat_open k_horn_open
+#define seat_write k_horn_write
+#define seat_lag k_horn_lag
+#define seat_close k_horn_close
+#else
+static int seat_open(int rate) { return (int) __love_call(NR_horn_open, rate, 0, 0, 0, 0, 0); }
+static intptr_t seat_write(unsigned char const *src, uintptr_t n) {
+ return __love_call(NR_horn_write, (long) src, (long) n, 0, 0, 0, 0); }
+static uintptr_t seat_lag(void) { return (uintptr_t) __love_call(NR_horn_lag, 0, 0, 0, 0, 0, 0); }
+static void seat_close(void) { __love_call(NR_horn_close, 0, 0, 0, 0, 0, 0); }
 #endif
 // a doorless build opens no fd and has no close
 #if horn_doorless
@@ -434,7 +448,7 @@ __attribute__((weak)) void love_horn_tap(unsigned char const *pcm, uintptr_t fra
 // a mono run is doubled through a stack frame; the answer is in the caller's bytes
 static intptr_t horn_put(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {
  return kind == horn_dev ? dev_land(fd, src, n) : kind == horn_sock ? sock_land(fd, src, n)
-      : k_horn_write(src, n); }
+      : seat_write(src, n); }
 love_noinline static intptr_t horn_mono(struct horn *h, int kind, int fd, unsigned char const *src, uintptr_t n) {
  unsigned char t[4096];
  if (n > sizeof t / 2) n = sizeof t / 2;
@@ -497,11 +511,6 @@ __attribute__((weak)) int k_horn_in_open(int rate, int chans) { (void) rate, (vo
 __attribute__((weak)) intptr_t k_horn_read(unsigned char *dst, uintptr_t n) { (void) dst, (void) n; return -1; }
 __attribute__((weak)) uintptr_t k_horn_in_lag(void) { return 0; }
 __attribute__((weak)) void k_horn_in_close(void) { }
-// and the card refuses where no kernel stands under the binary
-love_door(int, k_horn_open, (int rate), (rate)) { (void) rate; return -1; }
-love_door(intptr_t, k_horn_write, (unsigned char const *src, uintptr_t n), (src, n)) { (void) src, (void) n; return -1; }
-love_door(uintptr_t, k_horn_lag, (void), ()) { return 0; }
-love_doorv(k_horn_close, (void), ()) { }
 
 // the finalizer, inside GC: io_close runs only for the fd port, so this port shuts its own
 static void horn_fin(struct g *g, void *p) {
@@ -510,7 +519,7 @@ static void horn_fin(struct g *g, void *p) {
  intptr_t fd = getcharm(h->b.f.fd);
  if (kind == horn_dev && fd >= 0) dev_shut((int) fd);
  else if (kind == horn_sock && fd >= 0) sock_shut((int) fd);
- else if (kind == horn_seat) k_horn_close();
+ else if (kind == horn_seat) seat_close();
  else if (kind == horn_seat_in) k_horn_in_close();
  h->b.f.fd = putcharm(-1);
  h->kind = putcharm(horn_sink); }
@@ -534,7 +543,7 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
  int kind = horn_sink, fd = -1, dchans = dir ? (int) chans : 2, dwid = 2;
  if (horn_at_seat) {
   kind = dir ? horn_seat_in : horn_seat;
-  if ((dir ? k_horn_in_open((int) rate, (int) chans) : k_horn_open((int) rate)) < 0)
+  if ((dir ? k_horn_in_open((int) rate, (int) chans) : seat_open((int) rate)) < 0)
    return g->sp[1] = love_err(g, ENODEV), g->sp += 1, g;
   seat_take(g, kind); }
 #if !love_horn_seat
@@ -555,7 +564,7 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
 #endif
  uintptr_t const n = Width(struct horn);
  if (!ok(g = have(g, n + Width(struct tag) + Width(struct fz) + 1))) {
-  if (kind == horn_dev) dev_shut(fd); else if (kind == horn_sock) sock_shut(fd); else if (kind == horn_seat) k_horn_close();
+  if (kind == horn_dev) dev_shut(fd); else if (kind == horn_sock) sock_shut(fd); else if (kind == horn_seat) seat_close();
   else if (kind == horn_seat_in) k_horn_in_close();
   return g; }
  union u *k = bump(g, n + Width(struct tag));
@@ -604,7 +613,7 @@ static lvm(lvm_horn_lag) {
                               (uintptr_t) getcharm(h->dwid) * (uintptr_t) getcharm(h->dchans)); break;
   case horn_sock: lag = sock_lag((int) getcharm(h->b.f.fd), dir, dir ? fb : 4); break;
   case horn_seat_in: lag = k_horn_in_lag(); break;
-  default: lag = k_horn_lag(); }
+  default: lag = seat_lag(); }
  if (dir) lag += h->b.rbuf && !charmp(h->b.rbuf) ? (uintptr_t) (getcharm(h->b.rlen) - getcharm(h->b.rpos)) / fb : 0;
  else lag += io_wpending(g, (struct io*) h) / fb;
  love_musttail return Answer(putcharm((intptr_t) lag)); }
@@ -616,9 +625,3 @@ LvDef("horn", horn, 2, "horn");
 LvDef("horn-rate", horn_rate, 1, "horn");
 LvDef("horn-in", horn_in, 2, "horn");
 LvDef("horn-lag", horn_lag, 1, "horn");
-
-// the doors under a second name, for a wasm process's table (love.h)
-love_door_user(k_horn_open)
-love_door_user(k_horn_write)
-love_door_user(k_horn_lag)
-love_door_user(k_horn_close)

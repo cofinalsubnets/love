@@ -4,11 +4,6 @@
 #include "quay.h"
 #include "asmops.h"                    // the privileged instructions, both spellings
 #include <errno.h>      // the E numbers only: no errno variable down here
-// (getpid _): the main task reads 0
-love_klvm(lvm_getpid) {
-  Sp[0] = putcharm(k_cur_pid(g));
-  love_musttail return Next(1); }
-
 // the disks, fat.l's block door: virtio's over blk.c first, then nvme's (x64/nvme.c), then the
 // firmware's whole media (a guest of the firmware). DMA rides a love string's own bytes: nothing allocates between post
 // and completion, so the collector cannot move them. d is a disk's number, () the first
@@ -265,7 +260,7 @@ love_noinline static struct g *k_openpty(struct g *g) {
   int e = k_fd_pty(fds);
   if (e) return g->sp[0] = love_err(g, -e), g;
   if (!ok(g = have(g, 3 * Width(struct chain)))) {
-    for (int i = 0; i < 3; i++) love_fd_close(fds[i]);
+    for (int i = 0; i < 3; i++) k_row_close(fds[i]);
     return g; }
   word l = ZeroPoint;
   for (int i = 2; i >= 0; i--)
@@ -275,76 +270,60 @@ love_noinline static struct g *k_openpty(struct g *g) {
 static lvm(lvm_kopenpty) {
   LvmCall(g, k_openpty) }
 
-// the paper for a window of its own: held away from the console, which repaints when it comes
-// back; the keys as set-1 codes off the tap beside their text
-static struct g *k_charms(struct g *g, intptr_t const *v, int n) {
-  if (!ok(g = have(g, n * Width(struct chain)))) return g;
-  word l = ZeroPoint;
-  for (int i = n - 1; i >= 0; i--)
-    l = word(ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm(v[i]), l));
-  return g->sp[0] = l, g; }
-// (kpaper 1) holds it and arms the taps -> (w h), () with no paper; (kpaper 0) gives it back
-love_noinline static struct g *k_paper(struct g *g) {
-  if (!(charmp(g->sp[0]) && getcharm(g->sp[0]))) {
+// the paper for a window of its own, as screen.c asks it through sys.c: held away from the
+// console, which repaints when it comes back; the keys as set-1 codes off the tap beside their
+// text. (kpaper 1) holds it and arms the taps -> 1 with v its (w h), 0 with no paper; (kpaper 0)
+// gives it back
+long k_paper(int on, intptr_t v[2]) {
+  if (!on) {
     if (kkb.grab) kkb.grab = 0, k_hold_out(false);
     if (kkb.hold) kkb.hold = 0, k_scan_arm(0), fbwash();
-    return g->sp[0] = ZeroPoint, g; }
-  if (!kfb._ || !kcb) return g->sp[0] = ZeroPoint, g;
+    return 0; }
+  if (!kfb._ || !kcb) return 0;
   kkb.hold = 1, kkb.pqh = kkb.pqt = 0, k_scan_arm(1);
   kkb.sw = kfb.width, kkb.sh = kfb.height;
-  intptr_t const v[2] = { kfb.width, kfb.height };
-  return k_charms(g, v, 2); }
-// (kgrab 1) grabs the held paper's pointer, at its middle; (kgrab 0) lets it go; (kgrab (x y))
-// puts it there -> 1, 0 when the paper is not held
-love_klvm(lvm_kgrab) {
-  word const a = Sp[0];
-  if (!kkb.hold) love_musttail return Answer(putcharm(0));
-  if (chainp(a) && charmp(A(a)) && chainp(B(a)) && charmp(A(B(a))))
-    kkb.vx = k_aimed(0, (int32_t) getcharm(A(a)), kfb.width), kkb.vy = k_aimed(0, (int32_t) getcharm(A(B(a))), kfb.height);
+  v[0] = kfb.width, v[1] = kfb.height;
+  return 1; }
+// (kgrab 1) grabs the held paper's pointer, at its middle; (kgrab 0) lets it go; how 2 puts it
+// at (x y) -> 1, 0 when the paper is not held
+long k_grip(int how, intptr_t x, intptr_t y) {
+  if (!kkb.hold) return 0;
+  if (how == 2) kkb.vx = k_aimed(0, (int32_t) x, kfb.width), kkb.vy = k_aimed(0, (int32_t) y, kfb.height);
   else {
-    bool const on = charmp(a) && getcharm(a);
+    bool const on = how;
     if (on && !kkb.grab) kkb.vx = kfb.width / 2, kkb.vy = kfb.height / 2, kkb.lon = 0;
     if (on != kkb.grab) kkb.grab = on, k_hold_out(on); }
-  love_musttail return Answer(putcharm(1)); }
+  return 1; }
 // (kshow cask y0 y1): rows y0..y1 of a screen-sized paper (32-bit pixels, as paint.c lays them)
 // -> the rows shown; 0 when the paper is not held or no longer fits
-love_klvm(lvm_kshow) {
-  uintptr_t n = 0;
-  uint8_t const *s = cask_bytes(Sp[0], &n);
+long k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1) {
   uintptr_t const w = kfb.width, h = kfb.height;
-  intptr_t y0 = charmp(Sp[1]) ? getcharm(Sp[1]) : 0, y1 = charmp(Sp[2]) ? getcharm(Sp[2]) : 0;
   if (y0 < 0) y0 = 0;
   if (y1 > (intptr_t) h) y1 = (intptr_t) h;
-  if (!kkb.hold || !s || n != w * h * 4 || y1 <= y0) love_musttail return Answerp(2, putcharm(0));
+  if (!kkb.hold || !s || n != w * h * 4 || y1 <= y0) return 0;
   for (intptr_t y = y0; y < y1; y++) {
     volatile uint32_t *d = kfb._ + (uintptr_t) y * kfb.pitch;
     uint32_t const *r = (uint32_t const*) s + (uintptr_t) y * w;
     for (uintptr_t x = 0; x < w; x++) d[x] = r[x]; }
   k_fb_touch();
-  love_musttail return Answerp(2, putcharm(y1 - y0)); }
-// (kscan _) -- the held paper's next event: a key's set-1 code (bit 7 the break, 0x100 the
-// extended keys), (how b x y) for the pointer, (w h) when the paper changed size; () for none
-love_noinline static struct g *k_scanev(struct g *g) {
-  if (!kkb.hold) return g->sp[0] = ZeroPoint, g;
+  return y1 - y0; }
+// (kscan _) -- the held paper's next event into v, its count: 1 a key's set-1 code (bit 7 the
+// break, 0x100 the extended keys), 4 (how b x y) for the pointer, 2 (w h) when the paper
+// changed size; 0 for none
+long k_scan(intptr_t v[4]) {
+  if (!kkb.hold) return 0;
   k_kb_poll();
   if (kfb.width != kkb.sw || kfb.height != kkb.sh) {
     kkb.sw = kfb.width, kkb.sh = kfb.height;
-    intptr_t const v[2] = { kkb.sw, kkb.sh };
-    return k_charms(g, v, 2); }
+    v[0] = kkb.sw, v[1] = kkb.sh;
+    return 2; }
   if (kkb.pqh != kkb.pqt) {
     uint16_t const *p = kkb.pq[kkb.pqh];
-    intptr_t const v[4] = { p[0], p[1], p[2], p[3] };
+    v[0] = p[0], v[1] = p[1], v[2] = p[2], v[3] = p[3];
     kkb.pqh = (kkb.pqh + 1) & 15;
-    return k_charms(g, v, 4); }
+    return 4; }
   int const c = k_scan_pop();
-  return g->sp[0] = c < 0 ? ZeroPoint : putcharm(c), g; }
-love_klvm(lvm_kpaper) {
-  LvmCall(g, k_paper) }
-love_klvm(lvm_kscan) {
-  LvmCall(g, k_scanev) }
-
-love_klvm(lvm_tty) {
-  LvmCall(g, k_tty) }
+  return c < 0 ? 0 : (v[0] = c, 1); }
 
 static lvm(draw) {
  if (!kkb.hold) fbdraw();
@@ -352,14 +331,12 @@ static lvm(draw) {
  love_musttail return Next(1); }
 
 
-static lvm(key) {
- int b = kqpop();
- Sp[0] = putcharm(b < 0 ? 0 : b);
- love_musttail return Next(1); }
-
 // (ktext _): the console's next typed byte, 0 for none, as screen.c's answers a tty's
-love_klvm(lvm_ktext) {
- love_musttail return Ap(key, g); }
+long k_text(void) { int b = kqpop(); return b < 0 ? 0 : b; }
+
+static lvm(key) {
+ Sp[0] = putcharm(k_text());
+ love_musttail return Next(1); }
 
 // (color fg bg): xterm-256 indices, the attribute and every cell on screen; two in, one out
 static lvm(color) {
@@ -384,13 +361,6 @@ static lvm(kgpio_put) { Sp[1] = kgpio_op(2, Sp[0], charmp(Sp[1]) && getcharm(Sp[
 // (fault n): a CPU exception for arch.c's ap, n x64's vector numbers; what follows runs only on a miss
 static lvm(lvm_fault) {
   k_fault_trigger(getcharm(Sp[0]));
-  love_musttail return Next(1); }
-
-// (quit code): a task with a pid quits as _exit (io.c), the code what `wait` answers; else
-// the machine resets (test/kernel/kore0.l)
-love_klvm(lvm_exit) {
-  if (k_cur_pid(g)) love_musttail return Ap(lvm_task_quit, g);
-  k_reset();
   love_musttail return Next(1); }
 
 static union u

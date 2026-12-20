@@ -21,7 +21,6 @@
 #include <stdnoreturn.h>
 #include <signal.h>
 #include <sys/wait.h>
-#include <sys/utsname.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 
@@ -51,30 +50,27 @@ static struct g *stdin_take(struct g *g) {
  g->hook[hook_inport] = g->sp[0], g->sp++;
  return g; }
 
-// a process on inle speaks linux's calls, and only its uname names the kernel under it
-static bool on_inle(void) {
-#if defined(__moonlibc__)
- struct utsname u;
- return !uname(&u) && !strcmp(u.sysname, "Inle");
-#else
- return false;
-#endif
-}
-
-// ..and forks where the kernel copies its machine: x64's, a64's and rv64's. on wasm a shell's
-// own stage is a task in its heap
+// a process on inle (osv -2) forks where the kernel copies its machine: x64's, a64's and
+// rv64's. on wasm a shell's own stage is a task in its heap
 static bool inle_tasks(void) {
 #if defined(__x86_64__) || defined(__aarch64__) || defined(__riscv)
  return false;
 #else
- return on_inle();
+ return __love_osv == -2;
 #endif
 }
 
-// on inle without fork a twirled task is a process of the shell's
-love_doorlvm(lvm_exit) {
- union u *t = g->tasks;
- if (t && (t[2].x & 1) && getcharm(t[2].x) && inle_tasks()) love_musttail return Ap(lvm_task_quit, g);
+// the running task's pid, the run ring's head at node[2]; 0 for the main task. a real pid only
+// where tasks are processes: inle's kernel, and a process on inle without fork
+static intptr_t task_pid(struct g *g) {
+ union u *t = core_of(g)->tasks;
+ return t && (t[2].x & 1) ? getcharm(t[2].x) : 0; }
+static bool tasks_procs(void) { return __love_osv == -1 || inle_tasks(); }
+
+// a task with a pid quits as _exit; the rest is the process's end, which inle's kernel takes
+// as its reset
+static lvm(lvm_exit) {
+ if (task_pid(g) && tasks_procs()) love_musttail return Ap(lvm_task_quit, g);
  int rc = (int) getcharm(Sp[0]);
  prof_report(g);
  stdin_give(g), fin(g);                          // as main's end: the finalizers drain each port's residue
@@ -272,8 +268,14 @@ static lvm(lvm_getenv) {
  if (!v) { Sp[0] = ZeroPoint; love_musttail return Next(1); }
  LvmCallp(g, 1, strof, v) }
 
-love_doorlvm(lvm_getpid) {
-  love_musttail return Answer(putcharm(getpid())); }
+// (getpgrp _): our process group; inle's kernel leads its own, 1
+static lvm(lvm_getpgrp) {
+ love_musttail return Answer(putcharm(getpgrp())); }
+
+// the kernel's main task reads 0
+static lvm(lvm_getpid) {
+ intptr_t p = task_pid(g);
+ love_musttail return Answer(putcharm(__love_osv == -1 || (p && inle_tasks()) ? p : getpid())); }
 
 static union u const
   nif_hark[] = {{lvm_hark}, {lvm_harkdrain}, {lvm_ret0}},
@@ -285,6 +287,7 @@ LvDef("exec", exec, 1, NULL);
 LvDef("fexec", fexec, 2, "posix");
 LvDef("getenv", getenv, 1, NULL);
 LvDef("getpid", getpid, 1, NULL);
+LvDef("getpgrp", getpgrp, 1, NULL);
 
 static struct g *env_budget(struct g *g) {
   char const *b = getenv("LOVE_BUDGET_MB");
@@ -310,7 +313,7 @@ static LvText(cli_run, "((cite 'cli 'cli-line) cmdline 0)");
 // the session tail of both the egg boot and the image wake, love0's too; the rest is post.l's cli-line
 static struct g *run_program(struct g *g, bool replp) {
   if (replp) (void) raw_mode(1);
-  if (__love_osv > 0 && on_inle() && !inle_tasks()) g = evals_(push(g, 1, word(&forks_on)));
+  if (__love_osv == -2 && !inle_tasks()) g = evals_(push(g, 1, word(&forks_on)));
   g = love_open(g);
   char const *ng = getenv("LOVE_NO_GLAZE");
   if (ng && *ng) g = evals_(push(g, 1, word(&glaze_off)));
@@ -693,7 +696,7 @@ int main(int argc, char const **argv) {
       char const *osn =
 #if defined(__moonlibc__)
         __love_osv  < 0 ? "inle" :
-        __love_osv == 1 ? (on_inle() ? "inle" : "linux") : __love_osv == 2 ? "freebsd" : __love_osv == 3 ? "netbsd"
+        __love_osv == 1 ? "linux" : __love_osv == 2 ? "freebsd" : __love_osv == 3 ? "netbsd"
         : __love_osv == 5 ? "dragonfly" : 0;
 #elif defined(__linux__)
         "linux";
@@ -722,7 +725,3 @@ int main(int argc, char const **argv) {
   stdin_give(g);
   enum status s = fin(g);
   return s ? (int) s : rc; }
-
-// the doors under a second name, for a wasm process's table (love.h)
-love_door_user(lvm_exit)
-love_door_user(lvm_getpid)

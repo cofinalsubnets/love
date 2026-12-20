@@ -5,8 +5,6 @@
 
 void love_fd_close(int fd) { }
 void love_fd_drain(int fd, void const *p, uintptr_t n) { }
-// the heap runs where it lies: no second, executable window
-char *code_window(char *p) { return p; }
 // no file holds this program
 size_t host_selfpath(char *b, size_t n) { (void) b; (void) n; return 0; }
 

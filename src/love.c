@@ -7,9 +7,12 @@ static love_inline uintptr_t nom_dig(uintptr_t name) {
  while (n--) h ^= (uint8_t) *bs++, h *= mix;
  return h; }
 
-// the kernel we woke on (0 unprobed, 1 linux, 2 freebsd, 3 netbsd, -1 inle): moonlibc's os.c
+// the kernel we woke on (0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 5 dragonfly, -1 inle's own, -2 a
+// process on inle): moonlibc's os.c
 // owns it where linked
 __attribute__((weak)) long __love_osv;
+__attribute__((weak)) long __love_call(long n, long a, long b, long c, long d, long e, long f) {
+ (void) n, (void) a, (void) b, (void) c, (void) d, (void) e, (void) f; return -38; }   // ENOSYS
 #include <stddef.h>
 struct chain;
 static char *add_emit(struct g *g, char *w, word x);
@@ -727,10 +730,11 @@ void __love_codesync(char *a, char *b);
 // install writes (W^X). a blob is [len, span, code..], 16-aligned; span is what its install
 // took, which a free hands back: off the bump chunk's end it retracts, else it joins the free
 // list, by address, merged with its neighbours, lowest fit first. on inle (asked at run time:
-// __love_osv < 0) a chunk is a heap block, written at own and run through code_window, as the
+// __love_osv -1) a chunk is a heap block, written at own and run through code_window, as the
 // image's segment is; freestanding seats run heap copies, no finalizer owed.
 // fixed = the image's own chunk, never freed blob by blob; own = what the allocator handed,
 // NULL off mmap, freed by that address and not the window it runs at
+uintptr_t love_code_shift;   // where code_window runs a heap block: the kernel's image window less its hhdm, else 0
 struct code { char *base, *own; size_t len, used; int fixed; struct lazy *lz; struct code *next; };
 struct cfree { char *p; size_t n; struct cfree *next; };           // a free span, the list by address
 #if __STDC_HOSTED__
@@ -782,8 +786,8 @@ static void code_release(struct g *g, char *p, size_t n) {
 static struct code *code_chunk(struct g *g, size_t need) {
  size_t ps = code_page(), len = (need > CodeChunk ? need : CodeChunk);
  len = (len + ps - 1) & ~(ps - 1);
- char *own = __love_osv < 0 ? love_realloc(NULL, len) : NULL;
- void *b = own ? code_window(own) : __love_osv < 0 ? MAP_FAILED : mmap(0, len, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+ char *own = __love_osv == -1 ? love_realloc(NULL, len) : NULL;
+ void *b = own ? code_window(own) : __love_osv == -1 ? MAP_FAILED : mmap(0, len, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
  if (b == MAP_FAILED) return NULL;
  struct code *c = love_realloc(NULL, sizeof *c), *o = code_bump(g);
  if (!c) { if (own) love_realloc(own, 0); else munmap(b, len); return NULL; }
@@ -840,15 +844,13 @@ int code_in(struct g *g, uintptr_t v) {
   if (v >= (uintptr_t) c->base && v < (uintptr_t) c->base + c->used) return 1;
  return 0; }
 size_t code_len(char *code) { return ((uintptr_t*) code)[-2]; }
-love_door(char *, code_window, (char *p), (p)) { return p; }
-love_door_user(code_window)
 
 // the image's segment, a fixed chunk written through *w. inle's hhdm is NX and mprotect cannot
 // lift it off a shared 2 MiB entry, so there the block runs through code_window's low map
 static struct code *code_region(struct g *g, size_t n, char **w) {
  struct code *c = love_realloc(NULL, sizeof *c);
  if (!c) return NULL;
- if (__love_osv < 0) {
+ if (__love_osv == -1) {
   char *b = love_realloc(NULL, n);
   if (!b) { love_realloc(c, 0); return NULL; }
   c->base = code_window(b), c->own = *w = b, c->len = c->used = n; }
@@ -866,7 +868,7 @@ static void code_drop(struct g *g, struct code *c) {
  if (c->own) love_realloc(c->own, 0); else munmap(c->base, c->len); }
 // a byte a chunk, shared across fork: which chunks any process of this image has seated
 static unsigned char *code_wants(size_t n) {
- void *b = __love_osv < 0 ? MAP_FAILED : mmap(0, n, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+ void *b = __love_osv == -1 ? MAP_FAILED : mmap(0, n, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
  return b == MAP_FAILED ? NULL : b; }
 static void code_unwant(unsigned char *w, size_t n) { if (w) munmap(w, n); }
 #else

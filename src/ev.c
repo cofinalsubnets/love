@@ -140,7 +140,7 @@ static uintptr_t c0_room(void) {
  uintptr_t room = love_cstack;
 #if __STDC_HOSTED__
  struct rlimit r;
- if (__love_osv >= 0 && !getrlimit(RLIMIT_STACK, &r))
+ if (__love_osv != -1 && !getrlimit(RLIMIT_STACK, &r))
   room = r.rlim_cur == RLIM_INFINITY ? 64u << 20 : r.rlim_cur / 4 * 3 > room ? (uintptr_t) (r.rlim_cur / 4 * 3) : room;
 #endif
  return room; }

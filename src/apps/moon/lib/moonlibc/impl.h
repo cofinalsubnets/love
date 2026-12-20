@@ -893,8 +893,8 @@ static long er(long r) {
  * __love_call translates canonical numbers; fb1..fb6 take NR_fb_* untranslated */
 extern long __love_osv;
 unsigned long getauxval(unsigned long t);
-extern long __love_osdetect(void);
-/* inle's door: it answers the canonical numbers, so a negative osv reads as linux */
+extern long __love_osdetect(void), __love_osfind(long guess);
+/* inle's door, for its own kernel (osv -1): it answers the canonical numbers */
 extern long __love_inle(long n, long a, long b, long c, long d, long e, long f);
 extern int __love_efault(void);
 extern long __love_nrfb(long n), __love_errfb(long e), __love_sigfb(long sig),

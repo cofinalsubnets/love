@@ -6,9 +6,6 @@
 uint64_t kticks;
 // physical P is at khhdm + P; set before archinit, so arch code can use it for MMIO
 uintptr_t khhdm;
-// the hhdm is NX throughout (mkboot.l), so code runs through the image window k_xw;
-// hosted, khhdm is 0
-love_kdoor(char *, code_window, (char *p), (p)) { return khhdm ? (char*)((uintptr_t) p - khhdm + k_xw) : p; }
 
 #include "ffalloc.h"
 struct mem *kmem;
@@ -135,6 +132,8 @@ void kmain(void) {
  __love_osv = -1;
  k_seat_init();
  khhdm = kboot.hhdm;
+ // the hhdm is NX throughout (mkboot.l), so code runs through the image window k_xw
+ if (khhdm) love_code_shift = k_xw - khhdm;
  // a guest of the firmware keeps its interrupts, tables and devices: theirs, not ours
  bool guest = kboot.efi_st != 0;
  if (!guest) archinit();
