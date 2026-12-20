@@ -13,7 +13,7 @@
                  _ (close q)
                  r (open o "r")
                  (slurp r @ t (close r, snip t 0 (#t - 2))))
-   hopen "(borrow 'horn) (horn 48000 2 @ h (puts (nom? h ? show h \"port\")), 0)"
+   hopen "(borrow 'horn) (horn 48000 2 @ h (puts (nom? h ? (show h) \"port\")), 0)"
    popen "(puts (show (kpaper 1)), 0)"
    kh (horn 48000 2)
    card (!(nom? kh))
