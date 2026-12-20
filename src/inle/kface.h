@@ -81,9 +81,14 @@ long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, lon
 // from the reader's own pending set
 long k_fd_sigfd(uint64_t mask);
 uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
-// the signals whose default leaves the process be: CHLD CONT URG WINCH, and the stops, which
-// nothing stops yet
-#define k_sig_dflign(s) ((s) == 17 || (s) == 18 || (s) == 23 || (s) == 28 || (19 <= (s) && (s) <= 22))
+// the signals whose default leaves the process be: CHLD CONT URG WINCH; and the stops, STOP TSTP
+// TTIN TTOU, whose default holds it till a SIGCONT
+#define k_sig_dflign(s) ((s) == 17 || (s) == 18 || (s) == 23 || (s) == 28)
+#define k_sig_stop(s)   (19 <= (s) && (s) <= 22)
+// sys.c's: sig to a pid (who > 0) or a group (who < 0), from the kernel; whether pid is held
+// by a stop
+void k_proc_signal(long who, int sig);
+bool k_proc_held(long pid);
 
 void k_reset(void);
 // the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers

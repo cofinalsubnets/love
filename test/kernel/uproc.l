@@ -6,8 +6,9 @@
 ; their turns, a C cat in a pipe waits on its writer, and lush as a process keeps answering, a C
 ; program on its PATH. a C fork's child runs on a copy of its parent, a mapping's pages shared
 ; till one side writes, a fault goes to its own handler and back, groups and sessions hold as
-; posix's, a signal sent runs its handler wherever the process is, and an ELF whose offsets wrap
-; past 2**64 is refused. a seat with no /proc/initrd skips
+; posix's, a signal sent runs its handler wherever the process is, a stop holds it till a SIGCONT,
+; a pty's ^C, size and end reach the group in front, and an ELF whose offsets wrap past 2**64 is
+; refused. a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
   (: o "/tmp/uproc.out"
@@ -53,6 +54,22 @@
      sg (onto (_ \ proc-main ["/tmp/c/hello" "sig"]))
      pg (onto (_ \ proc-main ["/tmp/c/hello" "pg"]))
      ss (onto (_ \ proc-main ["/tmp/c/hello" "sigs"]))
+     jc (onto (_ \ proc-main ["/tmp/c/hello" "jc"]))
+     ; hello on a pty of its own: ^C, then a new size, then the master's close -> (status . its note)
+     jt (openpty 0 @ fs
+         (: m <fs sl <>fs w (worn ()) sp ((cite 'posix 'fdopen) ((cite 'posix 'dup) sl))
+            _ (wear [sp sp sp])
+            p (spawn ["proc" "/tmp/c/hello" "jt"])
+            _ (wear w)
+            (: (upto c) (see m @ k (k < 0 || k = c ? k (upto c)))
+               _ (upto 114)                    ; its r: the handlers are in
+               _ (put m 3)
+               _ (settty m 30 100)
+               d (upto 100)
+               _ (close m)
+               st (wait p)
+               _ (close sp, close sl, close <>>fs)
+               (st . (d = 100 ? (open "/tmp/jt.out" "r" @ q (slurp q @ t (close q, t))) "")))))
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
@@ -77,6 +94,10 @@
               (>pg != "pg: lead 1 nosid 1 grp 1 other 1 sent 1 reaped 1 gone 1 session 9\n") ("groups and sessions: wrote " + show >pg)
               (<ss != 0) ("signals sent: status " + show <ss + ", not 0")
               (>ss != "sigs: restart 10 eintr 20 late 30 exec 40 tick 50 chld 1\n") ("signals sent: wrote " + show >ss)
+              (<jc != 0) ("stops: status " + show <jc + ", not 0")
+              (>jc != "jc: stop 1 told 1 once 1 cont 1 ran 1 bg 9\n") ("stops: wrote " + show >jc)
+              (<jt != 70) ("a pty's signals: status " + show <jt + ", not 70")
+              (>jt != "jt: int 1 winch 1 size 30 100\n") ("a pty's signals: wrote " + show >jt)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
               (<wp != 126) ("the program headers' offset wrapping: status " + show <wp + ", not 126")
               (t > 2000) ("beside the spinner, a rest of 30 ms took " + show t)
