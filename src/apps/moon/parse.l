@@ -2172,7 +2172,7 @@
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
                              (!(fn? ty) || peep (ps 'sigs) name () ? 0
-                                (pin (ps 'sigs) name [<>ty () ()]),
+                                (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator
                               pin (ps 'declaring) name 1,
                               (? (varr? ty && (stat || peekp ts3 "=")) ()
@@ -2316,6 +2316,23 @@
    ; neutral text. on any other statement either refuses.
    (attrin a b nm) (a = b ? ()                  ; a `nm` token before the b spine?
                       (idv? <a nm || attrin >a b nm))
+   ; a sigs row off a function type, a typedef's: (rettype (paramty..) variadic? [ms])
+   (fnsig t) (: f (fnfl t) ([(t 1) (fnps t) (elem f '(va msva) ? 1 ())] + (elem f '(ms msva) ? '(ms) ())))
+   (fnfl t) (3 < #t ? (t 3))
+   (fnps t) (2 < #t ? (t 2))
+   ; a musttail returns a call whose callee has the caller's prototype, neither variadic (clang's rule)
+   (mtok ps ts e)
+    (: sg (peep (ps 'sigs) (ps 'fnname) ())
+       ce (two? e && <e = 'call ? <>e)
+       ft (ce ? (ptype ps ce @ t (ptr? t ? <>t t)))
+       cs (ce @ ('var n) (? (peep (ps 'locals) n ()) () (peep (ps 'sigs) n ())) ())
+       (sgn s) [<s <>s (s 2 ? 1 0) (3 < #s && s 3 = 'ms ? 1 0)]
+       k (two? cs ? (sgn cs) (fn? ft ? (sgn (fnsig ft))))
+       (? (atom? ft) (blame ts "a musttail whose return value is not a call")
+          (atom? k || atom? sg) 1
+          (k 2 = 1 || sgn sg 2 = 1) (blame ts "a musttail and a variadic function")
+          (k != sgn sg) (blame ts "a musttail into a prototype unlike its caller's")
+          1))
    ; a bare non-zero integer literal returned where the sig says pointer; a cast means it
    (intptr? ps e)
     (: fn (ps 'fnname)
@@ -2336,7 +2353,7 @@
                 (? (!mt && !ho) r
                    (atom? r) ()
                    (<r @ st
-                      (? (mt && <st = 'ret && two? <>st) [(st + '("__attribute__((musttail))")) <>r]
+                      (? (mt && <st = 'ret && two? <>st) (mtok ps <>r <>st ? [(st + '("__attribute__((musttail))")) <>r])
                          (ho && !mt && <st = 'asm) [(st + '(holo)) <>r]
                          ())))))))
    ; a label is a flat marker a block splices beside its statement. an arm has no list, so it
@@ -3025,10 +3042,9 @@
                                          (fnp? pr) (fn? <>pr)
                                          _ (: (regs l) (atom? l ? ()
                                                           (<l @ p2
-                                                             ; never clobber a filed sig: this door carries no params
+                                                             ; never clobber a filed sig
                                                              (fnp? p2 && !(peep (ps 'sigs) <p2 ()) ?
-                                                                (pin (ps 'sigs) <p2
-                                                                     [(two? ><>p2 ? <><>p2 'long) () ()]),
+                                                                (pin (ps 'sigs) <p2 (fnsig <>p2)),
                                                              ; an alias through a function type answers a nameless 'tdef
                                                               (peep ps 'curalias () @ al
                                                                  (atom? al ? ()

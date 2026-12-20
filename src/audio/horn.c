@@ -385,7 +385,7 @@ static uintptr_t dev_lag(int fd, int dir, uintptr_t fb) { return 0; }
 #if love_horn_seat
 #define horn_at_seat 1
 #else
-#define horn_at_seat (__love_osv == -1)
+#define horn_at_seat (__love_osv < 0)
 #endif
 // the card: a board's own, else inle's through its syscall door (sys.c)
 #if love_horn_seat
@@ -543,8 +543,8 @@ love_noinline static struct g *horn_mk(struct g *g, int dir) {
  int kind = horn_sink, fd = -1, dchans = dir ? (int) chans : 2, dwid = 2;
  if (horn_at_seat) {
   kind = dir ? horn_seat_in : horn_seat;
-  if ((dir ? k_horn_in_open((int) rate, (int) chans) : seat_open((int) rate)) < 0)
-   return g->sp[1] = love_err(g, ENODEV), g->sp += 1, g;
+  int r = dir ? k_horn_in_open((int) rate, (int) chans) : seat_open((int) rate);
+  if (r < 0) return g->sp[1] = love_err(g, r == -EBUSY ? EBUSY : ENODEV), g->sp += 1, g;   // another holds it
   seat_take(g, kind); }
 #if !love_horn_seat
  else {
