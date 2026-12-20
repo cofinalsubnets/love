@@ -458,6 +458,7 @@ fmtop:1 12
 fn?:2 12
 fnotdir:1 10
 fnp?:1 11
+fnp?:1+1 10
 fold:8 14
 free?:1 15
 fst?:1+10 13

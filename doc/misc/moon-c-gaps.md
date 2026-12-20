@@ -126,12 +126,8 @@ Everything here compiles clean and hands back a value gcc does not.
 
 ## accepted in SILENCE — the constraints that get no diagnostic
 
-- **a redeclaration with conflicting types**: `static long f(long pid, int k);` then
-  `static long f(struct s *p, int k) { .. }` compiles without a word, where gcc refuses with
-  "conflicting types for 'f'"; a caller of the first prototype passes a long where the body reads
-  a pointer.
-
-A musttail is held to clang's rule: a call into the caller's prototype, neither side variadic.
+None known. A function redeclared keeps a compatible prototype, as gcc has it ("conflicting
+types for 'f'"). A musttail is held to clang's rule: a call into the caller's prototype, neither side variadic.
 
 Accepted where gcc refuses, and harmless: a mixed-prefix concatenation `u"a" U"b"` takes the
 first prefix; a `_Generic` row with a top-level qualifier (`int * const:`) is kept and never
