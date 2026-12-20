@@ -51,7 +51,7 @@ glass 1280x800 1 "glass 50 160"
 # columns. the old law would have answered 480x135 cells of 8x16 text -- a screen nobody
 # can read, and what every metal seat on a dense framebuffer got.
 glass 3840x2160 "" "glass 27 96"
-glass "" "" "glass none enotty"
+glass "" "" "glass 0 0"
 
 # THE TEXT SURVIVES THE GRID. the same line onto the same 640x400 paper twice, the second
 # boot re-making the grid at scale 2 under it (/proc/vt/scale); the picture that comes back

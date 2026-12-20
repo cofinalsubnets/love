@@ -113,7 +113,7 @@ int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, unsigned long, void *), voi
 extern __exitfn __init_array_start[], __init_array_end[];
 #endif
 void __love_start(long *sp, long osv) {
-  __love_osv = osv ? osv : __love_osdetect();
+  __love_osv = __love_osfind(osv);
   long argc = sp[0];
   char **argv = (char **) (sp + 1);
   char **e = argv + argc + 1;

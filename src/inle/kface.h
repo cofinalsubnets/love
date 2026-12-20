@@ -65,10 +65,37 @@ long k_fd_pipe(int fds[2]),
      k_fd_truncate(int fd, long n);
 bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
-int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols);
-bool ready(int fd, int events);        // love's seat contract (fd.c), as love.h has it
+int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols),
+    k_fd_resize(int fd, uintptr_t rows, uintptr_t cols);
+long k_fd_fg(int fd, long set);
+// the kernel's own rows: fd.c reaches them through moonlibc and sys.c
+struct wait_fd;
+bool k_row_ready(int fd, int events);
+void k_row_close(int fd);
+long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
+     k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 
+void k_reset(void);
+// the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers
+#define NR_paper 0x4050
+#define NR_scan  0x4051
+#define NR_show  0x4052
+#define NR_grab  0x4053
+#define NR_text  0x4054
+long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1),
+     k_grip(int how, intptr_t x, intptr_t y), k_text(void);
 // processes (sys.c): a syscall from one, and its seat words
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
 unsigned char const *k_proc_fixed(long pid, long fd, uintptr_t *n);   // k_fd_fixed by pid's fd
+
+// the card (hda.c, wasm/horn.c, a board's main.c), as horn.c asks it through sys.c: numbers clear
+// of any syscall table, which wasm's hypercalls wear too
+#define NR_horn_open  0x4000
+#define NR_horn_write 0x4001
+#define NR_horn_lag   0x4002
+#define NR_horn_close 0x4003
+int k_horn_open(int rate);
+intptr_t k_horn_write(unsigned char const *src, uintptr_t n);
+uintptr_t k_horn_lag(void);
+void k_horn_close(void);

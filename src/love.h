@@ -12,28 +12,6 @@ struct g; union u;
 // --- the word and its tags ---
 #define love_inline inline __attribute__((always_inline))
 #define love_noinline __attribute__((noinline))
-// a hosted body inle's kernel defines too. natively the name is a weak stub calling through
-// n##__slot, which points here and which a kernel image points at its own body: a word of
-// data, never written at run time. elsewhere the weak body itself. a link with the kernel's
-// body drops the stub either way. love_doorv for void, love_doorlvm for an instruction
-#if defined(__mooncc__) && !defined(__wasm__)
-#define love_door(T, n, ps, as) T n##__host ps; \
- T (*volatile n##__slot) ps = n##__host; \
- __attribute__((weak, noinline)) T n ps { return n##__slot as; } \
- T n##__host ps
-#define love_doorv(n, ps, as) void n##__host ps; \
- void (*volatile n##__slot) ps = n##__host; \
- __attribute__((weak, noinline)) void n ps { n##__slot as; } \
- void n##__host ps
-#define love_doorlvm(n) lvm(n##__host); \
- lvm_t *volatile n##__slot = n##__host; \
- __attribute__((weak)) lvm(n) { love_musttail return Ap(n##__slot, g); } \
- lvm(n##__host)
-#else
-#define love_door(T, n, ps, as) __attribute__((weak, noinline)) T n ps
-#define love_doorv(n, ps, as) __attribute__((weak, noinline)) void n ps
-#define love_doorlvm(n) __attribute__((weak)) lvm(n)
-#endif
 // no identical-code folding: the data sentinels' bodies match, and their address is the type tag
 #if defined(__GNUC__) && !defined(__clang__) && !defined(__mooncc__)
 #define noicf __attribute__((noipa))
@@ -179,29 +157,6 @@ static love_inline uintptr_t mulsat(uintptr_t a, uintptr_t b) {
 #endif
 #define lvm(n) love_noinline noicf _lvm(n)
 typedef _lvm(lvm_t);
-// the kernel's body under a door's name. a wasm process is an instance of the kernel's own
-// module, so there the name calls through the table, whose slot proc.mjs aims at the hosted
-// body's __user alias
-#if defined(__wasm__)
-#define love_kdoor(T, n, ps, as) T n##__kern ps; \
- static T (*const volatile n##__kp) ps = n##__kern; \
- T n ps { return n##__kp as; } \
- T n##__kern ps
-#define love_kdoorv(n, ps, as) void n##__kern ps; \
- static void (*const volatile n##__kp) ps = n##__kern; \
- void n ps { n##__kp as; } \
- void n##__kern ps
-#define love_klvm(n) lvm(n##__kern); \
- static lvm_t *const volatile n##__kp = n##__kern; \
- lvm(n) { love_musttail return Ap(n##__kp, g); } \
- lvm(n##__kern)
-#define love_door_user(n) extern __typeof__(n) n##__user __attribute__((alias(#n)));
-#else
-#define love_kdoor(T, n, ps, as) T n ps
-#define love_kdoorv(n, ps, as) void n ps
-#define love_klvm(n) lvm(n)
-#define love_door_user(n)
-#endif
 union u {
  lvm_t *ap;
  word x;
@@ -484,7 +439,7 @@ bool io_duct(struct io const*), duct_ready(struct io const*);
 void duct_shut(struct io*, int how);
 lvm_t lvm_duct_seal;
 // its C face, 16-bit stereo: open -> 0 | -1; write -> bytes, 0 full, -1 gone; lag -> frames
-// queued. inle/hda.c the body, horn.c the weak refusals
+// queued. inle/hda.c the body, asked through inle/sys.c (kface.h)
 int k_horn_open(int rate);
 intptr_t k_horn_write(unsigned char const*, uintptr_t);
 uintptr_t k_horn_lag(void);
@@ -607,8 +562,10 @@ extern uintptr_t const rootfs_len;
 
 uint64_t love_clock(void);   // epoch ms, the scale of (clock t) and every mtime
 int64_t nclock(void); // ns; the null seat degrades to ms
-// the kernel underneath (moonlibc's os.c): 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, <0 inle
+// the kernel underneath (moonlibc's os.c): 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 5 dragonfly,
+// -1 inle's own, -2 a process on inle
 extern long __love_osv;
+long __love_call(long n, long a, long b, long c, long d, long e, long f);   // ..and its syscall door
 void love_sleep(uintptr_t ticks); // at most ticks (0 forever), no input wakeup; default no-op
 
 // the one door to the heap, every pool and scratch block: realloc, and 0 n frees on any libc
@@ -1345,7 +1302,8 @@ char *code_install(struct g *g, char const *src, size_t n), *code_adopt(struct g
                 unsigned char const *dz, size_t ndz, size_t nd, int kept);
 int code_seat(struct g *g, char const *a);
 uint64_t image_sum(void const *p, uintptr_t n, uint64_t h);
-char *code_window(char *p);
+extern uintptr_t love_code_shift;
+static love_inline char *code_window(char *p) { return p + love_code_shift; }
 void code_free(struct g *g, char *code), code_fin(struct g *g);
 uintptr_t code_stat(struct g *g, int i);
 int code_in(struct g *g, uintptr_t v);

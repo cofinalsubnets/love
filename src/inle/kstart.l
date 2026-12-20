@@ -111,7 +111,7 @@
    ; a hangup reaches the child that holds the session as well as the group in front
    (k-sigs q p) (see q @ c
                   (c < 0 ? (close q)
-                     (ttypg q @ g ((charm? g && 0 < g ? (k-still -g c) 0),
+                     (ttypg q @ g ((charm? g && 0 < g && g != getpgrp 0 ? (k-still -g c) 0),
                                    (c = 1 && !(g = p) ? (k-still -p c) 0),
                                    k-sigs q p))))
    ; hark and herald with no fork: the capture is a scratch file worn as stdout, herald's relay

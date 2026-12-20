@@ -1,4 +1,4 @@
-// src/inle/sys.c -- inle's syscall door: moonlibc's __love_call lands here when __love_osv < 0
+// src/inle/sys.c -- inle's syscall door: moonlibc's __love_call lands here when __love_osv is -1
 // (set at kmain). the numbers are linux's per arch (impl.h's NR_*); an unmapped one is -ENOSYS
 #include "../apps/moon/lib/moonlibc/impl.h"
 #include <stdint.h>
@@ -108,8 +108,8 @@ static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg);
 long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
  long r;
  switch (n) {
-  case NR_write: return k_fd_write((int) a, (void const*) b, c);
-  case NR_read:  return k_fd_read((int) a, (void *) b, c);
+  case NR_write: return k_fd_writek((int) a, (void const*) b, c);
+  case NR_read:  return k_fd_readk((int) a, (void *) b, c);
   case NR_close: return k_fd_close((int) a);
   case NR_lseek: return k_fd_lseek((int) a, b, (int) c);
   case NR_ftruncate: return k_fd_truncate((int) a, b);
@@ -181,9 +181,9 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_fcntl:
    switch (b) {
     case F_DUPFD: case F_DUPFD_CLOEXEC: return k_fd_dup((int) a, (int) c);   // nothing execs
-    case F_GETFD: case F_SETFD: case F_GETFL: {   // flag words this seat does not keep
-     struct k_st t;
-     return k_fd_stat((int) a, &t) ? -EBADF : 0; }
+    case F_GETFD: case F_SETFD: case F_GETFL: {   // flag words this seat does not keep, but
+     struct k_st t;                               // the kernel's own reads never block
+     return k_fd_stat((int) a, &t) ? -EBADF : b == F_GETFL ? O_NONBLOCK : 0; }
     default: return -EINVAL; }
   case NR_fstat: {
    if (!b) return -EFAULT;
@@ -218,8 +218,27 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    ts->tv_sec = (long) (ms / 1000);
    ts->tv_nsec = (long) (ms % 1000) * 1000000;
    return 0; }
-  // the kernel is one process, its tasks threads; a task's pid is its nif's
+  // fd.c's waits: no timeout is forever, a zero one only asks. the mask is not ours
+  case NR_ppoll: {
+   struct timespec const *ts = (struct timespec const*) c;
+   uintptr_t ms = ts ? (uintptr_t) ts->tv_sec * 1000 + (uintptr_t) ts->tv_nsec / 1000000 : 0;
+   return k_poll((struct wait_fd*) a, b, ms, ts && !ms); }
+  // the card, for horn.c
+  case NR_horn_open:  return k_horn_open((int) a);
+  case NR_horn_write: return k_horn_write((unsigned char const*) a, (uintptr_t) b);
+  case NR_horn_lag:   return (long) k_horn_lag();
+  case NR_horn_close: return k_horn_close(), 0;
+  // the paper, for screen.c
+  case NR_paper: return k_paper((int) a, (intptr_t*) b);
+  case NR_scan:  return k_scan((intptr_t*) a);
+  case NR_show:  return k_show((uint8_t const*) a, (uintptr_t) b, c, d);
+  case NR_grab:  return k_grip((int) a, b, c);
+  case NR_text:  return k_text();
+  // the kernel is one process, its tasks threads; a task's pid is its nif's. it leads its group
   case NR_getpid: return 1;
+  case NR_getpgid: return a ? a : 1;
+  // its end is the machine's
+  case NR_exit: case NR_exit_group: k_reset(); return 0;
   // the ram is the kernel's heap, in words
   case NR_sysinfo: {
    struct k_sysinfo *s = (struct k_sysinfo *) a;
@@ -512,13 +531,20 @@ static long k_proc_fork(long pid) {
   if (!r) r = k_proc_clone(k_proc_of(pid)->m, q->pid);
   return r ? k_proc_unkin(q, r) : k_pid_next++; }
 
-// the console and a pty keep only raw or cooked and their size
+// the console and a pty keep only raw or cooked, their size and a pty its group, pid's own
+// standing for the shell's. a console without pixels is 0x0, as a serial line is
 static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
   int raw;
   uintptr_t rows, cols;
+  if (!arg) return -EFAULT;
+  if (q == 21519 || q == 21520) {                    // TIOCGPGRP, TIOCSPGRP
+   int v = *(int*) arg;
+   long f = k_fd_fg(kf, q == 21519 ? -1 : v == pid || v <= 0 ? 0 : v);
+   if (f < 0) return f;
+   if (q == 21519) *(int*) arg = f ? (int) f : (int) pid;
+   return 0; }
   long r = k_fd_term(kf, -1, &raw, &rows, &cols);
   if (r) return r;
-  if (!arg) return -EFAULT;
   switch (q) {
    case 21505: {                                     // TCGETS
     struct termios *t = arg;
@@ -531,9 +557,9 @@ static long k_term_ioctl(long pid, int kf, unsigned long q, void *arg) {
    case TIOCGWINSZ:
     *(struct winsize*) arg = (struct winsize) { (unsigned short) rows, (unsigned short) cols, 0, 0 };
     return 0;
-   case TIOCSWINSZ: return 0;
-   case 21519: *(int*) arg = (int) pid; return 0;   // TIOCGPGRP: the process leads its own
-   case 21520: return 0;                             // TIOCSPGRP
+   case TIOCSWINSZ: {
+    struct winsize const *w = arg;
+    return k_fd_resize(kf, w->ws_row, w->ws_col); }
    default: return -EINVAL; } }
 
 // a process's call, its pointers already in kernel memory. ppoll's third word is whether it may
@@ -545,6 +571,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
   switch (n) {
    case NR_exit: case NR_exit_group: k_proc_end(p, (int) (a & 255) << 8); return 0;
    case NR_getpid: return p->pid;
+   case NR_getpgid: return a ? a : p->pid;          // a process leads its own group
    case NR_getppid: return p->ppid ? p->ppid : 1;    // an orphan's parent is the kernel
    case NR_inle_spawn:
     return k_proc_spawn(pid, (char const*) a, b, (char const*) c, d, (int const*) e, f);
@@ -631,7 +658,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if (q[i].fd < 0) { q[i].revents = 0; continue; }
      if (qf < 0) rv = POLLNVAL;
      else {
-      if ((ev & POLLIN) && ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
+      if ((ev & POLLIN) && k_row_ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
       if (ev & POLLOUT) rv |= POLLOUT; }
      q[i].revents = rv;
      k += !!rv; }

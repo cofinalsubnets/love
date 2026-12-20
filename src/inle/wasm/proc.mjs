@@ -126,7 +126,7 @@ function run({ module, pid, argv, env, box: boxb, ring }) {
       case 102: case 104: case 107: case 108: return 0n;  // uid gid euid egid: one user
       case 95: return 18n;                              // umask: 022, kept nowhere
       default: {
-        if (!(n in ptrs) && ![3, 8, 72, 77, 81, 292, 39, 110, 109, 112, 111, 62].includes(n)) return -38n;
+        if (!(n in ptrs) && ![3, 8, 72, 77, 81, 292, 39, 110, 121, 109, 112, 111, 62].includes(n)) return -38n;
         if (piece[n] && Number(c) > box_win) c = BigInt(box_win);
         return kcall(n, [a, b, c, d, e, f]); } } };
   const sys = (...a) => { const r = sys1(...a); return uni ? [r, 0n, 0, 0] : r; };
@@ -136,12 +136,6 @@ function run({ module, pid, argv, env, box: boxb, ring }) {
   if (WebAssembly.Module.imports(module).some((i) => i.name.startsWith('webgl_'))) Object.assign(imps, glImports(() => memory));
   const inst = new WebAssembly.Instance(module, { env: imps }), ex = inst.exports;
   memory = ex.mem ?? ex.memory;
-  // love as a process is the kernel's module: each door's slot takes the hosted body (love.h)
-  if (ex.table) {
-    const slot = new Map();
-    for (let i = 0; i < ex.table.length; i++) slot.set(ex.table.get(i), i);
-    for (const k of Object.keys(ex))
-      if (k.endsWith('__user') && slot.has(ex[k.slice(0, -6) + '__kern'])) ex.table.set(slot.get(ex[k.slice(0, -6) + '__kern']), ex[k]); }
   uni =Object.values(ex).some((fn) => typeof fn === 'function' && fn.length === 16);
   // the stack linux lays: argc, argv, a NULL, envp, a NULL, an empty auxv; the words above it
   const base = memory.buffer.byteLength, words = [BigInt(argv.length)];
