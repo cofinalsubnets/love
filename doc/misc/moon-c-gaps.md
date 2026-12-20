@@ -51,6 +51,9 @@ What stands between here and freestanding C11:
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
 | complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
+| a gnu vector by value on i386, i386m16, mips, t16, t32, t32sp and t32a | `TGT: no (vector TGT)`, at a call or a definition taking or answering one, a struct holding one too. there it still computes in memory. x64, a64, rv64 and rv32 lay clang's convention, held by test_abi* and 458: x64's one-double vector and its 32- and 64-byte ones answer in xmm registers, a64's are HVA bases and its short integer vectors answer widened in v0. xtensa, avr and wasm lay one as a struct, their conventions ours |
+| `va_arg` of a 16-byte vector on x64 | `x64: no va_arg of this type`: the save area keeps an xmm's low half alone |
+| `++`/`--` on a vector, gcc's `__builtin_shuffle` | `++ or -- on a vector`, as clang refuses it; `x64: no __builtin_shuffle`, gcc's runtime-mask shuffle; clang's `__builtin_shufflevector` (constant indices) and `__builtin_convertvector` are |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -220,14 +223,14 @@ test/gate/moon.sh).
 
 Attributes, by `gnuattrs` in cpp.l:
 
-- **refused by name** (`__attribute__((X)) is not carried out`): ifunc weakref vector_size naked
+- **refused by name** (`__attribute__((X)) is not carried out`): ifunc weakref naked
   interrupt pcs scalar_storage_order target_clones symver.
 - **`mode(TI)`** refuses on the 32-bit targets, as gcc cannot lay it there; a mode gcc has and
   mooncc does not lay (TF, vector modes), and a mode on a pointer, array, function or
   several-declarator declaration, refuse by name.
 - **`ms_abi`** is carried on x64 and let by elsewhere, as gcc does.
 - **`__has_attribute`** answers 1 for what is carried or skipped exactly (constructor, ms_abi,
-  pure, stdcall, ...) and 0 for the refused and the unknown (vector_size, a name it does not know).
+  pure, stdcall, ...) and 0 for the refused and the unknown.
 
 Owed, each refusing loudly today:
 
