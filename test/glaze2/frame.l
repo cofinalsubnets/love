@@ -8,6 +8,8 @@
    row ((cite 'glaze 'targets) tgt)
    ; G2TAIL=lin: tail B, whose pool is the registers moon's allocator hands out, less the row's keep
    lin (getenv "G2TAIL" = "lin")
+   ; G2HAV0: the frame lays a pair's test for room to fail
+   hz (getenv "G2HAV0" ? 1 0)
    _ (test (row 'pool = (filter (x \ !(elem x (row 'keep)) && x != 'q4) ((cite 'moon 'ragp) (tctx tgt)))))
    ; a closure is its entry applied to its captures in turn, so clos answers the entry
    ; truth counts its calls: a fixnum or () is decided inline
@@ -37,7 +39,7 @@
      ; a frame that calls out lays a resume address
      ; ..and its short and long branches, counted
      [by (fr 'ar) ex (any (f \ <f = 'la) fs)
-      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv)])
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv) (fr 'havz)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
@@ -111,16 +113,17 @@
        ; a frame whose only calls are its pairs' heap-short arms, to eight of them, asks for their
        ; words at the entry and lays them unasked, a leaf: pairs in a pair, in both arms, before a
        ; tail call. a ninth pair, or any other call, keeps the frame and each pair's own test
+       ; ..but under G2HAV0, where every pair keeps its own test, laid to fail
        (rs src) ((lay (vcore src)) 7)
        _ (each '((. a b) (. a (. b ())) (. (. a b) (. b a)) (? (two? a) (. a (. b a)) (. b (. a (. a b)))) (. a (. b (. a (. b (. a (. b (. a (. b a)))))))))
-            (b \ (: src ('(\ a b) + [b]) (test (0 < rs src && !((lay (vcore src)) 3)), arith src))))
+            (b \ (: src ('(\ a b) + [b]) (test (hz ? (rs src = 0) (0 < rs src && !((lay (vcore src)) 3))), arith src))))
        _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)) (. (cap b) (. a (b a))))
             (b \ (: src ('(\ a b) + [b]) (test (rs src = 0), arith src))))
        ; ..and through entries that come up short of room and leave by the twin, counted
        ; ..and an entry short of room leaves by the twin, each time
        _ (: src '(\ a b (. (. b (. b ())) a)) _ (pin short 'on 1) l (lay (vcore src)) _ (pin short 'on 0) k {'n 0}
             f (nifx (cask (l 0)) (a \ b \ (pin k 'n (k 'n + 1), [b b] . a)) (l 1) (pool (l 2)))
-            _ (test (l 7 = 3))
+            _ (test (l 7 = (hz ? 0 3)))
             _ (test (foldl f () '(1 2 3) = '((3 3) (2 2) (1 1))))
             (test (k 'n = 3)))
        ; a pair a fused two? let through, or a fused atom? sent on, gives its cap and cup untested: on
@@ -265,6 +268,8 @@
        sb '(\ x y (- x y))  pr '(\ x y (. x y))
        m2 (nat sb)  m1 (nat '(\ x (- 10 x)))  m3 (nat '(\ x y z (+ x (* y z))))  mf (nat nt)  mp (nat pr)
        cn (nat nt)  ce (ev 'ev nt)
+       ; G2HAV0 lays a pair's test for room to fail, and only it
+       _ (: l (lay (vcore pr)) (test (hz = (l 8 > 0 ? 1 0))))
        _ (test (cn m2 9 4 = 6))
        _ (test (ce m2 9 4 = 6))
        _ (test ((nat '(\ f a (+ 1 (f a)))) m1 3 = 8))
@@ -289,6 +294,27 @@
        n1 (pb 'n)
        _ (test (ri ? (fb fb 27 = 196418) (fb fb 16 = 987)))
        _ (test (pb 'n > n1))
+       ; ..a call as an argument of a call, each width to 8, down a depth that grows the stack, a
+       ; pair laid by each outer call
+       _ (each (map (+ 1) (jot 8)) (n \ (:
+            ks (map (_ \ 'k) (jot (n - 1)))
+            ps (map (i \ '(a b c d e h i) i) (jot (n - 1)))
+            gn (nat ('(\ x) + ps + [(n > 1 ? ['. (ps (n - 2)) 'x] '(. 1 x))]))
+            dd (nat ('(\ f g k) + [['? '(< k 1) () (['g '(f f g (- k 1))] + ks)]]))
+            m (ri ? 100000 500)
+            x (dd dd gn m)
+            (test (#x = m && +x = (n > 1 ? (m * (m + 1) // 2) m))))))
+       ; ..a callee that hands its turn away before it answers, one that traps a scare of its own,
+       ; and a native a primitive calls
+       mr (nat '(\ r x (. x (r 0))))  cc (nat '(\ f a b (+ 1 (cap (f a b)))))
+       n2 (pb 'n)
+       _ (test (all id (map (i \ cc mr rest i = i + 1) (jot 200))))
+       _ (test (pb 'n > n2))
+       tr (ev 'ev '(\ x (trap (\ u (scare 'in x)) 0 (\ a b b))))
+       mt (nat '(\ t x (+ x (t x))))
+       _ (test (cn mt tr 5 = 11))
+       _ (test (trap (cn m2 9) 4 (a \ b \ 'no) = 6))
+       _ (test (map (cn m2 9) '(4 5 6) = '(6 5 4)))
        _ (pin pb 'stop 1)
        _ (rest 0)
        ; the pool is a thread of its constants: thirteen of every kind, each read at its own index

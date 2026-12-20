@@ -14,20 +14,31 @@
 #define k_upie 0x10000000ull               // where a position-independent program goes
 #define k_slice 2                          // a turn, in timer ticks
 
-// the includer's, after this: a root made, a first turn laid at pc on stack sp, a fork's child's
+// the includer's, after this: a root made, a first turn laid at pc on stack sp, a fork's child's;
+// the stack pointer of the call c is in, and its rt_sigreturn (k_usig below) -> the call's answer
 static long k_uroot(struct k_uctx *c);
 static void k_ugo(struct k_uctx *c, uint64_t pc, uint64_t sp);
 static void k_ukid(struct k_uctx *c, struct k_uctx const *p);
+static uint64_t k_usp(struct k_uctx const *c);
+static long k_usigret(struct k_uctx *c);
 
 // the calls linux numbers without a name in impl.h
 #ifdef __x86_64__
 #define k_nr_readv 19
 #define k_nr_writev 20
+#define k_nr_sigaction 13
+#define k_nr_sigreturn 15
+#define k_nr_sigmask 14
+#define k_nr_sigaltstack 131
 #define k_nr_dup 32
 #define k_nr_dup2 33
 #else
 #define k_nr_readv 65
 #define k_nr_writev 66
+#define k_nr_sigaction 134
+#define k_nr_sigreturn 139
+#define k_nr_sigmask 135
+#define k_nr_sigaltstack 132
 #define k_nr_dup 23
 #endif
 
@@ -283,7 +294,104 @@ static void k_uend(struct k_uctx *c) { for (;;) k_uyield(c, 0); }
 
 // call n from the running process, its six words x -> its answer. a call that must wait ends
 // the turn and is asked again at the next; a process its call ended is done
+// a process's signals, linux's: each one's action as rt_sigaction lays it, the blocked set, the
+// alternate stack. a fault goes to its handler (the includer's k_usigto lays the frame); a kill
+// still ends the process
+#define k_nsig 64
+struct k_usigs { uint64_t h[k_nsig + 1], fl[k_nsig + 1], rs[k_nsig + 1], mk[k_nsig + 1], blocked, ss, ssn; };
+#define k_sa_nodefer 0x40000000ull
+#define k_sa_resethand 0x80000000ull
+#define k_sa_onstack 0x08000000ull
+#define k_sa_restorer 0x04000000ull
+#define k_unblockable (1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1))
+struct k_usinfo { int32_t signo, err, code, pad; uint64_t addr; uint8_t rest[104]; };   // siginfo
+struct k_ustk { uint64_t sp; int32_t flags, pad; uint64_t size; };                      // stack_t
+
+// the return a handler's frame names when its action gives none: rt_sigreturn, lent to every
+// process read-only below its stack's guard page
+#define k_utramp_va (k_utop - k_ustack - 8192)
+#if defined(__x86_64__)
+static uint8_t const k_utramp[4096] __attribute__((aligned(4096))) = { 0xb8, 15, 0, 0, 0, 0x0f, 0x05 };
+#elif defined(__aarch64__)
+static uint32_t const k_utramp[1024] __attribute__((aligned(4096))) = { 0xd2801168, 0xd4000001 };
+#else
+static uint32_t const k_utramp[1024] __attribute__((aligned(4096))) = { 0x08b00893, 0x00000073 };
+#endif
+
+static struct k_usigs *k_usg(struct k_uctx *c) {
+  if (!c->sg) c->sg = k_ublk(c, sizeof *c->sg);
+  return c->sg; }
+
+// rt_sigaction(s, a, o, size): the 8-byte set alone
+static long k_usigact(struct k_uctx *c, uint64_t s, uint64_t a, uint64_t o, uint64_t sz) {
+  if (sz != 8 || s < 1 || s > k_nsig || (a && (s == SIGKILL || s == SIGSTOP))) return -EINVAL;
+  if ((a && !k_uok(c, a, 32)) || (o && !k_uokw(c, o, 32, true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  uint64_t was[4] = { g->h[s], g->fl[s], g->rs[s], g->mk[s] };
+  if (a) {
+    uint64_t const *v = (uint64_t const*) (uintptr_t) a;
+    g->h[s] = v[0], g->fl[s] = v[1], g->rs[s] = v[2], g->mk[s] = v[3] & ~k_unblockable; }
+  if (o) memcpy((void*) (uintptr_t) o, was, sizeof was);
+  return 0; }
+
+// rt_sigprocmask(how, set, old, size)
+static long k_usigmask(struct k_uctx *c, uint64_t how, uint64_t s, uint64_t o, uint64_t sz) {
+  if (sz != 8 || (s && how > 2)) return -EINVAL;
+  if ((s && !k_uok(c, s, 8)) || (o && !k_uokw(c, o, 8, true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  uint64_t was = g->blocked;
+  if (s) {
+    uint64_t v = *(uint64_t const*) (uintptr_t) s;
+    g->blocked = (how == 0 ? was | v : how == 1 ? was & ~v : v) & ~k_unblockable; }
+  if (o) *(uint64_t*) (uintptr_t) o = was;
+  return 0; }
+
+// is sp on c's alternate stack?
+static bool k_usigon(struct k_usigs const *g, uint64_t sp) { return g->ssn && sp > g->ss && sp <= g->ss + g->ssn; }
+static struct k_ustk k_usigstk_at(struct k_usigs const *g, uint64_t sp) {
+  struct k_ustk t = { g->ss, g->ssn ? (k_usigon(g, sp) ? 1 : 0) : 2, 0, g->ssn };   // SS_ONSTACK, SS_DISABLE
+  return t; }
+
+// sigaltstack(ss, old)
+static long k_usigstk(struct k_uctx *c, uint64_t s, uint64_t o) {
+  if ((s && !k_uok(c, s, sizeof(struct k_ustk))) || (o && !k_uokw(c, o, sizeof(struct k_ustk), true))) return -EFAULT;
+  struct k_usigs *g = k_usg(c);
+  if (!g) return -ENOMEM;
+  struct k_ustk was = k_usigstk_at(g, k_usp(c));
+  if (s) {
+    struct k_ustk const *v = (struct k_ustk const*) (uintptr_t) s;
+    if (was.flags & 1) return -EPERM;
+    if (v->flags & ~2) return -EINVAL;
+    if (v->flags & 2) g->ss = g->ssn = 0;
+    else if (v->size < 2048) return -ENOMEM;
+    else g->ss = v->sp, g->ssn = v->size; }
+  if (o) memcpy((void*) (uintptr_t) o, &was, sizeof was);
+  return 0; }
+
+// a fault's handler: its action and the stack top its frame goes under (the alternate stack's
+// when asked and not on it already) -> 0 none, as for no handler, or the signal blocked; else
+// sig is blocked as the action asks while it runs, *was the mask its return restores
+struct k_usigto { uint64_t h, rs, fl, was, sp; struct k_ustk stk; };
+static bool k_usigpick(struct k_uctx *c, int sig, uint64_t sp, struct k_usigto *t) {
+  struct k_usigs *g = c->sg;
+  if (!g || g->h[sig] <= 1 || g->blocked >> (sig - 1) & 1) return false;
+  t->h = g->h[sig], t->rs = g->fl[sig] & k_sa_restorer ? g->rs[sig] : 0, t->fl = g->fl[sig];
+  t->was = g->blocked, t->stk = k_usigstk_at(g, sp);
+  t->sp = t->fl & k_sa_onstack && g->ssn && !k_usigon(g, sp) ? g->ss + g->ssn : sp;
+  g->blocked = (g->blocked | g->mk[sig] | (t->fl & k_sa_nodefer ? 0 : 1ull << (sig - 1))) & ~k_unblockable;
+  if (t->fl & k_sa_resethand) g->h[sig] = 0;
+  return true; }
+
+// ..and the mask a handler's return puts back
+static void k_usigback(struct k_uctx *c, uint64_t mask) { if (c->sg) c->sg->blocked = mask & ~k_unblockable; }
+
 static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
+  if (n == k_nr_sigaction) return k_usigact(c, x[0], x[1], x[2], x[3]);
+  if (n == k_nr_sigmask) return k_usigmask(c, x[0], x[1], x[2], x[3]);
+  if (n == k_nr_sigaltstack) return k_usigstk(c, x[0], x[1]);
+  if (n == k_nr_sigreturn) return k_usigret(c);
   if (n == NR_mmap || n == NR_munmap || n == NR_mprotect || n == NR_madvise)
     return k_umem(c, n, x[0], x[1], (long) x[2], (long) x[3], (long) x[4], (long) x[5]);
   long r = k_uargs(c, n, x[0], x[1], x[2], x[3], x[4], x[5]);
@@ -409,6 +517,9 @@ long k_proc_start(long pid, char const *av, uintptr_t an, char const *ev, uintpt
   if (!r) r = code ? k_uload(c, (uint8_t const*) code, cn, &pc, &phdr, &phn)
                    : k_uload_love(c, &pc, &phdr, &phn);
   if (!r) r = k_umap(c, k_utop - k_ustack, k_utop, true, false);
+  uint64_t *te = r ? NULL : k_upte(c, k_utramp_va);
+  if (!r && !te) r = -ENOMEM;
+  if (te) *te = k_elent(k_kpa(k_utramp), 1);
   if (!r && !(c->kst = k_ublk(c, k_kstack))) r = -ENOMEM;
   uint64_t sp = r ? 0 : k_ustack_lay(c, av, an, ev, en, phdr, phn);
   if (!r && !sp) r = -ENOMEM;
@@ -464,7 +575,9 @@ long k_proc_clone(void *m, long pid) {
   if (!r) r = k_ukin(c, p->root, k_ulvl0, 0);
   if (!r && !(c->kst = k_ublk(c, k_kstack))) r = -ENOMEM;
   k_utlb();                                        // p's pages shared now, so p's entries changed
+  if (!r && p->sg && !(c->sg = k_ublk(c, sizeof *c->sg))) r = -ENOMEM;   // the child's actions its parent's
   if (r) return k_ufree(c), r;
+  if (p->sg) *c->sg = *p->sg;
   k_ukid(c, p);
   *seat = c;
   return 0; }

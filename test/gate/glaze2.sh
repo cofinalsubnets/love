@@ -41,17 +41,32 @@ LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_NO_GLAZE=1 G2FILES="$fs" $love $o/.g2surf.l >
 G2TAIL=dce G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlo.out 2> $o/.g2-vlo.err &
 # ..and by tail B, our own allocator
 G2TAIL=lin G2FILES="$fs" $love $o/.g2vlo.l > $o/.g2-vlob.out 2> $o/.g2-vlob.err &
+# a law of counted tests, its exit kept: b by tail B, c collecting on every return into a native,
+# h after every allocation in a native, each pair's test for room laid to fail and a native's
+# return into a native caller left its own
+nleg() { n=$1
+  case $n in
+    bframec) G2TAIL=lin LOVE_G2_COLLECT=1 $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+    framec) LOVE_G2_COLLECT=1 $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+    bframeh) G2TAIL=lin LOVE_G2_COLLECT=2 G2HAV0=1 $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+    frameh) LOVE_G2_COLLECT=2 G2HAV0=1 $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+    b*) G2TAIL=lin $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+    *) $love $2 > $o/.g2-$n.out 2> $o/.g2-$n.err;;
+  esac
+  echo $? > $o/.g2-$n.rc; }
 # the frame's law: lambdas installed and called beside the interpreter; again collecting on every
 # return into a native; the in-place fair by a hand-laid native
-$love $o/.g2frame.l > $o/.g2-frame.out 2> $o/.g2-frame.err &
-LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-framec.out 2> $o/.g2-framec.err &
-$love $o/.g2door.l > $o/.g2-door.out 2> $o/.g2-door.err &
+nleg frame $o/.g2frame.l &
+nleg framec $o/.g2frame.l &
+nleg frameh $o/.g2frame.l &
+nleg door $o/.g2door.l &
 # a native applying its argument to itself in tail position forever, and a peer that must still finish
 timeout 60 $love test/glaze2/starve.l > $o/.g2-starve.out 2> $o/.g2-starve.err &
 # the four again, allocated by tail B
-G2TAIL=lin $love $o/.g2frame.l > $o/.g2-bframe.out 2> $o/.g2-bframe.err &
-G2TAIL=lin LOVE_G2_COLLECT=1 $love $o/.g2frame.l > $o/.g2-bframec.out 2> $o/.g2-bframec.err &
-G2TAIL=lin $love $o/.g2door.l > $o/.g2-bdoor.out 2> $o/.g2-bdoor.err &
+nleg bframe $o/.g2frame.l &
+nleg bframec $o/.g2frame.l &
+nleg bframeh $o/.g2frame.l &
+nleg bdoor $o/.g2door.l &
 G2TAIL=lin timeout 60 $love test/glaze2/starve.l > $o/.g2-bstarve.out 2> $o/.g2-bstarve.err &
 # the hook's own lambdas: a tail call to the closure itself is its loop, a primitive's is not; and collecting
 LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager timeout 120 $love test/glaze2/self.l > $o/.g2-self.out 2> $o/.g2-self.err &
@@ -70,6 +85,11 @@ LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 LOVE_GLAZE=2 timeout 300 $love test/glaze2/part.l 
 # a call whose head is a constant closure of its arity enters the head's body: a peer's turns, a head
 # bound again, a scare caught above; and with such calls left to the row (G2D0)
 LOVE_GLAZE=2 timeout 120 $love test/glaze2/direct.l > $o/.g2-direct.out 2> $o/.g2-direct.err &
+# a sibling called through its cell's pool word: the interpreter, the hook hot, eager, and eager collecting
+for v in 0 hot eager eagerc; do
+  case $v in 0) e="LOVE_NO_GLAZE=1";; hot) e="LOVE_GLAZE=2";; eager) e="LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager";; *) e="LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1";; esac
+  env $e timeout 120 $love test/glaze2/cell.l > $o/.g2-cell-$v.out 2> $o/.g2-cell-$v.err &
+done
 LOVE_GLAZE=2 G2D0=1 timeout 120 $love test/glaze2/direct.l > $o/.g2-direct0.out 2> $o/.g2-direct0.err &
 wait
 # the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
@@ -77,11 +97,15 @@ wait
 xleg() { n=$1; shift
   case $n in
     *framec-*) LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    *frameh-*) LOVE_G2_COLLECT=2 G2HAV0=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     part0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     direct0-*) LOVE_GLAZE=2 G2D0=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     direct-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     part-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     partc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    cell0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    celle-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
+    cellc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
     *) LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
   esac
   echo $? > $o/.g2-$n.rc; }
@@ -93,6 +117,7 @@ for xa in ${G2X:-}; do
     q="timeout 1800 $qe out/x-$xa/love"
     xleg frame-$xa $q $o/.g2frame.l &
     xleg framec-$xa $q $o/.g2frame.l &
+    xleg frameh-$xa $q $o/.g2frame.l &
     xleg door-$xa $q $o/.g2door.l &
     xleg starve-$xa $q test/glaze2/starve.l &
     wait
@@ -102,9 +127,14 @@ for xa in ${G2X:-}; do
     xleg direct-$xa $q test/glaze2/direct.l &
     xleg direct0-$xa $q test/glaze2/direct.l &
     wait
+    xleg cell0-$xa $q test/glaze2/cell.l &
+    xleg celle-$xa $q test/glaze2/cell.l &
+    xleg cellc-$xa $q test/glaze2/cell.l &
+    wait
     export G2TAIL=lin
     xleg bframe-$xa $q $o/.g2frame.l &
     xleg bframec-$xa $q $o/.g2frame.l &
+    xleg bframeh-$xa $q $o/.g2frame.l &
     xleg bdoor-$xa $q $o/.g2door.l &
     xleg bstarve-$xa $q test/glaze2/starve.l &
     wait
@@ -114,6 +144,8 @@ for xa in ${G2X:-}; do
 done
 rc=0
 fail() { echo "FAIL glaze2: $*"; rc=1; }
+# a law of counted tests: its exit, its count, and no test failed
+tp() { [ "`cat $o/.g2-$1.rc 2>/dev/null`" = 0 ] && grep -a -q 'tests pass' $o/.g2-$1.out && [ -z "`grep -a ' failed:' $o/.g2-$1.out`" ]; }
 for mode in base print; do
   grep -a -q '^G2 [^ ]*zz-fin.l' $o/.g2-$mode.err || fail "$mode stopped early: `grep -a -v '^G2 ' $o/.g2-$mode.err | tail -1`"
   grep -a '^G2 FAIL' $o/.g2-$mode.err | head -3 | sed "s/^/  $mode: /"
@@ -139,12 +171,13 @@ t=`grep -a '^G2 TAILA ' $o/.g2-vlo.err | tail -1`
 case $t in *" 0 refused, "*) echo "  $t";; *) fail "tail A refuses: $t";; esac
 t=`grep -a '^G2 TAILA lin ' $o/.g2-vlob.err | tail -1`
 case $t in *" 0 refused, 0 back, 0 spill") echo "  $t";; *) fail "tail B refuses, meets a branch back or spills: $t `grep -a -v '^G2 ' $o/.g2-vlob.err | tail -1`";; esac
-grep -a -q 'tests pass' $o/.g2-frame.out || fail "the frame's law: `tail -1 $o/.g2-frame.err`"
-grep -a -q 'tests pass' $o/.g2-framec.out || fail "the frame's law, collecting on every return: `tail -1 $o/.g2-framec.err`"
-grep -a -q 'tests pass' $o/.g2-door.out || fail "the in-place fair's law: `tail -1 $o/.g2-door.err`"
+tp frame || fail "the frame's law: `tail -1 $o/.g2-frame.err`"
+tp framec || fail "the frame's law, collecting on every return: `tail -1 $o/.g2-framec.err`"
+tp frameh || fail "the frame's law, collecting after every allocation: `tail -1 $o/.g2-frameh.err`"
+tp door || fail "the in-place fair's law: `tail -1 $o/.g2-door.err`"
 grep -a -q '^glaze2-starve: ok' $o/.g2-starve.out || fail "a native's tail calls starve a peer: `tail -1 $o/.g2-starve.err`"
-for l in frame framec door; do
-  grep -a -q 'tests pass' $o/.g2-b$l.out || fail "the $l law by tail B: `tail -1 $o/.g2-b$l.err`"
+for l in frame framec frameh door; do
+  tp b$l || fail "the $l law by tail B: `tail -1 $o/.g2-b$l.err`"
 done
 grep -a -q '^glaze2-starve: ok' $o/.g2-bstarve.out || fail "by tail B, a native's tail calls starve a peer: `tail -1 $o/.g2-bstarve.err`"
 grep -a -q '^glaze2-self: ok' $o/.g2-self.out || fail "the hook's self tail call: `tail -1 $o/.g2-self.out` `tail -1 $o/.g2-self.err`"
@@ -160,12 +193,19 @@ done
 for l in direct direct0; do
   grep -a -q '^glaze2-direct: ok nat (1 1 1 1 1 1)' $o/.g2-$l.out || fail "the direct call's law ($l): `tail -1 $o/.g2-$l.out` `tail -1 $o/.g2-$l.err`"
 done
+grep -a -q '^glaze2-cell: ' $o/.g2-cell-0.out || fail "the pool word's law, interpreted: `tail -1 $o/.g2-cell-0.err`"
+for v in hot eager eagerc; do
+  cmp -s $o/.g2-cell-0.out $o/.g2-cell-$v.out || fail "the pool word's law ($v) against the interpreter: `tail -1 $o/.g2-cell-$v.out` `tail -1 $o/.g2-cell-$v.err`"
+done
+for v in eager eagerc; do
+  grep -a -q '^cof ([1-9][0-9]* [1-9][0-9]*)' $o/.g2-cell-$v.err || fail "the pool word's law ($v) laid or patched none: `grep -a '^cof' $o/.g2-cell-$v.err`"
+done
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
 for xa in $xs; do
   was=$rc; rc=0
-  for l in frame framec door starve bframe bframec bdoor bstarve; do
+  for l in frame framec frameh door starve bframe bframec bframeh bdoor bstarve; do
     case $l in *starve) ok='^glaze2-starve: ok';; *) ok='tests pass';; esac
-    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q "$ok" $o/.g2-$l-$xa.out \
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q "$ok" $o/.g2-$l-$xa.out && [ -z "`grep -a ' failed:' $o/.g2-$l-$xa.out`" ] \
       || fail "$xa, the $l law, exit `cat $o/.g2-$l-$xa.rc`: `tail -3 $o/.g2-$l-$xa.out | tr '\n' ' '`"
   done
   for l in part0 part partc; do
@@ -175,11 +215,18 @@ for xa in $xs; do
   for l in part partc; do
     grep -a -q '^glaze2-part-nat: (1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1)' $o/.g2-$l-$xa.out || fail "$xa, the sibling law's lambdas not all laid ($l)"
   done
+  for l in cell0 celle cellc; do
+    [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q -x -F "`cat $o/.g2-cell-0.out`" $o/.g2-$l-$xa.out \
+      || fail "$xa, the pool word's law ($l) against the interpreter, exit `cat $o/.g2-$l-$xa.rc`: `tail -2 $o/.g2-$l-$xa.out | tr '\n' ' '`"
+  done
+  for l in celle cellc; do
+    grep -a -q '^cof ([1-9][0-9]* [1-9][0-9]*)' $o/.g2-$l-$xa.out || fail "$xa, the pool word's law ($l) laid or patched none"
+  done
   for l in direct direct0; do
     [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q '^glaze2-direct: ok nat (1 1 1 1 1 1)' $o/.g2-$l-$xa.out \
       || fail "$xa, the direct call's law ($l), exit `cat $o/.g2-$l-$xa.rc`: `tail -2 $o/.g2-$l-$xa.out | tr '\n' ' '`"
   done
-  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving; by tail A and by tail B; the sibling law; the direct call's"
+  [ $rc = 0 ] && echo "  $xa: the frame's laws, collecting too; fair; no starving; by tail A and by tail B; the sibling law; the direct call's; the pool word's"
   [ $was = 0 ] || rc=1
 done
 sed 's/^/  /' $o/.g2-gen.err

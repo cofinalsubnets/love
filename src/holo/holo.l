@@ -177,7 +177,7 @@
              'mulss 2 'addss 2 'subss 2 'divss 2 'minss 2 'maxss 2 'ucomiss 2 'ucom0 1 'fimm 2 'fli 3 'flal 4 'addss3 3 'subss3 3 'mulss3 3 'divss3 3 'ldsspi 2 'stsspi 2 'ldpi4 2 'stpi4 2
              'cvtsi2ss 2 'cvtui2ss 2 'cvttss2si 2 'cvttss2ui 2 'movdxr 2 'movdrx 2
              'xorpd 2 'pcmpeqd 2 'andpd 2 'psubq 2
-             'cvtss2sd 2 'cvtsd2ss 2 'ucomisd 2 'movmskpd 2
+             'cvtss2sd 2 'cvtsd2ss 2 'cvth2ss 2 'cvtss2h 2 'cvth2sd 2 'cvtsd2h 2 'ucomisd 2 'movmskpd 2
              'cvtsi2sd 2 'cvtui2sd 2 'cvttsd2si 2 'cvttsd2ui 2
              'movqxr 2 'movqrx 2 'movqrr 3 'movrrq 3
              'movsnxr 2 'movsnrx 2

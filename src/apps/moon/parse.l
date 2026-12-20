@@ -76,18 +76,18 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16)
    (canon ps specs)
     (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
-           ; a binary128 or x87 long double's complex has no lane yet; laid as a double's it would break the ABI
-           (elem 'long specs && tmld (ptm ps) = 'f128) (clblame "a _Complex long double, where long double is binary128")
-           (elem 'long specs && tmld (ptm ps) = 'f80) (clblame "a _Complex long double, where long double is x87's")
+           (elem 'long specs && pldw? ps) (pcxl ps)
            '(struct "__cplx_double"))
        (elem 'void specs) 'void
        (elem '_Bool specs) 'bool                  ; one byte, stores normalize to 0/1 (C11 6.3.1.2)
        (elem 'double specs) (elem 'long specs ? (pin ps 'ldany 1, 'ldouble) 'double)
        (elem 'float specs) 'float
+       (elem '_Float16 specs) (ps 'tgt = 'avr ? (clblame "_Float16 on avr") 'half)   ; binary16: stored as itself, its arithmetic a float's
+       (elem '__bf16 specs) (ps 'tgt = 'avr ? (clblame "__bf16 on avr") 'bf16)         ; bfloat16 the same
        (elem '__int128 specs) (elem 'unsigned specs ? 'u128 'i128)
        (: uns (elem 'unsigned specs)
           ll (psll? ps && (: (n2 l k) (atom? l ? k (n2 >l (<l = 'long ? (k + 1) k)))
@@ -99,13 +99,14 @@
              (base = 'char) 'uchar (base = 'short) 'ushort
              (base = 'llong) 'ullong (base = 'long) 'ulong 'uint)))
    ; ignorable specifiers, skipped wherever a type or a declarator may carry them;
-   ; __attribute__((..)) / _Alignas(..) balance-skip their parens
+   ; __attribute__((..)) / _Alignas(..) balance-skip their parens. __extension__ is not one:
+   ; it leads a declaration or a member's, or an operand, as gcc takes it
    qualkw '(const volatile restrict register auto inline extern static)
    ; _Alignof is an operator: a skip would eat its operand. _Thread_local skips:
    ; no threads, so a thread-local is the one static object
    qualid '("__attribute__" "__inline" "__inline__" "__restrict" "__restrict__"
             "__volatile__" "__volatile" "__const" "__const__" "_Noreturn" "_Alignas"
-            "__extension__" "_Thread_local" "__thread")
+            "_Thread_local" "__thread")
    ; typeof, and C23's typeof_unqual, which drops the operand's top-level mask.
    ; `typeof` is not reserved in C11, so an object of that name reads as a declaration
    tyofid '("__typeof" "__typeof__" "typeof" "__typeof_unqual__" "typeof_unqual")
@@ -187,8 +188,9 @@
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
        w (m @ ("QI" || "byte") 1 "HI" 2 "SI" 4 "DI" 8 "TI" 16 ("word" || "pointer") (psword ps) 0)
-       (? (m = "SF" && elem ty '(float double ldouble)) 'float
-          (m = "DF" && elem ty '(float double ldouble)) 'double
+       (? (m = "HF" && elem ty '(half float double ldouble) && ps 'tgt != 'avr) 'half
+          (m = "SF" && elem ty '(half float double ldouble)) 'float
+          (m = "DF" && elem ty '(half float double ldouble)) 'double
           (w < 1) "__attribute__((mode(\(m)))) is not carried out"
           !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
            "__attribute__((mode(\(m)))) on a non-integer type is not carried out"
@@ -426,6 +428,7 @@
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
                  pin t 'fdefs {},         ; fn name -> 'hard | 'soft, its definition so far
+                 pin t 'gdefs {},         ; file-scope object names laid with an initializer
                  pin t 'c99inl {},        ; fn name -> 'inl while every declaration says plain `inline`
                  pin t 'svars {},         ; top-level `static` globals
                  pin t 'sects {},         ; global name -> its section
@@ -508,7 +511,11 @@
    ; char is three types (C11 6.2.5p15): 'schar, 'uchar, and plain char -- 'char where the ABI
    ; makes it signed, 'cchar where unsigned. each symbol's sign is its own
    (paapcs? ps) (ps 'tgt = 'a64 || aa32? ps)   ; bit-fields laid by AAPCS
-   (pchar ps) (ps 'uch @ 1 'cchar 0 'char (elem (ps 'tgt) '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char))   ; -f[un]signed-char's, else the ABI's
+   (pchar ps) (pcharof (ps 'tgt) (ps 'uch))
+   (pcharof tgt uch) (uch @ 1 'cchar 0 'char (elem tgt '(a64 rv64 rv32 xtensa t16 t32 t32sp t32a) ? 'cchar 'char))   ; -f[un]signed-char's, else the ABI's
+   (tmch tm) (tm 6)                              ; plain char, which the parse's model carries last
+   ; a plain double literal, rounded once from its digits to the target's double: binary32 on avr
+   (pflo ps v) (tmdbl (ptm ps) = 4 ? (cflo32 v) (cflo v))
    (ptm ps) (peep ps 'tm () @ tm (two? tm ? tm (tmof (ps 'tgt) 'linux)))   ; the target's type model
    (psword ps) (tmptr (ptm ps))
    (psll? ps) (tmwll? (ptm ps))
@@ -634,7 +641,7 @@
                     (ptr? a || arr? a) (elem <>e '(+ -) ? (edecay ps <>>e a))
                     (ptr? b || arr? b) (<>e = '+ ? (edecay ps <>>>e b))
                     (parith? a && parith? b) (puac (ptm ps) a b)
-                    (elem <>e '(+ - * /) && (cplxty? a || cplxty? b) && a && b) (cxuac a b)
+                    (elem <>e '(+ - * /) && (cplxty? a || cplxty? b) && a && b) (cxuac ps a b)
                     ()))
              ; a shift is the promoted left operand alone (C11 6.5.7)
              (k = 'bin && elem <>e '(shl shr))
@@ -800,6 +807,7 @@
        (peekp ts "}") [(rev acc) >ts]
        ; a bare `;` declares nothing; gcc takes one (C23 spells it)
        (peekp ts ";") (pmembers ps >ts acc)
+       (two? ts && idv? <ts "__extension__") (pmembers ps >ts acc)
        ; a static_assert is a struct-declaration declaring no member (C11 6.7.2.1)
        (sassert? ts)
         (pstatic ps ts @ r
@@ -1126,13 +1134,14 @@
     (pbty ps ts @ br
        (atom? br ? ()
           (pdtora ps <>br <br <>(specasks ps ts) @ dr
-             (two? dr ? [<><dr <>dr]))))
+             (? (atom? dr) () (<<dr != ()) (blame <>br "a type name names '\(<<dr)'") [<><dr <>dr]))))
    ; a type name with the ask its run lays on it, on the run's own type or an array of it: ((ty ask) rest)
    (pctya ps ts)
     (pbty ps ts @ br
        (atom? br ? ()
           (pdtora ps <>br <br <>(specasks ps ts) @ dr
-             (two? dr ? [[(qbare <><dr) (tdbase? <><dr <br ? (tdrun ps ts) 0)] <>dr]))))
+             (? (atom? dr) () (<<dr != ()) (blame <>br "a type name names '\(<<dr)'")
+                [[(qbare <><dr) (tdbase? <><dr <br ? (tdrun ps ts) 0)] <>dr]))))
    ; what such a type name aligns to: an ask may lower as well as raise
    (tyask ps st) (0 < st 1 ? (st 1) (talign ps <st))
    ; an expression's alignment: a named object's ask or a member's over its type's
@@ -1230,7 +1239,7 @@
        (? (atom? ty) (assoc ty names @ a (two? a ? <>a (show ty)))
           (qd? ty) (qs <>ty + ctn <>>ty)
           (ptr? ty) "\(qs (ptq ty))\(ctn <>ty) *"
-          (cplxty? ty) (<>ty = "__cplx_float" ? "float _Complex" "double _Complex")
+          (cplxty? ty) (<>ty @ "__cplx_float" "float _Complex" "__cplx_ldouble" "long double _Complex" "double _Complex")
           (stru? ty && string? <>ty) "struct \(<>ty)"
           (show ty)))
    ; a type without the ask its structs carry
@@ -1244,14 +1253,23 @@
    ; complex usual arithmetic conversion (C99 6.3.1.8): a real side rises to {x, 0}, a
    ; single-eval clit, so gen's complex lane only meets complex operands
    (cxwrap ty x) ['clit ty ['init [x '(flo 0.0)]]]
-   ; the complex type two operands meet at: double if either side is, else float
-   (cxuac ta tb) (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb]) ?
-                    '(struct "__cplx_double") '(struct "__cplx_float"))
-   ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 on
-   ; the four parts, an impure operand parked first
+   ; a long double past a double's (x87's, binary128, avr's f64): its complex is a struct of two,
+   ; seeded at first sight, since -mlong-double-64 sets the model after the parser is made
+   (pldw? ps) (elem (tmld (ptm ps)) '(f80 f128 f64))
+   (pcxl ps)
+    (: ty '(struct "__cplx_ldouble") n (tsz ps 'ldouble) _ (pin ps 'ldany 1)
+       (peep (ps 'stag) "__cplx_ldouble" () ? ty
+          (pin (ps 'stag) "__cplx_ldouble" [[["re" 0 'ldouble] ["im" n 'ldouble]] (2 * n) (talign ps 'ldouble)], ty)))
+   ; the complex type two operands meet at: long double's if either side is one, else double, else float
+   (cxuac ps ta tb)
+    (? (elem '(struct "__cplx_ldouble") [ta tb] || pldw? ps && elem 'ldouble [ta tb]) (pcxl ps)
+       (elem '(struct "__cplx_double") [ta tb] || (elem 'double [ta tb] || elem 'ldouble [ta tb])) '(struct "__cplx_double")
+       '(struct "__cplx_float"))
+   ; a real divisor divides each part in gen; a complex one calls __divsc3/__divdc3 (__divxc3 over
+   ; x87's, __divtc3 over binary128) on the four parts, an impure operand parked first
    (cxdiv ps l r ta tb)
-    (: w (cxuac ta tb) b (w = '(struct "__cplx_float") ? 'float 'double)
-       nm (b = 'float ? "__divsc3" "__divdc3")
+    (: w (cxuac ps ta tb) b (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+       nm (? (b = 'float) "__divsc3" (b = 'double) "__divdc3" (tmld (ptm ps) = 'f80) "__divxc3" "__divtc3")
        _ (peep (ps 'sigs) nm () ? 0 (pin (ps 'sigs) nm [w [b b b b] ()]))
        (side x t) (elvpure? x ? [x ()]
                      (: n (1 + peep ps 'cxdn 0) _ (pin ps 'cxdn n) v "__cxdiv_\(n)"
@@ -1264,9 +1282,9 @@
     (: tl (ptype ps l) tr (ptype ps r)
        cl (cplxty? tl) cr (cplxty? tr)
        (? (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
-           (op = '/ ? ['bin op l r] ['bin op l (cxwrap (cxuac tl tr) r)])
+           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] ['bin op l (cxwrap w r)]))
           (cr && !cl && tl && !(ptr? tl || arr? tl || stru? tl))
-           (cxuac tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
+           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
           ['bin op l r]))
 
@@ -1302,13 +1320,13 @@
               [['num (tkv t - 256)] >ts]
              (pwch ps t) [(pwch ps t) >ts]
              (elem (tkk t) '(num unum ulnum ullnum llnum lnum)) [(plit (ptm ps) t) >ts]
-             (tkk t = 'flo) [['flo (cflo (tkv t))] >ts]
+             (tkk t = 'flo) [['flo (pflo ps (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
              (tkk t = 'flol) (pin ps 'ldany 1, [['cast 'ldouble ['flq (tkv t)]] >ts])   ; an l suffix: a long double, its pieces kept for ldlay
              ; an imaginary literal is {0, v}, complex-double (complex floats compute as doubles)
              (tkk t = 'iflo)
-              [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo (tkv t))]]]] >ts]
+              [['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (pflo ps (tkv t))]]]] >ts]
              (tkk t = 'str) [['str (tkv t)] >ts]
              ; a wide literal is a bounded compound literal of its element type, char16's
              ; surrogate pairs, marked 'lit: static, as a string literal is (C11 6.4.5p6)
@@ -1343,10 +1361,11 @@
                  tx (two? rest ? (qbare (ptype ps <rx))) ty (two? rest ? (qbare (ptype ps <ry)))
                  cty (? (tx != ty) ()
                         (tx = 'float) '(struct "__cplx_float")
-                        (tx = 'double || (tx = 'ldouble && !(elem (tmld (ptm ps)) '(f80 f128)))) '(struct "__cplx_double"))
-                 (part x) (ifold ps (tx = 'ldouble ? ['cast 'double x] x))   ; folded as an initializer's item
+                        (tx = 'ldouble && pldw? ps) (pcxl ps)
+                        (tx = 'double || tx = 'ldouble) '(struct "__cplx_double"))
+                 (part x) (ifold ps x)   ; folded as an initializer's item
                  (? (atom? rest) ()
-                    !cty (clblame "__builtin_complex wants two operands of one real floating type, and a long double one only where long double is double")
+                    !cty (clblame "__builtin_complex wants two operands of one real floating type")
                     [['clit cty ['init [(part <rx) (part <ry)]]] rest]))
              ; va_arg's second operand is a type, so the va builtins skip the call path
              (idv? t "__builtin_va_arg")
@@ -1840,6 +1859,89 @@
    (ftrunc x) (? !(x - x = 0.0) (ceil (x // 1))
                  (: a ((x < 0.0 ? (0.0 - x) x) // 1) t (fint a) (x < 0.0 ? (0 - t) t)))
    (fint t) (t < 4611686018427387904.0 ? (ceil t) (2 * fint (t / 2.0)))
+   ; ('call ('var "strlen") (('str s))) -> the bytes before s's first nul, else ()
+   (litlen e)
+    (? (atom? e || <e != 'call || e 1 != ['var "strlen"]) ()
+       (: as (e 2) a (two? as ? <as)
+          (? (two? as && atom? >as && two? a && <a = 'str)
+             (: s (a 1) (z i) (i < #s && s i != 0 ? (z (i + 1)) i) (z 0)))))
+   ; ('str s), ('bin + ('str s) i) or its mirror -> (byte char) | (); a byte past 127 wants the
+   ; model's plain char
+   (strat tm p)
+    (: (at s i) (? !(charm? i && 0 <= i && i <= #s) () (: b (i = #s ? 0 (s i)) ch (tmch tm)
+                                                          (? (b < 128) [b (ch = () ? 'char ch)] (ch != ()) [(wrapt tm ch b) ch])))
+       (lit? x) (two? x && <x = 'str)
+       (? (atom? p) ()
+          (<p = 'str) (at (p 1) 0)
+          (!(<p = 'bin && p 1 = '+)) ()
+          (: a (p 2) b (p 3) l (lit? a ? a (lit? b ? b)) r (lit? a ? (cfty tm b) (lit? b ? (cfty tm a)))
+             (two? l && two? r ? (at (l 1) <r)))))
+   ; -- floats in a constant: e -> (b ty) | (), b the value's bits in ty's IEEE format, each
+   ; operation lex.l's exact one rounded once (fwop); one past finite folds nothing. an integer
+   ; operand rides as its (n ity)
+   (fk ty) (ty @ 'ldouble 3 'double 2 'float 1 0)
+   (cffmt tm ty) (ty @ 'float [23 8] 'double (tmdbl tm = 4 ? [23 8] [52 11])
+                       'ldouble (tmld tm @ 'f80 [63 15] 'f128 [112 15] 'f64 [52 11] _ (cffmt tm 'double)) _ ())
+   ; an operand's exact [n d], d > 0, or the atom 'inf or 'ninf (fx's '-inf reads as a pair);
+   ; () for a nan
+   (cfrat tm v) (? (fk <>v = 0) [<v 1] (: fw (cffmt tm <>v) r (fx <v <fw <>fw) (? (r = 'nan) () (r = '-inf) 'ninf r)))
+   (cfinf? q) (q == 'inf || q == 'ninf)
+   ; two such values ordered -> -1 | 0 | 1
+   (cford p q) (? (p == q && cfinf? p) 0 (p == 'ninf || q == 'inf) -1 (p == 'inf || q == 'ninf) 1
+                  (: l (<p * <>q) m (<q * <>p) (l < m ? -1 (l = m ? 0 1))))
+   ; an operand as ty's bits, rounded once
+   (cfcv tm ty v)
+    (: fw (cffmt tm ty) f <fw w <>fw
+       b (? (<>v = ty) <v
+            (: r (cfrat tm v) sg (fk <>v = 0 ? (<v < 0 ? 1 0) (: sf (cffmt tm <>v) (fsgn <v <sf <>sf)))
+               (? (two? r) (fround sg (abs <r) <>r f w) (cfinf? r) (finf (r == 'ninf ? 1 0) f w))))
+       (b != () && fx b f w != 'nan ? b))
+   ; a finite double's exact [n d], d a power of 2: doubling is exact. lex.l's fexactw wants
+   ; gen's fbits, which the parse lacks
+   (cfdrat x) (? !(x - x = 0.0 || x - x = 0) ()
+                 (: (go y k) (: t (ftrunc y) (0.0 + t = y || t = y ? [t (2 ** k)] (go (y * 2.0) (k + 1)))) (go x 0)))
+   (cfval tm e) (cfvalr tm e (cfty tm e))
+   (cfvalr tm e r) (two? r ? r (ffty tm e))
+   ; a float literal or a cast to a float type somewhere in e: else no float folds, and ffty
+   ; answers at once
+   (fhas? e) (? (atom? e) 0 (elem <e '(flo flq)) 1 (<e = 'cast && 0 < fk <>e) 1 (any fhas? >e))
+   (ffty tm e) (fhas? e ? (ffty1 tm e))
+   ; a finite (b ty) | ()
+   (cfin tm b ty) (: fw (cffmt tm ty) (b != () && two? (fx b <fw <>fw) ? [b ty]))
+   ; ..or an infinity: a conversion past range is one (Annex F), where an operation's overflow is no constant
+   (cfinf tm b ty) (: fw (cffmt tm ty) (b != () && fx b <fw <>fw != 'nan ? [b ty]))
+   (ffty1 tm e)
+    (? (atom? e) ()
+       ; a literal past its type's range is an infinity, as gcc and clang read it
+       (<e = 'flo) (: fw (cffmt tm 'double) x <>e r (cfdrat x)
+                      (cfinf tm (? (two? r) (fround (<r < 0 ? 1 0) (abs <r) <>r <fw <>fw)
+                                   (x = x && 0.0 < x) (finf 0 <fw <>fw) (x = x && x < 0.0) (finf 1 <fw <>fw))
+                             'double))
+       (<e = 'flq) (? (atom? <>e) () (: fw (cffmt tm 'ldouble) (cfinf tm (cflow <>e <fw <>fw) 'ldouble)))   ; its digits
+       (<e = 'cast) (? (fk <>e = 0) () (: r (cfval tm <>>e) (two? r ? (cfinf tm (cfcv tm <>e r) <>e))))
+       (<e = 'un) (? (<>e != 'neg) () (: r (ffty tm <>>e) fw (cffmt tm <>r) (two? r ? [(<r ^ (1 << (<fw + <>fw))) <>r])))
+       (<e = 'bin && elem <>e '(+ - * /))
+        (: a (cfval tm <>>e) b (cfval tm <>>>e)
+           ty (two? a && two? b ? (fk <>a < fk <>b ? <>b <>a))
+           (? (fk ty = 0) ()
+              ; an infinity out of finite operands is an overflow, no constant (6.6p4)
+              (: fw (cffmt tm ty) x (cfcv tm ty a) y (cfcv tm ty b)
+                 fin (x != () && y != () && two? (fx x <fw <>fw) && two? (fx y <fw <>fw))
+                 (? (x = () || y = ()) () fin (cfin tm (fwop <fw <>fw <>e x y) ty) (cfinf tm (fwop <fw <>fw <>e x y) ty)))))
+       ())
+   ; a compare with a float side -> 0 | 1 | (); ra and rb are the sides' cfty
+   (fcmp tm op a0 b0 ra rb)
+    (: a (cfvalr tm a0 ra) b (cfvalr tm b0 rb)
+       ty (two? a && two? b ? (fk <>a < fk <>b ? <>b <>a))
+       (? (fk ty = 0) ()
+          (: x (cfcv tm ty a) y (cfcv tm ty b)
+             p (x = () ? () (cfrat tm [x ty])) q (y = () ? () (cfrat tm [y ty]))
+             (? (p = () || q = ()) ()
+                (: c (cford p q)
+                   (op @ 'eq (c = 0) 'ne (c != 0) 'lt (c < 0) 'le (c <= 0) 'gt (0 < c) (0 <= c)))))))
+   ; e as a condition -> 0 | 1 | (): nonzero is true, a float's too
+   (ctru tm e) (: r (cfty tm e) f (two? r ? () (ffty tm e)) q (two? f ? (cfrat tm f))
+                  (? (two? r) (<r != 0 ? 1 0) (two? q) (<q != 0 ? 1 0) (cfinf? q) 1))
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
@@ -1847,7 +1949,8 @@
           (<e = 'num) (cint? <>e ? [<>e (numt tm <>e)])
           (<e = 'bin)
            (: op <>e ra (cfty tm <>>e) rb (cfty tm <>>>e)
-              (? (atom? ra || atom? rb) ()
+              (? (atom? ra || atom? rb)
+                  (? (elem op '(eq ne lt le gt ge)) (: c (fcmp tm op <>>e <>>>e ra rb) (charm? c ? [c 'int])))
                  (elem op '(shl shr))                   ; the left operand's promoted type
                   (: ty (pprom tm <>ra) a (wrapt tm ty <ra) b <rb
                      (? !(0 <= b && b <= 256) ()
@@ -1865,7 +1968,7 @@
                           ()))))
           (<e = 'un)
            (cfty tm <>>e @ r
-              (atom? r ? ()
+              (atom? r ? (? (<>e != 'not) () (: f (ffty tm <>>e) q (two? f ? (cfrat tm f)) (? (two? q) [(<q = 0 ? 1 0) 'int] (cfinf? q) [0 'int])))
                  (: ty (pprom tm <>r) v (wrapt tm ty <r)
                     (<>e @ 'neg (wr ty (0 - v)) 'bnot (wr ty (0 - v - 1))
                            'not [(v = 0 ? 1 0) 'int] ()))))
@@ -1875,37 +1978,69 @@
               ; dim would read as a VLA in silence
               (? (two? r) (? (ity? ty) (wr ty <r)
                              (ptr? ty) (wr (tmptr tm = 8 ? 'ulong 'uint) <r)
+                             (0 < fk ty) ()           ; a float is ffty's, rounded in its type
                              r)                       ; a type this fold does not know: the value rides
                  !(ity? ty) ()
-                 (fcfold1 tm <>>e @ f
-                    (? (f = 'bad) ()
-                       (ty = 'bool) [(f = 0.0 ? 0 1) 'bool]   ; to _Bool is a compare, never a truncation
-                       (wr ty (ftrunc f))))))           ; and every other one truncates toward zero
+                 (: t (ffty tm <>>e) q (two? t ? (cfrat tm t))
+                    (? (two? q) (ty = 'bool ? [(<q = 0 ? 0 1) 'bool] (wr ty (<q // <>q)))
+                       (two? t) ()
+                       (fcfold1 tm <>>e @ f
+                          (? (f = 'bad) ()
+                             (ty = 'bool) [(f = 0.0 ? 0 1) 'bool]   ; to _Bool is a compare, never a truncation
+                             (wr ty (ftrunc f))))))))           ; and every other one truncates toward zero
           ; a deferred __builtin_constant_p in a constant context: 1 if its operand folds, else 0
           (<e = 'bcp) (cfty tm <>e @ r (two? r ? [1 'int] [0 'int]))
+          ; strlen of a literal, as gcc and clang fold it
+          (charm? (litlen e)) [(litlen e) (tmsz tm)]
+          ; a narrow literal's byte at a constant index, its nul included, as plain char
+          (<e = 'deref) (strat tm <>e)
           ; the bit builtins over a constant fold, so one can label a case or size a bit-field
           (<e = 'call)
            (: h <>e as <>>e
               k (two? h && <h = 'var ? (bltab tm <>h))
               r (two? k && two? as && atom? >as ? (cfty tm <as))
               (atom? r ? () (bfold tm <k <>k (wrapt tm <>k <r))))
-          ; land/lor are 3-element ('land l r); truthiness is != 0 (-1 && 1 == 1)
+          ; land/lor are 3-element ('land l r); truthiness is != 0 (-1 && 1 == 1), a float's too.
+          ; a left side that decides answers alone, the right never evaluated
           (elem <e '(land lor))
-           (: a (cfty tm <>e) b (cfty tm <>>e)
-              (? (atom? a || atom? b) ()
-                 (<e = 'land) [(<a != 0 && <b != 0 ? 1 0) 'int]
-                 [(<a != 0 || <b != 0 ? 1 0) 'int]))
+           (: a (ctru tm <>e) b (ctru tm <>>e) k (<e = 'land ? 0 1)
+              (? (a = k) [k 'int] (charm? a && charm? b) [b 'int]))
           ; ('cond c a b): only the selected arm need be constant (C11 6.6). unless the other
           ; folds too its type is unknown, so only a value no conversion moves stands
           (<e = 'cond)
-           (cfty tm <>e @ c
-              (atom? c ? ()
-                 (: r (<c = 0 ? (cfty tm <>>>e) (cfty tm <>>e))
-                    o (<c = 0 ? (cfty tm <>>e) (cfty tm <>>>e))
+           (ctru tm <>e @ c
+              (!(charm? c) ? ()
+                 (: r (c = 0 ? (cfty tm <>>>e) (cfty tm <>>e))
+                    o (c = 0 ? (cfty tm <>>e) (cfty tm <>>>e))
                     (? (atom? r) () (atom? o) (0 <= <r && <r < 2147483648 ? r ()) (wr (puac tm <>r <>o) <r)))))
           ()))
+   ; an operand no constant expression may hold, outside what folds: an object or function,
+   ; a call, an assignment, a comma. a literal, a sizeof, an object's address are not
+   (ncop? tm e) (charm? (ctru tm e) ? 0 (ncop1 tm e))  ; a subtree that folds holds none
+   (ncop1 tm e)
+    (e @ (('num || 'flo || 'flq || 'str || 'szof || 'bcp) . _) 0
+         ('cast _ x) (ncop? tm x || fover? tm e)
+         ('un _ x) (ncop? tm x)
+         ('deref x) (two? (strat tm x) ? 0 1)          ; a read of an object, but a literal's byte
+         ('addr x) (ncopl? tm x)
+         ('dot x _) (ncop? tm x)
+         ('bin _ a b) (ncop? tm a || ncop? tm b || fover? tm e)
+         (('land || 'lor) a b) (ncop? tm a || ncop? tm b)
+         ('cond c a b) (ncop? tm c || ncop? tm a || ncop? tm b)
+         1)
+   ; a float operation over operands that fold, past its type's range (C11 6.6p4): an overflow
+   ; or a division by zero
+   (fover? tm e)
+    (? !(fhas? e) 0
+       (<e = 'cast) (0 < fk <>e && two? (cfval tm <>>e) && atom? (ffty tm e))
+       (<e = 'bin) (: a (cfval tm <>>e) b (cfval tm <>>>e)
+                      (elem <>e '(+ - * /) && two? a && two? b && 0 < fk <>a + fk <>b && atom? (ffty tm e)))
+       0)
+   ; ..under an address an object names its place, not its value: &g is gcc's constant
+   (ncopl? tm e) (e @ ('var _) 0 ('dot x _) (ncopl? tm x) ('deref x) (ncop? tm x) (ncop? tm e))
    ; _Static_assert ( const-expr [, "message"] ) ; -> (('tdef) rest) | (). false fails the
-   ; compile, non-constant passes; the message is optional (C23)
+   ; compile, and so does one over a non-constant operand; a constant this fold cannot reach
+   ; passes. the message is optional (C23)
    (pstatic ps ts)
     (: r1 (want >ts "(")
        re (two? r1 ? (pcond ps r1))
@@ -1915,9 +2050,9 @@
              (two? re) (want <>re ")") ())          ; ..and the short one: expr alone
        ; peek the `;` first: want answers () when it matched the last token
        (!(two? r4 && peekp r4 ";") ? ()
-          (cfold (ptm ps) <re @ v
-             (charm? v && v <= 0 ? (blame r4 (strat? r2 ? "static assertion failed: \(tkv <r2)"
-                                                         "static assertion failed"))
+          (: v (ctru (ptm ps) <re)
+             (? (v = 0) (blame r4 (strat? r2 ? "static assertion failed: \(tkv <r2)" "static assertion failed"))
+                (!(charm? v) && ncop? (ptm ps) <re) (blame r4 "expression in static assertion is not constant")
                 ['(tdef) >r4]))))
    (sassert? (tk . _)) (idv? tk "_Static_assert")
 
@@ -2806,6 +2941,7 @@
        ; a leading __attribute__((..)): ptop's entry scans read the whole form, so skip it
        (pattr ts != ts) (pin ps 'lmode (modeat ps ts), ptop ps (pattr ts) @ r (pin ps 'lmode (), r))
        ; an init-less gdecl under a leading `extern` becomes ('xdecl pairs): no storage laid
+       (tkw? <ts 'extern && two? >ts && idv? <>ts "__extension__") (blame >ts "__extension__ inside a declaration's specifiers")
        (tkw? <ts 'extern)
         (ptop ps >ts @ r
            (? (atom? r) ()
@@ -2966,7 +3102,8 @@
    (tyshape t) (? (atom? t) t (ptr? t) 'ptr (arr? t) 'arr (stru? t) t (fn? t) 'fn 'other)
    (tyclash? a b) (? (fn? a || fn? b) () (atom? a && atom? b) (a != b) (tyshape a != tyshape b))
    ; C11 6.9p3: one definition per function; a gnu `extern inline` body may be followed by the
-   ; real one, so only a static or externally laid definition counts
+   ; real one, so only a static or externally laid definition counts. an object's definition is
+   ; its initializer (6.9.2p1), a tentative one none
    (redecl ps f)
     (? (peep ps 'tdclash ()) (ps 'tdclash @ tc (pin ps 'tdclash (), tc))
        (<f = 'fn)
@@ -2977,8 +3114,11 @@
        (: (go prs) (atom? prs ? ()
                      (<prs @ pr
                         (peep (ps 'globals) <pr () @ old
-                           (two? pr && old && <>pr && tyclash? old <>pr ?
-                              "conflicting types for '\(<pr)'" (go >prs)))))
+                           (? (two? pr && old && <>pr && tyclash? old <>pr) "conflicting types for '\(<pr)'"
+                              (<f = 'gdecl && two? pr && two? >>pr && two? <>>pr)
+                               (peep (ps 'gdefs) <pr () ? "redefinition of '\(<pr)'"
+                                  (pin (ps 'gdefs) <pr 1, go >prs))
+                              (go >prs)))))
           (go <>f)))
    (cparse ts) (cparse-t ts 'x64)          ; law tests and bare callers: 64-bit widths
    (cparse-t ts tgt) (cparse-d ts tgt 'moon)  ; ..and the default dialect
@@ -2995,7 +3135,7 @@
        (go 0 (opts 'lazy)))
    (cparse-h ts tgt dia opts eh lz)
     (: ps (pins (psnew-d tgt dia) 'swch (opts 'swch) 'uch (opts 'uch) 'ssp (opts 'ssp) 'ehint eh 'lazy lz
-                'tm (peep opts 'ld64 () ? (tmrow tgt + ['double]) (tmof tgt (peep opts 'os 'linux))))   ; -mlong-double-64: a double
+                'tm ((peep opts 'ld64 () ? (tmrow tgt + ['double]) (tmof tgt (peep opts 'os 'linux))) + [(pcharof tgt (opts 'uch))]))   ; -mlong-double-64: a double
        toks (fsbody ts) spans (fspans ts)
        _ (? (opts 'dbg) (pins ps 'dbg 1 'dtoks toks 'dspans spans 'dcur [toks 0] 'cxls ()))
        ; a unit with no `mode(M)` or `__mode__(M)` has no mode attribute, so modeat's walk
@@ -3161,7 +3301,7 @@
                   ; each register slot into the caller's shadow, a named float's from its xmm: the
                   ; args one array of words above the return address, 192 past the saves
                   (sp j) (: t (0 <= j - h < #pt ? (qbare (pt (j - h))))
-                            (elem t '(float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
+                            (elem t '(half bf16 float double) ? "\tmovsd %xmm\(j),\(8 + 8 * j)(%rsp)\n"
                                "\tmov %\(["rcx" "rdx" "r8" "r9"] j),\(8 + 8 * j)(%rsp)\n"))
                   ['tasm (cats ["\t.pushsection \(sc),\"ax\"\n" vis "\t.type \(nm),@function\n\(nm):\n"
                                 (cats (map sp ^4))
