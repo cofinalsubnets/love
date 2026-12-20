@@ -126,13 +126,12 @@ Everything here compiles clean and hands back a value gcc does not.
 
 ## accepted in SILENCE — the constraints that get no diagnostic
 
-C11 §4 asks for a diagnostic on each of these, and they get none.
+- **a redeclaration with conflicting types**: `static long f(long pid, int k);` then
+  `static long f(struct s *p, int k) { .. }` compiles without a word, where gcc refuses with
+  "conflicting types for 'f'"; a caller of the first prototype passes a long where the body reads
+  a pointer.
 
-- **a `musttail` into an incompatible prototype**: a 5-arg caller into a 4-arg callee compiles
-  on x64 and a64, where clang refuses (`signature is incompatible with the calling function`);
-  rv64 stops with an internal error (`musttail-not-a-tail`). `love_musttail` rests on a shape
-  that cannot jump refusing at compile, so mooncc alone cannot police it. `make vmret` reads
-  mooncc's own output and does not cover this; `test_front`, compiling clang at `tco=1`, does.
+A musttail is held to clang's rule: a call into the caller's prototype, neither side variadic.
 
 Accepted where gcc refuses, and harmless: a mixed-prefix concatenation `u"a" U"b"` takes the
 first prefix; a `_Generic` row with a top-level qualifier (`int * const:`) is kept and never
