@@ -87,7 +87,7 @@ struct k_pipe { unsigned char *buf; uintptr_t cap, rp, wp; int rrefs, wrefs; };
 // cooked, a read takes at most one whole line, ^D on an empty one the end; raw as the host's
 enum { pt_icanon = 1, pt_echo = 2, pt_isig = 4, pt_icrnl = 8, pt_opost = 16 };
 struct k_pty { struct k_pipe in, out, ed, sig; int mrefs, srefs, grefs, eofs;
-               unsigned flags; uint16_t rows, cols; intptr_t fg; };
+               unsigned flags; uint16_t rows, cols; intptr_t fg; struct k_tjob job; };   // fg: a task group or, as job says, a process group
 
 struct k_source *k_source_open(int fd);
 int k_fd_free(void);

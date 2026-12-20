@@ -392,13 +392,42 @@ int k_fd_resize(int fd, uintptr_t rows, uintptr_t cols) {
   t->rows = (uint16_t) rows, t->cols = (uint16_t) cols;
   return 0; }
 
-// the group that owns a pty, the one its ^C ends: 0 the shell, which takes no signal. set
-// >= 0 sets it. the signal row answers too, so its reader can ask after the master is gone;
-// the console keeps none
-long k_fd_fg(int fd, long set) {
+// a terminal's one foreground, a task group or a process group as its job row says, whichever
+// was set last; the console keeps a process group only. the signal row answers too, so its
+// reader can ask after the master is gone
+static struct k_tjob k_con_job;
+static intptr_t k_con_fg;
+static intptr_t *k_fd_front(int fd, struct k_tjob **j, bool *con) {
   struct k_source const *s = k_source(fd);
   struct k_pty *t = s && s->readn == pty_greadn ? s->state : k_pty_row(fd);
-  if (!t) return s && s->readn == kb_readn ? 0 : -ENOTTY;
-  if (set >= 0) t->fg = set;
-  return t->fg; }
+  *con = !t;
+  if (t) return *j = &t->job, &t->fg;
+  return s && (s->putc == serial_putc1 || s->readn == kb_readn) ? (*j = &k_con_job, &k_con_fg) : NULL; }
+
+// ..its session's row, NULL where fd is no terminal
+struct k_tjob *k_fd_tjob(int fd) {
+  struct k_tjob *j;
+  bool con;
+  return k_fd_front(fd, &j, &con) ? j : NULL; }
+
+// the task group in front, the one its ^C ends: 0 the shell, which takes no signal, or a
+// process group. set >= 0 sets it
+long k_fd_fg(int fd, long set) {
+  struct k_tjob *j;
+  bool con;
+  intptr_t *f = k_fd_front(fd, &j, &con);
+  if (!f || (con && k_source(fd)->readn != kb_readn)) return -ENOTTY;   // a serial line keeps none
+  if (set >= 0) *f = con ? 0 : set, j->pg = false;
+  return j->pg ? 0 : *f; }
+
+// the process group in front: set > 0 sets it, 0 lets it go; -> it, 0 where a task group or
+// none is
+long k_fd_pfg(int fd, long set) {
+  struct k_tjob *j;
+  bool con;
+  intptr_t *f = k_fd_front(fd, &j, &con);
+  if (!f) return -ENOTTY;
+  if (set > 0) *f = set, j->pg = true;
+  else if (!set && j->pg) *f = 0, j->pg = false;
+  return j->pg ? *f : 0; }
 

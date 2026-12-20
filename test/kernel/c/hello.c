@@ -9,7 +9,9 @@
  * say which), the kernel's own writes land on one side, and a fork of the fork sees its own;
  * `sig` takes its own fault: a handler on the alternate stack opens a PROT_NONE page and the
  * store runs again, a float live across it kept, the mask back after; the kernel refuses
- * write from the page while it is shut */
+ * write from the page while it is shut;
+ * `pg` leads its own session and group, puts two children in a group a kill and a wait take
+ * whole, and a child's new session takes fd 0's terminal and hands its front to a group */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +20,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/mman.h>
+#include <sys/ioctl.h>
 #include <signal.h>
 #include <errno.h>
 
@@ -110,6 +113,37 @@ int main(int argc, char **argv) {
     if (sigprocmask(SIG_BLOCK, NULL, &now)) return 3;
     printf("sig: hits %d alt %d efault %d z %d kept %d unblocked %d\n", sig_hits, sig_onalt, efault,
            (int) z, sig_page[100] == 'Z', !sigismember(&now, SIGSEGV));
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "pg")) {
+    int up[2], st = 0, me = getpid();
+    char x;
+    if (pipe(up)) return 1;
+    int lead = getsid(0) == me && getpgid(0) == me, nosid = setsid() < 0 && errno == EPERM;
+    pid_t k1 = fork();
+    if (!k1) return read(up[0], &x, 1), 1;       // waits, till its group is ended
+    pid_t k2 = fork();
+    if (!k2) return read(up[0], &x, 1), 1;
+    int grp = !setpgid(k1, k1) && !setpgid(k2, k1) && getpgid(k2) == k1 && getpgid(0) == me;
+    int other = setpgid(k2, 99999) < 0 && errno == EPERM;
+    int sent = !kill(-k1, SIGTERM), reaped = 1;
+    for (int i = 0; i < 2; i++) {
+      pid_t w = waitpid(-k1, &st, 0);
+      reaped &= (w == k1 || w == k2) && WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM; }
+    int gone = waitpid(-k1, &st, WNOHANG) < 0 && errno == ECHILD;
+    pid_t s = fork();
+    if (!s) {
+      if (setsid() != getpid() || getsid(0) != getpid() || open("/dev/tty", O_RDWR) >= 0) return 1;
+      if (ioctl(0, TIOCSCTTY, 1) || tcgetpgrp(0) != getpid()) return 2;
+      pid_t g = fork();
+      if (!g) return read(up[0], &x, 1), 1;
+      if (setpgid(g, g) || tcsetpgrp(0, g) || tcgetpgrp(0) != g) return 3;
+      if (tcsetpgrp(0, 99999) == 0 || errno != EPERM || tcsetpgrp(0, getpgrp())) return 4;
+      int t = open("/dev/tty", O_RDWR);
+      if (t < 0 || !isatty(t) || kill(g, SIGTERM) || waitpid(g, &st, 0) != g) return 5;
+      return 9; }
+    if (waitpid(s, &st, 0) != s) return 2;
+    printf("pg: lead %d nosid %d grp %d other %d sent %d reaped %d gone %d session %d\n",
+           lead, nosid, grp, other, sent, reaped, gone, WEXITSTATUS(st));
     return 0; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
