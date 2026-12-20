@@ -36,4 +36,19 @@
    _ (test (r * 2 >= 4 * W))
    ; a request no nursery has to hand: the fair collects, and the frame is found again
    _ (each '(64 4096 200000) (n \ (: r (door n) (test (r * 2 >= n * W)))))
+   ; the fair's table, walked by a native that reads word i against word 5: a call's return cell
+   ; is a resumen cell, those are word 5 and each sixth from word 12, and the last word is theirs
+   ; but where LOVE_G2_COLLECT sends every return the interpreter's way
+   slow (getenv "LOVE_G2_COLLECT" @ v (string? v && v != "2"))
+   wx (mk 0) wt (mk 0) wa (mk 0) wb (mk 0) wr (mk 0) wi (mk 0)
+   ws ([['label 'entry0]] + take + [['mov I Ir] ['ld wx S 0] ['sar wx 1]]
+       + map (_ \ ['add wx wx wx]) (jot (W = 8 ? 3 2))
+       + [['ld wt G (ro + 12 * W)] ['ld wb wt (5 * W)] ['add wt wt wx] ['ld wa wt 0]
+          ['li wr 3] ['cmp wa wb] ['br 'eq 'same] ['li wr 1] ['label 'same] ['st S 0 wr] ['add wi I (2 * W)]]
+       + leave wi S)
+   wl (lin ? ((G2 'tailB) row ws) (tailA g () ws))
+   _ (test (two? wl))
+   walk (nifx (cask ((cite 'glaze 'asmt) tgt (map (f \ f @ ['ret] ['jmpr Tr] ['la d L] ['lar d L] _ f) wl))) (_ \ -1) 1 ())
+   _ (test (nat? walk))
+   _ (test (filter (i \ walk i = 1) (jot 53) = '(5 12 18 24 30 36 42 48) + (slow ? () '(52))))
    0)
