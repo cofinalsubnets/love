@@ -142,9 +142,11 @@ selected.
 
 ## a slow compile
 
-`int arr[70000] = { [0 ... 65535] = 7 };` with a few lines of `main` took about four minutes at
-`-O0` on x64, and answers right. Unisolated: the range designator and the array's size are the
-suspects.
+A local aggregate's initializer grows past linear in its items: `int b[70000]` inside a function
+with 1024 items took 0.9 s at `-O0` on x64, 2048 items 3.4 s, and `[0 ... 8191]` 74 s, plain or
+designated alike. The same 2048 values as `b[i] = 7;` statements took 1.0 s; a global of 64k
+items takes about a second. Not parse and not lofill's appends; what lowers and lays its stores
+is the suspect.
 
 ---
 
