@@ -77,6 +77,13 @@ bool k_row_ready(int fd, int events);
 void k_row_close(int fd);
 long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
      k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
+// a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
+// from the reader's own pending set
+long k_fd_sigfd(uint64_t mask);
+uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
+// the signals whose default leaves the process be: CHLD CONT URG WINCH, and the stops, which
+// nothing stops yet
+#define k_sig_dflign(s) ((s) == 17 || (s) == 18 || (s) == 23 || (s) == 28 || (19 <= (s) && (s) <= 22))
 
 void k_reset(void);
 // the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers
@@ -90,6 +97,11 @@ long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const
 // processes (sys.c): a syscall from one, and its seat words
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
+// ..and the machine's: sig offered (1 kept, 2 dropped, 0 the default is sys.c's), the lowest
+// pending of a mask taken (its sender, code and status), the pending set
+int k_proc_sig(void *m, int sig, int from, int code, int st);
+int k_proc_sigtake(void *m, uint64_t mask, int *from, int *code, int *st);
+uint64_t k_proc_sigpend(void *m);
 unsigned char const *k_proc_fixed(long pid, long fd, uintptr_t *n);   // k_fd_fixed by pid's fd
 
 // the card (hda.c, wasm/horn.c, a board's main.c), as horn.c asks it through sys.c: numbers clear

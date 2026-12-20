@@ -1354,14 +1354,15 @@
        (ia32? g) ('((mov r1 r3)) + butret ejx + '((jmpr r1)))    ; i386: ecx, caller-saved and no result's
        (<>f = 'r10) (butret ejx + '((jmpr r10)))              ; lo.l's park, clear of the epilogue
        ('((mov r10 r3)) + butret ejx + '((jmpr r10))))            ; park first: the x64 epilogue reloads r3
-   ; a tail call's result extension may go: on x64 and a64 every caller extends
-   (skipxt g l) (? (two? l && (x64? g || a64? g) && two? <l && elem <<l '(sx1 sx2 sx4 zx1 zx2 zx4) && <>(<l) = 'r0) >l l)
+   ; a tail call's result extension may go: on x64 and a64 every caller extends; rv64's callee
+   ; extends, so only a musttail, whose callee answers the caller's type, drops it there
+   (skipxt g f l) (? (two? l && (x64? g || a64? g || g 'tgt = 'rv64 && must? f) && two? <l && elem <<l '(sx1 sx2 sx4 zx1 zx2 zx4) && <>(<l) = 'r0) >l l)
    (sibs g (f . r) lw el ej crf)
     (: lw2 (two? f && <f = 'lea && <>>f = 'r4 || lw)
        cand (!lw2 && two? f && (<f = 'call && two? >f ||
                                 <f = 'callr && (<>f = <>crf || x64? g && <>f = 'r10)) &&
              (!(g 'fescv) || must? f))
-       rr (cand ? (skipxt g r) r)
+       rr (cand ? (skipxt g f r) r)
        (? (cand && epim? rr ej)
            (sibjmp g f ej + sibs g (drop #ej rr) () el ej crf)
           (cand && lbl-epi? rr ej)

@@ -103,19 +103,20 @@
      + '((add sp sp 16)          ; discard the vector + error code
          (iretq))                ; (a kernel's fault never returns)
      ;; the timer (IRQ0): bump kticks through two saved registers. a tick in a process (cs
-     ;; past the two pushes) also counts down its turn, and k_proc_tick may switch from there
+     ;; past the two pushes) also counts down its turn, and k_proc_tick may switch from there,
+     ;; or lay a handler's frame: its frame is k_exception's, a vector and error of 0
      + [['align 8] ['label 'timer_isr]]
      + '((push r0) (push r2)
          (la r0 kticks) (ld r2 r0 0) (add r2 r2 1) (st r0 0 r2))
      + x-eoi
      + '((ld r0 sp 24) (and r0 r0 3) (cmp r0 0) (br eq timer_kern)
-         (pop r2) (pop r0))
+         (pop r2) (pop r0) (push 0) (push 0))
      + x-push
      + x-fsave
-     + '((swapgs) (call k_proc_tick) (swapgs))
+     + '((lea r6 sp 512) (swapgs) (call k_proc_tick) (swapgs))
      + x-fload
      + x-pop
-     + '((iretq)
+     + '((add sp sp 16) (iretq)
          (label timer_kern)
          (pop r2) (pop r0) (iretq))
      ;; the PS/2 keyboard (IRQ1): read the scancode off port 0x60, hand it to kb_int
@@ -326,9 +327,10 @@
      ;; ..and every way back to a process: a call's answer, a tick's, a first turn, a fork's child
      + [['label 'a_uret]] + u-pop
      + '((label a_ufault) (mrs r0 esr_el1) (lea r1 sp 0) (call k_proc_fault) (jmp a_uret))
-     ;; a tick in a process: k_irq's, then its turn spent, the machine goes back
+     ;; a tick in a process: k_irq's, then its turn spent, the machine goes back; its frame to
+     ;; k_proc_tick, which may lay a handler's over it
      + [['label 'a_uirq]] + u-push
-     + '((call k_irq) (call k_proc_tick) (jmp a_uret))
+     + '((call k_irq) (lea r0 sp 0) (call k_proc_tick) (jmp a_uret))
      ;; k_kswap(save, load): one kernel stack to another, interrupts masked across it. a turn
      ;; that starts returns into a_uret, its frame laid above
      + [['label 'k_kswap] ['sub 'sp 'sp 176]]

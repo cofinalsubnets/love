@@ -908,7 +908,7 @@ kart_inc = -I$(ho) -I. -Isrc -Isrc/inle -Iout/lib -I$R \
 # carries the order of and reads the members of off /love -- and its one text, kstart. the egg and the module set are main.c's, and that object rides the host lane above.
 kart_bake = out/lib/korelist.h out/lib/crewlist.h out/lib/kstart.h
 define kart
-$(1)_h = $$(love_h) $$S/inle/k.h $$S/inle/kmain.h $$S/inle/kboot.h $$S/archive/ustar.h $$S/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
+$(1)_h = $$(love_h) $$(wildcard $$S/inle/*.h) $$S/archive/ustar.h $$S/archive/srctree.h $$(wildcard $$S/inle/$$($(4))/*.h)
 $(1)_arch_o = $$(patsubst $$S/%.c,$$($(2))/%.o,$$(if $(5),$$($(5)),$$(wildcard $$S/inle/$$($(4))/*.c)))
 $(1)_kern_o = $$(k_free_c:$$S/%.c=$$($(2))/%.o)
 $(1)_o = $$(if $$($(1)_arch_o),$$($(1)_kern_o) \
