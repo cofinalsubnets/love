@@ -58,7 +58,7 @@
    _ (wear w)
    h (ttypg m)
    (close sp, close m, close s, close <>>fs,
-    test (() = r) (7 = g) (("k\r" + string 3) = l) (33 = o) (() = h)
+    test (() = r) (7 = g) (("k\r" + string 3) = l) (33 = o) (getpgrp 0 = h)
          (nom? (ttypg <>>fs))))
 
 ; tether: a child holding its own pty echoes its line, cat repeats it, and ^C ends it:

@@ -632,12 +632,12 @@ static lvm(lvm_ttyfg) {
  Sp[0] = host_posix_ttyfg(g, Sp[0]);
  love_musttail return Next(1); }
 
-// (ttypg fd): the terminal's owning group, () when it is our own
+// (ttypg fd): the terminal's foreground group, as tcgetpgrp
 love_noinline static word host_posix_ttypg(struct g *g, word x) {
  intptr_t fd = tty_fd(g, x);
  if (fd < 0) return badarg(g);
  pid_t pg = tcgetpgrp((int) fd);
- return pg < 0 ? love_err(g, errno) : pg == getpgrp() ? ZeroPoint : putcharm(pg); }
+ return pg < 0 ? love_err(g, errno) : putcharm(pg); }
 
 static lvm(lvm_ttypg) {
  Sp[0] = host_posix_ttypg(g, Sp[0]);

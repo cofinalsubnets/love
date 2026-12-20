@@ -279,6 +279,10 @@ static lvm(lvm_getenv) {
  if (!v) { Sp[0] = ZeroPoint; love_musttail return Next(1); }
  LvmCallp(g, 1, strof, v) }
 
+// (getpgrp _): our process group; inle's kernel leads its own, 1
+static lvm(lvm_getpgrp) {
+ love_musttail return Answer(putcharm(getpgrp())); }
+
 // the kernel's main task reads 0
 static lvm(lvm_getpid) {
  intptr_t p = task_pid(g);
@@ -294,6 +298,7 @@ LvDef("exec", exec, 1, NULL);
 LvDef("fexec", fexec, 2, "posix");
 LvDef("getenv", getenv, 1, NULL);
 LvDef("getpid", getpid, 1, NULL);
+LvDef("getpgrp", getpgrp, 1, NULL);
 
 static struct g *env_budget(struct g *g) {
   char const *b = getenv("LOVE_BUDGET_MB");
