@@ -228,6 +228,12 @@ Attributes, by `gnuattrs` in cpp.l:
 - **`__has_attribute`** answers 1 for what is carried or skipped exactly (constructor, ms_abi,
   pure, stdcall, ...) and 0 for the refused and the unknown (vector_size, a name it does not know).
 
+gcc's library builtins (builtins.def, gcc 14) are carried: a `__builtin_X` that gcc may expand
+calls X, declared as gcc has it where nothing else declares it, so one whose function moonlibc
+lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying ones lay no call:
+`isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
+`__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
+
 Owed, each refusing loudly today:
 
 | construct | message |
