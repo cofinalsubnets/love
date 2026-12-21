@@ -3116,7 +3116,7 @@
        ; and idle. a bake by a call profile keeps a native that loops on itself or that the profile
        ; called often; a counting bake lays a counting cell where no loop is
        (g2jit e s a gv rt lams inl nm) (: _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))   ; canon's globals, as natnow's arm pins them
-          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
+          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl @ r (r == e ? e (hit 'g2 r)))
           bk (gv 'cmdline 0 == 0)  nk (nmkey nm)                             ; a bake, not a run told to compile as met; the call profile's key
           (cnt _) (bk && gv 'bake-count 0 = 1)
           (prof _) (bk && (peep fires 'kprof () @ () (: v (string? ((cite 'guts 'gv) 'bake-calls 0)) (pin fires 'kprof v, v)) v v))   ; read once: the bake pulls it
