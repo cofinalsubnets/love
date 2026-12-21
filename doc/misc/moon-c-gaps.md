@@ -140,9 +140,8 @@ selected.
 
 ## a slow compile
 
-A struct copy lays a load and a store a word, straight-line: `struct big b = z;` over a
-280,000-byte struct is 70,000 instructions and about 6 s at `-O0` on x64, linear in the size,
-where gcc calls `memcpy`. The zeroing (`lozero`) loops past 16 words; a copy has no such loop.
+None known. A range designator, a local aggregate's initializer and a struct copy are each
+linear in their size; a zeroing or a copy past 16 words is a loop, four chunks a turn.
 
 ---
 

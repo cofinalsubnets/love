@@ -345,6 +345,11 @@ rl=$?
 [ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
 [ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
 "$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
+# a 280,000-byte struct copy is a loop, not a load and a store a word
+printf 'struct big { int v[70000]; };\nstruct big z;\nstatic int __attribute__((noinline)) get(struct big *b, int i) { return b->v[i]; }\nint main(void) { z.v[69999] = 3; z.v[0] = 4; struct big b = z; return get(&b, 69999) + get(&b, 0); }\n' > "$ho/.bcp.c"
+moonrun -o "$ho/.bcp" "$ho/.bcp.c" || fail "a 280,000-byte struct copy did not compile"
+"$ho/.bcp"; [ $? -eq 7 ] || fail "a 280,000-byte struct copy copied the wrong values"
+[ $(wc -c < "$ho/.bcp") -lt 65536 ] || fail "a 280,000-byte struct copy laid straight-line ($(wc -c < "$ho/.bcp") bytes)"
 # a gnu vector refuses what clang does, by name, and a target with no vector convention refuses one
 # by value; there it still computes in memory
 vrf() { printf 'typedef int vi __attribute__((vector_size(16)));\ntypedef float vf __attribute__((vector_size(16)));\nvi a; vf b;\n%s\n' "$2" > "$ho/.vrf.c"
