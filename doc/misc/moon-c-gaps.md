@@ -247,13 +247,16 @@ name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_pa
 `setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
 `dwarf_cfa`, `unwind_init`..).
 
+gcc's spellings: `__complex__` and `__complex` for `_Complex`, an integer's imaginary suffix (`2i`,
+a complex double as a float's is), the obsolete `name: v` designator, and complex `==` and `!=`
+part by part. A complex `+` or `-` of two literals folds to one, and a complex declarator's real
+or other-complex initializer converts, so `static __complex__ double z = 1 + 2i` lays.
+
 Owed, each refusing loudly today:
 
 | construct | message |
 |---|---|
 | `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` (the generic forms) | `__atomic_load is not carried out (its _n form is)` |
-| `__builtin_classify_type` | `x64: no __builtin_classify_type` |
-| gcc's old `field:` initializer | `parse error near :` |
 | nested functions | `parse error near {` |
 
 ---
