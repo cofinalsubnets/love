@@ -22,7 +22,9 @@
  * read fails and the set goes on; `jt`, on a pty of its own, hears ^C, a new size and the master's
  * close as signals; `jk` takes the console and hears its ^C ^\ ^Z, typed through /proc/vt/kbdin,
  * what was typed before them gone; `orph` stops a grandchild in a group of its own, and its
- * parent's end, orphaning the group, hangs it up and lets it go */
+ * parent's end, orphaning the group, hangs it up and lets it go; `pong N` trades a byte with
+ * a child N times over two pipes and says how long it took; `clk` reads each clock: the
+ * monotonic ones count from boot and go on across a sleep, a cpu-time one is refused */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +39,7 @@
 #include <poll.h>
 #include <sys/signalfd.h>
 #include <termios.h>
+#include <time.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -348,6 +351,34 @@ int main(int argc, char **argv) {
     if (poll(&q, 1, 20000) != 1) return 3;     // no hangup came
     ssize_t n = read(r[0], m, sizeof m);
     return n > 0 && write(1, m, (size_t) n) == n ? 0 : 4; }
+  if (argc == 3 && !strcmp(argv[1], "pong")) {
+    int ab[2], ba[2], n = atoi(argv[2]), st = 0;
+    char x = 'p';
+    struct timespec t0, t1;
+    if (pipe(ab) || pipe(ba)) return 1;
+    pid_t c = fork();
+    if (!c) {
+      for (int i = 0; i < n; i++) if (read(ab[0], &x, 1) != 1 || write(ba[1], &x, 1) != 1) _exit(2);
+      _exit(0); }
+    if (clock_gettime(CLOCK_MONOTONIC, &t0)) return 5;
+    for (int i = 0; i < n; i++) if (write(ab[1], &x, 1) != 1 || read(ba[0], &x, 1) != 1) return 3;
+    if (clock_gettime(CLOCK_MONOTONIC, &t1)) return 5;
+    if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) return 4;
+    printf("pong: %d in %ld ms\n", n, (long) ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000));
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "clk")) {
+    struct timespec t[8];
+    int bad = 0;
+    for (int k = 0; k < 8; k++) if (k != 2 && k != 3 && clock_gettime(k, &t[k])) bad |= 1 << k;
+    errno = 0;
+    if (clock_gettime(2, &t[2]) != -1 || errno != EINVAL) bad |= 1 << 2;   // the process's cpu time
+    long long m0 = t[1].tv_sec * 1000LL + t[1].tv_nsec / 1000000;
+    if (t[1].tv_sec >= t[0].tv_sec / 2) bad |= 1 << 8;                      // from boot, not the epoch
+    if (t[7].tv_sec - t[1].tv_sec > 1 || t[1].tv_sec - t[7].tv_sec > 1) bad |= 1 << 9;
+    poll(NULL, 0, 50);
+    if (clock_gettime(1, &t[1])) bad |= 1 << 10;
+    if (t[1].tv_sec * 1000LL + t[1].tv_nsec / 1000000 - m0 < 40) bad |= 1 << 11;
+    return printf("clk: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
   for (int i = 1; i < argc; i++) printf(" %s", argv[i]);

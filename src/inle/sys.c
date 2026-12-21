@@ -236,10 +236,13 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_mprotect: return (c & 4) ? -EACCES : 0;
   // the one clock: love_clock (posix.c) reads it here
   case NR_clock_gettime: {
-   if (a) return -EINVAL;                    // CLOCK_REALTIME only
+   // linux's ids: realtime (0) and its coarse (5) from the epoch; monotonic (1), raw (4),
+   // coarse (6) and boottime (7) from boot. a cpu-time clock is refused: nothing counts it
+   bool wall = a == 0 || a == 5;
+   if (!wall && a != 1 && a != 4 && a != 6 && a != 7) return -EINVAL;
    if (!b) return -EFAULT;
    struct timespec *ts = (struct timespec *) b;
-   uintptr_t ms = k_clock_ms();
+   uintptr_t ms = wall ? k_clock_ms() : k_boot_ms();
    ts->tv_sec = (long) (ms / 1000);
    ts->tv_nsec = (long) (ms % 1000) * 1000000;
    return 0; }
@@ -387,6 +390,7 @@ static void k_pg_orphan(int pg, int sid) {
 // a leader's end frees its terminal and hangs up the group in front; a group whose link the end
 // was, its own or a child's, may be orphaned by it
 static void k_proc_end(struct k_proc *p, int status) {
+  k_bell();                                                  // a parent's wait4
   struct k_tjob *j = p->ctty >= 0 ? k_fd_tjob(p->ctty) : NULL;
   long hup = 0;
   if (j && p->sid == p->pid && j->sid == p->sid) hup = k_fd_pfg(p->ctty, -1), j->sid = 0, k_fd_pfg(p->ctty, 0);
@@ -415,9 +419,11 @@ static void k_proc_unpend(struct k_proc *q, uint64_t mask) {
 // a stop holds q from its next turn till a SIGCONT lets it go, its parent told of each; a stop
 // drops a pending SIGCONT, and a SIGCONT the pending stops
 static void k_proc_halt(struct k_proc *q, int sig) {
+  k_bell();
   k_proc_unpend(q, 1ull << (SIGCONT - 1));
   if (q->live && !q->stop) q->stop = sig, q->note = 1, k_proc_chld(q, 5, sig); }
 static void k_proc_cont(struct k_proc *q) {
+  k_bell();
   k_proc_unpend(q, 0xfull << (SIGSTOP - 1));
   if (q->live && q->stop) q->stop = 0, q->note = 2, k_proc_chld(q, 6, SIGCONT); }
 
@@ -425,6 +431,7 @@ static void k_proc_cont(struct k_proc *q) {
 // or blocked) or drops it (ignored), or the default is done here: a stop holds q, the rest end
 // it but for the signals whose default leaves it be
 static void k_proc_send(struct k_proc *q, int sig, int from) {
+  k_bell();                                                  // a wait it breaks off, a signalfd's read
   if (sig == SIGCONT) k_proc_cont(q);
   if (sig != SIGKILL && sig != SIGSTOP && q->m && k_proc_sig(q->m, sig, from, 0, 0)) return;
   if (k_sig_stop(sig)) k_proc_halt(q, sig);
@@ -561,7 +568,7 @@ static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t
 // spawn, and the table move under it
 long k_proc_pump(void) {
   long r = 0;
-  k_con_sigs();
+  k_bell_hear(), k_con_sigs();
   for (int i = 0; i < k_procs_n; i++) {
     void *m = k_procs[i].m;
     if (!m) continue;
