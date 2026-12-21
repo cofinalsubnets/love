@@ -1,5 +1,6 @@
 ; src/apps/moon/floor.l -- the C type floor: laws neither syntax nor codegen, read by parse and gen.
-; pure over the type vocabulary ('int .. | ('ptr t) | ('arr t n) | ('struct tag) | ('bitfield ty off w [n]));
+; pure over the type vocabulary ('int .. | ('ptr t) | ('arr t n) | ('struct tag) | ('bitfield ty off w [n])
+; | ('enum key ty), an enum: its own type to parse, ty to every law here and past parse);
 ; the word and the struct-tag table are parameters. never name a token, parse state, register or target.
 (module 'moon
 (:
@@ -14,6 +15,8 @@
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
    (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float" "__cplx_ldouble"))   ; a seeded complex
    (vecty? ty) (stru? ty && (<>ty @ ("__vec_" + r) 1 _ ()))   ; a seeded vector, parse's pvec
+   (enty? ('enum . _)) 1                 ; ('enum key ty): key the tag, or a mint for an untagged one
+   (ebase ty) (enty? ty ? (ty 2) ty)
 
    ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said,
    ; then the type a long double lays as
@@ -45,6 +48,7 @@
    ; one body: parse bakes member offsets into stag and gen trusts them.
    (tysz tm stag ty)
     (? (ptr? ty) (tmptr tm)
+       (enty? ty) (tysz tm stag (ty 2))
        (arr? ty) (<>>ty * tysz tm stag <>ty)
        (stru? ty) <>(stag <>ty)
        (bitf? ty) (two? (drop 4 ty) ? (ty 4) (tysz tm stag <>ty))   ; the unit's size: a packed one's own, else its declared type's
@@ -66,6 +70,7 @@
    ; a scalar aligns to its size, up to cap (16 on 64-bit, 8 under AAPCS32, 4 under SysV i386)
    (tyalign tm cap stag ty)
     (? (ptr? ty) (tmptr tm)
+       (enty? ty) (tyalign tm cap stag (ty 2))
        (arr? ty) (tyalign tm cap stag <>ty)
        (stru? ty) (two? (drop 2 ty) ? (ty 2) <>>(stag <>ty))   ; a third element: the alignment its address carries
        (bitf? ty) (tyalign tm cap stag <>ty)
@@ -73,19 +78,21 @@
 
    ; -- integer promotions (C11 6.3.1.1) and usual arithmetic conversions (6.3.1.8).
    ; on ilp32 long meets uint at ulong, on LP64 at long.
-   (parith? ty) (bitf? ty ? 1
+   (parith? ty) (bitf? ty || enty? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
                                  llong ullong i128 u128 half bf16 float double ldouble f128 f80 f64)))
-   (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
-   (tusg? ty) (elem ty '(cchar uchar ushort uint ulong ullong u128))
-   (tusg ty) (ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
+   (trank ty) (ebase ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
+   (tusg? ty) (elem (ebase ty) '(cchar uchar ushort uint ulong ullong u128))
+   (tusg ty) (ebase ty @ 'int 'uint 'long 'ulong 'llong 'ullong 'i128 'u128 ty)
    (tw tm ty) (trank ty @ 1 (tmint tm) 2 (tmlong tm) 3 (tmll tm) 16)
    ; a bit-field an int holds is an int, one of exactly unsigned int's width that, a wider one its type
    (pprom tm ty) (? (bitf? ty) (: w (ty 3) b (8 * tmint tm) (? (w < b || w = b && !(tusg? <>ty)) 'int (w = b) 'uint (pprom tm <>ty)))
+                 (enty? ty) (pprom tm (ty 2))
                  (ty = 'ushort && tmint tm = 2) 'uint
                  (elem ty '(bool char schar cchar uchar short ushort)) 'int
                  ty)
-   (puac tm ta tb)
+   (puac tm ta0 tb0)
+    (: ta (ebase ta0) tb (ebase tb0)
     (? (ta = 'ldouble || tb = 'ldouble) 'ldouble
        (ta = 'f128 || tb = 'f128) 'f128
        (ta = 'f80 || tb = 'f80) 'f80
@@ -101,7 +108,7 @@
          (: u (ua ? a b) s (ua ? b a)     ; one of each: the unsigned one, the signed one
             (? (trank s <= trank u) u     ; unsigned rank >= signed: unsigned wins
                (tw tm u < tw tm s) s    ; signed strictly wider: it represents all of u
-               (tusg s))))))))            ; same width: the signed one's unsigned twin
+               (tusg s)))))))))           ; same width: the signed one's unsigned twin
    (tdecay ty) (arr? ty ? ['ptr <>ty] ty)
    ; a long double, or a struct or array holding one
    (ldin? stag ty) (? (ty = 'ldouble) 1 (stru? ty) (any (f \ ldin? stag (f 2)) <(stag <>ty)) (arr? ty) (ldin? stag <>ty) 0))

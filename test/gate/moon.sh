@@ -1762,6 +1762,10 @@ cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
 cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
 cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
 cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
+# an enum is its own type: compatible with the integer type it lays as, never with another enum
+cok x64 'enum a { A0 };\nint f(enum a);\nint f(unsigned);\nenum a x;\nextern unsigned x;\n' "an enum redeclared as the integer type it lays as"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a);\nint f(enum b);\n' "$ct"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a *);\nint f(enum b *);\n' "$ct"
 # a function's aligned(N) lands it on N, its object's .text asking N, and __alignof__ answers N
 printf '#include <stdio.h>\nvoid g(void) {}\nvoid fa(void) __attribute__((aligned(256)));\nvoid fa(void) {}\nint main(void) { return (long) fa %% 256 != 0 || __alignof__(fa) != 256; }\n' > "$ho/.fa256.c"
 moonrun -o "$ho/.fa256" "$ho/.fa256.c" > /dev/null 2>&1 && "$ho/.fa256" || fail "an aligned(256) function is not on 256, or __alignof__ says otherwise"

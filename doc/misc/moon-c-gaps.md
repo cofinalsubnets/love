@@ -124,9 +124,6 @@ Everything here compiles clean and hands back a value gcc does not.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.
-- **an enum type has no identity of its own**: past parse it is the integer type that holds it,
-  so `__builtin_types_compatible_p` calls two enum types compatible (gcc: 0), and `int f(enum a);
-  int f(enum b);` is not refused as conflicting.
 
 gcc's own readings, where clang answers as moon does: a bit-field wider than int computes in its
 own width (`unsigned long long b:40`, so `x.b << 32` wraps at 40 bits); gcc's builtin `llabs`
@@ -242,7 +239,7 @@ lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying on
 
 gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
 `clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
-answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
+expression answers an int's 1, as gcc's; gcc's type-name form, 3 for an enum, is not read), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
 comparisons, the infinities, the rounding conversions (`iceil`, `lfloor`..), `powi` (through
 `pow`, which rounds once where gcc's repeated product may not), `cexpi`,
 `expect_with_probability`, `speculation_safe_value`, `bswap128` and `FUNCTION`. Refused by
@@ -312,8 +309,8 @@ in hand, since a rostered line goes stale in silence.
 x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's library builtins,
 `__builtin_abort` and its kin, not yet forwarded to their libc names; 33 vector types; 23 nested
 functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
-readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
-enum row.
+readings above and undefined behaviour (an uninitialized read, a program's own `llabs`); the
+one an enum's identity answered wrong is closed, the census not re-run here.
 
 The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.
