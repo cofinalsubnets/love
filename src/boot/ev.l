@@ -397,7 +397,14 @@
   (jotin x bnd dv) (? (atom? x) x
                    (<x == '\) (atom? >>x ? x (: r (lp x) ps (jsyms <r) (relam x r (jotin >r (ps + bnd) (jvars ps + dv)))))
                    (<x == ':) (atom? >x ? x (: ns (ln >x) (keep x (jotinb >x (ns + bnd) (jdefs >x ns + dv)) ':)))
-                   (npow (jotx (mapi (e \ jotin e bnd dv) (jfuse x bnd dv)) bnd)))
+                   (npow (nlit (jotx (mapi (e \ jotin e bnd dv) (jfuse x bnd dv)) bnd))))
+  ; a literal head: (1 a ..) is (a ..), (0 a ..) runs a then is (1 ..), (() a ..) runs each operand
+  ; and answers (). by value, never a name a later row could rebind
+  (nlit y) (? (atom? y || atom? >y) y
+              (charm? <y && <y = 1) (atom? >>y ? <>y (nlit >y))
+              (charm? <y && <y = 0) [': (nom 0) <>y (atom? >>y ? 1 (nlit (1 . >>y)))]
+              (<y == ()) (': . catmap (a \ [(nom 0) a]) >y + [()])
+              y)
   ; (N x), N a literal 2..4: a number under apcap takes ipow's own products inline, the same tree
   ; and so the same answer; the rest, a function's church power, data's, a scare, keeps num-ap's lane
   (npow y) (two? y && charm? <y && 2 <= <y && <y <= 4 && 2 = #y ? (npow1 <y <>y) y)
