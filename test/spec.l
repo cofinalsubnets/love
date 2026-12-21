@@ -9,7 +9,7 @@
  (1 = 0 0) (7 = 0 0 7)                            ; const of const is the identity
  (8 = 3 2) (262144 = 2 3 4)                       ; (n x) = x**n; the tower (2 3 4) = 4**(3**2)
  (12 = 3 (+ 1) 9) ('(2 3 4) = map (+ 1) '(1 2 3)) ; (n f) composes f ($ n) times; currying is partial application
- (10 = -3 (+ 1) 10) (13 = 2.5 (+ 1) 10)           ; the count saturates: (-3 f) = (0 f) = 1; a float ceils
+ (() = (-3 (+ 1))) (13 = 2.5 (+ 1) 10)            ; a count under 0 has nothing to compose: (); a float ceils
  (0.5 = -1 2) (3.0 = (1 / 2) 9))                  ; ... but exponents don't: (-1 x) = 1/x; (1/2 x) = sqrt x
 
 ; --- three special forms --- `:` letrec*/sequence, `?` cond, `\` lambda (one operand: quote).
@@ -555,7 +555,7 @@
 ; a missing name raises (scare 'missing nom), at a closure's define, not its call. (trap f x n)
 ; answers (f x), or (n a b) on a scare; nothing unwinds, so cleanup goes in n or `mind`: (mind f x c)
 ; fires c on the way out either way and lets the condition ride on. a bare (k v) skips every c.
-; numeral compose counts and the power lane's result size are capped by the `apcap` box.
+; a numeral head has no cap: a big compose count is a long loop, a big power a big number.
 (test
  (3 = (ev '(+ 1 2))) (lit? ev) (41 = call-cc (k \ k 41)) (42 = 1 + call-cc (k \ 41))
  ('(boom 7) = trap (_ \ scare 'boom 7) () (a \ b \ [a b])) (3 = (trap (+ 1) 2 welp))

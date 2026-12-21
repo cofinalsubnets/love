@@ -50,20 +50,7 @@
                (pin (? (tablet? m) m (: t (tablet 0) _ (pin F 0 t) t)) a b))
 
 )
-; numfn lays the n-fold thread with spin/place, so applying a fixnum never re-enters the
-; compiler. the helpers pass th/f/n explicitly: a closure over the forward-bound th
-; miscompiles under c0.
-(: (nfnest f i acc) (? (< i 1) acc (nfnest f (+ -1 i) (. f (. acc ()))))
-   (nfq th f i n) (? (< i n) (: _ (place (+ 1 (* 2 i)) lvm_quote th) _ (poke (+ 2 (* 2 i)) f th) (nfq th f (+ 1 i) n)) th)
-   (nfa th i n) (? (< i n) (: _ (place (+ (+ 3 (* 2 n)) i) lvm_ap th) (nfa th (+ 1 i) n)) th)
-   (numfn n f) (:                                  ; build (\ x (f (f ... (f x)))), n f's
-     src (. '\ (. 'x (. (nfnest f n 'x) ())))  ; alloc before spin
-     th (spin (+ 5 (* 3 n)))                         ; [src] n*[quote f] [arg n] n*[ap] [ret 1]
-     _ (poke 0 src th) _ (nfq th f 0 n)             ; no allocation past spin: th can't move
-     _ (place (+ 1 (* 2 n)) lvm_arg th) _ (poke (+ 2 (* 2 n)) n th)   ; arg n: x, under n f's
-     _ (nfa th 0 n)
-     _ (place (+ 3 (* 3 n)) lvm_ret th) _ (poke (+ 4 (* 3 n)) 1 th)
-   (seek 1 th))
+(:
    ;; FIXME rename | -> bit-or to free | for pipe operator
    (constellation? x) (numeric? x)   ; the whole numeric tower, trays too
    (whole? n) (| (charm? n) (sun? n))       ; integer-valued
@@ -71,28 +58,11 @@
    ; what fits here fits an int tray cell.
    max-word (+ (* max-charm 2) 1)
    min-word (* min-charm 2)
-   ; a tunable ceiling: a numeral compose count above it scares instead of allocating O(k).
-   ; retune: (pin apcap 0 n).
-   apcap (pin (tablet 0) 0 1048576)              ; a raw box: the brace's hash isn't built yet
    (ipow b k) (? (< k 1) 1 (: h (ipow b (// k 2)) h2 (* h h) (? (= 0 (% k 2)) h2 (* h2 b))))
-   ; each site keeps its own (scare 'apcap k) as the cond result, so a recovering help's value
-   ; is the result directly, no thunk on the hot path. don't factor it out.
-   (apover k) (< (peep apcap 0 0) k)
-   ; powover guards the result size, not the count: only an exact base beyond +-1 can grow, so it
-   ; reads the box as a word budget (the stock 2^20 allows an 8MB number).
-   (powover b m) (? (apover m)
-                    (? (whole? b)
-                       (: a (abs b)
-                          (? (< a 2) 0
-                             (< (* 64 (peep apcap 0 0)) (* m (/ (log a) (log 2))))))
-                       0)
-                    0)
    ; x ** n across the tower: a tray exponent -> fpow elementwise, an integer -> exact squaring
    ; (a negative one the reciprocal, so (-1 x) == (/ 1 x)), else the inexact `fpow`
    (powg x n) (? (tray? n) (fpow x n)
-                 (whole? n) (: m (abs n)
-                             (? (powover x m) (scare 'apcap m)
-                                (< n 0) (/ 1 (ipow x m)) (ipow x m)))
+                 (whole? n) (: m (abs n) (? (< n 0) (/ 1 (ipow x m)) (ipow x m)))
                  (fpow x n))
    ; church application: a numeric operand gives x ** n, a function composes n times.
    ; keep cmp2..cmp8 straight-line: a counting applier measures ~45% slower at k=2..8.
@@ -105,23 +75,19 @@
         (cmp8 f x) (f (f (f (f (f (f (f (f x))))))))
         ; frequency-ordered, so it stays a chain: a table would only pay past k=6
         (cmp k) (? (= k 2) cmp2 (= k 3) cmp3 (= k 4) cmp4 (= k 5) cmp5 (= k 6) cmp6 (= k 7) cmp7 (= k 8) cmp8 0)
-        ; past cmp8 numfn lays a straight-line thread of 3n+5 cells; past nfcap that grows
-        ; too big, so nfloop composes by counting instead
+        ; past cmp8 a count composes by counting, in constant space
         (nfloop n f x) (? (< n 1) x (nfloop (+ -1 n) f (f x)))
-        nfcap 1024
         ; a coin whose kind pins star is numeric by declaration, so a numeral powers it through
-        ; its own * (ipow is generic). no size to read, so this lane keeps the count cap.
+        ; its own * (ipow is generic)
         (starred? x) (? (coin? x) (: e (kreg 0 (kind x)) (? (two? e) (= 1 (cup e 'star)) 0)) 0)
-        (num-ap n x) (? (constellation? x) (powg x n)
+        ; the charms 1 and 0 answer first: 1 is the identity and 0 the constant 1, on every x
+        (num-ap n x) (? (== n 1) x (== n 0) 1
+                        (constellation? x) (powg x n)
                         (starred? x)
-                        (? (whole? n) (: m (abs n)
-                                         (? (apover m) (scare 'apcap m)
-                                            (< n 0) (/ 1 (ipow x m)) (ipow x m)))
-                           ())
+                        (? (whole? n) (: m (abs n) (? (< n 0) (/ 1 (ipow x m)) (ipow x m))) ())
+                        (? (tray? n) 0 (< n 0)) ()        ; no inverse to compose
                         (: k (saturate n)
-                           (? (< k 1) 1 (= k 1) x
-                              (apover k) (scare 'apcap k)
-                              (: c (cmp k) (? c (c x) (< nfcap k) (nfloop k x) (numfn k x))))))
+                           (? (< k 1) 1 (: c (cmp k) (? c (c x) (nfloop k x))))))
         (pin book 'num-ap num-ap)))
 ; seal-hook caches num-ap into the VM, so it must follow the pin above.
 (seal-hook 0 num-ap)
