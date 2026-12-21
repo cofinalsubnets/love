@@ -5,6 +5,7 @@ typedef __PTRDIFF_TYPE__ ssize_t;
 typedef long ssize_t;
 #endif
 #include <sys/types.h>
+#define _POSIX_VERSION 200809L     /* posix 2008: what a program's configure asks before job control */
 long read(int, void*, long), write(int, void const*, long);
 int close(int);
 off_t lseek(int, off_t, int);
@@ -50,6 +51,7 @@ int getopt(int, char *const *, char const *), execl(char const*, char const*, ..
     execlp(char const*, char const*, ...), execle(char const*, char const*, ...);
 void _exit(int);
 unsigned int getuid(void), geteuid(void), getegid(void), getgid(void);
+int getresuid(unsigned int*, unsigned int*, unsigned int*), getresgid(unsigned int*, unsigned int*, unsigned int*);
 int getpid(void), getppid(void), setsid(void), isatty(int), ttyname_r(int, char*, size_t);
 char *ttyname(int);
 unsigned int alarm(unsigned int);

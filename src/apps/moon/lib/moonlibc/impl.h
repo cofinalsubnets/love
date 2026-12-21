@@ -140,6 +140,8 @@ struct _IO_FILE {
 #define NR_fb_setresuid     311
 #define NR_fb_sigaltstack    53   /* stack_t orders size before flags */
 #define NR_fb_setresgid     312
+#define NR_fb_getresuid     360
+#define NR_fb_getresgid     361
 #define NR_fb_geteuid        25
 #define NR_fb_getegid        43
 #define NR_fb_sendfile      393   /* another signature */
@@ -230,6 +232,8 @@ struct _IO_FILE {
 #define NR_setresuid      147
 #define NR_sigaltstack    132
 #define NR_setresgid      149
+#define NR_getresuid      148
+#define NR_getresgid      150
 #define NR_setuid         146
 #define NR_geteuid        175
 #define NR_symlinkat       36
@@ -391,6 +395,8 @@ struct _IO_FILE {
 #define NR_setresuid      4185
 #define NR_sigaltstack    4206
 #define NR_setresgid      4190
+#define NR_getresuid      4186
+#define NR_getresgid      4191
 #define NR_geteuid        4049
 #define NR_sendfile       4237   /* sendfile64 */
 #define NR_pselect6       4413   /* pselect6_time64 */
@@ -526,6 +532,8 @@ struct _IO_FILE {
 #define NR_setresuid      208   /* setresuid32 */
 #define NR_sigaltstack    186
 #define NR_setresgid      210   /* setresgid32 */
+#define NR_getresuid      209   /* getresuid32 */
+#define NR_getresgid      211   /* getresgid32 */
 #define NR_geteuid        201   /* geteuid32 */
 #define NR_sendfile       239   /* sendfile64 */
 #define NR_pselect6       413   /* pselect6_time64 */
@@ -658,6 +666,8 @@ struct _IO_FILE {
 #define NR_setresuid      208   /* setresuid32 */
 #define NR_sigaltstack    186
 #define NR_setresgid      210   /* setresgid32 */
+#define NR_getresuid      209   /* getresuid32 */
+#define NR_getresgid      211   /* getresgid32 */
 #define NR_geteuid        201   /* geteuid32 */
 #define NR_sendfile       239   /* sendfile64 */
 #define NR_pselect6       413   /* pselect6_time64 */
@@ -785,6 +795,8 @@ struct _IO_FILE {
 #define NR_setresuid      117
 #define NR_sigaltstack    131
 #define NR_setresgid      119
+#define NR_getresuid      118
+#define NR_getresgid      120
 #define NR_geteuid        107
 #define NR_sendfile        40
 #define NR_pselect6       270
