@@ -3623,7 +3623,7 @@
        tt (two? tr && <tr = 'ptr ? <>tr ())
        ; all three a signed machine word: the machine's own flag answers it (cgbuiltin's lane)
        (sw? ty) (!(usg? ty) && tsz g ty = wsize g)
-       (? !(#args = 3 && elem ta ity && elem tb ity && elem tt ity && tsz g ta <= 8 && tsz g tb <= 8 && tsz g tt <= 8) ()
+       (? !(#args = 3 && elem ta ity && elem tb ity && (elem tt ity || elem tt '(i128 u128)) && tsz g ta <= 8 && tsz g tb <= 8) ()
           (sw? ta && sw? tb && sw? tt && !(tf g 'ovsoft && bi = "__builtin_mul_overflow")) ()
           (tf g 'ovsoft && ta = tb && tb = tt && 1 < tsz g tt && bi != "__builtin_mul_overflow") (ovsame g bi args tr tt)
           (tf g 'ovsoft && tsz g ta <= 4 && tsz g tb <= 4) (ovnarrow g bi args ta tb tr tt)
@@ -3633,7 +3633,8 @@
           (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
              (v n) ['var ".ov\(k)\(n)"]
              (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
-             U 'ullong
+             ; a 16-byte *r: the magnitudes meet exactly in a u128, so only the fit can fail
+             wd (tsz g tt = 16) U (wd ? 'u128 'ullong)
              (sgn n x ty) (usg? ty ? ['num 0] ['bin 'lt ['cast 'llong x] ['num 0]])
              (mag n x) ['cond n ['un 'neg ['cast U x]] ['cast U x]]
              sub (bi = "__builtin_sub_overflow") mul (bi = "__builtin_mul_overflow")
@@ -3642,17 +3643,19 @@
              ; add/sub: like signs add; unlike subtract the smaller magnitude from the larger, keeping its sign
              add [(d "s" 'int ['bin 'eq na nb])
                   (d "m" U ['cond (v "s") ['bin '+ ma mb] ['cond ['bin 'ge ma mb] ['bin '- ma mb] ['bin '- mb ma]]])
-                  (d "o" 'int ['land (v "s") ['bin 'lt m ma]])
+                  (d "o" 'int (wd ? ['num 0] ['land (v "s") ['bin 'lt m ma]]))
                   (d "n" 'int ['cond (v "s") na ['cond ['bin 'ge ma mb] na nb]])]
              ; mul: the low word wraps as the machine's; a high half times a high half, a cross
              ; product past 32 bits, or the carry adding it, overflows
-             mu [(d "m" U ['bin '* ma mb])
+             mu (wd ? [(d "m" U ['bin '* ma mb]) (d "o" 'int ['num 0])
+                       (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])]
+                [(d "m" U ['bin '* ma mb])
                  (d "ah" U ['bin 'shr ma ['num 32]]) (d "bh" U ['bin 'shr mb ['num 32]])
                  (d "c" U ['bin '+ ['bin '* (v "ah") ['bin '& mb M32]] ['bin '* ['bin '& ma M32] (v "bh")]])
                  (d "o" 'int ['lor ['land (v "ah") (v "bh")]
                                ['lor ['bin 'ne ['bin 'shr (v "c") ['num 32]] ['num 0]]
                                      ['bin 'lt m ['bin '* ['bin '& ma M32] ['bin '& mb M32]]]]])
-                 (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])]
+                 (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])])
              ; fits *r: within its range, a negative only where it is signed
              fit (usg? tt ?
                     ['land ['lor ['un 'not n] ['bin 'eq m ['num 0]]] (w < 64 ? ['bin 'le m ['num (2 ** w - 1)]] ['num 1])]

@@ -226,6 +226,7 @@
               (foldl (a \ p \ a + foldl (b \ o \ b + map (s \ [p o s]) ["" "f" "l"]) ()
                                          (p = "i" ? ["ceil" "floor" "rint" "round"] ["ceil" "floor"]))
                      () ["i" "l" "ll"]))
+   atgens ["__atomic_load" "__atomic_store" "__atomic_exchange" "__atomic_compare_exchange"]
    bicmp {"isgreater" 'gt "isgreaterequal" 'ge "isless" 'lt "islessequal" 'le "iseqsig" 'eq}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
@@ -1759,8 +1760,33 @@
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as) _ ())
+       ; __builtin_expect's hint runs for its effects, ahead of the value it rides on
+       (e = ['var "__builtin_expect"] && #as = 2 && !(elvpure? (as 1)))
+        ['call e [['comma (as 1) <as] '(num 0)]]
+       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as)
+                 (['var nm] && elem nm atgens) (atgen ps nm as)
+                 _ ())
           (two? r ? r (bicl ps e as))))
+   ; gcc's generic __atomic forms take their values by address: each is its _n form over the
+   ; object read as the unsigned of its size, 1 2 4 or 8 bytes aligned to it (the rest refuse,
+   ; gcc's libatomic's)
+   (atgen ps nm as)
+    (: pt (two? as ? (pdecay (qbare (ptype ps <as))))
+       ot (ptr? pt ? (qbare <>pt))
+       sz (ot && !(ot = 'void) ? (tsz ps ot) 0)
+       n (0 < sz && sz <= talign ps ot ? sz 0)
+       u (n @ 1 'uchar 2 'ushort 4 'uint 8 'ullong _ ())
+       (p x) ['cast ['ptr u] x]
+       (n_ k xs) ['cast u ['call ['var "__atomic_\(k)_n"] xs]]
+       (v x) ['cast 'void x]
+       (? !u ()
+          (nm = "__atomic_load" && #as = 3) (v ['asn ['deref (p (as 1))] (n_ "load" [(p <as) (as 2)])])
+          (nm = "__atomic_store" && #as = 3) (v ['call ['var "__atomic_store_n"] [(p <as) ['deref (p (as 1))] (as 2)]])
+          (nm = "__atomic_exchange" && #as = 4)
+           (v ['asn ['deref (p (as 2))] (n_ "exchange" [(p <as) ['deref (p (as 1))] (as 3)])])
+          (nm = "__atomic_compare_exchange" && #as = 6)
+           ['call ['var "__atomic_compare_exchange_n"] [(p <as) (p (as 1)) ['deref (p (as 2))] (as 3) (as 4) (as 5)]]
+          ()))
    (bicl ps e as)
     (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
           (bicls (snip nm 10 #nm) @ [op k sf]
