@@ -331,6 +331,41 @@ timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
 rb=$?
 [ $rb -eq 124 ] && fail "a bare __attribute at the end of input hung the parser"
 [ $rb -ne 0 ] && grep -q 'parse error' "$ho/.bat.log" || fail "a bare __attribute at the end of input was not refused as a parse error (exit $rb)"
+# a 64k range designator is one parse walk, not one per index: about a second, not minutes
+printf 'int arr[70000] = { [0 ... 65535] = 7 };\nint main(void) { return arr[65535] + arr[65536]; }\n' > "$ho/.rng.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.rng" "$ho/.rng.c" > "$ho/.rng.log" 2>&1
+rr=$?
+[ $rr -eq 124 ] && fail "a [0 ... 65535] range designator took past a minute to compile"
+[ $rr -eq 0 ] || { cat "$ho/.rng.log" >&2; fail "a [0 ... 65535] range designator did not compile (exit $rr)"; }
+"$ho/.rng"; [ $? -eq 7 ] || fail "a [0 ... 65535] range designator laid the wrong values"
+# a local's 8k-item initializer finds its zero registers by one index, not a walk per store
+printf 'static int __attribute__((noinline)) sum(int *b) { int s = 0; for (int i = 0; i < 9000; i++) s += b[i]; return s; }\nint main(void) { int b[9000] = { [0 ... 8191] = 1, [8192] = 0, [8193] = 5 }; return sum(b) - 8190; }\n' > "$ho/.lin.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.lin" "$ho/.lin.c" > "$ho/.lin.log" 2>&1
+rl=$?
+[ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
+[ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
+"$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
+# a gnu vector refuses what clang does, by name, and a target with no vector convention refuses one
+# by value; there it still computes in memory
+vrf() { printf 'typedef int vi __attribute__((vector_size(16)));\ntypedef float vf __attribute__((vector_size(16)));\nvi a; vf b;\n%s\n' "$2" > "$ho/.vrf.c"
+  moonrun ${3:+-t $3} -c "$ho/.vrf.c" -o "$ho/.vrf.o" 2> "$ho/.vrf.log" && fail "a vector's $2 compiled"
+  grep -q "$1" "$ho/.vrf.log" || fail "a vector's $2 refused without '$1'"; }
+vrf '! on a vector' 'int f(void) { return !a; }'
+vrf '++ or -- on a vector' 'void f(void) { a++; }'
+vrf '~ on a float vector' 'void f(void) { b = ~b; }'
+vrf 'a bitwise or % operation on a float vector' 'void f(void) { b = b % 2; }'
+vrf 'an operation on vectors of two types' 'void f(void) { b = b + a; }'
+vrf 'a vector operation with a non-arithmetic operand' 'void f(void) { a = a + &a; }'
+vrf 'a cast between a vector and a type of another size' 'int f(void) { return (int)a; }'
+vrf 'is not a power-of-two multiple' 'typedef int v3 __attribute__((vector_size(12)));'
+vrf 'wants a vector and a vector type of as many elements' 'void f(int i) { a = __builtin_convertvector(i, vi); }'
+vrf 'constant indices into its vectors' 'void f(void) { a = __builtin_shufflevector(a, a, 0, 8, 1, 2); }'
+vrf 'wants two vectors of one type' 'void f(void) { a = __builtin_shufflevector(a, b, 0, 1, 2, 3); }'
+for t in i386 mips t32a; do
+  vrf "$t: no (vector $t)" 'vi g(vi x) { return x + 1; }' $t
+  printf 'typedef int vi __attribute__((vector_size(16)));\nvi a, c;\nvoid f(void) { c = a * 3 + c; }\n' > "$ho/.vrm.c"
+  moonrun -t $t -c "$ho/.vrm.c" -o "$ho/.vrm.o" || fail "mooncc -t $t: a vector computed in memory"
+done
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"
@@ -1716,6 +1751,17 @@ for t in x64 a64 rv64 t32; do
   cwhy $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a) + 1; }\n' "a musttail whose return value is not a call"
   cwhy $t 'int g(int, ...);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail and a variadic function"
 done
+# a function redeclared keeps a compatible prototype: qualifiers at the top, an array for a
+# pointer, `f()` and a typedef pass; another type, count or `...` refuses
+ct="conflicting types for 'f'"
+cok x64 'int f(int);\nint f(const int x) { return x; }\nint f();\ntypedef int ft(int);\nft f;\nint g(int a[]);\nint g(int *a);\nint h(int (), int);\nint h(int (*p)(), int i) { return p(i); }\n' "a function redeclared with a compatible prototype"
+cok x64 'int f(c) char c; { return c; }\nstruct s;\nint g(struct s *);\nstruct s { int a; };\nint g(struct s *p) { return p->a; }\n' "a K&R definition, a struct completed between prototypes"
+cwhy x64 'struct s { int a; };\nstatic long f(long pid, int k);\nlong g(void) { return f(1, 2); }\nstatic long f(struct s *p, int k) { return p ? p->a + k : k; }\n' "$ct"
+cwhy x64 'int f(int);\nlong f(int);\n' "$ct"
+cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
+cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
+cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
+cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"

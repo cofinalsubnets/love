@@ -152,15 +152,18 @@
    ; cleanup is not decoration: it runs code at every scope exit
    (cleanup? a b) (a = b ? () (idv? <a "cleanup" || idv? <a "__cleanup__" || cleanup? >a b))
    (nocleanup ts) (blame ts "__attribute__((cleanup)) is not carried out")
-   ; gcc's mode(M): the type laid at M's width, keeping its signedness. scans from the head to
-   ; the first depth-0 `;`/`{`, or the `)`/type-led `,` ending a parameter.
-   ; -> M | 'many (several declarators) | 'deriv (a derived declarator) | ()
+   ; gcc's mode(M): the type laid at M's width, keeping its signedness, and vector_size(N): a
+   ; vector of N bytes of it. scans from the head to the first depth-0 `;`/`{`, or the `)`/type-led
+   ; `,` ending a parameter.
+   ; -> M | ('vs N) | 'many (several declarators) | 'deriv (a derived declarator) | ()
    (modeat ps ts)
     (: (inatt s d) (atom? s ? ()
                      (? (peekp s "(") (inatt >s (d + 1))
                         (peekp s ")") (d < 2 ? () (inatt >s (d - 1)))
                         ((idv? <s "mode" || idv? <s "__mode__") && peekp >s "(" && idat? >>s)
                          (tkv <>>s @ nm (nm @ ("__" + m + "__") m nm))
+                        ((idv? <s "vector_size" || idv? <s "__vector_size__") && peekp >s "(")
+                         (thenw (pexpr ps >>s) ")" @ er ['vs (atom? er ? 0 (cfold (ptm ps) <er @ v (charm? v ? v 0)))])
                         (inatt >s d)))
        ; m: the mode met so far; c: a declarator-list `,` passed; v: a derived declarator
        (go s d m c v)
@@ -172,7 +175,7 @@
                     (d < 1 && tp? t ",") (go >s d m 1 v)
                     (d < 1 && tp? t "=") (go (pinit >s) d m c v)
                     (d < 1 && (idv? t "__attribute__" || idv? t "__attribute") && peekp >s "(")
-                     (inatt >s 0 @ m2 (go (skipbal >>s 1) d (string? m2 ? m2 m) c v))
+                     (inatt >s 0 @ m2 (go (skipbal >>s 1) d (m2 != () ? m2 m) c v))
                     (tp? t "(" || tp? t "[") (go >s (d + 1) m c (d < 1 || v))
                     (tp? t ")" || tp? t "]") (go >s (d - 1) m c v)
                     (go >s d m c (d < 1 && tp? t "*" || v))))))
@@ -183,7 +186,26 @@
                                 (peekp s ")" || peekp s "]" || peekp s "}") (sk >s (d - 1))
                                 (sk >s d))
                     (sk s 0))
-       (ps 'nomode ? () (go ts 0 () () ())))      ; cparse-o's: the unit never names mode
+       (ps 'nomode ? () (go ts 0 () () ())))      ; cparse-o's: the unit never names mode or vector_size
+   (pw2? x) (x = 1 || 1 < x && x % 2 = 0 && pw2? (x // 2))
+   ; a vector's elements: their type and count; x parked in a temporary unless it is pure, its
+   ; type in locals so the forms reading it are typed; a statement expression carries the parks
+   (pvel ps ty) (<(<(peep (ps 'stag) <>ty ())) 2)
+   (pvk ps ty) #<(peep (ps 'stag) <>ty ())
+   (pvtmp ps ty x) (: n (1 + peep ps 'vecn 0) v "__vec\(n)"
+                      (pin ps 'vecn n, pin (ps 'locals) v ty, [['var v] [['decl [[v ty x]]]]]))
+   (pvpark ps x) (elvpure? x ? [x ()] (pvtmp ps (pdecay (ptype ps x)) x))
+   (pvwrap ds e ty) (two? ds ? ['sexpr ds e ty] e)
+   ; vector_size(n) over ty: gcc's and clang's vector, a seeded struct of its elements named "0"..,
+   ; aligned to its size up to the target's cap -> the type, or a refusal's sentence
+   (pvec ps n ty)
+    (: e (tsz ps ty) k (n // (max e 1)) tg "__vec_\(ty)_\(k)"
+       al (? (ps 'tgt = 'avr) 1 (aa32? ps) (min n 8) (ps 'tgt = 'a64) (min n 16) (ps 'tgt = 'xtensa) (min n 16) n)
+       (? !(elem ty '(char schar cchar uchar short ushort int uint long ulong llong ullong half bf16 float double))
+           "__attribute__((vector_size)) of this element type is not carried out"
+          (n < 1 || n % e != 0 || !(pw2? k)) "__attribute__((vector_size(\(n)))) is not a power-of-two multiple of its element's size"
+          (peep (ps 'stag) tg () ? ['struct tg]
+             (pin (ps 'stag) tg [(map (i \ [(show i) (i * e) ty]) ^k) n al], ['struct tg]))))
    ; the type mode M lays ty at -> a type, or a refusal's sentence
    (modety ps m ty)
     (: uns (elem ty '(uchar cchar ushort uint ulong ullong u128))
@@ -425,6 +447,7 @@
                  pin t 'famtag {},        ; ..and the ones ending in a flexible array, `[]` (not gnu `[0]`)
                  pin t 'ldtag {},         ; ..and the ones holding a long double, as ldlay finds them
                  pin t 'sigs {},          ; fn/proto name -> (rettype (paramty..))
+                 pin t 'psigs {},         ; ..the first prototype the source gave it, for a redeclaration to answer
                  pin t 'anon 0,                   ; the anonymous-tag counter
                  pin t 'sfns {},          ; top-level `static` fn names
                  pin t 'fdefs {},         ; fn name -> 'hard | 'soft, its definition so far
@@ -722,8 +745,8 @@
        (ptrk ms t) (atom? ms ? t (ptrk >ms (qw <ms (pto t))))
        (? (idat? ts) (psufs ps >ts (tkv <ts) (t \ t) () 1)
           !(peekp ts "(") (psufs ps ts () (t \ t) () ())
-          ; a `(` with a type inside opens a parameter list (C11 6.7.7): `int f(int (int), int)`
-          (tyat? ps >ts) (psufs ps ts () (t \ t) () ())
+          ; a `(` with a type inside, or none, opens a parameter list (C11 6.7.7): `int f(int (int), int ())`
+          (tyat? ps >ts || peekp >ts ")") (psufs ps ts () (t \ t) () ())
           (: sr (nstars >ts ())
              k <sr t2 <>sr
              dr (pdirect ps t2)
@@ -986,9 +1009,9 @@
           (qtail <>r0 @ [m2 rest] [(qw (qrun ts0 | m2) <r0) rest]) @ r
           (modeat ps ts0 @ m0 (m0 = () ? lm m0) @ m
              (? (m = ()) r
-                (m = 'many) (clblame "__attribute__((mode)) on a declaration of several declarators is not carried out")
-                (m = 'deriv) (clblame "__attribute__((mode)) on a pointer, array or function declarator is not carried out")
-                (modety ps m (qbare <r) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
+                (m = 'many) (clblame "__attribute__((mode)) or ((vector_size)) on a declaration of several declarators is not carried out")
+                (m = 'deriv) (clblame "__attribute__((mode)) or ((vector_size)) on a pointer, array or function declarator is not carried out")
+                ((two? m ? (pvec ps <>m (qbare <r)) (modety ps m (qbare <r))) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
    (pbty0 ps ts0)
     (pquals ts0 @ ts
      (atom? ts ? ()
@@ -1057,6 +1080,7 @@
                      ty (? (m = ()) ty0
                            (m = 'many) (clblame "__attribute__((mode)) on a declaration of several declarators is not carried out")
                            (m = 'deriv) (clblame "__attribute__((mode)) on a pointer, array or function declarator is not carried out")
+                           (two? m) (clblame "__attribute__((vector_size)) on an enum is not carried out")
                            (modety ps m (pos ? 'uint 'int) @ mt
                               (? (string? mt) (clblame mt)
                                  (tsz ps mt @ n (8 * n - (pos ? 0 1) @ b
@@ -1367,6 +1391,39 @@
                  (? (atom? rest) ()
                     !cty (clblame "__builtin_complex wants two operands of one real floating type")
                     [['clit cty ['init [(part <rx) (part <ry)]]] rest]))
+             ; clang's and gcc's __builtin_convertvector(v, T): each element cast, as many each side
+             (idv? t "__builtin_convertvector")
+              (: r1 (want >ts "(")
+                 re (two? r1 ? (pasn ps r1))
+                 r2 (two? re ? (want <>re ","))
+                 tr (two? r2 ? (pcty ps r2))
+                 rest (two? tr ? (want <>tr ")"))
+                 st (two? rest ? (pdecay (ptype ps <re))) ty (two? rest ? <tr)
+                 (? (atom? rest) ()
+                    !(vecty? st && vecty? ty && pvk ps st = pvk ps ty)
+                     (clblame "__builtin_convertvector wants a vector and a vector type of as many elements")
+                    (pvpark ps <re @ [x ds]
+                       [(pvwrap ds ['clit ty ['init (map (i \ ['cast (pvel ps ty) ['dot x (show i)]]) ^(pvk ps ty))]] ty) rest])))
+             ; clang's __builtin_shufflevector(a, b, i..): the elements of a then b picked by constant
+             ; indices, -1 any one (the first)
+             (idv? t "__builtin_shufflevector")
+              (: r1 (want >ts "(")
+                 ra (two? r1 ? (pasn ps r1))
+                 r2 (two? ra ? (want <>ra ","))
+                 rb (two? r2 ? (pasn ps r2))
+                 (ixs r) (? (peekp r ",") (pasn ps >r @ e (two? e ? (ixs <>e @ m (two? m ? [(<e . <m) <>m]))))
+                            ((want r ")") @ q (two? q ? [() q])))
+                 ri (two? rb ? (ixs <>rb))
+                 ta (two? ri ? (pdecay (ptype ps <ra))) tb (two? ri ? (pdecay (ptype ps <rb)))
+                 ns (two? ri ? (map (e \ cfold (ptm ps) e @ v (charm? v ? v 'no)) <ri))
+                 k (two? ri ? (pvk ps ta))
+                 (? (atom? ri) ()
+                    !(vecty? ta && ta = tb) (clblame "__builtin_shufflevector wants two vectors of one type")
+                    (atom? ns || any (n \ n = 'no || n < -1 || 2 * k <= n) ns || !(pw2? #ns))
+                     (clblame "__builtin_shufflevector wants a power-of-two count of constant indices into its vectors")
+                    (pvpark ps <ra @ [xa da] (pvpark ps <rb @ [xb db]
+                       (: et (pvel ps ta) rt (pvec ps (#ns * tsz ps et) et)
+                          [(pvwrap (da + db) ['clit rt ['init (map (n \ (n < k ? ['dot xa (show (max n 0))] ['dot xb (show (n - k))])) ns)]] rt) <>ri])))))
              ; va_arg's second operand is a type, so the va builtins skip the call path
              (idv? t "__builtin_va_arg")
               (: r1 (want >ts "(")
@@ -1739,17 +1796,19 @@
        (want ts "=" @ r
           (two? r ? [(rev acc) r])))
    ; dbuild folds (path value) pairs (path () plain) into 'dfield/'didx items, one nested
-   ; init per consecutive same-head run
-   (dbuild prs)
+   ; init per consecutive same-head run. tb counts the pairs each head opens: a head named once
+   ; (a range designator's every index) has a window of one, without span's walk
+   (dbuild prs) (dbuild1 (foldl (t \ pv \ two? <pv ? (pin t <<pv (peep t <<pv 0 + 1)) t) {} prs) prs)
+   (dbuild1 tb prs)
     (atom? prs ? ()
        (: pv <prs path <pv v <>pv
-          (atom? path ? (v . dbuild >prs)
+          (atom? path ? (v . dbuild1 tb >prs)
              (: h <path dh (<h = 'f ? 'dfield 'didx)
                 (hd? p) (two? <p && <<p = h)
                 ; the window: through the last pair headed h before a plain item, whose
                 ; place the merged member takes, so a plain item after it goes on from there
                 (span l i last) (atom? l || atom? <<l ? last (span >l (i + 1) (hd? <l ? i last)))
-                n (span >prs 1 0 + 1)
+                n (tb h = 1 ? 1 (span >prs 1 0 + 1))
                 win (take n prs)
                 gr (map (p \ [><p <>p]) (filter hd? win))
                 ; a whole value for the head overrides all the run laid before it (6.7.9p19)
@@ -1765,7 +1824,7 @@
                 ; gen folds into whatever the member holds by then, a whole value here or one laid earlier
                 parts ((lf ? >subs subs) + tail)
                 nodes ((lf ? [[dh <>h <>(<subs)]] ()) + (two? parts ? [[dh <>h ['init ('(merge) . dbuild parts)]]] ()))
-                (dbuild (filter (p \ !(hd? p)) win) + nodes + dbuild (drop #tail rest))))))
+                (dbuild1 tb (filter (p \ !(hd? p)) win) + nodes + dbuild1 tb (drop #tail rest))))))
    ; -> (((path value)..) rest) | (): a range designator is one item per index, taken alone
    ; and on an array only, as gcc does, capped at 64k items so a runaway bound refuses
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
@@ -2171,7 +2230,9 @@
                              ts3 (two? ap ? <>ap ts30)
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
-                             (!(fn? ty) || peep (ps 'sigs) name () ? 0
+                             ; a fn type spells `f()` as `f(void)`, so only one with params is held
+                             ((fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
+                              !(fn? ty) || peep (ps 'sigs) name () ? 0
                                 (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator
                               pin (ps 'declaring) name 1,
@@ -2622,6 +2683,35 @@
        (ps 'dcur @ [l i] (go l i ())))
    ; a 'sigs row off pparams' answer: (rettype (paramty..) variadic?)
    (mksig rty rp) [rty (map caup <rp) <>>rp]
+   ; C11 6.7.6.3p15: a function redeclared keeps a compatible prototype. types compare by shape
+   ; down pointers and arrays, qualifiers below the top counting; an unprototyped `f()` answers any.
+   ; a fn type spells `()` as `(void)`, so one with no params answers any by its return alone
+   (tyeq? a0 b0)
+    (: a (qbare a0) b (qbare b0)
+       (pq t) (3 < #t ? (t 3 & 3) 0)
+       (? (atom? a || atom? b) (a = b)
+          (arr? a && arr? b) (tyeq? (a 1) (b 1))
+          (ptr? a && ptr? b) (pq a = pq b && tyeq? (a 1) (b 1))
+          (fn? a && fn? b) (: x (fnsig a) y (fnsig b)
+                              (? (atom? (x 1) && !(x 2) || atom? (y 1) && !(y 2)) (tyeq? <x <y)
+                                 (sigeq? x y)))
+          (tyshape a != tyshape b) ()
+          (stru? a) (a = b)
+          1))
+   (sigeq? x y)
+    ; a param of array or function type is a pointer (6.7.6.3p7, p8)
+    (: (pr t) (: u (qbare t) (? (arr? u) (pto (u 1)) (fn? u) (pto u) t))
+       (? (x 2 = -1 || y 2 = -1) 1
+          (#(x 1) != #(y 1) || !(x 2) != !(y 2)) ()
+          !(tyeq? <x <y) ()
+          (all id (map (p \ tyeq? (pr <p) (pr >p)) (zip (x 1) (y 1))))))
+   ; a prototype filed for nm; one unlike the first given is held for redecl to refuse
+   (fsig ps nm sg)
+    (peep (ps 'psigs) nm () @ old
+       (? (atom? sg || sg 2 = -1) ()
+          (atom? old) (pin (ps 'psigs) nm sg, ())
+          (sigeq? old sg) ()
+          (pin ps 'tdclash "conflicting types for '\(nm)'", ())))
    ; a function definition from its `{`: params, __func__ and the label table per function,
    ; undone on the way out. -> (('fn name params body) rest) | ()
    (pfbody ps name prms ts)
@@ -2903,7 +2993,8 @@
              (!(peekp s1 "(") ? ()
                 (pparams ps >s1 () @ rp
                    (atom? rp ? ()
-                      (: _ (pin (ps 'sigs) nm (mksig (qbare rty) rp))
+                      (: _ (fsig ps nm (mksig (qbare rty) rp))
+                         _ (pin (ps 'sigs) nm (mksig (qbare rty) rp))
                          af <>rp
                          (? (peekp af ",") (mproto ps base >af)
                             ; wrapped [rest]: a bare rest would conflate EOF with refusal
@@ -3043,7 +3134,8 @@
                                          _ (: (regs l) (atom? l ? ()
                                                           (<l @ p2
                                                              ; never clobber a filed sig
-                                                             (fnp? p2 && !(peep (ps 'sigs) <p2 ()) ?
+                                                             ((fnp? p2 && two? (fnps <>p2) ? (fsig ps <p2 (fnsig <>p2))),
+                                                              fnp? p2 && !(peep (ps 'sigs) <p2 ()) ?
                                                                 (pin (ps 'sigs) <p2 (fnsig <>p2)),
                                                              ; an alias through a function type answers a nameless 'tdef
                                                               (peep ps 'curalias () @ al
@@ -3076,6 +3168,7 @@
                                (: rp (krhead? ps >ts2 ? (pkr ps >ts2) (pparams ps >ts2 ()))
                                   (atom? rp ? ()
                                      (: aft (patt (plabel ps <>rp name))    ; a trailing attribute
+                                        _ (krhead? ps >ts2 ? () (fsig ps name (mksig (qbare rty) rp)))
                                         _ (pin (ps 'sigs) name (mksig (qbare rty) rp + (pms? ps && (msin? ts0 ts1 || msin? <>rp aft) ? '(ms) ())))
                                         (? (peekp aft ";") [['proto name] >aft]
                                            ; more `* nm (params)` prototypes sharing base, to `;`. a
@@ -3087,7 +3180,8 @@
                                                    more aft ())))
                                            (pfdef ps name <rp aft)))))
                                (fn? fpty)                                ; returns a fn-ptr: <>fpty, params in fprm
-                                (: _ (pin (ps 'sigs) name (mksig <>fpty fprm))
+                                (: _ (fsig ps name (mksig <>fpty fprm))
+                                   _ (pin (ps 'sigs) name (mksig <>fpty fprm))
                                    aft (patt (plabel ps ts2 name))
                                    (peekp aft ";" ? [['proto name] >aft]
                                       (pfdef ps name <fprm aft)))
@@ -3158,6 +3252,7 @@
        ; of every declaration is skipped; pfail's re-parse walks it again
        (mdw? l) (? (atom? l) ()
                    ((idv? <l "mode" || idv? <l "__mode__") && two? >l && tp? <>l "(" && idat? >>l) 1
+                   ((idv? <l "vector_size" || idv? <l "__vector_size__") && two? >l && tp? <>l "(") 1
                    (mdw? >l))
        _ (mdw? toks ? () (pin ps 'nomode 1))
        ; note the completed form's attributes per declared name, then clear the stashes
