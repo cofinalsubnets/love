@@ -327,6 +327,7 @@ struct g {
  // (own_fresh). a collection or a jump clears it
  word fresh, *fresh_sp;
  union u *fresh_at;
+ union u *ended;   // ended tasks, each [retval] until a wait, scoop or hush; ended->m the oldest
  // the main pool is all nursery, young [end, hp); old lives in the major block
  word *major_base, *major_hp;
  // the survivors: young that outlived one minor, [sv_base, sv_hp) in a block sv_len long,
@@ -1284,7 +1285,7 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 enum { GfAsk = 1 << 0,        // a safepoint should look: another task on the run ring, or one parked
        GfUnpacked = 1 << 1,   // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
        GfRefill = 1 << 2 };   // a read run may have gained bytes since the parked ring last asked
-// another task on the run ring, or one parked
+// another task on the run ring, or one parked; an ended one is neither
 #define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
 // GfAsk again, after any change of the run ring or the parked
 static love_inline void ask_set(struct g *g) {
