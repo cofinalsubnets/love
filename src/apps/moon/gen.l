@@ -5892,7 +5892,8 @@
              lals (filter (a \ sal? a && elem (als a) laid) (sort (keys als)))
              ; file-scope static data rides as lnames too, an object symbol where its bytes went, as clang
              ; lays it: modpost lets a table reach .init only by its name (*_ops, *_probe, *_console)
-             lvars (filter (s \ loc? s && nelem s lals) (rev (<r 'globs)))
+             lvars (filter (s \ loc? s && nelem s lals) (rev (<r 'globs))
+                    + filter (s \ peep (<r) 'slabs {} s && nelem s lals) (rev (<r 'statics)))   ; ..and a block static's asm label
              dat <>>r
              ; the sectioned fns folded to (name forms align) per section, in declaration order; the grain is the widest asked
              xfns (: (noms l acc) (!(two? l) ? (rev acc)

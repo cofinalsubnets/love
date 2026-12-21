@@ -391,6 +391,12 @@
           (strs >>ts "" @ [lb r]
              (!(peekp r ")") ? (blame r "an asm label is a string")
                 (pin (ps 'anames) nm lb, >r)))))
+   ; a block-scope asm label -> (label rest) | (), adjacent strings joined; any other shape blames
+   (plab ts)
+    (? (atom? ts || !(asmid? <ts) || !(peekp >ts "(")) ()
+       !(strat? >>ts) (blame >ts "an asm label is a string")
+       (: (strs l acc) (strat? l ? (strs >l (acc + tkv <l)) [acc l])
+          (strs >>ts "" @ [lb r] (!(peekp r ")") ? (blame r "an asm label is a string") [lb >r]))))
    ; `const` in the specifier run; cobj? decides per declarator whether it names the object
    (leadconst? ps ts) (leadkw? ps ts 'const)
    ; arrays are transparent to it, a pointer is not: `const char *p` qualifies the pointee
@@ -2458,10 +2464,11 @@
                                       (pin ps 'vlan (ix + 1),
                                        ty0 + [ix])))
                              ts30 (pattr <>dr)                 ; a trailing attribute
-                             ; `register T v asm("x0")`: the register rides fourth, for gen's inline asm
-                             ap (regv && two? ts30 && asmid? <ts30 && peekp >ts30 "(" &&
-                                 strat? >>ts30 && peekp >>>ts30 ")" ?
-                                   [(tkv <>>ts30) >>>>ts30])
+                             ; an asm label: `register T v asm("x0")`'s register rides fourth, for gen's
+                             ; inline asm, and a static's symbol too; an extern's or a function's names
+                             ; the file-scope symbol; an automatic's is ignored, as gcc and clang do
+                             al (plab ts30)
+                             ap (two? al && (regv || stat) ? al)
                              pinl0 (two? ap ? [<ap])
                              ; the ask past the type's own rides a fifth slot, the fourth () unless pinned
                              ask (max (max <lal (tdbase? ty base ? <>lal 0)) (pattpk ps <>dr 2))
@@ -2470,11 +2477,12 @@
                              pinl2 (sct ? (take 2 (pinl1 + [() 0]) + [sct]) pinl1)
                              ; ..and the object's mask a seventh
                              pinl (0 < oq ? (take 3 (pinl2 + [() 0 ()]) + [oq]) pinl2)
-                             ts3 (two? ap ? <>ap ts30)
+                             ts3 (two? al ? (pattr <>al) ts30)
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
                              ; a fn type spells `f()` as `f(void)`, so only one with params is held
-                             ((fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
+                             ((two? al && !regv && !stat && (ext || fn? ty) ? (pin (ps 'anames) name <al)),
+                              (fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
                               !(fn? ty) || peep (ps 'sigs) name () ? 0
                                 (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator

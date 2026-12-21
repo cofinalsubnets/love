@@ -325,6 +325,14 @@ grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an allo
 printf 'enum { A = 1 << 4, B = 1 << 16 };\nint f(int c) { switch (c) { case 0: return 1; case B: return 2; case A: return 3; } return 0; }\n' > "$ho/.dcv.c"
 moonrun -t avr -c "$ho/.dcv.c" -o "$ho/.dcv.o" 2> "$ho/.dcv.log" && fail "a duplicate case value compiled on avr"
 grep -q ': duplicate case value 0 (in f)' "$ho/.dcv.log" || fail "a duplicate case value refused without naming it"
+# a block-scope asm label that is not a string refuses by name, never renames in silence
+printf 'int f(void) { static int n __asm__(n2) = 1; return n; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" 2> "$ho/.lab.log" && fail "a block-scope asm label of no string compiled"
+grep -q 'an asm label is a string' "$ho/.lab.log" || fail "a block-scope asm label of no string refused without naming it"
+# ..and a static's string label is its local data symbol, as gcc lays it
+printf 'int f(void) { static int n __asm__("n2") = 1; return n++; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" || fail "a block static's asm label did not compile"
+nm "$ho/.lab.o" | grep -q ' d n2$' || fail "a block static's asm label is not its local symbol"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1

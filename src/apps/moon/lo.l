@@ -3255,7 +3255,8 @@
    ; spelled by label now -> env
    (losdecl g env ps)
     (foldl (e2 \ p \
-              (: nm <p ty <>p lbl (nlab g "\(g 'fn).")
+              (: nm <p ty <>p al (3 < #p && string? (p 3))
+                 lbl (al ? (name (p 3)) (nlab g "\(g 'fn)."))   ; an asm label names it, a local symbol as gcc's
                  (fix x) (? !(two? x) x
                             (<x == 'laddr) (wasm? g ? ['num (lolix g <>x)] ['lsym "\(g 'fn).\(<>x)"])
                             (<x == 'var && string? <>x)
@@ -3267,6 +3268,7 @@
                   ; a const one with an initializer is a .rodata candidate, as a file-scope one: 2 volatile
                   (6 < #p && 0 < (p 6 & 1) && two? <>>p ? (pin (g 'consts) lbl (0 < (p 6 & 2) ? 2 1))),
                   pin g 'statics (lbl . g 'statics),
+                  (al ? (pin g 'slabs (pin (peep g 'slabs {}) lbl 1))),
                   [nm 'g lbl ty] . e2)))
            env ps)
    ; -> [forms env] | 'bad
