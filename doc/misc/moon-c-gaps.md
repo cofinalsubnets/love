@@ -41,7 +41,6 @@ What stands between here and freestanding C11:
 |---|---|
 | `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
-| an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
@@ -56,6 +55,7 @@ What stands between here and freestanding C11:
 | `++`/`--` on a vector, gcc's `__builtin_shuffle` | `++ or -- on a vector`, as clang refuses it; `x64: no __builtin_shuffle`, gcc's runtime-mask shuffle; clang's `__builtin_shufflevector` (constant indices) and `__builtin_convertvector` are |
 | `_BitInt(N)` past 64 bits | `_BitInt of bit sizes greater than 64 not supported on TGT`. up to 64 it lays in the narrowest standard integer that holds it, brought back to its width after an operation, a conversion and, on a64 where clang's caller leaves the bits above, a parameter's entry and a call's answer; C23's conversions by width, no promotion; `wb`/`uwb` literals, `BITINT_MAXWIDTH` 64. held to clang by test_abi* and 466. clang lays up to 8388608 on x64, i386 and riscv, 128 elsewhere |
 | `_BitInt` on avr and xtensa | `_BitInt is not supported on TGT`, as clang |
+| a block `extern` naming a block static by its asm label | `static int n __asm__("cn");` in one function, `extern int s __asm__("cn");` in another: `undefined reference to 'cn'` at the link, where gcc resolves it in the unit. A label renames only the symbol, so the extern stays a reference of its own, and the static's symbol is local. A file-scope object reached this way links |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -143,7 +143,7 @@ types for 'f'"). A musttail is held to clang's rule: a call into the caller's pr
 
 Accepted where gcc refuses, and harmless: a mixed-prefix concatenation `u"a" U"b"` takes the
 first prefix; a `_Generic` row with a top-level qualifier (`int * const:`) is kept and never
-selected.
+selected. An asm label on an automatic is ignored, as gcc and clang ignore it, where they warn: mooncc has no warnings.
 
 ---
 
