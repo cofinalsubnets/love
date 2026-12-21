@@ -1423,14 +1423,35 @@
        sl (side l ta) sr (side r tb)
        call ['call ['var nm] [(part <sl ta "re") (part <sl ta "im") (part <sr tb "re") (part <sr tb "im")]]
        (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) call w] call))
+   ; complex + or - of two clits is one clit, each part its own sum: how a static 1 + 2i lays
+   (cxb w) (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+   (cxadd op l r w)
+    (: b (cxb w)
+       (parts x) (x @ ['clit t ['init [a c]]] (elvpure? a && elvpure? c ? (t = w ? [a c] [['cast b a] ['cast b c]]) ()) _ ())
+       pl (parts l) pr (parts r)
+       (elem op '(+ -) && two? pl && two? pr ? ['clit w ['init [['bin op <pl <pr] ['bin op <>pl <>pr]]]] ['bin op l r]))
+   ; complex == and != (C11 6.5.9p4): both parts equal, or either differs; a real side is {x, 0}
+   (cxeq ps op l r ta tb)
+    (: w (cxuac ps ta tb) b (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+       (side x t) (elvpure? x ? [x ()]
+                     (: n (1 + peep ps 'cxdn 0) _ (pin ps 'cxdn n) v "__cxeq_\(n)"
+                        [['var v] [['decl [[v (pdecay (qbare t)) x]]]]]))
+       (part x t f) (? (cplxty? t) (t = w ? ['dot x f] ['cast b ['dot x f]]) (f = "re") ['cast b x] ['cast b '(flo 0.0)])
+       sl (side l ta) sr (side r tb)
+       (cmp f) ['bin op (part <sl ta f) (part <sr tb f)]
+       e [(op = 'eq ? 'land 'lor) (cmp "re") (cmp "im")]
+       (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) e 'int] e))
    (mkbin ps op l r)
     (: tl (ptype ps l) tr (ptype ps r)
        cl (cplxty? tl) cr (cplxty? tr)
-       (? (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
-           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] ['bin op l (cxwrap w r)]))
+       (ar? t) (t && !(ptr? t || arr? t || stru? t && !(cplxty? t)))
+       (? (elem op '(eq ne) && (cl || cr) && ar? tl && ar? tr) (cxeq ps op l r (qbare tl) (qbare tr))
+          (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
+           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] (cxadd op l (cxwrap w r) w)))
           (cr && !cl && tl && !(ptr? tl || arr? tl || stru? tl))
-           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
+           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) (cxadd op (cxwrap w l) r w)))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
+          (cl && cr) (cxadd op l r (cxuac ps (qbare tl) (qbare tr)))
           ['bin op l r]))
 
    ; an integer literal in C11 6.4.4.1's type, bare where numt gives it that one
@@ -1962,6 +1983,15 @@
     (? (arr? ty || stru? ty || varr? ty) ini
        (ini @ ('init (x)) (two? x && elem <x '(dfield didx init) ? ini x)   ; one level: {{0}} is not a scalar's
               ini))
+   ; a complex static's unbraced initializer meets its type, so it lays: a real x is {x, 0},
+   ; another complex clit's parts are cast (an automatic one converts in lo)
+   (cxini ps ty x)
+    (: b (cxb ty) t (two? x && <x != 'init ? (qbare (ptype ps x)))
+       (? (!t || t = ty) x
+          (cplxty? t && (x @ ['clit _ ['init [a c]]] (elvpure? a && elvpure? c) _ ()))
+           (<>>x @ ['init [a c]] ['clit ty ['init [['cast b a] ['cast b c]]]])
+          (ity? t || elem t ['float 'double 'ldouble 'half 'bf16]) (cxwrap ty ['cast b x])
+          x))
    ; a wide literal laid in an array of another element width: C's constraint (6.7.9p15)
    (wlitw? ps ty ini) (arr? ty && !(ptr? <>ty) && two? ini && <ini = 'clit && arr? <>ini && tsz ps <>ty != tsz ps <><>ini)
    (wlitbad _) (clblame "a wide literal initializes an array of another element width")
@@ -2073,7 +2103,7 @@
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
    (rexp lo hi v acc) (hi < lo ? (rev acc) (rexp (lo + 1) hi v ([[['i lo]] v] . acc)))
    (pinititem ps ts)
-    (peekp ts "." || peekp ts "[" ?
+    (? (peekp ts "." || peekp ts "[")
         (pdesigs ps ts () @ dr
            (atom? dr ? ()
               (: v (pinit ps <>dr)
@@ -2085,6 +2115,9 @@
                            (65536 < hi - lo) (blame ts "range designator too wide")
                            [(rexp lo hi <v ()) <>v]))
                     [[[pth <v]] <>v]))))
+       ; gcc's obsolete `name: v`, the designator `.name = v`
+       (idat? ts && peekp >ts ":")
+        (pinit ps >>ts @ v (two? v ? [[[[['f (tkv <ts)]] <v]] <>v]))
        (pinit ps ts @ v
           (two? v ? [[[() <v]] <>v])))
 
@@ -2489,7 +2522,7 @@
                                      atom? r ? ()
                                        (<r @ ini
                                           (wlitw? ps ty ini ? (wlitbad 0)
-                                             [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r]))))   ; [] local: infer size
+                                             [([name (fillarr ps ty ini) (scini ty (stat && cplxty? ty ? (cxini ps (qbare ty) ini) ini))] + pinl) <>r]))))   ; [] local: infer size
                                  [([name ty ()] + pinl) ts3])))))
                    (more ts2 acc)
                     (one ts2 @ r
@@ -3372,7 +3405,7 @@
                                     (? (atom? r) () (wlitw? ps t2 <r) (wlitbad 0)
                                        ; a later declarator arrives with its dims parsed (t2 the
                                        ; whole array type), so a lone [] bound fills in here too
-                                       [[nm (fillarr ps t2 <r) (scini t2 <r)] <>r]))
+                                       [[nm (fillarr ps t2 <r) (scini t2 (cplxty? t2 ? (cxini ps (qbare t2) <r) <r))] <>r]))
                                 ; a global register variable's row was pinned before its type was known
                                 (peep (ps 'gregs) nm () @ gv
                                    (two? gv ? (pin (ps 'gregs) nm [<gv t2]),
