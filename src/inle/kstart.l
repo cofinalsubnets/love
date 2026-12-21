@@ -141,10 +141,12 @@
 
 ; processes: programs in memory of their own (src/inle/sys.c). the starting task stands in
 ; for one and answers its status once the kernel's pipe reads to its end; under kpump the
-; waiting tasks hand out their turns
+; waiting tasks hand out their turns, and while every process waits on a call they heed the
+; bell (kbell), which whatever may let one go on rings, 10 ms standing in for what it misses
 (: k-nul (string 0)
    (k-words l) (foldl (\ s w (s + (w + k-nul))) "" l)
-   (k-pump q) (cue? q ? () (kpump 0 @ 0 () 2 (rest 0, k-pump q) _ (rest 10, k-pump q)))
+   (k-pump q) ((cite 'posix 'fdopen) (kbell 0) @ b (k-pump1 q b, close b))
+   (k-pump1 q b) (cue? q ? () (kpump 0 @ 0 () 2 (rest 0, k-pump1 q b) _ (heed b 10, k-pump1 q b)))
    ; love's own process wakes from /proc/image; where none stands, love bakes one there the
    ; first time, as a process, and kfs.c keeps it. bake and wake run bare. a bake that leaves
    ; no image says so: every love process after it reads its sources

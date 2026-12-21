@@ -23,6 +23,7 @@ struct k_sysinfo {
   unsigned int mem_unit;
   char tail[8]; };
 uintptr_t k_clock_ms(void);            // ms since the epoch, the kernel's one scale
+uintptr_t k_boot_ms(void);             // ms since boot: the monotonic clocks
 
 // input: kq takes one byte; the rest are the wasm host's and the boards' feeds
 void kq(uint8_t b);
@@ -81,6 +82,8 @@ long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, lon
 // a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
 // from the reader's own pending set
 long k_fd_sigfd(uint64_t mask);
+long k_fd_bell(void);                      // the bell's row: ready while a ring is unheard
+void k_bell(void), k_bell_hear(void);      // ring it; the pump has heard every ring so far
 uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
 // the signals whose default leaves the process be: CHLD CONT URG WINCH; and the stops, STOP TSTP
 // TTIN TTOU, whose default holds it till a SIGCONT

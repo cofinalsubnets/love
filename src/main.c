@@ -24,7 +24,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 
-// the fine clock; where there is no monotonic one (inle's kernels), the coarse one in ns
+// the fine clock: monotonic, else the coarse one in ns
 love_noinline int64_t nclock(void) {
  struct timespec ts;
  return clock_gettime(CLOCK_MONOTONIC, &ts) ? (int64_t) love_clock() * 1000000
