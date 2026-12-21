@@ -256,6 +256,18 @@
    (thumb-hosted? t) (hf t 'aprof)             ; ..with a kernel under it
    (aprofile? t) (hf t 'aprof)                 ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
+   ;; a backend may carry a memo, {'m {} 'n 0}: a flat form's bytes by the form, its operands
+   ;; fixnums and names. a run pins one, never a bake, so no image keeps it; past memo-cap it starts over
+   memo-cap 65536
+   (flat? ins) (all (o \ charm? o || (nom? o && !(mint? o))) >ins)
+   (lower-memo be ins)
+      (peep be 'memo 0 @ mh
+         (? (!(tablet? mh) || !(flat? ins)) (lower-with be ins)
+            (peep (mh 'm) ins () @ ()
+               (: b (lower-with be ins)
+                  _ (mh 'n < memo-cap ? 0 (pins mh 'm {} 'n 0))
+                  (pin (mh 'm) ins b, pin mh 'n (mh 'n + 1), b))
+               b b)))
    (patch-with be k t s w aux) (peep be 'patch 0 k t s w aux)
    ;; the linker's door onto the same encoders: a rel relocation keeps its addend (and a
    ;; movw/movt's Rd) in the field, so this takes the field's bytes and answers the re-encode.
@@ -327,7 +339,7 @@
                (: k ((ins 1 - addr % ins 1) % ins 1)
                   r (revonto (map (i \ (charm? (ins 2) ? (ins 2) 0)) ^(charm? (ins 3) && k > ins 3 ? 0 k)) items 0)
                   (lay >prog be (addr + <r) >r labels))
-               (: r (revonto (lower-with be (flagidiom be ins >prog)) items 0)
+               (: r (revonto (lower-memo be (flagidiom be ins >prog)) items 0)
                   (lay >prog be (addr + <r) >r labels)))))
 
    ;; -- pass two: stream the items out, resolving each fixup. an unbound label in `open`

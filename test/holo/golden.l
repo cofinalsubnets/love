@@ -2032,6 +2032,21 @@
                 (map (f \ [<f (hexs (map (f 1) ^#(f 1)))]) (wm 'funcs)),
          chk-eq "w.sig.face" '(("g" func 4) ("old" func 3)) (take 2 (wm 'exports))))
 
+   ;; -- a backend's memo: the same bytes with one pinned, again from it; flat forms kept, a jump
+   ;; to a mint's label not; a full one starts over --
+   _ (: be (backends 'x64)  m (mint 0)
+        p '((label top) (ld r0 r1 16) (st r1 -24 r0) (ld r0 r1 16) (cmp r0 0) (br ne top) (jmp top) (ret))
+        q [['label m] '(add r1 r1 8) ['jmp m] '(ret)]
+        bp (holo-hex 'x64 p)  bq (holo-hex 'x64 q)
+        _ (pin be 'memo {'m {} 'n 0})
+        mp (holo-hex 'x64 p)  mp2 (holo-hex 'x64 p)  mq (holo-hex 'x64 q)  n ((be 'memo) 'n)
+        _ (pin be 'memo {'m {} 'n 65536})
+        _ (holo-hex 'x64 p)  nc ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.same" [bp bp bq] [mp mp2 mq],
+         chk-eq "memo.flat" 7 n,
+         chk-eq "memo.cap" 6 nc))
+
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)
    _ (sayln $ "test/holo/golden: " + show np + " passed, " + show nf + " failed\n")
