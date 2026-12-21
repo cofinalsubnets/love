@@ -207,7 +207,26 @@
    ; type-generic isnan and signbit by their operand's. isinf is lo's, laid inline
    bicls {"isinff" ['eq 1 "f"] "isinfl" ['eq 1 "l"] "isnan" ['eq 0 ()] "isnanf" ['eq 0 "f"]
           "isnanl" ['eq 0 "l"] "finite" ['gt 1 ""] "finitef" ['gt 1 "f"] "finitel" ['gt 1 "l"]
-          "signbit" ['sb 0 ()] "signbitf" ['sb 0 "f"] "signbitl" ['sb 0 "l"]}
+          "signbit" ['sb 0 ()] "signbitf" ['sb 0 "f"] "signbitl" ['sb 0 "l"] "isfinite" ['gt 1 ()]
+          "isnormal" ['eq 4 ()]}
+   ; gcc's typed overflow and carry builtins: the generic op, over their one type
+   bicy (foldl (t \ r \ pin t <r >r) {} '(
+            ("sadd_overflow" add int) ("saddl_overflow" add long) ("saddll_overflow" add long long)
+            ("ssub_overflow" sub int) ("ssubl_overflow" sub long) ("ssubll_overflow" sub long long)
+            ("smul_overflow" mul int) ("smull_overflow" mul long) ("smulll_overflow" mul long long)
+            ("uadd_overflow" add unsigned) ("uaddl_overflow" add unsigned long)
+            ("uaddll_overflow" add unsigned long long) ("usub_overflow" sub unsigned)
+            ("usubl_overflow" sub unsigned long) ("usubll_overflow" sub unsigned long long)
+            ("umul_overflow" mul unsigned) ("umull_overflow" mul unsigned long)
+            ("umulll_overflow" mul unsigned long long)
+            ("addc" addc unsigned) ("addcl" addc unsigned long) ("addcll" addc unsigned long long)
+            ("subc" subc unsigned) ("subcl" subc unsigned long) ("subcll" subc unsigned long long)))
+   ; gcc's rounding conversions: the libc rounding, cast to their integer
+   biround (foldl (t \ r \ pin t "\(<r)\(r 1)\(r 2)" r) {}
+              (foldl (a \ p \ a + foldl (b \ o \ b + map (s \ [p o s]) ["" "f" "l"]) ()
+                                         (p = "i" ? ["ceil" "floor" "rint" "round"] ["ceil" "floor"]))
+                     () ["i" "l" "ll"]))
+   bicmp {"isgreater" 'gt "isgreaterequal" 'ge "isless" 'lt "islessequal" 'le "iseqsig" 'eq}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
    ; `__builtin_X` that calls X, as gcc's does where it lays no code of its own -> "X" | ()
@@ -1663,19 +1682,128 @@
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       (bicl ps e as))
+       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as) _ ())
+          (two? r ? r (bicl ps e as))))
    (bicl ps e as)
     (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
           (bicls (snip nm 10 #nm) @ [op k sf]
-             ; isnan and signbit take any floating type: the suffix is the operand's
-             (: x <as tx (qbare (ptype ps x))
-                f (? (string? sf) sf (tx = 'float) "f" (tx = 'ldouble) "l" "")
-                fn (op = 'sb ? "__signbit\(f)" "__fpclassify\(f)")
-                at (? (f = "f") 'float (f = "l") (canon ps '(long double)) 'double)
-                c ['call ['var fn] [x]]
-                (peep (ps 'sigs) fn () ? 0 (pin (ps 'sigs) fn ['int [at] ()]),
-                 op = 'sb ? c ['bin op c ['num k]])))
+             (op = 'sb ? (bifc ps <as sf 1) ['bin op (bifc ps <as sf ()) ['num k]]))
           _ ['call e as])
+   ; a float type's libm suffix
+   (bisuf t) (? (t = 'float) "f" (t = 'ldouble) "l" "")
+   ; __fpclassify, or __signbit when sb, of x: by the suffix sf, else x's own type
+   (bifc ps x sf sb)
+    (: f (string? sf ? sf (bisuf (qbare (ptype ps x))))
+       fn (sb ? "__signbit\(f)" "__fpclassify\(f)")
+       at (? (f = "f") 'float (f = "l") (canon ps '(long double)) 'double)
+       (peep (ps 'sigs) fn () ? 0 (pin (ps 'sigs) fn ['int [at] ()]),
+        ['call ['var fn] [x]]))
+   ; a call of libc's f, declared as gcc has it if nothing else is
+   (licall ps f as) (peep (ps 'sigs) f () ? 0 (pin (ps 'sigs) f (libsig ps f)), ['call ['var f] as])
+   ; x bound once to a fresh local of its own type, k's form laid on it, of type ty
+   (bitmp ps x k ty)
+    (: tx (ptype ps x) n (1 + peep ps 'bitn 0) t "__bi_\(n)"
+       (!tx ? () (pin ps 'bitn n, ['sexpr [['decl [[t (pdecay (qbare tx)) x]]]] (k ['var t]) ty])))
+   (bitmp2 ps x y ct k ty)
+    (: n (1 + peep ps 'bitn 0) a "__bi_\(n)a" b "__bi_\(n)b"
+       (pin ps 'bitn n,
+        ['sexpr [['decl [[a ct ['cast ct x]] [b ct ['cast ct y]]]]] (k ['var a] ['var b]) ty]))
+   ; clrsb: the leading bits that copy the sign, past it
+   (bicrs ps x st ut cz)
+    (bitmp ps ['cast st x]
+       (t \ ['call ['var cz] [['bin '| ['bin 'shl ['cast ut ['bin '^ t ['bin 'shr t ['num (tbits (ptm ps) st - 1)]]]]
+                                         ['num 1]] ['num 1]]]])
+       'int)
+   (bipar pc x) ['bin '& ['call ['var pc] [x]] ['num 1]]
+   ; gcc's small builtins laid as C: typed overflow, carries, bit counts over any width, the
+   ; type class, the classification and comparison macros, infinities and roundings -> form | ()
+   (bism ps n as)
+    (: tm (ptm ps) na #as x (two? as ? <as)
+       ll (canon ps '(long long)) ull (canon ps '(unsigned long long)) ld (canon ps '(long double))
+       cy (peep bicy n ())
+       rd (peep biround n ())
+       sfx (snip n (#n - 1) #n @ "f" "f" "l" "l" _ "")
+       fty (sfx @ "f" 'float "l" ld _ 'double)
+       (gw x) (qbare (ptype ps x))
+       (? (two? cy && <cy != 'addc && <cy != 'subc && na = 3)
+           (canon ps >cy @ T ['call ['var "__builtin_\(<cy)_overflow"] [['cast T (as 0)] ['cast T (as 1)] (as 2)]])
+          (two? cy && elem <cy '(addc subc) && na = 4)
+           (: T (canon ps >cy) ov ['var (<cy = 'addc ? "__builtin_add_overflow" "__builtin_sub_overflow")]
+              m (1 + peep ps 'bitn 0) sv "__bi_\(m)s" cv "__bi_\(m)c"
+              (pin ps 'bitn m,
+               ['sexpr [['decl [[sv T ['cast T ['num 0]]]]]
+                        ['decl [[cv 'int ['call ov [(as 0) (as 1) ['addr ['var sv]]]]]]]
+                        ['expr ['asn ['deref (as 3)]
+                                 ['cast T ['bin '| ['var cv] ['call ov [['var sv] (as 2) ['addr ['var sv]]]]]]]]]
+                  ['var sv] T]))
+          ; intmax_t is long long
+          (na = 1 && 4 < #n && snip n (#n - 4) #n = "imax")
+           (snip n 0 (#n - 4) @ b
+              (? (b = "parity") (bipar "__builtin_popcountll" x)
+                 (b = "clrsb") (bicrs ps x ll ull "__builtin_clzll")
+                 ['call ['var "__builtin_\(b)ll"] as]))
+          (na = 1 && elem n ["clrsb" "clrsbl" "clrsbll"])
+           (n @ "clrsb" (bicrs ps x 'int 'uint "__builtin_clz")
+                "clrsbl" (bicrs ps x 'long 'ulong "__builtin_clzl")
+                _ (bicrs ps x ll ull "__builtin_clzll"))
+          ; the type-generic bit counts: the narrowest of int, long and long long that holds x
+          (0 < na && na < 3 && elem n ["clzg" "ctzg" "popcountg" "parityg" "clrsbg" "ffsg"])
+           (: tx (gw x) w (ity? tx ? (tbits tm tx) 0)
+              sx (? (w <= tbits tm 'int) "" (w <= tbits tm 'long) "l" "ll")
+              bt (sx @ "" 'uint "l" 'ulong _ ull) st (sx @ "" 'int "l" 'long _ ll)
+              d (tbits tm bt - w)
+              sgn (elem n ["clrsbg" "ffsg"])
+              (? (w = 0 || 64 < w || tx = 'bool) (clblame "__builtin_\(n) wants an integer of 64 bits or fewer")
+                 (sgn ? (tusg? tx) !(tusg? tx)) (clblame "__builtin_\(n) wants \(sgn ? "a signed" "an unsigned") integer")
+                 (n = "popcountg") ['call ['var "__builtin_popcount\(sx)"] [['cast bt x]]]
+                 (n = "parityg") (bipar "__builtin_popcount\(sx)" ['cast bt x])
+                 (n = "ffsg") ['call ['var "__builtin_ffs\(sx)"] [['cast st x]]]
+                 (n = "clrsbg") ['bin '- (bicrs ps x st bt "__builtin_clz\(sx)") ['num d]]
+                 (: f (t \ (n = "clzg" ? ['bin '- ['call ['var "__builtin_clz\(sx)"] [['cast bt t]]] ['num d]]
+                                         ['call ['var "__builtin_ctz\(sx)"] [['cast bt t]]]))
+                    (na = 1 ? (f x) (bitmp ps x (t \ ['cond t (f t) (as 1)]) 'int)))))
+          (n = "classify_type" && na = 1) ['num (bicty ps (gw x))]
+          (n = "fpclassify" && na = 6)
+           (bitmp ps (bifc ps (as 5) () ())
+              (k \ (: (is i) ['bin 'eq k ['num i]]
+                      ['cond (is 0) (as 0) ['cond (is 1) (as 1) ['cond (is 2) (as 4) ['cond (is 3) (as 3) (as 2)]]]]))
+              'int)
+          (n = "isinf_sign" && na = 1)
+           (bisuf (gw x) @ f
+              (bitmp ps x (t \ ['cond ['bin 'eq (bifc ps t f ()) ['num 1]] ['cond (bifc ps t f 1) ['num -1] ['num 1]] ['num 0]])
+                 'int))
+          (na = 2 && elem n (keys bicmp)) ['bin (bicmp n) (as 0) (as 1)]
+          (na = 2 && elem n ["islessgreater" "isunordered"])
+           (qbare (ptype ps ['bin '+ (as 0) (as 1)]) @ ct
+              (bitmp2 ps (as 0) (as 1) (ct ? ct 'double)
+                 (a \ b \ (n = "isunordered" ? ['bin '| ['bin 'ne a a] ['bin 'ne b b]]
+                                              ['bin '| ['bin 'lt a b] ['bin 'gt a b]]))
+                 'int))
+          (na = 0 && elem n ["huge_val" "huge_valf" "huge_vall" "inff" "infl"])
+           (: c ['call ['var "__builtin_inf"] ()]
+              (? (elem n ["huge_valf" "inff"]) ['cast 'float c] (elem n ["huge_vall" "infl"]) ['cast ld c] c))
+          (na = 1 && two? rd)
+           (: T (rd 0 @ "i" 'int "l" 'long _ ll) ['cast T (licall ps "\(rd 1)\(rd 2)" as)])
+          (na = 2 && elem n ["powi" "powif" "powil"]) (licall ps "pow\(sfx)" [(as 0) ['cast fty (as 1)]])
+          (na = 1 && elem n ["cexpi" "cexpif" "cexpil"])
+           (: cty (? (sfx = "f") '(struct "__cplx_float") (sfx = "l" && pldw? ps) (pcxl ps) '(struct "__cplx_double"))
+              (bitmp ps ['cast fty x]
+                 (t \ ['clit cty ['init [(licall ps "cos\(sfx)" [t]) (licall ps "sin\(sfx)" [t])]]]) cty))
+          (n = "expect_with_probability" && na = 3) ['call ['var "__builtin_expect"] [(as 0) (as 1)]]
+          (0 < na && na < 3 && (n = "speculation_safe_value" || 23 < #n && snip n 0 23 = "speculation_safe_value_")) x
+          (n = "bswap128" && na = 1)
+           (bitmp ps ['cast 'u128 x]
+              (t \ (: (sw v) ['cast 'u128 ['call ['var "__builtin_bswap64"] [['cast ull v]]]]
+                      ['bin '| ['bin 'shl (sw t) ['num 64]] (sw ['bin 'shr t ['num 64]])]))
+              'u128)
+          (n = "FUNCTION" && na = 0) ['str (string? (ps 'fnname) ? (ps 'fnname) "")]
+          ()))
+   ; gcc's type_class for a type: an enum's is an int's here, which has no enum type
+   (bicty ps t)
+    (? !t -1 (t = 'void) 0 (t = 'bool) 4 (ity? t) 1 (ptr? t || arr? t || fn? t) 5
+       (elem t ['float 'double 'ldouble 'half 'bf16]) 8 (cplxty? t) 9
+       (stru? t) (peep (ps 'utag) <>t () ? 13 12)
+       -1)
    (libfwd? s) (10 < #s && snip s 0 10 = "__builtin_")
    (ppostfrom ps e0 ts0)
     (: (more e ts2)

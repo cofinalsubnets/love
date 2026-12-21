@@ -237,6 +237,16 @@ lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying on
 `isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
 `__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
 
+gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
+`clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
+answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
+comparisons, the infinities, the rounding conversions (`iceil`, `lfloor`..), `powi` (through
+`pow`, which rounds once where gcc's repeated product may not), `cexpi`,
+`expect_with_probability`, `speculation_safe_value`, `bswap128` and `FUNCTION`. Refused by
+name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_padding`,
+`setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
+`dwarf_cfa`, `unwind_init`..).
+
 Owed, each refusing loudly today:
 
 | construct | message |
