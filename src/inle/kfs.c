@@ -242,7 +242,8 @@ static void k_vt_write(int i, int slot) {
     if (len) k_lift_ask(b, len);
     return; }
   if (slot == 5) return k_vt_font(b, len);
-  if (slot == 6) { for (uintptr_t k = 0; k < len; k++) kq(b[k]); return; }
+  if (slot == 6) { for (uintptr_t k = 0; k < len; k++) kq(b[k]);   // typed once: the next write starts empty
+                   k_fs.ents[i].len = 0; return; }
   if (!kcb) return;
   unsigned v = 0;
   while (j < len && b[j] >= '0' && b[j] <= '9' && v < 256) v = v * 10 + (unsigned) (b[j++] - '0');
