@@ -76,7 +76,7 @@
    (fairo tgt) (reach-offset 0 + nreach * wd tgt)
    (fairtk tgt r s o ok yl) (: G (greg tgt 'g) W (wd tgt)
                              ([['li r 64] ['st G o r] ['ld r G (o + W)] ['add r r 1] ['st G (o + W) r] ['test r 15] ['br 'ne ok]
-                               ['ld r G (reach-offset 0 - W)] ['test r 1] ['br 'eq ok]] + yl + [['label ok]]))
+                               ['ld r G (reach-offset 0 - 8)] ['test r 1] ['br 'eq ok]] + yl + [['label ok]]))
    (fairck tgt r s yl) (: o (fairo tgt) ok (mint 0) ([['decm (greg tgt 'g) o] ['br 'gt ok]] + fairtk tgt r s o ok yl))
    (fairbit tgt cv r s yl) (: G (greg tgt 'g) o (fairo tgt) ok (mint 0)
                             ([['test cv 63] ['br 'ne ok] ['ld r G o] ['sub r r 64] ['st G o r] ['cmp r 0] ['br 'gt ok]] + fairtk tgt r s o ok yl))
