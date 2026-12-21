@@ -319,8 +319,9 @@ case $tgt in
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
       375-splitcall 377-copyfwd 378-extbounds 380-initcover 381-lowhalf 382-coalesce 384-ptrstep
       396-swprune 397-typefacts 443-cmp4 444-setbr"
-    # gcc takes a null pointer's compare as no constant; 123's double is binary32 there
-    nogcc="123-predef 250-nullcmp-static"
+    # gcc takes a null pointer's compare as no constant; 123's double is binary32 there; avr-gcc's -O0
+    # 459 overfills the 328p's flash, and avr's vectors are our convention
+    nogcc="123-predef 250-nullcmp-static 459-vector"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on
     { echo 'int cc_main(int, char **);'
       echo 'int main(void){ static char n[] = "t", *av[] = { n, 0 }; int r = cc_main(1, av);'

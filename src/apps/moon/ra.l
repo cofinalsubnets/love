@@ -37,7 +37,7 @@
                  s s)
    (raok? g x) (lovr? g x || (<(rasets g)) x)
    ; the float forms rdsp does not see: two-address ops, copies, compares, the gp crossings
-   rafbin '(addsd subsd mulsd divsd minsd maxsd addss subss mulss divss minss maxss xorpd andpd)
+   rafbin '(addsd subsd mulsd divsd minsd maxsd addss subss mulss divss minss maxss xorpd andpd unpcklpd movhlps)
    ; the three-address ops, and those of them that commute
    raalu '(add sub and or xor imul)
    racomm '(add and or xor imul)

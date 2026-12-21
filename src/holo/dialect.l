@@ -272,6 +272,11 @@
           'addss 4 'subss 4 'mulss 4 'divss 4 'sqrtss 4 'maxss 4 'minss 4
           'ucomisd 8 'comisd 8 'ucomiss 4 'comiss 4
           'xorpd 16 'xorps 16 'andpd 16 'andps 16 'andnpd 16 'orpd 16 'pxor 16
+          'orps 16 'andnps 16 'pand 16 'pandn 16 'por 16
+          'paddb 16 'paddw 16 'paddd 16 'paddq 16 'psubb 16 'psubw 16 'psubd 16 'psubq 16
+          'pmullw 16 'pmulld 16 'pmuludq 16
+          'addps 16 'subps 16 'mulps 16 'divps 16 'addpd 16 'subpd 16 'mulpd 16 'divpd 16
+          'cmpeqps 16 'cmpltps 16 'cmpleps 16 'cmpneqps 16 'cmpnltps 16 'cmpnleps 16
           'cvtss2sd 4 'cvtsd2ss 8 'cvttsd2si 8 'cvttss2si 4 'cvtsd2si 8 'cvtss2si 4
           'pinsrb 1 'pextrb 1 'vpinsrb 1 'vpextrb 1 'pinsrw 2 'pextrw 2 'vpinsrw 2 'vpextrw 2
           'call 8 'jmp 8 'fldcw 2 'fnstcw 2 'fstcw 2 'fnstsw 2 'fstsw 2}

@@ -385,11 +385,14 @@ int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   *cols = t ? t->cols : kcb ? kcb->cols : 0;
   return 0; }
 
-// a pty's size, from either side; the console's is its pixels'
+// a pty's size, from either side, a change a SIGWINCH to a process group in front; the
+// console's is its pixels'
 int k_fd_resize(int fd, uintptr_t rows, uintptr_t cols) {
   struct k_pty *t = k_pty_row(fd);
   if (!t) return k_source(fd) && k_source(fd)->readn == kb_readn ? 0 : -ENOTTY;
+  bool moved = t->rows != (uint16_t) rows || t->cols != (uint16_t) cols;
   t->rows = (uint16_t) rows, t->cols = (uint16_t) cols;
+  if (moved && t->job.pg && t->fg) k_proc_signal(-t->fg, 28);
   return 0; }
 
 // a terminal's one foreground, a task group or a process group as its job row says, whichever

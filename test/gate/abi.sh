@@ -173,15 +173,18 @@ build() {
   pair $1 moon moon
   built="$built $1:$2:$3"
 }
-# judge GROUP KIND TAG: with which peers it is right both ways
+# judge GROUP KIND TAG: with which peers it is right both ways; a peer wrong against itself on a
+# kind (a64's gcc reading some vectors from a va_list) is named, and the kind judged by the rest
 judge() {
-  local r= p
+  local r= p q= nc=
   for p in $ps; do
-    ok $1.$p.$p || die "control: $p with itself on $1"
+    ok $1.$p.$p || { [ "$1" != "${1#vax_}" ] || die "control: $p with itself on $1"; echo "${3-}noctl $2 $p"; nc=1; continue; }
+    q="$q $p"
     ok $1.moon.$p && ok $1.$p.moon && r="$r $p"
   done
+  [ -n "$q" ] || die "control: no peer right with itself on $1"
   ok $1.moon.moon || echo "self $1"
-  case "$r" in '') echo "${3-}wrong $2" ;; " $ps") echo "${3-}right $2" ;; *) echo "${3-}split $2$r" ;; esac
+  case "$r" in '') echo "${3-}wrong $2" ;; "$q") [ -n "$nc" ] || echo "${3-}right $2" ;; *) echo "${3-}split $2$r" ;; esac
 }
 : > $d/seen
 for k in `cat $d/refuse`; do build vax_$k $k va >> $d/seen; done
