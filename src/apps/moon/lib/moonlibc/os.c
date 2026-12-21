@@ -297,6 +297,8 @@ static short const os_nr[][4] = {
   {NR_setgroups,     NR_fb_setgroups,    80,   80},
   {NR_setresuid,     NR_fb_setresuid,    -1,  311},   /* netbsd has none */
   {NR_setresgid,     NR_fb_setresgid,    -1,  312},
+  {NR_getresuid,     NR_fb_getresuid,    -1,  360},   /* netbsd's member answers from getuid */
+  {NR_getresgid,     NR_fb_getresgid,    -1,  361},
   {NR_getpgid,       NR_fb_getpgid,     207,  207},
   {NR_sigaltstack,   NR_fb_sigaltstack, 281,   53},   /* the member builds the OS shape */
   {NR_chroot,        NR_fb_chroot,       61,   61},
