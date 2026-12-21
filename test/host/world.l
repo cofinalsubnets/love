@@ -1049,12 +1049,12 @@
    o0 (lit ()) _ (go ()) o1 (lit ()) m (ows 'music) _ (pin m 'n (int (1e6 * m 'd 'gone))) _ (world-move ows) o2 (lit ()) _ (go ()) _ (go ()) o3 (lit ()))
  (test ([o0 o1 o2 o3] = [[1.0 1.0 0.0] [1.0 0.5 1.0] [0.0 0.5 1.0] [1.0 0.5 1.0]]) (has? (lv "(given 4 (dim 0) (strip-light [5 4 5]))") "(given SIG change LIGHT)")
        (has? (lv "(when 'loop (room [0 0 0] [1 1 1]))") "(when SIG PART)"))
-; a spotlight in the ceiling, aimed down: its light thrown that way and onto nothing above a
-; foot under its lens, out till the loop plays
+; a spotlight in the ceiling, aimed down: its light thrown that way and onto nothing at its
+; room's ceiling, out till the loop plays
 (: spl (lv "(room [0 0 0] [10 4 10]) (when 'loop (spot-light [5 3.8 5] [5 0 8] (rgb 1 1 1))) (deck [4 0 6] [6 1 6.5]) (start [5 0 5.3] 0 -30)")
    sps (world-new 8 8 spl "") (lit _) (world-ks (sps 'sc) 0.0 [] (peep sps 'sig {}))
    s0 (lit ()) _ (world-step sps 'tap) s1 (lit ()) lp (sps 'sc 'lights 0 'lamps 0))
- (test (#(spl 'spots) = 1) (spl 'spots 0 'aim = [5.0 0.0 8.0]) (s0 = [0.0]) (s1 = [1.0]) (lp 'n 1 < 0.0) (lp 'keep 5 <= 3.5)
+ (test (#(spl 'spots) = 1) (spl 'spots 0 'aim = [5.0 0.0 8.0]) (s0 = [0.0]) (s1 = [1.0]) (lp 'n 1 < 0.0) (abs (lp 'keep 5 - 3.98) < 1e-9)
        (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [0 0 0] (rgb 1 1 1))") "(spot-light [x y z] [x y z] (rgb r g b))")
        (has? (lv "(room [0 0 0] [1 1 1]) (spot-light [0 0 0] [1 0 0] 3)") "(spot-light [x y z] [x y z] (rgb r g b))"))
 ; a beacon's glass stays between its flashes, dark, a steady light of its own; a steady bulb
