@@ -75,9 +75,8 @@
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
-     _ (open "/tmp/go" "w" @ q (close q))
-     g (wait s)
-     ; lush as a process on a pty, the spinner gone, a pipeline of two in front: ^Z stops it,
+     l0 (clock 0)
+     ; lush as a process on a pty beside the spinner, a pipeline of two in front: ^Z stops it,
      ; bg and fg let it go, ^C ends it, $? says so -> (status . (each mark seen, 1 or 0 . its text))
      jl (openpty 0 @ fs
          (: m <fs sl <>fs w (worn ()) sp ((cite 'posix 'fdopen) ((cite 'posix 'dup) sl))
@@ -103,6 +102,9 @@
             st (wait p)
             _ (close m, close sp, close sl, close <>>fs)
             (st . ([r1 r2 r3 r4 r5 r6 r7 r8] . tr 0))))
+     lt (clock 0 - l0)
+     _ (open "/tmp/go" "w" @ q (close q))
+     g (wait s)
      h0 (lush 0)
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
               (>a != "hello from C: one 7 in /tmp, HELLO=hi\n") ("by the kernel: wrote " + show >a)
@@ -128,6 +130,7 @@
               (>jt != "jt: int 1 winch 1 size 30 100\n") ("a pty's signals: wrote " + show >jt)
               (<jk != 0) ("the console's keys: status " + show <jk + ", not 0")
               (>jk != "jk: int 1 quit 1 tstp 1 next y\n") ("the console's keys: wrote " + show >jk)
+              (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
               (<wp != 126) ("the program headers' offset wrapping: status " + show <wp + ", not 126")
