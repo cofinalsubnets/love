@@ -4,7 +4,7 @@
 ; yet), a spill or a global let's own row read before it runs declines to the entry. g2st counts; a
 ; compile's own closures come back through natjit, and busy turns them away
 ; G2MAX=n compiles only the first n closures, to bisect; G2SHOW=n prints the nth's surface and core;
-; G2WHY says each decline before lay, with its surface
+; G2WHY says each decline before lay, with its surface; G2NOMEMO lays with no assembler memo
 (module 'glaze2
 (: cg (cite 'guts)  cgp (cg 'pick)  cgk (cg 'peek)  dir2 (\ a b a)  gv (cg 'gv)  stack (cg 'stack)  cbname (cg 'cbname)  cbm (cg 'cbm)  cbkind (cg 'cbkind)  cbout (cg 'cbout)  miss (mint 0)  cofm (mint 0)
    ; past cap vlo forms (G2CAP) a lambda declines
@@ -35,6 +35,9 @@
      (y @ ['let rows _ _] (any (r \ cbkind <r == 'glob) rows || any inglob y)
           ['lam _ cs b] (any (c \ cbkind c == 'glob) cs || inglob b)
           _ (any inglob y)))
+   ; a run's assembler memo on the target's backend, pinned at its first lay: a bake keeps none
+   (memo-on tgt) (: be (peep (cite 'holo 'backends) tgt 0)
+                    (? (!(tablet? be) || tablet? (peep be 'memo 0) || gv 'cmdline 0 == 0 || getenv "G2NOMEMO") 0 (pin be 'memo {'m {} 'n 0})))
    (lay y e gz) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  r (fold (vlo y) gz)
      (? (r != () && #(r 'fs) > g2cap) (bump 'big 1, e)
         (inglob (y 3)) (bump 'gin 1, e)
@@ -46,11 +49,12 @@
               'dir (i \ n \ (: v (r 'k i) (? (charm? v || v == ()) 0 (n = 1) 1 (cgp 0 v == cgp 0 dir2 && cgk 1 v = n))))}
            fr (frame r o)  al (tailB row (fr 'fs))
            (? (al == 'bad) (bump 'bad 1, e) (al == 'back) (bump 'back 1, e) (al == 'spill) (bump 'spill 1, e)
-              (: by ((G 'asmt) tgt (swap (row 'tmp) al))
+              (: _ (memo-on tgt)
+                 by ((G 'asms) tgt (swap (row 'tmp) al))
                  ex (map (p \ p @ ['k i] (r 'k i) ['q v] v ['prim n] (prims n) ['inner i] (inner (r 'l i) gz) _ (scare 'glaze2-pool p)) (fr 'pool))
                  pk (g2pool ex)
                  _ (each (zip ^#ex ex) (z \ (cof? >z ? (poke <z (cofp pk <z (>z 1)) pk) 0)))
-                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) (cask by) e (fr 'ar) pk))))))
+                 (bump 'nat 1, bump 'loop (fr 'self ? 1 0), bump 'fs #(r 'fs), bump 'nb #by, (G 'nifx) by e (fr 'ar) pk))))))
    ; the core cana printed this surface from: its tail past the imports is the print's own
    (core s rt) (: cs (peep rt 'core ())  (go t is) (? (atom? t) () (assq t cs @ () (go >t (is + [<t])) p [>p is])) (go >s ()))
    ; the frame takes its captures first, ev's entry its imports: the row is laid in ev's order,
