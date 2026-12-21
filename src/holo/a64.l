@@ -236,7 +236,21 @@
       ['st1 0x0d000000 0xbfffe000 '(lane m0)] ['st1 0x0d004000 0xbfffe400 '(lane m0)]
       ['st1 0x0d008000 0xbfffec00 '(lane m0)] ['st1 0x0d008400 0xbffffc00 '(lane m0)]
       ['ld1 0x0c407000 0xbffff000 '(list1 m0)] ['st1 0x0c007000 0xbffff000 '(list1 m0)]
-      ['ld1r 0x0d40c000 0xbffff000 '(list1 m0)]]])
+      ['ld1r 0x0d40c000 0xbffff000 '(list1 m0)]
+      ; ..post-indexed: by the bytes moved, Rm 31, or by Rm
+      ['ld1 0x0dc00000 0xbfe0e000 '(lane lpost)] ['ld1 0x0dc04000 0xbfe0e400 '(lane lpost)]
+      ['ld1 0x0dc08000 0xbfe0ec00 '(lane lpost)] ['ld1 0x0dc08400 0xbfe0fc00 '(lane lpost)]
+      ['st1 0x0d800000 0xbfe0e000 '(lane lpost)] ['st1 0x0d804000 0xbfe0e400 '(lane lpost)]
+      ['st1 0x0d808000 0xbfe0ec00 '(lane lpost)] ['st1 0x0d808400 0xbfe0fc00 '(lane lpost)]
+      ['ld1 0x0cc07000 0xbfe0f000 '(list1 l1post)] ['st1 0x0c807000 0xbfe0f000 '(list1 l1post)]
+      ['ld1r 0x0dc0c000 0xbfe0f000 '(list1 r1post)]]])
+   ; the bytes a one-register ld1/st1/ld1r of word w moves: a lane's element, the list's 8 or 16,
+   ; ld1r's element
+   (a6-lbytes w k)
+    (: o (w >> 13 & 7) z (w >> 10 & 3)
+       (k @ 'lane (o @ 0 1 2 2 (z @ 0 4 8))
+            'l1post (w >> 30 & 1 ? 16 8)
+            (1 << z)))
    a64-byname (foldl (\ t r (pin t <r (t <r + [r]))) {} a64-tab)
    ;; the encoder: a row lays operands written as the decoder's (a6d-op), each kind taking its
    ;; operands from the front and answering [bits taken], or () when they are not its own.
@@ -367,7 +381,10 @@
                               l (o 3 @ "b" [(i >> 3) (i >> 2 & 1) (i & 3)] "h" [(i >> 2) (i >> 1 & 1) ((i & 1) << 1)]
                                        "s" [(i >> 1) (i & 1) 0] [i 0 1])
                               [(l 0 << 30 | l 1 << 12 | l 2 << 10 | v) 1]))
-           'list1 (is 'list ? (a6e-arr (o 3) @ k (k = () ? () [((k & 1) << 30 | (k >> 1) << 10 | v) 1]))))))
+           'list1 (is 'list ? (a6e-arr (o 3) @ k (k = () ? () [((k & 1) << 30 | (k >> 1) << 10 | v) 1])))
+           ('lpost || 'l1post || 'r1post)
+            (? (is 'post || is 'postn) (o 2 = a6-lbytes acc (k = 'lpost ? 'lane k) ? [(v << 5 | 31 << 16) 1])
+               (is 'postr) [(v << 5 | a6e-n (o 2) << 16) 1]))))
    (a6e-num t) (read (snip t 1 #t))
    (a6e-shk n) (n @ 'lsl 0 'lsr 1 'asr 2 3)
    (a6e-extk n) (a6e-ix a6t-extn n)

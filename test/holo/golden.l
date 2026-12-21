@@ -504,6 +504,12 @@
               "ld1r {v31.2d}, [x9], #8" "ld1r {v0.4s}, [x1]" "ld1r {v1.16b}, [x2], x3"
               "smov w0, v0.b[0]" "smov x1, v2.h[3]" "smov x3, v4.s[1]" "smov w5, v6.b[15]"
               "addv s0, v1.2s" "sminv h0, v1.16b" "ld1r {v0.4s}, [x1], #16" "smov w0, v1.s[0]"]))
+   ; one lane of one register, loaded or stored, written back by its size or a register, as llvm-mc
+   _ (chk-eq "gas.a64.lane"
+        ["4491000d" "201c404d" "44819f0d" "020cc90d" "20589f4d" "4584df4d" 'gas-a64-operand]
+        (map (l \ trap (x \ holo-hex 'a64 (gas-text 'a64 x)) l (\ a b a))
+             ["st1 {v4.s}[1], [x10]" "ld1 {v0.b}[15], [x1]" "st1 {v4.s}[0], [x10], #4" "ld1 {v2.b}[3], [x0], x9"
+              "st1 {v0.h}[7], [x1], #2" "ld1 {v5.d}[1], [x2], #8" "st1 {v4.s}[0], [x10], #8"]))
    _ (chk-eq "gas.a64.sys"
         '((msri daifset 15) (tlbi vmalle1is zr) (dsb ish) (lea r9 sp 0) (msri spsel 1) (lea sp r9 0)
           (mrs r9 cpacr_el1) (or r9 r9 3145728) (msr cpacr_el1 r9) (isb) (brk 0) (udf 0) (dbrk 61440) (hvc 0)
