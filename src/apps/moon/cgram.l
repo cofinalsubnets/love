@@ -40,10 +40,12 @@
           (ity? ty || elem ty '(float double ldouble)) (k = "re" ? e ['comma e ['cast ty ['num 0]]])
           (cx-no ps "__\(k = "re" ? "real" "imag")__ of a type with no parts" ())))
    (cx-pos ps e) (ptype ps e @ ty (ty && pprom (ptm ps) ty != ty ? ['cast (pprom (ptm ps) ty) e] e))
-   (cx-call ps e as) (bicall e (tuargs ps e as))
+   (cx-call ps e as) (bicall ps e (tuargs ps e as))
    (cx-id ps t)
     (: nm (tkv t)
        (? (elem nm '("__func__" "__FUNCTION__" "__PRETTY_FUNCTION__") && string? (ps 'fnname)) ['str (ps 'fnname)]
+          ; gcc's library builtins call their libc name, declared as gcc has it if nothing else has
+          (libfwd nm) (libfwd nm @ f (peep (ps 'sigs) f () ? 0 (pin (ps 'sigs) f (libsig ps f)), ['var f]))
           (: ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
              ; a name a block-scope extern hides a local of reads as the extern's alias
              (cint? ev ? (enumnum ps nm ev) ['var (peep (ps 'xren) nm nm)]))))

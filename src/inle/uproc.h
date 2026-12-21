@@ -204,14 +204,19 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
        : true;                                             // the rest answer EINVAL untouched
     break;
    case NR_pipe2: ok = k_uokw(c, a, 2 * sizeof(int), true); break;
+   case NR_signalfd4: ok = k_uok(c, b, 8); break;
    case NR_wait4: ok = !b || k_uokw(c, b, sizeof(int), true); break;
    case NR_ppoll:
-    ok = k_uokw(c, a, b * sizeof(struct pollfd), true) && k_uok(c, d, sizeof(struct timespec));
+    ok = k_uokw(c, a, b * sizeof(struct pollfd), true) && (!d || k_uok(c, d, sizeof(struct timespec)));   // none waits on
     break;
    case NR_clock_gettime: ok = k_uokw(c, b, sizeof(struct timespec), true); break;
    case NR_uname: ok = k_uokw(c, a, sizeof(struct utsname), true); break;
    case NR_sysinfo: ok = k_uokw(c, a, sizeof(struct k_sysinfo), true); break;
    case NR_inle_spawn: ok = k_uok(c, a, b) && k_uok(c, d, e) && k_uok(c, f, g); break;
+   case NR_horn_write: case NR_show: ok = k_uok(c, a, b); break;   // horn.c's samples, screen.c's paper
+   case NR_paper: ok = !a || k_uokw(c, b, 2 * sizeof(intptr_t), true); break;
+   case NR_scan: ok = k_uokw(c, a, 4 * sizeof(intptr_t), true); break;
+   case NR_horn_open: case NR_horn_lag: case NR_horn_close: case NR_grab: case NR_text: ok = true; break;
    case NR_fcntl: ok = b == F_DUPFD || b == F_DUPFD_CLOEXEC || b == F_GETFD || b == F_SETFD
                        || b == F_GETFL || b == F_SETFL; break;
    case NR_exit: case NR_exit_group: case NR_getpid: case NR_getppid: case NR_getpgid: case NR_kill: case NR_close:
@@ -294,17 +299,18 @@ static void k_uyield(struct k_uctx *c, int why) {
 static void k_uend(struct k_uctx *c) __attribute__((noreturn));
 static void k_uend(struct k_uctx *c) { for (;;) k_uyield(c, 0); }
 
-// call n from the running process, its six words x -> its answer. a call that must wait ends
-// the turn and is asked again at the next; a process its call ended is done
 // a process's signals, linux's: each one's action as rt_sigaction lays it, the blocked set, the
-// alternate stack. a fault goes to its handler (the includer's k_usigto lays the frame); a kill
-// still ends the process
+// alternate stack, and the pending set with each one's sender, code and status. a handler runs
+// where the process comes back from the kernel: a call's return, a tick's, a handler's own
+// return (the includer's k_usigto lays the frame)
 #define k_nsig 64
-struct k_usigs { uint64_t h[k_nsig + 1], fl[k_nsig + 1], rs[k_nsig + 1], mk[k_nsig + 1], blocked, ss, ssn; };
+struct k_usigs { uint64_t h[k_nsig + 1], fl[k_nsig + 1], rs[k_nsig + 1], mk[k_nsig + 1], blocked, ss, ssn,
+                 pend; int32_t from[k_nsig + 1], code[k_nsig + 1], st[k_nsig + 1]; };
 #define k_sa_nodefer 0x40000000ull
 #define k_sa_resethand 0x80000000ull
 #define k_sa_onstack 0x08000000ull
 #define k_sa_restorer 0x04000000ull
+#define k_sa_restart 0x10000000ull
 #define k_unblockable (1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1))
 struct k_usinfo { int32_t signo, err, code, pad; uint64_t addr; uint8_t rest[104]; };   // siginfo
 struct k_ustk { uint64_t sp; int32_t flags, pad; uint64_t size; };                      // stack_t
@@ -389,6 +395,61 @@ static bool k_usigpick(struct k_uctx *c, int sig, uint64_t sp, struct k_usigto *
 // ..and the mask a handler's return puts back
 static void k_usigback(struct k_uctx *c, uint64_t mask) { if (c->sg) c->sg->blocked = mask & ~k_unblockable; }
 
+// the signals due: pending and not blocked, those whose action now ignores them dropped
+static uint64_t k_usigdue(struct k_uctx *c) {
+  struct k_usigs *g = c->sg;
+  if (!g || !(g->pend & ~g->blocked)) return 0;
+  for (int s = 1; s <= k_nsig; s++) {
+    uint64_t b = 1ull << (s - 1);
+    if (g->pend & b & ~g->blocked && (g->h[s] == 1 || (!g->h[s] && k_sig_dflign(s)))) g->pend &= ~b; }
+  return g->pend & ~g->blocked; }
+
+// the lowest due, taken, its siginfo in si -> it, for its handler; one whose action is the
+// default ends the process here, as its kill would; 0 none
+static int k_usignext(struct k_uctx *c, struct k_usinfo *si) {
+  uint64_t w = k_usigdue(c);
+  if (!w) return 0;
+  struct k_usigs *g = c->sg;
+  int s = 1;
+  while (!(w & 1)) w >>= 1, s++;
+  g->pend &= ~(1ull << (s - 1));
+  memset(si, 0, sizeof *si);
+  si->signo = s, si->code = g->code[s], si->addr = (uint32_t) g->from[s];   // si_pid, si_uid 0
+  memcpy(si->rest, &g->st[s], 4);                                           // si_status
+  if (!g->h[s]) {
+    k_proc_call(c->pid, NR_kill, c->pid, s, 0, 0, 0, 0);
+    k_uend(c); }
+  return s; }
+
+// sys.c's doors: sig offered to m's process, kept while blocked or for a handler; the lowest
+// pending of a mask taken, as a signalfd reads it; the pending set
+int k_proc_sig(void *m, int sig, int from, int code, int st) {
+  struct k_usigs *g = k_usg(m);
+  if (!g || sig < 1 || sig > k_nsig) return 0;
+  bool blk = g->blocked >> (sig - 1) & 1;
+  if (!blk && g->h[sig] <= 1) return g->h[sig] ? 2 : 0;
+  g->pend |= 1ull << (sig - 1), g->from[sig] = from, g->code[sig] = code, g->st[sig] = st;
+  return 1; }
+
+int k_proc_sigtake(void *m, uint64_t mask, int *from, int *code, int *st) {
+  struct k_usigs *g = ((struct k_uctx*) m)->sg;
+  uint64_t w = g ? g->pend & mask : 0;
+  if (!w) return 0;
+  int s = 1;
+  while (!(w & 1)) w >>= 1, s++;
+  g->pend &= ~(1ull << (s - 1));
+  *from = g->from[s], *code = g->code[s], *st = g->st[s];
+  return s; }
+
+uint64_t k_proc_sigpend(void *m) {
+  struct k_usigs const *g = ((struct k_uctx*) m)->sg;
+  return g ? g->pend : 0; }
+
+// call n from the running process, its six words x -> its answer. a call that must wait ends
+// the turn and is asked again at the next, unless a signal comes due: then K_RESTART, the
+// includer's k_usigsys laying it again past the handler (SA_RESTART) or answering -EINTR; a
+// ppoll is always -EINTR. a process its call ended is done
+
 static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
   if (n == k_nr_sigaction) return k_usigact(c, x[0], x[1], x[2], x[3]);
   if (n == k_nr_sigmask) return k_usigmask(c, x[0], x[1], x[2], x[3]);
@@ -409,8 +470,11 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
     until = k_clock_ms() + (uint64_t) t->tv_sec * 1000 + (uint64_t) (t->tv_nsec + 999999) / 1000000; }
   if (!r) while ((r = k_proc_call(c->pid, n, (long) x[0], (long) x[1],
                                   n == NR_ppoll ? k_clock_ms() < until : (long) x2,
-                                  (long) x[3], (long) x[4], (long) x[5])) == K_RESTART)
+                                  (long) x[3], (long) x[4], (long) x[5])) == K_RESTART) {
     k_uyield(c, 1);
+    if (k_usigdue(c)) {
+      if (n == NR_ppoll) r = -EINTR;
+      break; } }
   if (k_proc_call(c->pid, NR_getpid, 0, 0, 0, 0, 0, 0) < 0 || (n == NR_execve && !r)) k_uend(c);
   return r; }
 
@@ -525,7 +589,12 @@ long k_proc_start(long pid, char const *av, uintptr_t an, char const *ev, uintpt
   if (!r && !(c->kst = k_ublk(c, k_kstack))) r = -ENOMEM;
   uint64_t sp = r ? 0 : k_ustack_lay(c, av, an, ev, en, phdr, phn);
   if (!r && !sp) r = -ENOMEM;
+  struct k_usigs const *o = *seat ? ((struct k_uctx*) *seat)->sg : NULL;   // an exec's old machine
+  if (!r && o && !k_usg(c)) r = -ENOMEM;
   if (r) return k_ufree(c), r;
+  for (int s = 1; o && s <= k_nsig; s++) c->sg->h[s] = o->h[s] == 1;   // an ignored one stays so
+  if (o) c->sg->blocked = o->blocked, c->sg->pend = o->pend;
+  for (int s = 1; o && s <= k_nsig; s++) c->sg->from[s] = o->from[s], c->sg->code[s] = o->code[s], c->sg->st[s] = o->st[s];
   k_ugo(c, pc, sp);
   *seat = c;
   return 0; }
@@ -579,7 +648,7 @@ long k_proc_clone(void *m, long pid) {
   k_utlb();                                        // p's pages shared now, so p's entries changed
   if (!r && p->sg && !(c->sg = k_ublk(c, sizeof *c->sg))) r = -ENOMEM;   // the child's actions its parent's
   if (r) return k_ufree(c), r;
-  if (p->sg) *c->sg = *p->sg;
+  if (p->sg) *c->sg = *p->sg, c->sg->pend = 0;
   k_ukid(c, p);
   *seat = c;
   return 0; }

@@ -409,6 +409,17 @@
        (<>uh + [['ld c S W]] + (n = 1 ? [['cmp <uh c]] [['add t <uh (2 * W)] ['cmp t c]]) + [['br 'ne Lo]
           ] + peer r q Lo
         + pre + lay + [['jmp 'top] ['loop 'top G H S] ['label Lo]]))
+     ; ..and a head known a closure of n when laid, no peer waiting: each argument stored in the
+     ; slot the row's apply would move it to, the frame dropped, out into the head's body
+     (dirt h n) (? (getenv "G2T0") 0 (dirk h n))
+     (dirway h dw dh n) (: r (mk 0) q (mk 0) j (mk 0) Lo (new 0)
+       hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
+       pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
+       (src v) (hm v @ () (use v) x [x ()])
+       lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
+       uh (use h)
+       go (rise (F + a - n) @ [sp fs] (fs + (n = 1 ? (leave <uh sp) ([['add j <uh (2 * W)]] + leave j sp))))
+       (peer r q Lo + pre + lay + <>uh + go + [['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -456,10 +467,14 @@
          dh (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs dw ()))
          sf (mine f && #dh < 4 ? (selfway h dw dh n) ())
          _ (sf = () ? 0 (fresh 0))
+         tw (filter (w \ pm (w 1) != <w) (map (z \ [(a - n + <z) >z]) (zip ^n ys)))
+         th (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs tw ()))
+         dr (dirt h n && #th < 4 ? (dirway h tw th n) ())
+         _ (dr = () ? 0 (fresh 0))
          hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
-         (sf + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+         (sf + dr + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
           + (mine f && sf = () ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))

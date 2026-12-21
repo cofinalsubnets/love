@@ -117,11 +117,110 @@
    ; __builtin_alloca keeps its name: gen lays it on the stack, and no symbol carries it
    libbin '("__builtin_memcpy" "__builtin_memmove" "__builtin_memset"
             "__builtin_memcmp" "__builtin_strlen" "__builtin_strcpy" "__builtin_alloca")
+   ; the rest of gcc's library builtins (builtins.def): name, return and parameter codes, `va` for
+   ; a `...`. i int, u unsigned, l long, L long long, z size_t, f float, d double, D long double,
+   ; Cf Cd CD their complex, v void, c char *, p any other pointer, V a va_list
+   libbt (foldl (t \ r \ pin t <r >r) {} '(
+            ("acos" d d) ("acosf" f f) ("acosh" d d) ("acoshf" f f) ("acoshl" D D) ("acosl" D D)
+            ("aligned_alloc" p z z) ("asin" d d) ("asinf" f f) ("asinh" d d) ("asinhf" f f) ("asinhl" D D)
+            ("asinl" D D) ("atan" d d) ("atan2" d d d) ("atan2f" f f f) ("atan2l" D D D) ("atanf" f f)
+            ("atanh" d d) ("atanhf" f f) ("atanhl" D D) ("atanl" D D) ("cbrt" d d) ("cbrtf" f f)
+            ("cbrtl" D D) ("ceil" d d) ("ceilf" f f) ("ceill" D D) ("copysign" d d d) ("copysignf" f f f)
+            ("copysignl" D D D) ("cos" d d) ("cosf" f f) ("cosh" d d) ("coshf" f f) ("coshl" D D)
+            ("cosl" D D) ("drem" d d d) ("dremf" f f f) ("dreml" D D D) ("erf" d d) ("erfc" d d)
+            ("erfcf" f f) ("erfcl" D D) ("erff" f f) ("erfl" D D) ("exp" d d) ("exp10" d d) ("exp10f" f f)
+            ("exp10l" D D) ("exp2" d d) ("exp2f" f f) ("exp2l" D D) ("expf" f f) ("expl" D D) ("expm1" d d)
+            ("expm1f" f f) ("expm1l" D D) ("fabs" d d) ("fabsf" f f) ("fabsl" D D) ("fdim" d d d)
+            ("fdimf" f f f) ("fdiml" D D D) ("feclearexcept" i i) ("fegetenv" i p) ("fegetexceptflag" i p i)
+            ("fegetround" i) ("feholdexcept" i p) ("feraiseexcept" i i) ("fesetenv" i p)
+            ("fesetexceptflag" i p i) ("fesetround" i i) ("fetestexcept" i i) ("feupdateenv" i p)
+            ("floor" d d) ("floorf" f f) ("floorl" D D) ("fma" d d d d) ("fmaf" f f f f) ("fmal" D D D D)
+            ("fmax" d d d) ("fmaxf" f f f) ("fmaxl" D D D) ("fmin" d d d) ("fminf" f f f) ("fminl" D D D)
+            ("fmod" d d d) ("fmodf" f f f) ("fmodl" D D D) ("frexp" d d p) ("frexpf" f f p) ("frexpl" D D p)
+            ("gamma" d d) ("gammaf" f f) ("gammal" D D) ("gamma_r" d d p) ("gammaf_r" f f p)
+            ("gammal_r" D D p) ("hypot" d d d) ("hypotf" f f f) ("hypotl" D D D) ("ilogb" i d)
+            ("ilogbf" i f) ("ilogbl" i D) ("j0" d d) ("j0f" f f) ("j0l" D D) ("j1" d d) ("j1f" f f)
+            ("j1l" D D) ("jn" d i d) ("jnf" f i f) ("jnl" D i D) ("ldexp" d d i) ("ldexpf" f f i)
+            ("ldexpl" D D i) ("lgamma" d d) ("lgammaf" f f) ("lgammal" D D) ("lgamma_r" d d p)
+            ("lgammaf_r" f f p) ("lgammal_r" D D p) ("llrint" L d) ("llrintf" L f) ("llrintl" L D)
+            ("llround" L d) ("llroundf" L f) ("llroundl" L D) ("log" d d) ("log10" d d) ("log10f" f f)
+            ("log10l" D D) ("log1p" d d) ("log1pf" f f) ("log1pl" D D) ("log2" d d) ("log2f" f f)
+            ("log2l" D D) ("logb" d d) ("logbf" f f) ("logbl" D D) ("logf" f f) ("logl" D D) ("lrint" l d)
+            ("lrintf" l f) ("lrintl" l D) ("lround" l d) ("lroundf" l f) ("lroundl" l D) ("modf" d d p)
+            ("modff" f f p) ("modfl" D D p) ("nanl" D c) ("nearbyint" d d) ("nearbyintf" f f)
+            ("nearbyintl" D D) ("nextafter" d d d) ("nextafterf" f f f) ("nextafterl" D D D)
+            ("nexttoward" d d D) ("nexttowardf" f f D) ("nexttowardl" D D D) ("pow" d d d) ("pow10" d d)
+            ("pow10f" f f) ("pow10l" D D) ("powf" f f f) ("powl" D D D) ("remainder" d d d)
+            ("remainderf" f f f) ("remainderl" D D D) ("remquo" d d d p) ("remquof" f f f p)
+            ("remquol" D D D p) ("rint" d d) ("rintf" f f) ("rintl" D D) ("roundeven" d d)
+            ("roundevenf" f f) ("roundevenl" D D) ("round" d d) ("roundf" f f) ("roundl" D D)
+            ("scalb" d d d) ("scalbf" f f f) ("scalbl" D D D) ("scalbln" d d l) ("scalblnf" f f l)
+            ("scalblnl" D D l) ("scalbn" d d i) ("scalbnf" f f i) ("scalbnl" D D i) ("significand" d d)
+            ("significandf" f f) ("significandl" D D) ("sin" d d) ("sincos" v d p p) ("sincosf" v f p p)
+            ("sincosl" v D p p) ("sinf" f f) ("sinh" d d) ("sinhf" f f) ("sinhl" D D) ("sinl" D D)
+            ("sqrt" d d) ("sqrtf" f f) ("sqrtl" D D) ("tan" d d) ("tanf" f f) ("tanh" d d) ("tanhf" f f)
+            ("tanhl" D D) ("tanl" D D) ("tgamma" d d) ("tgammaf" f f) ("tgammal" D D) ("trunc" d d)
+            ("truncf" f f) ("truncl" D D) ("y0" d d) ("y0f" f f) ("y0l" D D) ("y1" d d) ("y1f" f f)
+            ("y1l" D D) ("yn" d i d) ("ynf" f i f) ("ynl" D i D) ("cabs" d Cd) ("cabsf" f Cf) ("cabsl" D CD)
+            ("cacos" Cd Cd) ("cacosf" Cf Cf) ("cacosh" Cd Cd) ("cacoshf" Cf Cf) ("cacoshl" CD CD)
+            ("cacosl" CD CD) ("carg" d Cd) ("cargf" f Cf) ("cargl" D CD) ("casin" Cd Cd) ("casinf" Cf Cf)
+            ("casinh" Cd Cd) ("casinhf" Cf Cf) ("casinhl" CD CD) ("casinl" CD CD) ("catan" Cd Cd)
+            ("catanf" Cf Cf) ("catanh" Cd Cd) ("catanhf" Cf Cf) ("catanhl" CD CD) ("catanl" CD CD)
+            ("ccos" Cd Cd) ("ccosf" Cf Cf) ("ccosh" Cd Cd) ("ccoshf" Cf Cf) ("ccoshl" CD CD) ("ccosl" CD CD)
+            ("cexp" Cd Cd) ("cexpf" Cf Cf) ("cexpl" CD CD) ("cimag" d Cd) ("cimagf" f Cf) ("cimagl" D CD)
+            ("clog" Cd Cd) ("clogf" Cf Cf) ("clogl" CD CD) ("clog10" Cd Cd) ("clog10f" Cf Cf)
+            ("clog10l" CD CD) ("conj" Cd Cd) ("conjf" Cf Cf) ("conjl" CD CD) ("cpow" Cd Cd Cd)
+            ("cpowf" Cf Cf Cf) ("cpowl" CD CD CD) ("cproj" Cd Cd) ("cprojf" Cf Cf) ("cprojl" CD CD)
+            ("creal" d Cd) ("crealf" f Cf) ("creall" D CD) ("csin" Cd Cd) ("csinf" Cf Cf) ("csinh" Cd Cd)
+            ("csinhf" Cf Cf) ("csinhl" CD CD) ("csinl" CD CD) ("csqrt" Cd Cd) ("csqrtf" Cf Cf)
+            ("csqrtl" CD CD) ("ctan" Cd Cd) ("ctanf" Cf Cf) ("ctanh" Cd Cd) ("ctanhf" Cf Cf)
+            ("ctanhl" CD CD) ("ctanl" CD CD) ("bcmp" i p p z) ("bcopy" v p p z) ("bzero" v p z)
+            ("index" c c i) ("memchr" p p i z) ("mempcpy" p p p z) ("rindex" c c i) ("stpcpy" c c c)
+            ("stpncpy" c c c z) ("strcasecmp" i c c) ("strcat" c c c) ("strchr" c c i) ("strcspn" z c c)
+            ("strdup" c c) ("strndup" c c z) ("strncasecmp" i c c z) ("strncat" c c c z) ("strncmp" i c c z)
+            ("strncpy" c c c z) ("strnlen" z c z) ("strpbrk" c c c) ("strrchr" c c i) ("strspn" z c c)
+            ("strstr" c c c) ("fprintf" i p c va) ("fprintf_unlocked" i p c va) ("putc" i i p)
+            ("putc_unlocked" i i p) ("fputc" i i p) ("fputc_unlocked" i i p) ("fputs" i c p)
+            ("fputs_unlocked" i c p) ("fscanf" i p c va) ("fwrite" z p z z p) ("fwrite_unlocked" z p z z p)
+            ("printf" i c va) ("printf_unlocked" i c va) ("putchar" i i) ("putchar_unlocked" i i) ("puts" i c)
+            ("puts_unlocked" i c) ("scanf" i c va) ("snprintf" i c z c va) ("sprintf" i c c va)
+            ("sscanf" i c c va) ("vfprintf" i p c V) ("vfscanf" i p c V) ("vprintf" i c V) ("vscanf" i c V)
+            ("vsnprintf" i c z c V) ("vsprintf" i c c V) ("vsscanf" i c c V) ("isalnum" i i) ("isalpha" i i)
+            ("isascii" i i) ("isblank" i i) ("iscntrl" i i) ("isgraph" i i) ("islower" i i) ("isprint" i i)
+            ("ispunct" i i) ("isspace" i i) ("isupper" i i) ("isxdigit" i i) ("toascii" i i) ("tolower" i i)
+            ("toupper" i i) ("iswalnum" i u) ("iswalpha" i u) ("iswblank" i u) ("iswcntrl" i u)
+            ("iswdigit" i u) ("iswgraph" i u) ("iswlower" i u) ("iswprint" i u) ("iswpunct" i u)
+            ("iswspace" i u) ("iswupper" i u) ("iswxdigit" i u) ("towlower" u u) ("towupper" u u)
+            ("abort" v) ("abs" i i) ("calloc" p z z) ("dcgettext" c c c i) ("dgettext" c c c)
+            ("execl" i c c va) ("execlp" i c c va) ("execle" i c c va) ("execv" i c p) ("execvp" i c p)
+            ("execve" i c p p) ("exit" v i) ("ffsimax" i L) ("fork" i) ("free" v p) ("gettext" c c)
+            ("imaxabs" L L) ("labs" l l) ("llabs" L L) ("malloc" p z) ("posix_memalign" i p z z)
+            ("realloc" p p z) ("strfmon" l c z c va) ("strftime" z c z c p) ("_exit" v i) ("_Exit" v i)
+            ("__gcc_nested_func_ptr_created" v p p p) ("__gcc_nested_func_ptr_deleted" v)
+            ("__memcpy_chk" p p p z z) ("__memmove_chk" p p p z z) ("__mempcpy_chk" p p p z z)
+            ("__memset_chk" p p i z z) ("__stpcpy_chk" c c c z) ("__stpncpy_chk" c c c z z)
+            ("__strcat_chk" c c c z) ("__strcpy_chk" c c c z) ("__strncat_chk" c c c z z)
+            ("__strncpy_chk" c c c z z) ("__snprintf_chk" i c z i z c va) ("__sprintf_chk" i c i z c va)
+            ("__vsnprintf_chk" i c z i z c V) ("__vsprintf_chk" i c i z c V) ("__fprintf_chk" i p i c va)
+            ("__printf_chk" i i c va) ("__vfprintf_chk" i p i c V) ("__vprintf_chk" i i c V)))
+   ; gcc's classifying builtins lay no call: each reads __fpclassify or __signbit of its type, the
+   ; type-generic isnan and signbit by their operand's. isinf is lo's, laid inline
+   bicls {"isinff" ['eq 1 "f"] "isinfl" ['eq 1 "l"] "isnan" ['eq 0 ()] "isnanf" ['eq 0 "f"]
+          "isnanl" ['eq 0 "l"] "finite" ['gt 1 ""] "finitef" ['gt 1 "f"] "finitel" ['gt 1 "l"]
+          "signbit" ['sb 0 ()] "signbitf" ['sb 0 "f"] "signbitl" ['sb 0 "l"]}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
+   ; `__builtin_X` that calls X, as gcc's does where it lays no code of its own -> "X" | ()
+   (libfwd s) (10 < #s && snip s 0 10 = "__builtin_" ? (snip s 10 #s @ r (two? (peep libbt r ()) ? r)))
+   (libty ps c) (c @ 'i 'int 'u 'uint 'l 'long 'L (canon ps '(long long)) 'z (szty ps) 'f 'float 'd 'double
+                     'D (canon ps '(long double)) 'Cf '(struct "__cplx_float") 'Cd '(struct "__cplx_double")
+                     'CD (canon ps '(_Complex long double)) 'v 'void 'c ['ptr (pchar ps)]
+                     'V (peep (ps 'types) "__builtin_va_list" () @ t (arr? t ? (pto (t 1)) t))
+                     '(ptr void))
    (libsig ps nm)
-    (: vp '(ptr void) cp ['ptr (pchar ps)] sz (szty ps)
-       (? (nm = "memset") [vp [vp 'int sz] ()]
+    (: vp '(ptr void) cp ['ptr (pchar ps)] sz (szty ps) cs (peep libbt nm ())
+       (? (two? cs) [(libty ps <cs) (map (c \ libty ps c) (filter (c \ c != 'va) >cs)) (elem 'va cs ? 1 ())]
+          (nm = "memset") [vp [vp 'int sz] ()]
           (nm = "memcmp") ['int [vp vp sz] ()]
           (nm = "strlen") [sz [cp] ()]
           (nm = "strcpy") [cp [cp cp] ()]
@@ -1561,15 +1660,28 @@
                       a)
        (go l ps9) (? (atom? l) () (atom? ps9) l (wrap <l <ps9 . go >l >ps9))
        (two? sg ? (go as (sg 1)) as))
-   (bicall e as)
-    (e = ['var "__builtin_isdigit"] && two? as && atom? >as ?
+   (bicall ps e as)
+    (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       ['call e as])
+       (bicl ps e as))
+   (bicl ps e as)
+    (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
+          (bicls (snip nm 10 #nm) @ [op k sf]
+             ; isnan and signbit take any floating type: the suffix is the operand's
+             (: x <as tx (qbare (ptype ps x))
+                f (? (string? sf) sf (tx = 'float) "f" (tx = 'ldouble) "l" "")
+                fn (op = 'sb ? "__signbit\(f)" "__fpclassify\(f)")
+                at (? (f = "f") 'float (f = "l") (canon ps '(long double)) 'double)
+                c ['call ['var fn] [x]]
+                (peep (ps 'sigs) fn () ? 0 (pin (ps 'sigs) fn ['int [at] ()]),
+                 op = 'sb ? c ['bin op c ['num k]])))
+          _ ['call e as])
+   (libfwd? s) (10 < #s && snip s 0 10 = "__builtin_")
    (ppostfrom ps e0 ts0)
     (: (more e ts2)
               (? (peekp ts2 "(")                     ; the head is any postfix expr
                   (pargs ps >ts2 () @ ra
-                     (two? ra ? (more (bicall e (tuargs ps e <ra)) <>ra) [() ()]))
+                     (two? ra ? (more (bicall ps e (tuargs ps e <ra)) <>ra) [() ()]))
                  (peekp ts2 "[")
                   (thenw (pexpr ps >ts2) "]" @ ri
                      (two? ri ? (more ['deref ['bin '+ e <ri]] <>ri) [() ()]))
