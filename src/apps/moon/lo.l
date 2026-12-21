@@ -1233,7 +1233,11 @@
        (rd? f) (two? f && (elem <f '(call callr asm fix) || !(st? f) && elem 'r4 >f))
        ; a register holding 0: each form that writes it, by raops, an li of 0, a copy of such a register, or its own extend
        xs '(sx1 sx2 sx4 zx1 zx2 zx4)
-       (zr r seen) (: ws (filter (f \ two? f && !(st? f) && (raops g f @ [_ d] (elem r d) _ 1)) fs)
+       ; the forms that write each register, indexed once; a form raops cannot read writes them all
+       wfs (filter (f \ two? f && !(st? f)) fs)
+       unk (filter (f \ raops g f @ [_ _] 0 _ 1) wfs)
+       wr (foldl (t \ f \ raops g f @ [_ d] (foldl (t2 \ r \ pin t2 r (f . peep t2 r ())) t d) _ t) {} wfs)
+       (zr r seen) (: ws (peep wr r () + unk)
                       (!(elem r seen) && any (f \ !(elem <f xs)) ws
                        && all (f \ (f @ ['li _ 0] 1 ['mov _ q] (zr q (r . seen)) _ (elem <f xs && #f = 2))) ws))
        (zero? r) (zr r ())
