@@ -121,6 +121,13 @@ Everything here compiles clean and hands back a value gcc does not.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.
+- **an enum type has no identity of its own**: past parse it is the integer type that holds it,
+  so `__builtin_types_compatible_p` calls two enum types compatible (gcc: 0), and `int f(enum a);
+  int f(enum b);` is not refused as conflicting.
+
+gcc's own readings, where clang answers as moon does: a bit-field wider than int computes in its
+own width (`unsigned long long b:40`, so `x.b << 32` wraps at 40 bits); gcc's builtin `llabs`
+stands over a program's own definition of it.
 
 ---
 
@@ -282,10 +289,14 @@ refusals only, each with a cause; `roster_wrong` stays in the gate, empty, so a 
 stays loud. The current counts are not re-verified here: re-read the roster when the corpus is
 in hand, since a rostered line goes stale in silence.
 
-The rest are recommendations:
+**gcc.c-torture/execute** (gcc-14.2.0, 1656 files at its top level) is being wired. Its first
+x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's library builtins,
+`__builtin_abort` and its kin, not yet forwarded to their libc names; 33 vector types; 23 nested
+functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
+readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
+enum row.
 
-- **gcc.c-torture/execute** — ~1500 self-checking files; the de facto bar, in the gcc source
-  tarball, not installed here.
+The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.
 - the commercial suites (Plum Hall, Perennial ACVS, SuperTest) are not obtainable.
 

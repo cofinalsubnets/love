@@ -413,6 +413,7 @@
                  pin t 'etys {},          ; enum constant -> its enum's type, when a value is past int
                  pin t 'declaring {},     ; the names being declared now (C11 6.2.1p7)
                  pin t 'labs {},          ; the function's labels (C11 6.8.1p3)
+                 pin t 'xren {},          ; a name a block-scope extern hides a local of -> its alias
                  pin t 'lren {},          ; a __label__ name -> its spelling in the current block
                  pin t 'lrn 0,
                  pin t 'etag {},          ; enum tag -> its lowered type
@@ -845,6 +846,8 @@
                              (peekp <>dr ":")        ; a bitfield: append the width
                               (pbits ps <>dr @ bw
                                  (atom? bw ? () (dfin (pkbf <dr <bw (<(pattpk ps <>bw))) (pattr <>bw) acc2)))
+                             ; gcc's variably modified member is not carried out, as clang has it
+                             (vmod? (qbare <>(<dr))) (clblame "a variably modified member '\(<<dr)' in a struct")
                              ; a trailing __attribute__((..)): its own ask
                              (pattpk ps <>dr @ pa (famck <dr ts3 <>dr, dfin (asked <dr (pa 2) <pa) (pattr <>dr) acc2)))))
                       ; a count-0 array member spelled `[]` is flexible, its struct's finish pins it
@@ -1147,7 +1150,7 @@
    (tyask ps st) (0 < st 1 ? (st 1) (talign ps <st))
    ; an expression's alignment: a named object's ask or a member's over its type's
    (exal ps e ty)
-    (e @ ['var nm] (peep (ps 'locals) nm 'none = 'none ? (fn? ty ? (talign ps ty) (max (talign ps ty) (peep (ps 'aligns) nm 0)))
+    (e @ ['var nm] (peep (ps 'locals) nm 'none = 'none ? (max (talign ps ty) (peep (ps 'aligns) nm 0))
                       (max (talign ps ty) (peep (ps 'lasks) nm 0)))
          ['dot b m] (ptype ps b @ bt
                        (assoc m (stru? bt ? (peep (ps 'fasks) <>bt ())) @ f (two? f ? <>f (talign ps ty))))
@@ -1457,7 +1460,7 @@
                  tb (two? r2 ? (pcqty ps r2))
                  rest (two? tb ? (want <>>tb ")"))
                  ; marked types, so `const char *` is not `char *`; the top-level one drops
-                 (two? rest ? [['num (qbare <ta = qbare <tb ? 1 0)] rest]))
+                 (two? rest ? [['num (tyeq? <ta <tb ? 1 0)] rest]))
              ; __builtin_constant_p: 1 when the operand folds now, else ('bcp e) for gen to settle
              ; after inlining, a constant context reading 0 (the safe end). never evaluated.
              (tkk t = 'id && bib? (tkv t) && tkv t = "__builtin_constant_p")
@@ -1519,7 +1522,7 @@
               (: nm (tkv t)
                  ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
                  (cint? ev ? [(enumnum ps nm ev) >ts]
-                    [['var nm] >ts]))
+                    [['var (peep (ps 'xren) nm nm)] >ts]))
              ; ({ .. }): gcc's statement expression -- the leading statements, and the last as
              ; its value when it is an expression, else void
              (tp? t "(" && peekp >ts "{")
@@ -2205,10 +2208,22 @@
                              es (filter (e \ !(fn? <>e)) (rev (<r . acc)))
                              ; extern entries hoist to the TU's top, for gen's global pass
                              (ext && two? es ?
-                                (: (gox l) (atom? l ? 1
+                                (: ; one hiding a local names the file-scope object by an alias of
+                                   ; its symbol, read in the name's stead to the block's end
+                                   (xal e) (peep (ps 'locals) <e 'none @ ol
+                                              (ol = 'none ? e
+                                                 (: k (ps 'anon) al "\(<e)__X\(k)"
+                                                    (pin ps 'anon (k + 1),
+                                                     pin (ps 'anames) al (peep (ps 'anames) <e <e),
+                                                     pin ps 'scopacc (['locals <e ol] . peep ps 'scopacc ()),
+                                                     pull (ps 'locals) <e 0,
+                                                     spin ps 'xren <e al,
+                                                     (al . >e)))))
+                                   xs (map xal es)
+                                   (gox l) (atom? l ? 1
                                               (pin (ps 'globals) <<l <><l, gox >l))
-                                   (pin ps 'hoist (['xdecl es] . ps 'hoist),
-                                    gox es)),
+                                   (pin ps 'hoist (['xdecl xs] . ps 'hoist),
+                                    gox xs)),
                               two? rest ? [[(stat ? 'sdecl 'decl) (ext ? () es)] rest]))))
                    ; saved and put back: a declaration nests (a `for` init, a compound literal)
                    olddecl (ps 'declaring)
@@ -2514,13 +2529,15 @@
                                 old (peep (ps 'locals) nm 'none)
                                 oq (peep (ps 'lqs) nm 'none)
                                 oa (peep (ps 'lasks) nm 'none)
+                                ox (peep (ps 'xren) nm 'none)
                                 (pin (ps 'locals) nm <>ent,
+                                 (ox != 'none ? (pull (ps 'xren) nm 0)),
                                  ; the record's fifth slot, the ask past the type's own, and its seventh, the mask
                                  (? (charm? (ent 4) && 0 < ent 4) (pin (ps 'lasks) nm (ent 4))
                                     (oa != 'none) (pull (ps 'lasks) nm 0)),
                                  (? (charm? (ent 6) && 0 < ent 6) (pin (ps 'lqs) nm (ent 6))
                                     (oq != 'none) (pull (ps 'lqs) nm 0)),
-                                 ['locals nm old] . ['lqs nm oq] . ['lasks nm oa] . shadows))
+                                 ['locals nm old] . ['lqs nm oq] . ['lasks nm oa] . ['xren nm ox] . shadows))
    (bindlocs ps ents shadows) (atom? ents ? shadows (bindlocs ps >ents (bindloc ps <ents shadows)))
    (loctypes form) (two? form && elem <form '(decl sdecl) ? <>form)       ; a block decl's entries, () otherwise
    ; a block-scope typedef: each declarator into ps 'types, the old binding on the shadow
@@ -2632,14 +2649,14 @@
     (: a (qbare a0) b (qbare b0)
        (pq t) (3 < #t ? (t 3 & 3) 0)
        (? (atom? a || atom? b) (a = b)
-          (arr? a && arr? b) (tyeq? (a 1) (b 1))
+          ; an array of unknown length, `[]` laid as 0, answers any length of its element
+          (arr? a && arr? b) (tyeq? (a 1) (b 1) && (a 2 = 0 || b 2 = 0 || a 2 = b 2))
           (ptr? a && ptr? b) (pq a = pq b && tyeq? (a 1) (b 1))
           (fn? a && fn? b) (: x (fnsig a) y (fnsig b)
                               (? (atom? (x 1) && !(x 2) || atom? (y 1) && !(y 2)) (tyeq? <x <y)
                                  (sigeq? x y)))
           (tyshape a != tyshape b) ()
-          (stru? a) (a = b)
-          1))
+          (a = b)))
    (sigeq? x y)
     ; a param of array or function type is a pointer (6.7.6.3p7, p8)
     (: (pr t) (: u (qbare t) (? (arr? u) (pto (u 1)) (fn? u) (pto u) t))
