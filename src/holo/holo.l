@@ -257,14 +257,16 @@
    (aprofile? t) (hf t 'aprof)                 ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
    ;; a backend may carry a memo, {'m {} 'n 0}: a flat form's bytes by the form, its operands
-   ;; fixnums and names. a run pins one, never a bake, so no image keeps it; past memo-cap it starts over
+   ;; fixnums and names; a string, or the list where a fix rides in it. a run pins one, never a
+   ;; bake, so no image keeps it; past memo-cap it starts over
    memo-cap 65536
    (flat? ins) (all (o \ charm? o || (nom? o && !(mint? o))) >ins)
-   (lower-memo be ins)
+   (lowstr be ins) (lower-with be ins @ b (all charm? b ? (string b) b))
+   (lower-str be ins)
       (peep be 'memo 0 @ mh
-         (? (!(tablet? mh) || !(flat? ins)) (lower-with be ins)
+         (? (!(tablet? mh) || !(flat? ins)) (lowstr be ins)
             (peep (mh 'm) ins () @ ()
-               (: b (lower-with be ins)
+               (: b (lowstr be ins)
                   _ (mh 'n < memo-cap ? 0 (pins mh 'm {} 'n 0))
                   (pin (mh 'm) ins b, pin mh 'n (mh 'n + 1), b))
                b b)))
@@ -339,7 +341,7 @@
                (: k ((ins 1 - addr % ins 1) % ins 1)
                   r (revonto (map (i \ (charm? (ins 2) ? (ins 2) 0)) ^(charm? (ins 3) && k > ins 3 ? 0 k)) items 0)
                   (lay >prog be (addr + <r) >r labels))
-               (: r (revonto (lower-memo be (flagidiom be ins >prog)) items 0)
+               (: r (revonto (lower-with be (flagidiom be ins >prog)) items 0)
                   (lay >prog be (addr + <r) >r labels)))))
 
    ;; -- pass two: stream the items out, resolving each fixup. an unbound label in `open`
@@ -497,6 +499,21 @@
          p (lay prog be 0 () lbls)
        {'bytes (resolve <p >p be 0) 'labels >p})
    (assemble target prog) (assemble-at target prog {})
+   ;; -- the glaze's lane, assemble-str: the same bytes as one string. a form lays its bytes as a
+   ;; string, one a fix rides in [addr items] resolved once the labels stand, and one cats joins them --
+   (lays prog be addr labels cs)
+      (? (atom? prog) [(rev cs) labels]
+         (<prog @ ins
+            (? (<ins = 'label) (pin labels (ins 1) (label-addr ins addr), lays >prog be addr labels cs)
+               (elem <ins '(align dalign)) (: b <(lay [ins] be addr () {}) (lays >prog be (addr + #b) labels ((string b) . cs)))
+               (: c (lower-str be (flagidiom be ins >prog))
+                  (string? c ? (lays >prog be (addr + #c) labels (c . cs))
+                     (lays >prog be (addr + foldl (a \ x \ a + item-len x) 0 c) labels ([addr c] . cs)))))))
+   (assemble-str target prog)
+      (: be (backends target)
+         _ (tablet? be ? () (scare 'no-backend target))
+         r (lays prog be 0 {} ())  ls (r 1)
+       {'bytes (cats (map (c \ string? c ? c (string (resolve (c 1) ls be (c 0)))) (r 0))) 'labels ls})
    ;; -- assemble-org: laid from org, so labels carry load addresses and an abs64 fixup resolves;
    ;; it relaxes branches (laylax), where assemble does not. --
    (assemble-org target prog org)

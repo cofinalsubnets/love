@@ -12,7 +12,9 @@
       (want = got ? (bump pass)
        (bump fail,
         sayln $ "FAIL " + name + ": want " + show want + " got " + show got + "\n"))
-   (chk2 name want target prog) (chk-eq name want (holo-hex target prog))
+   ; and the glaze's lane, assemble-str, lays the same bytes as one string
+   (chk2 name want target prog) (chk-eq name want (holo-hex target prog),
+                                 chk-eq (name + ".str") (holo-str target prog) (assemble-str target prog 'bytes))
    (chk name want prog) (chk2 name want 'x64 prog)
 
    ;; -- the golden table: (name expected-hex IR-program) --
@@ -2032,16 +2034,17 @@
                 (map (f \ [<f (hexs (map (f 1) ^#(f 1)))]) (wm 'funcs)),
          chk-eq "w.sig.face" '(("g" func 4) ("old" func 3)) (take 2 (wm 'exports))))
 
-   ;; -- a backend's memo: the same bytes with one pinned, again from it; flat forms kept, a jump
-   ;; to a mint's label not; a full one starts over --
+   ;; -- a backend's memo, read by the string lane: the same bytes with one pinned, again from it;
+   ;; flat forms kept, a jump to a mint's label not; a full one starts over --
    _ (: be (backends 'x64)  m (mint 0)
+        (sb p) (assemble-str 'x64 p 'bytes)
         p '((label top) (ld r0 r1 16) (st r1 -24 r0) (ld r0 r1 16) (cmp r0 0) (br ne top) (jmp top) (ret))
         q [['label m] '(add r1 r1 8) ['jmp m] '(ret)]
-        bp (holo-hex 'x64 p)  bq (holo-hex 'x64 q)
+        bp (holo-str 'x64 p)  bq (holo-str 'x64 q)
         _ (pin be 'memo {'m {} 'n 0})
-        mp (holo-hex 'x64 p)  mp2 (holo-hex 'x64 p)  mq (holo-hex 'x64 q)  n ((be 'memo) 'n)
+        mp (sb p)  mp2 (sb p)  mq (sb q)  n ((be 'memo) 'n)
         _ (pin be 'memo {'m {} 'n 65536})
-        _ (holo-hex 'x64 p)  nc ((be 'memo) 'n)
+        _ (sb p)  nc ((be 'memo) 'n)
         _ (pin be 'memo 0)
         (chk-eq "memo.same" [bp bp bq] [mp mp2 mq],
          chk-eq "memo.flat" 7 n,
