@@ -189,7 +189,7 @@
        ptab (foldl (t \ p \ pin t p p) {} (p3 + p2))   ; a multi-char punctuator's one string
        ; gcc's underscored keyword spellings; only a name opening `_` is looked up
        kwal (: t {} (go l) (!(two? l) ? t (pin t <<l <><l, go >l))
-               (go '((__signed__ signed) (__signed signed))))
+               (go '((__signed__ signed) (__signed signed) (__complex__ _Complex) (__complex _Complex))))
        p1 "()[]{};,.:?~!+-*/%<>=&|^#"
        ; -- the class table: a bitmask per char. bit 0 stays unused: a string indexed past
        ; its end answers 1. 2 ws  4 dig  8 idh  16 idc  32 hexd  64 suf  128 punct1
@@ -349,15 +349,16 @@
            j2 <ee exp <>ee
            isflo (dot || hase)
            j3 (isflo && j2 < n && elem (src j2) '(102 70 108 76) ? (j2 + 1) j2)
-           ; gcc's imaginary suffix i/I/j/J (1.0fi): the flag rises to 'imag
-           im (isflo && j3 < n && elem (src j3) '(105 73 106 74))
+           ; gcc's imaginary suffix i/I/j/J (1.0fi, 2i): the flag rises to 'imag. an integer's
+           ; is a double's, as moon's _Complex int is a _Complex double
+           im (j3 < n && elem (src j3) '(105 73 106 74) && (isflo || !(j3 + 1 < n && idc? (src (j3 + 1)))))
            j4 (!im ? j3
                  (j3 + 1 @ k
                     (k < n && elem (src k) '(102 70 108 76) ? (k + 1) k)))
            dxp (exp - fd)
            ; an f/F suffix makes it a float, an l/L a long double (C11 6.4.4.2)
            fsu (isflo && j2 < n ? (src j2 @ (102 || 70) 'f (108 || 76) 'l ()))
-           val (isflo ? ['dec mant dxp] iv)          ; cflo folds it, if anyone asks
+           val (isflo || im ? ['dec mant dxp] iv)          ; cflo folds it, if anyone asks
            [j4 (im ? 'imag isflo) val fsu])
        ; -- hex literals: 0xff, or a hex float 0x1.0p-53. i at the '0' -> (endj isflo? value fsuffix)
        (hxrun j v nd) (j < n && hexd? (src j) ? (hxrun (j + 1) (16 * v + hexv (src j)) (nd + 1)) [j v nd])

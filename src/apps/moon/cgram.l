@@ -104,8 +104,11 @@
    (cx-id ps t)
     (: nm (tkv t)
        (? (elem nm '("__func__" "__FUNCTION__" "__PRETTY_FUNCTION__") && string? (ps 'fnname)) ['str (ps 'fnname)]
+          ; gcc's library builtins call their libc name, declared as gcc has it if nothing else has
+          (libfwd nm) (libfwd nm @ f (peep (ps 'sigs) f () ? 0 (pin (ps 'sigs) f (libsig ps f)), ['var f]))
           (: ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
-             (cint? ev ? (enumnum ps nm ev) ['var nm]))))
+             ; a name a block-scope extern hides a local of reads as the extern's alias
+             (cint? ev ? (enumnum ps nm ev) ['var (peep (ps 'xren) nm nm)]))))
    (cx-num ps t)
     (: k (tkk t) v (tkv t)
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]

@@ -1773,6 +1773,14 @@ cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
 cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
 cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
 cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
+# a function's aligned(N) lands it on N, its object's .text asking N, and __alignof__ answers N
+printf '#include <stdio.h>\nvoid g(void) {}\nvoid fa(void) __attribute__((aligned(256)));\nvoid fa(void) {}\nint main(void) { return (long) fa %% 256 != 0 || __alignof__(fa) != 256; }\n' > "$ho/.fa256.c"
+moonrun -o "$ho/.fa256" "$ho/.fa256.c" > /dev/null 2>&1 && "$ho/.fa256" || fail "an aligned(256) function is not on 256, or __alignof__ says otherwise"
+# an in-out asm operand's lvalue is worked out once: its call runs once
+printf 'int n, d[2] = {5, 6};\nint *at(void) { return &d[n++]; }\nint main(void) { __asm__ ("" : "+r"(*at())); return n != 1 || d[0] != 5; }\n' > "$ho/.asmx.c"
+moonrun -o "$ho/.asmx" "$ho/.asmx.c" > /dev/null 2>&1 && "$ho/.asmx" || fail "an in-out asm operand's lvalue was evaluated twice"
+# gcc's variably modified struct member refuses by name, as clang does, never a wrong sizeof
+cwhy x64 'int f(int n) { struct { int c[n + 2]; } s; return sizeof s; }\n' "a variably modified member 'c' in a struct"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
