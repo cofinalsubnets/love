@@ -372,8 +372,20 @@ static void k_proc_chld(struct k_proc const *p, int code, int st) {
   struct k_proc *pp = p->ppid > 1 ? k_proc_of(p->ppid) : NULL;
   if (pp && pp->live && pp->m) k_proc_sig(pp->m, SIGCHLD, p->pid, code, st); }
 
+// group pg of session sid, orphaned (no member's parent in another of its groups) with a member
+// stopped, is hung up and let go, as posix's exit does to a group it orphans
+static void k_pg_orphan(int pg, int sid) {
+  bool stopped = false;
+  for (int i = 0; i < k_procs_n; i++) {
+    struct k_proc const *q = &k_procs[i], *pp;
+    if (!q->pid || !q->live || q->pgid != pg) continue;
+    if ((pp = q->ppid > 1 ? k_proc_of(q->ppid) : NULL) && pp->live && pp->pgid != pg && pp->sid == sid) return;
+    stopped |= q->stop != 0; }
+  if (stopped) k_proc_signal(-pg, SIGHUP), k_proc_signal(-pg, SIGCONT); }
+
 // the exit pipe's close wakes the task standing in for the process; orphans are reaped by none.
-// a leader's end frees its terminal and hangs up the group in front
+// a leader's end frees its terminal and hangs up the group in front; a group whose link the end
+// was, its own or a child's, may be orphaned by it
 static void k_proc_end(struct k_proc *p, int status) {
   struct k_tjob *j = p->ctty >= 0 ? k_fd_tjob(p->ctty) : NULL;
   long hup = 0;
@@ -385,9 +397,14 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (hup > 0) k_proc_signal(-hup, SIGHUP), k_proc_signal(-hup, SIGCONT);
   k_proc_chld(p, status & 127 ? 2 : 1, status & 127 ? status & 127 : status >> 8);
   if (p->exitw >= 0) k_fd_close(p->exitw), p->exitw = -1;
+  struct k_proc const *pp = p->ppid > 1 ? k_proc_of(p->ppid) : NULL;
+  if (pp && pp->live && pp->pgid != p->pgid && pp->sid == p->sid) k_pg_orphan(p->pgid, p->sid);
   for (int i = 0; i < k_procs_n; i++) {
     struct k_proc *q = &k_procs[i];
-    if (q->pid && q != p && q->ppid == p->pid) q->live ? (q->ppid = 0) : (q->pid = 0); }
+    if (!q->pid || q == p || q->ppid != p->pid) continue;
+    if (!q->live) { q->pid = 0; continue; }
+    q->ppid = 0;
+    if (q->pgid != p->pgid && q->sid == p->sid) k_pg_orphan(q->pgid, q->sid); }
   if (!p->ppid) p->pid = 0; }
 
 // the pending signals of mask go unanswered

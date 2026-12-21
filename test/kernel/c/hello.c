@@ -21,7 +21,8 @@
  * that reads its terminal stops, as one that sets its front does, and with the signal ignored the
  * read fails and the set goes on; `jt`, on a pty of its own, hears ^C, a new size and the master's
  * close as signals; `jk` takes the console and hears its ^C ^\ ^Z, typed through /proc/vt/kbdin,
- * what was typed before them gone */
+ * what was typed before them gone; `orph` stops a grandchild in a group of its own, and its
+ * parent's end, orphaning the group, hangs it up and lets it go */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,8 @@ static void on_jt(int s) {
 static void on_rc(int s) { (void) s, write(1, "go!\n", 4); }
 static volatile int jk;
 static void on_jk(int s) { jk |= s == SIGINT ? 1 : s == SIGQUIT ? 2 : s == SIGTSTP ? 4 : 0; }
+static volatile int og;
+static void on_og(int s) { og |= s == SIGHUP ? 1 : s == SIGCONT ? 2 : 0; }
 #ifndef WCONTINUED
 #define WCONTINUED 8
 #define WIFCONTINUED(s) ((s) == 0xffff)
@@ -320,6 +323,31 @@ int main(int argc, char **argv) {
     int got = read(0, &y, 1);
     printf("jk: int %d quit %d tstp %d next %c\n", jk & 1, jk >> 1 & 1, jk >> 2 & 1, got == 1 ? y : '?');
     return 0; }
+  if (argc == 2 && !strcmp(argv[1], "orph")) {
+    int r[2], st = 0;
+    char m[64];
+    if (pipe(r)) return 1;
+    pid_t a = fork();
+    if (!a) {                                    // the link: its group is not the grandchild's
+      int go[2];
+      char x;
+      if (pipe(go)) _exit(1);
+      pid_t b = fork();
+      if (!b) {
+        struct sigaction s;
+        memset(&s, 0, sizeof s), s.sa_handler = on_og;
+        sigaction(SIGHUP, &s, NULL), sigaction(SIGCONT, &s, NULL);
+        setpgid(0, 0), write(go[1], "s", 1), raise(SIGSTOP);
+        int n = snprintf(m, sizeof m, "orph: hup %d cont %d\n", og & 1, og >> 1 & 1);
+        _exit(write(r[1], m, (size_t) n) == n ? 0 : 1); }
+      if (b < 0 || read(go[0], &x, 1) != 1 || waitpid(b, &st, WUNTRACED) != b) _exit(2);
+      _exit(WIFSTOPPED(st) ? 0 : 3); }
+    close(r[1]);
+    if (a < 0 || waitpid(a, &st, 0) != a || !WIFEXITED(st) || WEXITSTATUS(st)) return 2;
+    struct pollfd q = { r[0], POLLIN, 0 };
+    if (poll(&q, 1, 20000) != 1) return 3;     // no hangup came
+    ssize_t n = read(r[0], m, sizeof m);
+    return n > 0 && write(1, m, (size_t) n) == n ? 0 : 4; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
   for (int i = 1; i < argc; i++) printf(" %s", argv[i]);

@@ -6,7 +6,7 @@
 ; their turns, a C cat in a pipe waits on its writer, and lush as a process keeps answering, a C
 ; program on its PATH. a C fork's child runs on a copy of its parent, a mapping's pages shared
 ; till one side writes, a fault goes to its own handler and back, groups and sessions hold as
-; posix's, a signal sent runs its handler wherever the process is, a stop holds it till a SIGCONT,
+; posix's, a signal sent runs its handler wherever the process is, a stop holds it till a SIGCONT, a group orphaned stopped is hung up,
 ; a pty's ^C, size and end reach the group in front, as the console's keys do, lush stops,
 ; resumes and ends a pipeline of processes, and an ELF whose offsets wrap past 2**64 is refused.
 ; a seat with no /proc/initrd skips
@@ -72,6 +72,7 @@
                _ (close sp, close sl, close <>>fs)
                (st . (d = 100 ? (open "/tmp/jt.out" "r" @ q (slurp q @ t (close q, t))) "")))))
      jk (onto (_ \ proc-main ["/tmp/c/hello" "jk"]))
+     og (onto (_ \ proc-main ["/tmp/c/hello" "orph"]))
      ws (onto (_ \ proc-main ["/tmp/c/wrapseg"]))
      wp (onto (_ \ proc-main ["/tmp/c/wrapph"]))
      e (onto (_ \ spawn ["sh" "-c" "cd /tmp; echo three four | ./c/hello cat | wc -w; ./c/hello x 0 | ./c/hello cat"] @ p (wait p)))
@@ -130,6 +131,7 @@
               (>jt != "jt: int 1 winch 1 size 30 100\n") ("a pty's signals: wrote " + show >jt)
               (<jk != 0) ("the console's keys: status " + show <jk + ", not 0")
               (>jk != "jk: int 1 quit 1 tstp 1 next y\n") ("the console's keys: wrote " + show >jk)
+              (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
               (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
               (<ws != 126) ("a segment's offset wrapping: status " + show <ws + ", not 126")
