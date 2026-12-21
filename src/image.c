@@ -1520,11 +1520,14 @@ static void img_fault(int sig, siginfo_t *si, void *uc) {
  (void) uc;
  int r = L && a >= L->pg0 && a < L->pg1 ? img_lazy_seat(L, a) : 0;
  if (r > 0) return;
- if (r < 0) {
-  static char const m[] = "love: the image is damaged: a chunk of it will not wake\n";
-  if (write(2, m, sizeof m - 1) < 0) {}
-  _exit(70); }
+ if (r < 0) image_damaged();
  love_fault_note(sig, si); }                      // not the image's
+
+// a chunk of the image, stream or code, that will not wake ends the run: nothing hears a scare there
+void image_damaged(void) {
+ static char const m[] = "love: the image is damaged: a chunk of it will not wake\n";
+ if (write(2, m, sizeof m - 1) < 0) {}
+ _exit(70); }
 
 // before a warm fork: wake what any process of this image woke; want is shared across forks,
 // so one child's wakes are the next one's start
@@ -1597,6 +1600,7 @@ static int img_lazy_arm(struct img_lazy *L) {
  if (getenv("LOVE_TOUCH_OUT")) atexit(img_touch_atexit);
  return 1; }
 #else
+void image_damaged(void) { __builtin_trap(); }
 void image_drop(word const *pool) { (void) pool; }
 void image_warm(void) {}
 static int img_lazy_arm(struct img_lazy *L) { (void) L; return 0; }
@@ -1683,6 +1687,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  g->major_live0 = nw;
  g->rem_n = 0, g->rem_miss = 0;           // it names ini's pool, freed above
  // seed the nursery from the live set, rather than ramping from the floor a collection at a time
+ ask_set(g);
  uintptr_t want = img_seed(g, nw);
  g->hp = g->end;                          // ini's young: garbage, every root came from the image
  if (want > (uintptr_t) g->len) { struct g *h = gen_grow(g, want); if (ok(h)) g = h; }

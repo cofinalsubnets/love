@@ -51,6 +51,9 @@ What stands between here and freestanding C11:
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
 | complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
+| a gnu vector by value on i386, i386m16, mips, t16, t32, t32sp and t32a | `TGT: no (vector TGT)`, at a call or a definition taking or answering one, a struct holding one too. there it still computes in memory. x64, a64, rv64 and rv32 lay clang's convention, held by test_abi* and 459: x64's one-double vector and its 32- and 64-byte ones answer in xmm registers, a64's are HVA bases and its short integer vectors answer widened in v0. xtensa, avr and wasm lay one as a struct, their conventions ours |
+| `va_arg` of a 16-byte vector on x64 | `x64: no va_arg of this type`: the save area keeps an xmm's low half alone |
+| `++`/`--` on a vector, gcc's `__builtin_shuffle` | `++ or -- on a vector`, as clang refuses it; `x64: no __builtin_shuffle`, gcc's runtime-mask shuffle; clang's `__builtin_shufflevector` (constant indices) and `__builtin_convertvector` are |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -121,17 +124,20 @@ Everything here compiles clean and hands back a value gcc does not.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.
+- **an enum type has no identity of its own**: past parse it is the integer type that holds it,
+  so `__builtin_types_compatible_p` calls two enum types compatible (gcc: 0), and `int f(enum a);
+  int f(enum b);` is not refused as conflicting.
+
+gcc's own readings, where clang answers as moon does: a bit-field wider than int computes in its
+own width (`unsigned long long b:40`, so `x.b << 32` wraps at 40 bits); gcc's builtin `llabs`
+stands over a program's own definition of it.
 
 ---
 
 ## accepted in SILENCE — the constraints that get no diagnostic
 
-- **a redeclaration with conflicting types**: `static long f(long pid, int k);` then
-  `static long f(struct s *p, int k) { .. }` compiles without a word, where gcc refuses with
-  "conflicting types for 'f'"; a caller of the first prototype passes a long where the body reads
-  a pointer.
-
-A musttail is held to clang's rule: a call into the caller's prototype, neither side variadic.
+None known. A function redeclared keeps a compatible prototype, as gcc has it ("conflicting
+types for 'f'"). A musttail is held to clang's rule: a call into the caller's prototype, neither side variadic.
 
 Accepted where gcc refuses, and harmless: a mixed-prefix concatenation `u"a" U"b"` takes the
 first prefix; a `_Generic` row with a top-level qualifier (`int * const:`) is kept and never
@@ -141,9 +147,9 @@ selected.
 
 ## a slow compile
 
-`int arr[70000] = { [0 ... 65535] = 7 };` with a few lines of `main` took about four minutes at
-`-O0` on x64, and answers right. Unisolated: the range designator and the array's size are the
-suspects.
+A struct copy lays a load and a store a word, straight-line: `struct big b = z;` over a
+280,000-byte struct is 70,000 instructions and about 6 s at `-O0` on x64, linear in the size,
+where gcc calls `memcpy`. The zeroing (`lozero`) loops past 16 words; a copy has no such loop.
 
 ---
 
@@ -219,14 +225,30 @@ test/gate/moon.sh).
 
 Attributes, by `gnuattrs` in cpp.l:
 
-- **refused by name** (`__attribute__((X)) is not carried out`): ifunc weakref vector_size naked
+- **refused by name** (`__attribute__((X)) is not carried out`): ifunc weakref naked
   interrupt pcs scalar_storage_order target_clones symver.
 - **`mode(TI)`** refuses on the 32-bit targets, as gcc cannot lay it there; a mode gcc has and
   mooncc does not lay (TF, vector modes), and a mode on a pointer, array, function or
   several-declarator declaration, refuse by name.
 - **`ms_abi`** is carried on x64 and let by elsewhere, as gcc does.
 - **`__has_attribute`** answers 1 for what is carried or skipped exactly (constructor, ms_abi,
-  pure, stdcall, ...) and 0 for the refused and the unknown (vector_size, a name it does not know).
+  pure, stdcall, ...) and 0 for the refused and the unknown.
+
+gcc's library builtins (builtins.def, gcc 14) are carried: a `__builtin_X` that gcc may expand
+calls X, declared as gcc has it where nothing else declares it, so one whose function moonlibc
+lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying ones lay no call:
+`isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
+`__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
+
+gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
+`clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
+answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
+comparisons, the infinities, the rounding conversions (`iceil`, `lfloor`..), `powi` (through
+`pow`, which rounds once where gcc's repeated product may not), `cexpi`,
+`expect_with_probability`, `speculation_safe_value`, `bswap128` and `FUNCTION`. Refused by
+name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_padding`,
+`setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
+`dwarf_cfa`, `unwind_init`..).
 
 Owed, each refusing loudly today:
 
@@ -286,10 +308,14 @@ refusals only, each with a cause; `roster_wrong` stays in the gate, empty, so a 
 stays loud. The current counts are not re-verified here: re-read the roster when the corpus is
 in hand, since a rostered line goes stale in silence.
 
-The rest are recommendations:
+**gcc.c-torture/execute** (gcc-14.2.0, 1656 files at its top level) is being wired. Its first
+x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's library builtins,
+`__builtin_abort` and its kin, not yet forwarded to their libc names; 33 vector types; 23 nested
+functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
+readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
+enum row.
 
-- **gcc.c-torture/execute** — ~1500 self-checking files; the de facto bar, in the gcc source
-  tarball, not installed here.
+The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.
 - the commercial suites (Plum Hall, Perennial ACVS, SuperTest) are not obtainable.
 

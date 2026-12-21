@@ -14,3 +14,16 @@ vasplit flex clang
 vasplit pka clang
 vasplit flexl clang
 vasplit flexn clang
+varefuse vi4
+varefuse vf4
+varefuse vd2
+varefuse vc16
+varefuse sv4
+split vf1 clang
+split vi8 clang
+split vd1 clang
+split svf clang
+varight vd1
+varight vi8
+vasplit svf clang
+vasplit vf1 clang

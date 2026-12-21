@@ -248,10 +248,17 @@ static lvm(lvm_kstill) {
   LvmCallp(g, 1, k_kstill) }
 
 // (kpump _): a turn for each process the kernel runs (sys.c's k_proc_pump): 0 none, 1 all
-// waiting on a call, 2 one wants another turn
+// waiting on a call, 2 one wants another turn. a task ready to run gets as long as the last
+// turns took before the next: a process's slice is ticks, a task's turn 64 calls
 long k_proc_pump(void);
+bool love_peer_ready(struct g *g);
+static uintptr_t k_pump_end, k_pump_took;
+static long k_pump_r;
 static lvm(lvm_kpump) {
-  Sp[0] = putcharm(k_proc_pump());
+  uintptr_t const now = k_clock_ms();
+  if (!(k_pump_r == 2 && now - k_pump_end < k_pump_took && love_peer_ready(g)))
+    k_pump_r = k_proc_pump(), k_pump_end = k_clock_ms(), k_pump_took = k_pump_end - now;
+  Sp[0] = putcharm(k_pump_r);
   love_musttail return Next(1); }
 
 // (openpty _) -- a fresh pty as its rows: (master slave signal)

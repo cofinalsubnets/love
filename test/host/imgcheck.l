@@ -58,10 +58,10 @@
    _ (test (outcome (run ()) = 'damaged))
    _ (open drv "w" @ p (say p "(: _ (putx [love-image (imgcheck-native 1000)]) (quit 0))", close p))
 
-   ; a code chunk: every one damaged, so the native's is; its first call refuses to seat it
+   ; a code chunk: every one damaged, so the native's is; its first call refuses to seat it and
+   ; ends the run, as a stream chunk does
    _ (flip (map (k \ czoff k + 3) ^nch))
-   o (outcome (run ()))
-   _ (test (o != 'fault) (o != 'woke))
+   _ (test (outcome (run ()) = 'damaged))
 
    ; a stream table whose first run wraps the lazy block's size, sealed again: it refuses.
    ; the head digest is image_sum over the header (sum as 0), the dictionary and both tables

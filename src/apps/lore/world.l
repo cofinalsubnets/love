@@ -2989,7 +2989,7 @@
  ; ..stepped onto standing open, it shuts its gates to go the other way; one held shut stays,
  ; and a one-way one at its head
  (lift-go st c s) (? (s 'ph = 'head && peep c 'one-way 0) st
-                     (elem (s 'ph) ['foot 'head] && s 'g <= 0.02 && !(s 'ph = 'foot && shut? st c)) (pins s 'ph 'shut 'to (s 'ph @ 'foot 'up 'down) 't 0.0, cry st "click" [(c 'at 0) (c 'at 2)])
+                     (elem (s 'ph) ['foot 'head] && s 'g <= 0.02 && !(s 'ph = 'foot && shut? st c)) (s 'ph @ p (pins s 'ph 'shut 'to (p @ 'foot 'up 'down) 't 0.0, cry st "click" [(c 'at 0) (c 'at 2)]))
                      st)
  ; ..who is aboard rides it, its floor theirs
  (lift-ride st) (: ls (st 'lvl 'lifts) on (filter (i \ aboard? st (ls i) (st 'lifts i)) ^#ls)

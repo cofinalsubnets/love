@@ -48,7 +48,7 @@
    qfile '(r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12)   ; the gp file a 32-bit pair move walks
    unops '(neg not sx1 sx2 sx4 zx1 zx2 zx4)         ; one-register rewrites
    xmmops '(addsd subsd mulsd divsd minsd maxsd movsd movapd ucomisd cvtss2sd cvtsd2ss cvth2ss cvtss2h cvth2sd cvtsd2h
-            addss subss mulss divss minss maxss ucomiss movss negss)   ; no gp effect
+            addss subss mulss divss minss maxss ucomiss movss negss unpcklpd movhlps)   ; no gp effect
    ; the gen state g: 'n the label counter, 'off the frame high-water, 'brk/'cnt loop label stacks,
    ; 'glob name -> (label ty init), 'globs the emission order, 'strs ((label . text)..);
    ; env ((name off ty)..) the frame locals
@@ -387,12 +387,20 @@
           (? !(two? se) ()
              (16 < <>se) ()
              ; AAPCS64: an aggregate not of one float base rides gp registers alone
-             ((a64? g || aa32? g) && !(hfab g ty @ b (flo? b && <>se <= 4 * tsz g b))) (<>se <= 8 ? '(int) '(int int))
+             ((a64? g || aa32? g) && !(hfab g ty @ b (hfl? b && <>se <= 4 * hbw g b))) (<>se <= 8 ? '(int) '(int int))
              (: cls {}
                 (mark o c) (: i (o >> 3) old (cls i)
                               (pin cls i (old = 'int || c = 'int ? 'int 'sse)))
                 (walk o mty)
                  (? (two? mty && <mty = 'bitfield) (mark o 'int)
+                    ; a vector, clang's: four bytes or fewer INTEGER, eight SSE but one double's
+                    ; memory, sixteen SSE and SSEUP, one register, past them memory; elsewhere its elements
+                    (x64? g && vecty? mty)
+                     (: n (tsz g mty)
+                        (? (16 < n || 0 < o % n || vd1? g mty)
+                            (pin cls 'mem 1)
+                           (n = 16) (mark o 'sse, pin cls ((o >> 3) + 1) (cls ((o >> 3) + 1) = 'int ? 'int 'sseup))
+                           (mark o (n = 8 ? 'sse 'int))))
                     (arr? mty)
                      (: esz (tsz g <>mty) (each ^(<>>mty) (i \ walk (o + i * esz) <>mty), 1))
                     (stru? mty)
@@ -404,7 +412,7 @@
                 (fields o fs)
                  (!(two? fs) ? 1
                     (<fs @ f (walk (o + <>f) <>>f, fields o >fs)))
-                (x64? g && (g 'famt) <>ty ? (pin cls 'mem 1), fields 0 <se,
+                (x64? g && (g 'famt) <>ty ? (pin cls 'mem 1), (x64? g && vecty? ty ? (walk 0 ty) (fields 0 <se)),
                  cls 'mem ? ()
                    ; an eightbyte past the last field is padding, NO_CLASS, and takes no register
                    (<>se <= 8 || x64? g && !(cls 1) ? [(peep cls 0 'int)] [(peep cls 0 'int) (peep cls 1 'int)]))))))
@@ -413,6 +421,8 @@
    (hfab g ty)
     (: (walk mty acc)
         (? (flo? mty || mty = 'f128) (? !acc mty (acc = mty || elem acc '(half bf16) && elem mty '(half bf16)) acc 'no)   ; clang's: the 16-bit floats one base
+           ; AAPCS64's short vectors: one of eight or sixteen bytes a base, whatever its elements
+           (vecty? mty) (: b (a64? g ? (tsz g mty @ 8 'v8 16 'v16 _ 'no) 'no) (? (b = 'no) 'no !acc b (acc = b) acc 'no))
            (arr? mty) (walk <>mty acc)
            (stru? mty) (peep (g 'stag) <>mty 0 @ e2
                           (!(two? e2) ? 'no (fields <e2 acc)))
@@ -423,7 +433,17 @@
        (!(stru? ty) ? ()
           (peep (g 'stag) <>ty 0 @ se
              (two? se ?
-                (fields <se () @ r (r @ 'no () ('half || 'bf16) (aa32? g ? () r) r))))))
+                ((vecty? ty ? (walk ty ()) (fields <se ())) @ r (r @ 'no () ('half || 'bf16) (aa32? g ? () r) r))))))
+   ; a vector, or an aggregate holding one, at a call where the target's vector convention is not laid
+   (vecin? g ty) (? (vecty? ty) 1 (arr? ty) (vecin? g <>ty)
+                    (stru? ty) (any (f \ vecin? g (f 2)) <(peep (g 'stag) <>ty [()]))
+                    ())
+   ; one double's vector, which x64 passes in memory and answers in xmm0, as clang
+   (vd1? g ty) (vecty? ty && tsz g ty = 8 && (peep (g 'stag) <>ty 0 @ e (#<e = 1 && <>><<e = 'double)))
+   (vecno? g tys) (elem (g 'tgt) '(i386 i386m16 mips t16 t32 t32sp t32a) && any (vecin? g) tys)
+   ; a base's width, a short vector's its own; a float or short-vector base
+   (hbw g b) (b @ 'v8 8 'v16 16 _ (tsz g b))
+   (hfl? b) (flo? b || elem b '(v8 v16))
    (acls2 g ty ca cb) (aclass g ty @ (^ca ^cb) 1)
    (ipair? g ty) (acls2 g ty 'int 'int)      ; both INT: rax:rdx (return/result lanes)
    (aone g ty) (aclass g ty @ c (two? c && !(two? >c) ? <c))
@@ -443,7 +463,7 @@
    (sretm? g ty) (stru? ty && !(cxf32? g ty) && !(x8s? g ty) && !(x8c? g ty) && (aa32? g && 4 < tsz g ty && !(t32vfp? g && t32hfa? g ty) || amem? g ty || refm? g ty))
    ; the by-reference class: a composite past 16 bytes (AAPCS64: and no HFA; LP64 riscv and wasm: any) travels
    ; as the address of the caller's own copy, and returns through the buffer x8 (riscv: a0) points at
-   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b ((flo? b || b = 'f128) && tsz g ty <= 4 * tsz g b)))))))
+   (refm? g ty) (stru? ty && (rv32? g ? (8 < tsz g ty) (16 < tsz g ty && (rv64? g || (a64? g && !(hfab g ty @ b ((hfl? b || b = 'f128) && tsz g ty <= 4 * hbw g b)))))))
    ; an AAPCS-VFP homogeneous aggregate: one float base, at most four of it
    (t32hfa? g ty) (hfab g ty @ b (flo? b && tsz g ty <= 4 * tsz g b))
    (srreg g) (a64? g ? 'r8 (argr g 0))              ; where the hidden result pointer rides
