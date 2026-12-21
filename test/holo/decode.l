@@ -16,10 +16,11 @@
               (filter (w \ (nelem w objdump-prefixes) && !(xa-has? w 46))
                       (words (string (map (c \ c = 9 ? 32 c) (chars rest)))) @ ws
                (two? ws ? [(hexv off) <ws] ()))))))
-   ;; ours: the last item of a row that is not a prefix word; a .byte is the miss "byte"
+   ;; ours: the last item of a row that is not a prefix word; a .byte is the miss "byte"; an sse
+   ;; compare takes its predicate's name, as objdump spells it
    (ourmn its) (its (#its - 1) @ it
                 (<it = 'dir ? ".byte"
-                   (show (it 1))))
+                   (show ((elem (it 1) '(cmpss cmpsd cmpps cmppd) ? (od-fix 0 it) it) 1))))
    ;; objdump's mnemonic against ours: as spelt, less an at&T suffix, or through the nullary map
    (agree? ours theirs)
     (#theirs @ n
