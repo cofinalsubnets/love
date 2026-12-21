@@ -469,10 +469,15 @@ lvm(lvm_arena) {
  for (int i = 0; i < N; i++) ini_chain(c + i, putcharm((intptr_t) code_stat(g, i)), i + 1 < N ? (intptr_t) word(c + i + 1) : (intptr_t) ZeroPoint);
  love_musttail return Answer(word(c)); }
 // a woken native's entry until its code is seated. the header names the code, one word behind
-// an arity-1 entry and three behind a curried one's
+// an arity-1 entry and three behind a curried one's. a chunk that refuses ends the run, as a
+// stream chunk's does: what would hear a scare may be native in a damaged chunk too
+static love_noinline void code_damaged(void) {
+ static char const m[] = "love: the image is damaged: a chunk of its code will not wake\n";
+ love_fd_write_all(2, (unsigned char const*) m, sizeof m - 1);
+ for (;;) exit(70); }
 lvm(lvm_lazy) {
  union u *h = Ip[-2].ap == lvm_cur && oddp(Ip[-1].x) ? Ip - 3 : Ip - 1;
- if (code_seat(g, (char const*) h->ap)) { Pack(g), g->scare = ScareCode; love_musttail return Ap(_lvm_raise, encode(g, status_scare)); }
+ if (code_seat(g, (char const*) h->ap)) code_damaged();
  Ip->ap = h->ap;
  love_musttail return Continue(); }
 
