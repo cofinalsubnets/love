@@ -50,7 +50,7 @@ What stands between here and freestanding C11:
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses: `_Generic: no association takes long double` |
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
-| complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
+| complex arithmetic in a static initializer, past finite parts | `+ - * /` fold as the run time computes them, bit for bit. Over a part not finite, by a zero divisor, to an overflow, or in x87's or binary128's long double: `cannot lay the initializer of 'z'`. A plain `CMPLX(INFINITY, NAN)` lays |
 | a gnu vector by value on i386, i386m16, mips, t16, t32, t32sp and t32a | `TGT: no (vector TGT)`, at a call or a definition taking or answering one, a struct holding one too. there it still computes in memory. x64, a64, rv64 and rv32 lay clang's convention, held by test_abi* and 459: x64's one-double vector and its 32- and 64-byte ones answer in xmm registers, a64's are HVA bases and its short integer vectors answer widened in v0. xtensa, avr and wasm lay one as a struct, their conventions ours |
 | `va_arg` of a 16-byte vector on x64 | `x64: no va_arg of this type`: the save area keeps an xmm's low half alone |
 | `++`/`--` on a vector, gcc's `__builtin_shuffle` | `++ or -- on a vector`, as clang refuses it; `x64: no __builtin_shuffle`, gcc's runtime-mask shuffle; clang's `__builtin_shufflevector` (constant indices) and `__builtin_convertvector` are |
@@ -99,7 +99,7 @@ defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX_
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.
 
-Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
+Absent: the `__FLT16/32/64/128*` families, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
 
 ---

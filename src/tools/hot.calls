@@ -36,6 +36,7 @@ amatch:1+7 12
 anonbr?:1+3 10
 anyx?:1+5 17
 apart?:1 11
+ar?:1+10 11
 arg:4+2 10
 arm:4+1 13
 arm:4+13 12
@@ -307,7 +308,9 @@ cx-pins:1+15 10
 cx-pins:1+16 11
 cx-rest:1 10
 cx-val:1 14
-cxdiv:1+7 11
+cxini:1+2 10
+cxini:1+3 10
+cxini:1+4 10
 cxl?:1 14
 d128?:1 15
 d128?:1+1 15
@@ -334,7 +337,7 @@ digend:1+3 10
 digend:1+4 10
 digend:1+5 10
 digend:1+6 12
-digrun:1+4 12
+digrun:1+5 12
 dirname:1 11
 dlab?:1 19
 dlmark?:1+1 10
@@ -588,6 +591,7 @@ imgpad:1 10
 imm?:1 13
 imm?:2+6 15
 imszof:1+4 10
+imszof:1+9 10
 in?:6 17
 inP:1 13
 iname:1 11
@@ -928,7 +932,6 @@ merge?:1 10
 merge?:1+1 10
 merge?:1+2 10
 mk-item:1 10
-mkbin:1 11
 mkey?:1+2 12
 mobj?:1 10
 mrestore:1+1 13
@@ -1293,9 +1296,6 @@ scan:14+2 11
 scan:14+3 11
 scan:14+4 12
 scan:14+5 15
-scini:1+2 10
-scini:1+3 10
-scini:1+4 10
 scl:2+1 11
 scl:2+2 10
 scl:2+3 11
@@ -1309,8 +1309,8 @@ sf-ccs:1+2 16
 sfits:1 17
 sgo:1+29 10
 sibs:1+1 14
-side:3+2 12
-side:3+4 12
+side:4+2 12
+side:4+4 12
 size:3 10
 sk:1+1 10
 skasm:1+3 13
