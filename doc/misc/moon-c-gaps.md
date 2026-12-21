@@ -240,6 +240,11 @@ lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying on
 `isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
 `__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
 
+gcc's generic `__atomic_load`, `_store`, `_exchange` and `_compare_exchange` take their values by
+address: each is its `_n` form over the object read as the unsigned of its size, so a float, a
+pointer or a small struct goes through as gcc's does where the size is 1, 2, 4 or 8 and the
+alignment covers it.
+
 gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
 `clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
 answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
@@ -250,13 +255,16 @@ name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_pa
 `setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
 `dwarf_cfa`, `unwind_init`..).
 
+gcc's spellings: `__complex__` and `__complex` for `_Complex`, an integer's imaginary suffix (`2i`,
+a complex double as a float's is), the obsolete `name: v` designator, and complex `==` and `!=`
+part by part. A complex `+` or `-` of two literals folds to one, and a complex declarator's real
+or other-complex initializer converts, so `static __complex__ double z = 1 + 2i` lays.
+
 Owed, each refusing loudly today:
 
 | construct | message |
 |---|---|
-| `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` (the generic forms) | `__atomic_load is not carried out (its _n form is)` |
-| `__builtin_classify_type` | `x64: no __builtin_classify_type` |
-| gcc's old `field:` initializer | `parse error near :` |
+| a generic `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` of an object not 1, 2, 4 or 8 bytes aligned to its size (gcc calls libatomic) | `__atomic_load is not carried out (its _n form is)` |
 | nested functions | `parse error near {` |
 
 ---
@@ -314,6 +322,12 @@ x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's libr
 functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
 readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
 enum row.
+
+A second x64 census, the builtins carried: 1424 pass, 99 refuse where gcc builds (33 vector
+types, a census before they landed; 23 nested functions; 6 a variably modified struct member; 5
+`__builtin_longjmp`; 5 `scalar_storage_order`; 4 a program's own `bool`, `true` or `false`, which
+moon's gnu dialect predefines), 9 answered wrong: two moon defects since fixed (`__builtin_expect`'s
+hint's effects, an overflow builtin into a 128-bit result), the rest among the first census's.
 
 The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.

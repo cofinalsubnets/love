@@ -226,6 +226,7 @@
               (foldl (a \ p \ a + foldl (b \ o \ b + map (s \ [p o s]) ["" "f" "l"]) ()
                                          (p = "i" ? ["ceil" "floor" "rint" "round"] ["ceil" "floor"]))
                      () ["i" "l" "ll"]))
+   atgens ["__atomic_load" "__atomic_store" "__atomic_exchange" "__atomic_compare_exchange"]
    bicmp {"isgreater" 'gt "isgreaterequal" 'ge "isless" 'lt "islessequal" 'le "iseqsig" 'eq}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
@@ -1423,14 +1424,35 @@
        sl (side l ta) sr (side r tb)
        call ['call ['var nm] [(part <sl ta "re") (part <sl ta "im") (part <sr tb "re") (part <sr tb "im")]]
        (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) call w] call))
+   ; complex + or - of two clits is one clit, each part its own sum: how a static 1 + 2i lays
+   (cxb w) (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+   (cxadd op l r w)
+    (: b (cxb w)
+       (parts x) (x @ ['clit t ['init [a c]]] (elvpure? a && elvpure? c ? (t = w ? [a c] [['cast b a] ['cast b c]]) ()) _ ())
+       pl (parts l) pr (parts r)
+       (elem op '(+ -) && two? pl && two? pr ? ['clit w ['init [['bin op <pl <pr] ['bin op <>pl <>pr]]]] ['bin op l r]))
+   ; complex == and != (C11 6.5.9p4): both parts equal, or either differs; a real side is {x, 0}
+   (cxeq ps op l r ta tb)
+    (: w (cxuac ps ta tb) b (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+       (side x t) (elvpure? x ? [x ()]
+                     (: n (1 + peep ps 'cxdn 0) _ (pin ps 'cxdn n) v "__cxeq_\(n)"
+                        [['var v] [['decl [[v (pdecay (qbare t)) x]]]]]))
+       (part x t f) (? (cplxty? t) (t = w ? ['dot x f] ['cast b ['dot x f]]) (f = "re") ['cast b x] ['cast b '(flo 0.0)])
+       sl (side l ta) sr (side r tb)
+       (cmp f) ['bin op (part <sl ta f) (part <sr tb f)]
+       e [(op = 'eq ? 'land 'lor) (cmp "re") (cmp "im")]
+       (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) e 'int] e))
    (mkbin ps op l r)
     (: tl (ptype ps l) tr (ptype ps r)
        cl (cplxty? tl) cr (cplxty? tr)
-       (? (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
-           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] ['bin op l (cxwrap w r)]))
+       (ar? t) (t && !(ptr? t || arr? t || stru? t && !(cplxty? t)))
+       (? (elem op '(eq ne) && (cl || cr) && ar? tl && ar? tr) (cxeq ps op l r (qbare tl) (qbare tr))
+          (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
+           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] (cxadd op l (cxwrap w r) w)))
           (cr && !cl && tl && !(ptr? tl || arr? tl || stru? tl))
-           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
+           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) (cxadd op (cxwrap w l) r w)))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
+          (cl && cr) (cxadd op l r (cxuac ps (qbare tl) (qbare tr)))
           ['bin op l r]))
 
    ; an integer literal in C11 6.4.4.1's type, bare where numt gives it that one
@@ -1738,8 +1760,33 @@
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as) _ ())
+       ; __builtin_expect's hint runs for its effects, ahead of the value it rides on
+       (e = ['var "__builtin_expect"] && #as = 2 && !(elvpure? (as 1)))
+        ['call e [['comma (as 1) <as] '(num 0)]]
+       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as)
+                 (['var nm] && elem nm atgens) (atgen ps nm as)
+                 _ ())
           (two? r ? r (bicl ps e as))))
+   ; gcc's generic __atomic forms take their values by address: each is its _n form over the
+   ; object read as the unsigned of its size, 1 2 4 or 8 bytes aligned to it (the rest refuse,
+   ; gcc's libatomic's)
+   (atgen ps nm as)
+    (: pt (two? as ? (pdecay (qbare (ptype ps <as))))
+       ot (ptr? pt ? (qbare <>pt))
+       sz (ot && !(ot = 'void) ? (tsz ps ot) 0)
+       n (0 < sz && sz <= talign ps ot ? sz 0)
+       u (n @ 1 'uchar 2 'ushort 4 'uint 8 'ullong _ ())
+       (p x) ['cast ['ptr u] x]
+       (n_ k xs) ['cast u ['call ['var "__atomic_\(k)_n"] xs]]
+       (v x) ['cast 'void x]
+       (? !u ()
+          (nm = "__atomic_load" && #as = 3) (v ['asn ['deref (p (as 1))] (n_ "load" [(p <as) (as 2)])])
+          (nm = "__atomic_store" && #as = 3) (v ['call ['var "__atomic_store_n"] [(p <as) ['deref (p (as 1))] (as 2)]])
+          (nm = "__atomic_exchange" && #as = 4)
+           (v ['asn ['deref (p (as 2))] (n_ "exchange" [(p <as) ['deref (p (as 1))] (as 3)])])
+          (nm = "__atomic_compare_exchange" && #as = 6)
+           ['call ['var "__atomic_compare_exchange_n"] [(p <as) (p (as 1)) ['deref (p (as 2))] (as 3) (as 4) (as 5)]]
+          ()))
    (bicl ps e as)
     (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
           (bicls (snip nm 10 #nm) @ [op k sf]
@@ -1962,6 +2009,15 @@
     (? (arr? ty || stru? ty || varr? ty) ini
        (ini @ ('init (x)) (two? x && elem <x '(dfield didx init) ? ini x)   ; one level: {{0}} is not a scalar's
               ini))
+   ; a complex static's unbraced initializer meets its type, so it lays: a real x is {x, 0},
+   ; another complex clit's parts are cast (an automatic one converts in lo)
+   (cxini ps ty x)
+    (: b (cxb ty) t (two? x && <x != 'init ? (qbare (ptype ps x)))
+       (? (!t || t = ty) x
+          (cplxty? t && (x @ ['clit _ ['init [a c]]] (elvpure? a && elvpure? c) _ ()))
+           (<>>x @ ['init [a c]] ['clit ty ['init [['cast b a] ['cast b c]]]])
+          (ity? t || elem t ['float 'double 'ldouble 'half 'bf16]) (cxwrap ty ['cast b x])
+          x))
    ; a wide literal laid in an array of another element width: C's constraint (6.7.9p15)
    (wlitw? ps ty ini) (arr? ty && !(ptr? <>ty) && two? ini && <ini = 'clit && arr? <>ini && tsz ps <>ty != tsz ps <><>ini)
    (wlitbad _) (clblame "a wide literal initializes an array of another element width")
@@ -2073,7 +2129,7 @@
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
    (rexp lo hi v acc) (hi < lo ? (rev acc) (rexp (lo + 1) hi v ([[['i lo]] v] . acc)))
    (pinititem ps ts)
-    (peekp ts "." || peekp ts "[" ?
+    (? (peekp ts "." || peekp ts "[")
         (pdesigs ps ts () @ dr
            (atom? dr ? ()
               (: v (pinit ps <>dr)
@@ -2085,6 +2141,9 @@
                            (65536 < hi - lo) (blame ts "range designator too wide")
                            [(rexp lo hi <v ()) <>v]))
                     [[[pth <v]] <>v]))))
+       ; gcc's obsolete `name: v`, the designator `.name = v`
+       (idat? ts && peekp >ts ":")
+        (pinit ps >>ts @ v (two? v ? [[[[['f (tkv <ts)]] <v]] <>v]))
        (pinit ps ts @ v
           (two? v ? [[[() <v]] <>v])))
 
@@ -2489,7 +2548,7 @@
                                      atom? r ? ()
                                        (<r @ ini
                                           (wlitw? ps ty ini ? (wlitbad 0)
-                                             [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r]))))   ; [] local: infer size
+                                             [([name (fillarr ps ty ini) (scini ty (stat && cplxty? ty ? (cxini ps (qbare ty) ini) ini))] + pinl) <>r]))))   ; [] local: infer size
                                  [([name ty ()] + pinl) ts3])))))
                    (more ts2 acc)
                     (one ts2 @ r
@@ -3372,7 +3431,7 @@
                                     (? (atom? r) () (wlitw? ps t2 <r) (wlitbad 0)
                                        ; a later declarator arrives with its dims parsed (t2 the
                                        ; whole array type), so a lone [] bound fills in here too
-                                       [[nm (fillarr ps t2 <r) (scini t2 <r)] <>r]))
+                                       [[nm (fillarr ps t2 <r) (scini t2 (cplxty? t2 ? (cxini ps (qbare t2) <r) <r))] <>r]))
                                 ; a global register variable's row was pinned before its type was known
                                 (peep (ps 'gregs) nm () @ gv
                                    (two? gv ? (pin (ps 'gregs) nm [<gv t2]),

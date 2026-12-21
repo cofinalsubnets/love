@@ -285,8 +285,8 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 455-cldbl 111-int128 129-sync 151-w128fuzz
-      220-gnulibshapes 253-case-range 265-atomics
+    refuse="81-builtins 86-ulit 100-complex 455-cldbl 464-gnuspell 111-int128 129-sync 151-w128fuzz
+      220-gnulibshapes 253-case-range 265-atomics 467-atomgeneric
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
       412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin"
