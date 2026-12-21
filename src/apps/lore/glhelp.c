@@ -1302,11 +1302,12 @@ static int scene_seen(struct helper *H, float const *m, int g, int *out, float *
  return n; }
 
 #ifdef GLHELP_IN
-int clock_gettime(int, void *);
+struct timespec;
+int clock_gettime(int, struct timespec *);
 #endif
 static long long now_us(void) {
 #ifdef GLHELP_IN
- long t[2] = {0, 0}; clock_gettime(1, t);
+ long t[2] = {0, 0}; clock_gettime(1, (struct timespec *) t);
  return t[0] * 1000000LL + t[1] / 1000;
 #else
  struct timespec t = {0}; clock_gettime(CLOCK_MONOTONIC, &t);
