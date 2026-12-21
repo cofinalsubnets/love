@@ -1521,7 +1521,8 @@
    (losh g op [ta ra fa] b kb)
     (: uL (usg? ta)
        u32 (op = 'shl && u32? g ta)
-       s32 (s32bin? g ta 'int)
+       ; gcc's signed << wraps in its type, -fwrapv or not, so an int's narrows again
+       s32 (s32bin? g ta 'int || op = 'shl && !(iword? g) && s32? ta)
        ; a signed shift right keeps an int-ranged value in range
        rt (? (u32? g ta) 'uint s32 'int uL (uwty g) (op = 'shr && irfit? g ta 'int) 'int (wty g))
        iop (op = 'shl ? 'shl (uL ? 'shr 'sar))
@@ -1904,7 +1905,8 @@
                       [['li t (8 * ngp)] ['st4 p 0 t] ['li t (48 + 16 * nfp)] ['st4 p 4 t]
                        ['lea t 'r4 (16 + 8 * nov)] ['st p 8 t] ['lea t 'r4 rsa] ['st p 16 t]]))])))
              'bad)
-         ['vaend _] ['void () ()]
+         ; va_end lays nothing, but its operand's side effects stand
+         ['vaend ap] (lox g env ap @ [_ _ fs] ['void () fs] 'bad)
          ['vaarg ap ty]
           (? (a64? g) (lox g env ap @ [_ p fs] (lovaarg64 g p fs ty) 'bad)
              (rv64? g) (lox g env ap @ [_ p fs] (lovaargrv g p fs ty) 'bad)
@@ -3001,8 +3003,12 @@
        (: tgt (gtgt g)
           (in? o) (elem <o '(x i b))
           (out? o) (elem <o '(o x f))
-          (ld o a)
-           (lox g env (o 2) @
+          ; an in-out operand's lvalue is worked out once: its store lays the address, its load reuses it
+          lvs (map (i \ <(ops i) = 'x ? (lolv g env ((ops i) 2))) ^#ops)
+          (bare lv) (lv @ ((k . [t r _] . more) && elem k '(a b u)) (k . [t r ()] . more) _ lv)
+          (ld i)
+           (: o (ops i) a (asgn i)
+            (? (<o = 'x) (lvs i @ 'bad 'bad lv (lorv g (bare lv))) (lox g env (o 2)) @
               'bad 'bad
               ([vt _ _] && stru? vt) (lono g 'asmstruct)
               ; a thumb pair: the value's two halves
@@ -3012,14 +3018,15 @@
               ([_ r _] && lofr? g r && !(freg? a)) (lono g 'asmfl)
               [vt r fs] [fs [(? (freg? a && lofr? g r) ['movapd a r]
                                 (freg? a) [(o 3 <= 4 ? 'movdxr 'movqxr) a r]
-                                ['mov a r])]])
-          (st o a)
-           (lolv g env (o 2) @
+                                ['mov a r])]]))
+          (st i)
+           (: o (ops i) a (asgn i)
+            (? (<o = 'x) (lvs i) (lolv g env (o 2)) @
               'bad 'bad
               ; a struct or union a register holds whole stores as the integer its size is
               (['a av ty off] && stru? ty && <o = 'o && !(freg? a) && elem (tsz g ty) [1 2 4 8])
                (st1 o a ['a av (tsz g ty @ 1 'uchar 2 'ushort 4 (iword? g && wsize g = 2 ? 'ulong 'uint) _ 'ulong) off])
-              lv (st1 o a lv))
+              lv (st1 o a lv)))
           (st1 o a lv)
            (lv 2 @ ty
               (? (stru? ty || arr? ty || lofl? ty && !(freg? a) || !(two? a) != !(pair? g ty)) (lono g 'asmout)
@@ -3032,8 +3039,8 @@
                      (lolvfs lv)])))
           ins (filter (i \ in? (ops i)) ^#ops)
           outs (filter (i \ out? (ops i)) ^#ops)
-          lds (map (i \ ld (ops i) (asgn i)) ins)
-          sts (map (i \ st (ops i) (asgn i)) outs)
+          lds (map ld ins)
+          sts (map st outs)
           ; a goto's edges are not unframe's to see
           ab (asmbody g tgt neutral? txt)
           (flat l) (catmap (a \ two? a ? a [a]) l)

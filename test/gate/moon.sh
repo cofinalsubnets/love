@@ -1749,6 +1749,25 @@ for t in x64 a64 rv64 t32; do
   cwhy $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a) + 1; }\n' "a musttail whose return value is not a call"
   cwhy $t 'int g(int, ...);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail and a variadic function"
 done
+# a function redeclared keeps a compatible prototype: qualifiers at the top, an array for a
+# pointer, `f()` and a typedef pass; another type, count or `...` refuses
+ct="conflicting types for 'f'"
+cok x64 'int f(int);\nint f(const int x) { return x; }\nint f();\ntypedef int ft(int);\nft f;\nint g(int a[]);\nint g(int *a);\nint h(int (), int);\nint h(int (*p)(), int i) { return p(i); }\n' "a function redeclared with a compatible prototype"
+cok x64 'int f(c) char c; { return c; }\nstruct s;\nint g(struct s *);\nstruct s { int a; };\nint g(struct s *p) { return p->a; }\n' "a K&R definition, a struct completed between prototypes"
+cwhy x64 'struct s { int a; };\nstatic long f(long pid, int k);\nlong g(void) { return f(1, 2); }\nstatic long f(struct s *p, int k) { return p ? p->a + k : k; }\n' "$ct"
+cwhy x64 'int f(int);\nlong f(int);\n' "$ct"
+cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
+cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
+cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
+cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
+# a function's aligned(N) lands it on N, its object's .text asking N, and __alignof__ answers N
+printf '#include <stdio.h>\nvoid g(void) {}\nvoid fa(void) __attribute__((aligned(256)));\nvoid fa(void) {}\nint main(void) { return (long) fa %% 256 != 0 || __alignof__(fa) != 256; }\n' > "$ho/.fa256.c"
+moonrun -o "$ho/.fa256" "$ho/.fa256.c" > /dev/null 2>&1 && "$ho/.fa256" || fail "an aligned(256) function is not on 256, or __alignof__ says otherwise"
+# an in-out asm operand's lvalue is worked out once: its call runs once
+printf 'int n, d[2] = {5, 6};\nint *at(void) { return &d[n++]; }\nint main(void) { __asm__ ("" : "+r"(*at())); return n != 1 || d[0] != 5; }\n' > "$ho/.asmx.c"
+moonrun -o "$ho/.asmx" "$ho/.asmx.c" > /dev/null 2>&1 && "$ho/.asmx" || fail "an in-out asm operand's lvalue was evaluated twice"
+# gcc's variably modified struct member refuses by name, as clang does, never a wrong sizeof
+cwhy x64 'int f(int n) { struct { int c[n + 2]; } s; return sizeof s; }\n' "a variably modified member 'c' in a struct"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
 cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
