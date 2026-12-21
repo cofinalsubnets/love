@@ -40,7 +40,7 @@
 (borrow gesture)                       ; the eye kneeling at a grave, weeping, rising
 (borrow tumble)                        ; a ball's fall, bounce and roll
 (:
- fps 30
+ fps 30 fov 1.5
  eye-h 1.6 body-r 0.25
  mattress-w 0.99 mattress-l 1.905 mattress-h 0.25    ; scenery's
  walk-v 3.4 turn-v 2.0 tilt-v 1.2         ; metres, and radians, a second
@@ -1759,7 +1759,6 @@
  (near-to v c l) (v + l * floor ((c - v) / l + 0.5))
  ; --- the frame: the rooms and doors lit by the lights as bright as they are now, then
  ;     what shines, then the glows; out as half blocks or kitty's pixels ---
- fov 1.5
  gain 2.0
  ; ..f's first answer along the ray through x y of the screen: f takes a straight piece of it
  ; from p along d and answers what it meets there, {'t ..} or (). on a surface the straight
