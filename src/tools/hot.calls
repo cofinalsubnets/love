@@ -126,6 +126,7 @@ best:1 10
 best:1+1 10
 bfold:1+2 17
 bfover:1+1 10
+bib?:1+1 12
 bit:3 15
 bit:3+1 15
 bitf?:1 16
@@ -295,7 +296,6 @@ cx-arm:1+2 10
 cx-arm:1+86 10
 cx-arm:1+89 10
 cx-bin:1 11
-cx-call:1+2 12
 cx-dloc:1 10
 cx-id:1+2 11
 cx-id:1+3 11
@@ -1128,7 +1128,7 @@ pwel:1+5 11
 pwrites:1+3 10
 qbare:1 13
 qbit:1 12
-qd?:1 13
+qd?:1 14
 qof:1 12
 qslot:1 10
 qual?:1 15
