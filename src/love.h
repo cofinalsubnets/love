@@ -361,10 +361,9 @@ struct g {
      // prel's tap/jug poke this layout by index: a word added renumbers there
     } *io; }; }; };
  intptr_t end[]; };
-// the glaze reads these off g by place: fair right past reach, the run ring and the parked at words 3 and 4
+// the glaze reads these off g by place: fair right past reach, the flags right before it
 _Static_assert(offsetof(struct g, fair) == offsetof(struct g, reach) + 16 * sizeof(word), "fair rides past reach");
 _Static_assert(offsetof(struct g, flags) + 8 == offsetof(struct g, reach), "flags ride before reach");
-_Static_assert(offsetof(struct g, tasks) == 3 * sizeof(word) && offsetof(struct g, parked) == 4 * sizeof(word), "the native's peer test");
 _Static_assert(offsetof(struct g, next_serial) == (sizeof(word) == 8 ? 64 : 40), "the counters and waits pack: yield_skip fills a hole");
 
 // --- nif registration ---
@@ -603,6 +602,8 @@ struct g
  *love_image_load(void const *buf, uintptr_t len, int kept);   // kept: buf outlives the session; 2: and the image may wake lazily
 int image_why(void const *buf, uintptr_t len);   // a header refused: 0 no, 1 another format, 2 another binary's, 3 other C, 4 damaged
 uint64_t image_carried_c(void);                  // the carried C's crc and length, 0 for none
+// a chunk that will not wake: says so and exits 70 where the image wakes lazily, else traps
+void image_damaged(void);
 // a lazy image's pool given up: its pages open, its state gone
 void image_drop(word const *pool);
 // before a warm fork: wake what any process of this image would
@@ -1279,15 +1280,24 @@ static love_inline word *task_io(struct g *g) { return &g->tasks[7].x; }
 #define yield_stack 16
 // fairness yields between parked sweeps: a sweep is a syscall, a yield is not
 #define sweep_interval 16
-// g->flags, a bit a mask. a safepoint's preemption ask is to be one more here
-enum { GfUnpacked = 1 << 1,   // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
+// g->flags, a bit a mask
+enum { GfAsk = 1 << 0,        // a safepoint should look: another task on the run ring, or one parked
+       GfUnpacked = 1 << 1,   // LvGcCheck: the registers ahead of hp and sp (Pack, Unpack)
        GfRefill = 1 << 2 };   // a read run may have gained bytes since the parked ring last asked
 // another task on the run ring, or one parked
 #define peers(g) ((g)->tasks->m != (g)->tasks || (g)->parked)
+// GfAsk again, after any change of the run ring or the parked
+static love_inline void ask_set(struct g *g) {
+ g->flags = peers(g) ? g->flags | GfAsk : g->flags & ~(uint64_t) GfAsk; }
+#ifdef LvGcCheck
+#define GfAskCheck(g) (!(g->flags & GfAsk) != !peers(g) ? __builtin_trap() : (void) 0)
+#else
+#define GfAskCheck(g) ((void) 0)
+#endif
 // clears a stale park intention first, as lvm_fgetc leaves the fd on a read; g->parked too,
 // as a server with every client blocked leaves a self-ring
 #define YieldCheck() \
-  if (__builtin_expect(peers(g) && ++g->yield_ctr >= yield_interval, 0)) \
+  if (__builtin_expect((GfAskCheck(g), g->flags & GfAsk) && ++g->yield_ctr >= yield_interval, 0)) \
     { g->next_wait_fd = -1; g->next_wake_at = 0; love_musttail return Ap(lvm_yield_sw, g); }
 
 // the seam between translation units: anything not named here is static to its file

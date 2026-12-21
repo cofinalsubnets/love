@@ -70,15 +70,13 @@
    (reach tgt r k) ['ld r (greg tgt 'g) (reach-offset 0 + wd tgt * k)]
    ; the countdown: g's fair takes one per native loop step or call (fairck), or 64 at every 64th step
    ; of a loop counting by one (fairbit, off the counter's bits); at 0 it refills, g's ticks counts it, and
-   ; at every 16th tick, a slice near the interpreter's, a peer on the run ring or a parked task takes the
-   ; lane's yield yl, which falls through. r s scratch; fair rides past reach, the ring and the parked
-   ; are g's words 3 and 4 (love.h asserts all three)
+   ; at every 16th tick, a slice near the interpreter's, GfAsk takes the lane's yield yl, which falls
+   ; through. r s scratch; fair rides past reach, the flags word right before it (love.h asserts both)
    nreach 16                                                          ; 0 chain 1 str 2 map 3 nom 4 mint 5 gem 6 cask 7 drive 8 resume 9 cur 10 unc 11 gap 12 fair 13 setcup 14 park 15 tally
    (fairo tgt) (reach-offset 0 + nreach * wd tgt)
-   (fairtk tgt r s o ok yl) (: G (greg tgt 'g) W (wd tgt) py (mint 0)
+   (fairtk tgt r s o ok yl) (: G (greg tgt 'g) W (wd tgt)
                              ([['li r 64] ['st G o r] ['ld r G (o + W)] ['add r r 1] ['st G (o + W) r] ['test r 15] ['br 'ne ok]
-                               ['ld r G (3 * W)] ['ld s r 0] ['cmp s r] ['br 'ne py] ['ld r G (4 * W)] ['test r r] ['br 'eq ok]
-                               ['label py]] + yl + [['label ok]]))
+                               ['ld r G (reach-offset 0 - 8)] ['test r 1] ['br 'eq ok]] + yl + [['label ok]]))
    (fairck tgt r s yl) (: o (fairo tgt) ok (mint 0) ([['decm (greg tgt 'g) o] ['br 'gt ok]] + fairtk tgt r s o ok yl))
    (fairbit tgt cv r s yl) (: G (greg tgt 'g) o (fairo tgt) ok (mint 0)
                             ([['test cv 63] ['br 'ne ok] ['ld r G o] ['sub r r 64] ['st G o r] ['cmp r 0] ['br 'gt ok]] + fairtk tgt r s o ok yl))
@@ -3116,7 +3114,7 @@
        ; and idle. a bake by a call profile keeps a native that loops on itself or that the profile
        ; called often; a counting bake lays a counting cell where no loop is
        (g2jit e s a gv rt lams inl nm) (: _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))   ; canon's globals, as natnow's arm pins them
-          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
+          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl @ r (r == e ? e (hit 'g2 r)))
           bk (gv 'cmdline 0 == 0)  nk (nmkey nm)                             ; a bake, not a run told to compile as met; the call profile's key
           (cnt _) (bk && gv 'bake-count 0 = 1)
           (prof _) (bk && (peep fires 'kprof () @ () (: v (string? ((cite 'guts 'gv) 'bake-calls 0)) (pin fires 'kprof v, v)) v v))   ; read once: the bake pulls it

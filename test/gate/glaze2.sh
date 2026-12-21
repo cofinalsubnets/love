@@ -94,25 +94,43 @@ LOVE_GLAZE=2 G2D0=1 timeout 120 $love test/glaze2/direct.l > $o/.g2-direct0.out 
 wait
 # the frame's four laws on the other targets, over each cross love's egg, by tail A then by tail B, one
 # target's four at a time, and the sibling law by the hook. a leg keeps its exit status beside its output
+# a leg's own switches, by its name
+xenv() { case $1 in
+    *framec-*) echo LOVE_G2_COLLECT=1;;
+    *frameh-*) echo LOVE_G2_COLLECT=2 G2HAV0=1;;
+    part0-*|cell0-*) echo LOVE_NO_GLAZE=1;;
+    direct0-*) echo LOVE_GLAZE=2 G2D0=1;;
+    direct-*|part-*) echo LOVE_GLAZE=2;;
+    partc-*|cellc-*) echo LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1;;
+    celle-*) echo LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager;;
+  esac; }
 xleg() { n=$1; shift
-  case $n in
-    *framec-*) LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    *frameh-*) LOVE_G2_COLLECT=2 G2HAV0=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    part0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    direct0-*) LOVE_GLAZE=2 G2D0=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    direct-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    part-*) LOVE_GLAZE=2 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    partc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    cell0-*) LOVE_NO_GLAZE=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    celle-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    cellc-*) LOVE_GLAZE=2 LOVE_GLAZE_HOT=eager LOVE_G2_COLLECT=1 LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-    *) LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1;;
-  esac
+  env `xenv $n` LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 "$@" > $o/.g2-$n.out 2>&1
   echo $? > $o/.g2-$n.rc; }
+# a64's legs as one batch on an a64 host when one answers (a64run.sh), each under its own name;
+# under qemu here otherwise, as the other targets
+. test/gate/a64run.sh
+xhost() { d=$o/.g2-a64
+  a64_jobs $d
+  cp out/x-a64/love $o/.g2frame.l $o/.g2door.l test/glaze2/starve.l test/glaze2/part.l test/glaze2/direct.l test/glaze2/cell.l $d/ || return 1
+  for j in frame:.g2frame.l framec:.g2frame.l frameh:.g2frame.l door:.g2door.l starve:starve.l \
+           part0:part.l part:part.l partc:part.l direct:direct.l direct0:direct.l cell0:cell.l celle:cell.l cellc:cell.l \
+           bframe:.g2frame.l bframec:.g2frame.l bframeh:.g2frame.l bdoor:.g2door.l bstarve:starve.l; do
+    n=${j%%:*}; t=
+    case $n in b*) t=G2TAIL=lin;; esac
+    a64_job $n-a64 "env `xenv $n-a64` $t LOVE_NO_IMAGE=1 LOVE_NO_MOP=1 timeout 1800 \$RUN ./love ${j#*:}"
+  done
+  a64_run $d || return 1
+  for f in $d/res/*-a64.out $d/res/*-a64.rc; do cp $f $o/.g2-${f##*/} || return 1; done; }
 xs=
 for xa in ${G2X:-}; do
   case $xa in x64) qe=qemu-x86_64;; a64) qe=qemu-aarch64;; rv64) qe=qemu-riscv64;; t32) qe=qemu-arm;; *) echo "FAIL glaze2: no qemu for $xa"; exit 1;; esac
-  if command -v $qe >/dev/null; then
+  a64_via=
+  [ $xa != a64 ] || a64_how $love
+  if [ "$a64_via" = host ]; then
+    xs="$xs $xa"
+    xhost || { echo "FAIL glaze2: a64's legs on the host: the batch did not come back"; exit 1; }
+  elif command -v $qe >/dev/null; then
     xs="$xs $xa"
     q="timeout 1800 $qe out/x-$xa/love"
     xleg frame-$xa $q $o/.g2frame.l &

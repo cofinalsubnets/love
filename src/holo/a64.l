@@ -235,7 +235,8 @@
       ['ld1 0x0d408000 0xbfffec00 '(lane m0)] ['ld1 0x0d408400 0xbffffc00 '(lane m0)]
       ['st1 0x0d000000 0xbfffe000 '(lane m0)] ['st1 0x0d004000 0xbfffe400 '(lane m0)]
       ['st1 0x0d008000 0xbfffec00 '(lane m0)] ['st1 0x0d008400 0xbffffc00 '(lane m0)]
-      ['ld1 0x0c407000 0xbffff000 '(list1 m0)] ['st1 0x0c007000 0xbffff000 '(list1 m0)]]])
+      ['ld1 0x0c407000 0xbffff000 '(list1 m0)] ['st1 0x0c007000 0xbffff000 '(list1 m0)]
+      ['ld1r 0x0d40c000 0xbffff000 '(list1 m0)]]])
    a64-byname (foldl (\ t r (pin t <r (t <r + [r]))) {} a64-tab)
    ;; the encoder: a row lays operands written as the decoder's (a6d-op), each kind taking its
    ;; operands from the front and answering [bits taken], or () when they are not its own.

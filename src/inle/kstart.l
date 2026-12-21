@@ -38,9 +38,7 @@
    task-fdw (cite 'tasks 'task-fdw) task-map (cite 'tasks 'task-map) task-wait (cite 'tasks 'task-wait)
    _ (pin (cite 'tasks 'task-on) 0 1)
    k-held {}                                    ; a process's stand-in task -> the process
-   (k-bn p) (: n #p
-              (go i r) (i < n ? (go (i + 1) (p i = 47 ? (i + 1) r)) (snip p r n))
-              (go 0 0))
+   k-bn (cite 'path 'pbase)
    (k-slurp p) (open p "r" @ q (port? q ? (slurp q @ t (close q, t))))
    (k-run-text t) (as \ ((: (go cl) (sound cl @ r (two? r ? (ev <r, go >r) 0))) t))
    (k-tool nm as) (elem nm (names ()) ? (ev nm . as))
@@ -57,12 +55,7 @@
    (k-prog argv) (k-proga (two? <argv ? (<<argv . >argv) argv) 1)
    ; a script's reader: `#!` and its words, then this path and the args; the reader taken by
    ; basename (/bin/sh is sh), one hop
-   (k-bangv t p as)
-     (!(string? t && 2 < #t && "#!" = snip t 0 2) ? ()
-        (: n #t
-           (go i) (i < n ? (10 = peep t i 0 ? i (go (i + 1))) n)
-           w (words (snip t 2 (go 0)))
-           (two? w ? (k-bn <w . (>w + (p . as))))))
+   (k-bangv t p as) ((cite 'path 'bang) t @ w (two? w ? (k-bn <w . (>w + (p . as))) ()))
    (k-proga argv h) (: a0 <argv b (k-bn a0) as >argv
                       v (cite 'verbs 'word a0)
                       (!(nil? v) ? (v . as)

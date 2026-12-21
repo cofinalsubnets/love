@@ -246,6 +246,9 @@ i = (0 ~ 1)                  ; a ~ b = (twin a b), the complex builder
 - `src/apps/hearts/*`, `test/gate/hearts-objtool.sh` -> `test_hearts` `test_hearts_boot` `test_hearts_objtool` `test_hearts_x64`
 - `src/inle/a64/*`, `src/inle/mkboot.l`, `src/tools/kflat.l` -> `test_kernel_rpi3`
 - `src/inle/x64/vmx.c`, `test/kernel/vmx.l` -> `test_kernel_vmx`, which boots on a `vt-x` host
+- the kernel's own code, `src/inle/k*` `src/inle/{sys,blk,hda,efi}.c` `src/inle/{uproc,upage}.h` `src/inle/tasks.l`, `src/inle/{x64,a64,rv64,wasm}/*` -> `test_inle` `test_kernel_rpi3`
+- a process's calls into inle, `src/inle/{sys.c,uproc.h,upage.h,kface.h}`, `src/inle/{x64,a64,rv64}/proc.c`, `test/kernel/c/*` and the uproc roster -> `test_kernel_uproc` `test_kernel_uproc_a64` `test_kernel_uproc_rv64`
+- `src/audio/horn.c`, `src/inle/mps2/*`, `src/inle/playdate/*`, `src/inle/teensy41/*`, `src/inle/virt/*`, `src/inle/arm/*` -> `test_boards`, whose mps2 and playdate links carry horn.c's seat path
 - `test_teensy41_board` `test_ch32v203_board` `test_mips_router` `test_avr328p_board` run by name only, when a gate's list names one: each writes a board's flash or wants a person by it, and no path owes them
 <!-- /lanes -->
 

@@ -530,7 +530,7 @@
    ; another link (the kernel's) must place. moon.l appends other named sections itself.
    ; .bss is NOBITS: its loader owes the zeros. .rodata (flags 2) promises no relocation.
    (objsecs4 textforms dataforms nifforms imgforms bssforms rodataforms)
-    ([[".text"   1 6 16 textforms]
+    ([[".text"   1 6 (o-dalign 16 textforms) textforms]
       [".rodata" 1 2 (o-dalign 8 rodataforms) rodataforms]
       [".data"   1 3 (o-dalign 8 dataforms) dataforms]
       [".bss"    8 3 (o-dalign 8 bssforms) bssforms]]
@@ -613,7 +613,7 @@
    ; the elf32 twin of objsecs4. arm code sits at grain 4, flash being scarce; .bss rides as
    ; NOBITS since these ports zero it themselves.
    (objsecs3 target textforms dataforms nifforms imgforms bssforms rodataforms)
-    ([[".text"   1 6 (i386? target ? 16 4) textforms]
+    ([[".text"   1 6 (o-dalign (i386? target ? 16 4) textforms) textforms]
       [".rodata" 1 2 (o-dalign 4 rodataforms) rodataforms]
       [".data"   1 3 (o-dalign 4 dataforms) dataforms]
       [".bss"    8 3 (o-dalign 4 bssforms) bssforms]]
