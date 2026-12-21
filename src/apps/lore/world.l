@@ -430,9 +430,11 @@
      (: a (q 0) b (q 1) k ((y - a 1) / max 1e-9 (b 1 - a 1)) [(a 0 + k * (b 0 - a 0)) (a 2 + k * (b 2 - a 2)) (q 2)]))
    (level v) (: n (max 1e-9 (sqrt (2 (v 0) + 2 (v 2)))) [(v 0 / n) 0.0 (v 2 / n)])
    (out p) (cen (p 1) @ () (level (c- p f)) c (level [(p 0 - c 0) 0.0 (p 2 - c 1)]))
-   ; ..a fan about its first point ps 0, each point its colour, both sides
-   (fan ps cs) (: n (unit (cross (c- (ps 2) (ps 0)) (c- (ps 1) (ps 0)))) k #ps
-     (mesh (map (i \ ps i + [0.0 0.0] + n + cs i) ^k) (catmap (i \ [[0 (i + 1) (i + 2) -1] [0 (i + 2) (i + 1) -1]]) ^(k - 2))))
+   ; ..a fan about its first point ps 0, each point its colour, both sides, each side lit by its
+   ; own facing
+   (fan ps cs) (: n (unit (cross (c- (ps 2) (ps 0)) (c- (ps 1) (ps 0)))) m (c* -1.0 n) k #ps
+     (mesh (map (i \ ps i + [0.0 0.0] + m + cs i) ^k + map (i \ ps i + [0.0 0.0] + n + cs i) ^k)
+           (catmap (i \ [[0 (i + 1) (i + 2) -1] [k (k + i + 2) (k + i + 1) -1]]) ^(k - 2))))
    ; ..a leaf out from p along o at stage g: rounded, widest a third along, lifted as it goes,
    ; darker at its stalk and lighter at its tip
    (leaf p o k g) (: a (k % 2 @ 0 0.6 -0.6) sg (vine-leaf-st g) L (sg 0 * (0.13 + 0.06 * h01 (k + 300))) fw (sg 1) cu (1.0 - fw)
@@ -467,7 +469,7 @@
      ; ..each piece of stem a radius longer each way, so none parts from the next at a bend,
      ;   drawn out from its start as the strand reaches its end
      (rod i) (: p (ps i) q (ps (i + 1)) u (c* vine-r (unit (c- q p))) a (c- p u) ax (c- (c+ q u) a) L2 (dot ax ax) m (mesh-rod a (c+ q u) vine-r vine-stem 6 -1 1.0)
-               (base v) (: P [(v 0) (v 1) (v 2)] (c- P (c* (dot (c- P a) ax / L2) ax))) (grown (at i) (at (i + 1) - at i) m m base 0.0))
+               (base v) (: P [(v 0) (v 1) (v 2)] (c- P (c* (dot (c- P a) ax / L2) ax))) (grown (at i) (at (i + 1) - at i) m m base 1.0))
      (lf i) (: o (out (ps i)) k (j * 1000 + i) (staged (at i + 0.3) vine-leaf-dt vine-leaf-up (leaf (ps i) o k) (c+ (ps i) (c* vine-r o))))
      (fl i) (: o (out (ps i)) k (j * 1000 + i) (staged (at i + 1.5) vine-flower-dt vine-flower-up (flower (ps i) o k) (c+ (ps i) (c* (vine-r + 0.012) o))))
      (map rod ^(#ps - 1)
@@ -590,10 +592,10 @@
  (flashing? b) (: h (b 'how) (two? h && elem <h ['blink 'beacon]))
  ; ..a spotlight: its lens white-hot and tinted, facing its aim, a glow round it, its light
  ; thrown that way as far again as its aim and half more, and where it aims down, onto nothing
- ; less than a foot under it, so a ceiling it hangs from takes none; dark when out
+ ; at its room's ceiling, so the ceiling it hangs from takes none; dark when out
  (spot-light lv q) (: p (q 'at) a (q 'aim) d (unit (c- a p)) L (mag3 (c- a p)) c (q 'c) r (room-in lv (p 0) (p 1) (p 2))
    top (max 0.01 (max (c 0) (max (c 1) (c 2)))) tint (c* (1.0 / top) c)
-   k (inside-y r @ [x0 z0 x1 z1 y0 y1] [x0 z0 x1 z1 y0 (d 1 < -0.3 ? (min y1 (p 1 - 0.3)) y1)] k k)
+   k (inside-y r @ [x0 z0 x1 z1 y0 y1] [x0 z0 x1 z1 y0 (d 1 < -0.3 ? (y1 - 0.13) y1)] k k)
    (light [{'at [(c+ p (c* 0.05 d))] 'n d 'c (c* 7.0 c) 'r (1.5 * L) 'soft 0.5 'keep k}] (q 'how)
           [[(mesh-pack (mesh-rod p (c+ p (c* 0.01 d)) 0.055 (cmix tint white 0.6) 10 -1 1.0)) 4.0]]
           [[(mesh-pack (mesh-halo [(c+ p (c* 0.03 d))] 0.3 tint)) 0.6]]))
@@ -1314,12 +1316,13 @@
      ; setting the frame's gain
      q (tablet? sf ? (sun-here sf sk (c 0) (c 1) (c 2)) [s (lt 'amb) (lt 'sunc) (lt 'sunk) (sk 'k)]) sl (q 0)
      a (o * (0.5 + 0.5 * c 6) * q 4) d (o * max 0.0 (c 5 * sl 0 + c 6 * sl 1 + c 7 * sl 2) * (q 3 * q 4))
-     D ((1.0 - dark pk) * facing pk) K (1.0 - inks pts pk) _ (pin pk 'sun (tablet? sf || q 3 <= 0.0 ? () (map (j \ K * d * q 2 j) ^3))) (map (j \ K * (a * q 1 j + d * q 2 j + o * ls2 j + (1.0 - m - bo) * D * la j)) ^3))
-   ; ..a dark room's faces and what faces into it, its doorways' sides too, none of the
-   ; ambient: a corner a little way along its facing inside the room's box a wall's thickness over
-   (inks ks pk) (? (atom? ks) 0.0 (: c (pk 'cols) X (c 0 + 0.1 * c 5) Y (c 1 + 0.1 * c 6) Z (c 2 + 0.1 * c 7) m 0.15
+     D ((1.0 - dark pk) * facing pk) K (1.0 - inks 0.15 pts pk) _ (pin pk 'sun (tablet? sf || q 3 <= 0.0 ? () (map (j \ K * d * q 2 j) ^3))) (map (j \ K * (a * q 1 j + d * q 2 j + o * ls2 j + (1.0 - m - bo) * D * la j)) ^3))
+   ; ..a dark room's faces and what faces into it, none of the ambient: a corner a little way
+   ; along its facing inside the room's box m over. a doorway's sides fade along their depth,
+   ; dark only at the room's own face, so the cut never falls between a wall's corners
+   (inks m ks pk) (? (atom? ks) 0.0 (: c (pk 'cols) X (c 0 + 0.1 * c 5) Y (c 1 + 0.1 * c 6) Z (c 2 + 0.1 * c 7)
      (foldl (\ a b (max a ((b 0 0 - m < X) * (X < b 1 0 + m) * (b 0 1 - m < Y) * (Y < b 1 1 + m) * (b 0 2 - m < Z) * (Z < b 1 2 + m)))) (X * 0.0) ks)))
-   (dark pk) (inks dks pk)
+   (dark pk) (inks 0.02 dks pk)
    ; ..the ambient by a face's facing, so planes part: all of it on a floor, three quarters on
    ; a wall across z, less across x, half on a ceiling
    (facing pk) (: c (pk 'cols) (0.75 + 0.25 * c 6 - 0.1 * c 5 * c 5))
