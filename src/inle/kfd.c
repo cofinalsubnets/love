@@ -260,7 +260,8 @@ static void pty_key(struct k_pty *t, unsigned char c) {
     unsigned char sg = c == 3 ? 2 : c == 28 ? 3 : 20;
     t->ed.rp = t->ed.wp = 0, t->in.rp = t->in.wp = 0;   // what was typed goes with it
     pty_echo(t, c);
-    if (t->fg) q_put(&t->sig, &sg, 1);
+    if (t->fg && t->job.pg) k_proc_signal(-t->fg, sg);          // a process group's, sent here
+    else if (t->fg) q_put(&t->sig, &sg, 1);
     return; }
   if (!(t->flags & pt_icanon)) { q_put(&t->in, &c, 1), pty_echo(t, c); return; }
   if (c == 127 || c == 8) { pty_rub(t); return; }
@@ -316,12 +317,18 @@ static bool pty_gready(int fd) {
   struct k_pty *t = k_pty_of(fd);
   return t && q_ready(&t->sig, t->mrefs); }
 
-// the terminal gone is a hangup: SIGHUP onto the signal row, before the row's end
+// the terminal gone is a hangup: SIGHUP onto the signal row, before the row's end, and to the
+// session's leader and a process group in front, which a SIGCONT wakes to hear it
 static void pty_mclose(int fd) {
   struct k_pty *t = k_pty_of(fd);
   k_row_zero(fd);
-  if (t && !--t->mrefs && t->srefs && t->grefs) q_put(&t->sig, (unsigned char const*) "\1", 1);
-  if (t) pty_free(t); }
+  if (!t) return;
+  bool last = !--t->mrefs;
+  if (last && t->srefs && t->grefs) q_put(&t->sig, (unsigned char const*) "\1", 1);
+  intptr_t g = last && t->job.pg ? t->fg : 0, s = last ? t->job.sid : 0;
+  pty_free(t);
+  if (s > 0) k_proc_signal(s, 1);
+  if (g > 0) k_proc_signal(-g, 1), k_proc_signal(-g, 18); }
 static void pty_sclose(int fd) {
   struct k_pty *t = k_pty_of(fd);
   k_row_zero(fd);

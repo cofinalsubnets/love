@@ -110,7 +110,7 @@ void *mmap(void *, size_t, int, int, int, long); int munmap(void *, size_t);
 int pthread_create(void *, void const *, void *(*)(void *), void *); int pthread_join(long, void **);
 int pthread_mutex_lock(void *); int pthread_mutex_unlock(void *);
 int snprintf(char *, size_t, char const *, ...);
-int pthread_detach(long); int clock_gettime(int, void *);
+struct timespec; int pthread_detach(long); int clock_gettime(int, struct timespec *);
 int AAudio_createStreamBuilder(void **); int AAudioStreamBuilder_delete(void *);
 void AAudioStreamBuilder_setSampleRate(void *, int); void AAudioStreamBuilder_setChannelCount(void *, int);
 void AAudioStreamBuilder_setFormat(void *, int); void AAudioStreamBuilder_setPerformanceMode(void *, int);
@@ -1169,7 +1169,7 @@ static void mican(br *b, int ok) {
   b->ask = 0; b->micok = ok; b->micgen++; b->earwait = 0;
   pthread_mutex_unlock(b->mik);
 }
-static long now(void) { struct { long s, n; } t = {0, 0}; clock_gettime(1, &t); return t.s; }
+static long now(void) { struct { long s, n; } t = {0, 0}; clock_gettime(1, (struct timespec *) &t); return t.s; }
 /* an ear's poke: the dialog put up, or, where none came over us in a while, what android says.
    with no activity in sight there is no one to ask */
 static int micpoke(int fd, int ev, void *p) {

@@ -19,8 +19,17 @@ uint8_t *kqf;   // the loaded font (/proc/vt/font), vetted, or 0
 struct k_fbs kfb;
 
 struct k_kbs kkb;
+// the console's foreground (k_fd_front) and its cooked bit (k_fd_term), which kq reads
+static struct k_tjob k_con_job;
+static intptr_t k_con_fg;
+static bool k_con_raw;
+// cooked with a process group in front, ^C ^\ ^Z are its signals, a bit each, sent at the next pump
+static uint8_t volatile k_con_sig;
 // k_uart feeds the same queue; an interrupt cannot wait, so a drop is counted, saturating
 void kq(uint8_t b) {
+  if ((b == 3 || b == 28 || b == 26) && !kkb.pasting && !k_con_raw && k_con_job.pg && k_con_fg) {
+    k_con_sig |= b == 3 ? 1 : b == 28 ? 2 : 4;
+    return; }
   uint8_t n = (kkb.qt + 1) & 63;
   if (n != kkb.qh) kkb.q[kkb.qt] = b, kkb.qt = n;
   else if (kkb.lost != (uint16_t) -1) kkb.lost++; }
@@ -371,8 +380,7 @@ intptr_t k_ttyfd(struct g *g, word x) {
   return charmp(x) ? getcharm(x) : port_fd(x); }
 
 // sys.c's ioctls: 0 | -ENOTTY. set 1 or 0 makes input raw or cooked first; the console keeps
-// no discipline, only the answer. rows 0 is a console with no pixels to size it
-static bool k_con_raw;
+// no discipline but the signal keys, only the answer. rows 0 is a console with no pixels to size it
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   struct k_source const *s = k_source(fd);
   struct k_pty *t = k_pty_row(fd);
@@ -385,18 +393,27 @@ int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols) {
   *cols = t ? t->cols : kcb ? kcb->cols : 0;
   return 0; }
 
-// a pty's size, from either side; the console's is its pixels'
+// a pty's size, from either side, a change a SIGWINCH to a process group in front; the
+// console's is its pixels'
 int k_fd_resize(int fd, uintptr_t rows, uintptr_t cols) {
   struct k_pty *t = k_pty_row(fd);
   if (!t) return k_source(fd) && k_source(fd)->readn == kb_readn ? 0 : -ENOTTY;
+  bool moved = t->rows != (uint16_t) rows || t->cols != (uint16_t) cols;
   t->rows = (uint16_t) rows, t->cols = (uint16_t) cols;
+  if (moved && t->job.pg && t->fg) k_proc_signal(-t->fg, 28);
   return 0; }
+
+// the pump's: a signal key's, to the group in front, what was typed going with it
+void k_con_sigs(void) {
+  uint8_t const sg = k_con_sig;
+  if (!sg) return;
+  k_con_sig = 0, kkb.qh = kkb.qt;
+  for (int i = 0; i < 3; i++)
+    if (sg >> i & 1 && k_con_job.pg && k_con_fg) k_proc_signal(-k_con_fg, i == 0 ? 2 : i == 1 ? 3 : 20); }
 
 // a terminal's one foreground, a task group or a process group as its job row says, whichever
 // was set last; the console keeps a process group only. the signal row answers too, so its
 // reader can ask after the master is gone
-static struct k_tjob k_con_job;
-static intptr_t k_con_fg;
 static intptr_t *k_fd_front(int fd, struct k_tjob **j, bool *con) {
   struct k_source const *s = k_source(fd);
   struct k_pty *t = s && s->readn == pty_greadn ? s->state : k_pty_row(fd);

@@ -21,6 +21,7 @@
    (un nm cls lv body) (k nm ("union " + nm) cls lv ("union " + nm + " " + body + ";"))
    (arr a n t) (map (i \ [(a + "[" + show i + "]") t]) ^n)
    (fs names t) (map (a \ [("." + a) t]) names)
+   (vec nm cls t n ety) (k nm nm cls (arr "" n t) ("typedef " + ety + " " + nm + " __attribute__((vector_size(" + show (n * (t @ "c" 1 "s" 2 ("i" || "f") 4 _ 8)) + ")));"))
    kinds [(sc "bool" "_Bool" "I" "b") (sc "char" "char" "I" "ch") (sc "schar" "signed char" "I" "c")
           (sc "uchar" "unsigned char" "I" "uc") (sc "short" "short" "I" "s") (sc "ushort" "unsigned short" "I" "us")
           (sc "int" "int" "I" "i") (sc "uint" "unsigned" "I" "ui") (sc "long" "long" "I" "l")
@@ -82,7 +83,18 @@
           (st "y1" "S" (fs ["a"] "y") "{ __bf16 a; }") (st "y2" "S" (fs ["a" "b"] "y") "{ __bf16 a, b; }")
           (st "y3" "S" (fs ["a" "b" "c"] "y") "{ __bf16 a, b, c; }") (st "y5" "SS" (arr ".a" 5 "y") "{ __bf16 a[5]; }")
           (st "yf" "S" [[".a" "y"] [".b" "f"]] "{ __bf16 a; float b; }") (st "yh" "S" [[".a" "y"] [".b" "h"]] "{ __bf16 a; _Float16 b; }")
-          (st "dy" "SS" [[".a" "d"] [".b" "y"]] "{ double a; __bf16 b; }")]
+          (st "dy" "SS" [[".a" "d"] [".b" "y"]] "{ double a; __bf16 b; }")
+          ; gcc's and clang's vectors, each a typedef the structs after them name
+          (vec "vi4" "S" "i" 4 "int") (vec "vf4" "S" "f" 4 "float") (vec "vd2" "S" "d" 2 "double")
+          (vec "vc16" "S" "c" 16 "signed char") (vec "vf2" "S" "f" 2 "float") (vec "vi2" "S" "i" 2 "int")
+          (vec "vs2" "I" "s" 2 "short") (vec "vc4" "I" "c" 4 "signed char") (vec "vf1" "I" "f" 1 "float")
+          (vec "vl1" "S" "ll" 1 "long long") (vec "vd1" "M" "d" 1 "double") (vec "vi8" "M" "i" 8 "int")
+          (st "sv4" "S" (arr ".a" 4 "i") "{ vi4 a; }") (st "sv22" "SS" (arr ".a" 2 "f" + arr ".b" 2 "f") "{ vf2 a, b; }")
+          (st "svi" "SI" (arr ".a" 2 "f" + [[".b" "i"]]) "{ vf2 a; int b; }")
+          (st "sv2x" "M" (arr ".a" 4 "i" + arr ".b" 4 "i") "{ vi4 a, b; }")
+          (st "sv3" "M" (arr ".a" 2 "f" + arr ".b" 2 "f" + arr ".c" 2 "f") "{ vf2 a, b, c; }")
+          (st "svf" "I" [[".f" "f"] [".v[0]" "f"]] "{ float f; vf1 v; }")
+          (st "svh" "M" (arr ".a" 4 "i" + [[".f" "f"]]) "{ vi4 a; float f; }")]
    byname {}
    _ (each kinds (x \ pin byname (x 'nm) x))
 
@@ -220,7 +232,7 @@
        _ (w32 ? (pin wid "l" 8, pin wid "ul" 8) 0)
        ex (map (l \ split " " l) (filter (l \ !(l 0 = 35)) (lines (slurpf (a 2)))))
        (exp w) (map (l \ l 1) (filter (l \ <l = w) ex))
-       refuse (exp "varefuse") differ (catmap exp ["pass" "wrong" "split"])
+       refuse (exp "varefuse" + exp "vanoctl") differ (catmap exp ["pass" "wrong" "split"])
        seed (read (a 3)) n (read (a 4)) dir (a 5)
        _ (rng-set (wheel seed))
        b byname
@@ -228,8 +240,10 @@
        ; _Float16 where clang has it: not on mips nor xtensa; __bf16 nor on t16
        hk ["half" "h1" "h2" "h3" "h5" "hf" "hi" "dh"]
        yk ["bf16" "y1" "y2" "y3" "y5" "yf" "yh" "dy"]
+       ; vectors where mooncc lays clang's convention for them
+       vk ["vi4" "vf4" "vd2" "vc16" "vf2" "vi2" "vs2" "vc4" "vf1" "vl1" "vd1" "vi8" "sv4" "sv22" "svi" "sv2x" "sv3" "svf" "svh"]
        kt (filter (x \ !(w32 && elem (x 'nm) ["i128" "w1"] || elem t ["mips" "xtensa"] && elem (x 'nm) (hk + yk)
-                         || t = "t16" && elem (x 'nm) yk)) kinds)
+                         || t = "t16" && elem (x 'nm) yk || !(elem t ["x64" "a64" "rv64" "rv32"]) && elem (x 'nm) vk)) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -269,9 +283,11 @@
        _ (group dir "fix" fix) _ (group dir "va" va)
        ; ms_abi's, x64 alone: each kind at each slot and as the answer, then fixed and variadic
        (ms! s) (pin msq (s 'q) 1, s)
-       (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick plain) (times nn (_ \ pick plain) + times (1 + rand 6) (_ \ pick vok)) nn)))
-                    (: ks (times (1 + rand 10) (_ \ pick plain)) (ms! (sig (pick plain) ks #ks))))
-       _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) plain + times n msone)) 0)
+       ; no vector: clang's ms_abi lays one unlike itself, and mooncc refuses one there
+       msp (filter (x \ !(elem (x 'nm) vk)) plain) msv (filter (x \ !(elem (x 'nm) vk)) vok)
+       (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick msp) (times nn (_ \ pick msp) + times (1 + rand 6) (_ \ pick msv)) nn)))
+                    (: ks (times (1 + rand 10) (_ \ pick msp)) (ms! (sig (pick msp) ks #ks))))
+       _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) msp + times n msone)) 0)
        (hfone _) (: ks (times (1 + rand 10) (_ \ pick (rand 2 = 0 ? hks plain))) (sig (pick hks) ks #ks))
        _ (armt ? (group dir "hf" (catmap sweep hks + catmap vsweep hks + times (n // 2) hfone)) 0)
        _ (each (filter refused? vok + oddv) (x \ group dir ("vax_" + x 'nm) (vsweep x)))
@@ -280,7 +296,8 @@
        _ (each (fix + va) (s \ map2 (x \ p \ pin seen (x 'nm + " " + p) 1) (s 'ks) (placed (s 'ks))))
        (want x) (x 'cls = "" ? ["none"] (x 'cls = "M" || t = "i386") ["stack"] (#(x 'cls) = 1) ["reg" "last" "stack"] ["reg" "last" "spill" "stack"])
        short (catmap (x \ filter (w \ !(peep seen w 0)) (map (w \ x 'nm + " " + w) (want x))) plain)
-       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x)) kt)
+       ; gcc aligns a 32-byte vector to 16 on x64 (with no avx) and riscv, clang to 32: its calls are held, its layout not
+       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x)) (filter (x \ !(elem t ["x64" "rv64" "rv32"] && x 'nm = "vi8")) kt))
        _ (write (dir + "/layout.c") (prelude 0 + "const ul lay[]={" + join "," (map (l \ "(ul)(" + l 1 + ")") ls) + "};" + nl))
        _ (write (dir + "/report.h")
           ("static const char *const sigs[]={" + join ("," + nl) (map (i \ "\"" + names i + "\"") ^(peep qn 0 0)) + "};" + nl

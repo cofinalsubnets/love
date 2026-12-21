@@ -363,13 +363,18 @@
      ; was, ip the head's body. with a peer waiting, the row, whose apply counts the turn
      (dirk h n) (? (getenv "G2D0") 0 (km h @ () 0 p ((s 'pool) p @ ['k i] (o 'dir @ () 0 w (w i n)) _ 0)))
      (rowl n) (name "row\(n)")
+     ; ..and a head not known, one argument: any word but a charm is entered as the row's apply would
+     unk (!(getenv "G2U0") && !(getenv "G2D0"))
+     unkt (unk && !(getenv "G2UT0"))
+     (oddto u Lo) (: t (mk 0) [['and t u 1] ['cmp t 0] ['br 'ne Lo]])
      (out m) (: n (m % 100) b (mk 0) e (mk 0) sp (mk 0) f (mk 0) r (mk 0) q (mk 0) j (mk 0)
        ([['label (outl m)]] + (late ? [['la e 'entry0] ['st S 0 e]] [['ld e S 0]]) + [['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]]
-        + (m < 100 ? ([['label (rowl n)]] + (rowat n 0 @ [ip fi] (fi + [['add sp S (0 - W * (n + 3))]] + leave ip sp)))
-            (peer r q (rowl n) + [['ld f S (-3 * W)]]
+        + (m < 100 && !(unk && n = 1) ? ()
+            (peer r q (rowl n) + [['ld f S (-3 * W)]] + (m < 100 ? (oddto f (rowl n)) ())
              + (rowat n (n = 1 ? 1 2) @ [rp fi] (fi + [['st S (-3 * W) rp]]))
              + [['add sp S (0 - W * (n + 3))]]
-             + (n = 1 ? (leave f sp) ([['add j f (2 * W)]] + leave j sp))))))
+             + (n = 1 ? (leave f sp) ([['add j f (2 * W)]] + leave j sp))))
+        + (m < 100 ? ([['label (rowl n)]] + (: sq (mk 0) (rowat n 0 @ [ip fi] (fi + [['add sq S (0 - W * (n + 3))]] + leave ip sq)))) ())))
      ; out by stub n, back at the answer in d
      ; ..by way of the slots ds, filled first with the frame's own cell, as good a word as any a
      ; collection may meet: the last slots of the frame by the run of stores before stub n, entered at the
@@ -391,8 +396,8 @@
      ; frame's own closure, by the cell the collector keeps in the frame, with no peer on the ring
      ; and none parked, the words move up into the arguments' own slots and the body runs again.
      ; else the row, whose apply counts the turn and yields
-     ; no peer: the run ring alone and no one parked, g's words 3 and 4 (love.h asserts both)
-     (peer r q Lo) [['ld r G (3 * W)] ['ld q r 0] ['cmp q r] ['br 'ne Lo] ['ld r G (4 * W)] ['cmp r 0] ['br 'ne Lo]]
+     ; no peer: GfAsk clear, bit 0 of the 64-bit flags 8 bytes before reach, its low word on every target (love.h asserts it)
+     (peer r q Lo) [['ld r G (ro - 8)] ['and r r 1] ['cmp r 0] ['br 'ne Lo]]
      (again n) (: f (mk 0) c (mk 0) r (mk 0) q (mk 0) t (mk 0) Lo (new 0)
        ([['ld f S (W * (F + a - 1))] ['ld c S W]] + (n = 1 ? () [['add f f (2 * W)]]) + [['cmp f c] ['br 'ne Lo]
           ] + peer r q Lo
@@ -412,14 +417,15 @@
      ; ..and a head known a closure of n when laid, no peer waiting: each argument stored in the
      ; slot the row's apply would move it to, the frame dropped, out into the head's body
      (dirt h n) (? (getenv "G2T0") 0 (dirk h n))
-     (dirway h dw dh n) (: r (mk 0) q (mk 0) j (mk 0) Lo (new 0)
+     ; ..the head read first, and tested when it is not known
+     (dirway h dw dh n kn) (: r (mk 0) q (mk 0) j (mk 0) Lo (new 0)
+       uh (use h)
        hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
        pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
        (src v) (hm v @ () (use v) x [x ()])
        lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
-       uh (use h)
        go (rise (F + a - n) @ [sp fs] (fs + (n = 1 ? (leave <uh sp) ([['add j <uh (2 * W)]] + leave j sp))))
-       (peer r q Lo + pre + lay + <>uh + go + [['label Lo]]))
+       (peer r q Lo + <>uh + (kn ? () (oddto <uh Lo)) + pre + lay + go + [['label Lo]]))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -469,7 +475,8 @@
          _ (sf = () ? 0 (fresh 0))
          tw (filter (w \ pm (w 1) != <w) (map (z \ [(a - n + <z) >z]) (zip ^n ys)))
          th (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs tw ()))
-         dr (dirt h n && #th < 4 ? (dirway h tw th n) ())
+         kn (dirt h n)
+         dr (? (kn && #th < 4) (dirway h tw th n 1) (unkt && n = 1 && #th < 3) (dirway h tw th n 0) ())
          _ (dr = () ? 0 (fresh 0))
          hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
