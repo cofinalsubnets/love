@@ -289,7 +289,7 @@ case $tgt in
       220-gnulibshapes 253-case-range 265-atomics
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin 465-cxstatic"
+      412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin 469-cxstatic"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
