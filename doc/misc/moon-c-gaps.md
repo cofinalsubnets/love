@@ -124,6 +124,13 @@ Everything here compiles clean and hands back a value gcc does not.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.
+- **an enum type has no identity of its own**: past parse it is the integer type that holds it,
+  so `__builtin_types_compatible_p` calls two enum types compatible (gcc: 0), and `int f(enum a);
+  int f(enum b);` is not refused as conflicting.
+
+gcc's own readings, where clang answers as moon does: a bit-field wider than int computes in its
+own width (`unsigned long long b:40`, so `x.b << 32` wraps at 40 bits); gcc's builtin `llabs`
+stands over a program's own definition of it.
 
 ---
 
@@ -227,6 +234,22 @@ Attributes, by `gnuattrs` in cpp.l:
 - **`__has_attribute`** answers 1 for what is carried or skipped exactly (constructor, ms_abi,
   pure, stdcall, ...) and 0 for the refused and the unknown.
 
+gcc's library builtins (builtins.def, gcc 14) are carried: a `__builtin_X` that gcc may expand
+calls X, declared as gcc has it where nothing else declares it, so one whose function moonlibc
+lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying ones lay no call:
+`isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
+`__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
+
+gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
+`clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
+answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
+comparisons, the infinities, the rounding conversions (`iceil`, `lfloor`..), `powi` (through
+`pow`, which rounds once where gcc's repeated product may not), `cexpi`,
+`expect_with_probability`, `speculation_safe_value`, `bswap128` and `FUNCTION`. Refused by
+name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_padding`,
+`setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
+`dwarf_cfa`, `unwind_init`..).
+
 Owed, each refusing loudly today:
 
 | construct | message |
@@ -285,10 +308,14 @@ refusals only, each with a cause; `roster_wrong` stays in the gate, empty, so a 
 stays loud. The current counts are not re-verified here: re-read the roster when the corpus is
 in hand, since a rostered line goes stale in silence.
 
-The rest are recommendations:
+**gcc.c-torture/execute** (gcc-14.2.0, 1656 files at its top level) is being wired. Its first
+x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's library builtins,
+`__builtin_abort` and its kin, not yet forwarded to their libc names; 33 vector types; 23 nested
+functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
+readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
+enum row.
 
-- **gcc.c-torture/execute** — ~1500 self-checking files; the de facto bar, in the gcc source
-  tarball, not installed here.
+The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.
 - the commercial suites (Plum Hall, Perennial ACVS, SuperTest) are not obtainable.
 

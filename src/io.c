@@ -1400,6 +1400,10 @@ static union u *find_runnable(struct g *g, union u *head, uintptr_t now, int me_
        || ready(wf, wev((int) getcharm(n[5].x)))) return n; }
  return NULL; }
 
+// a peer on the run ring could run now (inle's pump weighs its processes' turns by it)
+bool love_peer_ready(struct g *g) {
+ return g->tasks->m != g->tasks && find_runnable(g, g->tasks, love_tick(), 1); }
+
 // deadline come, port holding bytes, or fd ready; with ask clear, only syscall-free terms.
 // buf asks the port's run; *owe marks a run left unasked that a later walk must ask
 static love_inline int parked_ready(struct g *g, union u *n, uintptr_t now,
