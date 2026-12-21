@@ -50,7 +50,7 @@ What stands between here and freestanding C11:
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses: `_Generic: no association takes long double` |
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
-| complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
+| complex arithmetic in a static initializer, past finite parts | `+ - * /` fold as the run time computes them, bit for bit. Over a part not finite, by a zero divisor, to an overflow, or in x87's or binary128's long double: `cannot lay the initializer of 'z'`. A plain `CMPLX(INFINITY, NAN)` lays |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -94,7 +94,7 @@ defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX_
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.
 
-Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
+Absent: the `__FLT16/32/64/128*` families, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
 
 ---

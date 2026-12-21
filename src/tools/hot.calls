@@ -587,6 +587,7 @@ imgpad:1 10
 imm?:1 13
 imm?:2+6 15
 imszof:1+4 10
+imszof:1+9 10
 in?:6 17
 inP:1 13
 iname:1 11

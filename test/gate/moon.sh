@@ -1704,6 +1704,39 @@ cok x64 '#include <complex.h>\n#include <math.h>\nstatic double _Complex z = CMP
 cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' "CMPLXL where long double is double"
 cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
 cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
+# complex arithmetic in a static initializer folds as the run time computes it, bit for bit:
+# float steps in singles, cdiv.c's division with its scaling. a part not finite, a zero divisor,
+# or x87's long double refuse
+cat > "$ho/.cxs.c" <<'EOF'
+#include <string.h>
+#define K(n, e) static double _Complex s##n = e; static double _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+#define KF(n, e) static float _Complex s##n = e; static float _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+K(0, (0.1 + 0.2i) * (0.3 + 0.7i))
+K(1, (1.0 + 2.0i) / (3.0 + 7.0i))
+K(2, (7.0 + 3.0i) / (2.0 + 0.1i))
+K(3, (1e300 + 1e300i) / (1e308 + 1e307i))
+K(4, (1e-310 + 3e-310i) / (3e-310 + 1e-300i))
+K(5, (0.1 + 0.3i) / 0.7)
+K(6, -(0.1 + 0.2i) * 3.3)
+KF(7, __builtin_complex(1.1f, 2.3f) * __builtin_complex(0.7f, 1.9f))
+KF(8, __builtin_complex(1.1f, 2.3f) / __builtin_complex(0.7f, 1.9f))
+KF(9, __builtin_complex(1.1f, 2.3f) / 0.7f)
+KF(10, __builtin_complex(1.1f, 2.3f) + 0.7)
+K(11, (1e-320 + 1e-320i) / (1e-321 + 2e-321i))
+int main(void)
+{
+  volatile double _Complex v = 0;
+  int r = 0;
+#define C(n) { __typeof__(s##n) x = r##n(&v); r |= (memcmp(&x, &s##n, sizeof x) != 0) << n; }
+  C(0) C(1) C(2) C(3) C(4) C(5) C(6) C(7) C(8) C(9) C(10) C(11)
+  return r;
+}
+EOF
+moonrun -o "$ho/.cxs" "$ho/.cxs.c" > /dev/null 2>&1 && "$ho/.cxs" || fail "a static complex folded otherwise than the run time computes it"
+cwhy x64 'double _Complex z = __builtin_complex(__builtin_inf(), 1.0) * 2.0i;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / (0.0 * 1.0i);\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / 0.0;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'long double _Complex z = (1.0L + 2.0Li) * 2.0;\n' "cannot lay the initializer of 'z'"
 cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
 # a musttail is clang's: a call into the caller's prototype, nothing variadic, on every framing
 mtd='typedef struct g *vt(struct g *restrict, long *restrict);\nvt h;\n'
