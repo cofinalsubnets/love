@@ -477,6 +477,7 @@
                  + (dia = 'moon && '("__moon__=1"))       ; the dialect's own macro: extensions on
                  + booldefs dia
                  + gnudefs
+                 + (0 < bimax tgt ? ["__BITINT_MAXWIDTH__=\(bimax tgt)"] ())   ; C23's widest _BitInt, parse's
                  +
                  (elem tgt '(x64 a64 rv64 wasm) ? '("__SIZEOF_INT128__=16") ())))      ; the wide pair (gen's d128 lane), as gcc's
    ; a define's name and body, a bare name's body 1

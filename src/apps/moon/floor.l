@@ -1,5 +1,5 @@
 ; src/apps/moon/floor.l -- the C type floor: laws neither syntax nor codegen, read by parse and gen.
-; pure over the type vocabulary ('int .. | ('ptr t) | ('arr t n) | ('struct tag) | ('bitfield ty off w [n]));
+; pure over the type vocabulary ('int .. | ('ptr t) | ('arr t n) | ('struct tag) | ('bitfield ty off w [n]) | ('bint n s));
 ; the word and the struct-tag table are parameters. never name a token, parse state, register or target.
 (module 'moon
 (:
@@ -12,6 +12,7 @@
    (ptrjoin a b) (fn? <>b && fnold? <>a ? b a)
    (stru? ('struct . _)) 1
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
+   (bint? ('bint . _)) 1                 ; (bint n 's|'u): C23's _BitInt(n), held in its container
    (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float" "__cplx_ldouble"))   ; a seeded complex
    (vecty? ty) (stru? ty && (<>ty @ ("__vec_" + r) 1 _ ()))   ; a seeded vector, parse's pvec
 
@@ -37,6 +38,13 @@
    (tmld tm) (tm 5)
    ; a type as the code lays it: a long double its model's type, every other type itself
    (tlay tm ty) (ty = 'ldouble ? tmld tm ty)
+   ; the standard integer type a _BitInt lays in: the narrowest that holds its bits
+   (bicont tm ty) (: n (ty 1) u (ty 2 = 'u)
+                     (? (n <= 8) (u ? 'uchar 'schar)
+                        (n <= 16) (u ? 'ushort 'short)
+                        (n <= 8 * tmint tm) (u ? 'uint 'int)
+                        (n <= 8 * tmlong tm) (u ? 'ulong 'long)
+                        (u ? 'ullong 'llong)))
 
    (tmsz tm) (tmptr tm = tmint tm ? 'uint 'ulong)   ; size_t; ptrdiff_t is its signed twin
    (tmwll? tm) (tmlong tm < tmll tm)                ; a long long is wider than a long
@@ -48,6 +56,7 @@
        (arr? ty) (<>>ty * tysz tm stag <>ty)
        (stru? ty) <>(stag <>ty)
        (bitf? ty) (two? (drop 4 ty) ? (ty 4) (tysz tm stag <>ty))   ; the unit's size: a packed one's own, else its declared type's
+       (bint? ty) (tysz tm stag (bicont tm ty))
        (ty @ ('char || 'schar || 'cchar || 'uchar || 'bool || 'void) 1   ; void is gcc's: void * steps by bytes
              ('short || 'ushort) 2
              'float 4
@@ -73,7 +82,7 @@
 
    ; -- integer promotions (C11 6.3.1.1) and usual arithmetic conversions (6.3.1.8).
    ; on ilp32 long meets uint at ulong, on LP64 at long.
-   (parith? ty) (bitf? ty ? 1
+   (parith? ty) (bitf? ty || bint? ty ? 1
                    (elem ty '(bool char schar cchar uchar short ushort int uint long ulong
                                  llong ullong i128 u128 half bf16 float double ldouble f128 f80 f64)))
    (trank ty) (ty @ ('i128 || 'u128) 4 ('llong || 'ullong) 3 ('long || 'ulong) 2 1)
@@ -95,13 +104,26 @@
        (ta = 'half || tb = 'half) 'half
        (ta = 'bf16 || tb = 'bf16) 'bf16
      (: a (pprom tm ta) b (pprom tm tb)
-      (a = b ? a
+      (? (a = b) a
+       (bint? a || bint? b) (biuac tm a b)
        (: ua (tusg? a) ub (tusg? b)
         (ua && ub || !ua && !ub ? (trank a < trank b ? b a)   ; same signedness: higher rank
          (: u (ua ? a b) s (ua ? b a)     ; one of each: the unsigned one, the signed one
             (? (trank s <= trank u) u     ; unsigned rank >= signed: unsigned wins
                (tw tm u < tw tm s) s    ; signed strictly wider: it represents all of u
                (tusg s))))))))            ; same width: the signed one's unsigned twin
+   ; ..with a _BitInt (C23 6.3.1.1): rank by width, a standard type above a _BitInt as wide; no
+   ; promotion, so the unsigned side keeps its own width
+   (biw tm ty) (bint? ty ? (ty 1) (8 * tysz tm {} ty))
+   (birk tm ty) (2 * biw tm ty + (bint? ty ? 0 1))
+   (biu? ty) ((bint? ty ? (ty 2 = 'u) (tusg? ty)) ? 1 0)
+   (biuac tm a b)
+    (? (biu? a = biu? b) (birk tm a < birk tm b ? b a)
+       (: u (biu? a ? a b) s (biu? a ? b a)
+          (? (birk tm s <= birk tm u) u
+             (biw tm s - 1 >= biw tm u) s
+             (bint? s) ['bint (s 1) 'u]
+             (tusg s))))
    (tdecay ty) (arr? ty ? ['ptr <>ty] ty)
    ; a long double, or a struct or array holding one
    (ldin? stag ty) (? (ty = 'ldouble) 1 (stru? ty) (any (f \ ldin? stag (f 2)) <(stag <>ty)) (arr? ty) (ldin? stag <>ty) 0))

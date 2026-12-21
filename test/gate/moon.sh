@@ -366,6 +366,17 @@ for t in i386 mips t32a; do
   printf 'typedef int vi __attribute__((vector_size(16)));\nvi a, c;\nvoid f(void) { c = a * 3 + c; }\n' > "$ho/.vrm.c"
   moonrun -t $t -c "$ho/.vrm.c" -o "$ho/.vrm.o" || fail "mooncc -t $t: a vector computed in memory"
 done
+# a _BitInt refuses what clang does, by its words, and past the widest this compiler lays
+brf() { printf '%s\n' "$2" > "$ho/.brf.c"
+  moonrun ${3:+-t $3} -c "$ho/.brf.c" -o "$ho/.brf.o" 2> "$ho/.brf.log" && fail "a _BitInt's $2 compiled"
+  grep -q "$1" "$ho/.brf.log" || fail "a _BitInt's $2 refused without '$1'"; }
+brf 'signed _BitInt must have a bit size of at least 2' '_BitInt(1) a;'
+brf 'unsigned _BitInt must have a bit size of at least 1' 'unsigned _BitInt(0) a;'
+brf '_BitInt with another type specifier' 'long _BitInt(8) a;'
+brf 'wants a constant width' 'int n; _BitInt(n) a;'
+brf 'greater than 64 not supported' '_BitInt(65) a;'
+brf '_BitInt is not supported on avr' '_BitInt(8) a;' avr
+brf '_BitInt is not supported on xtensa' '_BitInt(8) a;' xtensa
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"

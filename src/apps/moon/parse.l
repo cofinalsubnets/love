@@ -76,9 +76,10 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16 _BitInt)
    (canon ps specs)
-    (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
+    (? (any (s \ two? s || s = 'bitbad) specs) (pbint ps specs)
+       (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
            (elem 'long specs && pldw? ps) (pcxl ps)
            '(struct "__cplx_double"))
@@ -938,6 +939,27 @@
                     (pasn ps >ts @ er
                        (atom? er ? ()
                           (cfold (ptm ps) <er @ cv (charm? cv ? [cv <>er])))))
+   ; _BitInt's "( const-expr )", ts after the keyword -> (width rest) | ()
+   (pbitw ps ts) (want ts "(" @ r1
+                    (atom? r1 ? ()
+                       (thenw (pasn ps r1) ")" @ er
+                          (atom? er ? ()
+                             (cfold (ptm ps) <er @ cv (charm? cv ? [cv <>er]))))))
+   ; the widest _BitInt a target lays, clang's; 0 where clang has none
+   (bimax tgt) (? (elem tgt '(avr xtensa)) 0 64)
+   ; a run with _BitInt(n): ('bint n 's|'u), its one other specifier signed or unsigned
+   (pbint ps specs)
+    (: w (foldl (\ a s (two? s ? <>s a)) () specs)
+       u (elem 'unsigned specs)
+       mx (bimax (ps 'tgt))
+       _ (pin ps 'biany 1)
+       (? (w = ()) (clblame "_BitInt wants a constant width in parentheses")
+          (any (s \ !(two? s) && !(elem s '(signed unsigned))) specs) (clblame "_BitInt with another type specifier")
+          (mx = 0) (clblame "_BitInt is not supported on \(ps 'tgt)")
+          (u && w < 1) (clblame "unsigned _BitInt must have a bit size of at least 1")
+          (!u && w < 2) (clblame "signed _BitInt must have a bit size of at least 2")
+          (w > mx) (clblame "_BitInt of bit sizes greater than \(mx) not supported on \(ps 'tgt)")
+          ['bint w (u ? 'u 's)]))
    ; the extensions ride the `moon` dialect, the default; `-std=c` fences them
    (moon? ps) (peep ps 'dia 'moon = 'moon)
    ; a label: an identifier then `:`
@@ -1140,7 +1162,8 @@
        (<ts @ t
           (? (tkk t = 'kw && elem (tkv t) tyspec)         ; a run of type specifiers -> one canonical type
               (: (grab l acc m) (two? l && tkk <l = 'kw && elem (tkv <l) tyspec ?
-                                   (grab >l (tkv <l . acc) m)
+                                   (tkv <l = '_BitInt ? (pbitw ps >l @ bw (two? bw ? (grab <>bw (['bitint <bw] . acc) m) [(rev ('bitbad . acc)) >l m]))
+                                      (grab >l (tkv <l . acc) m))
                                    ; a qualifier inside the run (`unsigned const char`) is its mask
                                    (pquals l @ l2
                                       (two? l2 && tkk <l2 = 'kw && elem (tkv <l2) tyspec ?
@@ -1453,7 +1476,16 @@
            (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) (cxadd op (cxwrap w l) r w)))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
           (cl && cr) (cxadd op l r (cxuac ps (qbare tl) (qbare tr)))
+          ((bint? tl || bint? tr) && parith? tl && parith? tr) (pbibin ps op l r tl tr)
           ['bin op l r]))
+   ; an op on a _BitInt: both sides in the usual type, a shift's left alone in its own, and the
+   ; answer brought back to its width where + - * << can leave it outside
+   (pbibin ps op l r tl tr)
+    (: sh (elem op '(shl shr))
+       ty (sh ? tl (puac (ptm ps) tl tr))
+       (cv e t) (t = ty ? e ['cast ty e])
+       e ['bin op (cv l tl) (sh ? r (cv r tr))]
+       (bint? ty && elem op '(+ - * shl) ? ['cast ty e] e))
 
    ; an integer literal in C11 6.4.4.1's type, bare where numt gives it that one
    (plit tm t)
@@ -1471,6 +1503,13 @@
                (as (? (!ll || fits (tmlong tm)) 'long
                       (!dec && ufits (tmlong tm)) 'ulong
                       'llong)))))
+   ; C23's 5wb: a _BitInt of the fewest bits that hold the value, a sign bit among them; 5uwb
+   ; an unsigned one
+   (pwblit ps t)
+    (: v (tkv t) u (tkk t = 'uwbnum)
+       (bl x k) (x = 0 ? k (bl (x >> 1) (k + 1)))
+       n (u ? (max 1 (bl v 0)) (max 2 (bl v 0 + 1)))
+       (pbint ps [(u ? 'unsigned 'signed) ['bitint n]] @ ty (ty ? ['cast ty ['num v]])))
    ; a wide literal's element: u char16_t, U char32_t, L wchar_t (int, uint on arm, ushort under
    ; -fshort-wchar)
    (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) (ps 'tgt = 'avr ? 'ulong 'uint) (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
@@ -1487,6 +1526,7 @@
               [['num (tkv t - 256)] >ts]
              (pwch ps t) [(pwch ps t) >ts]
              (elem (tkk t) '(num unum ulnum ullnum llnum lnum)) [(plit (ptm ps) t) >ts]
+             (elem (tkk t) '(wbnum uwbnum)) [(pwblit ps t) >ts]
              (tkk t = 'flo) [['flo (pflo ps (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
@@ -1750,13 +1790,26 @@
    (tuok? ps lay) (: w (psword ps)
                      (<>lay = w && all (f \ (f 2 @ t (ptr? t || elem t '(long ulong int uint))) && tsz ps (f 2) = w) <lay))
    (tuargs ps e as)
-    (: sg (e @ ('var nm) (peep (ps 'sigs) nm ()) ())
+    (: sg (pcsig ps e)
        (wrap a pt) (pt @ (('struct tag) && peep (ps 'tunion) tag ())
                       (ptype ps a @ at (stru? at ? a
                          ['clit pt ['init [['cast (<<(peep (ps 'stag) tag ()) 2) a]]]]))
+                      (pt && bint? pt) (ptype ps a = pt ? a ['cast pt a])   ; a _BitInt parameter takes its width
                       a)
        (go l ps9) (? (atom? l) () (atom? ps9) l (wrap <l <ps9 . go >l >ps9))
        (two? sg ? (go as (sg 1)) as))
+   ; a call's prototype, (ret params flag): a named function's sig, else its callee's type
+   (pcsig ps e)
+    (e @ ('var nm) (peep (ps 'sigs) nm () @ sg (two? sg ? sg (pcsigt ps e))) (pcsigt ps e))
+   (pcsigt ps e) (ptype ps e @ t (? (fn? t) >t (ptr? t && fn? <>t) ><>t ()))
+   ; a call: its arguments as tuargs lays them; a loose _BitInt answer brought to its width
+   (pcall ps e as)
+    (: c (bicall ps e (tuargs ps e as)) sg (pcsig ps e)
+       (two? sg && biloose? ps <sg ? ['cast <sg c] c))
+   ; a _BitInt clang passes and answers with the bits above n unset: a64's, mips', and one past
+   ; 32 bits on i386 and arm
+   (biloose? ps t)
+    (bint? t && (elem (ps 'tgt) '(a64 mips) || t 1 > 32 && (aa32? ps || elem (ps 'tgt) '(i386 i386m16))))
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
@@ -1912,7 +1965,7 @@
     (: (more e ts2)
               (? (peekp ts2 "(")                     ; the head is any postfix expr
                   (pargs ps >ts2 () @ ra
-                     (two? ra ? (more (bicall ps e (tuargs ps e <ra)) <>ra) [() ()]))
+                     (two? ra ? (more (pcall ps e <ra) <>ra) [() ()]))
                  (peekp ts2 "[")
                   (thenw (pexpr ps >ts2) "]" @ ri
                      (two? ri ? (more ['deref ['bin '+ e <ri]] <>ri) [() ()]))
@@ -2160,15 +2213,15 @@
           (0 < v && v < 2 ** (8 * tmint tm)) ['cast 'uint ['num v]]
           (!(tmwll? tm)) ['num v]
           ['cast (sfits v (tmlong tm) ? 'long 'llong) ['num v]]))
-   (ity? ty) (elem ty '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
-   (tbits tm ty) (ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
-                        ('long || 'ulong) (8 * tmlong tm) ('i128 || 'u128) 128 (8 * tmll tm))
+   (ity? ty) (bint? ty || elem ty '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
+   (tbits tm ty) (bint? ty ? (ty 1) (ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
+                        ('long || 'ulong) (8 * tmlong tm) ('i128 || 'u128) 128 (8 * tmll tm)))
    ; v as a value of ty (C11 6.3.1.3): an unsigned type is v modulo its width, a signed one
    ; that residue re-signed, _Bool a compare with 0
    (wrapt tm ty v)
     (ty = 'bool ? (v = 0 ? 0 1)
        (: n (tbits tm ty) m (v & ((2 ** n) - 1))
-          (tusg? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
+          (biu? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
    ; a bit builtin's name -> (op operand-type) | ()
    (bltab tm nm)
     (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" ['bswap (tmint tm = 2 ? 'ulong 'uint)]
@@ -3665,7 +3718,7 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 (ldlay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         [1 (ldlay ps (bilay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)])) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
                             (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
@@ -3687,6 +3740,45 @@
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
           _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
           (lay prog)))
+   ; the seam for _BitInt, the same: past parse one is its container, and a cast to one is the
+   ; container's value brought to its width. a return, an initializer and an a64 parameter on
+   ; entry (clang's caller leaves its bits above n) take the width of their type
+   (bilay ps prog)
+    (? !(ps 'biany) prog
+       (: tm (ptm ps) cx {}
+          (bini t i) (i @ ('init (x)) ['init [['cast t x]]] ['cast t i])
+          (drow r) (r @ (v . (t && bint? t) . (i && two? i) . more) ([v t (bini t i)] + more) r)
+          (entry p) (two? p && biloose? ps (p 1) ? [['expr ['asn ['var <p] ['cast (p 1) ['var <p]]]]] ())
+          (lay x) (? (bint? x) (bicont tm x)
+                     (two? x)
+                      (x @ ['cast (t && bint? t) e] (binorm tm t (lay e))
+                           ['fn nm prms body]
+                            (: sg (peep (ps 'sigs) nm ()) rt (two? sg ? <sg 'int)
+                               _ (pin cx 'rt rt)
+                               ent (catmap entry prms)
+                               b2 (two? ent && two? body && <body = 'blk ? ['blk (ent + body 1)] body)
+                               ['fn nm (lay prms) (lay b2)])
+                           ; a slot holds an int at least, which a big-endian narrow read misses
+                           ['vaarg ap (t && bint? t)]
+                            (: c (bicont tm t) w (tysz tm {} c < tmint tm ? (biu? t ? 'uint 'int) c)
+                               (binorm tm t ['vaarg (lay ap) w]))
+                           ['ret (e && two? e)] (bint? (cx 'rt) ? ['ret (lay ['cast (cx 'rt) e])] ['ret (lay e)])
+                           [(k && elem k '(decl gdecl)) rows] [k (map (r \ lay (drow r)) rows)]
+                           _ (lay <x . lay >x))
+                     x)
+          p2 (lay prog)
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          p2))
+   (binorm tm t e)
+    (: c (bicont tm t) n (t 1) u (t 2 = 'u)
+       wc (8 * tysz tm {} c)
+       ; the shift's type, an int at the least as C promotes
+       st (8 * tmint tm < wc ? c (u ? 'uint 'int))
+       k (8 * tysz tm {} st - n)
+       (? (n = wc) ['cast c e]
+          u ['cast c ['bin '& ['cast st e] ['cast st ['num (2 ** n - 1)]]]]
+          ; the left shift unsigned, where a signed one's overflow is undefined
+          ['cast c ['bin 'shr ['cast st ['bin 'shl ['cast (tusg st) e] ['num k]]] ['num k]]]))
    ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, its params read from
    ; the ms caller's slots, one array (msarg) the trampoline NAME (msasm) lays, keeping what ms keeps.
    ; an aggregate answers by the pointer msret takes, a large one's in slot 0
