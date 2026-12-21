@@ -174,7 +174,7 @@
        kws '(auto break case char const continue default do double else enum
              extern float for goto if inline int long register restrict return
              short signed sizeof static struct switch typedef union unsigned
-             void volatile while _Bool _Complex __int128 _Float16 __bf16)
+             void volatile while _Bool _Complex __int128 _Float16 __bf16 _BitInt)
        p3 '("<<=" ">>=" "...")
        p2 '("==" "!=" "<=" ">=" "&&" "||" "<<" ">>" "+=" "-=" "*=" "/=" "%="
             "&=" "|=" "^=" "->" "++" "--" "##")
@@ -208,7 +208,10 @@
        (hexd? c) (ctbl c & 32)
        (hexv c) (? (dig? c) (c - 48) (97 <= c <= 102) (c - 87) (c - 55))         ; a=10 A=10
        (suf? c) (ctbl c & 64)
-       (skipsuf j) (j < n && suf? (src j) ? (skipsuf (j + 1)) j)                      ; eat an int-literal suffix run
+       (skipsuf j) (? (j < n && suf? (src j)) (skipsuf (j + 1))                      ; eat an int-literal suffix run,
+                      (wb? j) (skipsuf (j + 2)) j)                                 ; C23's wb or WB among it
+       (wb? j) (j + 1 < n && (src j = 119 && src (j + 1) = 98 || src j = 87 && src (j + 1) = 66))
+       (haswb? i j) (: (go k) (? (j - 1 <= k) () (wb? k) 1 (go (k + 1))) (go i))
        ; a literal prefix L, u, U or u8 before ' or " -> its length (1|2), else 0
        (wpfx i) (src i @ c
                    (!(c = 76 || c = 117 || c = 85) ? 0
@@ -225,7 +228,8 @@
        ; an integer literal's kind: C11 6.4.4.1's ladder, where non-decimals take the
        ; unsigned rungs and a decimal past long takes ulong (gcc's reading). dec: decimal
        (ukind i j v dec)
-        (? !(hasu? i j)
+        (? (haswb? i j) (hasu? i j ? 'uwbnum 'wbnum)      ; a _BitInt as wide as its value wants
+           !(hasu? i j)
             (? (hasll? i j) 'llnum
                (!dec && !(hasl? i j) && 2147483648 <= v <= 4294967295) 'unum
                (9223372036854775808 <= v <= 18446744073709551615) 'ulnum
@@ -310,7 +314,7 @@
        (digend j) (j < n && dig? (src j) ? (digend (j + 1)) j)
        ; does the last token, a number, end flush at i?
        (numat? i acc) (0 < i && !(ws? (src (i - 1))) && two? acc &&
-                       elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo ppnum) &&
+                       elem <(<acc) '(num unum lnum ulnum llnum ullnum wbnum uwbnum flo flof flol iflo ppnum) &&
                        4 < #(<acc) && string? ((<acc) 4) && 0 < #((<acc) 4) &&
                        ((<acc) 4 @ sp (#sp <= i && snip src (i - #sp) i = sp)))
        ; is the line being lexed a directive (its first token `#`)? there a `#` is # or ##
@@ -388,7 +392,7 @@
        (idback? t i j acc)
         (? ((t = "L" || t = "u" || t = "U" || t = "u8") && j < n && (src j = 34 || src j = 39)) 1
            (ucn? j) 1
-           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum flo flof flol iflo)))
+           (0 < i && !(ws? (src (i - 1))) && two? acc && elem <(<acc) '(num unum lnum ulnum llnum ullnum wbnum uwbnum flo flof flol iflo)))
        (idtok t line)
         (: s (intern t) k (t 0 = 95 ? (peep kwal s s) s)
            (kwt k ? ['kw k line] ['id (t = "__attribute" ? "__attribute__" t) line]))

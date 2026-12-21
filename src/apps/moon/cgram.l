@@ -12,14 +12,17 @@
    (cx-bad ps) (cx-no ps () ())
    (cx-bin ps t l r) (cx-op ps (cx-ops (tkv t)) l r)
    (cx-op ps op l r) (vecty? (ptype ps l) || vecty? (ptype ps r) ? (cx-vbin ps op l r) (mkbin ps op l r))
-   (cx-asn ps t lv r)
-    (: op <>(assoc (tkv t) asnops)
-       greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
+   (cx-asn ps t lv r) (cx-asnop ps <>(assoc (tkv t) asnops) lv r)
+   (cx-asnop ps op lv r)
+    (: greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
+       lt (ptype ps lv)
+       ; a _BitInt takes the value at its own width
+       (bi x) (bint? lt && ptype ps x != lt ? ['cast lt x] x)
        (? greg (cx-no ps "a write to a global register variable" ())
-          !op ['asn lv r]
-          (calm? lv) (cx-op ps op lv r @ 0 0 x ['asn lv x])
-          (vecty? (ptype ps lv))                      ; a vector's lvalue is read once, through its address
-           (cx-vside ps ['addr lv] @ [p ds] (cx-op ps op ['deref p] r @ 0 0 x ['sexpr ds ['asn ['deref p] x] (ptype ps lv)]))
+          !op ['asn lv (bi r)]
+          (calm? lv) (cx-op ps op lv r @ 0 0 x ['asn lv (bi x)])
+          (vecty? lt || bint? lt)                     ; a vector's or a _BitInt's lvalue is read once, through its address
+           (cx-vside ps ['addr lv] @ [p ds] (cx-op ps op ['deref p] r @ 0 0 x ['sexpr ds ['asn ['deref p] (bi x)] lt]))
           ['rmw op lv r]))
    ; -- gcc's and clang's vectors, parse.l's pvec a seeded struct of elements "0".., each operand
    ; read once: an impure one parks in a temporary, a statement expression's --
@@ -35,7 +38,15 @@
                         it <(filter (t \ tsz ps t = w) '(schar short int long llong))
                         (pvec ps (tsz ps ty) it))
    ; ++ and --: clang's refusal on a vector
-   (cx-step ps e x) (vecty? (ptype ps e) ? (cx-no ps "++ or -- on a vector" ()) x)
+   (cx-step ps e x)
+    (ptype ps e @ ty
+       (? (vecty? ty) (cx-no ps "++ or -- on a vector" ())
+          (bint? ty)                                  ; a _BitInt's step is += 1, wrapping at its width
+           (: post (<x = 'post)
+              d (? post (x 2) (<x = 'asn) (x 2 1 = '- ? -1 1) (x 1 = '- ? -1 1))
+              a (cx-asnop ps (d < 0 ? '- '+) e '(num 1))
+              (post ? ['cast ty ['bin (d < 0 ? '+ '-) a '(num 1)]] a))
+          x))
    (cx-vbin ps op l r)
     (: tl (ptype ps l) tr (ptype ps r) vl (vecty? tl) vr (vecty? tr)
        vt (vl ? tl tr) et (cx-vel ps vt) k (cx-vk ps vt)
@@ -50,7 +61,8 @@
              (cx-vwrap (<>sl + <>sr) ['clit rt ['init items]] rt))))
    (cx-un ps op e)
     (ptype ps e @ ty
-       (? !(vecty? ty) ['un op e]
+       (? (bint? ty && elem op '(neg bnot)) ['cast ty ['un op e]]
+          !(vecty? ty) ['un op e]
           (op = 'not) (cx-no ps "! on a vector" ())
           (op = 'bnot && elem (cx-vel ps ty) '(half bf16 float double)) (cx-no ps "~ on a float vector" ())
           (cx-vside ps e @ [x ds] (cx-vwrap ds ['clit ty ['init (map (i \ ['un op ['dot x (show i)]]) ^(cx-vk ps ty))]] ty))))
@@ -88,7 +100,7 @@
           (ity? ty || elem ty '(float double ldouble)) (k = "re" ? e ['comma e ['cast ty ['num 0]]])
           (cx-no ps "__\(k = "re" ? "real" "imag")__ of a type with no parts" ())))
    (cx-pos ps e) (ptype ps e @ ty (ty && pprom (ptm ps) ty != ty ? ['cast (pprom (ptm ps) ty) e] e))
-   (cx-call ps e as) (bicall e (tuargs ps e as))
+   (cx-call ps e as) (pcall ps e as)
    (cx-id ps t)
     (: nm (tkv t)
        (? (elem nm '("__func__" "__FUNCTION__" "__PRETTY_FUNCTION__") && string? (ps 'fnname)) ['str (ps 'fnname)]
@@ -99,6 +111,7 @@
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
           (pwch ps t) (pwch ps t)
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
+          (elem k '(wbnum uwbnum)) (pwblit ps t)
           (k = 'flo) ['flo (pflo ps v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
           (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flq v]])
@@ -279,7 +292,7 @@
                                                         ("!=" "NE") ("&&" "ANDAND") ("||" "OROR")) @ (_ n) n "ASNOP")) 0])
                  ["&" "*" "+" "-" "~" "!" "/" "%" "<" ">" "^" "|" "<<" ">>" "<=" ">=" "==" "!=" "&&" "||"
                   "+=" "-=" "*=" "/=" "%=" "&=" "|=" "^=" "<<=" ">>="] +
-             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum flo flof flol iflo) +
+             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum wbnum uwbnum flo flof flol iflo) +
              '((str "STR" 21) (wstr "WSTR" 21) (str16 "WSTR" 21) (str32 "WSTR" 21)) +
              '((sizeof "SIZEOF" 15) (if "IF" 13) (else "ELSE" 16) (while "WHILE" 13) (do "DO" 16)
                (for "FOR" 13) (switch "SWITCH" 13) (goto "GOTO" 14) (break "BREAK" 16)

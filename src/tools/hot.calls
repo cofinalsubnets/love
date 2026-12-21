@@ -126,15 +126,17 @@ best:1 10
 best:1+1 10
 bfold:1+2 17
 bfover:1+1 10
+bint?:1 20
+bint?:1+1 12
 bit:3 15
 bit:3+1 15
 bitf?:1 16
-bitf?:1+1 12
 bk:1+1 12
 bk:6+8 10
 bk:9+3 11
 bk:9+4 11
 bk:9+5 11
+blame:1+1 10
 bltab:1 11
 bmark:1 12
 bmark:2 12
@@ -308,6 +310,7 @@ cx-pins:1+16 11
 cx-rest:1 10
 cx-val:1 14
 cxdiv:1+7 11
+cxdiv:1+9 11
 cxl?:1 14
 d128?:1 15
 d128?:1+1 15
@@ -380,6 +383,7 @@ dsz:2+7 14
 dsz:2+9 11
 dv:3+1 14
 eat:4+3 12
+edecay:1 10
 edge:1 14
 edge:1+15 14
 else:1 14
@@ -400,6 +404,7 @@ emit-mov:2 10
 emit-movw:2 10
 emit-st:2 12
 emit-stx:2+1 10
+enumnum:1+1 18
 eo-of:2+1 11
 epi3?:1 15
 eqs:1+4 14
@@ -608,7 +613,7 @@ items:2+2 13
 items:4+1 10
 itext:1 11
 itext:1+2 10
-ity?:1 11
+ity?:1 18
 ity?:1+1 18
 ity?:1+2 18
 ity?:1+3 18
@@ -928,7 +933,6 @@ merge?:1 10
 merge?:1+1 10
 merge?:1+2 10
 mk-item:1 10
-mkbin:1 11
 mkey?:1+2 12
 mobj?:1 10
 mrestore:1+1 13
@@ -1001,12 +1005,13 @@ notcolon:1 10
 notcolon:1+1 11
 npc?:1+11 11
 npc?:1+12 11
+npc?:1+13 10
 npc?:1+14 11
 npc?:1+15 11
 npc?:1+16 10
 npc?:1+17 10
 npc?:1+4 10
-npc?:1+6 10
+npc?:1+6 11
 nsl?:1+3 14
 ntrip:1 10
 num:26+4 13
@@ -1137,7 +1142,6 @@ ptop:1+6 11
 ptop:1+7 11
 ptop:1+9 11
 ptr?:1 16
-puac:1 15
 pv?:1 16
 pwch:1 11
 pwel:1+5 11
@@ -1420,8 +1424,9 @@ tp?:1 17
 tpass?:1 11
 trank:1 16
 trim:2 10
-tusg?:1 18
+tusg?:1 11
 tw?:1+1 12
+tyalign:1+1 11
 tyat?:1 11
 tyclash?:1+6 10
 u32?:1 12
@@ -1476,6 +1481,7 @@ want:4 11
 want:4+1 15
 want?:3 16
 ways:1 13
+wb?:1 13
 wd:5 15
 whole?:1 14
 wid?:1 14

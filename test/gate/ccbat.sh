@@ -376,6 +376,8 @@ case $tgt in t32a|wasm) nogcc="$nogcc $f16s" ;; t16|t32|rv32|mips|xtensa) nolibc
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 # aggregates aligned past 8 by value: avr waits on its own ABI
 case $tgt in avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
+# no _BitInt, as clang's
+case $tgt in avr|xtensa) refuse="$refuse 466-bitint" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in
