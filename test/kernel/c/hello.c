@@ -2,7 +2,8 @@
  * words, its cwd and its environment are its own, its status goes back. on x64 the kernel's
  * memory is not its own: `peek` reads the kernel's image and faults, `poke` hands it to write,
  * which refuses. `spin F` computes without a call until F turns up, so only the timer gets
- * the machine back; `cat` pours stdin to stdout, which waits on whoever writes the pipe;
+ * the machine back; `cat` pours stdin to stdout, which waits on whoever writes the pipe, and
+ * `rcat` says so first, and says each SIGCONT;
  * `fork` makes a child whose memory is a copy, a static and a heap block written there alone;
  * `cow` shares a mapping's pages with the child till one side writes: a page the child has
  * copied the parent writes in place, a page still shared it copies (the kernel's free pages
@@ -19,7 +20,9 @@
  * `jc` stops a child and lets it go, wait4 and a signalfd telling each; a group in the background
  * that reads its terminal stops, as one that sets its front does, and with the signal ignored the
  * read fails and the set goes on; `jt`, on a pty of its own, hears ^C, a new size and the master's
- * close as signals */
+ * close as signals; `jk` takes the console and hears its ^C ^\ ^Z, typed through /proc/vt/kbdin,
+ * what was typed before them gone; `orph` stops a grandchild in a group of its own, and its
+ * parent's end, orphaning the group, hangs it up and lets it go */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +36,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <sys/signalfd.h>
+#include <termios.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -48,6 +52,11 @@ static volatile int jt;
 static void on_jt(int s) {
   if (s == SIGHUP) _exit(70);
   jt |= s == SIGINT ? 1 : s == SIGWINCH ? 2 : 0; }
+static void on_rc(int s) { (void) s, write(1, "go!\n", 4); }
+static volatile int jk;
+static void on_jk(int s) { jk |= s == SIGINT ? 1 : s == SIGQUIT ? 2 : s == SIGTSTP ? 4 : 0; }
+static volatile int og;
+static void on_og(int s) { og |= s == SIGHUP ? 1 : s == SIGCONT ? 2 : 0; }
 #ifndef WCONTINUED
 #define WCONTINUED 8
 #define WIFCONTINUED(s) ((s) == 0xffff)
@@ -67,6 +76,13 @@ int main(int argc, char **argv) {
     for (volatile unsigned long i = 0;; i++)
       if (!(i & 0xffffff) && open(argv[2], O_RDONLY) >= 0) return 5;
   if (argc == 2 && !strcmp(argv[1], "cat")) {
+    for (long n; (n = read(0, d, sizeof d)) > 0;)
+      if (write(1, d, (size_t) n) != n) return 1;
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "rcat")) {
+    struct sigaction a;
+    memset(&a, 0, sizeof a), a.sa_handler = on_rc, a.sa_flags = SA_RESTART;
+    sigaction(SIGCONT, &a, NULL), write(1, "rdy!\n", 5);
     for (long n; (n = read(0, d, sizeof d)) > 0;)
       if (write(1, d, (size_t) n) != n) return 1;
     return 0; }
@@ -289,6 +305,49 @@ int main(int argc, char **argv) {
     close(f), write(1, "d", 1);
     for (;;) read(0, &y, 1);                     // till the hangup ends it
   }
+  if (argc == 2 && !strcmp(argv[1], "jk")) {
+    struct sigaction a;
+    struct termios tc;
+    char y = 0;
+    memset(&a, 0, sizeof a), a.sa_handler = on_jk;
+    sigaction(SIGINT, &a, NULL), sigaction(SIGQUIT, &a, NULL), sigaction(SIGTSTP, &a, NULL);
+    if (ioctl(0, TIOCSCTTY, 1) || tcgetpgrp(0) != getpgrp() || tcgetattr(0, &tc)) return 1;
+    tc.c_lflag |= ICANON | ISIG;
+    if (tcsetattr(0, TCSANOW, &tc)) return 2;
+    int f = open("/proc/vt/kbdin", O_WRONLY);
+    if (f < 0 || write(f, "x\003\034\032", 4) != 4) return 3;
+    close(f);
+    while (jk != 7) {}                           // the timer gives the pump its turn
+    if ((f = open("/proc/vt/kbdin", O_WRONLY)) < 0 || write(f, "y", 1) != 1) return 4;
+    close(f);
+    int got = read(0, &y, 1);
+    printf("jk: int %d quit %d tstp %d next %c\n", jk & 1, jk >> 1 & 1, jk >> 2 & 1, got == 1 ? y : '?');
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "orph")) {
+    int r[2], st = 0;
+    char m[64];
+    if (pipe(r)) return 1;
+    pid_t a = fork();
+    if (!a) {                                    // the link: its group is not the grandchild's
+      int go[2];
+      char x;
+      if (pipe(go)) _exit(1);
+      pid_t b = fork();
+      if (!b) {
+        struct sigaction s;
+        memset(&s, 0, sizeof s), s.sa_handler = on_og;
+        sigaction(SIGHUP, &s, NULL), sigaction(SIGCONT, &s, NULL);
+        setpgid(0, 0), write(go[1], "s", 1), raise(SIGSTOP);
+        int n = snprintf(m, sizeof m, "orph: hup %d cont %d\n", og & 1, og >> 1 & 1);
+        _exit(write(r[1], m, (size_t) n) == n ? 0 : 1); }
+      if (b < 0 || read(go[0], &x, 1) != 1 || waitpid(b, &st, WUNTRACED) != b) _exit(2);
+      _exit(WIFSTOPPED(st) ? 0 : 3); }
+    close(r[1]);
+    if (a < 0 || waitpid(a, &st, 0) != a || !WIFEXITED(st) || WEXITSTATUS(st)) return 2;
+    struct pollfd q = { r[0], POLLIN, 0 };
+    if (poll(&q, 1, 20000) != 1) return 3;     // no hangup came
+    ssize_t n = read(r[0], m, sizeof m);
+    return n > 0 && write(1, m, (size_t) n) == n ? 0 : 4; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
   for (int i = 1; i < argc; i++) printf(" %s", argv[i]);
