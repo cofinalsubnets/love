@@ -1146,7 +1146,9 @@
 ;   (segs p)      -> the '/'-separated components, empties dropped
 ;   (pclean l lim)-> that list cleaned, lim bounding how far '..' may climb out of it
 ;   (pprefixes p) -> the directory prefixes of p, outermost first
-;   (nest _)      -> the nest: $LOVE_NEST, else $XDG_DATA_HOME/love, else $HOME/.love,
+;   (bang t)      -> the words of a text's #! line, () when it opens with none
+;   (bangf p)     -> the same of a file, read no further than its first line or 256 bytes
+;   (nest _)     -> the nest: $LOVE_NEST, else $XDG_DATA_HOME/love, else $HOME/.love,
 ;                    /.love with no HOME. cli-line exports it, so a child reads LOVE_NEST alone.
 ;                    LOVE_NEST set and empty says no nest: /dev/null, where nothing is and
 ;                    nothing can be made, so every reader misses and every writer fails
@@ -1160,7 +1162,7 @@
 ;   (runsafe d)   -> d made for its owner alone; () or what is wrong with it
 ;   (runcheck _)  -> runsafe of that dir when it is the one in use, as a line to die with
 
-(module '(path lastslash lastdot pbase phead segs pclean pprefixes nest nonest? cachedir rundir runsafe runcheck)
+(module '(path lastslash lastdot pbase phead segs pclean pprefixes bang bangf nest nonest? cachedir rundir runsafe runcheck)
 (: (lastslash p) ((: (go j) (0 < j ? (p (j - 1) = 47 ? j (go (j - 1))) 0)) #p)
    (nest _) (: (set? v) (string? v && 0 < #v)
                (getenv "LOVE_NEST" @ e
@@ -1197,6 +1199,18 @@
                      (0 < i && p i = 47) (go (i + 1) (snip p 0 i . acc))
                      (go (i + 1) acc))
        (go 0 ()))
+   (bang t) (? (string? t && 2 < #t && t 0 = 35 && t 1 = 33)
+               (: n #t
+                  (go i) (i < n && t i != 10 ? (go (i + 1)) i)
+                  (words (snip t 2 (go 2))))
+               ())
+   (bangf p) (cite 'posix 'open p "r" @ h
+               (? (hot? h)
+                  (: (go k acc) (see h @ c (? (c < 0 || c = 10 || 255 < k) acc (go (k + 1) (acc + string c))))
+                     t (go 0 "")
+                     _ (cite 'posix 'close h)
+                     (bang t))
+                  ()))
    (segs s) ((: (go i st acc)
                 (? (i >= #s) (rev (st < i ? (snip s st i . acc) acc))
                    (s i = 47) (go (1 + i) (1 + i) (st < i ? (snip s st i . acc) acc))
