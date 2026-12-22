@@ -764,7 +764,7 @@
 ; (cells pairs.. . body), or () when nothing boxes or moves.
 ; the law: every row and the body see every row, so a read at or before its row's run is a
 ; cell's, missing until the pin. vis: the boxed let's names the read sees
-(: (boxfix-core prs body es out) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
+(: (boxfix-core prs body es out fw) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
    ; bnd: the lexical binder set, seeded with the scope's own names, so a local is never a macro head.
    ; cs holds cells (v m . v) and renames (v . m)
    (sub cs x bnd vis) (?
@@ -793,25 +793,41 @@
     (atom? >bs) (list (sub (rmc cs ns) <bs (cat ns bnd) vis))
     (: nd (dsug <bs <>bs)
        (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
-   (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
+   ; fw: a global let's names a lambda row reads before their rows, each a cell made now, its
+   ; row pinning it and defining the global off it. answers the binding list
+   (gc ns0) (: cs (map (n \ n . (glob? n ? (: v (gbval n) (cellnew (_ \ v))) (tablet 0)) . n) fw)
+     (one p) (: c (assoc <p cs)
+               (? (lambp >p) [<p (sub cs >p ns0 fw)]
+                  (two? c) ['_ (list pin <>c (list '\ <p) >p) <p (list cellread <>c (list '\ <p))]
+                  [<p >p]))
+     (catmap one prs))
+   (two? fw ? (gc (map cap prs)) (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
       (() == bx && atom? hs ? ()
        (: cs (mkcs bx out) ns0 (map cap prs)
           (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
                            (cap p . d)))
-          (cs . cellbinds cs out + map one ps . sub cs body ns0 ns0))))))
+          (cs . cellbinds cs out + map one ps . sub cs body ns0 ns0)))))))
 ; the flat-list adapters: a `:` binding list -> (the rewritten list . the cells laid), the input
 ; and () when nothing boxes. boxfix-es takes the read graph; boxfix walks for its own. ev.c
 ; calls "boxfix" off the book, so c0 compiles through it: it must exist before ev.l does.
 (: (boxfix-es fs es out) (bodyless? fs ? (fs . ())
-    (: pb (bpr fs) r (boxfix-core <pb >pb es out)
+    (: pb (bpr fs) r (boxfix-core <pb >pb es out ())
        (two? r ? ((catmap (p \ list <p >p) <>r + list >>r) . <r) (fs . ()))))
    (bodyless? l) (? (atom? l) 1 (atom? >l) 0 (bodyless? >>l))
    (bpr fs) (atom? >fs ? (0 . <fs)
                (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r))))
 ; boxlet: a let's rows boxed on their own read graph
 (: (boxlet fs b) <(boxfix-es fs (bodyless? fs ? () (breads <(bpr fs))) b))
+; gbox: a global let, its lambda rows' reads of a name before its row boxed; a global read now
+(: gbvm (mint 0)
+   (gbval k) ((: (go s) (? (atom? s) () (: v (peep <s k gbvm) (v == gbvm ? (go >s) v)))) (stack ()))
+   (gbox fs) (: prs <(bpr fs) ns (map cap prs) lams (map cap (filter (p \ lambp >p) prs)) rd (breads prs)
+     fw (foldl (a \ i \ (? (lambp >(prs i))
+                 (foldl (a \ r \ (: n <r (elem n (take i ns + lams) || elem n a ? a (a + [n])))) a >(rd i)) a))
+               () ^#prs)
+     (two? fw ? (boxfix-core prs () () () fw) fs)))
 ; prebox: the lets nested in a let's rows box first, so a cell's thunk of its outer binding is a
 ; free read. d is under a lambda, where a body-less let answers its last row, and out of one it
 ; binds globals and stays; l 1: x is a let's rows, 2: a form's operands
@@ -859,8 +875,8 @@
    (apuniq l) (foldl (a \ x \ (elem x a ? a (a + [x]))) () l))
 ; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
 ; from its imports by name, so under a lambda a let's name that shadows one goes apart first
-(: (boxfix fs out d) (: r (d ? (lapart fs out) (fs . ())) f1 <r o (>r + out)
-                        (boxlet (prebox f1 (ln f1 + o) d 1) o)))
+(: (boxfix fs out d) (: r (d ? (lapart fs out) (fs . ())) f1 <r o (>r + out) x (prebox f1 (ln f1 + o) d 1)
+                        (!d && bodyless? x ? (gbox x) (boxlet x o))))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;
