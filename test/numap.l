@@ -15,6 +15,9 @@
     (9 na-inc @ f (lit? f && 19 = f 10))
     (1048577 = 1048577 na-inc 0)                      ; a million steps is a long loop, no more
     (all (x \ () = -3 x) [na-inc "ab" na-l na-tb]) (() = (0 - na-big) na-inc)   ; no inverse: a count under 0 is ()
+    (all (n \ () == n na-inc) [-0.5 0.5 2.5 3.0 (0 ~ 1) (3 ~ 4) (7 /// 2) na-tr])  ; nor a root: only a natural composes
+    (() == 2 ()) (() == na-big ()) (1 = 0 ()) (() == 1 ())                       ; () stays (), but under 0
+    (all (n \ (2 * n) na-inc 0 == 2 (n na-inc) 0) [0 1 3 2.5])                    ; (a * b) f = a (b f), a b naturals; a float too
     ; powers: exact squaring either sign, with no bound but the heap
     (1024 = 10 2) (0.5 = -1 2) (0 < 21 2 2) (1 = na-big 1) (0 = na-big 0) (1 = na-big -1)
     (1048576 < 25 2 2.0)))                            ; a gem base rides to inf

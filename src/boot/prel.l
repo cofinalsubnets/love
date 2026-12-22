@@ -85,9 +85,9 @@
                         (constellation? x) (powg x n)
                         (starred? x)
                         (? (whole? n) (: m (abs n) (? (< n 0) (/ 1 (ipow x m)) (ipow x m))) ())
-                        (? (tray? n) 0 (< n 0)) ()        ; no inverse to compose
-                        (: k (saturate n)
-                           (? (< k 1) 1 (: c (cmp k) (? c (c x) (nfloop k x))))))
+                        (? (whole? n) (< n 0) 1) ()       ; a power of a function is a natural one: no inverse, no root
+                        (nil? x) ()
+                        (: c (cmp n) (? c (c x) (nfloop n x))))
         (pin book 'num-ap num-ap)))
 ; seal-hook caches num-ap into the VM, so it must follow the pin above.
 (seal-hook 0 num-ap)
