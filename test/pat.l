@@ -291,3 +291,12 @@
        ('("" "ab") = ("ab z" @ "\(a)\(b) z" [a b] 'no))
        ("abc" = ("abc" @ "\(s)" s 'no))))
 
+
+; --- a pattern's tests are the functions themselves: rows wearing their names do not catch them
+(module (pt-shm pt-sh)
+ (: cap 0 cup 0 two? 0 long? 0 tally 0 snip 0 string? 0 tray? 0 tablet? 0 peep 0 nil? 0
+    (pt-sh x) (x @ [a b] [1 a b]  (a . b . t) [2 a b t]  {'k v} [3 v]  "id:\(n)" [4 n]
+                   (a + "-" + b) [5 a b]  @(a b) [6 a b]  ('x || 'y) 7  'z 8  (n && n = 9) [9 n]  'no)))
+(borrow pt-shm)
+(test ('((1 1 2) (2 1 2 (3)) (3 5) (4 "7") (5 "a" "b") (6 3 4) 7 7 8 (9 9) no)
+       = map pt-sh [[1 2] [1 2 3] {'k 5} "id:7" "a-b" @(3 4) 'x 'y 'z 9 5]))
