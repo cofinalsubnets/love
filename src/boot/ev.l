@@ -606,7 +606,8 @@
    (h = '\ || atom? a) 1
    (h = '?) (allp >a se)
    (nom? h) (: e (seget h se)                                              ; a known pure lambda or a pure fn, applied to pure args
-    (? (two? e && lambp <>e) (allp >a se) (pure-head? h >a) (allp >a se)))))
+    (? (two? e && lambp <>e) (allp >a se) (pure-head? h >a) (allp >a se)))
+   (atom? h && pure-hv? h >a) (allp >a se)))                              ; a pure fn by value, as a macro splices it
   (smpl? x) (?                                                                        ; bsub-safe body: no : / macro head
    (atom? x) 1
    (<x == ':) 0
@@ -789,8 +790,9 @@
         (? (cp01? a bnd) (h == '&& ? ['? a r 0] ['? a 1 r])                  ; a kind test answers 0 or 1
            (dupok? a bnd) (h == '&& ? ['? a r a] ['? a a r])
            (: y (nom 0) [': y a (h == '&& ? ['? y r y] ['? y y r])]))))
-  (cp01? a bnd) (two? a && nom? <a && !(elem <a bnd) && two? >a && atom? >>a
-                 && (: k (peep cpkinds (gv <a ()) ()) (two? k && <k != 'head)))
+  (cp01? a bnd) (two? a && two? >a && atom? >>a                              ; the head a nom, unshadowed, or the fn itself
+                 && (: h <a v (nom? h ? (!(elem h bnd) ? (gv h ())) h)
+                       (atom? v && (: k (peep cpkinds v ()) (two? k && <k != 'head)))))
   ; dupok?: a leaf, or a cheap pure fn over dupok? operands in nine nodes or fewer: cheap to read twice, the same answer both times
   (dupok? a bnd) (? (atom? a) 1
                     (9 < nsz a) 0

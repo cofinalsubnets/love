@@ -928,7 +928,7 @@
    rtag (mint 0)                 ; heads a string split's run of anchors
    (lit d) ['\ d]               ; d, as the code that answers d
    ; a quoted literal is compared with `=`, nom or not: numeric across kinds, 5 matches 5.0
-   (weq d v) [['= (lit d) v]]
+   (weq d v) [[(=) (lit d) v]]
    wnil [() () ()]
    (wts ts) [ts () ()]
    (wgd g) [() () [g]]
@@ -945,10 +945,11 @@
 
    ; (pw p v) -- one walk, three answers: the tests over the access form v, the
    ; (nom access) pairs its body binds, and the guards, which are neither.
+   ; a test's head goes in as the function itself, so a row of the same name cannot catch it
    (pw p v)
      (? (nom? p) (p = '_ ? wnil [() [[p v]] ()])
-        (p == ()) (wts [['= () v]])                        ; () is the empty list, and asks for it
-        (atom? p) (wts [['= p v]])
+        (p == ()) (wts [[(=) () v]])                        ; () is the empty list, and asks for it
+        (atom? p) (wts [[(=) p v]])
         (: h (opword <p) as >p                     ; opfix's glued heads are values; opword names them
            (? (h = '?) (? (atom? as) (wlist p v)           ; a guard: (? g1 .. gn pat), or (? g)
                           (atom? >as) (wgd <as)
@@ -958,7 +959,7 @@
               ; and ([a _] @ [_ a]) fits a pair of equals
               (h = '@) (foldl wcat wnil (map (q \ pw q v) as))
               ; the pin, ^x: an equality against x read from outside, one operand only
-              (h = 'jot && 1 = #as) (wts [['= <as v]])
+              (h = 'jot && 1 = #as) (wts [[(=) <as v]])
               ; alternatives, anywhere: one test, the branches ||ed, each owning its equalities
               ; and guards. a nom is read from whichever branch matched, () where none binds it
               (h = '||)
@@ -971,8 +972,8 @@
               (h = '\) (two? >as ? (wlist p v) (wts (weq <as v)))      ; (\ x b) is a lambda, a form
               (h = 'list) (wlist as v)
               (h = '.) (2 = #as ?                         ; the cons tag
-                                        (wcat (wts [['two? v]])
-                                              (wcat (pw <as ['cap v]) (pw <>as ['cup v])))
+                                        (wcat (wts [[two? v]])
+                                              (wcat (pw <as [cap v]) (pw <>as [cup v])))
                                         (wlist p v))
               ; a text hole, (weave (list "x" (v) "y")), is the + chain of its pieces: a hole is a
               ; singleton round its sub-pattern. holes side by side, nothing to cut between them,
@@ -991,8 +992,8 @@
                                 ; `+` is left-handed: ([a b] + [c] + t) re-associates right
                                 (two? l ? (<l = '+) ()) (pw ['+ <>l ['+ <>>l t]] v)
                                 (wlist p v))))
-              (h = 'hash) (wcat (wts [['tablet? v]]) (wkv as v))
-              (h = 'tuple) (wcat (wts [['tray? v] ['= #as ['tally v]]])
+              (h = 'hash) (wcat (wts [[tablet? v]]) (wkv as v))
+              (h = 'tuple) (wcat (wts [[tray? v] [(=) #as [tally v]]])
                                  (widx as v 0))
               (wlist p v))))                               ; untagged: the form's own shape, exact
    (wq as v) (two? >as ? (wcat (wgd <as) (wq >as v)) (pw <as v))   ; guards, then the shape
@@ -1008,15 +1009,15 @@
    ; a pattern longer than its value must never reach a `cap`, so the run is claimed before it
    ; is read: `two?` on the head, then one `long?` for the rest. the head's test stays separate:
    ; the decision tree hoists it, and the tag compare must come before the arity walk.
-   (warity k v) (k = 1 ? [['two? v]] [['long? k v]])
+   (warity k v) (k = 1 ? [[two? v]] [[long? k v]])
    (wrun ps v end)
      (atom? ps ? (end v)
       (: n #ps
-       (wcat (wcat (wts [['two? v]]) (pw <ps ['cap v]))
-             (n = 1 ? (end ['cup v])
-              (wcat (wts (warity (n - 1) ['cup v])) (wskip >ps ['cup v] end))))))
-   (wskip ps v end) (atom? ps ? (end v) (wcat (pw <ps ['cap v]) (wskip >ps ['cup v] end)))
-   (wlist as v) (wrun as v (r \ wts [['= () r]]))
+       (wcat (wcat (wts [[two? v]]) (pw <ps [cap v]))
+             (n = 1 ? (end [cup v])
+              (wcat (wts (warity (n - 1) [cup v])) (wskip >ps [cup v] end))))))
+   (wskip ps v end) (atom? ps ? (end v) (wcat (pw <ps [cap v]) (wskip >ps [cup v] end)))
+   (wlist as v) (wrun as v (r \ wts [[(=) () r]]))
    (wrest ps t v) (wrun ps v (pw t))
 
    ; --- the string split -------------------------------------------------------
@@ -1032,10 +1033,10 @@
    (wpin? q) (two? q ? (opword <q = 'jot ? (1 = #>q)))
    (anchor? q) (string? q || wpin? q)
    (atext q) (string? q ? q <>q)
-   (alen q) (string? q ? #q ['tally <>q])
-   (padd a b) (? (charm? a && charm? b) (a + b) (b == 0) a (a == 0) b ['+ a b])
-   (psub a b) (? (charm? a && charm? b) (a - b) (b == 0) a ['- a b])
-   (acat a b) (string? a && string? b ? (a + b) ['+ a b])
+   (alen q) (string? q ? #q [tally <>q])
+   (padd a b) (? (charm? a && charm? b) (a + b) (b == 0) a (a == 0) b [(+) a b])
+   (psub a b) (? (charm? a && charm? b) (a - b) (b == 0) a [(-) a b])
+   (acat a b) (string? a && string? b ? (a + b) [(+) a b])
    ; the pieces, a run of anchors gathered under rtag
    (aruns ps) (? (atom? ps) ()
                  (anchor? <ps) (: r (aruns >ps)
@@ -1047,7 +1048,7 @@
    ; is sits?, in place; a pin's text is read at match time, so it snips. the nif goes in as
    ; the head's value, not quoted: ev inlines a value head at its arity
    (lfwd r pos v) (atom? r ? () (: e (padd pos (alen <r))
-                                   ((string? <r ? [sits? v pos <r] ['= (atext <r) ['snip v pos e]]) . lfwd >r e v)))
+                                   ((string? <r ? [sits? v pos <r] [(=) (atext <r) [snip v pos e]]) . lfwd >r e v)))
    (lbck r end v) (lfwd r (psub end (rlen r)) v)
    (meet? rs) (two? >rs ? (!(run? <rs) && !(run? <>rs) ? 1 (meet? >rs)))
    ; a literal among the pieces, no bracket, and no two free pieces side by side: anything
@@ -1061,32 +1062,32 @@
         rr (two? m0 ? (run? (last m0) ? >(last m0)))
         mid (two? rr ? (init m0) m0)
         lo (rlen lr)
-        hi (psub ['tally v] (rlen rr))
-        pre ([['string? v]] + map (q \ ['string? <>q]) (filter wpin? ps)
-             + lfwd lr 0 v + lbck rr ['tally v] v
-             + [(two? mid ? ['<= lo hi] ['= lo hi])])
+        hi (psub [tally v] (rlen rr))
+        pre ([[string? v]] + map (q \ [string? <>q]) (filter wpin? ps)
+             + lfwd lr 0 v + lbck rr [tally v] v
+             + [(two? mid ? [(<=) lo hi] [(=) lo hi])])
         ; a free piece's text: the whole value when nothing is cut off it
-        (part a b) (a == 0 ? (same? b ['tally v] ? v ['snip v a b]) ['snip v a b])
+        (part a b) (a == 0 ? (same? b [tally v] ? v [snip v a b]) [snip v a b])
         ; each needle is sought from where the free piece before it starts
         (cut ms cur)
           (atom? >ms ? (pw <ms (part cur hi))
              (: rn ><>ms n (foldl acat "" (map atext rn))
                 at [subidx v n cur] e (padd at (rlen rn))     ; v and the needle are strings by now
-                (wcat (wts [['<= 0 at] ['<= e hi]])
-                      (wcat (pw <ms ['snip v cur at]) (cut >>ms e)))))
+                (wcat (wts [[(<=) 0 at] [(<=) e hi]])
+                      (wcat (pw <ms [snip v cur at]) (cut >>ms e)))))
         (wcat (wts pre) (two? mid ? (cut mid lo) wnil)))
    (wkv as v) (atom? >as ? wnil
-               (: g ['peep v <as (lit gone)]
-                (wcat (wcat (wts [['! ['= (lit gone) g]]]) (pw <>as g))
+               (: g [peep v <as (lit gone)]
+                (wcat (wcat (wts [[nil? [(=) (lit gone) g]]]) (pw <>as g))
                       (wkv >>as v))))
-   (widx as v i) (atom? as ? wnil (wcat (pw <as ['peep v i ()]) (widx >as v (i + 1))))
+   (widx as v i) (atom? as ? wnil (wcat (pw <as [peep v i ()]) (widx >as v (i + 1))))
 
    ; the non-linear pass: a nom already sighted becomes an `=` against the access
    ; form that first bound it, and drops out of the binder list.
    (dedup bs seen)
     (atom? bs ? wnil
      (: b <bs e (assoc <b seen)
-      (wcat (atom? e ? [() [b] ()] (wts [['= <>e <>b]]))
+      (wcat (atom? e ? [() [b] ()] (wts [[(=) <>e <>b]]))
        (dedup >bs (atom? e ? (b . seen) seen)))))
 
    (pand ts) (? (atom? ts) 1 (atom? >ts) <ts  ('&& . ts))
@@ -1108,8 +1109,8 @@
    (flat cs els) ('? . (catmap (c \ [(pand (<c + c 2)) <>c]) cs) + [els])
    ; exclusive answers: x = 'a, x = 'b, x = () and two? x hold at most one at a time
    (kon? c) (c == () || two? c && <c = '\ && two? >c && atom? >>c && nom? <>c)
-   (eqk? t) (two? t && <t = '= && two? >t && kon? <>t && two? >>t && atom? >>>t)
-   (two1? t) (two? t && <t = 'two? && two? >t && atom? >>t)
+   (eqk? t) (two? t && <t == (=) && two? >t && kon? <>t && two? >>t && atom? >>>t)
+   (two1? t) (two? t && <t == two? && two? >t && atom? >>t)
    (excl? t u) (? (eqk? t) (? (eqk? u) (same? <>>t <>>u && !(same? <>t <>u))
                                (two1? u) (same? <>>t <>u)
                                ())
