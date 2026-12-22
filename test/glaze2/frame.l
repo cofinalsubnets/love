@@ -49,7 +49,8 @@
      (test (got = want)))
    ; a primitive the frame lays whole: the interpreter's answer on every kind, and no way out; under a
    ; ? the predicate is the branch, with no truth call laid
-   kinds ['(1 2) '(1) () 0 5 -3 0.5 (100 2) "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
+   small ['(1 2) '(1) () 0 5 -3 0.5 "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
+   kinds ((100 2) . small)
    (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))  n0 (tc 'n)
      _ (test (nat? f))
      _ (test (leaf = !(l 3)))
@@ -69,10 +70,11 @@
    mx (charm? 4611686018427387903 ? 4611686018427387903 1073741823)
    nums [0 1 -1 2 -2 7 mx (mx - 1) (0 - mx) (-1 - mx) (mx // 2) (mx // 2 + 1) (-1 - mx // 2) (0 - mx // 2 - 2)]
    (res f x y) (show (trap (_ \ f x y) 0 (a \ b \ ['scare a b])))
-   (arith src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
+   (arithk ns ks src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
      _ (test (nat? f))
-     _ (each nums (x \ each nums (y \ test (res f x y = res e x y))))
-     (each kinds (x \ each kinds (y \ test (res f x y = res e x y)))))
+     _ (each ns (x \ each ns (y \ test (res f x y = res e x y))))
+     (each ks (x \ each ks (y \ test (res f x y = res e x y)))))
+   (arith src) (arithk nums kinds src)
    _ (:
        _ (arith '(\ a b (+ a b)))   _ (arith '(\ a b (- a b)))
        _ (arith '(\ a b (< a b)))   _ (arith '(\ a b (<= a b)))   _ (arith '(\ a b (= a b)))
@@ -117,8 +119,10 @@
        (rs src) ((lay (vcore src)) 7)
        _ (each '((. a b) (. a (. b ())) (. (. a b) (. b a)) (? (two? a) (. a (. b a)) (. b (. a (. a b)))) (. a (. b (. a (. b (. a (. b (. a (. b a)))))))))
             (b \ (: src ('(\ a b) + [b]) (test (hz ? (rs src = 0) (0 < rs src && !((lay (vcore src)) 3))), arith src))))
-       _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)) (. (cap b) (. a (b a))))
+       ; the last applies one argument to the other, and a count near a word or past it never ends: the small ones
+       _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)))
             (b \ (: src ('(\ a b) + [b]) (test (rs src = 0), arith src))))
+       _ (: src '(\ a b (. (cap b) (. a (b a)))) (test (rs src = 0), arithk [0 1 -1 2 -2 7] small src))
        ; ..and through entries that come up short of room and leave by the twin, counted
        ; ..and an entry short of room leaves by the twin, each time
        _ (: src '(\ a b (. (. b (. b ())) a)) _ (pin short 'on 1) l (lay (vcore src)) _ (pin short 'on 0) k {'n 0}
