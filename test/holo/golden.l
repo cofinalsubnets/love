@@ -2049,6 +2049,14 @@
         (chk-eq "memo.same" [bp bp bq] [mp mp2 mq],
          chk-eq "memo.flat" 7 n,
          chk-eq "memo.cap" 6 nc))
+   ;; ..and none kept where a form lays from the one before it: rv64's br from its cmp
+   _ (: be (backends 'rv64)
+        p '((label top) (cmp r0 r1) (br eq top) (cmp r2 r3) (br eq top) (cmp r0 r1) (br eq top) (ret))
+        want (holo-str 'rv64 p)
+        _ (pin be 'memo {'m {} 'n 0})
+        got (assemble-str 'rv64 p 'bytes)  n ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.lowstate" [want 0] [got n]))
 
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)

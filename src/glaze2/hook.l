@@ -37,7 +37,7 @@
           _ (any inglob y)))
    ; a run's assembler memo on the target's backend, pinned at its first lay: a bake keeps none
    (memo-on tgt) (: be (peep (cite 'holo 'backends) tgt 0)
-                    (? (!(tablet? be) || tablet? (peep be 'memo 0) || gv 'cmdline 0 == 0 || getenv "G2NOMEMO") 0 (pin be 'memo {'m {} 'n 0})))
+                    (? (!(tablet? be) || peep be 'lowstate 0 || tablet? (peep be 'memo 0) || gv 'cmdline 0 == 0 || getenv "G2NOMEMO") 0 (pin be 'memo {'m {} 'n 0})))
    (lay y e gz) (: tgt love-arch  G (cite 'glaze)  row ((G 'targets) tgt)  r (fold (vlo y) gz)
      (? (r != () && #(r 'fs) > g2cap) (bump 'big 1, e)
         (inglob (y 3)) (bump 'gin 1, e)

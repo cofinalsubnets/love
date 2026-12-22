@@ -219,7 +219,8 @@
           feed >r >ins <r op))
 
    ;; -- the backend registry. a backend is a tablet { 'lower 'patch }, plus 'refix where the
-   ;; linker reaches in. --
+   ;; linker reaches in, and 'lowstate where a form's bytes hang on the forms before it (a fused
+   ;; compare's operands), so no memo keeps them. --
    backends {}
    (defbackend name be) (pin backends name be)
    ;; -- the targets' facts, asked by meaning: a -t name's row, then its machine's by e_machine,
@@ -258,13 +259,13 @@
    (lower-with be ins)         (peep be 'lower 0 ins)
    ;; a backend may carry a memo, {'m {} 'n 0}: a flat form's bytes by the form, its operands
    ;; fixnums and names; a string, or the list where a fix rides in it. a run pins one, never a
-   ;; bake, so no image keeps it; past memo-cap it starts over
+   ;; bake, so no image keeps it; past memo-cap it starts over. a 'lowstate backend lays every form
    memo-cap 65536
    (flat? ins) (all (o \ charm? o || (nom? o && !(mint? o))) >ins)
    (lowstr be ins) (lower-with be ins @ b (all charm? b ? (string b) b))
    (lower-str be ins)
       (peep be 'memo 0 @ mh
-         (? (!(tablet? mh) || !(flat? ins)) (lowstr be ins)
+         (? (!(tablet? mh) || peep be 'lowstate 0 || !(flat? ins)) (lowstr be ins)
             (peep (mh 'm) ins () @ ()
                (: b (lowstr be ins)
                   _ (mh 'n < memo-cap ? 0 (pins mh 'm {} 'n 0))
