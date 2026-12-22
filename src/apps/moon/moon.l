@@ -645,11 +645,18 @@
           (go fs {} () 0 ())))
    ; -g's types for obj.l, the C left behind: (types vars sigs). types is a list each entry of
    ; which names the others by index: (base name enc size) (ptr size j) (arr j n) (struct name size
-   ; members union?) (decl name) (fn j) (unspec name), j () for void; a member (name j off), a
-   ; bit-field's (name j off bitoff width). vars ((name j external?)..) the unit's globals, sigs a
-   ; function's (ret ((param j)..)) by name, lv its scopes (gen's dlfin) by name, the types by index
-   (dwtys w stag ast svars sigs lv)
-    (: tb (pin {} 'n 0)
+   ; members union?) (decl name) (fn j) (unspec name) (enum name j size ((name value)..)), j () for
+   ; void, an untagged enum's name (); a member (name j off), a bit-field's (name j off bitoff width).
+   ; vars ((name j external?)..) the unit's globals, sigs a function's (ret ((param j)..)) by name,
+   ; lv its scopes (gen's dlfin) by name, the types by index. ed: what parse's enum seam erased
+   ; (elay), so an enum keeps its own type; a local takes its declared one only where its function
+   ; declared that name once, and the type gen laid is that one's erased
+   (dwtys w stag0 ast0 svars sigs0 lv ed)
+    (: ast (two? ed ? (ed 0) ast0) stag (two? ed ? (ed 1) stag0) sigs (two? ed ? (ed 2) sigs0)
+       its (two? ed ? (ed 3) {}) lts (two? ed ? (ed 4) {})
+       (lty fn in n ty) (peep (peep lts (two? in ? <in fn) {}) n () @ () ty 'clash ty
+                          d (show (enoff d) = show ty ? d ty))
+       tb (pin {} 'n 0)
        base {'char ["char" 6 1] 'schar ["signed char" 6 1] 'cchar ["char" 8 1] 'uchar ["unsigned char" 8 1]
              'bool ["_Bool" 2 1] 'short ["short" 5 2] 'ushort ["unsigned short" 7 2] 'int ["int" 5 4]
              'uint ["unsigned int" 7 4] 'long ["long" 5 w] 'ulong ["unsigned long" 7 w] 'llong ["long long" 5 8]
@@ -667,18 +674,19 @@
            (stru? ty) (peep stag (ty 1) () @ (fl . sz . _) ['struct (ty 1) sz (map mem fl) (1 < #fl && !(any (m \ m 1 != 0) fl))]
                          _ ['decl (ty 1)])
            (fn? ty) ['fn (? (two? >ty) (ix (ty 1)))]
+           (enty? ty) ['enum (string? (ty 1) ? <(split "#" (ty 1))) (ix (ty 2)) (peep base (ty 2) [0 0 0] 2) (peep its (ty 1) ())]
            (peep base ty () @ () ['unspec (show ty)] b ('base . b)))
        fs (ast 1)
        vs (catmap (f \ f @ ('gdecl ds) (map (d \ [<d (ix (d 1)) !(peep svars <d 0)]) (filter (d \ !(fn? (d 1))) ds)) _ ()) fs)
        sg (foldl (\ t f (f @ ('fn . nm . ps . _) (pin t nm [(ix <(peep sigs nm ['void])) (map (p \ [<p (ix (p 1))]) ps)
                                                           (f 3 @ ('blk (('loc . fl . ln . _) . _)) [fl ln] _ ())]) _ t)) {} fs)
-       lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix ty)]) bs) in sp]) (f 1)) (f 2)])) {} lv)
+       lt (foldl (\ t f (pin t <f [(map ([k par bs in sp] \ [k par (map ([n h ty] \ [n h (ix (lty <f in n ty))]) bs) in sp]) (f 1)) (f 2)])) {} lv)
        [(map tb ^(tb 'n)) vs sg lt])
    ; an -march's single letters carry c, or none was given (rv64gc)
    (rvc-ma? tgt ma) (elem tgt '(rv64 rv32) && (!(string? ma) || (: k #ma (go i) (? (i >= k || ma i = 95) 0 (ma i = 99 || ma i = 103) 1 (go (i + 1))) (go 4))))
    (cc-objbytes src (t @ {'ni ni 'tgt tgt 'sal sal 'bp bp 'rp rp 'old old 'nofp nofp 'osz osz 'uch uc 'njt njt 'nbi nbi 'falg fa 'nsib ns 'avz av 'cfb cf 'wrapv wv 'pfe pfe 'sspg sg 'xk xk 'npic np 'march ma 'mrelax rl 'pic pc 'uwa ua 'uws us 'dbg dbg 'ffs ffs 'fds fds}))
     (@ (cc-parse src t)
-       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs fasks]
+       [_ ast stag sigs weaks sfns svars sects alias aligns ainl noinl consts gregs anames pfes nopro hids famt utag isrs ldtag gqs fasks edbg]
        ; wasm rides gen's rv64 lane and lays no ELF: its object is the gen tuple as text
        (: ob (mprof 'cgen (_ \ cgen-obj ast stag sigs weaks
                        [sfns svars sects alias aligns ainl noinl consts ni gregs [sal bp rp old osz nofp (uchar? tgt uc) njt nbi fa ns av (cf && cf & 1) wv pfe sg xk np (rl = () ? ma [ma rl])] pfes nopro famt utag isrs ldtag gqs fasks] tgt))
@@ -716,7 +724,7 @@
                  asmax [(at 2 + asmlocs <at) (5 < #at ? (at 5) ()) (6 < #at ? (at 6) ())
                           ((7 < #at && (dotS? src || dots? src) ? (at 7 0) ()) + mark) (7 < #at ? (at 7 1) ())
                           ; -g: the unit, its dir, whether .eh_frame serves its unwind, and its types
-                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv)])
+                          (dbg ? [src (cwd 0) (ua || us) (dwtys (hf tgt 'w64 ? 8 4) stag ast svars sigs dlv edbg)])
                           ; the asm's .cfi_ frames, its .loc rows, its file name and commons
                           (8 < #at ? (at 8) ()) (9 < #at ? (at 9) ()) (10 < #at ? (at 10) ())]
                  ; arm32 has no local func symbols

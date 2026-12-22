@@ -568,6 +568,7 @@
                  pin t 'ekey {},          ; ..and its key, the tag again for a tag defined twice
                  pin t 'edefs {},         ; enum tag -> its definitions so far
                  pin t 'eanon 0,          ; the untagged enums so far, each its own key
+                 pin t 'eitems {},        ; an enum's key -> its enumerators, (name value) in order, for -g
                  pin t 'efwd {},          ; an enum tag named before its definition
                  pin t 'ehint {},         ; enum tag -> the type its definition lays, from a pass before
                  pin t 'stag {},          ; tag -> (fields size align)
@@ -1260,8 +1261,9 @@
                          ty)))
                  (peekp ts3 "{" ?
                     (: ; once the list closes, every enumerator has the enum's type when a value is past int
-                       (efin ns lo hi ty) (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
-                                             (map (n \ spin ps 'etys n ty) ns, ty))
+                       (efin ns lo hi ty) (pin (ps 'eitems) ek (map (n \ [n (peep (ps 'enums) n 0)]) (rev ns)),
+                                           (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
+                                              (map (n \ spin ps 'etys n ty) ns, ty)))
                        (consts ts4 v pos lo hi ns)
                         (? (peekp ts4 "}")                         ; a trailing comma, or an empty body
                             (pattpk ps >ts4 @ pa (efin ns lo hi (ety pos lo hi (max <pa lpk) (modeat ps >ts4)) @ ty (ty = () ? () [ty <>pa])))
@@ -3762,9 +3764,10 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 (ldlay ps (bilay ps (elay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]))) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         ((elay ps (ldlay ps (bilay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]))) @ p2   ; the seams first: -g reads what elay kept
+                         [1 p2 (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks) (peep ps 'edbg ())])))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why
@@ -3772,14 +3775,21 @@
                        ; a bare (tdef) after the form stands for the tag body it carried
                        (note <r, msren ps <r . acc @ a2 (tops <>r (peep ps 'tagmark () ? ('(tdef) . a2) a2))))))))
    ; the seam for enums: past parse an enum is the integer type it lays as. a unit that named
-   ; one has its program and the tables gen reads laid; a subtree holding none is kept as it is
+   ; one has its program and the tables gen reads laid; a subtree holding none is kept as it is.
+   ; it runs last, so -g keeps what it erased: (prog stag sigs items locals), locals a function's
+   ; C names -> the type declared, 'clash where two declarations of one name differ
    (elay ps prog)
     (? !(ps 'eany) prog
-       (: (lay x) (? (atom? x) x
-                     (enty? x) (x 2)
-                     (: a (lay <x) d (lay >x) (a == <x && d == >x ? x (a . d))))
-          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
-          (lay prog)))
+       (: (copy t) (foldl (a \ k \ pin a k (t k)) {} (keys t))
+          (cname n) (string? n ? <(split "`" n) n)
+          (note t p) (two? p && string? <p ?
+                        (cname <p @ k (peep t k () @ () (pin t k (p 1)) old (old = 'clash || show old = show (p 1) ? t (pin t k 'clash)))))
+          (rows x t) (? (atom? x) t
+                        (x @ [('decl || 'sdecl) ps] (foldl note t ps) _ (rows >x (rows <x t))))
+          lt (ps 'dbg ? (foldl (\ t f (f @ ['fn nm prms body] (pin t nm (rows body (foldl note {} prms))) _ t)) {} (prog 1)))
+          _ (ps 'dbg ? (pin ps 'edbg [prog (copy (ps 'stag)) (copy (ps 'sigs)) (ps 'eitems) lt]))
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (enoff (t key))))))
+          (enoff prog)))
    ; the seam: past parse a long double is its model's type, so gen never meets one. a unit that
    ; named one has its program and the tables gen reads laid, the struct tags holding one noted first
    (ldlay ps prog)
