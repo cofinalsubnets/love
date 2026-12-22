@@ -40,6 +40,7 @@ static long k_openat(long dfd, char const *p, long fl, long mode) {   // mode is
          : (fl & O_TRUNC) ? 'w'
          : (fl & O_CREAT) ? 'c' : 'o';
   if (!m) return -EINVAL;
+  if (acc == O_RDWR) m = (char) (m - 32);      // a capital: a fifo opens both its ends
   r = k_fs_open(p, strlen(p), m);
   // a directory opened read-only: the face keeps 'r' misses cheap, so it is found here,
   // -EISDIR for an explicit entry, a stat for a synthesized one
@@ -299,7 +300,8 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
 // the kernel keeps its pid, parent, group, session, cwd and fds; status as wait4 lays it, the
 // signal in the low byte
 
-struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask; uint64_t alrm, ival;
+struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask, pend;
+                uint32_t pgen; uint64_t alrm, ival;
                 uint64_t cx[k_proc_fds / 64], nb[k_proc_fds / 64];
                 uintptr_t cwd_n;
                 char cwd[256];
@@ -310,7 +312,9 @@ struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note,
                                                     // continued; cx: close-on-exec, nb:
                                                     // nonblocking bits; mask: its umask; alrm: when
                                                     // its real timer fires (boot ms, 0 none), ival
-                                                    // what it then rearms by; m: the seat's machine
+                                                    // what it then rearms by; m: the seat's machine;
+                                                    // pend: a fifo end its open waits to hand it,
+                                                    // -1 none, pgen the other side's opens then
 static struct k_proc *k_procs;
 static int k_procs_n, k_pid_next = 2;               // pid 1 is the kernel's own answer
 
@@ -400,6 +404,7 @@ static void k_proc_end(struct k_proc *p, int status) {
   long hup = 0;
   if (j && p->sid == p->pid && j->sid == p->sid) hup = k_fd_pfg(p->ctty, -1), j->sid = 0, k_fd_pfg(p->ctty, 0);
   if (p->ctty >= 0) k_fd_close(p->ctty), p->ctty = -1;
+  if (p->pend >= 0) k_fd_close(p->pend), p->pend = -1;
   for (int i = 0; i < k_proc_fds; i++) if (p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
   p->live = 0, p->status = status, memset(p->cx, 0, sizeof p->cx), memset(p->nb, 0, sizeof p->nb);
   k_seat_end(p->pid);
@@ -604,7 +609,7 @@ long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en,
   struct k_proc *p = k_proc_slot();
   if (!p) return -ENOMEM;
   *p = (struct k_proc) { .pid = k_pid_next, .ppid = 1, .pgid = k_pid_next, .sid = k_pid_next,
-                         .ctty = -1, .live = 1, .exitw = -1, .mask = 022 };
+                         .ctty = -1, .live = 1, .exitw = -1, .mask = 022, .pend = -1 };
   for (int i = 0; i < k_proc_fds; i++) p->fd[i] = -1;
   char b[258];
   if (k_fs_getcwd(b, sizeof b)) b[0] = '/', b[1] = 0;
@@ -663,7 +668,7 @@ static long k_proc_kin(long pid, struct k_proc **qp) {
   if (!q) return -ENOMEM;
   *q = (struct k_proc) { .pid = k_pid_next, .ppid = p->pid, .pgid = p->pgid, .sid = p->sid,
                          .ctty = p->ctty < 0 ? -1 : (int) k_fd_dup(p->ctty, 3), .live = 1, .exitw = -1,
-                         .mask = p->mask, .cwd_n = p->cwd_n };
+                         .mask = p->mask, .pend = -1, .cwd_n = p->cwd_n };
   memcpy(q->cx, p->cx, sizeof q->cx), memcpy(q->nb, p->nb, sizeof q->nb);
   if (q->ctty < -1) q->ctty = -1;
   memcpy(q->cwd, p->cwd, p->cwd_n);
@@ -949,7 +954,14 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
    case NR_setuid: case NR_setgid: return a ? -EPERM : 0;
    case NR_umask: r = p->mask; p->mask = (int) (a & 0777); return r;
    case NR_mkdirat: c &= ~(long) p->mask; goto path;
-   case NR_linkat: case NR_mknodat: return -EPERM;  // the ramfs has no hard link, no fifo
+   case NR_linkat: return -EPERM;                    // the ramfs has no hard link
+   case NR_mknodat:                                  // a fifo, under its cwd and umask; no device
+    if ((c & S_IFMT) != S_IFIFO) return -EPERM;
+    if ((r = at_ok(a, (char const*) b))) return r;
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    r = k_fs_mkfifo((char const*) b, strlen((char const*) b), (uintptr_t) (c & 07777 & ~p->mask));
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    return r;
    case NR_fchownat: {                               // an owner is not kept: there is only root
     struct k_st st;
     k_fs_cwd_swap(p->cwd, &p->cwd_n);
@@ -1016,9 +1028,25 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if (g < 0) return -ENOENT;
      if ((r = k_pfd_put(p, k_fd_dup((int) g, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(p->nb, r, c & O_NONBLOCK);
      return r; }
-    k_fs_cwd_swap(p->cwd, &p->cwd_n);
-    r = __love_inle(n, a, b, c, d, e, f);
-    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    if (n == NR_openat && p->pend >= 0) {          // this open, asked again: has its peer come?
+     if (!k_fd_fifo_met(p->pend, p->pgen)) return K_RESTART;
+     r = p->pend, p->pend = -1; }
+    else {
+     k_fs_cwd_swap(p->cwd, &p->cwd_n);
+     r = __love_inle(n, a, b, c, d, e, f);
+     k_fs_cwd_swap(p->cwd, &p->cwd_n);
+     uint32_t g;
+     int side = n == NR_openat && r >= 0 ? k_fd_fifo((int) r, &g) : 0;
+     // one end of a fifo waits for the other, as posix's open does; a nonblocking reader
+     // goes at once, a nonblocking writer with no reader is refused
+     if ((side == 1 || side == 2) && !k_fd_fifo_met((int) r, g)) {
+      if (side == 2 && c & O_NONBLOCK) return k_fd_close((int) r), -ENXIO;
+      if (!(c & O_NONBLOCK)) return p->pend = (int) r, p->pgen = g, K_RESTART; } }
     if (n == NR_openat && r >= 0 && (r = k_pfd_put(p, r, 0, c & O_CLOEXEC)) >= 0)
      k_pbit(p->nb, r, c & O_NONBLOCK);
     return r; } }
+
+// a signal broke off pid's call: a fifo end its open was waiting to hand it goes
+void k_proc_fifo_drop(long pid) {
+  struct k_proc *p = k_proc_of(pid);
+  if (p && p->pend >= 0) k_fd_close(p->pend), p->pend = -1; }

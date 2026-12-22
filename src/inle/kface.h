@@ -39,6 +39,7 @@ struct k_st { uintptr_t size, ms, mode; };
 int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool follow),
     k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode),
+    k_fs_mkfifo(char const *p, uintptr_t pn, uintptr_t mode),
     k_fs_rmdir(char const *p, uintptr_t pn),
     k_fs_unlink(char const *p, uintptr_t pn),
     k_fs_rename(char const *o, uintptr_t on, char const *n, uintptr_t nn),
@@ -78,6 +79,8 @@ struct wait_fd;
 bool k_row_ready(int fd, int events);
 void k_row_close(int fd);
 bool k_fs_rdonly(int fd);                   // a ramfs file opened for reading
+int k_fd_fifo(int fd, uint32_t *gen);       // kfs.c's fifo rows: sides, the other's opens
+bool k_fd_fifo_met(int fd, uint32_t gen);
 long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
      k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 // a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
@@ -94,6 +97,7 @@ uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
 // by a stop
 void k_proc_signal(long who, int sig);
 bool k_proc_held(long pid);
+void k_proc_fifo_drop(long pid);           // a signal broke off its call: a waiting fifo end goes
 
 void k_reset(void);
 // the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers

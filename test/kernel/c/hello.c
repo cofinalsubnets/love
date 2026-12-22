@@ -31,8 +31,10 @@
  * run by its `#!` reader and a file with none refused, /dev/fd, love's verbs in /usr/bin, and
  * a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
  * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
- * exec (`fdx`) keeping 255 and closing 1023; `daemon F`
- * ends at once, its child writing F a little later */
+ * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
+ * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
+ * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
+ * outliving its name */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -432,6 +434,53 @@ int main(int argc, char **argv) {
     if (syscall(23, 0, NULL, NULL, NULL, &tv) != 0 || tv.tv_sec || tv.tv_usec) bad |= 1 << 12;
 #endif
     return printf("wait: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "fifo")) {
+    int bad = 0, r, w, st;
+    char b[8];
+    char const *f = "/tmp/c/ff";
+    struct stat ss;
+    pid_t c;
+    unlink(f);
+    if (mkfifo(f, 0640) || stat(f, &ss) || !S_ISFIFO(ss.st_mode) || (ss.st_mode & 0777) != 0640) bad |= 1 << 0;
+    if (mkfifo(f, 0640) != -1 || errno != EEXIST) bad |= 1 << 1;
+    if (chmod(f, 0600) || stat(f, &ss) || !S_ISFIFO(ss.st_mode)) bad |= 1 << 2;
+    errno = 0;
+    if (open(f, O_WRONLY | O_NONBLOCK) != -1 || errno != ENXIO) bad |= 1 << 3;   // no reader
+    r = open(f, O_RDONLY | O_NONBLOCK);           // no writer: at once, and the end
+    if (r < 0 || read(r, b, 1) != 0) bad |= 1 << 4;
+    close(r);
+    // a writer waits for its reader: the child's open parks until the parent's
+    if (!(c = fork())) { w = open(f, O_WRONLY); _exit(w < 0 || write(w, "hi", 2) != 2); }
+    poll(NULL, 0, 100);
+    r = open(f, O_RDONLY);
+    if (r < 0 || read(r, b, 8) != 2 || memcmp(b, "hi", 2) || read(r, b, 8) != 0) bad |= 1 << 5;
+    close(r);
+    if (waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 1 << 6;
+    // a reader waits for its writer, which comes later
+    if (!(c = fork())) { poll(NULL, 0, 100); w = open(f, O_WRONLY); _exit(w < 0 || write(w, "yo", 2) != 2); }
+    r = open(f, O_RDONLY);
+    if (r < 0 || read(r, b, 8) != 2 || memcmp(b, "yo", 2)) bad |= 1 << 7;
+    close(r);
+    if (waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 1 << 8;
+    // a signal breaks a waiting open off, and leaves no reader behind
+    struct sigaction sa = { 0 };
+    sa.sa_handler = on_usr;
+    sigaction(SIGALRM, &sa, NULL);
+    struct itimerval it = { { 0, 0 }, { 0, 50000 } };
+    setitimer(ITIMER_REAL, &it, NULL);
+    errno = 0;
+    if (open(f, O_RDONLY) != -1 || errno != EINTR) bad |= 1 << 9;
+    errno = 0;
+    if (open(f, O_WRONLY | O_NONBLOCK) != -1 || errno != ENXIO) bad |= 1 << 10;
+    // both ends at once, never waiting; the pipe outlives its name
+    r = open(f, O_RDWR);
+    if (r < 0 || unlink(f) || stat(f, &ss) != -1) bad |= 1 << 11;
+    if (write(r, "x", 1) != 1 || read(r, b, 8) != 1 || b[0] != 'x') bad |= 1 << 12;
+    w = dup(r);                                   // a dup holds both sides too
+    close(r);
+    if (write(w, "z", 1) != 1 || read(w, b, 8) != 1 || b[0] != 'z') bad |= 1 << 13;
+    close(w);
+    return printf("fifo: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   if (argc == 2 && !strcmp(argv[1], "fdx"))       // after the exec: 255 kept, 1023 closed on it
     return fcntl(255, F_GETFD) == 0 && fcntl(1023, F_GETFD) == -1 && errno == EBADF ? 41 : 3;
   if (argc == 2 && !strcmp(argv[1], "fds")) {
