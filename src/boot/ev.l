@@ -285,9 +285,6 @@
   ; npow's test and products, spliced as values so no local of either name can catch them
   numv (gv 'numeric? ())
   mulv (gv '* ())
-  lev (gv '<= ())
-  peepv (gv 'peep ())
-  apv (gv 'apcap ())
   (evk x lo) (: c (sco 0 [()] ())
                 k (trim (ana c (cana c (cres (lo ? x (lower x)))) (k0 c) 0 0))
                 _ (each (rev (peep c 'defer ())) (t \ t 0))   ; the glaze's compiles that waited on a sibling
@@ -398,14 +395,14 @@
                    (<x == '\) (atom? >>x ? x (: r (lp x) ps (jsyms <r) (relam x r (jotin >r (ps + bnd) (jvars ps + dv)))))
                    (<x == ':) (atom? >x ? x (: ns (ln >x) (keep x (jotinb >x (ns + bnd) (jdefs >x ns + dv)) ':)))
                    (npow (jotx (mapi (e \ jotin e bnd dv) (jfuse x bnd dv)) bnd)))
-  ; (N x), N a literal 2..4: a number under apcap takes ipow's own products inline, the same tree
-  ; and so the same answer; the rest, a function's church power, data's, a scare, keeps num-ap's lane
+  ; (N x), N a literal 2..4: a number takes ipow's own products inline, the same tree and so
+  ; the same answer; the rest, a function's church power, data's, keeps num-ap's lane
   (npow y) (two? y && charm? <y && 2 <= <y && <y <= 4 && 2 = #y ? (npow1 <y <>y) y)
   (npow1 n a) (: t (nom 0) h (nom 0) q (nom 0)
                  pw [': h [mulv 1 t] (n @ 2 [mulv h h]
                                            3 [mulv [mulv h h] t]
                                            [': q [mulv h h] [mulv q q]])]
-                 [': t a ['? [numv t] ['? [lev n [peepv apv 0 0]] pw [n t]] [n t]]])
+                 [': t a ['? [numv t] pw [n t]]])
   (jotinb bs bnd dv) (? (atom? bs) bs
                         (atom? >bs) (keep1 bs (jotin <bs bnd dv))
                         (keep3 bs <bs (two? <bs ? (: ps (jsyms <bs) (jotin <>bs (ps + bnd) (jvars ps + dv))) (jotin <>bs bnd dv))
