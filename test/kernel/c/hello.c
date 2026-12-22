@@ -28,8 +28,8 @@
  * sleeps and selects: each wait as long as asked, select's bits as a pipe stands, a bad fd or
  * span refused, and a signal ending a sleep early, its rest told; `unix` asks what a shell
  * asks: root's ids and no group, a umask kept, the limits, a real timer's SIGALRM, a script
- * run by its `#!` reader and a file with none refused, /dev/fd, love's verbs in /usr/bin, and
- * a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
+ * run by its `#!` reader and a file with none refused, /dev/fd's names as links to what each
+ * fd holds, access as root's, love's verbs in /usr/bin, and a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
  * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
@@ -564,15 +564,30 @@ int main(int argc, char **argv) {
     snprintf(b, sizeof b, "/dev/fd/%d", p[1]);
     f = open(b, O_WRONLY);
     if (f < 0 || write(f, "z", 1) != 1 || read(p[0], b, 1) != 1 || b[0] != 'z') bad |= 1 << 11;
+    // its name is a link to the pipe: stat follows it, lstat and readlink see it, access passes
+    struct stat ss;
+    char nm[32], ln[64];
+    snprintf(nm, sizeof nm, "/dev/fd/%d", p[1]);
+    if (stat(nm, &ss) || !S_ISFIFO(ss.st_mode) || lstat(nm, &ss) || !S_ISLNK(ss.st_mode)) bad |= 1 << 17;
+    k = (int) readlink(nm, ln, sizeof ln - 1);
+    if (k < 7 || memcmp(ln, "pipe:[", 6) || ln[k - 1] != ']' || access(nm, W_OK)) bad |= 1 << 17;
     close(f), close(p[0]), close(p[1]);
+    errno = 0;
+    if (stat(nm, &ss) != -1 || errno != ENOENT || stat("/dev/stdin", &ss)) bad |= 1 << 17;
+    errno = 0;
+    if (access("/usr/bin/sh", X_OK) || access("/etc/passwd", X_OK) != -1 || errno != EACCES) bad |= 1 << 18;
+    errno = 0;
+    if (access("/etc/passwd", R_OK | W_OK) || access("/tmp/c/none", F_OK) != -1 || errno != ENOENT) bad |= 1 << 18;
     errno = 0;
     if (open("/dev/fd/60", O_RDONLY) != -1 || errno != ENOENT) bad |= 1 << 11;
     k = (int) readlink("/usr/bin/sh", b, sizeof b - 1);
     if (k != 14 || memcmp(b, "/proc/self/exe", 14)) bad |= 1 << 12;
-    struct stat ss;
     if (stat("/usr/bin/sh", &ss) || !S_ISREG(ss.st_mode) || !(ss.st_mode & 0111)) bad |= 1 << 12;
     f = open("/etc/passwd", O_RDONLY);
     if (f < 0 || read(f, b, 5) != 5 || memcmp(b, "root:", 5)) bad |= 1 << 13;
+    snprintf(nm, sizeof nm, "/dev/fd/%d", f);
+    k = (int) readlink(nm, ln, sizeof ln);
+    if (k != 11 || memcmp(ln, "/etc/passwd", 11)) bad |= 1 << 17;
     errno = 0;
     if (write(f, "x", 1) != -1 || errno != EBADF) bad |= 1 << 16;   // read-only, as linux says
     close(f);

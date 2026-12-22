@@ -160,6 +160,11 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
    statx_fab((struct __lx_statx*) e, &t);
    return 0; }
 #endif
+  case NR_faccessat: {                        // (dfd, path, mode): a link followed, as linux's 3-word call
+   struct k_st t;
+   if ((r = at_ok(a, (char const*) b))) return r;
+   if ((r = k_fs_stat((char const*) b, strlen((char const*) b), &t, true))) return r;
+   return k_access(&t, c); }
   case NR_utimensat:  return k_utimeat(a, (char const*) b, (struct timespec const*) c, d);
   case NR_mkdirat:
    if ((r = at_ok(a, (char const*) b))) return r;
@@ -828,9 +833,11 @@ static void k_itimer(struct k_proc *p, struct itimerval *o) {
   k_ms_tv(&o->it_value, p->alrm ? p->alrm > now ? p->alrm - now : 1 : 0);
   k_ms_tv(&o->it_interval, p->ival); }
 
-// /dev/fd/N and /proc/self/fd/N -> N, else -1
+// /dev/fd/N, /proc/self/fd/N and /dev/stdin, stdout, stderr -> N, else -1
 static long k_pfd_name(char const *s) {
-  static char const *const pre[] = { "/dev/fd/", "/proc/self/fd/" };
+  static char const *const pre[] = { "/dev/fd/", "/proc/self/fd/" },
+                    *const std[] = { "/dev/stdin", "/dev/stdout", "/dev/stderr" };
+  for (int k = 0; k < 3; k++) if (!strcmp(s, std[k])) return k;
   for (int k = 0; k < 2; k++) {
     size_t pn = strlen(pre[k]);
     if (strncmp(s, pre[k], pn) || !s[pn]) continue;
@@ -840,6 +847,10 @@ static long k_pfd_name(char const *s) {
       v = v * 10 + (*q - '0'); }
     return v; }
   return -1; }
+
+// access(2) as root asks it: a file found may be read and written, run if any x bit says so
+static long k_access(struct k_st const *t, long m) {
+  return m & ~7L ? -EINVAL : m & X_OK && !(t->mode & 0111) ? -EACCES : 0; }
 
 // a limit as inle holds it: the fd table's size, the stack's, and no bound on the rest
 static void k_rlim(long r, struct rlimit *l) {
@@ -1028,6 +1039,14 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if (g < 0) return -ENOENT;
      if ((r = k_pfd_put(p, k_fd_dup((int) g, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(p->nb, r, c & O_NONBLOCK);
      return r; }
+    long pf = n == NR_newfstatat || n == NR_faccessat || n == NR_readlinkat ? k_pfd_name((char const*) b) : -1;
+    if (pf >= 0) {                                 // one of its fds by name: a link to what it holds
+     long g = k_pfd(p, pf);
+     struct k_st t = { 64, 0, 0120700 };
+     if (g < 0) return -ENOENT;
+     if (n == NR_readlinkat) return k_fd_name((int) g, (char*) c, (uintptr_t) d);
+     if ((n == NR_faccessat || !(d & AT_SYMLINK_NOFOLLOW)) && (r = k_fd_stat((int) g, &t))) return r;
+     return n == NR_faccessat ? k_access(&t, c) : (stat_fab((struct stat*) c, &t), 0); }
     if (n == NR_openat && p->pend >= 0) {          // this open, asked again: has its peer come?
      if (!k_fd_fifo_met(p->pend, p->pgen)) return K_RESTART;
      r = p->pend, p->pend = -1; }
