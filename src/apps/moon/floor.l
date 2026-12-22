@@ -13,7 +13,7 @@
    (ptrjoin a b) (fn? <>b && fnold? <>a ? b a)
    (stru? ('struct . _)) 1
    (bitf? ('bitfield . _)) 1             ; (bitfield uty bitoff width [n]); its lvalue is a unit address, n bytes when packed
-   (bint? ('bint . _)) 1                 ; (bint n 's|'u): C23's _BitInt(n), held in its container
+   (bint? ('bint . _)) 1                 ; (bint n 's|'u [al]): C23's _BitInt(n), held in its container; al past 64 bits
    (cplxty? ty) (stru? ty && elem <>ty '("__cplx_double" "__cplx_float" "__cplx_ldouble"))   ; a seeded complex
    (vecty? ty) (stru? ty && (<>ty @ ("__vec_" + r) 1 _ ()))   ; a seeded vector, parse's pvec
    (enty? ('enum . _)) 1                 ; ('enum key ty): key the tag, or a mint for an untagged one
@@ -41,13 +41,14 @@
    (tmld tm) (tm 5)
    ; a type as the code lays it: a long double its model's type, every other type itself
    (tlay tm ty) (ty = 'ldouble ? tmld tm ty)
-   ; the standard integer type a _BitInt lays in: the narrowest that holds its bits
+   ; the integer type a _BitInt lays in: the narrowest that holds its bits, __int128 past 64
    (bicont tm ty) (: n (ty 1) u (ty 2 = 'u)
                      (? (n <= 8) (u ? 'uchar 'schar)
                         (n <= 16) (u ? 'ushort 'short)
                         (n <= 8 * tmint tm) (u ? 'uint 'int)
                         (n <= 8 * tmlong tm) (u ? 'ulong 'long)
-                        (u ? 'ullong 'llong)))
+                        (n <= 64) (u ? 'ullong 'llong)
+                        (u ? 'u128 'i128)))
 
    (tmsz tm) (tmptr tm = tmint tm ? 'uint 'ulong)   ; size_t; ptrdiff_t is its signed twin
    (tmwll? tm) (tmlong tm < tmll tm)                ; a long long is wider than a long
@@ -83,6 +84,7 @@
        (arr? ty) (tyalign tm cap stag <>ty)
        (stru? ty) (two? (drop 2 ty) ? (ty 2) <>>(stag <>ty))   ; a third element: the alignment its address carries
        (bitf? ty) (tyalign tm cap stag <>ty)
+       (bint? ty && 3 < #ty) (ty 3)
        (min (tysz tm stag ty) cap))
 
    ; -- integer promotions (C11 6.3.1.1) and usual arithmetic conversions (6.3.1.8).
@@ -129,7 +131,7 @@
        (: u (biu? a ? a b) s (biu? a ? b a)
           (? (birk tm s <= birk tm u) u
              (biw tm s - 1 >= biw tm u) s
-             (bint? s) ['bint (s 1) 'u]
+             (bint? s) (['bint (s 1) 'u] + drop 3 s)
              (tusg s))))
    (tdecay ty) (arr? ty ? ['ptr <>ty] ty)
    ; a long double, or a struct or array holding one

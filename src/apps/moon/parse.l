@@ -954,8 +954,9 @@
                        (thenw (pasn ps r1) ")" @ er
                           (atom? er ? ()
                              (cfold (ptm ps) <er @ cv (charm? cv ? [cv <>er]))))))
-   ; the widest _BitInt a target lays, clang's; 0 where clang has none
-   (bimax tgt) (? (elem tgt '(avr xtensa)) 0 64)
+   ; the widest _BitInt a target lays: 128 where an __int128 holds it, 64 where none does, 0
+   ; where clang has none
+   (bimax tgt) (? (elem tgt '(avr xtensa)) 0 (elem tgt '(i386 i386m16 rv32 mips t16)) 64 128)
    ; a run with _BitInt(n): ('bint n 's|'u), its one other specifier signed or unsigned
    (pbint ps specs)
     (: w (foldl (\ a s (two? s ? <>s a)) () specs)
@@ -968,6 +969,8 @@
           (u && w < 1) (clblame "unsigned _BitInt must have a bit size of at least 1")
           (!u && w < 2) (clblame "signed _BitInt must have a bit size of at least 2")
           (w > mx) (clblame "_BitInt of bit sizes greater than \(mx) not supported on \(ps 'tgt)")
+          ; past 64 bits clang's alignment rides along: a64's 16, the rest 8
+          (w > 64) ['bint w (u ? 'u 's) (ps 'tgt = 'a64 ? 16 8)]
           ['bint w (u ? 'u 's)]))
    ; the extensions ride the `moon` dialect, the default; `-std=c` fences them
    (moon? ps) (peep ps 'dia 'moon = 'moon)
@@ -1819,14 +1822,27 @@
    (pcsig ps e)
     (e @ ('var nm) (peep (ps 'sigs) nm () @ sg (two? sg ? sg (pcsigt ps e))) (pcsigt ps e))
    (pcsigt ps e) (ptype ps e @ t (? (fn? t) >t (ptr? t && fn? <>t) ><>t ()))
-   ; a call: its arguments as tuargs lays them; a loose _BitInt answer brought to its width
+   ; a call: its arguments as tuargs lays them; a loose _BitInt answer brought to its width, a
+   ; struct-passed one marked for bilay to pass and take as its struct
    (pcall ps e as)
-    (: c (bicall ps e (tuargs ps e as)) sg (pcsig ps e)
-       (two? sg && biloose? ps <sg ? ['cast <sg c] c))
-   ; a _BitInt clang passes and answers with the bits above n unset: a64's, mips', and one past
-   ; 32 bits on i386 and arm
+    (: c0 (bicall ps e (tuargs ps e as)) sg (pcsig ps e)
+       (wa a) (ptype ps a @ t (bistru? ps t ? ['biarg t a] a))
+       c (c0 @ ['call f a2] ['call f (map wa a2)] c0)
+       (? !(two? sg && <c = 'call) c
+          ; ms_abi's convention for one is not laid: lo refuses the node by its name
+          (bims? ps sg) ['msbitint]
+          (bistru? ps <sg) ['cast <sg ['biabi c]]
+          (biloose? ps <sg) ['cast <sg c]
+          c))
+   ; a _BitInt clang passes and answers with the bits above n unset: a64's, mips', and one of
+   ; 33 to 64 bits on i386 and arm
    (biloose? ps t)
-    (bint? t && (elem (ps 'tgt) '(a64 mips) || t 1 > 32 && (aa32? ps || elem (ps 'tgt) '(i386 i386m16))))
+    (bint? t && (elem (ps 'tgt) '(a64 mips) || 32 < t 1 <= 64 && (aa32? ps || elem (ps 'tgt) '(i386 i386m16))))
+   ; an ms_abi signature with a _BitInt past 64 bits
+   (bims? ps sg) (3 < #sg && elem (sg 3) '(ms msva) && any (t \ bint? t && 64 < t 1) (<sg . sg 1))
+   ; a _BitInt clang passes as a struct of two words aligned 8: arm's and x64's past 64 bits
+   (bistru? ps t)
+    (bint? t && 64 < t 1 && (aa32? ps || ps 'tgt = 'x64))
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
@@ -3772,34 +3788,67 @@
           _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
           (lay prog)))
    ; the seam for _BitInt, the same: past parse one is its container, and a cast to one is the
-   ; container's value brought to its width. a return, an initializer and an a64 parameter on
-   ; entry (clang's caller leaves its bits above n) take the width of their type
+   ; container's value brought to its width. a return, an initializer and a loose parameter on
+   ; entry take the width of their type. a struct-passed one crosses a call as __bint_s, its
+   ; bytes the container's, through a fresh local either way
    (bilay ps prog)
     (? !(ps 'biany) prog
        (: tm (ptm ps) cx {}
+          st ['struct "__bint_s"]
+          _ (pin (ps 'stag) "__bint_s" [[["lo" 0 'ullong] ["hi" 8 'ullong]] 16 8])
+          (pun x a b) (: n (1 + peep ps 'bwn 0) t "__bw_\(n)"
+                         (pin ps 'bwn n, ['sexpr [['decl [[t a x]]]] ['deref ['cast ['ptr b] ['addr ['var t]]]] b]))
+          (abi t) (bistru? ps t ? st (lay t))
           (bini t i) (i @ ('init (x)) ['init [['cast t x]]] ['cast t i])
           (drow r) (r @ (v . (t && bint? t) . (i && two? i) . more) ([v t (bini t i)] + more) r)
           (entry p) (two? p && biloose? ps (p 1) ? [['expr ['asn ['var <p] ['cast (p 1) ['var <p]]]]] ())
+          ; a struct-passed parameter arrives as __bw_NAME, read into NAME
+          (sname p) "__bw_\(<p)"
+          (sprm p) (bistru? ps (p 1) ? ([(sname p) st] + drop 2 p) (lay p))
+          (sent p) (bistru? ps (p 1) ? [['decl [[<p (bicont tm (p 1)) (pun ['var (sname p)] st (bicont tm (p 1)))]]]] ())
           (lay x) (? (bint? x) (bicont tm x)
                      (two? x)
-                      (x @ ['cast (t && bint? t) e] (binorm tm t (lay e))
-                           ['fn nm prms body]
+                      (x @ ['cast (t && bint? t) ['biabi e]] (pun (lay e) st (bicont tm t))
+                           ['biarg t e] (pun (lay e) (bicont tm t) st)
+                           ; a call whose answer goes unread, its cast dropped
+                           ['biabi e] (lay e)
+                           ['cast (t && bint? t) e] (binorm tm t (lay (biring t e)))
+                           ['fn (nm && string? nm) prms body]
                             (: sg (peep (ps 'sigs) nm ()) rt (two? sg ? <sg 'int)
                                _ (pin cx 'rt rt)
-                               ent (catmap entry prms)
+                               ent ((two? sg && bims? ps sg ? [['expr ['msbitint]]]) + catmap sent prms + catmap entry prms)
                                b2 (two? ent && two? body && <body = 'blk ? ['blk (ent + body 1)] body)
-                               ['fn nm (lay prms) (lay b2)])
+                               ['fn nm (map sprm prms) (lay b2)])
+                           ; a function's type: a struct-passed _BitInt its struct
+                           ('fn (rt && !(string? rt)) . more) (['fn (abi rt)] + (two? more ? [(map abi <more)] + >more ()))
+                           ['vaarg ap (t && bistru? ps t)] (pun ['vaarg (lay ap) st] st (bicont tm t))
                            ; a slot holds an int at least, which a big-endian narrow read misses
                            ['vaarg ap (t && bint? t)]
                             (: c (bicont tm t) w (tysz tm {} c < tmint tm ? (biu? t ? 'uint 'int) c)
                                (binorm tm t ['vaarg (lay ap) w]))
-                           ['ret (e && two? e)] (bint? (cx 'rt) ? ['ret (lay ['cast (cx 'rt) e])] ['ret (lay e)])
+                           ['ret (e && two? e)]
+                            (: rt (cx 'rt)
+                               (? (bistru? ps rt) ['ret (pun (lay ['cast rt e]) (bicont tm rt) st)]
+                                  (bint? rt) ['ret (lay ['cast rt e])]
+                                  ['ret (lay e)]))
                            [(k && elem k '(decl gdecl)) rows] [k (map (r \ lay (drow r)) rows)]
                            _ (lay <x . lay >x))
                      x)
+          ; a 'sigs row (ret params flag..), its struct-passed _BitInts their struct
+          (lsig sg) (two? sg ? ([(abi <sg) (map abi (sg 1))] + drop 2 sg) sg)
           p2 (lay prog)
-          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          _ (each '(stag globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          _ (ps 'sigs @ t (each (keys t) (key \ pin t key (lsig (t key)))))
           p2))
+   ; + - * and << leave the low n bits right whatever lies above them, so a ring op's operand of
+   ; its own type, itself a ring op, takes no width of its own: the outermost brings the chain's
+   (biring t e)
+    (: (ring? x) (x @ ['bin (op && elem op '(+ - * shl)) _ _] 1 _ 0)
+       (open x) (x @ ['cast t2 y] (t2 = t && ring? y ? (biring t y) x) x)
+       (e @ ['cast t2 y] (t2 = t && ring? y ? (biring t y) e)
+            ['bin (op && elem op '(+ - *)) x y] ['bin op (open x) (open y)]
+            ['bin 'shl x y] ['bin 'shl (open x) y]
+            e))
    (binorm tm t e)
     (: c (bicont tm t) n (t 1) u (t 2 = 'u)
        wc (8 * tysz tm {} c)
@@ -3807,9 +3856,10 @@
        st (8 * tmint tm < wc ? c (u ? 'uint 'int))
        k (8 * tysz tm {} st - n)
        (? (n = wc) ['cast c e]
-          u ['cast c ['bin '& ['cast st e] ['cast st ['num (2 ** n - 1)]]]]
-          ; the left shift unsigned, where a signed one's overflow is undefined
-          ['cast c ['bin 'shr ['cast st ['bin 'shl ['cast (tusg st) e] ['num k]]] ['num k]]]))
+          (u && wc <= 64) ['cast c ['bin '& ['cast st e] ['cast st ['num (2 ** n - 1)]]]]
+          ; the left shift unsigned, where a signed one's overflow is undefined, from the signed
+          ; value a floating one converts to
+          ['cast c ['bin 'shr ['cast st ['bin 'shl ['cast (tusg st) ['cast st e]] ['num k]]] ['num k]]]))
    ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, its params read from
    ; the ms caller's slots, one array (msarg) the trampoline NAME (msasm) lays, keeping what ms keeps.
    ; an aggregate answers by the pointer msret takes, a large one's in slot 0
@@ -3831,7 +3881,7 @@
                    _ (pin (ps 'sigs) (msname nm) [(agg ? 'void rt) (map (p \ <>p) ps2) ()])
                    _ (pin (ps 'sfns) (msname nm) 1)
                    _ (peep (ps 'sects) nm () @ sc (sc ? (pin (ps 'sects) (msname nm) sc)))
-                   ['fn (msname nm) ps2 ['blk (map2i rd prms + [(agg ? (rw body) body)])]])))
+                   ['fn (msname nm) ps2 ['blk ((bims? ps sg ? [['expr ['msbitint]]]) + map2i rd prms + [(agg ? (rw body) body)])]])))
         f)
    (map2i f l) (map (i \ f (l i) i) ^#l)
    ; each constructor's and destructor's word in .init_array / .fini_array, gcc's section
