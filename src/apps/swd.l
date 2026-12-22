@@ -11,7 +11,7 @@
              f4-ids f4-sectors f4-idle f4-locked? f4-unlock f4-lock f4-erase f4-write f4-read f4-flash
              nrf-ids nrf-idle nrf-erase nrf-write nrf-flash
              swd-reg swd-regw swd-call rp-rom rp-crc rp-flash ram-put swd-ramrun rp-ramrun
-             gpio-attr gpio-cfg gpio-req gpio-vals gpio-wire-on gpio-wire probe-wire-on probe-wire dap-wire-on dap-wire)
+             gpio-attr gpio-cfg gpio-req gpio-vals gpio-chip gpio-wire-on gpio-wire probe-wire-on probe-wire dap-wire-on dap-wire)
 (borrow 'bytes)
 (borrow 'posix)
 (borrow 'hashes)
@@ -358,6 +358,19 @@
  (gpio-req ls who cf) (join "" (map (gpio-le 4) ls) + gpio-zs (256 - 4 * #ls) + who + gpio-zs (32 - #who)
                        + cf + gpio-le 4 #ls + gpio-zs 28)
  (gpio-vals v m) (gpio-le 8 v + gpio-le 8 m)
+ ; a chip is a path, or its label (INT3453:01), since a number follows probe order: the one
+ ; chip of io's 'chips whose info (68 bytes: name, label at 32, line count) answers that label
+ ChipInfo 0x8044B401
+ (gpio-cut s i) (i < #s && s i != 0 ? (gpio-cut s (i + 1)) (snip s 0 i))
+ (gpio-label io p)
+  (: fd (io 'open p)
+     (charm? fd ? (: r (io 'ioctl fd ChipInfo (gpio-zs 68)) _ (io 'close fd)
+                     (string? r && #r = 68 ? (gpio-cut (snip r 32 64) 0)))))
+ (gpio-chip io chip)
+  (chip @ ("/" + _) chip
+   (: ls (map (p \ [p (gpio-label io p)]) (io 'chips ()))
+      m (filter (l \ <>l = chip) ls)
+      (two? m && atom? >m ? <<m (scare 'gpio-label [chip (map (l \ <>l) ls)]))))
  ; a wire over three lines of a chip through io's 'open, 'ioctl and 'close: clk bit 0, dio 1,
  ; nrst 2 (high lets go), all outputs to begin with, nrst high. swdio turns input while the
  ; target holds it, and a values call then masks it out, since setting an input is refused.
@@ -365,7 +378,7 @@
 ; turns all three to inputs first, so nothing is left driving the target
  GetLine 0xC250B407 SetCfg 0xC110B40D GetVals 0xC010B40E SetVals 0xC010B40F
  (gpio-wire-on io chip clk dio rst)
-  (: fd (io 'open chip)
+  (: fd (io 'open (gpio-chip io chip))
      _ (charm? fd ? 0 (scare 'gpio-open fd))
      r (io 'ioctl fd GetLine (gpio-req [clk dio rst] "swd" (gpio-cfg [(gpio-attr 2 4 7)])))
      _ (string? r ? 0 (scare 'gpio-lines r))
@@ -387,7 +400,9 @@
       'close (_ \ (io 'ioctl lf SetCfg (gpio-cfg [(gpio-attr 1 4 7)]), io 'close lf, io 'close fd))})
  ; the device itself
  (gpio-wire chip clk dio rst)
-  (gpio-wire-on {'open (p \ openfd p 6) 'ioctl ioctl 'close (fd \ fdopen fd @ p (close p))} chip clk dio rst)
+  (gpio-wire-on {'open (p \ openfd p 6) 'ioctl ioctl 'close (fd \ fdopen fd @ p (close p))
+                 'chips (_ \ sort (map (+ "/dev/") (filter (n \ n @ ("gpiochip" + _) 1 0) (readdir "/dev"))))}
+                chip clk dio rst)
 
  ; a probe wire over a byte link through io's 'send s and 'recv n (exactly n bytes) and
  ; 'close: the love swd probe's commands, every answer a length the command foretells.
