@@ -134,10 +134,12 @@
 
 ; processes: programs in memory of their own (src/inle/sys.c). the starting task stands in
 ; for one and answers its status once the kernel's pipe reads to its end; under kpump the
-; waiting tasks hand out their turns
+; waiting tasks hand out their turns, and while every process waits on a call they heed the
+; bell (kbell), which whatever may let one go on rings, 10 ms standing in for what it misses
 (: k-nul (string 0)
    (k-words l) (foldl (\ s w (s + (w + k-nul))) "" l)
-   (k-pump q) (cue? q ? () (kpump 0 @ 0 () 2 (rest 0, k-pump q) _ (rest 10, k-pump q)))
+   (k-pump q) ((cite 'posix 'fdopen) (kbell 0) @ b (k-pump1 q b, close b))
+   (k-pump1 q b) (cue? q ? () (kpump 0 @ 0 () 2 (rest 0, k-pump1 q b) _ (heed b 10, k-pump1 q b)))
    ; love's own process wakes from /proc/image; where none stands, love bakes one there the
    ; first time, as a process, and kfs.c keeps it. bake and wake run bare. a bake that leaves
    ; no image says so: every love process after it reads its sources
@@ -166,6 +168,14 @@
 
 ; the crew off the registry's miss, every boot: the load is idempotent, its source row the guard
 ((cite 'verbs 'fills) crewload)
+
+; each verb a name in /usr/bin, a link to love, so another shell's PATH finds it as a hosted
+; nest's links do: sys.c wakes a link to /proc/self/exe as the verb its name says
+(each (keys (cite 'verbs 'tab)) (v \ (cite 'posix 'symlink) "/proc/self/exe" ("/usr/bin/" + show v)))
+; who a process is, for a program that asks by name: root, at home, its shell sh
+(: mkdir (cite 'posix 'mkdir)
+   (lay p t) (open p "w" @ q (port? q ? (say q t, close q)))
+   (mkdir "/etc" 493, lay "/etc/passwd" "root:x:0:0:root:/home:/bin/sh\n", lay "/etc/group" "root:x:0:\n"))
 
 ; the program word dispatches off the registry. an empty line is a pier, lush in its first
 ; pane; once that ends or fails, the console shell

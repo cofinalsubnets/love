@@ -967,6 +967,10 @@
    (ga-vel o) (o @ ['vel s i] (: r (ga-vsplit s) k (two? r ? (filter (j \ ["b" "h" "s" "d"] j = <>r) ^4) ())
                                  (two? k && charm? i && 0 <= i && i < 16 >> <k ? [<r <k i])))    ; -> [n log2-bytes index]
    (ga-fr o c) (o @ ['sym s] (: t (show s) (t 0 = c ? (ga-vnum (snip t 1 #t)))))
+   ; { vN.T }[i], one lane of one register -> [n log2-bytes index]
+   (ga-vln o) (o @ ['vlist ts] (#ts = 5 && ts 1 = '(ch 125) && ts 2 = '(ch 91) && ts 4 = '(ch 93) ?
+                                  ((ts 0) @ ['sym a] ((ts 3) @ ['num i] (ga-vel ['vel (name a) i]) _ ()) _ ()))
+                _ ())
    (ga-vls o) (o @ ['vlist ts]                                ; -> [first count q size]
                 (: n #ts
                    (? (n < 2 || ts (n - 1) != '(ch 125)) ()
@@ -1119,6 +1123,20 @@
                  (k = 2) (ga-raw (base | wd))
                  ((os 2) @ ('imm i) (i = n * (l 2 = 1 ? 16 8)) _ 0) (ga-raw (base | 0x00800000 | 31 << 16 | wd))
                  ((os 2) @ ('reg r 8) (r != 'sp) _ 0) (ga-raw (base | 0x00800000 | ga-hw ((os 2) 1) << 16 | wd))
+                 (bad 0)))
+          ; one lane loaded or stored, written back by its size or a register: q:S:size spell the
+          ; index past the element's width, the opcode its width
+          (elem m '(ld1 st1) && (k = 2 || k = 3) && two? (ga-vln (os 0)))
+           (: e (ga-vln (os 0)) z (e 1) i (e 2)
+              b ((os 1) @ ('mem x 0) (ga-hw x) _ ())
+              f (z @ 0 [(i >> 3) (i >> 2 & 1) (i & 3)] 1 [(i >> 2) (i >> 1 & 1) ((i & 1) << 1)]
+                       2 [(i >> 1) (i & 1) 0] [i 0 1])
+              wd (charm? b ? ((m = 'ld1 ? 0x0D400000 0x0D000000) | [0 0x4000 0x8000 0x8000] z
+                              | f 0 << 30 | f 1 << 12 | f 2 << 10 | b << 5 | <e) ())
+              (? (!(charm? b)) (bad 0)
+                 (k = 2) (ga-raw wd)
+                 ((os 2) @ ('imm j) (j = 1 << z) _ 0) (ga-raw (wd | 0x00800000 | 31 << 16))
+                 ((os 2) @ ('reg r 8) (r != 'sp) _ 0) (ga-raw (wd | 0x00800000 | ga-hw ((os 2) 1) << 16))
                  (bad 0)))
           ; one element loaded to every lane, written back by its size or a register
           (m = 'ld1r && (k = 2 || k = 3) && two? (ga-vls (os 0)) && ga-vls (os 0) 1 = 1)
@@ -1926,7 +1944,7 @@
                 (w = 8 && elem tgt '(x64 a64)) [['fix 8 'rel64 (name s) (k + 8)]]     ; the jump table's `key - .`
                 (scare 'gas-data-pcrel e))
           (w = 8) [['fix 8 'abs64 (name s) k]]
-          (w = 4 && (gx86? tgt || tgt = 'a64 || thumb? tgt)) [['fix 4 'abs32 (name s) k]]
+          (w = 4 && (gx86? tgt || elem tgt '(a64 rv32 rv64) || thumb? tgt)) [['fix 4 'abs32 (name s) k]]   ; rv's R_RISCV_32
           (w < 4 && gx86? tgt) [['fix w (w = 2 ? 'abs16 'abs8) (name s) k]]   ; the narrow fields: R_386_16 or R_X86_64_16, and _8
           (scare 'gas-data-width e)))
    ; GNU's numeric local labels in an instruction line -> the names gas-top laid them under

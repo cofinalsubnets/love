@@ -34,6 +34,10 @@
           (k "cldouble" "long double _Complex" "M" [["" "cE"]] "")
           (sc "i128" "__int128" "II" "w") (sc "half" "_Float16" "S" "h")
           (sc "bf16" "__bf16" "S" "y")
+          (sc "bi5" "_BitInt(5)" "I" "#-5") (sc "ub17" "unsigned _BitInt(17)" "I" "#17")
+          (sc "ub32" "unsigned _BitInt(32)" "I" "#32") (sc "bi40" "_BitInt(40)" "I" "#-40")
+          (sc "ub63" "unsigned _BitInt(63)" "I" "#63") (sc "bi64" "_BitInt(64)" "I" "#-64")
+          (st "sbi" "I" [[".a" "#-5"] [".b" "#17"]] "{ _BitInt(5) a; unsigned _BitInt(17) b; }")
           (st "s1" "I" (fs ["a"] "c") "{ signed char a; }") (st "s2" "I" (fs ["a"] "s") "{ short a; }")
           (st "s3" "I" (arr ".a" 3 "c") "{ signed char a[3]; }") (st "s5" "I" (arr ".a" 5 "uc") "{ unsigned char a[5]; }")
           (st "s4i" "I" (fs ["a"] "i") "{ int a; }") (st "s8" "I" (fs ["a" "b"] "i") "{ int a, b; }")
@@ -242,8 +246,11 @@
        yk ["bf16" "y1" "y2" "y3" "y5" "yf" "yh" "dy"]
        ; vectors where mooncc lays clang's convention for them
        vk ["vi4" "vf4" "vd2" "vc16" "vf2" "vi2" "vs2" "vc4" "vf1" "vl1" "vd1" "vi8" "sv4" "sv22" "svi" "sv2x" "sv3" "svf" "svh"]
+       ; _BitInt where clang has it: not on xtensa
+       bk ["bi5" "ub17" "ub32" "bi40" "ub63" "bi64" "sbi"]
        kt (filter (x \ !(w32 && elem (x 'nm) ["i128" "w1"] || elem t ["mips" "xtensa"] && elem (x 'nm) (hk + yk)
-                         || t = "t16" && elem (x 'nm) yk || !(elem t ["x64" "a64" "rv64" "rv32"]) && elem (x 'nm) vk)) kinds)
+                         || t = "t16" && elem (x 'nm) yk || !(elem t ["x64" "a64" "rv64" "rv32"]) && elem (x 'nm) vk
+                         || t = "xtensa" && elem (x 'nm) bk)) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -256,8 +263,10 @@
        ; arm's gcc takes _Float16 only by a flag, and lays a struct of them wrong even against itself:
        ; there the halves are a group of their own, clang alone its judge
        armt (elem t ["t32a" "t16" "t32sp"])
-       hks (filter (x \ elem (x 'nm) (hk + yk)) kt)
-       plain (filter (x \ !(odd? x) && !(armt && elem (x 'nm) (hk + yk))) kt)
+       ; on arm gcc reads a _BitInt past 32 bits extended, which clang's leaves unset
+       solk (hk + yk + ["bi40" "ub63" "bi64"])
+       hks (filter (x \ elem (x 'nm) solk) kt)
+       plain (filter (x \ !(odd? x) && !(armt && elem (x 'nm) solk)) kt)
        (fsig rt ks) (sig rt ks #ks)
        ; the integer registers less two, and less one, so a pair lands last and straddles;
        ; with no float registers a double takes integer ones, so one more lands x last after longs alone

@@ -28,10 +28,10 @@ static uint8_t volatile k_con_sig;
 // k_uart feeds the same queue; an interrupt cannot wait, so a drop is counted, saturating
 void kq(uint8_t b) {
   if ((b == 3 || b == 28 || b == 26) && !kkb.pasting && !k_con_raw && k_con_job.pg && k_con_fg) {
-    k_con_sig |= b == 3 ? 1 : b == 28 ? 2 : 4;
+    k_con_sig |= b == 3 ? 1 : b == 28 ? 2 : 4, k_bell();
     return; }
   uint8_t n = (kkb.qt + 1) & 63;
-  if (n != kkb.qh) kkb.q[kkb.qt] = b, kkb.qt = n;
+  if (n != kkb.qh) kkb.q[kkb.qt] = b, kkb.qt = n, k_bell();
   else if (kkb.lost != (uint16_t) -1) kkb.lost++; }
 int kqpop(void) {                   // dequeue one byte, -1 if empty
   if (kkb.qh == kkb.qt) return -1;
@@ -444,6 +444,7 @@ long k_fd_pfg(int fd, long set) {
   bool con;
   intptr_t *f = k_fd_front(fd, &j, &con);
   if (!f) return -ENOTTY;
+  k_bell();                                                 // a group held back may be in front now
   if (set > 0) *f = set, j->pg = true;
   else if (!set && j->pg) *f = 0, j->pg = false;
   return j->pg ? *f : 0; }

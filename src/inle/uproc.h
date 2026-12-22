@@ -7,10 +7,11 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include <sys/resource.h>
+#include <sys/times.h>
 
 #define K_RESTART -512                     // sys.c's: the call must wait, and is asked again
-#define k_ustack (1u << 20)                // a process's stack
-#define k_kstack (64u << 10)               // ..and the kernel's, under its calls and interrupts
+#define k_kstack (64u << 10)               // a process's kernel stack, under its calls and interrupts
 #define k_upie 0x10000000ull               // where a position-independent program goes
 #define k_slice 2                          // a turn, in timer ticks
 
@@ -32,6 +33,8 @@ static long k_usigret(struct k_uctx *c);
 #define k_nr_sigaltstack 131
 #define k_nr_dup 32
 #define k_nr_dup2 33
+#define k_nr_poll 7
+#define k_nr_select 23
 #else
 #define k_nr_readv 65
 #define k_nr_writev 66
@@ -219,6 +222,20 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
    case NR_horn_open: case NR_horn_lag: case NR_horn_close: case NR_grab: case NR_text: ok = true; break;
    case NR_fcntl: ok = b == F_DUPFD || b == F_DUPFD_CLOEXEC || b == F_GETFD || b == F_SETFD
                        || b == F_GETFL || b == F_SETFL; break;
+   case NR_getresuid: case NR_getresgid: ok = k_uokw(c, a, 4, true) && k_uokw(c, b, 4, true) && k_uokw(c, d, 4, true); break;
+   case NR_getrlimit: ok = k_uokw(c, b, sizeof(struct rlimit), true); break;
+   case NR_setrlimit: ok = k_uok(c, b, sizeof(struct rlimit)); break;
+   case NR_prlimit64: ok = (!d || k_uok(c, d, sizeof(struct rlimit))) && (!e || k_uokw(c, e, sizeof(struct rlimit), true)); break;
+   case NR_times: ok = !a || k_uokw(c, a, sizeof(struct tms), true); break;
+   case NR_getitimer: ok = k_uokw(c, b, sizeof(struct itimerval), true); break;
+   case NR_setitimer: ok = k_uok(c, b, sizeof(struct itimerval)) && (!d || k_uokw(c, d, sizeof(struct itimerval), true)); break;
+   case NR_getrusage: ok = k_uokw(c, b, sizeof(struct rusage), true); break;
+   case NR_utimensat: ok = (!b || k_ustr(c, b)) && (!d || k_uok(c, d, 2 * sizeof(struct timespec))); break;
+   case NR_symlinkat: ok = k_ustr(c, a) && k_ustr(c, d); break;
+   case NR_fchownat: ok = k_ustr(c, b); break;
+   case NR_linkat: case NR_mknodat:
+   case NR_getuid: case NR_geteuid: case NR_getgid: case NR_getegid: case NR_getgroups:
+   case NR_setuid: case NR_setgid: case NR_umask: case NR_getpeername:
    case NR_exit: case NR_exit_group: case NR_getpid: case NR_getppid: case NR_getpgid: case NR_kill: case NR_close:
    case NR_clone: case NR_lseek: case NR_ftruncate: case NR_dup3: case k_nr_dup:
    case NR_setpgid: case NR_setsid: case NR_getsid:
@@ -459,6 +476,79 @@ uint64_t k_proc_sigpend(void *m) {
 // includer's k_usigsys laying it again past the handler (SA_RESTART) or answering -EINTR; a
 // ppoll is always -EINTR. a process its call ended is done
 
+// ppoll over q's m entries till ms `until`, ~0 forever: its count, -EINTR once a signal is due
+static long k_upoll(struct k_uctx *c, uint64_t q, long m, uint64_t until) {
+  long r;
+  while ((r = k_proc_call(c->pid, NR_ppoll, (long) q, m, k_clock_ms() < until, 0, 0, 0)) == K_RESTART) {
+    k_uyield(c, 1);
+    if (k_usigdue(c)) return -EINTR; }
+  return r; }
+
+// a span of s seconds and u units of 1/d second -> ms, rounded up; -1 when it is no span
+static int64_t k_uspan(int64_t s, int64_t u, int64_t d) {
+  return s < 0 || u < 0 || u >= d ? -1 : s * 1000 + (u * 1000 + d - 1) / d; }
+
+// the waits linux spells besides ppoll, each a ppoll here. a sleep polls nothing, its rest told
+// on a signal; select's and pselect6's sets go in as entries and come back as bits. a signal
+// ends each with -EINTR, as linux's never restart. pselect6's mask is not ours, as ppoll's
+static long k_uwait(struct k_uctx *c, long n, uint64_t const *x) {
+  uint64_t now = k_clock_ms(), until = ~0ull;
+  if (n == NR_nanosleep || n == NR_clock_nanosleep) {
+    bool cn = n == NR_clock_nanosleep, abs = cn && x[1] & 1;               // TIMER_ABSTIME
+    uint64_t tp = cn ? x[2] : x[0], rp = abs ? 0 : cn ? x[3] : x[1];
+    if (cn && x[0] != 0 && x[0] != 1 && x[0] != 7) return -EINVAL;   // realtime, monotonic, boottime
+    if (!k_uok(c, tp, sizeof(struct timespec)) || (rp && !k_uokw(c, rp, sizeof(struct timespec), true))) return -EFAULT;
+    struct timespec const *t = (struct timespec const*) (uintptr_t) tp;
+    int64_t ms = k_uspan(t->tv_sec, t->tv_nsec, 1000000000);
+    if (ms < 0) return -EINVAL;
+    uint64_t at = abs ? (x[0] == 0 ? now : k_boot_ms()) : 0;               // an absolute time's own clock
+    until = abs ? now + ((uint64_t) ms > at ? (uint64_t) ms - at : 0) : now + (uint64_t) ms;
+    long r = k_upoll(c, 0, 0, until);
+    if (r == -EINTR && rp) {
+      uint64_t t1 = k_clock_ms(), left = until > t1 ? until - t1 : 0;
+      *(struct timespec*) (uintptr_t) rp = (struct timespec) { (long) (left / 1000), (long) (left % 1000) * 1000000 }; }
+    return r < 0 ? r : 0; }
+#ifdef k_nr_poll
+  if (n == k_nr_poll) {
+    if (x[1] > 1024) return -EINVAL;
+    if (!k_uokw(c, x[0], x[1] * sizeof(struct pollfd), true)) return -EFAULT;
+    return k_upoll(c, x[0], (long) x[1], (int) x[2] < 0 ? ~0ull : now + (uint64_t) (int) x[2]); }
+#endif
+  long nf = (long) x[0];
+  uint64_t set[3] = { x[1], x[2], x[3] }, tp = x[4], words = ((uint64_t) nf + 63) / 64;
+  bool tv = n != NR_pselect6;                                               // select's timeval, rewritten
+  if (nf < 0 || nf > 1024) return -EINVAL;
+  for (int i = 0; i < 3; i++) if (set[i] && !k_uokw(c, set[i], words * 8, true)) return -EFAULT;
+  if (tp && !k_uokw(c, tp, 16, tv)) return -EFAULT;
+  if (tp) {
+    int64_t const *t = (int64_t const*) (uintptr_t) tp, ms = k_uspan(t[0], t[1], tv ? 1000000 : 1000000000);
+    if (ms < 0) return -EINVAL;
+    until = now + (uint64_t) ms; }
+  struct pollfd q[k_proc_fds];
+  short const ask[3] = { POLLIN, POLLOUT, POLLPRI };
+  long m = 0;
+  for (long fd = 0; fd < nf; fd++) {
+    short ev = 0;
+    for (int i = 0; i < 3; i++)
+      if (set[i] && ((uint64_t const*) (uintptr_t) set[i])[fd / 64] >> (fd % 64) & 1) ev |= ask[i];
+    if (!ev) continue;
+    if (m == k_proc_fds) return -EBADF;                                    // more than a process holds
+    q[m++] = (struct pollfd) { (int) fd, ev, 0 }; }
+  long r = k_upoll(c, (uint64_t) (uintptr_t) q, m, until);
+  if (r < 0) return r;
+  for (long i = 0; i < m; i++) if (q[i].revents & POLLNVAL) return -EBADF;
+  for (int i = 0; i < 3; i++) if (set[i]) memset((void*) (uintptr_t) set[i], 0, words * 8);
+  long k = 0;
+  for (long i = 0; i < m; i++) {
+    short const got[3] = { POLLIN | POLLHUP | POLLERR, POLLOUT | POLLERR, POLLPRI };
+    for (int j = 0; j < 3; j++)
+      if (q[i].events & ask[j] && q[i].revents & got[j])
+        ((uint64_t*) (uintptr_t) set[j])[q[i].fd / 64] |= 1ull << (q[i].fd % 64), k++; }
+  if (tp && tv) {
+    uint64_t t1 = k_clock_ms(), left = until == ~0ull || until <= t1 ? 0 : until - t1;
+    ((int64_t*) (uintptr_t) tp)[0] = (int64_t) (left / 1000), ((int64_t*) (uintptr_t) tp)[1] = (int64_t) (left % 1000) * 1000; }
+  return k; }
+
 static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
   if (n == k_nr_sigaction) return k_usigact(c, x[0], x[1], x[2], x[3]);
   if (n == k_nr_sigmask) return k_usigmask(c, x[0], x[1], x[2], x[3]);
@@ -466,7 +556,11 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
   if (n == k_nr_sigreturn) return k_usigret(c);
   if (n == NR_mmap || n == NR_munmap || n == NR_mprotect || n == NR_madvise)
     return k_umem(c, n, x[0], x[1], (long) x[2], (long) x[3], (long) x[4], (long) x[5]);
-  long r = k_uargs(c, n, x[0], x[1], x[2], x[3], x[4], x[5]);
+  bool wait = n == NR_nanosleep || n == NR_clock_nanosleep || n == NR_pselect6;
+#ifdef k_nr_select
+  wait = wait || n == k_nr_select || n == k_nr_poll;
+#endif
+  long r = wait ? k_uwait(c, n, x) : k_uargs(c, n, x[0], x[1], x[2], x[3], x[4], x[5]);
   uint64_t x2 = x[2];
   if (n == k_nr_dup) n = NR_dup3, x2 = 0;                  // dup lands anywhere
 #ifdef k_nr_dup2
@@ -477,7 +571,7 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
   if (!r && n == NR_ppoll && x[2]) {
     struct timespec const *t = (struct timespec const*) (uintptr_t) x[2];
     until = k_clock_ms() + (uint64_t) t->tv_sec * 1000 + (uint64_t) (t->tv_nsec + 999999) / 1000000; }
-  if (!r) while ((r = k_proc_call(c->pid, n, (long) x[0], (long) x[1],
+  if (!r && !wait) while ((r = k_proc_call(c->pid, n, (long) x[0], (long) x[1],
                                   n == NR_ppoll ? k_clock_ms() < until : (long) x2,
                                   (long) x[3], (long) x[4], (long) x[5])) == K_RESTART) {
     k_uyield(c, 1);

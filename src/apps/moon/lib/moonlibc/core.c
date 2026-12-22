@@ -138,5 +138,9 @@ void __love_start(long *sp, long osv) {
 #ifndef __wasm__
   for (__exitfn *f = __init_array_start; f < __init_array_end; f++) (*f)();   /* the constructors */
 #endif
+#ifdef __wasm__
   exit(main((int) argc, argv)); }
+#else
+  exit(main((int) argc, argv, argv + argc + 1)); }
+#endif
 

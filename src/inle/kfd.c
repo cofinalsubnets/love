@@ -33,20 +33,29 @@ struct k_source *k_source_open(int fd) {
 // a task wears (i o e) real ports (prel's wear) and io_route swaps them in, so io_fd is the row
 
 
+// the bell: rung by whatever may let a waiting process go on (a byte moved, a row closed, a key,
+// a process's change); its rows read ready while a ring is unheard by the pump
+static uint32_t volatile k_bell_n, k_bell_heard;
+void k_bell(void) { k_bell_n++; }
+void k_bell_hear(void) { k_bell_heard = k_bell_n; }
+
 // on a resolved fd: the syscall door and the raw-fd lanes skip the seat. the port protocol:
 // >0 landed, 0 busy, -1 gone
 intptr_t k_row_read(int fd, unsigned char *dst, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s || !s->readn) return -1;
- return s->readn(fd, dst, n); }
+ intptr_t r = s->readn(fd, dst, n);
+ if (r > 0) k_bell();                                   // room made for a writer
+ return r; }
 
 static intptr_t k_row_write(int fd, unsigned char const *src, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s) return (intptr_t) n;
- if (s->writen) return s->writen(fd, src, n);
- if (!s->putc) return (intptr_t) n;
- for (uintptr_t k = 0; k < n; k++) s->putc(fd, src[k]);
- return (intptr_t) n; }
+ intptr_t r = (intptr_t) n;
+ if (s->writen) r = s->writen(fd, src, n);
+ else if (s->putc) for (uintptr_t k = 0; k < n; k++) s->putc(fd, src[k]);
+ if (r > 0) k_bell();                                   // a byte landed: a reader may go on
+ return r; }
 
 // sys.c's posix door: read(2) says end with 0, the rows with -1
 long k_fd_write(int fd, void const *b, long n) { return
@@ -78,6 +87,7 @@ long k_fd_writek(int fd, void const *b, long n) {
 // the boot rows have no close
 void k_row_close(int fd) {
  struct k_source *s = k_source(fd);
+ k_bell();
  if (s && s->close) s->close(fd); }
 
 long k_fd_close(int fd) {
@@ -111,6 +121,7 @@ static void k_park(void) {
 uintptr_t k_clock_ms(void) {
   k_tick_sync();
   return (uintptr_t) (kboot.date * 1000 + kticks * k_tick_ms); }
+uintptr_t k_boot_ms(void) { return k_tick_sync(), (uintptr_t) (kticks * k_tick_ms); }   // ms since boot
 
 // a seat that sleeps finer than the tick (wasm) answers true; metal rounds up
 __attribute__((weak)) bool k_nap(uintptr_t ms) { return (void) ms, false; }
@@ -379,6 +390,15 @@ long k_fd_sigfd(uint64_t mask) {
   struct k_source *r = k_source_open(fd);
   if (!r) return k_drop(f), -ENOMEM;
   *r = (struct k_source) { .readn = sigfd_readn, .close = sigfd_close, .state = f };
+  return fd; }
+
+static intptr_t bell_readn(int fd, unsigned char *d, uintptr_t n) { return (void) fd, (void) d, (void) n, 0; }
+static bool bell_ready(int fd) { return (void) fd, k_bell_n != k_bell_heard; }
+long k_fd_bell(void) {
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return -ENOMEM;
+  *r = (struct k_source) { .readn = bell_readn, .ready = bell_ready, .close = k_row_zero };
   return fd; }
 
 uint64_t *k_fd_sigmask(int fd) {

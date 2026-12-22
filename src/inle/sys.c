@@ -5,6 +5,8 @@
 #include <sys/utsname.h>
 #include <sys/vfs.h>
 #include <sys/signalfd.h>
+#include <sys/resource.h>
+#include <sys/times.h>
 #include "kface.h"
 
 // what a hosted __love_start would arm: the environment and
@@ -236,10 +238,13 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   case NR_mprotect: return (c & 4) ? -EACCES : 0;
   // the one clock: love_clock (posix.c) reads it here
   case NR_clock_gettime: {
-   if (a) return -EINVAL;                    // CLOCK_REALTIME only
+   // linux's ids: realtime (0) and its coarse (5) from the epoch; monotonic (1), raw (4),
+   // coarse (6) and boottime (7) from boot. a cpu-time clock is refused: nothing counts it
+   bool wall = a == 0 || a == 5;
+   if (!wall && a != 1 && a != 4 && a != 6 && a != 7) return -EINVAL;
    if (!b) return -EFAULT;
    struct timespec *ts = (struct timespec *) b;
-   uintptr_t ms = k_clock_ms();
+   uintptr_t ms = wall ? k_clock_ms() : k_boot_ms();
    ts->tv_sec = (long) (ms / 1000);
    ts->tv_nsec = (long) (ms % 1000) * 1000000;
    return 0; }
@@ -294,8 +299,7 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
 // the kernel keeps its pid, parent, group, session, cwd and fds; status as wait4 lays it, the
 // signal in the low byte
 
-#define k_proc_fds 64
-struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note; uint64_t cx, nb;
+struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask; uint64_t cx, nb, alrm, ival;
                 uintptr_t cwd_n;
                 char cwd[256];
                 int fd[k_proc_fds];                 // the process's fd -> the kernel's, -1 none
@@ -303,7 +307,9 @@ struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note;
                                                     // -1 none; stop: the signal holding it, 0
                                                     // none; note: wait4's news, 1 stopped, 2
                                                     // continued; cx: close-on-exec, nb:
-                                                    // nonblocking bits; m: the seat's machine
+                                                    // nonblocking bits; mask: its umask; alrm: when
+                                                    // its real timer fires (boot ms, 0 none), ival
+                                                    // what it then rearms by; m: the seat's machine
 static struct k_proc *k_procs;
 static int k_procs_n, k_pid_next = 2;               // pid 1 is the kernel's own answer
 
@@ -387,6 +393,7 @@ static void k_pg_orphan(int pg, int sid) {
 // a leader's end frees its terminal and hangs up the group in front; a group whose link the end
 // was, its own or a child's, may be orphaned by it
 static void k_proc_end(struct k_proc *p, int status) {
+  k_bell();                                                  // a parent's wait4
   struct k_tjob *j = p->ctty >= 0 ? k_fd_tjob(p->ctty) : NULL;
   long hup = 0;
   if (j && p->sid == p->pid && j->sid == p->sid) hup = k_fd_pfg(p->ctty, -1), j->sid = 0, k_fd_pfg(p->ctty, 0);
@@ -415,9 +422,11 @@ static void k_proc_unpend(struct k_proc *q, uint64_t mask) {
 // a stop holds q from its next turn till a SIGCONT lets it go, its parent told of each; a stop
 // drops a pending SIGCONT, and a SIGCONT the pending stops
 static void k_proc_halt(struct k_proc *q, int sig) {
+  k_bell();
   k_proc_unpend(q, 1ull << (SIGCONT - 1));
   if (q->live && !q->stop) q->stop = sig, q->note = 1, k_proc_chld(q, 5, sig); }
 static void k_proc_cont(struct k_proc *q) {
+  k_bell();
   k_proc_unpend(q, 0xfull << (SIGSTOP - 1));
   if (q->live && q->stop) q->stop = 0, q->note = 2, k_proc_chld(q, 6, SIGCONT); }
 
@@ -425,6 +434,7 @@ static void k_proc_cont(struct k_proc *q) {
 // or blocked) or drops it (ignored), or the default is done here: a stop holds q, the rest end
 // it but for the signals whose default leaves it be
 static void k_proc_send(struct k_proc *q, int sig, int from) {
+  k_bell();                                                  // a wait it breaks off, a signalfd's read
   if (sig == SIGCONT) k_proc_cont(q);
   if (sig != SIGKILL && sig != SIGSTOP && q->m && k_proc_sig(q->m, sig, from, 0, 0)) return;
   if (k_sig_stop(sig)) k_proc_halt(q, sig);
@@ -506,12 +516,12 @@ static long k_proc_setsid(struct k_proc *p) {
   return p->sid = p->pgid = p->pid; }
 
 // path's bytes under p's cwd when they are a program here (wasm, or ELF on metal), else NULL
-static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintptr_t *n) {
 #if defined(__wasm__)
-  static unsigned char const magic[4] = { 0, 'a', 's', 'm' };
+static unsigned char const magic[4] = { 0, 'a', 's', 'm' };     // the code a process runs
 #else
-  static unsigned char const magic[4] = { 0x7f, 'E', 'L', 'F' };
+static unsigned char const magic[4] = { 0x7f, 'E', 'L', 'F' };
 #endif
+static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintptr_t *n) {
   unsigned char h[4];
   struct k_st st;
   char *b = NULL;
@@ -533,9 +543,21 @@ static char *k_proc_code(struct k_proc *p, char const *path, uintptr_t pn, uintp
 static char const k_self[] = "/proc/self/exe";
 
 // a path to a program runs as itself; anything else, a bare word above all, is love's,
-// woken from /proc/image (kfs.c's), else bare. the prime's own verbs, bake and wake, are always bare
+// woken from /proc/image (kfs.c's), else bare. the prime's own verbs, bake and wake, are always bare.
+// a link to love itself is the verb its name says, as a hosted love reads its argv[0]
+static char const *k_selfln(struct k_proc *p, char const *f) {
+  char to[sizeof k_self];
+  char const *sl = NULL;
+  for (char const *q = f; *q; q++) if (*q == '/') sl = q;
+  if (!sl || !sl[1]) return NULL;
+  k_fs_cwd_swap(p->cwd, &p->cwd_n);
+  intptr_t tn = k_fs_readlink(f, strlen(f), to, sizeof to);
+  k_fs_cwd_swap(p->cwd, &p->cwd_n);
+  return tn == (intptr_t) sizeof k_self - 1 && !memcmp(to, k_self, sizeof k_self - 1) ? sl + 1 : NULL; }
 static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t an,
                       char const *ev, uintptr_t en) {
+  char const *vb = k_selfln(p, f);
+  if (vb) f = vb;
   bool self = !strcmp(f, k_self);
   uintptr_t cn = 0, fn = self ? 0 : strlen(f);
   char *code = !self && memchr(f, '/', fn) ? k_proc_code(p, f, fn, &cn) : NULL;
@@ -561,10 +583,13 @@ static long k_proc_go(struct k_proc *p, char const *f, char const *av, uintptr_t
 // spawn, and the table move under it
 long k_proc_pump(void) {
   long r = 0;
-  k_con_sigs();
+  k_bell_hear(), k_con_sigs();
   for (int i = 0; i < k_procs_n; i++) {
     void *m = k_procs[i].m;
     if (!m) continue;
+    uint64_t now = k_boot_ms();
+    if (k_procs[i].alrm && k_procs[i].live && now >= k_procs[i].alrm)
+      k_procs[i].alrm = k_procs[i].ival ? now + k_procs[i].ival : 0, k_proc_send(&k_procs[i], SIGALRM, 0);
     long t = k_procs[i].live && !k_procs[i].stop ? k_proc_run(m) : 0;   // a stopped one waits
     if (k_procs[i].m != m) k_proc_drop(m), t = 2;   // an exec laid a new machine in its place
     else if (!k_procs[i].live) k_proc_drop(m), k_procs[i].m = NULL;
@@ -577,7 +602,7 @@ long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en,
   struct k_proc *p = k_proc_slot();
   if (!p) return -ENOMEM;
   *p = (struct k_proc) { .pid = k_pid_next, .ppid = 1, .pgid = k_pid_next, .sid = k_pid_next,
-                         .ctty = -1, .live = 1, .exitw = -1 };
+                         .ctty = -1, .live = 1, .exitw = -1, .mask = 022 };
   for (int i = 0; i < k_proc_fds; i++) p->fd[i] = -1;
   char b[258];
   if (k_fs_getcwd(b, sizeof b)) b[0] = '/', b[1] = 0;
@@ -636,7 +661,7 @@ static long k_proc_kin(long pid, struct k_proc **qp) {
   if (!q) return -ENOMEM;
   *q = (struct k_proc) { .pid = k_pid_next, .ppid = p->pid, .pgid = p->pgid, .sid = p->sid,
                          .ctty = p->ctty < 0 ? -1 : (int) k_fd_dup(p->ctty, 3), .live = 1, .exitw = -1,
-                         .cx = p->cx, .nb = p->nb, .cwd_n = p->cwd_n };
+                         .mask = p->mask, .cx = p->cx, .nb = p->nb, .cwd_n = p->cwd_n };
   if (q->ctty < -1) q->ctty = -1;
   memcpy(q->cwd, p->cwd, p->cwd_n);
   long r = 0;
@@ -664,22 +689,60 @@ static long k_proc_spawn(long pid, char const *w, long wn, char const *ev, long 
 
 // execve: p becomes path's program on av and ev, its close-on-exec fds shut. the seat lays
 // the new machine in the old one's place; a refusal leaves the old one running
+// what an exec of path runs: code, love's own word or link, or a script's reader, `#!` naming
+// it and at most one word for it, the script's path and the rest of argv after them, as linux
+// reads one, four deep. any other file is no program (ENOEXEC): its caller may read it itself.
+// *w and *wn are argv, a fresh one in its place once a reader is found, *path its first word
+static long k_proc_script(struct k_proc *p, char const **path, char **w, uintptr_t *wn) {
+  for (int hop = 0;; hop++) {
+    char const *f = *path;
+    uintptr_t fn = strlen(f);
+    if (!strcmp(f, k_self) || !memchr(f, '/', fn) || k_selfln(p, f)) return 0;
+    char h[128];
+    struct k_st st;
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    long r = k_fs_stat(f, fn, &st, true);
+    long fd = r ? r : st.mode & 040000 ? -EACCES : k_fs_open(f, fn, 'r');
+    long hn = fd < 0 ? fd : k_fd_read((int) fd, h, sizeof h - 1);
+    if (fd >= 0) k_fd_close((int) fd);
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    if (hn < 0) return hn;
+    if (hn >= 4 && !memcmp(h, magic, 4)) return 0;
+    if (hn < 2 || h[0] != '#' || h[1] != '!' || hop == 4) return -ENOEXEC;
+    h[hn] = 0;
+    char *e = memchr(h, '\n', (size_t) hn), *i = h + 2;
+    if (e) *e = 0;
+    while (*i == ' ' || *i == '\t') i++;
+    char *ie = i;
+    while (*ie && *ie != ' ' && *ie != '\t') ie++;
+    char *g = *ie ? ie + 1 : ie;
+    *ie = 0;
+    while (*g == ' ' || *g == '\t') g++;
+    for (char *t = g + strlen(g); t > g && (t[-1] == ' ' || t[-1] == '\t' || t[-1] == '\r');) *--t = 0;
+    if (!*i) return -ENOEXEC;
+    uintptr_t in = strlen(i) + 1, gn = *g ? strlen(g) + 1 : 0, a0 = strlen(*w) + 1,
+              n = in + gn + fn + 1 + *wn - a0;
+    char *v = k_grab(n);
+    if (!v) return -ENOMEM;
+    memcpy(v, i, in), memcpy(v + in, g, gn), memcpy(v + in + gn, f, fn + 1);
+    memcpy(v + in + gn + fn + 1, *w + a0, *wn - a0);
+    if (hop) k_drop(*w);                             // after f, which may lie in it, is copied
+    *w = v, *wn = n, *path = v; } }                  // the reader, argv's first word
+
 static long k_proc_exec(struct k_proc *p, char const *path, char *const *av, char *const *ev) {
   uintptr_t an = 0, en = 0, o = 0;
   for (char *const *a = av; *a; a++) an += strlen(*a) + 1;
   for (char *const *e = ev; e && *e; e++) en += strlen(*e) + 1;
   if (!an) return -EINVAL;
-  if (strcmp(path, k_self) && memchr(path, '/', strlen(path))) {   // a file, there to run
-    struct k_st st;
-    k_fs_cwd_swap(p->cwd, &p->cwd_n);
-    long r = k_fs_stat(path, strlen(path), &st, true);
-    k_fs_cwd_swap(p->cwd, &p->cwd_n);
-    if (r) return r; }
   char *b = k_grab(an + en);
   if (!b) return -ENOMEM;
   for (char *const *a = av; *a; a++) o += strlen(strcpy(b + o, *a)) + 1;
   for (char *const *e = ev; e && *e; e++) o += strlen(strcpy(b + o, *e)) + 1;
-  long r = k_proc_go(p, path, b, an, b + an, en);
+  char *w = b;                                       // argv, a script's reader's once it has one
+  uintptr_t wn = an;
+  long r = k_proc_script(p, &path, &w, &wn);
+  if (!r) r = k_proc_go(p, path, w, wn, b + an, en);
+  if (w != b) k_drop(w);
   k_drop(b);
   if (r) return r;
   for (int i = 0; i < k_proc_fds; i++)
@@ -747,6 +810,32 @@ static long k_term_ioctl(struct k_proc *p, int kf, unsigned long q, void *arg) {
     struct winsize const *w = arg;
     return k_fd_resize(kf, w->ws_row, w->ws_col); }
    default: return -EINVAL; } }
+
+// a real timer's ms from a timeval, a part of one rounding up; and back
+static uint64_t k_tv_ms(struct timeval const *t) {
+  return (uint64_t) t->tv_sec * 1000 + (uint64_t) (t->tv_usec + 999) / 1000; }
+static void k_ms_tv(struct timeval *t, uint64_t ms) { t->tv_sec = (long) (ms / 1000), t->tv_usec = (long) (ms % 1000) * 1000; }
+static void k_itimer(struct k_proc *p, struct itimerval *o) {
+  uint64_t now = k_boot_ms();
+  k_ms_tv(&o->it_value, p->alrm ? p->alrm > now ? p->alrm - now : 1 : 0);
+  k_ms_tv(&o->it_interval, p->ival); }
+
+// /dev/fd/N and /proc/self/fd/N -> N, else -1
+static long k_pfd_name(char const *s) {
+  static char const *const pre[] = { "/dev/fd/", "/proc/self/fd/" };
+  for (int k = 0; k < 2; k++) {
+    size_t pn = strlen(pre[k]);
+    if (strncmp(s, pre[k], pn) || !s[pn]) continue;
+    long v = 0;
+    for (char const *q = s + pn; *q; q++) {
+      if (*q < '0' || *q > '9' || v > k_proc_fds) return -1;
+      v = v * 10 + (*q - '0'); }
+    return v; }
+  return -1; }
+
+// a limit as inle holds it: the fd table's size, the stack's, and no bound on the rest
+static void k_rlim(long r, struct rlimit *l) {
+  l->rlim_cur = l->rlim_max = r == RLIMIT_NOFILE ? k_proc_fds : r == RLIMIT_STACK ? k_ustack : RLIM_INFINITY; }
 
 // a process's call, its pointers already in kernel memory. ppoll's third word is whether it may
 // wait, not a timeout: the seat keeps the clock and asks with 0 past the deadline
@@ -851,6 +940,43 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     ((int*) a)[0] = (int) r0, ((int*) a)[1] = (int) r1;
     return 0; }
    case NR_ioctl: return kf < 0 ? -EBADF : k_term_ioctl(p, (int) kf, (unsigned long) b, (void*) c);
+   // who it is: inle has no users, so every process holds root's ids and no other group
+   case NR_getuid: case NR_geteuid: case NR_getgid: case NR_getegid: case NR_getgroups: return 0;
+   case NR_getresuid: case NR_getresgid: return *(unsigned*) a = *(unsigned*) b = *(unsigned*) c = 0, 0;
+   case NR_setuid: case NR_setgid: return a ? -EPERM : 0;
+   case NR_umask: r = p->mask; p->mask = (int) (a & 0777); return r;
+   case NR_mkdirat: c &= ~(long) p->mask; goto path;
+   case NR_linkat: case NR_mknodat: return -EPERM;  // the ramfs has no hard link, no fifo
+   case NR_fchownat: {                               // an owner is not kept: there is only root
+    struct k_st st;
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    r = k_fs_stat((char const*) b, strlen((char const*) b), &st, !(e & AT_SYMLINK_NOFOLLOW));
+    k_fs_cwd_swap(p->cwd, &p->cwd_n);
+    return r; }
+   // its limits are the machine's, and asking for less is taken, not kept
+   case NR_getrlimit: return k_rlim(a, (struct rlimit*) b), 0;
+   case NR_setrlimit: return 0;
+   case NR_prlimit64:
+    if (a && a != p->pid) return -ESRCH;
+    if (d) k_rlim(b, (struct rlimit*) d);
+    return 0;
+   // ITIMER_REAL alone, its SIGALRM sent by the pump on its rounds
+   case NR_getitimer: return a ? -EINVAL : (k_itimer(p, (struct itimerval*) b), 0);
+   case NR_setitimer: {
+    struct itimerval const *v = (struct itimerval const*) b;
+    if (a) return -EINVAL;
+    if (v->it_value.tv_usec < 0 || v->it_value.tv_usec >= 1000000 || v->it_interval.tv_usec < 0
+        || v->it_interval.tv_usec >= 1000000 || v->it_value.tv_sec < 0 || v->it_interval.tv_sec < 0) return -EINVAL;
+    if (c) k_itimer(p, (struct itimerval*) c);
+    uint64_t ms = k_tv_ms(&v->it_value);
+    p->alrm = ms ? k_boot_ms() + ms : 0, p->ival = ms ? k_tv_ms(&v->it_interval) : 0;
+    if (ms) k_bell();                                // the pump learns of it at once
+    return 0; }
+   case NR_times:                                    // no time is counted against it: the clock alone
+    if (a) memset((void*) a, 0, sizeof(struct tms));
+    return (long) (k_boot_ms() / 10);
+   case NR_getrusage: return memset((void*) b, 0, sizeof(struct rusage)), 0;
+   case NR_getpeername: return kf < 0 ? -EBADF : -ENOTSOCK;   // no fd is a socket
    case NR_setpgid: return k_proc_setpgid(p, a, b);
    case NR_getpgid: case NR_getsid: {
     struct k_proc *q = !a ? p : k_proc_of(a);
@@ -881,6 +1007,11 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     if (n == NR_openat && !strcmp((char const*) b, "/dev/tty")) {   // its own controlling terminal
      if (!k_proc_tty(p, p->ctty)) return -ENXIO;
      if ((r = k_pfd_put(p, k_fd_dup(p->ctty, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, c & O_NONBLOCK);
+     return r; }
+    if (n == NR_openat && k_pfd_name((char const*) b) >= 0) {   // one of its own fds, opened again
+     long g = k_pfd(p, k_pfd_name((char const*) b));
+     if (g < 0) return -ENOENT;
+     if ((r = k_pfd_put(p, k_fd_dup((int) g, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, c & O_NONBLOCK);
      return r; }
     k_fs_cwd_swap(p->cwd, &p->cwd_n);
     r = __love_inle(n, a, b, c, d, e, f);
