@@ -29,7 +29,9 @@
  * span refused, and a signal ending a sleep early, its rest told; `unix` asks what a shell
  * asks: root's ids and no group, a umask kept, the limits, a real timer's SIGALRM, a script
  * run by its `#!` reader and a file with none refused, /dev/fd, love's verbs in /usr/bin, and
- * a passwd naming root */
+ * a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
+ * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
+ * exec (`fdx`) keeping 255 and closing 1023 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -429,6 +431,37 @@ int main(int argc, char **argv) {
     if (syscall(23, 0, NULL, NULL, NULL, &tv) != 0 || tv.tv_sec || tv.tv_usec) bad |= 1 << 12;
 #endif
     return printf("wait: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "fdx"))       // after the exec: 255 kept, 1023 closed on it
+    return fcntl(255, F_GETFD) == 0 && fcntl(1023, F_GETFD) == -1 && errno == EBADF ? 41 : 3;
+  if (argc == 2 && !strcmp(argv[1], "fds")) {
+    int bad = 0, p[2];
+    struct rlimit l;
+    if (getrlimit(RLIMIT_NOFILE, &l) || l.rlim_cur != 1024 || sysconf(_SC_OPEN_MAX) != 1024
+        || getdtablesize() != 1024) bad |= 1 << 0;
+    if (dup2(1, 255) != 255 || dup2(1, 1023) != 1023) bad |= 1 << 1;
+    errno = 0;
+    if (dup2(1, 1024) != -1 || errno != EBADF) bad |= 1 << 2;
+    if (fcntl(1, F_DUPFD, 900) != 900 || fcntl(1, F_DUPFD, 900) != 901) bad |= 1 << 3;
+    errno = 0;
+    if (fcntl(1, F_DUPFD, 1023) != -1 || errno != EMFILE) bad |= 1 << 3;  // 1023 is taken, and the last
+    close(900), close(901);
+    if (fcntl(1023, F_SETFD, FD_CLOEXEC) || fcntl(1023, F_GETFD) != FD_CLOEXEC || fcntl(255, F_GETFD) != 0) bad |= 1 << 4;
+    if (pipe(p) || dup2(p[0], 700) != 700 || dup2(p[1], 701) != 701) return 1;
+    close(p[0]), close(p[1]);
+    char b[4];
+    errno = 0;
+    if (fcntl(700, F_SETFL, O_NONBLOCK) || !(fcntl(700, F_GETFL) & O_NONBLOCK) || read(700, b, 1) != -1 || errno != EAGAIN) bad |= 1 << 5;
+    if (fcntl(701, F_GETFL) & O_NONBLOCK) bad |= 1 << 5;
+    fd_set r;
+    struct timeval tv = { 0, 0 };
+    FD_ZERO(&r); FD_SET(700, &r);
+    if (write(701, "q", 1) != 1 || select(701, &r, NULL, NULL, &tv) != 1 || !FD_ISSET(700, &r)) bad |= 1 << 6;
+    pid_t c = fork();
+    if (!c) { char *v[] = { "/tmp/c/hello", "fdx", NULL }; execv(v[0], v); _exit(9); }
+    int st;
+    if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st) != 41) bad |= 1 << 7;
+    close(255), close(1023), close(700), close(701);
+    return printf("fds: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   if (argc == 2 && !strcmp(argv[1], "unix")) {
     int bad = 0, p[2];
     unsigned r, e, sv;
@@ -437,7 +470,7 @@ int main(int argc, char **argv) {
     if (getresuid(&r, &e, &sv) || r || e || sv) bad |= 1 << 1;
     if (getgroups(0, NULL) != 0) bad |= 1 << 2;
     if (umask(077) != 022 || umask(022) != 077) bad |= 1 << 3;
-    if (getrlimit(RLIMIT_NOFILE, &l) || l.rlim_cur != 64 || getrlimit(RLIMIT_STACK, &l) || l.rlim_cur != 1 << 20
+    if (getrlimit(RLIMIT_NOFILE, &l) || l.rlim_cur != 1024 || getrlimit(RLIMIT_STACK, &l) || l.rlim_cur != 1 << 20
         || getrlimit(RLIMIT_CPU, &l) || l.rlim_cur != RLIM_INFINITY) bad |= 1 << 4;
     struct sigaction sa = { 0 };
     sa.sa_handler = on_usr;
@@ -490,6 +523,8 @@ int main(int argc, char **argv) {
     if (stat("/usr/bin/sh", &ss) || !S_ISREG(ss.st_mode) || !(ss.st_mode & 0111)) bad |= 1 << 12;
     f = open("/etc/passwd", O_RDONLY);
     if (f < 0 || read(f, b, 5) != 5 || memcmp(b, "root:", 5)) bad |= 1 << 13;
+    errno = 0;
+    if (write(f, "x", 1) != -1 || errno != EBADF) bad |= 1 << 16;   // read-only, as linux says
     close(f);
     umask(077);
     if (mkdir("/tmp/c/um", 0777) || stat("/tmp/c/um", &ss) || (ss.st_mode & 0777) != 0700) bad |= 1 << 14;

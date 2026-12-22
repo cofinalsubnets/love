@@ -10,8 +10,8 @@
 ; SIGCONT, a group orphaned stopped is hung up, a pty's ^C, size and end reach the group in
 ; front, as the console's keys do, lush stops, resumes and ends a pipeline of processes, two
 ; trading bytes wake at once, the monotonic clocks count from boot, a sleep and a select wait as
-; long as asked, a signal ending one early, a shell's questions get unix's answers, and an ELF
-; whose offsets wrap past 2**64 is refused.
+; long as asked, a signal ending one early, a shell's questions get unix's answers, a process
+; holds fds up to linux's 1024, and an ELF whose offsets wrap past 2**64 is refused.
 ; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
@@ -116,6 +116,7 @@
          (<r . (>r @ "pong: 200 in \(ms) ms\n" (read ms) -1)))
      wt (onto (_ \ proc-main ["/tmp/c/hello" "wait"]))
      ux (onto (_ \ proc-main ["/tmp/c/hello" "unix"]))
+     fx (onto (_ \ proc-main ["/tmp/c/hello" "fds"]))
      h0 (lush 0)
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
               (>a != "hello from C: one 7 in /tmp, HELLO=hi\n") ("by the kernel: wrote " + show >a)
@@ -145,6 +146,7 @@
               (<pn != 0 || >pn < 0 || >pn > 500) ("200 round trips over pipes: status " + show <pn + ", " + show >pn + " ms")
               (<wt != 0 || >wt != "wait: ok 0\n") ("sleeps and selects: status " + show <wt + ", wrote " + show >wt)
               (<ux != 0 || >ux != "unix: ok 0\n") ("what a shell asks: status " + show <ux + ", wrote " + show >ux)
+              (<fx != 0 || >fx != "fds: ok 0\n") ("a thousand fds: status " + show <fx + ", wrote " + show >fx)
               (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
               (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
