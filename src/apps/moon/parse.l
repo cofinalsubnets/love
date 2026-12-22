@@ -2930,7 +2930,7 @@
    ; block-scoped shadowing: a local named like a typedef or enum constant hides it for the
    ; rest of the block. record (table name old); a typedef pins to 0, an enum constant is
    ; pulled (the fold tests charm?, and 0 is one); restored on exit.
-   (declnames form) (two? form && <form = 'decl ? (map cap <>form))
+   (declnames form) (two? form && elem <form '(decl sdecl) ? (map cap <>form))
    (shadow1 ps nm shadows)
     (: s1 (peep (ps 'types) nm 'none @ old
              (old = 'none ? shadows
