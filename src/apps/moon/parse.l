@@ -227,6 +227,7 @@
               (foldl (a \ p \ a + foldl (b \ o \ b + map (s \ [p o s]) ["" "f" "l"]) ()
                                          (p = "i" ? ["ceil" "floor" "rint" "round"] ["ceil" "floor"]))
                      () ["i" "l" "ll"]))
+   atgens ["__atomic_load" "__atomic_store" "__atomic_exchange" "__atomic_compare_exchange"]
    bicmp {"isgreater" 'gt "isgreaterequal" 'ge "isless" 'lt "islessequal" 'le "iseqsig" 'eq}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
@@ -392,6 +393,12 @@
           (strs >>ts "" @ [lb r]
              (!(peekp r ")") ? (blame r "an asm label is a string")
                 (pin (ps 'anames) nm lb, >r)))))
+   ; a block-scope asm label -> (label rest) | (), adjacent strings joined; any other shape blames
+   (plab ts)
+    (? (atom? ts || !(asmid? <ts) || !(peekp >ts "(")) ()
+       !(strat? >>ts) (blame >ts "an asm label is a string")
+       (: (strs l acc) (strat? l ? (strs >l (acc + tkv <l)) [acc l])
+          (strs >>ts "" @ [lb r] (!(peekp r ")") ? (blame r "an asm label is a string") [lb >r]))))
    ; `const` in the specifier run; cobj? decides per declarator whether it names the object
    (leadconst? ps ts) (leadkw? ps ts 'const)
    ; arrays are transparent to it, a pointer is not: `const char *p` qualifies the pointee
@@ -558,6 +565,9 @@
                  pin t 'lren {},          ; a __label__ name -> its spelling in the current block
                  pin t 'lrn 0,
                  pin t 'etag {},          ; enum tag -> its lowered type
+                 pin t 'ekey {},          ; ..and its key, the tag again for a tag defined twice
+                 pin t 'edefs {},         ; enum tag -> its definitions so far
+                 pin t 'eanon 0,          ; the untagged enums so far, each its own key
                  pin t 'efwd {},          ; an enum tag named before its definition
                  pin t 'ehint {},         ; enum tag -> the type its definition lays, from a pass before
                  pin t 'stag {},          ; tag -> (fields size align)
@@ -1157,7 +1167,7 @@
              (? (m = ()) r
                 (m = 'many) (clblame "__attribute__((mode)) or ((vector_size)) on a declaration of several declarators is not carried out")
                 (m = 'deriv) (clblame "__attribute__((mode)) or ((vector_size)) on a pointer, array or function declarator is not carried out")
-                ((two? m ? (pvec ps <>m (qbare <r)) (modety ps m (qbare <r))) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
+                ((two? m ? (pvec ps <>m (ebase (qbare <r))) (modety ps m (ebase (qbare <r)))) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
    (pbty0 ps ts0)
     (pquals ts0 @ ts
      (atom? ts ? ()
@@ -1269,10 +1279,15 @@
                                        (: rest (want ts6 "}")
                                           pa (two? rest ? (pattpk ps rest) [0 rest])
                                           (two? rest ? (efin (name . ns) lo2 hi2 (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest)) @ ty (ty = () ? () [ty <>pa])))))))))
-                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0 ()))
+                       ; a definition's key: its tag, or tag#n past the first, or a number
+                       ek (? tag (peep (ps 'edefs) tag 0 @ n (pin (ps 'edefs) tag (n + 1), n = 0 ? tag "\(tag)#\(n)"))
+                             (ps 'eanon @ n (pin ps 'eanon (n + 1), n)))
+                       _ (tag ? (spin ps 'ekey tag ek) 0)
+                       (pin ps 'tagdef 1, pin ps 'eany 1, consts >ts3 0 1 0 0 () @ r (two? r ? [['enum ek <r] <>r])))
                     ; a tag not yet defined reads its hint, else uint, gcc's non-negative enum
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
-                     [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
+                     pin ps 'eany 1,
+                     [['enum (peep (ps 'ekey) tag tag) (peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint))] ts3])))
              (tkk t = 'id && (peep (ps 'types) (tkv t) 0 ? 1))
               [(peep (ps 'types) (tkv t) 0) >ts]
              ; __auto_type NAME = init: the initializer's type, the cursor left at the name.
@@ -1399,8 +1414,10 @@
    (gpick rows ty)
     (: (go l w) (atom? l ? w                       ; w: the default so far
                    (: r <l t <r q <>r e <>>r
-                      (!q && alstrip t = alstrip ty ? [1 e] (go >l (t = 'dflt ? [1 e] w)))))
+                      (!q && gteq? (alstrip t) (alstrip ty) ? [1 e] (go >l (t = 'dflt ? [1 e] w)))))
        (go rows ()))
+   ; an association's type takes the controlling one: the same, or an enum and the type it lays as
+   (gteq? a b) (a = b || enty? a != enty? b && ebase a = ebase b)
    ; a type as C spells it, for a refusal's sentence; past these shapes, as it is held
    (ctn ty)
     (: (qs m) ((m & 1 ? "const " "") + (m & 2 ? "volatile " ""))
@@ -1409,6 +1426,7 @@
                (ullong "unsigned long long") (ldouble "long double") (i128 "__int128") (u128 "unsigned __int128"))
        (? (atom? ty) (assoc ty names @ a (two? a ? <>a (show ty)))
           (qd? ty) (qs <>ty + ctn <>>ty)
+          (enty? ty) (string? (ty 1) ? "enum \((ty 1) @ (t + "#" + n) t t)" "enum <anonymous>")
           (ptr? ty) "\(qs (ptq ty))\(ctn <>ty) *"
           (cplxty? ty) (<>ty @ "__cplx_float" "float _Complex" "__cplx_ldouble" "long double _Complex" "double _Complex")
           (stru? ty && string? <>ty) "struct \(<>ty)"
@@ -1790,7 +1808,7 @@
    ; union through its first member. bicall: __builtin_isdigit(c) is (unsigned)(c - '0') < 10.
    ; ppostfrom: the suffix run from a seed, a primary or a compound literal
    (tuok? ps lay) (: w (psword ps)
-                     (<>lay = w && all (f \ (f 2 @ t (ptr? t || elem t '(long ulong int uint))) && tsz ps (f 2) = w) <lay))
+                     (<>lay = w && all (f \ (f 2 @ t (ptr? t || elem (ebase t) '(long ulong int uint))) && tsz ps (f 2) = w) <lay))
    (tuargs ps e as)
     (: sg (pcsig ps e)
        (wrap a pt) (pt @ (('struct tag) && peep (ps 'tunion) tag ())
@@ -1828,8 +1846,33 @@
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as) _ ())
+       ; __builtin_expect's hint runs for its effects, ahead of the value it rides on
+       (e = ['var "__builtin_expect"] && #as = 2 && !(elvpure? (as 1)))
+        ['call e [['comma (as 1) <as] '(num 0)]]
+       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as)
+                 (['var nm] && elem nm atgens) (atgen ps nm as)
+                 _ ())
           (two? r ? r (bicl ps e as))))
+   ; gcc's generic __atomic forms take their values by address: each is its _n form over the
+   ; object read as the unsigned of its size, 1 2 4 or 8 bytes aligned to it (the rest refuse,
+   ; gcc's libatomic's)
+   (atgen ps nm as)
+    (: pt (two? as ? (pdecay (qbare (ptype ps <as))))
+       ot (ptr? pt ? (qbare <>pt))
+       sz (ot && !(ot = 'void) ? (tsz ps ot) 0)
+       n (0 < sz && sz <= talign ps ot ? sz 0)
+       u (n @ 1 'uchar 2 'ushort 4 'uint 8 'ullong _ ())
+       (p x) ['cast ['ptr u] x]
+       (n_ k xs) ['cast u ['call ['var "__atomic_\(k)_n"] xs]]
+       (v x) ['cast 'void x]
+       (? !u ()
+          (nm = "__atomic_load" && #as = 3) (v ['asn ['deref (p (as 1))] (n_ "load" [(p <as) (as 2)])])
+          (nm = "__atomic_store" && #as = 3) (v ['call ['var "__atomic_store_n"] [(p <as) ['deref (p (as 1))] (as 2)]])
+          (nm = "__atomic_exchange" && #as = 4)
+           (v ['asn ['deref (p (as 2))] (n_ "exchange" [(p <as) ['deref (p (as 1))] (as 3)])])
+          (nm = "__atomic_compare_exchange" && #as = 6)
+           ['call ['var "__atomic_compare_exchange_n"] [(p <as) (p (as 1)) ['deref (p (as 2))] (as 3) (as 4) (as 5)]]
+          ()))
    (bicl ps e as)
     (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
           (bicls (snip nm 10 #nm) @ [op k sf]
@@ -1944,7 +1987,7 @@
               'u128)
           (n = "FUNCTION" && na = 0) ['str (string? (ps 'fnname) ? (ps 'fnname) "")]
           ()))
-   ; gcc's type_class for a type: an enum's is an int's here, which has no enum type
+   ; gcc's type_class for an expression's type: an enum's is an int's, as gcc's
    (bicty ps t)
     (? !t -1 (t = 'void) 0 (t = 'bool) 4 (ity? t) 1 (ptr? t || arr? t || fn? t) 5
        (elem t ['float 'double 'ldouble 'half 'bf16]) 8 (cplxty? t) 9
@@ -2203,8 +2246,8 @@
           (0 < v && v < 2 ** (8 * tmint tm)) ['cast 'uint ['num v]]
           (!(tmwll? tm)) ['num v]
           ['cast (sfits v (tmlong tm) ? 'long 'llong) ['num v]]))
-   (ity? ty) (bint? ty || elem ty '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
-   (tbits tm ty) (bint? ty ? (ty 1) (ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
+   (ity? ty) (bint? ty || elem (ebase ty) '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
+   (tbits tm ty) (bint? ty ? (ty 1) (ebase ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
                         ('long || 'ulong) (8 * tmlong tm) ('i128 || 'u128) 128 (8 * tmll tm)))
    ; v as a value of ty (C11 6.3.1.3): an unsigned type is v modulo its width, a signed one
    ; that residue re-signed, _Bool a compare with 0
@@ -2560,10 +2603,11 @@
                                       (pin ps 'vlan (ix + 1),
                                        ty0 + [ix])))
                              ts30 (pattr <>dr)                 ; a trailing attribute
-                             ; `register T v asm("x0")`: the register rides fourth, for gen's inline asm
-                             ap (regv && two? ts30 && asmid? <ts30 && peekp >ts30 "(" &&
-                                 strat? >>ts30 && peekp >>>ts30 ")" ?
-                                   [(tkv <>>ts30) >>>>ts30])
+                             ; an asm label: `register T v asm("x0")`'s register rides fourth, for gen's
+                             ; inline asm, and a static's symbol too; an extern's or a function's names
+                             ; the file-scope symbol; an automatic's is ignored, as gcc and clang do
+                             al (plab ts30)
+                             ap (two? al && (regv || stat) ? al)
                              pinl0 (two? ap ? [<ap])
                              ; the ask past the type's own rides a fifth slot, the fourth () unless pinned
                              ask (max (max <lal (tdbase? ty base ? <>lal 0)) (pattpk ps <>dr 2))
@@ -2572,11 +2616,12 @@
                              pinl2 (sct ? (take 2 (pinl1 + [() 0]) + [sct]) pinl1)
                              ; ..and the object's mask a seventh
                              pinl (0 < oq ? (take 3 (pinl2 + [() 0 ()]) + [oq]) pinl2)
-                             ts3 (two? ap ? <>ap ts30)
+                             ts3 (two? al ? (pattr <>al) ts30)
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
                              ; a fn type spells `f()` as `f(void)`, so only one with params is held
-                             ((fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
+                             ((two? al && !regv && !stat && (ext || fn? ty) ? (pin (ps 'anames) name <al)),
+                              (fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
                               !(fn? ty) || peep (ps 'sigs) name () ? 0
                                 (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator
@@ -3048,7 +3093,10 @@
    (tyeq? a0 b0)
     (: a (qbare a0) b (qbare b0)
        (pq t) (3 < #t ? (t 3 & 3) 0)
-       (? (atom? a || atom? b) (a = b)
+       ; an enum is compatible with itself, and with the integer type it lays as (6.7.2.2p4)
+       (? (enty? a && enty? b) (a 1 = b 1)
+          (enty? a || enty? b) (ebase a = ebase b)
+          (atom? a || atom? b) (a = b)
           ; an array of unknown length, `[]` laid as 0, answers any length of its element
           (arr? a && arr? b) (tyeq? (a 1) (b 1) && (a 2 = 0 || b 2 = 0 || a 2 = b 2))
           (ptr? a && ptr? b) (pq a = pq b && tyeq? (a 1) (b 1))
@@ -3569,7 +3617,7 @@
    ; C11 6.7p4: a redeclared file-scope object keeps a compatible type, compared by shape:
    ; scalar, pointer, struct, and two different arithmetic types
    (tyshape t) (? (atom? t) t (ptr? t) 'ptr (arr? t) 'arr (stru? t) t (fn? t) 'fn 'other)
-   (tyclash? a b) (? (fn? a || fn? b) () (atom? a && atom? b) (a != b) (tyshape a != tyshape b))
+   (tyclash? a b) (? (fn? a || fn? b) () (enty? a || enty? b) !(tyeq? a b) (atom? a && atom? b) (a != b) (tyshape a != tyshape b))
    ; C11 6.9p3: one definition per function; a gnu `extern inline` body may be followed by the
    ; real one, so only a static or externally laid definition counts. an object's definition is
    ; its initializer (6.9.2p1), a tentative one none
@@ -3708,7 +3756,7 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 (ldlay ps (bilay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)])) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         [1 (ldlay ps (bilay ps (elay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]))) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
                             (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks)]))
            (pin ps 'tagmark (), ptop ps ts2 @ r
@@ -3717,6 +3765,15 @@
                     (why ? (gripe (filat spans (#toks - #ts2)) (<>><ts2) () why)
                        ; a bare (tdef) after the form stands for the tag body it carried
                        (note <r, msren ps <r . acc @ a2 (tops <>r (peep ps 'tagmark () ? ('(tdef) . a2) a2))))))))
+   ; the seam for enums: past parse an enum is the integer type it lays as. a unit that named
+   ; one has its program and the tables gen reads laid; a subtree holding none is kept as it is
+   (elay ps prog)
+    (? !(ps 'eany) prog
+       (: (lay x) (? (atom? x) x
+                     (enty? x) (x 2)
+                     (: a (lay <x) d (lay >x) (a == <x && d == >x ? x (a . d))))
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          (lay prog)))
    ; the seam: past parse a long double is its model's type, so gen never meets one. a unit that
    ; named one has its program and the tables gen reads laid, the struct tags holding one noted first
    (ldlay ps prog)

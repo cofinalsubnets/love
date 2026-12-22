@@ -1201,7 +1201,17 @@
    ; ..no wider than an alignment a, where a member's load keeps to its own
    (locopya g s d doff sz a)
     (? (loblk? g sz 4) (loptr g d doff @ [fd d2] (loptr g s 0 @ [fs s2] (fd + fs + [['blkcpy d2 s2 sz]])))
-       (lomk g @ t (catmap ([p k] \ [[(uldop k) t s p] [(stw k) d (doff + p) t]]) (alchunks sz (loch g a)))))
+       (: ch (min 8 (loch g a)) n (sz < 16 * wsize g ? 0 (sz - sz % (4 * ch)))
+          (lomk g @ t (locpl g s d doff n ch t
+                       + catmap ([p k] \ [[(uldop k) t s (n + p)] [(stw k) d (doff + n + p) t]]) (alchunks (sz - n) (loch g a))))))
+   ; ..a copy of 16 words or more moves its first n bytes four chunks a turn of a loop, from the top
+   ; down, as lozero zeroes
+   (locpl g s d doff n ch t)
+    (n = 0 ? ()
+       (loptr g s 0 @ [fs s2] (loptr g d doff @ [fd d2]
+          (lomk g @ c (lomk g @ x (lomk g @ y (nlab g ".cp" @ l1 (nlab g ".cp" @ l2
+             (fs + fd + [['li c n] ['label l1] ['cmp c 0] ['br 'eq l2] ['sub c c (4 * ch)] ['mov x s2] ['add x x c] ['mov y d2] ['add y y c]]
+              + catmap (k \ [[(uldop ch) t x (k * ch)] [(stw ch) y (k * ch) t]]) ^4 + [['jmp l1] ['label l2]])))))))))
    ; avr: a block past k bytes moves a byte a turn of holo's loop (blkcpy, blkz), fewer bytes than
    ; a load and store a word
    (loblk? g sz k) (tf g 'blkloop && k < sz && !(abl? g 'blk))
@@ -3255,7 +3265,8 @@
    ; spelled by label now -> env
    (losdecl g env ps)
     (foldl (e2 \ p \
-              (: nm <p ty <>p lbl (nlab g "\(g 'fn).")
+              (: nm <p ty <>p al (3 < #p && string? (p 3))
+                 lbl (al ? (name (p 3)) (nlab g "\(g 'fn)."))   ; an asm label names it, a local symbol as gcc's
                  (fix x) (? !(two? x) x
                             (<x == 'laddr) (wasm? g ? ['num (lolix g <>x)] ['lsym "\(g 'fn).\(<>x)"])
                             (<x == 'var && string? <>x)
@@ -3267,6 +3278,7 @@
                   ; a const one with an initializer is a .rodata candidate, as a file-scope one: 2 volatile
                   (6 < #p && 0 < (p 6 & 1) && two? <>>p ? (pin (g 'consts) lbl (0 < (p 6 & 2) ? 2 1))),
                   pin g 'statics (lbl . g 'statics),
+                  (al ? (pin g 'slabs (pin (peep g 'slabs {}) lbl 1))),
                   [nm 'g lbl ty] . e2)))
            env ps)
    ; -> [forms env] | 'bad

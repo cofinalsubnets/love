@@ -1330,22 +1330,23 @@ static lvm(lvm_yield_sw_mono) { uintptr_t my_wake = g->next_wake_at;
   while (!ready(my_wait_fd, my_events)) wait_one(my_wait_fd, my_events, 0);
  love_musttail return Continue(); }
 
-// the parked ring by pid, and its predecessor for an unsplice
-static love_inline union u *parked_find(struct g *g, intptr_t pid, union u **prevp) {
- union u *head = g->parked;
+// a side ring (parked or ended) by pid, and its predecessor for an unsplice
+static love_inline union u *ring_find(union u *head, intptr_t pid, union u **prevp) {
  if (!head) return NULL;
  union u *prev = head;
  do { union u *n = prev->m;
       if (getcharm(n[2].x) == pid) return *prevp = prev, n;
       prev = n; } while (prev != head);
  return NULL; }
+static love_inline union u *parked_find(struct g *g, intptr_t pid, union u **prevp) { return ring_find(g->parked, pid, prevp); }
 
 // called with g packed: gen_wb reads g->hp, and the live Hp runs ahead of the last Pack
-static love_inline void parked_drop(struct g *g, union u *prev, union u *n) {
- if (prev == n) return (void) (g->parked = NULL, ask_set(g));   // it was the whole ring
+static love_inline void ring_drop(struct g *g, union u **r, union u *prev, union u *n) {
+ if (prev == n) return (void) (*r = NULL, ask_set(g));   // it was the whole ring
  prev->m = n->m;
  gen_wb(g, (word) prev, (word) prev->m);
- if (g->parked == n) g->parked = prev; }
+ if (*r == n) *r = prev; }
+static love_inline void parked_drop(struct g *g, union u *prev, union u *n) { ring_drop(g, &g->parked, prev, n); }
 
 // off the run ring after prev, called with g packed as gen_wb wants
 static love_inline void run_unlink(struct g *g, union u *prev, union u *n) {
@@ -1399,6 +1400,10 @@ static union u *find_runnable(struct g *g, union u *head, uintptr_t now, int me_
    if (wf < 0 || wait_buffered(g, n[1].m->ap, n[8].x, wf)
        || ready(wf, wev((int) getcharm(n[5].x)))) return n; }
  return NULL; }
+
+// a peer on the run ring could run now (inle's pump weighs its processes' turns by it)
+bool love_peer_ready(struct g *g) {
+ return g->tasks->m != g->tasks && find_runnable(g, g->tasks, love_tick(), 1); }
 
 // deadline come, port holding bytes, or fd ready; with ask clear, only syscall-free terms.
 // buf asks the port's run; *owe marks a run left unasked that a later walk must ask
@@ -1574,9 +1579,11 @@ lvm(lvm_yield_sw) {
  while (prev->m != g->tasks) prev = prev->m;
  union u *N = (union u*) Hp;
  Hp += need - restore_h;
- // a task yielding for an fd leaves the run ring for the parked one, back via wake_parked
- int parking = my_wait_fd >= 0;
- N[0].m = parking ? (g->parked ? g->parked->m : N) : g->tasks->m;
+ // a task yielding for an fd leaves the run ring for the parked one, back via wake_parked;
+ // an ending one for the ended, which only wait, scoop and hush read
+ int ending = !me_live, parking = !ending && my_wait_fd >= 0;
+ union u **side = ending ? &g->ended : parking ? &g->parked : NULL;
+ N[0].m = side ? (*side ? (*side)->m : N) : g->tasks->m;
  N[1].m = Ip;
  N[2].x = g->tasks[2].x;
  N[3].x = putcharm((intptr_t) my_wake);
@@ -1586,15 +1593,15 @@ lvm(lvm_yield_sw) {
  N[7].x = g->tasks[7].x;          // stdio
  memcpy(N + 8, Sp, my_height * sizeof(word));
  tagthread(N, 8 + my_height);
- prev->m = parking ? g->tasks->m : N;
+ prev->m = side ? g->tasks->m : N;
  // Pack first: against a stale g->hp the fresh node reads old and the barrier drops it
  Pack(g);
  gen_wb(g, (word) prev, (word) prev->m);
- if (parking) {
+ if (side) {
   // N already links in: only the ring's own link is an old->young edge
-  if (g->parked) { g->parked->m = N; gen_wb(g, (word) g->parked, (word) g->parked->m); }
-  else g->parked = N;
-  if (wait_buffered(g, Ip->ap, N[8].x, my_wait_fd)) g->flags |= GfRefill; }   // parked holding bytes
+  if (*side) { (*side)->m = N; gen_wb(g, (word) *side, (word) (*side)->m); }
+  if (ending || !*side) *side = N;   // the ended ring's root is its newest, so ended->m the oldest
+  if (parking && wait_buffered(g, Ip->ap, N[8].x, my_wait_fd)) g->flags |= GfRefill; }   // parked holding bytes
  g->yield_ctr = 0, g->yield_skip = 0;
  union u *me = g->tasks;
  g->tasks = next;
@@ -1613,9 +1620,10 @@ static bool wears(word l, word x) {
   for (int i = 0; i < 3 && chainp(l); i++, l = B(l)) if (A(l) == x) return true;
   return false; }
 static bool worn_elsewhere(struct g *g, word x) {
-  union u *me = g->tasks, *h = g->parked;
+  union u *me = g->tasks, *rs[] = { g->parked, g->ended };
   for (union u *n = me[0].m; n && n != me; n = n[0].m) if (wears(n[7].x, x)) return true;
-  if (h) { union u *n = h; do { if (wears(n[7].x, x)) return true; n = n[0].m; } while (n != h); }
+  for (int i = 0; i < 2; i++)
+   if (rs[i]) { union u *n = rs[i]; do { if (wears(n[7].x, x)) return true; n = n[0].m; } while (n != rs[i]); }
   return false; }
 // (quit code): _exit at task size (inle). its worn fds close, so a pipe's reader sees EOF,
 // save one another task still wears; the task lands dormant with code as its retval
@@ -1661,15 +1669,14 @@ lvm(lvm_twirl) {
 lvm(lvm_wait) {
  word pid_arg = Sp[0], ret = zero;
  intptr_t target = getcharm(pid_arg);
+ { union u *prev, *e = ring_find(g->ended, target, &prev);
+   if (e) {
+    ret = e[8].x;                      // ended: the stack is [retval]
+    Pack(g);   // young reads g->hp
+    ring_drop(g, &g->ended, prev, e);
+    love_musttail return Answer(ret); } }
  for (union u *node = g->tasks->m; node != g->tasks; node = node->m) {
   if (getcharm(node[2].x) != target) continue;
-  if (node[1].m->ap == lvm_task_exit) {
-   ret = node[8].x;                    // dormant: the stack is [retval]
-   union u *prev = node;
-   while (prev->m != node) prev = prev->m;
-   Pack(g);   // young reads g->hp
-   run_unlink(g, prev, node);
-   break; }
   if (held(node)) break;   // held: the catcher hears now, and the zero point
    // still running: yield without advancing Ip, Sp[0] the peer; a stale fd would gate the park
    g->next_wake_at = 0;
@@ -1695,18 +1702,17 @@ lvm(lvm_donep) {
  Ip += 1;
  love_musttail return Continue(); }
 
-// (scoop _) -> (pid . retval) of one finished task, or (); a retval may be (), so two? tests.
-// the run ring only: parked is unfinished
+// (scoop _) -> (pid . retval) of the oldest ended task, or (); a retval may be (), so two? tests
 lvm(lvm_scoop) {
  Have(Width(struct chain));
- for (union u *prev = g->tasks, *node = prev->m; node != g->tasks; prev = node, node = node->m) {
-  if (node[1].m->ap != lvm_task_exit) continue;
+ if (g->ended) {
+  union u *node = g->ended->m;
   word pid = node[2].x, ret = node[8].x;
   struct chain *p = (struct chain*) Hp;
   Hp += Width(struct chain);
   ini_chain(p, pid, ret);
   Pack(g);   // young reads g->hp
-  run_unlink(g, prev, node);
+  ring_drop(g, &g->ended, g->ended, node);
   Sp[0] = (word) p, Ip += 1;
   love_musttail return Continue(); }
  Sp[0] = ZeroPoint, Ip += 1;
@@ -1722,9 +1728,10 @@ lvm(lvm_hush) {
    run_unlink(g, prev, node);
    Sp[0] = putcharm(1), Ip += 1;
    love_musttail return Continue(); }
- // the parked ring too: a task blocked on a quiet fd is the one most wanted stopped
+ // the parked ring too: a task blocked on a quiet fd is the one most wanted stopped; and the ended
  { union u *pp, *p = parked_find(g, target, &pp);
-   if (p) { Pack(g); parked_drop(g, pp, p); result = putcharm(1); } }
+   if (p) { Pack(g); parked_drop(g, pp, p); result = putcharm(1); }
+   else if ((p = ring_find(g->ended, target, &pp))) { Pack(g); ring_drop(g, &g->ended, pp, p); result = putcharm(1); } }
  Sp[0] = result;
  Ip += 1;
  love_musttail return Continue(); }

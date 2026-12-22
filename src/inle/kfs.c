@@ -18,15 +18,17 @@ __attribute__((weak)) int k_baked(struct vfs_file *rows, int cap) {
   return (void) rows, (void) cap, 0; }
 
 // /proc/vt: the colours as xterm-256 indices, refreshed at open, applied at close; font
-// takes a font.l font for the code points the built-in lacks, an empty write drops it
+// takes a font.l font for the code points the built-in lacks, an empty write drops it; kbdin's
+// bytes are typed at the console, as plan 9's are
 static char const k_vtfg[] = "proc/vt/fg", k_vtbg[] = "proc/vt/bg",
-                  k_vtscale[] = "proc/vt/scale", k_vtfont[] = "proc/vt/font";
+                  k_vtscale[] = "proc/vt/scale", k_vtfont[] = "proc/vt/font", k_vtkbd[] = "proc/vt/kbdin";
 // /proc/lift: a path written asks the seat to carry that file out (the page's download)
 static char const k_plift[] = "proc/lift";
 __attribute__((weak)) void k_lift_ask(unsigned char const *p, uintptr_t n) { (void) p; (void) n; }
 // filled at open from the running machine, below the grow door they need
 static char const k_pmem[] = "proc/meminfo";
 static char const k_pcmd[] = "proc/cmdline";
+static char const k_pself[] = "proc/self/exe";        // love itself, as a process execs it
 // the board's firmware facts, `key value` rows; empty where the machine has none to ask
 static char const k_pboard[] = "proc/board";
 __attribute__((weak)) int k_board(char *b) { (void) b; return 0; }
@@ -74,13 +76,14 @@ static intptr_t k_hci_readn(int fd, unsigned char *dst, uintptr_t n) { return k_
 static intptr_t k_hci_writen(int fd, unsigned char const *src, uintptr_t n) { return k_hci_write(src, n); }
 static bool k_hci_ok(int fd) { return k_hci_ready() != 0; }
 
-// 0 neither, 1 fg, 2 bg, 3 the glyph scale, 4 the lift, 5 the font
+// 0 neither, 1 fg, 2 bg, 3 the glyph scale, 4 the lift, 5 the font, 6 the typed keys
 static int k_vt_slot(char const *p, uintptr_t n) {
   if (n == sizeof k_vtfg - 1 && !memcmp(p, k_vtfg, n)) return 1;
   if (n == sizeof k_vtbg - 1 && !memcmp(p, k_vtbg, n)) return 2;
   if (n == sizeof k_vtscale - 1 && !memcmp(p, k_vtscale, n)) return 3;
   if (n == sizeof k_plift - 1 && !memcmp(p, k_plift, n)) return 4;
   if (n == sizeof k_vtfont - 1 && !memcmp(p, k_vtfont, n)) return 5;
+  if (n == sizeof k_vtkbd - 1 && !memcmp(p, k_vtkbd, n)) return 6;
   return 0; }
 
 
@@ -101,8 +104,8 @@ static intptr_t k_hosted(char const *cp, uintptr_t cn) {
   return cp[k_mnt_n] == '/' ? (intptr_t) k_mnt_n + 1 : -1; }
 
 // a move or a removal leaves these be: a special row, and every directory above one
-static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_plift,
-                                      k_pmem, k_pcmd, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
+static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_vtkbd, k_plift,
+                                      k_pmem, k_pcmd, k_pself, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
 // one entry per baked row, growing with create and mkdir. the cwd is canonical ("" the root)
 static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pins,
                            .npins = countof(k_pins), .grab = k_grab, .drop = k_drop, .now = k_clock_ms };
@@ -129,6 +132,7 @@ static bool k_fs_init(void) {
   // laid empty and owned; one with `to` is a link, its target heap since k_ent_gc frees it
   static struct { char const *path, *to; uintptr_t mode; bool dir; } const rows[] = {
     { "tmp", NULL, 0755, true },
+    { "var/tmp", NULL, 0755, true },
     { k_vtfg, NULL, 0644, false }, { k_vtbg, NULL, 0644, false },     // the console's colours
     { k_pmem, NULL, 0444, false },                                    // filled at each open
     { k_dnull, NULL, 0666, false }, { k_dzero, NULL, 0666, false },   // always empty (k_dev_slot)
@@ -138,11 +142,13 @@ static bool k_fs_init(void) {
     { "usr/bin", NULL, 0755, true },
     { k_vtscale, NULL, 0644, false },                                  // the glyph scale
     { k_pcmd, NULL, 0444, false },                                     // the boot line, at each open
+    { k_pself, NULL, 0755, false },                                    // empty: sys.c execs it by name
     { k_plift, NULL, 0644, false },                                    // written, never read
     { "bin", "/usr/bin", 0777, false }, { "sbin", "/usr/bin", 0777, false },
     { "usr/sbin", "/usr/bin", 0777, false },
     { k_home, NULL, 0755, true },                                      // where the shell starts
     { k_vtfont, NULL, 0644, false },                                   // written, never read
+    { k_vtkbd, NULL, 0644, false },                                    // written, never read
     { "proc/src", "/love", 0777, false },                              // the tree's old name
     { k_mnt, NULL, 0755, true } };                                     // the seat's own files: last
   int n = vfs_lay(&k_fs, (int) countof(rows));
@@ -207,7 +213,7 @@ long k_fd_truncate(int fd, long n) {
 // at the open of a read; memory refusing leaves the last content, a stale number answerable
 static void k_vt_read(int i, int slot) {
   // serial-only: empty rather than the last write
-  if (!kcb || slot >= 4) { k_fs.ents[i].len = 0; return; }   // the lift and the font are written, never read
+  if (!kcb || slot >= 4) { k_fs.ents[i].len = 0; return; }   // the lift, font and keys are written, never read
   // the colours come off the pen, the scale off the paper
   unsigned v = slot == 3 ? kfb.scale : cb_val(slot == 1 ? kcb->def_fg : kcb->def_bg) & 255u;
   char d[4]; int n = 0;
@@ -239,6 +245,8 @@ static void k_vt_write(int i, int slot) {
     if (len) k_lift_ask(b, len);
     return; }
   if (slot == 5) return k_vt_font(b, len);
+  if (slot == 6) { for (uintptr_t k = 0; k < len; k++) kq(b[k]);   // typed once: the next write starts empty
+                   k_fs.ents[i].len = 0; return; }
   if (!kcb) return;
   unsigned v = 0;
   while (j < len && b[j] >= '0' && b[j] <= '9' && v < 256) v = v * 10 + (unsigned) (b[j++] - '0');

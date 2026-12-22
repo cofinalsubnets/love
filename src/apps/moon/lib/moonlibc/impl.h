@@ -90,7 +90,11 @@ extern void __love_sigret(void);
 #ifdef __i386__
 extern void __love_sigret0(void);          /* the old frame's sigreturn */
 #endif
-extern int main(int, char**);
+#ifdef __wasm__
+extern int main(int, char**);            /* a call must match its callee's type there */
+#else
+extern int main(int, char**, char**);    /* the environment third, as unix's crt0s pass it; a main of two ignores it */
+#endif
 extern int __env_put(char *kv, size_t kn);   /* setenv and putenv: kv takes its key's place */
 
 /* FILE's layout, opaque in stdio.h */
@@ -140,6 +144,9 @@ struct _IO_FILE {
 #define NR_fb_setresuid     311
 #define NR_fb_sigaltstack    53   /* stack_t orders size before flags */
 #define NR_fb_setresgid     312
+#define NR_fb_getresuid     360
+#define NR_fb_getgroups      79
+#define NR_fb_getresgid     361
 #define NR_fb_geteuid        25
 #define NR_fb_getegid        43
 #define NR_fb_sendfile      393   /* another signature */
@@ -230,6 +237,11 @@ struct _IO_FILE {
 #define NR_setresuid      147
 #define NR_sigaltstack    132
 #define NR_setresgid      149
+#define NR_getgroups      158
+#define NR_times          153
+#define NR_prlimit64      261
+#define NR_getresuid      148
+#define NR_getresgid      150
 #define NR_setuid         146
 #define NR_geteuid        175
 #define NR_symlinkat       36
@@ -391,6 +403,9 @@ struct _IO_FILE {
 #define NR_setresuid      4185
 #define NR_sigaltstack    4206
 #define NR_setresgid      4190
+#define NR_getgroups      4080
+#define NR_getresuid      4186
+#define NR_getresgid      4191
 #define NR_geteuid        4049
 #define NR_sendfile       4237   /* sendfile64 */
 #define NR_pselect6       4413   /* pselect6_time64 */
@@ -415,6 +430,7 @@ struct _IO_FILE {
 #define NR_execveat       4356
 #define NR_wait4          4114
 #define NR_getrusage       4077
+#define NR_times         4043
 #define NR_getrlimit      4076
 #define NR_prlimit64      4338
 #define NR_setrlimit       4075
@@ -526,6 +542,9 @@ struct _IO_FILE {
 #define NR_setresuid      208   /* setresuid32 */
 #define NR_sigaltstack    186
 #define NR_setresgid      210   /* setresgid32 */
+#define NR_getgroups      205   /* getgroups32 */
+#define NR_getresuid      209   /* getresuid32 */
+#define NR_getresgid      211   /* getresgid32 */
 #define NR_geteuid        201   /* geteuid32 */
 #define NR_sendfile       239   /* sendfile64 */
 #define NR_pselect6       413   /* pselect6_time64 */
@@ -550,6 +569,8 @@ struct _IO_FILE {
 #define NR_execveat       387
 #define NR_wait4          114
 #define NR_getrusage       77
+#define NR_times           43
+#define NR_prlimit64      369
 #define NR_getrlimit      191   /* ugetrlimit */
 #define NR_setrlimit       75
 #define NR_getpriority     96
@@ -658,6 +679,9 @@ struct _IO_FILE {
 #define NR_setresuid      208   /* setresuid32 */
 #define NR_sigaltstack    186
 #define NR_setresgid      210   /* setresgid32 */
+#define NR_getgroups      205   /* getgroups32 */
+#define NR_getresuid      209   /* getresuid32 */
+#define NR_getresgid      211   /* getresgid32 */
 #define NR_geteuid        201   /* geteuid32 */
 #define NR_sendfile       239   /* sendfile64 */
 #define NR_pselect6       413   /* pselect6_time64 */
@@ -681,6 +705,8 @@ struct _IO_FILE {
 #define NR_execveat       358
 #define NR_wait4          114
 #define NR_getrusage       77
+#define NR_times           43
+#define NR_prlimit64      340
 #define NR_getrlimit      191   /* ugetrlimit */
 #define NR_setrlimit       75
 #define NR_getpriority     96
@@ -785,6 +811,11 @@ struct _IO_FILE {
 #define NR_setresuid      117
 #define NR_sigaltstack    131
 #define NR_setresgid      119
+#define NR_getgroups      115
+#define NR_times          100
+#define NR_prlimit64      302
+#define NR_getresuid      118
+#define NR_getresgid      120
 #define NR_geteuid        107
 #define NR_sendfile        40
 #define NR_pselect6       270

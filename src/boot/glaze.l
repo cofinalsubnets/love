@@ -119,6 +119,8 @@
           (['pushm rs] . go ir)))
    (asmx ir) (hasm 'x64 ir 'bytes)
    (asmt tgt ir) (hasm tgt ir 'bytes)
+   ; ..and as one string, holo's assemble-str: the bytes glaze2's nifx takes as they are
+   (asms tgt ir) (: f (glazeasm 's) ((lit? f ? f (cite 'holo 'assemble-str)) tgt (tsave tgt ir) 'bytes))
    ; a tablet's raw len and cap: [lvm_tab back serial len cap], the serial 64 bits on every word
    (tab-len tgt) (wd tgt * (2 + 8 // wd tgt))
    (tab-cap tgt) (wd tgt * (3 + 8 // wd tgt))
@@ -3070,6 +3072,7 @@
        ga (G 'glazeasm)                                                   ; the egg's holo till the blob's reload pins its own, glazed;
        _ (pin ga 'f (cite 'holo 'assemble))                               ; the cat's later reopen of holo never moves it
        _ (pin ga 'at (cite 'holo 'assemble-at))
+       _ (pin ga 's (cite 'holo 'assemble-str))
        (asm t ir) (ga 'f t ((G 'tsave) t ir))                          ; a blob saves what it uses where the target asks
        gvbox (G 'gvbox)                                                     ; canon reads globals through ala's gv, pinned here on the first closure
        probebox (G 'probebox)  stale? (G 'stale?)  rowgv (G 'rowgv)
@@ -3114,7 +3117,7 @@
        ; and idle. a bake by a call profile keeps a native that loops on itself or that the profile
        ; called often; a counting bake lays a counting cell where no loop is
        (g2jit e s a gv rt lams inl nm) (: _ (peep gvbox 'on 0 ? 0 (pin gvbox 0 gv, pin gvbox 'on 1))   ; canon's globals, as natnow's arm pins them
-          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl)
+          hn (hot-n gv)  cl (peep rt 'cells ())  (go _) (pin rt 'cells cl, (cite 'glaze2 'g2hook) e s rt lams inl @ r (r == e ? e (hit 'g2 r)))
           bk (gv 'cmdline 0 == 0)  nk (nmkey nm)                             ; a bake, not a run told to compile as met; the call profile's key
           (cnt _) (bk && gv 'bake-count 0 = 1)
           (prof _) (bk && (peep fires 'kprof () @ () (: v (string? ((cite 'guts 'gv) 'bake-calls 0)) (pin fires 'kprof v, v)) v v))   ; read once: the bake pulls it

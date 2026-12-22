@@ -325,6 +325,14 @@ grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an allo
 printf 'enum { A = 1 << 4, B = 1 << 16 };\nint f(int c) { switch (c) { case 0: return 1; case B: return 2; case A: return 3; } return 0; }\n' > "$ho/.dcv.c"
 moonrun -t avr -c "$ho/.dcv.c" -o "$ho/.dcv.o" 2> "$ho/.dcv.log" && fail "a duplicate case value compiled on avr"
 grep -q ': duplicate case value 0 (in f)' "$ho/.dcv.log" || fail "a duplicate case value refused without naming it"
+# a block-scope asm label that is not a string refuses by name, never renames in silence
+printf 'int f(void) { static int n __asm__(n2); return n; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" 2> "$ho/.lab.log" && fail "a block-scope asm label of no string compiled"
+grep -q 'an asm label is a string' "$ho/.lab.log" || fail "a block-scope asm label of no string refused without naming it"
+# ..and a static's string label is its local data symbol, as gcc lays it
+printf 'int f(void) { static int n __asm__("n2") = 1; return n++; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" || fail "a block static's asm label did not compile"
+nm "$ho/.lab.o" | grep -q ' d n2$' || fail "a block static's asm label is not its local symbol"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
@@ -345,6 +353,11 @@ rl=$?
 [ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
 [ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
 "$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
+# a 280,000-byte struct copy is a loop, not a load and a store a word
+printf 'struct big { int v[70000]; };\nstruct big z;\nstatic int __attribute__((noinline)) get(struct big *b, int i) { return b->v[i]; }\nint main(void) { z.v[69999] = 3; z.v[0] = 4; struct big b = z; return get(&b, 69999) + get(&b, 0); }\n' > "$ho/.bcp.c"
+moonrun -o "$ho/.bcp" "$ho/.bcp.c" || fail "a 280,000-byte struct copy did not compile"
+"$ho/.bcp"; [ $? -eq 7 ] || fail "a 280,000-byte struct copy copied the wrong values"
+[ $(wc -c < "$ho/.bcp") -lt 65536 ] || fail "a 280,000-byte struct copy laid straight-line ($(wc -c < "$ho/.bcp") bytes)"
 # a gnu vector refuses what clang does, by name, and a target with no vector convention refuses one
 # by value; there it still computes in memory
 vrf() { printf 'typedef int vi __attribute__((vector_size(16)));\ntypedef float vf __attribute__((vector_size(16)));\nvi a; vf b;\n%s\n' "$2" > "$ho/.vrf.c"
@@ -994,8 +1007,8 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "is not one mooncc reads" |
 printf 'typedef union { char *p; short s; } u __attribute__((transparent_union));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "a transparent union wants" || fail "a mixed transparent union was taken"
 # atomics refuse by name: a generic form, a width past the exclusives, armv6-m's read-modify-write
-printf 'int f(int *p, int *r) { __atomic_load(p, r, 5); return *r; }\n' > "$ho/.attr.c"
-moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load was taken"
+printf 'struct t { char c[3]; };\nvoid f(struct t *p, struct t *r) { __atomic_load(p, r, 5); }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load of 3 bytes was taken"
 printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c"
 moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
@@ -1753,6 +1766,39 @@ cok x64 '#include <complex.h>\n#include <math.h>\nstatic double _Complex z = CMP
 cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' "CMPLXL where long double is double"
 cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
 cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
+# complex arithmetic in a static initializer folds as the run time computes it, bit for bit:
+# float steps in singles, cdiv.c's division with its scaling. a part not finite, a zero divisor,
+# or x87's long double refuse
+cat > "$ho/.cxs.c" <<'EOF'
+#include <string.h>
+#define K(n, e) static double _Complex s##n = e; static double _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+#define KF(n, e) static float _Complex s##n = e; static float _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+K(0, (0.1 + 0.2i) * (0.3 + 0.7i))
+K(1, (1.0 + 2.0i) / (3.0 + 7.0i))
+K(2, (7.0 + 3.0i) / (2.0 + 0.1i))
+K(3, (1e300 + 1e300i) / (1e308 + 1e307i))
+K(4, (1e-310 + 3e-310i) / (3e-310 + 1e-300i))
+K(5, (0.1 + 0.3i) / 0.7)
+K(6, -(0.1 + 0.2i) * 3.3)
+KF(7, __builtin_complex(1.1f, 2.3f) * __builtin_complex(0.7f, 1.9f))
+KF(8, __builtin_complex(1.1f, 2.3f) / __builtin_complex(0.7f, 1.9f))
+KF(9, __builtin_complex(1.1f, 2.3f) / 0.7f)
+KF(10, __builtin_complex(1.1f, 2.3f) + 0.7)
+K(11, (1e-320 + 1e-320i) / (1e-321 + 2e-321i))
+int main(void)
+{
+  volatile double _Complex v = 0;
+  int r = 0;
+#define C(n) { __typeof__(s##n) x = r##n(&v); r |= (memcmp(&x, &s##n, sizeof x) != 0) << n; }
+  C(0) C(1) C(2) C(3) C(4) C(5) C(6) C(7) C(8) C(9) C(10) C(11)
+  return r;
+}
+EOF
+moonrun -o "$ho/.cxs" "$ho/.cxs.c" > /dev/null 2>&1 && "$ho/.cxs" || fail "a static complex folded otherwise than the run time computes it"
+cwhy x64 'double _Complex z = __builtin_complex(__builtin_inf(), 1.0) * 2.0i;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / (0.0 * 1.0i);\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / 0.0;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'long double _Complex z = (1.0L + 2.0Li) * 2.0;\n' "cannot lay the initializer of 'z'"
 cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
 # a musttail is clang's: a call into the caller's prototype, nothing variadic, on every framing
 mtd='typedef struct g *vt(struct g *restrict, long *restrict);\nvt h;\n'
@@ -1776,6 +1822,10 @@ cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
 cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
 cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
 cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
+# an enum is its own type: compatible with the integer type it lays as, never with another enum
+cok x64 'enum a { A0 };\nint f(enum a);\nint f(unsigned);\nenum a x;\nextern unsigned x;\n' "an enum redeclared as the integer type it lays as"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a);\nint f(enum b);\n' "$ct"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a *);\nint f(enum b *);\n' "$ct"
 # a function's aligned(N) lands it on N, its object's .text asking N, and __alignof__ answers N
 printf '#include <stdio.h>\nvoid g(void) {}\nvoid fa(void) __attribute__((aligned(256)));\nvoid fa(void) {}\nint main(void) { return (long) fa %% 256 != 0 || __alignof__(fa) != 256; }\n' > "$ho/.fa256.c"
 moonrun -o "$ho/.fa256" "$ho/.fa256.c" > /dev/null 2>&1 && "$ho/.fa256" || fail "an aligned(256) function is not on 256, or __alignof__ says otherwise"
@@ -1997,8 +2047,8 @@ moonrun -o "$ho/.wk" "$ho/.wka.o" > /dev/null 2>&1 || fail "an asm .weak alone d
 "$ho/.wk"; a=$?
 [ $a -eq 1 ] || fail "an asm .weak alone was not taken (got $a want 1)"
 
-# an asm name on a local would rename it: refuse rather than drop it
-cno x64 'int m(void){ int x __asm__("y"); return x; }\n' "an asm NAME on a local was skipped as decoration"
+# an asm name on an automatic names no symbol: it compiles, the name ignored, as gcc and clang have it
+cok x64 'int m(void){ int x __asm__("y") = 1; return x; }\n' "an asm name on an automatic refused"
 cno x64 'int m(void){ register long sp asm("rsp"); asm("" : "+r"(sp)); return (int)sp; }\n' "a register variable pinned to the stack pointer was accepted"
 # a file-scope `register T sp asm("rsp")` reads the stack pointer and lays no storage;
 # a write refuses, and so does any other register

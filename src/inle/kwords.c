@@ -248,10 +248,23 @@ static lvm(lvm_kstill) {
   LvmCallp(g, 1, k_kstill) }
 
 // (kpump _): a turn for each process the kernel runs (sys.c's k_proc_pump): 0 none, 1 all
-// waiting on a call, 2 one wants another turn
+// waiting on a call, 2 one wants another turn. a task ready to run gets as long as the last
+// turns took before the next: a process's slice is ticks, a task's turn 64 calls
 long k_proc_pump(void);
+bool love_peer_ready(struct g *g);
+static uintptr_t k_pump_end, k_pump_took;
+static long k_pump_r;
 static lvm(lvm_kpump) {
-  Sp[0] = putcharm(k_proc_pump());
+  uintptr_t const now = k_clock_ms();
+  if (!(k_pump_r == 2 && now - k_pump_end < k_pump_took && love_peer_ready(g)))
+    k_pump_r = k_proc_pump(), k_pump_end = k_clock_ms(), k_pump_took = k_pump_end - now;
+  Sp[0] = putcharm(k_pump_r);
+  love_musttail return Next(1); }
+
+// (kbell _) -- the bell's fd (kfd.c): ready once anything rings it after the pump last ran
+long k_fd_bell(void);
+static lvm(lvm_kbell) {
+  Sp[0] = putcharm(k_fd_bell());
   love_musttail return Next(1); }
 
 // (openpty _) -- a fresh pty as its rows: (master slave signal)
@@ -392,7 +405,8 @@ static union u
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
   nif_kstill[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kstill}, {lvm_ret0}},
-  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}};
+  nif_kpump[] = {{lvm_kpump}, {lvm_ret0}},
+  nif_kbell[] = {{lvm_kbell}, {lvm_ret0}};
 
 // knifs, apart from love_nifs: the hosted book must not carry reset, fault, the disk or the
 // virt doors. no image holds them: each boot defines them by name. none is bound in the hosted
@@ -422,6 +436,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kreap", {.k = nif_kreap}},
   {"kstill", {.k = nif_kstill}},
   {"kpump", {.k = nif_kpump}},
+  {"kbell", {.k = nif_kbell}},
   // a guest of the firmware's (x64/arch.c)
   {"kexec-initrd", {.k = nif_kexec_initrd}},
   {"kexec-image", {.k = nif_kexec_image}},

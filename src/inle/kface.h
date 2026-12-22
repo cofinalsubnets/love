@@ -23,6 +23,7 @@ struct k_sysinfo {
   unsigned int mem_unit;
   char tail[8]; };
 uintptr_t k_clock_ms(void);            // ms since the epoch, the kernel's one scale
+uintptr_t k_boot_ms(void);             // ms since boot: the monotonic clocks
 
 // input: kq takes one byte; the rest are the wasm host's and the boards' feeds
 void kq(uint8_t b);
@@ -67,6 +68,7 @@ bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols),
     k_fd_resize(int fd, uintptr_t rows, uintptr_t cols);
+void k_con_sigs(void);                                        // the console's signal keys, sent at a pump
 long k_fd_fg(int fd, long set), k_fd_pfg(int fd, long set);   // the foreground: a task group's, a process group's
 // a terminal's session, the processes' (sys.c's): its id, 0 none; pg: its foreground is a process group
 struct k_tjob { int sid; bool pg; };
@@ -80,6 +82,8 @@ long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, lon
 // a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
 // from the reader's own pending set
 long k_fd_sigfd(uint64_t mask);
+long k_fd_bell(void);                      // the bell's row: ready while a ring is unheard
+void k_bell(void), k_bell_hear(void);      // ring it; the pump has heard every ring so far
 uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
 // the signals whose default leaves the process be: CHLD CONT URG WINCH; and the stops, STOP TSTP
 // TTIN TTOU, whose default holds it till a SIGCONT
@@ -99,7 +103,9 @@ void k_reset(void);
 #define NR_text  0x4054
 long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1),
      k_grip(int how, intptr_t x, intptr_t y), k_text(void);
-// processes (sys.c): a syscall from one, and its seat words
+// processes (sys.c): a syscall from one, and its seat words; each holds up to k_proc_fds fds
+#define k_proc_fds 64
+#define k_ustack (1u << 20)                 // and a stack of this, its RLIMIT_STACK
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
 // ..and the machine's: sig offered (1 kept, 2 dropped, 0 the default is sys.c's), the lowest

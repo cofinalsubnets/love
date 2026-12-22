@@ -17,11 +17,15 @@ int waitpid(int pid, int *st, int opt) {
     default: *st = (si.si_status & 255) << 8 | 127; }   /* CLD_TRAPPED, CLD_STOPPED */
   return si.si_pid;
 #endif
-  long r = er(sc4(NR_wait4, pid, (long) st, opt, 0));
+  /* the BSDs' WCONTINUED: freebsd's and dragonfly's 4 (linux's 8 is their WNOWAIT), netbsd's 0x10 */
+  int o = __love_osv >= 2 && opt & WCONTINUED ? (opt & ~WCONTINUED) | (__love_osv == 3 ? 0x10 : 4) : opt;
+  long r = er(sc4(NR_wait4, pid, (long) st, o, 0));
   if (__love_osv >= 2 && r > 0 && st) {
-    /* the status layout agrees, but the signal in it is the BSD's number */
+    /* the status layout agrees, but the signal in it is the BSD's number, and freebsd's and
+     * dragonfly's continued is 0x13 where linux's and netbsd's is 0xffff */
     int s = *st;
-    if ((s & 0x7f) != 0 && (s & 0x7f) != 0x7f)
+    if (s == 0x13 && __love_osv != 3) *st = 0xffff;
+    else if ((s & 0x7f) != 0 && (s & 0x7f) != 0x7f)
       *st = (s & ~0x7f) | (int) __love_sigcan(s & 0x7f);
     else if ((s & 0xff) == 0x7f)
       *st = (s & 0xff) | ((int) __love_sigcan((s >> 8) & 0xff) << 8); }

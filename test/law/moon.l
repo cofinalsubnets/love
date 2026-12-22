@@ -1206,7 +1206,7 @@
          (cast "void f() { __asm__ goto(\"jmp %l0\" : : : : out); out: ; }"))
       ((cast "void f() { register long v asm(\"rcx\") = 5; }") =
          '(prog ((fn "f" () (blk ((decl (("v" long (num 5) "rcx")))))))))
-      ((cast "void f() { long v asm(\"rcx\") = 5; }") = ())
+      ((cast "void f() { long v asm(\"rcx\") = 5; }") = (cast "void f() { long v = 5; }"))   ; an automatic's label drops, as gcc's
       (two? g1) (hasraw <>g1 want)
       (two? g1h) (hasraw <>g1h want)
       (two? g2) (hasraw <>g2 want2)

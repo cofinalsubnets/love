@@ -203,6 +203,7 @@ static void minor_roots(struct g *g, struct gcx *X) {
  g->ip = cell(gcp(g, X, word(g->ip)));
  g->tasks = cell(gcp(g, X, word(g->tasks)));
  if (g->parked) g->parked = cell(gcp(g, X, word(g->parked)));   // the parked ring is its own root
+ if (g->ended) g->ended = cell(gcp(g, X, word(g->ended)));      // and the ended ring
  for (word i = 0; i < g->end - &g->v0; i++) (&g->v0)[i] = gcp(g, X, (&g->v0)[i]);   // core vars
  for (word *s = g->sp; s < topof(g); s++) *s = gcp(g, X, *s);                       // stack
  for (struct love_r *r = g->root; r; r = r->n) *r->x = gcp(g, X, *r->x);              // C roots
@@ -331,6 +332,7 @@ struct g *gen_major(struct g *g, uintptr_t req0, bool *tight) {
  g->ip = cell(gcp(g, &X, word(g->ip)));
  g->tasks = cell(gcp(g, &X, word(g->tasks)));
  if (g->parked) g->parked = cell(gcp(g, &X, word(g->parked)));   // the parked ring is its own root
+ if (g->ended) g->ended = cell(gcp(g, &X, word(g->ended)));      // and the ended ring
  for (word i = 0; i < g->end - &g->v0; i++) (&g->v0)[i] = gcp(g, &X, (&g->v0)[i]);
  for (word *s = g->sp; s < topof(g); s++) *s = gcp(g, &X, *s);
  for (struct love_r *r = g->root; r; r = r->n) *r->x = gcp(g, &X, *r->x);
