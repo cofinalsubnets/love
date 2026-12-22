@@ -18,6 +18,8 @@
    (vecty? ty) (stru? ty && (<>ty @ ("__vec_" + r) 1 _ ()))   ; a seeded vector, parse's pvec
    (enty? ('enum . _)) 1                 ; ('enum key ty): key the tag, or a mint for an untagged one
    (ebase ty) (enty? ty ? (ty 2) ty)
+   ; ..and every enum in a form laid as its type, a subtree holding none kept as it is
+   (enoff x) (? (atom? x) x (enty? x) (x 2) (: a (enoff <x) d (enoff >x) (a == <x && d == >x ? x (a . d))))
 
    ; -- the type model: a target's [int long llong double pointer] in bytes, the one place they are said,
    ; then the type a long double lays as

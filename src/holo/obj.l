@@ -1474,10 +1474,11 @@
        ; 6 a param; 7.. the types (ty), 17 18 a variable, global or static, at its address;
        ; 23 a param at its home, 24 a variable with none, 25 a block,
        ; 26 27 a param and a variable by a location list; 28 29 an inlined function, typed or void, and
-       ; 30 a copy of it: its range, and the call's place
+       ; 30 a copy of it: its range, and the call's place; 31 32 an enum, tagged or not, its type
+       ; and size, 33 34 an enumerator by a signed or an unsigned value, laid only where a unit has one
        (sub ex ty) ([46 1 3 8 17 1 18 6 58 15 59 15] + (ty ? [73 19] ()) + [39 25] + (ex ? [63 25] ()) + [64 24 0 0])
        ab [".debug_abbrev" 1 0 1 ([1 17 1 37 8 19 11 3 8 27 8 16 23 17 1 85 23 0 0]
-                                  + catall (o-mapi (\ i a ((i + 2) . a)) [(sub 1 1) (sub () 1) (sub 1 ()) (sub () ())
+                                  + catall (o-mapi (\ i a ((i + 2) . a)) ([(sub 1 1) (sub () 1) (sub 1 ()) (sub () ())
                                        [5 0 3 8 73 19 0 0] [36 0 3 8 62 11 11 11 0 0] [15 0 11 11 73 19 0 0] [15 0 11 11 0 0]
                                        [19 1 3 8 11 15 0 0] [23 1 3 8 11 15 0 0] [13 0 3 8 73 19 56 15 0 0]
                                        [13 0 3 8 73 19 107 15 13 15 0 0] [1 1 73 19 0 0] [33 0 47 15 0 0] [33 0 0 0]
@@ -1486,7 +1487,10 @@
                                        [5 0 3 8 73 19 2 24 0 0] [52 0 3 8 73 19 0 0] [11 1 17 1 18 6 0 0]
                                        [5 0 3 8 73 19 2 23 0 0] [52 0 3 8 73 19 2 23 0 0]
                                        [46 0 3 8 73 19 39 25 32 11 58 15 59 15 0 0] [46 0 3 8 39 25 32 11 58 15 59 15 0 0]
-                                       [29 1 49 19 17 1 18 6 88 15 89 15 0 0]])
+                                       [29 1 49 19 17 1 18 6 88 15 89 15 0 0]]
+                                      ; ..and the enums', in a unit that has one
+                                      + (3 < #dl && any (e \ two? e && <e = 'enum) (dl 3 0) ?
+                                           [[4 1 3 8 73 19 11 11 0 0] [4 1 73 19 11 11 0 0] [40 0 3 8 28 13 0 0] [40 0 3 8 28 15 0 0]])))
                                   + [0])
            () {(name ".dbg.abbrev") 0}]
        ; per code lane, its functions by pc: (lo label length name file line global? labels)
@@ -1515,7 +1519,9 @@
                                              (filter (m \ m 1 != ()) ms) + [0])
              ('decl nm) ([19] + str nm)
              ('fn j) (j = () ? [22] ([21] + r j))
-             ('unspec nm) ([20] + str nm))
+             ('unspec nm) ([20] + str nm)
+             ('enum nm j sz its) ((nm ? (31 . str nm) [32]) + r j + [sz]
+                                  + catmap (i \ (<>i < 0 ? (33 . str <i + sleb <>i) (34 . str <i + uleb <>i))) its + [0]))
        tys (dt 0)
        tof (rev >(foldl (\ a e ((<a + #(ty (_ \ u4 0) e)) . a)) [(4 + #cu0)] tys))
        tot (foldl (t \ o \ (pin t (t 'n) o, pin t 'n (t 'n + 1))) (pin {} 'n 0) tof)
