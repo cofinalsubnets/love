@@ -57,6 +57,7 @@ long k_fd_pipe(int fds[2]),
      k_fd_dup(int src, int at),
      k_fd_dup3(int src, int dst),
      k_fd_stat(int fd, struct k_st *st),
+     k_fd_name(int fd, char *b, uintptr_t n),     // what /dev/fd/N links to
      k_fd_dents(int fd, void *buf, long cap),
      k_fs_opendir(char const *p, uintptr_t pn),
      k_fd_chdir(int fd),

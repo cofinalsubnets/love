@@ -748,6 +748,35 @@ long k_fd_stat(int fd, struct k_st *st) {
   st->mode = 0020000 | 0620;                    // the console twins: a character device
   return 0; }
 
+// what /dev/fd/N names, as linux's readlink spells it: a file's, a fifo's or a directory's
+// path, a pipe as pipe:[row], a hosted file host:[row], the console its device -> the
+// length, cut to n; or -EBADF
+long k_fd_name(int fd, char *b, uintptr_t n) {
+  if (!k_row_live(fd)) return -EBADF;
+  struct k_source *s = k_source(fd);
+  char t[24];
+  char const *p = NULL, *tag = NULL;
+  uintptr_t pn = 0, k = 0;
+  int i = s->readn == ram_readn ? ((struct k_fh*) s->state)->i
+        : s->close == fifo_close ? ((struct k_fifo*) s->state)->i : -1;
+  if (i >= 0) p = k_fs.ents[i].path, pn = strlen(p);
+  else if (s->close == k_dir_close) p = ((struct k_dh*) s->state)->p, pn = ((struct k_dh*) s->state)->pn;
+  else if (s->close == k_hdir_close) p = ((struct k_hd*) s->state)->p, pn = ((struct k_hd*) s->state)->pn;
+  else if (s->readn == pipe_readn || s->writen == pipe_writen) tag = "pipe:[";
+  else if (s->readn == host_readn) tag = "host:[";
+  if (p) { if (n) b[k++] = '/'; }               // a canonical path drops its leading slash
+  else if (tag) {
+    char d[12]; int m = 0;
+    unsigned v = (unsigned) fd;
+    do d[m++] = (char) ('0' + v % 10); while (v /= 10);
+    memcpy(t, tag, 6), pn = 6;
+    while (m) t[pn++] = d[--m];
+    t[pn++] = ']', p = t; }
+  else p = "/dev/console", pn = 12;
+  uintptr_t c = pn < n - k ? pn : n - k;
+  memcpy(b + k, p, c);
+  return (long) (k + c); }
+
 // the writable tree, posix.md's shapes: an effect 0 | -errno | EINVAL on misuse, cwd the string | ()
 
 // k_fs_* take (bytes, len) -> 0 | -errno, the sign sys.c hands out unflipped. love_noinline
