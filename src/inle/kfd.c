@@ -59,7 +59,8 @@ static intptr_t k_row_write(int fd, unsigned char const *src, uintptr_t n) {
 
 // sys.c's posix door: read(2) says end with 0, the rows with -1
 long k_fd_write(int fd, void const *b, long n) { return
- n < 0 ? -22 : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
+ n < 0 ? -22 : k_fs_rdonly(fd) ? -9
+       : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
 
 long k_fd_read(int fd, void *b, long n) {
  if (n < 0) return -22;
@@ -79,6 +80,7 @@ long k_fd_readk(int fd, void *b, long n) {
 
 long k_fd_writek(int fd, void const *b, long n) {
  if (n < 0) return -22;
+ if (k_fs_rdonly(fd)) return -9;                        // EBADF: opened for reading
  intptr_t r = k_row_write(fd, (unsigned char const *) b, (uintptr_t) n);
  struct k_source *s = k_source(fd);
  if (r > 0 && s && s->flush) s->flush(fd);
@@ -405,7 +407,7 @@ uint64_t *k_fd_sigmask(int fd) {
   struct k_source const *s = fd < 0 ? NULL : k_source(fd);
   return s && s->readn == sigfd_readn ? &((struct k_sigfd*) s->state)->mask : NULL; }
 
-// a pipe end shares the queue and counts its side; a ramfs fd shares the handle; a boot twin
+// a pipe end shares the queue and counts its sides; a ramfs fd shares the handle; a boot twin
 // gets k_row_zero so its close frees the row
 love_noinline int k_dup_row(int src, int at) {
   struct k_source *s = k_source(src);
@@ -421,8 +423,9 @@ love_noinline int k_dup_row(int src, int at) {
   // a dup shares the open file, its offset with it, as POSIX's does
   if (s->readn == ram_readn) ((struct k_fh*) s->state)->refs++;
   else if (s->readn == host_readn) ((struct k_hf*) s->state)->refs++;
-  else if (s->readn == pipe_readn) ((struct k_pipe*) s->state)->rrefs++;
-  else if (s->writen == pipe_writen) ((struct k_pipe*) s->state)->wrefs++;
+  else if (s->readn == pipe_readn || s->writen == pipe_writen) {   // a fifo's row may be both
+    struct k_pipe *q = s->state;
+    q->rrefs += s->readn == pipe_readn, q->wrefs += s->writen == pipe_writen; }
   else if (s->readn == pty_mreadn) ((struct k_pty*) s->state)->mrefs++;
   else if (s->readn == pty_sreadn) ((struct k_pty*) s->state)->srefs++;
   else if (s->readn == pty_greadn) ((struct k_pty*) s->state)->grefs++;

@@ -171,6 +171,10 @@ static love_inline struct k_fh *k_fh(int fd) {
   struct k_source *s = k_source(fd);
   return s && s->readn == ram_readn ? s->state : NULL; }
 
+bool k_fs_rdonly(int fd) {
+  struct k_fh *h = k_fh(fd);
+  return h && !h->w; }
+
 // the bytes behind fd where they never move or change, a row the kernel carries whole (no
 // heap copy, no tree member) -> them, *n their length; NULL for any other
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n) {
@@ -361,6 +365,64 @@ static void ram_close(int fd) {
   if (h && k_fs.ents[h->i].refs) k_fs.ents[h->i].refs--, vfs_gc(&k_fs, h->i);
   k_drop(h); }
 
+// a fifo: one pipe while any end is open, which holds its entry; rgen and wgen count each
+// side's opens, so an opener waiting on the other side sees one that came and went
+struct k_fifo { struct k_pipe q; int i; uint32_t rgen, wgen; struct k_fifo *next; };
+static struct k_fifo *k_fifos;
+
+static bool k_ent_fifo(int i) { return (k_fs.ents[i].mode & 0170000) == 0010000; }
+
+static bool fifo_ready(int fd) {
+  struct k_fifo const *f = k_source(fd)->state;
+  return f->q.wp > f->q.rp || !f->q.wrefs; }
+
+static void fifo_close(int fd) {
+  struct k_source *s = k_source(fd);
+  if (!s) return;
+  struct k_fifo *f = s->state;
+  bool r = s->readn == pipe_readn, w = s->writen == pipe_writen;
+  *s = (struct k_source) {0};
+  if (!f) return;
+  f->q.rrefs -= r, f->q.wrefs -= w;
+  if (f->q.rrefs || f->q.wrefs) return;
+  for (struct k_fifo **l = &k_fifos; *l; l = &(*l)->next)
+    if (*l == f) { *l = f->next; break; }
+  k_fs.ents[f->i].refs--, vfs_gc(&k_fs, f->i);   // an unlinked fifo goes with its last end
+  k_drop(f->q.buf), k_drop(f); }
+
+// entry i's end: side 1 reads, 2 writes, 3 both -> an fd | -ENOMEM
+static int k_fifo_open(int i, int side) {
+  struct k_fifo *f = k_fifos;
+  while (f && f->i != i) f = f->next;
+  bool fresh = !f;
+  if (fresh && !(f = k_grab(sizeof *f))) return -ENOMEM;
+  int fd = k_fd_free();
+  struct k_source *s = k_source_open(fd);
+  if (!s) return fresh ? k_drop(f), -ENOMEM : -ENOMEM;
+  if (fresh) *f = (struct k_fifo) { .i = i, .next = k_fifos }, k_fifos = f, k_fs.ents[i].refs++;
+  *s = (struct k_source) { .readn = side & 1 ? pipe_readn : NULL, .writen = side & 2 ? pipe_writen : NULL,
+                           .ready = side & 1 ? fifo_ready : NULL, .close = fifo_close, .state = f };
+  f->q.rrefs += side & 1, f->q.wrefs += side >> 1;
+  f->rgen += side & 1, f->wgen += side >> 1;
+  k_bell();                                      // an opener waiting on this side may go on
+  return fd; }
+
+// a fifo row -> its sides (1 reads, 2 writes), *gen the other side's opens so far; 0 any other row
+int k_fd_fifo(int fd, uint32_t *gen) {
+  struct k_source *s = k_source(fd);
+  if (!s || s->close != fifo_close) return 0;
+  struct k_fifo const *f = s->state;
+  int side = (s->readn ? 1 : 0) | (s->writen ? 2 : 0);
+  *gen = side == 1 ? f->wgen : f->rgen;
+  return side; }
+
+// has a one-sided fifo row's other side opened since gen, or is it open now?
+bool k_fd_fifo_met(int fd, uint32_t gen) {
+  uint32_t now;
+  int side = k_fd_fifo(fd, &now);
+  struct k_fifo const *f = side ? k_source(fd)->state : NULL;
+  return !f || side == 3 || now != gen || (side == 1 ? f->q.wrefs : f->q.rrefs) > 0; }
+
 intptr_t host_readn(int fd, unsigned char *dst, uintptr_t n) {
   struct k_hf *f = k_source(fd)->state;
   long k = k_host(kh_pread, f->h, (long) dst, (long) n, (long) f->pos, 0);
@@ -418,6 +480,8 @@ static int k_host_open(char const *p, uintptr_t n, char m) {
 // -> an fd | -errno. m: r read, w truncate, a append, c and o in place from the start; w a c
 // create under a directory parent. a directory does not open: readdir is its read door
 love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
+  bool rw = m >= 'A' && m <= 'Z';               // a capital reads as well, which only a fifo heeds
+  if (rw) m = (char) (m + 32);
   if (m != 'r' && m != 'w' && m != 'a' && m != 'c' && m != 'o') return -EINVAL;
   if (!k_fs_init()) return -ENOMEM;
   char cp[256];
@@ -445,6 +509,7 @@ love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
       return dfd; } }
   int i = vfs_find(&k_fs, cp, (uintptr_t) cn);
   if (i >= 0 && k_fs.ents[i].dir) return -EISDIR;
+  if (i >= 0 && k_ent_fifo(i)) return k_fifo_open(i, m == 'r' ? 1 : rw ? 3 : 2);   // no truncate
   bool made = false;
   if (i < 0) {
     // an 'r' miss stays one vfs_find; only a create pays vfs_dirp, so a file never shadows a directory
@@ -522,7 +587,7 @@ love_noinline int k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool f
     int ps = k_proc_slot(cp, (uintptr_t) cn);
     if (ps) k_proc_read(i, ps);
     st->size = vfs_size(&k_fs, i), st->ms = k_fs.ents[i].ms,
-    st->mode = k_mode_file | k_fs.ents[i].mode; }
+    st->mode = k_fs.ents[i].mode & 0170000 ? k_fs.ents[i].mode : k_mode_file | k_fs.ents[i].mode; }
   else if (i >= 0) {
     st->mode = k_mode_dir | k_fs.ents[i].mode;     // an explicit directory: its own date,
     st->ms = k_fs.ents[i].ms;                      // or its newest child's if newer
@@ -643,7 +708,7 @@ long k_fd_dents(int fd, void *buf, long cap) {
   d->ino = (unsigned long) i + 1;             // fabricated: the first carrier's row
   d->off = cur;
   d->reclen = (unsigned short) rl;
-  d->type = dir ? 4 : 8;                      // DT_DIR : DT_REG
+  d->type = dir ? 4 : k_ent_fifo(i) ? 1 : 8;  // DT_DIR : DT_FIFO : DT_REG
   memcpy(d->name, e, k);
   d->name[k] = 0;
   off += rl;
@@ -701,6 +766,23 @@ love_noinline int k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode) {
   int e = vfs_parent_ok(&k_fs, cp, (uintptr_t) cn);
   if (e) return e;
   return vfs_create(&k_fs, cp, (uintptr_t) cn, true, mode) < 0 ? -ENOMEM : 0; }
+
+// a fifo at p, mode its permission bits; the host's tree takes none
+love_noinline int k_fs_mkfifo(char const *p, uintptr_t pn, uintptr_t mode) {
+  char cp[256];
+  intptr_t cn;
+  if (!k_fs_init()) return -ENOMEM;
+  if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
+  if (k_hosted(cp, (uintptr_t) cn) >= 0) return -EPERM;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn) || k_proc_slot(cp, (uintptr_t) cn)
+      || k_dev_slot(cp, (uintptr_t) cn)) return -EROFS;
+  uintptr_t junk;
+  if (!cn || vfs_find(&k_fs, cp, (uintptr_t) cn) >= 0 || vfs_kids(&k_fs, cp, (uintptr_t) cn, &junk))
+    return -EEXIST;
+  int e = vfs_parent_ok(&k_fs, cp, (uintptr_t) cn);
+  if (e) return e;
+  int i = vfs_create(&k_fs, cp, (uintptr_t) cn, false, 0010000 | (mode & 07777));
+  return i < 0 ? -ENOMEM : 0; }
 
 love_noinline int k_fs_rmdir(char const *p, uintptr_t pn) {
   char cp[256];
@@ -887,7 +969,7 @@ love_noinline int k_fs_chmod(char const *p, uintptr_t pn, uintptr_t mode) {
   if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
   int i = vfs_find(&k_fs, cp, (uintptr_t) cn);
   if (i < 0) return vfs_dirp(&k_fs, cp, (uintptr_t) cn) ? 0 : -ENOENT;
-  k_fs.ents[i].mode = mode & 07777;
+  k_fs.ents[i].mode = (k_fs.ents[i].mode & 0170000) | (mode & 07777);   // a fifo stays one
   return 0; }
 
 love_noinline int k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms) {

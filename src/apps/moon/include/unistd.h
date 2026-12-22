@@ -12,6 +12,7 @@ off_t lseek(int, off_t, int);
 int open(char const*, int, ...);   /* repeated from fcntl.h */
 long sysconf(int);
 const char *getprogname(void);
+#define _SC_OPEN_MAX 4
 #define _SC_PAGESIZE 30
 #define _SC_PAGE_SIZE _SC_PAGESIZE
 #define _SC_NPROCESSORS_CONF 83
@@ -39,7 +40,7 @@ int dup(int), dup2(int, int), pipe(int*), fork(void), execvp(char const*, char *
     execv(char const*, char *const*), execve(char const*, char *const*, char *const*),
     fexecve(int, char *const*, char *const*), dup3(int, int, int), pipe2(int*, int),
     execvpe(char const*, char *const*, char *const*), vfork(void), daemon(int, int),
-    lockf(int, int, off_t), getpagesize(void), getentropy(void*, size_t);
+    lockf(int, int, off_t), getpagesize(void), getdtablesize(void), getentropy(void*, size_t);
 long syscall(long, ...);
 #define F_ULOCK 0
 #define F_LOCK  1

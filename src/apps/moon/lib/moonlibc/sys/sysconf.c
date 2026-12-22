@@ -1,4 +1,5 @@
 #include <sys/sysctl.h>
+#include <sys/resource.h>
 #include "../impl.h"
 
 /* linux's struct sysinfo (112 bytes on 64-bit); the tail is slack past what it writes */
@@ -49,6 +50,10 @@ long sysconf(int name) {
   if (!v) v = __love_osv = __love_osdetect();
   switch (name) {
   case _SC_PAGESIZE: return page_size();
+  case _SC_OPEN_MAX: {                                         /* the fd limit, as glibc answers it */
+    struct rlimit l;
+    if (getrlimit(RLIMIT_NOFILE, &l)) return -1;
+    return l.rlim_cur == RLIM_INFINITY || l.rlim_cur > 0x7fffffff ? -1 : (long) l.rlim_cur; }
   case _SC_NPROCESSORS_CONF:
   case _SC_NPROCESSORS_ONLN:
    if (v >= 2) return bsd_long(CTL_HW, HW_NCPU);
@@ -65,3 +70,5 @@ long sysconf(int name) {
      unsigned long u = si.mem_unit ? si.mem_unit : 1;
      return (long) ((unsigned long long) (name == _SC_PHYS_PAGES ? si.totalram : si.freeram) * u / page_size()); } }
   errno = EINVAL; return -1; }
+
+int getdtablesize(void) { long n = sysconf(_SC_OPEN_MAX); return n < 0 || n > 0x7fffffff ? 0x7fffffff : (int) n; }

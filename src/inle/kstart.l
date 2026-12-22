@@ -133,13 +133,23 @@
    (k-herald argv) (hark1 argv 1))
 
 ; processes: programs in memory of their own (src/inle/sys.c). the starting task stands in
-; for one and answers its status once the kernel's pipe reads to its end; under kpump the
-; waiting tasks hand out their turns, and while every process waits on a call they heed the
-; bell (kbell), which whatever may let one go on rings, 10 ms standing in for what it misses
+; for one and answers its status once the kernel's pipe reads to its end. one task pumps
+; them all, a forked child as well as a started one: it starts with the first, and while
+; every process waits on a call it heeds the bell (kbell), which whatever may let one go on
+; rings, 10 ms standing in for what it misses. once kpump finds none it stands down and asks
+; again, so a process started as it ends still has a pump. it wears /dev/null, not the stdio
+; it was twirled with: a pipeline stage's pipe it wore would never end
 (: k-nul (string 0)
    (k-words l) (foldl (\ s w (s + (w + k-nul))) "" l)
-   (k-pump q) ((cite 'posix 'fdopen) (kbell 0) @ b (k-pump1 q b, close b))
-   (k-pump1 q b) (cue? q ? () (kpump 0 @ 0 () 2 (rest 0, k-pump1 q b) _ (heed b 10, k-pump1 q b)))
+   k-pumping {}
+   (k-pumps _) (k-pumping 0 ? () (pin k-pumping 0 1, twirl k-pumper 0, ()))
+   (k-pumper _) (: z (open "/dev/null" "w")
+                   _ (port? z ? (wear [z z z]) 0)
+                   b ((cite 'posix 'fdopen) (kbell 0))
+                   (k-pump b, close b, port? z ? (close z) 0))
+   (k-pump b) (kpump 0 @ 0 (pin k-pumping 0 0, kpump 0 = 0 ? () (pin k-pumping 0 1, k-pump b))
+                         2 (rest 0, k-pump b)
+                         _ (heed b 10, k-pump b))
    ; love's own process wakes from /proc/image; where none stands, love bakes one there the
    ; first time, as a process, and kfs.c keeps it. bake and wake run bare. a bake that leaves
    ; no image says so: every love process after it reads its sources
@@ -154,7 +164,7 @@
       kproc (k-words argv) (k-words (environ 0)) @ r
         (!(two? r) ? (say err (<argv + ": " + show r), put err 10, 126)
            (: me (getpid 0) _ (pin k-held me <r) q (cite 'posix 'fdopen >r)
-              (k-pump q, slurp q, close q, pull k-held me 0, kreap <r @ s (charm? s ? s 1)))))
+              (k-pumps 0, slurp q, close q, pull k-held me 0, kreap <r @ s (charm? s ? s 1)))))
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))
