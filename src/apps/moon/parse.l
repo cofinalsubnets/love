@@ -932,11 +932,16 @@
           (: name (tkv <ts2)
              ts3 >ts2
              (? (peekp ts3 "(")                       ; name(params): ('fn ty pts), as psufs lays a prototype's
-                 (skipbal >ts3 1 @ t2
-                    (? !(two? t2) () (illty? ['fn (qbare ty)]) (illblame 0)
-                       ; a K&R head parks no types
-                       (: rp (krhead? ps >ts3 ? () (pparams ps >ts3 ()))
-                          [[name (two? rp && two? <rp ? (fnof (qbare ty) rp) ['fn (qbare ty)])] t2])))
+                 ; an identifier list is a definition's alone; a name no type holds opening
+                 ; the list is gcc's unknown type name, said where the reading stopped
+                 (: p >ts3
+                    rp (? !(krhead? ps p) (pparams ps p ())
+                          (two? (kids p ())) (clblame "parameter names without types in a declaration of '\(name)'")
+                          (clblame "unknown type name '\(tkv <p)'"))
+                    (atom? rp ? ()
+                       (skipbal p 1 @ t2
+                          (? !(two? t2) () (illty? ['fn (qbare ty)]) (illblame 0)
+                             [[name (two? <rp ? (fnof (qbare ty) rp) ['fn (qbare ty)])] t2]))))
                 !(peekp ts3 "[") [[name ty] ts3]
                 (adims ps ts3 () @ dr
                    (atom? dr ? ()
@@ -3008,7 +3013,8 @@
    (pparams ps ts acc)
     (? (peekp ts ")") [(rev acc) >ts (atom? acc ? -1 ())]   ; () is no prototype: -1, false as a test
        (two? ts && tkw? <ts 'void && peekp >ts ")") [() >>ts ()]
-       !(tyat? ps ts) ()
+       ; a name no type holds, not alone in its place, is gcc's unknown type name
+       !(tyat? ps ts) (idat? ts && !(peekp >ts ",") && !(peekp >ts ")") ? (clblame "unknown type name '\(tkv <ts)'") ())
        (pbty ps ts @ br
           (atom? br ? ()
              (: dr (pdtora ps <>br <br <>(specasks ps ts))

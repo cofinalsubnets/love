@@ -1010,6 +1010,13 @@ printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c
 moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
 moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "t16: no __sync_fetch_and_add of a 4-byte object" || fail "an atomic add was laid on t16"
+# a later declarator's parameters are read as the first's: an unknown type or a bare name list refuses
+printf 'int a(int), b(int, sigset_t const *);\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "unknown type name 'sigset_t'" || fail "a later declarator took an unknown type"
+printf 'struct s { int a, m(foo_t); };\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parameter names without types in a declaration of 'm'" || fail "a member took a bare name list"
+printf 'int a, b(1 2);\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a later declarator took a parameter list it cannot read"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"
