@@ -201,7 +201,7 @@ static struct g *ini_0(struct g*g, uintptr_t len0) {
   M[6].x = ZeroPoint;   // help: () until the first (hear f)
   M[7].x = ZeroPoint;   // stdio: () until the first (wear l)
   g->tasks = tagthread(M, 8);
-  g->parked = NULL, g->flags = GfRefill;   // the first block walks once
+  g->parked = NULL, g->ended = NULL, g->flags = GfRefill;   // the first block walks once
   // book[zero] = macro: the macro table has no field of its own
   g = push(g, 1, zero);
   g = mapput(g);                     // -> sp[0] = book

@@ -2887,6 +2887,7 @@
         (<e @ 'flo <>e
             'num (0.0 + <>e)
             'cast (flo? <>e ? (ffoldw tm <>>e) 'bad)
+            'dot (cxf tm () <>e @ 'bad 'bad p (<>>e = "re" ? <p <>p))   ; __real__, __imag__, a complex as a real
             ; gcc's constant builtins: inf, and nan's quiet one (a payload is no constant here)
             'call (? (<>e = ['var "__builtin_inf"]) (1e308 * 10.0)
                      (elem <>e '((var "__builtin_nan") (var "__builtin_nanf")) && <>>e = '((str ""))) 'nan
@@ -2903,6 +2904,98 @@
                   ; love has no nan: an invalid operation (0/0, inf-inf, 0*inf) answers (), and C's is +qnan
                   ((op @ '+ (a + b) '- (a - b) '* (a * b) (a / b)) @ v (gem? v ? v 'nan))))
            'bad))))
+   ; -- a complex constant's parts [re im] | 'bad, as lo.l computes them at run time: a float complex
+   ; over a float complex rounds each step in singles, the rest in doubles; a complex divisor takes
+   ; cdiv.c's steps. arithmetic over a part not finite, or to one, is 'bad --
+   (cxkn n) (n @ "__cplx_float" 'float "__cplx_double" 'double ())
+   ; a real tree's type, as far as lo.l's float-or-double choice asks | ()
+   (rkind e)
+    (e @ ['flo _] 'double ['num _] 'int
+         ['cast t _] (? (elem t '(float double)) t (flo? t) () 'int)
+         ['un 'neg x] (rkind x)
+         ['dot x _] (cxk x)
+         _ ())
+   ; the part type a complex tree computes in, 'float or 'double; () a real; 'bad past knowing
+   (cxk e)
+    (e @ ['clit ['struct n] _] (cxkn n @ () 'bad k k)
+         ['cast ['struct n] _] (cxkn n @ () 'bad k k)
+         ['un 'neg x] (cxk x)
+         ['bin op a b] (cxk a @ ka (cxk b @ kb
+                         (? (!ka || bad? ka || bad? kb) (ka && 'bad)
+                            kb (ka = 'float && kb = 'float ? 'float 'double)
+                            (op != '/) 'bad
+                            (ka = 'double) 'double
+                            (elem (rkind b) '(float int)) 'float
+                            (rkind b = 'double) 'double
+                            'bad)))
+         ['call ['var n] _] (n @ "__divsc3" 'float "__divdc3" 'double ())
+         ['sexpr _ c _] (cxk c)
+         _ ())
+   (rdk k v) (? (bad? v) v (k = 'float) (fsgl v) v)
+   (fin? v) (gem? v && abs v < 1e308 * 10.0)
+   (cxneg v) (? (nan? v) (v = 'nan ? '-nan 'nan) (-1.0 * v))
+   ; a real part's tree, its complex reads through env's temporaries
+   (cxr tm env e)
+    (e @ ['dot x f] (cxf tm env x @ 'bad 'bad p (f = "re" ? <p <>p))
+         ['cast 'float x] (fsgl (cxr tm env x))
+         ['cast 'double x] (cxr tm env x)
+         _ (ffoldw tm e))
+   (cxf tm env e)
+    (: k (cxk e)
+       (both x y) (bad? x || bad? y ? 'bad [x y])
+       (? (<e = 'var) (assoc <>e env @ a (two? a ? <>a 'bad))
+          (bad? k) 'bad
+          !k (cxr tm env e @ v (bad? v ? 'bad [v 0.0]))       ; a real, its im zero
+          (e @ ['clit _ ['init [x y]]] (both (rdk k (cxr tm env x)) (rdk k (cxr tm env y)))
+               ['cast _ x] (cxf tm env x @ 'bad 'bad [a b] (both (rdk k a) (rdk k b)))
+               ['un 'neg x] (cxf tm env x @ 'bad 'bad [a b] [(cxneg a) (cxneg b)])
+               ['bin op a b] (cxf tm env a @ 'bad 'bad [x y]
+                               (cxk b ? (cxf tm env b @ 'bad 'bad [c d] (cxop k op x y c d))
+                                  (rdk k (cxr tm env b) @ 'bad 'bad c (cxop k 'divr x y c 0.0))))
+               ['call _ l] (map (x \ cxr tm env x) l @ r (elem 'bad r || #r != 4 ? 'bad (cxdiv k r)))
+               ['sexpr ds c _] (cxenv tm env ds @ 'bad 'bad en (cxf tm en c))
+               _ 'bad)))
+   ; a division's temporaries, each folded and bound
+   (cxenv tm env ds)
+    (foldl (en \ d \ (? (bad? en) en
+                      (<d = 'decl && two? <>d) (: r <<>d (cxf tm en <>>r @ 'bad 'bad p ([<r p] . en)))
+                      'bad))
+           env ds)
+   (cxop k op x y c d)
+    (: (r v) (rdk k v)
+       p (? !(fin? x && fin? y && fin? c && fin? d) 'bad
+            (op @ '+ [(r (x + c)) (r (y + d))]
+                  '- [(r (x - c)) (r (y - d))]
+                  '* [(r (r (x * c) - r (y * d))) (r (r (y * c) + r (x * d)))]
+                  'divr (c = 0.0 ? 'bad [(r (x / c)) (r (y / c))])
+                  'bad))
+       (bad? p || !(fin? <p && fin? <>p) ? 'bad p))
+   ; __divsc3: in doubles, each part rounded once; __divdc3: smith's ratio, scaled as libgcc scales.
+   ; annex G's recovery is for parts not finite and a zero divisor, both 'bad here
+   (cxdiv k l)
+    (: a (l 0) b (l 1) c (l 2) d (l 3)
+       p (? !(fin? a && fin? b && fin? c && fin? d) 'bad
+            (c = 0.0 && d = 0.0) 'bad
+            (k = 'float) (: den ((c * c) + (d * d))
+                            [(fsgl (((a * c) + (b * d)) / den)) (fsgl (((b * c) - (a * d)) / den))])
+            (divdc3 a b c d))
+       (bad? p || !(fin? <p && fin? <>p) ? 'bad p))
+   (divdc3 a b c d)
+    (: mn (1.0 / (2.0 ** 1022)) mn2 (1.0 / (2.0 ** 52)) sc (2.0 ** 52)
+       big ((2.0 - mn2) * (2.0 ** 1022)) mx2 ((2.0 - mn2) * (2.0 ** 970))
+       sw (abs c < abs d)
+       m (sw ? (abs d) (abs c))                                   ; the larger divisor part
+       h (m >= big ? [(a / 2.0) (b / 2.0) (c / 2.0) (d / 2.0)] [a b c d])
+       m2 (sw ? (abs (h 3)) (abs (h 2)))
+       (tiny u v) (abs u < mn && abs v < mx2 && m2 < mx2)
+       q (m2 < mn2 || tiny (h 0) (h 1) || tiny (h 1) (h 0) ? (map (x \ x * sc) h) h)
+       a2 (q 0) b2 (q 1) c2 (q 2) d2 (q 3)
+       (? sw (: ratio (c2 / d2) den ((c2 * ratio) + d2)
+                (abs ratio > mn ? [(((a2 * ratio) + b2) / den) (((b2 * ratio) - a2) / den)]
+                   [(((c2 * (a2 / d2)) + b2) / den) (((c2 * (b2 / d2)) - a2) / den)]))
+          (: ratio (d2 / c2) den ((d2 * ratio) + c2)
+             (abs ratio > mn ? [(((b2 * ratio) + a2) / den) ((b2 - (a2 * ratio)) / den)]
+                [((a2 + (d2 * (b2 / c2))) / den) ((b2 - (d2 * (a2 / c2))) / den)]))))
    ; -- binary128 and x87 constants: a tree of that type folded to its bits, each op exact then
    ; rounded once (lex.l's fwop); an operand of another type folds in its own and widens. x87's
    ; folds in a hidden-bit format (63 15), lex.l's fx80 laying its integer bit --
@@ -2974,6 +3067,9 @@
      ; a double or float from a long double constant: folded in that format, rounded once
      (flo? ty && gldk g && qty? ini)
       (gldk g @ sk (qfold (gtm g) sk ini @ 'bad 'bad b ((mp? g ? rev 1) (les (tsz g ty) (qcv sk (tsz g ty = 4 ? 'f32 'f64) b)))))
+     ; a complex constant expression, or a real into a complex: its folded parts are the image
+     (gcplx? ty && elem <ini '(flo num bin un cast call sexpr clit dot) && !(<ini = 'clit && tsz g <>ini = tsz g ty))
+      (cxf (gtm g) () ini @ 'bad 'bad [re im] (imgbytes g ty ['init [['flo re] ['flo im]]]))
      (<ini = 'flo) (? (flo? ty) (fim g ty <>ini)
                       (aggish? ty || ptr? ty) 'bad
                       (icfold ['cast ty ini] @ c (c @ 'no 'bad (imnum g ty c))))
@@ -2981,7 +3077,7 @@
                            (flo? ty) (fim g ty (0.0 + <>ini))
                            (ty = 'bool) (imnum g ty (<>ini = 0 ? 0 1))   ; a bool image normalizes (C11 6.3.1.2)
                            (imnum g ty <>ini))
-     (flo? ty && elem <ini '(bin un cast call))  ; a const float expression: fold, then image
+     (flo? ty && elem <ini '(bin un cast call dot))  ; a const float expression: fold, then image
       (ffoldw (gtm g) ini @ v
          (bad? v ? 'bad (fim g ty v)))
      ; a flexible member's array has no count: the literal lays whole, its NUL too, as gcc's
@@ -3623,7 +3719,7 @@
        tt (two? tr && <tr = 'ptr ? <>tr ())
        ; all three a signed machine word: the machine's own flag answers it (cgbuiltin's lane)
        (sw? ty) (!(usg? ty) && tsz g ty = wsize g)
-       (? !(#args = 3 && elem ta ity && elem tb ity && elem tt ity && tsz g ta <= 8 && tsz g tb <= 8 && tsz g tt <= 8) ()
+       (? !(#args = 3 && elem ta ity && elem tb ity && (elem tt ity || elem tt '(i128 u128)) && tsz g ta <= 8 && tsz g tb <= 8) ()
           (sw? ta && sw? tb && sw? tt && !(tf g 'ovsoft && bi = "__builtin_mul_overflow")) ()
           (tf g 'ovsoft && ta = tb && tb = tt && 1 < tsz g tt && bi != "__builtin_mul_overflow") (ovsame g bi args tr tt)
           (tf g 'ovsoft && tsz g ta <= 4 && tsz g tb <= 4) (ovnarrow g bi args ta tb tr tt)
@@ -3633,7 +3729,8 @@
           (: k (peep g 'ovn 0) _ (pin g 'ovn (k + 1))
              (v n) ['var ".ov\(k)\(n)"]
              (d n ty e) ['decl [[".ov\(k)\(n)" ty e]]]
-             U 'ullong
+             ; a 16-byte *r: the magnitudes meet exactly in a u128, so only the fit can fail
+             wd (tsz g tt = 16) U (wd ? 'u128 'ullong)
              (sgn n x ty) (usg? ty ? ['num 0] ['bin 'lt ['cast 'llong x] ['num 0]])
              (mag n x) ['cond n ['un 'neg ['cast U x]] ['cast U x]]
              sub (bi = "__builtin_sub_overflow") mul (bi = "__builtin_mul_overflow")
@@ -3642,17 +3739,19 @@
              ; add/sub: like signs add; unlike subtract the smaller magnitude from the larger, keeping its sign
              add [(d "s" 'int ['bin 'eq na nb])
                   (d "m" U ['cond (v "s") ['bin '+ ma mb] ['cond ['bin 'ge ma mb] ['bin '- ma mb] ['bin '- mb ma]]])
-                  (d "o" 'int ['land (v "s") ['bin 'lt m ma]])
+                  (d "o" 'int (wd ? ['num 0] ['land (v "s") ['bin 'lt m ma]]))
                   (d "n" 'int ['cond (v "s") na ['cond ['bin 'ge ma mb] na nb]])]
              ; mul: the low word wraps as the machine's; a high half times a high half, a cross
              ; product past 32 bits, or the carry adding it, overflows
-             mu [(d "m" U ['bin '* ma mb])
+             mu (wd ? [(d "m" U ['bin '* ma mb]) (d "o" 'int ['num 0])
+                       (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])]
+                [(d "m" U ['bin '* ma mb])
                  (d "ah" U ['bin 'shr ma ['num 32]]) (d "bh" U ['bin 'shr mb ['num 32]])
                  (d "c" U ['bin '+ ['bin '* (v "ah") ['bin '& mb M32]] ['bin '* ['bin '& ma M32] (v "bh")]])
                  (d "o" 'int ['lor ['land (v "ah") (v "bh")]
                                ['lor ['bin 'ne ['bin 'shr (v "c") ['num 32]] ['num 0]]
                                      ['bin 'lt m ['bin '* ['bin '& ma M32] ['bin '& mb M32]]]]])
-                 (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])]
+                 (d "n" 'int ['land ['bin '^ na nb] ['bin 'ne m ['num 0]]])])
              ; fits *r: within its range, a negative only where it is signed
              fit (usg? tt ?
                     ['land ['lor ['un 'not n] ['bin 'eq m ['num 0]]] (w < 64 ? ['bin 'le m ['num (2 ** w - 1)]] ['num 1])]
@@ -5892,7 +5991,8 @@
              lals (filter (a \ sal? a && elem (als a) laid) (sort (keys als)))
              ; file-scope static data rides as lnames too, an object symbol where its bytes went, as clang
              ; lays it: modpost lets a table reach .init only by its name (*_ops, *_probe, *_console)
-             lvars (filter (s \ loc? s && nelem s lals) (rev (<r 'globs)))
+             lvars (filter (s \ loc? s && nelem s lals) (rev (<r 'globs))
+                    + filter (s \ peep (<r) 'slabs {} s && nelem s lals) (rev (<r 'statics)))   ; ..and a block static's asm label
              dat <>>r
              ; the sectioned fns folded to (name forms align) per section, in declaration order; the grain is the widest asked
              xfns (: (noms l acc) (!(two? l) ? (rev acc)
