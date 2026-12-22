@@ -1115,7 +1115,7 @@
                [(at (x0 + e) y0 z0) (at (x0 + e) y1 z0) (at x0 y0 (z0 + e))] [(at (x1 - e) y0 z0) (at (x1 - e) y1 z0) (at x1 y0 (z0 + e))]
                [(at (x0 + e) y0 z1) (at (x0 + e) y1 z1) (at x0 y0 (z1 - e))] [(at (x1 - e) y0 z1) (at (x1 - e) y1 z1) (at x1 y0 (z1 - e))]]
            (whole (foldl (\ b c (cut (c 0) (c 1) (c 2) b)) (skin (role r) (solid (box (at x0 y0 z0) (at x1 y1 z1)))) cs)))
-         (face x y w h r) (decal [(o 0 + x) (o 1 + y) (o 2 - D - 0.003)] [0.0 0.0 -1.0] [0.0 1.0 0.0] w h (tex-by (peep sks r 'canvas)))
+         (face x y w h r) (decal [(o 0 + x) (o 1 + y) (o 2 - D - 0.008)] [0.0 0.0 -1.0] [0.0 1.0 0.0] w h (tex-by (peep sks r 'canvas)))
          parts
           ((k = 'armchair ? 'sofa k) @
            'chair (: S (g 'seat) [(bx (0.0 - W) (S - T) (0.0 - D) W S D 'soft) (legs (S - T))
