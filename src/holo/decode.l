@@ -751,6 +751,8 @@
                          (z @ 0 [['list (b 4 0) 1 "s" (q << 1 | s)]]
                             [['list (b 4 0) 1 "d" q]])))
            'list1 ((w >> 10 & 3) << 1 | q @ k (k @ 6 'bad [['list (b 4 0) 1 (a6t-arr k) -1]]))
+           ('lpost || 'l1post || 'r1post)
+            (b 20 16 @ 31 [['postn (b 9 5) (a6-lbytes w (k = 'lpost ? 'lane k))]] m [['postr (b 9 5) ['x m]]])
            'bad)))
    ;; a modified immediate: the register, the value and its shift, by cmode and op
    (a6d-modi w)
@@ -878,6 +880,8 @@
           'mem ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + (o 2 @ 0 "" (", #" + od-hex (o 2))) + "]")
           'pre ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + ", #" + od-hex (o 2) + "]!")
           'post ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + "], #" + od-hex (o 2))
+          'postn ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + "], #" + show (o 2))   ; a structure's, decimal as llvm's
+          'postr ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + "], " + a6d-r (o 2))
           'memr ("[" + a6d-r ['x (o 1 @ 31 32 (o 1))] + ", " + a6d-r (o 2)
                  + (o 5 ? (", " + show (o 3) + " #" + show (o 4)) (o 3 @ 'lsl "" (", " + show (o 3)))) + "]")
           'lbl (od-hex (o 1) + sym (o 1))
