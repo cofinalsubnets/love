@@ -182,17 +182,21 @@
       t {} rb {'r ()}
       fr [t () rb]
       _ (each un (n \ pin t n (cnew n (glob ? 'glob 'val))))
-      ; a global let's row sees the rows before it, a lambda row its lambda siblings too; a later
-      ; name is the global. a local let's rows see every name
+      ; a global let's value row sees the rows before it, a later name the global; a lambda row,
+      ; like a local let's, sees every name
       lams (map cap (filter (p \ lambp >p) prs))
       (seen i lam) (foldl (u \ n \ pin u n (t n)) {} (take i ns + (lam ? lams ())))
       ; resolve each row, collecting its reads of this let's names
       rows (map (pi \ (: p >pi lam (lambp >p)
                         _ (pin rb 'r ())
-                        v (cr >p ([(glob ? (seen <pi lam) t) () rb] . E) top)
+                        v (cr >p ([(glob && !lam ? (seen <pi 0) t) () rb] . E) top)
                         [<p v (rb 'r)]))
                 (zip ^#prs prs))
       es (map (r \ <r . (r 2)) rows)
+      ; a global let's name a lambda row reads before its row: a gcell, the global and a box both
+      fw (glob ? (foldl (a \ i \ (? (lambp >(prs i))
+                   (foldl (a \ rd \ (: n <rd (elem n (take i ns + lams) || elem n a ? a (a + [n])))) a ((rows i) 2)) a))
+                 () ^#prs) ())
       hs (hoist prs es)
       (up r) (elem <r hs)
       ; a global let neither boxes nor hoists: each row defines its global in turn
@@ -200,8 +204,8 @@
       bx (glob ? () (boxset (map (r \ <r . (prs (lidx2 r rows) @ (_ . d) d)) rows2) (map (r \ <r . (r 2)) rows2)))
       ; kinds: a lambda bound once is fn, a boxed name a cell starting from its outer binding
       _ (each un (n \ (: b (t n) c (filter (== n) ns)
-          (pin b 'k (? (elem n bx) 'cell glob 'glob (#c = 1 && lambp (cdef n prs)) 'fn 'val),
-           elem n bx ? (pin b 'o (cout n E)) 0))))
+          (pin b 'k (? (elem n fw) 'gcell (elem n bx) 'cell glob 'glob (#c = 1 && lambp (cdef n prs)) 'fn 'val),
+           elem n bx || elem n fw ? (pin b 'o (cout n E)) 0))))
       _ (each rows (r \ (: v (r 1) (<v == 'lam && #(filter (== <r) ns) = 1 ? (pin (t <r) 'f v) 0))))   ; a lambda row bound once
       bn (bl ? (cr (last ns) (fr . E) 0) (cr body (fr . E) 0))
       ['let (map (r \ [(t <r) <>r]) rows2) bn bl])
@@ -220,10 +224,12 @@
     (mk v as) (: f (feels v) d (f ? (f (_ \ ()) as) ())
       (? (two? d && <d == 'iop) (iop . d 1 . as) (two? d && <d == 'apx) (apx . d 1 . v . as) (apx . 0 . v . as)))
     (q v) (v == () || !(nom? v || mint? v || two? v) ? v ['\ v])
-    (nm b) (cbkind b == 'glob ? (cbname b) (peep b 's (cbm b)))
+    (gk? b) (cbkind b == 'glob || cbkind b == 'gcell)
+    (bk? b) (cbkind b == 'cell || cbkind b == 'gcell)   ; read off a box
+    (nm b) (gk? b ? (cbname b) (peep b 's (cbm b)))
     ; spell binders in scope S, each seeing the ones before it: answers S with their spellings
     (spell S bs) (foldl (S \ b \ (: n (cbname b)
-                        s (? (cbkind b == 'glob) n
+                        s (? (gk? b) n
                              (cbkind b != 'cell && (nom? n || mint? n) && !(elem n S)) n
                              (cbm b))
                         (pin b 's s, s . S))) S bs)
@@ -233,7 +239,7 @@
     (row D bs) (: vis {}
       (go a b) (? (peep vis (cbm b) 0) a
                   (: _ (pin vis (cbm b) 1)
-                     (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(nm b)]))))
+                     (peep D (cbm b) 0 && cbfn b != () ? (foldl go a (rev (cbfn b 2))) (a + [(cbkind b == 'gcell ? (cbm b) (nm b))]))))
       (foldl go () (rev bs)))
     ; pr answers (marked . plain): the marked form ana compiles, and the plain one the hook is handed
     ; for a lambda (its calls by their heads, its constants as the text quotes them), stashed in
@@ -243,7 +249,7 @@
       (y @
       ['const v] (both (q v))
       ['quote v] (both ['\ v])
-      ['local b] (cbkind b == 'cell ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
+      ['local b] (bk? b ? (: as [(cbm b) ['\ (cbname b)]] (mk cread as . cread . as)) (both (nm b)))
       ['global n v] (both n)
       ['late n] (both n)
       ['fold v h] (q v . >(go h))
@@ -255,18 +261,21 @@
                        (pin c 'src ((>m . p) . c 'src), pin c 'core ((>p . y) . peep c 'core ()), (m . p)))   ; core by the surface's tail, for a hook
       ['let rows b bl] (plet c D (spell S (foldl (a \ r \ (any (== <r) a ? a (a + [<r]))) () rows)) rows b bl)
       (scare 'cana y)))
-    (cells rows) (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(any (== v) a) ? (a + [v]) a))) () rows)
+    (cells rows) (foldl (a \ r \ (: v <r (bk? v && !(any (== v) a) ? (a + [v]) a))) () rows)
     (plet c D S rows b bl) (:
       fs (filter fn? (map cap rows))
       Dr (foldl (t \ v \ pin t (cbm v) 1) (foldl (t \ k \ pin t k 1) {} (keys D)) fs)   ; under its lambda rows
       bx (map (c' \ (: o (cbout c' @ () () o (pr c D S o))
                       [(cbm c') (o == () ? (mk ctab [0]) (mk cnew' [['\ (mint 0) <o]]))
                        (cbm c') (o == () ? [ctab 0] [cnew' ['\ (mint 0) >o]])])) (cells rows))
-      rs (map (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r)
-                     (cbkind v == 'cell ? (: as [(cbm v) ['\ (cbname v)]] ['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])])
-                        [(nm v) <d (nm v) >d])))
+      ; a gcell row pins its box, then defines its global off it
+      rs (catmap (r \ (: v <r d (pr c (fn? v ? Dr D) S <>r) as [(cbm v) ['\ (cbname v)]]
+                     (cbkind v @
+                      'cell [['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])]]
+                      'gcell [['_ (mk cpin (as + [<d])) '_ (cpin . as + [>d])] [(nm v) (mk cread as) (nm v) (cread . as)]]
+                      _ [[(nm v) <d (nm v) >d]])))
                rows)
-      tl (bl && two? rows && cbkind <<rows == 'glob ? () [(pr c D S b)])   ; a body-less global let defines its names
+      tl (bl && two? rows && gk? <<rows ? () [(pr c D S b)])   ; a body-less global let defines its names
       ms (catmap (x \ [<x (x 1)]) bx + catmap (x \ [<x (x 1)]) rs + map cap tl)
       ; ale's body lambda takes the names as params: its plain body and core, by the marked binds' tail
       _ (two? tl && two? ms ? (: bs ((cells rows) + map (r \ cbkind <r == 'cell ? {'m (mint 0) 'n '_ 'k 'par} <r) rows)

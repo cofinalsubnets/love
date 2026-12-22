@@ -38,6 +38,9 @@
           (sc "ub32" "unsigned _BitInt(32)" "I" "#32") (sc "bi40" "_BitInt(40)" "I" "#-40")
           (sc "ub63" "unsigned _BitInt(63)" "I" "#63") (sc "bi64" "_BitInt(64)" "I" "#-64")
           (st "sbi" "I" [[".a" "#-5"] [".b" "#17"]] "{ _BitInt(5) a; unsigned _BitInt(17) b; }")
+          (sc "bw100" "_BitInt(100)" "II" "#-100") (sc "ubw65" "unsigned _BitInt(65)" "II" "#65")
+          (sc "bw128" "_BitInt(128)" "II" "#-128") (sc "ubw127" "unsigned _BitInt(127)" "II" "#127")
+          (st "sbw" "M" [[".a" "c"] [".b" "#-100"]] "{ signed char a; _BitInt(100) b; }")
           (st "s1" "I" (fs ["a"] "c") "{ signed char a; }") (st "s2" "I" (fs ["a"] "s") "{ short a; }")
           (st "s3" "I" (arr ".a" 3 "c") "{ signed char a[3]; }") (st "s5" "I" (arr ".a" 5 "uc") "{ unsigned char a[5]; }")
           (st "s4i" "I" (fs ["a"] "i") "{ int a; }") (st "s8" "I" (fs ["a" "b"] "i") "{ int a, b; }")
@@ -123,6 +126,8 @@
     (? (t = "b") [("(_Bool)" + digit "01")] (t = "p") [("(char *)0x" + hex (wid "l") + "ull")] (t = "e") ["e1"]
        (t = "f") [(fb 0)] (t = "h") [(hb 0)] (t = "y") [(yb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd" || t = "cE") [(db 0) (db 0)]
        (t = "w") [(word 0) (word 0)]
+       ; past 64 bits the high word holds the rest, extended from the top as the low word's narrowing is
+       (t 0 = 35 && 64 < bitw t) (show (128 - bitw t) @ n [("(" + (t 1 = 45 ? "(long long)" "") + "(" + word 0 + " << " + n + ") >> " + n + ")") (word 0)])
        (t 0 = 35) (show (64 - bitw t) @ n [("(" + (t 1 = 45 ? "(long long)" "") + "(" + word 0 + " << " + n + ") >> " + n + ")")])
        [("(" + cty t + ")0x" + hex (wid t))])
    ; a leaf's words: each got laid in G, each float taken from V, both the linking side's tables
@@ -131,7 +136,7 @@
        (t = "cf") (map (i \ ".f=((float *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "cd") (map (i \ ".d=((double *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "cE") (map (i \ ".d=(double)((long double *)&" + x + ")[" + i + "]") ["0" "1"])
-       (t = "w") [(".u=(ul)(" + x + " >> 64)") (".u=(ul)" + x)]
+       (t = "w" || t 0 = 35 && 64 < bitw t) [(".u=(ul)(" + x + " >> 64)") (".u=(ul)" + x)]
        (t = "p") [(".u=(ul)(unsigned long)" + x)]
        [(".u=(ul)" + x)])
    (sets t x v n)
@@ -141,6 +146,8 @@
        (t = "cd") ("((double *)&" + x + ")[0]=" + f 0 + ".d;((double *)&" + x + ")[1]=" + f 1 + ".d;")
        (t = "cE") ("((long double *)&" + x + ")[0]=" + f 0 + ".d;((long double *)&" + x + ")[1]=" + f 1 + ".d;")
        (t = "w") (x + "=(__int128)(((unsigned __int128)" + <v + " << 64) | " + <>v + ");")
+       ; a _BitInt past 64 bits by way of the widest unsigned one, as arm's clang has no __int128
+       (t 0 = 35 && 64 < bitw t) (x + "=((unsigned _BitInt(128))" + <v + " << 64) | " + <>v + ";")
        ; half the integers come from a word with other bits above theirs, for the caller to narrow
        (n % 2 = 1 && 0 < peep wid t 0) (x + "=(" + cty t + ")W[" + show n + "].u;")
        (x + "=" + <v + ";")))
@@ -210,7 +217,7 @@
    (widen t v) (: n (4 * peep wid t 16)
                 (n = 64 ? (cellw v)
                  ("{((ul)(" + v + ") & 0x" + glue (times (n // 4) (_ \ "f")) + "ull) | 0x5a5a5a5a5a5a5a5aull << " + show n + "}")))
-   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "cE" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
+   (leaft s) (catmap (x \ catmap (l \ (elem (l 1) ["cf" "cd" "cE" "w"] || l 1 0 = 35 && 64 < bitw (l 1)) ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
    (where s) (: (go l j) (two? l ? ((: ws (catmap id <l) (map (i \ show j + "," + show i) ^(#ws))) + go >l (j + 1)) ())
                  (go (s 'vs) 0 + (: ws (catmap id (s 'rv)) (map (i \ "99," + show i) ^(#ws)))))
 
@@ -246,11 +253,13 @@
        yk ["bf16" "y1" "y2" "y3" "y5" "yf" "yh" "dy"]
        ; vectors where mooncc lays clang's convention for them
        vk ["vi4" "vf4" "vd2" "vc16" "vf2" "vi2" "vs2" "vc4" "vf1" "vl1" "vd1" "vi8" "sv4" "sv22" "svi" "sv2x" "sv3" "svf" "svh"]
-       ; _BitInt where clang has it: not on xtensa
+       ; _BitInt where clang has it: not on xtensa; past 64 bits where mooncc lays one
        bk ["bi5" "ub17" "ub32" "bi40" "ub63" "bi64" "sbi"]
+       bkw ["bw100" "ubw65" "bw128" "ubw127" "sbw"]
        kt (filter (x \ !(w32 && elem (x 'nm) ["i128" "w1"] || elem t ["mips" "xtensa"] && elem (x 'nm) (hk + yk)
                          || t = "t16" && elem (x 'nm) yk || !(elem t ["x64" "a64" "rv64" "rv32"]) && elem (x 'nm) vk
-                         || t = "xtensa" && elem (x 'nm) bk)) kinds)
+                         || t = "xtensa" && elem (x 'nm) bk
+                         || elem t ["i386" "t16" "rv32" "mips" "xtensa"] && elem (x 'nm) bkw)) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -263,10 +272,12 @@
        ; arm's gcc takes _Float16 only by a flag, and lays a struct of them wrong even against itself:
        ; there the halves are a group of their own, clang alone its judge
        armt (elem t ["t32a" "t16" "t32sp"])
-       ; on arm gcc reads a _BitInt past 32 bits extended, which clang's leaves unset
-       solk (hk + yk + ["bi40" "ub63" "bi64"])
+       ; on arm gcc reads a _BitInt past 32 bits extended, which clang's leaves unset; rv64's gcc
+       ; aligns one past 64 bits to 16, clang's to 8
+       solt (armt || t = "rv64")
+       solk (armt ? (hk + yk + ["bi40" "ub63" "bi64"]) bkw)
        hks (filter (x \ elem (x 'nm) solk) kt)
-       plain (filter (x \ !(odd? x) && !(armt && elem (x 'nm) solk)) kt)
+       plain (filter (x \ !(odd? x) && !(solt && elem (x 'nm) solk)) kt)
        (fsig rt ks) (sig rt ks #ks)
        ; the integer registers less two, and less one, so a pair lands last and straddles;
        ; with no float registers a double takes integer ones, so one more lands x last after longs alone
@@ -292,21 +303,25 @@
        _ (group dir "fix" fix) _ (group dir "va" va)
        ; ms_abi's, x64 alone: each kind at each slot and as the answer, then fixed and variadic
        (ms! s) (pin msq (s 'q) 1, s)
-       ; no vector: clang's ms_abi lays one unlike itself, and mooncc refuses one there
-       msp (filter (x \ !(elem (x 'nm) vk)) plain) msv (filter (x \ !(elem (x 'nm) vk)) vok)
+       ; no vector: clang's ms_abi lays one unlike itself, and mooncc refuses one there, as a _BitInt
+       ; past 64 bits
+       msp (filter (x \ !(elem (x 'nm) (vk + bkw))) plain) msv (filter (x \ !(elem (x 'nm) (vk + bkw))) vok)
        (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick msp) (times nn (_ \ pick msp) + times (1 + rand 6) (_ \ pick msv)) nn)))
                     (: ks (times (1 + rand 10) (_ \ pick msp)) (ms! (sig (pick msp) ks #ks))))
        _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) msp + times n msone)) 0)
        (hfone _) (: ks (times (1 + rand 10) (_ \ pick (rand 2 = 0 ? hks plain))) (sig (pick hks) ks #ks))
-       _ (armt ? (group dir "hf" (catmap sweep hks + catmap vsweep hks + times (n // 2) hfone)) 0)
+       ; rv64's clang passes a variadic _BitInt past 64 bits a register off from where its own va_arg reads
+       _ (solt ? (group dir "hf" (catmap sweep hks + catmap vsweep (t = "rv64" ? () hks) + times (n // 2) hfone)) 0)
        _ (each (filter refused? vok + oddv) (x \ group dir ("vax_" + x 'nm) (vsweep x)))
        _ (each (filter odd? kt) (x \ group dir ("odd_" + x 'nm) (sweep x)))
        ; the floor: each kind that has registers is seen at each place it can be
        _ (each (fix + va) (s \ map2 (x \ p \ pin seen (x 'nm + " " + p) 1) (s 'ks) (placed (s 'ks))))
        (want x) (x 'cls = "" ? ["none"] (x 'cls = "M" || t = "i386") ["stack"] (#(x 'cls) = 1) ["reg" "last" "stack"] ["reg" "last" "spill" "stack"])
        short (catmap (x \ filter (w \ !(peep seen w 0)) (map (w \ x 'nm + " " + w) (want x))) plain)
-       ; gcc aligns a 32-byte vector to 16 on x64 (with no avx) and riscv, clang to 32: its calls are held, its layout not
-       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x)) (filter (x \ !(elem t ["x64" "rv64" "rv32"] && x 'nm = "vi8")) kt))
+       ; gcc aligns a 32-byte vector to 16 on x64 (with no avx) and riscv, clang to 32, and rv64's
+       ; _BitInt past 64 bits to 16, clang to 8: their calls are held, their layout not
+       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x))
+              (filter (x \ !(elem t ["x64" "rv64" "rv32"] && x 'nm = "vi8" || t = "rv64" && elem (x 'nm) bkw)) kt))
        _ (write (dir + "/layout.c") (prelude 0 + "const ul lay[]={" + join "," (map (l \ "(ul)(" + l 1 + ")") ls) + "};" + nl))
        _ (write (dir + "/report.h")
           ("static const char *const sigs[]={" + join ("," + nl) (map (i \ "\"" + names i + "\"") ^(peep qn 0 0)) + "};" + nl

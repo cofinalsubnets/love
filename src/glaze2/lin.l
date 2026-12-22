@@ -43,7 +43,8 @@
      loops {}
      (at L) (peep labs L 0 @ 0 (peep loops L 0 @ 0 (bad 'back) x x) x x)
      (inside l m) (all id (map (x \ !(vr? x) || elem x m) l))
-     (def d live) (vr? d ? (push defs d live, push st 'ord d) (each live (x \ (vr? x ? (push ban x d) 0))))
+     (def d live) (vr? d ? (: o (peep defs d ()) (pin defs d (live . o), (two? o && atom? >o ? (push st 'multi d) 0), push st 'ord d))
+                           (each live (x \ (vr? x ? (push ban x d) 0))))
      (pf a b) (vr? a ? (push pref a b) 0)
      ; a form and the names live past it -> the names live into it
      (hld f live) (: d (f 1) (def d live, add1 (del d live) (f 2)))
@@ -70,19 +71,26 @@
         'st (f \ live \ add1 (add1 live (f 1)) (f 3))
         'cmp (f \ live \ (: x (f 2) l (add1 live (f 1)) (nom? x ? (add1 l x) l))))
      (go l live) (? (atom? l) live (: h (H <<l) (h = () ? (bad 'bad, go >l live) (go >l (h <l live)))))
-     (reg x) (vr? x ? (peep col x ()) x)
+     (reg x) (peep col x x)
+     (used l a) (? (atom? l) a (used >l (peep col <l <l . a)))
+     (useds ls a) (? (atom? ls) a (useds >ls (used <ls a)))
      (paint v) (col v != () ? 0
-       (: no (catmap (l \ map reg l) (defs v) + (map reg (peep twice v ()) + peep ban v ()))
+       (: no (useds (defs v) (used (peep twice v ()) (peep ban v ())))
           r (first (filter (r \ elem r pool) (map reg (peep pref v ())) + pool) no)
           (r = () ? (pin st 'spill 1) (pin col v r))))
      (put x) (nom? x ? (peep col x x) x)
      _ (go (rev fs) ())
-     _ (each (keys defs) (d \ (defs d @ ls (two? >ls ? (each ls (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))) 0))))
+     _ (each (peep st 'multi ()) (d \ each (defs d) (l \ each l (x \ (x != d && vr? x ? (push twice x d) 0)))))
      _ (each (st 'ord) paint)
      (? (st 'bad != 0) (st 'bad) (st 'spill = 1) 'spill
-        (: out (catmap (f \ (<f = 'cdef || <f = 'cuse || <f = 'loop ? () (: g (map put f) (? (<g = 'mov && g 1 = g 2) ()
-                                     (<g = 'mulf) (: L (mint 0) o (g 2) [['li o 1] ['mulo (g 1) (g 3) (g 4) (g 5) L] ['li o 0] ['label L]])
-                                     [g])))) fs)
+        (: (puts l) (? (atom? l) () (put <l . puts >l))
+           (emit l) (? (atom? l) () (: f <l h <f r (emit >l)
+             (? (h = 'cdef || h = 'cuse || h = 'loop) r
+                (: g (h . puts >f)
+                   (? (h = 'mov && g 1 = g 2) r
+                      (h = 'mulf) (: L (mint 0) o (g 2) (['li o 1] . ['mulo (g 1) (g 3) (g 4) (g 5) L] . ['li o 0] . ['label L] . r))
+                      (g . r))))))
+           out (emit fs)
            (row 'near @ () out n (g2near n out)))))
    tailB))
 )

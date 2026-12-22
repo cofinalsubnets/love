@@ -378,6 +378,8 @@ case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bit
 case $tgt in avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
 # no _BitInt, as clang's
 case $tgt in avr|xtensa) refuse="$refuse 466-bitint" ;; esac
+# a _BitInt past 64 bits multiplies and divides through moon's rt, which a board does not link
+case $tgt in t32) nolibc="$nolibc 473-bitwide" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in
