@@ -58,7 +58,7 @@ a64_via=qemu
 int128s="111-int128 151-w128fuzz 314-u128union 352-u128abi 362-w128ops 411-vaw128"
 # the bare boards': what wants a libc we do not link, and what assumes a 64-bit long; gcc's arm build
 # follows no frame chain past level 1, so no witness for 297
-boardnolibc="callpark 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
+boardnolibc="callpark 462-libbuiltin 463-smallbuiltin 356-vafnval 72-quals 110-param5 114-rmwlv 134-tentative 135-uac 142-syntax 146-declscope 147-enumscope 148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr 163-bitfields 164-switchtab 315-alloca-stack 298-malloc-wrap 115-rmwop 165-constcond 166-condconv 283-splitsexpr 228-strictalign 111-int128 151-w128fuzz 314-u128union 352-u128abi 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn 304-size-classes 345-jmpsave 390-qualon 348-libcmore 353-intuint 355-cplxarg 362-w128ops"
 boardskip="354-idioms 81-builtins 99-muslimage 104-u32wrap 105-fneg 120-bfinit 125-widelit 144-gnubuiltins 266-vaarg-struct 297-frameaddr"
 narrow32="105-fneg 144-gnubuiltins 152-rotate 266-vaarg-struct"
 
@@ -93,20 +93,22 @@ case $tgt in
     gext=.js
     # return addresses and frame chains live off linear memory
     refuse="160-rangeinit 256-inline-retaddr 297-frameaddr"
-    # clang lacks __builtin_*_overflow_p, emcc's malloc aborts where C answers NULL, its
-    # aligned_alloc keeps C11's size rule, its __divsc3 isn't libgcc's
-    nogcc="268-overflow-p 298-malloc-wrap 300-aligned-alloc 280-cxf-fuzz"
+    # clang lacks __builtin_*_overflow_p and gcc's isinff and finite, emcc's malloc aborts where
+    # C answers NULL, its aligned_alloc keeps C11's size rule, its __divsc3 isn't libgcc's
+    nogcc="268-overflow-p 462-libbuiltin 463-smallbuiltin 298-malloc-wrap 300-aligned-alloc 280-cxf-fuzz"
     gref() { "$GCC" -sMEMORY64=1 -O0 -w -o "$1" "$2"; } ;;
   t32a)
     need arm-none-eabi-gcc qemu-arm
     a64_qemu=qemu-arm
     GCC=arm-none-eabi-gcc
-    refuse="161-enumwide 364-w128float"
+    refuse="364-w128float"
     w128=$int128s
     wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     hosted="72-quals 125-widelit 150-alloc 160-rangeinit 297-frameaddr 298-malloc-wrap 300-aligned-alloc 301-free-checks 348-libcmore"
-    gref() { arm-none-eabi-gcc -mcpu=cortex-a53 -mthumb -mfloat-abi=hard -mfpu=fp-armv8 --specs=rdimon.specs -O1 -w -o "$1" "$2" -lm; } ;;
+    # linux's int-sized enums, not the bare EABI's short ones gcc defaults to here
+    gref() { arm-none-eabi-gcc -mcpu=cortex-a53 -mthumb -mfloat-abi=hard -mfpu=fp-armv8 -fno-short-enums \
+      -Wl,--no-enum-size-warning --specs=rdimon.specs -O1 -w -o "$1" "$2" -lm; } ;;
   i386m16)
     . test/gate/m16rt.sh
     m16_board "$d"
@@ -117,22 +119,22 @@ case $tgt in
     exitonly=1
     mflags="-Dmain=cc_main -c"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     # the boards' lists, a hosted reference building them all; past the 32K board; a libgcc complex
     # divide (no 16-bit libgcc); sections the rom script lays nowhere
-    skip="$boardskip $boardnolibc 215-tablerows 216-namedvarargs 261-overflow-types 351-far-index 100-complex 280-cxf-fuzz 250-nullcmp-static 336-flexinit-section"
+    skip="$boardskip $boardnolibc 215-tablerows 216-namedvarargs 261-overflow-types 351-far-index 100-complex 455-cldbl 280-cxf-fuzz 250-nullcmp-static 336-flexinit-section"
     gref() { gcc -m32 -msse2 -mfpmath=sse -O0 -w -o "$1" "$2" -lm; } ;;
   i386)
     a64_qemu=
     GCC="gcc -m32"
     refuse="$int128s 364-w128float"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow=$narrow32
     gref() { gcc -m32 -msse2 -mfpmath=sse -w -o "$1" "$2" -lm; } ;;
   rv32)
     # the esp32-c6's isa under qemu-riscv32's user mode: no libc, _start exits by ecall. ours is
-    # mooncc's bare link with rt.c; clang's build is the witness, by ld.lld over rv32sf.c's libgcc names
+    # mooncc's bare link with rt.c and tf.c; clang's build is the witness, by ld.lld over both, mooncc's
     for tool in clang ld.lld qemu-riscv32; do have $tool || gate_skip "$name: no $tool, skipped"; done
     a64_qemu=qemu-riscv32
     pretty=qemu-riscv32
@@ -140,21 +142,20 @@ case $tgt in
     exitonly=1
     mflags="-os none -Dmain=cc_main -c"
     refuse="$int128s 364-w128float 297-frameaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins"
     # no libc on the board, and no libgcc: what a link of either side cannot close
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+    nolibc="callpark 462-libbuiltin 463-smallbuiltin 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 178-toplevelasm 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
       356-vafnval 390-qualon"
-    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), a
-    # _Thread_local of its own wants a tp the board never sets (142), and its long double is
-    # binary128, wanting tf helpers rv32sf.c has none of, where moon's is a double's (405, 413)
+    # clang refuses these here; it folds a long shifted past 31 as gcc does not (152, 378), and a
+    # _Thread_local of its own wants a tp the board never sets (142)
     nogcc="72-quals 95-libcfill 140-fsuffix 176-cleanup 268-overflow-p 269-builtin-alloca 308-negnan
       311-coldsplit 315-rgnnest 375-splitcall 380-initcover 383-vfpimm 385-packedinit 142-syntax
-      152-rotate 378-extbounds 405-ldouble 413-ldbits"
+      152-rotate 378-extbounds"
     rvf="--target=riscv32-unknown-elf -march=rv32imac -mabi=ilp32 -mno-relax"
     # main(argc, argv) gets a hosted run's 1 and its name, so an argc a program reads is no register's leftover
     { echo 'int cc_main(int, char **);'
@@ -170,16 +171,16 @@ case $tgt in
     moonrun -t rv32 -os none -c -o "$d/rt.o" src/apps/moon/lib/rt.c || fail "mooncc rt.c"
     clang $rvf -O1 -ffreestanding -fno-builtin -c "$d/run.c" -o "$d/run.cc.o" || fail "clang run.c"
     clang $rvf -O1 -ffreestanding -c "$d/start.c" -o "$d/start.cc.o" || fail "clang start.c"
-    moonrun -t rv32 -os none -c -o "$d/sf.o" test/gate/rv32sf.c || fail "mooncc rv32sf.c"
-    blink() { moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o"; }
+    moonrun -t rv32 -os none -c -o "$d/tf.o" src/apps/moon/lib/moonlibc/math/tf.c || fail "mooncc tf.c"
+    blink() { moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o" "$d/tf.o"; }
     gref() {
       clang $rvf -O0 -w -ffreestanding -Dmain=cc_main -c "$2" -o "$1.o" \
-        && ld.lld -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/sf.o" "$d/rt.o"
+        && ld.lld -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/rt.o" "$d/tf.o"
     } ;;
   mips)
     # gwen's routers' isa, big-endian mips32r2 o32, under qemu-mips's 24Kc: bare as rv32's, _start
-    # exits by syscall 4001. clang's build is the witness, linked by ld.lld over rv32sf.c's libgcc
-    # names and rt.c, both mooncc's: clang's code calls ours across o32
+    # exits by syscall 4001. clang's build is the witness, linked by ld.lld over mooncc's rt.c:
+    # clang's code calls ours across o32
     for tool in clang ld.lld qemu-mips; do have $tool || gate_skip "$name: no $tool, skipped"; done
     a64_qemu="qemu-mips -cpu 24Kc"
     pretty=qemu-mips
@@ -188,10 +189,10 @@ case $tgt in
     mflags="-os none -Dmain=cc_main -c"
     # no gas dialect: a target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     narrow="105-fneg 144-gnubuiltins 266-vaarg-struct"
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+    nolibc="callpark 462-libbuiltin 463-smallbuiltin 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
@@ -216,13 +217,12 @@ case $tgt in
     moonrun -t mips -os none -c -o "$d/run.o" "$d/run.c" || fail "mooncc run.c"
     moonrun -t mips -os none -c -o "$d/start.o" "$d/start.c" || fail "mooncc start.c"
     moonrun -t mips -os none -c -o "$d/rt.o" src/apps/moon/lib/rt.c || fail "mooncc rt.c"
-    moonrun -t mips -os none -c -o "$d/sf.o" test/gate/rv32sf.c || fail "mooncc rv32sf.c"
     clang $mpf -O1 -ffreestanding -fno-builtin -c "$d/run.c" -o "$d/run.cc.o" || fail "clang run.c"
     clang $mpf -O1 -ffreestanding -c "$d/ccstart.c" -o "$d/start.cc.o" || fail "clang start.c"
     blink() { moonrun -t mips -os none -nostdlib -Ttext 0x400000 -o "$2" "$d/start.o" "$1" "$d/run.o" "$d/rt.o"; }
     gref() {
       clang $mpf -O0 -w -ffreestanding -Dmain=cc_main -c "$2" -o "$1.o" \
-        && ld.lld -e _start -Ttext=0x400000 -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/sf.o" "$d/rt.o"
+        && ld.lld -e _start -Ttext=0x400000 -o "$1" "$d/start.cc.o" "$d/run.cc.o" "$1.o" "$d/rt.o"
     } ;;
   xtensa)
     # the esp32's lx6 under qemu-xtensa's user mode (dc233c: no mul32_high, which moon leaves be),
@@ -238,12 +238,12 @@ case $tgt in
     # no inline atomics yet (s32c1i): a __sync builtin refuses, as v6-M's; no gas dialect, so a
     # target asm refuses
     refuse="$int128s 364-w128float 297-frameaddr 129-sync 327-bcp-splice 357-asmoutaddr 395-asmwide"
-    wide="68-static-assert 120-bfinit 161-enumwide"
+    wide="68-static-assert 120-bfinit"
     # a 64-bit long assumed, past an ILP32 word: a shift by 63 and the like, no answer to hold;
     # 180 takes riscv's template on the reference and none here
     skip="105-fneg 144-gnubuiltins 266-vaarg-struct 152-rotate 180-asmsections"
-    nolibc="callpark 100-complex 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
-      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 162-constexpr
+    nolibc="callpark 462-libbuiltin 463-smallbuiltin 100-complex 455-cldbl 110-param5 114-rmwlv 115-rmwop 134-tentative 135-uac 146-declscope 147-enumscope
+      148-tagscope 149-paste 150-alloc 154-blockextern 158-gnukw 159-stmtexpr 160-rangeinit 161-enumwide 162-constexpr
       163-bitfields 164-switchtab 165-constcond 166-condconv 228-strictalign 280-cxf-fuzz
       283-splitsexpr 298-malloc-wrap 300-aligned-alloc 301-free-checks 302-realloc-grow 303-arena-churn
       304-size-classes 315-alloca-stack 345-jmpsave 348-libcmore 353-intuint 354-idioms 355-cplxarg
@@ -268,9 +268,10 @@ case $tgt in
     moonrun -t rv32 -os none -c -o "$d/rvstart.o" "$d/rvstart.c" || fail "mooncc -t rv32 rvstart.c"
     moonrun -t rv32 -os none -c -o "$d/rvrun.o" "$d/run.c" || fail "mooncc -t rv32 run.c"
     moonrun -t rv32 -os none -c -o "$d/rvrt.o" src/apps/moon/lib/rt.c || fail "mooncc -t rv32 rt.c"
+    moonrun -t rv32 -os none -c -o "$d/rvtf.o" src/apps/moon/lib/moonlibc/math/tf.c || fail "mooncc -t rv32 tf.c"
     gref() {
       moonrun -t rv32 -os none -Dmain=cc_main -c -o "$1.o" "$2" \
-        && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o"
+        && moonrun -t rv32 -os none -nostdlib -Ttext 0x10000 -o "$1" "$d/rvstart.o" "$1.o" "$d/rvrun.o" "$d/rvrt.o" "$d/rvtf.o"
     } ;;
   avr)
     # the 328p on qemu's uno, held to avr-gcc and, but for int16's, to our x86-64's low byte. gcc's
@@ -284,11 +285,11 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 111-int128 129-sync 151-w128fuzz
-      220-gnulibshapes 253-case-range 265-atomics
+    refuse="81-builtins 86-ulit 100-complex 455-cldbl 464-gnuspell 111-int128 129-sync 151-w128fuzz
+      220-gnulibshapes 253-case-range 265-atomics 467-atomgeneric
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      412-vaagg"
+      412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin 469-cxstatic"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
@@ -304,7 +305,7 @@ case $tgt in
     # refused at one level only, past the 328p's 2 KB of ram, or near a minute on qemu's uno
     skip="100-aligned 104-u32wrap 105-fneg 152-rotate 168-pushtest 172-condsplice 207-repstring
       215-tablerows 216-namedvarargs 217-chainorder 260-inline-overflow 261-overflow-types 262-inline-weight 278-f32-fuzz 307-asmw 308-negnan 327-bcp-splice 332-asm-xmm
-      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr"
+      351-far-index 367-structlocals 373-halfidx 393-zinit 398-cpyarr 445-sxarg"
     int16="22-cast 24-sizeof 28-ptrarith 34-struct 35-union 38-list 41-anon 52-flex-array 72-quals
       95-libcfill 96-sqliterungs 97-muslrungs 99-muslimage 101-vla 106-param4 107-u2d 108-d2u
       109-dstore 119-enumbf 121-truthint 122-uintcmp 123-predef 124-promsz 126-clitbound 128-bswap
@@ -317,9 +318,10 @@ case $tgt in
       326-enum-wide 326-name-scope 327-zxscale 328-asm-agg-out 333-sra 334-fpress 337-civil
       344-fixedregs 346-armasm 363-u64float 365-flofold 366-mulk 368-retwiden 370-narrowop 371-hoist
       375-splitcall 377-copyfwd 378-extbounds 380-initcover 381-lowhalf 382-coalesce 384-ptrstep
-      396-swprune 397-typefacts"
-    # gcc takes a null pointer's compare as no constant; 123's double is binary32 there
-    nogcc="123-predef 250-nullcmp-static"
+      396-swprune 397-typefacts 443-cmp4 444-setbr"
+    # gcc takes a null pointer's compare as no constant; 123's double is binary32 there; avr-gcc's -O0
+    # 459 overfills the 328p's flash, and avr's vectors are our convention
+    nogcc="123-predef 250-nullcmp-static 459-vector"
     # main's int out the uart, low byte first, then the spin avruno.sh waits on
     { echo 'int cc_main(int, char **);'
       echo 'int main(void){ static char n[] = "t", *av[] = { n, 0 }; int r = cc_main(1, av);'
@@ -339,9 +341,9 @@ case $tgt in
   t16|t32)
     thumb_board $tgt "$d"
     if [ $tgt = t16 ]; then
-      refuse="68-static-assert $int128s 364-w128float 129-sync 161-enumwide"
+      refuse="68-static-assert $int128s 364-w128float 129-sync"
     else
-      refuse="68-static-assert 364-w128float 161-enumwide"
+      refuse="68-static-assert 364-w128float"
     fi
     a64_qemu="qemu-system-arm -M $mach -semihosting -nographic -kernel"
     pretty="qemu $mach"
@@ -366,8 +368,16 @@ esac
 # have no variadic one
 case $tgt in a64|rv64|wasm) ;; *) refuse="$refuse 403-vaarg-sse" ;; esac
 case $tgt in t32|t32a|avr) refuse="$refuse 411-vaw128" ;; esac
+# _Float16 and __bf16: no gcc witness where arm's wants a flag for them, nor emcc's; a bare link
+# has none of their helpers; avr has neither
+f16s="456-f16 457-bf16"
+case $tgt in t32a|wasm) nogcc="$nogcc $f16s" ;; t16|t32|rv32|mips|xtensa) nolibc="$nolibc $f16s" ;; i386m16) skip="$skip $f16s" ;; avr) refuse="$refuse $f16s" ;; esac
 # long long's ctz and ffs: no lane at 32 bits but avr's
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
+# aggregates aligned past 8 by value: avr waits on its own ABI
+case $tgt in avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
+# no _BitInt, as clang's
+case $tgt in avr|xtensa) refuse="$refuse 466-bitint" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in
@@ -816,6 +826,23 @@ fn_pair() {
   done
   echo "fnptr: ours call ${vcc%% *}'s through every function type, -O0 -O2 -Os"
 }
+# 446's aligned, long double and empty structs cross between compilers both ways: each lays one
+# half, ours links it, and the answer is the whole program's. al_pair CC FLAGS..
+al_pair() {
+  vcc=$1; shift; ff="-std=gnu17 -c -O2 -w -ffreestanding -fno-stack-protector -fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables"
+  for la in "446-alstruct 60" "447-al32 21"; do
+    lf=test/cc/${la% *}.c; want=${la#* }
+    $vcc $ff -DPEER -o "$d/ap.o" $lf && $vcc $ff -DHOST -o "$d/ah.o" $lf || fail "alstruct pair: ${vcc%% *} could not build ${la% *}'s halves"
+    for o in "" -O2 -Os; do
+      moonrun -t $tgt $o "$@" -DHOST -o "$d/apm" $lf "$d/ap.o" > "$d/ap.log" 2>&1 \
+        && moonrun -t $tgt $o "$@" -DPEER -c -o "$d/am.o" $lf >> "$d/ap.log" 2>&1 \
+        && moonrun -t $tgt $o "$@" -o "$d/apv" "$d/ah.o" "$d/am.o" >> "$d/ap.log" 2>&1 || { cat "$d/ap.log" >&2; fail "alstruct pair: ${la% *}: mooncc -t $tgt $o"; }
+      timeout 60 $a64_qemu "$d/apm"; a=$?; timeout 60 $a64_qemu "$d/apv"; b=$?
+      [ $a -eq $want ] && [ $b -eq $want ] || fail "alstruct pair: ${la% *} $o our caller $a, ${vcc%% *}'s caller $b, not $want"
+    done
+  done
+  echo "alstruct pair: aligned, long double and empty structs cross ${vcc%% *} both ways, -O0 -O2 -Os"
+}
 # riscv reads and writes a packed member by bytes: no wider load or store off the frame, unless -mno-strict-align
 pk_chunk() {
   for o in "" -O2 -Os; do
@@ -849,7 +876,8 @@ case $tgt in
   rv64) [ -z "$GCC" ] || { va_pair "$GCC -mno-relax"; fn_pair "$GCC -mno-relax"; } ;;
   rv32) va_pair "clang $rvf"; fn_pair "clang $rvf -DSOFT" -DSOFT ;;
   mips) va_pair "clang $mpf" -os linux; fn_pair "clang $mpf -DSOFT" -os linux -DSOFT ;;
-  t32a) ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || fn_pair "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard" -nostdlib ;;
+  t32a) aeg="arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
+    ! command -v arm-none-eabi-gcc > /dev/null 2>&1 || { fn_pair "$aeg" -nostdlib; al_pair "$aeg"; } ;;
 esac
 [ $tgt != t32a ] || cs_file "arm-none-eabi-gcc -mthumb -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard -Wa,-mimplicit-it=thumb"
 # arm's __int128 has no place past the named parameters: the va_arg and the call refuse by name;

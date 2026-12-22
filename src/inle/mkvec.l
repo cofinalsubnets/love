@@ -8,7 +8,7 @@
 ;   (lay-vec dst "rv64")  the kernel's direct-mode trap entry: save, k_trap, restore, sret; a
 ;                         process's own (r_user, to k_utrap), r_uret, k_kswap
 ;
-; runs after src/love/holo/{elf,obj}.l in a (borrow 'holo) cat. registers are holo's -- x86: r0=rax r1=rcx r2=rdx r3=rbx r4=rbp r5=rsi r6=rdi r7..r14=r8..r15; a64:
+; runs after src/holo/{elf,obj}.l in a (borrow 'holo) cat. registers are holo's -- x86: r0=rax r1=rcx r2=rdx r3=rbx r4=rbp r5=rsi r6=rdi r7..r14=r8..r15; a64:
 ; rN = xN; riscv: r0..r7 = a0..a7, r8..r12 = t0..t4, lr = ra. x86 port i/o is register-contracted
 ; (dx the port, al the datum), so every `out` is a `li r2 <port>` then `outb`.
 (:
@@ -103,19 +103,20 @@
      + '((add sp sp 16)          ; discard the vector + error code
          (iretq))                ; (a kernel's fault never returns)
      ;; the timer (IRQ0): bump kticks through two saved registers. a tick in a process (cs
-     ;; past the two pushes) also counts down its turn, and k_proc_tick may switch from there
+     ;; past the two pushes) also counts down its turn, and k_proc_tick may switch from there,
+     ;; or lay a handler's frame: its frame is k_exception's, a vector and error of 0
      + [['align 8] ['label 'timer_isr]]
      + '((push r0) (push r2)
          (la r0 kticks) (ld r2 r0 0) (add r2 r2 1) (st r0 0 r2))
      + x-eoi
      + '((ld r0 sp 24) (and r0 r0 3) (cmp r0 0) (br eq timer_kern)
-         (pop r2) (pop r0))
+         (pop r2) (pop r0) (push 0) (push 0))
      + x-push
      + x-fsave
-     + '((swapgs) (call k_proc_tick) (swapgs))
+     + '((lea r6 sp 512) (swapgs) (call k_proc_tick) (swapgs))
      + x-fload
      + x-pop
-     + '((iretq)
+     + '((add sp sp 16) (iretq)
          (label timer_kern)
          (pop r2) (pop r0) (iretq))
      ;; the PS/2 keyboard (IRQ1): read the scancode off port 0x60, hand it to kb_int
@@ -157,6 +158,13 @@
          (pop sp)
          (swapgs))
      + [['raw [0x48 0x0f 0x07]]]                         ; sysretq
+     ;; k_uiret(frame, fx): a process's every register back from a struct k_xframe (x64/proc.c)
+     ;; and its float file, by iret -- a signal's return, which sysret would spend rcx and r11 on
+     + [['align 8] ['label 'k_uiret]]
+     + [['raw [0x48 0x0f 0xae 0x0e]]]                    ; fxrstor64 (%rsi)
+     + '((mov sp r6))
+     + x-pop
+     + '((add sp sp 16) (swapgs) (iretq))
      ;; k_kswap(save, load): one kernel stack to another. callee-saved registers, flags and
      ;; float file go on the leaving stack, its top to *save. a first turn arrives at k_ufirst
      + [['align 8] ['label 'k_kswap]]
@@ -319,9 +327,10 @@
      ;; ..and every way back to a process: a call's answer, a tick's, a first turn, a fork's child
      + [['label 'a_uret]] + u-pop
      + '((label a_ufault) (mrs r0 esr_el1) (lea r1 sp 0) (call k_proc_fault) (jmp a_uret))
-     ;; a tick in a process: k_irq's, then its turn spent, the machine goes back
+     ;; a tick in a process: k_irq's, then its turn spent, the machine goes back; its frame to
+     ;; k_proc_tick, which may lay a handler's over it
      + [['label 'a_uirq]] + u-push
-     + '((call k_irq) (call k_proc_tick) (jmp a_uret))
+     + '((call k_irq) (lea r0 sp 0) (call k_proc_tick) (jmp a_uret))
      ;; k_kswap(save, load): one kernel stack to another, interrupts masked across it. a turn
      ;; that starts returns into a_uret, its frame laid above
      + [['label 'k_kswap] ['sub 'sp 'sp 176]]
@@ -421,7 +430,7 @@
                  [".data"   1 3 8  x-rodata]
                  [".bss"    8 3 16 x-bss]]
                 '("archinit" "k_reset" "k_halt" "timer_isr" "keyboard_isr" "uart_isr"
-                  "k_kswap" "k_ufirst" "k_uforked")
+                  "k_kswap" "k_ufirst" "k_uforked" "k_uiret")
                 '("k_tss" "k_cpu")       ; x64/proc.c's; idt/isrs/idtreg/gdt64 are ours alone
                 ()
                 ;; local function symbols, so nm, gdb and a backtrace name them

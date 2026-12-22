@@ -1,4 +1,4 @@
-; the sky's air and clouds: src/love/lore/air.c under src/apps/lore/sky.l
+; the sky's air and clouds: src/apps/lore/air.c under src/apps/lore/sky.l
 (borrow '(sky lore vec world))
 (: we (sky-weather 0) a air-earth lay (air-lay a) w 64 h 32
    (sk y) (air-sky a lay w h y) (at t i j) (map (k \ t (3 * (j * w + i) + k)) ^3)
@@ -131,5 +131,11 @@
            p [0.0 0.0 0.0 0.0 0.0 0.0 0.3] m (sky-maps () 'cloud)
            (two? (sky-march m p [t t t t t] [1.0 1.0 1.0] q) && sky-march m p [t t t t] [1.0 1.0 1.0] q = ()
             && sky-march m p [t t t t t] [1.0 1.0 1.0] <q = () && sky-paint [t t t t t t t] [t t t] [t t t] [1.0] = ()))))
+; under a flat horizon no deck, a haze the same all the way down away from the sun, where over
+; it the cloud changes with the height
+(: wc (sky-weather 2) lc (sky-lit [0.0 0.5 (sqrt 0.75)] wc 0.0 0.0) (one x) (gem-tray [1] [x])
+   (col az y) (map (c \ c 0) (sky-colour-at lc wc 0.0 (one (cos y * sin az)) (one (sin y)) (one (cos y * cos az)) 0.0 0.0 0.0))
+   (gap az a b) (+(map (k \ abs (col az a k - col az b k)) ^3))
+ (test (all (az \ (gap az -0.05 -0.4) < 1e-3 && (gap az 0.1 0.15) > 0.1) [1.7 2.9 4.4])))
 (test_fin ())
 (puts "sky: ok\n")

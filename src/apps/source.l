@@ -151,7 +151,7 @@
        (hot? q ? (say q p, close q, 1) 0))
 
    ; a cross lay is an unbaked egg: no fixpoint, since it cannot be this binary. the first
-   ; word of its .love.image stub goes 1 -> 2, which src/love/main.c reads as `bake in
+   ; word of its .love.image stub goes 1 -> 2, which src/main.c reads as `bake in
    ; place, then run again`. answers 1, or () where made is not an egg we can mark
    (seed-mark made dst)
     (: (rd o n) (uread-at made o n @ [1 t] t "")
@@ -213,12 +213,16 @@
            (: out "\(root)/out/love"
               (seed-roster out, seed-fix exe out)))))
 
-   ; the roster this image took against the default, which bakes what it does not carry:
-   ; the units it baked in (b 1) or left out (b 0) past that. the rebuild bakes the same roster
+   ; the roster this image took against the default, which bakes what it does not carry and
+   ; the host's runtime alone: the units it baked in (b 1) or left out (b 0) past that, rt/ISA
+   ; among them. the rebuild bakes the same roster
    (seed-units b)
     (: V (cite 'verbs)
        (off f) (>f = b && b = (V 'carried <f ? 1 0))
-       (foldl (a \ f \ (V 'unit <f @ u (off f && !(elem u a) ? (a + [u]) a))) () (rev (V 'ros 'files))))
+       rt (map (i \ "rt/" + i) (runtime-ar 0 @ l (two? l ? l ())))
+       h ("rt/" + show love-arch)
+       rts (b = 1 ? (filter (u \ u != h) rt) (elem h rt ? () [h]))
+       (foldl (a \ f \ (V 'unit <f @ u (off f && !(elem u a) ? (a + [u]) a))) () (rev (V 'ros 'files)) + rts))
    (seed-roster out)
     (: w (seed-units 1)
        wo (seed-units 0)
@@ -257,7 +261,7 @@
              'nostrip (say err ";; fixpoint: can't lay an imageless copy\n", 1)
              (say err ";; fixpoint failed\n", 1))))
 
-   ; a seed can lay for another machine: every love carries every ISA's runtime
+   ; a seed can lay for another machine: its build compiles that machine's runtime
    seed-arches '(x64 a64 rv64)
    ; the words a seed reads, in any order, each to the slots it sets: an ISA itself (any
    ; spelling archof knows), an OS its container, the metal an ELF. two values for one slot

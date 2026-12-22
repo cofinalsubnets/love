@@ -1,4 +1,4 @@
-; test/host/flac.l -- src/apps/flac.l and src/love/audio/flac.c's flac-frame, held to the
+; test/host/flac.l -- src/apps/flac.l and src/audio/flac.c's flac-frame, held to the
 ; reference flac and metaflac where they are
 ; run: cat test/00-init.l test/host/flac.l | out/love
 (borrow '(posix flac bytes hashes))

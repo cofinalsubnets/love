@@ -6,9 +6,3 @@
 #                    the judge (llvm.sh abi's pinned build); gcc is a witness
 # varight KIND       right as a va_arg, though not as a fixed argument
 # layout WORD OURS THEIRS
-pass empty
-pass al16
-pass al16m
-vapass al16
-vapass al16m
-varight empty

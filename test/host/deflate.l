@@ -1,9 +1,9 @@
-; test/host/deflate.l -- deflate streams written off src/love/compress/deflate.l: each symbol and header
+; test/host/deflate.l -- deflate streams written off src/compress/deflate.l: each symbol and header
 ; shape, and near misses per refusal. the reference decoder, gz-puff, `inflate` and `inflate-feed` read
 ; them all; what the tokens mean, worked out apart from any decoder, is the answer.
 ; run: cat test/00-init.l test/host/deflate.l | out/love
 (borrow '(gz hashes))
-(borrow "src/love/compress/deflate.l")
+(borrow "src/compress/deflate.l")
 
 (: ; --- the writer: a sink is {'j jug 'a acc 'n bits} ---
    (dw-new _) {'j (jug 0) 'a 0 'n 0}

@@ -302,7 +302,7 @@
       ; a statement attribute run skips, except musttail: sibs spells the jump or the compile refuses
       (elem '(jmp rec) <>(cgn "int rec(int n){ if(n==0) return 5; __attribute__((musttail)) return rec(n-1); } int main(){ return rec(3); }"))
       (two? (cgn "int main(int c, char **v) { switch (c) { case 1: c++; __attribute__((fallthrough)); default: c++; } return c; }"))
-      (gripe? (cgn "int main() { __attribute__((musttail)) return 5; }"))   ; no call to mark: refused, named
+      (refused? (cgn "int main() { __attribute__((musttail)) return 5; }"))   ; no call: refused at parse, named
       (refused? (cgn "int f(int n) { return n; } int main() { int c; __attribute__((musttail)) c = f(1); return c; }"))   ; not a return: refused at parse
       ; a musttail call is owed as a call: the splice declines, and the kept call leaves as the jmp
       (elem '(jmp f) <>(cgn "int f(int n) { return n + 1; } int h(int n) { __attribute__((musttail)) return f(n); } int main() { return h(3); }"))
@@ -428,11 +428,11 @@
       ((citems "int f(long l, unsigned u) { return sizeof(l + u); }") = '((ret (cast ulong (num 8)))))
       ((citems "int f(unsigned u, char c) { return sizeof(u + c); }") = '((ret (cast ulong (num 4)))))
       ((citems "int f(int *p) { return sizeof(p + 1); }") = '((ret (cast ulong (num 8)))))
-      ; a wide literal desugars to a bounded clit of its element type; an [] bound counts them
+      ; a wide literal desugars to a bounded clit of its element type, marked lit; an [] bound counts them
       ((citems "int f(void) { int w[] = L\"hi\"; return sizeof w; }") =
-         '((decl (("w" (arr int 3) (clit (arr int 3) (init ((num 104) (num 105) (num 0))))))) (ret (cast ulong (num 12)))))
+         '((decl (("w" (arr int 3) (clit (arr int 3) (init ((num 104) (num 105) (num 0))) lit)))) (ret (cast ulong (num 12)))))
       ((citems "int f(void) { unsigned short s[] = u\"a\\x1d11e\"; return sizeof s; }") =   ; U+1d11e: the surrogate pair
-         '((decl (("s" (arr ushort 4) (clit (arr ushort 4) (init ((num 97) (num 55348) (num 56606) (num 0))))))) (ret (cast ulong (num 8)))))
+         '((decl (("s" (arr ushort 4) (clit (arr ushort 4) (init ((num 97) (num 55348) (num 56606) (num 0))) lit)))) (ret (cast ulong (num 8)))))
       ((citems "int f(void) { return sizeof(L\"ab\"); }") = '((ret (cast ulong (num 12)))))
       ((citems "int f(void) { return sizeof(U\"ab\"); }") = '((ret (cast ulong (num 12)))))
       ((citems "int f(void) { return sizeof(u8\"ab\"); }") = '((ret (cast ulong (num 3)))))    ; u8: bytes, as ever
@@ -727,8 +727,9 @@
       (refused? (cgn "_Static_assert(0 || 0, \"fires\"); int main() { return 0; }"))
       ; a negative && is true -- must not fire
       (two? (cgn "_Static_assert(-1 && 1, \"negative true\"); int main() { return 0; }"))
-      ; a genuinely non-constant assert is let by (cfold is partial)
-      (two? (cgn "int nc; _Static_assert(nc, \"let by\"); int main() { return 0; }"))))
+      ; a non-constant assert refuses; a float one folds in its type
+      (refused? (cgn "int nc; _Static_assert(nc, \"not constant\"); int main() { return 0; }"))
+      (two? (cgn "_Static_assert(0.1f + 0.2f == 0.3f && 1.0L + 1e-17L > 1.0L, \"folded\"); int main() { return 0; }"))))
 
 ; --- `float` + the compound literal: float is 4 bytes in memory but shares the double register
 ; lane (a load widens, a store narrows); (type){init} parses to ('clit ty init), an lvalue. ---
@@ -769,7 +770,17 @@
       (elem '(label g) (ob 2))                        ; a global label lives in data
       !(elem '(call main) (ob 1))                     ; no _start/crt0 in an object (the linker's crt calls main)
       (two? (cob "int only(int x) { return x + 1; }"))      ; a library TU (no main) still emits an object
-      (gripe? (cob "int main() { return nope; }"))))        ; an undeclared name refuses, naming it
+      (gripe? (cob "int main() { return nope; }"))         ; an undeclared name refuses, naming it
+      ; a compound literal in a function is automatic: an asm operand's probe for an image-time
+      ; address lays no static copy of it (linux's efi stub refuses the orphan's abs64)
+      ((cob "struct dp { unsigned short n; unsigned long a; } __attribute__((packed));
+             static const unsigned long long gdt[] = { 0, 1, 2 };
+             static inline void ld(const struct dp *d) { __asm__ volatile(\"lgdt %0\" :: \"m\" (*d)); }
+             void f(void) { ld(&(struct dp){ sizeof(gdt) - 1, (unsigned long)gdt }); }" 2)
+       = '((label gdt) (raw (0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0))))
+      ; ..while a static initializer's compound literal is its own object, laid beside the data
+      (elem ".C.0" (map (x \ show <>x) (filter (x \ two? x && <x = 'label)
+                                     (cob "int *p = (int []){ 1, 2 }; int main() { return *p; }" 2))))))
 
 ; --- __attribute__((section(NAME))): a named section is its own stream. love_nifs, .love.image
 ; and .data mean something to the object writer; every other name rides out as its own section.
@@ -816,6 +827,14 @@
       ; the two special names keep their own streams and stay out of the extras
       ((cobx "__attribute__((section(\"love_nifs\"))) static long n = 1; int main() { return 0; }" 8) = ())
       ((cobx "__attribute__((section(\".love.image\"))) static long i = 1; int main() { return 0; }" 8) = ())))
+
+; --- a const object with an initializer is a .rodata candidate wherever `const` sits in its
+; specifiers: before the type, after a typedef name, or after a tag head and its body ---
+(: (consts src) (cparse <>(clex src) @ r (okv? r ? (sort (keys (r 12))) 'bad))
+   (test
+      ((consts "struct s { long a; }; const struct s a = { 1 }; struct s const b = { 2 }; int main() { return 0; }") = ["a" "b"])
+      ((consts "struct { long a; } const t = { 1 }; union u { long a; } const v = { 2 }; int main() { return 0; }") = ["t" "v"])
+      ((consts "enum e { X }; enum e const k = X; struct s { long a; } const *p = 0; int main() { return 0; }") = ["k"])))
 
 ; --- the preprocessor. pps runs cpp (no includes) and joins the tokens' spellings. ---
 (: (spell1 t) (<t @ k
@@ -1187,7 +1206,7 @@
          (cast "void f() { __asm__ goto(\"jmp %l0\" : : : : out); out: ; }"))
       ((cast "void f() { register long v asm(\"rcx\") = 5; }") =
          '(prog ((fn "f" () (blk ((decl (("v" long (num 5) "rcx")))))))))
-      ((cast "void f() { long v asm(\"rcx\") = 5; }") = ())
+      ((cast "void f() { long v asm(\"rcx\") = 5; }") = (cast "void f() { long v = 5; }"))   ; an automatic's label drops, as gcc's
       (two? g1) (hasraw <>g1 want)
       (two? g1h) (hasraw <>g1h want)
       (two? g2) (hasraw <>g2 want2)
@@ -1261,7 +1280,7 @@
       ('pusha = gas-nolong 'x64 "nop\n1: pusha")
       (() = gas-nolong 'x64 "lcall *(%rax)\nrep movsb")
       (() = gas-nolong 'a64 "pusha")
-      ((gas-top-in 'x64 "671: dec %rax\n.pushsection .smp_locks,\"a\"\n.long 671b - .\n.popsection" "" [1 6] "f.asm.3." ".text") =
+      ((gas-top-in 'x64 "671: dec %rax\n.pushsection .smp_locks,\"a\"\n.long 671b - .\n.popsection" "" [1 6] "f.asm.3." ".text" ()) =
          '((("" 1 6 ((label f.asm.3.l671.1) (raw (72 255 200))))   ; dec %rax, laid exactly
             (".smp_locks" 1 2 ((raw ((fix 4 rel32 f.asm.3.l671.1 4))))))
            () () ()))
@@ -1340,7 +1359,8 @@
    z3f (fnf 'g3 <>irZ3)
    _ (test
       (two? irZ3)
-      (3 = #(filter (f \ two? f && <f = 'sx4) z3f)))   ; na's entry, the body's write, the step
+      (2 = #(filter (f \ two? f && <f = 'sx4) z3f))    ; the body's write and the step; na's entry
+      (any (f \ two? f && <f = 'cmp4) z3f))          ; goes, a cmp4 its one reader
    ; with a call remaining there is no ride, so an int param keeps its slot
    irZp (cgn "long ext(long); long h3(int n, long *a) { long s = 0; for (int i = 0; i < n; i++) { s = s + ext(a[i]) + n; } return s; } int main() { return 0; }")
    zpf (fnf 'h3 <>irZp)

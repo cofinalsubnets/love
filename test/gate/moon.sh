@@ -22,7 +22,7 @@ out=$ho/.test_moon.out
   cat test/00-init.l src/apps/kore/text.l src/apps/kore/u.l   # the kore floors register module 'kore
   echo "(borrow 'kore)"                    # ..ambient: holo/text.l and law.l read `lines` bare
   cat src/apps/moon/floor.l src/apps/moon/ctab.l src/apps/moon/lex.l src/apps/moon/cpp.l src/apps/moon/parse.l \
-      src/apps/moon/cgram.l src/love/holo/text.l src/love/holo/dialect.l src/love/holo/gas.l src/apps/moon/val.l src/apps/moon/gen.l \
+      src/apps/moon/cgram.l src/holo/text.l src/holo/dialect.l src/holo/gas.l src/apps/moon/val.l src/apps/moon/gen.l \
       src/apps/moon/ra.l src/apps/moon/nm.l src/apps/moon/lo.l
   echo "(borrow 'moon)"                    # the cat re-laid module 'moon; law.l reads it bare
   cat test/law/moonlo.l test/law/moon.l
@@ -34,8 +34,8 @@ cat "$out"
 # -- the template parser, under love0
 # text.l reaches its combinators through a bare `post` each lane binds; a wrong binding
 # fails every template in silence, and the laws never walk love0's lane
-echo "CC src/love/holo/text.l (love0 lane)"
-"$love0" -l src/love/holo/text.l -e '(? (two? ((cite (name "holo") (name "asm-text")) "li r0, 60")) (quit 0) (quit 1))' </dev/null \
+echo "CC src/holo/text.l (love0 lane)"
+"$love0" -l src/holo/text.l -e '(? (two? ((cite (name "holo") (name "asm-text")) "li r0, 60")) (quit 0) (quit 1))' </dev/null \
   || fail "asm-text under love0 -- is bare \`post\` the module accessor there?"
 
 # -- the pipeline's stage types
@@ -72,7 +72,7 @@ done
 # -g lays line tables: each statement's line at its code, a body with a prologue its `{` at the
 # entry, an arm laid out of line its statement's, an inlined copy its function's `{`; -g0 lays
 # none, and the code is the same either way
-printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nint q(int a) { if (a)\n    return sq(a);\n  return 7; }\n' > "$ho/.dwl.c"
+printf 'int sq(int x) {\n  int y = x * x;\n  return y + 1;\n}\nlong q(int a) { if (a)\n    return sq(a);\n  return a; }\n' > "$ho/.dwl.c"
 moonrun -g -c "$ho/.dwl.c" -o "$ho/.dwl.o" || fail "mooncc -g"
 [ "$(readelf -W --debug-dump=decodedline "$ho/.dwl.o" | awk '$1 ~ /\.dwl\.c$/ {print $2}' | tr '\n' ' ')" = "2 3 5 5 7 1 - " ] ||
   fail "-g's line rows are not each statement's, at its code"
@@ -321,12 +321,75 @@ done
 printf 'int g(void *);\nint f(int c, int n) { return g(c ? __builtin_alloca(n) : 0); }\n' > "$ho/.alr.c"
 moonrun -c "$ho/.alr.c" -o "$ho/.alr.o" 2> "$ho/.alr.log" && fail "an alloca under a parked operand compiled"
 grep -q ': no alloca where an operand is parked' "$ho/.alr.log" || fail "an alloca under a parked operand refused without naming it"
+# a C error lo meets says so in C's words: a case value twice, on avr where 1 << 16 is 0
+printf 'enum { A = 1 << 4, B = 1 << 16 };\nint f(int c) { switch (c) { case 0: return 1; case B: return 2; case A: return 3; } return 0; }\n' > "$ho/.dcv.c"
+moonrun -t avr -c "$ho/.dcv.c" -o "$ho/.dcv.o" 2> "$ho/.dcv.log" && fail "a duplicate case value compiled on avr"
+grep -q ': duplicate case value 0 (in f)' "$ho/.dcv.log" || fail "a duplicate case value refused without naming it"
+# a block-scope asm label that is not a string refuses by name, never renames in silence
+printf 'int f(void) { static int n __asm__(n2); return n; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" 2> "$ho/.lab.log" && fail "a block-scope asm label of no string compiled"
+grep -q 'an asm label is a string' "$ho/.lab.log" || fail "a block-scope asm label of no string refused without naming it"
+# ..and a static's string label is its local data symbol, as gcc lays it
+printf 'int f(void) { static int n __asm__("n2") = 1; return n++; }\n' > "$ho/.lab.c"
+moonrun -c "$ho/.lab.c" -o "$ho/.lab.o" || fail "a block static's asm label did not compile"
+nm "$ho/.lab.o" | grep -q ' d n2$' || fail "a block static's asm label is not its local symbol"
 # a bare __attribute with no `(` after it, at the end of input, refuses as a parse error, never loops
 printf 'int x;\n__attribute' > "$ho/.bat.c"
 timeout 60 $m cc -c "$ho/.bat.c" -o "$ho/.bat.o" > "$ho/.bat.log" 2>&1
 rb=$?
 [ $rb -eq 124 ] && fail "a bare __attribute at the end of input hung the parser"
 [ $rb -ne 0 ] && grep -q 'parse error' "$ho/.bat.log" || fail "a bare __attribute at the end of input was not refused as a parse error (exit $rb)"
+# a 64k range designator is one parse walk, not one per index: about a second, not minutes
+printf 'int arr[70000] = { [0 ... 65535] = 7 };\nint main(void) { return arr[65535] + arr[65536]; }\n' > "$ho/.rng.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.rng" "$ho/.rng.c" > "$ho/.rng.log" 2>&1
+rr=$?
+[ $rr -eq 124 ] && fail "a [0 ... 65535] range designator took past a minute to compile"
+[ $rr -eq 0 ] || { cat "$ho/.rng.log" >&2; fail "a [0 ... 65535] range designator did not compile (exit $rr)"; }
+"$ho/.rng"; [ $? -eq 7 ] || fail "a [0 ... 65535] range designator laid the wrong values"
+# a local's 8k-item initializer finds its zero registers by one index, not a walk per store
+printf 'static int __attribute__((noinline)) sum(int *b) { int s = 0; for (int i = 0; i < 9000; i++) s += b[i]; return s; }\nint main(void) { int b[9000] = { [0 ... 8191] = 1, [8192] = 0, [8193] = 5 }; return sum(b) - 8190; }\n' > "$ho/.lin.c"
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.lin" "$ho/.lin.c" > "$ho/.lin.log" 2>&1
+rl=$?
+[ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
+[ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
+"$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
+# a 280,000-byte struct copy is a loop, not a load and a store a word
+printf 'struct big { int v[70000]; };\nstruct big z;\nstatic int __attribute__((noinline)) get(struct big *b, int i) { return b->v[i]; }\nint main(void) { z.v[69999] = 3; z.v[0] = 4; struct big b = z; return get(&b, 69999) + get(&b, 0); }\n' > "$ho/.bcp.c"
+moonrun -o "$ho/.bcp" "$ho/.bcp.c" || fail "a 280,000-byte struct copy did not compile"
+"$ho/.bcp"; [ $? -eq 7 ] || fail "a 280,000-byte struct copy copied the wrong values"
+[ $(wc -c < "$ho/.bcp") -lt 65536 ] || fail "a 280,000-byte struct copy laid straight-line ($(wc -c < "$ho/.bcp") bytes)"
+# a gnu vector refuses what clang does, by name, and a target with no vector convention refuses one
+# by value; there it still computes in memory
+vrf() { printf 'typedef int vi __attribute__((vector_size(16)));\ntypedef float vf __attribute__((vector_size(16)));\nvi a; vf b;\n%s\n' "$2" > "$ho/.vrf.c"
+  moonrun ${3:+-t $3} -c "$ho/.vrf.c" -o "$ho/.vrf.o" 2> "$ho/.vrf.log" && fail "a vector's $2 compiled"
+  grep -q "$1" "$ho/.vrf.log" || fail "a vector's $2 refused without '$1'"; }
+vrf '! on a vector' 'int f(void) { return !a; }'
+vrf '++ or -- on a vector' 'void f(void) { a++; }'
+vrf '~ on a float vector' 'void f(void) { b = ~b; }'
+vrf 'a bitwise or % operation on a float vector' 'void f(void) { b = b % 2; }'
+vrf 'an operation on vectors of two types' 'void f(void) { b = b + a; }'
+vrf 'a vector operation with a non-arithmetic operand' 'void f(void) { a = a + &a; }'
+vrf 'a cast between a vector and a type of another size' 'int f(void) { return (int)a; }'
+vrf 'is not a power-of-two multiple' 'typedef int v3 __attribute__((vector_size(12)));'
+vrf 'wants a vector and a vector type of as many elements' 'void f(int i) { a = __builtin_convertvector(i, vi); }'
+vrf 'constant indices into its vectors' 'void f(void) { a = __builtin_shufflevector(a, a, 0, 8, 1, 2); }'
+vrf 'wants two vectors of one type' 'void f(void) { a = __builtin_shufflevector(a, b, 0, 1, 2, 3); }'
+for t in i386 mips t32a; do
+  vrf "$t: no (vector $t)" 'vi g(vi x) { return x + 1; }' $t
+  printf 'typedef int vi __attribute__((vector_size(16)));\nvi a, c;\nvoid f(void) { c = a * 3 + c; }\n' > "$ho/.vrm.c"
+  moonrun -t $t -c "$ho/.vrm.c" -o "$ho/.vrm.o" || fail "mooncc -t $t: a vector computed in memory"
+done
+# a _BitInt refuses what clang does, by its words, and past the widest this compiler lays
+brf() { printf '%s\n' "$2" > "$ho/.brf.c"
+  moonrun ${3:+-t $3} -c "$ho/.brf.c" -o "$ho/.brf.o" 2> "$ho/.brf.log" && fail "a _BitInt's $2 compiled"
+  grep -q "$1" "$ho/.brf.log" || fail "a _BitInt's $2 refused without '$1'"; }
+brf 'signed _BitInt must have a bit size of at least 2' '_BitInt(1) a;'
+brf 'unsigned _BitInt must have a bit size of at least 1' 'unsigned _BitInt(0) a;'
+brf '_BitInt with another type specifier' 'long _BitInt(8) a;'
+brf 'wants a constant width' 'int n; _BitInt(n) a;'
+brf 'greater than 64 not supported' '_BitInt(65) a;'
+brf '_BitInt is not supported on avr' '_BitInt(8) a;' avr
+brf '_BitInt is not supported on xtensa' '_BitInt(8) a;' xtensa
 # -ftrivial-auto-var-init=zero clears an alloca block, as clang does
 printf '#include <string.h>\nstatic void __attribute__((noinline)) dirty(void) { volatile char b[1024]; memset((char *) b, 255, sizeof b); }\nstatic int __attribute__((noinline)) sum(int n) { unsigned char *p = __builtin_alloca(n); int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }\nint main(void) { dirty(); return sum(512) != 0; }\n' > "$ho/.alz.c"
 moonrun -ftrivial-auto-var-init=zero -o "$ho/.alz" "$ho/.alz.c" || fail "mooncc -ftrivial-auto-var-init=zero: alloca"
@@ -570,6 +633,39 @@ EOF
 moonrun -Os -c -o "$ho/.once.o" "$ho/.once.c" > /dev/null 2>&1 || fail "mooncc -Os the once probe"
 nm "$ho/.once.o" | grep -q ' one$' && fail "-Os: a static called once kept its own copy"
 nm "$ho/.once.o" | grep -q ' adr$' || fail "-Os: a static whose address is taken went"
+# -O2 too, but not one called in a loop, nor one that calls setjmp; on a short-reach target
+# (i386) not one past its oncebud either
+cat > "$ho/.once2.c" <<'EOF'
+int g(int);
+static int one(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int lup(int a, int b) { int s = 0; for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+static int big(int a, int b) { long long t[5] = {0}; for (int i = 0; i < a; i++) { if (i & 1) t[i % 5] += g(b * i); else t[i % 5] ^= g(a - i); } return (int) (t[0] + t[4]); }
+int setjmp(void *);
+static int sj(int a, int b) { char j[8]; int s = setjmp(j); for (int i = 0; i < a; i++) { if (i & 1) s += g(b * i); else s ^= g(a - i); } return s; }
+int f(int a, int b) { int s = one(a, b) + big(b, a); for (int k = 0; k < b; k++) s += lup(k, a); return s; }
+int h(int a, int b) { return sj(a, b); }
+EOF
+moonrun -O2 -c -o "$ho/.once2.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -O2 the once probe"
+nm "$ho/.once2.o" | grep -q ' one$' && fail "-O2: a static called once kept its own copy"
+nm "$ho/.once2.o" | grep -q ' lup$' || fail "-O2: a static called once in a loop went in whole"
+nm "$ho/.once2.o" | grep -q ' big$' && fail "-O2: a static called once with an array kept its own copy"
+moonrun -t i386 -O2 -c -o "$ho/.once2i.o" "$ho/.once2.c" > /dev/null 2>&1 || fail "mooncc -t i386 -O2 the once probe"
+nm "$ho/.once2i.o" | grep -q ' big$' || fail "-O2 i386: a static past oncebud went in whole"
+nm "$ho/.once2.o" | grep -q ' sj$' || fail "-O2: a static that calls setjmp went in whole"
+# ..nor into a caller with a musttail return, whose jump a spliced body's cells could block
+cat > "$ho/.once3.c" <<'EOF'
+struct g;
+typedef struct g *(*vm)(struct g *);
+struct g { vm k; unsigned char *p; int n; };
+static void ks(unsigned char *o, int n) {
+	unsigned st[16] = {1, 2, 3}; unsigned char b[64];
+	for (int i = 0; i < n; i += 64) {
+		for (int j = 0; j < 64; j++) st[j & 15] = st[j & 15] * 33 + j, b[j] = (unsigned char) st[j & 15];
+		for (int j = 0; j < 64 && i + j < n; j++) o[i + j] ^= b[j]; } }
+struct g *f(struct g *g) { ks(g->p, g->n); __attribute__((musttail)) return g->k(g); }
+EOF
+moonrun -O2 -c -o "$ho/.once3.o" "$ho/.once3.c" > /dev/null 2>&1 || fail "-O2: a static called once from a musttail caller broke its jump"
+nm "$ho/.once3.o" | grep -q ' ks$' || fail "-O2: a static called once went into a musttail caller"
 
 # a frame array read by index keeps t32's register-list frame, its slots off sp: no lone
 # str.w lr,[sp,#-4]! opens it
@@ -908,8 +1004,8 @@ moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "is not one mooncc reads" |
 printf 'typedef union { char *p; short s; } u __attribute__((transparent_union));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "a transparent union wants" || fail "a mixed transparent union was taken"
 # atomics refuse by name: a generic form, a width past the exclusives, armv6-m's read-modify-write
-printf 'int f(int *p, int *r) { __atomic_load(p, r, 5); return *r; }\n' > "$ho/.attr.c"
-moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load was taken"
+printf 'struct t { char c[3]; };\nvoid f(struct t *p, struct t *r) { __atomic_load(p, r, 5); }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "__atomic_load is not carried out" || fail "a generic __atomic_load of 3 bytes was taken"
 printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c"
 moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
@@ -921,6 +1017,13 @@ printf 'typedef int *pi __attribute__((mode(SI)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a pointer, array or function declarator" || fail "a mode on a pointer was taken"
 printf 'int a __attribute__((mode(DI))), b;\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "on a declaration of several declarators" || fail "a mode on one of two declarators was taken"
+# a part laid over a member an expression set has nothing to fold into: it refuses (449-desigover
+# holds the parts that lay)
+printf 'struct p { int x, y; }; struct r { struct p a, b; };\nint f(struct p q) { struct r v = { .a = q, .a.y = 9 }; return v.a.x; }\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a part over a member an expression set was laid"
+# a scalar takes one brace (452-bracescalar holds those); a second is refused, as gcc does
+printf 'int a[2] = { {{4}}, 5 };\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a scalar in two braces was laid"
 printf 'enum e { A = 300 } __attribute__((mode(byte)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "does not fit the enum" || fail "an enum too wide for its mode was taken"
 # -E spaces as gcc does: where the source did, or where two tokens would paste
@@ -989,13 +1092,15 @@ moonrun -fshort-wchar -o "$ho/.sw" "$ho/.sw.c" > /dev/null 2>&1 || fail "-fshort
 "$ho/.sw"; a=$?
 $cc_g -O0 -fshort-wchar -o "$ho/.swg" "$ho/.sw.c" > /dev/null 2>&1 && "$ho/.swg"; b=$?
 [ $a -eq 123 ] && [ $a -eq $b ] || fail "-fshort-wchar (ours $a gcc $b, want 123)"
-# the prefix maps strip the build path from __FILE__ and __BASE_FILE__
+# the prefix maps strip the build path from __FILE__ and __BASE_FILE__, a header's __FILE__ too
 mkdir -p "$ho/.mpm/sub"
-printf 'const char *fl(void) { return __FILE__; }\nconst char *bf(void) { return __BASE_FILE__; }\n' > "$ho/.mpm/sub/f.c"
+printf 'static const char *hf(void) { return __FILE__; }\n' > "$ho/.mpm/sub/h.h"
+printf '#include "h.h"\nconst char *fl(void) { return __FILE__; }\nconst char *bf(void) { return __BASE_FILE__; }\nconst char *hl(void) { return hf(); }\n' > "$ho/.mpm/sub/f.c"
 dir=$(cd "$ho/.mpm" && pwd)
 for fl in -fmacro-prefix-map -ffile-prefix-map; do
   moonrun -c $fl="$dir/=" -o "$ho/.mpm/f.o" "$dir/sub/f.c" > /dev/null 2>&1 || fail "$fl compile"
   strings "$ho/.mpm/f.o" | grep -qx "sub/f.c" || fail "$fl: __FILE__ is not sub/f.c"
+  strings "$ho/.mpm/f.o" | grep -qx "sub/h.h" || fail "$fl: a header's __FILE__ is not sub/h.h"
   strings "$ho/.mpm/f.o" | grep -q "$dir" && fail "$fl: the build path reached the object"
 done
 # -ffixed-x18: never allocated on a64, refused elsewhere
@@ -1343,6 +1448,111 @@ $cc_g -O2 -fwrapv -o "$ho/.wvlg" "$ho/.wvl.c" > /dev/null 2>&1 && "$ho/.wvlg"; b
 [ $a -eq 33 ] && [ $a -eq $b ] || fail "-fwrapv: a counter past INT_MAX (ours $a gcc $b, want 33)"
 echo "mooncc: -fwrapv wraps an int's arithmetic at 32 bits in every lane, held to gcc"
 
+# a for's int counter stepping one toward a bound no wider than an int it was just held under
+# needs no re-narrow; a counter the bound does not hold (<= past a literal, a long bound, a body
+# that writes it or holds a label) still wraps, held to gcc -fwrapv
+cat > "$ho/.ivn.c" <<'EOF'
+#include <stdio.h>
+#include <limits.h>
+#define N __attribute__((noinline))
+N long up(int s) { int i; for (i = s; i < INT_MAX; i++) ; return (long) i; }
+N long down(int s) { int i; for (i = s; i > INT_MIN; i--) ; return (long) i; }
+N long byte(int s, unsigned char k) { int i; for (i = s; i < k; ++i) ; return (long) i; }
+N long le(int s) { int i, c = 0; for (i = s; i <= INT_MAX; i++) if (++c > 4) break; return (long) i; }
+N long wr(int s) { int i, c = 0; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; if (i == INT_MAX - 1) i = INT_MAX; } return (long) i; }
+N long wide(int s, long n) { int i, c = 0; for (i = s; i < n; i++) if (++c > 4) break; return (long) i; }
+N long ptr(int s) { int i, c = 0, *p = &i; for (i = s; i < INT_MAX; i++) { if (++c > 4) break; *p = INT_MAX; } return (long) i; }
+N long lbl(int s, int j) { int i = s, c = 0; if (j) goto in; for (i = s; i < INT_MAX; i++) { in: if (++c > 4) break; } return (long) i; }
+N long lit(int s) { int i, c = 0; for (i = s; i <= 2147483646; i++) ; return (long) i; }
+N long litd(int s) { int i; for (i = s; i >= -2147483647; i--) ; return (long) i; }
+N long mir(int s) { int i, c = 0; for (i = s; 2147483647 >= i; i++) if (++c > 4) break; return (long) i; }
+int main(void) {
+  long r[] = { up(INT_MAX - 3), down(INT_MIN + 3), byte(-2, 200), le(INT_MAX - 1), wr(INT_MAX - 2),
+               wide(INT_MAX - 1, (long) INT_MAX + 3), ptr(INT_MAX - 1), lbl(INT_MAX, 1), lit(INT_MAX - 3), litd(INT_MIN + 3), mir(INT_MAX - 1) };
+  for (unsigned i = 0; i < sizeof r / sizeof *r; i++) printf("%u %ld\n", i, r[i]);
+  return 0; }
+EOF
+cat > "$ho/.ivk.c" <<'EOF'
+float a[480];
+void f(float x) { for (int i = 0; i < 480; i++) a[i] = x; }
+void g(float x) { for (int i = 479; i >= 0; --i) a[i] = x; }
+EOF
+$cc_g -O2 -fwrapv -o "$ho/.ivng" "$ho/.ivn.c" > /dev/null 2>&1 && "$ho/.ivng" > "$ho/.ivng.txt"
+for fl in -fwrapv ""; do
+  moonrun -O2 $fl -o "$ho/.ivn" "$ho/.ivn.c" > /dev/null 2>&1 || fail "counter compile $fl"
+  "$ho/.ivn" | cmp -s - "$ho/.ivng.txt" || fail "a counter the bound does not hold answers other than gcc -fwrapv's $fl"
+done
+moonrun -O2 -c -o "$ho/.ivk.o" "$ho/.ivk.c" > /dev/null 2>&1 || fail "counter compile (the held loops)"
+[ "$(objdump -d -M intel "$ho/.ivk.o" | grep -c movsxd)" = 0 ] || fail "a counter its bound holds still re-narrows"
+echo "mooncc: a for's counter re-narrows only where its bound lets it leave an int"
+# a compare of two ints, or two unsigneds, reads the low words alone and owes no re-narrow; one
+# side wider than 32 bits keeps the whole word (test/cc/443-cmp4.c holds the answers)
+cat > "$ho/.c4k.c" <<'EOF'
+int f(int a, int b, int c) { int t = a + b; return t < c; }
+unsigned u(unsigned a, unsigned b) { unsigned t = a * b; return t < a ? 7 : 9; }
+int w(int a, long b) { int t = a + 1; return t < b; }
+int l(int a, int b, int c) { long t = (long) a + b; return t > c; }
+EOF
+moonrun -O2 -c -o "$ho/.c4k.o" "$ho/.c4k.c" > /dev/null 2>&1 || fail "cmp4 compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.c4k.o" > "$ho/.c4k.txt"
+c4fn() { sed -n "/<$1>:/,/ret/p" "$ho/.c4k.txt"; }
+[ "$(c4fn f | grep -c movsxd)$(c4fn u | grep -c movsxd)" = 00 ] || fail "a compare of two ints still re-narrows"
+c4fn f | grep -q 'cmp  *e' || fail "an int compare is not a cmp of words"
+c4fn w | grep -q 'cmp  *r' || fail "an int against a long is compared in words"
+c4fn l | grep -q 'cmp  *r' || fail "a long sum against an int is compared in words"
+echo "mooncc: a compare of two ints reads the low words alone, a wider side the whole"
+# a branch on a compare kept in a variable branches on the compare's flags: no set, no second
+# test where the branch was its one reader, the set alone where the answer is read again
+# (test/cc/444-setbr.c holds the answers)
+cat > "$ho/.sbk.c" <<'EOF'
+int d(int a, int b) { int t = a <= b; if (t) return 3; return 9; }
+int k(int a, int b, int *q) { int t = a == b; if (!t) *q = 5; return t; }
+EOF
+moonrun -O2 -c -o "$ho/.sbk.o" "$ho/.sbk.c" > /dev/null 2>&1 || fail "setbr compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sbk.o" > "$ho/.sbk.txt"
+sbfn() { sed -n "/<$1>:/,/ret/p" "$ho/.sbk.txt"; }
+[ "$(sbfn d | grep -c 'set\|test')" = 0 ] || fail "a branch on a kept compare sets and tests it again"
+[ "$(sbfn k | grep -c 'test')" = 0 ] || fail "a branch on a kept, re-read compare tests it again"
+echo "mooncc: a branch on a compare kept in a variable reads the compare's flags"
+
+# an int a callee takes as int goes unextended; one a long parameter takes is still widened
+# (test/cc/445-sxarg.c holds the answers)
+cat > "$ho/.sxa.c" <<'EOF'
+int f(int); long fl(long);
+int x(int a, int b) { return f(a + b); }
+long y(int a, int b) { return fl(a - b); }
+EOF
+moonrun -O2 -c -o "$ho/.sxa.o" "$ho/.sxa.c" > /dev/null 2>&1 || fail "sxarg compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.sxa.o" > "$ho/.sxa.txt"
+sxfn() { sed -n "/<$1>:/,/^$/p" "$ho/.sxa.txt"; }
+[ "$(sxfn x | grep -c 'movsxd')" = 0 ] || fail "an int argument to an int parameter is sign-extended"
+[ "$(sxfn y | grep -c 'movsxd')" != 0 ] || fail "an int argument to a long parameter goes unwidened"
+echo "mooncc: an int argument the callee reads as int goes unextended"
+
+# a function, a call target or a global named like a callee-saved register (r11 is r12 inside
+# mooncc, r13 r14) is a symbol, not that register: a body keeping nothing over its call saves none
+cat > "$ho/.csn.c" <<'EOF'
+long g(long); extern long r13;
+long r11(long x) { return g(x) + r13; }
+EOF
+moonrun -O2 -c -o "$ho/.csn.o" "$ho/.csn.c" > /dev/null 2>&1 || fail "cs names compile"
+objdump -d -M intel --no-show-raw-insn "$ho/.csn.o" | sed -n '/<r11>:/,/^$/p' | tail -n +2 | grep -qE 'r1[2-5]' && fail "a symbol named like a callee-saved register was saved"
+echo "mooncc: a symbol named like a register saves no register"
+
+# a file-scope long double from int, float, double and long double constants, and a double and a
+# float from long double ones: each image byte for byte clang's (x87 on x64 and i386, binary128
+# on a64 and rv64), trailing padding aside
+printf 'double f = 31.1L; float h = 0.1L;\nlong double a = 31.1, b = 2.5f, c = -7, d = 0.1L, e = 1.0 / 3;\n' > "$ho/.ldi.c"
+ldi() { objdump -s -j .data "$1" | sed -n '5,$p' | cut -c7-41 | tr -d ' \n' | sed -E 's/(00)*$//'; }
+if command -v clang > /dev/null 2>&1; then
+  for t in x64:x86_64 i386:i386 a64:aarch64 rv64:riscv64; do
+    moonrun -t ${t%%:*} -c -o "$ho/.ldi.o" "$ho/.ldi.c" || fail "long double globals compile on ${t%%:*}"
+    clang --target=${t#*:}-linux-gnu -c -o "$ho/.ldi-c.o" "$ho/.ldi.c" 2> /dev/null || continue
+    [ "$(ldi "$ho/.ldi.o")" = "$(ldi "$ho/.ldi-c.o")" ] || fail "long double globals on ${t%%:*} are not clang's: $(ldi "$ho/.ldi.o")"
+  done
+  echo "mooncc: long double constants at file scope are laid as clang lays them"
+fi
+
 # -fpatchable-function-entry=N,M: N nops, M ahead of the entry, a word to each pad's start in
 # __patchable_function_entries; the attribute overrides per fn, (0,0) being the kernel's notrace
 cat > "$ho/.pfe.c" <<'EOF'
@@ -1519,20 +1729,158 @@ echo "mooncc: the x86-64 kernel's -m set: the code model, al, the 8-aligned stac
 # cok/cno TGT SRC MSG: mooncc -t TGT builds (cok) or refuses (cno) the printf format SRC
 cok() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1 || fail "$3"; }
 cno() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1 && fail "$3"; }
+# cwhy TGT SRC WHY: a refusal that says WHY
+cwhy() { printf "$2" > "$ho/.feat.c"; moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" 2>&1 | grep -qF -- "$3" || fail "refused otherwise than '$3'"; }
 c11feat() {                        # TGT MACRO want(1 present | 0 absent)
   if [ "$3" = 1 ]; then b="#ifndef $2"; else b="#ifdef $2"; fi
   cok "$1" "$b\n#error no\n#endif\nint m(void){return 0;}\n" "C11 feature macro $2 on $1 (want present=$3)"
 }
-for t in x64 a64 rv64 t32 t32sp t16 t32a; do
+featby() {                         # TGT MACRO SRC: the absence is claimed exactly where SRC refuses
+  printf "$3" > "$ho/.feat.c"
+  if moonrun -c -t "$1" -o /dev/null "$ho/.feat.c" > /dev/null 2>&1; then c11feat "$1" "$2" 0; else c11feat "$1" "$2" 1; fi
+}
+cx='double _Complex m(double _Complex a, double _Complex b){ return a * b + a / b; }\n'
+vla='int m(int n){ int a[n]; a[n - 1] = 1; int (*p)[n] = &a; return (*p)[n - 1] + sizeof a; }\n'
+# __CHAR16_TYPE__ and __CHAR32_TYPE__ as gcc and clang lay them: the least unsigned types
+chty='_Static_assert(_Generic((__CHAR16_TYPE__) 0, __UINT_LEAST16_TYPE__: 1, default: 0) && _Generic((__CHAR32_TYPE__) 0, __UINT_LEAST32_TYPE__: 1, default: 0), "char types");\n'
+for t in x64 i386 i386m16 a64 rv64 rv32 t32 t32sp t16 t32a mips xtensa wasm avr; do
   for mac in __STDC_NO_ATOMICS__ __STDC_NO_THREADS__ __STDC_UTF_16__ __STDC_UTF_32__; do
     c11feat "$t" "$mac" 1
   done
-  case $t in x64|a64|t32|t32sp|t32a) c11feat "$t" __STDC_NO_VLA__ 0 ;; *) c11feat "$t" __STDC_NO_VLA__ 1 ;; esac
-  case $t in x64|a64|t32|t32a)          c11feat "$t" __STDC_NO_COMPLEX__ 0 ;; *) c11feat "$t" __STDC_NO_COMPLEX__ 1 ;; esac
+  featby "$t" __STDC_NO_COMPLEX__ "$cx"
+  featby "$t" __STDC_NO_VLA__ "$vla"
+  cok "$t" "$chty" "$t: __CHAR16_TYPE__ or __CHAR32_TYPE__ is not its least unsigned type"
 done
+cok x64 '#include <uchar.h>\n_Static_assert(_Generic((char16_t) 0, __CHAR16_TYPE__: 1, default: 0) && _Generic((char32_t) 0, __CHAR32_TYPE__: 1, default: 0), "uchar");\n' "uchar.h's char16_t and char32_t are not the predefines"
+cok x64 "$cx" "x64 refused _Complex"; cok x64 "$vla" "x64 refused a VLA"
+cno avr "$cx" "avr took _Complex: lift its __STDC_NO_COMPLEX__"
+# tgmath.h has no long double arm until long double's math is in: such an argument refuses
+cok x64 '#include <tgmath.h>\ndouble m(float f, int n){ return sin(f) + pow(f, n); }\n' "tgmath.h over a float and an int"
+cwhy x64 '#include <tgmath.h>\nlong double m(long double x){ return sin(x); }\n' "_Generic: no association takes long double, and there is no default"
+cwhy x64 'int m(void){ return _Generic((const char *) 0, char *: 1); }\n' "_Generic: no association takes const char *"
+# CMPLX is a constant expression through __builtin_complex; CMPLXL is there where long double is double
+cok x64 '#include <complex.h>\n#include <math.h>\nstatic double _Complex z = CMPLX(INFINITY, NAN);\nstatic float _Complex f = CMPLXF(1, 2);\n' "CMPLX in a static initializer"
+cok t32 '#include <complex.h>\nstatic long double _Complex z = CMPLXL(1, 2);\n' "CMPLXL where long double is double"
+cwhy x64 '_Complex double m(void){ return __builtin_complex(1.0, 2.0f); }\n' "__builtin_complex wants two operands of one real floating type"
+cwhy x64 '_Complex long double m(void){ return __builtin_complex(1.0L, 2.0); }\n' "__builtin_complex wants two operands of one real floating type"
+# complex arithmetic in a static initializer folds as the run time computes it, bit for bit:
+# float steps in singles, cdiv.c's division with its scaling. a part not finite, a zero divisor,
+# or x87's long double refuse
+cat > "$ho/.cxs.c" <<'EOF'
+#include <string.h>
+#define K(n, e) static double _Complex s##n = e; static double _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+#define KF(n, e) static float _Complex s##n = e; static float _Complex r##n(volatile double _Complex *v) { (void) v; return e; }
+K(0, (0.1 + 0.2i) * (0.3 + 0.7i))
+K(1, (1.0 + 2.0i) / (3.0 + 7.0i))
+K(2, (7.0 + 3.0i) / (2.0 + 0.1i))
+K(3, (1e300 + 1e300i) / (1e308 + 1e307i))
+K(4, (1e-310 + 3e-310i) / (3e-310 + 1e-300i))
+K(5, (0.1 + 0.3i) / 0.7)
+K(6, -(0.1 + 0.2i) * 3.3)
+KF(7, __builtin_complex(1.1f, 2.3f) * __builtin_complex(0.7f, 1.9f))
+KF(8, __builtin_complex(1.1f, 2.3f) / __builtin_complex(0.7f, 1.9f))
+KF(9, __builtin_complex(1.1f, 2.3f) / 0.7f)
+KF(10, __builtin_complex(1.1f, 2.3f) + 0.7)
+K(11, (1e-320 + 1e-320i) / (1e-321 + 2e-321i))
+int main(void)
+{
+  volatile double _Complex v = 0;
+  int r = 0;
+#define C(n) { __typeof__(s##n) x = r##n(&v); r |= (memcmp(&x, &s##n, sizeof x) != 0) << n; }
+  C(0) C(1) C(2) C(3) C(4) C(5) C(6) C(7) C(8) C(9) C(10) C(11)
+  return r;
+}
+EOF
+moonrun -o "$ho/.cxs" "$ho/.cxs.c" > /dev/null 2>&1 && "$ho/.cxs" || fail "a static complex folded otherwise than the run time computes it"
+cwhy x64 'double _Complex z = __builtin_complex(__builtin_inf(), 1.0) * 2.0i;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / (0.0 * 1.0i);\n' "cannot lay the initializer of 'z'"
+cwhy x64 'double _Complex z = (1.0 + 2.0i) / 0.0;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'long double _Complex z = (1.0L + 2.0Li) * 2.0;\n' "cannot lay the initializer of 'z'"
+cwhy x64 'struct s { int a; };\nint m(struct s x){ return __real__ x; }\n' "__real__ of a type with no parts"
+# a musttail is clang's: a call into the caller's prototype, nothing variadic, on every framing
+mtd='typedef struct g *vt(struct g *restrict, long *restrict);\nvt h;\n'
+for t in x64 a64 rv64 t32; do
+  cok $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a + 1); }\nsigned char h(signed char);\nsigned char k(signed char c) { __attribute__((musttail)) return h(c); }\n' "a musttail into the caller's prototype on $t"
+  cok $t "$mtd"'struct g *f(struct g *restrict g, long *restrict s) { __attribute__((musttail)) return h(g, s); }\n' "a musttail into a typedef-declared callee on $t"
+  cwhy $t 'long g(long);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(int, int, int, int);\nint f(int a, int b, int c, int d, int e) { __attribute__((musttail)) return g(a, b, c, d); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(const int *);\nint f(int *p) { __attribute__((musttail)) return g(p); }\n' "a musttail into a prototype unlike its caller's"
+  cwhy $t 'int g(int);\nint f(int a) { __attribute__((musttail)) return g(a) + 1; }\n' "a musttail whose return value is not a call"
+  cwhy $t 'int g(int, ...);\nint f(int a) { __attribute__((musttail)) return g(a); }\n' "a musttail and a variadic function"
+done
+# a function redeclared keeps a compatible prototype: qualifiers at the top, an array for a
+# pointer, `f()` and a typedef pass; another type, count or `...` refuses
+ct="conflicting types for 'f'"
+cok x64 'int f(int);\nint f(const int x) { return x; }\nint f();\ntypedef int ft(int);\nft f;\nint g(int a[]);\nint g(int *a);\nint h(int (), int);\nint h(int (*p)(), int i) { return p(i); }\n' "a function redeclared with a compatible prototype"
+cok x64 'int f(c) char c; { return c; }\nstruct s;\nint g(struct s *);\nstruct s { int a; };\nint g(struct s *p) { return p->a; }\n' "a K&R definition, a struct completed between prototypes"
+cwhy x64 'struct s { int a; };\nstatic long f(long pid, int k);\nlong g(void) { return f(1, 2); }\nstatic long f(struct s *p, int k) { return p ? p->a + k : k; }\n' "$ct"
+cwhy x64 'int f(int);\nlong f(int);\n' "$ct"
+cwhy x64 'int f(int, int);\nint f(int);\n' "$ct"
+cwhy x64 'int f(const char *);\nint f(char *);\n' "$ct"
+cwhy x64 'int f(int, ...);\nint f(int);\n' "$ct"
+cwhy x64 'void g(void) { int f(int); }\nlong f(long x) { return x; }\n' "$ct"
+# an enum is its own type: compatible with the integer type it lays as, never with another enum
+cok x64 'enum a { A0 };\nint f(enum a);\nint f(unsigned);\nenum a x;\nextern unsigned x;\n' "an enum redeclared as the integer type it lays as"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a);\nint f(enum b);\n' "$ct"
+cwhy x64 'enum a { A0 };\nenum b { B0 };\nint f(enum a *);\nint f(enum b *);\n' "$ct"
+# a function's aligned(N) lands it on N, its object's .text asking N, and __alignof__ answers N
+printf '#include <stdio.h>\nvoid g(void) {}\nvoid fa(void) __attribute__((aligned(256)));\nvoid fa(void) {}\nint main(void) { return (long) fa %% 256 != 0 || __alignof__(fa) != 256; }\n' > "$ho/.fa256.c"
+moonrun -o "$ho/.fa256" "$ho/.fa256.c" > /dev/null 2>&1 && "$ho/.fa256" || fail "an aligned(256) function is not on 256, or __alignof__ says otherwise"
+# an in-out asm operand's lvalue is worked out once: its call runs once
+printf 'int n, d[2] = {5, 6};\nint *at(void) { return &d[n++]; }\nint main(void) { __asm__ ("" : "+r"(*at())); return n != 1 || d[0] != 5; }\n' > "$ho/.asmx.c"
+moonrun -o "$ho/.asmx" "$ho/.asmx.c" > /dev/null 2>&1 && "$ho/.asmx" || fail "an in-out asm operand's lvalue was evaluated twice"
+# gcc's variably modified struct member refuses by name, as clang does, never a wrong sizeof
+cwhy x64 'int f(int n) { struct { int c[n + 2]; } s; return sizeof s; }\n' "a variably modified member 'c' in a struct"
 # a TU of only a _Static_assert compiles; a failing one refuses
 cok x64 '_Static_assert(1, "ok");' "a TU of one _Static_assert"
+cok x64 '_Static_assert(-1, "ok");' "a _Static_assert of a negative (nonzero is true)"
+cok x64 'static const char m[] = "GPL"; _Static_assert(sizeof(m) - 1 == __builtin_strlen("GPL"), "modinfo");
+_Static_assert(__builtin_strlen("a\\0b" "c") == 1, "nul"); _Static_assert(__builtin_strlen("") - 1 > 0, "size_t");
+int a[__builtin_strlen("ab")]; _Static_assert(sizeof a == 2 * sizeof(int), "a size");' "strlen of a literal folds, a size_t"
+cno x64 '_Static_assert(__builtin_strlen("ab") == 3, "short");' "a FALSE strlen _Static_assert passed"
+# floats fold in their own type, each result rounded there; avr's double is a binary32
+sa() { printf 'extern int x; int f(void); int g;\n_Static_assert(%s, "c");\n' "$1"; }
+cok x64 "$(sa '1.5 > 1 && 0.1f + 0.2f == 0.3f && 1.1f != 1.1 && (float)16777217 == 16777216 && (double)1 / 3 * 3 == 1')" "a float _Static_assert, folded in its types"
+cok x64 "$(sa '!0.0 && 0.5 && (0.0 ? 0 : 1) && (int)-2.7 == -2 && -0.0 == 0.0')" "a float as a condition"
+cno x64 "$(sa '0.1 + 0.2 == 0.3')" "a FALSE double _Static_assert passed"
+cok avr "$(sa '0.1 + 0.2 == 0.3 && 1.5 > 1')" "avr: a double _Static_assert, folded as binary32"
+cno avr "$(sa '1.5 < 1')" "avr: a FALSE double _Static_assert passed"
+# a long double folds in its own format: x87's, binary128's, a double's on arm
+cok x64 "$(sa '1.0L + 1e-17L > 1.0L && (long double)1 / 3 != 1.0 / 3 && (int)2.9L == 2')" "x64: an x87 long double _Static_assert"
+cok a64 "$(sa '1.0L + 1e-30L > 1.0L && 1e4000L > 1e300L')" "a64: a binary128 long double _Static_assert"
+cok t32 "$(sa '1.0L + 1e-17L == 1.0L && 1e4000L > 1e300L')" "t32: a long double that is a double"
+cno x64 "$(sa '1.0L + 1e-17L == 1.0L')" "x64: a FALSE x87 _Static_assert passed"
+# a literal or a conversion past range is an infinity; an operation's overflow is no constant
+cok x64 "$(sa '1e999 > 0 && (float)1e300 > 1e38f && (float)-1e300 < 0 && (double)(float)1e300 > 1e300')" "infinities in a _Static_assert"
+cno x64 "$(sa '(float)-1e300 > 0')" "a FALSE infinite _Static_assert passed"
+for e in '1e30f * 1e10f > 0' '1.0 / 0.0 > 0' '1e300 * 1e300 > 0'; do
+  cwhy x64 "$(sa "$e")" "expression in static assertion is not constant"
+done
+# a decided side answers alone; an object's address is constant
+cok x64 "$(sa '!(0 && x) && (1 || x) && &g != 0')" "a short-circuit and an address in a _Static_assert"
+# a narrow literal's byte folds, as plain char
+cok x64 "$(sa '"ab"[1] == 98 && 1["ab"] == 98 && *"ab" == 97 && *("ab" + 1) == 98 && "ab"[2] == 0 && "\\xff"[0] < 0')" "a literal's bytes in a _Static_assert"
+cok t32 "$(sa '"\\xff"[0] > 0')" "t32: a literal's byte as an unsigned plain char"
+cno x64 "$(sa '"ab"[0] == 98')" "a FALSE literal-byte _Static_assert passed"
+# a non-constant operand refuses, by name
+for e in 'x' 'f()' '(1, 1)' '(g = 1)' '*(int *)0' '"ab"[3] == 0' 'x > 0.5'; do
+  cwhy x64 "$(sa "$e")" "expression in static assertion is not constant"
+done
 cno x64 '_Static_assert(0, "boom");' "a FAILING lone _Static_assert passed"
+
+# C11 6.9p3: one definition per object; a tentative one (no initializer) may repeat
+cno x64 'static const int a = 1;\nstatic const int a = 2;\n' "a file-scope object defined twice was accepted"
+cno x64 'int b = 1;\nextern int b;\nint b = 2;\n' "a file-scope object defined twice past an extern was accepted"
+cok x64 'int c;\nint c = 2;\nint c;\nextern int c;\nstatic int e;\nstatic int e = 3;\nint m(void){return c + e;}\n' "tentative definitions beside one with an initializer"
+# __extension__ leads a declaration, a member or an operand, as gcc and clang take it, and is no qualifier
+cok x64 '__extension__ __extension__ static int x;\n__extension__ typedef long long ll;\nstruct s { __extension__ union { int a; long b; }; };\nint m(void){ __extension__ int z = 1; return __extension__ (z + x); }\n' "__extension__ leading a declaration, a member and an operand"
+for src in 'int __extension__ x;' 'static __extension__ int x;' 'extern __extension__ int x;' 'int * __extension__ p;' 'struct s { int __extension__ y; };' 'void f(int __extension__ a);'; do
+  cno x64 "$src\n" "__extension__ inside a declaration's specifiers was accepted: $src"
+done
+# a type name names nothing (6.7.7)
+cno x64 'int m(void){ return sizeof(int x); }\n' "a named declarator in a type name was accepted"
+cno x64 'int m(void){ return (int y)3; }\n' "a named declarator in a cast was accepted"
+cok x64 'int m(void){ return sizeof(int (*)(int x)) + sizeof(struct { int k; }); }\n' "a type name over a named parameter or a member"
 
 # C11 6.5.16.1: an int reaches a pointer only as a null pointer constant
 cno x64 'struct s;\nstatic struct s *f(int x){ if (x) return 1; return 0; }\nint m(void){return f(0) != 0;}\n' "an int returned where a pointer is owed was accepted"
@@ -1696,8 +2044,8 @@ moonrun -o "$ho/.wk" "$ho/.wka.o" > /dev/null 2>&1 || fail "an asm .weak alone d
 "$ho/.wk"; a=$?
 [ $a -eq 1 ] || fail "an asm .weak alone was not taken (got $a want 1)"
 
-# an asm name on a local would rename it: refuse rather than drop it
-cno x64 'int m(void){ int x __asm__("y"); return x; }\n' "an asm NAME on a local was skipped as decoration"
+# an asm name on an automatic names no symbol: it compiles, the name ignored, as gcc and clang have it
+cok x64 'int m(void){ int x __asm__("y") = 1; return x; }\n' "an asm name on an automatic refused"
 cno x64 'int m(void){ register long sp asm("rsp"); asm("" : "+r"(sp)); return (int)sp; }\n' "a register variable pinned to the stack pointer was accepted"
 # a file-scope `register T sp asm("rsp")` reads the stack pointer and lays no storage;
 # a write refuses, and so does any other register
@@ -1738,7 +2086,7 @@ done
 
 # the freestanding headers C11 4p6 owes
 cok x64 '#include <iso646.h>\n#include <stdalign.h>\nint m(void){return (1 and 2) + alignof(int);}\n' "iso646.h + stdalign.h"
-echo "mooncc: C11 conditional features track the parity table on all six targets"
+echo "mooncc: C11 conditional features claim an absence only where it refuses, on all fourteen targets"
 
 # -- -fno-inline: real, and neutral
 # the flag must bar every splice, always_inline included, and keep the answer
@@ -2538,7 +2886,7 @@ done
 # -- .comment, the producer
 # read by our own ELF walk: a link over a gcc object credits gcc too, and ours is the
 # base of love-version only, the vcs suffix would break the fixpoint
-cmt() { "$m" -l src/love/holo/elfsec.l \
+cmt() { "$m" -l src/holo/elfsec.l \
           -e "(: r (elfsec \"$1\" \".comment\") _ (? (two? r) (puts <r) 0) _ (flush out) (quit 0))"; }
 c=$(cmt "$ho/.fgnx" | tr '\0' ' ')
 case "$c" in
@@ -2578,6 +2926,21 @@ for s in "R rotbl" "R romsg" "B mutp" "D fnp" "D wtbl" "B rozero"; do
   grep -q " $s\$" "$ho/.ro.nm" \
     || fail "const lane: '$s' is not where it belongs ($(grep " ${s#* }\$" "$ho/.ro.nm"))"
 done
+# a block-scope static const lays as a file-scope one: .data holds the writable table alone
+cat > "$ho/.rob.c" <<'EOF'
+long bs(int i){ static const long t[4][2] = {{3,5},{7,9},{11,13},{15,17}};
+                static const char m[] = "ro"; static volatile const int v = 4;
+                static long w[2] = {1,2};
+                return t[i][1] + m[0] + v + w[0]++; }
+EOF
+printf 'long bs(int);int main(){ return (int)(bs(1) + bs(3) - 200); }\n' > "$ho/.robm.c"
+secsz() { readelf -SW "$1" | awk -v n="$2" '{sub(/^ *\[ *[0-9]+\] */,"")} $1 == n {print $5}'; }
+moonrun -fno-pie -c "$ho/.rob.c" -o "$ho/.rob.o" > /dev/null 2>&1 || fail "mooncc block-static const compile"
+[ "$(secsz "$ho/.rob.o" .data)" = 000010 ] \
+  || fail "a block-scope static const is in .data (.data is $(secsz "$ho/.rob.o" .data) bytes, want 000010: w alone)"
+moonrun "$ho/.robm.c" "$ho/.rob.o" -o "$ho/.robx" > /dev/null 2>&1 || fail "mooncc block-static const link"
+"$ho/.robx"; a=$?
+[ $a -eq 65 ] || fail "block-static const semantics (got $a want 65 = 128 + 137 - 200)"
 
 echo "mooncc: cc (laws + a $(ls test/cc/*.c | wc -l)-program gcc battery + interop + our own linker) ok"
 
@@ -2711,3 +3074,27 @@ moonrun -c "$ho/.gcs.c" -o "$ho/.gcsc.o" || fail "mooncc -c the sections program
 moonrun -ffunction-sections -fdata-sections -Wl,--gc-sections test/cc/103-alias.c -o "$ho/.gcsal" || fail "mooncc -ffunction-sections: aliases"
 "$ho/.gcsal"; [ $? = 66 ] || fail "-ffunction-sections parted an alias from its target"
 echo "mooncc: -ffunction-sections and -fdata-sections cut a section a name, --gc-sections drops the dead ok"
+
+# a 64-bit compare of known values is its answer, on a word pair too; a word read off a wide global
+# loads that word alone, a volatile one every word; a shift of two literals calls no helper
+cat > "$ho/.wfold.c" <<'EOF'
+long long g64;
+volatile long long v64;
+int lo32(void) { return (int) g64; }
+int vlo(void) { return (int) v64; }
+int kcmp(void) { long long a = -0x100000001LL, b = -1; return a < b; }
+unsigned long long sh(void) { return 1ULL << 40; }
+EOF
+moonrun -t rv32 -O2 -c -o "$ho/.wfold.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t rv32 the wide fold probe"
+if command -v llvm-objdump > /dev/null; then
+  llvm-objdump -d --no-show-raw-insn "$ho/.wfold.o" > "$ho/.wfold.d"
+  wbody() { sed -n "/<$1>:/,/ret/p" "$ho/.wfold.d"; }
+  [ "$(wbody lo32 | grep -c 'lw')" = 1 ] || fail "rv32: a word of a wide global loaded more than the word"
+  [ "$(wbody vlo | grep -c 'lw')" = 2 ] || fail "rv32: a word of a volatile wide global skipped a load"
+  wbody kcmp | grep -qE 'slt|sltu|bne|beq|blt' && fail "rv32: a 64-bit compare of known values was laid"
+else
+  gate_partly "  (the wide fold probe's shapes skipped, no llvm-objdump)"
+fi
+moonrun -t avr -O2 -c -o "$ho/.wfoldav.o" "$ho/.wfold.c" > /dev/null 2>&1 || fail "mooncc -t avr the wide fold probe"
+readelf -sW "$ho/.wfoldav.o" | grep -q '__ashldi3' && fail "avr: a shift of two literals called __ashldi3"
+echo "mooncc: wide compares of known values fold, a wide global's word loads alone ok"

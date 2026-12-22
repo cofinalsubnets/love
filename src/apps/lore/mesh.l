@@ -3,7 +3,7 @@
 ; the world is lore's: x right, y up, z ahead when 'th is 0, 'th turning toward x.
 (module (mesh mesh-glowed mesh mesh-join mesh-move mesh-quad mesh-box mesh-grid mesh-lathe mesh-sheet mesh-rod mesh-dots mesh-halo mesh-normals
          mesh-keep mesh-keep-all mesh-pack mesh-bake mesh-bake-sun mesh-sun-view mesh-sun-snap mesh-sun-map mesh-sun-spread mesh-open
-         mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-copy mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
+         mesh-lamp mesh-lamp-row mesh-lamps mesh-lamps! mesh-copy mesh-grown mesh-lit-ks mesh-lamp-slots mesh-sun-slots mesh-shine mesh-glow mesh-pic mesh-tex mesh-rgba
          mesh-view mesh-eye mesh-aim mesh-dirs mesh-spot mesh-step mesh-sky mesh-sky-memo mesh-haze mesh-frame mesh-gpu mesh-coarse mesh-flat
          mesh-cells mesh-kitty mesh-kitty? mesh-mode mesh-size mesh-dims mesh-sway mesh-show mesh-win mesh-paint mesh-gone
          mesh-glb mesh-glb-of)
@@ -149,7 +149,7 @@
  ;     'keep a plan box [x0 z0 x1 z1], or [x0 z0 x1 z1 y0 y1] between two heights too. c
  ;     at a metre, shared among the points, falls off by the square to none at the reach;
  ;     'wrap rounds it onto what it grazes. no shadows: it lights only what stands in its box ---
- ; a lamp as lamp-light takes it (src/love/lore/lamp.c)
+ ; a lamp as lamp-light takes it (src/apps/lore/lamp.c)
  (mesh-lamp-row lp) [(lp 'at) (lp 'r) (lp 'c) (lp 'n) (sq (peep lp 'soft 0.1)) (peep lp 'wrap 0.0) (lp 'keep)]
  ; ..its light on each vertex of a packed mesh: [r g b] trays, before the surface's colour
  (mesh-lamp pk lp) (lamp-light (pk 'cols) [(mesh-lamp-row lp)])
@@ -179,6 +179,15 @@
                           (pk 'tris)])))
  ; ..verts to write on: a vat's copied out, a tray as it is, which pin copies
  (mesh-copy v) (kind v = 'vat ? (v (iota #v)) v)
+ ; ..verts st a vertex grown to t by gs, 12 a vertex as gpu-grow takes them: from the root to
+ ; the bud over its share, tinted, then opening to the vertex as the tint fades, each eased
+ (mesh-grown v st gs t) (: I (iota (#gs // 12)) (g k) (gs (I * 12 + k)) (w k) (v (I * st + k))
+   (ease x) (x * x * (3.0 - 2.0 * x)) (clip x) (max 0.0 (min 1.0 x))
+   s (clip ((t - g 3) / max 1e-6 (g 7))) a (g 11) lo (1.0 * (s < a))
+   q1 (ease (clip (s / max 1e-6 a))) q2 (ease (clip ((s - a) / max 1e-6 (1.0 - a))))
+   (at k) (lo * (g (8 + k) + q1 * (g k - g (8 + k))) + (1.0 - lo) * (g k + q2 * (w k - g k)))
+   (tn k) (g (4 + k) + (1.0 - lo) * q2 * (1.0 - g (4 + k)))
+   (lace (map (k \ k < 3 ? (at k) (k < 5 ? (w k) (w k * tn ((k - 5) % 3)))) ^st)))
  ; ..the ks of the lamps that reach a mesh mesh-lamps! keeps, all of them before it has
  (mesh-lit-ks pk ks) (pk 'live @ () ks lv (map ks (lv 'r)))
  ; ..a mesh mesh-lamps! keeps, for a gpu to light: [verts li cols], its verts lit with the lamps
@@ -442,13 +451,14 @@
      mv (? (tablet? sm && peep sm 'mk () = mk) (sm 'mv) (: m (build ()) (? (tablet? sm) (pins sm 'mk mk 'mv m) 0, m)))
      (#N @ 0 () [(mv 0) (mv 1) (1.5 * lt 'expo)]))
  ; the sky low ahead before the gain, 0 to 255: the colour a far thing fades to
- ; ..the horizon's colour toward th: a ring of headings fixed in the world, each easing out
- ; 60 degrees off th, so a turn carries no sample across a cloud's edge. the ring is the costly
- ; part and the sky slow, so wx keeps it for ten seconds and 40 metres
+ ; ..the horizon's colour toward th, as the sky under it is painted where it has one: a ring
+ ; of headings fixed in the world, each easing out 60 degrees off th, so a turn carries no
+ ; sample across a cloud's edge. the ring is the costly part and the sky slow, so wx keeps it
+ ; for ten seconds and 40 metres
  (mesh-haze v lt wx sim) (: th (v 'th) e (v 'e) as (iota 24 * (pi / 12.0))
    key [(int (sim / 10.0)) (int (e 0 / 40.0)) (int (e 2 / 40.0))] kept (peep wx 'haze-ring ())
    c (two? kept && <kept = key ? (kept 1)
-        (: r (sky-near lt wx (sin as) (as * 0.0) (cos as) (e 0) (e 2) sim) (pin wx 'haze-ring [key r], r)))
+        (: r (sky-near lt wx (sin as) (as * 0.0 + (two? (lt 'turn) ? 0.0 -0.1)) (cos as) (e 0) (e 2) sim) (pin wx 'haze-ring [key r], r)))
    q (cos (th - as) - 0.5) w ((q > 0.0) * q * q) s (net w)
    (ch k) (255.0 * net (w * c k) / s)
    [(ch 0) (ch 1) (ch 2)])
@@ -479,7 +489,10 @@
    os (#sc < 3 ? o [o (two? sun ? (sun 0) ()) (two? sun ? (sun 1) ())])
    gp (peep v 'gpu ()) sk (tablet? gp && two? bare && #bare = 3 ? (bare 2 0 v) ())
    c [v B0 bare (two? sk)] q (tablet? gp ? (gpu-facets gp (v 'w) (v 'h) B (v 'cam) (sc 0) (sc 1) texs os (peep v 'keys ()) sk c) ())
-   r (? (tray? q || nom? q) [q c] (two? q) q [(facets (v 'w) (v 'h) B (v 'cam) (sc 0) (sc 1) texs os) [v B0 bare 0]])
+   ; ..what the gpu would have grown, grown here where facets draws it
+   gs (peep v 'grows ()) of (peep v 'offs ())
+   (vs _) (? (any tray? gs) (map (i \ i < #gs && tray? (gs i) ? (mesh-grown (sc 0 i) (#sc < 3 ? 8 11) (gs i) (of i 5)) (sc 0 i)) ^#(sc 0)) (sc 0))
+   r (? (tray? q || nom? q) [q c] (two? q) q [(facets (v 'w) (v 'h) B (v 'cam) (vs ()) (sc 1) texs os) [v B0 bare 0]])
    (? (nom? (r 0)) [(r 0) (r 1 3 ? (r 1 2 2 2 (r 1 0)) ())] (r 1 3) (r 1 2 2 1 (r 1 0) (r 0)) (mesh-bare (r 0) (r 1 0) (r 1 1) (r 1 2))))
  ; ..the gpu that draws st's frames, opened at the first: on a window or under android's bridge
  ; (LOVE_GPU_FACE) but with LORE_GPU=0, and otherwise only with LORE_GPU=1, else 'off. each is

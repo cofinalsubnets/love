@@ -11,18 +11,78 @@
    ; a refusal: its sentence and the token it names, () for the lookahead; 0 stops the parse
    (cx-no ps msg t) (pin ps 'cxwhy [msg t], 0)
    (cx-bad ps) (cx-no ps () ())
-   (cx-bin ps t l r) (mkbin ps (cx-ops (tkv t)) l r)
-   (cx-asn ps t lv r)
-    (: op <>(assoc (tkv t) asnops)
-       greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
+   (cx-bin ps t l r) (cx-op ps (cx-ops (tkv t)) l r)
+   (cx-op ps op l r) (vecty? (ptype ps l) || vecty? (ptype ps r) ? (cx-vbin ps op l r) (mkbin ps op l r))
+   (cx-asn ps t lv r) (cx-asnop ps <>(assoc (tkv t) asnops) lv r)
+   (cx-asnop ps op lv r)
+    (: greg (two? lv && <lv = 'var && two? (peep (ps 'gregs) <>lv ()))
+       lt (ptype ps lv)
+       ; a _BitInt takes the value at its own width
+       (bi x) (bint? lt && ptype ps x != lt ? ['cast lt x] x)
        (? greg (cx-no ps "a write to a global register variable" ())
-          !op ['asn lv r]
-          (calm? lv) ['asn lv (mkbin ps op lv r)]
+          !op ['asn lv (bi r)]
+          (calm? lv) (cx-op ps op lv r @ 0 0 x ['asn lv (bi x)])
+          (vecty? lt || bint? lt)                     ; a vector's or a _BitInt's lvalue is read once, through its address
+           (cx-vside ps ['addr lv] @ [p ds] (cx-op ps op ['deref p] r @ 0 0 x ['sexpr ds ['asn ['deref p] (bi x)] lt]))
           ['rmw op lv r]))
+   ; -- gcc's and clang's vectors, parse.l's pvec a seeded struct of elements "0".., each operand
+   ; read once: an impure one parks in a temporary, a statement expression's --
+   (cx-vel ps ty) (pvel ps ty)
+   (cx-vk ps ty) (pvk ps ty)
+   (cx-vside ps x) (pvpark ps x)
+   (cx-vwrap ds e ty) (pvwrap ds e ty)
+   (cx-vlv? e) (two? e && (<e @ ('var || 'deref || 'clit) 1 'dot (cx-vlv? <>e) _ ()))
+   ; an lvalue of e's own, parked when it is none
+   (cx-vplace ps e) (cx-vlv? e && elvpure? e ? [e ()] (pvtmp ps (ptype ps e) e))
+   ; a comparison's answer: the signed integers of the element's width, -1 for true
+   (cx-vcmpty ps ty) (: w (tsz ps (cx-vel ps ty))
+                        it <(filter (t \ tsz ps t = w) '(schar short int long llong))
+                        (pvec ps (tsz ps ty) it))
+   ; ++ and --: clang's refusal on a vector
+   (cx-step ps e x)
+    (ptype ps e @ ty
+       (? (vecty? ty) (cx-no ps "++ or -- on a vector" ())
+          (bint? ty)                                  ; a _BitInt's step is += 1, wrapping at its width
+           (: post (<x = 'post)
+              d (? post (x 2) (<x = 'asn) (x 2 1 = '- ? -1 1) (x 1 = '- ? -1 1))
+              a (cx-asnop ps (d < 0 ? '- '+) e '(num 1))
+              (post ? ['cast ty ['bin (d < 0 ? '+ '-) a '(num 1)]] a))
+          x))
+   (cx-vbin ps op l r)
+    (: tl (ptype ps l) tr (ptype ps r) vl (vecty? tl) vr (vecty? tr)
+       vt (vl ? tl tr) et (cx-vel ps vt) k (cx-vk ps vt)
+       cmp (elem op '(lt le gt ge eq ne))
+       (? (vl && vr && tl != tr) (cx-no ps "an operation on vectors of two types" ())
+          (!(vl && vr) && !(parith? (vl ? tr tl))) (cx-no ps "a vector operation with a non-arithmetic operand" ())
+          (elem et '(half bf16 float double) && elem op '(% & | ^ shl shr)) (cx-no ps "a bitwise or % operation on a float vector" ())
+          (: sl (cx-vside ps l) sr (cx-vside ps r)
+             (el x v i) (v ? ['dot x (show i)] ['cast et x])     ; a scalar meets every element as one
+             items (map (i \ mkbin ps op (el <sl vl i) (el <sr vr i) @ b (cmp ? ['un 'neg b] b)) ^k)
+             rt (cmp ? (cx-vcmpty ps vt) vt)
+             (cx-vwrap (<>sl + <>sr) ['clit rt ['init items]] rt))))
+   (cx-un ps op e)
+    (ptype ps e @ ty
+       (? (bint? ty && elem op '(neg bnot)) ['cast ty ['un op e]]
+          !(vecty? ty) ['un op e]
+          (op = 'not) (cx-no ps "! on a vector" ())
+          (op = 'bnot && elem (cx-vel ps ty) '(half bf16 float double)) (cx-no ps "~ on a float vector" ())
+          (cx-vside ps e @ [x ds] (cx-vwrap ds ['clit ty ['init (map (i \ ['un op ['dot x (show i)]]) ^(cx-vk ps ty))]] ty))))
+   ; v[i]: the element at i, through the vector's address
+   (cx-sub ps a i)
+    (ptype ps a @ ty
+       (!(vecty? ty) ? ['deref ['bin '+ a i]]
+          (cx-vplace ps a @ [x ds] (: et (cx-vel ps ty) (cx-vwrap ds ['deref ['bin '+ ['cast ['ptr et] ['addr x]] i]] et)))))
+   ; a cast to or from a vector keeps the bytes: a vector of its size, or an integer of it
+   (cx-vcast ps cty e sty)
+    (? (cty = sty) e
+       (tsz ps cty != tsz ps sty) (cx-no ps "a cast between a vector and a type of another size" ())
+       !((vecty? cty || ity? cty) && (vecty? sty || ity? sty)) (cx-no ps "a cast between a vector and a non-integer type" ())
+       (cx-vplace ps e @ [x ds] (cx-vwrap ds ['deref ['cast ['ptr cty] ['addr x]]] cty)))
    (cx-elvis ps a b) (pelvis ps a b @ e (two? e ? e (cx-bad ps)))
    (cx-cast ps cty e)
     (ptype ps e @ sty
-       (? (cplxty? cty)
+       (? (vecty? cty || vecty? sty) (cx-vcast ps cty e sty)
+          (cplxty? cty)
            (? (cplxty? sty && <>sty = <>cty) e
               (cplxty? sty) ['clit cty ['init [['dot e "re"] ['dot e "im"]]]]
               ['clit cty ['init [e '(flo 0.0)]]])
@@ -34,22 +94,32 @@
    (cx-alty ps st) (cx-szn ps (tyask ps st) "alignof")
    (cx-alof ps e) (ptype ps e @ ty (ty ? (cx-szn ps (exal ps e ty) "alignof") (cx-bad ps)))
    (cx-addr ps e) (nulloff ps e @ n (charm? n ? ['num n] ['addr e]))
+   ; gcc's __real__ and __imag__: a complex's part, an lvalue; a real's own value, or its zero
+   (cx-part ps k e)
+    (ptype ps e @ ty
+       (? (cplxty? ty) ['dot e k]
+          (ity? ty || elem ty '(float double ldouble)) (k = "re" ? e ['comma e ['cast ty ['num 0]]])
+          (cx-no ps "__\(k = "re" ? "real" "imag")__ of a type with no parts" ())))
    (cx-pos ps e) (ptype ps e @ ty (ty && pprom (ptm ps) ty != ty ? ['cast (pprom (ptm ps) ty) e] e))
-   (cx-call ps e as) (bicall e (tuargs ps e as))
+   (cx-call ps e as) (pcall ps e as)
    (cx-id ps t)
     (: nm (tkv t)
        (? (elem nm '("__func__" "__FUNCTION__" "__PRETTY_FUNCTION__") && string? (ps 'fnname)) ['str (ps 'fnname)]
+          ; gcc's library builtins call their libc name, declared as gcc has it if nothing else has
+          (libfwd nm) (libfwd nm @ f (peep (ps 'sigs) f () ? 0 (pin (ps 'sigs) f (libsig ps f)), ['var f]))
           (: ev (peep (ps 'declaring) nm () ? () (peep (ps 'enums) nm ()))
-             (cint? ev ? (enumnum ps nm ev) ['var nm]))))
+             ; a name a block-scope extern hides a local of reads as the extern's alias
+             (cint? ev ? (enumnum ps nm ev) ['var (peep (ps 'xren) nm nm)]))))
    (cx-num ps t)
     (: k (tkk t) v (tkv t)
        (? (k = 'num && pchar ps = 'char && chq? t && 127 < v && v < 256) ['num (v - 256)]
           (pwch ps t) (pwch ps t)
           (elem k '(num unum ulnum ullnum llnum lnum)) (plit (ptm ps) t)
-          (k = 'flo) ['flo (cflo v)]
+          (elem k '(wbnum uwbnum)) (pwblit ps t)
+          (k = 'flo) ['flo (pflo ps v)]
           (k = 'flof) ['cast 'float ['flo (cflo32 v)]]
           (k = 'flol) (pin ps 'ldany 1, ['cast 'ldouble ['flq v]])
-          ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (cflo v)]]]]))
+          ['clit '(struct "__cplx_double") ['init ['(flo 0.0) ['flo (pflo ps v)]]]]))
    (cx-wstr ps t)
     (: ety (pwel ps (tkk t))
        (s16 l) (? (atom? l) ()
@@ -58,7 +128,7 @@
                   (<l . s16 >l))
        cps (utf8dec (tkv t) @ raw (ety = 'ushort ? (s16 raw) raw))
        (nums l) (atom? l ? [['num 0]] (['num <l] . nums >l))
-       ['clit ['arr ety (#cps + 1)] ['init (nums cps)]])
+       ['clit ['arr ety (#cps + 1)] ['init (nums cps)] 'lit])   ; static, as a string literal is
    ; -- the statements' --
    ; a block's frame, innermost first on ps 'cxfr: the scoped run it drains from, the depth to
    ; restore and its shadow list
@@ -117,7 +187,7 @@
 %}
 %token XEXPR XASN XCOND XBLOCK
 %token IF ELSE WHILE DO FOR SWITCH GOTO BREAK CONTINUE CASE DEFAULT RETURN ELLIP DECL STMT MARK
-%token ID NUM STR WSTR PRIM TYPEP STYPEP CLIT SIZEOF ALIGNOF ALIGNTY EXT ASNOP
+%token ID NUM STR WSTR PRIM TYPEP STYPEP CLIT SIZEOF ALIGNOF ALIGNTY EXT REAL IMAG ASNOP
 %token OROR ANDAND EQEQ NE LE GE SHL SHR ARROW INC DEC
 %param ps
 %nonassoc LOWELSE
@@ -196,24 +266,26 @@ un : post
    | ALIGNTY STYPEP { (cx-alty ps $2) }
    | ALIGNOF un { (cx-alof ps $2) }
    | EXT un { $2 }
+   | REAL un { (cx-part ps "re" $2) }
+   | IMAG un { (cx-part ps "im" $2) }
    | '*' un { ['deref $2] }
    | ANDAND ID { ['laddr (lname ps (tkv $2))] }
    | '&' un { (cx-addr ps $2) }
    | '+' un { (cx-pos ps $2) }
-   | '-' un { ['un 'neg $2] }
-   | '!' un { ['un 'not $2] }
-   | '~' un { ['un 'bnot $2] }
-   | INC un { (preop $2 1) }
-   | DEC un { (preop $2 -1) } ;
+   | '-' un { (cx-un ps 'neg $2) }
+   | '!' un { (cx-un ps 'not $2) }
+   | '~' un { (cx-un ps 'bnot $2) }
+   | INC un { (cx-step ps $2 (preop $2 1)) }
+   | DEC un { (cx-step ps $2 (preop $2 -1)) } ;
 post : prim
      | CLIT
      | post '(' ')' { (cx-call ps $1 ()) }
      | post '(' args ')' { (cx-call ps $1 (rev $3)) }
-     | post '[' expr ']' { ['deref ['bin '+ $1 $3]] }
+     | post '[' expr ']' { (cx-sub ps $1 $3) }
      | post '.' ID { ['dot $1 (tkv $3)] }
      | post ARROW ID { ['dot ['deref $1] (tkv $3)] }
-     | post INC { ['post $1 1] }
-     | post DEC { ['post $1 -1] } ;
+     | post INC { (cx-step ps $1 ['post $1 1]) }
+     | post DEC { (cx-step ps $1 ['post $1 -1]) } ;
 args : asn { [$1] } | args ',' asn { ($3 . $1) } ;
 prim : ID { (cx-id ps $1) }
      | NUM { (cx-num ps $1) }
@@ -227,7 +299,7 @@ prim : ID { (cx-id ps $1) }
    ; the mapper's word for a token, by a punctuator's text, a name, a keyword's symbol or a
    ; literal's kind: its kind * 64 + a class. classes: 0 an operator, 1 (, 2 [, 3 ), 4 ], 5 ++ --,
    ; 6 a comma, 7 ?, 8 :, 9 . ->, 10 {, 11 }, 12 ;, 13 a statement head, 14 goto, 15 sizeof
-   ; alignof, 16 a block's other, 17 pprim's, 18 __extension__, 19 a statement parse.l reads, 20
+   ; alignof, 16 a block's other, 17 pprim's, 18 __extension__ __real__ __imag__, 19 a statement parse.l reads, 20
    ; __label__, 21 a literal, 24 a type's or its qualifier's word, and to say 22 a cast's type,
    ; 23 sizeof's. 10 and up are a block's, but 15 17 18 21 24
    (cx-w p) (cx-k <>p * 64 + p 2)
@@ -240,7 +312,7 @@ prim : ID { (cx-id ps $1) }
                                                         ("!=" "NE") ("&&" "ANDAND") ("||" "OROR")) @ (_ n) n "ASNOP")) 0])
                  ["&" "*" "+" "-" "~" "!" "/" "%" "<" ">" "^" "|" "<<" ">>" "<=" ">=" "==" "!=" "&&" "||"
                   "+=" "-=" "*=" "/=" "%=" "&=" "|=" "^=" "<<=" ">>="] +
-             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum flo flof flol iflo) +
+             map (k \ [k "NUM" 21]) '(num unum lnum ulnum llnum ullnum wbnum uwbnum flo flof flol iflo) +
              '((str "STR" 21) (wstr "WSTR" 21) (str16 "WSTR" 21) (str32 "WSTR" 21)) +
              '((sizeof "SIZEOF" 15) (if "IF" 13) (else "ELSE" 16) (while "WHILE" 13) (do "DO" 16)
                (for "FOR" 13) (switch "SWITCH" 13) (goto "GOTO" 14) (break "BREAK" 16)
@@ -248,14 +320,16 @@ prim : ID { (cx-id ps $1) }
              ; pprim's names (the builtins over types, and those its bib? gate admits), alignof,
              ; __extension__, and a block's statements led by an attribute, an assertion or asm
              map (s \ [s "PRIM" 17])
-                 (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"] +
+                 (["_Generic" "__builtin_va_arg" "__builtin_va_start" "__builtin_va_end" "__builtin_va_copy"
+                   "__builtin_ms_va_start" "__builtin_ms_va_end" "__builtin_ms_va_copy" "__builtin_complex"
+                   "__builtin_convertvector" "__builtin_shufflevector"] +
                   filter bib? (libbin + ["__builtin_strcmp" "__builtin_offsetof" "__builtin_types_compatible_p"
                                          "__builtin_constant_p" "__builtin_object_size" "__builtin_dynamic_object_size"
                                          "__builtin_assume_aligned" "__builtin_extract_return_addr" "__builtin_parity"
                                          "__builtin_parityl" "__builtin_parityll" "__builtin_choose_expr"])) +
              ; _Alignof takes a type-name alone; gcc's __alignof__ (and __alignof) an expression too
              [["_Alignof" "ALIGNTY" 15] ["__alignof__" "ALIGNOF" 15] ["__alignof" "ALIGNOF" 15]
-              ["__extension__" "EXT" 18]
+              ["__extension__" "EXT" 18] ["__real__" "REAL" 18] ["__imag__" "IMAG" 18]
               ["__attribute__" "STMT" 19] ["_Static_assert" "STMT" 19] ["asm" "STMT" 19]
               ["__asm__" "STMT" 19] ["__asm" "STMT" 19] ["__label__" "DECL" 20]] +
              ; the words a type may begin with, past its qualifiers: the rest are typedef names
@@ -265,7 +339,7 @@ prim : ID { (cx-id ps $1) }
    cx-kid (cx-k "ID") cx-kprim (cx-k "PRIM") cx-ktyp (cx-k "TYPEP") cx-kstyp (cx-k "STYPEP")
    cx-kclit (cx-k "CLIT") cx-kdecl (cx-k "DECL") cx-kstmt (cx-k "STMT") cx-kmark (cx-k "MARK")
    cx-sels {'expr (cx-k "XEXPR") 'asn (cx-k "XASN") 'cond (cx-k "XCOND") 'blk (cx-k "XBLOCK")}
-   cx-run (cite 'lr 'run)
+   cx-run (cite 'kore 'yacc-steps)
    ; a rule of one symbol and no action leaves the values as they stand: 1, else 0
    cx-unit (: R (cx-tab 6 + 256 * cx-tab 7)
               (string (map (r \ (: o (12 + 2 * R + 2 * r)
@@ -301,7 +375,7 @@ prim : ID { (cx-id ps $1) }
               x (? id (? mem 0
                          (blk * ss * (nx = 0) * (c != 19) ? (cx-mt? ty l)) 20
                          (c = 17) 17
-                         (blk * ss * (c = 18)) -3
+                         (blk * ss * (c = 18) * (v = "__extension__")) -3
                          (blk = 0) 0
                          (c = 19) 19
                          (ss * (nx = 0) * (c = 20)) 20

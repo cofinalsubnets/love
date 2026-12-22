@@ -1,16 +1,28 @@
 /* os.c -- one binary on linux, freebsd, netbsd and dragonfly: the call door, its numbers and
  * errnos. wasm takes identity stubs */
 #include "impl.h"
+#include <sys/utsname.h>
 
-long __love_osv;         /* 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 5 dragonfly, -1 inle; 4 reserved */
+/* the kernel under us: 0 unprobed, 1 linux, 2 freebsd, 3 netbsd, 5 dragonfly, -1 inle's own, -2 a
+   process on inle, which speaks linux's calls; 4 reserved */
+long __love_osv;
+
+/* crt0's guess or the probe; a linux that names itself Inle is inle under a process */
+long __love_osfind(long guess) {
+  long v = guess ? guess : __love_osdetect();
+#ifndef LvOsNone
+  struct utsname u;
+  if (v == 1 && !__love_sys(NR_uname, (long) &u, 0, 0, 0, 0, 0) && !memcmp(u.sysname, "Inle", 5)) v = -2;
+#endif
+  return v; }
 
 long __love_call(long n, long a, long b, long c, long d, long e, long f) {
 #ifdef LvOsNone
   return -ENOSYS;                                     /* no kernel to ask */
 #endif
   long v = __love_osv;
-  if (!v) v = __love_osv = __love_osdetect();
-  if (v < 0) return __love_inle(n, a, b, c, d, e, f);   /* inle translates nothing, before the BSD read */
+  if (!v) v = __love_osv = __love_osfind(0);
+  if (v == -1) return __love_inle(n, a, b, c, d, e, f);   /* inle translates nothing, before the BSD read */
 #ifdef __i386__
   if (v >= 2 && __love_tbsdn(n)) {
     long r = __love_tbsd(n, a, b, c, d, e, f);
@@ -53,8 +65,8 @@ long __love_fb(long n, long a, long b, long c, long d, long e, long f) {
   return r; }
 #endif
 
-/* inle's door, for a link without the kernel: ENOSYS. natively through __love_inle__slot, which
-   a kernel image points at its own (love.h's love_door, spelled out: libc has no love.h) */
+/* inle's door, for a link without the kernel: ENOSYS. natively through __love_inle__slot, a
+   word of data the kernel image points at its own body (transpose.l), never written at run time */
 #if defined(__mooncc__) && !defined(__wasm__)
 long __love_inle__host(long n, long a, long b, long c, long d, long e, long f);
 long (*volatile __love_inle__slot)(long, long, long, long, long, long, long) = __love_inle__host;
@@ -285,6 +297,9 @@ static short const os_nr[][4] = {
   {NR_setgroups,     NR_fb_setgroups,    80,   80},
   {NR_setresuid,     NR_fb_setresuid,    -1,  311},   /* netbsd has none */
   {NR_setresgid,     NR_fb_setresgid,    -1,  312},
+  {NR_getgroups,     NR_fb_getgroups,    79,   79},
+  {NR_getresuid,     NR_fb_getresuid,    -1,  360},   /* netbsd's member answers from getuid */
+  {NR_getresgid,     NR_fb_getresgid,    -1,  361},
   {NR_getpgid,       NR_fb_getpgid,     207,  207},
   {NR_sigaltstack,   NR_fb_sigaltstack, 281,   53},   /* the member builds the OS shape */
   {NR_chroot,        NR_fb_chroot,       61,   61},

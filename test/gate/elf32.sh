@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/gate/elf32.sh -- holo's ELF32 executable writer (src/love/holo/elf.l elf32-at), judged by
+# test/gate/elf32.sh -- holo's ELF32 executable writer (src/holo/elf.l elf32-at), judged by
 # a real loader. Both thumb backends lay the same program; Linux maps the segment, enters at
 # e_entry in Thumb state, and the process must print its line and leave with 42.
 #
@@ -22,7 +22,7 @@ d=$ho/elf32
 mkdir -p "$d"
 
 for tgt in t16 t32; do
-  { cat src/love/holo/holo.l "src/love/holo/$tgt.l" src/love/holo/elf.l test/gate/elf32.l
+  { cat src/holo/holo.l "src/holo/$tgt.l" src/holo/elf.l test/gate/elf32.l
     echo "(elf32-write '$tgt \"$d/$tgt.elf\")"; } | "$ho/love" || fail "elf32-write $tgt"
   chmod +x "$d/$tgt.elf"
   out=$(qemu-arm "$d/$tgt.elf"); rc=$?

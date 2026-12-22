@@ -1,4 +1,4 @@
-; the pty nifs (src/love/posix.c). a master can EOF before its child is a zombie, so waitfor polls
+; the pty nifs (src/inle/posix.c). a master can EOF before its child is a zombie, so waitfor polls
 ; gather; exited is told by two?, never net: (0) nets to nothing. love0 can't run it twice, so no corpus
 ; run: cat test/00-init.l test/host/pty.l | out/love
 (borrow 'cli)
@@ -32,7 +32,7 @@
 
 (tether ["cat"] @ r
  (test !(settty >r 24 80)
-       ('ebadf = settty 5 24 80),
+       (pipe 0 @ pp (close <pp, close >pp, 'ebadf = settty <pp 24 80)),   ; a closed port
   still <r 9,
   slurp >r,
   waitfor <r))

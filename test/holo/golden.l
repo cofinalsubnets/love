@@ -12,7 +12,9 @@
       (want = got ? (bump pass)
        (bump fail,
         sayln $ "FAIL " + name + ": want " + show want + " got " + show got + "\n"))
-   (chk2 name want target prog) (chk-eq name want (holo-hex target prog))
+   ; and the glaze's lane, assemble-str, lays the same bytes as one string
+   (chk2 name want target prog) (chk-eq name want (holo-hex target prog),
+                                 chk-eq (name + ".str") (holo-str target prog) (assemble-str target prog 'bytes))
    (chk name want prog) (chk2 name want 'x64 prog)
 
    ;; -- the golden table: (name expected-hex IR-program) --
@@ -376,7 +378,7 @@
    _ (holo-bytes 'a64 '((ld r0 sp 20000000)))
    _ (chk-eq "a64.far.sp.refused" 1 (peep fscaught 0 0))
 
-   ;; -- the text front-end (src/love/holo/text.l) assembles byte-identically --
+   ;; -- the text front-end (src/holo/text.l) assembles byte-identically --
    _ (chk-eq "text.basic" (holo-hex 'x64 '((li r0 60) (ret)))
                           (holo-hex 'x64 (asm-text "li r0, 60\nret")))
    _ (chk-eq "text.full"
@@ -504,6 +506,12 @@
               "ld1r {v31.2d}, [x9], #8" "ld1r {v0.4s}, [x1]" "ld1r {v1.16b}, [x2], x3"
               "smov w0, v0.b[0]" "smov x1, v2.h[3]" "smov x3, v4.s[1]" "smov w5, v6.b[15]"
               "addv s0, v1.2s" "sminv h0, v1.16b" "ld1r {v0.4s}, [x1], #16" "smov w0, v1.s[0]"]))
+   ; one lane of one register, loaded or stored, written back by its size or a register, as llvm-mc
+   _ (chk-eq "gas.a64.lane"
+        ["4491000d" "201c404d" "44819f0d" "020cc90d" "20589f4d" "4584df4d" 'gas-a64-operand]
+        (map (l \ trap (x \ holo-hex 'a64 (gas-text 'a64 x)) l (\ a b a))
+             ["st1 {v4.s}[1], [x10]" "ld1 {v0.b}[15], [x1]" "st1 {v4.s}[0], [x10], #4" "ld1 {v2.b}[3], [x0], x9"
+              "st1 {v0.h}[7], [x1], #2" "ld1 {v5.d}[1], [x2], #8" "st1 {v4.s}[0], [x10], #8"]))
    _ (chk-eq "gas.a64.sys"
         '((msri daifset 15) (tlbi vmalle1is zr) (dsb ish) (lea r9 sp 0) (msri spsel 1) (lea sp r9 0)
           (mrs r9 cpacr_el1) (or r9 r9 3145728) (msr cpacr_el1 r9) (isb) (brk 0) (udf 0) (dbrk 61440) (hvc 0)
@@ -649,24 +657,24 @@
    _ (chk-eq "gas.reloc" '(".data" ".pushsection .r, \"a\"" "\t.long s + 0x13f8 - ." "\t.quad t" ".word 0" ".reloc 8, R_AARCH64_PREL32, s" ".popsection")
         (gf-expand 'a64 (gf-lines 'a64 ".data\n.pushsection .r, \"a\"\n.word 0\n.reloc 0, R_AARCH64_PREL32, s + 0x13f8\n.quad 0\n.reloc 4, R_AARCH64_ABS64, t\n.word 0\n.reloc 8, R_AARCH64_PREL32, s\n.popsection")))
    ;; an instruction over a label difference lays once layout holds (hyp-entry's `b sym + (1b - 0b + 8)`)
-   _ (chk-eq "gas.insx" "(((\".text\" 1 6 ((label v) (nop) (label l0.1) (align 16) (label l1.1) (nop) (nop) (afix b26 335544320 v 20) (afix b26 335544320 foo 12) (align 16) (label l1.2) (nop) (afix b26 335544320 l2.1 28) (label l2.1)))) () () ())"
+   _ (chk-eq "gas.insx" "(((\".text\" 1 6 ((label v) (label $x.0) (nop) (label l0.1) (align 16) (label l1.1) (nop) (nop) (afix b26 335544320 v 20) (afix b26 335544320 foo 12) (align 16) (label l1.2) (nop) (afix b26 335544320 l2.1 28) (label l2.1)))) () () ())"
         (show (gas-top 'a64 "v:\tnop\n0:\n\t.align 4\n1:\tnop\n\tnop\n\tb v + (1b - 0b + 8)\n\tb foo + (1b - 0b)\n\t.align 4\n1:\tnop\n\tb 2f + (1b - 0b)\n2:\n")))
    ;; b, bl and b.cond carry a symbol's addend
    _ (chk-eq "gas.a64.bsymk" ["1f2003d501000014fdffff97c1ffff54" "((afix b26 335544320 v 24) (afix b26 2483027968 v -4) (afix b19 1409286145 v 8))"]
         [(holo-hex 'a64 (gas-text 'a64 "x:\nnop\nb x + 8\nbl x - 4\nb.ne x + 4")) (show (gas-text 'a64 "b v + 24\nbl v - 4\nb.ne v + 8"))])
    ;; a .set over labels, read before or after it (efi-header's .Lsection_count, .Lpe_header_offset)
-   _ (chk-eq "gas.setx" ["(((\".text\" 1 6 ((label h) (raw (2 0)) (raw (12 0)) (raw (1 0 0 0)) (nop) (label .Lt) (raw (1 0 0 0 0 0 0 0)) (raw (2 0 0 0 0 0 0 0)) (label .Lset0) (raw (0 0 0 0))))) () () ())"
-                          "(((\".text\" 1 6 ((label .L_head) (nop) (raw (24 0 0 0)) (raw ((fix 4 abs32 .Lfwd 0))) (raw ((fix 4 abs32 ext 0))) (raw (9 0 0 0 0 0 0 0)) (label .Lset0) (label .Lfwd) (nop)))) () () ())"]
+   _ (chk-eq "gas.setx" ["(((\".text\" 1 6 ((label h) (label $d.0) (raw (2 0)) (raw (12 0)) (raw (1 0 0 0)) (label $x.1) (nop) (label .Lt) (label $d.2) (raw (1 0 0 0 0 0 0 0)) (raw (2 0 0 0 0 0 0 0)) (label .Lset0) (raw (0 0 0 0))))) () () ())"
+                          "(((\".text\" 1 6 ((label .L_head) (label $x.0) (nop) (label $d.1) (raw (24 0 0 0)) (raw ((fix 4 abs32 .Lfwd 0))) (raw ((fix 4 abs32 ext 0))) (raw (9 0 0 0 0 0 0 0)) (label .Lset0) (label .Lfwd) (label $x.2) (nop)))) () () ())"]
         [(show (gas-top 'a64 "h:\n\t.short .Lc\n\t.short .Lt - h\n\t.long (.Lt - .) / 8\n\tnop\n.Lt:\n\t.quad 1\n\t.quad 2\n\t.set .Lc, (. - .Lt) / 8\n\t.long 0\n"))
          (show (gas-top 'a64 ".L_head:\n\tnop\n\t.long .Lpo\n\t.long .Lfwd\n\t.long ext\n\t.quad 9\n\t.set .Lpo, . - .L_head\n.Lfwd:\n\tnop\n"))])
    ;; ..and in a wide move, a section's name its start (entry's tramp_alias)
-   _ (chk-eq "gas.setx.movw" "(\".text\" 1 6 ((nop) (label .Lset0) (raw (29 0 192 146)) (raw (253 231 191 242)) (raw (157 255 139 242))))"
+   _ (chk-eq "gas.setx.movw" "(\".text\" 1 6 ((label $x.0) (nop) (label .Lset0) (raw (29 0 192 146)) (raw (253 231 191 242)) (raw (157 255 139 242))))"
         (show (<(<(gas-top 'a64 "\t.text\n\tnop\n\t.set .La, (0xffffffffff3f3000) + te - .tt\n\tmovz x29, :abs_g2_s:.La\n\tmovk x29, :abs_g1_nc:.La\n\tmovk x29, :abs_g0_nc:.La\n\t.pushsection .tt, \"ax\"\n\tnop\n\t.align 12\n\tnop\n\t.space 0x1ff8\nte:\tnop\n\t.popsection\n")))))
    ;; a data operand's product with a constant
    _ (chk-eq "gas.val.term" '((() "s" 6144) (() "s" 5) (1 "s" 4))
         (map (e \ gf-val e (\ n d 'x)) ["s + ((4 - 1) * 0x800)" "s + 2 * 3 - 1" "(s + 1) * 1 - . + 6 / 2"]))
    ;; an .org reads back while the pads before it still grow (hyp-entry's vectors)
-   _ (chk-eq "gas.org.settle" "(((\".text\" 1 6 ((label l0.1) (align 16) (nop) (align 16) (nop) (label .Lorg0) (raw (0 0 0 0 0 0 0 0 0 0 0 0)) (label l0.2) (align 16) (nop) (nop) (nop) (align 16) (nop) (nop) (nop) (label .Lorg1) (raw (0 0 0 0))))) () () ())"
+   _ (chk-eq "gas.org.settle" "(((\".text\" 1 6 ((label l0.1) (label $x.0) (align 16) (nop) (align 16) (nop) (label .Lorg0) (raw (0 0 0 0 0 0 0 0 0 0 0 0)) (label l0.2) (align 16) (nop) (nop) (nop) (align 16) (nop) (nop) (nop) (label .Lorg1) (raw (0 0 0 0))))) () () ())"
         (show (gas-top 'a64 "0:\n\t.align 4\n\tnop\n\t.align 4\n\tnop\n\t.org 0b + 32\n0:\n\t.align 4\n\tnop\n\tnop\n\tnop\n\t.align 4\n\tnop\n\tnop\n\tnop\n\t.org 0b + 32\n")))
    _ (chk-eq "gas.lbl.named" '(".Ls1:" "\tnop" "\tnop" ".Le1:" "\tmov x0, #2")
         (gf-expand 'a64 (gf-lines 'a64 ".Ls1:\n\tnop\n\tnop\n.Le1:\n.if (.Le1 - .Ls1) > 4\n\tmov x0, #2\n.else\n\tmov x0, #1\n.endif")))
@@ -696,7 +704,7 @@
    _ (chk-eq "gas.req.arr" '("add v28.4s, v1.4s, v2.4s" "mov v28.d[0], v1.d[1]")
         (gf-expand 'a64 (gf-lines 'a64 "t0_a .req v28\nadd t0_a.4s, v1.4s, v2.4s\nmov t0_a.d[0], v1.d[1]")))
    ;; .fill repeat, size, value as llvm-mc lays it
-   _ (chk-eq "gas.fill" "(((\".text\" 1 6 ((raw (255 255 255)) (raw (52 18 52 18)) (raw (0)) (raw (7 0 0 0 0 0 0 0))))) () () ())"
+   _ (chk-eq "gas.fill" "(((\".text\" 1 6 ((label $d.0) (raw (255 255 255)) (raw (52 18 52 18)) (raw (0)) (raw (7 0 0 0 0 0 0 0))))) () () ())"
         (show (gas-top 'a64 "\t.fill 3, 1, 0xff\n\t.fill 2, 2, 0x1234\n\t.fill 1\n\t.fill 1, 8, 7\n")))
    ;; a .macro default with spaces in it stays whole (the vdso's emit_aarch64_feature_1_and)
    _ (chk-eq "gas.macro.dflt" '("\t.word (((1 << 0) | (1 << 1)))" "\t.word 5")
@@ -710,14 +718,13 @@
               "b .+2" "cbz x0, .+1048576"]))
    ;; `name .req reg` (the kernel's wx\n per register, from an .irp) and .unreq
    _ (chk-eq "gas.a64.req"
-        '(((".text" 1 6 ((raw (225 3 0 42)) (add r3 r3 1)))) () () ())
-        (gas-top 'a64 "\t.irp n,0,1\nwx\\n .req w\\n\n\t.endr\ntmp .req x3\n\tmov wx1, wx0\n\tadd tmp, tmp, #1\n\t.unreq tmp\n"))
+        "(((\".text\" 1 6 ((label $x.0) (raw (225 3 0 42)) (add r3 r3 1)))) () () ())"
+        (show (gas-top 'a64 "\t.irp n,0,1\nwx\\n .req w\\n\n\t.endr\ntmp .req x3\n\tmov wx1, wx0\n\tadd tmp, tmp, #1\n\t.unreq tmp\n")))
    ;; backward local labels measured at expansion (`nops (662b-661b) / 4`) and an .if over the
    ;; same distance; a directive between them, or a forward label, refuses
    _ (chk-eq "gas.a64.lbldist"
-        '(((".text" 1 6 ((label l661.1) (raw (32 0 128 210)) (add r0 r0 2) (ld r1 r0 0) (label l662.1)
-                          (nop) (nop) (nop) (raw (130 1 128 210))))) () () ())
-        (gas-top 'a64 "661:\tmov x0, #1\n\tadd x0, x0, #2\n\tldr x1, [x0]\n662:\n\t.rept (662b-661b) / 4\n\tnop\n\t.endr\n\t.if (662b - 661b) == 12\n\tmov x2, #12\n\t.endif\n"))
+        "(((\".text\" 1 6 ((label l661.1) (label $x.0) (raw (32 0 128 210)) (add r0 r0 2) (ld r1 r0 0) (label l662.1) (nop) (nop) (nop) (raw (130 1 128 210))))) () () ())"
+        (show (gas-top 'a64 "661:\tmov x0, #1\n\tadd x0, x0, #2\n\tldr x1, [x0]\n662:\n\t.rept (662b-661b) / 4\n\tnop\n\t.endr\n\t.if (662b - 661b) == 12\n\tmov x2, #12\n\t.endif\n")))
    _ (chk-eq "gas.ifb" '("nop" "b x" "")
         (gf-expand 'a64 (gf-lines 'a64 ".macro m f\n.ifb \\f\nnop\n.endif\n.ifnb \\f\nb \\f\n.endif\n.endm\nm\nm x\n")))
    ;; labels then a macro call on one line: the labels, then the call's lines
@@ -726,7 +733,7 @@
    ;; ..and labels then an .irp (the kernel's `1: msr_s`)
    _ (chk-eq "gas.irp.lbl" '("1:" "mov x0, #0" "mov x1, #0")
         (gf-expand 'a64 (gf-lines 'a64 "1:\t.irp n,0,1\nmov x\\n, #0\n.endr")))
-   _ (chk-eq "gas.macro.at" "(((\".text\" 1 6 ((jmp .Lx0) (label .Lx0) (jmp .Lx1) (label .Lx1)))) () () ())"
+   _ (chk-eq "gas.macro.at" "(((\".text\" 1 6 ((label $x.0) (jmp .Lx0) (label .Lx0) (jmp .Lx1) (label .Lx1)))) () () ())"
         (show (gas-top 'a64 "\t.macro m\n\tb .Lx\\@\n.Lx\\@:\n\t.endm\n\tm\n\tm\n")))
    _ (chk-eq "gas.a64.lbldist.refuse" '(gas-immediate gas-immediate)
         (map (x \ trap (gas-top 'a64) x (\ a b a))
@@ -828,9 +835,17 @@
              ["movi v0.1d, #0" "ushr v15.8b, v1.8b, #58" "mov xzr, v6.s[12]" "not v17.1d, v21.1d" "uzp2 v15.1d, v6.1d, v0.1d" "ext v26.8h, v24.8h, v7.8h, #11" "ins v19.b[0], wsp" "sshr v13.16b, v28.16b, #32" "dup v24.8b, v4.s[2]" "umov xzr, v4.d[4]" "shl v11.8h, v18.8h, #46" "cnt v8.4h, v28.4h" "rev64 v19.2d, v5.2d" "bic v7.2d, v31.2d, v31.2d" "orn v19.2s, v9.2s, v12.2s" "sli v28.4h, v6.4h, #46" "ext v1.8b, v2.8b, v3.8b, #8" "ld1 { v30.8b - v30.8b }, [x0]"]))
    ;; `ldr rt, =expr`: a constant one movz holds is that movz, else a pool word per width and
    ;; expression, laid at .ltorg or section end; a .set read before it is made reads its first value
-   _ (chk-eq "gas.a64.litpool" "((((\".text\" 1 6 ((raw (128 70 130 210)) (afix ld19 1476395009 .Llit0 0) (afix ld19 1476395010 .Llit1 0) (afix ld19 1476395011 .Llit1 0) (afix ld19 402653188 .Llit2 0) (nop) (dalign 8) (label .Llit0) (raw (69 35 1 0 0 0 0 0)) (dalign 8) (label .Llit1) (raw ((fix 8 abs64 foo 0))) (dalign 4) (label .Llit2) (raw ((fix 4 abs32 foo 4))) (afix ld19 1476395013 l1.1 0) (label l1.1) (raw ((fix 4 abs32 bar 0))))) (\".x\" 1 6 ((afix ld19 1476395014 .Llit3 0) (dalign 8) (label .Llit3) (raw (255 255 255 255 255 255 255 255))))) () () ()) (((\".text\" 1 6 ((raw (2 0 0 0)) (raw (3 0 0 0))))) () () ()))"
+   _ (chk-eq "gas.a64.litpool" "((((\".text\" 1 6 ((label $x.0) (raw (128 70 130 210)) (afix ld19 1476395009 .Llit0 0) (afix ld19 1476395010 .Llit1 0) (afix ld19 1476395011 .Llit1 0) (afix ld19 402653188 .Llit2 0) (nop) (dalign 8) (label $d.1) (label .Llit0) (raw (69 35 1 0 0 0 0 0)) (dalign 8) (label .Llit1) (raw ((fix 8 abs64 foo 0))) (dalign 4) (label .Llit2) (raw ((fix 4 abs32 foo 4))) (label $x.2) (afix ld19 1476395013 l1.1 0) (label l1.1) (label $d.3) (raw ((fix 4 abs32 bar 0))))) (\".x\" 1 6 ((label $x.4) (afix ld19 1476395014 .Llit3 0) (dalign 8) (label $d.5) (label .Llit3) (raw (255 255 255 255 255 255 255 255))))) () () ()) (((\".text\" 1 6 ((label $d.0) (raw (2 0 0 0)) (raw (3 0 0 0))))) () () ()))"
         (show [(gas-top 'a64 " ldr x0, =0x1234\n ldr x1, =0x12345\n ldr x2, =foo\n ldr x3, =foo\n ldr w4, =foo + 4\n nop\n .ltorg\n ldr x5, 1f\n1: .long bar\n.section .x, \"ax\"\n ldr x6, =-1\n")
                (gas-top 'a64 ".long .La\n.set .La, 2\n.set .La, 3\n.long .La\n")]))
+   ;; gcc's bare extend amount and upper-case prefetch; its section anchor, `.set .LANCHOR1,. + k`,
+   ;; read before it; mapping symbols where gas lays them, one at a section's end gone
+   _ (chk-eq "gas.a64.gcc" ["20d860f8802080f9"
+                            "(((\".text\" 1 6 ((label $x.0) (afix adrp21 2415919105 .Lset0 4160) (afix lo12s4 3107979298 .Lset0 4160) (afix addlo12 2432696353 .Lset0 4352))) (\".data\" 1 3 ((label $d.1) (raw (\"\\0\\0\\0\\0\\0\\0\\0\\0\")) (label .Lset0) (raw (\"\\0\\0\\0\\0\\0\\0\\0\\0\"))))) () () ())"
+                            "(((\".text\" 1 6 ((label f) (label $x.0) (ret) (label $d.1) (raw (1 0 0 0)) (align 8))) (\".rodata\" 1 2 ((raw (1 0 0 0)) (label $d.3) (align 8) (raw (2 0 0 0 0 0 0 0)))) (\".data\" 1 3 ((label $d.4) (raw (\"\\0\\0\\0\\0\")) (align 16) (raw (1)))) (\".x\" 1 2 ((raw (1 0 0 0))))) () () ())"]
+        [(holo-hex 'a64 (gas-text 'a64 "ldr x0, [x1, w0, sxtw 3]\nprfm PLDL1KEEP, [x4, 64]"))
+         (show (gas-top 'a64 "\tadrp x1, .LA-192\n\tldr w2, [x1, #:lo12:.LA-192]\n\tadd x1, x1, :lo12:.LA\n\t.data\n\t.zero 8\n\t.set .LA,. + 4352\n\t.zero 8\n"))
+         (show (gas-top 'a64 "\t.text\nf:\tret\n\t.word 1\n\t.align 3\n\t.section .rodata\n\t.long 1\n\t.align 3\n\t.quad 2\n\t.data\n\t.zero 4\n\t.align 4\n\t.byte 1\n\t.section .x,\"a\"\n\t.long 1\n"))])
    ;; a64's `//` starts a comment outside a string only
    _ (chk-eq "gas.a64.cutquote" '(".ascii \"a//b\" " ".ascii \"q\\\"//\" " "nop ")
         (gf-lines 'a64 ".ascii \"a//b\" // c\n.ascii \"q\\\"//\" //x\nnop // d"))
@@ -864,12 +879,12 @@
          (trap (x \ gas-text 'a64 x) "mov r0, r1" (\ a b a))])
    ;; a note section is sht_note; an alias of an alias follows the chain whichever was set first,
    ;; a cycle refuses; .weak and .globl export and answer their names once
-   _ (chk-eq "gas.note.weak" """((((".note.L" 7 2 ((raw (1 0 0 0))))) () () ()) (((".text" 1 6 ((label f) (label h) (label g) (label w) (ret) (raw ((fix 8 abs64 u 0)))))) ("f" "g" "w") () ("w" "u" "f")) gas-alias)"""
+   _ (chk-eq "gas.note.weak" """((((".note.L" 7 2 ((raw (1 0 0 0))))) () () ()) (((".text" 1 6 ((label f) (label h) (label g) (label w) (label $x.0) (ret) (label $d.1) (raw ((fix 8 abs64 u 0)))))) ("f" "g" "w") () ("w" "u" "f")) gas-alias)"""
         (show [(gas-top 'a64 ".pushsection .note.L, \"a\", @note\n.long 1\n.popsection\n")
                (gas-top 'a64 ".globl f\nf: ret\n.globl g\n.set g, h\n.weak w\n.set w, g\n.set h, f\n.weak u\n.quad u\n.weak f\n")
                (trap (x \ gas-top 'a64 x) ".set a, b\n.set b, a\n.globl a\n" (\ a b a))]))
    ;; a binary literal 0b/0B; a bare 0b is still the label behind, and a glued digit or letter refuses
-   _ (chk-eq "gas.a64.binlit" "((((\".text\" 1 6 ((raw (1 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 11 0 0 0 0 0 0 0)) (raw (160 0 128 210)) (raw (255)) (raw (18 0 0 0 0 0 0 0))))) () () ()) \"1f2003d5ffffff1701000014\" (gas-data gas-data gas-data gas-data gas-immediate))"
+   _ (chk-eq "gas.a64.binlit" "((((\".text\" 1 6 ((label $d.0) (raw (1 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 11 0 0 0 0 0 0 0)) (label $x.1) (raw (160 0 128 210)) (label $d.2) (raw (255)) (raw (18 0 0 0 0 0 0 0))))) () () ()) \"1f2003d5ffffff1701000014\" (gas-data gas-data gas-data gas-data gas-immediate))"
         (show [(gas-top 'a64 ".quad 0b01, 0B11, 0b1011\nmov x0, #0b101\n.byte 0b11111111\n.quad (0b1 << 4) | 0b10\n")
                (holo-hex 'a64 (gas-text 'a64 "0:\n nop\n b 0b\n b 0f\n0:\n"))
                (map (l \ trap (gas-top 'a64) l (\ a b a)) [".quad 0b2\n" ".quad 0b1x\n" ".quad 0b_1\n" ".quad 0b1_0\n" "mov x0, #0b12\n"])]))
@@ -877,7 +892,7 @@
    _ (chk-eq "gas.macro.quote" '("nop" "dmb sy" ".ascii \"x y\"" "mov x0, x1" "mov x0, x1" "mov x2, x3" "nop" "")
         (gf-expand 'a64 (gf-lines 'a64 ".macro alt insn1, insn2, cap, enable = 1\n\\insn1\n\\insn2\n.endm\nalt nop, \"dmb sy\", 90\n.macro s a\n.ascii \"\\a\"\n.endm\ns \"x y\"\n.macro t a, b\nmov \\a, \\b\n.endm\nt \"x0\", \"x1\"\nt x0 \"x1\"\nt a=\"x2\", b=x3\n.macro w a\n.ifc \\a,dmb sy\nnop\n.endif\n.endm\nw \"dmb sy\"\n")))
    ;; .org to a label past instructions: zeros up to it; one behind refuses
-   _ (chk-eq "gas.a64.org" "((((\".text\" 1 6 ((label a) (nop) (jmp a) (mov r0 r1) (label .Lorg0) (raw (0 0 0 0)) (nop)))) () () ()) (((\".text\" 1 6 ((label .Ls0) (nop) (jmp .Ls0) (label .Lorg0) (raw (0 0 0 0 0 0 0 0)) (label .Ls1) (nop) (jmp .Ls1) (label .Lorg1) (raw (0 0 0 0 0 0 0 0))))) () () ()) gas-org-back)"
+   _ (chk-eq "gas.a64.org" "((((\".text\" 1 6 ((label a) (label $x.0) (nop) (jmp a) (mov r0 r1) (label .Lorg0) (raw (0 0 0 0)) (nop)))) () () ()) (((\".text\" 1 6 ((label .Ls0) (label $x.0) (nop) (jmp .Ls0) (label .Lorg0) (raw (0 0 0 0 0 0 0 0)) (label .Ls1) (nop) (jmp .Ls1) (label .Lorg1) (raw (0 0 0 0 0 0 0 0))))) () () ()) gas-org-back)"
         (show (map (x \ trap (gas-top 'a64) x (\ a b a))
                    ["a: nop\n b a\n mov x0, x1\n .org a + 16\n nop\n"
                     ".macro v\n.Ls\\@: nop\n b .Ls\\@\n .org .Ls\\@ + 16\n.endm\n v\n v\n"
@@ -930,12 +945,12 @@
         [(gas-reg 'a64 'r0 8 0) (gas-reg 'a64 'r9 4 0) (gas-reg 'a64 'r9 4 120) (gas-reg 'a64 'sp 8 0)
          (gas-reg 'rv64 'r0 8 0) (gas-reg 'rv64 'r8 8 0) (gas-reg 't32 'r3 4 0)
          (gas-imm 'a64 3 0) (gas-imm 't32 3 0) (gas-mem 'a64 'r1) (gas-mem 'rv64 'r1)])
-   _ (chk-eq "gas.regname" '(r0 r14 r2 sp () r9 r0 r7 () r5)
+   _ (chk-eq "gas.regname" '(r0 r14 r2 sp () r9 r0 r7 t6 r5)
         [(gas-regname 'x64 "rax") (gas-regname 'x64 "r15") (gas-regname 'x64 "edx") (gas-regname 'x64 "rsp")
          (gas-regname 'x64 "nope") (gas-regname 'a64 "x9") (gas-regname 'a64 "x0") (gas-regname 'rv64 "a7")
          (gas-regname 'rv64 "t6") (gas-regname 't32 "r5")])
 
-   ;; -- the ELF linker (src/love/holo/elf.l): a well-formed static executable --
+   ;; -- the ELF linker (src/holo/elf.l): a well-formed static executable --
    elfprog '((li r0 60) (li r6 0) (sys))
    elfres  (elf64 'x64 (a \ elfprog) '(65 66 67))
    elfimg  (peep elfres 'bytes 0)
@@ -1603,7 +1618,7 @@
       ("rv.addi"     "13854506"          ((add r0 r1 100)))            ; addi a0, a1, 100
       ("rv.subi"     "1385c5f9"          ((sub r0 r1 100)))            ; addi a0, a1, -100 (sub flips)
       ("rv.andi"     "1d89"              ((and r0 r0 7)))              ; andi a0, a0, 7
-      ("rv.addi.big" "b70f0100912f3385f501"     ((add r0 r1 65540)))   ; lui t6,16 ; addiw t6,t6,4 ; add a0,a1,t6
+      ("rv.addi.big" "c16f912f3385f501"         ((add r0 r1 65540)))   ; c.lui t6,16 ; c.addiw t6,4 ; add a0,a1,t6
       ("rv.neg"      "3305a040"          ((neg r0)))                   ; neg a0 (sub a0, x0, a0)
       ("rv.not"      "93c6f6ff"          ((not r3)))                   ; not a3 (xori -1)
       ;; shifts and rotates (no rotate in the base ISA: srli/slli/or through x31)
@@ -1616,7 +1631,7 @@
       ("rv.ld"       "03358800"          ((ld r0 r6 8)))               ; ld a0, 8(a6)
       ("rv.st"       "88e5"              ((st r1 8 r0)))               ; sd a0, 8(a1)
       ("rv.ld.neg"   "03b545ed"          ((ld r0 r1 -300)))            ; ld a0, -300(a1)
-      ("rv.ld.far"   "b7ef0100ae9f03b50f24"     ((ld r0 r1 123456)))   ; lui t6,30 ; add t6,t6,a1 ; ld a0,576(t6)
+      ("rv.ld.far"   "f96fae9f03b50f24"         ((ld r0 r1 123456)))   ; c.lui t6,30 ; c.add t6,a1 ; ld a0,576(t6)
       ("rv.ld1"      "030587ff"          ((ld1 r0 r4 -8)))             ; lb a0, -8(a4) (sign-extends)
       ("rv.ld2"      "83160101"          ((ld2 r3 sp 16)))             ; lh a3, 16(sp)
       ("rv.ld4"      "8328c7f9"          ((ld4 r7 r4 -100)))           ; lw a7, -100(a4)
@@ -1674,14 +1689,14 @@
       ("rv.jmp"      "6f00800013000000"  ((jmp l) (nop) (label l)))              ; j l ; nop
       ("rv.call"     "97000000e780c00013000000" ((call l) (nop) (label l)))      ; auipc ra,0 ; jalr 12(ra) ; nop
       ("rv.jmpr"     "8287"              ((jmpr r5)))                  ; jr a5
-      ("rv.callr"    "e7800600"          ((callr r3)))                 ; jalr a3
+      ("rv.callr"    "8296"              ((callr r3)))                 ; c.jalr a3
       ("rv.grpfn"    "411106e097000000e7800001369582604101828036858280"
                       ((push lr) (call sib) (add r0 r0 r3) (pop lr) (ret) (label sib) (mov r0 r3) (ret)))
       ("rv.la"       "1705000013050501970800009388880041424300"
                       ((la r0 x) (la r7 x) (label x) (raw (65 66 67 0))))        ; auipc+addi pairs: x at +16, +8
       ("rv.ret"      "8280"              ((ret)))                      ; ret (jalr x0, 0(ra))
       ("rv.sys"      "73000000"          ((sys)))                      ; ecall
-      ("rv.trap"     "73001000"          ((trap)))                     ; ebreak
+      ("rv.trap"     "0290"              ((trap)))                     ; c.ebreak
       ;; the system lane: Zicsr, the fences, the privileged returns. every CSR access is one I-form,
       ;; the pseudos writing x0 into the slot they do not name, so all print back as csrrs/csrrw/csrrc
       ("rv.csrr"     "73250030"          ((csrr r0 mstatus)))          ; csrr a0, mstatus
@@ -2024,6 +2039,30 @@
                   (0 "002000200110012001200820090b"))
                 (map (f \ [<f (hexs (map (f 1) ^#(f 1)))]) (wm 'funcs)),
          chk-eq "w.sig.face" '(("g" func 4) ("old" func 3)) (take 2 (wm 'exports))))
+
+   ;; -- a backend's memo, read by the string lane: the same bytes with one pinned, again from it;
+   ;; flat forms kept, a jump to a mint's label not; a full one starts over --
+   _ (: be (backends 'x64)  m (mint 0)
+        (sb p) (assemble-str 'x64 p 'bytes)
+        p '((label top) (ld r0 r1 16) (st r1 -24 r0) (ld r0 r1 16) (cmp r0 0) (br ne top) (jmp top) (ret))
+        q [['label m] '(add r1 r1 8) ['jmp m] '(ret)]
+        bp (holo-str 'x64 p)  bq (holo-str 'x64 q)
+        _ (pin be 'memo {'m {} 'n 0})
+        mp (sb p)  mp2 (sb p)  mq (sb q)  n ((be 'memo) 'n)
+        _ (pin be 'memo {'m {} 'n 65536})
+        _ (sb p)  nc ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.same" [bp bp bq] [mp mp2 mq],
+         chk-eq "memo.flat" 7 n,
+         chk-eq "memo.cap" 6 nc))
+   ;; ..and none kept where a form lays from the one before it: rv64's br from its cmp
+   _ (: be (backends 'rv64)
+        p '((label top) (cmp r0 r1) (br eq top) (cmp r2 r3) (br eq top) (cmp r0 r1) (br eq top) (ret))
+        want (holo-str 'rv64 p)
+        _ (pin be 'memo {'m {} 'n 0})
+        got (assemble-str 'rv64 p 'bytes)  n ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.lowstate" [want 0] [got n]))
 
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)

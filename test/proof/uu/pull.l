@@ -1,11 +1,11 @@
 ; test/proof/uu/pull.l -- the patch model's conflictor, tree lift and rule tail as uu proof terms. a slot
-; holds a value or a clash of its base and a canonical rival set (test/uupatch.l's cins), and pull
+; holds a value or a clash of its base and a canonical rival set (test/proof/uu/patch.l's cins), and pull
 ; merges a patch into a tree of slots; rivals merge in either order, a pull is idempotent, a clash
 ; records the base and both rivals, a resolution undoes a pull, and a frontier is stable under an
 ; adjacent swap. every sequence splits at a window; a tree patch's hunk has a path, and tcommute,
 ; commuted back, is the identity.
 ; the rule tail: diverging-seat rewrites commute, and one seat with two rules earns a critical pair.
-; loads after test/uupatch.l, whose hunks, hcommute, cins, lcode, mtch, gput and their laws it uses
+; loads after test/proof/uu/patch.l, whose hunks, hcommute, cins, lcode, mtch, gput and their laws it uses
 
 ; --- the conflictor: a slot holds a value or a clash of the base and its rival set ---
 (test

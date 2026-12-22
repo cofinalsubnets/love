@@ -885,7 +885,7 @@
    !(uidroid-of "u0_zzz") !(uidroid-of "zzz") !(uidroid-of "ux_a1"))
 
 ; --- lex: the DFA against the one regex engine's longest match, rule by rule, over a seeded
-; draw of texts (the earliest rule takes a tie); two-byte tables past 255 rules; dfa.c's
+; draw of texts (the earliest rule takes a tie); two-byte tables past 255 rules; lex-match's
 ; refusals; the spec's errors by name ---
 (: lexw-spec """
       D  [0-9]
@@ -899,7 +899,7 @@
       \n                               nl
       [^a-c0-9]                        other
       """
-   lexw-rc (cite 'posix 'regcomp) lexw-rx (cite 'posix 'regexec) lexw-run (cite 'dfa 'run)
+   lexw-rc (cite 'posix 'regcomp) lexw-rx (cite 'posix 'regexec) lexw-run (cite 'kore 'lex-match)
    lexw-r (lex-scan lexw-spec)
    lexw-t <lexw-r
    lexw-sp (lex-spec lexw-spec)
@@ -935,7 +935,7 @@
       (lex-next lexw-wide "k" 0 = ())
       ; an end past 64 KB: on 32-bit, end * 65536 + rule outgrows a charm and a word
       (lex-next lexw-t ("/*" + lexw-pad + "*/") 0 = [5 70004]) (lex-next lexw-t (lexw-pad + "<<=") 70000 = [3 70003])
-      ; dfa.c answers 0 for anything it cannot walk
+      ; lex-match answers 0 for anything it cannot walk
       (lexw-run "x" "abc" 0 = 0) (lexw-run lexw-t "ab" 2 = 0) (lexw-run lexw-t "ab" 3 = 0)
       (lexw-run lexw-t "ab" -1 = 0) (lexw-run lexw-t 7 0 = 0) (lexw-run (lexw-t + "x") "ab" 0 = 0)
       (lex-scan "x  y\n" = "no %% before the rules")
@@ -955,7 +955,7 @@
 ; in tokens with the fewest parens precedence allows, parsed back whole; DeRemer and Pennello on
 ; a grammar SLR cannot take and on empty rules; the reduce/reduce clash LALR's merge makes; the
 ; dangling else shifted; nonassoc refused; a kind said late, once the actions before it ran;
-; lr.c against a love walk of its tables; its step cap and refusals; the spec's errors by name ---
+; yacc-steps against a love walk of its tables; its step cap and refusals; the spec's errors by name ---
 (: yaccw-calc """
       %token NUM
       %left '+' '-'
@@ -971,13 +971,13 @@
         | NUM
         ;
       """
-   yaccw-lrun (cite 'lr 'run)
+   yaccw-lrun (cite 'kore 'yacc-steps)
    (yaccw-ks ks) (string (catmap (k \ [(k & 255) (k >> 8)]) ks))
    ; tokens (name value).., the name "?" a kind the need says
    (yaccw-go r acts toks ps need)
     (: tm {} ts (<>r 'terms) _ (map (k \ pin tm (ts k) k) (jot #ts))
        (yacc-run <r acts (yaccw-ks (map (t \ (<t = "?" ? 65535 (tm <t))) toks)) (map (t \ <>t) toks) ps need))
-   ; the walk lr.c makes, in love: the cursor it answers, byte for byte
+   ; the walk yacc-steps makes, in love: the cursor it answers, byte for byte
    (yaccw-walk t k c look)
     (: (u16 s i) (s (2 * i) + 256 * s (2 * i + 1))
        T (u16 t 0) N (u16 t 1) S (u16 t 2) R (u16 t 3) AN (u16 t 4) GN (u16 t 5)
@@ -990,7 +990,7 @@
         (string (w32 pos + w32 #st + catmap (s \ [(s & 255) (s >> 8)]) (rev st) + [z] + w32 #lg +
                  catmap (e \ [(<e & 255) (<e >> 8)] + w32 <>e) (rev lg)))
        (drop n l) (n < 1 ? l (drop (n - 1) >l))
-       ; would kind shift after the reductions it calls for (lr.c gives up past 256, or 64 deep)
+       ; would kind shift after the reductions it calls for (yacc-steps gives up past 256, or 64 deep)
        (act s kind) (: df (at (dflt + s)) ab (at (abase + s)) i (ab + kind)
                        (ab != 65535 && kind < T && i < AN && at (achk + i) = s ? (at (atab + i)) (df ? (32768 + df - 1) 0)))
        (takes st kind n)
@@ -1082,7 +1082,7 @@
               4 (\ _ [t n _] ['decl t n]) 5 (\ _ [a _ b _] ['asn a b]) 6 (\ _ [_ n _] ['uns n])}
    yaccw-tdt [["TYPEDEF" ()] ["?" "T"] ["';'" ()] ["?" "T"] ["?" "x"] ["';'" ()] ["?" "x"] ["'='" ()] ["?" "y"] ["';'" ()]
               ["UNSIGNED" ()] ["?" "T"] ["';'" ()]]
-   ; a type's name is TYPE where a type may stand, else the declarator's ID: lr.c's pair
+   ; a type's name is TYPE where a type may stand, else the declarator's ID: yacc-steps' pair
    (yaccw-tdn ps i) (: ts (<>yaccw-td 'terms) (k nm) <(filter (j \ ts j = nm) (jot #ts))
                        (peep ps <>(yaccw-tdt i) () ? (k "TYPE" + 65536 * (k "ID" + 1)) (k "ID")))
    ; three states by hand, A : x ; with A's lhs as given: T N S R AN GN, rlhs rlen, dflt abase,
@@ -1093,7 +1093,7 @@
       (string? <yaccw-cr) (<>yaccw-cr 'sr = 0) (<>yaccw-cr 'rr = 0)
       (yaccw-fz 80 (wheel 11) = 'ok)
       (yaccw-cmp <yaccw-cr #(<>yaccw-cr 'terms) 300 (wheel 5) = 'ok)
-      (yaccw-go yaccw-cr yaccw-ca (yaccw-lay yaccw-long) () () = ['ok yaccw-long])   ; past lr.c's 4096 steps a call
+      (yaccw-go yaccw-cr yaccw-ca (yaccw-lay yaccw-long) () () = ['ok yaccw-long])   ; past yacc-steps' 4096 steps a call
       (yaccw-go yaccw-cr yaccw-ca [["NUM" 1] ["'+'" ()] ["'*'" ()] ["NUM" 2]] () () = ['err 2])
       (yaccw-go yaccw-cr yaccw-ca [["NUM" 1] ["'+'" ()]] () () = ['err 2])
       (yaccw-go yaccw-cr yaccw-ca () () () = ['err 0])
@@ -1113,7 +1113,7 @@
       (<(yaccw-go yaccw-nas {} [["N" 1] ["'<'" ()] ["N" 2] ["'+'" ()] ["N" 3]] () ()) = 'ok)
       (yaccw-go yaccw-nas {} [["N" 1] ["'<'" ()] ["N" 2] ["'<'" ()] ["N" 3]] () () = ['err 3])
       (yaccw-go yaccw-td yaccw-tda yaccw-tdt {} yaccw-tdn = ['ok [['tdef "T"] ['decl "T" "x"] ['asn "x" "y"] ['uns "T"]]])
-      ; lr.c answers () for anything it cannot walk
+      ; yacc-steps answers () for anything it cannot walk
       (yaccw-lrun "x" "" yacc-c0 65535 = ()) (yaccw-lrun <yaccw-cr "\0" yacc-c0 65535 = ())
       (yaccw-lrun <yaccw-cr "" "\0\0\0\0\0\0\0\0\0\0" 65535 = ()) (yaccw-lrun (<yaccw-cr + "xx") "" yacc-c0 65535 = ())
       ; ..and a rule whose lhs is past the tables is an error, not a read past them

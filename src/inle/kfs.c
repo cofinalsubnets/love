@@ -3,11 +3,11 @@
 #include "kmain.h"
 #include "quay.h"
 #include <errno.h>      // the E numbers only: no errno variable down here
-// the ramfs: the initrd (srctree through vfs.c) lays one row per file at boot, each section
+// the ramfs: the initrd (srctree through lvfs.c) lays one row per file at boot, each section
 // decoding at its first read; the first write copies a file into the heap. k_grab, not love_realloc:
 // a vt method has no g. ms is the baked mtime
 #include "archive/srctree.h"
-#include "vfs.h"
+#include "lvfs.h"
 // the tree lives read-only under /love, so a module loads bytes the shell cannot have edited;
 // the root holds src/inle/rootfs/, a second tar with no prefix
 static char const k_home[] = "home";
@@ -18,20 +18,24 @@ __attribute__((weak)) int k_baked(struct vfs_file *rows, int cap) {
   return (void) rows, (void) cap, 0; }
 
 // /proc/vt: the colours as xterm-256 indices, refreshed at open, applied at close; font
-// takes a font.l font for the code points the built-in lacks, an empty write drops it
+// takes a font.l font for the code points the built-in lacks, an empty write drops it; kbdin's
+// bytes are typed at the console, as plan 9's are
 static char const k_vtfg[] = "proc/vt/fg", k_vtbg[] = "proc/vt/bg",
-                  k_vtscale[] = "proc/vt/scale", k_vtfont[] = "proc/vt/font";
+                  k_vtscale[] = "proc/vt/scale", k_vtfont[] = "proc/vt/font", k_vtkbd[] = "proc/vt/kbdin";
 // /proc/lift: a path written asks the seat to carry that file out (the page's download)
 static char const k_plift[] = "proc/lift";
 __attribute__((weak)) void k_lift_ask(unsigned char const *p, uintptr_t n) { (void) p; (void) n; }
 // filled at open from the running machine, below the grow door they need
 static char const k_pmem[] = "proc/meminfo";
 static char const k_pcmd[] = "proc/cmdline";
+static char const k_pself[] = "proc/self/exe";        // love itself, as a process execs it
 // the board's firmware facts, `key value` rows; empty where the machine has none to ask
 static char const k_pboard[] = "proc/board";
 __attribute__((weak)) int k_board(char *b) { (void) b; return 0; }
-// the image the door handed in, for a process to wake from
+// the image a love process wakes from: the door's, else the kernel's own baked one, else the
+// one bake renamed in while none stands. no other door writes, moves or removes it
 static char const k_pimg[] = "proc/image";
+static bool k_img(char const *p, uintptr_t n) { return n == sizeof k_pimg - 1 && !memcmp(p, k_pimg, n); }
 // the file the door carried in beside the kernel
 static char const k_pinitrd[] = "proc/initrd";
 // null is the table's empty slot, zero that slot with a read door: entries only for stat and dents
@@ -72,13 +76,14 @@ static intptr_t k_hci_readn(int fd, unsigned char *dst, uintptr_t n) { return k_
 static intptr_t k_hci_writen(int fd, unsigned char const *src, uintptr_t n) { return k_hci_write(src, n); }
 static bool k_hci_ok(int fd) { return k_hci_ready() != 0; }
 
-// 0 neither, 1 fg, 2 bg, 3 the glyph scale, 4 the lift, 5 the font
+// 0 neither, 1 fg, 2 bg, 3 the glyph scale, 4 the lift, 5 the font, 6 the typed keys
 static int k_vt_slot(char const *p, uintptr_t n) {
   if (n == sizeof k_vtfg - 1 && !memcmp(p, k_vtfg, n)) return 1;
   if (n == sizeof k_vtbg - 1 && !memcmp(p, k_vtbg, n)) return 2;
   if (n == sizeof k_vtscale - 1 && !memcmp(p, k_vtscale, n)) return 3;
   if (n == sizeof k_plift - 1 && !memcmp(p, k_plift, n)) return 4;
   if (n == sizeof k_vtfont - 1 && !memcmp(p, k_vtfont, n)) return 5;
+  if (n == sizeof k_vtkbd - 1 && !memcmp(p, k_vtkbd, n)) return 6;
   return 0; }
 
 
@@ -99,8 +104,8 @@ static intptr_t k_hosted(char const *cp, uintptr_t cn) {
   return cp[k_mnt_n] == '/' ? (intptr_t) k_mnt_n + 1 : -1; }
 
 // a move or a removal leaves these be: a special row, and every directory above one
-static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_plift,
-                                      k_pmem, k_pcmd, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
+static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_vtkbd, k_plift,
+                                      k_pmem, k_pcmd, k_pself, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
 // one entry per baked row, growing with create and mkdir. the cwd is canonical ("" the root)
 static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pins,
                            .npins = countof(k_pins), .grab = k_grab, .drop = k_drop, .now = k_clock_ms };
@@ -109,18 +114,25 @@ static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pi
 static bool k_fs_init(void) {
   if (k_fs.ents) return true;
   if (!k_fs.bakes && !vfs_untar(&k_fs, k_tree, srctree, srctree_len, rootfs, rootfs_len)) return false;
+  // the door's image, else the kernel's own baked one, so a love process wakes rather than bakes.
+  // an unbaked binary's stub is two words, no image
+  void const *im = kboot.image;
+  uintptr_t imn = kboot.image_len;
+  if (k_no_image) imn = 0;
+  else if (!imn && !(baked_pick(&im, &imn) && imn > 2 * sizeof(uint64_t))) imn = 0;
   int bn = k_fs.extra ? 0 : k_baked(NULL, 0),
-      xn = bn + (!k_fs.extra && kboot.image_len) + (!k_fs.extra && kboot.initrd_len);
+      xn = bn + (!k_fs.extra && imn) + (!k_fs.extra && kboot.initrd_len);
   if (xn > 0) {
     struct vfs_file *xr = k_grab((uintptr_t) xn * sizeof *xr);
     if (!xr) return false;
     int m = bn ? k_baked(xr, bn) : 0;
-    if (kboot.image_len) xr[m++] = (struct vfs_file) { k_pimg, kboot.image, kboot.image_len, 0 };
+    if (imn) xr[m++] = (struct vfs_file) { k_pimg, im, imn, 0 };
     if (kboot.initrd_len) xr[m++] = (struct vfs_file) { k_pinitrd, kboot.initrd, kboot.initrd_len, 0 };
     k_fs.extra = xr, k_fs.extra_n = m; }
   // laid empty and owned; one with `to` is a link, its target heap since k_ent_gc frees it
   static struct { char const *path, *to; uintptr_t mode; bool dir; } const rows[] = {
     { "tmp", NULL, 0755, true },
+    { "var/tmp", NULL, 0755, true },
     { k_vtfg, NULL, 0644, false }, { k_vtbg, NULL, 0644, false },     // the console's colours
     { k_pmem, NULL, 0444, false },                                    // filled at each open
     { k_dnull, NULL, 0666, false }, { k_dzero, NULL, 0666, false },   // always empty (k_dev_slot)
@@ -130,11 +142,13 @@ static bool k_fs_init(void) {
     { "usr/bin", NULL, 0755, true },
     { k_vtscale, NULL, 0644, false },                                  // the glyph scale
     { k_pcmd, NULL, 0444, false },                                     // the boot line, at each open
+    { k_pself, NULL, 0755, false },                                    // empty: sys.c execs it by name
     { k_plift, NULL, 0644, false },                                    // written, never read
     { "bin", "/usr/bin", 0777, false }, { "sbin", "/usr/bin", 0777, false },
     { "usr/sbin", "/usr/bin", 0777, false },
     { k_home, NULL, 0755, true },                                      // where the shell starts
     { k_vtfont, NULL, 0644, false },                                   // written, never read
+    { k_vtkbd, NULL, 0644, false },                                    // written, never read
     { "proc/src", "/love", 0777, false },                              // the tree's old name
     { k_mnt, NULL, 0755, true } };                                     // the seat's own files: last
   int n = vfs_lay(&k_fs, (int) countof(rows));
@@ -156,6 +170,14 @@ static bool k_fs_init(void) {
 static love_inline struct k_fh *k_fh(int fd) {
   struct k_source *s = k_source(fd);
   return s && s->readn == ram_readn ? s->state : NULL; }
+
+// the bytes behind fd where they never move or change, a row the kernel carries whole (no
+// heap copy, no tree member) -> them, *n their length; NULL for any other
+unsigned char const *k_fd_fixed(int fd, uintptr_t *n) {
+  struct k_fh *h = k_fh(fd);
+  struct vfs_ent const *e = h ? &k_fs.ents[h->i] : NULL;
+  if (!e || e->own || e->bake < 0 || (e->bake < k_fs.bakes_n && k_fs.bakes[e->bake].tree)) return NULL;
+  return vfs_blob(&k_fs, h->i, n); }
 
 
 // sys.c's seek, -errno on failure; whence is SEEK_*
@@ -191,7 +213,7 @@ long k_fd_truncate(int fd, long n) {
 // at the open of a read; memory refusing leaves the last content, a stale number answerable
 static void k_vt_read(int i, int slot) {
   // serial-only: empty rather than the last write
-  if (!kcb || slot >= 4) { k_fs.ents[i].len = 0; return; }   // the lift and the font are written, never read
+  if (!kcb || slot >= 4) { k_fs.ents[i].len = 0; return; }   // the lift, font and keys are written, never read
   // the colours come off the pen, the scale off the paper
   unsigned v = slot == 3 ? kfb.scale : cb_val(slot == 1 ? kcb->def_fg : kcb->def_bg) & 255u;
   char d[4]; int n = 0;
@@ -223,6 +245,8 @@ static void k_vt_write(int i, int slot) {
     if (len) k_lift_ask(b, len);
     return; }
   if (slot == 5) return k_vt_font(b, len);
+  if (slot == 6) { for (uintptr_t k = 0; k < len; k++) kq(b[k]);   // typed once: the next write starts empty
+                   k_fs.ents[i].len = 0; return; }
   if (!kcb) return;
   unsigned v = 0;
   while (j < len && b[j] >= '0' && b[j] <= '9' && v < 256) v = v * 10 + (unsigned) (b[j++] - '0');
@@ -405,7 +429,7 @@ love_noinline int k_fs_open(char const *p, uintptr_t pn, char m) {
     if (m != 'r') return -EROFS;
     if (cn == (intptr_t) sizeof k_tree - 1) return -EISDIR; }
   // the ramfs reads no mode bits: 0444 is a label, and this the refusal
-  if (k_proc_slot(cp, (uintptr_t) cn) && m != 'r') return -EROFS;
+  if ((k_proc_slot(cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) && m != 'r') return -EROFS;
   if (!cn) return -EISDIR;                       // the root is a directory
   { int dv = k_dev_slot(cp, (uintptr_t) cn);     // no handle, no bytes, no entry
     if (dv) {
@@ -670,7 +694,7 @@ love_noinline int k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode) {
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   intptr_t ho = k_hosted(cp, (uintptr_t) cn);
   if (ho >= 0) return cn == ho ? -EEXIST : (int) k_host(kh_mkdir, (long) (cp + ho), cn - ho, 0, 0, 0);
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   uintptr_t junk;
   if (!cn || vfs_find(&k_fs, cp, (uintptr_t) cn) >= 0 || vfs_kids(&k_fs, cp, (uintptr_t) cn, &junk))
     return -EEXIST;
@@ -703,7 +727,7 @@ love_noinline int k_fs_unlink(char const *p, uintptr_t pn) {
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   intptr_t ho = k_hosted(cp, (uintptr_t) cn);
   if (ho >= 0) return cn == ho ? -EISDIR : (int) k_host(kh_unlink, (long) (cp + ho), cn - ho, 0, 0, 0);
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   int i = cn ? vfs_find(&k_fs, cp, (uintptr_t) cn) : -1;
   if (i < 0) return vfs_dirp(&k_fs, cp, (uintptr_t) cn) ? -EISDIR : -ENOENT;
   if (k_fs.ents[i].dir) return -EISDIR;
@@ -719,7 +743,7 @@ love_noinline int k_fs_symlink(char const *t, uintptr_t tn, char const *p, uintp
   if (!tn || tn >= 256) return -ENAMETOOLONG;
   if ((cn = vfs_walk(&k_fs, p, pn, cp, false)) < 0) return (int) cn;
   if (k_hosted(cp, (uintptr_t) cn) >= 0) return -EPERM;   // the seat keeps no links
-  if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
+  if (vfs_ro(&k_fs, cp, (uintptr_t) cn) || k_img(cp, (uintptr_t) cn)) return -EROFS;
   uintptr_t junk;
   if (!cn || vfs_find(&k_fs, cp, (uintptr_t) cn) >= 0 || vfs_kids(&k_fs, cp, (uintptr_t) cn, &junk))
     return -EEXIST;
@@ -773,6 +797,10 @@ love_noinline int k_fs_rename(char const *o, uintptr_t olen,
   uintptr_t junk;
   bool sdir = si >= 0 ? k_fs.ents[si].dir : vfs_kids(&k_fs, op, (uintptr_t) on, &junk);
   if (si < 0 && !sdir) return -ENOENT;
+  // the image goes nowhere, and arrives once: a whole file, none open, while none stands
+  if (k_img(op, (uintptr_t) on) || (k_img(np, (uintptr_t) nn) && di >= 0)) return -EROFS;
+  if (k_img(np, (uintptr_t) nn) && (sdir || k_fs.ents[si].to)) return -EINVAL;
+  if (k_img(np, (uintptr_t) nn) && k_fs.ents[si].refs) return -EBUSY;
   if (!sdir) {
     if (di >= 0 ? k_fs.ents[di].dir : vfs_kids(&k_fs, np, (uintptr_t) nn, &junk))
       return -EISDIR;                             // a file does not land on a directory

@@ -1,4 +1,4 @@
-; src/tools/mkpsf.l -- a PSF console font laid as a quay bitmap table (src/love/quay/*.c).
+; src/tools/mkpsf.l -- a PSF console font laid as a quay bitmap table (src/quay/*.c).
 ;   love src/tools/mkpsf.l FONT.psf REF.c SYMBOL OUT.c [NOTE ..]
 ; REF.c is a quay table already in the tree: its comments carry the page order,
 ; // [X] (n), and each cell takes the glyph the PSF's unicode table gives that

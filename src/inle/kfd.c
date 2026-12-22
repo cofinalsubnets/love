@@ -33,33 +33,33 @@ struct k_source *k_source_open(int fd) {
 // a task wears (i o e) real ports (prel's wear) and io_route swaps them in, so io_fd is the row
 
 
-// on a resolved fd: the syscall door and the raw-fd lanes skip the seat
+// the bell: rung by whatever may let a waiting process go on (a byte moved, a row closed, a key,
+// a process's change); its rows read ready while a ring is unheard by the pump
+static uint32_t volatile k_bell_n, k_bell_heard;
+void k_bell(void) { k_bell_n++; }
+void k_bell_hear(void) { k_bell_heard = k_bell_n; }
+
+// on a resolved fd: the syscall door and the raw-fd lanes skip the seat. the port protocol:
+// >0 landed, 0 busy, -1 gone
 intptr_t k_row_read(int fd, unsigned char *dst, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s || !s->readn) return -1;
- return s->readn(fd, dst, n); }
+ intptr_t r = s->readn(fd, dst, n);
+ if (r > 0) k_bell();                                   // room made for a writer
+ return r; }
 
-love_kdoor(intptr_t, love_fd_writen, (int fd, unsigned char const *src, uintptr_t n), (fd, src, n)) {
+static intptr_t k_row_write(int fd, unsigned char const *src, uintptr_t n) {
  struct k_source *s = k_source(fd);
  if (!s) return (intptr_t) n;
- if (s->writen) return s->writen(fd, src, n);
- if (!s->putc) return (intptr_t) n;
- for (uintptr_t k = 0; k < n; k++) s->putc(fd, src[k]);
- return (intptr_t) n; }
-
-// fd.c's lanes: busy and end are distinct, as read(2) cannot say
-love_kdoor(intptr_t, love_fd_readn, (struct g *g, int fd, unsigned char *dst, uintptr_t n), (g, fd, dst, n)) { return (void) g, k_row_read(fd, dst, n); }
-
-love_kdoor(intptr_t, love_fd_port_readn, (struct g *g, unsigned char *dst, uintptr_t n), (g, dst, n)) {
- return k_row_read((int) io_fd(g->io), dst, n); }
-
-love_kdoor(struct g *, love_fd_port_writen, (struct g *g, unsigned char const *src, uintptr_t n), (g, src, n)) {
- return g->b = love_fd_writen((int) io_fd(g->io), src, n), g; }
+ intptr_t r = (intptr_t) n;
+ if (s->writen) r = s->writen(fd, src, n);
+ else if (s->putc) for (uintptr_t k = 0; k < n; k++) s->putc(fd, src[k]);
+ if (r > 0) k_bell();                                   // a byte landed: a reader may go on
+ return r; }
 
 // sys.c's posix door: read(2) says end with 0, the rows with -1
 long k_fd_write(int fd, void const *b, long n) { return
- n < 0 ? -22 : (long) love_fd_writen(fd, (unsigned char const *) b, (uintptr_t) n); }
-
+ n < 0 ? -22 : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
 
 long k_fd_read(int fd, void *b, long n) {
  if (n < 0) return -22;
@@ -68,31 +68,39 @@ long k_fd_read(int fd, void *b, long n) {
  intptr_t r = k_row_read(fd, (unsigned char *) b, (uintptr_t) n);
  return r < 0 ? 0 : (long) r; }
 
-long k_fd_close(int fd) {
- if (!k_row_live(fd)) return -9;                        // EBADF
- love_fd_close(fd);
- return 0; }
-
-love_kdoor(struct g *, love_fd_flush, (struct g *g), (g)) {
- int fd = (int) io_fd(g->io);
+// the kernel's own read and write (fd.c's, through moonlibc): never blocking, a busy row is
+// EAGAIN. a written row with a flush (the console) shows it at once
+long k_fd_readk(int fd, void *b, long n) {
+ if (n <= 0) return n < 0 ? -22 : 0;
  struct k_source *s = k_source(fd);
- if (s && s->flush) s->flush(fd);
- return g; }
+ if (s && s->close == k_dir_close) return -21;
+ intptr_t r = k_row_read(fd, (unsigned char *) b, (uintptr_t) n);
+ return r > 0 ? (long) r : r ? 0 : -EAGAIN; }
+
+long k_fd_writek(int fd, void const *b, long n) {
+ if (n < 0) return -22;
+ intptr_t r = k_row_write(fd, (unsigned char const *) b, (uintptr_t) n);
+ struct k_source *s = k_source(fd);
+ if (r > 0 && s && s->flush) s->flush(fd);
+ return r > 0 || !n ? (long) r : r ? -EIO : -EAGAIN; }
 
 // the boot rows have no close
-love_kdoorv(love_fd_close, (int fd), (fd)) {
+void k_row_close(int fd) {
  struct k_source *s = k_source(fd);
+ k_bell();
  if (s && s->close) s->close(fd); }
 
+long k_fd_close(int fd) {
+ if (!k_row_live(fd)) return -9;                        // EBADF
+ k_row_close(fd);
+ return 0; }
+
 // a row that can take a byte always can: out is always ready
-love_kdoor(bool, ready, (int fd, int events), (fd, events)) {
+bool k_row_ready(int fd, int events) {
  if (fd < 0) return true;
  if (events != wait_in) return true;
  struct k_source *s = k_source(fd);
  return s && s->ready && s->ready(fd); }
-
-love_kdoorv(ready_fds, (struct wait_fd *fds, int n), (fds, n)) {
- for (int i = 0; i < n; i++) fds[i].revents = ready(fds[i].fd, fds[i].events) ? fds[i].events : 0; }
 
 // a file always reads
 bool k_fd_blocks(int fd) {
@@ -109,32 +117,30 @@ static void k_park(void) {
   k_wait();
   k_tick_sync(); }
 
-love_kdoorv(wait_fds, (struct wait_fd *fds, int n, uintptr_t ms), (fds, n, ms)) {
-  if (n <= 0) { love_sleep(ms); return; }
-  k_tick_sync();
-  uintptr_t deadline = kticks + k_ticks_for(ms);
-  for (;;) {
-    int any = 0;
-    for (int i = 0; i < n; i++) {
-      int r = ready(fds[i].fd, fds[i].events);
-      fds[i].revents = r ? fds[i].events : 0;
-      any |= r; }
-    if (any || (ms && kticks >= deadline)) return;
-    k_park(); } }
-
 // ms since the epoch, for deadlines, (clock t) and mtimes; with no date in kboot, since boot
 uintptr_t k_clock_ms(void) {
   k_tick_sync();
   return (uintptr_t) (kboot.date * 1000 + kticks * k_tick_ms); }
+uintptr_t k_boot_ms(void) { return k_tick_sync(), (uintptr_t) (kticks * k_tick_ms); }   // ms since boot
 
-// ms 0 is forever. a seat that sleeps finer than the tick (wasm) answers true; metal rounds up
+// a seat that sleeps finer than the tick (wasm) answers true; metal rounds up
 __attribute__((weak)) bool k_nap(uintptr_t ms) { return (void) ms, false; }
-love_kdoorv(love_sleep, (uintptr_t ms), (ms)) {
-  if (ms && ms < k_tick_ms && k_nap(ms)) return;
-  k_tick_sync();
-  uintptr_t deadline = kticks + k_ticks_for(ms);
-  for (;;) {
-    if (ms && kticks >= deadline) break;
+
+// the kernel's own poll (sys.c's ppoll): ms 0 is forever unless once, which only asks. none
+// asked is a sleep -> how many are ready
+long k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once) {
+  if (n <= 0 && once) return 0;
+  if (n <= 0 && ms && ms < k_tick_ms && k_nap(ms)) return 0;
+  uintptr_t deadline = 0;
+  for (int pass = 0;; pass++) {
+    long any = 0;
+    for (long i = 0; i < n; i++) {
+      int r = k_row_ready(fds[i].fd, fds[i].events);
+      fds[i].revents = r ? fds[i].events : 0;
+      any += r; }
+    if (any || once) return any;
+    if (!pass) k_tick_sync(), deadline = kticks + k_ticks_for(ms);   // the clock only for a wait
+    if (ms && kticks >= deadline) return 0;
     k_park(); } }
 
 // the lowest free row at or past floor (F_DUPFD's, else 0): POSIX's rule, which scripts lean on
@@ -265,7 +271,8 @@ static void pty_key(struct k_pty *t, unsigned char c) {
     unsigned char sg = c == 3 ? 2 : c == 28 ? 3 : 20;
     t->ed.rp = t->ed.wp = 0, t->in.rp = t->in.wp = 0;   // what was typed goes with it
     pty_echo(t, c);
-    if (t->fg) q_put(&t->sig, &sg, 1);
+    if (t->fg && t->job.pg) k_proc_signal(-t->fg, sg);          // a process group's, sent here
+    else if (t->fg) q_put(&t->sig, &sg, 1);
     return; }
   if (!(t->flags & pt_icanon)) { q_put(&t->in, &c, 1), pty_echo(t, c); return; }
   if (c == 127 || c == 8) { pty_rub(t); return; }
@@ -321,12 +328,18 @@ static bool pty_gready(int fd) {
   struct k_pty *t = k_pty_of(fd);
   return t && q_ready(&t->sig, t->mrefs); }
 
-// the terminal gone is a hangup: SIGHUP onto the signal row, before the row's end
+// the terminal gone is a hangup: SIGHUP onto the signal row, before the row's end, and to the
+// session's leader and a process group in front, which a SIGCONT wakes to hear it
 static void pty_mclose(int fd) {
   struct k_pty *t = k_pty_of(fd);
   k_row_zero(fd);
-  if (t && !--t->mrefs && t->srefs && t->grefs) q_put(&t->sig, (unsigned char const*) "\1", 1);
-  if (t) pty_free(t); }
+  if (!t) return;
+  bool last = !--t->mrefs;
+  if (last && t->srefs && t->grefs) q_put(&t->sig, (unsigned char const*) "\1", 1);
+  intptr_t g = last && t->job.pg ? t->fg : 0, s = last ? t->job.sid : 0;
+  pty_free(t);
+  if (s > 0) k_proc_signal(s, 1);
+  if (g > 0) k_proc_signal(-g, 1), k_proc_signal(-g, 18); }
 static void pty_sclose(int fd) {
   struct k_pty *t = k_pty_of(fd);
   k_row_zero(fd);
@@ -361,6 +374,37 @@ int k_fd_pty(int fds[3]) {
     *r = rows[i], fds[i] = fd; }
   return 0; }
 
+struct k_sigfd { uint64_t mask; int refs; };
+static intptr_t sigfd_readn(int fd, unsigned char *d, uintptr_t n) { return (void) fd, (void) d, (void) n, 0; }
+static void sigfd_close(int fd) {
+  struct k_source const *s = k_source(fd);
+  struct k_sigfd *f = s ? s->state : NULL;
+  k_row_zero(fd);
+  if (f && !--f->refs) k_drop(f); }
+
+long k_fd_sigfd(uint64_t mask) {
+  struct k_sigfd *f = k_grab(sizeof *f);
+  if (!f) return -ENOMEM;
+  *f = (struct k_sigfd) { mask, 1 };
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return k_drop(f), -ENOMEM;
+  *r = (struct k_source) { .readn = sigfd_readn, .close = sigfd_close, .state = f };
+  return fd; }
+
+static intptr_t bell_readn(int fd, unsigned char *d, uintptr_t n) { return (void) fd, (void) d, (void) n, 0; }
+static bool bell_ready(int fd) { return (void) fd, k_bell_n != k_bell_heard; }
+long k_fd_bell(void) {
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return -ENOMEM;
+  *r = (struct k_source) { .readn = bell_readn, .ready = bell_ready, .close = k_row_zero };
+  return fd; }
+
+uint64_t *k_fd_sigmask(int fd) {
+  struct k_source const *s = fd < 0 ? NULL : k_source(fd);
+  return s && s->readn == sigfd_readn ? &((struct k_sigfd*) s->state)->mask : NULL; }
+
 // a pipe end shares the queue and counts its side; a ramfs fd shares the handle; a boot twin
 // gets k_row_zero so its close frees the row
 love_noinline int k_dup_row(int src, int at) {
@@ -382,6 +426,7 @@ love_noinline int k_dup_row(int src, int at) {
   else if (s->readn == pty_mreadn) ((struct k_pty*) s->state)->mrefs++;
   else if (s->readn == pty_sreadn) ((struct k_pty*) s->state)->srefs++;
   else if (s->readn == pty_greadn) ((struct k_pty*) s->state)->grefs++;
+  else if (s->readn == sigfd_readn) ((struct k_sigfd*) s->state)->refs++;
   else if (!t->close) t->close = k_row_zero;
   return fd; }
 // sys.c's F_DUPFD (at the floor) and dup3; src == dst is dup3's refusal
@@ -395,7 +440,7 @@ long k_fd_dup3(int src, int dst) {
   int nfd = k_dup_row(src, 0);
   if (nfd < 0) return -EBADF;
   struct k_source *d = k_source_open(dst);
-  if (!d) { love_fd_close(nfd); k_row_zero(nfd); return -ENOMEM; }
+  if (!d) { k_row_close(nfd); k_row_zero(nfd); return -ENOMEM; }
   if (d->close) d->close(dst);
   d = k_source(dst);                            // close zeroes through the live table
   struct k_source *n = k_source(nfd);

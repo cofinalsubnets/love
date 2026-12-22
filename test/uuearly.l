@@ -305,13 +305,13 @@
    (er-in v e) (any (h \ two? h && elem v >h) (er-hs >e) || any (er-rb v) (er-vs >e))
    (er-diff n)
    (: (src f) (reads (open f "r"))
-      E (er-fns (src "src/love/boot/ev.l" + src "src/love/boot/prel.l")
+      E (er-fns (src "src/boot/ev.l" + src "src/boot/prel.l")
                          '(bare bearly oearly colnms occn dsug) '(bare bearly oearly))
-      G (er-fns (src "src/love/boot/glaze.l")
+      G (er-fns (src "src/boot/glaze.l")
                             '(sbare searly soearly slrows dkname occurs?) '(sbare searly soearly slrows))
       ; the generated lets call no macro, and the book's lookup is not a test's to make
       (nomac f) (? (f == 'macros) '(\ k 0) (two? f) (map nomac f) f)
-      P (er-fns (nomac (src "src/love/boot/prel.l")) '(breads bpr lambp dsug lp ln) '(breads bpr lambp))
+      P (er-fns (nomac (src "src/boot/prel.l")) '(breads bpr lambp dsug lp ln) '(breads bpr lambp))
       (b x) (? x 1 0)
       (agree v e) (: a (er-all v e) d (er-all v >e) m [(a 0) (d 2) (d 10)]
                     (m = [(b (E 0 v e)) (b (E 1 v >e)) (b (E 2 v >e))]

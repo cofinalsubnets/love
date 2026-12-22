@@ -529,13 +529,14 @@
                 (filter (n \ n != hb 'next) (sort (hids hb)))))
  ; --- the bar's right side: the hive's live sessions, and each merge queue of this tree as
  ; its rows and its head's session and state. read every ten seconds, not every tick:
- ; the queue costs a git run ---
+ ; the queue costs a git run, and inle and wasm have no git: there it names no queue ---
  (pier-num t) (foldl (a \ c \ (47 < c && c < 58 ? (a * 10 + c - 48) a)) 0 (map t ^#t))
  ; the sessions whose pid is live, as src/apps/hive.l reads the cards
  (pier-hive _) (: pid (cite 'hive 'hive-pid) alive? (cite 'hive 'hive-alive?)
                   #(filter (p \ alive? (pid (p 1))) (cite 'hive 'hive-cards 0)))
  (pier-queues _)
-  (: r (hark ["git" "for-each-ref" "--format=%(refname)" "refs/queue"])
+  (: r (elem 'love-os (names ()) && elem (ev 'love-os) '(inle wasm) ? ()
+          (hark ["git" "for-each-ref" "--format=%(refname)" "refs/queue"]))
      qs (two? r && 0 = <r ? (filter (l \ 0 < #l) (lines >r)) ())
      (map (q \ (: t (hark ["git" "cat-file" "-p" q])
                    rows (filter (l \ 0 < #l && 47 < l 0 && l 0 < 58) (lines (two? t && 0 = <t ? >t "")))

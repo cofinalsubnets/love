@@ -27,17 +27,17 @@
 
    ; --- the roster: (file function hook why) ---
    roster
-   [["src/love/task.c" "wait_one" "wait_fds"
+   [["src/io.c" "wait_one" "wait_fds"
      "the scheduler's one-fd shim -- an lvm_ frame may hold no scratch"]
-    ["src/love/task.c" "lvm_yield_sw_mono" "wait_one"
+    ["src/io.c" "lvm_yield_sw_mono" "wait_one"
      "the monotask scheduler, parked on one fd"]
-    ["src/love/task.c" "lvm_yield_sw_mono" "love_sleep"
+    ["src/io.c" "lvm_yield_sw_mono" "love_sleep"
      "the monotask scheduler, a timer and no fd"]
-    ["src/love/task.c" "yield_sw_wait" "wait_fds"
+    ["src/io.c" "yield_sw_wait" "wait_fds"
      "THE wait: every parked task and the nearest timer, one call"]
-    ["src/love/io.c" "io_close" "love_fd_drain"
+    ["src/io.c" "io_close" "love_fd_drain"
      "the finalizer: a dying port's unsent run. runs inside gc, where nothing can park -- the write side's one remaining unbounded wait"]
-    ["src/love/fd.c" "love_fd_say" "love_sleep"
+    ["src/inle/fd.c" "love_fd_say" "love_sleep"
      "a raw fd carries no write run of love's to park behind, so the busy device is waited on -- bounded by its drain"]
     ["test/front/main.c" "love_fd_say" "love_sleep"
      "the test frontend's copy of that row, over a synthetic device whose stall arm counts down per call"]]
@@ -94,22 +94,12 @@
    (find s p) (: n #s
                  (go i) (? (n <= i) () (at? s i p) i (go (i + 1)))
                  (go 0))
-   (past-blanks s i) (i < #s && blank? (s i) ? (past-blanks s (i + 1)) i)
    ; the first call-shaped identifier not a qualifier -- except love.h's definition
-   ; macros, where the name is inside the parens: `lvm(name)` (and `love_doorlvm(name)`),
-   ; `love_kdoorv(name, ..)` and `love_doorv(name, ..)`, `love_kdoor(T, name, ..)` and
-   ; `love_door(T, name, ..)`.
+   ; macro, where the name is inside the parens: `lvm(name)`.
    (hdr-name s)
     (: j (find s "lvm(")
-       v (find s "love_kdoorv(")
-       w (find s "love_doorv(")
-       d (find s "love_kdoor(")
-       e (find s "love_door(")
        cs (filter (x \ !(any (= x) nonfn)) (calls s))
        (? (j != ()) (ident-from s (j + 4))
-          (v != ()) (ident-from s (past-blanks s (v + 12)))
-          (w != ()) (ident-from s (past-blanks s (w + 11)))
-          (d != () || e != ()) (ident-from s (past-blanks s (find s "," + 1)))
           (two? cs) <cs
           (rtrim s)))
 

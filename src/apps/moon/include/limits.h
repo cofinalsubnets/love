@@ -1,6 +1,9 @@
 #pragma once
 /* PATH_MAX and NAME_MAX live here too, as on linux */
 #define CHAR_BIT   8
+#ifdef __BITINT_MAXWIDTH__
+#define BITINT_MAXWIDTH __BITINT_MAXWIDTH__
+#endif
 #define MB_LEN_MAX 16
 #define SCHAR_MIN  (-128)
 #define SCHAR_MAX  127

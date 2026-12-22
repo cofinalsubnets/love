@@ -64,6 +64,7 @@ extern int signgam;
 /* the float twins: the double face narrowed once at the return */
 float sinf(float), cosf(float), tanf(float);
 float asinf(float), acosf(float), atanf(float), asinhf(float), acoshf(float), atanhf(float);
+float sinhf(float), coshf(float), tanhf(float);
 float expf(float), exp2f(float), expm1f(float), logf(float), log2f(float), log10f(float), log1pf(float);
 float sqrtf(float), cbrtf(float), hypotf(float, float), fabsf(float), floorf(float), ceilf(float);
 float truncf(float), roundf(float), rintf(float), nearbyintf(float);
@@ -72,6 +73,7 @@ long long llrintf(float), llroundf(float);
 float atan2f(float, float), powf(float, float), fmodf(float, float);
 float remainderf(float, float), remquof(float, float, int *);
 float frexpf(float, int *), ldexpf(float, int), modff(float, float *), scalbnf(float, int), logbf(float);
+float scalblnf(float, long);
 int ilogbf(float);
 float copysignf(float, float), nextafterf(float, float), nexttowardf(float, long double), nanf(char const *);
 float fmaxf(float, float), fminf(float, float), fdimf(float, float), fmaf(float, float, float);

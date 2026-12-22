@@ -3,10 +3,10 @@
 ; SYSDIFF_ARCH=x64|a64|rv64 narrows, default all three; exit 1 on any disagreement
 
 (borrow 'posix)
-(load (open "src/love/holo/holo.l" "r"))
-(load (open "src/love/holo/x64.l" "r"))
-(load (open "src/love/holo/a64.l" "r"))
-(load (open "src/love/holo/rv64.l" "r"))
+(load (open "src/holo/holo.l" "r"))
+(load (open "src/holo/x64.l" "r"))
+(load (open "src/holo/a64.l" "r"))
+(load (open "src/holo/rv64.l" "r"))
 ; reading the source registers module 'holo; the names come through the door
 (borrow 'holo)
 
@@ -37,8 +37,8 @@
  tmpd "out"
 
  ; --- the 'key names of a `name {..}` tablet literal, source order, as the reader reads it ---
- a64src (rdf "src/love/holo/a64.l")
- rv64src (rdf "src/love/holo/rv64.l")
+ a64src (rdf "src/holo/a64.l")
+ rv64src (rdf "src/holo/rv64.l")
  (table-in src nm)
   (: k (nom nm)
      (hash? v) (two? v && <v = 'hash)

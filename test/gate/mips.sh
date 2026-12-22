@@ -16,7 +16,7 @@ mkdir -p "$d"
 fail() { echo "FAIL $name: $*"; exit 1; }
 
 command -v qemu-mips > /dev/null 2>&1 || gate_skip "$name: skipped (no qemu-mips)"
-cat src/love/holo/holo.l src/love/holo/mips.l test/holo/mipsrun.l \
+cat src/holo/holo.l src/holo/mips.l test/holo/mipsrun.l \
   | MIPS_OUT="$d/run.elf" $love > "$d/law.log" 2>&1 || { cat "$d/law.log"; fail "love could not lay mipsrun.l"; }
 chmod +x "$d/run.elf"
 timeout 60 qemu-mips -cpu 24Kc "$d/run.elf"
@@ -25,7 +25,7 @@ a=$?
 
 # two objects through holo's link, and the same two through lld when it is here
 mkdir -p "$d/obj"
-cat src/love/holo/holo.l src/love/holo/mips.l src/love/holo/elf.l src/love/holo/obj.l src/love/holo/lds.l src/love/holo/link.l \
+cat src/holo/holo.l src/holo/mips.l src/holo/elf.l src/holo/obj.l src/holo/lds.l src/holo/link.l \
   test/holo/mipslink.l | MIPS_OUT="$d/link.elf" MIPS_OBJ="$d/obj" $love > "$d/link.log" 2>&1 \
   || { cat "$d/link.log"; fail "love could not link mipslink.l"; }
 chmod +x "$d/link.elf"
@@ -123,7 +123,7 @@ fi
 for t in llvm-mc llvm-objcopy llvm-objdump; do
   command -v $t > /dev/null 2>&1 || gate_skip "$name: the run and the link held; codec skipped (no $t)"
 done
-codec() { cat src/love/holo/holo.l src/love/holo/mips.l src/love/holo/dialect.l src/love/holo/decode.l test/holo/mipscodec.l; }
+codec() { cat src/holo/holo.l src/holo/mips.l src/holo/dialect.l src/holo/decode.l test/holo/mipscodec.l; }
 codec | $love > "$d/words.s" 2> "$d/gen.log" || { cat "$d/gen.log"; fail "love could not lay the word corpus"; }
 llvm-mc -triple=mips -mcpu=mips32r2 -filetype=obj -o "$d/words.o" "$d/words.s" || fail "llvm-mc refused the corpus"
 llvm-objcopy -O binary --only-section=.text "$d/words.o" "$d/words.bin" || fail "llvm-objcopy could not cut .text"

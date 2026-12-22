@@ -23,6 +23,8 @@ o = out/$(p_dir)
 # LOVE_NO_IMAGE= leads (the guard against an exported egg): an egg-booted love has no verbs.
 MOONCC = LOVE_NO_IMAGE= out/love mooncc
 lv = $(R)/out/love
+# mc is the compiler a board object is laid by
+mc = $(lv)
 
 # a failed recipe takes its half-written target with it -- else a 0-byte artifact carries a
 # fresh mtime and the next make calls it up to date. the root does not include these
@@ -60,18 +62,18 @@ endif
 # the holo cats. the backend text is named explicitly: a frontend bakes holo with the
 # NATIVE backend only, and a port must not care which machine it is building on.
 p_link_be ?= $(p_be)
-p_be_l    = $(addprefix $(S)/love/holo/,$(addsuffix .l,$(p_be)))
-p_lnbe_l  = $(addprefix $(S)/love/holo/,$(addsuffix .l,$(p_link_be)))
+p_be_l    = $(addprefix $(S)/holo/,$(addsuffix .l,$(p_be)))
+p_lnbe_l  = $(addprefix $(S)/holo/,$(addsuffix .l,$(p_link_be)))
 # THE FLOOR IS CATTED, THEN SPLICED. text.l and u.l reopen module 'kore, so their
 # names (uread, udie ..) do not walk for whoever comes after -- and every driver below
 # reads them bare. So the cats emit (borrow 'kore) once the two files have registered it,
 # the Makefile's transpose recipe exactly.
 kore_l = $(S)/apps/kore/text.l $(S)/apps/kore/u.l
 lay_l  = $(kore_l) $(S)/apps/kore/asbook.l \
-  $(S)/love/holo/elf.l $(S)/love/holo/obj.l
+  $(S)/holo/elf.l $(S)/holo/obj.l
 link_l = $(kore_l) $(S)/apps/kore/asbook.l \
-  $(p_lnbe_l) $(S)/love/holo/elf.l $(S)/love/holo/obj.l $(S)/love/holo/lds.l $(S)/love/holo/link.l
-copy_l = $(link_l) $(S)/love/holo/copy.l
+  $(p_lnbe_l) $(S)/holo/elf.l $(S)/holo/obj.l $(S)/holo/lds.l $(S)/holo/link.l
+copy_l = $(link_l) $(S)/holo/copy.l
 # the same lists spelled from $(R), which is where the cats run
 lay_lc  = $(subst $(R)/,,$(lay_l))
 kore_lc = $(subst $(R)/,,$(kore_l))
@@ -79,15 +81,15 @@ be_lc   = $(subst $(R)/,,$(p_be_l))
 
 # the runtime a bare seat links: love_tu's translation units and love_codec's pair
 # (common.mk names both). a port compiles every one under its own <x>_cc, since love.c
-# owes the rest and snap.c owes the codecs. love_m is the object stems, love_dep what
+# owes the rest and image.c owes the codecs. love_m is the object stems, love_dep what
 # each one watches.
-# ..plus src/love/bare.c, the answers a seat with no src/love/fd.c gives to the runtime's own doors,
-# and src/love/nohorn.c, the horn's refusal where there is no card. only a bare seat links
-# either: everything else carries src/love/fd.c, whose bodies are the real ones, and two of
+# ..plus src/inle/bare.c, the answers a seat with no src/inle/fd.c gives to the runtime's own doors,
+# and src/audio/nohorn.c, the horn's refusal where there is no card. only a bare seat links
+# either: everything else carries src/inle/fd.c, whose bodies are the real ones, and two of
 # them in one link is a collision that says so. a board that grows a speaker drops
-# nohorn for src/love/horn.c, which answers love_horn_writen itself -- out/front is the link that
+# nohorn for src/audio/horn.c, which answers love_horn_writen itself -- out/front is the link that
 # shows the shape, and takes the tones' operators with it, as the playdate's image does
-love_m   = $(basename $(love_tu) $(love_codec)) bare nohorn
+love_m   = $(basename $(love_tu) $(love_codec)) inle/bare audio/nohorn
 love_dep = $(love_h) $(lib_hR) $(lv)
 love_o   = $(addprefix $(R)/$(o)/,$(addsuffix .o,$(love_m)))
 
@@ -106,6 +108,11 @@ $(R)/$(o)/lm.o $(R)/$(o)/lmf.o: $(R)/$(o)/%.o: $(S)/apps/moon/lib/moonlibc/math/
 	@echo 'MOON	'$@
 	@mkdir -p $(R)/$(o)
 	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include -c src/apps/moon/lib/moonlibc/math/$*.c $(o)/$*.o
+# ..and the unicode floor love.c's case and width words stand on, for a link with no libc under it
+$(R)/$(o)/ucd.o: $(S)/apps/moon/lib/moonlibc/ctype/ucd.c $(lv)
+	@echo 'MOON	'$@
+	@mkdir -p $(R)/$(o)
+	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/lib/moonlibc/ctype -Isrc/apps/moon/include -c src/apps/moon/lib/moonlibc/ctype/ucd.c $(o)/ucd.o
 
 # the compiler runtime: the calls mooncc's own lowering makes where the machine has no
 # instruction (v6-M has neither FPU nor umull nor clz nor a variable 64-bit shift; a
@@ -116,7 +123,7 @@ $(R)/$(o)/rt.o: $(S)/apps/moon/lib/rt.c $(lv)
 	@mkdir -p $(R)/$(o)
 	@cd $(R) && $(MOONCC) -t $(p_tgt) -Isrc/apps/moon/include -c src/apps/moon/lib/rt.c $(o)/rt.o
 
-# p_ocopy -- the flatten, for the ports that ship a .bin/.hex: src/love/holo/copy.l reads the
+# p_ocopy -- the flatten, for the ports that ship a .bin/.hex: src/holo/copy.l reads the
 # linked ELF and writes objcopy's two output formats, byte for byte (`love objcopy` is the
 # same code with a name). Takes no argument; a port that links its own ELF and stops there
 # (virt, mps2) never asks for it.

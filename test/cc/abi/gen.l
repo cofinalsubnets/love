@@ -1,5 +1,6 @@
 ; test/cc/abi/gen.l -- calls between two compilers, drawn from a seed: a caller and a callee.
-;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64 or rv64; EXPECT names the kinds mooncc refuses or lays otherwise
+;   love gen.l TARGET EXPECT SEED N DIR   TARGET x64, i386, a64, rv64, t32a, t16, t32sp, rv32, mips or xtensa; EXPECT names the kinds mooncc refuses or lays otherwise
+; x64 adds ms_abi's, ms
 ; every kind is swept through each place first, so coverage does not rest on the seed.
 ; DIR/GROUP-caller.c GROUP-callee.c, layout.c, report.c (the names) and kinds
 (borrow 'posix)
@@ -20,16 +21,23 @@
    (un nm cls lv body) (k nm ("union " + nm) cls lv ("union " + nm + " " + body + ";"))
    (arr a n t) (map (i \ [(a + "[" + show i + "]") t]) ^n)
    (fs names t) (map (a \ [("." + a) t]) names)
+   (vec nm cls t n ety) (k nm nm cls (arr "" n t) ("typedef " + ety + " " + nm + " __attribute__((vector_size(" + show (n * (t @ "c" 1 "s" 2 ("i" || "f") 4 _ 8)) + ")));"))
    kinds [(sc "bool" "_Bool" "I" "b") (sc "char" "char" "I" "ch") (sc "schar" "signed char" "I" "c")
           (sc "uchar" "unsigned char" "I" "uc") (sc "short" "short" "I" "s") (sc "ushort" "unsigned short" "I" "us")
           (sc "int" "int" "I" "i") (sc "uint" "unsigned" "I" "ui") (sc "long" "long" "I" "l")
           (sc "ulong" "unsigned long" "I" "ul") (sc "llong" "long long" "I" "ll")
           (k "enum" "enum e" "I" [["" "e"]] "enum e { e0, e1 = 0x7fffffff };")
-          (k "enumneg" "enum en" "I" [["" "i"]] "enum en { en0 = -1, en1 = 5 };")
+          (k "enumneg" "enum en" "I" [["" "i"]] "enum en { en0 = -1, en1 = 0x7fffffff };")
           (sc "ptr" "char *" "I" "p") (sc "float" "float" "S" "f") (sc "double" "double" "S" "d")
           (sc "ldouble" "long double" "M" "E")
           (k "cfloat" "float _Complex" "S" [["" "cf"]] "") (k "cdouble" "double _Complex" "SS" [["" "cd"]] "")
-          (sc "i128" "__int128" "II" "w")
+          (k "cldouble" "long double _Complex" "M" [["" "cE"]] "")
+          (sc "i128" "__int128" "II" "w") (sc "half" "_Float16" "S" "h")
+          (sc "bf16" "__bf16" "S" "y")
+          (sc "bi5" "_BitInt(5)" "I" "#-5") (sc "ub17" "unsigned _BitInt(17)" "I" "#17")
+          (sc "ub32" "unsigned _BitInt(32)" "I" "#32") (sc "bi40" "_BitInt(40)" "I" "#-40")
+          (sc "ub63" "unsigned _BitInt(63)" "I" "#63") (sc "bi64" "_BitInt(64)" "I" "#-64")
+          (st "sbi" "I" [[".a" "#-5"] [".b" "#17"]] "{ _BitInt(5) a; unsigned _BitInt(17) b; }")
           (st "s1" "I" (fs ["a"] "c") "{ signed char a; }") (st "s2" "I" (fs ["a"] "s") "{ short a; }")
           (st "s3" "I" (arr ".a" 3 "c") "{ signed char a[3]; }") (st "s5" "I" (arr ".a" 5 "uc") "{ unsigned char a[5]; }")
           (st "s4i" "I" (fs ["a"] "i") "{ int a; }") (st "s8" "I" (fs ["a" "b"] "i") "{ int a, b; }")
@@ -59,6 +67,9 @@
               "{ signed char a; struct { signed char c; short s; } __attribute__((packed)) b[2]; }")
           (st "al16" "II" [[".a" "l"] [".b" "i"]] "{ long a; int b; } __attribute__((aligned(16)))")
           (st "al16m" "M" (fs ["a" "b" "c"] "l") "{ long a, b, c; } __attribute__((aligned(16)))")
+          (st "al16p" "I" (fs ["a"] "l") "{ long a; } __attribute__((aligned(16)))")
+          (st "alm" "I" (fs ["a" "b"] "i") "{ int a __attribute__((aligned(16))); int b; }")
+          (st "al32" "M" [[".a" "l"] [".b" "i"]] "{ long a; int b; } __attribute__((aligned(32)))")
           (st "bf1" "I" [[".a" "#5"] [".b" "#-3"] [".c" "#20"]] "{ unsigned a : 5; int b : 3; unsigned c : 20; }")
           (st "bf2" "II" [[".a" "#33"] [".b" "#31"] [".c" "c"]] "{ unsigned long long a : 33, b : 31; signed char c; }")
           (st "bf3" "II" [[".a" "l"] [".b" "#7"]] "{ long a; unsigned b : 7; }")
@@ -68,7 +79,26 @@
           (st "empty" "" [] "{ }") (st "flex" "M" [[".a" "i"]] "{ int a; char b[]; }")
           (st "flexl" "M" [[".a" "l"] [".b" "i"]] "{ long a; int b; char c[]; }")
           (st "flexn" "M" [[".a" "i"] [".in.c" "i"]] "{ int a; struct { int c; char d[]; } in; }")
-          (st "zlen" "I" [[".a" "i"]] "{ int a; char b[0]; }")]
+          (st "zlen" "I" [[".a" "i"]] "{ int a; char b[0]; }")
+          (st "h1" "S" (fs ["a"] "h") "{ _Float16 a; }") (st "h2" "S" (fs ["a" "b"] "h") "{ _Float16 a, b; }")
+          (st "h3" "S" (fs ["a" "b" "c"] "h") "{ _Float16 a, b, c; }") (st "h5" "SS" (arr ".a" 5 "h") "{ _Float16 a[5]; }")
+          (st "hf" "S" [[".a" "h"] [".b" "f"]] "{ _Float16 a; float b; }") (st "hi" "I" [[".a" "h"] [".b" "i"]] "{ _Float16 a; int b; }")
+          (st "dh" "SS" [[".a" "d"] [".b" "h"]] "{ double a; _Float16 b; }")
+          (st "y1" "S" (fs ["a"] "y") "{ __bf16 a; }") (st "y2" "S" (fs ["a" "b"] "y") "{ __bf16 a, b; }")
+          (st "y3" "S" (fs ["a" "b" "c"] "y") "{ __bf16 a, b, c; }") (st "y5" "SS" (arr ".a" 5 "y") "{ __bf16 a[5]; }")
+          (st "yf" "S" [[".a" "y"] [".b" "f"]] "{ __bf16 a; float b; }") (st "yh" "S" [[".a" "y"] [".b" "h"]] "{ __bf16 a; _Float16 b; }")
+          (st "dy" "SS" [[".a" "d"] [".b" "y"]] "{ double a; __bf16 b; }")
+          ; gcc's and clang's vectors, each a typedef the structs after them name
+          (vec "vi4" "S" "i" 4 "int") (vec "vf4" "S" "f" 4 "float") (vec "vd2" "S" "d" 2 "double")
+          (vec "vc16" "S" "c" 16 "signed char") (vec "vf2" "S" "f" 2 "float") (vec "vi2" "S" "i" 2 "int")
+          (vec "vs2" "I" "s" 2 "short") (vec "vc4" "I" "c" 4 "signed char") (vec "vf1" "I" "f" 1 "float")
+          (vec "vl1" "S" "ll" 1 "long long") (vec "vd1" "M" "d" 1 "double") (vec "vi8" "M" "i" 8 "int")
+          (st "sv4" "S" (arr ".a" 4 "i") "{ vi4 a; }") (st "sv22" "SS" (arr ".a" 2 "f" + arr ".b" 2 "f") "{ vf2 a, b; }")
+          (st "svi" "SI" (arr ".a" 2 "f" + [[".b" "i"]]) "{ vf2 a; int b; }")
+          (st "sv2x" "M" (arr ".a" 4 "i" + arr ".b" 4 "i") "{ vi4 a, b; }")
+          (st "sv3" "M" (arr ".a" 2 "f" + arr ".b" 2 "f" + arr ".c" 2 "f") "{ vf2 a, b, c; }")
+          (st "svf" "I" [[".f" "f"] [".v[0]" "f"]] "{ float f; vf1 v; }")
+          (st "svh" "M" (arr ".a" 4 "i" + [[".f" "f"]]) "{ vi4 a; float f; }")]
    byname {}
    _ (each kinds (x \ pin byname (x 'nm) x))
 
@@ -80,29 +110,36 @@
         "l" "long" "ul" "unsigned long" "ll" "long long"}
    ; hex digits by type; a long's are the target's, pinned in main
    wid {"c" 2 "ch" 2 "uc" 2 "s" 4 "us" 4 "i" 8 "ui" 8 "l" 16 "ul" 16 "ll" 16}
-   (fb _) ("0x" + digit "4c" + digit "1234" + hex 6 + "ull")
+   ; a float's bits, which a cell's .f reads from its high word on big-endian mips
+   (fb _) ("0x" + digit "4c" + digit "1234" + hex 6 + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
+   ; a binary16's value as a float's bits, normal and exact in both
+   (hb _) (show (rand 2 * 2147483648 + (113 + rand 30) * 8388608 + rand 1024 * 8192) + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
+   ; a bfloat16's value as a float's bits, normal and exact in both
+   (yb _) (show (rand 2 * 2147483648 + (64 + rand 128) * 8388608 + rand 128 * 65536) + "ull" @ v (tgt 0 = "mips" ? ("(" + v + " << 32)") v))
    (db _) ("0x" + digit "4c" + digit "01" + digit "159" + hex 13 + "ull")
    (word _) ("0x" + hex 16 + "ull")
    (bitw t) (read (snip t (t 1 = 45 ? 2 1) #t))
    (draw t)
     (? (t = "b") [("(_Bool)" + digit "01")] (t = "p") [("(char *)0x" + hex (wid "l") + "ull")] (t = "e") ["e1"]
-       (t = "f") [(fb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd") [(db 0) (db 0)]
+       (t = "f") [(fb 0)] (t = "h") [(hb 0)] (t = "y") [(yb 0)] (t = "d" || t = "E") [(db 0)] (t = "cf") [(fb 0) (fb 0)] (t = "cd" || t = "cE") [(db 0) (db 0)]
        (t = "w") [(word 0) (word 0)]
        (t 0 = 35) (show (64 - bitw t) @ n [("(" + (t 1 = 45 ? "(long long)" "") + "(" + word 0 + " << " + n + ") >> " + n + ")")])
        [("(" + cty t + ")0x" + hex (wid t))])
    ; a leaf's words: each got laid in G, each float taken from V, both the linking side's tables
    (gots t x)
-    (? (t = "f") [(".f=" + x)] (t = "d" || t = "E") [(".d=" + x)]
+    (? (t = "f" || t = "h" || t = "y") [(".f=" + x)] (t = "d" || t = "E") [(".d=" + x)]
        (t = "cf") (map (i \ ".f=((float *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "cd") (map (i \ ".d=((double *)&" + x + ")[" + i + "]") ["0" "1"])
+       (t = "cE") (map (i \ ".d=(double)((long double *)&" + x + ")[" + i + "]") ["0" "1"])
        (t = "w") [(".u=(ul)(" + x + " >> 64)") (".u=(ul)" + x)]
        (t = "p") [(".u=(ul)(unsigned long)" + x)]
        [(".u=(ul)" + x)])
    (sets t x v n)
     (: (f i) ("V[" + show (n + i) + "]")
-     (? (t = "f") (x + "=" + f 0 + ".f;") (t = "d" || t = "E") (x + "=" + f 0 + ".d;")
+     (? (t = "f" || t = "h" || t = "y") (x + "=" + f 0 + ".f;") (t = "d" || t = "E") (x + "=" + f 0 + ".d;")
        (t = "cf") ("((float *)&" + x + ")[0]=" + f 0 + ".f;((float *)&" + x + ")[1]=" + f 1 + ".f;")
        (t = "cd") ("((double *)&" + x + ")[0]=" + f 0 + ".d;((double *)&" + x + ")[1]=" + f 1 + ".d;")
+       (t = "cE") ("((long double *)&" + x + ")[0]=" + f 0 + ".d;((long double *)&" + x + ")[1]=" + f 1 + ".d;")
        (t = "w") (x + "=(__int128)(((unsigned __int128)" + <v + " << 64) | " + <>v + ");")
        ; half the integers come from a word with other bits above theirs, for the caller to narrow
        (n % 2 = 1 && 0 < peep wid t 0) (x + "=(" + cty t + ")W[" + show n + "].u;")
@@ -116,17 +153,20 @@
                     (glue (map2 (i \ w \ "G[" + show (g + i) + "]" + w + ";") ^(#ws) ws)))
    ; the first word of each value in a list
    (offs vs) (: (go l n) (two? l ? (n . go >l (n + words <l)) ()) (go vs 0))
-   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
+   (zapk kd x) (glue (map (l \ (elem (l 1) ["cf" "cd" "cE"]) ? "" (x + l 0 + "=0;")) (kd 'lv)))
 
    ; where the psABI puts each: reg, last (its file's last register), spill (too few left,
-   ; one still free), stack; i386 passes all on the stack, a64 and rv64 count x64's classes on eight integer registers.
+   ; one still free), stack; i386 passes all on the stack, the rest count x64's classes on their integer registers
+   ; (ngi), t16, rv32 and mips with no float registers, so a float class rides an integer one.
    ; a name for the report and the floor, nothing is laid by it
    tgt {}
    (count c s) (tally (filter (x \ x = c) (bytes s)))
    (bytes s) (map (i \ s i) ^(#s))
-   (placed ks) (: gi (elem (tgt 0) ["a64" "rv64"] ? 8 6)
+   (ngi t) (elem t ["a64" "rv64" "rv32"] ? 8 (elem t ["t32a" "t16" "t32sp" "mips"] ? 4 6))
+   (soft? t) (elem t ["t16" "rv32" "mips" "xtensa"])
+   (placed ks) (: gi (ngi (tgt 0)) sf (soft? (tgt 0))
                   (go l ni ns) (? (nil? l) ()
-                     (: cl (<l 'cls) i (count 73 cl) f (count 83 cl)
+                     (: cl (<l 'cls) i (count 73 cl + (sf ? (count 83 cl) 0)) f (sf ? 0 (count 83 cl))
                         (? (cl = "") ("none" . go >l ni ns)
                            (cl = "M" || (i = 0 || ni = gi) && (f = 0 || ns = 8)) ("stack" . go >l ni ns)
                            (gi < ni + i || 8 < ns + f) ("spill" . go >l ni ns)
@@ -134,9 +174,10 @@
                   (tgt 0 = "i386" ? (map (x \ x 'cls = "" ? "none" "stack") ks) (go ks 0 0)))
 
    ; one signature: rt and ks kinds, nn named (the rest after `...`)
-   names {} seen {}
+   names {} seen {} msq {}
+   (ms? s) (peep msq (s 'q) 0)
    (decl s) (: nn (s 'nn) ks (s 'ks)
-               (s 'rt 'ty + " f" + show (s 'q) + "("
+               (s 'rt 'ty + (ms? s ? " MS" "") + " f" + show (s 'q) + "("
                 + (nn < 1 ? "void" (join ", " (map (j \ ks j 'ty + " p" + show j) ^nn))) + (nn < #ks ? ", ..." "") + ")"))
    nv {}
    (mksig q rt ks nn) (: vs (map vals ks) rv (vals rt) n (peep nv 0 0) na (net (map words vs))
@@ -144,9 +185,10 @@
                          {'q q 'rt rt 'ks ks 'nn nn 'vs vs 'rv rv 'at n 'na na 'off (offs vs)})
    (callee s) (: q (s 'q) ks (s 'ks) nn (s 'nn) na (s 'na)
      (decl s + "{"
-      + (nn < #ks ? ("__builtin_va_list ap;__builtin_va_start(ap,p" + show (nn - 1) + ");"
-                     + glue (map (j \ ks (nn + j) 'ty + " p" + show (nn + j) + "=__builtin_va_arg(ap," + ks (nn + j) 'ty + ");") ^(#ks - nn))
-                     + "__builtin_va_end(ap);") "")
+      + (nn < #ks ? (: m (ms? s ? "ms_" "")
+                       ("__builtin_\(m)va_list ap;__builtin_\(m)va_start(ap,p" + show (nn - 1) + ");"
+                        + glue (map (j \ ks (nn + j) 'ty + " p" + show (nn + j) + "=__builtin_va_arg(ap," + ks (nn + j) 'ty + ");") ^(#ks - nn))
+                        + "__builtin_\(m)va_end(ap);")) "")
       + glue (map (j \ chkk (ks j) ("p" + show j) (s 'off j)) ^(#ks))
       + glue (map (j \ zapk (ks j) ("p" + show j)) ^(#ks))
       + "ck(" + show q + ",0," + show na + ");"
@@ -168,11 +210,11 @@
    (widen t v) (: n (4 * peep wid t 16)
                 (n = 64 ? (cellw v)
                  ("{((ul)(" + v + ") & 0x" + glue (times (n // 4) (_ \ "f")) + "ull) | 0x5a5a5a5a5a5a5a5aull << " + show n + "}")))
-   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
+   (leaft s) (catmap (x \ catmap (l \ elem (l 1) ["cf" "cd" "cE" "w"] ? [(l 1) (l 1)] [(l 1)]) (x 'lv)) (s 'ks + [(s 'rt)]))
    (where s) (: (go l j) (two? l ? ((: ws (catmap id <l) (map (i \ show j + "," + show i) ^(#ws))) + go >l (j + 1)) ())
                  (go (s 'vs) 0 + (: ws (catmap id (s 'rv)) (map (i \ "99," + show i) ^(#ws)))))
 
-   (prelude _) ("typedef unsigned long long ul;" + nl
+   (prelude _) ("typedef unsigned long long ul;" + nl + "#define MS __attribute__((ms_abi))" + nl
      + "typedef union { ul u; float f; double d; } cell;" + nl
      + "extern cell G[]; extern const cell V[], W[]; extern void ck(int, int, int), keep(void *);" + nl
      + glue (map (x \ x 'decl = "" ? "" (x 'decl + nl)) (tgt 1)))
@@ -189,16 +231,26 @@
               + map (l \ [(l 0) ("(long)&((" + kd 'ty + " *)0)->" + snip (l 0) 1 #(l 0))]) (filter (l \ member? (l 0) && !(l 1 0 = 35)) (kd 'lv)))
    (main a)
     (: t (a 1) _ (pin tgt 0 t)
-       _ (elem t ["x64" "i386" "a64" "rv64"] || (say out ("abi: no target " + t + nl), quit 1))
-       _ (t = "i386" ? (pin wid "l" 8, pin wid "ul" 8) 0)
+       w32 (elem t ["i386" "t32a" "t16" "t32sp" "rv32" "mips" "xtensa"])
+       _ (elem t ["x64" "i386" "a64" "rv64" "t32a" "t16" "t32sp" "rv32" "mips" "xtensa"] || (say out ("abi: no target " + t + nl), quit 1))
+       _ (w32 ? (pin wid "l" 8, pin wid "ul" 8) 0)
        ex (map (l \ split " " l) (filter (l \ !(l 0 = 35)) (lines (slurpf (a 2)))))
        (exp w) (map (l \ l 1) (filter (l \ <l = w) ex))
-       refuse (exp "varefuse") differ (catmap exp ["pass" "wrong" "split"])
+       refuse (exp "varefuse" + exp "vanoctl") differ (catmap exp ["pass" "wrong" "split"])
        seed (read (a 3)) n (read (a 4)) dir (a 5)
        _ (rng-set (wheel seed))
        b byname
        ; the kinds the target has
-       kt (t = "i386" ? (filter (x \ !(elem (x 'nm) ["i128" "w1"])) kinds) kinds)
+       ; _Float16 where clang has it: not on mips nor xtensa; __bf16 nor on t16
+       hk ["half" "h1" "h2" "h3" "h5" "hf" "hi" "dh"]
+       yk ["bf16" "y1" "y2" "y3" "y5" "yf" "yh" "dy"]
+       ; vectors where mooncc lays clang's convention for them
+       vk ["vi4" "vf4" "vd2" "vc16" "vf2" "vi2" "vs2" "vc4" "vf1" "vl1" "vd1" "vi8" "sv4" "sv22" "svi" "sv2x" "sv3" "svf" "svh"]
+       ; _BitInt where clang has it: not on xtensa
+       bk ["bi5" "ub17" "ub32" "bi40" "ub63" "bi64" "sbi"]
+       kt (filter (x \ !(w32 && elem (x 'nm) ["i128" "w1"] || elem t ["mips" "xtensa"] && elem (x 'nm) (hk + yk)
+                         || t = "t16" && elem (x 'nm) yk || !(elem t ["x64" "a64" "rv64" "rv32"]) && elem (x 'nm) vk
+                         || t = "xtensa" && elem (x 'nm) bk)) kinds)
        _ (pin tgt 1 kt)
        qn {} sigs {}
        (q! _) (: v (peep qn 0 0) (pin qn 0 (v + 1), v))
@@ -208,13 +260,21 @@
        lng (b "long") dbl (b "double") int (b "int") ch (b "schar")
        (reps m x) (times m (_ \ x))
        odd? (x \ elem (x 'nm) differ)
-       plain (filter (x \ !(odd? x)) kt)
+       ; arm's gcc takes _Float16 only by a flag, and lays a struct of them wrong even against itself:
+       ; there the halves are a group of their own, clang alone its judge
+       armt (elem t ["t32a" "t16" "t32sp"])
+       ; on arm gcc reads a _BitInt past 32 bits extended, which clang's leaves unset
+       solk (hk + yk + ["bi40" "ub63" "bi64"])
+       hks (filter (x \ elem (x 'nm) solk) kt)
+       plain (filter (x \ !(odd? x) && !(armt && elem (x 'nm) solk)) kt)
        (fsig rt ks) (sig rt ks #ks)
-       ; the integer registers less two, and less one, so a pair lands last and straddles
-       gi (elem t ["a64" "rv64"] ? 8 6)
-       (sweep x) [(fsig x (reps (gi - 2) lng + [x lng lng x ch x]))
-                  (fsig x (reps 7 dbl + [x dbl x ch x]))
-                  (fsig x (reps (gi - 1) lng + reps 6 dbl + [x lng dbl ch x int x]))]
+       ; the integer registers less two, and less one, so a pair lands last and straddles;
+       ; with no float registers a double takes integer ones, so one more lands x last after longs alone
+       gi (ngi t)
+       (sweep x) ([(fsig x (reps (gi - 2) lng + [x lng lng x ch x]))
+                   (fsig x (reps 7 dbl + [x dbl x ch x]))
+                   (fsig x (reps (gi - 1) lng + reps 6 dbl + [x lng dbl ch x int x]))]
+                  + (soft? t ? [(fsig x (reps (gi - 1) lng + [x ch x]))] []))
        narrow? (x \ elem (x 'nm) ["bool" "char" "schar" "uchar" "short" "ushort" "float"])
        (vsweep x) [(sig int ([int x] + reps 3 lng + [x dbl x] + reps 7 dbl + [x int x]) 1)]
        vok (filter (x \ !(narrow? x)) plain)
@@ -223,18 +283,30 @@
        _ (write (dir + "/refuse") (join nl (map (x \ x 'nm) (filter refused? vok + oddv)) + nl))
        _ (write (dir + "/odd") (join nl (map (x \ x 'nm) (filter odd? kt)) + nl))
        (one _) (: ks (times (1 + rand 14) (_ \ pick plain)) (sig (pick plain) ks #ks))
-       (vone _) (: nn (1 + rand 8) ks (times nn (_ \ pick plain) + times (1 + rand 8) (_ \ pick (filter (x \ !(refused? x)) vok)))
+       ; esp gcc's own callee misreads the unnamed values past a named one aligned to 16 on the stack
+       named (t = "xtensa" ? (filter (x \ !(elem (x 'nm) ["al16" "al16m" "al16p" "alm" "al32"])) plain) plain)
+       (vone _) (: nn (1 + rand 8) ks (times nn (_ \ pick named) + times (1 + rand 8) (_ \ pick (filter (x \ !(refused? x)) vok)))
                    (sig (pick plain) ks nn))
        fix (catmap sweep plain + times (n * 3 // 4) one)
        va (catmap vsweep (filter (x \ !(refused? x)) vok) + times (n - n * 3 // 4) vone)
        _ (group dir "fix" fix) _ (group dir "va" va)
+       ; ms_abi's, x64 alone: each kind at each slot and as the answer, then fixed and variadic
+       (ms! s) (pin msq (s 'q) 1, s)
+       ; no vector: clang's ms_abi lays one unlike itself, and mooncc refuses one there
+       msp (filter (x \ !(elem (x 'nm) vk)) plain) msv (filter (x \ !(elem (x 'nm) vk)) vok)
+       (msone _) (? (rand 4 = 0) (: nn (1 + rand 6) (ms! (sig (pick msp) (times nn (_ \ pick msp) + times (1 + rand 6) (_ \ pick msv)) nn)))
+                    (: ks (times (1 + rand 10) (_ \ pick msp)) (ms! (sig (pick msp) ks #ks))))
+       _ (t = "x64" ? (group dir "ms" (map (x \ ms! (fsig x (reps 3 dbl + [x lng x dbl x]))) msp + times n msone)) 0)
+       (hfone _) (: ks (times (1 + rand 10) (_ \ pick (rand 2 = 0 ? hks plain))) (sig (pick hks) ks #ks))
+       _ (armt ? (group dir "hf" (catmap sweep hks + catmap vsweep hks + times (n // 2) hfone)) 0)
        _ (each (filter refused? vok + oddv) (x \ group dir ("vax_" + x 'nm) (vsweep x)))
        _ (each (filter odd? kt) (x \ group dir ("odd_" + x 'nm) (sweep x)))
        ; the floor: each kind that has registers is seen at each place it can be
        _ (each (fix + va) (s \ map2 (x \ p \ pin seen (x 'nm + " " + p) 1) (s 'ks) (placed (s 'ks))))
        (want x) (x 'cls = "" ? ["none"] (x 'cls = "M" || t = "i386") ["stack"] (#(x 'cls) = 1) ["reg" "last" "stack"] ["reg" "last" "spill" "stack"])
        short (catmap (x \ filter (w \ !(peep seen w 0)) (map (w \ x 'nm + " " + w) (want x))) plain)
-       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x)) kt)
+       ; gcc aligns a 32-byte vector to 16 on x64 (with no avx) and riscv, clang to 32: its calls are held, its layout not
+       ls (catmap (x \ map (t \ [(x 'nm + (t 0 0 = 46 ? (t 0) ("." + t 0))) (t 1)]) (lays x)) (filter (x \ !(elem t ["x64" "rv64" "rv32"] && x 'nm = "vi8")) kt))
        _ (write (dir + "/layout.c") (prelude 0 + "const ul lay[]={" + join "," (map (l \ "(ul)(" + l 1 + ")") ls) + "};" + nl))
        _ (write (dir + "/report.h")
           ("static const char *const sigs[]={" + join ("," + nl) (map (i \ "\"" + names i + "\"") ^(peep qn 0 0)) + "};" + nl

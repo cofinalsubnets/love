@@ -39,8 +39,8 @@
       ; ('rmw op lv rhs): `lv op= rhs` kept whole, so lv evaluates once
       (rmw 3 3)
       (post 2 2) (cond 3 3) (comma 2 2) (call 2 2) (deref 1 1) (addr 1 1) (laddr 1 1)
-      (dot 2 2) (cast 2 2) (szof 1 1) (bcp 1 1) (init 1 1) (dfield 2 2) (didx 2 2)
-      (clit 2 2) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
+      (dot 2 2) (cast 2 2) (szof 1 1) (bcp 1 1) (init 1 1) (dfield 2 2) (didx 2 2) (merge 0 0)
+      (clit 2 3) (land 2 2) (lor 2 2) (vastart 1 2) (vaarg 2 2) (vaend 1 1)
       ; ('sexpr items value ty): gcc's ({ .. })
       (sexpr 3 3)
       ; type forms. ('varr elt dim [idx]): idx is gen's VLA slot, unshown; ('struct tag [align])
@@ -73,7 +73,7 @@
    ; around the name; p = built so far is a pointer, so a suffix parenthesizes (`int (*fp)()`)
    spelling '((uchar "unsigned char") (schar "signed char") (cchar "char") (ushort "unsigned short") (uint "unsigned int")
               (ulong "unsigned long") (ullong "unsigned long long") (llong "long long")
-              (i128 "__int128") (u128 "unsigned __int128") (bool "_Bool"))
+              (i128 "__int128") (u128 "unsigned __int128") (bool "_Bool") (half "_Float16") (bf16 "__bf16"))
    (cptr? ('ptr . _)) 1
    ; a mask, 1 const 2 volatile 4 restrict, as wrappers: restrict next to the pointer it qualifies
    (cqw q t) (: t1 (q & 4 ? ['restrict t] t) t2 (q & 2 ? ['volatile t1] t1) (q & 1 ? ['const t2] t2))
@@ -195,6 +195,10 @@
         ('dot t f) (two? t && <t = 'deref && !(cidx? t) ? "\(ce <>t 100)->\(f)"
                       "\(ce t 100).\(f)")
         ('init _) (cinit e 0)
+        ; a wide literal prints as one, each unit a \x escape; its element type names the prefix
+        ('clit ('arr ety _) ('init ns) 'lit)
+         (: (hx n) (n < 16 ? ("0123456789abcdef" n @ c (string [c])) (hx (n // 16) + hx (n % 16)))
+            "\(ety @ 'ushort "u" 'int "L" _ "U")\"\(cats (map (x \ "\\x" + hx <>x) (take (#ns - 1) ns)))\"")
         ('clit ty x) "(\(cty ty "")) \(craw x)"
         ('vastart ap l) "__builtin_va_start(\(ce ap 21), \(ce l 21))"
         ('vaarg ap ty) "__builtin_va_arg(\(ce ap 21), \(cty ty ""))"
@@ -210,9 +214,14 @@
    ; this far down is built. a designated one-field group (`{ .k = x }`) stays inline
    (cnested? l) (any (x \ cinitv x @ ['init [(['dfield _ _] || ['didx _ _])]] 0
                                       ('init . _) 1) l)
+   ; a designator's sayings: a node of parts (('merge) first) unrolls into the C it came from,
+   ; `[k].f = v, [k].g = w`, a plain item after a chain as itself
+   (cdes x) (x @ ['dfield a _] ".\(a)" ['didx a _] "[\(charm? a ? (show a) (ce a 0))]")
+   (cparts pre v ind)
+    (v @ ('init (('merge) . ovs)) (catmap (o \ (cdes o @ () [(cinit o ind)] d (cparts (pre + d) <>>o ind))) ovs)
+         ["\(pre) = \(cinit v ind)"])
    (cinit x ind)
-    (x @ ['dfield a b] ".\(a) = \(cinit b ind)"
-         ['didx a b] "[\(charm? a ? (show a) (ce a 0))] = \(cinit b ind)"
+    (x @ (['dfield _ _] || ['didx _ _]) (sepby ", " (cparts (cdes x) <>>x ind))
          ['init l]
           (cnested? l ?
            "{\n\(join (map (i \ "\(pad (ind + 1))\(cinit i (ind + 1)),\n") l))\(pad ind)}"
@@ -404,6 +413,8 @@
             (gripe "(cpp-if ()) has no arms -- C has no #if without a condition")
            (<x = 'restrict && !(cptr? <>x))
             (gripe "(restrict t) -- C restricts only a pointer")
+           (<x = 'sexpr && (<>>x @ ['call ['var n] _] (elem n '("__divsc3" "__divdc3" "__divxc3" "__divtc3")) 0))
+            (gripe "(sexpr .. (call __div?c3 ..)) -- a complex quotient's helper is undeclared in C")
            (:- (kids >x) (kids (e . u))
             (: v (two? e ? (name? <e ? (go e) (kids e))) (v || kids u)))))
 

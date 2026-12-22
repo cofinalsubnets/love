@@ -1,6 +1,6 @@
 #include "../impl.h"
 
-void *mmap(void *a, long n, int prot, int fl, int fd, off_t off) {
+void *mmap(void *a, size_t n, int prot, int fl, int fd, off_t off) {
   long r;
 #if defined(__ARM_EABI__) || defined(__i386__)
   if (__love_osv >= 2) {                   /* (addr len prot flags fd [PAD] pos), pos a pair */

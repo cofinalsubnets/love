@@ -12,7 +12,6 @@
 
 (: lx 320.0 lz 88.0)                   ; round the ring and round the maze's floor
 (: mh 3.0 top 4.5)                     ; the maze's height, and how far over its floor the grass is
-(: exit-signs 1)                       ; while playtesting, the way out of the maze signed
 (: tx 17.0 tz 51.0 wh 1.0)             ; the tree mid-hall, and the well over it on a square of the grass
 (: nx 50 nz 13 cx (lx / nx) cz (lz / nz) wt 0.1)   ; the maze's rooms round and across, their size, its walls
 (: gis [1 2 3] gjs [6 7 8] gh 4.0)     ; the hall's rooms, clear of the river, and its height
@@ -82,7 +81,9 @@
 ; the well's way round, a path from it to the plinth at the far end, and ten small headstones
 ; in rows either side of the path facing the gate, as a cemetery's do, the last row not yet
 ; full; each its name
-(: iron (feel 'metal (texture 32 32 0.3 '((fill (grey 0.07)) (noise 1 0.08) (fbm 8 3 0.12) (stain 8 3 0.4 0.35 (mix (rgb 0.2 0.1 0.06) 0.8))))))
+; ..wrought iron, hammered, its paint worn to rust in patches and flecks
+(: iron (feel 'metal (texture 64 64 0.3 '((fill (rgb 0.15 0.15 0.16)) (noise 1 0.14) (fbm 4 3 0.24) (relief 2 2 0.2)
+                                          (stain 8 3 0.46 0.3 (mix (rgb 0.34 0.16 0.07) 0.85)) (stain 4 3 0.24 0.2 (mix (rgb 0.58 0.29 0.11) 0.8))))))
 (: granite (feel 'hard (texture 32 32 0.4 '((fill (grey 0.58)) (noise 1 0.08) (fbm 8 3 0.12) (stain 8 3 0.4 0.3 (mix (rgb 0.5 0.56 0.36) 0.8)) (relief 1.5 2 0.1)))))
 (: yx 237.0 yz (lz / 2) yh 4.0)         ; the yard's middle, and the fence's half side
 (: mourned ["Yuki" "Bella" "Light" "Salt" "Lauren" "Bette" "Ingrid" "Chestnut" "Lentil" "Chickpea"])
@@ -191,29 +192,32 @@
 ; ..what breaks the rooms up, thrown for each: pillars floor to ceiling on its quarters, clear
 ; of its lights, and a stub of wall out from a whole one; the four rooms of a wide hall full of
 ; pillars
-(: (pillar x z) (whole (skin {'all paper} (solid (box [(x - pr) 0 (z - pr)] [(x + pr) mh (z + pr)])))))
+(: (pillar x z) [[(x - pr) 0 (z - pr)] [(x + pr) mh (z + pr)]])
 (: wide-cs (catmap (q \ (: i (q 0) j (q 1) [(cid i j) (cid (i + 1) j) (cid i (j + 1)) (cid (i + 1) (j + 1))])) wides))
 (: (stub c) (: f (faces c) x0 (f 0) x1 (f 1) z0 (f 2) z1 (f 3)
    ds (filter (d \ through (edge c d) = 'none) ^4) l (1.5 + 0.8 * roll c 34) o ((roll c 35 < 0.5 ? -1.0 1.0) * (1.25 + 0.4 * roll c 36)) zm (cz * (c % nz + 0.5))
    xs (cx * (c // nz + 0.5) + o) zs (zm + o) t (0.12 + 0.18 * roll c 37)
-   (bar lo hi) [(whole (skin {'all paper} (solid (box lo hi))))]
+   (bar lo hi) [[lo hi]]
    (? (atom? ds) ()
       (ds (int (roll c 33 * #ds)) @ 0 (bar [(x1 - l) 0 (zs - t)] [x1 mh (zs + t)]) 1 (bar [x0 0 (zs - t)] [(x0 + l) mh (zs + t)])
                                    2 (bar [(xs - t) 0 (max (z1 - l) (zm + 0.95))] [(xs + t) mh z1]) (bar [(xs - t) 0 z0] [(xs + t) mh (min (z0 + l) (zm - 0.95))])))))
-(: (pillars c) (: xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) k (int (4.0 * roll c 31))
+(: (blocks c) (: xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) k (int (4.0 * roll c 31))
    qs [[-1.0 -1.0] [1.0 -1.0] [1.0 1.0] [-1.0 1.0]] (at n) (: q (qs ((k + n) % 4)) (pillar (xm + 1.55 * q 0) (zm + 1.7 * q 1))) t (roll c 32)
    (? (!(plain? c)) () (elem c wide-cs) (map at ^4)
       (t < 0.28) () (t < 0.5) [(at 0)] (t < 0.66) [(at 0) (at 2)] (t < 0.71) (map at ^4) (t < 0.8) [(at 0) (at 1)] (stub c))))
+(: (pillars c) (map (b \ whole (skin {'all paper} (solid (box (b 0) (b 1))))) (blocks c)))
 ; ..the closet, a doorway wide and a stride and a half deep, and its door
 (: (closet i j) (: xm (cx * (i + 0.5)) z1 (cz * (j + 1) - wt)
    [(dark (room [(xm - 0.7) 0 (z1 - 1.4)] [(xm + 0.7) 2.4 z1]))
     (by-hand (door [xm 0 (z1 - 1.5)] 0.9 2.1))]))
 ; ..two troffers to a room's ceiling on its tiles' grid, every one lit by the rooms' own
 ; light; one to each of the hall's, lighting it, none under the well
+(: (lamps i j) (: x (cx * (i + 0.5)) z (0.6 * floor (cz * (j + 0.5) / 0.6 + 0.5)) (on x) (0.6 * floor (x / 0.6) + 0.3)
+   (? (hall? i j || [i j] = bedroom) () [[(on (x - 1.6)) z] [(on (x + 1.6)) z]])))
 (: (panels i j) (: x (cx * (i + 0.5)) z (0.6 * floor (cz * (j + 0.5) / 0.6 + 0.5)) (under? x) (span (x - tx) < wh + 0.4 && span (z - tz) < wh + 0.4)
    (on x) (0.6 * floor (x / 0.6) + 0.3)
    (? (hall? i j) (under? x ? () [(troffer (strip-light [(on x) gh z]))]) ([i j] = bedroom) ()
-      (map (x \ unlit (troffer (strip-light [x mh z]))) [(on (x - 1.6)) (on (x + 1.6))]))))
+      (map (q \ unlit (troffer (strip-light [(q 0) mh (q 1)]))) (lamps i j)))))
 ; ..in the hall the tree in a mound of dirt, and a stereo before it, its back to the tree, so
 ; whoever starts the loop sees the vines grow: a cabinet, the amplifier on it, its display lit
 ; while the loop plays, the tape deck on top, a tap on any of it playing the loop, a speaker
@@ -223,7 +227,9 @@
           (cracks 8 24 1 5 (shade 0.82)) (fbm 8 3 0.1) (stain 8 3 0.4 0.35 (shade 0.88))))))
 (: wood (feel 'wood (texture 64 64 0.8 '((fill (rgb 0.42 0.26 0.14)) (stripes 8 1 1 (shade 0.85)) (fbm 8 3 0.12)))))   ; its grain every 8, so it meets across the tile's edges
 (: ash (texture 32 32 0.6 '((fill (grey 0.1)) (noise 1 0.08) (fbm 8 3 0.16))))
-(: alu (feel 'metal (texture 32 32 0.5 '((fill (grey 0.6)) (stripes 2 1 0 (shade 0.92))))))
+; ..brushed aluminium, its grain along, dulled where hands and weather have been
+(: alu (feel 'metal (texture 64 64 0.5 '((fill (grey 0.66)) (noise 16 1 0.24) (noise 4 1 0.1) (fbm 8 3 0.06)
+                                         (stain 16 3 0.32 0.4 (shade 0.84)) (stain 8 2 0.12 0.2 (mix (grey 0.82) 0.5))))))
 ; ..the tape deck's face: two doors, a cassette behind each one's glass, the tape wound on
 ; its two hubs in its window, the counter and the keys beside them
 (: tapeface (texture 256 64 0.8
@@ -263,17 +269,18 @@
    [[(block (p -0.25 0.0 0.0) (p 0.25 1.05 0.42) ash)]
     [(decal (p 0.0 0.525 0.43) [(f 0) 0 (f 1)] [0 1 0] (0.47 * w) 1.0 drivers) (speaker (p 0.0 0.7 0.5))]]))
 (: (cabinet o f) (: c (cabinet-in (per (o 0) (o 1) (o 2)) o f) (c 0 + c 1)))
-; ..a pa speaker hung in a ceiling's corner c, d [dx dz] the way into the room: a square
-; cabinet on a bracket tilted down into it, its grille on the front, a woofer and a tweeter
-; behind it, the loop heard from it
-(: grille (texture 32 32 0.25 '((fill (grey 0.1)) (disc 16 20 10.5 (grey 0.2)) (disc 16 20 9 (grey 0.13)) (disc 16 20 3.5 (grey 0.24))
-                               (disc 16 6.5 3 (grey 0.26)) (disc 16 6.5 1.5 (grey 0.12)) (grid 2 2 1 (shade 0.7)) (rect 0 0 32 1 (grey 0.05)))))
-(: (pa c d) (: u [(0.637 * d 0) -0.446 (0.637 * d 1)] up [(0.316 * d 0) 0.9 (0.316 * d 1)]
-   m [(c 0 + 0.24 * d 0) (c 1 - 0.2) (c 2 + 0.24 * d 1)] (at k) (map (i \ m i + k * u i) ^3)
-   [(rod [(c 0 + 0.03 * d 0) (c 1 - 0.02) (c 2 + 0.03 * d 1)] m 0.02 4 alu)
-    (rod m (at 0.2) 0.13 4 ash)
-    (decal (at 0.202) u up 0.25 0.25 grille)
-    (speaker (at 0.25))]))
+; ..a pa speaker on a wall up by its ceiling, c the wall's point at the ceiling, d [dx dz] the
+; way into the room: a school's, a silver box flat on the wall, a round steel grille on its
+; front perforated in rings, the loop heard from it
+(: grille (texture 64 64 0.31 ([['fill ['grey 0.72]] ['noise 16 1 0.1] ['fbm 8 3 0.05] ['disc 32 32 29.5 ['grey 0.86]] ['disc 32 32 28.2 ['grey 0.6]]]
+   + catmap (k \ (: r (4.3 * (k + 1)) n (int (tau * r / 3.4 + 0.5))
+                    (map (m \ (: a (tau * m / n + 0.4 * k) ['disc (32.0 + r * cos a) (32.0 + r * sin a) 0.95 ['grey 0.08]])) ^n))) ^6
+   + [['disc 32 32 1.2 ['grey 0.08]] ['stain 16 3 0.15 0.3 ['shade 0.85]]])))
+(: pa-y 0.36 pa-r 0.16)
+(: (pa c d) (: (at k) [(c 0 + k * d 0) (c 1 - 0.36) (c 2 + k * d 1)] u [(d 0) 0 (d 1)]
+   [(rod (at 0.0) (at 0.11) 0.16 4 alu)
+    (decal (at 0.112) u [0 1 0] 0.31 0.31 grille)
+    (speaker (at 0.14))]))
 (: (stereo x z) (: w 0.4
    ([(deck [(x - 0.9) 0 (z - 0.45)] [(x + 0.9) 0.86 z])
      (block [(x - 0.9) 0 (z - 0.45)] [(x + 0.9) 0.5 z] wood)
@@ -290,6 +297,15 @@
 (: round-tree (map (q \ (: x (tx + 3.0 * q 0) z (tz + 3.0 * q 1) f [(-0.7071 * q 0) (-0.7071 * q 1)]
                           ((turn (180.0 / pi * atan2 (f 0) (f 1)) [x z] (cabinet-in [1.0 1.0] [x 0 z] [0 1] 0)) + cabinet-in [1.0 1.0] [x 0 z] f 1)))
                    [[1 1] [1 -1] [-1 1] [-1 -1]]))
+; ..a spotlight in the ceiling over each of them, a black can on a stem aimed at the tree, lit
+; while the loop plays; one of them failing now and then
+(: tree-spots (map (q \ (: x (tx + 3.0 * q 0) z (tz + 3.0 * q 1) m [x (gh - 0.12) z] a [tx 2.0 tz]
+                          v [(tx - x) (2.12 - gh) (tz - z)] n (sqrt (2 (v 0) + 2 (v 1) + 2 (v 2)))
+                          (at k) (map (i \ m i + k * v i / n) ^3)
+                          l (spot-light (at 0.25) a (rgb 1.0 0.9 0.74))
+                          [(rod [x gh z] m 0.015 6 ash) (rod (at -0.04) (at 0.24) 0.075 10 ash)
+                           (when 'loop (q 2 = 1 ? (stammer l) l))]))
+                   [[1 1 0] [1 -1 1] [-1 1 0] [-1 -1 0]]))
 ; ..a cable lying along the floor through the points ps [x z]: its corners eased, wandering
 ; either side as it goes, still at its ends; a half round r high, a drape
 (: (snake ps sd r) (: st 0.15
@@ -314,7 +330,7 @@
          [2.9 [[(sx0 + 0.35) z0] [(sx0 + 0.35) z2] [e z2] [e s]]]
          [4.2 [[(sx0 - 0.35) z0] [(sx0 - 0.35) z2] [w z2] [w s]]]])))
 ; ..the way out: from the hall back through every way that goes through, each room's way
-; on toward it, nearest first; a sign hung inside each way on from the closet, over its room
+; on toward it, nearest first
 (: (goes? e) (elem (through e) ['open 'door]))
 (: hops (: seen {} hop {}
    (near c) (: i (c // nz) j (c % nz)
@@ -324,21 +340,105 @@
    (go fr) (? (atom? fr) hop (go (catmap (c \ catmap (reach c) (near c)) fr)))
    _ (each gw (c \ pin seen c 1))
    (go gw)))
-(: (exit-sign c d) (: f (faces c) x0 (f 0) x1 (f 1) z0 (f 2) z1 (f 3) xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) y (mh - 0.4) g (rgb 0.25 1.0 0.35)
-   o (: e (edge c (d @ 'xp 0 'xm 1 'zp 2 3)) (through e = 'door ? (doorway e 0) 0.0))
-   (d @ 'xp (unlit (neon [(x1 - 0.03) y (zm + o)] [-1 0 0] 0.2 "exit" g)) 'xm (unlit (neon [(x0 + 0.03) y (zm + o)] [1 0 0] 0.2 "exit" g))
-        'zp (unlit (neon [(xm + o) y (z1 - 0.03)] [0 0 -1] 0.2 "exit" g)) (unlit (neon [(xm + o) y (z0 + 0.03)] [0 0 1] 0.2 "exit" g)))))
 ; ..the rooms on the way from the closet's to the hall, in order
 (: way-out (: (go c out) (: d (hops c) i (c // nz) j (c % nz)
                            (? (elem c gw || d = ()) (rev out)
                               (go (d @ 'xp (cid (i + 1) j) 'xm (cid (i - 1) j) 'zp (cid i (j + 1)) (cid i (j - 1))) (c . out))))
    (go (cid ci cj) ())))
-(: exits (exit-signs @ 1 (map (c \ exit-sign c (hops c)) way-out) ()))
-; ..and pa speakers in the maze, one in a room's corner every third room on the way out and
-; here and there all round the ring, where both its walls stand
-(: (cornered? c) (: i (c // nz) j (c % nz) (in? i && !(hall? i j) && through (cid (i - 1) j) != 'open && through (100000 + cid i (j - 1)) != 'open)))
-(: pas (: on (map (k \ way-out (3 * k + 1)) ^((#way-out + 1) // 3)) round (filter (c \ roll c 13 < 0.35 && !(elem c on)) mcells)
-   (map (c \ pa (faces c @ f [(f 0) mh (f 2)]) [1 1]) (filter cornered? (on + round)))))
+; ..and pa speakers in the maze, every third room on the way out and here and there all round
+; the ring, each on the middle of a whole wall of its room, the first by the die
+(: (whole-walls c) (filter (d \ through (edge c d) = 'none) ^4))
+(: (pa-wall c) (: f (faces c) xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) ds (whole-walls c) d (ds (int (roll c 14 * #ds)))
+   (d @ 0 [[(f 1) mh zm] [-1 0]] 1 [[(f 0) mh zm] [1 0]] 2 [[xm mh (f 3)] [0 -1]] [[xm mh (f 2)] [0 1]])))
+(: (walled? c) (: i (c // nz) j (c % nz) (in? i && !(hall? i j) && !(over? i j) && !(over? (i - 1) j) && two? (whole-walls c))))
+(: pa-rooms (: on (map (k \ way-out (3 * k + 1)) ^((#way-out + 1) // 3)) round (filter (c \ roll c 13 < 0.22 && !(elem c on)) mcells)
+   (filter walled? (on + round))))
+(: pas (map (c \ (: w (pa-wall c) (pa (w 0) (w 1)))) pa-rooms))
+; ..and conduit from each to the hall, and from over the closet's door where the walk begins,
+; over the ceilings and through the walls over the doorways, round the lights and the
+; pillars, joined in a box where their ways meet and thicker for every run it carries on, so
+; the thicker way is always the way out; in the hall along its walls to its south one, down
+; it and over the floor to the stereo's front
+(: emt (feel 'metal (texture 16 16 1 '((fill (grey 0.6)) (noise 1 1 0.03)))))   ; galvanized, plain along its length
+(: conduit (: cd-src (cid ci cj)
+   (cd-r n) (min 0.07 (0.012 + 0.012 * sqrt n)) (cd-y r) (mh - r - 0.03)
+   (cd-back d) (d @ 'xp 'xm 'xm 'xp 'zp 'zm 'zm 'zp)
+   (cd-next c d) (: i (c // nz) j (c % nz) (d @ 'xp (cid (i + 1) j) 'xm (cid (i - 1) j) 'zp (cid i (j + 1)) (cid i (j - 1))))
+   (cd-x? k) (elem k ['xp 'xm])
+   ; ..room c's lane toward x, a metre off its troffers' row
+   (cd-lane c) (: zm (cz * (c % nz + 0.5)) zs (0.6 * floor (zm / 0.6 + 0.5)) (zs > zm ? (zs - 1.0) (zs + 1.0)))
+   ; ..where it goes through room c's wall k at height y: as near its lane as the way through
+   ; lets it, into the hall at its door's middle
+   (cd-wall c k y) (: i (c // nz) j (c % nz) xm (cx * (i + 0.5)) zm (cz * (j + 0.5)) e (edge c (k @ 'xp 0 'xm 1 'zp 2 3))
+                  w (through e @ 'door (doorway e) 'open [0.0 1.2] [0.0 0.0]) l (cd-x? k ? (cd-lane c - zm) 0.0)
+                  o (elem c gw || elem (cd-next c k) gw ? (w 0) (max (w 0 - w 1 + 0.15) (min (w 0 + w 1 - 0.15) l)))
+                  (k @ 'xp [(cx * (i + 1)) y (zm + o)] 'xm [(cx * i) y (zm + o)] 'zp [(xm + o) y (cz * (j + 1))] [(xm + o) y (cz * j)]))
+   ; ..the ways into each room it runs through, 'pa from its own speaker, 'closet from the
+   ; closet's door; and how many runs each carries on out
+   cd-ins (: t {} (add c k) (pin t c (peep t c () + [k]))
+            (walk c) (: d (hops c) (? (d = ()) () (: n (cd-next c d) old (peep t n ()) _ (add n (cd-back d)) (? (elem n gw || old != ()) () (walk n)))))
+            (, (each (cd-src . pa-rooms) (c \ (: had (peep t c ()) _ (add c (c = cd-src && had = () ? 'closet 'pa)) (? (had = ()) (walk c) ())))), t))
+   (cd-n c) (net (map (k \ (elem k ['pa 'closet] ? 1 (cd-n (cd-next c k)))) (peep cd-ins c ())))
+   ; ..a step in off wall k from w
+   (cd-in k w y) (: d (k @ 'xp -0.35 'xm 0.35 'zp -0.35 0.35) (cd-x? k ? [(w 0 + d) y (w 2)] [(w 0) y (w 2 + d)]))
+   ; ..what hangs from or stands to room c's ceiling, [x0 z0 x1 z1]: its lights and its pillars
+   (cd-stops c) (map (q \ [(q 0 - 0.35) (q 1 - 0.65) (q 0 + 0.35) (q 1 + 0.65)]) (lamps (c // nz) (c % nz))
+                + map (b \ [(b 0 0) (b 0 2) (b 1 0) (b 1 2)]) (blocks c))
+   ; ..across room c from p in at wall a to q out at wall b, at p's height: of the runs
+   ; turning square on its lines, the one of fewest turns, then shortest, kept a clear m off
+   ; its lights and pillars; worked in u v, u the way it sets out
+   (cd-route c m a p b q) (: f (faces c) xm (cx * (c // nz + 0.5)) zm (cz * (c % nz + 0.5)) y (p 1) zs (0.6 * floor (zm / 0.6 + 0.5))
+      sw (!(cd-x? a)) (uv w) (sw ? [(w 2) (w 0)] [(w 0) (w 2)]) (xyz w) (sw ? [(w 1) y (w 0)] [(w 0) y (w 1)])
+      P (uv p) Q (uv q) xl [xm (f 0 + 0.4) (f 1 - 0.4)] zl [zm (cd-lane c) (zs > zm ? (zs + 1.0) (zs - 1.0)) (f 2 + 0.4) (f 3 - 0.4)]
+      U (sw ? zl xl) V ((sw ? xl zl) + [(P 1) (Q 1)])
+      rs (map (r \ (: R [(r 0 - m) (r 1 - m) (r 2 + m) (r 3 + m)] (sw ? [(R 1) (R 0) (R 3) (R 2)] R))) (cd-stops c))
+      (hit? s t r) (max (s 0) (t 0) > r 0 && min (s 0) (t 0) < r 2 && max (s 1) (t 1) > r 1 && min (s 1) (t 1) < r 3)
+      (clear? ps) (net (map (i \ net (map (r \ hit? (ps i) (ps (i + 1)) r) rs)) ^(#ps - 1)) = 0)
+      (cost ps) (10.0 * #ps + net (map (i \ span (ps (i + 1) 0 - ps i 0) + span (ps (i + 1) 1 - ps i 1)) ^(#ps - 1)))
+      runs (? (cd-x? a = cd-x? b)
+              ((span (P 1 - Q 1) < 0.001 ? [[P Q]] ()) + map (t \ [P [t (P 1)] [t (Q 1)] Q]) U
+               + catmap (t \ catmap (w \ map (s \ [P [t (P 1)] [t w] [s w] [s (Q 1)] Q]) U) V) U)
+              ([[P [(Q 0) (P 1)] Q]] + catmap (t \ map (w \ [P [t (P 1)] [t w] [(Q 0) w] Q]) V) U))
+      ok (sort (map (ps \ [(cost ps) ps]) (filter clear? runs)))
+      (? (atom? ok) (cd-dodge m (cd-stops c) (map xyz (runs (#runs > 1 ? 1 0)))) (map xyz (<ok 1))))
+   ; ..a run through ps kept a clear m off each of rs, stepping square round one in its way
+   (cd-dodge m rs ps) (: (seg n) (: a (ps n) b (ps (n + 1)) k (span (b 0 - a 0) > span (b 2 - a 2) ? 0 2) h (2 - k) s (b k > a k ? 1.0 -1.0)
+                                    (u0 r) (r (k // 2) - m) (u1 r) (r (k // 2 + 2) + m) (w0 r) (r (h // 2) - m) (w1 r) (r (h // 2 + 2) + m)
+                                    (pt u w) (k = 0 ? [u (a 1) w] [w (a 1) u])
+                                    (hit? r) (w0 r < a h && a h < w1 r && ((a k < u0 r && b k > u1 r) || (b k < u0 r && a k > u1 r)))
+                                    (step r) (: e (s > 0 ? (u0 r) (u1 r)) x (s > 0 ? (u1 r) (u0 r)) w (a h - w0 r < w1 r - a h ? (w0 r) (w1 r))
+                                               [(pt e (a h)) (pt e w) (pt x w) (pt x (a h))])
+                                    (a . catmap (q \ step (q 1)) (sort (map (r \ [(s * u0 r) r]) (filter hit? rs)))))
+                       (catmap seg ^(#ps - 1) + [(ps (#ps - 1))]))
+   ; ..a run of n through the points ps, each stick on past its ends to fill the bends and
+   ; none longer than 1.5 m so it bends as the world does, a coupling every 3 m
+   (cd-pipe n ps) (: r (cd-r n)
+                    (catmap (i \ (: a (ps i) b (ps (i + 1)) v (map (k \ b k - a k) ^3) L (sqrt (2 (v 0) + 2 (v 1) + 2 (v 2)))
+                                   (at s) (map (k \ a k + s * v k / L) ^3)
+                                   (L < 0.001 ? () (: nk (max 1 (int (L / 1.5 + 0.999))) l (L / nk)
+                                                    (map (s \ whole (rod (at (l * s - r)) (at (l * s + l + r)) r 6 emt)) ^nk
+                                                     + map (s \ whole (rod (at (1.5 + 3.0 * s - 0.03)) (at (1.5 + 3.0 * s + 0.03)) (1.4 * r) 6 emt)) ^(int ((L + 1.5) / 3.0)))))))
+                            ^(#ps - 1)))
+   ; ..room c's runs: each in to a box short of its way out, and on out of it with them all
+   (cd-room c) (: b (hops c) n (cd-n c) y (cd-y (cd-r n)) q (cd-wall c b y) i (c // nz) j (c % nz) ins (peep cd-ins c ())
+                 J (cd-in b q y) (run m k p) (cd-pipe m (cd-route c (cd-r m + 0.05) k p b q))
+                 (feed a) (a @ 'pa (: w (pa-wall c) d (w 1) k (d @ [-1 0] 'xp [1 0] 'xm [0 -1] 'zp 'zm) y1 (cd-y (cd-r 1))
+                                  (at h) [(w 0 0 + 0.055 * d 0) h (w 0 2 + 0.055 * d 1)]
+                                  (run 1 k [(w 0 0) y1 (w 0 2)] + [(whole (rod (at y1) (at (mh - 0.21)) (cd-r 1) 6 emt))]))
+                              'closet (run 1 'zp [(cx * (i + 0.5)) (cd-y (cd-r 1)) (faces c 3 - 1.6)])
+                              (: m (cd-n (cd-next c a)) (run m a (cd-wall c a (cd-y (cd-r m))))))
+                 (catmap feed ins + cd-pipe n [J q]
+                  + (#ins < 2 ? () [(whole (rod [(J 0) mh (J 2)] [(J 0) (y - cd-r n - 0.03) (J 2)] (cd-r n + 0.035) 8 emt))])))
+   cd-hall (: s 0.045 x0 (cx * <gis + wt + s) x1 (cx * (<gis + 3) - wt - s) z0 (cz * <gjs + wt + s) z1 (cz * (<gjs + 3) - wt - s) y (mh - 0.08)
+                   xm (cx * (gis 1 + 0.5)) zm (cz * (gjs 1 + 0.5)) fx (sx0 + 0.6) T [fx y z0]
+                   (wn k) (net (map (g \ (elem k (peep cd-ins g ()) ? (cd-n (cd-next g k)) 0)) gw)) N (net (map wn ['xm 'xp 'zm 'zp]))
+                   (into p) (: w (cd-y (cd-r (wn p))) (p @ 'xm [[(cx * <gis) w zm] [(cx * <gis) y zm]] 'xp [[(cx * (<gis + 3)) w zm] [(cx * (<gis + 3)) y zm]]
+                                                          'zm [[xm w (cz * <gjs)] [xm y (cz * <gjs)]] [[xm w (cz * (<gjs + 3))] [xm y (cz * (<gjs + 3))]]))
+                   (way k) (into k + (k @ 'xm [[x0 y zm] [x0 y z0] T] 'xp [[x1 y zm] [x1 y z0] T] 'zm [[xm y z0] T] [[xm y z1] [x1 y z1] [x1 y z0] T]))
+                   ((catmap (k \ (wn k > 0 ? (cd-pipe (wn k) (way k)) ())) ['xm 'xp 'zm 'zp])
+                    + (N = 0 ? () (cd-pipe N [T [fx (cd-r N) z0] [fx (cd-r N) (sz0 - 0.45)]]))
+                    + (N = 0 ? () [(whole (rod [fx (y + 0.1) z0] [fx (y - cd-r N - 0.03) z0] (cd-r N + 0.035) 8 emt))])))
+   ((catmap cd-room (filter (c \ !(elem c gw)) (sort (keys cd-ins)))) + cd-hall)))
 
 ; ..the ring's middle, flat in the world straight up off the tube's inside: the lift's
 ; platform climbing its tether from the grass up the axis of a pink orb turning there, in at
@@ -348,15 +448,31 @@
 ; comes up through in the middle of its floor
 (: pinkorb (texture 128 64 8 '((fill (rgb 0.96 0.46 0.7)) (fbm 32 4 0.15) (stain 32 3 0.45 0.35 (shade 0.82)) (stain 16 3 0.4 0.35 (mix (rgb 1 0.78 0.9) 0.7)) (rows 30 34 (shade 0.86)))))
 (: pinkin (texture 128 64 8 '((fill (rgb 0.72 0.24 0.5)) (fbm 32 4 0.18) (stain 32 3 0.45 0.35 (shade 0.78)) (stain 16 3 0.4 0.35 (mix (rgb 0.9 0.42 0.68) 0.7)) (grid 16 16 1 (shade 0.7)))))
-(: steel (feel 'metal (texture 64 64 1.2 '((fill (rgb 0.52 0.2 0.14)) (stripes 6 3 0 (shade 0.78)) (fbm 8 3 0.08) (stain 16 3 0.4 0.35 (shade 0.88))))))
-(: paint (feel 'metal (texture 64 64 1.2 '((fill (rgb 0.7 0.71 0.66)) (stripes 6 3 0 (shade 0.88)) (fbm 16 3 0.05)))))
+; ..the container's corrugated steel, four ribs a tile, each a lit face, a slope down, the
+; back and a slope up: outside its cargo red, rust running down it and patched through,
+; inside painted a pale grey, scuffed
+(: steel (feel 'metal (texture 64 64 1.2 '((fill (rgb 0.5 0.19 0.13)) (cols 0 6 (shade 1.14)) (cols 6 8 (shade 0.78))
+                                           (cols 8 14 (shade 0.95)) (cols 14 16 (shade 0.7)) (cols 16 22 (shade 1.14))
+                                           (cols 22 24 (shade 0.78)) (cols 24 30 (shade 0.95)) (cols 30 32 (shade 0.7))
+                                           (cols 32 38 (shade 1.14)) (cols 38 40 (shade 0.78)) (cols 40 46 (shade 0.95))
+                                           (cols 46 48 (shade 0.7)) (cols 48 54 (shade 1.14)) (cols 54 56 (shade 0.78))
+                                           (cols 56 62 (shade 0.95)) (cols 62 64 (shade 0.7)) (fbm 8 3 0.08) (noise 2 24 0.2)
+                                           (stain 16 3 0.36 0.3 (mix (rgb 0.42 0.2 0.09) 0.6))
+                                           (stain 8 4 0.22 0.2 (mix (rgb 0.24 0.12 0.07) 0.55)) (patches 2 0.03 (mix (grey 0.4) 0.6))))))
+(: paint (feel 'metal (texture 64 64 1.2 '((fill (rgb 0.72 0.73 0.68)) (cols 0 6 (shade 1.06)) (cols 6 8 (shade 0.86))
+                                           (cols 8 14 (shade 0.97)) (cols 14 16 (shade 0.82)) (cols 16 22 (shade 1.06))
+                                           (cols 22 24 (shade 0.86)) (cols 24 30 (shade 0.97)) (cols 30 32 (shade 0.82))
+                                           (cols 32 38 (shade 1.06)) (cols 38 40 (shade 0.86)) (cols 40 46 (shade 0.97))
+                                           (cols 46 48 (shade 0.82)) (cols 48 54 (shade 1.06)) (cols 54 56 (shade 0.86))
+                                           (cols 56 62 (shade 0.97)) (cols 62 64 (shade 0.82)) (fbm 16 3 0.05) (noise 1 8 0.04)
+                                           (stain 16 3 0.3 0.4 (shade 0.9)) (stain 4 3 0.06 0.15 (shade 0.82))))))
 (: ply (feel 'wood (texture 64 64 1.6 '((fill (rgb 0.56 0.43 0.28)) (rows 0 1 (shade 0.7)) (rows 32 33 (shade 0.7)) (noise 1 16 0.08) (fbm 16 3 0.1) (stripes 9 1 1 (shade 0.92))))))
 (: cy (hub - 1.15))                     ; the container's floor
 (: hang (pocket [sx 0]
    [(void [(sx - 1.6) (top - 0.5) -1.6] [(sx + 1.6) (hub - 1.29) 1.6])   ; the shaft, its floor under the grass
     (coarse 4 (glow (orb [sx hub 0] orb-r pinkorb 0.06)))
     (coarse 4 (glow (inward (orb [sx hub 0] (orb-r - 0.05) pinkin 0.06))))
-    (when 'whole (tether (hub + 1.21 - cy) (lift [sx (top + 0.16) 0] 1.6 (cy - top - 0.16) alu)))   ; on its pad on the grass, shut till the string rings whole
+    (when 'whole (tether (hub + 1.21 - cy) (one-way (lift [sx (top + 0.16) 0] 1.6 (cy - top - 0.16) alu))))   ; on its pad on the grass, shut till the string rings whole, up once
     (void [(sx - 3.08) (hub - 1.35) -1.27] [(sx + 3.08) (hub + 1.34) 1.27])   ; a hair of air round the container, so its steel shows
     (skin {'all steel} (solid (box [(sx - 3.03) (hub - 1.3) -1.22] [(sx + 3.03) (hub + 1.29) 1.22])))
     (dark (skin {'walls paint 'floor ply 'ceiling paint} (room [(sx - 2.95) cy -1.14] [(sx + 2.95) (hub + 1.21) 1.14])))
@@ -364,7 +480,7 @@
     (map (x \ given 'loop-gone (dim 0) (strip-light [(sx + x) (hub + 1.21) 0])) [-2.3 -1.25 1.25 2.3])   ; out once the loop has worn away
     (block [(sx + 1.9) cy -1.13] [(sx + 2.94) (cy + 0.2) 0.9] wood)
     (sleep-bed [(sx + 2.42) (cy + 0.2) -1.1] 0 "earth.l" 'walk-in)   ; lain on, back to the station's walk-in
-    (map (q \ pa [(sx + q 0 * 2.95) (hub + 1.21) (q 1 * 1.14)] [-(q 0) -(q 1)]) [[1 1] [1 -1] [-1 1] [-1 -1]])]))
+    (map (q \ pa [(sx + q 0 * 1.8) (hub + 1.21) (q 1 * 1.14)] [0 -(q 1)]) [[1 1] [1 -1] [-1 1] [-1 -1]])]))
 
 ; ..the resonance: a string round the ring's middle, halfway out from the pink orb to the
 ; grass, tied to the lift's tether, steps steps round; braziers at some steps, three across
@@ -509,13 +625,14 @@
   (map (i \ map (panels i) ^nz) mcols)
   (closet ci cj)
   (closet zi zj)
-  exits
   ; ..the loop down there heard down there alone, as the buzz is; but the hall's heard far, up
   ; through the well on the grass round it too
   (heard [0 0 0] [lx mh lz] pas)
+  conduit
   (reach 20 (heard [0 0 0] [lx gh lz] (stereo sx0 sz0)))
   (reach 20 (heard [(cx * <gis) 0 (cz * <gjs)] [(cx * (<gis + 3)) (top + 12.0) (cz * (<gjs + 3))] round-tree))
   cables
+  tree-spots
   (play tubes-feat [0 0 0] {}) (hum 'fluorescent [0 0 0] [lx mh lz])
   ; ..and the well up out of them, and the tree in its mound, climbed up the vines the loop grows on it
   (skin {'all concrete} (street [(tx - wh) (gh - 0.05) (tz - wh)] [(tx + wh) (top + 0.05) (tz + wh)]))

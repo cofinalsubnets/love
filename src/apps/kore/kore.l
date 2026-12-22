@@ -77,7 +77,7 @@
             (files fa fb 0))
        (flush out, r))
 
-   ; as: IR forms -> a runnable ELF (src/love/holo/elf.l over the baked holo book)
+   ; as: IR forms -> a runnable ELF (src/holo/elf.l over the baked holo book)
    (as-main as)
     (atom? >>as ? (udie 2 "usage: as TARGET IN OUT   (TARGET: x64 | a64)")
      (: tgt (arch-nom <as) src <>as dst <>>as
@@ -980,7 +980,7 @@
             'as as-main
             'ar ar-main 'ld ld-main
             'size size-main 'strip strip-main 'ranlib ranlib-main 'readelf readelf-main 'objdump objdump-main
-            'objcopy (cite 'holo 'objcopy)   ; the applet is the function: src/love/holo/copy.l, module-side
+            'objcopy (cite 'holo 'objcopy)   ; the applet is the function: src/holo/copy.l, module-side
             'cat cat-main 'tac tac-main 'echo echo-main
             'head head-main 'tail tail-main
             'wc wc-main 'sort sort-main 'shuf shuf-main
@@ -1023,8 +1023,8 @@
             'wget wget-main
             'openssl openssl-main   ; certificates, digests and a tls peer, openssl 4's spelling
             'grep grep-main 'sed sed-main
-            'lex lex-main   ; a scanner spec to the tables dfa.c walks (src/apps/kore/lex.l)
-            'yacc yacc-main ; a grammar to the LALR(1) tables lr.c walks (src/apps/kore/yacc.l)
+            'lex lex-main   ; a scanner spec to the tables lex-match walks (src/apps/kore/lex.l)
+            'yacc yacc-main ; a grammar to the LALR(1) tables yacc-steps walks (src/apps/kore/yacc.l)
             ; the two old spellings, GNU's own shims: -E and -F said by name
             'egrep (as \ (grep-main ("-E" . as))) 'fgrep (as \ (grep-main ("-F" . as)))
             'awk awk-main 'find find-main

@@ -14,7 +14,7 @@ case ${1-} in
   abi) V=23.1.6 SHA=d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
     C=${ABI_CACHE:-$HOME/.cache/abi} W=${LLVM_WORK:-/var/tmp/abi/llvm-$V} J=${LLVM_JOBS:-4}
     # the peers link by each target's gcc, so clang alone; every call names its --target
-    proj=clang tg='X86;AArch64;ARM;RISCV;WebAssembly' dt=x86_64-pc-linux-gnu ;;
+    proj=clang tg='X86;AArch64;ARM;Mips;RISCV;WebAssembly' dt=x86_64-pc-linux-gnu ;;
   *) echo "usage: llvm.sh hearts|abi [PREFIX]" >&2; exit 1 ;;
 esac
 P=${2:-$C/llvm-$V}

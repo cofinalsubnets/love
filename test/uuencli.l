@@ -94,7 +94,7 @@
  (defn xlroundtrip (paths bool xlall true) (idpath true)))
 
 ; --- the laid encoder: bytes in the kernel, laid, and holo's, by hand; the bytes llvm-mc's
-; assembler lays for each. test_encver sweeps all 512 (test/gate/encli.l) ---
+; assembler lays for each. test_encver sweeps all 512 (test/gate/encver.l) ---
 (: ul-enc (ul-lof 'xlenc)
    (ul-pw k) (k = 0 ? 1 (2 * ul-pw (k - 1)))
    (ul-bits n k) (map (i \ (n // ul-pw (k - 1 - i)) % 2 = 1 ? 'true 'false) ^k)

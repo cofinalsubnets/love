@@ -1,4 +1,4 @@
-; test/host/ops.l -- the tones kernel (src/love/audio/tones.h) held to its arithmetic worked out
+; test/host/ops.l -- the tones kernel (src/audio/tones.h) held to its arithmetic worked out
 ; here in love, each frame by its closed form: every operator feature alone, a graph run in three
 ; pieces with its outputs carried, a GENMIDI voice with feedback, and harp's kit sounding. close
 ; means within 1e-6, and within 1e-3 where an

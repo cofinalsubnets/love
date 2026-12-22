@@ -44,10 +44,10 @@
            (16384 = m & 61440))
    ; x64 quits through isa-debug-exit; the virts reset through PSCI/SBI and -no-reboot
    ; makes that the exit. a lane boots under kvm on a bee host with the lane's cap
-   ; (kvm-a64 for a64 and the pi, or KTEST_CAP); a slot is the host's lock, so lanes never
-   ; crowd a box past its memory. no host: it boots here
+   ; (kvm-a64 for a64, or KTEST_CAP); a slot is the host's lock, so lanes never crowd a box
+   ; past its memory. no host: it boots here, as the pi does, tcg only and fastest here
    (env-of k) (getenv k @ v (string? v && 0 < #v ? v ()))
-   cap  (env-of "KTEST_CAP" @ c (string? c ? c ((arch = "a64" || pi?) ? "kvm-a64" ())))
+   cap  (env-of "KTEST_CAP" @ c (string? c ? c (arch = "a64" ? "kvm-a64" ())))
    hosts (? (string? cap) ((cite 'hosts 'hosts-live) ((cite 'hosts 'hosts-with) cap ())) ())
    slot (two? hosts ? ((cite 'hosts 'hosts-take) hosts (getpid 0) ("ktest " + iso)) ())
    far  (two? slot)

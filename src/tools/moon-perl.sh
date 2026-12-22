@@ -96,7 +96,7 @@ for f in src/apps/moon/lib/moonlibc/math/*.c; do
   b=`basename "$f" .c`
   $mc -Isrc/apps/moon/lib/moonlibc/math -Isrc/apps/moon/include -c "$f" "$d/m_$b.o" || { echo "FAIL mooncc -c $f"; exit 1; }
 done
-{ cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/love/holo/elf.l src/love/holo/obj.l src/apps/moon/lib/mksys.l
+{ cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l src/holo/elf.l src/holo/obj.l src/apps/moon/lib/mksys.l
   echo "((cite 'moon 'mksys-x64) \"$d/sys.o\")"; } | $love || { echo "FAIL mksys sys.o"; exit 1; }
 
 # uudmap.h, bitcount.h and mg_data.h are written by a program of perl's, built here too

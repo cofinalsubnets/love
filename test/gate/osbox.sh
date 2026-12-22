@@ -386,6 +386,62 @@ echo "$ls2" | grep -q "rc=42" || fail "uvsig exit -- got: $ls2"
 
 echo "$t: UV-sig -- the signal source, signalfd or kqueue, both kernels"
 
+# uv-job: a shell's job calls, translated -- WCONTINUED's flag and status (linux's 8 is
+# freebsd's WNOWAIT), getresuid's ids (netbsd answers from getuid), pselect's mask held for the wait
+cat > "$d/uvjob.c" <<'EOF'
+#include <unistd.h>
+#include <errno.h>
+#include <stdio.h>
+#include <time.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <sys/select.h>
+
+static int step = 0;
+static void ok(int cond) {
+  step++;
+  if (!cond) { char b[3] = {'F', (char)('A' + step - 1), '\n'}; write(2, b, 3); _exit(step); } }
+static volatile int got;
+static void on_usr(int s) { (void) s, got++; }
+
+int main(void) {
+  unsigned r, e, s;
+  ok(getresuid(&r, &e, &s) == 0 && r == getuid() && e == geteuid() && s == geteuid());
+  ok(getresgid(&r, &e, &s) == 0 && r == getgid() && e == getegid() && s == getegid());
+  int pid = fork(), st = 0;
+  if (pid == 0) { for (;;) pause(); }
+  ok(kill(pid, SIGSTOP) == 0);
+  ok(waitpid(pid, &st, WUNTRACED) == pid && WIFSTOPPED(st) && WSTOPSIG(st) == SIGSTOP);
+  ok(kill(pid, SIGCONT) == 0);
+  ok(waitpid(pid, &st, WCONTINUED) == pid && WIFCONTINUED(st) && !WIFSIGNALED(st));
+  ok(kill(pid, SIGTERM) == 0);
+  ok(waitpid(pid, &st, 0) == pid && WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM);
+  struct sigaction sa = {0};
+  sa.sa_handler = on_usr;
+  ok(sigaction(SIGUSR1, &sa, 0) == 0);
+  sigset_t blk, none, now;
+  sigemptyset(&blk); sigaddset(&blk, SIGUSR1); sigemptyset(&none);
+  ok(sigprocmask(SIG_BLOCK, &blk, 0) == 0);
+  ok(raise(SIGUSR1) == 0 && got == 0);
+  struct timespec ts = {2, 0};
+  errno = 0;
+  ok(pselect(0, 0, 0, 0, &ts, &none) == -1 && errno == EINTR && got == 1);
+  ok(sigprocmask(SIG_BLOCK, 0, &now) == 0 && sigismember(&now, SIGUSR1));
+  printf("uvjob: stop cont term ids mask\n");
+  fflush(stdout);
+  return 42;
+}
+EOF
+moon0 $mt "$d/uvjob.c" -o "$d/uvjob" || fail "uvjob: the default-lane compile"
+lj=$(run "$d/uvjob" < /dev/null 2>&1; echo "rc=$?")
+fj=$($box 'cat > /tmp/uvjob && chmod +x /tmp/uvjob && /tmp/uvjob 2>&1; echo "rc=$?"' < "$d/uvjob") \
+  || fail "uvjob: the box could not take or run it"
+[ "$lj" = "$fj" ] || fail "uvjob: the kernels disagree -- linux[$lj] $os[$fj]"
+echo "$lj" | grep -q "uvjob: stop cont term ids mask" || fail "uvjob body -- got: $lj"
+echo "$lj" | grep -q "rc=42" || fail "uvjob exit -- got: $lj"
+
+echo "$t: UV-job -- waitpid's continued, getresuid, pselect's mask, both kernels"
+
 # uv-pty: posix_openpt, grantpt, unlockpt, ptsname, then the slave carries a line.
 # pty names differ per kernel, so none is printed
 cat > "$d/uvpty.c" <<'EOF'

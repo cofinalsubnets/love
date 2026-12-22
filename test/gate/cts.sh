@@ -23,10 +23,7 @@ case $arch in
 esac
 
 # the roster, one line each: <number> <cause>. these hold on every target
-roster_refuses='
-00204 a struct of long doubles: x64 refuses its va_arg, a binary128 one (a64 rv64 wasm) refuses it by value
-00216 designated RANGE initializers -- [1 ... 5] = v
-'
+roster_refuses=''
 # compiled clean and answered wrong: none on every target
 roster_wrong=''
 # the wasm machine's line, not the compiler's: the loader has no filesystem

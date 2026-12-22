@@ -96,7 +96,7 @@ cat <<'SAT'
 <p class="note">A separate field: love&rsquo;s own CDCL solver (<code>src/apps/sat/flat.l</code>:
 flat cask-resident state driven by four native kernels &mdash; propagation, the whole
 conflict handler, the decision, and the <code>fbva</code> grow step &mdash; each assembled
-through <code>src/love/holo/</code> at solver-build time, specialized to the instance size)
+through <code>src/holo/</code> at solver-build time, specialized to the instance size)
 against reference C solvers.
 Two row families: PHP(<i>n</i>) &mdash; (<i>n</i>+1) pigeons into <i>n</i> holes, UNSAT
 and resolution-hard, where clause learning alone is <b>exponential</b> and love&rsquo;s
@@ -155,9 +155,9 @@ cat <<'CC'
 <p class="note">A third field, love&rsquo;s C toolchain against the incumbents:
 <b>mooncc</b> is love&rsquo;s own C compiler (<code>src/apps/moon/</code>), and it builds
 <code>love</code> with <i>no gcc, glibc, or ld</i> &mdash; mooncc lays every object,
-<code>mksys</code> emits the syscall leaf, and our own linker (<code>src/love/holo/</code>)
+<code>mksys</code> emits the syscall leaf, and our own linker (<code>src/holo/</code>)
 binds the executable. The <b>build</b> row is the wall-clock to compile every C
-translation unit (<code>src/love/love.c</code> + <code>src/love/*.c</code> + the <code>lm</code> math
+translation unit (<code>src/love.c</code> + <code>src/*.c</code> + the <code>lm</code> math
 floor) and link a working binary; the <b>test</b> row runs the full corpus (the same
 files <code>test_host</code>/<code>test_raw</code> feed) through the binary that build
 produced. All three lanes egg-boot (no baked image), so the corpus runs off the freshly
@@ -174,7 +174,7 @@ optimizing compilers is modest, and the binary it emits passes the identical cor
 <p class="note">The <b>chacha</b> and <b>poly1305</b> rows are single C functions rather
 than the whole corpus
 (<code>bench/ccrypto.l</code> drives the <code>chacha20</code> and <code>poly1305</code>
-nifs in <code>src/love/crypto/tls.c</code>), and they are here because an average can hide a
+nifs in <code>src/crypto/tls.c</code>), and they are here because an average can hide a
 lopsided one. <b>chacha</b> indexes a sixteen-word state <i>array</i> in its inner loop;
 <b>poly1305</b> keeps its five limbs as scalar <i>locals</i>. mooncc splits an array that
 small into scalars of its own, so both shapes can live in registers; what is
@@ -191,9 +191,9 @@ variables. A lane behind on inflate and level on
 crc32 is losing to branches rather than to loads.</p>
 <p class="note">The <b>zstd</b> and <b>raster</b> rows are where mooncc&rsquo;s register
 allocator is being worked on. <b>zstd</b> decodes a frame of the same source the inflate row
-reads (<code>src/love/compress/zstd.c</code>), its sequence loop carrying more live values
+reads (<code>src/compress/zstd.c</code>), its sequence loop carrying more live values
 than there are registers; <b>raster</b> draws a hundred frames of lore&rsquo;s triangles
-(<code>src/love/lore/raster.c</code>, driven by <code>bench/raster.l</code>, timed by its
+(<code>src/apps/lore/raster.c</code>, driven by <code>bench/raster.l</code>, timed by its
 own clock past the scene&rsquo;s build), and every lane must answer the host&rsquo;s checksum. Spills are most of
 mooncc&rsquo;s gap on both, so these two rows move first when the allocator does.
 <b>net</b> sums every row, so it moves

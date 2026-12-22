@@ -36,7 +36,7 @@ cp "$xlove" "$s/love" && cp "$cat" "$s/cat.l" && cp "$K" "$s/Image" && cp "$kelf
 for f in src/apps/sqfs.l src/apps/ext4.l src/apps/hearts/image.l src/apps/hearts/dev.l src/apps/hearts/app.l \
     src/apps/helm/unit.l src/apps/helm/sup.l src/apps/helm/moor.l src/apps/helm/helm.l \
     src/inle/uefi/loader.c src/inle/kboot.h src/inle/uefi/mkefi.l src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-    src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l src/love/holo/pe.l; do
+    src/holo/elf.l src/holo/obj.l src/holo/link.l src/holo/pe.l; do
   mkdir -p "$s/$(dirname $f)" && cp "$f" "$s/$f" || fail "cannot lay $f"
 done
 
@@ -69,7 +69,7 @@ done
 # the same bytes here: the loader by this host's mooncc, the image twice from the a64 half's love
 "$love" mooncc -t a64 -c src/inle/uefi/loader.c -o "$w/loader.o" || fail "mooncc on loader.c"
 { echo "(borrow 'holo)"; cat src/apps/kore/text.l src/apps/kore/u.l src/apps/kore/asbook.l \
-    src/love/holo/elf.l src/love/holo/obj.l src/love/holo/link.l src/love/holo/pe.l src/inle/uefi/mkefi.l
+    src/holo/elf.l src/holo/obj.l src/holo/link.l src/holo/pe.l src/inle/uefi/mkefi.l
   echo "(mkboot \"$w/BOOTAA64.EFI\" \"a64\" (list \"$w/loader.o\"))"; } | "$love" > "$w/efi.log" 2>&1 \
   || { tail -5 "$w/efi.log"; fail "mkefi"; }
 cmp -s "$w/BOOTAA64.EFI" "$r/BOOTAA64.EFI" || fail "the loader built here differs from the a64 host's"

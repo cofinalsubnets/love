@@ -1,5 +1,5 @@
 ; src/apps/sat/flat -- the CDCL solver over flat state. its hot loops (bcp, conf, dec and
-; the BVA grow step fbvag) are x64 kernels assembled through src/love/holo/, offsets baked
+; the BVA grow step fbvag) are x64 kernels assembled through src/holo/, offsets baked
 ; as immediates and cached per nv, installed through `nif`. the interpreted twins
 ; fbcp3/fconf3/fdec3/fbvag3 are their spec, deopt fallback and non-x64 engine; `fknob`
 ; forces them. in the module sat after sat.l, whose oracle and instances it reuses.
@@ -18,7 +18,7 @@
 ; kernels never grow a cask.
 (module 'sat
 (:
-   ; --- 8-byte word slots: src/love/mem.c's word nifs --------------------------------
+   ; --- 8-byte word slots: src/tablet.c's word nifs --------------------------------
    getw (cite 'guts 'peepw)
    putw (cite 'guts 'pinw)
    (enc l) (l < 0 ? (1 + 2 * -l) (2 * l))          ; signed literal -> encoded

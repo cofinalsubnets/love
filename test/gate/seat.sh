@@ -33,7 +33,7 @@ want='usage'        ; try "nc"                   src/apps/nc.l
 want='no markdown'  ; try "papel"                src/apps/papel.l /nope
 
 # and the same seat UNDER A PRIME: `wake IMAGE` is the command line's word, not the
-# program's, so src/love/boot/post.l's `unprime` steps it and the app still seats itself.
+# program's, so src/boot/post.l's `unprime` steps it and the app still seats itself.
 # the cat is not optional: a bare `bake` snapshots a fresh egg, which registers the
 # core modules and no crew, and libra reads lint and salt. -l CAT is how the shipped
 # image is baked too (the Makefile lays out/love from out/love.raw), so this wakes the shape love ships.

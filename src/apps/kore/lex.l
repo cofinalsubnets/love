@@ -1,5 +1,5 @@
 ; src/apps/kore/lex.l -- lex: a flex-shaped scanner spec -> a minimal DFA over byte classes, as one
-; table string dfa.c's (run t s i) walks. each rule's NFA is the one regex engine's own program
+; table string lex-match (src/apps/kore/lexyacc.c) walks. each rule's NFA is the one regex engine's own program
 ; (moonlibc's regcomp, byte mode, extended syntax), read back off the block it lays.
 ;   (lex-scan spec)        -> (tables rules) | a string saying why not
 ;   (lex-next t src i)     -> (rule end), the longest match at i (the earliest rule on a tie) | ()
@@ -233,7 +233,7 @@
        trans (foldl (a \ m \ a + map (k \ (peep tr [(rep m) k] 0 @ t (t ? (ren (bf t)) 0))) (jot K)) () ms)
        accept (0 . map (m \ acpt (sts (rep m))) ms)
        [cls (M + 1) K (map (k \ 0) (jot K) + trans) accept (map (s \ s ? (ren (bf s)) 0) st0)])
-   ; -- the tables as dfa.c reads them: w (1, or 2 once states or rules pass 255), K and S in two
+   ; -- the tables as lex-match reads them: w (1, or 2 once states or rules pass 255), K and S in two
    ; bytes each, the class map, the rule by state, the next state by (state, class) --
    (lex-tab d)
     (: S (d 1) K (d 2) w (S < 256 && #(d 5) < 256 ? 1 2)
@@ -242,7 +242,7 @@
        (string ([w (K & 255) (K >> 8) (S & 255) (S >> 8)] + <d + foldl (a \ v \ a + wd v) () (d 4 + d 3))))
    (lex-scan txt) (trap (_ \ (lex-dfa (lex-spec txt) @ d [(lex-tab d) (d 5)]))
                         () (\ a b (a @ 'lex-err b (scare a b))))
-   (lex-next t src i) ((cite 'dfa 'run) t src i @ m (m ? [(m & 65535) (m >> 16)]))
+   (lex-next t src i) (lex-match t src i @ m (m ? [(m & 65535) (m >> 16)]))
    ; -- a flex spec whole, for the C scanner: {'defs 'code 'opts 'scs 'rules 'pre 'post}. code the
    ; definitions' C (%{ %}, indented lines, comments), scs ((name exclusive?) ..) past INITIAL, pre
    ; the C opening the rules, post the C after the second %%. a rule [scs bol pattern tail action]:

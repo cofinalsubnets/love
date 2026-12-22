@@ -1,6 +1,6 @@
 ; src/tools/transpose.l -- a hosted -pie love laid as its kernel: re-base its PT_LOADs at the
 ; kernel base, apply love_rela ahead of time, lay and patch boot.o below the image, write
-; k_image_top, and emit the flat ELF. cat after src/love/holo/{elf,obj,link}.l:
+; k_image_top, and emit the flat ELF. cat after src/holo/{elf,obj,link}.l:
 ;
 ;   love <cat> in.pie boot.o out.elf arch [kernel.o ..]
 ;
@@ -21,7 +21,7 @@
    (transpose pie bootb out arch kobs)
    (: kp (kparams arch)
       tgt (kp 0) kbase (kp 1) entnm (kp 2) xw (kp 3)
-      mach (peep elf-machines tgt 0)
+      mach (hf tgt 'em)
 
       ; --- the pie, parsed: program headers, the named sections, the symtab --
       phoff (rle64 pie 32) shoff (rle64 pie 40)
@@ -104,7 +104,7 @@
                               (pin glo nm [(bias + rle64 pie (e + 8)) 0])))
                         0)
                    (go (e + 24))))) symo)
-      ; each door's slot (love.h's love_door), a word of the image's data: the kernel's body, where
+      ; each door's slot (os.c's __love_inle), a word of the image's data: the kernel's body, where
       ; the copy a process lays from keeps the hosted one
       slots ({} @ t ((each (keys doors) (\ nm (pie-sym (nm + "__slot") @ v
                                                 (charm? v ? (pin t v <(glo nm)) (scare 'transpose-slot nm))))),

@@ -56,6 +56,9 @@
    !(wr "/proc/cmdline" "no")
    ; the ramfs never reads its own mode bits, so the refusal has to be the open's
    !(wr "/proc/meminfo" "no")
+   ; the image is kfs.c's: no write, move or removal reaches it
+   !(wr "/proc/image" "no")
+   ('erofs = unlink "/proc/image")
    ; the pen opens even with no console, as on every headless lane
    (port? (open "/proc/vt/fg" "r"))
    (port? (open "/proc/vt/bg" "r"))

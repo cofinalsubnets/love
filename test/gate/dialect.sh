@@ -1,5 +1,5 @@
 #!/bin/sh
-# test/gate/dialect.sh -- the x86 dialect lens (src/love/holo/dialect.l) against gcc's own two
+# test/gate/dialect.sh -- the x86 dialect lens (src/holo/dialect.l) against gcc's own two
 # spellings: every test/cc file compiled with -masm=att and with -masm=intel must read to the
 # same value. gcc is the oracle for what each dialect says; test/holo/dialect.l is the judge.
 # skips without gcc.
@@ -113,6 +113,6 @@ if command -v as > /dev/null 2>&1 && command -v readelf > /dev/null 2>&1; then
     cmp -s $d/$t.gas.t $d/$t.moon.t || { echo "FAIL test/holo/dialect: $t, jumps and pads over an align"; diff $d/$t.gas.t $d/$t.moon.t; exit 1; }
   done
 fi
-{ cat src/love/holo/holo.l src/love/holo/x64.l src/love/holo/dialect.l
+{ cat src/holo/holo.l src/holo/x64.l src/holo/dialect.l
   sed "s|@PAIRS@|$d/pairs|" test/holo/dialect.l
 } | $love

@@ -1,15 +1,11 @@
 // src/inle/kmain.c -- the kernel's boot: memory, the framebuffer and console's start, the texts
 // it runs, and kmain itself. the rest of the kernel is kcons.c, kfd.c, kfs.c and kwords.c
 #include "kmain.h"
-#include "cats.h"
 #include "asmops.h"                    // the privileged instructions, both spellings
 
 uint64_t kticks;
 // physical P is at khhdm + P; set before archinit, so arch code can use it for MMIO
 uintptr_t khhdm;
-// the hhdm is NX throughout (mkboot.l), so code runs through the image window k_xw;
-// hosted, khhdm is 0
-love_kdoor(char *, code_window, (char *p), (p)) { return khhdm ? (char*)((uintptr_t) p - khhdm + k_xw) : p; }
 
 #include "ffalloc.h"
 struct mem *kmem;
@@ -28,6 +24,18 @@ uintptr_t const k_pie_base = 0, k_pie_data = 0;
 #include <stdarg.h>
 // the machine as the door found it (pvh, uefi, a64's dtb), filled before kmain reads it
 struct k_boot kboot;
+// image=none among the boot line's leading k=v words: no image to wake or serve, the egg lane
+bool k_no_image;
+static bool k_bootword(char const *w) {
+  for (char const *s = kboot.cmdline;;) {
+    while (*s == ' ') s++;
+    char const *e = s;
+    bool kv = false;
+    while (*e && *e != ' ') kv |= *e++ == '=';
+    if (!kv) return false;
+    uintptr_t n = (uintptr_t) (e - s);
+    if (n == strlen(w) && !memcmp(s, w, n)) return true;
+    s = e; } }
 
 void *kmallocw(uintptr_t n) { return ff_alloc(&kmem, n); }
 
@@ -36,10 +44,18 @@ void *kmallocwa(uintptr_t n, uintptr_t a) { return ff_alloc_aligned(&kmem, n, a)
 
 void kfree(void *p) { ff_free(&kmem, p); }
 
+uintptr_t k_upfree;
+
 void k_ram(uintptr_t *all, uintptr_t *spare) {
-  uintptr_t f = 0;
+  uintptr_t f = k_upfree * (4096 / sizeof(uintptr_t));
   for (struct mem const *m = kmem; m; m = m->next) f += m->len;
   *all = kram_words, *spare = f; }
+
+void k_ram_span(uintptr_t *lo, uintptr_t *hi) {
+  *lo = UINTPTR_MAX, *hi = 0;
+  for (uint32_t i = 0; i < kboot.ram_n; i++) {
+    uintptr_t b = kboot.ram[i].base, e = b + kboot.ram[i].len;
+    *lo = b < *lo ? b : *lo, *hi = e > *hi ? e : *hi; } }
 
 // small objects ride malloc; kmallocw keeps the pages and regions
 void *k_grab(uintptr_t n) { return malloc(n); }
@@ -93,15 +109,9 @@ static bool cbinit(void) {
 static char const src_korelist[] =
 #include "korelist.h"
 ;
-static char const src_kposix[] =
-#include "kposix.h"
-;
+// kstart.l: the posix words the kernel answers, and its boot
 static char const src_kstart[] =
 #include "kstart.h"
-;
-// tasks.l: the tasks module kposix.l's processes run on; a hosted image only carries it
-static char const src_tasks[] =
-#include "tasks.h"
 ;
 // the crew's order, its members read off /love at the first ask; paths, as a module's name
 // does not say its file and sb spans three, loaded in order
@@ -122,6 +132,8 @@ void kmain(void) {
  __love_osv = -1;
  k_seat_init();
  khhdm = kboot.hhdm;
+ // the hhdm is NX throughout (mkboot.l), so code runs through the image window k_xw
+ if (khhdm) love_code_shift = k_xw - khhdm;
  // a guest of the firmware keeps its interrupts, tables and devices: theirs, not ours
  bool guest = kboot.efi_st != 0;
  if (!guest) archinit();
@@ -145,7 +157,9 @@ void kmain(void) {
   struct g *g = NULL;
   uintptr_t blen = 0;
   void const *bimg = NULL;
-  if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
+  k_no_image = k_bootword("image=none");
+  if (k_no_image) blen = 0;
+  else if (kboot.image_len) bimg = kboot.image, blen = kboot.image_len;
   else if (!baked_pick(&bimg, &blen)) blen = 0;
   if (blen) g = love_image_load(bimg, blen, 0);
   bool woke = g != NULL;
@@ -169,16 +183,13 @@ void kmain(void) {
   g = strof(g, kboot.cmdline);
   struct def bd[] = {{"bootline", {.x = pop1(g)}}, {"kwoke", {.x = putcharm(woke)}}};
   g = defn(g, bd, countof(bd));
-  // the egg lane; tasks.l and kposix.l below run on both
+  // the egg lane; kstart.l below runs on both
   struct g *r = g;
-  if (!woke) r = cats_egg(g);
-  r = evals_(r, src_tasks);
-  // kposix.l: the posix words, answered here, shadowing a woken book's bindings
-  r = evals_(r, src_kposix);
+  if (!woke) r = pop(apply(evals(push(g, 2, word(&egg_run), word(&egg)))), 1);
   // a fresh writable layer, so the shell's defglobs never land in the base
   r = love_open(r);
-  // kstart.l: the cat, the crew, and the boot line's program or the shell
-  r = evals_(r, src_kstart);
+  // kstart.l: the posix words, the cat, the crew, and the boot line's program or the shell
+  r = evals_(strof(r, src_kstart));
   // a terminal scare's face on serial before reset
   if (code_of(r) == status_scare) scare_face(r);
   fin(r); }
