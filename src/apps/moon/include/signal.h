@@ -1,7 +1,8 @@
 #pragma once
 typedef int sig_atomic_t;
-#include <sys/types.h>
+/* before sys/types.h, whose sys/select.h includes this file back for pselect's mask */
 typedef struct { unsigned long long __v[16]; } sigset_t;   /* 128 bytes, glibc-sized; the kernel's 64 signals in __v[0] */
+#include <sys/types.h>
 /* linux's 128-byte siginfo on every kernel: the bsds' differ, and the sigaction shim
  * translates. the head pads to 16 where a pointer is 8; i386's union follows at 12 */
 typedef struct {

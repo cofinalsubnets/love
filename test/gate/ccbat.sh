@@ -285,11 +285,11 @@ case $tgt in
     mflags="-mmcu=atmega328p -Dmain=cc_main -c"
     # no lane on avr yet: the builtins, asm, alloca, complex and __int128 it has none for, and
     # 253's cases, which overlap on a 16-bit int
-    refuse="81-builtins 86-ulit 100-complex 455-cldbl 111-int128 129-sync 151-w128fuzz
-      220-gnulibshapes 253-case-range 265-atomics
+    refuse="81-builtins 86-ulit 100-complex 455-cldbl 464-gnuspell 111-int128 129-sync 151-w128fuzz
+      220-gnulibshapes 253-case-range 265-atomics 467-atomgeneric
       269-builtin-alloca 280-cxf-fuzz 297-frameaddr 314-u128union 315-alloca-stack 330-alloca-left
       352-u128abi 355-cplxarg 357-asmoutaddr 362-w128ops 364-w128float 395-asmwide 403-vaarg-sse
-      412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin"
+      412-vaagg 455-cplxparts 462-libbuiltin 463-smallbuiltin 469-cxstatic"
     # not C on a 16-bit int: a static assert, a bit-field past its type, an address cast to a
     # long in a static initializer, a wide literal laid in an int
     wide="68-static-assert 79-tables 120-bfinit 125-widelit 161-enumwide 163-bitfields 194-bitfpost
@@ -376,6 +376,8 @@ case $tgt in t32a|wasm) nogcc="$nogcc $f16s" ;; t16|t32|rv32|mips|xtensa) nolibc
 case $tgt in i386|i386m16|t32|t32a|t16|rv32|xtensa|mips) refuse="$refuse 407-bitops-wide" ;; esac
 # aggregates aligned past 8 by value: avr waits on its own ABI
 case $tgt in avr) refuse="$refuse 446-alstruct 447-al32" ;; esac
+# no _BitInt, as clang's
+case $tgt in avr|xtensa) refuse="$refuse 466-bitint" ;; esac
 [ "$(uname -m)" = x86_64 ] || [ -z "$x64ref" ] || gate_skip "$name: skipped (the reference build is native x86-64)"
 [ "$(uname -m)" = x86_64 ] || { [ "$tgt" != i386 ] && [ "$tgt" != i386m16 ]; } || gate_skip "$name: skipped (runs i386 binaries natively on x86-64)"
 case $tgt in

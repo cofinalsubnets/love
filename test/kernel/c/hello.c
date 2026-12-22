@@ -22,7 +22,14 @@
  * read fails and the set goes on; `jt`, on a pty of its own, hears ^C, a new size and the master's
  * close as signals; `jk` takes the console and hears its ^C ^\ ^Z, typed through /proc/vt/kbdin,
  * what was typed before them gone; `orph` stops a grandchild in a group of its own, and its
- * parent's end, orphaning the group, hangs it up and lets it go */
+ * parent's end, orphaning the group, hangs it up and lets it go; `pong N` trades a byte with
+ * a child N times over two pipes and says how long it took; `clk` reads each clock: the
+ * monotonic ones count from boot and go on across a sleep, a cpu-time one is refused; `wait`
+ * sleeps and selects: each wait as long as asked, select's bits as a pipe stands, a bad fd or
+ * span refused, and a signal ending a sleep early, its rest told; `unix` asks what a shell
+ * asks: root's ids and no group, a umask kept, the limits, a real timer's SIGALRM, a script
+ * run by its `#!` reader and a file with none refused, /dev/fd, love's verbs in /usr/bin, and
+ * a passwd naming root */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +44,13 @@
 #include <poll.h>
 #include <sys/signalfd.h>
 #include <termios.h>
+#include <time.h>
+#include <sys/select.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#include <sys/times.h>
+#include <sys/stat.h>
+#include <sys/socket.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -48,6 +62,8 @@ static char *volatile sig_page, *sig_alt;
 static volatile int sig_hits, sig_onalt;
 static volatile int hits;
 static void on_usr(int s) { (void) s, hits++; }
+// ms on the monotonic clock
+static long ms_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000L + t.tv_nsec / 1000000; }
 static volatile int jt;
 static void on_jt(int s) {
   if (s == SIGHUP) _exit(70);
@@ -348,6 +364,153 @@ int main(int argc, char **argv) {
     if (poll(&q, 1, 20000) != 1) return 3;     // no hangup came
     ssize_t n = read(r[0], m, sizeof m);
     return n > 0 && write(1, m, (size_t) n) == n ? 0 : 4; }
+  if (argc == 3 && !strcmp(argv[1], "pong")) {
+    int ab[2], ba[2], n = atoi(argv[2]), st = 0;
+    char x = 'p';
+    struct timespec t0, t1;
+    if (pipe(ab) || pipe(ba)) return 1;
+    pid_t c = fork();
+    if (!c) {
+      for (int i = 0; i < n; i++) if (read(ab[0], &x, 1) != 1 || write(ba[1], &x, 1) != 1) _exit(2);
+      _exit(0); }
+    if (clock_gettime(CLOCK_MONOTONIC, &t0)) return 5;
+    for (int i = 0; i < n; i++) if (write(ab[1], &x, 1) != 1 || read(ba[0], &x, 1) != 1) return 3;
+    if (clock_gettime(CLOCK_MONOTONIC, &t1)) return 5;
+    if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) return 4;
+    printf("pong: %d in %ld ms\n", n, (long) ((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000));
+    return 0; }
+  if (argc == 2 && !strcmp(argv[1], "wait")) {
+    int bad = 0, p[2];
+    long t;
+    struct timespec ts = { 0, 50000000 }, rem;
+    t = ms_now(); nanosleep(&ts, NULL); t = ms_now() - t;
+    if (t < 40 || t > 2000) bad |= 1 << 0;
+    ts.tv_nsec = 30000000;
+    t = ms_now(); if (clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, NULL)) bad |= 1 << 1;
+    if (ms_now() - t < 20) bad |= 1 << 1;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    long at = ts.tv_sec * 1000L + ts.tv_nsec / 1000000 + 40;
+    ts.tv_nsec += 40000000; if (ts.tv_nsec >= 1000000000) ts.tv_sec++, ts.tv_nsec -= 1000000000;
+    if (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) || ms_now() < at - 10) bad |= 1 << 2;
+    ts = (struct timespec) { 0, 1000000 };
+    if (clock_nanosleep(99, 0, &ts, NULL) != EINVAL) bad |= 1 << 3;          // no such clock
+    ts.tv_nsec = 1000000000; errno = 0;
+    if (nanosleep(&ts, NULL) != -1 || errno != EINVAL) bad |= 1 << 4;
+    struct timeval tv = { 0, 50000 };
+    t = ms_now();
+    if (select(0, NULL, NULL, NULL, &tv) != 0 || ms_now() - t < 40) bad |= 1 << 5;
+    fd_set r, w;
+    if (pipe(p)) return 1;
+    FD_ZERO(&r); FD_SET(p[0], &r); tv = (struct timeval) { 0, 0 };
+    if (select(p[0] + 1, &r, NULL, NULL, &tv) != 0 || FD_ISSET(p[0], &r)) bad |= 1 << 6;
+    if (write(p[1], "x", 1) != 1) return 1;
+    FD_ZERO(&r); FD_SET(p[0], &r); FD_ZERO(&w); FD_SET(p[1], &w);
+    if (select(p[1] + 1, &r, &w, NULL, NULL) != 2 || !FD_ISSET(p[0], &r) || !FD_ISSET(p[1], &w)) bad |= 1 << 7;
+    char ch;
+    if (read(p[0], &ch, 1) != 1) return 1;
+    FD_ZERO(&r); FD_SET(60, &r); errno = 0;                                   // no such fd
+    if (select(61, &r, NULL, NULL, NULL) != -1 || errno != EBADF) bad |= 1 << 8;
+    struct sigaction sa = { 0 };
+    sa.sa_handler = on_usr;                                                  // no SA_RESTART
+    sigaction(SIGUSR1, &sa, NULL);
+    pid_t c = fork();
+    if (c < 0) return 1;
+    if (!c) { poll(NULL, 0, 60); kill(getppid(), SIGUSR1); poll(NULL, 0, 60); if (write(p[1], "y", 1) != 1) _exit(1); _exit(0); }
+    ts = (struct timespec) { 3, 0 }; errno = 0; t = ms_now();
+    if (nanosleep(&ts, &rem) != -1 || errno != EINTR || rem.tv_sec < 1 || ms_now() - t > 2000) bad |= 1 << 9;
+    FD_ZERO(&r); FD_SET(p[0], &r);                                            // woken by the child's write
+    if (select(p[0] + 1, &r, NULL, NULL, NULL) != 1 || !FD_ISSET(p[0], &r)) bad |= 1 << 10;
+    int st;
+    if (waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 1 << 10;
+#ifdef __x86_64__
+    t = ms_now();                                                             // x64's own numbers
+    if (syscall(7, NULL, 0, 30) != 0 || ms_now() - t < 20) bad |= 1 << 11;
+    tv = (struct timeval) { 0, 30000 };
+    if (syscall(23, 0, NULL, NULL, NULL, &tv) != 0 || tv.tv_sec || tv.tv_usec) bad |= 1 << 12;
+#endif
+    return printf("wait: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "unix")) {
+    int bad = 0, p[2];
+    unsigned r, e, sv;
+    struct rlimit l;
+    if (getuid() || geteuid() || getgid() || getegid()) bad |= 1 << 0;
+    if (getresuid(&r, &e, &sv) || r || e || sv) bad |= 1 << 1;
+    if (getgroups(0, NULL) != 0) bad |= 1 << 2;
+    if (umask(077) != 022 || umask(022) != 077) bad |= 1 << 3;
+    if (getrlimit(RLIMIT_NOFILE, &l) || l.rlim_cur != 64 || getrlimit(RLIMIT_STACK, &l) || l.rlim_cur != 1 << 20
+        || getrlimit(RLIMIT_CPU, &l) || l.rlim_cur != RLIM_INFINITY) bad |= 1 << 4;
+    struct sigaction sa = { 0 };
+    sa.sa_handler = on_usr;
+    sigaction(SIGALRM, &sa, NULL);
+    struct itimerval it = { { 0, 0 }, { 0, 50000 } }, ot;
+    long t = ms_now();
+    hits = 0;
+    if (setitimer(ITIMER_REAL, &it, NULL) || getitimer(ITIMER_REAL, &ot) || !ot.it_value.tv_usec) bad |= 1 << 6;
+    while (!hits && ms_now() - t < 2000) poll(NULL, 0, 10);
+    if (hits != 1 || ms_now() - t < 40) bad |= 1 << 5;
+    if (getitimer(ITIMER_REAL, &ot) || ot.it_value.tv_sec || ot.it_value.tv_usec) bad |= 1 << 6;
+    errno = 0;
+    struct sockaddr sk;
+    socklen_t skn = sizeof sk;
+    if (getpeername(0, &sk, &skn) != -1 || errno != ENOTSOCK) bad |= 1 << 7;
+    int f = open("/tmp/c/s1", O_WRONLY | O_CREAT | O_TRUNC, 0755);   // a script whose reader is this program
+    if (f < 0 || write(f, "#! /tmp/c/hello  shebang \necho no\n", 34) != 34) bad |= 1 << 8;
+    close(f);
+    f = open("/tmp/c/s2", O_WRONLY | O_CREAT | O_TRUNC, 0755);
+    if (f < 0 || write(f, "echo plain\n", 11) != 11) bad |= 1 << 9;
+    close(f);
+    if (pipe(p)) return 1;
+    pid_t c = fork();
+    if (!c) {
+      dup2(p[1], 1), close(p[0]), close(p[1]);
+      char *v[] = { "s1", "x", NULL };
+      execv("/tmp/c/s1", v);
+      _exit(9); }
+    close(p[1]);
+    char b[256];
+    int n = 0, k, st;
+    while (n < 255 && (k = (int) read(p[0], b + n, (size_t) (255 - n))) > 0) n += k;
+    b[n] = 0, close(p[0]);
+    if (waitpid(c, &st, 0) != c || strncmp(b, "hello from C: shebang /tmp/c/s1 x in", 36)) bad |= 1 << 8;
+    char *v2[] = { "s2", NULL };
+    errno = 0;
+    if (execv("/tmp/c/s2", v2) != -1 || errno != ENOEXEC) bad |= 1 << 9;
+    errno = 0;
+    if (execv("/tmp/c/none", v2) != -1 || errno != ENOENT) bad |= 1 << 10;
+    if (pipe(p)) return 1;
+    snprintf(b, sizeof b, "/dev/fd/%d", p[1]);
+    f = open(b, O_WRONLY);
+    if (f < 0 || write(f, "z", 1) != 1 || read(p[0], b, 1) != 1 || b[0] != 'z') bad |= 1 << 11;
+    close(f), close(p[0]), close(p[1]);
+    errno = 0;
+    if (open("/dev/fd/60", O_RDONLY) != -1 || errno != ENOENT) bad |= 1 << 11;
+    k = (int) readlink("/usr/bin/sh", b, sizeof b - 1);
+    if (k != 14 || memcmp(b, "/proc/self/exe", 14)) bad |= 1 << 12;
+    struct stat ss;
+    if (stat("/usr/bin/sh", &ss) || !S_ISREG(ss.st_mode) || !(ss.st_mode & 0111)) bad |= 1 << 12;
+    f = open("/etc/passwd", O_RDONLY);
+    if (f < 0 || read(f, b, 5) != 5 || memcmp(b, "root:", 5)) bad |= 1 << 13;
+    close(f);
+    umask(077);
+    if (mkdir("/tmp/c/um", 0777) || stat("/tmp/c/um", &ss) || (ss.st_mode & 0777) != 0700) bad |= 1 << 14;
+    umask(022);
+    struct tms tm;
+    struct rusage ru;
+    if (times(&tm) == (clock_t) -1 || getrusage(RUSAGE_SELF, &ru)) bad |= 1 << 15;
+    return printf("unix: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "clk")) {
+    struct timespec t[8];
+    int bad = 0;
+    for (int k = 0; k < 8; k++) if (k != 2 && k != 3 && clock_gettime(k, &t[k])) bad |= 1 << k;
+    errno = 0;
+    if (clock_gettime(2, &t[2]) != -1 || errno != EINVAL) bad |= 1 << 2;   // the process's cpu time
+    long long m0 = t[1].tv_sec * 1000LL + t[1].tv_nsec / 1000000;
+    if (t[1].tv_sec >= t[0].tv_sec / 2) bad |= 1 << 8;                      // from boot, not the epoch
+    if (t[7].tv_sec - t[1].tv_sec > 1 || t[1].tv_sec - t[7].tv_sec > 1) bad |= 1 << 9;
+    poll(NULL, 0, 50);
+    if (clock_gettime(1, &t[1])) bad |= 1 << 10;
+    if (t[1].tv_sec * 1000LL + t[1].tv_nsec / 1000000 - m0 < 40) bad |= 1 << 11;
+    return printf("clk: %s %d\n", bad ? "bad" : "ok", bad), 0; }
   char const *h = getenv("HELLO");
   printf("hello from C:");
   for (int i = 1; i < argc; i++) printf(" %s", argv[i]);

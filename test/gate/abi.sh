@@ -123,7 +123,8 @@ done
 
 # a group with clang alone: x64's ms_abi, where gcc misreads a by-reference aggregate from an ms
 # va_list and answers a long double, or an aggregate holding one, by a pointer where clang uses
-# st(0); arm's _Float16, which gcc lays a struct of wrong against itself
+# st(0); arm's _Float16, which gcc lays a struct of wrong against itself, and its _BitInt past 32
+# bits, whose bits above clang leaves unset where gcc reads them extended
 solo=; case $t in x64) solo=ms ;; t32a|t16|t32sp) solo=hf ;; esac
 if [ -n "$solo" ]; then
   for s in caller callee; do
