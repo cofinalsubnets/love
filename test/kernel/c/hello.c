@@ -31,7 +31,8 @@
  * run by its `#!` reader and a file with none refused, /dev/fd, love's verbs in /usr/bin, and
  * a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
  * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
- * exec (`fdx`) keeping 255 and closing 1023 */
+ * exec (`fdx`) keeping 255 and closing 1023; `daemon F`
+ * ends at once, its child writing F a little later */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -533,6 +534,18 @@ int main(int argc, char **argv) {
     struct rusage ru;
     if (times(&tm) == (clock_t) -1 || getrusage(RUSAGE_SELF, &ru)) bad |= 1 << 15;
     return printf("unix: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 3 && !strcmp(argv[1], "daemon")) {
+    signal(SIGHUP, SIG_IGN);                    // its parent's end, a leader's, may hang it up first
+    pid_t c = fork();
+    if (c < 0) return 1;
+    if (c) return 0;
+    char t[256];
+    snprintf(t, sizeof t, "%s.t", argv[2]);
+    if (setsid() < 0) _exit(3);
+    poll(NULL, 0, 300);                         // well after its parent has gone
+    FILE *f = fopen(t, "w");
+    if (!f || fputs("daemon: done\n", f) < 0 || fclose(f) || rename(t, argv[2])) _exit(2);
+    _exit(0); }
   if (argc == 2 && !strcmp(argv[1], "clk")) {
     struct timespec t[8];
     int bad = 0;
