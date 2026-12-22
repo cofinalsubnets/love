@@ -299,7 +299,8 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
 // the kernel keeps its pid, parent, group, session, cwd and fds; status as wait4 lays it, the
 // signal in the low byte
 
-struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask; uint64_t cx, nb, alrm, ival;
+struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask; uint64_t alrm, ival;
+                uint64_t cx[k_proc_fds / 64], nb[k_proc_fds / 64];
                 uintptr_t cwd_n;
                 char cwd[256];
                 int fd[k_proc_fds];                 // the process's fd -> the kernel's, -1 none
@@ -359,14 +360,15 @@ static struct k_proc *k_proc_slot(void) {
   k_procs = t, k_procs_n = m;
   return p; }
 
-static void k_pbit(uint64_t *m, long fd, bool on) { *m = on ? *m | 1ull << fd : *m & ~(1ull << fd); }
-static void k_pcx(struct k_proc *p, long fd, bool on) { k_pbit(&p->cx, fd, on); }
+static void k_pbit(uint64_t *m, long fd, bool on) { m[fd / 64] = on ? m[fd / 64] | 1ull << fd % 64 : m[fd / 64] & ~(1ull << fd % 64); }
+static bool k_pis(uint64_t const *m, long fd) { return m[fd / 64] >> fd % 64 & 1; }
+static void k_pcx(struct k_proc *p, long fd, bool on) { k_pbit(p->cx, fd, on); }
 
 // kf at the lowest free fd from `at`; with none, kf closed and -EMFILE
 static long k_pfd_put(struct k_proc *p, long kf, long at, bool cx) {
   if (kf < 0) return kf;
   for (long i = at < 0 ? 0 : at; i < k_proc_fds; i++)
-    if (p->fd[i] < 0) return p->fd[i] = (int) kf, k_pcx(p, i, cx), k_pbit(&p->nb, i, 0), i;
+    if (p->fd[i] < 0) return p->fd[i] = (int) kf, k_pcx(p, i, cx), k_pbit(p->nb, i, 0), i;
   k_fd_close((int) kf);
   return -EMFILE; }
 
@@ -399,7 +401,7 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (j && p->sid == p->pid && j->sid == p->sid) hup = k_fd_pfg(p->ctty, -1), j->sid = 0, k_fd_pfg(p->ctty, 0);
   if (p->ctty >= 0) k_fd_close(p->ctty), p->ctty = -1;
   for (int i = 0; i < k_proc_fds; i++) if (p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
-  p->live = 0, p->status = status, p->cx = p->nb = 0;
+  p->live = 0, p->status = status, memset(p->cx, 0, sizeof p->cx), memset(p->nb, 0, sizeof p->nb);
   k_seat_end(p->pid);
   if (hup > 0) k_proc_signal(-hup, SIGHUP), k_proc_signal(-hup, SIGCONT);
   k_proc_chld(p, status & 127 ? 2 : 1, status & 127 ? status & 127 : status >> 8);
@@ -648,11 +650,11 @@ static long k_proc_acts(struct k_proc *q, int const *op, long n) {
       if (kf < 0) return kf;
       if (q->fd[fd] >= 0) k_fd_close(q->fd[fd]);
       q->fd[fd] = (int) kf;
-      k_pbit(&q->nb, fd, q->nb >> src & 1); }
+      k_pbit(q->nb, fd, k_pis(q->nb, src)); }
     k_pcx(q, fd, 0); }
   for (int i = 0; i < k_proc_fds; i++)
-    if (q->cx >> i & 1 && q->fd[i] >= 0) k_fd_close(q->fd[i]), q->fd[i] = -1;
-  q->cx = 0;
+    if (k_pis(q->cx, i) && q->fd[i] >= 0) k_fd_close(q->fd[i]), q->fd[i] = -1;
+  memset(q->cx, 0, sizeof q->cx);
   return 0; }
 
 // a new record for pid's child, its cwd and fds pid's -> 0 with it in *qp, or -errno
@@ -661,7 +663,8 @@ static long k_proc_kin(long pid, struct k_proc **qp) {
   if (!q) return -ENOMEM;
   *q = (struct k_proc) { .pid = k_pid_next, .ppid = p->pid, .pgid = p->pgid, .sid = p->sid,
                          .ctty = p->ctty < 0 ? -1 : (int) k_fd_dup(p->ctty, 3), .live = 1, .exitw = -1,
-                         .mask = p->mask, .cx = p->cx, .nb = p->nb, .cwd_n = p->cwd_n };
+                         .mask = p->mask, .cwd_n = p->cwd_n };
+  memcpy(q->cx, p->cx, sizeof q->cx), memcpy(q->nb, p->nb, sizeof q->nb);
   if (q->ctty < -1) q->ctty = -1;
   memcpy(q->cwd, p->cwd, p->cwd_n);
   long r = 0;
@@ -746,8 +749,8 @@ static long k_proc_exec(struct k_proc *p, char const *path, char *const *av, cha
   k_drop(b);
   if (r) return r;
   for (int i = 0; i < k_proc_fds; i++)
-    if (p->cx >> i & 1 && p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
-  p->cx = 0;
+    if (k_pis(p->cx, i) && p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
+  memset(p->cx, 0, sizeof p->cx);
   return 0; }
 
 // fork: the child the seat's copy of pid's machine (k_proc_clone), standing in the same call
@@ -828,7 +831,7 @@ static long k_pfd_name(char const *s) {
     if (strncmp(s, pre[k], pn) || !s[pn]) continue;
     long v = 0;
     for (char const *q = s + pn; *q; q++) {
-      if (*q < '0' || *q > '9' || v > k_proc_fds) return -1;
+      if (*q < '0' || *q > '9' || v >= k_proc_fds) return -1;
       v = v * 10 + (*q - '0'); }
     return v; }
   return -1; }
@@ -887,23 +890,23 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     if (kf < 0) return -EBADF;
     if ((r = k_proc_bg(p, kf, SIGTTIN))) return r;
     uint64_t const *sm = k_fd_sigmask((int) kf);
-    if (sm) return k_proc_sigread(p, *sm, (struct signalfd_siginfo*) b, c, p->nb >> a & 1);
-    if (k_fd_blocks((int) kf)) return p->nb >> a & 1 ? -EAGAIN : K_RESTART;
+    if (sm) return k_proc_sigread(p, *sm, (struct signalfd_siginfo*) b, c, k_pis(p->nb, a));
+    if (k_fd_blocks((int) kf)) return k_pis(p->nb, a) ? -EAGAIN : K_RESTART;
     return k_fd_read((int) kf, (void*) b, c); }
    case NR_signalfd4: {                              // a new one at -1, else a's set changed
     if (c != 8 || d & ~(O_CLOEXEC | O_NONBLOCK)) return -EINVAL;
     uint64_t m = *(uint64_t const*) b & ~(1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1));
     uint64_t *sm = kf < 0 ? NULL : k_fd_sigmask((int) kf);
     if (a != -1) return sm ? (*sm = m, a) : kf < 0 ? -EBADF : -EINVAL;
-    if ((r = k_pfd_put(p, k_fd_sigfd(m), 0, d & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, d & O_NONBLOCK);
+    if ((r = k_pfd_put(p, k_fd_sigfd(m), 0, d & O_CLOEXEC)) >= 0) k_pbit(p->nb, r, d & O_NONBLOCK);
     return r; }
    case NR_write:
     if (kf < 0) return -EBADF;
     r = k_fd_write((int) kf, (void const*) b, c);
-    return !r && c > 0 ? (p->nb >> a & 1 ? -EAGAIN : K_RESTART) : r;
+    return !r && c > 0 ? (k_pis(p->nb, a) ? -EAGAIN : K_RESTART) : r;
    case NR_close:
     if (kf < 0) return -EBADF;
-    p->fd[a] = -1, k_pcx(p, a, 0), k_pbit(&p->nb, a, 0);
+    p->fd[a] = -1, k_pcx(p, a, 0), k_pbit(p->nb, a, 0);
     return k_fd_close((int) kf);
    case NR_lseek: case NR_ftruncate: case NR_fstat: case NR_getdents64:
     return kf < 0 ? -EBADF : __love_inle(n, kf, b, c, d, e, f);
@@ -916,11 +919,11 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
    case NR_fcntl:
     if (kf < 0) return -EBADF;
     if (b == F_DUPFD || b == F_DUPFD_CLOEXEC) return k_pfd_put(p, k_fd_dup((int) kf, 3), c, b != F_DUPFD);
-    if (b == F_GETFD) return p->cx >> a & 1;
-    if (b == F_SETFL) return k_pbit(&p->nb, a, c & O_NONBLOCK), 0;
+    if (b == F_GETFD) return k_pis(p->cx, a);
+    if (b == F_SETFL) return k_pbit(p->nb, a, c & O_NONBLOCK), 0;
     if (b == F_GETFL) {
      r = __love_inle(n, kf, b, c, d, e, f);
-     return r < 0 ? r : (r & ~O_NONBLOCK) | (p->nb >> a & 1 ? O_NONBLOCK : 0); }
+     return r < 0 ? r : (r & ~O_NONBLOCK) | (k_pis(p->nb, a) ? O_NONBLOCK : 0); }
     if (b == F_SETFD) return k_pcx(p, a, c & FD_CLOEXEC), 0;
     return __love_inle(n, kf, b, c, d, e, f);
    case NR_dup3:
@@ -928,7 +931,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     if (a == b || c & ~O_CLOEXEC) return -EINVAL;
     if ((r = k_fd_dup((int) kf, 3)) < 0) return r;
     if (p->fd[b] >= 0) k_fd_close(p->fd[b]);
-    return p->fd[b] = (int) r, k_pcx(p, b, c), k_pbit(&p->nb, b, p->nb >> a & 1), b;
+    return p->fd[b] = (int) r, k_pcx(p, b, c), k_pbit(p->nb, b, k_pis(p->nb, a)), b;
    case NR_pipe2: {
     if (!a) return -EFAULT;
     if (b & ~(O_CLOEXEC | O_NONBLOCK)) return -EINVAL;
@@ -936,7 +939,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     if ((r = k_fd_pipe(k))) return r;
     long r0 = k_pfd_put(p, k[0], 0, b & O_CLOEXEC), r1 = r0 < 0 ? (k_fd_close(k[1]), r0) : k_pfd_put(p, k[1], 0, b & O_CLOEXEC);
     if (r1 < 0) { if (r0 >= 0) p->fd[r0] = -1, k_fd_close(k[0]); return r1; }
-    k_pbit(&p->nb, r0, b & O_NONBLOCK), k_pbit(&p->nb, r1, b & O_NONBLOCK);
+    k_pbit(p->nb, r0, b & O_NONBLOCK), k_pbit(p->nb, r1, b & O_NONBLOCK);
     ((int*) a)[0] = (int) r0, ((int*) a)[1] = (int) r1;
     return 0; }
    case NR_ioctl: return kf < 0 ? -EBADF : k_term_ioctl(p, (int) kf, (unsigned long) b, (void*) c);
@@ -1006,16 +1009,16 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
    default: path:                                    // a path's call, under its own cwd
     if (n == NR_openat && !strcmp((char const*) b, "/dev/tty")) {   // its own controlling terminal
      if (!k_proc_tty(p, p->ctty)) return -ENXIO;
-     if ((r = k_pfd_put(p, k_fd_dup(p->ctty, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, c & O_NONBLOCK);
+     if ((r = k_pfd_put(p, k_fd_dup(p->ctty, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(p->nb, r, c & O_NONBLOCK);
      return r; }
     if (n == NR_openat && k_pfd_name((char const*) b) >= 0) {   // one of its own fds, opened again
      long g = k_pfd(p, k_pfd_name((char const*) b));
      if (g < 0) return -ENOENT;
-     if ((r = k_pfd_put(p, k_fd_dup((int) g, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(&p->nb, r, c & O_NONBLOCK);
+     if ((r = k_pfd_put(p, k_fd_dup((int) g, 3), 0, c & O_CLOEXEC)) >= 0) k_pbit(p->nb, r, c & O_NONBLOCK);
      return r; }
     k_fs_cwd_swap(p->cwd, &p->cwd_n);
     r = __love_inle(n, a, b, c, d, e, f);
     k_fs_cwd_swap(p->cwd, &p->cwd_n);
     if (n == NR_openat && r >= 0 && (r = k_pfd_put(p, r, 0, c & O_CLOEXEC)) >= 0)
-     k_pbit(&p->nb, r, c & O_NONBLOCK);
+     k_pbit(p->nb, r, c & O_NONBLOCK);
     return r; } }

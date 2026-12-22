@@ -59,7 +59,8 @@ static intptr_t k_row_write(int fd, unsigned char const *src, uintptr_t n) {
 
 // sys.c's posix door: read(2) says end with 0, the rows with -1
 long k_fd_write(int fd, void const *b, long n) { return
- n < 0 ? -22 : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
+ n < 0 ? -22 : k_fs_rdonly(fd) ? -9
+       : (long) k_row_write(fd, (unsigned char const *) b, (uintptr_t) n); }
 
 long k_fd_read(int fd, void *b, long n) {
  if (n < 0) return -22;
@@ -79,6 +80,7 @@ long k_fd_readk(int fd, void *b, long n) {
 
 long k_fd_writek(int fd, void const *b, long n) {
  if (n < 0) return -22;
+ if (k_fs_rdonly(fd)) return -9;                        // EBADF: opened for reading
  intptr_t r = k_row_write(fd, (unsigned char const *) b, (uintptr_t) n);
  struct k_source *s = k_source(fd);
  if (r > 0 && s && s->flush) s->flush(fd);

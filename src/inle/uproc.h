@@ -524,26 +524,29 @@ static long k_uwait(struct k_uctx *c, long n, uint64_t const *x) {
     int64_t const *t = (int64_t const*) (uintptr_t) tp, ms = k_uspan(t[0], t[1], tv ? 1000000 : 1000000000);
     if (ms < 0) return -EINVAL;
     until = now + (uint64_t) ms; }
-  struct pollfd q[k_proc_fds];
   short const ask[3] = { POLLIN, POLLOUT, POLLPRI };
-  long m = 0;
+  long m = 0, k = 0;
+  for (long fd = 0; fd < nf; fd++)                                          // the entries, counted, then laid
+    for (int i = 0; i < 3; i++)
+      if (set[i] && ((uint64_t const*) (uintptr_t) set[i])[fd / 64] >> (fd % 64) & 1) { m++; break; }
+  struct pollfd *q = m ? k_grab((uintptr_t) m * sizeof *q) : NULL;
+  if (m && !q) return -ENOMEM;
+  m = 0;
   for (long fd = 0; fd < nf; fd++) {
     short ev = 0;
     for (int i = 0; i < 3; i++)
       if (set[i] && ((uint64_t const*) (uintptr_t) set[i])[fd / 64] >> (fd % 64) & 1) ev |= ask[i];
-    if (!ev) continue;
-    if (m == k_proc_fds) return -EBADF;                                    // more than a process holds
-    q[m++] = (struct pollfd) { (int) fd, ev, 0 }; }
+    if (ev) q[m++] = (struct pollfd) { (int) fd, ev, 0 }; }
   long r = k_upoll(c, (uint64_t) (uintptr_t) q, m, until);
-  if (r < 0) return r;
-  for (long i = 0; i < m; i++) if (q[i].revents & POLLNVAL) return -EBADF;
+  for (long i = 0; r >= 0 && i < m; i++) if (q[i].revents & POLLNVAL) r = -EBADF;
+  if (r < 0) return k_drop(q), r;
   for (int i = 0; i < 3; i++) if (set[i]) memset((void*) (uintptr_t) set[i], 0, words * 8);
-  long k = 0;
   for (long i = 0; i < m; i++) {
     short const got[3] = { POLLIN | POLLHUP | POLLERR, POLLOUT | POLLERR, POLLPRI };
     for (int j = 0; j < 3; j++)
       if (q[i].events & ask[j] && q[i].revents & got[j])
         ((uint64_t*) (uintptr_t) set[j])[q[i].fd / 64] |= 1ull << (q[i].fd % 64), k++; }
+  k_drop(q);
   if (tp && tv) {
     uint64_t t1 = k_clock_ms(), left = until == ~0ull || until <= t1 ? 0 : until - t1;
     ((int64_t*) (uintptr_t) tp)[0] = (int64_t) (left / 1000), ((int64_t*) (uintptr_t) tp)[1] = (int64_t) (left % 1000) * 1000; }
