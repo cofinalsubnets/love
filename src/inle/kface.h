@@ -103,7 +103,9 @@ void k_reset(void);
 #define NR_text  0x4054
 long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1),
      k_grip(int how, intptr_t x, intptr_t y), k_text(void);
-// processes (sys.c): a syscall from one, and its seat words
+// processes (sys.c): a syscall from one, and its seat words; each holds up to k_proc_fds fds
+#define k_proc_fds 64
+#define k_ustack (1u << 20)                 // and a stack of this, its RLIMIT_STACK
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
 // ..and the machine's: sig offered (1 kept, 2 dropped, 0 the default is sys.c's), the lowest

@@ -28,6 +28,7 @@ __attribute__((weak)) void k_lift_ask(unsigned char const *p, uintptr_t n) { (vo
 // filled at open from the running machine, below the grow door they need
 static char const k_pmem[] = "proc/meminfo";
 static char const k_pcmd[] = "proc/cmdline";
+static char const k_pself[] = "proc/self/exe";        // love itself, as a process execs it
 // the board's firmware facts, `key value` rows; empty where the machine has none to ask
 static char const k_pboard[] = "proc/board";
 __attribute__((weak)) int k_board(char *b) { (void) b; return 0; }
@@ -104,7 +105,7 @@ static intptr_t k_hosted(char const *cp, uintptr_t cn) {
 
 // a move or a removal leaves these be: a special row, and every directory above one
 static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_vtkbd, k_plift,
-                                      k_pmem, k_pcmd, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
+                                      k_pmem, k_pcmd, k_pself, k_pboard, k_dnull, k_dzero, k_durandom, k_decm, k_mnt };
 // one entry per baked row, growing with create and mkdir. the cwd is canonical ("" the root)
 static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pins,
                            .npins = countof(k_pins), .grab = k_grab, .drop = k_drop, .now = k_clock_ms };
@@ -131,6 +132,7 @@ static bool k_fs_init(void) {
   // laid empty and owned; one with `to` is a link, its target heap since k_ent_gc frees it
   static struct { char const *path, *to; uintptr_t mode; bool dir; } const rows[] = {
     { "tmp", NULL, 0755, true },
+    { "var/tmp", NULL, 0755, true },
     { k_vtfg, NULL, 0644, false }, { k_vtbg, NULL, 0644, false },     // the console's colours
     { k_pmem, NULL, 0444, false },                                    // filled at each open
     { k_dnull, NULL, 0666, false }, { k_dzero, NULL, 0666, false },   // always empty (k_dev_slot)
@@ -140,6 +142,7 @@ static bool k_fs_init(void) {
     { "usr/bin", NULL, 0755, true },
     { k_vtscale, NULL, 0644, false },                                  // the glyph scale
     { k_pcmd, NULL, 0444, false },                                     // the boot line, at each open
+    { k_pself, NULL, 0755, false },                                    // empty: sys.c execs it by name
     { k_plift, NULL, 0644, false },                                    // written, never read
     { "bin", "/usr/bin", 0777, false }, { "sbin", "/usr/bin", 0777, false },
     { "usr/sbin", "/usr/bin", 0777, false },

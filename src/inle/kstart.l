@@ -169,6 +169,14 @@
 ; the crew off the registry's miss, every boot: the load is idempotent, its source row the guard
 ((cite 'verbs 'fills) crewload)
 
+; each verb a name in /usr/bin, a link to love, so another shell's PATH finds it as a hosted
+; nest's links do: sys.c wakes a link to /proc/self/exe as the verb its name says
+(each (keys (cite 'verbs 'tab)) (v \ (cite 'posix 'symlink) "/proc/self/exe" ("/usr/bin/" + show v)))
+; who a process is, for a program that asks by name: root, at home, its shell sh
+(: mkdir (cite 'posix 'mkdir)
+   (lay p t) (open p "w" @ q (port? q ? (say q t, close q)))
+   (mkdir "/etc" 493, lay "/etc/passwd" "root:x:0:0:root:/home:/bin/sh\n", lay "/etc/group" "root:x:0:\n"))
+
 ; the program word dispatches off the registry. an empty line is a pier, lush in its first
 ; pane; once that ends or fails, the console shell
 (: cmdline ("love" . bootargv) argv cmdline)
