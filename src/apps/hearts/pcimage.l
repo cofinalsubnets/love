@@ -70,7 +70,8 @@
                                  (sort (readdir "/sys/class/block")))
                       (? (two? bs) ("/dev/" + <bs) (k > 0) (rest 500, part n (k - 1)) ()))
      """
-   ; the mutable dirs, each an overlay on the image's own: the uppers on a btrfs at /rw, named
+   ; the mutable dirs, each an overlay on the image's own: the uppers on a btrfs at /rw, then
+   ; detached, named
    ; by hearts.rw=PART[,OPTS] (a gpt name or a /dev path, then btrfs's options: subvol=hearts)
    ; or else a part named hearts-rw; with neither, or a refusal, a tmpfs, gone at each boot
    rw-l (part-l + """
@@ -87,6 +88,9 @@
                    (mountd "overlay" ("/" + n) "overlay" 0 ("lowerdir=/" + n + ",upperdir=" + u + "/upper,workdir=" + u + "/work")
                     @ r (nom? r ? (tell ("overlay on /" + n + " refused (" + show r + ")")) 0)))
         _ (each ["etc" "root" "var" "home"] lay)
+        ; the overlays hold the uppers' fs themselves: /rw leaves the tree, so nothing writes
+        ; under an overlay's back
+        _ (umountf "/rw" 2 @ r (nom? r ? (tell ("/rw stays (" + show r + ")")) 0))
         (umkdirs "/root/.ssh" 448, umkdirs "/var/log" 493, 0))
      """)
    ; the modules a device here asks for, ahead of the console so a gpu's driver takes the screen

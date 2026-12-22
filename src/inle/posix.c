@@ -739,6 +739,11 @@ static lvm(lvm_umount) {
   char const *t = str_c(Sp[0]);
   Sp[0] = !t ? badarg(g) : (umount(t) ? love_err(g, errno) : ZeroPoint);
   love_musttail return Next(1); }
+// (umountf tgt flags): umount2's flags, 2 detaching at once and freeing the fs when its last user lets go
+static lvm(lvm_umountf) {
+  char const *t = str_c(Sp[0]);
+  Sp[1] = !t || !charmp(Sp[1]) ? badarg(g) : (umount2(t, (int) getcharm(Sp[1])) ? love_err(g, errno) : ZeroPoint);
+  Sp += 1; love_musttail return Next(1); }
 // (swapon path) (swapoff path): a file or part mkswap's rule laid, flags 0
 static lvm(lvm_swapon) {
   char const *p = str_c(Sp[0]);
@@ -818,6 +823,7 @@ static lvm(lvm_mountf) { Sp[3] = love_err(g, ENOSYS); Sp += 3; love_musttail ret
 static lvm(lvm_mountd) { Sp[4] = love_err(g, ENOSYS); Sp += 4; love_musttail return Next(1); }
 static lvm(lvm_insmod) { Sp[1] = love_err(g, ENOSYS); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_umount) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
+static lvm(lvm_umountf) { Sp[1] = love_err(g, ENOSYS); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_swapon) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_swapoff) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_ioctl) { Sp[2] = love_err(g, ENOSYS); Sp += 2; love_musttail return Next(1); }
@@ -1284,6 +1290,7 @@ LvDef("mountf", mountf, 4, "posix");
 LvDef("mountd", mountd, 5, "posix");
 LvDef("insmod", insmod, 2, "linux");
 LvDef("umount", umount, 1, "posix");
+LvDef("umountf", umountf, 2, "posix");
 LvDef("chroot", chroot, 1, "posix");
 LvDef("sync", sync, 1, "posix");
 LvDef("reboot", reboot, 1, "posix");

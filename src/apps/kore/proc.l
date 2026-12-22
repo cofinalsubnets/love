@@ -1005,11 +1005,12 @@
         e (od = "" ? (mountf src tgt ty ob) (mountd src tgt ty ob od))
         (e ? (udie 1 ("mount: cannot mount " + src + " on " + tgt + ": " + show e)) 0)))
    (umount-main as0)
-    (: as (uflags "umount" as0 () "" 1)
-       _ (two? as ? () (udie 1 "usage: umount TARGET.."))
-       _ (lit? (cite 'posix 'umount) ? () (udie 1 "umount: no umount on this seat"))
+    (: fo (uflags "umount" as0 () "l") as (fo 1)
+       fl (<fo 108 ? 2 0)                     ; -l: off the tree now, freed when its last user lets go
+       _ (two? as ? () (udie 1 "usage: umount [-l] TARGET.."))
+       _ (lit? (cite 'posix 'umountf) ? () (udie 1 "umount: no umount on this seat"))
        (go l ok) (atom? l ? ok
-                  (umount <l @ e
+                  (umountf <l fl @ e
                    (e ? (say err ("umount: cannot unmount " + <l + ": " + show e), put err 10),
                     go >l (e ? 0 ok))))
        ok (go as 1)

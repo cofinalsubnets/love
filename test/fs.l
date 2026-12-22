@@ -91,6 +91,9 @@
      (test (nom? e) !(e = 'enosys))),
     (mountd "" "/" "no-such-fs" 0 "x=1" @ e
      (test (nom? e) !(e = 'enosys))),
+    (test ((umountf 7 2) = 'badarg) ((umountf "/" 'x) = 'badarg)),
+    (umountf (d + "/not-a-mount") 2 @ e
+     (test (nom? e) !(e = 'enosys))),
 
     ; insmod: a file not there is refused before the kernel is asked; a seat without it, enosys
     (cite 'linux 'insmod @ f
