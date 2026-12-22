@@ -52,6 +52,7 @@ int getopt(int, char *const *, char const *), execl(char const*, char const*, ..
 void _exit(int);
 unsigned int getuid(void), geteuid(void), getegid(void), getgid(void);
 int getresuid(unsigned int*, unsigned int*, unsigned int*), getresgid(unsigned int*, unsigned int*, unsigned int*);
+int getgroups(int, gid_t *);
 int getpid(void), getppid(void), setsid(void), isatty(int), ttyname_r(int, char*, size_t);
 char *ttyname(int);
 unsigned int alarm(unsigned int);

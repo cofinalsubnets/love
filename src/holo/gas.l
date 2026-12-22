@@ -1926,7 +1926,7 @@
                 (w = 8 && elem tgt '(x64 a64)) [['fix 8 'rel64 (name s) (k + 8)]]     ; the jump table's `key - .`
                 (scare 'gas-data-pcrel e))
           (w = 8) [['fix 8 'abs64 (name s) k]]
-          (w = 4 && (gx86? tgt || tgt = 'a64 || thumb? tgt)) [['fix 4 'abs32 (name s) k]]
+          (w = 4 && (gx86? tgt || elem tgt '(a64 rv32 rv64) || thumb? tgt)) [['fix 4 'abs32 (name s) k]]   ; rv's R_RISCV_32
           (w < 4 && gx86? tgt) [['fix w (w = 2 ? 'abs16 'abs8) (name s) k]]   ; the narrow fields: R_386_16 or R_X86_64_16, and _8
           (scare 'gas-data-width e)))
    ; GNU's numeric local labels in an instruction line -> the names gas-top laid them under
