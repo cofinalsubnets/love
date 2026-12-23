@@ -82,7 +82,16 @@ cmp -s "$W/a.txt" "$W/o"                    || fail "fat put from stdin: the byt
 "$m" fat ls "$W/a.txt" 2>/dev/null && fail "fat ls: a non-filesystem must be refused"
 "$m" fat ls "$W/nothing-here" 2>/dev/null && fail "fat ls: a missing image must be refused"
 
-echo "fat: the verbs (mkfs/ls/stat/cat/get/put/mkdir/rm, LFN, empty, multi-cluster) ok"
+# mv, and the write-back lands by a rename: nothing is left beside the image
+"$m" fat mv "$I" /a.txt /docs/moved.txt || fail "fat mv"
+"$m" fat cat "$I" /docs/moved.txt > "$W/o" || fail "fat cat (moved)"
+cmp -s "$W/a.txt" "$W/o"                   || fail "fat mv: the bytes changed"
+"$m" fat cat "$I" /a.txt 2>/dev/null && fail "fat mv: the old name is still there"
+"$m" fat mv "$I" /nope /x 2>/dev/null && fail "fat mv: a missing source must be refused"
+"$m" fat mv "$I" /docs/moved.txt /a.txt || fail "fat mv back"
+[ -e "$I.new~" ] && fail "fat: the write-back left $I.new~ behind"
+
+echo "fat: the verbs (mkfs/ls/stat/cat/get/put/mkdir/rm/mv, LFN, empty, multi-cluster) ok"
 
 # ---------------------------------------------------------------- mkfs.vfat
 "$m" mkfs.vfat -C "$W/bb.fat" 40960 || fail "mkfs.vfat -C"

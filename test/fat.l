@@ -144,6 +144,57 @@
        (? !(fat-stat g "f.txt") 1 (<>(fat-read g "f.txt") = body) 1 0))
    (test !(elem 0 (map tried ^16))))
 
+; the same cut at every write of the verbs that change a dir in place. after it, each file named
+; is one of the states its verb allows; then a fresh file takes the lowest free clusters, and a
+; second look finds every file as it was -- so no entry names a cluster the fat calls free
+(: (fill c n) ((: (go i acc) (i < n ? (go (i + 1) (acc + string [(c + i % 7)])) acc)) 0 "")
+   va (fill 65 1300) vb (fill 97 900) vc (fill 48 2100)
+   (cut d k) (: n {}
+               [<d (lba \ s \ (: c (peep n 0 0) _ (pin n 0 (c + 1)) (c < k ? (<>d lba s) (#s // 512)))) <>>d])
+   (got g p) (fat-read g p @ r (two? r ? <>r ()))
+   (look g ps) (map (got g) ps)
+   ; setup on a fresh image, the verb through a cut at k, then the allowed states of ps
+   (cuts setup verb ps ok? n)
+    (: (one k)
+        (: d (mkdev 70000)
+           _ (fat-mkfs d, setup (fat-mount d))
+           _ (verb (fat-mount (cut d k)))
+           seen (look (fat-mount d) ps)
+           _ (fat-write (fat-mount d) "zz.fill" (fill 33 9000))
+           (ok? seen && look (fat-mount d) ps = seen ? 1 0))
+       (map one ^n))
+   ; sixteen short names fill a one-cluster dir to its last slot
+   names (map (i \ "F" + show i + ".TXT") ^15)
+   _ (test !(elem 0 (cuts (g \ fat-write g "f.txt" va) (g \ fat-write g "f.txt" vb) ["f.txt"]
+                         (\ [x] (x = va || x = vb)) 24)))
+   _ (test !(elem 0 (cuts (g \ (fat-write g "a" va, fat-write g "b" vb)) (g \ fat-rename g "a" "b") ["a" "b"]
+                         (\ [a b] (? (a = va) (b = va || b = vb) (a = ()) (b = va) 0)) 24)))
+   _ (test !(elem 0 (cuts (g \ (fat-mkdir g "d1", fat-mkdir g "d2", fat-mkdir g "d1/sub",
+                                fat-write g "d1/sub/c" vc))
+                         (g \ fat-rename g "d1/sub" "d2/sub") ["d1/sub/c" "d2/sub/c"]
+                         (\ [x y] ((x = vc || y = vc) && (x = vc || x = ()) && (y = vc || y = ()))) 24)))
+   _ (test !(elem 0 (cuts (g \ (fat-mkdir g "d", each names (nm \ fat-write g ("d/" + nm) va)))
+                         (g \ fat-write g "d/a name long enough for three slots" vc)
+                         (["d/a name long enough for three slots"] + map (+ "d/") names)
+                         (\ (x . r) ((x = vc || x = ()) && all id (map (= va) r))) 24)))
+   ())
+
+; the clean bit: set by mkfs, cleared while a mount holds the volume, set again on release
+(: d (mkdev 70000)
+   _ (fat-mkfs d)
+   a (fat-clean? (fat-mount d))
+   _ (fat-hold (fat-mount d))
+   b (fat-clean? (fat-mount d))
+   _ (fat-release (fat-mount d))
+   c (fat-clean? (fat-mount d))
+   _ (test ([a b c] = [1 0 1]))
+   ; a freed slot is taken again: a dir that only churns comes out empty
+   g (fat-mount d)
+   _ (fat-mkdir g "e")
+   _ (each ^40 (i \ (fat-write g "e/one long name for churning" "churn", fat-rm g "e/one long name for churning")))
+   _ (test (fat-ls g "e" = [1 ()]))
+   ())
+
 ; persistence is the point: a fresh mount over the same bytes reads it all back
 (: f2 (fat-mount dev))
 (test
