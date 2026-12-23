@@ -13,6 +13,7 @@ struct vfs_ent {
  int bake;                         // the baked row backing reads until the first write; -1 none
  unsigned char *bytes;
  uintptr_t len, cap, ms, mode;     // mode is the permission bits; stat lays the kind over them
+ uintptr_t ams;                    // the last read, as relatime keeps it: past ms only once read
  int refs;                         // open fds; an unlinked entry frees at the last close
  char const *to;                   // a symlink's target, canonical and heap; NULL is not one
  bool own, heap, dir, live; };     // own: bytes are a heap copy (or empty); heap: so is path

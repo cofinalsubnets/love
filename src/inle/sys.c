@@ -61,7 +61,10 @@ static void stat_fab(struct stat *st, struct k_st const *t) {
   st->st_blocks = (long) ((t->size + 511) / 512);
   st->st_mtim.tv_sec = (long) (t->ms / 1000);
   st->st_mtim.tv_nsec = (long) (t->ms % 1000) * 1000000;
-  st->st_atim = st->st_ctim = st->st_mtim; }
+  st->st_ctim = st->st_mtim;
+  st->st_atim.tv_sec = (long) (t->ams / 1000);
+  st->st_atim.tv_nsec = (long) (t->ams % 1000) * 1000000;
+  st->st_ino = t->ino, st->st_dev = t->dev; }
 
 #ifdef __ILP32__
 // a 32-bit libc asks statx (fstat.c's floor), and reads linux's record
@@ -72,7 +75,10 @@ static void statx_fab(struct __lx_statx *sx, struct k_st const *t) {
   sx->stx_size = t->size, sx->stx_blocks = (t->size + 511) / 512;
   sx->stx_mtime.tv_sec = (long long) (t->ms / 1000);
   sx->stx_mtime.tv_nsec = (unsigned) (t->ms % 1000) * 1000000;
-  sx->stx_atime = sx->stx_ctime = sx->stx_mtime; }
+  sx->stx_ctime = sx->stx_mtime;
+  sx->stx_atime.tv_sec = (long long) (t->ams / 1000);
+  sx->stx_atime.tv_nsec = (unsigned) (t->ams % 1000) * 1000000;
+  sx->stx_ino = t->ino, sx->stx_dev_minor = (unsigned) t->dev; }
 #endif
 
 static long k_statat(long dfd, char const *p, struct stat *st, long fl) {
@@ -100,11 +106,11 @@ static long k_statfs(char const *p, struct statfs *f) {
 static long k_utimeat(long dfd, char const *p, struct timespec const *ts, long fl) {
  long r = at_ok(dfd, p);
  if (r) return r;
- uintptr_t ms;
- if (!ts || ts[1].tv_nsec == UTIME_NOW) ms = k_clock_ms();
- else if (ts[1].tv_nsec == UTIME_OMIT) return 0;   // nothing asked of the mtime
- else ms = (uintptr_t) ts[1].tv_sec * 1000 + (uintptr_t) ts[1].tv_nsec / 1000000;
- return k_fs_utime(p, strlen(p), ms); }
+ uintptr_t t[2];
+ for (int k = 0; k < 2; k++)                      // atime, mtime: now, kept, or as asked
+  t[k] = !ts || ts[k].tv_nsec == UTIME_NOW ? k_clock_ms() : ts[k].tv_nsec == UTIME_OMIT ? k_omit
+       : (uintptr_t) ts[k].tv_sec * 1000 + (uintptr_t) ts[k].tv_nsec / 1000000;
+ return t[0] == k_omit && t[1] == k_omit ? 0 : k_fs_utime(p, strlen(p), t[0], t[1]); }
 
 
 // the card and the paper, each held by one caller at a time: a process by its pid, the kernel

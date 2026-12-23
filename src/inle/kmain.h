@@ -100,7 +100,7 @@ int k_dup_row(int src, int at);
 
 struct k_fh { int i, vt, refs; uintptr_t pos; bool w; };   // refs: the rows a dup shares it across
 // shared by its dups, so the offset is too, as POSIX has it
-struct k_hf { long h; uintptr_t pos; int refs; bool w; };
+struct k_hf { long h; uintptr_t pos, ino; int refs; bool w; };
 
 void k_dir_close(int fd);       // the directory row's close, and its brand
 void *k_dir_twin(struct k_source const *s);

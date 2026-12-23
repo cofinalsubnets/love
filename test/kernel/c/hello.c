@@ -29,7 +29,8 @@
  * span refused, and a signal ending a sleep early, its rest told; `unix` asks what a shell
  * asks: root's ids and no group, a umask kept, the limits, a real timer's SIGALRM, a script
  * run by its `#!` reader and a file with none refused, /dev/fd's names as links to what each
- * fd holds, access as root's, love's verbs in /usr/bin, and a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
+ * fd holds, access as root's, inodes and the read and write times as linux keeps them, love's
+ * verbs in /usr/bin, and a passwd naming root; `fds` holds an fd as high as the limit says, 1023, and none past it:
  * F_DUPFD from a floor, close-on-exec and nonblocking up there, select across them, and an
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
@@ -56,6 +57,7 @@
 #include <sys/times.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
+#include <dirent.h>
 
 #if defined(__riscv)
 #define K_PEEK 0xffffffe000200000ull           // inside rv64's image window, the kernel's alone
@@ -591,6 +593,32 @@ int main(int argc, char **argv) {
     errno = 0;
     if (write(f, "x", 1) != -1 || errno != EBADF) bad |= 1 << 16;   // read-only, as linux says
     close(f);
+    // inodes: each file its own, kept by a rename, the same by stat, fstat and a listing; a
+    // pipe's ends one, on a device of their own
+    struct stat s1, s2, s3;
+    int i1 = open("/tmp/c/i1", O_CREAT | O_WRONLY, 0644), i2 = open("/tmp/c/i2", O_CREAT | O_WRONLY, 0644);
+    if (i1 < 0 || i2 < 0 || stat("/tmp/c/i1", &s1) || stat("/tmp/c/i2", &s2) || fstat(i1, &s3)) bad |= 1 << 19;
+    if (!s1.st_ino || s1.st_ino == s2.st_ino || s1.st_dev != s2.st_dev || s3.st_ino != s1.st_ino) bad |= 1 << 19;
+    close(i1), close(i2);
+    if (rename("/tmp/c/i2", "/tmp/c/i3") || stat("/tmp/c/i3", &s3) || s3.st_ino != s2.st_ino) bad |= 1 << 19;
+    DIR *dd = opendir("/tmp/c");
+    struct dirent *de;
+    int seen = 0;
+    while (dd && (de = readdir(dd))) seen |= !strcmp(de->d_name, "i1") && de->d_ino == s1.st_ino;
+    if (!dd || closedir(dd) || !seen) bad |= 1 << 19;
+    if (pipe(p) || fstat(p[0], &s2) || fstat(p[1], &s3) || s2.st_ino != s3.st_ino || s2.st_dev == s1.st_dev) bad |= 1 << 19;
+    close(p[0]), close(p[1]);
+    // times: a write after the last read is newer than it (test -N), a read catches up, and
+    // utimensat sets either alone
+    struct timespec nap = { 0, 20000000 }, tt[2] = { { 1000, 0 }, { 0, UTIME_OMIT } };
+    nanosleep(&nap, NULL);
+    i1 = open("/tmp/c/i1", O_WRONLY | O_TRUNC);
+    if (i1 < 0 || write(i1, "abc", 3) != 3 || close(i1) || stat("/tmp/c/i1", &s1)) bad |= 1 << 20;
+    if (!(s1.st_mtim.tv_sec > s1.st_atim.tv_sec || (s1.st_mtim.tv_sec == s1.st_atim.tv_sec && s1.st_mtim.tv_nsec > s1.st_atim.tv_nsec))) bad |= 1 << 20;
+    i1 = open("/tmp/c/i1", O_RDONLY);
+    if (i1 < 0 || read(i1, b, 3) != 3 || close(i1) || stat("/tmp/c/i1", &s2)) bad |= 1 << 20;
+    if (s2.st_atim.tv_sec < s2.st_mtim.tv_sec || (s2.st_atim.tv_sec == s2.st_mtim.tv_sec && s2.st_atim.tv_nsec < s2.st_mtim.tv_nsec)) bad |= 1 << 20;
+    if (utimensat(AT_FDCWD, "/tmp/c/i1", tt, 0) || stat("/tmp/c/i1", &s3) || s3.st_atim.tv_sec != 1000 || s3.st_mtim.tv_sec != s2.st_mtim.tv_sec) bad |= 1 << 20;
     umask(077);
     if (mkdir("/tmp/c/um", 0777) || stat("/tmp/c/um", &ss) || (ss.st_mode & 0777) != 0700) bad |= 1 << 14;
     umask(022);
