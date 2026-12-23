@@ -13,6 +13,13 @@
 ;   (fat-write fs path s)  -> 1 | ()        create or replace, parent must exist
 ;   (fat-mkdir fs path)    -> 1 | ()
 ;   (fat-rm fs path)       -> 1 | ()        a file, or an empty dir
+;   (fat-rename fs from to) -> 1 | ()       a file over a file, an empty dir over an empty dir
+;   (fat-mtime fs path)    -> ms | ()       the write time, at dos's 2 s grain
+;   (fat-hold fs) (fat-release fs) -> 1      mark the volume in use, and cleanly stopped
+;   (fat-clean? fs)        -> 1 | 0         whether its last use stopped cleanly
+; a stop at any point (a crash, a power cut) leaves each file its old self or its new one,
+; and at worst clusters leaked: entries change in place, a sector at a time, in an order
+; that never names a free cluster
 ;   (fat-disk d)           -> the kernel's disk d as a dev | (); () the first
 ; and a dev's GPT, read:
 ;   (gpt-parts dev)        -> [[name first count type uid] ..] in table order | () for no GPT;
@@ -26,7 +33,8 @@
 ; a ~N alias, mtools-compatible.
 ; FAT32 only: under 65525 clusters the type is FAT16 by definition, so fat-mkfs
 ; refuses a device under ~33 MB.
-(module (fat fat-mkfs fat-mount fat-ls fat-stat fat-read fat-write fat-mkdir fat-rm
+(module (fat fat-mkfs fat-mount fat-ls fat-stat fat-read fat-write fat-mkdir fat-rm fat-rename fat-mtime
+         fat-hold fat-release fat-clean?
          fat-disk gpt-parts gpt-dev gpt-find)
 (borrow '(bytes cal))
 (:
@@ -152,7 +160,8 @@
 
    ; --- directory entries. a group is one slot's LFN run + short entry, as a tablet:
    ;     0 name (() for the label and dots: out of lookups, raw kept), 1 attr,
-   ;     2 cluster, 3 size, 4 raw11, 5 raw ---
+   ;     2 cluster, 3 size, 4 raw11, 5 raw, and once read off a dir 6 the byte offset of
+   ;     its first slot, 7 of its short entry ---
    (group nm at cl sz r11 raw) {0 nm 1 at 2 cl 3 sz 4 r11 5 raw}
    lfn-offs '(1 3 5 7 9 14 16 18 20 22 24 28 30)      ; where the 13 UCS-2 chars sit
    (lfn-part s o)                                     ; one LFN entry's text
@@ -187,31 +196,65 @@
                           raw (snip s (charm? start && !label ? start o) (o + 32))
                           g (group (label || dot ? () nm) at cl (rdle s (o + 28) 4)
                                    (snip s o (o + 11)) raw)
+                          _ (pin g 6 (charm? start && !label ? start o), pin g 7 o)
                           (go (o + 32) "" () (g . acc))))))))
        (go 0 "" () ()))
-   (dir-bytes gs) (: (go m acc) (two? m ? (go >m (acc + peep <m 5 ())) acc) (go gs ""))
    (dir-find (g . s) nm)
     (peep g 0 () @ n (string? n && name=? n nm ? g (dir-find s nm)))
-   (dir-drop gs nm) (filter (g \ (: n (peep g 0 ()) !(string? n && name=? n nm)))
-                            gs)
    (dir-names gs) (:- (go gs ()) (go m acc) (two? m ?
                                    (go >m (peep <m 0 () @ n (string? n ? (n . acc) acc)))
                                    (rev acc)))
 
-   ; --- a directory as a whole. a shrunk dir keeps its clusters: the zero pad
-   ;     reads as the end marker ---
+   ; --- a directory, read whole and changed in place: an entry is added into free slots and
+   ;     taken out where it sits, so no other entry moves and each step is a sector or two.
+   ;     past the end marker the slots are zero: fat-mkfs, a dir's growth and mkfs.fat all
+   ;     lay them so ---
    (dir-load f cl) (dir-scan (chain-rd f cl (f 8)))
-   (dir-save f cl gs)
-    (: s (dir-bytes gs)
-       cb (clu-bytes f)
-       need ((#s + 32 + cb - 1) // cb)     ; +32: the end marker must fit
-       cls (chain-of f cl)
-       cls' (#cls >= need ? cls
-            (chain-take f (need - #cls) @ extra
-             (two? extra ? (fat! f (last cls) <extra, cls + extra) cls)))
-       (#cls' >= need ?                     ; short of that the disk is full: refuse
-        (chain-wr f cls' (s + zbytes (cb * #cls' - #s)),
-         1)))
+   ; a byte offset in a dir's chain -> the sector holding it | () past its end
+   (dir-lba f cls o) (: cb (clu-bytes f) k (o // cb)
+                        (k < #cls ? (clu-lba f (cls k) + (o % cb) // 512)))
+   ; bytes over a dir at offset o, a sector at a time in order, the rest of each kept
+   (dir-put f cl o s)
+    (: cls (chain-of f cl)
+       (go o i) (i < #s ?
+                  (dir-lba f cls o @ lba
+                   (charm? lba ?
+                      (: so (o % 512) k (min (512 - so) (#s - i)) b (cask 512)
+                         _ (bcopy b 0 (rd1 f lba), bcopy b so (snip s i (i + k)), wr1 f lba (string b))
+                         (go (o + k) (i + k)))))
+                  1)
+       (go o 0))
+   ; the first run of n free slots, a freed one or any past the end marker -> its offset | ()
+   (dir-room s n)
+    (: m (#s // 32)
+       (go i run end) (m <= i ? ()
+                        (: c (s (i * 32)) e (end || !c)
+                           r (e || c = 0xE5 ? (run + 1) 0)
+                           (r = n ? ((i - n + 1) * 32) (go (i + 1) r e))))
+       (go 0 0 0))
+   ; a new group into the first free run its slots fit, the dir grown by a zeroed cluster when
+   ; it has none. its LFN slots land before its short entry, which is what makes it be
+   (dir-add f cl g)
+    (: r (peep g 5 ())
+       (dir-room (chain-rd f cl (f 8)) (#r // 32) @ o
+        (charm? o ? (dir-put f cl o r)
+           (fat-take f @ c
+            (charm? c ?
+               (: _ (clu-wr f c (zbytes (clu-bytes f)))
+                  (fat! f (last (chain-of f cl)) c, dir-add f cl g)))))))
+   ; a group out: its short entry freed first, which unmakes it in one sector, then its LFN slots
+   (dir-del f cl g)
+    (: a (peep g 6 ()) z (peep g 7 ()) r (peep g 5 ())
+       (marks o) (o < z ? (string [0xE5] + snip r (o - a + 1) (o - a + 32) + marks (o + 32)) "")
+       (dir-put f cl z (string [0xE5]) ? (a < z ? (dir-put f cl a (marks a)) 1)))
+   ; a group's short entry, its last 32 bytes
+   (short-of g) (peep g 5 () @ r (snip r (#r - 32) #r))
+   ; a short entry with its chain and size put anew, and its write time when ms is given
+   (reshort sh cl sz ms)
+    (: b (cask 32)
+       _ (bcopy b 0 sh, w16 b 20 (cl >> 16), w16 b 26 (cl & 0xFFFF), w32 b 28 sz)
+       _ (charm? ms ? (dos-at ms @ dt (w16 b 18 <dt, w16 b 22 >dt, w16 b 24 <dt)))
+       (string b))
 
    ; --- paths: the walk answers [dircl nm g|()], () when a mid component is absent
    ;     or no dir; "" and "/" answer [rootcl "" ()] ---
@@ -261,7 +304,8 @@
        (mk-short n11 0 at cl sz ms @ sh
         (group nm at cl sz n11 (mk-lfn nm (cksum n11) + sh))))))
 
-   ; --- mkfs: reserved 32, two fats, one-sector clusters ---
+   ; --- mkfs: reserved 32, two fats, one-sector clusters, no label; fsinfo says its counts are
+   ;     unknown, since nothing here keeps them ---
    (fat-mkfs dev)
     (: wr <>dev nsec <>>dev
        fatsz ((: (go fz) (: cl (nsec - (32 + 2 * fz))
@@ -277,11 +321,11 @@
              _ (w32 b 32 nsec, w32 b 36 fatsz, w32 b 44 2)
              _ (w16 b 48 1, w16 b 50 6, pin b 64 0x80, pin b 66 0x29)
              _ (w32 b 67 ((#dev > 3 ? (dev 3 // 1000) (clock 0)) & 0xFFFFFFFF))
-             _ (bcopy b 71 "LOVE       ", bcopy b 82 "FAT32   ", w16 b 510 0xAA55)
+             _ (bcopy b 71 "NO NAME    ", bcopy b 82 "FAT32   ", w16 b 510 0xAA55)
              bpb (string b)
              i (cask 512)
              _ (w32 i 0 0x41615252, w32 i 484 0x61417272,
-                w32 i 488 (nclus - 1), w32 i 492 3, w32 i 508 0xAA550000)
+                w32 i 488 0xFFFFFFFF, w32 i 492 0xFFFFFFFF, w32 i 508 0xAA550000)
              inf (string i)
              _ (wr 0 bpb, wr 1 inf, wr 6 bpb, wr 7 inf)
              ; zero both fats + the root cluster, 64 sectors a stroke
@@ -336,8 +380,9 @@
         (peep g 3 () @ sz
          (sz ? [1 (snip (chain-rd f (peep g 2 ()) ((sz + clu-bytes f - 1) // clu-bytes f)) 0 sz)]
                [1 ""]))))
-   ; the order is the safety: new chain laid, entry swapped, then the old chain
-   ; freed -- a refusal mid-way leaves the old file whole.
+   ; the order is the safety: the new chain laid, then one sector names it (the old entry
+   ; rewritten where it sits, or a new one added), then the old chain freed. a stop anywhere
+   ; leaves the old file whole or the new one, at worst with clusters leaked
    (fat-write f path s)
     (fat-walk f path @ [dcl nm old]
      (!#nm || tablet? old && peep old 1 () & 24 ? ()
@@ -346,10 +391,12 @@
            cls (chain-take f need)
            (need && atom? cls ? ()                  ; disk full; nothing changed
               (: _ (need ? (chain-wr f cls s))
-                 gs (dir-drop (dir-load f dcl) nm)
-                 ng (mk-group gs nm 32 (need ? <cls 0) #s (fs-ms f))
-                 ok (tablet? ng ? (dir-save f dcl (gs + [ng])))
-                 (ok ? (tablet? old ? (chain-zap f (peep old 2 ())), 1)
+                 c (need ? <cls 0)
+                 ok (tablet? old ?
+                       (dir-put f dcl (peep old 7 ()) (reshort (short-of old) c #s (fs-ms f)))
+                       (mk-group (dir-load f dcl) nm 32 c #s (fs-ms f) @ ng
+                        (tablet? ng ? (dir-add f dcl ng))))
+                 (ok ? (tablet? old && 1 < peep old 2 () ? (chain-zap f (peep old 2 ())), 1)
                   (need ? (chain-zap f <cls),
                    ())))))))
    (fat-mkdir f path)
@@ -362,17 +409,80 @@
                  _ (bcopy b 0 (mk-short ".          " 0 16 c 0 (fs-ms f)),
                     bcopy b 32 (mk-short "..         " 0 16 (dcl = f 6 ? 0 dcl) 0 (fs-ms f)),
                     clu-wr f c (string b))
-                 gs (dir-load f dcl)
-                 ng (mk-group gs nm 16 c 0 (fs-ms f))
-                 ok (tablet? ng ? (dir-save f dcl (gs + [ng])))
+                 ng (mk-group (dir-load f dcl) nm 16 c 0 (fs-ms f))
+                 ok (tablet? ng ? (dir-add f dcl ng))
                  (ok ? 1 (chain-zap f c, ())))))))
    (fat-rm f path)
     (fat-walk f path @ [dcl nm g]
      (!(tablet? g) ? ()
         (: at (peep g 1 ()) cl (peep g 2 ())
+           ; the entry goes first, then its chain: a stop between leaks clusters, never
+           ; leaves an entry over free ones another file could take
            (at & 16 && two? (dir-names (dir-load f cl)) ? ()   ; a dir must be empty
-              (1 < cl ? (chain-zap f cl),
-               (dir-save f dcl (dir-drop (dir-load f dcl) nm) ? 1))))))
+              (dir-del f dcl g ? (1 < cl ? (chain-zap f cl), 1))))))
+   ; rename: the entry moves, its chain and times stay. the new name is made before the old
+   ; goes, so a refusal or a crash between leaves the old name, or both, never neither. a
+   ; file replaces a file and an empty dir an empty dir, the entry there taking the moved
+   ; one's chain in place; a dir never moves under itself
+   (fat-rename f from to)
+    (fat-walk f from @ [sd sn sg]
+     (fat-walk f to @ [dd dn dg]
+      (: at (tablet? sg ? (peep sg 1 ()) 0)
+         dir? (at & 16)
+         cl (tablet? sg ? (peep sg 2 ()) 0)
+         same (sd = dd && name=? sn dn)            ; the one entry, its case changed
+         (? (!(tablet? sg) || !#dn || at & 8 || name=? dn "." || name=? dn "..") ()
+            (dir? && under? f cl dd (f 8)) ()
+            (tablet? dg && !same && in-way? f dir? dg) ()
+            (: over (tablet? dg && !same)
+               made (? over (dir-put f dd (peep dg 7 ()) (onto (short-of dg) (short-of sg)))
+                       (mk-group (dir-load f dd) dn at cl (peep sg 3 ()) (fs-ms f) @ ng
+                        (tablet? ng ?
+                           (dir-add f dd (pin ng 5 (keep-times (peep sg 5 ()) (peep ng 5 ())))))))
+               (made ?
+                  (: _ (dir-del f sd sg)
+                     _ (dir? && sd != dd ? (repoint f cl dd))
+                     _ (over && 1 < peep dg 2 () ? (chain-zap f (peep dg 2 ())))
+                     1)))))))
+   ; the entry at a replaced name keeps its name and takes the rest of the moved one's
+   (onto dsh ssh) (: b (cask 32) _ (bcopy b 0 ssh, bcopy b 0 (snip dsh 0 11), pin b 12 (dsh 12))
+                     (string b))
+   ; what stands at the new name refuses unless it is the same kind, and a dir there is empty
+   (in-way? f dir? dg)
+    (peep dg 1 () & 16 @ d
+     (dir? ? (!d || two? (dir-names (dir-load f (peep dg 2 ())))) d))
+   (dotdot? g) (peep g 4 () = "..         ")
+   ; a dir's parent, by its .. entry (0 there means the root)
+   (dotdot f cl)
+    (filter dotdot? (dir-load f cl) @ l
+     (two? l && 1 < peep <l 2 () ? (peep <l 2 ()) (f 6)))
+   ; is d the dir a or under it, k steps at most
+   (under? f a d k) (? (d = a) 1 (d = f 6 || k <= 0) 0 (under? f a (dotdot f d) (k - 1)))
+   ; a moved dir's .. names its new parent
+   (repoint f cl pd)
+    (filter dotdot? (dir-load f cl) @ l
+     (two? l ? (dir-put f cl (peep <l 7 ()) (reshort (short-of <l) (pd = f 6 ? 0 pd) 0 ()))))
+   ; the short entry's times (bytes 13..19 and 22..25) from old onto new, each its group's
+   ; last 32 bytes
+   (keep-times old new)
+    (: o (#old - 32) n (#new - 32) b (cask #new)
+       _ (bcopy b 0 new, bcopy b (n + 13) (snip old (o + 13) (o + 20)),
+          bcopy b (n + 22) (snip old (o + 22) (o + 26)))
+       (string b))
+   ; --- the volume's clean bit, FAT[1]'s bit 27 as linux keeps it: cleared while a mount is
+   ;     in use, set again when it stops cleanly, so a stop that was not is seen ---
+   (fat-clean? f) (fat@ f 1 & 0x08000000 ? 1 0)
+   (fat-hold f) (fat@ f 1 @ v (fat! f 1 (v - (v & 0x08000000)), 1))
+   (fat-release f) (fat@ f 1 @ v (fat! f 1 (v | 0x08000000), 1))
+   ; the write time, ms since 1970 at dos's 2 s grain | () for the root or an unset date
+   (fat-mtime f path)
+    (fat-walk f path @ [_ _ g]
+     (tablet? g ?
+        (: r (peep g 5 ()) o (#r - 32)
+           tm (rdle r (o + 22) 2) dt (rdle r (o + 24) 2)
+           (dt ? (: z (epoch-days ((dt >> 9) + 1980) ((dt >> 5) & 15) (dt & 31))
+                    s ((tm >> 11) * 3600 + ((tm >> 5) & 63) * 60 + (tm & 31) * 2)
+                    (1000 * (z * 86400 + s)))))))
 
    ; --- a dev's GPT: its partitions, each a dev of its own ---
    (gpt-hx v n) (zpad n (radix v 16))
@@ -419,7 +529,7 @@
 (borrow '(fat cli))
 
 (borrow 'posix)
-(: fatc-usage "usage: fat {ls|stat|cat|get|put|mkdir|rm|mkfs} IMG [PATH..]"
+(: fatc-usage "usage: fat {ls|stat|cat|get|put|mkdir|rm|mv|mkfs} IMG [PATH..]"
    mkfsv-usage "usage: mkfs.vfat [-C] IMG [BLOCKS]"
    (fatc-moan m) (say err ("fat: " + m), put err 10, flush err, 1)
    (fatc-die c m) (udie c ("fat: " + m))
@@ -455,11 +565,14 @@
        f (fat-mount (fatc-dev im dirty))
        (tablet? f || fatc-die 2 (img + ": not a FAT32 filesystem"),
         [im dirty f]))
+   ; an image laid whole beside itself, synced, then renamed over: a stop leaves the old
+   ; image or the new one, never a torn one
+   (fatc-save img s)
+    (: t (img + ".new~")
+       (uwrite t s && !(nom? (fsync t 0)) && !(rename t img) ? 0
+          (unlink t, fatc-moan ("cannot write " + img))))
    ; the write-back, only when something wrote
-   (fatc-sync img im dirty)
-    (peep dirty 0 0 ?
-       (uwrite img (string im) ? 0 (fatc-moan ("cannot write " + img)))
-       0)
+   (fatc-sync img im dirty) (peep dirty 0 0 ? (fatc-save img (string im)) 0)
 
    (fatc-ls img path)
     (: b (fatc-open img)
@@ -493,6 +606,11 @@
     (fatc-open img @ b
        (fat-rm <>>b path ? (fatc-sync img <b <>b)
           (fatc-moan (path + ": cannot remove (no such file, or a directory with things in it)"))))
+   (fatc-mv img from to)
+    (fatc-open img @ b
+       (fat-rename <>>b from to ? (fatc-sync img <b <>b)
+          (fatc-moan (from + ": cannot move to " + to
+                      + " (no such file, no parent, a different kind or a full directory there, or under itself)"))))
    ; mkfs: a SIZE remakes the image at that size (mkfs.vfat -C); else format in place.
    (fatc-mkfs img size)
     (: have (uread img)
@@ -503,7 +621,7 @@
        _ (!(charm? size) && have && (<>have @ s (#s && pour im 0 s 0 #s)))
        dirty {}
        (fat-mkfs (fatc-dev im dirty) ?
-          (uwrite img (string im) ? 0 (fatc-moan ("cannot write " + img)))
+          (fatc-save img (string im))
           (fatc-moan (img + ": too small for FAT32 (it wants about 33 MB; "
                           + "under 65525 clusters the format IS FAT16)"))))
 
@@ -520,6 +638,7 @@
          "put"   (#p || fatc-die 2 "put wants a path", fatc-put img p (arg 3))
          "mkdir" (#p || fatc-die 2 "mkdir wants a path", fatc-mkdir img p)
          "rm"    (#p || fatc-die 2 "rm wants a path", fatc-rm img p)
+         "mv"    (#p && #(arg 3) || fatc-die 2 "mv wants two paths", fatc-mv img p (arg 3))
          "mkfs"  (fatc-mkfs img (#p ? (fatc-size p)))
          w       (say err ("fat: unknown verb " + w + "\n" + fatc-usage + "\n"),
                   2))))
