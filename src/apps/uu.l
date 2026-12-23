@@ -729,7 +729,7 @@
 
    ; uu2src: definitions laid as love source, a global read as (nf name). answers [[name form] ..]
    ; for nms, every global they reach and the k- helpers the forms call; a bridged name's form is
-   ; () for the caller to supply. a mint becomes a plain name no form reads
+   ; () for the caller to supply. a mint becomes a plain name no form reads; nf lays names no binder spells
    KSRC [[kchain 'kchain '(\ a b (. 'chain (. a (. b ()))))]
          [kp1 'kp1 '(\ v (? (== (cap v) 'chain) (cap (cup v)) (. 'np1 (. v ()))))]
          [kp2 'kp2 '(\ v (? (== (cap v) 'chain) (cap (cup (cup v))) (. 'np2 (. v ()))))]
@@ -744,7 +744,10 @@
                   (: _ (pin U2S 0 nf) _ (pin U2S 1 ()) _ (pin U2S 2 lim)
                      f (trap (_ \ u2 src ()) 0 (a \ b \ (pin U2S 0 (), scare a b)))
                      _ (pin U2S 0 (), pin U2S 2 120)
-                   [f (peep U2S 1 ())])
+                     ; the globals it reads, in the form's order, first meeting kept
+                     img (foldl (t \ n \ pin t (nf n) n) {} (peep U2S 1 ()))
+                     (met x acc) (? (two? x) (met >x (met <x acc)) (nom? x) (peep img x () @ () acc n (elem n acc ? acc (n . acc))) acc)
+                   [f (met f ())])
                   (scare 'uu2src-nosrc nm))
       (go todo done out) (? (atom? todo) (rev out)
                             (elem <todo done) (go >todo done out)
