@@ -2953,18 +2953,29 @@
                        (ok ? [f] (pin ch 'g 1, [['wordx (f 1) (f 5) (f 6)] ['raw (snip (f 2) 0 (f 3) + [(f 4)] + snip (f 2) (f 3 + 1) #(f 2))]])))
            (grows _) (foldl (\ _ nm (secs nm @ r (pin secs nm [<r <>r (walk nm)]))) 0 (st 'order))
            (again _) (n > 64 ? (scare 'gas-skip-settle src) (settle (n + 1)))
-           (foldl (\ _ nm (: r (secs nm)
-                             fs (map (f \ (? (skip? f)
-                                              (: v (skv f t t1) v2 (v < 0 ? 0 v)
-                                                 (v2 != f 3 ? (pin ch 'c 1) 0,
-                                                  (v < 0 && f 4 = 'org ? (pin ch 'back (f 1)) 0,
-                                                   ['skipx (f 1) (f 2) v2 (f 4)])))
-                                              (two? f && <f = 'lebx)
-                                              (#(gf-leb (skv f t t1) (f 2)) @ k (k != f 3 ? (pin ch 'c 1) 0, ['lebx (f 1) (f 2) k]))
-                                              f)) <>>r)
-                             (pin secs nm [<r <>r fs])))
+           ; a section's pads are sized in order, each label moved to its place behind the
+           ; pads sized before it, so a chain of pads settles in a pass
+           (foldl (\ _ nm (: r (secs nm) b0 (t nm) b1 (t1 nm)
+                             (at k o) (pin t k (b0 + o), pin t1 k (b1 + o))
+                             (sz f) (? (skip? f)
+                                       (: v (skv f t t1) v2 (v < 0 ? 0 v)
+                                          (v2 != f 3 ? (pin ch 'c 1) 0,
+                                           (v < 0 && f 4 = 'org ? (pin ch 'back (f 1)) 0,
+                                            ['skipx (f 1) (f 2) v2 (f 4)])))
+                                       (two? f && <f = 'lebx)
+                                       (#(gf-leb (skv f t t1) (f 2)) @ k (k != f 3 ? (pin ch 'c 1) 0, ['lebx (f 1) (f 2) k]))
+                                       f)
+                             (go l off acc)
+                              (atom? l ? acc
+                                 (: f (sz <l)
+                                    _ (? (<f = 'label) (at (show <>f) off)
+                                         (<f = 'wordx && 3 < #f) (at (f 3) off)
+                                         (<f = 'jx) (at (f 6) off)
+                                         0)
+                                    (go >l (off + fsz f off) (f . acc))))
+                             (pin secs nm [<r <>r (go (rev <>>r) 0 ())])))
                   0 (st 'order),
-            (? (ch 'c) (again 0)                       ; a chain of pads settles one a pass
+            (? (ch 'c) (again 0)
                (!(st 'far) && (pin st 'far 1, far 0, peep ch 'g 0)) (again 0)
                (grows 0, peep ch 'g 0) (again 0)
                (two? (ch 'back)) (scare 'gas-org-back (ch 'back))
