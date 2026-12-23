@@ -11,8 +11,8 @@
 ; front, as the console's keys do, lush stops, resumes and ends a pipeline of processes, two
 ; trading bytes wake at once, the monotonic clocks count from boot, a sleep and a select wait as
 ; long as asked, a signal ending one early, a shell's questions get unix's answers, a process
-; holds fds up to linux's 1024, a child outliving its parent runs on, and an ELF whose offsets
-; wrap past 2**64 is refused.
+; holds fds up to linux's 1024, a child outliving its parent runs on, a named pipe opens as
+; posix's does, and an ELF whose offsets wrap past 2**64 is refused.
 ; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
@@ -41,15 +41,19 @@
      _ (wrap "wrapph" 32)
      _ (chdir "/tmp")
      _ (setenv "HELLO" "hi")
+     ; lush as a process, a C program found on its PATH -> (ms . (status . wrote))
+     (lush _) (: u0 (clock 0)
+                 h (onto (_ \ proc-main ["sh" "-c" "export PATH=/tmp/c:$PATH; hello three 4"]))
+                 ((clock 0 - u0) . h))
+     ; twice alone, then twice beside the spinner, close together so the box's load holds
+     n0 (lush 0)
+     n1 (lush 0)
      s (spawn ["proc" "/tmp/c/hello" "spin" "/tmp/go"])
      t0 (clock 0)
      _ (rest 30)
      t (clock 0 - t0)
-     ; lush as a process beside it, a C program found on its PATH -> (ms . (status . wrote))
-     (lush _) (: u0 (clock 0)
-                 h (onto (_ \ proc-main ["sh" "-c" "export PATH=/tmp/c:$PATH; hello three 4"]))
-                 ((clock 0 - u0) . h))
      h (lush 0)
+     h2 (lush 0)
      a (onto (_ \ proc-main ["/tmp/c/hello" "one" "7"]))
      b (onto (_ \ spawn ["sh" "-c" "cd c && ./hello two 0; echo st $?"] @ p (wait p)))
      c (onto (_ \ proc-main ["/tmp/c/hello" "peek"]))
@@ -126,7 +130,7 @@
      wt (onto (_ \ proc-main ["/tmp/c/hello" "wait"]))
      ux (onto (_ \ proc-main ["/tmp/c/hello" "unix"]))
      fx (onto (_ \ proc-main ["/tmp/c/hello" "fds"]))
-     h0 (lush 0)
+     ff (onto (_ \ proc-main ["/tmp/c/hello" "fifo"]))
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
               (>a != "hello from C: one 7 in /tmp, HELLO=hi\n") ("by the kernel: wrote " + show >a)
               (<b != 0) ("by its shell: status " + show <b + ", not 0")
@@ -157,6 +161,7 @@
               (<wt != 0 || >wt != "wait: ok 0\n") ("sleeps and selects: status " + show <wt + ", wrote " + show >wt)
               (<ux != 0 || >ux != "unix: ok 0\n") ("what a shell asks: status " + show <ux + ", wrote " + show >ux)
               (<fx != 0 || >fx != "fds: ok 0\n") ("a thousand fds: status " + show <fx + ", wrote " + show >fx)
+              (<ff != 0 || >ff != "fifo: ok 0\n") ("a named pipe: status " + show <ff + ", wrote " + show >ff)
               (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
               (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
@@ -166,8 +171,10 @@
               (g != 5) ("the spinner: status " + show g + ", not 5")
               (<>h != 4) ("lush as a process: status " + show <>h + ", not 4")
               (>>h != "hello from C: three 4 in /tmp, HELLO=hi\n") ("lush as a process: wrote " + show >>h)
-              ; beside the spinner it has half the machine, give or take the kernel's own turns
-              (<h > 3 * <h0 + 1000) ("lush beside the spinner took " + show <h + " ms, alone " + show <h0)
+              ; beside the spinner it shares the machine with it and the tasks, about 4x alone;
+              ; the best of each pair, and a few ticks for a coarse clock
+              (min <h <h2 > 6 * min <n0 <n1 + 250)
+               ("lush beside the spinner took " + show [<h <h2] + " ms, alone " + show [<n0 <n1])
               ())
      _ (chdir was)
      _ (test (!(string? fails)))

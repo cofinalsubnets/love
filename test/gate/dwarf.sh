@@ -210,6 +210,42 @@ for t in x64 a64 rv64; do
   fi
 done
 
+# an enum is its own type, as gcc's: a tagged one by name with its base and enumerators, as a
+# struct member, a param, a global, a local, and inlined; a name its function declares twice, as
+# an enum and an unsigned, takes the type it lays as
+cat > "$d/en.c" <<'EOF'
+enum color { RED, GREEN = 5, BLUE };
+enum sign { NEG = -2, POS = 3 };
+struct cell { enum color c; int n; };
+enum color g = BLUE;
+struct cell gc = { GREEN, 1 };
+void use(void *p) { (void)p; }
+int pick(enum sign s, int k) {
+  enum color here = RED;
+  if (k) { enum color twice = GREEN; use(&twice); here = twice; }
+  else { unsigned twice = 2; use(&twice); here = (enum color)twice; }
+  { enum color once = BLUE; use(&once); here += once; }
+  return (int)here + (int)s;
+}
+int main(void) { return pick(POS, 1) + g + gc.c - 31; }
+EOF
+# the types the dies named NAME carry
+ety() { awk -v n="(\"$2\")" 'f && /DW_AT_type/ { sub(/^[^"]*"/, ""); sub(/".*/, ""); print; f = 0 } /DW_AT_name/ { f = index($0, n) > 0 }' "$1" | sort -u | tr '\n' ' '; }
+for t in x64 a64 rv64; do
+  mc -t $t -os linux -g "$d/en.c" -o "$d/en.$t"
+  if [ -n "$dd" ]; then
+    "$dd" --verify "$d/en.$t" > "$d/ve.$t" 2>&1 || { cat "$d/ve.$t"; fail "$t enums --verify"; }
+    "$dd" --debug-info "$d/en.$t" > "$d/e.$t"
+    n=`grep -c DW_TAG_enumeration_type "$d/e.$t"`
+    [ "$n" = 2 ] || fail "$t has $n enum types, not 2"
+    grep -A1 '"BLUE"' "$d/e.$t" | grep -q 'const_value.*(6)' || fail "$t: BLUE is not 6"
+    grep -A1 '"NEG"' "$d/e.$t" | grep -q 'const_value.*(-2)' || fail "$t: NEG is not -2"
+    for w in "color:unsigned int " "sign:int " "g:color " "c:color " "s:sign " "here:color " "once:color " "twice:unsigned int "; do
+      [ "`ety "$d/e.$t" "${w%%:*}"`" = "${w#*:}" ] || fail "$t: ${w%%:*} typed `ety "$d/e.$t" "${w%%:*}"`, not ${w#*:}"
+    done
+  fi
+done
+
 # locals and params in memory and registers, each block its own scope: a shadowed name, a static, a vla, a
 # struct by value, a copy the optimizer takes in, a param at the entry, under callee-saved registers
 cat > "$d/l.c" <<'EOF'

@@ -39,7 +39,7 @@
      ; a frame that calls out lays a resume address
      ; ..and its short and long branches, counted
      [by (fr 'ar) ex (any (f \ <f = 'la) fs)
-      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv) (fr 'havz)])
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv) (fr 'havz) (fr 'slots)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
@@ -321,6 +321,13 @@
        _ (test (map (cn m2 9) '(4 5 6) = '(6 5 4)))
        _ (pin pb 'stop 1)
        _ (rest 0)
+       ; homes never live at once share a slot, past the frame's three: a chain of calls keeps one,
+       ; a value live across the next call keeps its own
+       (slots src) ((lay (vcore src)) 9)
+       _ (getenv "G2SH0" ? 0
+            (: _ (test (slots '(\ f n (: x (f n) y (f x) z (f y) z)) = 4))
+               _ (test (slots '(\ f n (? (= n 0) 0 (: r (f f (- n 1)) (+ r 0)))) = 5))
+               (test (slots '(\ f n (: x (f n) y (f x) (f x y))) = 6))))
        ; the pool is a thread of its constants: thirteen of every kind, each read at its own index
        cs ["s0" 'n1 0.5 "s3" (mint 0) (x \ x) 'n6 "" (100 2) @(1 2 3) {'a 1} (0 ~ 1) "s12"]
        ps (foldr (c \ y \ ['. ['quote c] y]) 'x cs)

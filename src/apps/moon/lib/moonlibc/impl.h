@@ -251,6 +251,7 @@ struct _IO_FILE {
 #define NR_umount2         39
 #define NR_mount           40
 #define NR_reboot         142
+#define NR_finit_module   273
 #define NR_swapon         224
 #define NR_swapoff        225
 #define NR_ftruncate       46
@@ -459,6 +460,7 @@ struct _IO_FILE {
 #define NR_sync            4036
 #define NR_mount           4021
 #define NR_reboot          4088
+#define NR_finit_module    4348
 #define NR_swapon          4087
 #define NR_swapoff        4115
 #define NR_umount2         4052
@@ -598,6 +600,7 @@ struct _IO_FILE {
 #define NR_sync            36
 #define NR_mount           21
 #define NR_reboot          88
+#define NR_finit_module    379
 #define NR_swapon          87
 #define NR_swapoff        115
 #define NR_umount2         52
@@ -734,6 +737,7 @@ struct _IO_FILE {
 #define NR_sync            36
 #define NR_mount           21
 #define NR_reboot          88
+#define NR_finit_module    350
 #define NR_swapon          87
 #define NR_swapoff        115
 #define NR_umount2         52
@@ -868,6 +872,7 @@ struct _IO_FILE {
 #define NR_sync           162
 #define NR_mount          165
 #define NR_reboot         169
+#define NR_finit_module   313
 #define NR_swapon         167
 #define NR_swapoff        168
 #define NR_umount2        166

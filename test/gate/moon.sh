@@ -353,6 +353,12 @@ rl=$?
 [ $rl -eq 124 ] && fail "a local's [0 ... 8191] initializer took past a minute to compile"
 [ $rl -eq 0 ] || { cat "$ho/.lin.log" >&2; fail "a local's [0 ... 8191] initializer did not compile (exit $rl)"; }
 "$ho/.lin"; [ $? -eq 7 ] || fail "a local's [0 ... 8191] initializer laid the wrong values"
+# a tower of casts folds and lowers each level once: 24 deep at once, not 4x a level
+timeout 60 env LOVE_NO_IMAGE= "$m" mooncc -rt "$rtd" -o "$ho/.ctw" test/cc/474-casttower.c > "$ho/.ctw.log" 2>&1
+rc=$?
+[ $rc -eq 124 ] && fail "test/cc/474-casttower.c's towers of casts took past a minute to compile"
+[ $rc -eq 0 ] || { cat "$ho/.ctw.log" >&2; fail "test/cc/474-casttower.c did not compile (exit $rc)"; }
+"$ho/.ctw"; [ $? -eq 6 ] || fail "test/cc/474-casttower.c's towers answered otherwise"
 # a 280,000-byte struct copy is a loop, not a load and a store a word
 printf 'struct big { int v[70000]; };\nstruct big z;\nstatic int __attribute__((noinline)) get(struct big *b, int i) { return b->v[i]; }\nint main(void) { z.v[69999] = 3; z.v[0] = 4; struct big b = z; return get(&b, 69999) + get(&b, 0); }\n' > "$ho/.bcp.c"
 moonrun -o "$ho/.bcp" "$ho/.bcp.c" || fail "a 280,000-byte struct copy did not compile"
@@ -1013,6 +1019,13 @@ printf 'int f(char *p) { return __atomic_fetch_add(p, 1, 5); }\n' > "$ho/.attr.c
 moonrun -t rv64 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "rv64: no __atomic_fetch_add of a 1-byte object" || fail "a byte atomic add was laid on rv64"
 printf 'int f(int *p) { return __sync_fetch_and_add(p, 1); }\n' > "$ho/.attr.c"
 moonrun -t t16 -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "t16: no __sync_fetch_and_add of a 4-byte object" || fail "an atomic add was laid on t16"
+# a later declarator's parameters are read as the first's: an unknown type or a bare name list refuses
+printf 'int a(int), b(int, sigset_t const *);\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "unknown type name 'sigset_t'" || fail "a later declarator took an unknown type"
+printf 'struct s { int a, m(foo_t); };\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "parameter names without types in a declaration of 'm'" || fail "a member took a bare name list"
+printf 'int a, b(1 2);\n' > "$ho/.attr.c"
+moonrun -c -o /dev/null "$ho/.attr.c" > /dev/null 2>&1 && fail "a later declarator took a parameter list it cannot read"
 # a mode it cannot lay, or cannot place, refuses
 printf 'typedef float tf __attribute__((mode(TF)));\n' > "$ho/.attr.c"
 moonrun -c -o /dev/null "$ho/.attr.c" 2>&1 | grep -q "mode(TF))) is not carried out" || fail "mode(TF) was taken"

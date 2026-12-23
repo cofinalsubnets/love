@@ -580,6 +580,7 @@ static long k_ucall(struct k_uctx *c, long n, uint64_t const *x) {
     k_uyield(c, 1);
     if (k_usigdue(c)) {
       if (n == NR_ppoll) r = -EINTR;
+      k_proc_fifo_drop(c->pid);
       break; } }
   if (k_proc_held(c->pid)) k_uyield(c, 1);                 // stopped by its own call
   if (k_proc_call(c->pid, NR_getpid, 0, 0, 0, 0, 0, 0) < 0 || (n == NR_execve && !r)) k_uend(c);

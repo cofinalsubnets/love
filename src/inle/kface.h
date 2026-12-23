@@ -35,10 +35,12 @@ bool k_scan_armed(void);
 extern bool k_no_image;           // the boot line's image=none
 
 // the ramfs path faces, each 0 or a negative errno; readlink answers a count
-struct k_st { uintptr_t size, ms, mode; };
+struct k_st { uintptr_t size, ms, mode, ino, dev, ams; };   // ams: the last read's time
+#define k_omit UINTPTR_MAX                     // a time utime leaves as it is
 int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool follow),
     k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode),
+    k_fs_mkfifo(char const *p, uintptr_t pn, uintptr_t mode),
     k_fs_rmdir(char const *p, uintptr_t pn),
     k_fs_unlink(char const *p, uintptr_t pn),
     k_fs_rename(char const *o, uintptr_t on, char const *n, uintptr_t nn),
@@ -46,7 +48,7 @@ int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_chdir(char const *p, uintptr_t pn),
     k_fs_getcwd(char *b, uintptr_t n),
     k_fs_chmod(char const *p, uintptr_t pn, uintptr_t mode),
-    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms),
+    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ams, uintptr_t ms),   // k_omit keeps one
     k_fs_statfs(char const *p, uintptr_t pn);       // 0 on the ramfs, whose room is the heap's
 intptr_t k_fs_readlink(char const *p, uintptr_t pn, char *b, uintptr_t n);
 void k_fs_cwd_swap(char *cwd, uintptr_t *n);
@@ -56,6 +58,7 @@ long k_fd_pipe(int fds[2]),
      k_fd_dup(int src, int at),
      k_fd_dup3(int src, int dst),
      k_fd_stat(int fd, struct k_st *st),
+     k_fd_name(int fd, char *b, uintptr_t n),     // what /dev/fd/N links to
      k_fd_dents(int fd, void *buf, long cap),
      k_fs_opendir(char const *p, uintptr_t pn),
      k_fd_chdir(int fd),
@@ -78,6 +81,8 @@ struct wait_fd;
 bool k_row_ready(int fd, int events);
 void k_row_close(int fd);
 bool k_fs_rdonly(int fd);                   // a ramfs file opened for reading
+int k_fd_fifo(int fd, uint32_t *gen);       // kfs.c's fifo rows: sides, the other's opens
+bool k_fd_fifo_met(int fd, uint32_t gen);
 long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
      k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 // a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
@@ -94,6 +99,7 @@ uint64_t *k_fd_sigmask(int fd);        // NULL: not a signalfd
 // by a stop
 void k_proc_signal(long who, int sig);
 bool k_proc_held(long pid);
+void k_proc_fifo_drop(long pid);           // a signal broke off its call: a waiting fifo end goes
 
 void k_reset(void);
 // the paper (kwords.c), as screen.c asks it through sys.c, clear of horn's numbers
