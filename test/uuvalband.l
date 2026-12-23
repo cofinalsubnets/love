@@ -590,18 +590,21 @@
  (defn msint (pi m msr int) (lam m (pr1 (pr1 m))))
  (defn mmulz (pi a msr b msr msr)
    (lam a b (rmsr (zrea (zmul (msint a) (msint b))))))
- (defn vcount (pi v val nat) (lam v (zabs (msint (vnet v)))))  ; |count| -- love repeats by it
+ (defn vcount (pi v val nat) (lam v (zabs (msint (vnet v)))))  ; the count, read where it is not under 0
+ (defn zunder0 (pi z int bool) (lam z (coprod_rect (lam w bool) (lam n false) (lam n true) z)))
  (vof 0 '(ii1 6) = vof 0 '(zmul (ii1 2) (ii1 3)))
  (vof 0 '(ii2 5) = vof 0 '(zmul (ii2 1) (ii1 3))) ; -2 * 3 = -6
  (vof 0 '(ii1 6) = vof 0 '(zmul (ii2 1) (ii2 2))) ; -2 * -3 = 6
  (vof 0 '(ii1 0) = vof 0 '(zmul (ii1 0) (ii2 2)))
  (vof 0 '2 = vof 0 '(vcount (zval (ii2 1)))))   ; |-2| = 2
 
-; --- a number repeats a chain |count| times; two chains take the cartesian, each pair a
+; --- a number repeats a chain count times, one under 0 no count and so (); two chains take the cartesian, each pair a
 ; --- 2-list: why the carrier nests ---
 (test
  (defn vrep (pi n nat c val val)
    (lam n c (nat_rect (lam q val) vnilv (lam k r (vapp c r)) n)))
+ (defn vrepz (pi m val c val val)
+   (lam m c (bool_rect (lam x val) vnilv (vrep (vcount m) c) (zunder0 (msint (vnet m))))))
  (defn vrowd (pi d nat t (vtre d) x val val)
    (lam d (nat_rect (lam q (pi t (vtre q) x val val))
              (lam t x vnilv)
@@ -631,10 +634,10 @@
                        (bool_rect (lam z val)
                           (bool_rect (lam q val)
                              (vnum (mmulz (vnet u) (vnet w))) ; num * num
-                             (vrep (vcount w) u)              ; seq * num repeats
+                             (vrepz w u)                      ; seq * num repeats
                              (nateqb (vband u) bNum))
                           (bool_rect (lam q val)
-                             (vrep (vcount u) w)              ; num * seq repeats
+                             (vrepz u w)                      ; num * seq repeats
                              (vcart u w)                      ; seq * seq: the cartesian
                              (nateqb (vband u) bNum))
                           (nateqb (vband w) bNum))
@@ -652,12 +655,12 @@
    (lam a b (idpath (vnum (mmulz a b)))))
  (defq uv-vmul-rep-l
    (pi m msr a val b val
-      (paths val (vmul (vnum m) (vlink a b)) (vrep (vcount (vnum m)) (vlink a b))))
-   (lam m a b (idpath (vrep (vcount (vnum m)) (vlink a b)))))
+      (paths val (vmul (vnum m) (vlink a b)) (vrepz (vnum m) (vlink a b))))
+   (lam m a b (idpath (vrepz (vnum m) (vlink a b)))))
  (defq uv-vmul-rep-r
    (pi m msr a val b val
-      (paths val (vmul (vlink a b) (vnum m)) (vrep (vcount (vnum m)) (vlink a b))))
-   (lam m a b (idpath (vrep (vcount (vnum m)) (vlink a b)))))
+      (paths val (vmul (vlink a b) (vnum m)) (vrepz (vnum m) (vlink a b))))
+   (lam m a b (idpath (vrepz (vnum m) (vlink a b)))))
  (defq uv-vmul-cart
    (pi a val b val c val d val
       (paths val (vmul (vlink a b) (vlink c d)) (vcart (vlink a b) (vlink c d))))
@@ -676,9 +679,8 @@
  ; 2 * '(1) = '(1 1)
  (vof 0 'true = vof 0 '(veq (vmul (nval 2) (vlink (nval 1) vnilv))
                             (vlink (nval 1) (vlink (nval 1) vnilv))))
- ; ..and -2 repeats twice, as love does
- (vof 0 'true = vof 0 '(veq (vmul (zval (ii2 1)) (vlink (nval 1) vnilv))
-                            (vlink (nval 1) (vlink (nval 1) vnilv))))
+ ; ..and -2 is no count: (), as love answers
+ (vof 0 'true = vof 0 '(veq (vmul (zval (ii2 1)) (vlink (nval 1) vnilv)) vnilv))
  ; '(1) * '(2 3) = ((1 2) (1 3))
  (vof 0 'true =
     vof 0 '(veq (vmul (vlink (nval 1) vnilv) (vlink (nval 2) (vlink (nval 3) vnilv)))

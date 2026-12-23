@@ -232,6 +232,19 @@
              (: in (uni (les live (p 1)) <p)
                 (h == 'ap || h == 'apn ? (pin t (f 1) in, go >l >ps in (uni acc in)) (go >l >ps in acc))))))
      (rev (go (rev us) (rev ps) () ())))
+   ; which homes may not share a slot: one written while the other is live, by the same walk from the end
+   (clash us ps hs) (: labs {} ht (foldl (m \ v \ pin m v 1) {} hs) x {}
+     (hon l) (filter (v \ peep ht v 0) l)
+     (mark d live) (each (hon live) (w \ (w == d ? 0 (pin x d (uni (peep x d ()) [w]), pin x w (uni (peep x w ()) [d])))))
+     (go l ps live) (? (atom? l) x
+       (: f <l h <f p <ps
+          (? (h == 'label) (pin labs (f 1) live, go >l >ps live)
+             (h == 'jmp) (go >l >ps (labs (f 1)))
+             (h == 'br) (go >l >ps (uni live (labs (f 2))))
+             (h == 'tap || h == 'tapn || h == 'ret) (go >l >ps <p)
+             (: _ (each (hon (p 1)) (d \ mark d (uni live (p 1))))
+                (go >l >ps (uni (les live (p 1)) <p))))))
+     (go (rev us) (rev ps) ()))
    ; which homes are surely written on every way to each call, by the vreg it answers in: a walk from
    ; the start, a label met by what every branch to it holds. a call leaves every home hs
    ; written, and 'fr, the frame's own words. 'all stands where no way leads
@@ -295,6 +308,11 @@
      ; ..in the order they are first written, so those unwritten at a call are mostly the last few
      fd (foldl (m \ z \ (foldl (m \ v \ (peep m v () = () ? (pin m v <z) m)) m <>>z)) {} (zip ^#us rds))
      hs (map (z \ z 1) (sort (map (v \ [(peep fd v 0) v]) (filter (v \ pm v = () && km v = () && im v = ()) (homes us rds lv)))))
+     ; a home's slot: the lowest no home it clashes with holds. G2SH0: each keeps a slot of its own
+     col (getenv "G2SH0" ? (foldl (m \ z \ pin m >z <z) {} (zip ^#hs hs))
+           (: cl (clash us rds hs)
+              (foldl (m \ v \ (: bad (map (w \ peep m w -1) (peep cl v ())) (low i) (elem i bad ? (low (i + 1)) i) (pin m v (low 0)))) {} hs)))
+     nh (foldl (n \ v \ max n (1 + peep col v 0)) 0 hs)
      ; a leaf makes no call but a tail call: no record, no cell or pool slot, no safepoint, ip kept
      ; a tail call as wide as a captureless frame may be to this very closure: its site tests for
      ; that, and jumps back to the body where it is
@@ -324,12 +342,12 @@
      ; tail call with more than three overwritten reads stages them under those
      wide (foldl (m \ f \ (f @ ['tapn _ xs] (max m (#xs + 1 - a)) _ m)) 0 us)
      stage (foldl (m \ f \ (#(haz f) @ k (k > 3 ? (max m k) m))) 0 us)
-     F (base + #hs + stage + wide)
+     F (base + nh + stage + wide)
      G Gr H Hr S Sr I (mk 0)
      vm {} lm {} ln {'n 0}
      (lab L) (lm L @ () (: n (name "f\(ln 'n)") (pin ln 'n (ln 'n + 1), pin lm L n, n)) n n)
      (new _) (lab (mint 0))
-     hm (foldl (m \ z \ pin m >z (W * (base + <z))) {} (zip ^#hs hs))
+     hm (foldl (m \ v \ pin m v (W * (base + peep col v 0))) {} hs)
      (home v) (peep hm v ())
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
      (walk p) (: t (mk 0) [t [(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)]) ['ld t t (W * p)]]])
@@ -467,7 +485,7 @@
          as (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys))
          hf (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
          _ (fresh 0)
-         ds (late ? (map (v \ base + idx v hs 0) (filter (v \ !(wrote d v)) hs) + (wrote d 'fr ? () (map (+ (base + #hs)) ^(stage + wide)))) ())
+         ds (late ? (map (+ base) (filter (i \ !(any (v \ peep col v 0 = i && wrote d v) hs)) ^nh) + (wrote d 'fr ? () (map (+ (base + nh)) ^(stage + wide)))) ())
          (as + hf + call (n + 100 * dirk h n) d ds))
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
@@ -481,7 +499,7 @@
          kn (dirt h n)
          dr (? (kn && #th < 4) (dirway h tw th n 1) (unkt && n = 1 && #th < 3) (dirway h tw th n 0) ())
          _ (dr = () ? 0 (fresh 0))
-         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
+         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + nh + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
          (sf + dr + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws

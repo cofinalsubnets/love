@@ -577,6 +577,30 @@
 (: e (trap (_ \ gpio-wire "/dev/null" 5 6 7) 0 (a \ b \ [a b]))
    (test (<e = 'gpio-lines) (e 1 != ())))
 
+; a chip by its label: each chip's info is asked, the one answering it is the wire's, whatever
+; its number. a label no chip answers, or two do, scares with what they answered
+(: t (f4chip 2) g (swdt-gpio <t)
+   lab {"/dev/gpiochip0" "ftdi-cbus" "/dev/gpiochip1" "AMDI0030:00" "/dev/gpiochip2" "INT3453:01"}
+   st {'last ()}
+   (zs n) (string (map (_ \ 0) ^n))
+   (info l) (zs 32 + l + zs (32 - #l) + wrle 64 4)
+   (io ps) {'chips (_ \ ps)
+            'open (p \ (pin st 'last p, g 'open p))
+            'ioctl (\ fd rq s (rq = 0x8044B401 ? (info (lab (st 'last))) (g 'ioctl fd rq s)))
+            'close (fd \ g 'close fd)}
+   all ["/dev/gpiochip0" "/dev/gpiochip1" "/dev/gpiochip2"]
+   w (gpio-wire-on (io all) "INT3453:01" 5 6 7)
+   ids (swd-attach w)
+   _ (w 'close ())
+   os (filter (c \ two? c && <c = 'open) (g 'calls ()))
+   p (gpio-chip (io all) "/dev/gpiochip7")
+   m (trap (_ \ gpio-chip (io all) "INT3453:02") 0 (a \ b \ [a b]))
+   d (trap (_ \ gpio-chip (io ["/dev/gpiochip2" "/dev/gpiochip2"]) "INT3453:01") 0 (a \ b \ [a b]))
+   (test (ids = [f4dp f4ap]) (os = (map (p \ ['open p]) (all + ["/dev/gpiochip2"])))
+         (p = "/dev/gpiochip7")
+         (m = ['gpio-label ["INT3453:02" ["ftdi-cbus" "AMDI0030:00" "INT3453:01"]]])
+         (d = ['gpio-label ["INT3453:01" ["INT3453:01" "INT3453:01"]]])))
+
 ; what electra's first run did, debug turned on and the halt asked in one write under reset:
 ; undefined, the catch lost, the core let go runs, and the halt is never seen
 (: t (f4core 0) w <t c (t 1)

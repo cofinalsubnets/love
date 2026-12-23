@@ -413,7 +413,8 @@
  (defq sp-unit-lt-zero (pi z int (sOlt (sOsym z) (sOnum zzero))) (lam z (ii1 (idpath true)))))
 
 
-; --- * by an int repeats |count| times, a hom from multiplicative int
+; --- * by an int repeats count times, one under 0 no count and so the empty (); a hom from
+; multiplicative nat, since two counts under 0 make one above
 (test
  (elq zabsneg (pi m nat (paths nat (zabs (znegof m)) m)) (lam m (ind m rfl (lam k ih rfl))))
  (elq zabsmul (pi a int b int (paths nat (zabs (zmul a b)) (mul (zabs a) (zabs b))))
@@ -430,14 +431,13 @@
      (lam p (coprod_rect (lam v (paths int (zmul (ii2 p) v) (zmul v (ii2 p))))
        (lam q (cong (lam w (znegof w)) (natmultcomm (succ p) q))) (lam q (cong (lam w (ii1 w)) (natmultcomm (succ p) (succ q)))) b))
      a)))
- (defn smul (pi A UU c int s (list A) (list A)) (lam A c s (srep A (zabs c) s)))
+ (defn smul (pi A UU c int s (list A) (list A)) (lam A c s (srep A (zsat c) s)))
  (defq sp-star-ab-3 (paths (list nat) (smul nat (ii1 3) (lcons nat 97 (lcons nat 98 (lnil nat))))
        (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat))))))))
    (idpath (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat)))))))))
- ; "ab"*-3 is |-3| copies
- (defq sp-star-neg (paths (list nat) (smul nat (ii2 2) (lcons nat 97 (lcons nat 98 (lnil nat))))
-       (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat))))))))
-   (idpath (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lcons nat 97 (lcons nat 98 (lnil nat)))))))))
+ ; '(1 2) * -3 is no copies
+ (defq sp-star-neg (paths (list nat) (smul nat (ii2 2) (lcons nat 1 (lcons nat 2 (lnil nat)))) (lnil nat))
+   (idpath (lnil nat)))
  (defq sp-star-list-2 (paths (list int) (smul int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int))))
        (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int))))))
    (idpath (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 1) (lcons int (ii1 2) (lnil int)))))))
@@ -446,8 +446,9 @@
    (idpath (lcons int (ii1 1) (lcons int (ii1 2) (lcons int (ii1 3) (lcons int (ii1 4) (lnil int)))))))
  (defq sp-star-zero (pi A UU s (list A) (paths (list A) (smul A zzero s) (lnil A))) (lam A s (idpath (lnil A))))
  (elq sp-smul-one (pi A UU s (list A) (paths (list A) (smul A (ii1 1) s) s)) (lam A s (lcatnil A s)))
- (elq sp-smul-hom (pi A UU a int b int s (list A) (paths (list A) (smul A (zmul a b) s) (smul A a (smul A b s))))
-   (lam A a b s (trans (cong (lam w (srep A w s)) (zabsmul a b)) (sp-srep-mult A (zabs a) (zabs b) s)))))
+ (elq sp-smul-hom (pi A UU a nat b nat s (list A)
+       (paths (list A) (smul A (zmul (ii1 a) (ii1 b)) s) (smul A (ii1 a) (smul A (ii1 b) s))))
+   (lam A a b s (sp-srep-mult A a b s))))
 
 ; --- () is +'s identity and *'s zero. mixed bands degenerate under +, which buys associativity
 ; over the whole carrier; sequence * sequence is the cartesian, pairing by pr
@@ -517,17 +518,17 @@
    (lam A pr n x (idpath (GUnit A))))
  (elq sp-gnom-times-r (pi A UU pr (pi x A y A A) n nat x (gval A) (paths (gval A) (gtimes A pr x (GNom A n)) (GUnit A)))
    (lam A pr n x (ind x (lam z rfl) (lam xs rfl) (lam j rfl))))
- ; * associates wherever the cartesian is not engaged
- (elq sp-gtimes-assoc-seq3 (pi A UU pr (pi x A y A A) a int b int s (list A)
-       (paths (gval A) (gtimes A pr (gtimes A pr (GSeq A s) (GNum A a)) (GNum A b)) (gtimes A pr (GSeq A s) (gtimes A pr (GNum A a) (GNum A b)))))
+ ; * associates wherever the cartesian is not engaged, a sequence by natural counts
+ (elq sp-gtimes-assoc-seq3 (pi A UU pr (pi x A y A A) a nat b nat s (list A)
+       (paths (gval A) (gtimes A pr (gtimes A pr (GSeq A s) (GNum A (ii1 a))) (GNum A (ii1 b))) (gtimes A pr (GSeq A s) (gtimes A pr (GNum A (ii1 a)) (GNum A (ii1 b))))))
    (lam A pr a b s (cong (lam w (GSeq A w))
-     (trans (sym (sp-smul-hom A b a s)) (cong (lam w (smul A w s)) (zmulcomm b a))))))
- (elq sp-gtimes-assoc-seq2 (pi A UU pr (pi x A y A A) a int b int s (list A)
-       (paths (gval A) (gtimes A pr (gtimes A pr (GNum A a) (GSeq A s)) (GNum A b)) (gtimes A pr (GNum A a) (gtimes A pr (GSeq A s) (GNum A b)))))
+     (trans (sym (sp-smul-hom A b a s)) (cong (lam w (smul A w s)) (zmulcomm (ii1 b) (ii1 a)))))))
+ (elq sp-gtimes-assoc-seq2 (pi A UU pr (pi x A y A A) a nat b nat s (list A)
+       (paths (gval A) (gtimes A pr (gtimes A pr (GNum A (ii1 a)) (GSeq A s)) (GNum A (ii1 b))) (gtimes A pr (GNum A (ii1 a)) (gtimes A pr (GSeq A s) (GNum A (ii1 b))))))
    (lam A pr a b s (cong (lam w (GSeq A w))
-     (trans (sym (sp-smul-hom A b a s)) (trans (cong (lam w (smul A w s)) (zmulcomm b a)) (sp-smul-hom A a b s))))))
- (elq sp-gtimes-assoc-seq1 (pi A UU pr (pi x A y A A) a int b int s (list A)
-       (paths (gval A) (gtimes A pr (gtimes A pr (GNum A a) (GNum A b)) (GSeq A s)) (gtimes A pr (GNum A a) (gtimes A pr (GNum A b) (GSeq A s)))))
+     (trans (sym (sp-smul-hom A b a s)) (trans (cong (lam w (smul A w s)) (zmulcomm (ii1 b) (ii1 a))) (sp-smul-hom A a b s))))))
+ (elq sp-gtimes-assoc-seq1 (pi A UU pr (pi x A y A A) a nat b nat s (list A)
+       (paths (gval A) (gtimes A pr (gtimes A pr (GNum A (ii1 a)) (GNum A (ii1 b))) (GSeq A s)) (gtimes A pr (GNum A (ii1 a)) (gtimes A pr (GNum A (ii1 b)) (GSeq A s)))))
    (lam A pr a b s (cong (lam w (GSeq A w)) (sp-smul-hom A a b s))))
  (elq sp-gtimes-assoc-num (pi A UU pr (pi x A y A A) a int b int c int
        (paths (gval A) (gtimes A pr (gtimes A pr (GNum A a) (GNum A b)) (GNum A c)) (gtimes A pr (GNum A a) (gtimes A pr (GNum A b) (GNum A c)))))
@@ -539,7 +540,8 @@
    (idpath (GSeq nat (lcons nat 120 (lnil nat))))))
 
 
-; --- numeral-apply composes a saturated count, floor 0 and no ceiling, unlike *'s |count|
+; --- $ saturates, floor 0 and no ceiling; numeral-apply composes a natural count, and a head
+; under 0 composes nothing
 (test
  (defn scount (pi c int nat) (lam c (zsat c)))
  (elq sp-count-saturates (pi c int h (paths bool (zltb zzero c) false) (paths nat (scount c) 0))
@@ -548,12 +550,10 @@
  (elq sp-count-keeps (pi c int h (paths bool (zltb c zzero) false) (paths int (nint (scount c)) c))
    (lam c (coprod_rect (lam u (pi h (paths bool (zltb u zzero) false) (paths int (nint (zsat u)) u)))
      (lam p h (idpath (ii1 p))) (lam n h (fromempty (paths int (ii1 0) (ii2 n)) (nopathstruetofalse h))) c)))
- (defn numap (pi A UU c int f (pi x A A) x A A) (lam A c f x (sappf A (scount c) f x)))
- ; a non-positive count composes 0 times, the identity
- (elq sp-numap-floor (pi A UU c int f (pi x A A) x A h (paths bool (zltb zzero c) false) (paths A (numap A c f x) x))
-   (lam A c f x h (cong (lam k (sappf A k f x)) (sp-count-saturates c h))))
- ; a nonnegative count agrees with the bare (n f) lane
- (defq sp-numap-pos (pi A UU n nat f (pi x A A) x A (paths A (numap A (nint n) f x) (sappf A n f x)))
+ (defn numap (pi A UU n nat f (pi x A A) x A A) (lam A n f x (sappf A n f x)))
+ ; 0 composes nothing, the identity, and each count more is one more f
+ (defq sp-numap-zero (pi A UU f (pi x A A) x A (paths A (numap A 0 f x) x)) (lam A f x (idpath x)))
+ (defq sp-numap-pos (pi A UU n nat f (pi x A A) x A (paths A (numap A n f x) (sappf A n f x)))
    (lam A n f x (idpath (sappf A n f x)))))
 
 ; --- + is the measure homomorphism on sums, and * scales it by the count
