@@ -230,8 +230,15 @@ static struct k_pty *k_pty_of(int fd) {
   struct k_source *s = k_source(fd);
   return s ? s->state : NULL; }
 
+// the ptys /dev/ptmx made, by their number under /dev/pts
+static struct k_pty *k_ptyn[64];
+
+// is the slave side there for the master: open, or never opened yet
+static bool pty_slive(struct k_pty const *t) { return t->srefs || !t->sopen; }
+
 static void pty_free(struct k_pty *t) {
   if (t->mrefs || t->srefs || t->grefs) return;
+  if (t->n >= 0) k_ptyn[t->n] = NULL;
   k_drop(t->in.buf), k_drop(t->out.buf), k_drop(t->ed.buf), k_drop(t->sig.buf);
   k_drop(t); }
 
@@ -289,17 +296,17 @@ static void pty_key(struct k_pty *t, unsigned char c) {
 
 static intptr_t pty_mreadn(int fd, unsigned char *dst, uintptr_t n) {
   struct k_pty *t = k_pty_of(fd);
-  return t ? q_read(&t->out, t->srefs, dst, n) : -1; }
+  return t ? q_read(&t->out, pty_slive(t), dst, n) : -1; }
 
 static intptr_t pty_mwriten(int fd, unsigned char const *src, uintptr_t n) {
   struct k_pty *t = k_pty_of(fd);
-  if (!t || !t->srefs) return -1;
+  if (!t || !pty_slive(t)) return -1;
   for (uintptr_t i = 0; i < n; i++) pty_key(t, src[i]);
   return (intptr_t) n; }
 
 static bool pty_mready(int fd) {
   struct k_pty *t = k_pty_of(fd);
-  return t && q_ready(&t->out, t->srefs); }
+  return t && q_ready(&t->out, pty_slive(t)); }
 
 static intptr_t pty_sreadn(int fd, unsigned char *dst, uintptr_t n) {
   struct k_pty *t = k_pty_of(fd);
@@ -356,15 +363,23 @@ struct k_pty *k_pty_row(intptr_t fd) {
   struct k_source const *s = fd < 0 ? NULL : k_source((int) fd);
   return s && (s->readn == pty_mreadn || s->readn == pty_sreadn) ? s->state : NULL; }
 
+// a master's or a slave's row over t
+static struct k_source pty_side(struct k_pty *t, bool slave) {
+  return slave ? (struct k_source) { .readn = pty_sreadn, .writen = pty_swriten, .ready = pty_sready, .close = pty_sclose, .state = t }
+               : (struct k_source) { .readn = pty_mreadn, .writen = pty_mwriten, .ready = pty_mready, .close = pty_mclose, .state = t }; }
+
+static struct k_pty *pty_new(void) {
+  struct k_pty *t = k_grab(sizeof *t);
+  if (t) *t = (struct k_pty) { .rows = 24, .cols = 80, .n = -1,
+                               .flags = pt_icanon | pt_echo | pt_isig | pt_icrnl | pt_opost };
+  return t; }
+
 // three fresh rows -- master, slave, signal -- cooked at 24x80
 int k_fd_pty(int fds[3]) {
-  struct k_pty *t = k_grab(sizeof *t);
+  struct k_pty *t = pty_new();
   if (!t) return -ENOMEM;
-  *t = (struct k_pty) { .mrefs = 1, .srefs = 1, .grefs = 1, .rows = 24, .cols = 80,
-                        .flags = pt_icanon | pt_echo | pt_isig | pt_icrnl | pt_opost };
-  struct k_source const rows[3] = {
-    { .readn = pty_mreadn, .writen = pty_mwriten, .ready = pty_mready, .close = pty_mclose, .state = t },
-    { .readn = pty_sreadn, .writen = pty_swriten, .ready = pty_sready, .close = pty_sclose, .state = t },
+  t->mrefs = t->srefs = t->grefs = 1, t->sopen = true;
+  struct k_source const rows[3] = { pty_side(t, false), pty_side(t, true),
     { .readn = pty_greadn, .ready = pty_gready, .close = pty_gclose, .state = t } };
   for (int i = 0; i < 3; i++) {
     int fd = k_fd_free();
@@ -402,6 +417,45 @@ long k_fd_bell(void) {
   if (!r) return -ENOMEM;
   *r = (struct k_source) { .readn = bell_readn, .ready = bell_ready, .close = k_row_zero };
   return fd; }
+
+// /dev/ptmx: a master alone, its slave /dev/pts/N locked until unlockpt -> the row, or -errno
+long k_fd_ptmx(void) {
+  int n = 0;
+  while (n < (int) countof(k_ptyn) && k_ptyn[n]) n++;
+  if (n == (int) countof(k_ptyn)) return -ENOSPC;
+  struct k_pty *t = pty_new();
+  if (!t) return -ENOMEM;
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return k_drop(t), -ENOMEM;
+  t->mrefs = 1, t->n = n, t->lock = true, k_ptyn[n] = t;
+  *r = pty_side(t, false);
+  return fd; }
+
+// /dev/pts/N opened: a slave of a live, unlocked master -> the row, or -errno
+long k_fd_pts(unsigned n) {
+  struct k_pty *t = n < countof(k_ptyn) ? k_ptyn[n] : NULL;
+  if (!t || !t->mrefs) return -ENOENT;
+  if (t->lock) return -EIO;
+  int fd = k_fd_free();
+  struct k_source *r = k_source_open(fd);
+  if (!r) return -ENOMEM;
+  t->srefs++, t->sopen = true;
+  *r = pty_side(t, true);
+  return fd; }
+bool k_pts_live(unsigned n) { return n < countof(k_ptyn) && k_ptyn[n] && k_ptyn[n]->mrefs; }
+
+// a pty row's side, 1 master and 2 slave, 0 neither; *n its number under /dev/pts, -1 none
+int k_pty_side(int fd, int *n) {
+  struct k_source const *s = fd < 0 ? NULL : k_source(fd);
+  int side = !s ? 0 : s->readn == pty_mreadn ? 1 : s->readn == pty_sreadn ? 2 : 0;
+  if (side && n) *n = ((struct k_pty*) s->state)->n;
+  return side; }
+
+// TIOCSPTLCK on a master
+int k_pty_lock(int fd, bool on) {
+  if (k_pty_side(fd, NULL) != 1) return -ENOTTY;
+  return k_pty_of(fd)->lock = on, 0; }
 
 uint64_t *k_fd_sigmask(int fd) {
   struct k_source const *s = fd < 0 ? NULL : k_source(fd);

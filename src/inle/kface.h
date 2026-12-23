@@ -71,6 +71,10 @@ bool k_fd_blocks(int fd);
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n);   // bytes that never move or change, or NULL
 int k_fd_term(int fd, int set, int *raw, uintptr_t *rows, uintptr_t *cols),
     k_fd_resize(int fd, uintptr_t rows, uintptr_t cols);
+long k_fd_ptmx(void), k_fd_pts(unsigned n);                   // /dev/ptmx's master, locked; /dev/pts/N's slave
+bool k_pts_live(unsigned n);
+int k_pty_side(int fd, int *n),                               // 1 master, 2 slave, 0 neither; n its N
+    k_pty_lock(int fd, bool on);                              // TIOCSPTLCK
 void k_con_sigs(void);                                        // the console's signal keys, sent at a pump
 long k_fd_fg(int fd, long set), k_fd_pfg(int fd, long set);   // the foreground: a task group's, a process group's
 // a terminal's session, the processes' (sys.c's): its id, 0 none; pg: its foreground is a process group
