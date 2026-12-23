@@ -218,6 +218,10 @@ done
 for v in eager eagerc; do
   grep -a -q '^cof ([1-9][0-9]* [1-9][0-9]*)' $o/.g2-cell-$v.err || fail "the pool word's law ($v) laid or patched none: `grep -a '^cof' $o/.g2-cell-$v.err`"
 done
+# a loop's let in a let's body finds its cell: the hook declines none of them
+for v in hot eager eagerc; do
+  grep -a -q -x 'ihole 0' $o/.g2-cell-$v.err || fail "the nested let's cell ($v) not found: `grep -a '^ihole' $o/.g2-cell-$v.err`"
+done
 echo "  frame: `grep -a 'tests pass' $o/.g2-frame.out | sed 's/ in [0-9.]* seconds$//'`; collecting, `grep -a 'tests pass' $o/.g2-framec.out | sed 's/ in [0-9.]* seconds$//'`; fair, `grep -a 'tests pass' $o/.g2-door.out | sed 's/ in [0-9.]* seconds$//'`; no starving; the same by tail B"
 for xa in $xs; do
   was=$rc; rc=0
@@ -239,6 +243,7 @@ for xa in $xs; do
   done
   for l in celle cellc; do
     grep -a -q '^cof ([1-9][0-9]* [1-9][0-9]*)' $o/.g2-$l-$xa.out || fail "$xa, the pool word's law ($l) laid or patched none"
+    grep -a -q -x 'ihole 0' $o/.g2-$l-$xa.out || fail "$xa, the nested let's cell ($l) not found: `grep -a '^ihole' $o/.g2-$l-$xa.out`"
   done
   for l in direct direct0; do
     [ "`cat $o/.g2-$l-$xa.rc`" = 0 ] && grep -a -q '^glaze2-direct: ok nat (1 1 1 1 1 1)' $o/.g2-$l-$xa.out \
