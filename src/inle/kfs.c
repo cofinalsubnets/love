@@ -110,6 +110,26 @@ static char const *const k_pins[] = { k_vtfg, k_vtbg, k_vtscale, k_vtfont, k_vtk
 static struct vfs k_fs = { .cwd = "home", .cwd_n = 4, .ro = k_tree, .pins = k_pins,
                            .npins = countof(k_pins), .grab = k_grab, .drop = k_drop, .now = k_clock_ms };
 
+// the devices stat names: the ramfs, the host's mount, pipes, the console
+enum { k_dev_ram = 1, k_dev_host, k_dev_pipe, k_dev_con };
+// an inode: a ramfs entry's row + 1, as a listing numbers it; what has no row (the root, a bare
+// prefix, a hosted path) a hash of its path, its top bit keeping it off the rows
+static uintptr_t k_path_ino(char const *p, uintptr_t n) {
+  uint32_t h = 2166136261u;
+  for (uintptr_t k = 0; k < n; k++) h = (h ^ (unsigned char) p[k]) * 16777619u;
+  return (h & 0x3fffffff) | 0x40000000; }
+static uintptr_t k_ino(char const *cp, uintptr_t cn) {
+  int i = cn ? vfs_find(&k_fs, cp, cn) : -1;
+  return i >= 0 ? (uintptr_t) i + 1 : k_path_ino(cp, cn); }
+// a child's inode, dir/name joined as a canonical path is
+static uintptr_t k_kid_ino(char const *p, uintptr_t pn, char const *e, uintptr_t k, bool host) {
+  char b[256];
+  if (pn + 1 + k > sizeof b) return k_path_ino(e, k);
+  memcpy(b, p, pn), b[pn] = '/';
+  uintptr_t at = pn ? pn + 1 : 0;
+  memcpy(b + at, e, k);
+  return host ? k_path_ino(b, at + k) : k_ino(b, at + k); }
+
 // laid on first use, idempotent; a refusal leaves the console standing (ENOMEM)
 static bool k_fs_init(void) {
   if (k_fs.ents) return true;
@@ -158,7 +178,7 @@ static bool k_fs_init(void) {
   k_mnt_up = k_host(kh_here, 0, 0, 0, 0, 0) > 0;
   for (uintptr_t k = 0; k < countof(rows) - !k_mnt_up; k++) {
     char *to = rows[k].to ? vfs_strdup(&k_fs, rows[k].to, strlen(rows[k].to)) : NULL;
-    t[n + k] = (struct vfs_ent) { .path = rows[k].path, .bake = -1, .ms = k_clock_ms(),
+    t[n + k] = (struct vfs_ent) { .path = rows[k].path, .bake = -1, .ms = k_clock_ms(), .ams = k_clock_ms(),
                                 .mode = rows[k].mode, .own = true, .live = true,
                                 .dir = rows[k].dir || (rows[k].to && !to), .to = to }; }
   return true; }
@@ -335,6 +355,8 @@ intptr_t ram_readn(int fd, unsigned char *dst, uintptr_t n) {
   if (k > n) k = n;
   memcpy(dst, p + h->pos, k);
   h->pos += k;
+  struct vfs_ent *e = &k_fs.ents[h->i];
+  if (e->ams <= e->ms) e->ams = k_clock_ms();   // relatime: a read past the last write marks it
   return (intptr_t) k; }
 
 static intptr_t ram_writen(int fd, unsigned char const *src, uintptr_t n) {
@@ -472,7 +494,7 @@ static int k_host_open(char const *p, uintptr_t n, char m) {
   if (!s) { k_drop(f); k_host(kh_close, h, 0, 0, 0, 0); return -ENOMEM; }
   long st[3] = { 0, 0, 0 };
   if (m == 'a') k_host(kh_fstat, h, (long) st, 0, 0, 0);
-  *f = (struct k_hf) { .h = h, .pos = (uintptr_t) st[0], .refs = 1, .w = m != 'r' };
+  *f = (struct k_hf) { .h = h, .pos = (uintptr_t) st[0], .ino = k_path_ino(p, n), .refs = 1, .w = m != 'r' };
   *s = (struct k_source) { .readn = host_readn, .writen = host_writen,
                            .ready = ram_ready, .close = host_close, .state = f };
   return fd; }
@@ -573,20 +595,20 @@ love_noinline int k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool f
   if (ho >= 0) {
     uintptr_t r[3];
     int e = k_host_stat(cp + ho, (uintptr_t) (cn - ho), r);
-    if (!e) *st = (struct k_st) { r[0], r[1], r[2] };
+    if (!e) *st = (struct k_st) { r[0], r[1], r[2], k_path_ino(cp + ho, (uintptr_t) (cn - ho)), k_dev_host, r[1] };
     return e; }
   int i = vfs_find(&k_fs, cp, (uintptr_t) cn);
   uintptr_t kid;
   // lstat: the link itself, sized by its target as stat(2) has it
   if (!follow && i >= 0 && k_fs.ents[i].to)
-    return *st = (struct k_st) { strlen(k_fs.ents[i].to), k_fs.ents[i].ms,
-                                 k_mode_lnk | 0777 }, 0;
+    return *st = (struct k_st) { strlen(k_fs.ents[i].to), k_fs.ents[i].ms, k_mode_lnk | 0777,
+                                 (uintptr_t) i + 1, k_dev_ram, k_fs.ents[i].ms }, 0;
   if (i >= 0 && !k_fs.ents[i].dir) {
     int vt = k_vt_slot(cp, (uintptr_t) cn);
     if (vt) k_vt_read(i, vt);                        // a size is the pen's, not the last read's
     int ps = k_proc_slot(cp, (uintptr_t) cn);
     if (ps) k_proc_read(i, ps);
-    st->size = vfs_size(&k_fs, i), st->ms = k_fs.ents[i].ms,
+    st->size = vfs_size(&k_fs, i), st->ms = k_fs.ents[i].ms, st->ams = k_fs.ents[i].ams,
     st->mode = k_fs.ents[i].mode & 0170000 ? k_fs.ents[i].mode : k_mode_file | k_fs.ents[i].mode; }
   else if (i >= 0) {
     st->mode = k_mode_dir | k_fs.ents[i].mode;     // an explicit directory: its own date,
@@ -594,6 +616,8 @@ love_noinline int k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool f
     if (vfs_kids(&k_fs, cp, (uintptr_t) cn, &kid) && kid > st->ms) st->ms = kid; }
   else if (vfs_kids(&k_fs, cp, (uintptr_t) cn, &st->ms) || !cn) st->mode = k_mode_dir | 0755;
   else return -ENOENT;
+  st->ino = i >= 0 ? (uintptr_t) i + 1 : k_path_ino(cp, (uintptr_t) cn), st->dev = k_dev_ram;
+  if (!st->ams) st->ams = st->ms;
   return 0; }
 
 // directory rows, for sys.c's opendir: a close and a dents cursor (read is EISDIR); the cursor
@@ -684,7 +708,8 @@ static long k_host_dents(struct k_hd *h, void *buf, long cap) {
   long rl = (long) ((19 + k + 1 + 7) & ~(uintptr_t) 7);
   if (off + rl > cap) return off ? off : -EINVAL;
   struct k_dent *d = (struct k_dent*) ((char*) buf + off);
-  d->ino = (unsigned long) h->k + 1;            // fabricated: the place in the listing
+  intptr_t ho = k_hosted(h->p, h->pn);
+  d->ino = k_kid_ino(h->p + ho, h->pn - (uintptr_t) ho, e + 1, k, true);   // as stat numbers it
   d->off = h->k + 1;
   d->reclen = (unsigned short) rl;
   d->type = e[0] == 'd' ? 4 : 8;                // DT_DIR : DT_REG
@@ -705,7 +730,7 @@ long k_fd_dents(int fd, void *buf, long cap) {
   long rl = (long) ((19 + k + 1 + 7) & ~(uintptr_t) 7);
   if (off + rl > cap) return off ? off : -EINVAL;
   struct k_dent *d = (struct k_dent*) ((char*) buf + off);
-  d->ino = (unsigned long) i + 1;             // fabricated: the first carrier's row
+  d->ino = k_kid_ino(h->p, h->pn, e, k, false);   // as stat numbers it
   d->off = cur;
   d->reclen = (unsigned short) rl;
   d->type = dir ? 4 : k_ent_fifo(i) ? 1 : 8;  // DT_DIR : DT_FIFO : DT_REG
@@ -720,32 +745,36 @@ long k_fd_dents(int fd, void *buf, long cap) {
 long k_fd_stat(int fd, struct k_st *st) {
   if (!k_row_live(fd)) return -EBADF;
   struct k_source *s = k_source(fd);
-  *st = (struct k_st) { 0, 0, 0 };
-  if (s->readn == ram_readn) {
-    struct k_fh *h = s->state;
-    st->size = vfs_size(&k_fs, h->i);
-    st->ms = k_fs.ents[h->i].ms;
-    st->mode = k_mode_file | k_fs.ents[h->i].mode;
-    return 0; }
-  if (s->readn == host_readn) {
+  *st = (struct k_st) { 0, 0, 0, 1, k_dev_con, 0 };
+  int i = s->readn == ram_readn ? ((struct k_fh*) s->state)->i
+        : s->close == fifo_close ? ((struct k_fifo*) s->state)->i : -1;
+  if (i >= 0) {                                 // a file or a named fifo: its entry
+    struct vfs_ent const *e = &k_fs.ents[i];
+    *st = (struct k_st) { e->mode & 0170000 ? 0 : vfs_size(&k_fs, i), e->ms,
+                          e->mode & 0170000 ? e->mode : k_mode_file | e->mode, (uintptr_t) i + 1, k_dev_ram, e->ams }; }
+  else if (s->readn == host_readn) {
     long r[3] = { 0, 0, 0 };
-    long e = k_host(kh_fstat, ((struct k_hf*) s->state)->h, (long) r, 0, 0, 0);
+    struct k_hf const *f = s->state;
+    long e = k_host(kh_fstat, f->h, (long) r, 0, 0, 0);
     if (e) return e;
-    *st = (struct k_st) { (uintptr_t) r[0], (uintptr_t) r[1], (uintptr_t) r[2] };
-    return 0; }
-  if (s->readn == pipe_readn || s->writen == pipe_writen) {
-    st->mode = 0010000 | 0600;                  // a fifo
-    return 0; }
-  if (s->close == k_hdir_close) return st->mode = k_mode_dir | 0755, 0;
-  if (s->close == k_dir_close) {
-    struct k_dh *h = s->state;
-    int i = vfs_find(&k_fs, h->p, h->pn);
-    st->mode = k_mode_dir | (i >= 0 ? k_fs.ents[i].mode : 0755);
-    st->ms = i >= 0 ? k_fs.ents[i].ms : 0;
+    *st = (struct k_st) { (uintptr_t) r[0], (uintptr_t) r[1], (uintptr_t) r[2], f->ino, k_dev_host, 0 }; }
+  else if (s->readn == pipe_readn || s->writen == pipe_writen)   // a fifo, both ends one inode
+    st->mode = 0010000 | 0600, st->dev = k_dev_pipe, st->ino = ((uintptr_t) s->state >> 4 & 0x3fffffff) | 1;
+  else if (s->close == k_hdir_close) {
+    struct k_hd const *h = s->state;
+    intptr_t ho = k_hosted(h->p, h->pn);
+    st->mode = k_mode_dir | 0755, st->dev = k_dev_host;
+    st->ino = k_path_ino(h->p + ho, h->pn - (uintptr_t) ho); }
+  else if (s->close == k_dir_close) {
+    struct k_dh const *h = s->state;
+    int j = h->pn ? vfs_find(&k_fs, h->p, h->pn) : -1;
+    st->mode = k_mode_dir | (j >= 0 ? k_fs.ents[j].mode : 0755);
+    st->ms = j >= 0 ? k_fs.ents[j].ms : 0;
     uintptr_t kid;
     if (vfs_kids(&k_fs, h->p, h->pn, &kid) && kid > st->ms) st->ms = kid;
-    return 0; }
-  st->mode = 0020000 | 0620;                    // the console twins: a character device
+    st->ino = k_ino(h->p, h->pn), st->dev = k_dev_ram; }
+  else st->mode = 0020000 | 0620;               // the console twins: a character device
+  if (!st->ams) st->ams = st->ms;
   return 0; }
 
 // what /dev/fd/N names, as linux's readlink spells it: a file's, a fifo's or a directory's
@@ -1001,7 +1030,7 @@ love_noinline int k_fs_chmod(char const *p, uintptr_t pn, uintptr_t mode) {
   k_fs.ents[i].mode = (k_fs.ents[i].mode & 0170000) | (mode & 07777);   // a fifo stays one
   return 0; }
 
-love_noinline int k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms) {
+love_noinline int k_fs_utime(char const *p, uintptr_t pn, uintptr_t ams, uintptr_t ms) {
   char cp[256];
   intptr_t cn;
   if (!k_fs_init()) return -ENOMEM;
@@ -1011,6 +1040,7 @@ love_noinline int k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms) {
   if (vfs_ro(&k_fs, cp, (uintptr_t) cn)) return -EROFS;
   int i = vfs_find(&k_fs, cp, (uintptr_t) cn);
   if (i < 0) return vfs_dirp(&k_fs, cp, (uintptr_t) cn) ? 0 : -ENOENT;
-  k_fs.ents[i].ms = ms;
+  if (ams != k_omit) k_fs.ents[i].ams = ams;
+  if (ms != k_omit) k_fs.ents[i].ms = ms;
   return 0; }
 

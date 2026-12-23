@@ -35,7 +35,8 @@ bool k_scan_armed(void);
 extern bool k_no_image;           // the boot line's image=none
 
 // the ramfs path faces, each 0 or a negative errno; readlink answers a count
-struct k_st { uintptr_t size, ms, mode; };
+struct k_st { uintptr_t size, ms, mode, ino, dev, ams; };   // ams: the last read's time
+#define k_omit UINTPTR_MAX                     // a time utime leaves as it is
 int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_stat(char const *p, uintptr_t pn, struct k_st *st, bool follow),
     k_fs_mkdir(char const *p, uintptr_t pn, uintptr_t mode),
@@ -47,7 +48,7 @@ int k_fs_open(char const *p, uintptr_t pn, char m),
     k_fs_chdir(char const *p, uintptr_t pn),
     k_fs_getcwd(char *b, uintptr_t n),
     k_fs_chmod(char const *p, uintptr_t pn, uintptr_t mode),
-    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ms),
+    k_fs_utime(char const *p, uintptr_t pn, uintptr_t ams, uintptr_t ms),   // k_omit keeps one
     k_fs_statfs(char const *p, uintptr_t pn);       // 0 on the ramfs, whose room is the heap's
 intptr_t k_fs_readlink(char const *p, uintptr_t pn, char *b, uintptr_t n);
 void k_fs_cwd_swap(char *cwd, uintptr_t *n);

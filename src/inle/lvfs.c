@@ -88,7 +88,7 @@ int vfs_lay(struct vfs *v, int more) {
   struct vfs_file const *f = vfs_bake_row(v, i);
   // a dateless row reads as now: a stat's 0 says "not there", and cook would refuse the leaf
   t[i] = (struct vfs_ent) { .path = f->path, .bake = i, .ms = f->ms ? f->ms : now,
-                            .mode = 0644, .live = true }; }
+                            .ams = f->ms ? f->ms : now, .mode = 0644, .live = true }; }
  memset(t + n, 0, (uintptr_t) more * sizeof *t);
  v->ents = t, v->n = cap, v->cap = cap;
  return n; }
@@ -264,7 +264,8 @@ int vfs_create(struct vfs *v, char const *p, uintptr_t n, bool dir, uintptr_t mo
  if (!q) return -1;
  int i = vfs_slot(v);
  if (i < 0) return v->drop(q), -1;
- v->ents[i] = (struct vfs_ent) { .path = q, .bake = -1, .ms = v->now(), .mode = mode,
+ uintptr_t now = v->now();
+ v->ents[i] = (struct vfs_ent) { .path = q, .bake = -1, .ms = now, .ams = now, .mode = mode,
                                  .own = true, .heap = true, .dir = dir, .live = true };
  return i; }
 
