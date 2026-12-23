@@ -80,6 +80,70 @@
  (1 = (fat-rm f "hello.txt"))
  !(fat-stat f "hello.txt"))
 
+; rename: in place, a change of case, to a long name, across dirs, over a file; the refusals;
+; a moved dir's .. follows it; times stay. two clocks: what was written keeps its first one
+(: t1 1767225603000 t2 1767312000000                ; 2026-01-01 00:00:03, a day later
+   rd (mkdev 70000)
+   (at ms) [<rd <>rd <>>rd ms]
+   _ (fat-mkfs (at t1))
+   g (fat-mount (at t1))
+   _ (fat-write g "a.txt" "alpha", fat-mkdir g "d1", fat-mkdir g "d2", fat-mkdir g "d1/sub",
+      fat-write g "d1/x" "ex", fat-write g "d2/z" "zed", fat-mkdir g "e1", fat-mkdir g "e2",
+      fat-mkdir g "full", fat-write g "full/k" "k", fat-mkdir g "d3", fat-write g "d3/f" "eff")
+   h (fat-mount (at t2))
+   _ (test
+    (1767225602000 = fat-mtime g "a.txt")             ; dos keeps even seconds
+    !(fat-mtime g "")                                  ; the root has no entry
+    (1 = fat-rename h "a.txt" "b.txt")
+    ("alpha" = <>(fat-read h "b.txt")) !(fat-stat h "a.txt")
+    (1767225602000 = fat-mtime h "b.txt")             ; the move kept the write time
+    (1 = fat-rename h "b.txt" "B.TXT")
+    (elem "B.TXT" (<>(fat-ls h ""))) !(elem "b.txt" (<>(fat-ls h "")))
+    (1 = fat-rename h "B.TXT" "a much longer name.text")
+    ("alpha" = <>(fat-read h "A Much Longer Name.text"))
+    (1 = fat-rename h "d1/x" "d2/y")
+    ("ex" = <>(fat-read h "d2/y")) ('("sub") = <>(fat-ls h "d1"))
+    (1 = fat-rename h "d2/y" "d2/z")                  ; a file over a file
+    ("ex" = <>(fat-read h "d2/z")) ('("z") = <>(fat-ls h "d2"))
+    !(fat-rename h "d2/z" "e1")                       ; a file over a dir
+    !(fat-rename h "e1" "d2/z")                       ; a dir over a file
+    !(fat-rename h "e1" "full")                       ; a dir over a full dir
+    (1 = fat-rename h "e1" "e2")                      ; a dir over an empty dir
+    !(fat-stat h "e1")
+    !(fat-rename h "d1" "d1/sub/d1")                  ; under itself
+    (1 = fat-rename h "d1" "d1")                      ; nothing to do is no refusal ..
+    ('("sub") = <>(fat-ls h "d1"))                    ; .. and changes nothing
+    !(fat-rename h "nope" "x") !(fat-rename h "d2/z" "nope/z") !(fat-rename h "" "root")
+    !(fat-rename h "d2/z" "d2/..")
+    (1 = fat-rename h "d3" "d2/d3")                   ; a dir moves with its files
+    ("eff" = <>(fat-read h "d2/d3/f"))
+    (1 = fat-rename h "d2/d3" "d3")                   ; and back, its .. repointed each time
+    ("eff" = <>(fat-read (fat-mount (at t2)) "d3/f"))
+    (1 = fat-rename h "d1/sub" "d2/sub")              ; and one left moved, for fsck below
+    ('("sub" "z") = sort <>(fat-ls h "d2")))
+   ; fsck.fat checks every .. against its parent and every chain against the FAT
+   _ (hark '("sh" "-c" "command -v fsck.fat >/dev/null && echo yes") @ r
+      (! <r && 0 < #>r ?
+         (: ip ("out/.fat-mv." + show (getpid 0) + ".img")
+            _ (open ip "w" @ p (say p (<rd 0 70000), close p))
+            r (hark ["fsck.fat" "-n" ip])
+            (test (! <r), unlink ip))
+         (puts "  (fsck.fat check skipped: none here)")))
+   ())
+
+; a power cut mid-rm: every write past the k-th is dropped, as a cut drops them. whatever k,
+; the file is whole or gone, never named over clusters it no longer holds
+(: body ((: (go i acc) (i < 1500 ? (go (i + 1) (acc + string [(97 + i % 26)])) acc)) 0 "")
+   (cut d k) (: n {}
+               [<d (lba \ s \ (: c (peep n 0 0) _ (pin n 0 (c + 1)) (c < k ? (<>d lba s) (#s // 512)))) <>>d])
+   (tried k)
+    (: d (mkdev 70000)
+       _ (fat-mkfs d, fat-write (fat-mount d) "f.txt" body)
+       _ (fat-rm (fat-mount (cut d k)) "f.txt")
+       g (fat-mount d)
+       (? !(fat-stat g "f.txt") 1 (<>(fat-read g "f.txt") = body) 1 0))
+   (test !(elem 0 (map tried ^16))))
+
 ; persistence is the point: a fresh mount over the same bytes reads it all back
 (: f2 (fat-mount dev))
 (test

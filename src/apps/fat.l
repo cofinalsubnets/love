@@ -13,6 +13,8 @@
 ;   (fat-write fs path s)  -> 1 | ()        create or replace, parent must exist
 ;   (fat-mkdir fs path)    -> 1 | ()
 ;   (fat-rm fs path)       -> 1 | ()        a file, or an empty dir
+;   (fat-rename fs from to) -> 1 | ()       a file over a file, an empty dir over an empty dir
+;   (fat-mtime fs path)    -> ms | ()       the write time, at dos's 2 s grain
 ;   (fat-disk d)           -> the kernel's disk d as a dev | (); () the first
 ; and a dev's GPT, read:
 ;   (gpt-parts dev)        -> [[name first count type uid] ..] in table order | () for no GPT;
@@ -26,7 +28,7 @@
 ; a ~N alias, mtools-compatible.
 ; FAT32 only: under 65525 clusters the type is FAT16 by definition, so fat-mkfs
 ; refuses a device under ~33 MB.
-(module (fat fat-mkfs fat-mount fat-ls fat-stat fat-read fat-write fat-mkdir fat-rm
+(module (fat fat-mkfs fat-mount fat-ls fat-stat fat-read fat-write fat-mkdir fat-rm fat-rename fat-mtime
          fat-disk gpt-parts gpt-dev gpt-find)
 (borrow '(bytes cal))
 (:
@@ -261,7 +263,8 @@
        (mk-short n11 0 at cl sz ms @ sh
         (group nm at cl sz n11 (mk-lfn nm (cksum n11) + sh))))))
 
-   ; --- mkfs: reserved 32, two fats, one-sector clusters ---
+   ; --- mkfs: reserved 32, two fats, one-sector clusters, no label; fsinfo says its counts are
+   ;     unknown, since nothing here keeps them ---
    (fat-mkfs dev)
     (: wr <>dev nsec <>>dev
        fatsz ((: (go fz) (: cl (nsec - (32 + 2 * fz))
@@ -277,11 +280,11 @@
              _ (w32 b 32 nsec, w32 b 36 fatsz, w32 b 44 2)
              _ (w16 b 48 1, w16 b 50 6, pin b 64 0x80, pin b 66 0x29)
              _ (w32 b 67 ((#dev > 3 ? (dev 3 // 1000) (clock 0)) & 0xFFFFFFFF))
-             _ (bcopy b 71 "LOVE       ", bcopy b 82 "FAT32   ", w16 b 510 0xAA55)
+             _ (bcopy b 71 "NO NAME    ", bcopy b 82 "FAT32   ", w16 b 510 0xAA55)
              bpb (string b)
              i (cask 512)
              _ (w32 i 0 0x41615252, w32 i 484 0x61417272,
-                w32 i 488 (nclus - 1), w32 i 492 3, w32 i 508 0xAA550000)
+                w32 i 488 0xFFFFFFFF, w32 i 492 0xFFFFFFFF, w32 i 508 0xAA550000)
              inf (string i)
              _ (wr 0 bpb, wr 1 inf, wr 6 bpb, wr 7 inf)
              ; zero both fats + the root cluster, 64 sectors a stroke
@@ -370,9 +373,69 @@
     (fat-walk f path @ [dcl nm g]
      (!(tablet? g) ? ()
         (: at (peep g 1 ()) cl (peep g 2 ())
+           ; the entry goes first, then its chain: a stop between leaks clusters, never
+           ; leaves an entry over free ones another file could take
            (at & 16 && two? (dir-names (dir-load f cl)) ? ()   ; a dir must be empty
-              (1 < cl ? (chain-zap f cl),
-               (dir-save f dcl (dir-drop (dir-load f dcl) nm) ? 1))))))
+              (dir-save f dcl (dir-drop (dir-load f dcl) nm) ?
+                 (1 < cl ? (chain-zap f cl), 1))))))
+   ; rename: the entry moves, its chain and times stay. the new entry is laid before the old
+   ; goes, so a refusal or a crash between leaves the old name, or both, never neither. a
+   ; file replaces a file and an empty dir an empty dir; a dir never moves under itself
+   (fat-rename f from to)
+    (fat-walk f from @ [sd sn sg]
+     (fat-walk f to @ [dd dn dg]
+      (: at (tablet? sg ? (peep sg 1 ()) 0)
+         dir? (at & 16)
+         cl (tablet? sg ? (peep sg 2 ()) 0)
+         same (sd = dd && name=? sn dn)            ; the one entry, its case changed
+         (? (!(tablet? sg) || !#dn || at & 8 || name=? dn "." || name=? dn "..") ()
+            (dir? && under? f cl dd (f 8)) ()
+            (tablet? dg && !same && in-way? f dir? dg) ()
+            (: gs (dir-drop (dir-load f dd) dn)     ; a replaced entry goes with its name
+               gs' (sd = dd ? (dir-drop gs sn) gs)
+               ng (mk-group gs' dn at cl (peep sg 3 ()) (fs-ms f))
+               (? !(tablet? ng) ()
+                  !(dir-save f dd (gs' + [(pin ng 5 (keep-times (peep sg 5 ()) (peep ng 5 ())))])) ()
+                  (: _ (sd != dd ? (dir-save f sd (dir-drop (dir-load f sd) sn)))
+                     _ (dir? && sd != dd ? (repoint f cl dd))
+                     _ (tablet? dg && !same && 1 < peep dg 2 () ? (chain-zap f (peep dg 2 ())))
+                     1)))))))
+   ; what stands at the new name refuses unless it is the same kind, and a dir there is empty
+   (in-way? f dir? dg)
+    (peep dg 1 () & 16 @ d
+     (dir? ? (!d || two? (dir-names (dir-load f (peep dg 2 ())))) d))
+   (dotdot? g) (peep g 4 () = "..         ")
+   ; a dir's parent, by its .. entry (0 there means the root)
+   (dotdot f cl)
+    (filter dotdot? (dir-load f cl) @ l
+     (two? l && 1 < peep <l 2 () ? (peep <l 2 ()) (f 6)))
+   ; is d the dir a or under it, k steps at most
+   (under? f a d k) (? (d = a) 1 (d = f 6 || k <= 0) 0 (under? f a (dotdot f d) (k - 1)))
+   ; a moved dir's .. names its new parent
+   (repoint f cl pd)
+    (: p (pd = f 6 ? 0 pd)
+       (fix g) (dotdot? g ?
+                 (: r (peep g 5 ()) o (#r - 32) b (cask #r)
+                    _ (bcopy b 0 r, w16 b (o + 20) (p >> 16), w16 b (o + 26) (p & 0xFFFF))
+                    (pin g 5 (string b)))
+                 g)
+       (dir-save f cl (map fix (dir-load f cl))))
+   ; the short entry's times (bytes 13..19 and 22..25) from old onto new, each its group's
+   ; last 32 bytes
+   (keep-times old new)
+    (: o (#old - 32) n (#new - 32) b (cask #new)
+       _ (bcopy b 0 new, bcopy b (n + 13) (snip old (o + 13) (o + 20)),
+          bcopy b (n + 22) (snip old (o + 22) (o + 26)))
+       (string b))
+   ; the write time, ms since 1970 at dos's 2 s grain | () for the root or an unset date
+   (fat-mtime f path)
+    (fat-walk f path @ [_ _ g]
+     (tablet? g ?
+        (: r (peep g 5 ()) o (#r - 32)
+           tm (rdle r (o + 22) 2) dt (rdle r (o + 24) 2)
+           (dt ? (: z (epoch-days ((dt >> 9) + 1980) ((dt >> 5) & 15) (dt & 31))
+                    s ((tm >> 11) * 3600 + ((tm >> 5) & 63) * 60 + (tm & 31) * 2)
+                    (1000 * (z * 86400 + s)))))))
 
    ; --- a dev's GPT: its partitions, each a dev of its own ---
    (gpt-hx v n) (zpad n (radix v 16))
@@ -419,7 +482,7 @@
 (borrow '(fat cli))
 
 (borrow 'posix)
-(: fatc-usage "usage: fat {ls|stat|cat|get|put|mkdir|rm|mkfs} IMG [PATH..]"
+(: fatc-usage "usage: fat {ls|stat|cat|get|put|mkdir|rm|mv|mkfs} IMG [PATH..]"
    mkfsv-usage "usage: mkfs.vfat [-C] IMG [BLOCKS]"
    (fatc-moan m) (say err ("fat: " + m), put err 10, flush err, 1)
    (fatc-die c m) (udie c ("fat: " + m))
@@ -493,6 +556,11 @@
     (fatc-open img @ b
        (fat-rm <>>b path ? (fatc-sync img <b <>b)
           (fatc-moan (path + ": cannot remove (no such file, or a directory with things in it)"))))
+   (fatc-mv img from to)
+    (fatc-open img @ b
+       (fat-rename <>>b from to ? (fatc-sync img <b <>b)
+          (fatc-moan (from + ": cannot move to " + to
+                      + " (no such file, no parent, a different kind or a full directory there, or under itself)"))))
    ; mkfs: a SIZE remakes the image at that size (mkfs.vfat -C); else format in place.
    (fatc-mkfs img size)
     (: have (uread img)
@@ -520,6 +588,7 @@
          "put"   (#p || fatc-die 2 "put wants a path", fatc-put img p (arg 3))
          "mkdir" (#p || fatc-die 2 "mkdir wants a path", fatc-mkdir img p)
          "rm"    (#p || fatc-die 2 "rm wants a path", fatc-rm img p)
+         "mv"    (#p && #(arg 3) || fatc-die 2 "mv wants two paths", fatc-mv img p (arg 3))
          "mkfs"  (fatc-mkfs img (#p ? (fatc-size p)))
          w       (say err ("fat: unknown verb " + w + "\n" + fatc-usage + "\n"),
                   2))))
