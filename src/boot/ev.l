@@ -990,10 +990,12 @@
    _ (hk ? (pin (rootc c) 'cells (peep ic 'c ())) 0)
    r ((!hk ? e (hq ? (hk e s a gv (farq c) (lamsup c) nm iop apx (ic 'l) (rootc c)) e)) . d 'imp)
    ; the record (exp src-tail (entry . imports)) rides up to the nearest enclosing lambda's,
-   ; ahead of its subtree's, so a hook finds an inner lambda site under its body by identity
+   ; ahead of its subtree's, so a hook finds an inner lambda site under its body by identity; its
+   ; lets' cells ride up too, so a let in a let's body is the enclosing compile's
    up (lamsco c)
    _ (up == 0 ? 0
-        (pin up 'l ((hq && nm == 0 ? ([exp (two? os ? >>os 0) r] . ic 'l) (ic 'l)) + up 'l)))
+        (pin up 'l ((hq && nm == 0 ? ([exp (two? os ? >>os 0) r] . ic 'l) (ic 'l)) + up 'l),
+         pin up 'c (peep ic 'c () + peep up 'c ())))
    r)
   (lamsco c) (!c ? 0 (: t (peep c 'inl 0) (t == 0 ? (lamsco (c 'par)) t)))
   ; a closure whose compile captures other than its capture row: ev disagrees with itself
