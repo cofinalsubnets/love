@@ -12,7 +12,8 @@
 ; trading bytes wake at once, the monotonic clocks count from boot, a sleep and a select wait as
 ; long as asked, a signal ending one early, a shell's questions get unix's answers, a process
 ; holds fds up to linux's 1024, a child outliving its parent runs on, a named pipe opens as
-; posix's does, and an ELF whose offsets wrap past 2**64 is refused.
+; posix's does, a process puts a program on a pty of its own, and an ELF whose offsets wrap
+; past 2**64 is refused.
 ; a seat with no /proc/initrd skips
 (stat "/proc/initrd" @ st
  (!(two? st) ? (puts "uproc: no /proc/initrd here, laws skipped", putc 10, ())
@@ -127,6 +128,8 @@
      ux (onto (_ \ proc-main ["/tmp/c/hello" "unix"]))
      fx (onto (_ \ proc-main ["/tmp/c/hello" "fds"]))
      ff (onto (_ \ proc-main ["/tmp/c/hello" "fifo"]))
+     ; a process puts a program on a pty of its own, as pier does: it names its terminal the slave
+     tp (onto (_ \ proc-main ["/proc/self/exe" "-e" "(: md (tether [\"tty\"]) t (slurp >md) (puts t, quit (wait <md)))"]))
      h0 (lush 0)
      fails (? (<a != 7) ("by the kernel: status " + show <a + ", not 7")
               (>a != "hello from C: one 7 in /tmp, HELLO=hi\n") ("by the kernel: wrote " + show >a)
@@ -159,6 +162,7 @@
               (<ux != 0 || >ux != "unix: ok 0\n") ("what a shell asks: status " + show <ux + ", wrote " + show >ux)
               (<fx != 0 || >fx != "fds: ok 0\n") ("a thousand fds: status " + show <fx + ", wrote " + show >fx)
               (<ff != 0 || >ff != "fifo: ok 0\n") ("a named pipe: status " + show <ff + ", wrote " + show >ff)
+              (<tp != 0 || !(has? >tp "/dev/pts/")) ("a pty from a process: status " + show <tp + ", wrote " + show >tp)
               (<og != 0 || >og != "orph: hup 1 cont 1\n") ("an orphaned group: status " + show <og + ", wrote " + show >og)
               (lt > 30000) ("lush's jobs beside the spinner took " + show lt + " ms")
               (<jl != 0 || <>jl != [1 1 1 1 1 1 1 1]) ("lush's jobs: status " + show <jl + ", marks " + show <>jl + " in " + show >>jl)
