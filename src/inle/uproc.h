@@ -204,6 +204,8 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
        : b == 21519 ? k_uokw(c, d, sizeof(int), true)
        : b == 21520 ? k_uok(c, d, sizeof(int))
        : b == 21545 ? k_uokw(c, d, sizeof(int), true)          // TIOCGSID
+       : b == 0x80045430 ? k_uokw(c, d, sizeof(int), true)     // TIOCGPTN
+       : b == 0x40045431 ? k_uok(c, d, sizeof(int))            // TIOCSPTLCK
        : true;                                             // the rest answer EINVAL untouched
     break;
    case NR_pipe2: ok = k_uokw(c, a, 2 * sizeof(int), true); break;
