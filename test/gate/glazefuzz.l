@@ -56,22 +56,26 @@
                1 ['\ 'x 'y (xpr 2 ileaf iop)]                                          ; n-ary leaf
                2 ['\ 'x (xpr 2 fleaf fop)]                                             ; float-result leaf (qualfr)
                3 ['\ 'n [': ['go 'k 'acc] ['? '(< k 1) 'acc ['go '(- k 1) (xpr 2 bleaf iop)]] '(go n 0)]]
-               4 ['\ 'n [': ['go 'k 'acc] ['? '(< k 1) 'acc ['go '(- k 1) (xpr 2 bleaf iop)]] ['go 'n (bleaf 0)]]]
-               5 ['\ 'n [': ['go 'k] ['? '(< k 1) (bleaf 0) ['+ (bleaf 0) ['go '(- k 1)]]] '(go n)]]
-               6 ['\ 'n [': ['evn 'k] ['? '(< k 1) (bleaf 0) ['odd '(- k 1)]]          ; the group lane proper
-                            ['odd 'k] ['? '(< k 1) (bleaf 0) ['+ (bleaf 0) ['evn '(- k 1)]]]
-                            '(evn n)]]
+               ; a shape with several draws takes each in its own row, last first, as xpr does
+               4 (: b (bleaf 0) a (xpr 2 bleaf iop) ['\ 'n [': ['go 'k 'acc] ['? '(< k 1) 'acc ['go '(- k 1) a]] ['go 'n b]]])
+               5 (: b (bleaf 0) a (bleaf 0) ['\ 'n [': ['go 'k] ['? '(< k 1) a ['+ b ['go '(- k 1)]]] '(go n)]])
+               6 (: c (bleaf 0) b (bleaf 0) a (bleaf 0)
+                    ['\ 'n [': ['evn 'k] ['? '(< k 1) a ['odd '(- k 1)]]          ; the group lane proper
+                               ['odd 'k] ['? '(< k 1) b ['+ c ['evn '(- k 1)]]]
+                               '(evn n)]])
                7 ['\ 'n [': ['go 'i 'a 'b] ['? '(< i n) ['go '(+ i 1) 'b (xpr 1 bleaf iop)] 'a] '(go 0 0 1)]]
                8 ['\ 'n [': ['go 'k 'acc] ['? '(< k 1) 'acc ['go '(- k 1) ['+ 'acc (xpr 1 bleaf iop)]]] '(go n 0)]]
                9 ['\ 'n [[': ['go 'i 'a] ['? '(< i n) ['go '(+ i 1) ['+ 'a [(gfn 0) 'i]]] 'a]] 0 0]]           ; call-out over a resolvable global
                10 ['\ 'f 'n [[': ['go 'i 'a] ['? '(< i n) ['go '(+ i 1) ['+ 'a '(f i)]] 'a]] 0 0]]             ; call-out with f a frame param
                11 ['\ 'n [[': ['go 'i 'a] ['? '(< i n) ['go '(+ i 1) ['+ 'a (xpr 1 bleaf iop)]] 'a]] 0 0]]          ; counted loop
-               12 ['\ 'x [(iop 0) 'x (pick '(1 2)) (pick '(1 2))]]                                 ; the tower ((op x k) k): every arithmetic lane must decline
-               ['\ 'x ['? '(< x 1) (bleaf 0) (xpr 2 bleaf iop)]])                                  ; branchy fall-through
+               12 (: c (pick '(1 2)) b (pick '(1 2)) a (iop 0) ['\ 'x [a 'x b c]])                               ; the tower ((op x k) k): every arithmetic lane must decline
+               (: b (xpr 2 bleaf iop) a (bleaf 0) ['\ 'x ['? '(< x 1) a b]]))                                ; branchy fall-through
    (try f i a) (i % 14 @ 1 (f a a) 10 (f (i % 28 = 10 ? gfz0 gfz5) a) (f a))   ; two ints for the n-ary leaf, (f g n) for the frame call-out
    fires (trap (_ \ ev 'fires) 0 (a \ b \ {}))                 ; no glaze loaded, no counter: zero fires
    n0 (peep fires () 0)
+   ; the ledger before the calls, then the calls last first, as the interpreter ran them: each its own row
    (run i) (: s (shape i)  f (ev s)
-              (puts (show i + " " + show s + " => " + show (try f i 0) + " | " + show (try f i 1) + " | " + show (try f i 4) + " | " + show (try f i 100) + " ~" + show (peep FZL 'n 0) + "\n")))
+              n (peep FZL 'n 0)  d (try f i 100)  c (try f i 4)  b (try f i 1)  a (try f i 0)
+              (puts (show i + " " + show s + " => " + show a + " | " + show b + " | " + show c + " | " + show d + " ~" + show n + "\n")))
    (each ^3000 run,
     puts ("fires=" + show (peep fires () 0 - n0) + "\n")))

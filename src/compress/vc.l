@@ -252,11 +252,14 @@
            (vcs "\(L)b" ((by = () ? () (ob sp v2 by)) + [(fit step)]
                          + map (i \ (sub stepped <>i)) invs
                          + [['inf-lt ['natminus TO step] ['natminus TO x]]]) h2))
+       ; the rest's walk, then the body's: each numbers its contexts as it goes
+       outer (run sp rest head ((L . ['inf-le TO x]) . hy3) k)
+       inner (run sp body head ((L . ['inf-lt x TO]) . hy3) back)
      (vcs "\(L)e" (ob sp v from + entry) hy
       + [['cx nm (cx-of hy) (rev (hinv + bind + added hy))]]
       + vcs "\(L)h" (ob sp head to) hy3
-      + run sp body head ((L . ['inf-lt x TO]) . hy3) back
-      + run sp rest head ((L . ['inf-le TO x]) . hy3) k))
+      + inner
+      + outer))
    ; a loop with no counter: its condition holds in the body, and the measure falls around it.
    ; a break leaves with what stands there, no condition learned
    (wloop sp L c m invs body rest v hy k)
@@ -278,11 +281,12 @@
        _ (pin sp 'brk after)
        inner (run sp body head ((L . cond-tt sp head c) . hy3) back)
        _ (pin sp 'brk up)
+       outer (c = '(tru) ? () (run sp rest head ((L . cond-ff sp head c) . hy3) k))
      (vcs "\(L)e" entry hy
       + [['cx nm (cx-of hy) (rev (hinv + bind + added hy))]]
       + vcs "\(L)h" (cond-ob sp head c) hy3
       + inner
-      + (c = '(tru) ? () (run sp rest head ((L . cond-ff sp head c) . hy3) k))))
+      + outer))
    ; a call owes what its callee requires, for these arguments; what it writes comes back fresh,
    ; under what it ensures. a binder of the callee's may not catch an argument
    (binders t) (two? t ? ((<t == 'pi || <t == 'lam) ? (alts >t + binders >t) (binders <t + binders >t)) ())
@@ -339,14 +343,14 @@
             (L 'have g p) (: q (sub v p) (vcs (show L) [q] hy + run sp >ss v ((g . q) . hy) k))
             (L 'field _ _) (run sp >ss v hy k)
             (L 'if g c th)
-             (vcs (show L) (cond-ob sp v c) hy
-              + run sp th v ((g . cond-tt sp v c) . hy) (\ v2 h2 (run sp >ss v2 h2 k))
-              + run sp >ss v ((g . cond-ff sp v c) . hy) k)
+             (: no (run sp >ss v ((g . cond-ff sp v c) . hy) k)
+                yes (run sp th v ((g . cond-tt sp v c) . hy) (\ v2 h2 (run sp >ss v2 h2 k)))
+              (vcs (show L) (cond-ob sp v c) hy + yes + no))
             (L 'ife g c th el)
              (: (on v2 h2) (run sp >ss v2 h2 k)
-              (vcs (show L) (cond-ob sp v c) hy
-               + run sp th v ((g . cond-tt sp v c) . hy) on
-               + run sp el v ((g . cond-ff sp v c) . hy) on))
+                no (run sp el v ((g . cond-ff sp v c) . hy) on)
+                yes (run sp th v ((g . cond-tt sp v c) . hy) on)
+              (vcs (show L) (cond-ob sp v c) hy + yes + no))
             ; two arms meet once: what either writes comes back fresh, under what both establish
             (L 'join g c th el invs)
              (: w (uniq (filter (n \ has? v n || any (i \ mentions? n <>i) invs) (writes sp th + writes sp el)))
@@ -355,10 +359,10 @@
                          bs (rev (map (n \ (fresh L n . ty sp n)) w))
                 hs (rev (map (i \ (<i . sub v3 <>i)) invs))
                 (meet v2 h2) (vcs "\(L)j" (map (i \ sub v2 <>i) invs) h2)
-              (vcs (show L) (cond-ob sp v c) hy
-               + run sp th v ((g . cond-tt sp v c) . hy) meet
-               + run sp el v ((g . cond-ff sp v c) . hy) meet
-               + cxed sp (hs + bs + hy) (\ h (run sp >ss v3 h k))))
+                on (cxed sp (hs + bs + hy) (\ h (run sp >ss v3 h k)))
+                no (run sp el v ((g . cond-ff sp v c) . hy) meet)
+                yes (run sp th v ((g . cond-tt sp v c) . hy) meet)
+              (vcs (show L) (cond-ob sp v c) hy + yes + no + on))
             (L 'store _ _) (run sp >ss v hy k)
             ; C the walk does not read: it writes only places no term names (the ledger says which)
             (L 'raw _) (run sp >ss v hy k)
