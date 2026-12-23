@@ -57,11 +57,12 @@
    ; --- the vocabulary --------------------------------------------------------
    ; short names, typed at a prompt: strings where a person reads, values where a program does
    (hlines l)  (foldl (a \ s \ a + s + "\n") "" l)
-   (status x)  (hlines (map hstatus-line (name? x ? [x] (hnames (hunits-now 0)))))
+   (status x)  (hroot 0 @ r
+                 (hlines (? (name? x) [(hstatus-line x 0)] (tablet? r) (hstatus-tree r 0) [])))
    (units x)   (map (u \ [(u 'name) (u 'kind) (hstate (u 'name)) (peep u 'exec [])])
-                    (hunits-now 0))
-   (start nm)  (hensure nm [])
-   (stop nm)   (hstop1 nm)
+                    (hroot 0 @ r (tablet? r ? (hall r) [])))
+   (start nm)  (hnode nm @ n (tablet? n ? (hup? nm ? 1 (hstart-node n)) 0))
+   (stop nm)   (hnode nm @ n (tablet? n ? (hstop-node n) 0))
    (bounce nm) (hbounce nm)
    (logs n)    (hlines (htake (hcell 'events []) (charm? n && 0 < n ? n 20)))
    (reload x)  (hreload 0)
@@ -69,12 +70,12 @@
    (halt x)    (still (getpid 0) sig-term, "halting")
    (helm-help x)
     ("helm -- the moor answers love forms.\n"
-     + "  (status 0)      every unit; (status 'name) just one\n"
-     + "  (units 0)       the units as data\n"
-     + "  (start 'name)   bring it up, its `after` first\n"
-     + "  (stop 'name)    TERM its process group, then KILL\n"
+     + "  (status 0)      the tree; (status 'name) just one node\n"
+     + "  (units 0)       every node as data\n"
+     + "  (start 'name)   bring a node up; a sup, its children in order\n"
+     + "  (stop 'name)    TERM its process group, then KILL; a sup, its children newest first\n"
      + "  (bounce 'name)  stop, clear the restart count, start\n"
      + "  (logs 20)       the last N events, newest first\n"
      + "  (reload 0)      re-read the config; restarts nothing\n"
-     + "  (halt 0)        stop every unit and exit\n"
+     + "  (halt 0)        stop every node and exit\n"
      + "anything else is evaluated: (hcell 'conf 0), (peep (hstat 'x) 'since 0).\n")))
