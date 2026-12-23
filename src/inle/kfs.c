@@ -171,6 +171,10 @@ static love_inline struct k_fh *k_fh(int fd) {
   struct k_source *s = k_source(fd);
   return s && s->readn == ram_readn ? s->state : NULL; }
 
+bool k_fs_rdonly(int fd) {
+  struct k_fh *h = k_fh(fd);
+  return h && !h->w; }
+
 // the bytes behind fd where they never move or change, a row the kernel carries whole (no
 // heap copy, no tree member) -> them, *n their length; NULL for any other
 unsigned char const *k_fd_fixed(int fd, uintptr_t *n) {

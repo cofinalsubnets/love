@@ -324,7 +324,7 @@ d128?:1+6 15
 d1:1 10
 date:1 10
 dbare?:1+6 10
-ddown?:1 19
+ddown?:1 20
 dead?:4+2 12
 deadlab1:1+1 16
 dep:1+1 15

@@ -65,7 +65,7 @@ static lvm(lvm_mul_rep) {
    intptr_t v = getcharm(cnt);
    n = (uintptr_t) (v < 0 ? -v : v); }
  else n = (uintptr_t) maxcharm;                      // |big|: refused below
- // the apcap rule (prel.l): refused here, as Hp + n in Have() can wrap and read as room
+ // refused here, as Hp + n in Have() can wrap and read as room
  if (n > words_max) love_musttail return Push(ZeroPoint);
  if (chainp(seq)) {
   if (!n) love_musttail return Push(ZeroPoint);

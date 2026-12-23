@@ -2696,7 +2696,7 @@
 ; keeps them all; the boot's own words go regardless
 (: mop
    (: m '(cellread seal-hook stack setstack lib enter leave gv trim peek poke pick place seek stem span
-          dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core gbox gbval gbvm boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx cres csrc cbm cbname cbkind cbout apx iop letc ev-lower ev-run g2sw jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
+          dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core gbox gbval gbvm boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx cres csrc cbm cbname cbkind cbout apx iop letc ev-lower ev-run g2sw jotfuse powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
       n (filter (k \ nom? k && ("lvm_" = snip (string k) 0 4)) (keys book))
       miss (mint 0)                     ; a roster name that never bound answers this, and is skipped
       F (lib () 'guts @ e (tablet? e ? e {}))      ; C may have bound rows there at boot: join them

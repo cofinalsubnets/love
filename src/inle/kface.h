@@ -77,6 +77,7 @@ struct k_tjob *k_fd_tjob(int fd);      // NULL: not a terminal
 struct wait_fd;
 bool k_row_ready(int fd, int events);
 void k_row_close(int fd);
+bool k_fs_rdonly(int fd);                   // a ramfs file opened for reading
 long k_fd_readk(int fd, void *b, long n), k_fd_writek(int fd, void const *b, long n),
      k_poll(struct wait_fd *fds, long n, uintptr_t ms, bool once);
 // a signalfd's row: the signals it takes, shared by its dups; sys.c answers its reads and polls
@@ -104,7 +105,7 @@ void k_reset(void);
 long k_paper(int on, intptr_t v[2]), k_scan(intptr_t v[4]), k_show(uint8_t const *s, uintptr_t n, intptr_t y0, intptr_t y1),
      k_grip(int how, intptr_t x, intptr_t y), k_text(void);
 // processes (sys.c): a syscall from one, and its seat words; each holds up to k_proc_fds fds
-#define k_proc_fds 64
+#define k_proc_fds 1024
 #define k_ustack (1u << 20)                 // and a stack of this, its RLIMIT_STACK
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f);
 void **k_proc_seat(long pid);
