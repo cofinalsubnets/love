@@ -49,7 +49,7 @@
      (scare 'vlo y))
    (rd s b) (cbkind b @
      'glob (: d (vr 0) (emit s ['vlate d (cbname b)], d))
-     'cell (app s (konst s cellread) [(bvr s b) (konst s (cbname b))] 0)
+     ('cell || 'gcell) (: f (konst s cellread) n (konst s (cbname b)) (app s f [(bvr s b) n] 0))
      (bvr s b @ () (scare 'vlo-unbound (cbname b)) d d))
    ; = with a nom on either side is identity, as the interpreter's own = settles it
    (knom a) (a @ ['const v] (nom? v) ['quote v] (nom? v) _ 0)
@@ -89,11 +89,12 @@
      (: i #(s 'l) _ (pin s 'l (s 'l + [y])) d (vr 0)
         (emit s ['vclos d i (map (z \ capv s d <z >z) (zip ^#cs cs))], d)))
    (fixes s) (pin s 'fix (filter (f \ f @ [d i b] (bvr s b @ () 1 v (emit s ['vcapset d i v], 0))) (s 'fix)))
-   ; a cell starts as cellnew over a thunk of its outer binding, or a bare tablet; each row pins it
+   ; a cell starts as cellnew over a thunk of its outer binding, or a bare tablet; each row pins it.
+   ; a call's head is laid before its operands, as call lays one: the pool numbers in that order
    (newcell s c) (cbout c @
-     () (app s (konst s tablet) [(konst s 0)] 0)
-     o (: p {'m (mint 0) 'n (mint 0) 'k 'par}
-          (app s (konst s cellnew) [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
+     () (: f (konst s tablet) (app s f [(konst s 0)] 0))
+     o (: p {'m (mint 0) 'n (mint 0) 'k 'par} f (konst s cellnew)
+          (app s f [(clos s ['lam [p] (o @ ['local b] [b] _ ()) o])] 0)))
    ; a row bound to an entry over its imports (the hook's 'part) and read only as a call's head is
    ; no closure: each call takes the imports first
    (vuse v y) (? (atom? y) 0
@@ -102,14 +103,16 @@
           ['lam _ cs z] (any (c \ cbm c == cbm v) cs || vuse v z)
           ['let rs z _] (any (vrow v) rs || vuse v z)
           _ (any (vuse v) y)))
-   (part? r rows b) (: v <r (!(elem (cbkind v) '(cell glob)) && (r 1 @ ['apx 'part _ _] 1 _ 0)
+   (part? r rows b) (: v <r (!(elem (cbkind v) '(cell glob gcell)) && (r 1 @ ['apx 'part _ _] 1 _ 0)
                                && !(any (vrow v) rows) && !(vuse v b)))
-   (vrow v q) (vuse v (q 1) || (cbkind <q == 'cell && vuse v (cbout <q)))   ; a cell starts as its outer binding
+   (vrow v q) (vuse v (q 1) || (elem (cbkind <q) '(cell gcell) && vuse v (cbout <q)))   ; a cell starts as its outer binding
    (llet s rows b tl) (:
-     cs (foldl (a \ r \ (: v <r (cbkind v == 'cell && !(elem v a) ? (a + [v]) a))) () rows)
+     cs (foldl (a \ r \ (: v <r (elem (cbkind v) '(cell gcell) && !(elem v a) ? (a + [v]) a))) () rows)
      _ (each cs (c \ bind s c (newcell s c)))
      _ (each rows (r \ part? r rows b ? (pin (s 'pt) (cbm <r) (r 1)) (: v <r x (lw s <>r 0)
-         (cbkind v @ 'cell (app s (konst s (cgv 'pin 0)) [(bvr s v) (konst s (cbname v)) x] 0)
+         (pn _) (: f (konst s (cgv 'pin 0)) n (konst s (cbname v)) (app s f [(bvr s v) n x] 0))
+         (cbkind v @ 'cell (pn 0)
+                     'gcell (pn 0, emit s ['vdef (cbname v) (rd s v)])   ; a gcell's global off its box
                      'glob (emit s ['vdef (cbname v) x])
                      (bind s v x)))))
      _ (fixes s)

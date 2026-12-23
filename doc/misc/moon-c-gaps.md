@@ -41,7 +41,6 @@ What stands between here and freestanding C11:
 |---|---|
 | `_Atomic` | `_Atomic int a;` — `parse error near _Atomic` |
 | a VLA with an initializer | `int a[n] = {0};` — `parse error near ;`. C's own rule, not a gap |
-| an asm name on a local | `int x __asm__("y") = 1;` inside a function — `parse error near ;`. at file scope it names the symbol |
 | `_Pragma("pack(..)")` | stays in the stream and refuses at parse; `#pragma pack` is read (below) |
 | `#include_next` | `invalid preprocessing directive #include_next` — refused rather than ignored, since ignoring it drops a header in silence |
 | a UCN past `10FFFF` | `"\U00110000"` — a lex error, where gcc only warns |
@@ -50,10 +49,15 @@ What stands between here and freestanding C11:
 | `<math.h>`'s long double functions | `sinl` and the rest are not declared, past `ldexpl`/`frexpl`. `<tgmath.h>` has no long double arm, so a long double argument refuses: `_Generic: no association takes long double` |
 | `_Float16` on avr | `_Float16 on avr`. Everywhere else it is binary16, its arithmetic a float's rounded once where it is stored, cast, passed or returned, as clang's, held to clang by test_abi* and 456; on mips, xtensa and wasm, where clang has none, it rides as a float does |
 | `__bf16` on avr | `__bf16 on avr`. Everywhere else it is bfloat16, a single's top half, its arithmetic a float's as `_Float16`'s is, held to clang by test_abi* and 457; on a64 a struct of them is an HFA, as AAPCS64 and clang have it, where gcc passes it in the integer registers; on t16, mips, xtensa and wasm, where clang has none, it rides as a `_Float16` does |
-| complex arithmetic in a static initializer | `static double _Complex z = 1.0 + 2.0i;` — `cannot lay the initializer of 'z'`: no complex operation folds. `CMPLX(1.0, 2.0)` and a lone `2.0i` lay |
+| complex arithmetic in a static initializer, past finite parts | `+ - * /` fold as the run time computes them, bit for bit. Over a part not finite, by a zero divisor, to an overflow, or in x87's or binary128's long double: `cannot lay the initializer of 'z'`. A plain `CMPLX(INFINITY, NAN)` lays |
 | a gnu vector by value on i386, i386m16, mips, t16, t32, t32sp and t32a | `TGT: no (vector TGT)`, at a call or a definition taking or answering one, a struct holding one too. there it still computes in memory. x64, a64, rv64 and rv32 lay clang's convention, held by test_abi* and 459: x64's one-double vector and its 32- and 64-byte ones answer in xmm registers, a64's are HVA bases and its short integer vectors answer widened in v0. xtensa, avr and wasm lay one as a struct, their conventions ours |
 | `va_arg` of a 16-byte vector on x64 | `x64: no va_arg of this type`: the save area keeps an xmm's low half alone |
 | `++`/`--` on a vector, gcc's `__builtin_shuffle` | `++ or -- on a vector`, as clang refuses it; `x64: no __builtin_shuffle`, gcc's runtime-mask shuffle; clang's `__builtin_shufflevector` (constant indices) and `__builtin_convertvector` are |
+| `_BitInt(N)` past 128 bits, and past 64 on i386, i386m16, rv32, mips and t16 | `_BitInt of bit sizes greater than 128 not supported on TGT` (64 where mooncc has no `__int128`). up to 64 it lays in the narrowest standard integer that holds it, past it in an `__int128` at clang's alignment (a64's 16, the rest 8), brought back to its width after an operation, a conversion and, where clang's caller leaves the bits above (a64, mips, 33 to 64 bits on i386 and arm), a parameter's entry and a call's answer; on x64 and arm one crosses a call as a struct of two words, as clang passes it. C23's conversions by width, no promotion; `wb`/`uwb` literals, `BITINT_MAXWIDTH` 128. held to clang by test_abi* and 466, 467. clang lays up to 8388608 on x64, i386 and riscv, 128 elsewhere |
+| a `_BitInt` past 64 bits in an x64 ms_abi function or a call of one | `x64: no (expr msbitint)` |
+| a floating conversion of a `_BitInt` past 64 bits on arm | `t32a: no (cast double i128)`, as of an `__int128` there |
+| `_BitInt` on avr and xtensa | `_BitInt is not supported on TGT`, as clang |
+| a block `extern` naming a block static by its asm label | `static int n __asm__("cn");` in one function, `extern int s __asm__("cn");` in another: `undefined reference to 'cn'` at the link, where gcc resolves it in the unit. A label renames only the symbol, so the extern stays a reference of its own, and the static's symbol is local. A file-scope object reached this way links |
 | a struct aligned past 8 by value on xtensa and avr | `__attribute__((aligned(16)))` or wider as an argument or by `va_arg`: `no function of this signature`. Their ABIs are ours to set. Every other target takes any alignment, held to gcc and clang by test_abi* and 446/447 |
 
 ### the directives
@@ -97,7 +101,7 @@ defined everywhere, `__STDC_UTF_16__`/`__STDC_UTF_32__` too. `__STDC_NO_COMPLEX_
 where `_Complex` refuses, and `__STDC_NO_VLA__` is nowhere: test/gate/moon.sh holds each to what
 compiles.
 
-Absent: the `__FLT16/32/64/128*` families, `__CHAR16/32_TYPE__`, decimal floats, and
+Absent: the `__FLT16/32/64/128*` families, decimal floats, and
 `__OPTIMIZE__` at any `-O`.
 
 ---
@@ -124,9 +128,6 @@ Everything here compiles clean and hands back a value gcc does not.
 - **a `_Bool` parameter past the 6th** binds to the caller's stack slot with no arrival
   conversion: a raw 3 reads back 3. gcc's callee does the same, trusting the ABI, so this only
   bites a caller that breaks it. A `_Bool` named before `...` converts.
-- **an enum type has no identity of its own**: past parse it is the integer type that holds it,
-  so `__builtin_types_compatible_p` calls two enum types compatible (gcc: 0), and `int f(enum a);
-  int f(enum b);` is not refused as conflicting.
 
 gcc's own readings, where clang answers as moon does: a bit-field wider than int computes in its
 own width (`unsigned long long b:40`, so `x.b << 32` wraps at 40 bits); gcc's builtin `llabs`
@@ -141,15 +142,15 @@ types for 'f'"). A musttail is held to clang's rule: a call into the caller's pr
 
 Accepted where gcc refuses, and harmless: a mixed-prefix concatenation `u"a" U"b"` takes the
 first prefix; a `_Generic` row with a top-level qualifier (`int * const:`) is kept and never
-selected.
+selected. An asm label on an automatic is ignored, as gcc and clang ignore it, where they warn: mooncc has no warnings.
 
 ---
 
 ## a slow compile
 
-A struct copy lays a load and a store a word, straight-line: `struct big b = z;` over a
-280,000-byte struct is 70,000 instructions and about 6 s at `-O0` on x64, linear in the size,
-where gcc calls `memcpy`. The zeroing (`lozero`) loops past 16 words; a copy has no such loop.
+None known. A range designator, a local aggregate's initializer and a struct copy are each
+linear in their size; a zeroing or a copy past 16 words is a loop, four chunks a turn. A tower
+of casts, integer or float, constant or not, folds and lowers each level once.
 
 ---
 
@@ -240,9 +241,14 @@ lacks (`sinl`, the `__*_chk` family, `j0`) stops at the link. The classifying on
 `isinf` inline, `isnan`, `signbit`, `finite` and their typed forms through `__fpclassify` and
 `__signbit`. The decimal-float rows (`fabsd32`..) refuse with the types.
 
+gcc's generic `__atomic_load`, `_store`, `_exchange` and `_compare_exchange` take their values by
+address: each is its `_n` form over the object read as the unsigned of its size, so a float, a
+pointer or a small struct goes through as gcc's does where the size is 1, 2, 4 or 8 and the
+alignment covers it.
+
 gcc's own small builtins lay as C: the typed overflow and carry ones (`saddl_overflow`, `addc`),
 `clrsb`, the `imax` and type-generic bit counts (`clzg`, `popcountg`..), `classify_type` (an enum
-answers an int's 1, gcc's 3), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
+expression answers an int's 1, as gcc's; gcc's type-name form, 3 for an enum, is not read), `fpclassify`, `isfinite`, `isnormal`, `isinf_sign`, the C99
 comparisons, the infinities, the rounding conversions (`iceil`, `lfloor`..), `powi` (through
 `pow`, which rounds once where gcc's repeated product may not), `cexpi`,
 `expect_with_probability`, `speculation_safe_value`, `bswap128` and `FUNCTION`. Refused by
@@ -250,13 +256,16 @@ name: `nans` and `issignaling` (no signalling NaN), `FILE` and `LINE`, `clear_pa
 `setjmp`/`longjmp`, `apply`, `return`, `stack_address`, and the unwinder's (`eh_return`,
 `dwarf_cfa`, `unwind_init`..).
 
+gcc's spellings: `__complex__` and `__complex` for `_Complex`, an integer's imaginary suffix (`2i`,
+a complex double as a float's is), the obsolete `name: v` designator, and complex `==` and `!=`
+part by part. A complex `+` or `-` of two literals folds to one, and a complex declarator's real
+or other-complex initializer converts, so `static __complex__ double z = 1 + 2i` lays.
+
 Owed, each refusing loudly today:
 
 | construct | message |
 |---|---|
-| `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` (the generic forms) | `__atomic_load is not carried out (its _n form is)` |
-| `__builtin_classify_type` | `x64: no __builtin_classify_type` |
-| gcc's old `field:` initializer | `parse error near :` |
+| a generic `__atomic_load`, `_store`, `_exchange`, `_compare_exchange` of an object not 1, 2, 4 or 8 bytes aligned to its size (gcc calls libatomic) | `__atomic_load is not carried out (its _n form is)` |
 | nested functions | `parse error near {` |
 
 ---
@@ -312,8 +321,14 @@ in hand, since a rostered line goes stale in silence.
 x64 census: 1064 pass, 454 refuse where gcc builds (about 330 of them gcc's library builtins,
 `__builtin_abort` and its kin, not yet forwarded to their libc names; 33 vector types; 23 nested
 functions), 14 answered wrong. Of the 14, the moon defects are fixed; the rest are gcc's own
-readings above, undefined behaviour (an uninitialized read, a program's own `llabs`), and the
-enum row.
+readings above and undefined behaviour (an uninitialized read, a program's own `llabs`); the
+one an enum's identity answered wrong is closed, the census not re-run here.
+
+A second x64 census, the builtins carried: 1424 pass, 99 refuse where gcc builds (33 vector
+types, a census before they landed; 23 nested functions; 6 a variably modified struct member; 5
+`__builtin_longjmp`; 5 `scalar_storage_order`; 4 a program's own `bool`, `true` or `false`, which
+moon's gnu dialect predefines), 9 answered wrong: two moon defects since fixed (`__builtin_expect`'s
+hint's effects, an overflow builtin into a 128-bit result), the rest among the first census's.
 
 The rest are recommendations:
 - **csmith** — random programs for differential testing against gcc/clang. Not installed.

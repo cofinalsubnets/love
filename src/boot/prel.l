@@ -50,20 +50,7 @@
                (pin (? (tablet? m) m (: t (tablet 0) _ (pin F 0 t) t)) a b))
 
 )
-; numfn lays the n-fold thread with spin/place, so applying a fixnum never re-enters the
-; compiler. the helpers pass th/f/n explicitly: a closure over the forward-bound th
-; miscompiles under c0.
-(: (nfnest f i acc) (? (< i 1) acc (nfnest f (+ -1 i) (. f (. acc ()))))
-   (nfq th f i n) (? (< i n) (: _ (place (+ 1 (* 2 i)) lvm_quote th) _ (poke (+ 2 (* 2 i)) f th) (nfq th f (+ 1 i) n)) th)
-   (nfa th i n) (? (< i n) (: _ (place (+ (+ 3 (* 2 n)) i) lvm_ap th) (nfa th (+ 1 i) n)) th)
-   (numfn n f) (:                                  ; build (\ x (f (f ... (f x)))), n f's
-     src (. '\ (. 'x (. (nfnest f n 'x) ())))  ; alloc before spin
-     th (spin (+ 5 (* 3 n)))                         ; [src] n*[quote f] [arg n] n*[ap] [ret 1]
-     _ (poke 0 src th) _ (nfq th f 0 n)             ; no allocation past spin: th can't move
-     _ (place (+ 1 (* 2 n)) lvm_arg th) _ (poke (+ 2 (* 2 n)) n th)   ; arg n: x, under n f's
-     _ (nfa th 0 n)
-     _ (place (+ 3 (* 3 n)) lvm_ret th) _ (poke (+ 4 (* 3 n)) 1 th)
-   (seek 1 th))
+(:
    ;; FIXME rename | -> bit-or to free | for pipe operator
    (constellation? x) (numeric? x)   ; the whole numeric tower, trays too
    (whole? n) (| (charm? n) (sun? n))       ; integer-valued
@@ -71,28 +58,11 @@
    ; what fits here fits an int tray cell.
    max-word (+ (* max-charm 2) 1)
    min-word (* min-charm 2)
-   ; a tunable ceiling: a numeral compose count above it scares instead of allocating O(k).
-   ; retune: (pin apcap 0 n).
-   apcap (pin (tablet 0) 0 1048576)              ; a raw box: the brace's hash isn't built yet
    (ipow b k) (? (< k 1) 1 (: h (ipow b (// k 2)) h2 (* h h) (? (= 0 (% k 2)) h2 (* h2 b))))
-   ; each site keeps its own (scare 'apcap k) as the cond result, so a recovering help's value
-   ; is the result directly, no thunk on the hot path. don't factor it out.
-   (apover k) (< (peep apcap 0 0) k)
-   ; powover guards the result size, not the count: only an exact base beyond +-1 can grow, so it
-   ; reads the box as a word budget (the stock 2^20 allows an 8MB number).
-   (powover b m) (? (apover m)
-                    (? (whole? b)
-                       (: a (abs b)
-                          (? (< a 2) 0
-                             (< (* 64 (peep apcap 0 0)) (* m (/ (log a) (log 2))))))
-                       0)
-                    0)
    ; x ** n across the tower: a tray exponent -> fpow elementwise, an integer -> exact squaring
    ; (a negative one the reciprocal, so (-1 x) == (/ 1 x)), else the inexact `fpow`
    (powg x n) (? (tray? n) (fpow x n)
-                 (whole? n) (: m (abs n)
-                             (? (powover x m) (scare 'apcap m)
-                                (< n 0) (/ 1 (ipow x m)) (ipow x m)))
+                 (whole? n) (: m (abs n) (? (< n 0) (/ 1 (ipow x m)) (ipow x m)))
                  (fpow x n))
    ; church application: a numeric operand gives x ** n, a function composes n times.
    ; keep cmp2..cmp8 straight-line: a counting applier measures ~45% slower at k=2..8.
@@ -105,23 +75,19 @@
         (cmp8 f x) (f (f (f (f (f (f (f (f x))))))))
         ; frequency-ordered, so it stays a chain: a table would only pay past k=6
         (cmp k) (? (= k 2) cmp2 (= k 3) cmp3 (= k 4) cmp4 (= k 5) cmp5 (= k 6) cmp6 (= k 7) cmp7 (= k 8) cmp8 0)
-        ; past cmp8 numfn lays a straight-line thread of 3n+5 cells; past nfcap that grows
-        ; too big, so nfloop composes by counting instead
+        ; past cmp8 a count composes by counting, in constant space
         (nfloop n f x) (? (< n 1) x (nfloop (+ -1 n) f (f x)))
-        nfcap 1024
         ; a coin whose kind pins star is numeric by declaration, so a numeral powers it through
-        ; its own * (ipow is generic). no size to read, so this lane keeps the count cap.
+        ; its own * (ipow is generic)
         (starred? x) (? (coin? x) (: e (kreg 0 (kind x)) (? (two? e) (= 1 (cup e 'star)) 0)) 0)
-        (num-ap n x) (? (constellation? x) (powg x n)
+        ; the charms 1 and 0 answer first: 1 is the identity and 0 the constant 1, on every x
+        (num-ap n x) (? (== n 1) x (== n 0) 1
+                        (constellation? x) (powg x n)
                         (starred? x)
-                        (? (whole? n) (: m (abs n)
-                                         (? (apover m) (scare 'apcap m)
-                                            (< n 0) (/ 1 (ipow x m)) (ipow x m)))
-                           ())
-                        (: k (saturate n)
-                           (? (< k 1) 1 (= k 1) x
-                              (apover k) (scare 'apcap k)
-                              (: c (cmp k) (? c (c x) (< nfcap k) (nfloop k x) (numfn k x))))))
+                        (? (whole? n) (: m (abs n) (? (< n 0) (/ 1 (ipow x m)) (ipow x m))) ())
+                        (? (whole? n) (< n 0) 1) ()       ; a power of a function is a natural one: no inverse, no root
+                        (nil? x) ()
+                        (: c (cmp n) (? c (c x) (nfloop n x))))
         (pin book 'num-ap num-ap)))
 ; seal-hook caches num-ap into the VM, so it must follow the pin above.
 (seal-hook 0 num-ap)
@@ -798,7 +764,7 @@
 ; (cells pairs.. . body), or () when nothing boxes or moves.
 ; the law: every row and the body see every row, so a read at or before its row's run is a
 ; cell's, missing until the pin. vis: the boxed let's names the read sees
-(: (boxfix-core prs body es out) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
+(: (boxfix-core prs body es out fw) (: (rmc cs ns) (filter (p \ !(elem <p ns)) cs)
    ; bnd: the lexical binder set, seeded with the scope's own names, so a local is never a macro head.
    ; cs holds cells (v m . v) and renames (v . m)
    (sub cs x bnd vis) (?
@@ -827,25 +793,41 @@
     (atom? >bs) (list (sub (rmc cs ns) <bs (cat ns bnd) vis))
     (: nd (dsug <bs <>bs)
        (<nd . sub (rmc cs ns) >nd (cat ns bnd) vis . subl cs >>bs ns bnd vis)))
-   (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
+   ; fw: a global let's names a lambda row reads before their rows, each a cell made now, its
+   ; row pinning it and defining the global off it. answers the binding list
+   (gc ns0) (: cs (map (n \ n . (glob? n ? (: v (gbval n) (cellnew (_ \ v))) (tablet 0)) . n) fw)
+     (one p) (: c (assoc <p cs)
+               (? (lambp >p) [<p (sub cs >p ns0 fw)]
+                  (two? c) ['_ (list pin <>c (list '\ <p) >p) <p (list cellread <>c (list '\ <p))]
+                  [<p >p]))
+     (catmap one prs))
+   (two? fw ? (gc (map cap prs)) (: hs (hoist prs es) ps (hoisted hs prs) bx (boxset ps (hoisted hs es))
       (() == bx && atom? hs ? ()
        (: cs (mkcs bx out) ns0 (map cap prs)
           (one p) (: d (sub cs >p ns0 ns0)
                         (elem <p bx ?
                            (: c (assoc <p cs) ('_ . list pin <>c (list '\ >>c) d))
                            (cap p . d)))
-          (cs . cellbinds cs out + map one ps . sub cs body ns0 ns0))))))
+          (cs . cellbinds cs out + map one ps . sub cs body ns0 ns0)))))))
 ; the flat-list adapters: a `:` binding list -> (the rewritten list . the cells laid), the input
 ; and () when nothing boxes. boxfix-es takes the read graph; boxfix walks for its own. ev.c
 ; calls "boxfix" off the book, so c0 compiles through it: it must exist before ev.l does.
 (: (boxfix-es fs es out) (bodyless? fs ? (fs . ())
-    (: pb (bpr fs) r (boxfix-core <pb >pb es out)
+    (: pb (bpr fs) r (boxfix-core <pb >pb es out ())
        (two? r ? ((catmap (p \ list <p >p) <>r + list >>r) . <r) (fs . ()))))
    (bodyless? l) (? (atom? l) 1 (atom? >l) 0 (bodyless? >>l))
    (bpr fs) (atom? >fs ? (0 . <fs)
                (: r (bpr >>fs) ((dsug <fs <>fs . <r) . >r))))
 ; boxlet: a let's rows boxed on their own read graph
 (: (boxlet fs b) <(boxfix-es fs (bodyless? fs ? () (breads <(bpr fs))) b))
+; gbox: a global let, its lambda rows' reads of a name before its row boxed; a global read now
+(: gbvm (mint 0)
+   (gbval k) ((: (go s) (? (atom? s) () (: v (peep <s k gbvm) (v == gbvm ? (go >s) v)))) (stack ()))
+   (gbox fs) (: prs <(bpr fs) ns (map cap prs) lams (map cap (filter (p \ lambp >p) prs)) rd (breads prs)
+     fw (foldl (a \ i \ (? (lambp >(prs i))
+                 (foldl (a \ r \ (: n <r (elem n (take i ns + lams) || elem n a ? a (a + [n])))) a >(rd i)) a))
+               () ^#prs)
+     (two? fw ? (boxfix-core prs () () () fw) fs)))
 ; prebox: the lets nested in a let's rows box first, so a cell's thunk of its outer binding is a
 ; free read. d is under a lambda, where a body-less let answers its last row, and out of one it
 ; binds globals and stays; l 1: x is a let's rows, 2: a form's operands
@@ -893,8 +875,8 @@
    (apuniq l) (foldl (a \ x \ (elem x a ? a (a + [x]))) () l))
 ; c0's door: out the names an enclosing binder holds, d under a lambda. c0 rebuilds a let's lambda
 ; from its imports by name, so under a lambda a let's name that shadows one goes apart first
-(: (boxfix fs out d) (: r (d ? (lapart fs out) (fs . ())) f1 <r o (>r + out)
-                        (boxlet (prebox f1 (ln f1 + o) d 1) o)))
+(: (boxfix fs out d) (: r (d ? (lapart fs out) (fs . ())) f1 <r o (>r + out) x (prebox f1 (ln f1 + o) d 1)
+                        (!d && bodyless? x ? (gbox x) (boxlet x o))))
 
 ; pat -- @ : pattern matching, one macro and no special form. laws in test/pat.l.
 ;
@@ -946,7 +928,7 @@
    rtag (mint 0)                 ; heads a string split's run of anchors
    (lit d) ['\ d]               ; d, as the code that answers d
    ; a quoted literal is compared with `=`, nom or not: numeric across kinds, 5 matches 5.0
-   (weq d v) [['= (lit d) v]]
+   (weq d v) [[(=) (lit d) v]]
    wnil [() () ()]
    (wts ts) [ts () ()]
    (wgd g) [() () [g]]
@@ -963,10 +945,11 @@
 
    ; (pw p v) -- one walk, three answers: the tests over the access form v, the
    ; (nom access) pairs its body binds, and the guards, which are neither.
+   ; a test's head goes in as the function itself, so a row of the same name cannot catch it
    (pw p v)
      (? (nom? p) (p = '_ ? wnil [() [[p v]] ()])
-        (p == ()) (wts [['= () v]])                        ; () is the empty list, and asks for it
-        (atom? p) (wts [['= p v]])
+        (p == ()) (wts [[(=) () v]])                        ; () is the empty list, and asks for it
+        (atom? p) (wts [[(=) p v]])
         (: h (opword <p) as >p                     ; opfix's glued heads are values; opword names them
            (? (h = '?) (? (atom? as) (wlist p v)           ; a guard: (? g1 .. gn pat), or (? g)
                           (atom? >as) (wgd <as)
@@ -976,7 +959,7 @@
               ; and ([a _] @ [_ a]) fits a pair of equals
               (h = '@) (foldl wcat wnil (map (q \ pw q v) as))
               ; the pin, ^x: an equality against x read from outside, one operand only
-              (h = 'jot && 1 = #as) (wts [['= <as v]])
+              (h = 'jot && 1 = #as) (wts [[(=) <as v]])
               ; alternatives, anywhere: one test, the branches ||ed, each owning its equalities
               ; and guards. a nom is read from whichever branch matched, () where none binds it
               (h = '||)
@@ -989,8 +972,8 @@
               (h = '\) (two? >as ? (wlist p v) (wts (weq <as v)))      ; (\ x b) is a lambda, a form
               (h = 'list) (wlist as v)
               (h = '.) (2 = #as ?                         ; the cons tag
-                                        (wcat (wts [['two? v]])
-                                              (wcat (pw <as ['cap v]) (pw <>as ['cup v])))
+                                        (wcat (wts [[two? v]])
+                                              (wcat (pw <as [cap v]) (pw <>as [cup v])))
                                         (wlist p v))
               ; a text hole, (weave (list "x" (v) "y")), is the + chain of its pieces: a hole is a
               ; singleton round its sub-pattern. holes side by side, nothing to cut between them,
@@ -1009,8 +992,8 @@
                                 ; `+` is left-handed: ([a b] + [c] + t) re-associates right
                                 (two? l ? (<l = '+) ()) (pw ['+ <>l ['+ <>>l t]] v)
                                 (wlist p v))))
-              (h = 'hash) (wcat (wts [['tablet? v]]) (wkv as v))
-              (h = 'tuple) (wcat (wts [['tray? v] ['= #as ['tally v]]])
+              (h = 'hash) (wcat (wts [[tablet? v]]) (wkv as v))
+              (h = 'tuple) (wcat (wts [[tray? v] [(=) #as [tally v]]])
                                  (widx as v 0))
               (wlist p v))))                               ; untagged: the form's own shape, exact
    (wq as v) (two? >as ? (wcat (wgd <as) (wq >as v)) (pw <as v))   ; guards, then the shape
@@ -1026,15 +1009,15 @@
    ; a pattern longer than its value must never reach a `cap`, so the run is claimed before it
    ; is read: `two?` on the head, then one `long?` for the rest. the head's test stays separate:
    ; the decision tree hoists it, and the tag compare must come before the arity walk.
-   (warity k v) (k = 1 ? [['two? v]] [['long? k v]])
+   (warity k v) (k = 1 ? [[two? v]] [[long? k v]])
    (wrun ps v end)
      (atom? ps ? (end v)
       (: n #ps
-       (wcat (wcat (wts [['two? v]]) (pw <ps ['cap v]))
-             (n = 1 ? (end ['cup v])
-              (wcat (wts (warity (n - 1) ['cup v])) (wskip >ps ['cup v] end))))))
-   (wskip ps v end) (atom? ps ? (end v) (wcat (pw <ps ['cap v]) (wskip >ps ['cup v] end)))
-   (wlist as v) (wrun as v (r \ wts [['= () r]]))
+       (wcat (wcat (wts [[two? v]]) (pw <ps [cap v]))
+             (n = 1 ? (end [cup v])
+              (wcat (wts (warity (n - 1) [cup v])) (wskip >ps [cup v] end))))))
+   (wskip ps v end) (atom? ps ? (end v) (wcat (pw <ps [cap v]) (wskip >ps [cup v] end)))
+   (wlist as v) (wrun as v (r \ wts [[(=) () r]]))
    (wrest ps t v) (wrun ps v (pw t))
 
    ; --- the string split -------------------------------------------------------
@@ -1050,10 +1033,10 @@
    (wpin? q) (two? q ? (opword <q = 'jot ? (1 = #>q)))
    (anchor? q) (string? q || wpin? q)
    (atext q) (string? q ? q <>q)
-   (alen q) (string? q ? #q ['tally <>q])
-   (padd a b) (? (charm? a && charm? b) (a + b) (b == 0) a (a == 0) b ['+ a b])
-   (psub a b) (? (charm? a && charm? b) (a - b) (b == 0) a ['- a b])
-   (acat a b) (string? a && string? b ? (a + b) ['+ a b])
+   (alen q) (string? q ? #q [tally <>q])
+   (padd a b) (? (charm? a && charm? b) (a + b) (b == 0) a (a == 0) b [(+) a b])
+   (psub a b) (? (charm? a && charm? b) (a - b) (b == 0) a [(-) a b])
+   (acat a b) (string? a && string? b ? (a + b) [(+) a b])
    ; the pieces, a run of anchors gathered under rtag
    (aruns ps) (? (atom? ps) ()
                  (anchor? <ps) (: r (aruns >ps)
@@ -1065,7 +1048,7 @@
    ; is sits?, in place; a pin's text is read at match time, so it snips. the nif goes in as
    ; the head's value, not quoted: ev inlines a value head at its arity
    (lfwd r pos v) (atom? r ? () (: e (padd pos (alen <r))
-                                   ((string? <r ? [sits? v pos <r] ['= (atext <r) ['snip v pos e]]) . lfwd >r e v)))
+                                   ((string? <r ? [sits? v pos <r] [(=) (atext <r) [snip v pos e]]) . lfwd >r e v)))
    (lbck r end v) (lfwd r (psub end (rlen r)) v)
    (meet? rs) (two? >rs ? (!(run? <rs) && !(run? <>rs) ? 1 (meet? >rs)))
    ; a literal among the pieces, no bracket, and no two free pieces side by side: anything
@@ -1079,32 +1062,32 @@
         rr (two? m0 ? (run? (last m0) ? >(last m0)))
         mid (two? rr ? (init m0) m0)
         lo (rlen lr)
-        hi (psub ['tally v] (rlen rr))
-        pre ([['string? v]] + map (q \ ['string? <>q]) (filter wpin? ps)
-             + lfwd lr 0 v + lbck rr ['tally v] v
-             + [(two? mid ? ['<= lo hi] ['= lo hi])])
+        hi (psub [tally v] (rlen rr))
+        pre ([[string? v]] + map (q \ [string? <>q]) (filter wpin? ps)
+             + lfwd lr 0 v + lbck rr [tally v] v
+             + [(two? mid ? [(<=) lo hi] [(=) lo hi])])
         ; a free piece's text: the whole value when nothing is cut off it
-        (part a b) (a == 0 ? (same? b ['tally v] ? v ['snip v a b]) ['snip v a b])
+        (part a b) (a == 0 ? (same? b [tally v] ? v [snip v a b]) [snip v a b])
         ; each needle is sought from where the free piece before it starts
         (cut ms cur)
           (atom? >ms ? (pw <ms (part cur hi))
              (: rn ><>ms n (foldl acat "" (map atext rn))
                 at [subidx v n cur] e (padd at (rlen rn))     ; v and the needle are strings by now
-                (wcat (wts [['<= 0 at] ['<= e hi]])
-                      (wcat (pw <ms ['snip v cur at]) (cut >>ms e)))))
+                (wcat (wts [[(<=) 0 at] [(<=) e hi]])
+                      (wcat (pw <ms [snip v cur at]) (cut >>ms e)))))
         (wcat (wts pre) (two? mid ? (cut mid lo) wnil)))
    (wkv as v) (atom? >as ? wnil
-               (: g ['peep v <as (lit gone)]
-                (wcat (wcat (wts [['! ['= (lit gone) g]]]) (pw <>as g))
+               (: g [peep v <as (lit gone)]
+                (wcat (wcat (wts [[nil? [(=) (lit gone) g]]]) (pw <>as g))
                       (wkv >>as v))))
-   (widx as v i) (atom? as ? wnil (wcat (pw <as ['peep v i ()]) (widx >as v (i + 1))))
+   (widx as v i) (atom? as ? wnil (wcat (pw <as [peep v i ()]) (widx >as v (i + 1))))
 
    ; the non-linear pass: a nom already sighted becomes an `=` against the access
    ; form that first bound it, and drops out of the binder list.
    (dedup bs seen)
     (atom? bs ? wnil
      (: b <bs e (assoc <b seen)
-      (wcat (atom? e ? [() [b] ()] (wts [['= <>e <>b]]))
+      (wcat (atom? e ? [() [b] ()] (wts [[(=) <>e <>b]]))
        (dedup >bs (atom? e ? (b . seen) seen)))))
 
    (pand ts) (? (atom? ts) 1 (atom? >ts) <ts  ('&& . ts))
@@ -1126,8 +1109,8 @@
    (flat cs els) ('? . (catmap (c \ [(pand (<c + c 2)) <>c]) cs) + [els])
    ; exclusive answers: x = 'a, x = 'b, x = () and two? x hold at most one at a time
    (kon? c) (c == () || two? c && <c = '\ && two? >c && atom? >>c && nom? <>c)
-   (eqk? t) (two? t && <t = '= && two? >t && kon? <>t && two? >>t && atom? >>>t)
-   (two1? t) (two? t && <t = 'two? && two? >t && atom? >>t)
+   (eqk? t) (two? t && <t == (=) && two? >t && kon? <>t && two? >>t && atom? >>>t)
+   (two1? t) (two? t && <t == two? && two? >t && atom? >>t)
    (excl? t u) (? (eqk? t) (? (eqk? u) (same? <>>t <>>u && !(same? <>t <>u))
                                (two1? u) (same? <>>t <>u)
                                ())

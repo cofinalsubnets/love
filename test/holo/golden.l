@@ -12,7 +12,9 @@
       (want = got ? (bump pass)
        (bump fail,
         sayln $ "FAIL " + name + ": want " + show want + " got " + show got + "\n"))
-   (chk2 name want target prog) (chk-eq name want (holo-hex target prog))
+   ; and the glaze's lane, assemble-str, lays the same bytes as one string
+   (chk2 name want target prog) (chk-eq name want (holo-hex target prog),
+                                 chk-eq (name + ".str") (holo-str target prog) (assemble-str target prog 'bytes))
    (chk name want prog) (chk2 name want 'x64 prog)
 
    ;; -- the golden table: (name expected-hex IR-program) --
@@ -504,6 +506,12 @@
               "ld1r {v31.2d}, [x9], #8" "ld1r {v0.4s}, [x1]" "ld1r {v1.16b}, [x2], x3"
               "smov w0, v0.b[0]" "smov x1, v2.h[3]" "smov x3, v4.s[1]" "smov w5, v6.b[15]"
               "addv s0, v1.2s" "sminv h0, v1.16b" "ld1r {v0.4s}, [x1], #16" "smov w0, v1.s[0]"]))
+   ; one lane of one register, loaded or stored, written back by its size or a register, as llvm-mc
+   _ (chk-eq "gas.a64.lane"
+        ["4491000d" "201c404d" "44819f0d" "020cc90d" "20589f4d" "4584df4d" 'gas-a64-operand]
+        (map (l \ trap (x \ holo-hex 'a64 (gas-text 'a64 x)) l (\ a b a))
+             ["st1 {v4.s}[1], [x10]" "ld1 {v0.b}[15], [x1]" "st1 {v4.s}[0], [x10], #4" "ld1 {v2.b}[3], [x0], x9"
+              "st1 {v0.h}[7], [x1], #2" "ld1 {v5.d}[1], [x2], #8" "st1 {v4.s}[0], [x10], #8"]))
    _ (chk-eq "gas.a64.sys"
         '((msri daifset 15) (tlbi vmalle1is zr) (dsb ish) (lea r9 sp 0) (msri spsel 1) (lea sp r9 0)
           (mrs r9 cpacr_el1) (or r9 r9 3145728) (msr cpacr_el1 r9) (isb) (brk 0) (udf 0) (dbrk 61440) (hvc 0)
@@ -2031,6 +2039,30 @@
                   (0 "002000200110012001200820090b"))
                 (map (f \ [<f (hexs (map (f 1) ^#(f 1)))]) (wm 'funcs)),
          chk-eq "w.sig.face" '(("g" func 4) ("old" func 3)) (take 2 (wm 'exports))))
+
+   ;; -- a backend's memo, read by the string lane: the same bytes with one pinned, again from it;
+   ;; flat forms kept, a jump to a mint's label not; a full one starts over --
+   _ (: be (backends 'x64)  m (mint 0)
+        (sb p) (assemble-str 'x64 p 'bytes)
+        p '((label top) (ld r0 r1 16) (st r1 -24 r0) (ld r0 r1 16) (cmp r0 0) (br ne top) (jmp top) (ret))
+        q [['label m] '(add r1 r1 8) ['jmp m] '(ret)]
+        bp (holo-str 'x64 p)  bq (holo-str 'x64 q)
+        _ (pin be 'memo {'m {} 'n 0})
+        mp (sb p)  mp2 (sb p)  mq (sb q)  n ((be 'memo) 'n)
+        _ (pin be 'memo {'m {} 'n 65536})
+        _ (sb p)  nc ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.same" [bp bp bq] [mp mp2 mq],
+         chk-eq "memo.flat" 7 n,
+         chk-eq "memo.cap" 6 nc))
+   ;; ..and none kept where a form lays from the one before it: rv64's br from its cmp
+   _ (: be (backends 'rv64)
+        p '((label top) (cmp r0 r1) (br eq top) (cmp r2 r3) (br eq top) (cmp r0 r1) (br eq top) (ret))
+        want (holo-str 'rv64 p)
+        _ (pin be 'memo {'m {} 'n 0})
+        got (assemble-str 'rv64 p 'bytes)  n ((be 'memo) 'n)
+        _ (pin be 'memo 0)
+        (chk-eq "memo.lowstate" [want 0] [got n]))
 
    ;; -- summary; nonzero exit on any miss --
    np (peep pass 0 0) nf (peep fail 0 0)

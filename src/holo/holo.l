@@ -219,7 +219,8 @@
           feed >r >ins <r op))
 
    ;; -- the backend registry. a backend is a tablet { 'lower 'patch }, plus 'refix where the
-   ;; linker reaches in. --
+   ;; linker reaches in, and 'lowstate where a form's bytes hang on the forms before it (a fused
+   ;; compare's operands), so no memo keeps them. --
    backends {}
    (defbackend name be) (pin backends name be)
    ;; -- the targets' facts, asked by meaning: a -t name's row, then its machine's by e_machine,
@@ -256,6 +257,20 @@
    (thumb-hosted? t) (hf t 'aprof)             ; ..with a kernel under it
    (aprofile? t) (hf t 'aprof)                 ; ..on an A-profile core
    (lower-with be ins)         (peep be 'lower 0 ins)
+   ;; a backend may carry a memo, {'m {} 'n 0}: a flat form's bytes by the form, its operands
+   ;; fixnums and names; a string, or the list where a fix rides in it. a run pins one, never a
+   ;; bake, so no image keeps it; past memo-cap it starts over. a 'lowstate backend lays every form
+   memo-cap 65536
+   (flat? ins) (all (o \ charm? o || (nom? o && !(mint? o))) >ins)
+   (lowstr be ins) (lower-with be ins @ b (all charm? b ? (string b) b))
+   (lower-str be ins)
+      (peep be 'memo 0 @ mh
+         (? (!(tablet? mh) || peep be 'lowstate 0 || !(flat? ins)) (lowstr be ins)
+            (peep (mh 'm) ins () @ ()
+               (: b (lowstr be ins)
+                  _ (mh 'n < memo-cap ? 0 (pins mh 'm {} 'n 0))
+                  (pin (mh 'm) ins b, pin mh 'n (mh 'n + 1), b))
+               b b)))
    (patch-with be k t s w aux) (peep be 'patch 0 k t s w aux)
    ;; the linker's door onto the same encoders: a rel relocation keeps its addend (and a
    ;; movw/movt's Rd) in the field, so this takes the field's bytes and answers the re-encode.
@@ -485,6 +500,21 @@
          p (lay prog be 0 () lbls)
        {'bytes (resolve <p >p be 0) 'labels >p})
    (assemble target prog) (assemble-at target prog {})
+   ;; -- the glaze's lane, assemble-str: the same bytes as one string. a form lays its bytes as a
+   ;; string, one a fix rides in [addr items] resolved once the labels stand, and one cats joins them --
+   (lays prog be addr labels cs)
+      (? (atom? prog) [(rev cs) labels]
+         (<prog @ ins
+            (? (<ins = 'label) (pin labels (ins 1) (label-addr ins addr), lays >prog be addr labels cs)
+               (elem <ins '(align dalign)) (: b <(lay [ins] be addr () {}) (lays >prog be (addr + #b) labels ((string b) . cs)))
+               (: c (lower-str be (flagidiom be ins >prog))
+                  (string? c ? (lays >prog be (addr + #c) labels (c . cs))
+                     (lays >prog be (addr + foldl (a \ x \ a + item-len x) 0 c) labels ([addr c] . cs)))))))
+   (assemble-str target prog)
+      (: be (backends target)
+         _ (tablet? be ? () (scare 'no-backend target))
+         r (lays prog be 0 {} ())  ls (r 1)
+       {'bytes (cats (map (c \ string? c ? c (string (resolve (c 1) ls be (c 0)))) (r 0))) 'labels ls})
    ;; -- assemble-org: laid from org, so labels carry load addresses and an abs64 fixup resolves;
    ;; it relaxes branches (laylax), where assemble does not. --
    (assemble-org target prog org)

@@ -17,22 +17,22 @@
  (mint 0 @ m (m = m 5))    ; an anonymous one too
  (8 = (3 2))               ; (3 2) = 2 ** 3
  (13 = ((3 (+ 1)) 10)))    ; non-numeric operand -> (+ 1) composed 3 times on 10
-; every numeric kind is a church numeral; 0 is const-1. the compose count is ($ n):
-; non-positive is zero, a float ceils, a complex or array its saturated net
+; a natural is a church numeral, and 0 is const-1. a function has no other power, so a head
+; that is no natural -- a float, a complex, an array, one under 0 -- composes nothing and answers ()
 (test
  (8 = (3 2.0))                                                              ; float operand: 2.0 ** 3 = 8.0, = bridges to 8
  (9 = (2.0 3))                                                              ; float operator: 3 ** 2.0 via real power = 9.0
- (13 = ((2.5 (+ 1)) 10))                                                    ; float operator on a fn: ($ 2.5)=3 compositions
- (10 = (((0 - 2.5) (+ 1)) 10))                                              ; saturation first: ($ -2.5)=0 -> the zero numeral
- (10 = ((-3 (+ 1)) 10)) (1 = (-3 (+ 1)))                                    ; (-3 f) = (0 f) = 1 -- negatives have no church content
+ (() = (2.5 (+ 1))) (() = (3.0 (+ 1)))                                      ; float operator on a fn: no natural, whole or not
+ (() = ((0 - 2.5) (+ 1)))                                                   ; a head under 0 composes nothing: ()
+ (() = (-3 (+ 1))) (() = ((-3 (+ 1)) 10))                                   ; negatives have no church content, and () applied is ()
  (10 = ((0 (+ 1)) 10))                                                      ; (0 f) = 1 = identity numeral -> 10 unchanged
  (1 = (0 'anything))                                                        ; 0 is const-1: (0 x) = 1 for every x
  ((cask 4) 9 = ())                                                          ; a cask applied reads as its string: past the end, ()
  (all id ((2 (star-tray '(3) '(2 3 4))) = star-tray '(3) '(4 9 16)))          ; array operand: elementwise ** broadcast
  (all id ((5 ** star-tray '(3) '(2 3 4)) = gem-tray '(3) '(25.0 125.0 625.0)))  ; a tray exponent: 5 ** [2 3 4] elementwise
  (4 = (star-tray '(3) '(2 3 4) 2))                                          ; a tray applied indexes
- (13 = (((3 ~ 4) (+ 1)) 10))                                                ; complex operator on a fn: compose ($ (3 ~ 4)) = 3, the real part
- (10 = (((-3 ~ 4) (+ 1)) 10))                                               ; ... but a complex sorting negative saturates to 0
+ (() = ((3 ~ 4) (+ 1)))                                                     ; complex operator on a fn: no natural
+ (() = ((-3 ~ 4) (+ 1)))                                                    ; ... whichever way it sorts
  (twin? ((0 ~ 1) 5))                                                        ; complex operator on a number -> complex power (5^i)
  (abs (1 - abs ((0 ~ 1) 5)) < 0.0001)                                       ; |5^i| = 1 exactly (w^z = exp(z Log w))
  (abs (im ((0 ~ 1) (0 ~ 1))) < 0.0001))                                     ; i^i = e^(-pi/2) is real

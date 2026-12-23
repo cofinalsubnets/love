@@ -59,8 +59,12 @@
             (: ws [0 2 -5 2.5 (twin 3 4) () "" "ab" 'sym '(1 2) @(1 2)]
                (ch v) (two? v ? 1 0)
                (txt? v) (string? v || (v = () ? 0 (nom? v)))
-               ; chain * chain reassociates into another nesting; text demotes to repetition
+               (seq? v) (string? v || two? v)
+               (neg? v) (whole? v && v < 0)
+               ; chain * chain reassociates into another nesting; text demotes to repetition. a sequence
+               ; repeats by a natural, and two counts under 0 make one above, so those triples are out
                (ok? y z) (? (coin? y || coin? z) 1
+                            (any seq? [x y z] && any neg? [x y z]) 1
                             (ch x && (ch y || ch z) && !(txt? y) && !(txt? z)) 1
                             (all id (((x * y) * z) = (x * (y * z)))))   ; a tray's = is a mask
                (all (y \ all (ok? y) ws) ws)))]

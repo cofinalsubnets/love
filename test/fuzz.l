@@ -160,10 +160,13 @@
 ; `*` on chains (the cartesian product) associates only up to reassociation: fz-mul-skip
 ; leaves those shapes out
 (: fz-nomv (fz-elt '(sym alpha b))
-   ; * against a chain repeats it, so the count stays small
+   ; * against a chain repeats it, so the count stays small; it repeats by a natural, and a count
+   ; under 0 is no count, so * draws naturals: two under 0 make one above
    fz-small (fz-int -4 5)
    fz-mix  (fz-oneof [fz-small fz-s fz-nomv fz-l])
    fz-mix3 (fz-trip fz-mix fz-mix fz-mix)
+   fz-mixn (fz-oneof [(fz-int 0 5) fz-s fz-nomv fz-l])
+   fz-mixn3 (fz-trip fz-mixn fz-mixn fz-mixn)
    (fz-txt? v) ((string? v || (v = () ? 0 (nom? v))) ? 1 0)
    (fz-ch? v)  (two? v ? 1 0)
    (fz-mul-skip a b c) (fz-ch? a && (fz-ch? b || fz-ch? c) && !(fz-txt? b) && !(fz-txt? c))
@@ -173,7 +176,7 @@
     (v @ (a b c) (fz-mul-skip a b c ? 1 (a * b * c = a * (b * c))))
    fz-rows
     [['add-assoc-mixed 400 70 fz-mix3 fz-add-assoc]
-     ['mul-assoc-mixed 400 71 fz-mix3 fz-mul-assoc]]
+     ['mul-assoc-mixed 400 71 fz-mixn3 fz-mul-assoc]]
    (fz-row r)
     (r @ (nom n sd g p)
        (fz-find n sd g p @ res
@@ -206,7 +209,7 @@
      ['gcd-total 600 81 (fz-pair2 fz-kany fz-kany) fz-kgcd]])
 (test (fz-all fz-krows))
 (test ([1 1] = 2 * (. 1 'z))                     ; the tail drops, by choice
-      ([1 2 1 2] = (. 1 (. 2 "s")) * -2)
+      ([1 2 1 2] = (. 1 (. 2 "s")) * 2) !((. 1 (. 2 "s")) * -2)
       ((. 1 'z) = 1 /// 3 + (. 1 'z))
       !(gcd 4 'z) !(gcd 4 ()) !(gcd 4 2.0) (2 = gcd (2 ** 70) 6))
 

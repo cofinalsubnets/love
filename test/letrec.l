@@ -160,3 +160,17 @@
     (9 = ((_ \ (: a (: q 1 lrglob) (: (lrglob b) 7 a))) 0))      ; an inner let's body reads the global
     (9 = ((_ \ (: a (: lrglob lrglob lrglob) (: (lrglob b) 7 a))) 0))  ; a read before its row, the global
     (9 = (: d 9 (: a (: q 1 d) (: (d b) 7 a)))))
+; --- a global let reads as a local one: a function row's read of a later value row sees that row ---
+(module (lrfw-a lrfw-v) (: lrfw-v 9.0))
+(module (lrfw-b lrfw-get lrfw-early lrfw-late) (borrow lrfw-a)       ; the outer binding, borrowed
+ (: (lrfw-get _) lrfw-v  lrfw-early (lrfw-get 0)  lrfw-v 1.5  lrfw-late (lrfw-get 0)))
+(module (lrfw-c lrfw-cget) (: (lrfw-cget _) lrfw-cv  lrfw-cv 2.5))   ; no outer binding
+(: lrfw-d 9.0)
+(: (lrfw-dget _) lrfw-d  lrfw-d 3.5)                                  ; a top-level let, no module
+(borrow lrfw-b lrfw-c)
+(test
+    ; the local let it reads as: a read before the row takes the outer binding, after it the row's
+    ('(1.5 9.0 1.5) = (: lrfw-v 9.0 ((_ \ (: (g _) lrfw-v  e (g 0)  lrfw-v 1.5  l (g 0)  [(g 0) e l])) 0)))
+    ('(1.5 9.0 1.5) = [(lrfw-get 0) lrfw-early lrfw-late])
+    (2.5 = trap lrfw-cget 0 (a \ b \ [a b]))
+    ('(3.5 3.5) = [(lrfw-dget 0) lrfw-d]))

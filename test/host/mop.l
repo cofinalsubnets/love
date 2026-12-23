@@ -8,7 +8,7 @@
 (: mop-G (cite 'guts)
    mop-gone '(peek poke pick place seek spin stem span trim cellread stack setstack
               seal-hook lib enter leave yield dis disp discell opname nifnom ci-vt to-vt
-              numfn nfq nfa lamform macros boxset lvm_ret lvm_quote
+              lamform macros boxset lvm_ret lvm_quote
               gv nifop letc opfixed jotfuse defercell deferpatch kreg inhand turnf)
    mop-kept '(peepw pinw peepv pinv pinf pind peepd threadir aall aany par-width par-cpus)
    (mop-has k) (mop-G k !== ())

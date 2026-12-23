@@ -1,0 +1,42 @@
+; a head of 1 or 0: (1 a) is a, (0 a) is 1 with a run, (() a ..) is () with each operand run; a
+; literal head the lower rewrites, a value one the vm answers, in a call and a tail call, by a native
+; caller as well once the loops glaze
+
+(: (k n) n  one (k 1)  zr (k 0)  nl (k ())
+   (ap f x) (f x)
+   (lp i a) (i < 1 ? a (lp (i - 1) (one a)))
+   (lz i a) (i < 1 ? a (lz (i - 1) (zr a + a)))
+   (la i f a) (i < 1 ? a (la (i - 1) f (ap f a)))
+   (tl i) (i < 1 ? (one 'done) (tl (i - 1)))
+   (tz i) (i < 1 ? (zr 'x) (tz (i - 1)))
+   (tf i f) (i < 1 ? (f 'done) (tf (i - 1) f))
+   _ (test
+    (5 = (1 5))
+    (1 = (0 5))
+    ("3" = (1 show 3))
+    (1 = (1 0 8))
+    (8 = (0 1 8))
+    (9 = (1 2 3))
+    (4.0 = (1.0 4) && !charm? (1.0 4))
+    (() == (() 5))
+    (() == (() 5 6))
+    (7 = one 7)
+    (1 = zr 7)
+    ("3" = one show 3)
+    ('v = ap 1 'v)
+    (1 = ap 0 'v)
+    (() == ap nl 'v)
+    (4 = lp 1000000 4)
+    (11 = lz 10 1)
+    (4 = la 1000000 1 4)
+    (1 = la 1000000 0 4)
+    ('done = tl 1000000)
+    (1 = tz 1000000)
+    ('done = tf 1000000 1)
+    (1 = tf 1000000 0))
+   ; the operand of a 0 or () head still runs
+   t {}
+   _ (0 (pin t 'a 1))
+   _ (() (pin t 'b 2) (pin t 'c 3))
+   _ (zr (pin t 'd 4))
+   (test (1 = t 'a) (2 = t 'b) (3 = t 'c) (4 = t 'd)))
