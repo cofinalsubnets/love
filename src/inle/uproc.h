@@ -241,6 +241,9 @@ static long k_uargs(struct k_uctx *c, long n, uint64_t a, uint64_t b, uint64_t d
    case NR_exit: case NR_exit_group: case NR_getpid: case NR_getppid: case NR_getpgid: case NR_kill: case NR_close:
    case NR_clone: case NR_lseek: case NR_ftruncate: case NR_dup3: case k_nr_dup:
    case NR_setpgid: case NR_setsid: case NR_getsid:
+#ifdef NR_reboot
+   case NR_reboot:                                         // restart2's text is not read
+#endif
 #ifdef k_nr_dup2
    case k_nr_dup2:
 #endif

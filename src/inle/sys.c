@@ -113,11 +113,12 @@ static long k_utimeat(long dfd, char const *p, struct timespec const *ts, long f
  return t[0] == k_omit && t[1] == k_omit ? 0 : k_fs_utime(p, strlen(p), t[0], t[1]); }
 
 
-// the card and the paper, each held by one caller at a time: a process by its pid, the kernel
-// as 1. the paper is the console's, the kernel's, while no one holds it
+// the card and the paper, each held by one caller at a time: a process by its pid, the kernel,
+// pid 0, as -1. the paper is the console's, the kernel's, while no one holds it
 static long k_horn_pid, k_paper_pid;
 static long k_seat_call(long pid, long n, long a, long b, long c, long d) {
- long *own = n <= NR_horn_close ? &k_horn_pid : &k_paper_pid, held = *own ? *own : 1;
+ long *own = n <= NR_horn_close ? &k_horn_pid : &k_paper_pid, held = *own ? *own : -1;
+ pid = pid ? pid : -1;
  if (held != pid && !(*own == 0 && (n == NR_horn_open || n == NR_paper))) return -EBUSY;
  switch (n) {
   case NR_horn_open:  { int r = k_horn_open((int) a); if (!r) *own = pid; return r; }
@@ -268,10 +269,10 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
   // the card and the paper, for horn.c and screen.c
   case NR_horn_open: case NR_horn_write: case NR_horn_lag: case NR_horn_close:
   case NR_paper: case NR_scan: case NR_show: case NR_grab: case NR_text:
-   return k_seat_call(1, n, a, b, c, d);
-  // the kernel is one process, its tasks threads; a task's pid is its nif's. it leads its group
-  case NR_getpid: return 1;
-  case NR_getpgid: return a ? a : 1;
+   return k_seat_call(0, n, a, b, c, d);
+  // the kernel is pid 0, as linux's idle is, its tasks threads. it leads its group
+  case NR_getpid: return 0;
+  case NR_getpgid: return a;
   // its end is the machine's
   case NR_exit: case NR_exit_group: k_reset(); return 0;
   // the ram is the kernel's heap, in words
@@ -311,7 +312,7 @@ long __love_inle(long n, long a, long b, long c, long d, long e, long f) {
 // the kernel keeps its pid, parent, group, session, cwd and fds; status as wait4 lays it, the
 // signal in the low byte
 
-struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask, pend;
+struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note, mask, pend, kern;
                 uint32_t pgen; uint64_t alrm, ival;
                 uint64_t cx[k_proc_fds / 64], nb[k_proc_fds / 64];
                 uintptr_t cwd_n;
@@ -325,9 +326,10 @@ struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note,
                                                     // its real timer fires (boot ms, 0 none), ival
                                                     // what it then rearms by; m: the seat's machine;
                                                     // pend: a fifo end its open waits to hand it,
-                                                    // -1 none, pgen the other side's opens then
+                                                    // -1 none, pgen the other side's opens then;
+                                                    // kern: the kernel started it and reaps it
 static struct k_proc *k_procs;
-static int k_procs_n, k_pid_next = 2;               // pid 1 is the kernel's own answer
+static int k_procs_n, k_pid_next = 2;               // 0 is the kernel, 1 is init's alone
 
 // a call that must wait: the seat holds it and asks again, the process none the wiser
 #define K_RESTART -512
@@ -352,6 +354,8 @@ __attribute__((weak)) bool k_proc_sigquiet(void *m, int sig) { return (void) m, 
 static struct k_proc *k_proc_of(long pid) {
   for (int i = 0; i < k_procs_n; i++) if (k_procs[i].pid == pid) return &k_procs[i];
   return NULL; }
+// init, pid 1, running: what an orphan's parent becomes
+static bool k_init_up(void) { struct k_proc const *i = k_proc_of(1); return i && i->live; }
 
 // where the seat keeps pid's machine
 void **k_proc_seat(long pid) {
@@ -392,7 +396,7 @@ static long k_pfd(struct k_proc const *p, long fd) {
 
 // p's parent hears of it: CLD_EXITED 1, CLD_KILLED 2, CLD_STOPPED 5, CLD_CONTINUED 6
 static void k_proc_chld(struct k_proc const *p, int code, int st) {
-  struct k_proc *pp = p->ppid > 1 ? k_proc_of(p->ppid) : NULL;
+  struct k_proc *pp = p->ppid > 0 ? k_proc_of(p->ppid) : NULL;
   if (pp && pp->live && pp->m) k_proc_sig(pp->m, SIGCHLD, p->pid, code, st); }
 
 // group pg of session sid, orphaned (no member's parent in another of its groups) with a member
@@ -402,11 +406,12 @@ static void k_pg_orphan(int pg, int sid) {
   for (int i = 0; i < k_procs_n; i++) {
     struct k_proc const *q = &k_procs[i], *pp;
     if (!q->pid || !q->live || q->pgid != pg) continue;
-    if ((pp = q->ppid > 1 ? k_proc_of(q->ppid) : NULL) && pp->live && pp->pgid != pg && pp->sid == sid) return;
+    if ((pp = q->ppid > 0 ? k_proc_of(q->ppid) : NULL) && pp->live && pp->pgid != pg && pp->sid == sid) return;
     stopped |= q->stop != 0; }
   if (stopped) k_proc_signal(-pg, SIGHUP), k_proc_signal(-pg, SIGCONT); }
 
-// the exit pipe's close wakes the task standing in for the process; orphans are reaped by none.
+// the exit pipe's close wakes the task standing in for the process. its children go to init,
+// the ended ones told to it; with no init, an orphan is reaped by none.
 // a leader's end frees its terminal and hangs up the group in front; a group whose link the end
 // was, its own or a child's, may be orphaned by it
 static void k_proc_end(struct k_proc *p, int status) {
@@ -422,15 +427,19 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (hup > 0) k_proc_signal(-hup, SIGHUP), k_proc_signal(-hup, SIGCONT);
   k_proc_chld(p, status & 127 ? 2 : 1, status & 127 ? status & 127 : status >> 8);
   if (p->exitw >= 0) k_fd_close(p->exitw), p->exitw = -1;
-  struct k_proc const *pp = p->ppid > 1 ? k_proc_of(p->ppid) : NULL;
+  struct k_proc const *pp = p->ppid > 0 ? k_proc_of(p->ppid) : NULL;
   if (pp && pp->live && pp->pgid != p->pgid && pp->sid == p->sid) k_pg_orphan(p->pgid, p->sid);
+  bool init = k_init_up();
   for (int i = 0; i < k_procs_n; i++) {
     struct k_proc *q = &k_procs[i];
     if (!q->pid || q == p || q->ppid != p->pid) continue;
-    if (!q->live) { q->pid = 0; continue; }
-    q->ppid = 0;
+    q->ppid = init ? 1 : 0;
+    if (!q->live) {
+      if (!init) q->pid = 0;
+      else k_proc_chld(q, q->status & 127 ? 2 : 1, q->status & 127 ? q->status & 127 : q->status >> 8);
+      continue; }
     if (q->pgid != p->pgid && q->sid == p->sid) k_pg_orphan(q->pgid, q->sid); }
-  if (!p->ppid) p->pid = 0; }
+  if (!p->ppid && !p->kern) p->pid = 0; }
 
 // the pending signals of mask go unanswered
 static void k_proc_unpend(struct k_proc *q, uint64_t mask) {
@@ -451,8 +460,13 @@ static void k_proc_cont(struct k_proc *q) {
 // sig to q from pid `from`: a SIGCONT lets q go first; then its machine keeps it (a handler's,
 // or blocked) or drops it (ignored), or the default is done here: a stop holds q, the rest end
 // it but for the signals whose default leaves it be
+// init takes from others only what it has a handler or a block for, as linux's does: no
+// default reaches it, and no KILL or STOP; its own signals are anyone's
 static void k_proc_send(struct k_proc *q, int sig, int from) {
   k_bell();                                                  // a wait it breaks off, a signalfd's read
+  if (q->pid == 1 && from != 1) {
+    if (sig != SIGKILL && sig != SIGSTOP && q->m) k_proc_sig(q->m, sig, from, 0, 0);
+    return; }
   if (sig == SIGCONT) k_proc_cont(q);
   if (sig != SIGKILL && sig != SIGSTOP && q->m && k_proc_sig(q->m, sig, from, 0, 0)) return;
   if (k_sig_stop(sig)) k_proc_halt(q, sig);
@@ -615,11 +629,14 @@ long k_proc_pump(void) {
   return r; }
 
 // -> its pid, *wr the read end of the pipe that ends when it does; -errno to refuse
+// init asks for pid 1, refused while one holds it; any other takes the next
 long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en,
-                int const fds[3], int *wr) {
+                int const fds[3], int *wr, bool init) {
+  if (init && k_proc_of(1)) return -EBUSY;
   struct k_proc *p = k_proc_slot();
   if (!p) return -ENOMEM;
-  *p = (struct k_proc) { .pid = k_pid_next, .ppid = 1, .pgid = k_pid_next, .sid = k_pid_next,
+  int const pid = init ? 1 : k_pid_next;
+  *p = (struct k_proc) { .pid = pid, .ppid = 0, .pgid = pid, .sid = pid, .kern = 1,
                          .ctty = -1, .live = 1, .exitw = -1, .mask = 022, .pend = -1 };
   for (int i = 0; i < k_proc_fds; i++) p->fd[i] = -1;
   char b[258];
@@ -640,7 +657,7 @@ long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en,
     p->pid = 0;
     return r; }
   *wr = w[0];
-  return k_pid_next++; }
+  return init ? 1 : k_pid_next++; }
 
 // ..ended by a signal from the kernel, as its own kill would: the task standing in for it is
 // the one a shell stills
@@ -692,7 +709,7 @@ static long k_proc_kin(long pid, struct k_proc **qp) {
 
 // ..and it gone again, r the answer
 static long k_proc_unkin(struct k_proc *q, long r) {
-  if (q) q->ppid = 1, k_proc_end(q, 0), q->pid = 0;
+  if (q) q->ppid = 0, q->kern = 1, k_proc_end(q, 0), q->pid = 0;
   return r; }
 
 // w: the file, then argv -> the child's pid
@@ -777,14 +794,14 @@ static long k_proc_fork(long pid) {
   return r ? k_proc_unkin(q, r) : k_pid_next++; }
 
 // the console and a pty keep raw or cooked and their size, and a foreground group: p's
-// session's, or with no p the kernel's own task group, pid 1 standing for the shell. a console
+// session's, or with no p the kernel's own task group, pid 0 standing for the shell. a console
 // without pixels is 0x0, as a serial line is
 static long k_term_ioctl(struct k_proc *p, int kf, unsigned long q, void *arg) {
   int raw;
   uintptr_t rows, cols;
   if (!p && (q == 21519 || q == 21520)) {            // TIOCGPGRP, TIOCSPGRP
    if (!arg) return -EFAULT;
-   int const pid = 1, v = *(int*) arg;
+   int const pid = 0, v = *(int*) arg;
    long f = k_fd_fg(kf, q == 21519 ? -1 : v == pid || v <= 0 ? 0 : v);
    if (f < 0) return f;
    if (q == 21519) *(int*) arg = f ? (int) f : (int) pid;
@@ -876,7 +893,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
   switch (n) {
    case NR_exit: case NR_exit_group: k_proc_end(p, (int) (a & 255) << 8); return 0;
    case NR_getpid: return p->pid;
-   case NR_getppid: return p->ppid ? p->ppid : 1;    // an orphan's parent is the kernel
+   case NR_getppid: return p->ppid;                  // the kernel's 0: init's, and an orphan's with no init
    case NR_horn_open: case NR_horn_write: case NR_horn_lag: case NR_horn_close:
    case NR_paper: case NR_scan: case NR_show: case NR_grab: case NR_text:
     return k_seat_call(p->pid, n, a, b, c, d);
@@ -907,11 +924,18 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
     int g = a > 0 ? 0 : !a ? p->pgid : a == -1 ? -1 : (int) -a, hit = 0;
     for (int i = 0; i < k_procs_n; i++) {           // the caller last, since its end ends the call
      struct k_proc *q = &k_procs[i];
-     if (!q->pid || !q->live || (a > 0 ? q->pid != a : g > 0 ? q->pgid != g : q == p)) continue;
+     if (!q->pid || !q->live || (a > 0 ? q->pid != a : g > 0 ? q->pgid != g : q == p || q->pid == 1)) continue;
      hit++;
      if (q != p && b) k_proc_send(q, (int) b, p->pid); }
     if (b && (a > 0 ? a == p->pid : g > 0 && p->pgid == g)) k_proc_send(p, (int) b, p->pid);
     return hit ? 0 : -ESRCH; }
+#ifdef NR_reboot
+   case NR_reboot:                                   // linux's magic, then a restart; no power-off here
+    if (a != (long) 0xfee1dead || (b != 672274793 && b != 85072278 && b != 369367448 && b != 537993216))
+     return -EINVAL;
+    if ((unsigned long) c == 0x01234567u || (unsigned long) c == 0xa1b2c3d4u) return k_reset(), 0;
+    return (unsigned long) c == 0x89abcdefu || !c ? 0 : -ENOSYS;   // ctrl-alt-del on or off: kept
+#endif
    case NR_mmap: case NR_munmap: case NR_mprotect: return -ENOSYS;   // its memory is its own
    case NR_read: {
     if (kf < 0) return -EBADF;
