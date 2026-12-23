@@ -18,6 +18,11 @@
                     [['mov 'r0 a] ['mov 'r1 b] ['fix '(r0 r1) '(r0 r1 r2) [['mulo 'r0 'r0 'r1 'r2 L] '(li r1 0) ['jmp E] ['label L] '(li r1 1) ['label E]]]
                      ['mov p 'r0] ['mov o 'r1]])
                  _ [f])
-   (tailA g passes fs0) (: fs (catmap mulf (filter (f \ <f != 'loop) fs0))  m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
+   ; the frame names g hp sp by their registers; ra wants them vregs, taken at each cdef and put back at each cuse
+   (roles g fs) (: row ((cite 'glaze 'targets) (g 'tgt)) rs [(row 'g) (row 'hp) (row 'sp)] vs (map (_ \ (mo 'lomk) g) rs)
+                   (sb x) (? (two? x) (sb <x . sb >x) (x == <rs) <vs (x == rs 1) (vs 1) (x == rs 2) (vs 2) x)
+                   in (map (z \ ['mov <z >z]) (zip vs rs)) out (map (z \ ['mov >z <z]) (zip vs rs))
+                   (catmap (f \ (? (<f == 'cdef) (f . in) (<f == 'cuse) (out + [f]) [(sb f)])) fs))
+   (tailA g passes fs0) (: fs (catmap mulf (roles g (filter (f \ <f != 'loop) fs0)))  m (? (elem 'nm passes) ((mo 'nmall) g fs) ((mo 'radce) g fs))
                           a ((mo 'raall) g ((mo 'raentry) g m))
                           (? (a == 'bad) 'bad (names? a 'r4) 'spill (q4 a)))))

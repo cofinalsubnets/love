@@ -76,9 +76,10 @@
    scalars '(char short int long void double float)
    ; a type-specifier run canonicalizes to one type symbol: `unsigned long` -> 'ulong.
    ; `long long` is 'long on 64-bit targets, 'llong/'ullong (a register pair) on 32-bit ones
-   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16)
+   tyspec '(char short int long void double float signed unsigned _Bool _Complex __int128 _Float16 __bf16 _BitInt)
    (canon ps specs)
-    (? (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
+    (? (any (s \ two? s || s = 'bitbad) specs) (pbint ps specs)
+       (elem '_Complex specs)                   ; C99 complex: a seeded two-member struct
         (? (elem 'float specs) '(struct "__cplx_float")
            (elem 'long specs && pldw? ps) (pcxl ps)
            '(struct "__cplx_double"))
@@ -226,6 +227,7 @@
               (foldl (a \ p \ a + foldl (b \ o \ b + map (s \ [p o s]) ["" "f" "l"]) ()
                                          (p = "i" ? ["ceil" "floor" "rint" "round"] ["ceil" "floor"]))
                      () ["i" "l" "ll"]))
+   atgens ["__atomic_load" "__atomic_store" "__atomic_exchange" "__atomic_compare_exchange"]
    bicmp {"isgreater" 'gt "isgreaterequal" 'ge "isless" 'lt "islessequal" 'le "iseqsig" 'eq}
    ; the shape gate the builtin arms hide their string compares behind: the shortest is 16
    (bib? s) (#s @ n (n < 16 ? () (s 2 = 98)))     ; `__b..`, 16+
@@ -391,6 +393,12 @@
           (strs >>ts "" @ [lb r]
              (!(peekp r ")") ? (blame r "an asm label is a string")
                 (pin (ps 'anames) nm lb, >r)))))
+   ; a block-scope asm label -> (label rest) | (), adjacent strings joined; any other shape blames
+   (plab ts)
+    (? (atom? ts || !(asmid? <ts) || !(peekp >ts "(")) ()
+       !(strat? >>ts) (blame >ts "an asm label is a string")
+       (: (strs l acc) (strat? l ? (strs >l (acc + tkv <l)) [acc l])
+          (strs >>ts "" @ [lb r] (!(peekp r ")") ? (blame r "an asm label is a string") [lb >r]))))
    ; `const` in the specifier run; cobj? decides per declarator whether it names the object
    (leadconst? ps ts) (leadkw? ps ts 'const)
    ; arrays are transparent to it, a pointer is not: `const char *p` qualifies the pointee
@@ -557,6 +565,10 @@
                  pin t 'lren {},          ; a __label__ name -> its spelling in the current block
                  pin t 'lrn 0,
                  pin t 'etag {},          ; enum tag -> its lowered type
+                 pin t 'ekey {},          ; ..and its key, the tag again for a tag defined twice
+                 pin t 'edefs {},         ; enum tag -> its definitions so far
+                 pin t 'eanon 0,          ; the untagged enums so far, each its own key
+                 pin t 'eitems {},        ; an enum's key -> its enumerators, (name value) in order, for -g
                  pin t 'efwd {},          ; an enum tag named before its definition
                  pin t 'ehint {},         ; enum tag -> the type its definition lays, from a pass before
                  pin t 'stag {},          ; tag -> (fields size align)
@@ -921,11 +933,16 @@
           (: name (tkv <ts2)
              ts3 >ts2
              (? (peekp ts3 "(")                       ; name(params): ('fn ty pts), as psufs lays a prototype's
-                 (skipbal >ts3 1 @ t2
-                    (? !(two? t2) () (illty? ['fn (qbare ty)]) (illblame 0)
-                       ; a K&R head parks no types
-                       (: rp (krhead? ps >ts3 ? () (pparams ps >ts3 ()))
-                          [[name (two? rp && two? <rp ? (fnof (qbare ty) rp) ['fn (qbare ty)])] t2])))
+                 ; an identifier list is a definition's alone; a name no type holds opening
+                 ; the list is gcc's unknown type name, said where the reading stopped
+                 (: p >ts3
+                    rp (? !(krhead? ps p) (pparams ps p ())
+                          (two? (kids p ())) (clblame "parameter names without types in a declaration of '\(name)'")
+                          (clblame "unknown type name '\(tkv <p)'"))
+                    (atom? rp ? ()
+                       (skipbal p 1 @ t2
+                          (? !(two? t2) () (illty? ['fn (qbare ty)]) (illblame 0)
+                             [[name (two? <rp ? (fnof (qbare ty) rp) ['fn (qbare ty)])] t2]))))
                 !(peekp ts3 "[") [[name ty] ts3]
                 (adims ps ts3 () @ dr
                    (atom? dr ? ()
@@ -937,6 +954,30 @@
                     (pasn ps >ts @ er
                        (atom? er ? ()
                           (cfold (ptm ps) <er @ cv (charm? cv ? [cv <>er])))))
+   ; _BitInt's "( const-expr )", ts after the keyword -> (width rest) | ()
+   (pbitw ps ts) (want ts "(" @ r1
+                    (atom? r1 ? ()
+                       (thenw (pasn ps r1) ")" @ er
+                          (atom? er ? ()
+                             (cfold (ptm ps) <er @ cv (charm? cv ? [cv <>er]))))))
+   ; the widest _BitInt a target lays: 128 where an __int128 holds it, 64 where none does, 0
+   ; where clang has none
+   (bimax tgt) (? (elem tgt '(avr xtensa)) 0 (elem tgt '(i386 i386m16 rv32 mips t16)) 64 128)
+   ; a run with _BitInt(n): ('bint n 's|'u), its one other specifier signed or unsigned
+   (pbint ps specs)
+    (: w (foldl (\ a s (two? s ? <>s a)) () specs)
+       u (elem 'unsigned specs)
+       mx (bimax (ps 'tgt))
+       _ (pin ps 'biany 1)
+       (? (w = ()) (clblame "_BitInt wants a constant width in parentheses")
+          (any (s \ !(two? s) && !(elem s '(signed unsigned))) specs) (clblame "_BitInt with another type specifier")
+          (mx = 0) (clblame "_BitInt is not supported on \(ps 'tgt)")
+          (u && w < 1) (clblame "unsigned _BitInt must have a bit size of at least 1")
+          (!u && w < 2) (clblame "signed _BitInt must have a bit size of at least 2")
+          (w > mx) (clblame "_BitInt of bit sizes greater than \(mx) not supported on \(ps 'tgt)")
+          ; past 64 bits clang's alignment rides along: a64's 16, the rest 8
+          (w > 64) ['bint w (u ? 'u 's) (ps 'tgt = 'a64 ? 16 8)]
+          ['bint w (u ? 'u 's)]))
    ; the extensions ride the `moon` dialect, the default; `-std=c` fences them
    (moon? ps) (peep ps 'dia 'moon = 'moon)
    ; a label: an identifier then `:`
@@ -1132,14 +1173,15 @@
              (? (m = ()) r
                 (m = 'many) (clblame "__attribute__((mode)) or ((vector_size)) on a declaration of several declarators is not carried out")
                 (m = 'deriv) (clblame "__attribute__((mode)) or ((vector_size)) on a pointer, array or function declarator is not carried out")
-                ((two? m ? (pvec ps <>m (qbare <r)) (modety ps m (qbare <r))) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
+                ((two? m ? (pvec ps <>m (ebase (qbare <r))) (modety ps m (ebase (qbare <r)))) @ ty (string? ty ? (clblame ty) (qw (qof <r) ty . >r))))))))
    (pbty0 ps ts0)
     (pquals ts0 @ ts
      (atom? ts ? ()
        (<ts @ t
           (? (tkk t = 'kw && elem (tkv t) tyspec)         ; a run of type specifiers -> one canonical type
               (: (grab l acc m) (two? l && tkk <l = 'kw && elem (tkv <l) tyspec ?
-                                   (grab >l (tkv <l . acc) m)
+                                   (tkv <l = '_BitInt ? (pbitw ps >l @ bw (two? bw ? (grab <>bw (['bitint <bw] . acc) m) [(rev ('bitbad . acc)) >l m]))
+                                      (grab >l (tkv <l . acc) m))
                                    ; a qualifier inside the run (`unsigned const char`) is its mask
                                    (pquals l @ l2
                                       (two? l2 && tkk <l2 = 'kw && elem (tkv <l2) tyspec ?
@@ -1219,8 +1261,9 @@
                          ty)))
                  (peekp ts3 "{" ?
                     (: ; once the list closes, every enumerator has the enum's type when a value is past int
-                       (efin ns lo hi ty) (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
-                                             (map (n \ spin ps 'etys n ty) ns, ty))
+                       (efin ns lo hi ty) (pin (ps 'eitems) ek (map (n \ [n (peep (ps 'enums) n 0)]) (rev ns)),
+                                           (? (ty = () || sfits lo (tmint (ptm ps)) && sfits hi (tmint (ptm ps))) ty
+                                              (map (n \ spin ps 'etys n ty) ns, ty)))
                        (consts ts4 v pos lo hi ns)
                         (? (peekp ts4 "}")                         ; a trailing comma, or an empty body
                             (pattpk ps >ts4 @ pa (efin ns lo hi (ety pos lo hi (max <pa lpk) (modeat ps >ts4)) @ ty (ty = () ? () [ty <>pa])))
@@ -1243,10 +1286,15 @@
                                        (: rest (want ts6 "}")
                                           pa (two? rest ? (pattpk ps rest) [0 rest])
                                           (two? rest ? (efin (name . ns) lo2 hi2 (ety pos2 lo2 hi2 (max <pa lpk) (modeat ps rest)) @ ty (ty = () ? () [ty <>pa])))))))))
-                       (pin ps 'tagdef 1, consts >ts3 0 1 0 0 ()))
+                       ; a definition's key: its tag, or tag#n past the first, or a number
+                       ek (? tag (peep (ps 'edefs) tag 0 @ n (pin (ps 'edefs) tag (n + 1), n = 0 ? tag "\(tag)#\(n)"))
+                             (ps 'eanon @ n (pin ps 'eanon (n + 1), n)))
+                       _ (tag ? (spin ps 'ekey tag ek) 0)
+                       (pin ps 'tagdef 1, pin ps 'eany 1, consts >ts3 0 1 0 0 () @ r (two? r ? [['enum ek <r] <>r])))
                     ; a tag not yet defined reads its hint, else uint, gcc's non-negative enum
                     (tag && !(peep (ps 'etag) tag ()) ? (spin ps 'efwd tag 1) 0,
-                     [(peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint)) ts3])))
+                     pin ps 'eany 1,
+                     [['enum (peep (ps 'ekey) tag tag) (peep (ps 'etag) tag (peep (ps 'ehint) tag 'uint))] ts3])))
              (tkk t = 'id && (peep (ps 'types) (tkv t) 0 ? 1))
               [(peep (ps 'types) (tkv t) 0) >ts]
              ; __auto_type NAME = init: the initializer's type, the cursor left at the name.
@@ -1373,8 +1421,10 @@
    (gpick rows ty)
     (: (go l w) (atom? l ? w                       ; w: the default so far
                    (: r <l t <r q <>r e <>>r
-                      (!q && alstrip t = alstrip ty ? [1 e] (go >l (t = 'dflt ? [1 e] w)))))
+                      (!q && gteq? (alstrip t) (alstrip ty) ? [1 e] (go >l (t = 'dflt ? [1 e] w)))))
        (go rows ()))
+   ; an association's type takes the controlling one: the same, or an enum and the type it lays as
+   (gteq? a b) (a = b || enty? a != enty? b && ebase a = ebase b)
    ; a type as C spells it, for a refusal's sentence; past these shapes, as it is held
    (ctn ty)
     (: (qs m) ((m & 1 ? "const " "") + (m & 2 ? "volatile " ""))
@@ -1383,6 +1433,7 @@
                (ullong "unsigned long long") (ldouble "long double") (i128 "__int128") (u128 "unsigned __int128"))
        (? (atom? ty) (assoc ty names @ a (two? a ? <>a (show ty)))
           (qd? ty) (qs <>ty + ctn <>>ty)
+          (enty? ty) (string? (ty 1) ? "enum \((ty 1) @ (t + "#" + n) t t)" "enum <anonymous>")
           (ptr? ty) "\(qs (ptq ty))\(ctn <>ty) *"
           (cplxty? ty) (<>ty @ "__cplx_float" "float _Complex" "__cplx_ldouble" "long double _Complex" "double _Complex")
           (stru? ty && string? <>ty) "struct \(<>ty)"
@@ -1423,15 +1474,45 @@
        sl (side l ta) sr (side r tb)
        call ['call ['var nm] [(part <sl ta "re") (part <sl ta "im") (part <sr tb "re") (part <sr tb "im")]]
        (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) call w] call))
+   ; complex + or - of two clits is one clit, each part its own sum: how a static 1 + 2i lays
+   (cxb w) (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+   (cxadd op l r w)
+    (: b (cxb w)
+       (parts x) (x @ ['clit t ['init [a c]]] (elvpure? a && elvpure? c ? (t = w ? [a c] [['cast b a] ['cast b c]]) ()) _ ())
+       pl (parts l) pr (parts r)
+       (elem op '(+ -) && two? pl && two? pr ? ['clit w ['init [['bin op <pl <pr] ['bin op <>pl <>pr]]]] ['bin op l r]))
+   ; complex == and != (C11 6.5.9p4): both parts equal, or either differs; a real side is {x, 0}
+   (cxeq ps op l r ta tb)
+    (: w (cxuac ps ta tb) b (? (w = '(struct "__cplx_float")) 'float (w = '(struct "__cplx_ldouble")) 'ldouble 'double)
+       (side x t) (elvpure? x ? [x ()]
+                     (: n (1 + peep ps 'cxdn 0) _ (pin ps 'cxdn n) v "__cxeq_\(n)"
+                        [['var v] [['decl [[v (pdecay (qbare t)) x]]]]]))
+       (part x t f) (? (cplxty? t) (t = w ? ['dot x f] ['cast b ['dot x f]]) (f = "re") ['cast b x] ['cast b '(flo 0.0)])
+       sl (side l ta) sr (side r tb)
+       (cmp f) ['bin op (part <sl ta f) (part <sr tb f)]
+       e [(op = 'eq ? 'land 'lor) (cmp "re") (cmp "im")]
+       (two? (<>sl + <>sr) ? ['sexpr (<>sl + <>sr) e 'int] e))
    (mkbin ps op l r)
     (: tl (ptype ps l) tr (ptype ps r)
        cl (cplxty? tl) cr (cplxty? tr)
-       (? (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
-           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] ['bin op l (cxwrap w r)]))
+       (ar? t) (t && !(ptr? t || arr? t || stru? t && !(cplxty? t)))
+       (? (elem op '(eq ne) && (cl || cr) && ar? tl && ar? tr) (cxeq ps op l r (qbare tl) (qbare tr))
+          (cl && !cr && tr && !(ptr? tr || arr? tr || stru? tr))
+           (cxuac ps tl tr @ w (op = '/ ? ['bin op (w = tl ? l ['cast w l]) r] (cxadd op l (cxwrap w r) w)))
           (cr && !cl && tl && !(ptr? tl || arr? tl || stru? tl))
-           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) ['bin op (cxwrap w l) r]))
+           (cxuac ps tl tr @ w (op = '/ ? (cxdiv ps (cxwrap w l) r w tr) (cxadd op (cxwrap w l) r w)))
           (cl && cr && op = '/) (cxdiv ps l r tl tr)
+          (cl && cr) (cxadd op l r (cxuac ps (qbare tl) (qbare tr)))
+          ((bint? tl || bint? tr) && parith? tl && parith? tr) (pbibin ps op l r tl tr)
           ['bin op l r]))
+   ; an op on a _BitInt: both sides in the usual type, a shift's left alone in its own, and the
+   ; answer brought back to its width where + - * << can leave it outside
+   (pbibin ps op l r tl tr)
+    (: sh (elem op '(shl shr))
+       ty (sh ? tl (puac (ptm ps) tl tr))
+       (cv e t) (t = ty ? e ['cast ty e])
+       e ['bin op (cv l tl) (sh ? r (cv r tr))]
+       (bint? ty && elem op '(+ - * shl) ? ['cast ty e] e))
 
    ; an integer literal in C11 6.4.4.1's type, bare where numt gives it that one
    (plit tm t)
@@ -1449,6 +1530,13 @@
                (as (? (!ll || fits (tmlong tm)) 'long
                       (!dec && ufits (tmlong tm)) 'ulong
                       'llong)))))
+   ; C23's 5wb: a _BitInt of the fewest bits that hold the value, a sign bit among them; 5uwb
+   ; an unsigned one
+   (pwblit ps t)
+    (: v (tkv t) u (tkk t = 'uwbnum)
+       (bl x k) (x = 0 ? k (bl (x >> 1) (k + 1)))
+       n (u ? (max 1 (bl v 0)) (max 2 (bl v 0 + 1)))
+       (pbint ps [(u ? 'unsigned 'signed) ['bitint n]] @ ty (ty ? ['cast ty ['num v]])))
    ; a wide literal's element: u char16_t, U char32_t, L wchar_t (int, uint on arm, ushort under
    ; -fshort-wchar)
    (pwel ps k) (? (k = 'str16) 'ushort (k = 'str32) (ps 'tgt = 'avr ? 'ulong 'uint) (ps 'swch) 'ushort (wchu? (ps 'tgt)) 'uint 'int)
@@ -1465,6 +1553,7 @@
               [['num (tkv t - 256)] >ts]
              (pwch ps t) [(pwch ps t) >ts]
              (elem (tkk t) '(num unum ulnum ullnum llnum lnum)) [(plit (ptm ps) t) >ts]
+             (elem (tkk t) '(wbnum uwbnum)) [(pwblit ps t) >ts]
              (tkk t = 'flo) [['flo (pflo ps (tkv t))] >ts]
              ; an f suffix (C11 6.4.4.2): cflo32 rounds to binary32 once and the cast keeps float
              (tkk t = 'flof) [['cast 'float ['flo (cflo32 (tkv t))]] >ts]
@@ -1726,20 +1815,71 @@
    ; union through its first member. bicall: __builtin_isdigit(c) is (unsigned)(c - '0') < 10.
    ; ppostfrom: the suffix run from a seed, a primary or a compound literal
    (tuok? ps lay) (: w (psword ps)
-                     (<>lay = w && all (f \ (f 2 @ t (ptr? t || elem t '(long ulong int uint))) && tsz ps (f 2) = w) <lay))
+                     (<>lay = w && all (f \ (f 2 @ t (ptr? t || elem (ebase t) '(long ulong int uint))) && tsz ps (f 2) = w) <lay))
    (tuargs ps e as)
-    (: sg (e @ ('var nm) (peep (ps 'sigs) nm ()) ())
+    (: sg (pcsig ps e)
        (wrap a pt) (pt @ (('struct tag) && peep (ps 'tunion) tag ())
                       (ptype ps a @ at (stru? at ? a
                          ['clit pt ['init [['cast (<<(peep (ps 'stag) tag ()) 2) a]]]]))
+                      (pt && bint? pt) (ptype ps a = pt ? a ['cast pt a])   ; a _BitInt parameter takes its width
                       a)
        (go l ps9) (? (atom? l) () (atom? ps9) l (wrap <l <ps9 . go >l >ps9))
        (two? sg ? (go as (sg 1)) as))
+   ; a call's prototype, (ret params flag): a named function's sig, else its callee's type
+   (pcsig ps e)
+    (e @ ('var nm) (peep (ps 'sigs) nm () @ sg (two? sg ? sg (pcsigt ps e))) (pcsigt ps e))
+   (pcsigt ps e) (ptype ps e @ t (? (fn? t) >t (ptr? t && fn? <>t) ><>t ()))
+   ; a call: its arguments as tuargs lays them; a loose _BitInt answer brought to its width, a
+   ; struct-passed one marked for bilay to pass and take as its struct
+   (pcall ps e as)
+    (: c0 (bicall ps e (tuargs ps e as)) sg (pcsig ps e)
+       (wa a) (ptype ps a @ t (bistru? ps t ? ['biarg t a] a))
+       c (c0 @ ['call f a2] ['call f (map wa a2)] c0)
+       (? !(two? sg && <c = 'call) c
+          ; ms_abi's convention for one is not laid: lo refuses the node by its name
+          (bims? ps sg) ['msbitint]
+          (bistru? ps <sg) ['cast <sg ['biabi c]]
+          (biloose? ps <sg) ['cast <sg c]
+          c))
+   ; a _BitInt clang passes and answers with the bits above n unset: a64's, mips', and one of
+   ; 33 to 64 bits on i386 and arm
+   (biloose? ps t)
+    (bint? t && (elem (ps 'tgt) '(a64 mips) || 32 < t 1 <= 64 && (aa32? ps || elem (ps 'tgt) '(i386 i386m16))))
+   ; an ms_abi signature with a _BitInt past 64 bits
+   (bims? ps sg) (3 < #sg && elem (sg 3) '(ms msva) && any (t \ bint? t && 64 < t 1) (<sg . sg 1))
+   ; a _BitInt clang passes as a struct of two words aligned 8: arm's and x64's past 64 bits
+   (bistru? ps t)
+    (bint? t && 64 < t 1 && (aa32? ps || ps 'tgt = 'x64))
    (bicall ps e as)
     (? (e = ['var "__builtin_isdigit"] && two? as && atom? >as)
         ['bin 'lt ['cast 'uint ['bin '- <as '(num 48)]] '(num 10)]
-       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as) _ ())
+       ; __builtin_expect's hint runs for its effects, ahead of the value it rides on
+       (e = ['var "__builtin_expect"] && #as = 2 && !(elvpure? (as 1)))
+        ['call e [['comma (as 1) <as] '(num 0)]]
+       (: r (e @ (['var nm] && libfwd? nm) (bism ps (snip nm 10 #nm) as)
+                 (['var nm] && elem nm atgens) (atgen ps nm as)
+                 _ ())
           (two? r ? r (bicl ps e as))))
+   ; gcc's generic __atomic forms take their values by address: each is its _n form over the
+   ; object read as the unsigned of its size, 1 2 4 or 8 bytes aligned to it (the rest refuse,
+   ; gcc's libatomic's)
+   (atgen ps nm as)
+    (: pt (two? as ? (pdecay (qbare (ptype ps <as))))
+       ot (ptr? pt ? (qbare <>pt))
+       sz (ot && !(ot = 'void) ? (tsz ps ot) 0)
+       n (0 < sz && sz <= talign ps ot ? sz 0)
+       u (n @ 1 'uchar 2 'ushort 4 'uint 8 'ullong _ ())
+       (p x) ['cast ['ptr u] x]
+       (n_ k xs) ['cast u ['call ['var "__atomic_\(k)_n"] xs]]
+       (v x) ['cast 'void x]
+       (? !u ()
+          (nm = "__atomic_load" && #as = 3) (v ['asn ['deref (p (as 1))] (n_ "load" [(p <as) (as 2)])])
+          (nm = "__atomic_store" && #as = 3) (v ['call ['var "__atomic_store_n"] [(p <as) ['deref (p (as 1))] (as 2)]])
+          (nm = "__atomic_exchange" && #as = 4)
+           (v ['asn ['deref (p (as 2))] (n_ "exchange" [(p <as) ['deref (p (as 1))] (as 3)])])
+          (nm = "__atomic_compare_exchange" && #as = 6)
+           ['call ['var "__atomic_compare_exchange_n"] [(p <as) (p (as 1)) ['deref (p (as 2))] (as 3) (as 4) (as 5)]]
+          ()))
    (bicl ps e as)
     (e @ (['var nm] && two? as && atom? >as && libfwd? nm && two? (peep bicls (snip nm 10 #nm) ()))
           (bicls (snip nm 10 #nm) @ [op k sf]
@@ -1854,7 +1994,7 @@
               'u128)
           (n = "FUNCTION" && na = 0) ['str (string? (ps 'fnname) ? (ps 'fnname) "")]
           ()))
-   ; gcc's type_class for a type: an enum's is an int's here, which has no enum type
+   ; gcc's type_class for an expression's type: an enum's is an int's, as gcc's
    (bicty ps t)
     (? !t -1 (t = 'void) 0 (t = 'bool) 4 (ity? t) 1 (ptr? t || arr? t || fn? t) 5
        (elem t ['float 'double 'ldouble 'half 'bf16]) 8 (cplxty? t) 9
@@ -1865,7 +2005,7 @@
     (: (more e ts2)
               (? (peekp ts2 "(")                     ; the head is any postfix expr
                   (pargs ps >ts2 () @ ra
-                     (two? ra ? (more (bicall ps e (tuargs ps e <ra)) <>ra) [() ()]))
+                     (two? ra ? (more (pcall ps e <ra) <>ra) [() ()]))
                  (peekp ts2 "[")
                   (thenw (pexpr ps >ts2) "]" @ ri
                      (two? ri ? (more ['deref ['bin '+ e <ri]] <>ri) [() ()]))
@@ -1962,6 +2102,15 @@
     (? (arr? ty || stru? ty || varr? ty) ini
        (ini @ ('init (x)) (two? x && elem <x '(dfield didx init) ? ini x)   ; one level: {{0}} is not a scalar's
               ini))
+   ; a complex static's unbraced initializer meets its type, so it lays: a real x is {x, 0},
+   ; another complex clit's parts are cast (an automatic one converts in lo)
+   (cxini ps ty x)
+    (: b (cxb ty) t (two? x && <x != 'init ? (qbare (ptype ps x)))
+       (? (!t || t = ty) x
+          (cplxty? t && (x @ ['clit _ ['init [a c]]] (elvpure? a && elvpure? c) _ ()))
+           (<>>x @ ['init [a c]] ['clit ty ['init [['cast b a] ['cast b c]]]])
+          (ity? t || elem t ['float 'double 'ldouble 'half 'bf16]) (cxwrap ty ['cast b x])
+          x))
    ; a wide literal laid in an array of another element width: C's constraint (6.7.9p15)
    (wlitw? ps ty ini) (arr? ty && !(ptr? <>ty) && two? ini && <ini = 'clit && arr? <>ini && tsz ps <>ty != tsz ps <><>ini)
    (wlitbad _) (clblame "a wide literal initializes an array of another element width")
@@ -2073,7 +2222,7 @@
    (rng1? p) (two? p && atom? >p && two? <p && <<p = 'r)
    (rexp lo hi v acc) (hi < lo ? (rev acc) (rexp (lo + 1) hi v ([[['i lo]] v] . acc)))
    (pinititem ps ts)
-    (peekp ts "." || peekp ts "[" ?
+    (? (peekp ts "." || peekp ts "[")
         (pdesigs ps ts () @ dr
            (atom? dr ? ()
               (: v (pinit ps <>dr)
@@ -2085,6 +2234,9 @@
                            (65536 < hi - lo) (blame ts "range designator too wide")
                            [(rexp lo hi <v ()) <>v]))
                     [[[pth <v]] <>v]))))
+       ; gcc's obsolete `name: v`, the designator `.name = v`
+       (idat? ts && peekp >ts ":")
+        (pinit ps >>ts @ v (two? v ? [[[[['f (tkv <ts)]] <v]] <>v]))
        (pinit ps ts @ v
           (two? v ? [[[() <v]] <>v])))
 
@@ -2101,15 +2253,15 @@
           (0 < v && v < 2 ** (8 * tmint tm)) ['cast 'uint ['num v]]
           (!(tmwll? tm)) ['num v]
           ['cast (sfits v (tmlong tm) ? 'long 'llong) ['num v]]))
-   (ity? ty) (elem ty '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
-   (tbits tm ty) (ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
-                        ('long || 'ulong) (8 * tmlong tm) ('i128 || 'u128) 128 (8 * tmll tm))
+   (ity? ty) (bint? ty || elem (ebase ty) '(bool char schar cchar uchar short ushort int uint long ulong llong ullong i128 u128))
+   (tbits tm ty) (bint? ty ? (ty 1) (ebase ty @ 'bool 1 ('char || 'schar || 'cchar || 'uchar) 8 ('short || 'ushort) 16 ('int || 'uint) (8 * tmint tm)
+                        ('long || 'ulong) (8 * tmlong tm) ('i128 || 'u128) 128 (8 * tmll tm)))
    ; v as a value of ty (C11 6.3.1.3): an unsigned type is v modulo its width, a signed one
    ; that residue re-signed, _Bool a compare with 0
    (wrapt tm ty v)
     (ty = 'bool ? (v = 0 ? 0 1)
        (: n (tbits tm ty) m (v & ((2 ** n) - 1))
-          (tusg? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
+          (biu? ty || m < (2 ** (n - 1)) ? m (m - (2 ** n)))))
    ; a bit builtin's name -> (op operand-type) | ()
    (bltab tm nm)
     (nm @ "__builtin_bswap16" '(bswap ushort) "__builtin_bswap32" ['bswap (tmint tm = 2 ? 'ulong 'uint)]
@@ -2156,6 +2308,20 @@
                     'bad))
              'bad))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
+   ; e has a float type by its form alone: a float literal or cast, or arithmetic over one
+   (fty? e)
+    (e @ (('flo || 'flq) . _) 1
+         ('cast t _) (0 < fk t)
+         ('un 'neg x) (fty? x)
+         ('bin op a b) (elem op '(+ - * /) && (fty? a || fty? b))
+         0)
+   ; an object read where every fold must evaluate it, an operand of a cast, a un or a bin: no
+   ; fold of e can answer, so cfty, ffty and fcfold1 need not each descend to say so again
+   (cfno? e)
+    (e @ ('var . _) 1
+         (('cast || 'un) _ x) (cfno? x)
+         ('bin _ a b) (cfno? a || cfno? b)
+         0)
    ; a finite double truncated toward zero, exactly at any size: past ceil's reach, an integral
    ; double halves exactly. an infinity or nan (undefined in C) takes ceil's answer, never halving
    (ftrunc x) (? !(x - x = 0.0) (ceil (x // 1))
@@ -2247,8 +2413,11 @@
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
-       (? (atom? e) ()
+       (? (atom? e || cfno? e) ()
           (<e = 'num) (cint? <>e ? [<>e (numt tm <>e)])
+          ; arithmetic with a float operand has a float type: none of it is this fold's, and ffty
+          ; reads the operands itself
+          (<e = 'bin && !(elem <>e '(eq ne lt le gt ge)) && (fty? <>>e || fty? <>>>e)) ()
           (<e = 'bin)
            (: op <>e ra (cfty tm <>>e) rb (cfty tm <>>>e)
               (? (atom? ra || atom? rb)
@@ -2458,10 +2627,11 @@
                                       (pin ps 'vlan (ix + 1),
                                        ty0 + [ix])))
                              ts30 (pattr <>dr)                 ; a trailing attribute
-                             ; `register T v asm("x0")`: the register rides fourth, for gen's inline asm
-                             ap (regv && two? ts30 && asmid? <ts30 && peekp >ts30 "(" &&
-                                 strat? >>ts30 && peekp >>>ts30 ")" ?
-                                   [(tkv <>>ts30) >>>>ts30])
+                             ; an asm label: `register T v asm("x0")`'s register rides fourth, for gen's
+                             ; inline asm, and a static's symbol too; an extern's or a function's names
+                             ; the file-scope symbol; an automatic's is ignored, as gcc and clang do
+                             al (plab ts30)
+                             ap (two? al && (regv || stat) ? al)
                              pinl0 (two? ap ? [<ap])
                              ; the ask past the type's own rides a fifth slot, the fourth () unless pinned
                              ask (max (max <lal (tdbase? ty base ? <>lal 0)) (pattpk ps <>dr 2))
@@ -2470,11 +2640,12 @@
                              pinl2 (sct ? (take 2 (pinl1 + [() 0]) + [sct]) pinl1)
                              ; ..and the object's mask a seventh
                              pinl (0 < oq ? (take 3 (pinl2 + [() 0 ()]) + [oq]) pinl2)
-                             ts3 (two? ap ? <>ap ts30)
+                             ts3 (two? al ? (pattr <>al) ts30)
                              ; a block-scope function declaration: no storage, no slot; its sig
                              ; joins the table unless one is already on file
                              ; a fn type spells `f()` as `f(void)`, so only one with params is held
-                             ((fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
+                             ((two? al && !regv && !stat && (ext || fn? ty) ? (pin (ps 'anames) name <al)),
+                              (fn? ty && two? (fnps ty) ? (fsig ps name (fnsig ty))),
                               !(fn? ty) || peep (ps 'sigs) name () ? 0
                                 (pin (ps 'sigs) name (fnsig ty)),
                              ; the name is in scope for every initializer after its declarator
@@ -2489,7 +2660,7 @@
                                      atom? r ? ()
                                        (<r @ ini
                                           (wlitw? ps ty ini ? (wlitbad 0)
-                                             [([name (fillarr ps ty ini) (scini ty ini)] + pinl) <>r]))))   ; [] local: infer size
+                                             [([name (fillarr ps ty ini) (scini ty (stat && cplxty? ty ? (cxini ps (qbare ty) ini) ini))] + pinl) <>r]))))   ; [] local: infer size
                                  [([name ty ()] + pinl) ts3])))))
                    (more ts2 acc)
                     (one ts2 @ r
@@ -2799,7 +2970,7 @@
    ; block-scoped shadowing: a local named like a typedef or enum constant hides it for the
    ; rest of the block. record (table name old); a typedef pins to 0, an enum constant is
    ; pulled (the fold tests charm?, and 0 is one); restored on exit.
-   (declnames form) (two? form && <form = 'decl ? (map cap <>form))
+   (declnames form) (two? form && elem <form '(decl sdecl) ? (map cap <>form))
    (shadow1 ps nm shadows)
     (: s1 (peep (ps 'types) nm 'none @ old
              (old = 'none ? shadows
@@ -2877,7 +3048,8 @@
    (pparams ps ts acc)
     (? (peekp ts ")") [(rev acc) >ts (atom? acc ? -1 ())]   ; () is no prototype: -1, false as a test
        (two? ts && tkw? <ts 'void && peekp >ts ")") [() >>ts ()]
-       !(tyat? ps ts) ()
+       ; a name no type holds, not alone in its place, is gcc's unknown type name
+       !(tyat? ps ts) (idat? ts && !(peekp >ts ",") && !(peekp >ts ")") ? (clblame "unknown type name '\(tkv <ts)'") ())
        (pbty ps ts @ br
           (atom? br ? ()
              (: dr (pdtora ps <>br <br <>(specasks ps ts))
@@ -2946,7 +3118,10 @@
    (tyeq? a0 b0)
     (: a (qbare a0) b (qbare b0)
        (pq t) (3 < #t ? (t 3 & 3) 0)
-       (? (atom? a || atom? b) (a = b)
+       ; an enum is compatible with itself, and with the integer type it lays as (6.7.2.2p4)
+       (? (enty? a && enty? b) (a 1 = b 1)
+          (enty? a || enty? b) (ebase a = ebase b)
+          (atom? a || atom? b) (a = b)
           ; an array of unknown length, `[]` laid as 0, answers any length of its element
           (arr? a && arr? b) (tyeq? (a 1) (b 1) && (a 2 = 0 || b 2 = 0 || a 2 = b 2))
           (ptr? a && ptr? b) (pq a = pq b && tyeq? (a 1) (b 1))
@@ -3372,7 +3547,7 @@
                                     (? (atom? r) () (wlitw? ps t2 <r) (wlitbad 0)
                                        ; a later declarator arrives with its dims parsed (t2 the
                                        ; whole array type), so a lone [] bound fills in here too
-                                       [[nm (fillarr ps t2 <r) (scini t2 <r)] <>r]))
+                                       [[nm (fillarr ps t2 <r) (scini t2 (cplxty? t2 ? (cxini ps (qbare t2) <r) <r))] <>r]))
                                 ; a global register variable's row was pinned before its type was known
                                 (peep (ps 'gregs) nm () @ gv
                                    (two? gv ? (pin (ps 'gregs) nm [<gv t2]),
@@ -3467,7 +3642,7 @@
    ; C11 6.7p4: a redeclared file-scope object keeps a compatible type, compared by shape:
    ; scalar, pointer, struct, and two different arithmetic types
    (tyshape t) (? (atom? t) t (ptr? t) 'ptr (arr? t) 'arr (stru? t) t (fn? t) 'fn 'other)
-   (tyclash? a b) (? (fn? a || fn? b) () (atom? a && atom? b) (a != b) (tyshape a != tyshape b))
+   (tyclash? a b) (? (fn? a || fn? b) () (enty? a || enty? b) !(tyeq? a b) (atom? a && atom? b) (a != b) (tyshape a != tyshape b))
    ; C11 6.9p3: one definition per function; a gnu `extern inline` body may be followed by the
    ; real one, so only a static or externally laid definition counts. an object's definition is
    ; its initializer (6.9.2p1), a tentative one none
@@ -3606,15 +3781,32 @@
                       (acc2 = 'lazyfail ? acc2
                          (ps 'tgt = 'wasm && two? (peep ps 'ctors ()))   ; wasm's start function has no array to walk
                           (gripe () () () "__attribute__((constructor)) and destructor are not carried out on wasm")
-                         [1 (ldlay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]) (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
+                         ((elay ps (ldlay ps (bilay ps ['prog (ps 'hoist + rev acc2 + msasm ps + ctasm ps)]))) @ p2   ; the seams first: -g reads what elay kept
+                         [1 p2 (ps 'stag) (ps 'sigs) (ps 'weaks)  ; an empty TU is valid
                             (ps 'sfns) (ps 'svars) (ps 'sects) (ps 'alias) (ps 'aligns) (ps 'ainl) (ps 'noinl)
-                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks)]))
+                            (ps 'consts) (ps 'gregs) (ps 'anames) (ps 'pfes) (ps 'nopro) (ps 'hids) (ps 'famtag) (ps 'utag) (ps 'isrs) (ps 'ldtag) (ps 'gqs) (ps 'fasks) (peep ps 'edbg ())])))
            (pin ps 'tagmark (), ptop ps ts2 @ r
               (? !(two? r) (pfail ps ts2 spans toks)
                  (redecl ps <r @ why
                     (why ? (gripe (filat spans (#toks - #ts2)) (<>><ts2) () why)
                        ; a bare (tdef) after the form stands for the tag body it carried
                        (note <r, msren ps <r . acc @ a2 (tops <>r (peep ps 'tagmark () ? ('(tdef) . a2) a2))))))))
+   ; the seam for enums: past parse an enum is the integer type it lays as. a unit that named
+   ; one has its program and the tables gen reads laid; a subtree holding none is kept as it is.
+   ; it runs last, so -g keeps what it erased: (prog stag sigs items locals), locals a function's
+   ; C names -> the type declared, 'clash where two declarations of one name differ
+   (elay ps prog)
+    (? !(ps 'eany) prog
+       (: (copy t) (foldl (a \ k \ pin a k (t k)) {} (keys t))
+          (cname n) (string? n ? <(split "`" n) n)
+          (note t p) (two? p && string? <p ?
+                        (cname <p @ k (peep t k () @ () (pin t k (p 1)) old (old = 'clash || show old = show (p 1) ? t (pin t k 'clash)))))
+          (rows x t) (? (atom? x) t
+                        (x @ [('decl || 'sdecl) ps] (foldl note t ps) _ (rows >x (rows <x t))))
+          lt (ps 'dbg ? (foldl (\ t f (f @ ['fn nm prms body] (pin t nm (rows body (foldl note {} prms))) _ t)) {} (prog 1)))
+          _ (ps 'dbg ? (pin ps 'edbg [prog (copy (ps 'stag)) (copy (ps 'sigs)) (ps 'eitems) lt]))
+          _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (enoff (t key))))))
+          (enoff prog)))
    ; the seam: past parse a long double is its model's type, so gen never meets one. a unit that
    ; named one has its program and the tables gen reads laid, the struct tags holding one noted first
    (ldlay ps prog)
@@ -3628,6 +3820,79 @@
           _ (each (keys st) (tag \ ldin? st ['struct tag] ? (pin (ps 'ldtag) tag 1)))
           _ (each '(stag sigs globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
           (lay prog)))
+   ; the seam for _BitInt, the same: past parse one is its container, and a cast to one is the
+   ; container's value brought to its width. a return, an initializer and a loose parameter on
+   ; entry take the width of their type. a struct-passed one crosses a call as __bint_s, its
+   ; bytes the container's, through a fresh local either way
+   (bilay ps prog)
+    (? !(ps 'biany) prog
+       (: tm (ptm ps) cx {}
+          st ['struct "__bint_s"]
+          _ (pin (ps 'stag) "__bint_s" [[["lo" 0 'ullong] ["hi" 8 'ullong]] 16 8])
+          (pun x a b) (: n (1 + peep ps 'bwn 0) t "__bw_\(n)"
+                         (pin ps 'bwn n, ['sexpr [['decl [[t a x]]]] ['deref ['cast ['ptr b] ['addr ['var t]]]] b]))
+          (abi t) (bistru? ps t ? st (lay t))
+          (bini t i) (i @ ('init (x)) ['init [['cast t x]]] ['cast t i])
+          (drow r) (r @ (v . (t && bint? t) . (i && two? i) . more) ([v t (bini t i)] + more) r)
+          (entry p) (two? p && biloose? ps (p 1) ? [['expr ['asn ['var <p] ['cast (p 1) ['var <p]]]]] ())
+          ; a struct-passed parameter arrives as __bw_NAME, read into NAME
+          (sname p) "__bw_\(<p)"
+          (sprm p) (bistru? ps (p 1) ? ([(sname p) st] + drop 2 p) (lay p))
+          (sent p) (bistru? ps (p 1) ? [['decl [[<p (bicont tm (p 1)) (pun ['var (sname p)] st (bicont tm (p 1)))]]]] ())
+          (lay x) (? (bint? x) (bicont tm x)
+                     (two? x)
+                      (x @ ['cast (t && bint? t) ['biabi e]] (pun (lay e) st (bicont tm t))
+                           ['biarg t e] (pun (lay e) (bicont tm t) st)
+                           ; a call whose answer goes unread, its cast dropped
+                           ['biabi e] (lay e)
+                           ['cast (t && bint? t) e] (binorm tm t (lay (biring t e)))
+                           ['fn (nm && string? nm) prms body]
+                            (: sg (peep (ps 'sigs) nm ()) rt (two? sg ? <sg 'int)
+                               _ (pin cx 'rt rt)
+                               ent ((two? sg && bims? ps sg ? [['expr ['msbitint]]]) + catmap sent prms + catmap entry prms)
+                               b2 (two? ent && two? body && <body = 'blk ? ['blk (ent + body 1)] body)
+                               ['fn nm (map sprm prms) (lay b2)])
+                           ; a function's type: a struct-passed _BitInt its struct
+                           ('fn (rt && !(string? rt)) . more) (['fn (abi rt)] + (two? more ? [(map abi <more)] + >more ()))
+                           ['vaarg ap (t && bistru? ps t)] (pun ['vaarg (lay ap) st] st (bicont tm t))
+                           ; a slot holds an int at least, which a big-endian narrow read misses
+                           ['vaarg ap (t && bint? t)]
+                            (: c (bicont tm t) w (tysz tm {} c < tmint tm ? (biu? t ? 'uint 'int) c)
+                               (binorm tm t ['vaarg (lay ap) w]))
+                           ['ret (e && two? e)]
+                            (: rt (cx 'rt)
+                               (? (bistru? ps rt) ['ret (pun (lay ['cast rt e]) (bicont tm rt) st)]
+                                  (bint? rt) ['ret (lay ['cast rt e])]
+                                  ['ret (lay e)]))
+                           [(k && elem k '(decl gdecl)) rows] [k (map (r \ lay (drow r)) rows)]
+                           _ (lay <x . lay >x))
+                     x)
+          ; a 'sigs row (ret params flag..), its struct-passed _BitInts their struct
+          (lsig sg) (two? sg ? ([(abi <sg) (map abi (sg 1))] + drop 2 sg) sg)
+          p2 (lay prog)
+          _ (each '(stag globals types) (nm \ ps nm @ t (each (keys t) (key \ pin t key (lay (t key))))))
+          _ (ps 'sigs @ t (each (keys t) (key \ pin t key (lsig (t key)))))
+          p2))
+   ; + - * and << leave the low n bits right whatever lies above them, so a ring op's operand of
+   ; its own type, itself a ring op, takes no width of its own: the outermost brings the chain's
+   (biring t e)
+    (: (ring? x) (x @ ['bin (op && elem op '(+ - * shl)) _ _] 1 _ 0)
+       (open x) (x @ ['cast t2 y] (t2 = t && ring? y ? (biring t y) x) x)
+       (e @ ['cast t2 y] (t2 = t && ring? y ? (biring t y) e)
+            ['bin (op && elem op '(+ - *)) x y] ['bin op (open x) (open y)]
+            ['bin 'shl x y] ['bin 'shl (open x) y]
+            e))
+   (binorm tm t e)
+    (: c (bicont tm t) n (t 1) u (t 2 = 'u)
+       wc (8 * tysz tm {} c)
+       ; the shift's type, an int at the least as C promotes
+       st (8 * tmint tm < wc ? c (u ? 'uint 'int))
+       k (8 * tysz tm {} st - n)
+       (? (n = wc) ['cast c e]
+          (u && wc <= 64) ['cast c ['bin '& ['cast st e] ['cast st ['num (2 ** n - 1)]]]]
+          ; the left shift unsigned, where a signed one's overflow is undefined, from the signed
+          ; value a floating one converts to
+          ['cast c ['bin 'shr ['cast st ['bin 'shl ['cast (tusg st) ['cast st e]] ['num k]]] ['num k]]]))
    ; an ms_abi definition: the body lays as a static __msabi_NAME on the sysv side, its params read from
    ; the ms caller's slots, one array (msarg) the trampoline NAME (msasm) lays, keeping what ms keeps.
    ; an aggregate answers by the pointer msret takes, a large one's in slot 0
@@ -3649,7 +3914,7 @@
                    _ (pin (ps 'sigs) (msname nm) [(agg ? 'void rt) (map (p \ <>p) ps2) ()])
                    _ (pin (ps 'sfns) (msname nm) 1)
                    _ (peep (ps 'sects) nm () @ sc (sc ? (pin (ps 'sects) (msname nm) sc)))
-                   ['fn (msname nm) ps2 ['blk (map2i rd prms + [(agg ? (rw body) body)])]])))
+                   ['fn (msname nm) ps2 ['blk ((bims? ps sg ? [['expr ['msbitint]]]) + map2i rd prms + [(agg ? (rw body) body)])]])))
         f)
    (map2i f l) (map (i \ f (l i) i) ^#l)
    ; each constructor's and destructor's word in .init_array / .fini_array, gcc's section

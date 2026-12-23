@@ -2502,10 +2502,17 @@
    (edlnc ip pr hist comp)
      (: pl (puts pr, edwide pr) hn #hist t (ednew ())
         (hnth k) <(drop k hist)                       ; hist[k], 0-based (k < hn)
-        (recall i ni draft)                           ; jump to view index ni (0 = the draft)
+        (recall i ni draft)                           ; jump to view index ni (0 = the draft), the line kept as laid
           (: nd (i = 0 ? (revcat (t 'l) (t 'r)) draft)  ; save the live draft once, the instant up leaves it
-             (pins t 'l (rev (ni = 0 ? nd (hnth (ni - 1)))) 'r (),
+             ln (ni = 0 ? nd (hnth (ni - 1)))
+             (pins t 'l (rev ln) 'r () 'hl ln,
               loop ni nd))
+        ; ..the next view on from i by 1 older or -1 newer whose line begins with the prefix and
+        ; is not the line now: the prefix kept while the line is as a step laid it, else what is
+        ; left of the cursor
+        (seek i by) (: cur (revcat (t 'l) (t 'r)) p (cur = peep t 'hl 0 ? (peep t 'hp ()) (rev (t 'l))) _ (pin t 'hp p)
+          (go v) (? (v < 1 || hn < v) () (: h (hnth (v - 1)) (#p <= #h && take #p h = p && h != cur ? v (go (v + by)))))
+          (go (i + by)))
         (hfrom q k)                                   ; the first hist index from k holding q, or -1
           (: (go j h) (? (atom? h) -1 (0 <= findsub (string <h) q) j (go (j + 1) >h))
              (go k (drop k hist)))
@@ -2561,8 +2568,10 @@
                    (comp (revcat (t 'l) ()) @ cl
                       ((two? cl ? (tab <cl (cl 1) (cl 2)) (shut ())), loop i draft)))
               18 (hunt i draft (edframe t) [["" -1 1]])
-              -8 (recall i (i >= hn ? i (i + 1)) draft)   ; up: older
-              -9 (recall i (0 >= i  ? i (i - 1)) draft)    ; down: newer
+              ; ..up older, down newer, each to a line beginning with the prefix; down past
+              ; the newest back to the draft
+              -8 (seek i 1 @ () (loop i draft) v (recall i v draft))
+              -9 (seek i -1 @ () (recall i 0 draft) v (recall i v draft))
               (loop i draft)))
         (edbr (_ \ loop 0 ())))
    (edln ip pr hist) (edlnc ip pr hist ())
@@ -2687,7 +2696,7 @@
 ; keeps them all; the boot's own words go regardless
 (: mop
    (: m '(cellread seal-hook stack setstack lib enter leave gv trim peek poke pick place seek stem span
-          dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx cres csrc cbm cbname cbkind cbout apx iop letc ev-lower ev-run g2sw jotfuse numfn nfa nfq nfnest powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
+          dis disp discell opname opnames nifop spin thrun lamthr lamform threadir nifnom yield ci-vt to-vt macros boxfix boxfix-es prebox pbody boxlet bodyless? bpr breads boxfix-core gbox gbval gbvm boxset cellbinds cellnew glob? dsug lambp lp ln lnl w wl mkcs hashtx cres csrc cbm cbname cbkind cbout apx iop letc ev-lower ev-run g2sw jotfuse powg fpow ipow tray atype asum aprod aall aany tdec tcell allc anyc alen a-dim a-emax a-rank a-shape a-type cpkindfill operators seqx lidx ldel ear kreg inhand turnf _)
       n (filter (k \ nom? k && ("lvm_" = snip (string k) 0 4)) (keys book))
       miss (mint 0)                     ; a roster name that never bound answers this, and is skipped
       F (lib () 'guts @ e (tablet? e ? e {}))      ; C may have bound rows there at boot: join them

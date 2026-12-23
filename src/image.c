@@ -817,6 +817,7 @@ static struct g *img_canon_serials(struct g *g) {
   if (tabp((word) p) && map_cap((word) p) > cap) cap = map_cap((word) p); }
  for (union u *t = g->tasks, *st = t; t; t = t->m == st ? NULL : t->m) n++;
  for (union u *t = g->parked, *st = t; t; t = t->m == st ? NULL : t->m) n++;
+ for (union u *t = g->ended, *st = t; t; t = t->m == st ? NULL : t->m) n++;
  uint64_t *u = love_realloc(NULL, (n + 1) * sizeof(uint64_t));
  word *pairs = love_realloc(NULL, (2 * cap + 1) * sizeof(word));
  if (!u || !pairs) { love_realloc(u, 0), love_realloc(pairs, 0), love_realloc(fzm, 0); return g->scare = n + 2 * cap, encode(g, status_scare); }
@@ -824,6 +825,7 @@ static struct g *img_canon_serials(struct g *g) {
  each_obj(p) if (img_serial_at(p, &v) && v) u[k++] = v;
  for (union u *t = g->tasks, *st = t; t; t = t->m == st ? NULL : t->m) if (getcharm(t[2].x)) u[k++] = (uint64_t) getcharm(t[2].x);
  for (union u *t = g->parked, *st = t; t; t = t->m == st ? NULL : t->m) if (getcharm(t[2].x)) u[k++] = (uint64_t) getcharm(t[2].x);
+ for (union u *t = g->ended, *st = t; t; t = t->m == st ? NULL : t->m) if (getcharm(t[2].x)) u[k++] = (uint64_t) getcharm(t[2].x);
  img_sort64(u, k);
  uintptr_t nu = 0;
  for (uintptr_t i = 0; i < k; i++) if (!nu || u[nu - 1] != u[i]) u[nu++] = u[i];
@@ -833,6 +835,8 @@ static struct g *img_canon_serials(struct g *g) {
  for (union u *t = g->tasks, *st = t; t; t = t->m == st ? NULL : t->m)
   if (ptr(t) >= base && ptr(t) < hp && getcharm(t[2].x)) t[2].x = putcharm((uintptr_t) img_rank(u, nu, (uint64_t) getcharm(t[2].x)));
  for (union u *t = g->parked, *st = t; t; t = t->m == st ? NULL : t->m)
+  if (ptr(t) >= base && ptr(t) < hp && getcharm(t[2].x)) t[2].x = putcharm((uintptr_t) img_rank(u, nu, (uint64_t) getcharm(t[2].x)));
+ for (union u *t = g->ended, *st = t; t; t = t->m == st ? NULL : t->m)
   if (ptr(t) >= base && ptr(t) < hp && getcharm(t[2].x)) t[2].x = putcharm((uintptr_t) img_rank(u, nu, (uint64_t) getcharm(t[2].x)));
  g->next_serial = nu;
  each_obj(p) if (tabp((word) p)) img_rehash(g, (word) p, pairs);
@@ -1680,6 +1684,7 @@ static struct g *img_wake(void const *buf, uintptr_t len, int kept) {
  g->symbols = image_root_dec(H.root_tag[0], H.root_val[0], base, nw, &bad);
  g->tasks   = (union u*) image_root_dec(H.root_tag[1], H.root_val[1], base, nw, &bad);
  g->parked  = NULL;                       // not in the image: an fd means nothing in a new process
+ g->ended   = NULL;                       // nor the ended: no wait in the new process names them
  for (uintptr_t i = 0; i < nv; i++) ((word*) &g->v0)[i] = image_root_dec(H.root_tag[2 + i], H.root_val[2 + i], base, nw, &bad);
  if (bad || H.root_tag[1] != 1) goto no;                                // the wake writes into the task ring below
  g->next_serial = H.next_serial;

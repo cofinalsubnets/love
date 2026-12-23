@@ -263,6 +263,6 @@
        (kind @ 'mabs32 (be32 target)
           (mips-fits? kind t site ? (be32 (mips-field kind t site (w & (4294967295 ^ m)))))))
 
-   mips {'lower mips-lower 'patch mips-patch 'refix mips-refix 'nop mnop}
+   mips {'lower mips-lower 'patch mips-patch 'refix mips-refix 'nop mnop 'lowstate 1}   ; a branch lays from mips-flags
    _ (defbackend 'mips mips))
 ) ; module 'holo

@@ -1,7 +1,7 @@
 ; frame: vlo's answer -> lo.l's forms for one native, the frame and the call protocol laid. every
 ; value is a tagged word; a vreg live into a call sits in a love-stack slot the GC scans, and no
-; register holds one across a safepoint. the roles (g ip hp sp) are vregs, taken off their
-; registers at the entry and at each resume label (cdef) and put back at each way out (cuse, then
+; register holds one across a safepoint. the roles g hp sp are the row's own registers, never
+; vregs: defined at the entry and at each resume label (cdef) and used at each way out (cuse, then
 ; a ret the tail swaps for a jmpr of tmp once its allocator is done; a la of a label here it swaps
 ; for a lar). the callee-saved registers ride each cdef and cuse, so no allocator takes one
 ;   the frame, from Sp up: entry0, the own cell, the pool, the homes, a tail call's staging and
@@ -20,13 +20,13 @@
    (g2pool l) (? (atom? l) () (: k (spin #l) (each (zip ^#l l) (z \ poke <z >z k), k)))
    frame (:
    (idx v l i) (? (atom? l) -1 (<l = v) i (idx v >l (i + 1)))
-   (uni a b) (foldl (s \ x \ elem x s ? s (x . s)) a b)
-   (les a b) (filter (x \ !(elem x b)) a)
+   (uni a b) (? (atom? b) a (uni (elem <b a ? a (<b . a)) >b))
+   (les a b) (? (atom? b) a (atom? a) () (elem <a b) (les >a b) (<a . les >a b))
    ; -- the u forms: (li d n) (konst d p) (param d i) (cap d i) (ap d f x) (tap f x) (ret x)
    ;    (dec d x) (odd d x) (cmpv x y) (fld d x i) (chn d) (op3 o d x y) (hav n) (cons d c x y) (imm d n) (addi d x k) (rch d k),
 ;    and lo's mov cmp br jmp label; (mulf p o a b t) is a product in p, o 0 where it fits the word, t a scratch,
 ;    which each tail lays its own way --
-   (pidx s p) (: l (s 'pool) i (idx p l 0) (i < 0 ? (pin s 'pool (l + [p]), #l) i))
+   (pidx s p) (: t (s 'pt) i (peep t p -1) (i < 0 ? (: l (s 'pool) (pin s 'pool (l + [p]), pin t p #l, #l)) i))
    (kon s p) (: d (mint 0) [d [['konst d (pidx s p)]]])
    ; f applied to each of xs in turn, the last answer in d
    (apps d f xs) (two? xs ? (two? >xs ? (: t (mint 0) (['ap t f <xs] . apps d t >xs)) [['ap d f <xs]]) [['mov d f]])
@@ -220,17 +220,31 @@
    ; the vregs live into a call or a tail call, by one walk from the end: vlo's branches all go
    ; forward. what is left to registers is a few at once, so an allocator never spills
    ; ..and, in t, those live into each call by the vreg it answers in
-   (homes us t) (: labs {}
-     (go l live acc) (? (atom? l) acc
-       (: f <l p (rd f) in (uni (les live (p 1)) (p 0))
-          (f @ ['label L] (pin labs L live, go >l live acc)
-               ['jmp L] (go >l (labs L) acc)
-               ['br _ L] (go >l (uni live (labs L)) acc)
-               (('tap || 'tapn) . _) (go >l (p 0) (uni acc (p 0)))
-               ('ret . _) (go >l (p 0) acc)
-               (('ap || 'apn) . _) (pin t (f 1) in, go >l in (uni acc in))
-               _ (go >l in acc))))
-     (rev (go (rev us) () ())))
+   ; ps each form's (rd f)
+   (homes us ps t) (: labs {}
+     (go l ps live acc) (? (atom? l) acc
+       (: f <l h <f p <ps
+          (? (h == 'label) (pin labs (f 1) live, go >l >ps live acc)
+             (h == 'jmp) (go >l >ps (labs (f 1)) acc)
+             (h == 'br) (go >l >ps (uni live (labs (f 2))) acc)
+             (h == 'tap || h == 'tapn) (go >l >ps <p (uni acc <p))
+             (h == 'ret) (go >l >ps <p acc)
+             (: in (uni (les live (p 1)) <p)
+                (h == 'ap || h == 'apn ? (pin t (f 1) in, go >l >ps in (uni acc in)) (go >l >ps in acc))))))
+     (rev (go (rev us) (rev ps) () ())))
+   ; which homes may not share a slot: one written while the other is live, by the same walk from the end
+   (clash us ps hs) (: labs {} ht (foldl (m \ v \ pin m v 1) {} hs) x {}
+     (hon l) (filter (v \ peep ht v 0) l)
+     (mark d live) (each (hon live) (w \ (w == d ? 0 (pin x d (uni (peep x d ()) [w]), pin x w (uni (peep x w ()) [d])))))
+     (go l ps live) (? (atom? l) x
+       (: f <l h <f p <ps
+          (? (h == 'label) (pin labs (f 1) live, go >l >ps live)
+             (h == 'jmp) (go >l >ps (labs (f 1)))
+             (h == 'br) (go >l >ps (uni live (labs (f 2))))
+             (h == 'tap || h == 'tapn || h == 'ret) (go >l >ps <p)
+             (: _ (each (hon (p 1)) (d \ mark d (uni live (p 1))))
+                (go >l >ps (uni (les live (p 1)) <p))))))
+     (go (rev us) (rev ps) ()))
    ; which homes are surely written on every way to each call, by the vreg it answers in: a walk from
    ; the start, a label met by what every branch to it holds. a call leaves every home hs
    ; written, and 'fr, the frame's own words. 'all stands where no way leads
@@ -271,7 +285,7 @@
            _ (backs >l seen)))
    (frame r o) (:
      ; 'dv: the target divides in one instruction on every core, which a 32-bit arm's need not
-     s (pin (pin (pin (pin {} 'pool ()) 'imm {}) 'fz ()) 'dv (o 'w = 8))
+     s (pin (pin (pin (pin (pin {} 'pool ()) 'pt {}) 'imm {}) 'fz ()) 'dv (o 'w = 8))
      ; one argument is the n-ary form with one
      u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
      nc (r 'nc) a (nc + r 'np)
@@ -283,7 +297,8 @@
      rv (self || hz ? () (resv u0))
      us (rv = () ? u0 <rv)  ke (rv = () ? 0 (rv 1))
      ; a fused predicate's vreg was never laid: nothing else may read it
-     _ (any (f \ any (v \ elem v (s 'fz)) ((rd f) 0)) us ? (scare 'frame-fused 0) 0)
+     rds (map rd us)
+     _ (s 'fz != () && any (p \ any (v \ elem v (s 'fz)) <p) rds ? (scare 'frame-fused 0) 0)
      W (o 'w) mk (o 'mk) row (o 'row) ro (o 'ro)
      Gr (row 'g) Ir (row 'ip) Hr (row 'hp) Sr (row 'sp) Tr (row 'tmp)
      ; a param or a capture stays in its argument slot and a constant in the pool: neither wants a home
@@ -291,8 +306,13 @@
      im (foldl (m \ f \ (f @ ['imm d n] (pin m d n) _ m)) {} us)
      lv {}
      ; ..in the order they are first written, so those unwritten at a call are mostly the last few
-     fd (foldl (m \ z \ (foldl (m \ v \ (peep m v () = () ? (pin m v <z) m)) m ((rd >z) 1))) {} (zip ^#us us))
-     hs (map (z \ z 1) (sort (map (v \ [(peep fd v 0) v]) (filter (v \ pm v = () && km v = () && im v = ()) (homes us lv)))))
+     fd (foldl (m \ z \ (foldl (m \ v \ (peep m v () = () ? (pin m v <z) m)) m <>>z)) {} (zip ^#us rds))
+     hs (map (z \ z 1) (sort (map (v \ [(peep fd v 0) v]) (filter (v \ pm v = () && km v = () && im v = ()) (homes us rds lv)))))
+     ; a home's slot: the lowest no home it clashes with holds. G2SH0: each keeps a slot of its own
+     col (getenv "G2SH0" ? (foldl (m \ z \ pin m >z <z) {} (zip ^#hs hs))
+           (: cl (clash us rds hs)
+              (foldl (m \ v \ (: bad (map (w \ peep m w -1) (peep cl v ())) (low i) (elem i bad ? (low (i + 1)) i) (pin m v (low 0)))) {} hs)))
+     nh (foldl (n \ v \ max n (1 + peep col v 0)) 0 hs)
      ; a leaf makes no call but a tail call: no record, no cell or pool slot, no safepoint, ip kept
      ; a tail call as wide as a captureless frame may be to this very closure: its site tests for
      ; that, and jumps back to the body where it is
@@ -322,12 +342,13 @@
      ; tail call with more than three overwritten reads stages them under those
      wide (foldl (m \ f \ (f @ ['tapn _ xs] (max m (#xs + 1 - a)) _ m)) 0 us)
      stage (foldl (m \ f \ (#(haz f) @ k (k > 3 ? (max m k) m))) 0 us)
-     F (base + #hs + stage + wide)
-     G (mk 0) H (mk 0) S (mk 0) I (mk 0)
+     F (base + nh + stage + wide)
+     G Gr H Hr S Sr I (mk 0)
      vm {} lm {} ln {'n 0}
      (lab L) (lm L @ () (: n (name "f\(ln 'n)") (pin ln 'n (ln 'n + 1), pin lm L n, n)) n n)
      (new _) (lab (mint 0))
-     (home v) (: i (idx v hs 0) (i < 0 ? () (W * (base + i))))
+     hm (foldl (m \ v \ pin m v (W * (base + peep col v 0))) {} hs)
+     (home v) (peep hm v ())
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
      (walk p) (: t (mk 0) [t [(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)]) ['ld t t (W * p)]]])
      ; a read: [the vreg, the forms before]; a write: [the vreg, the forms after]
@@ -336,18 +357,18 @@
      ucb {'m {}}
      (fresh _) (pin ucb 'm {})
      (seen v t) (pin (ucb 'm) v t)
-     (use v) (? (im v != ()) (: t (mk 0) [t [['li t (2 * im v + 1)]]])
-                (peep (ucb 'm) v () != ()) [(peep (ucb 'm) v ()) ()]
-                (pm v != ()) (: t (mk 0) (seen v t, [t [['ld t S (W * (F + pm v))]]]))
-                (km v == 'self) (: t (mk 0) [t ([(leaf ? ['mov t I] ['ld t S W])] + (a = 1 ? () [['add t t (-2 * W)]]))])
-                (km v != ()) (walk (km v))
-                (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['ld t S off]]]))))
+     (use v) (: n (im v) (? (n != ()) (: t (mk 0) [t [['li t (2 * n + 1)]]])
+       (: c (peep (ucb 'm) v ()) (? (c != ()) [c ()]
+       (: q (pm v) (? (q != ()) (: t (mk 0) (seen v t, [t [['ld t S (W * (F + q))]]]))
+       (: k (km v) (? (k == 'self) (: t (mk 0) [t ([(leaf ? ['mov t I] ['ld t S W])] + (a = 1 ? () [['add t t (-2 * W)]]))])
+                      (k != ()) (walk k)
+                      (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['ld t S off]]])))))))))))
      (def v) (home v @ () [(reg v) ()] off (: t (mk 0) (seen v t, [t [['st S off t]]])))
      marks ([Gr Ir Hr Sr] + row 'keep)
-     take [('cdef . marks) ['mov G Gr] ['mov H Hr] ['mov S Sr]]
+     take [('cdef . marks)]
      ; out by the cell at ip, Sp at sp
      (leave ip sp) (: t (mk 0)
-       [['ld t ip 0] ['mov Sr sp] ['mov Hr H] ['mov Gr G] ['mov Ir ip] ['mov Tr t] ('cuse . Tr . marks) '(ret)])
+       [['ld t ip 0] ['mov Sr sp] ['mov Ir ip] ['mov Tr t] ('cuse . Tr . marks) '(ret)])
      (rise n) (n = 0 ? [S ()] (: t (mk 0) [t [['add t S (W * n)]]]))
      ; a call lays [a1..an f] under Sp, leaves its resume label in B and jumps to the blob's stub for
      ; n, which lays charm(B - entry0) and entry0 over them and leaves by the n-ary row. no site checks
@@ -464,7 +485,7 @@
          as (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys))
          hf (use h @ [fh pf] (pf + [['st S (-3 * W) fh]]))
          _ (fresh 0)
-         ds (late ? (map (v \ base + idx v hs 0) (filter (v \ !(wrote d v)) hs) + (wrote d 'fr ? () (map (+ (base + #hs)) ^(stage + wide)))) ())
+         ds (late ? (map (+ base) (filter (i \ !(any (v \ peep col v 0 = i && wrote d v) hs)) ^nh) + (wrote d 'fr ? () (map (+ (base + nh)) ^(stage + wide)))) ())
          (as + hf + call (n + 100 * dirk h n) d ds))
        ; ..and its tail: [a1..an f] laid under the return cell, the frame dropped. a read an earlier
        ; word overwrites is taken first, to a register, or past three of them to the staging slots
@@ -478,7 +499,7 @@
          kn (dirt h n)
          dr (? (kn && #th < 4) (dirway h tw th n 1) (unkt && n = 1 && #th < 3) (dirway h tw th n 0) ())
          _ (dr = () ? 0 (fresh 0))
-         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + #hs + <z)) (mk 0)))) {} (zip ^#hv hv))
+         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + nh + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
          (sf + dr + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
@@ -495,7 +516,7 @@
        ([['label 'retw] ['ld k S (W * (F + a))] ['ld d k 0] ['ld rr G (ro + 12 * W)] ['ld rr rr (52 * W)] ['cmp d rr] ['br 'eq Lf]]
         + retc 0
         + [['label Lf] ['ld off S (W * (F + a + 1))] ['ld e S (W * (F + a + 2))] ['sar off 1] ['add e e off] ['ld u S (W * F)] ['st S (W * (F + a + 2)) u]
-           ['add sp S (W * (F + a + 2))] ['mov Sr sp] ['mov Hr H] ['mov Gr G] ['mov Ir k] ['mov Tr e] ('cuse . Tr . marks) '(ret)]))
+           ['add sp S (W * (F + a + 2))] ['mov Sr sp] ['mov Ir k] ['mov Tr e] ('cuse . Tr . marks) '(ret)]))
      body (catmap em us)
      t (mk 0) z (mk 0) e (mk 0) p (mk 0) q (mk 0)
      ; a leaf's slots hold nothing a collection could meet; a frame's are charms until written

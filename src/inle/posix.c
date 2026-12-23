@@ -712,10 +712,38 @@ static love_inline word host_mountf(struct g *g, word a, word b, word c, word f)
  return mount(src, tgt, typ, (unsigned long) getcharm(f), NULL) ? love_err(g, errno) : ZeroPoint; }
 static lvm(lvm_mountf) {
   Sp[3] = host_mountf(g, Sp[0], Sp[1], Sp[2], Sp[3]); Sp += 3; love_musttail return Next(1); }
+// (mountd src tgt type flags data): mountf with the fs's own options, overlay's lowerdir=.. or
+// btrfs's subvol=..
+static love_inline word host_mountd(struct g *g, word a, word b, word c, word f, word d) {
+ char const *src = str_c(a), *tgt = str_c(b), *typ = str_c(c), *dat = str_c(d);
+ if (!src || !tgt || !typ || !dat) return badarg(g);
+ return mount(src, tgt, typ, (unsigned long) getcharm(f), dat) ? love_err(g, errno) : ZeroPoint; }
+static lvm(lvm_mountd) {
+  Sp[4] = host_mountd(g, Sp[0], Sp[1], Sp[2], Sp[3], Sp[4]); Sp += 4; love_musttail return Next(1); }
+// (insmod path params): a kernel module's file into the running kernel, linux's finit_module
+#if defined(__moonlibc__)
+static int lv_finit(int fd, char const *p) { return finit_module(fd, p, 0); }
+#else
+static int lv_finit(int fd, char const *p) { return (int) syscall(SYS_finit_module, fd, p, 0); }
+#endif
+static love_inline word host_insmod(struct g *g, word a, word b) {
+ char const *f = str_c(a), *p = str_c(b);
+ if (!f || !p) return badarg(g);
+ int fd = open(f, O_RDONLY | O_CLOEXEC);
+ if (fd < 0) return love_err(g, errno);
+ int r = lv_finit(fd, p), e = errno;
+ close(fd);
+ return r ? love_err(g, e) : ZeroPoint; }
+static lvm(lvm_insmod) { Sp[1] = host_insmod(g, Sp[0], Sp[1]); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_umount) {
   char const *t = str_c(Sp[0]);
   Sp[0] = !t ? badarg(g) : (umount(t) ? love_err(g, errno) : ZeroPoint);
   love_musttail return Next(1); }
+// (umountf tgt flags): umount2's flags, 2 detaching at once and freeing the fs when its last user lets go
+static lvm(lvm_umountf) {
+  char const *t = str_c(Sp[0]);
+  Sp[1] = !t || !charmp(Sp[1]) ? badarg(g) : (umount2(t, (int) getcharm(Sp[1])) ? love_err(g, errno) : ZeroPoint);
+  Sp += 1; love_musttail return Next(1); }
 // (swapon path) (swapoff path): a file or part mkswap's rule laid, flags 0
 static lvm(lvm_swapon) {
   char const *p = str_c(Sp[0]);
@@ -792,7 +820,10 @@ static lvm(lvm_reboot) {
 static lvm(lvm_reboot) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_mount) { Sp[2] = love_err(g, ENOSYS); Sp += 2; love_musttail return Next(1); }
 static lvm(lvm_mountf) { Sp[3] = love_err(g, ENOSYS); Sp += 3; love_musttail return Next(1); }
+static lvm(lvm_mountd) { Sp[4] = love_err(g, ENOSYS); Sp += 4; love_musttail return Next(1); }
+static lvm(lvm_insmod) { Sp[1] = love_err(g, ENOSYS); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_umount) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
+static lvm(lvm_umountf) { Sp[1] = love_err(g, ENOSYS); Sp += 1; love_musttail return Next(1); }
 static lvm(lvm_swapon) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_swapoff) { Sp[0] = love_err(g, ENOSYS); love_musttail return Next(1); }
 static lvm(lvm_ioctl) { Sp[2] = love_err(g, ENOSYS); Sp += 2; love_musttail return Next(1); }
@@ -1256,7 +1287,10 @@ LvDef("dup", dup, 1, "posix");
 LvDef("mkdir", mkdir, 2, "posix");
 LvDef("mount", mount, 3, "posix");
 LvDef("mountf", mountf, 4, "posix");
+LvDef("mountd", mountd, 5, "posix");
+LvDef("insmod", insmod, 2, "linux");
 LvDef("umount", umount, 1, "posix");
+LvDef("umountf", umountf, 2, "posix");
 LvDef("chroot", chroot, 1, "posix");
 LvDef("sync", sync, 1, "posix");
 LvDef("reboot", reboot, 1, "posix");

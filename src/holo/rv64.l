@@ -811,12 +811,14 @@
     pin rv 'nop '(1 0),
    ;; relaxed as gas's passes run, so a .s lays as gas lays it
     pin rv 'gasrelax 1,
+   ;; a br or set lays from the cmp before it, through rv-flags
+    pin rv 'lowstate 1,
    ;; for the rvc fuzz test, and gas's squeeze of a table word and its .insn registers
     pin rv 'parts {'rvc-of rvc-of 'rv-patch rv-patch 'rv-cbase rv-cbase 'rvn rvn},
     defbackend 'rv64 rv,
    ;; rv32 (rv32imac, ILP32): the same lowering at a 4-byte word. no rv32 word is one of the
    ;; W, ld/sd or OP-32 forms, so rvc-of squeezes none into an rv64-only C form
     pins rv32 'lower (ins \ (pin rv-flags 'x 32, rv-lower ins @ b (pin rv-flags 'x 64, b)))
-              'patch rv-patch 'refix rv-refix 'short (rv 'short) 'nop '(1 0),
+              'patch rv-patch 'refix rv-refix 'short (rv 'short) 'nop '(1 0) 'lowstate 1,
     defbackend 'rv32 rv32))
 ) ; module 'holo

@@ -39,7 +39,7 @@
      ; a frame that calls out lays a resume address
      ; ..and its short and long branches, counted
      [by (fr 'ar) ex (any (f \ <f = 'la) fs)
-      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv) (fr 'havz)])
+      #(filter (f \ <f == 'br8 || <f == 'jmp8) al) #(filter (f \ <f == 'br || <f == 'jmp) al) (fr 'late) (fr 'resv) (fr 'havz) (fr 'slots)])
    ; an inner entry has no twin here: its captures come first, as no source lambda's do
    (inst y twin) (lay y @ l (nifx (cask (l 0)) twin (l 1) (pool (l 2))))
    (one src args want) (:
@@ -49,7 +49,8 @@
      (test (got = want)))
    ; a primitive the frame lays whole: the interpreter's answer on every kind, and no way out; under a
    ; ? the predicate is the branch, with no truth call laid
-   kinds ['(1 2) '(1) () 0 5 -3 0.5 (100 2) "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
+   small ['(1 2) '(1) () 0 5 -3 0.5 "abc" "" @(1 2 3) {'a 1} 'sym (mint 0) (0 ~ 1) (x \ x) cap]
+   kinds ((100 2) . small)
    (whole src nargs leaf) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))  n0 (tc 'n)
      _ (test (nat? f))
      _ (test (leaf = !(l 3)))
@@ -69,10 +70,11 @@
    mx (charm? 4611686018427387903 ? 4611686018427387903 1073741823)
    nums [0 1 -1 2 -2 7 mx (mx - 1) (0 - mx) (-1 - mx) (mx // 2) (mx // 2 + 1) (-1 - mx // 2) (0 - mx // 2 - 2)]
    (res f x y) (show (trap (_ \ f x y) 0 (a \ b \ ['scare a b])))
-   (arith src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
+   (arithk ns ks src) (: e (ev 'ev src) l (lay (vcore src)) f (nifx (cask (l 0)) e (l 1) (pool (l 2)))
      _ (test (nat? f))
-     _ (each nums (x \ each nums (y \ test (res f x y = res e x y))))
-     (each kinds (x \ each kinds (y \ test (res f x y = res e x y)))))
+     _ (each ns (x \ each ns (y \ test (res f x y = res e x y))))
+     (each ks (x \ each ks (y \ test (res f x y = res e x y)))))
+   (arith src) (arithk nums kinds src)
    _ (:
        _ (arith '(\ a b (+ a b)))   _ (arith '(\ a b (- a b)))
        _ (arith '(\ a b (< a b)))   _ (arith '(\ a b (<= a b)))   _ (arith '(\ a b (= a b)))
@@ -117,8 +119,10 @@
        (rs src) ((lay (vcore src)) 7)
        _ (each '((. a b) (. a (. b ())) (. (. a b) (. b a)) (? (two? a) (. a (. b a)) (. b (. a (. a b)))) (. a (. b (. a (. b (. a (. b (. a (. b a)))))))))
             (b \ (: src ('(\ a b) + [b]) (test (hz ? (rs src = 0) (0 < rs src && !((lay (vcore src)) 3))), arith src))))
-       _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)) (. (cap b) (. a (b a))))
+       ; the last applies one argument to the other, and a count near a word or past it never ends: the small ones
+       _ (each '((. a (. b (. a (. b (. a (. b (. a (. b (. a b))))))))) (. a (+ a b)))
             (b \ (: src ('(\ a b) + [b]) (test (rs src = 0), arith src))))
+       _ (: src '(\ a b (. (cap b) (. a (b a)))) (test (rs src = 0), arithk [0 1 -1 2 -2 7] small src))
        ; ..and through entries that come up short of room and leave by the twin, counted
        ; ..and an entry short of room leaves by the twin, each time
        _ (: src '(\ a b (. (. b (. b ())) a)) _ (pin short 'on 1) l (lay (vcore src)) _ (pin short 'on 0) k {'n 0}
@@ -317,6 +321,13 @@
        _ (test (map (cn m2 9) '(4 5 6) = '(6 5 4)))
        _ (pin pb 'stop 1)
        _ (rest 0)
+       ; homes never live at once share a slot, past the frame's three: a chain of calls keeps one,
+       ; a value live across the next call keeps its own
+       (slots src) ((lay (vcore src)) 9)
+       _ (getenv "G2SH0" ? 0
+            (: _ (test (slots '(\ f n (: x (f n) y (f x) z (f y) z)) = 4))
+               _ (test (slots '(\ f n (? (= n 0) 0 (: r (f f (- n 1)) (+ r 0)))) = 5))
+               (test (slots '(\ f n (: x (f n) y (f x) (f x y))) = 6))))
        ; the pool is a thread of its constants: thirteen of every kind, each read at its own index
        cs ["s0" 'n1 0.5 "s3" (mint 0) (x \ x) 'n6 "" (100 2) @(1 2 3) {'a 1} (0 ~ 1) "s12"]
        ps (foldr (c \ y \ ['. ['quote c] y]) 'x cs)

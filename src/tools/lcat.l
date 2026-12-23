@@ -39,7 +39,7 @@
    (files ns) (catmap file ns)
 
    ; after the glaze's reload of holo: its assembler, now glazed, is the one the glaze uses
-   repin '((\ t (pin t 'f (cite 'holo 'assemble), pin t 'at (cite 'holo 'assemble-at))) (cite 'glaze 'glazeasm))
+   repin '((\ t (pin t 'f (cite 'holo 'assemble), pin t 'at (cite 'holo 'assemble-at), pin t 's (cite 'holo 'assemble-str))) (cite 'glaze 'glazeasm))
    ; the egg: post's files, then the glaze where the build has one, then the mop
    (egg post glaze) [<(file 'egg) ['\ (file 'prel)] ['\ <(file 'ev)]
                      ['\ (files post + [['glaze-in ['\ glaze]] '(mop ())])]]
