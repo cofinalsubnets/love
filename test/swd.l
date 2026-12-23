@@ -649,6 +649,15 @@
    _ (w 'rst 1) _ (w 'aux 1) _ (w 'aux 0) _ (w 'close 0)
    (test (l 'sent () = [("R" + string [1]) ("Q" + string [1]) ("Q" + string [0]) ("B" + wrle 8 2 + string [0] + "Z")])))
 
+; an image for the probe's sram: 'L', its length, its bytes, their sum; 'g' answers it running,
+; 'x' refused. 'boot is 'U' and waits for nothing
+(: l (swdt-link "gx") w (probe-wire-on l)
+   a (w 'load (string [1 2 250]))
+   b (w 'load "")
+   c (w 'boot 0)
+   (test (a = 1) (b = 0) (c = 1)
+         (l 'sent () = [("L" + wrle 3 4 + string [1 2 250] + wrle 253 4) ("L" + wrle 0 4 + wrle 0 4) "U"])))
+
 ; swd-xfer over a probe: a wait asked again as a batch of its own, the read's parity checked
 ; by love, so a bad bit answers -1; a noack write foretells no answer; the switch is 136 raw
 ; bits as 17 bytes; 'clock answers the rate the probe set

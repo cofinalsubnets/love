@@ -173,6 +173,9 @@ void usb_poll(void) {
 #endif
 }
 
+// off the bus: the pullup let go, so the host sees the device leave, and the controller stopped
+void usb_off(void) { UREG(SIE_CTRL) = 0, UREG(MAIN_CTRL) = 0; }
+
 // the serial the chip's id; pll_usb 12 MHz x 120 / 6 / 5 = 48 MHz into clk_usb, then the controller on its phy, vbus taken
 // as present, the pullup on. the rom's usb boot leaves the pll running and feeding clk_usb, so
 // the clock stops and the pll resets before either is set

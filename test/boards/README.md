@@ -62,7 +62,10 @@ are not in src/holo/link.l); `make bin` writes the raw flash image, which
 src/tools/uf2.l packs as a UF2 (family 0xE48BFF56). The battery reports on UART0 and,
 to each host that opens it, on the chip's own usb serial port. test_rp2040_board puts
 love-ram.bin (no boot2) in SRAM over swd on a host with rp2040-swd and starts it through the
-ROM's warm entry, a watchdog reset that keeps SRAM.
+ROM's warm entry, a watchdog reset that keeps SRAM. The swd probe (probe.c) keeps its RAM from
+0x20020000 (plink.l), so below it its `L` command takes an image for SRAM over its usb port and
+runs it until a reset: probe-ram.pkt is the probe itself so, and test/gate/proberun.l sends one.
+`U` puts the probe in the ROM's usb boot, whose drive takes a new probe.uf2.
 
 
 ## rp2350/

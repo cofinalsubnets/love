@@ -5,7 +5,8 @@
 ; [[ack rdata par] ..] (a batch stops at its first ack not 1, the rest answering 0), 'line
 ; [bytes n] clocks n raw bits, 'rst b as a bit wire's, 'aux b the same for the probe's second
 ; line (a boot button), 'clock hz answers the rate set. the
-; love swd probe and cmsis-dap are probe wires
+; love swd probe and cmsis-dap are probe wires; the love probe's own 'load s runs an image s in its
+; sram (1, or 0 refused), 'boot puts it in the rom's usb boot
 (module (swd swd-bits swd-sample swd-par swd-xfer1 swd-xfer swd-batch swd-line swd-wake swd-noack swd-select swd-dp swd-dpw swd-use swd-ap swd-apw swd-connect swd-mdconnect swd-rd swd-rds swd-wr swd-wrs
              swd-halted? swd-wait swd-halt swd-attach swd-resume swd-run
              f4-ids f4-sectors f4-idle f4-locked? f4-unlock f4-lock f4-erase f4-write f4-read f4-flash
@@ -394,7 +395,8 @@
  ; 'T' rq [w32 when rq writes] answers ack, then w32 and a parity byte for a read whose ack
  ; is 1; 'N' rq w32 is a write whose ack is not read, answering nothing (dp v2's targetsel);
  ; 'B' n16 and its bytes, 'R' b and 'Z' answer nothing; 'C' hz32 answers hz32, 'E' ends a
- ; batch with 'e', 'I' answers the probe's name
+ ; batch with 'e', 'I' answers the probe's name; 'L' n32 bytes sum32 answers 'g' as it runs an
+ ; image from sram, or 'x'; 'U' answers nothing, the probe gone to the rom's usb boot
  (probe-wire-on io)
   (: (one it) (? (#it = 3 && it 2 = 'noack) ("N" + string [<it] + wrle (it 1) 4)
                  ((<it >> 2 & 1) = 1) ("T" + string [<it])
@@ -411,6 +413,9 @@
       'aux (b \ io 'send ("Q" + string [b]))
       'clock (hz \ (io 'send ("C" + wrle hz 4), rdle (io 'recv 4) 0 4))
       'id (_ \ (io 'send "I", io 'recv 8))
+      'load (s \ (io 'send ("L" + wrle #s 4 + s + wrle (foldl (\ a i (a + s i)) 0 ^#s & 0xFFFFFFFF) 4),
+                  io 'recv 1 = "g"))
+      'boot (_ \ (io 'send "U", 1))
       ; a write is posted, its access done only as the clock goes on: 8 idle bits land the
       ; last one (a reset asked of aircr) before the lines go
       'close (_ \ (io 'send ("B" + wrle 8 2 + string [0] + "Z"), io 'close ()))})
