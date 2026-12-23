@@ -1763,9 +1763,10 @@
           (lox g env x @ ([vt r fs] && ptr? vt) [(vt @ ('ptr . ('fn . _) . _) vt _ ['ptr ('fn . ft)]) r fs]
                          v v)
          ['cast 'float ['flo v]] (lomk g @ t (lomkf g @ w (lofc g v ['float w (fpair? g ? (lobits g w (fbits32 v)) [['li t (fbits32 v)] ['movdxr w t]])])))
-         ; a float of a wide value: a constant only, folded exactly
-         (['cast ty x] && lofl? ty && wval? g (lopeek g env x))
-          (cfold tm-lp64 x @ (v && cint? v) (lox g env ['cast ty ['flo (0.0 + v)]]) _ (lox g env x @ 'bad 'bad v2 (lotr g v2 ty)))
+         ; a float of a wide constant, folded exactly; peeked only once it folds, as a peek lowers
+         ; x and nested casts would repeat it at every level. one that does not fold is the last arm's
+         (['cast ty x] && lofl? ty && cint? (cfold tm-lp64 x) && wval? g (lopeek g env x))
+          (lox g env ['cast ty ['flo (0.0 + cfold tm-lp64 x)]])
          ; an integer of a constant float: folded as a constant context folds it, no float laid.
          ; the operand is known float by the folds, never by lowering it, which nested casts
          ; would repeat at every level

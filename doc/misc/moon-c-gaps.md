@@ -147,7 +147,8 @@ selected. An asm label on an automatic is ignored, as gcc and clang ignore it, w
 ## a slow compile
 
 None known. A range designator, a local aggregate's initializer and a struct copy are each
-linear in their size; a zeroing or a copy past 16 words is a loop, four chunks a turn.
+linear in their size; a zeroing or a copy past 16 words is a loop, four chunks a turn. A tower
+of casts, integer or float, constant or not, folds and lowers each level once.
 
 ---
 
