@@ -575,6 +575,56 @@
       (: st (stood r3) (st != 0 && elem "test" st && !(elem "test_teensy41_board" st))))
    0)
 
+; a rerun stands on lanes.tsv, the note's trailer only when the log has no line for the row: the
+; lanes passed at the last gated head stand, but a lane its change to HEAD owes runs again, a merged
+; branch's lanes too; a note with its trailer cut still stands
+(: w (bq-world "stand") lq bq-q
+   (sha r) (bq-sha w r) (row p) (bq-row w p) _ (bq-stub w)
+   calls (bq-calls w lq "")
+   log (w 'dir + "/run/lanes.tsv")
+   h1 (bq-commit w "ant" "" [["src/apps/kore/k.l" "k\n"]])
+   _ (calls "ant" [[1 "queue_row" {"state" "waiting" "branch" "ant" "gated_on" (sha "test") "gated_head" h1 "leader" "queen"}]])
+   (gated _) (bq-until (\ _ !(has? (row "1") " gating ")) 300)
+   (gate id) (: _ (calls "ant" [[id "queue_gate" {"dir" (w 'repo) "lanes" "test"}]]) _ (gated 0)
+                [(row "1") (bq-get (w 'repo + "/out/args"))])
+   g1 (bq-held w lq "" "8" "ant" [[2 "queue_gate" {"dir" (w 'repo)}]])
+   ok1 (bq-until (\ _ (has? (row "1") " green  #")) 300)
+   ; a head that adds a doc owes only test: the kore lanes stand
+   _ (bq-commit w "ant" "" [["doc/x.md" "x\n"]])
+   r2 (gate 3)
+   ; one that touches kore runs them again
+   _ (bq-commit w "ant" "" [["src/apps/kore/k2.l" "k2\n"]])
+   r3 (gate 4)
+   ; a branch merged into the union owes its own lanes through the same change
+   _ (bq-commit w "moo" "test" [["src/apps/moon/m.l" "m\n"]])
+   _ (bq-git w ["checkout" "-q" "ant"]) _ (bq-git w ["merge" "-q" "--no-edit" "moo"])
+   h4 (sha "HEAD")
+   r4 (gate 5)
+   ; the trailer cut and a line of its own in the log: the log alone says what stands
+   _ (calls "ant" [[6 "queue_row" {"state" "waiting" "note" "the union, said again"}]])
+   _ (: f (open log "a") _ (say f (join "\t" ["1" lq "1" "ant" h4 "test_fake" "0" "0" "here"] + "\n")) (close f))
+   r5 (gate 7)
+   ; no log: the trailer is read, test_fake with it
+   _ (hark ["rm" log])
+   r6 (gate 8)
+   (stood r) (: (to l) (? (atom? l) () (<l = "|") () (<l . to >l))
+                (at k l) (? (atom? l) () (<l = k) (to >l) (at k >l))
+                [(at "stood:" (words r)) (at "again:" (words r))])
+   (args a) (words a)
+   _ (test
+      ok1 (has? (row "1") "test_kore=0")
+      (: s (stood <r2) (elem "test_kore" <s && elem "test_hostnif" <s && !(two? (s 1))))
+      (args (r2 1) = ["-d" "out/lanes-gate" "--slow" "--remote" "test" "test_slow"])
+      (has? <r2 " green  #")
+      (: s (stood <r3) (!(elem "test_kore" <s) && elem "test_kore" (s 1) && elem "test_hostnif" (s 1)))
+      (elem "test_kore" (args (r3 1))) (has? <r3 " green  #")
+      (: s (stood <r4) (elem "test_kore" <s && elem "test_moon" (s 1)))
+      (elem "test_moon" (args (r4 1))) !(elem "test_kore" (args (r4 1))) (has? <r4 " green  #")
+      (: s (stood <r5) (elem "test_fake" <s && elem "test_kore" <s && elem "test_moon" <s))
+      (has? <r5 " green  #") (has? <r5 "test_fake=0")
+      (: s (stood <r6) (elem "test_kore" <s && elem "test_moon" <s && elem "test_fake" <s)))
+   0)
+
 ; queue_gate from a session holding a folded row and a later live one gates the live one, or the
 ; row it names; a folded row, or another's, refuses by name
 (: w (bq-world "gaterow") lq bq-q
