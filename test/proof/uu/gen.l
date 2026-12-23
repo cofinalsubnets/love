@@ -1,8 +1,7 @@
-; prel.l's generated boxset is a fresh laying of test/uubox.l's decision, and each bridged
+; each of prel.l's generated sections is a fresh laying of its decision, and each bridged
 ; name's laid source answers as the kernel does on its uu definition
 (: ls (lines (slurp (open "src/boot/prel.l" "r")))
-   c (boxgen-cut ls)
- (test (c 1 = boxgen-lines (boxgen 0))))
+ (test (all (s \ (boxgen-cut s ls 1 = boxgen-lines (boxgen s))) boxgen-sections)))
 
 (: (gd t) (t @ 'true 1 'false 0
                ('na ('nv 'lnil) _) ()
@@ -31,7 +30,7 @@
  (test 1))
 
 ; a pin that meets a tablet read again is refused
-(: (try r) (trap (_ \ (boxgen-tabok [['r r]], 'ok)) 0 (a \ b \ a))
+(: (try r) (trap (_ \ (boxgen-tabok boxgen-bx [['r r]], 'ok)) 0 (a \ b \ a))
    (fold b) ['\ 'l ['foldl ['\ 't 'x b] '(bxg-tnew 0) 'l]]
  (test ('ok = try (fold '(pin t x (+ (peep t x 0) 1)))) ('ok = try (fold '(? (peep t x 0) t (pin t x 1))))
        (all (b \ 'boxgen-tablet = try (fold b)) '((: u (pin t x 1) (peep t x 0)) (pin t x (\ y (peep t y 0)))
@@ -43,8 +42,29 @@
      ix ((: (go l i t) (atom? l ? t (go >l (i + 1) (peep t <l 0 ? t (pin t <l i))))) nm 1 (tablet 0))
      (num v) (v == '_ ? 0 (peep ix v 0))
    (map (r \ (num (r 0) . ((r 1 ? 1 0) . map (d \ num <d . (>d ? 1 0)) (r 2)))) prs))
-   gen (ev (': . (catmap 1 (boxgen 0) + [('list . map boxgen-nom boxgen-roots)])))
+   gen (ev (': . (catmap 1 (boxgen boxgen-bx) + [('list . map (boxgen-nom boxgen-bx) (boxgen-bx 1))])))
    hq (lof 'bxhoistq)
    (out rs v) (: nm (map cap rs) (map (k \ nm (k - 1)) v))
    ls (bx-gen 11 400)
  (test (all (rs \ out rs (gen 0 (ag-in rs)) = bx-laid rs && out rs (gen 1 (ag-in rs)) = bx-dec (hq (bx-enc rs))) ls)))
+
+; the laid factoring answers as the model: ok or not, and its [a b] spans, on every table of
+; spans over up to 3 bytes and on pseudo-random ones over 4 to 6
+(: mf (ev (': . (catmap 1 (boxgen boxgen-mf) + ['mfg-mfac])))
+   (spans l) (l @ ('na ('na ('na ('nv 'lcons) _) ('chain a b)) r) ([a b] . spans r) ())
+   (uhit t) ['lam 'a ['lam 'b (foldr (p \ e \ ['orb ['andb ['nateqb 'a (p 0)] ['nateqb 'b (p 1)]] e]) 'false t)]]
+   (lhit t) (a \ b \ (any (p \ p = [a b]) t ? 1 0))
+   (agree n t) (: u (vof 0 ['mfac (uhit t) n]) l (mf (lhit t) n)
+                ((u 1 == 'true ? 1 0) == <l && spans (u 2) = map (s \ [<s >s]) >l))
+   (pairs n) (catmap (a \ map (b \ [a (b + 1)]) (filter (b \ b >= a) (jot n))) (jot n))
+   (subsets l) (atom? l ? [()] (: r (subsets >l) (r + map (s \ <l . s) r)))
+   small (catmap (n \ map (t \ [n t]) (subsets (pairs n))) (jot 4))
+   (nx x) ((x * 1103515245 + 12345) % 2147483648)
+   (draw x k acc) (k == 0 ? acc
+                    (: y (nx x) n (4 + (y // 65536) % 3)
+                       (spans x m a) (m == 0 ? [x a] (: p (nx x) q (nx p) b (1 + (q // 65536) % n)
+                                                     (spans q (m - 1) ([((p // 65536) % b) b] . a))))
+                       r (spans y (1 + (y // 4096) % 7) ())
+                     (draw (r 0) (k - 1) ([n (r 1)] . acc))))
+   cs (small + draw 11 150 ())
+ (test (all (c \ agree (c 0) (c 1)) cs) (any (c \ <(mf (lhit (c 1)) (c 0)) == 1 && c 0 > 3) cs)))
