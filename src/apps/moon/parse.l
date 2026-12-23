@@ -2308,6 +2308,20 @@
                     'bad))
              'bad))
    (cfold tm e) (cfty tm e @ r (two? r ? <r))
+   ; e has a float type by its form alone: a float literal or cast, or arithmetic over one
+   (fty? e)
+    (e @ (('flo || 'flq) . _) 1
+         ('cast t _) (0 < fk t)
+         ('un 'neg x) (fty? x)
+         ('bin op a b) (elem op '(+ - * /) && (fty? a || fty? b))
+         0)
+   ; an object read where every fold must evaluate it, an operand of a cast, a un or a bin: no
+   ; fold of e can answer, so cfty, ffty and fcfold1 need not each descend to say so again
+   (cfno? e)
+    (e @ ('var . _) 1
+         (('cast || 'un) _ x) (cfno? x)
+         ('bin _ a b) (cfno? a || cfno? b)
+         0)
    ; a finite double truncated toward zero, exactly at any size: past ceil's reach, an integral
    ; double halves exactly. an infinity or nan (undefined in C) takes ceil's answer, never halving
    (ftrunc x) (? !(x - x = 0.0) (ceil (x // 1))
@@ -2399,8 +2413,11 @@
    ; e -> (value type) | (), the value canonical in its type
    (cfty tm e)
     (: (wr ty v) [(wrapt tm ty v) ty]
-       (? (atom? e) ()
+       (? (atom? e || cfno? e) ()
           (<e = 'num) (cint? <>e ? [<>e (numt tm <>e)])
+          ; arithmetic with a float operand has a float type: none of it is this fold's, and ffty
+          ; reads the operands itself
+          (<e = 'bin && !(elem <>e '(eq ne lt le gt ge)) && (fty? <>>e || fty? <>>>e)) ()
           (<e = 'bin)
            (: op <>e ra (cfty tm <>>e) rb (cfty tm <>>>e)
               (? (atom? ra || atom? rb)
