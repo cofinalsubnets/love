@@ -6,15 +6,15 @@
  (defn pdcl UU (total2 k nat (list nat)))
  (defn pdr (pi R UU UU) (lam R (total2 tr R (total2 c nat nat))))
  (defn pdmk (pi R UU tr R c nat f nat (pdr R)) (lam R tr c f (tpair tr (tpair c f))))
- ; sizes as prel.l's cost counts them: a form its parts' sum, (&& ..) over n operands of size s
- ; 4n + s, one operand itself, none 1
+ ; sizes as prel.l's cost counts them: a form 1 and its parts, (&& ..) over n operands of size
+ ; s 4n - 2 + s, one operand itself, none 1
  (defn pdand (pi n nat s nat nat)
-   (lam n s (nat_rect (lam q nat) 1 (lam m r (nat_rect (lam q nat) s (lam p r2 (add (add m (add m (add m m))) (add 4 s))) m)) n)))
+   (lam n s (nat_rect (lam q nat) 1 (lam m r (nat_rect (lam q nat) s (lam p r2 (add (add m (add m (add m m))) (add 2 s))) m)) n)))
  (defn pdsum (pi ct (pi t nat nat) ts (list nat) nat)
    (lam ct ts (lrec nat (lam q nat) 0 (lam x t ih (add (ct x) ih)) ts)))
  ; the flat chain's size: (? tests1 body1 .. else)
  (defn pdflc (pi ct (pi t nat nat) cb (pi k nat nat) gn (pi k nat nat) gs (pi k nat nat) ce nat cs (list pdcl) nat)
-   (lam ct cb gn gs ce cs (add 1 (lrec pdcl (lam q nat) ce
+   (lam ct cb gn gs ce cs (add 2 (lrec pdcl (lam q nat) ce
      (lam d t ih (add (add (pdand (add (llen nat (pr2 d)) (gn (pr1 d))) (add (pdsum ct (pr2 d)) (gs (pr1 d)))) (cb (pr1 d))) ih)) cs))))
  ; t answered yes: a clause asking t asks it no more, one ruled out by t goes
  (defn pdyes (pi ex (pi t nat u nat bool) t nat cs (list pdcl) (list pdcl))
@@ -38,13 +38,13 @@
          (pdmk R (mf cs) (pdflc ct cb gn gs ce cs) 0)
          (lam f ih3 (lrec nat (lam q (pdr R))
            (bool_rect (lam q (pdr R))
-             (let r (ih f rest) (pdmk R (mg (pr1 c) (pr1 r)) (add (add 1 (pdand (gn (pr1 c)) (gs (pr1 c)))) (add (cb (pr1 c)) (pr1 (pr2 r)))) (pr2 (pr2 r))))
+             (let r (ih f rest) (pdmk R (mg (pr1 c) (pr1 r)) (add (add 2 (pdand (gn (pr1 c)) (gs (pr1 c)))) (add (cb (pr1 c)) (pr1 (pr2 r)))) (pr2 (pr2 r))))
              (pdmk R (mb (pr1 c)) (cb (pr1 c)) f)
              (natgtb (gn (pr1 c)) 0))
            (lam t ts ih4
              (let ry (ih f (pdyes ex t cs))
                (let rn (ih (pr2 (pr2 ry)) (pdno t cs))
-                 (let dg (add (add 1 (ct t)) (add (pr1 (pr2 ry)) (pr1 (pr2 rn))))
+                 (let dg (add (add 2 (ct t)) (add (pr1 (pr2 ry)) (pr1 (pr2 rn))))
                    (let fl (pdflc ct cb gn gs ce cs)
                      (bool_rect (lam q (pdr R))
                        (pdmk R (mf cs) fl (pr2 (pr2 rn)))

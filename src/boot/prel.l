@@ -1110,7 +1110,7 @@
                   (two? b) ()
                   (a == b))
    ; a size in lowered nodes: each && operand past the first lowers to a let and a ?, (: b t (? b R b))
-   (cost x) (atom? x ? 1 (foldl (\ n e (n + cost e)) (<x = '&& ? 4 * #>x - 3 1) x))
+   (cost x) (atom? x ? 1 (foldl (\ n e (n + cost e)) (<x = '&& ? (4 * #>x - 3) 1) x))
    ; exclusive answers: x = 'a, x = 'b, x = () and two? x hold at most one at a time
    (kon? c) (c == () || two? c && <c = '\ && two? >c && atom? >>c && nom? <>c)
    (eqk? t) (two? t && <t == (=) && two? >t && kon? <>t && two? >>t && atom? >>>t)

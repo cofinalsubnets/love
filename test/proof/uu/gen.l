@@ -78,7 +78,8 @@
    (pd? k) (show k @ ("pdg-" + _) 1 0)
    rows (filter (r \ memq (key r) '(same? cost kon? eqk? two1? excl? pand tree) || pd? (key r)) (prs >B))
    tree (ev (': . catmap 1 rows + ['tree]))
-   pool '((= 'a x) (= 'b x) (= () x) (two? x) (= 'a y) (two? y) (p x) (q y))
+   ; tests name their heads by value, as @ lays them
+   pool (map (t \ (<t @ '= ((=) . >t) 'two? (two? . >t) t)) '((= 'a x) (= 'b x) (= () x) (two? x) (= 'a y) (two? y) (p x) (q y)))
    xs [[0 1] [0 2] [1 2] [0 3] [1 3] [2 3] [4 5]]
    (bit n i) (n // (i 2) % 2)
    (keeps r) (all (p \ !(bit r (p 0) && bit r (p 1))) xs)
@@ -105,3 +106,9 @@
    cs (draw 7 300 ())
    (agree c) (: t (tree c 'E) (all (r \ all (g \ ev1 t r g == flat c r g) ^32) rhos))
  (test (all agree cs) (any (c \ (: t (tree c 'E) (two? t && <t == '? && #t == 4 && two? (c 0 0)))) cs)))
+
+; prel.l's cost counts a form's nodes, an (&& ..) beside them what its lowering adds
+(: B (filter (f \ two? f && <f == ': && <>f == 'gone) (reads (open "src/boot/prel.l" "r")) @ [b] b ())
+   (prs bs) (atom? bs || atom? >bs ? () ([<bs <>bs] . prs >>bs))
+   cost (ev (': . catmap 1 (filter (r \ two? <r && <<r == 'cost) (prs >B)) + ['cost]))
+ (test (1 = cost 'a) (4 = cost '(a b c)) (8 = cost '(&& a b)) (17 = cost '(? (&& a b c) x y))))
