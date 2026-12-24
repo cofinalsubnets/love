@@ -5,7 +5,7 @@
 ; a section: [the prefix its names wear, its roots, the file that proves it]
 (: boxgen-bx ["bxg-" '(bxsetf bxhoistf) "test/uubox.l"]
    boxgen-mf ["mfg-" '(mfac) "test/uumono.l"]
-   boxgen-pd ["pdg-" '(pdtree) "test/uupat.l"]
+   boxgen-pd ["pdg-" '(pdtree pdex) "test/uupat.l"]
    boxgen-sections [boxgen-bx boxgen-mf boxgen-pd]
    (boxgen-nom s n) (nom (s 0 + show n))
    ; uu's list words are love's own once laid
