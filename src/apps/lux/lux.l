@@ -135,7 +135,8 @@
        (under-pointer sh) (: p (x-queryptr s root) t (wsscreenat sh <p <>p)          ; the pointer's screen becomes current (a crossing
                              (t ? (wsview sh t) sh))                                  ; only fires over a window; an empty screen has none)
        (rescreen sh) (under-pointer (wsrescreen sh (screens ())) @ sh2               ; re-read the screens into the sheaf, saying so when they moved
-                        (sh2 = sh ? 0 (line ("lux: screens " + show (wsvis sh2))), sh2))
+                        (sh2 = sh ? 0 (line ("lux: screens " + show (wsvis sh2))),
+                         map (w \ any (= w) (wsonscreen sh2) || !(peep mapd w 0) ? 0 (hide! w)) (wsonscreen sh), sh2))   ; a tag whose screen went takes its windows along
 
        ; --- the unmap ledger: mapd holds what we mapped, owed counts our own unmap echoes.
        ;     a real UnmapNotify with none owed is the client's withdraw, synthetic or not ---
@@ -212,7 +213,7 @@
                      synconf w (x + bw) (y + bw) cw ch)))))
        owns (tablet 8)                                                              ; WM_TRANSIENT_FOR, read once: owner | 0
        (owner w) (peep owns w -1 @ p (p != -1 ? p (x-transient s w @ q (pin owns w (q ? q 0), q))))
-       stamped (tablet 8)                                                           ; windows wearing a fullscreen or maximize state
+       stamped (tablet 8)                                                           ; windows wearing a fullscreen or maximize state: the rect a float had before, else 1
        (stamp-atoms u) (map ewmh-atom ["_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MAXIMIZED_VERT" "_NET_WM_STATE_MAXIMIZED_HORZ" "_NET_WM_STATE_HIDDEN"])
        (seed-stamp! w) (x-getprop-atoms s w (ewmh-atom "_NET_WM_STATE") @ st
                           (any (a \ any (= a) (stamp-atoms ())) st ? (pin stamped w 1) 0))
@@ -344,20 +345,22 @@
                           (relay sh (lays-send lays (wscur sh) (dir @ ('left || 'down) 'shrink 'expand) z))))))
 
        ; --- pointer drag: 'move or 'resize from start rect g0 and pointer (rx0 ry0); the
-       ;     live pointer is at bytes 20/22. other events are dropped while the pointer is grabbed ---
+       ;     live pointer is at bytes 20/22. other events wait in held, newest first, and are read after the
+       ;     drag, but for the pointer's own and w's requests, both stale by then ---
        (drag-rect mode g0 rx0 ry0 rx ry)
         (: dx (rx - rx0) dy (ry - ry0)
            (mode @ 'move [(g0 0 + dx) (g0 1 + dy) (g0 2) (g0 3)]
             [(g0 0) (g0 1) (mx2 40 (g0 2 + dx)) (mx2 40 (g0 3 + dy))]))
-       (drag mode w g0 rx0 ry0)
+       (drag-stale? w e) (4 <= ev-code e <= 8 || (ev-code e = 23 && ev-window e = w))
+       (drag mode w g0 rx0 ry0 held)
         (x-next s @ e
            (? !e g0                                                                 ; display gone: keep the start rect
               (ev-code e = 6) (: pkt (ev-raw e)                                     ; MotionNotify: reconfigure live
                                     g1 (drag-rect mode g0 rx0 ry0 (u16 pkt 20) (u16 pkt 22))
                                     (move! w (g1 0) (g1 1) (g1 2) (g1 3), x-flush s,
-                                     drag mode w g0 rx0 ry0))
-              (ev-code e = 5) (ev-raw e @ pkt (drag-rect mode g0 rx0 ry0 (u16 pkt 20) (u16 pkt 22)))       ; ButtonRelease: settle
-              (drag mode w g0 rx0 ry0)))                                            ; anything else mid-drag: ignore
+                                     drag mode w g0 rx0 ry0 held))
+              (ev-code e = 5) (x-unread s (rev held), ev-raw e @ pkt (drag-rect mode g0 rx0 ry0 (u16 pkt 20) (u16 pkt 22)))       ; ButtonRelease: settle
+              (drag mode w g0 rx0 ry0 (drag-stale? w e ? held (ev-raw e . held)))))
 
        ; --- the repl gate: publish the snapshot, drain (lux!) changes; a scare's answer is
        ;     not a 3-list, so it is refused like any other bad change ---
@@ -459,7 +462,7 @@
                              g0 (geom w) rx0 (u16 pkt 20) ry0 (u16 pkt 22)
                              _ (x-focus s w) _ (x-raise s (fwin w))
                              _ (x-grabptr s w) _ (x-allow-async s) _ (x-flush s)     ; capture motion, thaw the sync freeze without replaying
-                             gf (drag (btn @ 1 'move 'resize) w g0 rx0 ry0)
+                             gf (drag (btn @ 1 'move 'resize) w g0 rx0 ry0 ())
                              (x-ungrabptr s, x-flush s,
                               line ((btn @ 1 "lux: moved " "lux: resized ") + show w),
                               relay (wsdofloat (wsfocw sh2 w) w gf) lays))
@@ -518,13 +521,15 @@
                          (: act (ewmh-cm-d0 pkt)                                    ; on: floated BY this state (our stamp), so a float
                             on (wsfloating? sh cw && any (= <atoms) (x-getprop-atoms s cw (ewmh-atom "_NET_WM_STATE")))   ; the manageHook made shrugs off a remove
                             want (act @ 1 1 0 0 !on)             ; 0 remove / 1 add / 2 toggle
+                            was (peep stamped cw 0 @ k (? (k != 0) k (wsfloating? sh cw) (wsrect sh cw) 1))
                             (? (want = !!on) (loop sh lays hist)
                                want (wsdofloat (peep iconic cw 0 ? sh (wsmap sh (zfocto cw))) cw rect @ sh2
                                        (x-chprop32 s cw (ewmh-atom "_NET_WM_STATE") 4 atoms,
-                                        pin stamped cw 1,
+                                        pin stamped cw was,
                                         render sh2 lays, refocus sh2,
                                         line ("lux: " + word + " " + show cw), loop sh2 lays hist))
-                               (wssink sh cw @ sh2
+                               ((two? was && two? (peep stamped cw 0) ? (wsdofloat sh cw (wsfitr sh sh (wstagof sh cw) was))   ; a float again where it was
+                                 (wssink sh cw)) @ sh2
                                   (unstamp! cw,
                                    render sh2 lays, line ("lux: un" + word + " " + show cw), loop sh2 lays hist))))
                        (? (ty = ewmh-atom "_NET_WM_STATE" &&                       ; _net_wm_state add/remove/toggle fullscreen (ewmhFullscreen)

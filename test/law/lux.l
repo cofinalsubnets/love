@@ -147,6 +147,24 @@
       (wstagof (wsdofloat s2 10 '(1700 100 200 100)) 10 = 1)
       (wssink f 10 = wsfocw (shiftwin s2 10 2) 10)))                             ; sinking keeps the new home
 
+; --- a float keeps to its tag's screen, whatever moves the tag ---
+(: r1 '(0 0 1000 800) r2 '(1000 0 1000 800) r3 '(1000 0 640 480)
+   s2 (wsrescreen (admit (sheaf '(1 2 3)) 10) [r1 r2])
+   f (wsdofloat (admit (wsview s2 2) 20) 20 '(1200 100 300 200))
+   (at s) (wsrect s 20)
+   (test
+      (at (wsgreedy f 1) = '(200 100 300 200)) (at (wsgreedy (wsgreedy f 1) 2) = '(1200 100 300 200))   ; swapped over and back
+      (at (wsgreedy f 3) = '(1200 100 300 200))                                  ; hidden, nothing moves
+      (at (wsview (wsview (wsview f 1) 3) 2) = '(1200 100 300 200))              ; still on its own screen
+      (at (wsview (wsview (wsview f 3) 1) 2) = '(200 100 300 200))               ; hidden, then shown on the other
+      (at (wsrescreen f [r1]) = '(200 100 300 200)) (wssane? (wsrescreen f [r1]))   ; its monitor unplugged
+      (at (wsrescreen (wsdofloat f 20 '(1800 700 180 90)) [r1 r3]) = '(1460 390 180 90))   ; a smaller one slides it inside
+      (at (wsrescreen (wsdofloat f 20 r2) [r1 r3]) = r3) (at (wsgreedy (wsdofloat f 20 r2) 1) = r1)   ; fullscreen stays so
+      (at (shiftwin f 20 1) = '(200 100 300 200)) (at (shiftwin f 20 3) = '(1200 100 300 200))   ; sent to a tag on view, to a hidden one
+      (at (wsgreedy (wsdofloat f 20 '(1900 700 400 300)) 3) = '(1900 700 400 300))
+      (at (wsview (wsgreedy (wsdofloat f 20 '(1900 700 400 300)) 3) 2) = '(1900 700 400 300))   ; off the edge by hand, left there
+      (at (wsrescreen f [r1 r2]) = at f)))
+
 ; --- the seeded fuzz: the whole op vocabulary, 200 steps, invariant per step ---
 (: r99 '(20 20 200 100) rA '(0 0 1 1) rB '(1 0 1 1)
    (fzop k w s) (k @
@@ -158,11 +176,13 @@
     9 (wsgreedy s (1 + (w % 3)))
     10 (wsrescreen s (take (1 + (w % 2)) [rA rB]))
     (wsfoc s @ fw (fw ? (wsfloating? s fw ? (wssink s fw) (wsdofloat s fw r99)) s)))
+   ; after a move of the screens every float on view meets its own
+   (home? k s) (!(6 < k && k < 11) || all (p \ all (fp \ wsmeets? <>fp <>p) (wsvisflof s <p)) (filter (p \ two? <>p) (wsvis s)))
    (fz i st s)
     (i < 1 ? s
        (: r1 (random st 12) r2 (random >r1 40)
           s2 (fzop <r1 (1 + <r2) s)
-          (wssane? s2 ? (fz (i - 1) >r2 s2) ['broke <r1 (1 + <r2)])))
+          (wssane? s2 && home? <r1 s2 ? (fz (i - 1) >r2 s2) ['broke <r1 (1 + <r2)])))
    sF (fz 200 (wheel 7) (sheaf '(1 2 3)))
    (test (wssane? sF) (all (w \ wsknown? sF (wstagof sF w)) (wswins sF))              ; every window has a real tag
          (wsvisible? sF (wscur sF)) (all (t \ wsknown? sF t) (wsvistags sF))
