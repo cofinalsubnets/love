@@ -214,22 +214,28 @@ static lvm(kreset) {
   return k_reset(), g; }
 
 // (kproc argv env): a process of its own (sys.c), argv and env NUL-separated, this task's
-// stdio -> (pid . a pipe's read end that ends with it) | the refusal
-long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en, int const fds[3], int *wr);
+// stdio -> (pid . a pipe's read end that ends with it) | the refusal. (kinit argv env) the same
+// as init, pid 1, refused while one holds it
+long k_proc_new(char const *av, uintptr_t an, char const *ev, uintptr_t en, int const fds[3], int *wr,
+                bool init);
 long k_proc_reap(long pid);
-love_noinline static struct g *k_kproc(struct g *g) {
+love_noinline static struct g *k_kproc1(struct g *g, bool init) {
   word aw = g->sp[0], ew = g->sp[1];
   if (!strp(aw) || !strp(ew)) return g->sp[0] = badarg(g), g;
   int fds[3], wr = -1;
   for (int i = 0; i < 3; i++) fds[i] = (int) k_ttyfd(g, putcharm(i));
   struct str *a = (struct str*) aw, *e = (struct str*) ew;
-  long pid = k_proc_new(a->bytes, a->len, e->bytes, e->len, fds, &wr);
+  long pid = k_proc_new(a->bytes, a->len, e->bytes, e->len, fds, &wr, init);
   if (pid < 0) return g->sp[0] = love_err(g, (int) -pid), g;
   if (!ok(g = have(g, Width(struct chain)))) return g;
   struct chain *w = ini_chain((struct chain*) bump(g, Width(struct chain)), putcharm(pid), putcharm(wr));
   return g->sp[0] = word(w), g; }
+love_noinline static struct g *k_kproc(struct g *g) { return k_kproc1(g, false); }
+love_noinline static struct g *k_kinit(struct g *g) { return k_kproc1(g, true); }
 static lvm(lvm_kproc) {
   LvmCallp(g, 1, k_kproc) }
+static lvm(lvm_kinit) {
+  LvmCallp(g, 1, k_kinit) }
 
 // (kreap pid) -- an ended process's status, its slot freed; () while it runs
 static lvm(lvm_kreap) {
@@ -403,6 +409,7 @@ static union u
   nif_fault[] = {{lvm_fault}, {lvm_ret0}},
   nif_kopenpty[] = {{lvm_kopenpty}, {lvm_ret0}},
   nif_kproc[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kproc}, {lvm_ret0}},
+  nif_kinit[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kinit}, {lvm_ret0}},
   nif_kreap[] = {{lvm_kreap}, {lvm_ret0}},
   nif_kstill[] = {{lvm_cur}, {.x = putcharm(2)}, {lvm_kstill}, {lvm_ret0}},
   nif_kpump[] = {{lvm_kpump}, {lvm_ret0}},
@@ -433,6 +440,7 @@ static struct def const __attribute__((section("knifs"), used)) defs[] = {
   {"kexec", {.k = nif_kexec}},
   // where a seat can run them (sys.c)
   {"kproc", {.k = nif_kproc}},
+  {"kinit", {.k = nif_kinit}},
   {"kreap", {.k = nif_kreap}},
   {"kstill", {.k = nif_kstill}},
   {"kpump", {.k = nif_kpump}},

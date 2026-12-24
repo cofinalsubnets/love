@@ -10,9 +10,8 @@
 ; bootargv: the boot line's words, quote-aware, past the k=v words that lead it (the
 ; kernel's, as on linux: the pi's firmware puts its own ahead of cmdline.txt). cmdline stays
 ; seatless: lush sits mid-cat, so a member's seat firing as it is read would miss kore's applets
-(: bootargv
-     (: (lead l) (two? l && has? <l "=" ? (lead >l) l)
-        (kw i w s acc)
+(: bootwords
+     (: (kw i w s acc)
           (#bootline <= i ? (rev (#w ? (w . acc) acc))
              (bootline i @ c
                 ; a char joins a string as a string of one: w + c on mixed bands is w alone
@@ -20,7 +19,11 @@
                    (c = 32) (kw (i + 1) "" 0 (#w ? (w . acc) acc))
                    (c = 34 || c = 39) (kw (i + 1) w c acc)
                    (kw (i + 1) (w + string c) 0 acc))))
-        (lead (kw 0 "" 0 ())))
+        (kw 0 "" 0 ()))
+   bootargv (: (lead l) (two? l && has? <l "=" ? (lead >l) l) (lead bootwords))
+   ; init=PROG among the k=v words: the program pid 1 runs, as linux's
+   bootinit (: (init l) (two? l && has? <l "=" ? (<l @ "init=\(p)" (#p ? p (init >l)) (init >l)) ())
+              (init bootwords))
    cmdline ["love"]
    argv cmdline)
 
@@ -160,12 +163,40 @@
                  (two? (stat k-img) ? ()
                   (say err ("love: no image baked (status " + show s + "): its processes read their sources"),
                    put err 10))))
-   (k-procrun argv)
+   (k-procrun argv) (k-procrun1 kproc argv)
+   ; ..by kproc, or kinit's pid 1
+   (k-procrun1 start argv)
      (elem 47 <argv || elem <argv ["bake" "wake"] ? () (k-image 0),
-      kproc (k-words argv) (k-words (environ 0)) @ r
+      start (k-words argv) (k-words (environ 0)) @ r
         (!(two? r) ? (say err (<argv + ": " + show r), put err 10, 126)
            (: me (getpid 0) _ (pin k-held me <r) q (cite 'posix 'fdopen >r)
               (k-pumps 0, slurp q, close q, pull k-held me 0, kreap <r @ s (charm? s ? s 1)))))
+   ; init: argv as pid 1, the kernel waiting on it, n starts at most (() none). an exit 0
+   ; starts a fresh one; any other end is a blue screen and a fresh one, and a third in a minute
+   ; keeps the screen up, asking: restart, reboot, or love's repl. -> the statuses, the last first
+   (k-inits argv n) (k-inits1 argv n () ())
+   (k-inits1 argv n ends sts)
+     (n == 0 ? sts
+      (: s (k-procrun1 kinit argv)
+         now (clock 0)
+         e (s = 0 ? ends (now . filter (t \ now - t < 60000) ends))
+         ss (s . sts)
+         m (charm? n ? (n - 1) n)
+         (? (s = 0) (k-inits1 argv m e ss)
+            (#e < 3) (k-blue argv s "restarting", rest 1000, k-plain 0, k-inits1 argv m e ss)
+            (k-blue argv s "three times in a minute", k-ask 0 @
+              'restart (k-plain 0, k-inits1 argv m () ss)
+              'reboot (k-plain 0, (cite 'posix 'sync) 0, reset 0)
+              _ (k-plain 0, ss)))))
+   k-esc (string 27)
+   (k-blue argv s why)
+     (puts (k-esc + "[44;97m" + k-esc + "[2J" + k-esc + "[H"),
+      puts ("\n  inle: init " + <argv + (s > 128 ? (" ended by signal " + show (s - 128)) (" exited " + show s))
+            + ": " + why + "\n\n"))
+   (k-plain _) (puts (k-esc + "[0m"), putc 10)
+   ; a key from the console, the end of input love's repl
+   (k-ask _) (puts "  r restart, b reboot, l love's repl: ",
+              getc 0 @ c (? (c = 114) 'restart (c = 98) 'reboot (c = 108 || !(charm? c)) 'repl (k-ask 0)))
    ; `proc PROG ARGS ..`: love's PROG as a process, woken from the machine's own image
    (proc-main args) (k-procrun args)
    _ (pins (cite 'verbs 'tab) 'proc proc-main))
@@ -187,6 +218,9 @@
 (: mkdir (cite 'posix 'mkdir)
    (lay p t) (open p "w" @ q (port? q ? (say q t, close q)))
    (mkdir "/etc" 493, lay "/etc/passwd" "root:x:0:0:root:/home:/bin/sh\n", lay "/etc/group" "root:x:0:\n"))
+
+; a boot line's init=PROG is pid 1, and the kernel waits on it; love's repl once it is let go
+(string? bootinit ? (k-inits [bootinit] (), (cite 'cli 'shell 0), quit 0) 0)
 
 ; the program word dispatches off the registry. an empty line is a pier, lush in its first
 ; pane; once that ends or fails, the console shell

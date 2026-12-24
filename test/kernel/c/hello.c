@@ -36,7 +36,8 @@
  * exec (`fdx`) keeping 255 and closing 1023; `daemon F` ends at once, its child writing F a
  * little later; `fifo` opens a named pipe as posix does: each end waiting for the other,
  * nonblocking at once or refused, a signal breaking the wait, both ends at once, its pipe
- * outliving its name */
+ * outliving its name; `init`, run as pid 1, is its own child's grandchild's parent once that
+ * child ends, waits it, and outlives a child's KILL, TERM and STOP sent to it */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -656,6 +657,36 @@ int main(int argc, char **argv) {
     struct rusage ru;
     if (times(&tm) == (clock_t) -1 || getrusage(RUSAGE_SELF, &ru)) bad |= 1 << 15;
     return printf("unix: %s %d\n", bad ? "bad" : "ok", bad), 0; }
+  if (argc == 2 && !strcmp(argv[1], "init")) {    // as pid 1, the kernel's kinit
+    int bad = 0, st = 0, kid[2];
+    char x = 0;
+    if (getpid() != 1 || getppid() != 0) bad |= 1;
+    if (pipe(kid)) return 9;
+    pid_t a = fork();
+    if (!a) {                                    // the link ends at once; its child outlives it
+      pid_t b = fork();
+      if (!b) {
+        poll(NULL, 0, 150);
+        char pp = (char) ('0' + getppid());
+        _exit(write(kid[1], &pp, 1) == 1 ? 7 : 1); }
+      _exit(b < 0 ? 1 : 0); }
+    close(kid[1]);
+    if (a < 0 || waitpid(a, &st, 0) != a || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 2;
+    pid_t o = wait(&st);                         // the grandchild, now init's own
+    if (o <= 0 || o == a || !WIFEXITED(st) || WEXITSTATUS(st) != 7) bad |= 4;
+    if (read(kid[0], &x, 1) != 1 || x != '1') bad |= 8;
+    pid_t c = fork();
+    if (!c) _exit(kill(1, SIGKILL) || kill(1, SIGTERM) || kill(1, SIGSTOP) ? 1 : 0);
+    if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st)) bad |= 16;
+    poll(NULL, 0, 50);                           // still here, the signals dropped
+    errno = 0;
+#if defined(__x86_64__)
+    long const nr_reboot = 169;
+#else
+    long const nr_reboot = 142;                  // aarch64's and riscv64's
+#endif
+    if (syscall(nr_reboot, 1L, 2L, 3L, 0L) != -1 || errno != EINVAL) bad |= 32;   // no magic, no reboot
+    return printf("init: %s %d\n", bad ? "bad" : "ok", bad), bad ? 3 : 0; }
   if (argc == 3 && !strcmp(argv[1], "daemon")) {
     signal(SIGHUP, SIG_IGN);                    // its parent's end, a leader's, may hang it up first
     pid_t c = fork();
