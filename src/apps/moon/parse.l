@@ -3597,7 +3597,16 @@
                                             (two? vps) [['gdecl vps] rest]
                                             ['(tdef) rest]))))
                             (? (atom? fpty && peekp ts2 "(")        ; a function
-                               (: rp (krhead? ps >ts2 ? (pkr ps >ts2) (pparams ps >ts2 ()))
+                               ; a name list ending the declaration has no types; a name no type
+                               ; holds, opening a list no definition reads, is gcc's unknown type name
+                               (: rp (? !(krhead? ps >ts2) (pparams ps >ts2 ())
+                                        (pkr ps >ts2 @ r
+                                           (two? r ? r
+                                              (kids >ts2 () @ k
+                                                 (? (two? k && (peekp <>k ";" || peekp <>k ","))
+                                                     (clblame "parameter names without types in a declaration of '\(name)'")
+                                                    (two? k) ()
+                                                    (clblame "unknown type name '\(tkv <>ts2)'"))))))
                                   (atom? rp ? ()
                                      (: aft (patt (plabel ps <>rp name))    ; a trailing attribute
                                         _ (krhead? ps >ts2 ? () (fsig ps name (mksig (qbare rty) rp)))
