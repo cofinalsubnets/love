@@ -226,7 +226,7 @@
                      (frok (fvint (nint 1)) (lnil fmslot))) rfl)
  (elq fmex8 (paths fmres (fmrun true 9 (fmp2 o2eq (fmlam 0 (fmvar 0)) (fmlam 0 (fmvar 0)))) frout) rfl))
 
-; --- forms to and from love: a name, a number, (quote d), (\ x b), (? c t e), (&& a b), two? cap
+; --- forms to and from love: a name, a number, (quote d), (\ x b), (? ..), (&& ..), two? cap
 ; cup nil? . =, (: n v .. b), else (f a). a result as a tree: [i n] [n] [s bytes] [p a b] [f]
 (: fm-syms '(qa qb qc qf qx)
    (fm-num s) (: (go l i) (? (atom? l) (scare 'fm-sym s) (<l == s) i (go >l (i + 1))) (go fm-syms 0))
@@ -237,13 +237,18 @@
                  ['in 'fdpair (fm-dat <d) (fm-dat >d)])
    (fm-rows l) (atom? >l ? ['in 'fmend (fm-tm <l)] ['in 'fmrow (fm-num <l) (fm-tm <>l) (fm-rows >>l)])
    (fm-p1 h a) ['in 'fmp1 ['in (h == 'two? ? 'o1two h == 'cap ? 'o1cap h == 'cup ? 'o1cup 'o1not)] (fm-tm a)]
+   ; a head by value, as @ lays it, reads as its name
+   (fm-hd h) (? (== h (=)) '= (== h two?) 'two? (== h cap) 'cap (== h cup) 'cup (== h nil?) 'nil? (== h (.)) '. h)
+   ; (? c1 x1 .. else) nests, no else being (); (&& a ..) nests right, none being 1
+   (fm-if as) (? (atom? as) ['in 'fmq ['in 'fdnil]] (atom? >as) (fm-tm <as) ['in 'fmif (fm-tm <as) (fm-tm <>as) (fm-if >>as)])
+   (fm-and as) (? (atom? as) ['in 'fmq ['in 'fdint ['i1 1]]] (atom? >as) (fm-tm <as) ['in 'fmand (fm-tm <as) (fm-and >as)])
    (fm-tm f) (? (nom? f) ['in 'fmvar (fm-num f)]
                 (atom? f) ['in 'fmq (fm-dat f)]
-                (: h <f
+                (: h (fm-hd <f)
                    (? (h == 'quote) ['in 'fmq (fm-dat <>f)]
                       (h == '\) ['in 'fmlam (fm-num <>f) (fm-tm <>>f)]
-                      (h == '?) ['in 'fmif (fm-tm (f 1)) (fm-tm (f 2)) (fm-tm (f 3))]
-                      (h == '&&) ['in 'fmand (fm-tm (f 1)) (fm-tm (f 2))]
+                      (h == '?) (fm-if >f)
+                      (h == '&&) (fm-and >f)
                       (memq h '(two? cap cup nil?)) (fm-p1 h (f 1))
                       (h == '.) ['in 'fmp2 ['in 'o2cons] (fm-tm (f 1)) (fm-tm (f 2))]
                       (h == '=) ['in 'fmp2 ['in 'o2eq] (fm-tm (f 1)) (fm-tm (f 2))]
