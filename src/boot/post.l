@@ -2225,13 +2225,20 @@
    ; is followed by a newline, so the cursor stands where the layout says and not pending on
    ; the row above; a cursor past the last row gets its row by a newline the same way, the
    ; screen scrolling where a move would not
+   ; short of that, a line drawn over itself starts at the first byte that changed: how many
+   ; printable ascii bytes, a column each, begin both o and n
+   (edsame o n k) (two? o && two? n && <o = <n && 32 <= <n && <n < 127 ? (edsame >o >n (k + 1)) k)
    (edrender pl t)
      (: ws (tty 1)
         w (two? ws && 19 < <>ws ? <>ws 80)
         u (t 'u) l (t 'l) r (t 'r) d (t 'd)
         pra (peep t 'row 0)
         grew (edgrew t)
-        _ (pin t 'was l)
+        one (!u && !d && !(edmenu? t))
+        ; one byte short of the change, so that a mark joining the last one redraws it
+        same (one && !grew ? (peep t 'drawn () @ [w0 p0 ol or] (w0 = w && p0 = pl ? (edsame (revcat ol or) (revcat l r) 0 - 1) -1) _ -1) -1)
+        from (pl + same)
+        _ (pins t 'was l 'drawn (one ? [w pl l r] ()))
         lay (edlay w pl u l r d)
         crow <lay ccol <>lay erow (lay 2)
         last (max crow erow)
@@ -2239,19 +2246,20 @@
         up (last - crow + #rows)
         (pins t 'row crow 'below (erow - crow),
          grew ? (prc <l, 0 = ccol ? (putc 10), flush out)
-           ((0 < pra ? (csi pra 65),
+           (: at (0 <= same ? [(from // w) (from % w)] [0 pl])
+             ((pra > <at ? (csi (pra - <at) 65) (pra < <at) (csi (<at - pra) 66),
              putc 13,
-             0 < pl ? (csi pl 67),
+             0 < <>at ? (csi <>at 67),
              putc 27, putc 91, putc 74, ; clear to end of screen
              each (rev u) (ln \ (each ln prc, putc 10)),
-             each (revcat l r) prc,
+             each (drop (max 0 same) (revcat l r)) prc,
              each d (ln \ (putc 10, each ln prc)),
              crow > erow ? (putc 10),
              each rows (s \ (putc 10, puts s)),
              putc 13),
             (0 < up ? (csi up 65),
              0 < ccol ? (csi ccol 67),
-             flush out))))
+             flush out)))))
 
    ; an sgr run at i -- ESC [ digits-and-semicolons m -- as its length, or 0 for no run
    (edsgr s i)
@@ -2493,7 +2501,7 @@
    (edreprompt t pr)
      ((0 < peep t 'row 0 ? (csi (t 'row) 65) ()),
       putc 13, putc 27, putc 91, putc 74,
-      puts pr, pins t 'row 0 'was 0,
+      puts pr, pins t 'row 0 'was 0 'drawn (),
       edwide pr)
 
    ; the shell line reader: edraw + command history + tab completion + ^R search.

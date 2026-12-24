@@ -70,6 +70,15 @@
    ; the first only fills
    (!(has? (ed-said (_ \ ed-lnc (ed-keys (ed-bs "f\t\r")) "P> " () ch)) "foo  fob")))))
 
+; a line over itself is drawn from its change: a backspace, a move and an insert each cost
+; a few bytes however long the line
+(: long (string (map (_ \ 97) ^60))
+   (cost k) (#(ed-said (_ \ ed-lnc (ed-keys (ed-bs (long + k + "\r"))) "P> " () ())))
+   none (cost "")
+   (hosted ? (test
+      (cost "\x7f" - none < 24) (cost "\e[D" - none < 24) (cost "\e[D\e[Dx" - none < 60)
+      (has? (ed-said (_ \ ed-lnc (ed-keys (ed-bs "abc\x7f\r")) "P> " () ())) "abc\r\e[4C\e[Jb\r\e[5C"))))
+
 ; a bracketed paste is text: a break (crlf one) splits the line, submits nothing; a tab stays
 (: _ (test
    ("ab\nc" = string (edraw (ed-keys [97 27 91 50 48 48 126 98 10 99 27 91 50 48 49 126 13]) ""))
