@@ -85,7 +85,7 @@ carried and not baked).
 | expr.l, the little language | expr (arithmetic, the six comparisons, \| and &, and `:` over the BRE engine) |
 | patch.l, the diff read back | patch (unified only; -pN -R -i -o --dry-run, offsets, rejects) |
 | re.l, the matcher | grep (-nvclqhaixwFEo, -e stacking, -m) over the regex door, BRE or ERE; egrep and fgrep, grep -E and -F by their old names (kore.l) |
-| sed.l, the editor | sed (-n -E -r -s -i -e -f; s///gp, y, d, p, q, { }; number/$/regex/range addresses, `!`) |
+| sed.l, the editor | sed (GNU's verbs but `e` `F` `v`; -n -E -r -s -u -z -i -l -e -f) |
 | lex.l, yacc.l, the generators | lex (a scanner spec to its tables), yacc (a grammar to LALR(1) tables) |
 | awk.l, the language | awk (patterns and actions, BEGIN/END, arrays, user functions) |
 | find.l, the walk | find (names, types, times, sizes, modes; -print0 -delete -exec ; and +; ( ) ! -a -o; the depths) |
@@ -211,24 +211,26 @@ i)` the leftmost-longest span at or after i as `(1 start end spans)`, the spans 
 took part as `([k start end]..)` — sed's food; `(refold m)` is m caseless. The engine is held to
 glibc and to GNU grep in test_libc; grep and sed are held to GNU in test_kore and test_refuzz.
 
-## sed-lite (src/apps/kore/sed.l)
+## sed (src/apps/kore/sed.l)
 
-Over the regex door. `sed [-nErs] [-i[SUFFIX]] [-e SCRIPT].. [-f FILE].. SCRIPT [FILE..]`:
-;/newline-separated commands, each [ADDR[,ADDR]][!] VERB, a `#` comment to the line's end;
-addresses number/$/regex, ranges open-at-first close-at-later (numeric end at-or-before
-start = one line, like GNU); verbs p, d, q (one address), y, `{ }`, and s/RE/REPL/[g][p] with
-any delimiter — &, \1..\9, \n, \t and the case escapes \U \L \u \l \E in the replacement, the
-POSIX empty-match rules exact (step after an empty replacement, DISCARD an empty match where
-the last one ended: `s/x*/-/g` on "xbz" is "-b-z-"). Input is the concatenated stream ($ = its
-last line), and -i and -s make each file its own; unreadable files complain-and-flow, exit 2; a
-bad script exits 1 (GNU's split). The pure floor (sparse, usub) is lawed; the whole face is
-smoked byte-identical vs GNU in test/kore/sed.sh.
+Over the regex door. `sed [-nErsuz] [-i[SUFFIX]] [-l N] [-e SCRIPT].. [-f FILE].. SCRIPT [FILE..]`,
+GNU's in every verb but `e` `F` `v`: the hold space (`g G h H x`), the many-line pattern space
+(`n N D P`), labels and branches (`: b t T`), text (`a i c`, on the line or past `\`), files (`r R w
+W`), `p d y = l z`, `q` and `Q` with a status, `{ }`, and s with `g p`, a match number, `I` and `w`.
+Addresses are number, `$`, `/re/`, `\cREc`, `/re/I`, `first~step`, and a second may be `+N` or `~N`;
+`0,/re/` tries the regex on line one; `!` turns either about. In the replacement &, \0..\9, \n, \t,
+characters by number and the case escapes \U \L \u \l \E; an empty match is discarded where the
+last one ended (`s/x*/-/g` on "xbz" is "-b-z-").
 
-Not here, each refused as an invalid script: the hold space (`g G h H x`), the many-line
-pattern space (`n N D P`), labels and branches (`: b t T`), text (`a i c`), `r` `w`, `=` `l` `z`,
-q's exit status and `Q`; s's number, `I` and `w` flags; addresses `\,re,`, `/re/I`, `first~step`
-and `addr,+N`; and -z. Two are taken and answered wrong: `0,/re/` never opens, and an empty
-regex matches the empty string where GNU uses the last one again.
+A script compiles to closures, each command holding the ones after it, so a block is its body
+closed over what follows and a label is a name for a closure. A line whose source ended without a
+newline owes it, paid when something is written after. -i and -s make each file its own stream:
+numbers, hold and ranges start over. Unreadable files complain-and-flow, exit 2; a bad script
+exits 1, a file w cannot open or a label not there 4.
+
+The pure floor (sparse, usub) is lawed; the face is held to GNU in test/kore/sed.sh, and whole
+random scripts in test_refuzz. Not here, each refused as an invalid script: `e` `F` `v`, and s's
+`e` and `M`.
 
 ## the process tools (src/apps/kore/proc.l)
 
@@ -906,8 +908,7 @@ flag, and ed's `-x` and `-r`.
 
 Polish, as need arises: printf's `%a`, od with several -t at once (the last one wins), date's
 weekday names (`next friday`) and `%R`, the checksums' `--tag`, written or read back by `-c`,
-grep -P, paste's flags in a cluster (`-sd,`), awk's output pipes and `strftime`, and most of
-sed's verbs, listed with sed above.
+grep -P, paste's flags in a cluster (`-sd,`), and awk's output pipes and `strftime`.
 Wrong rather than missing: `date -d` reads a date with no zone as UTC, not the local zone, and
 `df -P` keeps the plain header.
 Left out of the coreutils batch deliberately: `fmt` `pr` `csplit` `ptx` `numfmt` (each its own

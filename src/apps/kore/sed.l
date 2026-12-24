@@ -278,6 +278,17 @@
                     ((fold? ? (say o "\\\n") 0), say o e, go (i + 1) (fold? ? #e (k + #e)))))
        (go 0 0, say o "$", slurp o))
 
+   ; -z's lines: each file cut at its NULs, its last piece without one
+   (sed-zrd miss fs)
+    (: (cut f) (uin miss f @ [q cl]
+                 (: s (slurp q) _ (cl ? (close q) 0) ps (rev (usplit 0 s))
+                    (rev (map (x \ [x 1]) >ps) + (<ps = "" ? () [[<ps 0]])))
+                 ())
+       box {'l (catmap cut fs)}
+       (_ \ (box 'l @ ([x tm] . more) (pin box 'l more, [x tm (atom? more)]) ())))
+   ; a reader over files: called, the next [line term? last?] | ()
+   (sed-rd miss fs z?) (z? ? (sed-zrd miss fs) (urdj miss fs @ b (_ \ urdj-line b)))
+
    ; -- the run. a script is closures, each command holding the ones after it: called with the
    ; pattern space, it calls on. S is one stream's state: 'rd its lines, 'no the number, 'last
    ; is it the last, 'tm did it end in a newline, 'hs 'ht the hold space and its newline, 'aq
@@ -286,13 +297,31 @@
    (sed-run cs S)
     (: o (S 'out) n? (S 'n?) F (S 'F) ds (string (S 'dl))
        lab {} uses {'l ()}
-       (auto ps) (n? ? 0 (sed-put S o ps (S 'tm)))
-       (drain _) (S 'aq @ q (two? q ? (pin S 'aq (), each (rev q) (f \ f 0)) 0))
+       rds {}                                    ; R's files, a name read once through
+       op (o 'p) dl (S 'dl) fl (o 'fl) rd (S 'rd)
+       ; sed-put on the stream's own output, its fields in hand: the line every line takes
+       (emit x tm)
+        ((o 'owe ? (sed-owed S o) 0),
+         say op x,
+         (tm ? (put op dl) (pin o 'owe 1)),
+         (fl ? (flush op) 0))
+       ; does the script hold any of these verbs: what no command can touch, no line looks at
+       (any-of vs cs) (any (c \ (elem (c 2) vs || c 2 = 'blk && any-of vs (c 3))) cs)
+       waits? (any-of '(a r R) cs) tests? (any-of '(t T) cs)
+       (drain _) (!waits? ? 0 (S 'aq @ q (two? q ? (pin S 'aq (), sed-owed S o, each (rev q) (f \ f 0)) 0)))
        (wait f) (pin S 'aq (f . S 'aq))
-       (next _) (S 'rd 0 @ [x tm last?] (pins S 'tm tm 'last last? 'no (S 'no + 1) 'sub 0, [x]) ())
-       (cyc _) (next 0 @ [x] (lab 0 x) ())
-       (drop _) (drain 0, cyc 0)
-       (fin ps) (auto ps, drain 0, cyc 0)
+       ; the next line, handed to f; () when there is none
+       (next f) (rd 0 @ [x tm last?]
+                   (pin S 'no (S 'no + 1),
+                    (tm = S 'tm ? 0 (pin S 'tm tm)),
+                    (last? ? (pin S 'last 1) 0),
+                    (tests? && S 'sub ? (pin S 'sub 0) 0),
+                    f x)
+                   ())
+       (cyc _) (next (lab 0))
+       ; the cycle's two ends, picked once: without and with the pattern space printed
+       drop (waits? ? (_ \ (drain 0, cyc 0)) cyc)
+       fin (n? ? drop (ps \ (emit ps (S 'tm), drop 0)))
        (re m) (? (two? m) (pin S 're m, m)
                  (two? (S 're)) (S 're)
                  (udie 1 "sed: no previous regular expression"))
@@ -308,7 +337,7 @@
            m2 (elem v '(ln plus mult) ? 0 (am a2))
            m1 (a1 @ ['ln j] (_ \ (S 'no @ i (!(r 'shut) && (i = j || j < i && (v != 'ln || i <= k)))))
                     (am a1))
-           (stop i) (v @ 'ln k 'plus (i + k) 'mult (k < 1 ? i (k * (i // k + 1))) -1)
+           (stop i) (v @ 'ln k 'plus (i + k) 'mult (k < 1 ? i (k * (i // k + 1))) 'last (S 'last ? i -1) -1)
            (shut _) (pins r 'on 0 'shut 1)
            _ (a1 = '(ln 0) ? (pins r 'on 1 'end -1) 0)
            (ps \ (r 'on ?
@@ -329,15 +358,15 @@
                     (bang ? (ps \ (sel? ps ? (k ps) (act ps)))
                      (ps \ (sel? ps ? (act ps) (k ps))))))))
        (jump l) (pin uses 'l (l . uses 'l), (ps \ lab l ps))
-       (upto ps) (subidx ps (S 'dl) 0)
-       (line x) (x = "" ? 0 (sed-put S o (snip x 0 (#x - 1)) 1))    ; i's and c's text
+       (upto ps) (subidx ps dl 0)
+       (line x) (x = "" ? 0 (emit (snip x 0 (#x - 1)) 1))    ; i's and c's text
        (verb v p k r)
         (v @ 's (p @ [m rp g? p? nth w]
                    (: wf (string? w ? (sed-file F w) 0)
                       (ps \ (usubn (re m) rp ps g? nth @ [hit? x]
                          (hit? ?
-                          (pin S 'sub 1,
-                           (p? ? (sed-put S o x (S 'tm)) 0),
+                          ((tests? ? (pin S 'sub 1) 0),
+                           (p? ? (emit x (S 'tm)) 0),
                            (tablet? wf ? (sed-put S wf x (S 'tm)) 0),
                            k x)
                           (k ps))))))
@@ -347,36 +376,36 @@
              'b (jump p)
              't (jump p @ j (ps \ (S 'sub ? (pin S 'sub 0, j ps) (k ps))))
              'T (jump p @ j (ps \ (S 'sub ? (pin S 'sub 0, k ps) (j ps))))
-             'p (ps \ (sed-put S o ps (S 'tm), k ps))
-             'P (ps \ (upto ps @ i ((i < 0 ? (sed-put S o ps (S 'tm)) (sed-put S o (snip ps 0 i) 1)), k ps)))
-             'd (_ \ drop 0)
-             'D (ps \ (upto ps @ i (i < 0 ? (drop 0) (drain 0, lab 0 (snip ps (i + 1) #ps)))))
+             'p (ps \ (emit ps (S 'tm), k ps))
+             'P (ps \ (upto ps @ i ((i < 0 ? (emit ps (S 'tm)) (emit (snip ps 0 i) 1)), k ps)))
+             'd drop
+             ; what waits goes on waiting: no line is read
+             'D (ps \ (upto ps @ i (i < 0 ? (drop 0) (lab 0 (snip ps (i + 1) #ps)))))
              ; with no next line, n and N print and end; the rest of the script does not run
-             'n (ps \ (S 'last ? (fin ps) (auto ps, drain 0, (next 0 @ [x] (k x) ()))))
-             'N (ps \ (S 'last ? (fin ps) (drain 0, (next 0 @ [x] (k (ps + ds + x)) ()))))
+             'n (ps \ (S 'last ? (fin ps) ((n? ? 0 (emit ps (S 'tm))), drain 0, next k)))
+             'N (ps \ (S 'last ? (fin ps) (drain 0, next (x \ k (ps + ds + x)))))
              'g (_ \ (pin S 'tm (S 'ht), k (S 'hs)))
              'G (ps \ (pin S 'tm (S 'ht), k (ps + ds + S 'hs)))
              'h (ps \ (pins S 'hs ps 'ht (S 'tm), k ps))
              'H (ps \ (pins S 'hs (S 'hs + ds + ps) 'ht (S 'tm), k ps))
              'x (ps \ (: x (S 'hs) t (S 'ht) (pins S 'hs ps 'ht (S 'tm) 'tm t, k x)))
              'z (_ \ k "")
-             '= (ps \ (sed-put S o (show (S 'no)) 1, k ps))
-             'l (ps \ (sed-put S o (sed-list ps (charm? p ? p (S 'll))) 1, k ps))
+             '= (ps \ (emit (show (S 'no)) 1, k ps))
+             'l (ps \ (emit (sed-list ps (charm? p ? p (S 'll))) 1, k ps))
              'a (ps \ (wait (_ \ sed-raw S o p), k ps))
              'i (ps \ (line p, k ps))
              ; c speaks once, where its range closes
              'c (_ \ ((r 'on ? 0 (line p)), drop 0))
              'r (ps \ (wait (_ \ (uread p @ [_ x] (sed-raw S o x) 0)), k ps))
-             'R (: rd (urdj (_ \ 0) [p])
-                   (ps \ ((urdj-line rd @ [x tm _] (wait (_ \ sed-raw S o (tm ? (x + "\n") x))) 0), k ps)))
+             'R (: rd (peep rds p 0 @ d (charm? d ? (sed-rd (_ \ 0) [p] (dl = 0) @ d (pin rds p d, d)) d))
+                   (ps \ ((rd 0 @ [x tm _] (wait (_ \ sed-raw S o (tm ? (x + ds) x))) 0), k ps)))
              'w (: f (sed-file F p) (ps \ (sed-put S f ps (S 'tm), k ps)))
              'W (: f (sed-file F p)
                    (ps \ (upto ps @ i ((i < 0 ? (sed-put S f ps (S 'tm)) (sed-put S f (snip ps 0 i) 1)), k ps))))
-             'q (ps \ (auto ps, drain 0, sed-owed S o, [(charm? p ? p 0)]))
+             'q (ps \ ((n? ? 0 (emit ps (S 'tm))), drain 0, sed-owed S o, [(charm? p ? p 0)]))
              'Q (_ \ [(charm? p ? p 0)]))
        _ (pin lab "" fin)
-       prog (comp cs fin)
-       _ (pin lab 0 prog)
+       _ (pin lab 0 (comp cs fin))
        _ (each (uses 'l) (l \ (peep lab l 0 = 0 ? (udie 4 "sed: can't find label for jump to `\(l)'") 0)))
        (cyc 0))
 
@@ -404,14 +433,6 @@
                (go >a (w . acc)))))
        ws (go as ())
        [ws (box 'sfx)])
-   ; -z's lines: each file cut at its NULs, its last piece without one
-   (sed-zrd miss fs)
-    (: (cut f) (uin miss f @ [q cl]
-                 (: s (slurp q) _ (cl ? (close q) 0) ps (rev (usplit 0 s))
-                    (rev (map (x \ [x 1]) >ps) + (<ps = "" ? () [[<ps 0]])))
-                 ())
-       box {'l (catmap cut fs)}
-       (_ \ (box 'l @ ([x tm] . more) (pin box 'l more, [x tm (atom? more)]) ())))
    (sed-main as0)
     (: pre (sed-pre as0) as <pre sfx <>pre
        t {}
@@ -439,7 +460,7 @@
        so (sed-out out (peep t 117 0))
        F {"/dev/stdout" (sed-out out 0) "/dev/stderr" (sed-out err 1)}
        (run fs o)
-        (: rd (z? ? (sed-zrd sed-miss fs) (urdj sed-miss fs @ b (_ \ urdj-line b)))
+        (: rd (sed-rd sed-miss fs z?)
            (sed-run <>pc {'rd rd 'out o 'n? n? 'F F 'dl (z? ? 0 10) 'no 0 'last 0 'tm 1
                           'hs "" 'ht 1 'aq () 'sub 0 're () 'll ll}))
        ; -i: each file its own stream, edited and written back; one that will not open
