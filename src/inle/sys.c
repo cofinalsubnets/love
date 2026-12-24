@@ -318,6 +318,7 @@ struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note,
                 uintptr_t cwd_n;
                 char cwd[256];
                 int fd[k_proc_fds];                 // the process's fd -> the kernel's, -1 none
+                struct k_ksig *sg;
                 void *m; };                         // ctty: its controlling terminal's kernel fd,
                                                     // -1 none; stop: the signal holding it, 0
                                                     // none; note: wait4's news, 1 stopped, 2
@@ -327,9 +328,26 @@ struct k_proc { int pid, ppid, pgid, sid, ctty, live, status, exitw, stop, note,
                                                     // what it then rearms by; m: the seat's machine;
                                                     // pend: a fifo end its open waits to hand it,
                                                     // -1 none, pgen the other side's opens then;
-                                                    // kern: the kernel started it and reaps it
+                                                    // kern: the kernel started it and reaps it;
+                                                    // sg: its signals when it has no machine
 static struct k_proc *k_procs;
 static int k_procs_n, k_pid_next = 2;               // 0 is the kernel, 1 is init's alone
+
+// a process with no machine of its own (a wasm instance) keeps its signals here, as uproc.h
+// keeps an ELF's: each action as rt_sigaction lays it, the blocked set, and the pending set with
+// each one's sender, code and status. a handler runs as a call ends (k_proc_wsig, cpu.mjs)
+#define K_NSIG 64
+#define K_SA_NOCLDSTOP 1ull
+#define K_SA_RESTART 0x10000000ull
+#define K_SA_NODEFER 0x40000000ull
+#define K_SA_RESETHAND 0x80000000ull
+#define K_UNBLOCKABLE (1ull << (SIGKILL - 1) | 1ull << (SIGSTOP - 1))
+struct k_ksig { uint64_t h[K_NSIG + 1], fl[K_NSIG + 1], mk[K_NSIG + 1], blocked, pend;
+                int32_t from[K_NSIG + 1], code[K_NSIG + 1], st[K_NSIG + 1]; };
+static struct k_ksig *k_ksg(struct k_proc *p) {
+  if (!p->sg && (p->sg = kmallocw((sizeof *p->sg + sizeof(uintptr_t) - 1) / sizeof(uintptr_t))))
+    memset(p->sg, 0, sizeof *p->sg);
+  return p->sg; }
 
 // a call that must wait: the seat holds it and asks again, the process none the wiser
 #define K_RESTART -512
@@ -350,6 +368,30 @@ __attribute__((weak)) int k_proc_sigtake(void *m, uint64_t mask, int *from, int 
   return (void) m, (void) mask, (void) from, (void) code, (void) st, 0; }
 __attribute__((weak)) uint64_t k_proc_sigpend(void *m) { return (void) m, 0; }
 __attribute__((weak)) bool k_proc_sigquiet(void *m, int sig) { return (void) m, (void) sig, false; }
+
+// q's signals, its machine's or the kernel's: 0 the default is ours to do, 2 dropped, 1 kept
+static int k_psig(struct k_proc *q, int sig, int from, int code, int st) {
+  if (q->m) return k_proc_sig(q->m, sig, from, code, st);
+  struct k_ksig *g = q->sg;
+  if (!g || sig < 1 || sig > K_NSIG) return 0;
+  if (sig == SIGCHLD && code >= 5 && g->fl[sig] & K_SA_NOCLDSTOP) return 2;
+  bool blk = g->blocked >> (sig - 1) & 1;
+  if (!blk && g->h[sig] <= 1) return g->h[sig] ? 2 : 0;
+  g->pend |= 1ull << (sig - 1), g->from[sig] = from, g->code[sig] = code, g->st[sig] = st;
+  return 1; }
+static int k_psigtake(struct k_proc *q, uint64_t mask, int *from, int *code, int *st) {
+  if (q->m) return k_proc_sigtake(q->m, mask, from, code, st);
+  uint64_t w = q->sg ? q->sg->pend & mask : 0;
+  if (!w) return 0;
+  int s = 1;
+  while (!(w & 1)) w >>= 1, s++;
+  q->sg->pend &= ~(1ull << (s - 1));
+  *from = q->sg->from[s], *code = q->sg->code[s], *st = q->sg->st[s];
+  return s; }
+static uint64_t k_psigpend(struct k_proc *q) { return q->m ? k_proc_sigpend(q->m) : q->sg ? q->sg->pend : 0; }
+static bool k_psigquiet(struct k_proc *q, int sig) {
+  if (q->m) return k_proc_sigquiet(q->m, sig);
+  return q->sg && sig >= 1 && sig <= K_NSIG && (q->sg->h[sig] == 1 || q->sg->blocked >> (sig - 1) & 1); }
 
 static struct k_proc *k_proc_of(long pid) {
   for (int i = 0; i < k_procs_n; i++) if (k_procs[i].pid == pid) return &k_procs[i];
@@ -397,7 +439,7 @@ static long k_pfd(struct k_proc const *p, long fd) {
 // p's parent hears of it: CLD_EXITED 1, CLD_KILLED 2, CLD_STOPPED 5, CLD_CONTINUED 6
 static void k_proc_chld(struct k_proc const *p, int code, int st) {
   struct k_proc *pp = p->ppid > 0 ? k_proc_of(p->ppid) : NULL;
-  if (pp && pp->live && pp->m) k_proc_sig(pp->m, SIGCHLD, p->pid, code, st); }
+  if (pp && pp->live) k_psig(pp, SIGCHLD, p->pid, code, st); }
 
 // group pg of session sid, orphaned (no member's parent in another of its groups) with a member
 // stopped, is hung up and let go, as posix's exit does to a group it orphans
@@ -423,6 +465,7 @@ static void k_proc_end(struct k_proc *p, int status) {
   if (p->pend >= 0) k_fd_close(p->pend), p->pend = -1;
   for (int i = 0; i < k_proc_fds; i++) if (p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
   p->live = 0, p->status = status, memset(p->cx, 0, sizeof p->cx), memset(p->nb, 0, sizeof p->nb);
+  if (p->sg) kfree(p->sg), p->sg = NULL;
   k_seat_end(p->pid);
   if (hup > 0) k_proc_signal(-hup, SIGHUP), k_proc_signal(-hup, SIGCONT);
   k_proc_chld(p, status & 127 ? 2 : 1, status & 127 ? status & 127 : status >> 8);
@@ -444,7 +487,7 @@ static void k_proc_end(struct k_proc *p, int status) {
 // the pending signals of mask go unanswered
 static void k_proc_unpend(struct k_proc *q, uint64_t mask) {
   int f, c, s;
-  while (q->m && k_proc_sigtake(q->m, mask, &f, &c, &s)) {} }
+  while (k_psigtake(q, mask, &f, &c, &s)) {} }
 
 // a stop holds q from its next turn till a SIGCONT lets it go, its parent told of each; a stop
 // drops a pending SIGCONT, and a SIGCONT the pending stops
@@ -465,10 +508,10 @@ static void k_proc_cont(struct k_proc *q) {
 static void k_proc_send(struct k_proc *q, int sig, int from) {
   k_bell();                                                  // a wait it breaks off, a signalfd's read
   if (q->pid == 1 && from != 1) {
-    if (sig != SIGKILL && sig != SIGSTOP && q->m) k_proc_sig(q->m, sig, from, 0, 0);
+    if (sig != SIGKILL && sig != SIGSTOP) k_psig(q, sig, from, 0, 0);
     return; }
   if (sig == SIGCONT) k_proc_cont(q);
-  if (sig != SIGKILL && sig != SIGSTOP && q->m && k_proc_sig(q->m, sig, from, 0, 0)) return;
+  if (sig != SIGKILL && sig != SIGSTOP && k_psig(q, sig, from, 0, 0)) return;
   if (k_sig_stop(sig)) k_proc_halt(q, sig);
   else if (sig == SIGKILL || !k_sig_dflign(sig)) k_proc_stop(q->pid), k_proc_end(q, sig); }
 
@@ -487,7 +530,7 @@ static long k_proc_bg(struct k_proc *p, long kf, int sig) {
   if (p->ctty < 0 || kf < 0 || k_fd_tjob((int) kf) != k_fd_tjob(p->ctty)) return 0;
   long f = k_fd_pfg((int) kf, -1);
   if (f <= 0 || f == p->pgid) return 0;
-  if (p->m && k_proc_sigquiet(p->m, sig)) return sig == SIGTTIN ? -EIO : 0;
+  if (k_psigquiet(p, sig)) return sig == SIGTTIN ? -EIO : 0;
   return k_proc_signal(-p->pgid, sig), K_RESTART; }
 
 // a signalfd's read: a record for each pending signal of the mask, as many as fit -> bytes;
@@ -495,8 +538,8 @@ static long k_proc_bg(struct k_proc *p, long kf, int sig) {
 static long k_proc_sigread(struct k_proc *p, uint64_t mask, struct signalfd_siginfo *d, long n, bool nb) {
   if (n < (long) sizeof *d) return -EINVAL;
   long k = 0;
-  for (int s, from, code, st; k + (long) sizeof *d <= n && p->m
-       && (s = k_proc_sigtake(p->m, mask, &from, &code, &st)); k += (long) sizeof *d, d++) {
+  for (int s, from, code, st; k + (long) sizeof *d <= n
+       && (s = k_psigtake(p, mask, &from, &code, &st)); k += (long) sizeof *d, d++) {
     memset(d, 0, sizeof *d);
     d->ssi_signo = (uint32_t) s, d->ssi_code = code, d->ssi_pid = (uint32_t) from, d->ssi_status = st; }
   return k ? k : nb ? -EAGAIN : K_RESTART; }
@@ -715,6 +758,9 @@ static long k_proc_kin(long pid, struct k_proc **qp) {
                          .mask = p->mask, .pend = -1, .cwd_n = p->cwd_n };
   memcpy(q->cx, p->cx, sizeof q->cx), memcpy(q->nb, p->nb, sizeof q->nb);
   if (q->ctty < -1) q->ctty = -1;
+  if (p->sg && k_ksg(q)) {                         // a new program: the ignored stay so, the mask too
+    for (int s = 1; s <= K_NSIG; s++) q->sg->h[s] = p->sg->h[s] == 1;
+    q->sg->blocked = p->sg->blocked; }
   memcpy(q->cwd, p->cwd, p->cwd_n);
   long r = 0;
   for (int i = 0; i < k_proc_fds; i++) {
@@ -800,6 +846,8 @@ static long k_proc_exec(struct k_proc *p, char const *path, char *const *av, cha
   for (int i = 0; i < k_proc_fds; i++)
     if (k_pis(p->cx, i) && p->fd[i] >= 0) k_fd_close(p->fd[i]), p->fd[i] = -1;
   memset(p->cx, 0, sizeof p->cx);
+  for (int s = 1; p->sg && s <= K_NSIG; s++)          // a handler caught is the default again
+    if (p->sg->h[s] > 1) p->sg->h[s] = 0, p->sg->fl[s] = 0, p->sg->mk[s] = 0;
   return 0; }
 
 // fork: the child the seat's copy of pid's machine (k_proc_clone), standing in the same call
@@ -902,6 +950,53 @@ static void k_rlim(long r, struct rlimit *l) {
 
 // a process's call, its pointers already in kernel memory. ppoll's third word is whether it may
 // wait, not a timeout: the seat keeps the clock and asks with 0 past the deadline
+// signals left pending by a mask now lifted: a default or an ignore is done at once, a handler's
+// waits for k_proc_wsig
+static void k_ksig_due(struct k_proc *p) {
+  struct k_ksig *g = p->sg;
+  for (int s = 1; g && p->live && s <= K_NSIG; s++)
+    if (g->pend >> (s - 1) & 1 && !(g->blocked >> (s - 1) & 1) && g->h[s] <= 1)
+      g->pend &= ~(1ull << (s - 1)), k_proc_send(p, s, g->from[s]); }
+
+// rt_sigaction(s, a, o, size) and rt_sigprocmask(how, set, old, size) for a process with no
+// machine: the 8-byte set alone
+static long k_ksig_act(struct k_proc *p, long s, void const *a, void *o, long sz) {
+  if (sz != 8 || s < 1 || s > K_NSIG || (a && (s == SIGKILL || s == SIGSTOP))) return -EINVAL;
+  struct k_ksig *g = k_ksg(p);
+  if (!g) return -ENOMEM;
+  uint64_t was[4] = { g->h[s], g->fl[s], 0, g->mk[s] };
+  if (a) {
+    uint64_t v[4];
+    memcpy(v, a, sizeof v);
+    g->h[s] = v[0], g->fl[s] = v[1], g->mk[s] = v[3] & ~K_UNBLOCKABLE;
+    if (g->h[s] == 1) g->pend &= ~(1ull << (s - 1)); }
+  if (o) memcpy(o, was, sizeof was);
+  return 0; }
+static long k_ksig_mask(struct k_proc *p, long how, uint64_t const *s, uint64_t *o, long sz) {
+  if (sz != 8 || (s && (how < 0 || how > 2))) return -EINVAL;
+  struct k_ksig *g = k_ksg(p);
+  if (!g) return -ENOMEM;
+  uint64_t was = g->blocked;
+  if (s) g->blocked = (how == 0 ? was | *s : how == 1 ? was & ~*s : *s) & ~K_UNBLOCKABLE;
+  if (o) *o = was;
+  k_ksig_due(p);
+  return 0; }
+
+// a handler due in pid as a call ends -> its signal, o[0] the handler, o[1] the mask to put back
+// at its end, o[2] its flags; 0 none. the handler's own mask is laid now
+long k_proc_wsig(long pid, uint64_t *o) {
+  struct k_proc *p = k_proc_of(pid);
+  struct k_ksig *g = p && p->live ? p->sg : NULL;
+  uint64_t w = g ? g->pend & ~g->blocked : 0;
+  for (int s = 1; w; s++, w >>= 1) {
+    if (!(w & 1) || g->h[s] <= 1) continue;
+    g->pend &= ~(1ull << (s - 1));
+    o[0] = g->h[s], o[1] = g->blocked, o[2] = g->fl[s];
+    g->blocked = (g->blocked | g->mk[s] | (g->fl[s] & K_SA_NODEFER ? 0 : 1ull << (s - 1))) & ~K_UNBLOCKABLE;
+    if (g->fl[s] & K_SA_RESETHAND) g->h[s] = 0, g->fl[s] = 0;
+    return s; }
+  return 0; }
+
 long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long f) {
   struct k_proc *p = k_proc_of(pid);
   if (!p || !p->live) return -ESRCH;
@@ -909,6 +1004,14 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
   switch (n) {
    case NR_exit: case NR_exit_group: k_proc_end(p, (int) (a & 255) << 8); return 0;
    case NR_getpid: return p->pid;
+   case NR_rt_sigaction: return p->m ? -ENOSYS : k_ksig_act(p, a, (void const*) b, (void*) c, d);
+   case NR_rt_sigprocmask: return p->m ? -ENOSYS : k_ksig_mask(p, a, (uint64_t const*) b, (uint64_t*) c, d);
+#if defined(__wasm__)
+   case 15:                                          // rt_sigreturn by x64's number, as a wasm
+    if (p->m || !p->sg) return -ENOSYS;              // process's calls go: a the mask put back
+    p->sg->blocked = (uint64_t) a & ~K_UNBLOCKABLE;
+    return k_ksig_due(p), 0;
+#endif
    case NR_getppid: return p->ppid;                  // the kernel's 0: init's, and an orphan's with no init
    case NR_horn_open: case NR_horn_write: case NR_horn_lag: case NR_horn_close:
    case NR_paper: case NR_scan: case NR_show: case NR_grab: case NR_text:
@@ -1073,7 +1176,7 @@ long k_proc_call(long pid, long n, long a, long b, long c, long d, long e, long 
      if (q[i].fd < 0) { q[i].revents = 0; continue; }
      uint64_t const *sm = qf < 0 ? NULL : k_fd_sigmask((int) qf);
      if (qf < 0) rv = POLLNVAL;
-     else if (sm) rv = ev & POLLIN && p->m && k_proc_sigpend(p->m) & *sm ? POLLIN : 0;
+     else if (sm) rv = ev & POLLIN && k_psigpend(p) & *sm ? POLLIN : 0;
      else {
       if ((ev & POLLIN) && k_row_ready((int) qf, POLLIN)) rv |= POLLIN;   // love's wait_in is poll's own 1
       if (ev & POLLOUT) rv |= POLLOUT; }
