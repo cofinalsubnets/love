@@ -6,7 +6,9 @@
 // only while a host holds DTR, so a port nobody opened never stalls the console.
 // UCDC_ECM adds cdc-ecm beside it, a composite: interfaces 2 and 3 an ethernet link, its
 // notification on 4 in and its frames on 5 bulk both ways (see the ECM half below).
-// UCDC_ACM2 adds a second cdc-acm port there instead, a uart's bytes (the second port's half)
+// UCDC_ACM2 adds a second cdc-acm port there instead, a uart's bytes (the second port's half),
+// and UCDC_DAP beside that a cmsis-dap's packets, v1 on interface 4 (hid, 6 both ways) and v2
+// on 5 (bulk, 7 both ways)
 #include <stdint.h>
 
 #ifndef UCDC_RXN
@@ -39,6 +41,11 @@ static void usbhw_uart_rx_arm(void);                    // a packet out of endpo
 static void usbhw_uart_tx(void const *src, uint32_t n); // n bytes in on endpoint 5
 static int usbhw_uart_tx_busy(void);
 #endif
+#ifdef UCDC_DAP
+static void usbhw_dap_rx_arm(uint32_t k);               // a packet out of endpoint 6 + k, then ucdc_dap_rx
+static void usbhw_dap_tx(uint32_t k, void const *src, uint32_t n);   // a packet in there
+static int usbhw_dap_tx_busy(uint32_t k);
+#endif
 
 #ifndef UCDC_SERIAL
 #define UCDC_SERIAL "1"
@@ -65,8 +72,18 @@ static char const *const ucdc_str[4] = { 0, "love", UCDC_PRODUCT, UCDC_SERIAL };
 static uint8_t const ucdc_dev[18] = {
   18, 1, 0x00, 0x02, 0xEF, 2, 1, ucdc_pkt, UCDC_VID & 0xFF, UCDC_VID >> 8, UCDC_PID & 0xFF, UCDC_PID >> 8,
   0x00, 0x01, 1, 2, 3, 1 };
-static uint8_t const ucdc_cfg[141] = {
-  9, 2, 141, 0, 4, 1, 0, 0x80, 50,
+#ifdef UCDC_DAP
+static uint8_t const udap_report[] = {                     // 64 bytes each way, a vendor's page
+  0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, ucdc_pkt,
+  0x09, 0x01, 0x81, 0x02, 0x95, ucdc_pkt, 0x09, 0x01, 0x91, 0x02, 0xC0 };
+#define UDAP_HID 9, 0x21, 0x11, 0x01, 0, 1, 0x22, sizeof udap_report, 0
+static uint8_t const udap_hid[9] = { UDAP_HID };
+enum { ucdc_ifs = 6, ucdc_len = 141 + 55 };
+#else
+enum { ucdc_ifs = 4, ucdc_len = 141 };
+#endif
+static uint8_t const ucdc_cfg[ucdc_len] = {
+  9, 2, ucdc_len, 0, ucdc_ifs, 1, 0, 0x80, 50,
   8, 0x0B, 0, 2, 2, 2, 1, 0,
   9, 4, 0, 0, 1, 2, 2, 1, 0,
   5, 0x24, 0x00, 0x10, 0x01,
@@ -86,8 +103,18 @@ static uint8_t const ucdc_cfg[141] = {
   7, 5, 0x84, 3, 16, 0, 64,
   9, 4, 3, 0, 2, 0x0A, 0, 0, 0,
   7, 5, 0x05, 2, ucdc_pkt, 0, 0,
-  7, 5, 0x85, 2, ucdc_pkt, 0, 0 };
-static char const *const ucdc_str[5] = { 0, "love", UCDC_PRODUCT, UCDC_SERIAL, "uart" };
+  7, 5, 0x85, 2, ucdc_pkt, 0, 0,
+#ifdef UCDC_DAP
+  9, 4, 4, 0, 2, 3, 0, 0, 5,
+  UDAP_HID,
+  7, 5, 0x86, 3, ucdc_pkt, 0, 1,
+  7, 5, 0x06, 3, ucdc_pkt, 0, 1,
+  9, 4, 5, 0, 2, 0xFF, 0, 0, 6,                                  // out before in, as v2 has them
+  7, 5, 0x07, 2, ucdc_pkt, 0, 0,
+  7, 5, 0x87, 2, ucdc_pkt, 0, 0,
+#endif
+};
+static char const *const ucdc_str[] = { 0, "love", UCDC_PRODUCT, UCDC_SERIAL, "uart", "love CMSIS-DAP v1", "love CMSIS-DAP v2" };
 #else
 // a composite of two functions, each under an interface association
 static uint8_t const ucdc_dev[18] = {
@@ -233,10 +260,62 @@ static uint32_t uacm_txn;
 static volatile uint8_t uacm_ring[uacm_rxn];
 static volatile uint32_t uacm_w, uacm_r;
 
+#ifdef UCDC_DAP
+// the daps' half: whole packets held for the firmware, k 0 the hid's and 1 the bulk one's. a
+// transfer's abort (7) is not held, since it is for the command running
+enum { udap_n = 4 };                                       // a power of two
+struct udap { uint8_t b[udap_n][ucdc_pkt]; uint8_t n[udap_n]; uint32_t w, r, parked; };
+static struct udap udap[2];
+static volatile uint32_t udap_abort;
+
+static void ucdc_dap_open(void) {
+  for (uint32_t k = 0; k < 2; k++) udap[k].w = udap[k].r = udap[k].parked = 0, usbhw_dap_rx_arm(k); }
+
+static void ucdc_dap_rx(uint32_t k, uint8_t const *src, uint32_t n) {
+  struct udap *const u = udap + k;
+  if (n && src[0] == 7) udap_abort = 1;
+  else if (n) {
+    uint32_t const s = u->w++ & (udap_n - 1);
+    for (uint32_t i = 0; i < n; i++) u->b[s][i] = src[i];
+    u->n[s] = (uint8_t) n; }
+  if (u->w - u->r < udap_n) usbhw_dap_rx_arm(k);
+  else u->parked = 1; }
+
+int usb_dap_abort(void) { return (int) udap_abort; }
+void usb_dap_go(void) { udap_abort = 0; }
+
+// a packet's bytes and count, 0 when none waits or the last reply is still to be read
+uint32_t usb_dap_take(uint32_t k, uint8_t *b) {
+  struct udap *const u = udap + k;
+  if (!ucdc_cfgd || u->w == u->r || usbhw_dap_tx_busy(k)) return 0;
+  uint32_t const s = u->r++ & (udap_n - 1), n = u->n[s];
+  for (uint32_t i = 0; i < n; i++) b[i] = u->b[s][i];
+  if (u->parked) u->parked = 0, usbhw_dap_rx_arm(k);
+  return n; }
+
+// a reply: the hid's a whole report, the bulk one's its own length and no zero packet after 64
+void usb_dap_put(uint32_t k, uint8_t const *b, uint32_t n) {
+  uint8_t r[ucdc_pkt];
+  for (uint32_t i = 0; i < ucdc_pkt; i++) r[i] = i < n ? b[i] : 0;
+  if (ucdc_cfgd) usbhw_dap_tx(k, r, k ? n : ucdc_pkt); }
+
+static int ucdc_dap_setup(uint32_t req, uint32_t val, uint32_t idx, uint32_t len) {
+  if ((idx & 0xFF) != 4) return 0;
+  if (req == 0x0681 && val >> 8 == 0x22) return ucdc_send(udap_report, sizeof udap_report, len), 1;
+  if (req == 0x0681 && val >> 8 == 0x21) return ucdc_send(udap_hid, sizeof udap_hid, len), 1;
+  if (req == 0x0A21) return usbhw_ep0_ack(), 1;            // set idle
+  return 0; }
+#else
+static void ucdc_dap_open(void) {}
+static int ucdc_dap_setup(uint32_t req, uint32_t val, uint32_t idx, uint32_t len) {
+  (void) req, (void) val, (void) idx, (void) len; return 0; }
+#endif
+
 static void ucdc_fn2_reset(void) { uacm_lines = 0; }
-static void ucdc_fn2_open(void) { uacm_parked = 0, uacm_txn = 0, usbhw_uart_rx_arm(); }
+static void ucdc_fn2_open(void) { uacm_parked = 0, uacm_txn = 0, usbhw_uart_rx_arm(), ucdc_dap_open(); }
 
 static int ucdc_fn2_setup(uint32_t req, uint32_t val, uint32_t idx, uint32_t len) {
+  if (ucdc_dap_setup(req, val, idx, len)) return 1;
   if ((idx & 0xFF) != 2) return 0;
   switch (req) {
   case 0x2021: if (len != 7) return 0; ucdc_lc_wanted = 2; usbhw_ep0_out(7); return 1;

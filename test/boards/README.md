@@ -66,6 +66,9 @@ ROM's warm entry, a watchdog reset that keeps SRAM. The swd probe (probe.c) keep
 0x20020000 (plink.l), so below it its `L` command takes an image for SRAM over its usb port and
 runs it until a reset: probe-ram.pkt is the probe itself so, and test/gate/proberun.l sends one.
 `U` puts the probe in the ROM's usb boot, whose drive takes a new probe.uf2.
+The probe is a CMSIS-DAP too (dap.h over the same pins, swd only: no swo, no jtag), v1 as a hid
+interface and v2 as a bulk one, so openocd's cmsis-dap and love's own dap wire both drive it.
+dapsim.c runs those commands on the host against a modelled debug port; test_rp2040 runs it.
 
 
 ## rp2350/
@@ -77,7 +80,7 @@ image definition in the first 4 KB, which mkboot.l lays behind the vector
 table. The console is the chip's own usb, ../rp2040/usb.c built against
 rp2350.h; 134 baud on it reboots into the ROM's drive (the reboot waits on
 the watchdog, whose tick rp2350.c starts). `make` also builds probe.uf2,
-../rp2040/probe.c on this chip. test_rp2350 verifies the boot image;
+../rp2040/probe.c on this chip, a CMSIS-DAP as there. test_rp2350 verifies the boot image;
 test_rp2350_board writes firm-ram.uf2, based in SRAM, raw to the ROM's drive on a host
 with rp2350-uf2 (the ROM runs it there) and reads the battery off its usb console.
 
