@@ -23,7 +23,7 @@
         printf-main ps-main pwd-main pwdx-main ranlib-main readlink-main realpath-main rebre refind refold renice-main
         rem rev-main rmdir-main rm-main sed-main seq-main sha1sum-main sha224sum-main sha256sum-main
         sha384sum-main sha512sum-main b2sum-main sum-main shuf-main size-main sleep-main
-        sort-main sparse split-main srun stat-main strip-main stty-main microcom-main sync-main df-main time-main tac-main tail-main
+        sort-main sparse split-main srun stat-main strip-main stty-main microcom-main sync-main reboot-main df-main time-main tac-main tail-main
         tee-main test-main top-main
         touch-main lift-main tr-main true-main truncate-main tsort-main uatoi ubase uclk ucopy udiff udirp ujoin
         umount-main mkswap-main swapon-main swapoff-main sysctl-main uname-main unexpand-main uniq-main unlink-main uptime-main
@@ -1049,7 +1049,7 @@
             ; the privileged half: what a root the distro builds is filled and entered with
             'chroot chroot-main 'mount mount-main 'umount umount-main
             'mkswap mkswap-main 'swapon swapon-main 'swapoff swapoff-main
-            'sync sync-main 'mkfifo mkfifo-main 'mknod mknod-main
+            'sync sync-main 'reboot reboot-main 'mkfifo mkfifo-main 'mknod mknod-main
             'whoami whoami-main 'groups groups-main
             ; the host's utmp, read: kore keeps none of its own
             'who who-main 'users users-main 'logname logname-main
@@ -1188,6 +1188,7 @@
     'chgrp "usage: chgrp [-chRv] GROUP FILE.. | chgrp --reference=RFILE FILE.."
     'mktemp "usage: mktemp [-dqtu] [-p DIR] [--tmpdir[=DIR]] [--suffix=S] [TEMPLATE]"
     'sync "usage: sync   (the bare call; no operands here)"
+    'reboot "usage: reboot [-fp]   (helm stops the machine cleanly; -p powers off, -f syncs and goes)"
     'mkfifo "usage: mkfifo [-m MODE] NAME.."
     'mknod "usage: mknod [-m MODE] NAME TYPE [MAJOR MINOR]"
     'expr "usage: expr EXPRESSION"

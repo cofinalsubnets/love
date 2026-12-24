@@ -68,6 +68,11 @@
    (reload x)  (hreload 0)
    ; halt signals us, so the answer goes out first and hloop's TERM arm shuts down
    (halt x)    (still (getpid 0) sig-term, "halting")
+   ; the machine's end, helm's to bring as pid 1 alone; the words shadow posix's raw reboot
+   (hmachine-down how s)
+    (getpid 0 == 1 ? (hput 'how how, still (getpid 0) sig-term, s) "helm is not pid 1 here")
+   (reboot x)  (hmachine-down 0 "restarting")
+   (off x)     (hmachine-down 1 "powering off")
    (helm-help x)
     ("helm -- the moor answers love forms.\n"
      + "  (status 0)      the tree; (status 'name) just one node\n"
@@ -77,5 +82,7 @@
      + "  (bounce 'name)  stop, clear the restart count, start\n"
      + "  (logs 20)       the last N events, newest first\n"
      + "  (reload 0)      re-read the config; restarts nothing\n"
-     + "  (halt 0)        stop every node and exit\n"
+     + "  (halt 0)        stop every node and exit; as pid 1, restart the machine\n"
+     + "  (reboot 0)      as pid 1: stop every node, sync, unmount, restart\n"
+     + "  (off 0)         the same, then power off\n"
      + "anything else is evaluated: (hcell 'conf 0), (peep (hstat 'x) 'since 0).\n")))

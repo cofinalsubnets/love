@@ -66,6 +66,21 @@
    (sync-main as)
     (two? as ? (udie 1 "sync: takes no operands; fsync FILE.. syncs files"), lit? (cite 'posix 'sync) ? (sync 0), 0)
 
+   ; -- reboot: asked of helm as pid 1, which stops what runs, syncs and unmounts first.
+   ; -p powers off; -f asks no one: a sync, then the kernel's own
+   (reboot-main as)
+    (: fo (uflags "reboot" as () "fp")
+       off (<fo 112 ? 1 0)
+       _ (two? (fo 1) ? (udie 1 "usage: reboot [-fp]") ())
+       (? (<fo 102) (sync 0, reboot off @ e (udie 1 ("reboot: " + show e)))
+          (connect ['unix "/run/helm.sock"] @ c
+             (? !(lit? c) (udie 1 "reboot: no helm at /run/helm.sock; -f syncs and restarts without it")
+                (: _ (say c (off ? "(off 0)\n" "(reboot 0)\n"), flush c, seal c 1)
+                   r (slurp c)
+                   _ (close c)
+                   ok (starts? r "restarting" || starts? r "powering off")
+                   (? ok (say out r, flush out, 0) (udie 1 ("reboot: " + (r = "" ? "helm hung up" <(lines r))))))))))
+
    ; -- mkfifo and mknod: mode carries the type bits too, as mknod(2) takes it:
    ; S_IFIFO 4096, S_IFCHR 8192, S_IFBLK 24576. linux packs a device number wide: major
    ; bits 8..19 and 44.., minor 0..7 and 20.., so (major << 8) | minor holds only while small

@@ -199,11 +199,42 @@
    _ (flush c)
    l (rdline 0)
    _ (test (has? l "clock") (has? l "down"))
+   ; the machine's end is pid 1's alone, and the word is never posix's raw one
+   _ (test (= "helm is not pid 1 here" (say c "(reboot 0)\n", flush c, rdline 0))
+           (= "helm is not pid 1 here" (say c "(off 0)\n", flush c, rdline 0)))
    _ (say c "(units 0)\n")
    _ (flush c)
    _ (test (has? (rdline 0) "oneshot"))
    _ (close c)
    _ (unlink sock)
+
+   ; ctl's plain words are a call, a form goes up as typed
+   _ (test ("(status 0)" = hctl-line ["status"]) ("(stop 'clock)" = hctl-line ["stop" "clock"])
+           ("(logs 5)" = hctl-line ["logs" "5"]) ("(status 0)" = hctl-line ["(status 0)"])
+           ("status 'a" = hctl-line ["status 'a"]))
+   ; the mounts a shutdown takes down: the disks' and the overlays, newest first
+   _ (test (["/home" "/etc" "/boot"] = hmounts "rootfs / rootfs rw 0 0
+proc /proc proc rw 0 0
+/dev/sda1 /boot vfat rw 0 0
+tmpfs /run tmpfs rw 0 0
+overlay /etc overlay rw 0 0
+overlay /home overlay rw 0 0
+") ([] = hmounts ""))
+   ; as pid 1 of a namespace: linux ends it by SIGHUP for a restart, SIGINT for a power-off, and
+   ; unshare dies by the same. skipped with no unshare, or namespaces off
+   hdir ("out/.helm-bin-" + me)
+   hcat (hdir + "/helm")
+   _ (mkdir hdir 493)
+   _ (spill hcat (foldl (a \ f \ uread ("src/apps/helm/" + f + ".l") @ [1 t] (a + t) a) ""
+                        ["unit" "sup" "moor" "helm"]))
+   (as-pid1 w)
+    (: _ (spill conf ("(worker a (exec \"/bin/sh\" \"-c\" \"exec sleep 100\"))
+(oneshot go (exec " + q (selfpath 0) + " " + q hcat + " \"ctl\" " + q w + "))"))
+       (<(hark ["/bin/sh" "-c" ("unset XDG_RUNTIME_DIR; unshare -Urmpf --mount-proc " + selfpath 0
+                                + " " + hcat + " -q -c " + conf + " 2>/dev/null")])))
+   ns? (0 = <(hark ["/bin/sh" "-c" "unshare -Urmpf --mount-proc true 2>/dev/null"]))
+   _ (ns? ? (test (129 = as-pid1 "reboot") (130 = as-pid1 "off")) (puts "helm: no namespaces, pid 1's end skipped\n"))
+   _ (unlink hcat, rmdir hdir)
 
    ; underlay: a link per registered verb, counted from the registry, not a roster here
    ubd ("out/.helm-underlay-" + me)

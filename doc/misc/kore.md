@@ -95,6 +95,7 @@ carried and not baked).
 | proc.l, the one-liners | cal hostname hostid dnsdomainname tty clear reset which timeout watch |
 | top.l | top (the process table, repainted; `-b` batch) |
 | proc.l, the privileged verbs | chroot (the root moved, then exec), mount (bare = /proc/self/mounts; `-t TYPE`, and `-o`: its flag words as bits, the rest -- `subvol=`, `size=` -- handed to the filesystem as its own text), umount (`-l` detaches), mkswap (linux's version 1 header), swapon (bare = /proc/swaps), swapoff |
+| fs.l, the machine's end | reboot (asked of helm as pid 1, which stops what runs, syncs and unmounts; `-p` powers off, `-f` syncs and restarts with no helm) |
 | fs.l, what fills a /dev | sync mkfifo mknod (`p b c u`, `-m MODE`, linux's wide device encoding) |
 | src/apps/vi/ | vi |
 | ed.l | ed (the line editor), ex (the same buffer by word; its `vi` hands the buffer to vi) |
@@ -1174,7 +1175,7 @@ What at least three of the other six carry and kore does not: `blkdiscard`, `blk
 | `readlink` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `readprofile` |  | ✓ |  |  |  |  | ✓ |
 | `realpath` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
-| `reboot` |  | ✓ | ✓ |  |  |  |  |
+| `reboot` | ✓ | ✓ | ✓ |  |  |  |  |
 | `renice` | ✓ | ✓ | ✓ |  |  |  | ✓ |
 | `reset` | ✓ | ✓ | ✓ |  |  |  |  |
 | `rev` | ✓ | ✓ | ✓ |  |  |  | ✓ |
