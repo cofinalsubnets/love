@@ -314,10 +314,10 @@
   [(at + rl) (ix \ (: g ((at + rl - ix) * (1.0 / rl)) c (g * (g > 0.0))
                      (f ix * (c + (1.0 - c) * (c > 1.0))))) gl gr]
  (synth-free st k)
-  (: at (st 'fpos) rl (int (song-rate * peep (st 'rls) k (1.0 / 12)))
-     (pins st 'hv (filter (p \ <p != k) (st 'hv))
+  (: at (st 'fpos) rl (int (song-rate * peep (st 'rls) k (1.0 / 12))) hv (st 'hv)
+     (pins st 'hv (filter (p \ <p != k) hv)
               'vs (st 'vs + map (p \ #p > 3 ? (opl-voice (p 3) (60.0 + p 1) 100 0.5 (p 4) at song-rate) (fade (p 2) at rl))
-                                 (filter (p \ <p = k) (st 'hv)))
+                                 (filter (p \ <p = k) hv))
               'dirty 1))
  ; the latch: a note struck rings until struck again, its key the semitone past the
  ; window's codes; let go, every note held fades

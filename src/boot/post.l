@@ -1940,7 +1940,7 @@
     (two? l) (: (go l r) (<l @ c (edtail? c && two? >l ? (go >l (c . r)) [>l (c . r)]))
                 p (go l (t 'r))
                 (pins t 'l <p 'r <>p))
-    (two? u) (pins t 'u >u 'l (rev <u) 'r () 'd (revcat l (t 'r) . t 'd))))
+    (two? u) (revcat l (t 'r) . t 'd @ d (pins t 'u >u 'l (rev <u) 'r () 'd d))))
    (edright t) (: r (t 'r) d (t 'd) (?- t
     (two? r && edgc 'on) (edfirst r @ k (pins t 'l (revcat (take k r) (t 'l)) 'r (drop k r)))
     (two? r) (: (go l r) (two? r && edtail? <r ? (go (<r . l) >r) [l r])
@@ -1955,14 +1955,14 @@
     (two? r && edgc 'on) (pin t 'r (drop (edfirst r) r))
     (two? r) (: (go r) (two? r && edtail? <r ? (go >r) r) (pin t 'r (go >r)))
     (two? d) (pins t 'r <d 'd >d)))
-   (edhome t) (pins t 'l () 'r (revcat (t 'l) (t 'r)))
+   (edhome t) (revcat (t 'l) (t 'r) @ r (pins t 'l () 'r r))
    (edend t) (pins t 'l (revcat (t 'r) (t 'l)) 'r ())
    ; the start of the top line, the end of the bottom one
-   (edtop t) (rev (t 'u) @- (edhome t) (au . uu) (pins t 'u () 'l () 'r au 'd (uu + (revcat (t 'l) (t 'r) . t 'd))))
+   (edtop t) (rev (t 'u) @- (edhome t) (au . uu) (uu + (revcat (t 'l) (t 'r) . t 'd) @ d (pins t 'u () 'l () 'r au 'd d)))
    (edbot t) (rev (t 'd) @- (edend t)  (ad . ud) (pins t 'u (ud + (revcat (t 'l) (t 'r) . t 'u)) 'l (rev ad) 'r () 'd ()))
    ; up and down keep the column (in characters), clamped to the line
    (edn l) (foldl (a \ c \ edtail? c ? a (a + 1)) 0 l)
-   (edup t) (t 'u @- t (au . uu) (splitc (\ lz rr (pins t 'u uu 'l lz 'r rr 'd (revcat (t 'l) (t 'r) . t 'd))) () (edn (t 'l)) au))
+   (edup t) (t 'u @- t (au . uu) (revcat (t 'l) (t 'r) . t 'd @ d (splitc (\ lz rr (pins t 'u uu 'l lz 'r rr 'd d)) () (edn (t 'l)) au)))
    (eddown t) (t 'd @- t (ad . ud) (splitc (\ lz rr (pins t 'u (revcat (t 'l) (t 'r) . t 'u) 'l lz 'r rr 'd ud)) () (edn (t 'l)) ad))
    (edput t c) (pin t 'l (c . t 'l))                       ; insert at the cursor
    (ednl t) (pins t 'u (rev (t 'l) . t 'u) 'l ())           ; break the line at the cursor
