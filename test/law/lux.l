@@ -379,12 +379,8 @@
    (test (strut-shrink l st 1600 600 = '(0 0 800 580)) (strut-shrink r st 1600 600 = r)
          (strut-shrink r (strut-parse '(0 0 0 20)) 1600 600 = '(800 0 800 580))))   ; a plain strut: the whole edge
 
-(: _ (pin ewst 'struts [[77 (strut-parse '(0 0 30 0))] [88 (strut-parse '(40 0 0 0))]]) _ (pin ewst 'avoid 1)
-   r1 (ewmh-rect (rct 0 0 800 600) 800 600)
-   _ (ewmh-toggle ()) r2 (ewmh-rect (rct 0 0 800 600) 800 600)                   ; ToggleStruts: the full screen again
-   _ (ewmh-toggle ()) _ (ewmh-untrack 88) r3 (ewmh-rect (rct 0 0 800 600) 800 600)
-   (pin ewst 'struts (),
-    (test (r1 = '(40 30 760 570)) (r2 = '(0 0 800 600)) (r3 = '(0 30 800 570)))))
+(: sts [[77 (strut-parse '(0 0 30 0))] [88 (strut-parse '(40 0 0 0))]] r (rct 0 0 800 600)
+   (test (strut-rect sts r r = '(40 30 760 570)) (strut-rect () r r = r) (strut-rect (take 1 sts) r r = '(0 30 800 570))))
 
 ; --- the property/window encodings, byte-exact into a jug ---
 (: j (jug 0) _ (x-chprop32 j 5 6 7 '(9 10)) b (slurp j)

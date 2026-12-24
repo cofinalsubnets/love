@@ -241,6 +241,7 @@
     L "src/apps/lux/manage.l" '() '("lux") '(),
     L "src/apps/lux/keys.l" '() '("lux") '(),
     L "src/apps/lux/config.l" '() '("lux") '(),
+    L "src/apps/lux/step.l" '() '("lux") '(),
     L "src/apps/lux/lux.l" '("lux") '("lux") '(),
     pins (cite 'verbs 'carried)
       "src/apps/bee.l" 1
@@ -307,6 +308,7 @@
       "src/apps/lux/layout.l" 1
       "src/apps/lux/lux.l" 1
       "src/apps/lux/manage.l" 1
+      "src/apps/lux/step.l" 1
       "src/apps/manifest/manifest.l" 1
       "src/apps/pic/chem.l" 1
       "src/apps/pic/cli.l" 1
