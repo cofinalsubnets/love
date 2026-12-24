@@ -148,9 +148,10 @@ static void uart_coding(uint8_t const lc[7]) {
   if (ib > 0xFFFFu) ib = 0xFFFFu, fb = 0;
   uint32_t h = (bits - 5u) << 5 | UART_LCR_H_FEN | (lc[4] ? UART_LCR_H_STP2 : 0);
   if (par) h |= UART_LCR_H_PEN | (par == 2 || par == 4 ? UART_LCR_H_EPS : 0) | (par >= 3 ? UART_LCR_H_SPS : 0);
-  REG(UART_CR) = 0;
-  while (REG(UART_FR) & UART_FR_BUSY) {}
-  REG(UART_LCR_H) = 0;
+  // from the block's reset: a uart turned off with bytes still to send stays busy for good
+  REG(RESETS_RESET + REG_SET) = RST_UART0;
+  REG(RESETS_RESET + REG_CLR) = RST_UART0;
+  while (!(REG(RESETS_RESET_DONE) & RST_UART0)) {}
   REG(UART_IBRD) = ib, REG(UART_FBRD) = fb, REG(UART_LCR_H) = h;   // lcr_h's write latches the divisor
   REG(UART_CR) = UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE; }
 
