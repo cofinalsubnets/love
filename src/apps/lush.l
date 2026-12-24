@@ -50,6 +50,7 @@
      'sh-forkc {}                                ; word -> 1 | 0, decided once per PATH
      'sh-verdpath {}                             ; the PATH the word verdicts were taken under
      'sh-funcs {}                                ; functions (name -> the PLANNED body)
+     'sh-funsrc {}                               ; ..and each one's AST, for a stage re-execed from the image
      'sh-traps {}
      'sh-trapped 0
      'sh-sigport 0                               ; the signalfd port, or 0
@@ -1398,6 +1399,32 @@
    ; ..and a stage is a task once the tasks module (src/inle/tasks.l) has aimed the spawn doors
    ; at them: raised at the first, a no-op after it and on a kernel, whose doors are its own
    (sh-tasks _) (cite 'tasks 'task-doors-on 0)
+   (sh-kern? _) (elem 'kwoke (names ()))
+   ; a stage for a fresh lush: our state as data, functions by their ASTs (sh-stage reads it)
+   (sh-stagev S ast)
+     (: st [(sh-tabsnap (S 'sh-vars)) (keys (S 'sh-rovars)) (sh-tabsnap (S 'sh-aliases))
+            (sh-tabsnap (S 'sh-funsrc)) (S 'sh-pos) (S 'sh-arg0) (S 'sh-status) (S 'sh-lastbg)
+            (map S '(sh-eflag sh-uflag sh-xflag sh-aflag sh-fflag)) (peep S 'sh-mflag 1)
+            (sh-igntraps S 0) ast]
+        [(sh-seat () @ s (string? s ? s "/proc/self/exe")) "lush" "--stage" (show st)])
+   ; read leaves a shown pair's dot a name: (a . b) comes back (a |.| b). the AST's names are tags
+   sh-dot (name ".")
+   (sh-undot x) (? !(two? x) x
+                   (<x = sh-dot && two? >x && !>>x) (sh-undot <>x)
+                   (sh-undot <x . sh-undot >x))
+   ; the other side: lay the state down, plan the functions again, run the stage, end with it.
+   ; a stage is one job of the shell above, not a shell with jobs of its own
+   (sh-stage S text)
+     (sh-undot (read text) @ [vs ro al fs pos a0 sta bg fl mf tr ast]
+      (each vs (e \ pin (S 'sh-vars) <e >e),
+       each ro (k \ pin (S 'sh-rovars) k 1),
+       each al (e \ pin (S 'sh-aliases) <e >e),
+       each fs (e \ (pin (S 'sh-funcs) <e (sh-plan S >e), pin (S 'sh-funsrc) <e >e)),
+       each tr (k \ pin (S 'sh-traps) k ""),             ; a subshell keeps only the ignored traps
+       pins S 'sh-pos pos 'sh-arg0 a0 'sh-status sta 'sh-lastbg bg 'sh-mflag mf 'sh-jc 0,
+       each (zip '(sh-eflag sh-uflag sh-xflag sh-aflag sh-fflag) fl) (e \ pin S <e >e),
+       sh-eval S ast @ s (quit (? (charm? s) s (<s @ 'ret >s 0))))
+      _ (say err "lush: --stage: unreadable\n", quit 2))
    ; a .l script's #! line -> the argv it starts under, or () when that is not this
    ; binary (env's love by PATH, a spelled path by stat)
    (sh-shebang S p)
@@ -1890,10 +1917,13 @@
                (sh-fork1 S (st 1) fm allclose pg fgi)
                ((? (sh-known? S w) 0 (sh-nfsay S w fm)),
                 spawnmap (sh-spawnv S (st 1)) fm allclose pg fgi)))
-         ; no fork: the stage runs as a task on a copy of our state
+         ; no fork: a process wakes lush from the image to run the stage on our state; the
+         ; kernel's own shell runs it as a task on a copy of it
          !(sh-forkseat? 0)
-          (sh-tasks 0, spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
-                    base allclose pg fgi)
+          (? (sh-kern? 0)
+             (sh-tasks 0, spawnmap ['thunk (_ \ sh-eval (sh-subtask S) (st 1) @ s (? (charm? s) s (<s @ 'ret >s 0)))]
+                       base allclose pg fgi)
+             (spawnmap (sh-stagev S (st 1)) base allclose pg fgi))
          (: p (fork 0)
             (? (p = 0)
                (: _ (wear (),                   ; a child wears the console: its fds are the dup2 below, and a jug is not one
@@ -2132,9 +2162,10 @@
                   its (map (it \ <it . (? (two? >it) (sh-plan S >it) (\ S (sh-zero S 0)))) (a 2))
                   (S \ (sh-citems S) (sh-textof S w) its))
          'group (sh-plan S (a 1))
-         'subsh (: b (sh-plan S (a 1)) (S \ (sh-subsh S) b))
+         'subsh (: b (sh-plan S (a 1)) src (a 1) (S \ (sh-subsh S) b src))
          'fun  (: nm (a 1) b (sh-plan S (a 2))
-                  (S \ (pin (S 'sh-funcs) nm b, 0)))
+                  src (a 2)
+                  (S \ (pin (S 'sh-funcs) nm b, pin (S 'sh-funsrc) nm src, 0)))
          'rdr  (: b (sh-plan S (a 1)) rs (a 2)
                   (S \ (sh-rdr S) b rs))))
    (sh-if S clauses els)
@@ -2172,9 +2203,15 @@
         (: it <items
            (? (sh-anymatch S t <it) (>it S)
               (sh-citems S t >items))))
-   ; under a forkless capture a `( )` does not fork: the child would stall on the drainer
-   (sh-subsh S b)
-     (? ((S 'sh-subfds) || !(sh-forkseat? 0)) (sh-subhere S b)
+   ; under a forkless capture a `( )` does not fork: the child would stall on the drainer. with no
+   ; fork a process runs it as a stage woken from the image, the kernel's own shell in place
+   (sh-subsh S b src)
+     (? ((S 'sh-subfds) || !(sh-forkseat? 0) && sh-kern? 0) (sh-subhere S b)
+        !(sh-forkseat? 0)
+         (: _ (flush out, flush err)
+            p (spawnmap (sh-stagev S src) () () (sh-pgm S 0) (sh-fgm S 0))
+            (? (nom? p) (cmderr S "cannot start a subshell")
+               (sh-waitfg S [p] (S 'sh-curline), (sh-echk S) (S 'sh-status))))
         (: _ (flush out) _ (flush err)
            pg (sh-pgm S 0) fg (sh-fgm S 0)
            p (fork 0)
@@ -2741,6 +2778,7 @@ no file and no -c is a shell: a repl on a tty, cooked script off stdin otherwise
         (: a <args
            (a @- (sh-file S a >args)
             "--login" (pin S 'sh-login 1, (sh-args S) >args)
+            "--stage" (sh-stage S <>args)
               (a && charm? (sh-modeof a)) (pin S 'sh-mflag (sh-modeof a), (sh-args S) >args)
               ; the long forms only: -h is `set -h` in every shell, and -v is `set -v`
               "--help" (puts (sh-usage + "\n"), flush out, quit 0)
