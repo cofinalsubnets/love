@@ -2072,7 +2072,8 @@
                 (go "" = "Gi=31;OK" ? (pin edpics 'pics 1) 0, 0))
    (edcsi p) (: c (see p) e (peep arrow c 0)
                (e != 0 ? e
-                  (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)  0)
+                  (c @ 49 (see p @ 126 -5  59 (see p, peep modarrow (see p) 0)
+                             55 (see p @ 126 -17 0)  0)     ; F6
                        55 (see p, -5)
                        (52 || 56) (see p, -6)
                        51 (see p, -4)

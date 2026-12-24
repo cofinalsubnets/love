@@ -11,14 +11,14 @@
 __attribute__((weak)) void k_kb_board(int room) { (void) room; }
 
 // a guest's keys are ConIn's, the firmware's serial terminal and keyboards alike: a key's
-// unicode as utf-8, an arrow or edit key as the vt sequence the console reads
+// unicode as utf-8, an arrow, edit key or F6 as the vt sequence the console reads
 void k_kb_sync(int room) {
   if (!kboot.efi_st) { k_kb_board(room); return; }
   void **st = kboot.efi_st, **in = st[6];
   static char const *const scan[24] = {
     [1] = "\033[A", [2] = "\033[B", [3] = "\033[C", [4] = "\033[D", [5] = "\033[H", [6] = "\033[F",
-    [7] = "\033[2~", [8] = "\033[3~", [9] = "\033[5~", [10] = "\033[6~", [23] = "\033" };
-  for (struct { uint16_t sc, ch; } key; room >= 4
+    [7] = "\033[2~", [8] = "\033[3~", [9] = "\033[5~", [10] = "\033[6~", [16] = "\033[17~", [23] = "\033" };
+  for (struct { uint16_t sc, ch; } key; room >= 5
        && !kboot.efi_call(in[1], (uintptr_t) in, (uintptr_t) &key, 0, 0, 0, 0); ) {
     uint32_t c = key.ch;
     if (c) {
