@@ -222,10 +222,11 @@
 ; a boot line's init=PROG is pid 1, and the kernel waits on it; love's repl once it is let go
 (string? bootinit ? (k-inits [bootinit] (), (cite 'cli 'shell 0), quit 0) 0)
 
-; the boot line is a hosted love's: -l FILE loads FILE and -e EXPR evals it, here in the
-; kernel, then the program runs: a process where the kernel runs them (x64 a64 rv64 wasm),
-; woken from the image, else a task. no program: pier, lush in its first pane; once that ends
-; or fails, the console shell, which a bare `love` asks for at once
+; the boot line is a hosted love's, here in the kernel: -l FILE loads FILE, the rest of the line
+; its argv, and -e EXPR evals it; either then quits 0. else the program runs: a process where the
+; kernel runs them (x64 a64 rv64 wasm), woken from the image, else a task. an empty line or a bare --:
+; pier, lush in its first pane; once that ends or fails, the console shell, which a bare `love`
+; asks for at once
 (: cmdline ("love" . bootargv) argv cmdline)
 (: (procs? m) (elem m ["x86_64" "aarch64" "riscv64" "wasm32"])
    up ((cite 'posix 'uname) 0 @ u (two? u && procs? (u 4)))
@@ -234,11 +235,11 @@
    (k-at p) (two? (stat p) || 47 = peep p 0 0 ? p ("/love/" + p))
    ; a loaded file's argv is love, itself, then the words after it
    (k-load f t) (k-slurp (k-at f) @ s
-                (string? s ? (ev [': 'argv ['\ ("love" f . t)]], trap (_ \ (k-run-text s) ()) () kfail)
+                (string? s ? (ev [': 'argv ['\ ("love" . f . t)]], trap (_ \ (k-run-text s) ()) () kfail)
                    (say err ("love: cannot open " + f), put err 10, quit 1)))
    (k-eval x) (sounds x @ 'torn (say err "love: -e: unfinished form", put err 10, quit 2)
                          (d @ (a . u)) (trap (_ \ (puts (show (ev 'ev (atom? u ? a d))), putc 10)) () kfail, quit 0))
-   (flags l) (l @ ("-l" . f . t) (k-load f t, flags t)
+   (flags l) (l @ ("-l" . f . t) (k-load f t, quit 0)
                   ("-e" . x . _) (k-eval x)
                   ("--" . t) t
                   l)
@@ -249,7 +250,7 @@
                         (: p (k-at a0) t (two? (stat p) ? (k-slurp p)) g (string? t && 0 < h ? (k-bangv t p as))
                            (? (two? g) (procv g (h - 1))
                               (k-code? t) ((elem 47 p ? p ("./" + p)) . as)
-                              (string? t) ("/proc/self/exe" p . as)
+                              (string? t) ("/proc/self/exe" . p . as)
                               ()))))
    (gone w) (say err (w + ": not found"), put err 10, 127)
    prog (flags bootargv)
