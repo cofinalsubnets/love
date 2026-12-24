@@ -620,13 +620,14 @@
    (<x == '\) (two? >>x ? (: r (lp x) (fvs (last x) (<r + bs))))
    (foldl (a \ e \ a + fvs e bs) () x))
   (closedl? lam) (all (v \ gv v ()) (fvs lam ()))                            ; every free var a global (means the same elsewhere)
-  (pbody? x bnd) (?                                                                   ; body is pure: every call head a pure fn or a param
+  (pbody? x bnd ph) (?                                                                ; body is pure: every call head a pure fn, or a param where ph
    (atom? x) 1
-   (<x == '?) (all (e \ pbody? e bnd) >x)
-   (<x == '\) (atom? >>x ? 1 (: r (lp x) (pbody? (last x) (<r + bnd))))
-   (nom? <x) ((pure-head? <x >x || elem <x bnd) && all (e \ pbody? e bnd) >x)
-   (all (e \ pbody? e bnd) x))
-  (inlinable? nm lam) (lambp lam && smpl? lam && closedl? lam && pbody? lam () && !(w nm lam 0 0 0))
+   (<x == '?) (all (e \ pbody? e bnd ph) >x)
+   (<x == '\) (atom? >>x ? 1 (: r (lp x) (pbody? (last x) (<r + bnd) ph)))
+   (nom? <x) ((elem <x bnd ? ph (pure-head? <x >x)) && all (e \ pbody? e bnd ph) >x)
+   (atom? <x && two? >x) (pure-ap? <x (kconst <>x @ k (<k ? >k)) && all (e \ pbody? e bnd ph) >x)   ; a fn by value, as a macro splices it
+   (all (e \ pbody? e bnd ph) x))
+  (inlinable? nm lam) (lambp lam && smpl? lam && closedl? lam && pbody? lam () 1 && !(w nm lam 0 0 0))
   (rmkeys ps env) (filter (p \ !(elem <p ps)) env)                         ; drop shadowed substitutions
   (colnms bs) (atom? >bs ? ()                                                  ; a :'s binder noms, a define's head too
                (: n <(dsug <bs 0) (nom? n ? (n . colnms >>bs) (colnms >>bs))))
@@ -692,8 +693,8 @@
   (bspl x h h2 hr as se fl op bnd pb) (: r (lp hr) np #<r
    (#as < np ? (keep2 x h2 as)                                           ; under-saturated -> decline: a partial's effects fire at build time
     (: bd0 (last hr)
-       ; a nom head resolved through se already passed pbody? at admission
-       bok (nom? h || pbody? hr ())
+       ; a call through a param may read or write what the arg does, so it holds the arg ahead of it
+       bok (pbody? hr () 0)
        sp (spl <r (take np as) se 0 (bok ? (lasti <r (take np as) se) -1) bd0 bnd)
        bd (bsub >sp bd0)
        rest (drop np as)
