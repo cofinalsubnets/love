@@ -1158,11 +1158,14 @@
        every? (t 101 || t 65 || elem 97 bl || elem 120 bl ? 1 0)
        ; not `list`: [a b] is (list a b), and a local of that name would take every one
        ; -o, -p and -u add up where spelled again, as procps's do: every value, in order
-       (vals c) (: (go a) (? !(two? a) () (<a = "--") ()
-                             (<a @ w (? (2 < #w && w 0 = 45 && w 1 = c) ([(snip w 2 #w)] + go >a)
-                                        (w = "-" + string c && two? >a) ([<>a] + go >>a)
-                                        (go >a))))
-                  (go as))
+       ; the value letter may end a cluster, -eo
+       (vals c) (: (vat w k) (? (#w <= k) 0 (elem (w k) "opu") k (vat w (k + 1)))
+                   (go a) (? !(two? a) () (<a = "--") ()
+                             (: w <a k (1 < #w && w 0 = 45 ? (vat w 1) 0) glue? (k + 1 < #w)
+                                r (0 < k && !glue? && two? >a ? >>a >a)
+                                v (? (k = 0) () glue? (snip w (k + 1) #w) (two? >a ? <>a))
+                                (string? v && w k = c ? (v . go r) (go r))))
+                   (go as))
        (csv c) (filter (w \ 0 < #w) (usplit 44 (join "," (map (v \ replace v " " ",") (vals c)))))
        pids (map uatoi (csv 112))
        users (csv 117)

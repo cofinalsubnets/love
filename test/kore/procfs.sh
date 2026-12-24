@@ -48,7 +48,8 @@ fi
 # ps's faces on pid 1 and every header, TZ=UTC0: -o renamed and blank, -p, -f, aux, -e, -u,
 # an unknown key, a missing pid. TIME digits are blanked (width kept); vsz and rss by header
 pstm() { sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}/HH:MM:SS/; s/ [0-9]+:[0-9]{2} / M:SS /'; }
-for c in "-o pid,ppid,user,comm,stat,tty -p 1" "-o pid=,ppid=,comm= -p 1" "-o pid,user,stat,ni -p 1" "-f -p 1"; do
+for c in "-o pid,ppid,user,comm,stat,tty -p 1" "-o pid=,ppid=,comm= -p 1" "-o pid,user,stat,ni -p 1" "-f -p 1" \
+         "-fp 1" "-fp1" "-p1 -opid=,comm="; do
   # shellcheck disable=SC2086
   TZ=UTC0 ps $c | pstm > "$g"; TZ=UTC0 korerun ps $c | pstm > "$o"; same "ps $c"
 done
@@ -60,6 +61,11 @@ for c in -e -ef aux; do
   blank=0; [ "$c" = aux ] && blank=1
   # shellcheck disable=SC2086
   TZ=UTC0 ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$g"; TZ=UTC0 korerun ps $c | awk 'NR == 1 || $2 == 1 || $1 == 1' | pstm | psmv $blank > "$o"; same "ps $c"
+done
+# -o's value at the end of a cluster
+for c in "-eo pid,comm" "-Aopid,comm" "-eo pid -o comm"; do
+  # shellcheck disable=SC2086
+  ps $c | head -2 > "$g"; korerun ps $c | head -2 > "$o"; same "ps $c"
 done
 [ "$(korerun ps -o pid=P,comm -p 1 | head -1)" = "      P COMMAND" ] || fail "kore ps -o, a header renamed"
 korerun ps -u root | awk '{ print $1 }' | grep -qx 1 || fail "kore ps -u root"

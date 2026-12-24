@@ -341,8 +341,9 @@ walks several at once. Three things are worth knowing:
   the separator it spends — never with the cell, since the first cell spends none.
 * **join is a relational join**: a key repeated on either side makes the whole cross product,
   file-1-outer. `-o`, `-e` and `-i` are out of dialect (an output template is its own language).
-* **od takes ONE -t per run**, the last given winning. GNU's several-at-once lane re-widens every
-  column to the widest type in the set, which is a whole layout of its own and not another row.
+* **od lays each type given as a line of its own** under the offset, `-c`, `-x` and `-t` adding up
+  in order. The widest type sets the line's width and a narrower one spreads the rest over its
+  columns, GNU's way; a `z` ends its line with the row's text. The floats (`f`) are not here.
 
 ## the checksums (src/apps/kore/sum.l)
 
@@ -902,7 +903,7 @@ flag, and ed's `-x` and `-r`.
 ## not built
 
 Polish, as need arises: printf's `%a`, uniq -d/-u, cut -b, echo -e, seq over
-gems, sed y/N and the hold space, join -o, od with several -t at once, date's spellings past
+gems, sed y/N and the hold space, join -o, od's `-t f` and `-w`, date's spellings past
 `@SECONDS`, the checksums' `-b`/`--tag` output modes and `-c`'s `--quiet`/`--status` (a `-c`
 list written either way still READS here).
 Left out of the coreutils batch deliberately: `fmt` `pr` `csplit` `ptx` `numfmt` (each its own

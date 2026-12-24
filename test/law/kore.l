@@ -219,8 +219,9 @@
       (uodesc 1 = "001") (uodesc 255 = "377") (uodesc 127 = "177")
       (uodname 10 = "nl") (uodname 32 = "sp") (uodname 127 = "del")
       (uodname 255 = "del") (uodname 65 = "A")            ; -ta masks the high bit
-      (uodtype "x1" = '(x 1 2)) (uodtype "o2" = '(o 2 6)) (uodtype "d4" = '(d 4 11))
-      (uodtype "u1" = '(u 1 3)) (uodtype "c" = '(c 1 3)) !(uodtype "q")))
+      (uodtypes "x1" = '((x 1 2 0))) (uodtypes "o2" = '((o 2 6 0))) (uodtypes "d" = '((d 4 11 0)))
+      (uodtypes "x1zcuL" = '((x 1 2 1) (c 1 3 0) (u 8 20 0)))
+      !(uodtypes "q") !(uodtypes "x3") !(uodtypes "x1q")))
 
 ; --- the report floor (fs.l): stat's mode and timestamp, du's human face (rounded up, GNU's rule) ---
 (: (test

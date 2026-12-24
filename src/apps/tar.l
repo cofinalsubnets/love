@@ -509,14 +509,16 @@
        ((tar-get e 'kind 'file @ 'dir "d" 'link "l" 'hard "h" "-")
         + bit 256 "r" + bit 128 "w" + bit 64 "x" + bit 32 "r" + bit 16 "w" + bit 8 "x"
         + bit 4 "r" + bit 2 "w" + bit 1 "x"))
+   ; a member's name as it is told, a directory's ending in a slash
+   (tarc-told e) (: nom (tar-get e 'nom "")
+                    (tar-get e 'kind 'file = 'dir && !(0 < #nom && nom (#nom - 1) = 47) ? (nom + "/") nom))
    (tarc-lpad w s) (w <= #s ? s (tarc-lpad w (" " + s)))
    (tarc-longline zf e)
     (: un (tar-get e 'uname "") gn (tar-get e 'gname "")
        og ((#un ? un (show (tar-get e 'uid 0))) + "/" + (#gn ? gn (show (tar-get e 'gid 0))))
        sz (show (tar-get e 'kind 'file = 'file ? (tar-get e 'size #(tar-get e 'body "")) 0))
-       nom (tar-get e 'nom "")
        (tarc-perm e + " " + og + " " + tarc-lpad (18 - #og) sz + " "
-        + tarc-date zf (tar-get e 'mtime 0) + " " + nom
+        + tarc-date zf (tar-get e 'mtime 0) + " " + tarc-told e
         + (tar-get e 'kind 'file @ 'link (" -> " + tar-get e 'to "") 'hard (" link to " + tar-get e 'to "") "")))
 
    ; --- the three modes ---
@@ -545,7 +547,7 @@
            (g ? <>g (tarc-warn "\(p): Cannot stat: No such file or directory", pin t 'bad 1, ())))
        es (filter (e \ !(self? e)) (foldl (acc \ p \ acc + one p) () ops))
        _ (any (e \ !(tar-head e)) es && tarc-die "cannot pack (a path too long for ustar?)")
-       _ (peep t 'v 0 && each es (e \ tarc-tell t (tar-get e 'nom "")))
+       _ (peep t 'v 0 && each es (e \ tarc-tell t (tarc-told e)))
        z (? (peep t 'z ()) (peep t 'z ()) (peep t 'auto 0) (tarc-bysuf a) ())
        ; a member's header and pad are a block each at most
        f (tarc-wr z (1024 + net (map (e \ 1024 + tar-get e 'size #(tar-get e 'body "")) es)) (say q))
@@ -593,7 +595,7 @@
        w (tar-walk src (e \ b \ (want e @ r
                                    (!(two? r) ? 1
                                       (<>r @ e2
-                                         (peep t 'v 0 && tarc-tell t (tar-get e2 'nom ""),
+                                         (peep t 'v 0 && tarc-tell t (tarc-told e2),
                                           (peep t 'O 0 ?
                                              ((tar-get e2 'kind 'file @ 'file (tar-body src b (say out)) 0), 1)
                                              (tar-put warn root e2 (tar-body src b * say) @ 'fail 'stop 1))))))))
@@ -603,7 +605,7 @@
    (tarc-t t)
     (: sf (tarc-src t)   src <sf   want (tarc-want t)   zf (tarc-zone 0)
        w (tar-walk src (e \ b \ (want e @ r
-                                   (two? r && say out ((peep t 'v 0 ? (tarc-longline zf <>r) (tar-get <>r 'nom "")) + "\n"),
+                                   (two? r && say out ((peep t 'v 0 ? (tarc-longline zf <>r) (tarc-told <>r)) + "\n"),
                                     1))))
        (flush out,
         tarc-end t sf w,

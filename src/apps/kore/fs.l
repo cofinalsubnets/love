@@ -1140,6 +1140,7 @@
                     ("-t" || "-x") (val a (<a = "-t" ? 't 'x) fs)
                     ("-T" || "--print-type") (pin t 'T 1, fl >a fs)
                     ("-H" || "--si") (pin t 'h 'si, fl >a fs)
+                    "--portability" (pin t 'P 1, fl >a fs)
                     ("-t" + v) (pin t 't (v . t 't), fl >a fs)
                     ("-x" + v) (pin t 'x (v . t 'x), fl >a fs)
                     ("--type=" + (v && 0 < #v)) (pin t 't (v . t 't), fl >a fs)
@@ -1151,13 +1152,14 @@
                      72 (pin t 'h 'si, cl (k + 1))
                      105 (pin t 'i 1, cl (k + 1))
                      97 (pin t 'a 1, cl (k + 1))
-                     107 (cl (k + 1))   ; -k is the default, and -P names this very face
-                     80 (cl (k + 1))    ; (posix's, and the only one laid out here)
+                     107 (cl (k + 1))   ; -k is the default
+                     80 (pin t 'P 1, cl (k + 1))   ; posix's header, where -h and -i lay none
                      c (udie 2 $ "df: unknown option -" + string c))))))
        fs (fl as ())
        h? (t 'h) i? (t 'i) a? (t 'a) T? (t 'T)
        hdr0 (? i? '("Filesystem" "Inodes" "IUsed" "IFree" "IUse%" "Mounted on")
                h? '("Filesystem" "Size" "Used" "Avail" "Use%" "Mounted on")
+               (t 'P) '("Filesystem" "1024-blocks" "Used" "Available" "Capacity" "Mounted on")
                '("Filesystem" "1K-blocks" "Used" "Available" "Use%" "Mounted on"))
        ; -T's column rides second
        (typed ty r) (T? ? (<r . ty . >r) r)

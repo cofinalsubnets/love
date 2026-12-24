@@ -109,6 +109,13 @@ if [ -r /proc/self/mounts ]; then
       same "df $fl $p"
     done
   done
+  # -P's header, which -h and -i lay over
+  for fl in -P -Pk -PT -Ph -Pi --portability; do
+    # shellcheck disable=SC2086
+    df $fl / > "$g"; korerun df $fl / > "$o"
+    head -1 "$g" > "$g.h"; head -1 "$o" > "$o.h"; cmp -s "$g.h" "$o.h" || fail "kore df $fl's header: $(cat "$o.h")"
+  done
+  rm -f "$g.h" "$o.h"
   # -a: the rows both list; gnu dashes some types without asking statfs, we report zeroes
   df -a 2>/dev/null | awk '{ print $1, $NF }' | LC_ALL=C sort > "$g"
   korerun df -a 2>/dev/null | awk '{ print $1, $NF }' | LC_ALL=C sort > "$o"
