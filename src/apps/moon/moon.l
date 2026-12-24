@@ -468,8 +468,9 @@
    ; the command line's. GNU C 8.1, each extension a header reaches carried or refused by name;
    ; __GNUC_STDC_INLINE__: inline is C99's under every -std
    gnudefs '("__GNUC__=8" "__GNUC_MINOR__=1" "__GNUC_PATCHLEVEL__=0" "__GNUC_STDC_INLINE__=1")
-   ; bool/true/false bare, as C23; an iso -std keeps them plain names
-   (booldefs dia) (dia != 'c && '("bool=_Bool" "true=1" "false=0"))
+   ; bool/true/false bare under -std=c23 alone, as gcc; before c23 they are plain names a
+   ; source may define itself (typedef _Bool bool)
+   (booldefs dia) (dia = 'c23 && '("bool=_Bool" "true=1" "false=0"))
    (cc-pre {'tgt tgt 'os os 'dia dia 'undef un 'swch sw 'bp bp 'uch uc 'cfb cf 'ssp sp 'mmcu mc 'ld64 l6})
     (un ? (lddefs tgt os l6 (stddefs tgt sw) + booldefs dia) (chdefs tgt uc + (tgt = 'avr ? (avrdevdefs mc) ()) + osdefs os + featdefs tgt + atomdefs tgt sw + bpdefs bp + (cf ? ["__CET__=\(cf)"]) + (sspdefs sp) + lddefs tgt os l6 (stddefs tgt sw)
                  ; our libc carries its whole surface on every kernel: a source asks it, not the kernel
