@@ -44,23 +44,26 @@
 
    ; --- a root -------------------------------------------------------------------
    helm-conf """
-     (service app (exec "/bin/love" "/app/run.l") (restart no))
-     (oneshot host (exec "/bin/love" "/app/host.l"))
+     (worker app (exec "/bin/love" "/app/run.l") (restart temporary))
      (oneshot rw (exec "/bin/love" "/app/rw.l"))
      (oneshot mods (exec "/bin/love" "/app/mods.l"))
-     (oneshot boot (exec "/bin/love" "/app/boot.l"))
+     ; each service under a sup of its own, temporary: one that keeps failing gives up alone
      ; the console's own session, so a ^C there reaches what runs there; -w keeps one shell:
      ; helm starts a group leader, so setsid forks, and a parent gone is a restart
-     (service console (after rw mods)
-       (exec "/bin/love" "sh" "-c" "exec /bin/love setsid -cw /bin/love sh < /dev/tty1 > /dev/tty1 2>&1")
-       (env "HOME" "/root") (restart always))
-     (service net (after rw host)
-       (exec "/bin/love" "-l" "/app/wifi/netlink.l" "-l" "/app/wifi/dhcp.l" "/app/wifi/wifi.l" "-w" "*")
-       (log "/var/log/net.log") (restart always))
-     (service sshd (after rw)
-       (exec "/bin/love" "sshd" "-o" "AuthorizedKeysFile=/etc/ssh/authorized_keys")
-       (env "HOME" "/root") (log "/var/log/sshd.log") (restart always))
-     (target default (wants app console net sshd boot))
+     (sup shell (restart temporary)
+       (worker console
+         (exec "/bin/love" "sh" "-c" "exec /bin/love setsid -cw /bin/love sh < /dev/tty1 > /dev/tty1 2>&1")
+         (env "HOME" "/root")))
+     (oneshot host (exec "/bin/love" "/app/host.l"))
+     (sup network (restart temporary)
+       (worker net
+         (exec "/bin/love" "-l" "/app/wifi/netlink.l" "-l" "/app/wifi/dhcp.l" "/app/wifi/wifi.l" "-w" "*")
+         (log "/var/log/net.log")))
+     (sup remote (restart temporary)
+       (worker sshd
+         (exec "/bin/love" "sshd" "-o" "AuthorizedKeysFile=/etc/ssh/authorized_keys")
+         (env "HOME" "/root") (log "/var/log/sshd.log")))
+     (oneshot boot (exec "/bin/love" "/app/boot.l"))
      """
    ; a part by its gpt name, its device's name in /dev once the kernel has seen it. a oneshot
    ; has 3 s of helm's patience before what comes after it starts: 2.5 s of looking

@@ -66,8 +66,7 @@
    ; --- a root ---------------------------------------------------------------
    helm-conf """
      (oneshot mounts (exec "/bin/love" "/lib/hearts/dev.l" "mount"))
-     (service app (after mounts) (exec "/bin/love" "/app/run.l") (restart no))
-     (target default (wants mounts app))
+     (worker app (exec "/bin/love" "/app/run.l") (restart temporary))
      """
    (dir kids) ['dir 493 kids]
    (fil mode b) ['file mode b]
