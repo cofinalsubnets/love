@@ -271,7 +271,7 @@
        (two? cs ? (go (f 6) cs) [(f 6) "" ()]))
 
    ; --- timestamps: ms -> the dos (date . time) ---
-   (fs-ms f) (f 12 @ t (t ? t (clock 0)))               ; a bignum on a 32-bit love, not a charm
+   (fs-ms f) (f 12 @ () (clock 0) t t)                 ; no time: the clock. 0 is a time, and a bignum is too
    (dos-at ms)                                        ; dos time starts in 1980
     (: ms' (max ms 315532800000) secs (ms' // 1000 % 86400)
        ymd (civil (ms' // 86400000)) y <ymd m <>ymd d <>>ymd

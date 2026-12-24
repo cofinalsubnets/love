@@ -73,10 +73,10 @@ done
 
 moonc "$d"/*.o -o "$ho/$bin" || fail "our-linker bind $bin"
 
-# the fresh-egg boot under a 420 s ceiling, 900 s for rv64 under qemu-user. the corpus is a file,
+# the fresh-egg boot under a 420 s ceiling, 1500 s for rv64 under qemu-user. the corpus is a file,
 # stdin closed: it tests stdin
 cat "$@" > "$ho/.corpus-$target.l"
-ceil=420; [ "$target" = rv64 ] && ceil=900
+ceil=420; [ "$target" = rv64 ] && ceil=1500
 if [ "$target" = a64 ]; then
   # the corpus reads the tree beside it, so the carried source goes over too
   a64_jobs "$ho/raw-a64-run"
