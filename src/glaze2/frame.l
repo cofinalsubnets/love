@@ -155,6 +155,13 @@
    ; a vreg a fused two? let through, or a fused atom? sent on, is a pair wherever every way there
    ; passed that test: its cap and cup are the fields, untested. a label meets what its ways hold,
    ; 'all where none leads; a vreg laid again is known no more
+   ; a call whose answer is the cup of a pair returned at once: the cons-tail loop's site, marked
+   ; before the call for a frame whose own closure the head may be. G2TRM0: none is marked
+   (trms oc l) (? (atom? l) () (atom? >l) l
+     ([<l (l 1)] @ [['vcall r h as] ['vopt d v _ _ xs]]
+                     (v == (.) && #xs = 2 && xs 1 == r && !(<xs == r) && oc r = 2 && #as < 9 && !(getenv "G2TRM0")
+                        ? (['vtrm h as <xs] . <l . trms oc >l) (<l . trms oc >l))
+                   _ (<l . trms oc >l)))
    (pairs fs) (: labs {}
      (meet a b) (? (a == 'all) b (b == 'all) a (filter (x \ elem x b) a))
      (to L d) (pin labs L (meet (peep labs L 'all) d))
@@ -205,12 +212,13 @@
      ['vopt d v _ h as] (tailv d (vop s d v h as))
      ['vopb d v h as L] (pin s 'fz (d . s 'fz), vopb s v h as L)
      ['vret x] [['ret x]]
+     ['vtrm h as x] [['trm h as x]]
      ['vfld d x i] [['fld d x i]]
      _ [f])
    ; a u form's [reads defs]
    (rd f) (f @
      ['ap d h x] [[h x] [d]]   ['tap h x] [[h x] ()]   ['ret x] [[x] ()]
-     ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]
+     ['apn d h xs] [(h . xs) [d]]   ['tapn h xs] [(h . xs) ()]   ['trm h xs x] [(h . x . xs) ()]
      ['mov d x] [[x] [d]]      ['dec d x] [[x] [d]]    ['cmp x _] [[x] ()]
      ['odd d x] [[x] [d]]      ['cmpv x y] [[x y] ()]  ['fld d x _] [[x] [d]]  ['chn d] [() [d]]
      ['op3 _ d x y] [[x y] [d]]   ['cons d c x y] [[c x y] [d]]   ['addi d x _] [[x] [d]]   ['sari d x _] [[x] [d]]   ['imm d _] [() [d]]   ['rch d _] [() [d]]
@@ -287,10 +295,18 @@
      ; 'dv: the target divides in one instruction on every core, which a 32-bit arm's need not
      s (pin (pin (pin (pin (pin {} 'pool ()) 'pt {}) 'imm {}) 'fz ()) 'dv (o 'w = 8))
      ; one argument is the n-ary form with one
-     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (tails (occs {} (r 'fs)) (r 'fs)))))
+     u0 (map (f \ f @ ['ap d h x] ['apn d h [x]] ['tap h x] ['tapn h [x]] _ f) (catmap (f \ un s f) (pairs (occs {} (r 'fs) @ oc (trms oc (tails oc (r 'fs)))))))
      nc (r 'nc) a (nc + r 'np)
      km (foldl (m \ f \ (f @ ['konst d p] (pin m d p) ['selfk d] (pin m d 'self) _ m)) {} u0)
-     self (any mine u0)
+     ; the cons-tail loop: a marked site whose head may be this closure, on a target that says where the nursery starts
+     eo (peep o 'eo ())
+     pm0 (foldl (m \ f \ (f @ ['param d i] (pin m d (nc + i)) ['cap d i] (pin m d i) _ m)) {} u0)
+     ; ..and its arguments' moves read at most three slots an earlier one overwrote
+     (thz m ws seen) (? (atom? ws) () (: w <ws q (m (w 1)) ((q = () ? () (elem q seen ? [(w 1)] ())) + thz m >ws (<w . seen))))
+     (tfew m ys) (#(foldl (l \ v \ elem v l ? l (l + [v])) () (thz m (filter (w \ m (w 1) != <w) (map (z \ [<z >z]) (zip ^#ys ys))) ())) < 4)
+     (turns m f) (f @ ['trm h xs _] (mine ['tapn h xs] && tfew m xs) _ 0)
+     trm (eo != () && any (turns pm0) u0)
+     self (trm || any mine u0)
      ; G2HAV0: a pair's test for room laid to fail, each pair by its call
      hz (getenv "G2HAV0" ? 1 0)
      ; pairs alone, and no loop to lay them twice: the entry's one test stands for each pair's
@@ -332,6 +348,8 @@
      _ (leaf && backs us () ? (scare 'frame-leaf-loop 0) 0)
      ; a frame's first slots: entry0, the own cell, the pool
      base (leaf ? 0 3)
+     ; ..then the loop's two: the hole, the last pair it laid, its cup to fill, and the head, the first. charms until a turn
+     hb (trm ? 2 0)  ho (W * base)  hdo (W * (base + 1))
      ; a tail call's words [rel v], rel from the frame's top, in the order they are laid; and those
      ; read from an argument slot an earlier one has overwritten
      (words f) (f @ ['tapn h xs] (: n #xs (map (z \ [(a - n - 1 + <z) >z]) (zip ^n xs) + [[(a - 1) h]])) _ ())
@@ -342,12 +360,12 @@
      ; tail call with more than three overwritten reads stages them under those
      wide (foldl (m \ f \ (f @ ['tapn _ xs] (max m (#xs + 1 - a)) _ m)) 0 us)
      stage (foldl (m \ f \ (#(haz f) @ k (k > 3 ? (max m k) m))) 0 us)
-     F (base + nh + stage + wide)
+     F (base + hb + nh + stage + wide)
      G Gr H Hr S Sr I (mk 0)
      vm {} lm {} ln {'n 0}
      (lab L) (lm L @ () (: n (name "f\(ln 'n)") (pin ln 'n (ln 'n + 1), pin lm L n, n)) n n)
      (new _) (lab (mint 0))
-     hm (foldl (m \ v \ pin m v (W * (base + peep col v 0))) {} hs)
+     hm (foldl (m \ v \ pin m v (W * (base + hb + peep col v 0))) {} hs)
      (home v) (peep hm v ())
      (reg v) (vm v @ () (: x (mk 0) (pin vm v x, x)) x x)
      (walk p) (: t (mk 0) [t [(leaf ? ['ld t I (4 * W)] ['ld t S (2 * W)]) ['ld t t (W * p)]]])
@@ -376,7 +394,7 @@
      room 16
      ; a return goes straight back into a native caller
      rin (!(getenv "G2R0"))
-     B (mk 0) st {'outs () 'lays () 'runs () 'rets 0 'havz 0}
+     B (mk 0) st {'outs () 'lays () 'runs () 'rets 0 'havz 0 'setc 0 'fair 0}
      (rowat n k) (: ip (mk 0) [ip [['ld ip G (ro + 12 * W)] ['add ip ip (W * (4 + 6 * (n - 1) + k))]]])
      (outl n) (name "out\(n)")
      ; ..or, for a head known a closure of n when laid, by the stub's upper entry (100 + n) into
@@ -447,6 +465,58 @@
        lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
        go (rise (F + a - n) @ [sp fs] (fs + (n = 1 ? (leave <uh sp) ([['add j <uh (2 * W)]] + leave j sp))))
        (peer r q Lo + <>uh + (kn ? () (oddto <uh Lo)) + pre + lay + go + [['label Lo]]))
+     ; a pair in the nursery, from the pool's start up to Hp, takes a store bare; else to Ls
+     (young x Ls) (: t (mk 0) [['lea t G eo] ['cmp x t] ['br 'below Ls] ['cmp x H] ['br 'ae Ls]])
+     ; ..where the store is the setcup row's, through the barrier: [hole v charm(bb - entry0) entry0] under
+     ; Sp, back at v on the stack as a call's answer comes
+     (setc x v) (: Lb (new 0) (pin st 'setc 1, [['st S (-4 * W) x] ['st S (-3 * W) v] ['la B Lb] ['jmp 'setc] ['label Lb]] + take))
+     (setcs _) (: e (mk 0) b (mk 0) ip (mk 0) sp (mk 0)
+       ([['label 'setc] ['ld e S 0] ['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]
+         ['ld ip G (ro + 13 * W)] ['add sp S (-4 * W)]] + leave ip sp))
+     ; the hole in x, to L while it is a charm: no turn yet
+     (fairs _) (: e (mk 0) b (mk 0) ip (mk 0) sp (mk 0)
+       ([['label 'fairs] ['ld e S 0] ['sub b B e] ['add b b b] ['add b b 1] ['st S (-2 * W) b] ['st S (0 - W) e]
+         ['ld ip G (ro + 12 * W)] ['add sp S (-3 * W)]] + leave ip sp))
+     (open x b L) [['ld x S ho] ['and b x 1] ['cmp b 0] ['br 'ne L]]
+     ; a turn of the loop: the frame's own closure at the head, no peer waiting, room for the pair past a
+     ; call's: the pair laid with x and a charm, the arguments stored as the self way stores them, the
+     ; pair the hole's cup, or the head where it is the first, and the hole after; the body runs again.
+     ; else on into the call
+     (turn h ys x) (: n #ys c (mk 0) r (mk 0) q (mk 0) t (mk 0) e (mk 0) p (mk 0) cw (mk 0) k (mk 0) kz (mk 0) hl (mk 0) b (mk 0)
+       Lo (new 0) Lf (new 0) Ln (new 0) Ls (new 0) Lg (new 0) Lb (new 0) fo (ro + 16 * W)
+       uh (use h)
+       _ (fresh 0)
+       ux (use x)
+       dw (filter (w \ pm (w 1) != <w) (map (z \ [<z >z]) (zip ^n ys)))
+       dh (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs dw ()))
+       hm (foldl (m \ v \ pin m v (mk 0)) {} dh)
+       pre (catmap (v \ (use v @ [u pu] (pu + [['mov (hm v) u]]))) dh)
+       (src v) (hm v @ () (use v) g [g ()])
+       lay (catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) dw)
+       sc (setc hl p)
+       _ (fresh 0)
+       _ (pin st 'fair 1)
+       (<>uh + [['ld c S W]] + (n = 1 ? [['cmp <uh c]] [['add t <uh (2 * W)] ['cmp t c]]) + [['br 'ne Lo]]
+        ; a peer waiting: g's fair counts the turn as the glaze's loops count theirs, and the fair row
+        ; yields in place at its sixteenth refill; what was in a register is read again past it
+        + [['ld r G (ro - 8)] ['and r r 1] ['cmp r 0] ['br 'eq Lg]
+           ['ld q G fo] ['add q q -1] ['st G fo q] ['cmp q 0] ['br 'gt Lg]
+           ['li q 64] ['st G fo q] ['ld q G (fo + W)] ['add q q 1] ['st G (fo + W) q] ['and q q 15] ['cmp q 0] ['br 'ne Lg]
+           ['li k 1] ['st S (-3 * W) k] ['la B Lb] ['jmp 'fairs] ['label Lb]] + take + [['add S S W] ['label Lg]]
+        + (hz ? [['lea e S W] ['cmp S e] ['br 'below Lo]] [['lea e H (W * (3 + room))] ['cmp S e] ['br 'below Lo]])
+        + <>ux + [['ld cw G ro] ['st H 0 cw] ['st H W <ux] ['li kz 1] ['st H (2 * W) kz] ['mov p H] ['add H H (3 * W)]]
+        + pre + lay
+        + open hl b Lf + young hl Ls + [['st hl (2 * W) p] ['jmp Ln] ['label Ls]]
+        + sc + [['ld p S 0] ['add S S W] ['jmp Ln]
+                ['label Lf] ['st S hdo p] ['label Ln] ['st S ho p] ['jmp 'top] ['loop 'top G H S] ['label Lo]]))
+     ; ..and every return of such a frame: the hole open, the answer is its cup and the head the answer
+     (retts _) (: hl (mk 0) b (mk 0) u (mk 0) hd (mk 0) h2 (mk 0) Lp (new 0) Ls (new 0)
+       sc (setc hl u)
+       ([['label 'rett]] + open hl b Lp + [['ld u S (W * F)]]
+        + young hl Ls + [['st hl (2 * W) u] ['ld hd S hdo] ['st S (W * F) hd] ['label Lp]]
+        + (rin ? (pin st 'rets 1, [['jmp 'retw]]) (retc 0))
+        + [['label Ls]] + sc + [['add S S W] ['ld h2 S hdo] ['st S (W * F) h2]]
+        + (rin ? [['jmp 'retw]] (retc 0))))
      (em f) (f @
        ['li d n] (def d @ [x post] (['li x (2 * n + 1)] . post))
        ['param _ _] ()
@@ -479,7 +549,8 @@
        ['br c L] [['br c (lab L)]]
        ['jmp L] [['jmp (lab L)]]
        ['label L] (fresh 0, [['label (lab L)]])
-       ['ret y] (use y @ [u pre] (pre + [['st S (W * F) u]] + (rin ? (pin st 'rets 1, [['jmp 'retw]]) (retc 0))))
+       ['ret y] (use y @ [u pre] (pre + [['st S (W * F) u]] + (? trm [['jmp 'rett]] rin (pin st 'rets 1, [['jmp 'retw]]) (retc 0))))
+       ['trm h ys x] (trm && turns pm f ? (turn h ys x) ())
        ; n arguments at once: [a1..an f off entry0] and the interpreter's own n-ary apply
        ['apn d h ys] (: n #ys
          as (catmap (z \ (use >z @ [u pu] (pu + [['st S (W * (<z - n - 3)) u]]))) (zip ^n ys))
@@ -494,15 +565,19 @@
          dh (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs dw ()))
          sf (mine f && #dh < 4 ? (selfway h dw dh n) ())
          _ (sf = () ? 0 (fresh 0))
+         ; the hole open, no tail call but the self way's: the call, and its answer returned
+         cw (trm ? (: Lt (new 0) hl (mk 0) b (mk 0) d (mint 0)
+                      ca (em ['apn d h ys])  cr (em ['ret d])  _ (fresh 0)
+                      (open hl b Lt + ca + cr + [['label Lt]])) ())
          tw (filter (w \ pm (w 1) != <w) (map (z \ [(a - n + <z) >z]) (zip ^n ys)))
          th (foldl (l \ v \ elem v l ? l (l + [v])) () (hzs tw ()))
          kn (dirt h n)
          dr (? (kn && #th < 4) (dirway h tw th n 1) (unkt && n = 1 && #th < 3) (dirway h tw th n 0) ())
          _ (dr = () ? 0 (fresh 0))
-         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + nh + <z)) (mk 0)))) {} (zip ^#hv hv))
+         hm (foldl (m \ z \ (pin m >z (far ? (W * (base + hb + nh + <z)) (mk 0)))) {} (zip ^#hv hv))
          pre (catmap (v \ (use v @ [u pu] (pu + [(far ? ['st S (hm v) u] ['mov (hm v) u])]))) hv)
          (src v) (hm v @ () (use v) x (far ? (: t (mk 0) [t [['ld t S x]]]) [x ()]))
-         (sf + dr + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
+         (sf + cw + dr + pre + catmap (w \ (src (w 1) @ [u pu] (pu + [['st S (W * (F + <w)) u]]))) ws
           + (mine f && sf = () ? (again n) ())
           + (rowat n 3 @ [ip fi] (rise (F + a - n - 1) @ [sp fs] (fi + fs + leave ip sp)))))
        _ (scare 'frame f))
@@ -534,7 +609,9 @@
                   (zip ^#(st 'lays) (st 'lays)))
      (run n) (: is (map (k \ k 1) (filter (k \ <k = n) (st 'runs)))
        (is = () ? () (catmap (i \ ((elem i is ? [['label (name "run\(n)x\(i)")] ['ld cz S W]] ()) + [['st S (W * i) cz]])) (map (+ (foldl min F is)) ^(F - foldl min F is)))))
-     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))) + (st 'rets ? (retw 0) ()))   ; an upper entry before its row
-     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'late late 'resv ke 'havz (st 'havz)})
+     rts (trm ? (retts 0) ())
+     scs ((st 'setc ? (setcs 0) ()) + (st 'fair ? (fairs 0) ()))
+     stubs (lays + catmap (n \ run n + out n) (rev (sort (st 'outs))) + rts + scs + (st 'rets ? (retw 0) ()))   ; an upper entry before its row
+     {'fs (pro + (self ? '((label top)) ()) + body + stubs + twin) 'pool (s 'pool) 'ar a 'slots F 'self self 'trm trm 'late late 'resv ke 'havz (st 'havz)})
    frame))
 )

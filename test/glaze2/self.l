@@ -22,6 +22,25 @@
    p0 (box 'n)
    r5 (cnt 3000000 0)
    p1 (box 'n)
+   ; the cons-tail loop: a call of its own consed onto and returned is a turn of a loop, 'trm rising:
+   ; a base that tail-calls, an arm that skips by the self way, a scare and collections mid-list,
+   ; and a peer taking its turns the while
+   t0 (peep st 'trm 0)
+   tm (ev '(: (g2mp f l) (? (two? l) (. (f (cap l)) (g2mp f (cup l))) ()) g2mp))
+   ta (ev '(: (g2ap a b) (? (two? a) (. (cap a) (g2ap (cup a) b)) (rev b)) g2ap))
+   te (ev '(: (g2ev l) (? (atom? l) () (= 0 (% (cap l) 2)) (. (cap l) (g2ev (cup l))) (g2ev (cup l))) g2ev))
+   tb (ev '(: (g2bm l) (? (atom? l) (scare 'g2boom 7) (. (cap l) (g2bm (cup l)))) g2bm))
+   t1 (peep st 'trm 0)
+   ; ..short where every return collects
+   slow (getenv "LOVE_G2_COLLECT")  bn (slow ? 4000 200000)  jn (slow ? 400 20000)
+   big ^bn
+   q1 (tm (+ 1) big)
+   p2 (box 'n)
+   q2 (ta big '(1 2))
+   q3 (te big)
+   q4 (trap (_ \ tb big) 0 (a \ b \ [a b]))
+   q5 (tm (x \ (map (i \ [i x]) ^30, x + 1)) ^jn)
+   q6 (tm (+ 1) big)
    _ (pin box 'stop 1)
    _ (rest 0)
    ; a name bound again after its lambda is compiled. in a let the name is one cell, so the old one calls
@@ -34,5 +53,7 @@
    r7 (k6 '(1 2 3))
    got [r1 (n1 > n0) (s1 > s0) r2 (n2 = n1) (all id (map (z \ #>z = 3000 && <>z = 1 + <z) (zip ^40 r3)))
         (r4 = [(. 'b 'a) (. 'a 'b)]) r5 (p1 > p0)
-        (rb = [(1 . 2 . 3 . 7) (1 . 9)]) (rt = [5 'new]) (r6 = (1 . 2 . 3 . 7)) (r7 = (1 . 2 . 3 . 7) && ev '(g2rbw 0) = 9)]
-   (got = [1000000 1 1 7 1 1 1 3000000 1 1 1 1 1] ? (puts "glaze2-self: ok\n") (puts ("glaze2-self: " + show got + "\n"))))
+        (rb = [(1 . 2 . 3 . 7) (1 . 9)]) (rt = [5 'new]) (r6 = (1 . 2 . 3 . 7)) (r7 = (1 . 2 . 3 . 7) && ev '(g2rbw 0) = 9)
+        (t1 >= t0 + 4) (q1 = map (+ 1) big && p2 > p1) (q2 = big + '(2 1)) (q3 = map (* 2) ^(bn // 2)) (q4 = ['g2boom 7])
+        (q5 = map (+ 1) ^jn) (q6 = q1)]
+   (got = [1000000 1 1 7 1 1 1 3000000 1 1 1 1 1 1 1 1 1 1 1 1] ? (puts "glaze2-self: ok\n") (puts ("glaze2-self: " + show got + "\n"))))
