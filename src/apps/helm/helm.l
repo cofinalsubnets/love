@@ -35,7 +35,7 @@ usage: helm [-c CONF] [-s SOCK] [-q]     supervise (pid 1 lays the machine first
    ; --- helm check ------------------------------------------------------------
    (helm-check conf)
     (: r  (hconf conf)
-       _  (each <r (u \ puts (hunit-line u + "\n")))
+       _  (tablet? <r ? (each (htree-lines <r 0) (l \ puts (l + "\n"))) 0)
        _  (flush out)
        gs <>r
        (each gs (g \ say err ("helm: " + g + "\n")),
@@ -108,20 +108,23 @@ usage: helm [-c CONF] [-s SOCK] [-q]     supervise (pid 1 lays the machine first
    ; --- helm run --------------------------------------------------------------
    ; the splice first: the moor evaluates in the session's book, so helm's vocabulary
    ; must be that book for (status 0) to mean anything at a prompt
+   ; the root gave up: as pid 1 there is no one to tell, so the machine restarts, synced
+   (hgaveup-pid1 _)
+    (getpid 0 @ me (me == 1 ? (hnote "pid 1 -- restarting the machine", sync 0, reboot 0) 0))
    (helm-run conf sock quiet)
     (cite 'helm ? (borrow 'helm), hput 'conf conf, hput 'quiet quiet, helm-pid1 0,
      (: r  (hconf conf)
-       us  <r
+       root <r
        _   (each <>r (g \ hnote ("config: " + g)))
-       _   (helm-reset us)
+       _   (helm-reset root)
        sig (sigfd [sig-chld sig-term sig-int sig-hup])
        ((!(lit? sig) ? (udie 1 "helm: no signal source -- cannot supervise")),
         hput 'sig sig,
         string? sock ? (twirl (_ \ (helm-moor sock)) 0) 0,
-        hnote ("up with " + show #us + " units"),
-        hboot-all 0,
-        hloop sig,
-        0)))
+        hnote ("up with " + show (tablet? root ? #(hall root) 0) + " nodes"),
+        tablet? root ? (hstart-node root) 0,
+        hloop sig @ code
+          (code == 1 ? (hgaveup-pid1 0) 0, code))))
 
    ; --- the command line ------------------------------------------------------
    ; the flags in ws into t, answering the words behind them; walked ahead of the verb and
