@@ -509,13 +509,26 @@
            (b 20 = 94) (b 24 = 42) (b 36 = 68)                                   ; CreateGlyphCursor, cid, glyph 68
            (b 52 = 46) (b 60 = 2) (b 68 = 0) (b 69 = 64) (b 72 = 42)))           ; CloseFont; cwa mask 0x4000, value cid
 
+; --- the reply wait: an error from a request that is never answered (ConfigureWindow, 12) and an
+; event are queued in order, and the reply is still the one waited for; GetProperty's own error (20) ends it ---
+(: (pk l) (l + map (_ \ 0) ^(32 - #l))
+   j (tap (pk '(0 3 0 0 0 0 0 0 0 0 12) + pk '(19 0 7) + pk '(1 32 9) + pk '(0 3 0 0 0 0 0 0 0 0 20)))
+   a (x-reply j) q (peep evq j ()) b (x-reply j) _ (pull evq j 0)
+   (test ('(1 32 9) = take 3 a) ('(0 19) = map cap q) (12 = <q 10) (<b = 0 && b 10 = 20)))
+
 ; --- minimize's targeted restore (a taskbar activate) ---
 (: z3 (zfrom '(10 20 30)) r (rct 0 0 800 600)
    M (lay-msg (minimize (resizable-tall 1 0.02 0.5)) '(minimize-window 20) z3)
    (test
       (#<(lay-tile M r z3) = 2)
       (#<(lay-tile (lay-msg M '(restore-window 20) z3) r z3) = 3)
-      !(lay-msg M '(restore-window 30) z3)))
+      !(lay-msg M '(restore-window 30) z3)
+      ; a second minimize of one window is still one, so one restore is enough
+      (: M2 (lay-msg M '(minimize-window 20) z3)
+         ('(20) = lay-mins M2 && () = lay-mins (lay-msg M2 '(restore-window 20) z3)))
+      ; the minimized are read through every wrap, wherever minimize sits, and are none without it
+      ('(20) = lay-mins (smart-borders (toggle-full (mirror (choice [M (minimize M)])))))
+      (() = lay-mins (smart-borders (choice [(resizable-tall 1 0.02 0.5)])))))
 
 ; --- bsp: the wharf plan as a layout. row and plan stay in step, placements sit inside the
 ; rect without overlap, and the messages move the focus's split ---

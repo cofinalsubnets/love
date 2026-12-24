@@ -22,6 +22,7 @@
    (cur-lay sh lays) (lay-at lays (wscur sh))
    (lays-send lays t msg z)                                                      ; sendMessage to one tag's layout; unhandled (()) keeps the book
     (lay-msg (lay-at lays t) msg z @ l2 (l2 ? (lays-put lays t l2) lays))
+   (unmin sh lays w) (wstagof sh w @ t (t ? (lays-send lays t ['restore-window w] (wstilezof sh t)) lays))   ; w minimized no longer
    ; the command sugar -- each a (lux! ..) over the snapshot shape (sh lays hist),
    ; addressing the current tag's layout
    (lay u)   (lux-st () @ st (cur-lay <st <>st))
@@ -212,7 +213,7 @@
        owns (tablet 8)                                                              ; WM_TRANSIENT_FOR, read once: owner | 0
        (owner w) (peep owns w -1 @ p (p != -1 ? p (x-transient s w @ q (pin owns w (q ? q 0), q))))
        stamped (tablet 8)                                                           ; windows wearing a fullscreen or maximize state
-       (stamp-atoms u) (map ewmh-atom ["_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MAXIMIZED_VERT" "_NET_WM_STATE_MAXIMIZED_HORZ"])
+       (stamp-atoms u) (map ewmh-atom ["_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MAXIMIZED_VERT" "_NET_WM_STATE_MAXIMIZED_HORZ" "_NET_WM_STATE_HIDDEN"])
        (seed-stamp! w) (x-getprop-atoms s w (ewmh-atom "_NET_WM_STATE") @ st
                           (any (a \ any (= a) (stamp-atoms ())) st ? (pin stamped w 1) 0))
        (unstamp! w) (peep stamped w 0 ?                                             ; a tile is neither: the client hears so
@@ -220,9 +221,29 @@
                          (pull stamped w 0,
                           x-chprop32 s w (ewmh-atom "_NET_WM_STATE") 4
                                      (filter (a \ !(any (= a) (stamp-atoms ()))) st))))
-       (unled! w) (pull mapd w 0, pull owed w 0, pull owns w 0, pull stamped w 0)   ; the window left management: clear its ledger
+       ; a minimized window, tile or float, says so, ICCCM's Iconic and EWMH's hidden: a taskbar minimizes the active window
+       ; and activates any other. the layouts hold which; each render writes only what changed
+       iconic (tablet 8)
+       (icon! w on) (: h (ewmh-atom "_NET_WM_STATE_HIDDEN")  a (ewmh-atom "_NET_WM_STATE")
+                       st (filter (x \ x != h) (x-getprop-atoms s w a))
+                       (on ? (pin iconic w 1) (pull iconic w 0),
+                        x-chprop32 s w (x-intern s "WM_STATE") (x-intern s "WM_STATE") [(on ? 3 1) 0],
+                        x-chprop32 s w a 4 (on ? (h . st) st)))
+       (icons! sh lays) (each (map cap (wsboard sh)) (t \ (: ms (lay-mins (lay-at lays t))
+                           (each (wsringof sh t) (w \ (: on (any (= w) ms ? 1 0)
+                                                         (on = peep iconic w 0 ? 0 (icon! w on))))))))
+       (shown-foc sh) (wsfoc sh @ f (f && !(peep iconic f 0) ? f))                    ; the focus, () when it is minimized
+       ; the focus off a minimized window, to its heir among the shown; as it is when none is shown
+       (heir sh) (wsfoc sh @ f (!f || !(peep iconic f 0) ? sh
+                    (: z (wsget sh (wscur sh))
+                       (zfoc (foldl (\ zz w (peep iconic w 0 ? (zdel w zz) zz)) z (zrow z)) @ h (h ? (wsmap sh (zfocto h)) sh)))))
+       (step sh op)                                                                 ; the focus along the ring, past the minimized
+        (: (go n x) (0 < n && peep iconic (wsfoc x) 0 ? (go (n - 1) (wsmap x op)) x)
+           (go #(wsring sh) (wsmap sh op)))
+       (unled! w) (pull mapd w 0, pull owed w 0, pull owns w 0, pull stamped w 0, pull iconic w 0)   ; the window left management: clear its ledger
        (render sh lays)                                                               ; every screen: its tag's placements configured, the dropped unmapped, floats on top
         (: f (wsfoc sh)                                                              ; the focus is the sheaf's, float or tile alike
+           _ (icons! sh lays)
            (tiles p)                                                                 ; one screen (tag rect): tile the tag into its rect, answer the placed
             (: t <p pls <(lay-tile (lay-at lays t) (trect-of <>p) (wstilezof sh t))
                _ (map (q \ (: w (q 0) bw (#q < 6 ? (lux-cfg 'border) (q 5))                ; smartBorders sets 0 on a singleton/fullscreen
@@ -232,7 +253,7 @@
                                     (mx2 1 (q 3 - 2 * bw)) (mx2 1 (q 4 - 2 * bw))))) pls)
                (map cap pls))
            placed (foldl (a \ p \ a + tiles p) () (wsvis sh))
-           (map (w \ any (= w) placed || wsfloating? sh w ? 0 (hide! w)) (wsonscreen sh),     ; tiles the layouts dropped (Full/minimize): hide them
+           (map (w \ any (= w) placed || (wsfloating? sh w && !(peep iconic w 0)) ? 0 (hide! w)) (wsonscreen sh),   ; what the layouts dropped (Full/minimize): hide it
             map map! placed,                                                         ; (re)map placed -- a no-op on the already-mapped
             map (p \ (<>p @ r                                                        ; floating windows at home on a screen: place, map, raise above the tiles
                        (map (fp \ (: w <fp fr <>fp
@@ -240,16 +261,16 @@
                                      (bord! w bw (w = f ? fpix npix),
                                       move! w (fr 0) (fr 1) (fr 2) (fr 3),
                                       map! w, x-raise s (fwin w))))
-                            (map (w \ [w (wsrect sh w)]) (wsstack (wsflof sh <p) f owner))))) (wsvis sh),
+                            (map (w \ [w (wsrect sh w)]) (filter (w \ !(peep iconic w 0)) (wsstack (wsflof sh <p) f owner)))))) (wsvis sh),
             x-clear-enters s))                                                       ; the crossings this paint caused are not the user's
-       (refocus sh) (wsfoc sh @ f                                                   ; an empty view takes the root: PointerRoot would
+       (refocus sh) (shown-foc sh @ f                                                   ; an empty view takes the root: PointerRoot would
                        (x-focus s (f ? f root), x-flush s))                         ; hand the keys to whatever the pointer sits over
        (watch w) (x-cwa-events s w 16, x-grabbtn s w)                         ; the mouse wires: EnterWindow selected (focus follows the
                                                                                      ; pointer in) + buttons 1-3 sync-grabbed (click-to-focus)
        (switch sh lays t)                                                             ; view (greedy: the tag comes to this screen): paint, then hide what left every screen
         (? (t = wscur sh || !(wsknown? sh t)) sh
            (: was (wsonscreen sh) sh2 (wsgreedy sh t) now (wsonscreen sh2)
-              (map map! (filter (w \ !(any (= w) was)) now),                         ; the arriving ring, tiles and floats alike
+              (map map! (filter (w \ !(any (= w) was || peep iconic w 0)) now),                         ; the arriving ring, tiles and floats alike
                render sh2 lays,
                map hide! (filter (w \ !(any (= w) now)) was), x-clear-enters s,
                line ("lux: view " + show t + " " + show (wsrow sh2)),
@@ -257,14 +278,14 @@
 
        ; --- do-act: interpret one keys.l action. Returns by looping. ---
        (do-act a sh lays hist)
-        (: k <a z (wstilez sh) fw (wsfoc sh)                                         ; the layout reads the tiled zipper; fw is simply the focus
+        (: k <a z (wstilez sh) fw (shown-foc sh)                                     ; the layout reads the tiled zipper; fw is the focus, if shown
            (screen-tag n) (wsvistags sh @ ts (n < #ts ? (ts n)))                    ; the tag on screen n, () past the last screen
            (relay sh2 lays2) (render sh2 lays2,                                        ; render, focus whatever the sheaf focuses, loop
                               refocus sh2,
                               loop sh2 lays2 hist)
            (? (k = 'msg) (relay sh (lays-send lays (wscur sh) <>a z))
-              (k = 'focus-dn) (relay (wsmap sh zfocdn) lays)                          ; the ring IS the zipper: one op, no branch on kind
-              (k = 'focus-up) (relay (wsmap sh zfocup) lays)
+              (k = 'focus-dn) (relay (step sh zfocdn) lays)                          ; the ring IS the zipper: one op, no branch on kind
+              (k = 'focus-up) (relay (step sh zfocup) lays)
               (k = 'focus-master) (relay (wsmap sh (zfocto <(wsrow sh))) lays)        ; the first TILE: a float is never master
               (k = 'swap-dn) (relay (wsswapdn sh) lays)                               ; the order ops permute tiled slots, floats keep theirs
               (k = 'swap-up) (relay (wsswapup sh) lays)
@@ -309,7 +330,7 @@
                  (wsfloating? sh fw) (relay (wssink sh fw) lays)
                  (line ("lux: float " + show fw), relay (wsdofloat sh fw (geom fw)) lays))
               (k = 'next-match)
-              (nm-pick (wsring sh) fw hist <>a @ t                                   ; the whole ring -- floats too, anchored at the focus
+              (nm-pick (filter (w \ !(peep iconic w 0)) (wsring sh)) fw hist <>a @ t                                   ; the whole ring -- floats too, anchored at the focus
                  (t ? (relay (wsmap sh (zfocto t)) lays) (loop sh lays hist)))
               ; --- the directional trio: the f_t hinge ---
               (wsfloating? sh fw)                                                    ; float focused: move (go) or resize (swapd/resize)
@@ -357,14 +378,15 @@
 
        ; --- the event loop: (sheaf, layout, focus-history). the parameter is hist0 because
        ;     a `:` binding shadows a same-named parameter over the whole form ---
-       (loop2 sh lays hist0)
-        (: f (wsfoc sh)                                                              ; the mru rides the focus: floats enter too
+       (loop2 sh1 lays hist0)
+        (: sh (heir sh1) _ (sh = sh1 ? 0 (render sh lays, refocus sh))                   ; no event leaves the focus on a hidden window
+           f (wsfoc sh)                                                              ; the mru rides the focus: floats enter too
            hist (f && f != (two? hist0 ? <hist0 ()) ? (f . znub f hist0) hist0)
            (relay sh2 lays2) (render sh2 lays2,                                        ; render, focus, loop (do-act has its own)
                               refocus sh2,
                               loop sh2 lays2 hist)
            _ (glean 0)                                                                ; glean one spawned zombie home, if any
-           _ (ewmh-sync s sh (scrn ()))                                              ; publish the sheaf to pagers (change-guarded)
+           _ (ewmh-sync s sh (shown-foc sh) (scrn ()))                                        ; publish the sheaf to pagers (change-guarded)
            e (x-next s)
            (? !e (line "lux: display gone")
               (ev-code e = 0)                                                        ; an X error. the code alone names neither the request
@@ -374,7 +396,10 @@
                              " id " + show (u32 pkt 4)),
                   loop sh lays hist))
               (: code (ev-code e) win (ev-window e)
-                 (? (code = 20 && wsknownw? sh win)                                ; MapRequest from a window we already manage: ignore it
+                 (? (code = 20 && wsknownw? sh win && peep iconic win 0)              ; a minimized client maps itself: ICCCM's way back
+                    (: t (wstagof sh win) (line ("lux: restore " + show win),
+                                           relay (wsset sh t (zfocto win (wsget sh t))) (unmin sh lays win)))
+                    (code = 20 && wsknownw? sh win)                                ; MapRequest from a window we already manage: ignore it
                     (line ("lux: remap " + show win), loop sh lays hist)          ; (mapping it here would paint it over a workspace
                     (code = 20)                                                      ; it isn't on)
                                                                                      ; MapRequest: admit tiled, run the manageHook, then place
@@ -407,7 +432,7 @@
                      (? !(wsknownw? sh win) (loop sh lays hist)
                       (evict sh win @ sh2
                          (line ("lux: - " + show win + " " + show (wsrow sh2)),
-                          relay sh2 lays))))                                       ; zdel already moved the focus on; relay follows it
+                          relay sh2 (unmin sh lays win)))))                        ; zdel already moved the focus on; relay follows it
                     (code = 18)                                                     ; UnmapNotify: xmonad's waitingUnmap rule. Our own hides echo
                     (? !(wsknownw? sh win) (loop sh lays hist)                        ; back counted (the owed ledger); a synthetic (send-event bit
                        (: syn (127 < <(ev-raw e)) p (peep owed win 0)                ; on the raw byte) is a withdraw (ICCCM 4.1.4) -- and so is a
@@ -420,7 +445,7 @@
                                  unframe! win 1,                                      ; back to the root, as it came
                                  unled! win,                                         ; it (telegram's media viewer): withdrawn means unmapped
                                  line ("lux: withdraw " + show win),
-                                 relay sh2 lays)))))
+                                 relay sh2 (unmin sh lays win))))))
                     (code = 7)                                                      ; EnterNotify: focus follows the pointer (normal crossings
                     (: pkt (ev-raw e) w (u32 pkt 12)                                 ; only -- the window is the event field, byte 12)
                        (? (pkt 30 != 0 || ev-detail e = 2)                  ; mode Grab/Ungrab or detail Inferior: not a real entry
@@ -494,7 +519,7 @@
                             on (wsfloating? sh cw && any (= <atoms) (x-getprop-atoms s cw (ewmh-atom "_NET_WM_STATE")))   ; the manageHook made shrugs off a remove
                             want (act @ 1 1 0 0 !on)             ; 0 remove / 1 add / 2 toggle
                             (? (want = !!on) (loop sh lays hist)
-                               want (wsdofloat (wsmap sh (zfocto cw)) cw rect @ sh2
+                               want (wsdofloat (peep iconic cw 0 ? sh (wsmap sh (zfocto cw))) cw rect @ sh2
                                        (x-chprop32 s cw (ewmh-atom "_NET_WM_STATE") 4 atoms,
                                         pin stamped cw 1,
                                         render sh2 lays, refocus sh2,
@@ -509,23 +534,25 @@
                               wsknownw? sh cw && (mx? (ewmh-cm-d1 pkt) || mx? (ewmh-cm-d2 pkt)))
                           (state-toggle (trect-of (screen-of cw)) [(ewmh-atom "_NET_WM_STATE_MAXIMIZED_VERT") (ewmh-atom "_NET_WM_STATE_MAXIMIZED_HORZ")] "maximize")
                           (ty = ewmh-atom "WM_CHANGE_STATE" && ewmh-cm-d0 pkt = 3)       ; ICCCM iconify -> minimize (minimizeEventHook)
-                          (lays-send lays (wstagof sh cw) ['minimize-window cw] (wstilez sh) @ lays2
-                             (render sh lays2, line ("lux: minimize " + show cw), loop sh lays2 hist))
+                          (: t (wstagof sh cw)
+                             (!t ? (loop sh lays hist)
+                                (line ("lux: minimize " + show cw),
+                                 relay sh (lays-send lays t ['minimize-window cw] (wstilezof sh t)))))
                           (ty = ewmh-atom "_NET_CLOSE_WINDOW" && wsknownw? sh cw)         ; a panel/pager closes a window -- gracefully if it can
                           (x-has-atom s cw "WM_PROTOCOLS" "WM_DELETE_WINDOW" ? (x-wmdel s cw) (x-kill s cw),
                            x-flush s, line ("lux: close " + show cw), loop sh lays hist)
                           (ty = ewmh-atom "_NET_CURRENT_DESKTOP")                    ; a pager switches the desktop -- the same ending, and
                           (relay (switch sh lays (ewmh-cm-d0 pkt + 1)) lays)
                           (ty = ewmh-atom "_NET_WM_DESKTOP")                         ; a pager drags a window to another desktop (W.shiftWin)
-                          (: t (ewmh-cm-d0 pkt + 1) sh2 (shiftwin sh cw t)
+                          (: t (ewmh-cm-d0 pkt + 1) sh2 (shiftwin sh cw t) lays2 (unmin sh lays cw)
                              (sh2 = sh ? (loop sh lays hist)                        ; unknown window/tag (or sticky 0xffffffff): a no-op
-                              (render sh2 lays,                                   ; arriving on the current view: render maps it...
+                              (render sh2 lays2,                                  ; arriving on the current view: render maps it...
                                wsvisible? sh2 t ? 0 (hide! cw, x-flush s),       ; ...leaving every screen: hide the emigrant
                                line ("lux: sent " + show cw + " -> " + show t),
-                               loop sh2 lays hist)))
+                               loop sh2 lays2 hist)))
                           (ty = ewmh-atom "_NET_ACTIVE_WINDOW")                      ; activate: restore if minimized, view its tag, focus it.
                           (: t (wstagof sh cw)                                       ; source 1 is the app asking for itself, 2 a
-                             lays2 (lays-send lays (t ? t (wscur sh)) ['restore-window cw] (wstilez sh))   ; pager (the user): an app may take the keyboard on this
+                             lays2 (unmin sh lays cw)   ; pager (the user): an app may take the keyboard on this
                              (? !t (render sh lays2, loop sh lays2 hist)               ; view but may not drag the view to itself -- a qt modal
                                 (ewmh-cm-d0 pkt = 1 && t != wscur sh)                ; re-asserts its activation whenever focus moves, and
                                 (line ("lux: activate refused " + show cw), loop sh lays hist)    ; would undo every switch away

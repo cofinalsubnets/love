@@ -58,7 +58,7 @@
    ; --- init: intern the vocabulary, hoist the support window, write the root ---
    ewmh-atoms '("_NET_SUPPORTED" "_NET_SUPPORTING_WM_CHECK" "_NET_WM_NAME" "_NET_CLIENT_LIST"
                  "_NET_CLIENT_LIST_STACKING" "_NET_ACTIVE_WINDOW" "_NET_CURRENT_DESKTOP" "_NET_NUMBER_OF_DESKTOPS" "_NET_WM_DESKTOP"
-                 "_NET_WM_STATE" "_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MODAL"
+                 "_NET_WM_STATE" "_NET_WM_STATE_FULLSCREEN" "_NET_WM_STATE_MODAL" "_NET_WM_STATE_HIDDEN"
                  "_NET_WM_STATE_MAXIMIZED_VERT" "_NET_WM_STATE_MAXIMIZED_HORZ" "_NET_CLOSE_WINDOW"
                  "_NET_WM_STRUT" "_NET_WM_STRUT_PARTIAL" "_NET_WM_WINDOW_TYPE"
                  "_NET_DESKTOP_GEOMETRY" "_NET_DESKTOP_VIEWPORT" "_NET_WORKAREA" "_NET_DESKTOP_NAMES"
@@ -81,10 +81,10 @@
         x-chprop8 s root (a "_NET_DESKTOP_NAMES") utf8 (ewmh-names tags),
         x-flush s))
 
-   ; --- sync: publish the sheaf when it changed; scrn is the root rect ---
-   (ewmh-sync s sh scrn)
+   ; --- sync: publish the sheaf when it changed; act the active window or (), scrn the root rect ---
+   (ewmh-sync s sh act scrn)
     (: wins (wswins sh) cur (wscur sh - 1)
-       foc (wsfoc sh ? (wsfoc sh) 0)                                             ; wsfoc names a focused float too
+       foc (act ? act 0)
        wa (ewmh-rect scrn (scrn 2) (scrn 3))
        key [cur foc wins scrn wa]
        (key = ewst 'last ? 0
