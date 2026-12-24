@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, existsSync, rmSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, relative, extname, sep } from 'node:path';
 
-const [root0, wasm, image, prof, chrome = 'chromium', secs = '900', law = '/love/test/gate/webgl.l'] = process.argv.slice(2);
+const [root0, wasm, image, prof, chrome = 'chromium', secs = '900', law = '-l /love/test/gate/webgl.l'] = process.argv.slice(2);
 if (!prof) { console.error('usage: node test/gate/webgl.mjs ROOT WASM IMAGE PROFILE [BROWSER] [SECONDS] [LAW]'); process.exit(2); }
 const fox = /firefox[^/]*$/.test(chrome);
 const root = resolve(root0);
